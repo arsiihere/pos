@@ -755,7 +755,7 @@ describe('[05 §3.14, §6.20, #53, #53b] petty_cash requests', () => {
     expect(r.status, JSON.stringify(r.error)).toBe(200);
     const alert_id = pendingOf(r);
     const entry_id = r.result!.entry_id as string;
-    expect(r.result).toEqual({ entry_id, pending: { alert_id } });
+    expect(r.result).toEqual({ entry_id, pending: { alert_id, sent_to: ['Manager', 'Owner'] } }); // ⚠️ 05 v1.0.48 QB-7: + sent_to (the answerers' names)
     const p = raisedOf(alert_id);
     expect(p).toMatchObject({
       kind: 'petty_cash',

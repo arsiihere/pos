@@ -25,7 +25,7 @@ describe('[02b §8 Rules] money', () => {
     expect(money(123456789)).toBe('Rs 1,234,567.89');
     expect(money(1250)).toBe('Rs 12.50');
     expect(money(0)).toBe('Rs 0');
-    expect(money(-20000)).toBe('-Rs 200');
+    expect(money(-20000)).toBe('−Rs 200'); // ⚠️ 05 v1.0.55 QA5-46 (R5-46): one way to write negative money
     // Latin digits only
     expect(money(987654321)).toMatch(/^Rs [0-9,.]+$/);
     expect(() => money(1.5)).toThrow();

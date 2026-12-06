@@ -56,7 +56,8 @@ for (const lang of LANGS) {
       await drawer(page).getByRole('button', { name: new RegExp(`^${escapeRe(tr(lang, 'v.pay'))}`) }).click();
       const panel = page.locator('.cart .tk-paypanel');
       await panel.locator('.tk-mode', { hasText: T1_CARD.name }).click();
-      await panel.locator('input.tk-input').fill('REF-88213');
+      // ⚠️ 05 v1.0.41 DB-3 (R2-10): the card approval code is exactly 6 characters, A–Z 0–9
+      await panel.locator('input.tk-input').fill('RF8821');
       const mark = await printMark();
       await panel.getByRole('button', { name: new RegExp(`^${escapeRe(tr(lang, 'p.done'))}`) }).click();
       await expect(panel.getByText(tr(lang, 'p.next'))).toBeVisible();
@@ -119,9 +120,11 @@ for (const lang of LANGS) {
       const mark = await printMark();
       await drawer(page).getByRole('button', { name: tr(lang, 'billing.check_bill') }).click();
       // the fixed hub clock stamps other runs' check bills with the same time: this token's own
-      const paper = await printedJob(mark, 'Check bill', new RegExp(`^#${token}\\s`, 'm'));
+      // ⚠️ 05 v1.0.41 DB-17 / 03c v1.0.17 SL-6 (R14): the type line reads TOKEN <token> (⚠️ 05 v1.0.54 QA5-18 guard: never "#<token>" on a customer slip); the cash total is the big
+      // row under the cash method's name
+      const paper = await printedJob(mark, 'Check bill', new RegExp(`^TOKEN ${token}\\s`, 'm'));
       const line = (label: string) => paper.text.split('\n').find((l) => l.startsWith(label)) ?? '';
-      expect(line('Total if paid in cash')).toContain(money(total).replace('Rs ', ''));
+      expect(line('CASH')).toContain(money(total).replace('Rs ', ''));
       expect(line('Already paid')).toContain(money(part).replace('Rs ', ''));
       expect(line('Remaining payable')).toContain(money(total - part).replace('Rs ', ''));
     } finally {

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { navigate } from '../../../../app/router';
 import { t, type MessageKey } from '../../../../i18n';
+import { tokenLabel } from '../../../../i18n/token-label';
 import { fill } from '../../../../i18n/en';
 import { timeText } from '../../../alerts/labels';
 import { Ico } from '../../../alerts/ui';
@@ -517,7 +518,7 @@ export function TokenView({ token, book, onClose, onHandOver, onAddItems, onPay,
                 key={a.order_id}
                 order_id={a.order_id}
                 due_minor={a.due_minor}
-                ident={token.order_ids.length > 1 ? `#${ident}` : undefined}
+                ident={token.order_ids.length > 1 ? tokenLabel(ident) : undefined}
                 addition={billKeyOf(a.order_id) !== billKeyOf(token.order_ids[0]!)}
                 variant="drawer"
                 onChanged={() => void load()}

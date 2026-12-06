@@ -77,6 +77,8 @@ export function pointLineIds(state: EngineState, point_id: string, now: number):
   for (const id in state.lines) {
     const l = state.lines[id]!;
     if (!LIVE.has(l.stage) || pointOfLine(state, id) !== point_id) continue;
+    // ⚠️ 03b v1.0.23 KQ1-2 (D1-12): a held order's lines are not on the Pass until sent (or fired by Paid)
+    if (state.orders[l.order_id]?.held === true) continue;
     let keep = inEngine.get(l.order_id);
     if (keep === undefined) inEngine.set(l.order_id, (keep = isOrderInEngine(state, l.order_id, now)));
     if (keep) ids.push(id);

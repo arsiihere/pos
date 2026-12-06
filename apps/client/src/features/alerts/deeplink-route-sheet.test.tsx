@@ -286,16 +286,22 @@ describe('[01d v1.3.2 §3.13.2 rule 6] the real route screens', () => {
     await wait(40);
     await flush(8);
     const mid = h.calls.length;
-    m.click(m.button('Add items'));
+    // ⚠️ 02a v1.1.15 DN-22 (#113): the Add slot opens the order screen (OpenTable)
+    m.click(m.container.querySelector('[data-slot="add"] .dn-slot__main, button[data-slot="add"]'));
     await flush(12);
     await wait(40);
     expect(h.calls.slice(mid).map((c) => c.path)).toContain('/commands/open-table');
     expect(window.location.hash).toBe('#/order/dine_in/S4');
     expect(m.container.querySelector('.osc')!.textContent).toContain('2×');
-    // #/held lists held drafts only
+    // ⚠️ 02a v1.1.14 §8 (DN-9): leaving a dine-in cart by hand asks first (the alert's deep link above passed, 01d
+    // #105); Stay here keeps it on the screen, never held — #/held lists held drafts only
     window.location.hash = '#/held';
     await flush(12);
     await wait(40);
-    expect(m.container.textContent).toContain('Held on this screen0');
+    expect(m.container.textContent).toContain('T4’s order isn’t sent');
+    m.click(m.button('Stay here'));
+    await flush(6);
+    expect(window.location.hash).toBe('#/order/dine_in/S4');
+    expect(await drafts.list('D-K1', 'S-IMRAN')).toMatchObject([{ draft_id: 'DR1', held: false }]);
   });
 });

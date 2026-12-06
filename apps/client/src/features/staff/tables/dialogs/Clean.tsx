@@ -5,11 +5,16 @@ import type { HubError } from '../../../../api/hub-admin';
 import { useShell } from '../../shell/hooks';
 import type { SeatingRef } from '../contracts';
 import { DialogFrame } from './TableBusy';
+import { CleanWarn, notYoursText, type Unserved } from './CleanWarn';
 
 // 02a §3.13, §6.13, §8 Offline (02-D13 Clean, CleanWhileLocked, CleanOpenOrders): `CleanTable { table_id,
 // seating_id }` through the one Enqueue (Q-3). Someone else's lock → "Clean anyway?" (client-side: his order stays
 // on his screen as a draft; the fold ends his lock). `409 TABLE_HAS_OPEN_ORDERS { order_count }` → "The bill must be
 // paid first" with OK. Other refusals → the sheet's error handling.
+// ⚠️ 02a v1.1.16 §8 CleanWarn (DN-27; review H-7, H-11): nothing is checked on the device first. `409 TABLE_HAS_UNSERVED
+// { count, lines }` → the CleanWarn sheet from the refusal's details; `409 TABLE_NOT_YOURS { holder_staff_id,
+// locked_by_staff_id }` → a plain message picked by the refusal's ids, with OK. A queued Clean refused on replay goes to
+// the queue log (Q-2, H-19), never here.
 
 export interface CleanProps {
   code: string;
@@ -17,15 +22,21 @@ export interface CleanProps {
   seating: SeatingRef;
   /** someone else is taking an order here */
   lockedBy: string | null;
+  /** the seating's holder ("Owais"), CleanWarn's sub-line */
+  holderName: string;
+  /** a staff name from the map (holder, assignee or lock of any tile) */
+  nameOf(staff_id: string): string;
   onClose(): void;
   onCleaned(): void;
   onFailed(error: HubError): void;
 }
 
-export function Clean({ code, seating, lockedBy, onClose, onCleaned, onFailed }: CleanProps) {
-  const { enqueue, toasts, localFlags } = useShell();
+export function Clean({ code, seating, lockedBy, holderName, nameOf, onClose, onCleaned, onFailed }: CleanProps) {
+  const { enqueue, toasts, localFlags, me } = useShell();
   const [busy, setBusy] = useState(false);
   const [openOrders, setOpenOrders] = useState<number | null>(null);
+  const [unserved, setUnserved] = useState<Unserved | null>(null);
+  const [notYours, setNotYours] = useState<string | null>(null);
   const inflight = useRef(false);
 
   /** Cancel / Close do nothing while the send is in flight */
@@ -50,6 +61,21 @@ export function Clean({ code, seating, lockedBy, onClose, onCleaned, onFailed }:
         setOpenOrders(typeof n === 'number' ? n : 0);
         return;
       }
+      if (r.error.code === 'TABLE_HAS_UNSERVED') {
+        const d = r.error.details;
+        const lines = Array.isArray(d['lines']) ? (d['lines'] as Array<{ name?: unknown; units?: unknown }>) : [];
+        setUnserved({
+          count: typeof d['count'] === 'number' ? d['count'] : 0,
+          lines: lines.map((l) => ({ name: typeof l.name === 'string' ? l.name : '', units: typeof l.units === 'number' ? l.units : 1 })),
+        });
+        return;
+      }
+      if (r.error.code === 'TABLE_NOT_YOURS') {
+        const d = r.error.details;
+        const id = (v: unknown) => (typeof v === 'string' ? v : null);
+        setNotYours(notYoursText(code, { holder: id(d['holder_staff_id']), locker: id(d['locked_by_staff_id']) }, me?.staff_id ?? null, nameOf));
+        return;
+      }
       onFailed(r.error);
       return;
     }
@@ -63,6 +89,21 @@ export function Clean({ code, seating, lockedBy, onClose, onCleaned, onFailed }:
     onCleaned();
   }
 
+  if (unserved !== null) return <CleanWarn code={code} holderName={holderName} unserved={unserved} onClose={onClose} />;
+  if (notYours !== null) {
+    return (
+      <DialogFrame code={code} title={fill(t('clean.title'), { table: code })} onClose={close}>
+        <div className="msg c-danger" role="alert" data-not-yours="">
+          <span>{notYours}</span>
+        </div>
+        <div className="acts acts--1">
+          <button type="button" className="btn" onClick={onClose}>
+            {t('tables.ok')}
+          </button>
+        </div>
+      </DialogFrame>
+    );
+  }
   if (openOrders !== null) {
     return (
       <DialogFrame code={code} title={fill(t('clean.title'), { table: code })} onClose={close}>

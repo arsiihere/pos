@@ -27,7 +27,8 @@ export function JurisdictionView({ jurisdiction, today }: { jurisdiction: Jurisd
           : fill(t('billing.j.rounding_value'), { step: String(rule.rounding_step_minor), mode: rule.rounding_mode, applies: rule.rounding_applies_to }),
       ],
       [t('billing.j.credit'), rule.credit_support === 'credit_invoice' ? t('billing.j.credit_invoice') : t('billing.j.credit_none')],
-      [t('billing.j.effective_from'), rule.effective_from],
+      // ⚠️ 05 v1.0.58 QA6 NIT ("Rules in force since 0001-01-01"): the built-in rule's placeholder date reads "From the start"
+      [t('billing.j.effective_from'), /^0*1-01-01/.test(rule.effective_from) ? t('billing.j.from_start') : rule.effective_from],
     );
     if (rule.receipt_fiscal !== null) rows.push([t('billing.j.fiscal_number'), rule.receipt_fiscal.fiscal_number_label]);
   }

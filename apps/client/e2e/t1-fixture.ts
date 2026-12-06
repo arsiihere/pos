@@ -73,7 +73,8 @@ export function menuWithT1(menu: BranchConfig): BranchConfig {
     ...pk.settings,
     jurisdiction: pk.jurisdiction,
     tax_profiles: pk.tax_profiles.map((p) => ({ tax_class_id: p.tax_profile_id, taxes: p.taxes })),
-    payment_modes: [...pk.settings.payment_modes.filter((m) => m.mode_id !== T1_CARD.mode_id), { mode_id: T1_CARD.mode_id, name: T1_CARD.name, kind: 'card', payment_class: 'digital', reference_required: true, is_active: true, sort_order: 1, authority_codes: [] }],
+    // ⚠️ 05 v1.0.41 DB-2 (5) / DB-24: every mode carries a tax rate (here the built-in class rate, so no number moves)
+    payment_modes: [...pk.settings.payment_modes.filter((m) => m.mode_id !== T1_CARD.mode_id), { mode_id: T1_CARD.mode_id, name: T1_CARD.name, kind: 'card', payment_class: 'digital', reference_required: true, is_active: true, sort_order: 1, authority_codes: [] }].map((m) => ({ tax_rate_bp: pk.tax_profiles[0]?.taxes[0]?.rates[0]?.rate_bp ?? 0, ...m })),
   });
   // row #20: a small floor of its own (the 02a / dl table pool is fully taken), one table per (viewport, language)
   const floor = {
@@ -81,7 +82,8 @@ export function menuWithT1(menu: BranchConfig): BranchConfig {
     name: 'T1',
     sort_order: 90,
     zones: [],
-    tables: T1_PROJECTS.flatMap((project) => T1_LANGS.map((lang) => t1Table(project, lang))).map((table_id, i) => ({ table_id, name: table_id, seats: 4, sort_order: i, zone_id: null })),
+    // ⚠️ 05 v1.0.54 QA5 (05-desk-qa5-money e2e): one table per viewport for the round-after-Paid replay (R5-1)
+    tables: [...T1_PROJECTS.flatMap((project) => T1_LANGS.map((lang) => t1Table(project, lang))), ...T1_PROJECTS.flatMap((p) => [qa5Table(p, 'send'), qa5Table(p, 'hold'), qa5Table(p, 'check'), qa7Table(p, 'paid'), qa7Table(p, 'stale'), qa7Table(p, 'sheet'), qa7Table(p, 'j4'), qa7Table(p, 'j5'), qa7Table(p, 'age'), qa7Table(p, 'm4'), qa7Table(p, 'm5')])].map((table_id, i) => ({ table_id, name: table_id, seats: 4, sort_order: i, zone_id: null })),
   };
   return { ...menu, billing, floors: [...menu.floors, floor] as BranchConfig['floors'], points: [...menu.points, ...points], stations: [...menu.stations, ...stations], items: [...menu.items, ...items] };
 }
@@ -89,6 +91,14 @@ export function menuWithT1(menu: BranchConfig): BranchConfig {
 export const T1_CARD = { mode_id: 'card', name: 'Card' } as const;
 /** row #26: the run's stock-tracked immediate item (K1 draws) whose pickup line the engine holds (03a PK-1) */
 export const t1Held = (key: string) => ({ item_id: `IT1H-${key}`, name: `Karahi ${key}` });
+/** ⚠️ 05 v1.0.54 QA5: the R5-1 replay's table of a viewport, on the T1 floor */
+// ⚠️ 05 v1.0.56 L6: + 'check' (the R5-14 replay's own table: a seating whose second bill must not read "printed")
+export const qa5Table = (project: string, how: 'send' | 'hold' | 'check'): string => `QA5-${project === 'kiosk' ? 'K' : 'L'}-${how.toUpperCase()}`;
+
+/** ⚠️ 05 v1.0.60 / 02b v1.0.41 QA7: the R7-7 / R7-13 replays' tables of a viewport (QA: T2, T11 on Tablet 1); 'sheet'
+ * the R7-15 / R7-20 table panel replay's; 'j4' + 'j5' the R7-23 joined pair (QA: T4 + T5 on Tablet 2); 'age' the R7-26 new bill's; 'm4' + 'm5' the R7-27 phone card's joined pair */
+export const qa7Table = (project: string, how: 'paid' | 'stale' | 'sheet' | 'j4' | 'j5' | 'age' | 'm4' | 'm5'): string => `QA7-${project === 'kiosk' ? 'K' : 'L'}-${how.toUpperCase()}`;
+
 /** row #20's dine-in table of a (viewport, language) run, on the T1 floor */
 export const t1Table = (project: string, lang: string): string => `T1-${project === 'kiosk' ? 'K' : 'L'}-${lang.toUpperCase()}`;
 
@@ -129,8 +139,9 @@ export type T1Request =
   | { kind: 'orderEvents'; order_id: string }
   /** an open seating on `table_id` held by `holder` (the 02b fixture's TableOpened), for a dine-in set-up */
   | { kind: 'seat'; table_id: string; seating_id: string; holder: string }
-  /** the station's unfired live lines get a real FireDispatched (the fixed clock has no fires tick); `except` stay held */
-  | { kind: 'fire'; station: string; except?: string[] }
+  /** the station's unfired live lines get a real FireDispatched (the fixed clock has no fires tick); `except` stay held;
+   *  `only` fires just these lines (on their own stations when `station` is left out) */
+  | { kind: 'fire'; station?: string; except?: string[]; only?: string[] }
   /**
    * QA round 4 A-2 (owner 2026-11-29 QA-R4): the station's leftover Now — every fired line still waiting or cooking —
    * started and done at the hub's time (ItemStarted / ItemDone, no clock move), so lines an earlier spec or the other
@@ -151,7 +162,19 @@ export type T1Request =
    *  person opens their own drawer shift (cash on another person's drawer is refused `drawer_of_other`) */
   | { kind: 'freeDrawer'; name: string }
   /** ⚠️ 05 v1.0.40 (05-desk-guard e2e): a person starts with no open shift — every open shift of theirs closed as above */
-  | { kind: 'closeShifts'; staff_id: string };
+  | { kind: 'closeShifts'; staff_id: string }
+  /** ⚠️ 05 v1.0.44 DB-38 (05-desk-build-fix2 e2e): the e2e QR mode (`E2E_QR`, a `static_qr` mode with an uploaded QR
+   *  image) added (`on`) or taken out of the branch config's billing modes through the hub's own config poll */
+  | { kind: 'qrMode'; on: boolean };
+
+/** ⚠️ 05 v1.0.44 DB-38: the e2e QR mode — a real 4×4 PNG, so the display's image has a natural size. */
+export const E2E_QR = {
+  mode_id: 'qr-e2e',
+  name: 'Easypaisa e2e',
+  sha256: 'faecb482512c7f6f2cf2ec5222d97529be9f483c0a825853ad271db3477c9b1e',
+  content_type: 'image/png',
+  data_base64: 'iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAE0lEQVR4nGNgYGD4//8/nCSGAwBKBhfpVd3lZgAAAABJRU5ErkJggg==',
+} as const;
 
 interface JobRow {
   job_id: string;
@@ -164,25 +187,14 @@ interface JobRow {
 export function startT1Driver(hub: TestHub, base: string): () => void {
   const request = `${base}.t1-req.json`;
   let busy = false;
-  const applyOrderTypes = async (points: Record<string, Array<'dine_in' | 'takeaway' | 'parking'> | null>): Promise<unknown> => {
+  const applyConfig = async (change: (cur: BranchConfig) => Partial<BranchConfig>): Promise<unknown> => {
     const cloud = hub.deps.configClient as StubConfigCloud;
     const provisioned = hub.deps.config.provisioned!;
     const confirmed = provisioned.confirmed_at;
     provisioned.confirmed_at = confirmed ?? hub.clock.branchNow();
     try {
       const cur = branchConfig()!;
-      const next: BranchConfig = {
-        ...cur,
-        config_version: cur.config_version + 1,
-        points: cur.points.map((p) => {
-          if (!(p.point_id in points)) return p;
-          const types = points[p.point_id];
-          const copy = { ...p };
-          if (types === null || types === undefined) delete copy.order_types;
-          else copy.order_types = types;
-          return copy;
-        }),
-      };
+      const next: BranchConfig = { ...cur, config_version: cur.config_version + 1, ...change(cur) };
       cloud.respondWithSnapshot(next as unknown as Record<string, unknown>);
       const poller = configPoller(hub.app);
       const result = await poller.pollOnce();
@@ -214,11 +226,16 @@ export function startT1Driver(hub: TestHub, base: string): () => void {
         return { ok: true };
       case 'fire': {
         const state = hub.deps.state.get() as EngineState;
-        const ids = Object.values(state.lines)
-          .filter((l) => l.station_id === req.station && l.stage === 'added' && l.fired_at === null && !(req.except ?? []).includes(l.order_item_id))
-          .map((l) => l.order_item_id);
-        if (ids.length > 0) fireLines(hub, req.station, ids);
-        return { fired: ids };
+        const lines = Object.values(state.lines).filter(
+          (l) =>
+            (req.station === undefined || l.station_id === req.station) &&
+            l.stage === 'added' &&
+            l.fired_at === null &&
+            !(req.except ?? []).includes(l.order_item_id) &&
+            (req.only === undefined || req.only.includes(l.order_item_id)),
+        );
+        for (const station of new Set(lines.map((l) => l.station_id))) fireLines(hub, station, lines.filter((l) => l.station_id === station).map((l) => l.order_item_id));
+        return { fired: lines.map((l) => l.order_item_id) };
       }
       case 'clearStation': {
         // every live line on the station — fired or still planned (a planned one holds a booking the pull must not
@@ -268,7 +285,24 @@ export function startT1Driver(hub: TestHub, base: string): () => void {
         };
       }
       case 'orderTypes':
-        return applyOrderTypes(req.points);
+        return applyConfig((cur) => ({
+          points: cur.points.map((p) => {
+            if (!(p.point_id in req.points)) return p;
+            const types = req.points[p.point_id];
+            const copy = { ...p };
+            if (types === null || types === undefined) delete copy.order_types;
+            else copy.order_types = types;
+            return copy;
+          }),
+        }));
+      case 'qrMode':
+        // ⚠️ 05 v1.0.44 DB-38: a `static_qr` mode with its uploaded QR image (DB-1), as the owner's billing page saves it
+        return applyConfig((cur) => {
+          const billing = cur.billing!;
+          const others = billing.payment_modes.filter((m) => m.mode_id !== E2E_QR.mode_id);
+          const qr = { mode_id: E2E_QR.mode_id, name: E2E_QR.name, kind: 'static_qr', wallet: 'easypaisa', payment_class: 'digital', reference_required: true, is_active: true, sort_order: 9, authority_codes: [], tax_rate_bp: 500, qr_image: { sha256: E2E_QR.sha256, content_type: E2E_QR.content_type, data_base64: E2E_QR.data_base64 } };
+          return { billing: { ...billing, payment_modes: req.on ? [...others, qr as unknown as (typeof others)[number]] : others } };
+        });
       case 'freeDrawer':
       case 'closeShifts': {
         const rows = (

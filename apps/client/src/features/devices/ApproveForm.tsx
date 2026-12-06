@@ -25,6 +25,11 @@ export function defaultsFor(hint: DeviceType | null): Profile {
   return { access: 'everyone', staffIds: [], screens: ['takeaway', 'cashier', 'manager'], pointId: '' };
 }
 
+/** ⚠️ Changed by 05a v1.0.12 (OT-1): the "Order taker tablet" preset — hardware `tablet`, access `everyone`, Dine in only
+ *  (the owner may tick more afterwards); the plain `tablet` default above stays for other tablets. */
+export const ORDER_TAKER = 'order_taker';
+export const orderTakerProfile = (): Profile => ({ access: 'everyone', staffIds: [], screens: ['dine_in'], pointId: '' });
+
 /** `pass` ⇔ point (§6.3 step 3): a point only with the Pass screen. */
 export const needsPoint = (screens: readonly ScreenKey[]) => screens.includes('pass');
 
@@ -225,6 +230,7 @@ export function ApproveForm({
 }) {
   const hint = request?.hardware_hint ?? null;
   const [hardware, setHardware] = useState<DeviceType>(hint ?? 'cashier_kiosk');
+  const [preset, setPreset] = useState(false); // OT-1: the "Order taker tablet" preset is picked
   const [code, setCode] = useState(''); // always typed, never prefilled (§6.3)
   const given = request?.device_name.trim() ?? '';
   const [name, setName] = useState(given !== '' ? given : suggestName(hint ?? 'cashier_kiosk', null));
@@ -235,7 +241,15 @@ export function ApproveForm({
   const [err, setErr] = useState<{ text: string; stale: boolean } | null>(null);
   const { points, stations } = usePlaces(api);
 
-  const pickHardware = (h: DeviceType) => {
+  const pickHardware = (h: DeviceType | typeof ORDER_TAKER) => {
+    if (h === ORDER_TAKER) {
+      setPreset(true);
+      setHardware('tablet');
+      setProfile(orderTakerProfile());
+      if (!edited) setName(suggestName('tablet', null));
+      return;
+    }
+    setPreset(false);
     setHardware(h);
     setProfile(defaultsFor(h));
     if (!edited) setName(suggestName(h, null));
@@ -276,12 +290,13 @@ export function ApproveForm({
       </label>
       <label className="dv__field" data-field="hardware">
         {t('devices.form.hardware')}
-        <select value={hardware} onChange={(e) => pickHardware(e.target.value as DeviceType)}>
+        <select value={preset ? ORDER_TAKER : hardware} onChange={(e) => pickHardware(e.target.value as DeviceType)}>
           {HARDWARE.map((h) => (
             <option key={h} value={h}>
               {t(`devices.hw.${h}` as MessageKey)}
             </option>
           ))}
+          <option value={ORDER_TAKER}>{t('devices.hw.order_taker')}</option>
         </select>
       </label>
       {isKds ? (

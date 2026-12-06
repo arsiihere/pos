@@ -14,6 +14,7 @@ import { branchConfig } from '../../sync/branch-config-holder.js';
 import { alerts } from '../../alerts/raise.js';
 import { keyBalances } from '../../billing/queries/key-balances.js';
 import { currentTableOf } from '../../tables/reads.js';
+import { tableLabel } from '../../kds/details.js';
 import type { LineView, OrderType } from '../contracts.js';
 import { orderLines } from '../exports.js';
 import { foodDrafts } from '../food.js';
@@ -47,20 +48,48 @@ export interface HandoverFacts {
  * MarkServed's orders read (§6.4 base read 1): the named orders with the holder of their open seating (02a
  * `seating_orders` ⋈ `seatings`, read-only, P-1c) and their hand-over facts. 1 statement. An unknown id has no entry.
  */
-export function servingOrders(db: Database.Database, order_ids: readonly string[]): Map<string, ScopedOrder & HandoverFacts> {
+export function servingOrders(db: Database.Database, order_ids: readonly string[]): Map<string, ScopedOrder & HandoverFacts & SeatFacts> {
   const rows = db
     .prepare(
       `SELECT o.order_id AS order_id, o.order_type AS order_type, o.placed_by AS placed_by, s.holder_staff_id AS holder_staff_id,
               o.bill_key AS bill_key, o.cancelled_at AS cancelled_at, o.billed_at AS billed_at, o.day_closed_at AS day_closed_at,
               o.unpaid_handover_approved_at AS unpaid_handover_approved_at,
-              o.unpaid_handover_approved_due_minor AS unpaid_handover_approved_due_minor
+              o.unpaid_handover_approved_due_minor AS unpaid_handover_approved_due_minor,
+              s.seating_id AS seating_id, s.primary_table_id AS primary_table_id,
+              CASE WHEN s.seating_id IS NULL THEN NULL ELSE
+                (SELECT json_group_array(st.table_id ORDER BY st.joined_at, st.table_id) FROM seating_tables st WHERE st.seating_id = s.seating_id) END AS table_ids_json
          FROM (SELECT DISTINCT value FROM json_each(?)) j
          JOIN orders o ON o.order_id = j.value
          LEFT JOIN seating_orders so ON so.order_id = o.order_id
          LEFT JOIN seatings s ON s.seating_id = so.seating_id AND s.state <> 'CLOSED'`,
     )
-    .all(JSON.stringify(order_ids)) as Array<ScopedOrder & HandoverFacts>;
+    .all(JSON.stringify(order_ids)) as Array<ScopedOrder & HandoverFacts & SeatFacts>;
   return new Map(rows.map((r) => [r.order_id, r]));
+}
+
+/**
+ * ⚠️ 02b v1.0.42 DN-4 (built v1.0.43): the open seating of a dine-in order with its tables (joined_at order), read in the
+ * same orders statement (0 extra statements), for the result's `table_label`.
+ */
+export interface SeatFacts {
+  seating_id: string | null;
+  primary_table_id: string | null;
+  table_ids_json: string | null;
+}
+
+/**
+ * ⚠️ 02b v1.0.42 §6.4 DN-4 (built v1.0.43): the result's `table_label` — every named order dine-in on ONE open seating →
+ * its tables' labels, primary first ("T5 + T6", 01d tableLabel of the config name); else null. Memory.
+ */
+function tableLabelOf(orders: ReadonlyMap<string, ScopedOrder & SeatFacts>, order_ids: readonly string[]): string | null {
+  const named = order_ids.map((id) => orders.get(id)!);
+  const seat = named[0];
+  if (seat === undefined || seat.seating_id === null || seat.primary_table_id === null || seat.table_ids_json === null) return null;
+  if (named.some((o) => o.order_type !== 'dine_in' || o.seating_id !== seat.seating_id)) return null;
+  const ids = JSON.parse(seat.table_ids_json) as string[];
+  const ordered = [seat.primary_table_id, ...ids.filter((t) => t !== seat.primary_table_id)];
+  const names = new Map((branchConfig()?.floors ?? []).flatMap((f) => f.tables.map((t) => [t.table_id, t.name] as const)));
+  return ordered.map((t) => tableLabel(names.get(t) ?? t)).join(' + ');
 }
 
 /** The §3.14 scope fields of the named orders (`servingOrders` narrowed). 1 statement. An unknown id has no entry. */
@@ -159,7 +188,7 @@ type Payload = z.infer<typeof MarkServedPayload>;
  * `customer_handover: true` takes takeaway / parking only (dine-in → 400 at `lines.i.order_id`) and runs
  * `checkHandover` after scope (+ at most 1 `keyBalances` read).
  */
-function markServed(ctx: CommandCtx, payload: Payload): { events: EventDraft[]; result: { served: number; skipped: string[] } } {
+function markServed(ctx: CommandCtx, payload: Payload): { events: EventDraft[]; result: { served: number; skipped: string[]; table_label: string | null } } {
   const db = ctx.tx.db;
   const now = ctx.clock.branchNow();
   const orderIds = payload.lines.map((l) => l.order_id);
@@ -194,6 +223,11 @@ function markServed(ctx: CommandCtx, payload: Payload): { events: EventDraft[]; 
       if (engineLine !== undefined && engineLine.stage === 'added' && engineLine.fired_at === null) {
         throw new DomainError('ITEM_WRONG_STAGE', { order_item_id: id, stage: 'added' });
       }
+      // ⚠️ 02b v1.0.42 §6.4 DN-9 (lead ruling D1-9; 03b v1.0.23 KQ1-4): Served is blocked until weighed — a line waiting
+      // for its weight (requires_weighing and quantity null: line_total_minor IS NULL) → 409 ITEM_WRONG_STAGE
+      // { order_item_id, stage: 'weight_pending' } for the whole request, nothing written; after the unfired check (the
+      // spec's order per line), live, queued replay and customer_handover alike. 0 statements (the lines read).
+      if (line.sale_unit !== 'piece' && line.line_total_minor === null) throw new DomainError('ITEM_WRONG_STAGE', { order_item_id: id, stage: 'weight_pending' });
       ids.push(id);
     });
     if (ids.length > 0) serves.push({ order_id: entry.order_id, ids, inEngine });
@@ -210,7 +244,8 @@ function markServed(ctx: CommandCtx, payload: Payload): { events: EventDraft[]; 
     ...(ctx.queuedAt === null ? {} : { served_at: ctx.queuedAt }),
   };
   const events = [...servedDrafts(ctx.state, lines, serves, envelope, 'tap'), ...handedOverCloses(ctx, orders, lines, serves)];
-  return { events, result: { served: serves.reduce((n, s) => n + s.ids.length, 0), skipped } };
+  // ⚠️ 02b v1.0.42 §6.4 DN-4 (built v1.0.43): + table_label (one dine-in seating, else null)
+  return { events, result: { served: serves.reduce((n, s) => n + s.ids.length, 0), skipped, table_label: tableLabelOf(orders, orderIds) } };
 }
 
 /** §6.4: the live unserved non-deal lines of an order (deal parts and option children included; headers never). */

@@ -261,7 +261,8 @@ function handle(ctx: CommandCtx, payload: Payload): { events: EventDraft[]; resu
   // every copy kind raised below stores it as `values.link`. Computed before their values_schema validation.
   const link = safeLink(c.kind, c.record.values as Record<string, unknown>);
   const about = { alert_id: c.record.alert_id, kind: c.record.kind, subject, requester_staff_id: requester ?? '', display: c.record.display, link };
-  const outcome = { close_reason: 'answered' as const, decision: payload.decision, by_staff_id: c.answerer };
+  // ⚠️ 01d v1.3.15 (05 v1.0.47 F32): + the answerer's directory name, so the result toast names who answered
+  const outcome = { close_reason: 'answered' as const, decision: payload.decision, by_staff_id: c.answerer, by_name: ctx.directory.get(c.answerer)?.display_name ?? null };
   // (8) request_result to the requester (§3.10)
   if (requester !== null) raises.push(requestResultInput(about, outcome));
   // (8a), (9): the personal notices to the answerer, hidden from this session and device (§3.10, v1.0 #2)

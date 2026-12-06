@@ -62,31 +62,41 @@ for (const lang of LANGS) {
     }
   });
 
-  test(`[02b §3.12 QO-1 (R3-1), §8 Queue; 02b-TK C1-3] a queued order survives a reload: sent by itself after the sign-in, never the log (${lang})`, async ({ page }, info) => {
-    await signInOn(page, deviceFor(info), lang);
-    try {
-      // the submit never gets an answer (the network drops it): queued
-      await page.route('**/commands/submit-order', (route) => route.abort('connectionreset'));
-      await takeawayWithNaan(page, lang, info);
-      await expect(page.getByText(tr(lang, 't.queued'))).toBeVisible();
-      // ⚠️ 02b v1.0.32 QO-1: the page restarts — the order stays queued (was: the queue log, Q-2) and goes after the sign-in
-      await page.reload();
-      await page.unroute('**/commands/submit-order');
+  // e2e-baseline F-2: the submit is dropped with page.route. On the kiosk the /staff/ service worker (SW-1, registered on
+  // a paired cashier_kiosk only) controls the page, and Chromium then sometimes sends the page's fetch through the
+  // worker's own network stack, which page.route (and every page and context request event) never sees: the order was
+  // really sent (a token, no queued toast; 2 of 20 on the kiosk). Playwright's own advice for request interception is
+  // no worker (its issue 1090). This test is the queue's reload (QO-1); the worker's offline boot (QO-2) has its own
+  // spec (02b-tk-offline), so here the kiosk runs without one, like every other device.
+  test.describe(() => {
+    test.use({ serviceWorkers: 'block' });
+
+    test(`[02b §3.12 QO-1 (R3-1), §8 Queue; 02b-TK C1-3] a queued order survives a reload: sent by itself after the sign-in, never the log (${lang})`, async ({ page }, info) => {
       await signInOn(page, deviceFor(info), lang);
-      const card = page.locator('.tokc');
-      await expect(card).toBeVisible({ timeout: 30_000 });
-      await expect(card).toContainText(tr(lang, 'send.queued_sent'));
-      const scrim = page.locator('.tk-scrim--fixed');
-      if ((await scrim.count()) > 0) await scrim.first().dispatchEvent('click');
-      await card.getByRole('button', { name: tr(lang, 'queue.ok') }).click();
-      await page.evaluate(() => {
-        window.location.hash = '#/queue';
-      });
-      const log = page.locator('[aria-labelledby="queue-log-title"]');
-      await expect(log).toBeVisible();
-      await expect(log.locator('.ql')).toHaveCount(0);
-    } finally {
-      await signOut(page, info, lang);
-    }
+      try {
+        // the submit never gets an answer (the network drops it): queued
+        await page.route('**/commands/submit-order', (route) => route.abort('connectionreset'));
+        await takeawayWithNaan(page, lang, info);
+        await expect(page.getByText(tr(lang, 't.queued'))).toBeVisible();
+        // ⚠️ 02b v1.0.32 QO-1: the page restarts — the order stays queued (was: the queue log, Q-2) and goes after the sign-in
+        await page.reload();
+        await page.unroute('**/commands/submit-order');
+        await signInOn(page, deviceFor(info), lang);
+        const card = page.locator('.tokc');
+        await expect(card).toBeVisible({ timeout: 30_000 });
+        await expect(card).toContainText(tr(lang, 'send.queued_sent'));
+        const scrim = page.locator('.tk-scrim--fixed');
+        if ((await scrim.count()) > 0) await scrim.first().dispatchEvent('click');
+        await card.getByRole('button', { name: tr(lang, 'queue.ok') }).click();
+        await page.evaluate(() => {
+          window.location.hash = '#/queue';
+        });
+        const log = page.locator('[aria-labelledby="queue-log-title"]');
+        await expect(log).toBeVisible();
+        await expect(log.locator('.ql')).toHaveCount(0);
+      } finally {
+        await signOut(page, info, lang);
+      }
+    });
   });
 }

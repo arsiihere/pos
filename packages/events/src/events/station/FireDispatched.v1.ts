@@ -9,6 +9,8 @@ export const FireDispatchedPayload = z.object({
   load_id: z.string().nullable(),
   due_at: z.number().int(),
   reason: z.enum(['scheduled', 'early_fill', 'pulled']),
+  // ⚠️ 05 v1.0.50 S6 (R29 additive): fired by the closing payment of a dine-in / parking bill — the ticket says PAID
+  paid: z.literal(true).optional(),
 });
 export type FireDispatchedPayload = z.infer<typeof FireDispatchedPayload>;
 

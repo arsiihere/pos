@@ -1,0 +1,15 @@
+{
+  "ShiftClose": "7.99 / body 1.2",
+  "ShiftCloseConfirm": "5.82 / body 2.37",
+  "ShiftCloseResult": "9.09 / body 3.31",
+  "ShiftHandover": "23.05 / body 20.09",
+  "ManagerHome": "7.21 / body 3.05",
+  "ManagerOffline": "7.95 / body 6.01",
+  "TodaySoFar": "8.3 / body 3.07",
+  "ClosedDays": "4.96 / body 1.57",
+  "MoneyTrail": "7.51 / body 3.14",
+  "ToVerify": "6.6 / body 3.05",
+  "DayCloseChecklist": "15.01 / body 11.25",
+  "DayCloseReady": "8.97 / body 7.92",
+  "DayCloseDone": "5.2 / body 2.08"
+}

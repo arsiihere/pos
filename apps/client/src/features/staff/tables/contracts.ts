@@ -1,7 +1,7 @@
 import type { TableState } from '@pos/domain';
 import type { HubError, HubResult } from '../../../api/hub-admin';
 import type { CommandOptions } from '../api';
-import type { SeatingLine } from '../orders/contracts';
+import type { SeatingLine, SeatingOrder } from '../orders/contracts';
 
 // 02a client contracts (W0.4, owner Q-3): the types every 02a lane and 02b reach 02a through. Shapes mirror the hub
 // exactly (apps/hub/src/tables/queries.ts MapTile / TableMapBody :23-44, HandoverCandidate :200-206; command
@@ -35,6 +35,28 @@ export interface MapTile {
   /** ⚠️ 02a v1.1.9 (05 row T-4, plan fix R-12): optional here so older fixtures stand; absent = no mark */
   reopened?: boolean;
   check_printed_at?: number | null;
+  /** ⚠️ 05 v1.0.68 QA11-9 (R11-9): the printed check bill shows an old amount — "Old amount — print again" */
+  check_old?: boolean;
+  /** ⚠️ 02a v1.1.13 TQ1-3 (D1-2): units of the seating's unserved kitchen lines (read model for the new floor) */
+  unserved_count?: number;
+  /** ⚠️ 02a v1.1.13 TQ1-3: paid with food not yet served / handed over ("Paid · food coming") */
+  food_pending?: boolean;
+  // ⚠️ 02a v1.1.14 §6.17 (owner 2026-11-30 DINE, DN-3 / DN-G3): the tile's one number (optional: older fixtures stand)
+  /** the earliest promise of the seating's live, not held, not fully served orders (Unix ms); null when none */
+  next_promise_ms?: number | null;
+  /** lines in an open Ready at the Pass, not served (03b v1.0.24's reader); 0 when none */
+  ready_lines?: number;
+  /** whole minutes the most-late in-flight line is past its promise (03a EQ1-1), for every reader; null = not late */
+  late_min?: number | null;
+  /** live orders still held (02b S6b, a "Naan waiting" round) */
+  held_orders?: number;
+  // ⚠️ 02a v1.1.17 DN-32 / DN-36 (QA2 D2-7 / D2-8, owner list): optional — an older hub omits them
+  /** every live not-held food order is served and a held round waits ("Eating · Held") */
+  held_only?: boolean;
+  /** held rounds marked "naan after karahi" (02b v1.0.45 DN-B38); only these read "Naan waiting" */
+  naan_held_orders?: number;
+  /** dishes (units) in an open Ready at the Pass (03b v1.0.26 KQ2-5); falls back to ready_lines */
+  ready_units?: number;
 }
 
 export interface MapZone {
@@ -161,13 +183,15 @@ export interface MapStore {
 // ------------------------------------------------------------------------------------- command queue (25b)
 
 /** 02b §3.12: the only queueable commands (00 v1.8 H-1); anything else answers `needs_hub` offline. */
-export type QueueableCommand = 'RequestBill' | 'CleanTable' | 'SubmitOrder' | 'MarkServed';
+export type QueueableCommand = 'RequestBill' | 'CleanTable' | 'SubmitOrder' | 'MarkServed' | 'SendHeldOrder'; // ⚠️ 02b v1.0.38 S6b: + SendHeldOrder
 
 export interface EnqueueMeta {
   table_id?: string;
   seating_id?: string;
   /** what the queue log shows ("Ask for bill · F4"); ids and counts only in logs */
   label: string;
+  /** ⚠️ 02b v1.0.44 DN-B34: sent only after this queued entry is accepted (the chained held round) */
+  depends_on?: string;
 }
 
 /**
@@ -200,6 +224,9 @@ export interface Enqueue {
   pendingFor(table_id: string): number;
   /** every entry waiting to send (the offline bar) */
   pendingCount(): number;
+  /** ⚠️ 02a v1.1.16 §8 (#91): queue-log entries for this table dropped on replay as TABLE_SEATING_CHANGED ("n not sent"
+   *  on the tile until discarded); absent = 0 */
+  notSentFor?(table_id: string): number;
   subscribe(listener: () => void): () => void;
 }
 
@@ -241,6 +268,10 @@ export interface OrdersPartProps {
   mine: boolean;
   /** 04 v1.0.5 §8 Cancel table (row S-1): the seating's live rounds (not cancelled, not billed, by placed_at), from this read */
   onRounds?: (rounds: SeatingRound[]) => void;
+  /** ⚠️ 02a v1.1.15 DN-22: every answer of this part's seating-orders read (the U3 sheet's promise box, Serve, slots — no second read) */
+  onOrders?: (orders: SeatingOrder[]) => void;
+  /** ⚠️ 02a v1.1.15 DN-22: the U3 sheet draws the bill-so-far line itself (the part's header total is left out) */
+  u3?: boolean;
 }
 
 /** 04 v1.0.5 §8 Cancel table (row S-1): one live round of the seating, as the orders part read it (02b seating-orders). */

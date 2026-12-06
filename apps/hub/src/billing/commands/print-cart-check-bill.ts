@@ -65,6 +65,7 @@ function projectedHead(order_type: 'takeaway' | 'parking', business_date: string
     split_mode: null,
     buyer_waived: false,
     check_printed_at: null,
+    check_old: false,
     prices_include_tax: null,
     rounding: null,
     discount_line_ids: [],

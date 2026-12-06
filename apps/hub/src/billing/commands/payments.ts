@@ -7,25 +7,29 @@
 // Statements (handler; the append and its folds are 00's envelope), fixed whatever the number of lines, splits or
 // payments — AddPayment ≤ 7: ensure bill (1), SPLITS_OF_BILL (1; none for a bill opened here), the money shift (1),
 // orders of the bill (1), orderLines (1), pendingVoids (1), the payment_references insert (1, with a reference only).
+// ⚠️ 05 v1.0.47 R-Q3: + 1 (≤ 8) for a non-card `in` with a reference: the duplicate-reference read (REFERENCE_HELD).
 // RemovePayment ≤ 2: the payment with its bill, split, shift, seating and order placers (1), the bill_texts note (1,
 // with a note only).
-import { computeBill, DomainError, type ComputeBillResult, type ComputePayment } from '@pos/domain';
-import { draftOf, PaymentAdded, PaymentAddedPayload, PaymentRemoved, PaymentRemovedPayload, type AlertDetails, type AlertDisplay, type EventDraft } from '@pos/events';
+import { seatingCode, seatingTableIds, SEATING_TABLES_JSON } from '../identifier.js';
+import { computeBill, DomainError, refundRateParts, type ComputeBillResult, type ComputePayment } from '@pos/domain';
+import { draftOf, PaymentAdded, PaymentAddedPayload, PaymentRemovedPayload, PaymentRemovedPayloadV3, PaymentRemovedV3, type AlertDetails, type AlertDisplay, type EventDraft } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { AlertApplyCtx, AnswerFacts } from '../../alerts/kinds.js';
 import { alerts } from '../../alerts/raise.js';
 import { defineCommand, type CommandCtx } from '../../commands/registry.js';
 import { commandRegistry } from '../../commands/route.js';
-import { tableLabel } from '../../kds/details.js';
 import { orderLines } from '../../orders/exports.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { pendingVoids } from '../../voids/exports.js';
+import { BILL_IDENTIFIER_JSON, billIdentifierOf, tableNamesOf } from '../bill-identifier.js';
 import { NONE_ADAPTER_KEY } from '../fiscal/none.js';
 import { registerBillKindApply } from '../kinds/seam.js';
 import type { BillRequestDetails, RemovePaymentValues } from '../kinds/values.js';
 import {
   billAccess,
+  billNotOpen,
+  closedByOf,
   billComputeBase,
   billLines,
   ONE_OPEN_SPLIT,
@@ -36,16 +40,38 @@ import {
   toTotals,
   type PaymentRow,
   type SplitRow,
+  computePayment,
 } from '../queries/bill.js';
+import type { StaffDirectory } from '../../auth/staff-directory.js';
 import { CANCELLED_ORDERS_OF_BILL, emptyCloseDrafts } from './close-split.js';
+import { firePaidStep } from '../unsent.js';
 import { MONEY_SHIFT_COLUMNS, moneyShiftOf, type MoneyShiftColumns } from './money-shift.js';
-import { billingAt, BillRef, ensureBill, type BillHead } from './ensure-bill.js';
+import { billingForBill, BillRef, ensureBill, type BillHead } from './ensure-bill.js';
+import { BILL_HOLD_JSON, holdFrames, liveHold, parseHold, requireHoldFree, takeHold } from '../hold.js';
+import { deskPaymentFacts, normalizedReference } from './payment-desk.js';
 
 /** H16-13: money caps scaled for any currency. */
 const MAX_MINOR = Math.min(1e12, Number.MAX_SAFE_INTEGER);
 const Minor = z.number().int().min(1).max(MAX_MINOR);
 
 // ------------------------------------------------------------------------------------------------ AddPayment
+
+/**
+ * ⚠️ 05 v1.0.47 R-Q3: a live `in` of the mode holding the reference in the business day (its money shift's day), with
+ * its bill's identifier facts; no row → free. payment_references has no index on `reference` (hub-only, a day's few
+ * hundred rows). ⚠️ 05 v1.0.48 R2-Q3 (QB-3, R2-5): the references are compared normalised (`referenceKey`), which SQLite
+ * cannot do, so the statement returns every live `in` reference of the mode in the day and the match is in memory
+ * (still 1 statement; the bill's facts are read only for the matching row's bill).
+ */
+const REFERENCES_OF_DAY = `SELECT pr.reference, bp.bill_id
+  FROM payment_references pr JOIN bill_payments bp ON bp.payment_id = pr.payment_id JOIN shifts sh ON sh.shift_id = bp.shift_id
+  WHERE bp.mode_id = @mode_id AND bp.direction = 'in' AND bp.removed_at IS NULL AND sh.business_date = @day`;
+const BILL_FACTS = `SELECT ${BILL_IDENTIFIER_JSON('@bill_id')} AS facts`;
+
+/** ⚠️ 05 v1.0.48 R2-Q3 (QB-3, R2-5): a wallet reference's duplicate key — upper-case, only A–Z / 0–9 kept. */
+export function referenceKey(reference: string): string {
+  return reference.toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
 
 /** §6.9: `reference` 1–60 (never echoed: hashOmit); `tendered_minor` only on an `in`, ≥ the amount (cash: handler). */
 export const AddPaymentPayload = z
@@ -63,6 +89,10 @@ export const AddPaymentPayload = z
     // ⚠️ 05 v1.0.40 DG-8 (owner 2026-11-29 DESK-QA, B4): the cashier confirmed a tender whose change is above the largest
     // note (TENDER_CONFIRM_REQUIRED otherwise).
     tender_confirmed: z.literal(true).optional(),
+    // ⚠️ 05 v1.0.41 DB-5: the counter card machine of a card-kind payment. ⚠️ 05 v1.0.50 S1: card machines removed —
+    // still ACCEPTED and IGNORED (never checked, never recorded), so a desk page loaded before the update or a queued
+    // command (the Windows cashier's IndexedDB queue, D56) that still sends it is not refused under `.strict()`
+    card_machine_id: z.string().min(1).optional(),
   })
   .strict()
   .superRefine((p, ctx) => {
@@ -80,9 +110,13 @@ export const LARGEST_NOTE_MAJOR = 5_000;
 
 const exceeds = (balance_minor: number) => new DomainError('PAYMENT_EXCEEDS_BALANCE', { balance_minor });
 
-/** The bill / split refusal (§9 `{ bill_id, state }`): a closed or absorbed bill, a closed or unknown split → 'closed'. */
-function notOpen(head: Pick<BillHead, 'bill_id' | 'absorbed' | 'state'>, splitClosed: boolean): DomainError {
-  return new DomainError('BILL_NOT_OPEN', { bill_id: head.bill_id, state: head.absorbed ? 'absorbed' : splitClosed ? 'closed' : head.state });
+/**
+ * The bill / split refusal (§9 `{ bill_id, state }`): a closed or absorbed bill, a closed or unknown split → 'closed'.
+ * ⚠️ 05 v1.0.44 DB-39: with who closed it, when and on which device (`closedByOf` over `splits`; none for absorbed).
+ */
+function notOpen(head: Pick<BillHead, 'bill_id' | 'absorbed' | 'state'>, splitClosed: boolean, splits: readonly SplitRow[] = [], directory?: Pick<StaffDirectory, 'get'>, split_no?: number): DomainError {
+  const closer = head.absorbed || directory === undefined ? null : closedByOf(splits, directory, split_no);
+  return billNotOpen(head.bill_id, head.absorbed ? 'absorbed' : splitClosed ? 'closed' : head.state, closer);
 }
 
 export const AddPayment = defineCommand({
@@ -94,10 +128,12 @@ export const AddPayment = defineCommand({
   handle(ctx, p) {
     const staff_id = ctx.actor.staffId;
     if (staff_id === null) throw new DomainError('PERMISSION_DENIED', { permission: 'take-payment', grant: 'not_granted' });
-    const { head, events, created } = ensureBill(ctx, p.bill_ref); // 1
-    if (head.state === 'closed' || head.absorbed) throw notOpen(head, false);
-    const bill_id = head.bill_id as string;
+    const { head, events, created, hold } = ensureBill(ctx, p.bill_ref); // 1
     const db = ctx.tx.db;
+    // ⚠️ 05 v1.0.44 DB-39: a closed bill's refusal names its closer (SPLITS_OF_BILL, refusal path only)
+    if (head.state === 'closed' && !head.absorbed) throw notOpen(head, false, db.prepare(SPLITS_OF_BILL).all(head.bill_id) as SplitRow[], ctx.directory, p.split_no);
+    if (head.absorbed) throw notOpen(head, false);
+    const bill_id = head.bill_id as string;
     const config = branchConfig();
     if (config === null || head.business_date === null) throw new DomainError('BUSINESS_DAY_NOT_OPEN');
 
@@ -105,12 +141,14 @@ export const AddPayment = defineCommand({
     const rows = created ? [] : (db.prepare(SPLITS_OF_BILL).all(bill_id) as SplitRow[]); // 2
     const splits = rows.length === 0 ? [ONE_OPEN_SPLIT] : rows;
     const split = splits.find((s) => s.split_no === p.split_no);
-    if (split === undefined || split.state !== 'open') throw notOpen(head, true);
+    if (split === undefined || split.state !== 'open') throw notOpen(head, true, splits, ctx.directory, p.split_no);
 
     // mode active in settings → tender only on a cash in (H2-28)
-    const { billing, rules: atDay } = billingAt(config, head.business_date);
+    const { billing, rules: atDay } = billingForBill(db, config, head);
     const mode = billing.settings.payment_modes.find((m) => m.mode_id === p.mode_id && m.is_active);
     if (mode === undefined) throw new DomainError('PAYMENT_MODE_NOT_FOUND', { mode_id: p.mode_id });
+    // ⚠️ 05 v1.0.41 DB-2 (5): a mode with no tax rate takes no payment (in or out) — before every money check
+    if (mode.tax_rate_bp === undefined) throw new DomainError('PAYMENT_MODE_TAX_NOT_SET', { mode_id: mode.mode_id });
     const payment_class = mode.payment_class;
     if (p.tendered_minor !== undefined && payment_class !== 'cash') {
       throw new DomainError('VALIDATION_FAILED', { issues: [{ path: 'tendered_minor', message: 'tendered only on a cash in' }] });
@@ -124,7 +162,26 @@ export const AddPayment = defineCommand({
     if (fiscalized && !mode.authority_codes.some((c) => c.adapter_key === adapter_key)) {
       throw new DomainError('PAYMENT_MODE_NOT_FISCAL', { mode_id: mode.mode_id, adapter_key });
     }
-    if (mode.reference_required && p.reference === undefined) throw new DomainError('PAYMENT_REFERENCE_REQUIRED', { mode_id: mode.mode_id });
+    // ⚠️ 05 v1.0.41 DB-3 / DB-4 (payment-desk.ts): the reference trimmed (upper-cased on a card mode) and held to its
+    // pattern after PAYMENT_REFERENCE_REQUIRED; the To verify state. ⚠️ 05 v1.0.50 S1: no card machine (and no
+    // "card on the machine" refusal) any more — a card method's own pattern is the whole card rule
+    const reference = normalizedReference(mode, p.reference);
+    if (mode.reference_required && reference === undefined) throw new DomainError('PAYMENT_REFERENCE_REQUIRED', { mode_id: mode.mode_id });
+    const desk = deskPaymentFacts(mode, { direction: p.direction, reference });
+    // ⚠️ 05 v1.0.47 R-Q3 (QA-8, F26): a wallet reference is unique per mode per business day — an `in` whose reference a
+    // live (not removed) `in` of the same mode already holds in the open business day → 409 PAYMENT_REFERENCE_DUPLICATE
+    // { mode_id, identifier } (the bill that holds it, DB-40 form). Card approval codes are not checked (+1 statement,
+    // only for a non-card `in` with a reference).
+    if (reference !== undefined && mode.kind !== 'card' && p.direction === 'in') {
+      const key = referenceKey(reference);
+      const rowsOfDay = db.prepare(REFERENCES_OF_DAY).all({ mode_id: mode.mode_id, day: head.business_date }) as Array<{ reference: string; bill_id: string }>; // +1
+      const held = rowsOfDay.find((r) => referenceKey(r.reference) === key);
+      if (held !== undefined) {
+        // the refusal path only: the holding bill's identifier facts (+1, nothing is written after a refusal)
+        const facts = (db.prepare(BILL_FACTS).get({ bill_id: held.bill_id }) as { facts: string | null }).facts;
+        throw new DomainError('PAYMENT_REFERENCE_DUPLICATE', { mode_id: mode.mode_id, identifier: billIdentifierOf(facts, tableNamesOf(config), head.business_date) });
+      }
+    }
 
     // the money shift (B11; ⚠️ 05 v1.0.40 DG-6: the caller's own open shift only — never the device's drawer shift of
     // another person; cash at another person's drawer is refused)
@@ -141,33 +198,22 @@ export const AddPayment = defineCommand({
     const openRows = splits.filter((s) => s.state === 'open');
     const plan = planOf(head, openRows);
     const existing: ComputePayment[] = openRows.flatMap((s) =>
-      (JSON.parse(s.payments_json) as PaymentRow[]).map((x) => ({ split_no: s.split_no, payment_class: x.payment_class, direction: x.direction, amount_minor: x.amount_minor, tendered_minor: x.tendered_minor })),
+      (JSON.parse(s.payments_json) as PaymentRow[]).map((x) => computePayment(s.split_no, x)),
     );
     const before = splitOf(computeBill({ ...base, plan, payments: existing }), p.split_no);
 
     // ⚠️ 05 v1.0.37 §6.9 (R2-1): a stale screen (the bill changed since it was read) is refused before any amount rule;
     // nothing written. A resend with the same command_id replays the stored reply and never reaches here (00 pipeline).
-    const seen =
-      p.direction === 'in'
-        ? payment_class === 'digital'
-          ? before.card_due_minor
-          : before.cash_due_minor
-        : payment_class === 'digital'
-          ? before.card_refund_due_minor
-          : before.cash_refund_due_minor;
+    // ⚠️ 05 v1.0.41 DB-2 (3), (4): the dues are per mode (pro rata) — this mode's due / refund due
+    const modeDue = before.dues_by_mode.find((d) => d.mode_id === mode.mode_id) ?? { due_minor: 0, refund_due_minor: 0 };
+    const seen = p.direction === 'in' ? modeDue.due_minor : modeDue.refund_due_minor;
     if (p.expected_due_minor !== seen) throw new DomainError('BILL_DUE_CHANGED', { split_no: p.split_no, expected_minor: p.expected_due_minor, due_minor: seen });
 
     // §3.5 (7), H16-3, H17-1: an in only while B > 0 and ≤ its due field; an out ≤ its type's refund due
     const rounding = base.rules.rounding;
     const stepRule = rounding.applies_to === 'cash' && rounding.step_minor !== null && payment_class === 'cash';
-    if (p.direction === 'in') {
-      if (before.balance_minor <= 0) throw exceeds(0);
-      const due = payment_class === 'digital' ? before.card_due_minor : before.cash_due_minor;
-      if (p.amount_minor > due) throw exceeds(due);
-    } else {
-      const due = payment_class === 'digital' ? before.card_refund_due_minor : before.cash_refund_due_minor;
-      if (p.amount_minor > due) throw exceeds(due);
-    }
+    if (p.direction === 'in' && before.balance_minor <= 0) throw exceeds(0);
+    if (p.amount_minor > seen) throw exceeds(seen);
     if (stepRule && p.amount_minor % (rounding.step_minor as number) !== 0) throw new DomainError('PAYMENT_CASH_STEP', { step_minor: rounding.step_minor });
     // ⚠️ 05 v1.0.40 DG-8 (B4): "Cash given" far above the due (more than one whole largest note of change) is a typo
     // until the cashier confirms it; nothing written.
@@ -177,31 +223,55 @@ export const AddPayment = defineCommand({
       if (change_minor > max_change_minor) throw new DomainError('TENDER_CONFIRM_REQUIRED', { change_minor, max_change_minor });
     }
 
+    // ⚠️ 05 v1.0.50 S6 (replaces QB-13's choice): the payment that completes a dine-in / parking split (an `in` leaving
+    // its balance at 0) fires every line of it not yet sent to the kitchen, in this transaction (unsent.ts; the tickets
+    // say PAID; engine in memory, 0 statements); a part payment is taken as before
+    if (p.direction === 'in' && before.balance_minor - p.amount_minor <= 0) {
+      events.push(...firePaidStep(ctx, { order_type: head.order_type, ids: before.lines.filter((l) => l.units > 0).map((l) => l.order_item_id) }));
+    }
+
     // C8: the scope last
     billAccess(ctx.directory, config, staff_id, { seating: head.seating, scope: head.scope, placed_by: orders.map((o) => o.placed_by) }, ['take-payment']);
+    // ⚠️ 05 v1.0.50 S2 (5), (6): after every other rule (so a payment race's loser gets the paid-elsewhere refusal),
+    // another device's live hold refuses it (0 statements); the implicit start is below
+    requireHoldFree({ deviceId: ctx.actor.deviceId, now, directory: ctx.directory }, hold);
 
-    const payment_id = ctx.ids.next();
     const tendered = p.tendered_minor ?? null;
-    const payload = PaymentAddedPayload.parse({
-      payment_id,
-      bill_id,
-      split_no: p.split_no,
-      mode_id: mode.mode_id,
-      payment_class,
-      direction: p.direction,
-      amount_minor: p.amount_minor,
-      tendered_minor: tendered,
-      change_minor: tendered === null ? null : tendered - p.amount_minor,
-      has_reference: p.reference !== undefined,
-      taken_by_staff_id: staff_id,
-      shift_id,
+    // ⚠️ 05 v1.0.41 DB-27: an `in` freezes the mode's rate on the payment. ⚠️ DB-34 (lead ruling 3): an `out` reverses
+    // the tax of the payment(s) it refunds — the original `in`s' frozen rates, oldest first; spread over several rates it
+    // is one PaymentAdded per rate (same reference, same shift).
+    const parts =
+      p.direction === 'in'
+        ? [{ tax_rate_bp: mode.tax_rate_bp, amount_minor: p.amount_minor }]
+        : refundRateParts(existing.filter((x) => x.split_no === p.split_no).map((x) => ({ mode_id: x.mode_id ?? '', direction: x.direction, amount_minor: x.amount_minor, tax_rate_bp: x.tax_rate_bp ?? null })), mode.mode_id, p.amount_minor, mode.tax_rate_bp);
+    const mineAll: ComputePayment[] = [];
+    let payment_id = '';
+    parts.forEach((part, i) => {
+      const id = ctx.ids.next();
+      if (i === 0) payment_id = id;
+      const payload = PaymentAddedPayload.parse({
+        payment_id: id,
+        bill_id,
+        split_no: p.split_no,
+        mode_id: mode.mode_id,
+        payment_class,
+        direction: p.direction,
+        amount_minor: part.amount_minor,
+        tendered_minor: tendered,
+        change_minor: tendered === null ? null : tendered - part.amount_minor,
+        has_reference: reference !== undefined,
+        taken_by_staff_id: staff_id,
+        shift_id,
+        ...(desk.verify_state === null ? {} : { verify_state: desk.verify_state }),
+        tax_rate_bp: part.tax_rate_bp,
+      });
+      if (reference !== undefined) db.prepare('INSERT INTO payment_references (payment_id, reference) VALUES (?, ?)').run(id, reference); // 7
+      events.push(draftOf(PaymentAdded, { stream_type: 'bill', stream_id: bill_id, payload, occurred_at: now, actor_id: staff_id, device_id: ctx.actor.deviceId }));
+      mineAll.push({ split_no: p.split_no, mode_id: mode.mode_id, tax_rate_bp: part.tax_rate_bp, payment_class, direction: p.direction, amount_minor: part.amount_minor, tendered_minor: tendered });
     });
-    if (p.reference !== undefined) db.prepare('INSERT INTO payment_references (payment_id, reference) VALUES (?, ?)').run(payment_id, p.reference); // 7
-    events.push(draftOf(PaymentAdded, { stream_type: 'bill', stream_id: bill_id, payload, occurred_at: now, actor_id: staff_id, device_id: ctx.actor.deviceId }));
 
     // the result: the split recomputed with this payment (pure; nothing re-read)
-    const mine: ComputePayment = { split_no: p.split_no, payment_class, direction: p.direction, amount_minor: p.amount_minor, tendered_minor: tendered };
-    const whole = computeBill({ ...base, plan, payments: [...existing, mine] });
+    const whole = computeBill({ ...base, plan, payments: [...existing, ...mineAll] });
     const after = splitOf(whole, p.split_no);
     // §6.9 / §3.10 (H7-3, H8-4; task 19 plan fix): an `out` that leaves a bill row whose every order is cancelled with
     // every split balance 0 also appends BillClosedEmpty (task 17's drafts). Statements (R-73, owner ruling, 05 v1.0.20):
@@ -211,6 +281,11 @@ export const AddPayment = defineCommand({
     if (p.direction === 'out' && !created && order_ids.length === 0 && whole.splits.every((s) => s.balance_minor === 0)) {
       const cancelled = db.prepare(CANCELLED_ORDERS_OF_BILL).pluck().all({ bill_id, seating_id: head.seating_id, bill_key: head.bill_key }) as string[];
       events.push(...emptyCloseDrafts(ctx, { bill_id, seating: head.seating, order_ids: cancelled }));
+    } else {
+      // ⚠️ 05 v1.0.50 S2 (5): the caller holds the bill from here (the implicit start: + 1 when it held none; never on a
+      // payment that closes the bill empty)
+      // ⚠️ 05 v1.0.52 QA4-1 (R4-1): a new holder is pushed live (the `bill_hold` frame), as StartPaying's
+      if (takeHold(db, bill_id, { device_id: ctx.actor.deviceId, staff_id, now }, hold).changed) ctx.tx.onCommit(() => holdFrames([bill_id]));
     }
     return {
       events,
@@ -224,6 +299,7 @@ export const AddPayment = defineCommand({
         cash_due_minor: after.cash_due_minor,
         card_refund_due_minor: after.card_refund_due_minor,
         cash_refund_due_minor: after.cash_refund_due_minor,
+        dues_by_mode: after.dues_by_mode, // ⚠️ 05 v1.0.41 DB-2 (4)
         rounding_minor: after.rounding_minor,
         change_due_minor: tendered === null ? 0 : tendered - p.amount_minor,
       },
@@ -243,7 +319,9 @@ function splitOf(r: ComputeBillResult, split_no: number): ComputeBillResult['spl
 export const RemovePaymentPayload = z
   .object({
     payment_id: z.string().min(1),
-    reason_code: PaymentRemovedPayload.shape.reason_code,
+    // ⚠️ 05 v1.0.56 L4 (S3 restored): optional — the holder's own part payment on an open bill is removed with one
+    // tap and no reason (the event says `own_payment`); someone else's payment still needs one (VALIDATION_FAILED)
+    reason_code: PaymentRemovedPayload.shape.reason_code.optional(),
     note: z.string().min(1).max(200).optional(),
   })
   .strict()
@@ -265,6 +343,9 @@ interface PaymentOfRow {
   shift_id: string;
   added_at: number;
   removed_at: number | null;
+  /** ⚠️ 05 v1.0.58 QA6-12: the shift's business date and the bill's identifier facts (BILL_IDENTIFIER_JSON) */
+  shift_day: string | null;
+  ident_json: string | null;
   bill_state: 'open' | 'partly_paid' | 'closed';
   absorbed_into: string | null;
   reopen_count: number;
@@ -277,7 +358,11 @@ interface PaymentOfRow {
   s_primary_table_id: string | null;
   s_bill_requested_at: number | null;
   s_opened_at: number | null;
+  /** ⚠️ 05 v1.0.60 QA7-27: the seating's tables (SEATING_TABLES_JSON), for the card's "T4 + T5" */
+  s_table_ids: string | null;
   placed_by_json: string;
+  /** ⚠️ 05 v1.0.50 S2: BILL_HOLD_JSON of the payment's bill */
+  hold_json: string | null;
 }
 
 // The payment with its bill, split, shift and seating, and the placers of the bill's orders (ORDERS_OF_BILL's
@@ -289,13 +374,16 @@ SELECT p.payment_id, p.bill_id, p.split_no, p.mode_id, p.payment_class, p.direct
        s.state AS split_state, sh.state AS shift_state,
        st.seating_id AS s_id, st.state AS s_state, st.holder_staff_id AS s_holder, st.primary_table_id AS s_primary_table_id,
        st.bill_requested_at AS s_bill_requested_at, st.opened_at AS s_opened_at,
+       ${SEATING_TABLES_JSON('st.seating_id')} AS s_table_ids,
        (SELECT json_group_array(o.placed_by) FROM orders o
          WHERE o.cancelled_at IS NULL AND (
            o.order_id IN (SELECT order_id FROM bill_orders WHERE bill_id = b.bill_id)
            OR (b.state <> 'closed' AND b.absorbed_into IS NULL AND b.reopen_mode IS NOT 'corrections' AND o.billed_at IS NULL
                AND ((b.seating_id IS NOT NULL AND o.order_id IN (SELECT order_id FROM seating_orders WHERE seating_id = b.seating_id))
                  OR (b.table_key IS NOT NULL AND o.bill_key = b.table_key))
-               AND NOT EXISTS (SELECT 1 FROM bill_orders bo WHERE bo.order_id = o.order_id AND bo.bill_id IS NOT b.bill_id)))) AS placed_by_json
+               AND NOT EXISTS (SELECT 1 FROM bill_orders bo WHERE bo.order_id = o.order_id AND bo.bill_id IS NOT b.bill_id)))) AS placed_by_json,
+       ${BILL_HOLD_JSON('b.bill_id')} AS hold_json,
+       sh.business_date AS shift_day, ${BILL_IDENTIFIER_JSON('b.bill_id')} AS ident_json
 FROM bill_payments p
 JOIN bills b ON b.bill_id = p.bill_id
 LEFT JOIN bill_splits s ON s.bill_id = p.bill_id AND s.split_no = p.split_no
@@ -303,15 +391,13 @@ LEFT JOIN shifts sh ON sh.shift_id = p.shift_id
 LEFT JOIN seatings st ON st.seating_id = b.seating_id
 WHERE p.payment_id = ?`;
 
-/** ⚠️ 05 v1.0.40 DG-5 (owner 2026-11-29 DESK-QA, D-2): the undo window of a cash payment, hub clock. */
-export const REMOVE_PAYMENT_UNDO_MS = 120_000;
-
 /** §6.10's state checks, on the command and again in the `remove_payment` apply (DG-5). 0 statements. */
 function requireRemovable(row: PaymentOfRow | undefined, payment_id: string): PaymentOfRow {
   if (row === undefined || row.removed_at !== null) throw new DomainError('PAYMENT_NOT_FOUND', { payment_id });
   const absorbed = row.absorbed_into !== null;
   if (absorbed || row.bill_state === 'closed' || row.split_state !== 'open') {
-    throw notOpen({ bill_id: row.bill_id, absorbed, state: row.bill_state }, true);
+    // §9 `{ bill_id, state }` (DB-39's who / when / device is AddPayment's and CloseSplit's only)
+    throw new DomainError('BILL_NOT_OPEN', { bill_id: row.bill_id, state: absorbed ? 'absorbed' : 'closed' });
   }
   // H1-9, owner R4: a payment on a closed shift is never removed (money back is an `out` on today's shift)
   if (row.shift_state !== 'open') throw new DomainError('SHIFT_NOT_OPEN', { reason: 'payment_shift_closed' });
@@ -319,28 +405,24 @@ function requireRemovable(row: PaymentOfRow | undefined, payment_id: string): Pa
 }
 
 /**
- * DG-5: a direct removal only for an undo — a cash `in` the caller took, on a bill never closed (`reopen_count = 0`,
- * not CLOSED; the split is open, so the bill is OPEN or PARTLY_PAID), within REMOVE_PAYMENT_UNDO_MS of its
- * `added_at` (the hub's `recorded_at` of PaymentAdded). Everything else asks a manager.
+ * ⚠️ 05 v1.0.50 S3 (owner 2026-11-30, DESK simplify; replaces DG-5's 2-minute undo and R3-2): no timer. While a bill is
+ * open (never closed: `reopen_count = 0`), its holder removes their own part payment directly — an `in` the caller
+ * took, from the device that holds the bill (or, with no live hold, any device: S2 (5)). Everything else — another
+ * person's payment, a refund, a bill closed once — asks a manager (the request / reopen as today). 0 statements.
  */
-function isUndo(row: PaymentOfRow, staff_id: string, now: number): boolean {
-  return (
-    row.payment_class === 'cash' &&
-    row.direction === 'in' &&
-    row.taken_by_staff_id === staff_id &&
-    row.reopen_count === 0 &&
-    row.bill_state !== 'closed' &&
-    now - row.added_at <= REMOVE_PAYMENT_UNDO_MS
-  );
+function isOwnDirect(row: PaymentOfRow, staff_id: string, deviceId: string, now: number): boolean {
+  const live = liveHold(parseHold(row.hold_json), now);
+  return row.direction === 'in' && row.taken_by_staff_id === staff_id && row.reopen_count === 0 && row.bill_state !== 'closed' && (live === null || live.device_id === deviceId);
 }
 
 function removedDraft(
   ctx: CommandCtx,
   row: PaymentOfRow,
-  r: { reason_code: RemovePaymentPayload['reason_code']; has_note: boolean },
+  r: { reason_code: PaymentRemovedPayloadV3['reason_code']; has_note: boolean },
   who: { actor: string; approver: string | null; alert_id: string | null },
 ): EventDraft {
-  const payload = PaymentRemovedPayload.parse({
+  // ⚠️ 05 v1.0.47 R-Q4: written at the latest version (⚠️ 05 v1.0.56 L4: v3, + own_payment)
+  const payload = PaymentRemovedPayloadV3.parse({
     payment_id: row.payment_id,
     bill_id: row.bill_id,
     split_no: row.split_no,
@@ -356,15 +438,14 @@ function removedDraft(
     approver_staff_id: who.approver,
     alert_id: who.alert_id,
   });
-  return draftOf(PaymentRemoved, { stream_type: 'bill', stream_id: row.bill_id, payload, occurred_at: ctx.clock.branchNow(), actor_id: who.actor, device_id: ctx.actor.deviceId });
+  return draftOf(PaymentRemovedV3, { stream_type: 'bill', stream_id: row.bill_id, payload, occurred_at: ctx.clock.branchNow(), actor_id: who.actor, device_id: ctx.actor.deviceId });
 }
 
 /** §3.12 lock-safe label: the seating's primary table by its config name (as the other bill kinds); a key bill has none. */
 function tableCodeOf(row: PaymentOfRow): string | null {
   if (row.s_primary_table_id === null || row.scope !== 'seating') return null;
-  const table = row.s_primary_table_id;
-  const name = branchConfig()?.floors.flatMap((f) => f.tables).find((x) => x.table_id === table)?.name ?? table;
-  return tableLabel(name).slice(0, 40);
+  // ⚠️ 05 v1.0.60 QA7-27 (R7-27): every table of the seating ("T4 + T5"), never the primary alone
+  return seatingCode(seatingTableIds(row.s_table_ids, row.s_primary_table_id));
 }
 
 export const RemovePayment = defineCommand({
@@ -372,7 +453,7 @@ export const RemovePayment = defineCommand({
   payloadSchema: RemovePaymentPayload,
   sessionKind: 'device',
   permission: 'take-payment',
-  approvable: true, // ⚠️ 05 v1.0.40 DG-5: beyond the undo it raises `remove_payment`
+  approvable: true, // ⚠️ 05 v1.0.40 DG-5: beyond the holder's own part payment (⚠️ 05 v1.0.50 S3) it raises `remove_payment`
   hashOmit: ['note'],
   handle(ctx, p) {
     const staff_id = ctx.actor.staffId;
@@ -380,9 +461,8 @@ export const RemovePayment = defineCommand({
     const db = ctx.tx.db;
     const found = db.prepare(PAYMENT_OF).get(p.payment_id) as PaymentOfRow | undefined; // 1
     if (found === undefined || found.removed_at !== null) throw new DomainError('PAYMENT_NOT_FOUND', { payment_id: p.payment_id });
-    if (found.taken_by_staff_id !== staff_id && ctx.directory.resolve(staff_id, 'close-shift-for-others').grant !== 'allowed') {
-      throw new DomainError('PERMISSION_DENIED', { reason: 'not_own_payment' });
-    }
+    // ⚠️ 05 v1.0.54 QA5-7 (R5-7): someone else's payment is never a silent 403 — the ask goes on as DG-5's manager
+    // request below (holders of close-shift-for-others approve); `not_own_payment` is no longer returned
     const row = requireRemovable(found, p.payment_id);
 
     // C8: the scope last
@@ -393,6 +473,8 @@ export const RemovePayment = defineCommand({
         ? null
         : { seating_id: row.s_id, state: row.s_state as string, holder_staff_id: row.s_holder as string, primary_table_id: row.s_primary_table_id as string, bill_requested_at: row.s_bill_requested_at, opened_at: row.s_opened_at as number };
     billAccess(ctx.directory, config, staff_id, { seating, scope: row.scope, placed_by: JSON.parse(row.placed_by_json) as string[] }, ['take-payment']);
+    // ⚠️ 05 v1.0.50 S2 (5): another device's live hold refuses it (0 statements: the hold came with the payment row)
+    requireHoldFree({ deviceId: ctx.actor.deviceId, now: ctx.clock.branchNow(), directory: ctx.directory }, parseHold(row.hold_json));
 
     const writeNote = (): void => {
       // H3-5: the note in bill_texts under the payment_id; the event carries has_note only
@@ -400,9 +482,14 @@ export const RemovePayment = defineCommand({
     };
     const base = { payment_id: row.payment_id, bill_id: row.bill_id, split_no: row.split_no };
 
-    if (isUndo(row, staff_id, ctx.clock.branchNow())) {
+    if (isOwnDirect(row, staff_id, ctx.actor.deviceId, ctx.clock.branchNow())) {
       writeNote();
-      return { events: [removedDraft(ctx, row, { reason_code: p.reason_code, has_note: p.note !== undefined }, { actor: staff_id, approver: null, alert_id: null })], result: base };
+      // ⚠️ 05 v1.0.56 L4: no reason asked → `own_payment` ("Removed by <name> (own payment)"), never an invented one
+      return { events: [removedDraft(ctx, row, { reason_code: p.reason_code ?? 'own_payment', has_note: p.note !== undefined }, { actor: staff_id, approver: null, alert_id: null })], result: base };
+    }
+    // ⚠️ 05 v1.0.56 L4: someone else's payment (or a bill closed once) asks a manager — with a reason, always
+    if (p.reason_code === undefined) {
+      throw new DomainError('VALIDATION_FAILED', { issues: [{ path: 'reason_code', message: "a reason is needed to remove someone else's payment" }] });
     }
 
     // ⚠️ 05 v1.0.40 DG-5 (D-2): a manager approves (holders of close-shift-for-others); one open request per payment
@@ -410,7 +497,10 @@ export const RemovePayment = defineCommand({
     if (open !== null) throw new DomainError('REMOVE_PAYMENT_PENDING', { alert_id: open });
     const values: RemovePaymentValues = { ...base, reason_code: p.reason_code, has_note: p.note !== undefined };
     const table_code = tableCodeOf(row);
-    const details: BillRequestDetails = { amount: row.amount_minor, reason: p.reason_code, ...(table_code === null ? {} : { identifier: table_code }) };
+    // ⚠️ 05 v1.0.58 QA6-12 (R6-12): the card names its bill on every kind — a token or a car too ("#7", "T4 + T5",
+    // "PARKING …"; the phone reads "Token 7"), never only a seating's table (a token's removal card named no bill)
+    const identifier = billIdentifierOf(row.ident_json, tableNamesOf(config), row.shift_day) || table_code;
+    const details: BillRequestDetails = { amount: row.amount_minor, reason: p.reason_code, ...(identifier === null || identifier === '' ? {} : { identifier }) };
     const display: AlertDisplay = { kind_label_key: 'alert.remove_payment.lock', table_code, point_code: null, requester_name: ctx.directory.get(staff_id)?.display_name ?? null, device_name: null };
     const raised = alerts.raise(ctx, {
       kind: 'remove_payment',

@@ -5,11 +5,13 @@ import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { defineCommand, type CommandCtx } from '../../commands/registry.js';
+import { readyAtAccept } from '../ready-at-accept.js';
 import { queueTakeawaySlipOnSubmit, type SubmitSlipResult } from '../../print/slip-hook.js';
 import { commandRegistry } from '../../commands/route.js';
 import { hubTime } from '../../lib/hub-time.js';
 import { itemAvailability } from '../../projections/item-availability.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
+import { openSeatingForSubmit, staffCoversTableFloor } from '../../tables/commands/open-table.js';
 import { requireLock } from '../../tables/lock.js';
 import { seatingOf, zoneOf } from '../../tables/reads.js';
 import { buildSubmit } from '../build-submit.js';
@@ -60,6 +62,8 @@ export const PayloadObject = z
     order_type: z.enum(['dine_in', 'takeaway', 'parking']),
     table_id: z.string().min(1).optional(),
     seating_id: z.string().min(1).optional(),
+    // ⚠️ 02b v1.0.42 DN-2 §3.2 step 2 (DN-G2): a FREE table, opened by this submit (in place of table_id + seating_id)
+    open_table: z.object({ table_id: z.string().min(1), party_size: z.number().int().min(1).max(50) }).strict().optional(),
     // ⚠️ 02b v1.0.25 §3.2 step 2b (M-1 (c); 03c v1.0.16 Q-TK-1): `print_slip` = Send · pay later (default false)
     takeaway: z.object({ customer_name: z.string().min(1).max(40).optional(), phone: Phone.optional(), print_slip: z.boolean().optional() }).strict().optional(),
     parking: z
@@ -73,6 +77,15 @@ export const PayloadObject = z
     adds_to_order_id: z.string().min(1).optional(),
     // ⚠️ 02b v1.0.25 §3.2 step 2b (R4, G-2; m-14): takeaway only (checkOrderFields); absent or null = no pickup
     pickup_at_ms: z.number().int().nullable().optional(),
+    // ⚠️ 02b v1.0.38 S6b (lead 2026-12-01, QA4 R4-4): Hold on a round for an EXISTING open dine-in / parking bill — the
+    // round goes on that bill held (OrderHeld): counted, never sent to the kitchen until Send (SendHeldOrder) or Paid
+    hold: z.literal(true).optional(),
+    // ⚠️ 02b v1.0.45 DN-B38 (QA2 D2-7): the chained held round of §3.12 is "naan after karahi" (OrderHeld.after); with hold only
+    after_karahi: z.literal(true).optional(),
+    // ⚠️ 02b v1.0.39 S6b-5 (05 v1.0.54 R5-1, QA5 BLOCKER): the bill the tablet saw — an order of the open dine-in /
+    // parking bill on its screen when the round started. Billed when the round arrives (Send, Hold or a queued submit)
+    // → 409 BILL_NOT_OPEN { state: 'closed' }: never a new bill by accident. Absent = "Start a new bill" (explicit).
+    bill_order_id: z.string().min(1).optional(),
     lines: z.array(Line).min(1).max(40),
   })
   .strict();
@@ -84,6 +97,12 @@ function checkShape(p: Payload, rc: z.RefinementCtx): void {
   if (p.order_type !== 'takeaway' && p.adds_to_order_id !== undefined) {
     rc.addIssue({ code: 'custom', path: ['adds_to_order_id'], message: 'only on takeaway' });
   }
+  // ⚠️ 02b v1.0.38 S6b: a takeaway (no bill yet) stays a device draft — a held round is dine-in or parking only
+  if (p.hold === true && p.order_type === 'takeaway') rc.addIssue({ code: 'custom', path: ['hold'], message: 'dine-in or parking only' });
+  if (p.after_karahi === true && p.hold !== true) rc.addIssue({ code: 'custom', path: ['after_karahi'], message: 'with hold only' });
+  if (p.bill_order_id !== undefined && p.order_type === 'takeaway') rc.addIssue({ code: 'custom', path: ['bill_order_id'], message: 'dine-in or parking only' });
+  // ⚠️ 02b v1.0.42 DN-2 (DN-G2): a FREE table has no bill yet (S6b-5's step 1b never runs for it)
+  if (p.open_table !== undefined && p.order_type === 'dine_in' && p.bill_order_id !== undefined) rc.addIssue({ code: 'custom', path: ['open_table'], message: 'no_bill_yet' });
   // §3.2 step 3 (O3, C6): an id repeated inside the payload → 400 at its path, before any read (step order).
   const seen = new Set<string>([p.order_id]);
   for (const { id, path } of payloadIds(p.lines)) {
@@ -94,12 +113,19 @@ function checkShape(p: Payload, rc: z.RefinementCtx): void {
 
 // §3.1 / §3.2 step 2: each order type carries only its own fields; dine-in needs both table_id and seating_id.
 // Shared with eta-preview's draft (§6.14).
-export function checkOrderFields(p: Pick<Payload, 'order_type' | 'table_id' | 'seating_id' | 'takeaway' | 'parking' | 'pickup_at_ms'>, rc: z.RefinementCtx): void {
+export function checkOrderFields(p: Pick<Payload, 'order_type' | 'table_id' | 'seating_id' | 'open_table' | 'takeaway' | 'parking' | 'pickup_at_ms'>, rc: z.RefinementCtx): void {
   const issue = (path: string, message: string): void => rc.addIssue({ code: 'custom', path: [path], message });
   const dineIn = p.order_type === 'dine_in';
-  for (const key of ['table_id', 'seating_id'] as const) {
-    if (dineIn && p[key] === undefined) issue(key, 'dine_in needs table_id and seating_id');
-    if (!dineIn && p[key] !== undefined) issue(key, 'only on dine_in');
+  // ⚠️ 02b v1.0.42 DN-2 §3.2 step 2 (DN-G2): dine-in carries either { table_id, seating_id } or open_table, never both
+  if (!dineIn && p.open_table !== undefined) issue('open_table', 'dine_in_only');
+  if (dineIn && p.open_table !== undefined) {
+    if (p.table_id !== undefined || p.seating_id !== undefined) issue('open_table', 'both_or_neither');
+  } else {
+    if (dineIn && p.table_id === undefined && p.seating_id === undefined) issue('open_table', 'both_or_neither');
+    for (const key of ['table_id', 'seating_id'] as const) {
+      if (dineIn && p[key] === undefined) issue(key, 'dine_in needs table_id and seating_id');
+      if (!dineIn && p[key] !== undefined) issue(key, 'only on dine_in');
+    }
   }
   if (p.order_type !== 'takeaway' && p.takeaway !== undefined) issue('takeaway', 'only on takeaway');
   if (p.order_type === 'parking' && p.parking === undefined) issue('parking', 'parking needs car_number and car_type');
@@ -154,12 +180,24 @@ interface SubmitResult {
   lines: Array<{ order_item_id: string; eta_ms: number | null; from_stock: boolean; zone_served: boolean }>;
   /** ⚠️ 02b v1.0.25 §3.2 step 11 (03c Q-TK-3): the token slip's outcome; null without `takeaway.print_slip` */
   slip: SubmitSlipResult | null;
+  /**
+   * ⚠️ 05 v1.0.56 L1 (03a v1.2.15 RT-1; additive): the order's ready time as stored at accept (`orders.ready_at_ms`,
+   * the same function as the projection) — the counter's "sent · ready …", the pay panel and the customer display show
+   * it; never a later engine estimate. Null with no kitchen line.
+   */
+  ready_at_ms: number | null;
+  /** ⚠️ 02b v1.0.42 DN-2 §3.2 step 11 (DN-G2): dine-in → the seating joined or opened; else null */
+  seating_id: string | null;
 }
 
 function handle(ctx: CommandCtx, payload: Payload, log: FastifyInstance['log']): { events: EventDraft[]; result: SubmitResult } {
   const state = ctx.state as EngineState;
   const db = ctx.tx.db;
-  const payloadInput: SubmitInput = payload;
+  // ⚠️ 02b v1.0.42 DN-2 §3.2 step 2 (DN-G2): online only — a queued submit never opens a table (D1-42; 02a P-1b)
+  if (payload.open_table !== undefined && ctx.queuedAt !== null) {
+    throw new DomainError('VALIDATION_FAILED', { issues: [{ path: 'open_table', message: 'not_queueable' }] });
+  }
+  let payloadInput: SubmitInput = payload;
 
   // Step 1: an open day (O8); business_date from it.
   const dayStart = openDayStartMs(state);
@@ -175,10 +213,33 @@ function handle(ctx: CommandCtx, payload: Payload, log: FastifyInstance['log']):
     checkPickup(payload.pickup_at_ms, day, pickupBounds(day, config, ctx.queuedAt ?? now, utc_offset_ms));
   }
 
+  // ⚠️ Step 1b (02b v1.0.39 S6b-5, 05 v1.0.54 R5-1): the bill the tablet saw must still be open — before the seating
+  // and the lock, so a round sent (or queued) after Paid reads "This bill was paid", never a cleaning / seating refusal (1)
+  if (payload.bill_order_id !== undefined) requireSeenBillOpen(db, payload.bill_order_id);
+
   // Step 2: dine-in seating (T18) and the lock (02a requireLock; AD-1: a queued call never takes or moves a lock).
   let lockDrafts: EventDraft[] = [];
   let primary_table_id: string | null = null;
-  if (payload.order_type === 'dine_in') {
+  let seating_id: string | null = null;
+  if (payload.order_type === 'dine_in' && payload.open_table !== undefined) {
+    // ⚠️ 02b v1.0.42 DN-2 step 2 (e): a held round needs an open bill, and a FREE table has none (S6b-1)
+    if (payload.hold === true) throw new DomainError('BILL_NOT_OPEN', { bill_id: null, state: 'none' });
+    const actor = ctx.actor.staffId;
+    if (actor === null) throw new DomainError('PERMISSION_DENIED', { permission: 'take-order', grant: 'not_granted' });
+    const { table_id } = payload.open_table;
+    // (a) scope: take-order must cover the table's floor (branch, or my_floors with it), as OpenTable on a FREE table
+    if (ctx.permission?.grant === 'allowed' && ctx.permission.scope === 'my_floors' && !staffCoversTableFloor(ctx, actor, table_id)) {
+      throw new DomainError('PERMISSION_DENIED', { reason: 'outside_scope', table_ids: [table_id] });
+    }
+    // (b) – (d): 02a opens the seating in this batch; no requireLock (the lock is in its drafts)
+    const opened = openSeatingForSubmit(ctx, { table_id, party_size: payload.open_table.party_size, staff_id: actor });
+    lockDrafts = opened.drafts;
+    primary_table_id = opened.primary_table_id;
+    seating_id = opened.seating_id;
+    const { open_table, ...rest } = payload;
+    void open_table; // the event carries the opened table_id + seating_id, never the open_table input
+    payloadInput = { ...rest, table_id, seating_id };
+  } else if (payload.order_type === 'dine_in') {
     const ref = { table_id: payload.table_id!, seating_id: payload.seating_id! };
     const seating = seatingOf(db, ref.table_id);
     if (seating === null || seating.seating_id !== ref.seating_id) throw new DomainError('TABLE_SEATING_CHANGED', ref);
@@ -186,6 +247,7 @@ function handle(ctx: CommandCtx, payload: Payload, log: FastifyInstance['log']):
     // OrderPlaced re-occupies it); requireLock applies the live-only rule, so a queued replay keeps TABLE_NEEDS_CLEANING.
     lockDrafts = requireLock(ctx.tx, ref, ctx, { allowBillClosed: true });
     primary_table_id = seating.primary_table_id;
+    seating_id = seating.seating_id;
   }
 
   // ⚠️ Changed by 05 (row Q-6): a takeaway addition names an order of this business date, takeaway, not cancelled; the
@@ -206,7 +268,8 @@ function handle(ctx: CommandCtx, payload: Payload, log: FastifyInstance['log']):
   requireIdsFree(ctx, state, input);
 
   // §3.3 follow_up (dine-in): an order of the current seating has a served food line.
-  const follow_up = payload.order_type === 'dine_in' && seatingHasServedFood(db, payload.seating_id!);
+  // ⚠️ 02b v1.0.42 DN-2 step 2 (d): a just-opened seating's first round is no follow-up; its statement is skipped
+  const follow_up = payload.order_type === 'dine_in' && payload.open_table === undefined && seatingHasServedFood(db, seating_id!);
 
   // Step 4 (and 6, 7): lines from config. AD-21: isAvailable is the manual Off only; sold out is step 8's.
   const configStockUnits = stockUnitsOf(config);
@@ -218,6 +281,9 @@ function handle(ctx: CommandCtx, payload: Payload, log: FastifyInstance['log']):
   const proposed = { ...built.proposed, lines: built.proposed.lines.filter((l) => !zone.served.has(l.order_item_id)) };
   const kitchenAdded = itemAdded.filter((a) => !zone.served.has(a.order_item_id));
   const zoneAdded = itemAdded.filter((a) => zone.served.has(a.order_item_id));
+
+  // ⚠️ 02b v1.0.38 S6b: a held round joins an OPEN bill only — never a paid / closed one, never a second bill (1)
+  if (payload.hold === true) requireOpenBillForHold(db, payload.order_type === 'dine_in' ? seating_id! : null, payload.order_type === 'parking' ? `${proposed.order.table_key}:${business_date}` : null);
 
   // Step 8: engine checks, in memory.
   checkOrderable(state, proposed);
@@ -271,6 +337,8 @@ function handle(ctx: CommandCtx, payload: Payload, log: FastifyInstance['log']):
   const events: EventDraft[] = [
     ...lockDrafts,
     onOrder('OrderPlaced', placed),
+    // ⚠️ 02b v1.0.38 S6b / 03a v1.2.14: OrderHeld before its ItemAdded, so the engine never plans the round
+    ...(payload.hold === true ? [onOrder('OrderHeld', { order_id: payload.order_id, ...(payload.after_karahi === true ? { after: 'karahi' } : {}) })] : []),
     ...kitchenAdded.map((a) => onOrder('ItemAdded', a)),
     ...zoneAdded.map((a) => onOrder('ItemAdded', a)),
     ...reserved.drafts.map((d) => ({ ...d, payload: d.payload as Record<string, unknown>, ...envelope })),
@@ -329,6 +397,9 @@ function handle(ctx: CommandCtx, payload: Payload, log: FastifyInstance['log']):
         zone_served: zone.served.has(a.order_item_id),
       })),
       slip,
+      // ⚠️ 02b v1.0.42 DN-2 step 11: the seating the order joined or opened (dine-in), else null (additive)
+      seating_id,
+      ready_at_ms: readyAtAccept({ order_type: payload.order_type, groups: plan.groups, pickup_at_ms: proposed.order.pickup_at_ms, ...(addsTo === null ? {} : { adds_to_order_id: payload.adds_to_order_id! }) }, now),
     },
   };
 }
@@ -524,4 +595,28 @@ export function registerSubmitOrder(app: FastifyInstance): void {
       handle: (ctx, payload) => handle(ctx, payload, app.log),
     }),
   );
+}
+
+/**
+ * ⚠️ 02b v1.0.38 S6b (lead 2026-12-01, QA4 R4-4): a held round needs the table's / car's OPEN bill — a live order of the
+ * seating (dine-in) or of the parking key not yet billed. None, and the target has billed orders → 409 BILL_NOT_OPEN
+ * `{ bill_id: null, state: 'closed' }` (the bill was paid: never a round on a paid bill, never a second open bill); none
+ * at all → `{ state: 'none' }` (no bill yet: the round stays a device draft). 1 statement.
+ */
+/** ⚠️ 02b v1.0.39 S6b-5 (05 v1.0.54 R5-1): the order of the bill the tablet saw is not billed — else 409 closed. 1 statement. */
+function requireSeenBillOpen(db: Database.Database, order_id: string): void {
+  const billed = db.prepare('SELECT billed_at FROM orders WHERE order_id = ?').pluck().get(order_id) as number | null | undefined;
+  if (billed !== undefined && billed !== null) throw new DomainError('BILL_NOT_OPEN', { bill_id: null, state: 'closed' });
+}
+
+function requireOpenBillForHold(db: Database.Database, seating_id: string | null, bill_key: string | null): void {
+  const r = db
+    .prepare(
+      `SELECT COALESCE(SUM(CASE WHEN o.billed_at IS NULL THEN 1 ELSE 0 END), 0) AS open_n, COUNT(*) AS all_n FROM orders o
+       WHERE o.cancelled_at IS NULL AND ((@seating_id IS NOT NULL AND o.order_id IN (SELECT order_id FROM seating_orders WHERE seating_id = @seating_id))
+          OR (@bill_key IS NOT NULL AND o.bill_key = @bill_key))`,
+    )
+    .get({ seating_id, bill_key }) as { open_n: number; all_n: number };
+  if (r.open_n > 0) return;
+  throw new DomainError('BILL_NOT_OPEN', { bill_id: null, state: r.all_n > 0 ? 'closed' : 'none' });
 }

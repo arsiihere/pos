@@ -1,7 +1,7 @@
 import type {
   AlertClosedPayload,
   AlertDeliveredPayload,
-  AlertRaisedPayloadV6,
+  AlertRaisedPayloadV9,
   AlertSeenPayload,
   AlertTarget,
   AttemptSentPayload,
@@ -201,7 +201,7 @@ export function countStuckAlerts(db: Database.Database): number {
 }
 
 function applyRaised(tx: Database.Database, event: PosEvent, slot: LogSlot, stuck: StuckSink): void {
-  const p = event.payload as AlertRaisedPayloadV6; // ⚠️ Changed by 05 (row D-1, G-16): the latest, v5; 01d v1.3.7 §5.4: v6
+  const p = event.payload as AlertRaisedPayloadV9; // ⚠️ Changed by 05 (row D-1, G-16): the latest, v5; 01d v1.3.7 §5.4: v6; 01d v1.3.13 DN-4: v7; 01d v1.3.14 DN-7: v8; 01d v1.3.15 DN-8: v9
   const kind = kindOf(p.kind);
   if (kind === undefined) {
     // P-8: keep the row open, never due; one line, no payload values (details stay out of logs, §7).

@@ -1,5 +1,5 @@
 import { DomainError, type DeviceType, type Permission, type ScreenKey } from '@pos/domain';
-import type { AlertRaisedPayloadV6, AlertTarget } from '@pos/events';
+import type { AlertRaisedPayloadV9, AlertTarget } from '@pos/events';
 import { deviceProfile } from '../auth/device-profile.js';
 import type { StaffDirectory } from '../auth/staff-directory.js';
 import type { WriterTx } from '../engine-host/writer.js';
@@ -15,9 +15,9 @@ import { cachedPrepare } from './statements.js';
 
 /**
  * §3.2 `request`, as stored (`alerts.request_json` = the AlertRaised payload's request part). ⚠️ Changed by 05
- * (row D-1; G-16): the v5 part, whose `right_mode` may be `holders` (`base_permission` = the holders permission); 01d v1.3.7 §5.4: v6.
+ * (row D-1; G-16): the v5 part, whose `right_mode` may be `holders` (`base_permission` = the holders permission); 01d v1.3.7 §5.4: v6; 01d v1.3.13 DN-4: v7; 01d v1.3.15 DN-8: v9 (+ beneficiary_staff_id).
  */
-export type AlertRequestPart = NonNullable<AlertRaisedPayloadV6['request']>;
+export type AlertRequestPart = NonNullable<AlertRaisedPayloadV9['request']>;
 
 /** The `alerts` row fields that resolution needs, parsed (task 18 reads it; the tick selects it). */
 export interface AlertRow {
@@ -388,6 +388,7 @@ export function resolveStep(step: StepDef, alert: AlertRow, reads: BatchReads, d
   const skipRequester = kindOf(alert.kind)?.skip_requester === true;
   const namedToSelf = alert.request?.right_mode === 'named' && alert.request.receiver_staff_id === alert.requester_staff_id;
   const kindDef = kindOf(alert.kind);
+  const beneficiary = alert.request?.beneficiary_staff_id;
   for (const { target, set } of stepTargets(step, alert)) {
     const found = resolveTarget(target, alert, reads, directory);
     // ⚠️ 03b v1.0.16 §6.21 (run 3 verify): a device the kind excludes for this alert gets no row (a local copy: `found`
@@ -399,6 +400,8 @@ export function resolveStep(step: StepDef, alert: AlertRow, reads: BatchReads, d
       // ⚠️ Changed by 05a (row D-2), 05a §3.9 rule 1 (a): a `named` request whose receiver is its requester (the
       // downgraded raise, "Confirm on your phone") keeps the requester as its one answerer
       if ((set === 'answerer' || skipRequester) && staffId === alert.requester_staff_id && !namedToSelf) continue;
+      // ⚠️ 01d v1.3.15 DN-8: nor the request's beneficiary (left out of every answerer entry, like the requester)
+      if (set === 'answerer' && beneficiary !== undefined && staffId === beneficiary) continue;
       add(people, staffId, { staff_id: staffId, device_id: null, set });
     }
     for (const deviceId of deviceIds) add(devices, deviceId, { staff_id: null, device_id: deviceId, set });
@@ -452,7 +455,10 @@ function resolveTarget(target: StepTargetValue, alert: AlertRow, reads: BatchRea
       // ⚠️ Changed by v1.2.4 (owner 2026-11-12, 03b P18-1, D-6): such a device only when its point is active (not archived)
       // in branchConfig().points; filtered in memory after read (5), no statement added. No config yet → no point.
       const active = activePointIds();
-      return { staff_ids: [], device_ids: reads.devices.filter((d) => isAlwaysOn(d, active)).map((d) => d.device_id) };
+      // ⚠️ Changed by 01d v1.3.18 DN-11 (lead 2026-12-02 R6-16): an approval request (its repeat and branch steps) and
+      // `no_approver` reach the always-on COUNTERS only — never a kitchen screen (kds) nor a Pass / kitchen tablet
+      const countersOnly = alert.request !== null || alert.kind === 'no_approver';
+      return { staff_ids: [], device_ids: reads.devices.filter((d) => isAlwaysOn(d, active) && (!countersOnly || d.device_type === 'cashier_kiosk')).map((d) => d.device_id) };
     }
     case 'table_team': {
       // D-1 (b): the resolver's staff_ids are the full set for both depths; no teamOf here, presence filter only
@@ -547,7 +553,7 @@ export function walkTeam(directory: StaffDirectory, leadId: string, depth: 'dire
 
 // ------------------------------------------------------------------------------------------ answer right
 
-export type MayAnswer = { ok: true } | { ok: false; reason: 'self' | 'not_approver' | 'out_of_range' | 'not_receiver' };
+export type MayAnswer = { ok: true } | { ok: false; reason: 'self' | 'own_request' | 'not_approver' | 'out_of_range' | 'not_receiver' };
 
 /**
  * §3.3 rules 5–6, read now (A5): not self (05a D-2: except a `named` request whose receiver is its requester); in
@@ -563,6 +569,9 @@ export function mayAnswer(directory: StaffDirectory, request: AlertRequestPart, 
   // whose receiver is its requester (the downgraded raise, "Confirm on your phone"); every other request keeps it.
   const namedSelf = request.right_mode === 'named' && requesterId !== null && request.receiver_staff_id === requesterId;
   if (requesterId !== null && staffId === requesterId && !namedSelf) return { ok: false, reason: 'self' };
+  // ⚠️ 01d v1.3.15 DN-8 (05 v1.0.47 R-Q5, F30): rule 5 extends to the request's beneficiary (the person the money goes
+  // to); never an answerer, whatever their right
+  if (request.beneficiary_staff_id !== undefined && staffId === request.beneficiary_staff_id) return { ok: false, reason: 'own_request' };
   const answerer = directory.get(staffId);
   if (request.right_mode === 'named') {
     return answerer !== undefined && staffId === request.receiver_staff_id ? { ok: true } : { ok: false, reason: 'not_receiver' };

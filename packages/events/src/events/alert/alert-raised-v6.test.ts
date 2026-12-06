@@ -53,17 +53,17 @@ function accepts(version: number, permission: string): boolean {
 
 describe('[01d v1.3.7 §5.4, #123] AlertRaised v6', () => {
   it('is the latest version, registered with an identity upcaster from v5', () => {
-    expect(latestVersion('AlertRaised')).toBe(6);
+    expect(latestVersion('AlertRaised')).toBe(9); // 01d v1.3.14 DN-7: v8 is the latest now; 01d v1.3.15 DN-8: v9
     const stored = fixture('AlertRaised.v5.json');
     const upcast = parseEvent(stored);
-    expect(upcast.schema_version).toBe(6);
+    expect(upcast.schema_version).toBe(9); // 01d v1.3.14 DN-7; 01d v1.3.15 DN-8: v9
     expect(upcast.payload).toEqual(stored.payload);
   });
 
   it('replays a stored v5 holders request (permission target arm, base and range permissions) unchanged', () => {
     const stored = v5Holders();
     const upcast = parseEvent(stored);
-    expect(upcast).toEqual({ ...stored, schema_version: 6 });
+    expect(upcast).toEqual({ ...stored, schema_version: 9 }); // 01d v1.3.14 DN-7: replayed at the latest, v8; 01d v1.3.15 DN-8: v9
     expect(parseEvent(JSON.parse(JSON.stringify(upcast)))).toEqual(upcast);
   });
 
@@ -92,8 +92,9 @@ describe('[01d v1.3.7 §5.4, #123] AlertRaised v6', () => {
         request: { ...((stored.payload as Record<string, unknown>).request as Record<string, unknown>), base_permission: 'hand-over-unpaid', range_permission: null },
       },
     };
-    expect(parseEvent(or7)).toEqual(or7);
-    expect(parseEvent(JSON.parse(JSON.stringify(or7)))).toEqual(or7);
+    // 01d v1.3.14 DN-7: a stored v6 replays at the latest (v8) with its payload unchanged
+    expect(parseEvent(or7)).toEqual({ ...or7, schema_version: 9 }); // 01d v1.3.15 DN-8: v9
+    expect(parseEvent(JSON.parse(JSON.stringify(or7)))).toEqual({ ...or7, schema_version: 9 }); // 01d v1.3.15 DN-8: v9
     // the v5 payload schema itself refuses the OR-7 payload (parseEvent validates the upcast result at the latest version)
     expect(payloadSchema('AlertRaised', 5).safeParse(or7.payload).success).toBe(false);
     expect(payloadSchema('AlertRaised', 6).safeParse(or7.payload).success).toBe(true);

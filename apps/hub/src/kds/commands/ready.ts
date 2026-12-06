@@ -2,7 +2,7 @@
 // session is refused by the route: not stationScoped, 403 PERMISSION_DENIED { session_kind: 'station' }). Not
 // queueable (§3.2 "all four", the Pass is online). Engine data from memory; the alert through 01d's alerts.raise.
 import { DomainError, UNDO_DONE_MS, type Identifier } from '@pos/domain';
-import { isOrderInEngine, stockEffects, type EngineState } from '@pos/engine';
+import { isOrderInEngine } from '@pos/engine';
 import { HUB_ENGINE_SETTING_DEFAULTS, ReadyToServeV2, type EventDraft, type ReadyToServePayload, type ReadyToServePayloadV2, type ReadyToServeUndonePayload } from '@pos/events';
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
@@ -169,8 +169,9 @@ function raiseReady(
   ctx: CommandCtx,
   o: { order_id: string; point_id: string; point_name: string; lines: string[]; added: string[]; forced: string[]; suffix: string },
   now: number,
+  facts?: PassOrder,
 ): { events: EventDraft[]; alert_id: string; deduped: boolean } {
-  const order = passOrderFacts(ctx, o.order_id);
+  const order = facts ?? passOrderFacts(ctx, o.order_id);
   const target =
     order.order_type === 'dine_in' && order.table_id !== null
       ? ({ kind: 'table_team', table_id: order.table_id, depth: 'direct' } as const)
@@ -192,7 +193,7 @@ function raiseReady(
     kind: READY_TO_SERVE_KIND,
     subject: { stream_type: 'order', stream_id: o.order_id },
     target,
-    values: { order_id: o.order_id, point_id: o.point_id, table_id: order.table_id ?? '', window_ms },
+    values: { order_id: o.order_id, point_id: o.point_id, table_id: order.table_id ?? '', window_ms, table_label: order.identifier }, // ⚠️ 03b v1.0.23 KQ1-5
     display: { table_code: order.table_code, point_code: o.point_name, kind_label_key: 'alert.ready_to_serve' },
     details: { identifier: order.identifier, lines: cardLines },
     dedupe_key: dedupeKey(o.order_id, o.point_id, order.table_id) + o.suffix,
@@ -227,23 +228,6 @@ function openReadyLines(db: Database.Database, order_id: string, point_id: strin
   return row === undefined ? undefined : { ready_alert_id: row.ready_alert_id, lines: new Set(JSON.parse(row.lines) as string[]) };
 }
 
-/** §3.2 DoneItem's drafts for one line (03b v1.0.10 §3.5 step 2a): ItemDone (tap) + its stockEffects; no confirm, no load. */
-function forcedDones(ctx: CommandCtx, ids: readonly string[], now: number): EventDraft[] {
-  if (ids.length === 0) return [];
-  const envelope = envelopeOf(ctx, now);
-  const dones = ids.map(
-    (order_item_id): EventDraft => ({
-      stream_type: 'order',
-      stream_id: ctx.state.lines[order_item_id]!.order_id,
-      event_type: 'ItemDone',
-      schema_version: 1,
-      payload: { order_item_id, done_at: now, source: 'tap' },
-      ...envelope,
-    }),
-  );
-  return stockEffects(ctx.state as EngineState, dones).map((d): EventDraft => ({ ...envelope, ...d }) as EventDraft);
-}
-
 /**
  * §3.5 MarkReadyToServe (⚠️ 03b v1.0.10, STAB-2: picked lines, forced Dones, extend). Statements 4 (dine-in):
  * `handover_lines`, `pass_orders` ⋈ `pass_ready_lines`, `orders` (+ line names), `currentTableOf`; 3 for a takeaway /
@@ -269,15 +253,25 @@ function markReadyToServe(ctx: CommandCtx, payload: MarkPayload): { events: Even
 
   const open = openReadyLines(ctx.tx.db, order_id, point_id);
   const stageOf = (id: string): string => ctx.state.lines[id]!.stage;
-  const picked = (asked ?? candidates.filter((id) => stageOf(id) === 'done')).filter((id) => open === undefined || !open.lines.has(id));
+  // ⚠️ 03b v1.0.23 KQ1-2 (D1-13): Ready only when every FIRED line of the card is done; no forced Done any more (the
+  // Pass's per-line Start / Done serves a screenless station). An unfired line stays on the order.
+  for (const id of candidates) {
+    const l = ctx.state.lines[id]!;
+    if (l.stage !== 'done' && (l.stage === 'cooking' || l.fired_at !== null)) throw new DomainError('ITEM_WRONG_STAGE', { order_item_id: id, stage: l.stage });
+  }
+  // ⚠️ 03b v1.0.23 KQ1-1 (D1-1): a picked part brings every live part of its group (02b part_of), so Ready never leaves
+  // units of one line behind; the order facts are read here once (the same statement raiseReady used)
+  const facts = passOrderFacts(ctx, order_id);
+  const groupOf = (id: string): string => facts.names.get(id)?.part_of ?? id;
+  const askedGroups = asked === null ? null : new Set(asked.map(groupOf));
+  const wanted = askedGroups === null ? candidates : candidates.filter((id) => askedGroups.has(groupOf(id)));
+  // a group is taken only when every live part of it here is done (an unfired part keeps the whole group back)
+  const groupDone = new Map<string, boolean>();
+  for (const id of candidates) groupDone.set(groupOf(id), (groupDone.get(groupOf(id)) ?? true) && stageOf(id) === 'done');
+  const picked = wanted.filter((id) => groupDone.get(groupOf(id)) === true && (open === undefined || !open.lines.has(id)));
   if (picked.length === 0) {
     if (open !== undefined) return { events: [], result: { alert_id: open.ready_alert_id, already: true } };
-    throw new DomainError('ITEM_WRONG_STAGE', { order_id, stage: stageOf(candidates[0]!) });
-  }
-  const forced = picked.filter((id) => stageOf(id) !== 'done');
-  // ⚠️ 03b v1.0.16 §3.5 step 2a (run 3 R3-M-5): a pickup refuses a forced pick (Start / Done make unmade food)
-  const first = forced[0];
-  if (first !== undefined && (ctx.state.orders[order_id]?.pickup_at_ms ?? null) !== null) {
+    const first = wanted[0] ?? candidates[0]!;
     throw new DomainError('ITEM_WRONG_STAGE', { order_item_id: first, stage: stageOf(first) });
   }
   const taken = new Set([...picked, ...(open === undefined ? [] : [...open.lines].filter((id) => isCandidate.has(id)))]);
@@ -285,11 +279,10 @@ function markReadyToServe(ctx: CommandCtx, payload: MarkPayload): { events: Even
   // Step 3: extend — the open alert still holds the base key in this transaction, so the new one takes a suffix.
   // `overridden`, not `obsolete` (the re-target's "Moved"): the waiter's old card reads "Updated"
   const closed = open === undefined ? [] : alerts.close(ctx, open.ready_alert_id, 'overridden');
-  const raised = raiseReady(ctx, { order_id, point_id, point_name: point.name, lines, added: picked, forced, suffix: open === undefined ? '' : `:+${picked[0]}` }, now);
+  const raised = raiseReady(ctx, { order_id, point_id, point_name: point.name, lines, added: picked, forced: [], suffix: open === undefined ? '' : `:+${picked[0]}` }, now, facts);
   // An open alert under the same key with no open pass_orders row cannot be built by 03b's commands; treat as step 3.
   if (raised.deduped) return { events: [], result: { alert_id: raised.alert_id, already: true } };
-  const events = [...forcedDones(ctx, forced, now), ...closed, ...raised.events];
-  return { events, result: { alert_id: raised.alert_id, ...(forced.length === 0 ? {} : { forced }) } };
+  return { events: [...closed, ...raised.events], result: { alert_id: raised.alert_id } };
 }
 
 export const markReadyToServeCommand = defineCommand({

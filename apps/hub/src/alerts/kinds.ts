@@ -41,6 +41,12 @@ export interface AlertLabels {
   card: string;
   lock: string;
   short?: string;
+  /**
+   * ⚠️ 01d v1.3.22 DN-13 / 05 v1.0.61 QA8-4 (R8-4): the other lock keys a raiser may put in its display for this kind
+   * (a Cash to safe request of `petty_cash` is "Cash to safe · Sana", never "Petty cash · Sana"); the lock view uses the
+   * raised display's key when it is listed here, else `lock`.
+   */
+  lock_variants?: readonly string[];
 }
 
 /** §3.5, exactly. `answered_at` = the transaction's branchNow. */
@@ -334,6 +340,9 @@ export const RequestResultValues = z.object({
   close_reason: z.enum(['answered', 'obsolete', 'overridden']),
   decision: z.enum(REQUEST_DECISIONS).nullable(),
   by_staff_id: z.string().min(1).nullable(),
+  // ⚠️ 01d v1.3.15 (05 v1.0.47 F32, additive): the answerer's / closer's directory display name at raise (null: none,
+  // or a hub close); the result toast names who answered. Absent on a result stored before.
+  by_name: z.string().min(1).nullable().optional(),
   // 01d v1.3 §3.10 note / §3.13.1: the request's target, set once at raise (guarded); null when it has none
   link: AlertLinkTargetSchema.nullable().optional(),
 });

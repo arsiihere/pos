@@ -184,7 +184,8 @@ describe('[05 v1.0.40 DG-3, #64c] every settle asks a manager (kind petty_settle
     const entry_id = await approvedAdvance(STAFF.orderTaker, 100_000);
     const s = await settle(cashier, { entry_id, spent_minor: 100_000, returned_minor: 0 });
     const alert_id = pendingOf(s);
-    const c = await post(hub, cashier, 'count-shift', 'CountShift', { shift_id: drawerShift, counted_minor: 0 });
+    // ⚠️ 05 v1.0.59 QA7-3 (R7-3): a count with a difference carries its reason_code
+    const c = await post(hub, cashier, 'count-shift', 'CountShift', { shift_id: drawerShift, counted_minor: 0, reason_code: 'change' });
     expect(c.status, JSON.stringify(c.error)).toBe(200);
     expect(c.result!.closed_requests).toContain(alert_id);
     expect(alerts.listOpen(db(), { kind: 'petty_settle' })).toEqual([]);

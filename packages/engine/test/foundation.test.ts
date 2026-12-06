@@ -353,14 +353,14 @@ describe('@pos/engine foundation §4.7 required tests (fires tick, D42, D44)', (
     return deepFreeze(buildEngineState(log));
   }
 
-  it('[03a F #11] capacity reduction triggers recalculation (D37): A keeps its slot, B moves after it; the slip is on the next getAlertIntents, not in the event (F-17)', () => {
+  it('[03a F #11] capacity reduction triggers recalculation (D37): A keeps its slot, B moves after it; the slip is on the next getAlertIntents once B is fired (EQ1-1), not in the event (F-17)', () => {
     let s = deepFreeze(
       applyEvent(
         initialEngineState(),
         deepFreeze(
           anEngineConfigApplied({
             recorded_at: T - 60_000,
-            payload: { stations: [{ ...S1, station_id: 'X', capacity: 2 }], settings: { ...(parseEvent(anEngineConfigApplied()).payload as unknown as EngineConfig).settings, slip_threshold_ms: 5 } },
+            payload: { stations: [{ ...S1, station_id: 'X', capacity: 2 }], settings: { ...(parseEvent(anEngineConfigApplied()).payload as unknown as EngineConfig).settings, slip_threshold_ms: 5, promise_padding_dine_in_ms: 0 } }, // 03a v1.2.17 L-1: P = T here
           }),
         ),
       ),
@@ -378,7 +378,11 @@ describe('@pos/engine foundation §4.7 required tests (fires tick, D42, D44)', (
     expect(after.lines.A!.mark).toBeNull();
     // Both orders share a table_key in this kit: the slip names B's order, written on the next pass (D13: the fold wrote nothing).
     expect(after.slips).toEqual({});
-    const slips = getAlertIntents(after, T).slips;
+    // ⚠️ 03a v1.2.16 EQ1-1: an unfired line never slips; B slips once it is fired, packed behind A COOKING.
+    expect(getAlertIntents(after, T).slips).toEqual([]);
+    let fired = after;
+    for (const [e, seq] of [[fire('X', 'A', T), 31], [start('OA', 'A', T), 32], [fire('X', 'B', T), 33]] as const) fired = deepFreeze(applyEvent(fired, deepFreeze({ ...e, seq })));
+    const slips = getAlertIntents(fired, T).slips;
     expect(slips).toHaveLength(1);
     expect(slips[0]!.order_ids).toEqual(['OB']);
     expect(slips[0]!.estimate).toBe(T + 45);

@@ -625,7 +625,7 @@ describe('01d alerts projections', () => {
     const holders = { ...approvalRequest, right_mode: 'holders', base_permission: 'close-shift-for-others', range_permission: null, approver_role_ids: [] };
     const target = { kind: 'permission', permission: 'close-shift-for-others' };
     const [v6] = h.append(raised('A6', 't_approval', { request: holders, target, values: { order_id: 'O1' } }));
-    expect(v6!.schema_version).toBe(6);
+    expect(v6!.schema_version).toBe(9); // 01d v1.3.13 DN-4: v7; 01d v1.3.14 DN-7: v8; 01d v1.3.15 DN-8: v9
     const v5 = raised('A5', 't_approval', { request: holders, target, values: { order_id: 'O1' } });
     const seq = (h.db.prepare('SELECT MAX(seq) AS s FROM events').get() as { s: number }).s + 1;
     h.db

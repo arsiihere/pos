@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   BILL_REOPEN_REASONS,
+  BILL_REOPEN_REASONS_READ,
   CARRY_OVER_REASONS,
   CHARGE_REMOVE_REASONS,
   COMP_REMOVE_REASONS,
@@ -11,7 +12,10 @@ import {
   INVOICE_SERIES,
   MIXED_CLASS_RULES,
   PAYMENT_CLASSES,
+  CARD_REFERENCE_PATTERN_DEFAULT,
   PAYMENT_MODE_KINDS,
+  VERIFY_OUTCOMES,
+  WALLETS,
   PETTY_KINDS,
   ROUNDING_APPLIES_TO,
   ROUNDING_METHODS,
@@ -22,8 +26,15 @@ describe('billing shared constants', () => {
   it('[05 §4.4] PAYMENT_CLASSES is exactly cash, digital', () => {
     expect(PAYMENT_CLASSES).toEqual(['cash', 'digital']);
   });
-  it('[05 §4.4] PAYMENT_MODE_KINDS is exactly cash, card, wallet, online, other', () => {
-    expect(PAYMENT_MODE_KINDS).toEqual(['cash', 'card', 'wallet', 'online', 'other']);
+  it('[05 §4.4; v1.0.41 DB-1] PAYMENT_MODE_KINDS is exactly cash, card, wallet, online, other, static_qr', () => {
+    expect(PAYMENT_MODE_KINDS).toEqual(['cash', 'card', 'wallet', 'online', 'other', 'static_qr']);
+  });
+  it('[05 v1.0.41 DB-1, DB-3, DB-4, DB-5] wallets, the card code rule and verify outcomes (⚠️ 05 v1.0.50 S1: the default card machine removed)', () => {
+    expect(WALLETS).toEqual(['easypaisa', 'jazzcash', 'bank_raast']);
+    expect(new RegExp(CARD_REFERENCE_PATTERN_DEFAULT).test('48K291')).toBe(true);
+    expect(new RegExp(CARD_REFERENCE_PATTERN_DEFAULT).test('48k291')).toBe(false);
+    expect(new RegExp(CARD_REFERENCE_PATTERN_DEFAULT).test('48K2911')).toBe(false);
+    expect(VERIFY_OUTCOMES).toEqual(['verified', 'flagged']);
   });
   it('[05 §4.4] SPLIT_MODES is exactly items, amount, equal', () => {
     expect(SPLIT_MODES).toEqual(['items', 'amount', 'equal']);
@@ -52,17 +63,15 @@ describe('billing shared constants', () => {
   it('[05 §4.4] DISCOUNT_KINDS is exactly amount, percent', () => {
     expect(DISCOUNT_KINDS).toEqual(['amount', 'percent']);
   });
-  it('[05 §4.4] PETTY_KINDS is exactly advance, out, in', () => {
-    expect(PETTY_KINDS).toEqual(['advance', 'out', 'in']);
+  // ⚠️ 05 v1.0.41 DB-9: + drop
+  it('[05 §4.4, v1.0.41 DB-9] PETTY_KINDS is exactly advance, out, in, drop', () => {
+    expect(PETTY_KINDS).toEqual(['advance', 'out', 'in', 'drop']);
   });
-  it('[05 §4.4] BILL_REOPEN_REASONS holds the five reasons exactly', () => {
-    expect(BILL_REOPEN_REASONS).toEqual([
-      'wrong_item_billed',
-      'wrong_payment_mode',
-      'customer_returned_item',
-      'price_error',
-      'other',
-    ]);
+  // ⚠️ 05 v1.0.50 S5: payment_not_received is retired from the askable reasons ("Not received" never reopens a bill);
+  // old events / requests keep it readable
+  it('[05 v1.0.50 S5] BILL_REOPEN_REASONS holds the five askable reasons exactly; BILL_REOPEN_REASONS_READ adds the retired payment_not_received', () => {
+    expect(BILL_REOPEN_REASONS).toEqual(['wrong_item_billed', 'wrong_payment_mode', 'customer_returned_item', 'price_error', 'other']);
+    expect(BILL_REOPEN_REASONS_READ).toEqual([...BILL_REOPEN_REASONS, 'payment_not_received']);
   });
   it('[05 §4.4] CHARGE_REMOVE_REASONS holds the four reasons exactly', () => {
     expect(CHARGE_REMOVE_REASONS).toEqual([

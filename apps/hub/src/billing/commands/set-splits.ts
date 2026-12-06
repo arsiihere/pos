@@ -33,8 +33,11 @@ import {
   type BillViewSplit,
   type PaymentRow,
   type SplitRow,
- splitDues } from '../queries/bill.js';
-import { billingAt, BillRef, ensureBill } from './ensure-bill.js';
+  splitDues,
+  computePayment,
+} from '../queries/bill.js';
+import { billingForBill, BillRef, ensureBill } from './ensure-bill.js';
+import { requireHoldFree } from '../hold.js';
 
 // ------------------------------------------------------------------------------------------------ payload
 
@@ -129,7 +132,7 @@ export const SetSplits = defineCommand({
   sessionKind: 'device',
   permission: 'take-payment',
   handle(ctx, p) {
-    const { head, events, created } = ensureBill(ctx, p.bill_ref); // 1
+    const { head, events, created, hold } = ensureBill(ctx, p.bill_ref); // 1
     if (head.state === 'closed' || head.absorbed) throw new DomainError('BILL_NOT_OPEN', { bill_id: head.bill_id, state: head.absorbed ? 'absorbed' : head.state });
     const bill_id = head.bill_id as string;
     const db = ctx.tx.db;
@@ -145,8 +148,8 @@ export const SetSplits = defineCommand({
     const splits = rows.length === 0 ? [ONE_OPEN_SPLIT] : rows;
 
     const lines = billLines(order_ids, byOrder);
-    const { billing, rules: atDay } = billingAt(config, head.business_date);
-    const { input: computeBase, closedUnits } = billComputeBase({ head, billing, rules: atDay, lines, voids, splits });
+    const { billing, rules: atDay } = billingForBill(db, config, head);
+    const { input: computeBase, closedUnits, returnedUnits } = billComputeBase({ head, billing, rules: atDay, lines, voids, splits });
     const closedNos = new Set(splits.filter((s) => s.state === 'closed').map((s) => s.split_no));
     const openRows = splits.filter((s) => s.state === 'open');
     const paymentsOf = new Map(splits.map((s) => [s.split_no, JSON.parse(s.payments_json) as PaymentRow[]]));
@@ -157,7 +160,8 @@ export const SetSplits = defineCommand({
     if (planned.some((s) => closedNos.has(s.split_no))) throw invalid('split_closed');
     const lineOf = new Map(lines.map((l) => [l.order_item_id, l]));
     if (p.mode === 'items') {
-      const openUnits = new Map(lines.map((l) => [l.order_item_id, Math.max(0, l.live_units - (closedUnits.get(l.order_item_id)?.units ?? 0))]));
+      // ⚠️ 05 v1.0.41 DB-25: returned units are never placed again
+      const openUnits = new Map(lines.map((l) => [l.order_item_id, Math.max(0, l.live_units - (returnedUnits.get(l.order_item_id) ?? 0) - (closedUnits.get(l.order_item_id)?.units ?? 0))]));
       checkItemPlan(lines, openUnits, planned.map((s) => ({ split_no: s.split_no, lines: s.lines ?? [] })));
     }
     if (p.mode === 'amount') {
@@ -170,6 +174,8 @@ export const SetSplits = defineCommand({
 
     // C8: the scope last
     const access = billAccess(ctx.directory, config, ctx.actor.staffId, { seating: head.seating, scope: head.scope, placed_by: orders.map((o) => o.placed_by) }, ['take-payment']);
+    // ⚠️ 05 v1.0.50 S2 (5): after every other rule, another device's live hold refuses it (0 statements)
+    requireHoldFree({ deviceId: ctx.actor.deviceId, now: ctx.clock.branchNow(), directory: ctx.directory }, hold);
 
     const payload = BillSplitsSetPayload.parse({
       bill_id,
@@ -189,10 +195,10 @@ export const SetSplits = defineCommand({
     // the result: the bill view's `splits`, recomputed under the new plan (pure; nothing re-read)
     const plan = computePlanOf(payload);
     const payments: ComputePayment[] = nos.flatMap((n) =>
-      (paymentsOf.get(n) ?? []).map((x) => ({ split_no: n, payment_class: x.payment_class, direction: x.direction, amount_minor: x.amount_minor, tendered_minor: x.tendered_minor })),
+      (paymentsOf.get(n) ?? []).map((x) => computePayment(n, x)),
     );
     const result = computeBill({ ...computeBase, plan, payments });
-    const pv = { modeName: modeNames(billing), directory: ctx.directory, full: access === 'full' };
+    const pv = { modeName: modeNames(billing), directory: ctx.directory, full: access === 'full', undo: { reader: ctx.actor.staffId, now: ctx.clock.branchNow(), bill: head } }; // ⚠️ 05 v1.0.41 DB-19
     const splitMode = p.mode === 'none' ? null : p.mode;
     const closedView = splits.filter((s) => s.state === 'closed').map((s) => closedSplitView(s, splitMode, (paymentsOf.get(s.split_no) ?? []).map((x) => paymentView(x, pv))));
     const openView = payload.splits.map((s): BillViewSplit => {
@@ -205,6 +211,7 @@ export const SetSplits = defineCommand({
         totals: { cash: toTotals(r.totals.cash), digital: toTotals(r.totals.digital), as_paid: toTotals(r.totals.as_paid) },
         balance_minor: r.balance_minor,
         dues: splitDues(r),
+        dues_by_mode: r.dues_by_mode, // ⚠️ 05 v1.0.41 DB-2 (4)
         invoice: null,
       };
     });

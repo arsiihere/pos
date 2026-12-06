@@ -275,7 +275,9 @@ describe('[05a §3.6, §8, C-1] shell tabs from the device screens', () => {
       window.location.hash = '#/manager';
     });
     await flush();
-    const wideManager = [...m.container.querySelectorAll('main.ph-body button')].map((b) => b.textContent);
+    // ⚠️ 05 v1.0.43 DU-21: Manager tools' items are its tools and the End of day button
+    const items = () => [...m.container.querySelectorAll('main.dk-page .dk-tool b, main.dk-page .dk-zone button')].map((b) => b.textContent);
+    const wideManager = items();
     m.unmount();
     restoreWide();
 
@@ -290,8 +292,8 @@ describe('[05a §3.6, §8, C-1] shell tabs from the device screens', () => {
         window.location.hash = '#/manager';
       });
       await flush();
-      expect([...m.container.querySelectorAll('main.ph-body button')].map((b) => b.textContent)).toEqual(wideManager);
-      expect(wideManager).toEqual(['Reports', 'Close day']);
+      expect(items()).toEqual(wideManager);
+      expect(wideManager).toEqual(['Today so far', 'Money trail', 'Shifts', 'Closed days', 'Close the day…']);
     } finally {
       restoreNarrow();
     }

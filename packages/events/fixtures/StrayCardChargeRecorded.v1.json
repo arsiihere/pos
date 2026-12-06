@@ -1,0 +1,26 @@
+{
+  "event_id": "01J00000000000000000000001",
+  "tenant_id": "01J00000000000000000000002",
+  "branch_id": "01J00000000000000000000003",
+  "schema_version": 1,
+  "occurred_at": 1761000000000,
+  "recorded_at": 1761000000000,
+  "actor_id": null,
+  "device_id": "hub",
+  "seq": 1,
+  "stream_type": "bill",
+  "stream_id": "01J00000000000000000000020",
+  "event_type": "StrayCardChargeRecorded",
+  "payload": {
+    "charge_id": "CHG1",
+    "bill_id": "01J00000000000000000000020",
+    "mode_id": "card",
+    "amount_minor": 381200,
+    "card_machine_id": "card",
+    "has_reference": true,
+    "shift_id": "01J00000000000000000000022",
+    "by_staff_id": "01J00000000000000000000029",
+    "device_id": "D_DESK",
+    "alert_id": "01J00000000000000000000028"
+  }
+}

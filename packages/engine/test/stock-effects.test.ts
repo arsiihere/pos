@@ -871,7 +871,8 @@ describe('@pos/engine stockEffects: consume at Done or Served without a Start (A
     const { state: s1 } = commit(s0, [done('O1', 'U', T + 2)], T + 2);
     const { events, state: s2 } = commit(s1, [undo('O1', 'U', T + 3)], T + 3);
     expect(events.map(brief)).toEqual([{ type: 'ItemDoneUndone', line: 'U' }]);
-    expect(s2.lines.U).toMatchObject({ stage: 'cooking', reserved_seq: null, from_stock: true, started_at: T + 2, done_at: null });
+    // ⚠️ 03a v1.2.16 EQ1-4 (D1-22): Undo keeps the real start: the fire (T + 1), not the Done
+    expect(s2.lines.U).toMatchObject({ stage: 'cooking', reserved_seq: null, from_stock: true, started_at: T + 1, done_at: null });
     expect(stockOf(s2, 'KB')).toMatchObject({ on_hand: 7, reserved: 0 });
     expect(effects(s2, started('O1', 'U', T + 4), T + 4)).toEqual([]);
     expect(effects(s2, done('O1', 'U', T + 4), T + 4)).toEqual([]);

@@ -107,3 +107,73 @@ describe('[02b §8] Round forceOpen', () => {
     expect(head().hasAttribute('aria-expanded')).toBe(false);
   });
 });
+
+// ⚠️ 02b v1.0.38 S6b (lead 2026-12-01, QA4 R4-4): a held round on the tablet — "Held" and Send; a billed one never
+describe('[02b v1.0.38 S6b] a held round', () => {
+  const heldRound: SeatingOrder = { ...served, order_id: 'ROUND_2', held: true, lines: [sline('PAYE', { order_id: 'ROUND_2', stage: 'added', fired: false, served_at: null })] };
+  it('QA: Round 2 (Paye) held on T14 reads "Held" with "Send to kitchen"; Send names the round', () => {
+    m = mount();
+    const sent: string[] = [];
+    show({ order: heldRound, n: 2, onSendHeld: (id) => void sent.push(id) });
+    expect(m.container.querySelector('[data-held-round="ROUND_2"]')!.textContent).toBe('Held');
+    // ⚠️ 02a v1.1.15 DN-22 (QA D1-31): its line reads "Held" too, never "Later"
+    expect(m.text().match(/Held/g)).toHaveLength(2); // the round's chip and Paye's stage
+    expect(m.text()).not.toContain('Later');
+    m.click(m.container.querySelector<HTMLElement>('[data-send-held="ROUND_2"]'));
+    expect(sent).toEqual(['ROUND_2']);
+  });
+  it('a paid (billed) round is never shown held', () => {
+    m = mount();
+    show({ order: { ...heldRound, billed: true }, onSendHeld: () => undefined });
+    expect(m.container.querySelector('[data-held-round]')).toBeNull();
+    expect(m.container.querySelector('[data-send-held]')).toBeNull();
+  });
+  // ⚠️ 02a v1.1.15 §6.17 (next_promise_ms skips held orders; an unfired held line is never late): a held round is not in the
+  // kitchen, so it shows no "Food at" and never "Food is late", even when the hub's promise_ms is in the past (U3 build shot)
+  it('a held round shows no kitchen time: neither "Food at" nor "Food is late"', () => {
+    m = mount();
+    show({ order: { ...heldRound, promise_ms: NOW - 20 * 60_000 }, nowMs: NOW });
+    expect(m.container.querySelector('[data-food-late]')).toBeNull();
+    expect(m.text()).not.toMatch(/Food at|Food is late/);
+    m.unmount();
+    m = mount();
+    show({ order: { ...heldRound, promise_ms: NOW + 20 * 60_000 }, nowMs: NOW });
+    expect(m.text()).not.toMatch(/Food at/);
+  });
+});
+
+// ⚠️ 05 v1.0.55 QA5-23 (R5-23; docs/reviews/05-desk-qa5.md): the tablet said "Food at 7:23 PM" at 7:40 PM
+describe('[05 v1.0.55 QA5-23 R5-23] no past times on the tablet', () => {
+  const cooking: SeatingOrder = { ...served, promise_ms: NOW + 8 * 60_000, lines: [sline('L1', { served_at: null, stage: 'cooking' })] };
+  it('a ready time still ahead reads "Food at …"', () => {
+    m = mount();
+    show({ order: cooking, nowMs: NOW });
+    expect(m.container.querySelector('.eta')!.textContent).toMatch(/^Food at /);
+  });
+  it('QA: the ready time already past → "Food is late", never the past time', () => {
+    m = mount();
+    show({ order: cooking, nowMs: NOW + 17 * 60_000 });
+    expect(m.container.querySelector('.eta')!.textContent).toBe('Food is late');
+    expect(m.container.querySelector('[data-food-late]')).not.toBeNull();
+  });
+});
+
+// ⚠️ 05 v1.0.58 QA6-29 (R6-29; docs/reviews/05-desk-qa6.md): "Food is late" showed on rounds that were Ready or paid
+describe('[05 v1.0.58 QA6-29 R6-29] no ready time on a Ready or paid round', () => {
+  const late = NOW + 17 * 60_000;
+  it('every line ready (done) → no "Food is late"', () => {
+    m = mount();
+    show({ order: { ...served, promise_ms: NOW, lines: [sline('L1', { served_at: null, stage: 'done' })] }, nowMs: late });
+    expect(m.container.querySelector('.eta')).toBeNull();
+  });
+  it('a paid (billed) round → no "Food is late"', () => {
+    m = mount();
+    show({ order: { ...served, billed: true, promise_ms: NOW, lines: [sline('L1', { served_at: null, stage: 'cooking' })] }, nowMs: late });
+    expect(m.container.querySelector('.eta')).toBeNull();
+  });
+  it('one line still cooking → "Food is late" stays', () => {
+    m = mount();
+    show({ order: { ...served, promise_ms: NOW, lines: [sline('L1', { served_at: null, stage: 'done' }), sline('L2', { served_at: null, stage: 'cooking' })] }, nowMs: late });
+    expect(m.container.querySelector('[data-food-late]')).not.toBeNull();
+  });
+});

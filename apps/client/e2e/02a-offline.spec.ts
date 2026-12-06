@@ -1,5 +1,5 @@
 import { expect, test, type WebSocketRoute } from '@playwright/test';
-import { dialog, goFloorOf, hub, LANGS, myTables, pairAs, sheet, sheetAct, signIn, signOut, tapTile, tile, tr } from './02a-support';
+import { askBill, dialog, frame, goFloorOf, hub, LANGS, myTables, pairAs, sheet, sheetAct, signIn, signOut, tapTile, tile, tr } from './02a-support';
 
 // §12.1 "§8 flows pass on a tablet and a phone" — flow 6: the hub goes away. The sheet says so; Hand over (and the
 // other hub-only actions) are drawn off and say "Needs the hub"; Ask for bill and Clean go to the one queue (Q-3).
@@ -18,26 +18,36 @@ for (const lang of LANGS) {
     });
     await pairAs(page, hub().device, lang);
     await signIn(page, 'Ali');
-    const needsHub = page.getByText(tr(lang, 'tables.toast.needs_hub')).first();
+    // ⚠️ 02a v1.1.16 DN-29: the toast (the offline Add slot also reads "Needs the hub")
+  const needsHub = page.locator('.toast', { hasText: tr(lang, 'tables.toast.needs_hub') }).first();
     const queued = page.getByText(tr(lang, 'tables.toast.queued')).first();
     try {
       await tapTile(page, ordered);
       await expect(sheet(page)).toBeVisible();
       await context.setOffline(true);
       for (const ws of sockets) await ws.close({ code: 1006 });
-      await expect(sheet(page)).toContainText(tr(lang, 'sheet.offline'));
+      // ⚠️ 02a v1.1.16 DN-29 (frame SheetOffline): the seated sheet's offline box names what waits and what needs the hub
+      await expect(sheet(page).locator('[data-offline-box]')).toContainText(tr(lang, 'dn.of.s', { c: ordered }));
+      await expect(sheet(page).locator('[data-as-of]')).toBeVisible();
 
       // Hand over needs the hub: drawn off, a tap says so and opens nothing
-      await sheet(page).getByRole('button', { name: tr(lang, 'sheet.act.hand') }).click({ force: true });
+      // ⚠️ 02a v1.1.15 DN-22: under the More slot (it still opens offline, every item greyed)
+      // ⚠️ 02a v1.1.16 DN-23 (#126): More's own sheet, Give the table to… greyed "Needs the hub"; close → the table sheet
+      await sheetAct(page, lang, 'sheet.act.hand');
       await expect(needsHub).toBeVisible();
       await expect(dialog(page)).toHaveCount(0);
+      await expect(frame(page, 'GiveTable')).toHaveCount(0);
+      const more = frame(page, 'SheetMore');
+      await expect(more.locator('.tk-mi[data-more="give"]')).toHaveAttribute('aria-disabled', 'true');
+      await more.locator('.dn-sh__h button').last().click();
+      await expect(more).toHaveCount(0);
 
-      // Ask for bill: the confirm, then queued (the toast above has gone first, so this one is its own)
+      // Ask for bill: ⚠️ 02a v1.1.15 §3.13 DN-19c — one tap, the 5 s Undo toast; closing the sheet sends it at once,
+      // queued (the toast above has gone first, so this one is its own)
       await expect(needsHub).toHaveCount(0, { timeout: 10_000 });
-      await sheetAct(page, lang, 'sheet.act.bill');
-      await sheet(page).getByRole('button', { name: tr(lang, 'bill.ask') }).click();
+      await askBill(page, lang, ordered);
+      await sheet(page).getByRole('button', { name: tr(lang, 'common.close') }).first().click();
       await expect(queued).toBeVisible();
-      await sheet(page).getByRole('button', { name: tr(lang, 'common.close') }).click();
 
       // Clean: the table waiting for cleaning
       await expect(queued).toHaveCount(0, { timeout: 10_000 });

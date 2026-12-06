@@ -23,6 +23,7 @@ import { currentConfigEntry, swapBranchConfig } from '../../src/sync/branch-conf
 import { statementCounter } from '../helpers/statement-counter';
 import { createTestHub, seedDirectory, type TestHub } from '../helpers/test-hub';
 import { fakeClock } from '../print/fixtures';
+import { withModeTaxRates } from '../orders/fixtures';
 import { openDay, voidsMenu } from '../voids/fixtures';
 import { fakeAdapter, type FakeAdapter } from './fiscal/fake-adapter';
 import {
@@ -125,7 +126,8 @@ function billingDoc(o: DocOptions = {}): SnapshotBilling {
     ...pk.settings,
     jurisdiction_id,
     payment_modes: [{ ...cash, authority_codes: code('1') }, digital('card', 'Card', 1, code('2')), digital('voucher', 'Voucher', 2, [])],
-    service_charge_bp: { ...pk.settings.service_charge_bp, dine_in: o.sc_bp ?? 0 },
+    service_charge_bp: o.sc_bp ?? 0,
+    service_charge_on: true, // ⚠️ 05 v1.0.50 S7: the branch's one setting (was DB-6's automatic dine-in charge)
     service_charge_tax_profile_id: o.sc_profile === undefined ? null : o.sc_profile,
     receipt: { ...pk.settings.receipt, invoice_prefix: o.prefix ?? '', tax_registrations: adapter === 'none' ? [] : [{ code: 'NTN', number: '1234567' }] },
     fiscal: {
@@ -183,7 +185,7 @@ function menu(billing: SnapshotBilling): BranchConfig {
 /** A new billing document on the applied config (the menu and everything else kept). */
 function reconfigure(o: DocOptions): void {
   const cur = currentConfigEntry()!;
-  swapBranchConfig({ ...cur, config: { ...cur.config, billing: billingDoc(o) } });
+  swapBranchConfig({ ...cur, config: withModeTaxRates({ ...cur.config, billing: billingDoc(o) }) }); // DB-24: modes keep their class rates
 }
 
 const STOCK = { [FX.stock]: 1_000_000, [VX.naanStock]: 1_000 };
@@ -454,13 +456,14 @@ describe('[05 §6.12] CloseSplit — one transaction: invoice, folds, outbox row
     const job_id = (r.result!['receipt'] as { job_id: string }).job_id;
     expect(db().prepare('SELECT job_id, bill_id, doc_kind, ref_id FROM bill_print_jobs').all()).toEqual([{ job_id, bill_id, doc_kind: 'receipt', ref_id: r.result!['invoice_id'] }]);
     const lines = docText(jobDoc(job_id)).split('\n');
-    expect(lines).toContain(row48('Subtotal', '1,260.00'));
-    expect(lines).toContain(row48('Sales tax 16% cash', '201.60'));
-    expect(lines).toContain(row48('Rounding adjustment', '0.40'));
-    expect(lines).toContain(row48('TOTAL PKR', '1,462.00'));
-    expect(lines).toContain(row48('Cash', '1,462.00'));
-    expect(lines).toContain(row48('Change', '38.00'));
-    expect(lines.join('\n')).not.toMatch(/fiscal/i);
+    // ⚠️ 05 v1.0.41 DB-17, 03c v1.0.17 SL-4: Items, the tax row with its method, Rounding, TOTAL 2×2, Cash given / Change
+    expect(lines).toContain(row48('Items', '1,260'));
+    expect(lines).toContain(row48('Sales tax 16% (cash)', '201.60'));
+    expect(lines).toContain(row48('Rounding', '+0.40'));
+    expect(lines).toContain(`TOTAL${' '.repeat(11)}Rs 1,462`); // 2×2: 24 characters on 80 mm
+    expect(lines).toContain(row48('Cash given', '1,500'));
+    expect(lines).toContain(row48('Change', '38'));
+    expect(lines.join('\n')).not.toMatch(/fiscal|NUMBER/i);
     expect(jobDoc(job_id).blocks).toContainEqual({ drawer: true }); // a cash payment opens the drawer (§3.16)
 
     // the bill view after: the split closed with its invoice
@@ -608,17 +611,21 @@ describe('[05 §6.12] CloseSplit — one transaction: invoice, folds, outbox row
     expect(jobDoc((r.result!['receipt'] as { job_id: string }).job_id).blocks).not.toContainEqual({ drawer: true });
   });
 
-  it('[05 G-27] card + cash on one split: invoice payment_class mixed, taxed at the cash rate (higher_rate)', async () => {
+  // ⚠️ 05 v1.0.41 DB-2 (3): re-stated for pro rata (was: the cash rate on the whole, 1,462.00)
+  it('[05 G-27] card + cash on one split: invoice payment_class mixed, each part taxed at its own rate (pro rata)', async () => {
     await start();
     const t = dineInTwoRounds(hub, { prefix: 'M' });
     const ref = { seating_id: t.seating_id };
     await pay(cashier.who, ref, 1, 'card', 50_000);
-    await pay(cashier.who, ref, 1, 'cash', 96_200);
-    const r = await close(cashier.who, { bill_ref: ref, split_no: 1, expected_total_minor: 146_200 });
+    await pay(cashier.who, ref, 1, 'cash', 90_900); // (1 − 500 / 1,323) × 1,462 = 909.47 → 909.00
+    const r = await close(cashier.who, { bill_ref: ref, split_no: 1, expected_total_minor: 140_900 });
     expect(r.status, JSON.stringify(r.error)).toBe(200);
     const inv = invoiceOf(r);
-    expect(inv).toMatchObject({ payment_class: 'mixed', total_minor: 146_200 });
-    expect((inv['taxes'] as Array<{ payment_class: string; rate_bp: number }>).map((x) => [x.payment_class, x.rate_bp])).toEqual([['cash', 1_600]]);
+    expect(inv).toMatchObject({ payment_class: 'mixed', total_minor: 140_900 });
+    expect((inv['taxes'] as Array<{ payment_class: string; rate_bp: number; mode_ids?: string[] }>).map((x) => [x.payment_class, x.rate_bp, x.mode_ids])).toEqual([
+      ['cash', 1_600, ['cash']],
+      ['digital', 500, ['card']],
+    ]);
     expect(db().prepare('SELECT payment_class FROM invoices').pluck().get()).toBe('mixed');
   });
 
@@ -714,13 +721,17 @@ describe('[05 §3.3, #5] CloseSplit — the rules in order; nothing written on a
     const bill_id = billIdOf(t.seating_id);
     const two = await close(cashier.who, { bill_ref: ref, split_no: 2, expected_total_minor: 146_200 });
     expect(two.status).toBe(409);
-    expect(two.error).toEqual({ code: 'BILL_NOT_OPEN', details: { bill_id, state: 'closed' } });
+    // ⚠️ 05 v1.0.44 DB-39: + who / when / device — none for a split no one closed
+    expect(two.error).toEqual({ code: 'BILL_NOT_OPEN', details: { bill_id, state: 'closed', by_staff_name: null, at: null, device_name: null } });
     expect(written()).toEqual(NOTHING);
     const ok = await close(cashier.who, { bill_ref: ref, split_no: 1, expected_total_minor: 146_200 });
     expect(ok.status).toBe(200);
     const again = await close(cashier.who, { bill_ref: { bill_id }, split_no: 1, expected_total_minor: 146_200 });
     expect(again.status).toBe(409);
-    expect(again.error).toEqual({ code: 'BILL_NOT_OPEN', details: { bill_id, state: 'closed' } });
+    // ⚠️ 05 v1.0.44 DB-39: the closer of the bill — the cashier, at the invoice's time, on their kiosk
+    const closer = { by_staff_name: 'Cashier', at: db().prepare('SELECT issued_at FROM invoices WHERE bill_id = ?').pluck().get(bill_id), device_name: db().prepare('SELECT device_name FROM devices WHERE device_id = ?').pluck().get(cashier.who.deviceId) };
+    expect(closer.device_name).toEqual(expect.any(String));
+    expect(again.error).toEqual({ code: 'BILL_NOT_OPEN', details: { bill_id, state: 'closed', ...closer } });
   });
 
   it('[05 #5, #31, #27, #8] void pending → BILL_CLOSE_BLOCKED; then a discount request → DISCOUNT_PENDING; then a stale total → BILL_TOTAL_CHANGED; then BILL_BALANCE_DUE; in that order', async () => {
@@ -849,7 +860,7 @@ describe('[05 §3.15, R-46, #69] CloseSplit — the fiscal snapshot and the outb
     expect(inv.fiscal).toMatchObject({ adapter_key: 'FAKE', pos_id: 'POS-1', required: true, seller_registrations: [{ code: 'NTN', number: '1234567' }], payment_codes: [{ authority_code: '2' }] });
     expect(db().prepare('SELECT adapter_key, pos_id, state, jurisdiction_id FROM fiscal_outbox').all()).toEqual([{ adapter_key: 'FAKE', pos_id: 'POS-1', state: 'pending', jurisdiction_id: 'TEST-J' }]);
     const text = docText(jobDoc((r.result!['receipt'] as { job_id: string }).job_id));
-    expect(text).toContain('FISCAL NUMBER PENDING');
+    expect(text).toContain('FAKE NUMBER PENDING'); // ⚠️ SL-4: the inverse PENDING bar
     expect(text).toContain('AC1-S000001');
   });
 
@@ -1071,7 +1082,10 @@ describe('[05 #36, #26, #28] CloseSplit — atomic, gap-free, one winner', () =>
     const payload = { bill_ref: { seating_id: t.seating_id }, split_no: 1, expected_total_minor: 146_200 };
     const two = await Promise.all([close(cashier.who, payload), close(other, payload)]);
     expect(two.map((r) => r.status).sort()).toEqual([200, 409]);
-    expect(two.find((r) => r.status === 409)!.error).toEqual({ code: 'BILL_NOT_OPEN', details: { bill_id: billIdOf(t.seating_id), state: 'closed' } });
+    // ⚠️ 05 v1.0.44 DB-39: the loser is told who won, when and on which kiosk
+    const inv = db().prepare('SELECT closed_by, issued_at FROM invoices WHERE bill_id = ?').get(billIdOf(t.seating_id)) as { closed_by: string; issued_at: number };
+    const winner = inv.closed_by === STAFF.cashier ? { by_staff_name: 'Cashier', device_name: db().prepare('SELECT device_name FROM devices WHERE device_id = ?').pluck().get(cashier.who.deviceId) } : { by_staff_name: 'Manager', device_name: 'Kiosk B' };
+    expect(two.find((r) => r.status === 409)!.error).toEqual({ code: 'BILL_NOT_OPEN', details: { bill_id: billIdOf(t.seating_id), state: 'closed', at: inv.issued_at, ...winner } });
     expect(db().prepare('SELECT COUNT(*) FROM invoices WHERE bill_id = ?').pluck().get(billIdOf(t.seating_id))).toBe(1);
   });
 });
@@ -1106,7 +1120,7 @@ describe('[05 §6.12 Result, R-91, #37m] CloseSplit — the re-close change coun
 });
 
 describe('[05 §3.16, §6.12 step 7, §6.22, R-92, #37n] the receipt change after a reopen matches the close', () => {
-  it('[05 #37n, R-92] cash 18 000 over, closed, reopened, a naan, cash 1 600 over, re-closed → the re-close receipt and its Reprint print Change 16.00; the first invoice prints 180.00', async () => {
+  it('[05 #37n, R-92] cash 18 000 over, closed, reopened, a naan, cash 1 600 over, re-closed → the re-close receipt and its Reprint print "Already paid" and Change 16 (⚠️ 05 v1.0.61 QA8-22 R8-22); the first invoice prints 180.00', async () => {
     await start();
     const s = seated([{ order_item_id: 'RR_N1', item_id: FX.naan }]);
     const bill_ref = { seating_id: s.seating_id };
@@ -1115,7 +1129,7 @@ describe('[05 §3.16, §6.12 step 7, §6.22, R-92, #37n] the receipt change afte
     const first = await close(cashier.who, { bill_ref, split_no: 1, expected_total_minor: t1 });
     expect(first.status, JSON.stringify(first.error)).toBe(200);
     const firstLines = docText(jobDoc((first.result!['receipt'] as { job_id: string }).job_id)).split('\n');
-    expect(firstLines).toContain(row48('Change', '180.00')); // a never-reopened bill: every cash payment, as before
+    expect(firstLines).toContain(row48('Change', '180')); // a never-reopened bill: every cash payment, as before (SL-4: whole rupees)
     const bill_id = billIdOf(s.seating_id);
 
     const manager = signIn(hub, STAFF.manager);
@@ -1129,10 +1143,18 @@ describe('[05 §3.16, §6.12 step 7, §6.22, R-92, #37n] the receipt change afte
     expect(second.result).toMatchObject({ change_minor: 1_600 });
     expect(invoiceOf(second)['change_minor']).toBe(19_600); // the invoice keeps Σ (R-91): no event changes
 
-    // R-92: the re-close receipt prints the change due now, the close result's figure
+    // ⚠️ 05 v1.0.61 QA8-22 (R8-22; supersedes 05 v1.0.57 P5 / R6-18): the re-close receipt prints only the cash taken at
+    // this close — the first close's cash is one "Already paid" line, "Cash given" / Change are this close's (16). It
+    // still adds up: Already paid + this close's payments = TOTAL
+    const rupees = (minor: number): string => (minor / 100).toLocaleString('en-US');
     const secondLines = docText(jobDoc((second.result!['receipt'] as { job_id: string }).job_id)).split('\n');
-    expect(secondLines).toContain(row48('Change', '16.00'));
-    expect(secondLines).not.toContain(row48('Change', '196.00'));
+    const reClose = (lines: string[]): void => {
+      expect(lines).toContain(row48('Already paid', rupees(t1)));
+      expect(lines.filter((l) => l.startsWith('Cash given'))).toEqual([row48('Cash given', rupees(v.balance_minor + 1_600))]);
+      expect(lines).toContain(row48('Change', '16'));
+      expect(lines).not.toContain(row48('Change', '196'));
+    };
+    reClose(secondLines);
 
     // a later Reprint of that invoice prints the same figure; a Reprint of the first (credited) invoice prints what it printed
     const reprint = async (invoice_id: unknown): Promise<string[]> => {
@@ -1140,8 +1162,8 @@ describe('[05 §3.16, §6.12 step 7, §6.22, R-92, #37n] the receipt change afte
       expect(r.status, JSON.stringify(r.error)).toBe(200);
       return docText(jobDoc((r.result as { job_id: string }).job_id)).split('\n');
     };
-    expect(await reprint(second.result!['invoice_id'])).toContain(row48('Change', '16.00'));
-    expect(await reprint(first.result!['invoice_id'])).toContain(row48('Change', '180.00'));
+    reClose(await reprint(second.result!['invoice_id']));
+    expect(await reprint(first.result!['invoice_id'])).toContain(row48('Change', '180'));
   });
 });
 
@@ -1206,15 +1228,18 @@ describe('[05 v1.0.33 §6.29, §3.16, #93, #94] split lines on the invoice and t
     // #94: the receipt prints the parts as the unsplit line
     const text = (r: Reply) => docText(jobDoc((r.result!['receipt'] as { job_id: string }).job_id)).split('\n');
     const ts = text(rs);
-    expect(ts.filter((l) => l.startsWith('Naan'))).toEqual([row48('Naan', '150.00')]);
-    expect(ts).toContain('  5 x 30.00');
+    // ⚠️ SL-4: one row with the units in front, no unit-price line
+    expect(ts.filter((l) => l.includes('Naan'))).toEqual([row48(' 5 Naan', '150')]);
     const tw = text(rw);
-    const at = (t: string[]) => t.indexOf(row48('Naan', '150.00'));
+    const at = (t: string[]) => t.indexOf(row48(' 5 Naan', '150'));
     expect(ts.slice(at(ts), at(ts) + 2)).toEqual(tw.slice(at(tw), at(tw) + 2));
   });
 });
 
-describe('[05 v1.0.33 §3.16, #97] customer ready times on the takeaway receipt (STAB-5)', () => {
+// ⚠️ Changed by 03c v1.0.17 SL-4 / 05 v1.0.41 DB-17 (owner 2026-11-29 DESK-BUILD, R14; README P7): no per-item ready
+// times on the receipt — one "Ready ~time - show this at pickup" in the takeaway token block (TOKEN n - PAID), the
+// latest of the lines' times; parking and dine-in receipts print none.
+describe('[05 v1.0.33 §3.16, #97; SL-4] the ready time on the takeaway receipt (STAB-5)', () => {
   const T12 = /~\d{1,2}:\d\d [AP]M/.source;
   const parts = (prefix: string, n: number, serve_mode: 'sync' | 'immediate') =>
     Array.from({ length: n }, (_, i) => ({ order_item_id: i === 0 ? prefix : `${prefix}-p${i + 1}`, item_id: FX.piece, item: { part_of: prefix, serve_mode } }));
@@ -1232,32 +1257,37 @@ describe('[05 v1.0.33 §3.16, #97] customer ready times on the takeaway receipt 
     swapBranchConfig({ ...cur, config: { ...cur.config, engine_settings: { ...cur.config.engine_settings, show_part_times_to_customers: on } } });
   };
 
-  it('[05 #97] an as-ready karahi ×5 on a capacity-4 station → "Chicken Karahi: 4 ready ~… · 1 ready ~…"', async () => {
+  const ONE = new RegExp(`^Ready ${T12} - show this at pickup$`);
+
+  it('[05 #97, SL-4] an as-ready karahi ×5 on a capacity-4 station → one "Ready ~…" (the latest) in the token block', async () => {
     await start();
     const { order_id } = appendOrder(hub, { order_type: 'takeaway', placed_by: STAFF.orderTaker, lines: parts('KR', 5, 'immediate') });
-    expect(timeLines(await receiptLines(order_id))).toEqual([expect.stringMatching(new RegExp(`^Chicken Karahi: 4 ready ${T12} · 1 ready ${T12}$`))]);
+    const lines = await receiptLines(order_id);
+    expect(timeLines(lines)).toEqual([expect.stringMatching(ONE)]);
+    expect(lines).toContainEqual(expect.stringMatching(/^TOKEN \d+ - PAID$/));
   });
 
-  it('[05 #97] a together order → "Ready ~…" once', async () => {
+  it('[05 #97, SL-4] a together order → "Ready ~…" once', async () => {
     await start();
     const { order_id } = appendOrder(hub, { order_type: 'takeaway', placed_by: STAFF.orderTaker, lines: parts('KT', 2, 'sync') });
-    expect(timeLines(await receiptLines(order_id))).toEqual([expect.stringMatching(new RegExp(`^Ready ${T12}$`))]);
+    expect(timeLines(await receiptLines(order_id))).toEqual([expect.stringMatching(ONE)]);
   });
 
-  it('[05 v1.0.34 #97b] a parking receipt prints the ready times as a takeaway one; with the setting off, none (STAB-5 Q4)', async () => {
+  it('[05 v1.0.34 #97b, SL-4] a parking receipt has no token block, so no ready time', async () => {
     await start();
     const { order_id } = appendOrder(hub, { order_type: 'parking', car_number: 'LEB 1234', placed_by: STAFF.orderTaker, lines: parts('KP', 5, 'immediate') });
-    expect(timeLines(await receiptLines(order_id))).toEqual([expect.stringMatching(new RegExp(`^Chicken Karahi: 4 ready ${T12} · 1 ready ${T12}$`))]);
-    setPartTimes(false);
-    const off = appendOrder(hub, { order_type: 'parking', car_number: 'LEB 5678', placed_by: STAFF.orderTaker, lines: parts('KQ', 2, 'immediate') });
-    expect(timeLines(await receiptLines(off.order_id))).toEqual([]);
+    const lines = await receiptLines(order_id);
+    expect(timeLines(lines)).toEqual([]);
+    expect(lines).toContainEqual(expect.stringMatching(/^PARKING LEB 1234 +/));
   });
 
-  it('[05 #97] the setting off → no time line; a dine-in receipt never prints one', async () => {
+  it('[05 #97, SL-4] the setting off → no time ("Show this at pickup"); a dine-in receipt never prints one', async () => {
     await start();
     setPartTimes(false);
     const { order_id } = appendOrder(hub, { order_type: 'takeaway', placed_by: STAFF.orderTaker, lines: parts('KO', 5, 'immediate') });
-    expect(timeLines(await receiptLines(order_id))).toEqual([]);
+    const off = await receiptLines(order_id);
+    expect(timeLines(off)).toEqual([]);
+    expect(off).toContain('Show this at pickup');
     setPartTimes(true);
     const t = seated([{ order_item_id: 'DI_K', item_id: FX.piece }]);
     expect(timeLines(await receiptLines(t.order_id, { seating_id: t.seating_id }))).toEqual([]);

@@ -1,0 +1,207 @@
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import { Chip, Ico, Money, Tm } from '../parts';
+import { dt, type DeskKey } from '../i18n';
+import { clockText } from '../format';
+import { DESK_STRINGS } from '../strings.gen';
+import { en, fill } from '../../../i18n/en';
+import { t, type MessageKey } from '../../../i18n';
+import { billLabel } from '../../../i18n/token-label';
+import type { MoneyFlagRow } from '../data/types';
+import type { TrailKind, TrailRow } from '../data/manager-types';
+import { Back, LoadFailed, MgrRoot, loadFailed } from './parts';
+import type { ReportProps } from './TodaySoFar';
+
+// 05 v1.0.43 DU-23 (frame MoneyTrail; gen/frames_mgr.py `trail`; CHANGES D-15, D-26): every money change of the day —
+// time · what · bill · amount · reason · asked by (device) · approved by (device) — with its flags (05 v1.0.41 DB-15
+// `money-flags`: after the bill printed, many reopens, large cash given, payment removed, refund) under "what",
+// filters by kind (All · Flags · … · Service charge · …) and totals by person. The rows are GAPS G-4's read (no 05 row
+// yet: FIXTURE in PHASE 1); a flag joins its row by bill and time.
+
+type Filter = 'all' | 'flags' | TrailKind;
+const FILTERS: Array<[Filter, DeskKey]> = [
+  ['all', 'trail.all'],
+  ['flags', 'trail.flags'],
+  ['discount', 'trail.k.discount'],
+  ['free', 'trail.k.free'],
+  ['void', 'trail.k.void'],
+  ['reopen', 'trail.k.reopen'],
+  ['return', 'trail.f.returns'],
+  ['payment', 'trail.k.payment'],
+  ['service', 'trail.f.service'], // ⚠️ 05 v1.0.48 QB-10: on AND off rows ("Service charge")
+  ['advance', 'trail.f.advances'],
+  ['diff', 'trail.k.diff'],
+  ['drawer', 'trail.k.drawer'],
+];
+const KIND_KEY: Record<Exclude<TrailKind, 'take_over' | 'drop'>, DeskKey> = {
+  discount: 'trail.k.discount',
+  free: 'trail.k.free',
+  void: 'trail.k.void',
+  reopen: 'trail.k.reopen',
+  payment: 'trail.k.payment',
+  not_received: 'ver.not', // ⚠️ 05 v1.0.47 R-Q4 (F33): "Not received"
+  service: 'trail.k.service',
+  diff: 'trail.k.diff',
+  drawer: 'trail.k.drawer',
+  return: 'trail.f.returns',
+  advance: 'trail.f.advances',
+};
+const FLAG_KEY: Record<MoneyFlagRow['flag'], DeskKey> = {
+  after_print: 'trail.f.after_print',
+  many_reopens: 'trail.f.reopens',
+  large_tender: 'trail.f.big_given',
+  payment_removed: 'trail.f.removed',
+  refund: 'trail.f.returns',
+};
+const isKey = (s: string): s is DeskKey => Object.hasOwn(DESK_STRINGS, s);
+
+/** ⚠️ 05 v1.0.48 QB-10 (R2-13): "Service charge on" / "Service charge off" by the row */
+function whatText(r: TrailRow): string {
+  if (r.kind === 'take_over') return t('audit.action.bill_taken_over'); // ⚠️ 05 v1.0.50 S2
+  if (r.kind === 'drop') return t('billing.shift.cash_to_safe'); // ⚠️ 05 v1.0.54 QA5-16 (R5-16)
+  if (r.kind === 'service' && r.on === true) return t('desk.trail.sc_on');
+  return dt(KIND_KEY[r.kind]);
+}
+
+export function MoneyTrail(p: ReportProps) {
+  const { data } = p;
+  const [rows, setRows] = useState<TrailRow[] | null>(null);
+  const [flags, setFlags] = useState<MoneyFlagRow[]>([]);
+  const [filter, setFilter] = useState<Filter>('all');
+  const [failed, setFailed] = useState(false);
+  const [asOf, setAsOf] = useState<number | null>(null);
+  const load = useCallback(async () => {
+    const [r, f] = await Promise.all([data.moneyTrail(), data.moneyFlags()]);
+    setFailed(loadFailed(r)); // ⚠️ 05 v1.0.68 QA11-8: between days is no failure
+    if (r.ok) {
+      setRows(r.data);
+      setAsOf(p.now());
+    }
+    setFlags(f.ok ? f.data : []);
+  }, [data, p.now]);
+  useEffect(() => void load(), [load]);
+
+  const flagsOf = useMemo(() => {
+    const m = new Map<string, MoneyFlagRow[]>();
+    for (const f of flags) {
+      const row = (rows ?? []).find((r) => r.bill_id !== null && r.bill_id === f.bill_id && r.at === f.at);
+      if (row !== undefined) m.set(row.id, [...(m.get(row.id) ?? []), f]);
+    }
+    return m;
+  }, [flags, rows]);
+  // ⚠️ 05 v1.0.47 F33: a payment not received is a payment that came off the bill — the Payment removed filter keeps it
+  const shown = (rows ?? []).filter((r) => (filter === 'all' ? true : filter === 'flags' ? flagsOf.has(r.id) : r.kind === filter || (filter === 'payment' && r.kind === 'not_received')));
+  // ⚠️ 05 v1.0.65 QA10-18 (R10-18): By person keeps each kind apart — a removed payment and a cash short are different
+  // money and are never netted into one figure ("Payment removed Rs 500 · Cash difference −Rs 33", was "Rs 467")
+  const byPerson = useMemo(() => {
+    const m = new Map<string, { n: number; kinds: Map<TrailRow['kind'], number> }>();
+    for (const r of rows ?? []) {
+      const x = m.get(r.asked.name) ?? { n: 0, kinds: new Map<TrailRow['kind'], number>() };
+      // ⚠️ 05 v1.0.50 QD-13 (R3-21): a service charge taken off counts against its add (on + off + on = one charge)
+      const amount = (r.amount_minor ?? 0) * (r.kind === 'service' && r.on === false ? -1 : 1);
+      x.kinds.set(r.kind, (x.kinds.get(r.kind) ?? 0) + amount);
+      m.set(r.asked.name, { n: x.n + 1, kinds: x.kinds });
+    }
+    // most entries first (the frame's order), then the day's order
+    return [...m.entries()].sort((a, b) => b[1].n - a[1].n);
+  }, [rows]);
+  const kindLabel = (k: TrailRow['kind']): string => {
+    if (k === 'drop') return t('billing.shift.cash_to_safe'); // ⚠️ 05 v1.0.68 QA11 NIT: "Cash to safe", never the code "drop"
+    const f = FILTERS.find(([x]) => x === k || (k === 'not_received' && x === 'payment'));
+    return f === undefined ? k : dt(f[1]);
+  };
+
+  return (
+    <MgrRoot online={p.online} asOf={asOf} utcOffsetMs={p.utcOffsetMs}>
+      <main className="dk-page">
+        <div className="dk-main">
+          <div className="dk-h">
+            <Back onNavigate={p.onNavigate} />
+            <div>
+              <h1>{dt('trail.title')}</h1>
+              <p>{dt('trail.sub')}</p>
+            </div>
+          </div>
+          {failed && <LoadFailed onRetry={() => void load()} />}
+          <div className="dk-filters">
+            {FILTERS.map(([f, k]) => (
+              <button key={f} type="button" className={f === filter ? 'is-sel' : ''} onClick={() => setFilter(f)}>
+                {dt(k)}
+              </button>
+            ))}
+          </div>
+          <div className="dk-u3-scroll">
+            <table className="dk-tbl">
+              <thead>
+                <tr>
+                  {(['trail.col.time', 'trail.col.what', 'trail.col.bill', 'trail.col.amount', 'trail.col.reason', 'trail.col.asked', 'trail.col.ok'] as const).map((k) => (
+                    <th key={k}>{dt(k)}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {shown.map((r) => (
+                  <tr key={r.id}>
+                    <td>
+                      <Tm>{clockText(r.at, p.utcOffsetMs)}</Tm>
+                    </td>
+                    <td>
+                      <b>{whatText(r)}</b>
+                      {(flagsOf.get(r.id) ?? []).map((f, i) => (
+                        <Fragment key={i}>
+                          <br />
+                          <span className="dk-flag">⚑ {dt(FLAG_KEY[f.flag])}</span>
+                        </Fragment>
+                      ))}
+                    </td>
+                    {/* ⚠️ 05 v1.0.50 QD-13 (R3-21): an advance names who got it ("To Arsalan"), never "—" */}
+                    <td dir={r.kind === 'advance' && r.to != null ? 'auto' : 'ltr'}>{r.kind === 'advance' && r.to != null ? fill(t('desk.trail.advance_to'), { name: r.to }) : (billLabel(r.bill) ?? '—')}</td>
+                    <td>{r.amount_minor === null ? '—' : <Money m={r.amount_minor} />}</td>
+                    <td>{isKey(r.reason) ? dt(r.reason) : Object.hasOwn(en, r.reason) ? t(r.reason as MessageKey) : r.reason}</td>
+                    <td>
+                      <span className="who">
+                        <b>{r.asked.name}</b>
+                        <small>{r.asked.device}</small>
+                      </span>
+                    </td>
+                    <td>
+                      {r.approved !== null ? (
+                        <span className="who">
+                          <b>{r.approved.name}</b>
+                          <small>{r.approved.device}</small>
+                        </span>
+                      ) : (
+                        <Chip>{dt('trail.self')}</Chip>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div className="dk-side dk-u3-side420">
+          <div className="dk-card">
+            <h2>
+              <Ico n="user" />
+              {dt('trail.by_person')}
+            </h2>
+            {byPerson.map(([name, x]) => (
+              <div key={name} data-person={name}>
+                <div className="dk-kv">
+                  {name}
+                  <small>· {x.n}</small>
+                </div>
+                {[...x.kinds].map(([k, sum]) => (
+                  <div key={k} className="dk-kv dk-u4-small" data-person-kind={k}>
+                    {kindLabel(k)}
+                    <Money m={sum} />
+                  </div>
+                ))}
+              </div>
+            ))}
+          </div>
+        </div>
+      </main>
+    </MgrRoot>
+  );
+}

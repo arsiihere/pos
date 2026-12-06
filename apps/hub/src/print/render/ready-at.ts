@@ -35,6 +35,18 @@ export function customerReadyAt(state: ReadyState, line: ReadyLine): { land_at: 
   return { land_at: land, ready_at: land + padding };
 }
 
+/**
+ * ⚠️ 03c v1.0.18 RT-2 (05 v1.0.56 L1, lead 2026-12-02 R5-54): a token's ONE ready time — the latest stored
+ * `orders.ready_at_ms` over its live (non-cancelled) orders, each computed once at accept (03a v1.2.15 RT-1). The token
+ * slip (at send and on a reprint), the receipt and the takeaway kitchen ticket all print it; a kitchen delay never
+ * rewrites it. Memory only (the rows come with the caller's token read). Null when no live order has one.
+ */
+export function tokenReadyOf(orders: ReadonlyArray<{ cancelled_at: number | null; ready_at_ms: number | null }>): number | null {
+  let at: number | null = null;
+  for (const o of orders) if (o.cancelled_at === null && o.ready_at_ms !== null) at = Math.max(at ?? o.ready_at_ms, o.ready_at_ms);
+  return at;
+}
+
 type TokenState = ReadyState & { lines: Record<string, ReadyLine & Pick<EngineLine, 'stage'>> };
 
 /** 03c §3.11: time for the token's non-cancelled orders, across both serve modes. */

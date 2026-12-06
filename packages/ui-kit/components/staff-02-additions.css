@@ -91,3 +91,14 @@
 .pu.staff.phone > .phone-flow { display: flex; flex-direction: column; gap: 8px; flex: none; }
 .pu.staff.phone > .phone-flow:empty { display: none; }
 .pu.staff.phone > .phone-flow > :is(.toast, .tokc) { position: relative; inset: auto; bottom: auto; top: auto; transform: none; margin: 8px 12px 0; max-width: none; z-index: 20; }
+
+/* ⚠️ 02b v1.0.41 QA7-20 (R7-20): the "Ask for bill" confirm stands in place of the action buttons — across the whole
+   row (it took one grid cell: one letter per line), at the buttons' own height, so the panel below never moves */
+.tv__acts > .confirm { grid-column: 1 / -1; min-height: 76px; box-sizing: border-box; }
+.tv__acts > .confirm .confirm__t { min-width: 0; overflow-wrap: break-word; }
+.tv__acts > .confirm .btn { min-height: 56px; }
+/* ⚠️ 02b v1.0.41 QA7-15 (R7-15): the table panel's "Hub offline" note has its place whether it shows or not — the
+   orders below never jump when the network goes or comes back; a long note is clamped to two lines */
+.tv__offslot { flex: none; height: 60px; }
+.tv__offslot > .msg { height: 60px; min-height: 0; box-sizing: border-box; overflow: hidden; padding-block: 6px; }
+.tv__offslot > .msg > span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.3; }

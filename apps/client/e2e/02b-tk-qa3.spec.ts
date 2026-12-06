@@ -5,8 +5,8 @@ import { deviceFor, hub, isKioskRun, menuTile, signInOn, signOut, takeawayTab, t
 // QA round 3 (owner 2026-11-28 QA-R3, build 97d5e267; 02b v1.0.33 §8 QR3-3 – QR3-5, 05a v1.0.8 §6.8): the takeaway
 // screen from 1280 to 1920 px wide (the 1568 × 711 tablet and the 1456 kiosk of the report included), in English and
 // Urdu: no label, chip, button or rail text clipped or ellipsised, the pickup chips with their full label ("+" kept in
-// Urdu); the alert banners never over the item search or the category chips; "/" in the phone field focuses the item
-// search; "999" says "Max 99"; Manager tools → Devices in the staff look, its list scrolling.
+// Urdu); the alert banners never over the item search or the category chips; "/" in the phone field types a "/" (as of
+// 02b v1.0.41 QA7-6b, lead R7-6: no shortcut key fires while a text box has focus); "999" says "Max 99"; Manager tools → Devices in the staff look, its list scrolling.
 
 /** Text elements whose content overflows their own box while it is hidden or ellipsised (clipped text): none. */
 async function clippedText(page: Page, selector: string): Promise<string[]> {
@@ -97,7 +97,7 @@ test('[QA-R3 UX; 02b v1.0.33 QR3-5] an alert banner on the takeaway screen never
   }
 });
 
-test('[QA-R3 BUG-21/24; 02b v1.0.33 QR3-4] "/" in the phone field focuses the item search; "999" says Max 99', async ({ page }, info) => {
+test('[QA-R3 BUG-21/24; 02b v1.0.33 QR3-4 as of v1.0.41 QA7-6b] "/" in the phone field stays in the field; "/" off a field focuses the search; "999" says Max 99', async ({ page }, info) => {
   test.skip(SIZES[info.project.name] === undefined, 'kiosk and landscape tablet');
   const lang: Lang = 'en';
   await signInOn(page, isKioskRun(info) ? hub().kiosk : deviceFor(info), lang, 'Owner');
@@ -114,16 +114,21 @@ test('[QA-R3 BUG-21/24; 02b v1.0.33 QR3-4] "/" in the phone field focuses the it
       await phone.click({ timeout: 1_000 });
       await expect(phone).toBeFocused({ timeout: 1_000 });
     }).toPass();
-    await page.keyboard.type('0300');
-    await page.keyboard.press('/');
+    await page.keyboard.type('0300/123');
     const search = page.locator('.menu input[type="search"]');
+    await expect(phone).toBeFocused();
+    await expect(phone).toHaveValue('0300/123');
+    await expect(search).toHaveValue('');
+    await expect(page.locator('.tk-sugg')).toHaveCount(0);
+    // off the field "/" still focuses the search (QK-5) and types nothing
+    await phone.fill('');
+    await phone.evaluate((e) => (e as HTMLInputElement).blur());
+    await page.keyboard.press('/');
     await expect(search).toBeFocused();
-    await expect(phone).toHaveValue('0300');
     await expect(search).toHaveValue('');
     await page.keyboard.type('999');
     await expect(page.locator('.tk-ksearch [data-max-qty]')).toHaveText(tr(lang, 'm.max_qty', { n: '99' }));
     await page.keyboard.press('Escape');
-    await phone.fill('');
   } finally {
     await signOut(page, info, lang);
   }
@@ -138,6 +143,8 @@ test('[QA-R3 BUG-4; 05a v1.0.8 §6.8] Manager tools → Devices: staff look, siz
     const main = page.locator('main.body.dv');
     await expect(main).toBeVisible();
     await expect(page.locator('main.dv [class*="pos-"]')).toHaveCount(0);
+    // the list loads after the screen shows: measure once its first device icon is there (was a race: 0 icons)
+    await expect(page.locator('main.dv .dv__hw .ico').first()).toBeVisible();
     const icons = await page.locator('main.dv .dv__hw .ico').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().width)));
     expect(icons.length).toBeGreaterThan(0);
     expect(Math.max(...icons)).toBeLessThanOrEqual(32);

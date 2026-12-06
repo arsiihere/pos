@@ -1,0 +1,22 @@
+{
+  "SplitSheet": "8.39 / body 5.12",
+  "SplitItems": "20.54 / body 19.58",
+  "SplitPay": "16.81 / body 13.54",
+  "DiscountSheet": "8.08 / body 5.71",
+  "DiscountWaiting": "19.53 / body 17.46",
+  "DiscountApproved": "12.56 / body 7.86",
+  "PaidToday": "11.08 / body 8.49",
+  "PaidTodaySearch": "8.55 / body 6.12",
+  "ReopenSheet": "7.82 / body 7.64",
+  "ReopenGiveBack": "14.22 / body 11.36",
+  "ReturnItemSheet": "7 / body 8.39",
+  "ReturnGiveBack": "12.15 / body 8.53",
+  "MixedPay": "14.8 / body 8.83",
+  "FixCardCode": "10.47 / body 9.25",
+  "PettySheet": "8.34 / body 5.75",
+  "PettyWaiting": "8.66 / body 5.66",
+  "PettyAdvance": "9.27 / body 7.5",
+  "AdvanceSettle": "7.24 / body 6.21",
+  "DrawerOpen": "8.42 / body 7.05",
+  "CashDropSheet": "6.89 / body 7.55"
+}

@@ -988,7 +988,8 @@ function bookNew(
 // with the loop) and the tick slips it (§3.5.3, test 91). Copy-on-write: only touched stations and lines.
 export function planNewLines(state: EngineState, order_id: string, t: number, event_id: string, o: SequenceOptions): EngineState {
   const order = state.orders[order_id];
-  if (order === undefined) return state;
+  // ⚠️ 03a v1.2.14 §3.3 S6b: a held round is never planned (its lines wait for HeldOrderSent or the bill's Paid)
+  if (order === undefined || order.held === true) return state;
   const pending = order.line_ids
     .map((id) => state.lines[id])
     .filter((l): l is EngineLine => l !== undefined && l.stage === 'added' && l.fire_ms === null && l.booked === null);

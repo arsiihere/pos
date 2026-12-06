@@ -131,6 +131,8 @@ export const AUDIT_ACTIONS = [
   'discount_removed',
   'service_charge_removed',
   'service_charge_applied',
+  // ⚠️ 05 v1.0.41 DB-6: the one-tap SetServiceCharge (on / off)
+  'service_charge',
   'payment_added',
   'payment_removed',
   'buyer_id_waived',
@@ -161,6 +163,23 @@ export const AUDIT_ACTIONS = [
   'unpaid_handover_requested',
   'unpaid_handover_answered',
   'unpaid_handover_approved',
+  // ⚠️ 05 v1.0.41 DB-4, DB-5 (owner 2026-11-29 DESK-BUILD): To verify answers and card settlements, mapped by billing
+  'payment_verified',
+  'card_settlement_recorded',
+  // ⚠️ 05 v1.0.41 DB-12: a return from a closed bill (ItemsReturned, through billing's registerAuditAction)
+  'bill_items_returned',
+  // ⚠️ 05 v1.0.46 DB-44: the counter's explanation of a variance request (ShiftDifferenceExplained, billing's map)
+  'shift_difference_explained',
+  // ⚠️ 05 v1.0.47 R-Q4 (QA-6, F33): "Not received" — a wallet payment removed by the verifier (PaymentRemoved v2
+  // { reason_code: 'payment_not_received' }, billing's map)
+  'payment_not_received',
+  // ⚠️ 05 v1.0.48 QB-13 (R2-34): a dine-in bill paid with its unsent food packed (UnsentLinesPacked, billing's map)
+  'unsent_packed',
+  // ⚠️ 05 v1.0.50 S1: 'stray_card_charge' (05 v1.0.48 QB-1) and 'card_machine_released' (05 v1.0.49 QC-3) removed with the
+  // card machines; their events stay readable and map to no action
+  // ⚠️ 05 v1.0.50 S2 (owner 2026-11-30 DESK simplify): a bill's payment hold taken over by another counter
+  // (BillTakenOver, billing's map)
+  'bill_taken_over',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 

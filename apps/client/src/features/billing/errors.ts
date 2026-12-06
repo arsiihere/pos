@@ -1,5 +1,7 @@
-import { en, errorKey, type MessageKey } from '../../i18n/en';
+import { en, errorKey, fill, type MessageKey } from '../../i18n/en';
 import { t } from '../../i18n';
+import { timeText } from '../alerts/labels';
+import { RETURN_REASONS, type ReturnReason } from '@pos/domain';
 
 // 05 §8 "Errors" / §9 (plan §3.1 task 43a): the texts of 05-1's §9 codes and the labels of 05-1's alert kinds
 // (§3.14, §3.15). 05-2's codes (petty cash, Z, day close, skip count) and kinds (petty_cash, shift_variance) are 43b's.
@@ -104,7 +106,8 @@ export const BILLING_KIND_KEYS_05_2 = [
 ] as const satisfies readonly MessageKey[];
 
 /** §9 codes whose `details.reason` picks the text (`errors.<code>.<reason>`). */
-const BY_REASON = new Set(['SHIFT_NOT_OPEN', 'BILL_SPLIT_INVALID', 'PERMISSION_DENIED', 'DAY_CLOSE_BLOCKED']);
+// ⚠️ 05 v1.0.41 DB-4: + PAYMENT_NOT_VERIFIABLE { reason: 'removed' | 'not_to_verify' }; DB-12: + INVOICE_NOT_RETURNABLE
+const BY_REASON = new Set(['SHIFT_NOT_OPEN', 'BILL_SPLIT_INVALID', 'PERMISSION_DENIED', 'DAY_CLOSE_BLOCKED', 'PAYMENT_NOT_VERIFIABLE', 'INVOICE_NOT_RETURNABLE']);
 
 const has = (key: string): key is MessageKey => key in en;
 
@@ -136,13 +139,78 @@ export function billingErrorKey(
     if (code === 'DAY_CLOSE_BLOCKED') return one === '' ? 'admin_stock.errors.DAY_CLOSE_BLOCKED' : 'admin_stock.errors.DAY_CLOSE_BLOCKED_one';
     return 'errors.UNKNOWN';
   }
+  // ⚠️ 05 v1.0.41 DB-6: SetServiceCharge on a takeaway / parking bill
+  if (code === 'VALIDATION_FAILED' && details['reason'] === 'not_dine_in') return 'errors.VALIDATION_FAILED.not_dine_in';
+  // ⚠️ 05 v1.0.41 DB-10: a count by notes whose typed amount differs from the notes' sum
+  if (code === 'VALIDATION_FAILED' && details['field'] === 'counted_minor') return 'errors.VALIDATION_FAILED.counted_minor';
   if (code === 'BILL_NOT_OPEN' && details['state'] === 'cancelled') return 'errors.BILL_NOT_OPEN_cancelled';
+  // ⚠️ 05 v1.0.44 DB-39: paid elsewhere — who closed it, when, on which device (all three known)
+  if (code === 'BILL_NOT_OPEN' && closerOf(details) !== null) return 'errors.BILL_NOT_OPEN_paid_by';
+  // ⚠️ 05 v1.0.41 DB-3: the card default pattern reads the card code rule; an owner's own pattern the general text
+  if (code === 'PAYMENT_REFERENCE_INVALID') return details['pattern'] === CARD_CODE_PATTERN ? 'errors.PAYMENT_REFERENCE_INVALID_card' : 'errors.PAYMENT_REFERENCE_INVALID';
+  // ⚠️ 05 v1.0.41 DB-28: RecordCardSettlement with a difference and no note (`VALIDATION_FAILED { field: 'note' }`)
+  if (code === 'VALIDATION_FAILED' && details['field'] === 'note') return 'billing.card_settlement.note_required';
   if (code === 'BILL_HAS_PAYMENTS' && !Array.isArray(details['split_nos'])) return 'errors.BILL_HAS_PAYMENTS_tables';
   if (code === 'PAYMENT_EXCEEDS_BALANCE' && details['balance_minor'] === 0 && ctx.direction !== undefined) {
     return ctx.direction === 'in' ? 'errors.PAYMENT_EXCEEDS_BALANCE_zero_in' : 'errors.PAYMENT_EXCEEDS_BALANCE_zero_out';
   }
   return errorKey(code);
 }
+
+/** ⚠️ 05 v1.0.44 DB-39: the closer in a `BILL_NOT_OPEN` (AddPayment / CloseSplit) or `BillView.closed_by`; null unless all known. */
+function closerOf(details: Record<string, unknown>): { name: string; at: number; device: string } | null {
+  const name = details['by_staff_name'];
+  const at = details['at'];
+  const device = details['device_name'];
+  return typeof name === 'string' && typeof at === 'number' && typeof device === 'string' ? { name, at, device } : null;
+}
+
+/**
+ * ⚠️ 05 v1.0.44 DB-39 (owner 2026-11-29 DESK-BUILD fix 2, item 2): "{name} paid this at {time} on {device}" for a
+ * paid-elsewhere refusal's details or a closed bill's `closed_by` (hub clock, `timeText`); null when not all known.
+ */
+export function paidElsewhereText(details: Record<string, unknown>, utcOffsetMs: number): string | null {
+  const c = closerOf(details);
+  return c === null ? null : fill(t('errors.BILL_NOT_OPEN_paid_by'), { name: c.name, time: timeText(c.at, utcOffsetMs), device: c.device });
+}
+
+/** ⚠️ 05 v1.0.44 (owner 2026-11-29 DESK-BUILD fix 2, DB-39): the fix-2 keys. */
+export const BILLING_KEYS_05_44 = ['errors.BILL_NOT_OPEN_paid_by'] as const satisfies readonly MessageKey[];
+
+/** ⚠️ 05 v1.0.41 DB-3: the card approval code rule when the mode names no pattern (the hub's default). */
+export const CARD_CODE_PATTERN = '^[A-Z0-9]{6}$';
+
+/** ⚠️ 05 v1.0.41 (owner 2026-11-29 DESK-BUILD, DB-1, DB-3, DB-4, DB-5; 05a CD-1): lane A1's keys. */
+export const BILLING_KEYS_05_41_A1 = [
+  'errors.PAYMENT_REFERENCE_INVALID',
+  'errors.PAYMENT_REFERENCE_INVALID_card',
+  'errors.PAYMENT_NOT_VERIFIABLE.removed',
+  'errors.PAYMENT_NOT_VERIFIABLE.not_to_verify',
+  'errors.PERMISSION_DENIED.own_payment',
+  'billing.pay.qr_wallet',
+  'billing.wallet.easypaisa',
+  'billing.wallet.jazzcash',
+  'billing.wallet.bank_raast',
+  'billing.verify.title',
+  'billing.verify.unverified',
+  'billing.verify.flagged',
+  'billing.verify.verified',
+  'billing.verify.count',
+  'billing.card_settlement.title',
+  'billing.card_settlement.not_entered',
+  'billing.card_settlement.difference',
+  'cd.pay_qr',
+  'audit.action.payment_verified',
+  'audit.action.card_settlement_recorded',
+  // ⚠️ 05 v1.0.41 DB-28 (round 2)
+  'errors.DAY_CLOSE_BLOCKED.card_settlement_missing',
+  'errors.DAY_CLOSE_BLOCKED.card_settlement_missing_one',
+  'billing.card_settlement.note_required',
+  'billing.report.credit_reason.payment_not_received',
+] as const satisfies readonly MessageKey[];
+
+/** ⚠️ 05 v1.0.41 DB-1: a wallet's name key (the QR / wallet picker). */
+export const walletKey = (wallet: 'easypaisa' | 'jazzcash' | 'bank_raast'): MessageKey => `billing.wallet.${wallet}`;
 
 /** ⚠️ 05 v1.0.40 (owner 2026-11-29 DESK-QA, DG-5, DG-8, DG-9, DG-11; 01d v1.3.12 DN-3): lane C's keys. */
 export const BILLING_KEYS_05_40_C = [
@@ -157,4 +225,55 @@ export const BILLING_KEYS_05_40_C = [
   'pad.tender_yes',
   'pad.tender_fix',
   'billing.discount.approved',
+] as const satisfies readonly MessageKey[];
+
+/** ⚠️ 05 v1.0.41 DB-12, DB-22 (lane D2): the return / refund keys — §9 codes, the kind's labels, the reason labels. */
+export const BILLING_KEYS_05_41_D2 = [
+  'errors.RETURN_PENDING',
+  'errors.RETURN_UNITS_EXCEEDED',
+  'errors.INVOICE_NOT_RETURNABLE.credited',
+  'errors.INVOICE_NOT_RETURNABLE.bill_open',
+  'errors.INVOICE_NOT_RETURNABLE.nothing_left',
+  'errors.RETURN_REFUNDED',
+  'errors.RETURN_NOT_FOUND',
+  'alert.return_items.name',
+  'alert.return_items.card',
+  'alert.return_items.lock',
+  'billing.return_reason.cold',
+  'billing.return_reason.wrong_item',
+  'billing.return_reason.quality',
+  'billing.return_reason.late',
+  'billing.return_reason.other',
+  'audit.action.bill_items_returned',
+] as const satisfies readonly MessageKey[];
+
+/** ⚠️ 05 v1.0.41 DB-12: the label key of a return reason (`RETURN_REASONS`). */
+export function returnReasonKey(reason: ReturnReason): MessageKey {
+  return `billing.return_reason.${reason}` as const;
+}
+
+/** ⚠️ 05 v1.0.41 DB-12: the return reasons in their pick order (the hub's list). */
+export const RETURN_REASON_CODES: readonly ReturnReason[] = RETURN_REASONS;
+
+/** ⚠️ 05 v1.0.41 DB-12: the `{units}` a RETURN_UNITS_EXCEEDED text shows (`returnable_units`). */
+export function returnableUnits(details: Record<string, unknown>): number {
+  return typeof details['returnable_units'] === 'number' ? details['returnable_units'] : 0;
+}
+
+/** ⚠️ 05 v1.0.41 DESK-BUILD lane C (DB-9, DB-10, DB-18, DB-20; 01a v2.13 BD-3): the drawer keys (Urdu drafts in ur.ts). */
+export const BILLING_KEYS_05_41_C = [
+  'billing.petty.kind_drop',
+  'billing.drop.title',
+  'billing.drop.bag_no',
+  'billing.drop.prompt',
+  'billing.drop.waiting',
+  'billing.shift.cash_to_safe',
+  'billing.shift.drawer_held_by',
+  'billing.count.by_notes',
+  'billing.count.note_value',
+  'billing.count.coins',
+  'billing.advances.left_today',
+  'errors.VALIDATION_FAILED.counted_minor',
+  'billing.drawer_drop',
+  'billing.drawer_drop_help',
 ] as const satisfies readonly MessageKey[];

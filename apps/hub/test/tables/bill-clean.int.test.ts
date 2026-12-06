@@ -40,6 +40,7 @@ async function directory(): Promise<DirectoryInput> {
       role('R_TAKER', [grant('take-order'), grant('clean-table')]),
       role('R_FLOOR', [grant('take-order', 'my_floors')]),
       role('R_OWN', [grant('take-order', 'own_tables')]),
+      role('R_LEAD', [grant('take-order'), grant('clean-table'), grant('force-release-table-lock')]),
     ],
     staff: [
       ...base.staff,
@@ -47,6 +48,7 @@ async function directory(): Promise<DirectoryInput> {
       person('S_ZAIN', 'Zain', 'R_FLOOR', ['F1']),
       person('S_OMAR', 'Omar', 'R_OWN'),
       person('S_SARA', 'Sara', 'R_TAKER'),
+      person('S_LEAD', 'Imran', 'R_LEAD'),
     ],
   };
 }
@@ -261,8 +263,28 @@ describe('RequestBill (02a §6.12, §3.13)', () => {
     expect(repeat.events).toEqual([]);
     expect(eventCount()).toBe(before);
 
+    // ⚠️ 02a v1.1.15 DN-5d (v1.1.14 DN-5): a new round keeps the ask and its time
+    const askedAt = seating('S1').bill_requested_at;
     append(placed('O2', 'S1'));
-    expect(seating('S1')).toMatchObject({ state: 'ORDERED', bill_requested_at: null });
+    expect(seating('S1')).toMatchObject({ state: 'BILL_REQUESTED', bill_requested_at: askedAt });
+  });
+
+  it('[02a v1.1.12 BR-1] a second RequestBill on a BILL_REQUESTED seating keeps the first bill_requested_at (the desk queue asked-at, 05 DB-13)', async () => {
+    const ali = signIn('S_ALI');
+    const zain = signIn('S_ZAIN');
+    append(opened('T1', 'S1'), placed('O1', 'S1'));
+    const first = await call(ali, 'RequestBill', { table_id: 'T1', seating_id: 'S1' });
+    expect(first.result).toEqual({ requested: true });
+    const askedAt = seating('S1').bill_requested_at;
+    expect(askedAt).toBe(hub.clock.branchNow());
+
+    hub.clock.advance(5 * 60_000);
+    const before = eventCount();
+    const again = await call(zain, 'RequestBill', { table_id: 'T1', seating_id: 'S1' });
+    expect(again.status).toBe(200);
+    expect(again.result).toEqual({ requested: false });
+    expect(eventCount()).toBe(before);
+    expect(seating('S1')).toMatchObject({ state: 'BILL_REQUESTED', bill_requested_at: askedAt });
   });
 
   it('[02a #31 command] FOOD_ON_TABLE → BillRequested; a call naming a joined table drafts on the primary', async () => {
@@ -492,8 +514,8 @@ describe('CleanTable (02a §6.13, §3.13)', () => {
     const r = await call(ali, 'TestCleanTableCounted', { table_id: 'T1', seating_id: 'S1' });
     expect(r.status).toBe(200);
     expect(r.events.map((e) => e.event_type)).toEqual(['TableCleaned']);
-    // 1 seating read + 2 byDedupeKey; closeMany with nothing to close reads nothing (alerts/raise.ts)
-    expect(lastStatements).toBe(3);
+    // 1 seating read + 1 unserved read (02a v1.1.13 TQ1-1) + 2 byDedupeKey; closeMany with nothing to close reads nothing
+    expect(lastStatements).toBe(4);
   });
 });
 
@@ -542,6 +564,13 @@ describe('archived tables and the offline queue (02a §3.14, §8 P-1f)', () => {
     const clean = await call(ali, 'CleanTable', { table_id: 'T2', seating_id: 'S2' }, { queuedAt });
     expect(clean.status).toBe(200);
     expect(clean.result).toEqual({ reason: 'left_without_order' });
+  });
+
+  it('[02a #85c] [02a #110] (v1.1.15 DN-19c, owner D7 Option 1) no command clears a sent ask: Undo is client-side only', () => {
+    const registry = commandRegistry(hub.app);
+    for (const path of ['cancel-bill-request', 'withdraw-bill-request', 'undo-bill-request', 'cancel-request-bill', 'clear-bill-request'])
+      expect(registry.byPath(path), path).toBeUndefined();
+    expect(registry.byPath('request-bill')?.queueable).toBe(true);
   });
 
   it('[02a §6.12] payload: seating_id is required (VALIDATION_FAILED)', async () => {
@@ -605,9 +634,112 @@ describe('CleanTable and a stale table_handover (02a §3.13, §3.9, §3.8, §6.1
     expect(result?.payload).toMatchObject({ kind: 'request_result', target: { kind: 'person', staff_id: 'S_ALI' } });
     expect(result?.payload.values).toMatchObject({ request_alert_id: alertId, request_kind: 'table_handover', close_reason: 'obsolete', decision: null, by_staff_id: 'S_ALI' });
     expect(open()).toBeNull();
-    // 1 seating read + 2 byDedupeKey + closeMany's bound for a request closed obsolete: its one alert read and
-    // raiseMany(request_result) = 1 dedupe + 5 fixed reads + R 0 (person route, no extra read) + T 0 (this hub has
-    // no pager; 01d close.int.test counts T 1 for its fake pager: single close = 8) → 1 + 2 + (1 + 1 + 5) = 10
-    expect(lastStatements).toBe(10);
+    // 1 seating read + 1 unserved read (02a v1.1.13 TQ1-1) + 2 byDedupeKey + closeMany's bound for a request closed
+    // obsolete: its one alert read and raiseMany(request_result) = 1 dedupe + 5 fixed reads + R 0 (person route, no
+    // extra read) + T 0 (this hub has no pager; 01d close.int.test counts T 1 for its fake pager: single close = 8)
+    // → 1 + 1 + 2 + (1 + 1 + 5) = 11
+    expect(lastStatements).toBe(11);
+  });
+});
+
+// ------------------------------------------------------------------------------------------- 02a v1.1.13 (dine-in QA1)
+
+/** a kitchen line of an order (SQL into 0013, lane rule 2: the order projection is 02b's) */
+function kitchenLine(order_id: string, id: string, name: string, units: number, o: { served?: boolean; food?: boolean } = {}): void {
+  hub.deps.db
+    .prepare(
+      `INSERT INTO order_lines (order_item_id, order_id, line_kind, name, sale_unit, quantity, units, line_total_minor, added_at, served_at, is_food)
+       VALUES (?, ?, 'item', ?, 'piece', ?, ?, 100, ?, ?, ?)`,
+    )
+    .run(id, order_id, name, units, units, hub.clock.branchNow(), o.served === true ? hub.clock.branchNow() : null, o.food === false ? 0 : 1);
+}
+const locked = (table_id: string, seating_id: string, staff_id: string) => ev('table', table_id, 'TableLocked', { table_id, seating_id, staff_id });
+
+describe('CleanTable — dine-in QA1 (02a v1.1.13 TQ1-1, TQ1-2)', () => {
+  it('[02a v1.1.13 TQ1-1] D1-2: a paid table with food not served → 409 TABLE_HAS_UNSERVED { count, lines }; nothing written', async () => {
+    const ali = signIn('S_ALI');
+    append(opened('T1', 'S1'), placed('O1', 'S1'), placed('O2', 'S1'));
+    kitchenLine('O1', 'O1-L1', 'Chicken Tikka', 1, { served: true });
+    kitchenLine('O2', 'O2-L1', 'Seekh Kabab', 1);
+    kitchenLine('O2', 'O2-L2', 'Roghni Naan', 2);
+    append(billClosed('S1', 'T1'));
+    expect(seating('S1').state).toBe('NEEDS_CLEANING');
+    const before = eventCount();
+    const r = await call(ali, 'CleanTable', { table_id: 'T1', seating_id: 'S1' });
+    expect(r.status).toBe(409);
+    expect(r.error).toEqual({
+      code: 'TABLE_HAS_UNSERVED',
+      details: {
+        table_id: 'T1',
+        count: 3,
+        lines: [
+          { order_item_id: 'O2-L1', name: 'Seekh Kabab', units: 1 },
+          { order_item_id: 'O2-L2', name: 'Roghni Naan', units: 2 },
+        ],
+      },
+    });
+    expect(eventCount()).toBe(before);
+    expect(seating('S1').state).toBe('NEEDS_CLEANING');
+  });
+
+  it('[02a v1.1.13 TQ1-1] D1-2: a caller with force-release-table-lock cleans; the unserved lines close ItemServed estimated in the same commit', async () => {
+    const lead = signIn('S_LEAD');
+    append(opened('T1', 'S1'), placed('O2', 'S1'));
+    kitchenLine('O2', 'O2-L1', 'Seekh Kabab', 1);
+    kitchenLine('O2', 'O2-L2', 'Roghni Naan', 2);
+    append(billClosed('S1', 'T1'));
+    const r = await call(lead, 'CleanTable', { table_id: 'T1', seating_id: 'S1' });
+    expect(r.status, JSON.stringify(r.error)).toBe(200);
+    expect(r.result).toEqual({ reason: 'cleaned' });
+    expect(r.events.map((e) => [e.event_type, e.stream_id])).toEqual([
+      ['TableCleaned', 'T1'],
+      ['ItemServed', 'O2'],
+    ]);
+    expect(r.events[1]!.payload).toEqual({ order_item_ids: ['O2-L1', 'O2-L2'], source: 'estimated' });
+    expect(seating('S1')).toMatchObject({ state: 'CLOSED', close_reason: 'cleaned' });
+  });
+
+  // ⚠️ 02a v1.1.15 DN-21 (P-2; owner 2026-12-04, GAPS DN-G24): an unserved line is a FOOD line only
+  it('[02a #112] [02a v1.1.15 DN-21] a paid seating whose only unserved line is a drink → unserved_count 0, food_pending false, CleanTable allowed without force', async () => {
+    const ali = signIn('S_ALI');
+    append(opened('T1', 'S1'), placed('O1', 'S1'));
+    kitchenLine('O1', 'O1-L1', 'Chicken Tikka', 1, { served: true });
+    kitchenLine('O1', 'O1-L2', 'Soft drink', 4, { food: false });
+    append(billClosed('S1', 'T1'));
+    expect(seating('S1').state).toBe('NEEDS_CLEANING');
+    const map = await hub.app.inject({ method: 'GET', url: '/queries/table-map', headers: { authorization: `Bearer ${ali.token}`, 'x-session-token': ali.sessionToken } });
+    expect(map.statusCode, map.body).toBe(200);
+    const tile = (map.json() as { data: { floors: Array<{ zones: Array<{ tables: Array<{ table_id: string; unserved_count: number; food_pending: boolean }> }> }> } }).data.floors
+      .flatMap((f) => f.zones.flatMap((z) => z.tables))
+      .find((x) => x.table_id === 'T1')!;
+    expect([tile.unserved_count, tile.food_pending]).toEqual([0, false]);
+    const r = await call(ali, 'CleanTable', { table_id: 'T1', seating_id: 'S1' });
+    expect(r.status, JSON.stringify(r.error)).toBe(200);
+    expect(r.result).toEqual({ reason: 'cleaned' });
+    expect(r.events.map((e) => e.event_type)).toEqual(['TableCleaned']);
+  });
+
+  it('[02a v1.1.13 TQ1-1] every item served (or the table never ordered food) → Clean as before', async () => {
+    const ali = signIn('S_ALI');
+    append(opened('T1', 'S1'), placed('O1', 'S1'));
+    kitchenLine('O1', 'O1-L1', 'Chicken Tikka', 2, { served: true });
+    append(billClosed('S1', 'T1'));
+    expect((await call(ali, 'CleanTable', { table_id: 'T1', seating_id: 'S1' })).result).toEqual({ reason: 'cleaned' });
+  });
+
+  it('[02a v1.1.13 TQ1-2] D1-8: another waiter\'s seated, locked table → 409 TABLE_NOT_YOURS; the holder and a force-release-table-lock caller clean it', async () => {
+    const sara = signIn('S_SARA');
+    const ali = signIn('S_ALI');
+    const lead = signIn('S_LEAD');
+    append(opened('T1', 'S1', 'S_ALI'), locked('T1', 'S1', 'S_ALI'), opened('T2', 'S2', 'S_ALI'));
+    const r = await call(sara, 'CleanTable', { table_id: 'T1', seating_id: 'S1' });
+    expect(r.status).toBe(409);
+    expect(r.error).toEqual({ code: 'TABLE_NOT_YOURS', details: { table_id: 'T1', holder_staff_id: 'S_ALI', locked_by_staff_id: 'S_ALI' } });
+    expect(seating('S1').state).toBe('SEATED');
+    // unlocked but held by Ali: still not Sara's
+    expect((await call(sara, 'CleanTable', { table_id: 'T2', seating_id: 'S2' })).error?.code).toBe('TABLE_NOT_YOURS');
+    // the holder cleans his own; a manager with the force grant cleans another's
+    expect((await call(ali, 'CleanTable', { table_id: 'T2', seating_id: 'S2' })).result).toEqual({ reason: 'left_without_order' });
+    expect((await call(lead, 'CleanTable', { table_id: 'T1', seating_id: 'S1' })).result).toEqual({ reason: 'left_without_order' });
   });
 });

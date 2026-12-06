@@ -81,7 +81,7 @@ export function LineRow({ row, nowMs, utcOffsetMs, up, compact, stationId, hasPr
               </span>
             )}
             {tags.map((tag) => (
-              <span key={tag.key} className="ptag">
+              <span key={tag.key} className={tag.key === "not_printed" ? "ptag ptag--warn" : "ptag"} data-tag={tag.key}>
                 <svg className="ico" viewBox="0 0 24 24" aria-hidden="true">
                   <path d={TICK_ICON} />
                   <rect x="3.5" y="9" width="17" height="8" rx="2" />
@@ -101,6 +101,12 @@ export function LineRow({ row, nowMs, utcOffsetMs, up, compact, stationId, hasPr
         <bdi>{d.item_name}</bdi>
       </div>
       {sub !== null && <div className="kl__sub">{sub}</div>}
+      {/* ⚠️ 03b v1.0.23 KQ1-4 (D1-9): a weighed line waits for its weight before cooking */}
+      {d.weight_pending === true && (
+        <div className="kl__sub kl__weigh" role="status">
+          {t('kds.weigh_first')}
+        </div>
+      )}
       {d.options.length > 0 && (
         <ul className="kl__opts">
           {d.options.map((o, i) => (

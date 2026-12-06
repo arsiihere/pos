@@ -19,6 +19,8 @@ export interface HandoverValues extends Record<string, unknown> {
   table_id: string;
   seating_id: string;
   from_staff_id: string;
+  /** ⚠️ 02a v1.1.13 TQ1-4 (D1-11) */
+  table_label?: string;
 }
 
 // ------------------------------------------------------------------------------------------- §3.8 card amount

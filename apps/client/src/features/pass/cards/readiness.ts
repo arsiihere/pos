@@ -58,6 +58,9 @@ export function readiness(order: PointOrder, nowMs = Number.NEGATIVE_INFINITY): 
   if (order.ready !== null) return { state: 'sent', held };
   if (open.length === 0) return { state: 'none', held };
   if (held.size > 0) return { state: 'hold', held };
+  // ⚠️ 03b v1.0.23 KQ1-2 (D1-13): a cooking line of any mode (an immediate one too) keeps the card from Ready; the hub
+  // refuses the Ready while a fired line is not done
+  if (open.some((l) => l.stage === 'cooking')) waiting = true;
   if (!waiting && open.some((l) => l.stage === 'done')) return { state: 'ready', held };
   return { state: 'cooking', held };
 }

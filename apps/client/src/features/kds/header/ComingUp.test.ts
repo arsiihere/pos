@@ -9,7 +9,7 @@ const d = (id: string, item_name: string, units: number) => ({ order_item_id: id
 const r = (id: string, name: string, units: number, stage: KdsRow['stage'] = 'cooking') => ({ order_item_id: id, stage, detail: d(id, name, units) }) as KdsRow;
 
 describe('[03b #73] coming-up strip', () => {
-  it('[03b #73] coming-up strip: live units by item name over Now + Next, largest first, max 6', () => {
+  it('[03b #73, KQ1-6] coming-up strip: live units by item name over Next only, largest first, max 6', () => {
     const plan = {
       station_id: 'ST',
       as_of_seq: 1,
@@ -28,14 +28,13 @@ describe('[03b #73] coming-up strip', () => {
         ['L1', d('L1', 'Naan', 50)],
       ]),
     } as unknown as KdsView;
-    // Naan 6 + 4 + 12, Roti only its Next line (Later and done lines do not count); largest first, at most 6 (Puri drops)
+    // ⚠️ 03b v1.0.23 KQ1-6 (D1-45): Next only — Naan 12, Roti 2 (Now rows, Later and done lines never count)
     expect(comingUp(view)).toEqual([
-      { name: 'Naan', units: 22 },
-      { name: 'Roghni Naan', units: 8 },
-      { name: 'Kulcha', units: 4 },
+      { name: 'Naan', units: 12 },
       { name: 'Roti', units: 2 },
-      { name: 'Tea', units: 1 },
-      { name: 'Paratha', units: 1 },
     ]);
+    // a Next line that is already a Now row (fired early) is not counted twice
+    const both = { ...view, rows: [...view.rows, r('N1', 'Naan', 12)] } as unknown as KdsView;
+    expect(comingUp(both)).toEqual([{ name: 'Roti', units: 2 }]);
   });
 });

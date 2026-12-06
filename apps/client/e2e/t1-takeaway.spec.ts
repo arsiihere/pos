@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { escapeRe, menuTile, plain, rushOff, sentToken, shiftOpen, signInOn, takeawayTab } from './02b-support';
-import { apiSession, capture, hubPlan, planEta, queueEntry, runId, closeAll, cookLine, deviceFor, hubFire, hubNow, printMark, LANGS, passCard, passTablet, printedJob, screen, t1Key, t1Run, t1RunsHere, tr } from './t1-support';
+import { apiSession, capture, hubPlan, planEta, queueEntry, runId, closeAll, cookLine, deviceFor, hubFire, hubNow, printMark, LANGS, passCard, passTablet, printedJob, screen, t1Key, t1Run, t1RunsHere, tokenName, tr } from './t1-support';
 import { t1Station } from './t1-fixture';
 
 // L-E2E-T1 group A — the owner's dry-run checklist ("Takeaway Tier 1 — Restaurant Dry Run Checklist"), the takeaway
@@ -134,7 +134,7 @@ for (const lang of LANGS) {
       await expect(button).toBeEnabled();
       await button.click();
       const undo = pass.page.locator('.pass-undo');
-      await expect(undo).toContainText(`#${token}`);
+      await expect(undo).toContainText(tokenName(lang, token));
       await undo.getByRole('button').click();
       await expect(undo).toHaveCount(0);
       await expect(card).toBeVisible();
@@ -169,8 +169,11 @@ for (const lang of LANGS) {
       await expect(page.locator('.tk-drawer .tk-fact--due')).toBeVisible();
       // 02b §3.2 step 2b / 03c §3.11: Send · pay later prints the token slip (print_slip)
       // this token's own slip (the fixed hub clock stamps other runs' slips with the same time)
-      const slip = await printedJob(mark, 'Token slip', new RegExp(`#${token}\\s`));
-      expect(slip.text).toContain('PAY AT THE COUNTER');
+      // ⚠️ 05 v1.0.41 DB-17 / 03c v1.0.17 SL-7 (R14): the token is printed once, huge, on a line of its own; the bar
+      // reads TAKEAWAY - PAY AT COUNTER; ⚠️ R2-9 / DO-5: the customer's phone is never on the slip
+      const slip = await printedJob(mark, 'Token slip', new RegExp(`^\\s*${token}\\s*$`, 'm'));
+      expect(slip.text).toContain('TAKEAWAY - PAY AT COUNTER');
+      expect(slip.text).not.toContain('1234567');
     } finally {
       await closeAll(info, lang, cash);
     }
@@ -196,11 +199,17 @@ for (const lang of LANGS) {
       await expect(later).toContainText(tr(lang, 'c.ready_later'));
       await expect(later.locator('b')).toHaveText(/^\d{1,2}:\d{2}\s?(AM|PM)$/);
       await capture(page, info, `PickupCart-${info.project.name}-${lang}`, page.locator('.cart'));
-      const sent = page.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith('/commands/submit-order'));
+      const sent = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/commands/submit-order'));
       await page.getByRole('button', { name: new RegExp(`^${escapeRe(tr(lang, 'c.send_later'))}`) }).click();
-      const pickup = ((await sent).postDataJSON() as { payload: { pickup_at_ms?: number } }).payload.pickup_at_ms;
+      const res = await sent;
+      expect(res.ok(), 'the hub took the order').toBe(true);
+      const pickup = (res.request().postDataJSON() as { payload: { pickup_at_ms?: number } }).payload.pickup_at_ms;
       expect(pickup).toBeGreaterThan(await hubNow());
-      const token = await sentToken(page);
+      // the token from the hub's answer, never the "sent" card: that card can still show the previous order's token
+      // (lead 2026-12-02 L7; the same read as 05-desk-qa5-desk.spec.ts)
+      const hubToken = ((await res.json()) as { data?: { result?: { token?: number | null } } }).data?.result?.token;
+      expect(hubToken, "the hub's answer names the token").toEqual(expect.any(Number));
+      const token = String(hubToken);
       const api = await apiSession(request, 'S_OWNER');
       try {
         const { orders } = await api.query<{ orders: Array<{ token: number | null; promise_ms: number | null; effective_pickup_at_ms: number | null }> }>('open-orders?order_type=takeaway');

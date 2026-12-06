@@ -124,7 +124,8 @@ beforeAll(async () => {
   // 01a v2.11 TS-3: the builder reads takeaway_slip_on_send from migration 0021.
   // ⚠️ 01b v1.12 §5.1c (0022): to 0022, as seed-tenant now writes the Pass role (default_key 'pass', widened CHECK).
   // ⚠️ 01a v2.11 PT-3: to 0023, as the builder reads points.order_types.
-  ({ pool } = await scratchDatabaseAt(23));
+  // ⚠️ 05 v1.0.41 DB-1 / 01a v2.13 BD-2: to 0026, as the builder reads payment_mode_qr_images (0025 is 01b v1.15 R4-1)
+  ({ pool } = await scratchDatabaseAt(26));
   app = buildCloudServer({ pool, env, clock, ids: seedIds('A'), secrets: testSecrets() });
   await app.ready();
   pk = await tenant('PKR', 'pk');
@@ -494,6 +495,80 @@ describe('[05 row A-1 (5)] snapshot billing key (buildBillingSnapshot)', () => {
     expect(at('cash', '2027-06-01')).toMatchObject({ rate_bp: 1200, ref: 'OWN-2' });
     expect(at('digital', '2027-06-01')).toMatchObject({ rate_bp: 500 });
     expect(pst!.rates).toHaveLength(3);
+  });
+});
+
+// ------------------------------------------------------------------- 05 v1.0.41 DB-1 / 01a v2.13 BD-2: QR images
+
+describe('[05 v1.0.41 DB-1; 01a v2.13 BD-2] payment mode QR image', () => {
+  const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from('qr-body')]);
+  const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
+  const qrUrl = (branchId: string, modeId: string) => `/v1/admin/branches/${branchId}/payment-modes/${modeId}/qr-image`;
+  const putQr = (t: Tenant, modeId: string, body: unknown, branchId = t.branchId) =>
+    app.inject({ method: 'PUT', url: qrUrl(branchId, modeId), headers: auth(t), payload: body as object });
+  const withWallet = async (t: Tenant) => {
+    const b = await current(t);
+    const ep = { mode_id: 'ep', name: 'Easypaisa', kind: 'static_qr' as const, payment_class: 'digital' as const, reference_required: true, is_active: true, sort_order: 2, authority_codes: [], wallet: 'easypaisa' as const };
+    const res = await put(t, bodyOf(b, { payment_modes: [...b.payment_modes, ep] }));
+    expect(res.statusCode, res.body).toBe(200);
+  };
+
+  it('PUT stores the image (sha256, type, size), bumps the branch; GET returns the bytes; DELETE removes it (200 { removed })', async () => {
+    const t = await tenant('PKR', `qr${run.slice(0, 2)}`);
+    await withWallet(t);
+    const before = await configVersion(t.branchId);
+    const res = await putQr(t, 'ep', { content_type: 'image/png', data_base64: PNG.toString('base64') });
+    expect(res.statusCode, res.body).toBe(200);
+    const sha256 = (await import('node:crypto')).createHash('sha256').update(PNG).digest('hex');
+    expect(res.json().data.qr_image).toEqual({ mode_id: 'ep', sha256, content_type: 'image/png', size_bytes: PNG.length });
+    expect(await configVersion(t.branchId)).toBe(before + 1);
+    const got = await app.inject({ method: 'GET', url: qrUrl(t.branchId, 'ep'), headers: auth(t) });
+    expect(got.statusCode).toBe(200);
+    expect(got.headers['content-type']).toBe('image/png');
+    expect(got.rawPayload.equals(PNG)).toBe(true);
+    // the snapshot carries it on its mode; the other modes carry null
+    const s = (await buildBillingSnapshot(pool, { tenantId: t.tenantId, branchId: t.branchId, taxClasses: [] }))!;
+    expect(s.payment_modes.find((m) => m.mode_id === 'ep')?.qr_image).toEqual({ sha256, content_type: 'image/png', data_base64: PNG.toString('base64') });
+    expect(s.payment_modes.find((m) => m.mode_id === 'cash')?.qr_image).toBeNull();
+    // a replacement
+    const again = await putQr(t, 'ep', { content_type: 'image/jpeg', data_base64: JPEG.toString('base64') });
+    expect(again.json().data.qr_image.content_type).toBe('image/jpeg');
+    const del = await app.inject({ method: 'DELETE', url: qrUrl(t.branchId, 'ep'), headers: auth(t) });
+    expect(del.statusCode).toBe(200);
+    expect(del.json().data).toEqual({ mode_id: 'ep', removed: true });
+    expect(await configVersion(t.branchId)).toBe(before + 3);
+    const gone = await app.inject({ method: 'GET', url: qrUrl(t.branchId, 'ep'), headers: auth(t) });
+    expect(gone.statusCode).toBe(404);
+    expect(gone.json().error.code).toBe('PAYMENT_MODE_NOT_FOUND');
+  });
+
+  it('400 VALIDATION_FAILED data_base64: over 256 KiB, not base64, magic bytes not the content type; 400 on a type outside png / jpeg / webp', async () => {
+    const t = await tenant('PKR', `qv${run.slice(0, 2)}`);
+    await withWallet(t);
+    const big = Buffer.concat([PNG, Buffer.alloc(256 * 1024)]);
+    for (const body of [
+      { content_type: 'image/png', data_base64: big.toString('base64') },
+      { content_type: 'image/png', data_base64: '***' },
+      { content_type: 'image/jpeg', data_base64: PNG.toString('base64') },
+    ]) {
+      const res = await putQr(t, 'ep', body);
+      expect(res.statusCode, res.body).toBe(400);
+      expect(res.json().error.code).toBe('VALIDATION_FAILED');
+      expect(res.json().error.details.field).toBe('data_base64');
+    }
+    expect((await putQr(t, 'ep', { content_type: 'image/gif', data_base64: PNG.toString('base64') })).statusCode).toBe(400);
+  });
+
+  it('404 PAYMENT_MODE_NOT_FOUND for a mode not in the saved document (or no saved document); 404 for a branch not the owner’s', async () => {
+    const t = await tenant('PKR', `qn${run.slice(0, 2)}`);
+    const body = { content_type: 'image/png', data_base64: PNG.toString('base64') };
+    const none = await putQr(t, 'cash', body); // no saved document yet
+    expect(none.statusCode).toBe(404);
+    expect(none.json().error).toMatchObject({ code: 'PAYMENT_MODE_NOT_FOUND', details: { mode_id: 'cash' } });
+    await withWallet(t);
+    expect((await putQr(t, 'nope', body)).json().error.code).toBe('PAYMENT_MODE_NOT_FOUND');
+    expect((await app.inject({ method: 'DELETE', url: qrUrl(t.branchId, 'nope'), headers: auth(t) })).statusCode).toBe(404);
+    expect((await putQr(t, 'ep', body, pk.branchId)).statusCode).toBe(404);
   });
 });
 

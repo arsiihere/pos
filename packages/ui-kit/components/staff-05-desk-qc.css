@@ -1,0 +1,25 @@
+/* 05 v1.0.49 QC-2 (R2-29) — the cash desk on the kiosk at 1456 and 1920 px, en + ur. Money staying LTR in Urdu is the
+   rule (not a finding). The bugs: the context title squeezed beside "Customer screen" (and its shift line, with the
+   drawer's name, hidden below 1500 px), and the bill column left 256 px wide at 1456 px. Checked in a browser by
+   apps/client/e2e/05-desk-qc2-layout.spec.ts. */
+
+/* the context: title and shift line in a column that may shrink (ellipsis), the button keeps its width; on the desk
+   the context may take the bar's spare room. Outranks staff-02b-tk.css `.pu.staff .top .tk-ctx > div` (≥ 1280 px:
+   white-space normal, min-width min-content) and staff-05-desk-qa2-desk.css (one class more). */
+.pu.staff:has(.dk-root) .top .tk-ctx { flex: 1 1 auto; min-width: 0; max-width: 560px; }
+.pu.staff:has(.dk-root) .top .tk-ctx > div { flex: 1 1 auto; grid-template-columns: minmax(0, 1fr) max-content; min-width: 0; }
+.pu.staff:has(.dk-root) .top .tk-ctx > div > b,
+.pu.staff:has(.dk-root) .top .tk-ctx > div > small { display: block; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 1500px) {
+  .pu.staff:has(.dk-root) .top .tk-ctx small { font-size: 13px; }
+}
+
+/* below 1600 px the kiosk desk's rail and pay column narrow (as the tablet's), so the bill column keeps its lines */
+@media (max-width: 1600px) {
+  .dk-root:not(.dk-root--tablet) .dk-rail { width: 440px; }
+  .dk-root:not(.dk-root--tablet) .dk-pay { width: 520px; }
+}
+/* Urdu (Nastaliq) rises above its line box: with overflow hidden for the ellipsis, the line is tall enough to keep the
+   glyphs whole (the title read "یش ڈیسک" with its tops cut) */
+[dir="rtl"].pu.staff:has(.dk-root) .top .tk-ctx > div > b { line-height: 1.9; }
+[dir="rtl"].pu.staff:has(.dk-root) .top .tk-ctx > div > small { line-height: 1.8; }

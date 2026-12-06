@@ -89,9 +89,29 @@ export const AlertDetailsBaseV3 = AlertDetailsBaseV2.extend({
   problem: z.string().max(40).optional(),
 });
 // ⚠️ Changed by 04 (row D-3, 01d v1.2.5): + disposition (an i18n label key, ≤ 60) for 04's void_approval card.
-// Kinds use AlertDetailsBase.pick(...).
-export const AlertDetailsBase = AlertDetailsBaseV3.extend({
+// ⚠️ Changed by 01d v1.3.13 DN-4 (05 v1.0.41 DB-7): frozen as V4, so AlertRaised v4 – v6 keep the shape they were
+// stored with (F D46).
+export const AlertDetailsBaseV4 = AlertDetailsBaseV3.extend({
   disposition: z.string().max(60).optional(),
+});
+// ⚠️ Changed by 01d v1.3.13 DN-4 (05 v1.0.41 DB-7, owner R5): + total (the bill total the request is about, minor)
+// and percent_bp (0 … 10 000) for 05's discount card "Rs {amount} off Rs {total} ({percent}%)"; AlertRaised v7.
+// Kinds use AlertDetailsBase.pick(...).
+// ⚠️ Changed by 01d v1.3.14 DN-7 (05 v1.0.46 DB-43, DB-44): frozen as V5, so AlertRaised v7 keeps the shape it was stored
+// with (F D46).
+export const AlertDetailsBaseV5 = AlertDetailsBaseV4.extend({
+  total: int.min(0).optional(), // minor units, D47
+  percent_bp: int.min(0).max(10_000).optional(),
+});
+// ⚠️ Changed by 01d v1.3.14 DN-7 (05 v1.0.46 DB-43, DB-44; lead 2026-11-29 DESK fix 3): + the requester's discounts
+// today (minor, count) for 05's discount card, and counted / expected (minor) for 05's shift_variance card (the reason
+// and the note are not alert details: 05 v1.0.46 DB-44 ExplainDifference, the note in bill_texts, H3-5); AlertRaised v8.
+// Kinds use AlertDetailsBase.pick(...).
+export const AlertDetailsBase = AlertDetailsBaseV5.extend({
+  requester_discounts_today_minor: int.min(0).optional(), // minor units, D47
+  requester_discounts_today_count: int.min(0).optional(),
+  counted_minor: int.min(0).optional(), // minor units, D47
+  expected_minor: int.optional(), // minor units, D47; may be below 0 (more paid out than the float, §3.7)
 });
 export type AlertDetails = z.infer<typeof AlertDetailsBase>;
 
@@ -140,6 +160,12 @@ export const AlertViewSchema = z.object({
   card: AlertCardSchema.optional(),
   raised_at: int,
   outcome: RequestOutcomeSchema.nullable().optional(),
+  // ⚠️ 01d v1.3.15 (05 v1.0.47 F32, additive): on a `request_result`, who answered (or closed) it by name; absent elsewhere
+  by_name: z.string().nullable().optional(),
+  // ⚠️ 01d v1.3.24 (05 v1.0.62 QA9-8, R9-8; additive, lock-safe: a label key only): on a `request_result`, the REQUEST's own
+  // lock label key (its stored display's, e.g. a drop's `alert.cash_drop.lock`), so the result names what it answers
+  // ("Cash to safe · Rejected by Imran"); absent elsewhere
+  request_label_key: z.string().nullable().optional(),
   answers: z.array(RequestDecisionSchema).nullable().optional(),
   needs_pin: z.enum(['always', 'never']).nullable().optional(),
   silent: z.boolean().optional(),
@@ -220,6 +246,10 @@ export const AlertInboxRow = AlertViewSchema.extend({
   for_staff_name: z.string().nullable(),
   state: z.enum(['open', 'closed']),
   close_reason: AlertCloseReasonSchema.nullable(),
+  // ⚠️ 01d v1.3.24 (05 v1.0.62 QA9-8, R9-8; additive): a closed request's answer and who closed it, so a reload or a hub
+  // restart keeps "Rejected by Imran" (the live alert_closed frame carried them; the catch-up row did not)
+  decision: RequestDecisionSchema.nullable().optional(),
+  closed_by_name: z.string().nullable().optional(),
 });
 export const AlertsInboxResponse = z.object({
   data: z.object({ alerts: z.array(AlertInboxRow) }),
@@ -254,10 +284,23 @@ export const MyRequestsResponse = z.object({ data: z.object({ requests: z.array(
 
 // §6.9: rows I may answer now (can_answer true) plus read-only inbox rows with my latest set; BF-4
 // `from_business_day` (AD-5, additive).
+/**
+ * ⚠️ 05 v1.0.57 P9 / P10 / P11 (R6-11, R6-13, R6-14): a money request's facts read NOW (never stored on the alert):
+ * a petty card's direction (`in` / `out` / `advance` / `drop`), a drop's drawer as it is (⚠️ 05 v1.0.59 QA7-5: the shift's
+ * expected cash — what the approval checks), the discount a discount request replaces (the bill's applied one). Absent = none.
+ */
+export const RequestMoneyNow = z
+  .object({
+    direction: z.enum(['in', 'out', 'advance', 'drop']).optional(),
+    drawer_minor: int.optional(),
+    replaces: z.object({ kind: z.enum(['amount', 'percent']), value: int.min(0) }).optional(),
+  })
+  .strict();
 export const RequestToAnswerRow = AlertViewSchema.extend({
   can_answer: z.boolean(),
   seen_by_me: z.boolean(),
   from_business_day: FromBusinessDay,
+  money: RequestMoneyNow.optional(),
 });
 export const RequestsToAnswerResponse = z.object({ data: z.object({ requests: z.array(RequestToAnswerRow) }) });
 

@@ -15,6 +15,8 @@ export const ChargeRemovedPayload = z
     requester_staff_id: z.string(),
     approver_staff_id: z.string().nullable(),
     alert_id: z.string().nullable(),
+    // ⚠️ 05 v1.0.50 S7 (R29 additive): the charge taken off (default class) — the trail row's amount
+    amount_minor: z.number().int().min(0).optional(),
   })
   .strict();
 export type ChargeRemovedPayload = z.infer<typeof ChargeRemovedPayload>;

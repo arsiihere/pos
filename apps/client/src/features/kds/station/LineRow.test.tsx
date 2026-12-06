@@ -57,7 +57,7 @@ describe('[03b §3.3] line row', () => {
     let card = show({
       row: row('A', {}, { identifier: { kind: 'token', token: 12, date: '2026-11-10' }, options: ['No onion', '2 x Extra butter'], kitchen_note: 'less spicy', order_note: 'birthday', for_parent: 'Chicken Karahi Full', from_stock: true }),
     });
-    expect(card.querySelector('.kl__n')?.textContent).toBe('#1210 Nov');
+    expect(card.querySelector('.kl__n')?.textContent).toBe('Token 1210 Nov');
     expect(card.querySelector('.kl__it')?.textContent).toBe('2 xNaan');
     expect(card.querySelector('.kl__sub')?.textContent).toBe('for Chicken Karahi Full');
     expect([...card.querySelectorAll('.kl__opts li')].map((li) => li.textContent)).toEqual(['No onion', '2 x Extra butter']);

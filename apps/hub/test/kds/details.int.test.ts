@@ -143,6 +143,8 @@ describe('[03b §3.1, §4.2] buildLineDetails / pointOfLine (b11)', () => {
       from_stock: line.from_stock,
       placed_by_name: 'Order taker',
       part_of: null, // ⚠️ 03b v1.0.11 (STAB-5): LineDetail.part_of, null = not split
+      weight_pending: false, // ⚠️ 03b v1.0.23 KQ1-4 (D1-9)
+      paid: false, // ⚠️ 03b v1.0.23 KQ1-3 (D1-3)
     } satisfies LineDetail);
     expect(got.get('C1')).toMatchObject({ line_kind: 'option_child', item_name: 'Raita', for_parent: 'Chicken Karahi', deal_name: null, options: [] });
     expect(got.get('DM')).toMatchObject({ line_kind: 'deal_part', item_name: 'Chicken Karahi', for_parent: null, deal_name: 'Karahi combo', units: 1 });

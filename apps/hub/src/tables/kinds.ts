@@ -12,6 +12,7 @@ export const HandoverValuesSchema = z.object({
   table_id: z.string().min(1),
   seating_id: z.string().min(1),
   from_staff_id: z.string().min(1),
+  table_label: z.string().optional(), // ⚠️ 02a v1.1.13 TQ1-4 (D1-11): "T7 + T1"
 });
 
 /** §6.15: order count, running total (G4-1 #16); both omitted (`{}`) with no live order, `amount` until 02b (AD-3). */

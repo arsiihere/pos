@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { aBranchConfig } from '../../testing/index';
 import { BranchConfigSnapshotSchemaV4 } from '../config.js';
 import {
+  CARD_CHECK_AT_DAY_CLOSE_DEFAULT,
+  serviceChargeSetting,
+  DRAWER_DROP_LIMIT_MAJOR,
   BillingSettings,
   billingSettingsConfigIssue,
   billingSettingsDocument,
@@ -11,6 +14,8 @@ import {
   putBillingSettingsBody,
   RATE_BP_TAX_CODE,
   roundingStepMaxMinor,
+  SERVICE_CHARGE_DEFAULT,
+  SERVICE_CHARGE_DEFAULTS,
   snapshotReceipt,
 } from './billing.js';
 import { NoneAdapterSettings } from './fiscal-adapters/none.js';
@@ -94,6 +99,15 @@ describe('billing settings document — shape', () => {
   it('[05 row A-1 (3)] the owner overrides are optional and accepted when sent', () => {
     const body = { ...doc(), prices_include_tax: true, rounding_step_minor: 100, rounding_method: 'up', rounding_applies_to: 'cash' };
     expect(PKR.safeParse(body).success).toBe(true);
+  });
+
+  it('[05 v1.0.41 DB-9, 01a v2.13 BD-3] drawer_drop_limit_minor: optional Int ≥ 0; absent stays absent', () => {
+    expect(PKR.parse({ ...doc(), drawer_drop_limit_minor: 10_000_000 }).drawer_drop_limit_minor).toBe(10_000_000);
+    expect(PKR.safeParse({ ...doc(), drawer_drop_limit_minor: 0 }).success).toBe(true);
+    expect('drawer_drop_limit_minor' in PKR.parse(doc())).toBe(false);
+    expect(issuePaths(PKR.safeParse({ ...doc(), drawer_drop_limit_minor: -1 }))).toEqual(['drawer_drop_limit_minor']);
+    expect(issuePaths(PKR.safeParse({ ...doc(), drawer_drop_limit_minor: 1.5 }))).toEqual(['drawer_drop_limit_minor']);
+    expect(DRAWER_DROP_LIMIT_MAJOR).toBe(100_000);
   });
 
   it('[05 row A-2 H16-10] no field carries a mixed_class_rule (it is jurisdiction data, higher_rate only)', () => {
@@ -185,6 +199,45 @@ describe('billing settings document — C6 keyed lists', () => {
   });
 });
 
+// ⚠️ 05 v1.0.50 S1 (replaces the DB-5 `card_machines` test): card machines are not a product concept. An old
+// document's `card_machines` is ignored (stripped), never refused (R29); a card is a payment method — several allowed,
+// each with its own reference_pattern and tax rate; `card_check_at_day_close` is an optional boolean (absent = true).
+describe('[05 v1.0.50 S1] card methods, no card machines', () => {
+  const machines = [
+    { machine_id: 'hbl', name: 'HBL', is_active: true },
+    { machine_id: 'hbl', name: ' ', is_active: false },
+  ];
+  it('[05 v1.0.50 S1] an old billing document with card_machines still loads — the field is ignored, not rejected', () => {
+    const parsed = PKR.parse({ ...doc(), card_machines: machines });
+    expect(parsed).not.toHaveProperty('card_machines');
+    expect(BillingSettings.parse({ ...doc(), card_machines: machines })).not.toHaveProperty('card_machines');
+    expect(putBillingSettingsBody(0).safeParse({ ...doc(), expected_version: 'v1', card_machines: machines }).success).toBe(true);
+  });
+  it('[05 v1.0.50 S1] card_check_at_day_close is an optional boolean (absent = on, CARD_CHECK_AT_DAY_CLOSE_DEFAULT)', () => {
+    expect(PKR.parse(doc()).card_check_at_day_close).toBeUndefined();
+    expect(CARD_CHECK_AT_DAY_CLOSE_DEFAULT).toBe(true);
+    expect(PKR.parse({ ...doc(), card_check_at_day_close: false }).card_check_at_day_close).toBe(false);
+    expect(issuePaths(PKR.safeParse({ ...doc(), card_check_at_day_close: 'yes' }))).toContain('card_check_at_day_close');
+  });
+  it('[05 v1.0.50 S1] several card methods, each with its own reference_pattern and tax rate', () => {
+    const d = doc();
+    const card = (d.payment_modes as Array<Record<string, unknown>>).find((m) => m['kind'] === 'card')!;
+    d.payment_modes = [
+      ...(d.payment_modes as unknown[]),
+      { ...card, mode_id: 'card_hbl', name: 'Card · HBL', reference_pattern: '^[A-Z0-9]{6}$', tax_rate_bp: 500 },
+      { ...card, mode_id: 'card_meezan', name: 'Card · Meezan', reference_pattern: '^[0-9]{8}$', tax_rate_bp: 800 },
+    ];
+    const parsed = PKR.parse(d);
+    expect(billingSettingsConfigIssue(parsed)).toBeNull();
+    expect(parsed.payment_modes.filter((m) => m.kind === 'card').map((m) => [m.name, m.reference_pattern, m.tax_rate_bp])).toEqual(
+      expect.arrayContaining([
+        ['Card · HBL', '^[A-Z0-9]{6}$', 500],
+        ['Card · Meezan', '^[0-9]{8}$', 800],
+      ]),
+    );
+  });
+});
+
 describe('billing settings document — A-1 (3) bounds', () => {
   it('[05 row A-1 (3) H16-13] rounding_step_minor 1 … 10^(exponent + 4), by the exponent', () => {
     expect(roundingStepMaxMinor(0)).toBe(10_000);
@@ -217,6 +270,28 @@ describe('billing settings document — A-1 (3) bounds', () => {
     expect(issuePaths(PKR.safeParse(d))).toContain('service_charge_bp.dine_in');
     d.service_charge_bp = { dine_in: 0, takeaway: -1, parking: 0, delivery: 0 };
     expect(issuePaths(PKR.safeParse(d))).toContain('service_charge_bp.takeaway');
+  });
+
+  it('[05 v1.0.41 DB-6, 01a v2.13 BD-3] service_charge_default: optional (absent = off), off | on_dine_in only', () => {
+    const d = doc();
+    expect(PKR.safeParse(d).success).toBe(true);
+    expect(SERVICE_CHARGE_DEFAULT).toBe('off');
+    for (const v of SERVICE_CHARGE_DEFAULTS) expect(PKR.safeParse({ ...d, service_charge_default: v }).success, v).toBe(true);
+    expect(issuePaths(PKR.safeParse({ ...d, service_charge_default: 'on' }))).toContain('service_charge_default');
+    expect(issuePaths(PKR.safeParse({ ...d, service_charge_default: 'on_takeaway' }))).toContain('service_charge_default');
+  });
+
+  it('[05 v1.0.50 S7] one branch setting: service_charge_on (boolean) + one rate service_charge_bp 0–3 000; R29: an old per-order-type document reads as on = on_dine_in, rate = the dine-in rate', () => {
+    const d = doc();
+    expect(PKR.safeParse({ ...d, service_charge_on: true, service_charge_bp: 1_000 }).success).toBe(true);
+    expect(PKR.safeParse({ ...d, service_charge_on: 'yes', service_charge_bp: 1_000 }).success).toBe(false);
+    expect(PKR.safeParse({ ...d, service_charge_bp: 3_001 }).success).toBe(false);
+    expect(serviceChargeSetting({ service_charge_on: true, service_charge_bp: 1_000 })).toEqual({ on: true, rate_bp: 1_000, scope: 'every_bill' });
+    expect(serviceChargeSetting({ service_charge_on: false, service_charge_bp: 1_000 })).toEqual({ on: false, rate_bp: 1_000, scope: 'every_bill' });
+    const old = { dine_in: 1_000, takeaway: 700, parking: 0, delivery: 0 };
+    expect(serviceChargeSetting({ service_charge_bp: old, service_charge_default: 'on_dine_in' })).toEqual({ on: true, rate_bp: 1_000, scope: 'every_bill' });
+    expect(serviceChargeSetting({ service_charge_bp: old, service_charge_default: 'off' })).toEqual({ on: false, rate_bp: 1_000, scope: 'every_bill' });
+    expect(serviceChargeSetting({ service_charge_bp: old })).toEqual({ on: false, rate_bp: 1_000, scope: 'every_bill' });
   });
 
   it('[05 row A-1 (3) K-12] header_lines and footer_lines: ≤ 6 lines of ≤ 48 chars', () => {
@@ -320,6 +395,56 @@ describe('billing settings document — 422 CONFIG_REFERENCE_INVALID rules (A-2)
     expect(billingSettingsConfigIssue(BillingSettings.parse(d))).toEqual({ field: 'payment_modes' });
     d.payment_modes = [{ ...modes[0], is_active: false }, { ...modes[0], mode_id: 'cash2' }];
     expect(billingSettingsConfigIssue(BillingSettings.parse(d))).toBeNull();
+  });
+
+  // ⚠️ 05 v1.0.41 DB-1 / DB-3, 01a v2.13 BD-1 (owner 2026-11-29 DESK-BUILD)
+  const qr = (patch: Record<string, unknown> = {}) => ({
+    mode_id: 'ep',
+    name: 'Easypaisa',
+    kind: 'static_qr',
+    payment_class: 'digital',
+    reference_required: true,
+    is_active: true,
+    sort_order: 2,
+    authority_codes: [{ adapter_key: 'PRA', code: '3' }],
+    wallet: 'easypaisa',
+    ...patch,
+  });
+  const withModes = (...extra: Array<Record<string, unknown>>) => {
+    const d = doc();
+    d.payment_modes = [...(d.payment_modes as Array<Record<string, unknown>>), ...extra];
+    return BillingSettings.parse(d);
+  };
+
+  it('[05 v1.0.41 DB-1; 01a BD-1] a static_qr mode needs a wallet, payment_class digital and reference_required', () => {
+    expect(billingSettingsConfigIssue(withModes(qr()))).toBeNull();
+    expect(billingSettingsConfigIssue(withModes(qr({ wallet: undefined })))).toEqual({ field: 'payment_modes.2.wallet' });
+    expect(billingSettingsConfigIssue(withModes(qr({ payment_class: 'cash' })))).toEqual({ field: 'payment_modes.2.payment_class' });
+    expect(billingSettingsConfigIssue(withModes(qr({ reference_required: false })))).toEqual({ field: 'payment_modes.2.reference_required' });
+  });
+
+  it('[05 v1.0.41 DB-1; 01a BD-1] a wallet only on a static_qr mode', () => {
+    const d = doc();
+    const modes = d.payment_modes as Array<Record<string, unknown>>;
+    modes[1] = { ...modes[1], wallet: 'jazzcash' };
+    expect(billingSettingsConfigIssue(BillingSettings.parse(d))).toEqual({ field: 'payment_modes.1.wallet' });
+  });
+
+  it('[05 v1.0.41 DB-1; 01a BD-1] one active static_qr mode per wallet (an inactive one does not count)', () => {
+    expect(billingSettingsConfigIssue(withModes(qr(), qr({ mode_id: 'ep2' })))).toEqual({ field: 'payment_modes.3.wallet' });
+    expect(billingSettingsConfigIssue(withModes(qr(), qr({ mode_id: 'ep2', is_active: false })))).toBeNull();
+    expect(billingSettingsConfigIssue(withModes(qr(), qr({ mode_id: 'jc', wallet: 'jazzcash' }), qr({ mode_id: 'bk', wallet: 'bank_raast' })))).toBeNull();
+  });
+
+  it('[05 v1.0.41 DB-3; 01a BD-1] a reference_pattern must compile; ≤ 60 characters at parse', () => {
+    const d = doc();
+    const modes = d.payment_modes as Array<Record<string, unknown>>;
+    modes[1] = { ...modes[1], reference_pattern: '^[A-Z0-9]{6}$' };
+    expect(billingSettingsConfigIssue(BillingSettings.parse(d))).toBeNull();
+    modes[1] = { ...modes[1], reference_pattern: '^[A-Z' };
+    expect(billingSettingsConfigIssue(BillingSettings.parse(d))).toEqual({ field: 'payment_modes.1.reference_pattern' });
+    modes[1] = { ...modes[1], reference_pattern: 'x'.repeat(61) };
+    expect(issuePaths(PKR.safeParse(d))).toContain('payment_modes.1.reference_pattern');
   });
 
   it('[05 row A-2 H9-4] adapter_settings[key] is parsed by that key’s settingsSchema', () => {
@@ -611,6 +736,17 @@ describe('[05 P0.9b] snapshot V4 optional `billing` key (A-1 (5))', () => {
     expect(parsed.billing?.jurisdiction.rules[0]?.rounding_step_minor).toBe(100);
     expect(parsed.billing?.tax_profiles[0]?.taxes[0]?.rates[0]?.rate_bp).toBe(1600);
     expect(parsed.billing?.discount_reasons).toHaveLength(5);
+  });
+
+  it('[05 v1.0.41 DB-1; 01a v2.13 BD-2] a mode may carry qr_image { sha256, content_type, data_base64 } or null; absent parses', () => {
+    const b = billingKey();
+    const qr_image = { sha256: 'a'.repeat(64), content_type: 'image/png', data_base64: 'iVBORw0KGgo=' };
+    const withQr = { ...b, payment_modes: [{ ...b.payment_modes[0]!, qr_image }] };
+    expect(BranchConfigSnapshotSchemaV4.parse({ ...aBranchConfig(), billing: withQr }).billing?.payment_modes[0]?.qr_image).toEqual(qr_image);
+    const nullQr = { ...b, payment_modes: [{ ...b.payment_modes[0]!, qr_image: null }] };
+    expect(BranchConfigSnapshotSchemaV4.parse({ ...aBranchConfig(), billing: nullQr }).billing?.payment_modes[0]?.qr_image).toBeNull();
+    const gif = { ...b, payment_modes: [{ ...b.payment_modes[0]!, qr_image: { ...qr_image, content_type: 'image/gif' } }] };
+    expect(BranchConfigSnapshotSchemaV4.safeParse({ ...aBranchConfig(), billing: gif }).success).toBe(false);
   });
 
   it('[05 row A-2 H16-10 #15] the snapshot parser accepts only higher_rate', () => {

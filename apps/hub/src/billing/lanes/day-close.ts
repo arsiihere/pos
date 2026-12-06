@@ -4,29 +4,34 @@
 // Guard, in this order, the first hit refuses `409 DAY_CLOSE_BLOCKED` (≤ 40 listed, `count` via `COUNT(*) OVER ()`):
 //   'shift_open'        open shifts of any day (1, `shifts_open_staff`);
 //   'variance_pending'  shifts of any day with a pending sign-off (1, `shifts_signoff_pending`; R-76);
+//   'requests_open'     ⚠️ 05 v1.0.59 QA7-1 (R7-1): every open request, any kind (1, `alerts_open_requests`);
 //   'unbilled_orders'   orders with billed_at and cancelled_at NULL, not carried for the open day (1), one row per
-//                       bill with its due (⚠️ v1.0.37 BUG-11: + keyBalances, seatingBalances, 2).
-// Appender (row A-4), drafts in this order: `AlertClosed { reason: 'obsolete', note: 'day_closed' }` (+ 01d's
-// request_result raises) for every open 05 request but `shift_variance` (none is open here, R-76) and every open 02b
-// `comp` and `hand_over_unpaid` request (⚠️ run 3 R3-M-4); then `ZReportIssued { business_date, z_no, report }` (hub stream; `report` = buildReport's Z).
-// 01a then appends 03a's releases and BusinessDayClosed.
-// Statements (01d's closeMany / raiseMany excluded: their own bound): the guard ≤ 5 (⚠️ v1.0.37; it stops at its first hit); the
-// appender 8 — open requests (1, `alerts.listOpen`), Z number (1), buildReport's facts through 26b's loadReportInput
-// (6, its Z statements 1–6). Bound ≤ 13 (v1.0.37; v1.0.18 was 11): 5 + 8 = 13.
+//                       bill with its due (⚠️ v1.0.37 BUG-11: + keyBalances, seatingBalances, 2);
+//   'card_settlement_missing' ⚠️ 05 v1.0.41 DB-28 (round 2; replaces DB-5's "not a blocker"); ⚠️ 05 v1.0.50 S1: per active
+//                       card METHOD, only with `card_check_at_day_close` on: `{ mode_ids, count }` (`card_method_settlements`). Was: every active card machine
+//                       of a branch that takes cards (an active `card`-kind mode, the Z's own rule) needs its typed
+//                       total for the open business date: `{ machine_ids, count }` (1, `card_settlements`). Unverified
+//                       or flagged wallet payments never block (DB-4, D-22).
+// Appender (row A-4): `ZReportIssued { business_date, z_no, report }` (hub stream; `report` = buildReport's Z).
+// ⚠️ 05 v1.0.59 QA7-1: it closes no request any more (was: the open 05 / 02b comp / hand_over_unpaid requests obsolete) —
+// `requests_open` refuses a close while one is open. 01a then appends 03a's releases and BusinessDayClosed.
+// Statements: the guard ≤ 6 (⚠️ v1.0.59: + `requests_open`; it stops at its first hit); the appender 8 — Z number (1),
+// buildReport's facts through 26b's loadReportInput (6, its Z statements 1–6), the Z's unverified and card
+// settlement (1). Bound ≤ 14: 6 + 8.
+import { MANAGER_REQUEST_FILTER } from '../manager-requests.js';
 import { buildReport, type ReportWarning } from '@pos/domain';
 import type { EngineState } from '@pos/engine';
-import { draftOf, ZReportIssued, ZReportIssuedPayload, type EventDraft } from '@pos/events';
+import { CARD_CHECK_AT_DAY_CLOSE_DEFAULT, draftOf, ZReportIssued, ZReportIssuedPayload, type EventDraft } from '@pos/events';
 import type Database from 'better-sqlite3';
-import { alerts } from '../../alerts/raise.js';
 import type { DayCloseAppender, DayCloseGuard } from '../../commands/close-business-day.js';
 import type { CommandCtx } from '../../commands/registry.js';
 import type { Clock } from '../../lib/clock.js';
-import { COMP_KIND } from '../../orders/line-change.js';
 import type { ReadOrderHead } from '../../orders/exports.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { voidIdentifier } from '../../voids/identifier.js';
-import { BILL_REQUEST_KINDS, HAND_OVER_UNPAID_KIND } from '../kinds/values.js';
+import { hubBilling } from '../defaults.js';
 import { keyBalances, seatingBalances } from '../queries/key-balances.js';
+import { deskReport } from '../queries/desk-money.js';
 import { loadReportInput } from '../queries/reports.js';
 
 /** §3.13: at most this many rows listed per reason; `count` is all of them. */
@@ -49,11 +54,12 @@ export function bindDayClose(o: { clock: Clock; warn: WarnLog }): void {
 
 // ------------------------------------------------------------------------------------------------ guard reads
 
-// §3.13 'shift_open': `{ shift_id, staff_name, opened_at, is_drawer }`, oldest first. Names from `staff_names` (never
-// stored with the shift, H16-5). 1 statement.
+// §3.13 'shift_open': `{ shift_id, staff_name, opened_at, is_drawer, drawer_name }`, oldest first. Names from
+// `staff_names` (never stored with the shift, H16-5); ⚠️ 05 v1.0.47 QA-3 (F39): `drawer_name` = the drawer device's own
+// name (null when not a drawer shift). 1 statement.
 const OPEN_SHIFTS = `SELECT s.shift_id, n.display_name AS staff_name, s.opened_at, s.drawer_device_id IS NOT NULL AS is_drawer,
-       COUNT(*) OVER () AS count
-  FROM shifts s LEFT JOIN staff_names n ON n.staff_id = s.staff_id
+       d.device_name AS drawer_name, COUNT(*) OVER () AS count
+  FROM shifts s LEFT JOIN staff_names n ON n.staff_id = s.staff_id LEFT JOIN devices d ON d.device_id = s.drawer_device_id
   WHERE s.state = 'open'
   ORDER BY s.opened_at, s.shift_id
   LIMIT ${DAY_CLOSE_LISTED}`;
@@ -66,6 +72,26 @@ const PENDING_SIGNOFFS = `SELECT s.shift_id, n.display_name AS staff_name, s.clo
   WHERE s.variance_state = 'pending'
   ORDER BY s.closed_at, s.shift_id
   LIMIT ${DAY_CLOSE_LISTED}`;
+
+// ⚠️ 05 v1.0.59 QA7-1 (R7-1, 01d v1.3.19 DN-12): 'requests_open' — every open request, any kind (`request_json` set),
+// `{ alert_id, kind, identifier, requester_name, raised_at }`, oldest first. 1 statement (`alerts_open_requests`).
+// ⚠️ 01d v1.3.22 DN-13 (05 v1.0.61 QA8-6, R8-6): only requests a manager answers block the day close (the domain's
+// one list); a Running late notice (`slip_warning`) carries a request but never blocks it
+const OPEN_REQUESTS = `SELECT alert_id, kind, json_extract(details_json, '$.identifier') AS identifier,
+       json_extract(display_json, '$.requester_name') AS requester_name, raised_at, COUNT(*) OVER () AS count
+  FROM alerts INDEXED BY alerts_open_requests WHERE state = 'open' AND request_json IS NOT NULL
+   AND ${MANAGER_REQUEST_FILTER}
+  ORDER BY raised_at, raised_seq
+  LIMIT ${DAY_CLOSE_LISTED}`;
+
+interface RequestRow {
+  alert_id: string;
+  kind: string;
+  identifier: string | null;
+  requester_name: string | null;
+  raised_at: number;
+  count: number;
+}
 
 // 02b §3.4 `billed_minor` per line (a copy of orders/exports.ts BILLED: 02b does not export the SQL text and 05 edits
 // no 02b file): item / option_child = refundable − comp − comp_voided − removed − refund; deal_part = 0; deal =
@@ -117,6 +143,7 @@ interface ShiftRow {
   staff_name: string | null;
   opened_at: number;
   is_drawer: number;
+  drawer_name: string | null;
   count: number;
 }
 
@@ -166,8 +193,30 @@ function identifierOf(state: Readonly<EngineState>, r: UnbilledRow): string {
 }
 
 /**
- * §6.25 05 guard (rows A-3, R-76): `shift_open`, then `variance_pending`, then `unbilled_orders`; the first hit refuses
- * `DAY_CLOSE_BLOCKED { reason, <list>, count }`, else null. ≤ 3 statements.
+ * ⚠️ 05 v1.0.41 DB-28; ⚠️ 05 v1.0.50 S1 (replaces "per active card machine"): with the branch setting
+ * `card_check_at_day_close` on (absent = on), the active CARD METHODS (`card`-kind modes) with no typed total for the
+ * open business date, in the settings' order → `{ reason: 'card_settlement_missing', mode_ids, count }`; none when the
+ * check is off or the branch has no active card method. 1 statement (0 with nothing to check).
+ */
+function cardSettlementMissing(db: Database.Database, state: Readonly<EngineState>): ReturnType<DayCloseGuard> {
+  const day = state.business_day;
+  const config = branchConfig();
+  if (day === null || config === null) return null;
+  const settings = hubBilling(config).settings;
+  if (!(settings.card_check_at_day_close ?? CARD_CHECK_AT_DAY_CLOSE_DEFAULT)) return null;
+  const active = settings.payment_modes.filter((m) => m.kind === 'card' && m.is_active);
+  if (active.length === 0) return null;
+  // ⚠️ 05 v1.0.59 QA7-8 (R7-8): typed in THIS day session (a second session on the same date never inherits them)
+  const typed = new Set(db.prepare(`SELECT mode_id FROM card_method_settlements WHERE business_date = ? AND at >= ?`).pluck().all(day.business_date, day.opened_at) as string[]); // 1
+  const mode_ids = active.map((m) => m.mode_id).filter((id) => !typed.has(id));
+  if (mode_ids.length === 0) return null;
+  return { code: 'DAY_CLOSE_BLOCKED', details: { reason: 'card_settlement_missing', mode_ids, count: mode_ids.length } };
+}
+
+/**
+ * §6.25 05 guard (rows A-3, R-76): `shift_open`, then `variance_pending`, then ⚠️ v1.0.59 `requests_open`, then
+ * `unbilled_orders`; the first hit refuses `DAY_CLOSE_BLOCKED { reason, <list>, count }`, else null; ⚠️ DB-28: then
+ * `card_settlement_missing`. ≤ 6 statements.
  */
 export const billingDayCloseGuard: DayCloseGuard = (db: Database.Database, state: Readonly<EngineState>) => {
   const open = db.prepare(OPEN_SHIFTS).all() as ShiftRow[]; // 1
@@ -176,7 +225,7 @@ export const billingDayCloseGuard: DayCloseGuard = (db: Database.Database, state
       code: 'DAY_CLOSE_BLOCKED',
       details: {
         reason: 'shift_open',
-        shifts: open.map((r) => ({ shift_id: r.shift_id, staff_name: r.staff_name, opened_at: r.opened_at, is_drawer: r.is_drawer === 1 })),
+        shifts: open.map((r) => ({ shift_id: r.shift_id, staff_name: r.staff_name, opened_at: r.opened_at, is_drawer: r.is_drawer === 1, drawer_name: r.drawer_name })),
         count: open[0]!.count,
       },
     };
@@ -192,70 +241,94 @@ export const billingDayCloseGuard: DayCloseGuard = (db: Database.Database, state
       },
     };
   }
-  const unbilled = db.prepare(UNBILLED).all() as UnbilledRow[]; // 3
-  if (unbilled.length === 0) return null;
-  // ⚠️ v1.0.37 (BUG-11): each bill's due — Σ its open splits' balances (§6.2a), before pending voids (4, 5)
+  // ⚠️ 05 v1.0.59 QA7-1 (R7-1): any open request blocks the close (the day close lists every one)
+  const requests = db.prepare(OPEN_REQUESTS).all() as RequestRow[]; // 3
+  if (requests.length > 0) {
+    return {
+      code: 'DAY_CLOSE_BLOCKED',
+      details: {
+        reason: 'requests_open',
+        requests: requests.map((r) => ({ alert_id: r.alert_id, kind: r.kind, identifier: r.identifier, requester_name: r.requester_name, raised_at: r.raised_at })),
+        count: requests[0]!.count,
+      },
+    };
+  }
+  const unbilled = unbilledOrders(db, state); // 4 – 6
+  if (unbilled.orders.length === 0) return cardSettlementMissing(db, state); // 5
+  return { code: 'DAY_CLOSE_BLOCKED', details: { reason: 'unbilled_orders', orders: unbilled.orders, count: unbilled.count } };
+};
+
+/**
+ * ⚠️ 05 v1.0.65 QA10-8 (R10-8): THE unpaid-orders list of the day close — the guard's `unbilled_orders` and the X's
+ * `unbilled_orders` (the day-close checklist reads it from the start: the row red, Carry offered at once, the Close
+ * button "N to fix" before any tap). ≤ 3 statements (UNBILLED, then the key / seating dues only when listed).
+ */
+export function unbilledOrders(db: Database.Database, state: Readonly<EngineState>): { orders: UnbilledOrder[]; count: number } {
+  const unbilled = db.prepare(UNBILLED).all() as UnbilledRow[]; // 1
+  if (unbilled.length === 0) return { orders: [], count: 0 };
+  // ⚠️ v1.0.37 (BUG-11): each bill's due — Σ its open splits' balances (§6.2a), before pending voids (2, 3)
   const keyed = unbilled.filter((r) => r.order_type !== 'dine_in' && r.bill_key !== null);
   const seated = unbilled.filter((r) => r.order_type === 'dine_in' && r.seating_id !== null);
-  const keyDue = keyBalances(db, [...new Set(keyed.map((r) => r.bill_key as string))]); // 4 (0 for none)
-  const seatDue = seatingBalances(db, [...new Set(seated.map((r) => r.seating_id as string))]); // 5 (0 for none)
+  const keyDue = keyBalances(db, [...new Set(keyed.map((r) => r.bill_key as string))]);
+  const seatDue = seatingBalances(db, [...new Set(seated.map((r) => r.seating_id as string))]);
   const dueOf = (r: UnbilledRow): number =>
     (r.order_type === 'dine_in' ? (r.seating_id === null ? undefined : seatDue.get(r.seating_id)?.due_minor) : r.bill_key === null ? undefined : keyDue.get(r.bill_key)?.due_minor) ?? r.gross_minor;
   const now = hubClock?.branchNow() ?? null;
   return {
-    code: 'DAY_CLOSE_BLOCKED',
-    details: {
-      reason: 'unbilled_orders',
-      orders: unbilled.map((r) => ({
-        order_id: r.order_id,
-        order_ids: JSON.parse(r.order_ids_json) as string[],
-        identifier: identifierOf(state, r),
-        // v1.0.37: the bill's due; `total_minor` carries the same number for an older client
-        total_minor: dueOf(r),
-        due_minor: dueOf(r),
-        placed_at: r.placed_at,
-        open_minutes: now === null ? 0 : Math.max(0, Math.floor((now - r.placed_at) / 60_000)),
-      })),
-      count: unbilled[0]!.count,
-    },
+    orders: unbilled.map((r) => ({
+      order_id: r.order_id,
+      order_ids: JSON.parse(r.order_ids_json) as string[],
+      identifier: identifierOf(state, r),
+      // v1.0.37: the bill's due; `total_minor` carries the same number for an older client
+      total_minor: dueOf(r),
+      due_minor: dueOf(r),
+      placed_at: r.placed_at,
+      open_minutes: now === null ? 0 : Math.max(0, Math.floor((now - r.placed_at) / 60_000)),
+    })),
+    count: unbilled[0]!.count,
   };
-};
+}
+export interface UnbilledOrder {
+  order_id: string;
+  order_ids: string[];
+  identifier: string;
+  total_minor: number;
+  due_minor: number;
+  placed_at: number;
+  open_minutes: number;
+}
 
 // ------------------------------------------------------------------------------------------------ appender
-
-/**
- * §3.13: the 05 request kinds the appender closes (`shift_variance` is never open at a close, R-76) + 02b's `comp` and
- * ⚠️ run 3 (R3-M-4) 02b's `hand_over_unpaid` (§6.25; carried orders included): one closeMany from the one open list.
- */
-const CLOSED_AT_DAY_CLOSE: ReadonlySet<string> = new Set([...BILL_REQUEST_KINDS.filter((k) => k !== 'shift_variance'), COMP_KIND, HAND_OVER_UNPAID_KIND]);
 
 // The next Z number: MAX + 1. 1 statement. (The last Z's carried forward, today's brought forward, is 26b's
 // loadReportInput statement 6.)
 const Z_NO = `SELECT COALESCE(MAX(z_no), 0) + 1 FROM z_reports`;
 
 /**
- * §6.25 05 appender (row A-4): `AlertClosed` (obsolete, `day_closed`) for the open 05 and 02b comp / hand_over_unpaid requests, then
- * `ZReportIssued`. buildReport's warnings (R-84 (2)) are logged with ids only and never block. 8 statements.
+ * §6.25 05 appender (row A-4): `ZReportIssued` (⚠️ 05 v1.0.59 QA7-1: the obsolete closes of open requests are gone — any
+ * open request refuses the close). buildReport's warnings (R-84 (2)) are logged with ids only and never block. 9 statements (⚠️ 05 v1.0.41 DB-4, DB-5: + 1).
  */
 export const billingDayCloseAppender: DayCloseAppender = (ctx: CommandCtx): EventDraft[] => {
-  const open = alerts.listOpen(ctx.tx.db, {}).filter((a) => CLOSED_AT_DAY_CLOSE.has(a.kind)); // 1
-  const closes = open.length === 0 ? [] : alerts.closeMany(ctx, open.map((a) => ({ alert_id: a.alert_id, reason: 'obsolete' as const, note: 'day_closed' })));
-
+  // ⚠️ 05 v1.0.59 QA7-1 (R7-1): no request is open here (`requests_open` refused the close), so nothing is closed
   const day = ctx.state.business_day!;
   const config = branchConfig();
   // ⚠️ 05 v1.0.24 (R-85): no branch config → no Z (it cannot be built: modes, categories, tables); the close still
   // succeeds (01a A-14: a close needs no stock context), a warning with ids only is logged. 1 statement.
   if (config === null) {
     warnLog?.({ code: 'z_skipped_no_config', business_date: day.business_date }, 'z report skipped: no branch config');
-    return closes;
+    return [];
   }
-  const z_no = ctx.tx.db.prepare(Z_NO).pluck().get() as number; // 2
+  const z_no = ctx.tx.db.prepare(Z_NO).pluck().get() as number; // 1
   // 26b's loader, in this transaction: its Z statements 1–6 (§6.25 buildReport ≤ 6)
-  const input = loadReportInput(ctx.tx.db, config, { kind: 'z', z_no, business_date: day.business_date, opened_at: day.opened_at, issued_at: ctx.clock.branchNow() }); // 3–8
-  const report = buildReport(input, {
-    // R-84 (2): ids only (the reopen and the missing credit), never an amount or a name
-    warn: (w) => warnLog?.({ code: w.code, reopen_id: w.reopen_id, credit_invoice_id: w.credit_invoice_id }, 'z report: reopen credit missing'),
-  });
+  const input = loadReportInput(ctx.tx.db, config, { kind: 'z', z_no, business_date: day.business_date, opened_at: day.opened_at, issued_at: ctx.clock.branchNow() }); // 2–7
+  const report = {
+    ...buildReport(input, {
+      // R-84 (2): ids only (the reopen and the missing credit), never an amount or a name
+      warn: (w) => warnLog?.({ code: w.code, reopen_id: w.reopen_id, credit_invoice_id: w.credit_invoice_id }, 'z report: reopen credit missing'),
+    }),
+    // ⚠️ 05 v1.0.41 DB-4, DB-5: the day's unverified static QR payments and the card settlement, frozen at the close (1)
+    ...deskReport(ctx.tx.db, config, { day: day.business_date, opened_at: day.opened_at }), // 8
+  };
   const payload = ZReportIssuedPayload.parse({ business_date: day.business_date, z_no, report });
   const issued = draftOf(ZReportIssued, {
     stream_type: 'hub',
@@ -265,5 +338,5 @@ export const billingDayCloseAppender: DayCloseAppender = (ctx: CommandCtx): Even
     actor_id: ctx.actor.staffId,
     device_id: ctx.actor.deviceId,
   });
-  return [...closes, issued];
+  return [issued];
 };

@@ -1,0 +1,352 @@
+import { useMemo, useState, type ReactNode } from 'react';
+import type { BillRef, SetSplitsPayload, Totals } from '../../billing/contracts';
+import { dt, DtText } from '../i18n';
+import { Ico, Kbd, Money, Num, Rs } from '../parts';
+import { RowTitle } from '../Rail';
+import type { DeskMethod } from '../keymap';
+import type { DeskBill, DeskSplit, PaymentModeRow } from '../data/types';
+import { SegLocal, Sheet } from './parts';
+import { groupBillLines } from '../../billing/parts';
+
+// 05 v1.0.43 DU-15 (frames SplitSheet, SplitItems, SplitPay, SplitUrdu; gen/frames_flows.py `split_*`): Split in one
+// tap — Equal (chips 2 – 6) · By items (a person number per line, unpaid units only, DG-10) · By amount; then the
+// people in turn, each with their own method and Paid. Amounts on the person cards are the hub's split totals; the
+// sheet's preview before "Split into n" shares the hub's bill totals by the v1.0.36 rule (whole rupees, the last
+// person takes the remainder) — the hub's SetSplits answer replaces it.
+
+export type SplitMode = 'eq' | 'items' | 'amt';
+
+/** the v1.0.36 share of a minor total: whole rupees each, the last takes the remainder */
+export function shares(total: number, n: number): number[] {
+  const each = Math.floor(total / n / 100) * 100;
+  return Array.from({ length: n }, (_, i) => (i < n - 1 ? each : total - each * (n - 1)));
+}
+
+/** a bill's open totals (cash / digital) before any split: the hub's figures of its open split */
+function billTotals(b: DeskBill): { cash: Totals; digital: Totals } {
+  const s = b.splits.find((x) => x.state === 'open') ?? b.splits[0]!;
+  return { cash: s.totals.cash, digital: s.totals.digital };
+}
+
+/** one row of the items split: a line's unpaid units, in chunks of ceil(units / people) (frame: Naan ×2 three times).
+ *  A split line's parts (`part_of`, 05 v1.0.33 STAB-5) are one line here as on the bill column (billing/parts.ts
+ *  `groupBillLines`, the bill screen's rule); a chunk names the parts it takes, one unit each (build-shots A-3). */
+export interface ItemRow {
+  key: string;
+  order_item_id: string;
+  name: string;
+  units: number;
+  amount: number;
+  /** the plan lines of this chunk: a part line's ids with units 1, else the line with the chunk's units */
+  parts: Array<{ order_item_id: string; units: number }>;
+}
+
+export function itemRows(b: DeskBill, people: number): ItemRow[] {
+  const out: ItemRow[] = [];
+  for (const { line: l, parts } of groupBillLines(b.lines)) {
+    if (l.tags.includes('comp')) continue;
+    // DG-10: only the units no closed split has invoiced (`lines[].closed_units`, additive; absent = 0)
+    const pool = parts
+      .map((x) => ({ order_item_id: x.order_item_id, units: x.units - (x.closed_units ?? 0) - (x.returned_units ?? 0) }))
+      .filter((x) => x.units > 0);
+    const left = pool.reduce((a, x) => a + x.units, 0);
+    if (left <= 0) continue;
+    const per = Math.max(1, Math.ceil(left / people));
+    let given = 0;
+    let i = 0;
+    while (given < left) {
+      const u = Math.min(per, left - given);
+      const take: ItemRow['parts'] = [];
+      for (let need = u; need > 0; ) {
+        const head = pool[0]!;
+        const n = Math.min(need, head.units);
+        take.push({ order_item_id: head.order_item_id, units: n });
+        head.units -= n;
+        need -= n;
+        if (head.units === 0) pool.shift();
+      }
+      out.push({ key: `${l.order_item_id}#${i++}`, order_item_id: l.order_item_id, name: l.name, units: u, amount: Math.round((l.base_minor * u) / l.units), parts: take });
+      given += u;
+    }
+  }
+  return out;
+}
+
+export function SplitSheet({ bill, billRef, onCancel, onSplit, busy }: { bill: DeskBill; billRef?: BillRef; onCancel: () => void; onSplit: (p: SetSplitsPayload) => void; busy: boolean }) {
+  const [mode, setMode] = useState<SplitMode>('eq');
+  const [n, setN] = useState(2);
+  const [placed, setPlaced] = useState<Record<string, number>>({});
+  const [amts, setAmts] = useState<string[]>([]);
+  const t = billTotals(bill);
+  const cash = shares(t.cash.total_minor, n);
+  const card = shares(t.digital.total_minor, n);
+  const rows = useMemo(() => itemRows(bill, n), [bill, n]);
+  const unplaced = rows.filter((r) => placed[r.key] === undefined || placed[r.key]! > n).length;
+  // ⚠️ 05 v1.0.50 QD-3 (R3-3): a merged seating with no bill row yet (T4 + T5) splits by the ref it was opened with —
+  // the sheet sent nothing when the bill had no id
+  const ref: BillRef | null = bill.bill_id !== null ? { bill_id: bill.bill_id } : (billRef ?? null);
+
+  const typed = Array.from({ length: n - 1 }, (_, i) => Number((amts[i] ?? '').replace(/\D/g, '') || '0') * 100);
+  const last = t.cash.total_minor - typed.reduce((a, x) => a + x, 0);
+  const amtOk = typed.every((x) => x > 0) && last > 0;
+
+  const go = () => {
+    if (ref === null || busy) return;
+    if (mode === 'eq') return onSplit({ bill_ref: ref, mode: 'equal', n });
+    if (mode === 'items') {
+      if (unplaced > 0) return;
+      const by = new Map<number, Map<string, number>>();
+      for (const r of rows) {
+        const k = placed[r.key]!;
+        const m = by.get(k) ?? new Map<string, number>();
+        for (const x of r.parts) m.set(x.order_item_id, (m.get(x.order_item_id) ?? 0) + x.units);
+        by.set(k, m);
+      }
+      return onSplit({ bill_ref: ref, mode: 'items', splits: [...by.entries()].sort((a, b) => a[0] - b[0]).map(([, m], i) => ({ split_no: i + 1, lines: [...m.entries()].map(([order_item_id, units]) => ({ order_item_id, units })) })) });
+    }
+    if (!amtOk) return;
+    return onSplit({ bill_ref: ref, mode: 'amount', splits: [...typed, last].map((share_minor, i) => ({ split_no: i + 1, share_minor })) });
+  };
+
+  const chips = (
+    <div className="dk-fld">
+      <label>{dt('split.people')}</label>
+      <div className="dk-chips">
+        {[2, 3, 4, 5, 6].map((k) => (
+          <button key={k} type="button" className={k === n ? 'is-sel' : ''} dir="ltr" onClick={() => setN(k)}>
+            {k}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+
+  let body: ReactNode;
+  let ready = true;
+  let goLabel: ReactNode = (
+    <>
+      <Ico n="split" />
+      <DtText k="split.go" v={{ n: <Num>{n}</Num> }} /> <Kbd k="Enter" />
+    </>
+  );
+  if (mode === 'eq')
+    body = (
+      <>
+        {chips}
+        <div className="dk-people">
+          {cash.map((c, i) => (
+            <div key={i} className="dk-person">
+              <span className="dk-person__n" dir="ltr">
+                {i + 1}
+              </span>
+              <div>
+                <b>
+                  <DtText k="split.person" v={{ n: <Num>{i + 1}</Num> }} />
+                </b>
+                <small>
+                  {dt('pay.cash')} <Rs m={c} /> · {dt('pay.card')} <Rs m={card[i]!} />
+                </small>
+              </div>
+              <Money m={c} />
+            </div>
+          ))}
+        </div>
+        <div className="tk-hint">
+          <Ico n="info" cls="ico ico--sm" />
+          <DtText k="split.sub" v={{ n: <Rs m={t.cash.total_minor} /> }} />
+        </div>
+      </>
+    );
+  else if (mode === 'items') {
+    ready = unplaced === 0;
+    if (!ready) goLabel = dt('split.place_first');
+    body = (
+      <>
+        {chips}
+        <div className="tk-hint">
+          <Ico n="info" cls="ico ico--sm" />
+          {dt('split.drag')}
+        </div>
+        <div className="dk-lines dk-u2-flat">
+          {rows.map((r) => {
+            const p = placed[r.key];
+            return (
+              <div key={r.key} className={`dk-ln dk-u2-split${p === undefined || p > n ? ' dk-u2-unplaced' : ''}`}>
+                <span className="n">
+                  {r.name}
+                  {r.units > 1 ? ` ×${r.units}` : ''}
+                </span>
+                <Money m={r.amount} />
+                <div className="dk-chips dk-u2-gap6">
+                  {Array.from({ length: n }, (_, i) => i + 1).map((k) => (
+                    <button key={k} type="button" className={`dk-u2-pn${p === k ? ' is-sel' : ''}`} dir="ltr" onClick={() => setPlaced((x) => ({ ...x, [r.key]: k }))}>
+                      {k}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+        {unplaced > 0 && (
+          <div className="dk-why">
+            <Ico n="warn" />
+            <DtText k="split.unplaced" v={{ n: <Num>{unplaced}</Num> }} />
+          </div>
+        )}
+      </>
+    );
+  } else {
+    ready = amtOk;
+    body = (
+      <>
+        {chips}
+        <div className="dk-people">
+          {Array.from({ length: n }, (_, i) => (
+            <div key={i} className="dk-person">
+              <span className="dk-person__n" dir="ltr">
+                {i + 1}
+              </span>
+              <div>
+                <b>
+                  <DtText k="split.person" v={{ n: <Num>{i + 1}</Num> }} />
+                </b>
+                {i === n - 1 && (
+                  <small>
+                    <DtText k="split.last" v={{ n: <Rs m={Math.max(0, last)} /> }} />
+                  </small>
+                )}
+              </div>
+              {i < n - 1 ? (
+                <span className="dk-in">
+                  <input className="money" dir="ltr" inputMode="numeric" aria-label={dt('split.person', { n: String(i + 1) })} placeholder="Rs 0" value={amts[i] ?? ''} onChange={(e) => { const v = e.currentTarget.value; setAmts((a) => { const x = [...a]; x[i] = v; return x; }); }} />
+                </span>
+              ) : (
+                <Money m={Math.max(0, last)} />
+              )}
+            </div>
+          ))}
+        </div>
+        <div className="tk-hint">
+          <Ico n="info" cls="ico ico--sm" />
+          <DtText k="split.sub" v={{ n: <Rs m={t.cash.total_minor} /> }} />
+        </div>
+      </>
+    );
+  }
+
+  return (
+    <Sheet
+      title={dt('split.title')}
+      sub={
+        <>
+          <RowTitle r={bill} />
+          {bill.waiter_name !== null && <> · {bill.waiter_name}</>}
+        </>
+      }
+      width={mode === 'items' ? 900 : 820}
+      onClose={onCancel}
+      foot={
+        <>
+          <button type="button" className="tk-btn tk-btn--lg" onClick={onCancel}>
+            {dt('common.cancel')}
+          </button>
+          <button type="button" className="tk-btn tk-btn--xl tk-btn--primary" {...(ready && !busy ? {} : { 'aria-disabled': true as const })} onClick={go} data-split-go>
+            {goLabel}
+          </button>
+        </>
+      }
+    >
+      <SegLocal<SplitMode>
+        items={[
+          ['eq', dt('split.equal')],
+          ['items', dt('split.items')],
+          ['amt', dt('split.amount')],
+        ]}
+        sel={mode}
+        onSel={setMode}
+      />
+      {body}
+    </Sheet>
+  );
+}
+
+/** frames_flows.py `split_people`: done (paid · method) · paying now · waiting */
+export function SplitPeople({ bill, method, dueNow }: { bill: DeskBill; method: DeskMethod | null; dueNow: number | null }) {
+  const open = bill.splits.find((s) => s.state === 'open');
+  return (
+    <div className="dk-people">
+      {bill.splits.map((s) => {
+        const done = s.state === 'closed';
+        const now = s === open;
+        const paid = s.payments.reduce((a, x) => a + (x.direction === 'in' ? x.amount_minor : -x.amount_minor), 0);
+        const how = [...new Set(s.payments.map((x) => (x.mode_id === 'cash' ? dt('pay.cash') : x.mode_name === 'Card' ? dt('pay.card') : x.mode_name)))].join(' + ');
+        const amount = done ? paid : now && method !== null && dueNow !== null ? dueNow : (s.dues?.cash_due_minor ?? s.totals.cash.total_minor);
+        return (
+          <div key={s.split_no} className={`dk-person${done ? ' dk-person--done' : ''}${now ? ' is-sel' : ''}`} data-person={s.split_no}>
+            <span className="dk-person__n">{done ? <Ico n="check" /> : <Num>{s.split_no}</Num>}</span>
+            <div>
+              <b>
+                <DtText k="split.person" v={{ n: <Num>{s.split_no}</Num> }} />
+              </b>
+              <small>{done ? dt('split.paid_by', { n: how }) : now ? dt('split.now') : dt('split.waiting')}</small>
+            </div>
+            <Money m={amount} />
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** "2 people left · Rs 4,206" + Change split. ⚠️ 05 v1.0.55 QA5-33 (R5-33): ONE method's figures — every person left
+ *  at the cash figure (was the person paying now at the picked method + the others in cash: a card share + a cash
+ *  share, "Rs 777" on T9) */
+export function SplitLeft({ bill, onChange, leftMinor }: { bill: DeskBill; dueNow?: number | null; onChange: () => void; /** ⚠️ 05 v1.0.57 P3 (R6-26): the footer's Left (the hub summary's, its method) */ leftMinor?: number }) {
+  const open = bill.splits.filter((s) => s.state === 'open');
+  const left = leftMinor ?? open.reduce((a, s) => a + (s.dues?.cash_due_minor ?? s.totals.cash.total_minor), 0);
+  return (
+    <div className="row dk-u2-between">
+      <span>
+        <DtText k="split.left" v={{ n: <Num>{open.length}</Num>, m: <Rs m={left} /> }} />
+      </span>
+      {bill.splits.every((s) => s.state === 'open') && (
+        <button type="button" className="tk-btn" onClick={onChange}>
+          <Ico n="split" />
+          {dt('split.undo')}
+        </button>
+      )}
+    </div>
+  );
+}
+
+export const isSplit = (b: DeskBill) => b.splits.length > 1;
+
+/** the whole bill's totals while it is split (the bill column shows the whole bill, frame SplitPay): Σ of the hub's
+ *  split totals, field by field */
+export function wholeBill(b: DeskBill): DeskBill {
+  if (!isSplit(b)) return b;
+  const sum = (pick: (s: DeskSplit) => Totals): Totals => {
+    const list = b.splits.map(pick);
+    const first = list[0]!;
+    return {
+      subtotal_minor: list.reduce((a, x) => a + x.subtotal_minor, 0),
+      discount_minor: list.reduce((a, x) => a + x.discount_minor, 0),
+      service_charge_minor: list.reduce((a, x) => a + x.service_charge_minor, 0),
+      taxes: first.taxes.map((tx, i) => ({ ...tx, base_minor: list.reduce((a, x) => a + (x.taxes[i]?.base_minor ?? 0), 0), tax_minor: list.reduce((a, x) => a + (x.taxes[i]?.tax_minor ?? 0), 0) })),
+      rounding_minor: list.reduce((a, x) => a + x.rounding_minor, 0),
+      total_minor: list.reduce((a, x) => a + x.total_minor, 0),
+    };
+  };
+  const cash = sum((s) => s.totals.cash);
+  const digital = sum((s) => s.totals.digital);
+  const whole: DeskSplit = { ...b.splits[0]!, split_no: 1, state: 'open', payments: [], totals: { cash, digital, as_paid: cash }, balance_minor: 0 };
+  return { ...b, splits: [whole] };
+}
+
+/** the whole bill's total at a mode's class (the "Total by card" row while split) */
+export const wholeAt = (b: DeskBill, mode: PaymentModeRow | null): number | null => {
+  if (mode === null) return null;
+  const w = wholeBill(b).splits[0]!.totals;
+  return mode.payment_class === 'cash' ? w.cash.total_minor : w.digital.total_minor;
+};

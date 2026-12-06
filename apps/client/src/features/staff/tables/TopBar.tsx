@@ -122,11 +122,24 @@ export function TopBar(p: TopBarProps) {
             {t('shell.back')}
           </button>
         )}
+        {/* ⚠️ 02a v1.1.14 §8 (DN-7): the dine-in order screen's "‹ Floor" (the leave guard asks first) */}
+        {p.context?.back_to !== undefined && (
+          <button type="button" className="tk-back" onClick={() => p.onNavigate(p.context!.back_to!.route)}>
+            <Ico name="back" />
+            {p.context.back_to.label}
+          </button>
+        )}
         {p.context != null ? (
           <div className="tk-ctx">
-            <span className="tk-ctx__ic">
-              <TabGlyph screen="takeaway" />
-            </span>
+            {p.context.code !== undefined ? (
+              <span className="tcode tk-ctx__code" dir="ltr">
+                {p.context.code}
+              </span>
+            ) : (
+              <span className="tk-ctx__ic">
+                <TabGlyph screen={p.context.screen ?? 'takeaway'} />
+              </span>
+            )}
             <div>
               <b>
                 <TakeawayLabel context={p.context} />
@@ -156,6 +169,8 @@ export function TopBar(p: TopBarProps) {
                 <TabGlyph screen={tab.key} />
                 {tab.label}
                 {tab.hint !== null && <small className="hint">{tab.hint}</small>}
+                {/* ⚠️ 02b v1.0.37 SH-1: the Cash desk tab's waiting count, shown on the other tabs */}
+                {tab.count != null && tab.count > 0 && p.currentTab !== tab.key && <span className="tk-count num">{tab.count}</span>}
               </a>
             ))}
           </nav>

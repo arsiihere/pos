@@ -1,0 +1,57 @@
+/* 05-DESK other devices (05 v1.0.43 DU-25, DU-26; 05a v1.0.11 CD-2, CD-3; lane U4): the inline styles of the approved
+   frames (docs/design/handoff/05-desk/gen/frames_desk.py TabletDesk / TabletPayAtTable, frames_mgr.py Phone*,
+   frames_more.py CustomerDisplay* / PhoneToVerify on origin/lane-05-desk/design @ 682b8b74) as classes — S35 d: no
+   style attribute in the client. Builds on staff-05-desk.css (dk-, ph-) and the 02b-TK kit (tk-, cd-); tokens only, no
+   new token. A NEW file only (owner 2026-11-29). */
+
+/* RTL: back arrows turn (the frames' `ico flip`) */
+[dir="rtl"] .dk-root .ico.flip { transform: scaleX(-1); }
+
+/* ---------- tablet (TabletDesk: style="flex:none; padding:0 0 12px" around the pay bar) ---------- */
+.dk-u4-bar { flex: none; padding: 0 0 12px; }
+
+/* ---------- customer display (05a v1.0.11 CD-2 CustomerDisplayQR, CD-3 CustomerDisplayThanks; frames_more.py cd_qr /
+   cd_thanks inline styles; the frame's `.cd-r .big` 96px and `.cd-r .ur` rules) ---------- */
+.cd-r .cd-u4-mode { display: flex; align-items: center; gap: 10px; font-size: 30px; font-weight: 800; }
+.cd-r .cd-u4-mode .ico { width: 30px; height: 30px; }
+.cd-r .cd-u4-scan { font-size: 26px; font-weight: 700; }
+.cd-r .tk-qr-img.cd-u4-qr { box-sizing: border-box; width: 420px; height: 420px; padding: 0; background: #fff; border-radius: 24px; box-shadow: none; display: grid; place-items: center; }
+.cd-r .cd-u4-qr img { width: 360px; height: 360px; object-fit: contain; image-rendering: pixelated; }
+.cd-r .cd-u4-big, .cd-r .cd-u4-thanks { font: 800 96px/1 var(--font-sans); }
+.cd-r .cd-u4-exact { font-size: 24px; font-weight: 700; }
+.cd-r .cd-u4-any { font-size: 22px; }
+.cd-r .cd-u4-ok { width: 180px; height: 180px; border-radius: 50%; background: var(--ok-fill); display: grid; place-items: center; color: #fff; }
+.cd-r .cd-u4-ok .ico { width: 110px; height: 110px; color: #fff; }
+.cd-r .cd-u4-ur { display: block; font-family: var(--font-urdu); font-size: 36px; line-height: 1.6; }
+.cd-r .cd-u4-paid { font: 800 48px/1 var(--font-sans); }
+.cd-r .cd-u4-sub { font-size: 26px; font-weight: 700; }
+
+/* ---------- the approver's phone (DU-25: PhoneApprove, PhoneApprovePin, PhoneVariance, PhoneApproveUrdu, PhoneToVerify;
+   frames_mgr.py `ptop` / `phone_card` / `phone_var`, frames_more.py `phone_verify` inline styles) ---------- */
+.dk-root--phone.dk-u4-phone { display: flex; flex-direction: column; min-height: 0; height: 100%; background: var(--bg); color: var(--ink); }
+.dk-u4-phone .ph-b { overflow-y: auto; scrollbar-width: none; }
+.ph-top2 .tk-ibtn { position: relative; }
+.ph-top2 .tk-ibtn.dk-u4-back { margin: 0; width: 48px; height: 48px; }   /* style="margin:0; width:48px; height:48px" */
+.dk-u4-phone .dk-u4-end { margin-inline-start: auto; }                    /* style="margin-inline-start:auto" */
+.dk-u4-phone .dk-kv.dk-u4-small { font-size: 15px; }                     /* style="font-size:15px" */
+.dk-u4-phone .dk-kv.dk-u4-last { border: 0; }                            /* style="… border:0" */
+.dk-u4-phone .ph-amt.dk-u4-danger { color: var(--danger); }              /* style="color:var(--danger)" */
+.dk-u4-phone .dk-u4-center { text-align: center; }                       /* <b style="text-align:center"> */
+/* the one-line card under the current request (style="padding:12px 16px") — a button, so it opens */
+.dk-u4-phone .ph-card.dk-u4-mini { padding: 12px 16px; gap: 8px; align-items: flex-start; text-align: start; font: inherit; color: inherit; cursor: pointer; }
+.dk-u4-phone .ph-card.dk-u4-mini small { font-size: 14px; }
+/* the keypad's empty key answers once the PIN is long enough */
+.dk-u4-phone .tk-keypad button.dk-u4-pinok:not(:disabled) { background: var(--ok-fill); border-color: var(--ok); color: #fff; }
+.dk-u4-phone .tk-keypad button:disabled { cursor: default; }
+.dk-u4-phone .dk-u4-err { color: var(--danger); }
+.dk-u4-phone .dk-u4-empty { align-items: center; text-align: center; }
+.dk-u4-phone .dk-u4-empty > .ico { width: 44px; height: 44px; color: var(--ok); }
+/* PhoneToVerify (style="gap:8px", "font-size:20px", "font-size:30px; margin-inline-start:auto", "font-size:16px") */
+.dk-u4-phone .ph-card.dk-u4-gap8 { gap: 8px; }
+.dk-u4-phone .dk-u4-bill { font-size: 20px; }
+.dk-u4-phone .ph-amt.dk-u4-amt30 { font-size: 30px; margin-inline-start: auto; }
+.dk-u4-phone .dk-u4-ref { font-size: 16px; }
+/* the frame's pulse-tk.css `.tk-ibtn` (the staff kit's 02b-TK port scopes it to its own top bar) */
+.ph-top2 .tk-ibtn { border-radius: var(--radius-md); border: 0; background: var(--chrome-raise); color: var(--on-chrome); display: grid; place-items: center; }
+/* TabletPayAtTable: the tendered field is the box; the input inside draws no second ring */
+.dk-root--tablet .tk-tendered input:focus, .dk-root--tablet .tk-tendered input:focus-visible { outline: none; box-shadow: none; }

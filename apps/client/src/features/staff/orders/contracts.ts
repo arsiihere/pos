@@ -67,12 +67,22 @@ export interface LineView {
   options?: LineOption[];
   /** H6 (Q-11); absent until H6 lands → the waiting card from this device's memory */
   pending_comp?: PendingComp | null;
+  /** ⚠️ 05 v1.0.61 QA8-9 (R8-9, 03c PQ8-3): the printer this line's kitchen ticket waits on; null / absent = printed */
+  not_printed_on?: string | null;
 }
 
 /** 02b §6.15 line stage (hub seating-orders.ts LineStage = EngineLine['stage'] (packages/engine/src/state.ts:141) | 'out_of_engine' | null). */
 export type LineStage = 'added' | 'cooking' | 'done' | 'served' | 'removed' | 'voided' | 'returned' | 'out_of_engine' | null;
 
-export type SeatingLine = LineView & { stage: LineStage; fired: boolean };
+/** 02b §6.4 MarkServed result; ⚠️ 02b v1.0.42 DN-4: + `table_label` (one dine-in seating, else null) */
+export interface MarkServedResult {
+  served: number;
+  skipped: string[];
+  table_label?: string | null;
+}
+
+/** ⚠️ 02b v1.0.42 DN-4 (built v1.0.43): + `served_by_name`, who served it (optional: a queued snapshot may predate it) */
+export type SeatingLine = LineView & { stage: LineStage; fired: boolean; served_by_name?: string | null };
 
 /** 02b §6.15 order (hub SeatingOrder). */
 export interface SeatingOrder {
@@ -82,6 +92,12 @@ export interface SeatingOrder {
   follow_up: boolean;
   cancelled: boolean;
   billed: boolean;
+  /** ⚠️ 02b v1.0.41 QA7-7 (R7-7): when the order's bill closed (null = the open bill's); absent = an older hub */
+  billed_at?: number | null;
+  /** ⚠️ 02b v1.0.38 §6.15 S6b: a held round (on the bill, not sent to the kitchen); absent = an older hub */
+  held?: boolean;
+  /** ⚠️ 02b v1.0.45 DN-B38 (QA2 D2-7): 'karahi' = the chained naan-after-karahi round; null / absent = a plain held round */
+  held_after?: 'karahi' | null;
   has_phone: boolean;
   /** EngineOrder.promise_ms while the order is in the engine, else null */
   promise_ms: number | null;
@@ -93,6 +109,9 @@ export interface SeatingOrder {
 export interface SeatingOrdersBody {
   orders: SeatingOrder[];
   total_minor: number;
+  /** ⚠️ 02b v1.0.44 DN-B37 (02a v1.1.16 DN-30): the open seatings split off this one (the TQ1-6 targets), each with its
+   *  primary table; optional for a hub before v1.0.44 */
+  split_off?: Array<{ seating_id: string; table_id: string }>;
 }
 
 /** 02b §6.18a (H3, Q-8): one order in the SeatingOrder shape. */
@@ -179,6 +198,12 @@ export interface ZoneStockBody {
   items: Array<{ item_id: string; name: string | null; on_hand: number; threshold: number }>;
 }
 
+/** ⚠️ 02b v1.0.25 §6.18c (hub has no route yet on this branch: an older hub answers 404): the top `item` lines of the
+ *  last `minutes`, at most 12, units desc then item_id; never a deal; ids no longer in the config are skipped by the client. */
+export interface TopItemsBody {
+  items: Array<{ item_id: string; units: number }>;
+}
+
 /** 02b §6.18. */
 export interface OrderContact {
   customer_name: string | null;
@@ -216,6 +241,8 @@ export interface SubmitOrderPayload {
   order_type: OrderType;
   table_id?: string;
   seating_id?: string;
+  /** ⚠️ 02b v1.0.42 DN-2 (DN-G2): a FREE table opened by this submit, in place of table_id + seating_id (online only) */
+  open_table?: { table_id: string; party_size: number };
   /** ⚠️ 02b v1.0.25 §3.2 step 2b (03c Q-TK-1): `print_slip` = Send · pay later (the token slip, 03c §3.11) */
   takeaway?: { customer_name?: string; phone?: string; print_slip?: boolean };
   /** 02b §6.1 (05 row Q-6): a takeaway addition to this order of the same day; it keeps that order's token */
@@ -227,6 +254,10 @@ export interface SubmitOrderPayload {
   lines: SubmitLine[];
   /** ⚠️ 02b v1.0.25 §6.1, §3.2 step 2b (R4; 02b-TK L-CLIENT-5 item 1): a takeaway's pickup time (hub ms) */
   pickup_at_ms?: number | null;
+  /** ⚠️ 02b v1.0.38 S6b: Hold on a round for an existing open dine-in / parking bill — on the bill, not to the kitchen */
+  hold?: true;
+  /** ⚠️ 02b v1.0.39 S6b-5 (05 v1.0.54 R5-1): an order of the open bill the tablet saw; absent = a new bill (explicit) */
+  bill_order_id?: string;
 }
 
 /** 02b §3.2 step 11 (hub submit-order.ts SubmitResult). */
@@ -237,6 +268,19 @@ export interface SubmitResult {
   lines: Array<{ order_item_id: string; eta_ms: number | null; from_stock: boolean; zone_served: boolean }>;
   /** ⚠️ 02b v1.0.25 §3.2 step 11 (03c Q-TK-3): the token slip's outcome; null (or absent on an older hub) without the flag */
   slip?: { printed: boolean; job_id: string | null; skipped: string | null } | null;
+  /**
+   * ⚠️ 05 v1.0.56 L1 (R5-54): the order's ready time as the hub stored it at accept — the token slip's, receipt's and
+   * kitchen ticket's time; absent on an older hub (then the latest group promise)
+   */
+  ready_at_ms?: number | null;
+  /** ⚠️ 02b v1.0.42 DN-2 step 11: dine-in → the seating joined or opened (absent on an older hub) */
+  seating_id?: string | null;
+}
+
+/** ⚠️ 05 v1.0.56 L1: the ready time the hub stored at accept (else, from an older hub, the latest group promise). */
+export function storedReadyOf(result: Pick<SubmitResult, 'groups' | 'ready_at_ms'>): number | null {
+  if (result.ready_at_ms !== undefined) return result.ready_at_ms;
+  return result.groups.length === 0 ? null : Math.max(...result.groups.map((g) => g.promise_ms));
 }
 
 /** 02b §6.14 draft: a SubmitOrder payload without ids; each line, option and deal choice has a temp `key`. */
@@ -244,6 +288,8 @@ export interface EtaDraft {
   order_type: OrderType;
   table_id?: string;
   seating_id?: string;
+  /** ⚠️ 02b v1.0.42 §6.14 (DN-G2, H-13): a FREE table's draft previews on that table */
+  open_table?: { table_id: string; party_size: number };
   takeaway?: SubmitOrderPayload['takeaway'];
   parking?: SubmitOrderPayload['parking'];
   order_note?: string;
@@ -288,7 +334,7 @@ export interface OrdersApi {
   removeItems(p: RemoveItemsPayload): Promise<HubResult<{ removed: Array<{ order_item_id: string; units: number }>; cancelled: boolean; comp_requests_closed: string[] }>>;
   setLineWeight(p: { order_item_id: string; quantity: number }): Promise<HubResult<{ line_total_minor: number }>>;
   /** queueable, as submitOrder */
-  markServed(p: MarkServedPayload, opts?: CommandOptions): Promise<HubResult<{ served: number; skipped: string[] }>>;
+  markServed(p: MarkServedPayload, opts?: CommandOptions): Promise<HubResult<MarkServedResult>>;
   releaseItems(p: { order_ids: string[]; released: string[]; expedite: string[] }): Promise<HubResult<{ alerts_closed: number }>>;
   boostOrder(p: { order_id: string }): Promise<HubResult<Record<string, never>>>;
   returnToKitchen(p: { order_item_id: string; return_order_item_id: string; mode: 'fix' | 'remake' }): Promise<HubResult<{ eta_ms: number; promise_ms: number }>>;
@@ -303,6 +349,8 @@ export interface OrdersApi {
   orderContact(order_id: string): Promise<HubResult<OrderContact>>;
   /** §6.18a (H3): a 404 that is not ORDER_NOT_FOUND = the route is not there yet → `{ kind: 'missing' }` */
   orderView(order_id: string): Promise<HubResult<OrderViewAnswer>>;
+  /** ⚠️ 02b v1.0.25 §6.18c; v1.0.42 DN-G8 / DN-B14: `GET /queries/top-items` (Quick add, rush mode) */
+  topItems?(q?: { order_type?: OrderType; minutes?: number }): Promise<HubResult<TopItemsBody>>;
 }
 
 // ------------------------------------------------------------------------------------------ catch-up part
@@ -366,6 +414,11 @@ export interface QueueEntry {
   /** of the hub's error `details` with that code, only the refused item / deal id the row names (review #165); never
    *  a name or another person's id */
   log_details?: { item_id?: string; deal_id?: string };
+  /**
+   * ⚠️ 02b v1.0.44 DN-B34: the entry_id this entry waits for (the chained held round's karahi round, device only). Sent
+   * only once that one is accepted (then cleared); that one gone with no accept → this one leaves unsent
+   */
+  depends_on?: string;
 }
 
 /** Q-1: the queue store (IndexedDB `pos-queue` now; SQLite with 01d 9b). No Capacitor import. */
@@ -389,6 +442,18 @@ export interface Draft {
   /** hub-clock ms */
   updated_at: number;
   held: boolean;
+  /**
+   * ⚠️ 02b v1.0.42 §8 DN-2 (02a v1.1.14 DN-G2): a cart started on a FREE table — keyed by `table_id`, no seating; only
+   * ever sent with `open_table` ("not booked until you send")
+   */
+  free_table?: true;
+  /** the guest count of a free-table draft */
+  party_size?: number;
+  /**
+   * ⚠️ 02b v1.0.42 §3.12 DN-2 ([H-1]): an `open_table` Send in flight — stored before the first send; resent with the same
+   * command_id and payload until the hub answers (never queued, never a second round)
+   */
+  inflight?: { command_id: string; payload: SubmitOrderPayload };
 }
 
 export interface DraftStore {

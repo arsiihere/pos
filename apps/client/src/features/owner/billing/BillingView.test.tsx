@@ -129,19 +129,21 @@ describe('[01a v2.7.1 §8.1 A-1 (6)] billing settings form', () => {
 
   it('[A-1 (6)] an edit changes only its field; the next save carries the new version', async () => {
     const calls = await render();
-    setValue(input('service_charge_bp.dine_in') as HTMLInputElement, '5');
+    setValue(input('service_charge_bp') as HTMLInputElement, '5');
     setValue(input('receipt.header_lines') as HTMLTextAreaElement, 'Welcome\nTo Arif');
     setValue(input('fiscal.environment') as HTMLSelectElement, 'production');
     await save();
     const [put] = writes(calls, 'PUT');
     const body = put?.body as typeof DOC & { expected_version: string };
     expect(body.expected_version).toBe('v1');
-    expect(body.service_charge_bp).toEqual({ dine_in: 500, takeaway: 0, parking: 0, delivery: 0 });
+    expect([body.service_charge_on, body.service_charge_bp]).toEqual([false, 500]); // ⚠️ 05 v1.0.50 S7: one switch + one rate
     expect(body.receipt.header_lines).toEqual(['Welcome', 'To Arif']);
     expect(body.fiscal.environment).toBe('production');
     expect(body.payment_modes).toEqual(DOC.payment_modes);
     expect(body.discount_reasons).toEqual(DOC.discount_reasons);
     expect(m.container.textContent).toContain(t('billing.saved'));
+    // ⚠️ 05 v1.0.60 QA7-28 (R7-28): a setting reaches the counters within a minute — the owner app says so after Save
+    expect(m.container.textContent).toContain('Reaches the counters within a minute');
     // the answer's version is the next expected_version
     setValue(input('max_discount_pct') as HTMLInputElement, '50');
     await save();
@@ -150,11 +152,11 @@ describe('[01a v2.7.1 §8.1 A-1 (6)] billing settings form', () => {
 
   it('[A-1 (3)] a value outside the A-1 (3) bounds is refused before sending', async () => {
     const calls = await render();
-    setValue(input('service_charge_bp.dine_in') as HTMLInputElement, '31');
+    setValue(input('service_charge_bp') as HTMLInputElement, '31');
     setValue(input('receipt.header_lines') as HTMLTextAreaElement, '1\n2\n3\n4\n5\n6\n7');
     await save();
     expect(writes(calls, 'PUT')).toEqual([]);
-    expect(fieldOf('service_charge_bp.dine_in')?.classList.contains('pos-field--error')).toBe(true);
+    expect(fieldOf('service_charge_bp')?.classList.contains('pos-field--error')).toBe(true);
     expect(fieldOf('receipt.header_lines')?.classList.contains('pos-field--error')).toBe(true);
   });
 
@@ -230,7 +232,9 @@ describe('[01a v2.7.1 §8.1] receipt preview (renderText)', () => {
     expect(lines.every((l) => l.length <= 48)).toBe(true);
     expect(lines.find((l) => l.includes('Arif Chatkhara'))?.startsWith(' ')).toBe(true); // centered
     expect(preview()).toContain('12 Mall Road');
-    expect(preview()).toContain('AC-0001');
+    expect(preview()).toContain('AC-S000001'); // ⚠️ 05 v1.0.67 SM-9: the hub's real number
+    // ⚠️ 05 v1.0.67 SM-9 (system map B10.4): the prefix field shows the first bill's real number
+    expect(m.container.textContent).toContain('The first bill prints as AC-S000001');
     expect(preview()).toContain('Thank you');
     await click(m.container.querySelector<HTMLButtonElement>('button[aria-label="' + t('billing.show.address') + '"]')!);
     expect(preview()).not.toContain('12 Mall Road');

@@ -45,6 +45,7 @@ const media = { phone: false };
 let scrolled: Element[] = [];
 beforeEach(() => {
   hold.until = null;
+  window.sessionStorage.clear(); // 05 v1.0.50 R3-35: a phone keeps its sign-in per tab — each test is a fresh tab
   scrolled = [];
   media.phone = false;
   Element.prototype.scrollIntoView = function (this: Element) {
@@ -509,10 +510,10 @@ describe('[01d v1.3.3 §3.13.2 rule 6] close returns', () => {
     expect(window.location.hash).toBe('#/tables/T4?seating_id=S4');
     await s.closeSheet();
     expect(window.location.hash).toBe('#/tables');
-    // a deep link, then the sheet's own action (Add items → OrderScreen), then back to the sheet from the map
+    // a deep link, then the sheet's own action (the Add slot → OrderScreen), then back to the sheet from the map
     await s.go('#/inbox');
     await s.tapRow('A-C4');
-    s.m.click(s.m.button('Add items'));
+    s.m.click(s.m.container.querySelector('[data-slot="add"] .dn-slot__main, button[data-slot="add"]')); // ⚠️ 02a v1.1.15 DN-22: the Add slot
     await flush(12);
     await wait(60);
     expect(window.location.hash).toBe('#/order/dine_in/S4');
@@ -621,7 +622,7 @@ describe('[01d v1.3.3 §3.13.7] where a return lands: a dine-in OrderScreen star
         expect(window.location.hash).toBe('#/tables');
         await s.go('#/tables/T5?seating_id=S5');
       }
-      s.m.click(s.m.button('Add items'));
+      s.m.click(s.m.container.querySelector('[data-slot="add"] .dn-slot__main, button[data-slot="add"]')); // ⚠️ 02a v1.1.15 DN-22: the Add slot
       await flush(12);
       await wait(60);
       expect(s.commands(mid)).toContain('/commands/open-table');

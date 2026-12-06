@@ -14,7 +14,7 @@ import { firesTick } from '../../src/engine-host/fires-tick';
 import { hostFlags, resetHostFlags } from '../../src/engine-host/host-flags';
 import { registerRestaurantBootSteps } from '../../src/sync/boot-steps';
 import { statementCounter } from '../helpers/statement-counter';
-import { createTestHub, seedDirectory, type TestHub } from '../helpers/test-hub';
+import { createTestHub, pairDevice, seedDirectory, type TestHub } from '../helpers/test-hub';
 import { draftOf, fakeSubmit, fakeTap, type FakeOrder } from './fakes';
 import { resetSlipReaders } from '../../src/engine-host/slip-readers';
 
@@ -65,6 +65,9 @@ describe('03a v1.2.10 §6.2a step 7: the priority transaction of fires_alerts', 
   };
   function kitchen(c: EngineConfig): void {
     append([anEngineConfigApplied({ payload: c as unknown as Record<string, unknown> }), aBusinessDayOpened()]);
+    // ⚠️ 03a v1.2.16 EQ1-7: a station with no screen and no printer is counter-only (its fired lines are done at once);
+    // these kitchens have a paired KDS on every station.
+    for (const st of c.stations) pairDevice(hub, { type: 'kds', stationId: st.station_id });
     hub.deps.db.prepare('UPDATE alert_flags SET dirty = 0').run();
   }
   const submit = (o: FakeOrder): PosEvent[] => fakeSubmit(hub.deps, { actor_id: WAITER, ...o });
@@ -129,8 +132,13 @@ describe('03a v1.2.10 §6.2a step 7: the priority transaction of fires_alerts', 
   });
 
   it('[03a #173] one pass with a slip and a priority crossing for one table: SlipWarned first, LinePrioritized in the last transaction, the slip with the estimate before priority; a throw in the slip transaction does not stop it', async () => {
-    kitchen(config({ S1: { capacity: 8 } }, { slip_threshold_ms: MIN }));
+    // ⚠️ 03a v1.2.17 L-1: the slip is measured from P; padding 0 here (P = T) keeps the slip in this pass
+    kitchen(config({ S1: { capacity: 8 } }, { slip_threshold_ms: MIN, promise_padding_dine_in_ms: 0 }));
     oneLate({ mode: 'sync' });
+    // ⚠️ 03a v1.2.16 EQ1-1: only a fired line slips; a sync sibling F at the same table is fired and nobody taps Start.
+    submit({ order_id: 'O3', order: { table_key: 'dine_in:T12' }, lines: [{ order_item_id: 'F', item: { cook_time_ms: 10 * MIN, serve_mode: 'sync' } }] });
+    const now = hub.clock.branchNow();
+    append([aFireDispatched({ stream_id: 'S1', payload: { station_id: 'S1', order_item_ids: ['F'], load_id: null, due_at: now, reason: 'scheduled' } })]);
     const at = hub.clock.branchNow() + 3 * MIN;
     const before = getAlertIntents(engine(), at);
     expect(before.slips).toHaveLength(1);
@@ -148,6 +156,8 @@ describe('03a v1.2.10 §6.2a step 7: the priority transaction of fires_alerts', 
     // Isolation (01d): a throw in fires_alerts' intents rolls back only that transaction.
     hub.published.length = 0;
     submit({ order_id: 'O2', order: { table_key: 'dine_in:T7', table_id: 'T7' }, lines: [{ order_item_id: 'B', item: { cook_time_ms: 10 * MIN, serve_mode: 'sync', max_delay_ms: MIN } }] });
+    submit({ order_id: 'O4', order: { table_key: 'dine_in:T7', table_id: 'T7' }, lines: [{ order_item_id: 'G', item: { cook_time_ms: 10 * MIN, serve_mode: 'sync' } }] });
+    append([aFireDispatched({ stream_id: 'S1', payload: { station_id: 'S1', order_item_ids: ['G'], load_id: null, due_at: hub.clock.branchNow(), reason: 'scheduled' } })]);
     vi.spyOn(firesAlertsTick, 'intents').mockImplementation(() => {
       throw new Error('slip transaction failed');
     });

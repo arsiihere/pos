@@ -9,13 +9,12 @@ import { createAnswerSender } from '../alerts/answer';
 import { AnswerSheet, NoticeSheet, type Toast } from '../alerts/AnswerSheet';
 import { Banners } from '../alerts/Banner';
 import { BindingHeader } from '../alerts/BindingHeader';
-import { billQuery } from '../billing/api';
 import { BillScreen, billRefOfSearch } from '../billing/BillScreen';
-import { OpenBills } from '../billing/OpenBills';
-import { ShiftScreen } from '../billing/ShiftScreen';
-import { ReportsScreen } from '../billing/ReportsScreen';
-import { DayCloseScreen } from '../billing/DayCloseScreen';
+import { ShiftRoute } from '../desk/shift/ShiftRoute';
+import { ManagerRoute } from '../desk/manager/ManagerRoute';
+import { PhoneRoute } from '../desk/devices/PhoneRoute';
 import { Inbox } from '../alerts/Inbox';
+import { DeskAlertStrip, deskStripRows, deskToPay, InStrip, requestCount, subscribeDeskToPay } from '../alerts/DeskStrip';
 import { setDiscountReasonLabels, timeText } from '../alerts/labels';
 import { Receipts } from '../alerts/Receipts';
 import { RequestsToAnswer, requestViews, type RequestRow, type RequestView } from '../alerts/RequestsToAnswer';
@@ -37,6 +36,7 @@ import { IdleLock } from './orders/lock/IdleLock';
 import { letLeavePass } from './orders/order-screen/leave-pass';
 import { NewOrderSheet } from './orders/new-order/NewOrderSheet';
 import { QueuedSentCard } from './orders/queue/QueuedSentCard';
+import { QueuedPaidNotice } from './orders/queue/QueuedPaidNotice';
 import { createEnqueue } from './orders/queue/enqueue';
 import { createShellHooks } from './orders/queue/shell-hooks';
 import { createShellConfig, type BranchConfigReply } from './shell/config';
@@ -45,7 +45,7 @@ import { createRushSlot } from './shell/rush-slot';
 import { createBarSlot } from './shell/bar-slot';
 import { createInputActivity } from './shell/input-activity';
 import { readOwnShift, shiftEvent, type OwnShift } from './shell/own-shift';
-import { ShellBanners } from './shell/ShellBanners';
+import { asksForShift, ShellBanners, showsShiftBanner } from './shell/ShellBanners';
 import { createDayWatch } from './orders/order-screen/day-open';
 import { startDayMode } from './orders/order-screen/DayNotStarted';
 import { money } from './orders/money';
@@ -55,19 +55,20 @@ import { signInSummary } from './shell/signin-summary';
 import { createPermissions } from './shell/permissions';
 import { pendingVoidsOf } from '../voids/pending';
 import { PHONE_QUERY, PORTRAIT_QUERY } from './shell/layout';
-import { ManagerScreen } from './shell/ManagerScreen';
-import { fallbackScreens, homeOf, landingOf, rememberTab, screenOfPath, tabsOf, visibleScreens } from './shell/screens';
+import { StartDayButton } from './orders/order-screen/DayNotStarted';
+import { fallbackScreens, fillsContext, homeOf, landingOf, rememberTab, screenOfPath, tabsOf, visibleScreens } from './shell/screens';
 import { consumeFocus, matchStaffRoute, routePath, withoutFocus } from './shell/routes';
 import { isSlotRoute, RouteSlot } from './shell/slots';
 import { NotAllowed } from './shell/NotAllowed';
 import { createToastBus, ToastView } from './shell/toast';
 import { createTablesApi } from './tables/api';
 import { HandoverLayer } from './tables/cards/HandoverLayer';
-import { floorHref, floorOf } from './tables/map/filters';
+import { floorHref, floorOf, routeFloor } from './tables/map/filters';
 import { sharedMapStore } from './tables/map/map-store';
 import { PairAgain } from './tables/PairAgain';
 import { createLocalFlags } from './tables/local-flags';
 import { MeTab, PhoneTabs, type PhoneTab } from './tables/PhoneTabs';
+import { WaiterReady, readySub } from './tables/waiter/WaiterReady';
 import type { ScreenKey } from '@pos/domain';
 import { TopBar } from './tables/TopBar';
 import { createPrintSkipDismiss } from '../alerts/labels-03b';
@@ -83,6 +84,10 @@ import { PrintSkipContext, type PrintSkipCtx } from '../alerts/ui';
 import { passLiveOf } from '../pass/live';
 import { deviceContextOf, nativeBridge, needsAppUpdate, readStaffBuild, revokeNotice, staffBuildAction, type NativeBridge, type NativeState, type RevokeNoticeKey } from '../native/bridge';
 import { DeviceHealth } from '../native/DeviceHealth';
+import { DeskRoute, useDeskCount } from '../desk/DeskRoute';
+import { dt } from '../desk/i18n';
+import type { BillingTransport } from '../billing/api';
+import './qa5-sizes';
 
 // 01d task 41: the hub-served staff entry /staff/ (spec §8.1; hand-off PROMPT "Staff entry shell"). Maroon 80 px
 // top bar: brand block (mark, branch, device; the third line is the B05 slot, task 42), the segmented nav
@@ -103,6 +108,8 @@ import { DeviceHealth } from '../native/DeviceHealth';
 // catch-up business day; 05 §6.16 own shift, 404 = none). Leaving the order screen holds its unsent cart (C1-5).
 
 const TICK_MS = 15_000;
+/** ⚠️ 05 v1.0.62 QA9-5: how often a screen re-reads the hub's clock besides every reconnect */
+const HUB_TIME_RESYNC_MS = 5 * 60_000;
 /** 05b M-13: the staff-build check besides every socket (re)connect */
 const STAFF_BUILD_CHECK_MS = 600_000;
 /** 05b M-18: the red bar after the alert service has been disconnected this long */
@@ -121,6 +128,22 @@ const SIGN_OUT_RELOAD_WAIT_MS = 3_000;
 const NATIVE_CONTEXT_KEY = 'pos-native-context';
 /** 05b N-9: the page's token was offered to native through /pair once in this tab */
 const NATIVE_OFFERED_KEY = 'pos-native-offered';
+/**
+ * ⚠️ 05 v1.0.50 QD-13 (R3-35, lead ruling 2026-11-30): a phone device keeps its staff sign-in (the /auth/pin answer,
+ * its session token) in sessionStorage — this tab only, gone when the tab closes — as the admin pages keep theirs
+ * (00 hub spec M79), so a reload does not sign the manager out. Never on a kiosk or tablet (shared devices). A page
+ * load checks it with the hub's session read before the signed-in shell shows; sign out, Switch user, an expired or
+ * revoked session (any SESSION_* answer) clear it. The hub's session expiry is unchanged.
+ */
+const KEPT_SESSION_KEY = 'pos-staff-session';
+function keptSession(): SignedIn | null {
+  try {
+    const v = JSON.parse(storageGet('session', KEPT_SESSION_KEY) ?? 'null') as Partial<SignedIn> | null;
+    return v !== null && typeof v.session_token === 'string' && typeof v.staff_id === 'string' && typeof v.display_name === 'string' && typeof v.session_id === 'string' && Array.isArray(v.role_ids) && typeof v.idle_ttl_ms === 'number' ? (v as SignedIn) : null;
+  } catch {
+    return null;
+  }
+}
 
 function storageGet(kind: 'local' | 'session', key: string): string | null {
   try {
@@ -210,10 +233,13 @@ export interface StaffAppProps {
   reload?: () => void;
 }
 
+/** ⚠️ 05 v1.0.55 QA5-13 (R5-13): the phone screens no floating alert card ever covers */
+export const PHONE_NO_FLOAT: ReadonlySet<string> = new Set(['/requests', '/approve', '/to-verify', '/inbox', '/day-close', '/trail', '/days', '/reports', '/manager', '/shift', '/bills', '/bill', '/audit', '/devices', '/test-alert']);
+
 export function StaffApp(props: StaffAppProps | { device?: undefined; utcOffsetMs?: number }) {
   const route = useHashRoute();
   if (route === DISPLAY_ROUTE) {
-    return <CustomerDisplay utcOffsetMs={props.device === undefined ? props.utcOffsetMs ?? 0 : props.meta.utcOffsetMs} />;
+    return <CustomerDisplay />;
   }
   return props.device === undefined ? null : <StaffSession {...props} />;
 }
@@ -273,6 +299,11 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   const summaryShown = useRef(false);
 
   const api = useMemo(() => createStaffApi({ device, meta, fetch: hubFetch, onSignedOut: () => signOutRef.current() }), [device, meta, hubFetch]);
+  // ⚠️ 05 v1.0.50 QD-13 (R3-35): a phone keeps its sign-in for this tab; the kept one is checked before it is shown
+  const keepSession = device.type === 'phone';
+  const lastSignIn = useRef<SignedIn | null>(null);
+  const [restoring, setRestoring] = useState(() => keepSession && keptSession() !== null);
+  const restoreStarted = useRef(false);
   // 02 shell services (W0.6)
   const liveBus = useMemo(() => createLiveBus(), []);
   // 03b W0.6 IR-17 / IR-17b: the page's one Pass live, made before the socket opens so it sees the first catch-up;
@@ -412,8 +443,38 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   useEffect(() => {
     setNow(clock.nowMs());
     const timer = setInterval(() => setNow(clock.nowMs()), TICK_MS);
-    return () => clearInterval(timer);
+    // ⚠️ 05 v1.0.58 QA6 NIT ("header clock one minute off from banner times"): the shell's clock also turns on each
+    // minute boundary of the hub clock (it lagged up to 15 s behind a banner stamped now)
+    let edge: ReturnType<typeof setTimeout>;
+    const atMinute = () => {
+      edge = setTimeout(() => {
+        setNow(clock.nowMs());
+        atMinute();
+      }, 60_000 - (clock.nowMs() % 60_000) + 50);
+    };
+    atMinute();
+    return () => {
+      clearInterval(timer);
+      clearTimeout(edge);
+    };
   }, [clock]);
+  // ⚠️ 05 v1.0.62 QA9-5 (R9-5, ruling "one clock: every stamp and every screen use the hub's clock"): the page's clock is
+  // re-read from the hub on every (re)connect — a hub restart, a socket drop — and every HUB_TIME_RESYNC_MS, so a
+  // screen never keeps the base it had at sign-in while the hub's records are stamped by a moved hub clock
+  useEffect(() => {
+    if (!up) return;
+    let live = true;
+    const sync = () =>
+      void apiRef.current.hubTime().then((time) => {
+        if (live && time.ok && time.data !== null) setClock(createHubClock(time.data));
+      });
+    sync();
+    const timer = setInterval(sync, HUB_TIME_RESYNC_MS);
+    return () => {
+      live = false;
+      clearInterval(timer);
+    };
+  }, [up]);
   const offset = clock.utcOffsetMs;
   const clockRef = useRef(clock);
   clockRef.current = clock;
@@ -484,6 +545,13 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     if (me === null) return;
     void loadRequests();
   }, [me, requestKey, up, loadRequests]);
+  // ⚠️ 05 v1.0.58 QA6-19 (R6-19): the count never lags — a request raised or answered where this device gets no frame
+  // (another person's request, a withdrawal) is caught by a re-read every 10 s
+  useEffect(() => {
+    if (me === null) return;
+    const id = setInterval(() => void loadRequests(), 10_000);
+    return () => clearInterval(id);
+  }, [me, loadRequests]);
 
   // re-read the inbox when the hub is back (a reconnect after a drop, or after a failed read)
   const wasDown = useRef(false);
@@ -566,6 +634,8 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   );
 
   const signedIn = async (who: SignedIn) => {
+    lastSignIn.current = who;
+    if (keepSession) storageSet('session', KEPT_SESSION_KEY, JSON.stringify(who));
     sessionGen.current += 1;
     setSwitching(false);
     closedSeen.current.clear();
@@ -619,6 +689,8 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
 
   const signOut = useCallback(
     (callHub: boolean) => {
+      storageSet('session', KEPT_SESSION_KEY, null); // ⚠️ 05 v1.0.50 R3-35: a sign-out (or the hub's) forgets the kept sign-in
+      lastSignIn.current = null;
       sessionGen.current += 1;
       closedSeen.current.clear();
       seenSent.current.clear();
@@ -661,6 +733,23 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     if (meRef.current !== null) setEndedByHub(true);
     signOut(false);
   };
+  // ⚠️ 05 v1.0.50 QD-13 (R3-35): a page load on a phone with a kept sign-in — the hub's session read confirms it
+  // (then the sign-in runs as usual) or refuses it (the sign-in screen, the kept one cleared)
+  useEffect(() => {
+    if (!restoring || restoreStarted.current) return;
+    restoreStarted.current = true;
+    const kept = keptSession();
+    if (kept === null) return setRestoring(false);
+    api.restore({ token: kept.session_token, staffId: kept.staff_id });
+    void api.session().then((info) => {
+      if (info.ok) void signedIn(kept).finally(() => setRestoring(false));
+      else {
+        storageSet('session', KEPT_SESSION_KEY, null);
+        api.drop();
+        setRestoring(false);
+      }
+    });
+  });
   // the pairing keys go (the command queue and the drafts stay), the session and the socket end, PairAgain shows
   // review #193: a ref, not the state — a queue revoke and a socket 4403 in the same tick wipe once
   const unpairedRef = useRef(false);
@@ -962,7 +1051,10 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
 
   const held = useMemo(() => new Map(snap.rows.map((r) => [r.alert_id, r])), [snap.rows]);
   const views = useMemo(() => requestViews(requests, held, closes), [requests, held, closes]);
-  const answerable = views.filter((v) => v.can_answer && v.state === 'open').length;
+  // ⚠️ 05 v1.0.55 QA5-12 (R5-47): the bell counts open manager requests only (never a kitchen alert)
+  // ⚠️ 05 v1.0.58 QA6-19 (R6-19): the bell and the desk strip show the SAME number (`requestCount`)
+  const answerable = requestCount({ views, rows: snap.rows });
+  const deskPay = useSyncExternalStore(subscribeDeskToPay, deskToPay);
 
   const allowed = me?.allowed ?? new Set<string>();
   // AD-T41-10 (review fix): from the hub's own list, never from a permission name
@@ -987,12 +1079,23 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   const devicesApi = useMemo(() => createDevicesApi(api), [api]);
   // 05 §8 Cashier screen (task 34, R5): the open-bills list with take-payment, kiosk and tablet
   const showBills = has('cashier') && allowed.has('take-payment');
+  // ⚠️ 02b v1.0.37 SH-1 (owner 2026-11-29 DESK-UI): the Cash desk tab carries the bills waiting, read on every tab
+  // ⚠️ 05 v1.0.65 QA10-5 (R10-5; lead ruling "Phone = desk"): the to-pay list — THE input of the one Ready-to-serve rule
+  // (alerts/DeskStrip `readyToServe`) — is read on EVERY device of a person who may take payment (the manager's phone
+  // too), not only on a kiosk with a Cash desk; the desk strip, the inbox and the phone's inbox all filter by it.
+  const readyRule = allowed.has('take-payment');
+  // ⚠️ 05 v1.0.65 QA10-15: the inbox's Answer only on requests this person may answer
+  const answerableIds = useMemo(() => new Set(views.filter((v) => v.can_answer).map((v) => v.alert_id)), [views]);
+  const deskCount = useDeskCount({ enabled: showBills || readyRule, transport: api as unknown as BillingTransport, live: liveBus, nowMs: clock.nowMs });
+  const tabsCounted = useMemo(() => tabs.map((tab) => (tab.key === 'cashier' ? { ...tab, count: showBills ? deskCount : null } : tab)), [tabs, deskCount, showBills]);
   // 05 §8 Shift (task 39, R5): My shift with manage-own-shift granted outright (the hub's registry grant), every device
   const showShift = allowed.has('manage-own-shift');
   // 05 §8 Reports (task 42, R5): X and the Z list with view-reports, kiosk and tablet (frames at 1920 and 1280)
   const showReports = has('manager') && allowed.has('view-reports');
   // 05 §8 Day close (task 41, R5): close-business-day, kiosk and tablet (frames at 1920 and 1280)
   const showDayClose = has('manager') && allowed.has('close-business-day');
+  // ⚠️ 05 v1.0.43 DU-23 (owner 2026-11-29 DESK-UI): To verify for the manager holders of §3.14 (05 v1.0.41 DB-4)
+  const showVerify = has('manager') && allowed.has('close-shift-for-others');
   // BUG-18 (05a §3.6 O-16): the routes of a permission-gated screen; once the session read answered, one the person may
   // not use on this device shows Not allowed (never an empty Pass, a skeleton or the inbox in its place)
   const gated: Record<string, boolean> = {
@@ -1001,6 +1104,10 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     '/manager': has('manager'),
     '/reports': showReports,
     '/day-close': showDayClose,
+    // ⚠️ 05 v1.0.43 DU-22, DU-23: Closed days and Money trail with view-reports (DB-15); To verify (DB-4)
+    '/days': showReports,
+    '/trail': showReports,
+    '/to-verify': showVerify,
     '/audit': showAudit,
     '/devices': showDevices,
     '/test-alert': showTest,
@@ -1099,6 +1206,8 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     if (path === '/shift') return showShift ? rec.from : null;
     if (path === '/reports') return showReports ? rec.from : null;
     if (path === '/day-close') return showDayClose ? rec.from : null;
+    if (path === '/days' || path === '/trail') return showReports ? rec.from : null;
+    if (path === '/to-verify') return showVerify ? rec.from : null;
     if (path === '/requests') return showRequests ? rec.from : null;
     if (path === '/test-alert') return showTest ? rec.from : null;
     if (/^\/receipts\/[^/]+$/.test(path)) return showTest ? rec.from : null;
@@ -1129,7 +1238,10 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     });
   };
   /** §3.13.2 rule 6: TableSheet / OrderView closed by the person (its close button, Escape on TableSheet). */
-  const closeRouteSheet = (fallback: string) => {
+  const closeRouteSheet = (to: string) => {
+    // ⚠️ 02a-DINE DN-1 (lane U1a): the table sheet closes to the floor its route carries (`&floor=`)
+    const floor = to === '/tables' ? routeFloor(routeNow) : undefined;
+    const fallback = floor === undefined ? to : floorHref(floor);
     const rec = back;
     if (rec === null || routeNow !== rec.to) return navigate(fallback); // a sheet opened normally: today's close
     setBack(null);
@@ -1191,12 +1303,33 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   // --------------------------------------------------------------------------------------------- routes
   // 01d v1.3 §3.13.5 (m11): the raw checks below take no `focus`; compare the path, so a stray query never unmatches them
   const path = routePath(route);
+  // ⚠️ 05 v1.0.47 QA-28 (F36): a sheet whose request closed while open (withdrawn, answered elsewhere) closes when the
+  // person moves to another screen; an open request's sheet stays (the tap rule may open it over a new route)
+  const sheetClosed = sheetRow !== null && sheetRow.state === 'closed';
+  const sheetClosedRef = useRef(sheetClosed);
+  sheetClosedRef.current = sheetClosed;
+  const pathSeen = useRef(path);
+  useEffect(() => {
+    if (pathSeen.current === path) return;
+    pathSeen.current = path;
+    if (sheetClosedRef.current) setOpened(null);
+  }, [path]);
   const shiftQueryId = path === '/shift' ? new URLSearchParams(route.split('?')[1] ?? '').get('shift_id') || null : null;
   const receiptsMatch = /^\/receipts\/([^/]+)$/.exec(path);
   const staffRoute = matchStaffRoute(route, device.type);
+  // ⚠️ 02a-DINE DN-G1 client half (lane U1a; CHANGES O-1): a profile whose only screen is Dine in hides the tab bar
+  // (the context slot names the screen, filled by the Dine in floor); other profiles keep the brand block
+  const dineOnlyProfile = me !== null && profileScreens.length === 1 && profileScreens[0] === 'dine_in';
+  const oneScreenDine = dineOnlyProfile && !phone;
+  const dineFloor = me !== null && !phone && (staffRoute.name === 'tables' || staffRoute.name === 'table');
+  // ⚠️ 02a v1.1.14 §8 (DN-7, frame OrderNew): the dine-in order screen names its table in the bar, with "‹ Floor"
+  const dineOrder = me !== null && !phone && staffRoute.name === 'order' && staffRoute.order_type === 'dine_in';
   let page: ReactNode;
   if (unpaired) {
     page = <PairAgain wipe={wipe} {...(goToPair === undefined ? {} : { go: goToPair })} />;
+  } else if (me === null && restoring) {
+    // ⚠️ 05 v1.0.50 QD-13 (R3-35): the kept sign-in is being checked — neither the shell nor the PIN yet
+    page = <main className="body body--signin" aria-busy="true" />;
   } else if (me === null) {
     // ⚠️ 01d v1.3.9 §8.1 (owner 2026-11-28 QA-R2, UX): the signed-out sign-in screen shows NO alerts (was F01's lock
     // panel: up to 3 lock lines, urgent first); alert-mode frames still arrive (sounds, §8.3)
@@ -1221,7 +1354,15 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     );
   } else if (switching) {
     // 02b-TK TK-SH02 Switch user: the route's screen goes (its unsent takeaway is held, C1-5); the PIN takes over
-    page = <SignIn api={api} phone={phone} lockPanel={null} hooks={shellHooks} hubNowMs={() => clockRef.current.nowMs()} onUnpaired={onUnpaired} onSignedIn={(who) => void signedIn(who)} onBack={() => setSwitching(false)} />;
+    page = (
+      <SignIn api={api} phone={phone} lockPanel={null} hooks={shellHooks} hubNowMs={() => clockRef.current.nowMs()} onUnpaired={onUnpaired} onSignedIn={(who) => void signedIn(who)}
+        onBack={() => {
+          // ⚠️ 05 v1.0.50 R3-35: Switch user cancelled — the same person goes on, kept again
+          if (keepSession && lastSignIn.current !== null) storageSet('session', KEPT_SESSION_KEY, JSON.stringify(lastSignIn.current));
+          setSwitching(false);
+        }}
+      />
+    );
   } else if (me.permissions !== null && (gated[path] === false || (receiptsMatch !== null && !showTest))) {
     page = <NotAllowed onHome={() => navigate(homeOf(screens))} />;
   } else if (staffRoute.name === 'me') {
@@ -1231,9 +1372,23 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
       </MeTab>
     );
   } else if (isSlotRoute(staffRoute)) {
-    page = <RouteSlot route={staffRoute} alertRows={snap.rows} onNewOrder={() => setNewOrder(true)} />;
+    // ⚠️ 05a v1.0.12 OT-1 (02a-DINE U2): a dine-in-only profile has no New order (takeaway / parking) anywhere
+    page = <RouteSlot route={staffRoute} alertRows={snap.rows} {...(dineOnlyProfile ? {} : { onNewOrder: () => setNewOrder(true) })} />;
   } else if (path === '/manager' && has('manager')) {
-    page = <ManagerScreen permissions={permissions} day={dayOpen} onNavigate={navigate} />;
+    // ⚠️ 05 v1.0.43 DU-21 (owner 2026-11-29 DESK-UI): Manager tools — KPIs, tools, requests, End of day
+    page = (
+      <ManagerRoute
+        screen="home"
+        onNavigate={navigate}
+        dayOpen={dayOpen === 'open' ? 'open' : dayOpen === 'closed' ? 'closed' : 'unknown'}
+        requests={views}
+        can={{ today: showReports, trail: showReports, shifts: showDayClose, days: showReports, verify: showVerify, audit: showAudit, devices: showDevices, test: showTest, close: showDayClose }}
+        {...(allowed.has('close-business-day') ? { startDay: <StartDayButton className="tk-btn tk-btn--lg dk-u3-zonebtn" /> } : {})}
+        // ⚠️ 05 v1.0.47 QA-28 (F25): "approve on your own phone — this kiosk is shared" only on a shared (everyone) device
+        shared={deviceView?.access === 'everyone'}
+        answerPath={phone ? '/approve' : '/requests'}
+      />
+    );
   } else if (path === '/audit' && showAudit) {
     page = <AuditLog />;
   } else if (path === '/devices' && showDevices) {
@@ -1245,18 +1400,39 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     // ⚠️ 02b v1.0.30 QK-9: #/shift?back=/takeaway (the banner's Open your shift) returns there once the shift is open
     const back = new URLSearchParams(route.split('?')[1] ?? '').get('back');
     const backTo = back !== null && /^\/[a-z0-9/_-]*$/i.test(back) ? back : null;
-    page = <ShiftScreen key={route} {...(shiftQueryId === null ? {} : { shiftId: shiftQueryId })} {...(backTo === null ? {} : { back: backTo })} />;
+    // ⚠️ 05 v1.0.43 DU-20 (owner 2026-11-29 DESK-UI): my open shift is counted on the redrawn screens (ShiftRoute)
+    page = <ShiftRoute key={route} {...(shiftQueryId === null ? {} : { shiftId: shiftQueryId })} {...(backTo === null ? {} : { back: backTo })} />;
   } else if (path === '/day-close' && showDayClose) {
+    // ⚠️ 05 v1.0.43 DU-24 (owner 2026-11-29 DESK-UI): Close the day — every blocker at once, type CLOSE
     page = (
-      <DayCloseScreen
+      <ManagerRoute
+        screen="day-close"
         onNavigate={navigate}
+        // ⚠️ 05 v1.0.50 QD-13 (R3-25): the header follows the day's state on every Manager tools screen
+        dayOpen={dayOpen === 'open' ? 'open' : dayOpen === 'closed' ? 'closed' : 'unknown'}
         exits={{ closeShift: allowed.has('close-shift-for-others'), ownShift: showShift, bill: showBills, requests: showRequests, reports: showReports }}
       />
     );
   } else if (path === '/reports' && showReports) {
-    page = <ReportsScreen />;
+    // ⚠️ 05 v1.0.43 DU-22: Today so far (was X); Closed days (was Z) at #/days
+    page = <ManagerRoute screen="today" onNavigate={navigate} dayOpen={dayOpen === 'open' ? 'open' : dayOpen === 'closed' ? 'closed' : 'unknown'} />;
+  } else if (path === '/days' && showReports) {
+    page = <ManagerRoute screen="days" onNavigate={navigate} dayOpen={dayOpen === 'open' ? 'open' : dayOpen === 'closed' ? 'closed' : 'unknown'} />;
+  } else if (path === '/trail' && showReports) {
+    // ⚠️ 05 v1.0.43 DU-23: Money trail; To verify
+    page = <ManagerRoute screen="trail" onNavigate={navigate} dayOpen={dayOpen === 'open' ? 'open' : dayOpen === 'closed' ? 'closed' : 'unknown'} />;
+  } else if (path === '/to-verify' && showVerify) {
+    // ⚠️ 05 v1.0.43 DU-25 (lane U4, frame PhoneToVerify): on a phone, To verify as cards
+    page = phone ? <PhoneRoute screen="verify" rows={views} sender={sender} link={conn} meName={me.name} inboxCount={snap.unseen} onNavigate={navigate} /> : <ManagerRoute screen="verify" onNavigate={navigate} />;
+  } else if (path === '/ready' && device.type === 'phone') {
+    // ⚠️ 01d v1.3.25 DN-16 (b) (frames WaiterReady, WaiterEmpty): a phone's Food ready — the store's open ready_to_serve rows
+    page = <WaiterReady rows={snap.rows} />;
+  } else if (path === '/approve') {
+    // ⚠️ 05 v1.0.43 DU-25 (lane U4, frames PhoneApprove*): the 01d request answer screen on the approver's own phone
+    page = <PhoneRoute screen="approve" rows={views} sender={sender} link={conn} meName={me.name} inboxCount={snap.unseen} onNavigate={navigate} />;
   } else if (path === '/bills' && showBills) {
-    page = <OpenBills onOpen={(ref) => navigate(`/bill?${billQuery(ref)}`)} />;
+    // ⚠️ 05 v1.0.43 DU-1 (owner 2026-11-29 DESK-UI): the Cash desk — rail · bill · pay on one screen
+    page = <DeskRoute dayOpen={dayOpen === 'open' ? true : dayOpen === 'closed' ? false : null} onTool={() => navigate('/shift?back=/bills')} />;
   } else if (path === '/bill' && showBills && billRefOfSearch(route.split('?')[1] ?? '') !== null) {
     // 05 §8 Bill screen (task 35): #/bill?bill_id=…|seating_id=…|order_id=…
     page = <BillScreen key={route} billRef={billRefOfSearch(route.split('?')[1] ?? '')!} onBack={() => navigate('/bills')} />;
@@ -1292,6 +1468,8 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
         onOpen={tap}
         hasMore={cursor !== null}
         onMore={() => void loadInbox(cursor)}
+        answerable={answerableIds}
+        toPay={readyRule ? deskPay : undefined} // ⚠️ QA8-13 → ⚠️ 05 v1.0.65 QA10-5: every device of a take-payment holder (the phone too)
       />
     );
   }
@@ -1343,8 +1521,10 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   const mapNow = useSyncExternalStore(mapStore.subscribe, mapStore.current);
   const lastFloor = useRef<string | null>(null);
   if (route.startsWith('/tables') && !route.startsWith('/tables/')) lastFloor.current = floorOf(route);
+  // ⚠️ 02a-DINE DN-1 (lane U1a): the Dine in floor draws its own floor bar (All floors + the floors) under the top
+  // bar; the bar's floor control stays for the other table routes only (none today)
   const floors =
-    me !== null && !phone && (staffRoute.name === 'tables' || staffRoute.name === 'table')
+    me !== null && !phone && !dineFloor && (staffRoute.name === 'tables' || staffRoute.name === 'table')
       ? {
           choices: (mapNow?.floors ?? []).filter((f) => !f.archived).map((f) => ({ floor_id: f.floor_id, name: f.name ?? '', count: f.zones.reduce((n, z) => n + z.tables.length, 0) })),
           selected: lastFloor.current,
@@ -1400,13 +1580,27 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   const shiftSub =
     ownShift?.kind === 'open'
       ? fill(t('shell.me.shift_open'), { time: timeText(ownShift.opened_at, offset), money: money(ownShift.float_minor) })
-      : ownShift?.kind === 'none'
+      : ownShift?.kind === 'none' && asksForShift(me?.permissions?.['take-payment']) // ⚠️ 05 v1.0.48 QB-11 (R2-31)
         ? t('shell.shift.closed')
         : null;
-  const phoneTitle = currentTab === 'me' ? t('tabs.me') : currentTab !== null ? t(`alerts.screen.${currentTab}`) : path === '/requests' && showRequests ? t('alerts.nav.requests') : t('alerts.nav.inbox');
-  const banners =
-    // ⚠️ 01d v1.3.11 §8.1 B01 (QA-R4 UX-8): none while the Switch user name tiles are open (never over the names)
-    me !== null && opened === null && !switching ? (
+  const phoneTitle = currentTab === 'me' ? t('tabs.me') : currentTab !== null ? t(`alerts.screen.${currentTab}`) : path === '/ready' && device.type === 'phone' ? t('ph.title') : path === '/requests' && showRequests ? t('alerts.nav.requests') : t('alerts.nav.inbox');
+  // ⚠️ 05 v1.0.51 QE-1 (R3-16): on the cashier desk (not the phone) the alerts never float: a strip at the top of the
+  // rail counts the open unseen ones and opens them in a sheet; the "No one can approve" line reads in it too
+  const deskStrip = !phone && path === '/bills' && me !== null && !switching;
+  // ⚠️ 05 v1.0.52 QA4-11 (R4-11): the strip's number is the open requests only (DeskStrip `stripCountRows`); an answered
+  // request's notice (`request_result`) is not even listed — approvals make the number go down, never up
+  // ⚠️ 05 v1.0.59 QA7-14 (R7-14): every open request (seen or not) — the number is this list's; a Ready card only while
+  // its bill is still to pay on the desk
+  const stripRows = deskStrip ? deskStripRows(snap.rows, deskPay) : [];
+  const banners = deskStrip ? (
+    <DeskAlertStrip rows={stripRows} nowMs={nowMs} noApprover={noApprover} onOpen={(r) => tap(r, 'banner')} />
+  ) : // ⚠️ 01d v1.3.11 §8.1 B01 (QA-R4 UX-8): none while the Switch user name tiles are open (never over the names)
+    // ⚠️ 05 v1.0.52 QA4-19 (R4-19): on a phone no card floats over its LISTS (requests / FYI, approve, to verify, inbox):
+    // those screens list every alert themselves (it still sounds); a waiter's call cards elsewhere stay (01d)
+    // ⚠️ 05 v1.0.55 QA5-13 (R5-13, R4-19): no floating card over ANY phone screen of the manager's / money side — day
+    // close, the trail, Today so far, the lists, My shift, the bills — those screens list or count every alert
+    // themselves (it still sounds, the badge counts it); a waiter's call cards on the table / order screens stay (01d)
+    me !== null && opened === null && !switching && !((phone || device.type === 'phone') && PHONE_NO_FLOAT.has(path)) ? (
       <Banners banners={freshBanners} nowMs={nowMs} lockOnly={false} variant={phone ? 'phone' : portrait ? 'wide' : 'side'} counterScreens={profileScreens} onOpen={(r) => tap(r, 'banner')} onOpenInbox={() => navigate('/inbox')} />
     ) : null;
   const body = (
@@ -1429,15 +1623,19 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
         live={live}
         clock={timeText(nowMs, offset)}
         person={me === null ? null : { name: me.name }}
-        requests={showRequests ? answerable : null}
+        requests={showRequests ? answerable : null} // QA6-19: the same number as the strip (the bell only for a person who answers)
         inbox={snap.unseen}
-        tabs={tabs}
+        tabs={oneScreenDine ? [] : tabsCounted}
         currentTab={currentTab}
         shift={showShift}
-        context={me !== null && !switching && takeawayRoute ? ctxValue : null}
+        context={me !== null && !switching && (fillsContext(path, routeKey) || (dineFloor && oneScreenDine) || dineOrder) ? ctxValue : null}
         extra={me !== null && !switching ? barValue : null}
         menu={{
-          onSwitch: () => setSwitching(true),
+          onSwitch: () => {
+            // ⚠️ 05 v1.0.50 R3-35: Switch user forgets the kept sign-in (the next person's sign-in keeps theirs)
+            storageSet('session', KEPT_SESSION_KEY, null);
+            setSwitching(true);
+          },
           onLock: () => setLockTick((n) => n + 1),
           shiftSub,
           // ⚠️ 02b v1.0.30 QK-3 (BUG-16): EN / اردو, kept on the device; the page re-renders now (no sign-out)
@@ -1463,20 +1661,30 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
           ) : (
             <>
               <Ico name={up ? 'wifi' : 'wifioff'} className={`ico--15 ${up ? 'ico--ok' : 'ico--danger'}`} />
-              {t(up ? 'alerts.live' : 'alerts.hub_offline')} · <span className="num">{timeText(nowMs, offset)}</span>
+              {/* GAPS DN-G30 (frame WaiterReady): under "Food ready" my name and floors; offline the hub line stays */}
+              {up && path === '/ready' && device.type === 'phone' ? (
+                <bdi>{readySub(mapNow, me.staffId, me.name)}</bdi>
+              ) : (
+                <>
+                  {t(up ? 'alerts.live' : 'alerts.hub_offline')} · <span className="num">{timeText(nowMs, offset)}</span>
+                </>
+              )}
             </>
           )
         }
         onNavigate={navigate}
         onSignOut={() => signOut(true)}
       />
-      {/* 02b-TK TK-SH01, TK-SH03: the day / shift banners under the bar, on the takeaway screens */}
-      {me !== null && !switching && takeawayRoute && (
+      {/* 02b-TK TK-SH01, TK-SH03; ⚠️ 02b v1.0.37 SH-2 (owner 2026-11-29 DESK-UI): the day / shift banners under the bar,
+          on every screen tab (not the inbox / requests); ⚠️ 05 v1.0.48 QB-11 (R2-31): the shift banner not for an order taker */}
+      {me !== null && !switching && routeScreen !== null && (
         <ShellBanners
+          {...(routeKey === 'cashier' ? { dayText: dt('shell.day.closed') } : {})}
           day={dayOpen}
           startDay={startDayMode(permissions)}
           place={`${meta.branchName} · ${timeText(nowMs, offset)}`}
-          shift={allowed.has('take-payment') ? ownShift : null}
+          // ⚠️ 05 v1.0.52 QA4-19 (R4-19, R3-31): never on a phone DEVICE, whatever its width (the manager's phone)
+          shift={showsShiftBanner(me.permissions?.['take-payment'], phone || device.type === 'phone') ? ownShift : null}
           onOpenShift={showShift ? () => navigate(`/shift?back=${encodeURIComponent(path)}`) : null}
         />
       )}
@@ -1536,7 +1744,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
           </div>
         </div>
       )}
-      {noApprover && (
+      {noApprover && !deskStrip && (
         <div className="staff__warn">
           <div className="warnbar" role="status">
             <Ico name="warn" />
@@ -1553,6 +1761,8 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
           page flow too, never over Close this shift / Carry over N or a row's actions */}
       {phone && (
         <div className="phone-flow">
+          {/* ⚠️ 02b v1.0.40 S6b-6 (R6-2): a queued round the hub refused (its bill was paid) — never dropped silently */}
+          <QueuedPaidNotice />
           <QueuedSentCard />
           <ToastView bus={toasts} />
         </div>
@@ -1589,7 +1799,10 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
       )}
       {/* IR-7: at the root, above the sign-in screen: a sign-in drain or a reconnect send shows its token here */}
       {!phone && <QueuedSentCard />}
-      {!phone && <ToastView bus={toasts} />}
+      {/* ⚠️ 02b v1.0.40 S6b-6 (R6-2): a queued round the hub refused (its bill was paid) — never dropped silently */}
+      {!phone && me !== null && <QueuedPaidNotice />}
+      {/* ⚠️ 05 v1.0.52 QA4-11 (F5): on the cashier desk a toast shows in the strip's line, never over the pay column */}
+      {!phone && (deskStrip ? <InStrip><ToastView bus={toasts} /></InStrip> : <ToastView bus={toasts} />)}
       {/* 01d v1.3 §3.13.6 (n4): the one polite live region of the staff shell ("Opened …"; not the toast) */}
       <LiveRegion />
     </div>
@@ -1615,6 +1828,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     signOut: () => signOut(false),
     closeRouteSheet,
     contextSlot,
+    screens: profileScreens, // ⚠️ 02a-DINE DN-G1 (lane U1a): the profile's own screens (one-screen Dine in)
     rush: rushSlot,
     bar: barSlot,
     // BUG-5 (02b v1.0.30 §8): a fresh catch-up when contact the hub sends this device is missing

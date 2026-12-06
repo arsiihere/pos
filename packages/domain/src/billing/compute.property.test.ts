@@ -171,9 +171,10 @@ function rnd(x: bigint, step: bigint, mode: Rounding['mode']): bigint {
 
 /** §3.5 (7) rounding R for a total G at class `cls`. */
 function roundingR(ctx: Ctx, g: bigint, cls: Cls): bigint {
-  const { step_minor, mode, applies_to } = ctx.rules.rounding;
+  // ⚠️ 05 v1.0.47 R-Q1: every class rounds by the frozen step (applies_to 'cash' too); `cls` kept for the call sites
+  const { step_minor, mode } = ctx.rules.rounding;
+  void cls;
   if (step_minor === null) return 0n;
-  if (applies_to === 'cash' && cls !== 'cash') return 0n;
   return rnd(g, BigInt(step_minor), mode) - g;
 }
 
@@ -210,8 +211,26 @@ interface MTotals {
   ti: Map<string, bigint>;
 }
 
+/** ⚠️ 05 v1.0.63 SC-1: the charge on N, half up to whole currency units (10^exponent minor units). */
+function scModel(ctx: Ctx, N: bigint): bigint {
+  const sc = ctx.sc as ComputeServiceCharge;
+  if (N <= 0n || sc.rate_bp === 0) return 0n;
+  const unit = 10n ** BigInt(ctx.rules.currency_exponent);
+  return rhu(N * BigInt(sc.rate_bp), U * unit) * unit;
+}
+
+/** ⚠️ 05 v1.0.63 SC-1: the open splits' shares of the open part's charge — whole units by largest remainder over their
+ *  nets (ties to the earlier), the rest (a part of a unit, or all of it when no split has a net) to the last split. */
+function scSharesModel(total: bigint, nets: readonly bigint[], unit: bigint): bigint[] {
+  if (nets.length === 1) return [total];
+  const ws = nets.map(max0);
+  const shares = sumB(ws) === 0n ? ws.map(() => 0n) : largestRemainder(total / unit, ws).map((x) => x * unit);
+  shares[shares.length - 1] = total - sumB(shares.slice(0, -1));
+  return shares;
+}
+
 /** §3.5 (1)–(7) totals of one split at class `cls`. */
-function modelTotals(ctx: Ctx, lines: readonly MLine[], cls: Cls, target: bigint | null = null): MTotals {
+function modelTotals(ctx: Ctx, lines: readonly MLine[], cls: Cls, target: bigint | null = null, scOverride: bigint | null = null): MTotals {
   const taxOn = ctx.rules.tax_enabled;
   const inclusive = ctx.rules.prices_include_tax;
   const groupA = new Map<string, bigint>(); // A_p, profile → Σ (base − share)
@@ -263,7 +282,7 @@ function modelTotals(ctx: Ctx, lines: readonly MLine[], cls: Cls, target: bigint
   };
   for (const [pid, A] of groupA) group(pid, A);
   const N = untaxed + sumB(groups.map((g) => g.N));
-  const SC = scApplied ? rhu(N * BigInt((ctx.sc as ComputeServiceCharge).rate_bp), U) : 0n;
+  const SC = scApplied ? (scOverride ?? scModel(ctx, N)) : 0n;
   if (scProfile !== null && SC > 0n && !groupA.has(scProfile)) group(scProfile, 0n);
 
   // (6) rows: the exclusive part (a) rounded per tax at its own point, plus the included part (b).
@@ -312,11 +331,9 @@ interface MSplit {
   cash_refund_due: bigint;
   rounding: bigint;
   change: bigint;
-  /** B⁺ᶜ before the step floor (H15-5), for #20c's "closes as keyed" check. */
-  cash_due_raw: bigint;
 }
 
-/** §3.5 (5) the split's class from its live `in` payments only (higher_rate: any cash → cash). */
+/** §3.5 (5) the split's class from its live `in` payments only (any cash `in` → cash; G-27 'mixed' on the invoice). */
 function classOf(payments: readonly ComputePayment[]): Cls {
   const ins = payments.filter((p) => p.direction === 'in');
   if (ins.some((p) => p.payment_class === 'cash')) return 'cash';
@@ -333,25 +350,130 @@ function netPaid(payments: readonly ComputePayment[], cls: Cls): bigint {
   return s;
 }
 
-/** §3.5 (5)–(7), §3.7: one split's class, totals, balance, the four dues and change. */
-type Targets = { cash: number; digital: number } | null | undefined;
+/** ⚠️ 05 v1.0.41 DB-2 (3): the classes (here: the rate groups — no modes, so one rate per class) holding money. */
+function paidGroups(payments: readonly ComputePayment[]): Cls[] {
+  return (['cash', 'digital'] as const).filter((c) => netPaid(payments, c) !== 0n);
+}
 
-function modelSplit(ctx: Ctx, lines: readonly MLine[], payments: readonly ComputePayment[], targets: Targets = null): MSplit {
+/** §3.5 (7) / DB-2 (3) `rnd_k` of the exact rational num / den ≥ 0: to the step where class k is rounded, else half up. */
+function rndK(ctx: Ctx, num: bigint, den: bigint, cls: Cls): bigint {
+  const { step_minor, mode } = ctx.rules.rounding;
+  void cls; // ⚠️ 05 v1.0.47 R-Q1: every class rounds
+  if (step_minor === null) return rhu(num, den);
+  const step = BigInt(step_minor);
+  const q = num / (den * step);
+  const r = num - q * den * step;
+  if (r === 0n) return q * step;
+  if (mode === 'down') return q * step;
+  if (mode === 'up') return (q + 1n) * step;
+  return 2n * r >= den * step ? (q + 1n) * step : q * step;
+}
+
+/**
+ * ⚠️ 05 v1.0.41 DB-2 (3), built from the row's text: the invoice of a split paid in both classes. Weights
+ * w_g ∝ net_g / T_g (integers net_g × T_other), cash group first; each profile's discounted amount (and the untaxed
+ * amount) apportioned over the groups, then over its lines (capped by line net); the service charge on Σ N_g once,
+ * apportioned likewise; each group's rows are §3.5 (6) at its class.
+ */
+function modelMixed(ctx: Ctx, lines: readonly MLine[], weights: readonly bigint[], scFixed: bigint | null = null): { taxes: MRow[]; net: bigint; sc: bigint } {
+  const taxOn = ctx.rules.tax_enabled;
+  const bucket = (l: MLine) => (taxOn && l.profile !== null && l.kind !== 'deal_part' ? l.profile : '#untaxed');
+  const keys = [...new Set(lines.map(bucket))];
+  const v: bigint[][] = weights.map(() => lines.map(() => 0n));
+  for (const key of keys) {
+    const idx = lines.map((l, i) => (bucket(l) === key ? i : -1)).filter((i) => i >= 0);
+    const nets = idx.map((i) => lines[i].base - lines[i].disc);
+    largestRemainder(sumB(nets), weights).forEach((share, g) => {
+      largestRemainder(share, nets).forEach((x, j) => (v[g][idx[j]] = x));
+    });
+  }
+  const vlines = weights.map((_, g) => lines.map((l, i) => ({ base: v[g][i], disc: 0n, profile: l.profile, kind: l.kind })));
+  const cls: Cls[] = ['cash', 'digital'];
+  const net = sumB(vlines.map((vl, g) => modelTotals(ctx, vl, cls[g], null, 0n).net));
+  const scApplied = ctx.sc !== null && !ctx.sc.removed;
+  const sc = scApplied ? (scFixed ?? scModel(ctx, net)) : 0n;
+  const scShares = largestRemainder(sc, weights);
+  const taxes = vlines.flatMap((vl, g) => modelTotals(ctx, vl, cls[g], null, scShares[g]).taxes);
+  return { taxes, net, sc };
+}
+
+/** §3.5 (5)–(7), §3.7 under ⚠️ 05 v1.0.41 DB-2 (3) pro rata: one split's class, totals, balance, dues and change. */
+type Targets = { cash: number; digital: number } | null | undefined;
+type ScShare = Readonly<Record<string, number>> | null | undefined;
+
+function modelSplit(ctx: Ctx, lines: readonly MLine[], payments: readonly ComputePayment[], targets: Targets = null, scShare: ScShare = null): MSplit {
   const cls = classOf(payments);
-  const cash = modelTotals(ctx, lines, 'cash', targets == null ? null : BigInt(targets.cash));
-  const digital = modelTotals(ctx, lines, 'digital', targets == null ? null : BigInt(targets.digital));
-  const asPaid = cls === 'cash' ? cash : digital;
+  // ⚠️ 05 v1.0.63 SC-1: the split's share of the bill's one charge, as the bill allocated it (absent: the split alone)
+  const scOf = (k: Cls): bigint | null => {
+    const v = scShare?.[`${k}:row`];
+    return v === undefined ? null : BigInt(v);
+  };
+  const cash = modelTotals(ctx, lines, 'cash', targets == null ? null : BigInt(targets.cash), scOf('cash'));
+  const digital = modelTotals(ctx, lines, 'digital', targets == null ? null : BigInt(targets.digital), scOf('digital'));
+  const T = { cash: cash.T, digital: digital.T };
   const Pd = netPaid(payments, 'digital');
   const Pc = netPaid(payments, 'cash');
-  const B = asPaid.T - Pd - Pc;
-  const hasCashIn = payments.some((p) => p.direction === 'in' && p.payment_class === 'cash');
-  // H16-1: B⁺ᵏ = the balance as if one more live `in` of class k were on the split.
-  const cardRaw = (hasCashIn ? cash : digital).T - Pd - Pc;
-  const cashRaw = cash.T - Pd - Pc;
+  const P = Pc + Pd;
   const { step_minor, applies_to } = ctx.rules.rounding;
   const stepped = applies_to === 'cash' && step_minor !== null;
   const floorStep = (x: bigint): bigint => (stepped ? (x / BigInt(step_minor as number)) * BigInt(step_minor as number) : x);
-  const neg = max0(-B);
+  // ⚠️ 05 v1.0.47 R-Q1: every class rounds by the step
+  const unit = (k: Cls): bigint => {
+    void k;
+    return step_minor === null ? 1n : BigInt(step_minor);
+  };
+  const groups = paidGroups(payments);
+  let due: Record<Cls, bigint> = { cash: 0n, digital: 0n };
+  let cap: Record<Cls, bigint> = { cash: 0n, digital: 0n };
+  let settled: boolean;
+  let balance: bigint;
+  if (groups.length <= 1) {
+    // one rate (or none): B = T(g) − P; the other class's due = (1 − F) × its total, F = P / T(g)
+    // nothing held: the class of the `in` payments (an `out` never changes it), else cash
+    const insCls = [...new Set(payments.filter((p) => p.direction === 'in').map((p) => p.payment_class))];
+    const own: Cls = groups[0] ?? (insCls.length === 1 ? insCls[0] : 'cash');
+    const B = T[own] - P;
+    if (B > 0n) {
+      for (const k of ['cash', 'digital'] as const) {
+        if (groups.length === 0 || k === own) due[k] = k === own ? B : T[k];
+        else due[k] = rndK(ctx, B * T[k], T[own], k);
+        if (k === 'cash') due[k] = floorStep(due[k]);
+      }
+    }
+    settled = B === 0n || (B > 0n && (due.cash === 0n || due.digital === 0n));
+    if (!settled && B < 0n) cap = { cash: -B, digital: -B };
+    balance = settled ? 0n : B;
+  } else if (T.cash === 0n || T.digital === 0n) {
+    settled = P === 0n;
+    cap = { cash: P, digital: P };
+    balance = -P;
+  } else {
+    const den = T.cash * T.digital;
+    const num = Pc * T.digital + Pd * T.cash;
+    if (num < den) {
+      for (const k of ['cash', 'digital'] as const) due[k] = rndK(ctx, (den - num) * T[k], den, k);
+      settled = due.cash === 0n || due.digital === 0n;
+      balance = settled ? 0n : due[cls];
+    } else {
+      const over = (k: Cls) => (num - den) * T[k];
+      settled = num === den || over('cash') < unit('cash') * den || over('digital') < unit('digital') * den;
+      if (!settled) cap = { cash: rhu(over('cash'), den), digital: rhu(over('digital'), den) };
+      balance = settled ? 0n : -minB(cap[cls], P);
+    }
+  }
+  if (settled) due = { cash: 0n, digital: 0n };
+  let asPaid: MTotals;
+  if (groups.length === 2) {
+    const m = modelMixed(ctx, lines, T.cash === 0n || T.digital === 0n ? [T.cash === 0n ? Pc : 0n, T.digital === 0n ? Pd : 0n] : [Pc * T.digital, Pd * T.cash], scOf('cash'));
+    const G = m.net + m.sc + sumB(m.taxes.map((r) => r.tax_minor));
+    const total = P + balance;
+    asPaid = { subtotal: cash.subtotal, discount: cash.discount, net: m.net, sc: m.sc, taxes: m.taxes, G, R: total - G, T: total, ti: new Map() };
+  } else {
+    const insCls = [...new Set(payments.filter((p) => p.direction === 'in').map((p) => p.payment_class))];
+    const ownCls: Cls = groups[0] ?? (insCls.length === 1 ? insCls[0] : 'cash');
+    const own = ownCls === 'cash' ? cash : digital;
+    asPaid = settled && own.T !== P ? { ...own, R: P - own.G, T: P } : own;
+  }
   let change = 0n;
   for (const p of payments) {
     if (p.direction !== 'in' || p.payment_class !== 'cash') continue;
@@ -365,14 +487,13 @@ function modelSplit(ctx: Ctx, lines: readonly MLine[], payments: readonly Comput
     as_paid: asPaid,
     paid_cash: Pc,
     paid_digital: Pd,
-    balance: B,
-    card_due: B > 0n ? max0(cardRaw) : 0n, // H17-1: both in-dues 0 while B ≤ 0
-    cash_due: B > 0n ? floorStep(max0(cashRaw)) : 0n,
-    card_refund_due: minB(max0(Pd), neg), // a type that paid nothing (or less than nothing) has 0
-    cash_refund_due: floorStep(minB(max0(Pc), neg)),
+    balance,
+    card_due: due.digital,
+    cash_due: due.cash,
+    card_refund_due: minB(max0(Pd), cap.digital), // a type that paid nothing (or less than nothing) has 0
+    cash_refund_due: floorStep(minB(max0(Pc), cap.cash)),
     rounding: asPaid.R,
     change,
-    cash_due_raw: cashRaw,
   };
 }
 
@@ -382,8 +503,9 @@ function modelSplit(ctx: Ctx, lines: readonly MLine[], payments: readonly Comput
  * W in whole steps by largest remainder over the exact G_s (all 0 → the last takes W).
  */
 function modelTargets(ctx: Ctx, cls: Cls, mode: ComputePlan['mode'], gWhole: bigint, closedR: bigint, gs: readonly bigint[]): { W: bigint; shares: bigint[] } {
-  const { step_minor, mode: rmode, applies_to } = ctx.rules.rounding;
-  const rounds = step_minor !== null && !(applies_to === 'cash' && cls !== 'cash');
+  const { step_minor, mode: rmode } = ctx.rules.rounding;
+  void cls;
+  const rounds = step_minor !== null; // ⚠️ 05 v1.0.47 R-Q1: every class
   const step = rounds ? BigInt(step_minor as number) : 1n;
   const W = rounds ? max0(rnd(max0(gWhole - closedR), step, rmode)) : gWhole;
   const n = gs.length;
@@ -405,7 +527,7 @@ interface MBill {
   shares: bigint[]; // per bill line, the discount share
   discount: bigint;
   sharesBlock: boolean;
-  splits: Array<{ split_no: number; lines: ComputeSplitLine[]; targets: { cash: number; digital: number } }>;
+  splits: Array<{ split_no: number; lines: ComputeSplitLine[]; targets: { cash: number; digital: number }; scShare: Record<string, number> }>;
   totalsDefault: MTotals;
 }
 
@@ -434,8 +556,15 @@ function modelBill(input: ComputeBillInput): MBill {
   }
   const mlines: MLine[] = lines.map((l, i) => ({ base: bases[i], disc: shares[i], profile: l.tax_profile_id, kind: l.line_kind }));
   const closedR = BigInt(input.closed_rounding_minor ?? 0);
-  const gWhole = (cls: Cls) => modelTotals(ctx, mlines, cls).G;
-  const totalsDefault = modelTotals(ctx, mlines, 'cash', modelTargets(ctx, 'cash', 'none', gWhole('cash'), closedR, [gWhole('cash')]).W);
+  // ⚠️ 05 v1.0.63 SC-1: the bill's one charge on (closed + open) net, less what the closed splits charged
+  const csc = input.closed_service_charge ?? { net_minor: 0, amount_minor: 0 };
+  const scWhole = (cls: Cls): bigint => {
+    if (ctx.sc === null || ctx.sc.removed) return 0n;
+    const v = scModel(ctx, BigInt(csc.net_minor) + modelTotals(ctx, mlines, cls, null, 0n).net) - BigInt(csc.amount_minor);
+    return max0(v);
+  };
+  const gWhole = (cls: Cls) => modelTotals(ctx, mlines, cls, null, scWhole(cls)).G;
+  const totalsDefault = modelTotals(ctx, mlines, 'cash', modelTargets(ctx, 'cash', 'none', gWhole('cash'), closedR, [gWhole('cash')]).W, scWhole('cash'));
   const splitLine = (l: ComputeLine, units: number, base: bigint, disc: bigint): ComputeSplitLine => ({
     order_item_id: l.order_item_id,
     line_kind: l.line_kind,
@@ -486,11 +615,15 @@ function modelBill(input: ComputeBillInput): MBill {
     }
   }
   const sorted = [...splits].sort((a, b) => a.split_no - b.split_no);
-  const tg = (cls: Cls) =>
-    modelTargets(ctx, cls, plan.mode, gWhole(cls), closedR, sorted.map((x) => modelTotals(ctx, toMLines(x.lines), cls).G)).shares;
-  const tc = tg('cash');
-  const td = tg('digital');
-  const withTargets = sorted.map((x, i) => ({ ...x, targets: { cash: Number(tc[i]), digital: Number(td[i]) } }));
+  const unit = 10n ** BigInt(input.rules.currency_exponent);
+  const scs = (cls: Cls) => scSharesModel(scWhole(cls), sorted.map((x) => modelTotals(ctx, toMLines(x.lines), cls, null, 0n).net), unit);
+  const scC = scs('cash');
+  const scD = scs('digital');
+  const tg = (cls: Cls, sc: readonly bigint[]) =>
+    modelTargets(ctx, cls, plan.mode, gWhole(cls), closedR, sorted.map((x, i) => modelTotals(ctx, toMLines(x.lines), cls, null, sc[i]).G)).shares;
+  const tc = tg('cash', scC);
+  const td = tg('digital', scD);
+  const withTargets = sorted.map((x, i) => ({ ...x, targets: { cash: Number(tc[i]), digital: Number(td[i]) }, scShare: { 'cash:row': Number(scC[i]), 'digital:row': Number(scD[i]) } }));
   return { shares, discount: sumB(shares), sharesBlock, splits: withTargets, totalsDefault };
 }
 
@@ -517,7 +650,7 @@ function normRows(rows: ReadonlyArray<ComputeTaxRow | MRow>): Plain[] {
       base_minor: Number(r.base_minor),
       tax_minor: Number(r.tax_minor),
     }))
-    .sort((a, b) => (a.tax_profile_id < b.tax_profile_id ? -1 : a.tax_profile_id > b.tax_profile_id ? 1 : a.seq - b.seq));
+    .sort((a, b) => (a.tax_profile_id < b.tax_profile_id ? -1 : a.tax_profile_id > b.tax_profile_id ? 1 : a.seq !== b.seq ? a.seq - b.seq : a.payment_class < b.payment_class ? -1 : a.payment_class > b.payment_class ? 1 : 0));
 }
 
 function normTotals(t: ComputeTotals | MTotals): Plain {
@@ -599,6 +732,9 @@ function firstDiff(a: unknown, b: unknown, path = ''): string | null {
   return null;
 }
 
+/** an amount plan whose re-based last share is below 1 prices no splits from the open part (shares_sum) */
+const m_sharesBlocked = (res: ComputeBillResult): boolean => res.blocks.some((b) => b.reason === 'shares_sum');
+
 const byId = (lines: readonly ComputeSplitLine[]): Plain =>
   Object.fromEntries([...lines].map((l) => [l.order_item_id, { ...l }]));
 
@@ -628,9 +764,13 @@ function compareBill(input: ComputeBillInput, res: ComputeBillResult): string | 
     d = firstDiff(byId(cs.lines), byId(ms.lines), `split ${ms.split_no}.lines`);
     if (d !== null) return d;
     const pays = input.payments.filter((p) => p.split_no === ms.split_no);
-    d = firstDiff(normSplit(cs), normSplit(modelSplit(ctx, toMLines(ms.lines), pays, ms.targets)), `split ${ms.split_no}`);
+    d = firstDiff(normSplit(cs), normSplit(modelSplit(ctx, toMLines(ms.lines), pays, ms.targets, ms.scShare)), `split ${ms.split_no}`);
     if (d !== null) return d;
-    d = firstDiff(cs.total_targets, ms.targets, `split ${ms.split_no}.total_targets`);
+    // ⚠️ 05 v1.0.41 DB-2: no modes here, so the bill is priced at the two classes' rate rows only
+    d = firstDiff(cs.total_targets, { ...ms.targets, by_rate: { 'cash:row': ms.targets.cash, 'digital:row': ms.targets.digital } }, `split ${ms.split_no}.total_targets`);
+    if (d !== null) return d;
+    // ⚠️ 05 v1.0.63 SC-3: the split's share of the bill's one charge
+    d = firstDiff(cs.service_charge_share, ms.scShare, `split ${ms.split_no}.service_charge_share`);
     if (d !== null) return d;
     d = firstDiff(cs.blocks, [], `split ${ms.split_no}.blocks`);
     if (d !== null) return d;
@@ -639,8 +779,8 @@ function compareBill(input: ComputeBillInput, res: ComputeBillResult): string | 
 }
 
 /** Model vs computeSplit on one split input. */
-function compareSplit(ctx: Ctx, lines: readonly ComputeSplitLine[], pays: readonly ComputePayment[], res: ComputeSplitResult, targets: Targets = null): string | null {
-  return firstDiff(normSplit(res), normSplit(modelSplit(ctx, toMLines(lines), pays, targets)), `split ${res.split_no}`);
+function compareSplit(ctx: Ctx, lines: readonly ComputeSplitLine[], pays: readonly ComputePayment[], res: ComputeSplitResult, targets: Targets = null, scShare: ScShare = null): string | null {
+  return firstDiff(normSplit(res), normSplit(modelSplit(ctx, toMLines(lines), pays, targets, scShare)), `split ${res.split_no}`);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -904,8 +1044,12 @@ function totalsProblem(t: ComputeTotals): string | null {
 function targetProblem(rules: ComputeRules, t: ComputeTotals, target: number, nEqual = 0): string | null {
   if (t.total_minor !== target) return `T ${t.total_minor} ≠ target ${target}`;
   if (t.total_minor !== t.exact_total_minor + t.rounding_minor) return `T ${t.total_minor} ≠ G + R`;
+  // ⚠️ 05 v1.0.63 SC-3: a split's charge is its whole-unit share of the bill's one charge (61 + 60), not its exact
+  // part, so its G is off its part of the total by < 1 currency unit of charge plus that unit's tax (every row, compound
+  // or not, at most × (1 + rate)); R absorbs it
+  const scDrift = t.service_charge_minor > 0 ? Math.ceil(10 ** rules.currency_exponent * t.taxes.reduce((a, r) => a * (1 + r.rate_bp / 10_000), 1)) : 0;
   // equal: the last split takes the remainder of n − 1 whole-step shares, so up to n steps
-  const bound = rules.rounding.step_minor === null ? 100 : Math.max(2, nEqual) * rules.rounding.step_minor + 100; // + per-split tax rounding drift
+  const bound = (rules.rounding.step_minor === null ? 100 : Math.max(2, nEqual) * rules.rounding.step_minor + 100) + scDrift; // + per-split tax rounding drift
   if (Math.abs(t.rounding_minor) >= bound) return `|R| ${t.rounding_minor} ≥ ${bound}`;
   return null;
 }
@@ -947,6 +1091,15 @@ describe('05 §10.1 #10 property: random bills (compute half)', () => {
           for (const [cls, t] of [['cash', s.totals.cash], ['digital', s.totals.digital], ['as_paid', s.totals.as_paid]] as const) {
             // one rounding per split alone, or (§3.8 owner ruling 2026-11-28) R = the bill's allocated target − G
             const k = cls === 'as_paid' ? s.payment_class : cls;
+            // ⚠️ 05 v1.0.41 DB-2 (3): a mixed split's as-paid total is its payments plus its balance (pro rata), and a
+            // one-rate split the rounding settled closes at its payments — neither is a class's rounded total
+            const pays = input.payments.filter((x) => x.split_no === s.split_no);
+            const P = Number(netPaid(pays, 'cash') + netPaid(pays, 'digital'));
+            if (cls === 'as_paid' && (paidGroups(pays).length >= 2 || (s.balance_minor === 0 && t.total_minor === P && t.total_minor !== s.totals[k].total_minor))) {
+              const q = totalsProblem(t) ?? (t.total_minor !== Math.max(0, P + s.balance_minor) || t.rounding_minor !== t.total_minor - t.exact_total_minor ? `T ${t.total_minor} ≠ P ${P} + B ${s.balance_minor}` : null);
+              if (q !== null) failures.push(fmt(seed, `split ${s.split_no} ${cls}: ${q}`));
+              continue;
+            }
             const p = totalsProblem(t) ?? (res.splits.length === 1 && (input.closed_rounding_minor ?? 0) === 0 ? roundingProblem(input.rules, t, k) : targetProblem(input.rules, t, s.total_targets[k], input.plan.mode === 'equal' ? res.splits.length : 0));
             if (p !== null) failures.push(fmt(seed, `split ${s.split_no} ${cls}: ${p}`));
           }
@@ -969,6 +1122,7 @@ describe('05 §10.1 #10 property: random bills (compute half)', () => {
             service_charge: input.service_charge,
             payments: input.payments.filter((p) => p.split_no === s.split_no),
             total_targets: s.total_targets,
+            service_charge_share: s.service_charge_share,
           });
           const d = firstDiff(normSplit(alone), normSplit(s), `computeSplit vs computeBill split ${s.split_no}`);
           if (d !== null) failures.push(fmt(seed, d));
@@ -980,7 +1134,8 @@ describe('05 §10.1 #10 property: random bills (compute half)', () => {
 
   it('[05 #10 / #13b] an applied service charge whose profile does not resolve is a tax_unresolved block naming SERVICE_CHARGE_ID', () => {
     const input = genBill(billSeed(0x0510_0003, 0), { sc: 'none', plans: ['none'], taxEnabled: true });
-    const line: ComputeLine = { order_item_id: 'A', line_kind: 'item', units: 1, unit_price_minor: 1_000, base_minor: 1_000, tax_profile_id: 'P0' };
+    // ⚠️ 05 v1.0.63 SC-1: a charge that rounds to nothing charges nothing (no block); 100 000 minor charges ≥ 1 whole unit at every exponent
+    const line: ComputeLine = { order_item_id: 'A', line_kind: 'item', units: 1, unit_price_minor: 100_000, base_minor: 100_000, tax_profile_id: 'P0' };
     const res = computeBill({ ...input, lines: [line], discount: null, payments: [], service_charge: { rate_bp: 1000, removed: false, tax_profile_id: 'NO_SUCH_PROFILE' } });
     const block = res.blocks.find((b) => b.reason === 'tax_unresolved');
     expect(block?.ids).toContain(SERVICE_CHARGE_ID);
@@ -1215,13 +1370,22 @@ describe('05 §10.1 #11c property: both price modes', () => {
           continue;
         }
         const sc = input.service_charge;
+        // ⚠️ 05 v1.0.63 SC-1 (was per split: round_half_up(N_s × bp)): SC once on the bill's pre-tax net, half up to whole
+        // units, both modes (OQ-10); the splits' shares add up to it at each class
+        for (const [k, whole] of [['cash', res.totals_default], ['digital', res.totals_default_digital]] as const) {
+          const unit = 10n ** BigInt(input.rules.currency_exponent);
+          const wantSc = sc !== null && !sc.removed && whole.pre_tax_net_minor > 0 && sc.rate_bp > 0 ? Number(rhu(BigInt(whole.pre_tax_net_minor) * BigInt(sc.rate_bp), U * unit) * unit) : 0;
+          if (whole.service_charge_minor !== wantSc) failures.push(fmt(seed, `${k}: SC ${whole.service_charge_minor} ≠ whole-unit round_half_up(N × bp) ${wantSc}`));
+          const parts = res.splits.reduce((a, x) => a + x.totals[k].service_charge_minor, 0);
+          if (!m_sharesBlocked(res) && parts !== wantSc) failures.push(fmt(seed, `${k}: Σ split SC ${parts} ≠ the bill's ${wantSc}`));
+        }
         for (const s of res.splits) {
           for (const t of [s.totals.cash, s.totals.digital]) {
             const p = totalsProblem(t);
             if (p !== null) failures.push(fmt(seed, `split ${s.split_no}: ${p}`));
-            // SC on the pre-tax net, both modes (OQ-10), from compute's own N.
-            const wantSc = sc !== null && !sc.removed ? Number(rhu(BigInt(t.pre_tax_net_minor) * BigInt(sc.rate_bp), U)) : 0;
-            if (t.service_charge_minor !== wantSc) failures.push(fmt(seed, `split ${s.split_no}: SC ${t.service_charge_minor} ≠ round_half_up(N × bp) ${wantSc}`));
+            // ⚠️ 05 v1.0.63 SC-1: the charge is whole currency units (a split's share of the bill's one charge)
+            const unit = 10 ** input.rules.currency_exponent;
+            if (t.service_charge_minor % unit !== 0) failures.push(fmt(seed, `split ${s.split_no}: SC ${t.service_charge_minor} not whole units`));
             // The discount is taken before tax: exclusive, a profile's simple rows tax Σ (base − share) (+ SC_p).
             if (!priceMode && input.rules.tax_enabled) {
               for (const r of t.taxes) {
@@ -1327,8 +1491,11 @@ describe('05 §10.1 #15e property: payment order, rounding rules', () => {
             lines: s.lines,
             service_charge: input.service_charge,
             payments: input.payments.filter((p) => p.split_no === s.split_no),
+            service_charge_share: s.service_charge_share,
           });
-          for (const k of ['cash', 'digital', 'as_paid'] as const) {
+          // ⚠️ 05 v1.0.41 DB-2 (3): as paid only for a one-rate split (a mixed split's weights use the rounded T(r))
+          const ks = paidGroups(input.payments.filter((p) => p.split_no === s.split_no)).length <= 1 ? (['cash', 'digital', 'as_paid'] as const) : (['cash', 'digital'] as const);
+          for (const k of ks) {
             if (JSON.stringify(normRows(s.totals[k].taxes)) !== JSON.stringify(normRows(o.totals[k].taxes)) || s.totals[k].exact_total_minor !== o.totals[k].exact_total_minor) {
               failures.push(fmt(seed, `split ${s.split_no} ${k}: tax rows / G change with R`));
             }
@@ -1476,6 +1643,8 @@ interface PadSplit {
   lines: ComputeSplitLine[];
   /** §3.8: the split's totals as the bill allocated them (computeBill's `total_targets`). */
   total_targets?: { cash: number; digital: number };
+  /** ⚠️ 05 v1.0.63 SC-3: the split's share of the bill's one service charge (computeBill's `service_charge_share`). */
+  service_charge_share?: Readonly<Record<string, number>> | null;
 }
 
 type SplitCtx = Omit<ComputeBillInput, 'lines' | 'plan' | 'payments' | 'discount'>;
@@ -1490,6 +1659,7 @@ function runSplit(base: SplitCtx, s: PadSplit, payments: readonly ComputePayment
     service_charge: base.service_charge,
     payments,
     total_targets: s.total_targets ?? null,
+    service_charge_share: s.service_charge_share ?? null,
   });
 }
 
@@ -1523,8 +1693,9 @@ function padToZero(
   let r = runSplit(base, s, pays);
   const firstOutClass = r.payment_class;
   const firstOutTaxes = JSON.stringify(normRows(r.totals.as_paid.taxes));
+  const firstOutGroups = new Set(pays.filter((x) => x.direction === 'in').map((x) => x.payment_class)).size;
   for (let iter = 0; iter < 120; iter++) {
-    const mdiff = compareSplit(ctx, s.lines, pays, r, s.total_targets);
+    const mdiff = compareSplit(ctx, s.lines, pays, r, s.total_targets, s.service_charge_share);
     if (mdiff !== null) failures.push(fmt(seed, `${phase}: model ≠ compute at ${mdiff}`));
     const B = r.balance_minor;
     if (B <= 0 && (r.card_due_minor !== 0 || r.cash_due_minor !== 0)) failures.push(fmt(seed, `${phase} split ${s.split_no}: B ${B} ≤ 0 but in-dues ${r.card_due_minor} / ${r.cash_due_minor} (H17-1)`));
@@ -1541,7 +1712,6 @@ function padToZero(
       const p: ComputePayment = { split_no: s.split_no, payment_class: cls, direction: 'in', amount_minor };
       if (cls === 'cash' && rng.chance(0.5)) p.tendered_minor = amount_minor + rng.int(0, 10_000);
       const hadCash = pays.some((x) => x.direction === 'in' && x.payment_class === 'cash');
-      const rawCash = Number(modelSplit(ctx, toMLines(s.lines), pays, s.total_targets).cash_due_raw);
       pays.push(p);
       stats.payments++;
       r = runSplit(base, s, pays);
@@ -1549,9 +1719,8 @@ function padToZero(
         // every shown due is accepted as keyed and closes as the class it implies (H15-5, H15-6, H16-1)
         const implied: Cls = cls === 'cash' || hadCash ? 'cash' : 'digital';
         if (r.payment_class !== implied) failures.push(fmt(seed, `${phase} split ${s.split_no}: paid ${cls} due ${due}, class ${r.payment_class} ≠ implied ${implied}`));
-        const closes = cls === 'digital' || !cashStepped || due === rawCash;
-        if (closes && r.balance_minor !== 0) failures.push(fmt(seed, `${phase} split ${s.split_no}: the shown ${cls} due ${due} paid as keyed leaves B ${r.balance_minor}`));
-        if (!closes && (r.balance_minor < 0 || r.balance_minor >= (step as number))) failures.push(fmt(seed, `${phase} split ${s.split_no}: floored cash due ${due} leaves B ${r.balance_minor}`));
+        // ⚠️ 05 v1.0.41 DB-2 (3): a due paid exactly closes the split (pro rata: what is left rounds to nothing)
+        if (r.balance_minor !== 0) failures.push(fmt(seed, `${phase} split ${s.split_no}: the shown ${cls} due ${due} paid as keyed leaves B ${r.balance_minor}`));
       }
       continue;
     }
@@ -1569,7 +1738,9 @@ function padToZero(
     const paidType = Number(netPaid(pays, cls));
     if (paidType < 0) failures.push(fmt(seed, `split ${s.split_no}: ${cls} out exceeds what ${cls} paid (net ${paidType})`));
     if (r.payment_class !== firstOutClass) failures.push(fmt(seed, `split ${s.split_no}: a refund changed the class ${firstOutClass} → ${r.payment_class}`));
-    if (JSON.stringify(normRows(r.totals.as_paid.taxes)) !== firstOutTaxes) failures.push(fmt(seed, `split ${s.split_no}: a refund changed the tax rows`));
+    // ⚠️ 05 v1.0.41 DB-2 (3): a refund never changes the rows of a one-rate split; a mixed split's group weights use
+    // its net payments, so its rows follow the refund (pro rata)
+    if (firstOutGroups <= 1 && JSON.stringify(normRows(r.totals.as_paid.taxes)) !== firstOutTaxes) failures.push(fmt(seed, `split ${s.split_no}: a refund changed the tax rows`));
   }
   return { payments: pays, stuck: 'iteration cap', last: r };
 }
@@ -1665,7 +1836,7 @@ function simulateBill(seed: number, input: ComputeBillInput, failures: string[],
   const closed = new Map<number, ComputeSplitResult>();
   for (const s of rng.shuffle(sale.splits)) {
     stats.splits++;
-    const pad = { split_no: s.split_no, lines: s.lines, total_targets: s.total_targets };
+    const pad = { split_no: s.split_no, lines: s.lines, total_targets: s.total_targets, service_charge_share: s.service_charge_share };
     const out = padToZero(rng, seed, base, pad, [], failures, stats, 'sale');
     if (out.stuck !== null) {
       stuck(`sale split ${s.split_no}: ${out.stuck}`);
@@ -1675,12 +1846,13 @@ function simulateBill(seed: number, input: ComputeBillInput, failures: string[],
     if (out.payments.length === 0) stats.zeroTotalSplits++;
     closeChecks(seed, out.last, out.payments, failures);
     // tax rows identical to the same bill with R forced to 0 (step null); R never in a tax row
-    const noR = runSplit({ ...base, rules: { ...base.rules, rounding: { ...base.rules.rounding, step_minor: null } } }, { split_no: pad.split_no, lines: pad.lines }, out.payments);
-    if (JSON.stringify(normRows(noR.totals.as_paid.taxes)) !== JSON.stringify(normRows(out.last.totals.as_paid.taxes))) {
+    // (⚠️ 05 v1.0.41 DB-2 (3): for a one-rate split — a mixed split's group weights use the rounded totals T(r))
+    const noR = runSplit({ ...base, rules: { ...base.rules, rounding: { ...base.rules.rounding, step_minor: null } } }, { split_no: pad.split_no, lines: pad.lines, service_charge_share: pad.service_charge_share }, out.payments);
+    if (paidGroups(out.payments).length <= 1 && JSON.stringify(normRows(noR.totals.as_paid.taxes)) !== JSON.stringify(normRows(out.last.totals.as_paid.taxes))) {
       failures.push(fmt(seed, `sale split ${s.split_no}: tax rows differ from the R = 0 bill`));
     }
-    if (noR.totals.as_paid.exact_total_minor !== out.last.totals.as_paid.exact_total_minor) failures.push(fmt(seed, `sale split ${s.split_no}: G differs from the R = 0 bill`));
-    if (out.last.totals.as_paid.rounding_minor !== 0 && noR.totals.as_paid.rounding_minor !== 0) failures.push(fmt(seed, 'R not 0 with step null'));
+    if (paidGroups(out.payments).length <= 1 && noR.totals.as_paid.exact_total_minor !== out.last.totals.as_paid.exact_total_minor) failures.push(fmt(seed, `sale split ${s.split_no}: G differs from the R = 0 bill`));
+    if (paidGroups(out.payments).length <= 1 && out.last.totals.as_paid.rounding_minor !== 0 && noR.totals.as_paid.rounding_minor !== 0) failures.push(fmt(seed, 'R not 0 with step null'));
     closed.set(s.split_no, out.last);
     payments = [...payments, ...out.payments];
   }
@@ -1744,7 +1916,7 @@ function simulateBill(seed: number, input: ComputeBillInput, failures: string[],
   let finalPays: ComputePayment[] = [];
   for (const s of rng.shuffle(reopened.splits)) {
     const carried = payments.filter((p) => p.split_no === s.split_no);
-    const out = padToZero(rng, seed, base, { split_no: s.split_no, lines: s.lines, total_targets: s.total_targets }, carried, failures, stats, 'refund');
+    const out = padToZero(rng, seed, base, { split_no: s.split_no, lines: s.lines, total_targets: s.total_targets, service_charge_share: s.service_charge_share }, carried, failures, stats, 'refund');
     if (out.stuck !== null) {
       stuck(`refund split ${s.split_no}: ${out.stuck}`);
       return;
@@ -1770,7 +1942,7 @@ const SETUPS: Array<{ name: string; rounding: Rounding; randomMode: boolean }> =
   { name: 'none (step null)', rounding: { step_minor: null, mode: 'nearest', applies_to: 'all' }, randomMode: false },
 ];
 
-describe('05 §10.1 #20c property: higher_rate × {all, cash, none}, 30 000 bills each, two seeds', () => {
+describe('05 §10.1 #20c property: pro rata (05 v1.0.41 DB-2 (3), was higher_rate) × {all, cash, none}, 30 000 bills each, two seeds', () => {
   const timings: string[] = [];
   for (const setup of SETUPS) {
     for (const master of [0x0520_0c01, 0x0520_0c02]) {

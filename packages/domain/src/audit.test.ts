@@ -28,6 +28,7 @@ describe('AUDIT_ACTIONS', () => {
         // 05 rows V-3 (04 v1.0.7 §3.6)
         'fiscal_token_changed', 'bill_opened', 'check_bill_printed', 'bill_requested', 'splits_set', 'discount_requested',
         'discount_answered', 'discount_applied', 'discount_removed', 'service_charge_removed', 'service_charge_applied',
+        'service_charge', // ⚠️ 05 v1.0.41 DB-6
         'payment_added', 'payment_removed', 'buyer_id_waived', 'invoice_issued', 'bill_reopened', 'invoice_credited',
         'fiscal_rejected', 'comp_removed', 'money_request_raised', 'money_request_answered', 'shift_opened', 'shift_counted',
         'shift_count_skipped', 'handover_counted', 'shift_closed', 'shift_variance_signed_off', 'bill_closed_empty',
@@ -36,6 +37,18 @@ describe('AUDIT_ACTIONS', () => {
         'device_profile_set',
         // 05 V-4 and 02b TK-16 (04 v1.0.9 §3.6, Tier 1)
         'cart_check_bill_printed', 'unpaid_handover_requested', 'unpaid_handover_answered', 'unpaid_handover_approved',
+        // ⚠️ 05 v1.0.41 DB-4, DB-5
+        'payment_verified', 'card_settlement_recorded',
+        // 05 v1.0.41 DB-12
+        'bill_items_returned',
+        // 05 v1.0.46 DB-44
+        'shift_difference_explained',
+        // 05 v1.0.47 R-Q4
+        'payment_not_received',
+        // 05 v1.0.48 QB-13
+        'unsent_packed',
+        // 05 v1.0.50 S2
+        'bill_taken_over',
       ].sort(),
     );
   });

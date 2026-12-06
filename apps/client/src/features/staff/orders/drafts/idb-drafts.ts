@@ -17,6 +17,10 @@ export function draftRecord(d: Draft): Draft {
   };
   if (d.table_id !== undefined) out.table_id = d.table_id;
   if (d.seating_id !== undefined) out.seating_id = d.seating_id;
+  // ⚠️ 02b v1.0.42 §3.12, §8 DN-2: a free table's draft and its first Send in flight
+  if (d.free_table === true) out.free_table = true;
+  if (d.party_size !== undefined) out.party_size = d.party_size;
+  if (d.inflight !== undefined) out.inflight = structuredClone(d.inflight);
   return out;
 }
 

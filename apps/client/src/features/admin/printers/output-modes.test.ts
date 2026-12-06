@@ -24,10 +24,11 @@ describe('station output modes (03c-D04)', () => {
     expect(optionOf({ mode: 'both', printer_id: 'P1' })).toBe('both');
     expect(optionOf({ mode: 'printer', printer_id: 'P2' })).toBe('printer');
     const [tandoor, karahi, fryer, cold, grill] = PRINT_CONFIG.station_outputs;
-    expect(outputRow(tandoor!, printers)).toEqual({ option: 'Screen, paper if the screen is off', printer: 'Tandoor printer', ticket: 'taker · order no.' });
+    expect(outputRow(tandoor!, printers)).toEqual({ option: 'Screen, paper if the screen is off', printer: 'Tandoor printer', ticket: 'taker' });
     expect(outputRow(karahi!, printers)).toEqual({ option: 'Screen only', printer: '—', ticket: '—' });
-    expect(outputRow(fryer!, printers)).toEqual({ option: 'Screen and paper', printer: 'Tandoor printer', ticket: 'order no.' });
-    expect(outputRow(cold!, printers)).toEqual({ option: 'Paper only', printer: 'Cold printer', ticket: 'taker · order no.' });
+    // ⚠️ 05 v1.0.43 DU-31 (03c v1.0.17 SL-8): the ticket prints no order id, so the row never lists it
+    expect(outputRow(fryer!, printers)).toEqual({ option: 'Screen and paper', printer: 'Tandoor printer', ticket: '—' });
+    expect(outputRow(cold!, printers)).toEqual({ option: 'Paper only', printer: 'Cold printer', ticket: 'taker' });
     expect(outputRow(grill!, printers)).toEqual({ option: '—', printer: 'No printer — released when archived', ticket: '' });
   });
 });

@@ -234,6 +234,8 @@ interface Tile {
   live_order_count: number;
   reopened: boolean;
   check_printed_at: number | null;
+  unserved_count: number;
+  food_pending: boolean;
 }
 interface MapBody {
   as_of_seq: number;
@@ -294,7 +296,7 @@ describe('table-map (§6.17)', () => {
     expect(tileMarksOf(hub.deps.db, [])).toEqual(new Map());
     registerTileMarks(() => new Map([['SEAT-1', { reopened: true, check_printed_at: 5 }]]));
     resetTileMarks();
-    expect(tileMarksOf(hub.deps.db, ['SEAT-1'])).toEqual(new Map([['SEAT-1', { reopened: false, check_printed_at: null }]]));
+    expect(tileMarksOf(hub.deps.db, ['SEAT-1'])).toEqual(new Map([['SEAT-1', { reopened: false, check_printed_at: null, ready_lines: 0 }]]));
   });
 
   it('[02a #65] [05 row T-4] one reader: asked once with every open seating id (not for an all-free map), its values on the seated tiles, an omitted seating → false / null, 4 + 1 statements at 1 and 40 open seatings, the catch-up part carries the marks', async () => {
@@ -363,9 +365,9 @@ describe('table-map (§6.17)', () => {
     try {
       const marks = tileMarksOf(hub.deps.db, ['S1', 'S2', 'S3']);
       expect(calls).toEqual(['a:S1,S2,S3', 'b:S1,S2,S3']);
-      expect(marks.get('S1')).toEqual({ reopened: true, check_printed_at: 300 });
-      expect(marks.get('S2')).toEqual({ reopened: true, check_printed_at: 50 });
-      expect(marks.get('S3')).toEqual({ reopened: false, check_printed_at: null });
+      expect(marks.get('S1')).toEqual({ reopened: true, check_printed_at: 300, ready_lines: 0 });
+      expect(marks.get('S2')).toEqual({ reopened: true, check_printed_at: 50, ready_lines: 0 });
+      expect(marks.get('S3')).toEqual({ reopened: false, check_printed_at: null, ready_lines: 0 });
     } finally {
       resetTileMarks();
     }
@@ -453,6 +455,15 @@ describe('table-map (§6.17)', () => {
       live_order_count: 0,
       reopened: false,
       check_printed_at: null,
+      unserved_count: 0,
+      food_pending: false,
+      // ⚠️ 02a v1.1.14 DN-3: no engine given here (and no order) → null / 0
+      next_promise_ms: null,
+      ready_lines: 0,
+      late_min: null,
+      held_orders: 0,
+      held_only: false, // ⚠️ 02a v1.1.17 DN-32
+      naan_held_orders: 0,
     });
     const seated = {
       seats: 4,
@@ -470,6 +481,15 @@ describe('table-map (§6.17)', () => {
       live_order_count: 1,
       reopened: false,
       check_printed_at: null,
+      unserved_count: 0,
+      food_pending: false,
+      // ⚠️ 02a v1.1.14 DN-3: no engine given here (and no order) → null / 0
+      next_promise_ms: null,
+      ready_lines: 0,
+      late_min: null,
+      held_orders: 0,
+      held_only: false, // ⚠️ 02a v1.1.17 DN-32
+      naan_held_orders: 0,
     };
     expect(all.get('T2')).toEqual({ table_id: 'T2', name: 'Table 2', ...seated });
     expect(all.get('T3')).toEqual({ table_id: 'T3', name: 'Table 3', ...seated });
@@ -478,6 +498,30 @@ describe('table-map (§6.17)', () => {
     const roof = await tableMap(ali, 'F2');
     expect(roof.floors.map((f) => f.floor_id)).toEqual(['F2']);
     expect((await tableMap(ali, 'NOPE')).floors).toEqual([]);
+  });
+
+  it('[02a v1.1.13 TQ1-3] D1-2: tiles carry unserved_count and food_pending (paid with food still in the kitchen) from statement 3; served → 0 / false', async () => {
+    const ali = signIn(ALI);
+    open('T2', 'SEAT-2', ali);
+    append(placed('O1', 'SEAT-2', ali));
+    const line = (id: string, units: number, served: boolean) =>
+      hub.deps.db
+        .prepare(
+          `INSERT INTO order_lines (order_item_id, order_id, line_kind, name, sale_unit, quantity, units, line_total_minor, added_at, served_at, is_food)
+           VALUES (?, 'O1', 'item', 'Naan', 'piece', ?, ?, 100, 0, ?, 1)`,
+        )
+        .run(id, units, units, served ? 1 : null);
+    line('O1-L1', 3, false);
+    line('O1-L2', 1, true);
+    let t = tiles(await tableMap(ali)).get('T2')!;
+    expect([t.state, t.unserved_count, t.food_pending]).toEqual(['ORDERED', 3, false]);
+    append(ev('table', 'T2', 'BillClosed', { seating_id: 'SEAT-2' }, ali));
+    t = tiles(await tableMap(ali)).get('T2')!;
+    expect([t.state, t.unserved_count, t.food_pending]).toEqual(['NEEDS_CLEANING', 3, true]);
+    hub.deps.db.prepare("UPDATE order_lines SET served_at = 1, served_source = 'tap' WHERE order_item_id = 'O1-L1'").run();
+    t = tiles(await tableMap(ali)).get('T2')!;
+    expect([t.unserved_count, t.food_pending]).toEqual([0, false]);
+    expect(tiles(await tableMap(ali)).get('T1')).toMatchObject({ unserved_count: 0, food_pending: false });
   });
 
   it('[02a §6.17] no branch config yet → no floors; a KDS device → 403 DEVICE_TYPE_NOT_ALLOWED', async () => {

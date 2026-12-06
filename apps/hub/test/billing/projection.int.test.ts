@@ -284,6 +284,7 @@ describe('[05 §5] billing projection', () => {
         'BillOpened',
         'ChargeApplied',
         'ChargeRemoved',
+        'ServiceChargeSet', // ⚠️ 05 v1.0.41 DB-6
         'CheckBillPrinted',
         'BillSplitsSet',
         'DiscountApplied',
@@ -291,6 +292,8 @@ describe('[05 §5] billing projection', () => {
         'DiscountFrozen',
         'PaymentAdded',
         'PaymentRemoved',
+        'PaymentVerified', // ⚠️ 05 v1.0.41 DB-4
+        'CardMethodSettlementRecorded', // ⚠️ 05 v1.0.50 S1 (CardSettlementRecorded, DB-5, no longer folded)
         'BuyerIdWaived',
         'InvoiceIssued',
         'BillReopened',
@@ -307,6 +310,7 @@ describe('[05 §5] billing projection', () => {
         'TablesMerged',
         'SeatingSplit',
         'BusinessDayOpened',
+        'ItemsReturned', // ⚠️ 05 v1.0.41 DB-12
       ].sort(),
     );
     for (const t of ['ShiftOpened', 'ShiftCounted', 'PettyCashOut', 'DrawerOpened']) expect(BILLING_EVENT_TYPES).not.toContain(t);

@@ -210,6 +210,8 @@ describe('[05 task 5a] invoice fiscal snapshot types', () => {
       base_minor: number;
       tax_minor: number;
       rate_ref: string | null;
+      // ⚠️ 05 v1.0.41 DB-2 (3): a mixed invoice's row names its group's modes (additive)
+      mode_ids?: string[];
     }>();
   });
 

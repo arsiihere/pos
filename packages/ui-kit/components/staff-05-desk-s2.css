@@ -1,0 +1,23 @@
+/* 05 v1.0.50 S2 (owner 2026-11-30, DESK simplify: one bill, one counter) — a bill another counter is taking payment
+   for: the bill column dimmed and inert (no pay panel, no keypad), the hold banner with "I'll take it" in the pay
+   column. The same frozen look on the counter a bill was taken over from ("Taken over by …"). */
+.dk-bill--frozen { opacity: .55; pointer-events: none; user-select: none; }
+.dk-hold { align-items: center; flex-wrap: wrap; gap: 12px; font-size: 16px; font-weight: 700; }
+.dk-hold .tk-btn { margin-inline-start: auto; min-height: 56px; }
+/* 05 v1.0.55 QA5-5 (R5-5): "I'll take it" reads on any banner tone — dark text on a white button with a dark edge
+   (the danger banner's white text no longer leaks into it; contrast ≥ 4.5:1) */
+.dk-root .dk-hold .dk-hold__take, .dk-hold .dk-hold__take { background: #fff; color: #1f2329; border: 2px solid #1f2329; }
+/* 05 v1.0.55 QA5-11 (R5-11): the pay panel's message slot keeps its height whether a banner shows or not (no layout
+   shift under the cashier's finger); a long message is clamped to two lines */
+.dk-msgslot { flex: none; height: 64px; }
+.dk-msgslot > .tk-banner { height: 64px; min-height: 0; overflow: hidden; }
+.dk-msgslot > .tk-banner > span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.3; }
+/* 05 v1.0.55 QA5-11 (R5-11): a desk dialog keeps its top edge when its content grows (a reason picked, a note field
+   shown) — it never re-centres under the finger */
+:where(.dk-root) .tk-dlg, .tk-dlg { top: max(24px, 8vh); transform: translateX(-50%); max-height: calc(100vh - 48px); overflow: auto; }
+/* 05 v1.0.55 QA5-11 (rail jump): "Your requests waiting" keeps one fixed height whether 0, 1 or 5 wait (its rows scroll
+   inside) — the rail's rows above and the takings below never move when a request comes or goes */
+.dk-mine.dk-mine--slot { height: 132px; max-height: 132px; overflow-y: auto; }
+.dk-mine__none { font-size: 14px; color: var(--ink-muted); padding: 6px 10px; }
+/* 05 v1.0.58 QA6-20 (R6-20): the pick screen's question in the same fixed slot as the pay screens' message */
+.dk-msgslot.dk-msgslot--q { display: flex; align-items: center; }

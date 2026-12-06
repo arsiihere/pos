@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { dialog, menuTile, readyTile, rushOff, sendCart, sentToken, signInOn, takeawayTab } from './02b-support';
 import { t1Station } from './t1-fixture';
-import { capture, closeAll, cookLine, deviceFor, hubFire, LANGS, managerPhone, queueEntry, passCard, passTablet, screen, t1Run, t1RunsHere, tr, type Lang, type T1Run } from './t1-support';
+import { capture, closeAll, cookLine, deviceFor, hubFire, LANGS, managerPhone, queueEntry, passCard, passTablet, screen, t1Run, tokenName, t1RunsHere, tr, type Lang, type T1Run } from './t1-support';
 
 // L-E2E-T1 group B — the owner's dry-run checklist, the unpaid hand-over (02b v1.0.25 §3.7a, §6.4, §6.4a, §8 OR-7; D2)
 // as one journey on three devices against the e2e hub: Ali at the counter (order-taker: no take-payment) sends a token
@@ -48,7 +48,7 @@ async function askManager(pass: Page, card: Locator): Promise<void> {
 /** The Manager's phone: Requests → the "Hand over unpaid #N" card → Approve or Reject; both ask the PIN (needs_pin always). */
 async function answer(phone: Page, lang: Lang, token: string, decision: 'approve' | 'reject'): Promise<void> {
   await phone.getByRole('button', { name: new RegExp(tr(lang, 'alerts.nav.requests')) }).or(phone.getByRole('link', { name: new RegExp(tr(lang, 'alerts.nav.requests')) })).first().click();
-  const title = tr(lang, 'alert.hand_over_unpaid.card', { identifier: `#${token}` });
+  const title = tr(lang, 'alert.hand_over_unpaid.card', { identifier: tokenName(lang, token) });
   await phone.getByText(title).first().click();
   const sheet = dialog(phone);
   await expect(sheet).toContainText(title);

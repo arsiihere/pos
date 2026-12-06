@@ -131,6 +131,38 @@ describe('[02a §8, 02b §3.9] Banners for the 02 kinds (23b)', () => {
     seen.mockRestore();
     mine.mockRestore();
   });
+
+  it('[05 v1.0.47 QA-28, F32] a result banner never reads "from {requester}" — the requester is the reader (Sana gets "approved", never "from Sana")', () => {
+    const result = row({
+      alert_id: 'RR3',
+      kind: 'request_result',
+      family: 'info',
+      outcome: 'approved',
+      lock: { kind_label_key: 'alert.request_result.lock', table_code: '12', point_code: null, requester_name: 'Sana' },
+      card: { kind_label_key: 'alert.request_result.card', table_code: '12', point_code: null, requester_name: 'Sana', device_name: null, details: {} },
+    });
+    m = mount();
+    m.render(<Banners banners={[result]} nowMs={NOW} lockOnly={false} onOpen={() => {}} onOpenInbox={() => {}} />);
+    const b = m.container.querySelector('.abn')!;
+    expect(b.querySelector('.ac__title b')!.textContent).toBe('Request approved');
+    expect(b.textContent).not.toContain('Sana');
+  });
+
+  it('[05 v1.0.47 QA-28, F32; 01d v1.3.15] a result banner names the ANSWERER from the hub (by_name): "by Imran"', () => {
+    const result = row({
+      alert_id: 'RR4',
+      kind: 'request_result',
+      family: 'info',
+      outcome: 'approved',
+      by_name: 'Imran',
+      lock: { kind_label_key: 'alert.request_result.lock', table_code: '12', point_code: null, requester_name: 'Sana' },
+    } as Parameters<typeof row>[0]);
+    m = mount();
+    m.render(<Banners banners={[result]} nowMs={NOW} lockOnly={false} onOpen={() => {}} onOpenInbox={() => {}} />);
+    const b = m.container.querySelector('.abn')!;
+    expect(b.querySelector('.ac__who')!.textContent).toBe('by Imran');
+    expect(b.textContent).not.toContain('Sana');
+  });
 });
 
 
@@ -285,7 +317,7 @@ describe('[02b v1.0.33 QR3-5] Running late banner', () => {
     );
     await flush();
     const abn = m.container.querySelector('.abn[data-alert="S1"]')!;
-    expect(abn.querySelector('.ac__title .tcode')?.textContent).toBe('#57');
+    expect(abn.querySelector('.ac__title .tcode')?.textContent).toBe('Token 57');
     expect(abn.querySelector('.ac__title')?.textContent).toContain('Running late');
     // ⚠️ 02b v1.0.34 QR4-7: the count first ("2× Naan")
     expect(abn.querySelector('.ac__det')?.textContent).toBe('about 7 min late · 2× Naan · 1× Chicken Karahi');

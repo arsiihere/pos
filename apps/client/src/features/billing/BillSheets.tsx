@@ -9,6 +9,7 @@ import { Ico } from '../alerts/ui';
 import { useShell } from '../staff/shell/hooks';
 import { billingApi } from './api';
 import type { BillRef, BillView, BillViewSplit, ReopenResult, SheetResult } from './contracts';
+import { discountRight, pinOk } from './discount-right';
 import { billingErrorKey } from './errors';
 import { amountText, billMoney, currencySymbol, MONEY_DIR, parseMinor, parsePercentBp, rateText } from './money';
 import './styles';
@@ -196,7 +197,10 @@ export function DiscountSheet({
   const currency = bill.currency.code;
   const reasons = useSyncExternalStore(shell.config.subscribe, () => discountReasons(shell.config.snapshot()));
   const labelOf = (code: string) => reasons.find((r) => r.code === code)?.label ?? code;
-  const ask = shell.permissions.requiresApproval('apply-discount');
+  // ⚠️ 05 v1.0.67 SM-5: the one discount rule (desk = phone): give it, give it with the own PIN, or ask a manager
+  const right = discountRight(shell.permissions);
+  const ask = right === 'ask';
+  const [pin, setPin] = useState('');
 
   const [kind, setKind] = useState<'amount' | 'percent'>('amount');
   const [text, setText] = useState('');
@@ -213,7 +217,7 @@ export function DiscountSheet({
 
   const removing = (mode ?? (bill.discount !== null ? 'remove' : 'apply')) === 'remove' && bill.discount !== null;
   const value = kind === 'percent' ? parsePercentBp(text) : parseMinor(text, bill.currency.exponent);
-  const step: MessageKey | null = !removing && value === null ? 'billing.discount.enter' : noteStep(reason, note);
+  const step: MessageKey | null = !removing && value === null ? 'billing.discount.enter' : (noteStep(reason, note) ?? (!removing && right === 'give_pin' && !pinOk(pin) ? 'billing.disc.pin_enter' : null));
 
   const withNote = <P extends object>(p: P): P & { note?: string } => (note.trim() === '' ? p : { ...p, note: note.trim() });
   const send = async () => {
@@ -222,7 +226,7 @@ export function DiscountSheet({
     setError(null);
     const answer = removing
       ? await api.removeDiscount(withNote({ bill_id: bill.bill_id as string, reason_code: reason }))
-      : await api.applyDiscount(withNote({ bill_ref: billRef, kind, value: value as number, reason_code: reason }));
+      : await api.applyDiscount(withNote({ bill_ref: billRef, kind, value: value as number, reason_code: reason, ...(right === 'give_pin' ? { pin } : {}) }));
     setBusy(false);
     if (!answer.ok) {
       if (answer.error.kind === 'api' && answer.error.code === 'DISCOUNT_APPROVED') {
@@ -327,6 +331,14 @@ export function DiscountSheet({
         <div className="b5-note">{t('billing.discount.hint')}</div>
         <Chips reasons={reasons} picked={reason} onPick={setReason} cols="c3" />
         <Note value={note} onChange={setNote} />
+        {right === 'give_pin' && (
+          <label className="b5-fld">
+            <span>{t('billing.disc.pin')}</span>
+            <div className="b5-in">
+              <input type="password" inputMode="numeric" autoComplete="off" dir="ltr" aria-label={t('billing.disc.pin')} data-disc-pin maxLength={12} value={pin} onChange={(e) => setPin(e.currentTarget.value.replace(/\D/g, ''))} />
+            </div>
+          </label>
+        )}
       </div>
       {error !== null && <Msg text={error} />}
       <div className="acts">
@@ -462,50 +474,35 @@ export function ServiceChargeSheet({ bill, billRef, onDone, onClose }: { bill: B
 
 /**
  * The service charge row of the totals (B8): "Service charge 5 %" + Remove (allowed or requires_approval: the sheet
- * asks), or "Service charge removed" + Add back (`allowed` only, §6.8) with an inline confirm → `ApplyServiceCharge`.
- * No row while the bill has no charge (rate 0, R-61). Never re-added by anything else.
+ * asks — a manager request like a discount), or "Service charge removed". ⚠️ 05 v1.0.50 S7: no Add back (the branch's
+ * one setting decides the charge; ApplyServiceCharge is gone). No row while the bill has no charge (rate 0, R-61).
  */
 export function ServiceChargeRow({
   bill,
   billRef,
   onRemove,
-  onChanged,
   amountMinor,
   readOnly,
 }: {
   bill: BillView;
   billRef: BillRef;
   onRemove: () => void;
-  onChanged: () => void;
+  /** kept for the caller's re-read after a change (⚠️ 05 v1.0.50 S7: no Add back calls it now) */
+  onChanged?: () => void;
   /** the amount shown (E-1: the bill screen's split column passes its split's own); default the whole bill's */
   amountMinor?: number;
   /** E-1 review: no Remove / Add back (offline — "Needs the hub", §8 — or a closed split, frozen, B15) */
   readOnly?: boolean;
 }) {
   const shell = useShell();
-  const api = useMemo(() => billingApi(shell.api), [shell.api]);
-  const [confirm, setConfirm] = useState(false);
-  const [busy, setBusy] = useState(false);
   const { rate_bp, removed } = bill.service_charge;
   if (rate_bp === 0) return null;
   // B8 / §6.8: OPEN or PARTLY_PAID (a projected bill is opened by the command); a closed bill is read-only
   const editable = bill.state !== 'closed' && readOnly !== true;
   const canRemove = editable && (shell.permissions.allowed('remove-service-charge') || shell.permissions.requiresApproval('remove-service-charge'));
-  const canAdd = editable && shell.permissions.allowed('remove-service-charge');
   const rate = rateText(rate_bp);
   const shownRemoved = removed && !(readOnly === true && (amountMinor ?? 0) > 0);
-  const addBack = async () => {
-    if (busy) return;
-    setBusy(true);
-    const answer = await api.applyServiceCharge({ bill_ref: billRef });
-    setBusy(false);
-    setConfirm(false);
-    if (!answer.ok) {
-      shell.toasts.show({ text: errorText(answer.error, bill.currency.code), tone: 'warn' });
-      return;
-    }
-    onChanged();
-  };
+  void billRef;
   return (
     <>
       {/* a closed split keeps the charge it closed with (B15): its own figure, whatever the open remainder's state */}
@@ -517,27 +514,11 @@ export function ServiceChargeRow({
               {t('billing.sc.remove')}
             </button>
           )}
-          {removed && canAdd && !confirm && (
-            <button type="button" className="btn" onClick={() => setConfirm(true)}>
-              {t('billing.sc.add_back')}
-            </button>
-          )}
         </span>
         <span className="v sp" dir={MONEY_DIR}>
           {amountText(amountMinor ?? bill.totals_default.service_charge_minor, bill.currency.code)}
         </span>
       </div>
-      {confirm && (
-        <div className="b5-confirm" role="group">
-          <span>{fill(t('billing.sc.confirm'), { rate })}</span>
-          <button type="button" className="btn" onClick={() => setConfirm(false)}>
-            {t('common.cancel')}
-          </button>
-          <button type="button" className="btn btn--primary" aria-disabled={busy} onClick={() => void addBack()}>
-            {t('billing.sc.add_back')}
-          </button>
-        </div>
-      )}
     </>
   );
 }

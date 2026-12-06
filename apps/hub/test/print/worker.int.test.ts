@@ -131,10 +131,10 @@ describe('[03c §3.7] print worker', () => {
     expect(job(b).sent_at).toBeNull(); // one FIFO per printer: B waits for A's ack
     await until(() => job(b).acked_at !== null);
     expect(job(a)).toMatchObject({ acked_at: hub.clock.branchNow(), attempts: 0, last_error: null, cancelled_at: null });
-    await until(() => p.received().toString('latin1').includes('2 x Naan')); // acked = in the kernel; the printer reads it after
+    await until(() => p.received().toString('latin1').includes('2 x NAAN')); // acked = in the kernel; the printer reads it after
     const text = p.received().toString('latin1');
-    expect(text.indexOf('4 x Naan')).toBeGreaterThanOrEqual(0);
-    expect(text.indexOf('2 x Naan')).toBeGreaterThan(text.indexOf('4 x Naan'));
+    expect(text.indexOf('4 x NAAN')).toBeGreaterThanOrEqual(0);
+    expect(text.indexOf('2 x NAAN')).toBeGreaterThan(text.indexOf('4 x NAAN'));
     expect(text).not.toContain('REPRINT');
     expect(hub.deps.db.prepare(`SELECT last_ack_at FROM printer_runtime WHERE printer_id = 'PR1'`).pluck().get()).toBe(hub.clock.branchNow());
     await until(() => clock.pending() === 0); // no transport timer left once the printer closed both sockets
@@ -149,7 +149,7 @@ describe('[03c §3.7] print worker', () => {
     const w = worker(() => t);
     w.pass();
     expect(t.sends).toHaveLength(1);
-    expect(t.sends[0]).toContain('4 x Naan');
+    expect(t.sends[0]).toContain('4 x NAAN');
     const [removed] = removeLine(hub, a, 'A1', 1);
     expect(jobsOf('cancel')).toEqual([`${removed!.event_id}:cancel:1`]);
     t.settle(OK);
@@ -312,7 +312,7 @@ describe('[03c §3.7] print worker', () => {
     const w = worker((p) => (p.printer_id === 'PR1' ? t1 : t2));
     w.pass();
     expect(t2.sends).toHaveLength(1);
-    expect(t2.sends[0]).toContain('1 x Naan');
+    expect(t2.sends[0]).toContain('1 x NAAN');
     expect(job(kitchen).sent_printer_id).toBe('PR2');
     expect(t1.sends).toHaveLength(1);
     expect(t1.sends[0]).toContain('BILL 42');
@@ -370,7 +370,7 @@ describe('[03c §3.7] print worker', () => {
     w.pass();
     expect(job('BAD')).toMatchObject({ cancelled_at: hub.clock.branchNow(), last_error: 'render_failed', sent_at: null });
     expect(t.sends).toHaveLength(1);
-    expect(t.sends[0]).toContain('1 x Naan');
+    expect(t.sends[0]).toContain('1 x NAAN');
   });
 
   it('[03c §3.7, review] the station moves to another printer mid-send: the job is never sent twice; the ack names the printer that printed it', async () => {
@@ -392,8 +392,8 @@ describe('[03c §3.7] print worker', () => {
     w.pass();
     w.pass();
     expect(t2.sends).toHaveLength(1); // B's ticket only: A is in flight on PR1
-    expect(t2.sends[0]).toContain('1 x Naan');
-    expect(t2.sends[0]).not.toContain('4 x Naan');
+    expect(t2.sends[0]).toContain('1 x NAAN');
+    expect(t2.sends[0]).not.toContain('4 x NAAN');
     t2.settle(DOWN); // PR2 fails B: A's row is untouched
     t1.settle(OK);
     await turns();

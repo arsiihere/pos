@@ -10,7 +10,7 @@ import { countShape } from './count.js';
 export const HandoverCountedPayload = z
   .object({ ...countShape, to_staff_id: z.string().optional(), to_shift_id: z.string().optional() })
   .strict()
-  .refine((p) => p.variance_minor === p.counted_minor - p.expected_minor, { message: 'variance = counted − expected', path: ['variance_minor'] });
+  .refine((p) => p.variance_minor === p.counted_minor - p.expected_minor, { message: 'difference = counted − expected', path: ['variance_minor'] });
 export type HandoverCountedPayload = z.infer<typeof HandoverCountedPayload>;
 
 export const HandoverCounted = defineEvent({ eventType: 'HandoverCounted', version: 1, payload: HandoverCountedPayload });

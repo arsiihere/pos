@@ -1,0 +1,381 @@
+/* 02a-DINE floor (lane U1a; handoff docs/design/handoff/02a-dine/design/pulse-dine.css): the floor bar, floor
+   headings, the dn-t tiles, Needs you (side column / portrait strip), the legend as filter buttons, the density
+   toggle, the portrait bottom bar, the reserved banner row and the Seat a table picker. Ported from the hand-off:
+   its frame-only selectors (.fr, .fr--tp, .fr--kiosk) become modifiers on the floor root (.dn-floor--p portrait,
+   .dn-floor--k kiosk); the scroll containers scroll (the frames clip). Tokens only from tokens.css; every class is
+   `dn-`. Loaded by tables/map/styles.ts. */
+
+/* ---------- floor root: bar, banner row, body, bottom bar ---------- */
+.dn-floor { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--bg); }
+.dn-bannerrow { flex: none; min-height: 0; }
+.dn-banner { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 18px; background: var(--danger-fill); color: #fff; font-weight: 800; font-size: 17px; }
+.dn-banner .ico { width: 24px; height: 24px; }
+
+/* ---------- floor bar ---------- */
+.dn-fbar { flex: none; display: flex; align-items: center; gap: 10px; padding: 12px 16px; background: var(--surface-soft); border-bottom: 1px solid var(--line); }
+.dn-floors { display: flex; gap: 6px; flex: 1 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.dn-floors button { flex: none; display: inline-flex; align-items: center; gap: 8px; height: 56px; padding: 0 18px; border-radius: var(--radius-pill); border: 1.5px solid var(--control-edge); background: var(--surface-raised); font-weight: 800; font-size: 17px; white-space: nowrap; }
+.dn-floors button.is-sel { background: var(--chrome); color: var(--on-chrome); border-color: var(--chrome); }
+.dn-floors button small { font-weight: 700; font-size: 14px; opacity: .75; }
+.dn-floors button .tk-count { min-width: 24px; height: 24px; font-size: 14px; }
+.dn-seg { flex: none; display: inline-flex; padding: 0; gap: 2px; border-radius: var(--radius-pill); background: var(--surface-sunken); }
+.dn-seg button { height: 56px; padding: 0 16px; border-radius: var(--radius-pill); border: 0; background: transparent; font-weight: 800; font-size: 16px; color: var(--ink-muted); display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.dn-seg button.is-sel { background: var(--surface-raised); color: var(--accent-ink); box-shadow: 0 1px 3px rgb(0 0 0 / .12); }
+.dn-seg .ico { width: 18px; height: 18px; }
+.dn-icb { flex: none; width: 56px; height: 56px; border-radius: 16px; border: 1.5px solid var(--control-edge); background: var(--surface-raised); display: grid; place-items: center; }
+.dn-icb.is-sel { background: var(--accent-tint); border-color: var(--accent); color: var(--accent-ink); }
+
+/* ---------- floor body ---------- */
+.dn-body { flex: 1 1 auto; display: flex; min-height: 0; position: relative; }
+.dn-map { flex: 1 1 auto; min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 12px 16px 16px; display: flex; flex-direction: column; gap: 14px; }
+.dn-map.is-stale .dn-t { filter: saturate(.55); opacity: .85; }
+.dn-side { flex: none; width: 400px; display: flex; flex-direction: column; background: var(--surface-soft); border-inline-start: 1px solid var(--line); min-height: 0; }
+.dn-floor--k .dn-side { width: 480px; }
+.dn-floor--p .dn-body { flex-direction: column; }
+
+/* floor heading: floor name first, zone after it; never "No zone" (QA D37) */
+.dn-zone__h { display: flex; align-items: baseline; gap: 10px; padding: 0 2px 8px; }
+.dn-zone__h b { font: 800 19px/1.2 var(--font-display); }
+[dir="rtl"] .dn-zone__h b { font-family: var(--font-urdu); line-height: 1.7; font-size: 18px; }
+.dn-zone__h small { font-size: 15px; font-weight: 700; color: var(--ink-muted); }
+.dn-zone__as { display: inline-flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 700; color: var(--ink-muted); }
+.dn-zone__as.is-me { color: var(--accent-ink); }
+.dn-zone__as .dn-av { width: 24px; height: 24px; }
+.dn-av { display: inline-grid; place-items: center; flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--ink-muted); color: #fff; font: 800 14px/1 var(--font-sans); }
+.dn-zone__h .end { margin-inline-start: auto; font-size: 15px; font-weight: 700; color: var(--ink-muted); }
+
+/* ---------- table tile ---------- */
+.dn-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; direction: ltr; }
+.dn-floor--p .dn-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.dn-floor--k .dn-tiles { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
+.dn-t { --st: var(--st-free); position: relative; display: flex; flex-direction: column; gap: 4px; min-width: 0; min-height: 132px; padding: 10px 12px 10px 16px; border-radius: var(--radius-md);
+  background: var(--surface-raised); border: 1.5px solid var(--line); box-shadow: var(--shadow-raise); text-align: start; overflow: hidden; }
+.dn-t::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: 0; width: 7px; background: var(--st); }
+[dir="rtl"] .dn-t { direction: rtl; padding: 10px 16px 10px 12px; }
+.dn-t__top { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.dn-t__code { font: 800 26px/1 var(--font-display); color: var(--ink); direction: ltr; unicode-bidi: isolate; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dn-t__g { margin-inline-start: auto; display: inline-flex; align-items: center; gap: 4px; font: 800 16px/1 var(--font-sans); color: var(--ink-muted); }
+.dn-t__g .ico { width: 18px; height: 18px; }
+.dn-t__st { display: flex; align-items: center; gap: 6px; font-weight: 800; font-size: 15px; color: var(--st); }
+.dn-t__st .ico { width: 18px; height: 18px; }
+.dn-t__n { font: 800 22px/1.15 var(--font-sans); color: var(--ink); white-space: nowrap; }
+.dn-t__n small { font: 700 14px/1 var(--font-sans); color: var(--ink-muted); margin-inline-end: 6px; }
+[dir="rtl"] .dn-t__n small { font-family: var(--font-urdu); }
+.dn-t__who { margin-top: auto; display: flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 700; color: var(--ink-muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.dn-t__who.is-me { color: var(--accent-ink); }
+/* Q-25 (owner ruling 6): an assignee who is not the holder = the hollow avatar; a free table's assignee, muted */
+.dn-t__who .dn-av--as { margin-inline-start: auto; background: transparent; color: var(--ink-muted); border: 1.5px dashed var(--ink-muted); }
+.dn-t__for { margin-top: auto; font-size: 14px; font-weight: 700; color: var(--ink-muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.dn-t__who .ico { width: 16px; height: 16px; }
+.dn-t--free { background: var(--surface-raised); border: 1.5px solid var(--line-strong); }
+.dn-t--free .dn-t__st { color: var(--ink-muted); }
+.dn-t--seated { --st: var(--st-seated); }
+.dn-t--ordered { --st: var(--st-ordered); }
+.dn-t--eating { --st: var(--st-eating); }
+.dn-t--bill { --st: var(--st-bill); background: color-mix(in oklab, var(--danger-tint) 55%, #fff); }
+.dn-t--clean { --st: var(--st-clean); background: var(--surface-sunken); box-shadow: none; }
+.dn-t--late { border: 3px solid var(--danger-fill); box-shadow: 0 0 0 5px rgb(200 38 46 / .16), var(--shadow-raise); }
+.dn-t--late .dn-t__n, .dn-t--late .dn-t__st { color: var(--danger); }
+/* ⚠️ 02a v1.1.14 DN-G3 (lane U1b; handoff pulse-dine.css): Food ready = green fill; Paid · food coming = dashed amber
+   (paid, kitchen still owes food); Naan waiting = an amber chip in the corner (a held round) */
+.dn-t--ready { border: 3px solid var(--ok-fill); background: var(--ok-tint); box-shadow: 0 0 0 5px rgb(25 135 84 / .16); }
+.dn-t--ready .dn-t__n, .dn-t--ready .dn-t__st { color: var(--ok); }
+.dn-t--food { border: 3px dashed var(--warn-fill); }
+.dn-t--food .dn-t__n, .dn-t--food .dn-t__st { color: var(--warn); }
+.dn-t__flag { display: flex; }
+.dn-t__flag .tk-chip { font-size: 14px; }
+.dn-t--wide .dn-t__flag { position: absolute; top: 8px; inset-inline-end: 8px; }
+.dn-t--wide:has(.dn-t__flag) .dn-t__g { margin-inline-end: 130px; }
+.dn-tiles--dense .dn-t__flag .tk-chip { font-size: 0; width: 12px; height: 12px; min-height: 0; padding: 0; border-radius: 50%; background: var(--warn-fill); }
+.dn-t.is-sel { outline: 4px solid var(--accent); outline-offset: 2px; }
+.dn-t--wide { grid-column: span 2; }
+/* marks under the state (05 Reopened / Check bill printed, waiting to send, call sent, archived): one line, words */
+.dn-t__marks { display: flex; flex-wrap: wrap; gap: 4px; }
+.dn-t__mark { display: inline-flex; align-items: center; gap: 4px; box-sizing: border-box; max-width: 100%; min-height: 26px; padding: 3px 8px; border-radius: 13px; background: var(--surface-sunken); color: var(--ink-muted); font-weight: 700; font-size: 14px; line-height: 1.2; }
+.dn-t__mark .ico { flex: none; }
+.dn-t__mark .ico { width: 15px; height: 15px; }
+.dn-t__mark--q { background: var(--warn-tint); color: var(--warn); }
+.dn-t__mark--info { background: var(--info-tint); color: var(--info); }
+.dn-t__mark--ok { background: var(--ok-tint); color: var(--ok); }
+.dn-t__mark--ns { background: var(--danger-tint); color: var(--danger); }
+.dn-tiles--dense { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
+.dn-floor--p .dn-tiles--dense { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.dn-tiles--dense .dn-t { min-height: 98px; padding: 8px 8px 8px 13px; gap: 2px; }
+.dn-tiles--dense .dn-t__code { font-size: 22px; }
+.dn-tiles--dense .dn-t__n { font-size: 18px; }
+.dn-tiles--dense .dn-t__who, .dn-tiles--dense .dn-t__marks { display: none; }
+.dn-tiles--dense .dn-t__st span { display: none; }
+.dn-sk { min-height: 132px; border-radius: var(--radius-md); background: var(--surface-sunken); }
+
+/* ---------- Needs you ---------- */
+.dn-ny__h { flex: none; display: flex; align-items: center; gap: 10px; padding: 14px 16px 8px; }
+.dn-ny__h h2 { margin: 0; font: 800 22px/1.2 var(--font-display); }
+[dir="rtl"] .dn-ny__h h2 { font-family: var(--font-urdu); line-height: 1.7; font-size: 21px; }
+.dn-ny__h small { font-size: 15px; color: var(--ink-muted); font-weight: 600; }
+.dn-ny__b { flex: 1 1 auto; overflow-y: auto; padding: 4px 12px 12px; display: flex; flex-direction: column; gap: 8px; }
+.dn-nyr { --tone: var(--ink-muted); position: relative; flex: none; display: flex; align-items: center; gap: 12px; min-height: 76px; padding: 8px 12px 8px 16px; border-radius: var(--radius-md); background: var(--surface-raised); border: 1.5px solid var(--line); text-align: start; overflow: hidden; }
+.dn-nyr::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: 0; width: 6px; background: var(--tone); }
+.dn-nyr__m { flex: 1; min-width: 0; }
+.dn-nyr__m b { display: flex; align-items: center; gap: 6px; font-size: 17px; color: var(--tone); }
+.dn-nyr__m b .ico { width: 20px; height: 20px; }
+.dn-nyr__m small { display: block; font-size: 15px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dn-nyr--late { --tone: var(--danger); }
+.dn-nyr--bill { --tone: var(--st-bill); }
+.dn-nyr--clean { --tone: var(--st-clean); }
+.dn-nyr--call { --tone: var(--st-ordered); }
+.dn-nyr--ordering { --tone: var(--info); }
+.dn-code { display: inline-grid; place-items: center; min-width: 64px; height: 48px; padding: 0 10px; border-radius: 12px; background: var(--action); color: var(--on-action); font: 800 26px/1 var(--font-display); white-space: nowrap; direction: ltr; unicode-bidi: isolate; }
+.dn-code--sm { min-width: 48px; height: 36px; font-size: 19px; border-radius: 10px; }
+
+/* the legend: tappable buttons that filter the floor by state */
+.dn-lgd { flex: none; display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 12px 14px; border-top: 1px solid var(--line); }
+.dn-lgd button { display: inline-flex; align-items: center; gap: 6px; height: 56px; padding: 0 12px; border-radius: var(--radius-pill); border: 1.5px solid var(--control-edge); background: var(--surface-raised); font-weight: 700; font-size: 15px; }
+.dn-lgd button i { width: 12px; height: 12px; border-radius: 50%; background: var(--c); }
+.dn-lgd button b { font-variant-numeric: tabular-nums; }
+.dn-lgd button.is-sel { background: var(--accent-tint); border-color: var(--accent); }
+.dn-lgd .s-free { --c: var(--st-free); }
+.dn-lgd .s-seated { --c: var(--st-seated); }
+.dn-lgd .s-ordered { --c: var(--st-ordered); }
+.dn-lgd .s-eating { --c: var(--st-eating); }
+.dn-lgd .s-bill { --c: var(--st-bill); }
+.dn-lgd .s-clean { --c: var(--st-clean); }
+/* owner ruling 2 (U1a report): portrait legend = one line, never wraps, 56 px tall in all, scrolls sideways inside
+   the row; its height is fixed, so the tiles under it never move */
+.dn-floor--p .dn-lgd { box-sizing: border-box; height: 56px; max-height: 56px; border-top: 0; border-bottom: 0; box-shadow: inset 0 -1px 0 var(--line); padding: 0 12px; align-items: stretch; background: var(--surface-soft); flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.dn-floor--p .dn-lgd button { flex: none; height: auto; min-height: 0; border-radius: 0; border-width: 0 0 3px; border-color: transparent; background: transparent; }
+.dn-floor--p .dn-lgd button.is-sel { border-color: var(--accent); background: var(--accent-tint); }
+
+/* portrait: Needs you as a horizontal strip above the map */
+.dn-nys { flex: none; display: flex; gap: 8px; padding: 10px 12px; overflow: hidden; background: var(--surface-soft); border-bottom: 1px solid var(--line); }
+.dn-nys .dn-nyr { width: 344px; min-height: 84px; }
+.dn-nys .dn-nyr__m b { font-size: 16px; }
+.dn-nys__more { flex: none; display: grid; place-items: center; width: 88px; min-height: 84px; border-radius: var(--radius-md); background: var(--surface-sunken); font-weight: 800; color: var(--ink-muted); }
+.dn-nys--open { flex-direction: column; max-height: 50%; overflow-y: auto; }
+.dn-nys--open .dn-nyr { width: auto; }
+.dn-nys__fine { display: flex; align-items: center; gap: 10px; min-height: 56px; font-weight: 800; color: var(--ink-muted); }
+.dn-nys__fine .ico { width: 22px; height: 22px; color: var(--ok); }
+.dn-side .tk-empty { flex: 1 1 auto; }
+
+/* side column dock (landscape): Held + Seat a table under the legend */
+.dn-dock { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 0 12px 14px; }
+.dn-dock__row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
+
+/* portrait bottom bar (thumb zone) */
+.dn-pbar { flex: none; display: flex; align-items: center; gap: 10px; padding: 12px 14px 18px; background: var(--surface-raised); border-top: 1px solid var(--line); box-shadow: 0 -8px 24px rgb(60 10 5 / .08); }
+.dn-pbar .dn-seg button { height: 56px; }
+.dn-pbar .tk-btn { min-height: 56px; }
+.dn-pbar .dn-seat { flex: 1; }
+
+/* ---------- Seat a table: free tables grouped by floor, seats shown ---------- */
+.dn-pick { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; max-height: 60dvh; }
+.dn-pick__f { font-weight: 800; font-size: 15px; color: var(--ink-muted); padding: 6px 2px; display: flex; gap: 8px; align-items: center; }
+.dn-pickt { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; direction: ltr; }
+.dn-pickt button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 80px; border-radius: var(--radius-md); border: 2px solid var(--control-edge); background: var(--surface-raised); }
+.dn-pickt button b { font: 800 24px/1 var(--font-display); direction: ltr; unicode-bidi: isolate; }
+.dn-pickt button small { font-weight: 700; font-size: 14px; color: var(--ink-muted); }
+.dn-pick__none { padding: 12px 2px; font-size: 16px; color: var(--ink-muted); }
+
+/* every target on the floor is ≥ 56 px (U1a shot review): the Mine / Everyone segments and the legend buttons */
+
+/* the one-screen Dine in top bar has no tabs: its context keeps the sub line ("All floors · your 9 tables") at every
+   width (staff-02b-tk.css hides it under 1500 px to make room for the tabs) */
+.pu.staff:has(main.dn-floor) .top:not(:has(.tabs-top)) .tk-ctx small { display: block; }
+/* portrait (800 px): the alerts line ("Alerts: Bilal — pauses at …", 01d #57) goes under "Dine in" and its sub line
+   instead of beside them, so the screen's name is never cut */
+.pu.staff:has(main.dn-floor--p) .top:not(:has(.tabs-top)) .tk-ctx { flex: 1 1 auto; }
+.pu.staff:has(main.dn-floor--p) .top:not(:has(.tabs-top)) .tk-ctx > div { grid-template-columns: minmax(0, 1fr); }
+.pu.staff:has(main.dn-floor--p) .top:not(:has(.tabs-top)) .tk-ctx > div > :not(b):not(small) { grid-column: 1; grid-row: auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* Urdu portrait: three Nastaliq lines need their line height, so the bar grows here instead of the lines overlapping */
+.pu.staff[dir="rtl"]:has(main.dn-floor--p) .top:not(:has(.tabs-top)) { height: auto; min-height: 80px; padding-block: 6px; }
+.pu.staff[dir="rtl"]:has(main.dn-floor--p) .top:not(:has(.tabs-top)) .tk-ctx { height: auto; padding-block: 4px; }
+.pu.staff[dir="rtl"]:has(main.dn-floor--p) .top:not(:has(.tabs-top)) .tk-ctx b { line-height: 1.6; }
+.pu.staff[dir="rtl"]:has(main.dn-floor--p) .top:not(:has(.tabs-top)) .tk-ctx > div > * { line-height: 1.6; }
+.pu.staff[dir="rtl"]:has(main.dn-floor) .top:not(:has(.tabs-top)) .tk-ctx small { font-size: 14px; line-height: 1.35; }
+
+/* ⚠️ 02a-DINE U2 (02b v1.0.42 DN-2, frame SeatParty P/L): the seat sheet inside the route sheet (.tv) */
+.dn-seat { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.dn-seat .dn-sh__b { overflow-y: auto; }
+.dn-seat__q { font-size: 16px; font-weight: 700; color: var(--ink-muted); }
+.dn-seat__note { display: flex; align-items: center; gap: 10px; margin: 0; padding: 10px 14px; border-radius: var(--radius-md); background: var(--surface-sunken); color: var(--ink-muted); font-size: 15px; font-weight: 600; }
+.dn-seat__alt { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.dn-seat__alt > :only-child { grid-column: 1 / -1; }
+.dn-seat .tk-btn { min-height: 64px; justify-content: center; }
+.dn-seat .tk-btn--xl { min-height: 72px; }
+.dn-lock span { display: block; font-size: 15px; color: var(--ink); }
+
+/* ⚠️ 02a v1.1.14 §8 (DN-7, frames OrderNew / OrderCart): the dine-in order screen's bar — the table code in place of the
+   screen glyph, the sub-line ("Ground · 6 guests · Bilal") shown as on the floor */
+.top .tk-ctx__code { flex: none; min-width: 56px; height: 44px; padding-inline: 10px; display: grid; place-items: center; border-radius: 10px; background: var(--amber-500, #f5a524); color: #3a1e00; font-weight: 800; font-size: 20px; }
+.pu.staff .top:has(.tk-ctx__code) .tk-ctx small { display: block; }
+/* ⚠️ GAPS DN-G31 (01d §3.13 top bar; build shot OrderNaanAfter portrait): the "Alerts: Bilal — pauses at 11:04 PM" line
+   stays inside the context pill, so it never runs under the Live pill
+   — on a portrait tablet it is the pill's third line (under "Ground · 3 guests · Bilal"), cut with an ellipsis. Only the
+   dine order bar (the table code); the desk and takeaway bars keep their own rules */
+@media (max-width: 1279px) {
+  .pu.staff .top:has(.tk-ctx__code) .tk-ctx { overflow: hidden; }
+  .pu.staff .top:has(.tk-ctx__code) .tk-ctx > div { grid-template-columns: minmax(0, 1fr); }
+  .pu.staff .top:has(.tk-ctx__code) .tk-ctx > div > .bind { grid-column: 1; grid-row: auto; display: block !important; min-width: 0; margin-top: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; line-height: 1.3; }
+  .pu.staff .top:has(.tk-ctx__code) .tk-ctx > div > .bind .ico { vertical-align: -2px; margin-inline-end: 4px; }
+  .pu.staff .top:has(.tk-ctx__code) .tk-ctx > div > .bind b { display: inline; font: inherit; font-weight: 700; }
+}
+/* "Drinks first?" — one plain question in the dine-in cart (DN-7) */
+.dn-ask { flex-wrap: wrap; }
+/* OrderRefused (DN-10): Keep as held, then the manager note beside it */
+.dn-refused { align-items: center; }
+.dn-refused__note { color: var(--ink-2, #6b5a50); font-size: 14px; line-height: 1.35; }
+/* ⚠️ 02a-DINE U2 (QA D1-21): the order / kitchen note field and the saved note in the cart — never the browser's
+   monospace textarea font; Urdu letters join (the Urdu face after the sans), mixed Urdu / English keeps its own order */
+.pu textarea.inp, .pu .inp--note, .pu .tk-note__t { font-family: "Figtree", "Noto Nastaliq Urdu", system-ui, sans-serif; unicode-bidi: plaintext; }
+.pu textarea.inp, .pu .inp--note { padding-block: 12px; line-height: 1.7; }
+/* ⚠️ 02a v1.1.14 §8 (DN-6, frame SeatParty P/L; hand-off pulse-dine.css .dn-sh / .dn-guests / .dn-lock): the seat sheet —
+   a 560 px side sheet in landscape, an 80 % bottom sheet in portrait; header, body, footer with the actions */
+.scrim--side > .tv.dn-sh { width: 560px; background: var(--surface-raised); }
+.scrim--sheet > .tv.dn-sh { position: relative; width: 100%; height: 80%; align-self: end; border-radius: 28px 28px 0 0; background: var(--surface-raised); box-shadow: 0 -20px 60px rgb(40 0 0 / .25); }
+.scrim--sheet > .tv.dn-sh::before { content: ""; position: absolute; top: 8px; left: 50%; width: 64px; height: 6px; margin-left: -32px; border-radius: 3px; background: var(--line-strong); }
+.dn-sh .dn-sh__h { flex: none; display: flex; align-items: center; gap: 14px; padding: 18px 18px 14px; border-bottom: 1px solid var(--line); }
+.scrim--sheet > .dn-sh .dn-sh__h { padding-top: 26px; }
+.dn-sh .dn-sh__h .dn-code { min-width: 96px; height: 72px; font-size: 40px; border-radius: 18px; }
+.dn-sh .dn-sh__t { flex: 1; min-width: 0; }
+.dn-sh .dn-sh__t b { display: block; font: 800 24px/1.15 var(--font-display); }
+.dn-sh .dn-sh__t small { display: block; font-size: 16px; color: var(--ink-muted); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dn-sh .dn-sh__b { flex: 1 1 auto; min-height: 0; padding: 14px 18px; display: flex; flex-direction: column; gap: 12px; }
+.dn-sh .dn-sh__b > * { flex: none; }
+.dn-sh .dn-sh__f { flex: none; padding: 12px 18px 18px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 10px; background: var(--surface-raised); }
+.dn-guests { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+.dn-guests button { display: grid; place-items: center; text-align: center; min-height: 72px; border-radius: var(--radius-md); border: 2px solid var(--control-edge); background: var(--surface-soft); color: var(--ink); font: 800 26px/1 var(--font-display); }
+.dn-guests button.is-sel { background: var(--chrome); color: var(--on-chrome); border-color: var(--chrome); }
+.dn-lock { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: var(--radius-md); background: var(--warn-tint); color: var(--warn); }
+.dn-lock b { display: block; font-size: 17px; }
+/* ⚠️ 02a v1.1.15 DN-22 §8 Quick add (frame QuickAdd P/L; hand-off pulse-dine.css .dn-qa / .dn-qar / .dn-qx): the rows
+   with their ×1 · ×2 · ×4 chips scroll; the sum, the total and Send stay in the footer */
+.dn-qadd .dn-sh__b { overflow-y: auto; }
+.dn-qadd__lead { margin: 0; font-size: 16px; color: var(--ink-muted); }
+.dn-qadd .tk-btn { justify-content: center; }
+.dn-qa { display: flex; flex-direction: column; gap: 8px; }
+.dn-qar { display: grid; grid-template-columns: 1fr auto; gap: 8px 12px; align-items: center; padding: 10px 12px; border-radius: var(--radius-md); border: 1.5px solid var(--line); background: var(--surface-raised); }
+.dn-qar.is-sel { border-color: var(--accent); background: var(--accent-tint); }
+.dn-qar__n { min-width: 0; }
+.dn-qar__n b { display: block; font-size: 18px; }
+.dn-qar__n small { display: block; font-size: 14px; color: var(--ink-muted); font-weight: 600; }
+.dn-qx { display: flex; gap: 6px; }
+.dn-qx button { min-width: 60px; min-height: 52px; border-radius: 12px; border: 1.5px solid var(--control-edge); background: var(--surface-raised); color: var(--ink); font: 800 17px/1 var(--font-sans); }
+.dn-qx button.is-sel { background: var(--chrome); color: var(--on-chrome); border-color: var(--chrome); }
+/* ⚠️ 02a v1.1.15 DN-22 §8 the U3 table sheet (frames SheetCooking / SheetReady / SheetLate / SheetNaan / SheetBill /
+   SheetLocked / SheetApproval; hand-off pulse-dine.css .dn-slots / .dn-prom / .dn-tot): the four fixed slots (Add ·
+   Serve · Bill · More, the same positions on every table; a slot that can't act keeps its place, greyed, its reason
+   under it), the one promise box, the "Served all n" bar, the bill part and the bill-so-far line */
+.dn-u3 { display: flex; flex-direction: column; gap: 12px; }
+.dn-slots { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.dn-slot { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 72px; border-radius: var(--radius-md); border: 1.5px solid var(--control-edge); background: var(--surface-soft); color: var(--ink); font-weight: 800; font-size: 16px; text-align: center; padding: 4px; }
+.dn-slot .ico { width: 26px; height: 26px; }
+.dn-slot small { font-weight: 700; font-size: 14px; color: var(--ink-muted); line-height: 1.2; }
+.dn-slot--ok { background: var(--ok-fill); color: #fff; border-color: var(--ok); }
+.dn-slot--ok small { color: rgb(255 255 255 / .85); }
+.dn-slot--bill { background: var(--danger-tint); color: var(--danger); border-color: color-mix(in oklab, var(--danger-fill) 40%, transparent); }
+.dn-slot[aria-disabled="true"] { opacity: .55; }
+.dn-slot[aria-disabled="true"] small { color: var(--ink); opacity: .9; }
+.dn-slot[aria-expanded="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.dn-prom { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border-radius: var(--radius-md); background: var(--ok-tint); color: var(--ok); }
+.dn-prom__ic { flex: none; width: 52px; height: 52px; border-radius: 50%; background: var(--ok-fill); color: #fff; display: grid; place-items: center; }
+.dn-prom__ic .ico { width: 26px; height: 26px; }
+.dn-prom__t { flex: 1; min-width: 0; }
+.dn-prom__t small { display: block; font-size: 15px; font-weight: 700; color: var(--ink-muted); }
+.dn-prom__t b { font: 800 28px/1.1 var(--font-sans); }
+.dn-prom__t .sub { display: block; font-size: 15px; font-weight: 600; color: var(--ink); }
+.dn-prom--late { background: var(--danger-tint); color: var(--danger); }
+.dn-prom--late .dn-prom__ic { background: var(--danger-fill); }
+.dn-prom--ready { background: var(--ok-fill); color: #fff; }
+.dn-prom--ready .dn-prom__ic { background: #fff; color: var(--ok); }
+.dn-prom--ready small, .dn-prom--ready .sub { color: rgb(255 255 255 / .9) !important; }
+.dn-prom--info { background: var(--info-tint); color: var(--info); }
+.dn-prom--info .dn-prom__ic { background: var(--info-fill); }
+.dn-tot { display: flex; align-items: baseline; gap: 10px; padding: 4px 2px; }
+.dn-tot span { font-weight: 700; color: var(--ink-muted); }
+.dn-tot .money { margin-inline-start: auto; font: 800 26px/1 var(--font-sans); }
+.dn-serve { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 64px; width: 100%; border-radius: var(--radius-md); border: 0; background: var(--ok-fill); color: #fff; font: 800 20px/1.2 var(--font-sans); box-shadow: 0 3px 0 color-mix(in oklab, var(--ok-fill) 60%, #000); }
+.dn-serve[aria-disabled="true"] { opacity: .55; }
+.dn-bill { display: flex; flex-direction: column; gap: 10px; }
+.dn-pay { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.dn-pay > div { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px; border-radius: var(--radius-md); border: 1.5px solid var(--control-edge); background: var(--surface-soft); }
+.dn-pay b { font-size: 17px; }
+.dn-pay .money { font: 800 22px/1.1 var(--font-sans); }
+.dn-pay small { font-size: 14px; color: var(--ink-muted); font-weight: 600; }
+.dn-counter { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: var(--radius-md); background: var(--info-tint); color: var(--info); }
+.dn-counter b { display: block; font-size: 19px; }
+.dn-counter small { display: block; font-size: 15px; color: var(--ink); font-weight: 600; }
+.dn-bill__acts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.dn-bill__acts .btn { min-height: 56px; justify-content: center; }
+.dn-bill__acts .btn small { font-weight: 600; color: var(--ink-muted); margin-inline-start: 8px; }
+.dn-note { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: var(--radius-md); background: var(--surface-soft); color: var(--ink-muted); font-weight: 600; font-size: 15px; }
+.dn-ap { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border-radius: var(--radius-md); background: var(--info-tint); color: var(--info); }
+.dn-ap > div { flex: 1; min-width: 0; }
+.dn-ap b { display: block; font-size: 17px; }
+.dn-ap small { display: block; font-size: 15px; color: var(--ink); font-weight: 600; }
+.dn-ap .btn { flex: none; min-height: 52px; }
+[data-held-after] { background: var(--warn-tint); color: var(--warn); }
+
+/* ⚠️ 01d v1.3.25 DN-16 (frames WaiterReady, WaiterEmpty, 390×844): the waiter phone's Food ready list and I served */
+.dn-nyr--ready { --tone: var(--ok); background: var(--ok-tint); border-color: transparent; }
+.dn-wr { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
+.dn-wr > .dn-ny__b { padding-top: 12px; }
+.dn-wr > .tk-empty { flex: 1; }
+.dn-wr__bar { flex-direction: column; align-items: stretch; }
+.dn-wr__bar .tk-btn { min-height: 72px; }
+.dn-wr__bar small { text-align: center; font-size: 14px; }
+
+/* ---------- naan after karahi on the order screen (02b v1.0.42 DN-G7; frame OrderNaanAfter) ---------- */
+.dn-after { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px; border-radius: 10px; border: 1.5px dashed var(--warn-fill); background: var(--warn-tint); color: var(--warn); font-weight: 800; font-size: 14px; }
+.dn-after--ns { border-style: solid; }
+.lines .grp--after { color: var(--warn); }
+.dn-naan-note { padding: 4px 2px 0; font-size: 15px; font-weight: 700; color: var(--warn); }
+.dn-ns { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px 12px; background: var(--warn-tint); }
+.dn-ns__q { flex-basis: 100%; font-weight: 800; color: var(--warn); }
+/* 02a v1.1.15 DN-22: the Add slot split — Add (the order screen) and its sub-line "aur 4 naan…" (Quick add, #116); the
+   table sheet's footer (frame dn-sh__f: the Served all bar / the bill part / More's list above the four slots). */
+.dn-slot--split { padding: 0; gap: 0; overflow: hidden; }
+.dn-slot--split > button { border: 0; background: none; color: inherit; font: inherit; width: 100%; display: flex; align-items: center; justify-content: center; }
+.dn-slot__main { flex: 1; flex-direction: column; gap: 4px; padding: 6px 4px 2px; -webkit-touch-callout: none; user-select: none; }
+.dn-slot__sub { min-height: 30px; padding: 2px 4px 6px; font-weight: 700 !important; font-size: 14px !important; color: var(--accent) !important; text-decoration: underline; text-underline-offset: 3px; }
+.tv__f { flex: none; display: flex; flex-direction: column; gap: 10px; padding: 12px 18px 16px; background: var(--surface); box-shadow: 0 -1px 0 var(--line); }
+.tv__f .needs { margin: 0; }
+/* ⚠️ 02a v1.1.15 §8 DN-22 (U3 build shots): Print check bill keeps its "at the counter printer" line inside the button;
+   Urdu slot words and sub-lines get Nastaliq room; the portrait U3 sheet is the frames' bottom sheet (80 %), as SeatParty */
+.dn-bill__acts .btn { flex-wrap: wrap; text-align: center; row-gap: 0; }
+.dn-bill__acts .btn small { flex-basis: 100%; margin-inline-start: 0; }
+[dir="rtl"] .dn-slot { line-height: 1.6; gap: 2px; }
+[dir="rtl"] .dn-slot small, [dir="rtl"] .dn-slot__sub { line-height: 1.7; }
+.scrim--sheet > .tv.tv--u3 { position: relative; width: 100%; height: 80%; align-self: end; border-radius: 28px 28px 0 0; box-shadow: 0 -20px 60px rgb(40 0 0 / .25); }
+.scrim--sheet > .tv.tv--u3::before { content: ""; position: absolute; top: 8px; left: 50%; width: 64px; height: 6px; margin-left: -32px; border-radius: 3px; background: var(--line-strong); }
+/* ⚠️ 02a v1.1.15 §3.13 DN-19d: a lost hold — "Bill not asked yet" with Ask now, on the table sheet */
+.dn-lost .dn-prom__t b.dn-lost__t { font-size: 22px; }
+.dn-lost > .btn { flex: none; min-height: 52px; }
+.tv__lost { flex: none; padding: 12px 18px 0; }
+/* ⚠️ 02a v1.1.15 DN-22 (QA7-15 R7-15): the slot row keeps one height whether or not Add carries its Quick add line
+   (offline it does not), so the four slots never move when the network goes and comes back */
+.tv__f .dn-slots { grid-auto-rows: minmax(92px, auto); }
+
+/* ⚠️ 02a v1.1.16 §8 (DN-23 – DN-29; frames SheetMore, MovePick, JoinPick, GiveTable, CleanWarn, SheetOffline): the U4 sheets
+   drawn in place of the table sheet (hand-off pulse-dine.css .dn-pickt is-sel / aria-disabled, .tk-mi, .tk-pick). */
+.dn-sh[data-frame] .dn-sh__b { overflow-y: auto; }
+.dn-more { display: flex; flex-direction: column; gap: 6px; }
+.dn-more .tk-mi[aria-disabled="true"], .dn-give .tk-mi[aria-disabled="true"] { opacity: .55; }
+.dn-more .tk-mi .grow, .dn-give .tk-mi .grow { flex: 1; min-width: 0; }
+.dn-more .tk-mi b, .dn-give .tk-mi b { display: block; }
+.dn-give .tk-mi.is-sel { background: var(--accent-tint); }
+.dn-pick__lead { margin: 0; }
+.dn-pickt button.is-sel { background: var(--chrome); color: var(--on-chrome); border-color: var(--chrome); }
+.dn-pickt button.is-sel small { color: var(--on-chrome-muted); }
+.dn-pickt button[aria-disabled="true"] { background: var(--surface-sunken); opacity: .6; }
+.dn-pickt button.is-small small:first-of-type { color: var(--ink-muted); font-weight: 600; }
+.dn-sh .tk-pick { display: flex; gap: 8px; flex-wrap: wrap; }
+.dn-sh .tk-pick button { flex: 1 1 0; min-height: 52px; padding: 0 12px; border-radius: 12px; border: 1.5px solid var(--control-edge); background: var(--surface-raised); font-weight: 700; font-size: 16px; }
+.dn-sh .tk-pick button.is-sel { background: var(--chrome); border-color: var(--chrome); color: var(--on-chrome); }
+.dn-sh .dn-lock--danger { background: var(--danger-tint); color: var(--danger); }
+.dn-sh .dn-sh__h .tk-chip { flex: none; }
+.dn-sh .dn-lock small { display: block; font-size: 15px; font-weight: 600; }
+.dn-cw__ask { margin: 0; font-size: 17px; }
+/* ⚠️ 02a v1.1.16 DN-29 with 02b v1.0.41 QA7-15 (R7-15: the slots and the orders never move when the network goes):
+   the offline "as of" chip sits on the title line beside the close button, out of the header's flow, so it never
+   narrows the title column (whose meta line would wrap and push the orders down) */
+.tv__hd:has(> .dn-asof) { position: relative; }
+.tv__hd > .dn-asof { position: absolute; top: 4px; inset-inline-end: 70px; }

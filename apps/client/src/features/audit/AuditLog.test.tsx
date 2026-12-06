@@ -5,7 +5,8 @@ import type { Resolution } from '../staff/api';
 import { ShellContext, type Shell } from '../staff/shell/hooks';
 import type { AuditApi, AuditPage } from './api';
 import { AuditLog } from './AuditLog';
-import { DAY, FakeIO, fakeApi, OFFSET, ROWS, shellFor, TODAY } from './test-fixtures';
+import { createLiveBus } from '../staff/shell/live';
+import { DAY, entry, FakeIO, fakeApi, OFFSET, ROWS, shellFor, TODAY } from './test-fixtures';
 
 // 04 §8 Audit log screen (VU2a; 04-S03): `view-audit-log`, default today on the hub clock ([from, to), whole day),
 // newest first, rows as the Audit frame, infinite scroll by meta.next_cursor, loading / empty / hub-down states,
@@ -64,9 +65,9 @@ describe('[04 §8; VU2a] audit log screen', () => {
     const mm = render(api);
     await flush();
     const rows = rowTexts(mm);
-    expect(rows[0]).toEqual(['9:32 PM', 'HHamza', 'Item voided', 'T12×1', 'Customer changed mind', 'To stock', 'Rs 2,400', 'Imran']);
+    expect(rows[0]).toEqual(['9:32 PM', 'HHamza', 'Item voided', 'T12 ×1', 'Customer changed mind', 'To stock', 'Rs 2,400', 'Imran']);
     expect(rows[1]).toEqual(['9:32 PM', 'HHamza', 'Void answered', 'T12', '—', 'Approved', '—', 'ImranIn person']);
-    expect(rows[2]).toEqual(['9:28 PM', 'HHamza', 'Void asked', 'T12Mutton Karahi — Full ×1', 'Customer changed mind', 'To stock', 'Rs 2,400', '—']);
+    expect(rows[2]).toEqual(['9:28 PM', 'HHamza', 'Void asked', 'T12 · Mutton Karahi — Full ×1', 'Customer changed mind', 'To stock', 'Rs 2,400', '—']);
     expect(rows[3]).toEqual(['8:58 PM', 'BBilal', 'Void answered', 'T3', '—', 'Rejected', '—', "SanaOn requester's device"]);
     // an actor with no name: "?" and the shortened id (frame Audit, O1); the screen's name for a device row
     expect(rows[4]).toEqual(['7:55 PM', '?01JDQ…G7Q2', 'Screen paired', 'Tablet 5', '—', '—', '—', '—']);
@@ -230,5 +231,100 @@ describe('[04 §8; VU2a] audit log screen', () => {
     expect(ppl.textContent).toBe('Imran, Danishleft, 01JDQ…G7Q2');
     expect(ppl.querySelectorAll('.left').length).toBe(1);
     expect(mm.container.querySelector('.au__body .aur .tg b')?.textContent).toBe('Tab 4');
+  });
+
+  it('[05 v1.0.48 QB-10, R2-13] a "Payment added" / "Payment removed" row names its bill (bill_identifier): a token with no table, a table bill by its identifier', async () => {
+    const pay = (seq: number, action: string, bill: string, table: string | null) => ({
+      ...ROWS[0]!,
+      seq,
+      action,
+      approver_staff_id: null,
+      approver_name: null,
+      subject_type: 'bill',
+      subject_id: `B-${seq}`,
+      order_id: null,
+      table_code: table,
+      table_id: null,
+      table_name: table,
+      reason: null,
+      outcome: null,
+      amount_minor: 168_000,
+      detail_json: JSON.stringify({ payment_id: `P-${seq}` }),
+      bill_identifier: bill,
+      device_name: 'Counter 1',
+    });
+    const { api } = fakeApi({ first: { entries: [pay(31, 'payment_added', '#8', null), pay(30, 'payment_removed', 'T4 · QAS000011', 'T4')], next_cursor: null } });
+    const mm = render(api);
+    await flush();
+    const rows = rowTexts(mm);
+    // ⚠️ 05 v1.0.50 QD-13 (R3-29): a token reads like the desk, "Token 8" (was '#8')
+    expect([rows[0]![2], rows[0]![3]]).toEqual(['Payment added', 'Token 8']);
+    expect([rows[1]![2], rows[1]![3]]).toEqual(['Payment removed', 'T4 · QAS000011']);
+  });
+
+  it('[05 v1.0.50 QD-13, R3-29] QA\'s activity log: "regular_customer" reads Regular customer, "#6" reads Token 6, a payment row shows its method', async () => {
+    const row = (seq: number, action: string, reason: string | null, bill: string | null, extra: Record<string, unknown> = {}) => ({
+      ...ROWS[0]!,
+      seq,
+      action,
+      approver_staff_id: null,
+      approver_name: null,
+      subject_type: 'bill',
+      subject_id: `B-${seq}`,
+      order_id: null,
+      table_code: null,
+      table_id: null,
+      table_name: null,
+      reason,
+      outcome: null,
+      amount_minor: 50_000,
+      detail_json: '{}',
+      bill_identifier: bill,
+      device_name: 'Counter 1',
+      ...extra,
+    });
+    const { api } = fakeApi({
+      first: {
+        entries: [
+          row(43, 'discount_applied', 'regular_customer', 'T4'),
+          row(42, 'payment_added', null, '#6', { payment_mode_name: 'JazzCash' }),
+          row(40, 'payment_removed', 'wrong_amount', '#6', { payment_mode_name: 'Cash' }),
+        ],
+        next_cursor: null,
+      },
+    });
+    const mm = render(api);
+    await flush();
+    const text = mm.container.querySelector('.au__body')!.textContent!;
+    expect(text).not.toContain('regular_customer');
+    expect(text).not.toContain('#6');
+    expect(text).toContain('Regular customer');
+    expect(text).toContain('Wrong amount');
+    const rows = rowTexts(mm);
+    expect(rows[1]![3]).toBe('Token 6 · JazzCash');
+  });
+});
+
+describe('[05 v1.0.60 QA7-27; R7-27] the activity log is live', () => {
+  it('a new hub event adds its row on top without a reload — no loading state, the rows already read stay', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const pages: Record<string, AuditPage> = { first: { entries: ROWS, next_cursor: null } };
+      const { api, calls } = fakeApi(pages);
+      const live = createLiveBus();
+      const mm = render(api, { ...shellFor(undefined, undefined, api), live } as Shell);
+      await flush();
+      const before = rowTexts(mm).length;
+      pages['first'] = { entries: [entry({ seq: 11, action: 'void_requested' }), ...ROWS], next_cursor: null };
+      live.frame({ type: 'event', seq: 11, event: { event_type: 'VoidRequested' } } as never);
+      expect(mm.container.querySelector('.aur--sk')).toBeNull();
+      await vi.advanceTimersByTimeAsync(2_000);
+      await flush();
+      expect(calls.length).toBe(2);
+      expect(rowTexts(mm).length).toBe(before + 1);
+      expect(mm.container.querySelector('.aur--sk')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

@@ -199,6 +199,14 @@ describe('buildReport (05 §6.26, task 26a)', () => {
     expect(down.bills).toEqual({ count: 3, average_minor: 100 }); // 100.33 → 100
   });
 
+  // ⚠️ 05 v1.0.61 QA8-2 (R8-2 GUARD): the golden day's X report read "average_minor = 362985" (Rs 3,629.85)
+  it('[05 v1.0.61 QA8-2 R8-2] the average bill is whole currency units (half up) when the input names the unit', () => {
+    const three = [sale({ bill_id: 'a', total_minor: 362_900 }), sale({ invoice_id: 'i2', bill_id: 'b', total_minor: 363_000 }), sale({ invoice_id: 'i3', bill_id: 'c', total_minor: 363_055 })];
+    expect(buildReport(input({ invoices: three, unit_minor: 100 })).bills).toEqual({ count: 3, average_minor: 363_000 }); // 3,629.85 → 3,630
+    expect(buildReport(input({ invoices: three.slice(0, 2), unit_minor: 100 })).bills).toEqual({ count: 2, average_minor: 363_000 }); // 3,629.50 → 3,630 (half up)
+    expect(buildReport(input({ invoices: three })).bills.average_minor, 'no unit named: the minor unit, as before').toBe(362_985);
+  });
+
   it('[R-83 (6)] a day with no bills: count 0, average 0, no division by zero', () => {
     const r = buildReport(
       input({ invoices: [sale({ invoice_id: 'c', series: 'credit', bill_id: 'b3', total_minor: 50_000, credit_reason_code: 'other' })] }),
@@ -225,6 +233,17 @@ describe('buildReport (05 §6.26, task 26a)', () => {
     );
     expect(r.reopens).toEqual({ count: 1, value_minor: 762_300, entries: [{ requester_staff_id: 's1', approver_staff_id: 's9' }] });
     expect(r.full_refunds).toEqual({ count: 1, value_minor: 125_000 });
+    // ⚠️ 05 v1.0.50 QD-12 (R2-17): the average is net of a return's credit on a paid bill; the count stays
+    const ret = buildReport(
+      input({
+        invoices: [
+          sale({ invoice_id: 's1', bill_id: 'b1', total_minor: 300_000 }),
+          sale({ invoice_id: 's2', bill_id: 'b2', total_minor: 100_000 }),
+          sale({ invoice_id: 'c1', series: 'credit', total_minor: 50_000, ref_invoice_id: 's1', credit_reason_code: 'cold' }),
+        ],
+      }),
+    );
+    expect(ret.bills).toEqual({ count: 2, average_minor: 175_000 });
     expect(r.open_advances).toEqual([
       { staff_id: 's2', amount_minor: 50_000, age_minutes: 300 },
       { staff_id: 's3', amount_minor: 10_000, age_minutes: 0 },
@@ -275,6 +294,11 @@ describe('buildReport (05 §6.26, task 26a)', () => {
       { staff_id: 's3', float_minor: 100_000, expected_minor: 400_000, counted_minor: 390_000, variance_minor: -10_000, skipped: false, signoff_state: 'disputed' },
       { staff_id: 's4', float_minor: 100_000, expected_minor: 250_000, counted_minor: 250_000, variance_minor: 0, skipped: false, signoff_state: 'approved' },
     ]);
+  });
+
+  it('[05 v1.0.62 QA9-20 (R9-20)] each shift carries its open and close times (absent on an older caller, R29)', () => {
+    const r = buildReport(input({ shifts: [{ ...shifts[0]!, opened_at: ISSUED_AT - 9 * MIN, closed_at: ISSUED_AT - MIN }, { ...shifts[1]!, opened_at: ISSUED_AT - 5 * MIN, closed_at: null }, shifts[2]!] }));
+    expect(r.shifts.map((s) => [s.opened_at, s.closed_at])).toEqual([[ISSUED_AT - 9 * MIN, ISSUED_AT - MIN], [ISSUED_AT - 5 * MIN, null], [undefined, undefined]]);
   });
 
   it('[#67, B23, R-83 (8)] X = the same builder over the open day; expected hidden for every uncounted shift; open bills flagged', () => {
@@ -354,6 +378,21 @@ describe('buildReport (05 §6.26, task 26a)', () => {
       { category_name: 'Vegetables', kind: 'out', amount_minor: 150_000 },
     ]);
     expect(r.carried_over).toEqual([{ label: '#12', carried_in: true }]);
+  });
+
+  it('[05 v1.0.41 DB-9, #65u] drops are not petty cash: their own "Cash to safe" count and sum; none → 0', () => {
+    const r = buildReport(
+      input({
+        petty: [
+          { category_name: 'Vegetables', kind: 'out', amount_minor: 120_000 },
+          { category_name: 'drop', kind: 'drop', amount_minor: 5_000_000 },
+          { category_name: 'drop', kind: 'drop', amount_minor: 2_500_000 },
+        ],
+      }),
+    );
+    expect(r.petty_cash).toEqual([{ category_name: 'Vegetables', kind: 'out', amount_minor: 120_000 }]);
+    expect(r.cash_to_safe).toEqual({ count: 2, amount_minor: 7_500_000 });
+    expect(buildReport(input()).cash_to_safe).toEqual({ count: 0, amount_minor: 0 });
   });
 
   it('[#63b, #66, R-83 (5)] brought / carried forward by mode and shift staff; Σ takings = Z net + CF − BF', () => {
@@ -491,6 +530,24 @@ describe('buildReport (05 §6.26, task 26a)', () => {
     const keys = new Set<string>();
     JSON.stringify(r, (k, v: unknown) => (keys.add(k), v));
     expect([...keys].filter((k) => k.endsWith('_name')).sort()).toEqual(['mode_name']);
+  });
+
+  it('[05 v1.0.68 QA11-6 R11-6] Brought / Carried forward = the carried bills, count + money (carried in = brought, carried by this day = carried); none → absent', () => {
+    const r = buildReport(
+      input({
+        carried_over: [
+          { label: '#3', carried_in: false, amount_minor: 120_000 },
+          { label: 'T4', carried_in: false, amount_minor: 80_000 },
+          { label: '#9 2026-11-18', carried_in: true, amount_minor: 50_000 },
+        ],
+        brought_bills: { count: 2, amount_minor: 90_000 },
+      }),
+    );
+    expect(r.carried_bills).toEqual({ count: 2, amount_minor: 200_000 });
+    expect(r.brought_bills).toEqual({ count: 2, amount_minor: 90_000 });
+    const none = buildReport(input());
+    expect(none.carried_bills).toBeUndefined();
+    expect(none.brought_bills).toBeUndefined();
   });
 
   it('[money] a non-integer amount is refused', () => {

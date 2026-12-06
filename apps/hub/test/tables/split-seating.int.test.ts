@@ -320,6 +320,33 @@ function splitEvent(): Record<string, unknown> {
 }
 
 describe('02a SplitSeating (§3.12, §6.11)', () => {
+  // ⚠️ 02a v1.1.13 TQ1-6 (D1-4): a split-off seating stays a split target until no round is left to move back.
+  it('[02a TQ1-6] round 1 split to T3, then round 2 into T3\'s split-off seating → one seating on T3 with both; an unrelated seating\'s table → 409 TABLE_NOT_FREE', async () => {
+    const ali = signIn('S_ALI');
+    opened('T1', 'SEAT1', 'S_ALI');
+    placed('O1', 'SEAT1');
+    placed('O2', 'SEAT1');
+    placed('O3', 'SEAT1');
+    opened('T4', 'SEAT4', 'S_ALI');
+    placed('O4', 'SEAT4');
+    const first = await split(ali, sp('T1', 'SEAT1', 'T3', ['O2']));
+    expect(first.status).toBe(200);
+    const s2 = first.body.data!.result.new_seating_id!;
+    const second = await split(ali, sp('T1', 'SEAT1', 'T3', ['O3']));
+    expect(second.status, JSON.stringify(second.body)).toBe(200);
+    expect(second.body.data?.result.new_seating_id).toBe(s2);
+    expect(splitEvent()).toMatchObject({ payload: { from_seating_id: 'SEAT1', new_seating_id: s2, to_table_id: 'T3', order_ids: ['O3'] } });
+    expect(ordersOf(s2)).toEqual(['O2', 'O3']);
+    expect(tablesOf(s2)).toEqual(['T3']);
+    expect(ordersOf('SEAT1')).toEqual(['O1']);
+    expect(seatingRow(s2)).toMatchObject({ primary_table_id: 'T3', holder_staff_id: 'S_ALI', state: 'ORDERED' });
+    expect(currentTableOf(hub.deps.db, ['O3']).get('O3')).toEqual({ seating_id: s2, primary_table_id: 'T3', table_ids: ['T3'] });
+    // T4 is another seating of the same holder, never split off from SEAT1: not a target
+    const other = await split(ali, sp('T1', 'SEAT1', 'T4', ['O1']));
+    expect(other.status).toBe(409);
+    expect(other.body.error?.code).toBe('TABLE_NOT_FREE');
+  });
+
   it('[02a #28] split orders to a FREE table → new seating with those whole orders, same holder; lock stays on S', async () => {
     const ali = signIn('S_ALI');
     opened('T1', 'SEAT1', 'S_ALI');

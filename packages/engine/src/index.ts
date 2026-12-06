@@ -31,6 +31,9 @@ export {
   priorityDueOf,
   priorityOfLine,
   priorityRecheckAt,
+  // ⚠️ 02a v1.1.14 §6.17 late_min (owner ruling 03a v1.2.17): the hub's floor tile reads the in-flight projected land
+  // through this existing read-only reader (no slip / alert change)
+  slipGroupsAt,
   type LinePriority,
   type AlertIntents,
   type GoesWithLine,

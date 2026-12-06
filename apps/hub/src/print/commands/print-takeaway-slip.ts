@@ -1,5 +1,4 @@
-import { DomainError, type Doc } from '@pos/domain';
-import type { EngineState } from '@pos/engine';
+import { billCodeOf, currencyExponent, currencyText, DomainError, formatMoney, type Doc } from '@pos/domain';
 import { HUB_ENGINE_SETTING_DEFAULTS } from '@pos/events';
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
@@ -12,9 +11,9 @@ import { hubTime } from '../../lib/hub-time.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { printDocument } from '../api.js';
 import { slipPrinterRow } from '../bill-routes.js';
-import { clock12, dayText } from '../render/jobs.js';
-import { takeawaySlipReadyAt } from '../render/ready-at.js';
-import { buildTakeawaySlipDoc, printableBranchName } from '../render/takeaway-slip.js';
+import { clock12 } from '../render/jobs.js';
+import { tokenReadyOf } from '../render/ready-at.js';
+import { buildTakeawaySlipDoc, customerFirstName, printableBranchName } from '../render/takeaway-slip.js';
 
 // 03c v1.0.16 §3.11 (Takeaway token slip, P15), §6.14 `PrintTakeawaySlip`, §3.10 (task 31; 02b-TK R6; hostile runs 1–2).
 // The token's orders, its root (first by placed_at, order_id; cancelled included), the addition rule, the duplicate
@@ -34,6 +33,26 @@ export interface TokenOrder {
   cancelled_at: number | null;
   pickup_at_ms: number | null;
 }
+
+/**
+ * ⚠️ 03c v1.0.17 SL-7, 02b v1.0.36 DO-5: per token order, what the slip prints of it — the customer name (its first word
+ * only reaches paper), the live item lines and their amount. Read with the token's orders, +0 statements.
+ */
+export interface TokenOrderSlipPart {
+  customer_name: string | null;
+  item_count: number;
+  total_minor: number;
+  /** ⚠️ 03c v1.0.18 RT-2 (05 v1.0.56 L1): the order's ready time stored at accept */
+  ready_at_ms: number | null;
+}
+
+/** SL-7: SQL columns over an `orders t` row (embedded in the token reads, 0 extra statements). */
+export const TOKEN_SLIP_COLUMNS = `t.customer_name, t.ready_at_ms,
+       (SELECT COUNT(*) FROM order_lines l WHERE l.order_id = t.order_id AND l.line_kind IN ('item', 'deal')
+           AND l.units - l.removed_units - l.voided_units > 0) AS item_count,
+       (SELECT COALESCE(SUM(CASE WHEN l.units = 0 THEN 0
+                                 ELSE (COALESCE(l.line_total_minor, 0) * (l.units - l.removed_units - l.voided_units)) / l.units END), 0)
+          FROM order_lines l WHERE l.order_id = t.order_id AND l.line_kind <> 'deal_part') AS total_minor`;
 
 /** §3.11 Which orders: the root = the first by `(placed_at, order_id)`, cancelled included. */
 export function rootOf(orders: readonly TokenOrder[]): TokenOrder {
@@ -74,6 +93,8 @@ export interface SlipBuild {
   token: number;
   root: TokenOrder;
   ready_at: number | null;
+  /** SL-7: the token's live (non-cancelled) orders' slip parts, root first */
+  parts: readonly TokenOrderSlipPart[];
 }
 
 /**
@@ -85,18 +106,33 @@ export function slipDoc(config: HubConfig, clock: CommandCtx['clock'], b: SlipBu
   const { utc_offset_ms } = hubTime(clock);
   if (printableBranchName(config.provisioned?.branch_name ?? '') === null) log?.info({ root_order_id: b.root.order_id, token: b.token }, 'print.slip.name_unprintable');
   void statusLink(b.root.order_id); // Tier 1: always null, so the builder gets no status_url
+  const branch = branchConfig();
+  const exponent = branch === null ? 0 : currencyExponent(branch.currency_code);
+  const total = b.parts.reduce((n, p) => n + p.total_minor, 0);
   return buildTakeawaySlipDoc(
     {
       reprint: b.reprint,
       branch_name: config.provisioned?.branch_name ?? '',
+      // DO-5: the restaurant's phone (receipt settings), never the customer's
+      restaurant_phone: branch?.billing?.receipt.phone ?? null,
+      customer_first_name: customerFirstName(b.parts.find((p) => p.customer_name !== null)?.customer_name ?? null),
       token: b.token,
       ready_at_text: b.ready_at === null ? null : clock12(b.ready_at, utc_offset_ms),
-      status_url: null,
+      item_count: b.parts.reduce((n, p) => n + p.item_count, 0),
+      total_text: `${currencyText(branch?.currency_code ?? '')} ${formatMoney(total, exponent)}`.trim(),
       placed_at_text: clock12(b.root.placed_at, utc_offset_ms),
-      date_text: dayText(b.root.placed_at, utc_offset_ms),
+      bill_code: billCodeOf({ order_id: b.root.order_id }), // 05 DB-14: K + the bill key's root order
+      paid: null, // §6.14: a billed token is refused, so a printed slip is always pay at the counter
     },
     paper_width_mm <= 58 ? 32 : 48,
   );
+}
+
+/** SL-7: the live orders' slip parts, the root first. */
+export function slipParts(orders: ReadonlyArray<TokenOrder & TokenOrderSlipPart>, root_order_id: string): TokenOrderSlipPart[] {
+  return [...orders]
+    .sort((a, b) => (a.order_id === root_order_id ? -1 : b.order_id === root_order_id ? 1 : 0))
+    .map((o) => ({ customer_name: o.customer_name, item_count: o.item_count, total_minor: o.total_minor, ready_at_ms: o.ready_at_ms }));
 }
 
 /** §3.11 Job: `printDocument(tx, printer_id, doc, { kind_label: 'Token slip', order_id: root })` (2 statements). */
@@ -107,13 +143,13 @@ export function queueSlipJob(tx: WriterTx, printer_id: string, doc: Doc, root_or
 // §6.14 step 3: the named order LEFT JOIN the takeaway orders of its (business_date, token) (index orders_token_day).
 // A non-takeaway order has no token, so only its own row returns. 1 statement.
 const TOKEN_SQL = `SELECT n.order_type, n.cancelled_at AS n_cancelled_at, n.billed_at AS n_billed_at, n.token,
-       t.order_id, t.placed_at, t.billed_at, t.cancelled_at, t.pickup_at_ms
+       t.order_id, t.placed_at, t.billed_at, t.cancelled_at, t.pickup_at_ms, ${TOKEN_SLIP_COLUMNS}
   FROM orders n
   LEFT JOIN orders t ON n.order_type = 'takeaway' AND t.order_type = 'takeaway'
                     AND t.business_date = n.business_date AND t.token = n.token
  WHERE n.order_id = ?`;
 
-interface TokenRow extends Partial<TokenOrder> {
+interface TokenRow extends Partial<TokenOrder>, Partial<TokenOrderSlipPart> {
   order_type: string;
   n_cancelled_at: number | null;
   n_billed_at: number | null;
@@ -165,9 +201,12 @@ function handle(ctx: CommandCtx, payload: z.infer<typeof Payload>, log: FastifyI
     return skip('no_printer');
   }
   // Step 9: build (memory) and queue (2).
-  const live = orders.filter((o) => o.cancelled_at === null).map((o) => o.order_id);
-  const ready_at = takeawaySlipReadyAt(ctx.state as EngineState, live, root.pickup_at_ms);
-  const doc = slipDoc(ctx.config, ctx.clock, { reprint: !pay_later, token: named.token!, root, ready_at }, printer.paper_width_mm, log);
+  const liveRows = (rows as Array<TokenOrder & TokenOrderSlipPart>).filter((o) => o.cancelled_at === null);
+  // ⚠️ 03c v1.0.18 RT-2 (05 v1.0.56 L1, R5-54): the token's stored time, the same as at send — never re-read from the
+  // engine (a reprint after a kitchen delay prints the time the customer was given)
+  const ready_at = tokenReadyOf(liveRows);
+  const parts = slipParts(liveRows, root.order_id);
+  const doc = slipDoc(ctx.config, ctx.clock, { reprint: !pay_later, token: named.token!, root, ready_at, parts }, printer.paper_width_mm, log);
   const { job_id } = queueSlipJob(ctx.tx, printer.printer_id, doc, root.order_id);
   return { printed: true, job_id, skipped: null };
 }

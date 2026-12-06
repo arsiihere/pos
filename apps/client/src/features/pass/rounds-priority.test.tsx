@@ -77,6 +77,18 @@ describe('[03b v1.0.14 §3.4, #96] Pass rows per round and the priority chip (ST
     expect(groupLines(naan().map((l) => ({ ...l, stage: 'done' as const, load_id: null }))).map((r) => r.parts.length)).toEqual([10]);
   });
 
+  it('[03b v1.0.23 KQ1-1] (D1-1) a split line with 3 of its 4 units done reads "3 of 4 done" on its rows; all done or none done reads nothing', () => {
+    const four = ['F', 'F-p2', 'F-p3', 'F-p4'];
+    const o = order('O1', four.map((id, i) => line(id, i < 3 ? 'done' : 'cooking', {}, { part_of: 'F' })));
+    m = mount();
+    m.render(<PassCard order={o} stations={STATIONS} pointId={PT} utcOffsetMs={0} up />);
+    const ofText = fill(t('pass.of_done'), { done: '3', all: '4' });
+    expect(ofText).toBe('3 of 4 done');
+    expect(rows().map((r) => r.querySelector('[data-of]')?.textContent ?? null)).toEqual([ofText, ofText]);
+    expect(groupLines(four.map((id) => line(id, 'done', {}, { part_of: 'F' }))).map((r) => r.of)).toEqual([undefined]);
+    expect(groupLines(four.map((id) => line(id, 'cooking', {}, { part_of: 'F' }))).map((r) => r.of)).toEqual([undefined]);
+  });
+
   it('[#96] the round is station-wide over the point: another order\'s later load reads "round 3"', () => {
     const a = order('O1', naan());
     const b = order('O2', [line('X', 'added', { load_id: 'ST-T:L3' }, { order_id: 'O2' })]);

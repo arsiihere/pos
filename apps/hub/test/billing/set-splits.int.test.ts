@@ -27,7 +27,8 @@ function billingDoc(o: { sc_bp?: number; rounding?: boolean } = {}): SnapshotBil
   const pk = hubBilling({ currency_code: 'PKR', tax_classes: [], billing: undefined });
   return SnapshotBillingSchema.parse({
     ...pk.settings,
-    service_charge_bp: { ...pk.settings.service_charge_bp, dine_in: o.sc_bp ?? 0 },
+    service_charge_bp: o.sc_bp ?? 0,
+    service_charge_on: true, // ⚠️ 05 v1.0.50 S7: the branch's one setting (was DB-6's automatic dine-in charge)
     jurisdiction: {
       ...pk.jurisdiction,
       rules: pk.jurisdiction.rules.map((r) => ({ ...r, rounding_step_minor: o.rounding === true ? r.rounding_step_minor : null, buyer_id: { ...r.buyer_id, threshold_minor: null } })),
@@ -404,18 +405,19 @@ describe('[05 §6.5, §3.8] SetSplits — amount and equal', () => {
     expect(ok.result).toEqual({ bill_id: ok.events[0]!.stream_id, splits: after.splits });
   });
 
-  it('[05 #8, §3.1] a pending void comes off the base: shares_sum expects 100 000 − refund_minor; the open splits sum to it', async () => {
+  // ⚠️ 05 v1.0.44 DB-41 (owner 2026-11-29 DESK-BUILD fix 2, item 4): a WAITING void is not applied — shares_sum expects the
+  // bill as it stands now, 100 000 (was "100 000 − refund_minor")
+  it('[05 #8, §3.1; DB-41] a waiting void does not come off the base: shares_sum expects 100 000; the open splits sum to it', async () => {
     const { seating_id, order_id } = seated([{ order_item_id: 'L', item_id: VX.drink, quantity: 4 }]); // 4 × 25 000, untaxed, no SC, no rounding
     const raised = raiseVoid(hub, { requester: waiter, order_id, order_item_id: 'L', units: 1 });
-    const refund = raised.values.refund_minor;
-    expect(refund).toBe(25_000);
-    const expected = 100_000 - refund;
-    const off = await setSplits({ bill_ref: { seating_id }, mode: 'amount', splits: [{ split_no: 1, share_minor: 50_000 }, { split_no: 2, share_minor: 50_000 }] });
+    expect(raised.values.refund_minor).toBe(25_000);
+    const expected = 100_000;
+    const off = await setSplits({ bill_ref: { seating_id }, mode: 'amount', splits: [{ split_no: 1, share_minor: 50_000 }, { split_no: 2, share_minor: 25_000 }] });
     expect(off.error).toEqual({ code: 'BILL_SPLIT_INVALID', details: { reason: 'shares_sum', expected_minor: expected } });
     const ok = await setSplits({ bill_ref: { seating_id }, mode: 'amount', splits: [{ split_no: 1, share_minor: 30_000 }, { split_no: 2, share_minor: expected - 30_000 }] });
     expect(ok.error).toBeUndefined();
     const splits = (ok.result as { splits: BillView['splits'] }).splits;
-    expect(splits.map((x) => [x.split_no, x.totals.as_paid.subtotal_minor])).toEqual([[1, 30_000], [2, 45_000]]);
+    expect(splits.map((x) => [x.split_no, x.totals.as_paid.subtotal_minor])).toEqual([[1, 30_000], [2, 70_000]]);
   });
 
   it('[05 §6.5, reading] equal n above the free split numbers in 1–20 → 400 VALIDATION_FAILED { path: n }', async () => {

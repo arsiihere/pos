@@ -93,7 +93,7 @@ function billingDoc(o: DocOptions = {}): SnapshotBilling {
     ...pk.settings,
     jurisdiction_id,
     payment_modes: [{ ...cash, authority_codes: code('1') }, card],
-    service_charge_bp: { ...pk.settings.service_charge_bp, dine_in: 0 },
+    service_charge_bp: 0, // ⚠️ 05 v1.0.50 S7: one rate (the setting off)
     service_charge_tax_profile_id: null,
     receipt: { ...pk.settings.receipt, invoice_prefix: o.prefix ?? '', tax_registrations: adapter === 'none' ? [] : [{ code: 'NTN', number: '1234567' }] },
     fiscal: {
@@ -419,7 +419,8 @@ describe('[05 §6.13, §3.10, #37] ReopenBill (direct) — credits, OrdersUnbill
     ok(await pay(cashier, { seating_id: s.seating_id }, 1, 'cash', 7_000));
     ok(await close(cashier, { seating_id: s.seating_id }, 1, 7_000));
     const bill_id = billOfSeating(s.seating_id);
-    ok(await post(hub, taker, 'clean-table', 'CleanTable', { table_id: s.table_id, seating_id: s.seating_id }));
+    // ⚠️ 02a v1.1.13 TQ1-1: the food is not served, so only a force-release-table-lock holder (the manager) may clean
+    ok(await post(hub, manager, 'clean-table', 'CleanTable', { table_id: s.table_id, seating_id: s.seating_id }));
     const r = ok(await reopen(manager, { bill_id, reason_code: 'price_error' }));
     expect(r.result).toEqual({ reopened: { mode: 'corrections', credits: [{ invoice_ref: 'C000001', total_minor: 7_000 }] } });
     expect(typesOf(r)).toEqual(['BillReopened', 'InvoiceCredited', 'OrdersUnbilled']);
@@ -510,10 +511,11 @@ describe('[05 §6.13, §3.10, #37] ReopenBill (direct) — credits, OrdersUnbill
     const credit = ofType(r, 'InvoiceCredited')[0]!.payload as { taxes: Array<{ rate_bp: number; tax_minor: number }>; total_minor: number };
     expect(credit.taxes.map((x) => [x.rate_bp, x.tax_minor])).toEqual([[1_600, 960]]);
     expect(credit.total_minor).toBe(7_000);
-    // Rs 60.00 + 17 % 10.20 = 70.20 → Rs 70.00: no difference at Rs 1 rounding; the tax row is today's
+    // ⚠️ 05 v1.0.41 DB-27: the carried cash payment was taken at 16 % and keeps that rate (a rate change moves only the
+    // payments taken after it), so the re-issued invoice is at 16 % again (was today's 17 %: 1,020)
     const re = ok(await close(cashier, { bill_id: t.bill_id }, 1, 7_000));
     const sale = re.events.find((e) => e.event_type === 'InvoiceIssued')!.payload as { taxes: Array<{ rate_bp: number; tax_minor: number }> };
-    expect(sale.taxes.map((x) => [x.rate_bp, x.tax_minor])).toEqual([[1_700, 1_020]]);
+    expect(sale.taxes.map((x) => [x.rate_bp, x.tax_minor])).toEqual([[1_600, 960]]);
   });
 
   it('[05 #78, J-1, H9-6] an original under the fake adapter, credited after the branch switched back to PK: the credit keeps the original snapshot, jurisdiction and adapter; its outbox row waits behind the original', async () => {
@@ -695,7 +697,8 @@ describe('[05 §6.13, §3.14, R-66 / G-62] ReopenBill (approval) — credit ids 
     ok(await close(cashier, { seating_id: s.seating_id }, 1, 7_000));
     const bill_id = billOfSeating(s.seating_id);
     const alert_id = ((ok(await reopen(cashier, { bill_id, reason_code: 'price_error' })).result as { pending: { alert_id: string } }).pending).alert_id;
-    ok(await post(hub, taker, 'clean-table', 'CleanTable', { table_id: s.table_id, seating_id: s.seating_id }));
+    // ⚠️ 02a v1.1.13 TQ1-1: the food is not served, so only a force-release-table-lock holder (the manager) may clean
+    ok(await post(hub, manager, 'clean-table', 'CleanTable', { table_id: s.table_id, seating_id: s.seating_id }));
     const a = ok(await answer(hub, manager, alert_id, 'approve'));
     expect(ofType(a, 'BillReopened')[0]!.payload['mode']).toBe('corrections');
     expect(ofType(a, 'SeatingReopened').length + ofType(a, 'TableMarksChanged').length).toBe(0);
@@ -781,19 +784,26 @@ describe('[05 §3.10, H6-6, H7-3, H8-4, row Q-7] BillClosedEmpty — AddPayment 
     expect(one('SELECT state FROM seatings WHERE seating_id = ?', s.seating_id)).toBe('NEEDS_CLEANING');
   });
 
-  it('[05 #44k, row Q-7] full takeaway return in the natural order: void requested, money paid back, the manager approves the void → BillClosedEmpty with the void request’s alert_id', async () => {
+  // ⚠️ 05 v1.0.44 DB-41 (owner 2026-11-29 DESK-BUILD fix 2, item 4): a WAITING void is not applied, so no money goes back
+  // before the approval (was: "money paid back, then the manager approves"): the void approved → the bill is −Rs 70.00 →
+  // the pay-back empties it (AddPayment out writes BillClosedEmpty, H7-3 (a), no request alert_id)
+  it('[05 #44k, row Q-7; DB-41] full takeaway return: void requested — nothing to give back while it waits; approved → money paid back → BillClosedEmpty', async () => {
     await start();
     const t = await closedTakeaway('VD');
     ok(await reopen(manager, { bill_id: t.bill_id, reason_code: 'customer_returned_item' }));
     toStage(hub, t.order_id, [t.line], 'cooking');
     const v = raiseVoid(hub, { requester: taker, order_id: t.order_id, order_item_id: t.line });
-    // the pending void's refund takes the bill to −Rs 70.00: the cash goes back first
-    const back = ok(await pay(cashier, { bill_id: t.bill_id }, 1, 'cash', 7_000, 'out'));
-    expect(typesOf(back)).toEqual(['PaymentAdded']);
+    // while the void waits the bill is paid in full: nothing to give back
+    const early = await pay(cashier, { bill_id: t.bill_id }, 1, 'cash', 7_000, 'out');
+    expect(early.status).toBe(422);
+    expect(early.error).toMatchObject({ code: 'PAYMENT_EXCEEDS_BALANCE', details: { balance_minor: 0 } });
     const a = ok(await answer(hub, manager, v.alert_id, 'approve'));
-    const empty = ofType(a, 'BillClosedEmpty');
+    expect(ofType(a, 'BillClosedEmpty')).toHaveLength(0);
+    // the approved void takes the bill to −Rs 70.00: the cash goes back and the bill closes empty
+    const back = ok(await pay(cashier, { bill_id: t.bill_id }, 1, 'cash', 7_000, 'out'));
+    const empty = ofType(back, 'BillClosedEmpty');
     expect(empty).toHaveLength(1);
-    expect(empty[0]!.payload).toMatchObject({ bill_id: t.bill_id, seating_id: null, alert_id: v.alert_id });
+    expect(empty[0]!.payload).toMatchObject({ bill_id: t.bill_id, seating_id: null });
     expect(empty[0]!.payload['credit_invoice_ids']).toHaveLength(1);
     expect(one('SELECT state FROM bills WHERE bill_id = ?', t.bill_id)).toBe('closed');
     expect(one(`SELECT COUNT(*) FROM invoices WHERE series = 'sale'`)).toBe(1);
@@ -1162,7 +1172,7 @@ describe('[05 §6.9, R-73 (owner ruling, 05 v1.0.20)] AddPayment empty-close sta
 });
 
 describe('[05 v1.0.34 §3.16, #98] the credit note of a split line (STAB-5 Q7)', () => {
-  it('[05 #98] five naan parts closed and reopened: the credit copies part_of, its note prints one row "Naan -150.00" / "  5 x …"; a separate cart line stays its own row', async () => {
+  it('[05 #98] five naan parts closed and reopened: the credit copies part_of, its note prints one row " 5 Naan …" (SL-4); a separate cart line stays its own row', async () => {
     await start();
     const parts = ['CR_N', 'CR_N-p2', 'CR_N-p3', 'CR_N-p4', 'CR_N-p5'].map((order_item_id) => ({ order_item_id, item_id: FX.naan, item: { part_of: 'CR_N' } }));
     const { order_id } = appendOrder(hub, { order_type: 'takeaway', placed_by: STAFF.orderTaker, lines: [...parts, { order_item_id: 'CR_W', item_id: FX.naan }] });
@@ -1177,8 +1187,8 @@ describe('[05 v1.0.34 §3.16, #98] the credit note of a split line (STAB-5 Q7)',
     const job = ok(await post(hub, cashier, 'print-bill-document', 'PrintBillDocument', { doc: 'credit_note', ref_id: credit.invoice_id }));
     const doc = (JSON.parse(one('SELECT payload FROM print_jobs WHERE job_id = ?', job.result!['job_id']) as string) as { doc: { blocks: Array<{ text?: string }> } }).doc;
     const texts = doc.blocks.flatMap((b) => (b.text === undefined ? [] : [b.text]));
-    const naan = texts.filter((t) => t.startsWith('Naan'));
-    expect(naan).toHaveLength(2);
-    expect(texts.filter((t) => /^ {2}5 x /.test(t))).toHaveLength(1);
+    // ⚠️ 03c v1.0.17 SL-4: one row per line with its units in front, no unit-price line
+    const naan = texts.filter((t) => t.includes('Naan'));
+    expect(naan).toEqual([expect.stringMatching(/^ 5 Naan +/), expect.stringMatching(/^ 1 Naan +/)]);
   });
 });

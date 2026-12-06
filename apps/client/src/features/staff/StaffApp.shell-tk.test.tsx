@@ -294,7 +294,7 @@ describe('[02b-TK TK-SH01, TK-SH03] the day / shift banners under the bar', () =
     await flush();
     expect(m.container.querySelector('.tk-banner')).toBeNull();
     m.click(chip());
-    expect(item('My shift').textContent).toContain('Opened 1:04 PM · float Rs 5,000');
+    expect(item('My shift').textContent).toContain('Opened 1:04 PM · starting cash Rs 5,000');
     m.click(chip());
     state = 'closed';
     sockets.at(-1)!.frame({ type: 'catch_up', as_of_seq: 1, state: {} });

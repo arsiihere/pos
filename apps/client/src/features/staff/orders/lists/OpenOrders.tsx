@@ -81,6 +81,12 @@ function isManager(shell: Shell): boolean {
   return shell.permissions.allowed('force-release-table-lock') && shell.permissions.scope('force-release-table-lock') === 'branch';
 }
 
+/**
+ * ⚠️ 05 v1.0.68 QA11 NIT: the last list this device read (kept for the page's life, keyed by the manager scope) — an
+ * offline tablet opening Orders shows the last known orders with "Updated <time>", never an empty list
+ */
+let lastKnown: { manager: boolean; rows: OpenOrder[]; at: number } | null = null;
+
 /** The open-orders list with its filter (#/orders; the takeaway rail's All orders, 02b-TK C2-1). */
 export function OpenOrdersCard() {
   const shell = useShell();
@@ -88,9 +94,10 @@ export function OpenOrdersCard() {
   shellRef.current = shell;
   const manager = isManager(shell);
   const [filter, setFilter] = useState<Filter>('all');
-  const [rows, setRows] = useState<OpenOrder[] | null>(null);
+  const known = lastKnown !== null && lastKnown.manager === manager ? lastKnown : null;
+  const [rows, setRows] = useState<OpenOrder[] | null>(known?.rows ?? null);
   const [failed, setFailed] = useState(false);
-  const [loadedAt, setLoadedAt] = useState<number | null>(null);
+  const [loadedAt, setLoadedAt] = useState<number | null>(known?.at ?? null);
   const [contacts, setContacts] = useState<ReadonlyMap<string, string | null>>(new Map());
   const [placers, setPlacers] = useState<ReadonlyMap<string, string>>(new Map());
   const [roster, setRoster] = useState<ReadonlyMap<string, string>>(new Map());
@@ -125,7 +132,9 @@ export function OpenOrdersCard() {
     }
     setFailed(false);
     setRows(answer.data.orders);
-    setLoadedAt(shellRef.current.clock.nowMs());
+    const at = shellRef.current.clock.nowMs();
+    setLoadedAt(at);
+    lastKnown = { manager, rows: answer.data.orders, at };
   }, [manager]);
   useEffect(() => {
     void load();
@@ -165,21 +174,29 @@ export function OpenOrdersCard() {
     };
   }, [needTables, tableNames]);
 
+  // ⚠️ 02a-DINE DN-G1 client half (lane U1a; CHANGES O-1): on a Dine-in-only device Open orders lists dine-in rows only
+  // (no Takeaway / Parking tab or row); elsewhere it stays the takeaway / parking list
+  const dineOnly = shell.screens !== undefined && shell.screens.length === 1 && shell.screens[0] === 'dine_in';
   const counts = useMemo(() => {
-    const own = (rows ?? []).filter((r) => r.order_type !== 'dine_in');
+    const base = (rows ?? []).filter((r) => !dineOnly || r.order_type === 'dine_in');
+    const own = base.filter((r) => (dineOnly ? true : r.order_type !== 'dine_in'));
     return {
       all: own.length,
       takeaway: own.filter((r) => r.order_type === 'takeaway').length,
       parking: own.filter((r) => r.order_type === 'parking').length,
-      abandoned: (rows ?? []).filter((r) => r.abandoned).length,
+      abandoned: base.filter((r) => r.abandoned).length,
     };
-  }, [rows]);
+  }, [rows, dineOnly]);
   const shown = useMemo(() => {
-    const list = rows ?? [];
+    const list = (rows ?? []).filter((r) => !dineOnly || r.order_type === 'dine_in');
     const pick =
-      filter === 'abandoned' ? list.filter((r) => r.abandoned) : list.filter((r) => r.order_type !== 'dine_in' && (filter === 'all' || r.order_type === filter));
+      filter === 'abandoned'
+        ? list.filter((r) => r.abandoned)
+        : dineOnly
+          ? list
+          : list.filter((r) => r.order_type !== 'dine_in' && (filter === 'all' || r.order_type === filter));
     return [...pick].sort(byPromise);
-  }, [rows, filter]);
+  }, [rows, filter, dineOnly]);
   // a manager who loses the grant while on the tab falls back to All
   const active: Filter = filter === 'abandoned' && !manager ? 'all' : filter;
 
@@ -208,14 +225,18 @@ export function OpenOrdersCard() {
 
   const tabs: Array<{ id: Filter; label: string; n: number }> = [
     { id: 'all', label: t('orders.filter_all'), n: counts.all },
-    { id: 'takeaway', label: t('order.takeaway'), n: counts.takeaway },
-    { id: 'parking', label: t('order.parking'), n: counts.parking },
+    ...(dineOnly
+      ? []
+      : [
+          { id: 'takeaway' as const, label: t('order.takeaway'), n: counts.takeaway },
+          { id: 'parking' as const, label: t('order.parking'), n: counts.parking },
+        ]),
     ...(manager ? [{ id: 'abandoned' as const, label: t('orders.abandoned'), n: counts.abandoned }] : []),
   ];
   const list = (
     <>
       {rows === null && !failed && <p className="muted">{t('common.loading')}</p>}
-      {failed && (
+      {failed && (shell.online || rows === null) && (
         <div className="msg c-danger" role="alert">
           <Ico name="warn" />
           <span>{t('orders.load_failed')}</span>

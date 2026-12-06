@@ -5,6 +5,8 @@ import { buildLineDetails } from '../../kds/contracts.js';
 import { optionText, plainOptionTexts, tableLabel } from '../../kds/details.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { mapText } from '../escpos.js';
+import { buildKitchenTicketDoc } from './kitchen-ticket.js';
+import { customerReadyAt } from './ready-at.js';
 
 // 03c §3.3 (ticket layout), §3.5 (slips, REPRINT), §3.6 (render at send), task c10. Builders for the worker (c14):
 // each renders one job at send from the hub tables and the engine and returns its Doc, or null when it is empty
@@ -41,7 +43,17 @@ export type RenderJob =
       /** 03c v1.0.8 §3.3 (04 Q-15): `payload.slip = 'moved'` → the MOVED TO STOCK slip; absent → CANCELLED */
       slip?: 'moved';
     }
-  | { kind: 'first'; ticket_id: string; order_item_ids: string[]; reason: 'boost' | 'expedite'; is_reprint: boolean }
+  | {
+      kind: 'first';
+      ticket_id: string;
+      order_item_ids: string[];
+      reason: 'boost' | 'expedite';
+      is_reprint: boolean;
+      /** ⚠️ 03c v1.0.19 PQ1-3 / PQ1-4: the MOVED (from / to) or WEIGHED slip; absent → FIRST */
+      slip?: 'table_moved' | 'weighed';
+      from?: string;
+      to?: string;
+    }
   | { kind: 'coming_up'; station_id: string; created_at: number; is_reprint: boolean };
 
 /** 03c v1.0.8 §3.5 text key `print.slip.moved_to_stock` ("moved to stock — finish cooking, keep"); paper text per 04 Q-17. */
@@ -76,8 +88,6 @@ export function clock12(at: number, utc_offset_ms: number): string {
   return `${h % 12 === 0 ? 12 : h % 12}:${String(d.getUTCMinutes()).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
 }
 
-const ORDER_TYPE: Record<LineDetail['order_type'], string> = { dine_in: 'DINE-IN', takeaway: 'TAKEAWAY', parking: 'PARKING' };
-
 // ---- the ticket read (1 statement) --------------------------------------------------------------------------------
 
 interface Row {
@@ -108,6 +118,8 @@ interface Row {
   order_note: string | null;
   placed_by_name: string | null;
   primary_table_id: string | null;
+  party_size: number | null; // ⚠️ 03c v1.0.17 SL-8: the who line ("Bilal - 4 guests")
+  customer_name: string | null; // ⚠️ 03c v1.0.17 SL-8: the who line, first name only (takeaway / parking)
   tables: string; // JSON table ids of the open seating, join order
   r_order_item_id: string | null;
   r_name: string | null;
@@ -119,6 +131,12 @@ interface Row {
   r_primary_table_id: string | null;
   r_tables: string;
   earlier_cancelled: number; // Σ units of the cancel jobs of this line before the one rendered (0 for other kinds)
+  paid: number; // ⚠️ 05 v1.0.50 S6: 1 = fired by the bill's closing payment (or an old QB-13 "pack")
+  token_ready_at_ms: number | null; // ⚠️ 03c v1.0.18 RT-2 (05 v1.0.56 L1): a takeaway token's stored ready time
+  order_ready_at_ms: number | null; // ⚠️ 03c v1.0.19 PQ1-2 (D1-17): the order's stored ready time (03a RT-1)
+  weight_pending: number; // ⚠️ 03c v1.0.19 PQ1-4 (D1-9): 1 = a weighed line waiting for its weight
+  served_at: number | null; // ⚠️ 03c v1.0.19 PQ1-5 (D1-1 guard)
+  quantity: number | null; // ⚠️ 03c v1.0.19 PQ1-4: g / ml of a weighed line, null while pending
 }
 
 interface OrderPart {
@@ -135,7 +153,7 @@ const TICKET_SQL = `
 SELECT t.ticket_id, t.station_id, t.order_id, t.fired_at, so.show_taker, so.show_order_id,
        tl.order_item_id, tl.done_at,
        l.line_kind, l.name, l.sale_unit, l.units, l.units - l.removed_units - l.voided_units AS live_units, l.kitchen_note,
-       l.options_json, l.part_of,
+       l.options_json, l.part_of, (l.line_total_minor IS NULL) AS weight_pending, l.served_at, l.quantity,
        p.line_kind AS parent_kind, p.name AS parent_name,
        (SELECT json_group_array(json_object('name', c.name, 'live', c.live))
           FROM (SELECT c0.name, c0.units - c0.removed_units - c0.voided_units AS live FROM order_lines c0
@@ -144,8 +162,10 @@ SELECT t.ticket_id, t.station_id, t.order_id, t.fired_at, so.show_taker, so.show
                    AND c0.units - c0.removed_units - c0.voided_units > 0
                    AND NOT EXISTS (SELECT 1 FROM ticket_lines x WHERE x.order_item_id = c0.order_item_id)
                  ORDER BY c0.added_at, c0.rowid) c) AS options,
-       o.order_type, o.business_date, o.token, o.car_number, o.car_type, o.order_note,
-       s.display_name AS placed_by_name, se.primary_table_id,
+       o.order_type, o.business_date, o.token, o.car_number, o.car_type, o.order_note, o.ready_at_ms AS order_ready_at_ms,
+       s.display_name AS placed_by_name, se.primary_table_id, se.party_size, o.customer_name,
+       (SELECT MAX(tk.ready_at_ms) FROM orders tk WHERE o.order_type = 'takeaway' AND tk.order_type = 'takeaway'
+           AND tk.business_date = o.business_date AND tk.token = o.token AND tk.cancelled_at IS NULL) AS token_ready_at_ms,
        (SELECT json_group_array(st.table_id)
           FROM (SELECT st0.table_id FROM seating_tables st0 WHERE st0.seating_id = se.seating_id
                  ORDER BY st0.joined_at, st0.table_id) st) AS tables,
@@ -158,7 +178,14 @@ SELECT t.ticket_id, t.station_id, t.order_id, t.fired_at, so.show_taker, so.show
        (SELECT COALESCE(SUM(json_extract(j.payload, '$.units')), 0) FROM print_jobs j
          WHERE j.ticket_id = t.ticket_id AND j.kind = 'cancel' AND j.is_reprint = 0  -- a re-sent slip is not a new cancel
            AND json_extract(j.payload, '$.order_item_id') = tl.order_item_id
-           AND (j.created_at < @before_at OR (j.created_at = @before_at AND j.job_id < @before_id))) AS earlier_cancelled
+           AND (j.created_at < @before_at OR (j.created_at = @before_at AND j.job_id < @before_id))) AS earlier_cancelled,
+       -- ⚠️ 05 v1.0.50 S6: a dine-in / parking line fired by its bill's closing payment (FireDispatched.paid) — or, still
+       -- readable, an old QB-13 "pack" (05 UnsentLinesPacked on its bill's stream): the ticket says PAID
+       (COALESCE((SELECT json_extract(fe.payload, '$.paid') FROM events fe WHERE fe.event_id = t.fire_event_id), 0) = 1
+        OR EXISTS (SELECT 1 FROM bill_orders bo
+                 JOIN events pe ON pe.stream_type = 'bill' AND pe.stream_id = bo.bill_id AND pe.event_type = 'UnsentLinesPacked'
+                 JOIN json_each(pe.payload, '$.order_item_ids') pj ON pj.value = tl.order_item_id
+                WHERE bo.order_id = l.order_id)) AS paid
   FROM tickets t
   JOIN ticket_lines tl ON tl.ticket_id = t.ticket_id
   JOIN order_lines l ON l.order_item_id = tl.order_item_id
@@ -187,9 +214,17 @@ interface TicketLine {
   kitchen_note: string | null;
   return_of: { mode: 'fix' | 'remake' | null; item_name: string; identifier: Identifier } | null; // mode null: engine gone
   first: boolean; // engine mark boost / expedite
+  /** ⚠️ 05 v1.0.50 S6: fired by the closing payment (the ticket says PAID) */
+  paid: boolean;
   part_of: string | null; // v1.0.15 (STAB-5)
   for_parent: string | null;
   deal_name: string | null;
+  /** ⚠️ 03c v1.0.19 PQ1-4 (D1-9): "- Weigh first" under it */
+  weight_pending: boolean;
+  /** ⚠️ 03c v1.0.19 PQ1-5 (D1-1 guard): served (engine stage or order_lines.served_at): never printed again */
+  served: boolean;
+  /** ⚠️ 03c v1.0.19 PQ1-4: the WEIGHED slip's weight ("1.25 kg", "750 g"); null while pending or a piece line */
+  weight_text: string | null;
 }
 
 interface Ticket {
@@ -199,9 +234,15 @@ interface Ticket {
   identifier: Identifier;
   order_type: LineDetail['order_type'];
   placed_by_name: string | null;
+  party_size: number | null;
+  customer_name: string | null;
   show_taker: boolean;
   show_order_id: boolean;
   order_note: string | null;
+  /** ⚠️ 03c v1.0.18 RT-2 (05 v1.0.56 L1): the takeaway token's one stored ready time; null on any other ticket */
+  token_ready_at_ms: number | null;
+  /** ⚠️ 03c v1.0.19 PQ1-2 (D1-17): the order's one stored ready time (03a RT-1), every station's READY BY */
+  order_ready_at_ms: number | null;
   lines: TicketLine[];
 }
 
@@ -255,9 +296,13 @@ function readTicket(db: Database.Database, state: EngineState, ticket_id: string
     identifier: any?.identifier ?? fallbackIdentifier(first, state),
     order_type: first.order_type,
     placed_by_name: first.placed_by_name,
+    party_size: first.party_size,
+    customer_name: first.customer_name,
     show_taker: first.show_taker !== 0,
     show_order_id: first.show_order_id !== 0,
     order_note: first.order_note,
+    token_ready_at_ms: first.token_ready_at_ms ?? null,
+    order_ready_at_ms: first.order_ready_at_ms ?? null,
     lines: rows.map((r): TicketLine => {
       const d = details.get(r.order_item_id);
       const mark = state.lines[r.order_item_id]?.mark ?? null;
@@ -282,9 +327,13 @@ function readTicket(db: Database.Database, state: EngineState, ticket_id: string
         kitchen_note: d !== undefined ? d.kitchen_note : r.kitchen_note,
         return_of: d !== undefined ? d.return_of : fallbackReturn(r, state),
         first: mark === 'boost' || mark === 'expedite',
+        paid: r.paid === 1,
         part_of: r.part_of,
         for_parent,
         deal_name,
+        weight_pending: r.weight_pending === 1,
+        served: r.served_at !== null || state.lines[r.order_item_id]?.stage === 'served',
+        weight_text: r.sale_unit === 'piece' || r.quantity === null ? null : weightText(r.quantity, r.sale_unit),
       };
     }),
   };
@@ -324,36 +373,91 @@ function spread(left: string, right: string, cols: number, bold: boolean): DocBl
 
 const reprintHeader = (is_reprint: boolean): DocBlock[] => (is_reprint ? [{ text: '** REPRINT **', bold: true, align: 'center' }] : []);
 
+/**
+ * ⚠️ 03c v1.0.17 SL-8 (R14; README P10 – P13): the order-type bar text — `TABLE 7` / `TABLE 4 + 5` (a numeric table's
+ * `T` dropped), `TOKEN 57`, `PARKING LEA-4471` (the plate only). ⚠️ 03c v1.0.20 PQ8-1 (05 v1.0.61 R8-20): a token is
+ * named as every screen and receipt names it — `TOKEN 4` (an older day keeps its date: `TOKEN 13 10 Nov`), never "#4".
+ */
+export function kitchenBarText(id: Identifier): string {
+  if (id.kind === 'table') return `TABLE ${id.label.split(' + ').map((p) => /^T([0-9]+)$/.exec(p)?.[1] ?? p).join(' + ')}`;
+  if (id.kind === 'token') return `TOKEN ${identifierText(id).replace(/^#/, '')}`;
+  return `PARKING ${id.car_number}`;
+}
+
+/**
+ * ⚠️ 03c v1.0.17 SL-8: the station's ready-by — the latest booked cook end (land − carry) of the ticket's lines in the
+ * engine (03c §4.2 `customerReadyAt`'s land), null when none is known. Memory only.
+ */
+function readyByOf(state: EngineState, lines: readonly TicketLine[]): number | null {
+  let at: number | null = null;
+  for (const l of lines) {
+    const line = state.lines[l.order_item_id];
+    if (line === undefined) continue;
+    const t = customerReadyAt(state, line);
+    if (t !== null) at = Math.max(at ?? -Infinity, t.land_at - line.carry_ms);
+  }
+  return at;
+}
+
+/** SL-8 who line: customer first name (takeaway / parking), the taker (station toggle), guests (dine-in). */
+function whoOf(t: Ticket): string | null {
+  const parts: string[] = [];
+  const first = t.customer_name?.trim().split(/\s+/)[0] ?? '';
+  if (t.order_type !== 'dine_in' && first !== '') parts.push(first.slice(0, 16));
+  if (t.show_taker && t.placed_by_name !== null) parts.push(t.placed_by_name);
+  if (t.order_type === 'dine_in' && t.party_size !== null && t.party_size > 0) parts.push(`${t.party_size} guests`);
+  return parts.length === 0 ? null : parts.join(' - ');
+}
+
+// ⚠️ 03c v1.0.17 SL-8 (R14): the golden ticket layout (kitchen-ticket.ts). No internal ids: `show_order_id` no longer
+// prints `#…`; options and the kitchen note are `- ` lines (⚠️ 03c v1.0.19 PQ1-1, was `»`); the order note closes the ticket.
+const WEIGH_FIRST = 'Weigh first'; // ⚠️ 03c v1.0.19 PQ1-4 (D1-9)
+
+/** ⚠️ 03c v1.0.19 PQ1-4: 1250 g → "1.25 kg", 750 g → "750 g"; ml → "l" / "ml". */
+export function weightText(quantity: number, unit: 'g' | 'ml'): string {
+  const big = unit === 'g' ? 'kg' : 'l';
+  return quantity >= 1000 ? `${Number((quantity / 1000).toFixed(3))} ${big}` : `${quantity} ${unit}`;
+}
 function ticketDoc(t: Ticket, lines: TicketLine[], ctx: RenderCtx, is_reprint: boolean): Doc {
-  const cols = ctx.width_cols;
-  const ident = identifierText(t.identifier);
-  const meta = [ORDER_TYPE[t.order_type]];
-  if (t.show_taker && t.placed_by_name !== null) meta.push(t.placed_by_name);
-  if (t.show_order_id) meta.push(`#${t.order_id.slice(-6)}`);
-  const blocks: DocBlock[] = [
-    ...reprintHeader(is_reprint),
-    ...spread(stationName(t.station_id).toUpperCase(), clock12(t.fired_at, ctx.utc_offset_ms), cols, true),
-    { text: '='.repeat(cols) },
-    { text: ident, size: 2, bold: true, align: 'center' },
-    { text: meta.join('  ') },
-  ];
-  for (const l of lines) {
-    if (l.return_of !== null) {
-      const was = `${identifierText(l.return_of.identifier)} ${l.return_of.item_name}`;
-      const mode = l.return_of.mode === null ? '' : ` - ${l.return_of.mode.toUpperCase()}`;
-      blocks.push({ text: `** RETURN${mode} - was ${was} **`, bold: true });
-    }
-  }
-  if (lines.some((l) => l.first)) blocks.push({ text: `** FIRST - ${ident} is eating **`, bold: true });
-  blocks.push({ rule: true });
-  for (const l of lines) {
-    blocks.push({ text: l.text, bold: true });
-    for (const o of l.options) blocks.push({ text: `    + ${o}` });
-    if (l.kitchen_note !== null && l.kitchen_note !== '') blocks.push({ text: `    NOTE: ${l.kitchen_note}` });
-  }
-  if (t.order_note !== null && t.order_note !== '') blocks.push({ rule: true }, { text: `ORDER NOTE: ${t.order_note}` });
-  blocks.push({ cut: true });
-  return { width_cols: cols, blocks };
+  const bar = kitchenBarText(t.identifier);
+  // ⚠️ 03c v1.0.18 RT-2 (05 v1.0.56 L1, R5-54): a takeaway ticket prints the token's ONE stored time (its slip's and
+  // receipt's: QA's Token 10 ticket said 7:43, its slip 7:46); a table / parking ticket keeps the station's ready-by
+  // ⚠️ 03c v1.0.19 PQ1-2 (D1-17): a table / parking ticket prints the order's stored ready time (03a RT-1, the tablet's
+  // "Food together"), so every station's ticket of a round shows one time; the station estimate only when none is stored
+  const stored = t.order_type === 'takeaway' && t.token_ready_at_ms !== null ? t.token_ready_at_ms : t.order_ready_at_ms;
+  // ⚠️ 03c v1.0.22 PQ10-5 (05 v1.0.65 QA10-11, R10-11): a held round fired later (a PAID ticket after the payment) prints
+  // the READY BY of the moment it fired — a stored time already past at the fire is stale (T14: "9:20" printed at 10:04),
+  // so the station's ready-by from the engine at the fire is printed instead (no READY BY line when none is known)
+  // ⚠️ 03c v1.0.23 PQ11-2 (05 v1.0.68 QA11-7, R11-7 — a regression of R10-11; lead ruling): a PAID ticket (a held round
+  // fired by the bill's closing payment) is wanted NOW — its READY BY is the time it fired, never a station estimate
+  // after it (T14 fired 3:44, said 3:49) nor a stored time
+  const paid = lines.some((l) => l.paid);
+  const ready = paid ? t.fired_at : stored !== null && stored >= t.fired_at ? stored : readyByOf(ctx.state, lines);
+  return buildKitchenTicketDoc(
+    {
+      bar,
+      first: lines.some((l) => l.first) ? `FIRST - ${bar} IS EATING` : null,
+      paid, // ⚠️ 05 v1.0.50 S6
+      reprint: is_reprint,
+      station: stationName(t.station_id),
+      fired_text: clock12(t.fired_at, ctx.utc_offset_ms),
+      ready_by_text: ready === null ? null : clock12(ready, ctx.utc_offset_ms),
+      who: whoOf(t),
+      returns: lines.flatMap((l) => {
+        if (l.return_of === null) return [];
+        const was = `${identifierText(l.return_of.identifier)} ${l.return_of.item_name}`;
+        const mode = l.return_of.mode === null ? '' : ` - ${l.return_of.mode.toUpperCase()}`;
+        return [`** RETURN${mode} - was ${was} **`];
+      }),
+      items: lines.map((l) => ({
+        units: l.live_units,
+        name: lineText(l.live_units, l.name, l.for_parent, l.deal_name).replace(/^\d+ x /, ''),
+        mods: [...l.options, ...(l.kitchen_note !== null && l.kitchen_note !== '' ? [`NOTE: ${l.kitchen_note}`] : []), ...(l.weight_pending ? [WEIGH_FIRST] : [])], // ⚠️ PQ1-4
+      })),
+      note: t.order_note,
+    },
+    ctx.width_cols,
+  );
 }
 
 function slipDoc(t: Ticket, texts: string[], ctx: RenderCtx, is_reprint: boolean): Doc {
@@ -413,7 +517,8 @@ export function renderJob(ctx: RenderCtx, job: RenderJob): Doc | null {
   const ident = identifierText(t.identifier);
   if (job.kind === 'kitchen' || job.kind === 'reprint') {
     const every = job.kind === 'reprint';
-    const lines = groupParts(t.lines.filter((l) => l.live_units > 0 && (every || !l.done)));
+    // ⚠️ 03c v1.0.19 PQ1-5 (D1-1 guard): a served line never prints again
+    const lines = groupParts(t.lines.filter((l) => l.live_units > 0 && !l.served && (every || !l.done)));
     return lines.length === 0 ? null : ticketDoc(t, lines, ctx, every || job.is_reprint);
   }
   if (job.kind === 'cancel') {
@@ -434,7 +539,12 @@ export function renderJob(ctx: RenderCtx, job: RenderJob): Doc | null {
     return slipDoc(t, job.slip === 'moved' ? [MOVED_TO_STOCK, body] : [`CANCELLED  ${body}`], ctx, job.is_reprint);
   }
   const ids = new Set(job.order_item_ids);
-  const lines = groupParts(t.lines.filter((l) => ids.has(l.order_item_id) && !l.done && l.live_units > 0));
+  const lines = groupParts(t.lines.filter((l) => ids.has(l.order_item_id) && !l.done && !l.served && l.live_units > 0));
   if (lines.length === 0) return null;
+  // ⚠️ 03c v1.0.19 PQ1-3 (D1-4): "MOVED  <item>  <from> -> <to>"; PQ1-4 (D1-9): "WEIGHED  <item>  <weight>" (two
+  // spaces, as CANCELLED / FIRST: PC437 paper prints no "·")
+  const item = (l: TicketLine): string => (l.live_units > 1 ? `${l.name} x${l.live_units}` : l.name);
+  if (job.slip === 'table_moved') return slipDoc(t, lines.map((l) => `MOVED  ${item(l)}  ${job.from ?? ''} -> ${job.to ?? ''}`), ctx, job.is_reprint);
+  if (job.slip === 'weighed') return slipDoc(t, lines.map((l) => `WEIGHED  ${l.name}  ${l.weight_text ?? ''}`), ctx, job.is_reprint);
   return slipDoc(t, lines.map((l) => `FIRST  ${ident}  ${l.live_units} x ${l.name} (${job.reason})`), ctx, job.is_reprint);
 }

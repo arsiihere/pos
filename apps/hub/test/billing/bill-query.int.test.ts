@@ -1,3 +1,4 @@
+import { ackCheckPrint } from '../helpers/check-ack';
 // 05 §6 ensure bill, §6.1 `GET /queries/bill`, §6.2 `GET /queries/open-bills` (task 10; 05-plan §3 row 10; R-29 `added_after_close`, `blocks`,
 // `reopen_count`; G-14 unit price from LineView). Real events through the hub's writer, the real `billing` fold, the
 // query over HTTP as the client calls it. Ensure-bill is driven through a test-only command name carrying the real
@@ -37,6 +38,7 @@ import { statementCounter } from '../helpers/statement-counter';
 import { seedDirectory, type TestHub } from '../helpers/test-hub';
 import { openDay, voidsMenu } from '../voids/fixtures';
 import {
+  sendToKitchen,
   addedTakeaway,
   appendOrder,
   billingDirectory,
@@ -70,7 +72,9 @@ function billingDoc(o: { sc_bp?: number; threshold_minor?: number | null; prices
   const pk = hubBilling({ currency_code: 'PKR', tax_classes: [], billing: undefined });
   return SnapshotBillingSchema.parse({
     ...pk.settings,
-    service_charge_bp: { ...pk.settings.service_charge_bp, dine_in: o.sc_bp ?? 1_000 },
+    service_charge_bp: o.sc_bp ?? 1_000,
+    service_charge_on: true, // ⚠️ 05 v1.0.50 S7: the branch's one setting (was DB-6's automatic dine-in charge)
+    service_charge_scope: 'every_bill', // ⚠️ 05 v1.0.67 SM-1: these amounts are "Every bill" (set explicitly)
     payment_modes: [...pk.settings.payment_modes, { mode_id: 'card', name: 'Card', kind: 'card', payment_class: 'digital', reference_required: false, is_active: true, sort_order: 1, authority_codes: [] }],
     jurisdiction: {
       ...pk.jurisdiction,
@@ -323,11 +327,12 @@ describe('[05 §6] ensure bill', () => {
     expect(charge!.payload).toEqual({ bill_id: r.result!.bill_id, charge: 'service', rate_bp: 1_000, source: 'rule', has_note: false, note_id: null });
   });
 
-  it('[05 §6] a 0 rate → BillOpened only; a takeaway key bill from an order ref', async () => {
+  // ⚠️ 05 v1.0.50 S7: no per-order-type rule — the branch's one setting (on here) charges a takeaway bill too
+  it('[05 §6; 05 v1.0.50 S7] a takeaway key bill from an order ref opens with the branch\'s service charge (BillOpened + rule ChargeApplied)', async () => {
     const { root, addition } = addedTakeaway(hub);
     const r = await ensure({ order_id: addition.order_id });
     expect(r.status).toBe(200);
-    expect(r.events.map((e) => e.event_type)).toEqual(['BillOpened']);
+    expect(r.events.map((e) => e.event_type)).toEqual(['BillOpened', 'ChargeApplied']);
     expect(r.events[0]!.payload).toMatchObject({ scope: 'key', seating_id: null, bill_key: `takeaway:${root.order_id}`, order_type: 'takeaway' });
   });
 
@@ -416,7 +421,9 @@ describe('[05 §6.1] GET /queries/bill', () => {
     expect(p1.orders).toEqual([day1.order_id]);
   });
 
-  it('[05 #4] lines: COMP at value with deduction; PENDING VOID tagged with only refund_minor off; pending weight 0 + weight_pending', async () => {
+  // ⚠️ 05 v1.0.44 DB-41 (owner 2026-11-29 DESK-BUILD fix 2, item 4): a PENDING VOID is tagged and its line keeps its full
+  // base (the bill as it stands now; was "only refund_minor off")
+  it('[05 #4] lines: COMP at value with deduction; PENDING VOID tagged at its full base (DB-41); pending weight 0 + weight_pending', async () => {
     const comp = compedLine(hub);
     const c = (await bill(cashier, { order_id: comp.order_id })).data;
     expect(c.lines[0]).toMatchObject({ order_item_id: comp.line, units: 3, base_minor: 6_000, tags: ['comp'] });
@@ -428,7 +435,8 @@ describe('[05 §6.1] GET /queries/bill', () => {
     const t = appendOrder(hub, { order_type: 'takeaway', lines: [{ order_item_id: 'PV_N', item_id: FX.naan, quantity: 2 }] });
     const raised = raiseVoid(hub, { requester: cashier, order_id: t.order_id, order_item_id: 'PV_N', units: 1 });
     const pv = (await bill(cashier, { order_id: t.order_id })).data;
-    expect(pv.lines[0]).toMatchObject({ order_item_id: 'PV_N', units: 2, base_minor: 6_000 - raised.values.refund_minor, tags: ['pending_void'] });
+    expect(raised.values.refund_minor).toBeGreaterThan(0);
+    expect(pv.lines[0]).toMatchObject({ order_item_id: 'PV_N', units: 2, base_minor: 6_000, tags: ['pending_void'] });
     expect(pv.blocks[0]).toEqual({ reason: 'void_pending', split_no: null, details: { reason: 'void_pending', order_item_ids: ['PV_N'] } });
   });
 
@@ -450,13 +458,14 @@ describe('[05 §6.1] GET /queries/bill', () => {
     closeInTest(bill_id, 1, [{ order_item_id: A, units: 1, base_minor: base.get(A) as number }, { order_item_id: C, units: 1, base_minor: base.get(C) as number }], [A, B, C]);
     const D = 'DI3_N';
     appendOrder(hub, { order_type: 'dine_in', seating_id, follow_up: true, lines: [{ order_item_id: D, item_id: FX.naan }] });
+    sendToKitchen(hub); // ⚠️ 05 v1.0.48 QB-13: the food went to the kitchen (⚠️ 05 v1.0.50 S6: no unsent block any more)
     v = (await bill(cashier, { seating_id })).data;
     expect(v.state).toBe('partly_paid');
     expect(Object.fromEntries(v.lines.map((l) => [l.order_item_id, l.added_after_close]))).toEqual({ [A]: false, [B]: false, [C]: false, [D]: true });
     expect(v.splits.map((s) => s.state)).toEqual(['closed', 'open']);
     // the round joins the highest open split (§3.8): split 2 = B + D
     expect(v.splits[1].totals.as_paid.subtotal_minor).toBe((base.get(B) as number) + 3_000);
-    expect(await handlerStatements(cashier, 'bill', { seating_id })).toBe(7); // no print job: documentJobsStatus reads nothing
+    expect(await handlerStatements(cashier, 'bill', { seating_id })).toBe(8); // ⚠️ 05 v1.0.61 QA8-9: + 1, the not-printed kitchen tickets · no print job: documentJobsStatus reads nothing
     reopen(bill_id, rounds.map((r) => r.order_id));
     v = (await bill(cashier, { seating_id })).data;
     expect(v.reopen_count).toBe(1);
@@ -471,6 +480,7 @@ describe('[05 §6.1] GET /queries/bill', () => {
     splitsSet(bill_id, 'amount', [{ split_no: 1, lines: null, share_minor: 99_999_999 }, { split_no: 2, lines: null, share_minor: 1 }]);
     pay(bill_id, 1, 1_000, 'P1');
     raiseVoid(hub, { requester: cashier, order_id: rounds[1].order_id, order_item_id: rounds[1].lines[0]!, units: 1 });
+    sendToKitchen(hub); // ⚠️ 05 v1.0.48 QB-13: the food went to the kitchen (⚠️ 05 v1.0.50 S6: Paid fires it — pinned in desk-qa2-hub)
     const v = (await bill(cashier, { seating_id })).data;
     expect(v.buyer).toMatchObject({ required: true, threshold_minor: 1_000, waived: false });
     expect(v.blocks.map((b) => [b.reason, b.split_no])).toEqual([
@@ -505,6 +515,7 @@ describe('[05 §6.1] GET /queries/bill', () => {
 
   it('[05 #4c] no rule refuses → blocks []', async () => {
     const { seating_id } = dineInTwoRounds(hub);
+    sendToKitchen(hub); // ⚠️ 05 v1.0.48 QB-13: the food went to the kitchen
     const bill_id = (await ensure({ seating_id })).result!.bill_id as string;
     const v0 = (await bill(cashier, { seating_id })).data;
     pay(bill_id, 1, v0.splits[0].balance_minor, 'P_ALL');
@@ -559,7 +570,8 @@ describe('[05 §6.1] GET /queries/bill', () => {
     expect(v40.splits[0].invoice?.invoice_id).toBe(forty.invoice_id);
     expect(v40.splits[0].payments.every((x) => x.taken_by_staff_id === STAFF.cashier)).toBe(true);
     const at40 = await handlerStatements(cashier, 'bill', { bill_id: forty.bill_id });
-    expect(at1).toBe(5); // as before R-90: a closed bill with no print job (documentJobsStatus reads nothing); both fields ride the splits statement
+    // ⚠️ 05 v1.0.41 DB-12: + 1 for a CLOSED bill's returns (lines[].returned_units, returns[]); was 5
+    expect(at1).toBe(6); // as before R-90: a closed bill with no print job (documentJobsStatus reads nothing); both fields ride the splits statement
     expect(at40).toBe(at1);
   });
 
@@ -705,6 +717,31 @@ describe('[05 §6.2] GET /queries/open-bills', () => {
     expect(await list()).toEqual([]);
   });
 
+  it('[05 v1.0.60 QA7-26; R7-26] a new bill on a table after its paid bill is open since its own first order — never the old bill\'s age', async () => {
+    const { seating_id, rounds } = dineInTwoRounds(hub, { prefix: 'NB' });
+    const bill_id = (await ensure({ seating_id })).result!.bill_id as string;
+    const v0 = (await bill(cashier, { seating_id })).data;
+    pay(bill_id, 1, v0.splits[0].balance_minor, 'P_NB1');
+    closeInTest(bill_id, 1, v0.lines.map((l) => ({ order_item_id: l.order_item_id, units: 1, base_minor: l.base_minor })), null);
+    const order_ids = rounds.map((r) => r.order_id);
+    hub.deps.writer.run((tx) =>
+      tx.append([draftOf(OrdersBilled, { stream_type: 'order', stream_id: order_ids[0]!, payload: OrdersBilledPayload.parse({ order_ids, bill_id }), occurred_at: hub.clock.branchNow(), actor_id: STAFF.cashier, device_id: 'D_FIXTURE' })]),
+    );
+    expect(await list()).toEqual([]);
+    // 38 minutes later the table orders again on the same seating ("Start a new bill"): the row is that bill's, 0 min old
+    hub.clock.advance(38 * 60_000);
+    cashier = signIn(hub, STAFF.cashier);
+    const placed_at = hub.clock.branchNow();
+    appendOrder(hub, { order_type: 'dine_in', seating_id, placed_by: STAFF.orderTaker, follow_up: true, lines: [{ order_item_id: 'NB3_N', item_id: FX.naan }] });
+    const projected = (await list()).find((r) => r.seating_id === seating_id)!;
+    expect(projected).toMatchObject({ bill_id: null, opened_at: placed_at, open_minutes: 0 });
+    hub.clock.advance(2 * 60_000);
+    const fresh = (await ensure({ seating_id })).result!.bill_id as string;
+    expect(fresh).not.toBe(bill_id);
+    const row = (await list()).find((r) => r.seating_id === seating_id)!;
+    expect(row).toMatchObject({ bill_id: fresh, opened_at: placed_at, open_minutes: 2 });
+  });
+
   it('[05 §6.2, H6-9] ordered by check_printed_at desc nulls last, then opened_at; flagged past open_bill_flag_minutes', async () => {
     const a = dineInTwoRounds(hub, { prefix: 'OA' });
     hub.clock.advance(60_000);
@@ -713,6 +750,7 @@ describe('[05 §6.2] GET /queries/open-bills', () => {
     const c = dineInTwoRounds(hub, { prefix: 'OC', table_id: VX.tables.T6 });
     const billB = (await ensure({ seating_id: b.seating_id })).result!.bill_id as string;
     appendBill(billB, [{ def: CheckBillPrinted as unknown as EventDef<z.ZodType>, payload: { ...(aCheckBillPrinted().payload as object), bill_id: billB } }]);
+    ackCheckPrint(hub.deps.db, billB, hub.clock.branchNow()); // ⚠️ 05 v1.0.65 QA10-1: printed = the printer's ack
     let rows = await list();
     expect(rows.map((r) => r.seating_id)).toEqual([b.seating_id, a.seating_id, c.seating_id]);
     expect(rows[0]!.check_printed_at).toBe(hub.clock.branchNow());
@@ -842,18 +880,22 @@ describe('[05 §6.1, §6.2] review round 1', () => {
     expect(r.error?.code).toBe('PERMISSION_DENIED');
   });
 
-  it('[05 §6.2, H6-9] two check bills printed at different times: the later print comes first', async () => {
+  // ⚠️ 05 v1.0.41 DB-13 replaces H6-9's "newest check bill first": the bill asked for first (oldest asked-at) comes first
+  it('[05 §6.2, H6-9; v1.0.41 DB-13] two check bills printed at different times: the earlier print (waiting longest) comes first', async () => {
     await start();
     const a = dineInTwoRounds(hub, { prefix: 'QA' });
     const b = dineInTwoRounds(hub, { prefix: 'QB', table_id: VX.tables.T5 });
     const billA = (await ensure({ seating_id: a.seating_id })).result!.bill_id as string;
     const billB = (await ensure({ seating_id: b.seating_id })).result!.bill_id as string;
-    const print = (id: string) => appendBill(id, [{ def: CheckBillPrinted as unknown as EventDef<z.ZodType>, payload: { ...(aCheckBillPrinted().payload as object), bill_id: id } }]);
+    const print = (id: string) => {
+      appendBill(id, [{ def: CheckBillPrinted as unknown as EventDef<z.ZodType>, payload: { ...(aCheckBillPrinted().payload as object), bill_id: id } }]);
+      ackCheckPrint(hub.deps.db, id, hub.clock.branchNow()); // ⚠️ 05 v1.0.65 QA10-1: printed = the printer's ack
+    };
     print(billB);
     print(billA); // later
     const rows = await list();
-    expect(rows.map((r) => r.bill_id)).toEqual([billA, billB]);
-    expect(rows[0]!.check_printed_at!).toBeGreaterThan(rows[1]!.check_printed_at!);
+    expect(rows.map((r) => r.bill_id)).toEqual([billB, billA]);
+    expect(rows[0]!.check_printed_at!).toBeLessThan(rows[1]!.check_printed_at!);
   });
 
   it('[05 §6.1, §6.2] my_floors: a seating on the caller\'s floor (not held) is covered; a key bill only when he placed an order', async () => {

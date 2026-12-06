@@ -5,6 +5,7 @@ import { t } from '../../i18n';
 import { errorKey } from '../../i18n/en';
 import { BACKOFF_MS, MAX_BACKOFF_MS, REPLACED_REASON, type AlertConnection, type SocketLike } from '../alerts/socket';
 import { createAlertStore, type Timers } from '../alerts/store';
+import { MANAGER_REQUEST_KINDS } from '../alerts/labels';
 import { webAudioSink, type AudioSink, type ToneContext } from '../alerts/sounds';
 import type { PageMeta } from '../staff/api';
 import { createKdsApi, useKdsActions, type CompletionMode, type KdsStationApi } from './actions/actions';
@@ -440,7 +441,8 @@ function Live({
   const alertSnap = useSyncExternalStore(alerts.subscribe, alerts.snapshot);
   // checked once after load: shown once, gone for good after the tap
   const [blocked, setBlocked] = useState(() => soundBlocked(audio));
-  const locks = alertSnap.rows.some((r) => r.state === 'open');
+  // ⚠️ 05 v1.0.55 QA5-25 (R5-25): a manager request is never the kitchen's
+  const locks = alertSnap.rows.some((r) => r.state === 'open' && !MANAGER_REQUEST_KINDS.has(r.kind));
 
   // display tick (no hub read): the timers count on the hub clock, Done rows leave after their undo window
   const [nowMs, setNowMs] = useState(() => clock.current.nowMs());

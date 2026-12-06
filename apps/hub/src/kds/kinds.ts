@@ -20,6 +20,7 @@ export const ReadyToServeValues = z.object({
   // ⚠️ 03b v1.0.16 §6.21 (R8; run 3 verify V-03): the order-level counter alert's gate (01d v1.3.7 D-7); a per-point
   // Ready omits it, so its COUNTER entries reach nobody
   counter_screen: z.enum(['takeaway', 'parking']).optional(),
+  table_label: z.string().optional(), // ⚠️ 03b v1.0.23 KQ1-5 (D1-11): the card's identifier label
 });
 export type ReadyToServeValues = z.infer<typeof ReadyToServeValues>;
 

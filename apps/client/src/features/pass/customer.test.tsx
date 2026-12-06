@@ -204,7 +204,7 @@ describe('[03b v1.0.16 §3.4 Handed to customer (R3-B-2, OR-2, OR-7)] the Pass-r
       await vi.advanceTimersByTimeAsync(0);
       await flush();
       const toast = m.container.querySelector('.pass-undo')!;
-      expect(toast.textContent).toBe('#48 handed to customerUndo');
+      expect(toast.textContent).toBe('Token 48 handed to customerUndo');
       expect(customerBtn('O48')!.disabled).toBe(true);
       expect(s.enqueued).toEqual([]);
       await vi.advanceTimersByTimeAsync(5_000);

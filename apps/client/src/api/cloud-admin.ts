@@ -234,7 +234,7 @@ export type Deal = DealWire & { branches: DealBranch[] };
 type LoginData = OwnerLogin;
 export type LockoutNotice = NonNullable<OwnerLogin['lockout_notice']>;
 
-type Method = 'GET' | 'POST' | 'PATCH' | 'PUT';
+type Method = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'; // ⚠️ 01a v2.13 BD-2: + DELETE (the QR image)
 
 export interface CloudAdminOptions {
   fetch?: (input: string, init?: RequestInit) => Promise<Response>;
@@ -469,6 +469,24 @@ export function createCloudAdmin(options: CloudAdminOptions) {
     getBilling: (branchId: string) => call<{ billing: BillingDocument }>('GET', `${branch(branchId)}/billing`),
     putBilling: (branchId: string, body: PutBillingBody) =>
       call<{ billing: BillingDocument }>('PUT', `${branch(branchId)}/billing`, body),
+    // ⚠️ 01a v2.13 BD-2 (05 v1.0.41 DB-1): a payment mode's static QR image (a mode of the saved document only)
+    putQrImage: (branchId: string, modeId: string, body: { content_type: 'image/png' | 'image/jpeg' | 'image/webp'; data_base64: string }) =>
+      call<{ qr_image: { mode_id: string; sha256: string; content_type: string; size_bytes: number } }>('PUT', `${branch(branchId)}/payment-modes/${id(modeId)}/qr-image`, body),
+    deleteQrImage: (branchId: string, modeId: string) =>
+      call<{ mode_id: string; removed: boolean }>('DELETE', `${branch(branchId)}/payment-modes/${id(modeId)}/qr-image`),
+    /** BD-2 owner preview: the stored image's bytes, or null (none, or not reachable). */
+    async qrImage(branchId: string, modeId: string): Promise<Blob | null> {
+      const access = storage.getItem(ACCESS_KEY);
+      try {
+        const response = await fetchFn(`${base}${branch(branchId)}/payment-modes/${id(modeId)}/qr-image`, {
+          method: 'GET',
+          headers: access === null ? {} : { Authorization: `Bearer ${access}` },
+        });
+        return response.status === 200 ? await response.blob() : null;
+      } catch {
+        return null;
+      }
+    },
     listJurisdictions: (jurisdictionId?: string) =>
       call<{ jurisdictions: Jurisdiction[] }>(
         'GET',

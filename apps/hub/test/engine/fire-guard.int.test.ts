@@ -1,0 +1,76 @@
+// ⚠️ 03a v1.2.16 EQ1-6 (D1-1 guard), EQ1-7 (D1-19): the fires tick's guard over its own drafts (fire-guard.ts), on a
+// real hub with real 02b / 02a rows: a unit of a served part group or of a cleaned table never fires (ItemServed
+// estimated instead); a counter-only station's fired line is started and done at once. One statement.
+import type { EngineState } from '@pos/engine';
+import type { EventDraft } from '@pos/events';
+import { afterEach, describe, expect, it } from 'vitest';
+import { guardFires } from '../../src/engine-host/fire-guard';
+import { statementCounter } from '../helpers/statement-counter';
+import { createTestHub, type TestHub } from '../helpers/test-hub';
+import { FX, appendOrder, fireLines, openDay, openSeating, pairKds, serveLines } from '../kds/fixtures';
+
+let hub: TestHub;
+afterEach(async () => {
+  await hub?.close();
+});
+
+const engine = (): EngineState => hub.deps.state.get() as EngineState;
+const now = (): number => hub.clock.branchNow();
+const fire = (ids: string[], station_id = engine().lines[ids[0]!]!.station_id): EventDraft => ({
+  stream_type: 'station',
+  stream_id: station_id,
+  event_type: 'FireDispatched',
+  schema_version: 1,
+  payload: { station_id, order_item_ids: ids, load_id: null, due_at: now(), reason: 'scheduled' },
+  occurred_at: now(),
+  actor_id: null,
+  device_id: 'hub',
+});
+const kinds = (drafts: EventDraft[]) => drafts.map((d) => [d.event_type, d.payload] as const);
+
+async function start(): Promise<string> {
+  hub = await createTestHub({ provisioned: true });
+  openDay(hub);
+  openSeating(hub, { table_id: FX.table, seating_id: 'SEAT1' });
+  return appendOrder(hub, { order_type: 'dine_in', seating_id: 'SEAT1', lines: ['N1', 'N2', 'N3', 'K1'].map((order_item_id) => ({ order_item_id, item_id: FX.naan })) }).order_id;
+}
+
+describe('[03a v1.2.16 EQ1-6, EQ1-7] fires guard', () => {
+  it('EQ1-6: part 1 of a split line served → parts 2 and 3 do not fire; ItemServed estimated for them (one per order); the other line fires; 1 statement', async () => {
+    const order_id = await start();
+    pairKds(hub, { stationId: engine().lines.N1!.station_id });
+    hub.deps.db.prepare("UPDATE order_lines SET part_of = 'N1' WHERE order_item_id IN ('N1', 'N2', 'N3')").run();
+    fireLines(hub, engine().lines.N1!.station_id, ['N1']);
+    serveLines(hub, order_id, ['N1']);
+    const counter = statementCounter(hub.deps.db);
+    const out = guardFires(hub.deps.db, engine(), [fire(['N2', 'N3', 'K1'])], now());
+    expect(counter.count).toBe(1);
+    expect(kinds(out)).toEqual([
+      ['FireDispatched', expect.objectContaining({ order_item_ids: ['K1'] })],
+      ['ItemServed', { order_item_ids: ['N2', 'N3'], source: 'estimated' }],
+    ]);
+    expect(out[1]!.stream_id).toBe(order_id);
+  });
+
+  it('EQ1-6: a cleaned (CLOSED) seating → nothing of it fires; a merged-away seating still fires', async () => {
+    await start();
+    pairKds(hub, { stationId: engine().lines.N1!.station_id });
+    hub.deps.db.prepare("UPDATE seatings SET state = 'CLOSED', close_reason = 'cleaned' WHERE seating_id = 'SEAT1'").run();
+    expect(kinds(guardFires(hub.deps.db, engine(), [fire(['N1', 'K1'])], now()))).toEqual([['ItemServed', { order_item_ids: ['N1', 'K1'], source: 'estimated' }]]);
+    hub.deps.db.prepare("UPDATE seatings SET close_reason = 'merged' WHERE seating_id = 'SEAT1'").run();
+    expect(kinds(guardFires(hub.deps.db, engine(), [fire(['N1'])], now())).map(([t]) => t)).toEqual(['FireDispatched']);
+  });
+
+  it('EQ1-7: a counter-only station (no KDS, no printer) → the fired line is started and done at once (inferred); with a KDS it is not; no fire → 0 statements', async () => {
+    await start();
+    const station = engine().lines.N1!.station_id;
+    const out = guardFires(hub.deps.db, engine(), [fire(['K1'])], now());
+    expect(out.map((d) => d.event_type).filter((t) => t !== 'StockConsumed')).toEqual(['FireDispatched', 'ItemStarted', 'ItemDone']);
+    expect(out.find((d) => d.event_type === 'ItemDone')!.payload).toEqual({ order_item_id: 'K1', done_at: now(), source: 'inferred' });
+    pairKds(hub, { stationId: station });
+    expect(guardFires(hub.deps.db, engine(), [fire(['K1'])], now()).map((d) => d.event_type)).toEqual(['FireDispatched']);
+    const counter = statementCounter(hub.deps.db);
+    expect(guardFires(hub.deps.db, engine(), [], now())).toEqual([]);
+    expect(counter.count).toBe(0);
+  });
+});

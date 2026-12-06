@@ -7,6 +7,21 @@ import type { LiveBus } from '../../shell/live';
 
 export type DayOpen = 'open' | 'closed' | 'unknown';
 
+/**
+ * ⚠️ 02b v1.0.41 QA7-9 (R7-9): "Start day" answered yes on THIS page — every screen of the page takes the day as open
+ * at once (the day watch, the order screen's Send block, the eta preview asks again), never waiting only for the
+ * BusinessDayOpened frame (QA: the takeaway screen kept "The day hasn't started" until a reload).
+ */
+export const DAY_STARTED_HERE = 'pos:day-started-here';
+export function dayStartedHere(): void {
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(DAY_STARTED_HERE));
+}
+export function onDayStartedHere(listener: () => void): () => void {
+  if (typeof window === 'undefined') return () => undefined;
+  window.addEventListener(DAY_STARTED_HERE, listener);
+  return () => window.removeEventListener(DAY_STARTED_HERE, listener);
+}
+
 export interface DayWatch {
   state(): DayOpen;
   subscribe(listener: () => void): () => void;
@@ -33,12 +48,16 @@ export function createDayWatch(live: LiveBus): DayWatch {
     if (m.kind === 'event' && m.event.event_type === 'BusinessDayOpened') set('open');
     if (m.kind === 'event' && m.event.event_type === 'BusinessDayClosed') set('closed');
   });
+  const offHere = onDayStartedHere(() => set('open'));
   return {
     state: () => state,
     subscribe(listener) {
       listeners.add(listener);
       return () => void listeners.delete(listener);
     },
-    dispose: off,
+    dispose() {
+      off();
+      offHere();
+    },
   };
 }

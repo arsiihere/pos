@@ -3,6 +3,7 @@ import { Ico } from '../../alerts/ui';
 import type { DayOpen } from '../orders/order-screen/day-open';
 import { StartDay, type StartDayMode } from '../orders/order-screen/DayNotStarted';
 import type { OwnShift } from './own-shift';
+import type { Resolution } from '../api';
 
 // 02b-TK A2 item 1 (frames ShellAnatomy "Day / shift banners (under the top bar, before the first item)", DayNotStarted;
 // MAPPING TK-SH01, TK-SH03): the warn banners under the top bar on the takeaway screens, before the first item.
@@ -11,6 +12,23 @@ import type { OwnShift } from './own-shift';
 //   ⚠️ 02b v1.0.28 QR2-2 (BUG-9): a close-business-day holder's Start day sends OpenBusinessDay from the staff app.
 // - A take-payment holder with no open shift (05 §6.16 → 404 SHIFT_NOT_FOUND): "No shift open — cash can’t be
 //   taken" + Open my shift (#/shift). An unknown shift (not read, refused, offline) shows nothing.
+
+/**
+ * ⚠️ 05 v1.0.48 QB-11 (R2-31): whether this person's own shift is asked for the "No shift open — cash can’t be taken"
+ * banner: a `take-payment` holder at the counter (`branch` / `my_floors`); an order taker's table-side grant
+ * (`own_tables`, the default Order taker role) never sees it.
+ */
+export function asksForShift(takePayment: Resolution | undefined): boolean {
+  return takePayment?.grant === 'allowed' && takePayment.scope !== 'own_tables';
+}
+
+/**
+ * ⚠️ 05 v1.0.50 QD-13 (R3-31): the "No shift open — cash can't be taken / Open my shift" banner is the cashier's — never
+ * on a phone (the manager's phone takes no cash; QA saw it there always).
+ */
+export function showsShiftBanner(takePayment: Resolution | undefined, phone: boolean): boolean {
+  return !phone && asksForShift(takePayment);
+}
 
 export interface ShellBannersProps {
   day: DayOpen;
@@ -21,9 +39,11 @@ export interface ShellBannersProps {
   shift: OwnShift | null;
   /** null: no My shift screen for this person */
   onOpenShift: (() => void) | null;
+  /** ⚠️ 02b v1.0.37 SH-2: the day banner's text on this route (the Cash desk's "bills can’t be paid"); absent = shell.day.closed */
+  dayText?: string;
 }
 
-export function ShellBanners({ day, startDay, place, shift, onOpenShift }: ShellBannersProps) {
+export function ShellBanners({ day, startDay, place, shift, onOpenShift, dayText }: ShellBannersProps) {
   const dayBanner = day === 'closed';
   const shiftBanner = shift?.kind === 'none';
   if (!dayBanner && !shiftBanner) return null;
@@ -32,7 +52,7 @@ export function ShellBanners({ day, startDay, place, shift, onOpenShift }: Shell
       {dayBanner && (
         <div className="tk-banner tk-banner--warn" role="status">
           <Ico name="warn" />
-          <span>{t('shell.day.closed')}</span>
+          <span>{dayText ?? t('shell.day.closed')}</span>
           {place !== null && <span className="muted">· {place}</span>}
           {startDay !== null ? (
             <StartDay mode={startDay} staffClass="tk-btn tk-btn--primary" linkClass="tk-btn tk-btn--primary" />

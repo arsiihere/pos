@@ -13,6 +13,7 @@ import {
   AlertDetailsBase,
   AlertDetailsBaseV2,
   AlertDetailsBaseV3,
+  AlertDetailsBaseV4,
   AlertLockSchema,
   AlertStepTargetSchema,
   AlertTargetSchema,
@@ -65,7 +66,7 @@ describe('01d alert events', () => {
       expect(parsed.stream_type, type).toBe(stream);
       // 01d v1.1.2 D-2, v1.2.2 D-2 (03b), v1.2.5 D-3 (04): AlertRaised's latest is v4 (its v1 fixture upcasts); every other alert event is v1.
       // ⚠️ Changed by 05 (row D-1, G-16): latest AlertRaised is v5; 01d v1.3.7 §5.4: v6.
-      expect(parsed.schema_version, type).toBe(type === 'AlertRaised' ? 6 : 1); // 01d v1.3.7 §5.4: v6
+      expect(parsed.schema_version, type).toBe(type === 'AlertRaised' ? 9 : 1); // 01d v1.3.7 §5.4: v6; 01d v1.3.13 DN-4: v7; 01d v1.3.14 DN-7: v8; 01d v1.3.15 DN-8: v9
     }
   });
 
@@ -93,7 +94,7 @@ describe('01d alert events', () => {
     expect(v1.details).toEqual({});
     const stored = fixture('AlertRaised');
     const upcast = parseEvent(stored);
-    expect(upcast.schema_version).toBe(6); // 04 D-3: latest was v4; 05 D-1 (G-16): v5; 01d v1.3.7 §5.4: v6
+    expect(upcast.schema_version).toBe(9); // 04 D-3: latest was v4; 05 D-1 (G-16): v5; 01d v1.3.7 §5.4: v6; 01d v1.3.13 DN-4: v7; 01d v1.3.14 DN-7: v8; 01d v1.3.15 DN-8: v9
     expect(upcast.payload).toEqual(stored.payload);
     const withDetails = parseEvent({ ...stored, payload: { ...stored.payload, details: { item: 'Mutton platter', quantity: 1 } } });
     expect(withDetails.payload.details).toEqual({ item: 'Mutton platter', quantity: 1 });
@@ -500,10 +501,10 @@ describe('[03b §4.5 D-2] AlertDetailsBase widened, AlertRaised v3', () => {
   it('[03b §4.5 D-2] the upcaster v2 -> v3 is the identity (04 D-3: the chain now ends at v4)', () => {
     const stored = fixtureAt('AlertRaised', 2);
     const upcast = parseEvent(stored);
-    expect(upcast.schema_version).toBe(6); // 01d v1.3.7 §5.4: latest is v6
+    expect(upcast.schema_version).toBe(9); // 01d v1.3.14 DN-7: latest is v8; 01d v1.3.15 DN-8: v9
     expect(upcast.payload).toEqual(stored.payload);
     const v3 = parseEvent(fixtureAt('AlertRaised', 3));
-    expect(v3.schema_version).toBe(6);
+    expect(v3.schema_version).toBe(9); // 01d v1.3.13 DN-4; 01d v1.3.14 DN-7: v8; 01d v1.3.15 DN-8: v9
     expect(v3.payload).toEqual(fixtureAt('AlertRaised', 3).payload);
   });
 });
@@ -527,7 +528,8 @@ describe('[04 §4.5 D-3] AlertDetailsBase + disposition, AlertRaised v4', () => 
     expect(Object.keys(AlertDetailsBaseV3.shape).sort()).toEqual(
       ['amount', 'identifier', 'item', 'lines', 'minutes_late', 'printer_name', 'problem', 'quantity', 'reason', 'station_name'],
     );
-    expect(Object.keys(AlertDetailsBase.shape).sort()).toEqual([...Object.keys(AlertDetailsBaseV3.shape), 'disposition'].sort());
+    // 01d v1.3.13 DN-4: the V3 + disposition shape is frozen as V4 (AlertDetailsBase adds total, percent_bp)
+    expect(Object.keys(AlertDetailsBaseV4.shape).sort()).toEqual([...Object.keys(AlertDetailsBaseV3.shape), 'disposition'].sort());
   });
 
   it('[04 §4.5 D-3, F D46] a shipped v3 AlertRaised still parses to the V3 shape: disposition is stripped', () => {
@@ -548,10 +550,10 @@ describe('[04 §4.5 D-3] AlertDetailsBase + disposition, AlertRaised v4', () => 
     const stored = { ...fixtureAt('AlertRaised', 3) };
     stored.payload = { ...stored.payload, details: { identifier: '#12', station_name: 'Tandoor' } };
     const upcast = parseEvent(stored);
-    expect(upcast.schema_version).toBe(6); // 01d v1.3.7 §5.4: latest is v6
+    expect(upcast.schema_version).toBe(9); // 01d v1.3.14 DN-7: latest is v8; 01d v1.3.15 DN-8: v9
     expect(upcast.payload).toEqual(stored.payload);
     const v4 = parseEvent(fixtureAt('AlertRaised', 4));
-    expect(v4.schema_version).toBe(6);
+    expect(v4.schema_version).toBe(9); // 01d v1.3.13 DN-4; 01d v1.3.14 DN-7: v8; 01d v1.3.15 DN-8: v9
     expect(v4.payload).toEqual(fixtureAt('AlertRaised', 4).payload);
   });
 });
@@ -582,10 +584,10 @@ describe('[05 P0.G G-16] AlertRaised v5: request.right_mode holders', () => {
     const stored = { ...fixtureAt('AlertRaised', 4) };
     stored.payload = { ...stored.payload, details: { item: 'Naan', disposition: 'void.disposition.moved' }, request: approval };
     const upcast = parseEvent(stored);
-    expect(upcast.schema_version).toBe(6); // 01d v1.3.7 §5.4: latest is v6
+    expect(upcast.schema_version).toBe(9); // 01d v1.3.14 DN-7: latest is v8; 01d v1.3.15 DN-8: v9
     expect(upcast.payload).toEqual(stored.payload);
     const v5 = parseEvent(fixtureAt('AlertRaised', 5));
-    expect(v5.schema_version).toBe(6);
+    expect(v5.schema_version).toBe(9); // 01d v1.3.13 DN-4; 01d v1.3.14 DN-7: v8; 01d v1.3.15 DN-8: v9
     expect(v5.payload).toEqual(fixtureAt('AlertRaised', 5).payload);
   });
 });

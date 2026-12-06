@@ -10,7 +10,7 @@
 // R8); (6) the job id as above. Statements: X ≤ 15 (14 with `printer_id`; ⚠️ 05 v1.0.40 DG-12: the X build is 10), Z ≤ 9 (actual 7, 6 with `printer_id`).
 // H16-5: staff names are read from `staff_names` at render only; they reach the Doc (print_jobs), never a log line, an
 // event or the result.
-import { buildReport, buildReportDoc, currencyExponent, DomainError, type ReportDocInput } from '@pos/domain';
+import { buildReport, buildReportDoc, currencyExponent, dayReportNo, DomainError, type ReportDocInput } from '@pos/domain';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { defineCommand } from '../../commands/registry.js';
@@ -109,7 +109,7 @@ function printReportCommand(log: Log) {
         currency_exponent: currencyExponent(report.currency_code),
         utc_offset_ms: hubTime({ branchNow: () => at }).utc_offset_ms,
       });
-      const { job_id } = printDocument(ctx.tx, printer.printer_id, doc, { kind_label: p.doc === 'x_report' ? 'X report' : 'Z report' }); // +2
+      const { job_id } = printDocument(ctx.tx, printer.printer_id, doc, { kind_label: p.doc === 'x_report' ? 'Today so far' : `Day report ${dayReportNo(report.z_no ?? 0)}` }); // +2 (⚠️ 05 v1.0.50 R3-Q5: was 'X report' / 'Z report')
       db.prepare(REPORT_JOB).run(job_id, business_date, ctx.clock.branchNow()); // +1
       return { events: [], result: { printed: true, job_id, printer_name: printer.name } };
     },

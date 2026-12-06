@@ -190,7 +190,8 @@ export async function buildSnapshotBody(
       WHERE tenant_id = $1 ORDER BY name, tax_class_id`,
   );
   // ⚠️ Changed by 05 (row A-1 (5), 01a v2.6 §4.3): the optional `billing` key, + 1 statement; absent when the branch
-  // has saved no billing settings (the hub then uses its built-in defaults).
+  // has saved no billing settings (the hub then uses its built-in defaults). ⚠️ 05 v1.0.41 DB-1 / 01a v2.13 BD-2: + 1
+  // statement (the modes' QR images) when a document is saved.
   const billing = await buildBillingSnapshot(client, { tenantId: tenant.tenantId, branchId, taxClasses });
   const categories = await level.query<{ category_id: string; name: string; sort_order: number }>(
     `SELECT category_id, name, sort_order FROM categories

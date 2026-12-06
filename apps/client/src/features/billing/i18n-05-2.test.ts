@@ -28,16 +28,16 @@ describe('[05 §8 Errors; §9] 05-2 error and kind strings (task 43b)', () => {
   it('[brief §6.6–§6.8] the English copy', () => {
     expect(EN['errors.PETTY_SETTLE_MISMATCH']).toBe('Spent and returned must add up to {amount}');
     expect(EN['errors.PETTY_CASH_NOT_FOUND']).toBe("This advance can't be found");
-    expect(EN['errors.Z_REPORT_NOT_FOUND']).toBe("This Z report can't be found");
+    expect(EN['errors.Z_REPORT_NOT_FOUND']).toBe("This day report can't be found");
     expect(EN['errors.PETTY_ADVANCE_SETTLED']).toBe('Already settled');
     expect(EN['errors.DAY_CLOSE_BLOCKED.shift_open_one']).toBe('1 shift is still open — close it first');
     expect(EN['errors.DAY_CLOSE_BLOCKED.shift_open']).toBe('{count} shifts are still open — close them first');
     // ⚠️ 05 v1.0.37 §3.13 (QA-R2 BUG-11): the list is one row per bill
     expect(EN['errors.DAY_CLOSE_BLOCKED.unbilled_orders']).toBe('{count} bills are not paid — take payment or carry them over');
-    expect(EN['errors.DAY_CLOSE_BLOCKED.variance_pending']).toBe('{count} variance sign-offs are still pending — answer them first');
-    expect(EN['errors.DAY_CLOSE_BLOCKED.variance_pending_one']).toBe('1 variance sign-off is still pending — answer it first');
+    expect(EN['errors.DAY_CLOSE_BLOCKED.variance_pending']).toBe('{count} cash difference sign-offs are still pending — answer them first');
+    expect(EN['errors.DAY_CLOSE_BLOCKED.variance_pending_one']).toBe('1 cash difference sign-off is still pending — answer it first');
     expect(EN['errors.PERMISSION_DENIED.skip_not_granted']).toBe("You can't skip the count");
-    expect(EN['alert.shift_variance.card']).toBe('Shift variance · {requester} · {amount}');
+    expect(EN['alert.shift_variance.card']).toBe('Cash difference · {requester} · {amount}');
     expect(EN['alert.shift_variance.reject']).toBe('Dispute');
     expect(EN['alert.petty_cash.lock']).toBe('Petty cash · {requester}');
     expect(EN['alerts.closed.day_closed']).toBe('Closed: day closed');

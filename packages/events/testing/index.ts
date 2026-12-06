@@ -947,6 +947,69 @@ export function aChargeApplied(overrides?: Overrides): PosEvent {
   );
 }
 
+/** ⚠️ 05 v1.0.41 DB-6: the one-tap service charge (off here, as a cashier's tap). */
+export function aServiceChargeSet(overrides?: Overrides): PosEvent {
+  return build(
+    bill('ServiceChargeSet', { bill_id: BILL_ID, on: false, rate_bp: 1000, amount_minor: 12_600, by_staff_id: CASHIER_ID, device_id: 'D_DESK' }),
+    overrides,
+  );
+}
+
+/** ⚠️ 05 v1.0.47 QA-10: the card of split 1 put on the machine `card` at the desk. */
+export function aCardPaymentStarted(overrides?: Overrides): PosEvent {
+  return build(bill('CardPaymentStarted', { bill_id: BILL_ID, split_no: 1, card_machine_id: 'card', by_staff_id: CASHIER_ID, device_id: 'D_DESK' }), overrides);
+}
+
+/** ⚠️ 05 v1.0.48 QB-13: unsent food of a dine-in bill paid with "pack". */
+export function anUnsentLinesPacked(overrides?: Overrides): PosEvent {
+  return build(bill('UnsentLinesPacked', { bill_id: BILL_ID, order_item_ids: ['OI_NAAN'], by_staff_id: CASHIER_ID }), overrides);
+}
+
+/** ⚠️ 05 v1.0.48 QB-1: card money charged on a bill already paid (RecordStrayCardCharge). */
+export function aStrayCardChargeRecorded(overrides?: Overrides): PosEvent {
+  return build(
+    bill('StrayCardChargeRecorded', {
+      charge_id: 'CHG1',
+      bill_id: BILL_ID,
+      mode_id: 'card',
+      amount_minor: 381_200,
+      card_machine_id: 'card',
+      has_reference: true,
+      shift_id: SHIFT_ID,
+      by_staff_id: CASHIER_ID,
+      device_id: 'D_DESK',
+      alert_id: BILL_ALERT_ID,
+    }),
+    overrides,
+  );
+}
+
+/** ⚠️ 05 v1.0.49 QC-3: a card machine released by another device (a manager, close-shift-for-others). */
+export function aCardMachineReleased(overrides?: Overrides): PosEvent {
+  return build(
+    bill('CardMachineReleased', {
+      bill_id: BILL_ID,
+      split_no: 1,
+      card_machine_id: 'card',
+      holder_device_id: 'D_DESK',
+      holder_staff_id: CASHIER_ID,
+      since: 1_760_999_700_000,
+      by_staff_id: MANAGER_ID,
+    }),
+    overrides,
+  );
+}
+
+/** ⚠️ 05 v1.0.50 S2: a live bill hold taken over by another counter (TakeOverBill). */
+export function aBillTakenOver(overrides?: Overrides): PosEvent {
+  return build(bill('BillTakenOver', { bill_id: BILL_ID, from_device_id: 'D_DESK', from_staff_id: CASHIER_ID, by_staff_id: MANAGER_ID }), overrides);
+}
+
+/** ⚠️ 05 v1.0.47 QA-10: the card marker taken off ("not charged"). */
+export function aCardPaymentCleared(overrides?: Overrides): PosEvent {
+  return build(bill('CardPaymentCleared', { bill_id: BILL_ID, split_no: 1, by_staff_id: CASHIER_ID }), overrides);
+}
+
 export function aChargeRemoved(overrides?: Overrides): PosEvent {
   return build(
     bill('ChargeRemoved', {
@@ -1042,7 +1105,8 @@ export function aPaymentAdded(overrides?: Overrides): PosEvent {
 export function aPaymentRemoved(overrides?: Overrides): PosEvent {
   return build(
     // R-44: the removed payment's facts, equal to aPaymentAdded's (`change_minor` 0 when it had no tender).
-    bill('PaymentRemoved', {
+    // ⚠️ 05 v1.0.47 R-Q4: at the latest version, v2 (reason_code + payment_not_received; the v1 payload unchanged)
+    { ...bill('PaymentRemoved', {
       payment_id: PAYMENT_ID,
       bill_id: BILL_ID,
       split_no: 1,
@@ -1055,7 +1119,7 @@ export function aPaymentRemoved(overrides?: Overrides): PosEvent {
       amount_minor: 695_500,
       change_minor: 4_500,
       taken_by_staff_id: CASHIER_ID,
-    }),
+    }), schema_version: 3 }, // ⚠️ 05 v1.0.56 L4: v3 (+ own_payment; the v2 payload unchanged)
     overrides,
   );
 }
@@ -1221,6 +1285,27 @@ export function aBillClosedEmpty(overrides?: Overrides): PosEvent {
   );
 }
 
+/** 05 v1.0.41 DB-12: a return of 1 unit from the sale invoice, credited by CREDIT_ID, refunded in cash. */
+export function anItemsReturned(overrides?: Overrides): PosEvent {
+  return build(
+    bill('ItemsReturned', {
+      return_id: '01J0000000000000000000002F',
+      bill_id: BILL_ID,
+      invoice_id: INVOICE_ID,
+      credit_invoice_id: CREDIT_ID,
+      lines: [{ order_item_id: 'L1', units: 1 }],
+      credit_minor: 168_200,
+      refunds: [{ mode_id: 'cash', amount_minor: 168_200 }],
+      reason_code: 'cold',
+      note_id: null,
+      requester_staff_id: CASHIER_ID,
+      approver_staff_id: MANAGER_ID,
+      alert_id: BILL_ALERT_ID,
+    }),
+    overrides,
+  );
+}
+
 export function aShiftOpened(overrides?: Overrides): PosEvent {
   return build(
     shift('ShiftOpened', {
@@ -1276,6 +1361,20 @@ export function aShiftVarianceSignedOff(overrides?: Overrides): PosEvent {
   );
 }
 
+/** ⚠️ 05 v1.0.46 DB-44: the counter's explanation of the variance request; the note's text only in bill_texts. */
+export function aShiftDifferenceExplained(overrides?: Overrides): PosEvent {
+  return build(
+    shift('ShiftDifferenceExplained', {
+      shift_id: SHIFT_ID,
+      alert_id: VARIANCE_ALERT_ID,
+      reason_code: 'petty',
+      note_id: NOTE_ID,
+      has_note: true,
+    }),
+    overrides,
+  );
+}
+
 function petty(eventType: string, o: Record<string, unknown>): PosEvent {
   return shift(eventType, {
     entry_id: ENTRY_ID,
@@ -1302,6 +1401,23 @@ export function aPettyCashOut(overrides?: Overrides): PosEvent {
 
 export function aPettyCashIn(overrides?: Overrides): PosEvent {
   return build(petty('PettyCashIn', { category_id: 'other', has_paid_to: false }), overrides);
+}
+
+/** ⚠️ 05 v1.0.41 DB-9: a cash drop to the safe, approved by the manager (a drop is always a request). */
+export function aPettyCashDropped(overrides?: Overrides): PosEvent {
+  return build(
+    shift('PettyCashDropped', {
+      entry_id: ENTRY_ID,
+      shift_id: SHIFT_ID,
+      amount_minor: 5_000_000,
+      bag_no: 'B-07',
+      has_note: false,
+      requester_staff_id: CASHIER_ID,
+      approver_staff_id: MANAGER_ID,
+      alert_id: BILL_ALERT_ID,
+    }),
+    overrides,
+  );
 }
 
 export function aPettyCashSettled(overrides?: Overrides): PosEvent {
@@ -1380,6 +1496,46 @@ export function aZReportIssued(overrides?: Overrides): PosEvent {
     carried_forward: [],
   };
   return build(hub('ZReportIssued', envelope.branch_id, { business_date: BILLING_DATE, z_no: 1, report }), overrides);
+}
+
+/** ⚠️ 05 v1.0.41 DB-4: a manager's To verify answer on a static QR payment. ⚠️ 05 v1.0.50 S5: at v2 (+ not_received). */
+export function aPaymentVerified(overrides?: Overrides): PosEvent {
+  return build(
+    { ...bill('PaymentVerified', { payment_id: PAYMENT_ID, bill_id: BILL_ID, outcome: 'verified', by_staff_id: MANAGER_ID, note_id: null }), schema_version: 2 },
+    overrides,
+  );
+}
+
+/** ⚠️ 05 v1.0.41 DB-5: a card machine's settlement for the day (machine − POS = difference). */
+export function aCardSettlementRecorded(overrides?: Overrides): PosEvent {
+  return build(
+    hub('CardSettlementRecorded', envelope.branch_id, {
+      business_date: BILLING_DATE,
+      machine_id: 'card',
+      pos_total_minor: 250_000,
+      machine_total_minor: 249_000,
+      difference_minor: -1_000,
+      by_staff_id: MANAGER_ID,
+      note_id: null,
+    }),
+    overrides,
+  );
+}
+
+/** ⚠️ 05 v1.0.50 S1: a card METHOD's typed total for the day (typed − POS = difference). */
+export function aCardMethodSettlementRecorded(overrides?: Overrides): PosEvent {
+  return build(
+    hub('CardMethodSettlementRecorded', envelope.branch_id, {
+      business_date: BILLING_DATE,
+      mode_id: 'card',
+      pos_total_minor: 250_000,
+      typed_total_minor: 249_000,
+      difference_minor: -1_000,
+      by_staff_id: MANAGER_ID,
+      note_id: null,
+    }),
+    overrides,
+  );
 }
 
 export function aFiscalTokenSet(overrides?: Overrides): PosEvent {

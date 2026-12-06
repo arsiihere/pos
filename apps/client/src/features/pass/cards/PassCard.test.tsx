@@ -98,7 +98,7 @@ describe('[03b §3.4] Pass card', () => {
 
     // token with its day; parking plate with the car type; handed over lines muted; a Ready sent = `sent`
     card(order('O2', [line('D', 'done', { identifier: { kind: 'token', token: 12, date: '2026-11-10' }, handed_over: true })], { ready: { at: 1, by: null } }));
-    expect(m.container.querySelector('.pc__n')?.textContent).toBe('#1210 Nov');
+    expect(m.container.querySelector('.pc__n')?.textContent).toBe('Token 1210 Nov');
     expect(m.container.querySelector('article')?.className).toBe('pc sent');
     expect(m.container.querySelector('.pl')?.className).toBe('pl ho');
     expect(m.container.querySelector('.pl .stg')?.textContent).toBe('handed over');

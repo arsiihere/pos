@@ -324,6 +324,34 @@ describe('[05 §8 pad; §6.9] payment pad', () => {
     expect(field(v, 'Reference')?.value ?? '').toBe('');
   });
 
+  // ⚠️ 05 v1.0.60 QA7-25 (lead ruling 2026-12-03 on R7-25): #/bill is still linked (takeaway "Open the bill", Day
+  // close), so its Card asks for the desk's 6-character approval code — same hint, same check
+  it('[05 v1.0.60 QA7-25 R7-25] Card asks for the desk\'s 6-character approval code: refused characters say so, Add payment waits for a valid code', async () => {
+    const s = setup({ answers: [{ ok: true, data: { bill_id: 'B7', payment_id: 'P1', split_no: 1, totals: { as_paid: CARD }, balance_minor: 0, card_due_minor: 0, cash_due_minor: 0, card_refund_due_minor: 0, cash_refund_due_minor: 0, rounding_minor: 50, change_due_minor: 0 } }] });
+    const v = await show(s);
+    v.click(v.button('Card'));
+    const code = () => field(v, 'Approval code from the slip')!;
+    expect(code().maxLength).toBe(6);
+    expect(text(v, '.b5-fld .cntr')).toBe('6 letters or numbers, printed as “AUTH” or “APPR”');
+    expect(v.button('Enter the reference').getAttribute('aria-disabled')).toBe('true');
+    typeIn(code(), 'ab-');
+    await flush();
+    expect(text(v, '.b5-fld .cntr')).toBe('Only letters and digits');
+    typeIn(code(), '4417');
+    await flush();
+    expect(code().value).toBe('4417');
+    v.click(v.button('Enter the reference'));
+    await flush();
+    expect(s.command).not.toHaveBeenCalled();
+    typeIn(code(), 'qa1234');
+    await flush();
+    expect(code().value).toBe('QA1234');
+    v.click(v.button('Add payment'));
+    await flush();
+    expect(s.command.mock.calls[0]![1]).toMatchObject({ mode_id: 'card', direction: 'in', reference: 'QA1234' });
+    expect(code().value).toBe('');
+  });
+
   it('the AddPayment result\'s dues replace the screen\'s, and the view is read again', async () => {
     const after = split({ payments: [{ payment_id: 'P1', mode_id: 'card', mode_name: 'Card', direction: 'in', amount_minor: 300_000, tendered_minor: null, change_minor: 0, has_reference: false, taken_by_name: 'Sana', taken_by_staff_id: 'S_SANA' }], balance_minor: 299_600, totals: { cash: CASH, digital: CARD, as_paid: CARD } });
     const s = setup({
@@ -332,6 +360,7 @@ describe('[05 §8 pad; §6.9] payment pad', () => {
     });
     const v = await show(s);
     v.click(v.button('Card'));
+    typeIn(field(v, 'Approval code from the slip'), 'QA1234'); // 05 v1.0.60 QA7-25
     typeIn(field(v, 'Amount'), '3000');
     await flush();
     v.click(v.button('Add payment'));
@@ -351,6 +380,7 @@ describe('[05 §8 pad; §6.9] payment pad', () => {
     });
     const v = await show(s);
     v.click(v.button('Card'));
+    typeIn(field(v, 'Approval code from the slip'), 'QA1234'); // 05 v1.0.60 QA7-25
     typeIn(field(v, 'Amount'), '9000');
     await flush();
     v.click(v.button('Add payment'));
@@ -369,10 +399,32 @@ describe('[05 §8 pad; §6.9] payment pad', () => {
     expect(text(v, '.b5-pad .msg')).toBe('Open your shift to take money');
   });
 
+  // ⚠️ 05 v1.0.44 DB-39 (owner 2026-11-29 DESK-BUILD fix 2, item 2): paid elsewhere names who, when and on which device
+  it('[05 DB-39] a pad BILL_NOT_OPEN with its closer reads "{name} paid this at {time} on {device}"; without one the plain text', async () => {
+    const at = Date.UTC(2026, 10, 29, 9, 41);
+    const s = setup({
+      answers: [
+        { ok: false, error: { kind: 'api', status: 409, code: 'BILL_NOT_OPEN', details: { bill_id: 'B1', state: 'closed', by_staff_name: 'Sana', at, device_name: 'Counter kiosk' } } },
+        { ok: false, error: { kind: 'api', status: 409, code: 'BILL_NOT_OPEN', details: { bill_id: 'B1', state: 'closed' } } },
+      ],
+    });
+    const v = await show(s);
+    v.click(v.button('Cash'));
+    typeIn(field(v, 'Amount'), '100');
+    await flush();
+    v.click(v.button('Add payment'));
+    await flush();
+    expect(text(v, '.b5-pad .msg')).toMatch(/^Sana paid this at \d{1,2}:\d{2}( [AP]M)? on Counter kiosk$/);
+    v.click(v.button('Add payment'));
+    await flush();
+    expect(text(v, '.b5-pad .msg')).toBe('This bill is already closed');
+  });
+
   it('[handbook §10] a lost reply: "Needs the hub"; the resend is the same command_id', async () => {
     const s = setup({ answers: [{ ok: false, error: { kind: 'network' } }, { ok: true, data: { bill_id: 'B7', payment_id: 'P1', split_no: 1, totals: { as_paid: CARD }, balance_minor: 0, card_due_minor: 0, cash_due_minor: 0, card_refund_due_minor: 0, cash_refund_due_minor: 0, rounding_minor: 50, change_due_minor: 0 } }] });
     const v = await show(s);
     v.click(v.button('Card'));
+    typeIn(field(v, 'Approval code from the slip'), 'QA1234'); // 05 v1.0.60 QA7-25
     v.click(v.button('Add payment'));
     await flush();
     expect(text(v, '.b5-pad .msg')).toBe('Needs the hub');
@@ -416,8 +468,8 @@ describe('[05 §8; §6.12, §3.3] close', () => {
     expect(v.button('Close bill').getAttribute('aria-disabled')).toBe('true');
     expect(all(v, '.b5-why li').map((l) => l.textContent)).toEqual([
       'Can’t close yet',
-      '1 items waiting for void approval: Raita',
-      '1 items need a weight: Fish',
+      '1 item waiting for void approval: Raita', // ⚠️ 05 v1.0.58 QA6 NIT: singular
+      '1 item needs a weight: Fish',
       'Tax is not set for the service charge — ask the owner',
       'A discount is waiting for approval',
       'Buyer details needed above Rs 50,000.00',
@@ -552,7 +604,7 @@ describe('[05 §8] several splits, offline, Urdu', () => {
     const v = await show(s);
     v.click(v.button('Close bill'));
     await flush();
-    expect(text(v, '.b5-close .msg')).toBe("Can't close yet: 1 items waiting for void approval: Naan");
+    expect(text(v, '.b5-close .msg')).toBe("Can't close yet: 1 item waiting for void approval: Naan");
     expect(s.query).toHaveBeenCalledTimes(2);
     v.click(v.button('Close bill'));
     await flush();
@@ -584,6 +636,7 @@ describe('[05 §8] several splits, offline, Urdu', () => {
     const s = setup({ views: [kwd] });
     const v = await show(s);
     v.click(v.button('Card'));
+    typeIn(field(v, 'Approval code from the slip'), 'QA1234'); // 05 v1.0.60 QA7-25
     typeIn(field(v, 'Amount'), '1.5');
     await flush();
     v.click(v.button('Add payment'));
@@ -894,7 +947,7 @@ describe('[05 §8; E2E E-1] split, discount and service charge on the bill', () 
     expect(dlg(v)).toBe('Remove the discount');
   });
 
-  it('service charge: the row with Remove (remove-service-charge) → the sheet; removed → Add back', async () => {
+  it('[05 v1.0.50 S7] service charge: the row with Remove (remove-service-charge) → the sheet; removed → no Add back', async () => {
     const sc = (removed: boolean) => bill({ service_charge: { rate_bp: 500, removed } });
     let v = await show(setup({ grants: { 'remove-service-charge': grant('allowed') }, views: [sc(false)] }));
     expect(v.text()).toContain('Service charge 5 %');
@@ -904,7 +957,7 @@ describe('[05 §8; E2E E-1] split, discount and service charge on the bill', () 
     v.unmount();
     v = await show(setup({ grants: { 'remove-service-charge': grant('allowed') }, views: [sc(true)] }));
     expect(v.text()).toContain('Service charge removed');
-    expect(v.buttons().some((b) => b.textContent === 'Add back')).toBe(true);
+    expect(v.buttons().some((b) => b.textContent === 'Add back')).toBe(false);
   });
 
   it('a saved split plan or a sheet\'s answer reads the bill again', async () => {
@@ -965,11 +1018,16 @@ describe('[05 §8; E2E E-1] split, discount and service charge on the bill', () 
 // onChanged, §8 Print status, B18) and Reprint receipt (§6.22) was not mounted. Frames RemovePayment,
 // RemovePaymentShiftClosed, BillMixed (Remove on the payment row), PrintTo, BillClosed (Reprint receipt).
 describe('[05 §6.10, §8, §6.22; E2E E-3] remove payment, Print to, reprint', () => {
-  const PAY = { payment_id: 'P1', mode_id: 'card', mode_name: 'Card', direction: 'in' as const, amount_minor: 300_000, tendered_minor: null, change_minor: 0, has_reference: true, taken_by_name: 'Sana', taken_by_staff_id: 'S_SANA' };
+  // ⚠️ 05 v1.0.56 L4 (S3 restored): one's OWN part payment goes with one tap, no sheet — the sheet's tests remove
+  // someone else's (Usman's, with close-shift-for-others); the own one-tap has its own test below
+  const PAY = { payment_id: 'P1', mode_id: 'card', mode_name: 'Card', direction: 'in' as const, amount_minor: 300_000, tendered_minor: null, change_minor: 0, has_reference: true, taken_by_name: 'Usman', taken_by_staff_id: 'S_USMAN' };
+  const OWN = { ...PAY, taken_by_name: 'Sana', taken_by_staff_id: 'S_SANA' };
+  const OTHERS = { 'close-shift-for-others': { grant: 'allowed', scope: 'branch' } } as const;
+  const setupOthers = (o: Parameters<typeof setup>[0] = {}) => setup({ ...o, grants: { ...OTHERS, ...((o as { grants?: object }).grants ?? {}) } } as never);
   const paidBill = (over: Partial<BillView> = {}) => bill({ splits: [split({ payments: [PAY], balance_minor: 362_400 })], ...over });
 
   it('a payment row has Remove → the sheet: the payment, Why remove it (4 reasons), Other needs a note → RemovePayment; reload', async () => {
-    const s = setup({ views: [paidBill(), bill()], answers: [{ ok: true, data: { payment_id: 'P1', bill_id: 'B7', split_no: 1 } }] });
+    const s = setupOthers({ views: [paidBill(), bill()], answers: [{ ok: true, data: { payment_id: 'P1', bill_id: 'B7', split_no: 1 } }] });
     const v = await show(s);
     v.click(v.button('Remove'));
     await flush();
@@ -992,12 +1050,12 @@ describe('[05 §6.10, §8, §6.22; E2E E-3] remove payment, Print to, reprint', 
     expect(s.query).toHaveBeenCalledTimes(2);
   });
 
-  const CASH_PAID = { payment_id: 'P2', mode_id: 'cash', mode_name: 'Cash', direction: 'in' as const, amount_minor: 100_000, tendered_minor: 500_000, change_minor: 400_000, has_reference: false, taken_by_name: 'Sana', taken_by_staff_id: 'S_SANA' };
+  const CASH_PAID = { payment_id: 'P2', mode_id: 'cash', mode_name: 'Cash', direction: 'in' as const, amount_minor: 100_000, tendered_minor: 500_000, change_minor: 400_000, has_reference: false, taken_by_name: 'Usman', taken_by_staff_id: 'S_USMAN' }; // ⚠️ 05 v1.0.56 L4: someone else's (one's own goes with one tap, no sheet)
   const ADDED = { ok: true as const, data: { bill_id: 'B7', payment_id: 'P2', split_no: 1, totals: { as_paid: CASH }, balance_minor: 562_400, card_due_minor: 562_400, cash_due_minor: 562_400, card_refund_due_minor: 0, cash_refund_due_minor: 0, rounding_minor: 40, change_due_minor: 400_000 } };
 
   async function paidThenRemove(answer: Answer) {
     const after = bill({ splits: [split({ payments: [CASH_PAID], balance_minor: 562_400 })] });
-    const s = setup({ views: [bill(), after, after, bill()], answers: [ADDED, answer] });
+    const s = setupOthers({ views: [bill(), after, after, bill()], answers: [ADDED, answer] });
     const v = await show(s);
     v.click(v.button('Cash'));
     typeIn(field(v, 'Amount'), '1000');
@@ -1047,7 +1105,7 @@ describe('[05 §6.10, §8, §6.22; E2E E-3] remove payment, Print to, reprint', 
   });
 
   it('[frame RemovePaymentShiftClosed] SHIFT_NOT_OPEN payment_shift_closed: its warning and OK only', async () => {
-    const s = setup({ views: [paidBill()], answers: [{ ok: false, error: { kind: 'api', status: 409, code: 'SHIFT_NOT_OPEN', details: { reason: 'payment_shift_closed' } } }] });
+    const s = setupOthers({ views: [paidBill()], answers: [{ ok: false, error: { kind: 'api', status: 409, code: 'SHIFT_NOT_OPEN', details: { reason: 'payment_shift_closed' } } }] });
     const v = await show(s);
     v.click(v.button('Remove'));
     await flush();
@@ -1063,7 +1121,7 @@ describe('[05 §6.10, §8, §6.22; E2E E-3] remove payment, Print to, reprint', 
     let v = await show(setup({ online: false, views: [paidBill()] }));
     expect(v.buttons().some((b) => b.textContent === 'Remove')).toBe(false);
     v.unmount();
-    v = await show(setup({ views: [paidBill({ splits: [split({ payments: [{ ...PAY, taken_by_name: 'Usman', taken_by_staff_id: 'S_USMAN' }], balance_minor: 362_400 })] })] }));
+    v = await show(setup({ views: [paidBill({ splits: [split({ payments: [PAY], balance_minor: 362_400 })] })] }));
     expect(v.buttons().some((b) => b.textContent === 'Remove')).toBe(false);
     v.unmount();
     v = await show(setup({ grants: { 'close-shift-for-others': { grant: 'allowed', scope: 'branch' } }, views: [paidBill({ splits: [split({ payments: [{ ...PAY, taken_by_name: 'Usman', taken_by_staff_id: 'S_USMAN' }], balance_minor: 362_400 })] })] }));
@@ -1247,7 +1305,7 @@ describe('[05 §6.10, §8, §6.22; E2E E-3] remove payment, Print to, reprint', 
   const send = (v: Mounted) => v.click(v.container.querySelector<HTMLButtonElement>('.dlg .acts .btn--primary')!);
 
   it('[§6.10 note min 1] spaces are not a note: Other stays blocked, another reason sends none; a note is trimmed', async () => {
-    const s = setup({ views: [paidBill()], answers: [{ ok: true, data: { payment_id: 'P1', bill_id: 'B7', split_no: 1 } }] });
+    const s = setupOthers({ views: [paidBill()], answers: [{ ok: true, data: { payment_id: 'P1', bill_id: 'B7', split_no: 1 } }] });
     const v = await openRemove(s);
     v.click(chip(v, 'Other'));
     note(v, '   ');
@@ -1261,7 +1319,7 @@ describe('[05 §6.10, §8, §6.22; E2E E-3] remove payment, Print to, reprint', 
   });
 
   it('[D32] a lost reply: "may already be removed"; the resend with an edited note keeps the command_id', async () => {
-    const s = setup({ views: [paidBill()], answers: [{ ok: false, error: { kind: 'network' } }, { ok: true, data: { payment_id: 'P1', bill_id: 'B7', split_no: 1 } }] });
+    const s = setupOthers({ views: [paidBill()], answers: [{ ok: false, error: { kind: 'network' } }, { ok: true, data: { payment_id: 'P1', bill_id: 'B7', split_no: 1 } }] });
     const v = await openRemove(s);
     v.click(chip(v, 'Wrong amount'));
     await flush();
@@ -1277,7 +1335,7 @@ describe('[05 §6.10, §8, §6.22; E2E E-3] remove payment, Print to, reprint', 
   });
 
   it('refusals: not_own_payment keeps the sheet with its text; PAYMENT_NOT_FOUND closes it with a toast and reads the bill', async () => {
-    const s = setup({ views: [paidBill()], answers: [{ ok: false, error: { kind: 'api', status: 403, code: 'PERMISSION_DENIED', details: { reason: 'not_own_payment' } } }, { ok: false, error: { kind: 'api', status: 404, code: 'PAYMENT_NOT_FOUND', details: {} } }] });
+    const s = setupOthers({ views: [paidBill()], answers: [{ ok: false, error: { kind: 'api', status: 403, code: 'PERMISSION_DENIED', details: { reason: 'not_own_payment' } } }, { ok: false, error: { kind: 'api', status: 404, code: 'PAYMENT_NOT_FOUND', details: {} } }] });
     const v = await openRemove(s);
     v.click(chip(v, 'Wrong amount'));
     await flush();
@@ -1291,7 +1349,7 @@ describe('[05 §6.10, §8, §6.22; E2E E-3] remove payment, Print to, reprint', 
   });
 
   it('offline while the sheet is open: the primary reads "Needs the hub"', async () => {
-    const s = setup({ views: [paidBill()] });
+    const s = setupOthers({ views: [paidBill()] });
     const v = await openRemove(s);
     v.click(chip(v, 'Wrong amount'));
     (s.shell as { online: boolean }).online = false;
@@ -1382,6 +1440,15 @@ describe('[05 §6.10, §8, §6.22; E2E E-3] remove payment, Print to, reprint', 
     await flush();
     expect(s.command.mock.calls[1]!.slice(0, 2)).toEqual(['PrintBillDocument', { doc: 'receipt', ref_id: 'INV1' }]);
   });
+  it('[05 v1.0.56 L4, S3 restored] one\'s OWN part payment: Remove is one tap — no sheet, no reason; RemovePayment without reason_code; the bill reads again', async () => {
+    const s = setup({ views: [paidBill({ splits: [split({ payments: [OWN], balance_minor: 362_400 })] }), bill()], answers: [{ ok: true, data: { payment_id: 'P1', bill_id: 'B7', split_no: 1 } }] });
+    const v = await show(s);
+    v.click(v.button('Remove'));
+    await flush();
+    expect(v.container.querySelector('.dlg__t h2')).toBeNull();
+    const call = s.command.mock.calls.find((c) => c[0] === 'RemovePayment');
+    expect(call?.[1]).toEqual({ payment_id: 'P1' });
+  });
 });
 
 // 36c (05 v1.0.28 §8 Reopen, R-89, G-91; test #37k; E2E E-2): a Reopen action on a CLOSED bill with a sale invoice and
@@ -1402,6 +1469,7 @@ describe('[05 §8 Reopen, §6.13; #37k] reopen a closed bill', () => {
     await flush();
     expect(v.container.querySelector('.dlg__t h2')?.textContent).toBe('Reopen bill');
     expect(v.container.querySelector('.dlg__t .ac__who')?.textContent).toBe('Invoice AC1-S000123');
+    // ⚠️ 05 v1.0.50 S5: payment_not_received is no longer a reopen reason ("Not received" never reopens a bill)
     expect([...v.container.querySelectorAll('.dlg .b5-chip')].map((c) => c.textContent)).toEqual(['Wrong item billed', 'Wrong payment type', 'Customer returned an item', 'Price error', 'Other']);
     expect(v.text()).toContain('Each paid split gets a credit note. Payments stay. Close again to issue new invoices.');
     expect(primary(v).textContent).toBe('Pick a reason');

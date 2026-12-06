@@ -334,7 +334,10 @@ describe('02b SubmitOrder (§6.1, §3.2)', () => {
         zone_served: false,
       })),
       slip: null, // ⚠️ 02b v1.0.25 §3.2 step 11 (03c Q-TK-3): additive, null without takeaway.print_slip
+      ready_at_ms: Math.max(...groups.map((g) => g.promise_ms)), // ⚠️ 05 v1.0.56 L1: the time stored at accept
+      seating_id: 'SEAT1', // ⚠️ 02b v1.0.42 DN-2 step 11
     });
+    expect(hub.deps.db.prepare('SELECT ready_at_ms FROM orders WHERE order_id = ?').pluck().get('O1')).toBe(Math.max(...groups.map((g) => g.promise_ms)));
     expect(JSON.stringify(r.body)).not.toContain('target_land_ms');
     expect(state.orders.O1).toMatchObject({ table_key: 'dine_in:SEAT1', table_id: FX.table, placed_by: 'S_ALI' });
     expect(orderRow('O1')).toMatchObject({ order_type: 'dine_in', table_key: 'dine_in:SEAT1', token: null, follow_up: 0 });
@@ -1321,13 +1324,13 @@ describe('[02b #82] [03c #65] SubmitOrder takeaway.print_slip (§3.2 step 10a)',
     expect(slips().map((j) => j.order_id)).toEqual(['T2']);
     expect(slips()[0]!.payload).toContain(on.result!.slip!.job_id === null ? 'never' : 'Token');
     expect(counted.calls[1]).toBe(counted.calls[0]);
-    expect(counted.calls[2]).toBe(counted.calls[0]! + 3);
+    expect(counted.calls[2]).toBe(counted.calls[0]! + 4); // ⚠️ 03c v1.0.17 SL-7: + the token read (first name, items, total)
     // the batch is the same: OrderPlaced and its ItemAdded, then the result's event ids
     expect(on.events.map((e) => e.event_type)).toEqual(['OrderPlaced', 'ItemAdded', ...plain.events.slice(2).map((e) => e.event_type)]);
     // the Ready line comes from the OrderPlaced groups (the latest promise)
     const { clock12 } = await import('../../src/print/render/jobs');
     const latest = Math.max(...on.result!.groups.map((g) => g.promise_ms));
-    expect(slips()[0]!.payload).toContain(`Ready around ${clock12(latest, hubTime(hub.clock).utc_offset_ms)}`);
+    expect(slips()[0]!.payload).toContain(`Ready ~${clock12(latest, hubTime(hub.clock).utc_offset_ms)}`);
   });
 
   it('[02b #82] an addition: the hook runs (+ 4 with the root billed); an unbilled root → slip_held', async () => {
@@ -1404,7 +1407,7 @@ describe('[02b #60 #64 #82] [03c #62 #65] SubmitOrder clause gaps', () => {
     );
   }
   const slipJobs = () => hub.deps.db.prepare("SELECT order_id, payload FROM print_jobs WHERE kind = 'document' AND json_extract(payload, '$.kind_label') = 'Token slip' ORDER BY rowid").all() as Array<{ order_id: string; payload: string }>;
-  const readyLine = (payload: string) => (JSON.parse(payload) as { doc: { blocks: Array<{ text?: string }> } }).doc.blocks.map((b) => b.text).find((t) => t?.startsWith('Ready around')) ?? null;
+  const readyLine = (payload: string) => (JSON.parse(payload) as { doc: { blocks: Array<{ text?: string }> } }).doc.blocks.map((b) => b.text).find((t) => t?.startsWith('Ready ~')) ?? null;
 
   it('[02b #60] pickup_at_ms on parking → 400 at path pickup_at_ms (takeaway_only); after_day_end appends nothing', async () => {
     await setUp();
@@ -1469,5 +1472,141 @@ describe('[02b #60 #64 #82] [03c #62 #65] SubmitOrder clause gaps', () => {
     const [onSubmit, reprint] = slipJobs();
     expect(readyLine(onSubmit!.payload)).not.toBeNull();
     expect(readyLine(reprint!.payload)).toBe(readyLine(onSubmit!.payload));
+  });
+});
+
+// ⚠️ 02b v1.0.42 DN-2 / 02a v1.1.14 §3.2, §4.2 `openSeatingForSubmit` (DN-G2: no ghost seating). Tests DN-B1 – DN-B6
+// (02b) and DN-T1 – DN-T7 (02a): the first Send opens the FREE table in the submit's own batch; online only.
+describe('[02b DN-2, 02a DN-G2] SubmitOrder { open_table }', () => {
+  const firstSend = (order_id: string, lines: unknown[], o: Record<string, unknown> = {}) => ({
+    order_id,
+    order_type: 'dine_in',
+    open_table: { table_id: FX.table, party_size: 6 },
+    lines,
+    ...o,
+  });
+  const seatings = () => hub.deps.db.prepare('SELECT seating_id, primary_table_id, state, holder_staff_id, party_size FROM seatings').all() as Array<Record<string, unknown>>;
+
+  it('[DN-B1, DN-T1] a FREE table → one batch TableOpened { party_size } + TableLocked + OrderPlaced …; seating ORDERED; result seating_id; 1 statement fewer than an open seating', async () => {
+    await setUp({ stock: { [FX.stock]: 10_000 } });
+    const ali = signIn('S_ALI');
+    const counted = countHandle();
+    const r = await submit(ali, firstSend('O1', [item('L1', FX.naan)]));
+    counted.restore();
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(r.events.map((e) => e.event_type).slice(0, 3)).toEqual(['TableOpened', 'TableLocked', 'OrderPlaced']);
+    const opened = r.events[0]!.payload as { seating_id: string };
+    expect(r.events[0]!.payload).toEqual({ table_id: FX.table, seating_id: opened.seating_id, holder_staff_id: 'S_ALI', party_size: 6 });
+    expect(r.events[1]!.payload).toMatchObject({ table_id: FX.table, seating_id: opened.seating_id, staff_id: 'S_ALI' });
+    expect(r.events[1]!.device_id).toBe(ali.deviceId);
+    expect(r.events[2]!.payload).toMatchObject({ table_id: FX.table, table_key: `dine_in:${opened.seating_id}`, follow_up: false });
+    expect((r.result as unknown as { seating_id: string }).seating_id).toBe(opened.seating_id);
+    expect(seatings()).toEqual([{ seating_id: opened.seating_id, primary_table_id: FX.table, state: 'ORDERED', holder_staff_id: 'S_ALI', party_size: 6 }]);
+    // DN-B6: fewer than the open-seating submit's 5 — openSeatingForSubmit's one read replaces seatingOf + requireLock
+    // (2 here) and the follow_up statement is skipped: 1 seating + 1 ids + 1 item_availability
+    expect(counted.calls).toEqual([3]);
+  });
+
+  it('[DN-B1] an existing-seating submit result carries its seating_id; takeaway carries null', async () => {
+    await setUp();
+    openSeating(hub, { table_id: FX.table, seating_id: 'SEAT1', holder_staff_id: 'S_ALI' });
+    const ali = signIn('S_ALI');
+    expect(((await submit(ali, dineIn('O1', [item('L1', FX.naan)]))).result as unknown as { seating_id: string | null }).seating_id).toBe('SEAT1');
+    expect(((await submit(ali, takeaway('O2', [item('L2', FX.naan)]))).result as unknown as { seating_id: string | null }).seating_id).toBeNull();
+  });
+
+  it('[DN-B2] shape: both / neither / takeaway / bill_order_id / party_size → 400 at path open_table, nothing appended', async () => {
+    await setUp();
+    const ali = signIn('S_ALI');
+    const before = eventCount();
+    const issues = async (p: Record<string, unknown>) => {
+      const r = await submit(ali, p);
+      expect(r.status).toBe(400);
+      return (r.error!.details as { issues: Array<{ path: string; message: string }> }).issues.filter((i) => i.path === 'open_table');
+    };
+    expect(await issues(firstSend('B1', [item('L1', FX.naan)], { table_id: FX.table, seating_id: 'SEAT1' }))).toEqual([{ path: 'open_table', message: 'both_or_neither' }]);
+    expect(await issues({ order_id: 'B2', order_type: 'dine_in', lines: [item('L2', FX.naan)] })).toEqual([{ path: 'open_table', message: 'both_or_neither' }]);
+    expect(await issues({ ...firstSend('B3', [item('L3', FX.naan)]), order_type: 'takeaway' })).toEqual([{ path: 'open_table', message: 'dine_in_only' }]);
+    expect(await issues(firstSend('B4', [item('L4', FX.naan)], { bill_order_id: 'OX' }))).toEqual([{ path: 'open_table', message: 'no_bill_yet' }]);
+    const big = await submit(ali, { ...firstSend('B5', [item('L5', FX.naan)]), open_table: { table_id: FX.table, party_size: 51 } });
+    expect(big.status).toBe(400);
+    expect(eventCount()).toBe(before);
+  });
+
+  it('[DN-B3, DN-T4] offline: X-Queued-At with open_table → 400 not_queueable, nothing appended, table FREE', async () => {
+    await setUp();
+    const ali = signIn('S_ALI');
+    const before = eventCount();
+    const r = await submit(ali, firstSend('Q1', [item('L1', FX.naan)]), { queuedAt: hub.clock.branchNow() });
+    expect(r.status).toBe(400);
+    expect(r.error).toEqual({ code: 'VALIDATION_FAILED', details: { issues: [{ path: 'open_table', message: 'not_queueable' }] } });
+    expect(eventCount()).toBe(before);
+    expect(seatings()).toEqual([]);
+  });
+
+  it('[DN-B4] open_table + hold → 409 BILL_NOT_OPEN { bill_id: null, state: none }, nothing appended', async () => {
+    await setUp();
+    const ali = signIn('S_ALI');
+    const before = eventCount();
+    const r = await submit(ali, firstSend('H1', [item('L1', FX.naan)], { hold: true }));
+    expect(r.error).toEqual({ code: 'BILL_NOT_OPEN', details: { bill_id: null, state: 'none' } });
+    expect(eventCount()).toBe(before);
+  });
+
+  it('[DN-B5, DN-T2] refused later (STATION_PAUSED, ITEM_UNAVAILABLE) → no TableOpened, no lock, table FREE (no ghost)', async () => {
+    await setUp();
+    const ali = signIn('S_ALI');
+    makeUnavailable(FX.naan);
+    const before = eventCount();
+    const r = await submit(ali, firstSend('G1', [item('L1', FX.naan)]));
+    expect(r.error?.code).toBe('ITEM_UNAVAILABLE');
+    pause(FX.station);
+    const r2 = await submit(ali, firstSend('G2', [item('L2', FX.piece)]));
+    expect(r2.error?.code).toBe('STATION_PAUSED');
+    expect(eventCount()).toBe(before + 1); // the pause only
+    expect(seatings()).toEqual([]);
+    expect(lockRows()).toEqual([]);
+  });
+
+  it('[DN-T3] two takers on one FREE table → first opens, second 409 TABLE_NOT_FREE, one seating', async () => {
+    await setUp();
+    const ali = signIn('S_ALI');
+    const noor = signIn('S_NOOR');
+    expect((await submit(ali, firstSend('A1', [item('L1', FX.naan)]))).status).toBe(200);
+    const before = eventCount();
+    const r = await submit(noor, firstSend('N1', [item('L2', FX.naan)]));
+    expect(r.error).toEqual({ code: 'TABLE_NOT_FREE', details: { table_id: FX.table } });
+    expect(eventCount()).toBe(before);
+    expect(seatings()).toHaveLength(1);
+  });
+
+  it('[DN-T5] unknown → 404 TABLE_NOT_FOUND; NEEDS_CLEANING → 409 TABLE_NEEDS_CLEANING; SEATED → 409 TABLE_NOT_FREE', async () => {
+    await setUp();
+    const ali = signIn('S_ALI');
+    const gone = await submit(ali, { ...firstSend('X1', [item('L1', FX.naan)]), open_table: { table_id: 'T_GONE', party_size: 2 } });
+    expect(gone.error).toEqual({ code: 'TABLE_NOT_FOUND', details: { table_id: 'T_GONE' } });
+    openSeating(hub, { table_id: FX.table, seating_id: 'SEAT1', holder_staff_id: 'S_ALI' });
+    expect((await submit(ali, firstSend('X2', [item('L2', FX.naan)]))).error).toEqual({ code: 'TABLE_NOT_FREE', details: { table_id: FX.table } });
+    billClosed('SEAT1');
+    expect((await submit(ali, firstSend('X3', [item('L3', FX.naan)]))).error).toEqual({ code: 'TABLE_NEEDS_CLEANING', details: { table_id: FX.table } });
+  });
+
+  it('[DN-T6] a retransmit of an accepted open_table submit (same command_id) → the stored result, one seating', async () => {
+    await setUp();
+    const ali = signIn('S_ALI');
+    const first = await submit(ali, firstSend('R1', [item('L1', FX.naan)]), { command_id: 'cmd-open-1' });
+    const again = await submit(ali, firstSend('R1', [item('L1', FX.naan)]), { command_id: 'cmd-open-1' });
+    expect(again.status).toBe(200);
+    expect(again.result).toEqual(first.result);
+    expect(seatings()).toHaveLength(1);
+  });
+
+  it('[DN-2 scope] take-order my_floors on another floor → 403 outside_scope; on its floor → opens', async () => {
+    await setUp();
+    const faiz = signIn('S_FAIZ');
+    const r = await submit(faiz, firstSend('F1', [item('L1', FX.naan)]));
+    expect(r.error).toEqual({ code: 'PERMISSION_DENIED', details: { reason: 'outside_scope', table_ids: [FX.table] } });
+    expect(seatings()).toEqual([]);
+    expect((await submit(signIn('S_FLOORED'), firstSend('F2', [item('L2', FX.naan)]))).status).toBe(200);
   });
 });

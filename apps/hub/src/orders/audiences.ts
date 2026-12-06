@@ -27,6 +27,8 @@ export const ORDER_EVENT_TYPES = [
   'OpenOrderBillChanged', // ⚠️ 02b v1.0.25 §6.19 (run 3 R3-M-8): delivered like OrdersBilled; ids only, no amount or contact
   'LineWeightSet',
   'UnpaidHandoverApproved', // ⚠️ 02b v1.0.25 §6.19 (R2-M-4, R3-M-8): staff sockets and cashier kiosks; never KDS
+  'OrderHeld', // ⚠️ 02b v1.0.38 S6b: a held round is on the bill (desk, tablet) — never KDS
+  'HeldOrderSent', // ⚠️ 02b v1.0.38 S6b
 ] as const;
 
 /** Stream table / 'zone:' + zone_id; counts are not secret (run 4 M-3). 02a's readers select by event type (AD-6). */

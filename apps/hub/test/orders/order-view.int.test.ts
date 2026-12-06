@@ -178,7 +178,7 @@ describe('[02b #47] order-view (§6.18a; Q-8, Q-27)', () => {
     for (const id of ['T1', 'D1']) {
       counter.reset();
       expect((await view(placer, id)).status, id).toBe(200);
-      expect(counter.count, id).toBe(3);
+      expect(counter.count, id).toBe(4); // ⚠️ 05 v1.0.61 QA8-9 (03c PQ8-3): + 1, the not-printed tickets (one statement, not per line)
     }
     activity.drain();
     await view(placer, 'T1');
@@ -297,7 +297,7 @@ describe('[02b #52] order-view carries order_type and the current seating_id (§
       counter.reset();
       const r = await view(placer, id);
       expect(r.status, id).toBe(200);
-      expect(counter.count, id).toBe(3);
+      expect(counter.count, id).toBe(4); // ⚠️ 05 v1.0.61 QA8-9 (03c PQ8-3): + 1, the not-printed tickets (one statement, not per line)
     }
     const other = await view(signIn(OTHER), 'T1');
     expect(other.status).toBe(403);
@@ -314,7 +314,7 @@ describe('[02b #52] order-view carries order_type and the current seating_id (§
     const res = await hub.app.inject({ method: 'GET', url: '/queries/seating-orders?seating_id=S_T2', headers: { authorization: `Bearer ${who.token}`, 'x-session-token': who.sessionToken } });
     const seated = (res.json() as { data: { orders: SeatingOrder[] } }).data.orders[0]!;
     expect(Object.keys(seated).sort()).toEqual(
-      ['billed', 'cancelled', 'follow_up', 'has_phone', 'lines', 'order_id', 'order_note', 'placed_at', 'placed_by', 'promise_ms'].sort(),
+      ['billed', 'billed_at', 'cancelled', 'follow_up', 'has_phone', 'held', 'held_after', 'lines', 'order_id', 'order_note', 'placed_at', 'placed_by', 'promise_ms'].sort(), // ⚠️ 02b v1.0.38 S6b: + held; ⚠️ 02b v1.0.45 DN-B38: + held_after
     );
   });
 });

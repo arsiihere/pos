@@ -16,13 +16,17 @@ import type {
   InvoiceCreditedPayload,
   InvoiceIssuedPayload,
   ItemRemovedPayload,
+  ItemsReturnedPayload,
   ItemVoidedPayload,
   OrdersBilledPayload,
   OrdersCarriedOverPayload,
+  CardMethodSettlementRecordedPayload,
   PaymentAddedPayload,
   PaymentRemovedPayload,
+  PaymentVerifiedPayload,
   PosEvent,
   SeatingSplitPayload,
+  ServiceChargeSetPayload,
   TablesMergedPayload,
   ZReportIssuedPayload,
 } from '@pos/events';
@@ -45,6 +49,7 @@ export const BILLING_EVENT_TYPES: readonly string[] = [
   'BillOpened',
   'ChargeApplied',
   'ChargeRemoved',
+  'ServiceChargeSet', // ⚠️ 05 v1.0.41 DB-6
   'CheckBillPrinted',
   'BillSplitsSet',
   'DiscountApplied',
@@ -52,6 +57,9 @@ export const BILLING_EVENT_TYPES: readonly string[] = [
   'DiscountFrozen', // R-41 / G-38: the only writer of discount_json.frozen_minor
   'PaymentAdded',
   'PaymentRemoved',
+  'PaymentVerified', // ⚠️ 05 v1.0.41 DB-4
+  // ⚠️ 05 v1.0.50 S1: CardSettlementRecorded (machine-keyed, DB-5) is no longer folded — readable only (R29)
+  'CardMethodSettlementRecorded', // ⚠️ 05 v1.0.50 S1 (hub stream)
   'BuyerIdWaived',
   'InvoiceIssued',
   'BillReopened',
@@ -68,6 +76,7 @@ export const BILLING_EVENT_TYPES: readonly string[] = [
   'TablesMerged', // 02a; §3.9 bill re-pointing
   'SeatingSplit', // 02a; §3.9 / H2-15 by order_id
   'BusinessDayOpened', // 01a; the current day key
+  'ItemsReturned', // ⚠️ 05 v1.0.41 DB-12: bill_returns / bill_return_lines
 ];
 
 /** Every table of `billing` (§5), cleared by reset. */
@@ -85,6 +94,10 @@ const BILLING_TABLES = [
   'carried_orders',
   'z_reports',
   'billing_day',
+  'payment_verifications', // ⚠️ 05 v1.0.41 DB-4 (0030)
+  'card_method_settlements', // ⚠️ 05 v1.0.50 S1 (0035; 0030's card_settlements is abandoned)
+  'bill_returns', // ⚠️ 05 v1.0.41 DB-12
+  'bill_return_lines',
 ] as const;
 
 /** §5: the `billing` projection. */
@@ -124,6 +137,13 @@ function applyBilling(tx: Database.Database, event: PosEvent): void {
       // move sc_removed; no read, print, split, merge or reopen does (M-3).
       const p = event.payload as ChargeAppliedPayload;
       tx.prepare('UPDATE bills SET sc_bp = ?, sc_removed = 0 WHERE bill_id = ?').run(p.rate_bp, p.bill_id);
+      return;
+    }
+    case 'ServiceChargeSet': {
+      // ⚠️ 05 v1.0.41 DB-6: the one tap sets the columns exactly as ChargeApplied (on) / ChargeRemoved (off) do
+      const p = event.payload as ServiceChargeSetPayload;
+      if (p.on) tx.prepare('UPDATE bills SET sc_bp = ?, sc_removed = 0 WHERE bill_id = ?').run(p.rate_bp, p.bill_id);
+      else tx.prepare('UPDATE bills SET sc_bp = 0, sc_removed = 1 WHERE bill_id = ?').run(p.bill_id);
       return;
     }
     case 'ChargeRemoved': {
@@ -166,8 +186,8 @@ function applyBilling(tx: Database.Database, event: PosEvent): void {
       const p = event.payload as PaymentAddedPayload;
       tx.prepare(
         `INSERT INTO bill_payments (payment_id, bill_id, split_no, mode_id, payment_class, direction, amount_minor, tendered_minor,
-           has_reference, taken_by_staff_id, shift_id, added_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           has_reference, taken_by_staff_id, shift_id, added_at, card_machine_id, verify_state, tax_rate_bp, return_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ).run(
         p.payment_id,
         p.bill_id,
@@ -181,7 +201,35 @@ function applyBilling(tx: Database.Database, event: PosEvent): void {
         p.taken_by_staff_id,
         p.shift_id,
         at,
+        // ⚠️ 05 v1.0.41 DB-4, DB-5 (0030): absent on older events
+        p.card_machine_id ?? null,
+        p.verify_state ?? null,
+        p.tax_rate_bp ?? null, // ⚠️ 05 v1.0.41 DB-27: the mode's rate when taken; NULL on an older payment
+        p.return_id ?? null,
       );
+      // ⚠️ 05 v1.0.41 DB-12: a return's refund (RecordReturnRefund writes one per mode, all in one transaction)
+      if (p.return_id !== undefined) tx.prepare('UPDATE bill_returns SET refunded_at = ? WHERE return_id = ? AND refunded_at IS NULL').run(at, p.return_id);
+      return;
+    }
+    case 'PaymentVerified': {
+      // ⚠️ 05 v1.0.41 DB-4: the latest answer replaces an earlier one
+      const p = event.payload as PaymentVerifiedPayload;
+      tx.prepare(
+        `INSERT INTO payment_verifications (payment_id, outcome, by_staff_id, at, note_id) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT (payment_id) DO UPDATE SET outcome = excluded.outcome, by_staff_id = excluded.by_staff_id, at = excluded.at, note_id = excluded.note_id`,
+      ).run(p.payment_id, p.outcome, p.by_staff_id, at, p.note_id);
+      return;
+    }
+    case 'CardMethodSettlementRecorded': {
+      // ⚠️ 05 v1.0.50 S1: one typed total per card method per day; re-recording before the close replaces it
+      const p = event.payload as CardMethodSettlementRecordedPayload;
+      tx.prepare(
+        `INSERT INTO card_method_settlements (business_date, mode_id, pos_total_minor, typed_total_minor, difference_minor, by_staff_id, at, note_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (business_date, mode_id) DO UPDATE SET pos_total_minor = excluded.pos_total_minor,
+           typed_total_minor = excluded.typed_total_minor, difference_minor = excluded.difference_minor,
+           by_staff_id = excluded.by_staff_id, at = excluded.at, note_id = excluded.note_id`,
+      ).run(p.business_date, p.mode_id, p.pos_total_minor, p.typed_total_minor, p.difference_minor, p.by_staff_id, at, p.note_id);
       return;
     }
     case 'PaymentRemoved': {
@@ -200,6 +248,8 @@ function applyBilling(tx: Database.Database, event: PosEvent): void {
       return applyReopened(tx, event.payload as BillReopenedPayload);
     case 'InvoiceCredited':
       return applyInvoiceCredited(tx, event.payload as InvoiceCreditedPayload, event.seq);
+    case 'ItemsReturned':
+      return applyItemsReturned(tx, event.payload as ItemsReturnedPayload, at);
     case 'FiscalNumberAssigned': {
       // §3.15: the worker's answer transaction; the row leaves `pending`.
       const p = event.payload as FiscalNumberAssignedPayload;
@@ -389,14 +439,23 @@ function insertInvoice(tx: Database.Database, p: InvoiceIssuedPayload | InvoiceC
     p.closed_by,
     JSON.stringify(doc),
   );
+  // ⚠️ 05 v1.0.41 DB-26: one row per (profile, tax, mode group, rate) — the group is the row's sorted mode_ids, or its
+  // class for a row with none (pre-v1.0.41, or a one-rate invoice); rows are never summed (card 5 % and a wallet 4 %
+  // are two rows; one mode before and after a rate change, DB-27, two rows at two rates)
+  const taxes = p.taxes.map((t) => ({ ...t, mode_group: modeGroupOf(t) }));
   tx.prepare(
-    `INSERT INTO invoice_taxes (invoice_id, tax_profile_id, tax_code, payment_class, seq, compound, label, rate_bp, base_minor, tax_minor, rate_ref)
+    `INSERT INTO invoice_taxes (invoice_id, tax_profile_id, tax_code, payment_class, mode_group, seq, compound, label, rate_bp, base_minor, tax_minor, rate_ref)
      SELECT ?, json_extract(value, '$.tax_profile_id'), json_extract(value, '$.tax_code'), json_extract(value, '$.payment_class'),
-            json_extract(value, '$.seq'), json_extract(value, '$.compound'), json_extract(value, '$.label'),
+            json_extract(value, '$.mode_group'), json_extract(value, '$.seq'), json_extract(value, '$.compound'), json_extract(value, '$.label'),
             json_extract(value, '$.rate_bp'), json_extract(value, '$.base_minor'), json_extract(value, '$.tax_minor'),
             json_extract(value, '$.rate_ref')
      FROM json_each(?)`,
-  ).run(p.invoice_id, JSON.stringify(p.taxes));
+  ).run(p.invoice_id, JSON.stringify(taxes));
+}
+
+/** ⚠️ 05 v1.0.41 DB-26: `invoice_taxes.mode_group` — the sorted `mode_ids` joined by ',', or the row's class. */
+export function modeGroupOf(t: { payment_class: string; mode_ids?: readonly string[] | undefined }): string {
+  return t.mode_ids === undefined || t.mode_ids.length === 0 ? t.payment_class : [...t.mode_ids].sort().join(',');
 }
 
 /**
@@ -456,9 +515,23 @@ function applyReopened(tx: Database.Database, p: BillReopenedPayload): void {
 /** §6.13: the credit invoice, the original marked credited, the credit's outbox row behind its original's (H6-8). */
 function applyInvoiceCredited(tx: Database.Database, p: InvoiceCreditedPayload, seq: number): void {
   insertInvoice(tx, p, p.ref_invoice_id);
-  tx.prepare('UPDATE invoices SET credited_by = ? WHERE invoice_id = ?').run(p.invoice_id, p.ref_invoice_id);
+  // ⚠️ 05 v1.0.41 DB-12: a return's partial credit leaves its original a live sale invoice (what is left of it)
+  if (p.return_id === undefined) tx.prepare('UPDATE invoices SET credited_by = ? WHERE invoice_id = ?').run(p.invoice_id, p.ref_invoice_id);
   const original = tx
     .prepare('SELECT invoice_id, ord, ref_invoice_id, jurisdiction_id, adapter_key, pos_id, state, queued_at FROM fiscal_outbox WHERE invoice_id = ?')
     .get(p.ref_invoice_id) as OutboxRow | undefined;
   insertOutboxRow(tx, outboxRowFor(p, seq, original));
+}
+
+/** ⚠️ 05 v1.0.41 DB-12: the approved return and its units (the bill stays CLOSED; no line, split or stock change). 2 statements. */
+function applyItemsReturned(tx: Database.Database, p: ItemsReturnedPayload, at: number): void {
+  tx.prepare(
+    `INSERT INTO bill_returns (return_id, bill_id, invoice_id, credit_invoice_id, credit_minor, refunds_json, reason_code, note_id,
+       requester_staff_id, approver_staff_id, alert_id, returned_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(p.return_id, p.bill_id, p.invoice_id, p.credit_invoice_id, p.credit_minor, JSON.stringify(p.refunds), p.reason_code, p.note_id, p.requester_staff_id, p.approver_staff_id, p.alert_id, at);
+  tx.prepare(
+    `INSERT INTO bill_return_lines (return_id, order_item_id, units)
+     SELECT ?, json_extract(value, '$.order_item_id'), json_extract(value, '$.units') FROM json_each(?)`,
+  ).run(p.return_id, JSON.stringify(p.lines));
 }

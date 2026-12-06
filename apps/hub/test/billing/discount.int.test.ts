@@ -24,6 +24,7 @@ import type { z } from 'zod';
 import { kindOf, type AlertApplyCtx } from '../../src/alerts/kinds';
 import { alerts } from '../../src/alerts/raise';
 import { currentDirectory } from '../../src/auth/guards';
+import { percentBpOf } from '../../src/billing/commands/discount';
 import { hubBilling } from '../../src/billing/defaults';
 import { billingProjection } from '../../src/billing/projections/billing';
 import type { BillView, Totals } from '../../src/billing/queries/bill';
@@ -33,8 +34,11 @@ import { readOnlyTx } from '../../src/engine-host/read-only-tx';
 import { createProjectionRegistry } from '../../src/projections/registry';
 import { swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { statementCounter } from '../helpers/statement-counter';
-import { seedDirectory, type TestHub } from '../helpers/test-hub';
-import { openDay, voidsMenu } from '../voids/fixtures';
+import { signInOn } from '../helpers/device-access';
+import { PIN } from '../helpers/fixtures';
+import { pairDevice, seedDirectory, type TestHub } from '../helpers/test-hub';
+import { openDay, toStage, voidsMenu } from '../voids/fixtures';
+import { DEFAULT_ROLES } from '../../../cloud/src/modules/staff-roles/default-roles';
 import { answer, appendOrder, billingDirectory, FX, openSeating, post, raiseVoid, signIn, STAFF, startBilling, takeawayOrder, VX, type Reply, type Who } from './fixtures';
 
 let hub: TestHub;
@@ -56,7 +60,8 @@ function billingDoc(o: { max_discount_pct?: number; sc_bp?: number } = {}): Snap
   return SnapshotBillingSchema.parse({
     ...pk.settings,
     max_discount_pct: o.max_discount_pct ?? pk.settings.max_discount_pct,
-    service_charge_bp: { ...pk.settings.service_charge_bp, dine_in: o.sc_bp ?? 0 },
+    service_charge_bp: o.sc_bp ?? 0,
+    service_charge_on: true, // ⚠️ 05 v1.0.50 S7: the branch's one setting (was DB-6's automatic dine-in charge)
     jurisdiction: { ...pk.jurisdiction, rules: pk.jurisdiction.rules.map((r) => ({ ...r, buyer_id: { ...r.buyer_id, threshold_minor: null } })) },
     tax_profiles: [{ tax_class_id: FOOD, taxes: [{ seq: 1, tax_code: 'TAX', label: 'Sales tax', compound: false, rates: rateBpRates(1_600) }] }],
   });
@@ -377,10 +382,17 @@ describe('[05 §6.6, B7, #16] ApplyDiscount — direct (grant allowed)', () => {
     expect(ok.events.at(-1)!.payload).toMatchObject({ amount_minor: 20_000 });
   });
 
-  it('[05 §3.1, §3.5 (2)] S is the bill’s line bases: a pending void’s refund is out of S (the cap follows it)', async () => {
+  // ⚠️ 05 v1.0.44 DB-41 (owner 2026-11-29 DESK-BUILD fix 2, item 4): a WAITING void is not applied — its line stays in S
+  // (was: "a pending void's refund is out of S"); an approved void takes it out (the cap follows it)
+  it('[05 §3.1, §3.5 (2); DB-41] S is the bill’s line bases: a waiting void’s line stays in S; an approved void takes it out (the cap follows it)', async () => {
     await start();
     const { seating_id, order_id } = seated([...TWO_BIG]);
-    raiseVoid(hub, { requester: waiter, order_id, order_item_id: 'B', units: 1 });
+    toStage(hub, order_id, ['B'], 'cooking');
+    const v = raiseVoid(hub, { requester: waiter, order_id, order_item_id: 'B', units: 1 });
+    const waiting = await apply(manager, { bill_ref: { seating_id }, kind: 'amount', value: 200_001, reason_code: 'staff' });
+    expect(waiting.status).toBe(422);
+    expect(waiting.error).toEqual({ code: 'DISCOUNT_TOO_LARGE', details: { max_minor: 200_000 } });
+    expect((await answer(hub, manager, v.alert_id, 'approve')).status).toBe(200);
     const r = await apply(manager, { bill_ref: { seating_id }, kind: 'amount', value: 100_001, reason_code: 'staff' });
     expect(r.status).toBe(422);
     expect(r.error).toEqual({ code: 'DISCOUNT_TOO_LARGE', details: { max_minor: 100_000 } });
@@ -480,6 +492,56 @@ describe('[05 §6.6, B7, #16] ApplyDiscount — direct (grant allowed)', () => {
 });
 
 // ================================================================================================= RemoveDiscount
+
+// ⚠️ 05 v1.0.67 SM-5 (lead 2026-12-06, system map B5.2; amends 05a M-1 for apply-discount only): on a SHARED screen
+// (access `everyone`) an `allowed` discount grant is downgraded (M-1) — with the giver's OWN PIN it applies at once, no
+// manager; a wrong PIN = PIN_INVALID, nothing written; the cap is unchanged; voids keep M-1.
+describe('[05 v1.0.67 SM-5] a shared counter: "Give a discount: Allowed" with the own PIN', () => {
+  /** an `everyone` cashier kiosk with the Manager (every permission allowed) signed in */
+  function sharedKiosk(): Who {
+    const d = pairDevice(hub, { type: 'cashier_kiosk', name: 'Shared kiosk', profile: { access: 'everyone', screens: ['cashier'] } });
+    const s = signInOn(hub, d.deviceId, STAFF.manager);
+    return { staffId: STAFF.manager, deviceId: d.deviceId, token: d.token, sessionId: s.sessionId, sessionToken: s.token };
+  }
+
+  it('[SM-5] no PIN → a request as before (05a M-1); own PIN → DiscountApplied at once (the giver named, no approver, no alert); wrong PIN → 401 PIN_INVALID, nothing written; over max_discount_pct → 422 DISCOUNT_TOO_LARGE with the PIN too', async () => {
+    await start(billingDoc({ max_discount_pct: 20 }));
+    const kiosk = sharedKiosk();
+    const a = seated([...TWO_BIG]);
+    const asked = await apply(kiosk, { bill_ref: { seating_id: a.seating_id }, kind: 'amount', value: 20_000, reason_code: 'staff' });
+    expect(asked.status, JSON.stringify(asked.error)).toBe(200);
+    expect(asked.events.map((e) => e.event_type)).not.toContain('DiscountApplied');
+    expect(asked.result).toMatchObject({ pending: { alert_id: expect.any(String) } });
+
+    const b = seated([{ id: 'C', item: 'big' }, { id: 'D', item: 'big' }], { table_id: VX.tables.T5, seating_id: 'SEAT_E' });
+    const before = (hub.deps.db.prepare('SELECT MAX(seq) AS s FROM events').get() as { s: number }).s;
+    const wrong = await apply(kiosk, { bill_ref: { seating_id: b.seating_id }, kind: 'amount', value: 20_000, reason_code: 'staff', pin: '9999' });
+    expect(wrong.error?.code).toBe('PIN_INVALID');
+    expect(hub.deps.db.prepare(`SELECT COUNT(*) AS n FROM events WHERE seq > ? AND event_type IN ('DiscountApplied', 'AlertRaised', 'BillOpened')`).get(before)).toEqual({ n: 0 });
+
+    const over = await apply(kiosk, { bill_ref: { seating_id: b.seating_id }, kind: 'amount', value: 40_001, reason_code: 'staff', pin: PIN.b });
+    expect([over.status, over.error]).toEqual([422, { code: 'DISCOUNT_TOO_LARGE', details: { max_minor: 40_000 } }]);
+
+    const given = await apply(kiosk, { bill_ref: { seating_id: b.seating_id }, kind: 'percent', value: 1_500, reason_code: 'staff', pin: PIN.b });
+    expect(given.status, JSON.stringify(given.error)).toBe(200);
+    expect(given.events.map((e) => e.event_type)).toEqual(['BillOpened', 'DiscountApplied']);
+    expect(given.events[1]!.payload).toMatchObject({ amount_minor: 30_000, requester_staff_id: STAFF.manager, approver_staff_id: null, alert_id: null });
+    // the PIN never reaches the stored command
+    expect(JSON.stringify(hub.deps.db.prepare('SELECT * FROM processed_commands').all())).not.toContain(PIN.b);
+  });
+
+  it('[SM-5] a real "needs approval" grant asks a manager even with a PIN (the Cashier on the shared kiosk)', async () => {
+    await start();
+    const d = pairDevice(hub, { type: 'cashier_kiosk', name: 'Shared kiosk', profile: { access: 'everyone', screens: ['cashier'] } });
+    const s = signInOn(hub, d.deviceId, STAFF.cashier);
+    const who: Who = { staffId: STAFF.cashier, deviceId: d.deviceId, token: d.token, sessionId: s.sessionId, sessionToken: s.token };
+    const { seating_id } = seated([...TWO_BIG]);
+    const r = await apply(who, { bill_ref: { seating_id }, kind: 'amount', value: 1_000, reason_code: 'staff', pin: PIN.c });
+    expect(r.status, JSON.stringify(r.error)).toBe(200);
+    expect(r.events.map((e) => e.event_type)).not.toContain('DiscountApplied');
+    expect(r.result).toMatchObject({ pending: { alert_id: expect.any(String) } });
+  });
+});
 
 describe('[05 §6.7, B7] RemoveDiscount', () => {
   it('[05 #16 command half] remove: DiscountRemoved { bill_id, reason_code, has_note, note_id } and nothing else; totals back to full, exact', async () => {
@@ -587,7 +649,8 @@ describe('[05 §3.14, #17] ApplyDiscount — approval path (grant requires_appro
     const p = raisedOf(alert_id);
     expect(p).toMatchObject({ kind: 'discount', subject_stream_id: bill_id, dedupe_key: `discount:${bill_id}`, requester_staff_id: STAFF.cashier });
     expect(p.values).toEqual({ bill_id, kind: 'percent', value: 1_000, reason_code: 'other', note_id: p.values.note_id, has_note: true });
-    expect(p.details).toEqual({ amount: 20_000, reason: 'other', identifier: 'T4' });
+    // ⚠️ 05 v1.0.41 DB-7: + total (2 × 1 000.00 + 16 % = 2 320.00 before the discount) and percent_bp (the asked 10 %)
+    expect(p.details).toEqual({ amount: 20_000, total: 232_000, percent_bp: 1_000, reason: 'other', identifier: 'T4', requester_discounts_today_minor: 0, requester_discounts_today_count: 0 }); // + DB-43
     expect(textOf(p.values.note_id as string)).toBe('Regular since 2019');
     expect(JSON.stringify(eventsOf('AlertRaised'))).not.toContain('2019');
     expect(discountJson(bill_id)).toBeNull();
@@ -596,6 +659,58 @@ describe('[05 §3.14, #17] ApplyDiscount — approval path (grant requires_appro
     // §3.3 rule 4 / R-29: the close would be refused DISCOUNT_PENDING (the close itself is task 17)
     expect(v.blocks).toContainEqual({ reason: 'discount_pending', split_no: null, details: { alert_id } });
     expect(v.totals_default.discount_minor).toBe(0);
+  });
+
+  it('[05 v1.0.47 F32; 01d v1.3.15] the result toast names the answerer: the Manager approves the Cashier\'s discount → the Cashier\'s request_result view carries by_name "Manager" next to outcome', async () => {
+    await start();
+    const { alert_id } = await asked({ kind: 'amount', value: 20_000 });
+    expect((await answer(hub, manager, alert_id, 'approve')).status).toBe(200);
+    const res = await hub.app.inject({ method: 'GET', url: '/queries/alerts-inbox', headers: { authorization: `Bearer ${cashier.token}`, 'x-session-token': cashier.sessionToken } });
+    expect(res.statusCode, res.body).toBe(200);
+    const body = res.json() as { data: { alerts?: Array<Record<string, unknown>>; rows?: Array<Record<string, unknown>> } & Record<string, unknown> };
+    const rows = (Object.values(body.data).find(Array.isArray) ?? []) as Array<Record<string, unknown>>;
+    const result = rows.find((r) => r['kind'] === 'request_result')!;
+    expect(result).toMatchObject({ outcome: 'approved', by_name: 'Manager' });
+    // stored with the result's values (the directory name at the answer)
+    const values = hub.deps.db.prepare(`SELECT values_json FROM alerts WHERE kind = 'request_result'`).pluck().get() as string;
+    expect(JSON.parse(values)).toMatchObject({ by_staff_id: STAFF.manager, by_name: 'Manager' });
+  });
+
+  it('[05 v1.0.41 DB-7 #65r; 05 v1.0.47 QA-15, F20] an amount discount: details total = the bill total before it, percent_bp = round_half_up(amount × 10 000 / the pre-tax base); the card survives the append', async () => {
+    await start();
+    const { bill_id, alert_id } = await asked({ kind: 'amount', value: 20_000 });
+    const p = raisedOf(alert_id);
+    // ⚠️ 05 v1.0.47 QA-15 (F20): on the pre-tax base 2 × 1 000.00 = 200 000 (was the total incl. 16 % tax, 232 000 → 862):
+    // 20 000 × 10 000 / 200 000 = 1 000
+    expect(p.details).toEqual({ amount: 20_000, total: 232_000, percent_bp: 1_000, reason: 'regular_customer', identifier: 'T4', requester_discounts_today_minor: 0, requester_discounts_today_count: 0 }); // + DB-43
+    expect(eventsOf('AlertRaised').find((e) => e.payload.alert_id === alert_id)!.schema_version).toBe(9); // 01d DN-4; 01d v1.3.14 DN-7: v8; 01d v1.3.15 DN-8: v9
+    const row = hub.deps.db.prepare('SELECT details_json FROM alerts WHERE alert_id = ?').get(alert_id) as { details_json: string };
+    expect(JSON.parse(row.details_json)).toMatchObject({ total: 232_000, percent_bp: 1_000 });
+    // the QA report's card: Rs 500 off a Rs 10,603 pre-tax base = 4.7 % (472 bp), not 4.1 % of the price incl. tax
+    expect(percentBpOf(50_000, 1_060_300)).toBe(472);
+    expect(discountJson(bill_id)).toBeNull();
+  });
+
+  it('[05 v1.0.46 DB-43] the card names the requester’s discounts today: one approved earlier → amount and count on the next ask', async () => {
+    await start();
+    const first = await asked({ kind: 'amount', value: 20_000 });
+    expect(raisedOf(first.alert_id).details).toMatchObject({ requester_discounts_today_minor: 0, requester_discounts_today_count: 0 });
+    expect((await answer(hub, manager, first.alert_id, 'approve')).status).toBe(200);
+    // a second bill (T5) the same day: the first discount is the Cashier's history
+    const { seating_id } = seated([{ id: 'C', item: 'big' }], { seating_id: 'SEAT_E', table_id: VX.tables.T5 });
+    const reply = await apply(cashier, { bill_ref: { seating_id }, kind: 'amount', value: 5_000, reason_code: 'regular_customer' });
+    expect(reply.status).toBe(200);
+    expect(raisedOf(pendingOf(reply)).details).toMatchObject({ amount: 5_000, requester_discounts_today_minor: 20_000, requester_discounts_today_count: 1 });
+  });
+
+  it('[05 v1.0.41 DB-7, G-9 closed] the seeded Cashier keeps apply-discount requires_approval (no auto limit): every Cashier ApplyDiscount asks', async () => {
+    const seed = DEFAULT_ROLES.find((r) => r.default_key === 'cashier')!.grants.filter((g) => g.permission === 'apply-discount');
+    expect(seed).toEqual([{ permission: 'apply-discount', grant_type: 'requires_approval', approver_key: 'manager' }]);
+    await start();
+    // the smallest discount there is still raises the request
+    const { alert_id, reply } = await asked({ kind: 'amount', value: 100 });
+    expect(reply.events.map((e) => e.event_type)).not.toContain('DiscountApplied');
+    expect(raisedOf(alert_id).kind).toBe('discount');
   });
 
   it('[05 #17] approve through AnswerRequest (Manager PIN): DiscountApplied { alert_id, requester = Cashier, approver = answerer, amount at apply, note_id }', async () => {
@@ -693,7 +808,10 @@ describe('[05 §3.14, #17] ApplyDiscount — approval path (grant requires_appro
   it('[05 §3.14] re-check on approve: the amount no longer fits (a line voided meanwhile) → 422 DISCOUNT_TOO_LARGE { max_minor }', async () => {
     await start();
     const { order_id, alert_id } = await asked({ kind: 'amount', value: 150_000 });
-    raiseVoid(hub, { requester: waiter, order_id, order_item_id: 'B', units: 1 });
+    // ⚠️ 05 v1.0.44 DB-41: a waiting void changes nothing until approved — the void is approved meanwhile
+    toStage(hub, order_id, ['B'], 'cooking');
+    const v = raiseVoid(hub, { requester: waiter, order_id, order_item_id: 'B', units: 1 });
+    expect((await answer(hub, manager, v.alert_id, 'approve')).status).toBe(200);
     const a = await answer(hub, manager, alert_id, 'approve');
     expect(a.status).toBe(422);
     expect(a.error).toEqual({ code: 'DISCOUNT_TOO_LARGE', details: { max_minor: 100_000 } });
@@ -746,20 +864,19 @@ describe('[05 §3.14, #17] ApplyDiscount — approval path (grant requires_appro
     expectTotals((await view({ seating_id })).totals_default, 200_000, 5_000);
   });
 
-  it('[05 #64k, v1.0.40 DG-11, B7] after an approved discount a second ask → 409 DISCOUNT_APPROVED { alert_id }, no second request; a manager may still replace it directly; after RemoveDiscount the Cashier may ask again', async () => {
+  // ⚠️ 05 v1.0.54 QA5-40 (R5-40) supersedes DG-11's "remove it first": ONE discount per bill — a change is a manager
+  // request that REPLACES the approved one (QA: Family 2 got a second discount beside the approved one)
+  it('[05 v1.0.54 QA5-40 R5-40] after an approved discount a second ask is a NEW manager request; approved, it replaces the first (one discount on the bill)', async () => {
     await start();
-    const { seating_id, bill_id, alert_id } = await asked();
+    const { seating_id, alert_id } = await asked();
     expect((await answer(hub, manager, alert_id, 'approve')).status).toBe(200);
-    const raisedBefore = eventsOf('AlertRaised').length;
-    const again = await apply(cashier, { bill_ref: { seating_id }, kind: 'percent', value: 1_000, reason_code: 'regular_customer' });
-    expect(again.status).toBe(409);
-    expect(again.error).toEqual({ code: 'DISCOUNT_APPROVED', details: { alert_id } });
-    expect(eventsOf('AlertRaised')).toHaveLength(raisedBefore);
-    // RemoveDiscount, then a new ask is a new request
-    expect((await removeD(cashier, { bill_id, reason_code: 'staff' })).status).toBe(200);
-    const fresh = await apply(cashier, { bill_ref: { seating_id }, kind: 'percent', value: 500, reason_code: 'regular_customer' });
-    expect(fresh.status, JSON.stringify(fresh.error)).toBe(200);
-    expect(pendingOf(fresh)).not.toBe(alert_id);
+    const again = await apply(cashier, { bill_ref: { seating_id }, kind: 'amount', value: 5_000, reason_code: 'regular_customer' });
+    expect(again.status, JSON.stringify(again.error)).toBe(200);
+    expect(pendingOf(again)).not.toBe(alert_id);
+    const a = await answer(hub, manager, pendingOf(again), 'approve');
+    expect(a.events.find((e) => e.event_type === 'DiscountApplied')!.payload).toMatchObject({ amount_minor: 5_000, replaces: true });
+    const v = await view({ seating_id });
+    expect(v.totals_default.discount_minor).toBe(5_000);
   });
 
   it('[05 §3.10] after a reopen (state OPEN again, freeze cleared) a discount may be applied again', async () => {
@@ -857,7 +974,7 @@ describe('[05 §6.6, §6.7] statement counts (00 envelope excluded; 01d raise it
     });
   }
 
-  it("[05 §6.6] the request path: 6 with a note besides 01d's raise; a refusal stops early (DISCOUNT_PENDING after 2)", async () => {
+  it("[05 §6.6] the request path: 7 with a note besides 01d's raise (05 v1.0.46 DB-43: + the requester's day); a refusal stops early (DISCOUNT_PENDING after 2)", async () => {
     await start();
     const { seating_id } = seated(lines(3));
     await apply(manager, { bill_ref: { seating_id }, kind: 'amount', value: 1, reason_code: 'staff' }); // opens the bill
@@ -875,7 +992,7 @@ describe('[05 §6.6, §6.7] statement counts (00 envelope excluded; 01d raise it
       const r = await apply(cashier, { bill_ref: { seating_id }, kind: 'amount', value: 5, reason_code: 'other', note: 'please' });
       expect(r.result).toMatchObject({ pending: { alert_id: expect.any(String) } });
       expect(spy).toHaveBeenCalledTimes(1);
-      expect(handled['apply-discount']! - inRaise).toBe(6);
+      expect(handled['apply-discount']! - inRaise).toBe(7); // ⚠️ 05 v1.0.46 DB-43: + 1 (the requester's discounts today)
       await apply(cashier, { bill_ref: { seating_id }, kind: 'amount', value: 5, reason_code: 'staff' });
       expect(handled['apply-discount']).toBe(2); // ensure bill + the open-request read, then DISCOUNT_PENDING
     } finally {
