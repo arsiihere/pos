@@ -5,7 +5,8 @@
 # gate.yml on the same push. A lane's pre-push check = both workflows green on the pushed head; a PR only after that.
 # The day close journey is NOT here: gate.yml's kiosk e2e job already runs it on the same push, per language on a
 # fresh hub at two times of day (lead review, PR for lane-e2e).
-# Jobs per push: 5 here + 8 in gate.yml = 13 (owner cap 14; GitHub Free: 20 concurrent).
+# Jobs per push: 9 here + 8 in gate.yml (its e2e is skipped on a lane push; the day close is its own job) = 17
+# (owner 2026-12-07: cap raised from 14 to 17 for speed; GitHub Free: 20 concurrent).
 name: lane-e2e
 
 on:
@@ -31,7 +32,7 @@ jobs:
       fail-fast: false
       matrix:
         project: [kiosk, tablet-landscape]
-        shard: ['1/2', '2/2']
+        shard: ['1/4', '2/4', '3/4', '4/4']   # owner 2026-12-07: CI speed (was 2 shards, ~10–16 min each)
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -43,9 +44,9 @@ jobs:
       - name: Playwright's Chromium (the build apps/client's @playwright/test pins)
         run: pnpm --filter @pos/client exec playwright install --with-deps chromium
       - run: pnpm --filter @pos/client build
-      - name: The pre-push set (02b-, 02b-tk-, t1-, 03b-, 05-, 02-golden), one project
+      - name: The pre-push set (02b-, 02b-tk-, t1-, 03b-, 05-, 02-golden) + smoke + dine-in map, one project, one shard
         working-directory: apps/client
-        run: pnpm exec playwright test --project ${{ matrix.project }} --shard ${{ matrix.shard }} --trace off 02b- t1- 03b- 05- 02-golden
+        run: pnpm exec playwright test --project ${{ matrix.project }} --shard ${{ matrix.shard }} --trace off 02b- t1- 03b- 05- 02-golden smoke 02a-map
       - name: Playwright results on failure
         if: failure()
         uses: actions/upload-artifact@v4
