@@ -1992,7 +1992,7 @@ test('[05 v1.0.67 golden day 28 · SM-6 (system map B5.4)] Ali asks a 10 % disco
   ledger.invoices.push({ bill: b.label, by: 'ali', minor: paid, at: now(), mode: 'cash' });
 });
 
-test('[05 v1.0.67 golden day 29 · SM-3 (system map B2.7)] the customer display follows a CASH and a CARD payment on Counter 2\'s takeaway pay panel: Exact on the shown Cash → "To pay · Rs X" → Paid → "Thank you · Rs X"; Card · HBL picked → its total → "Thank you"', async ({ request, browser }) => {
+test('[05 v1.0.67 golden day 29 · SM-3 (system map B2.7)] the customer display follows a CASH and a CARD payment on Counter 2\'s takeaway pay panel: Exact on the shown Cash → "To pay · Rs X" → Paid → "Thank you · Rs X"; Card · HBL picked → its total → "Thank you"', async ({ browser }) => {
   test.fail(SM_FAIL_FIRST, 'SM-3: fails on the base (fail first)');
   const c2 = await deviceScreen(browser, g.counter2);
   try {
@@ -2039,7 +2039,7 @@ test('[05 v1.0.67 golden day 29 · SM-3 (system map B2.7)] the customer display 
   }
 });
 
-test('[05 v1.0.67 golden day 30 · SM-4 (system map B7.2)] Nadia closes her shift on Counter 3, exact → the shift report on screen (opening cash, cash taken, expected, counted, difference) and printed as a slip "Shift report"', async ({ request, browser }) => {
+test('[05 v1.0.67 golden day 30 · SM-4 (system map B7.2)] Nadia closes her shift on Counter 3, exact → the shift report on screen (opening cash, cash taken, expected, counted, difference) and printed as a slip "Shift report"', async ({ browser }) => {
   test.fail(SM_FAIL_FIRST, 'SM-4: fails on the base (fail first)');
   const nadia = sm.nadia!;
   const mark = g.mark();
@@ -2400,7 +2400,6 @@ test('[05 v1.0.59 golden day 11 · DAY 2 · R7-8, R7-3, R6-9 · QA10 R10-6, R10-
 test('[05 v1.0.67 golden day 31 · DAY 3 · SM-2 (system map B1.2), SM-7 (B7.5)] Sana has a Naan in the takeaway cart on Counter 1 while the day is not started; Imran starts Day 3 on Counter 2 → Counter 1 drops "The day hasn\'t started" LIVE (no reload) and can Send; T2 (dine-in) is still unpaid at the close → the phone\'s day close offers "Carry to tomorrow" for it (with Token CB) → DR-0003 lists T2 carried', async ({ request, browser }) => {
   minutes(60);
   const c1 = await deviceScreen(browser, g.counter1);
-  let t2: LedgerBill | null = null;
   try {
     const page = c1.page;
     await signInScreen(page, sana);
@@ -2429,7 +2428,7 @@ test('[05 v1.0.67 golden day 31 · DAY 3 · SM-2 (system map B1.2), SM-7 (B7.5)]
   await owais.signIn(request);
   await imran.signIn(request);
   await imran.ok(request, 'CleanTable', { table_id: tableId('T2'), seating_id: (ledger.bills.get('T2')!.ref as { seating_id: string }).seating_id });
-  t2 = await dineIn(request, 'T2 (day 3)', ['T2'], [['Daal Mash', 1], ['Naan', 2]], 500);
+  await dineIn(request, 'T2 (day 3)', ['T2'], [['Daal Mash', 1], ['Naan', 2]], 500);
   const mark = g.mark();
   await imran.signIn(request);
   const phone = await deviceScreen(browser, g.imranPhone, { width: 390, height: 844 });
