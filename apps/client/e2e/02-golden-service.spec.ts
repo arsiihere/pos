@@ -88,6 +88,7 @@ interface Tile {
   seating_id: string | null;
   food_pending?: boolean;
   unserved_count?: number;
+  bill_requested_at?: number | null;
 }
 async function tileOf(request: APIRequestContext, p: Person, table: string): Promise<Tile> {
   const body = await p.query<{ floors: Array<{ zones: Array<{ tables: Tile[] }> }> }>(request, 'table-map');
@@ -480,4 +481,72 @@ test('[golden service 7 · D1-8] T3 (Bilal\'s, seated, locked): Owais cannot cle
   await t1.locator('.dlg[role="dialog"]').getByRole('button', { name: 'OK' }).click();
   await expect(msg).toHaveCount(0);
   expect.soft((await tileOf(request, owais, 'T3')).state, 'D1-8: still seated').toBe('SEATED');
+});
+
+// ------------------------------------------------------------------------------------------------ 8. the ask lives on the bill
+
+/** the tile on the floor map shows "Bill asked" (or not) — the screen, not only the hub */
+async function tileSaysAsked(page: import('@playwright/test').Page, table_id: string, floor_id: string): Promise<boolean> {
+  await page.evaluate((id) => (window.location.hash = `#/tables?floor=${id}`), floor_id);
+  const tileBtn = page.locator(`button[data-table="${table_id}"]`).filter({ visible: true }).first();
+  await expect(tileBtn).toBeVisible();
+  await page.waitForTimeout(1_200); // the floor's next read
+  return /Bill asked/.test(await tileBtn.innerText());
+}
+async function askedOnDesk(request: APIRequestContext, identifier: string): Promise<number | null | undefined> {
+  const body = await sana.query<{ bills: Array<{ identifier: string; asked_at: number | null }> }>(request, 'open-bills');
+  return body.bills.find((b) => b.identifier === identifier)?.asked_at;
+}
+
+test('[golden service 8 · QA2 D2-2 / D2-17 / D2-12, 02a v1.1.17 DN-31, DN-5] the ask lives on the bill: an unpaid ask survives a round and a join and Paid clears it (T4 + T6); a new bill after Paid is never born asked (T10)', async ({ request }) => {
+  const t1 = screens['tablet1']!.page;
+  const t2 = screens['tablet2']!.page;
+
+  // case B (DN-5 stays): T4 asks; a new round and a join keep the ask; Paid ends it
+  await ui.openTable(t1, 'T4', floorOf('T4'));
+  await ui.startRound(t1);
+  await ui.addItem(t1, 'Chicken Tikka', 1);
+  await ui.send(t1);
+  await ui.openTable(t1, 'T4', floorOf('T4'));
+  await ui.askForBill(t1);
+  const t4 = await tileOf(request, bilal, 'T4');
+  expect.soft(t4.bill_requested_at, 'T4 asked').not.toBeNull();
+  await ui.openTable(t1, 'T4', floorOf('T4'));
+  await ui.startRound(t1);
+  await ui.addItem(t1, 'Roghni Naan', 1);
+  await ui.send(t1);
+  expect.soft((await tileOf(request, bilal, 'T4')).bill_requested_at, 'DN-5: an unpaid ask survives a new round').not.toBeNull();
+  await ui.openTable(t1, 'T4', floorOf('T4'));
+  await ui.joinTable(t1, 'T6');
+  expect.soft((await tileOf(request, bilal, 'T4')).bill_requested_at, 'DN-5: an unpaid ask survives a join').not.toBeNull();
+  expect.soft(await tileSaysAsked(t1, t4.table_id, floorOf('T4')), 'the tile says Bill asked').toBe(true);
+  expect.soft(await askedOnDesk(request, 'T4 + T6'), 'Waiting to pay lists the asked bill').not.toBeNull();
+  await ui.payAtCounter(screens['counter1']!.page, 'T4 \\+ T6'); // the helper reads the name as a regex
+  await minutes(1);
+  expect.soft((await tileOf(request, bilal, 'T4')).bill_requested_at, 'D2-2: Paid clears the ask').toBeNull();
+  expect.soft(await tileSaysAsked(t1, t4.table_id, floorOf('T4')), 'D2-12: a paid tile never shows Bill asked').toBe(false);
+
+  // case A (D2-2 / D2-17): T10 asks, a round is on the order screen while the counter takes the money; "Start a new bill"
+  await ui.openTable(t2, 'T10', floorOf('T10'));
+  await ui.startRound(t2);
+  await ui.addItem(t2, 'Chicken Tikka', 1);
+  await ui.send(t2);
+  await ui.openTable(t2, 'T10', floorOf('T10'));
+  await ui.askForBill(t2);
+  await ui.openTable(t2, 'T10', floorOf('T10'));
+  await ui.startRound(t2);
+  await ui.addItem(t2, 'Roghni Naan', 1);
+  await ui.payAtCounter(screens['counter1']!.page, 'T10');
+  await t2.getByRole('button', { name: /^(Send to kitchen|Send)/ }).first().click();
+  const notice = t2.locator('[data-held-paid]');
+  await expect(notice, 'the round is refused: the bill was paid').toBeVisible({ timeout: 15_000 });
+  await notice.getByRole('button', { name: 'Start a new bill' }).click();
+  await expect(notice).toHaveCount(0);
+  await t2.getByRole('button', { name: /^Done$/ }).first().click({ timeout: 10_000 }).catch(() => undefined);
+  await minutes(1);
+  const t10 = await tileOf(request, owais, 'T10');
+  expect.soft(t10.seating_id, 'the new bill is open on T10').not.toBeNull();
+  expect.soft(t10.bill_requested_at, 'D2-2: a new bill is never born asked').toBeNull();
+  expect.soft(await tileSaysAsked(t2, t10.table_id, floorOf('T10')), 'D2-17: the new bill\'s tile does not say Bill asked').toBe(false);
+  expect.soft(await askedOnDesk(request, 'T10'), 'D2-0b: Waiting to pay never lists a bill nobody asked for').toBeNull();
 });
