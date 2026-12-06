@@ -54,5 +54,7 @@ describe('[02a v1.1.17 DN-40, DN-43] the four slots never move', () => {
     expect(blocks('.dn-slots').join(';')).toMatch(/grid-template-columns: repeat\(4, minmax\(0, 1fr\)\)/);
     expect(blocks('.dn-slot').join(';')).toMatch(/min-width: 0/);
     expect(blocks('.dn-slot small').join(';')).toMatch(/overflow-wrap: anywhere/);
+    // the sheet foot is a centred column (pulse-02 align-items: center): the row stretches, never shrinks to its text
+    expect(blocks('.tv__f .dn-slots').join(';')).toMatch(/align-self: stretch/);
   });
 });

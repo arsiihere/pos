@@ -365,7 +365,7 @@
 .tv__lost { flex: none; padding: 12px 18px 0; }
 /* ⚠️ 02a v1.1.15 DN-22 (QA7-15 R7-15): the slot row keeps one height whether or not Add carries its Quick add line
    (offline it does not), so the four slots never move when the network goes and comes back */
-.tv__f .dn-slots { grid-auto-rows: minmax(92px, auto); }
+.tv__f .dn-slots { grid-auto-rows: minmax(92px, auto); align-self: stretch; } /* ⚠️ 02a v1.1.17 DN-40 (QA7-15): the foot is a centred column; the slots fill it whatever their sub-lines say */
 
 /* ⚠️ 02a v1.1.16 §8 (DN-23 – DN-29; frames SheetMore, MovePick, JoinPick, GiveTable, CleanWarn, SheetOffline): the U4 sheets
    drawn in place of the table sheet (hand-off pulse-dine.css .dn-pickt is-sel / aria-disabled, .tk-mi, .tk-pick). */
