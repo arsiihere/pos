@@ -2612,6 +2612,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.t.for': '{name} کے لیے',
   'dn.t.for_you': 'آپ کے لیے',
   'dn.t.printed': 'چیک بل پرنٹ',
+  'dn.t.not_sent': '{n} نہیں گیا',
   'dn.t.reopened': 'دوبارہ کھلا',
   'dn.st.ready': 'کھانا تیار',
   'dn.st.food': 'ادا · کھانا آ رہا ہے',

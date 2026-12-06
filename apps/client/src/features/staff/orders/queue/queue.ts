@@ -123,6 +123,8 @@ export interface CommandQueue {
   enqueue<R = unknown>(type: QueueableCommand, payload: unknown, meta: EnqueueMeta): Promise<EnqueueResult<R>>;
   /** queued entries for this table (not the log) */
   pendingFor(table_id: string): number;
+  /** ⚠️ 02a v1.1.16 §8 (#91): log entries for this table dropped as TABLE_SEATING_CHANGED (the tile's "n not sent") */
+  notSentFor(table_id: string): number;
   /** every queued entry (not the log) */
   pendingCount(): number;
   /** queued entries, in send order */
@@ -576,6 +578,7 @@ export function createCommandQueue(d: CommandQueueDeps): CommandQueue {
   return {
     enqueue,
     pendingFor: (table_id) => entries.filter((e) => e.state === 'queued' && e.table_id === table_id).length,
+    notSentFor: (table_id) => entries.filter((e) => e.state === 'log' && e.log_reason === 'TABLE_SEATING_CHANGED' && e.table_id === table_id).length,
     pendingCount: () => entries.filter((e) => e.state === 'queued').length,
     queued: () => entries.filter((e) => e.state === 'queued').map(entryRecord),
     waitingDay: (entry_id) => waitingDay.has(entry_id) && entries.some((e) => e.entry_id === entry_id && e.state === 'queued'),

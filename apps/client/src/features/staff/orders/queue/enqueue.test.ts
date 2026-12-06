@@ -116,6 +116,10 @@ describe('[02b §3.12] Enqueue', () => {
     expect(s.paths.slice(-2)).toEqual(['/commands/request-bill', '/commands/clean-table']);
     expect(queue.log().map((e) => [e.label, e.log_reason])).toEqual([['Ask for bill · T4', 'TABLE_SEATING_CHANGED']]);
     expect(s.enqueue.pendingCount()).toBe(0);
+    // 02a v1.1.16 §8 #91: the dropped one is "1 not sent" on T4's tile until it is discarded from the queue log
+    expect([s.enqueue.notSentFor?.('T4'), s.enqueue.notSentFor?.('T5')]).toEqual([1, 0]);
+    await queue.discard(queue.log()[0]!.entry_id);
+    expect(s.enqueue.notSentFor?.('T4')).toBe(0);
   });
 
   it('[02b §3.12] online: a 2xx is sent at once', async () => {

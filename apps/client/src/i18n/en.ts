@@ -5037,6 +5037,8 @@ export const en = {
   'dn.t.for': 'for {name}',
   'dn.t.for_you': 'for you',
   'dn.t.printed': 'Check bill printed',
+  // ⚠️ 02a v1.1.16 §8 (#91): a queued command dropped on replay as TABLE_SEATING_CHANGED (the queue log lists it)
+  'dn.t.not_sent': '{n} not sent',
   'dn.t.reopened': 'Reopened',
   'dn.st.ready': 'Food ready',
   'dn.st.food': 'Paid · food coming',

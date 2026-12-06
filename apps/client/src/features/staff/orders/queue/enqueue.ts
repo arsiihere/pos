@@ -69,6 +69,7 @@ export const createEnqueue: (deps: EnqueueDeps) => Enqueue = (deps) => {
   const send = <R>(type: QueueableCommand, payload: unknown, meta: EnqueueMeta): Promise<EnqueueResult<R>> => queue.enqueue<R>(type, payload, meta);
   const enqueue: Enqueue = Object.assign(send, {
     pendingFor: (table_id: string) => queue.pendingFor(table_id),
+    notSentFor: (table_id: string) => queue.notSentFor(table_id),
     pendingCount: () => queue.pendingCount(),
     subscribe: (listener: () => void) => queue.subscribe(listener),
   });

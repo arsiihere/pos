@@ -97,6 +97,7 @@
 .dn-t__mark--q { background: var(--warn-tint); color: var(--warn); }
 .dn-t__mark--info { background: var(--info-tint); color: var(--info); }
 .dn-t__mark--ok { background: var(--ok-tint); color: var(--ok); }
+.dn-t__mark--ns { background: var(--danger-tint); color: var(--danger); }
 .dn-tiles--dense { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
 .dn-floor--p .dn-tiles--dense { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .dn-tiles--dense .dn-t { min-height: 98px; padding: 8px 8px 8px 13px; gap: 2px; }
