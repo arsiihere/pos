@@ -428,12 +428,16 @@ function ticketDoc(t: Ticket, lines: TicketLine[], ctx: RenderCtx, is_reprint: b
   // ⚠️ 03c v1.0.22 PQ10-5 (05 v1.0.65 QA10-11, R10-11): a held round fired later (a PAID ticket after the payment) prints
   // the READY BY of the moment it fired — a stored time already past at the fire is stale (T14: "9:20" printed at 10:04),
   // so the station's ready-by from the engine at the fire is printed instead (no READY BY line when none is known)
-  const ready = stored !== null && stored >= t.fired_at ? stored : readyByOf(ctx.state, lines);
+  // ⚠️ 03c v1.0.23 PQ11-2 (05 v1.0.68 QA11-7, R11-7 — a regression of R10-11; lead ruling): a PAID ticket (a held round
+  // fired by the bill's closing payment) is wanted NOW — its READY BY is the time it fired, never a station estimate
+  // after it (T14 fired 3:44, said 3:49) nor a stored time
+  const paid = lines.some((l) => l.paid);
+  const ready = paid ? t.fired_at : stored !== null && stored >= t.fired_at ? stored : readyByOf(ctx.state, lines);
   return buildKitchenTicketDoc(
     {
       bar,
       first: lines.some((l) => l.first) ? `FIRST - ${bar} IS EATING` : null,
-      paid: lines.some((l) => l.paid), // ⚠️ 05 v1.0.50 S6
+      paid, // ⚠️ 05 v1.0.50 S6
       reprint: is_reprint,
       station: stationName(t.station_id),
       fired_text: clock12(t.fired_at, ctx.utc_offset_ms),

@@ -63,6 +63,12 @@ export interface ReportShiftRow {
   closed_at?: number | null;
 }
 
+/** ⚠️ 05 v1.0.68 QA11-6 (R11-6): the bills carried in / out — how many, and the money they still owe. */
+export interface ReportForwardBills {
+  count: number;
+  amount_minor: number;
+}
+
 /** A live payment on a split that is not closed (at the day's open = brought forward; at issue = carried forward). */
 export interface ReportForwardPayment {
   mode_id: string;
@@ -114,7 +120,10 @@ export interface ReportInput {
   /** X only (ignored for a Z). */
   open_bills: ReadonlyArray<{ identifier: string; open_minutes: number }>;
   open_bill_flag_minutes: number;
-  carried_over: ReadonlyArray<{ label: string; carried_in: boolean }>;
+  /** ⚠️ 05 v1.0.68 QA11-6 (R11-6; additive): + each carried bill's money (open-bills' due; absent = an older caller) */
+  carried_over: ReadonlyArray<{ label: string; carried_in: boolean; amount_minor?: number }>;
+  /** ⚠️ 05 v1.0.68 QA11-6 (R11-6): the previous Z's `carried_bills` (absent: none, or a Z issued before v1.0.68) */
+  brought_bills?: ReportForwardBills;
   brought_forward: readonly ReportForwardPayment[];
   carried_forward: readonly ReportForwardPayment[];
 }
@@ -191,6 +200,12 @@ export interface ReportWarning {
 
 export interface BuildReportOptions {
   warn?: (w: ReportWarning) => void;
+}
+
+function forwardBills<K extends 'brought_bills' | 'carried_bills'>(key: K, rows: readonly ReportForwardBills[]): Partial<Record<K, ReportForwardBills>> {
+  const count = rows.reduce((a, r) => a + r.count, 0);
+  if (count === 0) return {};
+  return { [key]: { count, amount_minor: int(rows.reduce((a, r) => a + r.amount_minor, 0), 'carried bills') } } as Partial<Record<K, ReportForwardBills>>;
 }
 
 export function buildReport(input: ReportInput, opts?: BuildReportOptions): ReportDocInput {
@@ -449,6 +464,13 @@ export function buildReport(input: ReportInput, opts?: BuildReportOptions): Repo
         ? sortBy(input.open_bills, (b) => [b.identifier, b.open_minutes]).map((b) => ({ identifier: b.identifier, open_minutes: b.open_minutes, flagged: b.open_minutes > input.open_bill_flag_minutes }))
         : [],
     carried_over: sortBy(input.carried_over, (c) => [c.label, c.carried_in ? 1 : 0]).map((c) => ({ label: c.label, carried_in: c.carried_in })),
+    // ⚠️ 05 v1.0.68 QA11-6 (R11-6): Brought / Carried forward name the carried bills — count + money — from the same
+    // carried list (carried out = carried by this day, not carried in and still waiting); absent when none
+    ...forwardBills('brought_bills', input.brought_bills === undefined ? [] : [input.brought_bills]),
+    ...forwardBills(
+      'carried_bills',
+      input.carried_over.filter((c) => !c.carried_in).map((c) => ({ count: 1, amount_minor: c.amount_minor ?? 0 })),
+    ),
     brought_forward: forward(input.brought_forward),
     carried_forward: forward(input.carried_forward),
   };

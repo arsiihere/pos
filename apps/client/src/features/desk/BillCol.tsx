@@ -93,13 +93,22 @@ export function BillCol(p: BillColProps) {
             {(() => {
               const c = checkPrintState(b);
               if (c === null) return null;
-              if (c.state === 'printed')
+              if ('at' in c) {
+                // ⚠️ 05 v1.0.68 QA11-9 (R11-9): a check bill printed with an old amount says so (the tablet chip says it too)
+                if (c.state === 'old')
+                  return (
+                    <span data-check-print="old" className="dk-u4-danger">
+                      <Ico n="print" />
+                      {i18n('tables.mark.check_old')}
+                    </span>
+                  );
                 return (
                   <span data-check-print="printed">
                     <Ico n="print" />
                     <DtText k="bill.check_printed" v={{ t: <Tm>{p.clock(c.at)}</Tm> }} />
                   </span>
                 );
+              }
               return (
                 <span data-check-print={c.state} className={c.state === 'failed' ? 'dk-u4-danger' : undefined}>
                   <Ico n="print" />
@@ -317,10 +326,10 @@ export function IdleCol({ banner }: { banner?: ReactNode } = {}) {
  * ⚠️ 05 v1.0.65 QA10-1 (R10-1): THE desk's check bill print state, from the bill view — printed (the hub's ack time),
  * failed ("Not printed · <printer>", 03c's one not-printed rule), queued / printing; null with no check bill job.
  */
-export function checkPrintState(b: Pick<DeskBill, 'check_printed_at' | 'prints'>): { state: 'printed'; at: number } | { state: 'failed' | 'printing'; printer: string | null } | null {
+export function checkPrintState(b: Pick<DeskBill, 'check_printed_at' | 'prints' | 'check_old'>): { state: 'printed' | 'old'; at: number } | { state: 'failed' | 'printing'; printer: string | null } | null {
   const last = b.prints.find((x) => x.doc_kind === 'check' && x.state !== 'cancelled');
   if (last === undefined) return null;
-  if (last.state === 'printed') return b.check_printed_at === null ? null : { state: 'printed', at: b.check_printed_at };
+  if (last.state === 'printed') return b.check_printed_at === null ? null : { state: b.check_old === true ? 'old' : 'printed', at: b.check_printed_at };
   if (last.state === 'failed') return { state: 'failed', printer: last.printer_name };
   return { state: 'printing', printer: last.printer_name };
 }

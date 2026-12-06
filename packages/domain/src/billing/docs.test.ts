@@ -815,6 +815,23 @@ describe('[05 v1.0.54 QA5] the day report slip: its number, cash-only expected, 
     expect(joined(docs[0]!)).toContain('Token 7 open');
   });
 
+  it('[05 v1.0.68 QA11-6 R11-6, QA11 NIT] the day report: Brought / Carried forward name the carried bills (count + money); the carried list reads "Token 10" / "Parking · LEB 118"', () => {
+    const doc = buildReportDoc(
+      day({
+        brought_bills: { count: 9, amount_minor: 2_679_800 },
+        carried_bills: { count: 1, amount_minor: 120_000 },
+        carried_over: [{ label: '#10', carried_in: false }, { label: 'PARKING LEB 118 SEDAN', carried_in: false }],
+      }),
+      names,
+      ctx(),
+    );
+    expect(lineWith(doc, 'Brought forward (9 bills)')).toMatch(/26,798$/);
+    expect(lineWith(doc, 'Carried forward (1 bill)')).toMatch(/1,200$/);
+    expect(joined(doc)).toContain('Token 10 carried over');
+    expect(joined(doc)).toContain('Parking · LEB 118 carried over');
+    expect(joined(doc)).not.toContain('PARKING LEB');
+  });
+
   it('[R5-17] whole rupees on the day report: no ".00", rounding Rs 1.48 prints 1', () => {
     const doc = buildReportDoc(day(), names, ctx());
     expect(joined(doc)).not.toMatch(/\d\.\d\d\b/);

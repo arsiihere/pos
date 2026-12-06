@@ -33,7 +33,7 @@ import type { DocumentJobState } from '../../print/document-jobs.js';
 import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registry.js';
 import { hubBilling } from '../defaults.js';
 import { deskReport, afterCloseOfShift, notReceivedOfShift } from './desk-money.js';
-import { openBills } from './open-bills.js';
+import { deskIdentifier, openBills } from './open-bills.js';
 import { NOT_PRINTED_WHEN } from '../../print/not-printed.js';
 
 type Warn = (w: ReportWarning) => void;
@@ -192,11 +192,19 @@ SELECT 'cf' AS src, p.mode_id AS a, s.staff_id AS b, p.direction AS c, p.amount_
 UNION ALL
 SELECT 'bf', NULL, NULL, NULL, NULL, json_extract(prev.report_json, '$.carried_forward') FROM prev
 UNION ALL
+-- ⚠️ 05 v1.0.68 QA11-6 (R11-6): Brought forward (bills) = the previous Z's Carried forward (bills), as it was printed
+SELECT 'bb', NULL, NULL, NULL, NULL, json_extract(prev.report_json, '$.carried_bills') FROM prev
+UNION ALL
 -- ⚠️ 05 v1.0.65 QA10-7 (R10-7): the carried list = the bills unpaid AT this report's moment (a Z: its close) — an order
 -- carried in from the day before and paid today is not listed; each bill once (carried today, else carried in)
 SELECT 'co', c.business_date, c.order_id, NULL, NULL,
-       json_object('order_type', o.order_type, 'token', o.token, 'car_number', o.car_number, 'business_date', o.business_date,
+       json_object('order_type', o.order_type, 'token', o.token, 'car_number', o.car_number, 'car_type', o.car_type, 'business_date', o.business_date,
                    'table_id', ao.table_id,
+                   -- ⚠️ 05 v1.0.68 QA11-6 (R11-6): the key bill's root (open-bills' own key: its first unbilled order), so the
+                   -- carried bill's money is the desk's own open-bills row
+                   'root', CASE WHEN o.bill_key IS NULL THEN NULL ELSE (SELECT r.order_id FROM orders r WHERE r.bill_key = o.bill_key
+                                AND r.billed_at IS NULL AND r.cancelled_at IS NULL ORDER BY r.placed_at, r.order_id LIMIT 1) END,
+                   'seating_id', so.seating_id,
                    -- ⚠️ 05 v1.0.39 (owner 2026-11-28 QA-R3, BUG-6): the order's bill (§6.25's grouping), one row per bill
                    'bill', CASE WHEN o.order_type = 'dine_in' THEN COALESCE('s:' || so.seating_id, 'o:' || c.order_id)
                                 ELSE COALESCE('k:' || o.bill_key, 'o:' || c.order_id) END)
@@ -205,7 +213,7 @@ SELECT 'co', c.business_date, c.order_id, NULL, NULL,
  WHERE (c.business_date = @day OR c.business_date = (SELECT business_date FROM prev))
    AND o.billed_at IS NULL AND o.cancelled_at IS NULL`;
 interface ForwardRow {
-  src: 'cf' | 'bf' | 'co';
+  src: 'cf' | 'bf' | 'bb' | 'co';
   a: string | null;
   b: string | null;
   c: 'in' | 'out' | null;
@@ -306,6 +314,7 @@ interface OrderFacts {
   car_number: string | null;
   business_date: string | null;
   table_id?: string | null;
+  car_type?: string | null;
 }
 
 /** The order's identifier as the open-bills list prints it (§6.2): table, `#token` (+ date when not today), plate. */
@@ -314,8 +323,11 @@ function orderLabel(o: OrderFacts, tableName: ReadonlyMap<string, string>, day: 
     const t = o.table_id ?? null;
     return t === null ? fallback : tableLabel(tableName.get(t) ?? t).slice(0, ORDER_LABEL_MAX);
   }
-  if (o.order_type === 'parking') return `PARKING ${o.car_number ?? ''}`.slice(0, ORDER_LABEL_MAX);
-  if (o.order_type === 'takeaway') return (o.business_date === day ? `#${o.token ?? 0}` : `#${o.token ?? 0} ${o.business_date ?? ''}`).slice(0, ORDER_LABEL_MAX);
+  // ⚠️ 05 v1.0.68 QA11 NIT: a key bill's label is the desk's own identifier (open-bills deskIdentifier: "#10",
+  // "PARKING LEB 118 SEDAN"), so every reader turns it into "Token 10" / "Parking · LEB 118" the same way
+  if (o.order_type === 'parking' || o.order_type === 'takeaway') {
+    return deskIdentifier({ order_type: o.order_type, table_ids: [], root: { order_type: o.order_type, token: o.token, car_number: o.car_number, car_type: o.car_type ?? null, business_date: o.business_date ?? '' } }, new Map(), day);
+  }
   return fallback;
 }
 
@@ -339,7 +351,16 @@ export function loadReportInput(db: Database.Database, config: BranchConfig, day
   const forwardRows = db.prepare(FORWARD).all(forwardP) as ForwardRow[]; // 6
   // ⚠️ 05 v1.0.40 DG-12 (B10): the X's open bills are §6.2's own list (openBills, branch-wide: its 3 statements, 7–9),
   // the same rows, identifiers and due as the Cash desk and the bill page — never a second reading of "open"
-  const openRows = day.kind === 'x' ? openBills({ db, config, directory: null, staffId: null, openDay: day.business_date, now: day.issued_at, floorId: undefined }).bills : []; // 7–9 (X only)
+  // ⚠️ 05 v1.0.68 QA11-6 (R11-6): a Z with carried bills reads the same list for each carried bill's money (+ its 3
+  // statements, only then)
+  const needOpen = day.kind === 'x' || forwardRows.some((r) => r.src === 'co');
+  const allOpen = needOpen ? openBills({ db, config, directory: null, staffId: null, openDay: day.business_date, now: day.issued_at, floorId: undefined }).bills : [];
+  const openRows = day.kind === 'x' ? allOpen : []; // 7–9 (X only)
+  const dueOfBill = new Map<string, number>();
+  for (const b of allOpen) {
+    if (b.seating_id !== null) dueOfBill.set(`s:${b.seating_id}`, b.due_minor);
+    if (b.order_id !== null) dueOfBill.set(`r:${b.order_id}`, b.due_minor);
+  }
 
   // ⚠️ 05 v1.0.48 R2-Q2 (QB-2, QB-12, R2-2): Today so far (the X) counts a return's credit once its refund is recorded —
   // the sales line and the cash line move together, at RecordReturnRefund. The Z (the day's fiscal record) keeps every
@@ -419,7 +440,8 @@ export function loadReportInput(db: Database.Database, config: BranchConfig, day
   const carried_forward: Array<ReportInput['carried_forward'][number]> = [];
   const brought_forward: Array<ReportInput['brought_forward'][number]> = [];
   const carried_over: Array<ReportInput['carried_over'][number]> = [];
-  const carriedBills = new Map<string, { label: string; carried_in: boolean }>();
+  const carriedBills = new Map<string, { label: string; carried_in: boolean; amount_minor: number }>();
+  let brought_bills: ReportInput['brought_bills'];
   for (const r of forwardRows) {
     if (r.src === 'cf') {
       carried_forward.push({ mode_id: r.a!, mode_name: modeName.get(r.a!) ?? r.a!, shift_staff_id: r.b!, direction: r.c!, amount_minor: r.n! });
@@ -435,8 +457,10 @@ export function loadReportInput(db: Database.Database, config: BranchConfig, day
           amount_minor: Math.abs(row.amount_minor),
         });
       }
+    } else if (r.src === 'bb') {
+      if (r.j !== null) brought_bills = JSON.parse(r.j) as NonNullable<ReportInput['brought_bills']>;
     } else {
-      const facts = (r.j === null ? {} : JSON.parse(r.j)) as OrderFacts & { bill?: string };
+      const facts = (r.j === null ? {} : JSON.parse(r.j)) as OrderFacts & { bill?: string; root?: string | null; seating_id?: string | null };
       // ⚠️ 05 v1.0.39 (BUG-6): a bill of several orders (a token with additions, a seating's rounds) is listed once a day
       // ⚠️ 05 v1.0.65 QA10-7 (R10-7): each unpaid bill ONCE — carried by this day's close (or still to carry) vs carried in
       // from an earlier day's close and not carried again yet
@@ -447,7 +471,9 @@ export function loadReportInput(db: Database.Database, config: BranchConfig, day
         if (!carried_in) seen.carried_in = false;
         continue;
       }
-      const entry = { label: orderLabel(facts, tableName, day.business_date, r.b!), carried_in };
+      // ⚠️ 05 v1.0.68 QA11-6 (R11-6): the carried bill's money = what the desk shows it owes (open-bills' due)
+      const amount_minor = (facts.seating_id != null ? dueOfBill.get(`s:${facts.seating_id}`) : undefined) ?? dueOfBill.get(`r:${facts.root ?? r.b!}`) ?? 0;
+      const entry = { label: orderLabel(facts, tableName, day.business_date, r.b!), carried_in, amount_minor };
       carriedBills.set(once, entry);
       carried_over.push(entry);
     }
@@ -497,6 +523,7 @@ export function loadReportInput(db: Database.Database, config: BranchConfig, day
     open_bills,
     open_bill_flag_minutes: billing.settings.open_bill_flag_minutes,
     carried_over,
+    ...(brought_bills === undefined ? {} : { brought_bills }),
     brought_forward,
     carried_forward,
   };
@@ -514,6 +541,7 @@ export function reportStaffIds(r: ReportDocInput): string[] {
   }
   for (const x of [...r.open_advances, ...r.shifts, ...r.pending_signoffs, ...r.takings_by_taker, ...r.brought_forward, ...r.carried_forward]) add(x.staff_id);
   for (const u of r.unverified?.entries ?? []) add(u.taken_by_staff_id); // ⚠️ 05 v1.0.41 DB-4
+  for (const id of r.not_received?.marked_by ?? []) add(id); // ⚠️ 05 v1.0.68 QA11-5
   for (const s of r.shifts) for (const a of s.after_close ?? []) add(a.by_staff_id ?? null); // ⚠️ 05 v1.0.59 QA7-1
   for (const v of r.variance_signoffs) {
     add(v.staff_id);

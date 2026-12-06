@@ -9,7 +9,7 @@
 // the total equals the bill view's — ⚠️ 05 v1.0.44 DB-41: both "before pending voids" (a waiting void is not applied).
 import { billCodeOf, computeBill, DomainError, phoneNationalDigits, type ComputeBillResult, type ComputeDiscount, type ComputeLine, type ComputePayment, type ComputeRules, type Scope } from '@pos/domain';
 import { RETURN_CARRY_SQL, returnCarry } from '../return-carry.js';
-import { CHECK_PRINTED_AT } from '../check-printed.js';
+import { CHECK_OLD_AMOUNT, CHECK_PRINTED_AS_OF, CHECK_PRINTED_AT } from '../check-printed.js';
 import type { BranchConfig } from '@pos/events';
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
@@ -128,7 +128,7 @@ FROM (SELECT DISTINCT bill_key FROM ko) k`;
 // 3: the non-closed, non-absorbed bills with their seating, payment sums, closed shares and open requests; a
 // corrections reopen's own orders (its bill_orders) with their sums.
 const BILLS = `
-SELECT b.bill_id, b.scope, b.seating_id, b.table_key, b.order_type, b.state, b.opened_at, b.check_printed_at, ${CHECK_PRINTED_AT('b')} AS check_acked_at, b.sc_bp, b.reopen_count,
+SELECT b.bill_id, b.scope, b.seating_id, b.table_key, b.order_type, b.state, b.opened_at, b.check_printed_at, ${CHECK_PRINTED_AT('b')} AS check_acked_at, ${CHECK_PRINTED_AS_OF('b')} AS check_as_of, ${CHECK_OLD_AMOUNT('b', 'b.seating_id')} AS check_old, b.sc_bp, b.reopen_count,
        b.sc_removed, b.discount_json, b.reopen_mode, b.prices_include_tax, b.rounding_json,
        ${PRICING_HASH_SQL('b.bill_id', 'b.seating_id', 'b.table_key')} AS pricing_hash,
        s.primary_table_id, s.holder_staff_id, s.bill_requested_at, ${SEATING_TABLES_JSON('b.seating_id')} AS table_ids,
@@ -224,6 +224,10 @@ interface BillRow {
   check_printed_at: number | null;
   /** ⚠️ 05 v1.0.65 QA10-1: the printer's ack of its check bill (check-printed.ts) — "Check bill printed" */
   check_acked_at: number | null;
+  /** ⚠️ 05 v1.0.68 QA11-9: when the printed check bill's paper was made (the tap of the acked job) */
+  check_as_of: number | null;
+  /** ⚠️ 05 v1.0.68 QA11-9: "Old amount — print again" (check-printed.ts), 0 / 1 */
+  check_old: number;
   sc_bp: number;
   sc_removed: number;
   discount_json: string | null;
@@ -296,6 +300,9 @@ export interface OpenBillRow {
    * max(the ask, the bill's own check bill); false for every other row
    */
   new_items: boolean;
+  /** ⚠️ 05 v1.0.68 QA11-9 (R11-9, additive): the printed check bill shows an old amount — "Old amount — print again"
+   *  (check-printed.ts CHECK_OLD_AMOUNT); false with no printed check bill */
+  check_old: boolean;
 }
 
 /** ⚠️ 05 v1.0.41 DB-11: what a desk search matches on besides the row; hub memory only (the full phone never leaves). */
@@ -403,7 +410,9 @@ export function openBillsDetail(c: OpenBillsCtx): { bills: Array<{ row: OpenBill
         since = Math.min(since, row.opened_at);
         // ⚠️ 05 v1.0.65 QA10-1 (with 05 v1.0.64 D2): "until a check bill prints it" = the printer's ack (check-printed.ts),
         // never the tap — a check bill that did not print leaves the new round "+ new items"
-        new_items = newItems(row.bill_requested_at, b.check_acked_at, row.last_added_at);
+        // ⚠️ 05 v1.0.68 QA11-9 (R11-9): a check bill printed LATE prints the bill as it was at its tap — the round added
+        // after the tap stays new (the paper's own time, CHECK_PRINTED_AS_OF; never the ack time)
+        new_items = newItems(row.bill_requested_at, b.check_as_of, row.last_added_at);
       }
     } else if (b.table_key !== null) {
       const row = keys.get(b.table_key);
@@ -426,6 +435,7 @@ export function openBillsDetail(c: OpenBillsCtx): { bills: Array<{ row: OpenBill
         paid_minor: b.paid_minor,
         // ⚠️ 05 v1.0.65 QA10-1 (R10-1; H6-9 removed): "Check bill printed" only from the printer's ack (check-printed.ts)
         check_printed_at: b.check_acked_at,
+        check_old: b.check_acked_at !== null && b.check_old === 1,
         opened_at: since,
         partly_paid: b.state === 'partly_paid',
         has_open_request: b.has_open_request === 1,
@@ -444,7 +454,7 @@ export function openBillsDetail(c: OpenBillsCtx): { bills: Array<{ row: OpenBill
   for (const [seating_id, s] of seatings) {
     if (usedSeatings.has(seating_id) || s.order_count === 0) continue;
     out.push({
-      row: { bill_id: null, seating_id, order_id: null, order_type: 'dine_in', state: 'projected', paid_minor: 0, check_printed_at: null, opened_at: s.opened_at, partly_paid: false, has_open_request: false },
+      row: { bill_id: null, seating_id, order_id: null, order_type: 'dine_in', state: 'projected', paid_minor: 0, check_printed_at: null, check_old: false, opened_at: s.opened_at, partly_paid: false, has_open_request: false },
       asked: s.bill_requested_at,
       new_items: newItems(s.bill_requested_at, null, s.last_added_at),
       sums: JSON.parse(s.sums) as Sum[],
@@ -460,7 +470,7 @@ export function openBillsDetail(c: OpenBillsCtx): { bills: Array<{ row: OpenBill
     if (usedKeys.has(bill_key)) continue;
     const root = JSON.parse(k.root) as Root;
     out.push({
-      row: { bill_id: null, seating_id: null, order_id: root.order_id, order_type: root.order_type, state: 'projected', paid_minor: 0, check_printed_at: null, opened_at: root.placed_at, partly_paid: false, has_open_request: false },
+      row: { bill_id: null, seating_id: null, order_id: root.order_id, order_type: root.order_type, state: 'projected', paid_minor: 0, check_printed_at: null, check_old: false, opened_at: root.placed_at, partly_paid: false, has_open_request: false },
       asked: k.ready_at,
       new_items: false,
       sums: JSON.parse(k.sums) as Sum[],

@@ -349,7 +349,7 @@ describe('[05 v1.0.43 DU-4] paid today (PaidToday, PaidTodaySearch; DB-11)', () 
     expect(fx.lastScreen()).toBe('bill-seat-T7');
   });
 
-  it('search in Paid today by bill no.: "419" finds one (PaidTodaySearch)', async () => {
+  it('search in Paid today by bill no.: "419" finds one (PaidTodaySearch); ⚠️ 05 v1.0.68 QA11-1: Enter on a part opens nothing', async () => {
     await desk({ flows: 'paid_today' });
     await paidSeg();
     for (const k of '419') await press(k);
@@ -357,9 +357,12 @@ describe('[05 v1.0.43 DU-4] paid today (PaidToday, PaidTodaySearch; DB-11)', () 
     expect(($('[data-q]') as HTMLInputElement).value).toBe('419');
     expect(txt('.dk-list .tk-sec')).toBe('1 found');
     expect($$('.dk-list .dk-row').map((r) => r.querySelector('.dk-id')!.textContent)).toEqual(['T7']);
+    // ⚠️ 05 v1.0.68 QA11-1 (R11-1): "419" is a part of AC1-S000419 — Enter opens nothing; the text and the result stay
     await press('Enter');
     await flush(8);
-    expect(txt('.dk-done__hero')).toBe('Paid · Rs 6,624');
+    expect($('.dk-done__hero')).toBeNull();
+    expect(($('[data-q]') as HTMLInputElement).value).toBe('419');
+    expect(txt('.dk-list .tk-sec')).toBe('1 found');
   });
 });
 

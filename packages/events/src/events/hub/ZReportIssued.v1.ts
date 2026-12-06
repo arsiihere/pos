@@ -96,6 +96,9 @@ export const ZReportSchema = obj({
   /** §6.26: open bills are listed on the X only, so a Z carries none (the shape is ReportDocInput's). */
   open_bills: z.array(obj({ identifier: z.string(), open_minutes: Count, flagged: z.boolean() })).max(0),
   carried_over: z.array(obj({ label: z.string(), carried_in: z.boolean() })),
+  // ⚠️ 05 v1.0.68 QA11-6 (R11-6, R29 additive): the carried bills, count + money (absent: none, or issued before v1.0.68)
+  brought_bills: obj({ count: Count, amount_minor: Minor }).optional(),
+  carried_bills: obj({ count: Count, amount_minor: Minor }).optional(),
   brought_forward: z.array(obj({ mode_name: z.string(), staff_id: z.string(), amount_minor: Minor })),
   carried_forward: z.array(obj({ mode_name: z.string(), staff_id: z.string(), amount_minor: Minor })),
   // ⚠️ 05 v1.0.41 DB-4 (owner 2026-11-29 DESK-BUILD; R29 additive): the day's unverified + flagged static QR payments
@@ -103,7 +106,7 @@ export const ZReportSchema = obj({
     count: Count,
     amount_minor: Minor,
     entries: z.array(
-      obj({ payment_id: z.string(), mode_name: z.string(), amount_minor: Minor, taken_by_staff_id: z.string(), state: z.enum(['unverified', 'flagged']), from_business_date: z.string().optional() }), // ⚠️ 05 v1.0.65 QA10-6 (R29 additive): an earlier day's payment still to verify
+      obj({ payment_id: z.string(), mode_name: z.string(), amount_minor: Minor, taken_by_staff_id: z.string(), state: z.enum(['unverified', 'flagged']), from_business_date: z.string().optional(), from_z_no: z.number().int().positive().optional() }), // ⚠️ 05 v1.0.65 QA10-6 (R29 additive): an earlier day's payment still to verify; ⚠️ 05 v1.0.68 QA11-8: its DR number
     ),
   }).optional(),
   // ⚠️ 05 v1.0.41 DB-5 (R29 additive): per card machine, frozen at the close
@@ -134,7 +137,7 @@ export const ZReportSchema = obj({
     )
     .optional(),
   // ⚠️ 05 v1.0.50 S5 (R29 additive): the day's wallet payments marked Not received (shortages on their shifts)
-  not_received: obj({ count: Count, amount_minor: Minor }).optional(),
+  not_received: obj({ count: Count, amount_minor: Minor, marked_by: z.array(z.string()).optional() }).optional(), // ⚠️ 05 v1.0.68 QA11-5 (R29 additive)
 }) satisfies z.ZodType<ReportDocInput>;
 
 export const ZReportIssuedPayload = z

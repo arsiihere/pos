@@ -9,7 +9,7 @@ import { DtText, dt, type DeskKey } from '../i18n';
 import { clockText, majorOf, minorOf } from '../format';
 import type { DayCheck, DiffReason, TodayView } from '../data/manager-types';
 import { checkRows, type CheckRow } from './day-check';
-import { dayLabel, errText, LoadFailed, MgrRoot, printToast, reportLabel } from './parts';
+import { dayLabel, errText, LoadFailed, MgrRoot, printToast, reportLabel, loadFailed } from './parts';
 import { useLiveReload, type ReportProps } from './TodaySoFar';
 import { idName } from '../Rail';
 
@@ -70,7 +70,7 @@ export function DayClose(p: DayCloseProps) {
 
   const load = useCallback(async () => {
     const [c, x] = await Promise.all([data.dayCheck(), data.today()]);
-    setFailed(!c.ok);
+    setFailed(loadFailed(c)); // ⚠️ 05 v1.0.68 QA11-8: between days is no failure
     if (c.ok) {
       setRead(c.data);
       setAsOf(p.now());
@@ -170,7 +170,8 @@ export function DayClose(p: DayCloseProps) {
           <div className="dk-sub__inline">
             {(check.verify_from ?? []).map((c, i) => (
               <span key={`v${i}`} className="dk-x-contents" data-verify-from="">
-                {fill(t('billing.day_close.verify_from'), { day: dayLabel(c.business_date), mode: c.mode_name, name: c.name })}
+                {/* ⚠️ 05 v1.0.68 QA11-8 (R11-8): the DR number when both days share a date ("from DR-0001"), else the day */}
+                {fill(t('billing.day_close.verify_from'), { day: c.z_no !== undefined && today?.business_date === c.business_date ? reportLabel(c.z_no) : dayLabel(c.business_date), mode: c.mode_name, name: c.name })}
                 <Money m={c.amount_minor} />
               </span>
             ))}

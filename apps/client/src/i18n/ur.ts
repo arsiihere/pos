@@ -2454,6 +2454,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   // ---- end 05 v1.0.47 QA1 ----
   // ---- 05 v1.0.50 QA3 manager lane (draft, docs/plans/05-urdu-todo.md) ----
   'desk.card.save': 'محفوظ کریں',
+  'desk.trail.after_close': 'بند ہونے کے بعد',
   'desk.trail.advance_to': '{name} کو',
   'alerts.counted_expected': 'گنا {counted} · ہونا چاہیے {expected}',
   // ---- end 05 v1.0.50 QA3 manager lane ----
@@ -2480,6 +2481,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   // ---- end 05 v1.0.50 S1 ----
   // ---- 05 v1.0.50 S5 – S9 (lane-05/simplify-s5) ----
   'billing.report.after_close': 'بند ہونے کے بعد · {name} · {mode} · نشان لگایا: {by}',
+  'billing.report.marked_by': 'نشان لگایا: {by}', // ⚠️ 05 v1.0.68 QA11-5
   'billing.dayclose.step_requests': 'جواب کی منتظر درخواستیں',
   'billing.dayclose.requests_one': '1 درخواست ابھی جواب کی منتظر ہے — پہلے اس کا جواب دیں',
   'billing.dayclose.requests': '{count} درخواستیں ابھی جواب کی منتظر ہیں — پہلے ان کا جواب دیں',
@@ -2638,6 +2640,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.t.for': '{name} کے لیے',
   'dn.t.for_you': 'آپ کے لیے',
   'dn.t.printed': 'چیک بل پرنٹ',
+  'tables.mark.check_old': 'پرانی رقم — دوبارہ پرنٹ کریں', // ⚠️ 05 v1.0.68 QA11-9
   'dn.t.not_sent': '{n} نہیں گیا',
   'dn.t.reopened': 'دوبارہ کھلا',
   'dn.st.ready': 'کھانا تیار',

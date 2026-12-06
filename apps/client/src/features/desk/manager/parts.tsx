@@ -65,6 +65,16 @@ export function LoadFailed({ onRetry }: { onRetry: () => void }) {
   );
 }
 
+/**
+ * ⚠️ 05 v1.0.68 QA11-8 (R11-8, a regression of R10-6): THE manager screens' "Bills didn't load" test — a read the hub
+ * refused only because no business day is open (between DR-0001 and Day 2: `BUSINESS_DAY_NOT_OPEN`) is no failure: the
+ * screen shows what it has (nothing for today) and reads again when the day starts; Try again never brings it back.
+ */
+export function loadFailed(r: { ok: true } | { ok: false; error: HubError }): boolean {
+  if (r.ok) return false;
+  return !(r.error.kind === 'api' && r.error.code === 'BUSINESS_DAY_NOT_OPEN');
+}
+
 export function errText(e: HubError): string {
   if (e.kind === 'signed_out') return t('billing.shift.signed_out');
   if (e.kind !== 'api') return t('tables.toast.needs_hub');

@@ -8,7 +8,7 @@ import { Chip, Money } from '../parts';
 import { dt } from '../i18n';
 import { money } from '../format';
 import type { ClosedDayRow } from '../data/manager-types';
-import { Back, dayLabel, LoadFailed, MgrRoot, printToast, reportLabel } from './parts';
+import { Back, dayLabel, LoadFailed, MgrRoot, printToast, reportLabel, loadFailed } from './parts';
 import type { ReportProps } from './TodaySoFar';
 
 // 05 v1.0.43 DU-22 (frame ClosedDays, "was Z reports"; gen/frames_mgr.py `closed_days`): one row per closed day —
@@ -27,7 +27,7 @@ export function ClosedDays(p: ReportProps) {
   const load = useCallback(
     async (cursor: string | null) => {
       const r = await data.closedDays(cursor);
-      setFailed(!r.ok);
+      setFailed(loadFailed(r)); // ⚠️ 05 v1.0.68 QA11-8: between days is no failure
       if (!r.ok) return;
       setAsOf(p.now());
       setNext(r.data.next_cursor);

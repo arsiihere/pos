@@ -167,3 +167,14 @@ describe('[05 v1.0.50 QD-13, R3-21] Money trail: the advance row names its recip
     expect(by).toEqual(['Sana· 3', 'Service chargeRs 530', 'Imran· 1', 'AdvancesRs 2,000']);
   });
 });
+
+describe('[05 v1.0.68 QA11 NIT] Money trail By person: a cash drop is "Cash to safe", never the code "drop"', () => {
+  it('Sana’s Rs 7,524 to the safe reads "Cash to safe Rs 7,524" under her name', async () => {
+    const data = createManagerFixture();
+    data.moneyTrail = async () => ok([{ id: 'D1', kind: 'drop', at: NOW, bill_id: null, bill: null, amount_minor: 752_400, reason: '', asked: { name: 'Sana', device: 'Counter 1' }, approved: null }]);
+    data.moneyFlags = async () => ok([]);
+    m.render(<MoneyTrail data={data} online now={() => NOW} utcOffsetMs={PKT} onNavigate={() => undefined} toast={() => undefined} />);
+    await flush(8);
+    expect($$('.dk-side .dk-kv').map((k) => k.textContent)).toEqual(['Sana· 1', 'Cash to safeRs 7,524']);
+  });
+});

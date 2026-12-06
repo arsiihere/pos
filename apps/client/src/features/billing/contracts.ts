@@ -253,6 +253,8 @@ export interface BillView {
   check_printed_at: number | null;
   /** ⚠️ 05 v1.0.50 S9: the last printed check bill (total at the default class, when); null = none; absent = an older hub */
   check_bill?: { total_minor: number; printed_at: number } | null;
+  /** ⚠️ 05 v1.0.68 QA11-9 (R11-9): the printed check bill shows an old amount ("Old amount — print again"); absent = an older hub */
+  check_old?: boolean;
   /** ⚠️ 05 v1.0.61 QA8-9 (R8-9, 03c PQ8-3): the bill's kitchen tickets that did not print, by printer; absent = an older hub */
   not_printed?: Array<{ printer_name: string; order_item_ids: string[] }>;
   buyer: { required: boolean; threshold_minor: number | null; waived: boolean };
