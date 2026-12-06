@@ -61,36 +61,36 @@ describe('[03a v1.2.16 EQ1-6, EQ1-7] fires guard', () => {
     expect(kinds(guardFires(hub.deps.db, engine(), [fire(['N1'])], now())).map(([t]) => t)).toEqual(['FireDispatched']);
   });
 
-  it('EQ1-7: a counter-only station (no KDS, no printer) → the fired line is started and done at once (inferred); with a KDS it is not; no fire → 0 statements', async () => {
+  // ⚠️ 03a v1.2.18 LN-5 (lead ruling 2026-12-07, Option 1; replaces review H-1 and v1.2.16 EQ1-7's "no KDS + no printer"):
+  // a station is a counter ONLY when its config says is_counter: true (01a v2.14). No inference from devices or printers.
+  it('[03a v1.2.18 LN-5] (lead 2026-12-07) only a station marked is_counter: true is done at its fire (inferred Start + Done); no fire → 0 statements', async () => {
     await start();
     const station = engine().lines.N1!.station_id;
-    const out = guardFires(hub.deps.db, engine(), [fire(['K1'])], now());
+    const marked = { stations: [{ station_id: station, is_counter: true }] };
+    const out = guardFires(hub.deps.db, engine(), [fire(['K1'])], now(), marked);
     expect(out.map((d) => d.event_type).filter((t) => t !== 'StockConsumed')).toEqual(['FireDispatched', 'ItemStarted', 'ItemDone']);
     expect(out.find((d) => d.event_type === 'ItemDone')!.payload).toEqual({ order_item_id: 'K1', done_at: now(), source: 'inferred' });
+    // a paired KDS changes nothing: the mark decides
     pairKds(hub, { stationId: station });
-    expect(guardFires(hub.deps.db, engine(), [fire(['K1'])], now()).map((d) => d.event_type)).toEqual(['FireDispatched']);
+    expect(guardFires(hub.deps.db, engine(), [fire(['K1'])], now(), marked).map((d) => d.event_type).filter((t) => t !== 'StockConsumed')).toEqual(['FireDispatched', 'ItemStarted', 'ItemDone']);
     const counter = statementCounter(hub.deps.db);
-    expect(guardFires(hub.deps.db, engine(), [], now())).toEqual([]);
+    expect(guardFires(hub.deps.db, engine(), [], now(), marked)).toEqual([]);
     expect(counter.count).toBe(0);
   });
 
-  it('[03a v1.2.18 LN-5] (QA2 D2-4 / D2-14, lead H-1) a counter station (no paired KDS, only a bill printer) is done at its fire; a kitchen printer keeps it a screenless kitchen station; a revoked KDS counts as none', async () => {
+  it('[03a v1.2.18 LN-5] (lead 2026-12-07) an UNMARKED station is never a counter: no KDS and no printer, only a bill printer, or a kitchen printer — the Pass works it (STAB-3)', async () => {
     await start();
     const station = engine().lines.N1!.station_id;
+    const types = (config?: { stations: Array<{ station_id: string; is_counter?: boolean }> }) =>
+      guardFires(hub.deps.db, engine(), [fire(['K1'])], now(), config).map((d) => d.event_type).filter((t) => t !== 'StockConsumed');
+    expect(types({ stations: [{ station_id: station }] }), 'no KDS, no printer, unmarked').toEqual(['FireDispatched']);
+    expect(types({ stations: [{ station_id: station, is_counter: false }] })).toEqual(['FireDispatched']);
     const hubEvent = (event_type: string, payload: Record<string, unknown>) =>
       append(hub, [{ stream_type: 'hub', stream_id: hub.deps.config.provisioned!.branch_id, event_type, payload }], { actor: null });
-    const doneAtFire = ['FireDispatched', 'ItemStarted', 'ItemDone'];
-    const types = () => guardFires(hub.deps.db, engine(), [fire(['K1'])], now()).map((d) => d.event_type).filter((t) => t !== 'StockConsumed');
-    hubEvent('PrinterSaved', { printer_id: 'PR_KITCHEN', name: 'Handi printer', connection: 'lan', address: '192.168.1.50:9100', paper_width_mm: 80, archived: false });
     hubEvent('PrinterSaved', { printer_id: 'PR_BILL', name: 'Counter printer', connection: 'lan', address: '192.168.1.51:9100', paper_width_mm: 80, archived: false });
     hubEvent('BillRouteSet', { scope: 'default', ref_id: '', printer_id: 'PR_BILL' });
-    hubEvent('StationOutputSet', { station_id: station, mode: 'printer', printer_id: 'PR_KITCHEN', show_taker: true, show_order_id: true });
-    expect(types(), 'a paper-only kitchen station is not a counter').toEqual(['FireDispatched']);
     hubEvent('StationOutputSet', { station_id: station, mode: 'printer', printer_id: 'PR_BILL', show_taker: true, show_order_id: true });
-    expect(types(), "only the counter's bill printer: a counter").toEqual(doneAtFire);
-    const kds = pairKds(hub, { stationId: station });
-    expect(types()).toEqual(['FireDispatched']);
-    hub.deps.db.prepare('UPDATE devices SET revoked_at = ? WHERE device_id = ?').run(now(), kds.deviceId);
-    expect(types()).toEqual(doneAtFire);
+    expect(types({ stations: [{ station_id: station }] }), 'only the bill printer, unmarked').toEqual(['FireDispatched']);
+    expect(types(undefined), 'no branch config at all').toEqual(['FireDispatched']);
   });
 });

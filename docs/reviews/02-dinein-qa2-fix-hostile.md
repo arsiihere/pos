@@ -73,7 +73,7 @@ What is right and should stay as written:
 
 | Finding | Resolution |
 |---|---|
-| H-1 | Fixed: 03a LN-5 counter = no paired KDS **and** only the counter's bill printer; a kitchen-printer station without KDS stays screenless (STAB-3 unchanged). Reading flagged to the desk lead. |
+| H-1 | ~~Fixed: 03a LN-5 counter = no paired KDS **and** only the counter's bill printer~~ **Superseded (lead 2026-12-07, Option 1):** a counter is ONLY a station marked `is_counter: true` (01a v2.14 CS-1); no inference. A kitchen with no screen and no printer is still worked from the Pass. |
 | H-2 | Fixed: LN-5 done-at-fire on every fire path (tick, paid fire, Give me more). |
 | H-3 | Fixed: LN-3 crossing uses the round's one promise `P(o)` = `EngineOrder.promise_ms`. |
 | H-4 | Fixed: LN-7 sets `EngineOrder.promise_ms`; screens read `orders.ready_at_ms`; 02b DN-B40. |

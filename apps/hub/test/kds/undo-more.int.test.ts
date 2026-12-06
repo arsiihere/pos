@@ -11,7 +11,7 @@ import { provideKds } from '../../src/kds/contracts';
 import { giveMeMoreCommand } from '../../src/kds/commands/give-me-more';
 import { undoDoneCommand } from '../../src/kds/commands/undo-done';
 import { firesTick } from '../../src/engine-host/fires-tick';
-import { swapBranchConfig } from '../../src/sync/branch-config-holder';
+import { currentConfigEntry, swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { statementCounter } from '../helpers/statement-counter';
 import { createTestHub, openSession, pairDevice, seedDirectory, type TestHub } from '../helpers/test-hub';
 import { COOK, FX, append, appendOrder, cookDirectory, fireLines, fixtureMenu, openDay, pairKds, signInCook } from './fixtures';
@@ -46,6 +46,12 @@ function menu(): BranchConfig {
   };
 }
 
+
+/** ⚠️ 01a v2.14 CS-1 / 03a v1.2.18 LN-5 (lead 2026-12-07): mark one station of the applied config `is_counter: true` */
+function markCounter(station_id: string): void {
+  const e = currentConfigEntry()!;
+  swapBranchConfig({ ...e, config: { ...e.config, stations: e.config.stations.map((s) => (s.station_id === station_id ? { ...s, is_counter: true } : s)) } });
+}
 let hub: TestHub;
 let counter: ReturnType<typeof statementCounter>;
 let lastStatements = -1;
@@ -393,8 +399,9 @@ describe('[03b §6.4] GiveMeMore', () => {
     expect(engine().lines.W1!.stage).toBe('cooking');
   });
 
-  it('[03a v1.2.18 LN-5] (lead H-2) Give me more at a counter station (no KDS, no kitchen printer): the pulled line is started and done in the same commit', async () => {
+  it('[03a v1.2.18 LN-5] (lead H-2) Give me more at a counter station (marked `is_counter: true`): the pulled line is started and done in the same commit', async () => {
     const pass = await cook();
+    markCounter(ST);
     waitingLine('W1', 'I_ST');
     intoPullWindow(['W1']);
     const now = hub.clock.branchNow();

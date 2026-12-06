@@ -1,6 +1,7 @@
 import { stockEffects, type EngineState } from '@pos/engine';
 import type { EventDraft } from '@pos/events';
 import type Database from 'better-sqlite3';
+import { branchConfig } from '../sync/branch-config-holder.js';
 
 // ⚠️ 03a v1.2.16 EQ1-6 (D1-1 guard), EQ1-7 (D1-19): the fires tick's last step over its own drafts, before they are
 // written. One statement, only when the pass fires a line:
@@ -9,11 +10,9 @@ import type Database from 'better-sqlite3';
 //   (one per order), so a unit of a served line or of a cleaned table never fires or prints again.
 // - EQ1-7: a fired line of a counter-only station is started and done at once (`source: 'inferred'`): the counter
 //   hands it over.
-//   ⚠️ 03a v1.2.18 LN-5 (QA2 D2-4 / D2-14; lead H-1 / H-20): a COUNTER station has no paired, unrevoked KDS device AND
-//   every printer output of it (mode both / printer, printer not archived) goes to a bill printer (a `bill_routes`
-//   row): no printer, or only the counter's own bill printer, which still prints its ticket. A station with a kitchen
-//   printer (not in `bill_routes`) and no KDS stays a screenless kitchen station (the Pass keeps its Start / Done).
-//   Was: no device AND no printer output at all.
+//   ⚠️ 03a v1.2.18 LN-5 (QA2 D2-4 / D2-14; lead ruling 2026-12-07, Option 1 — replaces review H-1): a COUNTER station is
+//   one whose config says `is_counter: true` (01a v2.14). Nothing else: a station with no KDS and no printer stays a
+//   kitchen station worked from the Pass (03b §3.4, STAB-3). Was (v1.2.16 EQ1-7): no paired KDS and no printer output.
 //   ⚠️ 03a v1.2.18 LN-5 (lead H-2): run on EVERY fire a commit writes — the fires tick, the paid fire (billing/unsent.ts
 //   firePaidStep) and Give me more (kds/commands/give-me-more.ts).
 
@@ -21,10 +20,7 @@ const GUARD_SQL = `SELECT l.order_item_id AS id, l.order_id,
     (l.part_of IS NOT NULL AND EXISTS (SELECT 1 FROM order_lines g WHERE g.part_of = l.part_of AND g.served_at IS NOT NULL)) AS group_served,
     EXISTS (SELECT 1 FROM seating_orders so JOIN seatings s ON s.seating_id = so.seating_id
              WHERE so.order_id = l.order_id AND s.state = 'CLOSED' AND COALESCE(s.close_reason, '') <> 'merged') AS closed,
-    (NOT EXISTS (SELECT 1 FROM devices d WHERE d.station_id = json_extract(j.value, '$.station') AND d.revoked_at IS NULL)
-     AND NOT EXISTS (SELECT 1 FROM station_outputs o JOIN printers p ON p.printer_id = o.printer_id
-                      WHERE o.station_id = json_extract(j.value, '$.station') AND o.mode IN ('both', 'printer') AND p.archived_at IS NULL
-                        AND NOT EXISTS (SELECT 1 FROM bill_routes b WHERE b.printer_id = p.printer_id))) AS counter_only
+    json_extract(j.value, '$.station') AS station_id
   FROM json_each(?) j JOIN order_lines l ON l.order_item_id = json_extract(j.value, '$.id')`;
 
 interface GuardRow {
@@ -32,12 +28,17 @@ interface GuardRow {
   order_id: string;
   group_served: number;
   closed: number;
-  counter_only: number;
+  station_id: string;
 }
 
 type FirePayload = { station_id: string; order_item_ids: string[] } & Record<string, unknown>;
 
-export function guardFires(db: Database.Database, state: EngineState, drafts: EventDraft[], now: number): EventDraft[] {
+/** the station config the guard reads: only `is_counter` (01a v2.14) */
+export interface CounterConfig {
+  stations: ReadonlyArray<{ station_id: string; is_counter?: boolean }>;
+}
+
+export function guardFires(db: Database.Database, state: EngineState, drafts: EventDraft[], now: number, config: CounterConfig | null | undefined = branchConfig()): EventDraft[] {
   const fires = drafts.filter((d) => d.event_type === 'FireDispatched');
   if (fires.length === 0) return drafts;
   const asked = fires.flatMap((d) => {
@@ -45,11 +46,12 @@ export function guardFires(db: Database.Database, state: EngineState, drafts: Ev
     return p.order_item_ids.map((id) => ({ id, station: p.station_id }));
   });
   const rows = db.prepare(GUARD_SQL).all(JSON.stringify(asked)) as GuardRow[];
+  const counterStations = new Set((config?.stations ?? []).filter((s) => s.is_counter === true).map((s) => s.station_id));
   const blocked = new Map<string, string>(); // id → order_id
   const counter = new Set<string>();
   for (const r of rows) {
     if (r.group_served === 1 || r.closed === 1) blocked.set(r.id, r.order_id);
-    else if (r.counter_only === 1) counter.add(r.id);
+    else if (counterStations.has(r.station_id)) counter.add(r.id);
   }
   if (blocked.size === 0 && counter.size === 0) return drafts;
   const stampOf = (d: EventDraft) => ({ occurred_at: d.occurred_at, actor_id: d.actor_id, device_id: d.device_id });
