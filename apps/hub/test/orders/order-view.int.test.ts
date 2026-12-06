@@ -314,7 +314,7 @@ describe('[02b #52] order-view carries order_type and the current seating_id (§
     const res = await hub.app.inject({ method: 'GET', url: '/queries/seating-orders?seating_id=S_T2', headers: { authorization: `Bearer ${who.token}`, 'x-session-token': who.sessionToken } });
     const seated = (res.json() as { data: { orders: SeatingOrder[] } }).data.orders[0]!;
     expect(Object.keys(seated).sort()).toEqual(
-      ['billed', 'billed_at', 'cancelled', 'follow_up', 'has_phone', 'held', 'lines', 'order_id', 'order_note', 'placed_at', 'placed_by', 'promise_ms'].sort(), // ⚠️ 02b v1.0.38 S6b: + held
+      ['billed', 'billed_at', 'cancelled', 'follow_up', 'has_phone', 'held', 'lines', 'order_id', 'order_note', 'placed_at', 'placed_by', 'promise_ms', 'in_flight'].sort(), // ⚠️ 02b v1.0.38 S6b: + held; ⚠️ 02b v1.0.45 DN-B41: + in_flight
     );
   });
 });
