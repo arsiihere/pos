@@ -2821,6 +2821,7 @@ export const en = {
   'print.no_tickets': 'This order has no tickets',
   // alert kinds (03b-N01–N03, 03c-N01). Q-57: no "{waiting} waiting" part. Q-53: printer_problem Dismiss keys,
   // "Dismissed" without a name, "Stays until day close"; CHANGES §5 alert.dismiss / alert.dismissed are void.
+  'alert.ready_to_serve.dishes': '{identifier} · {n} dishes', // ⚠️ 01d v1.3.25 DN-16a (DN-G26): the toast / inbox title
   'alert.ready_to_serve.card': 'Ready to serve · {identifier} · {point}',
   'alert.ready_to_serve.lock': 'Ready to serve · {table} · {point}',
   'alert.served_card.card': "Food handed to you · {identifier} — tap Served when it's on the table",
@@ -5063,6 +5064,22 @@ export const en = {
   'dn.t.for_you': 'for you',
   'dn.t.printed': 'Check bill printed',
   'dn.t.reopened': 'Reopened',
+  'dn.st.ready': 'Food ready',
+  'dn.st.food': 'Paid · food coming',
+  'dn.t.ready_n': 'Ready · {n}',
+  'dn.t.items': '{n} items',
+  'dn.t.food': 'Food',
+  'dn.t.naan_wait': 'Naan waiting',
+  'dn.ny.ready': 'Food ready · {n} dishes',
+  'dn.ny.ready_sub': 'At the pass',
+  'dn.ny.late_due': 'Food was due {t}',
+  'dn.ny.naan': 'Naan waiting for you',
+  'dn.ny.naan_sub': 'Karahi lands {t} · send naan now?',
+  'dn.ny.food': 'Paid · food coming · {n} items',
+  'dn.ny.void_wait': 'Void waiting · {name}',
+  'dn.ny.comp_wait': 'Comp waiting · {name}',
+  'dn.ny.discount_wait': 'Discount waiting · {name}',
+  'dn.ny.approve_own': 'Answered on the manager’s own phone',
   'dn.z.count': '{n} tables · {f} free',
   'dn.ny.title': 'Needs you',
   'dn.ny.floor': 'Floor now',
@@ -5206,6 +5223,8 @@ export const en = {
   // ⚠️ 01d v1.3.25 DN-16 (desk lead D4; frames WaiterReady, WaiterEmpty; strings-table.md ph.*): the waiter phone's
   // Food ready. New keys (no frame text): ph.dishes (no holder), ph.yours / ph.theirs (ph.r1's {who}), ph.at_pass,
   // ph.list_sep, ph.already, ph.weigh_first. "Needs the hub" is tables.toast.needs_hub.
+  'ph.sub': '{name} · {floors}', // ⚠️ GAPS DN-G30: the line under Food ready
+  'ph.floor_sep': ' + ',
   'ph.title': 'Food ready',
   'ph.empty_t': 'Nothing at the pass',
   'ph.empty_p': 'When food is ready for your floors it rings here with the table number.',

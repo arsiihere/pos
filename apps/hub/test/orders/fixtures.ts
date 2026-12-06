@@ -217,6 +217,8 @@ export interface FixtureOrder {
   adds_to_order_id?: string;
   /** 02b v1.0.25 §3.2 (R4): OrderPlaced.pickup_at_ms of a takeaway; default null (03b v1.0.16 K-3 / D8 tests) */
   pickup_at_ms?: number | null;
+  /** 02b S6b-1: a held round — OrderHeld right after OrderPlaced (as SubmitOrder { hold: true }); never planned */
+  held?: boolean;
 }
 
 /**
@@ -266,6 +268,7 @@ export function appendOrder(hub: TestHub, o: FixtureOrder): { order_id: string; 
     const zoneIds = zoneLines.map((z) => z.order_item_id);
     return tx.append([
       on('OrderPlaced', placed),
+      ...(o.held === true ? [on('OrderHeld', { order_id })] : []),
       ...proposedLines.map((l) => on('ItemAdded', added.find((a) => a.order_item_id === l.order_item_id)!)),
       ...zoneLines.map((z) => on('ItemAdded', z)),
       ...reserved.drafts.map((r) => draft(r.stream_type, r.stream_id, r.event_type, r.payload, now, actor)),

@@ -146,13 +146,10 @@ afterEach(() => {
 const dn = (c: Element) => [...c.querySelectorAll('.dn-map .dn-t__code')].map((e) => e.textContent);
 const tileOf = (c: Element, code: string) => [...c.querySelectorAll<HTMLElement>('.dn-t')].find((e) => e.querySelector('.dn-t__code')?.textContent === code);
 const rowsOf = (c: Element) => [...c.querySelectorAll('.dn-nyr')].map((e) => `${e.querySelector('.dn-code')?.textContent}|${e.querySelector('b')?.textContent}|${e.querySelector('small')?.textContent ?? ''}`);
-const LATE_F5: MapAlertRow = {
-  alert_id: 'A1',
-  kind: 'slip_warning',
-  state: 'open',
-  raised_at: NOW - 60_000,
-  lock: { kind_label_key: 'alert.slip_warning.lock', table_code: 'F5', point_code: null, requester_name: null },
-  card: { kind_label_key: 'alert.slip_warning.card', table_code: 'F5', point_code: null, requester_name: null, device_name: null, details: { minutes_late: 6 } },
+// ⚠️ 02a v1.1.14 DN-G3 (U1b): late comes from the hub's `late_min` on the tile (Q-17's slip rows replaced)
+const LATE_MAP: TableMapBody = {
+  ...MAP,
+  floors: MAP.floors.map((f) => ({ ...f, zones: f.zones.map((z) => ({ ...z, tables: z.tables.map((x) => (x.table_id === 'F4' ? { ...x, late_min: 6 } : x)) })) })),
 };
 
 // ⚠️ 02a-DINE (lane U1a; frames Floor*, FloorRush*, FloorEmpty*, FloorOffline*, FloorKiosk): the Dine in floor on a
@@ -235,8 +232,8 @@ describe('[02a-DINE U1a] the Dine in floor (tablet, kiosk)', () => {
     expect(tileOf(c, 'T7 + T1')?.getAttribute('data-table')).toBe('T7');
   });
 
-  it('[02a Q-17] late from my own open slip_warning rows: red tile "Late 6 min"; Needs you sorted late → bill → ordering', () => {
-    const c = show(setup(), { alertRows: [LATE_F5] });
+  it('[02a v1.1.14 DN-G3] late from the tile\'s late_min (Q-17 replaced): red tile "Late 6 min"; Needs you sorted late → bill → ordering', () => {
+    const c = show(setup({ map: LATE_MAP }));
     const f4 = tileOf(c, 'F4 + F5');
     expect(f4?.className).toContain('dn-t--late');
     expect(f4?.querySelector('.dn-t__st')?.textContent).toBe('Late');
@@ -366,7 +363,7 @@ describe('[02a-DINE U1a] the Dine in floor (tablet, kiosk)', () => {
     expect(empty.textContent).toContain('No tables yet');
     expect(empty.textContent).toContain('Ask the owner to add floors and tables.');
     m.unmount();
-    const off = show(setup({ online: false, pending: { F6: 2 } }), { alertRows: [LATE_F5] });
+    const off = show(setup({ online: false, pending: { F6: 2 }, map: LATE_MAP }));
     expect(off.querySelector('.dn-bannerrow')?.textContent).toMatch(/^Hub offline — orders wait here and go when it’s back\. Floor as of \d+:\d\d [AP]M\.$/);
     expect(off.querySelector('.dn-map')?.classList.contains('is-stale')).toBe(true);
     expect(off.querySelector('.dn-nyr small')?.textContent).toMatch(/^as of \d+:\d\d [AP]M — may have changed$/);
@@ -383,7 +380,7 @@ describe('[02a-DINE U1a] the Dine in floor (tablet, kiosk)', () => {
   });
 
   it('[02a-DINE portrait] Needs you as a strip (two rows + n), the legend over the map, Mine / Everyone + Held + the primary in a bottom bar', () => {
-    const c = show(setup({ portrait: true, screens: ['dine_in'] }), { alertRows: [LATE_F5] });
+    const c = show(setup({ portrait: true, screens: ['dine_in'], map: LATE_MAP }));
     expect(c.querySelector('main')?.className).toContain('dn-floor--p');
     expect(c.querySelectorAll('.dn-nys .dn-nyr')).toHaveLength(2);
     expect(c.querySelector('.dn-nys__more')?.textContent).toBe('+1');
@@ -432,7 +429,7 @@ describe('[02a §8 Table map] the phone view', () => {
   });
 
   it('[02a §8 Table map] phone: Mine = tables I hold or am assigned; late and waiting flags on the tiles', () => {
-    const ph = show(setup({ phone: true, pending: { F6: 1 } }), { alertRows: [LATE_F5] });
+    const ph = show(setup({ phone: true, pending: { F6: 1 }, map: LATE_MAP }));
     const tt = (n: string) => [...ph.querySelectorAll('.tt')].find((e) => e.querySelector('.tt__n')?.textContent === n);
     expect(tt('F4 + F5')?.querySelector('.fl')?.textContent).toBe('6 min late');
     expect(tt('F6')?.querySelector('.fl--q')?.textContent).toBe('Waiting to send');
