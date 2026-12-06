@@ -1,5 +1,5 @@
 ```
-DINE-IN QA SHEET — QA Desi Restaurant (DEMO DATA, DEMO PINS ONLY)   scenario: dinein, seeded 16:50:52
+DINE-IN QA SHEET — QA Desi Restaurant (DEMO DATA, DEMO PINS ONLY)   scenario: dinein, seeded 17:23:50
 Commands: qa-local/qa.sh dinein (RESET + re-seed)  ·  qa-local/qa.sh restart (hub stop + start, NO reset)  ·  qa-local/qa.sh stop
           qa-local/qa.sh prompt-dinein (this sheet, localhost URLs)  ·  qa-local/qa.sh sheet (this sheet, LAN URLs)  ·  qa-local/dump-slips.sh
 
