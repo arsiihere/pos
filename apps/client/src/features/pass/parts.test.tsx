@@ -164,7 +164,8 @@ describe('[03b v1.0.11 §3.4] Pass split-line parts (STAB-5)', () => {
     expect(s.sent).toHaveLength(3);
   });
 
-  it('[03b #88] the Ready pick sheet: a stepper per grouped row ("3 of 3" done, "0 of 2" cooking); one cooking part warns; confirm sends the ids', async () => {
+  // ⚠️ 03b v1.0.26 KQ2-2 (QA2 D2-4): a cooking grouped row is greyed with no stepper (never pickable), no warning
+  it('[03b #88, KQ2-2] the Ready pick sheet: a stepper per done grouped row ("3 of 3"); a cooking grouped row greyed, never pickable; confirm sends the done ids', async () => {
     const s = shellWith({ MarkReadyToServe: [ok({ alert_id: 'A1' })] });
     s.raw({ type: 'catch_up', as_of_seq: 1, state: { point_view: order([line('N', 'done'), line('N-p2', 'done'), line('N-p3', 'done'), karahi('K', 'cooking'), karahi('K-p2', 'cooking')]) } });
     show(s.shell);
@@ -173,17 +174,15 @@ describe('[03b v1.0.11 §3.4] Pass split-line parts (STAB-5)', () => {
     const counts = () => [...dialog().querySelectorAll('.rdpick__row')].map((r) => [r.querySelector('.rdpick__t')?.textContent, r.querySelector('output')?.textContent]);
     expect(counts()).toEqual([
       ['3 xNaan', '3 of 3'],
-      ['2 xKarahi', '0 of 2'],
+      ['2 xKarahi', undefined],
     ]);
+    const karahiRow = dialog().querySelectorAll<HTMLElement>('.rdpick__row')[1]!;
+    expect(karahiRow.classList.contains('rdpick__row--off')).toBe(true);
+    expect(karahiRow.querySelector<HTMLInputElement>('input')!.disabled).toBe(true);
     expect(dialog().querySelector('.msg.c-warn')).toBeNull();
-    const more = dialog().querySelectorAll<HTMLButtonElement>('.rdpick__row')[1]!.querySelector<HTMLButtonElement>('button[aria-label="One more"]')!;
-    m.click(more);
+    m.click(m.button('Ready to serve (3)', dialog()));
     await flush();
-    expect(counts()[1]).toEqual(['2 xKarahi', '1 of 2']);
-    expect(dialog().querySelector('.msg.c-warn')?.textContent).toContain('Karahi');
-    m.click(m.button('Ready to serve (4)', dialog()));
-    await flush();
-    expect(s.sent).toEqual([expect.objectContaining({ type: 'MarkReadyToServe', payload: { order_id: 'O1', point_id: 'PT', order_item_ids: ['N', 'N-p2', 'N-p3', 'K'] } })]);
+    expect(s.sent).toEqual([expect.objectContaining({ type: 'MarkReadyToServe', payload: { order_id: 'O1', point_id: 'PT', order_item_ids: ['N', 'N-p2', 'N-p3'] } })]);
   });
 
   it('[03b #88] the hand-over sheet lists the done parts grouped: "3 x Naan"', async () => {

@@ -467,10 +467,13 @@ export function PassScreen() {
               // ⚠️ 03b v1.0.19 §8: never on a takeaway / parking bag already marked ready (`sent`): its primary is Handed to
               // customer, which serves every live line; a dine-in card keeps Ready to serve for lines finished later (v1.0.10)
               const bagging = canRun && bagOk && pending.length > 0 && state !== 'none' && !(counter && state === 'sent');
+              // ⚠️ 03b v1.0.26 KQ2-2 (QA2 D2-4): the primary stays, but it acts only while a pending line is done (the hub
+              // hands over what is done; nothing done is refused)
+              const anyDone = pending.some((p) => p.lines.some((l) => l.stage === 'done'));
               if (bagging) {
                 const b = busy.has(key);
                 buttons.push(
-                  <button key="ready" type="button" className={b ? 'btn btn--ready busy' : 'btn btn--ready'} aria-busy={b} disabled={!up} onClick={() => tapReady(bag)}>
+                  <button key="ready" type="button" className={b ? 'btn btn--ready busy' : 'btn btn--ready'} aria-busy={b} disabled={!up || !anyDone} onClick={() => tapReady(bag)}>
                     {counter ? (
                       <BagIcon />
                     ) : (

@@ -2785,7 +2785,6 @@ export const en = {
   // 03b v1.0.10 §3.4 (STAB-2): the Ready pick sheet
   'pass.ready_pick_title': 'What is ready?',
   'pass.ready_pick_sub': 'Ticked items go to the waiter as ready.',
-  'pass.ready_pick_warn': 'Not cooked yet: {items}. Marking them ready also marks them Done on the kitchen screen.',
   'pass.ready_pick_confirm': 'Ready to serve ({n})',
   'pass.ready_pick_of': '{n} of {total}',
   'pass.ready_at': 'Ready · {time} · {name}',
