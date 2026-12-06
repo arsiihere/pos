@@ -9,13 +9,15 @@ export interface StationPlan {
   capacity: number;
   freshness_min?: number;
   programs?: [string, number][];
+  /** 01a v2.15 CS-2: "Ready at once: no cooking" — its items are done when the order is sent (03a LN-5); slot only */
+  is_counter?: boolean;
 }
 export const STATIONS: StationPlan[] = [
   { name: 'Karahi', type: 'slot', capacity: 4 },
   { name: 'BBQ', type: 'slot', capacity: 6 },
   { name: 'Tandoor', type: 'batch', capacity: 12, freshness_min: 10, programs: [['Naan', 3], ['Roghni Naan', 4], ['Kulcha', 4]] },
   { name: 'Handi', type: 'slot', capacity: 4 },
-  { name: 'Counter', type: 'slot', capacity: 20 },
+  { name: 'Counter', type: 'slot', capacity: 20, is_counter: true },
 ];
 
 export const CATEGORIES = ['Breakfast', 'Karahi', 'BBQ', 'Handi & Daal', 'Tandoor', 'Sides', 'Drinks', 'Desserts'];

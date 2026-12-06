@@ -173,7 +173,8 @@ async function setupDine(): Promise<void> {
     });
   }
 
-  // the Drinks station, the dine-in items, the modifier groups
+  // the Drinks station (made to order on its own KDS: a kitchen station, NOT is_counter — 01a v2.15), the dine-in
+  // items, the modifier groups
   const stations = { ...st.stations };
   const { station } = await c.call<{ station: { station_id: string } }>('POST', `${b}/stations`, { name: 'Drinks', station_type: 'slot', capacity: 6 });
   stations['Drinks'] = station.station_id;

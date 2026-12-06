@@ -76,6 +76,7 @@ async function seedCloud(): Promise<void> {
       station_type: s.type,
       capacity: s.capacity,
       ...(s.freshness_min !== undefined ? { freshness_window_ms: s.freshness_min * MIN } : {}),
+      ...(s.is_counter === true ? { is_counter: true } : {}),
     });
     stations[s.name] = station.station_id;
     for (const [name, minutes] of s.programs ?? []) {
