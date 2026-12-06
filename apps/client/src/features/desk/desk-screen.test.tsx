@@ -284,10 +284,33 @@ describe('[05 v1.0.43 DU-27] empty · rush · offline · error states', () => {
   it('rush: dense rows and "{n} more" (DeskRush)', async () => {
     await desk('rush');
     expect($('.dk-list--dense')).not.toBeNull();
-    expect($$('.dk-row').length).toBe(13);
+    // ⚠️ 05 v1.0.68 QA7-2: 13 asked rows, then the not-asked ones (T3) — every open bill is on the rail
+    expect($$('.dk-row:not(.dk-row--quiet)').length).toBe(13);
+    expect(rowIds()).toContain('T3');
     expect($('.tk-sec__end')!.textContent).toContain('more');
     m.click($('.tk-sec__end')!.closest('button'));
-    expect($$('.dk-row').length).toBeGreaterThan(13);
+    expect($$('.dk-row:not(.dk-row--quiet)').length).toBeGreaterThan(13);
+  });
+
+  it('⚠️ 05 v1.0.68 QA7-2: clear search → full list (the not-asked bill found by the search stays on the rail)', async () => {
+    await desk('rush');
+    const before = rowIds();
+    expect(before).toContain('T3');
+    await press('3');
+    expect(rowIds()).toContain('T3');
+    // cleared by emptying the field (the e2e's fill(''))
+    const q = $('[data-q]') as HTMLInputElement;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(q, '');
+      q.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await flush(6);
+    expect(rowIds()).toEqual(before);
+    // and by Esc
+    await press('3');
+    await press('Escape');
+    expect(($('[data-q]') as HTMLInputElement).value).toBe('');
+    expect(rowIds()).toEqual(before);
   });
 
   it('offline: banner, list as of, money actions off (DeskOffline)', async () => {

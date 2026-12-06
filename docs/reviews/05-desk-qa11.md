@@ -113,6 +113,7 @@ Golden day first (UI-driven, `GD_FAIL_FIRST=1` marks each QA11 step `test.fail` 
 |---|---|---|---|
 | R11-6 | fixed — Brought / Carried forward = count + money of the carried bills (same list) | 10 (DR-0001 "Carried forward (2 bills)"), 11 (DR-0002 "Brought forward (2 bills)" / "Carried forward (1 bill)") | `report.test.ts`, `docs.test.ts`, `ReportsScreen.test.tsx`, `reports.int.test.ts` |
 | R11-1 | fixed — Enter opens only an exact bill no. / token / table / plate; the jump keeps the search text; a key stops a pending jump | 15e | `model-qa6.test.ts`, `desk-flows.test.tsx` |
+| QA7-2 flake (lead, with R11-1) | fixed in the product — in a rush the rail never listed "not asked" bills (a pay-later token whose food is not ready), so the row found by the search vanished once the search was cleared; with the search empty every open bill is on the rail | — (05-qa7-screens QA7-2) | `desk-screen.test.tsx` "clear search → full list" |
 | R11-2 | fixed — "Token N · Not printed · Kitchen printer", then "Token N · Printed" (03c PQ11-1) | 20 | `print/follow.test.ts` |
 | R11-9 | fixed — "Old amount — print again" on the desk and the tablet tile; printing again clears it | 19 | golden day |
 | R11-7 | fixed — PAID ticket READY BY = fire time (03c PQ11-2) | — (hub render) | `render.int.test.ts` "PQ11-2" |
