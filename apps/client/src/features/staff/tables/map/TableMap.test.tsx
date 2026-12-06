@@ -285,11 +285,12 @@ describe('[02a-DINE U1a] the Dine in floor (tablet, kiosk)', () => {
     expect(dn(c)).toEqual(['F1', 'F4 + F5', 'F6', 'F7', 'F9', 'X1']);
     m.click(m.button('Everyone'));
     const legend = [...c.querySelectorAll('.dn-lgd button')];
-    expect(legend.map((b) => b.textContent)).toEqual(['Free 4', 'Seated 1', 'Cooking 1', 'Eating 0', 'Bill asked 1', 'To clean 1']);
-    m.click(legend[4]);
+    // ⚠️ 02a v1.1.17 DN-42 (QA2 D2-36): Late and Ready are legend chips too
+    expect(legend.map((b) => b.textContent)).toEqual(['Free 4', 'Seated 1', 'Cooking 1', 'Late 0', 'Food ready 0', 'Eating 0', 'Bill asked 1', 'To clean 1']);
+    m.click(legend[6]);
     expect(dn(c)).toEqual(['F6']);
-    expect(legend[4]?.getAttribute('aria-pressed')).toBe('true');
-    m.click(legend[4]);
+    expect(legend[6]?.getAttribute('aria-pressed')).toBe('true');
+    m.click(legend[6]);
     expect(dn(c)).toHaveLength(9);
     m.click(m.button('Dense tiles'));
     expect(c.querySelector('.dn-tiles--dense')).not.toBeNull();
@@ -399,7 +400,7 @@ describe('[02a-DINE U1a] the Dine in floor (tablet, kiosk)', () => {
     const s = setup();
     const c = show(s);
     const legend = () => [...c.querySelectorAll<HTMLElement>('.dn-lgd button')];
-    m.click(legend()[4]);
+    m.click(legend()[6]); // Bill asked (⚠️ 02a v1.1.17 DN-42: after Late and Ready)
     const mapEl = c.querySelector<HTMLElement>('.dn-map');
     if (mapEl !== null) mapEl.scrollTop = 120;
     const rotate = (portrait: boolean) =>
@@ -421,6 +422,32 @@ describe('[02a-DINE U1a] the Dine in floor (tablet, kiosk)', () => {
 
 // ⚠️ 02a v1.1.17 DN-41 (QA2 D2-31): Mine = my tables + the free tables on my floors; the header counts the tables I
 // hold; Seat a table offers my floors. "My floors" = floors with a table I hold or am assigned; none → every floor.
+// ⚠️ 02a v1.1.17 DN-42 (QA2 D2-36): the legend has Late and Ready; each tile is counted once, by its face (late, ready,
+// then its state word), so the chips add up to the tiles; a chip keeps those tiles on the floor
+describe('[02a v1.1.17 DN-42] the floor legend', () => {
+  it('[02a v1.1.17 DN-42] a late cooking table counts as Late, a table with food at the pass as Food ready — never Cooking too; the chips add up', () => {
+    const map: TableMapBody = {
+      ...MAP,
+      floors: MAP.floors.map((f) => ({
+        ...f,
+        zones: f.zones.map((z) => ({ ...z, tables: z.tables.map((x) => (x.table_id === 'F4' ? { ...x, late_min: 6 } : x.table_id === 'F6' ? { ...x, ready_units: 2 } : x)) })),
+      })),
+    };
+    const c = show(setup({ map }));
+    m.click(m.button('Everyone'));
+    const legend = [...c.querySelectorAll<HTMLElement>('.dn-lgd button')];
+    expect(legend.map((b) => b.textContent)).toEqual(['Free 4', 'Seated 1', 'Cooking 0', 'Late 1', 'Food ready 1', 'Eating 0', 'Bill asked 0', 'To clean 1']);
+    const total = legend.reduce((n, b) => n + Number(b.querySelector('b')?.textContent), 0);
+    expect(total).toBe(8); // every tile on the floors, once (the archived group is not counted)
+    expect(legend[3]?.className).toContain('s-late');
+    expect(legend[4]?.className).toContain('s-ready');
+    m.click(legend[3]!);
+    expect(dn(c)).toEqual(['F4 + F5']);
+    m.click(legend[4]!);
+    expect(dn(c)).toEqual(['F6']);
+  });
+});
+
 describe('[02a v1.1.17 DN-41] my floors', () => {
   it('[02a v1.1.17 DN-41] a waiter with no table anywhere: Mine and Seat a table cover every floor; "your 0 tables"', () => {
     const s = setup({ screens: ['dine_in'], me: { staff_id: 'ST-NEW', name: 'Nadia' } });

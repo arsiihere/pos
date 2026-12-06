@@ -59,9 +59,26 @@ export function zoneAssignee(tiles: readonly MapTile[]): MapPerson | null {
   return tiles.every((t) => t.assignee?.staff_id === first.staff_id) ? first : null;
 }
 
-export function stateCounts(tiles: readonly MapTile[]): Record<TableState, number> {
-  const counts: Record<TableState, number> = { FREE: 0, SEATED: 0, ORDERED: 0, FOOD_ON_TABLE: 0, BILL_REQUESTED: 0, NEEDS_CLEANING: 0 };
-  for (const t of tiles) counts[t.state] += 1;
+/** ⚠️ 02a v1.1.17 DN-42 (QA2 D2-36): a legend chip — the six hub states plus Late and Ready */
+export type LegendKey = TableState | 'LATE' | 'READY';
+
+/**
+ * ⚠️ 02a v1.1.17 DN-42 (QA2 D2-36): the one legend chip a tile counts under — by its face (FloorTile `tileFace`): late,
+ * then ready, then its state word (Bill asked by its ask, never on a table to clean; "Eating · Held" as Eating).
+ */
+export function legendKey(tile: MapTile): LegendKey {
+  if (tile.state === 'FREE') return 'FREE';
+  if ((tile.late_min ?? null) !== null) return 'LATE';
+  if ((tile.ready_units ?? tile.ready_lines ?? 0) > 0) return 'READY';
+  if (tile.food_pending === true) return tile.state;
+  if (tile.state !== 'NEEDS_CLEANING' && (tile.state === 'BILL_REQUESTED' || tile.bill_requested_at !== null)) return 'BILL_REQUESTED';
+  if (tile.state === 'ORDERED' && tile.held_only === true) return 'FOOD_ON_TABLE';
+  return tile.state;
+}
+
+export function stateCounts(tiles: readonly MapTile[]): Record<LegendKey, number> {
+  const counts: Record<LegendKey, number> = { FREE: 0, SEATED: 0, ORDERED: 0, LATE: 0, READY: 0, FOOD_ON_TABLE: 0, BILL_REQUESTED: 0, NEEDS_CLEANING: 0 };
+  for (const t of tiles) counts[legendKey(t)] += 1;
   return counts;
 }
 
@@ -304,7 +321,7 @@ export function withFloor(href: string, floor_id: string | null): string {
 // ------------------------------------------------------------------------------------------- 02a-DINE floor
 
 /** ⚠️ 02a-DINE (lane U1a): the legend's state filter (null = every state). */
-export type StateFilter = TableState | null;
+export type StateFilter = LegendKey | null;
 
 /** A floor heading's section: the floor name, the zone name when there is one (never "No zone", DN-1 / G17). */
 export interface FloorSection {
@@ -369,7 +386,7 @@ export function floorSections(map: TableMapBody | null, o: { floor_id: string | 
       (t) =>
         one.has(t.table_id) &&
         (o.filter !== 'mine' || mineOrFree(t, o.staffId, mineFloors === null || (floor_id !== null && mineFloors.has(floor_id)))) &&
-        (o.state === null || t.state === o.state),
+        (o.state === null || legendKey(t) === o.state),
     );
   const out: FloorSection[] = [];
   const archived: MapTile[] = [];

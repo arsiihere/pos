@@ -139,6 +139,9 @@
 .dn-lgd .s-eating { --c: var(--st-eating); }
 .dn-lgd .s-bill { --c: var(--st-bill); }
 .dn-lgd .s-clean { --c: var(--st-clean); }
+/* ⚠️ 02a v1.1.17 DN-42 (QA2 D2-36): the Late and Ready chips take the tiles' late / ready colours */
+.dn-lgd .s-late { --c: var(--danger-fill); }
+.dn-lgd .s-ready { --c: var(--ok-fill); }
 /* owner ruling 2 (U1a report): portrait legend = one line, never wraps, 56 px tall in all, scrolls sideways inside
    the row; its height is fixed, so the tiles under it never move */
 .dn-floor--p .dn-lgd { box-sizing: border-box; height: 56px; max-height: 56px; border-top: 0; border-bottom: 0; box-shadow: inset 0 -1px 0 var(--line); padding: 0 12px; align-items: stretch; background: var(--surface-soft); flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }

@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { MapTile, TableMapBody } from '../contracts';
+import { DN_WORD, tileFace } from './FloorTile';
 import {
   floorHref,
   floorOf,
   floorSections,
   freeByFloor,
+  legendKey,
   myFloors,
   isMine,
   lateOfTiles,
@@ -96,6 +98,28 @@ describe('[02a §8 Table map] filters', () => {
     expect(zoneAssignee([tile('A', { assignee: SARA }), tile('B', { assignee: ALI })])).toBeNull();
     expect(zoneAssignee([tile('A', { assignee: SARA }), tile('B')])).toBeNull();
     expect(zoneAssignee([])).toBeNull();
+  });
+
+  it('[02a v1.1.17 DN-42] each tile counts once, by its face: late, ready, then its state word (Bill asked by its ask; Eating · Held)', () => {
+    const tiles = [
+      tile('A'),
+      tile('B', { state: 'ORDERED', seating_id: 'S1', late_min: 3, ready_units: 2 }),
+      tile('C', { state: 'FOOD_ON_TABLE', seating_id: 'S2', ready_units: 1 }),
+      tile('D', { state: 'ORDERED', seating_id: 'S3', held_only: true, held_orders: 1 }),
+      tile('E', { state: 'FOOD_ON_TABLE', seating_id: 'S4', bill_requested_at: 5 }),
+      tile('F', { state: 'NEEDS_CLEANING', seating_id: 'S5', bill_requested_at: 5 }),
+      tile('G', { state: 'ORDERED', seating_id: 'S6' }),
+    ];
+    const c = stateCounts(tiles);
+    expect(c).toEqual({ FREE: 1, SEATED: 0, ORDERED: 1, LATE: 1, READY: 1, FOOD_ON_TABLE: 1, BILL_REQUESTED: 1, NEEDS_CLEANING: 1 });
+    expect(Object.values(c).reduce((a, b) => a + b, 0)).toBe(tiles.length);
+    // the same bucket as the tile's face
+    const KIND: Record<string, string> = { late: 'LATE', ready: 'READY', bill: 'BILL_REQUESTED' };
+    for (const x of tiles) {
+      const f = tileFace(x, 10);
+      const want = KIND[f.kind] ?? Object.entries(DN_WORD).find(([, w]) => w === f.word)?.[0];
+      expect(legendKey(x)).toBe(want);
+    }
   });
 
   it('[02a §8 Table map] counts per state and minutes open from the hub clock', () => {
