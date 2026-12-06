@@ -38,7 +38,7 @@ export async function signIn(page: Page, name: string, pin: string, phone = fals
   return token;
 }
 
-const sheet = (page: Page) => page.locator('section.tv[role="dialog"]');
+export const sheet = (page: Page) => page.locator('section.tv[role="dialog"]');
 const dlg = (page: Page) => page.locator('.dlg[role="dialog"]');
 
 /** the floor map, the table's tile, its sheet */

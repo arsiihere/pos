@@ -213,6 +213,15 @@ test('[golden service 1 · D1-1, D1-12, D1-13, D1-17, D1-19, D1-27] T7: modifier
   await ui.payAtCounter(screens['counter1']!.page, 'T7');
   expect.soft((await tileOf(request, bilal, 'T7')).food_pending, 'every item served: no food pending').toBe(false);
   await ui.openTable(t1, 'T7', floorOf('T7'));
+  // ⚠️ 02a v1.1.17 DN-46 (lead 2026-12-07): the open sheet turns To clean at the BillClosed frame and then stays put —
+  // the same Mark clean button, no More slot, for 5 s
+  const paidSheet = ui.sheet(t1);
+  const markBtn = paidSheet.getByRole('button', { name: /^Mark clean/ });
+  await expect(markBtn).toBeVisible({ timeout: 10_000 });
+  const handle = await markBtn.elementHandle();
+  await t1.waitForTimeout(5_000);
+  expect(await handle!.evaluate((el) => el.isConnected), 'DN-46: the paid sheet never re-mounts').toBe(true);
+  await expect(paidSheet.locator('button[data-slot="more"]')).toHaveCount(0);
   await ui.markClean(t1);
   expect.soft((await tileOf(request, bilal, 'T7')).state).toBe('FREE');
 

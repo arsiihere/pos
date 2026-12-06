@@ -507,3 +507,55 @@ describe('[02a v1.1.17 DN-40] the More slot sub-line', () => {
     expect(moreSub()).toBe('Needs the hub');
   });
 });
+
+// ⚠️ 02a v1.1.17 DN-46 (lead 2026-12-07, golden service 1 markClean flake): the bill paid while the sheet is open — the
+// sheet turns To clean at the BillClosed frame, not after its own re-read, and stays put while (older) reads answer
+describe('[02a v1.1.17 DN-46] a paid table\'s sheet', () => {
+  const markClean = () => m.buttons().find((b) => (b.textContent ?? '').includes('Mark clean')) ?? null;
+  const more = () => m.container.querySelector('button[data-slot="more"]');
+  const frame = (seq: number, event_type: string, payload: unknown) =>
+    act(() => {
+      shellNow.live.frame({ type: 'event', seq, event: { event_id: `E${seq}`, event_type, schema_version: 1, payload } } as never);
+    });
+  let shellNow: Shell;
+  afterEach(() => vi.useRealTimers());
+
+  it('[02a v1.1.17 DN-46] BillClosed for the shown seating → To clean at once (no More); the same Mark clean stays mounted for 5 s while stale reads answer', async () => {
+    rounds = [round('O1', [line('L1', { stage: 'served', served_at: NOW - MIN })])];
+    // the hub's reads lag: every map read still answers the seated tile at as_of_seq 5
+    const { shell, calls } = fakeShell();
+    (shell as { permissions: Shell['permissions'] }).permissions = createPermissions(Object.fromEntries(['take-order', 'mark-served', 'clean-table'].map((p) => [p, allow])));
+    shellNow = shell;
+    await render(shell);
+    expect(more()).not.toBeNull();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    frame(9, 'BillClosed', { seating_id: 'S1' });
+    // at once: no debounce, no read needed
+    expect(more()).toBeNull();
+    const btn = markClean();
+    expect(btn).not.toBeNull();
+    const reads = calls.filter((c) => c.name === 'tableMap').length;
+    // 5 s of frames (each re-reads the map; every read answers the older, seated body)
+    for (let i = 0; i < 10; i++) {
+      frame(10 + i, 'ItemServed', { order_item_id: 'L1' });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(500);
+      });
+      expect(more(), `${(i + 1) * 500} ms`).toBeNull();
+      expect(markClean(), `${(i + 1) * 500} ms`).toBe(btn);
+      expect(btn!.isConnected).toBe(true);
+    }
+    expect(calls.filter((c) => c.name === 'tableMap').length).toBeGreaterThan(reads);
+  });
+
+  it('[02a v1.1.17 DN-46] BillClosed for another seating changes nothing', async () => {
+    const { shell } = fakeShell();
+    shellNow = shell;
+    await render(shell);
+    frame(9, 'BillClosed', { seating_id: 'S-OTHER' });
+    frame(10, 'BillClosedEmpty', { bill_id: 'B1', seating_id: null, credit_invoice_ids: [] });
+    await flush();
+    expect(more()).not.toBeNull();
+    expect(markClean()).toBeNull();
+  });
+});

@@ -148,6 +148,24 @@ function useSheetMap(shell: Shell): { body: TableMapBody | null; read: boolean; 
         const part = (msg.state as Record<string, unknown>)['tables'];
         if (isMapBody(part)) apply(part);
       } else if (msg.kind === 'event') {
+        // ⚠️ 02a v1.1.17 DN-46 (lead 2026-12-07): the bill paid → the seating's tiles turn To clean at this frame (not
+        // after the re-read), and the map takes the frame's seq, so an older read never brings the seated sheet back
+        const paid = msg.event.event_type === 'BillClosed' || msg.event.event_type === 'BillClosedEmpty' ? (msg.event.payload as { seating_id?: string | null }).seating_id : null;
+        if (typeof paid === 'string') {
+          const seq = msg.seq;
+          setBody((cur) =>
+            cur === null || !tilesOf(cur).some((x) => x.seating_id === paid)
+              ? cur
+              : {
+                  ...cur,
+                  as_of_seq: Math.max(cur.as_of_seq, seq),
+                  floors: cur.floors.map((f) => ({
+                    ...f,
+                    zones: f.zones.map((z) => ({ ...z, tables: z.tables.map((x) => (x.seating_id === paid ? { ...x, state: 'NEEDS_CLEANING' as const } : x)) })),
+                  })),
+                },
+          );
+        }
         if (REFRESH_ON.has(msg.event.event_type)) later();
       } else later();
     });
