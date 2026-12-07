@@ -2565,10 +2565,13 @@ export function DeskScreen(p: DeskScreenProps) {
               <Ico n="user" />
               {dt('bill.more.buyer')}
             </button>
-            <button type="button" className="tk-mi" aria-disabled="true">
-              <Ico n="gift" />
-              {dt('bill.more.comp')}
-            </button>
+            {/* ⚠️ 05 v1.0.70 QA12-14: only on a bill that has a free item */}
+            {bill.lines.some((l) => l.tags.includes('comp')) && (
+              <button type="button" className="tk-mi" aria-disabled="true" data-more-comp>
+                <Ico n="gift" />
+                {dt('bill.more.comp')}
+              </button>
+            )}
           </div>
         </Dlg>
       )}
