@@ -4,6 +4,7 @@ import type { HubError, HubResult } from '../../../api/hub-admin';
 import { newUlid } from '../../../app/ulid';
 import { toKebab, type PageMeta } from '../../staff/api';
 import type { KdsApi } from '../contracts';
+import { answerWithin, SEND_ANSWER_MS } from '../../staff/orders/send/no-answer';
 import { sendOrder } from '../station/parts';
 import type { KdsRow } from '../store';
 
@@ -20,6 +21,8 @@ export interface StationApiOptions {
   /** hub clock (S47) for the envelope's occurred_at */
   nowMs: () => number;
   newCommandId?: () => string;
+  /** ⚠️ 03b v1.0.28 KQ13-4: how long one command waits for the hub (default SEND_ANSWER_MS, ≤ 10 s) */
+  answerMs?: number;
 }
 
 /**
@@ -41,7 +44,20 @@ export interface KdsStationApi extends KdsApi {
 
 export function createKdsApi(o: StationApiOptions): KdsStationApi {
   const pending = new Map<string, string>();
-  async function command<T>(commandType: string, payload: object, given?: string): Promise<HubResult<T>> {
+  /**
+   * ⚠️ 03b v1.0.28 KQ13-4 (QA13-4 MAJOR): a command never waits forever — after `answerMs` with no answer (a stalled
+   * link: no error, no reply) it ends as "no answer" (network) and its fetch is aborted; the id stays kept, so the next
+   * try is the same command (D32 / M47: the hub replays, never acts twice).
+   */
+  function command<T>(commandType: string, payload: object, given?: string): Promise<HubResult<T>> {
+    const ctl = new AbortController();
+    const answer = answerWithin(send<T>(commandType, payload, given, ctl.signal), o.answerMs ?? SEND_ANSWER_MS);
+    void answer.then((r) => {
+      if (!r.ok && r.error.kind === 'network') ctl.abort();
+    });
+    return answer;
+  }
+  async function send<T>(commandType: string, payload: object, given: string | undefined, signal: AbortSignal): Promise<HubResult<T>> {
     const key = `${commandType} ${JSON.stringify(payload)}`;
     let commandId = given ?? pending.get(key);
     if (commandId === undefined) pending.set(key, (commandId = (o.newCommandId ?? newUlid)()));
@@ -53,6 +69,7 @@ export function createKdsApi(o: StationApiOptions): KdsStationApi {
     try {
       response = await o.fetch(`/commands/${toKebab(commandType)}`, {
         method: 'POST',
+        signal,
         headers: { Authorization: `Bearer ${o.deviceToken}`, 'X-Session-Token': o.sessionToken, 'Content-Type': 'application/json' },
         body: JSON.stringify({
           command_id: commandId,
@@ -115,7 +132,7 @@ export function undoLeft(row: KdsRow, nowMs: number): number {
 export type RowMessage =
   | { kind: 'confirm'; elapsed_ms: number; cook_ms: number }
   | { kind: 'start_first' }
-  | { kind: 'line'; key: 'kds.gone' | 'kds.handed_over' | 'kds.undo_closed' | 'kds.not_this_station'; tone: 'danger' | 'mute' }
+  | { kind: 'line'; key: 'kds.gone' | 'kds.handed_over' | 'kds.undo_closed' | 'kds.not_this_station' | 'kds.not_saved'; tone: 'danger' | 'mute' }
   | { kind: 'changed'; stage: 'served' | 'removed' }
   | { kind: 'code'; code: string };
 
@@ -237,13 +254,22 @@ export function useKdsActions(api: KdsApi, timers: ActionTimers, onLoad: (r: Loa
       const named = (kind: LoadResult['kind'], _part: string, got: string[]) => {
         if (got.some((x) => !ids.includes(x))) load = { kind, ids: [...new Set([...(load?.ids ?? []), ...got])] };
       };
+      // ⚠️ 03b v1.0.28 KQ13-4 (QA13-4): no answer → asked again once with the same command id (the api keeps it: the
+      // hub's stored answer, never a second action); still none → "Not saved · try again" and the button is live again
+      const twice = async <R,>(send: () => Promise<HubResult<R>>): Promise<HubResult<R>> => {
+        const first = await send();
+        if (first.ok || first.error.kind !== 'network') return first;
+        const second = await send();
+        if (!second.ok && second.error.kind === 'network') msg ??= { kind: 'line', key: 'kds.not_saved', tone: 'danger' };
+        return second;
+      };
       for (const part of ids) {
         if (action === 'start') {
-          const r = await api.startItem({ order_item_id: part });
+          const r = await twice(() => api.startItem({ order_item_id: part }));
           if (r.ok) named('started', part, r.data.started);
           else msg ??= messageFor('start', r.error);
         } else if (action === 'done') {
-          const r = await api.doneItem(confirm ? { order_item_id: part, confirm: true } : { order_item_id: part });
+          const r = await twice(() => api.doneItem(confirm ? { order_item_id: part, confirm: true } : { order_item_id: part }));
           if (r.ok) named('done', part, r.data.done);
           else {
             const m = messageFor('done', r.error);
@@ -254,7 +280,7 @@ export function useKdsActions(api: KdsApi, timers: ActionTimers, onLoad: (r: Loa
             msg ??= m;
           }
         } else {
-          const r = await api.undoDone({ order_item_id: part });
+          const r = await twice(() => api.undoDone({ order_item_id: part }));
           if (!r.ok) msg ??= messageFor('undo', r.error);
         }
       }

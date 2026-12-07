@@ -367,18 +367,44 @@ describe('[03b §3.2] KDS taps', () => {
       m.click(m.button('Give me more'));
       await flush();
     };
-    await tapAll(); // every reply lost: nothing shows (B06 covers a dead socket)
-    expect(m.container.querySelectorAll('.kl__msg')).toHaveLength(0);
+    // ⚠️ 03b v1.0.28 KQ13-4 (QA13-4): every reply lost → Start / Done / Undo asked again once (same id), then "Not saved ·
+    // try again" (was: nothing shown)
+    await tapAll();
+    expect([...m.container.querySelectorAll('.kl__msg')].map((x) => x.textContent)).toEqual(['Not saved · try again', 'Not saved · try again', 'Not saved · try again']);
     lose = false;
     await tapAll(); // the cook taps again: the same ids, the hub replays
     const byType = (type: string) => bodies.filter((b) => b.command_type === type).map((b) => b.command_id);
     for (const type of ['StartItem', 'DoneItem', 'UndoDone', 'GiveMeMore']) {
       const sent = byType(type);
-      expect(sent, type).toHaveLength(2);
-      expect(sent[0], type).toBe(sent[1]);
+      expect(sent, type).toHaveLength(type === 'GiveMeMore' ? 2 : 3);
+      expect(new Set(sent).size, type).toBe(1);
     }
     await tapAll(); // answered: the next intent gets a new id
     expect(new Set(byType('GiveMeMore')).size).toBe(2);
+  });
+
+  it('[03b v1.0.28 KQ13-4, QA13-4] a Start the hub never answers never spins: after the answer window it is asked again with the same id; still none → "Not saved · try again", the button live again; the hanging fetch is aborted', async () => {
+    const bodies: Array<{ command_id: string }> = [];
+    const aborted: boolean[] = [];
+    const fetch = (_url: string, init?: RequestInit) =>
+      new Promise<Response>((_resolve, reject) => {
+        bodies.push(JSON.parse(init!.body as string) as { command_id: string });
+        init!.signal?.addEventListener('abort', () => {
+          aborted.push(true);
+          reject(new DOMException('aborted', 'AbortError'));
+        });
+      });
+    const api = createKdsApi({ fetch, meta: { tenantId: 'T', branchId: 'B', branchName: '', hubNowMs: 0, utcOffsetMs: 0 }, deviceId: 'D', deviceToken: 'DEV', sessionToken: 'SS', nowMs: () => 0, answerMs: 20 });
+    m = mount();
+    m.render(<Harness api={api} rows={[row('A')]} nowMs={300_000} mode="two_tap" timers={fakeTimers()} />);
+    m.click(m.button('Start', card('A')));
+    await new Promise((r) => setTimeout(r, 80));
+    await flush();
+    expect(card('A').textContent).toContain('Not saved · try again');
+    expect(bodies).toHaveLength(2);
+    expect(bodies[0]!.command_id).toBe(bodies[1]!.command_id);
+    expect(aborted).toEqual([true, true]);
+    expect(m.button('Start', card('A')).hasAttribute('disabled')).toBe(false);
   });
 
   it('[03b §3.2] Give me more → pulled null → "Nothing to pull"', async () => {
@@ -412,7 +438,8 @@ describe('[03b §3.2] KDS taps', () => {
     // A: first a refused Done with its own line (its 5 s timer starts), then the confirm; B: a confirm, a lost reply, a line
     const replies: Record<string, Array<HubResult<unknown>>> = {
       A: [apiErr('INTERNAL_ERROR', {}, 500), askA],
-      B: [apiErr('ITEM_DONE_CONFIRM_REQUIRED', { elapsed_ms: 1_000, cook_ms: 360_000 }, 422), { ok: false, error: { kind: 'network' } }, apiErr('PERMISSION_DENIED', {}, 403)],
+      // ⚠️ 03b v1.0.28 KQ13-4: a lost reply is asked again once (same id) — both lost
+      B: [apiErr('ITEM_DONE_CONFIRM_REQUIRED', { elapsed_ms: 1_000, cook_ms: 360_000 }, 422), { ok: false, error: { kind: 'network' } }, { ok: false, error: { kind: 'network' } }, apiErr('PERMISSION_DENIED', {}, 403)],
     };
     const api = {
       ...fakeApi({ startItem: [{ ok: true, data: { started: ['C'] } }] }, calls),

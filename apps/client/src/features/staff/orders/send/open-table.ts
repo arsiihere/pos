@@ -14,7 +14,9 @@ export interface OpenTableInflight {
 
 export type OpenTableOutcome =
   | { kind: 'sent'; result: SubmitResult | undefined; seating_id: string | null }
-  | { kind: 'needs_hub'; inflight: OpenTableInflight }
+  /** `tried`: ⚠️ 02b v1.0.47 DN-B51 (QA13-2) — it was sent and re-checked with no answer ("Not sent · Send again");
+   *  absent: offline, nothing was sent */
+  | { kind: 'needs_hub'; inflight: OpenTableInflight; tried?: true }
   /** TABLE_NOT_FREE and not our own order: another taker seated the table first */
   | { kind: 'taken'; holder: string | null }
   | { kind: 'day_not_open' }
@@ -30,18 +32,27 @@ export interface OpenTableDeps {
   seatingOf(table_id: string): Promise<{ seating_id: string | null; holder: string | null }>;
   /** the order ids on that seating (`seating-orders`) */
   ordersOf(seating_id: string): Promise<string[]>;
+  /** ⚠️ 02b v1.0.47 DN-B51 (QA13-2): the first send got no answer — the screen says "Not sure it was sent · Checking…" */
+  onUnsure?(): void;
 }
 
 export async function sendOpenTable(d: OpenTableDeps, kept: OpenTableInflight | null, build: () => SubmitOrderPayload): Promise<OpenTableOutcome> {
   const inflight = kept ?? { command_id: d.newCommandId(), payload: build() };
   await d.persist(inflight).catch(() => undefined);
   if (!d.online()) return { kind: 'needs_hub', inflight };
-  const answer = await d.submit(inflight.payload, { commandId: inflight.command_id });
+  let answer = await d.submit(inflight.payload, { commandId: inflight.command_id });
+  // ⚠️ 02b v1.0.47 DN-B51 (QA13-2 MAJOR): no answer (a timeout or a network error) is never shown as lost — "Not sure it
+  // was sent · Checking…", then the hub is asked again by the SAME command id and payload (D32: a committed first send
+  // answers its stored 2xx; never a second order or seating). Still no answer → needs_hub `tried` ("Not sent · Send again").
+  if (!answer.ok && answer.error.kind !== 'api') {
+    d.onUnsure?.();
+    answer = await d.submit(inflight.payload, { commandId: inflight.command_id });
+  }
   if (answer.ok) {
     await d.persist(null).catch(() => undefined);
     return { kind: 'sent', result: answer.data, seating_id: answer.data.seating_id ?? null };
   }
-  if (answer.error.kind !== 'api') return { kind: 'needs_hub', inflight };
+  if (answer.error.kind !== 'api') return { kind: 'needs_hub', inflight, tried: true };
   const error = answer.error;
   await d.persist(null).catch(() => undefined);
   const table_id = inflight.payload.open_table?.table_id ?? '';

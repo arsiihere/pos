@@ -56,6 +56,14 @@ const ORDER_FRAMES: ReadonlySet<string> = new Set([
   'LineCompRemoved',
 ]);
 
+/**
+ * ⚠️ 02a v1.1.19 DN-52 (QA13-1 MAJOR): a "Ready at once" line is done at its fire — the hub's `ItemDone { source:
+ * 'inferred' }` (03a LN-5) — and the tile counts it ready from then on (it never waits on the Pass): that one kitchen
+ * frame re-reads the map (Q-35 still holds for a cook's tap).
+ */
+const counterDone = (e: { event_type: string; payload: unknown }): boolean =>
+  e.event_type === 'ItemDone' && typeof e.payload === 'object' && e.payload !== null && (e.payload as { source?: unknown }).source === 'inferred';
+
 export const MAP_REFRESH_DEBOUNCE_MS = 250;
 
 export interface MapStoreDeps {
@@ -127,7 +135,7 @@ export function createMapStore(deps: MapStoreDeps): MapStore & { dispose(): void
         break;
       }
       case 'event':
-        if (TABLE_FRAMES.has(message.event.event_type) || ORDER_FRAMES.has(message.event.event_type)) {
+        if (TABLE_FRAMES.has(message.event.event_type) || ORDER_FRAMES.has(message.event.event_type) || counterDone(message.event)) {
           lastTrigger = message.seq;
           refresh();
         }

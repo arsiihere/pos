@@ -12,6 +12,7 @@ import { freeOrderHref, orderHref, tableHref } from '../../shell/routes';
 import { tableErrorKey } from '../../tables/errors';
 import { floorHref } from '../../tables/map/filters';
 import { sendOpenTable, type OpenTableInflight } from '../send/open-table';
+import { answerWithin, SEND_ANSWER_MS } from '../send/no-answer';
 import { LockBanner } from '../../tables/lock/LockBanner';
 import { useTableLock } from '../../tables/lock/useTableLock';
 import { OfflineBar } from '../../tables/offline/OfflineBar';
@@ -475,6 +476,9 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
   const [refusedOff, setRefusedOff] = useState<object | null>(null);
   const inflightRef = useRef(inflight);
   inflightRef.current = inflight;
+  /** ⚠️ 02b v1.0.47 DN-B51 (QA13-2): in-flight ids restored from the draft (a reload while unsure) — re-checked once */
+  const keptInflight = useRef(false);
+  const sendFreeRef = useRef<(() => Promise<void>) | null>(null);
   /** #35: the cart takes no change while it is sent — or while a free table's first Send waits for the hub ([H-1]) */
   /** ⚠️ 05a v1.0.12 OT-1: the profile's only screen is Dine in — no takeaway or parking anywhere */
   const dineOnlyDevice = shell.screens !== undefined && shell.screens.length === 1 && shell.screens[0] === 'dine_in';
@@ -517,7 +521,10 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
         return;
       }
       draftId.current = d?.draft_id ?? (order_type === 'dine_in' ? newUlid() : id);
-      if (d?.inflight !== undefined) setInflight(d.inflight);
+      if (d?.inflight !== undefined) {
+        setInflight(d.inflight);
+        keptInflight.current = true; // ⚠️ 02b v1.0.47 DN-B51: checked with the hub by its ids once the screen is ready
+      }
       // IR-7 / IR-8: a queue-log copy ({ copy_of, from_entry_id }) becomes a cart with fresh ids
       const stored = d === undefined ? null : toCart(d.cart, newUlid);
       const isCopy = d !== undefined && !Array.isArray((d.cart as { lines?: unknown } | null)?.lines);
@@ -584,6 +591,15 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
     // a failed write keeps the cart on screen; the next change writes again
     saved.catch(() => undefined);
   }, [cart, restored, drafts, staffId, id, order_type, seatTable, seatName, deviceId, inflight]);
+  // ⚠️ 02b v1.0.47 DN-B51 (QA13-2 MAJOR): a free table's first Send kept across a reload (the cart with its command id) is
+  // checked with the hub by those ids as soon as the screen can send: "Checking…", then Sent or "Not sent · Send again"
+  // (D32: a committed send answers its stored 2xx — never a second order)
+  const canAutoCheck = freeT && restored && inflight !== null && shell.online && seat !== null;
+  useEffect(() => {
+    if (!canAutoCheck || !keptInflight.current) return;
+    keptInflight.current = false;
+    void sendFreeRef.current?.();
+  }, [canAutoCheck]);
   // ⚠️ 02a v1.1.16 §8 (DN-26, #130; review H-15, H-18): the table went to someone else (a TableHolderChanged frame, or a
   // catch_up after a gap — the lock hook folds both into this banner) while this cart has lines → the cart is a held
   // device draft for that seating at once, before any tap; OrderRefused then only chooses what next. Listed on this
@@ -1160,6 +1176,24 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
   // 02b-TK C3-1 (frames HomeKiosk, HomeOffline): a takeaway of a take-payment holder sends and pays, or pays later; an
   // addition to a token keeps its one "Add to token 53" (it is paid from the token view)
   const canPay = order_type === 'takeaway' && cart.adds_to === undefined && shell.permissions.allowed('take-payment');
+  /** ⚠️ 02b v1.0.47 DN-B51: the queued entry this screen's Send left, for the dialog's Send again */
+  const queuedSend = useRef<{ entry_id: string; cart: CartModel } | null>(null);
+  /** ⚠️ 02b v1.0.47 DN-B51: one more drain of the queue; true = the entry left it accepted (neither queued nor in the log) */
+  const recheckQueued = async (entry_id: string): Promise<boolean> => {
+    const q = queueOf(shellRef.current.enqueue);
+    if (q === null) return false;
+    await q.drain().catch(() => undefined);
+    return !q.queued().some((e) => e.entry_id === entry_id) && !q.log().some((e) => e.entry_id === entry_id);
+  };
+  const sendQueuedAgain = async () => {
+    const was = queuedSend.current;
+    if (was === null) return;
+    setSend({ kind: 'checking', sub: seat?.name ?? '' });
+    if (await recheckQueued(was.entry_id)) {
+      queuedSend.current = null;
+      setSend({ kind: 'sent', result: undefined, cart: was.cart, updated: null, zone_empty: [] });
+    } else setSend({ kind: 'queued' });
+  };
   // 26d: Send freezes the cart (#35), enqueues it first (stored before the first send, 25b), then the queue submits
   const onSend = async (opts: { pay?: boolean; newBill?: boolean; cart?: CartModel } = {}) => {
     if (freeT) return sendFree();
@@ -1200,16 +1234,26 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
     if (background) setCart(EMPTY_CART);
     else setSend({ kind: 'sending', sub: [title, fill(t('cart.items'), { n: String(count) })].filter((x) => x !== null).join(' · ') });
     let outcome: Awaited<ReturnType<typeof sendOrder>>;
+    // ⚠️ 02b v1.0.47 DN-B51 (QA13-2 MAJOR): no answer yet after half the window → "Not sure it was sent · Checking…"
+    const unsure = background ? undefined : setTimeout(() => setSend((v) => (v?.kind === 'sending' ? { kind: 'checking', sub: v.sub } : v)), SEND_ANSWER_MS / 2);
     try {
       outcome = await sendOrder(shellRef.current.enqueue, payload, label);
+      // ⚠️ 02b v1.0.47 DN-B51: queued while the hub looked live (it did not answer): ask it again now by the same command
+      // id (the queue's replay, M19 — a committed first send answers its stored 2xx), then Sent or "Not sent · Send again"
+      if (!background && outcome.kind === 'queued' && outcome.logged !== true && shellRef.current.online) {
+        setSend((v) => (v?.kind === 'sending' || v?.kind === 'checking' ? { kind: 'checking', sub: v.sub } : v));
+        if (await recheckQueued(outcome.entry_id)) outcome = { kind: 'sent', result: undefined };
+      }
     } catch {
       // the queue never rejects by contract; if it does, "Sending…" does not stay up — the cart is kept
+      clearTimeout(unsure);
       sending.current = false;
       setSend(null);
       restore();
       shellRef.current.toasts.show({ text: t('send.failed'), tone: 'warn' });
       return;
     }
+    clearTimeout(unsure);
     if (background && (outcome.kind === 'sent' || outcome.kind === 'queued')) {
       sending.current = false;
       if (outcome.kind === 'sent') {
@@ -1289,6 +1333,8 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
       // lane T (27a2): a queued comp-it round is announced too; the prompt waits for its ItemAdded frame
       announceCompIt(payload, frozen, { queued: true });
       const rest = await chain(undefined, outcome.entry_id);
+      // ⚠️ 02b v1.0.47 DN-B51: "Not sent yet" offers Send again (the queued entry, the same command id)
+      queuedSend.current = { entry_id: outcome.entry_id, cart: frozen };
       setSend(outcome.logged === true ? { kind: 'queued', logged: true } : { kind: 'queued' });
       setCart(rest);
     } else if (outcome.kind === 'day_not_open') {
@@ -1357,7 +1403,8 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
     let first = kept?.payload ?? null;
     const before = body;
     const name = seat.name;
-    setSend({ kind: 'sending', sub: [name, fill(t('cart.items'), { n: String(count) })].join(' · ') });
+    const sub = [name, fill(t('cart.items'), { n: String(count) })].join(' · ');
+    setSend({ kind: 'sending', sub });
     const sh = shellRef.current;
     const outcome = await sendOpenTable(
       {
@@ -1369,7 +1416,9 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
           if (staffId === null) return;
           await drafts.put({ draft_id: draftId.current, device_id: deviceId, staff_id: staffId, order_type, ...draftKeys(), cart: frozen, updated_at: Math.floor(sh.clock.nowMs()), held: false, ...(x === null ? {} : { inflight: x }) });
         },
-        submit: (payload, o) => sh.orders.submitOrder(payload, o),
+        // ⚠️ 02b v1.0.47 DN-B51 (QA13-2): each send waits ≤ SEND_ANSWER_MS for the hub, then reads as no answer
+        submit: (payload, o) => answerWithin(sh.orders.submitOrder(payload, o)),
+        onUnsure: () => setSend({ kind: 'checking', sub }),
         seatingOf: async (table_id) => {
           const map = await sh.tables.tableMap();
           const tile = map.ok ? map.data.floors.flatMap((f) => f.zones.flatMap((z) => z.tables)).find((x) => x.table_id === table_id) : undefined;
@@ -1384,6 +1433,12 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
       () => (first = freezeSubmit(splitAfterKarahi(frozen).now, target, newUlid())),
     ).catch(() => null);
     sending.current = false;
+    if (outcome !== null && outcome.kind === 'needs_hub' && outcome.tried === true) {
+      // ⚠️ 02b v1.0.47 DN-B51 (QA13-2): sent, re-checked, no answer — "Not sent · Send again" on top (never under an
+      // overlay); the cart stays frozen with its ids, Send again resends exactly them
+      setSend({ kind: 'not_sent', sub });
+      return;
+    }
     if (outcome === null || outcome.kind === 'needs_hub') {
       // the hub did not answer: the cart stays frozen with its ids — "Send again" resends exactly them
       setSend(null);
@@ -1437,6 +1492,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
     sh.toasts.show({ text: refusalText(config, outcome, sh.clock.utcOffsetMs), tone: 'warn' });
     preview.set(toEtaDraft(splitAfterKarahi(frozen).now, target));
   };
+  sendFreeRef.current = sendFree;
   sendKeys.current = (andPay: boolean) => {
     if (sheet !== null || openToken !== null || pay !== null || send !== null || guard.pending !== null) return;
     if (andPay && !(canPay && shell.online)) return;
@@ -2097,7 +2153,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
         title={order_type === 'dine_in' ? (seat?.name ?? null) : null}
         sheet={shell.phone || shell.portrait}
         onDone={() => {
-          if (send.kind === 'sending') return;
+          if (send.kind === 'sending' || send.kind === 'checking') return;
           leaving.current = true;
           sending.current = false;
           setSend(null);
@@ -2108,6 +2164,14 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
           setSend(null);
           setNewOrder(order_type === 'parking' ? 'parking' : 'takeaway');
         }}
+        // ⚠️ 02b v1.0.47 DN-B51 (QA13-2): Send again — the free table's kept ids, or the queued entry (same command id)
+        onSendAgain={() => {
+          if (send.kind === 'not_sent') {
+            setSend(null);
+            void sendFree();
+          } else if (send.kind === 'queued') void sendQueuedAgain();
+        }}
+        onKeep={() => setSend(null)}
       />
     );
   const newOrderView = newOrder === null ? null : <NewOrderSheet initial={newOrder} onClose={() => setNewOrder(null)} />;
