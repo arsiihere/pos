@@ -1428,10 +1428,10 @@ describe('[05 v1.0.70 QA12-11] the shift report: "Cash taken 4,506 · Cash back 
     expect(text).toMatch(/Cash taken\s+4,506\nCash back \(returns\)\s+-198\nNet cash\s+4,308\n/);
     expect(text).toMatch(/Expected cash\s+9,308\n/);
   });
-  it('no cash back: the one "Cash taken" line, as before', () => {
+  // ⚠️ 05 v1.0.71 QA13-11 (lead 2026-12-08: "lacks the QA12-11 lines"): no cash back still prints all three lines
+  it('no cash back: the three lines, "Cash back (returns) 0" (05 v1.0.71 QA13-11; was the one line)', () => {
     const text = renderText(buildShiftReportDoc({ ...input, cash_back_minor: 0 }, c), 48);
-    expect(text).toMatch(/Cash taken\s+4,308\n/);
-    expect(text).not.toMatch(/Cash back|Net cash/);
+    expect(text).toMatch(/Cash taken\s+4,308\nCash back \(returns\)\s+0\nNet cash\s+4,308\n/);
   });
 });
 

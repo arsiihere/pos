@@ -11,7 +11,7 @@ import type { ApprovalFacts, FlowReturn, ReturnReason } from '../data/flows-type
 import { previewTotal } from './Discount';
 import { Reasons, Shield, Sheet, Waiting, WaitingFoot } from './parts';
 import { groupBillLines } from '../../billing/parts';
-import { paidBillMinor } from '../model';
+import { paidBillMinor, refundedInFull } from '../model';
 import type { VerifyState } from '../../billing/contracts';
 
 // 05 v1.0.43 DU-4, DU-17 (frames PaidToday, PaidTodaySearch, ReopenSheet, ReopenGiveBack, ReturnItemSheet,
@@ -198,6 +198,7 @@ export function PaidPanel({ bill, row, clock, onReprint, onReturn, onReopen, onS
     ),
   );
   const offAttr = offline ? { 'aria-disabled': true as const } : {};
+  const refunded = refundedInFull(row); // ⚠️ 05 v1.0.71 QA13-17: nothing is left to return
   return (
     <PayShell
       body={
@@ -205,7 +206,8 @@ export function PaidPanel({ bill, row, clock, onReprint, onReturn, onReopen, onS
           <div className="dk-done__hero dk-u2-p14">
             <Ico n="checkc" />
             <b>
-              <DtText k="done.paid" v={{ n: <Rs m={paidBillMinor(row)} /> }} />
+              {/* ⚠️ 05 v1.0.71 QA13-17: returned in full → "Refunded · net Rs 0" (never "Paid · Rs 2,010") */}
+              {refunded ? fill(t('billing.desk.refunded_net'), { n: money(0) }) : <DtText k="done.paid" v={{ n: <Rs m={paidBillMinor(row)} /> }} />}
             </b>
           </div>
           <Facts
@@ -256,11 +258,13 @@ export function PaidPanel({ bill, row, clock, onReprint, onReturn, onReopen, onS
                 count (an older hub, a cross-tab search row) is a first reprint */}
             <DtText k="paid.duplicate" v={{ n: <Num>{(Number.isFinite(row.reprint_count) ? row.reprint_count : 0) + 1}</Num> }} /> <Kbd k="P" />
           </button>
-          <button type="button" className="tk-btn tk-btn--lg tk-btn--block" {...offAttr} onClick={() => !offline && onReturn()}>
-            <Ico n="undo" />
-            {dt('paid.return')}
-            <Shield />
-          </button>
+          {!refunded && (
+            <button type="button" className="tk-btn tk-btn--lg tk-btn--block" {...offAttr} onClick={() => !offline && onReturn()}>
+              <Ico n="undo" />
+              {dt('paid.return')}
+              <Shield />
+            </button>
+          )}
           <button type="button" className="tk-btn tk-btn--lg tk-btn--block" {...offAttr} onClick={() => !offline && onReopen()}>
             <Ico n="repeat" />
             {dt('paid.reopen')}

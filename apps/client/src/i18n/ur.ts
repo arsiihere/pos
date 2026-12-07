@@ -337,6 +337,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   // ⚠️ 03b v1.0.26 KQ2-3: the early-Done confirm inside the Done button
   'kds.done_again': 'ابھی مکمل؟ دوبارہ دبائیں',
   'kds.done_early_time': '{elapsed} / {cook}',
+  // ⚠️ 03b v1.0.28 KQ13-4 (QA13-4)
+  'kds.not_saved': 'محفوظ نہیں ہوا · دوبارہ کوشش کریں',
   // ⚠️ 01a v2.7.5 §8.1 MD-6 (STAB-7)
   'branches.timing.max_delay_default_ms': 'زیادہ سے زیادہ تاخیر (عام)',
   'branches.timing.max_delay_help': 'اگر کسی آئٹم کا کھانا اتنے منٹ دیر سے ہو تو کچن اسے اگلا پکائے (ترجیح)۔ جن آئٹمز کی تاخیر خالی ہو وہ یہی لیں۔',
@@ -2618,6 +2620,12 @@ export const ur: Partial<Record<MessageKey, string>> = {
   // ---- ⚠️ 05 v1.0.58 QA6 screens lane ----
   'billing.shift.float': 'ابتدائی نقد', // QA6 phone guard: was English in Urdu
   'billing.j.from_start': 'شروع سے',
+  // ⚠️ 02b v1.0.47 DN-B51 (QA13-2)
+  'send.unsure': 'پتا نہیں گیا یا نہیں',
+  'send.checking': 'چیک ہو رہا ہے…',
+  'send.not_sent': 'نہیں گیا',
+  'send.not_sent_sub': 'ہب نے جواب نہیں دیا۔ آرڈر یہیں محفوظ ہے — دوبارہ بھیجیں وہی آرڈر بھیجے گا، دو بار کبھی نہیں۔',
+  'send.keep': 'یہیں رکھیں',
   'send.not_yet_sub_no_token': 'ہب واپس آنے پر چلا جائے گا۔',
   'billing.desk.code_back': 'ہب واپس آنے سے پہلے لکھا گیا کوڈ دکھایا گیا ہے — اسے چیک کریں، یا کوڈ دوبارہ لکھیں۔',
   'cd.to_pay': 'ادا کرنا ہے',
@@ -2954,4 +2962,10 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'desk.sm4.cash_back': "واپس دیا گیا کیش (واپسی)", // ⚠️ 05 v1.0.70
   'desk.sm4.net_cash': "خالص کیش", // ⚠️ 05 v1.0.70
   'billing.sm1.scope_help_every': "ہر بل: ڈائن اِن، ٹیک اوے، پارکنگ اور بعد میں ادائیگی والے سب بلوں پر سروس چارج لگتا ہے۔", // ⚠️ 05 v1.0.70
+  'desk.sm4.advances_returned': "واپس آئے ایڈوانس", // ⚠️ 05 v1.0.71
+  'billing.desk.open_failed': "{id} نہیں کھلا · کنکشن دیکھیں اور دوبارہ Enter دبائیں", // ⚠️ 05 v1.0.71
+  'alerts.reconnecting_as_of': "دوبارہ جُڑ رہا ہے… · {time} تک", // ⚠️ 05 v1.0.71
+  'billing.report.printed_ack': "پرنٹ ہو گیا · {printer}", // ⚠️ 05 v1.0.71
+  'billing.desk.refunded_net': "پوری رقم واپس · خالص {n}", // ⚠️ 05 v1.0.71
+  'billing.report.taker_cash_back': "{name} · نقد واپسی", // ⚠️ 05 v1.0.71
 };

@@ -11,7 +11,7 @@ import { registerCatchUp, type CatchUpPart } from '../ws/catch-up.js';
 import { floorOf, scopeCoversFloor } from './handover.js';
 import { HELD_AFTER_SQL } from '../orders/exports.js';
 import { tileMarksOf } from './tile-marks.js';
-import { NO_TIMES, parseOrderFacts, tileTimes } from './tile-times.js';
+import { counterReady, NO_TIMES, parseOrderFacts, tileTimes } from './tile-times.js';
 import type { EngineState } from '@pos/engine';
 import type { Clock } from '../lib/clock.js';
 
@@ -176,6 +176,8 @@ export function tableMapBody(
     // ⚠️ 02a v1.1.17 DN-34 / DN-35 (QA2 D2-1): each round's stored promise, held / billed and unserved food (statement 3, `order_facts`)
     engine === undefined ? [] : counts.map((c) => [c.seating_id, tileTimes(engine.state, parseOrderFacts(c.order_facts), engine.now)]),
   );
+  // ⚠️ 02a v1.1.19 DN-52 (QA13-1): the seating's Ready-at-once food, ready at the counter (memory)
+  const counterBySeating = new Map(engine === undefined ? [] : counts.map((c) => [c.seating_id, counterReady(engine.state, parseOrderFacts(c.order_facts))]));
 
   const tile = (table_id: string, name: string, seats: number | null, archived: boolean): MapTile => {
     const seated = seatedByTable.get(table_id);
@@ -237,8 +239,9 @@ export function tableMapBody(
       unserved_count: unservedBySeating.get(seated.seating_id) ?? 0,
       food_pending: seated.state === 'NEEDS_CLEANING' && (unservedBySeating.get(seated.seating_id) ?? 0) > 0,
       ...(times.get(seated.seating_id) ?? NO_TIMES),
-      ready_lines: marks.get(seated.seating_id)?.ready_lines ?? 0,
-      ready_units: marks.get(seated.seating_id)?.ready_units ?? 0, // ⚠️ 03b v1.0.26 KQ2-5
+      // ⚠️ 02a v1.1.19 DN-52 (QA13-1): + the Ready-at-once lines done at the counter (never on the Pass)
+      ready_lines: (marks.get(seated.seating_id)?.ready_lines ?? 0) + (counterBySeating.get(seated.seating_id)?.lines ?? 0),
+      ready_units: (marks.get(seated.seating_id)?.ready_units ?? 0) + (counterBySeating.get(seated.seating_id)?.units ?? 0), // ⚠️ 03b v1.0.26 KQ2-5
       held_orders: heldBySeating.get(seated.seating_id) ?? 0,
       // ⚠️ 02a v1.1.17 DN-32 (QA2 D2-8): every live not-held food order served while a held round waits → "Eating · Held"
       held_only:

@@ -208,7 +208,7 @@ async function closedBill(o: { buyer?: { name: string; tax_id: { type: string; v
 }
 
 /** The credit invoice of `c` as task 19 will append it (§6.13, §6.29: the sale's fields − discount_line_ids). */
-function credit(c: Closed, n = 1): string {
+function credit(c: Closed, n = 1, extra: Record<string, unknown> = {}): string {
   const sale: Record<string, unknown> = { ...c.invoice };
   delete sale['discount_line_ids'];
   const invoice_id = `CR_${c.invoice_id}`;
@@ -217,7 +217,7 @@ function credit(c: Closed, n = 1): string {
       stream_type: 'bill',
       stream_id: c.bill_id,
       event_type: 'InvoiceCredited',
-      payload: { ...sale, invoice_id, series: 'credit', number: n, invoice_ref: `C${String(n).padStart(6, '0')}`, issued_at: hub.clock.branchNow() + 1_000, ref_invoice_id: c.invoice_id, ref_invoice_ref: c.invoice.invoice_ref, alert_id: null },
+      payload: { ...sale, invoice_id, series: 'credit', number: n, invoice_ref: `C${String(n).padStart(6, '0')}`, issued_at: hub.clock.branchNow() + 1_000, ref_invoice_id: c.invoice_id, ref_invoice_ref: c.invoice.invoice_ref, alert_id: null, ...extra },
     },
   ]);
   return invoice_id;
@@ -441,6 +441,22 @@ describe('[05 §6.22, #61] PrintBillDocument — the receipt reprint, its fiscal
     expect(r.result).toEqual({ printed: false, job_id: null, printer_name: null });
     expect(counts()).toEqual(before);
     expect(hub.logs()).toContain('reprint skipped');
+  });
+
+  it('[05 v1.0.71 QA13-20] a credit note reprinted after its give-back names both: "Return by Order taker, paid out by Manager"; not paid out yet: "Given back in cash"', async () => {
+    await start('none');
+    const c = await closedBill();
+    const cr = credit(c, 1, { return_id: 'RET_Q20' }); // a return's credit (QA13-20), not a reopen's
+    db().prepare(`INSERT INTO bill_returns (return_id, bill_id, invoice_id, credit_invoice_id, credit_minor, refunds_json, reason_code, requester_staff_id, approver_staff_id, alert_id, returned_at)
+      VALUES ('RET_Q20', ?, ?, ?, 1000, '[]', 'other', 'S_WAIT', 'S_MGR', 'AL_Q20', ?)`).run(c.bill_id, c.invoice_id, cr, hub.clock.branchNow());
+    const waiting = await reprint({ doc: 'credit_note', ref_id: cr });
+    expect(jobText(waiting.result!['job_id'] as string)).toContain('Given back in cash');
+    db().prepare(`INSERT INTO bill_payments (payment_id, bill_id, split_no, mode_id, payment_class, direction, amount_minor, taken_by_staff_id, shift_id, added_at, return_id)
+      VALUES ('PAY_Q20', ?, 1, 'cash', 'cash', 'out', 1000, 'S_MGR', 'SH_Q20', ?, 'RET_Q20')`).run(c.bill_id, hub.clock.branchNow());
+    const paid = await reprint({ doc: 'credit_note', ref_id: cr });
+    const text = jobText(paid.result!['job_id'] as string);
+    expect(text).toContain('Return by Order taker, paid out by Manager');
+    expect(text).not.toContain('Given back in cash');
   });
 
   it('[05 §6.22, §9] errors: unknown invoice → 404 INVOICE_NOT_FOUND; a receipt asked for a credit (and back) → 404; unknown / archived printer → 404 PRINTER_NOT_FOUND; nothing written', async () => {

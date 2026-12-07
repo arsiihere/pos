@@ -7,6 +7,7 @@ import { ManagerHome, type ManagerHomeProps } from './ManagerHome';
 import { TodaySoFar } from './TodaySoFar';
 import { ClosedDays } from './ClosedDays';
 import { todayLines } from '../data/manager-live';
+import { createLiveBus } from '../../staff/shell/live';
 
 // 05 v1.0.43 DU-21, DU-22, DU-27, DU-28 (frames ManagerHome, ManagerHomeUrdu, ManagerOffline, TodaySoFar, ClosedDays;
 // CHANGES §4 row Manager tools): KPIs, the tools, requests waiting ("approve on your own phone"), the red End of day
@@ -215,6 +216,27 @@ describe('[05 v1.0.43 DU-22; DG-12] Today so far (frame TodaySoFar)', () => {
     expect(nav).toHaveBeenLastCalledWith('/trail');
     m.click(m.button('Manager tools'));
     expect(nav).toHaveBeenLastCalledWith('/manager');
+  });
+
+  it('[05 v1.0.71 QA13-13] the phone\'s Today so far / day report print ends in the printer\'s answer: "Not printed · Office printer", then "Printed · Office printer" (late too)', async () => {
+    const bus = createLiveBus();
+    const frame = (job_id: string, state: 'printed' | 'not_printed') => act(() => bus.frame({ type: 'print_job', job_id, state, printer_name: 'Office printer', order_id: null }));
+    m.render(<TodaySoFar data={data} online now={() => NOW} utcOffsetMs={PKT} onNavigate={nav} toast={toast} jobs={bus} />);
+    await flush(8);
+    m.click(m.button('Print'));
+    await flush(4);
+    expect(toast).toHaveBeenLastCalledWith({ text: 'Sent to Office printer', tone: 'ok' });
+    frame('J-X', 'not_printed');
+    expect(toast).toHaveBeenLastCalledWith({ text: 'Not printed · Office printer', tone: 'warn' });
+    frame('J-X', 'printed');
+    expect(toast).toHaveBeenLastCalledWith({ text: 'Printed · Office printer', tone: 'ok' });
+    m.render(<ClosedDays data={data} online now={() => NOW} utcOffsetMs={PKT} onNavigate={nav} toast={toast} jobs={bus} />);
+    await flush(8);
+    m.click(m.button('Print'));
+    await flush(4);
+    expect(toast).toHaveBeenLastCalledWith({ text: 'Sent to Office printer', tone: 'ok' });
+    frame('J-Z', 'printed');
+    expect(toast).toHaveBeenLastCalledWith({ text: 'Printed · Office printer', tone: 'ok' });
   });
 
   it('[05 v1.0.47 QA-29, F12] Today so far refreshes on its own after a payment (a live bill frame), no navigating away', async () => {

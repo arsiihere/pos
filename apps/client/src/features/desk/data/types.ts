@@ -115,7 +115,8 @@ export interface DeskData {
   bill(ref: BillRef): Promise<HubResult<DeskBill>>;
   paymentModes(): Promise<HubResult<PaymentModeRow[]>>;
   /** 404 SHIFT_NOT_FOUND = no own open shift */
-  shift(): Promise<HubResult<DeskShift>>;
+  /** ⚠️ 05 v1.0.71 QA13-11: `shift_id` = that shift (a closed one too); absent = my open shift */
+  shift(shift_id?: string): Promise<HubResult<DeskShift>>;
   /** ⚠️ 05 v1.0.48 QB-11 (R2-19): `shift: 'mine'` = only the caller's open shift's bills ("Paid · my shift") */
   billsToday(o: { q?: string; state?: 'all' | 'paid' | 'open'; cursor?: string | null; shift?: 'mine' }): Promise<HubResult<{ data: DeskTodayRow[]; next_cursor: string | null }>>;
   billByCode(code: string): Promise<HubResult<BillByCode>>;

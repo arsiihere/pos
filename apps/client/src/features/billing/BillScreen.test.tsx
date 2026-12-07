@@ -1233,7 +1233,8 @@ describe('[05 §6.10, §8, §6.22; E2E E-3] remove payment, Print to, reprint', 
     const CJ = (state: string) => ({ job_id: 'K1', doc_kind: 'check', state, printer_name: 'Counter', last_error: null });
     const s = setup({
       grants: { 'take-order': { grant: 'allowed', scope: 'branch' } },
-      views: [bill(), bill({ prints: [CJ('waiting')] }), bill({ prints: [CJ('printed')] })],
+      // ⚠️ 05 v1.0.71 QA13-7: the check-bill follow (followCheckBill) reads the bill too — one more "waiting" read
+      views: [bill(), bill({ prints: [CJ('waiting')] }), bill({ prints: [CJ('waiting')] }), bill({ prints: [CJ('printed')] })],
       answers: [{ ok: true, data: { bill_id: 'B7', printed: true, job_id: 'K1', printer_name: 'Counter' } }],
     });
     const v = await show(s);

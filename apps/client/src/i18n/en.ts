@@ -2735,6 +2735,8 @@ export const en = {
   'kds.tap_done': "Tap Done when ready — it won't finish by itself",
   'kds.undo_closed': 'Too late to undo',
   'kds.handed_over': "Already handed over — can't undo",
+  // ⚠️ 03b v1.0.28 KQ13-4 (QA13-4): a Start / Done / Undo the hub never answered (asked twice, same id)
+  'kds.not_saved': 'Not saved · try again',
   'kds.gone': 'This order is no longer in the kitchen',
   'kds.changed': 'Already {stage}',
   'kds.changed.served': 'served',
@@ -5045,6 +5047,12 @@ export const en = {
   'alerts.strip.close': 'Close',
   // ---- ⚠️ 05 v1.0.58 QA6 screens lane (docs/reviews/05-desk-qa6.md) ----
   'billing.j.from_start': 'From the start', // QA6 NIT: never 0001-01-01
+  // ⚠️ 02b v1.0.47 DN-B51 (QA13-2): a send with no answer — never "Sending…" forever, never lost
+  'send.unsure': 'Not sure it was sent',
+  'send.checking': 'Checking…',
+  'send.not_sent': 'Not sent',
+  'send.not_sent_sub': 'The hub did not answer. Your order is kept here — Send again sends the same order, never twice.',
+  'send.keep': 'Keep it here',
   'send.not_yet_sub_no_token': 'It will send when the hub is back.', // QA6 NIT: no token words on dine-in / parking
   'billing.desk.code_back': 'The code typed before the hub came back is shown — check it, or type the code again.', // QA6-33 (R6-33)
   'cd.to_pay': 'To pay', // QA7-2 (R7-2): the customer display — the bill being paid
@@ -5389,6 +5397,12 @@ export const en = {
   'desk.sm4.cash_back': "Cash back (returns)", // ⚠️ 05 v1.0.70
   'desk.sm4.net_cash': "Net cash", // ⚠️ 05 v1.0.70
   'billing.sm1.scope_help_every': "Every bill: dine-in, takeaway, parking and pay-later bills all get the service charge.", // ⚠️ 05 v1.0.70
+  'desk.sm4.advances_returned': "Advances returned", // ⚠️ 05 v1.0.71
+  'billing.desk.open_failed': "Could not open {id} · check the connection and press Enter again", // ⚠️ 05 v1.0.71
+  'alerts.reconnecting_as_of': "Reconnecting… · as of {time}", // ⚠️ 05 v1.0.71
+  'billing.report.printed_ack': "Printed · {printer}", // ⚠️ 05 v1.0.71
+  'billing.desk.refunded_net': "Refunded · net {n}", // ⚠️ 05 v1.0.71
+  'billing.report.taker_cash_back': "{name} · cash back", // ⚠️ 05 v1.0.71
 } as const;
 
 export type MessageKey = keyof typeof en;

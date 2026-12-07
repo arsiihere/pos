@@ -27,6 +27,7 @@ import { concerns, createLiveReader, idsOf, ORDER_FRAMES, SEATING_FRAMES, type L
 import { allServed, QueuedRound, Round } from './Round';
 import { ZoneUndo } from './ZoneUndo';
 import { groupParts } from '../view/parts';
+import { paidState } from '../../tables/paid-state';
 
 // 02b v1.0.11 §8 Table view, Zone items, Late cards (02-S06 TableView*, ZoneUndo*, 02b-C04): the orders part of 02a's
 // table sheet for one seating — late cards on top (O18 / Q-10), then "Orders · n orders · Rs total · + n to weigh",
@@ -162,6 +163,8 @@ export const OrdersPart = ({ seating_id, table_ids, primary_table_id, mine, onRo
 
   const tiles = tilesOf(shell.live.part('tables'));
   const names = table_ids.map((id) => tiles.find((x) => x.table_id === id)?.name ?? null).filter((x): x is string => x !== null);
+  const primaryTile = tiles.find((x) => x.table_id === primary_table_id);
+  const paidHere = primaryTile !== undefined && primaryTile.seating_id === seating_id && paidState(primaryTile) !== null;
   const ident = names.length > 0 ? names.join(' + ') : (tiles.find((x) => x.table_id === primary_table_id)?.name ?? '—');
   const caught = shell.live.part('orders') as OrdersCatchUp | undefined;
   const slips = caught?.open_slips === undefined && liveSlips === null ? undefined : [...(caught?.open_slips ?? []).filter((s) => !(liveSlips ?? []).some((x) => x.alert_id === s.alert_id)), ...(liveSlips ?? [])];
@@ -326,7 +329,9 @@ export const OrdersPart = ({ seating_id, table_ids, primary_table_id, mine, onRo
           onSendHeld={(order_id) => void shell.enqueue('SendHeldOrder', { order_id }, { label: `${t(o.held_after === 'karahi' ? 'dn.held.send_naan' : 'dn.held.send_now')} · ${fill(t('order.round'), { n: String(numberOf.get(order_id) ?? 0) })}` }).then(() => reread())}
         />
       ))}
-      {u3 && body !== null && orders.length > 0 && (
+      {/* ⚠️ 02b v1.0.47 DN-B52 (QA13-19b NIT): a paid seating's sheet never reads "Bill so far · before service charge
+          and tax" — the bill is closed (02a DN-47's paidState, the tile's own rule) */}
+      {u3 && body !== null && orders.length > 0 && !paidHere && (
         <div className="dn-tot" data-bill-so-far="">
           <span>{t('dn.total')}</span>
           <b className="money num" dir={MONEY_DIR}>
