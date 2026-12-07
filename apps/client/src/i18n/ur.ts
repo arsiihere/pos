@@ -2953,4 +2953,5 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.desk.give_back_sub_plain': "بل {bill} · منظور", // ⚠️ 05 v1.0.70
   'desk.sm4.cash_back': "واپس دیا گیا کیش (واپسی)", // ⚠️ 05 v1.0.70
   'desk.sm4.net_cash': "خالص کیش", // ⚠️ 05 v1.0.70
+  'billing.sm1.scope_help_every': "ہر بل: ڈائن اِن، ٹیک اوے، پارکنگ اور بعد میں ادائیگی والے سب بلوں پر سروس چارج لگتا ہے۔", // ⚠️ 05 v1.0.70
 };
