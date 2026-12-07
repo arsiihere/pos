@@ -215,7 +215,7 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
   // ⚠️ 02a v1.1.15 DN-22: the seating's rounds as the orders part read them (the promise box and Serve use them, no
   // second read); the footer part a slot opened; Quick add (#116) in place of the sheet
   const [orders, setOrders] = useState<SeatingOrder[]>([]);
-  const [open, setOpen] = useState<Exclude<Slot['id'], 'add'> | null>(null);
+  const [openSlot, setOpen] = useState<Exclude<Slot['id'], 'add'> | null>(null);
   const [quick, setQuick] = useState(false);
   // ⚠️ 02a v1.1.16 DN-23 (frame SheetMore): More's own sheet in place of the table sheet
   const [moreSheet, setMoreSheet] = useState(false);
@@ -532,6 +532,9 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
   // (one frame before and after payment; was: the v1.1.14 Mark-clean-only sheet, DN-46's cause)
   const u3 = tile.seating_id !== null && tile.holder !== null && tile.primary_table_id !== null;
   const paid = paidState(tile);
+  // ⚠️ 02a v1.1.18 DN-48 (golden service 9): a bill part opened before Paid never stays over the paid sheet (its Bill
+  // slot is greyed "Paid"); it hid the Serve bar
+  const open = paid !== null && openSlot === 'bill' ? null : openSlot;
   /** ⚠️ 02a v1.1.18 DN-50 (QA12-6): a held round fired by Paid — never silent */
   const paidSent = paid === null ? null : paidSentHeld(orders);
   const now = clock.nowMs();

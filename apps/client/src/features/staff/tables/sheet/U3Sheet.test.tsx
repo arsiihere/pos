@@ -571,6 +571,21 @@ describe('[02a v1.1.18 DN-48] the paid sheet', () => {
     expect(m.container.querySelector('[data-paid-sent]')?.textContent).toBe('Held items sent: bill paid');
   });
 
+  it('[02a v1.1.18 DN-48] the bill part open when the bill is paid (golden service 9): it closes at the BillClosed frame; the Serve bar shows', async () => {
+    rounds = [round('O1', [line('karahi', { stage: 'done' })])];
+    const { shell } = fakeShell();
+    grant(shell);
+    await render(shell);
+    m.click(slotOf('bill'));
+    expect(m.container.querySelector('[data-ask-bill]')).not.toBeNull();
+    act(() => {
+      shell.live.frame({ type: 'event', seq: 9, event: { event_id: 'E9', event_type: 'BillClosed', schema_version: 1, payload: { seating_id: 'S1' } } } as never);
+    });
+    await flush();
+    expect(m.container.querySelector('[data-ask-bill]')).toBeNull();
+    expect(m.buttons().some((b) => (b.textContent ?? '').startsWith('Served all 1 to F4'))).toBe(true);
+  });
+
   it('[02a v1.1.18 DN-50] an unpaid seating never shows the line', async () => {
     rounds = [round('O2', [line('naan', { stage: 'added', fired: false })], { held: true, held_after: 'karahi' })];
     const { shell } = fakeShell();
