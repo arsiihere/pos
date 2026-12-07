@@ -1408,6 +1408,23 @@ describe('[05 v1.0.67 SM-4 (system map B7.2)] buildShiftReportDoc — the shift 
   });
 });
 
+// ⚠️ 05 v1.0.70 QA12-11 (lead 2026-12-07): cash in and cash back on their own lines — labels only, the net unchanged
+describe('[05 v1.0.70 QA12-11] the shift report: "Cash taken 4,506 · Cash back (returns) -198 · Net cash 4,308"', () => {
+  const at = Date.UTC(2026, 11, 7, 6, 0);
+  const input = { staff_name: 'Sana', drawer_name: 'Counter 1', opened_at: at, closed_at: at + 3_600_000, float_minor: 500_000, cash_taken_minor: 430_800, methods: [], petty_in_minor: 0, petty_out_minor: 0, cash_to_safe_minor: 0, expected_minor: 930_800, counted_minor: 930_800, variance_minor: 0, not_received_minor: 0 };
+  const c = { width_cols: 48 as const, currency_exponent: 2, utc_offset_ms: 5 * 3_600_000 };
+  it('a shift that gave cash back: three lines, the net = the old "Cash taken" figure', () => {
+    const text = renderText(buildShiftReportDoc({ ...input, cash_back_minor: 19_800 }, c), 48);
+    expect(text).toMatch(/Cash taken\s+4,506\nCash back \(returns\)\s+-198\nNet cash\s+4,308\n/);
+    expect(text).toMatch(/Expected cash\s+9,308\n/);
+  });
+  it('no cash back: the one "Cash taken" line, as before', () => {
+    const text = renderText(buildShiftReportDoc({ ...input, cash_back_minor: 0 }, c), 48);
+    expect(text).toMatch(/Cash taken\s+4,308\n/);
+    expect(text).not.toMatch(/Cash back|Net cash/);
+  });
+});
+
 // ⚠️ 05 v1.0.69 DQ2-1 (lead 2026-12-06, dine-in QA2 D2-18 / D1-7): every plain option under its line, by NAME only
 describe('[05 v1.0.69 DQ2-1] options under their line, name only, on every bill paper', () => {
   const BUTTER = [{ name: 'Add butter', quantity: 1 }];

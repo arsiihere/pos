@@ -531,6 +531,9 @@ function ShiftResult(p: ShiftCloseProps & { shift: DeskShift; result: Result; co
   const pettyOut = p.shift.petty.filter((x) => x.kind !== 'in').reduce((a, x) => a + x.amount_minor, 0);
   // the cash this shift took = what the drawer should hold, less the opening cash and petty in, plus what left it
   const cashTaken = r.expected_minor - p.shift.float_minor - pettyIn + pettyOut + p.shift.cash_to_safe.amount_minor;
+  // ⚠️ 05 v1.0.70 QA12-11 (labels only): the cash given back on its own line — "Cash taken" (in), "Cash back (returns)",
+  // "Net cash" (the figure above, unchanged); no cash back → the one "Cash taken" line as before
+  const cashBack = p.shift.takings.filter((x) => x.payment_class === 'cash').reduce((a, x) => a + (x.out_minor ?? 0), 0);
   return (
     <div className="dk-root dk-root--kiosk">
       <main className="dk-page">
@@ -573,7 +576,13 @@ function ShiftResult(p: ShiftCloseProps & { shift: DeskShift; result: Result; co
             {(
               [
                 ['desk.sm4.opening', p.shift.float_minor],
-                ['desk.sm4.cash_taken', cashTaken],
+                ...(cashBack > 0
+                  ? ([
+                      ['desk.sm4.cash_taken', cashTaken + cashBack],
+                      ['desk.sm4.cash_back', -cashBack],
+                      ['desk.sm4.net_cash', cashTaken],
+                    ] as const)
+                  : ([['desk.sm4.cash_taken', cashTaken]] as const)),
                 ['desk.sm4.expected', r.expected_minor],
                 ['desk.sm4.counted', counted],
                 ['desk.sm4.diff', v],
