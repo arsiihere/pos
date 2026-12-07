@@ -148,6 +148,8 @@ export interface RailProps {
   mine?: ReactNode;
   /** ⚠️ 05 v1.0.70 QA12-3: the approved returns still to give back — always first on To pay (never hidden) */
   giveBacks?: ReactNode;
+  /** ⚠️ 05 v1.0.71 QA13-18: the give-backs listed now (the search's matches) and all waiting (the To pay badge counts them) */
+  giveBackCount?: { shown: number; waiting: number };
 }
 
 export function Rail(p: RailProps) {
@@ -205,10 +207,10 @@ export function Rail(p: RailProps) {
           </Sec>
         ) : (
           <Sec icon="search">
-            <DtText k="desk.found" v={{ n: <Num>{s.hits.length + (s.paidCount ?? 0)}</Num> }} />
+            <DtText k="desk.found" v={{ n: <Num>{s.hits.length + (s.paidCount ?? 0) + (p.giveBackCount?.shown ?? 0)}</Num> }} />
           </Sec>
         )}
-        {s.hits.length === 0 && s.paidAny !== true && <div className="tk-hint">{dt('desk.nothing')}</div>}
+        {s.hits.length === 0 && s.paidAny !== true && (p.giveBackCount?.shown ?? 0) === 0 && <div className="tk-hint">{dt('desk.nothing')}</div>}
         {s.hits.map((r) => row(r, { extraChip: s.phone !== null ? <Chip icon="phone">{`•••• ${s.phone}`}</Chip> : undefined }))}
         {s.paidToday}
         <div className="tk-hint">
@@ -321,7 +323,7 @@ export function Rail(p: RailProps) {
         <div className="dk-seg">
           <button type="button" className={p.seg === 'pay' ? 'is-sel' : ''} onClick={() => p.onSeg('pay')}>
             {dt('desk.to_pay')}
-            <span className="tk-chip tk-chip--brand num">{p.mode === 'error' ? 0 : toPayCount(groups)}</span>
+            <span className="tk-chip tk-chip--brand num">{p.mode === 'error' ? 0 : toPayCount(groups) + (p.giveBackCount?.waiting ?? 0)}</span>
           </button>
           <button type="button" className={p.seg === 'paid' ? 'is-sel' : ''} onClick={() => p.onSeg('paid')}>
             {t('billing.desk.paid_my_shift')}

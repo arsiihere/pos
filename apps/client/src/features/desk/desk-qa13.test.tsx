@@ -137,3 +137,41 @@ describe('[05 v1.0.71 QA13-19a NIT] a closed bill never reads "open N min" in th
     expect(row!.textContent).not.toMatch(/open\s*11|11\s*min|counter/i);
   });
 });
+
+describe('[05 v1.0.71 QA13-18 MINOR] searching a credit-note number finds its give-back; the To pay badge counts give-backs', () => {
+  const gb = { return_id: 'RET1', bill_id: 'B_T1', identifier: 'T1', order_type: 'dine_in', invoice_id: 'I1', invoice_ref: 'QAS000003', credit_invoice_id: 'C1', credit_invoice_ref: 'QAC000001', refund_minor: 201_000, returned_at: NOW - 60_000, requester_name: 'Sana', approver_name: 'Imran' };
+  async function withGiveBack() {
+    const data = createFixtureDesk({ scenario: 'normal', now: NOW });
+    const real = data.openBills.bind(data);
+    data.openBills = async () => {
+      const r = await real();
+      return r.ok ? { ok: true, data: { ...r.data, give_backs: [gb] } } : r;
+    };
+    clock = NOW;
+    m = mount();
+    m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={5 * 3_600_000} drawerName="Counter 1" />);
+    await flush(8);
+    return data;
+  }
+  it('"QAC000001" → "1 found", never "Nothing matches"; the give-back row is listed', async () => {
+    await withGiveBack();
+    await typeSearch('QAC000001');
+    await flush(6);
+    expect($('[data-give-back="RET1"]')).toBeTruthy();
+    expect(document.body.textContent).toContain('1 found');
+    expect(document.body.textContent).not.toContain('Nothing matches');
+  });
+  it('the To pay badge counts the waiting give-back (bills + 1)', async () => {
+    const before = await (async () => {
+      const data = createFixtureDesk({ scenario: 'normal', now: NOW });
+      m = mount();
+      m.render(<DeskScreen data={data} online dayOpen now={() => NOW} utcOffsetMs={5 * 3_600_000} drawerName="Counter 1" />);
+      await flush(8);
+      const n = Number($('.dk-seg button .tk-chip')!.textContent);
+      m.unmount();
+      return n;
+    })();
+    await withGiveBack();
+    expect(Number($('.dk-seg button .tk-chip')!.textContent)).toBe(before + 1);
+  });
+});

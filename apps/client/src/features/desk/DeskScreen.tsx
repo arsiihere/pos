@@ -2349,6 +2349,7 @@ export function DeskScreen(p: DeskScreenProps) {
             selKey={done !== null ? null : selKey}
             seg={seg}
             paidCount={shift !== null && shift !== 'none' ? shift.bills_count : null}
+            giveBackCount={{ shown: giveBackShown.length, waiting: giveBacks.length }} // ⚠️ 05 v1.0.71 QA13-18
             giveBacks={
               giveBackShown.length === 0 ? null : (
                 <div data-give-backs="">
