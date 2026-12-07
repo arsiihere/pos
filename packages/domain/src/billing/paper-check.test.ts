@@ -244,7 +244,7 @@ describe('[05 v1.0.71 QA13-11] shiftCashLines — one rule for the screen and th
   });
   it('a digital row never counts; an advance returned to this drawer is its own line so the slip still adds up', () => {
     const r = shiftCashLines({
-      takings: [...aliTakings, { payment_class: 'digital', in_minor: 99_900, out_minor: 0, change_minor: 0 }],
+      takings: [...aliTakings, { payment_class: 'digital' as const, in_minor: 99_900, out_minor: 0 }],
       float_minor: 500_000,
       petty_in_minor: 0,
       petty_out_minor: 20_000,
@@ -260,7 +260,7 @@ describe('[05 v1.0.71 QA13-11] shiftCashLines — one rule for the screen and th
 describe('[05 v1.0.71 QA13-20] takings by taker and the credit note name who paid a give-back out', () => {
   it('the day report: "Ali" (what he took) then "Ali (cash back)" (what he paid out) on its own line; the paper adds up', () => {
     const doc = buildReportDoc(report('z'), { sana: 'Sana', ali: 'Ali' }, ctx(48));
-    const text = renderText(doc).split('\n');
+    const text = renderText(doc, 48).split('\n');
     const at = text.findIndex((l) => l.includes('TAKINGS BY TAKER'));
     const rows = text.slice(at + 1, at + 4);
     expect(rows[0]).toMatch(/^Sana\s+4,020$/);
@@ -271,10 +271,10 @@ describe('[05 v1.0.71 QA13-20] takings by taker and the credit note name who pai
 
   it('a credit note paid out by another person: "Return by Sana, paid out by Ali"; not paid out yet: as before', () => {
     const credit = { ...t2, series: 'credit' as const, invoice_id: 'cr1', invoice_ref: 'QAC000001', ref_invoice_id: 'i2', ref_invoice_ref: 'QAS000003' };
-    const both = renderText(buildCreditNoteDoc({ invoice: credit, buyer_id: null, fiscal: { state: 'not_required' }, duplicate: null, cashier_name: 'Sana', give_back: { returned_by: 'Sana', paid_out_by: 'Ali' } }, ctx(48)));
+    const both = renderText(buildCreditNoteDoc({ invoice: credit, buyer_id: null, fiscal: { state: 'not_required' }, duplicate: null, cashier_name: 'Sana', give_back: { returned_by: 'Sana', paid_out_by: 'Ali' } }, ctx(48)), 48);
     expect(both).toContain('Return by Sana, paid out by Ali');
     expect(both).not.toContain('Given back in cash');
-    const waiting = renderText(buildCreditNoteDoc({ invoice: credit, buyer_id: null, fiscal: { state: 'not_required' }, duplicate: null, cashier_name: 'Sana' }, ctx(48)));
+    const waiting = renderText(buildCreditNoteDoc({ invoice: credit, buyer_id: null, fiscal: { state: 'not_required' }, duplicate: null, cashier_name: 'Sana' }, ctx(48)), 48);
     expect(waiting).toContain('Given back in cash');
   });
 });
