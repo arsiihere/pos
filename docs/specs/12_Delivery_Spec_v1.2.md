@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Module | 12 Delivery: own-rider delivery orders — intake on a Delivery screen, delivery areas and charge rules (the charge as a system line), kitchen as takeaway, trips with a rider and a change float, delivered / came back, rider cash settlement at the desk, rider-short ledger, blacklist; the separate offline rider app after the pilot |
-| Version | **v1.2 DRAFT (developer, 2026-12-08)** — re-check of v1.1 (`docs/reviews/12_v1.1_recheck.md`, FIX MINORS THEN APPROVE: 0 B / 0 M / 3 m / 4 n) fixed; no owner question. Fix maps §12.4 – §12.13. **Ready for owner approval** (conditional on Foundation v1.18, 12-Q30); build of the 05 money rows waits on 12-Q20 |
+| Version | **v1.2 APPROVED (owner Arslan Ahmed Arif, 2026-12-08)** — conditional on Foundation v1.18 not changing the §6 rules this spec uses (12-Q30; if it does, a one-pass re-check). re-check of v1.1 (`docs/reviews/12_v1.1_recheck.md`, FIX MINORS THEN APPROVE: 0 B / 0 M / 3 m / 4 n) fixed; no owner question. Fix maps §12.4 – §12.13. **Ready for owner approval** (conditional on Foundation v1.18, 12-Q30); build of the 05 money rows waits on 12-Q20 |
 | Inherits | Shared Standards from **Foundation v1.18** §6 (as on `origin/module-02b-tk` @ `48e6769`, merged into this lane) |
 | Depends on | Foundation v1.18; 00 HPA v1.15; **01a v2.15**; 01b v1.17; **01d v1.3.26**; **02b v1.0.46**; **03a v1.2.19**; **03b v1.0.27**; **03c v1.0.25**; 04 v1.0.9; **05 v1.0.70**; 05a v1.0.12; **13 Customers v0.9** |
 | Stories | `docs/stories/12-delivery-g0.md` D0–D10; `docs/stories/12-g1-decisions.md` G1-1 – G1-20; owner answers runs 1–3 (§12.2) |
