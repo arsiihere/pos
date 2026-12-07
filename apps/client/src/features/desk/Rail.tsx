@@ -138,6 +138,8 @@ export interface RailProps {
   waitedMin?: Record<string, number>;
   /** ⚠️ 05 v1.0.47 QA-29 (F23): my own requests still waiting, with Take back (above the takings strip) */
   mine?: ReactNode;
+  /** ⚠️ 05 v1.0.70 QA12-3: the approved returns still to give back — always first on To pay (never hidden) */
+  giveBacks?: ReactNode;
 }
 
 const RUSH_ROWS = 13;
@@ -326,7 +328,10 @@ export function Rail(p: RailProps) {
           </button>
         </div>
       </div>
-      <div className={`dk-list${p.rush && p.search === null ? ' dk-list--dense' : ''}`}>{body}</div>
+      <div className={`dk-list${p.rush && p.search === null ? ' dk-list--dense' : ''}`}>
+        {p.seg === 'pay' && p.mode !== 'error' && p.giveBacks}
+        {body}
+      </div>
       {p.mine}
       <div className={`dk-take${p.takings.wallet_minor != null ? ' dk-take--4' : ''}`}>
         <div>

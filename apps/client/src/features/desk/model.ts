@@ -136,6 +136,18 @@ export function searchRows(rows: readonly DeskRow[], q: string): { hits: DeskRow
 }
 
 /**
+ * ⚠️ 05 v1.0.70 QA12-3: the give-backs a desk search finds — by its table / token / plate (the rail rows' rule,
+ * `searchRows`) or by its bill or credit note number (contains, case- and space-insensitive)
+ */
+export function searchGiveBacks<G extends { identifier: string; order_type: string; invoice_ref: string; credit_invoice_ref: string }>(list: readonly G[], q: string): G[] {
+  if (q.trim() === '') return [...list];
+  const want = q.toLowerCase().replace(/\s+/g, '');
+  const asRows = list.map((g) => ({ identifier: g.identifier, order_type: g.order_type, place_name: null, phone_last4: null, g }));
+  const byId = new Set(searchRows(asRows as unknown as DeskRow[], q).hits.map((r) => (r as unknown as { g: G }).g));
+  return list.filter((g) => byId.has(g) || g.invoice_ref.toLowerCase().includes(want) || g.credit_invoice_ref.toLowerCase().includes(want));
+}
+
+/**
  * ⚠️ 05 v1.0.58 QA6-23 (R6-23): Enter opens the best match across both tabs. ⚠️ 05 v1.0.68 QA11-1 (R11-1, lead ruling):
  * ONLY an EXACT match — a table / token / plate name, or a paid bill's number (its invoice or fiscal number,
  * "QAS000002") — never the first row of a partial search: no exact match → null (nothing opens; the results stay).
