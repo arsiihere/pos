@@ -600,7 +600,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   // ⚠️ 01a v2.15 CS-2
   'owner.stations.counter': 'فوراً تیار: پکانا نہیں (مشروبات، میٹھا، تیار چیزیں)',
   'owner.stations.counter_help': 'صرف ان چیزوں کے لیے آن کریں جو آرڈر ہوتے ہی حوالے کی جاتی ہیں۔ کڑاہی یا تندور کا کاؤنٹر جہاں کھانا پکتا ہے کچن اسٹیشن ہے: اسے بند رہنے دیں۔',
-  'owner.stations.counter_short': 'فوراً تیار',
+  'owner.stations.counter_short': 'فوراً تیار: اسٹارٹ / ڈن نہیں',
   'owner.stations.field.is_counter': 'فوراً تیار',
   'owner.stations.alternates': 'دوسرے اسٹیشن جو اس کی جگہ پکا سکتے ہیں',
   'owner.stations.alternates_body': 'اس برانچ کے صرف وہ اسٹیشن جو ہر آرڈر الگ پکاتے ہیں۔ چنیں کون سے آرڈر وہ سنبھالیں اور کون سے ان کے اپنے ہیں۔',

@@ -40,8 +40,8 @@ function summary(station: Station): string {
     station.location_label,
     t(station.station_type === 'batch' ? 'owner.stations.cooks_batches' : 'owner.stations.cooks_each'),
     fill(t('owner.stations.at_a_time'), { n: String(station.capacity) }),
-    t(MODE_SHORT[station.completion_mode]),
-    station.is_counter ? t('owner.stations.counter_short') : null,
+    // ⚠️ QA12-15 (text only, no 01a bump): a Ready-at-once station has no Start / Done — never "cook taps Start and Done"
+    station.is_counter ? t('owner.stations.counter_short') : t(MODE_SHORT[station.completion_mode]),
   ]
     .filter((part) => part !== null && part !== '')
     .join(' · ');
