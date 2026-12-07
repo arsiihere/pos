@@ -11,7 +11,7 @@ import { DOC_CHECK_MS } from '../print/follow';
 import { methodName, OpenShiftCard, paidParts, PayCard, PayCash, PayDone, PayFrozen, PayMixed, PayPick, PayQr, PaySettled, PayShell, followReceipt, receiptStateOf, walletName, type MethodTotals, type ReceiptState } from './PayCol';
 import { createDeskKeys, SCAN_FLUSH_MS, type DeskKeyAction, type DeskMethod, type DeskPhase } from './keymap';
 import { clockText, majorOf, minorOf, mmss, money } from './format';
-import { searchGiveBacks, bestMatch, billPaidMinor, cardModes, dueAt, groupRows, hubSearchQ, modeOf, openSplit, paidBillMinor, paidOn, referenceOk, searchRows, stableOrder, summaryOf, walletModes } from './model';
+import { searchGiveBacks, bestMatch, billPaidMinor, cardModes, refundedInFull, dueAt, groupRows, hubSearchQ, modeOf, openSplit, paidBillMinor, paidOn, referenceOk, searchRows, stableOrder, summaryOf, walletModes } from './model';
 import type { DeskBill, DeskData, DeskRow, DeskShift, DeskShow, PaymentModeRow } from './data/types';
 import type { HubResult } from '../../api/hub-admin';
 import { THANKS_MS } from '../staff/orders/customer-display/channel';
@@ -2308,7 +2308,7 @@ export function DeskScreen(p: DeskScreenProps) {
           ) : paidRow !== null ? (
             // ⚠️ 05 v1.0.59 QA7-10 (R7-10): a returned bill's chip says its paid total too (the credit note is a pay line)
             <Chip tone="ok" icon="check">
-              <DtText k="done.paid" v={{ n: <Rs m={paidBillMinor(paidRow)} /> }} />
+              {refundedInFull(paidRow) ? fill(t('billing.desk.refunded_net'), { n: money(0) }) : <DtText k="done.paid" v={{ n: <Rs m={paidBillMinor(paidRow)} /> }} />}
             </Chip>
           ) : rows.some((r) => r.approved && rowKey(r) === selKey) ? (
             <Chip tone="ok" icon="check">

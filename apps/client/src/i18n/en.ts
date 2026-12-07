@@ -5393,6 +5393,7 @@ export const en = {
   'billing.desk.open_failed': "Could not open {id} · check the connection and press Enter again", // ⚠️ 05 v1.0.71
   'alerts.reconnecting_as_of': "Reconnecting… · as of {time}", // ⚠️ 05 v1.0.71
   'billing.report.printed_ack': "Printed · {printer}", // ⚠️ 05 v1.0.71
+  'billing.desk.refunded_net': "Refunded · net {n}", // ⚠️ 05 v1.0.71
 } as const;
 
 export type MessageKey = keyof typeof en;
