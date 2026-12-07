@@ -18,6 +18,8 @@ export interface KitchenTicketInput {
   fired_text: string;
   /** the station's ready-by (12-hour), null when unknown → no READY BY line */
   ready_by_text: string | null;
+  /** ⚠️ 03c v1.0.25 PQ12-1 (QA12-8): a counter station's ticket (`is_counter: true`) → bold READY NOW in READY BY's place and size */
+  ready_now?: boolean;
   who: string | null;
   /** `** RETURN - FIX - was T4 Karahi **` lines (03c §3.3), before the items */
   returns: readonly string[];
@@ -39,6 +41,9 @@ export const NAME_URDU = 'NAME IN URDU - SEE SCREEN';
 /** ⚠️ 05 v1.0.50 S6: the bar of food fired by the closing payment (replaces QB-13's "PAID - PACK"). */
 export const PAID = 'PAID';
 
+/** ⚠️ 03c v1.0.25 PQ12-1 (QA12-8): a "Ready at once" (counter) station's ticket, in place of READY BY <time>. */
+export const READY_NOW = 'READY NOW';
+
 export function buildKitchenTicketDoc(t: KitchenTicketInput, cols: 32 | 48): Doc {
   const big = cols === 48 ? { w: 2 as const, h: 2 as const } : { h: 2 as const };
   const blocks: DocBlock[] = [
@@ -47,7 +52,11 @@ export function buildKitchenTicketDoc(t: KitchenTicketInput, cols: 32 | 48): Doc
     ...(t.first === null ? [] : [{ text: t.first.toUpperCase(), bold: true, inverse: true, align: 'center' } as const]),
     ...(t.paid === true ? [{ text: PAID, bold: true, inverse: true, align: 'center' } as const] : []),
     ...kvBlocks(t.station.toUpperCase(), t.fired_text, cols, { bold: true }),
-    ...(t.ready_by_text === null ? [] : kvBlocks('READY BY', t.ready_by_text, cols, { bold: true, h: 2 })),
+    ...(t.ready_now === true
+      ? [{ text: READY_NOW, bold: true, h: 2 } as const] // ⚠️ 03c v1.0.25 PQ12-1
+      : t.ready_by_text === null
+        ? []
+        : kvBlocks('READY BY', t.ready_by_text, cols, { bold: true, h: 2 })),
     ...(t.who === null || t.who === '' ? [] : [{ text: t.who }]),
     ...(t.header_urdu === true ? [{ text: NOTE_URDU, bold: true } as const] : []), // ⚠️ 03c v1.0.24 PQ2-1 (lead H-15)
     ...t.returns.map((text): DocBlock => ({ text, bold: true })),
