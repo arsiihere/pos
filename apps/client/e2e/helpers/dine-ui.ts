@@ -293,7 +293,14 @@ export async function markClean(page: Page): Promise<string> {
     } else await more(page, 'guests_left');
   } else await markBtn.click();
   const d = dlg(page);
-  await d.waitFor({ state: 'visible' });
+  // ⚠️ 02a v1.1.19 DN-53 (QA13-14): food still coming → the one warning is CleanWarn (no plain confirm first); the caller
+  // answers it
+  const warn = frame(page, 'CleanWarn');
+  await expect(d.or(warn).first()).toBeVisible({ timeout: 15_000 });
+  if (await warn.isVisible()) return (await warn.innerText()).replace(/\s+/g, ' ');
+  await expect(page.locator('[data-clean-asking]')).toHaveCount(0, { timeout: 15_000 });
+  if (await warn.isVisible()) return (await warn.innerText()).replace(/\s+/g, ' ');
+  if ((await d.count()) === 0) return '';
   const text = (await d.innerText()).replace(/\s+/g, ' ');
   await d.getByRole('button', { name: /^(Mark clean|Clean anyway|Clean)$/ }).last().click();
   await page.waitForTimeout(800);

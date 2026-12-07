@@ -142,32 +142,37 @@ describe('[02b v1.0.42 DN-2; 02a v1.1.14 DN-G2] the first Send of a free table o
   });
 
   it('a lost answer keeps the ids: the draft stores them before the send, "Send again" resends the same command_id and order (D32: never a second round)', async () => {
-    const r = rig({ answers: [{ ok: false, error: { kind: 'network' } }, sent] });
+    // ⚠️ 02b v1.0.47 DN-B51 (QA13-2): no answer → re-checked at once by the same id; still none → "Not sent · Send again"
+    const r = rig({ answers: [{ ok: false, error: { kind: 'network' } }, { ok: false, error: { kind: 'network' } }, sent] });
     const { m, drafts } = await screen(r);
     addPaye(m);
     m.click(m.button('Send to T5'));
     await flush(12);
-    expect(r.submits).toHaveLength(1);
+    expect(r.submits).toHaveLength(2);
+    expect(r.submits[1]!.commandId).toBe(r.submits[0]!.commandId);
+    expect(m.text()).toContain('Not sent');
     const kept = (await drafts.list('DV1', 'ST1'))[0];
     expect(kept).toMatchObject({ free_table: true, table_id: 'T5', party_size: 6 });
     expect(kept?.inflight?.command_id).toBe(r.submits[0]!.commandId);
     expect(kept).not.toHaveProperty('seating_id');
     m.click(m.button('Send again'));
     await flush(12);
-    expect(r.submits).toHaveLength(2);
-    expect(r.submits[1]!.commandId).toBe(r.submits[0]!.commandId);
-    expect(r.submits[1]!.payload).toEqual(r.submits[0]!.payload);
+    expect(r.submits).toHaveLength(3);
+    expect(r.submits[2]!.commandId).toBe(r.submits[0]!.commandId);
+    expect(r.submits[2]!.payload).toEqual(r.submits[0]!.payload);
   });
 
-  it('a reload with an in-flight Send restores it: "Send again" resends the stored ids', async () => {
+  // ⚠️ 02b v1.0.47 DN-B51 (QA13-2): the restored in-flight send is checked with the hub by its ids at once (was: a
+  // "Send again" tap)
+  it('a reload with an in-flight Send restores it and checks it with the hub by the stored ids: Sent', async () => {
     const drafts = createMemoryDraftStore();
     const payload = { order_id: 'O1', order_type: 'dine_in', open_table: { table_id: 'T5', party_size: 6 }, lines: [{ order_item_id: 'L1', item_id: 'I5', quantity: 1 }] } as unknown as SubmitOrderPayload;
     await drafts.put({ draft_id: 'D1', device_id: 'DV1', staff_id: 'ST1', order_type: 'dine_in', table_id: 'T5', free_table: true, party_size: 6, cart: { lines: [{ key: 'L1', item_id: 'I5', quantity: 1, options: [] }] }, updated_at: T, held: false, inflight: { command_id: 'C1', payload } });
     const r = rig({ answers: [sent] });
     const { m } = await screen(r, {}, drafts);
-    m.click(m.button('Send again'));
     await flush(12);
     expect(r.submits).toEqual([{ payload, commandId: 'C1' }]);
+    expect(m.container.querySelector('#send-t')?.textContent).toBe('Sent');
   });
 
   it('someone seated T5 first (409 TABLE_NOT_FREE, not our order): "Ali just seated T5"; nothing sent, the cart kept', async () => {

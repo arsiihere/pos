@@ -28,6 +28,13 @@ for (const lang of ['en', 'ur'] as Lang[]) {
     await one.locator('.btn--done').click();
     // Done a moment after Start: the inline "Done already? m:ss of 6:00 — tap again" (§3.2), no modal; the tap confirms
     await expect(one.locator('.btn--confirm')).toContainText(/Done already\?/);
+    // ⚠️ 03b v1.0.28 KQ13-16 (QA13-16): the confirm label fits — every word readable, never cut to "Done alrea…"
+    const cut = await one.locator('.btn--confirm .btn__ask').evaluate((el) => {
+      const a = el.getBoundingClientRect();
+      const b = el.closest('button')!.getBoundingClientRect();
+      return { text: el.textContent, over: el.scrollWidth - el.clientWidth, inside: a.left >= b.left && a.right <= b.right && a.top >= b.top && a.bottom <= b.bottom };
+    });
+    expect(cut, 'QA13-16: "Done already? Tap again" is not cut').toEqual({ text: 'Done already? Tap again', over: 0, inside: true });
     await one.locator('.btn--confirm').click();
     await expect(one.locator('.btn--undo')).toBeVisible();
     await expect(one).toHaveClass(/s-done/);

@@ -232,5 +232,8 @@
 .btn--confirm .btn__2r { display: inline-flex; flex-direction: column; align-items: flex-start; min-width: 0; line-height: 1.1; }
 .btn--confirm .btn__ask { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .btn--confirm .btn__time { font-size: 0.72em; font-weight: 700; white-space: nowrap; opacity: 0.85; }
+/* ⚠️ 03b v1.0.28 KQ13-16 (QA13-16): on the kitchen screen the ask fits its fixed Done box — two short lines at a smaller
+   size ("Done already?" / "Tap again") over the time, never cut to "Done alrea…" (the box keeps its size) */
+.kds .btn--confirm .btn__ask { display: block; white-space: normal; overflow: visible; text-overflow: clip; font-size: 0.74em; line-height: 1.15; }
 /* the Pass: the confirm sits inside its small Done button in the line's row (no new card block) */
 .pc .pl__ib.btn--confirm { width: auto; padding: 0 10px; gap: 6px; font-size: 14px; }

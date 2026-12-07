@@ -8,6 +8,7 @@ import { Ico, type IconName } from '../../../alerts/ui';
 import { timeText } from '../../../alerts/labels';
 import type { SeatingOrder } from '../../orders/contracts';
 import { queueOf } from '../../orders/queue/enqueue';
+import { answerWithin } from '../../orders/send/no-answer';
 import { OrdersPart } from '../../orders/table-view/OrdersPart';
 import { paidSentHeld } from '../../orders/table-view/held-paid';
 import { useShell, type Shell } from '../../shell/hooks';
@@ -193,7 +194,7 @@ type Dialog =
   | { kind: 'move' | 'join' | 'split'; seating: SeatingRef }
   | { kind: 'owner'; owner: OtherOwner; seating: SeatingRef }
   | { kind: 'call'; seating: SeatingRef }
-  | { kind: 'clean'; seating: SeatingRef; lockedBy: string | null }
+  | { kind: 'clean'; seating: SeatingRef; lockedBy: string | null; unserved: boolean }
   | null;
 
 export function TableSheet({ table_id, seating_id }: TableSheetProps) {
@@ -323,15 +324,28 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
     setDialog(null);
     void refresh();
   };
+  /**
+   * ⚠️ 02a v1.1.19 DN-54 (QA13-15 MINOR): this waiter's own Clean (Mark clean or Clean anyway) ends the sheet: it goes
+   * back to the map — no "This table changed — refreshed" (T18 is for someone else's change) and no Seat sheet for the
+   * table it just freed.
+   */
+  const cleaned = () => {
+    warned.current = true;
+    setDialog(null);
+    close();
+  };
 
-  async function run<T>(send: () => Promise<{ ok: true; data: T } | { ok: false; error: HubError }>, sent: SeatingRef | null = null): Promise<T | null> {
+  // ⚠️ 02a v1.1.19 DN-56 (QA13-8 MAJOR): a sheet command never waits on the hub forever (a stalled link held the one
+  // in-flight slot, so every later Add did nothing, with no message); after SEND_ANSWER_MS it reads as no answer
+  async function run<T>(send: () => Promise<{ ok: true; data: T } | { ok: false; error: HubError }>, sent: SeatingRef | null = null, noAnswer?: () => boolean): Promise<T | null> {
     if (inflight.current) return null;
     inflight.current = true;
     setBusy(true);
-    const answer = await send();
+    const answer = await answerWithin(send());
     inflight.current = false;
     setBusy(false);
     if (answer.ok) return answer.data;
+    if (answer.error.kind === 'network' && noAnswer?.() === true) return null;
     setDialog(null);
     failed(answer.error, sent);
     return null;
@@ -345,7 +359,14 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
       return;
     }
     const payload: OpenTablePayload = shown === null ? { table_id } : { table_id, seating_id: shown };
-    const opened = await run(() => tables.openTable(payload), shown === null ? null : { table_id, seating_id: shown });
+    // ⚠️ 02a v1.1.19 DN-56 (QA13-8): no answer on my own seated table → the order screen opens as offline (DN-29: no
+    // lock; its Send queues): "Add" always opens the menu
+    const toOrder = () => {
+      if (shown === null || tile?.holder?.staff_id !== me?.staff_id || tile?.seating_id !== shown) return false;
+      navigate(orderHref('dine_in', shown, routeFloor(hash) ?? null, table_id));
+      return true;
+    };
+    const opened = await run(() => tables.openTable(payload), shown === null ? null : { table_id, seating_id: shown }, toOrder);
     // ⚠️ 02a v1.1.14 §8 (DN-7): the order screen keeps the floor it came from (its Back returns there)
     // ⚠️ 02b v1.0.45 DN-B42 (QA2 D2-5): the route carries the table
     if (opened !== null) navigate(orderHref('dine_in', opened.seating_id, routeFloor(hash) ?? null, table_id));
@@ -437,7 +458,7 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
       case 'clean':
       case 'mark_clean':
         setMoreOpen(false);
-        if (ref !== null) setDialog({ kind: 'clean', seating: ref, lockedBy: model.lockedBy?.name ?? null });
+        if (ref !== null) setDialog({ kind: 'clean', seating: ref, lockedBy: model.lockedBy?.name ?? null, unserved: online && tile !== null && paidState(tile)?.kind === 'coming' });
         return;
     }
   }
@@ -622,7 +643,7 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
         if (ref !== null) setDialog({ kind: 'call', seating: ref });
         return;
       case 'guests_left':
-        if (ref !== null) setDialog({ kind: 'clean', seating: ref, lockedBy: model.lockedBy?.name ?? null });
+        if (ref !== null) setDialog({ kind: 'clean', seating: ref, lockedBy: model.lockedBy?.name ?? null, unserved: online && tile !== null && paidState(tile)?.kind === 'coming' });
         return;
       case 'cancel':
         setCancelRounds(rounds);
@@ -949,7 +970,7 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
       )}
       {dialog?.kind === 'call' && <CallWaiter code={code} seating={dialog.seating} onClose={() => setDialog(null)} onFailed={refused} />}
       {dialog?.kind === 'clean' && (
-        <Clean code={code} seating={dialog.seating} lockedBy={dialog.lockedBy} holderName={holderName} nameOf={nameOf} onClose={() => setDialog(null)} onCleaned={done} onFailed={refused} />
+        <Clean code={code} seating={dialog.seating} lockedBy={dialog.lockedBy} unserved={dialog.unserved} holderName={holderName} nameOf={nameOf} onClose={() => setDialog(null)} onCleaned={cleaned} onFailed={refused} />
       )}
       {dialog?.kind === 'owner' && (
         <MoveOtherOwner code={code} owner={dialog.owner} onClose={() => setDialog(null)} onHandOver={(staff_id) => setDialog({ kind: 'give', mode: 'hand', preset: staff_id, seating: dialog.seating })} />
