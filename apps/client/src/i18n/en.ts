@@ -4168,7 +4168,7 @@ export const en = {
   'billing.report.gross': 'Gross',
   'billing.report.discounts': 'Discounts · {count}',
   'billing.report.service_charge': 'Service charge',
-  'billing.report.net_sales': 'Net',
+  'billing.report.net_sales': 'Net sales (items)',
   'billing.report.class_cash': 'cash',
   'billing.report.class_digital': 'digital',
   'billing.report.rounding': 'Rounding',
@@ -5380,6 +5380,15 @@ export const en = {
   'dn.of.t': 'Hub offline · this is {c} as of {t}',
   'dn.of.s': 'Send, Serve, Bill and Clean wait on this tablet for {c}’s seating only. Money and moves need the hub.',
   'dn.sl.bill_queued': 'queued',
+  'billing.dayclose.report_printed': "Day report {n} printed on {printer}. Tomorrow starts when someone starts the day.", // ⚠️ 05 v1.0.70
+  'billing.dayclose.report_not_printed': "Day report {n} · Not printed · {printer}. It prints when the printer is back.", // ⚠️ 05 v1.0.70
+  'billing.desk.give_backs': "Give back", // ⚠️ 05 v1.0.70
+  'billing.desk.give_back_row': "Give back {amount} · {ref}", // ⚠️ 05 v1.0.70
+  'billing.desk.give_back_sub': "Bill {bill} · approved by {name}", // ⚠️ 05 v1.0.70
+  'billing.desk.give_back_sub_plain': "Bill {bill} · approved", // ⚠️ 05 v1.0.70
+  'desk.sm4.cash_back': "Cash back (returns)", // ⚠️ 05 v1.0.70
+  'desk.sm4.net_cash': "Net cash", // ⚠️ 05 v1.0.70
+  'billing.sm1.scope_help_every': "Every bill: dine-in, takeaway, parking and pay-later bills all get the service charge.", // ⚠️ 05 v1.0.70
 } as const;
 
 export type MessageKey = keyof typeof en;

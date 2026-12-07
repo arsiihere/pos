@@ -281,15 +281,15 @@ describe('[05 v1.0.43 DU-27] empty · rush · offline · error states', () => {
     expect($('.dk-seg .tk-chip')!.textContent).toBe('0');
   });
 
-  it('rush: dense rows and "{n} more" (DeskRush)', async () => {
-    await desk('rush');
+  it('rush: dense rows (DeskRush); ⚠️ 05 v1.0.70 QA7-2 flake root cause: EVERY open bill is on the rail — no "{n} more" cut', async () => {
+    const fx = await desk('rush');
     expect($('.dk-list--dense')).not.toBeNull();
-    // ⚠️ 05 v1.0.68 QA7-2: 13 asked rows, then the not-asked ones (T3) — every open bill is on the rail
-    expect($$('.dk-row:not(.dk-row--quiet)').length).toBe(13);
-    expect(rowIds()).toContain('T3');
-    expect($('.tk-sec__end')!.textContent).toContain('more');
-    m.click($('.tk-sec__end')!.closest('button'));
+    // the hub's open bills, every one listed (the asked ones past the 13th were behind "{n} more": a new token on a busy
+    // hub — auto rush at 12 asked — was not on the rail)
+    const all = (await fx.openBills()) as { ok: true; data: { bills: Array<{ identifier: string }> } };
+    expect($$('.dk-row').length).toBe(all.data.bills.length);
     expect($$('.dk-row:not(.dk-row--quiet)').length).toBeGreaterThan(13);
+    expect($('.tk-sec__end')?.textContent ?? '').not.toContain('more');
   });
 
   it('⚠️ 05 v1.0.68 QA7-2: clear search → full list (the not-asked bill found by the search stays on the rail)', async () => {

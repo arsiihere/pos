@@ -29,6 +29,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { StaffDirectory } from '../../auth/staff-directory.js';
 import { tableLabel } from '../../kds/details.js';
+import { SEATING_TABLES_JSON, tablesIdentifier } from '../identifier.js';
 import type { DocumentJobState } from '../../print/document-jobs.js';
 import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registry.js';
 import { hubBilling } from '../defaults.js';
@@ -205,6 +206,8 @@ SELECT 'co', c.business_date, c.order_id, NULL, NULL,
                    'root', CASE WHEN o.bill_key IS NULL THEN NULL ELSE (SELECT r.order_id FROM orders r WHERE r.bill_key = o.bill_key
                                 AND r.billed_at IS NULL AND r.cancelled_at IS NULL ORDER BY r.placed_at, r.order_id LIMIT 1) END,
                    'seating_id', so.seating_id,
+                   -- ⚠️ 05 v1.0.70 QA12-16: a joined seating's tables ("T3 + T6"), the desk's own identifier
+                   'table_ids', CASE WHEN so.seating_id IS NULL THEN NULL ELSE json(${SEATING_TABLES_JSON('so.seating_id')}) END,
                    -- ⚠️ 05 v1.0.39 (owner 2026-11-28 QA-R3, BUG-6): the order's bill (§6.25's grouping), one row per bill
                    'bill', CASE WHEN o.order_type = 'dine_in' THEN COALESCE('s:' || so.seating_id, 'o:' || c.order_id)
                                 ELSE COALESCE('k:' || o.bill_key, 'o:' || c.order_id) END)
@@ -315,11 +318,15 @@ interface OrderFacts {
   business_date: string | null;
   table_id?: string | null;
   car_type?: string | null;
+  /** ⚠️ 05 v1.0.70 QA12-16: the seating's tables in its order (a joined seating: several) */
+  table_ids?: string[] | null;
 }
 
 /** The order's identifier as the open-bills list prints it (§6.2): table, `#token` (+ date when not today), plate. */
 function orderLabel(o: OrderFacts, tableName: ReadonlyMap<string, string>, day: string, fallback: string): string {
   if (o.order_type === 'dine_in') {
+    // ⚠️ 05 v1.0.70 QA12-16: a carried joined order reads "T3 + T6", never its own table alone
+    if (o.table_ids != null && o.table_ids.length > 1) return tablesIdentifier(o.table_ids, (x) => tableName.get(x)).slice(0, ORDER_LABEL_MAX);
     const t = o.table_id ?? null;
     return t === null ? fallback : tableLabel(tableName.get(t) ?? t).slice(0, ORDER_LABEL_MAX);
   }

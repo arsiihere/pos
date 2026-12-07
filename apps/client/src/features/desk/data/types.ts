@@ -10,6 +10,7 @@ import type {
   BillViewPayment,
   BillViewReturn,
   BillViewSplit,
+  GiveBackView,
   CardSettlementRow,
   CloseSplitResult,
   FiscalStatusView,
@@ -58,6 +59,8 @@ export interface OpenBillsDesk {
   as_of_seq: number;
   /** page time of this read (the "as of" line when the hub goes away) */
   read_at: number;
+  /** ⚠️ 05 v1.0.70 QA12-3: approved returns still to give back (To pay's "Give back" rows) */
+  give_backs?: GiveBackView[];
 }
 
 /** §6.1 payment; `reference` = the code / reference text when the hub gives it (U-8: it gives `has_reference` only),

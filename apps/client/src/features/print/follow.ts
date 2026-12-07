@@ -110,3 +110,57 @@ export function followKitchen(
   }
   return stop;
 }
+
+/** ⚠️ 05 v1.0.70 QA12-2: how often a followed document's print state is read again (no frame came, or it was missed) */
+export const DOC_CHECK_MS = 2_000;
+
+/**
+ * ⚠️ 05 v1.0.70 QA12-2 (R11-2 / R10-2, one print-state rule): THE follow of a document already queued — a receipt (the
+ * desk's done screen and Paid panel, the takeaway pay panel), the day report (the phone's day close). The state comes
+ * only from the hub: its `print_job` frame for this job, and a read of the job's state now, every `everyMs` and on
+ * each frame (a frame that came before the subscribe is never missed). It moves printing → Not printed · <printer>
+ * (the printer is off) → Printed (the printer's ack: back on) and stops only at Printed (or after `maxMs`). A read
+ * never takes back a later state: once Not printed, "printing" is not shown again; once Printed, nothing changes.
+ * Returns the stop function.
+ */
+export function followDocument<S>(o: {
+  live?: Pick<LiveBus, 'subscribe'> | null;
+  job_id: string | null;
+  /** the job's state now, from the hub (null: not known yet) */
+  read: () => Promise<S | null>;
+  /** the state a `print_job` frame of this job says */
+  fromFrame: (state: 'printed' | 'not_printed', printer_name: string | null) => S;
+  rank: (s: S) => 0 | 1 | 2; // 0 printing, 1 not printed, 2 printed
+  on: (s: S) => void;
+  everyMs?: number;
+  maxMs?: number;
+}): () => void {
+  let stopped = false;
+  let shown = -1;
+  const show = (s: S | null) => {
+    if (stopped || s === null) return;
+    const r = o.rank(s);
+    if (r < shown) return;
+    shown = r;
+    o.on(s);
+    if (r === 2) stop();
+  };
+  const look = () => void o.read().then(show, () => undefined);
+  const off =
+    o.live?.subscribe((m) => {
+      if (m.kind !== 'print_job' || o.job_id === null || m.job_id !== o.job_id) return;
+      show(o.fromFrame(m.state, m.printer_name));
+      look();
+    }) ?? (() => undefined);
+  look();
+  const timer = setInterval(look, o.everyMs ?? DOC_CHECK_MS);
+  const cap = setTimeout(() => stop(), o.maxMs ?? 30 * 60_000);
+  function stop(): void {
+    if (stopped) return;
+    stopped = true;
+    off();
+    clearInterval(timer);
+    clearTimeout(cap);
+  }
+  return stop;
+}

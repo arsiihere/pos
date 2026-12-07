@@ -22,6 +22,7 @@ import { billingAt, openingScBp, type BillDiscountState, type BillOrderType, typ
 import { hubBilling, type HubBilling } from '../defaults.js';
 import { PRICING_HASH_SQL, pricedBilling, pricingOf } from '../pricing.js';
 import { DESK_QUERY_MAX, deskQueryMatches, type DeskSearchFields } from './desk-search.js';
+import { giveBacks } from './give-backs.js';
 import { NONE_ADAPTER_KEY } from '../fiscal/none.js';
 import { fiscalAdapterFor } from '../fiscal/port.js';
 import { VOID_KIND } from '../../voids/contracts.js';
@@ -746,7 +747,9 @@ export function registerOpenBillsQuery(app: FastifyInstance): void {
         const query = q.q ?? '';
         const exponent = hubBilling(config).jurisdiction.currency_exponent;
         const bills = query === '' ? r.bills : r.bills.filter((b) => deskQueryMatches(query, deskFieldsOf(config, b), exponent));
-        return { data: { bills: bills.map((b) => b.row), as_of_seq: r.as_of_seq } };
+        // ⚠️ 05 v1.0.70 QA12-3: + the approved returns still to give back (1 statement; additive)
+        const give_backs = giveBacks({ db: ctx.db, config, directory: ctx.directory, openDay: ctx.state.business_day?.business_date ?? null, q: query, exponent });
+        return { data: { bills: bills.map((b) => b.row), as_of_seq: r.as_of_seq, give_backs } };
       },
     }),
   );

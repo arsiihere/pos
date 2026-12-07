@@ -13,7 +13,7 @@ import { BillScreen, billRefOfSearch } from '../billing/BillScreen';
 import { ShiftRoute } from '../desk/shift/ShiftRoute';
 import { ManagerRoute } from '../desk/manager/ManagerRoute';
 import { PhoneRoute } from '../desk/devices/PhoneRoute';
-import { Inbox } from '../alerts/Inbox';
+import { Inbox, inboxUnseen } from '../alerts/Inbox';
 import { DeskAlertStrip, deskStripRows, deskToPay, InStrip, requestCount, subscribeDeskToPay } from '../alerts/DeskStrip';
 import { setDiscountReasonLabels, timeText } from '../alerts/labels';
 import { Receipts } from '../alerts/Receipts';
@@ -1084,6 +1084,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   // (alerts/DeskStrip `readyToServe`) — is read on EVERY device of a person who may take payment (the manager's phone
   // too), not only on a kiosk with a Cash desk; the desk strip, the inbox and the phone's inbox all filter by it.
   const readyRule = allowed.has('take-payment');
+  const inboxBadge = useMemo(() => inboxUnseen(snap.rows, readyRule ? deskPay : undefined), [snap.rows, readyRule, deskPay]); // ⚠️ 05 v1.0.70 QA12-12
   // ⚠️ 05 v1.0.65 QA10-15: the inbox's Answer only on requests this person may answer
   const answerableIds = useMemo(() => new Set(views.filter((v) => v.can_answer).map((v) => v.alert_id)), [views]);
   const deskCount = useDeskCount({ enabled: showBills || readyRule, transport: api as unknown as BillingTransport, live: liveBus, nowMs: clock.nowMs });
@@ -1435,13 +1436,13 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     page = <ManagerRoute screen="trail" onNavigate={navigate} dayOpen={dayOpen === 'open' ? 'open' : dayOpen === 'closed' ? 'closed' : 'unknown'} />;
   } else if (path === '/to-verify' && showVerify) {
     // ⚠️ 05 v1.0.43 DU-25 (lane U4, frame PhoneToVerify): on a phone, To verify as cards
-    page = phone ? <PhoneRoute screen="verify" rows={views} sender={sender} link={conn} meName={me.name} inboxCount={snap.unseen} onNavigate={navigate} /> : <ManagerRoute screen="verify" onNavigate={navigate} />;
+    page = phone ? <PhoneRoute screen="verify" rows={views} sender={sender} link={conn} meName={me.name} inboxCount={inboxBadge} onNavigate={navigate} /> : <ManagerRoute screen="verify" onNavigate={navigate} />;
   } else if (path === '/ready' && device.type === 'phone') {
     // ⚠️ 01d v1.3.25 DN-16 (b) (frames WaiterReady, WaiterEmpty): a phone's Food ready — the store's open ready_to_serve rows
     page = <WaiterReady rows={snap.rows} />;
   } else if (path === '/approve') {
     // ⚠️ 05 v1.0.43 DU-25 (lane U4, frames PhoneApprove*): the 01d request answer screen on the approver's own phone
-    page = <PhoneRoute screen="approve" rows={views} sender={sender} link={conn} meName={me.name} inboxCount={snap.unseen} onNavigate={navigate} />;
+    page = <PhoneRoute screen="approve" rows={views} sender={sender} link={conn} meName={me.name} inboxCount={inboxBadge} onNavigate={navigate} />;
   } else if (path === '/bills' && showBills) {
     // ⚠️ 05 v1.0.43 DU-1 (owner 2026-11-29 DESK-UI): the Cash desk — rail · bill · pay on one screen
     page = <DeskRoute dayOpen={dayOpen === 'open' ? true : dayOpen === 'closed' ? false : null} onTool={() => navigate('/shift?back=/bills')} />;
@@ -1637,7 +1638,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
         clock={timeText(nowMs, offset)}
         person={me === null ? null : { name: me.name }}
         requests={showRequests ? answerable : null} // QA6-19: the same number as the strip (the bell only for a person who answers)
-        inbox={snap.unseen}
+        inbox={inboxBadge}
         tabs={oneScreenDine ? [] : tabsCounted}
         currentTab={currentTab}
         shift={showShift}

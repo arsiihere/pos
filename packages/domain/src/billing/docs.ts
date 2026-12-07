@@ -1061,8 +1061,10 @@ export function buildReportDoc(
     ...s.discounts.entries.flatMap((e) =>
       row(`  ${name(e.requester_staff_id)} / ${name(e.approver_staff_id)} ${codeLabel(e.method)}`, m(e.value_minor)),
     ),
+    // ⚠️ 05 v1.0.70 QA12-10: Net is the items after discount — named so, and before the service charge (labels and
+    // order only; every figure as v1.0.69)
+    ...row('Net sales (items)', m(s.net_minor)),
     ...row('Service charge', m(s.service_charge_minor)),
-    ...row('Net', m(s.net_minor)),
     // ⚠️ 05 v1.0.54 R5-53: "Sales tax 16% cash" — never the tax profile's id
     ...s.taxes.flatMap((t) => row(`${t.label} ${formatRateBp(t.rate_bp)} ${CLASS_LABEL[t.payment_class]}`, m(t.tax_minor))),
     ...row('Rounding', m(s.rounding_minor)),
@@ -1174,6 +1176,9 @@ export interface ShiftReportDocInput {
   float_minor: number;
   /** the cash methods' in − out − change of this shift */
   cash_taken_minor: number;
+  /** ⚠️ 05 v1.0.70 QA12-11: the cash given back (the cash methods' out: returns, a reopen's give-back); > 0 → the
+   *  report shows "Cash taken" (in − change), "Cash back (returns)" and "Net cash" (= cash_taken_minor) apart */
+  cash_back_minor?: number;
   /** every other method of this shift (in − out), in the branch's order */
   methods: ReadonlyArray<{ name: string; net_minor: number }>;
   petty_in_minor: number;
@@ -1197,7 +1202,10 @@ export function buildShiftReportDoc(s: ShiftReportDocInput, ctx: Pick<DocContext
     { text: dayText(s.closed_at, ctx.utc_offset_ms) },
     { rule: true },
     ...row('Opening cash', m(s.float_minor)),
-    ...row('Cash taken', m(s.cash_taken_minor)),
+    // ⚠️ 05 v1.0.70 QA12-11 (labels only, no figure changes): cash in and cash back on their own lines, then the net
+    ...((s.cash_back_minor ?? 0) > 0
+      ? [...row('Cash taken', m(s.cash_taken_minor + s.cash_back_minor!)), ...row('Cash back (returns)', m(-s.cash_back_minor!)), ...row('Net cash', m(s.cash_taken_minor))]
+      : row('Cash taken', m(s.cash_taken_minor))),
     ...s.methods.flatMap((x) => row(slipMethodName(x.name), m(x.net_minor))),
     ...(s.petty_in_minor > 0 ? row('Petty cash in', m(s.petty_in_minor)) : []),
     ...(s.petty_out_minor > 0 ? row('Petty cash out', m(-s.petty_out_minor)) : []),

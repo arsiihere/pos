@@ -125,7 +125,8 @@ for (const lang of LANGS) {
       await expect(word).toBeVisible({ timeout: 20_000 });
       await word.fill('CLOSE');
       await page.locator('.dk-zone .tk-btn--danger').click();
-      await expect(page.locator('.tk-empty b')).toHaveText(deskRe(lang, 'close.done_t'), { timeout: 20_000 });
+      // ⚠️ 05 v1.0.70 QA12-16: the title carries the report number ("Day 21 Oct closed · DR-0001")
+      await expect(page.locator('.tk-empty b')).toHaveText(new RegExp(`${deskRe(lang, 'close.done_t').source.slice(0, -1)} · DR-\\d{4}$`), { timeout: 20_000 });
       await capture(page, info, `T1-26-day-closed-${lang}`);
 
       // #27: the closed day's cash total is the payment taken (the only one of this day on this hub) — Closed days

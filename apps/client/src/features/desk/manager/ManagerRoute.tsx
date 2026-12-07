@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { RequestView } from '../../alerts/RequestsToAnswer';
 import { alertText, reasonText } from '../../alerts/labels';
 import { activeModes } from '../../billing/BillScreen';
@@ -108,6 +108,9 @@ export function ManagerRoute(p: ManagerRouteProps) {
   // ⚠️ 05 v1.0.65 QA10-6 (R10-6): a screen read while no day was open reads again once the day starts (Start day on this
   // phone or elsewhere) — never "Bills didn't load" until a manual reload
   const dayKey = p.dayOpen ?? 'unknown';
+  // ⚠️ 05 v1.0.70 QA12-16: a day STARTED (closed → open, here or elsewhere) leaves the "Day closed · printing" screen —
+  // the day close is mounted afresh for the new day (never keyed on every change: the close itself turns the day closed)
+  const starts = useDayStarts(dayKey, () => setClosedHere(false));
   switch (p.screen) {
     case 'today':
       return <TodaySoFar key={dayKey} {...common} />;
@@ -120,6 +123,7 @@ export function ManagerRoute(p: ManagerRouteProps) {
     case 'day-close':
       return (
         <DayClose
+          key={`dc${starts}`}
           {...common}
           meName={shell.me?.name ?? null}
           exits={p.exits ?? { closeShift: false, ownShift: false, bill: false, requests: false, reports: false }}
@@ -140,4 +144,19 @@ export function ManagerRoute(p: ManagerRouteProps) {
         />
       );
   }
+}
+
+/** ⚠️ 05 v1.0.70 QA12-16: how many times a day STARTED while this screen was up (closed → open) — the day close's key */
+export function useDayStarts(dayKey: string, onStart: () => void): number {
+  const [starts, setStarts] = useState(0);
+  const dayWas = useRef(dayKey);
+  useEffect(() => {
+    const was = dayWas.current;
+    dayWas.current = dayKey;
+    if (was === 'closed' && dayKey === 'open') {
+      setStarts((n) => n + 1);
+      onStart();
+    }
+  }, [dayKey]);
+  return starts;
 }
