@@ -50,6 +50,7 @@ pre-paired token in that origin, then opens the app. After that, the plain `/sta
 | Tablet 2 | `http://<LAN_IP>:3304/qa/device` | listed: waiters Bilal, Owais only |
 | Imran's phone (approver) | `http://<LAN_IP>:3305/qa/device` | listed: Imran. Open it on a real phone on the same Wi-Fi |
 | Kitchen screen | `http://<LAN_IP>:3306/qa/device` | KDS of the Karahi station |
+| Pass tablet | `http://<LAN_IP>:3311/qa/device` | the Pass: listed Kashif, Imran, Arsalan (since QA13 in every kit) |
 | Owner app | `http://<LAN_IP>:4300/owner/` | `owner@qa-desi.test` / `qa-desi-demo-1` |
 | Hub admin | `http://<LAN_IP>:3302/admin` | on Counter 2 (listed): Arsalan or Nadia |
 | Control page | `http://<LAN_IP>:3399/` | cuts / restores one device's network (offline tests, no DevTools); its links use the address you opened it on |
@@ -69,6 +70,7 @@ The hub itself is on `:3300` and the cloud on `:4300`. If the phone can't reach 
 | Zain | Cashier | 6666 |
 | Bilal | Order taker (waiter) | 7777 |
 | Owais | Order taker (waiter) | 8888 |
+| Kashif | Pass | 9999 |
 
 These are the default roles. A cashier's void, discount, reopen, comp and service-charge removal wait for a manager.
 While the day is open and no manager is signed in, the hub shows a "no approver" notice. That is product behaviour.
@@ -165,12 +167,10 @@ through the owner API and hub admin:
 - two waiter teams through reports-to: Bilal → Imran (Ground + Family zones), Owais → Nadia (Rooftop zone)
 - Tablet 1 / Tablet 2 on the **"Order taker tablet"** preset (05a v1.0.12 OT-1: everyone, Dine in only, no tab bar)
 - **Bilal's phone** `:3312` (a phone, listed: Bilal, Dine in): the waiter phone for Food ready / I served
-- Kashif (role Pass, PIN 9999)
 - a Drinks station, Fresh Lime, Mint Margarita, Fish (per kg, weighed in g) and Chicken Wings ×6 (1-min cook)
 - the modifier groups Spice level, BBQ extras and Naan
 - the table lock timeout at 30 min
 - a KDS per station: BBQ `:3307`, Tandoor `:3308`, Handi `:3309`, Drinks `:3310` (Karahi stays `:3306`)
-- the Pass tablet `:3311`
 - every kitchen station on screen + kitchen printer
 
 `qa.sh prompt-dinein` writes and prints `qa-local/DINEIN-QA-SHEET.md`: devices, people, floor with live table state,

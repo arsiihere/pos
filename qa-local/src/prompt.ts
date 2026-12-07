@@ -19,6 +19,34 @@ by-design rules and the known / post-pilot items. Anything in them is NOT a new 
 differently from what is written there.
 `;
 
+// QA12 could not run these (the prompt didn't describe them): plain steps, from docs/reviews/05-desk-qa11.md (fixed in
+// 05 v1.0.68 / 03c v1.0.23). Each says what to do and what must happen.
+const RETEST = `RE-TESTS FROM QA11 (QA12 could not run them). Do each one; log PASS / FAIL with the bill numbers.
+R11-3  Done screen: a tap stops the jump.
+  1. Have at least 2 open bills on the counter. Pay one by card (Card · HBL, code 48K291).
+  2. The done screen shows and counts down to jump to the next bill. Tap the BILL AREA (the left side, not the right panel).
+  3. Must: the jump stops and the done screen stays. Repeat with a typed key instead of a tap: it stops too.
+R11-4 / R11-5  After-close "Not received" (Money trail + day report).
+  1. Day 1: pay a bill by Easypaisa (reference TXDEMO11). Do NOT verify it: it stays "To verify".
+  2. Close the day (it is carried). Then, on Imran's phone, mark that wallet payment "Not received" and TYPE A NOTE.
+  3. Must (Money trail): the row reads "After close · <reason> · <your note>" (the note kept).
+  4. Must (the day report on the phone): "Wallet not received (1) marked by Imran"; never "asked Sana, approved Imran".
+R11-7  A PAID kitchen ticket's READY BY = the time it fired.
+  1. Tablet: a table with a held line (e.g. Naan held), the rest sent. Ask for bill, pay it at the counter.
+  2. Paying fires the held line: a kitchen ticket marked PAID prints.
+  3. Must: that ticket's READY BY = the time on the ticket (when it fired), not a later time. Check it in the slips dump.
+R11-8  Between days: no "Bills didn't load"; carried wallets say where they came from.
+  1. Leave a wallet payment To verify, close the day, start the next day (same date).
+  2. On Imran's phone open Manager tools. Must: no "Bills didn't load" (if it shows, Try again must clear it).
+  3. Must: the carried wallet payment says "To verify · from DR-000n" (the DR number, since both days share a date).
+R11-9  A check bill that prints late shows the current amount.
+  1. A dine-in table with food. Ask the owner to PULL THE USB PRINTER'S CABLE (check bills print there).
+  2. Print the check bill: it shows Not printed. Then add an item on the tablet (the bill changes).
+  3. Ask the owner to plug the cable back in. The check bill prints late.
+  4. Must: either the paper shows the CURRENT amount, or the desk AND the tablet tile say "Old amount — print again".
+     Printing it again clears that. The tablet chip must never just say "Check bill printed" for an old amount.
+`;
+
 const HOWTO = `HOW TO USE (demo data only: every login, PIN, code and reference here is a demo value)
 - Each port is its own device (its own browser origin). Open its /qa/device URL ONCE, in its own tab or window: it installs that
   device's pre-paired token, then opens the app. After that the plain /staff/ (or /kds/) URL on the same port works. If a tab
@@ -31,6 +59,7 @@ ${DAY}
 - Bills you print go to the slips folder as text (and to a real thermal printer when one is plugged in at set-up). For the slips, ask the owner to
   run qa-local/dump-slips.sh (it writes every slip, oldest first, into qa-local/slips-all.txt) and paste that file.
 - Waiters (Bilal, Owais) are the only people listed on Tablet 1 / Tablet 2. A cashier pays on Counter 1 / Counter 2.
+- The Pass: the Pass tablet (port 3311), Kashif (role Pass, PIN 9999) marks food Ready there; Imran and Arsalan can too.
 - Card methods: "Card · HBL" and "Card · Meezan" (no card machines in the app). Service charge: ON for every bill (5 %); only a
   manager takes it off one bill.
 - Hub stop / start, a reset or anything on disk: ask the owner. Reset = the owner runs qa-local/qa.sh ${scenario === "?" ? "rush" : scenario}
@@ -51,5 +80,5 @@ ${DAY}
 `;
 
 const file = join(QA, "QA-SHEET.md");
-writeFileSync(file, `\`\`\`\`\nQA SHEET:\n${READ_FIRST}\n${HOWTO}\n${buildSheet("localhost")}\n\`\`\`\`\n`);
+writeFileSync(file, `\`\`\`\`\nQA SHEET:\n${READ_FIRST}\n${HOWTO}\n${RETEST}\n${buildSheet("localhost")}\n\`\`\`\`\n`);
 console.log(file);

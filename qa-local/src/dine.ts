@@ -7,7 +7,6 @@ import {
   DESK_DEVICES,
   DESK_SETUP_FILE,
   DINE_DEVICES,
-  DINE_PEOPLE,
   DINE_SETUP_FILE,
   OWNER,
   PEOPLE,
@@ -154,15 +153,8 @@ async function setupDine(): Promise<void> {
     }
   }
 
-  // Kashif (default role Pass) and the two waiter teams with their zones
-  const { roles } = await c.call<{ roles: Array<{ role_id: string; name: string; is_default: boolean }> }>('GET', '/v1/admin/roles');
+  // the two waiter teams with their zones (Kashif, default role Pass, and the Pass tablet come from the desk setup)
   const staff = { ...st.staff };
-  for (const p of DINE_PEOPLE) {
-    const role = roles.find((r) => r.is_default && r.name === 'Pass')!;
-    const { staff: s } = await c.call<{ staff: { staff_id: string } }>('POST', '/v1/admin/staff', { display_name: p.name, role_ids: [role.role_id], branch_ids: [branch_id] });
-    await c.call('PUT', `/v1/admin/staff/${s.staff_id}/pin`, { pin: p.pin });
-    staff[p.name] = s.staff_id;
-  }
   const list = await c.call<{ staff: Array<{ staff_id: string; version: string }> }>('GET', '/v1/admin/staff');
   for (const [name, t] of Object.entries(TEAMS)) {
     const me = list.staff.find((s) => s.staff_id === staff[name])!;
@@ -223,7 +215,7 @@ async function setupDine(): Promise<void> {
   // the table lock timeout (QA: 30 min, so the seeded lock is still there when QA starts; product default 10 min)
   const { branch: settings } = await c.call<{ branch: { version: string } }>('GET', `${b}/settings`);
   await c.call('PATCH', `${b}/settings`, { expected_version: settings.version, table_lock_ttl_ms: LOCK_TTL_MS });
-  console.log('cloud: floors Ground / Family Hall / Rooftop, 3 zones, T15 archived, 2 waiter teams, Kashif (Pass), Drinks station, 4 items, 3 modifier groups, lock timeout 30 min');
+  console.log('cloud: floors Ground / Family Hall / Rooftop, 3 zones, T15 archived, 2 waiter teams, Drinks station, 4 items, 3 modifier groups, lock timeout 30 min');
 
   // hub: wait for the Drinks station, then pair the KDS screens and the Pass tablet (hub admin on Counter 2, Arsalan)
   for (let i = 0; ; i += 1) {
@@ -556,7 +548,7 @@ export function buildDineSheet(host?: string): string {
   };
   const ROLE: Record<string, string> = { manager: 'Manager', cashier: 'Cashier', order_taker: 'Order taker', pass: 'Pass' };
   p(`  ${OWNER.name.padEnd(8)} ${'Owner'.padEnd(12)} ${OWNER.pin}`);
-  for (const x of [...PEOPLE, ...DINE_PEOPLE]) p(`  ${x.name.padEnd(8)} ${ROLE[x.role]!.padEnd(12)} ${x.pin}   ${team(x.name)}`);
+  for (const x of PEOPLE) p(`  ${x.name.padEnd(8)} ${ROLE[x.role]!.padEnd(12)} ${x.pin}   ${team(x.name)}`);
   p('  Teams are the reports-to tree (no team entity in 01b): Bilal → Imran, Owais → Nadia. Assignments are per zone (02a / 01b B-2).');
   p();
   p('FLOOR (as seeded; bill so far incl. 5% service charge and tax: cash 16% / card 5%)');

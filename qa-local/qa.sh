@@ -25,7 +25,7 @@
 #   qa-local/qa.sh prompt-blank       writes + prints qa-local/BLANK-QA-SHEET.md (the blank sheet, localhost URLs)
 #   qa-local/qa.sh blank-save | blank-load   snapshot / restore the blank-built state (split the round, retry the day)
 #
-# Ports: cloud 4300, hub 3300, devices 3301-3306 (dine-in adds 3307-3312; blank: 3301-3311), control 3399, printers 9301 / 9302.
+# Ports: cloud 4300, hub 3300, devices 3301-3306 + Pass tablet 3311 (dine-in adds 3307-3310, 3312; blank: 3301-3311), control 3399, printers 9301 / 9302.
 # Postgres: the pos-pg-test container (port 5433), databases pos_qa, pos_qa_base, pos_qa_dine_base and pos_qa_blank_saved only
 # (never pos_test or pos_manual). Never stops the container.
 set -euo pipefail

@@ -117,7 +117,7 @@ async function seedCloud(): Promise<void> {
   }
   // people: default roles by default_key (01b §3.8), one branch, a PIN each
   const { roles } = await c.call<{ roles: Array<{ role_id: string; name: string; is_default: boolean }> }>('GET', '/v1/admin/roles');
-  const ROLE_NAME: Record<string, string> = { manager: 'Manager', cashier: 'Cashier', order_taker: 'Order taker' };
+  const ROLE_NAME: Record<string, string> = { manager: 'Manager', cashier: 'Cashier', order_taker: 'Order taker', pass: 'Pass' };
   const roleId = (key: string) => roles.find((r) => r.is_default && r.name === ROLE_NAME[key])!.role_id;
   const staff: Record<string, string> = { [OWNER.name]: owner_staff_id };
   for (const p of PEOPLE) {
@@ -227,13 +227,13 @@ async function waitConfig(): Promise<string> {
   throw new Error('the hub never applied the branch config (is the cloud up?)');
 }
 
-async function pair(admin: HubAdmin, d: (typeof DEVICES)[number], st: Part): Promise<PairedDevice> {
+async function pair(admin: HubAdmin, d: (typeof DEVICES)[number], st: Part, point_id: string): Promise<PairedDevice> {
   const req = await fetch(`${hubBase}/pair/requests`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device_name: d.name }) });
   const r = ((await req.json()) as { data: { request_id: string; display_code: string; poll_secret: string } }).data;
   const profile =
     d.type === 'kds'
       ? { station_id: st.stations![d.station!]! }
-      : { access: d.listed === null ? 'everyone' : 'listed', screens: d.screens!, ...(d.listed === null ? {} : { staff_ids: d.listed.map((n) => st.staff![n]!) }) };
+      : { access: d.listed === null ? 'everyone' : 'listed', screens: d.screens!, ...(d.listed === null ? {} : { staff_ids: d.listed.map((n) => st.staff![n]!) }), ...(d.screens!.includes('pass') ? { point_id } : {}) };
   for (let i = 0; ; i += 1) {
     try {
       await admin.command('ApprovePairingRequest', { request_id: r.request_id, display_code: r.display_code, device_type: d.type, device_name: d.name, ...profile });
@@ -259,7 +259,7 @@ async function devices(): Promise<void> {
   const admin = await HubAdmin.bootstrap(ctx, st.bootstrap_token!, st.owner_staff_id!, OWNER.pin);
   const paired: Record<string, PairedDevice> = {};
   for (const d of DEVICES) {
-    paired[d.key] = await pair(admin, d, st);
+    paired[d.key] = await pair(admin, d, st, point_id);
     console.log(`paired ${d.name} (${d.type})`);
   }
   const ip = st.lan_ip!;

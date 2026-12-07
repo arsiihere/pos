@@ -61,10 +61,10 @@ export const PEOPLE: PersonPlan[] = [
   { name: 'Zain', role: 'cashier', pin: '6666' },
   { name: 'Bilal', role: 'order_taker', pin: '7777' },
   { name: 'Owais', role: 'order_taker', pin: '8888' },
+  // the person who runs the Pass (default role Pass, 03b §3.4), in every kit since QA13 (QA12: no Pass user)
+  { name: 'Kashif', role: 'pass', pin: '9999' },
 ];
-/** dine-in kit only (`qa.sh dinein`): the person who runs the Pass (default role Pass, 03b §3.4) */
-export const DINE_PEOPLE: PersonPlan[] = [{ name: 'Kashif', role: 'pass', pin: '9999' }];
-export const pinOf = (name: string): string => (name === OWNER.name ? OWNER.pin : [...PEOPLE, ...DINE_PEOPLE].find((p) => p.name === name)!.pin);
+export const pinOf = (name: string): string => (name === OWNER.name ? OWNER.pin : PEOPLE.find((p) => p.name === name)!.pin);
 
 // ------------------------------------------------------------------------------------------------ devices
 export type DeviceType = 'tablet' | 'cashier_kiosk' | 'kds' | 'phone';
@@ -94,15 +94,16 @@ export const DESK_DEVICES: DevicePlan[] = [
   { key: 'tablet2', name: 'Tablet 2', type: 'tablet', port: 3304, listed: ['Bilal', 'Owais'], screens: TABLET_SCREENS, path: '/staff/', note: 'waiter tablet (Bilal, Owais)' },
   { key: 'imranPhone', name: 'Imran phone', type: 'phone', port: 3305, listed: ['Imran'], owner: 'Imran', screens: ['manager', 'dine_in'], path: '/staff/', note: "Imran's own phone: the approver (open it on a real phone on the same Wi-Fi)" },
   { key: 'kitchen', name: 'Kitchen screen', type: 'kds', port: 3306, listed: null, station: 'Karahi', path: '/kds/', note: 'kitchen screen of the Karahi station' },
+  // the Pass tablet in every kit since QA13 (03b §3.1: a tablet profile with the `pass` screen and the branch's point); port 3311 as in the dine-in kit
+  { key: 'passTablet', name: 'Pass tablet', type: 'tablet', port: 3311, listed: ['Kashif', 'Imran', OWNER.name], screens: ['pass'], path: '/staff/', note: 'the Pass (assembler): Kashif; Imran, Arsalan too' },
 ];
-/** dine-in kit only (`qa.sh dinein`): one kitchen screen per other station, and the Pass tablet (03b §3.1: a tablet
- *  profile with the `pass` screen and the branch's point). Ports after 3306. */
+/** dine-in kit only (`qa.sh dinein`): one kitchen screen per other station and Bilal's phone (the Pass tablet :3311 is in
+ *  DESK_DEVICES). Ports 3307-3310, 3312. */
 export const DINE_DEVICES: DevicePlan[] = [
   { key: 'kdsBbq', name: 'KDS BBQ', type: 'kds', port: 3307, listed: null, station: 'BBQ', path: '/kds/', note: 'kitchen screen of the BBQ station' },
   { key: 'kdsTandoor', name: 'KDS Tandoor', type: 'kds', port: 3308, listed: null, station: 'Tandoor', path: '/kds/', note: 'kitchen screen of the Tandoor station (batch)' },
   { key: 'kdsHandi', name: 'KDS Handi', type: 'kds', port: 3309, listed: null, station: 'Handi', path: '/kds/', note: 'kitchen screen of the Handi station' },
   { key: 'kdsDrinks', name: 'KDS Drinks', type: 'kds', port: 3310, listed: null, station: 'Drinks', path: '/kds/', note: 'kitchen screen of the Drinks station' },
-  { key: 'passTablet', name: 'Pass tablet', type: 'tablet', port: 3311, listed: ['Kashif', 'Imran', OWNER.name], screens: ['pass'], path: '/staff/', note: 'the Pass (assembler): Kashif; Imran, Arsalan too' },
   // dine-in round 2: Bilal's own waiter phone (Food ready / I served on his tables)
   { key: 'bilalPhone', name: "Bilal's phone", type: 'phone', port: 3312, listed: ['Bilal'], owner: 'Bilal', screens: ['dine_in'], path: '/staff/', note: "Bilal's own waiter phone: Food ready / I served (a 390×844 window)" },
 ];

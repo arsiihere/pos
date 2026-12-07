@@ -29,7 +29,7 @@ export function buildSheet(host?: string): string {
   p();
   p('PEOPLE (name — role — PIN)');
   p(`  ${OWNER.name.padEnd(8)} Owner        ${OWNER.pin}`);
-  const ROLE: Record<string, string> = { manager: 'Manager', cashier: 'Cashier', order_taker: 'Order taker' };
+  const ROLE: Record<string, string> = { manager: 'Manager', cashier: 'Cashier', order_taker: 'Order taker', pass: 'Pass' };
   for (const x of PEOPLE) p(`  ${x.name.padEnd(8)} ${ROLE[x.role]!.padEnd(12)} ${x.pin}`);
   p();
   p(st.printers.usb != null ? 'PRINTER: bills you print now come out on the USB thermal printer (the scenario\'s seeded history went to text only)' : 'PRINTER: no USB thermal printer at set-up: bills go to text only');

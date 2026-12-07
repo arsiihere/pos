@@ -18,12 +18,13 @@ it behaves differently from what is written.
 | Late | "Late" = now is past the promise time shown to the customer. The KDS timer ("+n min late") counts from the kitchen target, so it can differ from the floor's "Late n min" | Waiter and desk screens count from the customer's promise. The KDS counts from the kitchen target | 03a v1.2.18 |
 | Counter station | Chai / Kashmiri Chai are done the moment they are sent: never late, never waiting on the Pass or a KDS | The Counter station is "Ready at once" (is_counter: true) | 01a v2.15 CS-2 |
 | Discount cap | A discount above 20 % of the bill is refused, also with the cashier's own PIN on a shared counter | The kit sets max_discount_pct = 20. The cap is the same for every path | 05 v1.0.67 |
+| Refunds | A return on a card bill gives the money back in cash; the credit note says "Card bill refunded in cash" | Refunds are cash only for the pilot (no card machine in the app) | QA12-7 (lead, 7 Dec) |
 
 ## Printers in this kit
 
-- Bills print on the real USB printer AND as text copies. Real paper is a bonus check. To read the slips, ask the owner to
+- Bills print on the real USB printer AND as text copies (real paper is a bonus check). To read the slips, ask the owner to
   run `qa-local/dump-slips.sh` and paste `qa-local/slips-all.txt`.
-- The printer-off test uses the fake kitchen / counter printers (Kitchen :9302, Counter :9301): the owner runs
+- Printer-off tests use the fake kitchen / counter printers (Kitchen :9302, Counter :9301): the owner runs
   `qa.sh printer off kitchen` (or `off counter`). While a fake printer is OFF, "Not printed" on what it prints (kitchen
   tickets, counter slips) is CORRECT. They print after `qa.sh printer on kitchen` (the file becomes `-printed-late.txt`).
 
@@ -32,5 +33,6 @@ it behaves differently from what is written.
 | Topic | What |
 |---|---|
 | B10.5 (Day 2) | Separate tax for card vs wallet |
+| Refund to card | Giving a card bill's money back to the card (QA12-7) |
 | B10.3 | Renaming a branch |
 | Cross-floor move | Moving a table to another floor from the hub |

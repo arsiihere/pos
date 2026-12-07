@@ -16,6 +16,7 @@ HOW TO USE (demo data only: every login, PIN, code and reference here is a demo 
 - Bills you print go to the slips folder as text (and to a real thermal printer when one is plugged in at set-up). For the slips, ask the owner to
   run qa-local/dump-slips.sh (it writes every slip, oldest first, into qa-local/slips-all.txt) and paste that file.
 - Waiters (Bilal, Owais) are the only people listed on Tablet 1 / Tablet 2. A cashier pays on Counter 1 / Counter 2.
+- The Pass: the Pass tablet (port 3311), Kashif (role Pass, PIN 9999) marks food Ready there; Imran and Arsalan can too.
 - Card methods: "Card · HBL" and "Card · Meezan" (no card machines in the app). Service charge: ON for every bill (5 %); only a
   manager takes it off one bill.
 - Hub stop / start, a reset or anything on disk: ask the owner. Reset = the owner runs qa-local/qa.sh fresh
@@ -34,6 +35,31 @@ HOW TO USE (demo data only: every login, PIN, code and reference here is a demo 
 - The control page cuts or restores ONE device's network (offline tests, no DevTools needed).
 - Amounts below are the dues as seeded: cash = round(base × 1.16), card / wallet = round(base × 1.05).
 
+RE-TESTS FROM QA11 (QA12 could not run them). Do each one; log PASS / FAIL with the bill numbers.
+R11-3  Done screen: a tap stops the jump.
+  1. Have at least 2 open bills on the counter. Pay one by card (Card · HBL, code 48K291).
+  2. The done screen shows and counts down to jump to the next bill. Tap the BILL AREA (the left side, not the right panel).
+  3. Must: the jump stops and the done screen stays. Repeat with a typed key instead of a tap: it stops too.
+R11-4 / R11-5  After-close "Not received" (Money trail + day report).
+  1. Day 1: pay a bill by Easypaisa (reference TXDEMO11). Do NOT verify it: it stays "To verify".
+  2. Close the day (it is carried). Then, on Imran's phone, mark that wallet payment "Not received" and TYPE A NOTE.
+  3. Must (Money trail): the row reads "After close · <reason> · <your note>" (the note kept).
+  4. Must (the day report on the phone): "Wallet not received (1) marked by Imran"; never "asked Sana, approved Imran".
+R11-7  A PAID kitchen ticket's READY BY = the time it fired.
+  1. Tablet: a table with a held line (e.g. Naan held), the rest sent. Ask for bill, pay it at the counter.
+  2. Paying fires the held line: a kitchen ticket marked PAID prints.
+  3. Must: that ticket's READY BY = the time on the ticket (when it fired), not a later time. Check it in the slips dump.
+R11-8  Between days: no "Bills didn't load"; carried wallets say where they came from.
+  1. Leave a wallet payment To verify, close the day, start the next day (same date).
+  2. On Imran's phone open Manager tools. Must: no "Bills didn't load" (if it shows, Try again must clear it).
+  3. Must: the carried wallet payment says "To verify · from DR-000n" (the DR number, since both days share a date).
+R11-9  A check bill that prints late shows the current amount.
+  1. A dine-in table with food. Ask the owner to PULL THE USB PRINTER'S CABLE (check bills print there).
+  2. Print the check bill: it shows Not printed. Then add an item on the tablet (the bill changes).
+  3. Ask the owner to plug the cable back in. The check bill prints late.
+  4. Must: either the paper shows the CURRENT amount, or the desk AND the tablet tile say "Old amount — print again".
+     Printing it again clears that. The tablet chip must never just say "Check bill printed" for an old amount.
+
 QA SHEET — QA Desi Restaurant (DEMO DATA, DEMO PINS ONLY)   scenario: fresh
 Reset / scenarios: qa-local/qa.sh fresh | ready | rush | lowlimit | dayclose    stop: qa-local/qa.sh stop
 No reset: qa-local/qa.sh restart (stop + start the hub, same data)  ·  qa-local/qa.sh drawerlimit 20000 (back: drawerlimit 100000)
@@ -45,6 +71,7 @@ DEVICES (open each URL once; it installs that pre-paired device in that origin, 
   Tablet 2        http://localhost:3304/qa/device   — waiter tablet (Bilal, Owais)
   Imran phone     http://localhost:3305/qa/device   — Imran's own phone: the approver (open it on a real phone on the same Wi-Fi)
   Kitchen screen  http://localhost:3306/qa/device   — kitchen screen of the Karahi station
+  Pass tablet     http://localhost:3311/qa/device   — the Pass (assembler): Kashif; Imran, Arsalan too
   Customer display http://localhost:3301/staff/#/customer-display   — 2nd window of the Counter 1 origin
   Owner app       http://localhost:4300/owner/   — owner@qa-desi.test / qa-desi-demo-1
   Hub admin       http://localhost:3302/admin   — on Counter 2 (listed), Arsalan or Nadia
@@ -59,6 +86,7 @@ PEOPLE (name — role — PIN)
   Zain     Cashier      6666
   Bilal    Order taker  7777
   Owais    Order taker  8888
+  Kashif   Pass         9999
 
 PRINTER: bills you print now come out on the USB thermal printer (the scenario's seeded history went to text only)
 SLIPS: /home/arslan/pos/qa-local/slips/  (one .txt per printed slip: <time>-<n>-<type>-<bill>.txt)
