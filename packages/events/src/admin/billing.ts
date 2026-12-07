@@ -79,9 +79,6 @@ export const PaymentModeSchema = z.object({
 export type PaymentModeSettings = z.infer<typeof PaymentModeSchema>;
 const PaymentMode = PaymentModeSchema;
 
-/** ⚠️ 05 v1.0.41 DB-5 / 01a v2.13 BD-3: a counter card machine (absent list = DEFAULT_CARD_MACHINE alone). */
-const CardMachine = z.object({ machine_id: Id, name: Label, is_active: z.boolean() });
-
 const ByOrderType = <T extends z.ZodType>(value: T) =>
   z.object({ dine_in: value, takeaway: value, parking: value, delivery: value });
 
@@ -154,6 +151,39 @@ export type ServiceChargeDefault = (typeof SERVICE_CHARGE_DEFAULTS)[number];
 /** ⚠️ 05 v1.0.41 DB-6: absent `service_charge_default` = 'off'. */
 export const SERVICE_CHARGE_DEFAULT: ServiceChargeDefault = 'off';
 
+/** ⚠️ 05 v1.0.50 S1: absent `card_check_at_day_close` = on. */
+export const CARD_CHECK_AT_DAY_CLOSE_DEFAULT = true;
+/**
+ * ⚠️ 05 v1.0.50 S7 (owner 2026-11-30, final): ONE branch setting — `service_charge_on` and one rate `service_charge_bp`.
+ * ON → every bill opens with the charge at that rate; OFF → none; no per-order-type rule. R29: an old document (no
+ * `service_charge_on`, `service_charge_bp` per order type, `service_charge_default`) reads as on = 'on_dine_in', rate =
+ * the dine-in rate. 0 statements.
+ */
+export function serviceChargeSetting(doc: {
+  service_charge_on?: boolean | undefined;
+  service_charge_bp: number | Readonly<Record<'dine_in' | 'takeaway' | 'parking' | 'delivery', number>>;
+  service_charge_default?: ServiceChargeDefault | undefined;
+  service_charge_scope?: ServiceChargeScope | undefined;
+}): { on: boolean; rate_bp: number; scope: ServiceChargeScope } {
+  const rate_bp = typeof doc.service_charge_bp === 'number' ? doc.service_charge_bp : doc.service_charge_bp.dine_in;
+  const on = doc.service_charge_on ?? (doc.service_charge_default ?? SERVICE_CHARGE_DEFAULT) === 'on_dine_in';
+  return { on, rate_bp, scope: doc.service_charge_scope ?? SERVICE_CHARGE_SCOPE_ABSENT };
+}
+
+/**
+ * ⚠️ 05 v1.0.67 SM-1 (owner 2026-12-06, system map B2.5 / A3.2): which bills the service charge goes on — every bill,
+ * or dine-in bills only (takeaway, parking and pay-later tokens never get it). R29: an absent key = 'every_bill' (a
+ * stored document keeps every amount it had); a NEW restaurant's default document carries 'dine_in'.
+ */
+export const SERVICE_CHARGE_SCOPES = ['every_bill', 'dine_in'] as const;
+export type ServiceChargeScope = (typeof SERVICE_CHARGE_SCOPES)[number];
+export const SERVICE_CHARGE_SCOPE_ABSENT: ServiceChargeScope = 'every_bill';
+/** ⚠️ 05 v1.0.67 SM-1: the rate a new bill of `order_type` opens with under the setting (0 = none). 0 statements. */
+export function serviceChargeRateFor(sc: { on: boolean; rate_bp: number; scope: ServiceChargeScope }, order_type: string): number {
+  if (!sc.on) return 0;
+  return sc.scope === 'dine_in' && order_type !== 'dine_in' ? 0 : sc.rate_bp;
+}
+
 const documentShape = {
   jurisdiction_id: Id,
   // owner overrides; absent = the jurisdiction's
@@ -162,7 +192,13 @@ const documentShape = {
   rounding_method: z.enum(ROUNDING_METHODS).optional(),
   rounding_applies_to: z.enum(ROUNDING_APPLIES_TO).optional(),
   payment_modes: z.array(PaymentMode).superRefine(uniqueBy((m) => m.mode_id, 'mode_id')),
-  service_charge_bp: ByOrderType(ServiceChargeBp),
+  // ⚠️ 05 v1.0.50 S7: one rate (a number); an old document's per-order-type object stays readable (R29,
+  // serviceChargeSetting reads its dine-in rate)
+  service_charge_bp: z.union([ServiceChargeBp, ByOrderType(ServiceChargeBp)]),
+  // ⚠️ 05 v1.0.50 S7: the one branch switch (R29 additive; absent = read from `service_charge_default`)
+  service_charge_on: z.boolean().optional(),
+  // ⚠️ 05 v1.0.67 SM-1: every bill | dine-in only (R29 additive; absent = 'every_bill')
+  service_charge_scope: z.enum(SERVICE_CHARGE_SCOPES).optional(),
   service_charge_tax_profile_id: Id.nullable(),
   // ⚠️ 05 v1.0.41 DB-6 / 01a v2.13 BD-3 (owner 2026-11-29 DESK-BUILD, R4): a new dine-in bill opens with the charge on
   // only when 'on_dine_in'; absent = 'off' (SERVICE_CHARGE_DEFAULT); R29 additive in the stored JSONB document
@@ -178,9 +214,11 @@ const documentShape = {
   // karein" prompt (no amount shown); absent = 100 000 major units (DRAWER_DROP_LIMIT_MAJOR); R29 additive
   drawer_drop_limit_minor: Int.min(0).optional(),
   petty_categories: z.array(PettyCategory).superRefine(uniqueBy((c) => c.category_id, 'category_id')),
-  // ⚠️ 05 v1.0.41 DB-5 / 01a v2.13 BD-3: the counter card machines (unique machine_id); absent = one machine
-  // DEFAULT_CARD_MACHINE. R29 additive in the stored JSONB document.
-  card_machines: z.array(CardMachine).superRefine(uniqueBy((m) => m.machine_id, 'machine_id')).optional(),
+  // ⚠️ 05 v1.0.50 S1 (owner 2026-11-30 DESK simplify): card machines are not a product concept — `card_machines` is gone
+  // from the document (R29: an old document's field is stripped by the parse, never refused). A card is a payment
+  // method (several allowed, each with its own reference_pattern and tax_rate_bp). The day-close card check (one typed
+  // total per card method) runs when this is on; absent = on (CARD_CHECK_AT_DAY_CLOSE_DEFAULT). R29 additive.
+  card_check_at_day_close: z.boolean().optional(),
   open_bill_flag_minutes: Int,
   receipt: Receipt,
   fiscal: Fiscal,
@@ -356,7 +394,9 @@ export function defaultBillingSettings(tenant: { currency_code: string; currency
         authority_codes: [],
       },
     ],
-    service_charge_bp: { dine_in: 0, takeaway: 0, parking: 0, delivery: 0 },
+    service_charge_bp: 0, // ⚠️ 05 v1.0.50 S7: one rate
+    service_charge_on: false,
+    service_charge_scope: 'dine_in', // ⚠️ 05 v1.0.67 SM-1: a new restaurant's default
     service_charge_tax_profile_id: null,
     discount_reasons: [
       { code: 'regular_customer', label: 'Regular customer' },

@@ -103,6 +103,18 @@ describe('[01d §3.12] labels', () => {
     }
   });
 
+  it('[05 v1.0.62 QA9-8 (R9-8)] a request_result names the request and who answered: "Cash to safe · Rejected by Imran" (title and text, before and after a reload)', () => {
+    // the hub's row: the result kind's own lock key, the request's in `request_label_key` (01d v1.3.24)
+    const drop = { ...view({ alert_id: 'R', kind: 'request_result', family: 'info', outcome: 'rejected', lock: { kind_label_key: 'alert.request_result.lock', table_code: null, requester_name: 'Ali' } }), request_label_key: 'alert.cash_drop.lock' };
+    const named = { ...drop, by_name: 'Imran' };
+    expect(titleText(named)).toBe('Cash to safe · Rejected by Imran');
+    expect(alertText(named)).toBe('Cash to safe · Rejected by Imran');
+    // no name known: the kind and the outcome, never a bare "Request rejected"
+    expect(titleText(drop)).toBe('Cash to safe · Rejected');
+    const petty = { ...view({ alert_id: 'P', kind: 'request_result', family: 'info', outcome: 'approved', lock: { kind_label_key: 'alert.request_result.lock', table_code: null } }), by_name: 'Imran', request_label_key: 'alert.petty_cash.lock' };
+    expect(titleText(petty)).toBe('Petty cash · Approved by Imran');
+  });
+
   it('[01d §3.12] request_result: one text per outcome (AD-82)', () => {
     const r = (outcome: 'approved' | 'rejected' | 'withdrawn' | 'obsolete' | 'overridden') =>
       alertText(view({ alert_id: 'R', kind: 'request_result', family: 'info', outcome, lock: { kind_label_key: 'alert.request_result.lock', table_code: '12' } }));
@@ -350,14 +362,14 @@ describe('[02b-TK L-CLIENT-2 item 4; 02b §6.12a] hand_over_unpaid labels', () =
       ...(card ? { card: { kind_label_key: 'alert.hand_over_unpaid.card', table_code: null, point_code: null, requester_name: 'Ali', details: { identifier: '#48', amount: 119_000 } } } : {}),
     });
   it('signed-in card "Hand over unpaid {identifier}" with the amount; the lock is label-only; EN and UR', () => {
-    expect(alertText(row(true))).toBe('Hand over unpaid #48');
-    expect(titleText(row(true))).toBe('Hand over unpaid #48');
+    expect(alertText(row(true))).toBe('Hand over unpaid Token 48');
+    expect(titleText(row(true))).toBe('Hand over unpaid Token 48');
     expect(detailsText(row(true).card!.details)).toBe('Rs 1,190');
     expect(lockText(row(true))).toBe('Unpaid hand-over request');
     expect(alertText(row(false))).toBe('Unpaid hand-over request');
     expect(inPersonTitle(row(false))).toContain('Unpaid hand-over');
     setLanguage('ur');
-    expect(alertText(row(true))).toBe('#48 بغیر ادائیگی حوالے کریں');
+    expect(alertText(row(true))).toBe('ٹوکن 48 بغیر ادائیگی حوالے کریں');
     expect(lockText(row(true))).toBe('بغیر ادائیگی حوالگی کی درخواست');
   });
   it('the identifier is PARKING for a parking order', () => {
@@ -378,8 +390,8 @@ describe('[01d v1.3.8 owner 2026-11-28 Q10] hand_over_unpaid manager card', () =
       card: { kind_label_key: 'alert.hand_over_unpaid.card', table_code: null, point_code: null, requester_name: 'Ali', details: { identifier: '#14', amount: 4_000, ...(disposition === undefined ? {} : { disposition }) } },
     });
   it('"Hand over unpaid #14 (addition)" for an addition-only bill; plain "#14" otherwise', () => {
-    expect(titleText(unpaidView('alert.hand_over_unpaid.addition'))).toBe('Hand over unpaid #14 (addition)');
-    expect(titleText(unpaidView())).toBe('Hand over unpaid #14');
+    expect(titleText(unpaidView('alert.hand_over_unpaid.addition'))).toBe('Hand over unpaid Token 14 (addition)');
+    expect(titleText(unpaidView())).toBe('Hand over unpaid Token 14');
   });
 });
 
@@ -387,18 +399,18 @@ describe('[05 v1.0.47 QA-28, QA-29] the advance card and the cash difference amo
   it('[F31] an advance reads "Advance · Ali · Rs 1,000" (card), its reason "Advance"; the lock text names no one', () => {
     const d = { table_code: null, point_code: null, requester_name: 'Sana' };
     const v = view({ alert_id: 'AP1', kind: 'petty_cash', lock: { ...d, kind_label_key: 'alert.petty_cash.lock' }, card: { ...d, device_name: null, kind_label_key: 'alert.petty_cash.card', details: { amount: 100_000, reason: 'advance', identifier: 'Ali' } } });
-    expect(alertText(v)).toBe('Advance · Ali · Rs 1,000');
-    expect(titleText(v)).toBe('Advance · Ali · Rs 1,000');
+    expect(alertText(v)).toBe('Advance · Ali · Rs 1,000 · Out of the drawer') // ⚠️ 05 v1.0.59 QA7-11 (R7-11): the direction;
+    expect(titleText(v)).toBe('Advance · Ali · Rs 1,000 · Out of the drawer') // ⚠️ 05 v1.0.59 QA7-11 (R7-11): the direction;
     expect(lockText(v)).toBe('Petty cash · Sana');
     expect(reasonText('advance', { kind_label_key: 'alert.petty_cash.card' })).toBe('Advance');
     setLanguage('ur');
     expect(alertText(v)).toContain('ایڈوانس');
   });
 
-  it('[F45] a cash difference card reads "Short Rs 468" / "Over Rs 120", never "Rs -468"; other cards keep "Rs n"', () => {
+  it('[F45] a cash difference card reads "Short Rs 468" / "Extra Rs 120" (05 v1.0.61 QA8-3), never "Rs -468"; other cards keep "Rs n"', () => {
     const card = { kind_label_key: 'alert.shift_variance.card' };
     expect(detailsText({ amount: -46_800 }, card)).toBe('Short Rs 468');
-    expect(detailsText({ amount: 12_000 }, card)).toBe('Over Rs 120');
+    expect(detailsText({ amount: 12_000 }, card)).toBe('Extra Rs 120');
     expect(detailsText({ amount: -46_800 }, card)).not.toContain('-');
     expect(detailsText({ amount: 46_800 }, { kind_label_key: 'alert.void_approval.card' })).toBe('Rs 468');
   });
@@ -434,8 +446,30 @@ describe('[05 v1.0.48 QB-11, R2-30] no doubled identifier on a request card', ()
     expect(titleText(sc('12', 'T12'))).toBe('Remove service charge');
   });
   it('a token (no table chip) or a bill named apart from its table keeps its identifier; the full text (phone, banner) keeps it', () => {
-    expect(titleText(sc(null, '#53'))).toBe('Remove service charge · #53');
+    expect(titleText(sc(null, '#53'))).toBe('Remove service charge · Token 53');
     expect(titleText(sc('T4', 'T4 · QAS000011'))).toBe('Remove service charge · T4 · QAS000011');
     expect(alertText(sc('T12', 'T12'))).toBe('Remove service charge · T12');
+  });
+});
+
+import { itemQty } from './labels';
+describe('[05 v1.0.58 QA6 NIT] never "×6 ×1"', () => {
+  it('a name with its own ×n takes the count first', () => {
+    expect(itemQty('Seekh Kabab ×6', 1)).toBe('1 × Seekh Kabab ×6');
+    expect(itemQty('Naan', 2)).toBe('Naan ×2');
+    expect(itemQty('Naan', undefined)).toBe('Naan');
+  });
+});
+
+describe('[05 v1.0.61 QA8-1 R8-1] an answer the hub could not apply says so — never "Something went wrong"', () => {
+  it('INTERNAL_ERROR: the request is still waiting; nothing changed', () => {
+    expect(answerErrorText('INTERNAL_ERROR', {})).toBe("Couldn't apply this answer — the hub hit an error. The request is still waiting; nothing changed.");
+    expect(answerErrorText('INTERNAL_ERROR', {})).not.toMatch(/Something went wrong/);
+  });
+});
+
+describe('[05 v1.0.61 QA8-NIT] a drop the drawer cannot give, told to the approver', () => {
+  it('"More than this drawer can drop." — never "ask a manager" (the approver is the manager)', () => {
+    expect(answerErrorText('DROP_OVER_DRAWER', {})).toBe('More than this drawer can drop.');
   });
 });

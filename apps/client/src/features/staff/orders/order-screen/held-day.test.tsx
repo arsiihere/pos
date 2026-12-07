@@ -92,7 +92,8 @@ describe('[02b §8 Ordering screen] Hold, Held, day not started', () => {
     );
     await flush();
     expect(held.container.querySelectorAll('.ql')).toHaveLength(2);
-    expect(held.text()).toContain('Everyone on this counter sees these.');
+    // ⚠️ 02b v1.0.45 DN-B42 (QA2 D2-25): a tablet's Held is this device's, not a shared counter's
+    expect(held.text()).toContain('Held on this device');
     expect(held.container.querySelector('.ql')?.textContent).toContain('held 8:00 PM');
     held.click(held.button('Resume'));
     await flush();
@@ -196,7 +197,7 @@ describe('[02b §8 Ordering screen] Hold, Held, day not started', () => {
     live.frame({ type: 'catch_up', as_of_seq: 1, state: { stock: { business_day: { business_date: '2025-10-20', opened_at: T - 3_600_000, closed_at: null, stock_units: {}, draws: { I5: { sale_unit: 'g', stock_draws: [] } } }, business_day_started_at: T - 3_600_000, items: {} } } });
     const m = renderHeld(drafts, { live });
     await flush();
-    expect(m.container.querySelector('.ql small')?.textContent).toBe('1 items · Rs 20');
+    expect(m.container.querySelector('.ql small')?.textContent).toBe('1 item · Rs 20');
     m.unmount();
   });
 

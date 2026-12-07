@@ -17,8 +17,9 @@ const placeOf = (order_type: string, identifier: string) => (order_type === 'din
 
 const asRow = (r: OpenBillRow): DeskRow => ({
   ...r,
-  who_name: null, // U-1: no 05 row gives the waiter / customer name on a row
+  who_name: r.customer_name ?? null, // ⚠️ 05 v1.0.65 QA10-12 (R10-12): the typed customer name, full (U-1: was none)
   place_name: placeOf(r.order_type, r.identifier),
+  hold: r.hold ?? null, // ⚠️ 05 v1.0.50 S2
   ready: false, // U-3: no 05 row gives "all ready" on a row
   approved: false, // D-2: set by the desk from the 01d answer frame
 });
@@ -28,15 +29,14 @@ const refKeys = (r: { bill_id: string | null; seating_id: string | null; order_i
 function asBill(v: BillView, asked_at: number | null): DeskBill {
   return {
     ...v,
-    splits: v.splits.map((s) => ({ ...s, payments: s.payments.map((p) => ({ ...p, undo_until: p.undo_until ?? null, reference: null })) })),
+    splits: v.splits.map((s) => ({ ...s, payments: s.payments.map((p) => ({ ...p, reference: null })) })),
     totals_by_mode: v.totals_by_mode ?? [],
     // ⚠️ 05 v1.0.46 DU-42 (DB-45): the hub's why and who on every return, as the give-back reads them
     returns: (v.returns ?? []).map((r) => ({
       ...r,
       approved: r.approved_by_name != null && r.approved_at !== undefined ? { by_name: r.approved_by_name, device_name: r.approver_device_name ?? null, at: r.approved_at } : null,
     })),
-    // ⚠️ 05 v1.0.47 QA-23: an older hub sends no marker (= none known)
-    card_on_machine: v.card_on_machine ?? null,
+    hold: v.hold ?? null, // ⚠️ 05 v1.0.50 S2: an older hub sends none
     asked_at,
     waiter_name: null, // U-1
     place_name: placeOf(v.order_type, v.identifier),
@@ -47,8 +47,10 @@ function asShift(s: ShiftView): DeskShift {
   return {
     ...s,
     unverified: s.unverified ?? { count: 0, amount_minor: 0 },
-    // U-4: no 05 row counts the bills of a shift; the shift's payments stand in (a split bill counts once per payment)
-    bills_count: s.takings.reduce((a, t) => a + t.payments_count, 0),
+    not_received_minor: s.not_received_minor ?? 0, // ⚠️ 05 v1.0.50 S5
+    // ⚠️ 05 v1.0.50 QD-13 (R3-13): the hub's `bills_count` (distinct closed bills with a payment in this shift) — the
+    // payments stood in before and counted each part and credit note (21 → 22 → 23 → 25…); an older hub: the payments
+    bills_count: (s as { bills_count?: number }).bills_count ?? s.takings.reduce((a, t) => a + t.payments_count, 0),
   };
 }
 
@@ -61,7 +63,7 @@ export function liveDesk(d: LiveDeps): DeskData {
       const r = await api.openBills();
       if (!r.ok) return r;
       for (const b of r.data.bills) for (const k of refKeys(b)) askedAt.set(k, b.asked_at);
-      return { ok: true, data: { bills: r.data.bills.map(asRow), as_of_seq: r.data.as_of_seq, read_at: d.now() } };
+      return { ok: true, data: { bills: r.data.bills.map(asRow), as_of_seq: r.data.as_of_seq, read_at: d.now(), give_backs: r.data.give_backs ?? [] } };
     },
     async bill(ref) {
       const r = await api.bill(ref);
@@ -72,11 +74,6 @@ export function liveDesk(d: LiveDeps): DeskData {
     async paymentModes() {
       const r = await api.paymentModes();
       return r.ok ? { ok: true, data: r.data.modes } : r;
-    },
-    // ⚠️ 05 v1.0.47 QA-20 (F1): the same read's `card_machines` (DB-5: the branch's active machines)
-    async cardMachines() {
-      const r = await api.paymentModes();
-      return r.ok ? { ok: true, data: r.data.card_machines ?? [] } : r;
     },
     async shift() {
       const r = await api.shift();
@@ -100,15 +97,20 @@ export function liveDesk(d: LiveDeps): DeskData {
     addPayment: (p) => api.addPayment(p),
     closeSplit: (p) => api.closeSplit(p),
     removePayment: (p) => api.removePayment(p),
-    setServiceCharge: (p) => api.setServiceCharge(p),
+    removeServiceCharge: async (p) => {
+      const r = await api.removeServiceCharge(p); // ⚠️ 05 v1.0.50 S7
+      if (!r.ok) return r;
+      return { ok: true, data: 'pending' in r.data ? { bill_id: r.data.bill_id, pending: r.data.pending } : { bill_id: 'bill_id' in r.data ? r.data.bill_id : '', changed: true } };
+    },
     applyDiscount: (p) => api.applyDiscount(p),
     printCheckBill: (p) => api.printCheckBill(p),
     printBillDocument: (p) => api.printBillDocument(p),
     openShift: (p) => api.openShift(p),
-    startCardPayment: (p) => api.startCardPayment(p),
-    cancelCardPayment: (p) => api.cancelCardPayment(p),
-    recordStrayCardCharge: (p) => api.recordStrayCardCharge(p),
+    startPaying: (p) => api.startPaying(p),
+    stopPaying: (p) => api.stopPaying(p),
+    sendHeldOrder: (p) => api.sendHeldOrder(p),
+    takeOverBill: (p) => api.takeOverBill(p),
     // 05a v1.0.10 CD-1: the customer display is wired by DeskRoute (devices/display.ts `withDisplay`)
-    showPayQr: () => undefined,
+    showOnDisplay: () => undefined,
   };
 }

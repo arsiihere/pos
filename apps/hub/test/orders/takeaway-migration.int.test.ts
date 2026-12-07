@@ -1,3 +1,4 @@
+import { undoOrderLinesServedBy0041 } from '../db/served-by-0041';
 import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -19,6 +20,11 @@ import { append, appendOrder, FX, openDay, openSeating } from '../kds/fixtures';
 import { BILLING_EVENT_TYPES } from '../../src/billing/projections/billing';
 import { undoInvoiceTaxes0033 } from '../db/invoice-taxes-0033';
 import { undoBillPrintTotal0034 } from '../db/bill-print-total-0034';
+import { undoCardMethods0035 } from '../db/card-methods-0035';
+import { undoBillHolds0037 } from '../db/bill-holds-0037';
+import { undoOrdersHeld0038 } from '../db/orders-held-0038';
+import { undoOrdersReadyAt0039 } from '../db/orders-ready-at-0039';
+import { undoConfigApplied0040 } from '../db/config-applied-0040';
 
 // 02b v1.0.25 §5 (R1, R3, R4, R9; run 2 R2-M-6; run 3 R3-M-1, R3-M-8; verify V-04; plan B1-2), test 65: hub migration
 // 0029_orders_takeaway adds the eight takeaway / approval columns, the group tracking cutoff and three indexes, and
@@ -69,6 +75,12 @@ function someOrders(hub: TestHub): { pickup: string; plain: string; pickupAt: nu
 
 /** Back to a pre-0029 hub: the columns and indexes gone, 0029 not applied. */
 function toPre0029(db: Database.Database): void {
+  undoOrderLinesServedBy0041(db); // ⚠️ 02b v1.0.42 DN-4 (built v1.0.43): 0041 runs after it (undone first)
+  undoConfigApplied0040(db); // ⚠️ 05 v1.0.57 P1: 0040 runs after it (undone first)
+  undoOrdersReadyAt0039(db); // ⚠️ 05 v1.0.56 L1: 0039 runs after it (undone first)
+  undoOrdersHeld0038(db); // ⚠️ 02b v1.0.38 S6b: 0038 runs after it (undone first)
+  undoBillHolds0037(db); // ⚠️ 05 v1.0.50 S2: 0037 runs after it (undone first; 0036 is a rebuild that re-runs as is)
+  undoCardMethods0035(db); // ⚠️ 05 v1.0.50 S1: 0035 runs after it (undone first)
   undoBillPrintTotal0034(db); // ⚠️ 05 v1.0.49 QC-5: 0034 runs after it (undone first)
   undoInvoiceTaxes0033(db); // ⚠️ 05 v1.0.41 DB-26: 0033 runs after it (undone first)
   // ⚠️ 05 v1.0.41 DB-12: 0031 runs after it
@@ -149,7 +161,7 @@ describe('[02b v1.0.25 §5, #65] hub migration 0029_orders_takeaway', () => {
     hub.deps.db.prepare('VACUUM INTO ?').run(file);
     const copy = openDb(file);
     toPre0029(copy);
-    expect((await runMigrations(copy, { dir: migrations, clock: fixedClock(T) })).applied).toEqual([MIGRATION, '0030_billing_desk.sql', '0031_billing_returns.sql', '0032_petty_drop.sql', '0033_invoice_taxes_by_mode.sql', '0034_bill_print_jobs_total.sql']); // ⚠️ 05 v1.0.41: + 0030 – 0033; ⚠️ 05 v1.0.49 QC-5: + 0034
+    expect((await runMigrations(copy, { dir: migrations, clock: fixedClock(T) })).applied).toEqual([MIGRATION, '0030_billing_desk.sql', '0031_billing_returns.sql', '0032_petty_drop.sql', '0033_invoice_taxes_by_mode.sql', '0034_bill_print_jobs_total.sql', '0035_card_method_settlements.sql', '0036_payment_not_received.sql', '0037_bill_holds.sql', '0038_orders_held.sql', '0039_orders_ready_at.sql', '0040_config_applied.sql', '0041_order_lines_served_by.sql']); // ⚠️ 05 v1.0.41: + 0030 – 0033; ⚠️ 05 v1.0.49 QC-5: + 0034
     expect(checkpoint(copy, 'orders')).toBeUndefined();
     expect(checkpoint(copy, 'kitchen_tickets'), 'forward-only checkpoints kept').toBe(maxSeq);
     copy.close();

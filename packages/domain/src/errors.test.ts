@@ -169,6 +169,11 @@ describe('[02a §9] table codes', () => {
     }
   });
 
+  it('[02a v1.1.13 §9] dine-in QA1: TABLE_HAS_UNSERVED and TABLE_NOT_YOURS are 409', () => {
+    expect(ErrorCatalogue.TABLE_HAS_UNSERVED.status).toBe(409);
+    expect(ErrorCatalogue.TABLE_NOT_YOURS.status).toBe(409);
+  });
+
   it('[02a §9] TABLE_NOT_FOUND, TABLE_ALREADY_LOCKED, TABLE_LOCK_NOT_HELD unchanged', () => {
     expect(statusOf('TABLE_NOT_FOUND')).toBe(404);
     expect(statusOf('TABLE_ALREADY_LOCKED')).toBe(409);
@@ -333,8 +338,16 @@ describe('[05 §9] billing codes', () => {
     expect(statusOf('PAYMENT_REFERENCE_DUPLICATE')).toBe(409);
   });
 
-  it('[05 v1.0.48 R2-Q1, QB-1, R2-1] CARD_ON_MACHINE is 409', () => {
+  it('[05 v1.0.48 R2-Q1, QB-1, R2-1; 05 v1.0.50 S1] CARD_ON_MACHINE stays 409 in the list (retired: foundation §6.2 keeps it, never returned)', () => {
     expect(statusOf('CARD_ON_MACHINE')).toBe(409);
+  });
+
+  it('[05 v1.0.50 S2] BILL_HELD_ELSEWHERE is 409', () => {
+    expect(statusOf('BILL_HELD_ELSEWHERE')).toBe(409);
+  });
+
+  it('[05 v1.0.52 QA4-2 R4-2] DROP_OVER_DRAWER is 409', () => {
+    expect(statusOf('DROP_OVER_DRAWER')).toBe(409);
   });
 
   it('[05a §9] DEVICE_ACCESS_DENIED is 403 and DEVICE_ACCESS_SELF is 422; DEVICE_NOT_OWNED stays', () => {

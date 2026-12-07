@@ -6,6 +6,7 @@ import type { AlertApplyCtx, AnswerFacts } from '../../alerts/kinds.js';
 import { alerts } from '../../alerts/raise.js';
 import { defineCommand, type CommandCtx } from '../../commands/registry.js';
 import { commandRegistry } from '../../commands/route.js';
+import { seatingCode, seatingTableIds, SEATING_TABLES_JSON } from '../../billing/identifier.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import type { LineView } from '../contracts.js';
 import { liveUnits, planComp, type CompMeta, type LedgerParent, type LedgerRef } from '../ledger.js';
@@ -76,7 +77,7 @@ type LineRow = Pick<
 > &
   // ⚠️ 02b v1.0.13 (04 Q-19): order_lines.option_quantity, so a child is a §3.4 LedgerRef (null-quantity child rule)
   Pick<LedgerRef, 'option_quantity'>;
-type Row = LineRow & { billed_at: number | null; primary_table_id: string | null };
+type Row = LineRow & { billed_at: number | null; primary_table_id: string | null; table_ids: string | null };
 
 // One statement: the named line and its children (a deal's parts, an item's option children; each with its
 // option_quantity, 02b v1.0.13), with the order's
@@ -84,7 +85,7 @@ type Row = LineRow & { billed_at: number | null; primary_table_id: string | null
 const READ = `SELECT l.order_item_id, l.order_id, l.parent_order_item_id, l.line_kind, l.name, l.sale_unit, l.quantity, l.units,
        l.comped_units, l.removed_units, l.voided_units, l.refundable_minor, l.comp_minor, l.comp_voided_minor,
        l.removed_minor, l.refund_minor, l.line_total_minor, l.return_of, l.served_from_zone_id, l.added_at, l.option_quantity,
-       o.billed_at, s.primary_table_id
+       o.billed_at, s.primary_table_id, ${SEATING_TABLES_JSON('s.seating_id')} AS table_ids
   FROM order_lines t
   JOIN orders o ON o.order_id = t.order_id
   LEFT JOIN seating_orders so ON so.order_id = o.order_id
@@ -98,6 +99,8 @@ interface Read {
   children: (LineRow & LedgerRef)[];
   billed_at: number | null;
   primary_table_id: string | null;
+  /** ⚠️ 05 v1.0.60 QA7-27: the seating's tables (SEATING_TABLES_JSON), for the card's "T4 + T5" */
+  table_ids: string | null;
 }
 
 function readLine(ctx: CommandCtx, order_item_id: string): Read {
@@ -108,7 +111,7 @@ function readLine(ctx: CommandCtx, order_item_id: string): Read {
   // §3.4 cascade children: a deal's parts, an item's option children.
   const childKind = line.line_kind === 'deal' ? 'deal_part' : line.line_kind === 'item' ? 'option_child' : null;
   const children = rows.filter((r) => r !== line && r.parent_order_item_id === order_item_id && r.line_kind === childKind);
-  return { line, children, billed_at: line.billed_at, primary_table_id: line.primary_table_id };
+  return { line, children, billed_at: line.billed_at, primary_table_id: line.primary_table_id, table_ids: line.table_ids };
 }
 
 const notAllowed = (reason: 'not_live' | 'return_line' | 'deal_part' | 'zone_line'): DomainError => new DomainError('COMP_NOT_ALLOWED', { reason });
@@ -163,8 +166,11 @@ function compDrafts(
 
 
 /** §3.12 lock-safe label: the primary table's config name (its id when the config does not know it). */
-function tableCode(table_id: string | null): string | null {
+function tableCode(table_id: string | null, table_ids: string | null): string | null {
   if (table_id === null) return null;
+  // ⚠️ 02b v1.0.41 / 05 v1.0.60 QA7-27 (R7-27): a joined table's card names all its tables ("T4 + T5"), never "T4"
+  const ids = seatingTableIds(table_ids, table_id);
+  if (ids.length > 1) return seatingCode(ids);
   for (const floor of branchConfig()?.floors ?? []) {
     const table = floor.tables.find((t) => t.table_id === table_id);
     if (table !== undefined) return table.name;
@@ -191,7 +197,7 @@ function compLine(ctx: CommandCtx, p: Payload): { events: EventDraft[]; result: 
     const details: AlertDetails = { item: r.line.name, quantity: p.units, amount: comp.value_minor, reason };
     const display: AlertDisplay = {
       kind_label_key: COMP_LABELS.lock,
-      table_code: tableCode(r.primary_table_id),
+      table_code: tableCode(r.primary_table_id, r.table_ids),
       requester_name: ctx.directory.get(caller)?.display_name ?? null,
     };
     const raised = alerts.raise(ctx, {

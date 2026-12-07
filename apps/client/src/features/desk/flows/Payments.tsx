@@ -1,24 +1,30 @@
-import { useEffect, useState } from 'react';
-import { dt, DtText } from '../i18n';
+import { useEffect, useRef, useState } from 'react';
+import { t } from '../../../i18n';
+import { fill } from '../../../i18n/en';
+import { money } from '../format';
+import { dt, DtText, TText } from '../i18n';
+import { methodName } from '../PayCol';
 import { Ico, Money, Rs, Tm } from '../parts';
-import { mmss } from '../format';
 import type { FlowPayment } from '../data/flows-types';
 import { AskCard, Dlg, Shield, Waiting } from './parts';
 
 // 05 v1.0.43 DU-18 (frames MixedPay, FixCardCode; gen/frames_flows.py `pay_rows`, `fix_code`): the payments already on
-// a part-paid bill, above the pay panel. The cashier's own cash payment on a never-closed bill undoes at once for 2
-// minutes ("Undo · 1:22 left", 05 v1.0.41 DB-19 `undo_until`); anything else — a card, an older or someone else's
-// payment — asks a manager (05 v1.0.40 DG-5). Fixing a card code = remove + add through a manager.
+// a part-paid bill, above the pay panel. ⚠️ 05 v1.0.50 S3 (replaces the 2-minute undo, DB-19 `undo_until`): no timer —
+// while the bill is open, the cashier who holds it removes their own part payment with one tap (`ownRemovable`: the
+// desk's own rule, the hub's RemovePayment decides); anyone else's — or a bill closed once — asks a manager (DG-5).
+// Fixing a card code = remove + add (one tap on one's own, else through a manager).
 
-export function PaymentsList({ payments, meId, now, clock, onUndo, onFix, onAsk }: { payments: FlowPayment[]; meId: string | null; now: number; clock: (ms: number) => string; onUndo: (p: FlowPayment) => void; onFix: (p: FlowPayment) => void; onAsk: (p: FlowPayment) => void }) {
+export function PaymentsList({ payments, meId, ownRemovable, clock, onUndo, onFix, onAsk, kinds }: { payments: FlowPayment[]; meId: string | null; ownRemovable: boolean; kinds?: Record<string, string>; clock: (ms: number) => string; onUndo: (p: FlowPayment) => void; onFix: (p: FlowPayment) => void; onAsk: (p: FlowPayment) => void }) {
   return (
     <>
       <div className="tk-sec">{dt('rm.title')}</div>
       {payments
         .filter((p) => p.direction === 'in')
         .map((p) => {
-          const card = p.mode_id === 'card';
-          const undo = p.undo_until !== null && now < p.undo_until && p.taken_by_staff_id === meId;
+          // ⚠️ 05 v1.0.52 QA4-6 (R4-6): every card method is a card ("Card · HBL · code …"), not only the built-in id
+          const card = (kinds?.[p.mode_id] ?? (p.mode_id === 'card' ? 'card' : null)) === 'card';
+          const name = methodName({ mode_id: p.mode_id, name: p.mode_name, kind: kinds?.[p.mode_id] ?? null });
+          const undo = ownRemovable && p.taken_by_staff_id === meId;
           return (
             <div key={p.payment_id} className="dk-person dk-person--done" data-payment={p.payment_id}>
               <span className="dk-person__n">
@@ -27,20 +33,9 @@ export function PaymentsList({ payments, meId, now, clock, onUndo, onFix, onAsk 
               <div>
                 <b>
                   {card ? (
-                    <DtText
-                      k="card.check_ref"
-                      v={{
-                        n: (
-                          <span className="mono" dir="ltr">
-                            {p.reference ?? ''}
-                          </span>
-                        ),
-                      }}
-                    />
-                  ) : p.mode_id === 'cash' ? (
-                    dt('pay.cash')
+                    <TText k="billing.desk.method_code" v={{ method: name, code: <span className="mono" dir="ltr">{p.reference ?? ''}</span> }} />
                   ) : (
-                    p.mode_name
+                    name
                   )}
                 </b>
                 <small>
@@ -55,9 +50,9 @@ export function PaymentsList({ payments, meId, now, clock, onUndo, onFix, onAsk 
               </div>
               <Money m={p.amount_minor} />
               {undo ? (
-                <button type="button" className="tk-btn dk-x-h48" onClick={() => onUndo(p)}>
+                <button type="button" className="tk-btn dk-x-h48" data-remove-own onClick={() => onUndo(p)}>
                   <Ico n="undo" />
-                  <DtText k="rm.undo" v={{ t: <span className="num">{mmss(p.undo_until! - now + 999)}</span> }} />
+                  {t('billing.desk.rm.remove')}
                 </button>
               ) : card ? (
                 <button type="button" className="tk-btn dk-x-h48" onClick={() => onFix(p)}>
@@ -76,7 +71,7 @@ export function PaymentsList({ payments, meId, now, clock, onUndo, onFix, onAsk 
         })}
       <div className="tk-hint">
         <Ico n="shield" cls="ico ico--sm" />
-        {dt('rm.undo_note')}
+        {t('billing.desk.rm.note')}
       </div>
     </>
   );
@@ -85,17 +80,37 @@ export function PaymentsList({ payments, meId, now, clock, onUndo, onFix, onAsk 
 /** FixCardCode: what was typed (red), the correct code typed big, a manager says yes on their phone */
 export function FixCodeDialog({ payment, waitingMin, busy, onClose, onAsk, onWithdraw }: { payment: FlowPayment; waitingMin: number | null; busy: boolean; onClose: () => void; onAsk: (code: string) => void; onWithdraw: () => void }) {
   const [code, setCode] = useState('');
+  // ⚠️ 05 v1.0.55 QA5-41 (R5-41): a key outside letters and digits empties the box and says so — never trimmed silently
+  const [junk, setJunk] = useState(false);
+  const junkAt = useRef<number | null>(null);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (waitingMin !== null) return;
-      if (e.key === 'Backspace') setCode((c) => c.slice(0, -1));
-      else if (e.key.length === 1 && /[0-9a-z]/i.test(e.key)) setCode((c) => (c.length >= 6 ? c : c + e.key.toUpperCase()));
-      else if (e.key === 'Enter' && code.length === 6) onAsk(code);
+      if (e.key === 'Backspace') {
+        junkAt.current = null; // QA6-24: a person's key ends a refused burst
+        if (code.length <= 1) setJunk(false);
+        setCode((c) => c.slice(0, -1));
+      } else if (e.key.length === 1 && /[0-9a-z]/i.test(e.key)) {
+        // ⚠️ 05 v1.0.58 QA6-24 (R6-24): the rest of a refused burst is dropped; the next keystroke clears the message
+        if (junkAt.current !== null && e.timeStamp - junkAt.current < 80) {
+          junkAt.current = e.timeStamp;
+          return;
+        }
+        junkAt.current = null;
+        if (junk) {
+          setJunk(false);
+          setCode(e.key.toUpperCase());
+        } else setCode((c) => (c.length >= 6 ? c : c + e.key.toUpperCase()));
+      } else if (e.key.length === 1) {
+        setCode('');
+        setJunk(true);
+        junkAt.current = e.timeStamp;
+      } else if (e.key === 'Enter' && code.length === 6 && !junk) onAsk(code);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [waitingMin, code, onAsk]);
-  const ready = code.length === 6 && !busy && waitingMin === null;
+  }, [waitingMin, code, junk, onAsk]);
+  const ready = code.length === 6 && !busy && waitingMin === null && !junk;
   return (
     <Dlg
       title={dt('fixref.title')}
@@ -132,9 +147,75 @@ export function FixCodeDialog({ payment, waitingMin, busy, onClose, onAsk, onWit
           <b dir="ltr">{code}</b>
           <span className="cur" />
         </div>
+        {junk && (
+          <small className="dk-x-hint15" role="alert" data-junk="">
+            {t('billing.desk.only_alnum')}
+          </small>
+        )}
         <small className="muted dk-x-hint15">{dt('card.code_hint')}</small>
       </div>
       {waitingMin === null ? <AskCard icon="phone" title="disc.needs" /> : <Waiting min={waitingMin} onWithdraw={onWithdraw} />}
+    </Dlg>
+  );
+}
+
+/**
+ * ⚠️ 05 v1.0.54 QA5-26 (R5-26) + QA5-7 (R5-7): removing a payment — your own (at once) or asking a manager about
+ * someone else's — always asks WHY: the trail and the approver read the cashier's own reason (and note), never an
+ * invented "Wrong amount". "Other" needs a note.
+ */
+/** ⚠️ 05 v1.0.58 QA6-12: "Cash · Rs 500 · taken by Ali. A manager has to say yes; …" */
+export function rmSubText(payment: FlowPayment, kinds?: Record<string, string>): string {
+  const method = methodName({ mode_id: payment.mode_id, name: payment.mode_name, kind: kinds?.[payment.mode_id] ?? null });
+  const v = { method, amount: money(payment.amount_minor) };
+  return payment.taken_by_name ? fill(t('billing.desk.rm.sub'), { ...v, name: payment.taken_by_name }) : fill(t('billing.desk.rm.sub_anon'), v);
+}
+
+export const RM_REASONS = ['wrong_amount', 'wrong_mode', 'customer_changed', 'other'] as const;
+export type RmReason = (typeof RM_REASONS)[number];
+export function RemoveReasonDialog({ payment, own, busy, kinds, onClose, onPick }: { payment: FlowPayment; own: boolean; busy: boolean; kinds?: Record<string, string>; onClose: () => void; onPick: (reason: RmReason, note: string | undefined) => void }) {
+  const [other, setOther] = useState(false);
+  const [note, setNote] = useState('');
+  const pick = (r: RmReason) => {
+    if (busy) return;
+    if (r === 'other') return setOther(true);
+    onPick(r, undefined);
+  };
+  return (
+    <Dlg
+      title={own ? t('billing.desk.rm.remove') : dt('rm.ask')}
+      // ⚠️ 05 v1.0.58 QA6-12 (R6-12): the payment as it is — its real method and who took it ("Cash · Rs 500 · taken by
+      // Ali"), never "a card payment" (the card-code fix's sentence)
+      p={<span data-rm-sub="">{rmSubText(payment, kinds)}</span>}
+      onClose={onClose}
+      acts={
+        <>
+          <button type="button" className="tk-btn tk-btn--lg" onClick={onClose}>
+            {dt('common.cancel')}
+          </button>
+          {other && (
+            <button type="button" className="tk-btn tk-btn--lg tk-btn--primary" data-rm-other-go {...(note.trim() === '' || busy ? { 'aria-disabled': true as const } : {})} onClick={() => note.trim() !== '' && !busy && onPick('other', note.trim())}>
+              {own ? t('billing.desk.rm.remove') : dt('rm.ask')}
+            </button>
+          )}
+        </>
+      }
+    >
+      <div className="dk-reasons dk-reasons--2" data-rm-reasons>
+        {RM_REASONS.map((r) => (
+          <button key={r} type="button" className={`tk-btn tk-btn--lg${other && r === 'other' ? ' is-sel' : ''}`} data-rm-reason={r} onClick={() => pick(r)}>
+            {t(`billing.pay_remove.reason.${r}`)}
+          </button>
+        ))}
+      </div>
+      {other && (
+        <div className="dk-fld">
+          <label>{dt('common.note')}</label>
+          <div className="dk-in">
+            <input dir="auto" maxLength={200} autoFocus value={note} onChange={(e) => setNote(e.currentTarget.value)} />
+          </div>
+        </div>
+      )}
     </Dlg>
   );
 }

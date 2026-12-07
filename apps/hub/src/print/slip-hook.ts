@@ -1,11 +1,10 @@
 import { TAKEAWAY_SLIP_REPLAY_MS } from '@pos/domain';
-import type { EngineState } from '@pos/engine';
 import type { FastifyBaseLogger } from 'fastify';
 import type { HubConfig } from '../config/schema.js';
 import type { WriterTx } from '../engine-host/writer.js';
 import { slipPrinterRow } from './bill-routes.js';
 import { queueSlipJob, rootOf, slipDoc, slipHeld, slipParts, slipSettingOn, TOKEN_SLIP_COLUMNS, type TokenOrder, type TokenOrderSlipPart } from './commands/print-takeaway-slip.js';
-import { customerReadyAt } from './render/ready-at.js';
+import { tokenReadyOf } from './render/ready-at.js';
 
 // 03c v1.0.16 §3.11 trigger 1, §4.2 `queueTakeawaySlipOnSubmit` (task 32; 02b-TK R6; hostile run 1): the Send · pay
 // later slip, called by 02b's SubmitOrder after its append, in the same writer transaction (rows Q-TK-1…Q-TK-3), so
@@ -51,30 +50,6 @@ const TOKEN_SQL = `SELECT t.order_id, t.placed_at, t.billed_at, t.cancelled_at, 
   FROM orders n JOIN orders t ON t.order_type = 'takeaway' AND t.business_date = n.business_date AND t.token = n.token
  WHERE n.order_id = ?`;
 
-/**
- * §3.11 Ready time at submit: the earlier orders' live engine lines (`customerReadyAt` on the engine state as it is)
- * and the new order's groups (`target_land_ms` = its land, `promise_ms` = its ready). Any earlier line with no time →
- * no Ready line; the root's pickup when no land is after it; else the latest ready; nothing at all → null.
- */
-function readyAtSubmit(state: EngineState, earlier: readonly string[], groups: SubmitSlipInput['groups'], pickup: number | null): number | null {
-  const included = new Set(earlier);
-  let land: number | null = null;
-  let ready: number | null = null;
-  for (const line of Object.values(state.lines)) {
-    if (!included.has(line.order_id) || (line.stage !== 'added' && line.stage !== 'cooking' && line.stage !== 'done')) continue;
-    const t = customerReadyAt(state, line);
-    if (t === null) return null;
-    land = Math.max(land ?? t.land_at, t.land_at);
-    ready = Math.max(ready ?? t.ready_at, t.ready_at);
-  }
-  for (const g of groups) {
-    land = Math.max(land ?? g.target_land_ms, g.target_land_ms);
-    ready = Math.max(ready ?? g.promise_ms, g.promise_ms);
-  }
-  if (pickup !== null && land !== null && land <= pickup) return pickup;
-  return ready;
-}
-
 export function queueTakeawaySlipOnSubmit(tx: WriterTx, input: SubmitSlipInput, deps: SubmitSlipDeps): SubmitSlipResult {
   const ids = { order_id: input.order_id, device_id: input.device_id };
   const skip = (skipped: SubmitSlipSkipped): SubmitSlipResult => ({ printed: false, job_id: null, skipped });
@@ -105,7 +80,8 @@ export function queueTakeawaySlipOnSubmit(tx: WriterTx, input: SubmitSlipInput, 
         root.order_id,
       );
       slipHookTestHooks.beforeBuild?.();
-      const ready_at = readyAtSubmit(tx.state as EngineState, earlier, input.groups, root.pickup_at_ms);
+      // ⚠️ 03c v1.0.18 RT-2 (05 v1.0.56 L1, R5-54): the token's stored time (the new order is folded already)
+      const ready_at = tokenReadyOf(orders.filter((o) => o.order_id === input.order_id || earlier.includes(o.order_id)));
       const doc = slipDoc(deps.config, tx.clock, { reprint: false, token: input.token, root, ready_at, parts }, printer.paper_width_mm, deps.log);
       const { job_id } = queueSlipJob(tx, printer.printer_id, doc, root.order_id);
       return { printed: true, job_id, skipped: null };

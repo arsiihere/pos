@@ -31,9 +31,12 @@ export const branchConfigProjection: Projection = {
          snapshot_hash = excluded.snapshot_hash,
          applied_at = excluded.applied_at`,
     ).run(event.branch_id, payload.config_version, payload.snapshot_schema_version, payload.snapshot_hash, event.recorded_at);
+    // ⚠️ 05 v1.0.57 P1 (R6-1): the applied-config history (0040) — a bill is priced by the config in force at its first order
+    tx.prepare('INSERT OR REPLACE INTO config_applied (seq, snapshot_hash) VALUES (?, ?)').run(event.seq, payload.snapshot_hash);
   },
   reset(tx) {
     tx.prepare('DELETE FROM branch_config').run();
+    tx.prepare('DELETE FROM config_applied').run();
   },
 };
 

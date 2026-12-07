@@ -33,6 +33,8 @@ const MAX_COUNT = 99_999;
 
 export interface ShiftCloseProps {
   data: ShiftData;
+  /** ⚠️ 05 v1.0.58 QA6-17: the hub's bill and shift frames (the route subscribes); absent = only the 15 s re-read */
+  subscribeLive?: (onChange: () => void) => () => void;
   online: boolean;
   utcOffsetMs: number;
   /** 05 §3.11 `variance_threshold_minor` (the "needed above" line) */
@@ -45,6 +47,11 @@ export interface ShiftCloseProps {
   onDone: (how: 'counted' | 'handed' | 'skipped') => void;
   /** no own open shift (404 SHIFT_NOT_FOUND) */
   onNone?: () => void;
+  /**
+   * ⚠️ 05 v1.0.50 QD-9 (R3-9, F10): the branch's payment modes with their kind — "Card" is the card-kind modes only,
+   * each wallet its own line. Absent: a mode is a card by its id or name.
+   */
+  modes?: ReadonlyArray<{ mode_id: string; kind: string }>;
 }
 
 type Result = { kind: 'counted'; r: CountShiftResult } | { kind: 'handed'; r: HandoverCountResult; to: string };
@@ -52,6 +59,12 @@ type Result = { kind: 'counted'; r: CountShiftResult } | { kind: 'handed'; r: Ha
 function notesOf(counts: readonly number[], coins: number): ShiftNotes {
   const n = Object.fromEntries(COUNT_NOTES.map((v, i) => [NOTE_KEY[v], counts[i] ?? 0])) as Omit<ShiftNotes, 'coins_minor'>;
   return { ...n, coins_minor: minorOf(coins) };
+}
+
+/** ⚠️ 05 v1.0.61 QA8-3 (R8-3): THE rule on the counter — a picked reason, and "Don't know" only with a typed note (the
+ *  hub refuses it without one: 400 { field: note }) */
+export function reasonReady(reason: DiffReason | null, note: string): boolean {
+  return reason !== null && (reason !== 'unknown' || note.trim() !== '');
 }
 
 export function ShiftClose(p: ShiftCloseProps) {
@@ -70,8 +83,13 @@ export function ShiftClose(p: ShiftCloseProps) {
   const [to, setTo] = useState<string | null>(null);
   const [skipNote, setSkipNote] = useState('');
 
+  // ⚠️ 05 v1.0.67 SM-4 (system map B7.2): once this screen closed the shift, nothing reads "my shift" again — its
+  // ShiftClosed frame answered 404 and swapped the result (the shift report) for "Open your shift"
+  const closedHere = useRef(false);
   const load = useCallback(async () => {
+    if (closedHere.current) return;
     const r = await data.shift();
+    if (closedHere.current) return;
     if (r.ok) {
       setShift(r.data);
       setFailed(false);
@@ -79,6 +97,15 @@ export function ShiftClose(p: ShiftCloseProps) {
     else setFailed(true);
   }, [data, p.onNone]);
   useEffect(() => void load(), [load]);
+  // ⚠️ 05 v1.0.58 QA6-17 (R6-17): My shift follows the hub live — a wallet payment verified or marked Not received on the
+  // manager's phone, a payment, a drop, a petty entry: the shift is read again on its frames (and every 15 s, a frame
+  // lost while the socket was down), never only after a reload. The counts typed so far stay.
+  const subscribeLive = p.subscribeLive;
+  useEffect(() => subscribeLive?.(() => void load()), [subscribeLive, load]);
+  useEffect(() => {
+    const id = setInterval(() => void load(), 15_000);
+    return () => clearInterval(id);
+  }, [load]);
   useEffect(() => {
     if (mode !== 'handover' || people !== null) return;
     void data.roster().then((r) => setPeople(r.ok ? r.data : []));
@@ -86,7 +113,9 @@ export function ShiftClose(p: ShiftCloseProps) {
 
   const countedMajor = COUNT_NOTES.reduce((a, v, i) => a + v * (counts[i] ?? 0), 0) + coins;
   const counted = minorOf(countedMajor);
-  const receivers = (people ?? []).filter((x) => x.display_name !== p.meName && x.display_name !== shift?.staff_name);
+  // ⚠️ 05 v1.0.52 QA4-23 (R4-23): the hub's list of who can take the drawer (take-payment + manage-own-shift) — order
+  // takers (Bilal, Owais) are never offered; an older hub: the roster as before
+  const receivers = (shift?.handover_to ?? people ?? []).filter((x) => x.display_name !== p.meName && x.display_name !== shift?.staff_name);
   const toName = receivers.find((x) => x.staff_id === to)?.display_name ?? null;
   const ready = shift !== null && p.online && !busy && (mode === 'count' || to !== null);
 
@@ -110,7 +139,7 @@ export function ShiftClose(p: ShiftCloseProps) {
     } else if (e.key === 'ArrowDown') setSel((s) => Math.min(ROWS - 1, s + 1));
     else if (e.key === 'ArrowUp') setSel((s) => Math.max(0, s - 1));
     else if (e.key === 'Enter') {
-      if (ready) setDialog('confirm');
+      if (ready) countDone();
     } else if (e.key === 'Escape' && mode === 'handover') setMode('count');
     else return;
     e.preventDefault();
@@ -121,23 +150,48 @@ export function ShiftClose(p: ShiftCloseProps) {
     return () => window.removeEventListener('keydown', on);
   }, []);
 
+  // ⚠️ 05 v1.0.55 QA5-44 (R5-44): blind close = count → show the difference → confirm close. "Count done — show the
+  // difference" re-reads the shift (its expected cash now) and shows counted · should be · difference; the shift
+  // closes only on "Yes, close shift" (CountShift). Before the count no expected figure shows (B23).
+  const [diff, setDiff] = useState<{ expected_minor: number; variance_minor: number; not_received_minor: number } | null>(null);
+  // ⚠️ 05 v1.0.59 QA7-3 (R7-3, R6-9): ANY difference needs a reason BEFORE the close — picked in this dialog; "Yes, close
+  // shift" stays off until one is picked (the post-close reason step is gone)
+  const [diffReason, setDiffReason] = useState<DiffReason | null>(null);
+  const [diffNote, setDiffNote] = useState('');
+  const needReason = diff !== null && diff.variance_minor !== 0;
+  // ⚠️ 05 v1.0.61 QA8-3 (R8-3): "Don't know" is a reason only with a typed note — count and hand-over alike
+  const reasonOk = !needReason || reasonReady(diffReason, diffNote);
+  const countDone = () => {
+    setDiff(null);
+    setDiffReason(null);
+    setDiffNote('');
+    // ⚠️ 05 v1.0.59 QA7-3: a hand-over reads the difference too (its reason is asked before it closes)
+    if (shift !== null)
+      void data.countPreview?.({ shift_id: shift.shift_id, counted_minor: counted }).then((r) => r.ok && setDiff({ expected_minor: r.data.expected_minor, variance_minor: r.data.variance_minor, not_received_minor: r.data.not_received_minor ?? 0 }));
+    setDialog('confirm');
+  };
   const send = async () => {
     if (shift === null || busy || !p.online) return;
     setBusy(true);
     setErr(null);
     const notes = notesOf(counts, coins);
+    // ⚠️ 05 v1.0.59 QA7-3 (R7-3, R6-9): a difference closes only with its reason (the hub refuses without one)
+    if (!reasonOk) return setBusy(false);
+    const why: { reason_code?: DiffReason; note?: string } = needReason && diffReason !== null ? { reason_code: diffReason, ...(diffNote.trim() === '' ? {} : { note: diffNote.trim() }) } : {};
     if (mode === 'handover') {
       if (to === null) return setBusy(false);
-      const r = await data.handoverCount({ shift_id: shift.shift_id, counted_minor: counted, notes, to_staff_id: to });
+      closedHere.current = true; // SM-4: its ShiftClosed frame may come before this answer
+      const r = await data.handoverCount({ shift_id: shift.shift_id, counted_minor: counted, notes, to_staff_id: to, ...why });
       setBusy(false);
       setDialog(null);
-      if (!r.ok) return setErr(errText(r.error));
+      if (!r.ok) return (closedHere.current = false), setErr(errText(r.error));
       setResult({ kind: 'handed', r: r.data, to: toName ?? '' });
     } else {
-      const r = await data.countShift({ shift_id: shift.shift_id, counted_minor: counted, notes });
+      closedHere.current = true; // SM-4: its ShiftClosed frame may come before this answer
+      const r = await data.countShift({ shift_id: shift.shift_id, counted_minor: counted, notes, ...why });
       setBusy(false);
       setDialog(null);
-      if (!r.ok) return setErr(errText(r.error));
+      if (!r.ok) return (closedHere.current = false), setErr(errText(r.error));
       setResult({ kind: 'counted', r: r.data });
     }
   };
@@ -237,7 +291,7 @@ export function ShiftClose(p: ShiftCloseProps) {
         {grid}
         {sum}
         {errLine}
-        <button type="button" className="tk-btn tk-btn--xl tk-btn--block tk-btn--primary" {...off(!ready)} onClick={() => ready && setDialog('confirm')}>
+        <button type="button" className="tk-btn tk-btn--xl tk-btn--block tk-btn--primary" {...off(!ready)} onClick={() => ready && countDone()}>
           <Ico n="switch" />
           {toName === null ? t('billing.shift.pick_receiver') : dt('shift.handover_btn', { n: toName })}
         </button>
@@ -264,14 +318,14 @@ export function ShiftClose(p: ShiftCloseProps) {
         {grid}
         {sum}
         {errLine}
-        <button type="button" className="tk-btn tk-btn--xl tk-btn--block tk-btn--primary" {...off(!ready)} onClick={() => ready && setDialog('confirm')}>
+        <button type="button" className="tk-btn tk-btn--xl tk-btn--block tk-btn--primary" {...off(!ready)} onClick={() => ready && countDone()}>
           {dt('shift.count_done')} <Kbd k="Enter" />
         </button>
       </>
     );
   const side = (
     <>
-      <ShiftSide shift={shift} cash={null} />
+      <ShiftSide shift={shift} cash={null} {...(p.modes === undefined ? {} : { modes: p.modes })} />
       {mode === 'count' && (
         <div className="dk-card">
           <h2>
@@ -300,6 +354,55 @@ export function ShiftClose(p: ShiftCloseProps) {
       {dialog === 'confirm' && (
         <div className="tk-dlg dk-u3-dlg680" role="dialog">
           <h2>{mode === 'handover' ? fill(t('billing.shift.confirm_handover'), { name: toName ?? '', amount: money(counted) }) : dt('shiftok.title', { n: money(counted) })}</h2>
+          {mode === 'count' && diff !== null && (
+            <div className="dk-diff" data-diff-before-close="">
+              <div>
+                <small>{dt('shift.counted')}</small>
+                <Money m={counted} />
+              </div>
+              <div>
+                <small>{dt('shift.expected')}</small>
+                <Money m={diff.expected_minor} />
+              </div>
+              <div className={diff.variance_minor < 0 ? 'is-short' : undefined}>
+                <small>
+                  {dt('shift.diff')}
+                  {diff.variance_minor !== 0 && ` · ${dt(diff.variance_minor < 0 ? 'shift.short' : 'shift.over')}`}
+                </small>
+                <Money m={diff.variance_minor} />
+              </div>
+            </div>
+          )}
+          {/* ⚠️ 05 v1.0.54 R5-39 in the preview: the wallet not received is its own line, never in the difference */}
+          {mode === 'count' && diff !== null && diff.not_received_minor > 0 && (
+            <div className="dk-kv" data-preview-not-received>
+              {t('desk.s5.wallet_not_received')}
+              <Money m={-diff.not_received_minor} />
+            </div>
+          )}
+          {needReason && (
+            <>
+              <div className="dk-fld">
+                <label>
+                  <TText k={diff.variance_minor > 0 ? 'billing.shift.why_extra_n' : 'billing.shift.why_short_n'} v={{ n: <Rs m={Math.abs(diff.variance_minor)} /> }} />
+                </label>
+                <div className="dk-reasons dk-reasons--3">
+                  {DIFF_REASONS.map((k) => (
+                    <button key={k} type="button" data-diff-reason={k} className={k === diffReason ? 'is-sel' : ''} aria-pressed={k === diffReason} onClick={() => setDiffReason(k)}>
+                      {k === 'count_again' ? t('billing.desk.r_miscounted') : dt(REASON_KEY[k])}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="dk-fld">
+                {/* ⚠️ 05 v1.0.62 QA9-13 (R9-13): after "Don't know" the note is required — and says so (reasonReady) */}
+                <label data-diff-note-label>{diffReason === 'unknown' ? t('billing.shift.note_required') : dt('common.note')}</label>
+                <div className="dk-in">
+                  <input className="dk-u3-note" dir="auto" maxLength={200} value={diffNote} onChange={(e) => setDiffNote(e.currentTarget.value)} />
+                </div>
+              </div>
+            </>
+          )}
           <p>{dt('shiftok.p')}</p>
           <div className="tk-dlg__acts">
             <button
@@ -315,7 +418,7 @@ export function ShiftClose(p: ShiftCloseProps) {
             >
               {dt('shiftok.no')}
             </button>
-            <button type="button" className="tk-btn tk-btn--lg tk-btn--primary" {...off(busy || !p.online)} onClick={() => void send()}>
+            <button type="button" className="tk-btn tk-btn--lg tk-btn--primary" {...off(busy || !p.online || (data.countPreview !== undefined && diff === null) || !reasonOk)} onClick={() => void send()}>
               <Ico n="lock" />
               {mode === 'handover' ? t('billing.shift.confirm_handover_yes') : dt('shiftok.yes')}
             </button>
@@ -348,19 +451,43 @@ export function ShiftClose(p: ShiftCloseProps) {
 
 /** gen/frames_flows.py `shift_side`: this shift's card, wallet payments to verify (DB-4); cash hidden until counted (B23) */
 export function ShiftSide({ shift, cash }: { shift: DeskShift; cash: number | null }) {
-  const card = shift.takings.filter((x) => x.payment_class === 'digital').reduce((a, x) => a + (x.in_minor ?? 0) - (x.out_minor ?? 0), 0);
+  // ⚠️ 05 v1.0.50 QD-4 (R3-9, F10): "Card" = the card methods only (digital AND kind card); wallets are their own line
+  // (an older hub without `mode_kind`: every digital row, as before)
+  const net = (keep: (x: DeskShift['takings'][number]) => boolean) => shift.takings.filter(keep).reduce((a, x) => a + (x.in_minor ?? 0) - (x.out_minor ?? 0), 0);
+  const card = net((x) => x.payment_class === 'digital' && (x.mode_kind === undefined || x.mode_kind === 'card'));
+  const hasWallet = shift.takings.some((x) => x.mode_kind === 'static_qr');
+  const wallets = net((x) => x.payment_class === 'digital' && x.mode_kind === 'static_qr');
   const petty = shift.petty.filter((x) => x.kind === 'out').reduce((a, x) => a + x.amount_minor, 0);
-  const rows: Array<[string, ReactNode]> = [
+  const rows: Array<[ReactNode, ReactNode]> = [
     [dt('shift.card'), <Money m={card} />],
+    ...(hasWallet ? ([[t('billing.shift.wallets'), <Money m={wallets} />]] as Array<[string, ReactNode]>) : []),
     [dt('shift.cash'), cash === null ? <span className="muted dk-u3-hidden">{dt('desk.take.cash_hidden')}</span> : <Money m={cash} />],
     [dt('shift.petty'), <Money m={-petty} />],
     [dt('shift.advances'), <Money m={shift.open_advances_minor} />],
+    // ⚠️ 05 v1.0.50 R3-Q4 (MUST RUN 6): the cash taken to the safe this shift
+    [
+      <>
+        {t('billing.shift.cash_to_safe')}
+        {/* ⚠️ 05 v1.0.58 QA6 NIT: the number of drops only when there were some (never "Cash to safe · 0") */}
+        {shift.cash_to_safe.count > 0 && (
+          <>
+            {' · '}
+            <Num>{shift.cash_to_safe.count}</Num>
+          </>
+        )}
+      </>,
+      <Money m={shift.cash_to_safe.amount_minor} />,
+    ],
     [
       dt('ver.shift'),
       <Chip tone="warn" icon="qr">
         <DtText k="ver.total" v={{ n: <Num>{shift.unverified.count}</Num>, m: <Rs m={shift.unverified.amount_minor} /> }} />
       </Chip>,
     ],
+    // ⚠️ 05 v1.0.50 S5 / v1.0.54 R5-39: wallet money marked Not received — its own shortage line (never in the cash or its difference)
+    ...(shift.not_received_minor > 0
+      ? ([[<span data-not-received-line>{t('desk.s5.wallet_not_received')}</span>, <Money m={-shift.not_received_minor} />]] as Array<[ReactNode, ReactNode]>)
+      : []),
   ];
   return (
     <div className="dk-card">
@@ -384,20 +511,29 @@ function ShiftResult(p: ShiftCloseProps & { shift: DeskShift; result: Result; co
   const counted = p.result.kind === 'handed' ? p.result.r.counted_minor : p.counted;
   const v = r.variance_minor;
   const signOff = r.sign_off !== null;
-  const [reason, setReason] = useState<DiffReason | null>(null);
-  const [note, setNote] = useState('');
-  const [busy, setBusy] = useState(false);
-  const ready = !signOff || (reason !== null && !busy);
-  const finish = async () => {
-    if (!ready) return;
-    if (signOff && reason !== null) {
-      setBusy(true);
-      const n = note.trim();
-      await p.data.explainDifference({ shift_id: p.shift.shift_id, reason, ...(n === '' ? {} : { note: n }) });
-      setBusy(false);
-    }
-    p.onDone(p.result.kind);
-  };
+  // ⚠️ 05 v1.0.59 QA7-3: the reason was given before the close (in the confirm dialog) — nothing more to ask here
+  const finish = () => p.onDone(p.result.kind);
+  // ⚠️ 05 v1.0.67 SM-4 (system map B7.2): the shift report — on screen and printed once at the close ("Print again")
+  const [slip, setSlip] = useState<'printing' | 'printed' | 'not_printed' | null>(null);
+  const printed = useRef(false);
+  const printSlip = useCallback(async () => {
+    if (p.data.printShiftReport === undefined) return;
+    setSlip('printing');
+    const res = await p.data.printShiftReport(p.shift.shift_id);
+    setSlip(res.ok && res.data.printed ? 'printed' : 'not_printed');
+  }, [p.data, p.shift.shift_id]);
+  useEffect(() => {
+    if (printed.current) return;
+    printed.current = true;
+    void printSlip();
+  }, [printSlip]);
+  const pettyIn = p.shift.petty.filter((x) => x.kind === 'in').reduce((a, x) => a + x.amount_minor, 0);
+  const pettyOut = p.shift.petty.filter((x) => x.kind !== 'in').reduce((a, x) => a + x.amount_minor, 0);
+  // the cash this shift took = what the drawer should hold, less the opening cash and petty in, plus what left it
+  const cashTaken = r.expected_minor - p.shift.float_minor - pettyIn + pettyOut + p.shift.cash_to_safe.amount_minor;
+  // ⚠️ 05 v1.0.70 QA12-11 (labels only): the cash given back on its own line — "Cash taken" (in), "Cash back (returns)",
+  // "Net cash" (the figure above, unchanged); no cash back → the one "Cash taken" line as before
+  const cashBack = p.shift.takings.filter((x) => x.payment_class === 'cash').reduce((a, x) => a + (x.out_minor ?? 0), 0);
   return (
     <div className="dk-root dk-root--kiosk">
       <main className="dk-page">
@@ -405,7 +541,8 @@ function ShiftResult(p: ShiftCloseProps & { shift: DeskShift; result: Result; co
           <div className="dk-h">
             <div>
               <h1>{dt('shift.diff')}</h1>
-              <p>{dt('shift.signoff')}</p>
+              {/* ⚠️ 05 v1.0.50 QD-13 (R3-36): only a difference sent for sign-off says a manager signs it off (never at 0) */}
+              {signOff && <p>{dt('shift.signoff')}</p>}
             </div>
           </div>
           <div className="dk-diff">
@@ -425,36 +562,60 @@ function ShiftResult(p: ShiftCloseProps & { shift: DeskShift; result: Result; co
               <Money m={v} />
             </div>
           </div>
-          {signOff && (
-            <>
-              <div className="dk-fld">
-                <label>
-                  <DtText k="shift.why" v={{ n: <Rs m={p.thresholdMinor} /> }} />
-                </label>
-                <div className="dk-reasons dk-reasons--3">
-                  {DIFF_REASONS.map((k) => (
-                    <button key={k} type="button" className={k === reason ? 'is-sel' : ''} onClick={() => setReason(k)}>
-                      {/* ⚠️ 05 v1.0.47 QA-29 (F46): the reason "count_again" is a miscount, not a recount (the shift is closed) */}
-                      {k === 'count_again' ? t('billing.desk.r_miscounted') : dt(REASON_KEY[k])}
-                    </button>
-                  ))}
-                </div>
+          <div className="dk-card" data-shift-report>
+            <h2>
+              <Ico n="cash" />
+              {t('desk.sm4.title')}
+            </h2>
+            <div className="dk-kv">
+              {p.shift.staff_name ?? ''}
+              <span>
+                {clockText(p.shift.opened_at, p.utcOffsetMs)}
+              </span>
+            </div>
+            {(
+              [
+                ['desk.sm4.opening', p.shift.float_minor],
+                ...(cashBack > 0
+                  ? ([
+                      ['desk.sm4.cash_taken', cashTaken + cashBack],
+                      ['desk.sm4.cash_back', -cashBack],
+                      ['desk.sm4.net_cash', cashTaken],
+                    ] as const)
+                  : ([['desk.sm4.cash_taken', cashTaken]] as const)),
+                ['desk.sm4.expected', r.expected_minor],
+                ['desk.sm4.counted', counted],
+                ['desk.sm4.diff', v],
+              ] as const
+            ).map(([k, m]) => (
+              <div key={k} className="dk-kv">
+                {t(k)}
+                <Money m={m} />
               </div>
-              <div className="dk-fld">
-                <label>{dt('common.note')}</label>
-                <div className="dk-in">
-                  <input className="dk-u3-note" dir="auto" maxLength={200} value={note} onChange={(e) => setNote(e.currentTarget.value)} />
-                </div>
+            ))}
+            {p.data.printShiftReport !== undefined && (
+              <div className="dk-kv" data-shift-slip={slip ?? ''}>
+                <span className="muted">{slip === 'printed' ? t('desk.sm4.printed') : slip === 'not_printed' ? t('desk.sm4.not_printed') : t('desk.sm4.printing')}</span>
+                <button type="button" className="tk-btn" {...off(!p.online || slip === 'printing')} onClick={() => p.online && slip !== 'printing' && void printSlip()}>
+                  {t('desk.sm4.print_again')}
+                </button>
               </div>
-            </>
+            )}
+          </div>
+          {/* ⚠️ 05 v1.0.54 R5-39: the wallet not received is its own shortage line — never in "Should be" or the cash difference */}
+          {(r.not_received_minor ?? p.shift.not_received_minor) > 0 && (
+            <div className="dk-kv" data-wallet-not-received>
+              {t('desk.s5.wallet_not_received')}
+              <Money m={-(r.not_received_minor ?? p.shift.not_received_minor)} />
+            </div>
           )}
-          <button type="button" className="tk-btn tk-btn--xl tk-btn--block tk-btn--primary" {...off(!ready)} onClick={() => void finish()}>
+          <button type="button" className="tk-btn tk-btn--xl tk-btn--block tk-btn--primary" onClick={finish}>
             {signOff && <Ico n="shield" />}
             {signOff ? dt('shift.close_btn') : dt('common.close')}
           </button>
         </div>
         <div className="dk-side">
-          <ShiftSide shift={p.shift} cash={r.expected_minor} />
+          <ShiftSide shift={p.shift} cash={r.expected_minor} {...(p.modes === undefined ? {} : { modes: p.modes })} />
         </div>
       </main>
     </div>

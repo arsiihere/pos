@@ -1,16 +1,19 @@
 import { CARRY_OVER_REASONS } from '@pos/domain';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { t } from '../../../i18n';
+import { fill } from '../../../i18n/en';
 import { blockedOf } from '../../billing/DayCloseScreen';
 import { durationText } from '../../billing/money';
 import { Chip, Ico, Money, Num, Rs, Tm, off } from '../parts';
 import { DtText, dt, type DeskKey } from '../i18n';
-import { clockText, minorOf } from '../format';
+import { clockText, majorOf, minorOf } from '../format';
 import type { DayCheck, DiffReason, TodayView } from '../data/manager-types';
+import type { ZPrintView } from '../../billing/contracts';
+import { followDocument } from '../../print/follow';
 import { checkRows, type CheckRow } from './day-check';
-import { dayLabel, errText, LoadFailed, MgrRoot, printToast, zLabel } from './parts';
-import type { ReportProps } from './TodaySoFar';
-import { plateOf } from '../Rail';
+import { dayLabel, errText, LoadFailed, MgrRoot, printToast, reportLabel, loadFailed } from './parts';
+import { useLiveReload, type ReportProps } from './TodaySoFar';
+import { idName } from '../Rail';
 
 // 05 v1.0.43 DU-24 (frames DayCloseChecklist, DayCloseReady, DayCloseDone, DayCloseUrdu; gen/frames_mgr.py
 // `checklist`, `day_close*`; CHANGES D-14, D-22, D-25): every day-close blocker at once (GAPS G-5 check, read-only)
@@ -36,6 +39,8 @@ export interface DayCloseProps extends ReportProps {
   /** the signed-in person: their own open shift opens as My shift */
   meName: string | null;
   exits: DayCloseExits;
+  /** ⚠️ 05 v1.0.50 QD-8 (R3-25): the day closed here (the header leaves "Day 30 Nov · open") */
+  onClosed?: (business_date: string) => void;
 }
 
 const REASON_KEY: Record<DiffReason, DeskKey> = {
@@ -63,11 +68,28 @@ export function DayClose(p: DayCloseProps) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [carry, setCarry] = useState(false);
-  const [done, setDone] = useState<{ date: string; z: number | null } | null>(null);
+  const [done, setDone] = useState<{ date: string; z: number | null; print?: ZPrintView | null } | null>(null);
+  // ⚠️ 05 v1.0.70 QA12-2 (R11-2 / R10-2): the day report's line follows its print job (THE document follow) — "is
+  // printing" until the printer's ack ("printed on X") or a failed send ("Not printed · X"), never left standing
+  const doneDate = done?.date ?? null;
+  const zPending = done !== null && done.z !== null && (done.print === undefined || done.print === null || done.print.state !== 'printed');
+  useEffect(() => {
+    if (!zPending || doneDate === null) return;
+    return followDocument<ZPrintView | null>({
+      job_id: null,
+      read: async () => {
+        const z = await data.zOf(doneDate);
+        return z.ok && z.data !== null && z.data.print !== undefined ? z.data.print : null;
+      },
+      fromFrame: () => null,
+      rank: (s) => (s === null || s.state === 'waiting' || s.state === 'printing' ? 0 : s.state === 'printed' ? 2 : 1),
+      on: (print) => setDone((d) => (d !== null && d.date === doneDate ? { ...d, print } : d)),
+    });
+  }, [zPending, doneDate, data]);
 
   const load = useCallback(async () => {
     const [c, x] = await Promise.all([data.dayCheck(), data.today()]);
-    setFailed(!c.ok);
+    setFailed(loadFailed(c)); // ⚠️ 05 v1.0.68 QA11-8: between days is no failure
     if (c.ok) {
       setRead(c.data);
       setAsOf(p.now());
@@ -75,9 +97,18 @@ export function DayClose(p: DayCloseProps) {
     if (x.ok) setToday(x.data);
   }, [data, p.now]);
   useEffect(() => void load(), [load]);
+  // ⚠️ 05 v1.0.50 QD-7 (F39, R3-14): the page is live — a shift closed or opened elsewhere, a payment: read again, and
+  // the hub's earlier 409 lists that have a read of their own (open shifts, differences) give way to the fresh read
+  // (QA: "2 still open" after both closed). Void requests and the hub's unbilled list have no read.
+  const reload = useCallback(async () => {
+    await load();
+    setHub((h) => ({ ...(h.voids === undefined ? {} : { voids: h.voids }), ...(h.unbilled === undefined ? {} : { unbilled: h.unbilled }) }));
+  }, [load]);
+  useLiveReload(p.live, reload);
 
   const check: DayCheck | null = read === null ? null : { ...read, ...hub };
   const rows = check === null ? [] : checkRows(check);
+  // ⚠️ 05 v1.0.65 QA10-8 (R10-8): every red row blocks — the Close button never looks ready before the hub says no
   const bad = rows.filter((r) => r.state === 'bad').length;
   const d = today === null ? '' : dayLabel(today.business_date);
 
@@ -91,7 +122,7 @@ export function DayClose(p: DayCloseProps) {
       setTyped('');
       if (r.error.kind === 'api' && r.error.code === 'DAY_CLOSE_BLOCKED') {
         const b = blockedOf(r.error.details);
-        if (b.reason === 'void_pending') setHub((h) => ({ ...h, voids: { count: b.count, rows: b.rows } }));
+        if (b.reason === 'void_pending' || b.reason === 'requests_open') setHub((h) => ({ ...h, voids: { count: b.count, rows: b.rows } }));
         else if (b.reason === 'shift_open') setHub((h) => ({ ...h, shifts: b.rows.map((s) => ({ shift_id: s.shift_id, staff_name: s.staff_name, opened_at: s.at, is_drawer: s.is_drawer })) }));
         else if (b.reason === 'variance_pending') setHub((h) => ({ ...h, diffs: b.rows.map((s) => ({ shift_id: s.shift_id, staff_name: s.staff_name, amount_minor: 0, reason: null })) }));
         else if (b.reason === 'unbilled_orders') setHub((h) => ({ ...h, unbilled: b.rows.map((o) => ({ order_ids: o.order_ids, identifier: o.identifier, due_minor: o.total_minor, open_minutes: o.open_minutes, confirmed: true })) }));
@@ -107,9 +138,13 @@ export function DayClose(p: DayCloseProps) {
       return;
     }
     const date = r.data.business_date;
-    const z = await data.zOf(date);
+    // ⚠️ 05 v1.0.54 R5-53: the done screen always names the number ("Day report DR-0001 is printing"); the day report
+    // is written by the close's own transaction, so a read that comes back empty is asked once more
+    let z = await data.zOf(date);
+    if (z.ok && z.data === null) z = await data.zOf(date);
     setBusy(false);
-    setDone({ date, z: z.ok && z.data !== null ? z.data.z_no : null });
+    setDone({ date, z: z.ok && z.data !== null ? z.data.z_no : null, print: z.ok && z.data !== null ? (z.data.print ?? null) : null });
+    p.onClosed?.(date);
   };
 
   if (done !== null)
@@ -122,9 +157,24 @@ export function DayClose(p: DayCloseProps) {
             </div>
             <b>
               <DtText k="close.done_t" v={{ d: <Tm>{dayLabel(done.date)}</Tm> }} />
+              {/* ⚠️ 05 v1.0.70 QA12-16: two days on one date are told apart by their DR number */}
+              {done.z !== null && (
+                <>
+                  {' · '}
+                  <span className="mono" dir="ltr">
+                    {reportLabel(done.z)}
+                  </span>
+                </>
+              )}
             </b>
             <p className="dk-u3-w620">
-              <DtText k="close.done_p" v={{ n: <span className="mono" dir="ltr">{done.z === null ? '—' : zLabel(done.z)}</span> }} />
+              {done.print?.state === 'printed' || done.print?.state === 'failed' ? (
+                <span data-z-print={done.print.state}>
+                  {fill(t(done.print.state === 'printed' ? 'billing.dayclose.report_printed' : 'billing.dayclose.report_not_printed'), { n: done.z === null ? '—' : reportLabel(done.z), printer: done.print.printer_name ?? '' })}
+                </span>
+              ) : (
+                <DtText k="close.done_p" v={{ n: <span className="mono" dir="ltr">{done.z === null ? '—' : reportLabel(done.z)}</span> }} />
+              )}
             </p>
             {p.exits.reports && (
               <div className="row">
@@ -145,13 +195,36 @@ export function DayClose(p: DayCloseProps) {
 
   const tm = (ms: number) => <Tm>{clockText(ms, p.utcOffsetMs)}</Tm>;
   const sub = (r: CheckRow): ReactNode => {
-    if (check === null || (r.state !== 'bad' && !(r.id === 'unbilled' && r.state === 'warn'))) return null;
+    // ⚠️ 05 v1.0.50 S1 (R3-10): the card totals stay on screen once typed (green when they match), so a total can be fixed
+    // ⚠️ 05 v1.0.62 QA9-11 (R9-11): the wallet row names the money carried from an earlier day
+    // ⚠️ 05 v1.0.65 QA10-6 (R10-6): and every wallet payment still to verify from an earlier day ("To verify · from <day>")
+    if (check !== null && r.id === 'verify' && ((check.carried ?? []).length > 0 || (check.verify_from ?? []).length > 0))
+      return (
+        <div className="dk-sub" data-carried>
+          <div className="dk-sub__inline">
+            {(check.verify_from ?? []).map((c, i) => (
+              <span key={`v${i}`} className="dk-x-contents" data-verify-from="">
+                {/* ⚠️ 05 v1.0.68 QA11-8 (R11-8): the DR number when both days share a date ("from DR-0001"), else the day */}
+                {fill(t('billing.day_close.verify_from'), { day: c.z_no !== undefined && today?.business_date === c.business_date ? reportLabel(c.z_no) : dayLabel(c.business_date), mode: c.mode_name, name: c.name })}
+                <Money m={c.amount_minor} />
+              </span>
+            ))}
+            {(check.carried ?? []).map((c, i) => (
+              <span key={i} className="dk-x-contents">
+                {fill(t('billing.day_close.carried'), { mode: c.mode_name, name: c.name })}
+                <Money m={c.amount_minor} />
+              </span>
+            ))}
+          </div>
+        </div>
+      );
+    if (check === null || (r.state !== 'bad' && !(r.id === 'unbilled' && r.state === 'warn') && r.id !== 'card')) return null;
     if (r.id === 'voids')
       return (
         p.exits.requests && (
           <div className="dk-sub">
             <div>
-              {check.voids.rows.map((v) => `${plateOf(v.identifier)} · ${v.item}`).join(', ')}
+              {check.voids.rows.map((v) => `${idName(v.identifier)} · ${v.item}`).join(', ')}
               <button type="button" className="tk-btn dk-u3-fix" onClick={() => p.onNavigate('/requests')}>
                 {dt('close.fix.open')}
               </button>
@@ -214,14 +287,15 @@ export function DayClose(p: DayCloseProps) {
           <div className="dk-sub__inline">
             {check.unbilled.map((o) => (
               <span key={o.order_ids.join(',')} className="dk-x-contents">
-                <b dir="ltr">{plateOf(o.identifier)}</b>
+                <b dir="ltr">{idName(o.identifier)}</b>
                 <Money m={o.due_minor} />
                 <span className="muted dk-u3-me18">
                   <Num>{durationText(o.open_minutes)}</Num>
                 </span>
               </span>
             ))}
-            {r.state === 'bad' && (
+            {/* ⚠️ 05 v1.0.52 QA4-25: the row is red from the start; Carry once the hub named the orders (their ids) */}
+            {r.state === 'bad' && check.unbilled.some((o) => o.confirmed) && (
               <button type="button" className="tk-btn dk-u3-auto" {...off(!p.online)} onClick={() => p.online && setCarry(true)}>
                 <Ico n="cal" />
                 {dt('close.fix.carry')}
@@ -230,22 +304,25 @@ export function DayClose(p: DayCloseProps) {
           </div>
         </div>
       );
+    // ⚠️ 05 v1.0.50 S1: every card METHOD is a row (typed or not); a typed one keeps its total and turns green when it
+    // matches
     if (r.id === 'card')
-      return check.card
-        .filter((c) => c.machine_total_minor === null)
-        .map((c) => (
-          <CardRow
-            key={c.machine_id}
-            name={c.machine_name ?? c.name}
-            pos={c.pos_total_minor}
-            online={p.online}
-            onSave={async (total, note) => {
-              const res = await data.recordCardSettlement({ machine_id: c.machine_id, machine_total_minor: total, ...(note === '' ? {} : { note }) });
-              if (!res.ok) p.toast({ text: errText(res.error), tone: 'warn' });
-              await load();
-            }}
-          />
-        ));
+      return check.card.map((c) => (
+        <CardRow
+          key={c.mode_id}
+          id={c.mode_id}
+          name={c.name}
+          pos={c.pos_total_minor}
+          typed={c.typed_total_minor}
+          online={p.online}
+          onSave={async (total, note) => {
+            const res = await data.recordCardSettlement({ mode_id: c.mode_id, typed_total_minor: total, ...(note === '' ? {} : { note }) });
+            if (!res.ok) p.toast({ text: errText(res.error), tone: 'warn' });
+            await load();
+            return res.ok;
+          }}
+        />
+      ));
     return null;
   };
 
@@ -295,7 +372,8 @@ export function DayClose(p: DayCloseProps) {
         ) : (
           <button type="button" className="tk-btn tk-btn--xl tk-btn--block tk-btn--danger" aria-disabled="true">
             <Ico n="lock" />
-            <DtText k="close.btn_off" v={{ n: <Num>{bad}</Num> }} />
+            {/* ⚠️ 05 v1.0.54 QA5-9 (R5-9): "N to fix" = every red row */}
+            <DtText k="close.btn_off" v={{ n: <Num>{rows.filter((r) => r.state === 'bad').length}</Num> }} />
           </button>
         ))}
     </>
@@ -357,12 +435,12 @@ export function DayClose(p: DayCloseProps) {
 function CheckLine({ r, children }: { r: CheckRow; children: ReactNode }) {
   return (
     <>
-      <div className={`dk-check dk-check--${r.state}`}>
+      <div className={`dk-check dk-check--${r.state}`} data-check-row={r.id}>
         <span className="dk-check__ic">
           <Ico n={ICON[r.state]} />
         </span>
         <div>
-          <b>{dt(r.title)}</b>
+          <b>{r.titleText !== undefined ? t(r.titleText) : dt(r.title)}</b>
           {r.sub !== null ? (
             <small>
               <DtText k={r.sub} v={{ n: <Num>{r.n}</Num> }} />
@@ -378,44 +456,63 @@ function CheckLine({ r, children }: { r: CheckRow; children: ReactNode }) {
 }
 
 /**
- * DB-5 / DB-28: one machine — the POS card total, the machine's total typed (short / extra shown live), Enter records
- * it; a difference needs its reason first (the note field opens with it; Enter without one asks for it).
+ * ⚠️ 05 v1.0.50 S1 (DB-28; R3-10): one card METHOD — the POS total, the total typed (short / extra shown live). The row
+ * saves on blur (Tab out), on Enter and on its Save button; a difference needs its reason first (the note field opens
+ * with it; Save / Enter without one asks for it, a blur waits for it). Once saved the row keeps its total and turns green
+ * when it matches. Whole rupees only (QA-4, F53).
  */
-function CardRow({ name, pos, online, onSave }: { name: string; pos: number; online: boolean; onSave: (total_minor: number, note: string) => Promise<void> }) {
-  const [text, setText] = useState('');
+function CardRow(p: { id: string; name: string; pos: number; typed: number | null; online: boolean; onSave: (total_minor: number, note: string) => Promise<boolean> }) {
+  const [text, setText] = useState(p.typed === null ? '' : String(majorOf(p.typed)));
   const [note, setNote] = useState('');
   const [why, setWhy] = useState(false);
-  // ⚠️ 05 v1.0.47 R-Q1 / QA-4 (F53): the machine total is whole rupees — a dot (paisa) or any other sign is refused on
-  // screen (the text stays as typed, no figure, Enter does nothing), never stripped ("2845.50" never reads 284550)
+  const [busy, setBusy] = useState(false);
+  // ⚠️ 05 v1.0.47 R-Q1 / QA-4 (F53): the total is whole rupees — a dot (paisa) or any other sign is refused on screen
+  // (the text stays as typed, no figure, nothing is saved), never stripped ("2845.50" never reads 284550)
   const plain = text.replace(/,/g, '');
   const typed = /^\d{1,9}$/.test(plain) ? minorOf(Number(plain)) : null;
   const refused = text !== '' && typed === null;
-  const diff = typed === null ? null : typed - pos;
-  const save = () => {
-    if (typed === null || !online) return;
-    if (diff !== 0 && note.trim() === '') return setWhy(true);
-    void onSave(typed, diff === 0 ? '' : note.trim());
+  const diff = typed === null ? null : typed - p.pos;
+  const saved = p.typed !== null && typed === p.typed;
+  const matches = saved && p.typed === p.pos;
+  /** `ask`: Save / Enter say "write why" when the note is missing; a blur only waits for it */
+  const save = (ask: boolean) => {
+    if (typed === null || !p.online || busy) return;
+    if (diff !== 0 && note.trim() === '') {
+      if (ask) setWhy(true);
+      return;
+    }
+    if (saved) return; // the hub has this total already
+    setBusy(true);
+    void p.onSave(typed, diff === 0 ? '' : note.trim()).finally(() => setBusy(false));
   };
   return (
-    <div className="dk-sub">
+    <div className={`dk-sub${matches ? ' dk-sub--ok' : ''}`} data-card-method={p.id}>
       <div>
-        {/* ⚠️ 05 v1.0.47 QA-4 (F40): each row names its machine */}
-        <b data-machine="">{name}</b> · {dt('close.card_pos')} <Money m={pos} />
-        <span className="muted dk-u3-ms24">{dt('close.card_machine')}</span>
+        <b data-machine="">{p.name}</b> · {t('billing.card_check.pos')} <Money m={p.pos} />
+        <span className="muted dk-u3-ms24">{t('billing.card_check.typed')}</span>
         <span className="dk-in is-focus dk-u3-cardin">
           <input
             inputMode="numeric"
             dir="ltr"
             autoComplete="off"
-            aria-label={`${name} · ${dt('close.card_machine')}`}
+            aria-label={`${p.name} · ${t('billing.card_check.typed')}`}
             aria-invalid={refused || undefined}
             value={text}
             onChange={(e) => setText(e.currentTarget.value)}
+            onBlur={() => save(false)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') save();
+              if (e.key === 'Enter') save(true);
             }}
           />
         </span>
+        <button type="button" className="tk-btn" data-card-save="" {...off(typed === null || !p.online || busy)} onClick={() => save(true)}>
+          {t('billing.card_check.save')}
+        </button>
+        {matches && (
+          <Chip tone="ok" icon="check">
+            {t('billing.card_check.match')}
+          </Chip>
+        )}
         {diff !== null && diff !== 0 && (
           <Chip tone={diff < 0 ? 'danger' : 'warn'}>
             {dt(diff < 0 ? 'shift.short' : 'shift.over')} <Rs m={Math.abs(diff)} />
@@ -441,8 +538,9 @@ function CardRow({ name, pos, online, onSave }: { name: string; pos: number; onl
                 setNote(e.currentTarget.value);
                 setWhy(false);
               }}
+              onBlur={() => save(false)}
               onKeyDown={(e) => {
-                if (e.key === 'Enter') save();
+                if (e.key === 'Enter') save(true);
               }}
             />
           </div>

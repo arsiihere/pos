@@ -1,6 +1,7 @@
 import type { Timers } from '../../../alerts/store';
 import type { LiveBus } from '../../shell/live';
 import type { MapStore, MapTile, TableMapBody, TablesApi } from '../contracts';
+import { primaryFirst } from './filters';
 
 // 02a v1.1.6 §8 Table map (Q-5, Q-35), §6.17: the map is the catch-up `tables` part, then one debounced `table-map`
 // read per trigger. No timer polls: a read happens only after a frame, a reconnect or a visible page.
@@ -67,7 +68,9 @@ export interface MapStoreDeps {
 export function createMapStore(deps: MapStoreDeps): MapStore & { dispose(): void } {
   const timers: Timers = deps.timers ?? { setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: (h) => clearTimeout(h as ReturnType<typeof setTimeout>) };
   const listeners = new Set<() => void>();
-  let map = (deps.live.part('tables') as TableMapBody | undefined) ?? null;
+  // ⚠️ 02a-DINE DN-G15 (D1-33): every reader gets one label order (the primary table first)
+  const tidy = (m: TableMapBody | undefined | null): TableMapBody | null => (m === undefined || m === null ? null : primaryFirst(m));
+  let map = tidy(deps.live.part('tables') as TableMapBody | undefined);
   let timer: unknown = null;
   let reading = false;
   let follow = false;
@@ -87,7 +90,7 @@ export function createMapStore(deps: MapStoreDeps): MapStore & { dispose(): void
     // a failed read keeps the last map; the next frame or reconnect asks again. A reply older than a read-triggering
     // frame seen meanwhile is dropped, and that frame's read follows (IR-6).
     if (answer.ok && answer.data.as_of_seq >= lastTrigger) {
-      map = answer.data;
+      map = tidy(answer.data);
       changed();
     }
     if (follow) {
@@ -118,7 +121,7 @@ export function createMapStore(deps: MapStoreDeps): MapStore & { dispose(): void
       case 'catch_up': {
         const tables = message.state.tables as TableMapBody | undefined;
         if (tables !== undefined) {
-          map = tables;
+          map = tidy(tables);
           changed();
         }
         break;

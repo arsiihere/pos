@@ -101,6 +101,11 @@ export interface EngineOrderGroup {
   line_ids: string[];
   priority_land_ms: number | null;
   priority_delay_ms: number | null;
+  /** ⚠️ 03a v1.2.17 L-8: the group's customer promise P (OrderPlaced / OrderLinesAdded `groups[].promise_ms`; a group
+   *  split off by ItemsReleased copies its source's). Never moved by a re-plan. `null` = no promise (a held round:
+   *  OrderHeld clears it; HeldOrderSent keeps it null until 02b supplies the send-time promise) → never running late.
+   *  Absent (a v1.2.16 snapshot) = T + the order's padding (R6). */
+  promise_ms?: number | null;
 }
 
 // 03a §3.3.
@@ -122,6 +127,9 @@ export interface EngineOrder {
   last_line_fold_at: number; // recorded_at of the latest fold that names the order or one of its lines
   next_group_index: number; // group ids are order_id + ':' + index
   groups: Record<string, EngineOrderGroup>;
+  /** ⚠️ 03a v1.2.14 §3.3 S6b (02b v1.0.38): a held round — its lines stay unplanned and unfired (fire_ms null) until
+   *  HeldOrderSent; 05 S6's Paid fires them. Absent = not held (older snapshots unchanged). */
+  held?: boolean;
 }
 
 // 03a §3.3.
@@ -154,7 +162,9 @@ export interface EngineLine {
   fired_at: number | null;
   started_at: number | null;
   done_at: number | null;
-  mark: null | 'expedite' | 'boost' | 'pulled' | 'return' | 'moved';
+  mark: null | 'expedite' | 'boost' | 'pulled' | 'return' | 'moved' | 'paid'; // ⚠️ 03a v1.2.16 EQ1-3: 'paid'
+  /** ⚠️ 03a v1.2.16 EQ1-8 (D1-9): a weighed line (sale_unit not piece) added with no quantity; LineWeightSet clears it. Never slips. */
+  weight_pending?: true;
   return_of: { order_item_id: string; mode: 'fix' | 'remake' } | null; // D28
   load_id: string | null;
   // AD-7 (controller ruling 2026-11-05): the exact booking in the station profile (after occupancy(), AD-4),

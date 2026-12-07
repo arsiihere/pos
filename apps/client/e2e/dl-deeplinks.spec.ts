@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type APIRequestContext, type Browser, type Locator, type Page, type TestInfo } from '@playwright/test';
-import { dialog, goFloorOf, hub, isPhone, landing, lineId, pairAs, sheet, sheetAct, signInPass, signOut, takeOrder, tapTile, tr, withLiveClock, type Lang } from './03b-support';
+import { dialog, frame, goFloorOf, hub, isPhone, landing, lineId, pairAs, sheet, sheetAct, signInPass, signOut, takeOrder, tapTile, tr, withLiveClock, type Lang } from './03b-support';
 import { dlLine, dlTables, type DlScenario, type E2eDevice } from './global-setup';
 
 // dl t1 (01d v1.3 §3.13; docs/plans/dl-plan.md row t1): the deep-link smoke, end to end, on the real test hub and the
@@ -361,10 +361,12 @@ test('[01d §3.13.3 M1, §3.13.5 m7; dl t1] call_waiter: the tile or the header 
     // (02a MergeTables: the picked table's seating closes `merged`, its tables and orders move)
     await goFloorOf(ali, other);
     await tapTile(ali, other);
+    // ⚠️ 02a v1.1.16 DN-25: More → Join a table → the Join picker (frame JoinPick)
     await sheetAct(ali, LANG, 'sheet.act.join');
-    await dialog(ali).locator('.mt', { hasText: called }).click();
-    await dialog(ali).getByRole('button', { name: tr(LANG, 'join.go') }).click();
-    await expect(dialog(ali)).toHaveCount(0);
+    const jn = frame(ali, 'JoinPick');
+    await jn.locator('.dn-pickt button', { has: ali.locator('b', { hasText: new RegExp(`^${called}$`) }) }).click();
+    await jn.locator('.dn-sh__f button').click();
+    await expect(jn).toHaveCount(0);
     // Bilal's map has the merge (its live frame) before his next tap
     await go(bilal, '#/tables');
     await goFloorOf(bilal, called);
@@ -503,7 +505,8 @@ test('[01d §3.13.5 m12, §3.13.3; dl t1] a Pass card glows in place; a served o
       await row.locator('.btn--start').click();
       await row.locator('.btn--done').click();
       const undo = row.locator('.btn--undo');
-      await expect(undo.or(card.locator('.pc__msg'))).toBeVisible();
+      // ⚠️ 03b v1.0.26 KQ2-3: the "Done already?" confirm is inside the row's Done button
+      await expect(undo.or(row.locator('.btn--confirm'))).toBeVisible();
       if (!(await undo.isVisible())) await row.locator('.btn--done').click();
       await expect(undo).toBeVisible();
     }

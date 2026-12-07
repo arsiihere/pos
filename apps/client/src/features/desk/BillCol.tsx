@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react';
-import type { Totals } from '../billing/contracts';
 import { dt, DtText, type DeskKey } from './i18n';
-import { Chip, Ico, Kbd, Money, MoneyDec, Num, off, Tm } from './parts';
+import { Chip, Ico, Kbd, Money, Num, off, Tm } from './parts';
 import { IdBadge, RowTitle, TYPE_ICON } from './Rail';
-import { itemCount, totalsFor } from './model';
+import { itemCount, summaryOf } from './model';
+import { optionLines, type BillSummary } from '@pos/domain';
+import { money } from './format';
 import { groupBillLines } from '../billing/parts';
 import type { DeskMethod } from './keymap';
 import type { DeskBill } from './data/types';
@@ -16,11 +17,21 @@ import { fill } from '../../i18n/en';
 
 const TAX_KEY: Record<DeskMethod, DeskKey> = { cash: 'bill.tax_cash', card: 'bill.tax_card', qr: 'bill.tax_qr' };
 const TOTAL_KEY: Record<DeskMethod, DeskKey> = { cash: 'bill.total_cash', card: 'bill.total_card', qr: 'bill.total_qr' };
+const LEFT_KEY = { cash: 'billing.desk.left_cash', card: 'billing.desk.left_card', qr: 'billing.desk.left_qr' } as const;
+/** the desk's mode kinds as summary modes (an older hub without `summary`) */
+const kindModes = (kinds: Readonly<Record<string, string>>) => Object.entries(kinds).map(([mode_id, kind]) => ({ mode_id, kind, name: mode_id, payment_class: kind === 'cash' ? ('cash' as const) : ('digital' as const) }));
+
+/** ⚠️ 05 v1.0.54 QA5-14: a button that acts on a pointer tap only (Enter / Space do nothing) */
+export const tapOnly = (e: { key: string; preventDefault: () => void }) => {
+  if (e.key === 'Enter' || e.key === ' ') e.preventDefault();
+};
 
 export const pct = (bp: number) => `${Number((bp / 100).toFixed(2))}%`;
 
 export interface BillColProps {
   bill: DeskBill;
+  /** ⚠️ 05 v1.0.50 S2: another counter is taking payment for this bill (or took it over from this one): dimmed, inert */
+  frozen?: boolean;
   method: DeskMethod | null;
   /** the method's tax rate (DB-2) and total due (DB-2 (4)) from the hub */
   methodRate: number | null;
@@ -36,35 +47,23 @@ export interface BillColProps {
   clock: (ms: number) => string;
   headChip?: ReactNode;
   extraTop?: ReactNode;
-  /** DB-6: the one-tap service charge row is shown on an open dine-in bill */
-  onServiceCharge?: ((on: boolean) => void) | null;
   onAct: (a: 'split' | 'discount' | 'check' | 'more') => void;
   footer?: ReactNode;
-  /** ⚠️ 05 v1.0.49 QC-1 (R2-15): a part-paid bill's left-to-pay, one amount per method with its word ("Rs 5,100 cash",
-   *  "Rs 6,079 card"); null = nothing paid yet (the method's total as before) */
-  left?: Array<{ minor: number; word: string }> | null;
   /** lane U2: the discount reason's label (settings `discount_reasons`); absent = the code */
   discountLabel?: (code: string) => string;
+  /** ⚠️ 05 v1.0.52 QA4-5: mode id → kind (the modes the desk read), so every card method's tax reads "card" */
+  kinds?: Readonly<Record<string, string>>;
+  /** ⚠️ 05 v1.0.54 QA5-3 (R5-3): the hub's bill summary to render (DeskScreen picks the method's); absent = as the bill stands */
+  summary?: BillSummary;
 }
 
 export function BillCol(p: BillColProps) {
   const b = p.bill;
-  const t: Totals = totalsFor(b, p.method);
-  const svcRow = b.order_type === 'dine_in' && p.onServiceCharge != null && b.state !== 'closed';
-  const svcOn = !b.service_charge.removed && t.service_charge_minor > 0;
-  const paid = b.splits.filter((s) => s.state === 'open').flatMap((s) => s.payments).reduce((a, x) => a + (x.direction === 'in' ? x.amount_minor : -x.amount_minor), 0);
-  const tax = t.taxes.reduce((a, x) => a + x.tax_minor, 0);
-  const rate = p.methodRate ?? t.taxes[0]?.rate_bp ?? 0;
-  // ⚠️ 05 v1.0.48 QB-11 (R2-15): a closed bill's tax is what it was paid with (its as-paid rows): one line per class and
-  // rate — a mixed bill shows cash 16 % and card 5 % as the receipt does, each label with its own figure
-  const paidTaxes = b.state === 'closed' ? (b.splits.find((s) => s.state === 'closed') ?? b.splits[0])?.totals.as_paid.taxes : undefined;
-  const taxLines =
-    paidTaxes !== undefined && paidTaxes.length > 0
-      ? [...paidTaxes.reduce((m, x) => m.set(`${x.payment_class}:${x.rate_bp}`, { cls: x.payment_class, rate: x.rate_bp, minor: (m.get(`${x.payment_class}:${x.rate_bp}`)?.minor ?? 0) + x.tax_minor, qr: x.mode_ids?.some((id) => id !== 'card') === true }), new Map<string, { cls: 'cash' | 'digital'; rate: number; minor: number; qr: boolean }>()).values()]
-      : null;
-  const taxKeyOf = (cls: 'cash' | 'digital', qr: boolean): DeskKey => (cls === 'cash' ? TAX_KEY.cash : qr || p.method === 'qr' ? TAX_KEY.qr : TAX_KEY.card);
+  // ⚠️ 05 v1.0.54 QA5-3 (R5-3): the hub's summary for the picked method (or as the bill stands) — rendered, never recomputed
+  const sum = p.summary ?? summaryOf(b, kindModes(p.kinds ?? {}), null);
+  // ⚠️ 05 v1.0.57 P3 (R6-25): the tax row always shows its amount (the summary's method: cash when none is picked)
   return (
-    <section className="dk-bill">
+    <section className={`dk-bill${p.frozen === true ? ' dk-bill--frozen' : ''}`} {...(p.frozen === true ? { 'data-frozen': '', 'aria-disabled': true } : {})}>
       <div className={`dk-bh dk-t--${b.order_type}`}>
         <IdBadge r={b} />
         <div>
@@ -88,19 +87,39 @@ export function BillCol(p: BillColProps) {
                 <DtText k="bill.asked_at" v={{ t: <Tm>{p.clock(b.asked_at)}</Tm> }} />
               </span>
             )}
-            {/* DU-32 (A-6): the bill view's check_printed_at also carries the seating's bill_requested_at; "printed" only
-                with a check-bill job that printed / is printing */}
-            {b.check_printed_at !== null && b.prints.some((x) => x.doc_kind === 'check' && x.state !== 'failed' && x.state !== 'cancelled') && (
-              <span>
-                <Ico n="print" />
-                <DtText k="bill.check_printed" v={{ t: <Tm>{p.clock(b.check_printed_at)}</Tm> }} />
-              </span>
-            )}
+            {/* ⚠️ 05 v1.0.65 QA10-1 (R10-1): the check bill's print state — "Check bill printed <print time>" only from the
+                printer's ack (the hub's check_printed_at); a tap that did not print says "Not printed · <printer>"; queued,
+                "Check bill printing"; re-read live on the ack / failure (the hub's bill frame) */}
+            {(() => {
+              const c = checkPrintState(b);
+              if (c === null) return null;
+              if ('at' in c) {
+                // ⚠️ 05 v1.0.68 QA11-9 (R11-9): a check bill printed with an old amount says so (the tablet chip says it too)
+                if (c.state === 'old')
+                  return (
+                    <span data-check-print="old" className="dk-u4-danger">
+                      <Ico n="print" />
+                      {i18n('tables.mark.check_old')}
+                    </span>
+                  );
+                return (
+                  <span data-check-print="printed">
+                    <Ico n="print" />
+                    <DtText k="bill.check_printed" v={{ t: <Tm>{p.clock(c.at)}</Tm> }} />
+                  </span>
+                );
+              }
+              return (
+                <span data-check-print={c.state} className={c.state === 'failed' ? 'dk-u4-danger' : undefined}>
+                  <Ico n="print" />
+                  {c.state === 'failed' ? fill(i18n('stage.not_printed'), { printer: c.printer ?? '' }) : c.printer === null ? i18n('billing.desk.check_printing') : fill(i18n('billing.desk.check_printing_on'), { printer: c.printer })}
+                </span>
+              );
+            })()}
             {p.headChip}
           </div>
         </div>
       </div>
-      {p.extraTop}
       {p.acts && (
         <div className="dk-acts">
           <button type="button" className="tk-btn" {...off(p.actsDisabled)} onClick={() => !p.actsDisabled && p.onAct('split')}>
@@ -114,7 +133,9 @@ export function BillCol(p: BillColProps) {
               <Ico n="shield" />
             </span>
           </button>
-          <button type="button" className="tk-btn" {...off(p.actsDisabled)} onClick={() => !p.actsDisabled && p.onAct('check')}>
+          {/* ⚠️ 05 v1.0.54 QA5-14 (R5-14): a check bill prints ONLY on a tap — the button never keeps the focus and ignores
+              Enter / Space, so the desk's Enter (Paid, a refused card) can never print one (QA: T9 at 7:35, slip 037) */}
+          <button type="button" className="tk-btn" data-check-bill {...off(p.actsDisabled)} onKeyDown={tapOnly} onClick={(e) => (e.currentTarget.blur(), !p.actsDisabled && p.onAct('check'))}>
             <Ico n="print" />
             {dt('bill.act.check')}
           </button>
@@ -124,6 +145,10 @@ export function BillCol(p: BillColProps) {
           </button>
         </div>
       )}
+      {/* ⚠️ 05 v1.0.58 QA6-20 (R6-20): banners (a held round, "Print the new check bill", the desk's own: Cash to safe,
+          offline, drawer in use) come BELOW the bill's actions — Split / Discount / Check bill never move under the finger
+          when one comes or goes (a Discount tap landed on a banner) */}
+      {p.extraTop}
       <div className="dk-lines">
         <div className="dk-lines__h">
           <span>{dt('bill.on_bill')}</span>
@@ -145,96 +170,109 @@ export function BillCol(p: BillColProps) {
                 <span className="dk-ln__name">{l.name}</span>
                 {l.tags.includes('comp') && <Chip tone="ok" icon="gift">{dt('bill.tag.comp')}</Chip>}
                 {l.tags.includes('pending_void') && <Chip tone="warn" icon="warn">{dt('bill.tag.void')}</Chip>}
+                {/* ⚠️ 05 v1.0.53 S6b: a held round's line — on the bill, not in the kitchen yet */}
+                {l.tags.includes('held') && (
+                  <Chip tone="warn" icon="clock">
+                    {i18n('held.tag')}
+                  </Chip>
+                )}
                 {l.added_after_close && <Chip tone="info">{dt('bill.tag.new')}</Chip>}
                 {/* ⚠️ 05 v1.0.45 DU-37 (05 v1.0.44 DB-42): a returned line keeps its invoiced price; the returned units beside it */}
                 {returned && <Chip tone="warn" icon="undo">{fill(i18n('billing.desk.returned_units'), { n: String(parts.reduce((a, x) => a + (x.returned_units ?? 0), 0)) })}</Chip>}
+                {/* ⚠️ 05 v1.0.69 DQ2-1: every plain option under the line, by name only (the papers' text, domain optionLines) */}
+                {(l.options ?? []).length > 0 && (
+                  <span className="dk-ln__opts">
+                    {optionLines(l.options).map((t, i) => (
+                      <span key={i} className="dk-ln__opt" data-ln-option="">
+                        {t}
+                      </span>
+                    ))}
+                  </span>
+                )}
               </span>
               <Money m={l.base_minor} />
             </div>
           );
         })}
       </div>
-      <div className="dk-tot">
-        <div className="dk-tot__r">
-          {dt('bill.subtotal')}
-          <Money m={t.subtotal_minor} />
-        </div>
-        {t.discount_minor > 0 && (
-          <div className="dk-tot__r dk-tot__r--minus">
-            {dt('bill.discount', { r: p.discountLabel ? p.discountLabel(b.discount?.reason_code ?? '') : (b.discount?.reason_code ?? '') })}
-            <Money m={-t.discount_minor} />
-          </div>
+      {/* ⚠️ 05 v1.0.54 QA5-3 (R5-3): the footer is the hub's bill summary, rendered — never recomputed here. Its rows add
+          up to its total in every case (part paid, split, mixed, after a return); a mixed bill says "Total". */}
+      <div className="dk-tot" data-summary>
+        {sum.rows.map((r, i) =>
+          r.kind === 'items' ? (
+            <div key={i} className="dk-tot__r" data-sum-row="items">
+              {dt('bill.subtotal')}
+              <Money m={r.minor} />
+            </div>
+          ) : r.kind === 'discount' ? (
+            <div key={i} className="dk-tot__r dk-tot__r--minus" data-sum-row="discount">
+              {dt('bill.discount', { r: p.discountLabel ? p.discountLabel(b.discount?.reason_code ?? '') : (b.discount?.reason_code ?? '') })}
+              <Money m={r.minor} />
+            </div>
+          ) : r.kind === 'service' ? (
+            <div key={i} className="dk-tot__r" data-svc-row data-sum-row="service">
+              <DtText k="bill.service_pct" v={{ n: <Num>{pct(b.service_charge.rate_bp)}</Num> }} />
+              <Money m={r.minor} />
+            </div>
+          ) : r.kind === 'tax' ? (
+            <div key={i} className="dk-tot__r" data-tax-row={r.key} data-sum-row="tax">
+              <DtText k={TAX_KEY[r.key]} v={{ n: <Num>{pct(r.rate_bp)}</Num> }} />
+              <Money m={r.minor} />
+            </div>
+          ) : (
+            <div key={i} className="dk-tot__r" data-sum-row="rounding">
+              {dt('bill.round')}
+              <small dir="ltr">
+                {r.minor > 0 ? '+' : '−'}
+                {money(Math.abs(r.minor))}
+              </small>
+            </div>
+          ),
         )}
-        {svcRow && svcOn && (
-          <div className="dk-tot__r dk-svc is-on">
-            <DtText k="bill.service_pct" v={{ n: <Num>{pct(b.service_charge.rate_bp)}</Num> }} />
-            <button type="button" className="dk-svc__b" onClick={() => p.onServiceCharge?.(false)}>
-              <Ico n="x" cls="ico ico--sm" />
-              {dt('bill.svc_remove')}
-            </button>
-            <Money m={t.service_charge_minor} />
-          </div>
-        )}
-        {svcRow && !svcOn && (
-          <div className="dk-tot__r dk-svc">
-            <button type="button" className="dk-svc__b" onClick={() => p.onServiceCharge?.(true)}>
-              <Ico n="plus" cls="ico ico--sm" />
-              <DtText k="bill.svc_add" v={{ n: <Num>{pct(b.service_charge.rate_bp || 500)}</Num> }} />
-            </button>
-          </div>
-        )}
-        {!svcRow && t.service_charge_minor > 0 && (
-          <div className="dk-tot__r">
-            {dt('bill.service')}
-            <Money m={t.service_charge_minor} />
-          </div>
-        )}
-        {p.method === null ? (
-          <div className="dk-tot__r">
-            {dt('bill.tax_pick')}
-            <span className="muted dk-x-rates">
-              {p.rates.map(pct).join(' · ')}
-            </span>
-          </div>
+        {/* ⚠️ 05 v1.0.57 P3 (R6-5, R6-26): a part-paid bill — Total, "Already paid −Rs 500", Left in ONE method (the summary's) */}
+        {b.state !== 'closed' && sum.paid_minor > 0 ? (
+          <>
+            <div className="dk-tot__r" data-sum-total>
+              {/* a part-paid bill: "Total", then Already paid and Left by its method — never "Total in cash" above them */}
+              {dt('bill.total')}
+              <Money m={sum.total_minor} />
+            </div>
+            <div className="dk-tot__r dk-tot__r--minus" data-sum-paid>
+              {dt('bill.paid_part')}
+              <Money m={-sum.paid_minor} />
+            </div>
+            <div className="dk-tot__r dk-tot__r--big" data-foot-total>
+              {`${i18n('billing.desk.left')} ${i18n(LEFT_KEY[sum.left_key])}`}
+              <Money m={sum.left_minor} />
+            </div>
+          </>
         ) : (
           <>
-            {taxLines !== null ? (
-              taxLines.map((x) => (
-                <div key={`${x.cls}:${x.rate}`} className="dk-tot__r">
-                  <DtText k={taxKeyOf(x.cls, x.qr)} v={{ n: <Num>{pct(x.rate)}</Num> }} />
-                  <MoneyDec m={x.minor} />
-                </div>
-              ))
-            ) : (
-              <div className="dk-tot__r">
-                <DtText k={t.taxes[0] !== undefined ? taxKeyOf(t.taxes[0].payment_class, false) : TAX_KEY[p.method]} v={{ n: <Num>{pct(t.taxes[0]?.rate_bp ?? rate)}</Num> }} />
-                <MoneyDec m={tax} />
-              </div>
-            )}
-            {t.rounding_minor !== 0 && (
-              <div className="dk-tot__r">
-                {dt('bill.round')}
-                <small dir="ltr">
-                  {t.rounding_minor > 0 ? '+' : '−'}
-                  {(Math.abs(t.rounding_minor) / 100).toFixed(2)}
-                </small>
-              </div>
-            )}
-            {p.left == null && paid > 0 && (
-              <div className="dk-tot__r dk-tot__r--minus">
-                {dt('bill.paid_part')}
-                <Money m={-paid} />
-              </div>
-            )}
-            {p.left == null && (
-              <div className="dk-tot__r dk-tot__r--big">
-                {dt(TOTAL_KEY[p.method])}
-                <Money m={p.methodDue ?? t.total_minor - paid} />
+            <div className="dk-tot__r dk-tot__r--big" data-foot-total data-sum-total>
+              {dt(sum.total_key === 'total' ? 'bill.total' : TOTAL_KEY[sum.total_key])}
+              <Money m={sum.total_minor} />
+            </div>
+            {/* ⚠️ 05 v1.0.57 P3 (R6-4): a paid bill says so — never "Left" */}
+            {b.state === 'closed' && (
+              <div className="dk-tot__r" data-paid-full>
+                <Ico n="checkc" />
+                {i18n('billing.desk.paid_full')}
               </div>
             )}
           </>
         )}
-        {p.left != null && <LeftRows left={p.left} paid={paid} />}
+        {sum.credits.map((c) => (
+          <div key={c.ref} className="dk-tot__r dk-tot__r--minus" data-sum-credit>
+            {fill(i18n('billing.desk.credit_row'), { ref: c.ref })}
+            <Money m={c.minor} />
+          </div>
+        ))}
+        {sum.after_return_minor !== null && (
+          <div className="dk-tot__r dk-tot__r--big" data-sum-after>
+            {i18n('billing.desk.after_return')}
+            <Money m={sum.after_return_minor} />
+          </div>
+        )}
       </div>
       {p.fiscal === 'offline' ? (
         <div className="dk-fisc dk-fisc--warn">
@@ -262,7 +300,7 @@ export function BillCol(p: BillColProps) {
   );
 }
 
-export function IdleCol() {
+export function IdleCol({ banner }: { banner?: ReactNode } = {}) {
   const keys: Array<[string, DeskKey]> = [
     ['7', 'desk.keys.type'],
     ['Enter', 'desk.keys.open'],
@@ -274,6 +312,7 @@ export function IdleCol() {
   ];
   return (
     <section className="dk-bill">
+      {banner}
       <div className="dk-idle">
         <div className="tk-empty__ic">
           <Ico n="bill" />
@@ -293,26 +332,14 @@ export function IdleCol() {
   );
 }
 
-/** ⚠️ 05 v1.0.49 QC-1 (R2-15): "Already paid Rs 5,000" told (never subtracted from a total at another rate) and "Left:
- *  Rs 5,100 cash or Rs 6,079 card" — each amount with its method word */
-function LeftRows({ left, paid }: { left: Array<{ minor: number; word: string }>; paid: number }) {
-  return (
-    <>
-      {paid > 0 && (
-        <div className="dk-tot__r">
-          {dt('bill.paid_part')}
-          <Money m={paid} />
-        </div>
-      )}
-      <div className="dk-tot__r dk-tot__r--big dk-left" data-left>
-        {i18n('billing.desk.left')}{' '}
-        {left.map((x, i) => (
-          <span key={x.word} className="dk-left__m">
-            {i > 0 && ` ${i18n('billing.desk.left_or')} `}
-            <Money m={x.minor} /> {x.word}
-          </span>
-        ))}
-      </div>
-    </>
-  );
+/**
+ * ⚠️ 05 v1.0.65 QA10-1 (R10-1): THE desk's check bill print state, from the bill view — printed (the hub's ack time),
+ * failed ("Not printed · <printer>", 03c's one not-printed rule), queued / printing; null with no check bill job.
+ */
+export function checkPrintState(b: Pick<DeskBill, 'check_printed_at' | 'prints' | 'check_old'>): { state: 'printed' | 'old'; at: number } | { state: 'failed' | 'printing'; printer: string | null } | null {
+  const last = b.prints.find((x) => x.doc_kind === 'check' && x.state !== 'cancelled');
+  if (last === undefined) return null;
+  if (last.state === 'printed') return b.check_printed_at === null ? null : { state: b.check_old === true ? 'old' : 'printed', at: b.check_printed_at };
+  if (last.state === 'failed') return { state: 'failed', printer: last.printer_name };
+  return { state: 'printing', printer: last.printer_name };
 }

@@ -2,6 +2,7 @@ import type { TableState } from '@pos/domain';
 import type { MessageKey } from '../../../../i18n';
 import type { Permissions } from '../../shell/permissions';
 import type { MapTile } from '../contracts';
+import { paidState } from '../paid-state';
 
 // 02a §8 Table sheet, Rules (R5), Offline; §3.15 (02-S06 frames TableSheet, …Assignee, …Other, …Waiter, …Manager,
 // …Clean, …Offline). Which buttons the sheet shows for one tile, from the person's grants only (Q-15: no floor
@@ -25,6 +26,8 @@ export type ActionId =
   | 'join'
   | 'split'
   | 'clean'
+  // ⚠️ 02a v1.1.18 DN-48 (QA12-1 (3)): a paid seating's Add slot — the order screen, no OpenTable; its Send is a new bill
+  | 'new_bill'
   // 04 v1.0.5 §8 Cancel table (row S-1): added under More by TableSheet, never by sheetModel
   | 'cancel_table';
 
@@ -91,15 +94,30 @@ export function sheetModel(tile: MapTile, me: string | null, perms: Permissions,
   // a free table: open a new seating
   if (tile.seating_id === null) return model({ kind: 'free' }, takeOrder ? act('take_order') : null, [], [], takeOrder ? null : 'waiter');
 
-  // bill paid, waiting for cleaning (final, §3.1): only Clean
-  if (tile.state === 'NEEDS_CLEANING') return model({ kind: 'clean' }, cleanGrant ? act('mark_clean') : null, [], [], null);
-
   const mine = me !== null && tile.holder?.staff_id === me;
+
+  // ⚠️ 02a v1.1.18 DN-48 (QA12-1): paying closes the bill, never the table. The paid seating keeps the U3 sheet: Start a
+  // new bill (as Add: the holder or take-order-anywhere; needs the hub — a queued SubmitOrder on a paid seating is
+  // refused, §4.2) and Mark clean (the Clean slot). "Paid" (nothing coming) also puts Mark clean on top; "Paid · N
+  // coming" never does (DN-47's paidState, the one rule).
+  if (tile.state === 'NEEDS_CLEANING') {
+    const clean = cleanGrant ? act('mark_clean') : null;
+    const newBill = takeOrder && (mine || anywhere) ? [act('new_bill', null, lockedBy !== null)] : [];
+    const title: SheetTitle = tile.holder === null ? { kind: 'clean' } : mine ? { kind: 'mine' } : { kind: 'theirs', name: tile.holder.name ?? '' };
+    return model(title, paidState(tile)?.kind === 'paid' ? clean : null, [...newBill, ...(clean === null ? [] : [clean])], [], null);
+  }
+
   const assignee = me !== null && tile.assignee?.staff_id === me;
   const title: SheetTitle = mine ? { kind: 'mine' } : { kind: 'theirs', name: tile.holder?.name ?? '' };
   const hasOrders = tile.live_order_count > 0;
 
-  const open = () => act(hasOrders && mine ? 'add_items' : 'take_order', null, lockedBy !== null);
+  // ⚠️ 02a v1.1.16 DN-29 (v1.1.14 DN-14): on a seated table Add stays live offline — the order screen queues its
+  // SubmitOrder for this seating (02b §3.12); only on my own table (a replay never takes a lock); opening a FREE table
+  // or another's table needs the hub
+  const open = (): SheetAction => {
+    const a = act(hasOrders && mine ? 'add_items' : 'take_order', null, lockedBy !== null);
+    return offline && mine ? { ...a, off: null, needsHub: false } : a;
+  };
   let primary: SheetAction | null = null;
   if (takeOrder && mine) primary = open();
   else if (takeOrder && assignee) primary = act('take_over');

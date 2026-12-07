@@ -43,8 +43,8 @@ function billingDoc(o: { sc_bp?: number } = {}): SnapshotBilling {
       pk.settings.payment_modes[0]!,
       { mode_id: 'card', name: 'Card', kind: 'card', payment_class: 'digital', reference_required: false, is_active: true, sort_order: 1, authority_codes: [] },
     ],
-    service_charge_bp: { ...pk.settings.service_charge_bp, dine_in: o.sc_bp ?? 0 },
-    service_charge_default: 'on_dine_in', // ⚠️ 05 v1.0.41 DB-6: the automatic dine-in charge of these fixtures
+    service_charge_bp: o.sc_bp ?? 0,
+    service_charge_on: true, // ⚠️ 05 v1.0.50 S7: the branch's one setting (was DB-6's automatic dine-in charge)
     jurisdiction: { ...pk.jurisdiction, rules: pk.jurisdiction.rules.map((r) => ({ ...r, buyer_id: { ...r.buyer_id, threshold_minor: null } })) },
     tax_profiles: [
       {
@@ -121,6 +121,16 @@ const endSession = (who: Who) =>
 async function ok(r: Promise<Reply> | Reply, what: string): Promise<Reply> {
   const reply = await r;
   expect(reply.status, `${what}: ${JSON.stringify(reply.error)}`).toBe(200);
+  return reply;
+}
+
+/**
+ * ⚠️ 05 v1.0.50 S2: a payment holds the bill for its counter; the payer leaves the pay panel (StopPaying) so the next
+ * payment may come from another drawer.
+ */
+async function released(who: Who, r: Promise<Reply>, what: string): Promise<Reply> {
+  const reply = await ok(r, what);
+  await ok(post(hub, who, 'stop-paying', 'StopPaying', { bill_id: reply.result!['bill_id'] }), 'StopPaying');
   return reply;
 }
 
@@ -972,10 +982,11 @@ describe('[05 #23 shifts half, §3.7, §3.12, B11, B23] property: a shift’s ex
               // a mis-keyed cash payment, removed again (RemovePayment): it never moves the expected
               if (rnd() < 0.25) {
                 const wrong = await ok(post(hub, payer.who, 'add-payment', 'AddPayment', { bill_ref: ref, split_no: 1, mode_id: 'cash', direction: 'in', amount_minor: Math.min(due, 100) }), 'wrong cash');
-                await ok(post(hub, payer.who, 'remove-payment', 'RemovePayment', { payment_id: wrong.result!['payment_id'], reason_code: 'wrong_amount' }), 'RemovePayment');
+                await released(payer.who, post(hub, payer.who, 'remove-payment', 'RemovePayment', { payment_id: wrong.result!['payment_id'], reason_code: 'wrong_amount' }), 'RemovePayment');
                 log.push(`wrong cash 100 removed on ${payer.shift_id}`);
               }
-              const res = await ok(
+              const res = await released(
+                payer.who,
                 post(hub, payer.who, 'add-payment', 'AddPayment', { bill_ref: ref, split_no: 1, mode_id: 'cash', direction: 'in', amount_minor: amount, ...(tendered === undefined ? {} : { tendered_minor: tendered }) }),
                 'cash in',
               );
@@ -986,7 +997,7 @@ describe('[05 #23 shifts half, §3.7, §3.12, B11, B23] property: a shift’s ex
               payer.changeGiven += (tendered ?? amount) - amount;
               log.push(`cash ${amount} tendered ${tendered ?? '-'} on ${payer.shift_id}`);
             } else {
-              await ok(post(hub, payer.who, 'add-payment', 'AddPayment', { bill_ref: ref, split_no: 1, mode_id: 'card', direction: 'in', amount_minor: amount }), 'card in');
+              await released(payer.who, post(hub, payer.who, 'add-payment', 'AddPayment', { bill_ref: ref, split_no: 1, mode_id: 'card', direction: 'in', amount_minor: amount }), 'card in');
               log.push(`card ${amount} on ${payer.shift_id}`);
             }
             check(`seed ${seed} step ${step} part ${part}`);
@@ -995,7 +1006,7 @@ describe('[05 #23 shifts half, §3.7, §3.12, B11, B23] property: a shift’s ex
           if (sp.balance_minor > 0) {
             // settle the rest in cash on a random drawer
             const payer = pick(rnd, drawers);
-            await ok(post(hub, payer.who, 'add-payment', 'AddPayment', { bill_ref: ref, split_no: 1, mode_id: 'cash', direction: 'in', amount_minor: sp.balance_minor }), 'rest cash');
+            await released(payer.who, post(hub, payer.who, 'add-payment', 'AddPayment', { bill_ref: ref, split_no: 1, mode_id: 'cash', direction: 'in', amount_minor: sp.balance_minor }), 'rest cash');
             payer.cashIn += sp.balance_minor;
             payer.tendered += sp.balance_minor;
             log.push(`rest cash ${sp.balance_minor} on ${payer.shift_id}`);
@@ -1047,7 +1058,8 @@ describe('[05 #23 shifts half, §3.7, §3.12, B11, B23] property: a shift’s ex
           const counted = Math.max(0, expectedOf(d) + int(rnd, -5, 5) * 100);
           const receiver = free.shift()!;
           hub.clock.advance(1_000);
-          const h = await ok(post(hub, d.who, 'handover-count', 'HandoverCount', { shift_id: d.shift_id, counted_minor: counted, to_staff_id: receiver }), 'HandoverCount');
+          // ⚠️ 05 v1.0.59 QA7-3 (R7-3): a count with a difference carries its reason_code (given always; ignored on an exact count)
+          const h = await ok(post(hub, d.who, 'handover-count', 'HandoverCount', { shift_id: d.shift_id, counted_minor: counted, to_staff_id: receiver, reason_code: 'count_again' }), 'HandoverCount');
           expect(h.result).toMatchObject({ expected_minor: expectedOf(d), variance_minor: counted - expectedOf(d) });
           expect(db().prepare('SELECT state, counted_minor FROM shifts WHERE shift_id = ?').get(d.shift_id)).toEqual({ state: 'closed', counted_minor: counted });
           log.push(`handover ${counted} on ${d.shift_id} to ${receiver}`);
@@ -1084,7 +1096,8 @@ describe('[05 #23 shifts half, §3.7, §3.12, B11, B23] property: a shift’s ex
       // CountShift on both: counts and closes; its response carries the model's expected and the variance (B23)
       for (const dr of drawers) {
         const counted = Math.max(0, expectedOf(dr) - int(rnd, 0, 50) * 100); // within the Rs 100 threshold
-        const c = await ok(post(hub, dr.who, 'count-shift', 'CountShift', { shift_id: dr.shift_id, counted_minor: counted }), 'CountShift');
+        // ⚠️ 05 v1.0.59 QA7-3 (R7-3): a count with a difference carries its reason_code (given always; ignored on an exact count)
+        const c = await ok(post(hub, dr.who, 'count-shift', 'CountShift', { shift_id: dr.shift_id, counted_minor: counted, reason_code: 'change' }), 'CountShift');
         expect(c.result).toMatchObject({ expected_minor: expectedOf(dr), variance_minor: counted - expectedOf(dr) });
         expect(db().prepare('SELECT state, counted_minor, variance_minor FROM shifts WHERE shift_id = ?').get(dr.shift_id)).toEqual({
           state: 'closed',
@@ -1112,7 +1125,7 @@ describe('[05 #23 shifts half] scripted: literal PKR moves on two drawers', () =
     await round(seating_id, [{ order_item_id: 'S_N', item_id: FX.naan }]);
     // 1,000 + 16 % = 1,160.00, card 5 % 1,050.00: ⚠️ 05 v1.0.41 DB-2 (3) pro rata — card 105.00 on B (a tenth of the card
     // total) leaves cash (1 − 0.1) × 1,160.00 = 1,044.00, tendered 1,500.00 on A → change 456.00 on A
-    await ok(pay(kioskB, seating_id, 1, 'card', 10_500), 'card');
+    await released(kioskB, pay(kioskB, seating_id, 1, 'card', 10_500), 'card'); // ⚠️ 05 v1.0.50 S2: B leaves the pay panel
     const c = await ok(pay(cashier, seating_id, 1, 'cash', 104_400, 150_000), 'cash');
     expect(c.events.find((e) => e.event_type === 'PaymentAdded')!.payload).toMatchObject({ shift_id: cashierShift, amount_minor: 104_400, tendered_minor: 150_000, change_minor: 45_600 });
     await ok(closeSplit(cashier, seating_id, 1, 114_900), 'close');
@@ -1128,8 +1141,10 @@ describe('[05 #23 shifts half] scripted: literal PKR moves on two drawers', () =
 
     hub.clock.advance(1_000);
     // ⚠️ DG-7: the handover counts and closes A; the Owner's drawer shift opens on Kiosk A with the counted Rs 2,640
-    const h = await ok(post(hub, cashier, 'handover-count', 'HandoverCount', { shift_id: cashierShift, counted_minor: 264_000, to_staff_id: 'S_OWNER' }), 'handover');
-    expect(h.result).toMatchObject({ expected_minor: 264_400, variance_minor: -400, sign_off: null });
+    // ⚠️ 05 v1.0.59 QA7-3 (R7-3): a count with a difference carries its reason_code
+    const h = await ok(post(hub, cashier, 'handover-count', 'HandoverCount', { shift_id: cashierShift, counted_minor: 264_000, to_staff_id: 'S_OWNER', reason_code: 'change' }), 'handover');
+    // ⚠️ 05 v1.0.57 P7 (R6-9): any difference asks a manager's sign-off, Rs 4 too
+    expect(h.result).toMatchObject({ expected_minor: 264_400, variance_minor: -400, sign_off: { alert_id: expect.any(String) } });
     expect(db().prepare('SELECT state, counted_minor, variance_minor FROM shifts WHERE shift_id = ?').get(cashierShift)).toEqual({ state: 'closed', counted_minor: 264_000, variance_minor: -400 });
     const shiftA2 = h.result!['to_shift_id'] as string;
     expect(expected(shiftA2)).toBe(264_000);
@@ -1137,7 +1152,8 @@ describe('[05 #23 shifts half] scripted: literal PKR moves on two drawers', () =
     const owner = signInOn(hub, 'S_OWNER', { deviceId: cashier.deviceId, token: cashier.token });
     const a = await ok(post(hub, owner, 'count-shift', 'CountShift', { shift_id: shiftA2, counted_minor: 264_000 }), 'count A2');
     expect(a.result).toMatchObject({ expected_minor: 264_000, variance_minor: 0 });
-    const b = await ok(post(hub, kioskB, 'count-shift', 'CountShift', { shift_id: shiftB, counted_minor: 249_000 }), 'count B');
+    // ⚠️ 05 v1.0.59 QA7-3 (R7-3): a count with a difference carries its reason_code
+    const b = await ok(post(hub, kioskB, 'count-shift', 'CountShift', { shift_id: shiftB, counted_minor: 249_000, reason_code: 'change' }), 'count B');
     expect(b.result).toMatchObject({ expected_minor: 250_000, variance_minor: -1_000 });
     expect(db().prepare('SELECT shift_id, change_minor FROM shift_takings WHERE change_minor > 0').all()).toEqual([{ shift_id: cashierShift, change_minor: 45_600 }]);
   });

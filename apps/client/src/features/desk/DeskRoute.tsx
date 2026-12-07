@@ -9,10 +9,12 @@ import { liveDesk } from './data/live';
 import { liveFlows } from './data/flows-live';
 import type { DeskData, PaymentModeRow } from './data/types';
 import { createDeskDisplay, withDisplay, type DeskDisplay } from './devices/display';
+import { discountRight } from '../billing/discount-right';
 import { QrImage } from './devices/QrImage';
 import { language } from '../../i18n';
 import type { FlowsData } from './data/flows-types';
-import { groupRows } from './model';
+import { groupRows, toPayCount } from './model';
+import { publishToPay, setDeskToPay } from '../alerts/DeskStrip';
 import { dt } from './i18n';
 import { shiftSubOf } from './shell-ctx';
 import { VoidSheet } from '../voids/VoidSheet';
@@ -25,11 +27,11 @@ import type { LineOrder } from '../staff/orders/view/LineActions';
 
 const noSubscribe = () => () => undefined;
 
-/** live bill frames → the callback (BILL_LIST_FRAMES, as OpenBills) */
+/** live bill frames → the callback (BILL_LIST_FRAMES, as OpenBills; ⚠️ 05 v1.0.50 S2: and a bill's hold change) */
 function subscribeBills(live: LiveBus) {
   return (onChange: () => void) =>
     live.subscribe((msg) => {
-      if (msg.kind === 'reconnect' || (msg.kind === 'event' && BILL_LIST_FRAMES.has(msg.event.event_type))) onChange();
+      if (msg.kind === 'reconnect' || msg.kind === 'bill_hold' || msg.kind === 'print_job' || (msg.kind === 'event' && BILL_LIST_FRAMES.has(msg.event.event_type))) onChange();
     });
 }
 
@@ -83,9 +85,7 @@ export function DeskRoute({ dayOpen, openRef, onTool }: { dayOpen: boolean | nul
   const shown = useMemo(
     () =>
       withDisplay(data, {
-        payQr: (q) => displayRef.current?.payQr(q),
-        payAmount: (a) => displayRef.current?.payAmount(a),
-        closed: () => displayRef.current?.closed(),
+        show: (q) => displayRef.current?.show(q),
         clear: () => displayRef.current?.clear(),
         touch: () => displayRef.current?.touch(),
         close: () => undefined,
@@ -143,6 +143,8 @@ export function DeskRoute({ dayOpen, openRef, onTool }: { dayOpen: boolean | nul
         openRef={openRef ?? null}
         subscribeLive={subscribe}
         tablet={shell.device.type === 'tablet'}
+        // ⚠️ 05 v1.0.67 SM-5: the one discount rule (desk = phone)
+        discountRight={discountRight(shell.permissions)}
         // DB-1: the owner's uploaded QR of the picked wallet (the hub's asset route, fetched with this device's token)
         qrImage={(m) => (m.qr === null ? null : <QrImage url={m.qr.url} alt={m.name} />)}
         {...(onTool ? { onTool } : {})}
@@ -160,12 +162,16 @@ export function useDeskCount(o: { enabled: boolean; transport: BillingTransport;
   const [n, setN] = useState<number | null>(null);
   const data = useMemo(() => liveDesk({ transport: o.transport, now: o.nowMs }), [o.transport, o.nowMs]);
   useEffect(() => {
-    if (!o.enabled) return setN(null);
+    if (!o.enabled) {
+      setDeskToPay(null); // ⚠️ 05 v1.0.61 QA8-13: no Cash desk tab, no to-pay list
+      return setN(null);
+    }
     const read = () =>
       void data.openBills().then((r) => {
         if (!r.ok) return;
+        publishToPay(r.data.bills); // ⚠️ 05 v1.0.61 QA8-13: the to-pay list on every tab (the inbox's Ready cards)
         const g = groupRows(r.data.bills);
-        setN(g.asked.length + g.manager.length);
+        setN(toPayCount(g));
       });
     read();
     return subscribeBills(o.live)(read);

@@ -4,13 +4,13 @@ import { fill } from '../../i18n/en';
 import { timeText } from '../alerts/labels';
 import { initial } from '../alerts/ui';
 import { money, MONEY_DIR } from '../staff/orders/money';
-import { useShell } from '../staff/shell/hooks';
+import { useShell, type Shell } from '../staff/shell/hooks';
 import type { AuditEntryView, AuditQuery, AuditStaffRow } from './api';
 import { dayCount, dayStart, dayText, presetOf, rangeInSentence, rangeText, todayRange, type DayRange } from './days';
 import { collect, csvOf, exportFileName, saveInBrowser } from './export';
 import { ActionsPopover, DatePopover, StaffPopover } from './Filters';
 import { AIco, type AuditIconName } from './icons';
-import { actionMeta, actionText, detailOf, methodOf, outcomeOf, profileStaffIds, reasonText, shortId, targetOf, VOIDS_PRESET, type AuditTone } from './labels';
+import { actionMeta, actionText, detailOf, entryActionText, entryReasonText, methodOf, outcomeOf, profileStaffIds, shortId, targetOf, targetSep, VOIDS_PRESET, type AuditTone } from './labels';
 
 // 04 v1.0.4 §8 Audit log screen (VU2; 04-S03, frames Audit, AuditLoading, AuditEmpty, AuditError, AuditTablet, AuditUrdu):
 // `view-audit-log` only (R5). Filters Date (default today on the hub clock, whole days, [from, to)), Staff, Actions;
@@ -19,6 +19,8 @@ import { actionMeta, actionText, detailOf, methodOf, outcomeOf, profileStaffIds,
 
 const TABLET = '(max-width: 1359px)';
 const SKELETON_ROWS = 10;
+/** ⚠️ 05 v1.0.60 QA7-27: a burst of hub events reads the log once */
+const LIVE_MS = 600;
 
 function useMedia(query: string): boolean {
   return useSyncExternalStore(
@@ -129,6 +131,39 @@ export function AuditLog({ save = saveInBrowser }: AuditLogProps = {}) {
   useEffect(() => {
     void loadFirst(filters);
   }, [filters, loadFirst]);
+
+  // ⚠️ 05 v1.0.60 QA7-27 (R7-27): the log is live — a hub event (or the socket back, the screen shown again) reads the
+  // first page once more (debounced) and puts what is new on top; no loading state, the pages already read stay
+  const filtersRef = useRef(filters);
+  filtersRef.current = filters;
+  const refreshTop = useCallback(async () => {
+    const mine = gen.current;
+    const answer = await api.auditLog(queryOf(filtersRef.current), null);
+    if (mine !== gen.current || !answer.ok) return;
+    setList((cur) => {
+      if (cur.status !== 'ready') return cur;
+      const have = new Set(cur.entries.map((e) => e.seq));
+      const fresh = answer.data.entries.filter((e) => !have.has(e.seq));
+      return fresh.length === 0 ? cur : { ...cur, entries: [...fresh, ...cur.entries] };
+    });
+  }, [api]);
+  const live = (shell as { live?: Shell['live'] }).live;
+  useEffect(() => {
+    if (live === undefined) return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const off = live.subscribe((m) => {
+      if (m.kind !== 'event' && m.kind !== 'reconnect' && m.kind !== 'visible') return;
+      if (timer !== null) clearTimeout(timer);
+      timer = setTimeout(() => {
+        timer = null;
+        void refreshTop();
+      }, LIVE_MS);
+    });
+    return () => {
+      off();
+      if (timer !== null) clearTimeout(timer);
+    };
+  }, [live, refreshTop]);
 
   const loadMore = useCallback(async () => {
     if (moreInFlight.current || list.status !== 'ready' || list.cursor === null || list.more === 'loading') return;
@@ -494,14 +529,15 @@ function Who({ e }: { e: AuditEntryView }) {
   );
 }
 
-function Action({ action }: { action: string }) {
+// ⚠️ 05 v1.0.59 QA7-4 (R7-4): an ask for the bill never prints, so its row never says "Check bill printed"
+function Action({ action, text }: { action: string; text: string }) {
   const m = actionMeta(action);
   return (
     <span className={`act c-${m.tone}`}>
       <i>
         <AIco name={m.icon} />
       </i>
-      {actionText(action)}
+      {text}
     </span>
   );
 }
@@ -549,6 +585,7 @@ function Target({ e, detail, people }: { e: AuditEntryView; detail: Record<strin
   return (
     <>
       {target.table !== null && <span className="tcode tcode--sm ltr">{target.table}</span>}
+      {targetSep(target)}
       {target.text !== null && <b>{target.text}</b>}
       <Staff ids={profileStaffIds(e, detail)} people={people} />
     </>
@@ -557,14 +594,14 @@ function Target({ e, detail, people }: { e: AuditEntryView; detail: Record<strin
 
 function LaptopRow({ e, off, people }: { e: AuditEntryView; off: number; people: People }) {
   const detail = detailOf(e);
-  const reason = reasonText(e.action, e.reason);
+  const reason = entryReasonText(e);
   const approver = approverName(e);
   const method = methodOf(e, detail);
   return (
     <div className="aur">
       <span className="t">{timeText(e.recorded_at, off)}</span>
       <Who e={e} />
-      <Action action={e.action} />
+      <Action action={e.action} text={entryActionText(e, detail)} />
       <span className="tg">
         <Target e={e} detail={detail} people={people} />
       </span>
@@ -592,7 +629,7 @@ function LaptopRow({ e, off, people }: { e: AuditEntryView; off: number; people:
 
 function TabletRow({ e, off, people }: { e: AuditEntryView; off: number; people: People }) {
   const detail = detailOf(e);
-  const reason = reasonText(e.action, e.reason);
+  const reason = entryReasonText(e);
   const approver = approverName(e);
   const method = methodOf(e, detail);
   const target = targetOf(e, detail);
@@ -600,10 +637,12 @@ function TabletRow({ e, off, people }: { e: AuditEntryView; off: number; people:
     <div className="aur aur--t">
       <span className="t">{timeText(e.recorded_at, off)}</span>
       <span className="stack">
-        <Action action={e.action} />
+        <Action action={e.action} text={entryActionText(e, detail)} />
         {(target.table !== null || target.text !== null) && (
           <span className="sub">
-            {target.table !== null && <span className="tcode tcode--sm ltr">{target.table}</span>} {target.text !== null && <b>{target.text}</b>}
+            {target.table !== null && <span className="tcode tcode--sm ltr">{target.table}</span>}
+            {targetSep(target)}
+            {target.text !== null && <b>{target.text}</b>}
           </span>
         )}
         {reason !== null && <span className="sub2">“{reason}”</span>}

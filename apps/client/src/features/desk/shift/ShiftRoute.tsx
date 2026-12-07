@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 
 import { navigate } from '../../../app/router';
 import { t } from '../../../i18n';
 import type { BillingTransport } from '../../billing/api';
+import { activeModes } from '../../billing/BillScreen';
 import { ShiftScreen } from '../../billing/ShiftScreen';
 import { useShell } from '../../staff/shell/hooks';
 import { dt } from '../i18n';
@@ -11,6 +12,7 @@ import { shiftSubOf } from '../shell-ctx';
 import { liveShift } from '../data/manager-live';
 import type { ShiftData } from '../data/manager-types';
 import { ShiftClose } from './ShiftClose';
+import { SHIFT_LIVE_FRAMES } from '../../billing/frames';
 
 // 05 v1.0.43 DU-20 / 02b v1.0.37 SH-3: My shift (`#/shift`) inside the staff shell. The own open shift on the kiosk or
 // tablet is counted on the redrawn screens (ShiftClose …); everything the frames do not redraw keeps today's
@@ -42,6 +44,8 @@ export function ShiftRoute({ shiftId, back }: { shiftId?: string; back?: string 
     [shell.api],
   );
   const offset = shell.clock.utcOffsetMs;
+  // ⚠️ 05 v1.0.50 QD-9: the modes' kinds (Card = card-kind only, wallets their own lines)
+  const modes = useSyncExternalStore(shell.config.subscribe, () => activeModes(shell.config.snapshot()));
   const redrawn = shiftId === undefined && !shell.phone && !shell.portrait && !classic;
 
   // SH-3: the context slot reads my shift
@@ -66,11 +70,20 @@ export function ShiftRoute({ shiftId, back }: { shiftId?: string; back?: string 
     [shell.toasts, back],
   );
   const onNone = useCallback(() => setClassic(true), []);
+  // ⚠️ 05 v1.0.58 QA6-17 (R6-17): the shift's figures follow the hub's bill and shift frames (and a reconnect)
+  const subscribeLive = useMemo(
+    () => (onChange: () => void) =>
+      shell.live.subscribe((m) => {
+        if (m.kind === 'reconnect' || (m.kind === 'event' && SHIFT_LIVE_FRAMES.has(m.event.event_type))) onChange();
+      }),
+    [shell.live],
+  );
 
   if (!redrawn) return <ShiftScreen {...(shiftId === undefined ? {} : { shiftId })} {...(back === undefined ? {} : { back })} />;
   return (
     <ShiftClose
       data={data}
+      subscribeLive={subscribeLive}
       online={shell.online}
       utcOffsetMs={offset}
       thresholdMinor={threshold}
@@ -78,6 +91,7 @@ export function ShiftRoute({ shiftId, back }: { shiftId?: string; back?: string 
       meName={shell.me?.name ?? null}
       onDone={onDone}
       onNone={onNone}
+      modes={modes}
     />
   );
 }

@@ -29,7 +29,7 @@ const LINE_COLUMNS = `l.order_item_id AS l_order_item_id, l.order_id AS l_order_
   l.item_id, l.deal_id, l.name, l.sale_unit, l.quantity, l.units, l.comped_units, l.removed_units, l.voided_units,
   l.returned_units, l.refundable_minor, l.comp_minor, l.comp_voided_minor, l.removed_minor, l.refund_minor,
   l.line_total_minor, ${BILLED} AS billed_minor, l.return_of, l.served_from_zone_id, l.added_at, l.served_at,
-  l.served_source, l.is_food, l.kitchen_note, l.options_json, l.tax_profile_id, l.unit_price_minor, l.part_of`;
+  l.served_source, l.served_by, l.is_food, l.kitchen_note, l.options_json, l.tax_profile_id, l.unit_price_minor, l.part_of`;
 
 type LineRow = Omit<LineView, 'order_item_id' | 'order_id' | 'live_units' | 'zone_served' | 'is_food' | 'options'> & {
   l_order_item_id: string;
@@ -75,6 +75,7 @@ function toLine(r: LineRow): LineView {
     added_at: r.added_at,
     served_at: r.served_at,
     served_source: r.served_source,
+    served_by: r.served_by ?? null, // ⚠️ 02b v1.0.42 DN-4, same statement
     is_food: r.is_food === 1,
     kitchen_note: r.kitchen_note,
     options: lineOptions(r.options_json),
@@ -126,10 +127,20 @@ type OrderRow = LineRow & {
   follow_up: number;
   cancelled_at: number | null;
   billed_at: number | null;
+  held: number;
+  held_after: string | null;
   day_closed_at: number | null;
   sent_after_reconnect: number;
   has_phone: number;
+  ready_at_ms: number | null;
 };
+
+/**
+ * ⚠️ 02b v1.0.45 DN-B38 (QA2 D2-7): a held order's OrderHeld `after` ('karahi' for the chained naan round), read from the
+ * event itself (events_stream; no column, no migration), only for a held order; inside the same statement.
+ */
+export const HELD_AFTER_SQL = `(CASE WHEN o.held = 1 THEN (SELECT json_extract(e.payload, '$.after') FROM events e
+   WHERE e.stream_type = 'order' AND e.stream_id = o.order_id AND e.event_type = 'OrderHeld' ORDER BY e.seq DESC LIMIT 1) END)`;
 
 /**
  * §4.2: the seating's orders (every order of seating_orders, cancelled ones included, flagged `cancelled`) with their
@@ -139,8 +150,9 @@ export const ordersOf: OrdersOf = (db: Database.Database, seating_id: string) =>
   const rows = db
     .prepare(
       `SELECT o.order_id, o.order_type, o.table_key, o.business_date, o.token, o.car_number, o.car_type, o.order_note,
-              o.placed_by, o.placed_at, o.follow_up, o.cancelled_at, o.billed_at, o.day_closed_at,
-              o.sent_after_reconnect, o.phone IS NOT NULL AS has_phone,
+              o.placed_by, o.placed_at, o.follow_up, o.cancelled_at, o.billed_at, o.held, o.day_closed_at,
+              o.sent_after_reconnect, o.phone IS NOT NULL AS has_phone, o.ready_at_ms,
+              ${HELD_AFTER_SQL} AS held_after,
               ${LINE_COLUMNS}
          FROM seating_orders so
          JOIN orders o ON o.order_id = so.order_id
@@ -169,9 +181,13 @@ export const ordersOf: OrdersOf = (db: Database.Database, seating_id: string) =>
         cancelled_at: r.cancelled_at,
         billed: r.billed_at !== null,
         billed_at: r.billed_at,
+        held: r.held === 1 && r.billed_at === null, // ⚠️ 02b v1.0.38 S6b
+        held_after: r.held === 1 && r.billed_at === null && r.held_after === 'karahi' ? 'karahi' : null, // ⚠️ 02b v1.0.45 DN-B38
+        held_paid: heldPaid(r),
         day_closed_at: r.day_closed_at,
         sent_after_reconnect: r.sent_after_reconnect === 1,
         has_phone: r.has_phone === 1,
+        ready_at_ms: r.ready_at_ms, // ⚠️ 05 v1.0.56 L1
         lines: [],
       };
       out.push(order);
@@ -180,6 +196,13 @@ export const ordersOf: OrdersOf = (db: Database.Database, seating_id: string) =>
   }
   return out;
 };
+
+/** ⚠️ 02b v1.0.46 DN-B49 (QA12-6): the one rule — a held round (orders.held = 1) whose bill closed was fired by Paid
+ *  (a round sent by hand has held = 0, HeldOrderSent); its naan-after-karahi mark is the OrderHeld.after already read */
+export function heldPaid(r: { held: number; billed_at: number | null; held_after: string | null }): 'after_karahi' | 'plain' | null {
+  if (r.held !== 1 || r.billed_at === null) return null;
+  return r.held_after === 'karahi' ? 'after_karahi' : 'plain';
+}
 
 /** 02b §4.2 `readOrder` head (04 row Q-2; G-14, G-16). */
 export interface ReadOrderHead {

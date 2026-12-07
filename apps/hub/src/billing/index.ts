@@ -1,4 +1,6 @@
 // task 9 (§3.14, §3.15): the eight 05 alert kinds register at this module's load, before boot replays `alerts` (#89).
+import { onPrintJobSettled } from '../print/settled.js';
+import { checkBillPrintHook } from './check-printed.js';
 import './kinds/index.js';
 // task 32a (§6.30, row V-3, H6-14): the audit maps of 05-1's events and the seven request actions, at module load
 import './audit-map.js';
@@ -20,6 +22,7 @@ import { registerOpenOrderBillChanged } from './lanes/open-order-bill.js';
 import { registerPrintCheckBill } from './commands/print-check-bill.js';
 import { registerPrintDocs } from './commands/print-docs.js'; // task 27
 import { registerPrintReport } from './commands/print-report.js'; // task 27b
+import { registerPrintShiftReport } from './commands/print-shift-report.js'; // ⚠️ 05 v1.0.67 SM-4
 import { registerPayments } from './commands/payments.js'; // task 16
 // task 13 (§6.6, §6.7, §3.14): ApplyDiscount / RemoveDiscount; the module load registers the discount apply
 import { registerDiscount } from './commands/discount.js';
@@ -29,9 +32,10 @@ import { registerLineGuard } from '../orders/line-guard.js'; // task 24
 import { registerMergeGuard } from '../tables/merge-guard.js'; // task 24
 // task 14 (§6.8, §3.14): RemoveServiceCharge / ApplyServiceCharge; the module load registers the remove_service_charge apply
 import { registerServiceCharge } from './commands/service-charge.js';
-// ⚠️ 05 v1.0.47 QA-10: StartCardPayment / CancelCardPayment (the card on the machine lives on the hub)
-import { registerCardOnMachine } from './commands/card-on-machine.js';
-import { registerStrayCardCharge } from './commands/stray-card-charge.js';
+// ⚠️ 05 v1.0.50 S2: StartPaying / StopPaying / TakeOverBill (the bill hold) and its release hook / frame
+import { registerBillHold } from './commands/bill-hold.js';
+import { bindHoldFrames, holdFrames, releaseHolds } from './hold.js';
+import { wsHubFor } from '../ws/server.js';
 // task 20 (§6.14, §3.14): RemoveComp; the module load registers the remove_comp apply
 import { registerRemoveComp } from './commands/remove-comp.js';
 // task 18 (§6.11, §3.14): WaiveBuyerId; the module load registers the close_without_buyer_id apply
@@ -68,6 +72,8 @@ import { registerReportQueries } from './queries/reports.js'; // task 26b
 import { registerMoneyFlagsQuery } from './queries/money-flags.js'; // ⚠️ 05 v1.0.41 DB-15
 import { registerShiftQuery } from './queries/shift.js';
 import { registerVarianceReasonQuery } from './queries/variance-reason.js'; // ⚠️ 05 v1.0.46 DB-44
+import { registerRequestNoteQuery } from './queries/request-note.js'; // ⚠️ 05 v1.0.56 L3
+import { registerDiscountPreviewQuery } from './queries/discount-preview.js'; // ⚠️ 05 v1.0.57 P9
 // ⚠️ 05 v1.0.41 DB-1, DB-4, DB-5 / 05a CD-2 (owner 2026-11-29 DESK-BUILD): payment modes, To verify, card settlement
 import { registerDeskMoneyCommands } from './commands/desk-money.js';
 import { registerDeskMoneyQueries } from './queries/desk-money.js';
@@ -92,14 +98,38 @@ export function registerBilling(app: FastifyInstance, deps: HubDeps): void {
   registerOpenShift(app);
   registerShiftQuery(app);
   registerVarianceReasonQuery(app); // ⚠️ 05 v1.0.46 DB-44: the variance card's reason and note
+  registerRequestNoteQuery(app); // ⚠️ 05 v1.0.56 L3: every manager card's reason and note
+  registerDiscountPreviewQuery(app); // ⚠️ 05 v1.0.57 P9 (R6-11): the discount sheet's real new total
   // ⚠️ 05 v1.0.41 DB-18: the desk-guard read for advances
   registerAdvancesTodayQuery(app);
   // task 12 (§6.5): SetSplits
   registerSetSplits(app);
   // task 14 (§6.8)
   registerServiceCharge(app);
-  registerCardOnMachine(app); // ⚠️ 05 v1.0.47 QA-10
-  registerStrayCardCharge(app); // ⚠️ 05 v1.0.48 QB-1
+  // ⚠️ 05 v1.0.50 S2: the bill hold — its commands, its release (a close, a reopen, the holder's sign-out: inside the
+  // owning transaction) and its `bill_hold` frame to the take-payment staff sockets
+  registerBillHold(app);
+  let released: string[] = [];
+  deps.writer.addBeforeCommit((pre) => {
+    released = releaseHolds(deps.db, pre.appended);
+  });
+  deps.writer.addAfterCommit(() => {
+    const ids = released;
+    released = [];
+    holdFrames(ids);
+  });
+  bindHoldFrames((bill_ids) => {
+    const ws = wsHubFor(app);
+    const dir = currentDirectory(app);
+    const sessions = ws
+      .connectedSessions()
+      .filter((c) => c.kind === 'staff' && c.staffId !== null && ['allowed', 'requires_approval'].includes(dir.resolve(c.staffId, 'take-payment').grant))
+      .map((c) => c.sessionId);
+    for (const bill_id of bill_ids) ws.sendToSessions(sessions, { type: 'bill_hold', bill_id });
+  });
+  // ⚠️ 05 v1.0.65 QA10-1 / QA10-10: a check bill job's ack / failure → its views re-read live (check-printed.ts)
+  const offSettled = onPrintJobSettled(checkBillPrintHook({ db: deps.db, writer: deps.writer }));
+  app.addHook('onClose', async () => offSettled());
   // task 11 (§6.3, §6.4): PrintCheckBill; the live-only print folds' log and hub config (branch name on the slip)
   registerPrintCheckBill(app);
   // task 11a (§6.3a, OR-5; 02b-TK CB-2): PrintCartCheckBill
@@ -124,6 +154,7 @@ export function registerBilling(app: FastifyInstance, deps: HubDeps): void {
   registerBillPrintersQuery(app);
   // task 27b (§6.22, R-87): PrintReport (X / Z at the report route → default)
   registerPrintReport(app);
+  registerPrintShiftReport(app); // ⚠️ 05 v1.0.67 SM-4 (system map B7.2)
   // task 18 (§6.11)
   registerWaiveBuyerId(app);
   // task 31a (§6.28a, B22): SetFiscalToken on /admin/commands/set-fiscal-token
@@ -158,6 +189,7 @@ export function registerBilling(app: FastifyInstance, deps: HubDeps): void {
   registerTileMarks(billTileMarks);
   app.addHook('onClose', async () => {
     stopAudiences();
+    bindHoldFrames(null);
   });
   // task 33 (§6.30, #91b): the startup wiring check, last — a 05 event with no audience or audit map, or no `none`
   // fiscal adapter, fails boot
@@ -182,11 +214,13 @@ export const BILL_STREAM: readonly string[] = [
   'ChargeApplied',
   'ChargeRemoved',
   'ServiceChargeSet', // ⚠️ 05 v1.0.41 DB-6
+  // ⚠️ 05 v1.0.50 S1: the four card-machine events below stay readable (R29, an audience kept) and are written by nothing
   'CardPaymentStarted', // ⚠️ 05 v1.0.47 QA-10
   'CardPaymentCleared', // ⚠️ 05 v1.0.47 QA-10
   'StrayCardChargeRecorded', // ⚠️ 05 v1.0.48 QB-1
-  'UnsentLinesPacked', // ⚠️ 05 v1.0.48 QB-13
+  'UnsentLinesPacked', // ⚠️ 05 v1.0.48 QB-13; ⚠️ 05 v1.0.50 S6: no longer written, still readable (R29)
   'CardMachineReleased', // ⚠️ 05 v1.0.49 QC-3
+  'BillTakenOver', // ⚠️ 05 v1.0.50 S2
   'CheckBillPrinted',
   'BillSplitsSet',
   'DiscountFrozen',
@@ -224,13 +258,13 @@ export const SHIFT_STREAM: readonly string[] = [
 ];
 
 /** §6.29: 05's `hub`-stream events (⚠️ v1.0.35 R3-M-7: CartCheckBillPrinted v1). */
-const FIVE_HUB_EVENTS: readonly string[] = ['OrdersCarriedOver', 'ZReportIssued', 'FiscalTokenSet', 'CartCheckBillPrinted', 'CardSettlementRecorded'];
+const FIVE_HUB_EVENTS: readonly string[] = ['OrdersCarriedOver', 'ZReportIssued', 'FiscalTokenSet', 'CartCheckBillPrinted', 'CardSettlementRecorded', 'CardMethodSettlementRecorded'];  // ⚠️ 05 v1.0.50 S1: + CardMethodSettlementRecorded (CardSettlementRecorded stays readable)
 
 /** §6.29: every event 05 owns — the `bill` and `shift` streams and 05's three `hub` events. */
 export const FIVE_EVENT_TYPES: readonly string[] = [...BILL_STREAM, ...SHIFT_STREAM, ...FIVE_HUB_EVENTS];
 
 // ⚠️ 05 v1.0.41 DB-5: CardSettlementRecorded reaches the report readers (view-reports / close-business-day) as the Z does
-const REPORT_EVENTS: readonly string[] = ['OrdersCarriedOver', 'ZReportIssued', 'CardSettlementRecorded'];
+const REPORT_EVENTS: readonly string[] = ['OrdersCarriedOver', 'ZReportIssued', 'CardSettlementRecorded', 'CardMethodSettlementRecorded']; // ⚠️ 05 v1.0.50 S1: + per card method
 
 /**
  * 05 events with no audit action of their own (the two exceptions of the wiring check):
@@ -239,8 +273,10 @@ const REPORT_EVENTS: readonly string[] = ['OrdersCarriedOver', 'ZReportIssued', 
  *   `fiscal_rejected`); integrator-accepted reading, task 33;
  * - ⚠️ 05 v1.0.47 QA-10: `CardPaymentStarted` / `CardPaymentCleared` — a marker that a card is on a machine, not a money
  *   act (the payment that follows is `payment_added`).
+ * - ⚠️ 05 v1.0.50 S1: `StrayCardChargeRecorded` / `CardMachineReleased` — card machines removed: old events stay readable,
+ *   their `stray_card_charge` / `card_machine_released` audit actions are gone (the shift still counts an old stray charge).
  */
-export const NO_AUDIT_ACTION: ReadonlySet<string> = new Set(['DiscountFrozen', 'FiscalNumberAssigned', 'CardPaymentStarted', 'CardPaymentCleared']);
+export const NO_AUDIT_ACTION: ReadonlySet<string> = new Set(['DiscountFrozen', 'FiscalNumberAssigned', 'CardPaymentStarted', 'CardPaymentCleared', 'StrayCardChargeRecorded', 'CardMachineReleased']);
 
 const audienced = new Set<string>();
 /** The 05 event types registerBilling has given a WS audience (through ws/audience.ts registerEventAudience). */

@@ -176,6 +176,15 @@ function removePayment(who: Who, payload: Record<string, unknown>, commandId?: s
   return post(hub, who, 'remove-payment', 'RemovePayment', payload, commandId);
 }
 
+/**
+ * ⚠️ 05 v1.0.50 S2: a payment holds the bill for its counter; the cashier leaves the pay panel (StopPaying) before another
+ * counter takes money for the same bill.
+ */
+async function stopPaying(who: Who, bill_id: string): Promise<void> {
+  const r = await post(hub, who, 'stop-paying', 'StopPaying', { bill_id });
+  expect(r.status, JSON.stringify(r.error)).toBe(200);
+}
+
 async function openShift(who: Who, o: { float_minor?: number; as_drawer?: boolean } = {}): Promise<string> {
   const r = await post(hub, who, 'open-shift', 'OpenShift', { float_minor: o.float_minor ?? 0, as_drawer: o.as_drawer ?? true });
   expect(r.status, JSON.stringify(r.error)).toBe(200);
@@ -304,6 +313,7 @@ describe('[05 §6.9, §3.5 (7), §3.7] AddPayment — dues, change, shifts', () 
     expect(r1.status, JSON.stringify(r1.error)).toBe(200);
     const bill_id = billIdOf(t.seating_id);
     expect(r1.events.map((e) => e.event_type)).toEqual(['BillOpened', 'PaymentAdded']);
+    await stopPaying(a.who, bill_id); // ⚠️ 05 v1.0.50 S2: Kiosk A leaves the pay panel; Kiosk B takes the rest
     expect(added(r1)).toEqual({
       payment_id: r1.result!['payment_id'],
       bill_id,
@@ -626,8 +636,9 @@ describe('[05 B30, H1-20, H-4, H16-7] AddPayment — the reference stays in paym
 
 describe('[05 §6.9] AddPayment — statements and retransmit', () => {
   // ⚠️ 05 v1.0.47 R-Q3 (QA-8): a non-card `in` with a reference reads the duplicate check (+1): 7 → 8; each bill takes its
-  // own reference (the same one twice in a day is now refused)
-  it('[05 #91 add-payment] ≤ 8 statements, fixed at 1 and at 40 lines: projected bill 5, open bill 6, with a reference 8 (05 v1.0.47 R-Q3)', async () => {
+  // own reference (the same one twice in a day is now refused). ⚠️ 05 v1.0.50 S2: the payment that opens the bill starts
+  // its hold (+1: 5 → 6); the holder's next payments write none
+  it('[05 #91 add-payment] ≤ 8 statements, fixed at 1 and at 40 lines: projected bill 6 (⚠️ 05 v1.0.50 S2: + the hold), open bill 6, with a reference 8 (05 v1.0.47 R-Q3)', async () => {
     await start();
     const a = await drawer(STAFF.cashier, 'Kiosk A');
     const counts: number[][] = [];
@@ -643,8 +654,8 @@ describe('[05 §6.9] AddPayment — statements and retransmit', () => {
       counts.push(row);
     }
     expect(counts).toEqual([
-      [5, 6, 8],
-      [5, 6, 8],
+      [6, 6, 8],
+      [6, 6, 8],
     ]);
   });
 
@@ -665,23 +676,31 @@ describe('[05 §6.9] AddPayment — statements and retransmit', () => {
 // ================================================================================================= RemovePayment
 
 describe('[05 §6.10, R-44] RemovePayment', () => {
-  it('[05 #25, #47b command half] own removal: PaymentRemoved copies the payment; another’s needs close-shift-for-others (not_own_payment)', async () => {
+  it('[05 #25, #47b command half; ⚠️ 05 v1.0.54 QA5-7 R5-7] own removal: PaymentRemoved copies the payment; another’s is a manager request (amount, bill, who), never a silent refusal', async () => {
     await start();
     const a = await drawer(STAFF.cashier, 'Kiosk A');
     const t = table7();
     const ref = { seating_id: t.seating_id };
     const p1 = await addPayment(a.who, { bill_ref: ref, split_no: 1, mode_id: 'cash', direction: 'in', amount_minor: 40_000, tendered_minor: 50_000 });
+    await stopPaying(a.who, p1.result!['bill_id'] as string); // ⚠️ 05 v1.0.50 S2
     // ⚠️ DG-6: the Manager takes money only into his own shift (his own kiosk drawer here)
     const b = await drawer(STAFF.manager, 'Kiosk B');
     const p2 = await addPayment(b.who, { bill_ref: ref, split_no: 1, mode_id: 'wallet', direction: 'in', amount_minor: 30_000, reference: secret('WREF-RM-0001') });
+    await stopPaying(b.who, p1.result!['bill_id'] as string); // ⚠️ 05 v1.0.50 S2
     expect(takings(a.shift_id)).toHaveLength(1);
     expect(takings(b.shift_id)).toHaveLength(1);
 
-    // the cashier (no close-shift-for-others) cannot remove the Manager's payment
+    // ⚠️ 05 v1.0.54 QA5-7 (R5-7): the cashier asks a manager to change the Manager's payment — a real remove_payment
+    // request with its amount, bill and asker (QA: "Ask a manager to change it" sent nothing, 2/2); nothing removed yet
     const c = a.who;
     const notOwn = await removePayment(c, { payment_id: p2.result!['payment_id'], reason_code: 'wrong_mode' });
-    expect(notOwn.status).toBe(403);
-    expect(notOwn.error).toEqual({ code: 'PERMISSION_DENIED', details: { reason: 'not_own_payment' } });
+    expect(notOwn.status, JSON.stringify(notOwn.error)).toBe(200);
+    expect(notOwn.result!['pending']).toEqual({ alert_id: expect.any(String) });
+    const raised = notOwn.events.find((e) => e.event_type === 'AlertRaised')!.payload as { kind: string; details: { amount: number; reason: string } };
+    expect(raised.kind).toBe('remove_payment');
+    expect(raised.details).toMatchObject({ amount: 30_000, reason: 'wrong_mode' });
+    expect(notOwn.events.map((e) => e.event_type)).not.toContain('PaymentRemoved');
+    expect((await answer(hub, c, (notOwn.result!['pending'] as { alert_id: string }).alert_id, 'withdraw')).status).toBe(200);
 
     // own: the cash payment
     const r1 = await removePayment(c, { payment_id: p1.result!['payment_id'], reason_code: 'wrong_amount' });
@@ -702,7 +721,7 @@ describe('[05 §6.10, R-44] RemovePayment', () => {
       amount_minor: a1['amount_minor'],
       change_minor: a1['change_minor'],
       taken_by_staff_id: a1['taken_by_staff_id'],
-      // ⚠️ 05 v1.0.40 DG-5: a direct undo carries no approver
+      // ⚠️ 05 v1.0.40 DG-5 / ⚠️ 05 v1.0.50 S3: a direct removal of one's own part payment carries no approver
       approver_staff_id: null,
       alert_id: null,
     });
@@ -712,16 +731,17 @@ describe('[05 §6.10, R-44] RemovePayment', () => {
     expect(takings(b.shift_id)).toEqual([{ mode_id: 'wallet', taken_by_staff_id: STAFF.manager, in_minor: 30_000, out_minor: 0, change_minor: 0 }]);
     expect(shiftRow(a.shift_id)).toBe(0);
 
-    // the Manager (holds close-shift-for-others) removes the wallet payment, with a note — ⚠️ 05 v1.0.40 DG-5: a
-    // wallet payment always asks another holder (the Owner approves)
-    const m2 = takeover(c, STAFF.manager);
+    // the Owner (holds close-shift-for-others) removes the Manager's wallet payment, with a note — another person's
+    // payment asks another holder (⚠️ 05 v1.0.50 S3: was the Manager's own wallet under DG-5; his own is now removed at
+    // once, so the request path is the Owner's here; the Manager approves)
+    const m2 = takeover(c, 'S_OWNER');
     const r2 = await removePayment(m2, { payment_id: p2.result!['payment_id'], reason_code: 'other', note: secret('NOTE-SECRET-77') }, 'cmd-rm-2');
     expect(r2.status, JSON.stringify(r2.error)).toBe(200);
     const rmAlert = (r2.result!['pending'] as { alert_id: string }).alert_id;
-    const approved = await answer(hub, signIn(hub, 'S_OWNER'), rmAlert, 'approve');
+    const approved = await answer(hub, signIn(hub, STAFF.manager), rmAlert, 'approve');
     expect(approved.status, JSON.stringify(approved.error)).toBe(200);
     const removed2 = approved.events.find((e) => e.event_type === 'PaymentRemoved')!;
-    expect(removed2.payload).toMatchObject({ has_note: true, payment_class: 'digital', change_minor: 0, taken_by_staff_id: STAFF.manager, approver_staff_id: 'S_OWNER', alert_id: rmAlert });
+    expect(removed2.payload).toMatchObject({ has_note: true, payment_class: 'digital', change_minor: 0, taken_by_staff_id: STAFF.manager, approver_staff_id: STAFF.manager, alert_id: rmAlert });
     expect(Object.keys(removed2.payload)).not.toContain('reference');
     expect(db().prepare(`SELECT text FROM bill_texts WHERE subject_id = ? AND field = 'note'`).pluck().get(p2.result!['payment_id'])).toBe('NOTE-SECRET-77');
     // H16-7: the same command_id with only the note changed is a retransmit
@@ -753,7 +773,8 @@ describe('[05 §6.10, R-44] RemovePayment', () => {
     const b = await drawer(STAFF.manager, 'Kiosk B');
     const t = fourKarahi();
     const ref = { seating_id: t.seating_id };
-    await addPayment(a.who, { bill_ref: ref, split_no: 1, mode_id: 'cash', direction: 'in', amount_minor: 1_000, tendered_minor: 1_500 });
+    const first = await addPayment(a.who, { bill_ref: ref, split_no: 1, mode_id: 'cash', direction: 'in', amount_minor: 1_000, tendered_minor: 1_500 });
+    await stopPaying(a.who, first.result!['bill_id'] as string); // ⚠️ 05 v1.0.50 S2
     const m = b.who;
     const mp = await addPayment(m, { bill_ref: ref, split_no: 1, mode_id: 'cash', direction: 'in', amount_minor: 2_000, tendered_minor: 5_000 });
     await addPayment(m, { bill_ref: ref, split_no: 1, mode_id: 'card', direction: 'in', amount_minor: 3_000 });
@@ -847,8 +868,11 @@ describe('[05 §6.10, R-44] RemovePayment', () => {
 const pendingOf = (r: Reply): string => (r.result!['pending'] as { alert_id: string }).alert_id;
 const removedCount = () => db().prepare(`SELECT COUNT(*) FROM events WHERE event_type = 'PaymentRemoved'`).pluck().get() as number;
 
-describe('[05 v1.0.40 DG-5, §6.10, D-2] RemovePayment — a manager approves, except a 2-minute cash undo', () => {
-  it('[05 #64e] own cash in on a never-closed bill within 2 min → removed at once; after 2 min → a remove_payment request (REMOVE_PAYMENT_PENDING while open), approved by a holder → PaymentRemoved with approver and alert_id', async () => {
+// ⚠️ 05 v1.0.50 S3 (owner 2026-11-30 DESK simplify; was DG-5's 2-minute cash undo, rewritten to the new rule): no timer —
+// the holder removes their own part payment on an open bill at once (any mode, any time); another person's payment or a
+// bill closed once asks a manager.
+describe('[05 v1.0.50 S3, §6.10, D-2] RemovePayment — a manager approves, except the holder\'s own part payment', () => {
+  it('[05 #64e, 05 v1.0.50 S3] own cash in on a never-closed bill → removed at once, also long after (no 2-minute window); another person\'s → a remove_payment request (REMOVE_PAYMENT_PENDING while open), approved by a holder → PaymentRemoved with approver and alert_id', async () => {
     await start();
     const a = await drawer(STAFF.cashier, 'Kiosk A');
     const t = table7();
@@ -861,9 +885,17 @@ describe('[05 v1.0.40 DG-5, §6.10, D-2] RemovePayment — a manager approves, e
     expect(undo.events[0]!.payload).toMatchObject({ approver_staff_id: null, alert_id: null });
     expect(handled['remove-payment']).toBe(1);
 
-    const p2 = await addPayment(a.who, { bill_ref: ref, split_no: 1, mode_id: 'cash', direction: 'in', amount_minor: 40_000 });
+    // S3: no timer — 2 minutes and more later, still at once
+    const p0 = await addPayment(a.who, { bill_ref: ref, split_no: 1, mode_id: 'cash', direction: 'in', amount_minor: 40_000 });
     hub.clock.advance(120_001);
-    // statements: the payment read (1) + the open-request read (1) + the note (1), plus 01d's raise
+    const late = await removePayment(a.who, { payment_id: p0.result!['payment_id'], reason_code: 'wrong_amount' });
+    expect(late.events.map((e) => e.event_type)).toEqual(['PaymentRemoved']);
+
+    const p2 = await addPayment(a.who, { bill_ref: ref, split_no: 1, mode_id: 'cash', direction: 'in', amount_minor: 40_000 });
+    await stopPaying(a.who, billIdOf(t.seating_id)); // the Cashier leaves the pay panel
+    // the Manager (another person) asks to remove it. Statements: the payment read (1) + the open-request read (1) + the
+    // note (1), plus 01d's raise
+    const manager = signIn(hub, STAFF.manager);
     const counter = statementCounter(db());
     let inRaise = 0;
     const real = alerts.raise.bind(alerts);
@@ -875,7 +907,7 @@ describe('[05 v1.0.40 DG-5, §6.10, D-2] RemovePayment — a manager approves, e
         inRaise = counter.count - before;
       }
     });
-    const asked = await removePayment(a.who, { payment_id: p2.result!['payment_id'], reason_code: 'customer_changed', note: secret('RM-NOTE-SECRET-1') });
+    const asked = await removePayment(manager, { payment_id: p2.result!['payment_id'], reason_code: 'customer_changed', note: secret('RM-NOTE-SECRET-1') });
     spy.mockRestore();
     expect(asked.status, JSON.stringify(asked.error)).toBe(200);
     const alert_id = pendingOf(asked);
@@ -887,47 +919,50 @@ describe('[05 v1.0.40 DG-5, §6.10, D-2] RemovePayment — a manager approves, e
     // the bill view lists the open request
     expect((await view(a.who, ref)).open_requests).toEqual([{ kind: 'remove_payment', alert_id }]);
     // a second ask while it is open
-    const again = await removePayment(a.who, { payment_id: p2.result!['payment_id'], reason_code: 'wrong_mode' });
+    const again = await removePayment(manager, { payment_id: p2.result!['payment_id'], reason_code: 'wrong_mode' });
     expect(again.status).toBe(409);
     expect(again.error).toEqual({ code: 'REMOVE_PAYMENT_PENDING', details: { alert_id } });
 
-    const manager = signIn(hub, STAFF.manager);
-    const ok = await answer(hub, manager, alert_id, 'approve');
+    const ok = await answer(hub, signIn(hub, 'S_OWNER'), alert_id, 'approve');
     expect(ok.status, JSON.stringify(ok.error)).toBe(200);
     const removed = ok.events.find((e) => e.event_type === 'PaymentRemoved')!;
-    expect(removed.payload).toMatchObject({ payment_id: p2.result!['payment_id'], reason_code: 'customer_changed', has_note: true, approver_staff_id: STAFF.manager, alert_id, taken_by_staff_id: STAFF.cashier });
+    expect(removed.payload).toMatchObject({ payment_id: p2.result!['payment_id'], reason_code: 'customer_changed', has_note: true, approver_staff_id: 'S_OWNER', alert_id, taken_by_staff_id: STAFF.cashier });
     expect(shiftRow(a.shift_id)).toBe(0);
     expect(db().prepare(`SELECT text FROM bill_texts WHERE subject_id = ? AND field = 'note'`).pluck().get(p2.result!['payment_id'])).toBe('RM-NOTE-SECRET-1');
   });
 
-  it('[05 #64e] card at once, another person’s cash at once, and a reopened bill at once all need approval; reject removes nothing; a payment removed meanwhile refuses the approve', async () => {
+  it('[05 #64e, 05 v1.0.50 S3] own card at once (S3: any mode); another person\'s payments and a reopened bill need approval; reject removes nothing; a payment removed meanwhile refuses the approve', async () => {
     await start();
     const a = await drawer(STAFF.cashier, 'Kiosk A');
     const t = table7();
     const ref = { seating_id: t.seating_id };
     const card = await addPayment(a.who, { bill_ref: ref, split_no: 1, mode_id: 'card', direction: 'in', amount_minor: 10_000 });
     const cash = await addPayment(a.who, { bill_ref: ref, split_no: 1, mode_id: 'cash', direction: 'in', amount_minor: 10_000 });
+    const keep = await addPayment(a.who, { bill_ref: ref, split_no: 1, mode_id: 'card', direction: 'in', amount_minor: 5_000 });
     const rCard = await removePayment(a.who, { payment_id: card.result!['payment_id'], reason_code: 'wrong_mode' });
     expect(rCard.status, JSON.stringify(rCard.error)).toBe(200);
-    const cardAlert = pendingOf(rCard);
-    // the Manager (holds close-shift-for-others) on the Cashier's cash: a request too
+    expect(rCard.events.map((e) => e.event_type)).toEqual(['PaymentRemoved']);
+    await stopPaying(a.who, billIdOf(t.seating_id));
+    // the Manager (holds close-shift-for-others) on the Cashier's payments: requests
     const m = signIn(hub, STAFF.manager);
+    const keepAlert = pendingOf(await removePayment(m, { payment_id: keep.result!['payment_id'], reason_code: 'wrong_mode' }));
     const rOther = await removePayment(m, { payment_id: cash.result!['payment_id'], reason_code: 'wrong_amount' });
     expect(rOther.status, JSON.stringify(rOther.error)).toBe(200);
     const otherAlert = pendingOf(rOther);
-    expect(removedCount()).toBe(0);
+    expect(removedCount()).toBe(1);
     // reject → nothing removed
-    expect((await answer(hub, m, cardAlert, 'reject')).status).toBe(200);
-    expect(removedCount()).toBe(0);
-    // the Cashier undoes his own cash meanwhile; the Manager's request is then refused on approve
-    expect((await removePayment(a.who, { payment_id: cash.result!['payment_id'], reason_code: 'wrong_amount' })).status).toBe(200);
     const owner = signIn(hub, 'S_OWNER');
+    expect((await answer(hub, owner, keepAlert, 'reject')).status).toBe(200);
+    expect(removedCount()).toBe(1);
+    // the Cashier removes his own cash meanwhile; the Manager's request is then refused on approve
+    const own = await removePayment(a.who, { payment_id: cash.result!['payment_id'], reason_code: 'wrong_amount' });
+    expect(own.status, JSON.stringify(own.error)).toBe(200);
     const late = await answer(hub, owner, otherAlert, 'approve');
     expect(late.status).toBe(404);
     expect(late.error).toEqual({ code: 'PAYMENT_NOT_FOUND', details: { payment_id: cash.result!['payment_id'] } });
-    expect(removedCount()).toBe(1);
+    expect(removedCount()).toBe(2);
 
-    // a reopened bill: own cash, at once → still a request
+    // a reopened bill: own cash, at once → still a request (a bill closed once: the reopen rules)
     const t2 = seated([{ order_item_id: 'RO_K', item_id: FX.piece, quantity: 4 }], { table_id: VX.tables.T6 });
     const p = await addPayment(a.who, { bill_ref: { seating_id: t2.seating_id }, split_no: 1, mode_id: 'cash', direction: 'in', amount_minor: 556_800 });
     expect(p.status, JSON.stringify(p.error)).toBe(200);
@@ -937,7 +972,7 @@ describe('[05 v1.0.40 DG-5, §6.10, D-2] RemovePayment — a manager approves, e
     const rReopen = await removePayment(a.who, { payment_id: p.result!['payment_id'], reason_code: 'wrong_amount' });
     expect(rReopen.status, JSON.stringify(rReopen.error)).toBe(200);
     expect(rReopen.result!['pending']).toBeDefined();
-    expect(removedCount()).toBe(1);
+    expect(removedCount()).toBe(2);
   });
 });
 
@@ -1162,6 +1197,9 @@ describe('[05 #23] property: payments, change and shifts', () => {
         const modeDue = (mode_id: string) => s.dues_by_mode.find((d) => d.mode_id === mode_id)?.due_minor ?? 0;
         cashDue = modeDue('cash');
         cardDue = modeDue('card');
+        // ⚠️ 05 v1.0.50 S2: each step is one counter's whole pay session — it leaves the pay panel (StopPaying; a no-op for
+        // the counter that holds nothing) so the next step may be the other counter
+        if (v.bill_id !== null) for (const k of [kioskA, kioskB]) await stopPaying(k.who, v.bill_id);
       }
     } catch (e) {
       console.error(`[05 #23] failing seed ${seed}`);

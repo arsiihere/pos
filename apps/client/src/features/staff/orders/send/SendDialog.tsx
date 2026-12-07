@@ -4,7 +4,7 @@ import { fill } from '../../../../i18n/en';
 import { timeText } from '../../../alerts/labels';
 import { Dialog, Ico, Ring } from '../../../alerts/ui';
 import type { CarType, SubmitResult } from '../contracts';
-import type { Cart } from '../order-screen/cart';
+import type { Cart, CartLine } from '../order-screen/cart';
 
 // 02-D07 (handoff Sending, Sent, SentToken, SentParking, SentQueued, SentZoneEmpty; 02b §8 Ordering screen, Types,
 // Queue, §10 #35 / #36): "Sending to the kitchen…" until the hub's 2xx — never "Sent" before it; then the final
@@ -14,7 +14,15 @@ import type { Cart } from '../order-screen/cart';
 
 export type SendView =
   | { kind: 'sending'; sub: string }
-  | { kind: 'sent'; result: SubmitResult | undefined; cart: Cart; updated: { name: string; eta_ms: number } | null; zone_empty: string[] }
+  | {
+      kind: 'sent';
+      result: SubmitResult | undefined;
+      cart: Cart;
+      updated: { name: string; eta_ms: number } | null;
+      zone_empty: string[];
+      /** ⚠️ 02b v1.0.45 DN-B48 (QA2 D2-32): lines held on the bill with this Send (`after`: the naan-after-karahi round) */
+      held?: { lines: CartLine[]; after: boolean };
+    }
   /** `logged`: it went straight to the queue log (IR-12) — "Send again" there, not when the hub is back */
   | { kind: 'queued'; logged?: true };
 
@@ -61,7 +69,8 @@ export function SendDialog(p: SendDialogProps) {
             <Ico name="wifioff" />
           </Ring>
           <strong id="send-t">{t(p.view.logged === true ? 'queue.title' : 'send.not_yet')}</strong>
-          <span>{t(p.view.logged === true ? 'queue.in_log' : 'send.not_yet_sub')}</span>
+          {/* ⚠️ 05 v1.0.58 QA6 NIT: "Token after sending." never on a dine-in order (takeaway and parking keep it) */}
+          <span>{t(p.view.logged === true ? 'queue.in_log' : p.order_type !== 'dine_in' ? 'send.not_yet_sub' : 'send.not_yet_sub_no_token')}</span>
         </div>
         <div className="acts acts--1">
           <button type="button" className="btn btn--primary" onClick={p.onDone}>
@@ -71,7 +80,7 @@ export function SendDialog(p: SendDialogProps) {
       </Dialog>
     );
 
-  const { result, cart, updated, zone_empty } = p.view;
+  const { result, cart, updated, zone_empty, held } = p.view;
   const promise = result === undefined || result.groups.length === 0 ? null : Math.max(...result.groups.map((g) => g.promise_ms));
   const done = (
     <button type="button" className="btn btn--primary" onClick={p.onDone}>
@@ -159,6 +168,19 @@ export function SendDialog(p: SendDialogProps) {
                 </div>
               );
             })}
+        </div>
+      )}
+      {/* ⚠️ 02b v1.0.45 DN-B48 (QA2 D2-32): what this Send held on the bill — "4 Naan held · after karahi" / "2 Kheer held" */}
+      {held !== undefined && held.lines.length > 0 && (
+        <div className="slines" data-held-lines="">
+          {held.lines.map((l) => {
+            const n = nameOf(p.config, { lines: held.lines }, l.key);
+            return (
+              <div key={l.key} className="sl">
+                <b>{fill(t(held.after ? 'send.held_after' : 'send.held'), { n: l.quantity === null ? '' : String(l.quantity), name: n.name }).trim()}</b>
+              </div>
+            );
+          })}
         </div>
       )}
       <div className="acts acts--1">{done}</div>

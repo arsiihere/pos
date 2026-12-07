@@ -15,7 +15,7 @@ describe('[05 v1.0.43 DU-29] desk strings', () => {
       expect(en.trim(), k).not.toBe('');
       expect(ur.trim(), k).not.toBe('');
     }
-    expect(Object.keys(DESK_STRINGS).length).toBe(527);
+    expect(Object.keys(DESK_STRINGS).length).toBe(516); // ⚠️ 05 v1.0.64 D2: + desk.badge.new_items // ⚠️ 05 v1.0.52 QA4-12: − 8 card-machine keys // ⚠️ 05 v1.0.50 S3 / S4: − rm.undo, rm.undo_note, pay.round_change, pay.round_use
   });
 
   it('reads the current language and fills slots', () => {
@@ -43,9 +43,10 @@ describe('[05 v1.0.43 DU-9] money on the desk', () => {
     expect(money(0)).toBe('Rs 0');
     expect(rs(1_000_000)).toBe('Rs 10,000');
   });
-  it('tax and rounding lines show paisa', () => {
-    expect(moneyDec(91_360)).toBe('Rs 913.60');
-    expect(moneyDec(-40)).toBe('−Rs 0.40');
+  // ⚠️ 05 v1.0.54 R5-17 (QA5): screens show whole rupees — the tax and rounding lines too (only a printed slip shows paise)
+  it('tax and rounding lines are whole rupees on the screen', () => {
+    expect(moneyDec(91_360)).toBe('Rs 914');
+    expect(moneyDec(-40)).toBe('Rs 0');
   });
   it('Exact + up to 3 smart notes (frames DeskPayCash)', () => {
     expect(quickNotes(6624)).toEqual([7000, 10000]);
@@ -68,6 +69,16 @@ describe('[05 v1.0.47 QA-29, F45] no banned words on staff screens', () => {
     for (const [k, [e, u]] of Object.entries(DESK_STRINGS)) {
       expect(words(e), k).not.toMatch(/\b(float|variance)\b/i);
       expect(words(u), k).not.toMatch(/فلوٹ/);
+    }
+  });
+
+  // ⚠️ 05 v1.0.52 QA4-12 (R4-12, S1): card machines are not a product concept — "machine" / "مشین" is banned too
+  it('[05 v1.0.52 QA4-12 R4-12] no "machine" in en, no "مشین" in ur, none in the desk hand-off strings', () => {
+    for (const [k, v] of Object.entries(enAll)) if (staff(k)) expect(words(v), k).not.toMatch(/\bmachines?\b/i);
+    for (const [k, v] of Object.entries(urAll)) if (staff(k) && v !== undefined) expect(words(v), k).not.toMatch(/مشین/);
+    for (const [k, [e, u]] of Object.entries(DESK_STRINGS)) {
+      expect(words(e), k).not.toMatch(/\bmachines?\b/i);
+      expect(words(u), k).not.toMatch(/مشین/);
     }
   });
 

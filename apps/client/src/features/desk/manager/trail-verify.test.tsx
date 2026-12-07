@@ -68,7 +68,7 @@ describe('[05 v1.0.43 DU-23; D-15, D-26] Money trail (frame MoneyTrail)', () => 
     expect($$('.dk-tbl tbody tr')).toHaveLength(2);
   });
 
-  it('[05 v1.0.48 QB-10, R2-13 R2-20; QB-1] "Service charge on" and "Service charge off" each one row (the Service charge filter keeps both); the device column is the row’s device; a stray card charge its own row', async () => {
+  it('[05 v1.0.48 QB-10, R2-13 R2-20; QB-1] "Service charge on" and "Service charge off" each one row (the Service charge filter keeps both); the device column is the row’s device (⚠️ 05 v1.0.50 S1: the stray card charge row removed with the card machines)', async () => {
     const row = (over: Partial<TrailRow>): TrailRow => ({ id: 'X', at: NOW, kind: 'service', bill_id: 'B-12', bill: 'T12', amount_minor: 50_500, reason: '', asked: { name: 'Sana', device: 'Counter 1' }, approved: null, ...over });
     data.moneyTrail = async () => ({
       ok: true,
@@ -76,7 +76,6 @@ describe('[05 v1.0.43 DU-23; D-15, D-26] Money trail (frame MoneyTrail)', () => 
         row({ id: 'ON2', on: true }),
         row({ id: 'OFF', on: false, reason: 'billing.sc.reason.service_complaint', approved: { name: 'Imran', device: null } }),
         row({ id: 'ON1', on: true }),
-        row({ id: 'ST', kind: 'stray_card', bill: 'Token 8', amount_minor: 168_000 }),
       ],
     });
     await trail();
@@ -84,7 +83,6 @@ describe('[05 v1.0.43 DU-23; D-15, D-26] Money trail (frame MoneyTrail)', () => 
       ['Service charge on', 'T12', 'Rs 505', '', 'SanaCounter 1', 'no approval needed'],
       ['Service charge off', 'T12', 'Rs 505', 'Service complaint', 'SanaCounter 1', 'Imran'],
       ['Service charge on', 'T12', 'Rs 505', '', 'SanaCounter 1', 'no approval needed'],
-      ['Card charged on a paid bill', 'Token 8', 'Rs 1,680', '', 'SanaCounter 1', 'no approval needed'],
     ]);
     m.click(m.button('Service charge'));
     expect($$('.dk-tbl tbody tr').map((r) => cells(r)[1])).toEqual(['Service charge on', 'Service charge off', 'Service charge on']);
@@ -113,7 +111,14 @@ describe('[05 v1.0.43 DU-23; D-15, D-26] Money trail (frame MoneyTrail)', () => 
 
   it('by person: count and Σ of what each asked for', async () => {
     await trail();
-    expect($$('.dk-side .dk-kv').map((k) => k.textContent)).toEqual(['Sana· 4Rs 2,633', 'Ali· 3Rs 3,304', 'Zain· 1Rs 900', 'Hamza· 1Rs 430']);
+    // ⚠️ 05 v1.0.65 QA10-18 (R10-18): the head is the name and the count; each kind is its own line, never netted
+    expect($$('.dk-side [data-person] > .dk-kv:first-child').map((k) => k.textContent)).toEqual(['Sana· 4', 'Ali· 3', 'Zain· 1', 'Hamza· 1']);
+    expect($$('.dk-side [data-person]').map((p) => [...p.querySelectorAll('[data-person-kind]')].map((k) => k.textContent))).toEqual([
+      ['ReopenRs 1,682', 'DiscountRs 571', 'Drawer openedRs 0', 'Service chargeRs 380'],
+      ['DiscountRs 24', 'Cash differenceRs 550', 'Payment removedRs 2,730'],
+      ['VoidRs 900'],
+      ['Free itemRs 430'],
+    ]);
   });
 });
 
@@ -162,7 +167,8 @@ describe('[05 v1.0.43 DU-23; DB-4, D-22] To verify (frame ToVerify)', () => {
     expect(data.calls).toEqual([]);
   });
 
-  it('[05 v1.0.47 QA-25, F27 F48] confirmed: VerifyPayment not_received with the reason (+ note); To verify reads the hub again — the payment is gone, the counts drop', async () => {
+  // ⚠️ 05 v1.0.50 S5 (supersedes F27's "the payment is gone"): the hub marks the payment — it stays listed as Not received
+  it('[05 v1.0.47 QA-25, F48; 05 v1.0.50 S5, F27] confirmed: VerifyPayment not_received with the reason (+ note); To verify reads the hub again — the payment stays, marked Not received; the waiting counts drop', async () => {
     await verify();
     expect($('.dk-side .dk-kv--b')!.textContent).toBe('3 to verify · Rs 8,420');
     m.click(m.button('Not received', $$('.dk-tbl tbody tr')[1]!));
@@ -173,7 +179,10 @@ describe('[05 v1.0.43 DU-23; DB-4, D-22] To verify (frame ToVerify)', () => {
     await flush(8);
     expect(data.calls).toEqual([{ kind: 'VerifyPayment', payload: { payment_id: 'P-2', outcome: 'not_received', reason_code: 'not_in_account', note: 'no SMS from JazzCash' } }]);
     expect($('[data-not-received]')).toBeNull();
-    expect($$('.dk-tbl tbody tr').map((r) => cells(r)[1])).toEqual(['T7', 'T12', 'T3', '#41', 'LEA 220']);
+    const rows = $$('.dk-tbl tbody tr');
+    expect(rows.map((r) => cells(r)[1])).toEqual(['T7', 'Token 55', 'T12', 'T3', 'Token 41', 'LEA 220']);
+    expect(rows[1]!.textContent).toContain('Not received');
+    expect(rows[1]!.querySelector('button')).toBeNull();
     expect($('.dk-side .dk-kv--b')!.textContent).toBe('2 to verify · Rs 7,150');
   });
 

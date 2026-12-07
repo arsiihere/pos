@@ -4,7 +4,7 @@ import type { HubResult } from '../../../api/hub-admin';
 import type { AuditEntryView, AuditPage, AuditQuery } from '../../audit/api';
 import type { BillingTransport } from '../../billing/api';
 import type { CardSettlementRow, MoneyFlagRow, OpenBillRow, ShiftView, ToVerifyRow, XReportView, ZReportView } from '../../billing/contracts';
-import { liveManager, liveShift, type TrailSource } from './manager-live';
+import { liveManager, liveShift, trailRow, type TrailSource } from './manager-live';
 
 // 05 v1.0.43 DU-20 – DU-24 (PHASE 2): My shift and Manager tools over desk-build's billing api (05 v1.0.41) on a
 // scripted transport — each former FIXTURE default now reads (or sends) the hub's own row: DB-10 notes, DB-4 To verify,
@@ -109,7 +109,8 @@ const openRow = (over: Partial<OpenBillRow>): OpenBillRow => ({
   block_reasons: [],
   ...over,
 });
-const CARD: CardSettlementRow[] = [{ machine_id: 'card', name: 'Card machine', pos_total_minor: 4_820_000, machine_total_minor: null, difference_minor: null, flagged: false }];
+// ⚠️ 05 v1.0.50 S1: one row per card METHOD
+const CARD: CardSettlementRow[] = [{ mode_id: 'card', name: 'Card', pos_total_minor: 4_820_000, typed_total_minor: null, difference_minor: null, flagged: false }];
 const VER: ToVerifyRow = {
   payment_id: 'P-1',
   bill_id: 'B-1',
@@ -135,7 +136,7 @@ describe('[05 v1.0.43 DU-20; 05 v1.0.41 DB-4, DB-9, DB-10, DB-20] My shift on th
     const { t, query } = transport({ '/queries/shift': SHIFT });
     const r = await liveShift({ transport: t }).shift();
     expect(query.mock.calls).toEqual([['/queries/shift']]);
-    expect(r).toEqual({ ok: true, data: { ...SHIFT, bills_count: 132 } });
+    expect(r).toEqual({ ok: true, data: { ...SHIFT, bills_count: 132, not_received_minor: 0 } }); // ⚠️ 05 v1.0.50 S5: absent on an older hub = 0
   });
 
   it('an older shift view without `unverified` reads none; 404 SHIFT_NOT_FOUND passes through', async () => {
@@ -269,6 +270,44 @@ describe('[05 v1.0.43 DU-24; 05 v1.0.41 DB-5, DB-28; GAPS G-5] the day-close che
     ]);
   });
 
+  it('[05 v1.0.62 QA9-11, R9-11] Day 2: the wallet money carried from Day 1 (the X brought_forward) is in the wallet row, each named', async () => {
+    const x = X({ brought_forward: [{ mode_name: 'Easypaisa', staff_id: 'S-ALI', amount_minor: 108_000 }, { mode_name: 'JazzCash', staff_id: 'S-ALI', amount_minor: 50_000 }] } as Partial<ReportDocInput>);
+    const r = await liveManager({ transport: transport(reads({ '/queries/x-report': x })).t, modes }).dayCheck();
+    expect(r.ok && r.data.carried).toEqual([
+      { mode_name: 'Easypaisa', name: 'Ali', amount_minor: 108_000 },
+      { mode_name: 'JazzCash', name: 'Ali', amount_minor: 50_000 },
+    ]);
+    const { checkRows } = await import('../manager/day-check');
+    expect(r.ok && checkRows(r.data).find((row) => row.id === 'verify')).toMatchObject({ state: 'warn', n: 2 });
+  });
+
+
+
+  // ⚠️ 05 v1.0.54 QA5-9 (R5-9): "Void requests ✓ None waiting" while the T12 void waited — the X's `waiting` list
+  it('[05 v1.0.54 QA5-9 R5-9] the X\'s waiting T12 void is a red row before Close is tried; "N to fix" counts every red row', async () => {
+    const x = X({ unverified: { count: 0, amount_minor: 0, entries: [] } });
+    const withWaiting: XReportView = {
+      ...x,
+      waiting: [
+        { alert_id: 'AL-V1', kind: 'void_approval', identifier: 'T12', item: 'Chicken Karahi', requester_name: 'Sana', table_code: 'T12' },
+        { alert_id: 'AL-D1', kind: 'discount', identifier: 'Family 2', item: null, requester_name: 'Ali', table_code: null },
+      ],
+    };
+    const r = await liveManager({ transport: transport(reads({ '/queries/x-report': withWaiting })).t, modes }).dayCheck();
+    // ⚠️ 05 v1.0.57 P6 (R6-8): EVERY waiting request is listed — the void by its item, Family 2's discount by its kind
+    expect(r.ok && r.data.voids).toEqual({
+      count: 2,
+      rows: [
+        { identifier: 'T12', item: 'Chicken Karahi', requester_name: 'Sana' },
+        { identifier: 'Family 2', item: 'Discount', requester_name: 'Ali' },
+      ],
+    });
+    const { checkRows, toFix } = await import('../manager/day-check');
+    const rows = checkRows(r.ok ? r.data : (undefined as never));
+    expect(rows.find((x) => x.id === 'voids')!.state).toBe('bad');
+    expect(toFix(r.ok ? r.data : (undefined as never))).toBe(rows.filter((x) => x.state === 'bad').length);
+  });
+
   it('[05 v1.0.47 QA-13, F42] every invoice not_required (none sent / waiting / refused): fiscal_not_needed', async () => {
     const fiscal = { pending: 0, acked: 0, rejected: 0, not_required: 12 };
     const { t } = transport(reads({ '/queries/x-report': X({ fiscal, unverified: { count: 0, amount_minor: 0, entries: [] } }) }));
@@ -277,6 +316,28 @@ describe('[05 v1.0.43 DU-24; 05 v1.0.41 DB-5, DB-28; GAPS G-5] the day-close che
     expect(r.ok && [r.data.fiscal_pending, r.data.fiscal_not_needed]).toEqual([0, true]);
     const today = await liveManager({ transport: transport({ '/queries/x-report': X({ fiscal }), '/queries/open-bills': { bills: [], as_of_seq: 1 } }).t, modes }).today();
     expect(today.ok && today.data.fiscal).toEqual(fiscal);
+  });
+
+  it('[05 v1.0.62 QA9-20 (R9-20)] Today so far: each shift with its times from the X (two shifts of one person apart)', async () => {
+    const shifts = [
+      { staff_id: 'S-ALI', float_minor: 0, expected_minor: 1, counted_minor: 1, variance_minor: 0, skipped: false, signoff_state: null, opened_at: 1_000, closed_at: 2_000 },
+      { staff_id: 'S-ALI', float_minor: 0, expected_minor: null, counted_minor: null, variance_minor: null, skipped: false, signoff_state: null, opened_at: 3_000, closed_at: null },
+    ];
+    const today = await liveManager({ transport: transport({ '/queries/x-report': X({ shifts }), '/queries/open-bills': { bills: [], as_of_seq: 1 } }).t, modes }).today();
+    expect(today.ok && today.data.shifts.map((s) => [s.opened_at, s.closed_at, s.open])).toEqual([[1_000, 2_000, false], [3_000, null, true]]);
+  });
+
+  it('[05 v1.0.62 QA9-3 (R9-3)] the Money trail\'s sign-off row: the signed difference as its amount, "Extra Rs 62 · Don’t know · the note" as its reason', () => {
+    const row = trailRow({ event_id: 'E9', recorded_at: 1, action: 'shift_variance_signed_off', subject_type: 'shift', subject_id: 'SH1', reason: null, amount_minor: null, detail_json: '{}', actor_staff_id: 'S-SANA', actor_name: 'Sana', approver_staff_id: 'S-IMRAN', approver_name: 'Imran', difference: { variance_minor: 6_200, reason_code: 'unknown', note_text: 'Recounted' } } as never);
+    expect(row && [row.kind, row.amount_minor, row.reason]).toEqual(['diff', 6_200, 'Extra Rs 62 · Don’t know · Recounted']);
+  });
+
+  it('[05 v1.0.68 QA11-4 (R11-4)] an after-close Not received row reads "After close · <reason> · <note>", marked by its manager only', () => {
+    const e = { event_id: 'E10', recorded_at: 2, action: 'payment_not_received', subject_type: 'bill', subject_id: 'B1', reason: 'not_in_account', amount_minor: 41_200, detail_json: '{"payment_id":"P1"}', actor_staff_id: 'S-IMRAN', actor_name: 'Imran', approver_staff_id: null, approver_name: null, note_text: 'No SMS yet' };
+    const late = trailRow({ ...e, after_close: true } as never);
+    expect(late && [late.kind, late.reason, late.approved]).toEqual(['not_received', 'After close · Not in the account · No SMS yet', null]);
+    const open = trailRow({ ...e, after_close: false } as never);
+    expect(open?.reason).toBe('Not in the account · No SMS yet');
   });
 
   it('an X without the DB-4 block: the count from to-verify (unverified)', async () => {
@@ -288,22 +349,22 @@ describe('[05 v1.0.43 DU-24; 05 v1.0.41 DB-5, DB-28; GAPS G-5] the day-close che
 
   it('card-settlement unreadable: the X block stands in; open bills unreadable: no unbilled rows; the X failing fails the check', async () => {
     const fail = { ok: false, error: { kind: 'network' } };
-    const xCard = [{ ...CARD[0]!, machine_total_minor: 4_820_000, difference_minor: 0 }];
-    const a = await liveManager({ transport: transport(reads({ '/queries/x-report': X({ card_settlement: xCard, unverified: { count: 0, amount_minor: 0, entries: [] } }), '/queries/card-settlement': fail, '/queries/open-bills': fail })).t, modes }).dayCheck();
+    const xCard = [{ ...CARD[0]!, typed_total_minor: 4_820_000, difference_minor: 0 }];
+    const a = await liveManager({ transport: transport(reads({ '/queries/x-report': X({ card_methods: xCard, unverified: { count: 0, amount_minor: 0, entries: [] } }), '/queries/card-settlement': fail, '/queries/open-bills': fail })).t, modes }).dayCheck();
     expect(a.ok && [a.data.card, a.data.unbilled]).toEqual([xCard, []]);
     const b = await liveManager({ transport: transport(reads({ '/queries/x-report': fail })).t, modes }).dayCheck();
     expect(b).toEqual(fail);
   });
 
-  it('[DB-5 / DB-28] RecordCardSettlement with its note; the 400 { field: note } passes through', async () => {
+  it('[05 v1.0.50 S1; DB-28] RecordCardSettlement per card method with its note; the 400 { field: note } passes through', async () => {
     const refused = { ok: false as const, error: { kind: 'api' as const, status: 400, code: 'VALIDATION_FAILED', details: { field: 'note' } } };
     const { t, command } = transport({}, { RecordCardSettlement: refused });
     const m = liveManager({ transport: t, modes });
-    expect(await m.recordCardSettlement({ machine_id: 'card', machine_total_minor: 4_760_000 })).toEqual(refused);
-    await m.recordCardSettlement({ machine_id: 'card', machine_total_minor: 4_760_000, note: 'tip on card' });
+    expect(await m.recordCardSettlement({ mode_id: 'card', typed_total_minor: 4_760_000 })).toEqual(refused);
+    await m.recordCardSettlement({ mode_id: 'card', typed_total_minor: 4_760_000, note: 'tip on card' });
     expect(command.mock.calls.map((c) => [c[0], c[1]])).toEqual([
-      ['RecordCardSettlement', { machine_id: 'card', machine_total_minor: 4_760_000 }],
-      ['RecordCardSettlement', { machine_id: 'card', machine_total_minor: 4_760_000, note: 'tip on card' }],
+      ['RecordCardSettlement', { mode_id: 'card', typed_total_minor: 4_760_000 }],
+      ['RecordCardSettlement', { mode_id: 'card', typed_total_minor: 4_760_000, note: 'tip on card' }],
     ]);
   });
 });
@@ -374,6 +435,34 @@ describe('[05 v1.0.43 DU-23; GAPS G-4] Money trail from the 04 audit log', () =>
         { id: 'E5', at: NOW - 120_000, kind: 'reopen', bill_id: 'B-T7', bill: 'T7', amount_minor: 57_100, reason: 'customer_left', asked: { name: 'Sana', device: null }, approved: null },
       ],
     });
+  });
+
+  it('[05 v1.0.62 QA9-11, R9-11] "today" is the business day: the trail reads from the X\'s day_opened_at (Day 2 never lists Day 1)', async () => {
+    const { trail, log } = source([{ entries: [], next_cursor: null }]);
+    const opened = NOW - 3_600_000;
+    await liveManager({ transport: transport({ '/queries/x-report': { ...X({}), day_opened_at: opened } }).t, modes, trail }).moneyTrail();
+    expect(log.mock.calls.map((c) => c[0].from)).toEqual([opened]);
+  });
+
+  it('[05 v1.0.50 QD-13, R3-21] an advance row names its recipient (detail advance_staff_id → the audit staff list, one read)', async () => {
+    const { trail } = source([{ entries: [entry({ event_id: 'E4', action: 'petty_cash', subject_type: 'shift', subject_id: 'SH1', table_code: null, table_name: null, reason: null, amount_minor: 200_000, detail_json: '{"kind":"advance","advance_staff_id":"S-ARS"}' })], next_cursor: null }]);
+    const staff = vi.fn(async () => ok([{ staff_id: 'S-ARS', display_name: 'Arsalan', in_directory: true }]));
+    const r = await liveManager({ transport: transport({}).t, modes, trail: { ...trail, staff } }).moneyTrail();
+    expect(r.ok && r.data.map((x) => [x.kind, x.to])).toEqual([['advance', 'Arsalan']]);
+    expect(staff).toHaveBeenCalledTimes(1);
+  });
+
+  // ⚠️ 05 v1.0.54 QA5-16 (R5-16, R5-36): QA's Money trail had neither cash drop (Rs 16,791, Rs 20,000) nor the T14 return
+  it('[05 v1.0.54 QA5-16 R5-16 R5-36] a cash drop is its own trail row ("drop", its amount); a return is a row', async () => {
+    const rows = [
+      entry({ event_id: 'D1', action: 'petty_cash', amount_minor: 1_679_100, detail_json: JSON.stringify({ kind: 'drop' }) }),
+      entry({ event_id: 'R1', action: 'bill_items_returned', reason: 'cold', amount_minor: 54_800 }),
+      entry({ event_id: 'O1', action: 'petty_cash', amount_minor: 50_000, detail_json: JSON.stringify({ kind: 'out' }) }),
+    ];
+    const { trail } = source([{ entries: rows, next_cursor: null }]);
+    const r = await liveManager({ transport: transport({}).t, modes, trail }).moneyTrail();
+    expect(r.ok && r.data.map((x) => [x.id, x.kind, x.amount_minor])).toEqual(expect.arrayContaining([['D1', 'drop', 1_679_100], ['R1', 'return', 54_800]]));
+    expect(r.ok && r.data.some((x) => x.id === 'O1')).toBe(false);
   });
 
   it('05 v1.0.46 DU-43 (R2-1): the hub’s reason codes are i18n label keys (desk key, else the shared billing / audit label), never the raw code', async () => {
@@ -483,6 +572,12 @@ describe('[05 v1.0.43 DU-21, DU-22] Today so far and Closed days on the hub', ()
     });
   });
 
+  it('[05 v1.0.50 QD-13, R3-25] Closed days: "Closed by Imran" when the Z row names its closer (QA: "Closed by —")', async () => {
+    const z: ZReportView & { closed_by_name: string | null } = { business_date: '2026-11-30', z_no: 1, report: report({ kind: 'z', z_no: 1 }), staff_names: {}, print: null, closed_by_name: 'Imran' };
+    const r = await liveManager({ transport: transport({ '/queries/z-reports': { data: { reports: [z] }, next_cursor: null } }).t, modes }).closedDays(null);
+    expect(r.ok && r.data.rows[0]!.closed_by).toBe('Imran');
+  });
+
   it('[05 v1.0.47 QA-1, F8] the cash line is in − out (the X’s in is already net of change): Token 7 1,462 paid with 2,000 given → cash +1,462 (never +924); Σ lines = the total', async () => {
     const before = X({ net_after_credits_minor: 1_000_000, payments_by_mode: [{ mode_name: 'Cash', in_minor: 800_000, out_minor: 0, change_minor: 100_000 }, { mode_name: 'Card', in_minor: 200_000, out_minor: 0, change_minor: 0 }] });
     const after = X({ net_after_credits_minor: 1_146_200, payments_by_mode: [{ mode_name: 'Cash', in_minor: 946_200, out_minor: 0, change_minor: 153_800 }, { mode_name: 'Card', in_minor: 200_000, out_minor: 0, change_minor: 0 }] });
@@ -511,20 +606,22 @@ describe('[05 v1.0.43 DU-21, DU-22] Today so far and Closed days on the hub', ()
   });
 });
 
-describe('[05 v1.0.48 QB-6, QB-7, QB-11] Today so far reads the hub’s own figures', () => {
-  it('[QB-6, R2-6] #8 (Rs 1,680) then #7 (Rs 1,323) Not received: Bills paid 20 → 19 → 18 and the average as the hub gives them on every read (nothing kept from an older read)', async () => {
+describe('[05 v1.0.48 QB-7, QB-11; 05 v1.0.50 S5] Today so far reads the hub’s own figures', () => {
+  // ⚠️ 05 v1.0.50 S5 supersedes QB-6 / R2-6 here: a Not received bill stays paid (the hub's count and average keep it);
+  // the X's own not_received line is the day report's "Wallet not received"
+  it('[05 v1.0.50 S5, R2-6] #8 (Rs 1,680) then #7 (Rs 1,323) Not received: Bills paid and the average stay as the hub gives them; Wallet not received 1 → 2 from the X on every read (nothing kept from an older read)', async () => {
     const reads: Record<string, unknown> = { '/queries/x-report': X({ bills: { count: 20, average_minor: 249_205 } }), '/queries/open-bills': { bills: [], as_of_seq: 1 } };
     const mgr = liveManager({ transport: transport(reads).t, modes });
-    const bills = async () => {
+    const today = async () => {
       const r = await mgr.today();
       if (!r.ok) throw new Error('read');
-      return [r.data.bills, r.data.average_minor];
+      return [r.data.bills, r.data.average_minor, r.data.not_received];
     };
-    expect(await bills()).toEqual([20, 249_200]);
-    reads['/queries/x-report'] = X({ bills: { count: 19, average_minor: 253_484 } });
-    expect(await bills()).toEqual([19, 253_500]);
-    reads['/queries/x-report'] = X({ bills: { count: 18, average_minor: 260_208 } });
-    expect(await bills()).toEqual([18, 260_200]);
+    expect(await today()).toEqual([20, 249_200, { count: 0, value_minor: 0 }]);
+    reads['/queries/x-report'] = X({ bills: { count: 20, average_minor: 249_205 }, not_received: { count: 1, amount_minor: 168_000 } });
+    expect(await today()).toEqual([20, 249_200, { count: 1, value_minor: 168_000 }]);
+    reads['/queries/x-report'] = X({ bills: { count: 20, average_minor: 249_205 }, not_received: { count: 2, amount_minor: 300_300 } });
+    expect(await today()).toEqual([20, 249_200, { count: 2, value_minor: 300_300 }]);
   });
 
   it('[QB-11, R2-17] the average bill is whole rupees: Rs 1,739.71 → Rs 1,740', async () => {
@@ -608,52 +705,53 @@ describe('[05 v1.0.48 QB-10, R2-13 R2-20] Money trail: one row per service-charg
     expect(rows.map((x) => [x.bill, x.asked, x.approved])).toEqual([['Family 2', { name: 'Sana', device: 'Counter 1' }, { name: 'Imran', device: null }]]);
   });
 
-  it('[QB-1, R2-Q1] a card charged on a paid bill (stray_card_charge) is a trail row of its own kind, asked for with the money actions', async () => {
-    const log = vi.fn<(q: AuditQuery, cursor: string | null, limit?: number) => Promise<HubResult<AuditPage>>>(async () =>
-      ok({ entries: [entry({ event_id: 'ST', action: 'stray_card_charge', amount_minor: 168_000, bill_identifier: 'Token 8', detail_json: '{"card_machine_id":"M1"}' })], next_cursor: null }),
-    );
+  // ⚠️ 05 v1.0.50 S1 (replaces QB-1's stray_card trail row and QC-3's card_release row): neither action exists any more
+  it('[05 v1.0.50 S1] the Money trail asks for no stray_card_charge and no card_machine_released (card machines removed)', async () => {
+    const log = vi.fn<(q: AuditQuery, cursor: string | null, limit?: number) => Promise<HubResult<AuditPage>>>(async () => ok({ entries: [], next_cursor: null }));
     const trail: TrailSource = { log, allowed: () => true, now: () => NOW, utcOffsetMs: () => PKT };
-    const r = await liveManager({ transport: transport({}).t, modes, trail }).moneyTrail();
-    expect(log.mock.calls[0]![0].actions).toContain('stray_card_charge');
-    expect(r.ok && r.data.map((x) => [x.id, x.kind, x.bill, x.amount_minor])).toEqual([['ST', 'stray_card', 'Token 8', 168_000]]);
-  });
-
-  it('[05 v1.0.49 QC-3] a card machine released from Manager tools (card_machine_released) is a trail row naming who released it, on which device', async () => {
-    const log = vi.fn<(q: AuditQuery, cursor: string | null, limit?: number) => Promise<HubResult<AuditPage>>>(async () =>
-      ok({ entries: [entry({ event_id: 'RL', action: 'card_machine_released', actor_name: 'Imran', device_name: 'Manager tools kiosk', bill_identifier: 'T7', amount_minor: null, detail_json: '{"card_machine_id":"m-c2"}' })], next_cursor: null }),
-    );
-    const trail: TrailSource = { log, allowed: () => true, now: () => NOW, utcOffsetMs: () => PKT };
-    const r = await liveManager({ transport: transport({}).t, modes, trail }).moneyTrail();
-    expect(log.mock.calls[0]![0].actions).toContain('card_machine_released');
-    expect(r.ok && r.data.map((x) => [x.id, x.kind, x.bill, x.asked])).toEqual([['RL', 'card_release', 'T7', { name: 'Imran', device: 'Manager tools kiosk' }]]);
+    await liveManager({ transport: transport({}).t, modes, trail }).moneyTrail();
+    expect(log.mock.calls[0]![0].actions).not.toContain('stray_card_charge');
+    expect(log.mock.calls[0]![0].actions).not.toContain('card_machine_released');
   });
 });
 
-describe('[05 v1.0.49 QC-3] Card machines: each active machine with the bill it holds (open-bills locks)', () => {
-  it('two reads (payment-modes, open-bills); a lock maps to its machine by card_machine_id; release = CancelCardPayment { bill_ref }', async () => {
-    const lock = { device_id: 'D2', device_name: 'Counter 2', by_staff_name: 'Ali', since: 5_000, card_machine_id: 'm-c2' } as OpenBillRow['card_on_machine'];
-    const { t, query, command } = transport({
-      '/queries/payment-modes': { modes: [], card_machines: [{ machine_id: 'm-c1', name: 'Counter 1 machine' }, { machine_id: 'm-c2', name: 'Counter 2 machine' }] },
-      '/queries/open-bills': { bills: [openRow({ bill_id: 'B-T7', identifier: 'T7', card_on_machine: lock }), openRow({ bill_id: 'B-T3', identifier: 'T3', card_on_machine: null })], as_of_seq: 1 },
-    });
-    const m = liveManager({ transport: t, modes });
-    const r = await m.cardMachines!();
-    expect(query).toHaveBeenCalledTimes(2);
-    expect(r.ok && r.data).toEqual([
-      { machine_id: 'm-c1', name: 'Counter 1 machine', held: null },
-      { machine_id: 'm-c2', name: 'Counter 2 machine', held: { bill_ref: { bill_id: 'B-T7' }, identifier: 'T7', device_name: 'Counter 2', by_staff_name: 'Ali', since: 5_000 } },
-    ]);
-    await m.releaseCardMachine!({ bill_id: 'B-T7' });
-    expect(command.mock.calls.map((c) => [c[0], c[1]])).toEqual([['CancelCardPayment', { bill_ref: { bill_id: 'B-T7' } }]]);
+// ⚠️ 05 v1.0.50 S1: QC-3's "Card machines: each active machine with the bill it holds" (cardMachines / Release) is removed.
+describe('[05 v1.0.50 S1] Manager tools has no card-machine reads', () => {
+  it('[05 v1.0.50 S1] liveManager offers no cardMachines and no releaseCardMachine', () => {
+    const m = liveManager({ transport: transport({}).t, modes }) as unknown as Record<string, unknown>;
+    expect(m['cardMachines']).toBeUndefined();
+    expect(m['releaseCardMachine']).toBeUndefined();
   });
+});
 
-  it('one machine and a lock without its machine id (an older hub): the lock is that machine’s', async () => {
-    const lock = { device_id: 'D2', device_name: 'Counter 2', by_staff_name: null, since: 5_000 } as OpenBillRow['card_on_machine'];
-    const { t } = transport({
-      '/queries/payment-modes': { modes: [], card_machines: [{ machine_id: 'card', name: 'Card machine' }] },
-      '/queries/open-bills': { bills: [openRow({ seating_id: 'S7', identifier: 'T7', card_on_machine: lock })], as_of_seq: 1 },
+// ⚠️ 05 v1.0.50 QD-4 (R3-9, F10): QA's figures — card 13,973, wallets 9,518 (Rs 2,400 of it still to verify)
+describe('[05 v1.0.50 QD-4, R3-9 F10] Today so far: "Card" = card methods only; wallets their own line, unverified marked', () => {
+  it('[05 v1.0.50 QD-4, R3-9] card 13,973 (never 23,491 with the wallets); Easypaisa 9,518 its own line with "Rs 2,400 to verify (1)"', async () => {
+    const x = X({
+      payments_by_mode: [
+        { mode_name: 'Cash', in_minor: 800_000, out_minor: 0, change_minor: 0 },
+        { mode_name: 'Card', in_minor: 1_397_300, out_minor: 0, change_minor: 0 },
+        { mode_name: 'Easypaisa', in_minor: 951_800, out_minor: 0, change_minor: 0 },
+      ],
+      unverified: { count: 1, amount_minor: 240_000, entries: [{ payment_id: 'P9', mode_name: 'Easypaisa', amount_minor: 240_000, taken_by_staff_id: 'S-ALI', state: 'unverified' }] },
     });
-    const r = await liveManager({ transport: t, modes }).cardMachines!();
-    expect(r.ok && r.data[0]!.held?.bill_ref).toEqual({ seating_id: 'S7' });
+    const withWallet = () => [...modes(), { name: 'Easypaisa', kind: 'static_qr' }];
+    const r = await liveManager({ transport: transport({ '/queries/x-report': x, '/queries/open-bills': { bills: [], as_of_seq: 1 } }).t, modes: withWallet }).today();
+    if (!r.ok) throw new Error('read');
+    expect(r.data.card_minor).toBe(1_397_300);
+    expect(r.data.by_mode.map((m) => [m.mode_name, m.kind, m.net_minor, m.to_verify ?? null])).toEqual([
+      ['Cash', 'cash', 800_000, null],
+      ['Card', 'card', 1_397_300, null],
+      ['Easypaisa', 'wallet', 951_800, { count: 1, amount_minor: 240_000 }],
+    ]);
+  });
+});
+
+describe('[05 v1.0.68 QA11 NIT] a request card never says its reason twice', () => {
+  it('"Return · Token 7 · give back Rs 300 · Cold" titles the card "Return · Token 7 · give back Rs 300" (the Reason row says Cold)', async () => {
+    const { withoutReason } = await import('./devices-live');
+    expect(withoutReason('Return · Token 7 · give back Rs 300 · Cold', 'Cold')).toBe('Return · Token 7 · give back Rs 300');
+    expect(withoutReason('Return · Token 7 · give back Rs 300', 'Cold')).toBe('Return · Token 7 · give back Rs 300');
+    expect(withoutReason('Remove service charge', null)).toBe('Remove service charge');
   });
 });

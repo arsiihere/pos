@@ -3,6 +3,7 @@ import type { BranchConfig } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { BILL_IDENTIFIER_JSON, billIdentifierOf, tableNamesOf } from '../billing/bill-identifier.js';
+import { hubBilling } from '../billing/defaults.js';
 import { defineQuery, queryRegistry, type QueryCtx } from '../queries/registry.js';
 
 // 04 §6.5 `GET /queries/audit-log` and §6.5b `GET /queries/audit-staff` over the `audit` projection (a2) and
@@ -81,6 +82,15 @@ const RAISED_DEVICES = `SELECT x.alert_id, x.device_id, (SELECT d.device_name FR
  WHERE x.device_id IS NOT NULL`;
 
 /** ⚠️ 05 v1.0.47 QA-12: the identifier facts of the page's bill subjects (1 statement, by primary key). */
+/** ⚠️ 05 v1.0.61 QA8-3 (R8-3): the notes of the page's explained differences (hub-only bill_texts, H3-5), 1 statement */
+// ⚠️ 05 v1.0.62 QA9-3 (R9-3): a signed-off difference's facts — the shift's difference and its latest explanation (the
+// reason code and the note's id, from the explained row of the same shift; index audit_entries_action)
+const SIGNOFF_DIFFS = `SELECT j.value AS shift_id, s.variance_minor, s.counted_at, x.reason AS reason_code, json_extract(x.detail_json, '$.note_id') AS note_id
+  FROM json_each(@ids) j JOIN shifts s ON s.shift_id = j.value
+  LEFT JOIN audit_entries x ON x.seq = (SELECT MAX(a.seq) FROM audit_entries a WHERE a.action = 'shift_difference_explained' AND a.subject_type = 'shift' AND a.subject_id = j.value)`;
+// ⚠️ 05 v1.0.68 QA11-4 (R11-4): a Not received mark's payment shift close time (After close = marked after it)
+const PAYMENT_SHIFT_CLOSED = `SELECT j.value AS payment_id, s.closed_at FROM json_each(@ids) j JOIN bill_payments bp ON bp.payment_id = j.value JOIN shifts s ON s.shift_id = bp.shift_id WHERE s.closed_at IS NOT NULL`;
+const NOTE_TEXTS = `SELECT t.subject_id AS note_id, t.text FROM json_each(@ids) j JOIN bill_texts t ON t.subject_id = j.value AND t.field = 'note'`;
 const BILL_FACTS = `SELECT j.value AS bill_id, ${BILL_IDENTIFIER_JSON('j.value')} AS facts FROM json_each(@ids) j`;
 // The upper end is the row-value cursor; with no cursor it is (to, 0), which equals recorded_at < to because event seq starts at 1.
 const RANGE = `e.recorded_at >= @from AND (e.recorded_at, e.seq) < (@r, @s)`;
@@ -155,12 +165,23 @@ interface Row {
   device_name: string | null;
 }
 
-/** ⚠️ 05 v1.0.48 QB-10: the 05 money acts (bill and shift subjects); 04's void / comp rows keep the event's device. */
+/** ⚠️ 05 v1.0.48 QB-10: the 05 money acts (bill and shift subjects). */
 const REQUESTED_SUBJECTS: ReadonlySet<string> = new Set(['bill', 'shift']);
+/**
+ * ⚠️ 05 v1.0.50 QD-12 (F17 / R2-13 regression; was "04's void / comp rows keep the event's device"): 04's approved
+ * money acts on an order — a void, a comp, a void's move to stock — show the requesting device too. The answer row
+ * itself (`void_answered`, …) keeps the answering device.
+ */
+const REQUESTED_ORDER_ACTIONS: ReadonlySet<string> = new Set(['item_voided', 'line_comped', 'item_moved_to_stock']);
+
+function isRequestedAct(row: Pick<Row, 'approver_staff_id' | 'subject_type' | 'action'>): boolean {
+  if (row.approver_staff_id === null) return false;
+  return REQUESTED_SUBJECTS.has(row.subject_type) || (row.subject_type === 'order' && REQUESTED_ORDER_ACTIONS.has(row.action));
+}
 
 /** ⚠️ 05 v1.0.48 QB-10: an approved act's row shows the device the request was raised on (else the row's own). */
 function requestingDevice(row: Row, raisedOn: ReadonlyMap<string, { device_id: string; device_name: string | null }>): Partial<Pick<Row, 'device_id' | 'device_name'>> {
-  if (row.approver_staff_id === null || !REQUESTED_SUBJECTS.has(row.subject_type)) return {};
+  if (!isRequestedAct(row)) return {};
   const alert_id = (JSON.parse(row.detail_json) as { alert_id?: unknown }).alert_id;
   const raised = typeof alert_id === 'string' ? raisedOn.get(alert_id) : undefined;
   return raised === undefined ? {} : { device_id: raised.device_id, device_name: raised.device_name };
@@ -201,7 +222,7 @@ function auditLog(ctx: QueryCtx, q: AuditLogQuery): { data: unknown; meta: unkno
       : new Map((ctx.db.prepare(BILL_FACTS).all({ ids: JSON.stringify(billIds) }) as Array<{ bill_id: string; facts: string | null }>).map((r) => [r.bill_id, r.facts]));
   // ⚠️ 05 v1.0.48 QB-10 (R2-13): the approved acts' requesting device, one statement when the page has one
   const approvedRows = page.flatMap((row) => {
-    if (row.approver_staff_id === null || !REQUESTED_SUBJECTS.has(row.subject_type)) return [];
+    if (!isRequestedAct(row)) return [];
     const alert_id = (JSON.parse(row.detail_json) as { alert_id?: unknown }).alert_id;
     return typeof alert_id === 'string' ? [{ a: alert_id, t: row.subject_type, s: row.subject_id }] : [];
   });
@@ -210,6 +231,52 @@ function auditLog(ctx: QueryCtx, q: AuditLogQuery): { data: unknown; meta: unkno
       ? new Map<string, { device_id: string; device_name: string | null }>()
       : new Map((ctx.db.prepare(RAISED_DEVICES).all({ rows: JSON.stringify(approvedRows) }) as Array<{ alert_id: string; device_id: string; device_name: string | null }>).map((r) => [r.alert_id, r]));
   const nameOf = tableNamesOf(ctx.branchConfig);
+  // ⚠️ 05 v1.0.50 QD-13 (R3-29): a payment row names its method — the mode's name from the branch config in memory
+  // (0 statements; a mode no longer configured shows its id)
+  const modeNames = new Map((ctx.branchConfig === null ? [] : hubBilling(ctx.branchConfig).settings.payment_modes).map((m) => [m.mode_id, m.name] as const));
+  const modeOf = (row: Row): string | null => {
+    if (row.subject_type !== 'bill') return null;
+    const mode_id = (JSON.parse(row.detail_json) as { mode_id?: unknown }).mode_id;
+    return typeof mode_id === 'string' ? (modeNames.get(mode_id) ?? mode_id) : null;
+  };
+  // ⚠️ 05 v1.0.50 QD-13 (R3-21): a petty advance row names its recipient (the directory in memory, 0 statements)
+  const advanceOf = (row: Row): string | null => {
+    if (row.action !== 'petty_cash') return null;
+    const id = (JSON.parse(row.detail_json) as { advance_staff_id?: unknown }).advance_staff_id;
+    return typeof id === 'string' ? (ctx.directory.get(id)?.display_name ?? null) : null;
+  };
+  // ⚠️ 05 v1.0.61 QA8-3 (R8-3): "Difference explained · Don't know · <note>" — the typed note of an explained
+  // difference, one statement when the page has one (was lost: the row said only "unknown")
+  const noteIdOf = (row: Row): string | null => {
+    // ⚠️ 05 v1.0.68 QA11-4 (R11-4): + a Not received mark's typed note
+    if (row.action !== 'shift_difference_explained' && row.action !== 'payment_not_received') return null;
+    const id = (JSON.parse(row.detail_json) as { note_id?: unknown }).note_id;
+    return typeof id === 'string' ? id : null;
+  };
+  // ⚠️ 05 v1.0.62 QA9-3 (R9-3): the sign-off rows' differences, one statement when the page has one
+  const signedShifts = [...new Set(page.filter((row) => row.action === 'shift_variance_signed_off').map((row) => row.subject_id))];
+  const diffs =
+    signedShifts.length === 0
+      ? new Map<string, { variance_minor: number | null; counted_at: number | null; reason_code: string | null; note_id: string | null }>()
+      : new Map((ctx.db.prepare(SIGNOFF_DIFFS).all({ ids: JSON.stringify(signedShifts) }) as Array<{ shift_id: string; variance_minor: number | null; counted_at: number | null; reason_code: string | null; note_id: string | null }>).map((r) => [r.shift_id, r]));
+  const noteIds = [...page.map(noteIdOf), ...[...diffs.values()].map((d) => d.note_id)].filter((x): x is string => x !== null);
+  const noteTexts =
+    noteIds.length === 0 ? new Map<string, string>() : new Map((ctx.db.prepare(NOTE_TEXTS).all({ ids: JSON.stringify(noteIds) }) as Array<{ note_id: string; text: string }>).map((r) => [r.note_id, r.text]));
+  // ⚠️ 05 v1.0.68 QA11-4 (R11-4): a Not received mark made after its payment's shift closed is an "After close" row —
+  // one statement when the page has one
+  const nrPayments = page.flatMap((row) => {
+    if (row.action !== 'payment_not_received') return [];
+    const id = (JSON.parse(row.detail_json) as { payment_id?: unknown }).payment_id;
+    return typeof id === 'string' ? [id] : [];
+  });
+  const shiftClosed =
+    nrPayments.length === 0 ? new Map<string, number>() : new Map((ctx.db.prepare(PAYMENT_SHIFT_CLOSED).all({ ids: JSON.stringify([...new Set(nrPayments)]) }) as Array<{ payment_id: string; closed_at: number }>).map((r) => [r.payment_id, r.closed_at]));
+  const afterCloseOf = (row: Row): boolean | null => {
+    if (row.action !== 'payment_not_received') return null;
+    const id = (JSON.parse(row.detail_json) as { payment_id?: unknown }).payment_id;
+    const closed = typeof id === 'string' ? shiftClosed.get(id) : undefined;
+    return closed !== undefined && row.recorded_at > closed;
+  };
   const today = ctx.state.business_day?.business_date ?? null;
   // §6.5 AuditEntryView: the row as stored (detail_json included) plus actor_name, approver_name, table_name;
   // ⚠️ 05 v1.0.47 QA-12: + device_name, bill_identifier
@@ -218,6 +285,16 @@ function auditLog(ctx: QueryCtx, q: AuditLogQuery): { data: unknown; meta: unkno
     ...requestingDevice(row, raisedOn),
     table_name: tableName(ctx.branchConfig, row),
     bill_identifier: row.subject_type === 'bill' ? billIdentifierOf(facts.get(row.subject_id) ?? null, nameOf, today) : null,
+    payment_mode_name: modeOf(row), // ⚠️ 05 v1.0.50 QD-13 (R3-29): additive
+    advance_staff_name: advanceOf(row), // ⚠️ 05 v1.0.50 QD-13 (R3-21): additive
+    note_text: ((id) => (id === null ? null : (noteTexts.get(id) ?? null)))(noteIdOf(row)), // ⚠️ 05 v1.0.61 QA8-3: additive
+    after_close: afterCloseOf(row), // ⚠️ 05 v1.0.68 QA11-4 (R11-4): additive; null on every other row
+    // ⚠️ 05 v1.0.62 QA9-3 (R9-3): a sign-off names the difference it signed (Extra / Short by the sign, the reason, the
+    // note); null on every other row (additive). ⚠️ 05 v1.0.65 QA10-18 (R10-18): + `counted_at`, the count's time (the
+    // difference is stamped when it was counted, never at the approval)
+    difference: ((d) => (d === undefined ? null : { variance_minor: d.variance_minor, counted_at: d.counted_at, reason_code: d.reason_code, note_text: d.note_id === null ? null : (noteTexts.get(d.note_id) ?? null) }))(
+      row.action === 'shift_variance_signed_off' ? diffs.get(row.subject_id) : undefined,
+    ),
   }));
   const last = page[page.length - 1];
   return { data: { entries }, meta: { next_cursor: more && last !== undefined ? encodeCursor(last) : null } };

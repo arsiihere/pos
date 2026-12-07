@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { RequestView } from '../../alerts/RequestsToAnswer';
 import { alertText, reasonText } from '../../alerts/labels';
 import { activeModes } from '../../billing/BillScreen';
 import type { BillingTransport } from '../../billing/api';
-import { BILL_LIST_FRAMES } from '../../billing/frames';
+import { BILL_LIST_FRAMES, SHIFT_FRAMES } from '../../billing/frames';
 import { useShell } from '../../staff/shell/hooks';
 import { dt } from '../i18n';
 import { liveManager } from '../data/manager-live';
@@ -35,8 +35,6 @@ export interface ManagerRouteProps {
   /** ⚠️ 05 v1.0.47 QA-28 (F25): this device is shared (05a access `everyone`); else the requests open at `answerPath` */
   shared?: boolean;
   answerPath?: string;
-  /** ⚠️ 05 v1.0.49 QC-3: the person may release a card machine (close-shift-for-others) */
-  release?: boolean;
   /** day close */
   exits?: DayCloseExits;
 }
@@ -51,6 +49,8 @@ function requestOf(v: RequestView): ManagerRequest {
     who: v.card?.requester_name ?? v.lock.requester_name ?? null,
     at: v.raised_at,
     amount_minor: v.card?.details?.amount ?? null,
+    kind: v.kind,
+    card_key: v.card?.kind_label_key ?? null,
   };
 }
 
@@ -63,7 +63,13 @@ export function ManagerRoute(p: ManagerRouteProps) {
         transport: shell.api as unknown as BillingTransport,
         modes: () => activeModes(shell.config.snapshot()).map((m) => ({ name: m.name, kind: m.kind })),
         // G-4: the 04 audit log; without view-audit-log the trail stays empty (never a made-up row)
-        trail: { log: (q, c, l) => shell.api.auditLog(q, c, l), allowed: () => shell.permissions.allowed('view-audit-log'), now: () => shell.clock.nowMs(), utcOffsetMs: () => shell.clock.utcOffsetMs },
+        trail: {
+          log: (q, c, l) => shell.api.auditLog(q, c, l),
+          allowed: () => shell.permissions.allowed('view-audit-log'),
+          now: () => shell.clock.nowMs(),
+          utcOffsetMs: () => shell.clock.utcOffsetMs,
+          staff: () => shell.api.auditStaff(), // ⚠️ 05 v1.0.50 R3-21: an advance's recipient
+        },
       }),
     [shell.api, shell.config, shell.permissions, shell.clock],
   );
@@ -73,6 +79,8 @@ export function ManagerRoute(p: ManagerRouteProps) {
 
   // SH-3: "Manager tools · Day {d} · open"
   const [day, setDay] = useState<string | null>(null);
+  // ⚠️ 05 v1.0.50 QD-13 (R3-25): the day closed on this screen — the header no longer says "open"
+  const [closedHere, setClosedHere] = useState(false);
   useEffect(() => {
     let live = true;
     void data.today().then((r) => live && r.ok && setDay(dayLabel(r.data.business_date)));
@@ -81,9 +89,9 @@ export function ManagerRoute(p: ManagerRouteProps) {
   useEffect(() => {
     const slot = shell.contextSlot;
     if (slot === undefined) return;
-    slot.set({ label: dt('shell.ctx.manager'), token: null, name: null, sub: day === null || p.dayOpen === 'closed' ? '' : dt('shell.ctx.manager_sub', { d: day }), screen: 'manager' });
+    slot.set({ label: dt('shell.ctx.manager'), token: null, name: null, sub: day === null || p.dayOpen === 'closed' || closedHere ? '' : dt('shell.ctx.manager_sub', { d: day }), screen: 'manager' });
     return () => slot.set(null);
-  }, [shell.contextSlot, day, p.dayOpen]);
+  }, [shell.contextSlot, day, p.dayOpen, closedHere]);
 
   // ⚠️ 05 v1.0.47 QA-29 (F12): the screens read the hub again on the live bill frames (a payment, a removal, a To
   // verify answer) and on reconnect, as the Cash desk does
@@ -91,25 +99,41 @@ export function ManagerRoute(p: ManagerRouteProps) {
   const live = useCallback(
     (onChange: () => void) =>
       liveBus.subscribe((msg) => {
-        if (msg.kind === 'reconnect' || (msg.kind === 'event' && BILL_LIST_FRAMES.has(msg.event.event_type))) onChange();
+        // ⚠️ 05 v1.0.50 QD-12 (F39, R3-14): the shift frames too — a shift closed or opened elsewhere moves the day close
+        if (msg.kind === 'reconnect' || (msg.kind === 'event' && (BILL_LIST_FRAMES.has(msg.event.event_type) || SHIFT_FRAMES.has(msg.event.event_type)))) onChange();
       }),
     [liveBus],
   );
   const common = { data, online, now, utcOffsetMs: offset, onNavigate: p.onNavigate, toast, live };
+  // ⚠️ 05 v1.0.65 QA10-6 (R10-6): a screen read while no day was open reads again once the day starts (Start day on this
+  // phone or elsewhere) — never "Bills didn't load" until a manual reload
+  const dayKey = p.dayOpen ?? 'unknown';
+  // ⚠️ 05 v1.0.70 QA12-16: a day STARTED (closed → open, here or elsewhere) leaves the "Day closed · printing" screen —
+  // the day close is mounted afresh for the new day (never keyed on every change: the close itself turns the day closed)
+  const starts = useDayStarts(dayKey, () => setClosedHere(false));
   switch (p.screen) {
     case 'today':
-      return <TodaySoFar {...common} />;
+      return <TodaySoFar key={dayKey} {...common} />;
     case 'days':
-      return <ClosedDays {...common} />;
+      return <ClosedDays key={dayKey} {...common} />;
     case 'trail':
-      return <MoneyTrail {...common} />;
+      return <MoneyTrail key={dayKey} {...common} />;
     case 'verify':
-      return <ToVerify {...common} />;
+      return <ToVerify key={dayKey} {...common} />;
     case 'day-close':
-      return <DayClose {...common} meName={shell.me?.name ?? null} exits={p.exits ?? { closeShift: false, ownShift: false, bill: false, requests: false, reports: false }} />;
+      return (
+        <DayClose
+          key={`dc${starts}`}
+          {...common}
+          meName={shell.me?.name ?? null}
+          exits={p.exits ?? { closeShift: false, ownShift: false, bill: false, requests: false, reports: false }}
+          onClosed={() => setClosedHere(true)}
+        />
+      );
     default:
       return (
         <ManagerHome
+          key={dayKey}
           {...common}
           requests={(p.requests ?? []).filter((v) => v.state === 'open' && v.can_answer).map(requestOf)}
           can={p.can ?? { today: false, trail: false, shifts: false, days: false, verify: false, audit: false, devices: false, test: false, close: false }}
@@ -117,8 +141,22 @@ export function ManagerRoute(p: ManagerRouteProps) {
           {...(p.startDay === undefined ? {} : { startDay: p.startDay })}
           {...(p.shared === undefined ? {} : { shared: p.shared })}
           {...(p.answerPath === undefined ? {} : { answerPath: p.answerPath })}
-          release={p.release === true}
         />
       );
   }
+}
+
+/** ⚠️ 05 v1.0.70 QA12-16: how many times a day STARTED while this screen was up (closed → open) — the day close's key */
+export function useDayStarts(dayKey: string, onStart: () => void): number {
+  const [starts, setStarts] = useState(0);
+  const dayWas = useRef(dayKey);
+  useEffect(() => {
+    const was = dayWas.current;
+    dayWas.current = dayKey;
+    if (was === 'closed' && dayKey === 'open') {
+      setStarts((n) => n + 1);
+      onStart();
+    }
+  }, [dayKey]);
+  return starts;
 }

@@ -1,3 +1,4 @@
+import { readyToServe } from './DeskStrip';
 import { useEffect, useRef, useState } from 'react';
 import { matchStaffRoute } from '../staff/shell/routes';
 import { glowOnArrival } from './deeplink-tap';
@@ -19,14 +20,27 @@ export interface InboxSections {
   groups: Array<{ name: string; rows: AlertRow[] }>;
 }
 
+/** ⚠️ 05 v1.0.62 QA9-15: the alert kinds that state a present condition, not an event */
+const STATE_KINDS: ReadonlySet<string> = new Set(['no_approver', 'slip_warning']);
+
 const newestFirst = (a: AlertRow, b: AlertRow) => b.raised_at - a.raised_at || (a.alert_id < b.alert_id ? 1 : -1);
 
 /** §6.7 order: open action alerts first, then newest first. Open requests sit with them in the Open card. */
-export function inboxSections(rows: readonly AlertRow[]): InboxSections {
+export function inboxSections(all: readonly AlertRow[], toPay?: ReadonlySet<string> | null): InboxSections {
+  // ⚠️ 05 v1.0.61 QA8-13 (R8-13): on a cash desk device the Ready cards follow the desk's one rule (`toPay` given);
+  // a tablet / phone (undefined) lists every one, as before
+  const rows = toPay === undefined ? all : all.filter((r) => readyToServe(r, toPay));
   const open: AlertRow[] = [];
   const today: AlertRow[] = [];
   const groups = new Map<string, AlertRow[]>();
+  // ⚠️ 05 v1.0.50 QD-13 (R3-32): "No one can approve requests right now" is one state, not a list — only the newest
+  // no_approver row is shown (QA saw it 7×)
+  const lastNoApprover = rows.filter((r) => r.kind === 'no_approver').sort(newestFirst)[0];
   for (const r of rows) {
+    if (r.kind === 'no_approver' && r !== lastNoApprover) continue;
+    // ⚠️ 05 v1.0.62 QA9-15 (R9-15): "No one can approve" and "Running late" say how things ARE — once closed they are
+    // not history ("stale" in QA9); they are listed only while open
+    if (STATE_KINDS.has(r.kind) && r.state !== 'open') continue;
     const big = r.state === 'open' && !isSilent(r) && (r.family === 'action' || r.family === 'urgent');
     if (big) open.push(r);
     else if (r.for_staff_name !== null && !isRequest(r)) {
@@ -38,6 +52,13 @@ export function inboxSections(rows: readonly AlertRow[]): InboxSections {
   open.sort((a, b) => (a.family === 'action' ? 0 : 1) - (b.family === 'action' ? 0 : 1) || newestFirst(a, b));
   today.sort(newestFirst);
   return { open, today, groups: [...groups].map(([name, list]) => ({ name, rows: list.sort(newestFirst) })) };
+}
+
+/** ⚠️ 05 v1.0.70 QA12-12: the inbox badge — the unseen open rows the inbox LISTS (one "No one can approve", the desk's
+ *  Ready rule), never every row the store holds (QA: a badge of 7 over 1 item) */
+export function inboxUnseen(all: readonly AlertRow[], toPay?: ReadonlySet<string> | null): number {
+  const s = inboxSections(all, toPay);
+  return [...s.open, ...s.today, ...s.groups.flatMap((g) => g.rows)].filter((r) => r.state === 'open' && !r.seen_by_me).length;
 }
 
 function SkeletonRows() {
@@ -82,6 +103,8 @@ export function Inbox({
   onOpen,
   hasMore = false,
   onMore,
+  toPay,
+  answerable,
 }: {
   rows: readonly AlertRow[];
   loading: boolean;
@@ -92,6 +115,11 @@ export function Inbox({
   onOpen: (row: AlertRow) => void;
   hasMore?: boolean;
   onMore?: () => void;
+  /** ⚠️ 05 v1.0.61 QA8-13: the desk's to-pay bills on a cash desk device (null = not read yet); undefined elsewhere */
+  toPay?: ReadonlySet<string> | null;
+  /** ⚠️ 05 v1.0.65 QA10-15 (R10-15): the requests this person may answer (requests-to-answer `can_answer`); any other
+   *  request — her own — is drawn read-only, never with "Answer". Absent: as before */
+  answerable?: ReadonlySet<string>;
 }) {
   // 01d v1.3 §3.13.5, §3.13.7 (dl cp7): `#/inbox?focus=alert:<id>` comes only through the URL, with no tap behind it (a
   // 9b notification, kept through the sign-in, §3.13.4). It glows that card through the tap's own arrival helper
@@ -138,7 +166,7 @@ export function Inbox({
     );
   }
 
-  const s = inboxSections(rows);
+  const s = inboxSections(rows, toPay);
   const todayCount = s.today.length + s.groups.reduce((n, g) => n + g.rows.length, 0);
   return (
     <main className={`body body--two${offline === null ? '' : ' body--msg'}`}>
@@ -150,7 +178,7 @@ export function Inbox({
           <div className="end" />
         </div>
         <div className="lcard__b">
-          {loading ? <SkeletonRows /> : s.open.map((r) => <OpenCard key={r.alert_id} row={r} nowMs={nowMs} utcOffsetMs={utcOffsetMs} onOpen={() => onOpen(r)} />)}
+          {loading ? <SkeletonRows /> : s.open.map((r) => <OpenCard key={r.alert_id} row={r} nowMs={nowMs} utcOffsetMs={utcOffsetMs} readOnly={answerable !== undefined && isRequest(r) && !answerable.has(r.alert_id)} onOpen={() => onOpen(r)} />)}
         </div>
       </section>
       <section className="lcard">

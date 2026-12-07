@@ -41,7 +41,7 @@ function billingDoc(): SnapshotBilling {
   return {
     ...pk.settings,
     payment_modes: [cash, card],
-    service_charge_bp: { ...pk.settings.service_charge_bp, dine_in: 0 },
+    service_charge_bp: 0, // ⚠️ 05 v1.0.50 S7: one rate (the setting off)
     service_charge_tax_profile_id: null,
     receipt: { ...pk.settings.receipt, invoice_prefix: '' },
     jurisdiction: { ...pk.jurisdiction, rules: pk.jurisdiction.rules.map((r) => ({ ...r, rounding_step_minor: 100, rounding_mode: 'nearest' as const, rounding_applies_to: 'all' as const })) },
@@ -179,6 +179,7 @@ describe('[05 v1.0.44 DB-39 #65ay] "already paid" says who, when and on which de
     expect(c.error).toEqual({ code: 'BILL_NOT_OPEN', details: { bill_id, state: 'closed', ...who } });
     // a PARTLY_PAID bill is not closed: no closed_by yet; split 2 still pays
     expect((await view(ref)).closed_by).toBeNull();
+    ok(await post(hub, cashier, 'stop-paying', 'StopPaying', { bill_id })); // ⚠️ 05 v1.0.50 S2: the cashier leaves the pay panel
     ok(await pay(manager, ref, half, 2));
   });
 

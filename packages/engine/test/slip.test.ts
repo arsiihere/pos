@@ -91,8 +91,11 @@ function checkUpkeep(s: EngineState): void {
   expect(s.next_alert_due_at).toBe(vals.length === 0 ? null : Math.min(...vals));
 }
 
+// ⚠️ 03a v1.2.17 L-1: the slip's first level is the group's promise P + threshold. The mechanics below (carry, packing,
+// re-raise, resolution, upkeep) are about the crossing of a level, so this kit sets the dine-in padding to 0 (P = T, the
+// level the tests were written against); #35 and BF-10 pass the real padding (PAD) and test T against P.
 function kitchen(stations: Array<Partial<StationCfg> & { station_id: string }>, settings: Partial<Settings> = {}, log?: PosEvent[]): EngineState {
-  return fold(initialEngineState(), [configEvent(stations, settings)], log);
+  return fold(initialEngineState(), [configEvent(stations, { promise_padding_dine_in_ms: 0, ...settings })], log);
 }
 
 type Item = { id: string; station?: string; cook: number; prep?: number; mode?: 'sync' | 'immediate'; units?: number; carry?: number; early?: number; maxDelay?: number | null };
@@ -191,45 +194,52 @@ function lateLine(o: { policy?: StationCfg['policy']; carry?: number; prep?: num
 }
 
 describe('03a §3.8 slip estimate and crossing', () => {
-  it('[03a #35] the slip threshold is measured from the target, not the promise', () => {
-    const { s, f } = lateLine();
+  it('[03a #35, v1.2.17 L-1] the slip threshold is measured from the promise P, not the target T', () => {
+    const { s, f } = lateLine({ settings: { promise_padding_dine_in_ms: PAD } });
     const target = T(s, 'O1');
     expect(target).toBe(f + 10 * M); // fired on schedule: planned land = T
     expect(s.orders.O1!.promise_ms).toBe(target + PAD);
-    // A fired, never started: its estimate is s + prep + cook with s = max(fire, t) (packed Start, nothing ahead), so
-    // it exceeds T + threshold at the first t > f + threshold (never P + threshold = f + 15 min).
-    const c = f + TH + 1;
+    expect(s.orders.O1!.groups['O1:0']!.promise_ms).toBe(target + PAD);
+    // ⚠️ 03a v1.2.18 LN-3 (QA2 D2-1): A fired, never started: due the first instant NOW is past P + threshold, whatever the
+    // projection (v1.2.17: the projection t + 10 min passed P + threshold at f + padding + threshold + 1 — QA2's 5:29 case).
+    expect(getAlertIntents(s, f + TH + 1).slips).toEqual([]);
+    expect(getAlertIntents(s, f + PAD + TH + 1).slips).toEqual([]);
+    const c = target + PAD + TH + 1;
     expect(s.slip_due).toEqual({ 'dine_in:SEAT12': c });
     expect(s.next_alert_due_at).toBe(c);
     expect(getAlertIntents(s, c - 1).slips).toEqual([]);
-    expect(getAlertIntents(s, c).slips).toEqual([{ table_key: 'dine_in:SEAT12', order_ids: ['O1'], estimate: target + TH + 1, target, promise: target + PAD }]);
-    // The estimate keeps growing with t while the line is not started.
-    expect(getAlertIntents(s, c + 5 * M).slips[0]!.estimate).toBe(target + TH + 1 + 5 * M);
+    expect(getAlertIntents(s, c).slips).toEqual([{ table_key: 'dine_in:SEAT12', order_ids: ['O1'], estimate: c, target, promise: target + PAD }]);
+    // The item's estimate is the raise instant.
+    expect(getAlertIntents(s, c + 5 * M).slips[0]!.estimate).toBe(c + 5 * M);
   });
 
-  it('[03a BF-3] the crossing and the estimate include carry (t = level − prep − cook − carry)', () => {
+  it('[03a BF-3, v1.2.18 LN-3] carry is in P (the land the customer sees); the crossing is P + threshold + 1, the estimate the raise instant', () => {
     const { s, f } = lateLine({ carry: 2 * M, prep: 1 * M });
     const target = T(s, 'O1');
     expect(target).toBe(f + 1 * M + 10 * M + 2 * M);
-    const c = target + TH - 1 * M - 10 * M - 2 * M + 1;
+    // ⚠️ 03a v1.2.18 LN-3 (QA2 D2-1): was target + TH − prep − cook − carry + 1 (the projection)
+    const c = target + TH + 1;
     expect(s.next_alert_due_at).toBe(c);
     expect(getAlertIntents(s, c - 1).slips).toEqual([]);
-    expect(getAlertIntents(s, c).slips[0]!.estimate).toBe(target + TH + 1);
+    expect(getAlertIntents(s, c).slips[0]!.estimate).toBe(c);
   });
 
-  it('[03a §3.8] COOKING lands at its fixed end; a Start on time clears the key, a Done resolves nothing without a slip', () => {
+  it('[03a §3.8, v1.2.18 LN-3] a COOKING line is in flight: still cooking past P + threshold → due then, whenever it was started; Done clears the key', () => {
     const { s: s0, f } = lateLine();
-    // Started 1 min late: lands at f + 11 min ≤ T + threshold → no crossing (a COOKING land is fixed).
-    let s = fold(s0, [startEv('O1', 'A', f + M)]);
+    const c = T(s0, 'O1') + TH + 1;
+    // ⚠️ 03a v1.2.18 LN-3 (QA2 D2-1): v1.2.17 read the COOKING land (started 1 min late: no crossing; 3 min late: due at once). Now
+    // the start time does not matter: the key is due at P + threshold + 1 while the line still cooks.
+    for (const started of [f + M, f + 3 * M]) {
+      const s = fold(s0, [startEv('O1', 'A', started)]);
+      expect(s.slip_due).toEqual({ 'dine_in:SEAT12': c });
+      expect(getAlertIntents(s, c - 1).slips).toEqual([]);
+      expect(getAlertIntents(s, c).slips[0]!.estimate).toBe(c);
+    }
+    // Done before the crossing: nothing in flight, no key, nothing ever.
+    const s = fold(s0, [startEv('O1', 'A', f + M), doneEv('O1', 'A', f + 11 * M)]);
     expect(s.slip_due).toEqual({});
     expect(s.next_alert_due_at).toBeNull();
     expect(getAlertIntents(s, at(60)).slips).toEqual([]);
-    // Started 3 min late: lands at T + 3 min > T + threshold → due at once (the order's placed_at, ≤ the fold).
-    s = fold(s0, [startEv('O1', 'A', f + 3 * M)]);
-    expect(s.next_alert_due_at).toBe(s.orders.O1!.placed_at);
-    expect(getAlertIntents(s, f + 3 * M).slips[0]!.estimate).toBe(T(s, 'O1') + 3 * M);
-    s = fold(s, [doneEv('O1', 'A', f + 13 * M)]);
-    expect(s.slip_due).toEqual({});
   });
 
   it('[03a #36] one slip per table key: the late orders of a key are grouped, other keys apart', () => {
@@ -239,7 +249,10 @@ describe('03a §3.8 slip estimate and crossing', () => {
     ({ state: s } = submit(s, 'O3', [{ id: 'C', cook: 10 * M }], at(0), { key: 'dine_in:SEAT2' }));
     const f = s.lines.A!.fire_ms!;
     s = fold(s, [fireEv('S1', ['A', 'B', 'C'], f)]);
-    const c = f + TH + 1;
+    // ⚠️ 03a v1.2.18 LN-3 (QA2 D2-1): P (= T, padding 0) + threshold + 1
+    const c = T(s, 'O1') + TH + 1;
+    expect(T(s, 'O2')).toBe(T(s, 'O1'));
+    expect(T(s, 'O3')).toBe(T(s, 'O1'));
     expect(s.slip_due).toEqual({ 'dine_in:SEAT1': c, 'dine_in:SEAT2': c });
     const a = getAlertIntents(s, c);
     expect(a.slips.map((x) => [x.table_key, x.order_ids])).toEqual([
@@ -269,7 +282,7 @@ describe('03a §3.8 slip estimate and crossing', () => {
 
   it('[03a #36] re-raise only after another +threshold and only once the previous alert is closed', () => {
     const { s: s0, f } = lateLine();
-    const c = f + TH + 1;
+    const c = T(s0, 'O1') + TH + 1; // ⚠️ 03a v1.2.18 LN-3: P + threshold + 1 (was the projection's f + threshold + 1)
     const item = getAlertIntents(s0, c).slips[0]!;
     // fires_alerts raises at c: SlipWarned stores the record; an open alert gives no slip item.
     let s = fold(s0, [slipWarnedEv(item, 'AL1', c)]);
@@ -285,7 +298,8 @@ describe('03a §3.8 slip estimate and crossing', () => {
     // Its own AlertClosed: alert_id null; the level is now last_estimate + threshold.
     s = fold(s, [alertClosedEv('AL1', c + M)]);
     expect(s.slips['dine_in:SEAT12']!.alert_id).toBeNull();
-    // estimate(t) = t + 10 min > last_estimate + threshold = T + 2 × threshold + 1 → t = c + threshold + 1.
+    // ⚠️ 03a v1.2.18 LN-3 (QA2 D2-1): last_estimate = the raise instant c, so the re-raise is due at c + threshold + 1.
+    expect(item.estimate).toBe(c);
     const c2 = c + TH + 1;
     expect(s.next_alert_due_at).toBe(c2);
     expect(getAlertIntents(s, c2 - 1).slips).toEqual([]);
@@ -293,8 +307,8 @@ describe('03a §3.8 slip estimate and crossing', () => {
   });
 
   it('[03a §3.8] resolution: a resolved key with an open alert is due at resolved_at (closed done); without an alert the record is dropped', () => {
-    const { s: s0, f } = lateLine();
-    const c = f + TH + 1;
+    const { s: s0 } = lateLine();
+    const c = T(s0, 'O1') + TH + 1; // ⚠️ 03a v1.2.18 LN-3
     let s = fold(s0, [slipWarnedEv(getAlertIntents(s0, c).slips[0]!, 'AL1', c)]);
     s = fold(s, [startEv('O1', 'A', c + M), doneEv('O1', 'A', c + 11 * M)]);
     expect(s.slips['dine_in:SEAT12']!.resolved_at).toBe(c + 11 * M);
@@ -316,7 +330,7 @@ describe('03a §3.8 slip estimate and crossing', () => {
     expect(r.slips).toEqual({});
   });
 
-  it('[03a BF-14] the crossing of a fired line packs behind the fired lines ahead; a Start of the first recomputes the second key', () => {
+  it('[03a BF-14, v1.2.18 LN-3] packing no longer moves the slip: each key crosses at its own P + threshold + 1; a Start of the first keeps both', () => {
     let s = kitchen([{ station_id: 'S1', capacity: 1 }]);
     ({ state: s } = submit(s, 'O1', [{ id: 'A', cook: 10 * M }], at(0), { key: 'dine_in:SEAT1' }));
     ({ state: s } = submit(s, 'O2', [{ id: 'B', cook: 10 * M }], at(0), { key: 'dine_in:SEAT2' }));
@@ -326,35 +340,29 @@ describe('03a §3.8 slip estimate and crossing', () => {
     // Both fired at f (B pulled early, AD-9): B packs behind A, so its estimate is t + 20 min, not t + 10 min.
     s = fold(s, [fireEv('S1', ['A', 'B'], f)]);
     expect(liveInterval(s, 'B', f)).toEqual({ start: f + 10 * M, end: f + 20 * M });
-    expect(s.slip_due['dine_in:SEAT2']).toBe(f + TH + 1);
-    expect(s.slip_due['dine_in:SEAT1']).toBe(f + TH + 1);
-    // A starts at f + 1 min: B now packs from A's fixed end f + 11 min, so its crossing moves to f + 12 min + 1.
-    const before = s.slip_due;
+    // ⚠️ 03a v1.2.18 LN-3 (QA2 D2-1): v1.2.17 had both keys at f + threshold + 1 (the packed projections); now each at its own P.
+    expect(s.slip_due).toEqual({ 'dine_in:SEAT1': T(s, 'O1') + TH + 1, 'dine_in:SEAT2': tB + TH + 1 });
+    // A starts at f + 1 min (still in flight): neither key moves.
     s = fold(s, [startEv('O1', 'A', f + M)]);
-    expect(s.slip_due).not.toBe(before);
-    expect(s.slip_due).toEqual({ 'dine_in:SEAT2': f + 12 * M + 1 });
-    expect(getAlertIntents(s, f + 12 * M).slips).toEqual([]);
-    expect(getAlertIntents(s, f + 12 * M + 1).slips[0]!.estimate).toBe(tB + TH + 1);
+    expect(s.slip_due).toEqual({ 'dine_in:SEAT1': T(s, 'O1') + TH + 1, 'dine_in:SEAT2': tB + TH + 1 });
+    expect(getAlertIntents(s, tB + TH).slips.map((x) => x.table_key)).toEqual(['dine_in:SEAT1']);
+    expect(getAlertIntents(s, tB + TH + 1).slips.find((x) => x.table_key === 'dine_in:SEAT2')!.estimate).toBe(tB + TH + 1);
   });
 
-  it('[03a BF-10] defaults: a Waada Guard slip is raised before its promise; on EDF / FIFO (padding 0) after P (AD-3)', () => {
+  it('[03a BF-10, v1.2.17 L-1] defaults: on every policy the slip is raised only once the estimate passes P + threshold', () => {
     for (const policy of ['waada_guard', 'edf', 'fifo'] as const) {
-      const { s } = lateLine({ policy });
+      const { s } = lateLine({ policy, settings: { promise_padding_dine_in_ms: PAD } });
       const item = getAlertIntents(s, s.next_alert_due_at!).slips[0]!;
       expect(item.target).toBe(T(s, 'O1'));
-      if (policy === 'waada_guard') {
-        expect(item.promise - item.target).toBe(PAD);
-        expect(item.estimate).toBeLessThan(item.promise); // the order taker hears before the promise is blown (D11)
-      } else {
-        expect(item.promise).toBe(item.target); // padding 0 (D3): the claim is narrowed to Waada Guard (AD-3)
-        expect(item.estimate).toBeGreaterThan(item.promise);
-      }
+      // was (v1.0.1 AD-3): on Waada Guard the slip came before the promise (estimate < P)
+      expect(item.promise - item.target).toBe(policy === 'waada_guard' ? PAD : 0); // padding 0 on EDF / FIFO (D3)
+      expect(item.estimate).toBe(item.promise + TH + 1);
     }
   });
 
   it('[03a BF-4] every order of a key abandoned: slip_due = its abandon time and resolved lists the key', () => {
     const { s: s0, f } = lateLine();
-    const c = f + TH + 1;
+    const c = T(s0, 'O1') + TH + 1; // ⚠️ 03a v1.2.18 LN-3
     const s = fold(s0, [slipWarnedEv(getAlertIntents(s0, c).slips[0]!, 'AL1', c)]);
     // The last line fold is the FireDispatched at f (SlipWarned refreshes nothing, §3.3); the land (f + 10 min) is
     // earlier, so the abandon time is f + order_abandon_ms (AD-13).
@@ -380,10 +388,20 @@ describe('03a §3.8 slip estimate and crossing', () => {
     const r = submit(s, 'ON', [{ id: 'A', cook: 3 * M }, { id: 'B', station: 'S2', cook: M }], now, {}, rec);
     expect(r.state.lines.A!.booked).toEqual({ start: at(6) + 30_000, end: at(9) + 30_000, units: 1 });
     expect(T(r.state, 'ON')).toBe(at(9));
-    // Planned land 12:09:30 > T + 10 s at the batch's own fold: due at once (the order's placed_at = recorded_at).
-    expect(r.state.slip_due['dine_in:SEAT12']).toBe(rec);
-    expect(r.state.next_alert_due_at).toBe(rec);
-    expect(getAlertIntents(r.state, rec).slips).toEqual([{ table_key: 'dine_in:SEAT12', order_ids: ['ON'], estimate: at(9) + 30_000, target: at(9), promise: at(9) + PAD }]);
+    // ⚠️ 03a v1.2.16 EQ1-1 (D1-5): planned land 12:09:30 > T + 10 s, but nothing is fired yet: no slip
+    expect(r.state.slip_due['dine_in:SEAT12']).toBeUndefined();
+    // the only due term left is the order's §3.5.7 priority one (unchanged by EQ1-1)
+    expect(Object.keys(r.state.priority_due)).toEqual(['ON:0']);
+    expect(r.state.next_alert_due_at).toBe(r.state.priority_due['ON:0']);
+    // ⚠️ 03a v1.2.18 LN-3: A fires at its planned fire. v1.2.17 had it due at once (its projection 12:09:30 already past
+    // P + 10 s); now it is due only once NOW passes P + 10 s (P = T = 12:09, the kit's padding 0), and not at the fire.
+    const fire = r.state.lines.A!.fire_ms!;
+    const f = fold(r.state, [fireEv('S1', ['A'], fire)]);
+    const c = at(9) + 10_000 + 1;
+    expect(f.slip_due['dine_in:SEAT12']).toBe(c);
+    expect(fire).toBe(at(6) + 30_000);
+    expect(getAlertIntents(f, fire).slips).toEqual([]);
+    expect(getAlertIntents(f, c).slips).toEqual([{ table_key: 'dine_in:SEAT12', order_ids: ['ON'], estimate: c, target: at(9), promise: at(9) }]); // the kit's P = T (padding 0)
   });
 
   it('[03a §3.8] an immediate line is not a sync group: it never slips', () => {
@@ -415,21 +433,22 @@ describe('03a §3.8 slip estimate and crossing', () => {
     const f = r0.f;
     let s = r0.s;
     s = fold(s, [stamp(aBusinessDayOpened(), f)]);
-    s = fold(s, [startEv('O1', 'A', f + 3 * M)]); // lands T + 3 min > T + threshold
-    const item = getAlertIntents(s, f + 3 * M).slips[0]!;
-    s = fold(s, [slipWarnedEv(item, 'AL1', f + 3 * M)]);
+    s = fold(s, [startEv('O1', 'A', f + 3 * M)]); // still cooking past P + threshold
+    // ⚠️ 03a v1.2.18 LN-3: raised at P + threshold + 1 (= T + threshold + 1, the kit's padding 0), estimate = that instant
+    const c = T(s, 'O1') + TH + 1;
+    const item = getAlertIntents(s, c).slips[0]!;
+    s = fold(s, [slipWarnedEv(item, 'AL1', c)]);
     expect(s.slips['dine_in:SEAT12']!.alert_id).toBe('AL1');
-    s = fold(s, [stamp(aBusinessDayClosed(), f + 4 * M)]);
+    s = fold(s, [stamp(aBusinessDayClosed(), c + M)]);
     expect(s.orders.O1).toBeDefined(); // a COOKING line: carried over the close (Q13)
     expect(s.slips).toEqual({});
-    const placed = s.orders.O1!.placed_at;
-    expect(s.slip_due).toEqual({ 'dine_in:SEAT12': placed });
-    const a = getAlertIntents(s, placed);
+    expect(s.slip_due).toEqual({ 'dine_in:SEAT12': c });
+    const a = getAlertIntents(s, c + M);
     expect(a.resolved).toEqual([]);
-    expect(a.slips).toEqual([{ table_key: 'dine_in:SEAT12', order_ids: ['O1'], estimate: T(s, 'O1') + 3 * M, target: T(s, 'O1'), promise: T(s, 'O1') + PAD }]);
+    expect(a.slips).toEqual([{ table_key: 'dine_in:SEAT12', order_ids: ['O1'], estimate: c + M, target: T(s, 'O1'), promise: T(s, 'O1') }]); // the kit's P = T (padding 0)
   });
 
-  it('[03a §3.8] an order whose only change is its clock (OrderBoosted) moves its abandon time: the keys packed behind it are recomputed', () => {
+  it('[03a §3.8, v1.2.18 LN-3] an order whose only change is its clock (OrderBoosted) moves its abandon time: its key is recomputed', () => {
     // abandon 15 min, threshold 15 min; A (O1, key k1) and B (O2, key k2) fired together on capacity 1, never tapped.
     let s = kitchen([{ station_id: 'S1', capacity: 1 }], { order_abandon_ms: 15 * M, slip_threshold_ms: 15 * M });
     ({ state: s } = submit(s, 'O1', [{ id: 'A', cook: 10 * M }], at(0), { key: 'k1' }));
@@ -438,38 +457,44 @@ describe('03a §3.8 slip estimate and crossing', () => {
     s = fold(s, [fireEv('S1', ['A', 'B'], f)]);
     const boosted = (order_id: string, t: number): PosEvent =>
       stamp({ ...anItemStarted(), event_type: 'OrderBoosted', stream_id: order_id, payload: { order_id } }, t);
-    // O2's clock refreshed at f + 12: O2 exits at f + 27. A exits at f + 15, so B packs behind A until then and its
-    // crossing (level f + 35) is after A has gone: t + 10 min > f + 35 min.
+    // ⚠️ 03a v1.2.18 LN-3: k1 crosses at P(O1) + 15 min + 1 = f + 25 min + 1, k2 at f + 35 min + 1 (P = T, padding 0);
+    // both orders exit at f + 15 (abandon), before their crossings: no key.
+    expect(T(s, 'O1')).toBe(f + 10 * M);
+    expect(s.slip_due).toEqual({});
+    // O2's clock refreshed at f + 12: O2 exits at f + 27, still before f + 35: no k2.
     s = fold(s, [boosted('O2', f + 12 * M)]);
-    expect(s.slip_due.k2).toBe(f + 25 * M + 1);
-    // O1's clock refreshed at f + 13: A stays until f + 28, B packs behind it, t + 20 min > f + 35 → f + 15 min + 1.
+    expect(s.slip_due).toEqual({});
+    // O1's clock refreshed at f + 13: A stays until f + 28, after its crossing f + 25 min + 1: k1 is due.
     s = fold(s, [boosted('O1', f + 13 * M)]);
-    expect(s.slip_due.k2).toBe(f + 15 * M + 1);
+    expect(s.slip_due).toEqual({ k1: f + 25 * M + 1 });
   });
 
-  it('[03a #106] a capacity change moves the exit of an order on that station: the keys packed behind it on another station are recomputed', () => {
-    // Abandon 10 min, threshold 15. O1: C (4 units, cook 10) COOKING on A, X fired on B (capacity 1), never tapped. O2 (k2):
-    // Y (cook 20, T = 12:30, level 12:45) pulled on B behind X.
-    let s = kitchen([{ station_id: 'A', capacity: 4 }, { station_id: 'B', capacity: 1 }], { order_abandon_ms: 10 * M, slip_threshold_ms: 15 * M });
+  it('[03a #106, v1.2.18 LN-3] a capacity change moves the exit of an order on that station: its key is recomputed', () => {
+    // ⚠️ 03a v1.2.18 LN-3: the slip no longer reads the packing, so a capacity change reaches a key only through an
+    // order's exit. Abandon 10 min, threshold 1 min. O1 (k1): C (4 units, cook 10, T = 12:10, level 12:11) COOKING on A,
+    // X fired on B (capacity 1), never tapped. O2 (k2): Y (cook 20) pulled on B behind X.
+    let s = kitchen([{ station_id: 'A', capacity: 4 }, { station_id: 'B', capacity: 1 }], { order_abandon_ms: 10 * M, slip_threshold_ms: M });
     ({ state: s } = submit(s, 'O1', [{ id: 'C', station: 'A', cook: 10 * M, units: 4 }, { id: 'X', station: 'B', cook: 10 * M, mode: 'immediate' }], at(0), { key: 'k1' }));
     ({ state: s } = submit(s, 'O2', [{ id: 'Y', station: 'B', cook: 20 * M }], at(0), { key: 'k2' }));
     const pulled = stamp(aFireDispatched({ stream_id: 'B', payload: { station_id: 'B', order_item_ids: ['Y'], load_id: null, due_at: at(1), reason: 'pulled' } }), at(1));
     s = fold(s, [fireEv('A', ['C'], at(1)), startEv('O1', 'C', at(1)), fireEv('B', ['X'], at(1)), pulled]);
-    // At capacity 4 C lands at 12:11, so O1 is gone then, Y packs alone, and it would cross only at 12:25, after its own
-    // exit at 12:21: no key.
+    // At capacity 4 C lands at 12:11, so O1 is gone then, before k1's crossing 12:11 + 1 ms: no key; Y's own P + 1 min
+    // is after O2's exit: no k2.
+    expect(T(s, 'O1')).toBe(at(10));
     expect(s.slip_due).toEqual({});
-    // At capacity 3 C cooks 20 min: O1 stays until 12:21, Y packs behind X, t + 30 min > 12:45 at 12:15 + 1 ms. Nothing
-    // of O2 or of B changed, and the late-order alert exists only if k2 is recomputed.
+    // At capacity 3 C cooks 20 min: O1 stays until 12:21, so k1 crosses at 12:11 + 1 ms. Nothing of O1's lines changed
+    // (only the station's capacity), and the late-order alert exists only if k1 is recomputed.
     const cap: PosEvent = stamp({ ...anItemStarted(), event_type: 'StationCapacitySet', stream_id: 'A', payload: { station_id: 'A', capacity_override: 3 } }, at(2));
     s = fold(s, [cap]);
-    expect(s.slip_due).toEqual({ k2: at(15) + 1 });
+    expect(s.slip_due).toEqual({ k1: at(11) + 1 });
   });
 
   it('[03a §3.8] an EngineConfigApplied that changes slip_threshold_ms recomputes every key', () => {
     const { s, f } = lateLine();
-    expect(s.next_alert_due_at).toBe(f + TH + 1);
+    // ⚠️ 03a v1.2.18 LN-3: P + threshold + 1 (P = T = f + 10 min, the kit's padding 0)
+    expect(s.next_alert_due_at).toBe(f + 10 * M + TH + 1);
     const n = fold(s, [configEvent([{ station_id: 'S1', capacity: 1 }], { slip_threshold_ms: 60_000 }, f + S)]);
-    expect(n.slip_due).toEqual({ 'dine_in:SEAT12': f + 60_001 });
+    expect(n.slip_due).toEqual({ 'dine_in:SEAT12': f + 10 * M + 60_001 });
     // The same config again touches nothing: slip_due keeps its reference.
     const again = applyEvent(n, deepFreeze(configEvent([{ station_id: 'S1', capacity: 1 }], { slip_threshold_ms: 60_000 }, f + 2 * S)));
     expect(Object.is(again.slip_due, n.slip_due)).toBe(true);
@@ -547,20 +572,22 @@ function check92(s: EngineState): void {
   expect(has(getAlertIntents(s, due)), `item for ${key} at ${due}`).toBe(true);
   expect(has(getAlertIntents(s, due - 1)), `no item for ${key} at ${due - 1}`).toBe(false);
   // Oracle (review): a slip item's estimate exceeds its level; a group crossing at `due` after its order's placed_at
-  // is not over its level at due − 1 (the crossing is the first such instant).
+  // is not over its level at due − 1 (the crossing is the first such instant). ⚠️ 03a v1.2.16 EQ1-1: only in-flight
+  // lines cross while the estimate still reads every sync line, so the first-instant check reads the in-flight lines'
+  // estimate (an unfired sibling may already be over the level).
+  // ⚠️ 03a v1.2.18 LN-3: the item's estimate is the raise instant, past its P (and the re-raise level) + threshold; a
+  // group crossing at `due` after its order's placed_at crosses exactly at level + 1, with an in-flight line.
   const item = getAlertIntents(s, due).slips.find((x) => x.table_key === key);
   if (item === undefined) return;
   const slip = s.slips[key];
-  expect(item.estimate).toBeGreaterThan((slip === undefined ? item.target : slip.last_estimate) + s.config!.settings.slip_threshold_ms);
-  const before = slipGroupsAt(s, key, due - 1);
+  const th = s.config!.settings.slip_threshold_ms;
+  expect(item.estimate).toBe(due);
+  expect(due).toBeGreaterThan(Math.max(item.promise, slip === undefined ? Number.NEGATIVE_INFINITY : slip.last_estimate) + th);
   for (const g of slipGroupsAt(s, key, due)) {
     if (g.crossing !== due) continue;
-    expect(g.estimate).toBeGreaterThan(g.level);
-    if (due > g.placed_at) {
-      const b = before.find((x) => x.order_id === g.order_id && x.level === g.level && x.crossing === g.crossing);
-      expect(b, `group of ${g.order_id} at due − 1`).toBeDefined();
-      expect(b!.estimate).toBeLessThanOrEqual(g.level);
-    }
+    expect(due).toBeGreaterThan(g.level!);
+    expect(g.in_flight_estimate).toBeGreaterThan(Number.NEGATIVE_INFINITY);
+    if (due > g.placed_at) expect(g.crossing).toBe(g.level! + 1);
   }
 }
 
@@ -708,10 +735,16 @@ describe('03a §3.5.8 held groups slip (test 190)', () => {
     return fold(s, [capacityEv(1, at(5))]);
   }
   const slipOf = (s: EngineState, t: number) => getAlertIntents(s, t).slips.filter((x) => x.table_key === KEY);
+  /** ⚠️ 03a v1.2.16 EQ1-1 (D1-5): a held line slips only once fired — the drink fires at its (pushed) fire time. */
+  const fireDrink = (s: EngineState): EngineState => fold(s, [fireEv('S1', ['D'], s.lines.D!.fire_ms!)]);
 
-  it('[03a #190 (a)] a capacity drop pushes the held drink past T_L + threshold → the next pass has one slip for takeaway:<order_id>, with the order\'s sync group (one card)', () => {
-    const s = pushedLate([{ id: 'B', cook: 10 * M }, { id: 'D', cook: 2 * M, mode: 'immediate' }]);
-    expect(s.lines.D!.booked!.end).toBeGreaterThan(P + TH);
+  it('[03a #190 (a)] a capacity drop pushes the held drink past T_L + threshold → once it fires (03a v1.2.16 EQ1-1), the next pass has one slip for takeaway:<order_id>, with the order\'s sync group (one card)', () => {
+    const held = pushedLate([{ id: 'B', cook: 10 * M }, { id: 'D', cook: 2 * M, mode: 'immediate' }]);
+    expect(held.lines.D!.booked!.end).toBeGreaterThan(P + TH);
+    // ⚠️ 03a v1.2.16 EQ1-1: not fired yet → no slip, however late it is placed
+    expect(held.slip_due[KEY]).toBeUndefined();
+    expect(slipOf(held, P + 60 * M)).toEqual([]);
+    const s = fireDrink(held);
     const due = s.slip_due[KEY]!;
     expect(due).toBeDefined();
     expect(slipOf(s, due - 1)).toEqual([]);
@@ -732,14 +765,14 @@ describe('03a §3.5.8 held groups slip (test 190)', () => {
   });
 
   it('[03a #190 (d)] a drinks-only pickup order pushed late: the slip is raised and not resolved until the drink is done', () => {
-    let s = pushedLate([{ id: 'D', cook: 2 * M, mode: 'immediate' }]);
+    let s = fireDrink(pushedLate([{ id: 'D', cook: 2 * M, mode: 'immediate' }]));
     const due = s.slip_due[KEY]!;
     const [item] = slipOf(s, due);
     expect(item).toBeDefined();
     s = fold(s, [slipWarnedEv(item!, 'AL1', due)]);
     expect(s.slips[KEY]).toMatchObject({ alert_id: 'AL1', resolved_at: null });
-    const fire = s.lines.D!.fire_ms!;
-    s = fold(s, [fireEv('S1', ['D'], fire), startEv('O1', 'D', fire)]);
+    const fire = s.lines.D!.fired_at!;
+    s = fold(s, [startEv('O1', 'D', Math.max(fire, due))]);
     expect(s.slips[KEY]!.resolved_at).toBeNull(); // started is not done
     expect(getAlertIntents(s, fire + M).resolved).toEqual([]);
     s = fold(s, [doneEv('O1', 'D', fire + 2 * M)]);
@@ -748,7 +781,7 @@ describe('03a §3.5.8 held groups slip (test 190)', () => {
   });
 
   it('[03a #190 (f), R3-M-1] a boost of the drinks-only order with its slip open resolves the key at the OrderBoosted fold; the next pass closes it; no new held-drink warning is due', () => {
-    let s = pushedLate([{ id: 'D', cook: 2 * M, mode: 'immediate' }]);
+    let s = fireDrink(pushedLate([{ id: 'D', cook: 2 * M, mode: 'immediate' }]));
     const due = s.slip_due[KEY]!;
     s = fold(s, [slipWarnedEv(slipOf(s, due)[0]!, 'AL1', due)]);
     s = fold(s, [boostEv('O1', due + M)]);
@@ -759,7 +792,7 @@ describe('03a §3.5.8 held groups slip (test 190)', () => {
   });
 
   it('[03a #190 (f), R3-M-1] the same boost with an unresolved sync group: the slip stays open; no new held-drink warning is due', () => {
-    let s = pushedLate([{ id: 'B', cook: 10 * M }, { id: 'D', cook: 2 * M, mode: 'immediate' }]);
+    let s = fireDrink(pushedLate([{ id: 'B', cook: 10 * M }, { id: 'D', cook: 2 * M, mode: 'immediate' }]));
     const due = s.slip_due[KEY]!;
     s = fold(s, [slipWarnedEv(slipOf(s, due)[0]!, 'AL1', due)]);
     s = fold(s, [boostEv('O1', due + M)]);

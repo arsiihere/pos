@@ -2,12 +2,26 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { act } from 'react';
 import { flush, mount, type Mounted } from '../../../test/dom';
 import { setLanguage } from '../../i18n';
-import { DeskScreen, type DeskScreenProps } from './DeskScreen';
+import { DeskScreen, reprintCheckDue, type DeskScreenProps } from './DeskScreen';
+import { paidBillMinor } from './model';
 import { createFixtureDesk, type FixtureOptions, type FixtureScenario } from './testing/desk-fake';
 import { createFlowsFixture, type FlowsScenario } from './testing/flows-fake';
 import type { FiscalStatusView } from '../billing/contracts';
 import { liveDesk } from './data/live';
 import { shiftSubOf } from './shell-ctx';
+
+/** ⚠️ 05 v1.0.54 QA5-40 (R5-40): no round-down preset — R opens the sheet, a Rs 100 discount is asked with a reason */
+async function askDiscount(container: HTMLElement): Promise<void> {
+  const input = container.querySelector<HTMLInputElement>('.tk-sheet .dk-in input')!;
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '100');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await flush(2);
+  act(() => container.querySelector<HTMLElement>('.tk-sheet .dk-reasons button')!.click());
+  await flush(2);
+  act(() => container.querySelector<HTMLElement>('[data-disc-ask]')!.click());
+}
 
 // 05 v1.0.48 QB-1 – QB-17 (desk part): the hostile Chrome QA round 2 findings on the cash desk
 // (docs/reviews/05-desk-qa2.md), each test the report's steps on the desk's test fakes.
@@ -151,115 +165,25 @@ describe('[05 v1.0.48 QB-4, R2-10] "Is that right?" whenever the change is over 
   });
 });
 
-describe('[05 v1.0.48 QB-1, R2-1 R2-3 R2-12] one bill, one card machine — the hub’s lock on every counter', () => {
+// ⚠️ 05 v1.0.50 S1: QB-1's card-machine lock (the rail tag, "This bill is on Counter 2's card machine", 409
+// CARD_ON_MACHINE, the lane freeing on close / release, RecordStrayCardCharge) is removed with the card machines; S2's
+// bill hold replaces the lock. Kept: a Paid that cannot go on always says why.
+describe('[05 v1.0.48 QB-1; 05 v1.0.50 S1] a Paid that cannot go on says why — no card-machine lock, no stray charge', () => {
   const sentOf = (data: ReturnType<typeof createFixtureDesk>, type: string) => data.sent().filter((x) => x.type === type).map((x) => x.payload);
-  const row = (id: string) => $$('.dk-row').find((r) => r.querySelector('.dk-id')?.textContent === id)!;
 
-  it('card on Counter 2 → cash on Counter 1 refused: the tag (card price) on the rail, the bill says whose machine, Paid blocked', async () => {
-    const data = createFixtureDesk({ now: NOW });
-    data.setCardOnMachine('bill-seat-T7', { device_id: 'dev-c2', device_name: 'Counter 2', by_staff_name: 'Ali', since: NOW - 2 * 60_000 });
-    m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
-    await flush(10);
-    // the tag survives a reload on the other counter: it comes from the open-bills row, with the card price
-    expect(row('T7').querySelector('[data-card-on]')!.textContent).toBe('On Counter 2’s card machine');
-    expect(row('T7').querySelector('.dk-row__r .money')!.textContent).toBe('Rs 5,996');
-    await open('T7');
-    const lock = 'This bill is on Counter 2’s card machine since 2:02 PM';
-    expect($('.dk-pay')!.textContent).toContain(lock);
-    await press('/');
-    m.click($$('.tk-notes button')[0]);
-    await flush(4);
-    expect($('.dk-paid')!.getAttribute('aria-disabled')).toBe('true');
-    expect($('.dk-pay')!.textContent).toContain(lock);
-    await press('Enter');
-    m.click($('.dk-paid'));
-    await flush(8);
-    expect(adds(data)).toEqual([]);
-  });
-
-  // lane-e2e 1335cb42 (tablet-landscape, 05-desk-ui DU-10): the device "Tablet e2e" whose drawer reads another name
-  // was told its own card start was another counter's — the holder is the lock's device_id, never its name
-  it('this device’s own lock (same device_id, a device name unlike the drawer’s) is its own, never another counter’s', async () => {
-    const data = createFixtureDesk({ now: NOW });
-    data.setCardOnMachine('bill-seat-T7', { device_id: 'dev-me', device_name: 'Tablet e2e', by_staff_name: 'Sana', since: NOW - 60_000 });
-    m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" deviceId="dev-me" />);
-    await flush(10);
-    await open('T7');
-    // this device's own card (QA-23, F13: after a reload it asks whether the card was charged) — never "another counter"
-    expect($('[data-charged]')).not.toBeNull();
-    expect(document.body.textContent).not.toContain('This bill is on');
-  });
-
-  it('a 409 CARD_ON_MACHINE (the lock came after the bill was read) says the same and blocks Paid', async () => {
-    const data = createFixtureDesk({ now: NOW });
-    m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
-    await flush(8);
-    await open('T7');
-    await press('/');
-    m.click($$('.tk-notes button')[0]);
-    await flush(4);
-    data.setCardOnMachine('bill-seat-T7', { device_id: 'dev-c2', device_name: 'Counter 2', by_staff_name: 'Ali', since: NOW - 60_000 });
-    m.click($('.dk-paid'));
-    await flush(10);
-    expect(adds(data)).toHaveLength(1);
-    expect($('.dk-pay [role="alert"]')!.textContent).toContain('This bill is on Counter 2’s card machine since 2:03 PM');
-    expect($('.dk-paid')!.getAttribute('aria-disabled')).toBe('true');
-    expect(sentOf(data, 'CloseSplit')).toEqual([]);
-  });
-
-  it('the machine frees on close: T2 on Counter 1’s machine is paid elsewhere → "Card machine is with T2" goes, the picker is back', async () => {
-    let live: (() => void) | null = null;
-    const machines = [
-      { machine_id: 'm-c1', name: 'Counter 1 machine' },
-      { machine_id: 'm-c2', name: 'Counter 2 machine' },
-    ];
-    const data = await desk('normal', { subscribeLive: (cb) => ((live = cb), () => undefined) }, { cardMachines: machines });
-    await open('T9');
-    await press('*');
-    m.click($$('.dk-machines button')[0]);
-    await flush(6);
-    expect(sentOf(data, 'StartCardPayment')).toHaveLength(1);
-    await open('T7');
-    await press('*');
-    expect($('.dk-pay')!.textContent).toContain('Card machine is with T9');
-    // T9 is closed on another counter (the hub clears the lock)
-    data.internals().find({ seating_id: 'seat-T9' })!.closed = true;
-    data.setCardOnMachine('bill-seat-T9', null);
-    act(() => live?.());
-    await flush(10);
-    expect($('.dk-pay')!.textContent).not.toContain('Card machine is with T9');
-    expect($('.dk-machines')).not.toBeNull();
-  });
-
-  it('the machine frees on a manager release (CancelCardPayment from the manager’s device): the bill stays open, the lane goes', async () => {
-    let live: (() => void) | null = null;
-    const data = await desk('normal', { subscribeLive: (cb) => ((live = cb), () => undefined) });
-    await open('T9');
-    await press('*');
-    expect($$('.dk-row [data-card-timer]').length).toBe(1);
-    await open('T7');
-    await press('*');
-    expect($('.dk-pay')!.textContent).toContain('Card machine is with T9');
-    data.setCardOnMachine('bill-seat-T9', null);
-    act(() => live?.());
-    await flush(10);
-    expect($('.dk-pay')!.textContent).not.toContain('Card machine is with T9');
-    expect($('.dk-lane--on')).not.toBeNull();
-  });
-
-  it('charged on a paid bill → RecordStrayCardCharge; the screen says it was recorded and a manager was alerted to refund', async () => {
+  it('[05 v1.0.50 S1] a card code typed on a bill paid elsewhere: the paid-elsewhere text, nothing recorded (no RecordStrayCardCharge)', async () => {
     const data = await desk();
     await open('T7');
     await press('*');
+    expect($$('.dk-row [data-card-timer], .dk-row [data-card-on]')).toEqual([]);
     for (const k of 'QA1234') await press(k);
     // meanwhile T7 was paid in cash on another counter
-    const b = data.internals().find({ seating_id: 'seat-T7' })!;
-    b.closed = true;
-    data.setCardOnMachine('bill-seat-T7', null);
+    data.internals().find({ seating_id: 'seat-T7' })!.closed = true;
     await press('Enter');
     await flush(12);
-    expect(sentOf(data, 'RecordStrayCardCharge')).toEqual([{ bill_ref: { bill_id: 'bill-seat-T7' }, amount_minor: 599_600, card_machine_id: 'card', reference: 'QA1234' }]);
-    expect(m.text()).toContain('Card charge of Rs 5,996 recorded on a bill that was already paid. A manager was alerted to refund it.');
+    expect($('.dk-pay [role="alert"]')!.textContent).toBe('Ali paid this at 2:04 PM. If you charged a card, cancel that charge now.'); // ⚠️ 05 v1.0.50 S2 (6): the race's text
+    expect(sentOf(data, 'RecordStrayCardCharge')).toEqual([]);
+    expect(m.text()).not.toContain('A manager was alerted to refund it');
   });
 
   it('a Paid that cannot go on says why: the bill is already paid (no open part) and no card code was typed', async () => {
@@ -271,11 +195,11 @@ describe('[05 v1.0.48 QB-1, R2-1 R2-3 R2-12] one bill, one card machine — the 
     data.internals().find({ seating_id: 'seat-T7' })!.closed = true;
     m.click($('.dk-paid'));
     await flush(10);
-    expect($('.dk-pay [role="alert"]')!.textContent).toContain('Ali paid this at 2:04 PM on Counter 2');
+    expect($('.dk-pay [role="alert"]')!.textContent).toContain('Ali paid this at 2:04 PM. If you charged a card, cancel that charge now.'); // ⚠️ 05 v1.0.50 S2 (6)
   });
 });
 
-describe('[05 v1.0.48 QB-2, QB-12, R2-2 R2-7] returns: one number (the hub’s), refunded by the original modes, references asked', () => {
+describe('[05 v1.0.48 QB-12, R2-7; 05 v1.0.50 S8] returns: one number (the hub’s), given back in cash', () => {
   const flowsDesk = async (flows: FlowsScenario) => {
     const data = createFlowsFixture({ scenario: 'normal', now: clock, flows });
     m.render(<DeskScreen data={data} flows={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
@@ -289,16 +213,11 @@ describe('[05 v1.0.48 QB-2, QB-12, R2-2 R2-7] returns: one number (the hub’s),
     await flush(10);
     clock += 700; // past the 600 ms key lock
   };
-  /** the QA's Family 2: Rs 4,808 back — Rs 2,170 cash, Rs 2,638 card (DB-12 apportion) */
-  const MIXED = [
-    { mode_id: 'cash', amount_minor: 217_000 },
-    { mode_id: 'card', amount_minor: 263_800 },
-  ];
-
-  it('Family 2 return: the sheet shows the hub’s preview (Rs 4,808, cash + card) before asking — never a local estimate', async () => {
+  // ⚠️ 05 v1.0.50 S8 supersedes the refund by mode (R2-2): the money always goes back as cash; one hub figure
+  it('[05 v1.0.50 S8, R2-7, R3-37] Family 2 return (cash + card bill): the sheet shows the hub’s one figure (Rs 4,808) before asking, given back in cash — no per-mode split, never a local estimate', async () => {
     const data = await flowsDesk('paid_today');
     const asked: unknown[] = [];
-    data.returnPreview = async (invoice_id, lines) => (asked.push({ invoice_id, lines }), { ok: true, data: { credit_minor: 480_800, refunds: MIXED } });
+    data.returnPreview = async (invoice_id, lines) => (asked.push({ invoice_id, lines }), { ok: true, data: { credit_minor: 480_800 } });
     await openPaid();
     m.click(m.button('Return an item', $('.dk-pay__f')!));
     await flush(6);
@@ -307,41 +226,31 @@ describe('[05 v1.0.48 QB-2, QB-12, R2-2 R2-7] returns: one number (the hub’s),
     await flush(8);
     expect(asked.at(-1)).toMatchObject({ invoice_id: 'inv-419', lines: [{ order_item_id: 'bill-seat-T7-l4', units: 1 }] });
     expect($('.tk-sheet .dk-kv--b .money')!.textContent).toBe('Rs 4,808');
-    expect($('.tk-sheet [data-refunds]')!.textContent).toBe('Cash Rs 2,170 · Card refund Rs 2,638');
+    expect($('.tk-sheet [data-refunds]')).toBeNull();
   });
 
-  it('approved: "Credit note issued · give back Rs 4,808", cash in notes, the card part with its reference field; Enter sends the references', async () => {
+  // merge S5 + QA3: the paid row, head and footer share ONE function (QD-7 F43, desk-qa3.test.tsx) — the hub's figure of
+  // the money the bill keeps (`paid_minor`), never total − returned again
+  it('[05 v1.0.50 S8, R3-12] QA T13: the paid row shows the hub’s figure (Rs 3,932 after return 174 → reopen), never total − returned again', () => {
+    expect(paidBillMinor({ paid_minor: 393_200 })).toBe(393_200);
+  });
+
+  it('[05 v1.0.50 S8] approved: "Credit note issued · give back Rs 4,808", all of it in cash notes (no reference field); Gave back sends { return_id } only', async () => {
     const data = await flowsDesk('returned');
     const v = await data.bill({ bill_id: 'bill-seat-T7' });
     if (!v.ok) throw new Error('no bill');
-    const ret = (v.data as unknown as { returns: Array<{ credit_minor: number; refunds: unknown }> }).returns[0]!;
+    const ret = (v.data as unknown as { returns: Array<{ credit_minor: number }> }).returns[0]!;
     ret.credit_minor = 480_800;
-    ret.refunds = MIXED;
     const sent: unknown[] = [];
     const real = data.recordReturnRefund.bind(data);
     data.recordReturnRefund = async (p) => (sent.push(p), real(p));
     await openPaid();
     expect($('.dk-pay .tk-change--short')!.textContent).toBe('Credit note issued · give backRs 4,808');
-    expect($('.dk-pay')!.textContent).not.toContain('nothing was taken');
-    expect($$('.dk-pay [data-refund]').map((x) => x.querySelector('b')!.textContent)).toEqual(['Cash Rs 2,170', 'Card refund Rs 2,638']);
-    const ref = $('.dk-pay input[data-ref-mode="card"]') as HTMLInputElement;
-    expect(ref).not.toBeNull();
-    // no reference yet: Gave back waits, and says why (the field is right there)
-    expect($('.dk-paid')!.getAttribute('aria-disabled')).toBe('true');
+    expect($$('.dk-pay [data-refund]').map((x) => x.querySelector('b')!.textContent)).toEqual(['Cash Rs 4,808']);
+    expect($('.dk-pay input[data-ref-mode]')).toBeNull();
     m.click($('.dk-paid'));
-    await flush(4);
-    expect(sent).toEqual([]);
-    expect($('.dk-pay')!.textContent).toContain('Type the card refund’s reference');
-    ref.focus();
-    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
-    act(() => {
-      set.call(ref, '48K291');
-      ref.dispatchEvent(new Event('input', { bubbles: true }));
-    });
-    await flush(2);
-    act(() => void ref.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
     await flush(12);
-    expect(sent).toEqual([{ return_id: 'ret-1', references: { card: '48K291' } }]);
+    expect(sent).toEqual([{ return_id: 'ret-1' }]);
   });
 
   it('a refused refund never says "Not paid — nothing was taken": the credit note stays, the refund is not recorded yet', async () => {
@@ -364,22 +273,21 @@ describe('[05 v1.0.48 QB-2, QB-12, R2-2 R2-7] returns: one number (the hub’s),
   });
 });
 
-describe('[05 v1.0.48 QB-8, R2-9 R2-16] the desk keeps the customer display to the bill being paid', () => {
-  it('cash shows the amount (R2-16); the QR goes when the method changes; another bill picked clears the display', async () => {
+describe('[05 v1.0.60 QA7-2 R7-2; was QB-8] the desk keeps the customer display to the bill being paid', () => {
+  it('cash shows the amount at cash; a wallet its due; card its due; another bill picked → idle (no lines, ever)', async () => {
     const data = await desk();
     await open('T7');
     await press('/');
-    expect(data.lastPayAmount()).toMatchObject({ total_minor: 662_400 });
-    expect(data.lastPayAmount()!.lines.map((l) => l.name)).toContain('Paye');
+    expect(data.lastShown()).toEqual({ kind: 'pay', mode_id: 'cash', amount_minor: 662_400 });
+    await press('Escape'); // ⚠️ 05 v1.0.61 QA8-7 (R8-7): in cash "-" is ignored; Esc leaves Customer gave first
     await press('-');
-    expect(data.lastPayQr()).toMatchObject({ mode_id: 'easypaisa', amount_minor: 599_600 });
-    expect(data.lastPayAmount()).toBeNull();
+    expect(data.lastShown()).toEqual({ kind: 'pay', mode_id: 'easypaisa', amount_minor: 599_600 });
+    await press('Escape');
+    expect(data.lastShown()).toBeNull();
     await press('*');
-    expect(data.lastPayQr()).toBeNull();
-    expect(data.lastPayAmount()).toMatchObject({ total_minor: 599_600 });
+    expect(data.lastShown()).toMatchObject({ kind: 'pay', amount_minor: 599_600 });
     await open('T9');
-    expect(data.lastPayQr()).toBeNull();
-    expect(data.lastPayAmount()).toBeNull();
+    expect(data.lastShown()).toBeNull();
   });
 });
 
@@ -427,6 +335,14 @@ describe('[05 v1.0.48 QB-9, R2-11 R2-21] one PRA status everywhere; offline Paid
       const r = await close(x);
       return r.ok && 'invoice_ref' in r.data ? { ok: true, data: { ...r.data, fiscal_state: 'not_required' } } : r;
     };
+    // ⚠️ 05 v1.0.57 P3 (R6-4): the done screen re-reads the closed bill — the hub's bill says the same of its invoice
+    const read = data.bill.bind(data);
+    data.bill = async (ref) => {
+      const r = await read(ref);
+      if (!r.ok || r.data.state !== 'closed') return r;
+      const splits = r.data.splits.map((x) => (x.invoice === null ? x : { ...x, invoice: { ...x.invoice, fiscal_state: 'not_required' as const, fiscal_number: null } }));
+      return { ok: true, data: { ...r.data, splits } };
+    };
     m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
     await flush(8);
     await open('T7');
@@ -457,7 +373,9 @@ describe('[05 v1.0.48 QB-9, R2-11 R2-21] one PRA status everywhere; offline Paid
   });
 });
 
-describe('[05 v1.0.48 QB-13, R2-34] a dine-in / parking bill with items not sent to the kitchen yet: Paid asks Send now / Pack them / Void them / Cancel', () => {
+// ⚠️ 05 v1.0.50 S6 supersedes QB-13 (R2-34): the Send now / Void / Pack choice is removed — Paid on a dine-in / parking
+// bill fires every unsent line in the hub's closing transaction. The choice tests are rewritten to the new rule.
+describe('[05 v1.0.50 S6, R2-34] a dine-in / parking bill with items not sent to the kitchen yet: Paid closes it and the hub fires them; no mark, no choice', () => {
   const NAAN = [{ order_item_id: 'bill-seat-T7-l2', name: 'Naan', units: 6 }];
   const sentOf = (data: ReturnType<typeof createFixtureDesk>, type: string) => data.sent().filter((x) => x.type === type).map((x) => x.payload as Record<string, unknown>);
   const payExact = async () => {
@@ -468,125 +386,45 @@ describe('[05 v1.0.48 QB-13, R2-34] a dine-in / parking bill with items not sent
     await flush(8);
   };
 
-  it('a takeaway with lines still planned (paid first) pays with no prompt', async () => {
+  it('a takeaway with lines still planned (paid first) pays with no prompt; its lines stay planned', async () => {
     const data = createFixtureDesk({ now: NOW });
     data.setUnsent('bill-seat-50', [{ order_item_id: 'bill-seat-50-l0', name: 'Chicken Tikka', units: 1 }]);
     m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
     await flush(8);
     await open('50');
-    expect($('[data-unsent]')).toBeNull();
     await payExact();
-    expect($('[data-unsent-dlg]')).toBeNull();
-    expect(data.sent().map((x) => x.type)).toEqual(['AddPayment', 'CloseSplit']);
+    // ⚠️ 05 v1.0.50 S2: Cash starts paying (the hold) first; Paid ends it (StopPaying, a no-op once closed)
+    expect(data.sent().map((x) => x.type)).toEqual(['StartPaying', 'AddPayment', 'CloseSplit', 'StopPaying']);
     expect(sentOf(data, 'CloseSplit')[0]!['unsent']).toBeUndefined();
     expect($('.dk-done')).not.toBeNull();
+    expect(data.unsentOf('bill-seat-50')).toHaveLength(1);
   });
 
-  it('dine-in T7 with 6 × Naan unsent: marked; Paid takes nothing and asks the three choices', async () => {
+  it('[05 v1.0.50 S6] dine-in T7 with 6 × Naan unsent: no rail mark, no banner, no dialog; Paid sends AddPayment + CloseSplit with no unsent field, the bill closes and the naan is fired', async () => {
     const data = createFixtureDesk({ now: NOW });
     data.setUnsent('bill-seat-T7', NAAN);
     m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
     await flush(8);
-    expect($$('.dk-row').find((r) => r.querySelector('.dk-id')?.textContent === 'T7')!.textContent).toContain('Not sent to the kitchen');
+    expect($$('.dk-row').find((r) => r.querySelector('.dk-id')?.textContent === 'T7')!.textContent).not.toContain('Not sent to the kitchen');
     await open('T7');
-    expect($('[data-unsent]')!.textContent).toBe('6 × Naan not sent to the kitchen yet');
+    expect(document.body.textContent).not.toContain('not sent to the kitchen yet');
     await payExact();
-    expect(data.sent()).toEqual([]);
-    const dlg = $('[data-unsent-dlg]')!;
-    expect(dlg.querySelector('p')!.textContent).toBe('6 × Naan not sent to the kitchen yet');
-    expect([...dlg.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Send now', 'Pack them', 'Void them (manager)', 'Cancel']);
-  });
-
-  it('Send now: the closing requests carry unsent: send_now and the bill closes', async () => {
-    const data = createFixtureDesk({ now: NOW });
-    data.setUnsent('bill-seat-T7', NAAN);
-    m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
-    await flush(8);
-    await open('T7');
-    await payExact();
-    m.click(m.button('Send now', $('[data-unsent-dlg]')!));
-    await flush(16);
-    expect(data.sent().map((x) => x.type)).toEqual(['AddPayment', 'CloseSplit']);
-    expect(sentOf(data, 'AddPayment')[0]).toMatchObject({ unsent: 'send_now' });
-    expect(sentOf(data, 'CloseSplit')[0]).toMatchObject({ unsent: 'send_now' });
+    expect(document.body.textContent).not.toContain('Send now');
+    expect(document.body.textContent).not.toContain('Pack them');
+    expect(data.sent().map((x) => x.type)).toEqual(['StartPaying', 'AddPayment', 'CloseSplit', 'StopPaying']); // ⚠️ 05 v1.0.50 S2: the hold around the money
+    expect('unsent' in sentOf(data, 'AddPayment')[0]!).toBe(false);
+    expect('unsent' in sentOf(data, 'CloseSplit')[0]!).toBe(false);
     expect($('.dk-done')).not.toBeNull();
-  });
-
-  it('Pack them: the closing requests carry unsent: pack and the bill closes', async () => {
-    const data = createFixtureDesk({ now: NOW });
-    data.setUnsent('bill-seat-T7', NAAN);
-    m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
-    await flush(8);
-    await open('T7');
-    await payExact();
-    m.click(m.button('Pack them', $('[data-unsent-dlg]')!));
-    await flush(16);
-    expect(sentOf(data, 'CloseSplit')[0]).toMatchObject({ unsent: 'pack' });
-    expect($('.dk-done')).not.toBeNull();
-  });
-
-  it('Void them (manager) opens the void request for those lines; Cancel leaves the bill as it was', async () => {
-    const data = createFixtureDesk({ now: NOW });
-    data.setUnsent('bill-seat-T7', NAAN);
-    const voided: unknown[] = [];
-    m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" onVoid={(l) => voided.push(l)} />);
-    await flush(8);
-    await open('T7');
-    await payExact();
-    m.click(m.button('Void them (manager)', $('[data-unsent-dlg]')!));
-    await flush(4);
-    expect(voided).toEqual([[{ order_id: 'bill-seat-T7-o', order_item_id: 'bill-seat-T7-l2', name: 'Naan', units: 6 }]]);
-    expect($('[data-unsent-dlg]')).toBeNull();
-    m.click($('.dk-paid'));
-    await flush(8);
-    m.click(m.button('Cancel', $('[data-unsent-dlg]')!));
-    await flush(4);
-    expect($('[data-unsent-dlg]')).toBeNull();
-    expect(data.sent()).toEqual([]);
-  });
-
-  it('a 409 BILL_CLOSE_BLOCKED { reason: unsent_items } (the lines came after the bill was read) re-opens the prompt', async () => {
-    const data = createFixtureDesk({ now: NOW });
-    m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
-    await flush(8);
-    await open('T7');
-    data.setUnsent('bill-seat-T7', NAAN);
-    await payExact();
-    expect(sentOf(data, 'CloseSplit')).toHaveLength(1);
-    expect($('[data-unsent-dlg] p')!.textContent).toBe('6 × Naan not sent to the kitchen yet');
-    m.click(m.button('Pack them', $('[data-unsent-dlg]')!));
-    await flush(16);
-    expect(sentOf(data, 'CloseSplit').at(-1)).toMatchObject({ unsent: 'pack' });
-    expect($('.dk-done')).not.toBeNull();
+    expect(data.unsentOf('bill-seat-T7')).toEqual([]);
   });
 });
 
-describe('[05 v1.0.48 QB-14, R2-27] the check bill on paper is out of date: the scan says so; the desk prompts a new one', () => {
-  it('scan the old T7 code (check bill Rs 3,086) → the bill opens with "Total changed since the check bill: Rs 3,086 → Rs 6,624"', async () => {
+// ⚠️ 05 v1.0.50 S9 supersedes QB-14's scan banner ("Total changed since the check bill" at scan time): removed. Kept: the
+// "Print the new check bill" prompt from the bill view's last check-bill total vs now; never on a paid bill or after a
+// split part (R3-23).
+describe('[05 v1.0.50 S9, R2-27, R3-23] the check bill on paper is out of date: the desk prompts a new one', () => {
+  it('[05 v1.0.50 S9] scanning the old T7 code opens the bill with no scan banner', async () => {
     const data = createFixtureDesk({ now: NOW });
-    const real = data.billByCode.bind(data);
-    data.billByCode = async (c) => {
-      const r = await real(c);
-      return r.ok ? { ok: true, data: { ...r.data, check_bill: { total_minor: 308_600, printed_at: NOW - 20 * 60_000 } } } : r;
-    };
-    m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
-    await flush(8);
-    const box = $('input[data-q]') as HTMLInputElement;
-    box.focus();
-    await typeInto(box, 'POSB:S' + 'bill-seat-T7'.slice(-8).toUpperCase());
-    act(() => void box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
-    await flush(10);
-    expect($('.dk-bh h1')!.textContent).toBe('Table 7');
-    expect($('[data-check-changed]')!.textContent).toBe('Total changed since the check bill: Rs 3,086 → Rs 6,624');
-  });
-
-  it('the same total: no banner', async () => {
-    const data = createFixtureDesk({ now: NOW });
-    const real = data.billByCode.bind(data);
-    data.billByCode = async (c) => {
-      const r = await real(c);
-      return r.ok ? { ok: true, data: { ...r.data, check_bill: { total_minor: 662_400, printed_at: NOW - 20 * 60_000 } } } : r;
-    };
     m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
     await flush(8);
     const code = 'POSB:S' + 'bill-seat-T7'.slice(-8).toUpperCase();
@@ -595,6 +433,7 @@ describe('[05 v1.0.48 QB-14, R2-27] the check bill on paper is out of date: the 
     await flush(8);
     expect($('.dk-bh h1')!.textContent).toBe('Table 7');
     expect($('[data-check-changed]')).toBeNull();
+    expect($('[data-reprint-check]')).toBeNull();
   });
 
   it('approved void → prompt: the total changed after the check bill printed; "Print the new check bill" prints it', async () => {
@@ -612,6 +451,16 @@ describe('[05 v1.0.48 QB-14, R2-27] the check bill on paper is out of date: the 
     await flush(8);
     expect(data.sent().filter((x) => x.type === 'PrintCheckBill')).toEqual([{ type: 'PrintCheckBill', payload: { bill_ref: { bill_id: 'bill-seat-T7' } } }]);
     expect($('[data-reprint-check]')).toBeNull();
+  });
+
+  it('[05 v1.0.50 S9, R3-23] QA: paid T12 and a paid split part on T11 → no prompt, though their totals differ from the printed check bill; an open changed bill → due; reprinted → not', () => {
+    const at = { total_minor: 308_600, printed_at: NOW };
+    const open = { state: 'open' as const, splits: [{ state: 'open' as const }], check_bill: at, totals_default: { total_minor: 662_400 } };
+    expect(reprintCheckDue(open as never)).toBe(true);
+    expect(reprintCheckDue({ ...open, state: 'closed', splits: [{ state: 'closed' }] } as never)).toBe(false); // T12 paid
+    expect(reprintCheckDue({ ...open, state: 'partly_paid', splits: [{ state: 'closed' }, { state: 'open' }] } as never)).toBe(false); // T11 split part
+    expect(reprintCheckDue({ ...open, check_bill: { ...at, total_minor: 662_400 } } as never)).toBe(false); // reprinted
+    expect(reprintCheckDue({ ...open, check_bill: null } as never)).toBe(false); // never printed
   });
 });
 
@@ -691,7 +540,7 @@ describe('[05 v1.0.48 QB-11, R2-30] "Your requests waiting" always shows the num
     await flush(8);
     await open('T7');
     await press('R');
-    await press('R');
+    await askDiscount(m.container);
     await flush(10);
     expect($('[data-mine] small')!.textContent).toBe('waiting 0 min');
     clock += 3 * 60_000;
@@ -701,34 +550,43 @@ describe('[05 v1.0.48 QB-11, R2-30] "Your requests waiting" always shows the num
   });
 });
 
-describe('[05 v1.0.48 QB-11, R2-20] removing the service charge after the check bill sends the reason the cashier picked', () => {
-  it('T7 (check bill printed): Remove asks why; "Service complaint" is what is sent — never a default "other"', async () => {
-    const data = await desk();
-    await open('T7');
-    m.click($('.dk-svc__b'));
-    await flush(8);
-    m.click($('.dk-svc.is-on .dk-svc__b'));
-    await flush(6);
-    const dlg = $('[data-svc-reason]')!;
-    expect([...dlg.querySelectorAll('.dk-reasons button')].map((b) => b.textContent)).toEqual(['Customer asked', 'Service complaint', 'Staff meal', 'Other']);
-    expect(data.sent().filter((x) => x.type === 'SetServiceCharge').map((x) => x.payload)).toEqual([{ bill_ref: { bill_id: 'bill-seat-T7' }, on: true }]);
-    m.click(m.button('Service complaint', dlg));
-    await flush(2);
-    m.click(m.button('Remove', $('[data-svc-reason] .tk-dlg__acts')!));
-    await flush(8);
-    expect(data.sent().filter((x) => x.type === 'SetServiceCharge').map((x) => x.payload).at(-1)).toEqual({ bill_ref: { bill_id: 'bill-seat-T7' }, on: false, reason_code: 'service_complaint' });
-    expect($('[data-svc-reason]')).toBeNull();
-  });
+// ⚠️ 05 v1.0.50 S7 supersedes R2-20 (the one-tap removal and its after-print special case): removing the charge from one
+// bill is a manager request with the reason the cashier picked, before or after the check bill.
+describe('[05 v1.0.50 S7, R2-20] removing the service charge from one bill is a manager request (reason + note), before or after the check bill', () => {
+  for (const id of ['T7', 'T3']) {
+    it(`${id} (${id === 'T7' ? 'check bill printed' : 'still eating'}): More → Remove service charge (manager) asks why; "Service complaint" is sent as RemoveServiceCharge; a manager approves (toast); the charge stays meanwhile`, async () => {
+      const data = createFlowsFixture({ scenario: 'normal', now: clock, flows: 'none' });
+      data.setServiceOn(`bill-seat-${id}`, true);
+      m.render(<DeskScreen data={data} flows={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
+      await flush(8);
+      await open(id);
+      m.click(m.button('More', $('.dk-acts')!));
+      await flush(4);
+      m.click($('[data-svc-remove]')!);
+      await flush(4);
+      const dlg = $('[data-svc-reason]')!;
+      expect([...dlg.querySelectorAll('.dk-reasons button')].map((b) => b.textContent)).toEqual(['Customer asked', 'Service complaint', 'Staff meal', 'Other']);
+      expect(data.sent().filter((x) => x.type === 'RemoveServiceCharge')).toEqual([]);
+      m.click(m.button('Service complaint', dlg));
+      await flush(2);
+      m.click(m.button('Remove', $('[data-svc-reason] .tk-dlg__acts')!));
+      await flush(8);
+      expect(data.sent().filter((x) => x.type === 'RemoveServiceCharge').map((x) => x.payload)).toEqual([{ bill_ref: { bill_id: `bill-seat-${id}` }, reason_code: 'service_complaint' }]);
+      expect(data.sent().some((x) => x.type === 'SetServiceCharge')).toBe(false);
+      expect($('[data-svc-reason]')).toBeNull();
+      expect(document.body.textContent).toContain('A manager approves on their own phone');
+      expect($('[data-svc-row]')!.textContent).toContain('Service charge 5%');
+    });
+  }
 
-  it('before the check bill (T3 still eating) removing stays one tap, no reason asked', async () => {
-    const data = await desk();
-    await open('T3');
-    m.click($('.dk-svc__b'));
+  it('no charge on the bill (the setting off): More has no Remove service charge', async () => {
+    const data = createFlowsFixture({ scenario: 'normal', now: clock, flows: 'none' });
+    m.render(<DeskScreen data={data} flows={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
     await flush(8);
-    m.click($('.dk-svc.is-on .dk-svc__b'));
-    await flush(8);
-    expect($('[data-svc-reason]')).toBeNull();
-    expect(data.sent().filter((x) => x.type === 'SetServiceCharge').map((x) => x.payload).at(-1)).toEqual({ bill_ref: { bill_id: 'bill-seat-T3' }, on: false });
+    await open('T7');
+    m.click(m.button('More', $('.dk-acts')!));
+    await flush(4);
+    expect($('[data-svc-remove]')).toBeNull();
   });
 });
 
@@ -848,7 +706,7 @@ describe('[05 v1.0.48 QB-11, R2-15] the tax lines follow the method the bill was
     m.click($$('.dk-list .dk-row')[0]);
     await flush(10);
     const rows = $$('.dk-tot__r').filter((r) => r.textContent!.startsWith('Sales tax')).map((r) => r.textContent);
-    expect(rows).toEqual(['Sales tax · cash 16%Rs 689.66', 'Sales tax · card 5%Rs 289.48']);
+    expect(rows).toEqual(['Sales tax · cash 16%Rs 690', 'Sales tax · card 5%Rs 289']); // ⚠️ 05 v1.0.54 R5-17: whole rupees on the screen (the slip keeps the paise)
   });
 
   it('a bill paid in cash on another counter, opened with card picked: the label and figure are both cash (never card 5% with the cash figure)', async () => {

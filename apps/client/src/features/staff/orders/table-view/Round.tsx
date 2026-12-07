@@ -1,3 +1,4 @@
+import { waiterLate } from '@pos/domain';
 import { useEffect, useState, type ReactNode } from 'react';
 import type { BranchConfig } from '@pos/events';
 import { t } from '../../../../i18n';
@@ -8,7 +9,8 @@ import type { SeatingLine, SeatingOrder, SubmitOrderPayload } from '../contracts
 import { MONEY_DIR, money } from '../money';
 import { cartLineMoney, configUnits, type CartLine } from '../order-screen/cart';
 import { LineRow } from '../view/LineRow';
-import { isServed } from '../view/stage';
+import { isReady, isServed, roundInFlight } from '../view/stage';
+import { isPaidSent } from './held-paid';
 
 // 02b v1.0.11 §8 Table view (02-S06 TableView, TableViewOffline; E2-ADD AC4; #36): one round = one order, headed by
 // its number, time and person, the order note (Q-7; none until H2) and its promise as a clock time ("Food at 8:29
@@ -19,6 +21,8 @@ export interface RoundProps {
   order: SeatingOrder;
   n: number;
   utcOffsetMs: number;
+  /** ⚠️ 05 v1.0.55 QA5-23 (R5-23): the hub clock now — a "Food at" time already past is never shown */
+  nowMs?: number;
   selected: string | null;
   onSelect(order_item_id: string): void;
   /** the selected line's controls */
@@ -28,6 +32,8 @@ export interface RoundProps {
   /** 02b v1.0.15 §8 (01d v1.3 §3.13.2 rule 2, m6): a deep link to this round or one of its lines opens a folded
    *  (all served) round; the person can still fold it again. Each change to true opens it once. */
   forceOpen?: boolean;
+  /** ⚠️ 02b v1.0.38 S6b: Send on a held round (its lines go to the kitchen now) */
+  onSendHeld?: (order_id: string) => void;
 }
 
 /** Parents first, each followed by its option children / deal parts, in the hub's order. */
@@ -45,7 +51,22 @@ export const allServed = (order: SeatingOrder): boolean => {
   return counted.length > 0 && counted.every((l) => isServed(l));
 };
 
-export function Round({ order, n, utcOffsetMs, selected, onSelect, controls, below, forceOpen = false }: RoundProps) {
+/**
+ * ⚠️ 05 v1.0.58 QA6-29 (R6-29): a round whose food is out of the kitchen (every counted line ready or served) or that
+ * is paid shows no ready time at all — never "Food is late" on a Ready or paid round.
+ */
+export const noEta = (order: SeatingOrder): boolean => {
+  if (order.billed) return true;
+  // ⚠️ 02a v1.1.15 §6.17: a held round is not in the kitchen (next_promise_ms skips it; its unfired lines are never late)
+  if (order.held === true) return true;
+  const counted = order.lines.filter((l) => l.line_kind !== 'deal' && l.live_units > 0);
+  return counted.length > 0 && counted.every((l) => isServed(l) || isReady(l));
+};
+
+export function Round({ order, n, utcOffsetMs, selected, onSelect, controls, below, forceOpen = false, onSendHeld, nowMs }: RoundProps) {
+  // ⚠️ 02b v1.0.45 DN-B38 (QA2 D2-7 / D2-8): the hub's held_after says this held round is the naan chained after a karahi
+  // round — "Held · after karahi" / Send naan; any other held round reads "Held" / Send now (the 60 s guess is gone)
+  const afterKarahi = order.held_after === 'karahi';
   const done = allServed(order);
   const [open, setOpen] = useState(forceOpen);
   useEffect(() => {
@@ -68,11 +89,34 @@ export function Round({ order, n, utcOffsetMs, selected, onSelect, controls, bel
           )}
         </span>
         {note !== null && note !== '' && (
-          <span className="m" dir="auto">
-            “{note}”
+          // ⚠️ 02b v1.0.45 DN-B48 (QA2 D2-26): the note is an isolated run, the quotes outside it; no dir on the wrapper
+          <span className="m" data-round-note="">
+            “<bdi>{note}</bdi>”
           </span>
         )}
         <span className="end">
+          {/* ⚠️ 02b v1.0.38 S6b: a held round is on the bill, not in the kitchen — "Held" and Send */}
+          {/* ⚠️ 02b v1.0.46 DN-B49 (QA12-6): Paid fired this held round — "Sent", never "Held", no Send */}
+          {isPaidSent(order) && (
+            <span className="stg c-mute" data-held-sent={order.order_id}>
+              <Ico name="send" />
+              {t('dn.held.sent')}
+            </span>
+          )}
+          {order.held === true && !order.billed && (
+            <>
+              <span className="stg c-warn" data-held-round={order.order_id} {...(afterKarahi ? { 'data-held-after': '' } : {})}>
+                <Ico name={afterKarahi ? 'bread' : 'clock'} />
+                {afterKarahi ? t('dn.held.after') : t('held.tag')}
+              </span>
+              {onSendHeld !== undefined && (
+                <button type="button" className="btn btn--send-held" onClick={(e) => (e.stopPropagation(), onSendHeld(order.order_id))} data-send-held={order.order_id}>
+                  <Ico name={afterKarahi ? 'bread' : 'send'} />
+                  {afterKarahi ? t('dn.held.send_naan') : t('dn.held.send_now')}
+                </button>
+              )}
+            </>
+          )}
           {done ? (
             <>
               <span className="stg c-mute">
@@ -83,12 +127,24 @@ export function Round({ order, n, utcOffsetMs, selected, onSelect, controls, bel
               <Ico name={open ? 'down' : 'chev'} />
             </>
           ) : (
-            order.promise_ms !== null && (
+            order.promise_ms !== null &&
+            !noEta(order) &&
+            // ⚠️ 05 v1.0.55 QA5-23 (R5-23): never a time in the past ("Food at 7:23 PM" at 7:40).
+            // ⚠️ 03a v1.2.18 LN-1 / LN-6 (QA2 D2-1): "Food is late" only by @pos/domain waiterLate (food in flight and
+            // now past P), as the tile and the sheet; past P with nothing in flight (at the Pass, not fired) → no line.
+            (nowMs !== undefined && order.promise_ms < nowMs ? (
+              waiterLate({ in_flight: roundInFlight(order), promise_ms: order.promise_ms, now_ms: nowMs }) !== null && (
+                <span className="eta c-warn" data-food-late="">
+                  <Ico name="clock" />
+                  {t('tv.food_late')}
+                </span>
+              )
+            ) : (
               <span className="eta">
                 <Ico name="clock" />
                 {fill(t('tv.food_at'), { time: timeText(order.promise_ms, utcOffsetMs) })}
               </span>
-            )
+            ))
           )}
         </span>
       </div>
@@ -102,6 +158,7 @@ export function Round({ order, n, utcOffsetMs, selected, onSelect, controls, bel
             selected={selected === line.order_item_id}
             onSelect={onSelect}
             below={below(line)}
+            held={order.held === true && !order.billed ? (afterKarahi ? 'after' : 'held') : null}
           >
             {controls(line)}
           </LineRow>
@@ -133,11 +190,13 @@ function queuedLines(config: BranchConfig | null, payload: SubmitOrderPayload): 
   });
 }
 
-export function QueuedRound({ payload, n, queuedAt, by, config, utcOffsetMs }: { payload: SubmitOrderPayload; n: number; queuedAt: number; by: string | null; config: BranchConfig | null; utcOffsetMs: number }) {
+export function QueuedRound({ payload, queuedAt, by, config, utcOffsetMs }: { payload: SubmitOrderPayload; queuedAt: number; by: string | null; config: BranchConfig | null; utcOffsetMs: number }) {
   return (
     <div className="rnd q" data-queued={payload.order_id}>
       <div className="rnd__h">
-        <b>{fill(t('order.round'), { n: String(n) })}</b>
+        {/* ⚠️ 02a v1.1.16 DN-29 (review H-13): no round number before the hub accepts it (another round may land
+            first) — "Waiting to send", its queued time and person */}
+        <b>{payload.hold === true ? t('held.queued') : t('tables.flag.waiting_to_send')}</b>
         <span className="m">
           <span className="num">{timeText(queuedAt, utcOffsetMs)}</span>
           {by !== null && (
@@ -150,7 +209,6 @@ export function QueuedRound({ payload, n, queuedAt, by, config, utcOffsetMs }: {
         <span className="end">
           <span className="stg c-warn">
             <Ico name="send" />
-            {t('tables.flag.waiting_to_send')}
           </span>
         </span>
       </div>

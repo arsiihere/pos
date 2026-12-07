@@ -32,12 +32,13 @@ test('[05 DB-38; 05a CD-1/CD-2] the customer display shows the payment QR image 
     const screen = display.locator('.cd');
     await expect(screen.getByRole('heading', { name: 'Welcome · خوش آمدید' })).toBeVisible();
 
-    // the order screen's message (channel.ts `payQrDisplay`), sent on the display channel from the same origin
+    // the counter's message (channel.ts `payDisplay`; ⚠️ 05 v1.0.60 QA7-2: `pay` with the method's QR, was `pay_qr`),
+    // sent on the display channel from the same origin
     await page.evaluate((msg) => {
       const ch = new BroadcastChannel('pos-customer-display');
       ch.postMessage(msg);
       ch.close();
-    }, { v: 1, kind: 'pay_qr', bill_ref: { order_id: 'O-E2E-QR' }, mode_id: E2E_QR.mode_id, mode_name: E2E_QR.name, amount_minor: 125_000, qr_url: qr.url, lang: 'en' });
+    }, { v: 1, kind: 'pay', mode_name: E2E_QR.name, amount_minor: 125_000, qr_url: qr.url, lang: 'en' });
 
     const img = screen.locator('img.cd-qr-img');
     await expect(img).toHaveAttribute('src', /^blob:/);

@@ -27,7 +27,7 @@ import { stubConfigCloud } from '../helpers/stub-config-cloud';
 import { swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { registerRestaurantBootSteps } from '../../src/sync/boot-steps';
 import { statementCounter } from '../helpers/statement-counter';
-import { createTestHub, seedDirectory, type TestHub } from '../helpers/test-hub';
+import { createTestHub, pairDevice, seedDirectory, type TestHub } from '../helpers/test-hub';
 import { draftOf, fakeSlipReaders, fakeSubmit, fakeTap, type FakeOrder, type FakeSlipReaders, type FakeTableEntry } from './fakes';
 
 registerEngineBootSteps(() => performance.now());
@@ -111,6 +111,9 @@ describe('03a task 22a: the fires_alerts tick', () => {
   }
   function kitchen(c: EngineConfig = config()): void {
     append([anEngineConfigApplied({ payload: c as unknown as Record<string, unknown> }), aBusinessDayOpened()]);
+    // ⚠️ 03a v1.2.16 EQ1-7: a station with no screen and no printer is counter-only (its fired lines are done at once);
+    // these kitchens have a paired KDS on every station.
+    for (const st of c.stations) pairDevice(hub, { type: 'kds', stationId: st.station_id });
     clean();
   }
   const submit = (o: FakeOrder): PosEvent[] => fakeSubmit(hub.deps, { actor_id: WAITER, ...o });
@@ -454,6 +457,7 @@ describe('03a task 22a: the fires_alerts tick', () => {
     ]);
     expect(slipOf('takeaway:O_T')).toMatchObject({ receiver: 'S_MGR' });
     expect(slipOf('parking:O_P')).toMatchObject({ receiver: WAITER });
+    // ⚠️ 05 v1.0.55 QA5-42: no orders row here (fakes), so no token / car to name
     for (const r of slipAlerts()) expect(displayOf(r.alert_id).table_code).toBeNull();
     expect(fake.calls).toEqual({ holdersOfOrders: [], currentTableOf: [], seatingTableOf: [] });
   });
@@ -464,7 +468,8 @@ describe('03a task 22a: the fires_alerts tick', () => {
     await raiseAll([dineIn('O1', 'SEAT1')]);
     const row = slipOf('dine_in:SEAT1');
     expect(row).toMatchObject({ receiver: WAITER, target: { kind: 'person', staff_id: WAITER } });
-    expect(displayOf(row.alert_id)).toMatchObject({ kind_label_key: 'alert.slip_warning.lock', table_code: null });
+    // ⚠️ 05 v1.0.50 QD-12 (F24): no reader entry → the table the order was placed at (was null: QA's "Running late" with no table)
+    expect(displayOf(row.alert_id)).toMatchObject({ kind_label_key: 'alert.slip_warning.lock', table_code: '4' });
   });
 
   it('[03a #120] three groups, two share a holder, one call with distinct ids', async () => {
@@ -574,7 +579,8 @@ describe('03a task 22a: the fires_alerts tick', () => {
     resetSlipReaders();
     registerFakes({ seated: { O2: 'T6' }, noSeatingReader: true });
     await raiseAll([dineIn('O2', 'SEAT2', 'T6')]);
-    expect(displayOf(slipOf('dine_in:SEAT2').alert_id).table_code).toBeNull();
+    // ⚠️ 05 v1.0.50 QD-12 (F24): no reader entry → the table the order was placed at (was null: QA's "Running late" with no table)
+    expect(displayOf(slipOf('dine_in:SEAT2').alert_id).table_code).toBe('6');
   });
 
   it('[03a #122] no entry → null; readers stubbed → null', async () => {
@@ -585,12 +591,13 @@ describe('03a task 22a: the fires_alerts tick', () => {
     await raiseAll([dineIn('O1', 'SEAT1')]);
     const row = slipOf('dine_in:SEAT1');
     expect(row.receiver).toBe(HOLDER);
-    expect(displayOf(row.alert_id).table_code).toBeNull();
+    // ⚠️ 05 v1.0.50 QD-12 (F24): no reader entry → the table the order was placed at (was null: QA's "Running late" with no table)
+    expect(displayOf(row.alert_id).table_code).toBe('4');
     // Stubbed readers: a second seating raised after the reset gets null too.
     resetSlipReaders();
     await raiseAll([dineIn('O2', 'SEAT2')]);
     expect(slipOf('dine_in:SEAT2')).toMatchObject({ receiver: WAITER });
-    expect(displayOf(slipOf('dine_in:SEAT2').alert_id).table_code).toBeNull();
+    expect(displayOf(slipOf('dine_in:SEAT2').alert_id).table_code).toBe('4'); // ⚠️ 05 v1.0.50 QD-12 (F24): was null
   });
 
   it('[03a #122] after a move the next raise uses the new primary table', async () => {
@@ -612,6 +619,82 @@ describe('03a task 22a: the fires_alerts tick', () => {
     expect(displayOf(rows[0]!.alert_id).table_code).toBe('4');
     expect(rows[1]).toMatchObject({ state: 'open', dedupe_key: 'slip:dine_in:SEAT1' });
     expect(displayOf(rows[1]!.alert_id).table_code).toBe('5');
+  });
+
+  it('[05 v1.0.50 QD-12, F24, R2-24] "T12 paid at 10:27 still raised Running late at 10:29": a dine-in slip whose orders are all billed is never raised (skipped bill_paid, no extra statement); a takeaway paid first still is', async () => {
+    kitchen(config({ S1: { capacity: 8 } }));
+    floor([['T12', 'T12']]);
+    registerFakes({ holders: { O12: HOLDER }, tables: { O12: seating('SEAT12', 'T12') } });
+    submit(dineIn('O12', 'SEAT12', 'T12'));
+    submit({ order_id: 'O_TA', order: { order_type: 'takeaway', table_id: null, table_key: 'takeaway:O_TA' }, lines: [{ order_item_id: 'O_TA-L1' }] });
+    await pass(hub.clock.branchNow());
+    const due = engine().next_alert_due_at!;
+    // the bills close before the lines go late: 02b's orders rows as its OrdersBilled fold leaves them (these fakes
+    // place orders on the engine only, so the rows are written here)
+    const row = hub.deps.db.prepare(`INSERT INTO orders (order_id, order_type, table_key, business_date, placed_by, placed_at, follow_up, billed_at) VALUES (?, ?, ?, '2025-10-20', ?, ?, 0, ?)`);
+    // placed today (⚠️ 05 v1.0.62 QA9-11: an order placed before the day opened is an earlier day's)
+    row.run('O12', 'dine_in', 'dine_in:SEAT12', WAITER, hub.clock.branchNow(), hub.clock.branchNow());
+    row.run('O_TA', 'takeaway', 'takeaway:O_TA', WAITER, hub.clock.branchNow(), hub.clock.branchNow());
+    const m = meter();
+    await pass(due + 1_000);
+    expect(slipAlerts().map((r) => r.dedupe_key)).toEqual(['slip:takeaway:O_TA']);
+    expect(skipLogs().filter((l) => l['reason'] === 'bill_paid').map((l) => l['table_key'])).toEqual(['dine_in:SEAT12']);
+    // the same reads as any slip pass: the billed check rides on the details read
+    expect(m.reads).toEqual([2 + 1 + 1 + 1 + 6]);
+  });
+
+  it('[05 v1.0.62 QA9-11, R9-11] a closed day\'s takeaway (paid, never handed over, placed before the day opened) is never "Running late" on the next day; a takeaway of the new day still is — the same reads', async () => {
+    kitchen(config({ S1: { capacity: 8 } }));
+    floor([['T4', '4']]);
+    registerFakes({});
+    submit({ order_id: 'O_D1', order: { order_type: 'takeaway', table_id: null, table_key: 'takeaway:O_D1' }, lines: [{ order_item_id: 'O_D1-L1' }] });
+    submit({ order_id: 'O_D2', order: { order_type: 'takeaway', table_id: null, table_key: 'takeaway:O_D2' }, lines: [{ order_item_id: 'O_D2-L1' }] });
+    await pass(hub.clock.branchNow());
+    const due = engine().next_alert_due_at!;
+    // Day 1 closed with O_D1 billed (placed before the new day opened); O_D2 is placed after Day 2 opened
+    const opened = engine().business_day!.opened_at;
+    const row = hub.deps.db.prepare(`INSERT INTO orders (order_id, order_type, table_key, business_date, placed_by, placed_at, follow_up, billed_at) VALUES (?, 'takeaway', ?, '2025-10-20', ?, ?, 0, ?)`);
+    row.run('O_D1', 'takeaway:O_D1', WAITER, opened - 60_000, hub.clock.branchNow());
+    row.run('O_D2', 'takeaway:O_D2', WAITER, opened + 1, null);
+    const m = meter();
+    await pass(due + 1_000);
+    expect(slipAlerts().map((r) => r.dedupe_key)).toEqual(['slip:takeaway:O_D2']);
+    expect(skipLogs().filter((l) => l['reason'] === 'day_closed').map((l) => l['table_key'])).toEqual(['takeaway:O_D1']);
+    // a takeaway-only pass: listOpen 2 + the slip facts 1 (the day-closed check rides on it) + 01d's raiseMany
+    expect(m.reads).toEqual([2 + 1 + 6]);
+    // the day closes (its slips obsolete) and the next day is not started yet: no order placed before the close is
+    // "Running late" again in between (the golden day saw 8 Day-1 tokens raised at Start Day)
+    append([aBusinessDayClosed()]);
+    await pass(hub.clock.branchNow() + TICK_MS);
+    await pass(engine().next_alert_due_at ?? hub.clock.branchNow() + 10 * 60_000);
+    expect(slipAlerts().filter((r) => r.state === 'open').map((r) => r.dedupe_key)).toEqual([]);
+  });
+
+  it('[05 v1.0.50 QD-12, F24] "two Running late with no table": a dine-in slip whose seating readers name no table falls back to the table the order was placed at', async () => {
+    kitchen(config({ S1: { capacity: 8 } }));
+    floor([['T4', '4']]);
+    registerFakes({ holders: { O1: HOLDER } }); // currentTableOf / seatingTableOf have no entry
+    await raiseAll([dineIn('O1', 'SEAT1', 'T4')]);
+    expect(displayOf(slipOf('dine_in:SEAT1').alert_id).table_code).toBe('4');
+  });
+
+  it('[05 v1.0.55 QA5-42, R5-42] "Running late with no table" (2 of 3): a takeaway slip names its token, a parking slip its car number — read with the slip facts, no extra statement', async () => {
+    kitchen(config({ S1: { capacity: 8 } }));
+    floor([['T4', '4']]);
+    registerFakes({});
+    submit({ order_id: 'O_T7', order: { order_type: 'takeaway', table_id: null, table_key: 'takeaway:O_T7' }, lines: [{ order_item_id: 'O_T7-L1' }] });
+    submit({ order_id: 'O_P', order: { order_type: 'parking', table_id: null, table_key: 'parking:LEA4471' }, lines: [{ order_item_id: 'O_P-L1' }] });
+    await pass(hub.clock.branchNow());
+    const due = engine().next_alert_due_at!;
+    // 02b's orders rows (these fakes place orders on the engine only): token 7, car LEA 4471, not billed
+    const row = hub.deps.db.prepare(`INSERT INTO orders (order_id, order_type, table_key, business_date, token, car_number, placed_by, placed_at, follow_up) VALUES (?, ?, ?, '2025-10-20', ?, ?, ?, ?, 0)`);
+    row.run('O_T7', 'takeaway', 'takeaway:O_T7', 7, null, WAITER, hub.clock.branchNow());
+    row.run('O_P', 'parking', 'parking:LEA4471', null, 'LEA 4471', WAITER, hub.clock.branchNow());
+    const m = meter();
+    await pass(due + 1_000);
+    expect(displayOf(slipOf('takeaway:O_T7').alert_id).table_code).toBe('#7');
+    expect(displayOf(slipOf('parking:LEA4471').alert_id).table_code).toBe('LEA 4471');
+    expect(m.reads).toEqual([2 + 0 + 0 + 1 + 6]);
   });
 
   // ----------------------------------------------------------------------------------------------------------- AD-8
@@ -850,8 +933,9 @@ describe('03a task 22a: the fires_alerts tick', () => {
     submit({ order_id: 'O1', order: { table_id: 'T1', table_key: 'dine_in:T1' }, lines: [{ order_item_id: 'L1' }] });
     await pass(hub.clock.branchNow());
     fakeTap(hub.deps, 'start', 'L1');
-    // S2: a late line (fired, never started) → a slip.
-    const s = await lateSlip({ order_id: 'O2', lines: [{ order_item_id: 'L2', station_id: 'S2' }] });
+    // S2: a late line (fired, never started) → a slip. ⚠️ 03a v1.2.18 LN-3: raised once now passes its P + threshold, so
+    // a 5-minute line keeps that inside S1's 20-minute red (was: the default line, raised at once on its projection).
+    const s = await lateSlip({ order_id: 'O2', lines: [{ order_item_id: 'L2', station_id: 'S2', item: { cook_time_ms: 5 * MIN } }] });
     await passes(Math.ceil((Math.max(s.due, hub.clock.branchNow() + MIN) - hub.clock.branchNow()) / TICK_MS) + 2);
     expect(overloadAlerts().filter((r) => r.state === 'open')).toHaveLength(1);
     expect(slipAlerts().filter((r) => r.state === 'open')).toHaveLength(1);
@@ -1049,7 +1133,7 @@ describe('03a task 22a: the fires_alerts tick', () => {
     expect(m.tx).toBe(0);
   });
 
-  it('[03a #113] an EngineConfigApplied lowering slip_threshold_ms moves next_alert_due_at, and the slip is raised at the new time; a carry is in the estimate', async () => {
+  it('[03a #113, v1.2.18 LN-3] an EngineConfigApplied lowering slip_threshold_ms moves next_alert_due_at, and the slip is raised at the new time; its estimate is the raise instant', async () => {
     kitchen(config({ S1: { capacity: 8 } }));
     // A COOKING line with a carry of 2 min: estimate = started + prep + cook + carry (§3.8).
     const now = hub.clock.branchNow();
@@ -1058,26 +1142,26 @@ describe('03a task 22a: the fires_alerts tick', () => {
         order_id: 'O1',
         recorded_at: now,
         actor_id: WAITER,
-        order: { groups: [{ group_id: 'O1:0', target_land_ms: now + 20 * MIN, promise_ms: now + 23 * MIN, order_item_ids: ['L1'] }] },
+        // ⚠️ 03a v1.2.17 L-1: the slip level is the group's promise + threshold; P = T here so only the threshold moves
+        order: { groups: [{ group_id: 'O1:0', target_land_ms: now + 20 * MIN, promise_ms: now + 20 * MIN, order_item_ids: ['L1'] }] },
         lines: [{ order_item_id: 'L1', line: { carry_ms: 2 * MIN } }],
       }),
     );
     await pass(hub.clock.branchNow());
     fakeTap(hub.deps, 'start', 'L1');
-    const started = engine().lines.L1!.started_at!;
-    const estimate = started + 20 * MIN + 2 * MIN;
-    const target = engine().orders.O1!.groups['O1:0']!.target_land_ms;
-    // With the default 2-minute threshold it is not late enough; with 30 s it is.
-    expect(estimate - target).toBeLessThanOrEqual(120_000);
-    expect(engine().next_alert_due_at).toBeNull();
+    const P = engine().orders.O1!.groups['O1:0']!.promise_ms!;
+    // ⚠️ 03a v1.2.18 LN-3 (QA2 D2-1): the COOKING line is in flight, so the key is due once now passes P + threshold —
+    // with the default 2 minutes at P + 120 001, with 30 s at P + 30 001 (v1.2.17 read the carry-included projection).
+    expect(engine().next_alert_due_at).toBe(P + 120_001);
     append([anEngineConfigApplied({ payload: config({ S1: { capacity: 8 } }, { slip_threshold_ms: 30_000 }) as unknown as Record<string, unknown> })]);
     const due = engine().next_alert_due_at;
-    expect(due).not.toBeNull();
+    expect(due).toBe(P + 30_001);
+    expect(getAlertIntents(engine(), due! - 1).slips).toHaveLength(0);
     expect(getAlertIntents(engine(), due!).slips).toHaveLength(1);
-    await pass(Math.max(due!, hub.clock.branchNow()));
+    await pass(due!);
     const warned = eventsOf('SlipWarned');
     expect(warned).toHaveLength(1);
-    expect((warned[0]!.payload as { estimated_land_ms: number }).estimated_land_ms).toBe(estimate);
+    expect((warned[0]!.payload as { estimated_land_ms: number }).estimated_land_ms).toBe(due!);
   });
 
   // ------------------------------------------------------------------------------------------------------ BF-4 hub

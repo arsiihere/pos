@@ -1,0 +1,9 @@
+/* 05 v1.0.60 QA7-16 (R7-16): no toast ever covers the pay panel — the shell's toast on the desk stands over the bill
+   column (between the rail and the pay column), never over the split rows, the methods, the code box or Paid.
+   Replaces QA-29's place at the top of the pay column (staff-05-desk-qa1.css). Widths follow staff-05-desk.css
+   (rail 540 / pay 660), staff-05-desk-qc.css (≤ 1600 px: 440 / 520) and the tablet desk (430 / 460). */
+.pu:has(.dk-root) .toast { top: 96px; bottom: auto; inset-inline-start: 556px; inset-inline-end: 676px; max-width: none; }
+@media (max-width: 1600px) {
+  .pu:has(.dk-root:not(.dk-root--tablet)) .toast { inset-inline-start: 456px; inset-inline-end: 536px; }
+}
+.pu:has(.dk-root.dk-root--tablet) .toast { inset-inline-start: 446px; inset-inline-end: 476px; }

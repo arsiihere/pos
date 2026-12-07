@@ -317,7 +317,7 @@ describe('[02b v1.0.33 QR3-5] Running late banner', () => {
     );
     await flush();
     const abn = m.container.querySelector('.abn[data-alert="S1"]')!;
-    expect(abn.querySelector('.ac__title .tcode')?.textContent).toBe('#57');
+    expect(abn.querySelector('.ac__title .tcode')?.textContent).toBe('Token 57');
     expect(abn.querySelector('.ac__title')?.textContent).toContain('Running late');
     // ⚠️ 02b v1.0.34 QR4-7: the count first ("2× Naan")
     expect(abn.querySelector('.ac__det')?.textContent).toBe('about 7 min late · 2× Naan · 1× Chicken Karahi');

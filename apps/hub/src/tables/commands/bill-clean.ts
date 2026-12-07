@@ -12,7 +12,8 @@ import { branchConfig } from '../../sync/branch-config-holder.js';
 // Neither reads ctx.queuedAt: the spec gives a queued replay no other behaviour; a stale seating_id drops it (T18).
 
 export const RequestBillPayload = z.object({ table_id: z.string().min(1), seating_id: z.string().min(1) });
-export const CleanTablePayload = z.object({ table_id: z.string().min(1), seating_id: z.string().min(1) });
+// ⚠️ 02a v1.1.18 DN-49 (QA12-1 (4)): `unserved_ok` (additive, R29) = CleanWarn's "Clean anyway"
+export const CleanTablePayload = z.object({ table_id: z.string().min(1), seating_id: z.string().min(1), unserved_ok: z.literal(true).optional() });
 type SeatingRef = z.infer<typeof RequestBillPayload>;
 
 interface Seating {
@@ -24,12 +25,15 @@ interface Seating {
   table_ids: string[];
   /** live orders = cancelled = 0 (§3.1) */
   live_orders: number;
+  /** ⚠️ 02a v1.1.13 TQ1-2: the staff member whose lock holds the seating, null = unlocked (same statement) */
+  lock_staff_id: string | null;
 }
 
 // One statement: the named table's open seating, its tables and its live order count (R-2D-3).
 const SEATING = `SELECT s.seating_id AS seating_id, s.primary_table_id AS primary_table_id, s.state AS state,
           s.holder_staff_id AS holder_staff_id, st.table_id AS table_id,
-          (SELECT COUNT(*) FROM seating_orders so WHERE so.seating_id = s.seating_id AND so.cancelled = 0) AS live_orders
+          (SELECT COUNT(*) FROM seating_orders so WHERE so.seating_id = s.seating_id AND so.cancelled = 0) AS live_orders,
+          (SELECT tl.staff_id FROM table_locks tl WHERE tl.seating_id = s.seating_id) AS lock_staff_id
      FROM seating_tables mine
      JOIN seatings s ON s.seating_id = mine.seating_id
      JOIN seating_tables st ON st.seating_id = s.seating_id
@@ -50,6 +54,7 @@ export function currentSeating(ctx: CommandCtx, ref: SeatingRef): Seating {
     holder_staff_id: first.holder_staff_id,
     table_ids: rows.map((r) => r.table_id),
     live_orders: first.live_orders,
+    lock_staff_id: first.lock_staff_id ?? null,
   };
 }
 
@@ -103,15 +108,59 @@ function requestBill(ctx: CommandCtx, payload: SeatingRef): { events: EventDraft
   return { events: [billRequested], result: { requested: true } };
 }
 
+/**
+ * ⚠️ 02a v1.1.13 TQ1-1 (D1-2): the unserved lines of a seating — a live line (units − removed − voided > 0) of a live
+ * order (seating_orders.cancelled = 0, §3.1), a kitchen line (is_food), not served, not zone-served, not a deal header. One statement. Shared with the
+ * table-map tiles (§6.17, grouped there).
+ */
+export const UNSERVED_LINES = `
+  SELECT l.order_id AS order_id, l.order_item_id AS order_item_id, l.name AS name,
+         l.units - l.removed_units - l.voided_units AS units
+    FROM seating_orders so
+    JOIN order_lines l ON l.order_id = so.order_id
+   WHERE so.seating_id = ? AND so.cancelled = 0
+     AND l.served_at IS NULL AND l.served_from_zone_id IS NULL AND l.is_food = 1 AND l.line_kind <> 'deal'
+     AND l.units - l.removed_units - l.voided_units > 0
+   ORDER BY l.added_at, l.rowid`;
+
+/** §3.15: only an `allowed` grant counts (requires_approval is denied); any scope. */
+function holdsForce(ctx: CommandCtx): boolean {
+  const actor = ctx.actor.staffId;
+  if (actor === null) return false;
+  return ctx.directory.resolve(actor, 'force-release-table-lock')?.grant === 'allowed';
+}
+
 // §3.13 / §6.13 CleanTable: NEEDS_CLEANING → cleaned; SEATED → left_without_order; else TABLE_HAS_OPEN_ORDERS.
 // The fold closes the seating; here the pending table_handover and the open call_waiter close `obsolete`.
-// Statements: 1 + 2 byDedupeKey + closeMany's bound (nothing to close → none). `clean-table` is branch-only: no scope.
-function cleanTable(ctx: CommandCtx, payload: SeatingRef): { events: EventDraft[]; result: { reason: 'cleaned' | 'left_without_order' } } {
+// ⚠️ 02a v1.1.13 TQ1-2 (D1-8): SEATED held or locked by someone else → TABLE_NOT_YOURS unless the caller holds
+// force-release-table-lock. TQ1-1 (D1-2): NEEDS_CLEANING with unserved lines → TABLE_HAS_UNSERVED.
+// ⚠️ 02a v1.1.18 DN-49 (QA12-1 (4)): for every caller (the force grant no longer skips it) unless `unserved_ok: true`
+// (CleanWarn's "Clean anyway"); then the table is cleaned and the unserved lines are NOT closed: paid food is never
+// lost, it stays on the Pass labelled "table cleared" (03b v1.0.27 KQ12-1; 03a v1.2.19 LN-10). Was (v1.1.13): the force
+// holder cleaned and those lines closed `ItemServed { source: 'estimated' }`.
+// Statements: 1 + 1 unserved read + 2 byDedupeKey + closeMany's bound. `clean-table` is branch-only: no scope.
+function cleanTable(ctx: CommandCtx, payload: z.infer<typeof CleanTablePayload>): { events: EventDraft[]; result: { reason: 'cleaned' | 'left_without_order' } } {
   const seating = currentSeating(ctx, payload);
   let reason: 'cleaned' | 'left_without_order';
   if (seating.state === 'NEEDS_CLEANING') reason = 'cleaned';
   else if (seating.state === 'SEATED') reason = 'left_without_order';
   else throw new DomainError('TABLE_HAS_OPEN_ORDERS', { table_id: payload.table_id, order_count: seating.live_orders });
+
+  const actor = ctx.actor.staffId;
+  if (reason === 'left_without_order') {
+    const theirs = seating.holder_staff_id !== actor || (seating.lock_staff_id !== null && seating.lock_staff_id !== actor);
+    if (theirs && !holdsForce(ctx)) {
+      throw new DomainError('TABLE_NOT_YOURS', { table_id: payload.table_id, holder_staff_id: seating.holder_staff_id, locked_by_staff_id: seating.lock_staff_id });
+    }
+  }
+  const unserved = ctx.tx.db.prepare(UNSERVED_LINES).all(seating.seating_id) as Array<{ order_id: string; order_item_id: string; name: string; units: number }>;
+  if (unserved.length > 0 && payload.unserved_ok !== true) {
+    throw new DomainError('TABLE_HAS_UNSERVED', {
+      table_id: payload.table_id,
+      count: unserved.reduce((n, l) => n + l.units, 0),
+      lines: unserved.map((l) => ({ order_item_id: l.order_item_id, name: l.name, units: l.units })),
+    });
+  }
 
   const cleaned = tableDraft(ctx, seating, 'TableCleaned', {
     seating_id: seating.seating_id,

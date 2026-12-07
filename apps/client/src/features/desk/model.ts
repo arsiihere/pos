@@ -1,3 +1,4 @@
+import { summarizeView, type BillSummary } from '@pos/domain';
 import type { Totals } from '../billing/contracts';
 import type { DeskMethod } from './keymap';
 import type { DeskBill, DeskRow, PaymentModeRow } from './data/types';
@@ -11,20 +12,75 @@ export interface RailGroups {
   asked: DeskRow[];
   manager: DeskRow[];
   eating: DeskRow[];
+  /** ⚠️ 05 v1.0.65 QA10-6 (R10-6): an earlier day's unpaid bills (the hub's `from_earlier_day`), their own group */
+  yesterday: DeskRow[];
 }
 
 /** DU-2: Waiting to pay (oldest asked first, DB-13) · Waiting for a manager · Still eating (oldest open first) */
+/** ⚠️ 05 v1.0.62 QA9-15 (R9-15): the ONE "bills to pay" count — the rail's To pay chip and the Cash desk tab badge
+ *  (02b SH-1) both: Waiting to pay + Waiting for a manager (the badge was one higher than the chip) */
+export function toPayCount(g: Pick<RailGroups, 'asked' | 'manager'> & Partial<Pick<RailGroups, 'yesterday'>>): number {
+  return g.asked.length + g.manager.length + (g.yesterday?.length ?? 0);
+}
+
 export function groupRows(rows: readonly DeskRow[]): RailGroups {
   const manager = rows.filter((r) => r.has_open_request);
-  const rest = rows.filter((r) => !r.has_open_request);
+  const yesterday = rows.filter((r) => !r.has_open_request && r.from_earlier_day === true).sort((a, b) => a.opened_at - b.opened_at);
+  const rest = rows.filter((r) => !r.has_open_request && r.from_earlier_day !== true);
   const asked = rest.filter((r) => r.asked_at !== null).sort((a, b) => a.asked_at! - b.asked_at! || a.opened_at - b.opened_at);
   const eating = rest.filter((r) => r.asked_at === null).sort((a, b) => a.opened_at - b.opened_at);
-  return { asked, manager, eating };
+  return { asked, manager, eating, yesterday };
+}
+
+/**
+ * ⚠️ 05 v1.0.58 QA6-20 (R6-20): the rail never reorders under the finger — a row keeps the sort facts (`asked_at`,
+ * `opened_at`) it had when the desk first listed it, as long as it stays in the same group (asked or still eating).
+ * Starting a payment turns a projected row into a bill whose times the hub reads again; that once moved the paid row
+ * above its neighbour while the cashier was on it. `memo` is the desk's (row key → first facts); rows gone from the
+ * list leave it. While the cashier is on a pay screen (`frozen`) no known row moves at all; new rows still come in.
+ */
+export function stableOrder(rows: readonly DeskRow[], memo: Map<string, { asked_at: number | null; opened_at: number; seq?: number }>, keyOf: (r: DeskRow) => string, pinned: string | readonly string[] | null = null, frozen = false): DeskRow[] {
+  // the row the cashier is on, by every id it has had (its pick key, and its bill id once payment started — the hub's row
+  // for a key bill may then carry the bill id only)
+  const pins = pinned === null ? [] : typeof pinned === 'string' ? [pinned] : pinned.filter((x) => x !== '');
+  // a row is known by any of its ids (a projected row gets its bill id when payment starts; its key may change)
+  const idsOf = (r: DeskRow): string[] => [keyOf(r), r.seating_id, r.order_id, r.bill_id].filter((x): x is string => typeof x === 'string' && x !== '');
+  let next = Math.max(0, ...[...memo.values()].map((m) => (m.seq ?? -1) + 1));
+  const seen = new Set<string>();
+  const out = rows.map((r) => {
+    const own = idsOf(r);
+    const isPinned = own.some((k) => pins.includes(k));
+    const ids = isPinned ? [...new Set([...own, ...pins])] : own;
+    ids.forEach((k) => seen.add(k));
+    const hit = ids.find((k) => memo.has(k));
+    const m = hit === undefined ? undefined : memo.get(hit)!;
+    // while the cashier is on a pay screen (`frozen`) no known row moves at all, even into another group
+    const keep = m !== undefined && (isPinned || frozen || (m.asked_at === null) === (r.asked_at === null));
+    const facts = keep ? { asked_at: m.asked_at, opened_at: m.opened_at, seq: m.seq ?? next++ } : { asked_at: r.asked_at, opened_at: r.opened_at, seq: m?.seq ?? next++ };
+    for (const k of ids) memo.set(k, facts);
+    const row = facts.asked_at === r.asked_at && facts.opened_at === r.opened_at ? r : { ...r, asked_at: facts.asked_at, opened_at: facts.opened_at };
+    return { row, seq: facts.seq };
+  });
+  for (const k of [...memo.keys()]) if (!seen.has(k)) memo.delete(k);
+  // equal times (the same second, a pinned test clock) keep the order the desk first listed them in — never the hub's
+  // list order of the moment (a bill row and a projected row are listed apart)
+  return out.sort((a, b) => a.seq - b.seq).map((x) => x.row);
 }
 
 /** DU-2 "Part paid": the hub's `partly_paid` (a split closed) or any money on the bill (a payment on an unsplit open
  *  bill keeps the state `open`, build-shots A-2) */
 export const partPaid = (r: Pick<DeskRow, 'partly_paid' | 'paid_minor'>) => r.partly_paid || r.paid_minor > 0;
+
+/** ⚠️ 05 v1.0.50 QD-11 (R3-12, F43): THE amount of a paid bill — its row in Paid today, its head and its footer's total.
+ *  The money it keeps (the hub's `paid_minor`: payments in − refunds out): a return counts once its refund is recorded
+ *  (R2-Q2), a reopen's new invoice already leaves the returned lines out — the row once subtracted the return from
+ *  that new invoice again (T13: Rs 3,758 for Rs 3,932). */
+export const paidBillMinor = (r: { paid_minor: number }): number => r.paid_minor;
+
+/** ⚠️ 05 v1.0.59 QA7-10 (R7-10 / R7-21): a closed bill's total as paid — every part, every split, after returns (money in −
+ *  money out): the done screen's headline and the header chip, never the last part ("Paid · Rs 407" on a Rs 907 bill) */
+export const billPaidMinor = (bill: Pick<DeskBill, 'splits'>): number =>
+  bill.splits.flatMap((s) => s.payments).reduce((a, p) => a + (p.direction === 'in' ? p.amount_minor : -p.amount_minor), 0);
 
 export type AgeKind = 'asked' | 'counter' | 'open';
 export function ageOf(r: Pick<DeskRow, 'asked_at' | 'opened_at' | 'order_type'>, now: number): { kind: AgeKind; min: number } {
@@ -56,8 +112,14 @@ const digits = (s: string) => s.replace(/\D/g, '');
 /** DU-3: the search over the rail rows — identifier / place (contains, frame DeskSearch: "7" finds T7, LEA 4471, 57; case- and space-insensitive), else ≥ 4 digits
  *  matching no identifier look at `phone_last4` (last 4, 03xx…, +92… all end in the same 4). */
 export function searchRows(rows: readonly DeskRow[], q: string): { hits: DeskRow[]; phone: string | null } {
-  const query = q.trim().toLowerCase().replace(/\s+/g, '');
+  // ⚠️ 05 v1.0.50 QD-13 (R3-17): the words people type before a number — "token 7" is Token 7, "table 7" is T7
+  const said = q.trim().toLowerCase().replace(/\s+/g, ' ');
+  const word = /^(token|tok|ٹوکن)\s*(\d+)$/.exec(said) ?? null;
+  const table = /^(table|ٹیبل|میز)\s*(\d+)$/.exec(said) ?? null;
+  const query = word !== null ? word[2]! : table !== null ? `t${table[2]!}` : said.replace(/\s+/g, '');
   if (query === '') return { hits: [...rows], phone: null };
+  // ⚠️ 05 v1.0.52 QA4-10 (R4-10): the hub names a token "#7" (an older day's "#7 2026-11-30") — "token 7" finds it
+  if (word !== null) return { hits: rows.filter((r) => r.order_type !== 'dine_in' && r.order_type !== 'parking' && r.identifier.replace(/^#/, '').split(' ')[0] === query), phone: null };
   const norm = (s: string) => s.toLowerCase().replace(/\s+/g, '');
   const byId = rows.filter((r) => {
     const id = norm(r.identifier);
@@ -66,21 +128,69 @@ export function searchRows(rows: readonly DeskRow[], q: string): { hits: DeskRow
   // exact identifier first, then the rest in rail order
   byId.sort((a, b) => Number(norm(b.identifier).replace(/^t/, '') === query || norm(b.identifier) === query) - Number(norm(a.identifier).replace(/^t/, '') === query || norm(a.identifier) === query));
   const d = digits(q);
-  if (byId.length === 0 && d.length >= 4) {
+  // ⚠️ 05 v1.0.70 QA12-5: a phone-shaped query only — a bill number's digits ("QAS000001") are not a phone
+  if (byId.length === 0 && d.length >= 4 && /^[\d\s+()-]+$/.test(q.trim())) {
     const last4 = d.slice(-4);
     return { hits: rows.filter((r) => r.phone_last4 === last4), phone: last4 };
   }
   return { hits: byId, phone: null };
 }
 
-/** the payment mode of a method button */
-export function modeOf(modes: readonly PaymentModeRow[], method: DeskMethod, wallet: string | null = null): PaymentModeRow | null {
+/**
+ * ⚠️ 05 v1.0.70 QA12-3: the give-backs a desk search finds — by its table / token / plate (the rail rows' rule,
+ * `searchRows`) or by its bill or credit note number (contains, case- and space-insensitive)
+ */
+export function searchGiveBacks<G extends { identifier: string; order_type: string; invoice_ref: string; credit_invoice_ref: string }>(list: readonly G[], q: string): G[] {
+  if (q.trim() === '') return [...list];
+  const want = q.toLowerCase().replace(/\s+/g, '');
+  const asRows = list.map((g) => ({ identifier: g.identifier, order_type: g.order_type, place_name: null, phone_last4: null, g }));
+  const byId = new Set(searchRows(asRows as unknown as DeskRow[], q).hits.map((r) => (r as unknown as { g: G }).g));
+  return list.filter((g) => byId.has(g) || g.invoice_ref.toLowerCase().includes(want) || g.credit_invoice_ref.toLowerCase().includes(want));
+}
+
+/**
+ * ⚠️ 05 v1.0.58 QA6-23 (R6-23): Enter opens the best match across both tabs. ⚠️ 05 v1.0.68 QA11-1 (R11-1, lead ruling):
+ * ONLY an EXACT match — a table / token / plate name, or a paid bill's number (its invoice or fiscal number,
+ * "QAS000002") — never the first row of a partial search: no exact match → null (nothing opens; the results stay).
+ */
+export function bestMatch<O extends { identifier: string }, P extends { identifier: string; invoices?: ReadonlyArray<{ invoice_ref: string; fiscal_number: string | null }> }>(q: string, open: readonly O[], paid: readonly P[], tab: 'pay' | 'paid'): { tab: 'pay'; row: O } | { tab: 'paid'; row: P } | null {
+  const said = q.trim().toLowerCase().replace(/\s+/g, ' ');
+  if (said === '') return null;
+  const m = /^(token|tok|ٹوکن|table|ٹیبل|میز)\s*(\d+)$/.exec(said);
+  const want = (m !== null ? m[2]! : said.replace(/\s+/g, '')).replace(/^#/, '');
+  const exact = (id: string) => {
+    const n = id.replace(/^PARKING\s+(.*?)\s*\S+$/, '$1').toLowerCase().replace(/\s+/g, '').replace(/^#/, '').split(/(?=\d{4}-)/)[0]!;
+    return n === want || n.replace(/^t(?=\d)/, '') === want;
+  };
+  const billNo = (r: P) => (r.invoices ?? []).some((x) => x.invoice_ref.toLowerCase() === want || (x.fiscal_number != null && x.fiscal_number.toLowerCase().replace(/\s+/g, '') === want));
+  const o = open.find((r) => exact(r.identifier));
+  const p = paid.find((r) => exact(r.identifier)) ?? paid.find(billNo);
+  if (tab === 'pay' && o !== undefined) return { tab: 'pay', row: o };
+  if (tab === 'paid' && p !== undefined) return { tab: 'paid', row: p };
+  if (o !== undefined) return { tab: 'pay', row: o };
+  if (p !== undefined) return { tab: 'paid', row: p };
+  return null;
+}
+
+/** ⚠️ 05 v1.0.52 QA4-10 (R4-10): what the Paid list sends the hub — "token 7" / "ٹوکن 7" is the number ("7") */
+export function hubSearchQ(q: string): string {
+  const m = /^(token|tok|ٹوکن)\s*(\d+)$/.exec(q.trim().toLowerCase().replace(/\s+/g, ' '));
+  return m === null ? q : m[2]!;
+}
+
+/**
+ * the payment mode of a method button; `sel` = the wallet (QR) or ⚠️ 05 v1.0.50 S1 the card method picked (a card is a
+ * payment method like a wallet: several allowed, "Card · HBL", "Card · Meezan"); none picked = the first of its kind
+ */
+export function modeOf(modes: readonly PaymentModeRow[], method: DeskMethod, sel: string | null = null): PaymentModeRow | null {
   if (method === 'cash') return modes.find((m) => m.kind === 'cash') ?? null;
-  if (method === 'card') return modes.find((m) => m.kind === 'card') ?? null;
-  return (wallet === null ? undefined : modes.find((m) => m.mode_id === wallet)) ?? modes.find((m) => m.kind === 'static_qr') ?? null;
+  const kind = method === 'card' ? 'card' : 'static_qr';
+  return (sel === null ? undefined : modes.find((m) => m.mode_id === sel && m.kind === kind)) ?? modes.find((m) => m.kind === kind) ?? null;
 }
 
 export const walletModes = (modes: readonly PaymentModeRow[]) => modes.filter((m) => m.kind === 'static_qr');
+/** ⚠️ 05 v1.0.50 S1: the branch's card methods (each its own reference pattern and rate) */
+export const cardModes = (modes: readonly PaymentModeRow[]) => modes.filter((m) => m.kind === 'card');
 
 /** DB-2 (4): the due at a method, from the hub's `totals_by_mode` */
 export function dueAt(bill: DeskBill, mode: PaymentModeRow | null): number | null {
@@ -102,6 +212,24 @@ export function totalsFor(bill: DeskBill, method: DeskMethod | null): Totals {
   return method === 'cash' ? s.totals.cash : s.totals.digital;
 }
 
+// ⚠️ 05 v1.0.54 QA5-3 (R5-3): the desk's own footer (billFooter / partTotals, QA4-5 / QD-12) is gone — the footer is the
+// hub's bill summary (`summaryOf`).
+export type FooterTaxKey = 'cash' | 'card' | 'qr';
+
+/**
+ * ⚠️ 05 v1.0.54 QA5-3 (R5-3): the hub's bill summary for the picked method (`summary_by_mode`), else as the bill stands
+ * (`summary`). An older hub (or a test fake) without the field: the hub's own function (`summarizeView`) over the same
+ * view figures — never a desk-made footer.
+ */
+export function summaryOf(bill: DeskBill, modes: ReadonlyArray<{ mode_id: string; kind: string; name: string; payment_class: 'cash' | 'digital' }>, mode_id: string | null): BillSummary {
+  const hub = mode_id === null ? bill.summary : bill.summary_by_mode?.[mode_id];
+  if (hub !== undefined) return hub;
+  // the open split's dues by mode: its own, else the bill's `totals_by_mode` (the hub's due at each mode, DB-2 (4))
+  const byMode = bill.totals_by_mode.filter((t) => t.total_minor !== null).map((t) => ({ mode_id: t.mode_id, due_minor: t.total_minor! }));
+  const view = { returns: bill.returns, splits: bill.splits.map((x) => (x.state === 'open' && (x.dues_by_mode ?? []).length === 0 && bill.splits.filter((y) => y.state === 'open').length === 1 ? { ...x, dues_by_mode: byMode } : x)) };
+  const s = summarizeView(view, modes, bill.currency?.exponent ?? 2);
+  return mode_id === null ? s.summary : (s.summary_by_mode[mode_id] ?? s.summary);
+}
 /** net paid on the open split */
 export function paidOn(bill: DeskBill): number {
   const s = openSplit(bill);

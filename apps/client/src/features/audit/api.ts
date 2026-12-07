@@ -15,6 +15,16 @@ export type AuditEntryView = Omit<AuditEntry, 'detail'> & {
   device_name?: string | null;
   /** ⚠️ 05 v1.0.47 QA-12 (F17, additive): a bill subject's identifier (DB-40 form), else null */
   bill_identifier?: string | null;
+  /** ⚠️ 05 v1.0.50 QD-13 (R3-29): a payment row's method (the mode's name); null elsewhere; absent = older hub */
+  payment_mode_name?: string | null;
+  /** ⚠️ 05 v1.0.50 QD-13 (R3-21): a petty advance row's recipient (directory name); null elsewhere; absent = older hub */
+  advance_staff_name?: string | null;
+  /** ⚠️ 05 v1.0.61 QA8-3 (R8-3): an explained difference's typed note (hub audit-log, additive) */
+  note_text?: string | null;
+  /** ⚠️ 05 v1.0.68 QA11-4 (R11-4): a Not received mark made after its payment's shift closed (null elsewhere; absent = older hub) */
+  after_close?: boolean | null;
+  /** ⚠️ 05 v1.0.62 QA9-3 (R9-3): a sign-off row's difference — signed amount, reason code, note (null elsewhere; absent = older hub) */
+  difference?: { variance_minor: number | null; reason_code: string | null; note_text: string | null; /** ⚠️ 05 v1.0.65 QA10-18 */ counted_at?: number | null } | null;
 };
 
 /** §6.5b row. */

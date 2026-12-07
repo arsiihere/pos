@@ -73,6 +73,8 @@ export * from './events/order/ItemRemoved.v1.js';
 export * from './events/order/ItemVoided.v1.js';
 export * from './events/order/ItemMovedToStock.v1.js';
 export * from './events/order/OrderBoosted.v1.js';
+export * from './events/order/OrderHeld.v1.js'; // ⚠️ 02b v1.0.38 S6b
+export * from './events/order/HeldOrderSent.v1.js'; // ⚠️ 02b v1.0.38 S6b
 export * from './events/order/PassBagReadyChanged.v1.js';
 export * from './events/order/PassPointLinesMoved.v1.js';
 export * from './events/order/ItemsReleased.v1.js';
@@ -141,10 +143,12 @@ export * from './events/bill/BillOpened.v1.js';
 export * from './events/bill/ChargeApplied.v1.js';
 export * from './events/bill/ChargeRemoved.v1.js';
 export * from './events/bill/ServiceChargeSet.v1.js'; // ⚠️ 05 v1.0.41 DB-6
+// ⚠️ 05 v1.0.50 S1: the four card-machine events stay readable (R29); nothing writes them any more
 export * from './events/bill/CardPaymentStarted.v1.js'; // ⚠️ 05 v1.0.47 QA-10
 export * from './events/bill/CardPaymentCleared.v1.js'; // ⚠️ 05 v1.0.47 QA-10
 export * from './events/bill/StrayCardChargeRecorded.v1.js'; // ⚠️ 05 v1.0.48 QB-1
 export * from './events/bill/CardMachineReleased.v1.js'; // ⚠️ 05 v1.0.49 QC-3
+export * from './events/bill/BillTakenOver.v1.js'; // ⚠️ 05 v1.0.50 S2
 export * from './events/bill/UnsentLinesPacked.v1.js'; // ⚠️ 05 v1.0.48 QB-13
 export * from './events/bill/CheckBillPrinted.v1.js';
 export * from './events/bill/BillSplitsSet.v1.js';
@@ -154,9 +158,12 @@ export * from './events/bill/DiscountRemoved.v1.js';
 export * from './events/bill/PaymentAdded.v1.js';
 // ⚠️ 05 v1.0.41 DB-4, DB-5 (owner 2026-11-29 DESK-BUILD)
 export * from './events/bill/PaymentVerified.v1.js';
-export * from './events/hub/CardSettlementRecorded.v1.js';
+export * from './events/hub/CardSettlementRecorded.v1.js'; // ⚠️ 05 v1.0.50 S1: machine-keyed, readable only (no fold)
+export * from './events/hub/CardMethodSettlementRecorded.v1.js'; // ⚠️ 05 v1.0.50 S1: one typed total per card method
+export * from './events/bill/PaymentVerified.v2.js'; // 05 v1.0.50 S5
 export * from './events/bill/PaymentRemoved.v1.js';
 export * from './events/bill/PaymentRemoved.v2.js'; // 05 v1.0.47 R-Q4
+export * from './events/bill/PaymentRemoved.v3.js'; // 05 v1.0.56 L4
 export * from './events/bill/BuyerIdWaived.v1.js';
 export * from './events/bill/InvoiceIssued.v1.js';
 export * from './events/bill/BillReopened.v1.js';

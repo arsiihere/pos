@@ -1,7 +1,8 @@
-import { ALERT_CONSTANTS, BILL_REOPEN_REASONS, CHARGE_REMOVE_REASONS, COMP_REMOVE_REASONS, RETURN_REASONS, VOID_REASON_CODES, type AlertFamily, type VoidReasonCode } from '@pos/domain';
+import { ALERT_CONSTANTS, BILL_REOPEN_REASONS_READ, CHARGE_REMOVE_REASONS, MANAGER_REQUEST_KINDS as DOMAIN_MANAGER_REQUEST_KINDS, COMP_REMOVE_REASONS, RETURN_REASONS, VOID_REASON_CODES, type AlertFamily, type VoidReasonCode } from '@pos/domain';
 import { defaultBillingSettings } from '@pos/events';
 import type { AlertCard, AlertDetails, AlertLock, RequestOutcome, WsAlertClosed } from '@pos/events';
 import { t, type MessageKey } from '../../i18n';
+import { billLabel } from '../../i18n/token-label';
 import { en, fill } from '../../i18n/en';
 import { shownRupees } from '../owner/money';
 import { REASON_KEY } from '../voids/model';
@@ -29,16 +30,39 @@ interface Labelled {
   lock: AlertLock;
   card?: AlertCard | undefined;
   outcome?: RequestOutcome | null | undefined;
+  /** ⚠️ 05 v1.0.62 QA9-8: a request_result's answerer (01d v1.3.15 `by_name`) and its request's label key (01d v1.3.24) */
+  by_name?: string | null | undefined;
+  request_label_key?: string | null | undefined;
   answers?: readonly string[] | null | undefined;
+  /** ⚠️ 05 v1.0.57 P9–P11: a money request's facts read now (requests-to-answer `money`) */
+  money?: { direction?: 'in' | 'out' | 'advance' | 'drop' | undefined; drawer_minor?: number | undefined; replaces?: { kind: 'amount' | 'percent'; value: number } | undefined } | undefined;
 }
 
 const isKey = (key: string): key is MessageKey => key in en;
 
+/**
+ * ⚠️ 05 v1.0.55 QA5-12 (R5-12, R5-47, R5-25): the manager requests the desk strip and the bell count (open); the
+ * kitchen screen never shows them. ⚠️ 05 v1.0.61 QA8-6 (01d DN-13): the list is @pos/domain's, the one the hub's day
+ * close guard reads.
+ */
+export const MANAGER_REQUEST_KINDS: ReadonlySet<string> = new Set(DOMAIN_MANAGER_REQUEST_KINDS);
+
+/** ⚠️ 05 v1.0.55 QA5-46 (R5-46): an alert's amount — "Rs 2,969" / "−Rs 2,969", never "Rs -2,969" (one way everywhere) */
+export function amountText(minor: number): string {
+  const text = fill(t('alerts.amount'), { amount: shownRupees(Math.abs(minor)) });
+  return minor < 0 ? `−${text}` : text;
+}
+
 /** 01d v1.2.1 P-1: "T12" only for an all-digit table_code; a table name ("Patio 3") as-is; empty → null. */
 export function tableLabel(code: string | null | undefined): string | null {
-  if (code === null || code === undefined || code === '') return null;
-  return /^[0-9]+$/.test(code) ? fill(t('alerts.table'), { code }) : code;
+  // ⚠️ 05 v1.0.50 QD-13 (R3-20): a placeholder dash is no table ("— · Card charged on a paid bill · Zain")
+  if (code === null || code === undefined || code === '' || code === '—') return null;
+  // ⚠️ 05 v1.0.55 QA5-18 (R5-18): a token's "#7" (the hub's ready / late alerts) reads "Token 7"
+  return /^[0-9]+$/.test(code) ? fill(t('alerts.table'), { code }) : (billLabel(code) ?? code);
 }
+
+/** ⚠️ 05 v1.0.55 QA5-18 (R5-18): a token reads "Token 7", never "#7" — the one shared helper (i18n/token-label) */
+export const tokenText = (identifier: string | null): string | null => billLabel(identifier);
 
 function withAddition(identifier: string | null, disposition: string | null | undefined): string | null {
   return identifier !== null && disposition === 'alert.hand_over_unpaid.addition' ? `${identifier} ${t('pass.addition_tag')}` : identifier;
@@ -52,8 +76,28 @@ function params(d: AlertLock | AlertCard): Record<string, string | null> {
     device: d.device_name ?? null,
     // 02b-TK L-CLIENT-2 item 4 (02b v1.0.25 §6.12a, R3-m-4): "Hand over unpaid {identifier}" — card details only
     // ⚠️ 02b v1.0.27 §6.12a (owner 2026-11-28 Q10): a request for an addition-only bill reads "#14 (addition)"
-    identifier: 'details' in d ? withAddition(d.details?.identifier ?? null, d.details?.disposition) : null,
+    identifier: 'details' in d ? withAddition(billLabel(d.details?.identifier ?? null), d.details?.disposition) : null, // ⚠️ 05 v1.0.55 QA5-18: "Token 14"
   };
+}
+
+/**
+ * ⚠️ 05 v1.0.50 QD-13 (R3-20): the bill a card is about, for its chip — the table ("T12", a table name), else the bill's
+ * own identifier from the card details ("Token 6", "#14"): a request on a takeaway names its bill too.
+ */
+export function billChip(d: AlertLock | AlertCard): string | null {
+  return tableLabel(d.table_code) ?? ('details' in d && typeof d.details?.identifier === 'string' && d.details.identifier !== '' ? tokenText(d.details.identifier) : null);
+}
+
+/**
+ * ⚠️ 05 v1.0.50 QD-13 (R3-20): a card always says what it is — when the kind's own words dropped out with an empty part
+ * ("Card charged on a paid bill: refund {amount}" → only "Token 6"), the kind's name (`alert.<kind>.name`) leads.
+ */
+function withKindName(kind: string, parts: readonly string[], line: string): string {
+  const nameKey = `alert.${kind}.name`;
+  if (!isKey(nameKey)) return line;
+  const words = parts.map((p) => p.replace(/\{\w+\}.*$/, '').trim()).filter((p) => p !== '');
+  if (words.length === 0 || words.some((w) => line.includes(w))) return line;
+  return line === '' ? t(nameKey) : `${t(nameKey)} · ${line}`;
 }
 
 /** Fills a ` · `-separated template; a part whose parameter is empty is dropped (no "T · …"). */
@@ -88,31 +132,102 @@ function advanceText(a: Labelled, level: 'card' | 'lock'): string | null {
   const d = c?.details;
   if (c === undefined || !c.kind_label_key.startsWith('alert.petty_cash.') || d?.reason !== 'advance') return null;
   const name = d.identifier ?? c.requester_name ?? '';
-  return fillLine(t('alert.petty_cash.advance_card'), { name, amount: d.amount === undefined ? null : fill(t('alerts.amount'), { amount: shownRupees(d.amount) }) });
+  return fillLine(t('alert.petty_cash.advance_card'), { name, amount: d.amount === undefined ? null : amountText(d.amount) });
+}
+
+/**
+ * ⚠️ 05 v1.0.52 QA4-2 (R4-8): a drop request reads "Cash to safe · Rs 20,000 · drawer has Rs 20,550" (the drawer's
+ * expected cash when asked, `details.expected_minor`) — never "Petty cash"; who asked is the card's own "from" line.
+ */
+function dropText(a: Labelled, level: 'card' | 'lock'): string | null {
+  const c = level === 'card' ? a.card : undefined;
+  const d = c?.details;
+  if (c === undefined || !c.kind_label_key.startsWith('alert.petty_cash.') || d?.reason !== 'drop') return null;
+  const rs = (m: number | undefined) => (m === undefined ? null : amountText(m));
+  // ⚠️ 05 v1.0.55 QA5-22 (R5-22): the approver sees the bag number ("Bag B-12")
+  // ⚠️ 05 v1.0.57 P10 (R6-13): the drawer as it is NOW (requests-to-answer `money.drawer_minor`), else as when asked
+  // ⚠️ 05 v1.0.59 QA7-11 / QA7-5: "Cash to safe · Sana · Rs 20,000 · Drawer has Rs X" — who asked, and the drawer's expected cash now
+  const drawer = a.money?.drawer_minor ?? d.expected_minor;
+  const base = fillLine(t('alert.petty_cash.drop_card'), { name: c.requester_name ?? null, amount: rs(d.amount), expected: rs(drawer) });
+  // ⚠️ 05 v1.0.62 QA9-14 (R9-14): more than the drawer holds — the approver reads it BEFORE the PIN (the hub refuses it
+  // at the approval; R7-5: never refused at the ask, no oracle for the cashier)
+  const line = d.amount !== undefined && drawer !== undefined && d.amount > drawer ? `${base} · ${t('alert.petty_cash.drop_over')}` : base;
+  return d.identifier !== undefined && d.identifier !== null && d.identifier !== '' ? `${line} · ${fill(t('alert.petty_cash.drop_bag'), { bag: d.identifier })}` : line;
 }
 
 /**
  * ⚠️ 05 v1.0.47 QA-29 (F45): a card's amount — a cash difference reads "Short Rs 468" / "Over Rs 120", never "Rs -468"
  */
 export function cardAmountText(amount: number, card: { kind_label_key: string } | null | undefined): string {
-  const rs = (m: number) => fill(t('alerts.amount'), { amount: shownRupees(m) });
+  const rs = (m: number) => amountText(m);
   if (card?.kind_label_key.startsWith('alert.shift_variance.') !== true || amount === 0) return rs(amount);
   return fill(t(amount < 0 ? 'alerts.amount_short' : 'alerts.amount_over'), { amount: rs(Math.abs(amount)) });
+}
+
+/**
+ * ⚠️ 05 v1.0.57 P11 (R6-14): a petty cash request says In or Out and names the person who asked — "Petty cash out ·
+ * Sana · Rs 5,500" (an advance names its recipient, a drop is "Cash to safe", above).
+ */
+function pettyText(a: Labelled, level: 'card' | 'lock'): string | null {
+  const c = level === 'card' ? a.card : undefined;
+  const dir = a.money?.direction;
+  if (c === undefined || !c.kind_label_key.startsWith('alert.petty_cash.') || (dir !== 'in' && dir !== 'out')) return null;
+  const d = c.details;
+  return fillLine(t(dir === 'in' ? 'alert.petty_cash.in_card' : 'alert.petty_cash.out_card'), { name: c.requester_name ?? null, amount: d?.amount === undefined ? null : amountText(d.amount) });
+}
+
+/** ⚠️ 05 v1.0.57 P9 (R6-11): a discount request on a bill that has one says what it replaces ("Replaces the Rs 500 discount"). */
+export function replacesText(a: Pick<Labelled, 'kind' | 'money'>): string | null {
+  const r = a.money?.replaces;
+  if (a.kind !== 'discount' || r === undefined) return null;
+  return fill(t('alert.discount.replaces'), { what: r.kind === 'percent' ? `${Number((r.value / 100).toFixed(2))}%` : amountText(r.value) });
 }
 
 function textOf(a: Labelled, level: 'card' | 'lock'): string {
   if (is03bKind(a.kind)) return text03b(a, level);
   const display: AlertLock = level === 'card' && a.card !== undefined ? a.card : a.lock;
   if (compTakeaway(a, display)) return t('comp.takeaway_card');
-  const advance = advanceText(a, level);
+  const advance = advanceText(a, level) ?? dropText(a, level) ?? pettyText(a, level);
   if (advance !== null) return advance;
+  const replaces = level === 'card' ? replacesText(a) : null;
+  if (replaces !== null) {
+    const key = display.kind_label_key;
+    const base = isKey(key) ? fillLine(t(key), params(display)) : t('alerts.unknown.request');
+    return `${withKindName(a.kind, t(isKey(key) ? key : 'alerts.unknown.request').split(' · '), base)} · ${replaces}`;
+  }
+  const result = resultText(a, a.lock);
+  if (result !== null) return result;
   // AD-82: a request_result reads by its outcome (lock-safe, so on both levels)
   const outcomeKey = a.kind === 'request_result' && a.outcome != null ? `alert.request_result.${a.outcome}` : null;
   const key = outcomeKey ?? display.kind_label_key;
   const template = isKey(key)
     ? t(key)
     : t(a.family === 'urgent' || (a.answers?.length ?? 0) > 0 ? 'alerts.unknown.request' : 'alerts.unknown.alert');
-  return fillLine(template, params(display));
+  return withKindName(a.kind, template.split(' · '), fillLine(template, params(display)));
+}
+
+/**
+ * ⚠️ 05 v1.0.62 QA9-8 (R9-8): THE line of a request_result — the request it answers, named by the request's own lock
+ * text (the result carries the request's display, 01d §3.10: "Cash to safe", "Petty cash", "Discount", …), then the
+ * outcome with who answered: "Cash to safe · Rejected by Imran". Every place that titles a row (bell, inbox, banner,
+ * the requester's history before and after a reload — the catch-up row carries `outcome` and `by_name`) reads it.
+ * null when the request's kind is unknown (the AD-82 outcome text stays).
+ */
+function resultText(a: Labelled, display: AlertLock): string | null {
+  if (a.kind !== 'request_result' || a.outcome == null) return null;
+  const key = a.request_label_key ?? display.kind_label_key;
+  if (!isKey(key) || key.startsWith('alert.request_result.')) return null;
+  const head = (t(key).split(' · ')[0] ?? '').trim();
+  if (head === '' || head.includes('{')) return null;
+  const by = a.by_name ?? null;
+  const decided = a.outcome === 'approved' || a.outcome === 'rejected';
+  const verdict =
+    decided && by !== null && by !== ''
+      ? fill(t(a.outcome === 'approved' ? 'alerts.result.approved_by' : 'alerts.result.rejected_by'), { name: by })
+      : decided
+        ? t(a.outcome === 'approved' ? 'alerts.result.approved' : 'alerts.result.rejected')
+        : (t(`alert.request_result.${a.outcome}` as MessageKey).split(' · ')[0] ?? '');
+  return `${head} · ${verdict}`;
 }
 
 /** The signed-in text when the row has a card, else the lock text (AD-162/163: lock-only rows). */
@@ -129,8 +244,10 @@ export function titleText(a: Labelled): string {
   const level = a.card !== undefined ? 'card' : 'lock';
   const display: AlertLock = level === 'card' && a.card !== undefined ? a.card : a.lock;
   if (compTakeaway(a, display)) return t('comp.takeaway_card');
-  const advance = advanceText(a, level);
+  const advance = advanceText(a, level) ?? dropText(a, level);
   if (advance !== null) return advance;
+  const result = resultText(a, a.lock);
+  if (result !== null) return result;
   const outcomeKey = a.kind === 'request_result' && a.outcome != null ? `alert.request_result.${a.outcome}` : null;
   const key = outcomeKey ?? display.kind_label_key;
   const template = isKey(key)
@@ -142,7 +259,7 @@ export function titleText(a: Labelled): string {
   const chip = tableLabel(display.table_code);
   if (chip !== null && (values['identifier'] === chip || values['identifier'] === display.table_code)) values['identifier'] = null;
   const kept = template.split(' · ').filter((part) => !/\{(table|requester|point)\}/.test(part));
-  return fillLine(kept.length > 0 ? kept.join(' · ') : template, values);
+  return withKindName(a.kind, kept.length > 0 ? kept : template.split(' · '), fillLine(kept.length > 0 ? kept.join(' · ') : template, values));
 }
 
 /** F01 lock line: never an amount, item or reason. */
@@ -160,11 +277,13 @@ export function lockText(a: Labelled): string {
  * the Z use; an unknown code stays as sent.
  */
 const KIND_REASONS: ReadonlyArray<{ prefix: string; codes: readonly string[]; key: (code: string) => MessageKey }> = [
-  { prefix: 'alert.reopen_bill.', codes: BILL_REOPEN_REASONS, key: (c) => `billing.report.credit_reason.${c}` as MessageKey },
+  { prefix: 'alert.reopen_bill.', codes: BILL_REOPEN_REASONS_READ, key: (c) => `billing.report.credit_reason.${c}` as MessageKey },
   { prefix: 'alert.remove_service_charge.', codes: CHARGE_REMOVE_REASONS, key: (c) => `billing.sc.reason.${c}` as MessageKey },
   { prefix: 'alert.remove_comp.', codes: COMP_REMOVE_REASONS, key: (c) => `billing.comp_remove.reason.${c}` as MessageKey },
   // ⚠️ 05 v1.0.41 DB-12: a return's reason reads its billing.return_reason.* label
   { prefix: 'alert.return_items.', codes: RETURN_REASONS, key: (c) => `billing.return_reason.${c}` as MessageKey },
+  // ⚠️ 05 v1.0.56 L3 (R5-45): a payment removal's reason in words ("Wrong amount"), never the raw code
+  { prefix: 'alert.remove_payment.', codes: ['wrong_mode', 'wrong_amount', 'customer_changed', 'other'], key: (c) => `billing.pay_remove.reason.${c}` as MessageKey },
 ];
 
 /**
@@ -222,8 +341,11 @@ export function percentText(percent_bp: number): string {
  */
 export function discountOfTotalText(details: Pick<AlertDetails, 'amount' | 'total' | 'percent_bp'> | null | undefined): string | null {
   if (details?.amount === undefined || details.total === undefined) return null;
-  const bp = details.percent_bp ?? (details.total > 0 ? Math.round((details.amount * 10_000) / details.total) : 0);
-  return fill(t('alert.details.discount_of_total'), { amount: shownRupees(details.amount), total: shownRupees(details.total), percent: percentText(bp) });
+  // ⚠️ 05 v1.0.61 QA8-24 (lead 2026-12-04): the hub's percent is of the pre-tax subtotal (05 v1.0.47 QA-15), so the card
+  // says "of the subtotal"; an older card without percent_bp computes it from the two, so it is of the named total
+  const vars = { amount: shownRupees(details.amount), total: shownRupees(details.total) };
+  if (details.percent_bp === undefined) return fill(t('alert.details.discount_of_total'), { ...vars, percent: percentText(details.total > 0 ? Math.round((details.amount * 10_000) / details.total) : 0) });
+  return fill(t('alert.details.discount_of_subtotal'), { ...vars, percent: percentText(details.percent_bp) });
 }
 
 /** §3.12 card only: "Chicken Karahi — Full ×1 · Rs 2,200 · “Customer changed mind”". */
@@ -232,7 +354,7 @@ export function detailsText(details: AlertDetails | null | undefined, card?: { k
   const parts: string[] = [];
   // 03a §3.8 slip_warning (AD-37 (3)): "≈ N min late", against the engine target
   if (details.minutes_late !== undefined) parts.push(fill(t('alerts.minutes_late'), { n: String(details.minutes_late) }));
-  if (details.item !== undefined) parts.push(details.quantity !== undefined ? `${details.item} ×${details.quantity}` : details.item);
+  if (details.item !== undefined) parts.push(itemQty(details.item, details.quantity)); // QA6 NIT: never "×6 ×1"
   const ofTotal = discountOfTotalText(details); // ⚠️ 01d v1.3.13 DN-4: the discount card's one line
   if (ofTotal !== null) parts.push(ofTotal);
   else if (details.amount !== undefined) parts.push(cardAmountText(details.amount, card));
@@ -249,7 +371,7 @@ export function handoverDetailsText(details: Pick<AlertDetails, 'quantity' | 'am
   if (details === null || details === undefined) return null;
   const parts: string[] = [];
   if (details.quantity !== undefined) parts.push(fill(t('handover.det.orders'), { n: String(details.quantity) }));
-  if (details.amount !== undefined) parts.push(fill(t('alerts.amount'), { amount: shownRupees(details.amount) }));
+  if (details.amount !== undefined) parts.push(amountText(details.amount));
   return parts.length === 0 ? null : parts.join(' · ');
 }
 
@@ -431,11 +553,25 @@ export function answerErrorText(
       }
     case 'ORDER_BILLED':
       return t('void.err.ORDER_BILLED');
+    // ⚠️ 05 v1.0.57 P10 (R6-13): a drop the drawer cannot give says why (never "Something went wrong"); no figure
+    // ⚠️ 05 v1.0.61 QA8-NIT: the approver IS the manager — never "ask a manager"
+    case 'DROP_OVER_DRAWER':
+      return t('answer.error.drop_over_drawer');
     case 'SERVICE_UNAVAILABLE':
       return t('answer.error.busy');
+    // ⚠️ 05 v1.0.61 QA8-1 (R8-1): an answer the hub could not apply rolled back — the request still waits; say so
+    case 'INTERNAL_ERROR':
+      return t('answer.error.internal');
     case 'NETWORK':
       return t('answer.error.offline');
     default:
       return t('answer.error.failed');
   }
+}
+
+/** ⚠️ 05 v1.0.58 QA6 NIT ("Seekh Kabab ×6 ×1"): a name with its own "×n" takes the count first ("1 × Seekh Kabab ×6"),
+ *  never a second "×" after it; any other name as 01d words it ("Naan ×2") */
+export function itemQty(item: string, quantity: number | undefined): string {
+  if (quantity === undefined) return item;
+  return /×\s*\d+\s*$/.test(item) ? `${quantity} × ${item}` : `${item} ×${quantity}`;
 }

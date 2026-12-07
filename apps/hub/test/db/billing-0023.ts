@@ -18,6 +18,8 @@ export function billingTables(): string[] {
 /** Drops 0023's tables (the rewind tests then delete its checksum row and lower user_version themselves). */
 export function dropBilling0023(db: Database.Database): void {
   // ⚠️ 05 v1.0.41 DB-23: 0030 runs after it (its bill_payments columns and index go with the table)
+  // ⚠️ 05 v1.0.50 S2: 0037 runs after it (bill_holds, hub state)
+  db.exec('DROP TABLE IF EXISTS bill_holds');
   dropBillingDesk0030Tables(db);
   for (const table of billingTables()) db.exec(`DROP TABLE ${table}`);
 }
@@ -25,6 +27,7 @@ export function dropBilling0023(db: Database.Database): void {
 /** ⚠️ 05 v1.0.41 DB-23: the two tables 0030_billing_desk creates. */
 export function dropBillingDesk0030Tables(db: Database.Database): void {
   db.exec('DROP TABLE payment_verifications; DROP TABLE card_settlements');
+  db.exec('DROP TABLE IF EXISTS card_method_settlements'); // ⚠️ 05 v1.0.50 S1: 0035 runs after it (its billing-desk table)
 }
 
 /** ⚠️ 05 v1.0.41 DB-23: every 0030_billing_desk object (a rewind to before 0030 that keeps 0023's tables). */

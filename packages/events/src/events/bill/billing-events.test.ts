@@ -21,6 +21,7 @@ const EVENTS: { type: string; stream: PosEvent['stream_type']; build: () => PosE
   { type: 'StrayCardChargeRecorded', stream: 'bill', build: builders.aStrayCardChargeRecorded }, // ⚠️ 05 v1.0.48 QB-1
   { type: 'UnsentLinesPacked', stream: 'bill', build: builders.anUnsentLinesPacked }, // ⚠️ 05 v1.0.48 QB-13
   { type: 'CardMachineReleased', stream: 'bill', build: builders.aCardMachineReleased }, // ⚠️ 05 v1.0.49 QC-3
+  { type: 'BillTakenOver', stream: 'bill', build: builders.aBillTakenOver }, // ⚠️ 05 v1.0.50 S2
   { type: 'CheckBillPrinted', stream: 'bill', build: builders.aCheckBillPrinted },
   { type: 'BillSplitsSet', stream: 'bill', build: builders.aBillSplitsSet },
   { type: 'DiscountFrozen', stream: 'bill', build: builders.aDiscountFrozen },
@@ -55,10 +56,13 @@ const EVENTS: { type: string; stream: PosEvent['stream_type']; build: () => PosE
   // ⚠️ 05 v1.0.41 DB-4, DB-5 (owner 2026-11-29 DESK-BUILD)
   { type: 'PaymentVerified', stream: 'bill', build: builders.aPaymentVerified },
   { type: 'CardSettlementRecorded', stream: 'hub', build: builders.aCardSettlementRecorded },
+  // ⚠️ 05 v1.0.50 S1: the day-close card check per card method
+  { type: 'CardMethodSettlementRecorded', stream: 'hub', build: builders.aCardMethodSettlementRecorded },
 ];
 
 // ⚠️ 05 v1.0.47 R-Q4: the 05 events past v1 (their builders and .latest.json are at that version; the v1 fixture upcasts)
-const LATEST: Record<string, number> = { PaymentRemoved: 2 };
+const LATEST: Record<string, number> = { PaymentRemoved: 3, PaymentVerified: 2 }; // ⚠️ 05 v1.0.56 L4: PaymentRemoved 3
+// // ⚠️ 05 v1.0.50 S5: + PaymentVerified 2
 
 const FIXTURES = fileURLToPath(new URL('../../../fixtures/', import.meta.url));
 const fixture = (name: string) => JSON.parse(readFileSync(join(FIXTURES, name), 'utf8')) as PosEvent;
@@ -88,11 +92,14 @@ const ALLOWED_NAME_KEYS: Record<string, string[]> = {
   ZReportIssued: [
     'report.payments_by_mode[].mode_name',
     'report.petty_cash[].category_name',
+    'report.shifts[].after_close[].mode_name', // ⚠️ 05 v1.0.57 P8 (R6-10): a payment method's name, never a person's
     'report.brought_forward[].mode_name',
     'report.carried_forward[].mode_name',
     // ⚠️ 05 v1.0.41 DB-4, DB-5: the mode and card machine names the Z embeds (G-9)
     'report.unverified.entries[].mode_name',
     'report.card_settlement[].name',
+    // ⚠️ 05 v1.0.50 S1: the card method names
+    'report.card_methods[].name',
   ],
   FiscalTokenSet: ['name'],
 };
@@ -110,8 +117,8 @@ const forbiddenIn = (type: string, path: string): string[] => {
 };
 
 describe('05 events (§6.29)', () => {
-  it('[05 §6.29] 41 events (⚠️ 05 v1.0.49 QC-3: + CardMachineReleased; ⚠️ 05 v1.0.48 QB-13: + UnsentLinesPacked; QB-1: + StrayCardChargeRecorded; ⚠️ 05 v1.0.47 QA-10: + CardPaymentStarted, CardPaymentCleared; ⚠️ 05 v1.0.46 DB-44: + ShiftDifferenceExplained; 05 v1.0.41 DB-23: + PaymentVerified, CardSettlementRecorded; DB-6: + ServiceChargeSet; DB-12: + ItemsReturned; DB-9: + PettyCashDropped), all schema_version 1 (⚠️ 05 v1.0.47 R-Q4: PaymentRemoved 2), on the bill / shift / hub streams', () => {
-    expect(EVENTS).toHaveLength(41);
+  it('[05 §6.29] 43 events (⚠️ 05 v1.0.50 S2: + BillTakenOver; ⚠️ 05 v1.0.50 S1: + CardMethodSettlementRecorded; ⚠️ 05 v1.0.49 QC-3: + CardMachineReleased; ⚠️ 05 v1.0.48 QB-13: + UnsentLinesPacked; QB-1: + StrayCardChargeRecorded; ⚠️ 05 v1.0.47 QA-10: + CardPaymentStarted, CardPaymentCleared; ⚠️ 05 v1.0.46 DB-44: + ShiftDifferenceExplained; 05 v1.0.41 DB-23: + PaymentVerified, CardSettlementRecorded; DB-6: + ServiceChargeSet; DB-12: + ItemsReturned; DB-9: + PettyCashDropped), all schema_version 1 (⚠️ 05 v1.0.47 R-Q4: PaymentRemoved 2), on the bill / shift / hub streams', () => {
+    expect(EVENTS).toHaveLength(43);
     for (const { type, stream, build } of EVENTS) {
       const event = build();
       expect(event.event_type, type).toBe(type);
@@ -138,6 +145,28 @@ describe('05 events (§6.29)', () => {
     expect(schema('PaymentRemoved').safeParse({ ...p, reason_code: 'payment_not_received' }).success).toBe(false);
     expect(payloadSchema('PaymentRemoved', 2).safeParse({ ...p, extra: 1 }).success).toBe(false);
     const v1 = fixture('PaymentRemoved.v1.json');
+    expect(parseEvent(v1)).toEqual({ ...v1, schema_version: 3 }); // ⚠️ 05 v1.0.56 L4: the latest is v3
+  });
+
+  it('[05 v1.0.56 L4, S3 restored] PaymentRemoved v3: reason_code + own_payment (D46: v2 refuses it), only for a payment in with no approver; a v2 payload upcasts unchanged', () => {
+    const p = payloadOf('PaymentRemoved');
+    expect(payloadSchema('PaymentRemoved', 3).safeParse({ ...p, reason_code: 'own_payment' }).success).toBe(true);
+    expect(payloadSchema('PaymentRemoved', 2).safeParse({ ...p, reason_code: 'own_payment' }).success).toBe(false);
+    expect(payloadSchema('PaymentRemoved', 3).safeParse({ ...p, reason_code: 'own_payment', approver_staff_id: 'M1' }).success).toBe(false);
+    expect(payloadSchema('PaymentRemoved', 3).safeParse({ ...p, reason_code: 'own_payment', direction: 'out' }).success).toBe(false);
+    const v2 = fixture('PaymentRemoved.v2.json');
+    expect(parseEvent(v2)).toEqual({ ...v2, schema_version: 3 });
+  });
+
+  it('[05 v1.0.50 S5] PaymentVerified v2: outcome not_received with its reason_code and amount_minor (exactly then; D46: v1 refuses it); a v1 payload upcasts unchanged', () => {
+    const p = payloadOf('PaymentVerified');
+    const v2 = payloadSchema('PaymentVerified', 2);
+    expect(v2.safeParse({ ...p, outcome: 'not_received', reason_code: 'not_in_account', amount_minor: 168_000 }).success).toBe(true);
+    expect(v2.safeParse({ ...p, outcome: 'not_received', reason_code: 'not_in_account' }).success).toBe(false);
+    expect(v2.safeParse({ ...p, outcome: 'not_received' }).success).toBe(false);
+    expect(v2.safeParse({ ...p, reason_code: 'other', amount_minor: 1 }).success).toBe(false);
+    expect(schema('PaymentVerified').safeParse({ ...p, outcome: 'not_received' }).success).toBe(false);
+    const v1 = fixture('PaymentVerified.v1.json');
     expect(parseEvent(v1)).toEqual({ ...v1, schema_version: 2 });
   });
 

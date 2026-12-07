@@ -8,7 +8,8 @@
 // `advance_staff_id` in the directory (`422 … 'advance_staff_id'`) → scope (C8: the last refusal; the permission
 // takes `branch` only, 01b) → grant `allowed` and amount ≤ `petty_cash_limit_minor`: the event + the drawer kick;
 // else the `petty_cash` request (dedupe `petty:<command_id>`), answered by holders of `close-shift-for-others`.
-// H6-15: never a check against the shift's expected cash (an overdraw shows as variance at the count).
+// H6-15: never a check against the shift's expected cash (an overdraw shows as variance at the count) — ⚠️ 05 v1.0.52
+// QA4-2 (R4-2): except a drop (cash to the safe): above the expected cash → 409 DROP_OVER_DRAWER, here and at approval.
 // Settle: Zod → grant `allowed` (Settle is not approvable) → the advance (`404 PETTY_CASH_NOT_FOUND`, `409
 // PETTY_ADVANCE_SETTLED`) → spent + returned = amount (`422 PETTY_SETTLE_MISMATCH { amount_minor }`) → the money
 // shift (`409 SHIFT_NOT_OPEN`) → scope → `PettyCashSettled` with its own `note_id` (H4-4).
@@ -51,7 +52,8 @@ import { branchConfig } from '../../sync/branch-config-holder.js';
 import { hubBilling } from '../defaults.js';
 import { MONEY_SHIFT_COLUMNS, moneyShiftOf, type MoneyShiftColumns } from './money-shift.js';
 import { registerBillKindApply } from '../kinds/seam.js';
-import type { BillRequestDetails, PettyCashValues, PettySettleValues } from '../kinds/values.js';
+import { CASH_DROP_LOCK } from '../kinds/index.js';
+import type { BillRequestDetails, PettyCashDetails, PettyCashValues, PettySettleValues } from '../kinds/values.js';
 
 // ------------------------------------------------------------------------------------------------ payloads
 
@@ -145,15 +147,27 @@ function capError(cap_minor: number, used_minor: number): DomainError {
 // B11 (⚠️ DG-6: the caller's own open shift; the device's drawer holder only to refuse cash at another's drawer); the device's own route printer for the
 // drawer kick (R-57 pattern, as OpenShift: no zone / floor / default fallback). 1 statement.
 // ⚠️ 05 v1.0.40 DG-6: the caller's own open shift only (money-shift.ts); petty cash is cash.
+/**
+ * ⚠️ 05 v1.0.50 R3-Q2 (QD-4, R3-4): the caller's open shift's petty cash out taken WITHOUT a manager — out + advance
+ * entries of that shift that no `petty_cash` request approved (an approved entry carries its request's `entry_id` in
+ * the request's values). The limit compares this total + the new entry, so 5,000 + 5,000 with limit 5,000 asks.
+ */
+const SHIFT_OUT_UNAPPROVED = `(SELECT COALESCE(SUM(pc.amount_minor), 0) FROM petty_cash pc
+    WHERE pc.shift_id = (SELECT shift_id FROM shifts WHERE staff_id = @staff_id AND state = 'open') AND pc.kind IN ('out', 'advance')
+      AND NOT EXISTS (SELECT 1 FROM alerts a WHERE a.kind = 'petty_cash' AND json_extract(a.values_json, '$.entry_id') = pc.entry_id))`;
+
 const MONEY_SHIFT = `
 SELECT ${MONEY_SHIFT_COLUMNS},
   (SELECT r.printer_id FROM bill_routes r JOIN printers p ON p.printer_id = r.printer_id AND p.archived_at IS NULL
     WHERE r.scope = 'device' AND r.ref_id = @device_id) AS device_route_printer,
-  ${ADVANCE_USED} AS advance_used_minor`;
+  ${ADVANCE_USED} AS advance_used_minor,
+  ${SHIFT_OUT_UNAPPROVED} AS shift_out_unapproved_minor`;
 
 interface MoneyShiftRow extends MoneyShiftColumns {
   device_route_printer: string | null;
   advance_used_minor: number;
+  /** ⚠️ 05 v1.0.50 R3-Q2 (QD-4): SHIFT_OUT_UNAPPROVED */
+  shift_out_unapproved_minor: number;
 }
 
 // Settle: the advance and the caller's money shift in one read. 1 statement.
@@ -344,6 +358,11 @@ function recordPettyCash(
       throw capError(cap, r.advance_used_minor);
   }
 
+  // ⚠️ 05 v1.0.59 QA7-5 (R7-5, lead: simplified): Cash to safe is NEVER refused at the ask, whatever the amount — it
+  // always goes to a manager (the cashier gets no oracle: QA found the drawer to the rupee). Only the approval checks.
+  // The drop card shows the drawer's expected cash (1 statement)
+  const drawerExpected = p.kind === 'drop' ? drawerExpectedOf(ctx.tx.db, shift_id) : null;
+
   requireScope(ctx); // the last refusal (C8)
 
   const paid_to = present(p.paid_to) ? p.paid_to : null;
@@ -370,7 +389,8 @@ function recordPettyCash(
     p.kind === 'drop' ||
     ctx.permission === null ||
     ctx.permission.grant !== 'allowed' ||
-    p.amount_minor > limit;
+    // ⚠️ 05 v1.0.50 R3-Q2 (QD-4): the shift's unapproved cash out so far + this entry (an `in` never asks)
+    (p.kind === 'in' ? p.amount_minor > limit : r.shift_out_unapproved_minor + p.amount_minor > limit);
   if (needsRequest) {
     // §3.14, H3-5, R-48: values carry the entry without text; details in AlertDetailsBase keys (H2-6)
     const values: PettyCashValues = { ...entry };
@@ -380,7 +400,7 @@ function recordPettyCash(
       entry.advance_staff_id === null
         ? null
         : (ctx.directory.get(entry.advance_staff_id)?.display_name ?? null);
-    const details: BillRequestDetails = {
+    const details: PettyCashDetails = {
       amount: p.amount_minor,
       reason:
         p.kind === 'drop'
@@ -389,9 +409,14 @@ function recordPettyCash(
             ? 'advance'
             : (p.category_id as string),
       ...(recipient === null ? {} : { identifier: recipient.slice(0, 40) }),
+      // ⚠️ 05 v1.0.55 QA5-22 (R5-22): the approver sees the drop's bag number (`identifier` on a drop card)
+      ...(p.kind === 'drop' && typeof p.bag_no === 'string' && p.bag_no.trim() !== '' ? { identifier: p.bag_no.trim().slice(0, 40) } : {}),
+      // ⚠️ 05 v1.0.52 QA4-2 (R4-8): the drop card shows the drawer's expected cash next to the amount
+      ...(drawerExpected === null ? {} : { expected_minor: drawerExpected }),
     };
     const display: AlertDisplay = {
-      kind_label_key: LABELS.lock,
+      // ⚠️ 05 v1.0.61 QA8-4 (R8-4): a drop's lock is "Cash to safe · Sana" (the bell history, my requests), never "Petty cash"
+      kind_label_key: p.kind === 'drop' ? CASH_DROP_LOCK : LABELS.lock,
       table_code: null,
       point_code: null,
       requester_name: ctx.directory.get(staff_id)?.display_name ?? null,
@@ -442,6 +467,23 @@ function recordPettyCash(
   return { events: [event], result: { entry_id: entry.entry_id } };
 }
 
+/**
+ * ⚠️ 05 v1.0.59 QA7-5 (R7-5): the drawer now — the shift's expected cash (the `shifts` fold; approved drops are already
+ * out of it). Drops still waiting are never counted (one rule: the approval checks its own amount). 1 statement.
+ */
+export function drawerExpectedOf(db: { prepare: CommandCtx['tx']['db']['prepare'] }, shift_id: string): number {
+  const r = db.prepare(`SELECT expected_cash_minor FROM shifts WHERE shift_id = ?`).pluck().get(shift_id) as number | null | undefined;
+  return r ?? 0;
+}
+
+/**
+ * ⚠️ 05 v1.0.52 QA4-2 (R4-2): a drop above the drawer's expected cash — ⚠️ 05 v1.0.59 QA7-5 (R7-5): refused at the
+ * approval only (the manager's card shows the drawer); the refusal carries no figure.
+ */
+function dropOver(): DomainError {
+  return new DomainError('DROP_OVER_DRAWER', {});
+}
+
 /** ⚠️ 05 v1.0.48 QB-7: the display names of a raise's step-0 answerer rows (its AttemptSent), in recipient order. */
 function sentTo(ctx: CommandCtx, events: readonly EventDraft[]): string[] {
   const names: string[] = [];
@@ -464,7 +506,7 @@ function sentTo(ctx: CommandCtx, events: readonly EventDraft[]): string[] {
  * are not re-read. Reject → [] (0 statements).
  */
 export function applyPettyCash(
-  ctx: AlertApplyCtx<PettyCashValues, BillRequestDetails>,
+  ctx: AlertApplyCtx<PettyCashValues, PettyCashDetails>,
   answer: AnswerFacts,
 ): EventDraft[] {
   if (answer.decision !== 'approve') return [];
@@ -489,6 +531,9 @@ export function applyPettyCash(
     }) as { state: string | null; recorded_minor: number }; // 1
   if (row.state !== 'open')
     throw new DomainError('SHIFT_NOT_OPEN', { reason: 'not_open' });
+  // ⚠️ 05 v1.0.59 QA7-5 (R7-5): THE drop check — at the approval, against the drawer's expected cash at that moment
+  // (approved drops already out; 1 statement)
+  if (v.kind === 'drop' && v.amount_minor > drawerExpectedOf(ctx.tx.db, v.shift_id)) throw dropOver();
   if (v.kind === 'advance') {
     // ⚠️ 05 v1.0.40 DG-4: re-checked against the recorded entries of the day
     const config = branchConfig();

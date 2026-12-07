@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { dialog, hub, LANGS, myTables, pairAs, sheet, signIn, signOut, tapTile, tile, tr } from './02a-support';
+import { dialog, hub, LANGS, myTables, pairAs, seatAndTakeOrder, sheet, signIn, signOut, tapTile, tile, tr } from './02a-support';
 
 // §12.1 "§8 flows pass on a tablet and a phone" — flow 2: someone else is taking an order here (TableBusy), the
 // manager releases the lock by force (ForceRelease), the sheet stops saying "is ordering". Two pages, two tablets.
@@ -11,9 +11,7 @@ for (const lang of LANGS) {
     // page A: Ali opens the table and stays on the order screen (02b stub), holding the lock
     await pairAs(page, h.device, lang);
     await signIn(page, 'Ali');
-    await tapTile(page, mine);
-    await sheet(page).getByRole('button', { name: tr(lang, 'sheet.take_order') }).click();
-    await expect(page).toHaveURL(/#\/order\/dine_in\//);
+    await seatAndTakeOrder(page, lang, mine);
 
     // page B: the manager on another tablet, same viewport
     const context = await browser.newContext({ ...info.project.use });
@@ -26,7 +24,9 @@ for (const lang of LANGS) {
       // the primary action says who is ordering (drawn off, aria-disabled, but it still answers a tap with TableBusy)
       // a dispatched tap: alert banners sit above route sheets (01d v1.3.3 §3.13.6a K-1), so a forced click at the
       // button's point lands on whatever banner the shared hub shows the Manager there (kitchen screens offline …)
-      await sheet(other).getByRole('button', { name: tr(lang, 'sheet.take_order_busy', { name: 'Ali' }) }).dispatchEvent('click');
+      // ⚠️ 02a v1.1.15 DN-22 (#119): the Add slot, greyed "Ali is ordering"
+      await expect(sheet(other).locator('[data-slot="add"] .dn-slot__main, button[data-slot="add"]').first()).toContainText(tr(lang, 'dn.sl.add_locked', { name: 'Ali' }));
+      await sheet(other).locator('[data-slot="add"] .dn-slot__main, button[data-slot="add"]').first().dispatchEvent('click');
       await expect(dialog(other)).toContainText(tr(lang, 'busy.title', { name: 'Ali' }));
       await expect(dialog(other)).toContainText(tr(lang, 'busy.still_can'));
       // Release Ali's lock: a reason is required

@@ -7,28 +7,26 @@ import { useShell } from '../../shell/hooks';
 import { matchStaffRoute, tableHref } from '../../shell/routes';
 import type { MapTile } from '../contracts';
 import {
-  callsOf,
   floorHref,
-  floorOf,
-  lateTables,
-  needsYou,
+  lateOfTiles,
+  routeFloor,
   sectionsOf,
-  stateCounts,
   tileName,
   zoneAssignee,
   type MapAlertRow,
   type MapFilter,
-  type NeedsItem,
-  type SlipOrders,
 } from './filters';
 import { sharedMapStore } from './map-store';
-import { NeedsYou } from './NeedsYou';
+import { DineFloor } from './DineFloor';
 import { MapIco, Tile } from './Tile';
 import { Zone } from './Zone';
+import { Cloche, readyRows } from '../waiter/WaiterReady';
+import { sweepPendingAsks } from '../sheet/pending-ask';
 
 // 02a §8 Table map (02-S03; frames TableMap, Mine, Loading, Empty, Portrait, Kiosk, Phone, Urdu, Waiter): zones →
 // tiles, All / Mine, Needs you with the legend, Open orders / Held, one New order. A tile tap opens #/tables/<table_id>
 // with the tile's seating_id. Shown from the catch-up and the debounced `table-map` reads of map-store.ts.
+// ⚠️ 02a-DINE (lane U1a): on a tablet and the kiosk this is the Dine in floor (DineFloor.tsx); the phone view below.
 
 export interface TableMapProps {
   /**
@@ -57,10 +55,19 @@ export function TableMap({ alertRows = NONE, onNewOrder }: TableMapProps = {}) {
   const shell = useShell();
   const store = useMemo(() => sharedMapStore(shell.tables, shell.live), [shell.tables, shell.live]);
   const map = useSyncExternalStore(store.subscribe, store.current);
+  // ⚠️ 02a v1.1.15 §3.13 DN-19d: on app start (the floor's first map) a left-behind bill ask whose seating is closed or
+  // already asked is deleted; a live one waits for its table's sheet ("Bill not asked yet"), never sent by itself
+  const swept = useRef(false);
+  useEffect(() => {
+    if (map === null || swept.current) return;
+    swept.current = true;
+    void sweepPendingAsks(map.floors.flatMap((f) => f.zones.flatMap((z) => z.tables))).catch(() => undefined);
+  }, [map]);
   const route = useHashRoute();
-  // the sheet's route has no ?floor=: keep the floor the map was showing
-  const lastFloor = useRef<string | null>(null);
-  if (route.startsWith('/tables') && !route.startsWith('/tables/')) lastFloor.current = floorOf(route);
+    const lastFloor = useRef<string | null>(null);
+  // ⚠️ 02a-DINE DN-1 (lane U1a): the floor's sheet keeps `&floor=` in its route; a deep link's sheet says nothing
+  const inRoute = routeFloor(route);
+  if (inRoute !== undefined) lastFloor.current = inRoute;
   // 01d v1.3 §3.13.5 (m7), 02a v1.1.7 §8: a deep link to a table shows the floor that holds its tile, as if picked by
   // the floor control (and it stays picked once `focus` is dropped). A tile in the archived group has no floor: the
   // map keeps its floor (the phone its first one) and the sheet header glows instead (table-place.ts, G-4).
@@ -79,20 +86,23 @@ export function TableMap({ alertRows = NONE, onNewOrder }: TableMapProps = {}) {
     return () => clearInterval(id);
   }, []);
 
+  const rows = alertRows as readonly MapAlertRow[];
+  // ⚠️ 02a-DINE (lane U1a): a tablet and the kiosk show the Dine in floor (DineFloor.tsx); the phone keeps its view
+  if (!shell.phone) return <DineFloor alertRows={rows} onNewOrder={onNewOrder} map={map} selected={selected} />;
+
   const staffId = shell.me?.staff_id ?? null;
   const nowMs = shell.clock.nowMs();
   const role = shell.device.type === 'cashier_kiosk' ? 'cashier' : shell.permissions.allowed('take-order') ? 'taker' : 'waiter';
   const canOrder = role !== 'waiter';
-  const rows = alertRows as readonly MapAlertRow[];
 
   const floors = (map?.floors ?? []).filter((f) => !f.archived);
-  const phoneFloor = shell.phone ? (selected ?? floors[0]?.floor_id ?? null) : selected;
+  const phoneFloor = selected ?? floors[0]?.floor_id ?? null;
   const sections = sectionsOf(map, { floor_id: phoneFloor, filter, staffId });
   const scope = sectionsOf(map, { floor_id: phoneFloor, filter: 'all', staffId });
   const allTiles = scope.flatMap((s) => s.tiles);
-  const orders = shell.live.part('orders') as SlipOrders | undefined;
-  const late = lateTables(rows, allTiles, orders ?? null);
-  const items = needsYou({ tiles: allTiles, staffId, role, nowMs, late, calls: callsOf(rows, allTiles) });
+  // ⚠️ 02a v1.1.14 DN-G3: late from the hub's `late_min` for every reader (Q-17's slip rows replaced)
+  const late: ReadonlyMap<string, number | null> = lateOfTiles(allTiles, nowMs); // ⚠️ 02a v1.1.17 DN-35: live
+  const readyCount = readyRows(rows).length;
   const mineCount = allTiles.filter((x) => x.holder?.staff_id === staffId || x.assignee?.staff_id === staffId).length;
 
   const openTile = (tile: MapTile) => {
@@ -102,22 +112,6 @@ export function TableMap({ alertRows = NONE, onNewOrder }: TableMapProps = {}) {
     }
     navigate(tableHref(tile.table_id, tile.seating_id));
   };
-  const openItem = (item: NeedsItem) => navigate(tableHref(item.table_id, item.seating_id));
-
-  const filterButtons = (
-    <div className="seg seg--fill" role="group" aria-label={t('tables.filter.all')}>
-      <button type="button" aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>
-        <MapIco name="grid" />
-        {t('tables.filter.all')}
-      </button>
-      <button type="button" aria-pressed={filter === 'mine'} onClick={() => setFilter('mine')}>
-        <MapIco name="user" />
-        {t('tables.filter.mine')}
-        {mineCount > 0 && <> <span className="n num">{mineCount}</span></>}
-      </button>
-    </div>
-  );
-
   const queueOf = (tile: MapTile) => shell.enqueue.pendingFor(tile.table_id) > 0;
   const zones =
     map === null ? (
@@ -151,29 +145,7 @@ export function TableMap({ alertRows = NONE, onNewOrder }: TableMapProps = {}) {
       ))
     );
 
-  const dock = canOrder && (
-    <>
-      <div className="duo">
-        <button type="button" className="btn" onClick={() => navigate('/orders')}>
-          <MapIco name="bag" />
-          {t('orders.open')}
-        </button>
-        <button type="button" className="btn" onClick={() => navigate('/held')}>
-          <MapIco name="pause" />
-          {t('tables.held')}
-        </button>
-      </div>
-      {onNewOrder !== undefined && (
-        <button type="button" className="btn btn--primary btn--lg btn--block" onClick={onNewOrder}>
-          <MapIco name="plus" />
-          {t('order.new')}
-        </button>
-      )}
-    </>
-  );
-
-  if (shell.phone) {
-    return (
+  return (
       <>
         <div className="ph-body">
           <div className="chipsx">
@@ -188,8 +160,16 @@ export function TableMap({ alertRows = NONE, onNewOrder }: TableMapProps = {}) {
               <MapIco name="user" />
               {t('tables.filter.mine')} {mineCount > 0 && <small>{mineCount}</small>}
             </button>
+            {/* ⚠️ 01d v1.3.25 DN-16 (b): a phone reaches its Food ready list (#/ready) from the map */}
+            {shell.device.type === 'phone' && (
+              <button type="button" className="chip" data-ready="" onClick={() => navigate('/ready')}>
+                <Cloche />
+                {t('ph.title')} {readyCount > 0 && <small>{readyCount}</small>}
+              </button>
+            )}
+            {/* ⚠️ 02b v1.0.45 DN-B46 (QA2 D2-19): the dine-in open orders, the Dine in tab kept */}
             {canOrder && (
-              <button type="button" className="chip" onClick={() => navigate('/orders')}>
+              <button type="button" className="chip" onClick={() => navigate('/orders?type=dine_in')}>
                 <MapIco name="bag" />
                 {t('orders.open')}
               </button>
@@ -207,31 +187,6 @@ export function TableMap({ alertRows = NONE, onNewOrder }: TableMapProps = {}) {
         )}
       </>
     );
-  }
-
-  const needs = <NeedsYou items={items} counts={stateCounts(allTiles)} onOpen={openItem} />;
-  if (shell.portrait) {
-    return (
-      <main className="map" aria-busy={map === null}>
-        <div className="col">
-          <div className="on-light">{filterButtons}</div>
-          {needs}
-        </div>
-        <div className={`zones${shell.online ? '' : ' stale'}`}>{zones}</div>
-        {canOrder && <div className="pdock">{dock}</div>}
-      </main>
-    );
-  }
-  return (
-    <main className="map" aria-busy={map === null}>
-      <div className={`zones${shell.online ? '' : ' stale'}`}>{zones}</div>
-      <aside className="side2">
-        <div className="on-light">{filterButtons}</div>
-        {needs}
-        {dock}
-      </aside>
-    </main>
-  );
 }
 
 /** 02-S03 Loading: skeleton tiles until the first catch-up. */

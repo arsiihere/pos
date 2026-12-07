@@ -8,6 +8,7 @@ export const CallWaiterValues = z.object({
   table_id: z.string().min(1),
   seating_id: z.string().min(1),
   chip: z.enum(['water', 'clear', 'come', 'other']).optional(),
+  table_label: z.string().optional(), // ⚠️ 02a v1.1.13 TQ1-4 (D1-11): "T9", "T7 + T1"
 });
 export type CallWaiterValues = z.infer<typeof CallWaiterValues>;
 

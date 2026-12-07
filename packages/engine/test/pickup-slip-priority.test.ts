@@ -8,7 +8,7 @@ import { getAlertIntents } from '../src/index';
 import { at, capacityEv, fireEv, fold, kitchen, M, prioritize, startEv, submit } from './priority-kit';
 
 describe('[03a #190 (b)] a priority placement pushes a waiting held line', () => {
-  it('another order\'s PR-4 placement goes ahead of the held drink and pushes it later → takeaway:<order_id> slips', () => {
+  it('another order\'s PR-4 placement goes ahead of the held drink and pushes it later → no slip: the drink is not fired (03a v1.2.16 EQ1-1)', () => {
     const P = at(20);
     const KEY = 'takeaway:O1';
     let s = kitchen([{ station_id: 'S1', capacity: 2 }]);
@@ -35,11 +35,8 @@ describe('[03a #190 (b)] a priority placement pushes a waiting held line', () =>
     expect(placed.lines.A!.booked!.start).toBeLessThan(placed.lines.D!.booked!.start);
     expect(placed.lines.D!.booked!.end).toBeGreaterThan(drinkBefore);
     expect(placed.lines.D!.booked!.end).toBeGreaterThan(P + 120_000);
-    const slipDue = placed.slip_due[KEY];
-    expect(slipDue).toBeDefined();
-    const slips = getAlertIntents(placed, Math.max(slipDue!, t)).slips.filter((x) => x.table_key === KEY);
-    expect(slips).toHaveLength(1);
-    // ⚠️ Changed by 03a v1.2.12 (owner 2026-11-28): target = p − padding (180 s, the fixture's), promise = p
-    expect(slips[0]).toMatchObject({ order_ids: ['O1'], target: P - 180_000, promise: P });
+    // ⚠️ 03a v1.2.16 EQ1-1 (D1-5): the held drink is not fired, so it never slips, however late it is placed.
+    expect(placed.slip_due[KEY]).toBeUndefined();
+    expect(getAlertIntents(placed, P + 60 * 60_000).slips.filter((x) => x.table_key === KEY)).toEqual([]);
   });
 });

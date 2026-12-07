@@ -1,7 +1,7 @@
 import type { AddPaymentResult, BillRef, DeskPrecheckReason, Totals } from '../../billing/contracts';
 
-const PRECHECK: readonly DeskPrecheckReason[] = ['void_pending', 'weight_pending', 'tax_unresolved', 'mode_tax_not_set', 'fiscal_not_ready', 'unsent_items'];
-import type { AddPaymentPayload, CardMachine, DeskBill, DeskData, DeskPayment, DeskRow, DeskShift, HubResult, PaymentModeRow } from '../data/types';
+const PRECHECK: readonly DeskPrecheckReason[] = ['void_pending', 'weight_pending', 'tax_unresolved', 'mode_tax_not_set', 'fiscal_not_ready'];
+import type { AddPaymentPayload, BillHold, DeskBill, DeskData, DeskPayment, DeskRow, DeskShift, HubResult, PaymentModeRow } from '../data/types';
 
 // PHASE 1 FIXTURE ADAPTER (05 v1.0.43; deleted in PHASE 2 when lane-05/desk-build's api is merged): an in-memory desk
 // shaped like the approved frames (`docs/design/handoff/05-desk/gen/core.py` data: a desi grill at lunch, 2:04 PM,
@@ -22,6 +22,8 @@ export type FixtureScenario =
   | 'no_shift'
   | 'drawer_other'
   | 'drop_prompt'
+  /** ⚠️ 05 v1.0.52 QA4-2 (R4-2): the drawer should hold Rs 20,550 (a bigger drop is refused) */
+  | 'drawer_20550'
   | 'paid_elsewhere'
   | 'paid_elsewhere_unknown'
   | 'total_changed'
@@ -33,10 +35,15 @@ export interface FixtureOptions {
   scenario?: FixtureScenario;
   /** page time of "2:04 PM" */
   now?: number;
-  /** ⚠️ 05 v1.0.47 QA-20: the branch's active card machines (default: the one DB-5 default machine) */
-  cardMachines?: CardMachine[];
-  /** the device the desk runs on (the `card_on_machine` marker's `device_name`) */
+  /** the device the desk runs on (the shift's drawer name) */
   deviceName?: string;
+  /** ⚠️ 05 v1.0.50 QD-3: seats whose bill row is not made yet (a merged seating no command touched): the view and the
+   *  row carry `bill_id: null` until a command makes it */
+  projected?: string[];
+  /** ⚠️ 05 v1.0.50 S1: more card METHODS beside 'card' (each its own pattern and rate) */
+  cardMethods?: PaymentModeRow[];
+  /** ⚠️ 05 v1.0.50 S2: this desk's device id (a hold's `device_id`); default `dev-` + the name */
+  deviceId?: string;
 }
 
 /** sales tax per method (DB-2): cash 16 %, card 5 %, wallets 5 % (the owner's example until the accountant confirms) */
@@ -95,7 +102,7 @@ export interface FBill {
   seed: Seed;
   ref: { seating_id: string } | { order_id: string };
   bill_id: string;
-  lines: Array<[number, string, number, ('comp' | 'pending_void')?]>;
+  lines: Array<[number, string, number, ('comp' | 'pending_void' | 'held')?]>;
   service_on: boolean;
   discount: { minor: number; reason: string } | null;
   payments: DeskPayment[];
@@ -103,6 +110,8 @@ export interface FBill {
   invoice: { invoice_id: string; invoice_ref: string } | null;
   opened_at: number;
   asked_at: number | null;
+  /** ⚠️ 05 v1.0.50 S9: the last printed check bill's total (undefined: the asked bill's first read takes the total then) */
+  check_total?: number | null;
 }
 
 function linesFor(s: Seed): FBill['lines'] {
@@ -140,18 +149,20 @@ export interface FixtureDesk extends DeskData {
   /** test / shot hooks: the scenario's knobs */
   setScenario(s: FixtureScenario): void;
   setNow(ms: number): void;
-  /** the pay_qr hint the desk last sent (customer display) */
-  lastPayQr(): Parameters<DeskData['showPayQr']>[0];
-  /** ⚠️ 05 v1.0.48 QB-8 (R2-16): the cash / card amount the desk last put on the customer display (null = cleared) */
-  lastPayAmount(): Parameters<NonNullable<DeskData['showPayAmount']>>[0];
+  /** ⚠️ 05 v1.0.60 QA7-2 (R7-2): what the desk last put on the customer display (null = idle) */
+  lastShown(): Parameters<DeskData['showOnDisplay']>[0];
   /** U2 (data/flows-fixture.ts) builds the flow answers on the same in-memory bills */
   internals(): FixtureInternals;
   /** ⚠️ 05 v1.0.47 QA-20 – QA-23: every command the desk sent, in order (type + payload) */
   sent(): Array<{ type: string; payload: unknown }>;
-  /** ⚠️ 05 v1.0.47 QA-23: set a bill's `card_on_machine` as the hub would after a StartCardPayment (a reload test) */
-  setCardOnMachine(bill_id: string, m: { device_id?: string; device_name: string; by_staff_name: string | null; since: number } | null): void;
-  /** ⚠️ 05 v1.0.48 QB-13: lines of a bill not sent to the kitchen yet (the hub's `unsent_items` block) */
+  /** ⚠️ 05 v1.0.50 S7: the bill opened with the branch's service charge on (the hub's rule charge) */
+  setServiceOn(bill_id: string, on: boolean): void;
+  /** ⚠️ 05 v1.0.50 S2: another counter's hold on a bill as the hub would read it (null = none) */
+  setHold(bill_id: string, h: BillHold | null): void;
+  /** ⚠️ 05 v1.0.50 S6: lines of a bill not sent to the kitchen yet (hub state only: no block; the closing request fires them) */
   setUnsent(bill_id: string, lines: Array<{ order_item_id: string; name: string; units: number }>): void;
+  /** ⚠️ 05 v1.0.50 S6: the bill's lines still not sent (empty once its closing request fired them) */
+  unsentOf(bill_id: string): Array<{ order_item_id: string; name: string; units: number }>;
 }
 
 /** the fixture's in-memory bills and its money rules, for the flows fixture (U2) only */
@@ -162,6 +173,8 @@ export interface FixtureInternals {
   totalsAt(b: FBill, rateBp: number, cls: 'cash' | 'digital'): Totals;
   payment(b: FBill, mode_id: string, amount: number, tendered: number | null, by: string, at: number): DeskPayment;
   find(ref: BillRef): FBill | undefined;
+  /** ⚠️ 05 v1.0.50 QD-3: a command made the bill row (a projected seat now has its id) */
+  made(b: FBill): void;
   now(): number;
   scenario(): FixtureScenario;
   nextInvoiceRef(): { invoice_id: string; invoice_ref: string };
@@ -172,20 +185,33 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
   let now = o.now ?? Date.UTC(2026, 10, 28, 9, 4); // 2:04 PM PKT
   let invoiceNo = 419;
   let payNo = 0;
-  let payQr: Parameters<DeskData['showPayQr']>[0] = null;
-  let payAmount: Parameters<NonNullable<DeskData['showPayAmount']>>[0] = null;
-  const machines: CardMachine[] = o.cardMachines ?? [{ machine_id: 'card', name: 'Card machine' }];
+  let shown: Parameters<DeskData['showOnDisplay']>[0] = null;
+  // ⚠️ 05 v1.0.50 S1: the branch's modes — the fixture's, plus any extra card methods
+  const modes: PaymentModeRow[] = [...FIXTURE_MODES, ...(o.cardMethods ?? [])];
   const deviceName = o.deviceName ?? 'Counter 1';
   const log: Array<{ type: string; payload: unknown }> = [];
-  const cardOn = new Map<string, { device_id?: string; device_name: string; by_staff_name: string | null; since: number }>();
   const unsent = new Map<string, Array<{ order_item_id: string; name: string; units: number }>>();
-  /** ⚠️ 05 v1.0.48 QB-1 (R2-Q1): a payment on a bill another device's card machine holds → 409 CARD_ON_MACHINE */
-  const lockedElsewhere = (b: FBill) => {
-    const c = cardOn.get(b.bill_id);
-    return c !== undefined && c.device_name !== deviceName ? fail<never>(409, 'CARD_ON_MACHINE', { device_name: c.device_name, since: c.since }) : null;
+  // ⚠️ 05 v1.0.50 S2: the bill holds (live 60 s after the last heartbeat); this desk is Sana on `deviceName`
+  const holds = new Map<string, BillHold>();
+  const myDeviceId = o.deviceId ?? `dev-${deviceName.replace(/\W+/g, '').toLowerCase()}`;
+  const liveHold = (b: FBill): BillHold | null => {
+    const h = holds.get(b.bill_id);
+    return h !== undefined && now <= h.last_seen + 60_000 && !b.closed ? h : null;
+  };
+  const heldElsewhere = (b: FBill) => {
+    const h = liveHold(b);
+    return h !== null && h.device_id !== myDeviceId ? fail<never>(409, 'BILL_HELD_ELSEWHERE', { device_name: h.device_name, staff_name: h.staff_name, since: h.since }) : null;
+  };
+  const holdHere = (b: FBill): BillHold => {
+    const h = liveHold(b);
+    const mine: BillHold = { device_id: myDeviceId, device_name: deviceName, staff_name: 'Sana', since: h !== null && h.device_id === myDeviceId ? h.since : now, last_seen: now };
+    holds.set(b.bill_id, mine);
+    return mine;
   };
 
   const bills = new Map<string, FBill>();
+  const projected = new Set(o.projected ?? []);
+  const idOf = (b: FBill): string | null => (projected.has(b.seed.id) ? null : b.bill_id);
   const seed = (s: Seed) => {
     const key = keyOf(s.id);
     const b: FBill = {
@@ -201,11 +227,11 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
       opened_at: now - (s.kind === 'open' ? s.age : s.age + 25) * MIN,
       asked_at: s.kind === 'open' ? null : now - s.age * MIN,
     };
-    if (s.partly) b.payments.push(payment(b, 'card', s.partly * 100, null, 'Sana', now - 6 * MIN));
+    if (s.partly) b.payments.push(payment(b, 'card', s.partly * 100, null, 'Sana'));
     bills.set(key, b);
   };
-  const payment = (_b: FBill, mode_id: string, amount: number, tendered: number | null, by: string, at: number): DeskPayment => {
-    const mode = FIXTURE_MODES.find((m) => m.mode_id === mode_id)!;
+  const payment = (_b: FBill, mode_id: string, amount: number, tendered: number | null, by: string): DeskPayment => {
+    const mode = modes.find((m) => m.mode_id === mode_id)!;
     return {
       payment_id: `pay-${++payNo}`,
       mode_id,
@@ -217,7 +243,6 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
       has_reference: mode_id !== 'cash',
       taken_by_name: by,
       taken_by_staff_id: by === 'Sana' ? 'staff-sana' : 'staff-other',
-      undo_until: mode_id === 'cash' && by === 'Sana' ? at + 120_000 : null,
       reference: null,
     };
   };
@@ -243,18 +268,14 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
     const balance = Math.max(0, (b.payments.length ? asPaid : cash).total_minor - paid);
     const s = b.seed;
     const blocks: Array<{ reason: string; split_no: number | null; details: Record<string, unknown> }> = s.void ? [{ reason: 'void_pending', split_no: null, details: { count: 1 } }] : [];
-    // ⚠️ 05 v1.0.48 QB-13: lines not sent to the kitchen yet block the close
-    // (dine-in / parking only: a paid-first order is never blocked)
-    const notSent = s.type === 'takeaway' ? [] : (unsent.get(b.bill_id) ?? []);
-    if (notSent.length > 0) blocks.push({ reason: 'unsent_items', split_no: null, details: { lines: notSent } });
     return {
-      bill_id: b.bill_id,
+      bill_id: idOf(b),
       state: b.closed ? 'closed' : paid > 0 ? 'partly_paid' : 'open',
       order_type: s.type,
       identifier: s.id,
       lines: b.lines.map(([units, name, base, tag], i) => ({
         order_item_id: `${b.bill_id}-l${i}`,
-        order_id: `${b.bill_id}-o`,
+        order_id: tag === 'held' ? `${b.bill_id}-held` : `${b.bill_id}-o`, // ⚠️ 02b v1.0.38 S6b: a held round is its own order
         name,
         units,
         base_minor: base * 100,
@@ -284,15 +305,17 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
       blocks,
       reopen_count: 0,
       check_printed_at: b.asked_at,
+      // ⚠️ 05 v1.0.50 S9: the last check bill print's total (an asked bill printed its check bill at its total then)
+      check_bill: (b.check_total ??= b.asked_at === null ? null : cash.total_minor) === null ? null : { total_minor: b.check_total!, printed_at: b.asked_at ?? now },
       buyer: { required: false, threshold_minor: null, waived: false },
-      totals_by_mode: FIXTURE_MODES.map((m) => ({
+      totals_by_mode: modes.map((m) => ({
         mode_id: m.mode_id,
         class: m.payment_class,
         tax_rate_bp: m.tax_rate_bp,
         total_minor: Math.max(0, (m.payment_class === 'cash' ? cash : digital).total_minor - paid),
       })),
       returns: [],
-      card_on_machine: cardOn.get(b.bill_id) ?? null,
+      hold: liveHold(b),
       asked_at: b.asked_at,
       waiter_name: s.type === 'dine_in' ? s.who : null,
       place_name: s.place && !/^\d/.test(s.place) ? s.place : null,
@@ -305,7 +328,7 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
     const paid = paidOf(b);
     const cash = v.splits[0]!.totals.cash.total_minor;
     return {
-      bill_id: b.bill_id,
+      bill_id: idOf(b),
       seating_id: 'seating_id' in b.ref ? b.ref.seating_id : null,
       order_id: 'order_id' in b.ref ? b.ref.order_id : null,
       identifier: s.id,
@@ -325,11 +348,7 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
       asked_at: b.asked_at,
       block_reasons: v.blocks.map((x) => x.reason).filter((x): x is DeskPrecheckReason => (PRECHECK as readonly string[]).includes(x)),
       phone_last4: s.phone ?? null,
-      // ⚠️ 05 v1.0.48 QB-1: the open-bills row carries the lock (with the holding device's id)
-      card_on_machine: (() => {
-        const c = cardOn.get(b.bill_id);
-        return c === undefined ? null : { device_id: c.device_id ?? `dev-${c.device_name.replace(/\W+/g, '').toLowerCase()}`, device_name: c.device_name, by_staff_name: c.by_staff_name, since: c.since };
-      })(),
+      hold: liveHold(b),
       who_name: s.who,
       place_name: v.place_name,
       ready: s.ready === true,
@@ -345,14 +364,15 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
     opened_at: Date.UTC(2026, 10, 28, 7, 45),
     float_minor: 500_000,
     takings: [
-      { mode_id: 'cash', mode_name: 'Cash', payment_class: 'cash', in_minor: null, out_minor: null, change_minor: null, payments_count: 96, by: [] },
-      { mode_id: 'card', mode_name: 'Card', payment_class: 'digital', in_minor: 4_820_000, out_minor: 0, change_minor: 0, payments_count: 36, by: [] },
+      { mode_id: 'cash', mode_name: 'Cash', mode_kind: 'cash', payment_class: 'cash', in_minor: null, out_minor: null, change_minor: null, payments_count: 96, by: [] },
+      { mode_id: 'card', mode_name: 'Card', mode_kind: 'card', payment_class: 'digital', in_minor: 4_820_000, out_minor: 0, change_minor: 0, payments_count: 36, by: [] },
     ],
     petty: [],
     open_advances_minor: 0,
     handovers: [],
     counted_minor: null,
-    expected_minor: null,
+    // ⚠️ 05 v1.0.55 QA5-22: the drawer's expected cash now (the drop dialog shows it and caps its quick amounts)
+    expected_minor: scenario === 'drawer_20550' ? 2_055_000 : scenario === 'drop_prompt' ? 10_450_000 : null,
     variance_minor: null,
     drawer_name: deviceName,
     drawer_held_by: scenario === 'drawer_other' ? { staff_name: 'Ali' } : null,
@@ -360,6 +380,7 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
     drop_prompt: scenario === 'drop_prompt',
     cash_to_safe: { count: 0, amount_minor: 0, entries: [] },
     unverified: { count: 0, amount_minor: 0 },
+    not_received_minor: 0, // ⚠️ 05 v1.0.50 S5
     bills_count: 132,
   });
 
@@ -371,16 +392,20 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
     setNow(ms) {
       now = ms;
     },
-    lastPayQr: () => payQr,
-    lastPayAmount: () => payAmount,
+    lastShown: () => shown,
     sent: () => [...log],
     setUnsent(bill_id, lines) {
       if (lines.length === 0) unsent.delete(bill_id);
       else unsent.set(bill_id, lines);
     },
-    setCardOnMachine(bill_id, m) {
-      if (m === null) cardOn.delete(bill_id);
-      else cardOn.set(bill_id, m);
+    unsentOf: (bill_id) => [...(unsent.get(bill_id) ?? [])],
+    setServiceOn(bill_id, on) {
+      const b = [...bills.values()].find((x) => x.bill_id === bill_id);
+      if (b !== undefined) b.service_on = on;
+    },
+    setHold(bill_id, h) {
+      if (h === null) holds.delete(bill_id);
+      else holds.set(bill_id, h);
     },
     internals: () => ({
       bills,
@@ -389,6 +414,7 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
       totalsAt,
       payment,
       find,
+      made: (b) => void projected.delete(b.seed.id),
       now: () => now,
       scenario: () => scenario,
       nextInvoiceRef: () => {
@@ -407,27 +433,43 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
       return b === undefined ? fail(404, 'BILL_NOT_FOUND') : ok(viewOf(b));
     },
     async paymentModes() {
-      return ok(FIXTURE_MODES);
+      return ok(modes);
     },
-    async cardMachines() {
-      return ok(machines.map((x) => ({ ...x })));
-    },
-    async startCardPayment(p) {
-      log.push({ type: 'StartCardPayment', payload: p });
+    // ⚠️ 05 v1.0.50 S2: the bill hold
+    async startPaying(p) {
+      log.push({ type: 'StartPaying', payload: p });
       const b = find(p.bill_ref);
       if (b === undefined) return fail(404, 'BILL_NOT_FOUND');
-      if (!machines.some((x) => x.machine_id === p.card_machine_id)) return fail(422, 'CONFIG_REFERENCE_INVALID', { field: 'card_machine_id' });
-      const held = lockedElsewhere(b);
+      if (b.closed) return fail(409, 'BILL_NOT_OPEN', { bill_id: b.bill_id, state: 'closed' });
+      const held = heldElsewhere(b);
       if (held !== null) return held;
-      cardOn.set(b.bill_id, { device_name: deviceName, by_staff_name: 'Sana', since: now });
-      return ok({ bill_id: b.bill_id });
+      return ok({ bill_id: b.bill_id, hold: holdHere(b) });
     },
-    async cancelCardPayment(p) {
-      log.push({ type: 'CancelCardPayment', payload: p });
-      const b = find(p.bill_ref);
+    // ⚠️ 02b v1.0.38 §6.6a S6b: Send on a held round — its lines lose the tag
+    async sendHeldOrder(p) {
+      log.push({ type: 'SendHeldOrder', payload: p });
+      for (const b of bills.values()) {
+        if (p.order_id !== `${b.bill_id}-held`) continue;
+        if (b.closed) return fail(409, 'BILL_NOT_OPEN', { bill_id: null, state: 'closed' });
+        const had = b.lines.some((l) => l[3] === 'held');
+        b.lines = b.lines.map((l) => (l[3] === 'held' ? [l[0], l[1], l[2]] : l));
+        return ok({ order_id: p.order_id, sent: had });
+      }
+      return fail(404, 'ORDER_NOT_FOUND', { order_id: p.order_id });
+    },
+    async stopPaying(p) {
+      log.push({ type: 'StopPaying', payload: p });
+      const h = holds.get(p.bill_id);
+      const mine = h !== undefined && h.device_id === myDeviceId;
+      if (mine) holds.delete(p.bill_id);
+      return ok({ bill_id: p.bill_id, changed: mine });
+    },
+    async takeOverBill(p) {
+      log.push({ type: 'TakeOverBill', payload: p });
+      const b = [...bills.values()].find((x) => x.bill_id === p.bill_id);
       if (b === undefined) return fail(404, 'BILL_NOT_FOUND');
-      cardOn.delete(b.bill_id);
-      return ok({ bill_id: b.bill_id });
+      holds.delete(b.bill_id);
+      return ok({ bill_id: b.bill_id, hold: holdHere(b) });
     },
     async shift() {
       if (scenario === 'no_shift') return fail(404, 'SHIFT_NOT_FOUND');
@@ -477,7 +519,7 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
       return ok({ data: [], next_cursor: null });
     },
     async cardSettlement() {
-      return ok([{ machine_id: 'card', name: 'Card machine', pos_total_minor: 4_820_000, machine_total_minor: null, difference_minor: null, flagged: false }]);
+      return ok([{ mode_id: 'card', name: 'Card', pos_total_minor: 4_820_000, typed_total_minor: null, difference_minor: null, flagged: false }]);
     },
     async moneyFlags() {
       return ok([]);
@@ -491,18 +533,15 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
       if (scenario === 'paid_elsewhere') return fail(409, 'BILL_NOT_OPEN', { bill_id: b.bill_id, state: 'closed', by_staff_name: 'Ali', at: now - 1 * MIN, device_name: 'Counter 2' });
       if (scenario === 'paid_elsewhere_unknown') return fail(409, 'BILL_NOT_OPEN', { bill_id: b.bill_id, state: 'closed', by_staff_name: null, at: null, device_name: null });
       if (scenario === 'error') return fail(500, 'INTERNAL');
-      // ⚠️ 05 v1.0.48 QB-1: a bill closed on another counter / held by another device's card machine
+      // ⚠️ 05 v1.0.48 QB-1: a bill closed on another counter
       if (b.closed) return fail(409, 'BILL_NOT_OPEN', { bill_id: b.bill_id, state: 'closed', by_staff_name: 'Ali', at: now, device_name: 'Counter 2' });
-      const held = lockedElsewhere(b);
+      const held = heldElsewhere(b);
       if (held !== null) return held;
-      const mode = FIXTURE_MODES.find((m) => m.mode_id === p.mode_id);
+      holdHere(b); // ⚠️ 05 v1.0.50 S2: AddPayment starts the hold implicitly
+      const mode = modes.find((m) => m.mode_id === p.mode_id);
       if (mode === undefined) return fail(404, 'PAYMENT_MODE_NOT_FOUND');
       if (mode.payment_class === 'cash' && scenario === 'drawer_other') return fail(409, 'SHIFT_NOT_OPEN', { reason: 'drawer_of_other', staff_name: 'Ali' });
-      // DB-5: a card payment names its machine when the branch has more than one; an unknown one is refused
       if (p.amount_minor < 1) return fail(400, 'VALIDATION_FAILED', { field: 'amount_minor' });
-      if (mode.kind === 'card' && p.card_machine_id === undefined && machines.length > 1) return fail(400, 'VALIDATION_FAILED', { field: 'card_machine_id', issues: [] });
-      if (mode.kind === 'card' && p.card_machine_id !== undefined && !machines.some((x) => x.machine_id === p.card_machine_id)) return fail(422, 'CONFIG_REFERENCE_INVALID', { field: 'card_machine_id' });
-      if (mode.kind !== 'card' && p.card_machine_id !== undefined) return fail(400, 'VALIDATION_FAILED', { field: 'card_machine_id', issues: [] });
       if (mode.reference_required && (p.reference ?? '').trim() === '') return fail(422, 'PAYMENT_REFERENCE_REQUIRED');
       if (mode.reference_pattern !== null && p.reference !== undefined && !new RegExp(mode.reference_pattern).test(p.reference.trim().toUpperCase()))
         return fail(422, 'PAYMENT_REFERENCE_INVALID', { pattern: mode.reference_pattern });
@@ -511,10 +550,9 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
       const tendered = p.tendered_minor ?? null;
       if (tendered !== null && tendered - p.amount_minor > 500_000 && p.tender_confirmed !== true)
         return fail(422, 'TENDER_CONFIRM_REQUIRED', { change_minor: tendered - p.amount_minor, max_change_minor: 500_000 });
-      const pay = payment(b, p.mode_id, p.amount_minor, tendered, 'Sana', now);
+      const pay = payment(b, p.mode_id, p.amount_minor, tendered, 'Sana');
       pay.reference = p.reference === undefined ? null : mode.kind === 'card' ? p.reference.trim().toUpperCase() : p.reference.trim();
       b.payments.push(pay);
-      if (mode.kind === 'card') cardOn.delete(b.bill_id); // QA-10: AddPayment of that split clears the marker
       const v = viewOf(b);
       const res: AddPaymentResult = {
         bill_id: b.bill_id,
@@ -535,17 +573,16 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
       log.push({ type: 'CloseSplit', payload: p });
       const b = find(p.bill_ref);
       if (b === undefined) return fail(404, 'BILL_NOT_FOUND');
-      const held = lockedElsewhere(b);
+      const held = heldElsewhere(b);
       if (held !== null) return held;
-      // ⚠️ 05 v1.0.48 QB-13: the cashier's choice for lines not sent yet — send now (fired in the close) or pack
-      if (p.unsent !== undefined) unsent.delete(b.bill_id);
+      // ⚠️ 05 v1.0.50 S6: the close of a dine-in / parking bill fires its unsent lines (a paid-first one keeps them)
+      if (b.seed.type !== 'takeaway') unsent.delete(b.bill_id);
       const v = viewOf(b);
       if (p.expected_total_minor !== v.splits[0]!.totals.as_paid.total_minor) return fail(409, 'BILL_TOTAL_CHANGED', { total_minor: v.splits[0]!.totals.as_paid.total_minor });
       if (v.splits[0]!.balance_minor > 0) return fail(409, 'BILL_BALANCE_DUE', { balance_minor: v.splits[0]!.balance_minor });
       if (v.blocks.length > 0) return fail(409, 'BILL_CLOSE_BLOCKED', { reason: v.blocks[0]!.reason, ...v.blocks[0]!.details });
       b.closed = true;
       b.invoice = { invoice_id: `inv-${invoiceNo}`, invoice_ref: `AC1-S000${invoiceNo++}` };
-      payQr = null;
       return ok({
         invoice_id: b.invoice.invoice_id,
         invoice_ref: b.invoice.invoice_ref,
@@ -556,19 +593,15 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
         fiscal_state: 'pending',
       });
     },
-    // ⚠️ 05 v1.0.48 QB-1 (R2-Q1): the card money of a bill already paid is recorded; an urgent alert asks a manager
-    async recordStrayCardCharge(p) {
-      log.push({ type: 'RecordStrayCardCharge', payload: p });
-      const b = find(p.bill_ref);
-      if (b === undefined) return fail(404, 'BILL_NOT_FOUND');
-      return ok({ bill_id: b.bill_id, alert_id: `alert-stray-${b.bill_id}` });
-    },
     async removePayment(p) {
       for (const b of bills.values()) {
         const i = b.payments.findIndex((x) => x.payment_id === p.payment_id);
         if (i < 0) continue;
         const pay = b.payments[i]!;
-        if (pay.undo_until !== null && now <= pay.undo_until) {
+        const held = heldElsewhere(b);
+        if (held !== null) return held;
+        // ⚠️ 05 v1.0.50 S3 (was the 2-minute cash undo): Sana's own `in` on an open bill goes at once
+        if (pay.taken_by_staff_id === 'staff-sana' && pay.direction === 'in' && !b.closed) {
           b.payments.splice(i, 1);
           return ok({ payment_id: p.payment_id });
         }
@@ -576,14 +609,13 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
       }
       return fail(404, 'PAYMENT_NOT_FOUND');
     },
-    async setServiceCharge(p) {
-      log.push({ type: 'SetServiceCharge', payload: p });
+    // ⚠️ 05 v1.0.50 S7: the cashier's removal is a manager request (every bill; the charge stays until approved)
+    async removeServiceCharge(p) {
+      log.push({ type: 'RemoveServiceCharge', payload: p });
       const b = find(p.bill_ref);
       if (b === undefined) return fail(404, 'BILL_NOT_FOUND');
-      if (b.seed.type !== 'dine_in') return fail(400, 'VALIDATION_FAILED', { reason: 'not_dine_in' });
-      const changed = b.service_on !== p.on;
-      b.service_on = p.on;
-      return ok({ bill_id: b.bill_id, changed });
+      if (!b.service_on) return fail(409, 'SERVICE_CHARGE_NOT_APPLIED', { bill_id: b.bill_id });
+      return ok({ bill_id: b.bill_id, pending: { alert_id: `alert-sc-${b.bill_id}` } });
     },
     async applyDiscount(p) {
       const b = find(p.bill_ref);
@@ -594,6 +626,9 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
     },
     async printCheckBill(p) {
       log.push({ type: 'PrintCheckBill', payload: p });
+      // ⚠️ 05 v1.0.50 S9: the print records the bill's total now
+      const pb = find(p.bill_ref);
+      if (pb !== undefined) pb.check_total = viewOf(pb).totals_default.total_minor;
       return ok({ printed: true, job_id: 'job-check', printer_name: 'Counter printer' });
     },
     async printBillDocument() {
@@ -604,11 +639,8 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
       if (p.float_minor < 0) return fail(400, 'VALIDATION_FAILED');
       return ok({ shift_id: 'shift-sana', opened_at: now });
     },
-    showPayQr(p) {
-      payQr = p;
-    },
-    showPayAmount(p) {
-      payAmount = p;
+    showOnDisplay(p) {
+      shown = p;
     },
   };
   return api;

@@ -1,8 +1,10 @@
-// ⚠️ 05 v1.0.48 QB-19 (R2-38): kitchen tickets split "CHICKEN KARAHI -" / "FULL" across two lines. An item wraps at a
-// word and its name stays together when it fits one line; and (QB-13) a packed line's ticket says PAID - PACK.
+// ⚠️ 05 v1.0.48 QB-19 (R2-38): kitchen tickets split "CHICKEN KARAHI -" / "FULL" across two lines. ⚠️ 03c v1.0.24 PQ2-3
+// (QA2 D2-41, D1-38) replaces QB-19's split: the quantity is on the name's line and the item wraps under itself — the
+// quantity is never alone on a line ("4 x"); and (⚠️ 05 v1.0.50 S6, was QB-13's PAID - PACK) food fired by
+// the closing payment says PAID.
 import { layoutDoc } from '@pos/domain';
 import { describe, expect, it } from 'vitest';
-import { buildKitchenTicketDoc, PAID_PACK, type KitchenTicketInput } from '../../src/print/render/kitchen-ticket';
+import { buildKitchenTicketDoc, PAID, type KitchenTicketInput } from '../../src/print/render/kitchen-ticket';
 
 const base: KitchenTicketInput = {
   bar: 'TABLE 7',
@@ -18,22 +20,26 @@ const base: KitchenTicketInput = {
 };
 const rows = (t: KitchenTicketInput, cols: 32 | 48) => layoutDoc(buildKitchenTicketDoc(t, cols), cols).map((r) => ('text' in r ? String(r.text).trim() : ''));
 
-describe('[05 v1.0.48 QB-19, R2-38] kitchen ticket items wrap at a word', () => {
-  it('[05 v1.0.48 QB-19, R2-38] "4 x CHICKEN KARAHI - FULL" on 80 mm (2×, 24 per line): the name stays on one line, no dangling "-"', () => {
-    const r = rows(base, 48);
-    expect(r).toContain('CHICKEN KARAHI - FULL');
-    expect(r.some((t) => t.endsWith('-'))).toBe(false);
-    expect(r.some((t) => t === 'FULL')).toBe(false);
+describe('[03c v1.0.24 PQ2-3] kitchen ticket items: the quantity on the name line, wrapping at a word', () => {
+  it('[03c v1.0.24 PQ2-3] "1 x CHICKEN KARAHI FULL PLATE" on 80 mm (2×, 24 per line) starts with its quantity and wraps under itself; never "1 x" alone', () => {
+    const r = rows({ ...base, items: [{ units: 1, name: 'Chicken Karahi Full Plate', mods: [] }] }, 48);
+    expect(r).toEqual(expect.arrayContaining(['1 x CHICKEN KARAHI FULL', 'PLATE']));
+    expect(r.indexOf('PLATE')).toBe(r.indexOf('1 x CHICKEN KARAHI FULL') + 1);
+    expect(r.some((t) => /^\d+ x$/.test(t)), 'the quantity is never alone on a line').toBe(false);
+    const four = rows(base, 48);
+    expect(four.some((t) => t.startsWith('4 x CHICKEN'))).toBe(true);
+    expect(four.some((t) => /^\d+ x$/.test(t))).toBe(false);
   });
 
-  it('[05 v1.0.48 QB-19] a short item stays on one line ("6 x NAAN"); 58 mm keeps the name together too', () => {
+  it('[03c v1.0.24 PQ2-3] a short item stays on one line ("6 x NAAN"); 58 mm keeps the quantity on the name line too', () => {
     expect(rows({ ...base, items: [{ units: 6, name: 'Naan', mods: [] }] }, 48)).toContain('6 x NAAN');
-    const r = rows(base, 32);
-    expect(r.some((t) => t.includes('CHICKEN KARAHI - FULL'))).toBe(true);
+    expect(rows(base, 32)).toContain('4 x CHICKEN KARAHI - FULL');
   });
 
-  it('[05 v1.0.48 QB-13, R2-34] a packed ticket carries the PAID - PACK bar; an ordinary one does not', () => {
-    expect(rows({ ...base, paid_pack: true }, 48)).toContain(PAID_PACK);
-    expect(rows(base, 48)).not.toContain(PAID_PACK);
+  it('[05 v1.0.50 S6] a ticket fired by the closing payment carries the PAID bar (no more PAID - PACK); an ordinary one does not', () => {
+    expect(PAID).toBe('PAID');
+    expect(rows({ ...base, paid: true }, 48)).toContain(PAID);
+    expect(rows(base, 48)).not.toContain(PAID);
+    expect(rows({ ...base, paid: true }, 48).join('\n')).not.toContain('PACK');
   });
 });

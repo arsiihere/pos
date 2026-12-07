@@ -72,10 +72,16 @@ function handle(ctx: CommandCtx, p: Payload): { events: EventDraft[]; result: { 
   }
 
   // The target: FREE, or a joined table of S. Another seating's table, or S's primary, is not free (§9).
-  const target = db.prepare('SELECT seating_id FROM seating_tables WHERE table_id = ?').get(p.to_table_id) as
-    | { seating_id: string }
-    | undefined;
-  if (target !== undefined && (target.seating_id !== from.seating_id || p.to_table_id === from.primary_table_id)) {
+  const target = db
+    .prepare(
+      `SELECT st.seating_id AS seating_id, s.state AS state, s.holder_staff_id AS holder_staff_id, s.primary_table_id AS primary_table_id
+         FROM seating_tables st JOIN seatings s ON s.seating_id = st.seating_id WHERE st.table_id = ?`,
+    )
+    .get(p.to_table_id) as { seating_id: string; state: string; holder_staff_id: string; primary_table_id: string } | undefined;
+  // ⚠️ 02a v1.1.13 TQ1-6 (D1-4): the primary table of an open seating split off from S (same holder, not
+  // NEEDS_CLEANING) takes more of S's rounds: the orders move into it, no new seating.
+  const into = target !== undefined && target.seating_id !== from.seating_id && p.order_ids.length > 0 && splitOff(ctx, from, p.to_table_id, target) ? target.seating_id : null;
+  if (target !== undefined && into === null && (target.seating_id !== from.seating_id || p.to_table_id === from.primary_table_id)) {
     throw new DomainError('TABLE_NOT_FREE', { table_id: p.to_table_id });
   }
   if (target === undefined) {
@@ -102,7 +108,7 @@ function handle(ctx: CommandCtx, p: Payload): { events: EventDraft[]; result: { 
   // R23 (T6): a new seating on a table assigned to someone other than the caller needs the force grant.
   // A detach lands no party, so it needs none.
   let usedForceScope = holder ? null : forceScope;
-  if (!detach) {
+  if (!detach && into === null) {
     const assignee = ctx.directory.assignedOrderTaker(p.to_table_id);
     if (assignee !== null && assignee !== actor) {
       if (forceScope === null) {
@@ -129,7 +135,7 @@ function handle(ctx: CommandCtx, p: Payload): { events: EventDraft[]; result: { 
   // §4.1 row 04, ⚠️ 02a v1.1.8 (05 row T-1): the guard list over the moved orders (a detach moves no order and asks
   // none); the first non-null result is thrown (04: MERGE_BLOCKED_BY_VOID; 05: BILL_HAS_PAYMENTS).
   if (!detach) {
-    const blocked = checkMergeGuard(db, { seating_ids: [from.seating_id], order_ids: p.order_ids });
+    const blocked = checkMergeGuard(db, { seating_ids: into === null ? [from.seating_id] : [from.seating_id, into], order_ids: p.order_ids });
     if (blocked !== null) throw new DomainError(blocked.code, blocked.details);
   }
 
@@ -147,7 +153,7 @@ function handle(ctx: CommandCtx, p: Payload): { events: EventDraft[]; result: { 
     throw new DomainError('PERMISSION_DENIED', { reason: 'outside_scope', table_ids: named.filter((t) => outside.has(t)) });
   }
 
-  const newSeatingId = detach ? null : ctx.ids.next();
+  const newSeatingId = detach ? null : (into ?? ctx.ids.next());
   const payload: SeatingSplitPayload = {
     from_seating_id: from.seating_id,
     new_seating_id: newSeatingId,
@@ -167,7 +173,34 @@ function handle(ctx: CommandCtx, p: Payload): { events: EventDraft[]; result: { 
   };
   // §7: table ids only in the note, no names.
   const closed = closeHandover(ctx, from.seating_id, `split: ${p.to_table_id} from ${p.from_table_id}`);
-  return { events: [event, ...closed], result: { new_seating_id: newSeatingId } };
+  // TQ1-6: S2's party changed too (as a merge, §3.11)
+  const closedInto = into === null ? [] : closeHandover(ctx, into, `split: ${p.to_table_id} from ${p.from_table_id}`);
+  return { events: [event, ...closed, ...closedInto], result: { new_seating_id: newSeatingId } };
+}
+
+// TQ1-6: `t` (the seating of `to_table_id`) is an open seating split off from S: named by its primary table, same
+// holder as S, not NEEDS_CLEANING, and a SeatingSplit { from_seating_id: S, new_seating_id: t } stands on one of S's
+// table streams (index events_stream). 1 statement, only when the target is another seating.
+function splitOff(
+  ctx: CommandCtx,
+  from: { seating_id: string; holder_staff_id: string },
+  to_table_id: string,
+  t: { seating_id: string; state: string; holder_staff_id: string; primary_table_id: string },
+): boolean {
+  if (t.state === 'NEEDS_CLEANING' || t.primary_table_id !== to_table_id || t.holder_staff_id !== from.holder_staff_id) return false;
+  return (
+    ctx.tx.db
+      .prepare(
+        `SELECT 1 FROM events e
+          WHERE e.stream_type = 'table'
+            AND e.stream_id IN (SELECT table_id FROM seating_tables WHERE seating_id = @from)
+            AND e.event_type = 'SeatingSplit'
+            AND json_extract(e.payload, '$.from_seating_id') = @from
+            AND json_extract(e.payload, '$.new_seating_id') = @into
+          LIMIT 1`,
+      )
+      .get({ from: from.seating_id, into: t.seating_id }) !== undefined
+  );
 }
 
 export function registerSplitSeating(app: FastifyInstance): void {

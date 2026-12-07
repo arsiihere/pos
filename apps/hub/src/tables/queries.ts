@@ -9,7 +9,11 @@ import { defineQuery, queryRegistry } from '../queries/registry.js';
 import { branchConfig } from '../sync/branch-config-holder.js';
 import { registerCatchUp, type CatchUpPart } from '../ws/catch-up.js';
 import { floorOf, scopeCoversFloor } from './handover.js';
+import { HELD_AFTER_SQL } from '../orders/exports.js';
 import { tileMarksOf } from './tile-marks.js';
+import { NO_TIMES, parseOrderFacts, tileTimes } from './tile-times.js';
+import type { EngineState } from '@pos/engine';
+import type { Clock } from '../lib/clock.js';
 
 // 02a v1.1.3 §6.17 table-map, §6.18 handover-candidates, catch-up part `tables` (the §6.17 builder for the
 // socket's (staff, device)). Both queries are polled: countsAsActivity false (00 M59).
@@ -41,6 +45,29 @@ export interface MapTile {
   reopened: boolean;
   /** Unix ms of the open seating's check bill print; null on a free tile and with no registered reader */
   check_printed_at: number | null;
+  /** ⚠️ 05 v1.0.68 QA11-9 (R11-9, additive): true = the printed check bill shows an old amount ("Old amount — print again"); absent otherwise */
+  check_old?: true;
+  /** ⚠️ 02a v1.1.13 TQ1-3 (D1-2): units of the seating's unserved kitchen lines; 0 on a free tile */
+  unserved_count: number;
+  /** ⚠️ 02a v1.1.13 TQ1-3: paid (NEEDS_CLEANING) with food not yet served / handed over — "Paid · food coming" */
+  food_pending: boolean;
+  /** ⚠️ 02a v1.1.14 §6.17 DN-3: the earliest promise of the live, not held, not fully served orders (memory); null when none */
+  next_promise_ms: number | null;
+  /** ⚠️ 02a v1.1.14 DN-3 / 03b v1.0.24: lines in an open Ready at the Pass, not served (03b's tile-mark reader); 0 when none */
+  ready_lines: number;
+  /** ⚠️ 03b v1.0.26 KQ2-5: the live units (units − removed − voided) of those lines (03b's reader); 0 when none */
+  ready_units: number;
+  /** ⚠️ 02a v1.1.14 DN-3: whole minutes the most-late in-flight line is past its promise (03a EQ1-1; memory); null when not late
+   *  ⚠️ 02a v1.1.17 DN-35 / 03a v1.2.18 LN-6 (QA2 D2-1): `waiterLate(late_promise_ms)` at the read (now − P, never a projection) */
+  late_min: number | null;
+  /** ⚠️ 02a v1.1.17 DN-35 (QA2 D2-1; additive, R29): the smallest round promise among the seating's rounds with a line in flight; null when none */
+  late_promise_ms: number | null;
+  /** ⚠️ 02a v1.1.14 DN-3: live orders still held (02b S6b `orders.held = 1`, not billed); statement 3 */
+  /** ⚠️ 02a v1.1.17 DN-32: every live not-held food order served and a held round waits ("Eating · Held") */
+  held_only: boolean;
+  /** ⚠️ 02a v1.1.17 DN-32: held rounds marked "naan after karahi" (02b v1.0.45 DN-B38) */
+  naan_held_orders: number;
+  held_orders: number;
 }
 
 export interface TableMapBody {
@@ -69,10 +96,31 @@ const OPEN_SEATINGS = `SELECT st.table_id AS table_id, s.seating_id AS seating_i
  ORDER BY s.seating_id, st.joined_at, st.table_id`;
 // 2: the locks (one per open seating)
 const LOCKS = `SELECT seating_id, staff_id, device_id FROM table_locks`;
-// 3: live (not cancelled) order counts of the open seatings
-const LIVE_ORDER_COUNTS = `SELECT so.seating_id AS seating_id, COUNT(*) AS n
+// 3: live (not cancelled) order counts of the open seatings; ⚠️ 02a v1.1.13 TQ1-3 (D1-2): + the units of their
+// unserved kitchen lines (bill-clean.ts UNSERVED_LINES' filter), same statement
+// ⚠️ 02a v1.1.14 §6.17 (DN-3): + `held` (live orders with orders.held = 1 not billed: a round Paid fired keeps the flag,
+// read as not held once billed, 02b S6b) and the live order ids (for the engine-memory numbers), same statement
+// ⚠️ 02a v1.1.17 DN-32 (QA2 D2-7 / D2-8): + `naan_held` (held rounds whose OrderHeld says after: 'karahi', 02b v1.0.45
+// DN-B38) and `unheld_unserved` (unserved food units of the not-held orders), same statement
+const LIVE_ORDER_COUNTS = `SELECT so.seating_id AS seating_id, COUNT(*) AS n,
+       COALESCE(SUM(CASE WHEN o.held = 1 AND o.billed_at IS NULL THEN 1 ELSE 0 END), 0) AS held,
+       COALESCE(SUM(CASE WHEN o.held = 1 AND o.billed_at IS NULL AND ${HELD_AFTER_SQL} = 'karahi' THEN 1 ELSE 0 END), 0) AS naan_held,
+       COALESCE(SUM(CASE WHEN o.held = 1 AND o.billed_at IS NULL THEN 0 ELSE (SELECT SUM(l.units - l.removed_units - l.voided_units) FROM order_lines l
+                      WHERE l.order_id = so.order_id AND l.served_at IS NULL AND l.served_from_zone_id IS NULL
+                        AND l.is_food = 1 AND l.line_kind <> 'deal' AND l.units - l.removed_units - l.voided_units > 0) END), 0) AS unheld_unserved,
+       COALESCE(SUM(CASE WHEN o.held = 1 AND o.billed_at IS NULL THEN 0 ELSE EXISTS (SELECT 1 FROM order_lines l WHERE l.order_id = so.order_id
+                      AND l.is_food = 1 AND l.line_kind <> 'deal' AND l.units - l.removed_units - l.voided_units > 0) END), 0) AS unheld_food,
+       GROUP_CONCAT(so.order_id) AS order_ids,
+       GROUP_CONCAT(so.order_id || '|' || COALESCE(o.ready_at_ms, '') || '|' || (CASE WHEN o.held = 1 AND o.billed_at IS NULL THEN 1 ELSE 0 END)
+                    || '|' || (CASE WHEN o.billed_at IS NOT NULL THEN 1 ELSE 0 END)
+                    || '|' || (CASE WHEN EXISTS (SELECT 1 FROM order_lines l WHERE l.order_id = so.order_id AND l.served_at IS NULL AND l.served_from_zone_id IS NULL
+                                                   AND l.is_food = 1 AND l.line_kind <> 'deal' AND l.units - l.removed_units - l.voided_units > 0) THEN 1 ELSE 0 END)) AS order_facts,
+       COALESCE(SUM((SELECT SUM(l.units - l.removed_units - l.voided_units) FROM order_lines l
+                      WHERE l.order_id = so.order_id AND l.served_at IS NULL AND l.served_from_zone_id IS NULL
+                        AND l.is_food = 1 AND l.line_kind <> 'deal' AND l.units - l.removed_units - l.voided_units > 0)), 0) AS unserved
   FROM seating_orders so
   JOIN seatings s ON s.seating_id = so.seating_id
+  LEFT JOIN orders o ON o.order_id = so.order_id
  WHERE so.cancelled = 0 AND s.state <> 'CLOSED'
  GROUP BY so.seating_id`;
 // +1 (the query only; the catch-up part takes the socket's as_of_seq)
@@ -87,11 +135,18 @@ const LAST_SEQ = `SELECT COALESCE(MAX(seq), 0) AS seq FROM events WHERE branch_i
 export function tableMapBody(
   db: Database.Database,
   who: { staffId: string | null; deviceId: string | null },
-  o: { asOfSeq: number; directory: StaffDirectory; floorId?: string; config?: BranchConfig | null },
+  o: {
+    asOfSeq: number;
+    directory: StaffDirectory;
+    floorId?: string;
+    config?: BranchConfig | null;
+    /** ⚠️ 02a v1.1.14 DN-3: the engine state and the hub clock for `next_promise_ms` / `late_min` (memory); absent → null */
+    engine?: { state: Readonly<EngineState>; now: number };
+  },
 ): TableMapBody {
   const seatedRows = db.prepare(OPEN_SEATINGS).all() as SeatedRow[];
   const locks = db.prepare(LOCKS).all() as Array<{ seating_id: string; staff_id: string; device_id: string }>;
-  const counts = db.prepare(LIVE_ORDER_COUNTS).all() as Array<{ seating_id: string; n: number }>;
+  const counts = db.prepare(LIVE_ORDER_COUNTS).all() as Array<{ seating_id: string; n: number; unserved: number; held: number; naan_held: number; unheld_unserved: number; unheld_food: number; order_ids: string | null; order_facts: string | null }>;
   const directory = o.directory;
   const config = o.config === undefined ? branchConfig() : o.config;
 
@@ -112,6 +167,15 @@ export function tableMapBody(
   const marks = tileMarksOf(db, [...bySeating.keys()]);
   const lockBySeating = new Map(locks.map((l) => [l.seating_id, l]));
   const countBySeating = new Map(counts.map((c) => [c.seating_id, c.n]));
+  const unservedBySeating = new Map(counts.map((c) => [c.seating_id, c.unserved]));
+  const heldBySeating = new Map(counts.map((c) => [c.seating_id, c.held]));
+  const countRow = new Map(counts.map((c) => [c.seating_id, c]));
+  // DN-3: the engine numbers once per seating (a merged seating's tiles share them)
+  const engine = o.engine;
+  const times = new Map(
+    // ⚠️ 02a v1.1.17 DN-34 / DN-35 (QA2 D2-1): each round's stored promise, held / billed and unserved food (statement 3, `order_facts`)
+    engine === undefined ? [] : counts.map((c) => [c.seating_id, tileTimes(engine.state, parseOrderFacts(c.order_facts), engine.now)]),
+  );
 
   const tile = (table_id: string, name: string, seats: number | null, archived: boolean): MapTile => {
     const seated = seatedByTable.get(table_id);
@@ -134,6 +198,16 @@ export function tableMapBody(
         live_order_count: 0,
         reopened: false,
         check_printed_at: null,
+        unserved_count: 0,
+        food_pending: false,
+        next_promise_ms: null,
+        ready_lines: 0,
+        ready_units: 0,
+        late_min: null,
+        late_promise_ms: null, // ⚠️ 02a v1.1.17 DN-35 (QA2 D2-1)
+        held_orders: 0,
+        held_only: false,
+        naan_held_orders: 0,
       };
     }
     const lock = lockBySeating.get(seated.seating_id);
@@ -159,6 +233,20 @@ export function tableMapBody(
       live_order_count: countBySeating.get(seated.seating_id) ?? 0,
       reopened: marks.get(seated.seating_id)?.reopened ?? false,
       check_printed_at: marks.get(seated.seating_id)?.check_printed_at ?? null,
+      ...(marks.get(seated.seating_id)?.check_old === true ? { check_old: true as const } : {}), // ⚠️ 05 v1.0.68 QA11-9
+      unserved_count: unservedBySeating.get(seated.seating_id) ?? 0,
+      food_pending: seated.state === 'NEEDS_CLEANING' && (unservedBySeating.get(seated.seating_id) ?? 0) > 0,
+      ...(times.get(seated.seating_id) ?? NO_TIMES),
+      ready_lines: marks.get(seated.seating_id)?.ready_lines ?? 0,
+      ready_units: marks.get(seated.seating_id)?.ready_units ?? 0, // ⚠️ 03b v1.0.26 KQ2-5
+      held_orders: heldBySeating.get(seated.seating_id) ?? 0,
+      // ⚠️ 02a v1.1.17 DN-32 (QA2 D2-8): every live not-held food order served while a held round waits → "Eating · Held"
+      held_only:
+        (seated.state === 'ORDERED' || seated.state === 'FOOD_ON_TABLE') &&
+        (countRow.get(seated.seating_id)?.held ?? 0) > 0 &&
+        (countRow.get(seated.seating_id)?.unheld_unserved ?? 0) === 0 &&
+        (countRow.get(seated.seating_id)?.unheld_food ?? 0) > 0, // review H-10: something was served
+      naan_held_orders: countRow.get(seated.seating_id)?.naan_held ?? 0,
     };
   };
 
@@ -269,7 +357,7 @@ export function registerTableQueries(app: FastifyInstance, branchId: string): vo
         const body = tableMapBody(
           ctx.db,
           { staffId: ctx.session?.staff_id ?? null, deviceId: ctx.device?.device_id ?? null },
-          { asOfSeq: 0, floorId: q.floor_id, directory: ctx.directory, config: ctx.branchConfig },
+          { asOfSeq: 0, floorId: q.floor_id, directory: ctx.directory, config: ctx.branchConfig, engine: { state: ctx.state, now: ctx.now } },
         );
         // +1: last_seq, read after the three map statements (no commit runs between them: one synchronous step)
         const seq = (ctx.db.prepare(LAST_SEQ).get(branchId) as { seq: number }).seq;
@@ -294,15 +382,20 @@ export function registerTableQueries(app: FastifyInstance, branchId: string): vo
 }
 
 /** Catch-up part `tables`: staff sockets of the map's device types; the §6.17 builder at the socket's as_of_seq. */
-export function tablesCatchUpPart(app: FastifyInstance): CatchUpPart {
+export function tablesCatchUpPart(app: FastifyInstance, clock?: Clock): CatchUpPart {
   return {
     part: 'tables',
     appliesTo: (socket) => socket.kind === 'staff' && socket.staffId !== null && TABLE_MAP_DEVICE_TYPES.includes(socket.deviceType),
-    build: (db, _state, socket) =>
-      tableMapBody(db, { staffId: socket.staffId, deviceId: socket.deviceId }, { asOfSeq: socket.asOfSeq, directory: currentDirectory(app) }),
+    // ⚠️ 02a v1.1.14 DN-3 (#81): the same builder, so the catch-up carries the same four fields
+    build: (db, state, socket) =>
+      tableMapBody(
+        db,
+        { staffId: socket.staffId, deviceId: socket.deviceId },
+        { asOfSeq: socket.asOfSeq, directory: currentDirectory(app), ...(clock === undefined || state === null || state === undefined ? {} : { engine: { state: state as EngineState, now: clock.branchNow() } }) },
+      ),
   };
 }
 
-export function registerTablesCatchUp(app: FastifyInstance): () => void {
-  return registerCatchUp(tablesCatchUpPart(app));
+export function registerTablesCatchUp(app: FastifyInstance, clock?: Clock): () => void {
+  return registerCatchUp(tablesCatchUpPart(app, clock));
 }

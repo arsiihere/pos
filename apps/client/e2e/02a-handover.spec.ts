@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { dialog, hub, isPhone, LANGS, myTables, pairAs, sheet, sheetAct, signIn, signOut, takeOrder, tapTile, tr, type Lang } from './02a-support';
+import { frame, hub, isPhone, LANGS, myTables, pairAs, sheet, sheetAct, signIn, signOut, takeOrder, tapTile, tr, type Lang } from './02a-support';
 
 // §12.1 "§8 flows pass on a tablet and a phone" — flow 3: Ali hands a table to Sara, who is signed in on another
 // tablet. Sara accepts one table and declines the other; Ali's page shows the answer. Two pages. The answer
@@ -7,11 +7,13 @@ import { dialog, hub, isPhone, LANGS, myTables, pairAs, sheet, sheetAct, signIn,
 
 async function handOver(page: Page, lang: Lang, table: string): Promise<void> {
   await tapTile(page, table);
+  // ⚠️ 02a v1.1.16 DN-26: More → Give the table to… (frame GiveTable; the holder sends RequestTableHandover)
   await sheetAct(page, lang, 'sheet.act.hand');
-  await expect(dialog(page)).toContainText(tr(lang, 'handover.title', { table }));
-  await dialog(page).getByRole('radio', { name: /Sara/ }).click();
-  await dialog(page).getByRole('button', { name: tr(lang, 'handover.send') }).click();
-  await expect(dialog(page)).toHaveCount(0);
+  const give = frame(page, 'GiveTable');
+  await expect(give.locator('.dn-sh__t b')).toHaveText(tr(lang, 'dn.gv.title', { c: table }));
+  await give.getByRole('radio', { name: /Sara/ }).click();
+  await give.locator('.dn-sh__f button', { hasText: tr(lang, 'dn.gv.go', { c: table, name: 'Sara' }) }).click();
+  await expect(give).toHaveCount(0);
 }
 
 /**

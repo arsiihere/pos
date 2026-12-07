@@ -289,7 +289,7 @@ export class Scene {
         direction: 'in',
         amount_minor,
         expected_due_minor,
-        ...(mode_id === 'cash' ? { tendered_minor: amount_minor } : { reference: o.reference ?? 'A1B2C3', ...(mode_id === 'card' ? { card_machine_id: 'CM_1' } : {}) }),
+        ...(mode_id === 'cash' ? { tendered_minor: amount_minor } : { reference: o.reference ?? 'A1B2C3' }),
       });
     let r = await add(amount, left);
     // a part-paid split's due at this mode is the hub's (DB-2: each payment's tax at its own mode): take it as said

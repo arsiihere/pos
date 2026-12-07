@@ -4,15 +4,15 @@ import { Chip, Ico, Money, Num, Tm, off } from '../parts';
 import { DtText, dt, type DeskKey } from '../i18n';
 import { clockText } from '../format';
 import type { ToVerifyRow } from '../data/types';
-import { Back, errText, LoadFailed, MgrRoot, NotReceivedDialog } from './parts';
+import { Back, errText, LoadFailed, MgrRoot, NotReceivedDialog, loadFailed } from './parts';
 import { useLiveReload, type ReportProps } from './TodaySoFar';
 import type { NotReceivedReason } from '../../billing/contracts';
-import { plateOf } from '../Rail';
+import { idName } from '../Rail';
 
 // 05 v1.0.43 DU-23 (frame ToVerify; gen/frames_more.py `to_verify`; CHANGES D-22): the wallet / bank payments taken
 // on the QR (05 v1.0.41 DB-4 `GET /queries/to-verify`): time, bill, wallet, reference, amount, who took it, state;
-// Matched (`VerifyPayment { verified }`) or Not received (`{ flagged }`, which raises the reopen request — DB-28) on
-// the ones waiting. Unticked ones carry to tomorrow (never a day-close blocker). Offline: nothing sent (B12).
+// Matched (`VerifyPayment { verified }`) or Not received (`{ not_received, reason_code }`; ⚠️ 05 v1.0.50 S5: the hub
+// marks the payment — a shortage on the shift that took it — and never reopens the bill) on the ones waiting. Unticked ones carry to tomorrow (never a day-close blocker). Offline: nothing sent (B12).
 
 const WALLET_KEY: Record<NonNullable<ToVerifyRow['wallet']>, DeskKey> = { easypaisa: 'qr.w.easypaisa', jazzcash: 'qr.w.jazzcash', bank_raast: 'qr.w.bank' };
 const walletText = (r: ToVerifyRow) => (r.wallet === null ? r.mode_name : dt(WALLET_KEY[r.wallet]));
@@ -25,7 +25,7 @@ export function ToVerify(p: ReportProps) {
   const [busy, setBusy] = useState<string | null>(null);
   const load = useCallback(async () => {
     const r = await data.toVerify('all');
-    setFailed(!r.ok);
+    setFailed(loadFailed(r)); // ⚠️ 05 v1.0.68 QA11-8: between days is no failure
     if (r.ok) {
       setRows(r.data);
       setAsOf(p.now());
@@ -101,7 +101,7 @@ export function ToVerify(p: ReportProps) {
                         <Tm>{clockText(r.recorded_at, p.utcOffsetMs)}</Tm>
                       </td>
                       <td dir="ltr">
-                        <b>{plateOf(r.identifier)}</b>
+                        <b>{idName(r.identifier)}</b>
                       </td>
                       <td>{walletText(r)}</td>
                       <td className="mono" dir="ltr">
@@ -157,6 +157,8 @@ export function ToVerify(p: ReportProps) {
         <NotReceivedDialog
           wallet={walletText(asking)}
           amount_minor={asking.amount_minor}
+          taker={asking.taken_by_name}
+          afterClose={asking.shift_closed === true}
           online={p.online}
           onCancel={() => setAsking(null)}
           onConfirm={(reason_code, note) => answer(asking, { outcome: 'not_received', reason_code, note })}

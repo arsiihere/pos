@@ -32,6 +32,7 @@ const BILL_FRAMES = [
   'StrayCardChargeRecorded', // ⚠️ 05 v1.0.48 QB-1
   'UnsentLinesPacked', // ⚠️ 05 v1.0.48 QB-13
   'CardMachineReleased', // ⚠️ 05 v1.0.49 QC-3
+  'BillTakenOver', // ⚠️ 05 v1.0.50 S2 (the hold moved: the old counter freezes live)
 ] as const;
 
 const TABLE_FRAMES = [
@@ -67,3 +68,7 @@ export const SHIFT_FRAMES: ReadonlySet<string> = new Set([
   'DrawerOpened',
 ]);
 
+
+/** ⚠️ 05 v1.0.58 QA6-17 (R6-17): a shift's figures (takings, to verify, Not received, drops) move on bill frames too —
+ *  My shift (redrawn and classic) reads again on either set. */
+export const SHIFT_LIVE_FRAMES: ReadonlySet<string> = new Set<string>([...SHIFT_FRAMES, ...BILL_LIST_FRAMES]);

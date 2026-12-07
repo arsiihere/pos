@@ -1,7 +1,11 @@
 import { AUDIT_ACTIONS, VOID_REASON_CODES, type AuditAction } from '@pos/domain';
 import { t, type MessageKey } from '../../i18n';
-import { fill } from '../../i18n/en';
+import { en, fill } from '../../i18n/en';
+import { billLabel } from '../../i18n/token-label';
 import type { AuditEntryView } from './api';
+import { amountText } from '../alerts/labels';
+import { dt } from '../desk/i18n';
+import { REASON_KEY as DISCOUNT_REASON_KEY } from '../desk/flows/Discount';
 import type { AuditIconName } from './icons';
 
 // 04 §3.6 action table → the words, tone and icon of an audit row (frames Audit, AuditActions); integrator O5: every
@@ -78,9 +82,8 @@ export const ACTION_META: Record<AuditAction, ActionMeta> = {
   payment_added: { group: 'bills_payments', tone: 'ok', icon: 'check' },
   payment_removed: { group: 'bills_payments', tone: 'danger', icon: 'trashx' },
   payment_not_received: { group: 'bills_payments', tone: 'danger', icon: 'trashx' }, // ⚠️ 05 v1.0.47 R-Q4
-  stray_card_charge: { group: 'bills_payments', tone: 'danger', icon: 'shield' }, // ⚠️ 05 v1.0.48 QB-1
   unsent_packed: { group: 'bills_payments', tone: 'warn', icon: 'box' }, // ⚠️ 05 v1.0.48 QB-13
-  card_machine_released: { group: 'bills_payments', tone: 'warn', icon: 'undo' }, // ⚠️ 05 v1.0.49 QC-3
+  bill_taken_over: { group: 'bills_payments', tone: 'warn', icon: 'user' }, // ⚠️ 05 v1.0.50 S2
   buyer_id_waived: { group: 'bills_payments', tone: 'warn', icon: 'shield' },
   invoice_issued: { group: 'bills_payments', tone: 'ok', icon: 'list' },
   bill_reopened: { group: 'bills_payments', tone: 'warn', icon: 'undo' },
@@ -128,6 +131,42 @@ const key = (k: string) => k as MessageKey;
 
 export function actionText(action: string): string {
   return isAuditAction(action) ? t(key(`audit.action.${action}`)) : action;
+}
+
+/**
+ * ⚠️ 05 v1.0.61 QA8-8 (R8-8): THE action label of a log row (the laptop and tablet rows and the export read it): a drop
+ * to the safe is "Cash to safe" (never "Petty cash"), a return's cash out (`payment_added` with a `return_id`) is
+ * "Given back"; every other row its action's words.
+ */
+export function entryActionText(e: Pick<AuditEntryView, 'action'>, detail: Record<string, unknown>): string {
+  if (e.action === 'petty_cash' && detail['kind'] === 'drop') return t('alert.petty_cash.reason.drop');
+  if (e.action === 'payment_added' && typeof detail['return_id'] === 'string') return t('audit.action.given_back');
+  return actionText(e.action);
+}
+
+/**
+ * ⚠️ 05 v1.0.62 QA9-3 (R9-3): THE text of a signed-off cash difference — "Extra Rs 62 · Don’t know · <note>" — read by the
+ * activity log and the phone's Money trail (the sign-off row named only "approved")
+ */
+export function differenceText(d: NonNullable<AuditEntryView['difference']>): string {
+  const side = d.variance_minor === null ? null : fill(t(d.variance_minor < 0 ? 'alerts.amount_short' : 'alerts.amount_over'), { amount: amountText(Math.abs(d.variance_minor)) });
+  return [side, reasonText('shift_difference_explained', d.reason_code), d.note_text === '' ? null : d.note_text].filter((x): x is string => x !== null).join(' · ');
+}
+
+/** ⚠️ 05 v1.0.61 QA8-8 (R8-8): THE reason of a log row — the code in words, the explained difference's note after it */
+export function entryReasonText(e: Pick<AuditEntryView, 'action' | 'reason' | 'note_text' | 'difference'>): string | null {
+  // ⚠️ 05 v1.0.62 QA9-3: a sign-off names the difference it signed
+  if (e.action === 'shift_variance_signed_off' && e.difference != null) return differenceText(e.difference);
+  const words = reasonText(e.action, e.reason);
+  const note = e.note_text ?? null;
+  if (note === null || note === '') return words;
+  return words === null ? note : fill(t('audit.reason.with_note'), { reason: words, note });
+}
+
+/** ⚠️ 05 v1.0.61 QA8-8 (R8-8): what goes between a row's table and its text — " · " ("T7 · Cash", never "T7Cash"); a
+ *  bare count keeps its space ("T12 ×1") */
+export function targetSep(target: { table: string | null; text: string | null }): string {
+  return target.table === null || target.text === null ? '' : target.text.startsWith('×') ? ' ' : ' · ';
 }
 
 export function actionMeta(action: string): ActionMeta {
@@ -191,9 +230,81 @@ export function reasonText(action: string, reason: string | null): string | null
   const at = reason.indexOf(': ');
   const code = at < 0 ? reason : reason.slice(0, at);
   const note = at < 0 ? null : reason.slice(at + 2);
-  if (!(VOID_REASON_CODES as readonly string[]).includes(code)) return reason;
+  if (!(VOID_REASON_CODES as readonly string[]).includes(code)) return codeLabel(action, code, note) ?? anyCodeLabel(code, note) ?? reason;
   const words = t(key(`audit.reason.${code}`));
   return note === null ? words : fill(t('audit.reason.with_note'), { reason: words, note });
+}
+
+/**
+ * ⚠️ 05 v1.0.50 QD-13 (R3-29): the 05 reason codes read as words (never `regular_customer`): the discount seeds the
+ * desk's chips, the payment-removal / not-received / service-charge / comp-removal / reopen / return reasons their
+ * shared en / ur keys. A code with no label (an owner's own discount reason) stays as stored.
+ */
+const REASON_KEYS: Readonly<Record<string, string>> = {
+  payment_removed: 'billing.pay_remove.reason.',
+  payment_not_received: 'desk.nr.reason.',
+  service_charge: 'billing.sc.reason.',
+  service_charge_removed: 'billing.sc.reason.',
+  comp_removed: 'billing.comp_remove.reason.',
+  bill_reopened: 'billing.report.credit_reason.',
+  invoice_credited: 'billing.report.credit_reason.',
+  bill_items_returned: 'billing.return_reason.',
+  item_returned: 'billing.return_reason.',
+};
+const DISCOUNT_ACTIONS: ReadonlySet<string> = new Set(['discount_requested', 'discount_answered', 'discount_applied', 'discount_removed']);
+
+function codeLabel(action: string, code: string, note: string | null): string | null {
+  let words: string | null = null;
+  if (DISCOUNT_ACTIONS.has(action)) {
+    const k = DISCOUNT_REASON_KEY[code];
+    if (k !== undefined) words = dt(k);
+  } else {
+    const prefix = REASON_KEYS[action];
+    const k = prefix === undefined ? null : `${prefix}${code}`;
+    if (k !== null && Object.hasOwn(en, k)) words = t(k as MessageKey);
+  }
+  if (words === null) return null;
+  return note === null ? words : fill(t('audit.reason.with_note'), { reason: words, note });
+}
+
+/**
+ * ⚠️ 05 v1.0.61 QA8-8 (R8-8): a reason code the row's own action does not label (a request's reason on
+ * money_request_*, a difference's reason, a drop) reads through every reason label the alerts and the desk use; a code
+ * no label knows reads as words ("wrong_item_billed" → "Wrong item billed") — never the raw code.
+ */
+const ANY_REASON_PREFIXES = ['billing.report.credit_reason.', 'billing.return_reason.', 'billing.sc.reason.', 'billing.comp_remove.reason.', 'billing.pay_remove.reason.', 'desk.nr.reason.'];
+const DIFF_REASON_WORDS: Readonly<Record<string, () => string>> = {
+  change: () => dt('shift.r.change'),
+  petty: () => dt('shift.r.petty'),
+  card_as_cash: () => dt('shift.r.card_as_cash'),
+  unknown: () => dt('shift.r.unknown'),
+  count_again: () => t('billing.desk.r_miscounted'),
+  drop: () => t('alert.petty_cash.reason.drop'),
+  advance: () => t('alert.petty_cash.reason.advance'),
+};
+/** ⚠️ 05 v1.0.61 QA8-8 (R8-8): THE last resort for a code no label knows — words, never snake_case ("slip_warning" →
+ *  "Slip warning"); the activity log, the day close's request names and the phone checklist all end here */
+export function codeWords(code: string): string {
+  return code.charAt(0).toUpperCase() + code.slice(1).replace(/_/g, ' ');
+}
+function anyCodeLabel(code: string, note: string | null): string | null {
+  let words: string | null = DIFF_REASON_WORDS[code]?.() ?? null;
+  if (words === null) {
+    const k = ANY_REASON_PREFIXES.map((p) => `${p}${code}`).find((x) => Object.hasOwn(en, x));
+    if (k !== undefined) words = t(k as MessageKey);
+  }
+  if (words === null && /^[a-z]+(_[a-z]+)+$/.test(code)) words = codeWords(code);
+  if (words === null) return null;
+  return note === null ? words : fill(t('audit.reason.with_note'), { reason: words, note });
+}
+
+/** ⚠️ 05 v1.0.50 QD-13 (R3-29): a token bill reads like the desk — "Token 6" (the hub's "#6", "#6 2026-11-28"). */
+export function billText(bill: string | null): string | null {
+  // ⚠️ 05 v1.0.55 QA5-18 (R5-18): the one shared helper
+  // ⚠️ 05 v1.0.60 QA7-27 (R7-27): a parking key reads "Parking · LEC 2210" — never the hub's raw "PARKING LEC 2210 SEDAN"
+  const parking = bill === null ? null : /^PARKING\s+(.*?)\s*\S+$/.exec(bill.trim());
+  if (parking !== null && parking[1] !== '') return `${t('order.parking')} · ${parking[1]}`;
+  return billLabel(bill);
 }
 
 // ------------------------------------------------------------------------------------------------ who, target
@@ -212,16 +323,22 @@ export function detailOf(e: AuditEntryView): Record<string, unknown> {
   }
 }
 
-const PAYMENT_ACTIONS: ReadonlySet<string> = new Set(['payment_added', 'payment_removed', 'payment_not_received', 'stray_card_charge']);
+const PAYMENT_ACTIONS: ReadonlySet<string> = new Set(['payment_added', 'payment_removed', 'payment_not_received']); // ⚠️ 05 v1.0.50 S1: − stray_card_charge
 
 /** Target (frame Audit): the table chip and "item ×units" when the row holds them; a device name for screen rows. */
 export function targetOf(e: AuditEntryView, detail: Record<string, unknown> = detailOf(e)): { table: string | null; text: string | null } {
   // ⚠️ 05 v1.0.48 QB-10 (R2-13): a payment row names its bill (the hub's `bill_identifier`: a token, a table bill's
   // identifier); any other row keeps its table, else the bill
-  const bill = e.bill_identifier ?? null;
+  // ⚠️ 05 v1.0.50 QD-13 (R3-29): a token reads "Token 6"; a payment row's text is its method (the hub's payment_mode_name)
+  const bill = billText(e.bill_identifier ?? null);
   const table = (PAYMENT_ACTIONS.has(e.action) ? bill : null) ?? e.table_name ?? e.table_code ?? bill;
-  const item = typeof detail['item'] === 'string' ? detail['item'] : typeof detail['device_name'] === 'string' ? detail['device_name'] : null;
+  // ⚠️ 05 v1.0.50 QD-13 (R3-21): an advance names its recipient
+  const method = PAYMENT_ACTIONS.has(e.action) ? (e.payment_mode_name ?? null) : (e.advance_staff_name ?? null);
+  const item = typeof detail['item'] === 'string' ? detail['item'] : typeof detail['device_name'] === 'string' ? detail['device_name'] : method;
   const units = typeof detail['units'] === 'number' ? detail['units'] : null;
+  // ⚠️ 05 v1.0.60 QA7-27 (R7-27): a name that already ends in a count ("Seekh Kabab ×6") takes its units in front —
+  // "1 × Seekh Kabab ×6", never "Seekh Kabab ×6 ×1"
+  if (item !== null && units !== null && /×\s*\d+$/.test(item)) return { table, text: `${units} × ${item}` };
   const parts = [item, units === null ? null : `×${units}`].filter((p): p is string => p !== null);
   return { table, text: parts.length === 0 ? null : parts.join(' ') };
 }

@@ -4,7 +4,7 @@ import { BusinessDate, Minor, NonNegativeMinor, NoteId } from '../bill/parts.js'
 
 // ⚠️ 05 v1.0.41 DB-5 (owner 2026-11-29 DESK-BUILD, R3): a card machine's settlement total for the business day, typed by
 // a manager (stream hub, id branch_id). `pos_total_minor` = Σ net card-kind payments of the day on that machine;
-// difference = machine − POS. Re-recording before the close replaces it (fold `card_settlements`).
+// difference = typed − POS. Re-recording before the close replaces it (fold `card_settlements`).
 export const CardSettlementRecordedPayload = z
   .object({
     business_date: BusinessDate,
@@ -17,7 +17,7 @@ export const CardSettlementRecordedPayload = z
   })
   .strict()
   .refine((p) => p.difference_minor === p.machine_total_minor - p.pos_total_minor, {
-    message: 'difference = machine − POS',
+    message: 'difference = typed − POS',
     path: ['difference_minor'],
   });
 export type CardSettlementRecordedPayload = z.infer<typeof CardSettlementRecordedPayload>;

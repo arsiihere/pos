@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { t } from '../../../i18n';
 import { Chip, Ico, Money, Num, Rs, Tm, off } from '../parts';
-import { DtText, TText, dt, type DeskKey } from '../i18n';
+import { DtText, dt, type DeskKey } from '../i18n';
 import { clockText } from '../format';
 import type { DeskIcon } from '../icons.gen';
-import type { MachineRow, ManagerData, ManagerRequest, TodayView } from '../data/manager-types';
+import { cardAmountText } from '../../alerts/labels';
+import { RequestFactsLine } from '../../alerts/request-facts';
+import type { ManagerData, ManagerRequest, TodayView } from '../data/manager-types';
 import { blockers } from './day-check';
-import { dayLabel, LoadFailed, MgrRoot } from './parts';
+import { dayLabel, LoadFailed, MgrRoot, loadFailed } from './parts';
 import { useLiveReload, type ReportProps } from './TodaySoFar';
 
 // 05 v1.0.43 DU-21 (frames ManagerHome, ManagerHomeUrdu, ManagerOffline; gen/frames_mgr.py `mgr_home`): work above,
@@ -45,8 +47,6 @@ export interface ManagerHomeProps {
    */
   shared?: boolean;
   answerPath?: string;
-  /** ⚠️ 05 v1.0.49 QC-3: the person may release a card machine (close-shift-for-others) — the Card machines card */
-  release?: boolean;
   /** ⚠️ 05 v1.0.47 QA-29 (F12): live bill frames */
   live?: ReportProps['live'];
 }
@@ -69,20 +69,10 @@ export function ManagerHome(p: ManagerHomeProps) {
   const [nVerify, setNVerify] = useState<number | null>(null);
   const [nTrail, setNTrail] = useState<number | null>(null);
   const trailOn = p.can.trail;
-  // ⚠️ 05 v1.0.49 QC-3: the card machines and the bill each one holds
-  const [machines, setMachines] = useState<MachineRow[] | null>(null);
-  const [releasing, setReleasing] = useState<string | null>(null);
-  const releaseOn = p.release === true && data.cardMachines !== undefined;
-  const loadMachines = useCallback(async () => {
-    if (!releaseOn) return;
-    const r = await data.cardMachines!();
-    if (r.ok) setMachines(r.data);
-  }, [data, releaseOn]);
   const load = useCallback(async () => {
-    void loadMachines();
     // ⚠️ 05 v1.0.47 QA-29 (F19): the Money trail badge = today's trail rows (the trail's own read), not the discounts
     const [x, c, v, tr] = await Promise.all([data.today(), data.dayCheck(), data.toVerify('unverified'), trailOn ? data.moneyTrail() : Promise.resolve(null)]);
-    setFailed(!x.ok);
+    setFailed(loadFailed(x)); // ⚠️ 05 v1.0.68 QA11-8: between days is no failure
     if (x.ok) {
       setToday(x.data);
       setAsOf(p.now());
@@ -153,7 +143,7 @@ export function ManagerHome(p: ManagerHomeProps) {
         <span className="tk-chip tk-chip--brand num">{p.requests.length}</span>
       </h2>
       {p.requests.map((r) => (
-        <div key={r.alert_id} className="dk-kv">
+        <div key={r.alert_id} className="dk-kv" data-req={r.alert_id}>
           <span>
             {typeof r.title === 'string' ? (
               r.title
@@ -174,7 +164,9 @@ export function ManagerHome(p: ManagerHomeProps) {
             {r.who !== null && <>{r.who} · </>}
             <Tm>{clockText(r.at, p.utcOffsetMs)}</Tm>
           </small>
-          {r.amount_minor !== null && <Money m={r.amount_minor} />}
+          {/* ⚠️ 05 v1.0.65 QA10-3 / QA10-4: the amount and the facts as the phone card and the inbox say them (alerts/request-facts) */}
+          {r.kind !== undefined && <RequestFactsLine alert_id={r.alert_id} kind={r.kind} amount_minor={r.amount_minor} className="dk-u4-small" />}
+          {r.amount_minor !== null && <span className="num" data-amount="">{cardAmountText(r.amount_minor, r.card_key == null ? null : { kind_label_key: r.card_key })}</span>}
         </div>
       ))}
       {answerPath === undefined ? (
@@ -248,50 +240,6 @@ export function ManagerHome(p: ManagerHomeProps) {
             ))}
         </div>
         {reqs}
-        {releaseOn && machines !== null && machines.length > 0 && (
-          <div className="dk-card" data-machines>
-            <h2>
-              <Ico n="card" />
-              {t('billing.desk.machines')}
-            </h2>
-            {machines.map((x) => (
-              <div key={x.machine_id} className="dk-kv" data-machine={x.machine_id}>
-                <span>
-                  <b>{x.name}</b>
-                  <small>
-                    {' · '}
-                    {x.held === null ? (
-                      t('billing.desk.machines_free')
-                    ) : (
-                      <TText
-                        k="billing.desk.machines_held"
-                        v={{ bill: <Num>{x.held.identifier}</Num>, device: x.held.device_name ?? t('billing.desk.card_on_unnamed'), who: x.held.by_staff_name ?? '—', time: <Tm>{clockText(x.held.since, p.utcOffsetMs)}</Tm> }}
-                      />
-                    )}
-                  </small>
-                </span>
-                {x.held !== null && (
-                  <button
-                    type="button"
-                    className="tk-btn"
-                    {...off(!p.online || releasing !== null)}
-                    onClick={() => {
-                      if (!p.online || releasing !== null || x.held === null || data.releaseCardMachine === undefined) return;
-                      setReleasing(x.machine_id);
-                      void data.releaseCardMachine(x.held.bill_ref).then(() => {
-                        setReleasing(null);
-                        void loadMachines();
-                      });
-                    }}
-                  >
-                    <Ico n="undo" />
-                    {t('billing.desk.machines_release')}
-                  </button>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
         <span className="grow" />
         {zone}
       </main>

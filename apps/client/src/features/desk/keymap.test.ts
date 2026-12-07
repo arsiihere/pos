@@ -51,6 +51,16 @@ describe('[05 v1.0.43 DU-14] desk key map', () => {
     ]);
   });
 
+  it('[05 v1.0.61 QA8-7 R8-7] on cash, "-", "/", "*" and any other printable key in Customer gave are ignored — never a method switch', () => {
+    const c = ctx({ phase: 'cash', billOpenedAt: 0 });
+    expect(feedAll(['7', '0', '-', '/', '*', '+', 'a', '0'], c)).toEqual([
+      { kind: 'gave_digit', ch: '7' },
+      { kind: 'gave_digit', ch: '0' },
+      { kind: 'gave_digit', ch: '0' },
+    ]);
+    expect(feedAll(['Escape'], c)).toEqual([{ kind: 'pay_back' }]);
+  });
+
   it('on card, letters and digits type the approval code (upper case), Enter is Paid', () => {
     const c = ctx({ phase: 'card', billOpenedAt: 0 });
     expect(feedAll(['4', '8', 'k', 'Enter'], c)).toEqual([
@@ -153,5 +163,26 @@ describe('[05 v1.0.47 QA-27, F35] text in the search never fires a hotkey', () =
     expect(feedAll(['s'], c)).toEqual([{ kind: 'split' }]);
     expect(feedAll(['r'], c)).toEqual([{ kind: 'round_off' }]);
     expect(feedAll(['x'], c)).toEqual([{ kind: 'search_type', ch: 'x' }]);
+  });
+});
+
+describe('[05 v1.0.60 QA7-6 R7-6] no shortcut fires while the code / reference box has the focus', () => {
+  const typed = (keys: string[], c: DeskKeyContext) => {
+    const k = createDeskKeys();
+    let now = 10_000;
+    return keys.flatMap((key) => ((now += 400), [...k.feed(key, now, c), ...k.flush(now + SCAN_FLUSH_MS + 1)]));
+  };
+  it('"AB-" in the card code: A, B, then a refused key — never the QR method; "/" and "*" the same', () => {
+    const c = ctx({ phase: 'card', billOpenedAt: 0 });
+    expect(typed(['A', 'B', '-'], c)).toEqual([{ kind: 'code_char', ch: 'A' }, { kind: 'code_char', ch: 'B' }, { kind: 'code_junk' }]);
+    expect(typed(['/'], c)).toEqual([{ kind: 'code_junk' }]);
+    expect(typed(['*'], c)).toEqual([{ kind: 'code_junk' }]);
+    expect(typed(['s'], c)).toEqual([{ kind: 'code_char', ch: 'S' }]);
+  });
+  it('the wallet reference: "/" and "*" are refused characters, never Cash / Card', () => {
+    const c = ctx({ phase: 'qr', billOpenedAt: 0 });
+    expect(typed(['/'], c)).toEqual([{ kind: 'ref_junk' }]);
+    expect(typed(['*'], c)).toEqual([{ kind: 'ref_junk' }]);
+    expect(typed(['-'], c)).toEqual([{ kind: 'ref_junk' }]);
   });
 });

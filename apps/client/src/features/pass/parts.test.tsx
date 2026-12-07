@@ -98,7 +98,7 @@ describe('[03b v1.0.11 §3.4] Pass split-line parts (STAB-5)', () => {
     const s = shellWith({ StartItem: [ok({ started: ['x'] })], DoneItem: [ok({ done: ['x'] })] });
     s.raw({ type: 'catch_up', as_of_seq: 1, state: { point_view: order([line('N', 'added', { options: ['Raita'] }), line('N-p2', 'added', { options: ['Raita'] }), line('N-p3', 'added', { options: ['Raita'] })]) } });
     show(s.shell);
-    expect(rows()).toEqual([['N', '3 xNaan', 'waiting']]);
+    expect(rows()).toEqual([['N', '3\u00a0×Naan', 'waiting']]);
     expect(row('N').querySelector('.pl__o')?.textContent).toBe('3 x Raita');
     m.click(m.button('Start', row('N')));
     await flush();
@@ -107,8 +107,8 @@ describe('[03b v1.0.11 §3.4] Pass split-line parts (STAB-5)', () => {
     s.raw({ type: 'catch_up', as_of_seq: 2, state: { point_view: order([line('N', 'done'), line('N-p2', 'cooking'), line('N-p3', 'cooking')]) } });
     await flush();
     expect(rows()).toEqual([
-      ['N', '1 xNaan', 'done'],
-      ['N-p2', '2 xNaan', 'cooking'],
+      ['N', '1\u00a0×Naan', 'done'],
+      ['N-p2', '2\u00a0×Naan', 'cooking'],
     ]);
     m.click(m.button('Done', row('N-p2')));
     await flush();
@@ -118,7 +118,7 @@ describe('[03b v1.0.11 §3.4] Pass split-line parts (STAB-5)', () => {
     s.raw({ type: 'event', seq: 3, event: { event_id: 'E3', event_type: 'ItemDone', schema_version: 1, payload: { order_item_id: 'N-p2', done_at: 1_000_000 } } });
     s.raw({ type: 'event', seq: 4, event: { event_id: 'E4', event_type: 'ItemDone', schema_version: 1, payload: { order_item_id: 'N-p3', done_at: 1_000_000 } } });
     await flush();
-    expect(rows()).toEqual([['N', '3 xNaan', 'done']]);
+    expect(rows()).toEqual([['N', '3\u00a0×Naan', 'done']]);
     s.sent.length = 0;
     m.click(m.button('Undo', row('N')));
     await flush();
@@ -152,7 +152,8 @@ describe('[03b v1.0.11 §3.4] Pass split-line parts (STAB-5)', () => {
     m.click(m.button('Done', row('N')));
     await flush();
     expect(s.sent.filter((c) => c.type === 'DoneItem')).toHaveLength(1);
-    expect(m.container.querySelector('.pc__msg.c-warn')?.textContent).toContain('Done already?');
+    // ⚠️ 03b v1.0.26 KQ2-3: inside the Done button (was a card line)
+    expect(row('N').querySelector('.btn--confirm')?.textContent).toContain('Done already?');
     m.click(m.button('Done', row('N')));
     await flush();
     expect(s.sent.slice(1).map((c) => c.payload)).toEqual(
@@ -164,7 +165,8 @@ describe('[03b v1.0.11 §3.4] Pass split-line parts (STAB-5)', () => {
     expect(s.sent).toHaveLength(3);
   });
 
-  it('[03b #88] the Ready pick sheet: a stepper per grouped row ("3 of 3" done, "0 of 2" cooking); one cooking part warns; confirm sends the ids', async () => {
+  // ⚠️ 03b v1.0.26 KQ2-2 (QA2 D2-4): a cooking grouped row is greyed with no stepper (never pickable), no warning
+  it('[03b #88, KQ2-2] the Ready pick sheet: a stepper per done grouped row ("3 of 3"); a cooking grouped row greyed, never pickable; confirm sends the done ids', async () => {
     const s = shellWith({ MarkReadyToServe: [ok({ alert_id: 'A1' })] });
     s.raw({ type: 'catch_up', as_of_seq: 1, state: { point_view: order([line('N', 'done'), line('N-p2', 'done'), line('N-p3', 'done'), karahi('K', 'cooking'), karahi('K-p2', 'cooking')]) } });
     show(s.shell);
@@ -172,18 +174,16 @@ describe('[03b v1.0.11 §3.4] Pass split-line parts (STAB-5)', () => {
     await flush();
     const counts = () => [...dialog().querySelectorAll('.rdpick__row')].map((r) => [r.querySelector('.rdpick__t')?.textContent, r.querySelector('output')?.textContent]);
     expect(counts()).toEqual([
-      ['3 xNaan', '3 of 3'],
-      ['2 xKarahi', '0 of 2'],
+      ['3\u00a0×Naan', '3 of 3'],
+      ['2\u00a0×Karahi', undefined],
     ]);
+    const karahiRow = dialog().querySelectorAll<HTMLElement>('.rdpick__row')[1]!;
+    expect(karahiRow.classList.contains('rdpick__row--off')).toBe(true);
+    expect(karahiRow.querySelector<HTMLInputElement>('input')!.disabled).toBe(true);
     expect(dialog().querySelector('.msg.c-warn')).toBeNull();
-    const more = dialog().querySelectorAll<HTMLButtonElement>('.rdpick__row')[1]!.querySelector<HTMLButtonElement>('button[aria-label="One more"]')!;
-    m.click(more);
+    m.click(m.button('Ready to serve (3)', dialog()));
     await flush();
-    expect(counts()[1]).toEqual(['2 xKarahi', '1 of 2']);
-    expect(dialog().querySelector('.msg.c-warn')?.textContent).toContain('Karahi');
-    m.click(m.button('Ready to serve (4)', dialog()));
-    await flush();
-    expect(s.sent).toEqual([expect.objectContaining({ type: 'MarkReadyToServe', payload: { order_id: 'O1', point_id: 'PT', order_item_ids: ['N', 'N-p2', 'N-p3', 'K'] } })]);
+    expect(s.sent).toEqual([expect.objectContaining({ type: 'MarkReadyToServe', payload: { order_id: 'O1', point_id: 'PT', order_item_ids: ['N', 'N-p2', 'N-p3'] } })]);
   });
 
   it('[03b #88] the hand-over sheet lists the done parts grouped: "3 x Naan"', async () => {
@@ -192,7 +192,7 @@ describe('[03b v1.0.11 §3.4] Pass split-line parts (STAB-5)', () => {
     show(s.shell);
     m.click(m.button('Hand over'));
     await flush();
-    expect([...dialog().querySelectorAll('.hosum > span')].map((e) => e.textContent)).toEqual(['3 xNaan']);
+    expect([...dialog().querySelectorAll('.hosum > span')].map((e) => e.textContent)).toEqual(['3\u00a0×Naan']);
   });
 
   it('[03b #89] a takeover section groups its Now rows as the KDS; its grouped Start sends one command per part', async () => {
@@ -208,7 +208,7 @@ describe('[03b v1.0.11 §3.4] Pass split-line parts (STAB-5)', () => {
     });
     await flush();
     const sec = m.container.querySelector('section.tko')!;
-    expect([...sec.querySelectorAll('.kcards article.kl')].map((a) => [a.getAttribute('data-id'), a.querySelector('.kl__it')?.textContent])).toEqual([['N', '2 xNaan']]);
+    expect([...sec.querySelectorAll('.kcards article.kl')].map((a) => [a.getAttribute('data-id'), a.querySelector('.kl__it')?.textContent])).toEqual([['N', '2\u00a0×Naan']]);
     m.click(m.button('Start', sec.querySelector('article[data-id="N"]')!));
     await flush();
     expect(ids(s.sent, 'StartItem')).toEqual(['N', 'N-p2']);

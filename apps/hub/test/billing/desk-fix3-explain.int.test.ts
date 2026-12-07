@@ -132,8 +132,10 @@ async function start(): Promise<Started> {
 }
 
 /** The count Rs 1,500 short: the shift closed, its variance request pending. */
-async function countShort(who: Who, shift_id: string): Promise<string> {
-  const r = await post(hub, who, 'count-shift', 'CountShift', { shift_id, counted_minor: SHORT });
+// ⚠️ 05 v1.0.59 QA7-3 (R7-3): a count with a difference carries its reason_code (and its own optional note) — the count
+// writes the first ShiftDifferenceExplained; ExplainDifference (an older build's shift) replaces it later
+async function countShort(who: Who, shift_id: string, reason_code = 'change', note?: string): Promise<string> {
+  const r = await post(hub, who, 'count-shift', 'CountShift', { shift_id, counted_minor: SHORT, reason_code, ...(note === undefined ? {} : { note }) });
   expect(r.status, JSON.stringify(r.error)).toBe(200);
   return (r.result!.sign_off as { alert_id: string }).alert_id;
 }
@@ -196,12 +198,22 @@ describe('[05 v1.0.46 DB-44] ExplainDifference — the counter explains a pendin
     expect(read.data).toEqual({ alert_id, shift_id: drawer, reason_code: 'count_again', note: null });
   });
 
-  it('before any explanation the read answers reason and note null (the counter may read too)', async () => {
-    const { cashier, drawer } = await start();
-    const alert_id = await countShort(cashier, drawer);
+  // ⚠️ 05 v1.0.59 QA7-3 (R7-3): the count writes its reason — before any ExplainDifference the read answers the count's
+  // own reason and note (was: null)
+  it('before any explanation the read answers the count\'s own reason and note (the counter may read too)', async () => {
+    const { cashier, manager, drawer } = await start();
+    const note = noteSecret('drawer note at the count 3e8b');
+    const alert_id = await countShort(cashier, drawer, 'count_again', note);
+    expect(explained()).toEqual([{ shift_id: drawer, alert_id, reason_code: 'count_again', note_id: expect.any(String), has_note: true }]);
     const read = await reasonOf(cashier, alert_id);
     expect(read.status, read.body).toBe(200);
-    expect(read.data).toEqual({ alert_id, shift_id: drawer, reason_code: null, note: null });
+    expect(read.data).toEqual({ alert_id, shift_id: drawer, reason_code: 'count_again', note });
+    // without a note at the count: note null
+    const m = await openShift(manager, { float_minor: FLOAT, as_drawer: false });
+    const r = await post(hub, manager, 'count-shift', 'CountShift', { shift_id: m, counted_minor: FLOAT + 6_200, reason_code: 'change' });
+    expect(r.status, JSON.stringify(r.error)).toBe(200);
+    const a2 = (r.result!.sign_off as { alert_id: string }).alert_id;
+    expect((await reasonOf(manager, a2)).data).toEqual({ alert_id: a2, shift_id: m, reason_code: 'change', note: null });
   });
 
   it('a second explain replaces the first: the read takes the latest', async () => {
@@ -212,7 +224,8 @@ describe('[05 v1.0.46 DB-44] ExplainDifference — the counter explains a pendin
     expect((await explain(cashier, { shift_id: drawer, reason_code: 'unknown', note: first })).status).toBe(200);
     hub.clock.advance(1_000);
     expect((await explain(cashier, { shift_id: drawer, reason_code: 'card_as_cash', note: second })).status).toBe(200);
-    expect(explained().map((p) => p.reason_code)).toEqual(['unknown', 'card_as_cash']);
+    // ⚠️ 05 v1.0.59 QA7-3 (R7-3): the count's own reason first ('change'), then the two explains
+    expect(explained().map((p) => p.reason_code)).toEqual(['change', 'unknown', 'card_as_cash']);
     expect(allEvents()).not.toContain(first);
     expect(allEvents()).not.toContain(second);
 
@@ -230,7 +243,8 @@ describe('[05 v1.0.46 DB-44] ExplainDifference — the counter explains a pendin
     const mgr = await explain(manager, { shift_id: drawer, reason_code: 'change' });
     expect(mgr.status).toBe(403);
     expect(mgr.error?.code).toBe('PERMISSION_DENIED');
-    expect(explained()).toEqual([]);
+    // ⚠️ 05 v1.0.59 QA7-3 (R7-3): only the count's own reason is written
+    expect(explained().map((p) => p.reason_code)).toEqual(['change']);
     expect(hub.deps.db.prepare('SELECT COUNT(*) FROM bill_texts WHERE text = ?').pluck().get(note)).toBe(0);
   });
 
@@ -254,7 +268,8 @@ describe('[05 v1.0.46 DB-44] ExplainDifference — the counter explains a pendin
     const after = await explain(cashier, { shift_id: drawer, reason_code: 'change' });
     expect(after.status).toBe(400);
     expect(after.error?.details).toEqual({ field: 'shift_id', issue: 'no_pending_difference' });
-    expect(explained()).toEqual([]);
+    // ⚠️ 05 v1.0.59 QA7-3 (R7-3): only the count's own reason is written
+    expect(explained().map((p) => p.reason_code)).toEqual(['change']);
   });
 
   it('an unknown shift → 404 SHIFT_NOT_FOUND; a bad reason or a note over 200 → 400', async () => {

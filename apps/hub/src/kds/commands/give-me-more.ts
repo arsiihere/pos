@@ -1,10 +1,11 @@
-// 03b §3.2, §6.4 GiveMeMore (b9a). Memory only: 0 statements.
+// 03b §3.2, §6.4 GiveMeMore (b9a). Memory only: 0 statements; ⚠️ 03a v1.2.18 LN-5 (lead H-2): + 1 (the fires guard) on a pull.
 import { pullEarly, stockEffects, type EngineState } from '@pos/engine';
 import type { EventDraft } from '@pos/events';
 import { z } from 'zod';
 import type { CommandCtx } from '../../commands/registry.js';
 import { defineCommand } from '../../commands/registry.js';
 import { liveStation } from '../../commands/set-station-capacity.js';
+import { guardFires } from '../../engine-host/fire-guard.js';
 import { completionMode, envelopeOf, requireOwnStation } from './start-done.js';
 
 export const GiveMeMorePayload = z.object({ station_id: z.string().min(1), n: z.number().int().min(1).max(10).optional() });
@@ -39,7 +40,8 @@ function giveMeMore(ctx: CommandCtx, payload: z.infer<typeof GiveMeMorePayload>)
     );
     events.push(...stockEffects(state, starts).map((d): EventDraft => ({ ...envelope, ...d }) as EventDraft));
   }
-  return { events, result: { pulled: [...pull.payload.order_item_ids] } };
+  // ⚠️ 03a v1.2.18 LN-5 (lead H-2): every fire runs the fires guard (a counter station's pulled line is done at once)
+  return { events: guardFires(ctx.tx.db, state, events, now), result: { pulled: [...pull.payload.order_item_ids] } };
 }
 
 export const giveMeMoreCommand = defineCommand({

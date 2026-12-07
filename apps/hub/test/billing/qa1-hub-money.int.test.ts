@@ -40,12 +40,9 @@ function billingDoc(): SnapshotBilling {
   const card = { mode_id: 'card', name: 'Card', kind: 'card' as const, payment_class: 'digital' as const, reference_required: false, is_active: true, sort_order: 1, authority_codes: [], tax_rate_bp: 500 };
   return {
     ...pk.settings,
-    payment_modes: [{ ...cash, tax_rate_bp: 1_600 }, card],
-    card_machines: [
-      { machine_id: 'M1', name: 'HBL machine', is_active: true },
-      { machine_id: 'M2', name: 'Meezan machine', is_active: true },
-    ],
-    service_charge_bp: { ...pk.settings.service_charge_bp, dine_in: 0 },
+    // ⚠️ 05 v1.0.50 S1: two card METHODS (was: one card mode on two card machines M1 / M2)
+    payment_modes: [{ ...cash, tax_rate_bp: 1_600 }, card, { ...card, mode_id: 'card_meezan', name: 'Card · Meezan', sort_order: 2 }],
+    service_charge_bp: 0, // ⚠️ 05 v1.0.50 S7: one rate (the setting off)
     service_charge_tax_profile_id: null,
     receipt: { ...pk.settings.receipt, invoice_prefix: 'QA' },
     jurisdiction: {
@@ -137,10 +134,10 @@ interface XReport {
     net_after_credits_minor: number;
     payments_by_mode: Array<{ mode_name: string; in_minor: number; out_minor: number; change_minor: number }>;
     fiscal: { pending: number; acked: number; rejected: number; not_required: number };
-    card_settlement?: Array<{ machine_id: string; name: string; pos_total_minor: number }>;
   };
   staff_names: Record<string, string>;
   open_shifts?: Array<Record<string, unknown>>;
+  day_opened_at?: number;
 }
 const xReport = () => get<XReport>(manager, '/queries/x-report');
 
@@ -155,12 +152,14 @@ describe('[05 v1.0.47 R-Q1, F2, F11] every payment method’s total is whole rup
     expect(v.totals_by_mode.map((m) => [m.mode_id, m.total_minor])).toEqual([
       ['cash', 77_700],
       ['card', 70_400],
+      ['card_meezan', 70_400], // ⚠️ 05 v1.0.50 S1: the fixture's second card method
     ]);
     expect(v.splits[0]!.dues_by_mode.map((d) => [d.mode_id, d.due_minor])).toEqual([
       ['cash', 77_700],
       ['card', 70_400],
+      ['card_meezan', 70_400], // ⚠️ 05 v1.0.50 S1: the fixture's second card method (its own rounding, the same rule)
     ]);
-    const r = ok(await pay(ref, { mode_id: 'card', amount_minor: 70_400, card_machine_id: 'M1' }));
+    const r = ok(await pay(ref, { mode_id: 'card', amount_minor: 70_400 }));
     expect(r.result!['balance_minor']).toBe(0);
     const closed = ok(await close(ref, 70_400));
     const inv = ofType(closed, 'InvoiceIssued')[0]!.payload as { total_minor: number; rounding_minor: number; taxes: Array<{ rate_bp: number; base_minor: number; tax_minor: number }> };
@@ -174,9 +173,9 @@ describe('[05 v1.0.47 R-Q1, F2, F11] every payment method’s total is whole rup
     const t2 = seat([[ITEMS.karahi2, 1]]);
     const ref = { seating_id: t2.seating_id };
     expect((await view(ref)).totals_by_mode.find((m) => m.mode_id === 'card')!.total_minor).toBe(381_200);
-    const stale = await pay(ref, { mode_id: 'card', amount_minor: 381_150, card_machine_id: 'M1', expected_due_minor: 381_150 });
+    const stale = await pay(ref, { mode_id: 'card', amount_minor: 381_150, expected_due_minor: 381_150 });
     expect(stale.error).toEqual({ code: 'BILL_DUE_CHANGED', details: { split_no: 1, expected_minor: 381_150, due_minor: 381_200 } });
-    ok(await pay(ref, { mode_id: 'card', amount_minor: 381_200, card_machine_id: 'M1' }));
+    ok(await pay(ref, { mode_id: 'card', amount_minor: 381_200 }));
     ok(await close(ref, 381_200));
   });
 
@@ -201,7 +200,7 @@ describe('[05 v1.0.47 QA-1, F8, F11] the X / Z cash line is cash received net of
     ok(await pay(ref, { mode_id: 'cash', amount_minor: 146_200, tendered_minor: 200_000 }));
     ok(await close(ref, 146_200));
     const t9 = seat([[ITEMS.chai, 1]]);
-    ok(await pay({ seating_id: t9.seating_id }, { mode_id: 'card', amount_minor: 70_400, card_machine_id: 'M1' }));
+    ok(await pay({ seating_id: t9.seating_id }, { mode_id: 'card', amount_minor: 70_400 }));
     ok(await close({ seating_id: t9.seating_id }, 70_400));
 
     const x = (await xReport()).report;
@@ -267,6 +266,8 @@ describe('[05 v1.0.47 QA-3, F39] two open shifts block', () => {
       ['Cashier', true, 'Counter 1'],
       ['Manager', true, 'Counter 2'],
     ]);
+    // ⚠️ 05 v1.0.62 QA9-11 (R9-11): the X names when the business day opened (the Money trail's "today")
+    expect(x.day_opened_at).toBe((hub.deps.db.prepare('SELECT opened_at FROM billing_day').pluck().get() as number));
     const blocked = await post(hub, m2, 'close-business-day', 'CloseBusinessDay', {});
     expect(blocked.status, JSON.stringify(blocked.result)).toBe(409);
     expect(blocked.error!.details).toMatchObject({ reason: 'shift_open', count: 2 });
@@ -279,24 +280,25 @@ describe('[05 v1.0.47 QA-3, F39] two open shifts block', () => {
 
 // ================================================================================================= QA-4
 
-describe('[05 v1.0.47 QA-4, F53, F40] card settlement: whole rupees, named machines', () => {
-  it('POS 2,846 typed 2,846 = match (T9 704 + 2,142 on one machine, no "Extra Rs 1"); rows name their machine', async () => {
+// ⚠️ 05 v1.0.50 S1: the rows name their card METHOD (was: their machine)
+describe('[05 v1.0.47 QA-4, F53, F40; 05 v1.0.50 S1] card settlement: whole rupees, named card methods', () => {
+  it('[05 v1.0.50 S1] POS 2,846 typed 2,846 = match (T9 704 + 2,142 on one card method, no "Extra Rs 1"); rows name their card method', async () => {
     await start();
     for (const [item, total] of [
       [ITEMS.chai, 70_400],
       [ITEMS.grill, 214_200],
     ] as const) {
       const s = seat([[item, 1]]);
-      ok(await pay({ seating_id: s.seating_id }, { mode_id: 'card', amount_minor: total, card_machine_id: 'M1' }));
+      ok(await pay({ seating_id: s.seating_id }, { mode_id: 'card', amount_minor: total }));
       ok(await close({ seating_id: s.seating_id }, total));
     }
     const rows = await get<Array<Record<string, unknown>>>(manager, '/queries/card-settlement');
-    expect(rows.map((r) => [r['machine_id'], r['machine_name'], r['pos_total_minor']])).toEqual([
-      ['M1', 'HBL machine', 284_600],
-      ['M2', 'Meezan machine', 0],
+    expect(rows.map((r) => [r['mode_id'], r['name'], r['pos_total_minor']])).toEqual([
+      ['card', 'Card', 284_600],
+      ['card_meezan', 'Card · Meezan', 0],
     ]);
-    const typed = ok(await post(hub, manager, 'record-card-settlement', 'RecordCardSettlement', { machine_id: 'M1', machine_total_minor: 284_600 }));
-    expect(typed.result).toMatchObject({ pos_total_minor: 284_600, machine_total_minor: 284_600, difference_minor: 0, flagged: false });
+    const typed = ok(await post(hub, manager, 'record-card-settlement', 'RecordCardSettlement', { mode_id: 'card', typed_total_minor: 284_600 }));
+    expect(typed.result).toMatchObject({ pos_total_minor: 284_600, typed_total_minor: 284_600, difference_minor: 0, flagged: false });
   });
 });
 

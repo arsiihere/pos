@@ -6,11 +6,11 @@
  ....|Bilal - 4 guests                |
  ....|================================|
  B12.|1 x CHICKEN KARAHI              |
- B...|» full                          |
- B...|» kam mirch                     |
- B...|» desi ghee                     |
+ B...|- full                          |
+ B...|- kam mirch                     |
+ B...|- desi ghee                     |
  B12.|1 x PAYE                        |
- B...|» extra nalli                   |
+ B...|- extra nalli                   |
  ....|--------------------------------|
  B...|NOTE: birthday table, serve     |
  B...|together                        |

@@ -6,11 +6,13 @@
 // documentJobsStatus (2). Config and directory in memory. A projected
 // bill skips the reads that need a bill row. Never a buyer tax ID; a payment's `reference` only to `take-payment`
 // holders whose scope covers the bill (H2-20).
-import type { EngineState } from '@pos/engine';
-import { packedOf, unsentApplies, unsentLines, type UnsentLine } from '../unsent.js';
+import { tokenReadyOf } from '../../print/render/ready-at.js';
+import { returnCarry } from '../return-carry.js';
 import {
   computeBill,
+  summarizeView,
   DomainError,
+  type BillSummary,
   type ComputeBillInput,
   type ComputeBillResult,
   type ComputeDiscount,
@@ -32,11 +34,12 @@ import { tablesIdentifier } from '../identifier.js';
 import type { LineView } from '../../orders/contracts.js';
 import { orderLines } from '../../orders/exports.js';
 import { documentJobsStatus } from '../../print/document-jobs.js';
+import { notPrinted, type NotPrinted } from '../../print/not-printed.js';
 import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registry.js';
 import type { PendingVoid } from '../../voids/contracts.js';
 import { pendingVoids } from '../../voids/exports.js';
-import { billingAt, openBillOf, openingScBp, type BillHead, type BillRef } from '../commands/ensure-bill.js';
-import { undoUntil, type UndoBill } from '../commands/payment-undo.js';
+import { billingForBill, openBillOf, openingScBp, type BillHead, type BillRef } from '../commands/ensure-bill.js';
+import { holdView, type BillHoldView } from '../hold.js';
 import type { HubBilling } from '../defaults.js';
 
 type PaymentClass = 'cash' | 'digital';
@@ -53,7 +56,7 @@ export interface Totals {
 }
 
 /** §6.1 / R-29 pinned `blocks` reasons, in §3.3 rule order. */
-export const BLOCK_REASONS = ['bill_not_open', 'void_pending', 'unsent_items', 'weight_pending', 'tax_unresolved', 'discount_pending', 'buyer_id_required', 'balance_due', 'shares_sum'] as const; // ⚠️ 05 v1.0.48 QB-13: + unsent_items
+export const BLOCK_REASONS = ['bill_not_open', 'void_pending', 'weight_pending', 'tax_unresolved', 'discount_pending', 'buyer_id_required', 'balance_due', 'shares_sum'] as const; // ⚠️ 05 v1.0.50 S6: QB-13's unsent_items removed (Paid fires the unsent food)
 export type BlockReason = (typeof BLOCK_REASONS)[number];
 export interface BillBlock {
   reason: BlockReason;
@@ -77,11 +80,6 @@ export interface BillViewPayment {
   taken_by_name: string | null;
   /** ⚠️ 05 v1.0.29 (R-90): the taker's staff id, so the client decides "own payment" for RemovePayment by id (§6.10). */
   taken_by_staff_id: string;
-  /**
-   * ⚠️ 05 v1.0.41 DB-19 (G-37 (2), R2-4): `added_at + REMOVE_PAYMENT_UNDO_MS` while the DG-5 direct undo holds for the
-   * reader (payment-undo.ts `undoUntil`, the function RemovePayment uses; hub clock), else null. 0 statements.
-   */
-  undo_until: number | null;
 }
 
 export interface SplitDues {
@@ -127,7 +125,8 @@ export interface BillView {
     units: number;
     base_minor: number;
     tax_profile_id: string | null;
-    tags: Array<'comp' | 'pending_void' | 'weight_needed' | 'tax_unresolved'>;
+    /** ⚠️ 05 v1.0.53 S6b (02b v1.0.38): `held` = a line of a held round (on the bill, not sent to the kitchen yet) */
+    tags: Array<'comp' | 'pending_void' | 'weight_needed' | 'tax_unresolved' | 'held'>;
     added_after_close: boolean;
     /** 05 v1.0.33 §6.1 (STAB-5): order_lines.part_of, the first part of a split line (02b v1.0.20); null = not split */
     part_of: string | null;
@@ -154,21 +153,45 @@ export interface BillView {
   prints: Array<{ job_id: string; doc_kind: string; state: string; printer_name: string | null; last_error: string | null }>;
   check_printed_at: number | null;
   /**
-   * ⚠️ 05 v1.0.47 QA-10 (F13): a split's card on a card machine (StartCardPayment, not yet cancelled or paid), else
-   * null; never on a CLOSED bill. `device_id` / `split_no` / `card_machine_id` beside the row's three fields (additive),
-   * so the desk knows it is its own device.
+   * ⚠️ 05 v1.0.50 S9: the last printed check bill (its total at the default class, when; the newest `check` print row of
+   * the bill, or of its seating / key while projected); null = none. The desk compares it with the bill now ("Print the
+   * new check bill"); the scan-time comparison (bill-by-code `check_bill`) is removed.
    */
-  card_on_machine: { device_name: string | null; by_staff_name: string | null; since: number; device_id: string; split_no: number; card_machine_id: string } | null;
+  check_bill: { total_minor: number; printed_at: number } | null;
+  /** ⚠️ 05 v1.0.68 QA11-9 (R11-9, additive): the printed check bill was made before the bill's newest line — "Old amount —
+   *  print again" (check-printed.ts CHECK_OLD_AMOUNT; false with no printed check bill) */
+  check_old: boolean;
+  /** ⚠️ 05 v1.0.61 QA8-9 (R8-9): the bill's kitchen tickets that have not printed, by printer (03c PQ8-3); [] = all printed */
+  not_printed: NotPrinted[];
+  /** ⚠️ 05 v1.0.50 S2 (5): the device taking payment for this bill (live: a heartbeat within 60 s), else null */
+  hold: BillHoldView | null;
   reopen_count: number;
   currency: { code: string; exponent: number };
   prices_include_tax: boolean;
   as_of_seq: number;
+  /**
+   * ⚠️ 05 v1.0.54 QA5-3 (R5-3): THE bill money summary every view renders (lines, returned, discount, service, tax per
+   * method that paid, rounding, total, paid, left, credit notes) — `summary` as the bill stands (no method picked),
+   * `summary_by_mode[mode_id]` if the rest is paid by that mode. Whole rupees; its rows always add up to its total. 0
+   * statements (from the view's own figures).
+   */
+  summary: BillSummary;
+  summary_by_mode: Record<string, BillSummary>;
+  /**
+   * ⚠️ 05 v1.0.58 QA6-27 (R6-27; additive, R29): a token's ready / pickup time — the one stored value of its live
+   * orders (05 v1.0.56 L1, 03c RT-2 `tokenReadyOf`), the same as its slip, receipt and kitchen ticket; null on a dine-in
+   * or parking bill and when no order has one. 0 statements (the orders' row).
+   */
+  ready_at_ms: number | null;
 }
 
 /** ⚠️ 05 v1.0.41 DB-12: one return of a closed bill (`refunded` once RecordReturnRefund wrote its payments). */
 export interface BillViewReturn {
   return_id: string;
   credit_invoice_ref: string;
+  /** ⚠️ 05 v1.0.50 QD-7 (R3-7): the credit note's invoice id — what PrintBillDocument `{ doc: 'credit_note', ref_id }`
+   *  takes (§6.22); `credit_invoice_ref` is its printed number, not an id. Additive. */
+  credit_invoice_id: string;
   credit_minor: number;
   refunds: Array<{ mode_id: string; amount_minor: number }>;
   refunded: boolean;
@@ -179,6 +202,8 @@ export interface BillViewReturn {
   approved_by_name: string | null;
   approved_at: number;
   approver_device_name: string | null;
+  /** ⚠️ 05 v1.0.61 QA8-NIT (additive, R29): the lines this return took back — every return names its own ("Why?") */
+  lines: Array<{ order_item_id: string; units: number }>;
 }
 
 // ------------------------------------------------------------------------------------------------ reads
@@ -186,19 +211,26 @@ export interface BillViewReturn {
 // ⚠️ 05 v1.0.41 DB-12: a closed bill's returns with their credit's ref. 1 statement. (The returned units per line come
 // with SPLITS_OF_BILL's `returned_json`, DB-25.)
 const RETURNS_OF_BILL = `
-SELECT r.return_id, c.invoice_ref AS credit_invoice_ref, r.credit_minor, r.refunds_json, r.refunded_at, r.returned_at,
+SELECT r.return_id, c.invoice_ref AS credit_invoice_ref, r.credit_invoice_id, r.credit_minor, r.refunds_json, r.refunded_at, r.returned_at,
   r.reason_code, r.approver_staff_id,
+  -- ⚠️ 05 v1.0.57 P4 (R6-6): the return's sale invoice was credited since (a reopen): the new invoice already leaves it out
+  (SELECT o.credited_by IS NOT NULL FROM invoices o WHERE o.invoice_id = r.invoice_id) AS on_credited,
   (SELECT d.device_name FROM events e JOIN devices d ON d.device_id = json_extract(e.payload, '$.device_id')
     WHERE e.stream_type = 'bill' AND e.stream_id = r.bill_id AND e.event_type = 'RequestAnswered'
-      AND json_extract(e.payload, '$.alert_id') = r.alert_id LIMIT 1) AS approver_device_name
+      AND json_extract(e.payload, '$.alert_id') = r.alert_id LIMIT 1) AS approver_device_name,
+  -- ⚠️ 05 v1.0.61 QA8-NIT: the return's own lines, in the same statement
+  (SELECT json_group_array(json_object('order_item_id', l.order_item_id, 'units', l.units)) FROM bill_return_lines l WHERE l.return_id = r.return_id) AS lines_json
 FROM bill_returns r
 JOIN invoices c ON c.invoice_id = r.credit_invoice_id
 WHERE r.bill_id = ?
 ORDER BY r.returned_at, r.return_id`;
 
 interface ReturnRow {
+  /** ⚠️ 05 v1.0.57 P4 */
+  on_credited: number | null;
   return_id: string;
   credit_invoice_ref: string;
+  credit_invoice_id: string;
   credit_minor: number;
   refunds_json: string;
   refunded_at: number | null;
@@ -206,6 +238,7 @@ interface ReturnRow {
   reason_code: string;
   approver_staff_id: string;
   approver_device_name: string | null;
+  lines_json: string;
 }
 
 export interface BillOrder {
@@ -217,13 +250,17 @@ export interface BillOrder {
   car_number: string | null;
   car_type: string | null;
   business_date: string;
+  /** ⚠️ 02b v1.0.38 S6b: a held round (its lines wait for Send or Paid) */
+  held: number;
+  /** ⚠️ 05 v1.0.56 L1: the order's stored ready time (read by the same statement) */
+  ready_at_ms?: number | null;
 }
 
 // The bill's orders, cancelled ones never (#2): its own `bill_orders` (the reopen set, a closed bill's orders), and —
 // for a live bill or a projected one — the target's orders that are neither billed nor cancelled and are not in
 // another bill's `bill_orders` (a corrections reopen keeps its own). 1 statement. Shared with the bill commands.
 export const ORDERS_OF_BILL = `
-SELECT o.order_id, o.order_type, o.placed_by, o.placed_at, o.token, o.car_number, o.car_type, o.business_date
+SELECT o.order_id, o.order_type, o.placed_by, o.placed_at, o.token, o.car_number, o.car_type, o.business_date, o.held, o.ready_at_ms -- ⚠️ 05 v1.0.56 L1
 FROM orders o
 WHERE o.cancelled_at IS NULL AND (
   (@bill_id IS NOT NULL AND o.order_id IN (SELECT order_id FROM bill_orders WHERE bill_id = @bill_id))
@@ -286,9 +323,16 @@ LEFT JOIN invoices i ON s.state = 'closed' AND i.invoice_id = s.invoice_id
 LEFT JOIN fiscal_outbox f ON f.invoice_id = i.invoice_id
 WHERE s.bill_id = ? ORDER BY s.split_no`;
 
+// ⚠️ 05 v1.0.50 S9: + the check print's total (QC-5's `total_minor`) and time — the bill's last check bill — and, for a
+// bill with an id, its seating's prints from before it opened (the tablet's RequestBill print, `own` 0: not in prints[])
+// ⚠️ 05 v1.0.54 QA5-14 (R5-14): the seating's prints count only since its last OTHER bill closed — a new bill on the same
+// table never inherits "Check bill printed" / "Print the new check bill" from the paid one (QA: T4 + T5 #2)
 const PRINT_JOBS = `
-SELECT job_id, doc_kind FROM bill_print_jobs
-WHERE (@bill_id IS NOT NULL AND bill_id = @bill_id) OR (@bill_id IS NULL AND bill_id IS NULL AND ref_id = @ref_id)
+SELECT job_id, doc_kind, total_minor, created_at, (@bill_id IS NULL OR bill_id = @bill_id) AS own FROM bill_print_jobs
+WHERE ((@bill_id IS NOT NULL AND (bill_id = @bill_id OR (bill_id IS NULL AND doc_kind = 'check' AND ref_id = @ref_id)))
+   OR (@bill_id IS NULL AND bill_id IS NULL AND ref_id = @ref_id))
+  AND (bill_id IS NOT NULL OR created_at > COALESCE((SELECT MAX(o.closed_at) FROM bills o
+        WHERE o.state = 'closed' AND (o.seating_id = @ref_id OR o.table_key = @ref_id) AND (@bill_id IS NULL OR o.bill_id <> @bill_id)), -1))
 ORDER BY created_at DESC, job_id`;
 
 /** One SPLITS_OF_BILL row; the invoice columns are null unless the split is closed with a sale invoice. */
@@ -387,7 +431,7 @@ export interface PaymentRow {
   /** ⚠️ 05 v1.0.41 DB-27: the mode's rate when the payment was taken; null on an older payment. Absent in a row
    *  built in memory (the mode's current rate). */
   tax_rate_bp?: number | null;
-  /** ⚠️ 05 v1.0.41 DB-19: `bill_payments.added_at` (the hub's recorded_at of PaymentAdded), for `undo_until` */
+  /** ⚠️ 05 v1.0.41 DB-19: `bill_payments.added_at` (the hub's recorded_at of PaymentAdded) */
   added_at: number;
 }
 
@@ -553,6 +597,48 @@ export function closedUnitsOf(splits: ReadonlyArray<Pick<SplitRow, 'closed_json'
   return out;
 }
 
+/** ⚠️ 05 v1.0.63 SC-1: one closed split's invoice as the service charge rule reads it. */
+export interface ClosedScInvoice {
+  subtotal_minor: number;
+  discount_minor: number;
+  service_charge_minor: number;
+  /** Σ the invoice's tax rows */
+  tax_minor: number;
+  /** Σ the charge's own taxes (`service_charge.taxes`) */
+  sc_tax_minor: number;
+}
+
+/**
+ * ⚠️ 05 v1.0.63 SC-1 (owner ruling 2026-12-05): the closed splits' charged service charge and the pre-tax net it was
+ * charged on — compute's `closed_service_charge`, so the open part carries the bill's ONE charge less what was charged.
+ * The pre-tax net: items − discount; with inclusive prices less the tax inside them (the rows less the charge's own).
+ */
+export function closedServiceCharge(invoices: readonly ClosedScInvoice[], prices_include_tax: boolean): { net_minor: number; amount_minor: number } {
+  let net_minor = 0;
+  let amount_minor = 0;
+  for (const i of invoices) {
+    net_minor += i.subtotal_minor - i.discount_minor - (prices_include_tax ? i.tax_minor - i.sc_tax_minor : 0);
+    amount_minor += i.service_charge_minor;
+  }
+  return { net_minor, amount_minor };
+}
+
+/** SC-1: a closed SPLITS_OF_BILL row's invoice (its `doc_json` holds the tax rows and the charge's taxes). */
+function closedScOfRow(s: SplitRow): ClosedScInvoice {
+  const doc = (s.doc_json === null ? { taxes: [], service_charge: null } : JSON.parse(s.doc_json)) as {
+    taxes?: Array<{ tax_minor: number }>;
+    service_charge?: { taxes?: Array<{ tax_minor: number }> } | null;
+  };
+  const sum = (xs: ReadonlyArray<{ tax_minor: number }> | undefined) => (xs ?? []).reduce((a, x) => a + x.tax_minor, 0);
+  return {
+    subtotal_minor: s.inv_subtotal_minor ?? 0,
+    discount_minor: s.inv_discount_minor ?? 0,
+    service_charge_minor: s.inv_service_charge_minor ?? 0,
+    tax_minor: sum(doc.taxes),
+    sc_tax_minor: sum(doc.service_charge?.taxes),
+  };
+}
+
 /** The compute input of a bill's open part without its plan and payments (each caller adds its own). */
 export interface BillComputeBase {
   input: Omit<ComputeBillInput, 'plan' | 'payments'>;
@@ -611,8 +697,13 @@ export function billComputeBase(o: {
       discount,
       service_charge: { rate_bp: sc.rate_bp, removed: sc.removed, tax_profile_id: billing.settings.service_charge_tax_profile_id },
       modes: computeModes(billing),
+      // ⚠️ 05 v1.0.63 SC-1: the bill's one service charge less what its closed splits charged
+      closed_service_charge: closedServiceCharge(o.splits.filter((s) => s.state === 'closed').map(closedScOfRow), billRules(o.rules, head).prices_include_tax),
       // §3.8 (owner ruling 2026-11-28, QA BUG-1): the open remainder is rounded with the closed splits' rounding
-      closed_rounding_minor: o.splits.reduce((a, s) => a + (s.state === 'closed' ? (s.inv_rounding_minor ?? 0) : 0), 0),
+      // ⚠️ 05 v1.0.56 L5: − the per-credit rounding a return + reopen left (≤ Rs 1), so the re-close owes nothing extra
+      closed_rounding_minor:
+        o.splits.reduce((a, s) => a + (s.state === 'closed' ? (s.inv_rounding_minor ?? 0) : 0), 0) -
+        (head.state === 'closed' ? 0 : returnCarry(head.return_carry_minor, billing.jurisdiction.currency_exponent)),
     },
   };
 }
@@ -645,15 +736,8 @@ export function modeNames(billing: HubBilling): Map<string, string> {
   return new Map(billing.settings.payment_modes.map((m) => [m.mode_id, m.name]));
 }
 
-/** ⚠️ 05 v1.0.41 DB-19: who reads the view, the hub clock and the bill facts the undo rule needs. */
-export interface PaymentUndoCtx {
-  reader: string | null;
-  now: number;
-  bill: UndoBill;
-}
-
 /** §6.1 payment entry; `reference` only with the full view (H2-20); names from settings and directory in memory. */
-export function paymentView(p: PaymentRow, o: { modeName: ReadonlyMap<string, string>; directory: StaffDirectory; full: boolean; undo: PaymentUndoCtx }): BillViewPayment {
+export function paymentView(p: PaymentRow, o: { modeName: ReadonlyMap<string, string>; directory: StaffDirectory; full: boolean }): BillViewPayment {
   return {
     payment_id: p.payment_id,
     mode_id: p.mode_id,
@@ -666,7 +750,6 @@ export function paymentView(p: PaymentRow, o: { modeName: ReadonlyMap<string, st
     ...(o.full ? { reference: p.reference } : {}),
     taken_by_name: o.directory.get(p.taken_by_staff_id)?.display_name ?? null,
     taken_by_staff_id: p.taken_by_staff_id,
-    undo_until: undoUntil(p, o.undo.bill, o.undo.reader, o.undo.now),
   };
 }
 
@@ -719,17 +802,15 @@ export interface BillViewCtx {
   openDay: string | null;
   /** the permissions that may read the bill, first = the one that gives the full view */
   permissions: readonly ('take-payment' | 'take-order')[];
-  /** ⚠️ 05 v1.0.41 DB-19: the hub clock now (`payments[].undo_until`) */
+  /** the hub clock now (⚠️ 05 v1.0.50 S2: the hold's expiry; QB-13: unsent lines) */
   now: number;
-  /** ⚠️ 05 v1.0.48 QB-13: the engine state (unsent lines, in memory); absent = not read */
-  engine?: Readonly<EngineState>;
 }
 
 /** §6.1: the bill view of `ref`, ≤ 9 statements (⚠️ 05 v1.0.41 DB-12: + 1 for a CLOSED bill's returns). */
 export function billView(c: BillViewCtx, ref: BillRef): BillView {
   const { db, config } = c;
   requireBillGrant(c.directory, c.staffId, c.permissions); // C8: the grant before any read; the scope stays last
-  const { head, missing, card } = openBillOf(db, ref, c.openDay); // 1 (⚠️ 05 v1.0.47 QA-10: with the card marker)
+  const { head, missing, hold } = openBillOf(db, ref, c.openDay); // 1 (⚠️ 05 v1.0.50 S2: with the hold)
   if (missing && 'order_id' in ref) throw new DomainError('ORDER_NOT_FOUND', { order_id: ref.order_id });
   if (missing) throw new DomainError('BILL_NOT_FOUND', { bill_id: 'bill_id' in ref ? ref.bill_id : null });
   // a projected bill needs a seating that is not CLOSED (#2: a closed seating's orders never show as a projected bill)
@@ -738,6 +819,8 @@ export function billView(c: BillViewCtx, ref: BillRef): BillView {
   }
   if (head.business_date === null) throw new DomainError('BUSINESS_DAY_NOT_OPEN');
   const orders = db.prepare(ORDERS_OF_BILL).all(ordersOfBillParams(head)) as BillOrder[]; // 2
+  // ⚠️ 05 v1.0.53 S6b: the held rounds of the bill (0 statements: the column rides in the orders read)
+  const heldOrders = new Set(head.state === 'closed' ? [] : orders.filter((o) => o.held === 1).map((o) => o.order_id)); // a paid bill holds nothing (S6 fired it)
   const access = billAccess(c.directory, config, c.staffId, { seating: head.seating, scope: head.scope, placed_by: orders.map((o) => o.placed_by) }, c.permissions);
 
   const order_ids = orders.map((o) => o.order_id);
@@ -745,13 +828,15 @@ export function billView(c: BillViewCtx, ref: BillRef): BillView {
   const voids = pendingVoids(db, order_ids); // 4
   const splitRows = head.bill_id === null ? [] : (db.prepare(SPLITS_OF_BILL).all(head.bill_id) as SplitRow[]); // 5, with the closed splits' invoices
   const open = head.bill_id === null ? [] : alerts.listOpen(db, { subject: { stream_type: 'bill', stream_id: head.bill_id } }); // 6
-  const jobs = db.prepare(PRINT_JOBS).all({ bill_id: head.bill_id, ref_id: head.seating_id ?? head.bill_key }) as Array<{ job_id: string; doc_kind: string }>; // 7
+  const jobs = db.prepare(PRINT_JOBS).all({ bill_id: head.bill_id, ref_id: head.seating_id ?? head.bill_key }) as Array<{ job_id: string; doc_kind: string; total_minor: number | null; created_at: number; own: number }>; // 7
   const jobStatus = documentJobsStatus(db, jobs.map((j) => j.job_id)); // 8
   // ⚠️ 05 v1.0.41 DB-12: a CLOSED bill's returns (+1)
   const returnRows = head.bill_id !== null && head.state === 'closed' ? (db.prepare(RETURNS_OF_BILL).all(head.bill_id) as ReturnRow[]) : []; // 9
+  const not_printed = notPrinted(db, order_ids); // ⚠️ 05 v1.0.61 QA8-9: +1 (03c PQ8-3, the one rule)
   const returns: BillViewReturn[] = returnRows.map((r) => ({
     return_id: r.return_id,
     credit_invoice_ref: r.credit_invoice_ref,
+    credit_invoice_id: r.credit_invoice_id, // ⚠️ 05 v1.0.50 QD-7
     credit_minor: r.credit_minor,
     refunds: JSON.parse(r.refunds_json) as BillViewReturn['refunds'],
     refunded: r.refunded_at !== null,
@@ -761,9 +846,10 @@ export function billView(c: BillViewCtx, ref: BillRef): BillView {
     approved_by_name: c.directory.get(r.approver_staff_id)?.display_name ?? null,
     approved_at: r.returned_at,
     approver_device_name: r.approver_device_name,
+    lines: JSON.parse(r.lines_json) as BillViewReturn['lines'], // ⚠️ 05 v1.0.61 QA8-NIT
   }));
 
-  const { billing, rules: atDay } = billingAt(config, head.business_date);
+  const { billing, rules: atDay } = billingForBill(db, config, head); // ⚠️ 05 v1.0.57 P1 (R6-1): as the bill was opened
   const lines = billLines(order_ids, byOrder);
   const splits = splitRows.length === 0 ? [ONE_OPEN_SPLIT] : splitRows;
   const base = billComputeBase({ head, billing, rules: atDay, lines, voids, splits });
@@ -790,7 +876,7 @@ export function billView(c: BillViewCtx, ref: BillRef): BillView {
   const unresolved = new Set((result?.lines ?? []).filter((l) => l.tags.includes('tax_unresolved')).map((l) => l.order_item_id));
 
   // splits of the view
-  const pv = { modeName: modeNames(billing), directory: c.directory, full: access === 'full', undo: { reader: c.staffId, now: c.now, bill: head } };
+  const pv = { modeName: modeNames(billing), directory: c.directory, full: access === 'full' };
   const viewSplits: BillViewSplit[] = splits.map((s) => {
     const payments = (paymentsOf.get(s.split_no) ?? []).map((p) => paymentView(p, pv));
     if (s.state === 'closed') return closedSplitView(s, head.split_mode, payments);
@@ -816,22 +902,23 @@ export function billView(c: BillViewCtx, ref: BillRef): BillView {
   const buyer = { required: threshold !== null && net > threshold, threshold_minor: threshold, waived: head.buyer_waived };
 
   const openRequests = open.filter((a) => (BILL_REQUEST_KINDS as readonly string[]).includes(a.kind)).map((a) => ({ kind: a.kind, alert_id: a.alert_id }));
-  // ⚠️ 05 v1.0.48 QB-13: a dine-in / parking bill's unsent food (the packed lines read only when there is a candidate)
-  const lineIds = lines.map((l) => l.order_item_id);
-  const nameOfLine = (id: string) => lines.find((l) => l.order_item_id === id)?.name ?? null;
-  const unsent =
-    c.engine === undefined || !unsentApplies(head.order_type) || unsentLines(c.engine, lineIds, nameOfLine, c.now).length === 0
-      ? []
-      : unsentLines(c.engine, lineIds, nameOfLine, c.now, packedOf(db, head.bill_id)); // + 1 only then
-  const blocks = blocksOf({ head, lines, unsent, pendingIds, result, openSplits: openSplits.map((s) => s.split_no), openRequests, buyer, net, accepted: rule?.buyer_id.accepted_types.map((t) => t.type) ?? [] });
+  const blocks = blocksOf({ head, lines, pendingIds, result, openSplits: openSplits.map((s) => s.split_no), openRequests, buyer, net, accepted: rule?.buyer_id.accepted_types.map((t) => t.type) ?? [] });
 
   const statusOf = new Map(jobStatus.map((j) => [j.job_id, j]));
   const prints = jobs.flatMap((j) => {
+    if (j.own !== 1) return [];
     const st = statusOf.get(j.job_id);
     return st === undefined ? [] : [{ job_id: j.job_id, doc_kind: j.doc_kind, state: st.state, printer_name: st.printer_name, last_error: st.last_error }];
   });
   const discountLines = new Set(head.discount_line_ids);
-  const checkPrinted = [head.check_printed_at, head.seating?.bill_requested_at ?? null].filter((x): x is number => x !== null);
+  // ⚠️ 05 v1.0.54 QA5-14 (R5-14): the seating's bill request counts as "printed" only with a check print of THIS bill's
+  // time (the jobs above are this bill's and its seating's since the last other bill closed) — never a paid bill's
+  // ⚠️ 05 v1.0.65 QA10-1 (R10-1): printed = the printer's ack of this bill's check bill (head.check_printed_at, check-printed.ts);
+  // the seating's ask never counts (an ask never prints)
+  const checkPrinted = [head.check_printed_at].filter((x): x is number => x !== null);
+  // ⚠️ 05 v1.0.50 S9: the newest check bill print with a known total (a pre-0034 print has none → null, no prompt)
+  const lastCheck = jobs.find((j) => j.doc_kind === 'check');
+  const check_bill = lastCheck === undefined || lastCheck.total_minor === null ? null : { total_minor: lastCheck.total_minor, printed_at: lastCheck.created_at };
 
   return {
     bill_id: head.bill_id,
@@ -859,6 +946,7 @@ export function billView(c: BillViewCtx, ref: BillRef): BillView {
         ...(pendingIds.has(l.order_item_id) ? (['pending_void'] as const) : []),
         ...(l.line_total_minor === null ? (['weight_needed'] as const) : []),
         ...(unresolved.has(l.order_item_id) ? (['tax_unresolved'] as const) : []),
+        ...(heldOrders.has(l.order_id) ? (['held'] as const) : []),
       ],
       added_after_close: hasClosed && !discountLines.has(l.order_item_id),
       part_of: l.part_of,
@@ -880,16 +968,25 @@ export function billView(c: BillViewCtx, ref: BillRef): BillView {
     open_requests: openRequests,
     prints,
     check_printed_at: checkPrinted.length === 0 ? null : Math.max(...checkPrinted),
-    // ⚠️ 05 v1.0.47 QA-10: the marker from openBillOf (0 statements), the taker's name from the directory
-    card_on_machine:
-      card === null
-        ? null
-        : { device_name: card.device_name, by_staff_name: c.directory.get(card.by_staff_id)?.display_name ?? null, since: card.since, device_id: card.device_id, split_no: card.split_no, card_machine_id: card.card_machine_id },
+    check_bill,
+    check_old: head.check_old && checkPrinted.length > 0,
+    not_printed,
+    hold: holdView(hold, c.now, c.directory), // ⚠️ 05 v1.0.50 S2: from openBillOf (0 statements)
     reopen_count: head.reopen_count,
     currency: { code: billing.jurisdiction.currency_code, exponent: billing.jurisdiction.currency_exponent },
     prices_include_tax: rules.prices_include_tax,
     as_of_seq: head.as_of_seq,
+    ready_at_ms: head.order_type === 'takeaway' ? tokenReadyOf(orders.map((o) => ({ cancelled_at: null, ready_at_ms: o.ready_at_ms ?? null }))) : null,
+    // ⚠️ 05 v1.0.57 P4 (R6-6): a credit is subtracted ONCE — a return on an invoice a reopen credited since is already out
+    // of the new invoice (T14: Rs 3,812, never Rs 3,264)
+    ...summariesOf(billing, viewSplits, returns.filter((_, i) => returnRows[i]?.on_credited !== 1)),
   };
+}
+
+/** ⚠️ 05 v1.0.54 QA5-3 (R5-3): the view's summaries, from its splits and returns (domain `summarizeView`; 0 statements). */
+export function summariesOf(billing: HubBilling, splits: readonly BillViewSplit[], returns: ReadonlyArray<{ credit_invoice_ref: string; credit_minor: number }>): { summary: BillSummary; summary_by_mode: Record<string, BillSummary> } {
+  const modes = billing.settings.payment_modes.map((m) => ({ mode_id: m.mode_id, kind: m.kind, name: m.name, payment_class: m.payment_class, is_active: m.is_active }));
+  return summarizeView({ splits, returns }, modes, billing.jurisdiction.currency_exponent);
 }
 
 function billingRule(billing: HubBilling, business_date: string) {
@@ -956,13 +1053,10 @@ export function invoiceTotals(s: SplitRow): Totals {
  * DB-13: also the cash-desk queue's pre-check (`OpenBillRow.block_reasons`), so the two never disagree. `voidIds`: the
  * bill's lines with a pending void, in bill order; `weightIds`: its lines whose weight is pending. In memory.
  */
-export function precheckBlocks(o: { voidIds: readonly string[]; weightIds: ReadonlySet<string>; result: Pick<ComputeBillResult, 'splits'> | null; unsent?: readonly UnsentLine[] }): BillBlock[] {
+export function precheckBlocks(o: { voidIds: readonly string[]; weightIds: ReadonlySet<string>; result: Pick<ComputeBillResult, 'splits'> | null }): BillBlock[] {
   const out: BillBlock[] = [];
   // 2: pending voids on the bill's orders (≤ 40 ids)
   if (o.voidIds.length > 0) out.push({ reason: 'void_pending', split_no: null, details: { reason: 'void_pending', order_item_ids: o.voidIds.slice(0, 40) } });
-  // ⚠️ 05 v1.0.48 QB-13 (R2-34) 2b: lines not yet sent to the kitchen (unsent.ts; ≤ 40), CloseSplit's refusal details
-  const unsent = (o.unsent ?? []).slice(0, 40);
-  if (unsent.length > 0) out.push({ reason: 'unsent_items', split_no: null, details: { reason: 'unsent_items', order_item_ids: unsent.map((l) => l.order_item_id), lines: unsent } });
   const splits = o.result?.splits ?? [];
   // 3: a pending weight on a line of the split
   for (const s of splits) {
@@ -985,7 +1079,6 @@ export function precheckBlocks(o: { voidIds: readonly string[]; weightIds: Reado
 function blocksOf(o: {
   head: BillHead;
   lines: readonly LineView[];
-  unsent: readonly UnsentLine[];
   pendingIds: ReadonlySet<string>;
   result: ComputeBillResult | null;
   openSplits: readonly number[];
@@ -1000,7 +1093,6 @@ function blocksOf(o: {
     voidIds: o.lines.map((l) => l.order_item_id).filter((id) => o.pendingIds.has(id)),
     weightIds: new Set(o.lines.filter((l) => l.line_total_minor === null).map((l) => l.order_item_id)),
     result,
-    unsent: o.unsent,
   });
   const splits = result?.splits ?? [];
   // 4: an open discount request on the bill
@@ -1050,7 +1142,6 @@ export function registerBillQuery(app: FastifyInstance): void {
             openDay: ctx.state.business_day?.business_date ?? null,
             permissions: ['take-payment', 'take-order'],
             now: ctx.now,
-            engine: ctx.state, // ⚠️ 05 v1.0.48 QB-13
           },
           refOf(q),
         );

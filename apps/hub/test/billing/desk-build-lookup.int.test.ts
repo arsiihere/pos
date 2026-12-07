@@ -141,7 +141,7 @@ describe('[05 v1.0.41 DB-13, #65ae] the bill-request queue: asked_at, oldest ask
       [tNever, null],
       [tNever2, null],
     ]);
-    expect(await handlerStatements(cashier, 'open-bills', {})).toBe(3);
+    expect(await handlerStatements(cashier, 'open-bills', {})).toBe(4); // ⚠️ 05 v1.0.70 QA12-3: + the give-backs
   });
 
   it('[05 #65ae, 02a BR-1] a dine-in bill row keeps the seating request as asked-at even after a later check bill', async () => {
@@ -175,7 +175,7 @@ describe('[05 v1.0.41 DB-13, #65af] the pre-check: block_reasons from the bill v
     expect(reasons(t.order_id)).toEqual(await viewReasons(t.order_id));
     expect(reasons(t.order_id)).toContain('void_pending');
     expect(reasons(plain)).toEqual([]);
-    expect(await handlerStatements(cashier, 'open-bills', {})).toBe(3);
+    expect(await handlerStatements(cashier, 'open-bills', {})).toBe(4); // ⚠️ 05 v1.0.70 QA12-3: + the give-backs
   });
 
   it('[05 #65af] deskReadiness: mode_tax_not_set until an active cash mode has a rate; fiscal_not_ready while the pos_id lacks a credential', async () => {
@@ -222,7 +222,7 @@ describe('[05 v1.0.41 DB-11, #65w] open-bills: phone_last4 and the desk search q
     }
     expect((await openBills({ q: '03004449876' })).map((r) => r.order_id)).toEqual([]);
     expect((await openBills({ q: 'zzz' }))).toEqual([]);
-    expect(await handlerStatements(cashier, 'open-bills', { q: '9876' })).toBe(3);
+    expect(await handlerStatements(cashier, 'open-bills', { q: '9876' })).toBe(4); // ⚠️ 05 v1.0.70 QA12-3
   });
 });
 
@@ -426,13 +426,13 @@ describe('[05 v1.0.41 DB-14, #65ag] GET /queries/bill-by-code', () => {
     const t = takeaway('K1');
     const s = await byCode(billCodeOf({ seating_id: 'SEAT_CODE_01JBF3Q9' }));
     expect(s.status, s.body).toBe(200);
-    expect(s.data).toEqual({ bill_ref: { seating_id: 'SEAT_CODE_01JBF3Q9' }, bill_id: null, state: 'projected', identifier: 'T5', check_bill: null }); // ⚠️ 05 v1.0.48 QB-14: + check_bill
+    expect(s.data).toEqual({ bill_ref: { seating_id: 'SEAT_CODE_01JBF3Q9' }, bill_id: null, state: 'projected', identifier: 'T5' }); // ⚠️ 05 v1.0.48 QB-14: + check_bill // ⚠️ 05 v1.0.50 S9: no check_bill on the scan read
     const code = billCodeOf({ order_id: t });
     const token = hub.deps.db.prepare('SELECT token FROM orders WHERE order_id = ?').pluck().get(t) as number;
     for (const c of [code, ` ${code.toLowerCase()}\n`, code.slice('POSB:'.length)]) {
       const k = await byCode(c);
       expect(k.status, c).toBe(200);
-      expect(k.data).toEqual({ bill_ref: { order_id: t }, bill_id: null, state: 'projected', identifier: `#${token}`, check_bill: null }); // ⚠️ 05 v1.0.48 QB-14
+      expect(k.data).toEqual({ bill_ref: { order_id: t }, bill_id: null, state: 'projected', identifier: `#${token}` }); // ⚠️ 05 v1.0.48 QB-14 // ⚠️ 05 v1.0.50 S9: no check_bill on the scan read
     }
     const bill_id = await ensure({ order_id: t });
     expect((await byCode(code)).data).toMatchObject({ bill_id, state: 'open' });

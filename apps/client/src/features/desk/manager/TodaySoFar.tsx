@@ -2,11 +2,11 @@ import { useCallback, useEffect, useState } from 'react';
 import { t } from '../../../i18n';
 import { fill } from '../../../i18n/en';
 import { Chip, Ico, Money, Num, Rs, Tm } from '../parts';
-import { DtText, dt } from '../i18n';
+import { DtText, TText, dt } from '../i18n';
 import { clockText, majorOf, minorOf } from '../format';
 import type { ManagerData, TodayView } from '../data/manager-types';
-import { Back, dayLabel, LoadFailed, MgrRoot, printToast, type Toast } from './parts';
-import { plateOf } from '../Rail';
+import { Back, dayLabel, LoadFailed, MgrRoot, printToast, type Toast, loadFailed } from './parts';
+import { idName } from '../Rail';
 
 // 05 v1.0.43 DU-22 (frame TodaySoFar, "was X report"; gen/frames_mgr.py `today`): the day so far in plain words
 // (DU-28) — four KPIs, money by how it was paid (change given on cash), discounts · free items · voids · reopens with
@@ -40,7 +40,7 @@ export function TodaySoFar(p: ReportProps) {
   const [busy, setBusy] = useState(false);
   const load = useCallback(async () => {
     const r = await data.today();
-    setFailed(!r.ok);
+    setFailed(loadFailed(r)); // ⚠️ 05 v1.0.68 QA11-8: between days is no failure
     if (r.ok) {
       setV(r.data);
       setAsOf(p.now());
@@ -91,7 +91,14 @@ export function TodaySoFar(p: ReportProps) {
             </h2>
             {v.by_mode.map((x) => (
               <div key={x.mode_name} className="dk-kv">
-                {x.kind === 'cash' ? dt('pay.cash') : x.kind === 'card' ? dt('pay.card') : x.mode_name}
+                {/* ⚠️ 05 v1.0.50 S1 / QD-4: one card method reads "Card", several their own names; a wallet is its own line */}
+                {x.kind === 'cash' ? dt('pay.cash') : x.kind === 'card' && v.by_mode.filter((y) => y.kind === 'card').length === 1 ? dt('pay.card') : x.mode_name}
+                {x.to_verify !== undefined && (
+                  <small className="dk-take__verify" data-unverified="">
+                    {' · '}
+                    <TText k="billing.desk.take_to_verify" v={{ amount: <Rs m={x.to_verify.amount_minor} />, n: <Num>{x.to_verify.count}</Num> }} />
+                  </small>
+                )}
                 {x.change_minor > 0 ? (
                   <small>
                     · {dt('today.change')} <Rs m={x.change_minor} />
@@ -134,6 +141,16 @@ export function TodaySoFar(p: ReportProps) {
                 <Money m={a} />
               </div>
             ))}
+            {/* ⚠️ 05 v1.0.50 S5: wallet money marked Not received (a shortage on its shift; the bills stay paid) */}
+            {v.not_received.count > 0 && (
+              <div className="dk-kv" data-not-received-line>
+                {t('desk.s5.wallet_not_received')}
+                <small>
+                  · <Num>{v.not_received.count}</Num>
+                </small>
+                <Money m={v.not_received.value_minor} />
+              </div>
+            )}
             <button type="button" className="tk-btn tk-btn--block" onClick={() => p.onNavigate('/trail')}>
               <Ico n="trail" />
               {dt('today.see_trail')}
@@ -148,7 +165,7 @@ export function TodaySoFar(p: ReportProps) {
             <div className="dk-u3-two">
               {v.open.rows.map((b, i) => (
                 <div key={`${b.identifier}-${i}`} className="dk-kv dk-u3-kv40">
-                  <b dir="ltr">{plateOf(b.identifier)}</b>
+                  <b dir="ltr">{idName(b.identifier)}</b>
                   <small>· {tm(b.opened_at)}</small>
                   {b.flagged && (
                     <Chip tone="danger" icon="clock">
@@ -189,6 +206,14 @@ export function TodaySoFar(p: ReportProps) {
                     </Chip>
                   )
                 )}
+                {/* ⚠️ 05 v1.0.54 R5-39: the shift's wallet not received — its own line, never in the cash difference */}
+                {(s.not_received_minor ?? 0) > 0 && (
+                  <Chip tone="danger">
+                    <span data-shift-not-received>
+                      {t('desk.s5.wallet_not_received')} <Rs m={s.not_received_minor ?? 0} />
+                    </span>
+                  </Chip>
+                )}
               </div>
             ))}
             <div className="dk-kv">
@@ -198,11 +223,37 @@ export function TodaySoFar(p: ReportProps) {
               </small>
               <Money m={v.petty.value_minor} />
             </div>
+            {/* ⚠️ 05 v1.0.57 P13 (R6-30): petty cash in, never "0 · Rs 0" while cash came in */}
+            {v.petty_in !== undefined && v.petty_in.count > 0 && (
+              <div className="dk-kv" data-petty-in>
+                {t('desk.today.petty_in')}
+                <small>
+                  · <Num>{v.petty_in.count}</Num>
+                </small>
+                <Money m={v.petty_in.value_minor} />
+              </div>
+            )}
             {/* ⚠️ 05 v1.0.48 QB-7 (R2-8): the day's approved staff advances, under petty cash */}
             {v.advances.value_minor > 0 && (
               <div className="dk-kv">
                 {t('desk.today.advances')}
                 <Money m={v.advances.value_minor} />
+              </div>
+            )}
+            {/* ⚠️ 05 v1.0.61 QA8-25: the returns given back and the cash to safe (a drop is not petty cash) */}
+            {(v.given_back?.value_minor ?? 0) > 0 && (
+              <div className="dk-kv" data-given-back>
+                {t('desk.today.given_back')}
+                <Money m={v.given_back!.value_minor} />
+              </div>
+            )}
+            {(v.cash_to_safe?.count ?? 0) > 0 && (
+              <div className="dk-kv" data-cash-to-safe>
+                {t('desk.today.cash_to_safe')}
+                <small>
+                  · <Num>{v.cash_to_safe!.count}</Num>
+                </small>
+                <Money m={v.cash_to_safe!.value_minor} />
               </div>
             )}
           </div>

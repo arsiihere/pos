@@ -1,4 +1,4 @@
-import type { RecordPettyCashResult, ReopenResult, ReturnPreview, SetSplitsPayload, SetSplitsResult, SettlePettyAdvanceResult } from '../../billing/contracts';
+import type { BillRef, RecordPettyCashResult, ReopenResult, ReturnPreview, SetSplitsPayload, SetSplitsResult, SettlePettyAdvanceResult } from '../../billing/contracts';
 import type { DeskBill, DeskData, DeskPayment, HubResult } from './types';
 
 // 05 v1.0.43 DU-4, DU-15 – DU-19 (lane U2, desk flows): what the split / discount / paid today / reopen / return /
@@ -53,6 +53,9 @@ export interface FlowPayment extends DeskPayment {
 export interface FlowReturn {
   return_id: string;
   credit_invoice_ref: string;
+  /** ⚠️ 05 v1.0.50 QD-7 (R3-7): the credit note's invoice id — PrintBillDocument's `ref_id` (§6.22 takes the id, never
+   *  the ref); absent = the hub does not give it yet (no print is sent) */
+  credit_invoice_id?: string;
   credit_minor: number;
   refunds: Array<{ mode_id: string; amount_minor: number }>;
   refunded: boolean;
@@ -109,9 +112,8 @@ export interface FlowsData {
   reopenBill(p: { bill_id: string; reason_code: string; note?: string }): Promise<HubResult<ReopenResult>>;
   /** DB-12 ReturnFromInvoice — always a `return_items` request */
   returnFromInvoice(p: ReturnFromInvoicePayload): Promise<HubResult<{ pending: { alert_id: string } }>>;
-  /** DB-12 RecordReturnRefund — the money goes out, once. ⚠️ 05 v1.0.48 QB-2: `references` = each non-cash refund
-   *  mode's reference, by mode id */
-  recordReturnRefund(p: { return_id: string; refs?: Array<{ mode_id: string; reference: string }>; references?: Record<string, string> }): Promise<HubResult<{ return_id: string; refunds: Array<{ mode_id: string; amount_minor: number }> }>>;
+  /** DB-12 RecordReturnRefund — the money goes out, once. ⚠️ 05 v1.0.50 S8: in cash from this drawer, `{ return_id }` only */
+  recordReturnRefund(p: { return_id: string }): Promise<HubResult<{ return_id: string; refunds: Array<{ mode_id: string; amount_minor: number }>; credit_invoice_id?: string }>>; // ⚠️ 05 v1.0.50 QD-7: + credit_invoice_id (additive)
   /** ⚠️ 05 v1.0.48 QB-2 (R2-Q2): the hub's figure of a return before it is asked (`GET /queries/return-preview`) */
   returnPreview?(invoice_id: string, lines: Array<{ order_item_id: string; units: number }> | 'all'): Promise<HubResult<ReturnPreview>>;
   /** §6.20 RecordPettyCash (+ DB-9 `drop`; DG-2 an advance always asks) */
@@ -126,6 +128,8 @@ export interface FlowsData {
   pettyCategories(): Array<{ category_id: string; name: string }>;
   /** billing settings `discount_reasons` */
   discountReasons(): Array<{ code: string; label: string }>;
+  /** ⚠️ 05 v1.0.57 P9 (R6-11): the hub's real new cash total (the asked discount REPLACING the bill's); absent = a fixture without it */
+  discountPreview?(ref: BillRef, d: { kind: 'amount' | 'percent'; value: number }): Promise<HubResult<{ total_minor: number }>>;
   /** G-18 "Show bill on customer screen" (no 05a row yet) */
   /** G-18: a bill on the customer screen — no 05a message yet; absent = the desk does not offer it */
   showBillOnScreen?: (bill_id: string) => void;

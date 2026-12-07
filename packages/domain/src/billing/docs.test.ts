@@ -5,8 +5,11 @@ import {
   buildCreditNoteDoc,
   buildReceiptDoc,
   buildReportDoc,
+  buildShiftReportDoc,
+  saleInvoiceRef,
   formatMinor,
   formatRateBp,
+  optionLines,
   CHECK_BILL_BAR,
   type CheckBillDocInput,
   type DocContext,
@@ -213,16 +216,30 @@ describe('check bill (B17)', () => {
     expect(all).not.toMatch(/invoice|fiscal|AC1S/i);
     expect(all).not.toContain('QR');
     expect(lineWith(doc, 'CASH')).toContain('Rs 6,624');
-    expect(lineWith(doc, 'By card')).toContain('Rs 5,996');
+    expect(lineWith(doc, 'By Card')).toContain('Rs 5,996'); // ⚠️ 05 v1.0.54 QA5-51: as named
     expect(lineWith(doc, 'PST 16% (cash)')).toContain('913.60');
-    expect(lineWith(doc, 'Rounding')).toBeUndefined();
+    // ⚠️ 03c v1.0.20 PQ8-2 (05 v1.0.61 QA8-21; supersedes SL-6's "no rounding line"): the lines add up to CASH
+    expect(lineWith(doc, 'Rounding')).toContain('+0.40');
     expect(hasDrawer(doc)).toBe(false);
     expect(has(doc, (b) => 'cut' in b)).toBe(true);
   });
 
+  // ⚠️ 05 v1.0.61 QA8-21 (R8-21, 03c v1.0.20 PQ8-2): T7's check bill printed "Service charge 276.50" and no rounding
+  // line — 5,530 + 276.50 + 929.04 = 6,735.54 against "CASH Rs 6,736". As a receipt: whole rupees, and a rounding line
+  it('[05 v1.0.61 QA8-21 R8-21] the service charge in whole rupees and the rounding line: the paper adds up to CASH', () => {
+    const doc = buildCheckBillDoc(
+      checkBill({ lines: [{ name: 'Mutton Karahi Full', units: 1, unit_price_minor: 553_000, amount_minor: 553_000 }], subtotal_minor: 553_000, service_charge_minor: 27_650, taxes: [{ label: 'PST', rate_bp: 1600, payment_class: 'cash', tax_minor: 92_904 }], rounding_minor: 46, cash_total_minor: 673_600, due_minor: 673_600, digital_total_minor: null }),
+      ctx(),
+    );
+    expect(lineWith(doc, 'Service charge')).toMatch(/277$/);
+    expect(lineWith(doc, 'Service charge')).not.toContain('276.50');
+    expect(lineWith(doc, 'Rounding')).toContain('-0.04');
+    expect(lineWith(doc, 'CASH')).toContain('Rs 6,736');
+  });
+
   it('[05 #59 doc half] the digital-rate line is left out when the digital total is the same or absent', () => {
-    expect(lineWith(buildCheckBillDoc(checkBill({ digital_total_minor: 662_400 }), ctx()), 'By card')).toBeUndefined();
-    expect(lineWith(buildCheckBillDoc(checkBill({ digital_total_minor: null }), ctx()), 'By card')).toBeUndefined();
+    expect(lineWith(buildCheckBillDoc(checkBill({ digital_total_minor: 662_400 }), ctx()), 'By Card')).toBeUndefined();
+    expect(lineWith(buildCheckBillDoc(checkBill({ digital_total_minor: null }), ctx()), 'By Card')).toBeUndefined();
   });
 
   it('[05 #59 doc half] {bill_no} in a header line never prints a number on the check bill', () => {
@@ -294,6 +311,27 @@ describe('receipt (#34, #20, #61 doc halves)', () => {
     expect(lineWith(doc, 'T7')).toContain('19 Nov 2026  1:22 PM');
     expect(lineWith(doc, 'Discount')).toBeUndefined();
     expect(lineWith(doc, 'Change')).toBeUndefined();
+  });
+
+  // ⚠️ 05 v1.0.61 QA8-22 (R8-22): T9's re-close receipt printed "Cash given 816" though no new cash was taken
+  it('[05 v1.0.61 QA8-22 R8-22] a re-close receipt: the carried payments are one "Already paid" line; Cash given / change only for this close', () => {
+    const carried = { mode_name: 'Cash', payment_class: 'cash', direction: 'in', amount_minor: 81_600, tendered_minor: 100_000, carried: true } as const;
+    const carriedCard = { ...card, amount_minor: 20_000, carried: true } as const;
+    const carriedRefund = { mode_name: 'Cash', payment_class: 'cash', direction: 'out', amount_minor: 5_000, carried: true } as const;
+    const only = buildReceiptDoc(receiptInput({ payments: [carried, carriedCard, carriedRefund], change_minor: 0 }), ctx());
+    expect(lineWith(only, 'Already paid'), 'net of a refund given before the reopen').toContain('966');
+    expect(lineWith(only, 'refund')).toBeUndefined();
+    expect(lineWith(only, 'Cash given')).toBeUndefined();
+    expect(lineWith(only, 'Change')).toBeUndefined();
+    expect(texts(only).filter((t) => t.startsWith('Card'))).toEqual([]);
+    expect(hasDrawer(only), 'no cash moved at this close').toBe(false);
+    const more = buildReceiptDoc(receiptInput({ payments: [carried, { mode_name: 'Cash', payment_class: 'cash', direction: 'in', amount_minor: 30_000, tendered_minor: 50_000 }], change_minor: 20_000 }), ctx());
+    expect(lineWith(more, 'Already paid')).toContain('816');
+    expect(texts(more).filter((t) => t.startsWith('Cash given'))).toHaveLength(1);
+    expect(lineWith(more, 'Cash given')).toContain('500');
+    expect(lineWith(more, 'Change')).toContain('200');
+    expect(hasDrawer(more)).toBe(true);
+    expect(texts(more).findIndex((t) => t.startsWith('Already paid'))).toBeLessThan(texts(more).findIndex((t) => t.startsWith('Cash given')));
   });
 
   it('[05 #20 receipt half] the rounding line is outside every tax row and no tax row changes with it (§25)', () => {
@@ -552,21 +590,41 @@ describe('X / Z report', () => {
   }
   const names = { s1: 'Bilal', s2: 'Usman', s3: 'Ali', s9: 'Arslan' };
 
+  it('[05 v1.0.70 QA12-10] SALES reads Gross → Discounts → Net sales (items) → Service charge → Tax → Rounding → Total; the figures unchanged', () => {
+    const r = buildReportDoc(report({ sales: { ...report().sales, service_charge_minor: 44_100, total_minor: 1_357_200 } }), names, ctx(48));
+    const at = (label: string) => texts(r).findIndex((l) => l.startsWith(label));
+    const order = ['Gross', 'Discounts', 'Net sales (items)', 'Service charge', 'PST', 'Rounding', 'Total'].map(at);
+    expect(order.every((i) => i >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(lineWith(r, 'Net sales (items)')).toMatch(/ 11,320$/);
+    expect(lineWith(r, 'Service charge')).toMatch(/ 441$/);
+    expect(texts(r).some((l) => /^Net\s+\d/.test(l))).toBe(false);
+  });
+  it('[05 v1.0.67 SM-11 (system map B10.6)] "Invoices (each split part)" and "Bills (split bill = 1)" — numbers unchanged, fit 32 cols', () => {
+    for (const cols of [32, 48] as const) {
+      const r = buildReportDoc(report(), names, ctx(cols));
+      expect(lineWith(r, 'Invoices (each split part)')).toMatch(/ 2$/);
+      expect(lineWith(r, 'Bills (split bill = 1)')).toMatch(/ \d+$/);
+    }
+  });
+
   it('[05 §6.26 doc half] Z: title, date, currency, sales, tax by code / profile / class with rate, rounding on its own line', () => {
     const doc = buildReportDoc(report(), names, ctx());
-    expect(texts(doc)).toContain('Z REPORT #41');
+    expect(texts(doc)).toContain('DAY REPORT DR-0041'); // ⚠️ 05 v1.0.50 R3-Q5 (F45): was 'Z REPORT #41'; ⚠️ v1.0.54 R5-53: the DR number
+    expect(texts(doc).join('\n')).not.toMatch(/\bZ\b/);
     expect(joined(doc)).toContain('2026-11-19');
     expect(joined(doc)).toContain('PKR');
     expect(lineWith(doc, 'Invoices')).toContain('2');
-    expect(lineWith(doc, 'Gross')).toContain('11,420.00');
-    expect(lineWith(doc, 'PST 16% cash')).toContain('1,811.20');
-    expect(lineWith(doc, 'Rounding')).toContain('-0.20');
-    expect(lineWith(doc, 'Net (sales - credits)')).toContain('6,507.00');
-    expect(lineWith(doc, 'regular_customer')).toContain('100.00');
+    expect(lineWith(doc, 'Gross')).toMatch(/ 11,420$/); // ⚠️ 05 v1.0.54 R5-17: whole rupees
+    expect(lineWith(doc, 'PST 16% cash')).toMatch(/ 1,811$/);
+    expect(joined(doc)).not.toContain('tp1'); // ⚠️ 05 v1.0.54 R5-53: no profile id
+    expect(lineWith(doc, 'Rounding')).toMatch(/ 0$/);
+    expect(lineWith(doc, 'Net (sales - credits)')).toMatch(/ 6,507$/);
+    expect(lineWith(doc, 'Regular customer')).toMatch(/ 100$/); // ⚠️ 05 v1.0.54 R5-53: a label, never the key
   });
 
   it('[05 v1.0.41 DB-9, #65u] the "Cash to safe" line when the report has it; an older Z without it prints none', () => {
-    expect(lineWith(buildReportDoc(report({ cash_to_safe: { count: 2, amount_minor: 7_500_000 } }), names, ctx()), 'Cash to safe (2)')).toContain('75,000.00');
+    expect(lineWith(buildReportDoc(report({ cash_to_safe: { count: 2, amount_minor: 7_500_000 } }), names, ctx()), 'Cash to safe (2)')).toMatch(/ 75,000$/);
     expect(joined(buildReportDoc(report(), names, ctx()))).not.toContain('Cash to safe');
   });
 
@@ -581,12 +639,12 @@ describe('X / Z report', () => {
     const doc = buildReportDoc(report(), names, ctx());
     const all = joined(doc);
     expect(all).toContain('Bilal');
-    expect(lineWith(doc, 'Expected')).toContain('11,507.00');
-    expect(lineWith(doc, 'Variance')).toContain('-7.00');
+    expect(lineWith(doc, 'Expected cash')).toMatch(/ 11,507$/);
+    expect(lineWith(doc, '  Difference')).toMatch(/ -7$/); // ⚠️ 05 v1.0.54 R5-49: "Difference", never "Variance"
     expect(all).toContain('pending sign-off');
     expect(all).toContain('count skipped');
-    expect(lineWith(doc, 'Change')).toContain('869.00');
-    expect(lineWith(doc, 'Carried forward')).toContain('300.00');
+    expect(lineWith(doc, 'Change')).toMatch(/ 869$/);
+    expect(lineWith(doc, 'Carried forward')).toMatch(/ 300$/);
     expect(all).toContain('carried in');
   });
 
@@ -596,14 +654,14 @@ describe('X / Z report', () => {
       names,
       ctx(),
     );
-    expect(texts(doc)).toContain('X REPORT (DAY NOT CLOSED)');
+    expect(texts(doc)).toContain('TODAY SO FAR (DAY NOT CLOSED)'); // ⚠️ 05 v1.0.50 R3-Q5: was 'X REPORT (DAY NOT CLOSED)'
     const usman = texts(doc).indexOf('Usman - count skipped');
     expect(usman).toBeGreaterThan(-1);
     const nextShift = texts(doc).slice(usman + 1);
     expect(nextShift.find((t) => t.trim().startsWith('Expected'))).toContain('hidden');
-    expect(nextShift.find((t) => t.trim().startsWith('Variance'))).not.toContain('-7');
+    expect(nextShift.find((t) => t.trim().startsWith('Difference'))).not.toContain('-7');
     // the counted shift still shows its expected cash on the X
-    expect(lineWith(doc, 'Expected')).toContain('11,507.00');
+    expect(lineWith(doc, 'Expected')).toMatch(/ 11,507$/);
     expect(lineWith(doc, 'T4')).toContain('OPEN TOO LONG');
     // the Z never hides it
     const z = buildReportDoc(report(), names, ctx());
@@ -628,8 +686,238 @@ describe('X / Z report', () => {
     const doc = buildReportDoc(report(), names, ctx());
     expect(lineWith(doc, 'Pending')).toContain('1');
     expect(lineWith(doc, 'Acked')).toContain('3');
-    expect(lineWith(doc, 'wastage')).toContain('191.00');
-    expect(lineWith(doc, 'no disposition')).toContain('50.00');
+    expect(lineWith(doc, 'wastage')).toMatch(/ 191$/);
+    expect(lineWith(doc, 'no disposition')).toMatch(/ 50$/);
+  });
+});
+
+describe('[05 v1.0.54 QA5] the day report slip: its number, cash-only expected, spec words, labels, whole rupees', () => {
+  const day = (over: Partial<ReportDocInput> = {}): ReportDocInput => ({
+    kind: 'z',
+    z_no: 1,
+    business_date: '2026-12-01',
+    issued_at: ISSUED_AT,
+    currency_code: 'PKR',
+    sales: {
+      invoice_count: 33,
+      gross_minor: 7_000_000,
+      discounts: { count: 1, value_minor: 10_000, by_reason: [{ reason_code: 'regular_customer', count: 1, value_minor: 10_000 }], entries: [] },
+      service_charge_minor: 0,
+      net_minor: 6_990_000,
+      taxes: [{ tax_code: 'PST', label: 'Sales tax', tax_profile_id: '01M8RZAE8S0FJ3K8NMR967NBHR', payment_class: 'cash', rate_bp: 1600, tax_minor: 1_118_448 }],
+      rounding_minor: 148,
+      total_minor: 7_505_800,
+    },
+    credits: { count: 1, value_minor: 54_800, by_reason: [{ reason_code: 'cold', count: 1, value_minor: 54_800 }] },
+    net_after_credits_minor: 7_505_800,
+    payments_by_mode: [{ mode_name: 'Cash', in_minor: 4_548_500, out_minor: 54_800, change_minor: 20_800 }],
+    comps: { value_minor: 0, voided_minor: 0, removals: { count: 0, value_minor: 0 } },
+    voids: [{ disposition: 'wastage', count: 1, value_minor: 190_000 }],
+    reopens: { count: 0, value_minor: 0, entries: [] },
+    petty_cash: [],
+    open_advances: [],
+    shifts: [{ staff_id: 'sana', float_minor: 500_000, expected_minor: 1_273_800, counted_minor: 1_280_000, variance_minor: 6_200, not_received_minor: 303_100, skipped: false, signoff_state: null }],
+    variance_signoffs: [{ shift_date: '2026-12-01', staff_id: 'ali', amount_minor: -70_000, outcome: 'approved', approver_staff_id: 'imran', at: ISSUED_AT }],
+    pending_signoffs: [],
+    takings_by_taker: [],
+    full_refunds: { count: 0, value_minor: 0 },
+    fiscal: { pending: 0, acked: 0, rejected: 0, not_required: 33 },
+    bills: { count: 31, average_minor: 242_123 },
+    open_bills: [],
+    carried_over: [],
+    brought_forward: [],
+    carried_forward: [],
+    not_received: { count: 2, amount_minor: 303_100 },
+    ...over,
+  });
+  const names = { sana: 'Sana', ali: 'Ali', imran: 'Imran' };
+
+  it('[R5-53] the title carries the number "DR-0001"', () => {
+    expect(texts(buildReportDoc(day(), names, ctx()))).toContain('DAY REPORT DR-0001');
+  });
+
+  it('[05 v1.0.56 L2 R5-51] the day report\'s methods print "Card - HBL" (payments by mode, brought / carried forward)', () => {
+    const all = joined(buildReportDoc(day({
+      payments_by_mode: [{ mode_name: 'Card · HBL', in_minor: 449_300, out_minor: 0, change_minor: 0 }],
+      brought_forward: [{ mode_name: 'Card · Meezan', staff_id: 'sana', amount_minor: 100 }],
+      carried_forward: [{ mode_name: 'Card · Meezan', staff_id: 'ali', amount_minor: 100 }],
+    }), names, ctx()));
+    expect(all).toMatch(/^Card - HBL$/m);
+    expect(all).toContain('Brought forward Card - Meezan Sana');
+    expect(all).toContain('Carried forward Card - Meezan Ali');
+    expect(all).not.toContain('·');
+  });
+
+  it('[R5-39 BLOCKER] Sana: Expected 12,738 (cash only), Counted 12,800, Difference +62, Wallet not received 3,031 its own line', () => {
+    const doc = buildReportDoc(day(), names, ctx());
+    expect(lineWith(doc, 'Expected cash')).toMatch(/12,738$/);
+    expect(lineWith(doc, 'Counted')).toMatch(/12,800$/);
+    expect(lineWith(doc, '  Difference')).toMatch(/\+62$/);
+    expect(lineWith(doc, '  Wallet not received')).toMatch(/-3,031$/);
+    expect(joined(doc)).not.toContain('15,769');
+    expect(joined(doc)).not.toContain('2,969');
+  });
+
+  it('[05 v1.0.62 QA9-20 (R9-20)] two shifts of one person are told apart by their times: "Ali 9:00 AM-1:30 PM"; an open shift "-open"', () => {
+    const at = (h: number, m: number) => Date.UTC(2026, 10, 19, h - 5, m); // PKT
+    const sh = { float_minor: 0, expected_minor: 0, counted_minor: 0, variance_minor: 0, skipped: false, signoff_state: null };
+    const doc = buildReportDoc(day({ shifts: [
+      { staff_id: 'ali', ...sh, opened_at: at(9, 0), closed_at: at(13, 30) },
+      { staff_id: 'ali', ...sh, opened_at: at(14, 5), closed_at: null },
+      { staff_id: 'sana', ...sh },
+    ] }), names, ctx());
+    const t = texts(doc);
+    expect(t).toContain('Ali 9:00 AM-1:30 PM');
+    expect(t).toContain('Ali 2:05 PM-open');
+    expect(t, 'a Z issued before v1.0.62 has no times: the name alone (R29)').toContain('Sana');
+  });
+
+  it('[05 v1.0.62 QA9-3 (R9-3)] a sign-off line says Extra / Short and the counter\'s reason; a pending one too', () => {
+    const doc = buildReportDoc(day({
+      variance_signoffs: [{ shift_date: '2026-12-01', staff_id: 'sana', amount_minor: 6_200, outcome: 'approved', approver_staff_id: 'imran', at: ISSUED_AT, reason_code: 'unknown' }],
+      pending_signoffs: [{ shift_date: '2026-12-01', staff_id: 'ali', amount_minor: -1_000, reason_code: 'change' }],
+    }), names, ctx());
+    const t = texts(doc);
+    expect(lineWith(doc, '2026-12-01 Sana Extra')).toMatch(/\+62$/);
+    expect(t).toContain("  Don't know - approved Imran 19 Nov 2026 1:22 PM");
+    expect(lineWith(doc, '2026-12-01 Ali Short')).toMatch(/-10$/);
+    expect(t).toContain('  Wrong change given');
+    // a Z issued before v1.0.62: no reason, the line as before (Extra / Short from the sign)
+    expect(texts(buildReportDoc(day(), names, ctx()))).toContain('  approved Imran 19 Nov 2026 1:22 PM');
+  });
+
+  it('[R5-49] the spec words: Opening cash, Difference, DIFFERENCE SIGN-OFFS — never Float / Variance', () => {
+    const all = joined(buildReportDoc(day(), names, ctx()));
+    expect(all).toContain('Opening cash');
+    expect(all).toContain('DIFFERENCE SIGN-OFFS');
+    expect(all).not.toMatch(/float|variance|machine|tender/i);
+  });
+
+  it('[R5-53] no raw IDs or keys: "Sales tax 16% cash", "Regular customer", "Cold"', () => {
+    const doc = buildReportDoc(day(), names, ctx());
+    const all = joined(doc);
+    expect(all).not.toContain('01M8RZAE8S0FJ3K8NMR967NBHR');
+    expect(all).not.toMatch(/regular_customer|\bcold\b|_/);
+    expect(lineWith(doc, 'Sales tax 16% cash')).toBeDefined();
+    expect(lineWith(doc, 'Regular customer')).toBeDefined();
+    expect(lineWith(doc, 'Cold')).toBeDefined();
+  });
+
+  it('[R5-49 GLOBAL GUARD] no banned word on any slip: receipt, credit note, day report, today so far', () => {
+    const BANNED = /\b(tender(ed)?|variances?|floats?|machines?)\b|(^|\s)[XZ](\s|$)|\b[XZ][- ]?reports?\b/i;
+    const credit = { ...sale(), series: 'credit' as const, invoice_id: 'cr1', invoice_ref: 'AC1C000007', ref_invoice_id: 'inv1', ref_invoice_ref: 'AC1S000123' };
+    const docs = [
+      buildReportDoc(day(), names, ctx()),
+      buildReportDoc(day({ kind: 'x', z_no: null }), names, ctx()),
+      buildReceiptDoc(receiptInput(), ctx()),
+      buildCreditNoteDoc({ invoice: credit, buyer_id: null, fiscal: NOT_REQUIRED, duplicate: null, cashier_name: null }, ctx()),
+    ];
+    for (const doc of docs) for (const line of texts(doc)) expect(BANNED.test(line), line).toBe(false);
+  });
+
+  it('[R5-18 GLOBAL GUARD] no token written "#7" on a customer slip or the day report (DUPLICATE #n is the reprint counter)', () => {
+    const credit = { ...sale(), series: 'credit' as const, invoice_id: 'cr1', invoice_ref: 'QAC000001', ref_invoice_id: 'inv1', ref_invoice_ref: 'QAS000014' };
+    const docs = [
+      buildReportDoc(day({ kind: 'x', z_no: null, open_bills: [{ identifier: '#7', open_minutes: 5, flagged: false }], carried_over: [{ label: '#12', carried_in: true }] }), names, ctx()),
+      buildReceiptDoc(receiptInput({ type_label: 'TOKEN 57' }), ctx()),
+      buildCreditNoteDoc({ invoice: credit, buyer_id: null, fiscal: NOT_REQUIRED, duplicate: null, cashier_name: null }, ctx()),
+    ];
+    for (const doc of docs) for (const line of texts(doc)) expect(line.replace(/DUPLICATE #\d+/, ''), line).not.toMatch(/#\d/);
+    expect(joined(docs[0]!)).toContain('Token 7 open');
+  });
+
+  it('[05 v1.0.68 QA11-6 R11-6, QA11 NIT] the day report: Brought / Carried forward name the carried bills (count + money); the carried list reads "Token 10" / "Parking · LEB 118"', () => {
+    const doc = buildReportDoc(
+      day({
+        brought_bills: { count: 9, amount_minor: 2_679_800 },
+        carried_bills: { count: 1, amount_minor: 120_000 },
+        carried_over: [{ label: '#10', carried_in: false }, { label: 'PARKING LEB 118 SEDAN', carried_in: false }],
+      }),
+      names,
+      ctx(),
+    );
+    expect(lineWith(doc, 'Brought forward (9 bills)')).toMatch(/26,798$/);
+    expect(lineWith(doc, 'Carried forward (1 bill)')).toMatch(/1,200$/);
+    expect(joined(doc)).toContain('Token 10 carried over');
+    expect(joined(doc)).toContain('Parking · LEB 118 carried over');
+    expect(joined(doc)).not.toContain('PARKING LEB');
+  });
+
+  it('[R5-17] whole rupees on the day report: no ".00", rounding Rs 1.48 prints 1', () => {
+    const doc = buildReportDoc(day(), names, ctx());
+    expect(joined(doc)).not.toMatch(/\d\.\d\d\b/);
+    expect(lineWith(doc, 'Rounding')).toMatch(/ 1$/);
+    expect(lineWith(doc, 'Gross')).toMatch(/70,000$/);
+  });
+});
+
+describe('[05 v1.0.54 QA5-56 R5-56] the credit note says how the money went back; a reprinted receipt names its credit notes', () => {
+  it('the credit note: "Given back in cash" (S8: always cash from the drawer)', () => {
+    const credit = { ...sale(), series: 'credit' as const, invoice_id: 'cr1', invoice_ref: 'QAC000001', ref_invoice_id: 'inv1', ref_invoice_ref: 'QAS000014' };
+    const doc = buildCreditNoteDoc({ invoice: credit, buyer_id: null, fiscal: NOT_REQUIRED, duplicate: null, cashier_name: null }, ctx());
+    expect(lineWith(doc, 'Given back in cash')).toBeDefined();
+  });
+  it('a receipt reprinted after a return: "Credit note QAC000001  -548" under the total', () => {
+    const doc = buildReceiptDoc(receiptInput({ credits: [{ ref: 'QAC000001', amount_minor: 54_800 }] }), ctx());
+    expect(lineWith(doc, 'Credit note QAC000001')).toMatch(/-548$/);
+    expect(joined(buildReceiptDoc(receiptInput(), ctx()))).not.toContain('Credit note');
+  });
+});
+
+describe('[05 v1.0.54 QA5-51 R5-51] the check bill lists each method by its real name and tax', () => {
+  it('"By Card · HBL / Card · Meezan (tax 5%)", "By Easypaisa (tax 8%)" — never "By card hbl" for every card', () => {
+    const doc = buildCheckBillDoc(
+      {
+        identifier: 'T9', printed_at: ISSUED_AT, lines: [{ name: 'Naan', units: 1, unit_price_minor: 10_000, amount_minor: 10_000 }], subtotal_minor: 10_000, discount_minor: 0, service_charge_minor: 0, taxes: [], rounding_minor: 0,
+        cash_total_minor: 11_600, paid_minor: 0, due_minor: 11_600, digital_total_minor: 10_500, prices_include_tax: false, service_charge_taxes: [],
+        totals_by_mode: [{ name: 'Cash', rate_bp: null, total_minor: 11_600 }, { name: 'Card · HBL / Card · Meezan', rate_bp: 500, total_minor: 10_500 }, { name: 'Easypaisa', rate_bp: 800, total_minor: 10_800 }],
+      },
+      ctx(),
+    );
+    // ⚠️ 05 v1.0.56 L2 (R5-51): on paper "·" in a method name prints "-" (never the space of 03c §3.6's table)
+    expect(lineWith(doc, 'By Card - HBL / Card - Meezan (tax 5%)')).toContain('Rs 105');
+    expect(lineWith(doc, 'By Easypaisa (tax 8%)')).toContain('Rs 108');
+    expect(joined(doc)).not.toMatch(/By card hbl/);
+  });
+});
+
+describe('[05 v1.0.56 L2 R5-51] "·" in a method name prints "-" on every slip ("Card - HBL"); screens keep "·"', () => {
+  const hbl = { mode_name: 'Card · HBL', payment_class: 'digital', direction: 'in', amount_minor: 36_900, reference: '48K291', mode_kind: 'card' } as const;
+  it('the receipt: "Card - HBL  369", never "Card   HBL"', () => {
+    const doc = buildReceiptDoc(receiptInput({ payments: [hbl] }), ctx());
+    expect(lineWith(doc, 'Card - HBL')).toMatch(/^Card - HBL +369$/);
+    expect(joined(doc)).not.toMatch(/Card {2,}HBL|Card · HBL/);
+  });
+  it('a refund out on a card method: "Card - Meezan refund"', () => {
+    const out = { ...hbl, mode_name: 'Card · Meezan', direction: 'out', amount_minor: 10_000 } as const;
+    expect(lineWith(buildReceiptDoc(receiptInput({ payments: [hbl, out] }), ctx()), 'Card - Meezan refund')).toBeDefined();
+  });
+  it('the check bill\'s first (2×2) method too', () => {
+    const doc = buildCheckBillDoc(
+      {
+        identifier: 'T9', printed_at: ISSUED_AT, lines: [{ name: 'Naan', units: 1, unit_price_minor: 10_000, amount_minor: 10_000 }], subtotal_minor: 10_000, discount_minor: 0, service_charge_minor: 0, taxes: [], rounding_minor: 0,
+        cash_total_minor: 10_500, paid_minor: 0, due_minor: 10_500, digital_total_minor: 10_500, prices_include_tax: false, service_charge_taxes: [],
+        totals_by_mode: [{ name: 'Card · HBL', rate_bp: null, total_minor: 10_500 }],
+      },
+      ctx(),
+    );
+    expect(lineWith(doc, 'CARD - HBL')).toContain('Rs 105');
+  });
+});
+
+describe('[05 v1.0.54 QA5-52 R5-52] a split-by-person receipt shows the person\'s real quantities', () => {
+  it('QAS000015: "1 Halwa Puri 225" was a half share → "1/2 Halwa Puri 225"; "2 Chai 110" (2 × 110 on the bill, half each) → "1 Chai 110"', () => {
+    const inv = sale({
+      lines: [
+        { order_item_id: 'HP', item_id: 'HP', name: 'Halwa Puri', units: 1, unit_price_minor: 45_000, base_minor: 22_500, discount_minor: 0, tax_profile_id: null, fiscal_category: null, taxes: [] },
+        { order_item_id: 'CH', item_id: 'CH', name: 'Chai', units: 2, unit_price_minor: 11_000, base_minor: 11_000, discount_minor: 0, tax_profile_id: null, fiscal_category: null, taxes: [] },
+        { order_item_id: 'NA', item_id: 'NA', name: 'Naan', units: 3, unit_price_minor: 6_000, base_minor: 18_000, discount_minor: 0, tax_profile_id: null, fiscal_category: null, taxes: [] },
+      ],
+    } as never);
+    const doc = buildReceiptDoc(receiptInput({ invoice: inv }), ctx());
+    expect(lineWith(doc, 'Halwa Puri')).toMatch(/^1\/2 Halwa Puri +225$/);
+    expect(lineWith(doc, 'Chai')).toMatch(/^ 1 Chai +110$/);
+    expect(lineWith(doc, 'Naan')).toMatch(/^ 3 Naan +180$/);
   });
 });
 
@@ -979,7 +1267,8 @@ describe('[05 4b] inclusive prices: the memo tax block (G-24)', () => {
       amount(above.find((l) => l.startsWith('Service charge '))!) +
       above.filter((l) => l.includes('on service charge')).reduce((a, l) => a + amount(l), 0) +
       above.filter((l) => l.startsWith('Rounding')).reduce((a, l) => a + amount(l), 0);
-    expect(sum + t.rounding_minor, 'the check bill prints no rounding line (SL-6)').toBe(amount(out[tot]!));
+    // ⚠️ 03c v1.0.20 PQ8-2 (05 v1.0.61 QA8-21; supersedes SL-6): the rounding line prints, so the paper adds up alone
+    expect(sum, 'the check bill\'s lines add up to CASH').toBe(amount(out[tot]!));
     expect(out.findIndex((l) => l.startsWith('incl.'))).toBeGreaterThan(tot);
   });
 });
@@ -1017,7 +1306,7 @@ describe('[05 4b] check bill digital line from totals_default_digital (G-25, P0.
       ctx(),
     );
     expect(texts(doc)).toContain(row('CASH', 'Rs 6,624', 24 as 48)); // 2×2: 24 characters on 80 mm
-    expect(texts(doc)).toContain(row('By card', 'Rs 5,996'));
+    expect(texts(doc)).toContain(row('By Card', 'Rs 5,996'));
   });
 });
 
@@ -1044,5 +1333,192 @@ describe('[05 v1.0.48 QB-15, R2-11] the receipt prints the PRA block only when P
     const plain = buildReceiptDoc(receiptInput(), ctx());
     expect(joined(plain)).not.toMatch(/PRA/);
     expect(plain.blocks.some((b) => 'qr' in b)).toBe(false);
+  });
+});
+
+describe('[05 v1.0.57 P5 R6-18] a reopen is not a give-back', () => {
+  it('the reopen\'s credit note says "Bill reopened"; a return\'s says "Given back in cash"', () => {
+    const credit = { ...sale({ fiscal: snapshot({ adapter_key: 'none', required: false }) }), series: 'credit' as const, invoice_id: 'cr1', invoice_ref: 'QAC000002', ref_invoice_id: 'inv1', ref_invoice_ref: 'QAS000022' };
+    const reopen = joined(buildCreditNoteDoc({ invoice: credit, buyer_id: null, fiscal: NOT_REQUIRED, duplicate: null, cashier_name: null, cause: 'reopen' }, ctx()));
+    expect(reopen).toContain('Bill reopened');
+    expect(reopen).not.toContain('Given back in cash');
+    const ret = joined(buildCreditNoteDoc({ invoice: credit, buyer_id: null, fiscal: NOT_REQUIRED, duplicate: null, cashier_name: null, cause: 'return' }, ctx()));
+    expect(ret).toContain('Given back in cash');
+    expect(ret).not.toContain('Bill reopened');
+  });
+});
+
+describe('[05 v1.0.57 P14 R6-31] receipts: paise only on the tax and rounding lines', () => {
+  it('a service charge of 86.50 prints 87 and a discount of 500.06 prints −500; the rounding line takes the difference', () => {
+    const invoice = sale({ discount_minor: 50_006, service_charge: { amount_minor: 8_650, tax_profile_id: null, taxes: [] }, rounding_minor: -40 });
+    const doc = buildReceiptDoc(receiptInput({ invoice }), ctx());
+    expect(lineWith(doc, 'Service charge')).toMatch(/ 87$/);
+    expect(lineWith(doc, 'Discount')).toMatch(/ -500$/);
+    // the receipt still adds up: −0.40 − (87.00 − 86.50) − (500.06 − 500.00) = −0.96
+    expect(lineWith(doc, 'Rounding')).toMatch(/-0\.96$/);
+  });
+});
+
+describe('[05 v1.0.67 SM-10 (system map B10.5)] a wallet receipt names its own method on the tax row', () => {
+  const wallet = { mode_name: 'Easypaisa', payment_class: 'digital' as const, direction: 'in' as const, amount_minor: 599_600, mode_kind: 'static_qr' };
+  it('Easypaisa paid the digital part → "PST 5% (Easypaisa)", never "(card)"; the amount is unchanged', () => {
+    const doc = buildReceiptDoc(receiptInput({ payments: [wallet] }), ctx());
+    expect(lineWith(doc, 'PST 5% (Easypaisa)')).toContain('285.50');
+    expect(texts(doc).some((x) => x.includes('(card)'))).toBe(false);
+  });
+  it('a card (or a payment with no kind) keeps "(card)"; card + wallet at one rate → "(card/Easypaisa)"', () => {
+    expect(lineWith(buildReceiptDoc(receiptInput(), ctx()), 'PST 5% (card)')).toContain('285.50');
+    const card = { mode_name: 'Card · HBL', payment_class: 'digital' as const, direction: 'in' as const, amount_minor: 300_000, mode_kind: 'card' };
+    const both = buildReceiptDoc(receiptInput({ payments: [card, { ...wallet, amount_minor: 299_600 }] }), ctx());
+    expect(lineWith(both, 'PST 5% (card/Easypaisa)')).toContain('285.50');
+  });
+});
+
+describe('[05 v1.0.67 SM-9 (system map B10.4)] saleInvoiceRef — the bill number as the hub writes it', () => {
+  it('prefix + S + six digits: "QB" → QBS000001; no prefix → S000001', () => {
+    expect(saleInvoiceRef('QB', 1)).toBe('QBS000001');
+    expect(saleInvoiceRef('', 42)).toBe('S000042');
+  });
+});
+
+describe('[05 v1.0.67 SM-4 (system map B7.2)] buildShiftReportDoc — the shift report slip at shift close', () => {
+  it('names the person and the times; opening cash, cash taken, each other method, petty, cash to safe, expected, counted, difference — whole rupees', () => {
+    const at = Date.UTC(2026, 11, 5, 8, 0); // 1:00 PM PKT
+    const doc = buildShiftReportDoc(
+      {
+        staff_name: 'Nadia',
+        drawer_name: 'Counter 3',
+        opened_at: at,
+        closed_at: at + 6 * 3_600_000,
+        float_minor: 500_000,
+        cash_taken_minor: 278_400,
+        methods: [{ name: 'Card · HBL', net_minor: 120_000 }],
+        petty_in_minor: 0,
+        petty_out_minor: 50_000,
+        cash_to_safe_minor: 0,
+        expected_minor: 728_400,
+        counted_minor: 728_400,
+        variance_minor: 0,
+        not_received_minor: 0,
+      },
+      { width_cols: 48, currency_exponent: 2, utc_offset_ms: 5 * 3_600_000 },
+    );
+    const text = renderText(doc, 48);
+    expect(text).toContain('SHIFT REPORT');
+    expect(text).toMatch(/Nadia 1:00 PM-7:00 PM/);
+    expect(text).toContain('Counter 3');
+    expect(text).toMatch(/Opening cash\s+5,000\n/);
+    expect(text).toMatch(/Cash taken\s+2,784\n/);
+    expect(text).toMatch(/Card - HBL\s+1,200\n/);
+    expect(text).toMatch(/Petty cash out\s+-500\n/);
+    expect(text).toMatch(/Expected cash\s+7,284\n/);
+    expect(text).toMatch(/Counted\s+7,284\n/);
+    expect(text).toMatch(/Difference\s+0$/m);
+    expect(text).not.toMatch(/Cash to safe|Petty cash in|Wallet not received/);
+  });
+});
+
+// ⚠️ 05 v1.0.70 QA12-11 (lead 2026-12-07): cash in and cash back on their own lines — labels only, the net unchanged
+describe('[05 v1.0.70 QA12-11] the shift report: "Cash taken 4,506 · Cash back (returns) -198 · Net cash 4,308"', () => {
+  const at = Date.UTC(2026, 11, 7, 6, 0);
+  const input = { staff_name: 'Sana', drawer_name: 'Counter 1', opened_at: at, closed_at: at + 3_600_000, float_minor: 500_000, cash_taken_minor: 430_800, methods: [], petty_in_minor: 0, petty_out_minor: 0, cash_to_safe_minor: 0, expected_minor: 930_800, counted_minor: 930_800, variance_minor: 0, not_received_minor: 0 };
+  const c = { width_cols: 48 as const, currency_exponent: 2, utc_offset_ms: 5 * 3_600_000 };
+  it('a shift that gave cash back: three lines, the net = the old "Cash taken" figure', () => {
+    const text = renderText(buildShiftReportDoc({ ...input, cash_back_minor: 19_800 }, c), 48);
+    expect(text).toMatch(/Cash taken\s+4,506\nCash back \(returns\)\s+-198\nNet cash\s+4,308\n/);
+    expect(text).toMatch(/Expected cash\s+9,308\n/);
+  });
+  it('no cash back: the one "Cash taken" line, as before', () => {
+    const text = renderText(buildShiftReportDoc({ ...input, cash_back_minor: 0 }, c), 48);
+    expect(text).toMatch(/Cash taken\s+4,308\n/);
+    expect(text).not.toMatch(/Cash back|Net cash/);
+  });
+});
+
+// ⚠️ 05 v1.0.69 DQ2-1 (lead 2026-12-06, dine-in QA2 D2-18 / D1-7): every plain option under its line, by NAME only
+describe('[05 v1.0.69 DQ2-1] options under their line, name only, on every bill paper', () => {
+  const BUTTER = [{ name: 'Add butter', quantity: 1 }];
+  const HOT = [{ name: 'Hot', quantity: 1 }];
+  const rowsAfter = (doc: Doc, needle: string): string[] => {
+    const t = texts(doc);
+    const i = t.findIndex((x) => x.includes(needle));
+    return i < 0 ? [] : t.slice(i + 1, i + 3);
+  };
+
+  it('optionLines: "+ name", "+ 2 x name" for more than one per unit; none → []', () => {
+    expect(optionLines(BUTTER)).toEqual(['+ Add butter']);
+    expect(optionLines([{ name: 'Extra chutney', quantity: 2 }, ...HOT])).toEqual(['+ 2 x Extra chutney', '+ Hot']);
+    expect(optionLines(undefined)).toEqual([]);
+    expect(optionLines([])).toEqual([]);
+  });
+
+  it('check bill: "+ Add butter" (priced) and "+ Hot" (free) indented under their lines, no amount; totals unchanged', () => {
+    const input: CheckBillDocInput = {
+      identifier: 'T7',
+      printed_at: ISSUED_AT,
+      lines: [
+        { name: 'Chicken Karahi Full', units: 1, unit_price_minor: 270_000, amount_minor: 270_000, options: HOT },
+        { name: 'Naan', units: 4, unit_price_minor: 6_000, amount_minor: 24_000, options: BUTTER },
+      ],
+      subtotal_minor: 294_000,
+      discount_minor: 0,
+      service_charge_minor: 0,
+      taxes: [{ label: 'Sales tax', rate_bp: 1600, payment_class: 'cash', tax_minor: 47_040 }],
+      rounding_minor: -40,
+      cash_total_minor: 341_000,
+      paid_minor: 0,
+      due_minor: 341_000,
+      digital_total_minor: null,
+      prices_include_tax: false,
+      service_charge_taxes: [],
+    };
+    const doc = buildCheckBillDoc(input, ctx());
+    const plain = buildCheckBillDoc({ ...input, lines: input.lines.map((l) => ({ ...l, options: [] })) }, ctx());
+    expect(rowsAfter(doc, 'Chicken Karahi Full')[0]).toBe('   + Hot');
+    expect(rowsAfter(doc, ' 4 Naan')[0]).toBe('   + Add butter');
+    expect(lineWith(doc, ' 4 Naan')).toMatch(/240$/);
+    // the option rows are the only difference: no figure on them, every other row as before
+    expect(texts(doc).filter((t) => t.includes('+ ')).every((t) => !/\d/.test(t))).toBe(true);
+    expect(texts(doc).filter((t) => !t.includes('+ '))).toEqual(texts(plain));
+  });
+
+  it('receipt, its DUPLICATE reprint and the credit note print the options of each invoice line (by order_item_id)', () => {
+    const line_options = { oi1: HOT, oi2: BUTTER };
+    const receipt = buildReceiptDoc(receiptInput({ line_options }), ctx());
+    expect(rowsAfter(receipt, 'Chicken Karahi Full')[0]).toBe('   + Hot');
+    expect(rowsAfter(receipt, '10 Naan')[0]).toBe('   + Add butter');
+    const again = buildReceiptDoc(receiptInput({ line_options, duplicate: DUP }), ctx());
+    expect(rowsAfter(again, '10 Naan')[0]).toBe('   + Add butter');
+    const credit = buildCreditNoteDoc(
+      { invoice: { ...sale(), series: 'credit', invoice_id: 'cr1', invoice_ref: 'AC1C000007', ref_invoice_id: 'inv1', ref_invoice_ref: 'AC1S000123' }, buyer_id: null, fiscal: NOT_REQUIRED, duplicate: null, cashier_name: null, line_options },
+      ctx(32),
+    );
+    expect(rowsAfter(credit, 'Chicken Karahi Full')[0]).toBe('   + Hot');
+    expect(rowsAfter(credit, '10 Naan')[0]).toBe('   + Add butter');
+    // no options given → no option rows (an older caller)
+    expect(texts(buildReceiptDoc(receiptInput(), ctx())).some((t) => t.includes('+ '))).toBe(false);
+  });
+
+  it('a split line\'s parts print their options once, on the grouped row', () => {
+    const part = { name: 'Naan', units: 1, unit_price_minor: 6_000, amount_minor: 6_000, part_of: 'n1', options: BUTTER };
+    const input: CheckBillDocInput = {
+      identifier: 'T7',
+      printed_at: ISSUED_AT,
+      lines: [part, { ...part }, { ...part }],
+      subtotal_minor: 18_000,
+      discount_minor: 0,
+      service_charge_minor: 0,
+      taxes: [],
+      rounding_minor: 0,
+      cash_total_minor: 18_000,
+      paid_minor: 0,
+      due_minor: 18_000,
+      digital_total_minor: null,
+      prices_include_tax: false,
+      service_charge_taxes: [],
+    };
+    const doc = buildCheckBillDoc(input, ctx());
+    expect(texts(doc).filter((t) => t === '   + Add butter')).toHaveLength(1);
+    expect(lineWith(doc, ' 3 Naan')).toMatch(/180$/);
   });
 });

@@ -21,8 +21,19 @@ type FocusKind = StaffFocus['kind'];
 export type StaffRoute =
   | { name: 'tables' }
   | { name: 'table'; table_id: string; seating_id: string | null; focus: StaffFocus | null }
-  | { name: 'order'; order_type: OrderType; id: string }
-  | { name: 'orders' }
+  | {
+      name: 'order';
+      order_type: OrderType;
+      id: string;
+      /** ⚠️ 02b v1.0.42 DN-2 (02a v1.1.14 DN-G2): a FREE table's first order — `id` is the table_id; nothing booked yet */
+      free?: { guests: number };
+      /** ⚠️ 02a-DINE U2: the floor the order screen came from (Back returns to it) */
+      floor?: string;
+      /** ⚠️ 02b v1.0.45 DN-B42 (QA2 D2-5): a dine-in route's table (`?table=`) */
+      table?: string;
+    }
+  /** ⚠️ 02b v1.0.45 DN-B46 (QA2 D2-19): `?type=dine_in` = the Dine in floor's open orders */
+  | { name: 'orders'; type?: 'dine_in' }
   | { name: 'order_view'; order_id: string; focus: StaffFocus | null }
   | { name: 'held' }
   | { name: 'zones'; focus: StaffFocus | null }
@@ -157,8 +168,14 @@ export function consumeFocus(): void {
   window.history.replaceState(window.history.state, '', `#${path}${rest === '' ? '' : `?${rest}`}`);
 }
 
-export function orderHref(order_type: OrderType, id: string): string {
-  return `/order/${order_type}/${encodeURIComponent(id)}`;
+export function orderHref(order_type: OrderType, id: string, floor?: string | null, table?: string | null): string {
+  // ⚠️ 02b v1.0.45 DN-B42 (QA2 D2-5): a dine-in route carries its table (`/order/dine_in/<seating_id>?table=<table_id>`)
+  return withQuery(`/order/${order_type}/${encodeURIComponent(id)}`, { floor: floor ?? null, table: order_type === 'dine_in' ? (table ?? null) : null });
+}
+
+/** ⚠️ 02b v1.0.42 DN-2 (02a v1.1.14 DN-G2): the order screen of a FREE table — nothing is booked until the first Send. */
+export function freeOrderHref(table_id: string, guests: number, floor?: string | null): string {
+  return withQuery(`/order/dine_in/${encodeURIComponent(table_id)}`, { free: '1', guests: String(guests), floor: floor ?? null });
 }
 
 /** `_deviceType` is kept for the callers; the route never depends on it (05a C-1). */
@@ -166,6 +183,8 @@ export function orderHref(order_type: OrderType, id: string): string {
 export function matchStaffRoute(hash: string, _deviceType?: DeviceType): StaffRoute {
   const [path = '/', search = ''] = hash.split('?');
   if (path === '/' || path === '') return { name: 'inbox', focus: null };
+  // ⚠️ 02b v1.0.45 DN-B46 (QA2 D2-19): the Dine in floor's open orders
+  if (path === '/orders' && new URLSearchParams(search).get('type') === 'dine_in') return { name: 'orders', type: 'dine_in' };
   const fixed = FIXED[path];
   if (fixed !== undefined) return fixed;
   if (path === '/zones') return { name: 'zones', focus: parseFocus(search, FOCUS_ON.zones) };
@@ -176,7 +195,14 @@ export function matchStaffRoute(hash: string, _deviceType?: DeviceType): StaffRo
     return { name: 'table', table_id: id(table[1]!), seating_id: new URLSearchParams(search).get('seating_id'), focus: parseFocus(search, FOCUS_ON.table) };
   }
   const order = /^\/order\/([a-z_]+)\/([^/]+)$/.exec(path);
-  if (order !== null && (ORDER_TYPES as readonly string[]).includes(order[1]!)) return { name: 'order', order_type: order[1] as OrderType, id: id(order[2]!) };
+  if (order !== null && (ORDER_TYPES as readonly string[]).includes(order[1]!)) {
+    const q = new URLSearchParams(search);
+    const guests = Number(q.get('guests'));
+    const free = order[1] === 'dine_in' && q.get('free') === '1' && Number.isInteger(guests) && guests >= 1 && guests <= 50 ? { guests } : undefined;
+    const floor = q.get('floor');
+    const table = order[1] === 'dine_in' ? q.get('table') : null;
+    return { name: 'order', order_type: order[1] as OrderType, id: id(order[2]!), ...(free === undefined ? {} : { free }), ...(floor === null || floor === '' ? {} : { floor }), ...(table === null || table === '' ? {} : { table }) };
+  }
   const view = /^\/orders\/([^/]+)$/.exec(path);
   if (view !== null) return { name: 'order_view', order_id: id(view[1]!), focus: parseFocus(search, FOCUS_ON.order_view) };
   const receipts = /^\/receipts\/([^/]+)$/.exec(path);

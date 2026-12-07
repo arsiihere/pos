@@ -53,7 +53,10 @@ export const servedEstimateTick: TickDef = {
       const byId = new Map((lines.get(order_id) ?? []).map((l) => [l.order_item_id, l]));
       const ids = wanted.filter((id) => {
         const l = byId.get(id);
-        return l !== undefined && l.served_at === null && l.live_units > 0 && l.line_kind !== 'deal';
+        // ⚠️ 02b v1.0.43 DN-B32b: never a line still waiting for its weight (the MarkServed weight guard, §6.11);
+        // the hand-over stays due, so the first pass after LineWeightSet serves it
+        const unweighed = l !== undefined && l.sale_unit !== 'piece' && l.line_total_minor === null;
+        return l !== undefined && l.served_at === null && l.live_units > 0 && l.line_kind !== 'deal' && !unweighed;
       });
       if (ids.length > 0) serves.push({ order_id, ids, inEngine: isOrderInEngine(state as EngineState, order_id, now) });
     }

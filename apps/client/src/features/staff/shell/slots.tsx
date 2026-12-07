@@ -36,7 +36,14 @@ function mapProps(props: SlotProps): { alertRows?: readonly AlertRow[]; onNewOrd
 export function slotContent(route: SlotRoute, props: SlotProps = {}): ReactNode {
   switch (route.name) {
     case 'tables':
-      return <TableMap {...mapProps(props)} />;
+      // ⚠️ 02a-DINE DN-1 (lane U1a): the same shape as the sheet's route, so opening / closing a sheet keeps the floor
+      // mounted (its Mine / legend filter, density and scroll)
+      return (
+        <>
+          <TableMap {...mapProps(props)} />
+          {null}
+        </>
+      );
     case 'table':
       // the sheet opens over the map
       return (
@@ -46,9 +53,9 @@ export function slotContent(route: SlotRoute, props: SlotProps = {}): ReactNode 
         </>
       );
     case 'order':
-      return <OrderScreen order_type={route.order_type} id={route.id} />;
+      return <OrderScreen key={`${route.order_type}:${route.id}:${route.free === undefined ? '' : 'free'}`} order_type={route.order_type} id={route.id} {...(route.free === undefined ? {} : { free: route.free })} {...(route.floor === undefined ? {} : { floor: route.floor })} {...(route.table === undefined ? {} : { table: route.table })} />;
     case 'orders':
-      return <OpenOrders />;
+      return route.type === undefined ? <OpenOrders /> : <OpenOrders type={route.type} />;
     case 'order_view':
       return <OrderView order_id={route.order_id} />;
     case 'held':

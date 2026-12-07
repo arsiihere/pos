@@ -46,11 +46,12 @@ export { answer, appendOrder, dealX2, FX, mergedSeating, openSeating, optionChil
 export type { Reply, Who };
 
 /**
- * ⚠️ 05 v1.0.48 QB-13 (R2-34): a dine-in / parking bill's closing payment or close with food the engine still holds for
- * later needs the cashier's choice (`unsent: send_now | pack`, else 409 unsent_items). The fixture orders are planned by
- * the real engine and nothing ticks in a test hub, so before a money command (`add-payment`, `close-split`) the 05
- * tests send every line the engine still holds unfired — one `FireDispatched` per station, as the engine's tick would
- * (03a §3.4). The QB-13 tests post through `voidsPost` to keep them unsent.
+ * ⚠️ 05 v1.0.48 QB-13 (R2-34); ⚠️ 05 v1.0.50 S6: a dine-in / parking bill's closing payment or close fires the food the
+ * engine still holds for later (FireDispatched paid: true, in the money command's own events). The fixture orders are
+ * planned by the real engine and nothing ticks in a test hub, so before a money command (`add-payment`, `close-split`)
+ * the 05 tests send every line the engine still holds unfired — one `FireDispatched` per station, as the engine's tick
+ * would (03a §3.4) — and their money commands' events stay as before. The S6 tests post through `voidsPost` to keep
+ * them unsent.
  */
 export function sendToKitchen(hub: TestHub): void {
   const state = hub.deps.state.get() as EngineState;

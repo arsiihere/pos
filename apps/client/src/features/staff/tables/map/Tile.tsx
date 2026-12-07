@@ -4,6 +4,7 @@ import { t } from '../../../../i18n';
 import { fill } from '../../../../i18n/en';
 import { initial } from '../../../alerts/ui';
 import type { MapPerson, MapTile } from '../contracts';
+import { paidState } from '../paid-state';
 import { minutesOpen, tileName } from './filters';
 
 // 02a-C01 Table tile (Tiles, TilesUrdu): icon + word + colour per state, "F4 + F5" for a joined party, holder
@@ -219,7 +220,9 @@ export function Tile({ tile, staffId, nowMs, late, waiting = false, callSentAt =
   const minutes = minutesOpen(tile, nowMs);
   const percent = minutes === null ? null : Math.round((Math.min(minutes, 60) / 60) * 1000) / 10;
   const name = tileName(tile);
-  const word = t(STATE_WORD[tile.state]);
+  // ⚠️ 02a v1.1.18 DN-47 (QA12-1): a paid table reads THE paid-state rule ("Paid · N coming" / "Paid")
+  const paid = paidState(tile);
+  const word = paid === null ? t(STATE_WORD[tile.state]) : paid.kind === 'coming' ? fill(t('dn.st.paid_n'), { n: String(paid.n) }) : t('dn.st.paid');
   const holderMe = tile.holder !== null && tile.holder.staff_id === staffId;
   // Q-25: hollow when the assignee is not the holder, or differs from the heading's (no name there counts as differing)
   const hollow =
@@ -240,9 +243,9 @@ export function Tile({ tile, staffId, nowMs, late, waiting = false, callSentAt =
     tile.holder?.name ?? null,
     minutes === null ? null : `${minutes} min`,
     tile.party_size === null ? null : `${tile.party_size}`,
-    tile.lock === null ? null : `${tile.lock.name ?? ''}`,
+    tile.lock === null || tile.state === 'NEEDS_CLEANING' ? null : `${tile.lock.name ?? ''}`, // ⚠️ 05 v1.0.68 QA11 NIT: none on a paid table
     reopened ? t('tables.mark.reopened') : null,
-    printed ? t('tables.mark.check_printed') : null,
+    printed ? t(tile.check_old === true ? 'tables.mark.check_old' : 'tables.mark.check_printed') : null,
   ]
     .filter((x): x is string => x !== null && x !== '')
     .join(', ');
@@ -275,9 +278,9 @@ export function Tile({ tile, staffId, nowMs, late, waiting = false, callSentAt =
           </span>
         )}
         {printed && (
-          <span className="b5-tg c-ok cased">
+          <span className={tile.check_old === true ? 'b5-tg c-warn cased' : 'b5-tg c-ok cased'} {...(tile.check_old === true ? { 'data-check-old': '' } : {})}>
             <MapIco name="printer" />
-            {t('tables.mark.check_printed')}
+            {t(tile.check_old === true ? 'tables.mark.check_old' : 'tables.mark.check_printed')}
           </span>
         )}
         {flag === 'late' && (
@@ -304,7 +307,7 @@ export function Tile({ tile, staffId, nowMs, late, waiting = false, callSentAt =
             {t('tables.flag.archived')}
           </span>
         )}
-        {flag === null && tile.lock !== null && (
+        {flag === null && tile.lock !== null && tile.state !== 'NEEDS_CLEANING' && (
           <span className={`lk${tile.lock.mine ? ' lk--me' : ''}`}>
             <MapIco name="lock" />
             {tile.lock.mine ? t('tables.lock.you') : fill(t('tables.lock.name'), { name: tile.lock.name ?? '' })}

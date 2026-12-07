@@ -5,8 +5,8 @@ import { fill } from '../../../../i18n/en';
 import { timeText } from '../../../alerts/labels';
 import { TABLE_ERROR_CODES, tableErrorKey } from '../../tables/errors';
 import type { Enqueue } from '../../tables/contracts';
-import type { CarType, Draft, DraftStore, EtaPreviewBody, LineOption, SubmitOrderPayload, SubmitResult } from '../contracts';
-import { toSubmitLines, type Cart, type CartLine, type DraftTarget } from '../order-screen/cart';
+import { storedReadyOf, type CarType, type Draft, type DraftStore, type EtaPreviewBody, type LineOption, type SubmitOrderPayload, type SubmitResult } from '../contracts';
+import { markNotSent, plainOf, toSubmitLines, type Cart, type CartLine, type DraftTarget, type NotSent } from '../order-screen/cart';
 import { takeawayContact } from '../order-screen/contact';
 import { pickupError, pickupProblemText } from '../order-screen/pickup';
 import { preselect } from '../sheets/preselect';
@@ -34,7 +34,7 @@ function deepFreeze<T>(v: T): T {
 }
 
 /** #35 frozen cart: the payload Send sends, a frozen copy — a later cart change never reaches it. */
-export function freezeSubmit(cart: Cart, target: DraftTarget, order_id: string, opts: { print_slip?: boolean } = {}): SubmitOrderPayload {
+export function freezeSubmit(cart: Cart, target: DraftTarget, order_id: string, opts: { print_slip?: boolean; hold?: boolean; after_karahi?: boolean; bill_order_id?: string } = {}): SubmitOrderPayload {
   // ⚠️ 02b-TK L-CLIENT-3 item 2 (02b v1.0.25 §3.2 step 2b; 03c v1.0.16 §3.11, §8 Q-TK-4): Send · pay later asks for the
   // token slip (`takeaway.print_slip: true`, beside the contact); Send & pay leaves it out
   const contact = target.order_type === 'takeaway' ? takeawayContact(cart.takeaway) : undefined;
@@ -44,6 +44,8 @@ export function freezeSubmit(cart: Cart, target: DraftTarget, order_id: string, 
     order_type: target.order_type,
     ...(target.table_id === undefined ? {} : { table_id: target.table_id }),
     ...(target.seating_id === undefined ? {} : { seating_id: target.seating_id }),
+    // ⚠️ 02b v1.0.42 DN-2: a FREE table's first round opens it (never with table_id / seating_id)
+    ...(target.open_table === undefined ? {} : { open_table: { ...target.open_table } }),
     // 02b-TK C1-2: the name trimmed, the phone as the hub's digits; nothing typed → no takeaway part
     ...(takeaway === undefined ? {} : { takeaway }),
     ...(target.order_type === 'parking' && cart.parking !== undefined ? { parking: { ...cart.parking } } : {}),
@@ -54,6 +56,12 @@ export function freezeSubmit(cart: Cart, target: DraftTarget, order_id: string, 
     // ⚠️ 02b-TK L-CLIENT-5 item 1 (02b v1.0.25 §6.1, §3.2 step 2b, §3.12; R4): the pickup, frozen with the payload; a
     // queued Send keeps it as typed and the hub checks it against the accepted queued_at
     ...(target.order_type === 'takeaway' && cart.pickup !== undefined ? { pickup_at_ms: cart.pickup.at_ms } : {}),
+    // ⚠️ 02b v1.0.38 S6b: a held round on the table's / car's open bill
+    ...(opts.hold === true && target.order_type !== 'takeaway' ? { hold: true as const } : {}),
+    // ⚠️ 02b v1.0.45 DN-B38 (QA2 D2-7 / D2-8): a naan-after-karahi held round says so (the hub takes it with hold only)
+    ...(opts.hold === true && opts.after_karahi === true && target.order_type === 'dine_in' ? { after_karahi: true as const } : {}),
+    // ⚠️ 02b v1.0.39 S6b-5 (05 v1.0.54 R5-1): the bill the tablet saw — the hub refuses the round if it was paid meanwhile
+    ...(opts.bill_order_id !== undefined && target.order_type !== 'takeaway' ? { bill_order_id: opts.bill_order_id } : {}),
     lines: toSubmitLines(cart),
   };
   return deepFreeze(structuredClone(payload));
@@ -68,9 +76,15 @@ export type SendOutcome =
   /** the queue would not take it (no session / person on this page): sign in again */
   | { kind: 'needs_hub' };
 
-/** Enqueue first (stored before the first send), then the queue submits; the outcome by its answer. */
-export async function sendOrder(enqueue: Enqueue, payload: SubmitOrderPayload, label: string): Promise<SendOutcome> {
-  const meta = { label, ...(payload.table_id === undefined ? {} : { table_id: payload.table_id }), ...(payload.seating_id === undefined ? {} : { seating_id: payload.seating_id }) };
+/** Enqueue first (stored before the first send), then the queue submits; the outcome by its answer. `depends_on`
+ *  (⚠️ 02b v1.0.44 DN-B34): the queued entry this one is sent after (the chained held round). */
+export async function sendOrder(enqueue: Enqueue, payload: SubmitOrderPayload, label: string, depends_on?: string): Promise<SendOutcome> {
+  const meta = {
+    label,
+    ...(payload.table_id === undefined ? {} : { table_id: payload.table_id }),
+    ...(payload.seating_id === undefined ? {} : { seating_id: payload.seating_id }),
+    ...(depends_on === undefined ? {} : { depends_on }),
+  };
   const answer = await enqueue<SubmitResult | undefined>('SubmitOrder', payload, meta);
   switch (answer.status) {
     case 'sent':
@@ -84,6 +98,40 @@ export async function sendOrder(enqueue: Enqueue, payload: SubmitOrderPayload, l
       // SubmitOrder is queueable (25b): the queue answers this only with no session or person on this page
       return { kind: 'needs_hub' };
   }
+}
+
+// ⚠️ 02b v1.0.42 DN-G7 (§3.12, §8; rulings C-5, C-6; hostile [H-3], [H-4], [H-5]): "After karahi" — Send sends the round,
+// then, chained on the device once the round is accepted (a 2xx, our own ORDER_ITEM_ID_IN_USE = sent; or queued behind
+// it), the After-karahi lines as a held round. The held round is never sent when the round was refused; refused itself,
+// its lines come back "not sent · <reason>" (never the queue log, never resent by itself).
+
+/** The held After-karahi round of `lines` on a seating's bill: SubmitOrder { dine_in, table_id, seating_id, bill_order_id, hold, after_karahi }.
+ *  ⚠️ 02b v1.0.45 DN-B38 (QA2 D2-7 / D2-8): every round built here is naan after karahi (the chained round, a Send of only
+ *  After-karahi lines, Hold again of its not-sent lines); a plain Hold freezes the cart itself without the flag. */
+export function heldPayload(lines: readonly CartLine[], at: { table_id?: string | undefined; seating_id?: string | undefined }, order_id: string, bill_order_id: string | undefined): SubmitOrderPayload {
+  const target: DraftTarget = { order_type: 'dine_in', ...(at.table_id === undefined ? {} : { table_id: at.table_id }), ...(at.seating_id === undefined ? {} : { seating_id: at.seating_id }) };
+  return freezeSubmit({ lines: lines.map(plainOf) }, target, order_id, { hold: true, after_karahi: true, ...(bill_order_id === undefined ? {} : { bill_order_id }) });
+}
+
+/** §3.12: the chained (2) after the accepted round `first`: (1)'s table, its seating, bill = (1)'s bill_order_id ?? (1)'s order_id. */
+export function chainedHeldPayload(first: SubmitOrderPayload, seating_id: string | undefined, lines: readonly CartLine[], order_id: string): SubmitOrderPayload {
+  return heldPayload(lines, { table_id: first.table_id ?? first.open_table?.table_id, seating_id }, order_id, first.bill_order_id ?? first.order_id);
+}
+
+/** Why a held round did not go: the hub's code and the item it named. */
+export function notSentOf(outcome: SendOutcome | null): NotSent {
+  if (outcome === null) return { code: 'other' };
+  if (outcome.kind === 'day_not_open') return { code: 'BUSINESS_DAY_NOT_OPEN' };
+  if (outcome.kind !== 'refused') return { code: outcome.kind };
+  const item_id = (outcome.error.details as { item_id?: unknown } | undefined)?.item_id;
+  return { code: outcome.error.code, ...(typeof item_id === 'string' ? { item_id } : {}) };
+}
+
+/** Sends a held round of `lines`: `sent` / `queued`, or those lines marked "not sent" (with the bill it was for). */
+export async function sendHeldLines(enqueue: Enqueue, payload: SubmitOrderPayload, label: string, lines: readonly CartLine[], depends_on?: string): Promise<{ kind: 'sent' | 'queued' } | { kind: 'not_sent'; lines: CartLine[] }> {
+  const outcome = await sendOrder(enqueue, payload, label, depends_on).catch(() => null);
+  if (outcome !== null && (outcome.kind === 'sent' || outcome.kind === 'queued')) return { kind: outcome.kind };
+  return { kind: 'not_sent', lines: markNotSent(lines, { ...notSentOf(outcome), ...(payload.bill_order_id === undefined ? {} : { bill_order_id: payload.bill_order_id }) }) };
 }
 
 const ORDER_CODES = new Set([
@@ -131,8 +179,9 @@ export function refusalText(config: BranchConfig, outcome: Extract<SendOutcome, 
  * (the token, the name if typed, the latest group promise); a 2xx without a result (the hub had it already) → "Sent".
  */
 export function sentToastText(result: SubmitResult | undefined, customer_name: string | undefined, utcOffsetMs: number): string {
-  if (result === undefined || result.groups.length === 0) return t('send.sent');
-  const ready = Math.max(...result.groups.map((g) => g.promise_ms));
+  // ⚠️ 05 v1.0.56 L1 (R5-54): the time the hub stored at accept — the same as the token slip and the receipt
+  const ready = result === undefined ? null : storedReadyOf(result);
+  if (result === undefined || ready === null) return t('send.sent');
   return [result.token === null ? null : String(result.token), customer_name ?? null, `${t('t.sent')} ${timeText(ready, utcOffsetMs)}`].filter((x) => x !== null).join(' · ');
 }
 

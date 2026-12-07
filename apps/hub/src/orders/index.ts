@@ -1,4 +1,5 @@
 // 02b §6.13 (AD-5 pattern of 02a): the zone stock kinds register at module load, before boot replays the alerts projection.
+import { registerSendHeldOrder } from './commands/send-held-order.js';
 import { registerLineMoneyChanged } from './open-order-bill.js';
 import './zone-kinds.js';
 // 02b §6.12: kind `comp`, the same way (top level, before the boot replay).
@@ -30,6 +31,7 @@ import { registerOrderContactQuery } from './queries/order-contact.js';
 import { registerOrderViewQuery } from './queries/order-view.js';
 import { registerSeatingOrdersQuery } from './queries/seating-orders.js';
 import { registerZoneStockQuery } from './queries/zone-stock.js';
+import { registerTopItemsQuery } from './queries/top-items.js';
 import { registeredTicks, registerTick } from '../alerts/tick.js';
 import { servedEstimateTick } from './served-estimate-tick.js';
 
@@ -57,6 +59,8 @@ export function registerOrders(app: FastifyInstance, deps: HubDeps): void {
   // wave 2 lane C (MarkServed, ReleaseItems, BoostOrder, ReturnToKitchen)
   registerMarkServed(app);
   registerReleaseBoost(app);
+  // ⚠️ 02b v1.0.38 §6.6a S6b: Send on a held round
+  registerSendHeldOrder(app);
   registerReturnToKitchen(app);
 
   // wave 2 lane D (AddZoneStock, SetZoneStock)
@@ -66,6 +70,7 @@ export function registerOrders(app: FastifyInstance, deps: HubDeps): void {
   registerSeatingOrdersQuery(app); // §6.15
   registerOpenOrdersQuery(app); // §6.16
   registerZoneStockQuery(app); // §6.17
+  registerTopItemsQuery(app); // §6.18c (⚠️ built by 02b v1.0.44 DN-B36)
   registerOrderContactQuery(app); // §6.18 (countsAsActivity true)
   registerOrderViewQuery(app); // ⚠️ 02b v1.0.11 §6.18a (Q-8; countsAsActivity false)
   const stopOrdersCatchUp = registerOrdersCatchUp(deps.clock); // catch-up part `orders`; removed when this server closes

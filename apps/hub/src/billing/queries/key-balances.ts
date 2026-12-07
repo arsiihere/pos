@@ -9,6 +9,7 @@ import { DomainError } from '@pos/domain';
 import type Database from 'better-sqlite3';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { billingAt, type BillOrderType } from '../commands/ensure-bill.js';
+import { PRICING_HASH_SQL, pricedBilling, pricingOf } from '../pricing.js';
 import { lineRows, NOT_IN_CORRECTIONS, OPEN_SPLIT_COLUMNS, openPart, type OpenPartBill, type Sum } from './open-bills.js';
 
 export type KeyBalanceState = 'none' | 'projected' | 'open' | 'partly_paid';
@@ -36,7 +37,8 @@ SELECT w.bill_key,
   (SELECT json_group_array(d.order_item_id) FROM bill_discount_lines d WHERE d.bill_id = b.bill_id) AS discount_line_ids,
   (SELECT json_group_array(json_object('id', c.order_item_id, 'units', c.units, 'share', c.share_minor))
      FROM closed_split_units c WHERE c.bill_id = b.bill_id) AS closed,
-  ${OPEN_SPLIT_COLUMNS}
+  ${OPEN_SPLIT_COLUMNS},
+  ${PRICING_HASH_SQL('b.bill_id', 'NULL', 'w.bill_key')} AS pricing_hash
 FROM wanted w
 LEFT JOIN bills b ON b.bill_id = (
   SELECT x.bill_id FROM bills x
@@ -56,6 +58,8 @@ type Row = Omit<OpenPartBill, 'sc_bp' | 'sc_removed' | 'prices_include_tax' | 'r
   prices_include_tax: number | null;
   rounding_json: string | null;
   closed: string;
+  /** ⚠️ 05 v1.0.57 P1 (R6-1) */
+  pricing_hash: string | null;
 };
 
 /** §6.2a: `Map<bill_key, { due_minor, state }>` with every asked key; 1 statement, 0 for []. */
@@ -64,13 +68,15 @@ export function keyBalances(db: Database.Database, bill_keys: readonly string[])
   if (bill_keys.length === 0) return out;
   const rows = db.prepare(KEY_BALANCES).all({ keys: JSON.stringify(bill_keys) }) as Row[]; // 1
   const config = branchConfig();
+  const pricings = pricingOf(db, rows.map((r) => r.pricing_hash)); // ⚠️ 05 v1.0.57 P1 (R6-1): ≤ 1, cached after
   for (const r of rows) {
     if (r.order_type === null) {
       out.set(r.bill_key, { due_minor: 0, state: 'none' });
       continue;
     }
     if (config === null || r.billing_date === null) throw new DomainError('BUSINESS_DAY_NOT_OPEN');
-    const { billing, rules } = billingAt(config, r.billing_date);
+    const { billing: live, rules } = billingAt(config, r.billing_date);
+    const billing = pricedBilling(live, r.pricing_hash === null ? null : (pricings.get(r.pricing_hash) ?? null));
     const bill: OpenPartBill | null = r.bill_id === null ? null : (r as OpenPartBill);
     const { due_minor } = openPart(billing, rules, r.billing_date, {
       order_type: r.order_type,
@@ -101,7 +107,8 @@ SELECT w.seating_id,
   (SELECT json_group_array(d.order_item_id) FROM bill_discount_lines d WHERE d.bill_id = b.bill_id) AS discount_line_ids,
   (SELECT json_group_array(json_object('id', c.order_item_id, 'units', c.units, 'share', c.share_minor))
      FROM closed_split_units c WHERE c.bill_id = b.bill_id) AS closed,
-  ${OPEN_SPLIT_COLUMNS}
+  ${OPEN_SPLIT_COLUMNS},
+  ${PRICING_HASH_SQL('b.bill_id', 'w.seating_id', 'NULL')} AS pricing_hash
 FROM wanted w
 LEFT JOIN bills b ON b.bill_id = (
   SELECT x.bill_id FROM bills x
@@ -117,13 +124,15 @@ export function seatingBalances(db: Database.Database, seating_ids: readonly str
   if (seating_ids.length === 0) return out;
   const rows = db.prepare(SEATING_BALANCES).all({ seatings: JSON.stringify(seating_ids) }) as SeatingRow[]; // 1
   const config = branchConfig();
+  const pricings = pricingOf(db, rows.map((r) => r.pricing_hash)); // ⚠️ 05 v1.0.57 P1 (R6-1): ≤ 1, cached after
   for (const r of rows) {
     if (r.order_count === 0) {
       out.set(r.seating_id, { due_minor: 0, state: 'none' });
       continue;
     }
     if (config === null || r.billing_date === null) throw new DomainError('BUSINESS_DAY_NOT_OPEN');
-    const { billing, rules } = billingAt(config, r.billing_date);
+    const { billing: live, rules } = billingAt(config, r.billing_date);
+    const billing = pricedBilling(live, r.pricing_hash === null ? null : (pricings.get(r.pricing_hash) ?? null));
     const bill: OpenPartBill | null = r.bill_id === null ? null : (r as unknown as OpenPartBill);
     const { due_minor } = openPart(billing, rules, r.billing_date, {
       order_type: 'dine_in',

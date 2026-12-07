@@ -39,7 +39,12 @@ export type DeskKeyAction =
   | { kind: 'split' }
   | { kind: 'round_off' }
   | { kind: 'print_again' }
-  | { kind: 'scan'; code: string };
+  | { kind: 'scan'; code: string }
+  /** ⚠️ 05 v1.0.55 QA5-34 (R5-34): Esc on a pay screen (cash, card, wallet) leaves it — back to the bill */
+  | { kind: 'pay_back' }
+  /** ⚠️ 05 v1.0.55 QA5-41 (R5-41): a key outside letters and digits in the card code / the wallet reference — refused */
+  | { kind: 'code_junk' }
+  | { kind: 'ref_junk' };
 
 export const KEY_LOCK_MS = 600;
 /** a scanner types a key every few ms; a person far slower */
@@ -79,26 +84,28 @@ function mapKey(key: string, c: DeskKeyContext, now: number): DeskKeyAction[] {
       if (isDigit(key)) return [{ kind: 'gave_digit', ch: key }];
       if (key === 'Backspace') return [{ kind: 'gave_back' }];
       if (key === 'Enter') return [{ kind: 'paid' }];
-      if (key === '/') return [];
-      if (key === '*') return [{ kind: 'method', method: 'card' }];
-      if (key === '-' || key === '−') return [{ kind: 'method', method: 'qr' }];
-      if (key === 'Escape') return [{ kind: 'search_clear' }];
+      if (key === 'Escape') return [{ kind: 'pay_back' }];
+      // ⚠️ 05 v1.0.61 QA8-7 (R8-7, lead: R7-6 covers EVERY box the cashier types into): "Customer gave" has the keys —
+      // "-", "/", "*" and any other printable key are ignored, never a method switch ("70-" switched to QR). Esc first.
       return [];
     }
     case 'card': {
+      if (key === 'Escape') return [{ kind: 'pay_back' }];
       if (isAlnum(key)) return [{ kind: 'code_char', ch: up }];
       if (key === 'Backspace') return [{ kind: 'code_back' }];
       if (key === 'Enter') return [{ kind: 'paid' }];
-      if (key === '/') return [{ kind: 'method', method: 'cash' }];
-      if (key === '-' || key === '−') return [{ kind: 'method', method: 'qr' }];
+      // ⚠️ 05 v1.0.60 QA7-6 (R7-6, lead ruling): the code box has the focus — no shortcut fires in it ("AB-" switched to
+      // QR, wiped the code and hid the split's people). "/", "*", "-" are characters like any other: refused (QA5-41)
+      if (key.length === 1) return [{ kind: 'code_junk' }];
       return [];
     }
     case 'qr': {
-      if (key.length === 1 && key !== '/' && key !== '*') return [{ kind: 'ref_char', ch: key }];
+      if (key === 'Escape') return [{ kind: 'pay_back' }];
+      if (isAlnum(key)) return [{ kind: 'ref_char', ch: key }];
+      // ⚠️ 05 v1.0.60 QA7-6 (R7-6): the reference box has the focus — "/" and "*" are refused characters, never Cash / Card
+      if (key.length === 1) return [{ kind: 'ref_junk' }];
       if (key === 'Backspace') return [{ kind: 'ref_back' }];
       if (key === 'Enter') return [{ kind: 'paid' }];
-      if (key === '/') return [{ kind: 'method', method: 'cash' }];
-      if (key === '*') return [{ kind: 'method', method: 'card' }];
       return [];
     }
     case 'paid': {

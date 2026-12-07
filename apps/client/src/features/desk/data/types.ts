@@ -5,12 +5,12 @@ import type {
   BillByCodeResult,
   BillRef,
   BillsTodayRow,
+  BillHold,
   BillView,
-  RecordStrayCardChargePayload,
-  RecordStrayCardChargeResult,
   BillViewPayment,
   BillViewReturn,
   BillViewSplit,
+  GiveBackView,
   CardSettlementRow,
   CloseSplitResult,
   FiscalStatusView,
@@ -20,7 +20,6 @@ import type {
   PaymentModeView,
   ShiftView,
   SheetResult,
-  StartCardPaymentPayload,
   ToVerifyRow,
   TotalByMode,
 } from '../../billing/contracts';
@@ -30,7 +29,7 @@ import type {
 // docs/plans/05-desk-ui-spec-draft.md): the live adapter (data/live.ts) fills those from what the hub does give, else
 // null / false — never a made-up value.
 
-export type { AdvancesToday, BillRef, BillsTodayRow, CardSettlementRow, HubResult, MoneyFlagRow, ToVerifyRow };
+export type { AdvancesToday, BillHold, BillRef, BillsTodayRow, CardSettlementRow, HubResult, MoneyFlagRow, ToVerifyRow };
 
 /** DB-11 `bills-today` row of a bill that exists (rows of a seating / key with no bill row yet carry `bill_id: null`;
  *  the desk's Paid today never lists them) */
@@ -60,12 +59,13 @@ export interface OpenBillsDesk {
   as_of_seq: number;
   /** page time of this read (the "as of" line when the hub goes away) */
   read_at: number;
+  /** ⚠️ 05 v1.0.70 QA12-3: approved returns still to give back (To pay's "Give back" rows) */
+  give_backs?: GiveBackView[];
 }
 
-/** §6.1 payment (DB-19 `undo_until`); `reference` = the code / reference text when the hub gives it (U-8: it gives
- *  `has_reference` only), else null */
+/** §6.1 payment; `reference` = the code / reference text when the hub gives it (U-8: it gives `has_reference` only),
+ *  else null. (⚠️ 05 v1.0.50 S3: no `undo_until` — the 2-minute undo is gone.) */
 export interface DeskPayment extends BillViewPayment {
-  undo_until: number | null;
   reference: string | null;
 }
 
@@ -88,6 +88,11 @@ export interface DeskBill extends Omit<BillView, 'splits' | 'totals_by_mode' | '
 /** §6.16 (DB-4 `unverified`, DB-9, DB-20) */
 export interface DeskShift extends ShiftView {
   unverified: { count: number; amount_minor: number };
+  /** ⚠️ 05 v1.0.50 S5 */
+  not_received_minor: number;
+  /** ⚠️ 05 v1.0.57 P8 (R6-10): Not received marked after the shift closed */
+  /** ⚠️ 05 v1.0.59 QA7-1 (R7-1): the manager who marked it is the sign-off */
+  after_close?: Array<{ payment_id: string; mode_name: string; amount_minor: number; at: number; by_staff_id: string; by_name: string | null }>;
   /** UI gap U-4: bills closed in this shift — no 05 row; the live adapter counts the shift's payments */
   bills_count: number;
 }
@@ -102,28 +107,13 @@ export type AddPaymentPayload = {
   tendered_minor?: number;
   reference?: string;
   tender_confirmed?: true;
-  /** DB-5 */
-  card_machine_id?: string;
-  /** ⚠️ 05 v1.0.48 QB-13 (R2-34): dine-in / parking lines not sent to the kitchen yet — fire them in this close, or pack */
-  unsent?: UnsentChoice;
 };
-
-/** ⚠️ 05 v1.0.48 QB-13: the cashier's answer for lines not sent yet on a closing request */
-export type UnsentChoice = 'send_now' | 'pack';
-
-/** DB-5 an active card machine of the branch */
-export interface CardMachine {
-  machine_id: string;
-  name: string;
-}
 
 /** Everything the desk screens call. One instance per desk (built over the shell's transport). */
 export interface DeskData {
   openBills(): Promise<HubResult<OpenBillsDesk>>;
   bill(ref: BillRef): Promise<HubResult<DeskBill>>;
   paymentModes(): Promise<HubResult<PaymentModeRow[]>>;
-  /** ⚠️ 05 v1.0.47 QA-20 (F1; DB-5): the branch's active card machines (`payment-modes` `card_machines`) */
-  cardMachines(): Promise<HubResult<CardMachine[]>>;
   /** 404 SHIFT_NOT_FOUND = no own open shift */
   shift(): Promise<HubResult<DeskShift>>;
   /** ⚠️ 05 v1.0.48 QB-11 (R2-19): `shift: 'mine'` = only the caller's open shift's bills ("Paid · my shift") */
@@ -137,24 +127,29 @@ export interface DeskData {
   fiscalStatus?(): Promise<HubResult<FiscalStatusView>>;
 
   addPayment(p: AddPaymentPayload): Promise<HubResult<AddPaymentResult>>;
-  closeSplit(p: { bill_ref: BillRef; split_no: number; expected_total_minor: number; unsent?: UnsentChoice }): Promise<HubResult<CloseSplitResult>>;
-  removePayment(p: { payment_id: string; reason_code: 'wrong_mode' | 'wrong_amount' | 'customer_changed' | 'other'; note?: string }): Promise<HubResult<{ payment_id: string; pending?: { alert_id: string } }>>;
-  /** DB-6 */
-  /** ⚠️ 05 v1.0.48 QB-11 (R2-20): a removal after the check bill carries the reason the cashier picked */
-  setServiceCharge(p: { bill_ref: BillRef; on: boolean; reason_code?: string; note?: string }): Promise<HubResult<{ bill_id: string; changed: boolean; pending?: { alert_id: string } }>>;
-  applyDiscount(p: { bill_ref: BillRef; kind: 'amount' | 'percent'; value: number; reason_code: string; note?: string }): Promise<HubResult<SheetResult>>;
+  closeSplit(p: { bill_ref: BillRef; split_no: number; expected_total_minor: number }): Promise<HubResult<CloseSplitResult>>;
+  removePayment(p: { payment_id: string; reason_code?: 'wrong_mode' | 'wrong_amount' | 'customer_changed' | 'other'; note?: string }): Promise<HubResult<{ payment_id: string; pending?: { alert_id: string } }>>;
+  /** ⚠️ 05 v1.0.50 S7: removing the service charge from this bill — a manager request (reason + note), as a discount */
+  removeServiceCharge(p: { bill_ref: BillRef; reason_code: string; note?: string }): Promise<HubResult<{ bill_id: string; changed?: boolean; pending?: { alert_id: string } }>>;
+  applyDiscount(p: { bill_ref: BillRef; kind: 'amount' | 'percent'; value: number; reason_code: string; note?: string; pin?: string }): Promise<HubResult<SheetResult>>;
   printCheckBill(p: { bill_ref: BillRef }): Promise<HubResult<{ printed: boolean; job_id: string | null; printer_name: string | null }>>;
-  printBillDocument(p: { doc: 'receipt' | 'credit_note'; ref_id: string }): Promise<HubResult<{ printed: boolean; job_id: string | null; printer_name: string | null }>>;
+  printBillDocument(p: { doc: 'receipt' | 'credit_note'; ref_id: string; once?: true }): Promise<HubResult<{ printed: boolean; job_id: string | null; printer_name: string | null }>>;
   openShift(p: { float_minor: number; as_drawer: boolean }): Promise<HubResult<OpenShiftResult>>;
-  /** ⚠️ 05 v1.0.47 QA-10 / QA-23 (F13): the card lane started on this device's machine (bill view `card_on_machine`) */
-  startCardPayment(p: StartCardPaymentPayload): Promise<HubResult<unknown>>;
-  /** ⚠️ 05 v1.0.47 QA-10 / QA-23 (F13): the card was not charged — the marker cleared */
-  cancelCardPayment(p: { bill_ref: BillRef }): Promise<HubResult<unknown>>;
-  /** ⚠️ 05 v1.0.48 QB-1 (R2-Q1): "Yes, it was charged" on a bill already paid / closed — recorded, a manager alerted */
-  recordStrayCardCharge(p: RecordStrayCardChargePayload): Promise<HubResult<RecordStrayCardChargeResult>>;
-  /** 05a v1.0.10 CD-1 / v1.0.11 CD-2: the customer display shows this mode's QR and amount (null clears it) */
-  showPayQr(p: { bill_ref: BillRef; mode_id: string; amount_minor: number } | null): void;
-  /** ⚠️ 05 v1.0.48 QB-8 (R2-16): a cash / card payment shows the bill and its amount at that method on the customer
-   *  display (null clears it); absent = no display */
-  showPayAmount?(p: { bill_ref: BillRef; lines: Array<{ name: string; qty: number; line_minor: number | null }>; total_minor: number } | null): void;
+  /** ⚠️ 05 v1.0.50 S2: this counter starts paying (Cash / Card / QR, split / mixed) — also the 20 s heartbeat */
+  startPaying(p: { bill_ref: BillRef }): Promise<HubResult<{ bill_id: string; hold: BillHold }>>;
+  /** ⚠️ 05 v1.0.50 S2: this counter leaves the pay panel */
+  stopPaying(p: { bill_id: string }): Promise<HubResult<{ bill_id: string; changed: boolean }>>;
+  /** ⚠️ 02b v1.0.38 §6.6a S6b: Send on a held round of the bill */
+  sendHeldOrder?(p: { order_id: string }): Promise<HubResult<{ order_id: string; sent: boolean }>>;
+  /** ⚠️ 05 v1.0.50 S2: "I'll take it" — the hold moves to this counter */
+  takeOverBill(p: { bill_id: string }): Promise<HubResult<{ bill_id: string; hold: BillHold }>>;
+  /**
+   * ⚠️ 05 v1.0.60 QA7-2 (R7-2; replaces CD-1's showPayQr and QB-8's showPayAmount): what the customer display shows —
+   * the bill this counter is paying now (`pay`: the mode picked and the hub's due at it, derived from the live hold on
+   * every bill read), `paid` once a close took money, null = idle. Called on every change; never a cached bill.
+   */
+  showOnDisplay(p: DeskShow | null): void;
 }
+
+/** ⚠️ 05 v1.0.60 QA7-2 (R7-2): the one thing the customer display shows for the desk */
+export type DeskShow = { kind: 'pay'; mode_id: string; amount_minor: number } | { kind: 'paid'; amount_minor: number };

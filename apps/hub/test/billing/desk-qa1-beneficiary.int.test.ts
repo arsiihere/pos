@@ -21,13 +21,13 @@ afterEach(async () => {
   hub = undefined as unknown as TestHub;
 });
 
-async function start(): Promise<void> {
+async function start(float_minor = 0): Promise<void> {
   hub = await startBilling();
   const kiosk = drawerDevice(hub, 'Counter kiosk');
   cashier = signInOn(hub, STAFF.cashier, kiosk);
   manager = signIn(hub, STAFF.manager);
   owner = signIn(hub, 'S_OWNER');
-  const shift = await post(hub, cashier, 'open-shift', 'OpenShift', { float_minor: 0, as_drawer: true });
+  const shift = await post(hub, cashier, 'open-shift', 'OpenShift', { float_minor, as_drawer: true });
   expect(shift.status, JSON.stringify(shift.error)).toBe(200);
   hub.clock.advance(1_000);
 }
@@ -88,7 +88,7 @@ describe('[05 v1.0.47 QA-7, R-Q5, 01d DN-8] the recipient never approves the mon
   });
 
   it('[05 v1.0.47 QA-7] an out (no person) names no beneficiary: the request part has no key', async () => {
-    await start();
+    await start(100_000); // ⚠️ 05 v1.0.52 QA4-2: a drop needs the cash in the drawer
     const r = await post(hub, cashier, 'record-petty-cash', 'RecordPettyCash', { kind: 'drop', amount_minor: 100_000 });
     expect(r.status, JSON.stringify(r.error)).toBe(200);
     expect(requestOf(pendingOf(r))).not.toHaveProperty('beneficiary_staff_id');

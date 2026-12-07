@@ -1,5 +1,5 @@
 import { expect, type APIRequestContext, type Page, type TestInfo } from '@playwright/test';
-import { dialog, hub, isPhone, landing, pairAs, sheet, tapTile, tr, type Lang } from './02a-support';
+import { dialog, hub, isPhone, landing, pairAs, seatAndTakeOrder, tr, type Lang } from './02a-support';
 import { E2E_STATION, KHEER, type E2eDevice } from './global-setup';
 import { t1Hub } from './hub-driver';
 import { clearStation } from './ipc';
@@ -44,9 +44,8 @@ export const menuTile = (page: Page, name: string) => page.locator(`.mi[aria-lab
 export async function openOrder(page: Page, lang: Lang, table: string): Promise<void> {
   // the kiosk lands on its home (#/): the map first
   if (!/#\/tables/.test(page.url())) await page.evaluate(() => (window.location.hash = '#/tables'));
-  await tapTile(page, table);
-  await sheet(page).getByRole('button', { name: tr(lang, 'sheet.take_order') }).click();
-  await expect(page).toHaveURL(/#\/order\/dine_in\//);
+  // ⚠️ 02a v1.1.14 DN-6: a free table is seated first (Seat now), so the screen holds the lock as before
+  await seatAndTakeOrder(page, lang, table);
 }
 
 /**
@@ -62,7 +61,7 @@ export async function newOrder(page: Page, lang: Lang, info: TestInfo, type: 'ta
     return;
   }
   if (isKioskRun(info)) await page.evaluate(() => (window.location.hash = '#/tables'));
-  const bar = isPhone(info) ? page.locator('.phbar') : page.locator('main.map');
+  const bar = isPhone(info) ? page.locator('.phbar') : page.locator('main.map, main.dn-floor');
   await bar.getByRole('button', { name: tr(lang, 'order.new') }).click();
   await dialog(page).locator('.bchip', { hasText: tr(lang, `order.${type}`) }).click();
   await dialog(page).locator('input.inp--plate').fill(plate);
@@ -73,7 +72,9 @@ export async function newOrder(page: Page, lang: Lang, info: TestInfo, type: 'ta
 
 /** Send the cart (on a phone the cart is its own tab). */
 export async function sendCart(page: Page, lang: Lang): Promise<void> {
-  const send = page.getByRole('button', { name: new RegExp(`^(${tr(lang, 'cart.send')}|${tr(lang, 'cart.send_short')})`) }).first();
+  // ⚠️ 02a v1.1.14 §8 (DN-7): a dine-in Send names the table ("Send to G5", Urdu "G5 کو بھیجیں")
+  const sendTo = escapeRe(tr(lang, 'dn.c.send_to', { c: 'TABLEX' })).replace('TABLEX', '.+');
+  const send = page.getByRole('button', { name: new RegExp(`^(${tr(lang, 'cart.send')}|${tr(lang, 'cart.send_short')}|${sendTo}$)`) }).first();
   if (!(await send.isVisible())) await page.getByRole('button', { name: new RegExp(`^${tr(lang, 'order.tab.cart')}`) }).click();
   await send.click();
 }
@@ -265,15 +266,20 @@ export async function kitchenPull(request: APIRequestContext, station_id: string
  * The kitchen makes lines of a takeaway token ready through the hub's own commands, as the e2e Cook (`run-pass`, PIN
  * 1234, 03b §3.9) on the kitchen tablet. A fired line is cooked as on the kitchen screen: StartItem (03b §6.1, unless
  * cooking already), then DoneItem (§6.2). A line never fired (the e2e hub's fixed clock has no fires tick: a line due
- * now stays unfired, and GiveMeMore pulls only lines whose fire is still ahead) is made ready at the Pass instead —
- * MarkReadyToServe { order_id, point_id, order_item_ids } (03b §3.5, §6.6, "Bag ready" of 02b-TK C3-4), which writes
- * its Done (STAB-2 forced Done). Returns the order_item_ids made ready, in the order of `item_ids`.
+ * now stays unfired, and GiveMeMore pulls only lines whose fire is still ahead) is fired by the test hub and cooked the
+ * same way, then made ready at the Pass — MarkReadyToServe { order_id, point_id, order_item_ids } (03b v1.0.23 KQ1-2:
+ * no forced Done; refused while another fired line of the card cooks). Returns the order_item_ids made ready, in the
+ * order of `item_ids`.
  */
 export async function kitchenReady(request: APIRequestContext, token: string, item_ids: readonly string[]): Promise<string[]> {
   const mine = await tokenLines(request, token, item_ids);
+  // ⚠️ 03b v1.0.23 KQ1-2 (D1-13): Ready no longer forces a line done, and an unfired line never shows on the Pass, so
+  // a line never fired is first fired by the test hub (its fires tick does not run), then cooked like the others
+  const unfired = mine.filter((l) => !l.fired && l.stage === 'added');
+  if (unfired.length > 0) await t1Hub({ kind: 'fire', only: unfired.map((l) => l.order_item_id) });
   const cook = await kitchenSession(request, 'S_COOK');
   try {
-    for (const line of mine.filter((l) => l.fired && l.stage !== 'done')) {
+    for (const line of mine.filter((l) => (l.fired || unfired.includes(l)) && l.stage !== 'done')) {
       if (line.stage === 'added') {
         const start = await cook.command('StartItem', { order_item_id: line.order_item_id });
         expect(start.status, `StartItem: ${start.text}`).toBe(200);
@@ -282,11 +288,15 @@ export async function kitchenReady(request: APIRequestContext, token: string, it
       const done = await cook.command('DoneItem', { order_item_id: line.order_item_id, confirm: true });
       expect(done.status, `DoneItem: ${done.text}`).toBe(200);
     }
-    const unfired = mine.filter((l) => !l.fired && l.stage === 'added');
+    // then Ready at the Pass ("Bag ready", 03b §3.5, §6.6; 02b-TK C3-4: the counter's ready_at) — refused while another
+    // fired line of the card still cooks (KQ1-2), when only the lines done here read ready
+    const ours = new Set(mine.map((l) => l.order_item_id));
     for (const order_id of new Set(unfired.map((l) => l.order_id))) {
       const order_item_ids = unfired.filter((l) => l.order_id === order_id).map((l) => l.order_item_id);
       const ready = await cook.command('MarkReadyToServe', { order_id, point_id: KITCHEN.point_id, order_item_ids });
-      expect(ready.status, `MarkReadyToServe: ${ready.text}`).toBe(200);
+      const refused = ready.status === 409 ? (JSON.parse(ready.text) as { error: { code: string; details: { order_item_id?: string } } }).error : null;
+      const cooking = refused !== null && refused.code === 'ITEM_WRONG_STAGE' && !ours.has(refused.details.order_item_id ?? '');
+      if (!cooking) expect(ready.status, `MarkReadyToServe: ${ready.text}`).toBe(200);
     }
   } finally {
     await cook.close();

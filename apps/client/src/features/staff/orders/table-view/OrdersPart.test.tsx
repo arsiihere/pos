@@ -14,7 +14,7 @@ import { createToastBus } from '../../shell/toast';
 import type { Enqueue, MapTile, TableMapBody } from '../../tables/contracts';
 import type { CatchUpOrder, OrdersApi, SeatingLine, SeatingOrder, SeatingOrdersBody } from '../contracts';
 import { LateAlertsContext, type LateAlertRow } from '../late/late-groups';
-import { OrdersPart } from '../table-view/OrdersPart';
+import { OrdersPart, resetLastReads } from '../table-view/OrdersPart';
 
 const OFFSET = 5 * 3_600_000;
 const NOW = Date.UTC(2026, 10, 13, 15, 15); // 8:15 PM
@@ -105,6 +105,10 @@ const TAKER: Record<string, Resolution> = {
 
 interface Setup {
   body?: SeatingOrdersBody;
+  /** ⚠️ 02b v1.0.45 DN-B48: the U3 sheet's orders part (the "Bill so far" line) */
+  u3?: boolean;
+  /** the seating-orders read never answers (hub offline) */
+  readFails?: boolean;
   perms?: Record<string, Resolution>;
   catchUpOrders?: CatchUpOrder[];
   openSlips?: Array<{ alert_id: string; order_ids: string[] }>;
@@ -123,6 +127,7 @@ interface Setup {
 
 let current: Mounted | null = null;
 afterEach(() => {
+  resetLastReads();
   current?.unmount();
   current = null;
   setLanguage('en');
@@ -136,7 +141,7 @@ function part(o: Setup = {}) {
   if (o.live === undefined) live.frame({ type: 'catch_up', as_of_seq: 2, state: { tables: map, orders: ordersPart } } as never);
   let body = o.body ?? { orders: [], total_minor: 0 };
   const orders = {
-    seatingOrders: vi.fn(async () => ok(body)),
+    seatingOrders: vi.fn(async () => (o.readFails === true ? ({ ok: false, error: { kind: 'network' } } as never) : ok(body))),
     releaseItems: vi.fn(async () => ok({ alerts_closed: 2 })),
   };
   const command = vi.fn<(type: string, payload: unknown, opts?: { commandId?: string }) => Promise<unknown>>(o.command ?? (async () => ok({})));
@@ -176,7 +181,7 @@ function part(o: Setup = {}) {
     <ShellContext.Provider value={shell}>
       <LateAlertsContext.Provider value={o.rows ?? []}>
         <div className="tv__b">
-          <OrdersPart seating_id="S4" table_ids={o.table_ids ?? ['F4', 'F5']} primary_table_id="F4" holder_staff_id="ST-ALI" mine />
+          <OrdersPart seating_id="S4" table_ids={o.table_ids ?? ['F4', 'F5']} primary_table_id="F4" holder_staff_id="ST-ALI" mine u3={o.u3 ?? false} />
         </div>
       </LateAlertsContext.Provider>
     </ShellContext.Provider>
@@ -216,7 +221,7 @@ describe('[02b §8 Table view] orders part', () => {
     await flush();
     const rounds = [...s.m.container.querySelectorAll('.rnd')].map((r) => r.querySelector('.rnd__h')?.textContent);
     // open rounds by time (Round 2, Round 3), the served round folded at the end
-    expect(rounds).toEqual(['Round 28:10 PM · AliFood at 8:29 PM', 'Round 38:14 PM · SanaFood at 8:38 PM', 'Round 17:45 PM · AliServed1 items']);
+    expect(rounds).toEqual(['Round 28:10 PM · AliFood at 8:29 PM', 'Round 38:14 PM · SanaFood at 8:38 PM', 'Round 17:45 PM · AliServed1 item']);
     const r = s.m.container.querySelector('.rnd[data-order="O2"]')!;
     expect([...r.querySelectorAll('.ol')].map((x) => [x.querySelector('.ol__n b')?.textContent, x.querySelector('.stg')?.textContent ?? null])).toEqual([
       ['Chicken Karahi — Full', 'Cooking'],
@@ -232,6 +237,13 @@ describe('[02b §8 Table view] orders part', () => {
     expect(sec).toContain('Rs 4,920');
     expect(sec).toContain('+ 1 to weigh');
     expect(s.orders.seatingOrders).toHaveBeenCalledWith('S4');
+  });
+
+  // ⚠️ 02b v1.0.45 DN-B48 (QA2 D2-30): the tablet's running total says what it leaves out
+  it('[02b v1.0.45 DN-B48] the U3 sheet reads "Bill so far · before service charge and tax"', async () => {
+    const s = part({ body: BODY, u3: true });
+    await flush();
+    expect(s.m.container.querySelector('[data-bill-so-far] span')?.textContent).toBe('Bill so far · before service charge and tax');
   });
 
   it('[02b §8 Table view] waiter: only Mark served', async () => {
@@ -270,6 +282,18 @@ describe('[02b §8 Table view] orders part', () => {
     expect(offline.m.text()).not.toContain('Refresh');
   });
 
+  it('[02a v1.1.16 DN-29] the sheet opened again offline shows the rounds this device last read for the seating', async () => {
+    const first = part({ body: BODY });
+    await flush();
+    const online = [...first.m.container.querySelectorAll('.rnd:not(.q) .rnd__h')].map((h) => h.textContent);
+    expect(online.length).toBeGreaterThan(0);
+    first.m.unmount();
+    current = null;
+    const again = part({ online: false, readFails: true });
+    await flush();
+    expect([...again.m.container.querySelectorAll('.rnd:not(.q) .rnd__h')].map((h) => h.textContent)).toEqual(online);
+  });
+
   it('[02b §8 Table view] offline: queued round dashed "Waiting to send"; Mark served queues', async () => {
     const device: Device = { token: 'DEV', id: 'DEV', type: 'tablet' };
     const meta: PageMeta = { tenantId: 'T', branchId: 'B', branchName: 'Gulberg', hubNowMs: NOW, utcOffsetMs: OFFSET };
@@ -296,7 +320,8 @@ describe('[02b §8 Table view] orders part', () => {
     const s = part({ body: BODY, online: false, enqueue, live, config: { items: [{ item_id: 'NAAN', name: 'Naan', sale_unit: 'piece', price_minor: 4_000, modifier_group_ids: [] }], modifier_groups: [] } });
     await flush();
     const q = s.m.container.querySelector('.rnd.q')!;
-    expect(q.querySelector('.rnd__h')?.textContent).toContain('Round 4');
+    // ⚠️ 02a v1.1.16 DN-29 (review H-13): no number before the hub accepts it
+    expect(q.querySelector('.rnd__h')?.textContent).not.toContain('Round');
     expect(q.querySelector('.rnd__h')?.textContent).toContain('Waiting to send');
     expect(q.querySelector('.ol')?.textContent).toContain('1×Naan');
     // the queued line's amount, as the cart prices it (frame TableViewOffline "Rs 40")

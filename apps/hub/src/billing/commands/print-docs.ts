@@ -29,6 +29,7 @@ import { defineCommand } from '../../commands/registry.js';
 import { commandRegistry } from '../../commands/route.js';
 import { hubTime } from '../../lib/hub-time.js';
 import { receiptLabels } from '../print/ready-times.js';
+import { lineOptionsSql, parseLineOptions } from '../print/line-options.js';
 import type Database from 'better-sqlite3';
 import type { EngineState } from '@pos/engine';
 import { billPrinterFor, printDocument } from '../../print/api.js';
@@ -36,12 +37,15 @@ import { retargetDocumentJob } from '../../print/document-jobs.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { hubBilling } from '../defaults.js';
 import { billAccess, ORDERS_OF_BILL, ordersOfBillParams } from '../queries/bill.js';
-import { docPayment } from './close-split.js';
+import { docPayment, receiptChange } from './close-split.js';
+import { creditCause } from '../print/folds.js';
 import { openBillOf } from './ensure-bill.js';
 import { activePrinter } from './print-check-bill.js';
 
 export const PrintBillDocumentPayload = z
-  .object({ doc: z.enum(['receipt', 'credit_note']), ref_id: z.string().min(1), printer_id: z.string().min(1).optional() })
+  // ⚠️ 05 v1.0.54 QA5-50 (R5-50): `once` = print only a document that never printed (the give-back's credit note: the
+  // hub printed it when the credit was issued, so the give-back prints nothing — DUPLICATE is a real reprint only)
+  .object({ doc: z.enum(['receipt', 'credit_note']), ref_id: z.string().min(1), printer_id: z.string().min(1).optional(), once: z.literal(true).optional() })
   .strict();
 
 export const RetargetBillPrintPayload = z.object({ job_id: z.string().min(1), printer_id: z.string().min(1) }).strict();
@@ -51,6 +55,8 @@ export interface PrintBillDocumentResult {
   printed: boolean;
   job_id: string | null;
   printer_name: string | null;
+  /** ⚠️ 05 v1.0.54 QA5-50: `once` and the document printed before — nothing printed */
+  already_printed?: true;
 }
 
 type Log = Pick<FastifyInstance['log'], 'info'>;
@@ -61,7 +67,12 @@ type Log = Pick<FastifyInstance['log'], 'info'>;
 const INVOICE = `
 SELECT i.invoice_id, i.bill_id, i.series, f.state AS fiscal_state, f.ord, i.fiscal_number, i.qr_payload, e.event_type, e.payload,
        b.id_type AS buyer_type, substr(b.id_value, -4) AS buyer_last4,
-       (SELECT COUNT(*) FROM bill_print_jobs j WHERE j.ref_id = i.invoice_id AND j.doc_kind = @doc_kind) AS earlier_prints
+       (SELECT COUNT(*) FROM bill_print_jobs j WHERE j.ref_id = i.invoice_id AND j.doc_kind = @doc_kind) AS earlier_prints,
+       -- ⚠️ 05 v1.0.54 QA5-56 (R5-56): the credit notes issued against a sale invoice (a reprint names them)
+       (SELECT json_group_array(json_object('ref', c.invoice_ref, 'amount_minor', c.total_minor)) FROM invoices c
+         WHERE c.ref_invoice_id = i.invoice_id AND c.series = 'credit') AS credits_json,
+       -- ⚠️ 05 v1.0.69 DQ2-1: each invoice line's plain options, from its order line (the event carries none)
+       ${lineOptionsSql('e.payload')} AS line_options_json
 FROM invoices i
 LEFT JOIN fiscal_outbox f ON f.invoice_id = i.invoice_id
 LEFT JOIN events e ON e.branch_id = @branch_id AND e.seq = f.ord
@@ -81,6 +92,9 @@ interface InvoiceRow {
   buyer_last4: string | null;
   /** DB-16: the document's print jobs before this one */
   earlier_prints: number;
+  /** ⚠️ 05 v1.0.54 QA5-56 */
+  credits_json: string;
+  line_options_json: string | null; // ⚠️ 05 v1.0.69 DQ2-1
 }
 
 // The receipt's payments: the invoice's `payment_ids` joined by id, in the invoice's order, regardless of `removed_at`
@@ -106,16 +120,6 @@ interface PaymentRow {
   tendered_minor: number | null;
   reference: string | null;
   since_reopen: 0 | 1;
-}
-
-/**
- * §3.16, §6.22 (⚠️ 05 v1.0.31, R-92): the receipt's Change — Σ (tendered − amount) of the invoice's cash `in`
- * payments added after the bill's latest `BillReopened` before that invoice (as its close printed it, R-91).
- */
-function changeAsClosed(payments: readonly PaymentRow[]): number {
-  return payments
-    .filter((x) => x.payment_class === 'cash' && x.direction === 'in' && x.since_reopen === 1)
-    .reduce((a, x) => a + (x.tendered_minor ?? x.amount_minor) - x.amount_minor, 0);
 }
 
 /** 4b: the outbox row's state as the Doc takes it; `acked` carries the folded number and QR payload. Also the credit-note fold's. */
@@ -167,6 +171,7 @@ function printBillDocumentCommand(log: Log) {
         placed_by: string;
         token: number | null;
         car_number: string | null;
+        ready_at_ms: number | null; // ⚠️ 05 v1.0.56 L1
       }>; // 3
       const invoice = JSON.parse(row.payload) as InvoiceIssuedPayload | InvoiceCreditedPayload;
       const payments =
@@ -185,6 +190,8 @@ function printBillDocumentCommand(log: Log) {
       // C8: the scope of the take-payment grant over the invoice's bill, last (the grant itself was resolved by 00)
       billAccess(ctx.directory, config, ctx.actor.staffId, { seating: head.seating, scope: head.scope, placed_by: orders.map((o) => o.placed_by) }, ['take-payment']);
 
+      // ⚠️ 05 v1.0.54 QA5-50 (R5-50): printed once already → nothing (never a DUPLICATE the person did not ask for)
+      if (p.once === true && row.earlier_prints > 0) return { events: [], result: { printed: false, job_id: null, printer_name: null, already_printed: true } };
       const ids = { bill_id: row.bill_id, invoice_id: row.invoice_id, doc: p.doc, command_type: 'PrintBillDocument' };
       if (printer === null) {
         log.info(ids, 'reprint skipped: no bill printer routed');
@@ -219,19 +226,23 @@ function printBillDocumentCommand(log: Log) {
         doc = buildReceiptDoc(
           {
             invoice,
-            payments: payments.map((x) => docPayment(x, modeName, modeKind)),
-            change_minor: changeAsClosed(payments), // R-92: not `invoice.change_minor` (Σ)
+            // ⚠️ 05 v1.0.61 QA8-22 (R8-22): the reprint prints what the close printed — carried payments as "Already paid",
+            // the change of this close's cash only (supersedes 05 v1.0.57 P5 / R6-18)
+            payments: payments.map((x) => docPayment({ ...x, carried: x.since_reopen === 0 }, modeName, modeKind)),
+            change_minor: receiptChange(payments.filter((x) => x.since_reopen === 1)),
             cashier_name,
             // SL-4: the type line, the waiter, the token block (the state at the reprint)
             ...receiptLabels({ head, config, orders, state: ctx.state as EngineState, invoice, utc_offset_ms: docCtx.utc_offset_ms, now: ctx.clock.branchNow() }, (id) => ctx.directory.get(id)?.display_name ?? null),
             fiscal,
             buyer, // the fill block's mask; the worker fills the full ID at send for this invoice only (row P-5)
             duplicate,
+            credits: JSON.parse(row.credits_json) as Array<{ ref: string; amount_minor: number }>, // ⚠️ 05 v1.0.54 QA5-56
+            line_options: parseLineOptions(row.line_options_json), // ⚠️ 05 v1.0.69 DQ2-1: the same options as the original
           },
           docCtx,
         );
       } else {
-        doc = buildCreditNoteDoc({ invoice, buyer_id: buyer, fiscal, duplicate, cashier_name }, docCtx); // Q-3: the last 4
+        doc = buildCreditNoteDoc({ invoice, buyer_id: buyer, fiscal, duplicate, cashier_name, cause: creditCause(invoice), line_options: parseLineOptions(row.line_options_json) }, docCtx); // Q-3: the last 4 ⚠️ 05 v1.0.57 P5; ⚠️ 05 v1.0.69 DQ2-1
       }
       if (duplicate !== null) doc = { ...doc, duplicate: { ...duplicate, by_staff_id: ctx.actor.staffId } };
 
@@ -262,11 +273,13 @@ export const retargetBillPrintCommand = defineCommand({
 });
 
 /**
- * ⚠️ 05 v1.0.41 DB-16, DB-11: a bill's reprint count — its receipt / credit-note print jobs beyond the first of each
- * document. A scalar SQL expression over a row with a `bill_id` column aliased `b` (embed it: 0 extra statements).
+ * ⚠️ 05 v1.0.41 DB-16, DB-11: a bill's reprint count — its RECEIPT print jobs beyond the first of each receipt (the
+ * desk's "Print again (DUPLICATE #n)" is about the receipt). ⚠️ 05 v1.0.52 QA4-13 (R4-13): a credit note's prints never
+ * count (a give-back prints its credit note — the receipt went to "DUPLICATE #2" with no reprint). A scalar SQL
+ * expression over a row with a `bill_id` column aliased `b` (embed it: 0 extra statements).
  */
 export const REPRINT_COUNT_SQL = `(SELECT COUNT(*) - COUNT(DISTINCT j.ref_id) FROM bill_print_jobs j
-   WHERE j.bill_id = b.bill_id AND j.doc_kind IN ('receipt', 'credit'))`;
+   WHERE j.bill_id = b.bill_id AND j.doc_kind = 'receipt')`;
 
 /** DB-16: `REPRINT_COUNT_SQL` for a list of bills, 1 statement whatever their number; a bill with none → 0. */
 export function reprintCountOf(db: Database.Database, bill_ids: readonly string[]): Map<string, number> {

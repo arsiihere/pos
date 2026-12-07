@@ -82,7 +82,8 @@ export function menuWithT1(menu: BranchConfig): BranchConfig {
     name: 'T1',
     sort_order: 90,
     zones: [],
-    tables: T1_PROJECTS.flatMap((project) => T1_LANGS.map((lang) => t1Table(project, lang))).map((table_id, i) => ({ table_id, name: table_id, seats: 4, sort_order: i, zone_id: null })),
+    // ⚠️ 05 v1.0.54 QA5 (05-desk-qa5-money e2e): one table per viewport for the round-after-Paid replay (R5-1)
+    tables: [...T1_PROJECTS.flatMap((project) => T1_LANGS.map((lang) => t1Table(project, lang))), ...T1_PROJECTS.flatMap((p) => [qa5Table(p, 'send'), qa5Table(p, 'hold'), qa5Table(p, 'check'), qa7Table(p, 'paid'), qa7Table(p, 'stale'), qa7Table(p, 'sheet'), qa7Table(p, 'j4'), qa7Table(p, 'j5'), qa7Table(p, 'age'), qa7Table(p, 'm4'), qa7Table(p, 'm5')])].map((table_id, i) => ({ table_id, name: table_id, seats: 4, sort_order: i, zone_id: null })),
   };
   return { ...menu, billing, floors: [...menu.floors, floor] as BranchConfig['floors'], points: [...menu.points, ...points], stations: [...menu.stations, ...stations], items: [...menu.items, ...items] };
 }
@@ -90,6 +91,14 @@ export function menuWithT1(menu: BranchConfig): BranchConfig {
 export const T1_CARD = { mode_id: 'card', name: 'Card' } as const;
 /** row #26: the run's stock-tracked immediate item (K1 draws) whose pickup line the engine holds (03a PK-1) */
 export const t1Held = (key: string) => ({ item_id: `IT1H-${key}`, name: `Karahi ${key}` });
+/** ⚠️ 05 v1.0.54 QA5: the R5-1 replay's table of a viewport, on the T1 floor */
+// ⚠️ 05 v1.0.56 L6: + 'check' (the R5-14 replay's own table: a seating whose second bill must not read "printed")
+export const qa5Table = (project: string, how: 'send' | 'hold' | 'check'): string => `QA5-${project === 'kiosk' ? 'K' : 'L'}-${how.toUpperCase()}`;
+
+/** ⚠️ 05 v1.0.60 / 02b v1.0.41 QA7: the R7-7 / R7-13 replays' tables of a viewport (QA: T2, T11 on Tablet 1); 'sheet'
+ * the R7-15 / R7-20 table panel replay's; 'j4' + 'j5' the R7-23 joined pair (QA: T4 + T5 on Tablet 2); 'age' the R7-26 new bill's; 'm4' + 'm5' the R7-27 phone card's joined pair */
+export const qa7Table = (project: string, how: 'paid' | 'stale' | 'sheet' | 'j4' | 'j5' | 'age' | 'm4' | 'm5'): string => `QA7-${project === 'kiosk' ? 'K' : 'L'}-${how.toUpperCase()}`;
+
 /** row #20's dine-in table of a (viewport, language) run, on the T1 floor */
 export const t1Table = (project: string, lang: string): string => `T1-${project === 'kiosk' ? 'K' : 'L'}-${lang.toUpperCase()}`;
 
@@ -130,8 +139,9 @@ export type T1Request =
   | { kind: 'orderEvents'; order_id: string }
   /** an open seating on `table_id` held by `holder` (the 02b fixture's TableOpened), for a dine-in set-up */
   | { kind: 'seat'; table_id: string; seating_id: string; holder: string }
-  /** the station's unfired live lines get a real FireDispatched (the fixed clock has no fires tick); `except` stay held */
-  | { kind: 'fire'; station: string; except?: string[] }
+  /** the station's unfired live lines get a real FireDispatched (the fixed clock has no fires tick); `except` stay held;
+   *  `only` fires just these lines (on their own stations when `station` is left out) */
+  | { kind: 'fire'; station?: string; except?: string[]; only?: string[] }
   /**
    * QA round 4 A-2 (owner 2026-11-29 QA-R4): the station's leftover Now — every fired line still waiting or cooking —
    * started and done at the hub's time (ItemStarted / ItemDone, no clock move), so lines an earlier spec or the other
@@ -216,11 +226,16 @@ export function startT1Driver(hub: TestHub, base: string): () => void {
         return { ok: true };
       case 'fire': {
         const state = hub.deps.state.get() as EngineState;
-        const ids = Object.values(state.lines)
-          .filter((l) => l.station_id === req.station && l.stage === 'added' && l.fired_at === null && !(req.except ?? []).includes(l.order_item_id))
-          .map((l) => l.order_item_id);
-        if (ids.length > 0) fireLines(hub, req.station, ids);
-        return { fired: ids };
+        const lines = Object.values(state.lines).filter(
+          (l) =>
+            (req.station === undefined || l.station_id === req.station) &&
+            l.stage === 'added' &&
+            l.fired_at === null &&
+            !(req.except ?? []).includes(l.order_item_id) &&
+            (req.only === undefined || req.only.includes(l.order_item_id)),
+        );
+        for (const station of new Set(lines.map((l) => l.station_id))) fireLines(hub, station, lines.filter((l) => l.station_id === station).map((l) => l.order_item_id));
+        return { fired: lines.map((l) => l.order_item_id) };
       }
       case 'clearStation': {
         // every live line on the station — fired or still planned (a planned one holds a booking the pull must not

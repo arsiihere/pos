@@ -22,6 +22,14 @@ export function asksForShift(takePayment: Resolution | undefined): boolean {
   return takePayment?.grant === 'allowed' && takePayment.scope !== 'own_tables';
 }
 
+/**
+ * ⚠️ 05 v1.0.50 QD-13 (R3-31): the "No shift open — cash can't be taken / Open my shift" banner is the cashier's — never
+ * on a phone (the manager's phone takes no cash; QA saw it there always).
+ */
+export function showsShiftBanner(takePayment: Resolution | undefined, phone: boolean): boolean {
+  return !phone && asksForShift(takePayment);
+}
+
 export interface ShellBannersProps {
   day: DayOpen;
   startDay: StartDayMode;

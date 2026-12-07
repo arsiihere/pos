@@ -76,6 +76,15 @@ function fakeShell(o: { perms: string[]; tile: MapTile; answers?: Partial<Record
 }
 
 let m: Mounted;
+/** ⚠️ 02a v1.1.15 DN-22 (#113): a slot's button — Add's own (the order screen; its sub-line is Quick add) */
+const slotBtn = (id: 'add' | 'serve' | 'bill' | 'more'): HTMLElement =>
+  m.container.querySelector<HTMLElement>(id === 'add' ? '[data-slot="add"] .dn-slot__main, button[data-slot="add"]' : `button[data-slot="${id}"]`)!;
+/** ⚠️ 02a v1.1.16 DN-23: the More slot opens More's own sheet (frame SheetMore) in place of the table sheet */
+const moreSheet = () => m.container.querySelector<HTMLElement>('[data-frame="SheetMore"]');
+function inMore(label: string): HTMLElement {
+  if (moreSheet() === null) m.click(slotBtn('more'));
+  return m.button(label, moreSheet()!);
+}
 beforeEach(() => {
   window.location.hash = '/tables/TB7?seating_id=S7';
 });
@@ -105,7 +114,7 @@ describe('[02a §8 Open] busy and force release', () => {
   it('[02a §8 Open] 409 TABLE_ALREADY_LOCKED → "Bilal is taking an order here"; Release only with force-release-table-lock', async () => {
     const plain = fakeShell({ perms: ['take-order'], tile: tile(), answers: { openTable: [LOCKED] } });
     await render(plain.shell);
-    m.click(m.button('Take order'));
+    m.click(slotBtn('add'));
     await flush();
     expect(dlg()?.textContent).toContain('Bilal is taking an order here');
     expect(dlg()?.textContent).toContain('You can still ask for the bill, call a waiter or clean.');
@@ -117,7 +126,7 @@ describe('[02a §8 Open] busy and force release', () => {
 
     const manager = fakeShell({ perms: ['take-order', 'force-release-table-lock'], tile: tile(), answers: { openTable: [LOCKED] } });
     await render(manager.shell);
-    m.click(m.button('Take order'));
+    m.click(slotBtn('add'));
     await flush();
     m.click(m.button("Release Bilal's lock", dlg()!));
     expect(dlg()?.textContent).toContain("Release Bilal's lock on F7?");
@@ -126,7 +135,9 @@ describe('[02a §8 Open] busy and force release', () => {
   it('[02a §8 Open] a tile already locked by someone else opens TableBusy on tap, without a command', async () => {
     const { shell, calls } = fakeShell({ perms: ['take-order', 'take-order-anywhere'], tile: tile({ holder: BILAL, lock: { ...BILAL, mine: false } }) });
     await render(shell);
-    const primary = m.button('Take order — Bilal is ordering');
+    // ⚠️ 02a v1.1.15 DN-22 (#119): Add greyed "Bilal is ordering", never removed
+    const primary = slotBtn('add');
+    expect(primary.textContent).toBe('AddBilal is ordering');
     expect(primary.getAttribute('aria-disabled')).toBe('true');
     m.click(primary);
     expect(dlg()?.textContent).toContain('Bilal is taking an order here');
@@ -140,7 +151,7 @@ describe('[02a §8 Open] busy and force release', () => {
       answers: { openTable: [{ ok: true, data: { seating_id: 'S7', primary_table_id: 'TB7', opened: true, holder_staff_id: ME } }] },
     });
     await render(shell);
-    m.click(m.button('Take order'));
+    m.click(slotBtn('add'));
     const text = dlg()?.textContent ?? '';
     expect(text).toContain("You're ordering on F7 on another screen");
     expect(text).toContain('Your order on F7 is open on another screen. Open it here? That screen keeps its draft.');
@@ -149,7 +160,7 @@ describe('[02a §8 Open] busy and force release', () => {
     m.click(m.button('Open here', dlg()!));
     await flush();
     expect(calls.find((c) => c.name === 'openTable')?.payload).toEqual({ table_id: 'TB7', seating_id: 'S7' });
-    expect(window.location.hash).toBe('#/order/dine_in/S7');
+    expect(window.location.hash).toBe('#/order/dine_in/S7?table=TB7'); // ⚠️ 02b v1.0.45 DN-B42: the route carries the table
   });
 
   it('[02a Q-18] Force release sends "went_home: <note>" cut to 120; known tokens shown localised, other text raw', async () => {
@@ -159,7 +170,7 @@ describe('[02a §8 Open] busy and force release', () => {
       answers: { forceReleaseTableLock: [{ ok: true, data: { released: true } }] },
     });
     await render(shell);
-    m.click(m.button("Release Bilal's lock"));
+    m.click(inMore('Release Bilal’s lock'));
     const box = dlg()!;
     expect(box.textContent).toContain("Release Bilal's lock on F7?");
     expect(box.textContent).toContain("Anything he hasn't sent stays on his screen.");
@@ -190,7 +201,7 @@ describe('[02a §8 Open] busy and force release', () => {
       answers: { forceReleaseTableLock: [{ ok: false, error: { kind: 'api', status: 409, code: 'TABLE_SEATING_CHANGED', details: { table_id: 'TB7', seating_id: 'S8' } } }] },
     });
     await render(shell);
-    m.click(m.button("Release Bilal's lock"));
+    m.click(inMore('Release Bilal’s lock'));
     act(() => shell.live.frame({ type: 'catch_up', as_of_seq: 40, state: { tables: { ...mapOf({ ...t7, seating_id: 'S8', lock: { staff_id: 'ST-SAR', name: 'Sara', mine: false } }), as_of_seq: 40 } } }));
     m.click(m.button('Went home', dlg()!));
     m.click([...dlg()!.querySelectorAll('button')].find((b) => b.textContent === 'Release')!);
@@ -205,7 +216,7 @@ describe('[02a §8 Open] busy and force release', () => {
     // the tap path: the tile is drawn locked by Bilal on S7
     const tap = fakeShell({ perms: ['take-order', 'take-order-anywhere', 'force-release-table-lock'], tile: t7, answers: { forceReleaseTableLock: [{ ok: true, data: { released: true } }] } });
     await render(tap.shell);
-    m.click(m.button('Take order — Bilal is ordering'));
+    m.click(slotBtn('add'));
     act(() => tap.shell.live.frame({ type: 'catch_up', as_of_seq: 60, state: { tables: s8 } }));
     m.click(m.button("Release Bilal's lock", dlg()!));
     m.click(m.button('Went home', dlg()!));
@@ -217,7 +228,7 @@ describe('[02a §8 Open] busy and force release', () => {
     // the 409 path: the seating the failed OpenTable sent
     const sent = fakeShell({ perms: ['take-order', 'force-release-table-lock'], tile: tile(), answers: { openTable: [LOCKED], forceReleaseTableLock: [{ ok: true, data: { released: true } }] } });
     await render(sent.shell);
-    m.click(m.button('Take order'));
+    m.click(slotBtn('add'));
     await flush();
     act(() => sent.shell.live.frame({ type: 'catch_up', as_of_seq: 60, state: { tables: s8 } }));
     m.click(m.button("Release Bilal's lock", dlg()!));
@@ -227,16 +238,13 @@ describe('[02a §8 Open] busy and force release', () => {
     expect(sent.calls.find((c) => c.name === 'forceReleaseTableLock')?.payload).toMatchObject({ seating_id: 'S7' });
     m.unmount();
 
-    // a 409 on a table drawn free (no seating sent): Release only re-reads, never guesses a seating
+    // ⚠️ 02a v1.1.14 DN-6: a table drawn free opens the seat sheet — no OpenTable on the tap, so no TableBusy and no
+    // seating to guess
     const free = tile({ state: 'FREE', seating_id: null, holder: null, opened_at: null });
     const none = fakeShell({ perms: ['take-order', 'force-release-table-lock'], tile: free, answers: { openTable: [LOCKED] } });
     await render(none.shell);
-    m.click(m.button('Take order'));
-    await flush();
-    m.click(m.button("Release Bilal's lock", dlg()!));
-    expect(none.shell.toasts.current()?.text).toBe('This table changed — refreshed');
-    expect(dlg()).toBeNull();
-    expect(none.calls.some((c) => c.name === 'forceReleaseTableLock')).toBe(false);
+    expect(m.container.querySelector('[data-seat-sheet]')).not.toBeNull();
+    expect(none.calls.some((c) => c.name === 'openTable' || c.name === 'forceReleaseTableLock')).toBe(false);
   });
 
   it('[02a §8 Open] two quick taps on Release send one ForceReleaseTableLock (review #161 round 2)', async () => {
@@ -248,7 +256,7 @@ describe('[02a §8 Open] busy and force release', () => {
       get: (t, name: keyof TablesApi) => (name === 'forceReleaseTableLock' ? async (p: unknown) => (calls.push({ name, payload: p }), slow) : t[name]),
     });
     await render(shell);
-    m.click(m.button("Release Bilal's lock"));
+    m.click(inMore('Release Bilal’s lock'));
     m.click(m.button('Other', dlg()!));
     const go = [...dlg()!.querySelectorAll('button')].find((b) => b.textContent === 'Release')!;
     act(() => {
@@ -267,7 +275,7 @@ describe('[02a §8 Open] busy and force release', () => {
       answers: { forceReleaseTableLock: [{ ok: true, data: { released: false } }] },
     });
     await render(shell);
-    m.click(m.button("Release Bilal's lock"));
+    m.click(inMore('Release Bilal’s lock'));
     m.click(m.button('Other', dlg()!));
     m.click([...dlg()!.querySelectorAll('button')].find((b) => b.textContent === 'Release')!);
     await flush();
@@ -282,10 +290,10 @@ describe('[02a §8 Open] busy and force release', () => {
       answers: { forceReleaseTableLock: [{ ok: false, error: { kind: 'api', status: 403, code: 'PERMISSION_DENIED', details: { reason: 'outside_scope' } } }] },
     });
     await render(shell);
-    m.click(m.button("Release Bilal's lock"));
+    m.click(inMore('Release Bilal’s lock'));
     m.click(m.button('Cancel', dlg()!));
     expect(dlg()).toBeNull();
-    m.click(m.button("Release Bilal's lock"));
+    m.click(inMore('Release Bilal’s lock'));
     m.click(m.button('Other', dlg()!));
     m.click([...dlg()!.querySelectorAll('button')].find((b) => b.textContent === 'Release')!);
     await flush();

@@ -47,10 +47,26 @@ export interface ReportShiftRow {
   staff_id: string;
   float_minor: number;
   expected_cash_minor: number;
+  /** ⚠️ 05 v1.0.54 R5-39: the shift's wallet money marked Not received — its own line, never in expected cash (absent = 0, R29) */
+  not_received_minor?: number;
   counted_minor: number | null;
   variance_minor: number | null;
   count_skipped: boolean;
   variance_state: 'pending' | 'approved' | 'disputed' | null;
+  /** ⚠️ 05 v1.0.57 P8 (R6-10): wallet payments marked Not received after the shift closed — its own lines, each with its
+   *  own sign-off; the shift's figures never include them (absent = none) */
+  /** ⚠️ 05 v1.0.59 QA7-1 (R7-1): the manager who marked it is the sign-off (`by_staff_id`); no request, no sign-off state */
+  after_close?: ReadonlyArray<{ mode_name: string; amount_minor: number; by_staff_id: string }>;
+  /** ⚠️ 05 v1.0.62 QA9-20 (R9-20): when the shift opened and closed (null = still open) — two shifts of one person are told
+   *  apart by them (absent on an older caller, R29) */
+  opened_at?: number;
+  closed_at?: number | null;
+}
+
+/** ⚠️ 05 v1.0.68 QA11-6 (R11-6): the bills carried in / out — how many, and the money they still owe. */
+export interface ReportForwardBills {
+  count: number;
+  amount_minor: number;
 }
 
 /** A live payment on a split that is not closed (at the day's open = brought forward; at issue = carried forward). */
@@ -69,6 +85,11 @@ export interface ReportInput {
   business_date: string;
   issued_at: number;
   currency_code: string;
+  /**
+   * ⚠️ 05 v1.0.61 QA8-2 (R8-2): the whole currency unit in minor units (10^exponent) — the average bill is rounded half
+   * up to it, so no derived amount leaves the hub with paise. Absent = 1 (the minor unit; older callers, fixtures).
+   */
+  unit_minor?: number;
   invoices: readonly ReportInvoice[];
   /** `shift_takings` rows of the day's shifts, with the mode name joined. */
   takings: ReadonlyArray<{ mode_id: string; mode_name: string; taken_by_staff_id: string; in_minor: number; out_minor: number; change_minor: number }>;
@@ -92,13 +113,17 @@ export interface ReportInput {
   /** The day's shifts. */
   shifts: readonly ReportShiftRow[];
   /** `shift_signoffs` of the day, any shift date. */
-  variance_signoffs: ReadonlyArray<{ shift_date: string; staff_id: string; variance_minor: number; outcome: string; approver_staff_id: string | null; signed_at: number }>;
+  /** ⚠️ 05 v1.0.62 QA9-3 (R9-3): + the counter's reason code (absent / null: none, an older caller) */
+  variance_signoffs: ReadonlyArray<{ shift_date: string; staff_id: string; variance_minor: number; outcome: string; approver_staff_id: string | null; signed_at: number; reason_code?: string | null }>;
   /** Shifts of any date with `variance_state = 'pending'` at issue. */
-  pending_signoffs: ReadonlyArray<{ shift_date: string; staff_id: string; variance_minor: number }>;
+  pending_signoffs: ReadonlyArray<{ shift_date: string; staff_id: string; variance_minor: number; reason_code?: string | null }>;
   /** X only (ignored for a Z). */
   open_bills: ReadonlyArray<{ identifier: string; open_minutes: number }>;
   open_bill_flag_minutes: number;
-  carried_over: ReadonlyArray<{ label: string; carried_in: boolean }>;
+  /** ⚠️ 05 v1.0.68 QA11-6 (R11-6; additive): + each carried bill's money (open-bills' due; absent = an older caller) */
+  carried_over: ReadonlyArray<{ label: string; carried_in: boolean; amount_minor?: number }>;
+  /** ⚠️ 05 v1.0.68 QA11-6 (R11-6): the previous Z's `carried_bills` (absent: none, or a Z issued before v1.0.68) */
+  brought_bills?: ReportForwardBills;
   brought_forward: readonly ReportForwardPayment[];
   carried_forward: readonly ReportForwardPayment[];
 }
@@ -175,6 +200,12 @@ export interface ReportWarning {
 
 export interface BuildReportOptions {
   warn?: (w: ReportWarning) => void;
+}
+
+function forwardBills<K extends 'brought_bills' | 'carried_bills'>(key: K, rows: readonly ReportForwardBills[]): Partial<Record<K, ReportForwardBills>> {
+  const count = rows.reduce((a, r) => a + r.count, 0);
+  if (count === 0) return {};
+  return { [key]: { count, amount_minor: int(rows.reduce((a, r) => a + r.amount_minor, 0), 'carried bills') } } as Partial<Record<K, ReportForwardBills>>;
 }
 
 export function buildReport(input: ReportInput, opts?: BuildReportOptions): ReportDocInput {
@@ -303,13 +334,19 @@ export function buildReport(input: ReportInput, opts?: BuildReportOptions): Repo
   // 05 v1.0.23 R-84 (reading 4 kept): a bill with at least one sale invoice in the day counts, even if it later
   // closed empty that day; §3.10's "not in bills count / average" applies only to bills with no sale invoice that day.
   // ⚠️ 05 v1.0.48 QB-6 (R2-6, R2-14): a sale invoice a reopen of the day credited whole (its credit names it in
-  // `ref_invoice_id`; "Not received", a corrections reopen) is no longer a paid bill — the bill is open again: it leaves
+  // `ref_invoice_id`; a corrections reopen — ⚠️ 05 v1.0.50 S5: never a "Not received", which no longer reopens) is no longer a paid bill — the bill is open again: it leaves
   // the count and the average until a new sale invoice closes it. A return's partial credit is not a reopen's.
   const reopenCredits = new Set(input.reopens.flatMap((r) => r.credit_invoice_ids));
   const undone = new Set(credits.filter((c) => reopenCredits.has(c.invoice_id) && c.ref_invoice_id != null).map((c) => c.ref_invoice_id as string));
   const paidSales = sales.filter((i) => !undone.has(i.invoice_id));
   const billCount = new Set(paidSales.map((i) => i.bill_id)).size;
-  const average = billCount === 0 ? 0 : divHalfUp(sum(paidSales.map((i) => i.total_minor), 'total_minor'), billCount);
+  // ⚠️ 05 v1.0.50 QD-12 (R2-17 regression): the average is net of the day's return credits on those bills (a credit not a
+  // reopen's, naming a paid sale invoice): Σ paid sales − Σ their returns, ÷ the bills (the count stays)
+  const paidIds = new Set(paidSales.map((i) => i.invoice_id));
+  const returned = credits.filter((c) => !reopenCredits.has(c.invoice_id) && c.ref_invoice_id != null && paidIds.has(c.ref_invoice_id));
+  // ⚠️ 05 v1.0.61 QA8-2 (R8-2): in whole currency units (half up)
+  const unit = input.unit_minor ?? 1;
+  const average = billCount === 0 ? 0 : divHalfUp(sum(paidSales.map((i) => i.total_minor), 'total_minor') - sum(returned.map((c) => c.total_minor), 'total_minor'), billCount * unit) * unit;
 
   // Shifts (B23). 05 v1.0.22 R-83 (8): the X hides expected (and so variance) for every shift not counted,
   // a skipped one too; the Z shows expected for every shift, a skipped one included.
@@ -321,8 +358,16 @@ export function buildReport(input: ReportInput, opts?: BuildReportOptions): Repo
       expected_minor: hide ? null : int(s.expected_cash_minor, 'expected_cash_minor'),
       counted_minor: s.counted_minor === null ? null : int(s.counted_minor, 'counted_minor'),
       variance_minor: hide || s.variance_minor === null ? null : int(s.variance_minor, 'variance_minor'),
+      // ⚠️ 05 v1.0.54 R5-39: the wallet not received, its own line (only when there is some; an older report has none)
+      ...((s.not_received_minor ?? 0) > 0 ? { not_received_minor: int(s.not_received_minor!, 'not_received_minor') } : {}),
       skipped: s.count_skipped,
       signoff_state: s.variance_state === null ? null : SIGNOFF_LABEL[s.variance_state],
+      // ⚠️ 05 v1.0.62 QA9-20 (R9-20): the shift's times (only when the caller has them, R29)
+      ...(s.opened_at === undefined ? {} : { opened_at: s.opened_at, closed_at: s.closed_at ?? null }),
+      // ⚠️ 05 v1.0.57 P8 (R6-10): the After close lines, their own sign-off each
+      ...((s.after_close ?? []).length > 0
+        ? { after_close: s.after_close!.map((a) => ({ mode_name: a.mode_name, amount_minor: int(a.amount_minor, 'after_close.amount_minor'), signoff_state: null, by_staff_id: a.by_staff_id })) }
+        : {}),
     };
   });
 
@@ -396,11 +441,14 @@ export function buildReport(input: ReportInput, opts?: BuildReportOptions): Repo
       outcome: v.outcome,
       approver_staff_id: v.approver_staff_id,
       at: v.signed_at,
+      // ⚠️ 05 v1.0.62 QA9-3 (R9-3): the counter's reason (only when there is one; R29)
+      ...(v.reason_code == null ? {} : { reason_code: v.reason_code }),
     })),
     pending_signoffs: sortBy(input.pending_signoffs, (p) => [p.shift_date, p.staff_id, p.variance_minor]).map((p) => ({
       shift_date: p.shift_date,
       staff_id: p.staff_id,
       amount_minor: int(p.variance_minor, 'variance_minor'),
+      ...(p.reason_code == null ? {} : { reason_code: p.reason_code }), // ⚠️ 05 v1.0.62 QA9-3
     })),
     takings_by_taker: takingsByTaker,
     full_refunds: {
@@ -416,6 +464,13 @@ export function buildReport(input: ReportInput, opts?: BuildReportOptions): Repo
         ? sortBy(input.open_bills, (b) => [b.identifier, b.open_minutes]).map((b) => ({ identifier: b.identifier, open_minutes: b.open_minutes, flagged: b.open_minutes > input.open_bill_flag_minutes }))
         : [],
     carried_over: sortBy(input.carried_over, (c) => [c.label, c.carried_in ? 1 : 0]).map((c) => ({ label: c.label, carried_in: c.carried_in })),
+    // ⚠️ 05 v1.0.68 QA11-6 (R11-6): Brought / Carried forward name the carried bills — count + money — from the same
+    // carried list (carried out = carried by this day, not carried in and still waiting); absent when none
+    ...forwardBills('brought_bills', input.brought_bills === undefined ? [] : [input.brought_bills]),
+    ...forwardBills(
+      'carried_bills',
+      input.carried_over.filter((c) => !c.carried_in).map((c) => ({ count: 1, amount_minor: c.amount_minor ?? 0 })),
+    ),
     brought_forward: forward(input.brought_forward),
     carried_forward: forward(input.carried_forward),
   };

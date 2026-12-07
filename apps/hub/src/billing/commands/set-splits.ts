@@ -36,7 +36,8 @@ import {
   splitDues,
   computePayment,
 } from '../queries/bill.js';
-import { billingAt, BillRef, ensureBill } from './ensure-bill.js';
+import { billingForBill, BillRef, ensureBill } from './ensure-bill.js';
+import { requireHoldFree } from '../hold.js';
 
 // ------------------------------------------------------------------------------------------------ payload
 
@@ -131,7 +132,7 @@ export const SetSplits = defineCommand({
   sessionKind: 'device',
   permission: 'take-payment',
   handle(ctx, p) {
-    const { head, events, created } = ensureBill(ctx, p.bill_ref); // 1
+    const { head, events, created, hold } = ensureBill(ctx, p.bill_ref); // 1
     if (head.state === 'closed' || head.absorbed) throw new DomainError('BILL_NOT_OPEN', { bill_id: head.bill_id, state: head.absorbed ? 'absorbed' : head.state });
     const bill_id = head.bill_id as string;
     const db = ctx.tx.db;
@@ -147,7 +148,7 @@ export const SetSplits = defineCommand({
     const splits = rows.length === 0 ? [ONE_OPEN_SPLIT] : rows;
 
     const lines = billLines(order_ids, byOrder);
-    const { billing, rules: atDay } = billingAt(config, head.business_date);
+    const { billing, rules: atDay } = billingForBill(db, config, head);
     const { input: computeBase, closedUnits, returnedUnits } = billComputeBase({ head, billing, rules: atDay, lines, voids, splits });
     const closedNos = new Set(splits.filter((s) => s.state === 'closed').map((s) => s.split_no));
     const openRows = splits.filter((s) => s.state === 'open');
@@ -173,6 +174,8 @@ export const SetSplits = defineCommand({
 
     // C8: the scope last
     const access = billAccess(ctx.directory, config, ctx.actor.staffId, { seating: head.seating, scope: head.scope, placed_by: orders.map((o) => o.placed_by) }, ['take-payment']);
+    // ⚠️ 05 v1.0.50 S2 (5): after every other rule, another device's live hold refuses it (0 statements)
+    requireHoldFree({ deviceId: ctx.actor.deviceId, now: ctx.clock.branchNow(), directory: ctx.directory }, hold);
 
     const payload = BillSplitsSetPayload.parse({
       bill_id,

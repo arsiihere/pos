@@ -8,6 +8,7 @@ import {
   DiscountValues,
   FiscalOutboxStuckDetails,
   FiscalOutboxStuckValues,
+  PettyCashDetails,
   PettyCashValues,
   PettySettleValues,
   RemoveCompValues,
@@ -18,8 +19,6 @@ import {
   ReturnItemsValues,
   ShiftVarianceDetails,
   ShiftVarianceValues,
-  STRAY_CARD_CHARGE_KIND,
-  StrayCardChargeValues,
   type BillRequestKind,
   type BillRequestKindTypes,
 } from './values.js';
@@ -43,6 +42,8 @@ function requestKind<K extends BillRequestKind>(def: {
   details_schema: typeof BillRequestDetails | typeof ShiftVarianceDetails | typeof DiscountRequestDetails | typeof ReturnItemsDetails;
   /** ⚠️ 05 v1.0.40 DG-2 / DG-3, 01d v1.3.12 DN-1: answered on the manager's own device only */
   answer_elsewhere?: true;
+  /** ⚠️ 05 v1.0.61 QA8-4 (R8-4): other lock keys the raiser may use (a drop: `alert.cash_drop.lock`) */
+  lock_variants?: readonly string[];
 }) {
   return defineAlertKind<BillRequestKindTypes[K]['values'], BillRequestKindTypes[K]['details']>({
     kind: def.kind,
@@ -55,7 +56,7 @@ function requestKind<K extends BillRequestKind>(def: {
     lead_fallback: false,
     expires_at_day_close: true, // no effect on a request kind (02b comp, 04 void precedent); 05's appender closes them
     silent: false,
-    labels: { card: `alert.${def.kind}.card`, lock: `alert.${def.kind}.lock` },
+    labels: { card: `alert.${def.kind}.card`, lock: `alert.${def.kind}.lock`, ...(def.lock_variants === undefined ? {} : { lock_variants: def.lock_variants }) },
     request: {
       answers: ['approve', 'reject'],
       right: def.right,
@@ -86,7 +87,9 @@ export const CLOSE_WITHOUT_BUYER_ID = requestKind({ kind: 'close_without_buyer_i
  * §6.20: `RecordPettyCash` (requires_approval, or over the limit; ⚠️ 05 v1.0.40 DG-2: every advance); dedupe
  * `petty:<command_id>`; answered on the manager's own device (DN-1).
  */
-export const PETTY_CASH = requestKind({ kind: 'petty_cash', subject: 'shift', right: holders, values_schema: PettyCashValues, details_schema: BillRequestDetails, answer_elsewhere: true });
+/** ⚠️ 05 v1.0.61 QA8-4 (R8-4): a Cash to safe request's lock key — "Cash to safe · Sana" on every lock-only row */
+export const CASH_DROP_LOCK = 'alert.cash_drop.lock';
+export const PETTY_CASH = requestKind({ kind: 'petty_cash', subject: 'shift', right: holders, values_schema: PettyCashValues, details_schema: PettyCashDetails, answer_elsewhere: true, lock_variants: [CASH_DROP_LOCK] });
 
 /** ⚠️ 05 v1.0.40 DG-3: every `SettlePettyAdvance`; dedupe `petty_settle:<entry_id>`; on the manager's own device (DN-1). */
 export const PETTY_SETTLE = requestKind({ kind: 'petty_settle', subject: 'shift', right: holders, values_schema: PettySettleValues, details_schema: BillRequestDetails, answer_elsewhere: true });
@@ -120,31 +123,4 @@ export const FISCAL_OUTBOX_STUCK = defineAlertKind<FiscalOutboxStuckValues, Fisc
   silent: false,
   labels: { card: 'alert.fiscal_outbox_stuck.card', lock: 'alert.fiscal_outbox_stuck.lock' },
   request: null,
-});
-
-/**
- * ⚠️ 05 v1.0.48 R2-Q1 (QB-1, R2-1): card money charged on a bill already paid / closed (`RecordStrayCardCharge`). An
- * URGENT alert to the holders of close-shift-for-others: "Card charged on a paid bill: refund Rs {amount}". 01d
- * requires a request part on an urgent kind: an acknowledgement (accept = "I'll refund it", decline = "not now"), no
- * PIN, no apply (the refund is a separate act); dedupe `stray_card:<charge_id>`.
- */
-export const STRAY_CARD_CHARGE = defineAlertKind<StrayCardChargeValues, BillRequestDetails>({
-  kind: STRAY_CARD_CHARGE_KIND,
-  family: 'urgent',
-  subject: 'bill',
-  steps: APPROVAL_TIER_STEPS,
-  closes_on: 'owner',
-  values_schema: StrayCardChargeValues,
-  details_schema: BillRequestDetails,
-  lead_fallback: false,
-  expires_at_day_close: true,
-  silent: false,
-  labels: { card: `alert.${STRAY_CARD_CHARGE_KIND}.card`, lock: `alert.${STRAY_CARD_CHARGE_KIND}.lock` },
-  request: {
-    answers: ['accept', 'decline'],
-    right: holders,
-    needs_pin: 'never',
-    apply: () => [],
-    onWithdraw: () => [],
-  },
 });

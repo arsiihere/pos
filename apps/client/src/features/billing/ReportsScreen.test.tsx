@@ -15,8 +15,8 @@ import { ReportsScreen } from './ReportsScreen';
 import { TODO_05 } from './urdu-todo-05';
 
 // 05 v1.0.24 §8 "Reports" (X any time and the Z list, view-reports; the fiscal status line on the cashier screen when
-// the adapter is not none), §6.26 (R-83 field names; R-85: Z by z_no, a date can have several, newest first), §6.27,
-// §6.28 RetryFiscalNow (close-business-day), B26 (plan §4.1 task 42, after hub tasks 26b and 31; frames XReport,
+// the adapter is not none), §6 (R-83 field names; R-85: Z by z_no, a date can have several, newest first), §6,
+// §6 RetryFiscalNow (close-business-day), B26 (plan §4.1 task 42, after hub tasks 26b and 31; frames XReport,
 // ZList, ZReport, ReportsTablet, OpenBillsFiscal).
 
 type HubErr = { kind: 'api'; status: number; code: string; details: Record<string, unknown> } | { kind: 'network' };
@@ -151,19 +151,19 @@ const rows = (v: Mounted, card: string) =>
 const rowText = (v: Mounted, card: string) => [...rows(v, card)].map((r) => r.textContent);
 const seg = (v: Mounted, text: string) => [...v.container.querySelectorAll<HTMLButtonElement>('.b5-seg button')].find((b) => b.textContent?.trim() === text)!;
 
-describe('[05 §8 Reports, §6.26] Today (X) (frame XReport)', () => {
+describe('[05 §8 Reports, §6] Today so far (frame XReport)', () => {
   it('reads the X; the head line; four KPIs (net after credits, bills, average, fiscal)', async () => {
     const s = setup();
     const v = await show(s);
     expect(s.query.mock.calls[0]![0]).toBe('/queries/x-report');
-    expect(seg(v, 'Today (X)').getAttribute('aria-pressed')).toBe('true');
-    expect(v.container.querySelector('.b5-rep-line .b5-note')?.textContent).toBe('X · Thu 19 Nov · issued 4:15 PM · PKR');
+    expect(seg(v, 'Today so far').getAttribute('aria-pressed')).toBe('true');
+    expect(v.container.querySelector('.b5-rep-line .b5-note')?.textContent).toBe('Today so far · Thu 19 Nov · issued 4:15 PM · PKR');
     const kpis = [...v.container.querySelectorAll('.b5-kpi')].map((k) => [k.querySelector('span')?.textContent, k.querySelector('b')?.textContent, k.querySelector('small')?.textContent]);
     expect(kpis).toEqual([
-      ['Net after credits', 'Rs 451,366.00', 'so far today'],
-      // ⚠️ 05 v1.0.37 §6.26 (6) (BUG-20): Bills (customer bills) with the invoices named under it
+      ['Net after credits', 'Rs 451,366', 'so far today'],
+      // ⚠️ 05 v1.0.37 §6 (6) (BUG-20): Bills (customer bills) with the invoices named under it
       ['Bills', '86', '86 invoices · 1 credit note'],
-      ['Average bill', 'Rs 5,248.44', 'sales ÷ bills (a split bill counts once)'],
+      ['Average bill', 'Rs 5,248', 'sales ÷ bills (a split bill counts once)'],
       ['Fiscal', '3 waiting', '83 accepted · 0 not accepted'],
     ]);
   });
@@ -173,26 +173,27 @@ describe('[05 §8 Reports, §6.26] Today (X) (frame XReport)', () => {
     const v = await show(setup({ x: { ok: true, data: { report: { ...base, sales: { ...base.sales, invoice_count: 6 }, bills: { count: 5, average_minor: 100_000 } }, staff_names: NAMES } } }));
     const kpis = [...v.container.querySelectorAll('.b5-kpi')].map((k) => [k.querySelector('span')?.textContent, k.querySelector('b')?.textContent, k.querySelector('small')?.textContent]);
     expect(kpis[1]).toEqual(['Bills', '5', '6 invoices · 1 credit note']);
-    expect(kpis[2]).toEqual(['Average bill', 'Rs 1,000.00', 'sales ÷ bills (a split bill counts once)']);
+    expect(kpis[2]).toEqual(['Average bill', 'Rs 1,000', 'sales ÷ bills (a split bill counts once)']);
     expect(v.container.querySelector('.b5-kpis')?.textContent).not.toContain('Invoices');
   });
 
   it('[R-83] Sales: gross, discounts by reason, service charge, net, one row per tax (key, rate, label), rounding apart, total, credits, net after credits', async () => {
     const v = await show(setup());
     expect(rowText(v, 'Sales')).toEqual([
-      'Gross412,600.00',
-      'Discounts · 3−4,180.00',
-      'Regular customer · 2−2,960.00',
-      'Owner guest · 1−1,220.00',
-      'Service charge2,350.00',
-      'Net410,770.00',
-      'Punjab sales tax on services · 16 % · cash37,840.00',
-      'Punjab sales tax on services · 5 % · digital8,713.50',
-      'Rounding+38.50',
-      'Total457,362.00',
-      'Credits · 1−5,996.00',
-      'Wrong payment type · 1−5,996.00',
-      'Net after credits451,366.00',
+      'Gross412,600',
+      'Discounts · 3−4,180',
+      'Regular customer · 2−2,960',
+      'Owner guest · 1−1,220',
+      // ⚠️ 05 v1.0.70 QA12-10: Net sales (items) before the service charge (labels and order only)
+      'Net sales (items)410,770',
+      'Service charge2,350',
+      'Punjab sales tax on services · 16 % · cash37,840',
+      'Punjab sales tax on services · 5 % · digital8,714',
+      'Rounding+39',
+      'Total457,362',
+      'Credits · 1−5,996',
+      'Wrong payment type · 1−5,996',
+      'Net after credits451,366',
     ]);
     expect(rows(v, 'Sales')[8]!.className).toContain('rnd');
   });
@@ -200,7 +201,7 @@ describe('[05 §8 Reports, §6.26] Today (X) (frame XReport)', () => {
   it('[05 v1.0.41 DB-31, DB-12] a return\'s credit reads its return reason by its label (Urdu draft too), never the code', async () => {
     const credits = { count: 3, value_minor: 300_000, by_reason: [{ reason_code: 'cold', count: 1, value_minor: 100_000 }, { reason_code: 'wrong_item', count: 1, value_minor: 100_000 }, { reason_code: 'late', count: 1, value_minor: 100_000 }] };
     const v = await show(setup({ x: { ok: true, data: { report: report({ credits }), staff_names: NAMES } } }));
-    expect(rowText(v, 'Sales').slice(10, 14)).toEqual(['Credits · 3−3,000.00', 'Cold · 1−1,000.00', 'Wrong item · 1−1,000.00', 'Late · 1−1,000.00']);
+    expect(rowText(v, 'Sales').slice(10, 14)).toEqual(['Credits · 3−3,000', 'Cold · 1−1,000', 'Wrong item · 1−1,000', 'Late · 1−1,000']);
     v.unmount();
     m = null;
     setLanguage('ur');
@@ -213,33 +214,33 @@ describe('[05 §8 Reports, §6.26] Today (X) (frame XReport)', () => {
   it('Payments by mode (in / back / change given), takings by person; shifts with their state (uncounted: no expected); fiscal; open bills; petty; comps, voids, reopens', async () => {
     const v = await show(setup());
     expect(rowText(v, 'Payments by mode')).toEqual([
-      'Cash · in264,749.00',
-      'Cash · back−325.00',
-      'Cash · change given41,880.00',
-      'Card165,210.00',
+      'Cash · in264,749',
+      'Cash · back−325',
+      'Cash · change given41,880',
+      'Card165,210',
       'Takings by person',
-      'Sana300,000.00',
-      'Brought forward0.00',
-      'Carried forward0.00',
+      'Sana300,000',
+      'Brought forward0',
+      'Carried forward0',
     ]);
     expect(rowText(v, 'Shifts')).toEqual([
-      'Sana · starting cash 5,000.00 · openOpen',
-      'Hamza · expected 12,520.00 · counted 12,480.00 · Short 40.00Within',
-      'Usman · expected 39,110.00 · counted 38,860.00 · Short 250.00Pending sign-off',
+      'Sana · starting cash 5,000 · openOpen',
+      'Hamza · expected 12,520 · counted 12,480 · Short 40Within',
+      'Usman · expected 39,110 · counted 38,860 · Short 250Pending sign-off',
       'Bilal · skipped the countSkipped',
       'Cash difference sign-offs today',
-      'Usman · 17 Nov · −150.00Approved by Imran · 12:00 AM',
+      'Usman · 17 Nov · −150Approved by Imran · 12:00 AM',
       'Pending sign-offs1',
-      'Usman · 19 Nov−250.00',
+      'Usman · 19 Nov−250',
     ]);
     expect(rowText(v, 'Fiscal')).toEqual(['Accepted83', 'Pending3', 'Not accepted0', 'Not required0']);
     // ⚠️ 05 v1.0.40 DG-12 (B10): every open bill is listed (count = rows), the long-open ones marked
-    expect(rowText(v, 'Open bills')).toEqual(['Open now2', 'Open too longT2 · 4 h 12 min', 'OpenT7 · 46 min', 'Carried in#12']);
-    expect(rowText(v, 'Petty cash')).toEqual(['Cash out · Supplies600.00', 'Open advancesAli · 1,000.00 · 2 h 00 min']);
-    expect(rowText(v, 'Comps, voids, reopens')).toEqual(['Comps2,900.00', 'Comp removals1 · 1,450.00', 'Voids · Wastage3 · 900.00', 'Reopens1 · 5,996.00', 'asked Sana, approved Imran']);
+    expect(rowText(v, 'Open bills')).toEqual(['Open now2', 'Open too longT2 · 4 h 12 min', 'OpenT7 · 46 min', 'Carried inToken 12']);
+    expect(rowText(v, 'Petty cash')).toEqual(['Cash out · Supplies600', 'Open advancesAli · 1,000 · 2 h 00 min']);
+    expect(rowText(v, 'Comps, voids, reopens')).toEqual(['Comps2,900', 'Comp removals1 · 1,450', 'Voids · Wastage3 · 900', 'Reopens1 · 5,996', 'asked Sana, approved Imran']);
   });
 
-  it('[§6.28] Retry fiscal now only with close-business-day: RetryFiscalNow {} → "{n} waiting — sending now"; reads the X again', async () => {
+  it('[§6] Retry fiscal now only with close-business-day: RetryFiscalNow {} → "{n} waiting — sending now"; reads the X again', async () => {
     const none = await show(setup());
     expect(none.buttons().some((b) => b.textContent === 'Retry fiscal now')).toBe(false);
     none.unmount();
@@ -250,6 +251,19 @@ describe('[05 §8 Reports, §6.26] Today (X) (frame XReport)', () => {
     expect(s.command.mock.calls[0]!.slice(0, 2)).toEqual(['RetryFiscalNow', {}]);
     expect(s.shown).toEqual(['3 waiting — sending now']);
     expect(s.query).toHaveBeenCalledTimes(2);
+  });
+
+  it('[05 v1.0.62 QA9-20 (R9-20)] two shifts of one person are told apart by their times; an open one "– now"', async () => {
+    const at = (h: number, mm: number) => Date.UTC(2026, 10, 19, h, mm); // utcOffsetMs 0
+    const sh = { float_minor: 0, expected_minor: 100, counted_minor: 100, variance_minor: 0, skipped: false, signoff_state: null };
+    const shifts = [
+      { staff_id: 'S-ALI', ...sh, opened_at: at(9, 0), closed_at: at(13, 30) },
+      { staff_id: 'S-ALI', ...sh, counted_minor: null, opened_at: at(14, 5), closed_at: null },
+      { staff_id: 'S-SANA', ...sh },
+    ];
+    const v = await show(setup({ x: { ok: true, data: { report: report({ shifts, variance_signoffs: [], pending_signoffs: [] }), staff_names: NAMES } } }));
+    const names = [...rows(v, 'Shifts')].slice(0, 3).map((r) => r.querySelector('[data-shift-who]')?.textContent);
+    expect(names).toEqual(['Ali · 9:00 AM – 1:30 PM', 'Ali · 2:05 PM – now', 'Sana']);
   });
 
   it('[review M1] the hub\'s sign-off strings: pending sign-off warn, approved ok, disputed danger; an unknown one as is, never "Within"', async () => {
@@ -264,30 +278,50 @@ describe('[05 §8 Reports, §6.26] Today (X) (frame XReport)', () => {
     ]);
   });
 
-  it('[§6.26] each discount\'s asker and approver (frame: "asked Sana, approved Imran")', async () => {
+  it('[§6] each discount\'s asker and approver (frame: "asked Sana, approved Imran")', async () => {
     const discounts = { count: 2, value_minor: 418_000, by_reason: [], entries: [{ requester_staff_id: 'S-SANA', approver_staff_id: 'S-IMRAN', method: 'approval', value_minor: 296_000 }, { requester_staff_id: 'S-ALI', approver_staff_id: null, method: 'direct', value_minor: 122_000 }] };
     const base = report();
     const v = await show(setup({ x: { ok: true, data: { report: { ...base, sales: { ...base.sales, discounts } }, staff_names: NAMES } } }));
-    expect(rowText(v, 'Sales').slice(1, 4)).toEqual(['Discounts · 2−4,180.00', 'asked Sana, approved Imran−2,960.00', 'Ali−1,220.00']);
+    expect(rowText(v, 'Sales').slice(1, 4)).toEqual(['Discounts · 2−4,180', 'asked Sana, approved Imran−2,960', 'Ali−1,220']);
   });
 
   it('[review m2] brought / carried forward: the hub\'s rows by mode and staff, never a client total', async () => {
     const v = await show(setup({ x: { ok: true, data: { report: report({ brought_forward: [{ mode_name: 'Cash', staff_id: 'S-SANA', amount_minor: 100_000 }, { mode_name: 'Card', staff_id: 'S-SANA', amount_minor: 50_000 }] }), staff_names: NAMES } } }));
     const pay = rowText(v, 'Payments by mode');
     expect(pay).toContain('Brought forward');
-    expect(pay).toContain('Cash · Sana1,000.00');
-    expect(pay).toContain('Card · Sana500.00');
-    expect(v.text()).not.toContain('1,500.00');
+    expect(pay).toContain('Cash · Sana1,000');
+    expect(pay).toContain('Card · Sana500');
+    expect(v.text()).not.toContain('1,500');
   });
 
-  it('[review m4] no open day (BUSINESS_DAY_NOT_OPEN): its own note and See Z reports, no Try again', async () => {
+  it('[05 v1.0.68 QA11-6, QA11-5 (R11-6, R11-5)] Brought / Carried forward = the carried bills\' count and money (never 0); Wallet not received says "marked by Imran"', async () => {
+    const v = await show(
+      setup({
+        x: {
+          ok: true,
+          data: {
+            report: { ...report(), brought_bills: { count: 9, amount_minor: 2_679_800 }, carried_bills: { count: 7, amount_minor: 2_389_900 }, not_received: { count: 1, amount_minor: 41_200, marked_by: ['S-IMRAN'] } } as never,
+            staff_names: NAMES,
+          },
+        },
+      }),
+    );
+    const pay = rowText(v, 'Payments by mode');
+    expect(pay).toContain('Brought forward9 bills · 26,798');
+    expect(pay).toContain('Carried forward7 bills · 23,899');
+    const nr = v.container.querySelector('[data-not-received]')!;
+    expect(nr.textContent).toContain('marked by Imran');
+    expect(nr.textContent).not.toMatch(/asked|approved/);
+  });
+
+  it('[review m4] no open day (BUSINESS_DAY_NOT_OPEN): its own note and See day reports, no Try again', async () => {
     const s = setup({ x: { ok: false, error: { kind: 'api', status: 409, code: 'BUSINESS_DAY_NOT_OPEN', details: {} } } });
     const v = await show(s);
-    expect(v.text()).toContain('No day is open, so there is no X.');
+    expect(v.text()).toContain('No day is open, so there is nothing so far today.');
     expect(v.buttons().some((b) => b.textContent === 'Try again')).toBe(false);
-    v.click(v.button('See Z reports'));
+    v.click(v.button('See day reports'));
     await flush();
-    expect(seg(v, 'Z reports').getAttribute('aria-pressed')).toBe('true');
+    expect(seg(v, 'Day reports').getAttribute('aria-pressed')).toBe('true');
     expect(s.page).toHaveBeenCalledTimes(1);
   });
 
@@ -297,9 +331,17 @@ describe('[05 §8 Reports, §6.26] Today (X) (frame XReport)', () => {
     expect(v.container.querySelectorAll('.b5-kpi')[3]!.querySelector('b')?.textContent).toBe('All sent');
   });
 
+  // ⚠️ 05 v1.0.61 QA8-25 (lead 2026-12-04): the day's drops to the safe beside petty cash (never a petty line)
+  it('[05 v1.0.61 QA8-25] Cash to safe · n under petty cash; none → no line', async () => {
+    const v = await show(setup({ x: { ok: true, data: { report: report({ cash_to_safe: { count: 2, amount_minor: 2_000_000 } }), staff_names: NAMES } } }));
+    expect(rowText(v, 'Petty cash')).toContain('Cash to safe2 · 20,000');
+    const none = await show(setup());
+    expect(rowText(none, 'Petty cash').some((r) => r?.startsWith('Cash to safe'))).toBe(false);
+  });
+
   it('a negative net after credits (a day of refunds) reads with its sign', async () => {
     const v = await show(setup({ x: { ok: true, data: { report: report({ net_after_credits_minor: -59_960 }), staff_names: NAMES } } }));
-    expect(v.container.querySelector('.b5-kpi.hero b')?.textContent).toBe('-Rs 599.60');
+    expect(v.container.querySelector('.b5-kpi.hero b')?.textContent).toBe('−Rs 600'); // ⚠️ 05 v1.0.54 R5-46: one minus sign (U+2212)
   });
 
   it('rejected invoices: "Not accepted invoices need a fix from support"', async () => {
@@ -315,22 +357,22 @@ describe('[05 §8 Reports, §6.26] Today (X) (frame XReport)', () => {
   });
 });
 
-describe('[05 §8 Reports, §6.26, R-85] Z reports (frames ZList, ZReport)', () => {
+describe('[05 §8 Reports, §6, R-85] Day reports (frames ZList, ZReport)', () => {
   it('newest first by z_no (a date can have two); each row: Z no, date, invoices · closed time, net; the first is shown', async () => {
     const s = setup({ pages: [{ ok: true, data: { data: { reports: [zRow(44, '2026-11-19', 1_000_000), zRow(43, '2026-11-19', 49_821_400), zRow(42, '2026-11-18', 41_230_000)] }, next_cursor: null } }] });
     const v = await show(s);
-    v.click(seg(v, 'Z reports'));
+    v.click(seg(v, 'Day reports'));
     await flush();
     expect(s.page.mock.calls[0]![0]).toBe('/queries/z-reports?limit=20');
     const list = [...v.container.querySelectorAll('.b5-zl')];
-    expect(list.map((r) => r.querySelector('.z')?.textContent)).toEqual(['Z 0044', 'Z 0043', 'Z 0042']);
-    expect(list[1]!.textContent).toBe('Z 0043Thu 19 Nov86 invoices · closed 4:15 PMZ not printed — print it from the Z screenRs 498,214.00net');
+    expect(list.map((r) => r.querySelector('.z')?.textContent)).toEqual(['DR-0044', 'DR-0043', 'DR-0042']);
+    expect(list[1]!.textContent).toBe('DR-0043Thu 19 Nov86 invoices · closed 4:15 PMDay report not printed — print it from Day reportsRs 498,214net');
     expect(list[0]!.className).toContain('is-sel');
-    expect(v.container.querySelector('.b5-kpi small')?.textContent).toBe('Z 0044');
+    expect(v.container.querySelector('.b5-kpi small')?.textContent).toBe('DR-0044');
     v.click(list[2] as HTMLElement);
     await flush();
-    expect(v.container.querySelector('.b5-zl.is-sel .z')?.textContent).toBe('Z 0042');
-    expect(v.container.querySelector('.b5-kpi.hero b')?.textContent).toBe('Rs 412,300.00');
+    expect(v.container.querySelector('.b5-zl.is-sel .z')?.textContent).toBe('DR-0042');
+    expect(v.container.querySelector('.b5-kpi.hero b')?.textContent).toBe('Rs 412,300');
     // a Z has no open bills card (X only)
     expect(rows(v, 'Open bills')).toHaveLength(0);
   });
@@ -343,12 +385,12 @@ describe('[05 §8 Reports, §6.26, R-85] Z reports (frames ZList, ZReport)', () 
       ],
     });
     const v = await show(s);
-    v.click(seg(v, 'Z reports'));
+    v.click(seg(v, 'Day reports'));
     await flush();
     v.click(v.button('Load older'));
     await flush();
     expect(s.page.mock.calls[1]![0]).toBe('/queries/z-reports?limit=20&cursor=C1');
-    expect([...v.container.querySelectorAll('.b5-zl .z')].map((z) => z.textContent)).toEqual(['Z 0043', 'Z 0042']);
+    expect([...v.container.querySelectorAll('.b5-zl .z')].map((z) => z.textContent)).toEqual(['DR-0043', 'DR-0042']);
     expect(v.buttons().some((b) => b.textContent === 'Load older')).toBe(false);
   });
 
@@ -356,7 +398,7 @@ describe('[05 §8 Reports, §6.26, R-85] Z reports (frames ZList, ZReport)', () 
     let release: (a: Answer) => void = () => {};
     const s = setup({ pages: [{ ok: true, data: { data: { reports: [zRow(43, '2026-11-19', 1)] }, next_cursor: 'C1' } }] });
     const v = await show(s);
-    v.click(seg(v, 'Z reports'));
+    v.click(seg(v, 'Day reports'));
     await flush();
     s.page.mockImplementationOnce(() => new Promise<Answer>((r) => (release = r)));
     const older = v.button('Load older');
@@ -365,18 +407,18 @@ describe('[05 §8 Reports, §6.26, R-85] Z reports (frames ZList, ZReport)', () 
     release({ ok: true, data: { data: { reports: [zRow(43, '2026-11-19', 1), zRow(42, '2026-11-18', 2)] }, next_cursor: null } });
     await flush();
     expect(s.page).toHaveBeenCalledTimes(2);
-    expect([...v.container.querySelectorAll('.b5-zl .z')].map((z) => z.textContent)).toEqual(['Z 0043', 'Z 0042']);
+    expect([...v.container.querySelectorAll('.b5-zl .z')].map((z) => z.textContent)).toEqual(['DR-0043', 'DR-0042']);
   });
 
-  it('no Z yet: "No Z reports yet"', async () => {
+  it('no Z yet: "No day reports yet"', async () => {
     const v = await show(setup({ pages: [{ ok: true, data: { data: { reports: [] }, next_cursor: null } }] }));
-    v.click(seg(v, 'Z reports'));
+    v.click(seg(v, 'Day reports'));
     await flush();
-    expect(v.text()).toContain('No Z reports yet');
+    expect(v.text()).toContain('No day reports yet');
   });
 });
 
-describe('[05 §6.22, R-87; frames XReport, ZReport] Print (hub task 27b)', () => {
+describe('[05 §6, R-87; frames XReport, ZReport] Print (hub task 27b)', () => {
   it('X: Print → PrintReport { doc: x_report } (no ref_id); "Sent to {printer}"', async () => {
     const s = setup({ answers: [{ ok: true, data: { printed: true, job_id: 'J1', printer_name: 'Counter' } }] });
     const v = await show(s);
@@ -402,7 +444,7 @@ describe('[05 §6.22, R-87; frames XReport, ZReport] Print (hub task 27b)', () =
     }
     expect(s.shown[0]).toBe('No printer is set up for reports — nothing printed');
     // review m1: the day closed meanwhile — its own text, and the X view reads again (closed-day state)
-    expect(s.shown[1]).toBe('No day is open, so there is no X to print.');
+    expect(s.shown[1]).toBe('No day is open, so there is nothing to print for today.');
     expect(s.shown[2]).toBe('Needs the hub');
     const [, , c, d] = s.command.mock.calls;
     expect((d![2] as { commandId: string }).commandId).toBe((c![2] as { commandId: string }).commandId);
@@ -426,14 +468,14 @@ describe('[05 §6.22, R-87; frames XReport, ZReport] Print (hub task 27b)', () =
       ],
     });
     const v = await show(s);
-    v.click(seg(v, 'Z reports'));
+    v.click(seg(v, 'Day reports'));
     await flush();
     v.click(v.button('Load older'));
     await flush();
     v.click(v.container.querySelectorAll('.b5-zl')[1] as HTMLElement);
     await flush();
     expect(v.buttons().some((b) => b.textContent === 'Print')).toBe(false);
-    expect(v.text()).toContain('Only the latest Z of a date prints');
+    expect(v.text()).toContain('Only the latest day report of a date prints');
   });
 
   it('[R-87 (1), R-85] Z: Print sends the business date; a date closed twice prints only its latest Z (z_no), the older one says so', async () => {
@@ -442,7 +484,7 @@ describe('[05 §6.22, R-87; frames XReport, ZReport] Print (hub task 27b)', () =
       answers: [{ ok: true, data: { printed: true, job_id: 'J3', printer_name: 'Office' } }],
     });
     const v = await show(s);
-    v.click(seg(v, 'Z reports'));
+    v.click(seg(v, 'Day reports'));
     await flush();
     v.click(v.button('Print'));
     await flush();
@@ -450,14 +492,14 @@ describe('[05 §6.22, R-87; frames XReport, ZReport] Print (hub task 27b)', () =
     v.click(v.container.querySelectorAll('.b5-zl')[1] as HTMLElement);
     await flush();
     expect(v.buttons().some((b) => b.textContent === 'Print')).toBe(false);
-    expect(v.text()).toContain('Only the latest Z of a date prints');
+    expect(v.text()).toContain('Only the latest day report of a date prints');
     v.click(v.container.querySelectorAll('.b5-zl')[2] as HTMLElement);
     await flush();
     expect(v.buttons().some((b) => b.textContent === 'Print')).toBe(true);
   });
 });
 
-// R-93 (05 v1.0.32 §8 Reports, §6.26; E2E re-run R-3): each Z row says whether that Z printed, from its `print` (the
+// R-93 (05 v1.0.32 §8 Reports, §6; E2E re-run R-3): each Z row says whether that Day report printed, from its `print` (the
 // Day close texts; 'expired' → no line); after Print on a Z the list is read again to show the new job.
 describe('[05 v1.0.32 §8 Reports, R-93] the Z print state on each Z row', () => {
   const lines = (v: Mounted) => [...v.container.querySelectorAll('.b5-zl')].map((r) => r.querySelector('.b5-zprint')?.textContent ?? null);
@@ -473,14 +515,14 @@ describe('[05 v1.0.32 §8 Reports, R-93] the Z print state on each Z row', () =>
       zRow(43, '2026-11-19', 1, { job_id: 'J', state: 'expired', printer_name: null }),
     ];
     const v = await show(setup({ pages: [{ ok: true, data: { data: { reports: rows }, next_cursor: null } }] }));
-    v.click(seg(v, 'Z reports'));
+    v.click(seg(v, 'Day reports'));
     await flush();
     expect(lines(v)).toEqual([
-      'Z printed on Office',
-      'Z printing on Office…',
-      'Z printing… — printer problem on Bar',
-      'Z not printed — print it from the Z screen',
-      'Z not printed — print it from the Z screen',
+      'Day report printed on Office',
+      'Day report printing on Office…',
+      'Day report printing… — printer problem on Bar',
+      'Day report not printed — print it from Day reports',
+      'Day report not printed — print it from Day reports',
       null,
     ]);
   });
@@ -494,7 +536,7 @@ describe('[05 v1.0.32 §8 Reports, R-93] the Z print state on each Z row', () =>
       answers: [{ ok: true, data: { printed: true, job_id: 'J2', printer_name: 'Office' } }],
     });
     const v = await show(s);
-    v.click(seg(v, 'Z reports'));
+    v.click(seg(v, 'Day reports'));
     await flush();
     v.click(v.container.querySelectorAll('.b5-zl')[1] as HTMLElement);
     await flush();
@@ -502,7 +544,7 @@ describe('[05 v1.0.32 §8 Reports, R-93] the Z print state on each Z row', () =>
     await flush();
     expect(s.command.mock.calls[0]!.slice(0, 2)).toEqual(['PrintReport', { doc: 'z_report', ref_id: '2026-11-18' }]);
     expect(s.page.mock.calls.map((c) => c[0])).toEqual(['/queries/z-reports?limit=20', '/queries/z-reports?business_date=2026-11-18&limit=1']);
-    expect(lines(v)[1]).toBe('Z printing on Office…');
+    expect(lines(v)[1]).toBe('Day report printing on Office…');
     expect(v.container.querySelectorAll('.b5-zl')[1]!.getAttribute('aria-pressed')).toBe('true');
   });
 
@@ -516,7 +558,7 @@ describe('[05 v1.0.32 §8 Reports, R-93] the Z print state on each Z row', () =>
       answers: [{ ok: true, data: { printed: true, job_id: 'J2', printer_name: 'Office' } }],
     });
     const v = await show(s);
-    v.click(seg(v, 'Z reports'));
+    v.click(seg(v, 'Day reports'));
     await flush();
     v.click(v.button('Load older'));
     await flush();
@@ -525,11 +567,11 @@ describe('[05 v1.0.32 §8 Reports, R-93] the Z print state on each Z row', () =>
     v.click(v.button('Print'));
     await flush();
     expect(s.page.mock.calls.at(-1)![0]).toBe('/queries/z-reports?business_date=2026-11-18&limit=1');
-    expect(lines(v)).toEqual(['Z not printed — print it from the Z screen', 'Z printed on Office']);
+    expect(lines(v)).toEqual(['Day report not printed — print it from Day reports', 'Day report printed on Office']);
   });
 });
 
-describe('[05 §8, §6.27] the fiscal status line (frame OpenBillsFiscal)', () => {
+describe('[05 §8, §6] the fiscal status line (frame OpenBillsFiscal)', () => {
   const status = (over: Partial<FiscalStatusView> = {}): FiscalStatusView => ({
     jurisdiction_id: 'PK-PB',
     adapter_key: 'PRA',
@@ -627,6 +669,6 @@ describe('[05 §8 i18n] texts', () => {
   it('Urdu: no Urdu frame for reports, so the texts fall back to English (no blank text)', async () => {
     setLanguage('ur');
     const v = await show(setup());
-    expect(seg(v, 'Today (X)')).toBeTruthy();
+    expect(seg(v, 'Today so far')).toBeTruthy();
   });
 });

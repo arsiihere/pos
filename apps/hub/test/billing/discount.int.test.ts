@@ -34,7 +34,9 @@ import { readOnlyTx } from '../../src/engine-host/read-only-tx';
 import { createProjectionRegistry } from '../../src/projections/registry';
 import { swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { statementCounter } from '../helpers/statement-counter';
-import { seedDirectory, type TestHub } from '../helpers/test-hub';
+import { signInOn } from '../helpers/device-access';
+import { PIN } from '../helpers/fixtures';
+import { pairDevice, seedDirectory, type TestHub } from '../helpers/test-hub';
 import { openDay, toStage, voidsMenu } from '../voids/fixtures';
 import { DEFAULT_ROLES } from '../../../cloud/src/modules/staff-roles/default-roles';
 import { answer, appendOrder, billingDirectory, FX, openSeating, post, raiseVoid, signIn, STAFF, startBilling, takeawayOrder, VX, type Reply, type Who } from './fixtures';
@@ -58,8 +60,8 @@ function billingDoc(o: { max_discount_pct?: number; sc_bp?: number } = {}): Snap
   return SnapshotBillingSchema.parse({
     ...pk.settings,
     max_discount_pct: o.max_discount_pct ?? pk.settings.max_discount_pct,
-    service_charge_bp: { ...pk.settings.service_charge_bp, dine_in: o.sc_bp ?? 0 },
-    service_charge_default: 'on_dine_in', // ⚠️ 05 v1.0.41 DB-6: the automatic dine-in charge of these fixtures
+    service_charge_bp: o.sc_bp ?? 0,
+    service_charge_on: true, // ⚠️ 05 v1.0.50 S7: the branch's one setting (was DB-6's automatic dine-in charge)
     jurisdiction: { ...pk.jurisdiction, rules: pk.jurisdiction.rules.map((r) => ({ ...r, buyer_id: { ...r.buyer_id, threshold_minor: null } })) },
     tax_profiles: [{ tax_class_id: FOOD, taxes: [{ seq: 1, tax_code: 'TAX', label: 'Sales tax', compound: false, rates: rateBpRates(1_600) }] }],
   });
@@ -491,6 +493,56 @@ describe('[05 §6.6, B7, #16] ApplyDiscount — direct (grant allowed)', () => {
 
 // ================================================================================================= RemoveDiscount
 
+// ⚠️ 05 v1.0.67 SM-5 (lead 2026-12-06, system map B5.2; amends 05a M-1 for apply-discount only): on a SHARED screen
+// (access `everyone`) an `allowed` discount grant is downgraded (M-1) — with the giver's OWN PIN it applies at once, no
+// manager; a wrong PIN = PIN_INVALID, nothing written; the cap is unchanged; voids keep M-1.
+describe('[05 v1.0.67 SM-5] a shared counter: "Give a discount: Allowed" with the own PIN', () => {
+  /** an `everyone` cashier kiosk with the Manager (every permission allowed) signed in */
+  function sharedKiosk(): Who {
+    const d = pairDevice(hub, { type: 'cashier_kiosk', name: 'Shared kiosk', profile: { access: 'everyone', screens: ['cashier'] } });
+    const s = signInOn(hub, d.deviceId, STAFF.manager);
+    return { staffId: STAFF.manager, deviceId: d.deviceId, token: d.token, sessionId: s.sessionId, sessionToken: s.token };
+  }
+
+  it('[SM-5] no PIN → a request as before (05a M-1); own PIN → DiscountApplied at once (the giver named, no approver, no alert); wrong PIN → 401 PIN_INVALID, nothing written; over max_discount_pct → 422 DISCOUNT_TOO_LARGE with the PIN too', async () => {
+    await start(billingDoc({ max_discount_pct: 20 }));
+    const kiosk = sharedKiosk();
+    const a = seated([...TWO_BIG]);
+    const asked = await apply(kiosk, { bill_ref: { seating_id: a.seating_id }, kind: 'amount', value: 20_000, reason_code: 'staff' });
+    expect(asked.status, JSON.stringify(asked.error)).toBe(200);
+    expect(asked.events.map((e) => e.event_type)).not.toContain('DiscountApplied');
+    expect(asked.result).toMatchObject({ pending: { alert_id: expect.any(String) } });
+
+    const b = seated([{ id: 'C', item: 'big' }, { id: 'D', item: 'big' }], { table_id: VX.tables.T5, seating_id: 'SEAT_E' });
+    const before = (hub.deps.db.prepare('SELECT MAX(seq) AS s FROM events').get() as { s: number }).s;
+    const wrong = await apply(kiosk, { bill_ref: { seating_id: b.seating_id }, kind: 'amount', value: 20_000, reason_code: 'staff', pin: '9999' });
+    expect(wrong.error?.code).toBe('PIN_INVALID');
+    expect(hub.deps.db.prepare(`SELECT COUNT(*) AS n FROM events WHERE seq > ? AND event_type IN ('DiscountApplied', 'AlertRaised', 'BillOpened')`).get(before)).toEqual({ n: 0 });
+
+    const over = await apply(kiosk, { bill_ref: { seating_id: b.seating_id }, kind: 'amount', value: 40_001, reason_code: 'staff', pin: PIN.b });
+    expect([over.status, over.error]).toEqual([422, { code: 'DISCOUNT_TOO_LARGE', details: { max_minor: 40_000 } }]);
+
+    const given = await apply(kiosk, { bill_ref: { seating_id: b.seating_id }, kind: 'percent', value: 1_500, reason_code: 'staff', pin: PIN.b });
+    expect(given.status, JSON.stringify(given.error)).toBe(200);
+    expect(given.events.map((e) => e.event_type)).toEqual(['BillOpened', 'DiscountApplied']);
+    expect(given.events[1]!.payload).toMatchObject({ amount_minor: 30_000, requester_staff_id: STAFF.manager, approver_staff_id: null, alert_id: null });
+    // the PIN never reaches the stored command
+    expect(JSON.stringify(hub.deps.db.prepare('SELECT * FROM processed_commands').all())).not.toContain(PIN.b);
+  });
+
+  it('[SM-5] a real "needs approval" grant asks a manager even with a PIN (the Cashier on the shared kiosk)', async () => {
+    await start();
+    const d = pairDevice(hub, { type: 'cashier_kiosk', name: 'Shared kiosk', profile: { access: 'everyone', screens: ['cashier'] } });
+    const s = signInOn(hub, d.deviceId, STAFF.cashier);
+    const who: Who = { staffId: STAFF.cashier, deviceId: d.deviceId, token: d.token, sessionId: s.sessionId, sessionToken: s.token };
+    const { seating_id } = seated([...TWO_BIG]);
+    const r = await apply(who, { bill_ref: { seating_id }, kind: 'amount', value: 1_000, reason_code: 'staff', pin: PIN.c });
+    expect(r.status, JSON.stringify(r.error)).toBe(200);
+    expect(r.events.map((e) => e.event_type)).not.toContain('DiscountApplied');
+    expect(r.result).toMatchObject({ pending: { alert_id: expect.any(String) } });
+  });
+});
+
 describe('[05 §6.7, B7] RemoveDiscount', () => {
   it('[05 #16 command half] remove: DiscountRemoved { bill_id, reason_code, has_note, note_id } and nothing else; totals back to full, exact', async () => {
     await start();
@@ -812,20 +864,19 @@ describe('[05 §3.14, #17] ApplyDiscount — approval path (grant requires_appro
     expectTotals((await view({ seating_id })).totals_default, 200_000, 5_000);
   });
 
-  it('[05 #64k, v1.0.40 DG-11, B7] after an approved discount a second ask → 409 DISCOUNT_APPROVED { alert_id }, no second request; a manager may still replace it directly; after RemoveDiscount the Cashier may ask again', async () => {
+  // ⚠️ 05 v1.0.54 QA5-40 (R5-40) supersedes DG-11's "remove it first": ONE discount per bill — a change is a manager
+  // request that REPLACES the approved one (QA: Family 2 got a second discount beside the approved one)
+  it('[05 v1.0.54 QA5-40 R5-40] after an approved discount a second ask is a NEW manager request; approved, it replaces the first (one discount on the bill)', async () => {
     await start();
-    const { seating_id, bill_id, alert_id } = await asked();
+    const { seating_id, alert_id } = await asked();
     expect((await answer(hub, manager, alert_id, 'approve')).status).toBe(200);
-    const raisedBefore = eventsOf('AlertRaised').length;
-    const again = await apply(cashier, { bill_ref: { seating_id }, kind: 'percent', value: 1_000, reason_code: 'regular_customer' });
-    expect(again.status).toBe(409);
-    expect(again.error).toEqual({ code: 'DISCOUNT_APPROVED', details: { alert_id } });
-    expect(eventsOf('AlertRaised')).toHaveLength(raisedBefore);
-    // RemoveDiscount, then a new ask is a new request
-    expect((await removeD(cashier, { bill_id, reason_code: 'staff' })).status).toBe(200);
-    const fresh = await apply(cashier, { bill_ref: { seating_id }, kind: 'percent', value: 500, reason_code: 'regular_customer' });
-    expect(fresh.status, JSON.stringify(fresh.error)).toBe(200);
-    expect(pendingOf(fresh)).not.toBe(alert_id);
+    const again = await apply(cashier, { bill_ref: { seating_id }, kind: 'amount', value: 5_000, reason_code: 'regular_customer' });
+    expect(again.status, JSON.stringify(again.error)).toBe(200);
+    expect(pendingOf(again)).not.toBe(alert_id);
+    const a = await answer(hub, manager, pendingOf(again), 'approve');
+    expect(a.events.find((e) => e.event_type === 'DiscountApplied')!.payload).toMatchObject({ amount_minor: 5_000, replaces: true });
+    const v = await view({ seating_id });
+    expect(v.totals_default.discount_minor).toBe(5_000);
   });
 
   it('[05 §3.10] after a reopen (state OPEN again, freeze cleared) a discount may be applied again', async () => {

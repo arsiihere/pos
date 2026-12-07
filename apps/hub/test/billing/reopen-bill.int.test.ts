@@ -93,7 +93,7 @@ function billingDoc(o: DocOptions = {}): SnapshotBilling {
     ...pk.settings,
     jurisdiction_id,
     payment_modes: [{ ...cash, authority_codes: code('1') }, card],
-    service_charge_bp: { ...pk.settings.service_charge_bp, dine_in: 0 },
+    service_charge_bp: 0, // ⚠️ 05 v1.0.50 S7: one rate (the setting off)
     service_charge_tax_profile_id: null,
     receipt: { ...pk.settings.receipt, invoice_prefix: o.prefix ?? '', tax_registrations: adapter === 'none' ? [] : [{ code: 'NTN', number: '1234567' }] },
     fiscal: {
@@ -419,7 +419,8 @@ describe('[05 §6.13, §3.10, #37] ReopenBill (direct) — credits, OrdersUnbill
     ok(await pay(cashier, { seating_id: s.seating_id }, 1, 'cash', 7_000));
     ok(await close(cashier, { seating_id: s.seating_id }, 1, 7_000));
     const bill_id = billOfSeating(s.seating_id);
-    ok(await post(hub, taker, 'clean-table', 'CleanTable', { table_id: s.table_id, seating_id: s.seating_id }));
+    // ⚠️ 02a v1.1.18 DN-49 (was v1.1.13 TQ1-1's manager force path): the food is not served, so the clean says "Clean anyway"
+    ok(await post(hub, manager, 'clean-table', 'CleanTable', { table_id: s.table_id, seating_id: s.seating_id, unserved_ok: true }));
     const r = ok(await reopen(manager, { bill_id, reason_code: 'price_error' }));
     expect(r.result).toEqual({ reopened: { mode: 'corrections', credits: [{ invoice_ref: 'C000001', total_minor: 7_000 }] } });
     expect(typesOf(r)).toEqual(['BillReopened', 'InvoiceCredited', 'OrdersUnbilled']);
@@ -696,7 +697,9 @@ describe('[05 §6.13, §3.14, R-66 / G-62] ReopenBill (approval) — credit ids 
     ok(await close(cashier, { seating_id: s.seating_id }, 1, 7_000));
     const bill_id = billOfSeating(s.seating_id);
     const alert_id = ((ok(await reopen(cashier, { bill_id, reason_code: 'price_error' })).result as { pending: { alert_id: string } }).pending).alert_id;
-    ok(await post(hub, taker, 'clean-table', 'CleanTable', { table_id: s.table_id, seating_id: s.seating_id }));
+    // ⚠️ 02a v1.1.13 TQ1-1: the food is not served, so only a force-release-table-lock holder (the manager) may clean
+    // ⚠️ 02a v1.1.18 DN-49: the food is not served — "Clean anyway" (unserved_ok)
+    ok(await post(hub, manager, 'clean-table', 'CleanTable', { table_id: s.table_id, seating_id: s.seating_id, unserved_ok: true }));
     const a = ok(await answer(hub, manager, alert_id, 'approve'));
     expect(ofType(a, 'BillReopened')[0]!.payload['mode']).toBe('corrections');
     expect(ofType(a, 'SeatingReopened').length + ofType(a, 'TableMarksChanged').length).toBe(0);
@@ -1166,6 +1169,37 @@ describe('[05 §6.9, R-73 (owner ruling, 05 v1.0.20)] AddPayment empty-close sta
     const r = ok(await post(hub, cashier, 'add-payment', 'AddPayment', { bill_ref: { bill_id }, split_no: 1, mode_id: 'cash', direction: 'out', amount_minor: 7_000, reference: 'REF-E10' }));
     expect(typesOf(r).slice(0, 3)).toEqual(['PaymentAdded', 'BillClosedEmpty', 'AlertClosed']);
     expect(handled['add-payment']).toBe(NONE_OPEN + 2 + RAISE_RESULT);
+  });
+});
+
+// ⚠️ 05 v1.0.69 DQ2-1 (lead 2026-12-06, dine-in QA2 D2-18): the credit note printed at issue (the InvoiceCredited fold)
+// carries each credited line's options under it, by name only, read from the order lines (the event carries none)
+describe('[05 v1.0.69 DQ2-1] the credit note at issue prints the options under their lines', () => {
+  it('[DQ2-1] a takeaway with "+ Add butter" on its naan and "+ Hot" on the karahi, paid and reopened → the credit note shows both, no amount on them', async () => {
+    await start();
+    hubEvents([
+      { stream_type: 'hub', stream_id: hub.deps.config.provisioned!.branch_id, event_type: 'PrinterSaved', payload: { printer_id: 'PR_DQ2', name: 'Office', connection: 'lan', address: '192.168.1.29:9100', paper_width_mm: 80, archived: false } },
+      { stream_type: 'hub', stream_id: hub.deps.config.provisioned!.branch_id, event_type: 'BillRouteSet', payload: { scope: 'device', ref_id: manager.deviceId, printer_id: 'PR_DQ2' } },
+    ]);
+    const opt = (name: string) => ({ option_id: `O_${name}`, modifier_group_id: 'G_X', name, price_minor: 0, quantity: 1, charge_minor: 0 });
+    const { order_id } = appendOrder(hub, {
+      order_type: 'takeaway',
+      placed_by: STAFF.orderTaker,
+      lines: [
+        { order_item_id: 'DQ2_K', item_id: FX.piece, item: { options: [opt('Hot')] } },
+        { order_item_id: 'DQ2_N', item_id: FX.naan, item: { options: [opt('Add butter')] } },
+      ],
+    });
+    const ref = { order_id };
+    const due = (await view(ref)).splits[0]!.totals.cash.total_minor;
+    ok(await pay(cashier, ref, 1, 'cash', due));
+    ok(await close(cashier, ref, 1, due));
+    const r = ok(await reopen(manager, { bill_id: billOfOrder(order_id), reason_code: 'price_error' }));
+    const credit = ofType(r, 'InvoiceCredited')[0]!;
+    const payload = one(`SELECT p.payload FROM bill_print_jobs b JOIN print_jobs p ON p.job_id = b.job_id WHERE b.doc_kind = 'credit' AND b.ref_id = ?`, (credit.payload as { invoice_id: string }).invoice_id) as string;
+    const texts = (JSON.parse(payload) as { doc: { blocks: Array<{ text?: string }> } }).doc.blocks.flatMap((b) => (b.text === undefined ? [] : [b.text]));
+    expect(texts).toContain('CREDIT NOTE');
+    expect(texts.filter((t) => t.trim().startsWith('+ '))).toEqual(['   + Hot', '   + Add butter']);
   });
 });
 

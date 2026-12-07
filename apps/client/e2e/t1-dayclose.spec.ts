@@ -31,14 +31,14 @@ interface OrderEvent {
 
 /** Opens the token's entry whose drawer offers Take payment (the Due one of same-token entries). */
 /**
- * ⚠️ 05 v1.0.41 DB-28: the card settlement blocks the day close — every active card machine's total is entered first
+ * ⚠️ 05 v1.0.41 DB-28; ⚠️ 05 v1.0.50 S1: the card check blocks the day close — every card METHOD's total is entered first
  * (the T1 branch has a card mode; the POS total itself, so no difference and no note).
  */
 async function settleCards(api: ApiSession): Promise<void> {
-  const rows = await api.query<Array<{ machine_id: string; pos_total_minor: number; machine_total_minor: number | null }>>('card-settlement');
+  const rows = await api.query<Array<{ mode_id: string; pos_total_minor: number; typed_total_minor: number | null }>>('card-settlement');
   for (const r of rows) {
-    if (r.machine_total_minor !== null) continue;
-    const typed = await api.command('RecordCardSettlement', { machine_id: r.machine_id, machine_total_minor: Math.max(0, r.pos_total_minor) });
+    if (r.typed_total_minor !== null) continue;
+    const typed = await api.command('RecordCardSettlement', { mode_id: r.mode_id, typed_total_minor: Math.max(0, r.pos_total_minor) });
     expect(typed.status, JSON.stringify(typed.body.error)).toBe(200);
   }
 }
@@ -117,7 +117,7 @@ for (const lang of LANGS) {
       const shift_id = shift.shift?.shift_id ?? shift.shift_id!;
       const closed = await api.command('CloseShift', { shift_id, skip_count: true, note: 'e2e dry run: count skipped' });
       expect(closed.status, JSON.stringify(closed.body.error)).toBe(200);
-      // ⚠️ 05 v1.0.41 DB-28 (lead answer 4): every active card machine has its typed total before the day closes
+      // ⚠️ 05 v1.0.41 DB-28 (lead answer 4); ⚠️ 05 v1.0.50 S1: every card method has its typed total before the day closes
       await settleCards(api);
       // ⚠️ 05 v1.0.43 DU-24 (owner 2026-11-29 DESK-UI): Close the day is a checklist; all green → type CLOSE → Close day
       await page.evaluate(() => (window.location.hash = '#/day-close'));
@@ -125,7 +125,8 @@ for (const lang of LANGS) {
       await expect(word).toBeVisible({ timeout: 20_000 });
       await word.fill('CLOSE');
       await page.locator('.dk-zone .tk-btn--danger').click();
-      await expect(page.locator('.tk-empty b')).toHaveText(deskRe(lang, 'close.done_t'), { timeout: 20_000 });
+      // ⚠️ 05 v1.0.70 QA12-16: the title carries the report number ("Day 21 Oct closed · DR-0001")
+      await expect(page.locator('.tk-empty b')).toHaveText(new RegExp(`${deskRe(lang, 'close.done_t').source.slice(0, -1)} · DR-\\d{4}$`), { timeout: 20_000 });
       await capture(page, info, `T1-26-day-closed-${lang}`);
 
       // #27: the closed day's cash total is the payment taken (the only one of this day on this hub) — Closed days
@@ -156,7 +157,7 @@ for (const lang of LANGS) {
       const card = passCard(pass.page, token);
       await expect(card).toBeVisible({ timeout: 15_000 });
       // the date beside the token (its business date, not today's)
-      await expect(card.locator('.pc__n')).not.toHaveText(new RegExp(`^#?${token}$`));
+      await expect(card.locator('.pc__n')).not.toHaveText(new RegExp(`^(?:#|\\S+\\s)?${token}$`));
       await capture(pass.page, info, `T1-26-next-day-pass-${lang}`);
     } finally {
       await api.close();

@@ -5,10 +5,12 @@ import { kindOf } from '../alerts/kinds.js';
 import { alertDirectoryOf, alerts, type CloseItem, type RaiseInput } from '../alerts/raise.js';
 import type { TickDef } from '../alerts/tick.js';
 import { hostFlags, type DroppedLine } from './host-flags.js';
-import { ENGINE_ALERT_KINDS, readLineFacts, slipDetails } from './kinds.js';
+import { ENGINE_ALERT_KINDS, readSlipFacts, slipDetails } from './kinds.js';
+import { unsentApplies } from '../billing/unsent.js';
 import { rawDbOf, readOnlyDb } from './read-only-tx.js';
 import { slipReaders } from './slip-readers.js';
 import { branchConfig } from '../sync/branch-config-holder.js';
+import { tableLabel } from '../kds/details.js';
 import type { Writer } from './writer.js';
 import type { WarnLog } from './reducer.js';
 
@@ -172,7 +174,7 @@ type Skip = { kind: string; table_key?: string; station_id?: string; order_item_
 // the pass. A group mixing types uses its oldest order's rule (its order_type, never a prefix of table_key).
 interface SlipSeats {
   holders: ReadonlyMap<string, string>;
-  tables: ReadonlyMap<string, { primary_table_id: string }>;
+  tables: ReadonlyMap<string, { primary_table_id: string; table_ids?: readonly string[] }>;
   /** ⚠️ 03a v1.2.13 R-2a: a closed seating's own primary table, for the orders `tables` missed */
   placed: ReadonlyMap<string, string>;
 }
@@ -206,13 +208,31 @@ function receiverOf(state: EngineState, seats: SlipSeats, oldest: string, inDire
   return order.placed_by ?? null;
 }
 
+// ⚠️ 03a v1.2.16 EQ1-2 (D1-11): `values.table_label` — dine-in: the current tables' labels, primary first ("T7 + T1",
+// 02a currentTableOf as read for the slip), else the table code as "T8"; takeaway / parking: the token / car. Memory.
+function slipLabelOf(state: EngineState, seats: SlipSeats, oldest: string, idents: ReadonlyMap<string, string>): string | null {
+  if (state.orders[oldest]?.order_type !== 'dine_in') return idents.get(oldest) ?? null;
+  const names = new Map((branchConfig()?.floors ?? []).flatMap((f) => f.tables.map((t) => [t.table_id, t.name] as const)));
+  const current = seats.tables.get(oldest);
+  if (current?.table_ids !== undefined && current.table_ids.length > 0) {
+    const ids = [current.primary_table_id, ...current.table_ids.filter((t) => t !== current.primary_table_id)];
+    return ids.map((t) => tableLabel(names.get(t) ?? t)).join(' + ');
+  }
+  const code = tableCodeOf(state, seats, oldest, idents);
+  return code === null ? null : tableLabel(code);
+}
+
 // R-2: display.table_code = the config `name` of the oldest order's primary table (0 statements: the in-memory branch
 // config); ⚠️ 03a v1.2.13 R-2a: no currentTableOf entry → the closed seating's own primary table (seatingTableOf); null
 // when stubbed, with no seating at all, when the table is not in the config, or not dine_in.
-function tableCodeOf(state: EngineState, seats: SlipSeats, oldest: string): string | null {
-  if (state.orders[oldest]?.order_type !== 'dine_in') return null;
+function tableCodeOf(state: EngineState, seats: SlipSeats, oldest: string, idents?: ReadonlyMap<string, string>): string | null {
+  // ⚠️ 05 v1.0.55 QA5-42 (R5-42): every "Running late" names its bill — a takeaway its token ("#7", shown "Token 7"),
+  // a parking order its car number (read with the slip's facts, 0 extra statements)
+  if (state.orders[oldest]?.order_type !== 'dine_in') return idents?.get(oldest) ?? null;
   // ⚠️ 03a v1.2.13 R-2a: the current primary table, else the table the closed seating was raised for
-  const table_id = seats.tables.get(oldest)?.primary_table_id ?? seats.placed.get(oldest);
+  // ⚠️ 05 v1.0.50 QD-12 (F24 "Running late" with no table): else the table the order was placed at (the engine's own
+  // order, 0 statements)
+  const table_id = seats.tables.get(oldest)?.primary_table_id ?? seats.placed.get(oldest) ?? state.orders[oldest]?.table_id ?? undefined;
   if (table_id === undefined) return null;
   for (const floor of branchConfig()?.floors ?? []) {
     const table = floor.tables.find((t) => t.table_id === table_id);
@@ -275,9 +295,23 @@ export const firesAlertsTick: TickDef = {
       raisable.push({ slip, receiver, values });
     }
     // §3.8 details: one read of the ItemAdded facts of every slip order of this pass (none when no slip is raisable).
-    const facts = raisable.length > 0 && slipKind !== undefined ? readLineFacts(tx.db, state, raisable.flatMap((r) => r.slip.order_ids)) : new Map();
+    // ⚠️ 05 v1.0.50 QD-12 (F24, R2-24): the same read names the billed orders (0 extra statements)
+    const { facts, billed, dayClosed: closedDay, idents } = raisable.length > 0 && slipKind !== undefined ? readSlipFacts(tx.db, state, raisable.flatMap((r) => r.slip.order_ids)) : { facts: new Map<string, never>(), billed: new Set<string>(), dayClosed: new Set<string>(), idents: new Map<string, string>() };
     for (const { slip, receiver, values } of raisable) {
       if (slipKind === undefined) break;
+      // ⚠️ 05 v1.0.50 QD-12 (F24): a dine-in / parking table already paid (every order of the slip billed) is not
+      // "running late" for anyone — never raised (a paid-first takeaway still is). Skipped until a commit touches its
+      // orders (an unbill / reopen brings it back).
+      if (unsentApplies(state.orders[slip.order_ids[0] as string]?.order_type ?? '') && slip.order_ids.every((id) => billed.has(id))) {
+        skips.push({ kind: ENGINE_ALERT_KINDS.slip, table_key: slip.table_key, reason: 'bill_paid' });
+        continue;
+      }
+      // ⚠️ 05 v1.0.62 QA9-11 (R9-11): every order of the slip belongs to an earlier business day (placed before the
+      // current day opened) → never "Running late" on the new day (day close already closed its slip `obsolete`)
+      if (slip.order_ids.every((id) => closedDay.has(id))) {
+        skips.push({ kind: ENGINE_ALERT_KINDS.slip, table_key: slip.table_key, reason: 'day_closed' });
+        continue;
+      }
       const details = slipDetails(state, slip, facts);
       // proposed (implementer): details failing the kind's schema are skipped like values that fail it (§3.8).
       // Defensive, unreachable after review I3: minutes_late is a clamped int, quantity the engine units (≥ 1 on a filled
@@ -287,12 +321,14 @@ export const firesAlertsTick: TickDef = {
         skips.push({ kind: ENGINE_ALERT_KINDS.slip, table_key: slip.table_key, reason: 'details_invalid' });
         continue;
       }
+      // ⚠️ 03a v1.2.16 EQ1-2 (D1-11): the table's label in the values (the same reads, 0 extra statements)
+      const label = slipLabelOf(state, seats, slip.order_ids[0] as string, idents);
       inputs.push({
         kind: slipKind.kind,
         subject: { stream_type: 'order', stream_id: slip.order_ids[0] as string }, // §3.8: the oldest order of the group
         target: { kind: 'person', staff_id: receiver },
-        values,
-        display: { kind_label_key: slipKind.labels.lock, table_code: tableCodeOf(state, seats, slip.order_ids[0] as string) },
+        values: label === null ? values : { ...values, table_label: label },
+        display: { kind_label_key: slipKind.labels.lock, table_code: tableCodeOf(state, seats, slip.order_ids[0] as string, idents) },
         details,
         dedupe_key: `slip:${slip.table_key}`,
         request: { receiver_staff_id: receiver },

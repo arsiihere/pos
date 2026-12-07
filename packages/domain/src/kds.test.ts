@@ -10,7 +10,8 @@ describe('[03b §4.4] kds types', () => {
   });
 
   it('[03b §4.4] Identifier: table, token, parking', () => {
-    expectTypeOf<Extract<Identifier, { kind: 'table' }>>().toEqualTypeOf<{ kind: 'table'; label: string }>();
+    // ⚠️ 03b v1.0.27 KQ12-1: `cleared` = the table was marked clean with this food not served
+    expectTypeOf<Extract<Identifier, { kind: 'table' }>>().toEqualTypeOf<{ kind: 'table'; label: string; cleared?: boolean }>();
     expectTypeOf<Extract<Identifier, { kind: 'token' }>>().toEqualTypeOf<{ kind: 'token'; token: number; date: string | null }>();
     expectTypeOf<Extract<Identifier, { kind: 'parking' }>>().toEqualTypeOf<{
       kind: 'parking';
@@ -44,6 +45,8 @@ describe('[03b §4.4] kds types', () => {
       // ⚠️ 03b v1.0.11 §4.4 (STAB-5): the first part of a split line; null = not split, absent from an older hub
       part_of?: string | null;
       moved_from?: string; // ⚠️ 03b v1.0.16 §3.10 D7 (R3-M-1)
+      weight_pending?: boolean; // ⚠️ 03b v1.0.23 KQ1-4
+      paid?: boolean; // ⚠️ 03b v1.0.23 KQ1-3
     }>();
     const line: LineDetail = {
       order_item_id: 'L1',

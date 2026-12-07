@@ -97,7 +97,8 @@ async function openShift(who: Who): Promise<string> {
 /** The cashier's shift counted Rs 1,000 short: CLOSED, sign-off pending; returns the shift and its request. */
 async function shortShift(cashier: Who): Promise<{ shift_id: string; alert_id: string; closed_at: number }> {
   const shift_id = await openShift(cashier);
-  const r = await post(hub, cashier, 'count-shift', 'CountShift', { shift_id, counted_minor: SHORT });
+  // ⚠️ 05 v1.0.59 QA7-3 (R7-3): a count with a difference carries its reason_code
+  const r = await post(hub, cashier, 'count-shift', 'CountShift', { shift_id, counted_minor: SHORT, reason_code: 'change' });
   expect(r.status, JSON.stringify(r.error)).toBe(200);
   const row = hub.deps.db.prepare('SELECT variance_state, variance_alert_id, closed_at FROM shifts WHERE shift_id = ?').get(shift_id) as {
     variance_state: string;
@@ -183,7 +184,8 @@ describe('[05 §6.25 guard] day close refused while shifts are open, a sign-off 
     cancelOrder(ids[1]!);
     const g = guardNow();
     // ⚠️ 05 v1.0.37 (BUG-11): + keyBalances for the listed keys (1); no seating listed (0)
-    expect(g.statements).toBe(4);
+    // ⚠️ 05 v1.0.59 QA7-1 (R7-1): + the open requests check before the unbilled list (1): 4 → 5
+    expect(g.statements).toBe(5);
     const d = g.value!.details as { reason: string; orders: Array<{ order_id: string; identifier: string; total_minor: number }>; count: number };
     expect(d.reason).toBe('unbilled_orders');
     expect(d.count).toBe(41);
@@ -192,9 +194,16 @@ describe('[05 §6.25 guard] day close refused while shifts are open, a sign-off 
     expect(d.orders[0]).toMatchObject({ identifier: `#${token}`, total_minor: NAAN });
   });
 
-  it('[05 #62] statements: an open shift answers with 1, a pending sign-off with 2; nothing to block → 3 and null', async () => {
+  // ⚠️ 05 v1.0.59 QA7-1 (R7-1): the open requests check is the 3rd statement; nothing to block → 4 (was 3)
+  it('[05 #62] statements: an open shift answers with 1, a pending sign-off with 2, an open request with 3; nothing to block → 4 and null', async () => {
     const { cashier, manager } = await start();
-    expect(guardNow()).toEqual({ value: null, statements: 3 });
+    expect(guardNow()).toEqual({ value: null, statements: 4 });
+    const { ids05, comp } = openRequests(cashier);
+    const requests = guardNow();
+    expect(requests.statements).toBe(3);
+    expect(requests.value!.details).toMatchObject({ reason: 'requests_open', count: 7 });
+    await withdrawAll(cashier, [...ids05, comp]);
+    expect(guardNow()).toEqual({ value: null, statements: 4 });
     const { alert_id } = await shortShift(cashier);
     const pending = guardNow();
     expect(pending.statements).toBe(2);
@@ -404,6 +413,14 @@ function openRequests(cashier: Who): { ids05: string[]; comp: string } {
   return { ids05, comp };
 }
 
+/** ⚠️ 05 v1.0.59 QA7-1 (R7-1): the requester withdraws each open request (a close needs none open). */
+async function withdrawAll(who: Who, ids: string[]): Promise<void> {
+  for (const id of ids) {
+    const r = await answer(hub, who, id, 'withdraw');
+    expect(r.status, JSON.stringify(r.error)).toBe(200);
+  }
+}
+
 const eventsOf = (type: string) =>
   (hub.deps.db.prepare('SELECT seq, payload FROM events WHERE event_type = ? ORDER BY seq').all(type) as Array<{ seq: number; payload: string }>).map((r) => ({
     seq: r.seq,
@@ -411,24 +428,80 @@ const eventsOf = (type: string) =>
   }));
 const openAlerts = () => hub.deps.db.prepare(`SELECT kind FROM alerts WHERE state = 'open' AND request_json IS NOT NULL ORDER BY kind`).pluck().all();
 
-describe('[05 §6.25 appender] the close closes open requests obsolete and writes ZReportIssued', () => {
-  it('[05 #64] open 05 requests and 02b comp requests → AlertClosed { obsolete, day_closed }; the requesters get request_result; nothing open after', async () => {
+// ⚠️ 05 v1.0.59 QA7-1 (R7-1): any open request refuses the close (`requests_open`); the appender closes none
+describe('[05 §6.25 appender] open requests refuse the close; the appender writes ZReportIssued only', () => {
+  it('[05 #64; ⚠️ 05 v1.0.59 QA7-1] open 05 requests and 02b comp requests → 409 DAY_CLOSE_BLOCKED requests_open listing each; once withdrawn the close succeeds with no AlertClosed', async () => {
     const { manager, cashier } = await start();
     const { ids05, comp } = openRequests(cashier);
     expect(openAlerts()).toHaveLength(7);
+    // ⚠️ 05 v1.0.59 QA7-1 (R7-1): refused, every open request listed oldest first (was: closed obsolete, day_closed)
+    const blocked = await closeDay(manager);
+    expect(blocked.status).toBe(409);
+    const raised_at = hub.deps.db.prepare('SELECT raised_at FROM alerts WHERE alert_id = ?').pluck().get(comp) as number;
+    const kinds = ['discount', 'remove_service_charge', 'reopen_bill', 'remove_comp', 'close_without_buyer_id', 'petty_cash', 'comp'];
+    expect(blocked.error).toEqual({
+      code: 'DAY_CLOSE_BLOCKED',
+      details: {
+        reason: 'requests_open',
+        requests: [...ids05, comp].map((alert_id, i) => ({ alert_id, kind: kinds[i], identifier: null, requester_name: null, raised_at })),
+        count: 7,
+      },
+    });
+    expect(state().business_day?.closed_at).toBeNull();
+    expect(openAlerts()).toHaveLength(7);
+    await withdrawAll(cashier, [...ids05, comp]);
     const closed = await closeDay(manager);
     expect(closed.status, JSON.stringify(closed.error)).toBe(200);
-    const closes = closed.events.filter((e) => e.event_type === 'AlertClosed').map((e) => e.payload);
-    expect(closes.map((p) => p['alert_id']).sort()).toEqual([...ids05, comp].sort());
-    for (const p of closes) expect(p).toMatchObject({ reason: 'obsolete', note: 'day_closed', by_staff_id: STAFF.manager });
+    expect(closed.events.filter((e) => e.event_type === 'AlertClosed')).toEqual([]);
     expect(openAlerts()).toEqual([]);
-    const results = closed.events.filter((e) => e.event_type === 'AlertRaised' && e.payload['kind'] === 'request_result');
-    expect(results).toHaveLength(7);
   });
 
-  it('[05 #65, #63] event order in the close commit: AlertClosed… → ZReportIssued → StockReleased… → BusinessDayClosed; z_no 1 then 2; z_reports row = the event; carried orders carried out, then in', async () => {
+  // ⚠️ 01d v1.3.22 DN-13 (05 v1.0.61 QA8-6, R8-6): a Running late notice carries a request (its receiver) but no
+  // manager answers it — it never blocks the close; a manager request still does
+  it('[05 v1.0.61 QA8-6 R8-6] an open Running late (slip_warning) never blocks the close; a reopen request beside it does, and is the only one listed', async () => {
     const { manager, cashier } = await start();
-    openRequests(cashier);
+    const order_id = 'ORD_SLIP_QA8'; // the notice alone (an unbilled order would block the close on its own)
+    hub.deps.writer.run((tx) => {
+      const r = alerts.raiseMany(alerts.tickCtx(tx, hub.clock.branchNow()), [
+        {
+          kind: 'slip_warning',
+          subject: { stream_type: 'order', stream_id: order_id },
+          target: { kind: 'person', staff_id: STAFF.orderTaker },
+          values: { table_key: 'token:1', order_ids: [order_id], escalate_ms: 0 },
+          display: { kind_label_key: 'alert.slip_warning.lock', table_code: 'Token 1' },
+          details: { minutes_late: 2, lines: [{ name: 'Naan', quantity: 1, state: 'cooking' }] },
+          dedupe_key: 'slip:token:1',
+          request: { receiver_staff_id: STAFF.orderTaker },
+        },
+      ] as RaiseInput[]);
+      return tx.append(r[0]!.events);
+    });
+    expect(openAlerts()).toEqual(['slip_warning']);
+    const { ids05 } = openRequests(cashier);
+    const blocked = await closeDay(manager);
+    expect(blocked.status).toBe(409);
+    const listed = (blocked.error!.details as { requests: Array<{ kind: string }> }).requests.map((r) => r.kind);
+    expect(listed).not.toContain('slip_warning');
+    // the phone's checklist reads the X report's `waiting`: the same one filter — never the notice
+    const xr = await hub.app.inject({ method: 'GET', url: '/queries/x-report', headers: { authorization: `Bearer ${manager.token}`, 'x-session-token': manager.sessionToken } });
+    expect(xr.statusCode).toBe(200);
+    const waiting = (xr.json() as { data: { waiting: Array<{ kind: string }> } }).data.waiting.map((w) => w.kind);
+    expect(waiting.length).toBeGreaterThan(0);
+    expect(waiting).not.toContain('slip_warning');
+    await withdrawAll(cashier, ids05);
+    const { comp } = { comp: (hub.deps.db.prepare(`SELECT alert_id FROM alerts WHERE state = 'open' AND kind = 'comp'`).pluck().get() as string | undefined) ?? null };
+    if (comp !== null) await withdrawAll(cashier, [comp]);
+    expect(openAlerts()).toEqual(['slip_warning']);
+    const closed = await closeDay(manager);
+    expect(closed.status, JSON.stringify(closed.error)).toBe(200);
+  });
+
+  // ⚠️ 05 v1.0.59 QA7-1 (R7-1): no AlertClosed in the close commit (no request can be open): ZReportIssued first
+  it('[05 #65, #63] event order in the close commit: ZReportIssued → StockReleased… → BusinessDayClosed; z_no 1 then 2; z_reports row = the event; carried orders carried out, then in', async () => {
+    const { manager, cashier } = await start();
+    const { ids05, comp } = openRequests(cashier);
+    expect((await closeDay(manager)).error).toMatchObject({ code: 'DAY_CLOSE_BLOCKED', details: { reason: 'requests_open', count: 7 } });
+    await withdrawAll(cashier, [...ids05, comp]);
     const { order_id } = takeawayOrder(hub, { prefix: 'Z1' });
     const token = hub.deps.db.prepare('SELECT token FROM orders WHERE order_id = ?').pluck().get(order_id) as number;
     expect((await carry(manager, { order_ids: [order_id], reason_code: 'customer_will_pay_later' })).status).toBe(200);
@@ -437,11 +510,9 @@ describe('[05 §6.25 appender] the close closes open requests obsolete and write
     expect(closed.status, JSON.stringify(closed.error)).toBe(200);
     const types = closed.events.map((e) => e.event_type);
     const z = types.indexOf('ZReportIssued');
-    expect(z).toBeGreaterThan(0);
-    expect(types.slice(0, z), JSON.stringify(types)).toEqual(expect.arrayContaining(['AlertClosed']));
-    // 01d's closeMany: each AlertClosed with its request_result (AlertRaised + AttemptSent)
-    expect(types.slice(0, z).every((t) => ['AlertClosed', 'AlertRaised', 'AttemptSent'].includes(t)), JSON.stringify(types)).toBe(true);
-    expect(types[0]).toBe('AlertClosed');
+    // ⚠️ 05 v1.0.59 QA7-1 (R7-1): the appender closes no request — ZReportIssued is the first event
+    expect(z, JSON.stringify(types)).toBe(0);
+    expect(types).not.toContain('AlertClosed');
     expect(types.at(-1)).toBe('BusinessDayClosed');
     expect(types.slice(z + 1, -1).every((t) => t === 'StockReleased')).toBe(true);
     const issued = closed.events[z]!;
@@ -462,7 +533,8 @@ describe('[05 §6.25 appender] the close closes open requests obsolete and write
     const second = await closeDay(m2);
     expect(second.status, JSON.stringify(second.error)).toBe(200);
     const z2 = eventsOf('ZReportIssued').at(-1)!.payload;
-    expect(z2).toMatchObject({ z_no: 2, report: { z_no: 2, carried_over: [{ carried_in: true }] } });
+    // ⚠️ 05 v1.0.65 QA10-7 (R10-7): paid on day 2 → not unpaid at day 2's close → not listed carried
+    expect(z2).toMatchObject({ z_no: 2, report: { z_no: 2, carried_over: [] } });
   });
 
   it('[05 #62b] reject the pending sign-off → the Z lists it under variance sign-offs with business_date = the closing day and no pending sign-off; the appender closes no shift_variance request', async () => {
@@ -487,18 +559,22 @@ describe('[05 §6.25 appender] the close closes open requests obsolete and write
         if (fail) throw new Error('forced commit failure');
       },
     });
-    openRequests(cashier);
+    // ⚠️ 05 v1.0.59 QA7-1 (R7-1): open requests would refuse the close before the commit — raised and withdrawn, so the
+    // commit is reached (and still writes no AlertClosed)
+    const { ids05, comp } = openRequests(cashier);
+    await withdrawAll(cashier, [...ids05, comp]);
+    const closesBefore = eventsOf('AlertClosed').length;
     const jobs = () => hub.deps.db.prepare('SELECT COUNT(*) FROM print_jobs').pluck().get();
     const jobsBefore = jobs();
     fail = true;
     const failed = await closeDay(manager, 'close-fail');
     expect(failed.status).toBe(500);
     expect(eventsOf('ZReportIssued')).toEqual([]);
-    expect(eventsOf('AlertClosed')).toEqual([]);
+    expect(eventsOf('AlertClosed')).toHaveLength(closesBefore);
     expect(hub.deps.db.prepare('SELECT COUNT(*) FROM z_reports').pluck().get()).toBe(0);
     expect(jobs()).toBe(jobsBefore);
     expect(state().business_day!.closed_at).toBeNull();
-    expect(openAlerts()).toHaveLength(7);
+    expect(openAlerts()).toEqual([]);
     fail = false;
     const ok = await closeDay(manager, 'close-fail');
     expect(ok.status, JSON.stringify(ok.error)).toBe(200);
@@ -508,7 +584,8 @@ describe('[05 §6.25 appender] the close closes open requests obsolete and write
     expect(eventsOf('ZReportIssued')).toHaveLength(1);
   });
 
-  it('[05 §6.25 bound] 05 adds ≤ 12 statements to the close (guard 3 + appender 9; ⚠️ 05 v1.0.41 DB-4 / DB-5: + 1), whatever the number of requests, orders or invoices; 01d closeMany excluded', async () => {
+  // ⚠️ 05 v1.0.59 QA7-1 (R7-1): guard ≤ 6 (+ requests_open), appender 8 (no open-request list, no closeMany) — bound ≤ 14
+  it('[05 §6.25 bound] 05 adds ≤ 14 statements to the close (guard ≤ 6 + appender 8), whatever the number of requests, orders or invoices; 01d closeMany excluded', async () => {
     const { cashier } = await start();
     const measureAppender = () => {
       const day = state().business_day!;
@@ -549,14 +626,14 @@ describe('[05 §6.25 appender] the close closes open requests obsolete and write
       }
       throw new Error('no rollback');
     };
-    expect(n()).toBe(9); // ⚠️ 05 v1.0.41 DB-4 / DB-5: + the Z's unverified and card settlement statement
+    expect(n()).toBe(8); // ⚠️ 05 v1.0.59 QA7-1 (R7-1): 9 → 8 (the open-request list is gone)
     openRequests(cashier);
     for (let i = 0; i < 5; i += 1) {
       const { order_id } = takeawayOrder(hub, { prefix: `B${i}` });
       billOrders([order_id]);
     }
-    expect(n()).toBe(9); // ⚠️ 05 v1.0.41 DB-4 / DB-5
-    expect(guardNow().statements + 9).toBeLessThanOrEqual(12); // ⚠️ 05 v1.0.41 DB-4 / DB-5: bound 11 → 12
+    expect(n()).toBe(8); // ⚠️ 05 v1.0.59 QA7-1 (R7-1): the appender never reads the requests
+    expect(guardNow().statements + 8).toBeLessThanOrEqual(14); // ⚠️ 05 v1.0.59 QA7-1 (R7-1): guard ≤ 6 + 8
   });
 });
 
@@ -633,19 +710,24 @@ describe('[05 v1.0.24 R-85, v1.0.23 R-84] same-date Z, no branch config, missing
     expect(z2!.report['brought_forward']).toEqual(z1!.report['carried_forward']);
   });
 
-  it('[05 R-85] no branch config → the close succeeds with no ZReportIssued; a warning with ids only (code, business_date); open requests still closed obsolete', async () => {
+  // ⚠️ 05 v1.0.59 QA7-1 (R7-1): open requests refuse the close with no config too; withdrawn, the close closes none
+  it('[05 R-85] no branch config → the close succeeds with no ZReportIssued; a warning with ids only (code, business_date); open requests still refuse it', async () => {
     const { manager, cashier } = await start();
-    openRequests(cashier);
+    const { ids05, comp } = openRequests(cashier);
     const day = state().business_day!.business_date;
     swapBranchConfig(null);
     hub.clock.advance(5 * 3_600_000); // no config → the built-in 4 h gap (01a), so wait it out
     const m2 = signIn(hub, STAFF.manager);
     seats.push(m2);
     void manager;
+    expect((await closeDay(m2)).error).toMatchObject({ code: 'DAY_CLOSE_BLOCKED', details: { reason: 'requests_open', count: 7 } });
+    const c2 = signIn(hub, STAFF.cashier);
+    seats.push(c2);
+    await withdrawAll(c2, [...ids05, comp]);
     const closed = await closeDay(m2);
     expect(closed.status, JSON.stringify(closed.error)).toBe(200);
     expect(closed.events.map((e) => e.event_type)).not.toContain('ZReportIssued');
-    expect(closed.events.filter((e) => e.event_type === 'AlertClosed'), JSON.stringify(closed.events.map((e) => e.event_type))).toHaveLength(7);
+    expect(closed.events.filter((e) => e.event_type === 'AlertClosed'), JSON.stringify(closed.events.map((e) => e.event_type))).toHaveLength(0);
     expect(closed.events.at(-1)!.event_type).toBe('BusinessDayClosed');
     expect(hub.deps.db.prepare('SELECT COUNT(*) FROM z_reports').pluck().get()).toBe(0);
     const line = hub.logs().split('\n').find((l) => l.includes('z_skipped_no_config'));
@@ -724,7 +806,7 @@ describe('[05 v1.0.37 §3.13, #63g] day close: one unbilled row per bill, with i
     const t5 = appendOrder(hub, { order_type: 'dine_in', seating_id: 'SEAT_G5', lines: [{ order_item_id: 'G5_1', item_id: FX.naan }] }).order_id;
 
     const { d, statements } = listed();
-    expect(statements).toBe(5);
+    expect(statements).toBe(6); // ⚠️ 05 v1.0.59 QA7-1 (R7-1): + the open requests check (5 → 6)
     expect(d.count).toBe(4);
     expect(d.orders.map((o) => [o.order_id, o.order_ids, o.due_minor, o.total_minor])).toEqual([
       [root, [root, add1, add2], 3 * NAAN, 3 * NAAN],

@@ -302,3 +302,14 @@ Appended by task P2 under the lane P marker of `en.ts`; no Urdu frame text for t
 | `pass.handed_waiting` | Handed to {name} · waiting for Served | PassHanded |
 | `pass.screen_back` | {station} screen is back | PassScreenBack |
 | `pass.offline_sub` | Buttons are off; taps are not saved | PassOffline |
+
+## Dine-in QA round 1 (03b v1.0.23, lane-05/dinein-qa1)
+
+New strings for the KDS / Pass; no Urdu frame text for these yet.
+
+| Key | English | Note |
+|---|---|---|
+| `kds.mark.paid` | Paid | MarkTag, a held round fired by Paid (KQ1-3) |
+| `kds.weigh_first` | Weigh first | LineRow, a line waiting for a weight (KQ1-4) |
+| `pass.paid` | PAID | PassCard, an order with a paid round (KQ1-3) |
+| `pass.of_done` | {done} of {all} done | Pass row of a split line (KQ1-1) |

@@ -27,14 +27,14 @@ function fakeTransport(): { transport: BillingTransport; sent: Array<{ type: str
 }
 
 describe('[05 v1.0.41 DB-12, DB-22] return / refund contract layer', () => {
-  it('ReturnFromInvoice and RecordReturnRefund go out as hub commands; a resend after a lost reply keeps its command id, and a refund\'s references stay out of the key', async () => {
+  it('ReturnFromInvoice and RecordReturnRefund go out as hub commands; a resend after a lost reply keeps its command id; ⚠️ 05 v1.0.50 S8: a refund is { return_id } only', async () => {
     const { transport, sent } = fakeTransport();
     let n = 0;
     const api = billingApi(transport, () => `CMD${(n += 1)}`);
     await api.returnFromInvoice({ invoice_id: 'I1', lines: [{ order_item_id: 'L1', units: 1 }], reason_code: 'cold' });
     await api.returnFromInvoice({ invoice_id: 'I1', lines: [{ order_item_id: 'L1', units: 1 }], reason_code: 'cold' });
-    await api.recordReturnRefund({ return_id: 'R1', refs: [{ mode_id: 'card', reference: '48K291' }] });
-    await api.recordReturnRefund({ return_id: 'R1', refs: [{ mode_id: 'card', reference: '48K292' }] });
+    await api.recordReturnRefund({ return_id: 'R1' });
+    await api.recordReturnRefund({ return_id: 'R1' });
     expect(sent.map((s) => [s.type, s.commandId])).toEqual([
       ['ReturnFromInvoice', 'CMD1'],
       ['ReturnFromInvoice', 'CMD1'],

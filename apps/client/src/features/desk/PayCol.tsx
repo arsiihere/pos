@@ -3,13 +3,15 @@ import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
 import { dt, DtText, TText, type DeskKey } from './i18n';
 import { Chip, Ico, Kbd, Money, Num, off, Rs } from './parts';
-import { breakdown, majorOf, minorOf, quickNotes, roundChange } from './format';
+import { breakdown, majorOf, minorOf, quickNotes } from './format';
 import { pct } from './BillCol';
-import { shownId } from './Rail';
 import type { DeskMethod } from './keymap';
 import type { PaymentModeRow } from './data/types';
+import type { BillPrint } from '../billing/contracts';
+import { followDocument } from '../print/follow';
+import type { LiveBus } from '../staff/shell/live';
 
-// 05 v1.0.43 DU-8 – DU-13 (frames DeskBill, DeskPayCash*, DeskPayCard, DeskCardBadCode, DeskCardBusy, DeskPayQR,
+// 05 v1.0.43 DU-8 – DU-13 (frames DeskBill, DeskPayCash*, DeskPayCard, DeskCardBadCode, DeskPayQR,
 // DeskPaid, DeskPrintFailed, DeskNoShift): the pay column (gen/core.py `methods`, `notes`, `pad`, `pay_pick`,
 // `pay_cash`, `pay_card`, `pay_done`; frames_more.py `pay_qr`). Every amount is the hub's (or the PHASE 1 fixture's).
 
@@ -97,6 +99,22 @@ const Err = ({ children }: { children: ReactNode }) => (
   </div>
 );
 
+/**
+ * ⚠️ 05 v1.0.55 QA5-11 (R5-11): nothing moves under the finger — a pay panel's message has its place even when there
+ * is none (a fixed-height slot, two lines at most), so the keypad, the code field and Paid never jump when a banner
+ * ("Pick the card's bank", a refusal) shows or goes. T9: a tap meant for the code field landed on "8" → "8HB100".
+ */
+const ErrSlot = ({ children }: { children: ReactNode | null }) => (
+  <div className="dk-msgslot" data-msgslot="">
+    {children !== null && children !== undefined && children !== false ? (
+      <div className="tk-banner tk-banner--danger dk-x-r14" role="alert">
+        <Ico n="warn" />
+        <span>{children}</span>
+      </div>
+    ) : null}
+  </div>
+);
+
 export function PayShell({ body, foot }: { body: ReactNode; foot: ReactNode }) {
   return (
     <section className="dk-pay">
@@ -106,13 +124,41 @@ export function PayShell({ body, foot }: { body: ReactNode; foot: ReactNode }) {
   );
 }
 
+/**
+ * ⚠️ 05 v1.0.50 S2 (3), (4): one bill, one counter — the pay column of a bill another counter is taking payment for:
+ * no methods, no keypad, Paid off. `text` says who ("Counter 1 (Sana) is taking payment · 0:42") or, on the counter it
+ * was taken from, "Taken over by Ali at 10:21. Don't take money for this bill."; "I'll take it" asks first.
+ */
+export function PayFrozen({ text, taken, onTake, disabled }: { text: ReactNode; taken: boolean; onTake: () => void; disabled?: boolean }) {
+  return (
+    <PayShell
+      body={
+        <div className={`tk-banner ${taken ? 'tk-banner--danger' : 'tk-banner--warn'} dk-hold`} role="status" data-hold={taken ? 'taken' : 'other'}>
+          <Ico n={taken ? 'warn' : 'lock'} />
+          <span className="grow">{text}</span>
+          {/* ⚠️ 05 v1.0.55 QA5-5 (R5-5): readable on the red and the amber banner (was white on white) */}
+          <button type="button" className="tk-btn tk-btn--lg dk-hold__take" {...off(disabled === true)} onClick={() => disabled !== true && onTake()} data-take-over>
+            {t('billing.desk.hold.take')}
+          </button>
+        </div>
+      }
+      // ⚠️ 05 v1.0.55 QA5-31 (R5-31): a frozen counter shows no Paid button at all (not even a disabled one)
+      foot={null}
+    />
+  );
+}
+
 export function PayPick({ totals, disabled, why, whyDanger, whyText, onPick, top, footTop, onMixed }: { totals: MethodTotals; disabled: boolean; why: DeskKey | null; whyDanger?: boolean; whyText?: ReactNode; onPick: (m: DeskMethod) => void; top?: ReactNode; footTop?: ReactNode; onMixed?: () => void }) {
   return (
     <PayShell
       body={
         <>
+          {/* ⚠️ 05 v1.0.58 QA6-20 (R6-20): the question sits in the pay screens' fixed message slot — the method tiles
+              start at the same place before and after a method is picked (they moved 57 px) */}
+          <div className="dk-msgslot dk-msgslot--q">
+            <h2 className="dk-q">{dt('pay.how')}</h2>
+          </div>
           {top}
-          <h2 className="dk-q">{dt('pay.how')}</h2>
           <Methods sel={null} totals={totals} disabled={disabled} onPick={onPick} />
           <div className="tk-hint">
             <Ico n="info" cls="ico ico--sm" />
@@ -228,17 +274,29 @@ export function PayMixed(p: MixedProps) {
   );
 }
 
-const Due = ({ due }: { due: number }) => (
-  <div className="dk-due">
-    <span>
-      {dt('pay.to_pay')}
-      <small>{dt('pay.say')}</small>
-    </span>
-    <Money m={due} />
-  </div>
-);
+/** ⚠️ 05 v1.0.55 QA5-38 (R5-38): during an outage the amount is "Hub offline", never "To pay Rs 0" */
+const Due = ({ due, off }: { due: number; off?: boolean | undefined }) =>
+  off === true ? (
+    <div className="dk-due" data-due-offline="">
+      <span>{dt('shell.offline')}</span>
+      <span className="row dk-x-gap6">
+        <Ico n="wifioff" />
+        {dt('shell.offline')}
+      </span>
+    </div>
+  ) : (
+    <div className="dk-due">
+      <span>
+        {dt('pay.to_pay')}
+        <small>{dt('pay.say')}</small>
+      </span>
+      <Money m={due} />
+    </div>
+  );
 
 export interface CashProps {
+  /** ⚠️ 05 v1.0.55 QA5-38: the hub is offline — the amount reads "Hub offline" */
+  offline?: boolean;
   totals: MethodTotals;
   due: number;
   /** what the customer gave, minor (null: nothing typed) */
@@ -271,8 +329,7 @@ export function PayCash(p: CashProps) {
   const gaveM = p.gave === null ? null : majorOf(p.gave);
   const short = gaveM !== null && gaveM < dueM;
   const change = gaveM !== null && !short ? gaveM - dueM : null;
-  // ⚠️ 05 v1.0.47 QA-29 (F4): round the change only when there is change
-  const rc = gaveM !== null && gaveM > dueM && dueM % 100 !== 0 ? roundChange(dueM, gaveM) : null;
+  // ⚠️ 05 v1.0.50 S4: no round-the-change helper (removed; was QA-29 F4 / R2-6)
   const notes = quickNotes(dueM);
   const noteBtns: ReactNode[] = [
     <button key="exact" type="button" className={p.noteSel === 'exact' ? 'is-sel' : ''} onClick={() => p.onNote('exact')}>
@@ -290,10 +347,10 @@ export function PayCash(p: CashProps) {
     <PayShell
       body={
         <>
-          {p.err !== null && <Err>{p.err}</Err>}
+          <ErrSlot>{p.err}</ErrSlot>
           {p.top}
           <Methods sel="cash" totals={p.totals} compact onPick={p.onMethod} />
-          <Due due={p.due} />
+          <Due due={p.due} off={p.offline} />
           <div className="tk-notes">{noteBtns}</div>
           <div className="tk-tendered">
             <span>
@@ -319,6 +376,8 @@ export function PayCash(p: CashProps) {
               </span>
             )}
           </div>
+          {/* ⚠️ 05 v1.0.61 QA8-NIT: one slot for Short / Change, its height kept (the keypad never jumps) */}
+          <div className="dk-cash-out" data-cash-out>
           {short && (
             <div className="tk-change tk-change--short">
               <span>{dt('pay.short')}</span>
@@ -357,19 +416,9 @@ export function PayCash(p: CashProps) {
                   </button>
                 </div>
               )}
-              {rc !== null && (
-                <div className="dk-tip">
-                  <Ico n="cash" />
-                  <span>
-                    <DtText k="pay.round_change" v={{ n: <Rs m={minorOf(rc.ask)} />, m: <Rs m={minorOf(rc.back)} /> }} />
-                  </span>
-                  <button type="button" className="tk-btn" onClick={() => p.onGave(minorOf(rc.gave))}>
-                    <DtText k="pay.round_use" v={{ n: <Rs m={minorOf(rc.gave)} /> }} />
-                  </button>
-                </div>
-              )}
             </>
           )}
+          </div>
           {p.showPad && <Pad onKey={p.onPad} />}
         </>
       }
@@ -389,11 +438,10 @@ export function PayCash(p: CashProps) {
 }
 
 export interface CardProps {
+  /** ⚠️ 05 v1.0.55 QA5-38: the hub is offline — the amount reads "Hub offline" */
+  offline?: boolean;
   totals: MethodTotals;
   due: number;
-  /** another bill holds the one card machine: "Card machine is with T9 · 1:20" */
-  busy: { identifier: string; timer: string } | null;
-  laneTimer: string;
   code: string;
   codeBad: boolean;
   err: ReactNode | null;
@@ -401,87 +449,50 @@ export interface CardProps {
   onMethod: (m: DeskMethod) => void;
   onPad: (k: string) => void;
   onDeclined: () => void;
-  onWait: () => void;
   onPaid: () => void;
   /** lane U2 (SplitPay): the people above, "n people left" above Paid, "Paid · Person n"; the split panel drops the
-   *  To pay row, the lane's line and the code hint as the frame does */
+   *  To pay row and the code hint as the frame does */
   top?: ReactNode;
   footTop?: ReactNode;
   paidLabel?: ReactNode;
   split?: boolean;
-  /** ⚠️ 05 v1.0.47 QA-20 (F1): the branch's card machines when there is more than one (the picker, on screen before
-   *  Paid; Paid waits for a pick); null = one machine (sent without asking) */
-  machines?: { list: Array<{ machine_id: string; name: string }>; sel: string | null; onPick: (machine_id: string) => void } | null;
+  /** ⚠️ 05 v1.0.50 S1: the branch's card methods when there is more than one ("Card · HBL", "Card · Meezan") — picked
+   *  like a wallet; null = one card method */
+  cards?: { list: PaymentModeRow[]; sel: string | null; onPick: (mode_id: string) => void } | null;
+  /** ⚠️ 05 v1.0.50 S1: the method's name when its reference rule is its own (not the 6-character default) */
+  ownRule?: string | null;
   /** ⚠️ 05 v1.0.48 QB-1: Paid can't go on (the reason is `err`) */
   locked?: boolean;
 }
 
-/** ⚠️ 05 v1.0.47 QA-20 (F1): which card machine the card is on */
-function MachinePick({ m }: { m: NonNullable<CardProps['machines']> }) {
-  return (
-    <div className="dk-machines" data-machines>
-      <label>{t('billing.pay.card_machine_pick')}</label>
-      <div className={`dk-reasons${m.list.length === 2 ? ' dk-reasons--2' : ''}`}>
-        {m.list.map((x) => (
-          <button key={x.machine_id} type="button" className={x.machine_id === m.sel ? 'is-sel' : ''} aria-pressed={x.machine_id === m.sel} onClick={() => m.onPick(x.machine_id)}>
-            {x.name}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
+/**
+ * ⚠️ 05 v1.0.50 S1 (owner 2026-11-30 DESK simplify): card machines are not a product concept — Card → code → Paid. No
+ * machine picker, no "card on the machine" lane or busy state (frames DeskPayCard's machine lines and DeskCardBusy no
+ * longer match). With several card methods each is its own button, picked like a wallet.
+ */
 export function PayCard(p: CardProps) {
-  if (p.busy !== null) {
-    const busyText = <DtText k="card.busy" v={{ n: <Num>{shownId(p.busy.identifier)}</Num>, t: <Num>{p.busy.timer}</Num> }} />;
-    return (
-      <PayShell
-        body={
-          <>
-            <Methods sel="card" totals={p.totals} compact onPick={p.onMethod} />
-            <Due due={p.due} />
-            <div className="dk-lane">
-              <div className="dk-lane__h">
-                <Ico n="card" />
-                <span>{busyText}</span>
-              </div>
-              <p>{dt('card.busy_p')}</p>
-              <div className="row">
-                <button type="button" className="tk-btn tk-btn--lg grow" onClick={() => p.onMethod('cash')}>
-                  <Ico n="cash" />
-                  {dt('pay.cash')} {p.totals.cash.due === null ? null : <Money m={p.totals.cash.due} />}
-                </button>
-                <button type="button" className="tk-btn tk-btn--lg grow" onClick={p.onWait}>
-                  <Ico n="clock" />
-                  {dt('card.wait_q')}
-                </button>
-              </div>
-            </div>
-          </>
-        }
-        foot={<PaidBtn label={busyText} icon="card" disabled onClick={() => undefined} kbd={false} />}
-      />
-    );
-  }
   const n = p.code.length;
   return (
     <PayShell
       body={
         <>
-          {p.err !== null && <Err>{p.err}</Err>}
+          <ErrSlot>{p.err}</ErrSlot>
           {p.top}
           <Methods sel="card" totals={p.totals} compact onPick={p.onMethod} />
-          {p.split !== true && <Due due={p.due} />}
-          <div className="dk-lane dk-lane--on">
-            <div className="dk-lane__h">
-              <Ico n="card" />
-              {p.split === true ? <span>{dt('card.on')}</span> : dt('card.on')}
-              <span className="num">{p.laneTimer}</span>
+          {p.split !== true && <Due due={p.due} off={p.offline} />}
+          {p.cards != null && (
+            <div className="dk-fld" data-card-methods="">
+              <label>{t('billing.card_method.pick')}</label>
+              <div className={`dk-reasons${p.cards.list.length === 2 ? ' dk-reasons--2' : ' dk-reasons--3'}`}>
+                {p.cards.list.map((m) => (
+                  <button key={m.mode_id} type="button" className={`dk-x-gap8${m.mode_id === p.cards!.sel ? ' is-sel' : ''}`} aria-pressed={m.mode_id === p.cards!.sel} data-card-method={m.mode_id} onClick={() => p.cards!.onPick(m.mode_id)}>
+                    <Ico n="card" cls="ico ico--sm" />
+                    {methodName(m)}
+                  </button>
+                ))}
+              </div>
             </div>
-            {p.split !== true && <p>{dt('card.on_p')}</p>}
-          </div>
-          {p.machines != null && <MachinePick m={p.machines} />}
+          )}
           <div className="dk-fld">
             <label>{dt('card.code')}</label>
             <div className={p.codeBad ? 'dk-ref dk-ref--err' : 'dk-ref'}>
@@ -495,7 +506,13 @@ export function PayCard(p: CardProps) {
             </div>
             {(p.split !== true || p.codeBad) && (
               <small className="muted dk-x-hint15">
-                {p.codeBad ? dt('card.code_bad').replace('5', String(n)) : dt('card.code_hint')}
+                {p.ownRule != null
+                  ? p.codeBad
+                    ? fill(t('billing.card_method.code_bad'), { name: p.ownRule })
+                    : null
+                  : p.codeBad
+                    ? dt('card.code_bad').replace('5', String(n))
+                    : dt('card.code_hint')}
               </small>
             )}
           </div>
@@ -511,7 +528,7 @@ export function PayCard(p: CardProps) {
               {dt('card.failed')}
             </button>
           )}
-          <PaidBtn label={p.paidLabel ?? dt('pay.paid')} disabled={p.locked === true || p.codeBad || n === 0 || p.sending || (p.machines != null && p.machines.sel === null)} onClick={p.onPaid} />
+          <PaidBtn label={p.paidLabel ?? dt('pay.paid')} disabled={p.locked === true || p.codeBad || n === 0 || p.sending} onClick={p.onPaid} />
         </>
       }
     />
@@ -519,6 +536,8 @@ export function PayCard(p: CardProps) {
 }
 
 export interface QrProps {
+  /** ⚠️ 05 v1.0.55 QA5-38: the hub is offline — the amount reads "Hub offline" */
+  offline?: boolean;
   totals: MethodTotals;
   due: number;
   wallets: PaymentModeRow[];
@@ -538,6 +557,24 @@ const WALLET_KEY: Record<string, DeskKey> = { easypaisa: 'qr.w.easypaisa', jazzc
 /** a static-QR mode's app by name (the hand-off's names for the known wallets, else the owner's mode name) */
 export const walletName = (m: Pick<PaymentModeRow, 'wallet' | 'name'>) => (m.wallet !== null && WALLET_KEY[m.wallet] ? dt(WALLET_KEY[m.wallet]!) : m.name);
 
+/**
+ * ⚠️ 05 v1.0.52 QA4-6 (R4-6, R4-14, S1): the FULL name of a payment method, the same everywhere (Paid list, done screen,
+ * receipt panel, payments on a bill, the return dialog): "Cash"; a card method by its bank — "Card · HBL" (a mode named
+ * "Card · Meezan" or just "Card" as it is); a wallet by its app. `kind` from the modes the desk read when known, else
+ * from the built-in ids (`cash`, `card`).
+ */
+export function methodName(m: { mode_id: string; name: string; kind?: string | null; wallet?: string | null }): string {
+  const kind = m.kind ?? (m.mode_id === 'cash' ? 'cash' : m.mode_id === 'card' ? 'card' : null);
+  if (kind === 'cash') return dt('pay.cash');
+  if (kind === 'card') {
+    const card = dt('pay.card');
+    // the "Card" word in the reader's language; the bank as the owner named it ("Card · Meezan" / "HBL" → "Card · HBL")
+    const bank = m.name.replace(/^card\b\s*(·\s*)?/i, '').trim();
+    return bank === '' || bank === card ? card : `${card} · ${bank}`;
+  }
+  return walletName({ wallet: (m.wallet ?? null) as PaymentModeRow['wallet'], name: m.name });
+}
+
 export function PayQr(p: QrProps) {
   const w = p.wallets.find((x) => x.mode_id === p.wallet) ?? null;
   const wName = w === null ? '' : w.wallet !== null && WALLET_KEY[w.wallet] ? dt(WALLET_KEY[w.wallet]!) : w.name;
@@ -545,9 +582,9 @@ export function PayQr(p: QrProps) {
     <PayShell
       body={
         <>
-          {p.err !== null && <Err>{p.err}</Err>}
+          <ErrSlot>{p.err}</ErrSlot>
           <Methods sel="qr" totals={p.totals} compact onPick={p.onMethod} />
-          <Due due={p.due} />
+          <Due due={p.due} off={p.offline} />
           <div className="dk-fld">
             <label>{dt('qr.wallet')}</label>
             <div className="dk-reasons dk-reasons--3">
@@ -597,12 +634,53 @@ export function PayQr(p: QrProps) {
 }
 
 /** DU-32 (A-12): the receipt as the hub says — printing, no bill printer on the route, or a failed job with its reason */
-export type ReceiptState = { state: 'ok'; printer?: string | null } | { state: 'none' } | { state: 'failed'; error: string | null; printer: string | null };
+export type ReceiptState = { state: 'ok'; printer?: string | null } | { state: 'printed'; printer: string | null } | { state: 'none' } | { state: 'failed'; error: string | null; printer: string | null };
+
+/**
+ * ⚠️ 05 v1.0.62 QA9-1 (R9-1; 03c v1.0.21 PQ9-1): THE receipt line's state, from the bill's `prints[]` (the hub's one
+ * not-printed rule: 'failed' = the job's send failed, or its printer's did, or it has an open printer problem) — the
+ * done screen and the Paid view read it. null: no receipt job known yet. Never "printed" without the hub's ack.
+ */
+export function receiptStateOf(prints: readonly BillPrint[]): ReceiptState | null {
+  const job = prints.filter((x) => x.doc_kind === 'receipt').at(-1);
+  if (job === undefined) return null;
+  if (job.state === 'printed') return { state: 'printed', printer: job.printer_name };
+  if (job.state === 'failed') return { state: 'failed', error: job.last_error, printer: job.printer_name };
+  return { state: 'ok', printer: job.printer_name };
+}
+
+/**
+ * ⚠️ 05 v1.0.70 QA12-2 (R11-2 / R10-2): THE follow of a receipt already queued (`followDocument`, the one print-state
+ * rule) — the desk's done screen and Paid panel and the takeaway pay panel: "Receipt printing" until the printer's ack
+ * ("Printed on X") or a failed send ("Not printed · X"); a Not printed receipt goes on being followed until it prints.
+ * `read` = the bill view's `prints[]` through `receiptStateOf`. Returns the stop function.
+ */
+export function followReceipt(live: Pick<LiveBus, 'subscribe'> | null | undefined, job_id: string | null, read: () => Promise<ReceiptState | null>, on: (s: ReceiptState) => void): () => void {
+  return followDocument<ReceiptState>({
+    live: live ?? null,
+    job_id,
+    read,
+    fromFrame: (state, printer) => (state === 'printed' ? { state: 'printed', printer } : { state: 'failed', error: null, printer }),
+    rank: (s) => (s.state === 'printed' || s.state === 'none' ? 2 : s.state === 'failed' ? 1 : 0),
+    on,
+  });
+}
+
+/** ⚠️ 05 v1.0.62 QA9-1: the receipt line's text — "Receipt printing on X" · "Printed on X" · "Not printed · X" */
+export function receiptText(r: ReceiptState): string {
+  if (r.state === 'none') return t('billing.no_printer');
+  if (r.state === 'printed') return fill(t('billing.print.printed'), { printer: r.printer ?? '' });
+  if (r.state === 'failed') return r.error === 'paper_out' ? dt('done.receipt_failed') : fill(t('stage.not_printed'), { printer: r.printer ?? '' });
+  return r.printer ? fill(t('billing.desk.receipt_on'), { printer: r.printer }) : t('billing.desk.receipt_printing');
+}
 
 export interface DoneProps {
-  method: DeskMethod;
+  method: DeskMethod | null;
   /** ⚠️ 05 v1.0.47 QA-29 (F29): the wallet's app ("Easypaisa") when paid by QR / wallet */
   wallet?: string | null;
+  /** ⚠️ 05 v1.0.62 QA9-10 (R9-10): every method the closed bill took money by, in order (paidParts) — two or more
+   *  are all named ("Cash Rs 1,474 · Card · HBL Rs 1,334"), never only the last part's */
+  parts?: readonly PaidPart[];
   paid: number;
   gave: number | null;
   change: number;
@@ -612,16 +690,70 @@ export interface DoneProps {
   fiscalNotNeeded?: boolean;
   code: string | null;
   printed: ReceiptState;
+  /** ⚠️ 05 v1.0.61 QA8-9 (R8-9): the kitchen printers this bill's tickets wait on (the bill view's `not_printed`) */
+  kitchenNotPrinted?: readonly string[];
   next: string | null;
   waitChange: boolean;
-  nextIn: number;
+  /** ⚠️ 05 v1.0.52 QA4-16: null = Esc kept this screen (no countdown) */
+  nextIn: number | null;
   onPrintTo: () => void;
   onReprint: () => void;
   onNext: () => void;
 }
 
+export type PaidPart = { name: string; amount: number };
+
+/** ⚠️ 05 v1.0.62 QA9-10 (R9-10): THE place a bill's methods are named on the done screen — its money in, per method, in
+ *  the order taken (net of nothing: the in-payments the bill's parts took). */
+export function paidParts(
+  splits: readonly { payments: readonly { mode_id: string; direction: string; amount_minor: number }[] }[],
+  modes: readonly { mode_id: string; name: string; kind?: string | null; wallet?: string | null }[],
+): PaidPart[] {
+  const out = new Map<string, PaidPart>();
+  for (const pay of splits.flatMap((x) => x.payments)) {
+    if (pay.direction !== 'in') continue;
+    const mode = modes.find((x) => x.mode_id === pay.mode_id);
+    const name = mode === undefined ? pay.mode_id : methodName(mode);
+    const was = out.get(name);
+    out.set(name, { name, amount: (was?.amount ?? 0) + pay.amount_minor });
+  }
+  return [...out.values()];
+}
+
+export function PaySettled({ disabled, onClose }: { disabled: boolean; onClose: () => void }) {
+  return (
+    <PayShell
+      body={
+        <>
+          <div className="dk-msgslot dk-msgslot--q">
+            <h2 className="dk-q">{t('billing.desk.settled_q')}</h2>
+          </div>
+          <div className="tk-hint" data-settled>
+            <Ico n="info" cls="ico ico--sm" />
+            {t('billing.desk.settled_hint')}
+          </div>
+        </>
+      }
+      foot={<PaidBtn label={t('billing.desk.close_paid')} disabled={disabled} onClick={onClose} />}
+    />
+  );
+}
+
 export function PayDone(p: DoneProps) {
-  const m = p.method === 'cash' ? dt('pay.cash') : p.method === 'card' ? dt('pay.card') : (p.wallet ?? dt('pay.qr'));
+  const parts = p.parts ?? [];
+  // ⚠️ 05 v1.0.52 QA4-6: `wallet` carries the method's full name for a card too ("Card · HBL")
+  // ⚠️ 05 v1.0.62 QA9-6 (R9-6): no method (a re-close of a bill already paid) → "Already paid"; QA9-10: a mixed bill
+  // names every method
+  const m =
+    p.method === null
+      ? t('billing.already_paid')
+      : parts.length > 1
+        ? parts.map((x) => x.name).join(' + ')
+        : p.method === 'cash'
+          ? dt('pay.cash')
+          : p.method === 'card'
+            ? (p.wallet ?? dt('pay.card'))
+            : (p.wallet ?? dt('pay.qr'));
   return (
     <section className="dk-pay">
       <div className="dk-done">
@@ -652,13 +784,22 @@ export function PayDone(p: DoneProps) {
           <dt>{dt('done.fiscal')}</dt>
           <dd>{p.fiscalNumber !== null ? <span className="mono" dir="ltr">{p.fiscalNumber}</span> : p.fiscalNotNeeded === true ? t('desk.fiscal.not_needed') : dt('done.fiscal_wait')}</dd>
           <dt>{dt('done.method')}</dt>
-          <dd>
-            {p.method === 'cash' ? (
+          <dd data-paid-by>
+            {p.method === null ? (
+              t('billing.already_paid')
+            ) : parts.length > 1 ? (
+              parts.map((x, i) => (
+                <span key={x.name}>
+                  {i > 0 && ' · '}
+                  {x.name} <Rs m={x.amount} />
+                </span>
+              ))
+            ) : p.method === 'cash' ? (
               <>
                 {dt('pay.cash')} · {dt('pay.gave')} <Rs m={p.gave ?? p.paid} />
               </>
             ) : p.method === 'card' ? (
-              <DtText k="card.check_ref" v={{ n: <Num>{p.code ?? ''}</Num> }} />
+              <TText k="billing.desk.method_code" v={{ method: m, code: <Num>{p.code ?? ''}</Num> }} />
             ) : (
               <>
                 {p.wallet ?? dt('pay.qr')} · <Num>{p.code ?? ''}</Num>
@@ -669,15 +810,16 @@ export function PayDone(p: DoneProps) {
             <Ico n="print" cls="ico ico--sm" />
           </dt>
           <dd>
-            {p.printed.state === 'ok' ? (
+            {p.printed.state === 'ok' || p.printed.state === 'printed' ? (
               <Chip tone="ok" icon="print">
                 {/* ⚠️ 05 v1.0.48 QB-11 (R2-22): this counter's printer, from the close's receipt.printer_name */}
-                {p.printed.printer ? fill(t('billing.desk.receipt_on'), { printer: p.printed.printer }) : t('billing.desk.receipt_printing')}
+                {receiptText(p.printed)}
               </Chip>
             ) : (
               <>
                 <Chip tone="danger" icon="warn">
-                  {p.printed.state === 'none' ? t('billing.no_printer') : p.printed.error === 'paper_out' ? dt('done.receipt_failed') : fill(t('billing.print.failed_plain'), { printer: p.printed.printer ?? '' })}
+                  {/* ⚠️ 05 v1.0.62 QA9-1 (R9-1): "Not printed · Counter printer" (03c PQ9-1) */}
+                  {receiptText(p.printed)}
                 </Chip>
                 <button type="button" className="tk-btn dk-x-h48" onClick={p.onPrintTo}>
                   {dt('done.print_to')}
@@ -686,10 +828,18 @@ export function PayDone(p: DoneProps) {
             )}
           </dd>
         </dl>
+        {/* ⚠️ 05 v1.0.61 QA8-9 (R8-9): the counter is told a kitchen ticket did not print; it prints when the printer is back */}
+        {(p.kitchenNotPrinted ?? []).map((printer) => (
+          <div key={printer} className="dk-done__kitchen" data-not-printed>
+            <Chip tone="warn" icon="warn">
+              {fill(t('billing.desk.kitchen_not_printed'), { printer })}
+            </Chip>
+          </div>
+        ))}
         <span className="grow" />
         <div className="dk-next">
           <Ico n="info" />
-          <span className="grow">{p.change > 0 && p.waitChange ? dt('done.next_change') : <DtText k="done.next_sub" v={{ n: <Num>{p.nextIn}</Num> }} />}</span>
+          <span className="grow">{p.change > 0 && p.waitChange ? dt('done.next_change') : p.nextIn === null ? t('billing.desk.done_stay') : <DtText k="done.next_sub" v={{ n: <Num>{p.nextIn}</Num> }} />}</span>
           <button type="button" className="tk-btn" onClick={p.onReprint}>
             <Ico n="print" />
             {dt('done.reprint')}

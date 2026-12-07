@@ -129,6 +129,13 @@ export function createFlowsFixture(o: FlowsFixtureOptions = {}): FlowsFixtureDes
   const reqs = new Map<string, Req>();
   const approved = new Set<string>(); // bill ids whose discount was just approved (D-2 "Approved")
   const paidAt = new Map<string, number>(); // bill_id → closed_at
+  // ⚠️ 05 v1.0.50 QD-11 (R3-12): bill_id → its live sale invoice's total, as the hub's bills-today `total_minor` (set at
+  // each close: a close after a reopen issues the new, smaller invoice; a return alone credits it, the invoice stays)
+  const invTotal = new Map<string, number>();
+  const closedNow = (b: FBill, at: number) => {
+    paidAt.set(b.bill_id, at);
+    invTotal.set(b.bill_id, paidOf(b));
+  };
   const paymentAt = new Map<string, number>(); // payment_id → recorded_at (UI gap U-7)
   const reprints = new Map<string, number>(); // bill_id → reprints done (DB-16: the receipt's print jobs beyond the first; ⚠️ 05 v1.0.48 QB-17: 0 for a bill never reprinted, as the hub)
   const reopenCount = new Map<string, number>();
@@ -174,10 +181,9 @@ export function createFlowsFixture(o: FlowsFixtureOptions = {}): FlowsFixtureDes
       };
       const total = I.totalsAt(b, mode === 'cash' ? 1600 : 500, mode === 'cash' ? 'cash' : 'digital').total_minor;
       const p = I.payment(b, mode, total, null, by, now() - ago * MIN);
-      p.undo_until = null;
       b.payments.push(p);
       paymentAt.set(p.payment_id, now() - ago * MIN);
-      paidAt.set(b.bill_id, now() - ago * MIN);
+      closedNow(b, now() - ago * MIN);
       I.bills.set(key, b);
     }
     const t7 = [...I.bills.values()].find((b) => b.seed.id === 'T7' && !b.closed);
@@ -186,12 +192,11 @@ export function createFlowsFixture(o: FlowsFixtureOptions = {}): FlowsFixtureDes
       // T7 paid in cash at 2:04 PM: Rs 6,624, customer gave Rs 10,000 (DeskPaid)
       const total = I.totalsAt(t7, 1600, 'cash').total_minor;
       const p = I.payment(t7, 'cash', total, 1_000_000, 'Sana', now());
-      p.undo_until = null;
       t7.payments.push(p);
       paymentAt.set(p.payment_id, now());
       t7.closed = true;
       t7.invoice = I.nextInvoiceRef();
-      paidAt.set(t7.bill_id, now());
+      closedNow(t7, now());
       if (flows === 'reopened') {
         t7.closed = false;
         reopenCount.set(t7.bill_id, 1);
@@ -207,7 +212,6 @@ export function createFlowsFixture(o: FlowsFixtureOptions = {}): FlowsFixtureDes
         r.refunded = true;
         const out = I.payment(t7, 'cash', r.credit_minor, null, 'Sana', now() + 3 * MIN);
         out.direction = 'out';
-        out.undo_until = null;
         t7.payments.push(out);
         paymentAt.set(out.payment_id, now() + 3 * MIN);
         t7.closed = false;
@@ -216,8 +220,9 @@ export function createFlowsFixture(o: FlowsFixtureOptions = {}): FlowsFixtureDes
       }
     }
     if (flows === 'mixed') {
-      // part card (a wrong 5-character code) at 2:05, part own cash at 2:06 — the cash still undoes (DG-5)
-      const card = I.payment(t7, 'card', 300_000, null, 'Sana', now() - 98_000);
+      // part card (a wrong 5-character code) at 2:05 taken by Ali, part own cash at 2:06 (⚠️ 05 v1.0.50 S3: Sana's own
+      // part payment goes with one tap; Ali's card — the wrong code — asks a manager to fix)
+      const card = I.payment(t7, 'card', 300_000, null, 'Ali', now() - 98_000);
       card.reference = '48K29';
       const cash = I.payment(t7, 'cash', 100_000, 100_000, 'Sana', now() - 38_000);
       t7.payments.push(card, cash);
@@ -246,7 +251,7 @@ export function createFlowsFixture(o: FlowsFixtureOptions = {}): FlowsFixtureDes
     const credit = before - I.totalsAt(b, rate, cls).total_minor;
     returns.set(b.bill_id, [
       ...(returns.get(b.bill_id) ?? []),
-      { return_id: `ret-${++returnNo}`, credit_invoice_ref: `AC1-C0000${creditNo++}`, credit_minor: credit, refunds: [{ mode_id: mode, amount_minor: credit }], refunded: false, at: by.at, lines: ids, reason_code: reason, approved: by },
+      { return_id: `ret-${++returnNo}`, credit_invoice_id: `inv-credit-${creditNo}`, credit_invoice_ref: `AC1-C0000${creditNo++}`, credit_minor: credit, refunds: [{ mode_id: mode, amount_minor: credit }], refunded: false, at: by.at, lines: ids, reason_code: reason, approved: by },
     ]);
   };
   const reseed = () => {
@@ -407,7 +412,7 @@ export function createFlowsFixture(o: FlowsFixtureOptions = {}): FlowsFixtureDes
             phone_last4: b.seed.phone ?? null,
             opened_at: b.opened_at,
             closed_at: paidAt.get(b.bill_id) ?? now(),
-            total_minor: paidOf(b) + (returns.get(b.bill_id) ?? []).filter((x) => x.refunded).reduce((a, x) => a + x.credit_minor, 0),
+            total_minor: invTotal.get(b.bill_id) ?? paidOf(b),
             paid_minor: paidOf(b),
             methods: b.payments.filter((p) => p.direction === 'in').map((p) => ({ mode_id: p.mode_id, name: p.mode_name, amount_minor: p.amount_minor })),
             invoices: [{ invoice_id: b.invoice!.invoice_id, invoice_ref: b.invoice!.invoice_ref, fiscal_number: 'PRA-7F3K-2291', split_no: 1 }],
@@ -446,7 +451,6 @@ export function createFlowsFixture(o: FlowsFixtureOptions = {}): FlowsFixtureDes
         if (p.expected_due_minor !== due) return fail(409, 'BILL_DUE_CHANGED', { due_minor: due });
         const pay = I.payment(b, p.mode_id, p.amount_minor, null, ME.name, now());
         pay.direction = 'out';
-        pay.undo_until = null;
         b.payments.push(pay);
         paymentAt.set(pay.payment_id, now());
         const after = view(b);
@@ -478,7 +482,7 @@ export function createFlowsFixture(o: FlowsFixtureOptions = {}): FlowsFixtureDes
       const parts = splits.get(b.bill_id);
       if (parts === undefined) {
         const r = await base.closeSplit(p);
-        if (r.ok) paidAt.set(b.bill_id, now());
+        if (r.ok) closedNow(b, now());
         return r;
       }
       const s = parts.find((x) => x.split_no === p.split_no);
@@ -493,17 +497,20 @@ export function createFlowsFixture(o: FlowsFixtureOptions = {}): FlowsFixtureDes
         b.closed = true;
         b.invoice = s.invoice;
         b.payments = parts.flatMap((x) => x.payments);
-        paidAt.set(b.bill_id, now());
+        closedNow(b, now());
       }
       return ok({ invoice_id: s.invoice.invoice_id, invoice_ref: s.invoice.invoice_ref, total_minor: sv.totals.as_paid.total_minor, change_minor: s.payments.reduce((a, x) => a + x.change_minor, 0), bill_state: all ? 'closed' : 'partly_paid', receipt: { job_id: 'job-split', printer_name: 'Counter printer' }, fiscal_state: 'pending' });
     },
     async removePayment(p) {
+      // ⚠️ 05 v1.0.52 QA4-3 (R4-3): as the hub's Zod — reason "other" needs a note (400 VALIDATION_FAILED)
+      if (p.reason_code === 'other' && p.note === undefined) return fail(400, 'VALIDATION_FAILED', { field: 'note' });
       for (const b of I.bills.values()) {
         const list = splits.get(b.bill_id)?.flatMap((s) => s.payments) ?? b.payments;
         const pay = list.find((x) => x.payment_id === p.payment_id);
         if (pay === undefined) continue;
-        // DG-5: own cash within 2 minutes on a never-closed bill undoes at once; anything else asks a manager
-        if (pay.undo_until !== null && now() <= pay.undo_until && (reopenCount.get(b.bill_id) ?? 0) === 0) {
+        // ⚠️ 05 v1.0.50 S3 (was DG-5's 2-minute cash undo): the holder's own `in` on an open bill never closed is removed
+        // at once; anything else asks a manager
+        if (pay.taken_by_staff_id === ME.staff_id && pay.direction === 'in' && !b.closed && (reopenCount.get(b.bill_id) ?? 0) === 0) {
           b.payments = b.payments.filter((x) => x.payment_id !== p.payment_id);
           return ok({ payment_id: p.payment_id });
         }
@@ -537,6 +544,11 @@ export function createFlowsFixture(o: FlowsFixtureOptions = {}): FlowsFixtureDes
       return ok({ bill_id: b.bill_id, pending: { alert_id } });
     },
     async printBillDocument(p) {
+      // §6.22: `ref_id` is the invoice's id in the asked series (an invoice ref, or a sale id for a credit note → 404)
+      if (p.doc === 'credit_note' && ![...returns.values()].flat().some((r) => r.credit_invoice_id === p.ref_id)) {
+        void base.printBillDocument(p);
+        return fail(404, 'INVOICE_NOT_FOUND', { invoice_id: p.ref_id });
+      }
       const b = [...I.bills.values()].find((x) => x.invoice?.invoice_id === p.ref_id);
       if (b && p.doc === 'receipt') reprints.set(b.bill_id, (reprints.get(b.bill_id) ?? 0) + 1);
       return base.printBillDocument(p);
@@ -573,6 +585,7 @@ export function createFlowsFixture(o: FlowsFixtureOptions = {}): FlowsFixtureDes
         if (asked !== whole) return fail(400, 'VALIDATION_FAILED', { field: 'share_minor', total_minor: whole });
         splits.set(b.bill_id, p.splits.map((s) => ({ split_no: s.split_no, cash: { ...cash, total_minor: s.share_minor }, digital: amountTotals(digital, s.share_minor, whole), plan: { share_minor: s.share_minor }, payments: [], closed: false, invoice: null })));
       }
+      I.made(b);
       return ok({ bill_id: b.bill_id, splits: view(b).splits as BillViewSplit[] });
     },
     async withdrawRequest(alert_id) {
@@ -641,25 +654,20 @@ export function createFlowsFixture(o: FlowsFixtureOptions = {}): FlowsFixtureDes
         after.lines[i]![2] = base - Math.round((base * l.units) / units);
       }
       const credit = I.totalsAt(b, rate, cls).total_minor - I.totalsAt(after, rate, cls).total_minor;
-      return ok({ credit_minor: credit, refunds: [{ mode_id: mode, amount_minor: credit }] });
+      return ok({ credit_minor: credit }); // ⚠️ 05 v1.0.50 S8: the one figure; cash back
     },
     async recordReturnRefund(p) {
       for (const b of I.bills.values()) {
         const r = (returns.get(b.bill_id) ?? []).find((x) => x.return_id === p.return_id);
         if (r === undefined) continue;
         if (r.refunded) return fail(409, 'RETURN_REFUNDED');
-        // ⚠️ 05 v1.0.48 QB-2: a non-cash refund needs its reference
-        const noRef = r.refunds.find((x) => x.mode_id !== 'cash' && (p.references?.[x.mode_id] ?? p.refs?.find((y) => y.mode_id === x.mode_id)?.reference ?? '').trim() === '');
-        if (noRef !== undefined) return fail(422, 'PAYMENT_REFERENCE_REQUIRED', { mode_id: noRef.mode_id });
+        // ⚠️ 05 v1.0.50 S8: one cash payment out of the credit (no references)
         r.refunded = true;
-        for (const x of r.refunds) {
-          const pay = I.payment(b, x.mode_id, x.amount_minor, null, ME.name, now());
-          pay.direction = 'out';
-          pay.undo_until = null;
-          b.payments.push(pay);
-          paymentAt.set(pay.payment_id, now());
-        }
-        return ok({ return_id: r.return_id, refunds: r.refunds });
+        const pay = I.payment(b, 'cash', r.credit_minor, null, ME.name, now());
+        pay.direction = 'out';
+        b.payments.push(pay);
+        paymentAt.set(pay.payment_id, now());
+        return ok({ return_id: r.return_id, refunds: [{ mode_id: 'cash', amount_minor: r.credit_minor }] });
       }
       return fail(404, 'RETURN_NOT_FOUND');
     },
@@ -676,6 +684,8 @@ export function createFlowsFixture(o: FlowsFixtureOptions = {}): FlowsFixtureDes
         // ⚠️ 05 v1.0.48 QB-7 (R2-8): sent to the answerers other than the recipient (QA1 DN-8)
         return ok({ entry_id, pending: { alert_id, sent_to: ANSWERERS.filter((x) => x.staff_id !== p.advance_staff_id).map((x) => x.name) } });
       }
+      // ⚠️ 05 v1.0.52 QA4-2 (R4-2): the hub refuses a drop above the drawer's expected cash
+      if (p.kind === 'drop' && I.scenario() === 'drawer_20550' && p.amount_minor > 2_055_000) return fail(409, 'DROP_OVER_DRAWER', { expected_cash_minor: 2_055_000, amount_minor: p.amount_minor });
       // DB-9: a drop always asks; out / in over `petty_cash_limit_minor` ask (R2-7)
       if (p.kind === 'drop' || p.amount_minor > 500_000) return ok({ entry_id, pending: { alert_id: raise('petty_cash', () => undefined) } });
       return ok({ entry_id });

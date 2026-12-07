@@ -550,7 +550,7 @@ describe('02a RequestTableHandover (§6.7) and kind table_handover (§6.15)', ()
     const ok = await handover(mgr, { table_id: 'T1', seating_id: 'SEAT1', to_staff_id: SARA });
     expect(ok.status).toBe(200);
     expect(alertRow(ok.data!.result.alert_id)).toMatchObject({ requester_staff_id: MGR });
-    expect(JSON.parse(alertRow(ok.data!.result.alert_id).values_json as string)).toEqual({ table_id: 'T1', seating_id: 'SEAT1', from_staff_id: ALI });
+    expect(JSON.parse(alertRow(ok.data!.result.alert_id).values_json as string)).toEqual({ table_id: 'T1', seating_id: 'SEAT1', from_staff_id: ALI, table_label: 'Table 1' }); // ⚠️ 02a v1.1.13 TQ1-4
     expect(JSON.parse(alertRow(ok.data!.result.alert_id).display_json as string)).toMatchObject({ requester_name: 'Manager' });
   });
 

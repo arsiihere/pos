@@ -5,7 +5,7 @@
 // else here (the credit part of one return, the remaining live part a reopen credits) is a difference of two results
 // of that one function, so the parts telescope: Σ credits + what is left = the original total.
 // Lane note (DB-2, per-mode rate / pro rata): the rate and class are read in `profilesOf` / `classOf` only.
-import { apportionMinor, computeSplit, spreadLineTaxes, type ComputeSplitLine, type ComputeTaxProfile } from './compute.js';
+import { computeSplit, moneyStep, spreadLineTaxes, type ComputeSplitLine, type ComputeTaxProfile } from './compute.js';
 import type { PAYMENT_CLASSES, ROUNDING_APPLIES_TO, ROUNDING_METHODS } from './types.js';
 
 type PaymentClass = (typeof PAYMENT_CLASSES)[number];
@@ -328,11 +328,18 @@ export function returnedPart(inv: ReturnInvoiceInput, prior: ReturnedUnits, now:
   const subtotal_minor = minus0(before.subtotal_minor, after.subtotal_minor);
   const discount_minor = minus0(before.discount_minor, after.discount_minor);
   const service_charge_minor = minus0(before.service_charge_minor, after.service_charge_minor);
-  const total_minor = minus0(before.total_minor, after.total_minor);
-  // ⚠️ 05 v1.0.48 QB-18 (R2-37): the credit note's lines sum exactly to its total — the rounding line absorbs what the
-  // remainder's own rounding leaves (a mixed invoice's groups are rounded by weight, DB-37: QAC000003 printed +0.07 for
-  // +0.08). Inclusive prices carry their taxes inside the subtotal.
+  // ⚠️ 05 v1.0.48 QB-18 (R2-37): the credit note's lines sum exactly to its total — the rounding line absorbs the
+  // difference. Inclusive prices carry their taxes inside the subtotal.
   const taxSum = inv.prices_include_tax ? 0 : taxes.reduce((a, t) => a + t.tax_minor, 0);
+  // ⚠️ 05 v1.0.54 R5-2 (QA5 BLOCKER): the credit is its OWN lines' amount rounded to the NEAREST step, the same as a
+  // sale (548.10 → 548) — never T(before) − T(after), the difference of two rounded totals (QAC000001: +0.90 → Rs 549).
+  // It never gives back more than is left paid of the invoice (its remainder before this return).
+  const exact = Math.max(0, subtotal_minor - discount_minor + service_charge_minor + taxSum);
+  const r = inv.rounding;
+  // ⚠️ 05 v1.0.61 QA8-2 (R8-2 BLOCKER): the ONE money step, every class — a card bill's Naan was Rs 44.10 under
+  // `applies_to: 'cash'` (the sale rounds every class since R-Q1; the credit did not)
+  const step = moneyStep(r);
+  const total_minor = Math.min(roundToStep(BigInt(exact), 1n, step, 'nearest'), before.total_minor);
   return {
     lines,
     service_charge,
@@ -345,41 +352,5 @@ export function returnedPart(inv: ReturnInvoiceInput, prior: ReturnedUnits, now:
   };
 }
 
-/**
- * DB-12 REFUND RULE: the credit apportioned over the invoice's net payments by mode (`apportionMinor`, ties to the
- * earlier mode); a mode whose net is ≤ 0 takes nothing; parts of 0 are left out. A cash bill → all cash; card /
- * wallet → the same mode. ⚠️ 05 v1.0.42 DB-37: with `cash_step_minor`, the cash share is rounded to that step half up
- * and the difference goes to the largest non-cash share (ties: the earlier mode); if that would take it below 0, the
- * cash share is rounded down instead. No non-cash share → the cash part is the credit itself. Σ parts = the credit.
- */
-export function refundsByMode(
-  credit_minor: number,
-  payments: ReadonlyArray<{ mode_id: string; payment_class?: PaymentClass; direction: 'in' | 'out'; amount_minor: number }>,
-  cash_step_minor: number | null = null,
-): Array<{ mode_id: string; amount_minor: number }> {
-  const net = new Map<string, number>();
-  const cashModes = new Set<string>();
-  for (const p of payments) {
-    net.set(p.mode_id, (net.get(p.mode_id) ?? 0) + (p.direction === 'in' ? p.amount_minor : -p.amount_minor));
-    if (p.payment_class === 'cash') cashModes.add(p.mode_id);
-  }
-  const modes = [...net.entries()].filter(([, n]) => n > 0);
-  if (modes.length === 0 || credit_minor <= 0) return [];
-  const shares = apportionMinor(credit_minor, modes.map(([, n]) => n)).map((x) => x as number);
-  const step = cash_step_minor;
-  const cashAt = modes.findIndex(([id]) => cashModes.has(id));
-  if (step !== null && step > 1 && cashAt !== -1) {
-    let big = -1;
-    modes.forEach(([id], i) => {
-      if (!cashModes.has(id) && (big === -1 || (shares[i] as number) > (shares[big] as number))) big = i;
-    });
-    if (big !== -1) {
-      const cash = shares[cashAt] as number;
-      const up = Math.floor((cash + Math.floor(step / 2)) / step) * step; // half up
-      const rounded = (shares[big] as number) - (up - cash) >= 0 ? up : Math.floor(cash / step) * step;
-      shares[big] = (shares[big] as number) - (rounded - cash);
-      shares[cashAt] = rounded;
-    }
-  }
-  return modes.map(([mode_id], i) => ({ mode_id, amount_minor: shares[i] as number })).filter((r) => r.amount_minor > 0);
-}
+// ⚠️ 05 v1.0.50 S8: DB-12's per-mode refund apportion (refundsByMode, DB-37 cash share) is removed — a return's money
+// always goes back as cash from the holder's drawer (hub RecordReturnRefund).

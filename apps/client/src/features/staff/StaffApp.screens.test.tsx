@@ -380,3 +380,46 @@ describe('[BUG-18; 05a §3.6 O-16] a screen the person may not use says "Not all
     expect(window.location.hash).toBe('#/pass');
   });
 });
+
+// ⚠️ 02b v1.0.45 DN-B44 (QA2 D2-0): the order taker tablet (05a preset screens ['dine_in']) — a takeaway / parking route
+// goes to the floor; any device whose profile lacks the screen does the same
+describe('[02b v1.0.45 DN-B44] routes of a screen the profile lacks', () => {
+  for (const hash of ['#/takeaway', '#/orders', '#/order/takeaway/D9', '#/order/parking/D9']) {
+    it(`[02b v1.0.45 DN-B44] a dine-in-only tablet: ${hash} → the floor`, async () => {
+      render(TABLET, hub({ profile: () => ({ screens: ['dine_in'] }) }).fetch);
+      await signIn();
+      act(() => {
+        window.location.hash = hash;
+      });
+      await flush(4);
+      expect(window.location.hash).toBe('#/tables');
+    });
+  }
+
+  it('[02b v1.0.45 DN-B44] takeaway on the profile, parking not: #/order/parking/… → the floor-first home; #/takeaway stays', async () => {
+    render(TABLET, hub({ profile: () => ({ screens: ['dine_in', 'takeaway'] }) }).fetch);
+    await signIn();
+    act(() => {
+      window.location.hash = '#/order/parking/D9';
+    });
+    await flush(4);
+    expect(window.location.hash).toBe('#/tables');
+    act(() => {
+      window.location.hash = '#/takeaway';
+    });
+    await flush(4);
+    expect(window.location.hash).toBe('#/takeaway');
+  });
+
+  // ⚠️ 02b v1.0.45 DN-B46 (QA2 D2-19): the dine-in open orders view belongs to Dine in — never redirected, its tab selected
+  it('[02b v1.0.45 DN-B46] #/orders?type=dine_in on a dine-in-only tablet stays, and Dine in is the selected tab', async () => {
+    render(TABLET, hub({ profile: () => ({ screens: ['dine_in', 'takeaway'] }) }).fetch);
+    await signIn();
+    act(() => {
+      window.location.hash = '#/orders?type=dine_in';
+    });
+    await flush(4);
+    expect(window.location.hash).toBe('#/orders?type=dine_in');
+    expect(m.container.querySelector('header.top nav.tabs-top a[aria-current="page"]')?.textContent).toBe('Dine in');
+  });
+});

@@ -67,7 +67,7 @@ const CLOSED = (o: Record<string, unknown> = {}): Answer => ({
   data: { invoice_id: 'I1', invoice_ref: 'LHR-S000001', total_minor: 365_000, change_minor: 135_000, bill_state: 'closed', receipt: { job_id: 'J1', printer_name: 'Counter' }, fiscal_state: 'not_required', ...o },
 });
 
-function setup(o: { bills?: BillView[]; answers?: Answer[]; online?: boolean; grants?: Record<string, unknown> } = {}) {
+function setup(o: { bills?: BillView[]; answers?: Answer[]; online?: boolean; grants?: Record<string, unknown>; modes?: unknown[] } = {}) {
   const bills = [...(o.bills ?? [bill()])];
   const query = vi.fn(async (path: string) => {
     void path;
@@ -86,7 +86,7 @@ function setup(o: { bills?: BillView[]; answers?: Answer[]; online?: boolean; gr
     live: createLiveBus(),
     toasts: createToastBus(),
     permissions: createPermissions({ 'take-payment': { grant: 'allowed', scope: 'branch' }, ...(o.grants ?? {}) } as never),
-    config: { config: () => null, snapshot: () => ({ currency_code: 'PKR', billing: { payment_modes: MODES } }), subscribe: () => () => {} },
+    config: { config: () => null, snapshot: () => ({ currency_code: 'PKR', billing: { payment_modes: o.modes ?? MODES } }), subscribe: () => () => {} },
     clock: { nowMs: () => at(13, 20), utcOffsetMs: 0 },
     me: { staff_id: 'S_SANA', name: 'Sana' },
     online: o.online ?? true,
@@ -108,11 +108,11 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-async function show(s: ReturnType<typeof setup>, o: { target?: PayTarget; onLater?: () => void; onDone?: () => void } = {}) {
+async function show(s: ReturnType<typeof setup>, o: { target?: PayTarget; onLater?: () => void; onDone?: () => void; onPaying?: (p: { mode: { name: string }; amount_minor: number } | null) => void } = {}) {
   v = mount();
   v.render(
     <ShellContext.Provider value={s.shell}>
-      <PayPanel target={o.target ?? TARGET} onLater={o.onLater ?? (() => {})} onDone={o.onDone ?? (() => {})} />
+      <PayPanel target={o.target ?? TARGET} onLater={o.onLater ?? (() => {})} onDone={o.onDone ?? (() => {})} onPaying={o.onPaying} />
     </ShellContext.Provider>,
   );
   await flush();
@@ -162,9 +162,28 @@ describe('[02b-TK C3-1] pay panel — cash (frames PayCash, PayCashShort, PayDon
     ]);
     expect(m.text()).toContain('Paid · Rs 3,650');
     expect(m.container.querySelector('.tk-change .money')?.textContent).toBe('Rs 1,350');
-    expect(m.text()).toContain('Receipt is printing');
+    // ⚠️ 05 v1.0.70 QA12-2: the receipt line follows the printer (THE receipt follow), never a fixed "Receipt is printing"
+    expect(m.text()).toContain('Receipt printing on Counter');
     m.key(document.body, 'Enter');
     expect(onDone).toHaveBeenCalledTimes(1);
+  });
+
+  it('[05 v1.0.70 QA12-2 (R11-2)] the done screen\'s receipt line ends in the printer\'s answer: off → "Not printed · Counter" (the hub\'s failed job), back on → "Printed on Counter" (its print_job frame); never "Receipt is printing" left standing', async () => {
+    const closed = bill({ bill_id: 'B1', state: 'closed', prints: [{ job_id: 'J1', doc_kind: 'receipt', state: 'failed', printer_name: 'Counter', last_error: 'unreachable' }] });
+    const s = setup({ answers: [PAID({ change_due_minor: 0 }), CLOSED({ change_minor: 0 })] });
+    const m = await show(s);
+    m.click(m.button('Exact'));
+    // the hub's read once the bill is closed: its receipt job failed (the counter printer is off)
+    s.query.mockImplementation(async () => ({ ok: true as const, data: closed }));
+    m.key(document.body, 'Enter');
+    await flush();
+    await flush();
+    expect(m.text()).not.toContain('Receipt is printing');
+    expect(m.container.querySelector('[data-receipt-state]')?.textContent).toBe('Not printed · Counter');
+    act(() => s.shell.live.frame({ type: 'print_job', job_id: 'J1', state: 'printed', printer_name: 'Counter', order_id: null } as never));
+    await flush();
+    expect(m.container.querySelector('[data-receipt-state]')?.getAttribute('data-receipt-state')).toBe('printed');
+    expect(m.container.querySelector('[data-receipt-state]')?.textContent).toBe('Printed on Counter');
   });
 
   it('[frame PayCash] Exact sends tendered = the due; no change row', async () => {
@@ -205,23 +224,63 @@ describe('[02b-TK C3-1] pay panel — cash (frames PayCash, PayCashShort, PayDon
   });
 });
 
+describe('[05 v1.0.67 SM-8 (system map B2.4)] pay panel — a wallet asks for ITS reference, never "Card approved?"', () => {
+  it('Easypaisa: "Payment received?", the wallet hint and its transaction ID — no card words', async () => {
+    const wallet = { mode_id: 'easypaisa', name: 'Easypaisa', kind: 'static_qr', payment_class: 'digital', reference_required: false, is_active: true, sort_order: 3, authority_codes: [] };
+    const s = setup({ modes: [...MODES, wallet] });
+    const m = await show(s);
+    m.click(m.button('Easypaisa', m.container.querySelector('.tk-modes')!));
+    expect(m.text()).not.toContain('Card approved?');
+    expect(m.text()).not.toContain('The card is taken at the counter');
+    expect(m.text()).toContain('Payment received?');
+    expect(m.text()).toContain('Transaction ID');
+    expect(m.container.querySelector('.tk-qrbox input')).not.toBeNull();
+  });
+});
+
 describe('[02b-TK C3-1] pay panel — card (frame PayCard)', () => {
   it('[05 §6.9 reference rule; frame PayCard] Card: To pay = the card due; the reference is needed, sent, no tendered', async () => {
     const s = setup({ answers: [PAID({ totals: { as_paid: totals(370_000) }, change_due_minor: 0 }), CLOSED({ total_minor: 370_000, change_minor: 0 })] });
     const m = await show(s);
     m.click(m.button('Card', m.container.querySelector('.tk-modes')!));
     expect(due(m)).toBe('Rs 3,700');
-    expect(m.text()).toContain('Card machine approved?');
+    expect(m.text()).toContain('Card approved?'); // ⚠️ 05 v1.0.52 QA4-12: no "machine"
     expect(m.container.querySelector('.tk-notes')).toBeNull();
     expect(paidBtn(m).getAttribute('aria-disabled')).toBe('true');
-    typeIn(m.container.querySelector('.tk-qrbox input'), '4417');
+    typeIn(m.container.querySelector('.tk-qrbox input'), 'AB4417');
     m.click(paidBtn(m));
     await flush();
     expect(calls(s)).toEqual([
-      ['AddPayment', { bill_ref: { order_id: 'O57' }, split_no: 1, mode_id: 'card', direction: 'in', amount_minor: 370_000, expected_due_minor: 370_000, reference: '4417' }],
+      ['AddPayment', { bill_ref: { order_id: 'O57' }, split_no: 1, mode_id: 'card', direction: 'in', amount_minor: 370_000, expected_due_minor: 370_000, reference: 'AB4417' }],
       ['CloseSplit', { bill_ref: { order_id: 'O57' }, split_no: 1, expected_total_minor: 370_000 }],
     ]);
     expect(m.text()).toContain('Paid · Rs 3,700');
+  });
+});
+
+describe('[05 v1.0.60 QA7-25; R7-25] pay panel — card asks for the same 6-character code as the desk', () => {
+  it('"Approval code from the slip": 6 letters or digits, upper-cased; "4417" or "AB-" never lets Paid go; QA1234 does', async () => {
+    const s = setup({ answers: [PAID({ totals: { as_paid: totals(370_000) }, change_due_minor: 0 }), CLOSED({ total_minor: 370_000, change_minor: 0 })] });
+    const m = await show(s);
+    m.click(m.button('Card', m.container.querySelector('.tk-modes')!));
+    const box = m.container.querySelector<HTMLInputElement>('.tk-qrbox input')!;
+    expect(m.text()).toContain('Approval code from the slip');
+    expect(m.text()).toContain('6 letters or numbers');
+    expect(m.text()).not.toContain('Last 4 digits');
+    expect(m.text()).not.toContain('/60');
+    expect(box.maxLength).toBe(6);
+    typeIn(box, '4417');
+    expect(paidBtn(m).getAttribute('aria-disabled')).toBe('true');
+    typeIn(box, 'AB-');
+    expect(m.text()).toContain('Only letters and digits');
+    expect(box.value).not.toContain('-');
+    expect(paidBtn(m).getAttribute('aria-disabled')).toBe('true');
+    typeIn(box, 'qa1234');
+    expect(box.value).toBe('QA1234');
+    expect(m.text()).not.toContain('Only letters and digits');
+    m.click(paidBtn(m));
+    await flush();
+    expect(calls(s)[0]).toEqual(['AddPayment', { bill_ref: { order_id: 'O57' }, split_no: 1, mode_id: 'card', direction: 'in', amount_minor: 370_000, expected_due_minor: 370_000, reference: 'QA1234' }]);
   });
 });
 
@@ -341,5 +400,20 @@ describe('[02b-TK C3-1] pay panel — refusals (frame PayError)', () => {
     expect(s.query).not.toHaveBeenCalled();
     expect(m.text()).toContain('Sending');
     expect(() => paidBtn(m)).toThrow();
+  });
+});
+
+// ⚠️ 05 v1.0.61 QA8-15 (R8-15): the customer display shows a method only once one is picked (never the first mode by default)
+describe('[05 v1.0.61 QA8-15 R8-15] the pay panel publishes a method only once one is picked', () => {
+  it('opened → nothing (idle); Card picked → "Card" at its due; Cash picked → "Cash"', async () => {
+    const seen: Array<string | null> = [];
+    const m = await show(setup(), { onPaying: (p) => seen.push(p === null ? null : `${p.mode.name} ${p.amount_minor}`) });
+    expect(seen.filter((x) => x !== null)).toEqual([]);
+    m.click(m.button('Card', m.container.querySelector('.tk-modes')!));
+    await flush();
+    expect(seen.at(-1)).toBe('Card 370000');
+    m.click(m.button('Cash', m.container.querySelector('.tk-modes')!));
+    await flush();
+    expect(seen.at(-1)).toBe('Cash 365000');
   });
 });

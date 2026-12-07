@@ -80,15 +80,19 @@ describe('[05 v1.0.43 DU-19] advances (DG-1, DG-2, DG-4, DB-18)', () => {
 });
 
 describe('[05 v1.0.43 DU-18] payments on a bill (DG-5, DB-19)', () => {
-  it('own cash within 2 min undoes at once; the card payment asks a manager', async () => {
+  // ⚠️ 05 v1.0.50 S3 (was: own cash within 2 min undoes at once): no timer — the holder's own part payment goes at once,
+  // anyone else's asks a manager
+  it('[05 v1.0.50 S3] own part payment removed at once (no 2-minute window); another person\'s card asks a manager', async () => {
     const fx = createFlowsFixture({ now: NOW, flows: 'mixed' });
     const b = await fx.bill(T7);
     if (!b.ok) throw new Error('bill');
     const [card, cash] = b.data.splits[0]!.payments;
-    expect(card!.undo_until).toBeNull();
-    expect(cash!.undo_until).toBe(NOW - 38_000 + 120_000);
+    expect([card!.taken_by_name, cash!.taken_by_name]).toEqual(['Ali', 'Sana']);
+    expect('undo_until' in cash!).toBe(false);
     expect(b.data.totals_by_mode.filter((m) => m.mode_id === 'cash' || m.mode_id === 'card').map((m) => m.total_minor)).toEqual([231_000, 209_100]);
-    const undo = await fx.removePayment({ payment_id: cash!.payment_id, reason_code: 'other' });
+    const undo = await fx.removePayment({ payment_id: cash!.payment_id, reason_code: 'wrong_amount' }); // ⚠️ 05 v1.0.52 QA4-3: "other" needs a note, as the hub's Zod
+    const noNote = await fx.removePayment({ payment_id: cash!.payment_id, reason_code: 'other' });
+    expect(!noNote.ok && noNote.error.kind === 'api' && noNote.error.code).toBe('VALIDATION_FAILED');
     expect(undo.ok && undo.data.pending).toBeUndefined();
     const fix = await fx.removePayment({ payment_id: card!.payment_id, reason_code: 'wrong_amount' });
     expect(fix.ok && fix.data.pending !== undefined).toBe(true);

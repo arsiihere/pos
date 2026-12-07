@@ -32,7 +32,9 @@ export interface ShiftFixture extends ShiftData {
   calls: Array<{ kind: string; payload: unknown }>;
 }
 
-export function createShiftFixture(o: { none?: boolean } = {}): ShiftFixture {
+/** ⚠️ 05 v1.0.54 R5-39: `expected` (the drawer's cash) and `notReceived` (wallet money marked Not received) for QA's replay */
+export function createShiftFixture(o: { none?: boolean; expected?: number; notReceived?: number } = {}): ShiftFixture {
+  const EXPECTED = o.expected ?? EXPECTED_MINOR;
   const calls: ShiftFixture['calls'] = [];
   let closed = false;
   const view = (): DeskShift => ({
@@ -43,8 +45,8 @@ export function createShiftFixture(o: { none?: boolean } = {}): ShiftFixture {
     opened_at: pkt(12, 45),
     float_minor: 500_000,
     takings: [
-      { mode_id: 'cash', mode_name: 'Cash', payment_class: 'cash', in_minor: null, out_minor: null, change_minor: null, payments_count: 96, by: [] },
-      { mode_id: 'card', mode_name: 'Card', payment_class: 'digital', in_minor: 4_820_000, out_minor: 0, change_minor: 0, payments_count: 36, by: [] },
+      { mode_id: 'cash', mode_name: 'Cash', mode_kind: 'cash', payment_class: 'cash', in_minor: null, out_minor: null, change_minor: null, payments_count: 96, by: [] },
+      { mode_id: 'card', mode_name: 'Card', mode_kind: 'card', payment_class: 'digital', in_minor: 4_820_000, out_minor: 0, change_minor: 0, payments_count: 36, by: [] },
     ],
     petty: [{ entry_id: 'P-1', kind: 'out', amount_minor: 40_000, category_name: 'Supplies', paid_to: null, advance_staff_name: null, settled: false }],
     open_advances_minor: 100_000,
@@ -58,19 +60,26 @@ export function createShiftFixture(o: { none?: boolean } = {}): ShiftFixture {
     limits: { petty_cash_limit_minor: 500_000, advance_daily_cap_minor: 500_000, drawer_drop_limit_minor: 10_000_000 }, // DB-20
     drop_prompt: false, // DB-9
     unverified: { count: 3, amount_minor: 842_000 }, // DB-4
+    not_received_minor: o.notReceived ?? 0, // ⚠️ 05 v1.0.50 S5
     bills_count: 132, // U-4
   });
   const counted = (p: { counted_minor: number }): CountShiftResult => ({
     shift_id: 'SH-SANA',
     closed: true,
-    expected_minor: EXPECTED_MINOR,
-    variance_minor: p.counted_minor - EXPECTED_MINOR,
-    sign_off: Math.abs(p.counted_minor - EXPECTED_MINOR) > FIXTURE_THRESHOLD_MINOR ? { alert_id: 'AL-VAR-1' } : null,
+    // ⚠️ 05 v1.0.54 R5-39: the hub's expected is cash only; the wallet not received comes back as its own figure
+    expected_minor: EXPECTED,
+    variance_minor: p.counted_minor - EXPECTED,
+    not_received_minor: o.notReceived ?? 0,
+    sign_off: Math.abs(p.counted_minor - EXPECTED) > FIXTURE_THRESHOLD_MINOR ? { alert_id: 'AL-VAR-1' } : null,
     closed_requests: [],
   });
   return {
     calls,
     shift: async () => (o.none === true ? fail(404, 'SHIFT_NOT_FOUND') : ok(view())),
+    async countPreview(p) {
+      const c = counted(p);
+      return ok({ expected_minor: c.expected_minor, variance_minor: c.variance_minor, not_received_minor: o.notReceived ?? 0, sign_off: c.sign_off !== null });
+    },
     async countShift(p) {
       calls.push({ kind: 'CountShift', payload: p });
       closed = true;
@@ -124,6 +133,7 @@ export const FIXTURE_TODAY: TodayView = {
   free: { count: 3, value_minor: 129_000 },
   voids: { count: 5, value_minor: 231_000 },
   reopens: { count: 1, value_minor: 168_200 },
+  not_received: { count: 0, value_minor: 0 }, // ⚠️ 05 v1.0.50 S5
   petty: { count: 3, value_minor: 115_000 },
   advances: { value_minor: 0 },
   shifts: [
@@ -235,7 +245,7 @@ export function createManagerFixture(o: ManagerFixtureOptions = {}): ManagerFixt
             { order_ids: ['O-T12'], identifier: 'T12', due_minor: 189_000, open_minutes: 22, confirmed: true },
             { order_ids: ['O-66'], identifier: '#66', due_minor: 70_000, open_minutes: 6, confirmed: true },
           ],
-      card: [{ machine_id: 'card', name: 'Card machine', pos_total_minor: 4_820_000, machine_total_minor: ready ? 4_820_000 : null, difference_minor: ready ? 0 : null, flagged: false }],
+      card: [{ mode_id: 'card', name: 'Card', pos_total_minor: 4_820_000, typed_total_minor: ready ? 4_820_000 : null, difference_minor: ready ? 0 : null, flagged: false }],
       verify: { count: 0, amount_minor: 0 },
       fiscal_pending: 3,
     };
@@ -266,12 +276,8 @@ export function createManagerFixture(o: ManagerFixtureOptions = {}): ManagerFixt
       calls.push({ kind: 'VerifyPayment', payload: p });
       const row = ver.find((r) => r.payment_id === p.payment_id);
       if (row === undefined) return fail(409, 'PAYMENT_NOT_VERIFIABLE', { reason: 'removed' });
-      // ⚠️ 05 v1.0.47 R-Q4 (QA-6): the hub removes a payment not received (it leaves To verify and every total)
-      if (p.outcome === 'not_received') {
-        ver = ver.filter((r) => r !== row);
-        return ok({ changed: true });
-      }
-      const target = 'verified';
+      // ⚠️ 05 v1.0.50 S5: the hub marks a payment not received (it leaves the waiting list; the payment stays)
+      const target = p.outcome === 'not_received' ? 'not_received' : 'verified';
       const changed = row.state !== target;
       row.state = target;
       row.by_name = 'Imran';
@@ -286,15 +292,15 @@ export function createManagerFixture(o: ManagerFixtureOptions = {}): ManagerFixt
       return ok({ ...check, verify: { count: u.length, amount_minor: u.reduce((a, r) => a + r.amount_minor, 0) } }); // G-5
     },
     async recordCardSettlement(p) {
-      calls.push({ kind: 'RecordCardSettlement', payload: p }); // DB-5 / DB-28
-      const m = check.card.find((c) => c.machine_id === p.machine_id);
-      if (m === undefined) return fail(422, 'CONFIG_REFERENCE_INVALID', { field: 'machine_id' });
-      const difference_minor = p.machine_total_minor - m.pos_total_minor;
+      calls.push({ kind: 'RecordCardSettlement', payload: p }); // ⚠️ 05 v1.0.50 S1 / DB-28: per card method
+      const m = check.card.find((c) => c.mode_id === p.mode_id);
+      if (m === undefined) return fail(422, 'CONFIG_REFERENCE_INVALID', { field: 'mode_id' });
+      const difference_minor = p.typed_total_minor - m.pos_total_minor;
       // DB-28: a non-zero difference needs its reason
       if (difference_minor !== 0 && (p.note ?? '').trim() === '') return fail(400, 'VALIDATION_FAILED', { field: 'note' });
-      const row: CardSettlementRow = { ...m, machine_total_minor: p.machine_total_minor, difference_minor, flagged: difference_minor !== 0 };
-      check = { ...check, card: check.card.map((c) => (c.machine_id === p.machine_id ? row : c)) };
-      const r: RecordCardSettlementResult = { business_date: '2026-11-28', machine_id: m.machine_id, pos_total_minor: m.pos_total_minor, machine_total_minor: p.machine_total_minor, difference_minor, flagged: row.flagged };
+      const row: CardSettlementRow = { ...m, typed_total_minor: p.typed_total_minor, difference_minor, flagged: difference_minor !== 0 };
+      check = { ...check, card: check.card.map((c) => (c.mode_id === p.mode_id ? row : c)) };
+      const r: RecordCardSettlementResult = { business_date: '2026-11-28', mode_id: m.mode_id, pos_total_minor: m.pos_total_minor, typed_total_minor: p.typed_total_minor, difference_minor, flagged: row.flagged };
       return ok(r);
     },
     async carryOver(p) {

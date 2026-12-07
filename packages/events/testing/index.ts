@@ -1000,6 +1000,11 @@ export function aCardMachineReleased(overrides?: Overrides): PosEvent {
   );
 }
 
+/** ⚠️ 05 v1.0.50 S2: a live bill hold taken over by another counter (TakeOverBill). */
+export function aBillTakenOver(overrides?: Overrides): PosEvent {
+  return build(bill('BillTakenOver', { bill_id: BILL_ID, from_device_id: 'D_DESK', from_staff_id: CASHIER_ID, by_staff_id: MANAGER_ID }), overrides);
+}
+
 /** ⚠️ 05 v1.0.47 QA-10: the card marker taken off ("not charged"). */
 export function aCardPaymentCleared(overrides?: Overrides): PosEvent {
   return build(bill('CardPaymentCleared', { bill_id: BILL_ID, split_no: 1, by_staff_id: CASHIER_ID }), overrides);
@@ -1114,7 +1119,7 @@ export function aPaymentRemoved(overrides?: Overrides): PosEvent {
       amount_minor: 695_500,
       change_minor: 4_500,
       taken_by_staff_id: CASHIER_ID,
-    }), schema_version: 2 },
+    }), schema_version: 3 }, // ⚠️ 05 v1.0.56 L4: v3 (+ own_payment; the v2 payload unchanged)
     overrides,
   );
 }
@@ -1493,10 +1498,10 @@ export function aZReportIssued(overrides?: Overrides): PosEvent {
   return build(hub('ZReportIssued', envelope.branch_id, { business_date: BILLING_DATE, z_no: 1, report }), overrides);
 }
 
-/** ⚠️ 05 v1.0.41 DB-4: a manager's To verify answer on a static QR payment. */
+/** ⚠️ 05 v1.0.41 DB-4: a manager's To verify answer on a static QR payment. ⚠️ 05 v1.0.50 S5: at v2 (+ not_received). */
 export function aPaymentVerified(overrides?: Overrides): PosEvent {
   return build(
-    bill('PaymentVerified', { payment_id: PAYMENT_ID, bill_id: BILL_ID, outcome: 'verified', by_staff_id: MANAGER_ID, note_id: null }),
+    { ...bill('PaymentVerified', { payment_id: PAYMENT_ID, bill_id: BILL_ID, outcome: 'verified', by_staff_id: MANAGER_ID, note_id: null }), schema_version: 2 },
     overrides,
   );
 }
@@ -1509,6 +1514,22 @@ export function aCardSettlementRecorded(overrides?: Overrides): PosEvent {
       machine_id: 'card',
       pos_total_minor: 250_000,
       machine_total_minor: 249_000,
+      difference_minor: -1_000,
+      by_staff_id: MANAGER_ID,
+      note_id: null,
+    }),
+    overrides,
+  );
+}
+
+/** ⚠️ 05 v1.0.50 S1: a card METHOD's typed total for the day (typed − POS = difference). */
+export function aCardMethodSettlementRecorded(overrides?: Overrides): PosEvent {
+  return build(
+    hub('CardMethodSettlementRecorded', envelope.branch_id, {
+      business_date: BILLING_DATE,
+      mode_id: 'card',
+      pos_total_minor: 250_000,
+      typed_total_minor: 249_000,
       difference_minor: -1_000,
       by_staff_id: MANAGER_ID,
       note_id: null,

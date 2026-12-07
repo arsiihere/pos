@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import { flush, mount, type Mounted } from '../../../../test/dom';
 import { setLanguage } from '../../../i18n';
-import { ShiftClose, type ShiftCloseProps } from './ShiftClose';
+import { reasonReady, ShiftClose, type ShiftCloseProps } from './ShiftClose';
 import { createShiftFixture, FIXTURE_THRESHOLD_MINOR, FRAME_NOTES, type ShiftFixture } from '../testing/manager-fake';
 
 // 05 v1.0.43 DU-20 (frames ShiftClose, ShiftCloseConfirm, ShiftCloseResult, ShiftHandover, ShiftCloseUrdu; CHANGES §4
@@ -23,8 +23,8 @@ afterEach(() => {
   setLanguage('en');
 });
 
-async function screen(over: Partial<ShiftCloseProps> = {}) {
-  data = createShiftFixture();
+async function screen(over: Partial<ShiftCloseProps> = {}, fx: Parameters<typeof createShiftFixture>[0] = {}) {
+  data = createShiftFixture(fx);
   m.render(<ShiftClose data={data} online utcOffsetMs={PKT} thresholdMinor={FIXTURE_THRESHOLD_MINOR} canSkip={false} meName="Sana" onDone={done} {...over} />);
   await flush(8);
 }
@@ -61,6 +61,7 @@ describe('[05 v1.0.43 DU-20; DB-10, B23] Count the drawer (frame ShiftClose)', (
       'Cashcounted at close',
       'Petty cash out−Rs 400',
       'Advances not settledRs 1,000',
+      'Cash to safeRs 0', // ⚠️ 05 v1.0.50 R3-Q4: My shift lists the cash taken to the safe
       'Wallet payments to verify3 to verify · Rs 8,420',
     ]);
     expect($$('.dk-side .dk-card')[1]!.textContent).toBe('My shiftSince 12:45 PM · Counter 1 drawer · started with Rs 5,000');
@@ -87,6 +88,29 @@ describe('[05 v1.0.43 DU-20; DB-10, B23] Count the drawer (frame ShiftClose)', (
     expect($$('.dk-cnt')[0]!.querySelector('.n')!.textContent).toBe('4');
     await press('ArrowDown');
     expect($('.dk-cnt.is-sel .note')!.textContent).toBe('Rs 1,000');
+  });
+});
+
+// ⚠️ 05 v1.0.50 QD-4 (R3-9, F10): QA's shift — card 13,973, wallets 9,518; "Card Rs 23,491" (card + wallets) was the bug
+describe('[05 v1.0.50 QD-4, R3-9 F10] the shift close side: "Card" = card methods only; wallets their own line; unverified marked', () => {
+  it('[05 v1.0.50 QD-4, R3-9] Card Rs 13,973 (never 23,491); Wallets Rs 9,518; the wallet payments to verify still marked', async () => {
+    data = createShiftFixture();
+    const real = data.shift;
+    data.shift = async () => {
+      const r = await real();
+      if (!r.ok) return r;
+      const take = (mode_id: string, mode_kind: string, amt: number) => ({ mode_id, mode_name: mode_id, mode_kind, payment_class: 'digital' as const, in_minor: amt, out_minor: 0, change_minor: 0, payments_count: 1, by: [] });
+      r.data.takings = [r.data.takings[0]!, take('card', 'card', 1_000_000), take('card_hbl', 'card', 397_300), take('easypaisa', 'static_qr', 651_800), take('jazzcash', 'static_qr', 300_000)];
+      r.data.unverified = { count: 2, amount_minor: 240_000 };
+      return r;
+    };
+    m.render(<ShiftClose data={data} online utcOffsetMs={PKT} thresholdMinor={FIXTURE_THRESHOLD_MINOR} canSkip={false} meName="Sana" onDone={done} />);
+    await flush(8);
+    const side = [...$$('.dk-side .dk-card')[0]!.querySelectorAll('.dk-kv')].map((k) => k.textContent);
+    expect(side[0]).toBe('CardRs 13,973');
+    expect(side[1]).toBe('WalletsRs 9,518');
+    expect(side).toContain('Wallet payments to verify2 to verify · Rs 2,400');
+    expect(m.text()).not.toContain('23,491');
   });
 });
 
@@ -120,46 +144,51 @@ describe('[05 v1.0.40 DG-13; B15] Count done asks first (frame ShiftCloseConfirm
 });
 
 describe('[05 v1.0.43 DU-20; D-13] Cash difference (frame ShiftCloseResult)', () => {
-  async function closed() {
+  // ⚠️ 05 v1.0.59 QA7-3 (R7-3, R6-9): a difference's reason is picked in the confirm, BEFORE the close — one CountShift
+  // carries it; there is no reason step after the close
+  it('[05 v1.0.59 QA7-3] the reason first: Yes is off until a reason is picked; CountShift carries the reason and the note; the result shows counted · should be · short', async () => {
     await screen();
     await countFrame();
     await press('Enter');
-    m.click(m.button('Yes, close shift'));
     await flush(6);
-  }
-
-  it('counted · should be · short; the cash now shown; a reason needed above the threshold, then sent with the note', async () => {
-    await closed();
-    expect($('.dk-h h1')!.textContent).toBe('Cash difference');
-    expect($('.dk-h p')!.textContent).toBe('A manager signs off this difference on their phone.');
-    expect($$('.dk-diff > div').map((d) => d.textContent)).toEqual(['CountedRs 54,500', 'Should beRs 55,050', 'Cash difference · Short−Rs 550']);
-    expect($('.dk-diff .is-short')).not.toBeNull();
-    expect($('.dk-fld label')!.textContent).toBe('Why is cash short? (needed above Rs 500)');
-    expect($$('.dk-reasons button').map((b) => b.textContent)).toEqual(['Wrong change given', 'Petty cash not written', 'Card entered as cash', 'Don’t know', 'I may have miscounted']);
-    expect($$('.dk-side .dk-kv')[1]!.textContent).toBe('CashRs 55,050');
-    const send = m.button('Close shift · send to manager');
-    expect(send.getAttribute('aria-disabled')).toBe('true');
-    m.click(send);
-    expect(done).not.toHaveBeenCalled();
+    expect($('.tk-dlg .dk-fld label')!.textContent).toBe('Rs 550 short — why? (needed to close)');
+    expect($$('.tk-dlg [data-diff-reason]').map((b) => b.textContent)).toEqual(['Wrong change given', 'Petty cash not written', 'Card entered as cash', 'Don’t know', 'I may have miscounted']);
+    const yes = m.button('Yes, close shift');
+    expect(yes.getAttribute('aria-disabled')).toBe('true');
+    m.click(yes);
+    await flush(4);
+    expect(data.calls).toEqual([]);
     m.click(m.button('Wrong change given'));
-    const note = $('.dk-fld input')! as HTMLInputElement;
+    const note = $('.tk-dlg .dk-u3-note')! as HTMLInputElement;
     act(() => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(note, 'Gave 1000 instead of 500 at T6');
       note.dispatchEvent(new Event('input', { bubbles: true }));
     });
+    m.click(m.button('Yes, close shift'));
+    await flush(6);
+    expect(data.calls).toEqual([{ kind: 'CountShift', payload: { shift_id: 'SH-SANA', counted_minor: 5_450_000, notes: FRAME_NOTES, reason_code: 'change', note: 'Gave 1000 instead of 500 at T6' } }]);
+    expect($('.dk-h h1')!.textContent).toBe('Cash difference');
+    expect($('.dk-h p')!.textContent).toBe('A manager signs off this difference on their phone.');
+    expect($$('.dk-diff > div').map((d) => d.textContent)).toEqual(['CountedRs 54,500', 'Should beRs 55,050', 'Cash difference · Short−Rs 550']);
+    expect($('.dk-diff .is-short')).not.toBeNull();
+    expect($('.dk-reasons')).toBeNull();
+    expect($$('.dk-side .dk-kv')[1]!.textContent).toBe('CashRs 55,050');
     m.click(m.button('Close shift · send to manager'));
-    await flush(4);
-    expect(data.calls.at(-1)).toEqual({ kind: 'ExplainDifference', payload: { shift_id: 'SH-SANA', reason: 'change', note: 'Gave 1000 instead of 500 at T6' } });
     expect(done).toHaveBeenCalled();
+    expect(data.calls.map((c) => c.kind)).toEqual(['CountShift']);
   });
 
-  it('within the threshold: Extra, no reason asked; Close', async () => {
+  it('[05 v1.0.59 QA7-3] any difference asks a reason (Extra Rs 450 too, below the sign-off threshold); Close', async () => {
     await screen();
     await countFrame();
     m.click($$('.dk-cnt')[1]!.querySelectorAll('button')[1]!); // one more Rs 1,000: Rs 55,500 → Extra Rs 450
     await press('Enter');
+    await flush(6);
+    expect($('.tk-dlg .dk-fld label')!.textContent).toBe('Rs 450 extra — why? (needed to close)');
+    m.click(m.button('I may have miscounted'));
     m.click(m.button('Yes, close shift'));
     await flush(6);
+    expect(data.calls.at(-1)!.payload).toMatchObject({ reason_code: 'count_again' });
     expect($$('.dk-diff > div')[2]!.textContent).toBe('Cash difference · ExtraRs 450');
     expect($('.dk-diff .is-short')).toBeNull();
     expect($('.dk-reasons')).toBeNull();
@@ -187,6 +216,27 @@ describe('[05 v1.0.40 DG-7; D-13] Hand over the drawer (frame ShiftHandover)', (
   });
 });
 
+// ⚠️ 05 v1.0.52 QA4-23 (R4-23; docs/reviews/05-desk-qa4.md): order takers (Bilal, Owais) were offered as the next
+// cashier, and the page said "shift stays open" while the confirm said you can't take money until a new shift opens
+describe('[05 v1.0.52 QA4-23 R4-23] hand-over: only people who can run the drawer; the copy agrees', () => {
+  it('the hub\'s handover_to (Ali, Nadia) — never the roster\'s order takers; "Your shift closes here"', async () => {
+    data = createShiftFixture();
+    const shift0 = data.shift.bind(data);
+    data.shift = async (...a: Parameters<typeof shift0>) => {
+      const r = await shift0(...a);
+      return r.ok ? { ...r, data: { ...r.data, handover_to: [{ staff_id: 'S-ALI', display_name: 'Ali' }, { staff_id: 'S-NADIA', display_name: 'Nadia' }] } } : r;
+    };
+    data.roster = async () => ({ ok: true, data: [{ staff_id: 'S-ALI', display_name: 'Ali' }, { staff_id: 'S-BILAL', display_name: 'Bilal' }, { staff_id: 'S-OWAIS', display_name: 'Owais' }, { staff_id: 'S-NADIA', display_name: 'Nadia' }] });
+    m.render(<ShiftClose data={data} online utcOffsetMs={PKT} thresholdMinor={FIXTURE_THRESHOLD_MINOR} canSkip={false} meName="Sana" onDone={done} />);
+    await flush(8);
+    m.click(m.button('Hand over to next cashier'));
+    await flush(4);
+    expect($$('.dk-fld .dk-reasons button').map((b) => b.textContent)).toEqual(['Ali', 'Nadia']);
+    expect($('.dk-h p')!.textContent).toBe('Count with the next cashier. Your shift closes here and the drawer goes to their shift.');
+    expect($('.dk-h p')!.textContent).not.toContain('stays open');
+  });
+});
+
 describe('[05 §6.18] close without counting (skip-blind-count only)', () => {
   it('without the grant: no button; with it: the confirm → CloseShift skip_count', async () => {
     await screen();
@@ -211,5 +261,113 @@ describe('[05 v1.0.43 DU-29] Urdu RTL (frame ShiftCloseUrdu)', () => {
     expect($$('.dk-cnt .note')[7]!.textContent).toBe('سکے');
     expect($('.dk-sum span')!.textContent).toBe('گنا گیا');
     expect($('.dk-sum .money')!.getAttribute('dir')).toBe('ltr');
+  });
+});
+
+// ⚠️ 05 v1.0.52 QA4-9 (R4-9; docs/reviews/05-desk-qa4.md): "Cash difference · Extra" asked "Why is cash short?"
+describe('[05 v1.0.52 QA4-9 R4-9] an extra asks why there is extra cash', () => {
+  it('counted Rs 1,100 over → "Cash difference · Extra", "Why is there extra cash? (needed above Rs 500)"', async () => {
+    await screen();
+    const rows = $$('.dk-cnt');
+    const counts = [FRAME_NOTES.n5000, FRAME_NOTES.n1000, FRAME_NOTES.n500, FRAME_NOTES.n100, FRAME_NOTES.n50, FRAME_NOTES.n20, FRAME_NOTES.n10];
+    for (const [i, n] of counts.entries()) {
+      m.click(rows[i]);
+      await type(String(n));
+    }
+    m.click(rows[7]);
+    await type('1170');
+    await press('Enter');
+    await flush(6);
+    // ⚠️ 05 v1.0.59 QA7-3 (R7-3): asked in the confirm, before the close — an extra asks about extra cash
+    expect($('.tk-dlg .dk-fld label')!.textContent).toMatch(/^Rs [\d,]+ extra — why\? \(needed to close\)$/);
+    m.click(m.button('Don’t know'));
+    m.click(m.button('Yes, close shift'));
+    await flush(6);
+    expect($$('.dk-diff > div')[2]!.textContent).toContain('Extra');
+  });
+});
+
+// ⚠️ 05 v1.0.55 QA5-44 (R5-44; docs/reviews/05-desk-qa5.md): "Count done — show the difference" closed the shift first
+describe('[05 v1.0.55 QA5-44 R5-44] blind close = count → show the difference → confirm close', () => {
+  it('QA: Count done shows counted · should be · difference and closes NOTHING; only "Yes, close shift" sends CountShift', async () => {
+    await screen();
+    await countFrame();
+    m.click(m.button('Count done — show the difference'));
+    await flush(6);
+    expect($$('.tk-dlg [data-diff-before-close] > div').map((d) => d.textContent)).toEqual(['CountedRs 54,500', 'Should beRs 55,050', 'Cash difference · Short−Rs 550']);
+    expect(data.calls).toEqual([]);
+    expect(done).not.toHaveBeenCalled();
+    m.click(m.button('Wrong change given')); // ⚠️ 05 v1.0.59 QA7-3: a difference's reason first
+    m.click(m.button('Yes, close shift'));
+    await flush(6);
+    expect(data.calls.map((c) => c.kind)).toEqual(['CountShift']);
+  });
+});
+
+describe('[05 v1.0.54 R5-39 BLOCKER] expected cash = cash only; the wallet not received is its own line', () => {
+  it('QA replay: Sana\'s drawer expects Rs 12,738, counted Rs 12,800 → "Extra Rs 62"; "Wallet not received Rs 3,031" separate; no sign-off', async () => {
+    await screen({}, { expected: 1_273_800, notReceived: 303_100 });
+    m.click($$('.dk-cnt')[7]!);
+    await type('12800');
+    await press('Enter');
+    await flush(6);
+    m.click(m.button('I may have miscounted')); // ⚠️ 05 v1.0.59 QA7-3: a difference's reason first
+    m.click(m.button('Yes, close shift'));
+    await flush(6);
+    expect($$('.dk-diff > div').map((d) => d.textContent)).toEqual(['CountedRs 12,800', 'Should beRs 12,738', 'Cash difference · ExtraRs 62']);
+    expect($('.dk-diff .is-short')).toBeNull();
+    expect($('[data-wallet-not-received]')!.textContent).toBe('Wallet not received−Rs 3,031');
+    expect(m.container.textContent).not.toContain('15,769');
+    expect(m.container.textContent).not.toContain('2,969');
+    expect($('.dk-reasons')).toBeNull();
+    const side = $$('.dk-side .dk-kv').map((d) => d.textContent);
+    expect(side).toContain('CashRs 12,738');
+    expect(side).toContain('Wallet not received−Rs 3,031');
+  });
+
+  it('[05 v1.0.55 QA5-44] the difference BEFORE the close follows R5-39 too: Should be Rs 12,738, Extra Rs 62, the wallet its own line; nothing sent yet', async () => {
+    await screen({}, { expected: 1_273_800, notReceived: 303_100 });
+    m.click($$('.dk-cnt')[7]!);
+    await type('12800');
+    await press('Enter');
+    await flush(6);
+    expect($$('.tk-dlg [data-diff-before-close] > div').map((d) => d.textContent)).toEqual(['CountedRs 12,800', 'Should beRs 12,738', 'Cash difference · ExtraRs 62']);
+    expect($('.tk-dlg [data-preview-not-received]')!.textContent).toBe('Wallet not received−Rs 3,031');
+    expect(data.calls).toEqual([]);
+  });
+});
+
+// ⚠️ 05 v1.0.61 QA8-3 (R8-3): "Don't know" alone unlocked the close with an empty note
+describe('[05 v1.0.61 QA8-3 R8-3] "Don\'t know" is a reason only with a typed note', () => {
+  it('Yes stays off on "Don\'t know" until a note is typed; CountShift carries the reason and the note', async () => {
+    await screen();
+    await countFrame();
+    await press('Enter');
+    await flush(6);
+    expect($('.tk-dlg [data-diff-note-label]')!.textContent).toBe('Note (optional)');
+    m.click(m.button('Don’t know'));
+    // ⚠️ 05 v1.0.62 QA9-13 (R9-13): the note is required now — its label says so
+    expect($('.tk-dlg [data-diff-note-label]')!.textContent).toBe('Note (required)');
+    const yes = m.button('Yes, close shift');
+    expect(yes.getAttribute('aria-disabled')).toBe('true');
+    m.click(yes);
+    await flush(4);
+    expect(data.calls).toEqual([]);
+    const note = $('.tk-dlg .dk-u3-note')! as HTMLInputElement;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(note, 'Recounted twice');
+      note.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(m.button('Yes, close shift').getAttribute('aria-disabled')).not.toBe('true');
+    m.click(m.button('Yes, close shift'));
+    await flush(6);
+    expect(data.calls).toEqual([{ kind: 'CountShift', payload: { shift_id: 'SH-SANA', counted_minor: 5_450_000, notes: FRAME_NOTES, reason_code: 'unknown', note: 'Recounted twice' } }]);
+  });
+
+  it('reasonReady: a reason; "Don\'t know" only with a note (spaces are no note)', () => {
+    expect(reasonReady(null, 'x')).toBe(false);
+    expect(reasonReady('change', '')).toBe(true);
+    expect(reasonReady('unknown', '  ')).toBe(false);
+    expect(reasonReady('unknown', 'Recounted')).toBe(true);
   });
 });

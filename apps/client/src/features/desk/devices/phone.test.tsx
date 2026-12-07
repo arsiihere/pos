@@ -76,7 +76,7 @@ describe('[05 v1.0.43 DU-25] PhoneApprove: the request card on the approver’s 
     expect(card.querySelector('.ph-amt')!.getAttribute('dir')).toBe('ltr');
     expect([...card.querySelectorAll('.dk-kv')].map((e) => e.textContent)).toEqual([
       'Bill Rs 6,624 → Rs 5,961',
-      'ReasonRegular customer · 10%',
+      'ReasonRegular customer · 10% of the subtotal', // ⚠️ 05 v1.0.61 QA8-24: the percent names its base
       'Sana asks · Counter 1 kiosk · 2:07 PM',
       'Sana’s discounts today: Rs 24',
     ]);
@@ -84,12 +84,20 @@ describe('[05 v1.0.43 DU-25] PhoneApprove: the request card on the approver’s 
     expect(card.querySelector('.ph-acts .tk-btn--ok')).not.toBeNull();
   });
 
+  // ⚠️ 05 v1.0.61 QA8-24 (lead 2026-12-04; QA8 NIT: 4.7% of Rs 10,600, the card named Rs 12,911): the base, once read
+  it('[05 v1.0.61 QA8-24] with the base from the note: "4.7% of the Rs 10,600 subtotal"', async () => {
+    const [first, ...rest] = FAKE_PHONE_REQUESTS;
+    await phone({ requests: [{ ...first!, percent_bp: 470, percent_base_minor: 1_060_000 }, ...rest] });
+    const card = $$('.ph-b > .ph-card')[0]!;
+    expect([...card.querySelectorAll('.dk-kv')].map((e) => e.textContent)).toContain('ReasonRegular customer · 4.7% of the Rs 10,600 subtotal');
+  });
+
   it('the next request as a one-line card: Cash difference · Rs 550, "Ali closed her shift Rs 550 short"', async () => {
     await phone();
     const mini = $('.dk-u4-mini')!;
     expect(mini.querySelector('.tk-chip--danger')!.textContent).toBe('Cash difference');
     expect(mini.querySelector('b')!.textContent).toBe('Cash difference · Rs 550');
-    expect(mini.querySelector('small')!.textContent).toBe('Ali closed her shift Rs 550 short');
+    expect(mini.querySelector('small')!.textContent).toBe('Ali closed the shift Rs 550 short'); // ⚠️ 05 v1.0.59 QA7-19 (R7-19)
   });
 
   it('no request: the empty card, "0 waiting"', async () => {
@@ -178,7 +186,7 @@ describe('[05 v1.0.43 DU-25] PhoneVariance: sign off a cash difference', () => {
     const card = $('.ph-b > .ph-card')!;
     expect(card.querySelector('.tk-chip--danger')!.textContent).toBe('Cash difference');
     expect(card.querySelector('h2')!.textContent).toBe('Cash difference · Ali');
-    expect(card.querySelector('.ph-amt')!.textContent).toBe('− Rs 550');
+    expect(card.querySelector('.ph-amt')!.textContent).toBe('Short Rs 550'); // ⚠️ 05 v1.0.59 QA7-19 (R7-19): Short / Extra, never a bare minus
     expect(card.querySelector('.ph-amt')!.classList.contains('dk-u4-danger')).toBe(true);
     expect([...card.querySelectorAll('.dk-kv')].map((e) => e.textContent)).toEqual([
       'CountedRs 51,230',
@@ -221,7 +229,7 @@ describe('[05 v1.0.43 DU-27] states: offline, Urdu', () => {
     await phone();
     expect($('.ph-top2 b')!.textContent).toBe('درخواستیں');
     const card = $$('.ph-b > .ph-card')[0]!;
-    expect(card.querySelector('h2')!.textContent).toBe('میز 7 پر رعایت');
+    expect(card.querySelector('h2')!.textContent).toBe('میز\u00a07 پر رعایت') // ⚠️ 05 v1.0.55 QA5-29 (R5-29): a no-break space;
     expect(card.querySelector('.tk-chip')!.textContent).toBe('رعایت');
     expect(txt('.ph-b > .ph-card:first-child .ph-acts button')).toEqual(['انکار', 'منظور کریں']);
     expect(card.querySelector('.ph-amt')!.getAttribute('dir')).toBe('ltr');
@@ -268,11 +276,11 @@ describe('[05 v1.0.43 DU-25; 05 v1.0.41 DB-7; 01d v1.3.13 DN-4] the 01d request 
         card: { ...petty, kind_label_key: 'alert.petty_cash.card', details: { amount: 100_000, reason: 'advance', identifier: 'Ali' } },
       } as Partial<RequestView>),
     );
-    expect([r.title, r.reason, r.amount_minor]).toEqual(['Advance · Ali · Rs 1,000', 'Advance', 100_000]);
+    expect([r.title, r.reason, r.amount_minor]).toEqual(['Advance · Ali · Rs 1,000 · Out of the drawer', 'Advance', 100_000]);
     const fx = createPhoneFake({ requests: [r] });
     m.render(<PhoneApprovals requests={fx.requests()} sender={fx.sender} link={fx.link} meName="Imran" utcOffsetMs={PKT} inboxCount={0} onBack={() => undefined} onInbox={() => undefined} />);
     await flush(2);
-    expect($('.ph-card h2')!.textContent).toBe('Advance · Ali · Rs 1,000');
+    expect($('.ph-card h2')!.textContent).toBe('Advance · Ali · Rs 1,000 · Out of the drawer'); // ⚠️ 05 v1.0.59 QA7-11
     expect(m.text()).not.toMatch(/Petty cash · Other/);
   });
 
@@ -282,13 +290,30 @@ describe('[05 v1.0.43 DU-25; 05 v1.0.41 DB-7; 01d v1.3.13 DN-4] the 01d request 
     const first = phoneRequestOf(view({ kind: 'petty_cash', step: 0, escalation: false, lock: { ...petty, kind_label_key: 'alert.petty_cash.lock' }, card } as Partial<RequestView>));
     // DN-9: the step the reminder raises carries the request's own details and display unchanged
     const reminder = phoneRequestOf(view({ kind: 'petty_cash', step: 1, escalation: true, lock: { ...petty, kind_label_key: 'alert.petty_cash.lock' }, card } as Partial<RequestView>));
-    expect([reminder.title, reminder.reason, reminder.amount_minor]).toEqual(['Advance · Imran · Rs 2,000', 'Advance', 200_000]);
+    expect([reminder.title, reminder.reason, reminder.amount_minor]).toEqual(['Advance · Imran · Rs 2,000 · Out of the drawer', 'Advance', 200_000]);
     expect(reminder.title).toBe(first.title);
     const fx = createPhoneFake({ requests: [reminder] });
     m.render(<PhoneApprovals requests={fx.requests()} sender={fx.sender} link={fx.link} meName="Nadia" utcOffsetMs={PKT} inboxCount={0} onBack={() => undefined} onInbox={() => undefined} />);
     await flush(2);
-    expect($('.ph-card h2')!.textContent).toBe('Advance · Imran · Rs 2,000');
+    expect($('.ph-card h2')!.textContent).toBe('Advance · Imran · Rs 2,000 · Out of the drawer'); // ⚠️ 05 v1.0.59 QA7-11
     expect($('.ph-card .ph-amt')!.textContent).toBe('Rs 2,000');
+  });
+
+  it('[05 v1.0.56 L3 R5-45] a payment removal\'s card shows the cashier\'s reason AND note ("Wrong payment type", “customer paid by card instead”)', async () => {
+    const rp = { table_code: 'T4', point_code: null, requester_name: 'Ali', device_name: 'Counter 2' };
+    const row = phoneRequestOf(
+      view({
+        kind: 'remove_payment',
+        lock: { ...rp, kind_label_key: 'alert.remove_payment.lock' },
+        card: { ...rp, kind_label_key: 'alert.remove_payment.card', details: { amount: 100_000, reason: 'wrong_mode', identifier: 'T4 + T5' } },
+      } as Partial<RequestView>),
+    );
+    expect(row.reason).toBe('Wrong payment type'); // never the raw code wrong_mode
+    const fx = createPhoneFake({ requests: [{ ...row, note: 'customer paid by card instead' }] });
+    m.render(<PhoneApprovals requests={fx.requests()} sender={fx.sender} link={fx.link} meName="Imran" utcOffsetMs={PKT} inboxCount={0} onBack={() => undefined} onInbox={() => undefined} />);
+    await flush(2);
+    expect(m.text()).toContain('Wrong payment type');
+    expect($('.ph-card [data-note]')!.textContent).toBe('“customer paid by card instead”');
   });
 
   it('[05 v1.0.48 QB-11, R2-30] the phone card names T12 once: the chip is the kind ("Remove service charge"), the heading the request ("Remove service charge · T12")', async () => {
@@ -346,9 +371,11 @@ describe('[05 v1.0.43 DU-25; 05 v1.0.41 DB-7; 01d v1.3.13 DN-4] the 01d request 
   });
 
   it('05 v1.0.46 DU-44 (DB-7, DB-43): before → after (= total − amount) and the %; the requester’s discounts today', async () => {
-    const r = phoneRequestOf(view({ card: { ...view().card!, details: { amount: 28_600, total: 662_400, percent_bp: 432, reason: 'regular', identifier: 'T7', requester_discounts_today_minor: 57_100, requester_discounts_today_count: 2 } } }));
-    expect(r.total_minor).toBe(662_400);
-    expect(r.after_minor).toBe(633_800);
+    const r0 = phoneRequestOf(view({ card: { ...view().card!, details: { amount: 28_600, total: 662_400, percent_bp: 432, reason: 'regular', identifier: 'T7', requester_discounts_today_minor: 57_100, requester_discounts_today_count: 2 } } }));
+    expect(r0.total_minor).toBe(662_400);
+    // ⚠️ 05 v1.0.59 QA7-11 (R7-11): never a client sum — "after" is the hub's real total (the request note's `discount`)
+    expect(r0.after_minor).toBeNull();
+    const r = { ...r0, after_minor: 633_800 };
     expect(r.percent_bp).toBe(432);
     expect(r.requester_today_minor).toBe(57_100);
     const fx = createPhoneFake({ requests: [r] });
@@ -356,7 +383,7 @@ describe('[05 v1.0.43 DU-25; 05 v1.0.41 DB-7; 01d v1.3.13 DN-4] the 01d request 
     await flush(2);
     const card = $('.ph-b > .ph-card')!;
     expect(card.textContent).toContain('Bill Rs 6,624 → Rs 6,338');
-    expect([...card.querySelectorAll('.dk-kv')].find((e) => e.textContent?.startsWith('Reason'))!.textContent).toMatch(/ · 4\.32%$/);
+    expect([...card.querySelectorAll('.dk-kv')].find((e) => e.textContent?.startsWith('Reason'))!.textContent).toMatch(/ · 4\.32% of the subtotal$/); // ⚠️ 05 v1.0.61 QA8-24
     expect(card.textContent).toContain('’s discounts today: Rs 571');
     expect(card.querySelector('[data-disc-of]')).toBeNull();
   });
@@ -375,7 +402,7 @@ describe('[05 v1.0.43 DU-25; 05 v1.0.41 DB-7; 01d v1.3.13 DN-4] the 01d request 
     m.render(<PhoneApprovals requests={fx.requests()} sender={fx.sender} link={fx.link} meName="Imran" utcOffsetMs={PKT} inboxCount={0} onBack={() => undefined} onInbox={() => undefined} />);
     await flush(2);
     const card = $('.ph-b > .ph-card')!;
-    expect(card.querySelector('.ph-amt')!.textContent).toBe('− Rs 550');
+    expect(card.querySelector('.ph-amt')!.textContent).toBe('Short Rs 550'); // ⚠️ 05 v1.0.59 QA7-19 (R7-19): Short / Extra, never a bare minus
     expect(card.textContent).toContain('CountedRs 12,450');
     expect(card.textContent).toContain('Rs 13,000');
   });

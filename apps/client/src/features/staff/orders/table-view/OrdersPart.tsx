@@ -1,5 +1,6 @@
 // owned by lane T, task 27a3 (was the W0.6 stub)
 import { useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { currentBillOrders } from './current-bill';
 import { t } from '../../../../i18n';
 import { fill } from '../../../../i18n/en';
 import { timeText } from '../../../alerts/labels';
@@ -41,7 +42,15 @@ const tilesOf = (body: unknown): MapTile[] => {
   return Array.isArray(map?.floors) ? map.floors.flatMap((f) => f.zones.flatMap((z) => z.tables)) : [];
 };
 
-export const OrdersPart = ({ seating_id, table_ids, primary_table_id, mine, onRounds }: OrdersPartProps) => {
+/**
+ * ⚠️ 02a v1.1.16 DN-29 (v1.1.14 DN-14): the rounds this device last read for each seating, for this page's life — a
+ * sheet opened again while the hub is offline shows them (with "as of"), never an empty list. Memory only.
+ */
+const lastRead = new Map<string, { body: SeatingOrdersBody; at: number }>();
+/** tests: forget the page's reads */
+export const resetLastReads = (): void => lastRead.clear();
+
+export const OrdersPart = ({ seating_id, table_ids, primary_table_id, mine, onRounds, onOrders, u3 = false }: OrdersPartProps) => {
   const shell = useShell();
   const rows = useContext(LateAlertsContext);
   const drafts = useDrafts();
@@ -87,8 +96,9 @@ export const OrdersPart = ({ seating_id, table_ids, primary_table_id, mine, onRo
 
   useEffect(() => {
     // another seating (split, merge): nothing of the old one stays on screen or is acted on
-    setRead(null);
-    setReadAt(null);
+    const kept = lastRead.get(seating_id);
+    setRead(kept === undefined ? null : { seating_id, body: kept.body });
+    setReadAt(kept === undefined ? null : kept.at);
     setSelected(null);
     const caughtNow = live.part('orders') as OrdersCatchUp | undefined;
     const seeded = (caughtNow?.orders ?? []).filter((o) => o.table_key === `dine_in:${seating_id}`);
@@ -110,8 +120,10 @@ export const OrdersPart = ({ seating_id, table_ids, primary_table_id, mine, onRo
           orders: new Set(answer.data.orders.map((o) => o.order_id)),
           lines: new Set(answer.data.orders.flatMap((o) => o.lines.map((l) => l.order_item_id))),
         };
+        const at = shellRef.current.clock.nowMs();
+        lastRead.set(seating_id, { body: answer.data, at });
         setRead({ seating_id, body: answer.data });
-        setReadAt(shellRef.current.clock.nowMs());
+        setReadAt(at);
       },
     });
     reader.current = r;
@@ -155,7 +167,10 @@ export const OrdersPart = ({ seating_id, table_ids, primary_table_id, mine, onRo
   const slips = caught?.open_slips === undefined && liveSlips === null ? undefined : [...(caught?.open_slips ?? []).filter((s) => !(liveSlips ?? []).some((x) => x.alert_id === s.alert_id)), ...(liveSlips ?? [])];
 
   // 02b v1.0.21 §8 (STAB-5): a split line's parts show as one row per stage (groupParts); the commands name the parts
-  const orders = useMemo(() => [...(body?.orders ?? [])].sort((a, b) => a.placed_at - b.placed_at).map((o) => ({ ...o, lines: groupParts(o.lines) })), [body]);
+  // ⚠️ 02b v1.0.41 QA7-7 (R7-7): only the CURRENT bill's orders — a paid bill's rounds never show beside the new bill's
+  const orders = useMemo(() => currentBillOrders(body?.orders ?? []).sort((a, b) => a.placed_at - b.placed_at).map((o) => ({ ...o, lines: groupParts(o.lines) })), [body]);
+  // the hub's seating total while the seating has one bill (DB-41 and all); after a paid bill, the current bill's lines
+  const shownTotal = useMemo(() => (body === null ? 0 : body.orders.every((x) => !x.billed) ? body.total_minor : billTotalOf(currentBillOrders(body.orders))), [body]);
   // 04 §8 Pending tag: pending-voids with every read of the seating's orders. ⚠️ 05 v1.0.47 QA-24 (F21, DB-41): the
   // total is the bill as it stands — a waiting void is NOT taken off (the cash desk shows the same); the line is marked
   const orderIds = orders.map((o) => o.order_id);
@@ -178,6 +193,12 @@ export const OrdersPart = ({ seating_id, table_ids, primary_table_id, mine, onRo
   // 04 v1.0.5 §8 Cancel table (row S-1): the live rounds of this read, with the table view's round numbers
   const roundsRef = useRef(onRounds);
   roundsRef.current = onRounds;
+  // ⚠️ 02a v1.1.15 DN-22: the U3 sheet reads this part's answer (promise box, Serve, slots) — no second read
+  const ordersRef = useRef(onOrders);
+  ordersRef.current = onOrders;
+  useEffect(() => {
+    if (body !== null) ordersRef.current?.(body.orders);
+  }, [body]);
   const liveKey = body === null ? '' : orders.map((o) => `${o.order_id}:${o.cancelled}:${o.billed}:${o.lines.map((l) => l.live_units).join('.')}`).join('|');
   useEffect(() => {
     if (body === null) return;
@@ -261,10 +282,16 @@ export const OrdersPart = ({ seating_id, table_ids, primary_table_id, mine, onRo
             fill(t('tv.updated'), { time: timeText(readAt, offset) })
           ) : body !== null && orders.length > 0 ? (
             <>
-              {fill(t('tv.n_orders'), { n: String(orders.length) })} ·{' '}
-              <b className="num" dir={MONEY_DIR}>
-                {money(body.total_minor)}
-              </b>
+              {fill(t('tv.n_orders'), { n: String(orders.length) })}
+              {/* ⚠️ 02a v1.1.15 DN-22: the U3 sheet shows the total under the rounds ("Bill so far") */}
+              {!u3 && (
+                <>
+                  {' · '}
+                  <b className="num" dir={MONEY_DIR}>
+                    {money(shownTotal)}
+                  </b>
+                </>
+              )}
               {toWeigh > 0 && <small>{fill(t('tv.to_weigh'), { n: String(toWeigh) })}</small>}
               {pendingRefund > 0 && (
                 <span className="xp">{fill(t('void.pending.still_counted'), { amount: money(pendingRefund) })}</span>
@@ -273,13 +300,12 @@ export const OrdersPart = ({ seating_id, table_ids, primary_table_id, mine, onRo
           ) : null}
         </span>
       </div>
-      {queuedRounds.map((e, i) => (
+      {queuedRounds.map((e) => (
         <QueuedRound
           key={e.entry_id}
           payload={e.payload as SubmitOrderPayload}
-          n={orders.length + i + 1}
           queuedAt={e.queued_at}
-          by={e.staff_id === shell.me?.staff_id ? shell.me.name : null}
+          by={e.staff_id === shell.me?.staff_id ? shell.me.name : (orders.find((o) => o.placed_by.staff_id === e.staff_id)?.placed_by.name ?? null)}
           config={shell.config.snapshot()}
           utcOffsetMs={offset}
         />
@@ -290,14 +316,32 @@ export const OrdersPart = ({ seating_id, table_ids, primary_table_id, mine, onRo
           order={o}
           n={numberOf.get(o.order_id) ?? 0}
           utcOffsetMs={offset}
+          nowMs={shell.clock.nowMs()}
           selected={selected}
           onSelect={select}
           controls={controls(o)}
           below={below}
           forceOpen={forced === o.order_id}
+          // ⚠️ 02b v1.0.38 S6b: Send on a held round (queued like any command; the frame re-reads the rounds)
+          onSendHeld={(order_id) => void shell.enqueue('SendHeldOrder', { order_id }, { label: `${t(o.held_after === 'karahi' ? 'dn.held.send_naan' : 'dn.held.send_now')} · ${fill(t('order.round'), { n: String(numberOf.get(order_id) ?? 0) })}` }).then(() => reread())}
         />
       ))}
+      {u3 && body !== null && orders.length > 0 && (
+        <div className="dn-tot" data-bill-so-far="">
+          <span>{t('dn.total')}</span>
+          <b className="money num" dir={MONEY_DIR}>
+            {money(shownTotal)}
+          </b>
+        </div>
+      )}
       <CompItPrompt seating_id={seating_id} orders={lineOrders} source={COMP_IT_SOURCE} onChanged={reread} />
     </>
   );
 };
+
+export { currentBillOrders };
+
+/** QA7-7: the shown bill's total — Σ billed_minor over its live (not cancelled) orders, as the hub's seating total sums */
+export function billTotalOf(orders: ReadonlyArray<{ cancelled: boolean; lines: ReadonlyArray<{ billed_minor: number }> }>): number {
+  return orders.filter((o) => !o.cancelled).reduce((n, o) => n + o.lines.reduce((m, l) => m + l.billed_minor, 0), 0);
+}

@@ -9,7 +9,6 @@ Needs native review as well: the 02b entries of `ur.ts` that are not on a frame 
 | Key | English | Note |
 |---|---|---|
 | `menu.here_kitchen` | 0 here · kitchen |  |
-| `tv.food_at` | Food at {time} |  |
 | `tv.progress` | Kitchen progress updated {time} |  |
 | `tv.refresh` | Refresh |  |
 | `tv.updated` | Updated {time} |  |

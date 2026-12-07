@@ -1,5 +1,5 @@
 // 05 v1.0.41 (owner 2026-11-29 DESK-BUILD) lane A1: payment modes and the static QR (DB-1, 05a CD-2), the card code
-// rule (DB-3), To verify (DB-4, DB-20 `unverified`), card machines and the card settlement (DB-5). Tests #65a, #65b,
+// rule (DB-3), To verify (DB-4, DB-20 `unverified`), the card settlement (DB-5; ⚠️ 05 v1.0.50 S1: per card method, no card machines). Tests #65a, #65b,
 // #65i – #65n. Real commands over HTTP through the hub's writer and the real `billing` / `shifts` folds.
 import { rateBpRates, type BranchConfig, type SnapshotBilling } from '@pos/events';
 import { aPaymentRemoved } from '@pos/events/testing';
@@ -14,7 +14,7 @@ import { statementCounter } from '../helpers/statement-counter';
 import type { TestHub } from '../helpers/test-hub';
 import { openDay, voidsMenu } from '../voids/fixtures';
 import type { EngineState } from '@pos/engine';
-import { answer, appendOrder, drawerDevice, FX, openSeating, post, signIn, signInOn, STAFF, startBilling, takeawayOrder, VX, type Reply, type Who } from './fixtures';
+import { appendOrder, drawerDevice, FX, openSeating, post, signIn, signInOn, STAFF, startBilling, takeawayOrder, VX, type Reply, type Who } from './fixtures';
 
 let hub: TestHub;
 
@@ -30,7 +30,12 @@ const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a
 const PNG_SHA = 'ab'.repeat(32);
 
 interface DocOptions {
-  machines?: Array<{ machine_id: string; name: string; is_active: boolean }>;
+  /** ⚠️ 05 v1.0.50 S1: more card METHODS beside 'card' (each its own pattern and rate) */
+  card_methods?: Array<{ mode_id: string; name: string; reference_pattern?: string; tax_rate_bp?: number; is_active?: boolean }>;
+  /** ⚠️ 05 v1.0.50 S1: an old document's `card_machines` (R29: ignored) */
+  old_card_machines?: Array<{ machine_id: string; name: string; is_active: boolean }>;
+  /** ⚠️ 05 v1.0.50 S1: the branch setting (absent = on) */
+  card_check_at_day_close?: boolean;
   /** a pattern on the card mode (absent = the default 6-character code) */
   card_pattern?: string;
 }
@@ -52,8 +57,10 @@ function billingDoc(o: DocOptions = {}): SnapshotBilling {
       { ...digital, mode_id: 'ep', name: 'Easypaisa', kind: 'static_qr', wallet: 'easypaisa', sort_order: 3, qr_image: { sha256: PNG_SHA, content_type: 'image/png', data_base64: PNG.toString('base64') } },
       { ...digital, mode_id: 'jc', name: 'JazzCash', kind: 'static_qr', wallet: 'jazzcash', sort_order: 2 },
       { ...digital, mode_id: 'bank', name: 'Bank / Raast', kind: 'static_qr', wallet: 'bank_raast', sort_order: 4, is_active: false },
+      ...(o.card_methods ?? []).map((c, i) => ({ ...digital, kind: 'card', sort_order: 5 + i, ...c })),
     ],
-    ...(o.machines === undefined ? {} : { card_machines: o.machines }),
+    ...(o.old_card_machines === undefined ? {} : { card_machines: o.old_card_machines }),
+    ...(o.card_check_at_day_close === undefined ? {} : { card_check_at_day_close: o.card_check_at_day_close }),
     jurisdiction: { ...pk.jurisdiction, rules: pk.jurisdiction.rules.map((r) => ({ ...r, rounding_step_minor: 100, rounding_mode: 'nearest', rounding_applies_to: 'all', buyer_id: { ...r.buyer_id, threshold_minor: null } })) },
     tax_profiles: [
       {
@@ -152,10 +159,11 @@ const billOf = (payment_id: string) => db().prepare('SELECT bill_id FROM bill_pa
 // ================================================================================================= DB-1, CD-2
 
 describe('[05 v1.0.41 DB-1, #65a] GET /queries/payment-modes', () => {
-  it('active modes by sort_order with wallet, effective reference pattern, tax rate and QR url; card machines beside them; 0 statements', async () => {
-    await start({ machines: [{ machine_id: 'hbl', name: 'HBL', is_active: true }, { machine_id: 'old', name: 'Old', is_active: false }] });
+  // ⚠️ 05 v1.0.50 S1: no `card_machines` beside the modes any more — an old document's list is ignored (R29)
+  it('[05 v1.0.50 S1] active modes by sort_order with wallet, effective reference pattern, tax rate and QR url; no card machines (an old document\'s list ignored); 0 statements', async () => {
+    await start({ old_card_machines: [{ machine_id: 'hbl', name: 'HBL', is_active: true }, { machine_id: 'old', name: 'Old', is_active: false }] });
     const cashier = signIn(hub, STAFF.cashier);
-    const res = await read<{ modes: Array<Record<string, unknown>>; card_machines: unknown[] }>(cashier, '/queries/payment-modes');
+    const res = await read<{ modes: Array<Record<string, unknown>> }>(cashier, '/queries/payment-modes');
     expect(res.status).toBe(200);
     const r = { data: res.data.modes };
     expect(r.data.map((m) => m['mode_id'])).toEqual(['cash', 'card', 'jc', 'ep']);
@@ -163,7 +171,7 @@ describe('[05 v1.0.41 DB-1, #65a] GET /queries/payment-modes', () => {
     expect(r.data[1]).toMatchObject({ mode_id: 'card', kind: 'card', reference_required: true, reference_pattern: '^[A-Z0-9]{6}$', qr: null });
     expect(r.data[2]).toMatchObject({ mode_id: 'jc', kind: 'static_qr', wallet: 'jazzcash', reference_pattern: null, qr: null });
     expect(r.data[3]).toMatchObject({ mode_id: 'ep', wallet: 'easypaisa', qr: { url: `/assets/payment-qr/ep?v=${PNG_SHA.slice(0, 12)}`, sha256: PNG_SHA } });
-    expect(res.data.card_machines).toEqual([{ machine_id: 'hbl', name: 'HBL' }]);
+    expect(Object.keys(res.data)).toEqual(['modes']);
     expect(handled['payment-modes']).toBe(0);
   });
 });
@@ -207,7 +215,9 @@ describe('[05 v1.0.41 DB-3, #65i] card approval code', () => {
     const good = ok(await pay(who, { ...ref, reference: ' 48k291 ' }));
     const payment_id = good.result!['payment_id'] as string;
     expect(db().prepare('SELECT reference FROM payment_references WHERE payment_id = ?').pluck().get(payment_id)).toBe('48K291');
-    expect(added(good)).toMatchObject({ has_reference: true, card_machine_id: 'card' });
+    expect(added(good)).toMatchObject({ has_reference: true });
+    // ⚠️ 05 v1.0.50 S1: a card payment names no card machine
+    expect(added(good)).not.toHaveProperty('card_machine_id');
     expect(added(good)).not.toHaveProperty('verify_state');
   });
 
@@ -224,24 +234,47 @@ describe('[05 v1.0.41 DB-3, #65i] card approval code', () => {
 
 // ================================================================================================= DB-5 (AddPayment)
 
-describe('[05 v1.0.41 DB-5, #65m] card machine on AddPayment', () => {
-  it('one active machine: absent = that one; two: required (VALIDATION_FAILED card_machine_id); unknown or inactive → 422 CONFIG_REFERENCE_INVALID; a non-card mode refuses it', async () => {
-    await start({ machines: [{ machine_id: 'hbl', name: 'HBL', is_active: true }, { machine_id: 'mcb', name: 'MCB', is_active: true }, { machine_id: 'old', name: 'Old', is_active: false }] });
+// ⚠️ 05 v1.0.50 S1 (replaces DB-5's "card machine on AddPayment": machine required with two, unknown → 422, a non-card
+// mode refuses it): card machines are not a product concept. A card is a payment method like a wallet.
+describe('[05 v1.0.50 S1] several card methods on AddPayment', () => {
+  const methods = [
+    { mode_id: 'card_hbl', name: 'Card · HBL', reference_pattern: '^[A-Z]{2}[0-9]{4}$', tax_rate_bp: 500 },
+    { mode_id: 'card_meezan', name: 'Card · Meezan', reference_pattern: '^[0-9]{8}$', tax_rate_bp: 500 },
+  ];
+
+  it('[05 v1.0.50 S1] several card methods pay with their own pattern (upper-cased first); each refuses the other\'s code with its own pattern; the payment names its method, never a machine', async () => {
+    await start({ card_methods: methods });
     const { who } = await drawer(STAFF.cashier, 'Kiosk A');
     const t = fourKarahi();
-    const base = { bill_ref: { seating_id: t.seating_id }, mode_id: 'card', amount_minor: 10_000, reference: 'ABC123' };
-    const none = await pay(who, base);
-    expect(none.status).toBe(400);
-    expect(none.error).toMatchObject({ code: 'VALIDATION_FAILED', details: { field: 'card_machine_id' } });
-    for (const id of ['nope', 'old']) {
-      const r = await pay(who, { ...base, card_machine_id: id });
-      expect(r.status, id).toBe(422);
-      expect(r.error).toEqual({ code: 'CONFIG_REFERENCE_INVALID', details: { field: 'card_machine_id' } });
+    const bill_ref = { seating_id: t.seating_id };
+    expect((await pay(who, { bill_ref, mode_id: 'card_hbl', amount_minor: 10_000, reference: '12345678' })).error).toEqual({ code: 'PAYMENT_REFERENCE_INVALID', details: { pattern: '^[A-Z]{2}[0-9]{4}$' } });
+    expect((await pay(who, { bill_ref, mode_id: 'card_meezan', amount_minor: 10_000, reference: 'ab1234' })).error).toEqual({ code: 'PAYMENT_REFERENCE_INVALID', details: { pattern: '^[0-9]{8}$' } });
+    const hbl = ok(await pay(who, { bill_ref, mode_id: 'card_hbl', amount_minor: 10_000, reference: ' ab1234 ' }));
+    const meezan = ok(await pay(who, { bill_ref, mode_id: 'card_meezan', amount_minor: 20_000, reference: '12345678' }));
+    expect(added(hbl)).toMatchObject({ mode_id: 'card_hbl', payment_class: 'digital', has_reference: true });
+    expect(added(meezan)).toMatchObject({ mode_id: 'card_meezan', payment_class: 'digital', has_reference: true });
+    for (const r of [hbl, meezan]) expect(added(r)).not.toHaveProperty('card_machine_id');
+    expect(db().prepare('SELECT reference FROM payment_references WHERE payment_id = ?').pluck().get(hbl.result!['payment_id'])).toBe('AB1234');
+    // the desk lists each card method as its own mode (pattern and rate)
+    const modes = await read<{ modes: Array<Record<string, unknown>> }>(who, '/queries/payment-modes');
+    expect(modes.data.modes.filter((m) => m['kind'] === 'card').map((m) => [m['mode_id'], m['name'], m['reference_pattern'], m['tax_rate_bp']])).toEqual([
+      ['card', 'Card', '^[A-Z0-9]{6}$', 500],
+      ['card_hbl', 'Card · HBL', '^[A-Z]{2}[0-9]{4}$', 500],
+      ['card_meezan', 'Card · Meezan', '^[0-9]{8}$', 500],
+    ]);
+  });
+
+  it('[05 v1.0.50 S1] card_machine_id from an old client is accepted and ignored (never checked, never recorded), on a card or any other mode', async () => {
+    await start({ old_card_machines: [{ machine_id: 'hbl', name: 'HBL', is_active: true }] });
+    const { who } = await drawer(STAFF.cashier, 'Kiosk A');
+    const t = fourKarahi();
+    const bill_ref = { seating_id: t.seating_id };
+    const card = ok(await pay(who, { bill_ref, mode_id: 'card', amount_minor: 10_000, reference: 'ABC123', card_machine_id: 'nope' }));
+    const qr = ok(await pay(who, { bill_ref, mode_id: 'jc', amount_minor: 10_000, reference: 'x', card_machine_id: 'hbl' }));
+    for (const r of [card, qr]) {
+      expect(added(r)).not.toHaveProperty('card_machine_id');
+      expect(db().prepare('SELECT card_machine_id FROM bill_payments WHERE payment_id = ?').pluck().get(r.result!['payment_id'])).toBeNull();
     }
-    expect((await pay(who, { ...base, mode_id: 'jc', reference: 'x', card_machine_id: 'hbl' })).error).toMatchObject({ code: 'VALIDATION_FAILED', details: { field: 'card_machine_id' } });
-    const r = ok(await pay(who, { ...base, card_machine_id: 'mcb' }));
-    expect(added(r)).toMatchObject({ card_machine_id: 'mcb' });
-    expect(db().prepare('SELECT card_machine_id FROM bill_payments WHERE payment_id = ?').pluck().get(r.result!['payment_id'])).toBe('mcb');
   });
 });
 
@@ -257,6 +290,7 @@ describe('[05 v1.0.41 DB-4, #65j – #65l] To verify', () => {
     const p1 = ok(await pay(a.who, { bill_ref: { seating_id: t1.seating_id }, mode_id: 'ep', amount_minor: 200_000, reference: 'EP-1001' }));
     const p2 = ok(await pay(a.who, { bill_ref: { seating_id: t1.seating_id }, mode_id: 'jc', amount_minor: 100_000, reference: 'JC-2002' }));
     const p3 = ok(await pay(m.who, { bill_ref: { seating_id: t2.seating_id }, mode_id: 'ep', amount_minor: 50_000, reference: 'EP-3003' }));
+    ok(await post(hub, m.who, 'stop-paying', 'StopPaying', { bill_id: p3.result!['bill_id'] })); // ⚠️ 05 v1.0.50 S2: Kiosk M leaves the pay panel
     ok(await pay(a.who, { bill_ref: { seating_id: t2.seating_id }, mode_id: 'card', amount_minor: 10_000, reference: 'CARD01' }));
     const id = (r: Reply) => r.result!['payment_id'] as string;
     return { a, m, t1, t2, p1: id(p1), p2: id(p2), p3: id(p3), first: p1 };
@@ -386,48 +420,53 @@ function zOf(): Record<string, unknown> {
 
 // ================================================================================================= DB-5 settlement
 
-describe('[05 v1.0.41 DB-5, #65n] RecordCardSettlement and the card-settlement list', () => {
-  it('POS total = Σ net card payments of the day on that machine; difference flagged; re-record replaces; "Not entered" = null; the Z carries the list; 1 statement', async () => {
-    await start({ machines: [{ machine_id: 'hbl', name: 'HBL', is_active: true }, { machine_id: 'mcb', name: 'MCB', is_active: true }] });
+// ⚠️ 05 v1.0.50 S1 (replaces DB-5's per-machine settlement): one typed total per card METHOD.
+describe('[05 v1.0.50 S1] RecordCardSettlement per card method and the card-settlement list', () => {
+  it('[05 v1.0.50 S1] POS total = Σ net payments of the day on that card method; difference flagged; a difference needs a note; re-record replaces; "Not entered" = null; the Z carries card_methods; 1 statement', async () => {
+    await start({ card_methods: [{ mode_id: 'card_hbl', name: 'Card · HBL' }] });
     const a = await drawer(STAFF.cashier, 'Kiosk A');
     const m = signIn(hub, STAFF.manager);
     const t = fourKarahi();
     const bill_ref = { seating_id: t.seating_id };
-    ok(await pay(a.who, { bill_ref, mode_id: 'card', amount_minor: 120_000, reference: 'AAA111', card_machine_id: 'hbl' }));
-    ok(await pay(a.who, { bill_ref, mode_id: 'card', amount_minor: 30_000, reference: 'BBB222', card_machine_id: 'hbl' }));
+    ok(await pay(a.who, { bill_ref, mode_id: 'card', amount_minor: 120_000, reference: 'AAA111' }));
+    ok(await pay(a.who, { bill_ref, mode_id: 'card', amount_minor: 30_000, reference: 'BBB222' }));
+    ok(await pay(a.who, { bill_ref, mode_id: 'jc', amount_minor: 40_000, reference: 'JC-1' })); // a wallet is never a card method
     ok(await pay(a.who, { bill_ref, mode_id: 'cash', amount_minor: 100_000 }));
 
-    expect((await settle(a.who, { machine_id: 'hbl', machine_total_minor: 1 })).status).toBe(403);
-    expect((await settle(m, { machine_id: 'nope', machine_total_minor: 1 })).error).toEqual({ code: 'CONFIG_REFERENCE_INVALID', details: { field: 'machine_id' } });
+    expect((await settle(a.who, { mode_id: 'card', typed_total_minor: 1 })).status).toBe(403);
+    for (const mode_id of ['nope', 'jc', 'cash']) {
+      expect((await settle(m, { mode_id, typed_total_minor: 1 })).error, mode_id).toEqual({ code: 'CONFIG_REFERENCE_INVALID', details: { field: 'mode_id' } });
+    }
+    // the old machine-keyed body is refused (strict)
+    expect((await settle(m, { machine_id: 'card', machine_total_minor: 1 })).status).toBe(400);
     // ⚠️ DB-28: a difference needs a note (400 VALIDATION_FAILED { field: 'note' }); a blank one is none
     for (const note of [undefined, '  ']) {
-      const bare = await settle(m, { machine_id: 'hbl', machine_total_minor: 149_000, ...(note === undefined ? {} : { note }) });
+      const bare = await settle(m, { mode_id: 'card', typed_total_minor: 149_000, ...(note === undefined ? {} : { note }) });
       expect([bare.status, bare.error?.code, bare.error?.details['field']]).toEqual([400, 'VALIDATION_FAILED', 'note']);
     }
-    expect(db().prepare('SELECT COUNT(*) FROM card_settlements').pluck().get()).toBe(0);
-    const short = ok(await settle(m, { machine_id: 'hbl', machine_total_minor: 149_000, note: 'slip torn' }));
-    expect(short.result).toEqual({ business_date: expect.any(String), machine_id: 'hbl', pos_total_minor: 150_000, machine_total_minor: 149_000, difference_minor: -1_000, flagged: true });
-    expect(short.events.map((e) => [e.event_type, e.stream_type])).toEqual([['CardSettlementRecorded', 'hub']]);
+    expect(db().prepare('SELECT COUNT(*) FROM card_method_settlements').pluck().get()).toBe(0);
+    const short = ok(await settle(m, { mode_id: 'card', typed_total_minor: 149_000, note: 'slip torn' }));
+    expect(short.result).toEqual({ business_date: expect.any(String), mode_id: 'card', pos_total_minor: 150_000, typed_total_minor: 149_000, difference_minor: -1_000, flagged: true });
+    expect(short.events.map((e) => [e.event_type, e.stream_type])).toEqual([['CardMethodSettlementRecorded', 'hub']]);
     expect(handled['record-card-settlement']).toBeLessThanOrEqual(2); // the POS total (1), the note (1)
 
     const list = await read<Array<Record<string, unknown>>>(m, '/queries/card-settlement');
     expect(list.data).toEqual([
-      // ⚠️ 05 v1.0.47 QA-4 (F40): + machine_name on the read rows
-      { machine_id: 'hbl', name: 'HBL', machine_name: 'HBL', pos_total_minor: 150_000, machine_total_minor: 149_000, difference_minor: -1_000, flagged: true },
-      { machine_id: 'mcb', name: 'MCB', machine_name: 'MCB', pos_total_minor: 0, machine_total_minor: null, difference_minor: null, flagged: false },
+      { mode_id: 'card', name: 'Card', pos_total_minor: 150_000, typed_total_minor: 149_000, difference_minor: -1_000, flagged: true },
+      { mode_id: 'card_hbl', name: 'Card · HBL', pos_total_minor: 0, typed_total_minor: null, difference_minor: null, flagged: false },
     ]);
     expect(handled['card-settlement']).toBeLessThanOrEqual(2);
     expect((await read(a.who, '/queries/card-settlement')).status).toBe(403);
 
     // re-recording replaces it
-    ok(await settle(m, { machine_id: 'hbl', machine_total_minor: 150_000 }));
+    ok(await settle(m, { mode_id: 'card', typed_total_minor: 150_000 }));
     const again = await read<Array<Record<string, unknown>>>(m, '/queries/card-settlement');
-    expect(again.data[0]).toMatchObject({ machine_total_minor: 150_000, difference_minor: 0, flagged: false });
-    expect(db().prepare('SELECT COUNT(*) FROM card_settlements').pluck().get()).toBe(1);
+    expect(again.data[0]).toMatchObject({ typed_total_minor: 150_000, difference_minor: 0, flagged: false });
+    expect(db().prepare('SELECT COUNT(*) FROM card_method_settlements').pluck().get()).toBe(1);
 
     const z = zOf();
-    // the Z keeps its v1.0.41 row shape (machine_name is the read's, ⚠️ 05 v1.0.47 QA-4)
-    expect(z['card_settlement']).toEqual(again.data.map((row) => Object.fromEntries(Object.entries(row).filter(([k]) => k !== 'machine_name'))));
+    expect(z['card_methods']).toEqual(again.data);
+    expect(z).not.toHaveProperty('card_settlement');
     const audit = db().prepare("SELECT action, subject_type, amount_minor FROM audit_entries WHERE action = 'card_settlement_recorded' ORDER BY seq").all();
     expect(audit).toEqual([
       { action: 'card_settlement_recorded', subject_type: 'day', amount_minor: 149_000 },
@@ -438,7 +477,7 @@ describe('[05 v1.0.41 DB-5, #65n] RecordCardSettlement and the card-settlement l
 
 // ================================================================================================= DB-28 (round 2)
 
-describe('[05 v1.0.41 DB-28, #65ar – #65at] card settlement blocks the day close; To verify never does; "Not received" raises the reopen', () => {
+describe('[05 v1.0.41 DB-28, #65ar – #65at] card settlement blocks the day close; To verify never does; (⚠️ 05 v1.0.50 S5) "Not received" never raises a reopen', () => {
   const closeDay = (who: Who): Promise<Reply> => post(hub, who, 'close-business-day', 'CloseBusinessDay', {});
   const guardNow = () => {
     const counter = statementCounter(hub.deps.db);
@@ -459,7 +498,7 @@ describe('[05 v1.0.41 DB-28, #65ar – #65at] card settlement blocks the day clo
     const t = fourKarahi();
     const bill_ref = { seating_id: t.seating_id };
     const qr = ok(await pay(a.who, { bill_ref, mode_id: 'ep', amount_minor: 200_000, reference: 'EP-9001' }));
-    ok(await pay(a.who, { bill_ref, mode_id: 'card', amount_minor: 304_000, reference: 'CARD99', ...(o.machines === undefined ? {} : { card_machine_id: o.machines[0]!.machine_id }) }));
+    ok(await pay(a.who, { bill_ref, mode_id: 'card', amount_minor: 304_000, reference: 'CARD99' }));
     const payment_id = qr.result!['payment_id'] as string;
     const bill_id = billOf(payment_id);
     ok(await post(hub, a.who, 'close-split', 'CloseSplit', { bill_ref: { bill_id }, split_no: 1, expected_total_minor: 504_000 }));
@@ -468,19 +507,21 @@ describe('[05 v1.0.41 DB-28, #65ar – #65at] card settlement blocks the day clo
     return { a, m, payment_id, bill_id };
   }
 
-  it('#65ar every active card machine needs its typed total: 409 DAY_CLOSE_BLOCKED card_settlement_missing { machine_ids, count } after the 05 guards (4 statements); an inactive machine never; settled → the day closes with a QR payment still unverified (#65as)', async () => {
-    const machines = [{ machine_id: 'hbl', name: 'HBL', is_active: true }, { machine_id: 'mcb', name: 'MCB', is_active: true }, { machine_id: 'old', name: 'Old', is_active: false }];
-    const { m } = await closedQrAndCard({ machines });
+  // ⚠️ 05 v1.0.50 S1 (was "every active card machine"): per card METHOD
+  it('[05 v1.0.50 S1] #65ar every active card METHOD needs its typed total: 409 DAY_CLOSE_BLOCKED card_settlement_missing { mode_ids, count } after the 05 guards (5 statements); an inactive method never; settled → the day closes with a QR payment still unverified (#65as)', async () => {
+    const card_methods = [{ mode_id: 'card_hbl', name: 'Card · HBL' }, { mode_id: 'card_old', name: 'Card · Old', is_active: false }];
+    const { m } = await closedQrAndCard({ card_methods });
     const g = guardNow();
-    expect(g.value).toEqual({ code: 'DAY_CLOSE_BLOCKED', details: { reason: 'card_settlement_missing', machine_ids: ['hbl', 'mcb'], count: 2 } });
-    expect(g.statements).toBe(4); // shifts, sign-offs, unbilled, the typed totals
+    expect(g.value).toEqual({ code: 'DAY_CLOSE_BLOCKED', details: { reason: 'card_settlement_missing', mode_ids: ['card', 'card_hbl'], count: 2 } });
+    // ⚠️ 05 v1.0.59 QA7-1 (R7-1): + the open requests check (4 → 5)
+    expect(g.statements).toBe(5); // shifts, sign-offs, open requests, unbilled, the typed totals
     const r1 = await closeDay(m);
-    expect([r1.status, r1.error]).toEqual([409, { code: 'DAY_CLOSE_BLOCKED', details: { reason: 'card_settlement_missing', machine_ids: ['hbl', 'mcb'], count: 2 } }]);
+    expect([r1.status, r1.error]).toEqual([409, { code: 'DAY_CLOSE_BLOCKED', details: { reason: 'card_settlement_missing', mode_ids: ['card', 'card_hbl'], count: 2 } }]);
 
-    ok(await settle(m, { machine_id: 'hbl', machine_total_minor: 304_000 }));
-    expect((await closeDay(m)).error).toEqual({ code: 'DAY_CLOSE_BLOCKED', details: { reason: 'card_settlement_missing', machine_ids: ['mcb'], count: 1 } });
-    // a machine with no card payment is entered as 0; a difference need not be zero, only explained
-    ok(await settle(m, { machine_id: 'mcb', machine_total_minor: 1_000, note: 'test swipe' }));
+    ok(await settle(m, { mode_id: 'card', typed_total_minor: 304_000 }));
+    expect((await closeDay(m)).error).toEqual({ code: 'DAY_CLOSE_BLOCKED', details: { reason: 'card_settlement_missing', mode_ids: ['card_hbl'], count: 1 } });
+    // a method with no card payment is entered as 0; a difference need not be zero, only explained
+    ok(await settle(m, { mode_id: 'card_hbl', typed_total_minor: 1_000, note: 'test swipe' }));
     expect(guardNow().value).toBeNull();
 
     // #65as: the Easypaisa payment is still "Not checked yet" — it warns on the Z, it never blocks
@@ -498,45 +539,47 @@ describe('[05 v1.0.41 DB-28, #65ar – #65at] card settlement blocks the day clo
     const m = signIn(hub, STAFF.manager);
     expect((await closeDay(m)).error?.details['reason']).toBe('shift_open');
     ok(await post(hub, a.who, 'count-shift', 'CountShift', { shift_id: a.shift_id, counted_minor: 0 }));
-    expect(guardNow().value).toEqual({ code: 'DAY_CLOSE_BLOCKED', details: { reason: 'card_settlement_missing', machine_ids: ['card'], count: 1 } });
+    expect(guardNow().value).toEqual({ code: 'DAY_CLOSE_BLOCKED', details: { reason: 'card_settlement_missing', mode_ids: ['card'], count: 1 } });
 
-    // the card mode switched off: nothing to settle (the Z lists no machine either)
+    // the card mode switched off: nothing to settle (the Z lists no card method either)
     const entry = currentConfigEntry()!;
     const billing = entry.config.billing as SnapshotBilling;
     const off = { ...billing, payment_modes: billing.payment_modes.map((x) => (x.kind === 'card' ? { ...x, is_active: false } : x)) } as SnapshotBilling;
     swapBranchConfig({ ...entry, config: { ...entry.config, billing: off } });
-    expect(guardNow()).toEqual({ value: null, statements: 3 });
+    expect(guardNow()).toEqual({ value: null, statements: 4 }); // ⚠️ 05 v1.0.59 QA7-1 (R7-1): + the open requests check (3 → 4)
     ok(await closeDay(m));
   });
 
-  it('#65at VerifyPayment flagged ("Not received") raises reopen_bill { payment_not_received } for the closed bill, requested by the flagger, answered by a different holder of reopen-bill; one at a time; an open bill gets none', async () => {
+  it('[05 v1.0.50 S1] card_check_at_day_close off: the card methods never block the close (0 statements for the check); the Z still lists them', async () => {
+    const { m } = await closedQrAndCard({ card_check_at_day_close: false, card_methods: [{ mode_id: 'card_hbl', name: 'Card · HBL' }] });
+    expect(guardNow()).toEqual({ value: null, statements: 4 }); // ⚠️ 05 v1.0.59 QA7-1 (R7-1): + the open requests check (3 → 4)
+    // the day close asks nothing: the card-settlement read is empty
+    expect((await read<unknown[]>(m, '/queries/card-settlement')).data).toEqual([]);
+    const closed = ok(await closeDay(m));
+    const z = closed.events.find((e) => e.event_type === 'ZReportIssued')!.payload as { report: { card_methods: Array<Record<string, unknown>> } };
+    expect(z.report.card_methods.map((r) => [r['mode_id'], r['pos_total_minor'], r['typed_total_minor']])).toEqual([
+      ['card', 304_000, null],
+      ['card_hbl', 0, null],
+    ]);
+  });
+
+  // ⚠️ 05 v1.0.50 S5 supersedes #65at (DB-28 "Not received" raised a reopen_bill request): the auto reopen request is
+  // removed — a flag is only the answer; a Not received marks the payment; neither ever raises a request.
+  it('[05 v1.0.50 S5] #65at a flagged answer and a Not received never raise a reopen_bill request (no payment_not_received reopen); the closed bill stays closed', async () => {
     const { m, payment_id, bill_id } = await closedQrAndCard();
     const flagged = ok(await verify(m, { payment_id, outcome: 'flagged', note: 'not in the app' }));
-    expect(flagged.events.map((e) => e.event_type).slice(0, 2)).toEqual(['PaymentVerified', 'AlertRaised']);
-    const raised = flagged.events.find((e) => e.event_type === 'AlertRaised')!.payload as Record<string, unknown> & { request: Record<string, unknown>; values: Record<string, unknown> };
-    expect(raised).toMatchObject({ kind: 'reopen_bill', subject_stream_id: bill_id, dedupe_key: `reopen:${bill_id}`, requester_staff_id: STAFF.manager });
-    expect(raised.request).toMatchObject({ right_mode: 'holders', base_permission: 'reopen-bill', approver_role_ids: [] });
-    expect(raised.values).toMatchObject({ bill_id, reason_code: 'payment_not_received', has_note: false, note_id: null });
-    expect(handled['verify-payment']).toBeLessThanOrEqual(3 + 5 + 8); // DB-4's 3, the reopen's reads 5, 01d's raise
-    const alert_id = raised['alert_id'] as string;
-
-    // one at a time: flag → verified → flagged again raises nothing while the request is open
-    ok(await verify(m, { payment_id, outcome: 'verified' }));
-    const again = ok(await verify(m, { payment_id, outcome: 'flagged' }));
-    expect(again.events.map((e) => e.event_type)).toEqual(['PaymentVerified']);
-    expect(db().prepare("SELECT COUNT(*) FROM alerts WHERE kind = 'reopen_bill'").pluck().get()).toBe(1);
-
-    // the flagger cannot answer it; a different holder (the owner) approves → the bill reopens with that reason
-    const self = await answer(hub, m, alert_id, 'approve');
-    expect(self.status).toBe(403);
-    const approved = ok(await answer(hub, signIn(hub, 'S_OWNER'), alert_id, 'approve'));
-    const reopened = approved.events.find((e) => e.event_type === 'BillReopened')!.payload;
-    expect(reopened).toMatchObject({ bill_id, reason_code: 'payment_not_received', requester_staff_id: STAFF.manager, approver_staff_id: 'S_OWNER', alert_id });
-    expect(approved.events.filter((e) => e.event_type === 'InvoiceCredited')).toHaveLength(1);
-
-    // the bill is open now: a flag on it raises nothing (its payment is removed instead)
-    ok(await verify(m, { payment_id, outcome: 'verified' }));
-    const onOpen = ok(await verify(m, { payment_id, outcome: 'flagged' }));
-    expect(onOpen.events.map((e) => e.event_type)).toEqual(['PaymentVerified']);
+    expect(flagged.events.map((e) => e.event_type)).toEqual(['PaymentVerified']);
+    expect(handled['verify-payment']).toBeLessThanOrEqual(3);
+    const nr = ok(await verify(m, { payment_id, outcome: 'not_received', reason_code: 'not_in_account' }));
+    // ⚠️ 05 v1.0.59 QA7-1 (R7-1): on a payment whose shift already closed, the mark is an After close line and the
+    // manager who marks it IS the sign-off — no request at all (was: a shift_variance request)
+    expect(db().prepare('SELECT s.closed_at IS NOT NULL FROM bill_payments p JOIN shifts s ON s.shift_id = p.shift_id WHERE p.payment_id = ?').pluck().get(payment_id)).toBe(1);
+    expect(nr.events.map((e) => e.event_type)).toEqual(['PaymentVerified']);
+    expect(db().prepare("SELECT COUNT(*) FROM alerts WHERE kind = 'shift_variance'").pluck().get()).toBe(0);
+    expect(db().prepare("SELECT COUNT(*) FROM alerts WHERE kind = 'reopen_bill'").pluck().get()).toBe(0);
+    expect(db().prepare('SELECT state FROM bills WHERE bill_id = ?').pluck().get(bill_id)).toBe('closed');
+    // the reason is gone from ReopenBill: asking a reopen with it is a 400
+    const asked = await post(hub, m, 'reopen-bill', 'ReopenBill', { bill_id, reason_code: 'payment_not_received' });
+    expect([asked.status, asked.error?.code]).toEqual([400, 'VALIDATION_FAILED']);
   });
 });

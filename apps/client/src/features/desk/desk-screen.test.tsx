@@ -87,7 +87,7 @@ describe('[05 v1.0.43 DU-2] rail · To pay (DeskHome)', () => {
 });
 
 describe('[05 v1.0.43 DU-6, DU-8] bill · pick a method (DeskBill)', () => {
-  it('opens T7: header, actions, lines, tax by method, one-tap service charge row', async () => {
+  it('opens T7: header, actions, lines, tax by method; ⚠️ 05 v1.0.50 S7: no one-tap service charge row (the setting is off: no row at all)', async () => {
     await desk();
     await open('T7');
     expect($('.dk-bh h1')!.textContent).toBe('Table 7');
@@ -96,32 +96,28 @@ describe('[05 v1.0.43 DU-6, DU-8] bill · pick a method (DeskBill)', () => {
     expect($$('.dk-acts .tk-btn').map((b) => b.textContent)).toEqual(['Split S', 'Discount', 'Check bill', 'More']);
     expect($$('.dk-ln').length).toBe(6);
     expect($('.dk-lines__h')!.textContent).toContain('15 items');
-    expect($('.dk-svc__b')!.textContent).toBe('Add service charge 5%');
-    expect($('.dk-tot')!.textContent).toContain('Sales tax · pick cash or card16% · 5%');
+    expect($('.dk-svc__b')).toBeNull();
+    expect($('[data-svc-row]')).toBeNull();
+    // ⚠️ 05 v1.0.57 P3 (R6-25): no method picked → the cash tax line WITH its amount (never "16% · 5%" alone)
+    expect($('.dk-tot')!.textContent).toContain('Sales tax · cash 16%Rs 914');
+    expect($('.dk-tot')!.textContent).not.toContain('16% · 5%');
     expect($$('.dk-method').map((b) => b.querySelector('.money')!.textContent)).toEqual(['Rs 6,624', 'Rs 5,996', 'Rs 5,996']);
   });
 
-  it('service charge: one tap on, toast, one tap off (DeskServiceCharge, DB-6)', async () => {
-    await desk();
+  // ⚠️ 05 v1.0.50 S7 supersedes DB-6's one tap (DeskServiceCharge): the charge is the branch's setting
+  it('[05 v1.0.50 S7] the branch charge on T7: a plain row (no add / remove tap), the method totals include it', async () => {
+    const data = await desk();
+    data.setServiceOn('bill-seat-T7', true);
     await open('T7');
-    m.click($('.dk-svc__b'));
-    await flush(8);
-    expect($('.dk-svc.is-on')!.textContent).toContain('Service charge 5%');
-    expect($('.tk-toast')!.textContent).toContain('Service charge added to T7 · written in the money trail');
+    expect($('[data-svc-row]')!.textContent).toContain('Service charge 5%');
+    expect($('[data-svc-row] button')).toBeNull();
     expect($$('.dk-method')[0]!.querySelector('.money')!.textContent).toBe('Rs 6,955');
-    m.click($('.dk-svc.is-on .dk-svc__b'));
-    await flush(8);
-    // ⚠️ 05 v1.0.48 QB-11 (R2-20): T7's check bill is printed — the removal asks why first
-    m.click(m.button('Customer asked', $('[data-svc-reason]')!));
-    await flush(2);
-    m.click(m.button('Remove', $('[data-svc-reason] .tk-dlg__acts')!));
-    await flush(8);
-    expect($('.dk-svc.is-on')).toBeNull();
   });
 });
 
 describe('[05 v1.0.43 DU-9, DU-12] cash (DeskPayCash, DeskPayCashShort, DeskPaid, DeskCashConfirm)', () => {
-  it('notes, live change in notes, big-note hint, round-the-change helper', async () => {
+  // ⚠️ 05 v1.0.50 S4: the round-the-change helper is removed (was asserted here: "take Rs 24 more → give back Rs 3,400")
+  it('notes, live change in notes, big-note hint; no round-the-change helper (05 v1.0.50 S4)', async () => {
     await desk();
     await open('T7');
     await press('/');
@@ -132,8 +128,8 @@ describe('[05 v1.0.43 DU-9, DU-12] cash (DeskPayCash, DeskPayCashShort, DeskPaid
     expect($('.tk-change .money')!.textContent).toBe('Rs 3,376');
     expect($('.dk-give')!.textContent).toContain('3 × 1,000');
     expect($('.dk-give')!.textContent).toContain('Check the 5,000 note');
-    expect($('.dk-tip')!.textContent).toContain('Round the change: take Rs 24 more → give back Rs 3,400. Only if the customer wants.');
-    expect($('.dk-tip button')!.textContent).toBe('Customer gave Rs 10,024');
+    expect($('.dk-tip')).toBeNull();
+    expect($('.dk-pay')!.textContent).not.toContain('Round the change');
     expect($('.dk-tot__r--big')!.textContent).toBe('Total in cashRs 6,624');
   });
 
@@ -194,12 +190,14 @@ describe('[05 v1.0.43 DU-9, DU-12] cash (DeskPayCash, DeskPayCashShort, DeskPaid
   });
 });
 
-describe('[05 v1.0.43 DU-10] card (DeskPayCard, DeskCardBadCode, DeskCardBusy, CardDeclinedCheck)', () => {
-  it('on the machine, 6-character code with letters, upper-cased', async () => {
+// ⚠️ 05 v1.0.50 S1: Card → code → Paid — no "on the machine" lane, no busy machine (frames DeskPayCard's machine lines
+// and DeskCardBusy no longer match)
+describe('[05 v1.0.43 DU-10; 05 v1.0.50 S1] card (DeskPayCard, DeskCardBadCode, CardDeclinedCheck)', () => {
+  it('[05 v1.0.50 S1] Card → a 6-character code with letters, upper-cased → Paid; no machine lane', async () => {
     await desk();
     await open('T7');
     await press('*');
-    expect($('.dk-lane--on')!.textContent).toContain('On the card machine');
+    expect($('.dk-lane')).toBeNull();
     expect($('.dk-due .money')!.textContent).toBe('Rs 5,996');
     for (const k of '48k2') await press(k);
     expect($('[data-code]')!.textContent).toBe('48K2');
@@ -213,16 +211,17 @@ describe('[05 v1.0.43 DU-10] card (DeskPayCard, DeskCardBadCode, DeskCardBusy, C
     expect($('.dk-facts')!.textContent).toContain('Card · code 48K291');
   });
 
-  it('a second card bill while the machine is out: busy, Paid off, offer cash', async () => {
+  it('[05 v1.0.50 S1] a second card bill right after another: no "machine is with T9", no busy; its own code pays it', async () => {
     await desk();
     await open('T9');
     await press('*');
     clock += 80_000;
     await open('T11');
     await press('*');
-    expect($('.dk-lane')!.textContent).toContain('Card machine is with T9 · 1:20');
-    expect($('.dk-paid')!.getAttribute('aria-disabled')).toBe('true');
-    expect($$('.dk-row').find((r) => r.textContent?.includes('Owais'))!.textContent).toContain('On card machine');
+    expect(m.text()).not.toContain('Card machine is with');
+    expect($$('.dk-row').find((r) => r.textContent?.includes('Owais'))!.textContent).not.toContain('On card machine');
+    for (const k of 'AB1234') await press(k);
+    expect($('.dk-paid')!.getAttribute('aria-disabled')).toBeNull();
   });
 
   it('"Card declined" asks whether the slip said APPROVED first', async () => {
@@ -241,14 +240,15 @@ describe('[05 v1.0.43 DU-11] QR / wallet (DeskPayQR)', () => {
     await press('-');
     expect($$('.dk-reasons button').map((b) => b.textContent)).toEqual(['Easypaisa', 'JazzCash', 'Bank / Raast']);
     expect($('.dk-qrbox')!.textContent).toContain('Easypaisa QR on the customer screen');
-    expect(data.lastPayQr()).toMatchObject({ mode_id: 'easypaisa', amount_minor: 599_600 });
+    expect(data.lastShown()).toEqual({ kind: 'pay', mode_id: 'easypaisa', amount_minor: 599_600 });
     expect($('.dk-paid')!.getAttribute('aria-disabled')).toBe('true');
     for (const k of 'TID7041') await press(k);
     expect($('.dk-paid')!.textContent).toContain('Paid · to verify · print receipt');
     await press('Enter');
     await flush(10);
     expect($('.dk-done')).not.toBeNull();
-    expect(data.lastPayQr()).toBeNull();
+    // QA7-2: Paid → "Thank you · Rs X" (the money the close took)
+    expect(data.lastShown()).toMatchObject({ kind: 'paid' });
   });
 });
 
@@ -281,13 +281,36 @@ describe('[05 v1.0.43 DU-27] empty · rush · offline · error states', () => {
     expect($('.dk-seg .tk-chip')!.textContent).toBe('0');
   });
 
-  it('rush: dense rows and "{n} more" (DeskRush)', async () => {
-    await desk('rush');
+  it('rush: dense rows (DeskRush); ⚠️ 05 v1.0.70 QA7-2 flake root cause: EVERY open bill is on the rail — no "{n} more" cut', async () => {
+    const fx = await desk('rush');
     expect($('.dk-list--dense')).not.toBeNull();
-    expect($$('.dk-row').length).toBe(13);
-    expect($('.tk-sec__end')!.textContent).toContain('more');
-    m.click($('.tk-sec__end')!.closest('button'));
-    expect($$('.dk-row').length).toBeGreaterThan(13);
+    // the hub's open bills, every one listed (the asked ones past the 13th were behind "{n} more": a new token on a busy
+    // hub — auto rush at 12 asked — was not on the rail)
+    const all = (await fx.openBills()) as { ok: true; data: { bills: Array<{ identifier: string }> } };
+    expect($$('.dk-row').length).toBe(all.data.bills.length);
+    expect($$('.dk-row:not(.dk-row--quiet)').length).toBeGreaterThan(13);
+    expect($('.tk-sec__end')?.textContent ?? '').not.toContain('more');
+  });
+
+  it('⚠️ 05 v1.0.68 QA7-2: clear search → full list (the not-asked bill found by the search stays on the rail)', async () => {
+    await desk('rush');
+    const before = rowIds();
+    expect(before).toContain('T3');
+    await press('3');
+    expect(rowIds()).toContain('T3');
+    // cleared by emptying the field (the e2e's fill(''))
+    const q = $('[data-q]') as HTMLInputElement;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(q, '');
+      q.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await flush(6);
+    expect(rowIds()).toEqual(before);
+    // and by Esc
+    await press('3');
+    await press('Escape');
+    expect(($('[data-q]') as HTMLInputElement).value).toBe('');
+    expect(rowIds()).toEqual(before);
   });
 
   it('offline: banner, list as of, money actions off (DeskOffline)', async () => {
@@ -338,8 +361,8 @@ describe('[05 v1.0.43 DU-6, DU-12, DU-13] guards and errors', () => {
     for (const k of '10000') await press(k);
     data.setScenario('paid_elsewhere');
     await press('Enter');
-    // 05 v1.0.45 DU-35 (05 v1.0.44 DB-39): who, when and on which device, from the refusal
-    expect($('.tk-banner--danger')!.textContent).toBe('Ali paid this at 2:03 PM on Counter 2');
+    // 05 v1.0.45 DU-35 (05 v1.0.44 DB-39): who and when, from the refusal (⚠️ 05 v1.0.50 S2 (6): + void a card charged here)
+    expect($('.tk-banner--danger')!.textContent).toBe('Ali paid this at 2:03 PM. If you charged a card, cancel that charge now.');
     expect($('.dk-bh__m .tk-chip--ok')!.textContent).toContain('Paid · Rs 6,624');
   });
 
@@ -423,6 +446,15 @@ describe('[05 v1.0.43 DU-6, DU-12, DU-13] guards and errors', () => {
     await flush(8);
     expect($('.dk-scanflash')!.textContent).toBe('Scanned · T7 opened');
     expect($('.dk-bh h1')!.textContent).toBe('Table 7');
+  });
+
+  it('[05 v1.0.60 QA7-27; R7-27] a POSB: code that matches no bill says "Not found" — never silence', async () => {
+    await desk();
+    for (const k of 'POSB:SZZZZZZZZ') await press(k);
+    await press('Enter');
+    await flush(8);
+    expect($('.dk-scanflash')).toBeNull();
+    expect(document.body.textContent).toContain('Not found · POSB:SZZZZZZZZ');
   });
 });
 

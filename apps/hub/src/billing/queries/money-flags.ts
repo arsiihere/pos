@@ -3,8 +3,9 @@
 // grant: a read cannot be approved, as §6.26), the grant before any read. Default day: the open (else last opened)
 // business day. "Of the day" = the audit rows after that date's latest `day_opened` and before the next one, by seq
 // (reports.ts R-85 precedent: a date may hold two sessions; the latest wins).
-//   after_print     — a discount applied (direct or approved), a 04 void, a reopen, a payment removed or a service
-//                     charge taken off (DB-6) on a bill AFTER its check bill or a receipt printed (a check / receipt
+//   after_print     — a discount applied (direct or approved), a 04 void, a reopen or a payment removed on a bill AFTER
+//                     its check bill or a receipt printed (⚠️ 05 v1.0.50 S7: the service charge's after-print case is
+//                     removed — the cashier never removes it; a manager's removal is its own approved trail row) (a check / receipt
 //                     print job of the bill, or of its seating / key while projected, at or before the act; or a
 //                     CheckBillPrinted earlier on the bill's stream)
 //   many_reopens    — one person's BillReopened count of the day ≥ MANY_REOPENS, one row per person, detail = the count
@@ -66,13 +67,13 @@ acts AS (
              WHERE o.order_id = a.order_id AND x.opened_at <= a.recorded_at ORDER BY x.opened_at DESC LIMIT 1))
          ELSE a.subject_id END AS bill_id
   FROM audit_entries a
-  WHERE a.action IN ('discount_applied', 'item_voided', 'bill_reopened', 'payment_removed', 'service_charge')
+  WHERE a.action IN ('discount_applied', 'item_voided', 'bill_reopened', 'payment_removed')
     AND ${IN_WINDOW}
-    AND (a.action <> 'service_charge' OR json_extract(a.detail_json, '$.on') = 0)
 )
 SELECT x.seq, x.recorded_at, x.action, x.actor_staff_id, x.amount_minor, x.mode_id, x.bill_id,
+       -- ⚠️ 05 v1.0.57 P15 (R6-34): "after bill printed" needs a CHECK BILL printed before the act (a receipt never counts)
        (EXISTS (SELECT 1 FROM bill_print_jobs j
-                 WHERE j.doc_kind IN ('check', 'receipt') AND j.created_at <= x.recorded_at
+                 WHERE j.doc_kind = 'check' AND j.created_at <= x.recorded_at
                    AND (j.bill_id = x.bill_id OR (j.bill_id IS NULL AND j.ref_id IN (b.seating_id, b.table_key))))
         OR EXISTS (SELECT 1 FROM events e WHERE e.stream_type = 'bill' AND e.stream_id = x.bill_id
                     AND e.event_type = 'CheckBillPrinted' AND e.seq < x.seq)) AS printed,
@@ -85,7 +86,7 @@ ORDER BY x.seq`;
 interface ActRow extends IdentFacts {
   seq: number;
   recorded_at: number;
-  action: 'discount_applied' | 'item_voided' | 'bill_reopened' | 'payment_removed' | 'service_charge';
+  action: 'discount_applied' | 'item_voided' | 'bill_reopened' | 'payment_removed';
   actor_staff_id: string | null;
   amount_minor: number | null;
   mode_id: string | null;
@@ -165,7 +166,6 @@ const ACT_OF: Record<ActRow['action'], AfterPrintAct> = {
   item_voided: 'void',
   bill_reopened: 'reopen',
   payment_removed: 'payment_removed',
-  service_charge: 'service_charge_off',
 };
 
 /** The bill's lock-safe identifier, as §6.1 `identifierOf` prints it (table / "#53" / "PARKING ABC-123 SEDAN"). */

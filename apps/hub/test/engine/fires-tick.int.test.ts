@@ -22,7 +22,7 @@ import { registerRestaurantBootSteps } from '../../src/sync/boot-steps';
 import { swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { statementCounter } from '../helpers/statement-counter';
 import { stubConfigCloud } from '../helpers/stub-config-cloud';
-import { createTestHub, type TestHub } from '../helpers/test-hub';
+import { createTestHub, pairDevice, type TestHub } from '../helpers/test-hub';
 import { draftOf, fakeSubmit, fakeTap, type FakeOrder } from './fakes';
 
 // As main.ts: the engine steps (and the fires tick, right after 01d's `alerts`), then the restaurant steps.
@@ -101,6 +101,9 @@ describe('03a task 22: the fires tick', () => {
   };
   function kitchen(c: EngineConfig = config()): void {
     append([anEngineConfigApplied({ payload: c as unknown as Record<string, unknown> }), aBusinessDayOpened()]);
+    // ⚠️ 03a v1.2.16 EQ1-7: a station with no screen and no printer is counter-only (its fired lines are done at once);
+    // these kitchens have a paired KDS on every station.
+    for (const st of c.stations) pairDevice(hub, { type: 'kds', stationId: st.station_id });
     clean();
   }
   const submit = (o: FakeOrder): PosEvent[] => fakeSubmit(hub.deps, o);
@@ -185,8 +188,9 @@ describe('03a task 22: the fires tick', () => {
     hub.published.length = 0;
     await pass(due);
     expect(m.tx).toBe(1);
-    expect(insideIntents).toBe(0);
-    expect(m.statements).toBe(1 + m.appendStatements);
+    // ⚠️ 03a v1.2.16 EQ1-6 / EQ1-7: the fire guard's one SELECT over the pass's fired ids (fire-guard.ts)
+    expect(insideIntents).toBe(1);
+    expect(m.statements).toBe(1 + 1 + m.appendStatements);
     expect(hub.published).toHaveLength(1);
     expect(draftsOf(hub.published[0]!)).toEqual(expected);
     expect(fired().sort()).toEqual(['L1', 'L2']);
@@ -267,9 +271,9 @@ describe('03a task 22: the fires tick', () => {
     // §6.2 / §10.5: 0 reads in intents (state in memory). The appends: 1 MAX(seq) + 5 INSERTs + 03c's folds + one
     // checkpoint upsert per projection. The pass: 01d's one indexed SELECT + those. No after-commit statement (no checkpoint pending, no
     // snapshot multiple crossed; the frames read nothing).
-    expect(insideIntents).toBe(0);
+    expect(insideIntents).toBe(1); // ⚠️ 03a v1.2.16 EQ1-6 / EQ1-7: the fire guard's one SELECT
     expect(m.appendStatements).toBe(1 + 5 + KITCHEN_TICKETS_FOLDS + projections);
-    expect(m.statements).toBe(1 + 0 + (1 + 5 + KITCHEN_TICKETS_FOLDS + projections));
+    expect(m.statements).toBe(1 + 1 + (1 + 5 + KITCHEN_TICKETS_FOLDS + projections));
     expect(engine().lines.D).toMatchObject({ stage: 'done', done_at: t0 + 6 * MIN });
     expect(engine().lines.E).toMatchObject({ stage: 'cooking', started_at: P, reserved_seq: null });
     expect(engine().stock.K1).toMatchObject({ on_hand: 4, reserved: 0 });

@@ -148,8 +148,9 @@ describe('03a #59: live state equals replayed state after a mixed day (property,
   });
 
   afterAll(() => {
-    // 45 of the 50 seeds raise a slip today (seeds 27, 32, 37, 42 and 50 do not); at least 40 must.
-    if (slipSeeds.size === SEEDS.length) expect([...slipSeeds.values()].filter((n) => n > 0).length).toBeGreaterThanOrEqual(40);
+    // ⚠️ 03a v1.2.17 L-1: a slip now needs the estimate past the PROMISE + threshold (was the target + threshold), so 22
+    // of the 50 seeds raise one today (was 45); at least 18 must, so the slip paths stay covered by the property.
+    if (slipSeeds.size === SEEDS.length) expect([...slipSeeds.values()].filter((n) => n > 0).length).toBeGreaterThanOrEqual(18);
     if (prioritySeeds.size === SEEDS.length) expect([...prioritySeeds.values()].filter((n) => n > 0).length, 'seeds with a LinePrioritized').toBeGreaterThanOrEqual(PRIORITY_SEEDS_MIN);
     // Every seed's slice holds 3–13 pickup orders today (2026-11-26); each must hold one.
     if (pickupSeeds.size === SEEDS.length) expect(Math.min(...pickupSeeds.values()), 'pickup orders per seed').toBeGreaterThanOrEqual(1);
@@ -192,6 +193,9 @@ describe('03a #59: live state equals replayed state after a mixed day (property,
     const engine = (): EngineState => h.deps.state.get();
     const now = (): number => h.clock.branchNow();
     const device = pairDevice(h, { type: 'tablet' });
+    // ⚠️ 03a v1.2.16 EQ1-7: a station with no screen and no printer is counter-only (its fired lines are done at once);
+    // this kitchen cooks on its screens (the driver's Start / Done taps), so every station has a paired KDS.
+    for (const st of day.stations) pairDevice(h, { type: 'kds', stationId: st.station_id });
     const admin: Client = { device, session: openSession(h, { kind: 'admin', staffId: 'S_MGR', deviceId: device.deviceId }) };
     const staff: Client = { device, session: openSession(h, { kind: 'staff', staffId: 'S_MGR', deviceId: device.deviceId }) };
     let commandNo = 0;

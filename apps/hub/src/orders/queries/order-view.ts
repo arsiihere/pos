@@ -1,10 +1,11 @@
+import { notPrinted, notPrintedOn } from '../../print/not-printed.js';
 import { DomainError } from '@pos/domain';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registry.js';
 import { orderCovered } from '../commands/mark-served.js';
 import type { OrderView } from '../contracts.js';
-import { orderLines } from '../exports.js';
+import { HELD_AFTER_SQL, heldPaid, orderLines } from '../exports.js';
 import { pendingComps, toSeatingOrder, type PendingCompLog, type SeatingOrder } from './seating-orders.js';
 
 // ⚠️ 02b v1.0.11 §6.18a GET /queries/order-view (owner ruling 2026-11-12, Q-8; scope Q-27, §12.3 Q6): `{ order_id }` →
@@ -22,14 +23,17 @@ import { pendingComps, toSeatingOrder, type PendingCompLog, type SeatingOrder } 
 // takeaway / parking), read in the same ORDER statement (LEFT JOIN), so still 3 statements. Added here only, never in
 // the shared `toSeatingOrder`, so seating-orders rows keep their keys (dl plan R-1). `table_key` is not exposed.
 
+// ⚠️ 02b v1.0.45 DN-B38: + held_after (same statement)
 const ORDER = `SELECT o.order_id, o.order_type, o.table_key, o.business_date, o.token, o.car_number, o.car_type, o.order_note,
-       o.placed_by, o.placed_at, o.follow_up, o.cancelled_at, o.billed_at, o.day_closed_at, o.sent_after_reconnect,
-       o.phone IS NOT NULL AS has_phone, so.seating_id
+       o.placed_by, o.placed_at, o.follow_up, o.cancelled_at, o.billed_at, o.held, o.day_closed_at, o.sent_after_reconnect,
+       o.phone IS NOT NULL AS has_phone, o.ready_at_ms, so.seating_id, ${HELD_AFTER_SQL} AS held_after
   FROM orders o
   LEFT JOIN seating_orders so ON so.order_id = o.order_id
  WHERE o.order_id = ?`;
 
-type OrderRow = Omit<OrderView, 'follow_up' | 'cancelled' | 'billed' | 'sent_after_reconnect' | 'has_phone' | 'lines'> & {
+type OrderRow = Omit<OrderView, 'follow_up' | 'cancelled' | 'billed' | 'held' | 'held_after' | 'held_paid' | 'sent_after_reconnect' | 'has_phone' | 'lines'> & {
+  held: number;
+  held_after: string | null;
   follow_up: number;
   sent_after_reconnect: number;
   has_phone: number;
@@ -57,11 +61,16 @@ export function orderViewBody(ctx: QueryCtx, order_id: string, log: PendingCompL
     follow_up: r.follow_up === 1,
     cancelled: r.cancelled_at !== null,
     billed: r.billed_at !== null,
+    held: r.held === 1 && r.billed_at === null, // ⚠️ 02b v1.0.38 S6b
+    held_after: r.held === 1 && r.billed_at === null && r.held_after === 'karahi' ? 'karahi' : null, // ⚠️ 02b v1.0.45 DN-B38
+    held_paid: heldPaid(r), // ⚠️ 02b v1.0.46 DN-B49
     sent_after_reconnect: r.sent_after_reconnect === 1,
     has_phone: r.has_phone === 1,
     lines: orderLines(ctx.db, [order_id]).get(order_id)!,
   };
-  return { ...toSeatingOrder(ctx.state, ctx.directory, order, ctx.now, pendingComps(ctx.db, log)), order_type: r.order_type, seating_id };
+  // ⚠️ 05 v1.0.61 QA8-9 (R8-9): a token's lines say which printer they wait on, as a seating's (03c PQ8-3)
+  const printedOn = notPrintedOn(notPrinted(ctx.db, [order.order_id]));
+  return { ...toSeatingOrder(ctx.state, ctx.directory, order, ctx.now, pendingComps(ctx.db, log), printedOn), order_type: r.order_type, seating_id };
 }
 
 export function registerOrderViewQuery(app: FastifyInstance): void {

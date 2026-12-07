@@ -1,19 +1,16 @@
 import type { Language } from '../../../i18n';
-import { idleDisplay, isDisplayHello, openDisplayChannel, payQrDisplay, type DisplayMessage, type PayQrDisplayMessage } from '../../staff/orders/customer-display/channel';
-import type { DeskData, PaymentModeRow } from '../data/types';
+import { createDisplayPublisher, idleDisplay, paidDisplay, payDisplay } from '../../staff/orders/customer-display/channel';
+import type { DeskData, DeskShow, PaymentModeRow } from '../data/types';
 
-// ⚠️ 05a v1.0.10 CD-1, v1.0.11 CD-2, CD-3 (lane U4; frames CustomerDisplayQR, CustomerDisplayThanks): the desk's QR /
-// wallet hint (`DeskData.showPayQr`) on the kiosk's customer display channel (02b-TK `pos-customer-display`, the channel
-// the display already listens on). `pay_qr` carries the mode's name and its QR image path from the payment modes the
-// desk read (DB-1 `GET /queries/payment-modes`), the amount is the hub's due at that mode as the desk got it; a bill that
-// closes while the QR shows sends `paid` with that amount ("Shukriya ✓"); a clear (cancel, another method) sends `idle`.
+// ⚠️ 05 v1.0.60 QA7-2 (R7-2, lead ruling "simplify the customer display"; replaces 05a CD-1's pay_qr hint, QB-8's
+// cash / card cart and QA6-27's rows + ready time): the kiosk's customer display shows ONE thing — the bill this counter
+// is paying now (the method picked, the hub's due at it, the QR for a wallet), else the idle welcome. The desk derives
+// it from its live hold on every bill read (`DeskData.showOnDisplay`); "Thank you · Rs X" after Paid (the display
+// goes idle by itself after 5 s); idle on sign-out, shift close, leaving the desk, or 2 minutes with no desk activity.
 
 export interface DeskDisplay {
-  payQr(p: Parameters<DeskData['showPayQr']>[0]): void;
-  /** ⚠️ 05 v1.0.48 QB-8 (R2-16): cash / card — the bill's lines and the due at that method (null clears) */
-  payAmount(p: { lines: Array<{ name: string; qty: number; line_minor: number | null }>; total_minor: number } | null): void;
-  /** the bill closed (CloseSplit answered `bill_state: 'closed'`) */
-  closed(): void;
+  /** the desk's current state for the display (null = idle) */
+  show(p: DeskShow | null): void;
   /** ⚠️ 05 v1.0.48 QB-8 (R2-9): back to idle now (sign-out, shift close) */
   clear(): void;
   /** ⚠️ 05 v1.0.48 QB-8: desk activity — the display clears after IDLE_CLEAR_MS without any */
@@ -22,78 +19,54 @@ export interface DeskDisplay {
   close(): void;
 }
 
-/** ⚠️ 05 v1.0.48 QB-8 (R2-9): a QR / amount never stays up this long with no desk activity */
+/** ⚠️ 05 v1.0.48 QB-8 (R2-9): an amount never stays up this long with no desk activity */
 export const IDLE_CLEAR_MS = 120_000;
 
 export function createDeskDisplay(o: { modes: () => readonly PaymentModeRow[]; lang: () => Language }): DeskDisplay {
-  const channel = openDisplayChannel();
-  let shown: PayQrDisplayMessage | DisplayMessage | null = null;
+  const feed = createDisplayPublisher(o.lang());
+  let showing = false;
   let idle: ReturnType<typeof setTimeout> | undefined;
   const arm = () => {
     clearTimeout(idle);
-    idle = shown === null ? undefined : setTimeout(clear, IDLE_CLEAR_MS);
+    idle = showing ? setTimeout(clear, IDLE_CLEAR_MS) : undefined;
   };
-  const send = (m: PayQrDisplayMessage | DisplayMessage) => channel?.postMessage(m);
-  // BUG-11's hello: a display that opens late gets the QR it should show
-  channel?.addEventListener('message', (e: MessageEvent<unknown>) => {
-    if (isDisplayHello(e.data) && shown !== null) send(shown);
-  });
   function clear() {
     clearTimeout(idle);
     idle = undefined;
-    if (shown === null) return;
-    shown = null;
-    send(idleDisplay(o.lang()));
+    showing = false;
+    feed.publish(idleDisplay(o.lang()));
   }
   return {
-    payQr(p) {
-      const mode = p === null ? undefined : o.modes().find((m) => m.mode_id === p.mode_id);
-      if (p === null || mode === undefined) return clear();
-      // 05a v1.0.10 CD-1 (desk-build's builder): a mode with no uploaded QR puts nothing on the display
-      const msg = payQrDisplay(p.bill_ref, { mode_id: mode.mode_id, name: mode.name, qr: mode.qr }, p.amount_minor, o.lang());
-      if (msg === null) return clear();
-      shown = msg;
-      send(shown);
+    show(p) {
+      if (p === null) return clear();
+      if (p.kind === 'paid') {
+        showing = false;
+        clearTimeout(idle);
+        feed.publish(paidDisplay(p.amount_minor, o.lang()));
+        return;
+      }
+      const mode = o.modes().find((m) => m.mode_id === p.mode_id);
+      if (mode === undefined) return clear();
+      showing = true;
+      feed.publish(payDisplay(mode, p.amount_minor, o.lang()));
       arm();
-    },
-    payAmount(p) {
-      if (p === null) return shown?.kind === 'cart' ? clear() : undefined;
-      shown = { v: 1, kind: 'cart', lines: p.lines, total_minor: p.total_minor, ready_by_ms: null, lang: o.lang() };
-      send(shown);
-      arm();
-    },
-    closed() {
-      if (shown === null) return;
-      const amount = shown.kind === 'pay_qr' ? shown.amount_minor : shown.total_minor;
-      shown = null;
-      clearTimeout(idle);
-      send({ v: 1, kind: 'paid', lines: [], total_minor: amount, ready_by_ms: null, lang: o.lang() });
     },
     clear,
     touch: arm,
     close() {
-      clear();
-      channel?.close();
+      clearTimeout(idle);
+      feed.close();
     },
   };
 }
 
-/** the desk's data with its QR hints and bill closes reported to the customer display */
+/** the desk's data with what it shows reported to the customer display */
 export function withDisplay(data: DeskData, display: DeskDisplay): DeskData {
   return {
     ...data,
-    showPayQr(p) {
-      data.showPayQr(p);
-      display.payQr(p);
-    },
-    showPayAmount(p) {
-      data.showPayAmount?.(p);
-      display.payAmount(p === null ? null : { lines: p.lines, total_minor: p.total_minor });
-    },
-    async closeSplit(p) {
-      const r = await data.closeSplit(p);
-      if (r.ok && r.data.bill_state === 'closed') display.closed();
-      return r;
+    showOnDisplay(p) {
+      data.showOnDisplay(p);
+      display.show(p);
     },
   };
 }

@@ -115,7 +115,7 @@ function billingDoc(o: { threshold?: number | null } = {}): SnapshotBilling {
   const pk = hubBilling({ currency_code: 'PKR', tax_classes: [], billing: undefined });
   return SnapshotBillingSchema.parse({
     ...pk.settings,
-    service_charge_bp: { ...pk.settings.service_charge_bp, dine_in: 0 },
+    service_charge_bp: 0, // ⚠️ 05 v1.0.50 S7: one rate (the setting off)
     jurisdiction: {
       ...pk.jurisdiction,
       rules: pk.jurisdiction.rules.map((r) => ({
@@ -444,6 +444,17 @@ describe('[05 §3.14, §6.11] WaiveBuyerId — approval path (the Cashier: requi
     expect(textOf(p.values.note_id as string)).toBe(note);
     expect(waivedOf(bill_id)).toBe(0);
     expect((await view({ seating_id })).open_requests).toEqual([{ kind: 'close_without_buyer_id', alert_id }]);
+  });
+
+  it('[05 v1.0.60 QA7-27; R7-27] a joined table\'s request names all its tables — "T4 + T5" on the phone, never "T4"', async () => {
+    await start();
+    const { bill_id, seating_id } = await billOf(3, 0);
+    hub.deps.db.prepare('INSERT INTO seating_tables (table_id, seating_id, joined_at) VALUES (?, ?, ?)').run(VX.tables.T5, seating_id, hub.clock.branchNow() + 1);
+    const r = await waive(cashier, { bill_id, note: noteSecret('Regular, ID at home') });
+    expect(r.status, JSON.stringify(r.error)).toBe(200);
+    const p = raisedOf(pendingOf(r));
+    expect(p.details).toMatchObject({ identifier: 'T4 + T5' });
+    expect(p.display).toMatchObject({ table_code: 'T4 + T5' });
   });
 
   it('[05 §3.14, R-59 pattern] a second ask while the request is open → 200 with the same request; no second request, no second note', async () => {

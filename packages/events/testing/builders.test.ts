@@ -79,6 +79,7 @@ const builderNames = [
   'aFiscalTokenSet',
   'aPaymentVerified',
   'aCardSettlementRecorded',
+  'aCardMethodSettlementRecorded', // 05 v1.0.50 S1
 ] as const;
 
 describe('builders', () => {

@@ -148,6 +148,7 @@ export const MAPS: Readonly<Record<string, (e: AuditEvent, l: AuditLookups) => A
     ...bill(e),
     ...approved(e),
     reason: str(e.payload, 'reason_code'),
+    amount_minor: num(e.payload, 'amount_minor'), // ⚠️ 05 v1.0.50 S7: the trail's amount
     detail: { charge: str(e.payload, 'charge'), alert_id: str(e.payload, 'alert_id'), ...note(e.payload) },
   }),
 
@@ -195,40 +196,21 @@ export const MAPS: Readonly<Record<string, (e: AuditEvent, l: AuditLookups) => A
     detail: { order_item_ids: Array.isArray(e.payload['order_item_ids']) ? e.payload['order_item_ids'] : [] },
   }),
 
-  // ⚠️ 05 v1.0.48 R2-Q1 (QB-1, R2-1): card money charged on a bill already paid — the cashier who recorded it, the
-  // amount, the machine and the alert; never the reference (H1-20)
-  StrayCardChargeRecorded: (e) => ({
-    action: 'stray_card_charge',
-    ...bill(e),
-    actor_staff_id: str(e.payload, 'by_staff_id') ?? e.actor_id,
-    amount_minor: num(e.payload, 'amount_minor'),
-    detail: {
-      charge_id: str(e.payload, 'charge_id'),
-      mode_id: str(e.payload, 'mode_id'),
-      card_machine_id: str(e.payload, 'card_machine_id'),
-      shift_id: str(e.payload, 'shift_id'),
-      alert_id: str(e.payload, 'alert_id'),
-    },
-  }),
-
-  // ⚠️ 05 v1.0.49 QC-3 (R2-Q1 follow-up): a stuck card machine released from another device — who released it (the
-  // actor; the row's device is the releasing one), the bill (subject), the machine, the holding device and staff and
-  // since when. Ids only (the trail joins names).
-  CardMachineReleased: (e) => ({
-    action: 'card_machine_released',
+  // ⚠️ 05 v1.0.50 S2 (owner 2026-11-30 DESK simplify): a bill's payment hold taken over by another counter — who took it
+  // (the actor; the row's device is the new holder), the bill (subject), the device and staff that held it. Ids only.
+  BillTakenOver: (e) => ({
+    action: 'bill_taken_over',
     ...bill(e),
     actor_staff_id: str(e.payload, 'by_staff_id') ?? e.actor_id,
     detail: {
-      card_machine_id: str(e.payload, 'card_machine_id'),
-      split_no: num(e.payload, 'split_no'),
-      holder_device_id: str(e.payload, 'holder_device_id'),
-      holder_staff_id: str(e.payload, 'holder_staff_id'),
-      since: num(e.payload, 'since'),
+      from_device_id: str(e.payload, 'from_device_id'),
+      from_staff_id: str(e.payload, 'from_staff_id'),
     },
   }),
 
   // ⚠️ 05 v1.0.47 R-Q4 (QA-6, F33): a "Not received" removal is its own action, `payment_not_received`, the
-  // verifier as actor and the verifier's reason (not_in_account / wrong_amount / other) as the reason — one row
+  // verifier as actor and the verifier's reason (not_in_account / wrong_amount / other) as the reason — one row.
+  // ⚠️ 05 v1.0.50 S5: no new removal is written so (PaymentVerified v2 marks the payment); an old one stays readable (R29)
   PaymentRemoved: (e) => ({
     action: str(e.payload, 'reason_code') === 'payment_not_received' ? 'payment_not_received' : 'payment_removed',
     ...bill(e),
@@ -496,13 +478,25 @@ export const MAPS: Readonly<Record<string, (e: AuditEvent, l: AuditLookups) => A
   }),
 
   // ⚠️ 05 v1.0.41 DB-4 (owner 2026-11-29 DESK-BUILD): the manager's To verify answer; ids only (never the reference)
-  PaymentVerified: (e) => ({
-    action: 'payment_verified',
-    ...bill(e),
-    actor_staff_id: str(e.payload, 'by_staff_id') ?? e.actor_id,
-    outcome: str(e.payload, 'outcome'),
-    detail: { payment_id: str(e.payload, 'payment_id'), note_id: str(e.payload, 'note_id') },
-  }),
+  // ⚠️ 05 v1.0.50 S5: a "Not received" answer (v2) is its own action, `payment_not_received` — the one trail row: the
+  // verifier, the reason, the payment's amount (the payment stays; the bill is not reopened)
+  PaymentVerified: (e) =>
+    str(e.payload, 'outcome') === 'not_received'
+      ? {
+          action: 'payment_not_received',
+          ...bill(e),
+          actor_staff_id: str(e.payload, 'by_staff_id') ?? e.actor_id,
+          reason: str(e.payload, 'reason_code'),
+          amount_minor: num(e.payload, 'amount_minor'),
+          detail: { payment_id: str(e.payload, 'payment_id'), note_id: str(e.payload, 'note_id') },
+        }
+      : {
+          action: 'payment_verified',
+          ...bill(e),
+          actor_staff_id: str(e.payload, 'by_staff_id') ?? e.actor_id,
+          outcome: str(e.payload, 'outcome'),
+          detail: { payment_id: str(e.payload, 'payment_id'), note_id: str(e.payload, 'note_id') },
+        },
 
   // ⚠️ 05 v1.0.41 DB-5: a card machine's day; subject the day (the hub stream), amounts and the machine id only
   CardSettlementRecorded: (e) => ({
@@ -515,6 +509,23 @@ export const MAPS: Readonly<Record<string, (e: AuditEvent, l: AuditLookups) => A
       machine_id: str(e.payload, 'machine_id'),
       pos_total_minor: num(e.payload, 'pos_total_minor'),
       machine_total_minor: num(e.payload, 'machine_total_minor'),
+      difference_minor: num(e.payload, 'difference_minor'),
+      note_id: str(e.payload, 'note_id'),
+    },
+  }),
+
+  // ⚠️ 05 v1.0.50 S1: a card METHOD's typed total for the day — the same `card_settlement_recorded` action; subject the
+  // day, amounts and the mode id only
+  CardMethodSettlementRecorded: (e) => ({
+    action: 'card_settlement_recorded',
+    ...day(e),
+    actor_staff_id: str(e.payload, 'by_staff_id') ?? e.actor_id,
+    amount_minor: num(e.payload, 'typed_total_minor'),
+    detail: {
+      business_date: str(e.payload, 'business_date'),
+      mode_id: str(e.payload, 'mode_id'),
+      pos_total_minor: num(e.payload, 'pos_total_minor'),
+      typed_total_minor: num(e.payload, 'typed_total_minor'),
       difference_minor: num(e.payload, 'difference_minor'),
       note_id: str(e.payload, 'note_id'),
     },

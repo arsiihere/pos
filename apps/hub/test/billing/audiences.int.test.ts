@@ -1,3 +1,4 @@
+import { ackCheckPrint } from '../helpers/check-ack';
 import { readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { auditEventTypes } from '@pos/domain';
@@ -118,9 +119,9 @@ describe('[05 §6.30, #91b] startup wiring check', () => {
         .filter((f) => /^[A-Z]\w+\.v1\.ts$/.test(f))
         .map((f) => f.replace('.v1.ts', ''));
     // ⚠️ 05 v1.0.41 DB-23: + PaymentVerified (bill folder) and the hub event CardSettlementRecorded
-    const expected = [...files('bill'), ...files('shift'), 'OrdersCarriedOver', 'ZReportIssued', 'FiscalTokenSet', 'CartCheckBillPrinted', 'CardSettlementRecorded'];
+    const expected = [...files('bill'), ...files('shift'), 'OrdersCarriedOver', 'ZReportIssued', 'FiscalTokenSet', 'CartCheckBillPrinted', 'CardSettlementRecorded', 'CardMethodSettlementRecorded']; // ⚠️ 05 v1.0.50 S1: + CardMethodSettlementRecorded
     expect([...FIVE_EVENT_TYPES].sort()).toEqual(expected.sort());
-    expect(FIVE_EVENT_TYPES).toHaveLength(43); // ⚠️ 05 v1.0.49 QC-3: + CardMachineReleased; ⚠️ 05 v1.0.48 QB-13: + UnsentLinesPacked; QB-1: + StrayCardChargeRecorded; ⚠️ 05 v1.0.47 QA-10: + CardPaymentStarted, CardPaymentCleared; ⚠️ 05 v1.0.46 DB-44: + ShiftDifferenceExplained; 05 v1.0.41: + PaymentVerified, CardSettlementRecorded (DB-23), ServiceChargeSet (DB-6), ItemsReturned (DB-12), PettyCashDropped (DB-9)
+    expect(FIVE_EVENT_TYPES).toHaveLength(45); // ⚠️ 05 v1.0.50 S2: + BillTakenOver; ⚠️ 05 v1.0.50 S1: + CardMethodSettlementRecorded; ⚠️ 05 v1.0.49 QC-3: + CardMachineReleased; ⚠️ 05 v1.0.48 QB-13: + UnsentLinesPacked; QB-1: + StrayCardChargeRecorded; ⚠️ 05 v1.0.47 QA-10: + CardPaymentStarted, CardPaymentCleared; ⚠️ 05 v1.0.46 DB-44: + ShiftDifferenceExplained; 05 v1.0.41: + PaymentVerified, CardSettlementRecorded (DB-23), ServiceChargeSet (DB-6), ItemsReturned (DB-12), PettyCashDropped (DB-9)
     // each audience list holds exactly its stream's event folder (a moved event never gets the wrong audience)
     expect([...BILL_STREAM].sort()).toEqual(files('bill').sort());
     expect([...SHIFT_STREAM].sort()).toEqual(files('shift').sort());
@@ -132,7 +133,7 @@ describe('[05 §6.30, #91b] startup wiring check', () => {
       expect(BILLING_AUDIENCE_TYPES.has(t), `${t} audience`).toBe(true);
       expect(audited.has(t), `${t} audit`).toBe(!NO_AUDIT_ACTION.has(t));
     }
-    expect([...NO_AUDIT_ACTION].sort()).toEqual(['CardPaymentCleared', 'CardPaymentStarted', 'DiscountFrozen', 'FiscalNumberAssigned']); // ⚠️ 05 v1.0.47 QA-10: + the card marker events (not money acts)
+    expect([...NO_AUDIT_ACTION].sort()).toEqual(['CardMachineReleased', 'CardPaymentCleared', 'CardPaymentStarted', 'DiscountFrozen', 'FiscalNumberAssigned', 'StrayCardChargeRecorded']); // ⚠️ 05 v1.0.50 S1: + CardMachineReleased, StrayCardChargeRecorded (card machines removed: readable, no action); ⚠️ 05 v1.0.47 QA-10: + the card marker events (not money acts)
     expect(() => checkBillingWiring(BILLING_AUDIENCE_TYPES, audited)).not.toThrow();
   });
 
@@ -149,6 +150,7 @@ describe('[05 §6.30, #91b] startup wiring check', () => {
     append(builders.aBillOpened(), { bill_id: 'B-T', seating_id: 'SEAT-T' }, 'B-T');
     expect(billTileMarks(hub.deps.db, ['SEAT-T']).size).toBe(0);
     append(builders.aCheckBillPrinted(), { bill_id: 'B-T' }, 'B-T');
+    ackCheckPrint(hub.deps.db, 'B-T', hub.clock.branchNow()); // ⚠️ 05 v1.0.65 QA10-1: printed = the printer's ack
     expect(tileMarksOf(hub.deps.db, ['SEAT-T']).get('SEAT-T')!.check_printed_at).not.toBeNull();
   });
 });

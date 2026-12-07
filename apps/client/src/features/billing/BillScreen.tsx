@@ -19,7 +19,8 @@ import { BILL_LIST_FRAMES } from './frames';
 import { amountText, billMoney, currencySymbol, MONEY_DIR, parseMinor, rateText, signedAmountText } from './money';
 import './styles';
 import { MaskedAction } from '../staff/shell/MaskedAction';
-import { REFERENCE_MAX, referenceLength, typedReference } from './reference';
+import { CARD_CODE_MAX, REFERENCE_MAX, cardCodeOk, referenceLength, typedCardCode, typedReference } from './reference';
+import { dt } from '../desk/i18n';
 
 // 05 v1.0.14 §8 "Bill screen", §6.1, §6.9, §6.12, §3.3, §3.5 (7) (plan §3.1 task 35; brief §3.2; frames Bill,
 // BillPadCash, BillPadCard, BillMixed, BillCloseBlocked, BillReadyToClose, BillTotalChanged, BillClosed, BillRefund,
@@ -321,6 +322,8 @@ export function BillScreen({ billRef, onBack }: { billRef: BillRef; onBack: () =
   const [amount, setAmount] = useState('');
   const [tendered, setTendered] = useState('');
   const [reference, setReference] = useState('');
+  // ⚠️ 05 v1.0.60 QA7-25 (lead ruling 2026-12-03): a refused character in the card code box ("Only letters and digits")
+  const [codeJunk, setCodeJunk] = useState(false);
   const [change, setChange] = useState<number | null>(null);
   const [padMsg, setPadMsg] = useState<string | null>(null);
   // ⚠️ 05 v1.0.40 DG-8 (B4): the hub asked to confirm a tender far above the amount (TENDER_CONFIRM_REQUIRED)
@@ -449,6 +452,7 @@ export function BillScreen({ billRef, onBack }: { billRef: BillRef; onBack: () =
     setChange(null);
     setTendered('');
     setReference('');
+    setCodeJunk(false);
     const due = dues === null ? null : refund ? (m.payment_class === 'cash' ? dues.cash_refund_due_minor : dues.card_refund_due_minor) : m.payment_class === 'cash' ? dues.cash_due_minor : dues.card_due_minor;
     setAmount(due !== null && due > 0 ? amountText(due, code) : '');
   };
@@ -456,6 +460,8 @@ export function BillScreen({ billRef, onBack }: { billRef: BillRef; onBack: () =
   const amountMinor = parseMinor(amount, exponent);
   const tenderedMinor = tendered.trim() === '' ? null : parseMinor(tendered, exponent);
   const cashIn = mode !== null && mode.payment_class === 'cash' && direction === 'in';
+  // ⚠️ 05 v1.0.60 QA7-25 (lead ruling 2026-12-03, R7-25): a card taken in asks for the desk's 6-character approval code
+  const cardIn = mode !== null && mode.kind === 'card' && direction === 'in';
   // the missing step: no valid amount (the button stays the action word, disabled), else the words of the step
   const padStep: MessageKey | 'amount' | null =
     mode === null
@@ -466,9 +472,11 @@ export function BillScreen({ billRef, onBack }: { billRef: BillRef; onBack: () =
           ? 'pad.enter_tendered'
           : cashIn && tenderedMinor !== null && tenderedMinor < amountMinor
             ? 'pad.tendered_short'
-            : mode.reference_required && reference.trim() === ''
-              ? 'errors.PAYMENT_REFERENCE_REQUIRED'
-              : null;
+            : cardIn
+              ? cardCodeOk(mode as { reference_pattern?: string | null }, reference) ? null : 'errors.PAYMENT_REFERENCE_REQUIRED'
+              : mode.reference_required && reference.trim() === ''
+                ? 'errors.PAYMENT_REFERENCE_REQUIRED'
+                : null;
 
   const addPayment = async (confirmed = false) => {
     if (split === undefined || mode === null || padStep !== null || busy || !online) return;
@@ -484,7 +492,7 @@ export function BillScreen({ billRef, onBack }: { billRef: BillRef; onBack: () =
       // ⚠️ 05 v1.0.37 §6.9 (R2-1): the due the pad shows for this mode (a stale screen is refused BILL_DUE_CHANGED)
       expected_due_minor: dues === null ? Math.abs(split.balance_minor) : refund ? (mode.payment_class === 'cash' ? dues.cash_refund_due_minor : dues.card_refund_due_minor) : mode.payment_class === 'cash' ? dues.cash_due_minor : dues.card_due_minor,
       ...(cashIn && tenderedMinor !== null ? { tendered_minor: tenderedMinor } : {}),
-      ...(mode.reference_required || reference.trim() !== '' ? { reference: reference.trim() } : {}),
+      ...(cardIn || mode.reference_required || reference.trim() !== '' ? { reference: reference.trim() } : {}),
       ...(confirmed ? { tender_confirmed: true as const } : {}),
     });
     setBusy(false);
@@ -498,6 +506,7 @@ export function BillScreen({ billRef, onBack }: { billRef: BillRef; onBack: () =
         setAmount('');
         setTendered('');
         setReference('');
+        setCodeJunk(false);
         setMode(null);
         await load();
         return;
@@ -520,6 +529,7 @@ export function BillScreen({ billRef, onBack }: { billRef: BillRef; onBack: () =
     const r: AddPaymentResult = answer.data;
     // B30: the reference is not kept on the screen once sent
     setReference('');
+    setCodeJunk(false);
     setTendered('');
     setHeld({
       split_no: r.split_no,
@@ -542,6 +552,7 @@ export function BillScreen({ billRef, onBack }: { billRef: BillRef; onBack: () =
     setAmount('');
     setTendered('');
     setReference('');
+    setCodeJunk(false);
     setChange(null);
     setHeld(null);
     setPadMsg(null);
@@ -770,7 +781,23 @@ export function BillScreen({ billRef, onBack }: { billRef: BillRef; onBack: () =
                 {/* E-3, §6.10: before close (open split), online; another's payment needs close-shift-for-others too.
                     "Own" is the taker's staff id (R-90, §6.1 payments[].taken_by_staff_id) */}
                 {online && open && shell.permissions.allowed('take-payment') && (p.taken_by_staff_id === shell.me?.staff_id || shell.permissions.allowed('close-shift-for-others')) && (
-                  <button type="button" className="btn" onClick={() => setRemoving(p)}>
+                  <button
+                    type="button"
+                    className="btn"
+                    data-remove-own={p.direction === 'in' && p.taken_by_staff_id === shell.me?.staff_id && bill.reopen_count === 0 ? '' : undefined}
+                    onClick={() => {
+                      // ⚠️ 05 v1.0.56 L4 (S3 restored): one's OWN part payment on an open bill never closed goes with one
+                      // tap, no reason asked (the hub records `own_payment`); anyone else's opens the reason sheet
+                      if (p.direction === 'in' && p.taken_by_staff_id === shell.me?.staff_id && bill.reopen_count === 0) {
+                        void api.removePayment({ payment_id: p.payment_id }).then((r) => {
+                          if (r.ok && r.data.pending === undefined) {
+                            resetPad();
+                            void load();
+                          } else setRemoving(p);
+                        });
+                      } else setRemoving(p);
+                    }}
+                  >
                     {t('billing.pay_remove.button')}
                   </button>
                 )}
@@ -851,7 +878,29 @@ export function BillScreen({ billRef, onBack }: { billRef: BillRef; onBack: () =
                   </div>
                 </label>
               )}
-              {mode.reference_required && (
+              {cardIn ? (
+                // ⚠️ 05 v1.0.60 QA7-25: the desk's card code (frame PayCard "card.code"): 6 characters, upper-cased, a
+                // refused character says so
+                <label className="b5-fld">
+                  <span>{dt('card.code')}</span>
+                  <div className="b5-in text">
+                    <input
+                      dir="ltr"
+                      autoComplete="off"
+                      autoCapitalize="characters"
+                      spellCheck={false}
+                      maxLength={CARD_CODE_MAX}
+                      value={reference}
+                      onChange={(e) => {
+                        const v = typedCardCode(e.currentTarget.value);
+                        setCodeJunk(v === null);
+                        if (v !== null) setReference(v);
+                      }}
+                    />
+                  </div>
+                  <span className="cntr">{codeJunk ? t('billing.desk.only_alnum') : dt('card.code_hint')}</span>
+                </label>
+              ) : mode.reference_required && (
                 <label className="b5-fld">
                   <span>{t('pad.reference')}</span>
                   <div className="b5-in text">

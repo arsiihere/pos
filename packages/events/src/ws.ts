@@ -80,7 +80,7 @@ export const StationPlanLine = z.object({
   order_id: Id,
   fire_ms: z.number().int(),
   deadline_ms: z.number().int(),
-  mark: z.enum(['expedite', 'boost', 'pulled', 'return', 'moved']).nullable(),
+  mark: z.enum(['expedite', 'boost', 'pulled', 'return', 'moved', 'paid']).nullable(), // ⚠️ 03a v1.2.16 EQ1-3: 'paid'
   frozen: z.boolean(),
   // ⚠️ 03b v1.0.13 §3.3 (STAB-6; 03a v1.2.10 To 03b #9): the line's EngineLine.load_id (a stored load's members carry it
   // before the fire; null off a batch station), so the KDS keys Next rows per round. Additive.
@@ -106,7 +106,8 @@ export type WsStationPlan = z.infer<typeof WsStationPlan>;
 
 // 03b §4.4 LineDetail on the wire (the @pos/domain type, as a schema); §6.16 frames.
 const IdentifierSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('table'), label: z.string() }),
+  // ⚠️ 03b v1.0.27 KQ12-1 (QA12-1 (4)): `cleared` = the order's table was marked clean with this food not served
+  z.object({ kind: z.literal('table'), label: z.string(), cleared: z.boolean().optional() }),
   z.object({ kind: z.literal('token'), token: z.number().int(), date: z.string().nullable() }),
   z.object({ kind: z.literal('parking'), car_number: z.string(), car_type: z.enum(['sedan', 'mini', 'large']) }),
 ]);
@@ -136,6 +137,9 @@ export const LineDetailSchema = z.object({
   part_of: Id.nullable().optional(),
   // ⚠️ 03b v1.0.16 §3.10 D7 (run 3 R3-M-1): "Moved from <old point>" on a line a Pass archive moved; additive, optional
   moved_from: z.string().optional(),
+  // ⚠️ 03b v1.0.23 KQ1-4 (D1-9): "Weigh first" until weighed; KQ1-3 (D1-3): fired by the bill's Paid. Additive, optional
+  weight_pending: z.boolean().optional(),
+  paid: z.boolean().optional(),
 });
 
 // 03b §6.16: details for the line ids a commit gained, per station socket set / per point (Pass) socket set.
@@ -212,7 +216,7 @@ export const KdsStationBody = z.object({
       stage: z.enum(['added', 'cooking', 'done', 'served', 'removed', 'voided', 'returned']),
       fired_at: z.number().int().nullable(),
       started_at: z.number().int().nullable(),
-      mark: z.enum(['expedite', 'boost', 'pulled', 'return', 'moved']).nullable(),
+      mark: z.enum(['expedite', 'boost', 'pulled', 'return', 'moved', 'paid']).nullable(), // ⚠️ 03a v1.2.16 EQ1-3: 'paid'
       // ⚠️ Changed by v1.0.5 (owner 2026-11-12, B2-3): from the engine line (03a v1.2.2); the KDS shows "tap Done" (§3.3).
       done_undone: z.boolean(),
       // ⚠️ 03b v1.0.13 §3.3 (STAB-6, STAB-7): the stationView line's load_id and priority; additive, absent = null
@@ -246,6 +250,20 @@ export type WsStationNotice = z.infer<typeof WsStationNotice>;
 export const WsPrintedLines = z.object({ type: z.literal('printed_lines'), station_id: Id, order_item_ids: z.array(Id) });
 export type WsPrintedLines = z.infer<typeof WsPrintedLines>;
 
+// ⚠️ 03c v1.0.22 PQ10-2 (05 v1.0.65 QA10-2, QA10-10): after a failed send of a kitchen / reprint job, every line of the
+// station's tickets waiting on that printer (03c's one NOT_PRINTED_WHEN rule) — the KDS card and the Pass say
+// "Not printed · <printer>" at once; the ack's `printed_lines` turns them back to Printed (live, never a stale tag).
+export const WsNotPrintedLines = z.object({ type: z.literal('not_printed_lines'), station_id: Id, order_item_ids: z.array(Id), printer_name: z.string() });
+export type WsNotPrintedLines = z.infer<typeof WsNotPrintedLines>;
+
+// ⚠️ 03c v1.0.22 PQ10-4 (05 v1.0.65 QA10-9, QA10-10): a print job's final state (a slip, a check bill, a receipt, a kitchen ticket) —
+// its ack ('printed') or a failed send ('not_printed', 03c's one rule) — to the staff sockets, so the screen that queued
+// it ends its "printing" toast / line with the final state, live. Ids and the printer's name only.
+// ⚠️ 03c v1.0.23 PQ11-1 (05 v1.0.68 QA11-2, additive): + the job's order (kitchen / reprint; null for a document), so the
+// counter that sent a token follows its kitchen ticket to a final state as the KDS card does
+export const WsPrintJob = z.object({ type: z.literal('print_job'), job_id: Id, state: z.enum(['printed', 'not_printed']), printer_name: z.string().nullable(), order_id: Id.nullable().optional() });
+export type WsPrintJob = z.infer<typeof WsPrintJob>;
+
 // 05a §6.4 step 6: after a `SetDeviceProfile` commit, to every socket of the edited device (the tabs redraw).
 export const WsDeviceProfile = z.object({
   type: z.literal('device_profile'),
@@ -257,6 +275,12 @@ export const WsDeviceProfile = z.object({
   alerts: AlertsCatchUpPart.optional(),
 });
 export type WsDeviceProfile = z.infer<typeof WsDeviceProfile>;
+
+// ⚠️ 05 v1.0.50 S2 (owner 2026-11-30 DESK simplify): a bill's hold changed (StartPaying from a new holder, StopPaying,
+// the holder's sign-out). The hold is hub state, not events, so this frame is the bill frame those changes push; the
+// desk re-reads the bill and the open-bills list. Sent to staff sockets that hold take-payment; carries the bill id only.
+export const WsBillHold = z.object({ type: z.literal('bill_hold'), bill_id: Id });
+export type WsBillHold = z.infer<typeof WsBillHold>;
 
 export const WsServerMessage = z.discriminatedUnion('type', [
   z.object({
@@ -293,7 +317,10 @@ export const WsServerMessage = z.discriminatedUnion('type', [
   WsStationTakeover,
   WsStationNotice,
   WsPrintedLines,
+  WsNotPrintedLines,
+  WsPrintJob,
   WsDeviceProfile,
+  WsBillHold,
 ]);
 export type WsServerMessage = z.infer<typeof WsServerMessage>;
 

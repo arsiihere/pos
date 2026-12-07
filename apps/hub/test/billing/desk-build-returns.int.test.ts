@@ -18,7 +18,7 @@ import type { CommandCtx, CommandDef } from '../../src/commands/registry';
 import { commandRegistry } from '../../src/commands/route';
 import { billingProjection } from '../../src/billing/projections/billing';
 import { createProjectionRegistry } from '../../src/projections/registry';
-import { branchConfig, swapBranchConfig } from '../../src/sync/branch-config-holder';
+import { swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { statementCounter } from '../helpers/statement-counter';
 import { createTestHub, seedDirectory, type TestHub } from '../helpers/test-hub';
 import { openDay, voidsMenu } from '../voids/fixtures';
@@ -51,7 +51,7 @@ function billingDoc(): SnapshotBilling {
   return {
     ...pk.settings,
     payment_modes: [cash, card],
-    service_charge_bp: { ...pk.settings.service_charge_bp, dine_in: 0 },
+    service_charge_bp: 0, // ⚠️ 05 v1.0.50 S7: one rate (the setting off)
     service_charge_tax_profile_id: null,
     receipt: { ...pk.settings.receipt, invoice_prefix: '' },
     jurisdiction: {
@@ -321,7 +321,7 @@ describe('[05 v1.0.41 DB-12 #65z] T7 cash: return 1 Paye → credit Rs 1,682 →
       [b.lines.karahi, 0],
       [b.lines.roti, 0],
     ]);
-    expect(v.returns).toEqual([{ return_id, credit_invoice_ref: 'C000001', credit_minor: 168_200, refunds: [{ mode_id: 'cash', amount_minor: 168_200 }], refunded: false, at: expect.any(Number), reason_code: 'cold', approved_by_name: expect.any(String), approved_at: expect.any(Number), approver_device_name: expect.any(String) }]); // + 05 v1.0.46 DB-45
+    expect(v.returns).toEqual([{ return_id, credit_invoice_ref: 'C000001', credit_invoice_id: expect.any(String), credit_minor: 168_200, refunds: [{ mode_id: 'cash', amount_minor: 168_200 }], refunded: false, at: expect.any(Number), reason_code: 'cold', approved_by_name: expect.any(String), approved_at: expect.any(Number), approver_device_name: expect.any(String), lines: [{ order_item_id: expect.stringMatching(/_PAYE$/), units: 1 }] }]); // + 05 v1.0.46 DB-45; ⚠️ 05 v1.0.50 QD-7: + credit_invoice_id (additive); ⚠️ 05 v1.0.61 QA8-NIT: + lines (additive)
 
     // the money out: one PaymentAdded out (cash, the cashier's own drawer shift); ≤ 5 statements
     const drawer = expectedCash();
@@ -329,7 +329,7 @@ describe('[05 v1.0.41 DB-12 #65z] T7 cash: return 1 Paye → credit Rs 1,682 →
     expect(handled['record-return-refund']).toBeLessThanOrEqual(5);
     const [out] = ofType(r, 'PaymentAdded').map((e) => e.payload);
     expect(out).toMatchObject({ bill_id: b.bill_id, split_no: 1, mode_id: 'cash', payment_class: 'cash', direction: 'out', amount_minor: 168_200, tendered_minor: null, change_minor: null, has_reference: false, taken_by_staff_id: STAFF.cashier, return_id });
-    expect(r.result).toEqual({ return_id, payments: [{ payment_id: out!['payment_id'], mode_id: 'cash', amount_minor: 168_200 }] });
+    expect(r.result).toEqual({ return_id, payments: [{ payment_id: out!['payment_id'], mode_id: 'cash', amount_minor: 168_200 }], credit_invoice_id: v.returns[0]!.credit_invoice_id }); // ⚠️ 05 v1.0.50 QD-7: + credit_invoice_id (additive)
     expect(expectedCash()).toBe(drawer - 168_200);
     expect(one('SELECT return_id FROM bill_payments WHERE payment_id = ?', out!['payment_id'])).toBe(return_id);
     expect((await view(b.ref)).returns[0]!.refunded).toBe(true);
@@ -402,63 +402,44 @@ describe('[05 v1.0.41 DB-12 #65aa] raise / apply checks', () => {
   });
 });
 
-// ================================================================================================= refunds by mode
+// ================================================================================================= cash back (was refunds by mode)
 
-describe('[05 v1.0.41 DB-12 #65ab, REFUND RULE] a card bill refunds by card with a reference; a mixed bill per mode', () => {
-  it('card Rs 5,996 (5 %: 5,995.50 → nearest Rs 1): return 1 Paye → Rs 4,473 left → card refund Rs 1,523; the reference is required, upper-cased and checked (DB-3)', async () => {
+// ⚠️ 05 v1.0.50 S8 supersedes DB-12's REFUND RULE (#65ab: a card bill refunded by card with a reference; a mixed bill per
+// mode): the money always goes back as cash from the holder's drawer; RecordReturnRefund { return_id } only. The credit
+// note still mirrors the original invoice's tax by method (the DB-12 recompute — kept below); DB-34's rate rule stays.
+describe('[05 v1.0.50 S8, #65ab] every return goes back as cash from the drawer; the credit note mirrors the invoice\'s tax by method', () => {
+  it('[05 v1.0.50 S8] card Rs 5,996: return 1 Paye → credit Rs 1,523 (the credit note digital, as the invoice) → one CASH payment out of Rs 1,523, no reference; the drawer gives it', async () => {
     await start();
     const b = await closedT7([['card', 599_600]]);
     const { return_id, approve } = await approvedReturn(b.invoice_id, [{ order_item_id: b.lines.paye, units: 1 }]);
-    expect(ofType(approve, 'ItemsReturned')[0]!.payload).toMatchObject({ credit_minor: 152_300, refunds: [{ mode_id: 'card', amount_minor: 152_300 }] });
+    expect(ofType(approve, 'ItemsReturned')[0]!.payload).toMatchObject({ credit_minor: 152_300, refunds: [{ mode_id: 'cash', amount_minor: 152_300 }] });
     expect(ofType(approve, 'InvoiceCredited')[0]!.payload).toMatchObject({ payment_class: 'digital', total_minor: 152_300 });
-
-    refused(await refund({ return_id }), 400, 'VALIDATION_FAILED', { field: 'references', mode_id: 'card' }); // ⚠️ 05 v1.0.48 QB-2 (R2-2): was 422 PAYMENT_REFERENCE_REQUIRED
-    refused(await refund({ return_id, refs: [{ mode_id: 'card', reference: '12' }] }), 422, 'PAYMENT_REFERENCE_INVALID', { pattern: '^[A-Z0-9]{6}$' });
+    // the old fields are gone (strict payload)
+    refused(await refund({ return_id, refs: [{ mode_id: 'card', reference: 'AB12CD' }] }), 400, 'VALIDATION_FAILED');
+    refused(await refund({ return_id, references: { card: 'AB12CD' } }), 400, 'VALIDATION_FAILED');
     const drawer = expectedCash();
-    const r = ok(await refund({ return_id, refs: [{ mode_id: 'card', reference: ' 48k291 ' }] }));
-    const [out] = ofType(r, 'PaymentAdded').map((e) => e.payload);
-    expect(out).toMatchObject({ mode_id: 'card', payment_class: 'digital', direction: 'out', amount_minor: 152_300, has_reference: true, return_id });
-    expect(one('SELECT reference FROM payment_references WHERE payment_id = ?', out!['payment_id'])).toBe('48K291');
-    expect(JSON.stringify(r.events)).not.toContain('48K291');
-    expect(expectedCash()).toBe(drawer); // a card reversal never touches the drawer
-  });
-
-  it('[05 #65au] DB-34: the card rate changed after the payment → the refund takes the ORIGINAL payment\'s 5 %, never today\'s 4 %', async () => {
-    await start();
-    const b = await closedT7([['card', 599_600]]);
-    const { return_id } = await approvedReturn(b.invoice_id, [{ order_item_id: b.lines.paye, units: 1 }]);
-    const cfg = branchConfig()!;
-    swapBranchConfig({ config: { ...cfg, billing: { ...cfg.billing!, payment_modes: cfg.billing!.payment_modes.map((m) => (m.mode_id === 'card' ? { ...m, tax_rate_bp: 400 } : m)) } }, snapshotHash: 'f'.repeat(64), configVersion: cfg.config_version, snapshotSchemaVersion: 4, appliedAt: hub.clock.branchNow() });
-    const r = ok(await refund({ return_id, refs: [{ mode_id: 'card', reference: 'AB12CD' }] }));
+    const r = ok(await refund({ return_id }));
     const outs = ofType(r, 'PaymentAdded').map((e) => e.payload);
-    expect(outs.map((o) => [o['mode_id'], o['direction'], o['amount_minor'], o['tax_rate_bp']])).toEqual([['card', 'out', 152_300, 500]]);
-    expect(one('SELECT tax_rate_bp FROM bill_payments WHERE payment_id = ?', outs[0]!['payment_id'])).toBe(500);
+    expect(outs.map((o) => [o['mode_id'], o['payment_class'], o['direction'], o['has_reference'], o['return_id']])).toEqual([['cash', 'cash', 'out', false, return_id]]);
+    expect(outs.reduce((a, o) => a + (o['amount_minor'] as number), 0)).toBe(152_300);
+    expect(expectedCash()).toBe(drawer - 152_300);
+    expect(one('SELECT COUNT(*) FROM payment_references WHERE payment_id = ?', outs[0]!['payment_id'])).toBe(0);
   });
 
-  it('card Rs 2,000 + cash Rs 4,415 (mixed, pro rata — DB-2 (3)): the credit from the invoice\'s own group weights, apportioned by mode; one PaymentAdded out per mode', async () => {
+  it('[05 v1.0.50 S8] card Rs 2,000 + cash Rs 4,415 (mixed, DB-2 (3)): the credit from the invoice\'s own group weights (Rs 1,629, DB-12 recompute unchanged) — all of it back in cash, one figure', async () => {
     await start();
-    // ⚠️ 05 v1.0.41 DB-2 (3) × DB-12 (lead, at merge): after card Rs 2,000 the cash due is Rs 6,624 × (1 − 2,000 / 5,996) = Rs 4,414.50 → Rs 4,415
     const b = await closedT7([['card', 200_000], ['cash', 441_500]]);
-    // ⚠️ 05 v1.0.42 DB-37: what is left after 1 Paye — card group Rs 4,473 (5 %), cash group Rs 4,942 (16 %) — summed
-    // by the invoice's own weights (each group's base of its tax row) is 4,785.5733, rounded by the invoice's rule
-    // (Rs 1 nearest) → Rs 4,786; the credit Rs 6,415 − 4,786 = Rs 1,629; apportioned 507.87 / 1,121.13 → cash Rs 1,121
-    // (half up to Rs 1), card Rs 508 takes the difference
     const w = new Map((hub.deps.db.prepare('SELECT payment_class, base_minor FROM invoice_taxes WHERE invoice_id = ?').all(b.invoice_id) as Array<{ payment_class: string; base_minor: number }>).map((r) => [r.payment_class, r.base_minor]));
     expect([w.get('digital'), w.get('cash')]).toEqual([190_447, 380_553]);
     const credit = 162_900;
     const { return_id, approve } = await approvedReturn(b.invoice_id, [{ order_item_id: b.lines.paye, units: 1 }]);
-    const [card, cash] = [50_800, 112_100];
-    expect(ofType(approve, 'ItemsReturned')[0]!.payload).toMatchObject({ credit_minor: credit, refunds: [{ mode_id: 'card', amount_minor: card }, { mode_id: 'cash', amount_minor: cash }] });
-    expect(cash % 100).toBe(0);
-    expect(credit % 100).toBe(0);
-    expect(card! + cash!).toBe(credit);
+    expect(ofType(approve, 'ItemsReturned')[0]!.payload).toMatchObject({ credit_minor: credit, refunds: [{ mode_id: 'cash', amount_minor: credit }] });
     const drawer = expectedCash();
-    const r = ok(await refund({ return_id, refs: [{ mode_id: 'card', reference: 'AB12CD' }] }));
-    expect(ofType(r, 'PaymentAdded').map((e) => [e.payload['mode_id'], e.payload['amount_minor'], e.payload['direction']])).toEqual([
-      ['card', card, 'out'],
-      ['cash', cash, 'out'],
-    ]);
-    expect(expectedCash()).toBe(drawer - cash!);
+    const r = ok(await refund({ return_id }));
+    const outs = ofType(r, 'PaymentAdded');
+    expect(outs.every((e) => e.payload['mode_id'] === 'cash' && e.payload['direction'] === 'out')).toBe(true);
+    expect(outs.reduce((a, e) => a + (e.payload['amount_minor'] as number), 0)).toBe(credit);
+    expect(expectedCash()).toBe(drawer - credit);
   });
 });
 
@@ -469,20 +450,21 @@ describe('[05 v1.0.41 DB-12 #65ac] \'all\', a second return on what is left, a r
     await start();
     const b = await closedT7();
     const first = await approvedReturn(b.invoice_id, [{ order_item_id: b.lines.roti, units: 1 }]);
-    // what is left: Rs 5,445 + 16 % = 6,316.20 → Rs 6,316 → credit Rs 308
-    expect(ofType(first.approve, 'ItemsReturned')[0]!.payload['credit_minor']).toBe(30_800);
+    // ⚠️ 05 v1.0.54 R5-2: the credit is its own amount to the nearest rupee — 1 Roti Rs 265 + 16 % = 307.40 → Rs 307
+    expect(ofType(first.approve, 'ItemsReturned')[0]!.payload['credit_minor']).toBe(30_700);
     refused(await returnFrom(cashier, { invoice_id: b.invoice_id, lines: [{ order_item_id: b.lines.roti, units: 4 }], reason_code: 'cold' }), 422, 'RETURN_UNITS_EXCEEDED', { order_item_id: b.lines.roti, returnable_units: 3 });
     const second = await approvedReturn(b.invoice_id, [{ order_item_id: b.lines.paye, units: 1 }, { order_item_id: b.lines.roti, units: 1 }]);
-    // left: Rs 3,200 + 2 × 265 = 3,730 + 16 % = 4,326.80 → Rs 4,327; credit = 6,316 − 4,327 = Rs 1,989
+    // Paye 1,450 + Roti 265 = 1,715 + 16 % = 1,989.40 → Rs 1,989 (R5-2)
     expect(ofType(second.approve, 'ItemsReturned')[0]!.payload['credit_minor']).toBe(198_900);
     const all = await approvedReturn(b.invoice_id, 'all', 'quality');
     expect(ofType(all.approve, 'ItemsReturned')[0]!.payload).toMatchObject({ lines: [{ order_item_id: b.lines.karahi, units: 1 }, { order_item_id: b.lines.roti, units: 2 }], credit_minor: 432_700 });
-    expect(30_800 + 198_900 + 432_700).toBe(662_400);
+    // R5-2: the last credit is capped at what is left (Rs 4,327); the credits never add up to more than was paid
+    expect(30_700 + 198_900 + 432_700).toBeLessThanOrEqual(662_400);
     refused(await returnFrom(cashier, { invoice_id: b.invoice_id, lines: 'all', reason_code: 'cold' }), 409, 'INVOICE_NOT_RETURNABLE', { reason: 'nothing_left' });
     const v = await view(b.ref);
     expect(v.lines.map((l) => l.returned_units)).toEqual([1, 1, 4]);
     expect(v.returns.map((r) => [r.credit_invoice_ref, r.credit_minor])).toEqual([
-      ['C000001', 30_800],
+      ['C000001', 30_700],
       ['C000002', 198_900],
       ['C000003', 432_700],
     ]);
@@ -598,8 +580,10 @@ describe('[05 v1.0.41 DB-25 #65ao] a reopen after a return: the returned units s
     const v = await view(b.ref);
     const roti = v.lines.find((l) => l.order_item_id === b.lines.roti)!;
     expect([roti.units, roti.returned_units, roti.base_minor]).toEqual([4, 1, 79_500]);
-    // Rs 5,445 + 16 % = 6,316.20 → Rs 6,316; paid 6,624 − 308 = 6,316 → due 0
-    expect(v.totals_default.total_minor).toBe(631_600);
+    // Rs 5,445 + 16 % = 6,316.20 → Rs 6,316; paid 6,624 − 307 (⚠️ 05 v1.0.54 R5-2: the credit to the nearest rupee) =
+    // 6,317. ⚠️ 05 v1.0.56 L5 (lead 2026-12-02): the Re 1 the per-credit rounding left goes into the bill's rounding
+    // line — the reopened bill is Rs 6,317 and owes nothing either way (was: −Re 1, the customer owed the rounding)
+    expect(v.totals_default.total_minor).toBe(631_700);
     expect(v.splits[0]!.balance_minor).toBe(0);
     const order_id = one('SELECT order_id FROM order_lines WHERE order_item_id = ?', b.lines.roti) as string;
     // 4 live, 1 returned: removing down to 0 is refused; removing 3 (leaving the returned one) is allowed
@@ -611,6 +595,39 @@ describe('[05 v1.0.41 DB-25 #65ao] a reopen after a return: the returned units s
     // a discount on the reopened bill counts only what is billable: 10 % of Rs 1,450 + 3,200 = Rs 465 (never the returned Roti)
     const d = ok(await post(hub, manager, 'apply-discount', 'ApplyDiscount', { bill_ref: b.ref, kind: 'percent', value: 1_000, reason_code: 'regular_customer' }));
     expect(ofType(d, 'DiscountApplied')[0]!.payload).toMatchObject({ amount_minor: 46_500 });
+  });
+});
+
+// ================================================================================================= L5
+
+describe('[05 v1.0.56 L5, R5-2 follow-up] after a return, reopen → re-close never leaves the customer owed or owing Re 1', () => {
+  it('QA\'s case (QAC000001: a return credit to the nearest rupee, 548.10 → 548): T7 Rs 6,624 cash, 1 Roti returned (307.40 → Rs 307 back) → reopen → the bill reads Rs 6,317, due 0 → re-close with no money: the new invoice is Rs 6,317 with the Re 1 in its rounding line', async () => {
+    await start();
+    const b = await closedT7();
+    const { return_id, approve } = await approvedReturn(b.invoice_id, [{ order_item_id: b.lines.roti, units: 1 }]);
+    expect((ofType(approve, 'InvoiceCredited')[0]!.payload as { total_minor: number }).total_minor).toBe(30_700);
+    ok(await refund({ return_id }));
+    ok(await post(hub, manager, 'reopen-bill', 'ReopenBill', { bill_id: b.bill_id, reason_code: 'wrong_payment_mode' }));
+    const v = await view(b.ref);
+    // the money already settled: Rs 6,624 in − Rs 307 back = Rs 6,317 — the reopened bill asks for exactly that
+    expect(v.totals_default.total_minor).toBe(631_700);
+    expect(v.splits[0]!.balance_minor).toBe(0);
+    const closed = ok(await post(hub, cashier, 'close-split', 'CloseSplit', { bill_ref: b.ref, split_no: 1, expected_total_minor: 631_700 }));
+    const row = hub.deps.db.prepare('SELECT total_minor, rounding_minor FROM invoices WHERE invoice_id = ?').get(closed.result!['invoice_id']) as { total_minor: number; rounding_minor: number };
+    // 6,316.20 → 6,316 (−0.20) and + Re 1 carried = +0.80 on the rounding line; the total is what the customer paid net
+    expect(row).toEqual({ total_minor: 631_700, rounding_minor: 80 });
+    const after = await view(b.ref);
+    expect(after.state).toBe('closed');
+    expect(after.splits.every((sp) => sp.balance_minor === 0)).toBe(true);
+  });
+
+  it('a reopen with no return carries nothing (the credit is the whole invoice)', async () => {
+    await start();
+    const b = await closedT7();
+    ok(await post(hub, manager, 'reopen-bill', 'ReopenBill', { bill_id: b.bill_id, reason_code: 'wrong_payment_mode' }));
+    const v = await view(b.ref);
+    expect(v.totals_default.total_minor).toBe(662_400);
+    expect(v.splits[0]!.balance_minor).toBe(0);
   });
 });
 
@@ -653,3 +670,47 @@ describe('[05 v1.0.46 DB-45 #65bc] a CLOSED bill view return names why and who a
     ]);
   });
 });
+
+// ⚠️ 05 v1.0.70 QA12-3 (MAJOR): money owed back on an approved return is ALWAYS visible to whoever can pay it — the
+// open-bills read lists it (`give_backs[]`, additive) for every take-payment session on the branch, found by the desk
+// search (table / token / bill / credit note number), until RecordReturnRefund gives it back.
+describe('[05 v1.0.70 QA12-3] an approved return\'s give-back is on the counter\'s To pay (open-bills give_backs)', () => {
+  type GiveBack = { return_id: string; bill_id: string; identifier: string; order_type: string; invoice_ref: string; credit_invoice_id: string; credit_invoice_ref: string; refund_minor: number; returned_at: number; requester_name: string | null; approver_name: string | null };
+  const openBills = async (q?: string): Promise<{ bills: unknown[]; give_backs?: GiveBack[] }> => {
+    const res = await hub.app.inject({ method: 'GET', url: `/queries/open-bills${q === undefined ? '' : `?q=${encodeURIComponent(q)}`}`, headers: { authorization: `Bearer ${cashier.token}`, 'x-session-token': cashier.sessionToken } });
+    expect(res.statusCode, res.body).toBe(200);
+    return (res.json() as { data: { bills: unknown[]; give_backs?: GiveBack[] } }).data;
+  };
+
+  it('approved, not given back → one row "Give back Rs 1,682 · C000001" with its bill and table; searchable by the table, the bill number and the credit note number; gone once given back', async () => {
+    await start();
+    const b = await closedT7();
+    expect((await openBills()).give_backs ?? []).toEqual([]);
+    const { return_id } = await approvedReturn(b.invoice_id, [{ order_item_id: b.lines.paye, units: 1 }], 'cold');
+    const sale = one('SELECT invoice_ref FROM invoices WHERE invoice_id = ?', b.invoice_id) as string;
+    const listed = (await openBills()).give_backs ?? [];
+    expect(listed).toEqual([
+      expect.objectContaining({ return_id, bill_id: b.bill_id, order_type: 'dine_in', invoice_ref: sale, credit_invoice_ref: 'C000001', refund_minor: 168_200, approver_name: expect.any(String) }),
+    ]);
+    const table = listed[0]!.identifier;
+    expect(table).toMatch(/^T\d+$/);
+    for (const q of [table, sale, 'C000001']) expect((await openBills(q)).give_backs?.map((x) => x.return_id), `q=${q}`).toEqual([return_id]);
+    expect((await openBills('Token 99')).give_backs).toEqual([]);
+    // a fixed number of statements: open-bills' 3 + the give-backs' 1
+    expect(await handlerStatementsOf('open-bills')).toBe(4);
+    ok(await post(hub, cashier, 'record-return-refund', 'RecordReturnRefund', { return_id }));
+    expect((await openBills()).give_backs).toEqual([]);
+  });
+});
+
+async function handlerStatementsOf(resource: string): Promise<number> {
+  const counter = statementCounter(hub.deps.readDb);
+  const headers = { authorization: `Bearer ${cashier.token}`, 'x-session-token': cashier.sessionToken };
+  const before = counter.count;
+  const probe = await hub.app.inject({ method: 'GET', url: `/queries/${resource}?__zod_fail=1`, headers });
+  expect(probe.statusCode).toBe(400);
+  const mid = counter.count;
+  const real = await hub.app.inject({ method: 'GET', url: `/queries/${resource}`, headers });
+  expect(real.statusCode, real.body).toBe(200);
+  return counter.count - mid - (mid - before);
+}

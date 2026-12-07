@@ -61,7 +61,7 @@ function run(input: SubmitSlipInput): { result: ReturnType<typeof queueTakeawayS
 }
 
 describe('[03c #65] queueTakeawaySlipOnSubmit (hook part)', () => {
-  it('[03c #65] a root prints in the caller\'s transaction: 4 statements (SL-7); the Ready line from the submit\'s groups; the job\'s order_id = the order', () => {
+  it('[03c #65] a root prints in the caller\'s transaction: 4 statements (SL-7); the Ready line is the order\'s stored time (⚠️ 03c v1.0.18 RT-2); the job\'s order_id = the order', () => {
     routeDefault();
     const order_id = appendOrder(hub, { order_type: 'takeaway', lines: [{ order_item_id: 'A1', item_id: FX.naan }] }).order_id;
     const input = inputOf(order_id);
@@ -71,16 +71,20 @@ describe('[03c #65] queueTakeawaySlipOnSubmit (hook part)', () => {
     const [job] = slips();
     expect(job!.order_id).toBe(order_id);
     const texts = (JSON.parse(job!.payload) as { doc: { blocks: Array<{ text?: string }> } }).doc.blocks.map((b) => b.text);
-    expect(texts).toContain(`Ready ~${clock12(input.groups[0]!.promise_ms, hubTime(hub.clock).utc_offset_ms)}`);
+    // ⚠️ 03c v1.0.18 RT-2 (05 v1.0.56 L1): the time stored at accept (orders.ready_at_ms), never a second engine read
+    const stored = hub.deps.db.prepare('SELECT ready_at_ms FROM orders WHERE order_id = ?').pluck().get(order_id) as number;
+    expect(stored).not.toBeNull();
+    expect(texts).toContain(`Ready ~${clock12(stored, hubTime(hub.clock).utc_offset_ms)}`);
     expect(texts[0]).not.toBe('REPRINT');
   });
 
   it('[03c #65] a pickup with no land after it → the pickup time itself', () => {
     routeDefault();
-    const order_id = appendOrder(hub, { order_type: 'takeaway', lines: [{ order_item_id: 'A1', item_id: FX.naan }] }).order_id;
-    const now = hub.clock.branchNow();
-    const pickup = now + 3_600_000;
-    run(inputOf(order_id, { pickup_at_ms: pickup, groups: [{ target_land_ms: pickup, promise_ms: pickup + 60_000 }] }));
+    const pickup = hub.clock.branchNow() + 3_600_000;
+    // ⚠️ 03c v1.0.18 RT-2: the rule runs once, at accept (the projection); the slip prints what was stored
+    const order_id = appendOrder(hub, { order_type: 'takeaway', pickup_at_ms: pickup, lines: [{ order_item_id: 'A1', item_id: FX.naan }] }).order_id;
+    expect(hub.deps.db.prepare('SELECT ready_at_ms FROM orders WHERE order_id = ?').pluck().get(order_id)).toBe(pickup);
+    run(inputOf(order_id));
     const texts = (JSON.parse(slips()[0]!.payload) as { doc: { blocks: Array<{ text?: string }> } }).doc.blocks.map((b) => b.text);
     expect(texts).toContain(`Ready ~${clock12(pickup, hubTime(hub.clock).utc_offset_ms)}`);
   });

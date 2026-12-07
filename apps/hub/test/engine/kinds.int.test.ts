@@ -114,6 +114,9 @@ describe('03a task 23: the engine alert kinds', () => {
   }
   function kitchen(c: EngineConfig = config()): void {
     append([anEngineConfigApplied({ payload: c as unknown as Record<string, unknown> }), aBusinessDayOpened()]);
+    // ⚠️ 03a v1.2.16 EQ1-7: a station with no screen and no printer is counter-only (its fired lines are done at once);
+    // these kitchens have a paired KDS on every station.
+    for (const st of c.stations) pairDevice(hub, { type: 'kds', stationId: st.station_id });
     clean();
   }
   const submit = (o: FakeOrder): PosEvent[] => fakeSubmit(hub.deps, { actor_id: WAITER, ...o });
@@ -241,7 +244,7 @@ describe('03a task 23: the engine alert kinds', () => {
       { at: { ms: 0 }, to: [{ target: 'raised_target', set: 'answerer' }] },
       { at: { value: 'escalate_ms', times: 1 }, escalation: true, to: [{ target: 'raised_target', set: 'answerer' }, { target: { kind: 'managers' }, set: 'informed' }] },
     ]);
-    expect(Object.keys(slip.values_schema.shape).sort()).toEqual(['escalate_ms', 'order_ids', 'table_key']);
+    expect(Object.keys(slip.values_schema.shape).sort()).toEqual(['escalate_ms', 'order_ids', 'table_key', 'table_label']); // ⚠️ 03a v1.2.16 EQ1-2
     // details_schema picks and requires minutes_late and lines (01d v1.1.2 D-1)
     const line = { name: 'Mutton Karahi', quantity: 1, state: 'added' };
     expect(slip.details_schema!.safeParse({ minutes_late: 3, lines: [line] }).success).toBe(true);
@@ -327,10 +330,11 @@ describe('03a task 23: the engine alert kinds', () => {
       target: { kind: 'person', staff_id: WAITER },
     });
     expect(row!.values).toEqual({ table_key: KEY, order_ids: ['O1'], escalate_ms: engine().config!.settings.slip_escalate_ms });
-    // AD-37 (3), owner ruling: minutes against the engine target T. With the defaults (slip_threshold_ms 120 000,
-    // padding 180 000) the first card is just past T + 2 min, so it reads 3 (never 0: the promise is not yet blown).
-    const warned = stored('SlipWarned')[0]!.payload as { estimated_land_ms: number; target_land_ms: number };
-    const minutes = Math.ceil((warned.estimated_land_ms - warned.target_land_ms) / MIN);
+    // ⚠️ 03a v1.2.17 L-1, L-2 (owner 2026-12-05): raised only past the promise P + 2 min, minutes against P (was AD-37
+    // (3): against T). With the defaults (slip_threshold_ms 120 000) the first card is just past P + 2 min: it reads 3.
+    const warned = stored('SlipWarned')[0]!.payload as { estimated_land_ms: number; target_land_ms: number; promise_ms: number };
+    expect(warned.estimated_land_ms).toBe(warned.promise_ms + 120_000 + 1);
+    const minutes = Math.ceil((warned.estimated_land_ms - warned.promise_ms) / MIN);
     expect(engine().config!.settings.slip_threshold_ms).toBe(120_000);
     expect(minutes).toBe(3);
     expect(row!.details).toEqual({
@@ -371,14 +375,14 @@ describe('03a task 23: the engine alert kinds', () => {
     expect(stored('SlipWarned')[0]!.payload.estimated_land_ms as number).toBeGreaterThanOrEqual((drink.booked?.end ?? drink.fire_ms!) + drink.carry_ms);
   });
 
-  it('[03a §3.8, AD-37 (3)] minutes_late = ceil((estimate − target) / 1 min), never below 0, whatever the promise', () => {
-    const T = 1_000_000;
-    const at = (late_ms: number, promise = T + 3 * MIN): number => {
-      const slip = { order_ids: [], estimate: T + late_ms, target: T, promise }; // the intent carries the promise too
+  it('[03a v1.2.17 L-2, test 198] minutes_late = lateMinutes(estimate, P) = ceil((estimate − promise) / 1 min), never below 0, whatever the target', () => {
+    const P = 1_000_000;
+    const at = (late_ms: number, target = P - 3 * MIN): number => {
+      const slip = { order_ids: [], estimate: P + late_ms, target, promise: P };
       return slipDetails(engine(), slip, new Map()).minutes_late;
     };
-    expect(at(7.5 * MIN)).toBe(8);
-    expect(at(7.5 * MIN, T + 10 * MIN)).toBe(8); // the promise does not count
+    expect(at(6 * MIN)).toBe(6); // Token 11 lands 4:05, ready-by 3:59 (was 9 against T 3:56)
+    expect(at(6 * MIN, P - 10 * MIN)).toBe(6); // the target does not count
     expect(at(2 * MIN + 1)).toBe(3);
     expect(at(-MIN)).toBe(0);
   });

@@ -126,8 +126,8 @@ function billingDoc(o: DocOptions = {}): SnapshotBilling {
     ...pk.settings,
     jurisdiction_id,
     payment_modes: [{ ...cash, authority_codes: code('1') }, digital('card', 'Card', 1, code('2')), digital('voucher', 'Voucher', 2, [])],
-    service_charge_bp: { ...pk.settings.service_charge_bp, dine_in: o.sc_bp ?? 0 },
-    service_charge_default: 'on_dine_in', // ⚠️ 05 v1.0.41 DB-6: the automatic dine-in charge of these fixtures
+    service_charge_bp: o.sc_bp ?? 0,
+    service_charge_on: true, // ⚠️ 05 v1.0.50 S7: the branch's one setting (was DB-6's automatic dine-in charge)
     service_charge_tax_profile_id: o.sc_profile === undefined ? null : o.sc_profile,
     receipt: { ...pk.settings.receipt, invoice_prefix: o.prefix ?? '', tax_registrations: adapter === 'none' ? [] : [{ code: 'NTN', number: '1234567' }] },
     fiscal: {
@@ -1120,7 +1120,7 @@ describe('[05 §6.12 Result, R-91, #37m] CloseSplit — the re-close change coun
 });
 
 describe('[05 §3.16, §6.12 step 7, §6.22, R-92, #37n] the receipt change after a reopen matches the close', () => {
-  it('[05 #37n, R-92] cash 18 000 over, closed, reopened, a naan, cash 1 600 over, re-closed → the re-close receipt and its Reprint print Change 16.00; the first invoice prints 180.00', async () => {
+  it('[05 #37n, R-92] cash 18 000 over, closed, reopened, a naan, cash 1 600 over, re-closed → the re-close receipt and its Reprint print "Already paid" and Change 16 (⚠️ 05 v1.0.61 QA8-22 R8-22); the first invoice prints 180.00', async () => {
     await start();
     const s = seated([{ order_item_id: 'RR_N1', item_id: FX.naan }]);
     const bill_ref = { seating_id: s.seating_id };
@@ -1143,10 +1143,18 @@ describe('[05 §3.16, §6.12 step 7, §6.22, R-92, #37n] the receipt change afte
     expect(second.result).toMatchObject({ change_minor: 1_600 });
     expect(invoiceOf(second)['change_minor']).toBe(19_600); // the invoice keeps Σ (R-91): no event changes
 
-    // R-92: the re-close receipt prints the change due now, the close result's figure
+    // ⚠️ 05 v1.0.61 QA8-22 (R8-22; supersedes 05 v1.0.57 P5 / R6-18): the re-close receipt prints only the cash taken at
+    // this close — the first close's cash is one "Already paid" line, "Cash given" / Change are this close's (16). It
+    // still adds up: Already paid + this close's payments = TOTAL
+    const rupees = (minor: number): string => (minor / 100).toLocaleString('en-US');
     const secondLines = docText(jobDoc((second.result!['receipt'] as { job_id: string }).job_id)).split('\n');
-    expect(secondLines).toContain(row48('Change', '16'));
-    expect(secondLines).not.toContain(row48('Change', '196'));
+    const reClose = (lines: string[]): void => {
+      expect(lines).toContain(row48('Already paid', rupees(t1)));
+      expect(lines.filter((l) => l.startsWith('Cash given'))).toEqual([row48('Cash given', rupees(v.balance_minor + 1_600))]);
+      expect(lines).toContain(row48('Change', '16'));
+      expect(lines).not.toContain(row48('Change', '196'));
+    };
+    reClose(secondLines);
 
     // a later Reprint of that invoice prints the same figure; a Reprint of the first (credited) invoice prints what it printed
     const reprint = async (invoice_id: unknown): Promise<string[]> => {
@@ -1154,7 +1162,7 @@ describe('[05 §3.16, §6.12 step 7, §6.22, R-92, #37n] the receipt change afte
       expect(r.status, JSON.stringify(r.error)).toBe(200);
       return docText(jobDoc((r.result as { job_id: string }).job_id)).split('\n');
     };
-    expect(await reprint(second.result!['invoice_id'])).toContain(row48('Change', '16'));
+    reClose(await reprint(second.result!['invoice_id']));
     expect(await reprint(first.result!['invoice_id'])).toContain(row48('Change', '180'));
   });
 });

@@ -92,9 +92,8 @@ for (const lang of LANGS) {
         await row.locator('.btn--done').click();
         // a Done this soon after Start asks again ("Done already? …"); the second tap confirms
         const undo = row.locator('.btn--undo');
-        // the Done-confirm prompt only (.pc__act): a Due takeaway also shows the Due, Ask a manager and amber lines, which
-        // are .pc__msg too; matching every .pc__msg hit two elements (Playwright strict mode)
-        await expect(undo.or(card.locator('.pc__act'))).toBeVisible();
+        // ⚠️ 03b v1.0.26 KQ2-3 (QA2 D2-28): the confirm is inside the Done button itself (.btn--confirm), not a block
+        await expect(undo.or(row.locator('.btn--confirm'))).toBeVisible();
         if (!(await undo.isVisible())) await row.locator('.btn--done').click();
         await expect(undo).toBeVisible();
       }

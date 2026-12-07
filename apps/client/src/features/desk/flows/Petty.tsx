@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { dt, DtText, type DeskKey } from '../i18n';
+import { dt, DtText, TText, type DeskKey } from '../i18n';
 import { Ico, Rs, Tm } from '../parts';
 import type { AdvancesToday } from '../data/types';
 import type { DrawerReason, PettyPayload } from '../data/flows-types';
@@ -14,6 +14,16 @@ import { AskCard, Dlg, minorOfText, Reasons, SegLocal, Sheet, Waiting, WaitingFo
 
 /** settings `petty_categories` ids → the hand-off keys (any other shows its own name, owner data) */
 const CAT_KEY: Record<string, DeskKey> = { ice: 'petty.c.ice', supplies: 'petty.c.supplies', gas: 'petty.c.gas', transport: 'petty.c.transport', utilities: 'petty.c.utilities', other: 'petty.c.other' };
+
+/** ⚠️ 05 v1.0.58 QA6 NIT ("Cash-in shows cash-out reasons"): the spending reasons of the hand-off (ice, supplies, gas,
+ *  transport, utilities) are cash OUT only — Cash in lists the owner's other categories and "Other" (all of them when
+ *  that would leave none). The settings carry no direction (01), so the known spending ids decide. */
+const SPEND_ONLY = new Set(['ice', 'supplies', 'gas', 'transport', 'utilities']);
+export function categoriesFor<C extends { category_id: string }>(tab: 'out' | 'in' | 'adv', all: readonly C[]): C[] {
+  if (tab !== 'in') return [...all];
+  const kept = all.filter((c) => !SPEND_ONLY.has(c.category_id));
+  return kept.length > 0 ? kept : [...all];
+}
 
 /** "50,000" while typing rupees */
 const grouped = (s: string) => {
@@ -59,6 +69,8 @@ export interface PettyProps {
   /** "Since 12:45 PM · Counter 1 drawer · started with Rs 5,000" */
   sub: ReactNode;
   limit: number;
+  /** ⚠️ 05 v1.0.52 QA4-21 (R4-21): the shift's cash out already recorded without a manager (the hub's sum) */
+  used?: number;
   categories: Array<{ category_id: string; name: string }>;
   people: Array<{ staff_id: string; name: string }> | null;
   meId: string | null;
@@ -156,13 +168,15 @@ export function PettySheet(p: PettyProps) {
       </>
     );
   } else {
-    const over = amount !== null && amount > p.limit;
+    // ⚠️ 05 v1.0.52 QA4-21 (R4-21, QD-2): the limit is per shift — the second Rs 5,000 asks a manager, and says so
+    const used = tab === 'out' ? (p.used ?? 0) : 0;
+    const over = amount !== null && used + amount > p.limit;
     const ready = !waiting && !p.busy && cat !== null && amount !== null && amount > 0;
     body = (
       <>
         <div className="dk-fld">
           <label>{dt('petty.what')}</label>
-          <Reasons items={p.categories.map((c) => [c.category_id, CAT_KEY[c.category_id] ? dt(CAT_KEY[c.category_id]!) : c.name] as [string, ReactNode])} sel={cat} onSel={(c) => !waiting && setCat(c)} />
+          <Reasons items={categoriesFor(tab, p.categories).map((c) => [c.category_id, CAT_KEY[c.category_id] ? dt(CAT_KEY[c.category_id]!) : c.name] as [string, ReactNode])} sel={cat} onSel={(c) => !waiting && setCat(c)} />
         </div>
         <AmountIn label="petty.amount" value={amt} onChange={(v) => !waiting && setAmt(v)} />
         {tab === 'out' && <TextIn label="petty.to" value={to} onChange={setTo} />}
@@ -174,7 +188,7 @@ export function PettySheet(p: PettyProps) {
         ) : (
           <div className="dk-why dk-u2-ok">
             <Ico n="checkc" />
-            <DtText k="petty.limit_ok" v={{ n: <Rs m={p.limit} /> }} />
+            {used > 0 ? <TText k="billing.desk.petty_used" v={{ n: <Rs m={p.limit} />, u: <Rs m={used} /> }} /> : <DtText k="petty.limit_ok" v={{ n: <Rs m={p.limit} /> }} />}
           </div>
         )}
         <Err err={p.err} />
@@ -189,8 +203,11 @@ export function PettySheet(p: PettyProps) {
           {dt('common.cancel')}
         </button>
         <button type="button" className="tk-btn tk-btn--xl tk-btn--primary" {...(ready ? {} : { 'aria-disabled': true as const })} onClick={() => ready && p.onRecord({ kind: tab, amount_minor: amount!, category_id: cat!, ...(tab === 'out' && to.trim() ? { paid_to: to.trim() } : {}) })}>
-          <Ico n="drawer" />
-          {tab === 'out' ? (
+          <Ico n={over ? 'shield' : 'drawer'} />
+          {tab === 'out' && over ? (
+            // ⚠️ 05 v1.0.52 QA4-21 (R4-21): above the limit it asks a manager — never "Take out · open drawer"
+            <TText k="billing.desk.petty_ask" v={{ n: <Rs m={amount ?? 0} /> }} />
+          ) : tab === 'out' ? (
             <DtText k="petty.save" v={{ n: <Rs m={amount ?? 0} /> }} />
           ) : (
             // urdu-todo: no hand-off key for "Put in {n}"; the tab's own label and the amount
@@ -314,8 +331,13 @@ export function DrawerDialog({ busy, err, onClose, onOpen }: { busy: boolean; er
   );
 }
 
-/** the bag presets of the frame (amounts, not limits; the limit is `drawer_drop_limit_minor`, DB-20) */
-const DROP_CHIPS = [2_000_000, 5_000_000, 8_000_000];
+/**
+ * ⚠️ 05 v1.0.57 P10 (R6-13, lead ruling 2026-12-02, reverses R5-22): the quick amounts are plain fixed values — Rs 5,000,
+ * Rs 10,000, Rs 20,000 — never capped to the drawer: the cashier never sees what the drawer should hold (blind count,
+ * B23). ⚠️ 05 v1.0.59 QA7-5 (R7-5): a drop is never refused at the ask; only the approval checks it (the manager's card
+ * shows the drawer).
+ */
+export const DROP_CHIPS: readonly number[] = [500_000, 1_000_000, 2_000_000];
 
 export function DropSheet({ sub, waitingMin, busy, err, onClose, onDrop, onWithdraw }: { sub: ReactNode; waitingMin: number | null; busy: boolean; err: ReactNode | null; onClose: () => void; onDrop: (p: PettyPayload) => void; onWithdraw: () => void }) {
   const [amt, setAmt] = useState('');
@@ -356,7 +378,8 @@ export function DropSheet({ sub, waitingMin, busy, err, onClose, onDrop, onWithd
       </div>
       <TextIn label="drop.bag" value={bag} onChange={setBag} mono />
       <Err err={err} />
-      {waiting ? <Waiting min={waitingMin!} onWithdraw={onWithdraw} /> : <AskCard icon="phone" title="disc.needs" />}
+      {/* ⚠️ 05 v1.0.59 QA7-5 (R7-5): never refused at the ask; it always goes to a manager — "Sent to a manager" */}
+      {waiting ? <Waiting min={waitingMin!} onWithdraw={onWithdraw} anyManager /> : <AskCard icon="phone" title="disc.needs" />}
     </Sheet>
   );
 }

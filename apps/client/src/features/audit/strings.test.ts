@@ -33,7 +33,7 @@ describe('[04 §8 Rules] audit strings', () => {
     expect(en['audit.actions.group.bills_payments']).toBe('Bills and payments');
     expect(en['audit.actions.group.shifts_cash']).toBe('Shifts and cash');
     expect(en['audit.action.bill_requested']).toBe('Bill asked for');
-    expect(en['audit.action.z_report_issued']).toBe('Z report issued');
+    expect(en['audit.action.z_report_issued']).toBe('Day report issued'); // ⚠️ 05 v1.0.50 R3-Q5: was 'Z report issued'
     expect(en['audit.reason.walk_out']).toBe('Walked out without paying');
     expect(en['void.reason.walk_out']).toBe('Walked out without paying');
     // void.reason.walk_out is a VU1 key: apps/client/test/voids-i18n.test.ts requires it in the VU1 section.

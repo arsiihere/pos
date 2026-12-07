@@ -21,7 +21,7 @@ import type { StaffDirectory } from '../../auth/staff-directory.js';
 import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registry.js';
 import { advanceCapOf, drawerDropLimitOf } from '../commands/petty-cash.js';
 import { hubBilling } from '../defaults.js';
-import { unverifiedOfShift } from './desk-money.js';
+import { afterCloseOfShift, notReceivedOfShift, unverifiedOfShift } from './desk-money.js';
 
 export const ShiftQuery = z.object({ shift_id: z.string().min(1).optional() }).strict();
 
@@ -30,6 +30,9 @@ type PaymentClass = 'cash' | 'digital';
 export interface ShiftTaking {
   mode_id: string;
   mode_name: string;
+  /** ⚠️ 05 v1.0.50 QD-4 (R3-9, F10; additive): the mode's kind — "Card" sums the card methods only, wallets (static_qr)
+   *  are their own line; null = the mode is no longer in the settings */
+  mode_kind: string | null;
   payment_class: PaymentClass;
   /** null on a cash row before the count (B23) */
   in_minor: number | null;
@@ -71,6 +74,9 @@ export interface ShiftLimits {
   petty_cash_limit_minor: number;
   advance_daily_cap_minor: number;
   drawer_drop_limit_minor: number;
+  /** ⚠️ 05 v1.0.52 QA4-21 (R4-21, QD-2): the shift's cash out recorded WITHOUT a manager so far (out + advance), the
+   *  hub's own sum for the petty limit — the sheet says "recorded at once" only when it will be */
+  petty_used_minor: number;
 }
 
 export interface ShiftView {
@@ -99,11 +105,22 @@ export interface ShiftView {
   limits: ShiftLimits;
   /** DB-9: a drawer shift whose expected cash is above the drawer limit — "Cash drop karein"; no amount */
   drop_prompt: boolean;
+  /** ⚠️ 05 v1.0.52 QA4-23 (R4-23): who can take this drawer over — people with a PIN, `take-payment`,
+   *  `manage-own-shift` and `open-cash-drawer` allowed (a drawer person: an order taker, who takes payment at their own
+   *  tables only, never opens a drawer), not this shift's person; from the directory, 0 statements */
+  handover_to: Array<{ staff_id: string; display_name: string }>;
   /**
    * ⚠️ 05 v1.0.48 QB-6 (R2-6, R2-14): "Bills · my shift" — the distinct CLOSED bills with a live `in` payment taken in
-   * this shift (a bill a "Not received" reopened is open again and leaves it; a paid-again one comes back)
+   * this shift (⚠️ 05 v1.0.50 S5: a Not received bill stays closed and stays in it)
    */
   bills_count: number;
+  /**
+   * ⚠️ 05 v1.0.50 S5: this shift's wallet money marked "Not received" — a shortage on this shift ("Wallet not received
+   * Rs 1,680"); its count's expected and difference include it. Shown before the count too (wallet money, not cash).
+   */
+  not_received_minor: number;
+  /** ⚠️ 05 v1.0.57 P8 (R6-10) */
+  after_close: ShiftAfterClose[];
 }
 
 interface ShiftRow {
@@ -124,6 +141,10 @@ interface ShiftRow {
   drawer_name: string | null;
   /** ⚠️ 05 v1.0.48 QB-6 */
   bills_count: number;
+  /** ⚠️ 05 v1.0.50 S5 */
+  not_received_minor: number;
+  /** ⚠️ 05 v1.0.57 P8 */
+  after_close: string | null;
   /** ⚠️ 05 v1.0.48 QB-11 (R2-18): the reading device's drawer (any row, the 404 included) */
   device_drawer_shift_id: string | null;
   device_name: string | null;
@@ -143,8 +164,18 @@ const SHIFT = `SELECT shifts.shift_id, shifts.staff_id, shifts.drawer_device_id,
     (SELECT d.counted_minor FROM shifts d WHERE d.drawer_device_id = @device_id AND d.state = 'closed' AND d.counted_minor IS NOT NULL
       ORDER BY d.closed_at DESC, d.shift_id DESC LIMIT 1) AS last_counted_minor,
     (SELECT v.device_name FROM devices v WHERE v.device_id = shifts.drawer_device_id) AS drawer_name,
-    (SELECT COUNT(DISTINCT bp.bill_id) FROM bill_payments bp JOIN bills b ON b.bill_id = bp.bill_id
-      WHERE bp.shift_id = shifts.shift_id AND bp.direction = 'in' AND bp.removed_at IS NULL AND b.state = 'closed') AS bills_count
+    -- ⚠️ 05 v1.0.59 QA7-18 (R7-18): the ROWS "Paid · my shift" shows (bills-today state=paid shift=mine): each bill with a
+    -- live payment in into this shift, not absorbed, closed or with a live sale invoice — one row per live sale invoice
+    -- paid into this shift (P2: one row per invoice), else one row. The tab's count = its rows, desk and phone alike
+    (SELECT COALESCE(SUM(MAX(pb.n, 1)), 0) FROM (
+       SELECT (SELECT COUNT(*) FROM invoices i WHERE i.bill_id = b.bill_id AND i.series = 'sale' AND i.credited_by IS NULL
+                 AND EXISTS (SELECT 1 FROM bill_payments ip WHERE ip.invoice_id = i.invoice_id AND ip.direction = 'in' AND ip.shift_id = shifts.shift_id)) AS n
+         FROM bills b
+        WHERE b.absorbed_into IS NULL
+          AND EXISTS (SELECT 1 FROM bill_payments bp WHERE bp.bill_id = b.bill_id AND bp.shift_id = shifts.shift_id AND bp.direction = 'in' AND bp.removed_at IS NULL)
+          AND (b.state = 'closed' OR EXISTS (SELECT 1 FROM invoices i2 WHERE i2.bill_id = b.bill_id AND i2.series = 'sale' AND i2.credited_by IS NULL))) pb) AS bills_count,
+    ${notReceivedOfShift('shifts.shift_id')} AS not_received_minor,
+    ${afterCloseOfShift('shifts.shift_id')} AS after_close
   FROM (SELECT 1) one LEFT JOIN shifts
     ON (@shift_id IS NOT NULL AND shifts.shift_id = @shift_id) OR (@shift_id IS NULL AND shifts.staff_id = @staff_id AND shifts.state = 'open')`;
 
@@ -181,9 +212,12 @@ interface PettyRow {
   advance_staff_id: string | null;
   settled_at: number | null;
   paid_to: string | null;
+  /** ⚠️ 05 v1.0.52 QA4-21: recorded through a manager request (1) or at once (0) */
+  asked: number;
 }
 
-const PETTY = `SELECT p.entry_id, p.kind, p.amount_minor, p.category_id, p.advance_staff_id, p.settled_at, p.bag_no, p.at, bt.text AS paid_to
+const PETTY = `SELECT p.entry_id, p.kind, p.amount_minor, p.category_id, p.advance_staff_id, p.settled_at, p.bag_no, p.at, bt.text AS paid_to,
+    EXISTS (SELECT 1 FROM alerts a WHERE a.kind = 'petty_cash' AND json_extract(a.values_json, '$.entry_id') = p.entry_id) AS asked
   FROM petty_cash p LEFT JOIN bill_texts bt ON bt.subject_id = p.entry_id AND bt.field = 'paid_to'
   WHERE p.shift_id = ? ORDER BY p.at, p.entry_id`;
 
@@ -244,7 +278,7 @@ export function shiftView(c: ShiftViewCtx, shift_id: string | null): ShiftView {
     const hidden = payment_class === 'cash' && !counted;
     let taking = byMode.get(row.mode_id);
     if (taking === undefined) {
-      taking = { mode_id: row.mode_id, mode_name: mode?.name ?? row.mode_id, payment_class, in_minor: null, out_minor: null, change_minor: null, payments_count: 0, by: [] };
+      taking = { mode_id: row.mode_id, mode_name: mode?.name ?? row.mode_id, mode_kind: mode?.kind ?? null, payment_class, in_minor: null, out_minor: null, change_minor: null, payments_count: 0, by: [] };
       byMode.set(row.mode_id, taking);
       sums.set(row.mode_id, { in: 0, out: 0, change: 0 });
     }
@@ -292,6 +326,7 @@ export function shiftView(c: ShiftViewCtx, shift_id: string | null): ShiftView {
     petty_cash_limit_minor: settings?.petty_cash_limit_minor ?? 0,
     advance_daily_cap_minor: advanceCapOf(settings, currency_code),
     drawer_drop_limit_minor: drawerDropLimitOf(settings, currency_code),
+    petty_used_minor: pettyRows.filter((p) => (p.kind === 'out' || p.kind === 'advance') && p.asked === 0).reduce((a, p) => a + p.amount_minor, 0),
   };
   const drawer_held_by =
     shift.device_drawer_staff_id !== null && shift.device_drawer_staff_id !== staffId ? { staff_name: nameOf(shift.device_drawer_staff_id) } : null;
@@ -317,8 +352,36 @@ export function shiftView(c: ShiftViewCtx, shift_id: string | null): ShiftView {
     drawer_held_by,
     limits,
     drop_prompt,
+    handover_to: c.directory
+      .list()
+      .filter((s) => s.staff_id !== shift.staff_id && !c.directory.isNoPin(s.staff_id) && c.directory.resolve(s.staff_id, 'take-payment').grant === 'allowed' && c.directory.resolve(s.staff_id, 'manage-own-shift').grant === 'allowed' && c.directory.resolve(s.staff_id, 'open-cash-drawer').grant === 'allowed')
+      .map((s) => ({ staff_id: s.staff_id, display_name: s.display_name })),
     bills_count: shift.bills_count,
+    not_received_minor: shift.not_received_minor ?? 0,
+    // ⚠️ 05 v1.0.57 P8 (R6-10): Not received marked after the shift closed — its own lines, its figures untouched;
+    // ⚠️ 05 v1.0.59 QA7-1 (R7-1): each names the manager who marked it (the sign-off; no request)
+    after_close: (JSON.parse(shift.after_close ?? '[]') as Array<{ payment_id: string; mode_id: string; amount_minor: number; at: number; by_staff_id: string }>).map((x) => ({
+      ...x,
+      mode_name: modeNameOf(c, x.mode_id),
+      by_name: c.directory.get(x.by_staff_id)?.display_name ?? null,
+    })),
   };
+}
+
+/** ⚠️ 05 v1.0.57 P8: one After close line. */
+export interface ShiftAfterClose {
+  payment_id: string;
+  mode_id: string;
+  mode_name: string;
+  amount_minor: number;
+  at: number;
+  /** ⚠️ 05 v1.0.59 QA7-1 (R7-1): the manager who marked it — the sign-off */
+  by_staff_id: string;
+  by_name: string | null;
+}
+
+function modeNameOf(c: { config: { billing?: { payment_modes: ReadonlyArray<{ mode_id: string; name: string }> } } | null }, mode_id: string): string {
+  return c.config?.billing?.payment_modes.find((m) => m.mode_id === mode_id)?.name ?? mode_id;
 }
 
 export function registerShiftQuery(app: FastifyInstance): void {

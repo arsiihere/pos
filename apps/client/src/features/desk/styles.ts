@@ -6,3 +6,12 @@ import '../../../../../packages/ui-kit/components/staff-05-desk-qa1.css';
 // 05 v1.0.48 QB-1 – QB-17 (desk part): the desk QA round 2 fixes
 import '../../../../../packages/ui-kit/components/staff-05-desk-qa2-desk.css';
 import '../../../../../packages/ui-kit/components/staff-05-desk-qc.css';
+import '../../../../../packages/ui-kit/components/staff-05-desk-qe.css';
+// 05 v1.0.50 QD-1 – QD-13 (desk part): the desk QA round 3 fixes
+import '../../../../../packages/ui-kit/components/staff-05-desk-qa3.css';
+// 05 v1.0.50 S2: the bill hold (a frozen bill, the hold banner)
+import '../../../../../packages/ui-kit/components/staff-05-desk-s2.css';
+// 05 v1.0.58 QA6 (screens lane): no unstyled text box
+import '../../../../../packages/ui-kit/components/staff-05-desk-qa6.css';
+// 05 v1.0.60 QA7 (screens lane): no toast over the pay panel
+import '../../../../../packages/ui-kit/components/staff-05-desk-qa7.css';

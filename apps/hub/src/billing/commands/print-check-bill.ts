@@ -3,6 +3,7 @@
 // the live bill through the same pure `computeBill` as the bill view (#1), at the default class (cash), laid out by
 // 4a / 4b's `buildCheckBillDoc` and queued with 03c's `printDocument` (R8: a printer outage never blocks the caller).
 // ⚠️ R-30 (row T-4, §6.4a): a dine-in print on a seating that is not CLOSED also appends 02a `TableMarksChanged`.
+import { customerLabel } from '../print/ready-times.js';
 import {
   billCodeOf,
   buildCheckBillDoc,
@@ -49,6 +50,7 @@ import {
 } from '../queries/bill.js';
 import type { HubBilling } from '../defaults.js';
 import { billingAt, BillRef, ensureBill, type BillHead } from './ensure-bill.js';
+import { cachedPricing, pricedBilling } from '../pricing.js';
 import { billTablesLabel } from '../queries/bill.js';
 import { kitchenBarText } from '../../print/render/jobs.js';
 
@@ -124,7 +126,9 @@ export function checkBillFrom(config: BranchConfig, head: BillHead, reads: Check
   const openSplits = splits.filter((s) => s.state === 'open');
   if (openSplits.length === 0) throw new DomainError('BILL_NOT_OPEN', { bill_id: head.bill_id, state: head.state });
 
-  const { billing, rules: atDay } = billingAt(config, business_date);
+  // ⚠️ 05 v1.0.57 P1 (R6-1): priced as the bill was opened (openBillOf cached its snapshot)
+  const { billing: live, rules: atDay } = billingAt(config, business_date);
+  const billing = pricedBilling(live, cachedPricing(head.pricing_hash ?? null));
   const lines = [...billLines(order_ids, byOrder), ...extra];
   const byId = new Map<string, LineView>(lines.map((l) => [l.order_item_id, l]));
   const { input } = billComputeBase({ head, billing, rules: atDay, lines, voids, splits });
@@ -158,6 +162,8 @@ export function checkBillFrom(config: BranchConfig, head: BillHead, reads: Check
       service_charge: input.service_charge,
       payments: [],
       ...(input.modes === undefined ? {} : { modes: input.modes }), // ⚠️ 05 v1.0.41 DB-2: the cash mode's rate
+      // ⚠️ 05 v1.0.63 SC-1: the remainder's charge as the bill computed it (its share of the bill's one charge)
+      service_charge_share: { 'cash:row': t.service_charge_minor },
     });
     const charge = spread.service_charge;
     if (charge !== null) {
@@ -177,6 +183,7 @@ export function checkBillFrom(config: BranchConfig, head: BillHead, reads: Check
       unit_price_minor: l.unit_price_minor,
       amount_minor: l.base_minor,
       part_of: byId.get(l.order_item_id)?.part_of ?? null, // 05 v1.0.33 §3.16 (STAB-5): grouped by the Doc
+      options: byId.get(l.order_item_id)?.options ?? [], // ⚠️ 05 v1.0.69 DQ2-1: under the line, by name (domain optionLines)
     }));
   const doc_input: Omit<CheckBillDocInput, 'printed_at'> = {
     identifier: checkBillIdentifier(head, config, orders, business_date),
@@ -223,7 +230,7 @@ export function checkBillIdentifier(head: BillHead, config: BranchConfig, orders
   const root = orders[0];
   if (root !== undefined && root.order_type === 'parking') return kitchenBarText({ kind: 'parking', car_number: root.car_number ?? '', car_type: 'sedan' });
   if (root === undefined) return identifierOf(head, config, orders, today);
-  return kitchenBarText({ kind: 'token', token: root.token ?? 0, date: root.business_date === today ? null : root.business_date });
+  return customerLabel(kitchenBarText({ kind: 'token', token: root.token ?? 0, date: root.business_date === today ? null : root.business_date })); // ⚠️ 05 v1.0.54 QA5-18 guard
 }
 
 /** ⚠️ 05 v1.0.41 DB-17, 03c v1.0.17 SL-6, DB-2 (4): the totals by method on the check bill, from the hub's totals_by_mode. */
@@ -237,12 +244,22 @@ export function checkBillTotalsByMode(
   const rows: DocModeTotal[] = [];
   const seen = new Set<string>();
   const ordered = [...totals.filter((t) => t.class === 'cash'), ...totals.filter((t) => t.class !== 'cash')];
+  // ⚠️ 05 v1.0.54 QA5-51 (R5-51): methods at the same total print once, named by EVERY method on it ("Card · HBL /
+  // Card · Meezan") — never one bank's name for every card
+  const at = new Map<string, DocModeTotal>();
   for (const t of ordered) {
     if (t.total_minor === null) continue; // a method with no rate set takes no payment (DB-2 (5))
     const key = `${t.total_minor}|${t.tax_rate_bp}`;
-    if (seen.has(key)) continue;
+    const name = nameOf.get(t.mode_id) ?? t.mode_id;
+    const had = at.get(key);
+    if (had !== undefined) {
+      if (rows.indexOf(had) > 0) (had as { name: string }).name = `${had.name} / ${name}`;
+      continue;
+    }
     seen.add(key);
-    rows.push({ name: nameOf.get(t.mode_id) ?? t.mode_id, rate_bp: rows.length === 0 ? null : t.tax_rate_bp, total_minor: t.total_minor });
+    const row: DocModeTotal = { name, rate_bp: rows.length === 0 ? null : t.tax_rate_bp, total_minor: t.total_minor };
+    at.set(key, row);
+    rows.push(row);
   }
   return rows;
 }

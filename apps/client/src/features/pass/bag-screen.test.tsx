@@ -226,8 +226,8 @@ describe('[03b v1.0.17 §3.4; 02b v1.0.27 Q9] Ask a manager on a bag with two bi
     ]);
     const rows = [...m.container.querySelectorAll('.pass-ask [data-unpaid]')].map((e) => e.textContent ?? '');
     expect(rows).toHaveLength(2);
-    expect(rows[0]).toContain('#14 · Rs 80');
-    expect(rows[1]).toContain('#14 · Rs 40 (addition)');
+    expect(rows[0]).toContain('Token 14 · Rs 80');
+    expect(rows[1]).toContain('Token 14 · Rs 40 (addition)');
     for (const r of rows) expect(r).toContain('Waiting for a manager…');
   });
 

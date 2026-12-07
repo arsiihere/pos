@@ -16,7 +16,7 @@ const WIDTHS = [
 
 const KITCHEN: Record<string, (cols: 32 | 48) => KitchenTicketInput> = {
   'kitchen-takeaway': () => ({
-    bar: 'TAKEAWAY #57', first: null, reprint: false, station: 'Tandoor', fired_text: '2:04 PM', ready_by_text: '2:16 PM', who: 'Ali - counter', returns: [],
+    bar: 'TOKEN 57' /* ⚠️ 03c v1.0.20 PQ8-1 */, first: null, reprint: false, station: 'Tandoor', fired_text: '2:04 PM', ready_by_text: '2:16 PM', who: 'Ali - counter', returns: [],
     items: [{ units: 4, name: 'Naan', mods: ['kam ghee'] }, { units: 2, name: 'Kulcha', mods: ['extra makhan'] }], note: null,
   }),
   'kitchen-dine-in': () => ({

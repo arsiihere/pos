@@ -1,81 +1,61 @@
 import type { Language } from '../../../../i18n';
-import type { BillRef, PaymentModeView } from '../../../billing/contracts';
-import type { Cart, CartLine } from '../order-screen/cart';
 
 export const DISPLAY_CHANNEL = 'pos-customer-display';
 export const DISPLAY_ROUTE = '/customer-display';
+/** ⚠️ 05 v1.0.60 QA7-2 (R7-2): how long "Thank you · Rs X" stays after Paid before the display goes idle */
+export const THANKS_MS = 5_000;
 
-interface DisplayLine {
-  name: string;
-  qty: number;
-  line_minor: number | null;
-}
+/**
+ * ⚠️ 05 v1.0.60 QA7-2 (R7-2, lead ruling: simplify the customer display): the display shows ONE thing — the bill the
+ * counter is paying now (its total at the picked method, the method's name, and the QR for a wallet), else the idle
+ * welcome. No bill lines, no rows, no ready time (the old `cart` message is gone). On Paid: "Thank you · Rs X" for
+ * THANKS_MS, then idle. The sender derives `pay` from its live hold every render — never a cached bill.
+ */
+export type DisplayMessage = IdleDisplayMessage | PayDisplayMessage | PaidDisplayMessage;
 
-export interface DisplayMessage {
+export interface IdleDisplayMessage {
   v: 1;
-  kind: 'cart' | 'paid' | 'idle';
-  lines: DisplayLine[];
-  total_minor: number | null;
-  ready_by_ms: number | null;
-  change_minor?: number;
+  kind: 'idle';
   lang: Language;
 }
 
-/**
- * ⚠️ 05a v1.0.10 CD-1 (05 v1.0.41 DB-1, owner 2026-11-29 DESK-BUILD): the cashier picked a QR / wallet method — the
- * display shows that mode's QR big, its name and the exact amount (the hub's due at that mode, never computed here).
- * Cleared by the next `paid` or `idle` message.
- */
-export interface PayQrDisplayMessage {
+export interface PayDisplayMessage {
   v: 1;
-  kind: 'pay_qr';
-  bill_ref: BillRef;
-  mode_id: string;
+  kind: 'pay';
+  /** the method as the owner named it ("Cash", "Card · HBL", "Easypaisa") */
   mode_name: string;
+  /** the hub's due at that method (DB-2 `dues_by_mode` / `totals_by_mode`), never computed on the display */
   amount_minor: number;
-  /** the hub's `/assets/payment-qr/<mode_id>?v=…` (any device of the branch, 05a CD-2) */
-  qr_url: string;
+  /** a wallet's QR: the hub's `/assets/payment-qr/<mode_id>?v=…` (any device of the branch, 05a CD-2); else null */
+  qr_url: string | null;
+  lang: Language;
+}
+
+export interface PaidDisplayMessage {
+  v: 1;
+  kind: 'paid';
+  /** the money this close took (the closed part's payments) */
+  amount_minor: number;
   lang: Language;
 }
 
 /** Every message the display channel carries. */
-export type AnyDisplayMessage = DisplayMessage | PayQrDisplayMessage;
+export type AnyDisplayMessage = DisplayMessage;
 
 /** The QR images the display loads: only the hub's own payment-QR route. */
 export const PAY_QR_PREFIX = '/assets/payment-qr/';
 
-/**
- * CD-1 builder: the `pay_qr` message for a mode with a QR image; null when the mode has none (the display keeps what it
- * shows). `amount_minor` = the hub's due at that mode (DB-2 `dues_by_mode`, else the split's `card_due_minor`).
- */
-export function payQrDisplay(bill_ref: BillRef, mode: Pick<PaymentModeView, 'mode_id' | 'name' | 'qr'>, amount_minor: number, lang: Language): PayQrDisplayMessage | null {
-  if (mode.qr === null) return null;
-  return { v: 1, kind: 'pay_qr', bill_ref, mode_id: mode.mode_id, mode_name: mode.name, amount_minor, qr_url: mode.qr.url, lang };
+/** QA7-2: the bill being paid at a method — a wallet with an uploaded QR carries it, any other method none */
+export function payDisplay(mode: { name: string; qr: { url: string } | null }, amount_minor: number, lang: Language): PayDisplayMessage {
+  return { v: 1, kind: 'pay', mode_name: mode.name, amount_minor, qr_url: mode.qr?.url ?? null, lang };
 }
 
-export function idleDisplay(lang: Language): DisplayMessage {
-  return { v: 1, kind: 'idle', lines: [], total_minor: 0, ready_by_ms: null, lang };
+export function paidDisplay(amount_minor: number, lang: Language): PaidDisplayMessage {
+  return { v: 1, kind: 'paid', amount_minor, lang };
 }
 
-/** The only fields taken from the draft are quantities and menu lookups for its lines. */
-export function cartDisplay(
-  cart: Cart,
-  nameOf: (line: CartLine) => string,
-  priceOf: (line: CartLine) => number | null,
-  total: number | null,
-  ready: number | null,
-  lang: Language,
-  quantityOf: (line: CartLine) => number = (line) => line.quantity ?? 1,
-): DisplayMessage {
-  if (cart.lines.length === 0) return idleDisplay(lang);
-  return {
-    v: 1,
-    kind: 'cart',
-    lines: cart.lines.map((line) => ({ name: nameOf(line), qty: quantityOf(line), line_minor: priceOf(line) })),
-    total_minor: total,
-    ready_by_ms: ready,
-    lang,
-  };
+export function idleDisplay(lang: Language): IdleDisplayMessage {
+  return { v: 1, kind: 'idle', lang };
 }
 
 export function openDisplayChannel(): BroadcastChannel | null {
@@ -88,46 +68,26 @@ export function openDisplayChannel(): BroadcastChannel | null {
 
 const whole = (value: unknown): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
-const amount = (value: unknown): value is number | null => value === null || whole(value);
 const object = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 const keys = (value: Record<string, unknown>, allowed: readonly string[]) =>
-  Object.keys(value).every((key) => allowed.includes(key));
+  Object.keys(value).every((key) => allowed.includes(key)) && allowed.every((key) => key in value);
 
-function isLine(value: unknown): value is DisplayLine {
-  return object(value) && keys(value, ['name', 'qty', 'line_minor']) &&
-    typeof value['name'] === 'string' && whole(value['qty']) && value['qty'] > 0 && amount(value['line_minor']);
-}
-
-const BILL_REF_KEYS = ['bill_id', 'seating_id', 'order_id'] as const;
-function isBillRef(value: unknown): value is BillRef {
-  if (!object(value)) return false;
-  const entries = Object.entries(value);
-  return entries.length === 1 && (BILL_REF_KEYS as readonly string[]).includes(entries[0]![0]) && typeof entries[0]![1] === 'string' && entries[0]![1] !== '';
-}
-
-/** CD-1: a `pay_qr` message, exactly its keys; the image only from the hub's payment-QR route. */
-function readPayQr(value: Record<string, unknown>): PayQrDisplayMessage | null {
-  if (!keys(value, ['v', 'kind', 'bill_ref', 'mode_id', 'mode_name', 'amount_minor', 'qr_url', 'lang'])) return null;
-  const { bill_ref, mode_id, mode_name, amount_minor, qr_url, lang } = value;
+/** QA7-2: exactly one of the three messages, exactly its keys; a QR image only from the hub's payment-QR route */
+export function readDisplayMessage(value: unknown): DisplayMessage | null {
+  if (!object(value) || value['v'] !== 1) return null;
+  const lang = value['lang'];
   if (lang !== 'en' && lang !== 'ur') return null;
-  if (!isBillRef(bill_ref) || typeof mode_id !== 'string' || mode_id === '' || typeof mode_name !== 'string' || !whole(amount_minor)) return null;
-  if (typeof qr_url !== 'string' || !qr_url.startsWith(PAY_QR_PREFIX) || qr_url.includes('//') || qr_url.length > 300) return null;
-  return { v: 1, kind: 'pay_qr', bill_ref, mode_id, mode_name, amount_minor, qr_url, lang };
-}
-
-export function readDisplayMessage(value: unknown): AnyDisplayMessage | null {
-  if (object(value) && value['v'] === 1 && value['kind'] === 'pay_qr') return readPayQr(value);
-  if (!object(value) || !keys(value, ['v', 'kind', 'lines', 'total_minor', 'ready_by_ms', 'change_minor', 'lang'])) return null;
-  const { v, kind, lines, total_minor, ready_by_ms, change_minor, lang } = value;
-  if (v !== 1 || (lang !== 'en' && lang !== 'ur')) return null;
-  if (kind !== 'idle' && kind !== 'cart' && kind !== 'paid') return null;
-  if (!Array.isArray(lines) || !lines.every(isLine) || !amount(total_minor) || !amount(ready_by_ms)) return null;
-  if (ready_by_ms !== null && ready_by_ms > 8.63e15) return null;
-  if (kind === 'idle' && (lines.length !== 0 || total_minor !== 0 || ready_by_ms !== null)) return null;
-  if (kind === 'cart' && lines.length === 0) return null;
-  if (change_minor !== undefined && (kind !== 'paid' || !whole(change_minor))) return null;
-  return { v, kind, lines, total_minor, ready_by_ms, lang, ...(change_minor === undefined ? {} : { change_minor }) };
+  if (value['kind'] === 'idle') return keys(value, ['v', 'kind', 'lang']) ? { v: 1, kind: 'idle', lang } : null;
+  if (value['kind'] === 'paid') {
+    if (!keys(value, ['v', 'kind', 'amount_minor', 'lang']) || !whole(value['amount_minor'])) return null;
+    return { v: 1, kind: 'paid', amount_minor: value['amount_minor'], lang };
+  }
+  if (value['kind'] !== 'pay' || !keys(value, ['v', 'kind', 'mode_name', 'amount_minor', 'qr_url', 'lang'])) return null;
+  const { mode_name, amount_minor, qr_url } = value;
+  if (typeof mode_name !== 'string' || mode_name === '' || mode_name.length > 80 || !whole(amount_minor)) return null;
+  if (qr_url !== null && (typeof qr_url !== 'string' || !qr_url.startsWith(PAY_QR_PREFIX) || qr_url.includes('//') || qr_url.length > 300)) return null;
+  return { v: 1, kind: 'pay', mode_name, amount_minor, qr_url, lang };
 }
 
 /**
@@ -141,16 +101,17 @@ export function isDisplayHello(value: unknown): boolean {
   return object(value) && value['v'] === 1 && value['hello'] === true && keys(value, ['v', 'hello']);
 }
 
-/** Cart and ETA updates share a trailing send. Paid and idle supersede pending cart updates. */
+/**
+ * QA7-2: one sender of the display (the desk, or the takeaway screen's pay panel). It sends what changed; a display
+ * that opens late (BUG-11's hello) gets the last message again. `close` puts the display back to idle first.
+ */
 export function createDisplayPublisher(initialLanguage: Language) {
   const channel = openDisplayChannel();
   let lang = initialLanguage;
-  let pending: AnyDisplayMessage | null = null;
-  let timer: ReturnType<typeof setTimeout> | undefined;
   let lastSent: string | null = null;
-  let last: AnyDisplayMessage | null = null;
+  let last: DisplayMessage | null = null;
 
-  function send(message: AnyDisplayMessage, force = false) {
+  function send(message: DisplayMessage, force = false) {
     const serialized = JSON.stringify(message);
     if (serialized === lastSent && !force) return;
     channel?.postMessage(message);
@@ -159,31 +120,15 @@ export function createDisplayPublisher(initialLanguage: Language) {
   }
   channel?.addEventListener('message', (event: MessageEvent<unknown>) => {
     if (!isDisplayHello(event.data)) return;
-    const now = pending ?? last;
-    if (now !== null) send(now, true);
+    if (last !== null) send(last, true);
   });
 
-  function cancel() {
-    clearTimeout(timer);
-    timer = undefined;
-    pending = null;
-  }
-
-  function publish(message: AnyDisplayMessage) {
+  function publish(message: DisplayMessage) {
     if (channel === null) return;
     const safe = readDisplayMessage(message);
     if (safe === null) return;
     lang = safe.lang;
-    if (safe.kind !== 'cart') {
-      cancel();
-      send(safe);
-      return;
-    }
-    pending = safe;
-    timer ??= setTimeout(() => {
-      if (pending !== null) send(pending);
-      cancel();
-    }, 150);
+    send(safe);
   }
 
   return {

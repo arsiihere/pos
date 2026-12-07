@@ -52,6 +52,9 @@ export interface LineView {
   added_at: number;
   served_at: number | null;
   served_source: 'tap' | 'estimated' | 'zone' | null;
+  /** ⚠️ 02b v1.0.42 DN-4 (built v1.0.43): `order_lines.served_by`, the staff whose `MarkServed` served it; read by
+   *  `ordersOf` only (seating-orders turns it into `served_by_name`); absent from other reads */
+  served_by?: string | null;
   /** §3.3 food line: engine line ∧ not zone-served ∧ ¬is_ready_item */
   is_food: boolean;
   kitchen_note: string | null;
@@ -92,9 +95,17 @@ export interface OrderView {
   cancelled_at: number | null;
   billed: boolean;
   billed_at: number | null;
+  /** ⚠️ 02b v1.0.38 S6b: a held round (on the bill, not sent to the kitchen); never on a billed order */
+  held: boolean;
+  /** ⚠️ 02b v1.0.45 DN-B38: a held round chained "naan after karahi"; null otherwise (and on every not-held order) */
+  held_after: 'karahi' | null;
+  /** ⚠️ 02b v1.0.46 DN-B49 (QA12-6; additive, R29): a held round fired by the bill's Paid (held = 1, billed) — 'after_karahi' = the naan round; null otherwise */
+  held_paid: 'after_karahi' | 'plain' | null;
   day_closed_at: number | null;
   sent_after_reconnect: boolean;
   has_phone: boolean;
+  /** ⚠️ 05 v1.0.56 L1 (03a v1.2.15 RT-1, 0039): the ready time stored once at accept; null with no kitchen line */
+  ready_at_ms: number | null;
   lines: LineView[];
 }
 

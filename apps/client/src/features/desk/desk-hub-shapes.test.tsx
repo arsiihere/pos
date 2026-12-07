@@ -228,7 +228,8 @@ describe('[05 v1.0.45 DU-35 – DU-37] the desk on 05 v1.0.44 (DB-39 – DB-42)'
     (data as unknown as { setScenario(s: string): void }).setScenario('paid_elsewhere_unknown');
     await press('Enter');
     await flush(6);
-    expect($('.tk-banner--danger')!.textContent).toBe('Sana paid this at 2:02 PM on Counter 1');
+    // ⚠️ 05 v1.0.50 S2 (6): the paid-elsewhere text names who and when, and says to void a card charged here
+    expect($('.tk-banner--danger')!.textContent).toBe('Sana paid this at 2:02 PM. If you charged a card, cancel that charge now.');
   });
 
   it('DU-36 (DB-40): a merged seating shows the hub identifier as given: "T4 + T5" on the badge, "Table 4 + 5" as the title', async () => {

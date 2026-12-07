@@ -24,12 +24,12 @@ export function dayLabel(date: string): string {
   return mm === undefined || dd === undefined || MONTHS[mi] === undefined ? date : `${Number(dd)} ${MONTHS[mi]}`;
 }
 
-/** Z-0214 */
-export const zLabel = (z: number) => `Z-${String(z).padStart(4, '0')}`;
+/** ⚠️ 05 v1.0.50 QD-13 (R3-11, F45, R3-Q5): the day report number "DR-0214" — no "Z" on screen (was "Z-0214") */
+export const reportLabel = (z: number) => `DR-${String(z).padStart(4, '0')}`;
 
 export function MgrRoot({ online, asOf, utcOffsetMs, children }: { online: boolean; asOf: number | null; utcOffsetMs: number; children: React.ReactNode }) {
   return (
-    <div className="dk-root dk-root--kiosk" data-offline={online ? undefined : ''}>
+    <div className="dk-root dk-root--kiosk dk-mgr" data-offline={online ? undefined : ''}>
       {!online && (
         <div className="tk-banner tk-banner--danger" role="alert">
           <Ico n="wifioff" />
@@ -65,6 +65,16 @@ export function LoadFailed({ onRetry }: { onRetry: () => void }) {
   );
 }
 
+/**
+ * ⚠️ 05 v1.0.68 QA11-8 (R11-8, a regression of R10-6): THE manager screens' "Bills didn't load" test — a read the hub
+ * refused only because no business day is open (between DR-0001 and Day 2: `BUSINESS_DAY_NOT_OPEN`) is no failure: the
+ * screen shows what it has (nothing for today) and reads again when the day starts; Try again never brings it back.
+ */
+export function loadFailed(r: { ok: true } | { ok: false; error: HubError }): boolean {
+  if (r.ok) return false;
+  return !(r.error.kind === 'api' && r.error.code === 'BUSINESS_DAY_NOT_OPEN');
+}
+
 export function errText(e: HubError): string {
   if (e.kind === 'signed_out') return t('billing.shift.signed_out');
   if (e.kind !== 'api') return t('tables.toast.needs_hub');
@@ -88,6 +98,10 @@ export function printToast(r: HubResult<{ printed: boolean; printer_name: string
 export function NotReceivedDialog(p: {
   wallet: string;
   amount_minor: number;
+  /** ⚠️ 05 v1.0.52 QA4-7 (R4-7, S5): who took it — the shortage lands on their shift; null = not known */
+  taker?: string | null;
+  /** ⚠️ 05 v1.0.59 QA7-1 (R7-22): the taker's shift is closed — the copy says After close, never "a shortage on" */
+  afterClose?: boolean;
   online: boolean;
   onCancel: () => void;
   onConfirm: (reason_code: NotReceivedReason, note: string) => Promise<void>;
@@ -101,7 +115,7 @@ export function NotReceivedDialog(p: {
       <div className="tk-scrim" onClick={p.onCancel} />
       <div className="tk-dlg dk-u3-dlg680" role="dialog" aria-modal="true" data-not-received="">
         <h2>{fill(t('desk.nr.title'), { amount: money(p.amount_minor), wallet: p.wallet })}</h2>
-        <p>{t('desk.nr.what')}</p>
+        <p>{p.taker != null && p.taker !== '' ? fill(t(p.afterClose === true ? 'desk.nr.what_after' : 'desk.nr.what'), { amount: money(p.amount_minor), name: p.taker }) : fill(t('desk.nr.what_any'), { amount: money(p.amount_minor) })}</p>
         <b>{t('desk.nr.why')}</b>
         <div className="dk-reasons dk-reasons--3">
           {NOT_RECEIVED_REASONS.map((r) => (

@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react';
 import { dt, DtText, TText } from './i18n';
 import { t } from '../../i18n';
-import { fill } from '../../i18n/en';
+import { billLabel } from '../../i18n/token-label';
 import { Chip, Ico, Kbd, Money, Num, Rs, Sec, Tm } from './parts';
-import { ageClass, ageOf, groupRows, isLongId, isPlate, partPaid, placeNumber, type AgeKind } from './model';
+import { ageClass, ageOf, groupRows, isLongId, toPayCount, isPlate, partPaid, placeNumber, type AgeKind } from './model';
 import type { DeskRow } from './data/types';
 import type { DeskIcon } from './icons.gen';
 
@@ -33,9 +33,11 @@ export function IdBadge({ r }: { r: Pick<DeskRow, 'order_type' | 'identifier'> }
 /** the hub writes a token "#12" and a parking key "PARKING LEA 4471 SEDAN" (open-bills `deskIdentifier`); the desk badge
  *  and title show "12" and the plate "LEA 4471" (frames DeskHome, PaidToday; build-shots A-4) */
 export const shownId = (identifier: string) => plateOf(identifier).replace(/^#/, '');
-/** the plate of the hub's parking label "PARKING LEA 4471 SEDAN" → "LEA 4471"; any other identifier as it is (the
- *  manager screens keep a token's "#66", frame TodaySoFar) */
+/** the plate of the hub's parking label "PARKING LEA 4471 SEDAN" → "LEA 4471"; any other identifier as it is */
 export const plateOf = (identifier: string) => identifier.replace(/^PARKING\s+(.*?)\s*\S+$/, '$1');
+/** ⚠️ 05 v1.0.55 QA5-18 (R5-18): a bill's name in a list (the manager's phone, To verify, day close, Today so far) —
+ *  "Token 7" (never "#7"), a plate, a table code as it is; the one shared helper */
+export const idName = (identifier: string) => billLabel(plateOf(identifier)) ?? '—';
 
 function AgeText({ kind, min }: { kind: AgeKind; min: number }) {
   if (min === 0) return <>{dt('desk.just_now')}</>;
@@ -44,8 +46,6 @@ function AgeText({ kind, min }: { kind: AgeKind; min: number }) {
 }
 
 export interface RowExtras {
-  /** the card machine holds this bill: "On card machine 0:42" */
-  cardTimer?: string | null;
   /** lane U2: minutes since this desk asked a manager (the waiting chip); absent = the row's age */
   waitedMin?: number;
   extraChip?: ReactNode;
@@ -53,28 +53,10 @@ export interface RowExtras {
   amount?: number;
 }
 
-/** ⚠️ 05 v1.0.48 QB-1 (R2-12): the hub's card-on-the-machine tag of a row (any device's machine), from the open-bills row */
-function CardOnChip({ device }: { device: string }) {
-  return (
-    <Chip tone="info" icon="card">
-      <span data-card-on>{fill(t('billing.desk.card_on_row'), { device })}</span>
-    </Chip>
-  );
-}
-
 export function BillRow({ r, now, sel, quiet, dense, extras, onPick }: { r: DeskRow; now: number; sel: boolean; quiet?: boolean; dense?: boolean; extras?: RowExtras; onPick: () => void }) {
   const age = ageOf(r, now);
   const chips: ReactNode[] = [];
   if (partPaid(r)) chips.push(<Chip key="p" tone="info" icon="split">{dt('desk.badge.partly')}</Chip>);
-  if (extras?.cardTimer)
-    chips.push(
-      <Chip key="c" tone="info" icon="card">
-        <span data-card-timer>
-          {dt('desk.badge.card')} <Num>{extras.cardTimer}</Num>
-        </span>
-      </Chip>,
-    );
-  else if (r.card_on_machine != null) chips.push(<CardOnChip key="c" device={r.card_on_machine.device_name ?? r.card_on_machine.by_staff_name ?? t('billing.desk.card_on_unnamed')} />);
   if (r.has_open_request)
     chips.push(
       <Chip key="w" tone="info" icon="clock">
@@ -83,10 +65,10 @@ export function BillRow({ r, now, sel, quiet, dense, extras, onPick }: { r: Desk
     );
   if (r.approved) chips.push(<Chip key="a" tone="ok" icon="check">{dt('desk.badge.approved')}</Chip>);
   if (r.block_reasons.includes('void_pending')) chips.push(<Chip key="v" tone="warn" icon="warn">{dt('desk.badge.void')}</Chip>);
-  // ⚠️ 05 v1.0.48 QB-13 (R2-34): lines not sent to the kitchen yet
-  else if (r.block_reasons.includes('unsent_items')) chips.push(<Chip key="u" tone="warn" icon="warn">{t('billing.desk.unsent_badge')}</Chip>);
   else if (r.block_reasons.length > 0) chips.push(<Chip key="b" tone="warn" icon="warn">{dt('desk.badge.blocked')}</Chip>);
   if (r.ready) chips.push(<Chip key="r" tone="ok" icon="check">{dt('desk.badge.ready')}</Chip>);
+  // ⚠️ 05 v1.0.64 D2: a round sent after the ask shows before the cashier takes money (clears on a check bill)
+  if (r.new_items === true) chips.push(<Chip key="n" tone="warn" icon="plus">{dt('desk.badge.new_items')}</Chip>);
   if (extras?.extraChip) chips.push(<span key="x">{extras.extraChip}</span>);
   const cls = `dk-row dk-t--${r.order_type}${sel ? ' is-sel' : ''}${r.has_open_request ? ' dk-row--wait' : ''}${quiet ? ' dk-row--quiet' : ''}`;
   return (
@@ -126,7 +108,7 @@ export type RailSeg = 'pay' | 'paid';
 export interface RailProps {
   rows: readonly DeskRow[];
   /** search results (null = no search typed) */
-  search: { q: string; hits: readonly DeskRow[]; phone: string | null; paidToday?: ReactNode } | null;
+  search: { q: string; hits: readonly DeskRow[]; phone: string | null; paidToday?: ReactNode; paidAny?: boolean; paidCount?: number } | null;
   mode: RailMode;
   rush: boolean;
   now: number;
@@ -136,11 +118,8 @@ export interface RailProps {
   paidCount: number | null;
   /** the Paid today list (U2), drawn under the segment */
   paidList?: ReactNode;
-  cardOn: { key: string; timer: string } | null;
   /** ⚠️ 05 v1.0.47 QA-29 (F7): the picked bill's row shows this method's due */
   selAmount?: number | null;
-  /** ⚠️ 05 v1.0.48 QB-1 (R2-12): row key → the card price of a bill on a card machine (the hub's card due) */
-  cardPrices?: Record<string, number>;
   /** ⚠️ 05 v1.0.47 QA-22: card-kind modes only; `wallet_minor` the static-QR modes (null = no wallet mode); `unverified`
    *  the shift's wallet payments not yet verified (null = none) */
   takings: { card_minor: number | null; wallet_minor?: number | null; unverified?: { count: number; amount_minor: number } | null; bills: number | null; due_minor: number };
@@ -152,25 +131,22 @@ export interface RailProps {
   query?: string;
   onQuery?: (q: string) => void;
   onQueryKey?: (k: 'Enter' | 'Escape' | 'ArrowDown' | 'ArrowUp') => void;
-  onTool: (tool: 'drawer' | 'petty' | 'shift') => void;
-  showAllRush: boolean;
-  onMore: () => void;
+  onTool: (tool: 'drawer' | 'petty' | 'drop' | 'shift') => void;
   /** lane U2: row key → minutes since this desk asked a manager */
   waitedMin?: Record<string, number>;
   /** ⚠️ 05 v1.0.47 QA-29 (F23): my own requests still waiting, with Take back (above the takings strip) */
   mine?: ReactNode;
+  /** ⚠️ 05 v1.0.70 QA12-3: the approved returns still to give back — always first on To pay (never hidden) */
+  giveBacks?: ReactNode;
 }
-
-const RUSH_ROWS = 13;
 
 export function Rail(p: RailProps) {
   const groups = groupRows(p.rows);
   // D-2: a bill whose discount was just approved is back at the top of Waiting to pay
   groups.asked = [...groups.asked.filter((r) => r.approved), ...groups.asked.filter((r) => !r.approved)];
   const ex = (r: DeskRow): RowExtras => ({
-    cardTimer: p.cardOn !== null && p.cardOn.key === rowKey(r) ? p.cardOn.timer : null,
     ...(p.waitedMin?.[rowKey(r)] !== undefined ? { waitedMin: p.waitedMin[rowKey(r)] } : {}),
-    ...(p.selAmount != null && p.selKey === rowKey(r) ? { amount: p.selAmount } : r.card_on_machine != null && p.cardPrices?.[rowKey(r)] !== undefined ? { amount: p.cardPrices[rowKey(r)]! } : {}),
+    ...(p.selAmount != null && p.selKey === rowKey(r) ? { amount: p.selAmount } : {}),
   });
   const row = (r: DeskRow, o: { quiet?: boolean; dense?: boolean; extraChip?: ReactNode } = {}) => (
     <BillRow key={rowKey(r)} r={r} now={p.now} sel={p.selKey === rowKey(r)} quiet={o.quiet} dense={o.dense} extras={{ ...ex(r), extraChip: o.extraChip }} onPick={() => p.onPick(r)} />
@@ -190,6 +166,13 @@ export function Rail(p: RailProps) {
           <Ico n="repeat" />
           {dt('desk.retry')}
         </button>
+      </div>
+    );
+  // ⚠️ 05 v1.0.62 QA9-15 (R9-15): the first read is not back yet — "Loading…", never "No bills to pay" for 2 s
+  else if (p.mode === 'loading' && p.rows.length === 0)
+    body = (
+      <div className="tk-empty dk-x-pt120" data-rail-loading>
+        <b>{t('common.loading')}</b>
       </div>
     );
   else if (p.mode === 'empty' || (p.mode === 'normal' && p.rows.length === 0))
@@ -212,10 +195,10 @@ export function Rail(p: RailProps) {
           </Sec>
         ) : (
           <Sec icon="search">
-            <DtText k="desk.found" v={{ n: <Num>{s.hits.length}</Num> }} />
+            <DtText k="desk.found" v={{ n: <Num>{s.hits.length + (s.paidCount ?? 0)}</Num> }} />
           </Sec>
         )}
-        {s.hits.length === 0 && <div className="tk-hint">{dt('desk.nothing')}</div>}
+        {s.hits.length === 0 && s.paidAny !== true && <div className="tk-hint">{dt('desk.nothing')}</div>}
         {s.hits.map((r) => row(r, { extraChip: s.phone !== null ? <Chip icon="phone">{`•••• ${s.phone}`}</Chip> : undefined }))}
         {s.paidToday}
         <div className="tk-hint">
@@ -231,20 +214,26 @@ export function Rail(p: RailProps) {
       </>
     );
   } else if (p.rush) {
-    const all = [...groups.asked, ...groups.manager];
-    const shown = p.showAllRush ? all : all.slice(0, RUSH_ROWS);
+    // ⚠️ 05 v1.0.70 QA7-2 flake (root cause): a rush lists EVERY bill, dense — no "{n} more" cut. The desk turns rush on
+    // by itself at 12 asked bills, and the cut hid every asked bill past the 13th, oldest first: a new token on a busy
+    // counter was not on the rail at all.
+    const all = [...groups.asked, ...groups.manager, ...groups.yesterday];
     body = (
       <>
         <Sec icon="clock" count={groups.asked.length} tone="danger">
           {dt('desk.g.asked')}
         </Sec>
-        {shown.map((r) => row(r, { dense: true }))}
-        {!p.showAllRush && all.length > RUSH_ROWS && (
-          <button type="button" className="tk-sec dk-x-bare" onClick={p.onMore}>
-            <span className="tk-sec__end">
-              <DtText k="desk.g.more" v={{ n: <Num>{all.length - RUSH_ROWS}</Num> }} /> ↓
-            </span>
-          </button>
+        {all.map((r) => row(r, { dense: true }))}
+        {/* ⚠️ 05 v1.0.68 QA7-2 flake (root cause, with QA11-1): in a rush the "not asked" bills (a pay-later token whose food
+            is not ready) were never listed — the row was there while searched and gone once the search was cleared. Every
+            open bill is on the rail when the search is empty; the not-asked ones follow the asked list. */}
+        {groups.eating.length > 0 && (
+          <>
+            <Sec icon="tables" count={groups.eating.length}>
+              {dt('desk.g.not_asked')}
+            </Sec>
+            {groups.eating.map((r) => row(r, { dense: true, quiet: true }))}
+          </>
         )}
       </>
     );
@@ -269,6 +258,15 @@ export function Rail(p: RailProps) {
             {groups.manager.map((r) => row(r))}
           </>
         )}
+        {/* ⚠️ 05 v1.0.65 QA10-6 (R10-6): an earlier day's unpaid bills, apart ("From yesterday"), never mixed into today's */}
+        {groups.yesterday.length > 0 && (
+          <div data-from-yesterday="">
+            <Sec icon="clock" count={groups.yesterday.length} tone="warn">
+              {t('q.yesterday')}
+            </Sec>
+            {groups.yesterday.map((r) => row(r))}
+          </div>
+        )}
         {groups.eating.length > 0 && (
           <>
             <Sec icon="tables" count={groups.eating.length}>
@@ -282,6 +280,9 @@ export function Rail(p: RailProps) {
 
   return (
     <aside className="dk-rail">
+      {/* ⚠️ 05 v1.0.51 QE-1 (R3-16, R3-15): the alert strip's slot — one fixed-height line, always there (the shell fills
+          it, alerts/DeskStrip.tsx), so nothing floats over the desk and the rail never jumps */}
+      <div className="dk-alerts" data-alert-strip="" />
       <div className="dk-rail__top">
         {/* ⚠️ 05 v1.0.48 QB-5 (R2-4): a real text field — a click focuses it and what is typed is its text (never a
             desk hotkey or "Customer gave"); Enter opens the top hit, Esc clears it and gives the keys back */}
@@ -310,7 +311,7 @@ export function Rail(p: RailProps) {
         <div className="dk-seg">
           <button type="button" className={p.seg === 'pay' ? 'is-sel' : ''} onClick={() => p.onSeg('pay')}>
             {dt('desk.to_pay')}
-            <span className="tk-chip tk-chip--brand num">{p.mode === 'error' ? 0 : groups.asked.length}</span>
+            <span className="tk-chip tk-chip--brand num">{p.mode === 'error' ? 0 : toPayCount(groups)}</span>
           </button>
           <button type="button" className={p.seg === 'paid' ? 'is-sel' : ''} onClick={() => p.onSeg('paid')}>
             {t('billing.desk.paid_my_shift')}
@@ -318,7 +319,10 @@ export function Rail(p: RailProps) {
           </button>
         </div>
       </div>
-      <div className={`dk-list${p.rush && p.search === null ? ' dk-list--dense' : ''}`}>{body}</div>
+      <div className={`dk-list${p.rush && p.search === null ? ' dk-list--dense' : ''}`}>
+        {p.seg === 'pay' && p.mode !== 'error' && p.giveBacks}
+        {body}
+      </div>
       {p.mine}
       <div className={`dk-take${p.takings.wallet_minor != null ? ' dk-take--4' : ''}`}>
         <div>
@@ -353,6 +357,11 @@ export function Rail(p: RailProps) {
         <button type="button" className="tk-btn" onClick={() => p.onTool('petty')}>
           <Ico n="cash" />
           {dt('desk.tool.petty')}
+        </button>
+        {/* ⚠️ 05 v1.0.50 R3-Q4 (MUST RUN 6): Cash to safe always, not only above the drawer limit */}
+        <button type="button" className="tk-btn" onClick={() => p.onTool('drop')} data-tool="drop">
+          <Ico n="lock" />
+          {t('billing.drop.title')}
         </button>
         <button type="button" className="tk-btn" onClick={() => p.onTool('shift')}>
           <Ico n="user" />

@@ -1,5 +1,5 @@
 import {
-  BILL_REOPEN_REASONS,
+  BILL_REOPEN_REASONS_READ,
   CHARGE_REMOVE_REASONS,
   COMP_REMOVE_REASONS,
   DISCOUNT_KINDS,
@@ -75,7 +75,7 @@ export const ReopenBillValues = z
     bill_id: Id,
     invoice_ids: z.array(Id).min(1),
     credit_invoice_ids: z.array(Id).min(1),
-    reason_code: z.enum(BILL_REOPEN_REASONS),
+    reason_code: z.enum(BILL_REOPEN_REASONS_READ), // ⚠️ 05 v1.0.50 S5: an old open request's payment_not_received stays readable
     note_id: NoteId,
     has_note: z.boolean(),
   })
@@ -178,6 +178,9 @@ export const ShiftVarianceValues = z.object({
   shift_id: Id,
   note_id: NoteId,
   has_note: z.boolean(),
+  // ⚠️ 05 v1.0.57 P8 (R6-10): an After close line's sign-off (a payment marked Not received after the shift closed)
+  payment_id: Id.optional(),
+  after_close: z.literal(true).optional(),
 });
 export type ShiftVarianceValues = z.infer<typeof ShiftVarianceValues>;
 
@@ -188,6 +191,10 @@ export type FiscalOutboxStuckValues = z.infer<typeof FiscalOutboxStuckValues>;
 /** §3.14 / H2-6: `amount` (minor), `reason` (the reason code), `identifier`. */
 export const BillRequestDetails = AlertDetailsBase.pick({ amount: true, reason: true, identifier: true });
 export type BillRequestDetails = z.infer<typeof BillRequestDetails>;
+
+/** ⚠️ 05 v1.0.52 QA4-2 (R4-8): the `petty_cash` card; a drop adds `expected_minor` (the drawer's expected cash then). */
+export const PettyCashDetails = AlertDetailsBase.pick({ amount: true, reason: true, identifier: true, expected_minor: true });
+export type PettyCashDetails = z.infer<typeof PettyCashDetails>;
 
 /**
  * ⚠️ 05 v1.0.41 DB-7 (owner R5; 01d v1.3.13 DN-4): the `discount` card adds `total` (the bill total before the discount
@@ -221,17 +228,9 @@ export interface BillRequestKindTypes {
   reopen_bill: { values: ReopenBillValues; details: BillRequestDetails };
   remove_comp: { values: RemoveCompValues; details: BillRequestDetails };
   close_without_buyer_id: { values: CloseWithoutBuyerIdValues; details: BillRequestDetails };
-  petty_cash: { values: PettyCashValues; details: BillRequestDetails };
+  petty_cash: { values: PettyCashValues; details: PettyCashDetails };
   shift_variance: { values: ShiftVarianceValues; details: ShiftVarianceDetails };
   petty_settle: { values: PettySettleValues; details: BillRequestDetails };
   remove_payment: { values: RemovePaymentValues; details: BillRequestDetails };
   return_items: { values: ReturnItemsValues; details: ReturnItemsDetails }; // ⚠️ 05 v1.0.47 QA-14
 }
-
-/**
- * ⚠️ 05 v1.0.48 R2-Q1 (QB-1, R2-1): the `stray_card_charge` alert (not a BILL_REQUEST_KIND: nothing to approve — the
- * managers learn that card money came in on a bill already paid and must be refunded). Ids and the amount only.
- */
-export const STRAY_CARD_CHARGE_KIND = 'stray_card_charge';
-export const StrayCardChargeValues = z.object({ charge_id: Id, bill_id: Id, amount_minor: z.number().int().positive(), card_machine_id: Id });
-export type StrayCardChargeValues = z.infer<typeof StrayCardChargeValues>;

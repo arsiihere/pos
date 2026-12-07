@@ -15,14 +15,17 @@
 // frozen inputs (`@pos/domain` invoiceAfterReturn, the ONE recompute), the credit number (1) → `InvoiceCredited { lines:
 // the returned part, return_id }` (its outbox row behind the original's: the billing fold, B20; its credit note printed
 // by the billing_prints fold) → `ItemsReturned { refunds }`. 2 statements (DB-12: apply ≤ 10). Reject → [].
-// RecordReturnRefund (`take-payment`, no approval): the return (1) → not refunded (`409 RETURN_REFUNDED`) → its bill
-// (1) and orders (1) for the scope → the caller's own open shift (DG-6; 1) → per refund mode: a non-cash refund needs
-// its reference by the mode's DB-3 rule → one `PaymentAdded { direction: 'out', return_id }` per mode, references into
-// `payment_references` (1). ≤ 5 statements (DB-12: refund ≤ 5).
+// ⚠️ 05 v1.0.50 S8 (owner 2026-11-30 DESK simplify): the money always goes back AS CASH from the holder's drawer
+// (customer present): RecordReturnRefund { return_id } (`take-payment`, no approval): the return (1) → not refunded
+// (`409 RETURN_REFUNDED`) → its bill (1) and orders (1) for the scope → the caller's own open shift (DG-6; 1) → one
+// cash `PaymentAdded { direction: 'out', return_id }` of the credit (DB-34's tax-rate parts). ≤ 5 statements. Removed:
+// the per-mode refund apportion and the non-cash refund references (`refs` / `references`). The credit note still
+// mirrors the original invoice's tax by method (the DB-12 recompute, unchanged). One hub figure everywhere:
+// quoteReturn's `credit_minor` (the preview, the request, the credit note, the give-back).
+import { seatingCode } from '../identifier.js';
 import {
   currencyExponent,
   DomainError,
-  refundsByMode,
   RETURN_REASONS,
   refundRateParts,
   returnedPart,
@@ -30,8 +33,6 @@ import {
   type RefundRatePayment,
   type ReturnInvoiceInput,
 } from '@pos/domain';
-import type { BillingSettings } from '@pos/events';
-import { effectivePattern, normalizedReference } from './payment-desk.js';
 import {
   draftOf,
   InvoiceCredited,
@@ -52,8 +53,8 @@ import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registr
 import { alerts } from '../../alerts/raise.js';
 import { defineCommand, type CommandCtx } from '../../commands/registry.js';
 import { commandRegistry } from '../../commands/route.js';
-import { tableLabel } from '../../kds/details.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
+import { hubBilling } from '../defaults.js';
 import { canCredit } from '../fiscal/outbox.js';
 import { registerBillKindApply } from '../kinds/seam.js';
 import type { ReturnItemsDetails, ReturnItemsValues } from '../kinds/values.js';
@@ -81,18 +82,8 @@ export const ReturnFromInvoicePayload = z
   });
 type ReturnPayload = z.infer<typeof ReturnFromInvoicePayload>;
 
-/**
- * DB-12: one reference per non-cash refund mode (never hashed, never echoed: H1-20). ⚠️ 05 v1.0.48 R2-Q2 (QB-2):
- * `references: { [mode_id]: string }` (the give-back's real fields); the older `refs` list is still read (a reference in
- * `references` wins).
- */
-export const RecordReturnRefundPayload = z
-  .object({
-    return_id: z.string().min(1),
-    refs: z.array(z.object({ mode_id: z.string().min(1), reference: z.string().min(1).max(60) }).strict()).max(10).optional(),
-    references: z.record(z.string().min(1).max(60), z.string().max(60)).optional(),
-  })
-  .strict();
+/** ⚠️ 05 v1.0.50 S8: `{ return_id }` only — cash back from the holder's drawer (no refund references). */
+export const RecordReturnRefundPayload = z.object({ return_id: z.string().min(1) }).strict();
 type RefundPayload = z.infer<typeof RecordReturnRefundPayload>;
 
 export interface ReturnFromInvoiceResult {
@@ -104,6 +95,8 @@ export interface ReturnFromInvoiceResult {
 export interface RecordReturnRefundResult {
   return_id: string;
   payments: Array<{ payment_id: string; mode_id: string; amount_minor: number }>;
+  /** ⚠️ 05 v1.0.50 QD-7: the credit note's invoice id (PrintBillDocument `{ doc: 'credit_note', ref_id }`) */
+  credit_invoice_id: string;
 }
 
 // ------------------------------------------------------------------------------------------------ the invoice
@@ -233,25 +226,30 @@ const unitsMap = (lines: ReadonlyArray<{ order_item_id: string; units: number }>
  * ⚠️ 05 v1.0.48 R2-Q2 (QB-2, R2-7): THE return computation — the preview, ReturnFromInvoice's credit (the request's
  * `details.amount`) and the approval's credit note and refunds all call this one function, so the cashier's figure
  * before asking, the manager card and the give-back are the same number. The invoice (1 statement) with the DB-12
- * checks, the lines resolved, the returned part from the invoice's frozen inputs, the refunds by the invoice's own
- * payment modes (DB-12 apportion, DB-37 cash step).
+ * checks, the lines resolved, the returned part from the invoice's frozen inputs. ⚠️ 05 v1.0.50 S8: the refund is
+ * the credit in cash (`refunds` = one row on the branch's cash mode, kept for ItemsReturned's shape).
  */
 export function quoteReturn(db: Database.Database, invoice_id: string, asked: ReturnPayload['lines']) {
   const l = loadReturnable(db, invoice_id); // 1
   const lines = resolveLines(l, asked);
   requireCreditable(l);
   const part = returnedPart(l.input, l.prior, unitsMap(lines));
-  const payments = JSON.parse(l.row.payments_json) as Array<{ mode_id: string; payment_class: 'cash' | 'digital'; direction: 'in' | 'out'; amount_minor: number }>;
-  // ⚠️ 05 v1.0.42 DB-37: the cash share is whole-step (the invoice's frozen rounding step); the difference on the largest non-cash share
-  const refunds = refundsByMode(part.total_minor, payments, l.doc.fiscal.rounding.step_minor);
+  const refunds = part.total_minor <= 0 ? [] : [{ mode_id: cashModeId(), amount_minor: part.total_minor }];
   return { l, lines, part, credit_minor: part.total_minor, refunds };
+}
+
+/** ⚠️ 05 v1.0.50 S8: the branch's cash mode (the active one of kind `cash`, else the built-in `cash`). 0 statements. */
+function cashModeId(): string {
+  const config = branchConfig();
+  const modes = config === null ? [] : hubBilling(config).settings.payment_modes;
+  return (modes.find((m) => m.kind === 'cash' && m.is_active) ?? modes.find((m) => m.kind === 'cash'))?.mode_id ?? 'cash';
 }
 
 function tableCodeOf(head: BillHead): string | null {
   const table = head.seating?.primary_table_id;
   if (table === undefined || head.scope !== 'seating') return null;
-  const name = branchConfig()?.floors.flatMap((f) => f.tables).find((t) => t.table_id === table)?.name ?? table;
-  return tableLabel(name).slice(0, 40);
+  // ⚠️ 05 v1.0.60 QA7-27 (R7-27): every table of the seating ("T4 + T5"), never the primary alone
+  return seatingCode(head.seating?.table_ids ?? [table]);
 }
 
 /** C8: the bill's head and orders, then the caller's `take-payment` scope. 2 statements. */
@@ -409,29 +407,13 @@ export const ReturnFromInvoice = defineCommand({
 
 /** The return with its bill's split and whether it was refunded. 1 statement. */
 const RETURN_OF = `
-SELECT r.return_id, r.bill_id, r.refunds_json, r.refunded_at, i.split_no
+SELECT r.return_id, r.bill_id, r.refunds_json, r.refunded_at, i.split_no, r.credit_invoice_id
 FROM bill_returns r JOIN invoices i ON i.invoice_id = r.invoice_id
 WHERE r.return_id = ?`;
 
 const MONEY_SHIFT = `SELECT ${MONEY_SHIFT_COLUMNS}`;
 
-/** DB-3: the card default approval-code pattern (the mode's own `reference_pattern` wins). */
-type ModeLike = { mode_id: string; kind: BillingSettings['payment_modes'][number]['kind']; payment_class: 'cash' | 'digital'; reference_pattern?: string; tax_rate_bp?: number };
-
-/**
- * DB-3 for a refund (DB-12 REFUND RULE "reference required"): a non-cash refund needs its reference — A1's one rule
- * (payment-desk.ts `normalizedReference`, `effectivePattern`; ⚠️ wired at merge, was a local copy).
- */
-function refundReference(mode: ModeLike, given: string | undefined): string | null {
-  if (mode.payment_class === 'cash') return null;
-  const reference = normalizedReference(mode, given);
-  // ⚠️ 05 v1.0.48 R2-Q2 (QB-2, QB-12, R2-2): a missing reference is a field error of the give-back's form — never a
-  // payment refusal the desk reads as "Not paid — nothing was taken" (the credit note is already issued)
-  if (reference === undefined) throw new DomainError('VALIDATION_FAILED', { field: 'references', mode_id: mode.mode_id });
-  const pattern = effectivePattern(mode);
-  if (pattern !== null && !new RegExp(pattern).test(reference)) throw new DomainError('PAYMENT_REFERENCE_INVALID', { pattern });
-  return reference;
-}
+type ModeLike = { mode_id: string; payment_class: 'cash' | 'digital'; tax_rate_bp?: number };
 
 const SPLIT_PAYMENTS = `SELECT mode_id, direction, amount_minor, tax_rate_bp FROM bill_payments
   WHERE bill_id = ? AND split_no = ? AND removed_at IS NULL ORDER BY added_at, payment_id`;
@@ -440,39 +422,34 @@ function recordReturnRefund(ctx: CommandCtx, p: RefundPayload): { events: EventD
   const staff_id = ctx.actor.staffId;
   if (staff_id === null) throw new DomainError('PERMISSION_DENIED', { permission: 'take-payment', grant: 'not_granted' });
   const db = ctx.tx.db;
-  const r = db.prepare(RETURN_OF).get(p.return_id) as { return_id: string; bill_id: string; refunds_json: string; refunded_at: number | null; split_no: number } | undefined; // 1
+  const r = db.prepare(RETURN_OF).get(p.return_id) as { return_id: string; bill_id: string; refunds_json: string; refunded_at: number | null; split_no: number; credit_invoice_id: string } | undefined; // 1
   if (r === undefined) throw new DomainError('RETURN_NOT_FOUND', { return_id: p.return_id });
-  const refunds = JSON.parse(r.refunds_json) as Array<{ mode_id: string; amount_minor: number }>;
-  if (r.refunded_at !== null || refunds.length === 0) throw new DomainError('RETURN_REFUNDED', { return_id: r.return_id });
+  // ⚠️ 05 v1.0.50 S8: the credit (Σ the return's refund rows — one cash row now; an older return's per-mode rows add up
+  // to the same credit) goes back as cash
+  const credit_minor = (JSON.parse(r.refunds_json) as Array<{ amount_minor: number }>).reduce((a, x) => a + x.amount_minor, 0);
+  if (r.refunded_at !== null || credit_minor <= 0) throw new DomainError('RETURN_REFUNDED', { return_id: r.return_id });
   const config = branchConfig();
   const today = ctx.state.business_day?.business_date ?? null;
   if (config === null || today === null) throw new DomainError('BUSINESS_DAY_NOT_OPEN');
   const { billing } = billingAt(config, today);
-  const modes = refunds.map((x) => {
-    const mode = billing.settings.payment_modes.find((m) => m.mode_id === x.mode_id) as ModeLike | undefined;
-    if (mode === undefined) throw new DomainError('PAYMENT_MODE_NOT_FOUND', { mode_id: x.mode_id });
-    return mode;
-  });
-  const references = modes.map((m) => refundReference(m, p.references?.[m.mode_id] ?? p.refs?.find((x) => x.mode_id === m.mode_id)?.reference));
+  const cash = (billing.settings.payment_modes.find((m) => m.kind === 'cash' && m.is_active) ?? billing.settings.payment_modes.find((m) => m.kind === 'cash')) as ModeLike | undefined;
+  if (cash === undefined) throw new DomainError('PAYMENT_MODE_NOT_FOUND', { mode_id: 'cash' });
   // DG-6: the caller's own open shift; cash out of a drawer held by another person is refused
   const shift = db.prepare(MONEY_SHIFT).get({ device_id: ctx.actor.deviceId, staff_id }) as MoneyShiftColumns; // 1
-  const shift_id = moneyShiftOf(ctx, shift, modes.some((m) => m.payment_class === 'cash'));
+  const shift_id = moneyShiftOf(ctx, shift, true);
   requireBillScope(ctx, r.bill_id); // 2, C8 last
 
   const now = ctx.clock.branchNow();
   const events: EventDraft[] = [];
   const payments: RecordReturnRefundResult['payments'] = [];
-  const refRows: Array<{ payment_id: string; reference: string }> = [];
   // ⚠️ 05 v1.0.41 DB-34 (lead ruling 3): each refund reverses the tax of the payments it refunds — their frozen rates,
   // oldest first (refundRateParts); spread over two rates it is one PaymentAdded per rate. The split's live payments: 1
   const taken = (db.prepare(SPLIT_PAYMENTS).all(r.bill_id, r.split_no) as RefundRatePayment[]).slice();
-  refunds.forEach((x, i) => {
-    const mode = modes[i] as ModeLike;
-    const reference = references[i] ?? null;
-    const parts = refundRateParts(taken, mode.mode_id, x.amount_minor, mode.tax_rate_bp ?? 0);
+  {
+    const mode = cash;
+    const parts = refundRateParts(taken, mode.mode_id, credit_minor, mode.tax_rate_bp ?? 0);
     for (const part of parts) {
       const payment_id = ctx.ids.next();
-      if (reference !== null) refRows.push({ payment_id, reference });
       const payload = PaymentAddedPayload.parse({
         payment_id,
         bill_id: r.bill_id,
@@ -483,7 +460,7 @@ function recordReturnRefund(ctx: CommandCtx, p: RefundPayload): { events: EventD
         amount_minor: part.amount_minor,
         tendered_minor: null,
         change_minor: null,
-        has_reference: reference !== null,
+        has_reference: false,
         taken_by_staff_id: staff_id,
         shift_id,
         return_id: r.return_id,
@@ -493,14 +470,9 @@ function recordReturnRefund(ctx: CommandCtx, p: RefundPayload): { events: EventD
       payments.push({ payment_id, mode_id: mode.mode_id, amount_minor: part.amount_minor });
       taken.push({ mode_id: mode.mode_id, direction: 'out', amount_minor: part.amount_minor, tax_rate_bp: part.tax_rate_bp });
     }
-  });
-  if (refRows.length > 0) {
-    db.prepare(
-      `INSERT INTO payment_references (payment_id, reference)
-       SELECT json_extract(value, '$.payment_id'), json_extract(value, '$.reference') FROM json_each(?)`,
-    ).run(JSON.stringify(refRows)); // 1
   }
-  return { events, result: { return_id: r.return_id, payments } };
+  // ⚠️ 05 v1.0.50 QD-7 (R3-7): + the credit note's invoice id, the PrintBillDocument `credit_note` ref_id (additive)
+  return { events, result: { return_id: r.return_id, payments, credit_invoice_id: r.credit_invoice_id } };
 }
 
 export const RecordReturnRefund = defineCommand({
@@ -508,7 +480,6 @@ export const RecordReturnRefund = defineCommand({
   payloadSchema: RecordReturnRefundPayload,
   sessionKind: 'device',
   permission: 'take-payment',
-  hashOmit: ['refs', 'references'], // H1-20: references never reach payload_hash
   handle: (ctx, p) => recordReturnRefund(ctx, p),
 });
 
@@ -516,7 +487,7 @@ export const RecordReturnRefund = defineCommand({
 
 /**
  * ⚠️ 05 v1.0.48 R2-Q2 (QB-2, R2-7): `GET /queries/return-preview?invoice_id&lines` (`lines` = 'all' or the JSON list
- * `[{ order_item_id, units }]`) → `{ credit_minor, refunds: [{ mode_id, amount_minor }] }` from quoteReturn (the same
+ * `[{ order_item_id, units }]`) → ⚠️ 05 v1.0.50 S8: `{ credit_minor }` only (cash back; no per-mode refunds) from quoteReturn (the same
  * function ReturnFromInvoice and its approval call) with the same refusals. The `take-payment` grant before any read
  * (403); 1 statement.
  */
@@ -552,8 +523,8 @@ export function registerReturnItems(app: FastifyInstance): void {
         const staff_id = ctx.session?.staff_id ?? null;
         const grant = staff_id === null ? { grant: 'not_granted' as const } : ctx.directory.resolve(staff_id, 'take-payment');
         if (grant.grant !== 'allowed' && grant.grant !== 'requires_approval') throw new DomainError('PERMISSION_DENIED', { permission: 'take-payment', grant: grant.grant });
-        const { credit_minor, refunds } = quoteReturn(ctx.db, q.invoice_id, q.lines); // 1
-        return { data: { credit_minor, refunds } };
+        const { credit_minor } = quoteReturn(ctx.db, q.invoice_id, q.lines); // 1
+        return { data: { credit_minor } };
       },
     }),
   );
