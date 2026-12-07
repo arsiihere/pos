@@ -190,8 +190,11 @@ describe('[02b §8 Ordering screen] Send', () => {
     m.click(tile(m, 'Naan'));
     m.click(m.button('Send to F4'));
     await flush();
-    await tick(10_000);
     expect(m.text()).toContain('Sending to the kitchen…');
+    // ⚠️ 02b v1.0.47 DN-B51 (QA13-2): no answer within ≤ 10 s → "Not sure it was sent · Checking…" (was: "Sending…" on)
+    await tick(10_000);
+    expect(m.text()).toContain('Not sure it was sent');
+    expect(m.text()).toContain('Checking…');
     expect(m.container.querySelector('#send-t')?.textContent).not.toBe('Sent');
     release({ status: 'sent', result: result(h.sent[0]!.payload) });
     await flush();

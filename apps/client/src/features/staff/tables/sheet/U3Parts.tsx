@@ -474,12 +474,33 @@ export function BillPart({ code, seating, asked, canAsk }: BillPartProps) {
   }, [api, seatingId]);
   const cash = totalOf(view, 'cash');
   const card = totalOf(view, 'digital');
+  // ⚠️ 02a v1.1.19 DN-55 (QA13-22 MINOR): this part's own ask is never "asked again": the first tap holds the ask (its
+  // Undo toast); a second tap on a slow link (before or after the re-render) sends nothing and keeps that toast; the
+  // "Asked again?" note is only for an ask made before (the hub's, or another device's)
+  const askedHere = useRef(false);
+  const [mine, setMine] = useState(false);
+  const wasAsked = useRef(asked);
+  useEffect(() => {
+    // Undo (or the ask gone): a new tap asks again
+    if (wasAsked.current && !asked) {
+      askedHere.current = false;
+      setMine(false);
+    }
+    wasAsked.current = asked;
+  }, [asked]);
   const ask = () => {
+    if (askedHere.current) return;
     if (asked) {
       shell.toasts.show({ text: t('dn.bl.asked_again'), tone: 'info' });
       return;
     }
-    askForBill(shell, code, seating);
+    askedHere.current = true;
+    setMine(true);
+    if (!askForBill(shell, code, seating)) {
+      // no ask started (already held): the button stays live
+      askedHere.current = false;
+      setMine(false);
+    }
   };
   // 05 v1.0.64 D3: the desk's bill_ref for a dine-in seating; never part of the ask; not queueable ("Needs the hub")
   const print = async () => {
@@ -535,7 +556,7 @@ export function BillPart({ code, seating, asked, canAsk }: BillPartProps) {
           {cash !== null && card !== null && <small>{fill(t('dn.bl.counter_sub'), { m: money(cash.total), c: money(card.total) })}</small>}
         </div>
       </div>
-      {asked && (
+      {asked && !mine && (
         <div className="dn-note">
           <Ico name="info" />
           <span>{t('dn.bl.asked_again')}</span>

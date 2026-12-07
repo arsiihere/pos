@@ -246,6 +246,13 @@ describe('[02b §8 Table view] orders part', () => {
     expect(s.m.container.querySelector('[data-bill-so-far] span')?.textContent).toBe('Bill so far · before service charge and tax');
   });
 
+  it('[02b v1.0.47 DN-B52, QA13-19b] a paid seating\'s sheet has no "Bill so far · before service charge and tax"', async () => {
+    const s = part({ body: BODY, u3: true, tiles: [tile('F4', { state: 'NEEDS_CLEANING', live_order_count: 0 })] });
+    await flush();
+    expect(s.m.container.querySelector('[data-bill-so-far]')).toBeNull();
+    expect(s.m.container.textContent).not.toContain('before service charge and tax');
+  });
+
   it('[02b §8 Table view] waiter: only Mark served', async () => {
     const s = part({ body: BODY, perms: { 'mark-served': { grant: 'allowed', scope: 'branch' } } });
     await flush();

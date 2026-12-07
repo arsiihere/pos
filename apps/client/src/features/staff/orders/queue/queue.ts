@@ -8,6 +8,7 @@ import { definitiveRefusal } from '../../tables/errors';
 import type { QueueEntry, QueueStore } from '../contracts';
 import { entryRecord, logDetailsRecord } from './idb-store';
 import { createMemoryQueueStore } from './memory-store';
+import { answerWithin, SEND_ANSWER_MS } from '../send/no-answer';
 
 // 02b v1.0.11 §3.12, §8 Queue, §10 #35; 02a §8 Offline; 00 v1.9.1 §8.1, H-1; owner Q-2, Q-3 (25b): the device's one
 // command queue.
@@ -23,6 +24,7 @@ import { createMemoryQueueStore } from './memory-store';
 // - 2xx → removed, "sent" (never before it). A definitive 4xx → removed and `refused` to a caller still waiting on
 //   its first send, else into the queue log with the hub's code; the next entry is sent. `ORDER_ITEM_ID_IN_USE` for
 //   the device's own pending SubmitOrder = it was already accepted → sent (result undefined: refetch to show it).
+// - ⚠️ 02b v1.0.47 DN-B51 (QA13-2): no answer within answerMs (≤ 10 s) counts as not an answer (below).
 // - Not an answer (network, lost 2xx, 5xx, 426, 403 DEVICE_REVOKED) → the entry stays queued and the drain stops.
 //   403 DEVICE_REVOKED also runs the device wipe (pos-device keys; pos-queue is kept) and stops every later drain.
 // - 401 SESSION_* (or the page's own session ending) → that entry, and every entry with the same session, into the
@@ -91,6 +93,8 @@ export interface CommandQueueDeps {
   presence?: (mine: () => string[]) => Presence;
   /** ⚠️ 02b v1.0.44 DN-B35: one table-map read — seating_id → its primary table_id; null = no answer. Absent: no re-target */
   primaryTables?: () => Promise<ReadonlyMap<string, string> | null>;
+  /** ⚠️ 02b v1.0.47 DN-B51 (QA13-2): how long one send waits for an answer (default SEND_ANSWER_MS); then "no answer" */
+  answerMs?: number;
 }
 
 /** Other live pages of this origin that keep a queue (a second tab). */
@@ -326,6 +330,7 @@ export function createCommandQueue(d: CommandQueueDeps): CommandQueue {
   /** DN-B35: one drain pass — its table-map read, made once and only when a due entry needs it */
   interface Pass {
     tables?: Promise<ReadonlyMap<string, string> | null>;
+    clear?: () => void;
   }
 
   /** DN-B35: a queued dine-in SubmitOrder re-targeted to its seating's primary table, stored before the send */
@@ -334,7 +339,15 @@ export function createCommandQueue(d: CommandQueueDeps): CommandQueue {
     if (read === undefined || e.command_type !== 'SubmitOrder') return e;
     const p = e.payload as { order_type?: unknown; table_id?: unknown; seating_id?: unknown } | null;
     if (p === null || typeof p !== 'object' || p.order_type !== 'dine_in' || typeof p.table_id !== 'string' || typeof p.seating_id !== 'string') return e;
-    pass.tables ??= read().catch(() => null);
+    // ⚠️ 02b v1.0.47 DN-B51 (QA13-2, review): the read waits ≤ SEND_ANSWER_MS too — a stalled link means no re-target,
+    // never a drain (and a "Checking…") that never ends
+    pass.tables ??= Promise.race([
+      read().catch(() => null),
+      new Promise<null>((resolve) => {
+        const h = setTimeout(() => resolve(null), d.answerMs ?? SEND_ANSWER_MS);
+        pass.clear = () => clearTimeout(h);
+      }),
+    ]).finally(() => pass.clear?.());
     const to = (await pass.tables)?.get(p.seating_id);
     if (to === undefined || to === p.table_id) return e;
     const moved = entryRecord({ ...e, payload: { ...p, table_id: to }, ...(e.table_id === undefined ? {} : { table_id: to }) });
@@ -380,7 +393,9 @@ export function createCommandQueue(d: CommandQueueDeps): CommandQueue {
     if (replay && !attempted.has(e.entry_id)) e = await retarget(e, pass);
     attempted.add(e.entry_id);
     const opts: CommandOptions = { commandId: e.entry_id, sessionToken: session.token, actorId: session.staff_id, ...(replay ? { queuedAt: e.queued_at } : {}) };
-    const answer = await d.api.command<unknown>(e.command_type, e.payload, opts);
+    // ⚠️ 02b v1.0.47 DN-B51 (QA13-2): a send the hub never answers (a held tunnel) is "no answer" after answerMs — the
+    // entry stays queued with its command_id; the request in flight, if it lands late, is the same command (M19)
+    const answer = await answerWithin(d.api.command<unknown>(e.command_type, e.payload, opts), d.answerMs ?? SEND_ANSWER_MS);
     if (answer.ok) {
       await sent(e, answer.data);
       return 'next';

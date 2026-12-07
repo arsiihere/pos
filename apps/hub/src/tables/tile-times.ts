@@ -1,6 +1,7 @@
 import { foodTogetherAt, waiterLate, type PromisedRound } from '@pos/domain';
 import type { EngineState } from '@pos/engine';
 import { roundInFlight, roundPromise } from '../orders/round-promise.js';
+import { branchConfig } from '../sync/branch-config-holder.js';
 
 // ⚠️ 02a v1.1.14 §6.17 (owner 2026-11-30 DINE, DN-3 / DN-G3): the tile numbers read from engine memory (0 statements),
 // per open seating, over the seating's live orders (02a `seating_orders`, statement 3).
@@ -53,4 +54,27 @@ export function parseOrderFacts(s: string | null): TileOrderFacts[] {
     const [order_id, ready, held, billed, unserved] = x.split('|');
     return { order_id: order_id!, ready_at_ms: ready === undefined || ready === '' ? null : Number(ready), held: held === '1', billed: billed === '1', unserved_food: unserved === '1' };
   });
+}
+
+/**
+ * ⚠️ 02a v1.1.19 DN-52 / 03b v1.0.28 KQ13-1 (QA13-1 MAJOR): the seating's "Ready at once" food — dine-in lines of an
+ * `is_counter` station (done at their fire, 03a LN-5; never on the Pass) still done and unserved, of a round not held.
+ * The tile adds them to `ready_lines` / `ready_units`, so it reads "Food ready" exactly when the sheet's readyServe
+ * offers them (one state), never "Cooking". 0 statements (engine memory + the config holder).
+ */
+export function counterReady(state: Readonly<EngineState>, orders: readonly TileOrderFacts[]): { lines: number; units: number } {
+  const counters = new Set((branchConfig()?.stations ?? []).filter((s) => s.is_counter === true).map((s) => s.station_id));
+  const out = { lines: 0, units: 0 };
+  if (counters.size === 0) return out;
+  for (const o of orders) {
+    const order = state.orders[o.order_id];
+    if (order === undefined || order.order_type !== 'dine_in' || o.held) continue;
+    for (const id of order.line_ids) {
+      const l = state.lines[id];
+      if (l === undefined || l.stage !== 'done' || !counters.has(l.station_id)) continue;
+      out.lines += 1;
+      out.units += l.units;
+    }
+  }
+  return out;
 }

@@ -170,7 +170,9 @@ describe('[03b §3.6] Pass takeover sections', () => {
     // no answer from the hub (the answers ran out: network)
     m.click(m.button('Start', row('B')));
     await flush();
-    expect(row('B').textContent).toContain('No answer from the hub — tap again');
+    // ⚠️ 03b v1.0.28 KQ13-4 (QA13-4): asked again once with the same id, then the KDS row's own "Not saved · try again"
+    expect(row('B').textContent).toContain('Not saved · try again');
+    expect(s.sent.filter((c) => c.type === 'StartItem' && (c.payload as { order_item_id: string }).order_item_id === 'B')).toHaveLength(2);
     m.unmount();
 
     // a single-tap station (branch config): the row offers Done, never a Start the hub refuses
