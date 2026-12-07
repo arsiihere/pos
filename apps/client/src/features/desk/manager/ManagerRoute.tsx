@@ -110,16 +110,7 @@ export function ManagerRoute(p: ManagerRouteProps) {
   const dayKey = p.dayOpen ?? 'unknown';
   // ⚠️ 05 v1.0.70 QA12-16: a day STARTED (closed → open, here or elsewhere) leaves the "Day closed · printing" screen —
   // the day close is mounted afresh for the new day (never keyed on every change: the close itself turns the day closed)
-  const [starts, setStarts] = useState(0);
-  const dayWas = useRef(dayKey);
-  useEffect(() => {
-    const was = dayWas.current;
-    dayWas.current = dayKey;
-    if (was === 'closed' && dayKey === 'open') {
-      setStarts((n) => n + 1);
-      setClosedHere(false);
-    }
-  }, [dayKey]);
+  const starts = useDayStarts(dayKey, () => setClosedHere(false));
   switch (p.screen) {
     case 'today':
       return <TodaySoFar key={dayKey} {...common} />;
@@ -153,4 +144,19 @@ export function ManagerRoute(p: ManagerRouteProps) {
         />
       );
   }
+}
+
+/** ⚠️ 05 v1.0.70 QA12-16: how many times a day STARTED while this screen was up (closed → open) — the day close's key */
+export function useDayStarts(dayKey: string, onStart: () => void): number {
+  const [starts, setStarts] = useState(0);
+  const dayWas = useRef(dayKey);
+  useEffect(() => {
+    const was = dayWas.current;
+    dayWas.current = dayKey;
+    if (was === 'closed' && dayKey === 'open') {
+      setStarts((n) => n + 1);
+      onStart();
+    }
+  }, [dayKey]);
+  return starts;
 }
