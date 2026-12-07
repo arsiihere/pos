@@ -190,7 +190,7 @@ let commandSeq = 0;
 async function call(
   who: Who,
   type: 'RequestBill' | 'CleanTable' | 'TestCleanTableCounted',
-  payload: { table_id: string; seating_id: string },
+  payload: { table_id: string; seating_id: string; unserved_ok?: unknown },
   o: { queuedAt?: number; commandId?: string } = {},
 ): Promise<Reply> {
   commandSeq += 1;
