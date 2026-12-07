@@ -1,0 +1,863 @@
+# 12 Delivery — Module Spec
+
+| | |
+|---|---|
+| Module | 12 Delivery: own-rider delivery orders — intake on a Delivery screen, delivery areas and charge rules (the charge as a system line), kitchen as takeaway, trips with a rider and a change float, delivered / came back, rider cash settlement at the desk, rider-short ledger, blacklist; the separate offline rider app after the pilot |
+| Version | **v0.7 DRAFT (developer, 2026-12-08)** — targeted check of v0.6 (`docs/reviews/12_v0.6_targeted_check.md`, FIX MAJORS THEN APPROVE: 0 B / 3 M / 12 m / 7 n) fixed; owner "rec" on 12-Q28 – Q30 and 13-Q10; base `module-02b-tk` @ `48e6769` (05 v1.0.70, desk QA round 12). Fix maps §12.4 – §12.8. Next: a short re-check of the touched rows, then owner approval (conditional on Foundation v1.18, 12-Q30) |
+| Inherits | Shared Standards from **Foundation v1.18** §6 (as on `origin/module-02b-tk` @ `48e6769`, merged into this lane) |
+| Depends on | Foundation v1.18; 00 HPA v1.15; **01a v2.15**; 01b v1.17; **01d v1.3.26**; **02b v1.0.46**; 03a v1.2.13; **03b v1.0.27**; **03c v1.0.25**; 04 v1.0.9; **05 v1.0.70**; 05a v1.0.12; **13 Customers v0.6** |
+| Stories | `docs/stories/12-delivery-g0.md` D0–D10; `docs/stories/12-g1-decisions.md` G1-1 – G1-20; owner answers runs 1–3 (§12.2) |
+| Number | `12` proposed; lead to confirm. Other specs' numbers = next free at merge |
+| **Build gate** | Every 05 money row (BL-1 – BL-6) waits until **the cash-desk lead declares 05 stable (desk QA closed) at a named 05 version**. The earlier condition "`lane-05/desk-qa3-fix` merged" is void: that branch (`5f83758`, 30 Nov) was never merged, its fixes landed in `859246ea` and desk QA has run to round 12 since (`50c91fd`, 05 v1.0.70). The lead's answer (stable version + date) was due 8 Dec 2026; **hard cut-off 31 Jan 2027 — after it, the pilot starts with delivery off** (12-Q11, 12-Q20; `docs/OPEN-QUESTIONS.md`). Until then the hub refuses every delivery submit `409 DELIVERY_DISABLED` through the injected `deps.deliveryBillingReady` (default `false` until §11 task 10; tests override). Reads and type arms are pre-gate (BL-0) |
+| Rigor | T2. Races §3.12; one hub writer; every command re-checks inside `BEGIN IMMEDIATE` |
+
+### Changelog
+
+| Version | Date | Change |
+|---|---|---|
+| v0.1 – v0.4 | 2026-12-01 | See v0.4. |
+| v0.7 | 2026-12-08 | **Targeted check of v0.6 fixed** (§12.8) and **owner 12-Q28 – Q30, 13-Q10**: both request kinds join 05's manager-request list and block the day close until answered or withdrawn, 12's own return guard dropped (D5-M1 / Q28); `WaiveBuyerId` never frozen, Q2 carries `bill_id` (D5-M2 / Q29); bag-ready's token join, card identifier and the charge line handled (D5-M3); statement counts, event payloads, "money held" condition, #8 inner-call contract, approver note field, archive-erase export, permission-test wording, task placement, annex re-grepped with paths; approval conditional on Foundation v1.18 (Q30). |
+| v0.6 | 2026-12-08 | **Targeted check fixed** (§12.7) and **owner 12-Q24 – Q27**, re-based on `48e6769`: buyer ID typed on RiderSettle and passed to the invoice (D4-M1 / Q24); Ready alert via a `delivery` counter screen on the existing `ready_to_serve` kind (D4-M2); 01d kinds as 05's request kinds, details from `AlertDetailsBase` (D4-M3); `settled_via` set by `RiderSettled` after the close, reopened desk keys exempt (D4-M4); COD bill one split until settled (D4-M5 / Q25); part-paid cancel voids first, money held tracked (D4-M6); Owner keeps every permission, picker = deliverers who cannot dispatch (D4-M7 / Q26); cash refunds owed until the cash leaves the drawer (Q27); every MINOR and NIT; annex A line numbers refreshed; hub migrations now after `0041`. |
+| v0.5 | 2026-12-01 | **Run 3 fixed** (§12.6) and **owner 12-Q13 – Q23**: rider-short **ledger owned by 12** with repay (any shift, partial) and manager write-off; 05's petty cash untouched (D3-B1 / Q13); **no buyer ID at intake** — captured or waived at the desk before settle (D3-B2 / Q14); delivery fold reads `OrderPlaced`, and a paid cancel is detected by **every live sale invoice of the key fully credited by returns** (works across splits; D3-M1, D3-M4); freeze covers reopen / payment / comp removal and desk payments while OUT; rider-settled keys stay SETTLED after a reopen (D3-M2); should-bring and COLLECT use the **cash due** (D3-M3); one return per live invoice; a branch whose fiscal adapter cannot credit takes **COD-at-door only** (Q15); cancel of a key with additions + `partly_cancelled` (D3-M5); manager's owed / loss via `AnswerRequest.decision_values` (D3-M6); 01d kinds in the registry shape, Ready alert via the existing `screen_devices` step (D3-M7); pre-gate reads (D3-M8); charge item category (D3-M9); rider = `deliver-orders` holder, owner / manager excluded by the seed, idle 4 h (D3-M10 / Q23); 04 dispositions (D3-M11); annex A completed (D3-M12); printer resolved before the job, recount from 05's numbers (D3-M13); 13 wiring (D3-M14); placer audience by lookup (D3-M15); rider money to the shift audience only (D3-M16); `AlertRaised` v10 frozen incl. 12's keys, landed by 13 (D3-M17); threshold per rider per business day (D3-M18 / Q16); payloads #3 – #7 + permit events (D3-M19); design round for the Delivery screens (D3-M20 / Q19); door payments (L) safe against cancels (D3-M21); cloud DDL (D3-M22); every MINOR and NIT. |
+
+---
+
+## §1. Header
+
+### In scope (**P** = 28 Feb 2027 pilot, **L** = right after the pilot)
+
+- **P** Delivery on / off per branch, behind the build gate.
+- **P** Intake on a **Delivery** screen type: phone → customer (13), saved address or a new one, area, landmark, note, **COD (pre-selected, owner 12-Q22)** or prepaid, deliver-later door time.
+- **P** Delivery **areas** and an ordered **charge rule** list; the charge is the root's **charge line** (system item).
+- **P** Service charge 0 on delivery by default; tax by line classes; fiscal per the branch's delivery flag.
+- **P** Promised time = engine promise + area travel; late shown.
+- **P** Kitchen as takeaway; every line of the key served when the rider leaves.
+- **P** **Trips** with a rider (`deliver-orders` holder) and an optional float from a drawer shift.
+- **P** Delivered / came back by the dispatcher (and, after the app, still as an audited fallback, owner 12-Q18); came back → address change, re-send, or cancel (refund by original mode) + optional blacklist.
+- **P** Blacklisted customer → prepaid only; a manager's one-use COD permit.
+- **P** **Rider settlement** at the desk; short within the per-rider-per-day threshold with a reason; above it a manager's permit in which the manager chooses loss or owed; the rider keeps the cash until approval (owner 12-Q17).
+- **P** **Rider-short ledger**: owed amounts repaid on any shift in parts, the rest written off by a manager; on the Z.
+- **P** Day close: unbilled deliveries block (force = 05 `CarryOverOrders`); a paid came-back blocks until its return is approved; refunds still owed, paid OUT deliveries, open floats and open `rider_short` warn.
+- **L** The **rider app** (separate APK) with offline queue and door payments.
+
+### Out of scope
+
+Aggregators, partner fleets (an area's `served_by` is reserved for them, D3-n8), customer self-ordering; maps, geocoding, distance pricing; live tracking; delivery menu prices; time / day / tag charge rules; SMS / WhatsApp; a delivery status page.
+
+---
+
+## §2. Existing architecture that must not change
+
+- `order_type: 'delivery'` exists in `OrderPlaced` v1, the engine, 01a points and 05's `parts.ts`. The hub `orders` table refuses it (`0013_orders.sql:5`) and 02b's fold drops it (`orders/projection.ts:239`): row Q-1 rebuilds the table.
+- The engine is untouched: `pickup_at_ms` = rider pickup (03a D3); the order's promise = `max(plan.groups[].promise_ms)` (incl. `promise_padding_delivery_ms`).
+- One bill per **bill key** `'delivery:' + root order_id`; a root and its additions share it **and share the root's `table_key`** — a departure from takeaway, whose additions get their own `'takeaway:' + order_id` (`build-submit.ts:65-66`); the engine groups slips by `table_key` (`engine/slip.ts:372-374`), so a delivery's addition prints in the root's slip group, which is wanted (one bag). The engine code is untouched (D4-m18).
+- The charge is an order line on a **system charge item**; 05's `ChargeApplied` stays `'service'` only.
+- **Hub state vs projections:** `delivery_texts` is hub state (never reset, synced or logged; 05 `bill_texts` pattern). Every other 12 table is a projection rebuilt **from events only**; projections never read other projections; no FKs.
+- 04 `VoidItems` refuses a billed order and takes one `order_id` (`void-items.ts:28-31, 63-65`); 02b emits `OrderCancelled` only when no live line is left (`line-change.ts:145-153`); 05 returns credit one invoice per `ReturnFromInvoice` (`return-items.ts:71-75`), refund by the original modes (DB-12), and refuse when the branch adapter cannot credit (`requireCreditable`, `:222-227`); `ReopenBill` credits without `return_id`; `CloseSplit` emits `OrdersBilled` (`close-split.ts:446-453`); `moneyShiftOf` = the caller's own open shift; `CloseBusinessDay` has no force — 05 `CarryOverOrders` is the force.
+- `ItemServed.source` stays `tap | estimated | zone`. 04's dispositions stay `moved | wastage | staff_meal | other` (`packages/domain/src/voids.ts:5`) + `none` for the charge line (row V-1).
+- `printDocument` writes the job **inside** the caller's transaction (2 statements) and throws `PRINTER_NOT_FOUND` for an unknown or archived printer (`print/api.ts:8-21`).
+- **New on the base (re-check, 2026-12-08):** hub migrations run to `0041` (`0038_orders_held`, `0039_orders_ready_at`, `0040_config_applied`, `0041_order_lines_served_by`); dine-in rounds can be **held** (`hold`) and dine-in can bill onto another order (`bill_order_id`) — both stay refused for delivery; 05's dues are per mode (`dues_by_mode`, with `cash_due_minor` / `card_due_minor` per split); a request kind can show facts read at answer time without storing them (05 v1.0.57 `RequestMoneyNow`); `AlertRaised` is still v9 (13's v10 stands). **Since 05 v1.0.59 (QA7-1) day close closes no request:** any open request whose kind is on `MANAGER_REQUEST_KINDS` (`packages/domain/src/alert-constants.ts:39`) **refuses** the close (`requests_open`, `billing/lanes/day-close.ts:76-86`), and `expires_at_day_close` has no effect on a request kind; 12's two kinds join that list (row D-1, D5-M1).
+- **Statement convention:** handler statements (reads + hub-state writes), the 02b / 05 convention, with 05's published per-command numbers (§6.12 `CloseSplit` ≤ 18, `AddPayment` ≤ 7); pinned by wrapping the handler.
+
+---
+
+## §3. Domain rules
+
+### 3.1 Words
+
+**Root** = the order with `DeliveryDetailsSet`. **Addition** = a later order with `adds_to_order_id` = the root. **The delivery** = the root + its additions, one bill key, one D-token, one row on the board. **Paid** = every non-cancelled order of the key billed (02b `OrdersBilled`, not later `OrdersUnbilled`). **Cash due** = Σ over the key's **open** splits of `splits[].cash_due_minor` (`compute.ts:251`) (05 compute; per-class rates and cash rounding; not the balance). A COD key has one split (12-Q25), so it is that split's `cash_due_minor` (D4-m7). The cash `AddPayment` inside #8 is checked by 05 against `dues_by_mode[cash].due_minor` (`compute.ts:1103-1107`), the same number for a one-split key (D5-n4). **Trip** = one dispatch of ≥ 1 deliveries with one rider. **Float** = change money from a drawer shift. **Short ledger** = 12's record of what a rider owes.
+
+### 3.2 Delivery state (per key; folded from events only)
+
+```
+                 DispatchTrip                Delivered (dispatcher / app / inside a settle)        settle (or desk close)
+ WAITING ─────────────────────▶ OUT ─────────────────────────────────────────▶ DELIVERED ─────────────────────────────▶ SETTLED
+   │  ▲  │ address change         │ came back                       (paid when Delivered → SETTLED)
+   │  │  ▼                        ▼
+   │  └──────── re-send ─────── CAME_BACK
+   │                                │
+   ├── unpaid ──┬── 02b stage-1 / 04 voids of every live line of every order incl. the charge → OrderCancelled for each ──┐
+   │            └── (from CAME_BACK too)                                                                                  ├──▶ CANCELLED
+   └── paid ────── 05 ReturnFromInvoice per live sale invoice (all lines) → every live invoice fully credited by returns ─┘
+```
+
+| From | Event(s) folded | To |
+|---|---|---|
+| — | `DeliveryDetailsSet` (after the root's `OrderPlaced`) | WAITING |
+| WAITING, CAME_BACK | `TripDispatched` | OUT |
+| OUT | `DeliveryDelivered` | DELIVERED if not paid; SETTLED (`via 'prepaid'`) if paid |
+| OUT | `DeliveryCameBack` | CAME_BACK |
+| DELIVERED, or SETTLED `via 'desk'` with `settlement_id` null | `RiderSettled` listing the key | SETTLED `via 'rider'` (overrides the `via 'desk'` set a moment earlier by the settle's own `CloseSplit` → `OrdersBilled`; projections fold one event at a time, `projections/registry.ts:46-49`, so the order is close first, then `RiderSettled`; D4-M4) |
+| DELIVERED | `OrdersBilled` making the key paid | SETTLED `via 'desk'` (provisional; a `RiderSettled` in the same transaction turns it into `via 'rider'`) |
+| SETTLED `via 'desk'` | `OrdersUnbilled` | stays SETTLED: a SETTLED key is outside the freeze and Q2 already, so it is corrected and collected at the desk like any reopened bill (D4-M4; v0.6's `reopened` column dropped, D5-n3) |
+| SETTLED `via 'rider'` / `'prepaid'` | `OrdersUnbilled` | stays SETTLED; the money correction runs through 05 (the rider is never asked twice; D3-M2 b) |
+| WAITING, CAME_BACK | 02b `OrderCancelled` for every order of the key | CANCELLED |
+| WAITING, CAME_BACK | the key paid and **every live sale invoice of the key** has Σ `ItemsReturned.credit_minor` = its total | CANCELLED |
+
+**What the fold reads (D3-M1):** 02b `OrderPlaced` (orders whose `table_key` starts `delivery:` → `delivery_orders`, with `bill_key` and `is_root`), `OrderCancelled`, `OrdersBilled`, `OrdersUnbilled`; 05 `BillOpened` (`bill_key` → `bill_id`), `InvoiceIssued` (sale invoice of a bill: `invoice_id`, total), `InvoiceCredited` (**without** `return_id` = a reopen → that invoice is **dead**, never counted; with `return_id` = ignored, `ItemsReturned` carries the credit), `ItemsReturned` (`invoice_id`, `credit_minor`); 12's own events. (v0.5's "apply `RiderSettled` first" was impossible; the override row above replaces it.) Board columns: Cooking · Ready · Out · Delivered (to collect) · Came back.
+
+### 3.3 Intake (02b row Q-1), mapped onto 02b §3.2 by name (D3-m1)
+
+| 02b step (name) | 12 adds | Refusal (precedence = this order) |
+|---|---|---|
+| business day + gate | `deps.deliveryBillingReady` + branch `delivery.enabled` | `409 DELIVERY_DISABLED` |
+| payload | Zod §6.1 #1 (COD pre-selected on the client; `address_id` xor `address_text`) | `400 VALIDATION_FAILED` |
+| identity | area active in the snapshot (0 statements) | `422 DELIVERY_AREA_INVALID` |
+| pay plan | branch adapter cannot credit notes (`requireCreditable` false) and `pay_plan: 'prepaid'` → refused (owner 12-Q15) | `409 DELIVERY_PREPAID_UNAVAILABLE` |
+| pickup | `deliver_at_ms` → `pickup_at_ms = deliver_at_ms − area.travel_ms` (area validated above), then 02b R4 | `422 PICKUP_TIME_INVALID` |
+| customer (new) | **1 read:** 13 `customerOfPhone` → `known` (passed to `linkCustomerAtSubmit`, which then does not read again; 13 v0.7) | — |
+| blacklist (new) | known → `blacklistState` (1); blacklisted + COD → permit check (1 when sent) | `409 DELIVERY_PREPAID_ONLY`; `409 DELIVERY_PERMIT_INVALID` |
+| saved address (new) | `address_id` → 13 `savedAddress` (1) | `404 CUSTOMER_ADDRESS_NOT_FOUND` |
+| build + plan | charge line (CH-1) appended; charge from `deliveryCharge` over the other lines | 02b's own |
+| events | batch: 02b's events (incl. `OrderPlaced`, `ItemAdded`, `OrderContactSet`) → 13 `linkCustomerAtSubmit` drafts → 13 `addressDrafts` (when `save_address`; `address_id` minted by the hub; visibility computed inside `addressDrafts` (12 does not call `contactVisible` itself); at the limit for a masked caller the save is **skipped**, the order goes through, result `address_saved: false`, 13-Q7) → `DeliveryDetailsSet` → `BlacklistedCodUsed` | — |
+| token | per-type sequence (row Q-1 b) | — |
+| append | hub-state texts: 12's `delivery_texts` (address_text, landmark, note; ≤ 3) **and** 13's `texts` from `addressDrafts` through `writeCustomerTexts` (≤ 2) (D3-M14) | — |
+
+Promise = `max(plan.groups[].promise_ms)` from the submit's plan; `promised_at = promise + area.travel_ms`.
+
+**Additions:** allowed while the delivery is **WAITING and not paid**, else `409 DELIVERY_NOT_EDITABLE`. Payload = 02b's addition shape with `order_type: 'delivery'`, no `delivery` object, no contact, no charge line. Dispatch, Ready, served-at-dispatch, COLLECT, settle and cancel act on every order of the key (one batched read). Gates in 02b that read `takeaway` for additions, pickup and tokens are listed in annex A.
+
+### 3.4 Charge rules and the charge line
+
+| Rule | Detail |
+|---|---|
+| CR-1 | Per branch, ordered rules: `area_id` (null = any), `min_amount_minor` (inclusive), `max_amount_minor` (exclusive), `charge_minor` (≥ 0). |
+| CR-2 | First match; none → `delivery.default_charge_minor` (0). |
+| CR-3 | **Amount** = Σ `lineTotalMinor` of the **root's** live lines (after comps, before discount, service charge, tax), charge line excluded (owner OQ-1). At submit: the root's lines. On a re-run (CR-4): the root's current live lines **only** (additions never count; D3-m12). |
+| CR-4 | Fixed at submit. Re-run on an address change (#5) when the delivery is not paid and not OUT. A manager may set an amount (#6) under the same lock. |
+| CR-5 | Example: `{ area A, 150 }`, `{ any, max 1 500, 100 }`, `{ any, min 1 500, 0 }`: A 2 000 → 150; B 1 200 → 100; B 1 500 → 0. |
+| CR-6 | Pure `deliveryCharge(rules, default_minor, area_id, amount_minor)` in `@pos/domain`. |
+| CH-1 | **Charge item:** the snapshot's `delivery.charge_item: { item_id, name, tax_class_id, category_id }` (01a row A-1), **per tenant**, outside `items[]`; `category_id` = a per-tenant system category `delivery_charge`, hidden from menus and from item-sales reports (`ItemAdded.category_id` stays required; D3-M9). Enabling delivery without a tax class → `422 DELIVERY_CHARGE_TAX_CLASS_REQUIRED`. 02b builds one charge line per root: `line_kind 'item'`, quantity 1, price = the charge (≥ 0), `station_id` null, not an engine line, not on a ticket or the Pass; 0 omitted from the printed receipt. |
+| CH-2 | **Re-price** = 02b event `LinePriceSet { order_item_id, price_minor, reason: 'delivery_area' \| 'manager', note_id: string \| null }` on a charge line only. **Lock order (D3-m23):** OUT / DELIVERED → `409 DELIVERY_BILL_FROZEN`; else billed or a live payment (`deliveryChargeLocked(tx, bill_key)`, 1 statement, pre-gate read BL-0) → `409 DELIVERY_CHARGE_LOCKED`; a **comped** charge line → `409 DELIVERY_CHARGE_LOCKED` (re-pricing below its comp breaks `0013_orders.sql:49`; D3-m22). 02b also refuses `LinePriceSet` on a billed order. |
+| CH-3 | A whole-bill discount and the service-charge base exclude the charge line (`ComputeLine.discountable: false`, every builder; row BL-1). A comp of it is allowed (waives it). |
+| CH-4 | The charge line voids (disposition `none`, row V-1), returns and refunds with the delivery. |
+| CH-5 | **Freeze (owner 12-Q8):** while the delivery is OUT or DELIVERED-unpaid, the key's bill refuses discounts, comps, comp removal, voids, returns, charge changes, `ReopenBill`, `RemovePayment`, **desk `AddPayment`, `CloseSplit` with a non-zero due, `SetSplits`** (D4-M4). **`WaiveBuyerId` is never frozen** — it moves no money (owner 12-Q29, D5-M2); `SettleRider`'s own inner `AddPayment` / `CloseSplit` are exempt (they run inside #8's handler, not as desk commands) → `409 DELIVERY_BILL_FROZEN { order_id, state }` (D3-M2 a). CAME_BACK lifts it; SETTLED ends it. A request approved while the freeze holds is **refused at apply**: the answer gets `409 DELIVERY_BILL_FROZEN`, the request stays open, and the **requester withdraws it** (01d `WithdrawRequest`); 01d has no "failed" close (D4-m2). R-2 and S-6 count it as open until then. At a branch whose adapter cannot credit (BL-0 `branchCanCredit`), desk payments on a delivery are refused **before** dispatch too (COD-at-door only, owner 12-Q15). **COD key = one split** until SETTLED: `SetSplits` refused `DELIVERY_BILL_FROZEN` for an unpaid COD key in any state; a prepaid key may split at the desk before dispatch (owner 12-Q25, D4-M5). |
+
+### 3.5 Promised time
+
+`promised_at = max(plan.groups[].promise_ms) + area.travel_ms`; re-stored by `DeliveryAddressSet` when the area changes. Late = now > `promised_at` and state ∈ WAITING, OUT.
+
+### 3.6 Trips and dispatch
+
+| Rule | Detail |
+|---|---|
+| R-1 | `DispatchTrip { trip_id, rider_staff_id, order_ids (roots, 1..max_orders_per_trip), float_minor? }`. **A rider = a staff member holding `deliver-orders` (allowed) and not holding `dispatch-delivery`** (owner 12-Q26, D4-M7). "Owner holds every permission" stays (pinned by `default-roles.test.ts` `[05 #90]`); Owner, Manager and Cashier all hold `dispatch-delivery`, so they never appear as riders. Manager's seed excludes `deliver-orders` (`MANAGER_EXCLUDED`, added in 13's task 1d with the key). |
+| R-2 | Every delivery: WAITING or CAME_BACK; not cancelled; **no order of the key cancelled while another is live** (`partly_cancelled`, D3-M5); no open void, comp, discount or return request on any order of the key (`cancel_pending`); every point of every order Ready (03b `allPointsReady`; lines with no point = ready); `prepaid` → paid. A came-back that was blacklisted since (`blacklistState`) and is COD unpaid → `cod_blacklisted`. A paid key with a delivery return approved for part of its invoices → `partly_returned` (D4-m5). Any failing → `409 DELIVERY_NOT_DISPATCHABLE { order_id, reason }`. |
+| R-3 | A trip is **open** while any of its deliveries is OUT or its float is not returned. |
+| R-4 | `float_minor` (0 .. `float_max_major × 10^exponent`, default 2 000) from the **caller's own open shift with a drawer**, else `409 FLOAT_NEEDS_DRAWER_SHIFT`. 05 shifts fold: −float on `float_shift_id`. |
+| R-5 | Served at dispatch: 02b's existing **`servedDrafts(state, lines, serves, envelope, 'tap')`** (`orders/commands/mark-served.ts:338`), fed by one `orderLines` read of the keys' orders (D4-m10), for every live unserved line of every order of every key (charge line included). |
+| R-6 | **Rider slip** per delivery (03c P-1): D-token, area, address, landmark, phone, items, **COLLECT {cash due}** or **PAID**. Printer = the dispatching device's **bill printer** (03c `billPrinterFor(db, { device_id })`, `print/bill-routes.ts:20`; D4-n1); resolved **before** `printDocument`; none or archived → no job, `printed: false` in the result, never a refusal (D3-M13). The job is written inside the transaction (03c). Retention: 03c's 7 days for printed jobs; unprinted rider-slip jobs are purged at day close (D3-m34). Reprint needs `dispatch-delivery`. |
+| R-7 | Re-send of a CAME_BACK delivery = a new `DispatchTrip`. |
+| R-8 | **Handler statements:** reads 9 (trip id reuse; keys + states + orders of the keys; open requests; readiness; `keyCashDue` batch; `blacklistState` batch for came-back COD keys; `orderLines` for served drafts; shift; printer) + per slip 2 (job) + texts batch 1 → **10 + 2n**; pinned for n = 1, 3, 10 (D4-m10). |
+
+### 3.7 Delivered and came back
+
+| Rule | Detail |
+|---|---|
+| D-1 | The dispatcher records #3 / #4 (pilot); after the app, the rider records them and **the dispatcher keeps an audited fallback** (owner 12-Q18; audit `delivery_marked_by_desk`). |
+| D-2 | Both carry `trip_id`; not the current trip → `409 DELIVERY_STATE_CHANGED`. Times = `X-Queued-At` clamped to ≥ `dispatched_at` (L), else hub time. |
+| D-3 | Same state on the same trip → `{ changed: false }`; the other final state on the same trip → `409 DELIVERY_STATE_CHANGED { state }`; SETTLED or CANCELLED → `409 DELIVERY_STATE_CHANGED { state }` (D3-m4); otherwise not OUT → `409 DELIVERY_NOT_OUT`. |
+| D-4 | Came-back reasons `customer_not_found`, `refused`, `wrong_address`, `customer_cancelled`, `other`; note required for `other`. `blacklist: true` (needs `blacklist-customer` on a listed device) → 13 `blacklistDrafts` with the mapped reason and **`entry_id` minted by the hub**; a mapped 13 `other` requires the note. The note is stored **twice** (owner 13-Q8): `delivery_texts (came_back_id, came_back_note)` and 13's `customer_texts (entry_id, entry_note)` via `writeCustomerTexts`. |
+| D-5 | **Unpaid cancel** (WAITING or CAME_BACK): per order of the key, one cancel step — nothing cooked → 02b stage-1 remove of every line; cooked → 04 `VoidItems` of every live line, **charge line included** (disposition `none`) — with one void request per order, **raised together from one Cancel tap** and answerable together; `OrderCancelled` per order → CANCELLED when every order of the key is cancelled. A **part payment** on the open bill: the voids come **first** (an `out` is capped at the refund due, which is 0 while the balance is > 0; `compute.ts:984`), the balance turns negative, then the desk records the `out` per mode. Between the last `OrderCancelled` and that `out` the key is CANCELLED **with money held** — every order of the key cancelled and the bill's **net paid ≠ 0** (05 compute `paid`; D5-m11) —: a day-close warning and a Z "Delivery open" row "cancelled delivery with money held" until the `out` is recorded (D4-M6). **A part-closed key** (one split closed, one open, possible only for prepaid): `ReopenBill` first (credits the closed split), then this path (D4-M5). |
+| D-6 | **Paid cancel** (CAME_BACK or WAITING paid): **one `ReturnFromInvoice { invoice_id, lines: 'all', reason_code: 'delivery_came_back' \| 'delivery_cancelled', disposition }` per live sale invoice of the key** (a split bill has several), raised together, one approval each (D3-M4); disposition from 04's set (default `wastage`; `moved` = back to stock; D3-M11). Refund by the original modes — a split paid in cash refunds in cash, a JazzCash split in JazzCash (05 `refundsByMode`, `return-items.ts`; D4-m4). **A cash refund stays owed** until the customer comes to the counter or the next rider carries it; the cashier records `RecordReturnRefund` only when the cash leaves the drawer (owner 12-Q27). Until then: 05's open-refund state, day-close warning, Z "Refunds owed". For units not yet served, the return's apply appends 04 **return-voids** (refund 0) so the kitchen and Pass drop them; a return-void on a billed order **does not** emit `OrderCancelled` (the order stays billed; the delivery's CANCELLED comes from the invoice rule, D3-m7). |
+| D-7 | Wrong address: #5 in WAITING and CAME_BACK; charge re-run only when not paid; `promised_at` re-stored; `delivery_texts` rows **replaced, and deleted when cleared** (D3-m21); audited `delivery_address_changed` (D3-m36). |
+| D-8 | A DELIVERED delivery cannot come back. |
+
+### 3.8 Rider settlement (05 row BL-4; after the gate)
+
+| Rule | Detail |
+|---|---|
+| S-1 | `SettleRider` (§6.1 #8) under `settle-rider-cash`, the caller's own open drawer shift; **caller ≠ rider** → `403 PERMISSION_DENIED { reason: 'own_request' }`. |
+| S-2 | `order_ids` = the rider's deliveries OUT or DELIVERED: unpaid ones collected; paid OUT ones accepted with due 0 and marked Delivered. Came back, another rider's, cancelled → `409 DELIVERY_NOT_SETTLEABLE`. An unpaid key with **cash due 0** (fully comped) is closed without a payment line (05 zero-due close; D3-m14). `trip_ids` = his trips with a float not returned. |
+| S-3 | Should = Σ **cash due** of the unpaid keys (`keyCashDue`, batched, pre-gate read BL-0) + Σ float. Short = max(0, should − given); extra = max(0, given − should). |
+| S-4 | **Money identity:** per unpaid key with cash due > 0: 05 cash `AddPayment` of its **cash due** in **`mode_id` = the cash mode `keyCashDue` read** (another mode → `422 PAYMENT_MODE_INVALID`; D4-m3) (`collected_by_staff_id` = rider, BL-2) + `CloseSplit { print_receipt: false }` (invoice at settle, owner Q3); the shifts fold adds Σ cash due. `RiderSettled { shift_id, float_minor, drawer_delta_minor = Σ float − short + extra, … }`; the shifts fold adds exactly `drawer_delta_minor` to `shift_id`. Expected cash moves by **given**. One settlement slip prints (bill printer; none → skipped). |
+| S-5 | **Pre-checks** before writing: every unpaid key against 05's close refusals (`BUYER_ID_REQUIRED`, `DISCOUNT_PENDING`, void pending, `weight_pending`, `tax_unresolved`, `PAYMENT_MODE_NOT_FISCAL`, `BILL_SPLIT_INVALID`, **`held_elsewhere`** — another desk holds the bill, D5-m12) via 05 export `closeBlockers(tx, bill_keys)` (pre-gate read BL-0) → `409 DELIVERY_NOT_SETTLEABLE { order_id, state, blocker }`, nothing written. **Buyer ID (owner 12-Q14, 12-Q24, D4-M1):** never taken at intake. On the RiderSettle screen the cashier types it per delivery: #8 `buyers?: [{ order_id, name, tax_id }]` (`hashOmit: ['buyers']`) is passed per key into the settle's own `CloseSplit.buyer` → 05's `invoice_buyers`; 12 never stores it. Waiving: RiderSettle calls the normal 05 `WaiveBuyerId { bill_id }` (Q2 rows carry `bill_id`); a Cashier's waiver is a `close_without_buyer_id` request a manager approves, as at the desk today; the key settles once it is approved (owner 12-Q29, D5-M2). **Schema:** `buyers: z.array({ order_id, name: 1–60, tax_id: { type ≤ 20, value ≤ 40 } }).max(30)` = `CloseSplit.buyer`'s shape; validated with 05's buyer rules **before any write** → `409 DELIVERY_NOT_SETTLEABLE { order_id, blocker: 'buyer_invalid' }` (D5-m12 a). **Inner calls:** the caller needs `take-payment` too (Cashier and Manager hold it); the inner `AddPayment` / `CloseSplit` run with a `settle` flag that skips taking a desk hold (they still refuse when another desk holds the bill, caught first by `held_elsewhere`; D5-m12 b). The pre-check mirrors **every** refusal `CloseSplit` can raise (incl. `tax_unresolved` `close-split.ts:325` and the hold `:365`); a parity test pins `closeBlockers` against `CloseSplit` (D4-m17). |
+| S-6 | **Threshold per rider per business day (owner 12-Q16, D3-M18):** short > 0 needs `short_reason_code`. If the rider's Σ short of the business day **including this one** > `short_threshold` → without a permit: settles nothing, raises `rider_short`, returns `{ pending }`. The rider keeps the cash until approval (owner 12-Q17). The cashier may withdraw and re-count. **Any** open `rider_short` for the rider → `409 DELIVERY_SETTLE_PENDING` (dedupe `rider_short:<rider>`; D4-m13). The request never outlives the day: it blocks the day close until answered or withdrawn (D-1, D5-M1). |
+| S-7 | **The manager decides** in the answer: `AnswerRequest.decision_values: { book_as_owed: boolean }` (row D-1 b; D3-M6). `RiderShortApproved { alert_id, rider_staff_id, requester_id, shift_id, order_ids, trip_ids, given_minor, should_minor, short_minor, book_as_owed, business_date }`. Re-send with `short_approval_alert_id` must match rider, requester, sets and given; recomputed should / short equal; unused; same business day → else `DELIVERY_PERMIT_INVALID` / `RIDER_SHORT_APPROVAL_STALE`. |
+| S-8 | **Short ledger (owner 12-Q13, D3-B1)** — 12's own, no 05 petty change: `book_as_owed` → `RiderShortBooked { receivable_id (hub-minted), settlement_id, rider_staff_id, amount_minor, alert_id, business_date }` → `rider_receivables` (open amount). **`RepayRiderShort`** (§6.1 #9; `settle-rider-cash`, caller ≠ rider, caller's drawer shift, cash, any amount ≤ open, any shift and day) → `RiderShortRepaid { receivable_id, repayment_id, rider_staff_id, amount_minor, mode_id, shift_id, business_date }`, which the 05 shifts fold adds **+amount** to `shift_id` (row BL-4). **`WriteOffRiderShort`** (§6.1 #10; `close-shift-for-others`, allowed, caller ≠ rider; reason code + note) → `RiderShortWrittenOff { receivable_id, write_off_id, rider_staff_id, amount_minor, reason_code, has_note, business_date }`; every move also lands in `rider_receivable_moves` for the per-day Z (D4-m6), no cash. Not owed → a recorded loss (`RiderSettled.short_minor`); drawer variance 0 by design. |
+| S-9 | Extra → recorded, in the drawer. |
+| S-10 | A DELIVERED unpaid key cannot be closed at the desk while frozen (CH-5); it is settled through #8 with the rider, or after a came-back. A **reopened** desk-settled key stays SETTLED and is handled at the desk (D4-M4). |
+| S-11 | **Bounds:** ≤ 30 keys, ≤ 30 trips. Handler statements: reads 9 (id reuse, rider, keys + states, `keyCashDue`, `closeBlockers`, trips, permit, open requests, day's Σ short) + per unpaid key `AddPayment` ≤ 7 + `CloseSplit` ≤ 18 + slip 2 + texts 1 → **≤ 12 + 25n**; pinned for n = 1 and 3; `test:perf` at n = 30 on the pilot box (D3-M13). |
+
+### 3.9 Day close (owner Q4, 12-Q2, 12-Q15)
+
+- Unbilled deliveries block via 05's `unbilled_orders`; force = `CarryOverOrders`; carried rows keep their date; the Z marks them carried.
+- **No 12 guard** (D5-M1): an open delivery return is a `return_items` request and an open `rider_short` / `blacklisted_cod` is on `MANAGER_REQUEST_KINDS`, so 05's `requests_open` already **refuses** the close (`DAY_CLOSE_BLOCKED { reason: 'requests_open' }`) until the manager answers or the requester withdraws; no force (owner 12-Q15, 12-Q28). Once a return is approved, a refund still owed only **warns** and shows on the Z (D3-m27).
+- Warn with age: paid OUT deliveries, open floats, open rider receivables, **cancelled deliveries with money held** (D4-M6), cash refunds owed. An open `rider_short` blocks (above); the cashier may withdraw it and re-settle next day (12-Q28).
+
+### 3.10 Tax and fiscal
+
+Tax follows each line's class (items and the charge item's). `service_charge_bp.delivery` is 05's field, default 0. `fiscalize_by_order_type.delivery` default true for new docs (G1-13 supersedes 05 Q17 for own riders; BL-5). COD invoices at settle. ⚠️ **Owner action now (12-Q21):** ask the branch's tax authority (PRA in the pilot) whether invoice-at-settle is acceptable, **before the gate date**; tracked in `docs/OPEN-QUESTIONS.md`. If refused → OQ-11 fallback: the COD key is closed at dispatch against a non-fiscal "Rider to collect" mode, and `SettleRider` swaps it for cash (05 row, specified only if needed).
+
+### 3.11 Contact and money audiences
+
+- `OrderContactSet` of a delivery goes **only to the placer's sockets**: 02b's audience function, for an `OrderContactSet`, looks up `orders.order_type` and **`orders.placed_by`** (the staff member; 1 read per frame, as 05's `BILL_SCOPE_OF`, `billing/index.ts:280`) and sends it only to sockets signed in as that staff member — cashier kiosks no longer get a delivery's contact unless the placer is signed in there (D4-m12) and catch-up filters the same way (row Q-1 h; D3-M15).
+- **Rider money** (`TripDispatched`, `RiderSettled`, `RiderShortBooked`, `RiderShortRepaid`) goes to **05's shift audience** only; `RiderShortWrittenOff` has no shift and goes to `close-shift-for-others` holders only (D5-m2) (the shift's owner and `close-shift-for-others` holders; `billing/index.ts:292-300`). Delivery-screen devices get a contentless **`delivery_board_changed { bill_keys }`** frame and refetch Q1 (D3-M16).
+- Q1 / Q2 carry no address or phone. `eta-preview` refuses a draft with contact fields **before** logging the draft (the draft parameter is redacted with `phone` / `q`, 13 row H-1 extended to `draft`; D3-m33).
+
+### 3.12 Races
+
+| Race | Resolution |
+|---|---|
+| Two dispatchers send one delivery | `already_out` |
+| Re-send while a request is open / a key half-cancelled | `cancel_pending` / `partly_cancelled` |
+| A request approved while OUT | 409 at apply; stays open until withdrawn (blocks the day close, D5-M1) |
+| Came back during a settle | settle re-checks → `NOT_SETTLEABLE` |
+| Reopen after a rider settle | stays SETTLED (§3.2) |
+| Late rider tap after a re-send | D-2 |
+| Pending `rider_short`, then a change | S-7 |
+| Queued delivery submit refused on replay | §8 Not sent |
+| (L) door payment queued, then a cancel | §6.5 owed back |
+
+---
+
+## §4. Contracts
+
+### 4.1 Consumes
+
+| From | What |
+|---|---|
+| 02b | `SubmitOrder` (Q-1); `servedDrafts`; `LinePriceSet`; stage-1 remove; folded: `OrderPlaced`, `OrderCancelled`, `OrdersBilled`, `OrdersUnbilled` |
+| 03a | the plan's group promises |
+| 03b | `allPointsReady`; `screen_devices` step for the Ready alert |
+| 03c | `printDocument`; 03c's `billPrinterFor` |
+| 04 | `VoidItems` (`none` for the charge line), return-voids (V-1) |
+| 05 | pre-gate reads `keyCashDue`, `deliveryChargeLocked`, `closeBlockers`, `ensureBill` delivery arm (BL-0); `AddPayment`, `CloseSplit { print_receipt: false }`, `ReturnFromInvoice`, `RecordReturnRefund`, `CarryOverOrders`, shifts fold (BL-1 – BL-5); folded: `BillOpened`, `InvoiceIssued`, `InvoiceCredited`, `ItemsReturned` |
+| 13 | `customerOfPhone`, `linkCustomerAtSubmit({ known })`, `addressDrafts`, `blacklistState`, `contactVisible` (13 v0.7 §4.2) |
+| 01a | `delivery` snapshot key (A-1) |
+| 01d | kinds `blacklisted_cod`, `rider_short`; `AnswerRequest.decision_values` (D-1 b); `AlertRaised` v10 (13 D-1) |
+
+### 4.2 Exposes
+
+`deliveryCharge` (`@pos/domain`); `deliveryStateOf(tx, order_ids)` (1 read; 05 desk, 02b open-orders, Z); events `packages/events/src/events/delivery/*.v1.ts`; queries Q1–Q3; **`eraseCustomerDeliveryTexts(tx, customer_id)`** (deletes `delivery_texts` address / landmark rows of that customer's delivery roots, 1 statement; built in task 6; called by 13 L-5; D5-m6).
+
+### 4.3 Changes to other specs (numbers = next free at merge; each row names its target §; D3-m40)
+
+| Row | Spec (§) | Change |
+|---|---|---|
+| **F-1** | Foundation §4.1, §6.2 | `stream_type` `'delivery'` (stream ids: root `order_id` for `DeliveryDetailsSet` / `DeliveryAddressSet` / `DeliveryDelivered` / `DeliveryCameBack` / `DoorPaymentRecorded`, `DoorPaymentOwedBack` (L); `trip_id`; `settlement_id`; `receivable_id` for `RiderShortBooked` / `RiderShortRepaid` / `RiderShortWrittenOff`; `alert_id` for the permit events). §6.2 gains §9's codes (no bump needed). |
+| **A-1** | 01a (delivery config, new §) | Cloud DDL (D3-M22): `delivery_settings (branch_id PK, tenant_id, enabled, default_charge_minor, short_threshold_minor, float_max_minor, float_chips_json, max_orders_per_trip, updated_at)` — **stored in minor units**, the owner app enters major units × 10^exponent; `delivery_areas (area_id PK, tenant_id, branch_id, name, travel_ms CHECK 0–7 200 000, min_order_minor NULL, served_by TEXT NOT NULL DEFAULT 'own' CHECK (served_by = 'own'), is_active, sort)`; `delivery_charge_rules (rule_id PK, tenant_id, branch_id, position, area_id NULL, min_amount_minor NULL, max_amount_minor NULL, charge_minor ≥ 0, CHECK (min < max when both))`; **`delivery_charge_item (tenant_id PK, item_id, name, tax_class_id NOT NULL, category_id)`** — per tenant; the category is a per-tenant system category `delivery_charge`. Routes `/v1/admin/delivery/charge-item` (tenant) and `/v1/admin/branches/:id/delivery-{settings,areas,charge-rules}`; `config_audit` entities; snapshot key `delivery` (branch settings + areas + rules + the tenant's charge item). Errors `422 DELIVERY_CHARGE_TAX_CLASS_REQUIRED`; rule bounds → `400 VALIDATION_FAILED` (path). Owner confirms the defaults on first enable. |
+| **B-1** | 01b (catalogue, defaults) | `dispatch-delivery` (orders, `branch`, allowed-only); `deliver-orders` (orders, `branch`, allowed-only); `settle-rider-cash` (bills, `branch`, allowed-only, not money) — the three keys land in **13's task 1d** (frozen v10 list). **Owner keeps every permission** (`PERMISSIONS.map(allowed)`, test `[05 #90]` stays green; its hard-coded Manager exclusion list (`apps/cloud/test/default-roles.test.ts:147`) gains `deliver-orders` (D5-m7)); **`MANAGER_EXCLUDED` gains `deliver-orders`** in the same commit (`default-roles.ts:31`); the rider picker excludes anyone holding `dispatch-delivery` (R-1). **Rider role:** `roles_default_key_check` widened with `rider` (cloud, `0022` pattern), `DefaultRole.name` + seed "Rider" (`deliver-orders` only; idle TTL 4 h = the cloud CHECK cap); backfill + `directory_version`. Defaults: owner (all), manager and cashier `dispatch-delivery`, `settle-rider-cash` (owner 12-Q26, D4-M7). |
+| **D-1** | 01d (kind registry, `AnswerRequest`) | (a) Both kinds in **05's request-kind shape** (`billing/kinds/index.ts` `requestKind`; D4-M3): family `urgent`, `closes_on: 'owner'` (closed by the answer or the requester's withdraw; **both kinds are appended to `MANAGER_REQUEST_KINDS`**, so an open one shows on the manager strip, bell and X "waiting" list and **blocks the day close** through 05's `requests_open` — owner 12-Q28, D5-M1), labels `{ card: 'alert.<kind>.card', lock: 'alert.<kind>.lock' }`, `right: { mode: 'holders', permission }`, `answer_elsewhere: true`, `needs_pin` as 05's. **`blacklisted_cod`** — subject stream `customer` / `customer_id`; right holders of `blacklist-customer`; values `{ customer_id, requester_id }`; details `AlertDetailsBase.pick({ identifier, quantity, reason })` = masked name, open entries, newest reason code (no phone, no full name). **`rider_short`** — subject stream `shift` / `shift_id` (the settling cashier's drawer shift, as 05's `petty_cash`; D5-n5); right holders of `close-shift-for-others`; `beneficiary_staff_id` = rider; values `{ rider_staff_id, requester_id, shift_id, attempt_id, order_ids, trip_ids, given_minor, should_minor, short_minor, short_reason_code }`; details `AlertDetailsBase.pick({ identifier, amount, counted_minor, expected_minor, reason })` = rider name, short, given, should, reason code; the cashier's note is shown to the approver through a new additive field **`RequestToAnswerRow.note_now?: string ≤ 200`** (01d, `alerts/queries/requests-to-answer.ts`), filled for `rider_short` only from `delivery_texts (attempt_id, short_reason)` at read time (+1 statement), shown to approvers only, never stored on the alert (D5-m8). No new detail fields, so `AlertRaised` stays as 13's v10. Validity: a `blacklisted_cod` approval is usable only on its business day (checked at use); an open request never survives a day close, because it blocks it. (b) **`AnswerRequest.decision_values?: { book_as_owed: boolean }`** (R29 additive on the command and its answered event), allowed only for `rider_short`, required when approving it; `AnswerFacts` passes it to the kind's apply. (c) `AlertRaised` v10 = 13 D-1. |
+| **Q-1** | 02b (§3.1, §3.2, §3.11, §6.x) | (a) **Hub migration rebuilding `orders`** (columns as `0013_orders.sql` + every later ALTER **through `0041`** — incl. `0038` held, `0039` `ready_at_ms`, `0041` served-by —, CHECK `order_type IN ('dine_in','takeaway','parking','delivery')`, every index recreated, plus `orders_token_delivery (business_date, token) WHERE order_type = 'delivery'` and `orders_token_other (business_date, token) WHERE order_type <> 'delivery'` for `nextToken`; the `orders` checkpoint deleted) (D3-m16, D3-m40); (b) `nextToken` with `AND order_type = 'delivery'` / `<> 'delivery'` (two statements of the same shape, one chosen); (c) §3.1 row `delivery` (`table_key` / `bill_key` `'delivery:' + root`; **additions take the root's `table_key`**, unlike takeaway — §2, D4-m18); `hold` and `bill_order_id` refused for delivery; `billKey()`, `additionTarget` accept delivery; the fold keeps delivery (`projection.ts:217`) and the tests pinning "delivery refused" are replaced; (d) payload §6.1 #1; `OrderContactSet` from `delivery.phone` / `customer_name`; `hashOmit` `delivery.customer_name`, `delivery.address_text`, `delivery.landmark`, `delivery.note`; (e) charge line (CH-1); (f) `LinePriceSet` + its consumers mirroring `LineWeightSet` (`orders/projection.ts:40,103`, `orders/audiences.ts:28`, `orders/open-order-bill.ts:20,40,42`, `tables/projection.ts:49,422`, `ws/point-catch-up.ts:42`, `ws/kds-catch-up.ts:80`, client refetch lists); (g) `servedDrafts` export in `orders/exports.ts`; (h) contact audience lookup + catch-up (§3.11); (i) `eta-preview` draft without contact, refused before logging; (j) annex A; (k) estimated-served tick skips delivery; (l) queued delivery submit refused on replay → Not sent; (m) `LineDetailSchema.order_type` on the wire (`ws.ts:119`) accepts delivery (D3-m39). |
+| **K-1** | 03b, 05a | `allPointsReady(tx, order_ids)` (1 statement); point routing for delivery; `ROUTING_WARN_ORDER_TYPES` + delivery; identifier `DELIVERY D12`. **Ready alert (D4-M2):** reuse `ready_to_serve` — `ReadyToServeValues.counter_screen` widened to `z.enum(['takeaway','parking','delivery'])` (kind-owned values; an added enum member keeps every stored value valid, so no event version), `SCREEN_KEYS` + `'delivery'` (row S-1), `CounterScreen` + `'delivery'` and `counterScreenOfOrder` returns it for delivery (`kds/order-screens.ts:9, 40`), `bag-ready.ts:143` `counterScreen` accepts delivery, `readyExcludesStaff` lets `dispatch-delivery` holders through (not only `take-order`). **Bag-ready (D5-M3):** `FACTS_SQL` (`bag-ready.ts:34-44`) joins a bag's orders by token for `delivery` as for `takeaway` (same type only), so a root and its additions are one bag and raise **one** alert when all are ready; `counterInput` (`:368-377`) uses ID-1's `{ kind: 'delivery', token, date }` and `table_code` `D12` instead of the takeaway / parking branch; the line facts gain `category_id`, and lines of the `delivery_charge` category are left out of `stationLess` (`:250`) and of the card lines (`:358`), so the charge line never shows on the card or holds the bag behind the pickup gate. The kind's shared 2× walk-to escalation **is accepted** for delivery (the dispatcher walks to the Pass, which is what the escalation means). Closed by the served-at-dispatch drafts. |
+| **P-1** | 03c | `kitchen-delivery` golden: `DELIVERY D12`, area line, no rider line, **the customer's name is not printed** on the kitchen ticket (D3-m37); rider slip and settlement slip docs + goldens; `print/render/jobs.ts:232-236, 371` delivery identifier / who-line; unprinted rider-slip jobs purged at day close. |
+| **S-1** | 05a | `SCREEN_KEYS` + `'delivery'` (`packages/domain/src/screens.ts:4`), offered on `cashier_kiosk` and `tablet` (`screensOffered`); desk rail Riders when enabled; (L) `device_type 'rider'` in the hub `devices` CHECK (table rebuild). |
+| **C-1** | 13 | Rider slip and `my-trips` show full address and phone for the rider's own deliveries; **13 v0.6 L-5** erases the `address_text` / `landmark` rows of that customer's delivery roots in `delivery_texts` on `ArchiveCustomer` (12 export `eraseCustomerDeliveryTexts(tx, customer_id)`; D4-m16); `customerOfPhone` returns `{ customer_id, name }` (D4-m11). |
+| **V-1** | 04 | Disposition `none` only for a charge line; return-voids export (refund 0, 04's dispositions) for 05's return apply; `VoidItems`, `RemoveComp` refuse with `DELIVERY_BILL_FROZEN` during the freeze; identifier arm (`voids/identifier.ts:32-37`). |
+| **AU-1** | 04 | Actions + maps: `delivery_came_back`, `delivery_address_changed`, `delivery_marked_by_desk` (L fallback), `rider_settled`, `rider_short_booked`, `rider_short_repaid`, `rider_short_written_off`, `delivery_charge_set`; request pairs for both kinds. |
+| **H-1** | 00 HPA | `HANDLER_CHECKED_COMMANDS` gains `MarkDeliveryDelivered`, `MarkDeliveryCameBack`, `RecordDoorPayment` (L) (`registry.ts:36`; D3-m3); the URL redaction (13 H-1) also covers `draft`. |
+| **BL-0** | 05 (pre-gate: reads and a type arm, no money; D3-M8) | `BillOrderType` + `'delivery'` and the `ensure-bill.ts:27, 225` arm; exports `keyCashDue(tx, bill_keys)` (Σ open `splits[].cash_due_minor`, 1 statement), `deliveryChargeLocked(tx, bill_key)` (billed or live payment, 1), `closeBlockers(tx, bill_keys)` (every `CloseSplit` refusal as a code incl. `held_elsewhere`, 1; parity-tested), **`branchCanCredit(tx)`** (the branch fiscal adapter can issue credit notes, from the outbox doc's `canCredit`, 1; D4-m8). |
+| **BL-1** | 05 | `ComputeLine.discountable` everywhere (CH-3); the freeze in discount, comp, comp removal, return, reopen, payment removal, desk payment and charge paths. |
+| **BL-2** | 05 | `PaymentAdded` additive `collected_by_staff_id?`. |
+| **BL-3** | 05 | `RETURN_REASONS` + `delivery_came_back`, `delivery_cancelled`; request-level `disposition` from 04's set (default `wastage`); the return apply appends 04 return-voids for unserved units of a delivery. |
+| **BL-4** | 05 | `SettleRider`, `RepayRiderShort` (cash in; `moneyShiftOf` with a drawer); `CloseSplit` option `print_receipt: false`; zero-due close without a payment line; `SHIFTS_EVENT_TYPES` + `TripDispatched` (−float), `RiderSettled` (+`drawer_delta_minor`), `RiderShortRepaid` (+amount); Z sections (below); the shift audience for rider money (§3.11). |
+| **BL-5** | 05 | `fiscalize_by_order_type.delivery` default true for new docs; a branch whose adapter cannot credit → delivery is COD-at-door only (CH-5, §3.3). |
+| **BL-6** | 05 | Billing order-type inventory, annex A. |
+| **G-1** | — | (removed in v0.7: 05's `requests_open` covers open delivery returns; D5-M1) |
+| **ID-1** | domain / events | `Identifier` + `{ kind: 'delivery', token, date }` (`kds.ts:5-8,16`, `ws.ts:108-112`) + renderers. |
+
+**Z report (BL-4):** **Riders** — per shift and day: floats out (by `float_shift_id`), floats returned (by `shift_id`, "from {date}" when earlier), COD collected (Σ cash due settled), short as loss, short booked as owed, **owed repaid** (by `shift_id`, from `rider_receivable_moves`), **owed written off** (by `business_date`), extra; trips, delivered, came back, average order → delivered minutes. **Delivery open** — paid OUT, keys with an open delivery return, **refunds owed**, **cancelled deliveries with money held** (net paid ≠ 0), open floats with age, open `rider_short`, **open rider receivables** with age (D3-m13).
+
+---
+
+## §5. Data model and migrations
+
+Hub migrations (numbers at merge; the first free number is **`0042`** on `48e6769`, which 13 takes; D3-m15): **(1)** 02b `orders` rebuild (Q-1 a); **(2)** 12's tables below; **(L)** the `devices` rebuild (S-1). No FKs. Projection **`delivery`** registered after `orders`, `billing` and `customers`, with its own event list.
+
+```sql
+-- projections (rebuildable from events only)
+CREATE TABLE delivery_orders (                 -- every order of a delivery key (from OrderPlaced; D3-M1)
+  order_id   TEXT PRIMARY KEY,
+  bill_key   TEXT NOT NULL,
+  is_root    INTEGER NOT NULL CHECK (is_root IN (0,1)),
+  cancelled  INTEGER NOT NULL DEFAULT 0 CHECK (cancelled IN (0,1)),
+  billed     INTEGER NOT NULL DEFAULT 0 CHECK (billed IN (0,1))
+);
+CREATE INDEX delivery_orders_key ON delivery_orders (bill_key);
+
+CREATE TABLE delivery_keys (
+  bill_key          TEXT PRIMARY KEY,
+  root_order_id     TEXT NOT NULL UNIQUE,
+  customer_id       TEXT NOT NULL,
+  address_id        TEXT,
+  area_id           TEXT NOT NULL,
+  area_name         TEXT NOT NULL,
+  pay_plan          TEXT NOT NULL CHECK (pay_plan IN ('cod','prepaid')),
+  charge_line_id    TEXT NOT NULL,
+  promised_at       INTEGER NOT NULL,
+  state             TEXT NOT NULL CHECK (state IN ('waiting','out','delivered','came_back','settled','cancelled')),
+  settled_via       TEXT CHECK (settled_via IN ('rider','prepaid','desk')),
+  trip_id           TEXT,
+  rider_staff_id    TEXT,
+  dispatched_at     INTEGER,
+  delivered_at      INTEGER,                    -- board "out since", Z average minutes
+  came_back_reason  TEXT CHECK (came_back_reason IN ('customer_not_found','refused','wrong_address','customer_cancelled','other')),
+  came_back_id      TEXT,
+  settlement_id     TEXT,
+  business_date     TEXT NOT NULL
+);
+CREATE INDEX delivery_keys_open  ON delivery_keys (state, promised_at) WHERE state NOT IN ('settled','cancelled');
+CREATE INDEX delivery_keys_rider ON delivery_keys (rider_staff_id, state) WHERE rider_staff_id IS NOT NULL;
+
+CREATE TABLE delivery_invoices (               -- sale invoices of a key and their return credits (paid-cancel rule)
+  invoice_id      TEXT PRIMARY KEY,
+  bill_key        TEXT NOT NULL,
+  total_minor     INTEGER NOT NULL,
+  returned_minor  INTEGER NOT NULL DEFAULT 0,
+  dead            INTEGER NOT NULL DEFAULT 0 CHECK (dead IN (0,1))   -- credited by a reopen
+);
+CREATE INDEX delivery_invoices_key ON delivery_invoices (bill_key);
+
+CREATE TABLE delivery_trips (
+  trip_id             TEXT PRIMARY KEY,
+  rider_staff_id      TEXT NOT NULL,
+  dispatched_at       INTEGER NOT NULL,
+  float_minor         INTEGER NOT NULL DEFAULT 0 CHECK (float_minor >= 0),
+  float_shift_id      TEXT,
+  float_settlement_id TEXT
+);
+CREATE INDEX delivery_trips_float_open ON delivery_trips (rider_staff_id) WHERE float_minor > 0 AND float_settlement_id IS NULL;
+CREATE INDEX delivery_trips_float_shift ON delivery_trips (float_shift_id) WHERE float_minor > 0;   -- Z (D3-m18)
+
+CREATE TABLE rider_settlements (
+  settlement_id      TEXT PRIMARY KEY,
+  rider_staff_id     TEXT NOT NULL,
+  shift_id           TEXT NOT NULL,
+  at                 INTEGER NOT NULL,
+  business_date      TEXT NOT NULL,
+  should_minor       INTEGER NOT NULL,
+  given_minor        INTEGER NOT NULL,
+  float_minor        INTEGER NOT NULL,
+  drawer_delta_minor INTEGER NOT NULL,
+  short_minor        INTEGER NOT NULL DEFAULT 0 CHECK (short_minor >= 0),
+  extra_minor        INTEGER NOT NULL DEFAULT 0 CHECK (extra_minor >= 0),
+  short_reason_code  TEXT CHECK (short_reason_code IN ('counted_wrong','change_given','lost','other')),
+  approval_alert_id  TEXT UNIQUE,
+  booked_as_owed     INTEGER NOT NULL DEFAULT 0 CHECK (booked_as_owed IN (0,1))
+);
+CREATE INDEX rider_settlements_shift ON rider_settlements (shift_id);                        -- Z
+CREATE INDEX rider_settlements_day   ON rider_settlements (rider_staff_id, business_date);   -- S-6 day's Σ short
+
+CREATE TABLE rider_receivables (               -- 12's short ledger (S-8)
+  receivable_id   TEXT PRIMARY KEY,
+  rider_staff_id  TEXT NOT NULL,
+  settlement_id   TEXT NOT NULL,
+  amount_minor    INTEGER NOT NULL CHECK (amount_minor > 0),
+  repaid_minor    INTEGER NOT NULL DEFAULT 0,
+  written_off_minor INTEGER NOT NULL DEFAULT 0,
+  business_date   TEXT NOT NULL,
+  CHECK (repaid_minor + written_off_minor <= amount_minor)
+);
+CREATE INDEX rider_receivables_open ON rider_receivables (rider_staff_id) WHERE repaid_minor + written_off_minor < amount_minor;
+
+CREATE TABLE rider_receivable_moves (          -- per-day / per-shift Z lines (D4-m6)
+  move_id        TEXT PRIMARY KEY,              -- repayment_id or write_off_id
+  receivable_id  TEXT NOT NULL,
+  kind           TEXT NOT NULL CHECK (kind IN ('repaid','written_off')),
+  amount_minor   INTEGER NOT NULL CHECK (amount_minor > 0),
+  mode_id        TEXT,                          -- repaid only (cash mode)
+  shift_id       TEXT,                          -- repaid only
+  business_date  TEXT NOT NULL
+);
+CREATE INDEX rider_receivable_moves_shift ON rider_receivable_moves (shift_id) WHERE shift_id IS NOT NULL;
+CREATE INDEX rider_receivable_moves_day   ON rider_receivable_moves (business_date);
+
+CREATE TABLE delivery_permits (
+  alert_id      TEXT PRIMARY KEY,
+  kind          TEXT NOT NULL CHECK (kind IN ('blacklisted_cod','rider_short')),
+  subject_id    TEXT NOT NULL,
+  requester_id  TEXT NOT NULL,
+  business_date TEXT NOT NULL,
+  values_json   TEXT NOT NULL,
+  used_by       TEXT
+);
+
+-- hub state (never reset, synced or logged; erased with the order's retention or a 13 archive of the customer — D3-m20)
+CREATE TABLE delivery_texts (
+  subject_id TEXT NOT NULL,                    -- root order_id | came_back_id | settlement attempt id | note_id | repayment / write-off id
+  field      TEXT NOT NULL CHECK (field IN ('address_text','landmark','note','came_back_note','short_reason','charge_reason','write_off_note')),
+  text       TEXT NOT NULL,
+  PRIMARY KEY (subject_id, field)
+);
+```
+
+v0.4's unused columns (`has_landmark`, `has_note`, `came_back_at`, `dispatched_by`, `order_count`, `settled_by`) and `delivery_lines` are dropped; `delivered_at` stays for the board and Z (D3-m17). **Retention:** `delivery_texts` rows of a key are erased with the order's retention (05's document retention; no shorter rule now), and a 13 `ArchiveCustomer` also erases the `address_text` / `landmark` rows of that customer's delivery roots. A restored or replacement hub keeps `delivery_texts` through the nightly USB backup like every hub-state table.
+
+---
+
+## §6. Commands, events, queries
+
+### 6.1 Commands
+
+Common: staff session, `sessionKind: 'device'`, `countsAsActivity: true`; F §6.3 rule 4; retransmit → identical (D32), also with different free text. Client ids reused under a new `command_id`: same subject → `{ changed: false }`, another → `…_ALREADY_EXISTS`.
+
+**#1 `SubmitOrder` (delivery)** — 02b's takeaway payload with `order_type: 'delivery'` and (D3-B2: **no `buyer_id`**):
+
+```ts
+delivery: z.object({
+  phone: Phone,
+  customer_name: z.string().trim().min(1).max(40).optional(),
+  pay_plan: z.enum(['cod', 'prepaid']),
+  area_id: z.string(),
+  address_id: z.string().optional(),
+  address_text: z.string().trim().min(1).max(200).optional(),
+  landmark: z.string().trim().max(100).optional(),
+  label: z.enum(['home', 'office', 'other']).optional(),
+  save_address: z.boolean().optional(),
+  note: z.string().trim().max(200).optional(),
+  deliver_at_ms: z.number().int().optional(),
+  cod_override_alert_id: z.string().optional(),
+}).strict().superRefine(xor('address_id', 'address_text'))
+```
+
+Result: 02b's + `{ delivery: { token_label, charge_minor, promised_at, address_saved } }`. Handler statements: takeaway's + 1 customer + 0–1 blacklist + 0–1 permit + 0–1 saved address + 0–3 `addressDrafts` (incl. its visibility read) + ≤ 3 `delivery_texts` + ≤ 2 `customer_texts` (pinned: new customer with typed address + save; known customer with saved address; D3-m32).
+
+**#2 `DispatchTrip`** (`dispatch-delivery`): `{ trip_id: ulid, rider_staff_id, order_ids: string[1..max], float_minor?: int ≥ 0 }`. Errors: `RIDER_INVALID` 422, `DELIVERY_NOT_DISPATCHABLE`, `FLOAT_NEEDS_DRAWER_SHIFT`, `TRIP_ALREADY_EXISTS`, 400 (count / max). Events `TripDispatched { trip_id, rider_staff_id, order_ids, float_minor, float_shift_id }` + 02b served drafts + 13 `CustomerAddressUsed`. Result `{ trip_id, printed: number }`. Statements 10 + 2n (R-8).
+
+**#3 `MarkDeliveryDelivered`** (`checked-in-handler`: `dispatch-delivery`, or (L) the trip's rider on his listed rider device): `{ order_id, trip_id }`. Event `DeliveryDelivered { order_id, trip_id, delivered_at }` (+ audit `delivery_marked_by_desk` when the desk marks after the app ships). Result `{ changed, state }`. Statements 2. Queueable (L).
+
+**#4 `MarkDeliveryCameBack`** (as #3): `{ order_id, trip_id, came_back_id: ulid, reason, note?: ≤ 200, blacklist?: boolean }`, `hashOmit: ['note']`. Event `DeliveryCameBack { order_id, trip_id, came_back_id, reason, has_note, came_back_at }` (+ 13 `blacklistDrafts` with a hub-minted `entry_id`). Texts: `delivery_texts (came_back_id, came_back_note)` + 13's. Statements 2 (+2 blacklist) + ≤ 2 texts. Audit.
+
+**#5 `SetDeliveryAddress`** (`take-order`): `{ order_id, area_id, address_id?: string, address_text?: 1–200, landmark?: ≤ 100 \| null }` xor as #1, `hashOmit: ['address_text', 'landmark']`. Errors `DELIVERY_NOT_EDITABLE`, `DELIVERY_AREA_INVALID`, `CUSTOMER_ADDRESS_NOT_FOUND`. Event `DeliveryAddressSet { order_id, area_id, area_name, address_id, promised_at }` (+ `LinePriceSet { reason: 'delivery_area' }`). Texts replaced / deleted. Result `{ changed, charge_minor }`. Statements 4 + ≤ 2 texts. Audit `delivery_address_changed`.
+
+**#6 `SetDeliveryCharge`** (`remove-service-charge`, `allowed` only — a `requires_approval` grant → 403): `{ order_id, note_id: ulid, amount_minor: int ≥ 0, reason: string(1–100) }`, `hashOmit: ['reason']`. Errors `ORDER_NOT_DELIVERY` 422, `DELIVERY_BILL_FROZEN`, `DELIVERY_CHARGE_LOCKED`. Event 02b `LinePriceSet { order_item_id, price_minor, reason: 'manager', note_id }`; text `(note_id, charge_reason)`. Result `{ changed }`. Statements 3 + 1. Audit.
+
+**#7 `RequestBlacklistedCod`** (`take-order`): `{ customer_id }`. Not blacklisted → `{ needed: false }`; an open request for this pair → `409 DELIVERY_PERMIT_PENDING`. 01d `AlertRaised` (`blacklisted_cod`). Result `{ pending: { alert_id, sent_to } }`. Statements 3 + 01d raise.
+
+**#8 `SettleRider`** (`settle-rider-cash`; BL-4): `{ settlement_id: ulid, attempt_id: ulid, rider_staff_id, order_ids: string[0..30], trip_ids: string[0..30], given_minor: int ≥ 0, mode_id, short_reason_code?, short_reason_note?: ≤ 200, short_approval_alert_id?, buyers?: [{ order_id, name: 1–60, tax_id: { type, value } }] (≤ 30) }`, `hashOmit: ['short_reason_note', 'buyers']` (buyers passed into the inner `CloseSplit.buyer`, never stored by 12; D4-M1) (note in `delivery_texts (attempt_id, short_reason)`, readable by the approver; D3-m35). Errors per §3.8 (incl. `SHIFT_NOT_OPEN`, `FLOAT_NEEDS_DRAWER_SHIFT`, `SETTLEMENT_ALREADY_EXISTS`). Events: OUT keys `DeliveryDelivered`; per unpaid key 05 payment + close; `RiderSettled { settlement_id, rider_staff_id, shift_id, order_ids, trip_ids, should_minor, given_minor, float_minor, drawer_delta_minor, short_minor, extra_minor, short_reason_code, has_note, approval_alert_id, business_date }` (+ `RiderShortBooked`). Result `{ settlement_id, short_minor, extra_minor, receivable_id? }` or `{ pending }`. Statements ≤ 12 + 25n.
+
+**#9 `RepayRiderShort`** (`settle-rider-cash`; BL-4): `{ repayment_id: ulid, receivable_id, amount_minor: int > 0, mode_id (cash) }` — `mode_id` carried on the event for 05's cash-by-mode lines. Caller ≠ rider (403 `own_request`); caller's drawer shift; amount ≤ open → else `409 RIDER_RECEIVABLE_EXCEEDED { open_minor }`; closed → `409 RIDER_RECEIVABLE_CLOSED`. Event `RiderShortRepaid { receivable_id, repayment_id, rider_staff_id, amount_minor, mode_id, shift_id, business_date }` (= S-8). Statements 3. Audit.
+
+**#10 `WriteOffRiderShort`** (`close-shift-for-others`, allowed; caller ≠ rider): `{ write_off_id: ulid, receivable_id, amount_minor: int > 0, reason_code: 'unrecoverable' \| 'left_job' \| 'other', note?: ≤ 200 }` (`other` needs the note), `hashOmit: ['note']`. Same amount errors. Event `RiderShortWrittenOff { receivable_id, write_off_id, rider_staff_id, amount_minor, reason_code, has_note, business_date }` (= S-8). Statements 2 + 1 text. Audit.
+
+**Permit events:** `BlacklistedCodApproved { alert_id, customer_id, requester_id, business_date }`; `BlacklistedCodUsed { alert_id, order_id }`; `RiderShortApproved` (S-7).
+
+### 6.2 Approvals
+
+| Kind | Raised by | Answerers | Approve | Reject / expiry |
+|---|---|---|---|---|
+| `blacklisted_cod` | #7 | `blacklist-customer` holders on listed devices | `BlacklistedCodApproved` | prepaid only; usable on its business day; an open one blocks the day close |
+| `rider_short` | #8 over the day threshold | `close-shift-for-others`; never the rider or the requester | with `decision_values.book_as_owed` → `RiderShortApproved` | nothing settled; withdraw allowed |
+
+Permit misuse → `409 DELIVERY_PERMIT_INVALID { alert_id, reason: 'used' | 'other_requester' | 'expired' | 'not_approved' }`.
+
+### 6.3 Queries
+
+| # | Query | Permission | Statements | Response `data` |
+|---|---|---|---|---|
+| Q1 | `delivery-board` | `take-order` or `dispatch-delivery` | **4**: open keys (≤ 300, `meta.truncated` when more) ⨝ tokens; readiness batch; `keyCashDue` batch; open trips | `{ deliveries: [{ order_id, bill_key, token_label, state, area_name, pay_plan, paid, cash_due_minor, promised_at, late, ready: { points_ready, points }, rider?, trip_id?, came_back_reason? }], riders: [{ staff_id, name, out_deliveries, out_since }] }` — no address, phone, float or short |
+| Q2 | `rider-cash` | `settle-rider-cash` | **4**: the rider's OUT / DELIVERED keys (≤ 60) + `area_name`; `keyCashDue` + `closeBlockers` batch; open floats; open receivables + day's Σ short | `{ riders: [{ staff_id, name, out_since, out_now, deliveries: [{ order_id, bill_id (null before a bill exists), token_label, state, area_name, paid, cash_due_minor, delivered_at, blocker? }], came_back: [{ order_id, token_label, area_name, reason }], floats: [{ trip_id, float_minor, dispatched_at }], should_bring_minor, short_today_minor, receivables: [{ receivable_id, open_minor, business_date }] }] }` |
+| Q3 | `my-trips` (L) | the trip's rider | **2** | §6.4 |
+
+### 6.4 Rider app (L)
+
+`apps/rider` (Capacitor, own package id, `app_releases`); pairing `device_type 'rider'` listed to one rider; the rider's PIN; #3 / #4 queueable and `checked-in-handler` (H-1); `X-Queued-At` ≥ `dispatched_at`; `my-trips` stored on the phone and wiped when the trip ends or on sign-out; conflicts → "The desk marked this order {state}". The dispatcher keeps the fallback (D-1).
+
+### 6.5 Door payments (L; D3-M21)
+
+`RecordDoorPayment { door_payment_id, order_id, trip_id, kind: 'card' \| 'qr', mode_id, reference }` (rider or dispatcher; queueable; `checked-in-handler`; `hashOmit: ['reference']`). Event `DoorPaymentRecorded { door_payment_id, order_id, trip_id, kind, mode_id }` (stream `delivery`), reference in 05 `payment_references` at settle. A door payment is **not a 05 payment until the settle**: on RiderSettle the cashier ticks each door payment as checked (card slip / QR receipt seen); only ticked ones count 0 in should-bring and become 05 payments (with the reference) inside #8; unticked ones count as cash due (D4-m14). A door payment whose key is **not OUT on that trip** when it reaches the hub (came back / cancelled meanwhile) is **recorded as owed back** (`DoorPaymentOwedBack { door_payment_id, order_id, amount_minor, mode_id }`), shown on Q2 and the day-close checklist; the desk refunds it with 05's existing card / wallet refund path outside any bill (or on the cancelled key's bill when it still has one) and records it — never refused. Wiring: a §6.1 row (#11) and BL-4 at L build time. Errors: `PAYMENT_MODE_INVALID`. Tests L1–L5.
+
+---
+
+## §7. Cross-cutting
+
+| Item | Rule | Prevents |
+|---|---|---|
+| Hub-only texts | `delivery_texts`, 13 `customer_texts`; events carry ids | addresses / notes in the replicated log |
+| Audiences | §3.11 | contact and rider money on every socket |
+| `hashOmit` | §6.1 | free text and IDs in hashes |
+| Build gate | `deps.deliveryBillingReady`; BL-0 pre-gate | money without the charge in interim builds |
+| Freeze | CH-5 | COLLECT going stale; reopen double-collect |
+| Bounds | R-8, S-11, Q1 ≤ 300, Q2 ≤ 60 | N+1, unbounded settle |
+| Printing | printer resolved first; job in the transaction | a dead printer blocking work |
+| Not built (YAGNI) | maps, tracking, auto-assign, SMS | — |
+
+---
+
+## §8. Client contract
+
+**Design round first (owner 12-Q19; D3-M20):** the 05-desk designer draws the **Delivery New-order**, **Delivery Board** and the revised **RiderSettle** frames under `docs/design/handoff/12-delivery/`, from §6.3's data; the owner signs off before §11 task 11. RiderSettle changes: drop the house number; float rows; short-reason chips; "will be marked delivered"; blocker per row; needs-a-manager / pending / withdraw; the manager's owed-or-loss result; extra; done; header counts only OUT / DELIVERED (not came-back); the receivables strip with Repay / Write off; drop the "LATER / not in the pilot" notes (CHANGES R2-13, GAPS G-14).
+
+| Screen | Build | Behaviour |
+|---|---|---|
+| Delivery — New order | P | Phone → 13 chip; saved-address picker (masked below `branch`) or New + "Save for next time" ("Address not saved — 5 already, ask a manager" when skipped); area; landmark; note; **COD pre-selected**; deliver at; charge preview; min-order warning. Send → D12. Prepaid → desk pay panel (not offered at a non-crediting branch). Not sent card on replay refusal. |
+| Delivery — Board | P | Columns Cooking · Ready · Out · Delivered (to collect) · Came back; late red; riders strip; Send with rider; Delivered / Came back; Change address, Send again, Cancel (one tap raises the per-order requests or returns); refetch on `delivery_board_changed`. |
+| Desk rail Riders | P (after gate) | the redesigned RiderSettle; Repay / Write off on receivables. |
+| Day close | P | 05's unbilled list + Carry over; 12's return-pending block; warnings with age. |
+| Rider app | L | §6.4, §6.5 |
+
+Client order-type switches (annex A, client rows) land with task 11. Strings `delivery.*`, `rider.*`, `errors.*` in every tenant language.
+
+---
+
+## §9. Error catalogue additions
+
+| Code | Status | Details |
+|---|---|---|
+| `DELIVERY_DISABLED` | 409 | `{}` |
+| `DELIVERY_AREA_INVALID` | 422 | `{ area_id }` |
+| `DELIVERY_PREPAID_ONLY` | 409 | `{ open_entries, last_at }` |
+| `DELIVERY_PREPAID_UNAVAILABLE` | 409 | `{}` |
+| `DELIVERY_CHARGE_TAX_CLASS_REQUIRED` | 422 | `{}` |
+| `DELIVERY_NOT_DISPATCHABLE` | 409 | `{ order_id, reason }` |
+| `RIDER_INVALID` | 422 | `{ rider_staff_id }` |
+| `DELIVERY_NOT_OUT` | 409 | `{ order_id, state }` |
+| `DELIVERY_STATE_CHANGED` | 409 | `{ order_id, state, trip_id }` |
+| `DELIVERY_NOT_EDITABLE` | 409 | `{ order_id, state }` |
+| `ORDER_NOT_DELIVERY` | 422 | `{ order_id }` |
+| `DELIVERY_CHARGE_LOCKED` | 409 | `{ order_id }` |
+| `DELIVERY_BILL_FROZEN` | 409 | `{ order_id, state }` |
+| `DELIVERY_PERMIT_PENDING` | 409 | `{ alert_id }` |
+| `DELIVERY_PERMIT_INVALID` | 409 | `{ alert_id, reason }` |
+| `DELIVERY_NOT_SETTLEABLE` | 409 | `{ order_id, state, blocker? }` |
+| `TRIP_FLOAT_NOT_OPEN` | 409 | `{ trip_id }` |
+| `FLOAT_NEEDS_DRAWER_SHIFT` | 409 | `{}` |
+| `DELIVERY_SETTLE_PENDING` | 409 | `{ alert_id }` |
+| `RIDER_SHORT_APPROVAL_STALE` | 409 | `{ should_minor, short_minor }` |
+| `RIDER_RECEIVABLE_EXCEEDED` | 409 | `{ open_minor }` |
+| `RIDER_RECEIVABLE_CLOSED` | 409 | `{ receivable_id }` |
+| `TRIP_ALREADY_EXISTS` | 409 | `{ trip_id }` |
+| `SETTLEMENT_ALREADY_EXISTS` | 409 | `{ settlement_id }` |
+
+Reused: `SHIFT_NOT_OPEN`, `PICKUP_TIME_INVALID`, `CUSTOMER_ADDRESS_NOT_FOUND`, `VALIDATION_FAILED`, `PERMISSION_DENIED`, `DAY_CLOSE_BLOCKED`, `PAYMENT_MODE_INVALID`.
+
+---
+
+## §10. Tests
+
+`apps/hub/test/delivery/*.int.test.ts`; the gate overridden through deps. Test 40 = retransmit over #1–#10 (incl. different free text).
+
+| # | Test |
+|---|---|
+| 1 | Gate off → `DELIVERY_DISABLED` even with the setting on; setting off → `DELIVERY_DISABLED`; both on → placed (rebuilt CHECK), D1, D2; takeaway tokens continue their own sequence |
+| 2 | CR-5; the charge line at price 0 too; null station; not on ticket / Pass / engine; its category hidden from item reports (that part = test 2b, task 9); enable without a tax class → `DELIVERY_CHARGE_TAX_CLASS_REQUIRED` |
+| 3 | Addition WAITING unpaid: same key / token, no charge line; dispatch requires its readiness and serves it; COLLECT includes it; a CR-4 re-run ignores it; addition when paid / OUT → `NOT_EDITABLE` |
+| 4 | Saved address copied to `delivery_texts`; a later 13 edit leaves it; a masked picker copies the full text; a typed address with "Save" writes 13's `customer_texts` and the **next order's picker returns the text** (D3-M14) |
+| 4b | Masked caller, customer with 5 addresses, "Save" ticked → order placed, `address_saved: false`, nothing evicted (13-Q7) |
+| 5 | Area invalid → 422; address both / neither → 400; another customer's `address_id` → 404 |
+| 6 | Blacklisted + COD → `PREPAID_ONLY`; prepaid → placed; prepaid at a non-crediting branch → `PREPAID_UNAVAILABLE` |
+| 7 | Promise + travel; door → pickup; too early → `PICKUP_TIME_INVALID` |
+| 8 | Two-point order with one point Ready → `not_ready`; no-point lines don't block |
+| 9 | Prepaid unpaid → `not_paid` |
+| 9b | COD paid at the desk while WAITING → travels PAID; Delivered → SETTLED `via 'prepaid'` |
+| 10 | Double dispatch → `already_out`; open void request → `cancel_pending`; root cancelled with a live addition → `partly_cancelled`; blacklisted since came-back + COD unpaid → `cod_blacklisted` |
+| 11 | Float without a drawer shift → `FLOAT_NEEDS_DRAWER_SHIFT` |
+| 12 | Owner, Manager, Cashier (hold `dispatch-delivery`) never in the picker → `RIDER_INVALID` if sent; a Rider-role holder is pickable; Owner still holds every permission (`[05 #90]` green); Manager's seed has no `deliver-orders`; Rider TTL 4 h passes the CHECK |
+| 13 | Dispatch serves every live line incl. the charge line (`servedDrafts`); Pass cleared. Ready alert: root ready + addition still cooking → no alert; both ready → **one** alert for the key, card `D12`, no charge line on the card, not held by the pickup gate; `counter_screen: 'delivery'` reaches Delivery-screen devices and `dispatch-delivery` holders, escalates as for takeaway, closes at dispatch; the kind registers at boot with the widened enum |
+| 14 | D-3 outcomes for #3 / #4 incl. SETTLED / CANCELLED → `STATE_CHANGED` |
+| 15 | (L, task 12) late tap with an old `trip_id` → `STATE_CHANGED`; queued time clamped |
+| 16 | Came-back blacklist rules; the note in both `delivery_texts` and `customer_texts`; `entry_id` hub-minted |
+| 17 | Wrong address → change (texts replaced; cleared landmark deleted; audited) → re-send prints the new address |
+| 18 | Unpaid cancel with an addition: one tap raises one request per order; all approved → both `OrderCancelled`, charge line voided `none`, due 0, CANCELLED |
+| 18b | Part-paid unpaid cancel: voids first → balance < 0 → `out` per mode; a part-closed prepaid key: `ReopenBill` first, then voids (task 8). Between the voids and the `out`: day-close warning (task 9) and Z row "money held" (task 10), both cleared once net paid = 0 |
+| 19 | Paid cancel, split bill: s1 cash, s2 JazzCash → two returns; s1 refunds in cash (owed until the cashier records it, 12-Q27), s2 in JazzCash; CANCELLED only after both are fully credited; a one-line return never cancels; one approved + one rejected → `partly_returned` blocks re-send |
+| 19b | Paid WAITING cancel: returns + return-voids of unserved units; Pass / KDS drop them; no `OrderCancelled` emitted |
+| 19c | Reopen of a paid WAITING key (`InvoiceCredited` without `return_id`) → state unchanged, that invoice dead |
+| 20 | #5 in OUT → `NOT_EDITABLE`; WAITING unpaid → re-priced; live payment → kept |
+| 21 | #6: OUT → `BILL_FROZEN`; billed / live payment / comped charge → `CHARGE_LOCKED`; `requires_approval` → 403; discount leaves the charge line undiscounted |
+| 22 | Rider slip fields + golden; no bill printer → `printed: 0`, dispatch commits; reprint needs `dispatch-delivery`; unprinted slip jobs purged at day close |
+| 23 | Reset + replay → identical projections; `delivery_texts` untouched |
+| 24 | `blacklisted_cod`: approve → COD + `Used`; each `PERMIT_INVALID` reason; `PERMIT_PENDING`; details carry no phone |
+| 25 | Settle exact: 3 keys + 1 float; Δ = given; float −/+ on their shifts; settlement slip |
+| 26 | Settle short 60 with reason → loss, Δ = given, variance 0 |
+| 27 | Extra 50 → Δ = given |
+| 28 | Rider's day: short 60 then 60 (threshold 100) → second pending (day Σ 120); rider keeps the cash; manager approves as owed → re-send settles, `RiderShortBooked`, **no drawer movement**; next day `RepayRiderShort` 20 on another shift (+20 there, `mode_id` on the event); write-off 40; `rider_receivable_moves` rows; Z day 1 and day 2 lines |
+| 29 | Permit stale / reused; withdraw + re-count; `DELIVERY_SETTLE_PENDING` for an overlapping attempt |
+| 30 | Settle with an OUT unpaid key and a paid OUT key |
+| 31 | Desk `AddPayment` on a DELIVERED unpaid key → `BILL_FROZEN`; a rider-settled key reopened → stays SETTLED; float back → `TRIP_FLOAT_NOT_OPEN` |
+| 32 | Statements pinned: #2 = 12 / 16 / 30 for n = 1 / 3 / 10 (10 + 2n); #8 n = 1, 3; 31 keys → 400 |
+| 33 | Day close: unbilled → 05 refusal; `CarryOverOrders` passes, date kept; paid CAME_BACK pending return → `requests_open` (05's guard); after approval → warning, Z "Refunds owed"; paid OUT, open float, open receivable → warnings |
+| 34 | Board: 4 statements at 150; `truncated` past 300; no address / phone / money; Delivered column; `late`; `delivery_board_changed` triggers refetch |
+| 35 | `rider-cash`: should = Σ cash due + Σ float; blockers; receivables; `short_today_minor` |
+| 36 | No delivery frame carries an address, phone or note; `OrderContactSet` of a delivery reaches only sockets of `orders.placed_by` (live and catch-up), not other cashier kiosks; `eta-preview` with a phone → 400, URL redacted; rider money only on shift-audience sockets |
+| 37 | Reused client ids |
+| 38 | WAITING unpaid cancel: nothing cooked → stage-1 incl. charge; cooked → voids incl. charge |
+| 39 | (task 11) queued delivery submit refused on replay → Not sent |
+| 40 | Retransmit #1–#10 incl. different free text |
+| 41 | Settle pre-check: a key with `BUYER_ID_REQUIRED` → `NOT_SETTLEABLE { blocker }`; with `buyers[]` on #8 → settles and `invoice_buyers` holds it, the event log and `processed_commands` do not; a bad `tax_id` → `buyer_invalid`, nothing written; a cashier's waiver from RiderSettle → request → approved → settles; another desk holds the bill → `held_elsewhere`; `closeBlockers` parity with every `CloseSplit` refusal |
+| 42 | Own settle / repay / write-off → `403 own_request` |
+| 43 | Freeze: discount, comp, comp removal, void, return, reopen, payment removal, desk payment, `CloseSplit`, `SetSplits` on an OUT key → `BILL_FROZEN`; `WaiveBuyerId` is **not** frozen; an approval during the freeze → 409 at apply, the request stays open until withdrawn; after CAME_BACK allowed |
+| 44 | Service charge 0 by default; tax by line classes; fiscal flag honoured at settle |
+| 45 | Z Riders and Delivery open rows (§4.3) incl. repaid, written off, refunds owed, floats from an earlier day |
+| 46 | `ORDER_NOT_DELIVERY`; #7 `{ needed: false }`; #2 over max → 400; #8 without a drawer shift; `SHIFT_NOT_OPEN` on #8 |
+| 47 | Thresholds stored in minor units scale by 10^exponent (3-decimal tenant) |
+| 48 | P-1 goldens (no customer name on the kitchen ticket); K-1 routing warning |
+| 49 | Cash due vs balance: wallet rate 5 % ≠ cash rate 16 %, a part JazzCash payment → should-bring = Σ `cash_due_minor` (60 800 vs balance 55 000); settle closes with variance 0; `mode_id` ≠ the read cash mode → `PAYMENT_MODE_INVALID` |
+| 50 | Zero-due (fully comped) unpaid key → settled without a payment line |
+| 51 | `AnswerRequest.decision_values` refused on other kinds, required for `rider_short` approve |
+| 52 | `settled_via`: settle → `via 'rider'` after the inner close; reopen of a rider-settled key → stays SETTLED, not on Q2; desk-settled key reopened → stays SETTLED, not frozen, not on Q2 |
+| 53 | COD key: `SetSplits` → `DELIVERY_BILL_FROZEN` in WAITING and OUT; prepaid key splits before dispatch |
+| 54 | Day close: an open `rider_short` → `DAY_CLOSE_BLOCKED { reason: 'requests_open' }` and it shows on the X "waiting" list; the cashier withdraws → the close passes; same for an open `blacklisted_cod`; an open delivery return blocks through 05's own guard |
+| 55 | `RiderSettled` over a key SETTLED `via 'desk'` in the same batch flips it to `via 'rider'`; replay gives the same result |
+| 56 | (L, task 12, with 13's L4) 13 `ArchiveCustomer` erases that customer's delivery address / landmark texts (`eraseCustomerDeliveryTexts`) |
+| E1 | e2e `12-delivery` (kiosk, en + ur) |
+| L1–L5 | (L) app taps queued / clamped; `checked-in-handler` lets the trip's rider and the dispatcher (fallback, audited); door payment counted only when ticked on RiderSettle; door payment after a cancel → `DoorPaymentOwedBack`; QR / card references |
+
+**Acceptance:** G1-1 (8–17); G1-2 (5); G1-3 (6, 9, 25, L3); G1-4 – G1-6 (L1, L2); G1-7 (8–12); G1-8 (25, 30, 35); G1-9 (26, 28, 29); G1-10 (16–19c, 38); G1-11 (6, 24); G1-12 (E1); G1-13 / G1-14 (2, 20, 21, 44); G1-15 (7, 20); G1-16 (33); G1-19 (11, 25); G1-20 (1); D0 (1); D1 (2–7); D2 (6, 9); D3 (8, 13, 48); D4 (10–13, 22); D5 (14–19c); D6 (25–31); D7 (44); D8 (33); D9 (38); D10 (45); runs 1–3 owner answers (§12.2 rows → 12, 28, 25, 33, 2, 20, 19, 30, 28, 33, 19, 47, 12/42, L1, 17, 43, 36, 44, 21, 28, 41, 33, 28, 28, L2, §8, 1, §3.10, §8, 12) (D3-m31).
+
+---
+
+## §11. Build order (13's tasks 1–9 first; tasks 9–10 after the gate; D4-m1 re-sorted every test to the task that can pass it)
+
+1a. Codes §9 + `errors.*`. 1b. Rider role seed, `MANAGER_EXCLUDED` (the keys themselves land in 13's task 1d), TTL (test 12). 1c. F-1 stream; ID-1. 1d. D-1 kinds (`apps/hub/src/delivery/kinds.ts`) + `AnswerRequest.decision_values` (test 51); AU-1 + `apps/hub/src/delivery/audit-map.ts`; H-1.
+2a. 01a A-1 cloud DDL + `modules/delivery-settings` + snapshot (test 47). 2b. Owner pages (plain kit forms).
+3. `deliveryCharge` + unit tests.
+4. P event schemas + fixtures (L events in task 12); 02b `LinePriceSet`.
+5. 02b Q-1 (a), (b): `orders` rebuild (through `0041`) + tokens.
+6. Hub migration + `delivery` projection + `eraseCustomerDeliveryTexts` export (test 23).
+7a. 05 BL-0 (pre-gate reads + `BillOrderType` arm + `branchCanCredit`) (test 19c).
+7b. 02b Q-1 (c)–(m): delivery submit behind the gate (tests 1, 2 (not 2b), 4, 4b, 5, 6, 7, 36 minus the shift-audience part).
+8. Commands #2–#7, permits, texts, 03b / 05a K-1 + S-1, 03c P-1, 04 V-1 (tests 3, 8–14, 16–18, 18b (voids / `out` part), 20, 22, 24, 34, 37, 38, 46 (excl. #8), 48).
+9. **After the gate:** 05 BL-1, BL-2, BL-3, BL-5, BL-6, the `delivery_charge` category hidden from item-sales reports (BL-6 row); `MANAGER_REQUEST_KINDS` + 12's two kinds (tests 2b, 18b (warning), 19, 19b, 21, 43, 44 (excl. fiscal-at-settle), 53, 54 (`blacklisted_cod` and return parts)).
+10. **After the gate:** 05 BL-4: #8 – #10, shifts fold, Z, Q2, shift audience; **flip the gate default** (tests 25–33, 35, 36 (shift audience), 41, 42, 44 (fiscal-at-settle), 18b (Z row), 45, 46 (#8), 49, 50, 52, 54 (`rider_short` part), 55).
+11. Design round signed off, then client: 05a S-1 screen, Delivery tab, desk Riders (E1, 39).
+12. **L:** rider app, L events, `my-trips`, door payments (#11), S-1 `device_type`; 13's `ArchiveCustomer` wired to the erase export (15, 56, L1–L5).
+Test 40 (retransmit) grows with each task's commands; test 23's rebuild time is measured in `test:perf` with a target of **≤ 2 s for 30 days of a pilot branch (~200 deliveries/day)** (D4-n3, D5-n7).
+
+---
+
+## §12. Done, decisions, deferred, fix maps
+
+### 12.1 Definition of Done
+
+Every §10 test passes once with its number (gate + `lane-e2e`); handler counts pinned; fixtures and goldens; §4.3 rows applied with "⚠️ Changed by 12"; strings; the tax-authority answer and the lead's gate date recorded in `docs/OPEN-QUESTIONS.md`; the design round signed off; owner dry run: 10 phone orders, 3 trips, an addition, an unpaid cancel, a paid split-bill came-back refund by mode, a wrong-address re-send, a day's shorts crossing the threshold booked as owed, repaid in part next day and the rest written off, carry-over at day close.
+
+### 12.1a Endpoint checklist
+
+| Endpoint | Kind | Permission | Tests |
+|---|---|---|---|
+| `submit-order` (delivery) | command (02b) | `take-order` | 1–7, 4b, 24, 36, 39, 40, 41 |
+| `dispatch-trip` | command | `dispatch-delivery` | 8–13, 22, 32, 37, 46 |
+| `mark-delivery-delivered` | command | handler-checked | 14, 15, L2 |
+| `mark-delivery-came-back` | command | handler-checked | 14–17 |
+| `set-delivery-address` | command | `take-order` | 17, 20 |
+| `set-delivery-charge` | command | `remove-service-charge` (allowed) | 21, 46 |
+| `request-blacklisted-cod` | command | `take-order` | 24, 46 |
+| `settle-rider` | command (05) | `settle-rider-cash` | 25–32, 41, 42, 46, 49–51 |
+| `repay-rider-short` | command (05) | `settle-rider-cash` | 28, 42 |
+| `write-off-rider-short` | command | `close-shift-for-others` | 28, 42 |
+| `delivery-board` | query | `take-order` / `dispatch-delivery` | 34, 36 |
+| `rider-cash` | query | `settle-rider-cash` | 35 |
+| L: `my-trips`, `record-door-payment` | | rider / handler-checked | L1–L5 |
+
+### 12.2 Decisions (owner)
+
+| # | Decision |
+|---|---|
+| OQ-1 | charge amount = the root's live lines after comps, before discount / SC / tax, excl. the charge line |
+| OQ-2 | re-run only on an address change while unpaid and not OUT |
+| OQ-3 | every point of the key Ready |
+| OQ-4 | ≤ 10 per trip |
+| OQ-5 | short threshold 100 major (per rider per day, 12-Q16) |
+| OQ-6 | riders hold a PIN, unused in the pilot |
+| OQ-7 | float from the caller's drawer shift |
+| OQ-8 | COD paid at the desk before dispatch travels as paid |
+| OQ-9 | `rider_short` answerers `close-shift-for-others` |
+| OQ-10 | carried rows keep their date |
+| OQ-11 | invoice-at-settle refused by the authority → "Rider to collect" close at dispatch |
+| OQ-12 | `SetDeliveryCharge` managers only |
+| OQ-13 | one charge line per root, price ≥ 0 |
+| Run 1 Q1–Q8 | PIN; receivable no drawer movement; invoice at settle; `CarryOverOrders`; charge as a system line; re-run on area change while unpaid; paid came-back refunds the charge; settle may include OUT |
+| Run 2 12-Q1 – Q12 | manager decides owed / loss; day close (now 12-Q15); refund by mode; float 2 000; Rider-role picker, no self-settle; L slice; address change before re-send; freeze once OUT; contact to the placer; tax = fiscal flag + charge class; gate date; OQ-11 / 12 / 13 |
+| **12-Q13** | rider short = **12's own ledger**; repay on any shift in parts; manager writes off the rest; on the Z |
+| **12-Q14** | buyer ID at the desk at settle (or waived there), never at intake |
+| **12-Q15** | paid came-back blocks day close until the return is approved; then refund owed only warns; a non-crediting branch → delivery COD-at-door only |
+| **12-Q16** | short threshold per rider per business day |
+| **12-Q17** | the cash stays with the rider until approval |
+| **12-Q18** | dispatcher fallback stays after the rider app, audited |
+| **12-Q19** | the 05-desk designer draws the delivery screens; owner sign-off before task 11 |
+| **12-Q20** | the cash-desk lead declares 05 stable at a named version (+ date); was due 8 Dec 2026; hard cut-off 31 Jan 2027 (open) |
+| **12-Q28** | `rider_short` and `blacklisted_cod` are manager requests: on the manager's list, they block the day close until answered or withdrawn; 12's own return guard dropped |
+| **12-Q29** | the buyer-ID waiver is never locked (no money moves); a cashier's waiver still needs a manager |
+| **12-Q30** | 12 / 13 approved on condition that Foundation v1.18 does not change the §6 rules they use; if it does, a one-pass re-check |
+| **12-Q21** | ask the tax authority now, before the gate date |
+| **12-Q22** | COD pre-selected on New order |
+| **12-Q23** | Rider idle TTL 4 h |
+| **12-Q24** | buyer ID typed on RiderSettle per delivery, passed straight to the invoice, never stored by delivery; waive there too |
+| **12-Q25** | a COD delivery bill keeps one split until settled; a prepaid one may split at the desk before dispatch; a half-paid split that comes back is reopened first, then cancelled |
+| **12-Q26** | "Owner holds every permission" stays; the rider list shows only people who can deliver but cannot dispatch |
+| **12-Q27** | a cash refund stays owed until the customer comes to the counter or the next rider carries it; recorded only when the cash leaves the drawer |
+| 12-Q3 (open) | refund by the original mode, as 05 is built; the lead confirms with the 05-stable answer (`docs/OPEN-QUESTIONS.md`) |
+
+### 12.3 Deferred until needed
+
+Live tracking, maps, distance pricing (06); aggregators, partner fleets (`served_by` reserved), online ordering; time / day / tag rules; delivery menu prices; status page / SMS; per-rider performance reports (07).
+
+### 12.4 / 12.5 Fix maps — runs 1, 2
+
+In v0.4 §12.4, §12.5 (`docs/specs/12_Delivery_Spec_v0.4.md`). Run 1's HPA row H-1 of v0.3 is carried as this version's H-1 (D3-m2).
+
+### 12.6 Fix map — run 3 (`docs/reviews/12_v0.4_hostile_run3.md`)
+
+| Finding | Fixed in |
+|---|---|
+| D3-B1 receivable | S-8 12's ledger, #9, #10, `rider_receivables`, BL-4, Z, test 28 (12-Q13) |
+| D3-B2 buyer ID | §6.1 #1 (removed), S-5, test 41 (12-Q14) |
+| D3-M1 fold ties | §3.2 "what the fold reads", `delivery_orders`, `delivery_invoices` |
+| D3-M2 reopen | CH-5, §3.2 `settled_via`, tests 31, 43 |
+| D3-M3 cash due | §3.1, S-3, S-4, R-6, BL-0 `keyCashDue`, test 49 |
+| D3-M4 split / non-crediting | D-6, §3.2 invoice rule, CH-5, §3.3, test 19, 6 (12-Q15) |
+| D3-M5 additions cancel | D-5, R-2 `partly_cancelled`, test 18, 10 |
+| D3-M6 owed carrier | S-7, row D-1 (b), test 51 |
+| D3-M7 kind shape, Ready target | row D-1 (a), K-1 `screen_devices`, test 13 |
+| D3-M8 pre-gate | BL-0, §11 task 7a, header |
+| D3-M9 category | CH-1, A-1, test 2 |
+| D3-M10 rider role | R-1, B-1, test 12 (12-Q23) |
+| D3-M11 dispositions | §2, D-6, BL-3 |
+| D3-M12 inventory | annex A (rows added / corrected) |
+| D3-M13 print, counts | R-6, R-8, S-11, test 22, 32 |
+| D3-M14 13 wiring | §3.3, D-4, tests 4, 4b, 16 (13-Q7, Q8) |
+| D3-M15 placer mechanism | §3.11, Q-1 (h), test 36 |
+| D3-M16 rider money audience | §3.11, BL-4, test 36 |
+| D3-M17 v10 | 13 v0.5 D-1 (frozen incl. 12's keys), B-1 |
+| D3-M18 split settles | S-6, `rider_settlements_day`, test 28 (12-Q16) |
+| D3-M19 payloads | §6.1 #3 – #10, permit events |
+| D3-M20 design | §8 design round, §11 task 11 (12-Q19) |
+| D3-M21 door payments | §6.5, tests L4, L5 |
+| D3-M22 cloud | A-1 DDL, scope, codes |
+| D3-m1 step names | §3.3 |
+| D3-m2 H-1 dropped | row H-1, §12.4 note |
+| D3-m3 door command rows, handler-checked | §6.5, row H-1, F-1 |
+| D3-m4 terminal taps | D-3 |
+| D3-m5 SETTLE_PENDING | S-6 dedupe on the rider |
+| D3-m6 billed excludes cancelled | §3.1 "paid" |
+| D3-m7 return-void no cancel | D-6 |
+| D3-m8 refused approvals | CH-5 |
+| D3-m9 mixed / part-paid cancel | D-5, test 18b |
+| D3-m10 re-send COD blacklisted | R-2, test 10 |
+| D3-m11 refunds owed | D-6, §3.9, Z, test 33 |
+| D3-m12 CR-3 vs CR-4 | CR-3 |
+| D3-m13 Z receivables | Z rows, test 45 |
+| D3-m14 zero due | S-2, test 50 |
+| D3-m15 migrations | §5 |
+| D3-m16 token index | Q-1 (a), (b) |
+| D3-m17 unused columns | §5 |
+| D3-m18 caps / Z index | Q1 `truncated`, Q2 ≤ 60, `delivery_trips_float_shift` |
+| D3-m19 counts | #7, Q2, Q3 |
+| D3-m20 texts retention | §5 |
+| D3-m21 cleared texts | D-7 |
+| D3-m22 comped charge | CH-2, test 21 |
+| D3-m23 lock order | CH-2 |
+| D3-m24 dispatcher fallback | D-1, test L2 (12-Q18) |
+| D3-m25 tracking | `docs/OPEN-QUESTIONS.md` |
+| D3-m26 test 15 | task 12 |
+| D3-m27 no-force | §3.9 (12-Q15) |
+| D3-m28 custody | S-6 (12-Q17) |
+| D3-m29 L schemas | §11 task 4 / 12 |
+| D3-m30 OQ-11 / PRA | §3.10 (12-Q21) |
+| D3-m31 acceptance | §10 acceptance |
+| D3-m32 untested | tests 46, #1 count |
+| D3-m33 eta log | §3.11 |
+| D3-m34 unprinted retention | R-6, test 22 |
+| D3-m35 approver reads the note | #8 `attempt_id`, D-1 `note_ref` |
+| D3-m36 #5 audit | D-7 |
+| D3-m37 kitchen name | P-1 |
+| D3-m38 cod details | D-1 (a) |
+| D3-m39 wire order_type | Q-1 (m) |
+| D3-m40 rows name targets | §4.3 column |
+| D3-m41 served shape | R-5 |
+| D3-n1 diagram | §3.2 redrawn |
+| D3-n2 desk-money path | annex A full path |
+| D3-n3 bag-ready | annex A "already excluded; verify" |
+| D3-n4 maskCard | 13 v0.5 §4.2 |
+| D3-n5 hashOmit | §6.1 |
+| D3-n6 rebuild cost | test 23 timing in `test:perf` |
+| D3-n7 batch fold order | §3.2 |
+| D3-n8 `served_by` | A-1 |
+| D3-n9 `door_payments` in P | Q2 (removed in P) |
+
+### Annex A — order-type inventory decisions (re-grepped at `48e6769`; paths under `apps/hub/src/` unless given; lines move with each bump — the symbol named in each row is the anchor)
+
+| Site | Decision for `delivery` |
+|---|---|
+| `orders/projection.ts:239, 271-272` | keep delivery (today `applyPlaced` returns for delivery at :239); `billKey()` `'delivery:' + root` |
+| `orders/commands/submit-order.ts:62` (payload `order_type` enum) | + `'delivery'` |
+| `orders/commands/submit-order.ts:97` (addition gate: takeaway only) | accept a delivery root (§3.3 additions) |
+| `orders/commands/submit-order.ts:101, 103` (`hold`, `bill_order_id`) | refused for delivery |
+| `orders/commands/submit-order.ts:116-130` `checkOrderFields` | the `delivery` object only on delivery |
+| `orders/commands/submit-order.ts` pickup check, token, contact source, print-slip (lines move with each 02b bump; locate by `pickup_at_ms`, `nextToken`, `OrderContactSet`, `print_slip`) | pickup for delivery from `deliver_at_ms`; per-type token; contact from `delivery.*`; no token slip for delivery |
+| `orders/build-submit.ts:30` (`ORDER_TYPES`), `:60` (pickup only for takeaway), `:65-68` (per-type identity) | + delivery; pickup for delivery; `table_key` = the root's for additions; the null-station charge line |
+| `orders/exports.ts:362` `priceCartDraft` | include |
+| `orders/queries/eta-preview.ts:104, 212` | delivery pickup bounds |
+| `orders/queries/open-orders.ts:78-79` (billed takeaway), `:224`, `:233` (`'all'` = takeaway + parking), `:341` (filter enum) | `'all'` includes delivery; a `delivery` filter value added |
+| `orders/open-order-bill.ts:33, 40, 42` | include delivery (desk sees re-prices via `LinePriceSet`) |
+| `orders/commands/request-unpaid-handover.ts` | exclude (delivery never hands over unpaid at a counter) |
+| `db/migrations/0029_orders_takeaway.sql:24` | not used for delivery |
+| `billing/commands/ensure-bill.ts:27` (`BillOrderType`), `:225` (key label) | BL-0 arm; keyLabel `DELIVERY D12` |
+| `billing/lanes/open-order-bill.ts:75, 93`, `kds/kinds.ts:22` | include delivery; `counter_screen` + `'delivery'` (K-1) |
+| `billing/print/ready-times.ts:53, 62-63, 74-75` | exclude |
+| `billing/commands/close-split.ts:265, 641, 658`, `billing/commands/print-docs.ts:170`, `billing/commands/print-cart-check-bill.ts:32-33, 50, 135, 150`, `billing/commands/print-check-bill.ts:224, 231` | identifier `DELIVERY D12`; check bill allowed |
+| `billing/queries/desk-money.ts:242`, `billing/queries/reports.ts:335`, `billing/queries/open-bills.ts:112, 283, 289, 721`, `billing/queries/bill.ts:445, 787, 979`, `billing/queries/money-flags.ts:179` | label `DELIVERY D12`; include |
+| `billing/unsent.ts:10, 19` | delivery paid-first |
+| `packages/domain/src/kds.ts:5-8,16`, `packages/events/src/ws.ts:108-112, 119` | ID-1; wire `order_type` |
+| `kds/details.ts:157-158`, `kds/commands/ready.ts:71, 113-114, 137-141, 233`, `kds/commands/handover.ts:77-82, 208` | identifier; Ready via `screen_devices`; no counter hand-over |
+| `kds/order-screens.ts:9, 40`, `kds/exports.ts:13-14, 19`, `ws/kds-audiences.ts:16, 48-53`, `ws/point-catch-up.ts:522-523` | include on Pass / point screens |
+| `kds/bag-ready.ts:34-44` (FACTS_SQL token join), `:80` (order type), `:143` (`counterScreen`), `:250` (`stationLess`), `:358` (card lines), `:368-377` (`counterInput`) | per K-1 (D5-M3): token join for delivery; `D12` identifier; charge line out of `stationLess` and the card |
+| `print/render/jobs.ts:124, 137, 173, 253, 272-276, 434, 488` | identifier; who-line without the customer's name |
+| `voids/identifier.ts:32-37`, `voids/lanes/handover-close.ts:4, 13, 19` | identifier; no hand-over close |
+| `auth/device-upgrade.ts:30-32`, `auth/approve-pairing-request.ts` (locate by `screensOffered`) | no default screens for delivery |
+| client (~140 hits / ~50 files) | task 11, after the design round; listed there (no client rows in this annex; D4-m9) |
+
+### 12.7 Fix map — targeted check of v0.5 (`docs/reviews/12_v0.5_targeted_check.md`) + re-base on `48e6769`
+
+| Finding | Fixed in |
+|---|---|
+| D4-M1 buyer capture | S-5, #8 `buyers`, test 41 (12-Q24) |
+| D4-M2 Ready alert shape | row K-1, S-1, test 13 |
+| D4-M3 kind shape, details | row D-1 (a), test 24, 51 |
+| D4-M4 `settled_via`, reopened desk key | §3.2 rows, CH-5 list, S-10, `reopened`, tests 52, 55 |
+| D4-M5 split COD bills | CH-5 one split, D-5 part-closed path, tests 53, 18b (12-Q25) |
+| D4-M6 part-paid cancel order | D-5, §3.9, Z, test 18b |
+| D4-M7 Owner invariant | R-1, row B-1, test 12 (12-Q26) |
+| D4-m1 task order | §11 re-sorted |
+| D4-m2 no failed close | CH-5 (withdraw), test 43 |
+| D4-m3 cash mode | S-4, test 49 |
+| D4-m4 mixed-mode refunds | D-6 (12-Q27), test 19 |
+| D4-m5 partly returned | R-2, test 19 |
+| D4-m6 Z moves | S-8 events, `rider_receivable_moves`, Z, test 28 |
+| D4-m7 cash due shape | §3.1, test 49 |
+| D4-m8 branch credit check | BL-0 `branchCanCredit` |
+| D4-m9 annex lines | annex A refreshed on `48e6769` |
+| D4-m10 served helper, R-8 | R-5, R-8 (10 + 2n) |
+| D4-m11 13 contract | row C-1; 13 v0.6 |
+| D4-m12 placer | §3.11, test 36 |
+| D4-m13 dedupe | S-6 |
+| D4-m14 door payments (L) | §6.5, F-1 |
+| D4-m15 guard open returns | §3.9, test 54 |
+| D4-m16 archive erase | row C-1, 13 v0.6 L-5, test 56 |
+| D4-m17 blocker parity | S-5, test 41 |
+| D4-m18 `table_key` departure | §2, Q-1 (c) |
+| D4-n1 printer owner | R-6 |
+| D4-n2 arrow | left as is: the re-send arrow is drawn to WAITING's column; the transition table (re-send: CAME_BACK → OUT) is the rule (D5-n1) |
+| D4-n3 rebuild timing | §11 note |
+| D4-n4 tenant_id, receivable_id | A-1 DDL, S-8 |
+| Re-base | header, §2 "new on the base", Q-1 (a) through `0041`, migration `0042`, dependency versions |
+
+### 12.8 Fix map — targeted check of v0.6 (`docs/reviews/12_v0.6_targeted_check.md`)
+
+| Finding | Fixed in |
+|---|---|
+| D5-M1 day close / request kinds | §2, D-1 (a), S-6, §3.9 (no 12 guard), §3.12, §6.2, G-1 removed, tests 33, 54 (12-Q28) |
+| D5-M2 buyer-ID waiver | CH-5 (`WaiveBuyerId` not frozen), S-5, Q2 `bill_id`, tests 41, 43 (12-Q29) |
+| D5-M3 bag-ready | K-1 bag-ready part, annex A, test 13 |
+| D5-m1 #2 statements | §6.1 #2, test 32 |
+| D5-m2 short events, audience | §6.1 #9, #10 = S-8; §3.11 |
+| D5-m3 race row | §3.12 |
+| D5-m4 annex / pointers | annex A re-grepped with paths; §2, BL-0, S-5 |
+| D5-m5 task placement | §11 (53 → 9, 18b split, 56 → 12, 54 split, 2 / 2b) |
+| D5-m6 archive erase | §4.2 export, task 6; 13 v0.7 L-5 |
+| D5-m7 permission wording | B-1; 13 v0.7 B-1 |
+| D5-m8 approver note | D-1 (a) `note_now` |
+| D5-m9 gate wording | header (round 12, BL-1 – BL-6), §12.2 12-Q20, README, OPEN-QUESTIONS |
+| D5-m10 13 tests | 13 v0.7 test 21 |
+| D5-m11 money held | D-5, Z (net paid ≠ 0), test 18b |
+| D5-m12 #8 inner calls | S-5 schema, `buyer_invalid`, `held_elsewhere`, `take-payment`, no desk hold; #8; test 41 |
+| D5-n1 arrow | left as is (§12.7 row reworded) |
+| D5-n2 stale text | §3.3, §4.1; 13 header / changelog |
+| D5-n3 `reopened` | column dropped; §3.2, S-10 |
+| D5-n4 cash-due field | §3.1, BL-0 |
+| D5-n5 subject stream | D-1 `rider_short` subject `shift` |
+| D5-n6 Foundation draft | 12-Q30 (conditional approval) |
+| D5-n7 rebuild target | §11 (≤ 2 s) |
+
