@@ -267,12 +267,12 @@ export function createManagerFixture(o: ManagerFixtureOptions = {}): ManagerFixt
     today: async () => (failing() ? fail(500, 'INTERNAL') : ok(FIXTURE_TODAY)),
     async printToday() {
       calls.push({ kind: 'PrintReport', payload: { doc: 'x_report' } });
-      return ok({ printed: true, printer_name: 'Office printer' });
+      return ok({ printed: true, printer_name: 'Office printer', job_id: 'J-X' });
     },
     closedDays: async () => (failing() ? fail(500, 'INTERNAL') : ok({ rows: CLOSED, next_cursor: null })),
     async printDay(business_date) {
       calls.push({ kind: 'PrintReport', payload: { doc: 'z_report', ref_id: business_date } });
-      return ok({ printed: true, printer_name: 'Office printer' });
+      return ok({ printed: true, printer_name: 'Office printer', job_id: 'J-Z' });
     },
     // DB-4: fresh rows on each read, as the hub's answer is
     toVerify: async (state) => (failing() ? fail(500, 'INTERNAL') : ok((state === 'all' ? ver : unverified()).map((r) => ({ ...r })))),

@@ -251,7 +251,7 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
     today,
     async printToday() {
       const r = await api.printReport({ doc: 'x_report' });
-      return r.ok ? ok({ printed: r.data.printed, printer_name: r.data.printer_name }) : r;
+      return r.ok ? ok({ printed: r.data.printed, printer_name: r.data.printer_name, job_id: r.data.job_id }) : r;
     },
     async closedDays(cursor) {
       const r = await api.zReports(cursor);
@@ -267,7 +267,7 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
     },
     async printDay(business_date) {
       const r = await api.printReport({ doc: 'z_report', ref_id: business_date });
-      return r.ok ? ok({ printed: r.data.printed, printer_name: r.data.printer_name }) : r;
+      return r.ok ? ok({ printed: r.data.printed, printer_name: r.data.printer_name, job_id: r.data.job_id }) : r;
     },
     // DB-4: the first page (50, oldest first) — a manager's whole branch, a cashier's own shift
     async toVerify(state) {

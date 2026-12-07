@@ -176,9 +176,9 @@ export interface ManagerRequest {
 
 export interface ManagerData {
   today(): Promise<HubResult<TodayView>>;
-  printToday(): Promise<HubResult<{ printed: boolean; printer_name: string | null }>>;
+  printToday(): Promise<HubResult<{ printed: boolean; printer_name: string | null; job_id?: string | null }>>; // ⚠️ 05 v1.0.71 QA13-13: + job_id
   closedDays(cursor: string | null): Promise<HubResult<{ rows: ClosedDayRow[]; next_cursor: string | null }>>;
-  printDay(business_date: string): Promise<HubResult<{ printed: boolean; printer_name: string | null }>>;
+  printDay(business_date: string): Promise<HubResult<{ printed: boolean; printer_name: string | null; job_id?: string | null }>>; // ⚠️ 05 v1.0.71 QA13-13: + job_id
   /** DB-4 */
   toVerify(state: 'unverified' | 'all'): Promise<HubResult<ToVerifyRow[]>>;
   /** ⚠️ 05 v1.0.47 QA-25; ⚠️ 05 v1.0.50 S5: Not received = `not_received` with its reason (+ note); the hub marks the payment (a shortage on its shift), never reopens the bill */

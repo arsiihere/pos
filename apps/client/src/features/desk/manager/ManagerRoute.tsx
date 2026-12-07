@@ -104,7 +104,7 @@ export function ManagerRoute(p: ManagerRouteProps) {
       }),
     [liveBus],
   );
-  const common = { data, online, now, utcOffsetMs: offset, onNavigate: p.onNavigate, toast, live };
+  const common = { data, online, now, utcOffsetMs: offset, onNavigate: p.onNavigate, toast, live, jobs: liveBus }; // ⚠️ 05 v1.0.71 QA13-13: + jobs
   // ⚠️ 05 v1.0.65 QA10-6 (R10-6): a screen read while no day was open reads again once the day starts (Start day on this
   // phone or elsewhere) — never "Bills didn't load" until a manual reload
   const dayKey = p.dayOpen ?? 'unknown';
