@@ -21,7 +21,8 @@ function title(item: NeedsItem): string {
     case 'call':
       return t('tables.ny.call');
     case 'clean':
-      return t('tables.ny.clean');
+      // ⚠️ 02a v1.1.18 DN-47 (QA12-1): the one paid-state rule's words — "Paid · N coming", else "To clean"
+      return item.food === true ? fill(t('dn.st.paid_n'), { n: String(item.count ?? 0) }) : t('tables.ny.clean');
     case 'ordering':
       return fill(t('tables.ny.ordering'), { name: item.who ?? '' });
     default:
