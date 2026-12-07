@@ -17,7 +17,31 @@ const st = BLANK ? { lan_ip: lanIp(), devices: {} as Record<string, never> } : s
 const ENTRIES: Array<{ port: number; key: string; name: string; use?: string }> = BLANK
   ? BLANK_PORTS.map((b) => ({ port: b.port, key: '', name: `Device port ${b.port}`, use: b.use }))
   : DEVICES.map((d) => ({ port: d.port, key: d.key, name: d.name }));
-const origin = (host: string, port: number): string => `http://${host}:${port}`;
+// Codespace (owner 2026-12-07): a forwarded port is its own https host `<codespace>-<port>.app.github.dev`; the
+// control page's links keep that form. Anything else stays http://<host>:<port>.
+const FWD = /^(.+)-(\d+)\.(app\.github\.dev|preview\.app\.github\.dev)$/;
+const origin = (host: string, port: number): string => {
+  const m = FWD.exec(host);
+  return m !== null ? `https://${m[1]}-${port}.${m[3]}` : `http://${host}:${port}`;
+};
+// Codespace kit fix: the client opens `ws://<host>/ws` (the hub is plain HTTP on the LAN), which an https page may not
+// open (mixed content). Every HTML page the forwarder passes on gets this script first: on an https page only, it turns
+// a ws:// URL to this same host into wss:// (the Codespace proxy ends TLS and forwards the upgrade here as plain ws).
+// On http (the laptop LAN) it changes nothing.
+const WS_SHIM = `(function () {
+  if (location.protocol !== 'https:') return;
+  var W = window.WebSocket;
+  function Q(url, protocols) {
+    var u = String(url);
+    if (u.indexOf('ws://' + location.host + '/') === 0) u = 'wss://' + u.slice(5);
+    return protocols === undefined ? new W(u) : new W(u, protocols);
+  }
+  Q.prototype = W.prototype;
+  Q.CONNECTING = 0; Q.OPEN = 1; Q.CLOSING = 2; Q.CLOSED = 3;
+  window.WebSocket = Q;
+})();
+`;
+const SHIM_TAG = '<script src="/qa/ws-https.js"></script>';
 const TARGET = `localhost:${PORTS.hub}`;
 const offline = new Set<number>();
 const sockets = new Map<number, Set<net.Socket>>(ENTRIES.map((d) => [d.port, new Set()]));
@@ -49,15 +73,35 @@ for (const d of ENTRIES) {
   const port = d.port;
   const server = http.createServer((req, res) => {
     if (offline.has(port)) return void req.socket.destroy();
+    if ((req.url ?? '').startsWith('/qa/ws-https.js')) {
+      res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store' });
+      return void res.end(WS_SHIM);
+    }
     if ((req.url ?? '').startsWith('/qa/device')) {
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
       return void res.end(BLANK ? blankPage(port) : installPage(d.key));
     }
     const headers = { ...req.headers, host: TARGET };
     if (headers.origin !== undefined) headers.origin = `http://${TARGET}`;
+    delete headers['accept-encoding']; // plain bodies, so an HTML page can take the ws shim tag
     const up = http.request({ host: '127.0.0.1', port: PORTS.hub, method: req.method, path: req.url, headers }, (r) => {
-      res.writeHead(r.statusCode ?? 502, r.headers);
-      r.pipe(res);
+      const html = r.statusCode === 200 && req.method === 'GET' && /^text\/html/i.test(String(r.headers['content-type'] ?? ''));
+      if (!html) {
+        res.writeHead(r.statusCode ?? 502, r.headers);
+        return void r.pipe(res);
+      }
+      const chunks: Buffer[] = [];
+      r.on('data', (c: Buffer) => chunks.push(c));
+      r.on('end', () => {
+        const page = Buffer.concat(chunks).toString('utf8');
+        const m = /<head[^>]*>/i.exec(page);
+        const out = Buffer.from(m === null ? page : page.slice(0, m.index + m[0].length) + SHIM_TAG + page.slice(m.index + m[0].length), 'utf8');
+        const h = { ...r.headers, 'content-length': String(out.length) };
+        delete h.etag;
+        delete h['transfer-encoding'];
+        res.writeHead(200, h);
+        res.end(out);
+      });
     });
     up.on('error', () => {
       res.writeHead(502);

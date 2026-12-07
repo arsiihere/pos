@@ -45,6 +45,9 @@ BLANK_SAVED=$BLANK_DIR/saved
 BLANK_ASSETS=$QA/blank-assets
 KIT_FILE=$STATE/kit
 export POS_HUB_CONFIG=$HUB_DIR/config.json
+# the restaurant is in Asia/Karachi (CI runs e2e with TZ=Asia/Karachi): every process the kit starts runs on Lahore time,
+# whatever the machine is on (a Codespace is UTC)
+export TZ=${QA_TZ:-Asia/Karachi}
 TSX_CLOUD=$ROOT/apps/cloud/node_modules/.bin/tsx
 TSX_HUB=$ROOT/apps/hub/node_modules/.bin/tsx
 QRCODE=$ROOT/apps/hub/node_modules/.bin/qrcode
@@ -181,7 +184,7 @@ cmd_setup() {
   say "fresh databases pos_qa / pos_qa_base and hub data"
   psql_ -c "DROP DATABASE IF EXISTS pos_qa WITH (FORCE)" -c "DROP DATABASE IF EXISTS pos_qa_base WITH (FORCE)" -c "CREATE DATABASE pos_qa"
   psql_ -c "DROP DATABASE IF EXISTS pos_qa_dine_base WITH (FORCE)"
-  echo desk >"$KIT_FILE"
+  mkdir -p "$STATE"; echo desk >"$KIT_FILE"
   rm -rf "$HUB_DIR" "$BASE_DIR" "$DINE_DIR" "$STATE/setup.json" "$STATE/setup-part.json" "$STATE/scenario.json" "$SLIPS" "$LOGS"
   mkdir -p "$HUB_DIR/data" "$HUB_DIR/backup" "$STATE/qr" "$LOGS"
   say "QR images (demo)"
