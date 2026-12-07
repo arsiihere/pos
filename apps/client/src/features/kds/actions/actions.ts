@@ -264,6 +264,8 @@ export function useKdsActions(api: KdsApi, timers: ActionTimers, onLoad: (r: Loa
         return second;
       };
       for (const part of ids) {
+        // ⚠️ KQ13-4: one part not saved (no answer, twice) — the link is down: the rest of a grouped row is not tried now
+        if (msg?.kind === 'line' && msg.key === 'kds.not_saved') break;
         if (action === 'start') {
           const r = await twice(() => api.startItem({ order_item_id: part }));
           if (r.ok) named('started', part, r.data.started);

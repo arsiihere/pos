@@ -330,6 +330,7 @@ export function createCommandQueue(d: CommandQueueDeps): CommandQueue {
   /** DN-B35: one drain pass — its table-map read, made once and only when a due entry needs it */
   interface Pass {
     tables?: Promise<ReadonlyMap<string, string> | null>;
+    clear?: () => void;
   }
 
   /** DN-B35: a queued dine-in SubmitOrder re-targeted to its seating's primary table, stored before the send */
@@ -338,7 +339,15 @@ export function createCommandQueue(d: CommandQueueDeps): CommandQueue {
     if (read === undefined || e.command_type !== 'SubmitOrder') return e;
     const p = e.payload as { order_type?: unknown; table_id?: unknown; seating_id?: unknown } | null;
     if (p === null || typeof p !== 'object' || p.order_type !== 'dine_in' || typeof p.table_id !== 'string' || typeof p.seating_id !== 'string') return e;
-    pass.tables ??= read().catch(() => null);
+    // ⚠️ 02b v1.0.47 DN-B51 (QA13-2, review): the read waits ≤ SEND_ANSWER_MS too — a stalled link means no re-target,
+    // never a drain (and a "Checking…") that never ends
+    pass.tables ??= Promise.race([
+      read().catch(() => null),
+      new Promise<null>((resolve) => {
+        const h = setTimeout(() => resolve(null), d.answerMs ?? SEND_ANSWER_MS);
+        pass.clear = () => clearTimeout(h);
+      }),
+    ]).finally(() => pass.clear?.());
     const to = (await pass.tables)?.get(p.seating_id);
     if (to === undefined || to === p.table_id) return e;
     const moved = entryRecord({ ...e, payload: { ...p, table_id: to }, ...(e.table_id === undefined ? {} : { table_id: to }) });

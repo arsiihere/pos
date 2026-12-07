@@ -116,7 +116,7 @@ interface OpenReadyRow {
 }
 
 /**
- * §3.5 Handover. Statements 5 dine-in / 4 otherwise (owner ruling B4-3 (a)): the scoped order row (`passScopedOrders`),
+ * §3.5 Handover. Statements 5 dine-in / 4 otherwise (owner ruling B4-3 (a); ⚠️ 03b v1.0.28 KQ13-3: + 1 for a dine-in order whose seating is closed): the scoped order row (`passScopedOrders`),
  * `currentTableOf` for a dine-in, the receiver's open staff session, `pass_orders` + `pass_ready_lines` (one read),
  * `handover_lines`; + 01d's raise / close.
  */

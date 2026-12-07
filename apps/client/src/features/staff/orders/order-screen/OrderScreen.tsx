@@ -1178,21 +1178,26 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
   const canPay = order_type === 'takeaway' && cart.adds_to === undefined && shell.permissions.allowed('take-payment');
   /** ⚠️ 02b v1.0.47 DN-B51: the queued entry this screen's Send left, for the dialog's Send again */
   const queuedSend = useRef<{ entry_id: string; cart: CartModel } | null>(null);
-  /** ⚠️ 02b v1.0.47 DN-B51: one more drain of the queue; true = the entry left it accepted (neither queued nor in the log) */
-  const recheckQueued = async (entry_id: string): Promise<boolean> => {
+  /**
+   * ⚠️ 02b v1.0.47 DN-B51: one more drain of the queue: `sent` = the entry left it accepted, `logged` = the hub refused it
+   * (the queue log says why), `queued` = still no answer
+   */
+  const recheckQueued = async (entry_id: string): Promise<'sent' | 'logged' | 'queued'> => {
     const q = queueOf(shellRef.current.enqueue);
-    if (q === null) return false;
+    if (q === null) return 'queued';
     await q.drain().catch(() => undefined);
-    return !q.queued().some((e) => e.entry_id === entry_id) && !q.log().some((e) => e.entry_id === entry_id);
+    if (q.log().some((e) => e.entry_id === entry_id)) return 'logged';
+    return q.queued().some((e) => e.entry_id === entry_id) ? 'queued' : 'sent';
   };
   const sendQueuedAgain = async () => {
     const was = queuedSend.current;
     if (was === null) return;
     setSend({ kind: 'checking', sub: seat?.name ?? '' });
-    if (await recheckQueued(was.entry_id)) {
-      queuedSend.current = null;
-      setSend({ kind: 'sent', result: undefined, cart: was.cart, updated: null, zone_empty: [] });
-    } else setSend({ kind: 'queued' });
+    const now = await recheckQueued(was.entry_id);
+    if (now === 'queued') return setSend({ kind: 'queued' });
+    queuedSend.current = null;
+    // a refusal on the re-check: the queue log has it ("In the log"), Send again would never send it
+    setSend(now === 'sent' ? { kind: 'sent', result: undefined, cart: was.cart, updated: null, zone_empty: [] } : { kind: 'queued', logged: true });
   };
   // 26d: Send freezes the cart (#35), enqueues it first (stored before the first send, 25b), then the queue submits
   const onSend = async (opts: { pay?: boolean; newBill?: boolean; cart?: CartModel } = {}) => {
@@ -1242,7 +1247,9 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
       // id (the queue's replay, M19 — a committed first send answers its stored 2xx), then Sent or "Not sent · Send again"
       if (!background && outcome.kind === 'queued' && outcome.logged !== true && shellRef.current.online) {
         setSend((v) => (v?.kind === 'sending' || v?.kind === 'checking' ? { kind: 'checking', sub: v.sub } : v));
-        if (await recheckQueued(outcome.entry_id)) outcome = { kind: 'sent', result: undefined };
+        const now = await recheckQueued(outcome.entry_id);
+        if (now === 'sent') outcome = { kind: 'sent', result: undefined };
+        else if (now === 'logged') outcome = { ...outcome, logged: true };
       }
     } catch {
       // the queue never rejects by contract; if it does, "Sending…" does not stay up — the cart is kept
@@ -1334,7 +1341,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
       announceCompIt(payload, frozen, { queued: true });
       const rest = await chain(undefined, outcome.entry_id);
       // ⚠️ 02b v1.0.47 DN-B51: "Not sent yet" offers Send again (the queued entry, the same command id)
-      queuedSend.current = { entry_id: outcome.entry_id, cart: frozen };
+      queuedSend.current = outcome.logged === true ? null : { entry_id: outcome.entry_id, cart: frozen };
       setSend(outcome.logged === true ? { kind: 'queued', logged: true } : { kind: 'queued' });
       setCart(rest);
     } else if (outcome.kind === 'day_not_open') {
@@ -1420,12 +1427,12 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
         submit: (payload, o) => answerWithin(sh.orders.submitOrder(payload, o)),
         onUnsure: () => setSend({ kind: 'checking', sub }),
         seatingOf: async (table_id) => {
-          const map = await sh.tables.tableMap();
+          const map = await answerWithin(sh.tables.tableMap()); // ⚠️ DN-B51: never an endless "Checking…"
           const tile = map.ok ? map.data.floors.flatMap((f) => f.zones.flatMap((z) => z.tables)).find((x) => x.table_id === table_id) : undefined;
           return { seating_id: tile?.seating_id ?? null, holder: tile?.holder?.name ?? null };
         },
         ordersOf: async (seating_id) => {
-          const r = await sh.orders.seatingOrders(seating_id);
+          const r = await answerWithin(sh.orders.seatingOrders(seating_id));
           return r.ok ? r.data.orders.map((o) => o.order_id) : [];
         },
       },

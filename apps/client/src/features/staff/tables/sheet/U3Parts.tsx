@@ -495,7 +495,11 @@ export function BillPart({ code, seating, asked, canAsk }: BillPartProps) {
     }
     askedHere.current = true;
     setMine(true);
-    askForBill(shell, code, seating);
+    if (!askForBill(shell, code, seating)) {
+      // no ask started (already held): the button stays live
+      askedHere.current = false;
+      setMine(false);
+    }
   };
   // 05 v1.0.64 D3: the desk's bill_ref for a dine-in seating; never part of the ask; not queueable ("Needs the hub")
   const print = async () => {
