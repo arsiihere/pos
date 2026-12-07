@@ -2669,6 +2669,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.sl.clean_n': '{n} ابھی سرو نہیں ہوئے',
   'dn.sl.clean_sub': 'میز خالی کریں',
   'dn.cw.t2': '{n} ڈشیں ابھی سرو نہیں ہوئیں۔ پھر بھی صاف کریں؟',
+  'clean.anyway': 'پھر بھی صاف کریں',
+  'sheet.mark_clean': 'صاف کریں',
   'dn.cw.stay': 'یہ پاس پر {c} · میز صاف: پیک کریں یا حوالے کریں کے نام سے رہیں گی۔',
   'dn.held.sent': 'بھیج دیا',
   'dn.held.paid_naan': 'روکا ہوا نان بھیج دیا: بل ادا ہو گیا',
