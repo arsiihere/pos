@@ -394,6 +394,7 @@ function partLabel(g: readonly TicketLine[]): string | null {
 // ---- layout ---------------------------------------------------------------------------------------------------------
 
 const stationName = (station_id: string): string => branchConfig()?.stations.find((s) => s.station_id === station_id)?.name ?? station_id;
+const isCounterStation = (station_id: string): boolean => branchConfig()?.stations.find((s) => s.station_id === station_id)?.is_counter === true;
 
 /** "TANDOOR                 1:22 PM" on one line when both fit, else two lines (the time right-aligned). */
 function spread(left: string, right: string, cols: number, bold: boolean): DocBlock[] {
@@ -519,6 +520,8 @@ function ticketDoc(t: Ticket, lines: TicketLine[], ctx: RenderCtx, is_reprint: b
       station: stationP.text,
       fired_text: clock12(t.fired_at, ctx.utc_offset_ms),
       ready_by_text: ready === null ? null : clock12(ready, ctx.utc_offset_ms),
+      // ⚠️ 03c v1.0.25 PQ12-1 (QA12-8): a counter station (`is_counter: true`, 01a v2.14; done at fire, 03a LN-5) → READY NOW
+      ...(isCounterStation(t.station_id) ? { ready_now: true } : {}),
       who: whoP.text === '' ? null : whoP.text,
       ...(barP.lost || stationP.lost || whoP.lost ? { header_urdu: true } : {}), // ⚠️ 03c v1.0.24 PQ2-1 (lead H-15)
       returns: lines.flatMap((l) => {
