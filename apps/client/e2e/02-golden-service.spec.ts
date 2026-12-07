@@ -26,7 +26,7 @@ const EXPECT = {
   /** D1-2 */
   paidFoodComing: 'Paid · food coming',
   // ⚠️ 02a v1.1.18 DN-49 (QA12-1 (4)): the CleanWarn asks; Clean anyway keeps the food on the Pass
-  notServed: (n: number) => `${n} dishes not served yet. Clean anyway?`,
+  notServed: (n: number) => `${n} ${n === 1 ? 'dish' : 'dishes'} not served yet. Clean anyway?`,
   cleared: '· table cleared: pack or hand over',
   /** D1-4 */
   moved: (item: string, from: string, to: string) => `MOVED  ${item}  ${from} -> ${to}`,
@@ -565,7 +565,7 @@ test('[golden service 8 · QA2 D2-2 / D2-17 / D2-12, 02a v1.1.17 DN-31, DN-5] th
 
 // ------------------------------------------------------------------------------------------------ 9. the bill and the table
 // ⚠️ 02a v1.1.18 DN-47 – DN-51, 03b v1.0.27 KQ12-1 (QA12-1 BLOCKER, QA12-4): paying closes the bill, never the table.
-test('[golden service 9 · QA12-1, QA12-4, 02a v1.1.18 DN-47 – DN-51] (a) pay while the karahi cooks → "Paid · 1 coming" → Serve → "Paid" → Start a new bill → pay → Mark clean; (b) pay with all served → "Paid" + Mark clean; (c) Mark clean with 1 unserved → warning → it stays on the Pass, labelled', async ({ request }) => {
+test('[golden service 9 · QA12-1, QA12-4, 02a v1.1.18 DN-47 – DN-51] (a) pay while the karahi cooks → "Paid · 1 coming" → Serve → "Paid" → Start a new bill → pay → Mark clean; (b) pay with all served → "Paid" + Mark clean (Family 1 again); (c) Mark clean with 1 unserved → warning → it stays on the Pass, labelled', async ({ request }) => {
   const t1 = screens['tablet1']!.page;
   const t2 = screens['tablet2']!.page;
   const word = (page: typeof t1) => ui.sheet(page).locator('.tv__m .st');
@@ -612,6 +612,11 @@ test('[golden service 9 · QA12-1, QA12-4, 02a v1.1.18 DN-47 – DN-51] (a) pay 
   expect.soft(a3.seating_id, '(a) the same seating').toBe(a1.seating_id);
   expect.soft(a3.state, '(a) the new bill is open').not.toBe('NEEDS_CLEANING');
   expect.soft(a3.bill_requested_at, '(a) the new bill is never born "Bill asked"').toBeNull();
+  // the drink comes and is served (a fired, unserved line would read "Paid · 1 coming" again after this bill)
+  await ui.cook(screens['kds:drinks']!.page, 'Family 1', 'Mint Margarita');
+  await ui.passReady(screens['pass']!.page, 'Family 1');
+  await ui.openTable(t1, 'Family 1', floorOf('Family 1'));
+  await ui.sheet(t1).getByRole('button', { name: /^Served all 1 to Family 1/ }).click();
   await ui.openTable(t1, 'Family 1', floorOf('Family 1'));
   await ui.askForBill(t1);
   await ui.payAtCounter(screens['counter1']!.page, 'Family 1');
@@ -621,26 +626,26 @@ test('[golden service 9 · QA12-1, QA12-4, 02a v1.1.18 DN-47 – DN-51] (a) pay 
   await ui.markClean(t1);
   expect.soft((await tileOf(request, bilal, 'Family 1')).state, '(a) Mark clean frees it').toBe('FREE');
 
-  // (b) T3: everything served, then paid → "Paid" with Mark clean on top
-  await ui.openTable(t1, 'T3', floorOf('T3'));
+  // (b) Family 1 again (free after (a); T3 is still held by golden service 7): everything served, then paid → "Paid" with Mark clean on top
+  await ui.openTable(t1, 'Family 1', floorOf('Family 1'));
   await ui.startRound(t1);
   await ui.addItem(t1, 'Chicken Tikka', 1);
   await ui.send(t1);
-  await ui.cook(screens['kds:bbq']!.page, 'T3', 'Chicken Tikka');
-  await ui.passReady(screens['pass']!.page, 'T3');
-  await ui.openTable(t1, 'T3', floorOf('T3'));
+  await ui.cook(screens['kds:bbq']!.page, 'Family 1', 'Chicken Tikka');
+  await ui.passReady(screens['pass']!.page, 'Family 1');
+  await ui.openTable(t1, 'Family 1', floorOf('Family 1'));
   await ui.markServed(t1, 'Chicken Tikka');
-  await ui.openTable(t1, 'T3', floorOf('T3'));
+  await ui.openTable(t1, 'Family 1', floorOf('Family 1'));
   await ui.askForBill(t1);
-  await ui.payAtCounter(screens['counter1']!.page, 'T3');
+  await ui.payAtCounter(screens['counter1']!.page, 'Family 1');
   await minutes(1);
-  await ui.openTable(t1, 'T3', floorOf('T3'));
+  await ui.openTable(t1, 'Family 1', floorOf('Family 1'));
   await expect.soft(word(t1), '(b) Paid').toHaveText('Paid', { timeout: 15_000 });
   await expect.soft(ui.sheet(t1).locator('.tv__main'), '(b) Mark clean is the main action').toHaveText('Mark clean');
   const cleanAnswer = t1.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/commands/clean-table'));
   await ui.markClean(t1);
   expect.soft((await cleanAnswer).status(), '(b) nothing unserved → cleaned at once').toBe(200);
-  expect.soft((await tileOf(request, bilal, 'T3')).state, '(b) free').toBe('FREE');
+  expect.soft((await tileOf(request, bilal, 'Family 1')).state, '(b) free').toBe('FREE');
 
   // (c) T12: paid with the Seekh Kabab still on the grill → Mark clean warns; Clean anyway; it stays on the Pass, labelled
   await ui.openTable(t2, 'T12', floorOf('T12'));

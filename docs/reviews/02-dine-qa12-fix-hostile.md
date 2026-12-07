@@ -114,3 +114,25 @@ The problems are at the edges. Two 05 tests still depend on the removed force pa
 - **LN-9:** fired-and-not-done lines of a newly counter station only. `prev === null`, already counter, and OFF all write nothing. The engine clears `held` at the Paid fire (`apply-event.ts:679`), so a held round fired by Paid is not skipped.
 - **i18n parity:** every new `dn.st.paid*`, `dn.sl.*`, `dn.cw.t2`, `dn.cw.stay`, `dn.held.*`, `pass.table_cleared`, `opt.*` key is in en and ur with the same placeholders.
 - **Tests named in the rows exist:** DN-47 – DN-51, DN-B49, DN-B50, LN-9, KQ12-1, KQ12-2 and PQ12-1 tags were found. LN-10 points to the bill-clean test only, which has no engine assertion (see H-8).
+
+---
+
+## Lane response (2026-12-07)
+
+| Finding | Outcome |
+|---|---|
+| H-1 BLOCKER | **Fixed.** The two reopen-bill tests and the golden day's three manager cleans (T13, T3, T2) now send `unserved_ok: true` ("Clean anyway"), as DN-49 asks of every caller. Only the clean call changed; no reopen or money assertion was touched. |
+| H-2 MAJOR | **Fixed.** Change markers on TQ1-1, the §8 CleanWarn text, the `TABLE_HAS_UNSERVED` error row (02a) and EQ1-6 (03a). |
+| H-3 MAJOR | **Left, for the lead.** A queued Clean replays as sent (DN-49), so an offline clean of a "Paid · N coming" table lands in the queue log. Before v1.1.18 only a manager's went through; a waiter's was refused the same way. Making it work offline needs a ruling (queue "Clean anyway" without the hub's count?). |
+| H-4 MINOR | **Left.** Same queue-log path as a queued round on any paid seating today (02a §4.2, 05 H2-13: "bill closed — send again?"). |
+| H-5 MINOR | **Left.** The label uses the seating's primary table; a joined party reads "T3", not "T3 + T6". Noted for QA13. |
+| H-6 MINOR | **As designed.** DN-48 / DN-51: Serve works on every ready food line of the seating; the round list stays on the current bill (02b QA7-7). |
+| H-7 MINOR | **Left.** A reopen after Paid is a DESK flow; noted for QA13. |
+| H-8 MINOR | **Left.** The test shows tile = sheet minutes on a paid table; the card part follows the fixture, not production billing. |
+| H-9 MINOR | **Recorded.** KQ12-2 has a guard test only; the client already keeps the confirm 5 s. Not reproduced. |
+| H-10 MINOR | **Left, pre-existing.** The whole older Clean dialog set has no Urdu (`clean.title`, `clean.body`, `clean.anyway`, `sheet.mark_clean`). |
+| H-11 MINOR | **Left.** Text only; the code follows DN-47. |
+| H-12 NIT | **Fixed in the test.** The app already says "1 dish" (the i18n plural); golden service 9 expects it. |
+| H-13 – H-17 NIT | **Left**, listed for QA13. |
+
+Also found by golden service 9 and fixed: a bill part opened before Paid stayed open over the paid sheet and hid "Served all" (02a DN-48, commit "a bill part opened before Paid closes on the paid sheet").
