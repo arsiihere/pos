@@ -831,6 +831,15 @@ export interface CreditNoteDocInput {
   cause?: 'return' | 'reopen';
   /** ⚠️ 05 v1.0.69 DQ2-1: as {@link ReceiptDocInput.line_options} */
   line_options?: LineOptions;
+  /** ⚠️ 05 v1.0.71 QA13-20: a return's give-back once paid out — who asked for the return and who paid the cash out
+   *  ("Return by Sana, paid out by Ali" — ASCII on paper); absent = not paid out yet (the first print, at the credit) */
+  give_back?: { returned_by: string | null; paid_out_by: string | null };
+}
+
+/** ⚠️ 05 v1.0.71 QA13-20: the give-back's line names both people once the cash was paid out */
+function giveBackText(g: CreditNoteDocInput['give_back']): string {
+  if (g === undefined || g.paid_out_by === null) return 'Given back in cash';
+  return g.returned_by === null ? `Paid out by ${g.paid_out_by}` : `Return by ${g.returned_by}, paid out by ${g.paid_out_by}`;
 }
 
 /** ⚠️ 05 v1.0.41 DB-17: the credit note in the receipt's layout — the inverse `CREDIT NOTE` bar, the refs, TOTAL CREDIT 2×2. */
@@ -855,7 +864,7 @@ export function buildCreditNoteDoc(input: CreditNoteDocInput, ctx: DocContext): 
     ...memoBlocks(totals, money),
     // ⚠️ 05 v1.0.54 QA5-56 (R5-56; S8): a return's money goes back as cash from the drawer; ⚠️ 05 v1.0.57 P5 (R6-18): a
     // reopen is not a give-back — no money moved, the paper says so
-    { text: input.cause === 'reopen' ? 'Bill reopened' : 'Given back in cash' },
+    { text: input.cause === 'reopen' ? 'Bill reopened' : giveBackText(input.give_back) },
     { rule: true },
     ...fiscalBlocks(invoice, input.fiscal, cols, { scan_line: true }),
     ...ownerLines(ctx.template.footer_lines, head.vars),
@@ -922,7 +931,8 @@ export interface ReportDocInput {
   /** ⚠️ 05 v1.0.62 QA9-3 (R9-3): + the counter's reason code (absent on a Z issued before v1.0.62, or none given) */
   variance_signoffs: ReadonlyArray<{ shift_date: string; staff_id: string; amount_minor: number; outcome: string; approver_staff_id: string | null; at: number; reason_code?: string }>;
   pending_signoffs: ReadonlyArray<{ shift_date: string; staff_id: string; amount_minor: number; reason_code?: string }>;
-  takings_by_taker: ReadonlyArray<{ staff_id: string; amount_minor: number }>;
+  /** ⚠️ 05 v1.0.71 QA13-20: `out_minor` = the cash this taker paid out (a give-back), printed on its own line */
+  takings_by_taker: ReadonlyArray<{ staff_id: string; amount_minor: number; out_minor?: number }>;
   full_refunds: { count: number; value_minor: number };
   fiscal: { pending: number; acked: number; rejected: number; not_required: number };
   bills: { count: number; average_minor: number };
@@ -1089,7 +1099,12 @@ export function buildReportDoc(
     // ⚠️ 05 v1.0.41 DB-9: drops to the safe, their own line (not petty cash)
     ...(report.cash_to_safe === undefined ? [] : row(`Cash to safe (${report.cash_to_safe.count})`, m(report.cash_to_safe.amount_minor))),
     ...section('TAKINGS BY TAKER'),
-    ...report.takings_by_taker.flatMap((t) => row(name(t.staff_id), m(t.amount_minor))),
+    // ⚠️ 05 v1.0.71 QA13-20: "Ali" = what he took in, "Ali (cash back)" = what he paid out (his drawer); Σ = the net
+    ...report.takings_by_taker.flatMap((t) =>
+      (t.out_minor ?? 0) > 0
+        ? [...row(name(t.staff_id), m(t.amount_minor + t.out_minor!)), ...row(`${name(t.staff_id)} (cash back)`, m(-t.out_minor!))]
+        : row(name(t.staff_id), m(t.amount_minor)),
+    ),
     ...section('COMPS, VOIDS, REOPENS'),
     ...row('Comps', m(report.comps.value_minor)),
     ...row('Voided comps', m(report.comps.voided_minor)),

@@ -355,7 +355,7 @@ describe('buildReport (05 §6.26, task 26a)', () => {
       { mode_name: 'Cash', in_minor: 1_300_000, out_minor: 662_400, change_minor: 87_900 },
     ]);
     expect(r.takings_by_taker).toEqual([
-      { staff_id: 's1', amount_minor: 737_600 },
+      { staff_id: 's1', amount_minor: 737_600, out_minor: 662_400 }, // ⚠️ 05 v1.0.71 QA13-20: + its cash back (the amount is unchanged)
       { staff_id: 's2', amount_minor: 300_000 },
     ]);
   });
@@ -552,5 +552,24 @@ describe('buildReport (05 §6.26, task 26a)', () => {
 
   it('[money] a non-integer amount is refused', () => {
     expect(() => buildReport(input({ invoices: [sale({ total_minor: 1.5 })] }))).toThrow(RangeError);
+  });
+});
+
+// ⚠️ 05 v1.0.71 QA13-20 (MINOR): "Takings by taker" showed Ali at Rs 394 — his Rs 2,404 less the Rs 2,010 he paid out on
+// Sana's bill, netted silently; the credit note named Sana only. The give-back is Ali's (his drawer), on its own line.
+describe('[05 v1.0.71 QA13-20] a cash give-back counts against the person who paid it out, on its own line', () => {
+  it('buildReport: takings_by_taker keeps the net and names the cash back (out_minor) of each taker', () => {
+    const r = buildReport(
+      input({
+        takings: [
+          { mode_id: 'cash', mode_name: 'Cash', taken_by_staff_id: 'ali', in_minor: 240_400, out_minor: 201_000, change_minor: 0 },
+          { mode_id: 'cash', mode_name: 'Cash', taken_by_staff_id: 'sana', in_minor: 201_000, out_minor: 0, change_minor: 0 },
+        ],
+      }),
+    );
+    expect(r.takings_by_taker).toEqual([
+      { staff_id: 'ali', amount_minor: 39_400, out_minor: 201_000 },
+      { staff_id: 'sana', amount_minor: 201_000 },
+    ]);
   });
 });

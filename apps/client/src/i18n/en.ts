@@ -5394,6 +5394,7 @@ export const en = {
   'alerts.reconnecting_as_of': "Reconnecting… · as of {time}", // ⚠️ 05 v1.0.71
   'billing.report.printed_ack': "Printed · {printer}", // ⚠️ 05 v1.0.71
   'billing.desk.refunded_net': "Refunded · net {n}", // ⚠️ 05 v1.0.71
+  'billing.report.taker_cash_back': "{name} · cash back", // ⚠️ 05 v1.0.71
 } as const;
 
 export type MessageKey = keyof typeof en;

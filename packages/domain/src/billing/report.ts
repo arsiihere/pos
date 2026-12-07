@@ -289,11 +289,14 @@ export function buildReport(input: ReportInput, opts?: BuildReportOptions): Repo
   const takingsByTaker = groupBy(
     input.takings,
     (t) => [t.taken_by_staff_id],
-    () => ({ amount_minor: 0 }),
+    () => ({ amount_minor: 0, out_minor: 0 }),
     (a, t) => {
       a.amount_minor += t.in_minor - t.out_minor;
+      a.out_minor += t.out_minor;
     },
-  ).map((g) => ({ staff_id: String(g.key[0]), amount_minor: int(g.acc.amount_minor, 'takings') }));
+    // ⚠️ 05 v1.0.71 QA13-20: the net stays; the cash a taker paid out (a give-back from their drawer) is named too, so
+    // the paper shows it on its own line, never netted silently. Absent when 0 (additive).
+  ).map((g) => ({ staff_id: String(g.key[0]), amount_minor: int(g.acc.amount_minor, 'takings'), ...(g.acc.out_minor > 0 ? { out_minor: int(g.acc.out_minor, 'takings out') } : {}) }));
 
   // 05 v1.0.22 R-83 (4): voids by disposition (04 G-8, from ItemVoided), counted in units; a void without
   // `refund_minor` is worth 0. Order: 04's VOID_DISPOSITIONS, then no disposition (null) last.

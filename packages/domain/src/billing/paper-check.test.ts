@@ -15,6 +15,7 @@ import {
 import type { FiscalSaleInvoiceFields, FiscalSnapshot } from './fiscal-snapshot.js';
 import { paperKindOf, paperProblems, type PaperKind } from './paper-check.js';
 import { shiftCashLines } from './shift-cash.js';
+import { renderText } from '../print-render.js';
 
 // ⚠️ 05 v1.0.71 QA13-11 (lead 2026-12-08, binding): THE PAPER GUARD — every printed money document (receipt, check
 // bill, credit note, shift report, X / Today so far, Z / day report) adds up to its own totals, read off the paper.
@@ -142,8 +143,7 @@ const report = (kind: 'x' | 'z'): ReportDocInput => ({
   // ⚠️ QA13-20: Ali's give-back on his own line, never netted into Sana's
   takings_by_taker: [
     { staff_id: 'sana', amount_minor: 402_000 },
-    { staff_id: 'ali', amount_minor: 532_800 - 402_000 + 201_000 },
-    { staff_id: 'ali', amount_minor: -201_000 },
+    { staff_id: 'ali', amount_minor: 532_800 - 402_000, out_minor: 201_000 },
   ],
   full_refunds: { count: 1, value_minor: 201_000 },
   fiscal: { pending: 0, acked: 0, rejected: 0, not_required: 6 },
@@ -228,7 +228,7 @@ describe('[05 v1.0.71 QA13-11] the paper guard: every printed document adds up t
 
   it('the guard fails a day report whose takers do not add up to the modes', () => {
     const r = report('z');
-    const wrong = buildReportDoc({ ...r, takings_by_taker: r.takings_by_taker.slice(0, 2) }, { sana: 'Sana', ali: 'Ali' }, ctx(48));
+    const wrong = buildReportDoc({ ...r, takings_by_taker: r.takings_by_taker.slice(0, 1) }, { sana: 'Sana', ali: 'Ali' }, ctx(48));
     expect(paperProblems('day_report', wrong).map((p) => p.rule)).toContain('Σ takings by taker = Σ each mode\'s In + Out');
   });
 });
@@ -252,5 +252,29 @@ describe('[05 v1.0.71 QA13-11] shiftCashLines — one rule for the screen and th
       expected_minor: 500_000 + 39_400 - 20_000 + 5_000,
     });
     expect(r).toEqual({ cash_taken_minor: 240_400, cash_back_minor: 201_000, net_cash_minor: 39_400, advances_returned_minor: 5_000 });
+  });
+});
+
+// ⚠️ 05 v1.0.71 QA13-20 (MINOR): "Takings by taker" showed Ali at Rs 394 (his Rs 2,404 less the Rs 2,010 he paid out
+// on Sana's bill, netted silently) and the credit note named Sana only. The give-back is Ali's, on its own line.
+describe('[05 v1.0.71 QA13-20] takings by taker and the credit note name who paid a give-back out', () => {
+  it('the day report: "Ali" (what he took) then "Ali (cash back)" (what he paid out) on its own line; the paper adds up', () => {
+    const doc = buildReportDoc(report('z'), { sana: 'Sana', ali: 'Ali' }, ctx(48));
+    const text = renderText(doc).split('\n');
+    const at = text.findIndex((l) => l.includes('TAKINGS BY TAKER'));
+    const rows = text.slice(at + 1, at + 4);
+    expect(rows[0]).toMatch(/^Sana\s+4,020$/);
+    expect(rows[1]).toMatch(/^Ali\s+3,318$/);
+    expect(rows[2]).toMatch(/^Ali \(cash back\)\s+-2,010$/);
+    expect(paperProblems('day_report', doc)).toEqual([]);
+  });
+
+  it('a credit note paid out by another person: "Return by Sana, paid out by Ali"; not paid out yet: as before', () => {
+    const credit = { ...t2, series: 'credit' as const, invoice_id: 'cr1', invoice_ref: 'QAC000001', ref_invoice_id: 'i2', ref_invoice_ref: 'QAS000003' };
+    const both = renderText(buildCreditNoteDoc({ invoice: credit, buyer_id: null, fiscal: { state: 'not_required' }, duplicate: null, cashier_name: 'Sana', give_back: { returned_by: 'Sana', paid_out_by: 'Ali' } }, ctx(48)));
+    expect(both).toContain('Return by Sana, paid out by Ali');
+    expect(both).not.toContain('Given back in cash');
+    const waiting = renderText(buildCreditNoteDoc({ invoice: credit, buyer_id: null, fiscal: { state: 'not_required' }, duplicate: null, cashier_name: 'Sana' }, ctx(48)));
+    expect(waiting).toContain('Given back in cash');
   });
 });
