@@ -1,6 +1,6 @@
 # 08d A-item daily sheet — Implementation Plan (spec 08 v1.4 Part D = v1.0 + v1.0.1 patch)
 
-> **For agentic workers:** every task is TDD (failing test first, record the failure line, then implement). One task = one branch = one PR into `module-08d` = one commit after review. Lanes run in separate Claude Code sessions (or orchestrator subagents in worktrees); the owner merges into `main`.
+> **For agentic workers:** every task is TDD (failing test first, record the failure line, then implement). One task = one branch = one PR into `module-08d` = one commit after review. Lanes run in separate Claude Code sessions (or orchestrator subagents in worktrees); the owner merges into `module-02b-tk` (or the branch the owner names).
 
 > **Plan v1.1 (2026-12-08) — read first.** Updated from `docs/reviews/08d_v1.0_hostile_recheck.md` §9 and the owner's answers of 2026-12-08 (spec 08 **v1.4** Part D, patch rows **Dp-1 – Dp-23**). Where anything below (task rows, prose, prompts) disagrees with this box, the box wins.
 > 1. **Spec:** `docs/specs/08_Inventory_Costing_Spec_v1.4.md` Part D (v1.0 + the v1.0.1 patch at its top) everywhere; **Part C (08c v1.1)** is the 08d-2 contract.
@@ -28,7 +28,7 @@
 - **08d-1** (Part D §11 steps 1–12): needs **08a and 08b built and on `module-02b-tk`** (`buildCostInputs`, `explodeStockItem`, snapshot `inventory` key, cloud `0019`). Everything except the close.
 - **08d-2** (steps 13–15): needs **08c approved, built and merged into `module-02b-tk`** (`theoreticalUsage` exactly as Part D §4.1 / R-c). The close, the report, their screens. **Do not start 08d-2 before that** — not even on a stub branch.
 
-**Starting point:** the existing `module-08d` (cut from `module-02b-tk`), after merging `origin/module-02b-tk` (box item 2).1. Before 08d-2, `module-08d` is rebased onto the `main` that carries 08c.
+**Starting point:** the existing `module-08d` (cut from `module-02b-tk`), after merging `origin/module-02b-tk` (box item 2).
 
 **Size:** Part D §11 = 15 steps, 6 commands, 3 queries, 3 cloud changes, 37 tests (1–36, 2b). This plan = 7 phase-0 tasks + 15 lane tasks (11 in 08d-1, 5 in 08d-2 incl. the permissions sweep) + close. Lanes: **C** cloud (Cross 01a / 01b / 01c / 08b), **H** hub commands + queries, **T** races (fresh session), **U** clients. At most 4 at once.
 
@@ -132,7 +132,7 @@
 ```
 Repo: arsiihere/pos. Tum 08d build ke ORCHESTRATOR ho. Pehle yeh parho: CLAUDE.md, docs/plans/08d-plan.md (POORA), docs/specs/08_Inventory_Costing_Spec_v1.4.md (Part D poora + Part A/B ke "Changed by 08d v1.0" markers), aur in ke "Changed by 08d v1.0" markers: 00_Foundation_Spec_v1.17.md, 01b_Staff_Roles_Spec_v1.11.md, 01c_Menu_Variants_Spec_v1.4.md, 01_Restaurant_Setup_Spec_v2.10.md, 05a_Device_Access_Screens_Spec_v1.0.6.md.
 
-GOAL: 08d ko plan ke mutabiq build karo — Phase 0 → 08d-1 lanes C, H, T, U → STOP. 08d-2 (c1, c2, c3, t2, u2) SIRF tab jab main kahun ke 08c approve + build ho kar main par merge ho chuka hai. Us se pehle 08d-2 ka koi kaam shuru mat karna, stub par bhi nahi.
+GOAL: 08d ko plan ke mutabiq build karo — Phase 0 → 08d-1 lanes C, H, T, U → STOP. 08d-2 (c1, c2, c3, t2, u2) SIRF tab jab main kahun ke 08c approve + build ho kar `module-02b-tk` par merge ho chuka hai. Us se pehle 08d-2 ka koi kaam shuru mat karna, stub par bhi nahi.
 
 PRE-CHECK: `module-02b-tk` par 08b build hona chahiye (buildCostInputs, explodeStockItem, cloud 0019). Na ho to ruk kar batao. Plan ka "Plan v1.1" box sab se pehle parho.
 
