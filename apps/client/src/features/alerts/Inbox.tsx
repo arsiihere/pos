@@ -54,6 +54,13 @@ export function inboxSections(all: readonly AlertRow[], toPay?: ReadonlySet<stri
   return { open, today, groups: [...groups].map(([name, list]) => ({ name, rows: list.sort(newestFirst) })) };
 }
 
+/** ⚠️ 05 v1.0.70 QA12-12: the inbox badge — the unseen open rows the inbox LISTS (one "No one can approve", the desk's
+ *  Ready rule), never every row the store holds (QA: a badge of 7 over 1 item) */
+export function inboxUnseen(all: readonly AlertRow[], toPay?: ReadonlySet<string> | null): number {
+  const s = inboxSections(all, toPay);
+  return [...s.open, ...s.today, ...s.groups.flatMap((g) => g.rows)].filter((r) => r.state === 'open' && !r.seen_by_me).length;
+}
+
 function SkeletonRows() {
   return (
     <>
