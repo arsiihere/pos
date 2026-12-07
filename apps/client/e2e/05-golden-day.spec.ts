@@ -1,4 +1,5 @@
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { paperKindOf, paperProblems, shiftCashLines } from '@pos/domain';
 import { bootGoldenHub, itemId, KITCHEN_PRINTER, NADIA, optionOf, PEOPLE, priceOf, tableId, type GoldenDevice, type GoldenHub, type Who } from './golden-fixture';
 
 // ⚠️ 05 v1.0.57 THE GOLDEN DAY (docs/reviews/05-desk-qa6.md, lead triage process (1), binding): QA6's day replayed on
@@ -2448,6 +2449,100 @@ test('[05 v1.0.70 golden day 34 · QA12-3 MAJOR] an approved return\'s cash back
   }
 });
 
+// ⚠️ 05 v1.0.71 (desk-qa13-fix lane, same "fail first" process): GD_QA13_FAIL_FIRST=1 marks this lane's steps test.fail
+const QA13_FAIL_FIRST = process.env['GD_QA13_FAIL_FIRST'] === '1';
+
+test('[05 v1.0.71 golden day 35 · QA13-11 BLOCKER] Ali takes a cash bill with change given (Rs 1,000 for a token), in the shift where he gave cash back (step 34): his shift report slip (step 10) takes the change off ONCE and adds up', async ({ request }) => {
+  const tk = await key(request, 'Token Q13 (change)', [['Chicken Tikka', 1], ['Naan', 2]], 500, { name: 'Walk-in' });
+  await ali.signIn(request);
+  const due = dueAt(await billOf(request, tk, ali), 'cash')!;
+  const tendered = Math.ceil(due / (1_000 * RS)) * 1_000 * RS + (due % (1_000 * RS) === 0 ? 1_000 * RS : 0);
+  const paid = await take(request, ali, tk, 'cash', { tendered });
+  expect(tendered - paid, 'QA13-11: change was given').toBeGreaterThan(0);
+  await closeSplit(request, ali, tk);
+  ledger.invoices.push({ bill: tk.label, by: 'ali', minor: paid, at: now(), mode: 'cash' });
+  // take() counted what was applied to the bill (tendered − change) in Ali's drawer, never the tendered
+});
+
+test('[05 v1.0.71 golden day 36 · QA13-7 / QA13-12 MAJOR, QA13-10] the counter printer OFF: Owais prints T1\'s check bill from his tablet → the tablet and Counter 2 both say "Not printed · Counter printer" and the bill is asked on both; the printer back → both "Printed"; a round added → "Old amount — print again" on both; Counter 2\'s exact search + Enter opens another bill over T1', async ({ request, browser }) => {
+  test.fail(QA13_FAIL_FIRST, 'QA13-7 / QA13-12 / QA13-10: fails on the base (fail first)');
+  const { counter } = g.printers;
+  await owais.signIn(request);
+  await ali.signIn(request);
+  // T1 was paid in step 19: cleaned, then seated again
+  await owais.ok(request, 'CleanTable', { table_id: tableId('T1'), seating_id: (ledger.bills.get('T1')!.ref as { seating_id: string }).seating_id, unserved_ok: true });
+  const t1 = await dineIn(request, 'T1 (QA13)', ['T1'], [['Chicken Tikka', 1], ['Naan', 2]], 500, 2);
+  const seating_id = (t1.ref as { seating_id: string }).seating_id;
+  const askedAt = async () => (await ali.query<{ bills: Array<{ seating_id: string | null; asked_at: number | null }> }>(request, 'open-bills')).bills.find((b) => b.seating_id === seating_id)?.asked_at ?? null;
+  expect(await askedAt(), 'T1 not asked yet').toBeNull();
+  await counter.down();
+  const c2 = await deviceScreen(browser, g.counter2);
+  const tab = await deviceScreen(browser, g.tablet, { width: 1280, height: 800 });
+  try {
+    await signInScreen(c2.page, ali);
+    await openOnDesk(c2.page, 'T1');
+    await signInScreen(tab.page, owais);
+    await tab.page.evaluate(() => (window.location.hash = '#/tables?floor=GF_0'));
+    const tile = tab.page.locator(`[data-table="${tableId('T1')}"]`).first();
+    await expect(tile).toBeVisible({ timeout: 15_000 });
+    await tile.click();
+    const sh = tab.page.locator('section.tv[role="dialog"]');
+    await sh.locator('button[data-slot="bill"]').click();
+    // every text the tablet ever shows from here (the "sent" line lasts only until the job's frame: no visibility poll can catch it)
+    await tab.page.evaluate(() => {
+      const w = window as unknown as { __seen: string[] };
+      w.__seen = [];
+      new MutationObserver(() => w.__seen.push(document.body.innerText)).observe(document.body, { childList: true, subtree: true, characterData: true });
+    });
+    const printed = tab.page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/commands/print-check-bill'), { timeout: 20_000 });
+    await sh.locator('[data-print-check]').click();
+    expect((await printed).status()).toBe(200);
+    // QA13-7: the tablet never says printed while the printer is off — "sent", then Not printed · Counter printer
+    await expect(tab.page.getByText('Not printed · Counter printer').first(), 'QA13-7: the tablet says Not printed · Counter printer').toBeVisible({ timeout: 20_000 });
+    const seen = await tab.page.evaluate(() => (window as unknown as { __seen: string[] }).__seen);
+    expect.soft(seen.some((t) => t.includes('Check bill sent to Counter printer')), 'QA13-7: the tablet said sent first (a reply is queued, never printed)').toBe(true);
+    expect.soft(seen.some((t) => /Printed at Counter printer/.test(t)), 'QA13-7: never "Printed at", not even for a moment').toBe(false);
+    await expect.soft(tab.page.getByText(/Printed at Counter printer/), 'QA13-7: never "Printed at" while off').toHaveCount(0);
+    await expect(c2.page.locator('[data-check-print]'), 'QA13-7: the desk says Not printed · Counter printer').toContainText('Not printed · Counter printer', { timeout: 20_000 });
+    // QA13-12: one ask rule — printing a check bill from any device asks the bill everywhere
+    await expect.poll(askedAt, { timeout: 15_000, message: 'QA13-12: the desk\'s open-bills has the ask' }).not.toBeNull();
+    await sh.getByRole('button', { name: 'Close' }).first().click().catch(() => undefined);
+    await expect.poll(async () => (await tile.getAttribute('aria-label')) ?? '', { timeout: 20_000, message: 'QA13-12: the tablet tile says Bill asked' }).toMatch(/Bill asked/);
+    // the printer comes back: both say printed, live
+    minutes(1);
+    await counter.up();
+    minutes(1);
+    await expect(tab.page.getByText('Check bill printed').first(), 'QA13-7: the tablet follows the late print to "Check bill printed"').toBeVisible({ timeout: 45_000 });
+    await expect(c2.page.locator('[data-check-print="printed"]'), 'QA13-7: the desk follows the late print to Printed').toBeVisible({ timeout: 30_000 });
+    // a round added after the print → Old amount — print again, on both
+    minutes(1);
+    const round2 = oid('T1 (QA13)');
+    await owais.ok(request, 'SubmitOrder', { order_id: round2, order_type: 'dine_in', table_id: tableId('T1'), seating_id, lines: lineIds(round2, [['Soft drink', 1]]) });
+    g.cook(round2, lineIds(round2, [['Soft drink', 1]]).map((l) => l.order_item_id));
+    t1.lines = [...t1.lines, ['Soft drink', 1]];
+    t1.order_ids.push(round2);
+    await expect.soft(c2.page.locator('[data-check-print="old"]'), 'QA13-7: the desk says Old amount — print again').toContainText('Old amount — print again', { timeout: 20_000 });
+    await expect.poll(async () => (await tile.getAttribute('aria-label')) ?? '', { timeout: 20_000, message: 'QA13-7: the tablet says Old amount — print again' }).toMatch(/Old amount — print again/);
+    // QA13-10: T1 open on Counter 2; the exact search of another open bill + Enter opens THAT bill
+    const other = await key(request, 'Token Q13 (search)', [['Naan', 1]], 500, { name: 'Walk-in' });
+    const q = c2.page.locator('input[data-q]');
+    await q.fill(`token ${other.token}`);
+    await expect(deskRow(c2.page, String(other.token))).toBeVisible({ timeout: 15_000 });
+    await q.press('Enter');
+    await expect(c2.page.locator('.dk-bh .dk-id'), 'QA13-10: Enter opened the exact match over the open T1').toHaveText(new RegExp(`^(#|Token )?${other.token}$`), { timeout: 15_000 });
+    const paidOther = await take(request, ali, other, 'cash');
+    await closeSplit(request, ali, other);
+    ledger.invoices.push({ bill: other.label, by: 'ali', minor: paidOther, at: now(), mode: 'cash' });
+  } finally {
+    await counter.up();
+    await tab.context.close();
+    await c2.context.close();
+  }
+  const paid = await take(request, ali, t1, 'cash');
+  await closeSplit(request, ali, t1);
+  ledger.invoices.push({ bill: t1.label, by: 'ali', minor: paid, at: now(), mode: 'cash' });
+});
+
 test('[05 v1.0.59 golden day 10 · R7-1, R6-8, R6-9, R6-10, R6-30 · QA10 R10-8, R10-7] the day close on Imran\'s phone (two tokens unpaid: "1 to fix" from the start, carried to tomorrow; DR-0001 lists them carried over): EVERY open request is listed and blocks the close; Today so far shows petty cash in; every bill paid, Ali counts exact, the card totals typed → Close day (typed CLOSE) → the day report: the ledger to the rupee, DIFFERENCE SIGN-OFFS (Sana +Rs 62), the After close line naming Imran', async ({ request, browser }) => {
   test.fail(FAIL_FIRST, 'R11-4, R11-5, R11-6: fails on the base (fail first, QA11 process)');
   await imran.signIn(request);
@@ -2506,7 +2601,21 @@ test('[05 v1.0.59 golden day 10 · R7-1, R6-8, R6-9, R6-10, R6-30 · QA10 R10-8,
     if (m !== null) {
       const n = (x: string) => Number(x.replace(/,/g, ''));
       expect.soft(n(m[1]!) - n(m[2]!), 'QA12-11: Cash taken − Cash back = Net cash').toBe(n(m[3]!));
+      // ⚠️ 05 v1.0.71 QA13-11 BLOCKER: Ali gave change (step 35) and cash back (step 34) — the slip's three lines are the
+      // shift's own (THE rule of the close screen: shiftCashLines over the counted shift's read), the change taken off ONCE
+      const after = await ali.query<{ takings: Array<{ payment_class: 'cash' | 'digital'; in_minor: number | null; out_minor: number | null }>; float_minor: number; expected_minor: number; petty: Array<{ kind: string; amount_minor: number }>; cash_to_safe: { amount_minor: number } }>(request, `shift?shift_id=${aliShift.shift_id}`);
+      const lines = shiftCashLines({
+        takings: after.takings,
+        float_minor: after.float_minor,
+        petty_in_minor: after.petty.filter((x) => x.kind === 'in').reduce((a, x) => a + x.amount_minor, 0),
+        petty_out_minor: after.petty.filter((x) => x.kind !== 'in').reduce((a, x) => a + x.amount_minor, 0),
+        cash_to_safe_minor: after.cash_to_safe.amount_minor,
+        expected_minor: after.expected_minor,
+      });
+      expect.soft([n(m[1]!) * RS, -n(m[2]!) * RS, n(m[3]!) * RS], 'QA13-11: the slip\'s Cash taken / Cash back / Net cash = the screen\'s (shiftCashLines)').toEqual([lines.cash_taken_minor, -lines.cash_back_minor, lines.net_cash_minor]);
     }
+    const doc = g.jobs(mark12).find((j) => j.kind_label === 'Shift report')!.doc;
+    expect.soft(paperProblems('shift_report', doc), `QA13-11: Ali's shift report adds up on its own:\n${slip}`).toEqual([]);
   }
   // the card totals, typed per card method
   const x = await imran.query<{ report: { payments_by_mode: Array<{ mode_name: string; in_minor: number; out_minor: number }> } }>(request, 'x-report');
@@ -2880,4 +2989,17 @@ test('[05 v1.0.67 golden day 31 · DAY 3 · SM-2 (system map B1.2), SM-7 (B7.5)]
   expect.soft(report, 'Day 3 is DR-0003').toContain('DAY REPORT DR-0003');
   expect.soft(report, `SM-7: DR-0003 lists T2 carried:\n${report}`).toMatch(/T2[^\n]*carried/);
   expect.soft(report, `SM-7: DR-0003 lists Token ${carry.b!.token} carried`).toMatch(new RegExp(`(#|Token )${carry.b!.token} carried`));
+});
+
+// ⚠️ 05 v1.0.71 QA13-11 (lead, required): THE PAPER GUARD over the golden days — every money document the hub printed
+// (receipts, check bills, credit notes, shift reports, Today so far, day reports, all three days) adds up to its own totals
+test('[05 v1.0.71 golden day 37 · QA13-11 GUARD] every printed money document of the golden days adds up to its own totals', async () => {
+  const papers = g.jobs(0).flatMap((j) => {
+    const kind = paperKindOf(j.kind_label, j.doc);
+    return kind === null ? [] : [{ kind, label: j.kind_label, text: j.text, problems: paperProblems(kind, j.doc) }];
+  });
+  expect(papers.length, 'the golden days printed money papers').toBeGreaterThan(20);
+  for (const k of ['receipt', 'check_bill', 'credit_note', 'shift_report', 'day_report'] as const) expect.soft(papers.some((x) => x.kind === k), `the guard read a ${k}`).toBe(true);
+  const bad = papers.filter((x) => x.problems.length > 0);
+  expect(bad.map((x) => `${x.label}: ${x.problems.map((p) => p.rule).join('; ')}\n${x.text}`), 'QA13-11 GUARD: every paper adds up').toEqual([]);
 });

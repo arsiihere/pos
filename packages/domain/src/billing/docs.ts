@@ -831,6 +831,15 @@ export interface CreditNoteDocInput {
   cause?: 'return' | 'reopen';
   /** ⚠️ 05 v1.0.69 DQ2-1: as {@link ReceiptDocInput.line_options} */
   line_options?: LineOptions;
+  /** ⚠️ 05 v1.0.71 QA13-20: a return's give-back once paid out — who asked for the return and who paid the cash out
+   *  ("Return by Sana, paid out by Ali" — ASCII on paper); absent = not paid out yet (the first print, at the credit) */
+  give_back?: { returned_by: string | null; paid_out_by: string | null };
+}
+
+/** ⚠️ 05 v1.0.71 QA13-20: the give-back's line names both people once the cash was paid out */
+function giveBackText(g: CreditNoteDocInput['give_back']): string {
+  if (g === undefined || g.paid_out_by === null) return 'Given back in cash';
+  return g.returned_by === null ? `Paid out by ${g.paid_out_by}` : `Return by ${g.returned_by}, paid out by ${g.paid_out_by}`;
 }
 
 /** ⚠️ 05 v1.0.41 DB-17: the credit note in the receipt's layout — the inverse `CREDIT NOTE` bar, the refs, TOTAL CREDIT 2×2. */
@@ -855,7 +864,7 @@ export function buildCreditNoteDoc(input: CreditNoteDocInput, ctx: DocContext): 
     ...memoBlocks(totals, money),
     // ⚠️ 05 v1.0.54 QA5-56 (R5-56; S8): a return's money goes back as cash from the drawer; ⚠️ 05 v1.0.57 P5 (R6-18): a
     // reopen is not a give-back — no money moved, the paper says so
-    { text: input.cause === 'reopen' ? 'Bill reopened' : 'Given back in cash' },
+    { text: input.cause === 'reopen' ? 'Bill reopened' : giveBackText(input.give_back) },
     { rule: true },
     ...fiscalBlocks(invoice, input.fiscal, cols, { scan_line: true }),
     ...ownerLines(ctx.template.footer_lines, head.vars),
@@ -922,7 +931,8 @@ export interface ReportDocInput {
   /** ⚠️ 05 v1.0.62 QA9-3 (R9-3): + the counter's reason code (absent on a Z issued before v1.0.62, or none given) */
   variance_signoffs: ReadonlyArray<{ shift_date: string; staff_id: string; amount_minor: number; outcome: string; approver_staff_id: string | null; at: number; reason_code?: string }>;
   pending_signoffs: ReadonlyArray<{ shift_date: string; staff_id: string; amount_minor: number; reason_code?: string }>;
-  takings_by_taker: ReadonlyArray<{ staff_id: string; amount_minor: number }>;
+  /** ⚠️ 05 v1.0.71 QA13-20: `out_minor` = the cash this taker paid out (a give-back), printed on its own line */
+  takings_by_taker: ReadonlyArray<{ staff_id: string; amount_minor: number; out_minor?: number }>;
   full_refunds: { count: number; value_minor: number };
   fiscal: { pending: number; acked: number; rejected: number; not_required: number };
   bills: { count: number; average_minor: number };
@@ -1089,7 +1099,12 @@ export function buildReportDoc(
     // ⚠️ 05 v1.0.41 DB-9: drops to the safe, their own line (not petty cash)
     ...(report.cash_to_safe === undefined ? [] : row(`Cash to safe (${report.cash_to_safe.count})`, m(report.cash_to_safe.amount_minor))),
     ...section('TAKINGS BY TAKER'),
-    ...report.takings_by_taker.flatMap((t) => row(name(t.staff_id), m(t.amount_minor))),
+    // ⚠️ 05 v1.0.71 QA13-20: "Ali" = what he took in, "Ali (cash back)" = what he paid out (his drawer); Σ = the net
+    ...report.takings_by_taker.flatMap((t) =>
+      (t.out_minor ?? 0) > 0
+        ? [...row(name(t.staff_id), m(t.amount_minor + t.out_minor!)), ...row(`${name(t.staff_id)} (cash back)`, m(-t.out_minor!))]
+        : row(name(t.staff_id), m(t.amount_minor)),
+    ),
     ...section('COMPS, VOIDS, REOPENS'),
     ...row('Comps', m(report.comps.value_minor)),
     ...row('Voided comps', m(report.comps.voided_minor)),
@@ -1174,11 +1189,16 @@ export interface ShiftReportDocInput {
   opened_at: number;
   closed_at: number;
   float_minor: number;
-  /** the cash methods' in − out − change of this shift */
+  /** the cash methods' in − out of this shift (the net cash; ⚠️ 05 v1.0.71 QA13-11: `in` is already tendered − change,
+   *  never take the change off again — `shiftCashLines`) */
   cash_taken_minor: number;
-  /** ⚠️ 05 v1.0.70 QA12-11: the cash given back (the cash methods' out: returns, a reopen's give-back); > 0 → the
-   *  report shows "Cash taken" (in − change), "Cash back (returns)" and "Net cash" (= cash_taken_minor) apart */
+  /** ⚠️ 05 v1.0.70 QA12-11: the cash given back (the cash methods' out: returns, a reopen's give-back). ⚠️ 05 v1.0.71
+   *  QA13-11: the report always shows "Cash taken" (Σ in: tendered − change, once), "Cash back (returns)" and "Net cash"
+   *  (= cash_taken_minor); the hub fills both from `shiftCashLines` */
   cash_back_minor?: number;
+  /** ⚠️ 05 v1.0.71 QA13-11: an advance's returned cash landed on this drawer (`shiftCashLines`); > 0 → its own line, so
+   *  the slip adds up on its own */
+  advances_returned_minor?: number;
   /** every other method of this shift (in − out), in the branch's order */
   methods: ReadonlyArray<{ name: string; net_minor: number }>;
   petty_in_minor: number;
@@ -1195,6 +1215,7 @@ export function buildShiftReportDoc(s: ShiftReportDocInput, ctx: Pick<DocContext
   const m = (v: number) => formatWhole(v, ctx.currency_exponent);
   const ms = (v: number) => formatWhole(v, ctx.currency_exponent, { signed: true });
   const row = (left: string, right: string) => spread(left, right, cols);
+  const back = s.cash_back_minor ?? 0;
   const blocks: DocBlock[] = [
     center('SHIFT REPORT', true),
     { text: `${s.staff_name ?? '-'}${shiftTimes({ opened_at: s.opened_at, closed_at: s.closed_at }, ctx.utc_offset_ms)}`, bold: true },
@@ -1202,14 +1223,16 @@ export function buildShiftReportDoc(s: ShiftReportDocInput, ctx: Pick<DocContext
     { text: dayText(s.closed_at, ctx.utc_offset_ms) },
     { rule: true },
     ...row('Opening cash', m(s.float_minor)),
-    // ⚠️ 05 v1.0.70 QA12-11 (labels only, no figure changes): cash in and cash back on their own lines, then the net
-    ...((s.cash_back_minor ?? 0) > 0
-      ? [...row('Cash taken', m(s.cash_taken_minor + s.cash_back_minor!)), ...row('Cash back (returns)', m(-s.cash_back_minor!)), ...row('Net cash', m(s.cash_taken_minor))]
-      : row('Cash taken', m(s.cash_taken_minor))),
+    // ⚠️ 05 v1.0.70 QA12-11: cash in and cash back on their own lines, then the net; ⚠️ 05 v1.0.71 QA13-11: always all
+    // three (a shift with no cash back prints "Cash back (returns) 0"), so the paper reads the same on every shift
+    ...row('Cash taken', m(s.cash_taken_minor + back)),
+    ...row('Cash back (returns)', m(back === 0 ? 0 : -back)),
+    ...row('Net cash', m(s.cash_taken_minor)),
     ...s.methods.flatMap((x) => row(slipMethodName(x.name), m(x.net_minor))),
     ...(s.petty_in_minor > 0 ? row('Petty cash in', m(s.petty_in_minor)) : []),
     ...(s.petty_out_minor > 0 ? row('Petty cash out', m(-s.petty_out_minor)) : []),
     ...(s.cash_to_safe_minor > 0 ? row('Cash to safe', m(-s.cash_to_safe_minor)) : []),
+    ...((s.advances_returned_minor ?? 0) !== 0 ? row('Advances returned', m(s.advances_returned_minor!)) : []), // ⚠️ QA13-11
     { rule: true },
     ...row('Expected cash', s.expected_minor === null ? '-' : m(s.expected_minor)),
     ...row('Counted', s.counted_minor === null ? '-' : m(s.counted_minor)),

@@ -282,6 +282,12 @@ export type WsDeviceProfile = z.infer<typeof WsDeviceProfile>;
 export const WsBillHold = z.object({ type: z.literal('bill_hold'), bill_id: Id });
 export type WsBillHold = z.infer<typeof WsBillHold>;
 
+// ⚠️ 05 v1.0.71 QA13-5 (lead 2026-12-08, MAJOR): "Live" only while data is actually arriving. The hub's RFC 6455 pings
+// are invisible to a browser, so a staff-session socket also gets this frame every 5 s; a client that hears no frame
+// for 10 s says "Reconnecting…" and opens again. Additive; never on an alert-mode socket (the tablet app's native one).
+export const WsHeartbeat = z.object({ type: z.literal('heartbeat') });
+export type WsHeartbeat = z.infer<typeof WsHeartbeat>;
+
 export const WsServerMessage = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('catch_up'),
@@ -321,6 +327,7 @@ export const WsServerMessage = z.discriminatedUnion('type', [
   WsPrintJob,
   WsDeviceProfile,
   WsBillHold,
+  WsHeartbeat,
 ]);
 export type WsServerMessage = z.infer<typeof WsServerMessage>;
 

@@ -19,7 +19,8 @@ export type DiffReason = (typeof DIFF_REASONS)[number];
 
 export interface ShiftData {
   /** §6.16 + DB-20 / DB-4; 404 SHIFT_NOT_FOUND = no own open shift */
-  shift(): Promise<HubResult<DeskShift>>;
+  /** ⚠️ 05 v1.0.71 QA13-11: `shift_id` = that shift (a closed one too); absent = my open shift */
+  shift(shift_id?: string): Promise<HubResult<DeskShift>>;
   /** §6.17 + DB-10 `notes` (counted_minor = Σ notes, the screen's figure; the hub computes its own from the notes) */
   /** ⚠️ 05 v1.0.59 QA7-3: the reason (and its note) of a difference, given before the close */
   countShift(p: { shift_id: string; counted_minor: number; notes: ShiftNotes; reason_code?: DiffReason; note?: string }): Promise<HubResult<CountShiftResult>>;
@@ -175,9 +176,9 @@ export interface ManagerRequest {
 
 export interface ManagerData {
   today(): Promise<HubResult<TodayView>>;
-  printToday(): Promise<HubResult<{ printed: boolean; printer_name: string | null }>>;
+  printToday(): Promise<HubResult<{ printed: boolean; printer_name: string | null; job_id?: string | null }>>; // ⚠️ 05 v1.0.71 QA13-13: + job_id
   closedDays(cursor: string | null): Promise<HubResult<{ rows: ClosedDayRow[]; next_cursor: string | null }>>;
-  printDay(business_date: string): Promise<HubResult<{ printed: boolean; printer_name: string | null }>>;
+  printDay(business_date: string): Promise<HubResult<{ printed: boolean; printer_name: string | null; job_id?: string | null }>>; // ⚠️ 05 v1.0.71 QA13-13: + job_id
   /** DB-4 */
   toVerify(state: 'unverified' | 'all'): Promise<HubResult<ToVerifyRow[]>>;
   /** ⚠️ 05 v1.0.47 QA-25; ⚠️ 05 v1.0.50 S5: Not received = `not_received` with its reason (+ note); the hub marks the payment (a shortage on its shift), never reopens the bill */

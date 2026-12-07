@@ -6,11 +6,12 @@ import { billingErrorKey, CARD_CODE_PATTERN, refusalName } from '../billing/erro
 import { dt, DtText, TText, type DeskKey } from './i18n';
 import { Chip, Ico, Money, Num, off, Rs, Sec, Tm } from './parts';
 import { BillRow, idName, Rail, rowKey, shownId, type RailSeg } from './Rail';
-import { BillCol, IdleCol, tapOnly } from './BillCol';
+import { BillCol, checkPrintState, IdleCol, tapOnly } from './BillCol';
+import { DOC_CHECK_MS } from '../print/follow';
 import { methodName, OpenShiftCard, paidParts, PayCard, PayCash, PayDone, PayFrozen, PayMixed, PayPick, PayQr, PaySettled, PayShell, followReceipt, receiptStateOf, walletName, type MethodTotals, type ReceiptState } from './PayCol';
 import { createDeskKeys, SCAN_FLUSH_MS, type DeskKeyAction, type DeskMethod, type DeskPhase } from './keymap';
 import { clockText, majorOf, minorOf, mmss, money } from './format';
-import { searchGiveBacks, bestMatch, billPaidMinor, cardModes, dueAt, groupRows, hubSearchQ, modeOf, openSplit, paidBillMinor, paidOn, referenceOk, searchRows, stableOrder, summaryOf, walletModes } from './model';
+import { searchGiveBacks, bestMatch, billPaidMinor, cardModes, refundedInFull, dueAt, groupRows, hubSearchQ, modeOf, openSplit, paidBillMinor, paidOn, referenceOk, searchRows, stableOrder, summaryOf, walletModes } from './model';
 import type { DeskBill, DeskData, DeskRow, DeskShift, DeskShow, PaymentModeRow } from './data/types';
 import type { HubResult } from '../../api/hub-admin';
 import { THANKS_MS } from '../staff/orders/customer-display/channel';
@@ -870,9 +871,9 @@ export function DeskScreen(p: DeskScreenProps) {
   }, [seg, q, refreshPaid]);
   // ⚠️ 05 v1.0.50 QD-13 (R3-19): a paid bill's wallet payments — their reference and to-verify state (one read)
   const [paidVerify, setPaidVerify] = useState<Record<string, { reference: string | null; state: VerifyState }>>({});
-  const openPaid = async (r: DeskTodayRow) => {
+  const openPaid = async (r: DeskTodayRow): Promise<boolean> => {
     const b = await data.bill({ bill_id: r.bill_id });
-    if (!b.ok) return;
+    if (!b.ok) return false; // ⚠️ 05 v1.0.71 QA13-10: the caller says why
     setPaidVerify({});
     const wallet = b.data.splits.some((s) => s.payments.some((x) => x.direction === 'in' && modes.find((m) => m.mode_id === x.mode_id)?.kind === 'static_qr'));
     if (wallet)
@@ -886,7 +887,37 @@ export function DeskScreen(p: DeskScreenProps) {
     setDone(null);
     resetPay();
     setQ('');
+    return true;
   };
+  // ⚠️ 05 v1.0.71 QA13-12 (MAJOR): the desk's "Check bill" always prints or says why not — "Check bill sent to <printer>"
+  // (its line then follows the printer: Not printed · <printer> → Printed / Old amount), "No bill printer…", or the
+  // hub's refusal; never nothing
+  const printCheck = async () => {
+    if (bill === null) return;
+    const r = await data.printCheckBill({ bill_ref: refNow(bill) });
+    const say = (text: string) => {
+      setToast(text);
+      setTimeout(() => setToast((x) => (x === text ? null : x)), 5000);
+    };
+    if (!r.ok) {
+      const key = r.error.kind === 'api' ? billingErrorKey(r.error.code, r.error.details, {}) : 'errors.UNKNOWN';
+      say(key === 'errors.UNKNOWN' ? t('tables.toast.needs_hub') : fill(t(key), { name: refusalName(r.error.kind === 'api' ? r.error.details : {}) }));
+      return;
+    }
+    say(r.data.printed ? fill(t('billing.check_sent'), { printer: r.data.printer_name ?? '' }) : t('billing.no_printer'));
+    void reread();
+  };
+  // ⚠️ 05 v1.0.71 QA13-7 / QA13-12: the open bill's check bill line follows the printer, whichever device printed it —
+  // while its newest check job is queued or Not printed the bill is read again (DOC_CHECK_MS), so a late print moves it
+  // to "Printed" (or "Old amount — print again" when the bill changed after that print) without a frame or a reload
+  const checkFollow = bill !== null && paidRow === null && ['printing', 'failed'].includes(checkPrintState(bill)?.state ?? 'none');
+  const rereadRef = useRef(reread);
+  rereadRef.current = reread;
+  useEffect(() => {
+    if (!checkFollow) return;
+    const id = setInterval(() => void rereadRef.current(), DOC_CHECK_MS);
+    return () => clearInterval(id);
+  }, [checkFollow]);
   // ⚠️ 05 v1.0.70 QA12-2 (R11-2): a picked paid bill's receipt line follows the printer too (THE receipt follow): a
   // receipt still printing or not printed is read again until it is Printed — never a "Receipt printing" left standing
   const paidBillId = paidRow?.bill_id ?? null;
@@ -1277,6 +1308,7 @@ export function DeskScreen(p: DeskScreenProps) {
                   sel={paidRow?.bill_id === r.bill_id}
                   quiet
                   extras={{
+                    closed: true, // ⚠️ 05 v1.0.71 QA13-19a
                     extraChip: (
                       <Chip tone={r.methods[0]?.mode_id === 'cash' ? '' : 'info'} icon={r.methods[0]?.mode_id === 'cash' ? 'cash' : 'card'}>
                         {/* QA5-20: where it is — "Paid" */}
@@ -1679,10 +1711,18 @@ export function DeskScreen(p: DeskScreenProps) {
           if (best === null) return;
           const el = document.activeElement;
           if (el instanceof HTMLInputElement && el.closest('.dk-rail') !== null) el.blur(); // QA5-21
+          // ⚠️ 05 v1.0.71 QA13-10 (MAJOR): the exact match opens over an open bill too (its hold ends as with any switch:
+          // the leave effect), and the open always ends visibly — a read that fails says so, never "nothing happens"
+          const said = (best.row as { identifier: string }).identifier;
+          const failed = () => {
+            const text = fill(t('billing.desk.open_failed'), { id: said });
+            setToast(text);
+            setTimeout(() => setToast((x) => (x === text ? null : x)), 5000);
+          };
           if (best.tab === 'pay') {
             setSeg('pay');
-            void openBill(refOf(best.row), rowKey(best.row));
-          } else void openPaid(best.row);
+            void openBill(refOf(best.row), rowKey(best.row)).then((b) => b === null && failed());
+          } else void openPaid(best.row).then((ok) => !ok && failed());
           return;
         }
         if (seg === 'paid' && p.flows !== undefined) {
@@ -2232,7 +2272,7 @@ export function DeskScreen(p: DeskScreenProps) {
                         onClick={(e) => {
                           e.currentTarget.blur();
                           if (offline) return;
-                          void data.printCheckBill({ bill_ref: refNow(bill) }).then((r) => r.ok && void reread());
+                          void printCheck();
                         }}
                       >
                         {t('billing.desk.check_reprint')}
@@ -2269,7 +2309,7 @@ export function DeskScreen(p: DeskScreenProps) {
           ) : paidRow !== null ? (
             // ⚠️ 05 v1.0.59 QA7-10 (R7-10): a returned bill's chip says its paid total too (the credit note is a pay line)
             <Chip tone="ok" icon="check">
-              <DtText k="done.paid" v={{ n: <Rs m={paidBillMinor(paidRow)} /> }} />
+              {refundedInFull(paidRow) ? fill(t('billing.desk.refunded_net'), { n: money(0) }) : <DtText k="done.paid" v={{ n: <Rs m={paidBillMinor(paidRow)} /> }} />}
             </Chip>
           ) : rows.some((r) => r.approved && rowKey(r) === selKey) ? (
             <Chip tone="ok" icon="check">
@@ -2285,7 +2325,7 @@ export function DeskScreen(p: DeskScreenProps) {
         }
         onAct={(a) => {
           if (a === 'check') {
-            void data.printCheckBill({ bill_ref: refNow(bill) }).then((r) => r.ok && void reread());
+            void printCheck();
           }
           else actOn(a);
         }}
@@ -2309,6 +2349,7 @@ export function DeskScreen(p: DeskScreenProps) {
             selKey={done !== null ? null : selKey}
             seg={seg}
             paidCount={shift !== null && shift !== 'none' ? shift.bills_count : null}
+            giveBackCount={{ shown: giveBackShown.length, waiting: giveBacks.length }} // ⚠️ 05 v1.0.71 QA13-18
             giveBacks={
               giveBackShown.length === 0 ? null : (
                 <div data-give-backs="">

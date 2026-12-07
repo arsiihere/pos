@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { flush, mount, type Mounted } from '../../../../test/dom';
 import { setLanguage } from '../../../i18n';
 import type { DeskTodayRow } from '../data/types';
-import { PaidList } from './Paid';
+import { PaidList, PaidPanel } from './Paid';
 
 // ⚠️ 05 v1.0.52 QA4-17 (R4-17; docs/reviews/05-desk-qa4.md): the Paid list — the header said "PAID TODAY 18" while the
 // tab said 17; T4 + T5's three invoices (QAS000019–21) showed as one cut-off "QAS000…" row; Token 4 (not received) was
@@ -63,5 +63,41 @@ describe('[05 v1.0.54 QA5-4 R5-4 R5-43] each Paid row is its invoice: payer, amo
     expect(r[0]!.textContent).toContain('Card · HBL');
     expect(r[0]!.textContent).not.toContain('Cash');
     expect(r[1]!.textContent).not.toContain('Card');
+  });
+});
+
+// ⚠️ 05 v1.0.71 QA13-17 (MINOR): QAS000003, returned in full, still said "Paid · Rs 2,010" and offered "Return an item".
+describe('[05 v1.0.71 QA13-17] a fully refunded bill reads "Refunded · net Rs 0" and offers no Return', () => {
+  const bill = (credit: number) =>
+    ({
+      splits: [{ state: 'closed', invoice: null, payments: [{ payment_id: 'p1', direction: 'in', mode_id: 'cash', mode_name: 'Cash', amount_minor: 201_000, tendered_minor: null, change_minor: 0 }, { payment_id: 'p2', direction: 'out', mode_id: 'cash', mode_name: 'Cash', amount_minor: credit, tendered_minor: null, change_minor: 0 }] }],
+      prints: [],
+      returns: [{ return_id: 'r1', credit_invoice_ref: 'QAC000001', credit_minor: credit }],
+      lines: [],
+    }) as never;
+  const draw = (credit: number) =>
+    m.render(
+      <PaidPanel
+        bill={bill(credit)}
+        row={row({ bill_id: 'b3', identifier: 'T3', total_minor: 201_000, paid_minor: 201_000 - credit, net_minor: 201_000 - credit, returned_minor: credit, invoices: [{ invoice_id: 'i3', invoice_ref: 'QAS000003', fiscal_number: null, split_no: 1 }] })}
+        clock={() => '1:00 AM'}
+        onReprint={() => undefined}
+        onReturn={() => undefined}
+        onReopen={() => undefined}
+        onScreen={null}
+        offline={false}
+      />,
+    );
+  it('returned in full: the hero says "Refunded · net Rs 0"; no "Return an item"', async () => {
+    draw(201_000);
+    await flush(2);
+    expect(m.container.querySelector('.dk-done__hero')!.textContent).toBe('Refunded · net Rs 0');
+    expect(m.container.textContent).not.toContain('Return an item');
+  });
+  it('a part return keeps "Paid" and Return', async () => {
+    draw(54_800);
+    await flush(2);
+    expect(m.container.querySelector('.dk-done__hero')!.textContent).not.toContain('Refunded');
+    expect(m.container.textContent).toContain('Return an item');
   });
 });

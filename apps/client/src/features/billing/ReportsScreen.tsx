@@ -455,8 +455,13 @@ export function ReportBody({ report: r, names, offset, retry }: { report: Report
             )}
             {/* review m6: takings by taker under their own heading (Q10) */}
             {r.takings_by_taker.length > 0 && <Row k={t('billing.report.by_taker')} v="" />}
+            {/* ⚠️ 05 v1.0.71 QA13-20: a give-back counts against who paid it out — what they took, then their cash back on
+                its own line (never netted silently) */}
             {r.takings_by_taker.map((x) => (
-              <Row key={x.staff_id} cls="ind" k={name(x.staff_id)} v={amt(x.amount_minor)} />
+              <Fragment key={x.staff_id}>
+                <Row cls="ind" k={name(x.staff_id)} v={amt(x.amount_minor + (x.out_minor ?? 0))} />
+                {(x.out_minor ?? 0) > 0 && <Row cls="ind" k={fill(t('billing.report.taker_cash_back'), { name: name(x.staff_id) })} v={amt(-(x.out_minor ?? 0))} />}
+              </Fragment>
             ))}
             {/* §6.26, R-83 (5): rows by mode and staff only; no client total (D47) — none at all reads 0.00 */}
             {/* ⚠️ 05 v1.0.68 QA11-6 (R11-6): the carried bills, count + money (the same carried list) — never 0 when bills were carried */}

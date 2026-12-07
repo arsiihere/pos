@@ -89,7 +89,8 @@ export const ZReportSchema = obj({
     }),
   ),
   pending_signoffs: z.array(obj({ shift_date: BusinessDate, staff_id: z.string(), amount_minor: Minor, reason_code: z.string().optional() })),
-  takings_by_taker: z.array(obj({ staff_id: z.string(), amount_minor: Minor })),
+  // ⚠️ 05 v1.0.71 QA13-20: + `out_minor` (the cash this taker paid out), additive
+  takings_by_taker: z.array(obj({ staff_id: z.string(), amount_minor: Minor, out_minor: NonNegativeMinor.optional() })),
   full_refunds: obj({ count: Count, value_minor: Minor }),
   fiscal: obj({ pending: Count, acked: Count, rejected: Count, not_required: Count }),
   bills: obj({ count: Count, average_minor: Minor }),

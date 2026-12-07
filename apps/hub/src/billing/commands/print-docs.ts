@@ -72,7 +72,11 @@ SELECT i.invoice_id, i.bill_id, i.series, f.state AS fiscal_state, f.ord, i.fisc
        (SELECT json_group_array(json_object('ref', c.invoice_ref, 'amount_minor', c.total_minor)) FROM invoices c
          WHERE c.ref_invoice_id = i.invoice_id AND c.series = 'credit') AS credits_json,
        -- ⚠️ 05 v1.0.69 DQ2-1: each invoice line's plain options, from its order line (the event carries none)
-       ${lineOptionsSql('e.payload')} AS line_options_json
+       ${lineOptionsSql('e.payload')} AS line_options_json,
+       -- ⚠️ 05 v1.0.71 QA13-20: a credit note's return — who asked for it and who paid its cash out (the give-back's row)
+       (SELECT r.requester_staff_id FROM bill_returns r WHERE r.credit_invoice_id = i.invoice_id) AS returned_by,
+       (SELECT p.taken_by_staff_id FROM bill_returns r JOIN bill_payments p ON p.return_id = r.return_id AND p.direction = 'out' AND p.removed_at IS NULL
+         WHERE r.credit_invoice_id = i.invoice_id ORDER BY p.added_at LIMIT 1) AS paid_out_by
 FROM invoices i
 LEFT JOIN fiscal_outbox f ON f.invoice_id = i.invoice_id
 LEFT JOIN events e ON e.branch_id = @branch_id AND e.seq = f.ord
@@ -95,6 +99,9 @@ interface InvoiceRow {
   /** ⚠️ 05 v1.0.54 QA5-56 */
   credits_json: string;
   line_options_json: string | null; // ⚠️ 05 v1.0.69 DQ2-1
+  /** ⚠️ 05 v1.0.71 QA13-20: a credit's return requester and the give-back's payer (null: not paid out yet) */
+  returned_by: string | null;
+  paid_out_by: string | null;
 }
 
 // The receipt's payments: the invoice's `payment_ids` joined by id, in the invoice's order, regardless of `removed_at`
@@ -242,7 +249,10 @@ function printBillDocumentCommand(log: Log) {
           docCtx,
         );
       } else {
-        doc = buildCreditNoteDoc({ invoice, buyer_id: buyer, fiscal, duplicate, cashier_name, cause: creditCause(invoice), line_options: parseLineOptions(row.line_options_json) }, docCtx); // Q-3: the last 4 ⚠️ 05 v1.0.57 P5; ⚠️ 05 v1.0.69 DQ2-1
+        // ⚠️ 05 v1.0.71 QA13-20: once paid out, the credit note names who returned and who paid the cash out
+        const nameOf = (id: string | null) => (id === null ? null : (ctx.directory.get(id)?.display_name ?? null));
+        const give_back = row.paid_out_by === null ? undefined : { returned_by: nameOf(row.returned_by), paid_out_by: nameOf(row.paid_out_by) };
+        doc = buildCreditNoteDoc({ invoice, buyer_id: buyer, fiscal, duplicate, cashier_name, cause: creditCause(invoice), line_options: parseLineOptions(row.line_options_json), ...(give_back === undefined ? {} : { give_back }) }, docCtx); // Q-3: the last 4 ⚠️ 05 v1.0.57 P5; ⚠️ 05 v1.0.69 DQ2-1
       }
       if (duplicate !== null) doc = { ...doc, duplicate: { ...duplicate, by_staff_id: ctx.actor.staffId } };
 

@@ -5389,6 +5389,12 @@ export const en = {
   'desk.sm4.cash_back': "Cash back (returns)", // ⚠️ 05 v1.0.70
   'desk.sm4.net_cash': "Net cash", // ⚠️ 05 v1.0.70
   'billing.sm1.scope_help_every': "Every bill: dine-in, takeaway, parking and pay-later bills all get the service charge.", // ⚠️ 05 v1.0.70
+  'desk.sm4.advances_returned': "Advances returned", // ⚠️ 05 v1.0.71
+  'billing.desk.open_failed': "Could not open {id} · check the connection and press Enter again", // ⚠️ 05 v1.0.71
+  'alerts.reconnecting_as_of': "Reconnecting… · as of {time}", // ⚠️ 05 v1.0.71
+  'billing.report.printed_ack': "Printed · {printer}", // ⚠️ 05 v1.0.71
+  'billing.desk.refunded_net': "Refunded · net {n}", // ⚠️ 05 v1.0.71
+  'billing.report.taker_cash_back': "{name} · cash back", // ⚠️ 05 v1.0.71
 } as const;
 
 export type MessageKey = keyof typeof en;

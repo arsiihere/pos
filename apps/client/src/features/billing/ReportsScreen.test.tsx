@@ -240,6 +240,14 @@ describe('[05 §8 Reports, §6] Today so far (frame XReport)', () => {
     expect(rowText(v, 'Comps, voids, reopens')).toEqual(['Comps2,900', 'Comp removals1 · 1,450', 'Voids · Wastage3 · 900', 'Reopens1 · 5,996', 'asked Sana, approved Imran']);
   });
 
+  it('[05 v1.0.71 QA13-20] takings by person: a give-back counts against who paid it out, on its own line — "Ali 3,318" then "Ali · cash back −2,010"', async () => {
+    const x = report({ takings_by_taker: [{ staff_id: 'S-SANA', amount_minor: 402_000 }, { staff_id: 'S-ALI', amount_minor: 130_800, out_minor: 201_000 }] });
+    const v = await show(setup({ x: { ok: true, data: { report: x, staff_names: NAMES } } }));
+    const r = rowText(v, 'Payments by mode');
+    const at = r.indexOf('Takings by person');
+    expect(r.slice(at + 1, at + 4)).toEqual(['Sana4,020', 'Ali3,318', 'Ali · cash back−2,010']);
+  });
+
   it('[§6] Retry fiscal now only with close-business-day: RetryFiscalNow {} → "{n} waiting — sending now"; reads the X again', async () => {
     const none = await show(setup());
     expect(none.buttons().some((b) => b.textContent === 'Retry fiscal now')).toBe(false);

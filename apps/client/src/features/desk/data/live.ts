@@ -75,8 +75,9 @@ export function liveDesk(d: LiveDeps): DeskData {
       const r = await api.paymentModes();
       return r.ok ? { ok: true, data: r.data.modes } : r;
     },
-    async shift() {
-      const r = await api.shift();
+    async shift(shift_id?: string) {
+      // ⚠️ 05 v1.0.71 QA13-11: a closed shift by its id (the close screen's report, read again after the count)
+      const r = await (shift_id === undefined ? api.shift() : api.shift(shift_id));
       return r.ok ? { ok: true, data: asShift(r.data) } : r;
     },
     async billsToday(o) {
