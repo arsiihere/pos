@@ -6,7 +6,8 @@ import { billingErrorKey, CARD_CODE_PATTERN, refusalName } from '../billing/erro
 import { dt, DtText, TText, type DeskKey } from './i18n';
 import { Chip, Ico, Money, Num, off, Rs, Sec, Tm } from './parts';
 import { BillRow, idName, Rail, rowKey, shownId, type RailSeg } from './Rail';
-import { BillCol, IdleCol, tapOnly } from './BillCol';
+import { BillCol, checkPrintState, IdleCol, tapOnly } from './BillCol';
+import { DOC_CHECK_MS } from '../print/follow';
 import { methodName, OpenShiftCard, paidParts, PayCard, PayCash, PayDone, PayFrozen, PayMixed, PayPick, PayQr, PaySettled, PayShell, followReceipt, receiptStateOf, walletName, type MethodTotals, type ReceiptState } from './PayCol';
 import { createDeskKeys, SCAN_FLUSH_MS, type DeskKeyAction, type DeskMethod, type DeskPhase } from './keymap';
 import { clockText, majorOf, minorOf, mmss, money } from './format';
@@ -888,6 +889,35 @@ export function DeskScreen(p: DeskScreenProps) {
     setQ('');
     return true;
   };
+  // ⚠️ 05 v1.0.71 QA13-12 (MAJOR): the desk's "Check bill" always prints or says why not — "Check bill sent to <printer>"
+  // (its line then follows the printer: Not printed · <printer> → Printed / Old amount), "No bill printer…", or the
+  // hub's refusal; never nothing
+  const printCheck = async () => {
+    if (bill === null) return;
+    const r = await data.printCheckBill({ bill_ref: refNow(bill) });
+    const say = (text: string) => {
+      setToast(text);
+      setTimeout(() => setToast((x) => (x === text ? null : x)), 5000);
+    };
+    if (!r.ok) {
+      const key = r.error.kind === 'api' ? billingErrorKey(r.error.code, r.error.details, {}) : 'errors.UNKNOWN';
+      say(key === 'errors.UNKNOWN' ? t('tables.toast.needs_hub') : fill(t(key), { name: refusalName(r.error.kind === 'api' ? r.error.details : {}) }));
+      return;
+    }
+    say(r.data.printed ? fill(t('billing.check_sent'), { printer: r.data.printer_name ?? '' }) : t('billing.no_printer'));
+    void reread();
+  };
+  // ⚠️ 05 v1.0.71 QA13-7 / QA13-12: the open bill's check bill line follows the printer, whichever device printed it —
+  // while its newest check job is queued or Not printed the bill is read again (DOC_CHECK_MS), so a late print moves it
+  // to "Printed" (or "Old amount — print again" when the bill changed after that print) without a frame or a reload
+  const checkFollow = bill !== null && paidRow === null && ['printing', 'failed'].includes(checkPrintState(bill)?.state ?? 'none');
+  const rereadRef = useRef(reread);
+  rereadRef.current = reread;
+  useEffect(() => {
+    if (!checkFollow) return;
+    const id = setInterval(() => void rereadRef.current(), DOC_CHECK_MS);
+    return () => clearInterval(id);
+  }, [checkFollow]);
   // ⚠️ 05 v1.0.70 QA12-2 (R11-2): a picked paid bill's receipt line follows the printer too (THE receipt follow): a
   // receipt still printing or not printed is read again until it is Printed — never a "Receipt printing" left standing
   const paidBillId = paidRow?.bill_id ?? null;
@@ -2241,7 +2271,7 @@ export function DeskScreen(p: DeskScreenProps) {
                         onClick={(e) => {
                           e.currentTarget.blur();
                           if (offline) return;
-                          void data.printCheckBill({ bill_ref: refNow(bill) }).then((r) => r.ok && void reread());
+                          void printCheck();
                         }}
                       >
                         {t('billing.desk.check_reprint')}
@@ -2294,7 +2324,7 @@ export function DeskScreen(p: DeskScreenProps) {
         }
         onAct={(a) => {
           if (a === 'check') {
-            void data.printCheckBill({ bill_ref: refNow(bill) }).then((r) => r.ok && void reread());
+            void printCheck();
           }
           else actOn(a);
         }}

@@ -7,6 +7,7 @@ import { Ico, type IconName } from '../../../alerts/ui';
 import { billingApi } from '../../../billing/api';
 import type { BillView } from '../../../billing/contracts';
 import { pendingVoidsOf } from '../../../voids/pending';
+import { followCheckBill } from '../../../print/check-bill';
 import type { MarkServedResult, SeatingOrder } from '../../orders/contracts';
 import { money, MONEY_DIR } from '../../orders/money';
 import { useShell, type Shell } from '../../shell/hooks';
@@ -496,9 +497,11 @@ export function BillPart({ code, seating, asked, canAsk }: BillPartProps) {
       shell.toasts.show({ text: checkBillRefusal(answer.error), tone: 'warn' });
       return;
     }
-    shell.toasts.show(
-      answer.data.printed ? { text: fill(t('dn.bl.printed'), { printer: answer.data.printer_name ?? '' }), tone: 'ok' } : { text: t('dn.bl.no_printer'), tone: 'warn' },
-    );
+    // ⚠️ 05 v1.0.71 QA13-7: never "Printed" from the reply (it only means queued) — "sent", then the printer's answer
+    followCheckBill(shell, answer.data, async () => {
+      const b = await api.bill({ seating_id: seatingId });
+      return b.ok ? (b.data.prints ?? null) : null;
+    }, { noPrinter: t('dn.bl.no_printer') });
   };
   const rate = (r: number | null) => (r === null ? null : fill(t('dn.bl.tax'), { n: String(r / 100) }));
   return (

@@ -147,7 +147,8 @@ describe('[05 §6.3, #59] PrintCheckBill', () => {
     const s = seatingWith(VX.tables.T4, 2);
     const r = await print({ bill_ref: { seating_id: s.seating_id } });
     expect(r.status).toBe(200);
-    expect(r.events.map((e) => e.event_type)).toEqual(['BillOpened', 'ChargeApplied', 'CheckBillPrinted', 'TableMarksChanged']);
+    // ⚠️ 05 v1.0.71 QA13-7: the first print of a seating asks for the bill (02a BillRequested), once
+    expect(r.events.map((e) => e.event_type)).toEqual(['BillOpened', 'ChargeApplied', 'CheckBillPrinted', 'TableMarksChanged', 'BillRequested']);
     const bill_id = r.events[0]!.stream_id;
     const [job] = jobs();
     expect(job).toBeDefined();

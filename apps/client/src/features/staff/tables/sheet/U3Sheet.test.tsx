@@ -249,7 +249,29 @@ describe('[02a v1.1.15 DN-22] the U3 table sheet', () => {
     m.click(part.querySelector('[data-print-check]'));
     await flush();
     expect(sent(calls)).toEqual([{ name: 'command:PrintCheckBill', payload: { bill_ref: { seating_id: 'S1' } } }]);
-    expect(toast(shell)?.text).toBe('Printed at Counter printer');
+    // ⚠️ 05 v1.0.71 QA13-7: the reply means queued — "sent", never "Printed at …" (the printer may be off)
+    expect(toast(shell)?.text).toBe('Check bill sent to Counter printer');
+  });
+
+  it('[05 v1.0.71 QA13-7] printer off: "sent" → "Not printed · Counter printer" from the hub\'s job state; the late ack → "Check bill printed"', async () => {
+    rounds = [round('O1', [line('karahi', { stage: 'served', served_at: NOW - MIN })])];
+    const job = { job_id: 'J1', doc_kind: 'check', state: 'failed', printer_name: 'Counter printer', last_error: 'offline' };
+    const view = { totals_by_mode: [{ mode_id: 'cash', class: 'cash', tax_rate_bp: 1600, total_minor: 421_000 }], prints: [job] };
+    const { shell } = fakeShell({
+      queries: { '/queries/bill?': { ok: true, data: view } },
+      commands: [{ ok: true, data: { printed: true, printer_name: 'Counter printer', job_id: 'J1' } }],
+    });
+    await render(shell);
+    m.click(slotBtn('bill'));
+    await flush();
+    m.click(m.container.querySelector('[data-print-check]'));
+    await flush();
+    await flush();
+    expect(toast(shell)?.text).toBe('Not printed · Counter printer');
+    // the printer comes back: its ack frame (late) → Printed
+    act(() => shell.live.frame({ type: 'print_job', job_id: 'J1', state: 'printed', printer_name: 'Counter printer', order_id: null } as never));
+    await flush();
+    expect(toast(shell)?.text).toBe('Check bill printed');
   });
 
   it('[#101 #107 DN-19c] the sheet closing inside the 5 s sends the held ask at once — never dropped', async () => {

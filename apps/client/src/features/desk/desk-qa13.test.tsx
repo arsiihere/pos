@@ -78,3 +78,38 @@ describe('[05 v1.0.71 QA13-10 MAJOR] Enter opens the exact match even while anot
     expect(openId()).toBe(second);
   });
 });
+
+describe('[05 v1.0.71 QA13-7 / QA13-12 MAJOR] one check-bill print state: the desk\'s Check bill always prints or says why; its line follows a late print', () => {
+  it('a tap says "Check bill sent to Counter printer"; a refusal says why (never nothing)', async () => {
+    const data = await desk();
+    const [first] = ids().filter((x) => /^T\d+$/.test(x)) as [string];
+    await openRow(first);
+    m!.click($('[data-check-bill]'));
+    await flush(8);
+    expect(document.body.textContent).toContain('Check bill sent to Counter printer');
+    data.printCheckBill = async () => ({ ok: false, error: { kind: 'api', status: 409, code: 'BILL_NOT_OPEN', details: { state: 'closed' } } }) as never;
+    m!.click($('[data-check-bill]'));
+    await flush(8);
+    expect(document.body.textContent).not.toContain('Check bill sent to Counter printer');
+    expect(document.body.textContent).toContain('This bill is already closed');
+  });
+
+  it('printed from another device with the printer off: "Not printed · Counter printer"; the printer comes back → "Check bill printed" with no frame', async () => {
+    const data = await desk();
+    const [first] = ids().filter((x) => /^T\d+$/.test(x)) as [string];
+    let acked = false;
+    const real = data.bill.bind(data);
+    data.bill = (async (ref: Parameters<typeof real>[0]) => {
+      const r = await real(ref);
+      if (!r.ok) return r;
+      const job = { job_id: 'J-TAB', doc_kind: 'check', state: acked ? 'printed' : 'failed', printer_name: 'Counter printer', last_error: null };
+      return { ok: true, data: { ...r.data, prints: [job, ...r.data.prints], check_printed_at: acked ? NOW + 60_000 : null, check_old: false } };
+    }) as typeof data.bill;
+    await openRow(first);
+    expect($('[data-check-print]')?.textContent).toBe('Not printed · Counter printer');
+    acked = true;
+    await new Promise((r) => setTimeout(r, 2_300));
+    await flush(8);
+    expect($('[data-check-print]')?.getAttribute('data-check-print')).toBe('printed');
+  });
+});
