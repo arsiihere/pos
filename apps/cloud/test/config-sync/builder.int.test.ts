@@ -89,6 +89,7 @@ describe('buildSnapshot', () => {
       reserve_units: 0,
       alternates: [],
       carry_times: [],
+      is_counter: false, // ⚠️ 01a v2.15 CS-3
     };
     // 01a v2.3 §4.3 V4: is_ready_item at its default (false) rides with the knobs.
     // ⚠️ 01a v2.7.5 MD-5 (STAB-7): the builder always sends each item's max_delay_ms / max_delay_unlimited

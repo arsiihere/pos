@@ -8,8 +8,10 @@ import { Chip, Ico, Money, Num, Rs, Tm, off } from '../parts';
 import { DtText, dt, type DeskKey } from '../i18n';
 import { clockText, majorOf, minorOf } from '../format';
 import type { DayCheck, DiffReason, TodayView } from '../data/manager-types';
+import type { ZPrintView } from '../../billing/contracts';
+import { followDocument } from '../../print/follow';
 import { checkRows, type CheckRow } from './day-check';
-import { dayLabel, errText, LoadFailed, MgrRoot, printToast, reportLabel } from './parts';
+import { dayLabel, errText, LoadFailed, MgrRoot, followReport, reportLabel, loadFailed } from './parts';
 import { useLiveReload, type ReportProps } from './TodaySoFar';
 import { idName } from '../Rail';
 
@@ -66,11 +68,28 @@ export function DayClose(p: DayCloseProps) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [carry, setCarry] = useState(false);
-  const [done, setDone] = useState<{ date: string; z: number | null } | null>(null);
+  const [done, setDone] = useState<{ date: string; z: number | null; print?: ZPrintView | null } | null>(null);
+  // ⚠️ 05 v1.0.70 QA12-2 (R11-2 / R10-2): the day report's line follows its print job (THE document follow) — "is
+  // printing" until the printer's ack ("printed on X") or a failed send ("Not printed · X"), never left standing
+  const doneDate = done?.date ?? null;
+  const zPending = done !== null && done.z !== null && (done.print === undefined || done.print === null || done.print.state !== 'printed');
+  useEffect(() => {
+    if (!zPending || doneDate === null) return;
+    return followDocument<ZPrintView | null>({
+      job_id: null,
+      read: async () => {
+        const z = await data.zOf(doneDate);
+        return z.ok && z.data !== null && z.data.print !== undefined ? z.data.print : null;
+      },
+      fromFrame: () => null,
+      rank: (s) => (s === null || s.state === 'waiting' || s.state === 'printing' ? 0 : s.state === 'printed' ? 2 : 1),
+      on: (print) => setDone((d) => (d !== null && d.date === doneDate ? { ...d, print } : d)),
+    });
+  }, [zPending, doneDate, data]);
 
   const load = useCallback(async () => {
     const [c, x] = await Promise.all([data.dayCheck(), data.today()]);
-    setFailed(!c.ok);
+    setFailed(loadFailed(c)); // ⚠️ 05 v1.0.68 QA11-8: between days is no failure
     if (c.ok) {
       setRead(c.data);
       setAsOf(p.now());
@@ -89,7 +108,8 @@ export function DayClose(p: DayCloseProps) {
 
   const check: DayCheck | null = read === null ? null : { ...read, ...hub };
   const rows = check === null ? [] : checkRows(check);
-  const bad = rows.filter((r) => r.state === 'bad' && r.soft !== true).length;
+  // ⚠️ 05 v1.0.65 QA10-8 (R10-8): every red row blocks — the Close button never looks ready before the hub says no
+  const bad = rows.filter((r) => r.state === 'bad').length;
   const d = today === null ? '' : dayLabel(today.business_date);
 
   const closeDay = async () => {
@@ -123,7 +143,7 @@ export function DayClose(p: DayCloseProps) {
     let z = await data.zOf(date);
     if (z.ok && z.data === null) z = await data.zOf(date);
     setBusy(false);
-    setDone({ date, z: z.ok && z.data !== null ? z.data.z_no : null });
+    setDone({ date, z: z.ok && z.data !== null ? z.data.z_no : null, print: z.ok && z.data !== null ? (z.data.print ?? null) : null });
     p.onClosed?.(date);
   };
 
@@ -137,9 +157,24 @@ export function DayClose(p: DayCloseProps) {
             </div>
             <b>
               <DtText k="close.done_t" v={{ d: <Tm>{dayLabel(done.date)}</Tm> }} />
+              {/* ⚠️ 05 v1.0.70 QA12-16: two days on one date are told apart by their DR number */}
+              {done.z !== null && (
+                <>
+                  {' · '}
+                  <span className="mono" dir="ltr">
+                    {reportLabel(done.z)}
+                  </span>
+                </>
+              )}
             </b>
             <p className="dk-u3-w620">
-              <DtText k="close.done_p" v={{ n: <span className="mono" dir="ltr">{done.z === null ? '—' : reportLabel(done.z)}</span> }} />
+              {done.print?.state === 'printed' || done.print?.state === 'failed' ? (
+                <span data-z-print={done.print.state}>
+                  {fill(t(done.print.state === 'printed' ? 'billing.dayclose.report_printed' : 'billing.dayclose.report_not_printed'), { n: done.z === null ? '—' : reportLabel(done.z), printer: done.print.printer_name ?? '' })}
+                </span>
+              ) : (
+                <DtText k="close.done_p" v={{ n: <span className="mono" dir="ltr">{done.z === null ? '—' : reportLabel(done.z)}</span> }} />
+              )}
             </p>
             {p.exits.reports && (
               <div className="row">
@@ -147,7 +182,7 @@ export function DayClose(p: DayCloseProps) {
                   <Ico n="eye" />
                   {dt('days.title')}
                 </button>
-                <button type="button" className="tk-btn tk-btn--lg" {...off(!p.online)} onClick={() => void (p.online ? data.printDay(done.date).then((r) => p.toast(printToast(r))) : undefined)}>
+                <button type="button" className="tk-btn tk-btn--lg" {...off(!p.online)} onClick={() => void (p.online ? data.printDay(done.date).then((r) => followReport(r, p.toast, p.jobs)) : undefined)}>
                   <Ico n="print" />
                   {dt('done.reprint')}
                 </button>
@@ -162,11 +197,19 @@ export function DayClose(p: DayCloseProps) {
   const sub = (r: CheckRow): ReactNode => {
     // ⚠️ 05 v1.0.50 S1 (R3-10): the card totals stay on screen once typed (green when they match), so a total can be fixed
     // ⚠️ 05 v1.0.62 QA9-11 (R9-11): the wallet row names the money carried from an earlier day
-    if (check !== null && r.id === 'verify' && (check.carried ?? []).length > 0)
+    // ⚠️ 05 v1.0.65 QA10-6 (R10-6): and every wallet payment still to verify from an earlier day ("To verify · from <day>")
+    if (check !== null && r.id === 'verify' && ((check.carried ?? []).length > 0 || (check.verify_from ?? []).length > 0))
       return (
         <div className="dk-sub" data-carried>
           <div className="dk-sub__inline">
-            {check.carried!.map((c, i) => (
+            {(check.verify_from ?? []).map((c, i) => (
+              <span key={`v${i}`} className="dk-x-contents" data-verify-from="">
+                {/* ⚠️ 05 v1.0.68 QA11-8 (R11-8): the DR number when both days share a date ("from DR-0001"), else the day */}
+                {fill(t('billing.day_close.verify_from'), { day: c.z_no !== undefined && today?.business_date === c.business_date ? reportLabel(c.z_no) : dayLabel(c.business_date), mode: c.mode_name, name: c.name })}
+                <Money m={c.amount_minor} />
+              </span>
+            ))}
+            {(check.carried ?? []).map((c, i) => (
               <span key={i} className="dk-x-contents">
                 {fill(t('billing.day_close.carried'), { mode: c.mode_name, name: c.name })}
                 <Money m={c.amount_minor} />
@@ -392,7 +435,7 @@ export function DayClose(p: DayCloseProps) {
 function CheckLine({ r, children }: { r: CheckRow; children: ReactNode }) {
   return (
     <>
-      <div className={`dk-check dk-check--${r.state}`}>
+      <div className={`dk-check dk-check--${r.state}`} data-check-row={r.id}>
         <span className="dk-check__ic">
           <Ico n={ICON[r.state]} />
         </span>

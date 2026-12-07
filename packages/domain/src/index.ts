@@ -9,6 +9,7 @@ export * from './line-total.js';
 export * from './menu-lines.js';
 export * from './alert-constants.js';
 export * from './kds.js';
+export * from './late.js';
 export * from './print.js';
 export * from './print-render.js';
 export * from './print-layout.js';

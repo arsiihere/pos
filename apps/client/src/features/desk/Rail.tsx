@@ -51,6 +51,8 @@ export interface RowExtras {
   extraChip?: ReactNode;
   /** ⚠️ 05 v1.0.47 QA-29 (F7): the picked method's due on the open bill's row (the hub's figure); absent = the row's */
   amount?: number;
+  /** ⚠️ 05 v1.0.71 QA13-19a: a closed (paid) bill's row in the search results — no age ("open N min"); its chip says when it was paid */
+  closed?: boolean;
 }
 
 export function BillRow({ r, now, sel, quiet, dense, extras, onPick }: { r: DeskRow; now: number; sel: boolean; quiet?: boolean; dense?: boolean; extras?: RowExtras; onPick: () => void }) {
@@ -67,6 +69,8 @@ export function BillRow({ r, now, sel, quiet, dense, extras, onPick }: { r: Desk
   if (r.block_reasons.includes('void_pending')) chips.push(<Chip key="v" tone="warn" icon="warn">{dt('desk.badge.void')}</Chip>);
   else if (r.block_reasons.length > 0) chips.push(<Chip key="b" tone="warn" icon="warn">{dt('desk.badge.blocked')}</Chip>);
   if (r.ready) chips.push(<Chip key="r" tone="ok" icon="check">{dt('desk.badge.ready')}</Chip>);
+  // ⚠️ 05 v1.0.64 D2: a round sent after the ask shows before the cashier takes money (clears on a check bill)
+  if (r.new_items === true) chips.push(<Chip key="n" tone="warn" icon="plus">{dt('desk.badge.new_items')}</Chip>);
   if (extras?.extraChip) chips.push(<span key="x">{extras.extraChip}</span>);
   const cls = `dk-row dk-t--${r.order_type}${sel ? ' is-sel' : ''}${r.has_open_request ? ' dk-row--wait' : ''}${quiet ? ' dk-row--quiet' : ''}`;
   return (
@@ -79,7 +83,15 @@ export function BillRow({ r, now, sel, quiet, dense, extras, onPick }: { r: Desk
         </b>
         <small>
           <Ico n={TYPE_ICON[r.order_type] ?? 'bill'} />
-          {dt(`desk.type.${r.order_type}`)} · <span className={ageClass(age)}><AgeText {...age} /></span>
+          {dt(`desk.type.${r.order_type}`)}
+          {extras?.closed !== true && (
+            <>
+              {' · '}
+              <span className={ageClass(age)}>
+                <AgeText {...age} />
+              </span>
+            </>
+          )}
         </small>
         {chips.length > 0 && (
           <span className="row dk-x-gap6">
@@ -130,15 +142,15 @@ export interface RailProps {
   onQuery?: (q: string) => void;
   onQueryKey?: (k: 'Enter' | 'Escape' | 'ArrowDown' | 'ArrowUp') => void;
   onTool: (tool: 'drawer' | 'petty' | 'drop' | 'shift') => void;
-  showAllRush: boolean;
-  onMore: () => void;
   /** lane U2: row key → minutes since this desk asked a manager */
   waitedMin?: Record<string, number>;
   /** ⚠️ 05 v1.0.47 QA-29 (F23): my own requests still waiting, with Take back (above the takings strip) */
   mine?: ReactNode;
+  /** ⚠️ 05 v1.0.70 QA12-3: the approved returns still to give back — always first on To pay (never hidden) */
+  giveBacks?: ReactNode;
+  /** ⚠️ 05 v1.0.71 QA13-18: the give-backs listed now (the search's matches) and all waiting (the To pay badge counts them) */
+  giveBackCount?: { shown: number; waiting: number };
 }
-
-const RUSH_ROWS = 13;
 
 export function Rail(p: RailProps) {
   const groups = groupRows(p.rows);
@@ -195,10 +207,10 @@ export function Rail(p: RailProps) {
           </Sec>
         ) : (
           <Sec icon="search">
-            <DtText k="desk.found" v={{ n: <Num>{s.hits.length + (s.paidCount ?? 0)}</Num> }} />
+            <DtText k="desk.found" v={{ n: <Num>{s.hits.length + (s.paidCount ?? 0) + (p.giveBackCount?.shown ?? 0)}</Num> }} />
           </Sec>
         )}
-        {s.hits.length === 0 && s.paidAny !== true && <div className="tk-hint">{dt('desk.nothing')}</div>}
+        {s.hits.length === 0 && s.paidAny !== true && (p.giveBackCount?.shown ?? 0) === 0 && <div className="tk-hint">{dt('desk.nothing')}</div>}
         {s.hits.map((r) => row(r, { extraChip: s.phone !== null ? <Chip icon="phone">{`•••• ${s.phone}`}</Chip> : undefined }))}
         {s.paidToday}
         <div className="tk-hint">
@@ -214,20 +226,26 @@ export function Rail(p: RailProps) {
       </>
     );
   } else if (p.rush) {
-    const all = [...groups.asked, ...groups.manager];
-    const shown = p.showAllRush ? all : all.slice(0, RUSH_ROWS);
+    // ⚠️ 05 v1.0.70 QA7-2 flake (root cause): a rush lists EVERY bill, dense — no "{n} more" cut. The desk turns rush on
+    // by itself at 12 asked bills, and the cut hid every asked bill past the 13th, oldest first: a new token on a busy
+    // counter was not on the rail at all.
+    const all = [...groups.asked, ...groups.manager, ...groups.yesterday];
     body = (
       <>
         <Sec icon="clock" count={groups.asked.length} tone="danger">
           {dt('desk.g.asked')}
         </Sec>
-        {shown.map((r) => row(r, { dense: true }))}
-        {!p.showAllRush && all.length > RUSH_ROWS && (
-          <button type="button" className="tk-sec dk-x-bare" onClick={p.onMore}>
-            <span className="tk-sec__end">
-              <DtText k="desk.g.more" v={{ n: <Num>{all.length - RUSH_ROWS}</Num> }} /> ↓
-            </span>
-          </button>
+        {all.map((r) => row(r, { dense: true }))}
+        {/* ⚠️ 05 v1.0.68 QA7-2 flake (root cause, with QA11-1): in a rush the "not asked" bills (a pay-later token whose food
+            is not ready) were never listed — the row was there while searched and gone once the search was cleared. Every
+            open bill is on the rail when the search is empty; the not-asked ones follow the asked list. */}
+        {groups.eating.length > 0 && (
+          <>
+            <Sec icon="tables" count={groups.eating.length}>
+              {dt('desk.g.not_asked')}
+            </Sec>
+            {groups.eating.map((r) => row(r, { dense: true, quiet: true }))}
+          </>
         )}
       </>
     );
@@ -251,6 +269,15 @@ export function Rail(p: RailProps) {
             </Sec>
             {groups.manager.map((r) => row(r))}
           </>
+        )}
+        {/* ⚠️ 05 v1.0.65 QA10-6 (R10-6): an earlier day's unpaid bills, apart ("From yesterday"), never mixed into today's */}
+        {groups.yesterday.length > 0 && (
+          <div data-from-yesterday="">
+            <Sec icon="clock" count={groups.yesterday.length} tone="warn">
+              {t('q.yesterday')}
+            </Sec>
+            {groups.yesterday.map((r) => row(r))}
+          </div>
         )}
         {groups.eating.length > 0 && (
           <>
@@ -296,7 +323,7 @@ export function Rail(p: RailProps) {
         <div className="dk-seg">
           <button type="button" className={p.seg === 'pay' ? 'is-sel' : ''} onClick={() => p.onSeg('pay')}>
             {dt('desk.to_pay')}
-            <span className="tk-chip tk-chip--brand num">{p.mode === 'error' ? 0 : toPayCount(groups)}</span>
+            <span className="tk-chip tk-chip--brand num">{p.mode === 'error' ? 0 : toPayCount(groups) + (p.giveBackCount?.waiting ?? 0)}</span>
           </button>
           <button type="button" className={p.seg === 'paid' ? 'is-sel' : ''} onClick={() => p.onSeg('paid')}>
             {t('billing.desk.paid_my_shift')}
@@ -304,7 +331,10 @@ export function Rail(p: RailProps) {
           </button>
         </div>
       </div>
-      <div className={`dk-list${p.rush && p.search === null ? ' dk-list--dense' : ''}`}>{body}</div>
+      <div className={`dk-list${p.rush && p.search === null ? ' dk-list--dense' : ''}`}>
+        {p.seg === 'pay' && p.mode !== 'error' && p.giveBacks}
+        {body}
+      </div>
       {p.mine}
       <div className={`dk-take${p.takings.wallet_minor != null ? ' dk-take--4' : ''}`}>
         <div>

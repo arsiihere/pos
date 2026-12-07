@@ -17,7 +17,7 @@ const placeOf = (order_type: string, identifier: string) => (order_type === 'din
 
 const asRow = (r: OpenBillRow): DeskRow => ({
   ...r,
-  who_name: null, // U-1: no 05 row gives the waiter / customer name on a row
+  who_name: r.customer_name ?? null, // ⚠️ 05 v1.0.65 QA10-12 (R10-12): the typed customer name, full (U-1: was none)
   place_name: placeOf(r.order_type, r.identifier),
   hold: r.hold ?? null, // ⚠️ 05 v1.0.50 S2
   ready: false, // U-3: no 05 row gives "all ready" on a row
@@ -63,7 +63,7 @@ export function liveDesk(d: LiveDeps): DeskData {
       const r = await api.openBills();
       if (!r.ok) return r;
       for (const b of r.data.bills) for (const k of refKeys(b)) askedAt.set(k, b.asked_at);
-      return { ok: true, data: { bills: r.data.bills.map(asRow), as_of_seq: r.data.as_of_seq, read_at: d.now() } };
+      return { ok: true, data: { bills: r.data.bills.map(asRow), as_of_seq: r.data.as_of_seq, read_at: d.now(), give_backs: r.data.give_backs ?? [] } };
     },
     async bill(ref) {
       const r = await api.bill(ref);
@@ -75,8 +75,9 @@ export function liveDesk(d: LiveDeps): DeskData {
       const r = await api.paymentModes();
       return r.ok ? { ok: true, data: r.data.modes } : r;
     },
-    async shift() {
-      const r = await api.shift();
+    async shift(shift_id?: string) {
+      // ⚠️ 05 v1.0.71 QA13-11: a closed shift by its id (the close screen's report, read again after the count)
+      const r = await (shift_id === undefined ? api.shift() : api.shift(shift_id));
       return r.ok ? { ok: true, data: asShift(r.data) } : r;
     },
     async billsToday(o) {

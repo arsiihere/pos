@@ -1,3 +1,4 @@
+import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flush, mount, type Mounted } from '../../../../../test/dom';
 import type { HubResult } from '../../../../api/hub-admin';
@@ -8,6 +9,7 @@ import { createPermissions } from '../../shell/permissions';
 import { createToastBus } from '../../shell/toast';
 import type { Enqueue, EnqueueResult, MapTile, TableMapBody, TablesApi } from '../contracts';
 import { createLocalFlags } from '../local-flags';
+import { billHold } from '../sheet/bill-hold';
 import { TableSheet } from '../sheet/TableSheet';
 
 // 02a §3.13, §6.12–§6.14, §8 Offline (02a-D23 CallWaiter, CallWaiterNobody; 02a-D24 AskBill; 02-D13 Clean,
@@ -62,7 +64,8 @@ function fakeShell(o: { perms?: string[]; tile?: MapTile; online?: boolean; queu
   const shell: Shell = {
     device: { token: 'T', id: 'DEV1', type: 'tablet' },
     meta: { tenantId: 'TEN', branchId: 'BR', branchName: 'Gulberg', hubNowMs: NOW, utcOffsetMs: 0 },
-    api: {} as never,
+    // the bill part's 05 bill view read (no totals in these tests)
+    api: { query: async () => ({ ok: false, error: { kind: 'network' } }) } as never,
     tables,
     orders: {} as never,
     live: createLiveBus(),
@@ -81,6 +84,26 @@ function fakeShell(o: { perms?: string[]; tile?: MapTile; online?: boolean; queu
 }
 
 let m: Mounted;
+/** ⚠️ 02a v1.1.15 DN-22 (#113): a slot's button */
+const slotBtn = (id: 'add' | 'serve' | 'bill' | 'more'): HTMLElement =>
+  m.container.querySelector<HTMLElement>(id === 'add' ? '[data-slot="add"] .dn-slot__main, button[data-slot="add"]' : `button[data-slot="${id}"]`)!;
+/** ⚠️ 02a v1.1.16 DN-23: the More slot opens More's own sheet (frame SheetMore) in place of the table sheet */
+const moreSheet = () => m.container.querySelector<HTMLElement>('[data-frame="SheetMore"]');
+function inMore(label: string): HTMLElement {
+  if (moreSheet() === null) m.click(slotBtn('more'));
+  return m.button(label, moreSheet()!);
+}
+/** DN-22 / §3.13 DN-19c: the Bill slot opens the bill part; its "Ask for bill" holds the ask 5 s (no confirm) */
+function askBill(): void {
+  const bill = slotBtn('bill');
+  if (bill.getAttribute('aria-expanded') !== 'true') m.click(bill);
+  m.click(m.container.querySelector('[data-ask-bill]'));
+}
+/** the 5 s end (bill-hold.test proves the timer; here the sheet's send) */
+async function holdEnds(): Promise<void> {
+  billHold().flush();
+  await flush();
+}
 beforeEach(() => {
   window.location.hash = '/tables/TB4?seating_id=S1';
 });
@@ -104,7 +127,7 @@ describe('[02a §3.13] call waiter, ask for bill, clean', () => {
   it('[02a §3.13] Call waiter: four chips, one tap sends; sub line without names (Q-16)', async () => {
     const { shell, calls } = fakeShell({ answers: { callWaiter: [RECIPIENTS(2)] } });
     await render(shell);
-    m.click(m.button('Call waiter'));
+    m.click(inMore('Call a helper'));
     const box = dlg()!;
     expect(box.textContent).toContain('Call a waiter to F4');
     expect(box.textContent).toContain('One tap sends. Its waiters get it; your screen stays quiet.');
@@ -123,7 +146,7 @@ describe('[02a §3.13] call waiter, ask for bill, clean', () => {
   it('[02a Q-16] repeated: true → "Already called" without a time; sets the local Call sent flag', async () => {
     const { shell } = fakeShell({ answers: { callWaiter: [{ ok: true, data: { alert_id: 'AL1', repeated: true } }] } });
     await render(shell);
-    m.click(m.button('Call waiter'));
+    m.click(inMore('Call a helper'));
     m.click(m.button('Water', dlg()!));
     await flush();
     expect(toast(shell)?.text).toBe('Already called');
@@ -134,7 +157,7 @@ describe('[02a §3.13] call waiter, ask for bill, clean', () => {
   it('[02a §3.13] recipients: 0 → "Nobody else is working" warn toast', async () => {
     const { shell } = fakeShell({ answers: { callWaiter: [RECIPIENTS(0)] } });
     await render(shell);
-    m.click(m.button('Call waiter'));
+    m.click(inMore('Call a helper'));
     m.click(m.button('Come to the table', dlg()!));
     await flush();
     expect(toast(shell)).toEqual({ text: 'Nobody else is working — you can call again in 5 min', sub: 'Go yourself or ask a manager', tone: 'warn' });
@@ -143,7 +166,7 @@ describe('[02a §3.13] call waiter, ask for bill, clean', () => {
   it('[02a §8 Offline] Call waiter offline → "Needs the hub", never queued', async () => {
     const off = fakeShell({ online: false });
     await render(off.shell);
-    const b = m.button('Call waiter');
+    const b = inMore('Call a helper');
     expect(b.getAttribute('aria-disabled')).toBe('true');
     m.click(b);
     expect(toast(off.shell)?.text).toBe('Needs the hub');
@@ -152,7 +175,7 @@ describe('[02a §3.13] call waiter, ask for bill, clean', () => {
     // the hub lost between the sheet and the tap: the call is not queued either
     const lost = fakeShell({});
     await render(lost.shell);
-    m.click(m.button('Call waiter'));
+    m.click(inMore('Call a helper'));
     m.click(m.button('Water', dlg()!));
     await flush();
     expect(toast(lost.shell)?.text).toBe('Needs the hub');
@@ -160,17 +183,16 @@ describe('[02a §3.13] call waiter, ask for bill, clean', () => {
     expect(lost.shell.localFlags.callSentAt('TB4')).toBeNull();
   });
 
-  it('[02a §8 Offline] Ask for bill / Clean go through Enqueue with seating_id: needs_hub → "Needs the hub"; queued → "Will be sent when the hub is back"', async () => {
+  it('[02a §8 Offline; v1.1.15 §3.13 DN-19c] Ask for bill / Clean go through Enqueue with seating_id: needs_hub → "Needs the hub"; queued → "Will be sent when the hub is back"', async () => {
     const seated = tile({ state: 'SEATED', live_order_count: 0 });
     const { shell, calls } = fakeShell({ online: false, tile: tile(), queue: [{ status: 'needs_hub' }, { status: 'queued', entry_id: 'Q1' }] });
     await render(shell);
-    m.click(m.button('Ask for bill'));
-    m.click(m.button('Ask', m.container.querySelector('.confirm')!));
-    await flush();
+    askBill();
+    expect(sent(calls)).toEqual([]); // held for the 5 s Undo
+    await holdEnds();
     expect(toast(shell)?.text).toBe('Needs the hub');
-    m.click(m.button('Ask for bill'));
-    m.click(m.button('Ask', m.container.querySelector('.confirm')!));
-    await flush();
+    askBill();
+    await holdEnds();
     expect(toast(shell)?.text).toBe('Will be sent when the hub is back');
     expect(sent(calls)).toEqual([
       { name: 'enqueue:RequestBill', payload: { table_id: 'TB4', seating_id: 'S1' }, meta: { table_id: 'TB4', seating_id: 'S1', label: 'Ask for bill · F4' } },
@@ -180,8 +202,7 @@ describe('[02a §3.13] call waiter, ask for bill, clean', () => {
 
     const clean = fakeShell({ online: false, tile: seated, queue: [{ status: 'queued', entry_id: 'Q2' }] });
     await render(clean.shell);
-    m.click(m.button('More'));
-    m.click(m.button('Mark clean'));
+    m.click(inMore('Guests left — free the table'));
     m.click(m.button('Mark clean', dlg()!));
     await flush();
     expect(sent(clean.calls)).toEqual([{ name: 'enqueue:CleanTable', payload: { table_id: 'TB4', seating_id: 'S1' }, meta: { table_id: 'TB4', seating_id: 'S1', label: 'Clean · F4' } }]);
@@ -191,62 +212,58 @@ describe('[02a §3.13] call waiter, ask for bill, clean', () => {
     // IR-12: an entry that went straight to the queue log (its session ended) says so
     const logged = fakeShell({ online: false, tile: tile(), queue: [{ status: 'queued', entry_id: 'Q3', logged: true }] });
     await render(logged.shell);
-    m.click(m.button('Ask for bill'));
-    m.click(m.button('Ask', m.container.querySelector('.confirm')!));
-    await flush();
+    askBill();
+    await holdEnds();
     expect(toast(logged.shell)?.text).toBe('Not sent — see the queue log');
     m.unmount();
     const loggedClean = fakeShell({ online: false, tile: seated, queue: [{ status: 'queued', entry_id: 'Q4', logged: true }] });
     await render(loggedClean.shell);
-    m.click(m.button('More'));
-    m.click(m.button('Mark clean'));
+    m.click(inMore('Guests left — free the table'));
     m.click(m.button('Mark clean', dlg()!));
     await flush();
     expect(toast(loggedClean.shell)?.text).toBe('Not sent — see the queue log');
   });
 
-  it('[02a §3.13] Ask bill confirms in place; 409 TABLE_NO_ORDERS → toast; requested: false → "Already asked"', async () => {
+  // ⚠️ 02a v1.1.15 §3.13 DN-19c (owner Option 1; supersedes the 02a-D24 / QA7-20 confirm): one tap, a 5 s Undo toast
+  it('[02a v1.1.15 §3.13 DN-19c] Ask for bill: one tap, no confirm, "Bill asked for F4 · Undo"; Undo sends nothing; the 5 s end → one RequestBill; 409 TABLE_NO_ORDERS → toast', async () => {
     const { shell, calls } = fakeShell({
       queue: [
         { status: 'sent', result: { requested: true } },
-        { status: 'sent', result: { requested: false } },
         { status: 'refused', error: { kind: 'api', status: 409, code: 'TABLE_NO_ORDERS', details: { table_id: 'TB4' } } },
       ],
     });
     await render(shell);
-    m.click(m.button('Ask for bill'));
-    // in place: the action grid turns into the confirm line, no dialog
-    const confirm = m.container.querySelector<HTMLElement>('.confirm')!;
-    expect(confirm.textContent).toContain('Ask for the bill for F4?');
-    expect(dlg()).toBeNull();
-    m.click(m.button('Cancel', confirm));
+    askBill();
+    await flush(); // ⚠️ 02a v1.1.15 DN-19d: the toast shows once the pending ask is on disk
     expect(m.container.querySelector('.confirm')).toBeNull();
+    expect(dlg()).toBeNull();
+    expect(toast(shell)?.text).toBe('Bill asked for F4');
+    expect(toast(shell)?.action?.label).toBe('Undo');
     expect(sent(calls)).toEqual([]);
-    m.click(m.button('Ask for bill'));
-    m.click(m.button('Ask', m.container.querySelector('.confirm')!));
-    await flush();
-    expect(toast(shell)?.text).toBe('Bill asked');
-    m.click(m.button('Ask for bill'));
-    m.click(m.button('Ask', m.container.querySelector('.confirm')!));
-    await flush();
-    expect(toast(shell)?.text).toBe('Already asked');
-    m.click(m.button('Ask for bill'));
-    m.click(m.button('Ask', m.container.querySelector('.confirm')!));
-    await flush();
+    act(() => toast(shell)!.action!.run());
+    await holdEnds();
+    expect(sent(calls)).toEqual([]);
+    askBill();
+    await holdEnds();
+    expect(sent(calls)).toEqual([{ name: 'enqueue:RequestBill', payload: { table_id: 'TB4', seating_id: 'S1' }, meta: { table_id: 'TB4', seating_id: 'S1', label: 'Ask for bill · F4' } }]);
+    askBill();
+    await holdEnds();
     expect(toast(shell)?.text).toBe('No orders on this table yet');
   });
 
   it('[02a §3.13] Clean while someone orders → "Clean anyway?"; 409 TABLE_HAS_OPEN_ORDERS → "The bill must be paid first"', async () => {
     const locked = tile({ state: 'SEATED', live_order_count: 0, holder: BILAL, lock: { ...BILAL, mine: false } });
+    // ⚠️ 02a v1.1.16 DN-23: Guests left on another waiter's table needs force-release-table-lock (else greyed "Bilal's table")
     const { shell, calls } = fakeShell({
       tile: locked,
+      perms: ['take-order', 'clean-table', 'force-release-table-lock'],
       queue: [
         { status: 'sent', result: { reason: 'left_without_order' } },
         { status: 'refused', error: { kind: 'api', status: 409, code: 'TABLE_HAS_OPEN_ORDERS', details: { table_id: 'TB4', order_count: 3 } } },
       ],
     });
     await render(shell);
-    m.click(m.button('Mark clean'));
+    m.click(inMore('Guests left — free the table'));
     let box = dlg()!;
     expect(box.textContent).toContain('Bilal is taking an order here');
     expect(box.textContent).toContain('Clean anyway? His order stays on his screen as a draft. F4 becomes free.');
@@ -256,7 +273,7 @@ describe('[02a §3.13] call waiter, ask for bill, clean', () => {
     expect(toast(shell)?.text).toBe('F4 is free');
     expect(dlg()).toBeNull();
 
-    m.click(m.button('Mark clean'));
+    m.click(inMore('Guests left — free the table'));
     m.click(m.button('Clean anyway', dlg()!));
     await flush();
     box = dlg()!;
@@ -272,7 +289,7 @@ describe('[02a §3.13] call waiter, ask for bill, clean', () => {
     const orig = shell.tables;
     shell.tables = new Proxy(orig, { get: (t, name: keyof TablesApi) => (name === 'callWaiter' ? async (p: unknown) => (calls.push({ name, payload: p }), slow) : t[name]) });
     await render(shell);
-    m.click(m.button('Call waiter'));
+    m.click(inMore('Call a helper'));
     m.click(m.button('Water', dlg()!));
     const cancel = m.button('Cancel', dlg()!) as HTMLButtonElement;
     expect(cancel.disabled).toBe(true);
@@ -310,5 +327,78 @@ describe('[02a §3.13] call waiter, ask for bill, clean', () => {
     await flush();
     expect(toast(shell)?.text).toBe('This table changed — refreshed');
     expect(calls.filter((c) => c.name === 'tableMap').length).toBe(reads + 1);
+  });
+});
+
+// ⚠️ 02a v1.1.16 §8 CleanWarn / TABLE_NOT_YOURS (DN-27; review H-7, H-11): shown only from the hub's refusal.
+describe('[02a v1.1.16 DN-27] CleanWarn and TABLE_NOT_YOURS from the refusal', () => {
+  const cleanWarn = () => m.container.querySelector<HTMLElement>('[data-frame="CleanWarn"]');
+
+  // ⚠️ 02a v1.1.18 DN-49 (QA12-1 (4)): the warning asks "Clean anyway?"; yes sends CleanTable again with unserved_ok
+  // (the food stays on the Pass, "table cleared"); Cancel sends nothing. Was: "Ask a manager" with OK only.
+  it('#131 [02a v1.1.18 DN-49] Clean refused 409 TABLE_HAS_UNSERVED { count: 5, lines } → CleanWarn "5 dishes not served yet. Clean anyway?"; Cancel sends nothing; Clean anyway sends CleanTable { unserved_ok: true } once and frees the table', async () => {
+    const paid = tile({ state: 'NEEDS_CLEANING', live_order_count: 0, holder: { staff_id: 'ST-OWA', name: 'Owais' } });
+    const unserved: EnqueueResult = {
+      status: 'refused',
+      error: { kind: 'api', status: 409, code: 'TABLE_HAS_UNSERVED', details: { table_id: 'TB4', count: 5, lines: [{ order_item_id: 'L1', name: 'Chicken karahi', units: 1 }, { order_item_id: 'L2', name: 'naan', units: 4 }] } },
+    };
+    const { shell, calls } = fakeShell({ tile: paid, queue: [unserved, unserved, { status: 'sent', result: { reason: 'cleaned' } }] });
+    await render(shell);
+    // no device pre-check: the sheet draws Mark clean and sends it (review H-7)
+    expect(m.text()).not.toContain('not served yet');
+    const open = async () => {
+      m.click(m.button('Mark clean'));
+      m.click(m.button('Mark clean', dlg()!));
+      await flush();
+    };
+    await open();
+    const box = cleanWarn()!;
+    expect(box.querySelector('.dn-sh__t b')?.textContent).toBe('Clean F4?');
+    expect(box.querySelector('.dn-sh__t small')?.textContent).toBe('Owais');
+    expect(box.querySelector('.dn-lock b')?.textContent).toBe('5 dishes not served yet. Clean anyway?');
+    expect(box.querySelector('.dn-lock small')?.textContent).toBe('Chicken karahi, 4 naan');
+    expect(box.textContent).toContain('They stay on the Pass as F4 · table cleared: pack or hand over.');
+    expect(box.textContent).not.toContain('Ask a manager');
+    const cleans = () => sent(calls).filter((c) => c.name === 'enqueue:CleanTable');
+    expect(cleans()).toHaveLength(1);
+    m.click(m.button('Cancel', box.querySelector('.dn-sh__f')!));
+    await flush();
+    expect(cleanWarn()).toBeNull();
+    expect(cleans()).toHaveLength(1);
+    // again, then Clean anyway (two fast taps send one command)
+    await open();
+    expect(cleans()).toHaveLength(2);
+    const yes = m.button('Clean anyway', cleanWarn()!.querySelector('.dn-sh__f')!);
+    m.click(yes);
+    m.click(yes);
+    await flush();
+    expect(cleans()).toHaveLength(3);
+    expect(cleans()[2]!.payload).toEqual({ table_id: 'TB4', seating_id: 'S1', unserved_ok: true });
+    expect(cleanWarn()).toBeNull();
+    expect(shell.toasts.current()?.text).toBe('F4 is free');
+  });
+
+  it('#132 Clean refused 409 TABLE_NOT_YOURS: holder ≠ me → "F4 is Bilal’s table — only Bilal or a manager can free it."; my table under Bilal\'s lock → "Bilal is ordering at F4 — ask Bilal or a manager."', async () => {
+    // a stale map: the tile still shows me; the hub says Bilal holds it (his name from the map's assignee)
+    const stale = tile({ state: 'SEATED', live_order_count: 0, assignee: BILAL });
+    const notYours = (holder: string, locker: string | null): EnqueueResult => ({
+      status: 'refused',
+      error: { kind: 'api', status: 409, code: 'TABLE_NOT_YOURS', details: { table_id: 'TB4', holder_staff_id: holder, locked_by_staff_id: locker } },
+    });
+    const { shell, calls } = fakeShell({ tile: stale, queue: [notYours('ST-BIL', null), notYours(ME, 'ST-BIL')] });
+    await render(shell);
+    m.click(inMore('Guests left — free the table'));
+    m.click(m.button('Mark clean', dlg()!));
+    await flush();
+    expect(dlg()!.querySelector('[data-not-yours]')?.textContent).toBe('F4 is Bilal’s table — only Bilal or a manager can free it.');
+    m.click(m.button('OK', dlg()!));
+    expect(dlg()).toBeNull();
+    m.click(inMore('Guests left — free the table'));
+    m.click(m.button('Mark clean', dlg()!));
+    await flush();
+    expect(dlg()!.querySelector('[data-not-yours]')?.textContent).toBe('Bilal is ordering at F4 — ask Bilal or a manager.');
+    m.click(m.button('OK', dlg()!));
+    expect(sent(calls).filter((c) => c.name === 'enqueue:CleanTable')).toHaveLength(2);
+    expect(m.container.querySelector('[data-frame="CleanWarn"]')).toBeNull();
   });
 });

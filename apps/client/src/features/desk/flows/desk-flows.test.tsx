@@ -349,7 +349,7 @@ describe('[05 v1.0.43 DU-4] paid today (PaidToday, PaidTodaySearch; DB-11)', () 
     expect(fx.lastScreen()).toBe('bill-seat-T7');
   });
 
-  it('search in Paid today by bill no.: "419" finds one (PaidTodaySearch)', async () => {
+  it('search in Paid today by bill no.: "419" finds one (PaidTodaySearch); ⚠️ 05 v1.0.68 QA11-1: Enter on a part opens nothing', async () => {
     await desk({ flows: 'paid_today' });
     await paidSeg();
     for (const k of '419') await press(k);
@@ -357,9 +357,12 @@ describe('[05 v1.0.43 DU-4] paid today (PaidToday, PaidTodaySearch; DB-11)', () 
     expect(($('[data-q]') as HTMLInputElement).value).toBe('419');
     expect(txt('.dk-list .tk-sec')).toBe('1 found');
     expect($$('.dk-list .dk-row').map((r) => r.querySelector('.dk-id')!.textContent)).toEqual(['T7']);
+    // ⚠️ 05 v1.0.68 QA11-1 (R11-1): "419" is a part of AC1-S000419 — Enter opens nothing; the text and the result stay
     await press('Enter');
     await flush(8);
-    expect(txt('.dk-done__hero')).toBe('Paid · Rs 6,624');
+    expect($('.dk-done__hero')).toBeNull();
+    expect(($('[data-q]') as HTMLInputElement).value).toBe('419');
+    expect(txt('.dk-list .tk-sec')).toBe('1 found');
   });
 });
 
@@ -717,10 +720,20 @@ describe('[05 v1.0.43 DU-6] More on a bill (CHANGES §1: service charge, custome
     const fx = await desk();
     await open('T7');
     await tap('More', '.dk-acts');
-    expect($$('.tk-dlg .tk-mi').map((b) => b.textContent)).toEqual(['Show bill on customer screen', 'Customer CNIC / NTN', 'Undo a free item']);
+    // ⚠️ 05 v1.0.70 QA12-14: T7 has no free item → no "Undo a free item"
+    expect($$('.tk-dlg .tk-mi').map((b) => b.textContent)).toEqual(['Show bill on customer screen', 'Customer CNIC / NTN']);
     await tap('Show bill on customer screen', '.tk-dlg');
     expect(fx.lastScreen()).toBe('bill-seat-T7');
     expect($('.tk-dlg')).toBeNull();
+  });
+
+  it('[05 v1.0.70 QA12-14] "Undo a free item" only on a bill that has a free item', async () => {
+    const fx = await desk();
+    const t7 = [...fx.internals().bills.values()].find((b) => b.seed.id === 'T7')!;
+    t7.lines[0] = [t7.lines[0]![0], t7.lines[0]![1], t7.lines[0]![2], 'comp'];
+    await open('T7');
+    await tap('More', '.dk-acts');
+    expect($$('.tk-dlg .tk-mi').map((b) => b.textContent)).toContain('Undo a free item');
   });
 
   it('offline: the flows’ money actions are off (DU-27)', async () => {

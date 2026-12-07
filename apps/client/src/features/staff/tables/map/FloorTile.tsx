@@ -1,15 +1,21 @@
 import type { TableState } from '@pos/domain';
 import type { ReactNode } from 'react';
-import { t } from '../../../../i18n';
+import { t, type MessageKey } from '../../../../i18n';
 import { fill } from '../../../../i18n/en';
+import { timeText } from '../../../alerts/labels';
 import type { MapPerson, MapTile } from '../contracts';
-import { minutesOpen, minutesSince, tileName } from './filters';
+import { paidState } from '../paid-state';
+import { minutesOpen, minutesSince, tileLateMin, tileName } from './filters';
 
 // ⚠️ 02a-DINE DN-2, DN-3 (lane U1a; frames Floor*, FloorRush*, FloorKiosk; handoff pulse-dine.css `dn-t`): the floor
 // tile — the code big (LTR), guests, state = icon + word + colour, ONE number from what the hub sends today (Bill
 // asked minutes, "No order · n min", minutes seated, n seats on a free table, Late n min from my own slip rows), the
 // holder's full name ("You" / "Owais"), never one letter. A free table is a solid white tile with "n seats". A merged
 // party is one wide tile (DN-G15). No ring. Marks in words: Waiting to send, Call sent, Reopened, Check bill printed.
+// ⚠️ 02a v1.1.14 §8 DN-G3 (lane U1b, the hub's DN-3 tile fields): ONE state word + ONE number by priority — Late
+// `late_min` → Food ready `ready_lines` → Paid · food coming (`food_pending`, "n items") → Bill asked minutes → Food
+// `next_promise_ms` (clock time) → No order minutes (SEATED). Naan waiting = an amber flag while `held_orders > 0`.
+// Late comes from `late_min` for every reader (Q-17's "my own slip rows" replaced).
 
 const P: Record<string, ReactNode> = {
   free: (
@@ -149,10 +155,12 @@ export interface FloorTileProps {
   staffId: string | null;
   /** hub clock */
   nowMs: number;
-  /** late (Q-17, my own slip rows): minutes, or null when the row carries none; undefined = not late */
-  late?: number | null | undefined;
+  /** the branch's UTC offset (hub clock), for the Food time */
+  utcOffsetMs?: number;
   /** 02b's queue holds a command for this table */
   waiting?: boolean;
+  /** ⚠️ 02a v1.1.16 §8 (#91): queued commands for this table dropped as TABLE_SEATING_CHANGED ("1 not sent") */
+  notSent?: number;
   /** Q-16: when this device sent a call (hub clock ms) */
   callSentAt?: number | null | undefined;
   /** Q-25: the zone heading's assignee (null = the heading names none); undefined = not in a zone section */
@@ -160,32 +168,62 @@ export interface FloorTileProps {
   onTap(tile: MapTile): void;
 }
 
-/** The one number of the tile: its label (small, may be null) and its value. Null = the tile shows no number. */
-export function tileNumber(tile: MapTile, nowMs: number, late: number | null | undefined): { label: string | null; value: string } | null {
+/** What the tile says, by priority (DN-G3): the face's kind, its state word key, and its one number. */
+export type TileFaceKind = 'free' | 'late' | 'ready' | 'food' | 'bill' | 'promise' | 'no_order' | 'open' | 'none';
+
+export interface TileFace {
+  kind: TileFaceKind;
+  /** the state word (`dn.st.*`) */
+  word: MessageKey;
+  /** ⚠️ 02a v1.1.18 DN-47: the word's values ("Paid · {n} coming"); absent = none */
+  vars?: Record<string, string>;
+  /** the one number: its label (small, may be null) and its value; null = no number */
+  number: { label: string | null; value: string } | null;
+  /** an amber "Naan waiting" flag: ⚠️ 02a v1.1.17 DN-32 only a naan-after-karahi round (02b v1.0.45 DN-B38) */
+  naan: boolean;
+  /** ⚠️ 02a v1.1.17 DN-32 (QA2 D2-7): a held round waits ("Held"; "Naan waiting" when `naan`) */
+  held: boolean;
+}
+
+/** 02a v1.1.14 §8 DN-G3: one state word + one number, by priority. */
+export function tileFace(tile: MapTile, nowMs: number, utcOffsetMs = 0): TileFace {
   const min = (n: number) => fill(t('dn.t.min'), { n: String(n) });
-  if (late !== undefined) return late === null ? null : { label: t('dn.t.late'), value: min(late) };
-  switch (tile.state) {
-    case 'FREE':
-      return tile.seats === null ? null : { label: null, value: fill(t('dn.t.seats'), { n: String(tile.seats) }) };
-    case 'BILL_REQUESTED':
-      return tile.bill_requested_at === null ? null : { label: t('dn.t.bill'), value: min(minutesSince(tile.bill_requested_at, nowMs)) };
-    case 'SEATED': {
-      const m = minutesOpen(tile, nowMs);
-      return m === null ? null : { label: t('dn.t.no_order_s'), value: min(m) };
-    }
-    case 'ORDERED':
-    case 'FOOD_ON_TABLE': {
-      const m = minutesOpen(tile, nowMs);
-      return m === null ? null : { label: null, value: min(m) };
-    }
-    case 'NEEDS_CLEANING':
-      return null;
+  const held = tile.state !== 'FREE' && (tile.held_orders ?? 0) > 0;
+  const naan = held && (tile.naan_held_orders ?? 0) > 0;
+  const face = (kind: TileFaceKind, word: MessageKey, number: TileFace['number']): TileFace => ({ kind, word, number, naan, held });
+  if (tile.state === 'FREE') return face('free', 'dn.st.free', tile.seats === null ? null : { label: null, value: fill(t('dn.t.seats'), { n: String(tile.seats) }) });
+  const late = tileLateMin(tile, nowMs); // ⚠️ 02a v1.1.17 DN-35 / 03a v1.2.18 LN-6: live, now − late_promise_ms
+  if (late !== null) return face('late', 'dn.st.late', { label: t('dn.t.late'), value: min(late) });
+  // ⚠️ 02a v1.1.17 DN-36 (owner list): dishes, like the ready toast (ready_units, 03b v1.0.26 KQ2-5)
+  const ready = tile.ready_units ?? tile.ready_lines ?? 0;
+  if (ready > 0) return face('ready', 'dn.st.ready', { label: null, value: fill(t('dn.t.ready_n'), { n: String(ready) }) });
+  // ⚠️ 02a v1.1.18 DN-47 (QA12-1): THE paid-state rule — "Paid · N coming" (food still owed), else "Paid"
+  const paid = paidState(tile);
+  if (paid?.kind === 'coming') return { ...face('food', 'dn.st.paid_n', null), vars: { n: String(paid.n) } };
+  if (paid?.kind === 'paid') return face('none', 'dn.st.paid', null);
+  // ⚠️ 02a v1.1.17 DN-31 (QA2 D2-17): a paid / to-clean table never reads "Bill asked" (the ask was the paid bill's)
+  if (tile.state !== 'NEEDS_CLEANING' && (tile.state === 'BILL_REQUESTED' || tile.bill_requested_at !== null)) {
+    return face('bill', 'dn.st.bill', tile.bill_requested_at === null ? null : { label: t('dn.t.bill'), value: min(minutesSince(tile.bill_requested_at, nowMs)) });
   }
+  // ⚠️ 02a v1.1.17 DN-32 (QA2 D2-8): every live not-held food order served, a held round waiting → "Eating" (+ the Held flag)
+  const word = (s: Exclude<TableState, 'FREE'>): MessageKey => (s === 'ORDERED' && tile.held_only === true ? DN_WORD.FOOD_ON_TABLE : DN_WORD[s]);
+  const promise = tile.next_promise_ms ?? null;
+  if (promise !== null && tile.state !== 'NEEDS_CLEANING') return face('promise', word(tile.state), { label: t('dn.t.food'), value: timeText(promise, utcOffsetMs) });
+  const m = minutesOpen(tile, nowMs);
+  if (tile.state === 'SEATED') return face('no_order', DN_WORD.SEATED, m === null ? null : { label: t('dn.t.no_order_s'), value: min(m) });
+  if (tile.state === 'ORDERED' || tile.state === 'FOOD_ON_TABLE') return face('open', word(tile.state), m === null ? null : { label: null, value: min(m) });
+  return face('none', DN_WORD[tile.state], null);
+}
+
+/** The one number of the tile (kept for callers that need only the number). */
+export function tileNumber(tile: MapTile, nowMs: number, utcOffsetMs = 0): { label: string | null; value: string } | null {
+  return tileFace(tile, nowMs, utcOffsetMs).number;
 }
 
 /** The tile's person line: someone else ordering on it (their lock), else the holder ("You" / the full name). */
 export function tileWho(tile: MapTile, staffId: string | null): { text: string; me: boolean; lock: boolean } | null {
-  if (tile.lock !== null && !tile.lock.mine && tile.lock.staff_id !== staffId) return { text: fill(t('dn.t.ordering'), { name: tile.lock.name ?? '' }), me: false, lock: true };
+  // ⚠️ 05 v1.0.68 QA11 NIT: nobody is "ordering" on a paid table (a lock left open from before the payment says nothing)
+  if (tile.lock !== null && tile.state !== 'NEEDS_CLEANING' && !tile.lock.mine && tile.lock.staff_id !== staffId) return { text: fill(t('dn.t.ordering'), { name: tile.lock.name ?? '' }), me: false, lock: true };
   if (tile.holder === null) return null;
   if (tile.holder.staff_id === staffId) return { text: t('dn.t.you'), me: true, lock: false };
   return { text: tile.holder.name ?? '', me: false, lock: false };
@@ -209,13 +247,15 @@ export function tileHollow(tile: MapTile, zoneAssignee: MapPerson | null | undef
 
 const initialOf = (p: MapPerson) => (p.name ?? '?').trim().charAt(0).toUpperCase() || '?';
 
-/** Splits "6 min" around its number, so the number renders LTR and isolated in either language. */
+/** Splits "6 min" around its number, so the number renders LTR and isolated in either language. ⚠️ U1b: a clock time
+ *  ("9:13 PM", the tile's next food time) is one isolated LTR run, never split at its colon (RTL read "PM 13:9"). */
+const NUM_RUN = /(\d{1,2}:\d{2}(?:\s?[AaPp]\.?[Mm]\.?)?|\d+)/;
 function NumText({ text }: { text: string }) {
-  const parts = text.split(/(\d+)/);
+  const parts = text.split(NUM_RUN);
   return (
     <>
       {parts.map((p, i) =>
-        /^\d+$/.test(p) ? (
+        i % 2 === 1 ? (
           <span key={i} className="num" dir="ltr">
             {p}
           </span>
@@ -227,12 +267,13 @@ function NumText({ text }: { text: string }) {
   );
 }
 
-export function FloorTile({ tile, staffId, nowMs, late, waiting = false, callSentAt = null, zoneAssignee, onTap }: FloorTileProps) {
+export function FloorTile({ tile, staffId, nowMs, utcOffsetMs = 0, waiting = false, notSent = 0, callSentAt = null, zoneAssignee, onTap }: FloorTileProps) {
   const tone = DN_TONE[tile.state];
-  const isLate = late !== undefined;
+  const f = tileFace(tile, nowMs, utcOffsetMs);
+  const isLate = f.kind === 'late';
   const name = tileName(tile);
-  const word = isLate ? t('dn.st.late') : t(DN_WORD[tile.state]);
-  const number = tileNumber(tile, nowMs, late);
+  const word = f.vars === undefined ? t(f.word) : fill(t(f.word), f.vars);
+  const number = f.number;
   const who = tileWho(tile, staffId);
   const wide = tile.joined_table_names.length > 1;
   const reopened = tile.reopened === true;
@@ -241,17 +282,21 @@ export function FloorTile({ tile, staffId, nowMs, late, waiting = false, callSen
   const forWho = tileFor(tile, staffId);
   const hollow = tileHollow(tile, zoneAssignee);
   const hollowText = hollow === null ? null : hollow.staff_id === staffId ? t('dn.t.for_you') : fill(t('dn.t.for'), { name: hollow.name ?? '' });
-  const classes = ['dn-t', `dn-t--${tone}`, isLate ? 'dn-t--late' : null, wide ? 'dn-t--wide' : null].filter((c) => c !== null).join(' ');
+  const classes = ['dn-t', `dn-t--${tone}`, isLate ? 'dn-t--late' : null, f.kind === 'ready' ? 'dn-t--ready' : null, f.kind === 'food' ? 'dn-t--food' : null, wide ? 'dn-t--wide' : null]
+    .filter((c) => c !== null)
+    .join(' ');
   const callMin = callSentAt === null ? null : Math.max(0, Math.floor((nowMs - callSentAt) / 60_000));
   const marks: Array<{ key: string; icon: DnIconName; text: string; tone: string }> = [];
   if (waiting) marks.push({ key: 'q', icon: 'send', text: t('tables.flag.waiting_to_send'), tone: 'dn-t__mark--q' });
+  if (notSent > 0) marks.push({ key: 'ns', icon: 'send', text: fill(t('dn.t.not_sent'), { n: String(notSent) }), tone: 'dn-t__mark--ns' });
   if (callMin !== null) marks.push({ key: 'call', icon: 'call', text: fill(t('tables.flag.call_sent'), { n: String(callMin) }), tone: '' });
   if (reopened) marks.push({ key: 'reopen', icon: 'reopen', text: t('dn.t.reopened'), tone: 'dn-t__mark--info' });
-  if (printed) marks.push({ key: 'printed', icon: 'printer', text: t('dn.t.printed'), tone: 'dn-t__mark--ok' });
+  // ⚠️ 05 v1.0.68 QA11-9 (R11-9): a check bill that printed an old amount says so — never a plain "Check bill printed"
+  if (printed) marks.push(tile.check_old === true ? { key: 'printed', icon: 'printer', text: t('tables.mark.check_old'), tone: 'dn-t__mark--ns' } : { key: 'printed', icon: 'printer', text: t('dn.t.printed'), tone: 'dn-t__mark--ok' });
   if (tile.archived) marks.push({ key: 'arch', icon: 'archive', text: t('tables.flag.archived'), tone: '' });
 
   // the accessible name starts with the code and a comma (the e2e and the deep links find a tile by it)
-  const label = [name, word, number === null ? null : [number.label, number.value].filter((x) => x !== null).join(' '), guests === null ? null : String(guests), who?.text ?? null, hollowText, forWho, ...marks.map((x) => x.text)]
+  const label = [name, word, f.held ? t(f.naan ? 'dn.t.naan_wait' : 'dn.t.held') : null, number === null ? null : [number.label, number.value].filter((x) => x !== null).join(' '), guests === null ? null : String(guests), who?.text ?? null, hollowText, forWho, ...marks.map((x) => x.text)]
     .filter((x): x is string => x !== null && x !== '')
     .join(', ');
 
@@ -269,7 +314,7 @@ export function FloorTile({ tile, staffId, nowMs, late, waiting = false, callSen
         )}
       </span>
       <span className="dn-t__st">
-        <DnIco name={isLate ? 'late' : tone} />
+        <DnIco name={isLate ? 'late' : f.kind === 'ready' ? 'check' : tone} />
         <span>{word}</span>
       </span>
       {number !== null && (
@@ -286,6 +331,11 @@ export function FloorTile({ tile, staffId, nowMs, late, waiting = false, callSen
               {x.text}
             </span>
           ))}
+        </span>
+      )}
+      {f.held && (
+        <span className="dn-t__flag">
+          <span className="tk-chip tk-chip--warn">{t(f.naan ? 'dn.t.naan_wait' : 'dn.t.held')}</span>
         </span>
       )}
       {who !== null && (

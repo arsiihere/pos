@@ -11,7 +11,7 @@ import type { ApprovalFacts, FlowReturn, ReturnReason } from '../data/flows-type
 import { previewTotal } from './Discount';
 import { Reasons, Shield, Sheet, Waiting, WaitingFoot } from './parts';
 import { groupBillLines } from '../../billing/parts';
-import { paidBillMinor } from '../model';
+import { paidBillMinor, refundedInFull } from '../model';
 import type { VerifyState } from '../../billing/contracts';
 
 // 05 v1.0.43 DU-4, DU-17 (frames PaidToday, PaidTodaySearch, ReopenSheet, ReopenGiveBack, ReturnItemSheet,
@@ -37,6 +37,13 @@ function MethodChip({ m }: { m: { mode_id: string; name: string } }) {
 /** frames_flows.py `paid_rows`: one paid bill in the rail */
 
 type RowInvoice = DeskTodayRow['invoices'][number] & { first: boolean };
+/** ⚠️ 05 v1.0.70 QA12-12: a paid bill's ONE paid time — its receipt's (the latest invoice's paid time), else the
+ *  bill's close; the Paid list row, the paid panel and the To pay search chip all show this (QA: 4:06 vs 4:04) */
+export function paidAtOf(r: Pick<DeskTodayRow, 'invoices' | 'closed_at'>): number | null {
+  const at = r.invoices.map((iv) => iv.paid_at).filter((x): x is number => typeof x === 'number');
+  return at.length > 0 ? Math.max(...at) : r.closed_at;
+}
+
 /** ⚠️ 05 v1.0.61 QA8-NIT: the Paid list's rows — one per invoice, a bill's invoices together in their order; with
  *  `byTime`, bills newest first by the latest time their rows show (an invoice's own paid time, else the bill's close),
  *  the hub's order breaking ties */
@@ -191,6 +198,7 @@ export function PaidPanel({ bill, row, clock, onReprint, onReturn, onReopen, onS
     ),
   );
   const offAttr = offline ? { 'aria-disabled': true as const } : {};
+  const refunded = refundedInFull(row); // ⚠️ 05 v1.0.71 QA13-17: nothing is left to return
   return (
     <PayShell
       body={
@@ -198,7 +206,8 @@ export function PaidPanel({ bill, row, clock, onReprint, onReturn, onReopen, onS
           <div className="dk-done__hero dk-u2-p14">
             <Ico n="checkc" />
             <b>
-              <DtText k="done.paid" v={{ n: <Rs m={paidBillMinor(row)} /> }} />
+              {/* ⚠️ 05 v1.0.71 QA13-17: returned in full → "Refunded · net Rs 0" (never "Paid · Rs 2,010") */}
+              {refunded ? fill(t('billing.desk.refunded_net'), { n: money(0) }) : <DtText k="done.paid" v={{ n: <Rs m={paidBillMinor(row)} /> }} />}
             </b>
           </div>
           <Facts
@@ -217,7 +226,7 @@ export function PaidPanel({ bill, row, clock, onReprint, onReturn, onReopen, onS
                   dt('done.fiscal_wait')
                 ),
               ],
-              [dt('paid.col.time'), <Tm key="t">{row.closed_at === null ? '' : clock(row.closed_at)}</Tm>],
+              [dt('paid.col.time'), <Tm key="t">{paidAtOf(row) === null ? '' : clock(paidAtOf(row)!)}</Tm>],
               [dt('paid.col.by'), row.taken_by_name ?? ''],
               [dt('done.method'), <span key="h">{how.map((h, i) => (i === 0 ? h : <span key={i}> + {h}</span>))}</span>],
               // ⚠️ 05 v1.0.61 QA8-17 (R8-17): after a return both amounts are labelled — "Bill Rs 1,301" (the invoice
@@ -249,11 +258,13 @@ export function PaidPanel({ bill, row, clock, onReprint, onReturn, onReopen, onS
                 count (an older hub, a cross-tab search row) is a first reprint */}
             <DtText k="paid.duplicate" v={{ n: <Num>{(Number.isFinite(row.reprint_count) ? row.reprint_count : 0) + 1}</Num> }} /> <Kbd k="P" />
           </button>
-          <button type="button" className="tk-btn tk-btn--lg tk-btn--block" {...offAttr} onClick={() => !offline && onReturn()}>
-            <Ico n="undo" />
-            {dt('paid.return')}
-            <Shield />
-          </button>
+          {!refunded && (
+            <button type="button" className="tk-btn tk-btn--lg tk-btn--block" {...offAttr} onClick={() => !offline && onReturn()}>
+              <Ico n="undo" />
+              {dt('paid.return')}
+              <Shield />
+            </button>
+          )}
           <button type="button" className="tk-btn tk-btn--lg tk-btn--block" {...offAttr} onClick={() => !offline && onReopen()}>
             <Ico n="repeat" />
             {dt('paid.reopen')}

@@ -4,9 +4,11 @@ import { Chip, Ico, Money, Num, Rs, Tm, off } from '../parts';
 import { DtText, dt, type DeskKey } from '../i18n';
 import { clockText } from '../format';
 import type { DeskIcon } from '../icons.gen';
+import { cardAmountText } from '../../alerts/labels';
+import { RequestFactsLine } from '../../alerts/request-facts';
 import type { ManagerData, ManagerRequest, TodayView } from '../data/manager-types';
 import { blockers } from './day-check';
-import { dayLabel, LoadFailed, MgrRoot } from './parts';
+import { dayLabel, LoadFailed, MgrRoot, loadFailed } from './parts';
 import { useLiveReload, type ReportProps } from './TodaySoFar';
 
 // 05 v1.0.43 DU-21 (frames ManagerHome, ManagerHomeUrdu, ManagerOffline; gen/frames_mgr.py `mgr_home`): work above,
@@ -70,7 +72,7 @@ export function ManagerHome(p: ManagerHomeProps) {
   const load = useCallback(async () => {
     // ⚠️ 05 v1.0.47 QA-29 (F19): the Money trail badge = today's trail rows (the trail's own read), not the discounts
     const [x, c, v, tr] = await Promise.all([data.today(), data.dayCheck(), data.toVerify('unverified'), trailOn ? data.moneyTrail() : Promise.resolve(null)]);
-    setFailed(!x.ok);
+    setFailed(loadFailed(x)); // ⚠️ 05 v1.0.68 QA11-8: between days is no failure
     if (x.ok) {
       setToday(x.data);
       setAsOf(p.now());
@@ -141,7 +143,7 @@ export function ManagerHome(p: ManagerHomeProps) {
         <span className="tk-chip tk-chip--brand num">{p.requests.length}</span>
       </h2>
       {p.requests.map((r) => (
-        <div key={r.alert_id} className="dk-kv">
+        <div key={r.alert_id} className="dk-kv" data-req={r.alert_id}>
           <span>
             {typeof r.title === 'string' ? (
               r.title
@@ -162,7 +164,9 @@ export function ManagerHome(p: ManagerHomeProps) {
             {r.who !== null && <>{r.who} · </>}
             <Tm>{clockText(r.at, p.utcOffsetMs)}</Tm>
           </small>
-          {r.amount_minor !== null && <Money m={r.amount_minor} />}
+          {/* ⚠️ 05 v1.0.65 QA10-3 / QA10-4: the amount and the facts as the phone card and the inbox say them (alerts/request-facts) */}
+          {r.kind !== undefined && <RequestFactsLine alert_id={r.alert_id} kind={r.kind} amount_minor={r.amount_minor} className="dk-u4-small" />}
+          {r.amount_minor !== null && <span className="num" data-amount="">{cardAmountText(r.amount_minor, r.card_key == null ? null : { kind_label_key: r.card_key })}</span>}
         </div>
       ))}
       {answerPath === undefined ? (

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { RequestView } from '../../alerts/RequestsToAnswer';
 import { alertText, reasonText } from '../../alerts/labels';
 import { activeModes } from '../../billing/BillScreen';
@@ -49,6 +49,8 @@ function requestOf(v: RequestView): ManagerRequest {
     who: v.card?.requester_name ?? v.lock.requester_name ?? null,
     at: v.raised_at,
     amount_minor: v.card?.details?.amount ?? null,
+    kind: v.kind,
+    card_key: v.card?.kind_label_key ?? null,
   };
 }
 
@@ -102,19 +104,26 @@ export function ManagerRoute(p: ManagerRouteProps) {
       }),
     [liveBus],
   );
-  const common = { data, online, now, utcOffsetMs: offset, onNavigate: p.onNavigate, toast, live };
+  const common = { data, online, now, utcOffsetMs: offset, onNavigate: p.onNavigate, toast, live, jobs: liveBus }; // ⚠️ 05 v1.0.71 QA13-13: + jobs
+  // ⚠️ 05 v1.0.65 QA10-6 (R10-6): a screen read while no day was open reads again once the day starts (Start day on this
+  // phone or elsewhere) — never "Bills didn't load" until a manual reload
+  const dayKey = p.dayOpen ?? 'unknown';
+  // ⚠️ 05 v1.0.70 QA12-16: a day STARTED (closed → open, here or elsewhere) leaves the "Day closed · printing" screen —
+  // the day close is mounted afresh for the new day (never keyed on every change: the close itself turns the day closed)
+  const starts = useDayStarts(dayKey, () => setClosedHere(false));
   switch (p.screen) {
     case 'today':
-      return <TodaySoFar {...common} />;
+      return <TodaySoFar key={dayKey} {...common} />;
     case 'days':
-      return <ClosedDays {...common} />;
+      return <ClosedDays key={dayKey} {...common} />;
     case 'trail':
-      return <MoneyTrail {...common} />;
+      return <MoneyTrail key={dayKey} {...common} />;
     case 'verify':
-      return <ToVerify {...common} />;
+      return <ToVerify key={dayKey} {...common} />;
     case 'day-close':
       return (
         <DayClose
+          key={`dc${starts}`}
           {...common}
           meName={shell.me?.name ?? null}
           exits={p.exits ?? { closeShift: false, ownShift: false, bill: false, requests: false, reports: false }}
@@ -124,6 +133,7 @@ export function ManagerRoute(p: ManagerRouteProps) {
     default:
       return (
         <ManagerHome
+          key={dayKey}
           {...common}
           requests={(p.requests ?? []).filter((v) => v.state === 'open' && v.can_answer).map(requestOf)}
           can={p.can ?? { today: false, trail: false, shifts: false, days: false, verify: false, audit: false, devices: false, test: false, close: false }}
@@ -134,4 +144,19 @@ export function ManagerRoute(p: ManagerRouteProps) {
         />
       );
   }
+}
+
+/** ⚠️ 05 v1.0.70 QA12-16: how many times a day STARTED while this screen was up (closed → open) — the day close's key */
+export function useDayStarts(dayKey: string, onStart: () => void): number {
+  const [starts, setStarts] = useState(0);
+  const dayWas = useRef(dayKey);
+  useEffect(() => {
+    const was = dayWas.current;
+    dayWas.current = dayKey;
+    if (was === 'closed' && dayKey === 'open') {
+      setStarts((n) => n + 1);
+      onStart();
+    }
+  }, [dayKey]);
+  return starts;
 }

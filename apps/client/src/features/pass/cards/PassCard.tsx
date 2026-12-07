@@ -9,6 +9,7 @@ import type { PointLine, PointOrder, PointStation } from '../contracts';
 import { LineRow } from './LineRow';
 import { groupLines, type PassRow } from './parts';
 import { readiness, type ReadinessState } from './readiness';
+import { qtyText } from '../../kds/station/qty';
 
 // 03b v1.0.8 §3.4 (#74, Q-47, Q-50; P2; frames 03b-S02 Pass / PassRush / PassUrdu, 03b-C10 / C12 PassCards): one card
 // per order. Header: the identifier (LTR; a token with its day, a parking plate with the car type), "placed {time}"
@@ -189,6 +190,12 @@ export function PassCard({ order, stations, pointId, utcOffsetMs, up, band, butt
           <span className="pc__t">
             {next && <b className="pc__next">{t('pass.pack_next')}</b>}
             {!next && r.state === 'sent' && readyBy !== null && <b className="pc__next pc__next--wait">{t('pass.waiting_counter')}</b>}
+            {/* ⚠️ 03b v1.0.27 KQ12-1 (QA12-1 (4)): the table was marked clean with this paid food not served */}
+            {order.identifier.kind === 'table' && order.identifier.cleared === true && (
+              <b className="pc__next pc__clr" data-cleared="">
+                {t('pass.table_cleared')}
+              </b>
+            )}
             {/* ⚠️ 03b v1.0.23 KQ1-3 (D1-3): a round the guest already paid for shows PAID */}
             {order.lines.some((l) => l.paid === true) && <b className="pc__next pc__paid">{t('pass.paid')}</b>}
             <span className="pc__ms">
@@ -264,7 +271,7 @@ export function PassCard({ order, stations, pointId, utcOffsetMs, up, band, butt
           ...counter.map((l) => (
             <div key={l.order_item_id} className="pl pl--counter" data-id={l.order_item_id}>
               <span className="pl__t">
-                <span className="q">{l.units} x</span>
+                <span className="q">{qtyText(l.units)}</span>
                 {l.item_name}
               </span>
             </div>

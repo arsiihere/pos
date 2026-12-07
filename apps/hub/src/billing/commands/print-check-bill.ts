@@ -183,6 +183,7 @@ export function checkBillFrom(config: BranchConfig, head: BillHead, reads: Check
       unit_price_minor: l.unit_price_minor,
       amount_minor: l.base_minor,
       part_of: byId.get(l.order_item_id)?.part_of ?? null, // 05 v1.0.33 §3.16 (STAB-5): grouped by the Doc
+      options: byId.get(l.order_item_id)?.options ?? [], // ⚠️ 05 v1.0.69 DQ2-1: under the line, by name (domain optionLines)
     }));
   const doc_input: Omit<CheckBillDocInput, 'printed_at'> = {
     identifier: checkBillIdentifier(head, config, orders, business_date),
@@ -363,6 +364,13 @@ export const printCheckBillCommand = defineCommand({
     if (head.scope === 'seating' && head.seating !== null && head.seating.state !== 'CLOSED') {
       const marks = TableMarksChangedPayload.parse({ seating_id: head.seating.seating_id });
       drafts.push(draftOf(TableMarksChanged, { stream_type: 'table', stream_id: head.seating.primary_table_id, payload: marks, ...env }));
+      // ⚠️ 05 v1.0.71 QA13-7 (the ONE ask rule): a check bill printed from any device asks for the bill — 02a's own
+      // `BillRequested` (as RequestBill writes it), the one fact the desk, the tablet tile and count and the phone read;
+      // once (an asked seating is not asked again), only from a state RequestBill accepts (ORDERED / FOOD_ON_TABLE)
+      const s = head.seating;
+      if (s.bill_requested_at === null && (s.state === 'ORDERED' || s.state === 'FOOD_ON_TABLE')) {
+        drafts.push({ stream_type: 'table', stream_id: s.primary_table_id, event_type: 'BillRequested', schema_version: 1, payload: { seating_id: s.seating_id, table_id: s.primary_table_id, by_staff_id: ctx.actor.staffId } as EventDraft['payload'], ...env });
+      }
     }
     return {
       events: drafts,

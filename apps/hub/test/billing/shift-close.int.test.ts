@@ -6,6 +6,7 @@
 // amount is literal: float Rs 5,000, a cash sale of Rs 2,500 → expected Rs 7,500; the branch's variance threshold is
 // the built-in Rs 100 (A-1 (3), 10,000 minor). The permanent afterEach scan keeps every note in `bill_texts` only and
 // every PIN / token out of the logs and the tables; the shift tables and the shift events carry no staff name.
+import { paperProblems, renderText, type Doc } from '@pos/domain';
 import type { EventDraft, PosEvent } from '@pos/events';
 import { aPaymentAdded } from '@pos/events/testing';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -249,7 +250,7 @@ const handover = (
 
 let paymentSeq = 0;
 /** A cash `in` PaymentAdded on `shift_id` (an in-test event; the `shifts` fold reads its payload only). */
-function pay(shift_id: string, amount_minor: number): void {
+function pay(shift_id: string, amount_minor: number, o: { tendered_minor?: number; direction?: 'in' | 'out' } = {}): void {
   paymentSeq += 1;
   const built = aPaymentAdded();
   const payload = {
@@ -259,10 +260,11 @@ function pay(shift_id: string, amount_minor: number): void {
     split_no: 1,
     mode_id: 'cash',
     payment_class: 'cash',
-    direction: 'in',
+    direction: o.direction ?? 'in',
     amount_minor,
-    tendered_minor: null,
-    change_minor: null,
+    // ⚠️ 05 v1.0.71 QA13-11: a tender with change (amount = tendered − change, as the hub writes it)
+    tendered_minor: o.tendered_minor ?? null,
+    change_minor: o.tendered_minor === undefined ? null : o.tendered_minor - amount_minor,
     has_reference: false,
     taken_by_staff_id: STAFF.cashier,
     shift_id,
@@ -1427,5 +1429,69 @@ describe('[05 §6.17–§6.19 Statements] fixed, whatever the payments (00 envel
       approver_staff_id: STAFF.manager,
       business_date: today,
     });
+  });
+});
+
+describe('[05 v1.0.67 SM-4 (system map B7.2)] PrintShiftReport — the shift report slip at shift close', () => {
+  function routePrinter(): void {
+    hub.clock.advance(1_000);
+    const env = { stream_type: 'hub' as const, stream_id: hub.deps.config.provisioned!.branch_id, schema_version: 1, occurred_at: hub.clock.branchNow(), actor_id: STAFF.manager, device_id: 'D_FIXTURE' };
+    hub.deps.writer.run((tx) =>
+      tx.append([
+        { ...env, event_type: 'PrinterSaved', payload: { printer_id: 'PR_REP', name: 'Office', connection: 'lan', address: '192.168.3.1:9100', paper_width_mm: 80, archived: false } },
+        { ...env, event_type: 'BillRouteSet', payload: { scope: 'report', ref_id: '', printer_id: 'PR_REP' } },
+      ] as EventDraft[]),
+    );
+  }
+  const slips = (): Array<{ kind_label: string | null; text: string }> =>
+    (hub.deps.db.prepare(`SELECT payload FROM print_jobs WHERE kind = 'document' ORDER BY rowid`).pluck().all() as string[]).map((p) => {
+      const j = JSON.parse(p) as { doc: Doc; kind_label?: string };
+      return { kind_label: j.kind_label ?? null, text: renderText(j.doc, 48) };
+    });
+
+  it('a counted shift prints "Shift report" (the person, opening cash, cash taken, expected, counted, difference — whole rupees); before the count 409 SHIFT_ALREADY_OPEN, blind, nothing printed; another person without close-shift-for-others 403', async () => {
+    const { cashier, waiter, drawer } = await start();
+    routePrinter();
+    const early = await post(hub, cashier, 'print-shift-report', 'PrintShiftReport', { shift_id: drawer });
+    expect(early.status).toBe(409);
+    expect(early.error?.code).toBe('SHIFT_ALREADY_OPEN');
+    blind(JSON.stringify(early));
+    expect(slips()).toEqual([]);
+    const r = await count(cashier, { shift_id: drawer, counted_minor: EXPECTED });
+    expect(r.status, JSON.stringify(r.error)).toBe(200);
+    const other = await post(hub, waiter, 'print-shift-report', 'PrintShiftReport', { shift_id: drawer });
+    expect(other.status).toBe(403);
+    const ok = await post(hub, cashier, 'print-shift-report', 'PrintShiftReport', { shift_id: drawer });
+    expect(ok.status, JSON.stringify(ok.error)).toBe(200);
+    expect(ok.result).toMatchObject({ printed: true, printer_name: 'Office' });
+    const slip = slips().filter((s) => s.kind_label === 'Shift report');
+    expect(slip).toHaveLength(1);
+    expect(slip[0]!.text).toContain('SHIFT REPORT');
+    expect(slip[0]!.text).toContain('Cashier');
+    expect(slip[0]!.text).toMatch(/Opening cash\s+5,000/);
+    expect(slip[0]!.text).toMatch(/Cash taken\s+2,500/);
+    expect(slip[0]!.text).toMatch(/Expected cash\s+7,500/);
+    expect(slip[0]!.text).toMatch(/Counted\s+7,500/);
+    expect(slip[0]!.text).toMatch(/Difference\s+0$/m);
+  });
+
+  // ⚠️ 05 v1.0.71 QA13-11 (BLOCKER): the change is taken off ONCE. Sana's QA13 slip printed "Cash taken 3,530" for Rs 4,020
+  // taken (Rs 2,500 given, Rs 490 change) with "Expected cash 9,020": the slip took `change_minor` off `in` again.
+  it('[05 v1.0.71 QA13-11] change given + a cash give-back: Cash taken = tendered − change once, Cash back, Net cash; the slip adds up on its own (the paper guard)', async () => {
+    const { cashier, drawer } = await start(); // Rs 2,500 exact
+    pay(drawer, 201_000, { tendered_minor: 250_000 }); // Rs 2,010, Rs 490 change
+    pay(drawer, 100_000, { direction: 'out' }); // Rs 1,000 given back
+    routePrinter();
+    const expected = FLOAT + SALE + 201_000 - 100_000; // 8,510
+    const r = await count(cashier, { shift_id: drawer, counted_minor: expected });
+    expect(r.status, JSON.stringify(r.error)).toBe(200);
+    const ok = await post(hub, cashier, 'print-shift-report', 'PrintShiftReport', { shift_id: drawer });
+    expect(ok.status, JSON.stringify(ok.error)).toBe(200);
+    const job = (hub.deps.db.prepare(`SELECT payload FROM print_jobs WHERE kind = 'document' ORDER BY rowid DESC LIMIT 1`).pluck().get() as string);
+    const doc = (JSON.parse(job) as { doc: Doc }).doc;
+    const text = renderText(doc, 48);
+    expect(text).toMatch(/Cash taken\s+4,510\nCash back \(returns\)\s+-1,000\nNet cash\s+3,510\n/);
+    expect(text).toMatch(/Expected cash\s+8,510/);
+    expect(paperProblems('shift_report', doc), text).toEqual([]);
   });
 });

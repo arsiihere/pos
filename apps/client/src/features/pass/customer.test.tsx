@@ -132,7 +132,7 @@ describe('[03b v1.0.16 §3.4 Pickup identity, Readiness (R3-B-1, R3-M-5)] a pick
     show(s.shell);
     await flush();
     expect(pc('O48').textContent).toContain('Pickup 1:30 PM');
-    expect(pc('O48').querySelector('.pl--counter')!.textContent).toBe('2 xCola');
+    expect(pc('O48').querySelector('.pl--counter')!.textContent).toBe('2\u00a0×Cola');
     expect(pc('O48').textContent).toContain('From the counter');
     // another point still cooks: no Ready pill, no Bag ready
     expect(pc('O48').classList.contains('ready')).toBe(false);

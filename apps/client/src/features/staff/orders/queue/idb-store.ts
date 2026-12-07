@@ -119,6 +119,8 @@ export function entryRecord(e: QueueEntry): QueueEntry {
   if (e.table_id !== undefined) out.table_id = e.table_id;
   if (e.seating_id !== undefined) out.seating_id = e.seating_id;
   if (e.log_reason !== undefined) out.log_reason = e.log_reason;
+  // ⚠️ 02b v1.0.44 DN-B34: the link is stored with the entry (kept across a reload)
+  if (e.depends_on !== undefined) out.depends_on = e.depends_on;
   if (e.log_details !== undefined) {
     const kept = logDetailsRecord(e.log_details);
     if (kept !== undefined) out.log_details = kept;

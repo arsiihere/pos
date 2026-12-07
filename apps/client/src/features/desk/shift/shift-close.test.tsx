@@ -197,6 +197,26 @@ describe('[05 v1.0.43 DU-20; D-13] Cash difference (frame ShiftCloseResult)', ()
   });
 });
 
+// ⚠️ 05 v1.0.71 QA13-11 (BLOCKER): the screen and the slip read ONE rule (@pos/domain shiftCashLines) — after the count
+// the screen reads the shift again (unblinded): Cash taken (tendered − change, once), Cash back (returns), Net cash
+describe('[05 v1.0.71 QA13-11] the shift report on screen = the slip: Cash taken · Cash back (returns) · Net cash', () => {
+  it('after the count: Opening 5,000 · Cash taken 51,450 · Cash back −1,000 · Net cash 50,450 · Expected 55,050 (5,000 + 50,450 − 400 petty)', async () => {
+    await screen();
+    await countFrame();
+    await press('Enter');
+    await flush(6);
+    m.click(m.button('Wrong change given'));
+    m.click(m.button('Yes, close shift'));
+    await flush(10);
+    const rows = $$('[data-shift-report] .dk-kv').map((d) => d.textContent);
+    expect(rows).toContain('Opening cashRs 5,000');
+    expect(rows).toContain('Cash takenRs 51,450');
+    expect(rows).toContain('Cash back (returns)−Rs 1,000');
+    expect(rows).toContain('Net cashRs 50,450');
+    expect(rows).toContain('Expected cashRs 55,050');
+  });
+});
+
 describe('[05 v1.0.40 DG-7; D-13] Hand over the drawer (frame ShiftHandover)', () => {
   it('next cashier from the roster (never me or the shift’s person); the same count; confirm with the name; HandoverCount', async () => {
     await screen();

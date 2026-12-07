@@ -510,13 +510,13 @@ describe('[01d v1.3.3 §3.13.2 rule 6] close returns', () => {
     expect(window.location.hash).toBe('#/tables/T4?seating_id=S4');
     await s.closeSheet();
     expect(window.location.hash).toBe('#/tables');
-    // a deep link, then the sheet's own action (Add items → OrderScreen), then back to the sheet from the map
+    // a deep link, then the sheet's own action (the Add slot → OrderScreen), then back to the sheet from the map
     await s.go('#/inbox');
     await s.tapRow('A-C4');
-    s.m.click(s.m.button('Add items'));
+    s.m.click(s.m.container.querySelector('[data-slot="add"] .dn-slot__main, button[data-slot="add"]')); // ⚠️ 02a v1.1.15 DN-22: the Add slot
     await flush(12);
     await wait(60);
-    expect(window.location.hash).toBe('#/order/dine_in/S4');
+    expect(window.location.hash).toBe('#/order/dine_in/S4?table=T4'); // ⚠️ 02b v1.0.45 DN-B42: the route carries ?table=
     await s.go('#/tables');
     s.m.click(s.m.container.querySelector('[data-table="T4"]'));
     await flush(10);
@@ -622,11 +622,11 @@ describe('[01d v1.3.3 §3.13.7] where a return lands: a dine-in OrderScreen star
         expect(window.location.hash).toBe('#/tables');
         await s.go('#/tables/T5?seating_id=S5');
       }
-      s.m.click(s.m.button('Add items'));
+      s.m.click(s.m.container.querySelector('[data-slot="add"] .dn-slot__main, button[data-slot="add"]')); // ⚠️ 02a v1.1.15 DN-22: the Add slot
       await flush(12);
       await wait(60);
       expect(s.commands(mid)).toContain('/commands/open-table');
-      expect(window.location.hash).toBe('#/order/dine_in/S5');
+      expect(window.location.hash).toBe('#/order/dine_in/S5?table=T5'); // ⚠️ 02b v1.0.45 DN-B42: the route carries ?table=
       expect(s.m.container.querySelector('.osc')!.textContent).toContain('2×');
     });
   }

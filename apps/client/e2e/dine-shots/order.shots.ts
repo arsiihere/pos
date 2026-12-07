@@ -100,7 +100,7 @@ for (const size of ['800x1280', '1280x800'] as const)
         await onFloor(page, demo, size, lang);
         // G5: Bilal's, seated, no order yet — Take order, a cart, then the manager gives G5 to Owais
         await tapTable(page, 'G5');
-        await page.locator('section.tv[role="dialog"]').getByRole('button', { name: tr(lang, 'sheet.take_order') }).click();
+        await page.locator('section.tv[role="dialog"]').locator('[data-slot="add"] .dn-slot__main, button[data-slot="add"]').first().click(); // ⚠️ 02a v1.1.15 DN-22: the Add slot
         await expect(page).toHaveURL(/#\/order\/dine_in\/seat-G5/);
         await add(page, 'Naan', 4);
         await add(page, 'Water', 2);

@@ -11,10 +11,12 @@ Generated from the frames (`gen/dine.py` `s()`), so every key here is drawn some
 | `ap.take_back` | Take back | واپس لیں |
 | `ban.offline` | Hub offline — orders wait here and go when it’s back. Floor as of {t}. | ہب بند ہے — آرڈر یہیں رُکیں گے اور واپسی پر جائیں گے۔ فلور {t} تک کا ہے۔ |
 | `bl.asked_again` | Asked again? Nothing to send — the counter already has it. | دوبارہ؟ کچھ بھیجنا نہیں — کاؤنٹر کے پاس پہلے سے ہے۔ |
+| `bl.asked_toast` | Bill asked for {c} | {c} کا بل مانگا |
 | `bl.counter` | Pay at the counter | ادائیگی کاؤنٹر پر |
 | `bl.counter_sub` | Sana has G4 at the top of her queue. Cash {m} · card {c}. | ثنا کی فہرست میں G4 سب سے اوپر ہے۔ کیش {m} · کارڈ {c}۔ |
 | `bl.print` | Print check bill | چیک بل پرنٹ کریں |
 | `bl.print_where` | at the counter printer | کاؤنٹر پرنٹر پر |
+| `bl.undo` | Undo | واپس |
 | `c.after` | after karahi · you send it | کڑاہی کے بعد · آپ بھیجیں گے |
 | `c.after_btn` | After karahi | کڑاہی کے بعد |
 | `c.ask` | Drinks first? | پہلے مشروبات؟ |
@@ -170,12 +172,12 @@ Generated from the frames (`gen/dine.py` `s()`), so every key here is drawn some
 | `of.waiting` | Waiting to send | بھیجنے کا انتظار |
 | `p.bill` | Bill asked {t} · the counter has it | بل {t} پر مانگا · کاؤنٹر کے پاس ہے |
 | `p.bill_n` | waiting {n} min | {n} منٹ سے انتظار |
-| `p.bill_sub` | Nothing printed. Ask: cash or card? The totals differ. | کچھ پرنٹ نہیں ہوا۔ پوچھیں: کیش یا کارڈ؟ رقم مختلف ہے۔ |
+| `p.bill_sub` | Nothing printed. Ask: cash or card? The totals differ. | کچھ پرنٹ نہیں ہوا۔ پوچھیں: کیش یا کارڈ؟ کیش اور کارڈ کی رقم الگ ہے۔ |
 | `p.in` | in {n} min · on time | {n} منٹ میں · وقت پر |
 | `p.karahi` | Karahi lands | کڑاہی آئے گی |
 | `p.late` | Late — was due {t} | دیر — {t} تک آنا تھا |
 | `p.late_n` | {n} min late | {n} منٹ دیر |
-| `p.late_sub` | Kitchen now says {t}. Tell the table. | کچن اب کہتا ہے {t}۔ میز کو بتائیں۔ |
+| `p.late_sub` | Kitchen now says {t}. Tell the table. | کچن اب کہتا ہے {t}۔ گاہک کو بتائیں۔ |
 | `p.naan_now` | Naan takes 3 min — send it now and it comes hot with the karahi | نان میں 3 منٹ — ابھی بھیجیں تو کڑاہی کے ساتھ گرم آئے گا |
 | `p.ready` | Food ready at the pass | کھانا پاس پر تیار |
 | `p.ready_n` | {n} dishes · {m} min | {n} ڈشیں · {m} منٹ |
@@ -230,18 +232,18 @@ Generated from the frames (`gen/dine.py` `s()`), so every key here is drawn some
 | `shell.tab.manager` | Manager tools | مینیجر ٹولز |
 | `shell.tab.parking` | Parking | پارکنگ |
 | `shell.tab.takeaway` | Takeaway | ٹیک اوے |
-| `sl.add` | Add | مزید |
+| `sl.add` | Add | اور منگوائیں |
 | `sl.add_locked` | Owais is ordering | اویس آرڈر لے رہے ہیں |
 | `sl.add_sub` | aur 4 naan… | اور 4 نان… |
 | `sl.bill` | Bill | بل |
 | `sl.bill_asked` | asked · {n} min | مانگا · {n} منٹ |
 | `sl.bill_q` | queued | قطار میں |
-| `sl.bill_sub` | ask · no print | بتائیں · پرنٹ نہیں |
+| `sl.bill_sub` | ask · no print | مانگیں · پرنٹ نہیں |
 | `sl.more` | More | مزید اختیارات |
 | `sl.more_sub` | move · join · give | منتقل · جوڑیں · دیں |
 | `sl.order` | Order | آرڈر |
 | `sl.order_sub` | first order | پہلا آرڈر |
-| `sl.serve` | Serve | پیش کریں |
+| `sl.serve` | Serve | سرو کریں |
 | `sl.serve_n` | 1 ready | 1 تیار |
 | `sl.serve_n3` | 3 ready | 3 تیار |
 | `sl.serve_none` | nothing ready | کچھ تیار نہیں |

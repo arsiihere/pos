@@ -587,10 +587,11 @@ describe('BranchConfigSnapshotSchemaV4', () => {
   it('[01a §4.3 V3] a parsed station, less location_label plus reference_cook_ms, is a valid strict EngineStationConfig', () => {
     const declared = Object.keys(BranchConfigSnapshotSchemaV4.shape.stations.element.shape);
     const engineKeys = Object.keys(without(EngineStationConfig.shape, 'reference_cook_ms'));
-    expect(declared.sort()).toEqual([...engineKeys, 'location_label'].sort());
+    // ⚠️ 01a v2.14 CS-1: is_counter is hub-only (the fire guard reads it), like location_label: never in the engine config
+    expect(declared.sort()).toEqual([...engineKeys, 'location_label', 'is_counter'].sort());
     const parsed = BranchConfigSnapshotSchemaV4.parse(exampleV4());
     for (const station of parsed.stations) {
-      const r = EngineStationConfig.safeParse({ ...without(station, 'location_label'), reference_cook_ms: 0 });
+      const r = EngineStationConfig.safeParse({ ...without(without(station, 'location_label'), 'is_counter'), reference_cook_ms: 0 });
       expect(r.error).toBeUndefined();
     }
   });

@@ -6,11 +6,12 @@ import { billingErrorKey, CARD_CODE_PATTERN, refusalName } from '../billing/erro
 import { dt, DtText, TText, type DeskKey } from './i18n';
 import { Chip, Ico, Money, Num, off, Rs, Sec, Tm } from './parts';
 import { BillRow, idName, Rail, rowKey, shownId, type RailSeg } from './Rail';
-import { BillCol, IdleCol, tapOnly } from './BillCol';
-import { methodName, OpenShiftCard, paidParts, PayCard, PayCash, PayDone, PayFrozen, PayMixed, PayPick, PayQr, PaySettled, PayShell, receiptStateOf, walletName, type MethodTotals, type ReceiptState } from './PayCol';
+import { BillCol, checkPrintState, IdleCol, tapOnly } from './BillCol';
+import { DOC_CHECK_MS } from '../print/follow';
+import { methodName, OpenShiftCard, paidParts, PayCard, PayCash, PayDone, PayFrozen, PayMixed, PayPick, PayQr, PaySettled, PayShell, followReceipt, receiptStateOf, walletName, type MethodTotals, type ReceiptState } from './PayCol';
 import { createDeskKeys, SCAN_FLUSH_MS, type DeskKeyAction, type DeskMethod, type DeskPhase } from './keymap';
 import { clockText, majorOf, minorOf, mmss, money } from './format';
-import { bestMatch, billPaidMinor, cardModes, dueAt, groupRows, hubSearchQ, modeOf, openSplit, paidBillMinor, paidOn, referenceOk, searchRows, stableOrder, summaryOf, walletModes } from './model';
+import { searchGiveBacks, bestMatch, billPaidMinor, cardModes, refundedInFull, dueAt, groupRows, hubSearchQ, modeOf, openSplit, paidBillMinor, paidOn, referenceOk, searchRows, stableOrder, summaryOf, walletModes } from './model';
 import type { DeskBill, DeskData, DeskRow, DeskShift, DeskShow, PaymentModeRow } from './data/types';
 import type { HubResult } from '../../api/hub-admin';
 import { THANKS_MS } from '../staff/orders/customer-display/channel';
@@ -18,7 +19,8 @@ import type { BillClosedBy, BillRef, FiscalStatusView, VerifyState } from '../bi
 import type { FlowsData } from './data/flows-types';
 import { isSplit, SplitLeft, SplitPeople, SplitSheet, wholeAt, wholeBill } from './flows/Split';
 import { DiscountSheet, reasonLabel, type DiscountAsk } from './flows/Discount';
-import { GiveBackPanel, methodOf, PaidList, PaidPanel, ReopenSheet, ReturnGivePanel, ReturnSheet, type ReturnAsk } from './flows/Paid';
+import type { DiscountRight } from '../billing/discount-right';
+import { GiveBackPanel, methodOf, paidAtOf, PaidList, PaidPanel, ReopenSheet, ReturnGivePanel, ReturnSheet, type ReturnAsk } from './flows/Paid';
 import { asFlowBill, paymentsOf, type FlowPayment } from './data/flows-types';
 import { FixCodeDialog, PaymentsList, RemoveReasonDialog, type RmReason } from './flows/Payments';
 import { DrawerDialog, DropSheet, PettySheet, SettleSheet } from './flows/Petty';
@@ -28,6 +30,7 @@ import { CHARGE_REMOVE_REASONS } from '@pos/domain';
 import { RowTitle } from './Rail';
 import type { MyWaiting, PettyPayload, DrawerReason } from './data/flows-types';
 import type { DeskTodayRow } from './data/types';
+import type { GiveBackView } from '../billing/contracts';
 import './styles';
 import './flows/styles';
 import './devices/styles';
@@ -70,6 +73,8 @@ export interface DeskScreenProps {
   /** the QR image of a static-QR mode (05a / DB-1 `qr.url`) */
   qrImage?: (mode: PaymentModeRow) => ReactNode;
   tablet?: boolean;
+  /** ⚠️ 05 v1.0.67 SM-5: Give discount (own PIN on a shared screen) or Ask a manager — the shared discountRight rule */
+  discountRight?: DiscountRight;
 }
 
 /**
@@ -86,7 +91,6 @@ export function reprintCheckDue(b: Pick<DeskBill, 'state' | 'splits' | 'check_bi
 }
 
 /** ⚠️ 05 v1.0.62 QA9-1: how often the done screen re-reads a receipt still printing (well inside the ruling's 10 s) */
-const RECEIPT_CHECK_MS = 2_000;
 type Done = { method: DeskMethod | null; wallet?: string | null; parts?: ReturnType<typeof paidParts>; paid: number; gave: number | null; change: number; invoiceRef: string; fiscal: string | null; fiscalNotNeeded?: boolean; code: string | null; printed: ReceiptState; at: number; ref: BillRef };
 type Dialog =
   | { kind: 'cashok'; gave: number; due: number; change: number }
@@ -179,7 +183,9 @@ const discErrText = (e: HubError): ReactNode => {
   const head = t('billing.desk.disc_err_title');
   if (e.kind === 'api') {
     const key = billingErrorKey(e.code, e.details, {});
-    if (key !== 'errors.UNKNOWN') return `${head} · ${fill(t(key), { name: refusalName(e.details) })}`;
+    // ⚠️ 05 v1.0.67 SM-5: the cap refusal names its amount ("The most you can give is Rs 1,350")
+    const amount = typeof e.details['max_minor'] === 'number' ? money(e.details['max_minor']) : '';
+    if (key !== 'errors.UNKNOWN') return `${head} · ${fill(t(key), { name: refusalName(e.details), amount })}`;
   }
   return `${head} · ${dt('pay.err.retry')}`;
 };
@@ -212,6 +218,8 @@ const refOf = (r: { bill_id: string | null; seating_id: string | null; order_id:
 export function DeskScreen(p: DeskScreenProps) {
   const { data } = p;
   const [rows, setRows] = useState<DeskRow[]>([]);
+  // ⚠️ 05 v1.0.70 QA12-3: approved returns still to give back (open-bills `give_backs`), first on To pay for any cashier
+  const [giveBacks, setGiveBacks] = useState<GiveBackView[]>([]);
   const [read, setRead] = useState<'loading' | 'ok' | 'error' | 'offline'>('loading');
   const [readAt, setReadAt] = useState<number | null>(null);
   const [modes, setModes] = useState<PaymentModeRow[]>([]);
@@ -273,7 +281,6 @@ export function DeskScreen(p: DeskScreenProps) {
   const [atTable, setAtTable] = useState(false);
   const [scanFlash, setScanFlash] = useState<string | null>(null);
   const [drawerOther, setDrawerOther] = useState<string | null>(null);
-  const [showAllRush, setShowAllRush] = useState(false);
   const [floatAmt, setFloatAmt] = useState<number>(500_000);
   const [floatChip, setFloatChip] = useState<'empty' | 5000 | 10000 | 'last' | null>(5000);
   // ⚠️ 05 v1.0.47 QA-9 / QA-29 (F9, F47): what the hub's "no shift" says about this device's drawer — its name and the
@@ -352,6 +359,7 @@ export function DeskScreen(p: DeskScreenProps) {
       setRows(stableOrder(r.data.bills, sortMemo.current, rowKey, [selKeyRef.current ?? '', billIdRef.current ?? ''], payingRef.current).map((x) => (approvedKeys.current.has(rowKey(x)) ? { ...x, approved: true } : x)));
       setRead('ok');
       setReadAt(r.data.read_at);
+      setGiveBacks(r.data.give_backs ?? []);
     } else setRead(r.error.kind === 'network' ? 'offline' : 'error');
   }, [data]);
   const loadShift = useCallback(async () => {
@@ -435,15 +443,18 @@ export function DeskScreen(p: DeskScreenProps) {
     }
   }, [rows]);
 
-  const offline = !p.online || read === 'offline';
+  // ⚠️ 05 v1.0.70 QA12-17: before the first data the desk is loading, never "Hub offline" (the socket is not up yet
+  // right after sign-in); a failed first read still says offline
+  const offline = read === 'offline' || (!p.online && read !== 'loading');
   const groups = useMemo(() => groupRows(rows), [rows]);
-  const waitingCount = groups.asked.length + groups.manager.length;
+  const waitingCount = groups.asked.length + groups.manager.length + groups.yesterday.length;
   useEffect(() => {
     p.onCount?.(waitingCount);
   }, [waitingCount, p.onCount]);
   const rush = p.rush === true || groups.asked.length >= 12;
 
   const search = useMemo(() => (q === '' ? null : { q, ...searchRows(rows, q) }), [q, rows]);
+  const giveBackShown = useMemo(() => searchGiveBacks(giveBacks, q), [giveBacks, q]);
 
   // ---- open a bill
   const resetPay = () => {
@@ -465,7 +476,7 @@ export function DeskScreen(p: DeskScreenProps) {
     setCardSel(null);
   };
   const openBill = useCallback(
-    async (ref: BillRef, key: string): Promise<DeskBill | null> => {
+    async (ref: BillRef, key: string, o: { auto?: boolean } = {}): Promise<DeskBill | null> => {
       const r = await data.bill(ref);
       if (!r.ok) return null;
       setSelKey(key);
@@ -475,7 +486,9 @@ export function DeskScreen(p: DeskScreenProps) {
       setOpenedAt(p.now());
       setDone(null);
       resetPay();
-      setQ('');
+      // ⚠️ 05 v1.0.68 QA11-1 (R11-1, lead ruling "the search text never vanishes on its own"): only the cashier's own open
+      // (a tap, Enter on a search hit) clears the search — the next-bill jump and a deep link keep what is typed
+      if (o.auto !== true) setQ('');
       return r.data;
     },
     [data, p],
@@ -514,7 +527,7 @@ export function DeskScreen(p: DeskScreenProps) {
   useEffect(() => {
     if (openKey === null) return;
     const ref = JSON.parse(openKey) as BillRef;
-    void openBill(ref, Object.values(ref)[0] as string);
+    void openBill(ref, Object.values(ref)[0] as string, { auto: true });
   }, [openKey]);
 
   // ---- money of the picked bill
@@ -858,9 +871,9 @@ export function DeskScreen(p: DeskScreenProps) {
   }, [seg, q, refreshPaid]);
   // ⚠️ 05 v1.0.50 QD-13 (R3-19): a paid bill's wallet payments — their reference and to-verify state (one read)
   const [paidVerify, setPaidVerify] = useState<Record<string, { reference: string | null; state: VerifyState }>>({});
-  const openPaid = async (r: DeskTodayRow) => {
+  const openPaid = async (r: DeskTodayRow): Promise<boolean> => {
     const b = await data.bill({ bill_id: r.bill_id });
-    if (!b.ok) return;
+    if (!b.ok) return false; // ⚠️ 05 v1.0.71 QA13-10: the caller says why
     setPaidVerify({});
     const wallet = b.data.splits.some((s) => s.payments.some((x) => x.direction === 'in' && modes.find((m) => m.mode_id === x.mode_id)?.kind === 'static_qr'));
     if (wallet)
@@ -874,6 +887,61 @@ export function DeskScreen(p: DeskScreenProps) {
     setDone(null);
     resetPay();
     setQ('');
+    return true;
+  };
+  // ⚠️ 05 v1.0.71 QA13-12 (MAJOR): the desk's "Check bill" always prints or says why not — "Check bill sent to <printer>"
+  // (its line then follows the printer: Not printed · <printer> → Printed / Old amount), "No bill printer…", or the
+  // hub's refusal; never nothing
+  const printCheck = async () => {
+    if (bill === null) return;
+    const r = await data.printCheckBill({ bill_ref: refNow(bill) });
+    const say = (text: string) => {
+      setToast(text);
+      setTimeout(() => setToast((x) => (x === text ? null : x)), 5000);
+    };
+    if (!r.ok) {
+      const key = r.error.kind === 'api' ? billingErrorKey(r.error.code, r.error.details, {}) : 'errors.UNKNOWN';
+      say(key === 'errors.UNKNOWN' ? t('tables.toast.needs_hub') : fill(t(key), { name: refusalName(r.error.kind === 'api' ? r.error.details : {}) }));
+      return;
+    }
+    say(r.data.printed ? fill(t('billing.check_sent'), { printer: r.data.printer_name ?? '' }) : t('billing.no_printer'));
+    void reread();
+  };
+  // ⚠️ 05 v1.0.71 QA13-7 / QA13-12: the open bill's check bill line follows the printer, whichever device printed it —
+  // while its newest check job is queued or Not printed the bill is read again (DOC_CHECK_MS), so a late print moves it
+  // to "Printed" (or "Old amount — print again" when the bill changed after that print) without a frame or a reload
+  const checkFollow = bill !== null && paidRow === null && ['printing', 'failed'].includes(checkPrintState(bill)?.state ?? 'none');
+  const rereadRef = useRef(reread);
+  rereadRef.current = reread;
+  useEffect(() => {
+    if (!checkFollow) return;
+    const id = setInterval(() => void rereadRef.current(), DOC_CHECK_MS);
+    return () => clearInterval(id);
+  }, [checkFollow]);
+  // ⚠️ 05 v1.0.70 QA12-2 (R11-2): a picked paid bill's receipt line follows the printer too (THE receipt follow): a
+  // receipt still printing or not printed is read again until it is Printed — never a "Receipt printing" left standing
+  const paidBillId = paidRow?.bill_id ?? null;
+  const paidReceiptOpen = paidBillId !== null && bill !== null && bill.bill_id === paidBillId && ['ok', 'failed'].includes(receiptStateOf(bill.prints)?.state ?? 'printed');
+  useEffect(() => {
+    if (!paidReceiptOpen || paidBillId === null) return;
+    return followReceipt(
+      null,
+      null,
+      async () => {
+        const b = await data.bill({ bill_id: paidBillId });
+        if (!b.ok) return null;
+        setBill((x) => (x !== null && x.bill_id === paidBillId ? b.data : x));
+        return receiptStateOf(b.data.prints);
+      },
+      () => undefined,
+    );
+  }, [paidReceiptOpen, paidBillId, data]);
+  /** ⚠️ 05 v1.0.70 QA12-3: a To pay "Give back" row opens its paid bill on the give-back panel (the Paid list's
+   *  path): today's paid row when the hub lists it (any shift), else the row built from the give-back itself */
+  const openGiveBack = async (g: GiveBackView) => {
+    const r = await data.billsToday({ state: 'paid', q: g.invoice_ref });
+    const found = r.ok ? r.data.data.find((x) => x.bill_id === g.bill_id) : undefined;
+    await openPaid(found ?? giveBackRow(g));
   };
   const rereadPaid = async () => {
     if (paidRow === null) return;
@@ -1065,10 +1133,9 @@ export function DeskScreen(p: DeskScreenProps) {
         const b = await data.bill(w.ref);
         yes = b.ok && b.data.discount !== null && !b.data.open_requests.some((x) => x.kind === 'discount');
       }
-      if (yes) {
-        approvedKeys.current.add(key);
-        changed = true;
-      }
+      if (yes) approvedKeys.current.add(key);
+      // ⚠️ 05 v1.0.67 SM-6 (system map B5.4): a no clears the row's "waiting" too — every answer re-reads the rows
+      changed = true;
     }
     if (changed) await loadRows();
   };
@@ -1082,7 +1149,7 @@ export function DeskScreen(p: DeskScreenProps) {
     if (bill !== null && done === null && !sending) void reread({ live: true });
     void checkWait();
     void checkDiscounts();
-    if (done !== null && done.printed.state === 'ok') void checkReceipt(done.ref);
+    if (done !== null && (done.printed.state === 'ok' || done.printed.state === 'failed')) void checkReceipt(done.ref);
     if (seg === 'paid') void refreshPaid();
   };
   useEffect(() => {
@@ -1116,6 +1183,9 @@ export function DeskScreen(p: DeskScreenProps) {
     if (frozen && tick > 0 && tick % 2 === 0) void reread(); // QA6-28: the holder's heartbeat, read every 2 s
     if (tick > 0 && tick % 5 === 0) void loadMine();
     if (discWait.current.size > 0 && tick % 5 === 0) void checkDiscounts();
+    // ⚠️ 05 v1.0.67 SM-6 (system map B5.4): while the open bill says a discount or void waits for a manager, it is read
+    // every 2 s — the manager's no (or yes) on a phone clears "Can't close yet" at once, whoever asked (no frame says so)
+    if (reqBlock && bill !== null && done === null && !sending && tick > 0 && tick % 2 === 0) void reread({ live: true });
   }, [tick]);
   const giveBack = async (refund: number) => {
     if (bill === null || bill.bill_id === null) return;
@@ -1214,7 +1284,8 @@ export function DeskScreen(p: DeskScreenProps) {
   useEffect(() => {
     if (crossQ === null) return setPhonePaid([]);
     let live = true;
-    void data.billsToday({ q: crossQ, state: 'paid', ...(phone === null ? { shift: 'mine' as const } : {}) }).then((r) => live && setPhonePaid(r.ok ? r.data.data : []));
+    // ⚠️ 05 v1.0.70 QA12-5: today's paid bills, any shift — a paid table is findable by "T1" whoever took it
+    void data.billsToday({ q: crossQ, state: 'paid' }).then((r) => live && setPhonePaid(r.ok ? r.data.data : []));
     return () => void (live = false);
   }, [crossQ, phone, data]);
   const searchShown =
@@ -1227,22 +1298,23 @@ export function DeskScreen(p: DeskScreenProps) {
           paidToday: (
             <>
               <Sec icon="checkc" count={phonePaid.length} tone="ok">
-                {phone !== null ? dt('desk.paid_today') : t('billing.desk.paid_my_shift')}
+                {dt('desk.paid_today')}
               </Sec>
               {phonePaid.map((r) => (
                 <BillRow
                   key={r.bill_id}
-                  r={{ bill_id: r.bill_id, seating_id: null, order_id: null, identifier: r.identifier, order_type: r.order_type, state: 'open', total_default_minor: paidBillMinor(r), paid_minor: 0, due_minor: paidBillMinor(r), open_total_minor: paidBillMinor(r), open_paid_minor: 0, check_printed_at: null, opened_at: r.closed_at ?? now, open_minutes: 0, flagged: false, partly_paid: false, has_open_request: false, asked_at: null, block_reasons: [], phone_last4: r.phone_last4, who_name: r.customer_first_name, place_name: null, ready: false, approved: false }}
+                  r={{ bill_id: r.bill_id, seating_id: null, order_id: null, identifier: r.identifier, order_type: r.order_type, state: 'open', total_default_minor: paidBillMinor(r), paid_minor: 0, due_minor: paidBillMinor(r), open_total_minor: paidBillMinor(r), open_paid_minor: 0, check_printed_at: null, opened_at: r.closed_at ?? now, open_minutes: 0, flagged: false, partly_paid: false, has_open_request: false, asked_at: null, block_reasons: [], phone_last4: r.phone_last4, who_name: r.customer_name ?? r.customer_first_name, place_name: null, ready: false, approved: false }}
                   now={now}
                   sel={paidRow?.bill_id === r.bill_id}
                   quiet
                   extras={{
+                    closed: true, // ⚠️ 05 v1.0.71 QA13-19a
                     extraChip: (
                       <Chip tone={r.methods[0]?.mode_id === 'cash' ? '' : 'info'} icon={r.methods[0]?.mode_id === 'cash' ? 'cash' : 'card'}>
                         {/* QA5-20: where it is — "Paid" */}
                         {t('q.paid')} ·{' '}
                         {r.methods.length === 0 ? '' : r.methods.map((x) => methodName({ ...x, kind: modes.find((y) => y.mode_id === x.mode_id)?.kind ?? null })).join(' + ')}
-                        {r.closed_at !== null && <> · {clock(r.closed_at).replace(/ [AP]M$/, '')}</>}
+                        {paidAtOf(r) !== null && <> · {clock(paidAtOf(r)!).replace(/ [AP]M$/, '')}</>}
                       </Chip>
                     ),
                   }}
@@ -1254,7 +1326,7 @@ export function DeskScreen(p: DeskScreenProps) {
         };
 
   // ---- pay
-  const nextRow = (): DeskRow | null => [...groups.asked, ...groups.manager].find((r) => rowKey(r) !== selKey) ?? null;
+  const nextRow = (): DeskRow | null => [...groups.asked, ...groups.manager, ...groups.yesterday].find((r) => rowKey(r) !== selKey) ?? null;
   // ⚠️ 05 v1.0.62 QA9-6 (R9-6): `settled` — a reopened bill whose money already covers it closes with ONE button and
   // no method ("Close bill · already paid"): no method, no code, no "Customer gave"; CloseSplit alone (QA-2's zero path)
   const pay = async (o: { confirmed?: boolean; settled?: boolean } = {}) => {
@@ -1444,18 +1516,26 @@ export function DeskScreen(p: DeskScreenProps) {
     if (!b.ok) return;
     const st = receiptStateOf(b.data.prints);
     if (st === null || st.state === 'ok') return;
-    setDone((d) => (d !== null && d.printed.state === 'ok' && d.ref === ref ? { ...d, printed: st } : d));
+    // ⚠️ 05 v1.0.70 QA12-2: a Not printed receipt still turns Printed once the printer is back
+    setDone((d) => (d !== null && d.ref === ref && (d.printed.state === 'ok' || (d.printed.state === 'failed' && st.state === 'printed')) ? { ...d, printed: st } : d));
   };
-  // ⚠️ 05 v1.0.62 QA9-1 (R9-1 / R9-17 ruling "a print never fails silently, said within 10 s"): while the done screen's
-  // receipt is still printing, it is read again every RECEIPT_CHECK_MS (no print job emits a live event) until the hub
-  // says printed or not printed
+  // ⚠️ 05 v1.0.62 QA9-1 (R9-1 / R9-17 ruling "a print never fails silently, said within 10 s") · ⚠️ 05 v1.0.70 QA12-2
+  // (R11-2 / R10-2): while the done screen's receipt is printing OR not printed, it is followed by THE receipt follow
+  // (`followReceipt`, the takeaway pay panel's too) until the hub says Printed — off → "Not printed · X", on → "Printed on X"
   const doneRef = done?.ref ?? null;
-  const receiptOpen = done !== null && done.printed.state === 'ok';
+  const receiptOpen = done !== null && (done.printed.state === 'ok' || done.printed.state === 'failed');
   useEffect(() => {
     if (!receiptOpen || doneRef === null) return;
-    const timer = setInterval(() => void checkReceiptRef.current(doneRef), RECEIPT_CHECK_MS);
-    return () => clearInterval(timer);
-  }, [receiptOpen, doneRef]);
+    return followReceipt(
+      null,
+      null,
+      async () => {
+        const b = await data.bill(doneRef);
+        return b.ok ? receiptStateOf(b.data.prints) : null;
+      },
+      (st) => setDone((d) => (d !== null && d.ref === doneRef && st.state !== 'ok' ? { ...d, printed: st } : d)),
+    );
+  }, [receiptOpen, doneRef, data]);
 
   const checkReceiptRef = useRef(checkReceipt);
   checkReceiptRef.current = checkReceipt;
@@ -1467,7 +1547,7 @@ export function DeskScreen(p: DeskScreenProps) {
     setBill(null);
     setSelKey(null);
     resetPay();
-    if (n !== null) void openBill(refOf(n), rowKey(n));
+    if (n !== null) void openBill(refOf(n), rowKey(n), { auto: true });
   };
   goNextRef.current = goNext;
   // D-6: exact / card / QR → next bill after 3 s; never by itself while change is due.
@@ -1512,7 +1592,16 @@ export function DeskScreen(p: DeskScreenProps) {
       setStayOnPaid(true);
     };
     window.addEventListener('pointerdown', stay, true);
-    return () => window.removeEventListener('pointerdown', stay, true);
+    // ⚠️ 05 v1.0.68 QA11-1 / QA11-3 (R11-1, R11-3): a hand on the keys is a hand on the desk — a key typed while the jump
+    // is pending stops it too (QA typed "QAS000002"; the jump opened the next bill under it and ate the text)
+    const typed = (e: KeyboardEvent) => {
+      if (e.key !== 'Enter' && e.key !== 'Escape') stay();
+    };
+    window.addEventListener('keydown', typed, true);
+    return () => {
+      window.removeEventListener('pointerdown', stay, true);
+      window.removeEventListener('keydown', typed, true);
+    };
   }, [doneAt, stayOnPaid]);
 
   // ---- pad / keys
@@ -1615,15 +1704,25 @@ export function DeskScreen(p: DeskScreenProps) {
         if (q === '' && giveRef.current !== null) return giveRef.current();
         // ⚠️ 05 v1.0.58 QA6-23 (R6-23): Enter opens the BEST match across both tabs (bestMatch), never just the top row
         // of the tab shown
-        if (q.trim() !== '' && p.flows !== undefined) {
+        // ⚠️ 05 v1.0.68 QA11-1 (R11-1, lead ruling): Enter opens ONLY an exact bill number / token / table / plate — no
+        // exact match opens nothing (the results stay on the rail, the text stays in the box); never a hold by itself
+        if (q.trim() !== '') {
           const best = bestMatch(q, search?.hits ?? [], seg === 'paid' ? (paidRows ?? []) : phonePaid, seg === 'paid' ? 'paid' : 'pay');
           if (best === null) return;
           const el = document.activeElement;
           if (el instanceof HTMLInputElement && el.closest('.dk-rail') !== null) el.blur(); // QA5-21
+          // ⚠️ 05 v1.0.71 QA13-10 (MAJOR): the exact match opens over an open bill too (its hold ends as with any switch:
+          // the leave effect), and the open always ends visibly — a read that fails says so, never "nothing happens"
+          const said = (best.row as { identifier: string }).identifier;
+          const failed = () => {
+            const text = fill(t('billing.desk.open_failed'), { id: said });
+            setToast(text);
+            setTimeout(() => setToast((x) => (x === text ? null : x)), 5000);
+          };
           if (best.tab === 'pay') {
             setSeg('pay');
-            void openBill(refOf(best.row), rowKey(best.row));
-          } else void openPaid(best.row);
+            void openBill(refOf(best.row), rowKey(best.row)).then((b) => b === null && failed());
+          } else void openPaid(best.row).then((ok) => !ok && failed());
           return;
         }
         if (seg === 'paid' && p.flows !== undefined) {
@@ -1794,7 +1893,7 @@ export function DeskScreen(p: DeskScreenProps) {
     bills: shift !== null && shift !== 'none' ? shift.bills_count : null,
     due_minor: rows.reduce((a, r) => a + r.due_minor, 0),
   };
-  const railMode = read === 'error' ? 'error' : read === 'offline' || !p.online ? 'offline' : read === 'loading' ? 'loading' : rows.length === 0 ? 'empty' : 'normal';
+  const railMode = read === 'error' ? 'error' : read === 'loading' ? 'loading' : offline ? 'offline' : rows.length === 0 ? 'empty' : 'normal'; // QA12-17
   const asOf = readAt === null ? null : clock(readAt);
 
   let pre: ReactNode = null;
@@ -2173,7 +2272,7 @@ export function DeskScreen(p: DeskScreenProps) {
                         onClick={(e) => {
                           e.currentTarget.blur();
                           if (offline) return;
-                          void data.printCheckBill({ bill_ref: refNow(bill) }).then((r) => r.ok && void reread());
+                          void printCheck();
                         }}
                       >
                         {t('billing.desk.check_reprint')}
@@ -2210,7 +2309,7 @@ export function DeskScreen(p: DeskScreenProps) {
           ) : paidRow !== null ? (
             // ⚠️ 05 v1.0.59 QA7-10 (R7-10): a returned bill's chip says its paid total too (the credit note is a pay line)
             <Chip tone="ok" icon="check">
-              <DtText k="done.paid" v={{ n: <Rs m={paidBillMinor(paidRow)} /> }} />
+              {refundedInFull(paidRow) ? fill(t('billing.desk.refunded_net'), { n: money(0) }) : <DtText k="done.paid" v={{ n: <Rs m={paidBillMinor(paidRow)} /> }} />}
             </Chip>
           ) : rows.some((r) => r.approved && rowKey(r) === selKey) ? (
             <Chip tone="ok" icon="check">
@@ -2226,7 +2325,7 @@ export function DeskScreen(p: DeskScreenProps) {
         }
         onAct={(a) => {
           if (a === 'check') {
-            void data.printCheckBill({ bill_ref: refNow(bill) }).then((r) => r.ok && void reread());
+            void printCheck();
           }
           else actOn(a);
         }}
@@ -2250,6 +2349,27 @@ export function DeskScreen(p: DeskScreenProps) {
             selKey={done !== null ? null : selKey}
             seg={seg}
             paidCount={shift !== null && shift !== 'none' ? shift.bills_count : null}
+            giveBackCount={{ shown: giveBackShown.length, waiting: giveBacks.length }} // ⚠️ 05 v1.0.71 QA13-18
+            giveBacks={
+              giveBackShown.length === 0 ? null : (
+                <div data-give-backs="">
+                  <Sec icon="repeat" count={giveBackShown.length} tone="warn">
+                    {t('billing.desk.give_backs')}
+                  </Sec>
+                  {giveBackShown.map((g) => (
+                    <button key={g.return_id} type="button" className={`dk-row dk-t--${g.order_type}${selKey === `paid:${g.bill_id}` ? ' is-sel' : ''}`} data-give-back={g.return_id} onClick={() => void openGiveBack(g)}>
+                      <span className={`dk-id${g.order_type === 'parking' ? ' dk-id--plate' : ''}${g.identifier.includes('+') ? ' dk-id--long' : ''}`} dir="ltr">
+                        {shownId(g.identifier)}
+                      </span>
+                      <span className="dk-row__m">
+                        <b>{fill(t('billing.desk.give_back_row'), { amount: money(g.refund_minor), ref: g.credit_invoice_ref })}</b>
+                        <small>{fill(t(g.approver_name === null ? 'billing.desk.give_back_sub_plain' : 'billing.desk.give_back_sub'), { bill: g.invoice_ref, name: g.approver_name ?? '' })}</small>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )
+            }
             {...(p.flows !== undefined
               ? {
                   paidList: (
@@ -2312,7 +2432,6 @@ export function DeskScreen(p: DeskScreenProps) {
             onQueryKey={(k) => act.current(k === 'Enter' ? (q.trim().toUpperCase().startsWith('POSB:') ? { kind: 'scan', code: q.trim().toUpperCase() } : { kind: 'search_open' }) : k === 'Escape' ? { kind: 'search_clear' } : { kind: 'search_move', by: k === 'ArrowDown' ? 1 : -1 })}
             onTool={tool}
             waitedMin={Object.fromEntries(Object.entries(askedAt).map(([k, t]) => [k, Math.max(0, Math.floor((now - t) / 60_000))]))}
-            showAllRush={showAllRush}
             // ⚠️ 05 v1.0.55 QA5-11 (rail jump): the block of my waiting requests is ALWAYS there with a fixed height (its
             // rows scroll inside), so the rail's rows never move when a request comes or goes
             {...(p.flows !== undefined
@@ -2341,7 +2460,6 @@ export function DeskScreen(p: DeskScreenProps) {
                   ),
                 }
               : {})}
-            onMore={() => setShowAllRush(true)}
           />
         )}
         {billCol}
@@ -2363,7 +2481,7 @@ export function DeskScreen(p: DeskScreenProps) {
         </div>
       )}
       {rmAsk !== null && <RemoveReasonDialog payment={rmAsk.payment} own={rmAsk.own} busy={false} kinds={kinds} onClose={() => setRmAsk(null)} onPick={(r, n) => void undoPayment(rmAsk.payment, r, n)} />}
-      {flow?.kind === 'discount' && bill !== null && p.flows && <DiscountSheet bill={bill} reasons={p.flows.discountReasons()} busy={flowBusy} err={flowErr} onCancel={() => setFlow(null)} onAsk={(a) => void doDiscount(a)} {...(p.flows.discountPreview !== undefined ? { preview: (d: { kind: 'amount' | 'percent'; value: number }) => p.flows!.discountPreview!(refNow(bill), d).then((r) => (r.ok ? r.data.total_minor : null)) } : {})} />}
+      {flow?.kind === 'discount' && bill !== null && p.flows && <DiscountSheet bill={bill} reasons={p.flows.discountReasons()} busy={flowBusy} err={flowErr} onCancel={() => setFlow(null)} onAsk={(a) => void doDiscount(a)} right={p.discountRight ?? 'ask'} {...(p.flows.discountPreview !== undefined ? { preview: (d: { kind: 'amount' | 'percent'; value: number }) => p.flows!.discountPreview!(refNow(bill), d).then((r) => (r.ok ? r.data.total_minor : null)) } : {})} />}
       {flowToast !== null && (
         <InStrip>
           <div className={flowToast.tone === 'ok' ? 'tk-toast tk-toast--ok dk-x-toast' : 'tk-toast dk-u2-toast'} role="status">
@@ -2487,10 +2605,13 @@ export function DeskScreen(p: DeskScreenProps) {
               <Ico n="user" />
               {dt('bill.more.buyer')}
             </button>
-            <button type="button" className="tk-mi" aria-disabled="true">
-              <Ico n="gift" />
-              {dt('bill.more.comp')}
-            </button>
+            {/* ⚠️ 05 v1.0.70 QA12-14: only on a bill that has a free item */}
+            {bill.lines.some((l) => l.tags.includes('comp')) && (
+              <button type="button" className="tk-mi" aria-disabled="true" data-more-comp>
+                <Ico n="gift" />
+                {dt('bill.more.comp')}
+              </button>
+            )}
           </div>
         </Dlg>
       )}
@@ -2606,4 +2727,35 @@ export function DeskScreen(p: DeskScreenProps) {
     </div>
     </WaitEndCtx.Provider>
   );
+}
+
+/** ⚠️ 05 v1.0.70 QA12-3: a give-back's bill as a Paid row when today's paid list does not hold it (an earlier day's
+ *  bill): enough for the give-back panel, which reads the bill itself */
+function giveBackRow(g: GiveBackView): DeskTodayRow {
+  return {
+    bill_id: g.bill_id,
+    seating_id: null,
+    order_id: null,
+    state: 'paid',
+    identifier: g.identifier,
+    order_type: g.order_type as DeskTodayRow['order_type'],
+    table_name: null,
+    token: null,
+    plate: null,
+    customer_first_name: null,
+    customer_name: null,
+    phone_last4: null,
+    opened_at: g.returned_at,
+    closed_at: g.returned_at,
+    total_minor: 0,
+    paid_minor: 0,
+    methods: [],
+    invoices: [{ invoice_id: g.invoice_id, invoice_ref: g.invoice_ref, fiscal_number: null, split_no: 1 }],
+    taken_by_name: null,
+    reopen_count: 0,
+    reprint_count: 0,
+    returned_minor: g.refund_minor,
+    net_minor: 0,
+    not_received_minor: 0,
+  } as DeskTodayRow;
 }

@@ -1961,6 +1961,11 @@ export const en = {
   'owner.stations.pause_on': 'Can be paused: On',
   'owner.stations.pause_off': 'Can be paused: Off',
   'owner.stations.pause_help': 'Lets the cook pause new work here.',
+  // ⚠️ 01a v2.15 CS-2: the station's switch (is_counter); wording: lead 2026-12-07
+  'owner.stations.counter': 'Ready at once: no cooking (drinks, sweets, ready items)',
+  'owner.stations.counter_help': "Turn on only for items handed over as soon as they're ordered. A karahi or tandoor counter that cooks is a kitchen station: leave this off.",
+  'owner.stations.counter_short': 'Ready at once: no Start / Done',
+  'owner.stations.field.is_counter': 'ready at once',
   'owner.stations.alternates': 'Other stations that can cook for this one',
   'owner.stations.alternates_body': 'Only stations that cook each order at this branch. Choose which kinds of order they take over, and which are their own.',
   'owner.stations.alternate_add': 'Add a station',
@@ -2295,12 +2300,18 @@ export const en = {
   'opt.choose_missing': 'Choose {n} in {group}',
   'opt.add': 'Add to order',
   'opt.kitchen_note': 'Kitchen note',
+  // ⚠️ 02b v1.0.46 DN-B50 (QA12-18): the item dialog shows its saved kitchen note before Add
+  'opt.kitchen_note_edit': 'Edit kitchen note',
+  'opt.note_saved': 'Note: “{note}”',
   'weight.now': 'Enter weight now',
   'weight.later': 'Weigh later',
   'weight.later_note': 'Added with “Weight pending”. The cashier or a manager enters the weight before the bill.',
   'weight.after_weighing': 'Price after weighing',
   'send.sending': 'Sending to the kitchen…',
   'send.sent': 'Sent',
+  // ⚠️ 02b v1.0.45 DN-B48 (QA2 D2-32): the Sent dialog's held lines
+  'send.held_after': '{n} {name} held · after karahi',
+  'send.held': '{n} {name} held',
   'send.time_updated': 'Time updated: {item} {time}',
   'send.token': 'Token',
   'send.not_yet': 'Not sent yet',
@@ -2318,6 +2329,9 @@ export const en = {
   'tv.refresh': 'Refresh',
   'tv.updated': 'Updated {time}',
   'stage.later': 'Later',
+  // ⚠️ 02a v1.1.15 DN-22 (QA D1-31; strings-table nn.held): a held round's line
+  'stage.held': 'Held',
+  'stage.held_after': 'held — after karahi',
   'stage.sent': 'Sent to kitchen',
   // ⚠️ 05 v1.0.61 QA8-9 (R8-9): a fired line whose kitchen ticket did not print
   'stage.not_printed': 'Not printed · {printer}',
@@ -2596,6 +2610,8 @@ export const en = {
   'send.zone_empty': 'Zone empty — {item} sent to the kitchen',
   'send.label_table': 'Order · {table}',
   'held.dine_in': 'Table order',
+  // ⚠️ 02b v1.0.45 DN-B42 (QA2 D2-25): a tablet / phone's Held (not a shared counter)
+  'held.on_device': 'Held on this device',
   // ⚠️ 02b v1.0.38 S6b (lead 2026-12-01, QA4 R4-4): a held round on an open bill
   'held.round': 'Held round',
   'held.tag': 'Held',
@@ -2710,7 +2726,11 @@ export const en = {
   'kds.cooking': 'cooking {time}',
   'kds.late': 'late +{n} min',
   'kds.in': 'in {time}',
-  'kds.done_early': 'Done already? {elapsed} of {cook} — tap again',
+  // ⚠️ 03b v1.0.26 KQ2-3 (QA2 D2-28): the confirm inside Done's own box — one line + a small time run (was 'kds.done_early'
+  // "Done already? {elapsed} of {cook} — tap again", which wrapped and grew the row)
+  'kds.done_early': 'Done already? {elapsed} of {cook} — tap again', // kept for the 03b brief §6 key list; no longer shown
+  'kds.done_again': 'Done already? Tap again',
+  'kds.done_early_time': '{elapsed} / {cook}',
   'kds.start_first': 'Tap Start first',
   'kds.tap_done': "Tap Done when ready — it won't finish by itself",
   'kds.undo_closed': 'Too late to undo',
@@ -2782,7 +2802,6 @@ export const en = {
   // 03b v1.0.10 §3.4 (STAB-2): the Ready pick sheet
   'pass.ready_pick_title': 'What is ready?',
   'pass.ready_pick_sub': 'Ticked items go to the waiter as ready.',
-  'pass.ready_pick_warn': 'Not cooked yet: {items}. Marking them ready also marks them Done on the kitchen screen.',
   'pass.ready_pick_confirm': 'Ready to serve ({n})',
   'pass.ready_pick_of': '{n} of {total}',
   'pass.ready_at': 'Ready · {time} · {name}',
@@ -2809,6 +2828,7 @@ export const en = {
   'pass.more_lines': '+{n} more lines',
   'nav.pass': 'Pass',
   // printed tag and reprint (03c-C01–C03)
+  'print.reprinting_one': 'Reprinting 1 ticket', // ⚠️ 03c v1.0.22 PQ10-5 (R10-16)
   'print.tag.printed': 'Printed',
   'print.reprint': 'Reprint',
   'print.reprinting': 'Reprinting {n} tickets',
@@ -2817,6 +2837,7 @@ export const en = {
   'print.no_tickets': 'This order has no tickets',
   // alert kinds (03b-N01–N03, 03c-N01). Q-57: no "{waiting} waiting" part. Q-53: printer_problem Dismiss keys,
   // "Dismissed" without a name, "Stays until day close"; CHANGES §5 alert.dismiss / alert.dismissed are void.
+  'alert.ready_to_serve.dishes': '{identifier} · {n} dishes', // ⚠️ 01d v1.3.25 DN-16a (DN-G26): the toast / inbox title
   'alert.ready_to_serve.card': 'Ready to serve · {identifier} · {point}',
   'alert.ready_to_serve.lock': 'Ready to serve · {table} · {point}',
   'alert.served_card.card': "Food handed to you · {identifier} — tap Served when it's on the table",
@@ -3474,6 +3495,7 @@ export const en = {
   // ---- 05 client (02a v1.1.9, 05 row T-4; frame TableBillStates, 05-X01): the two table tile marks; no Urdu frame yet, so no ur text (falls back to English) ----
   'tables.mark.reopened': 'Reopened',
   'tables.mark.check_printed': 'Check bill printed',
+  'tables.mark.check_old': 'Old amount — print again', // ⚠️ 05 v1.0.68 QA11-9 (R11-9)
   // 01a v2.7.1 §8.1 (05 row A-1 (6), R-32, G-31): the owner Billing page. Urdu: docs/design/handoff/01a/urdu-todo.md
   'owner.nav.billing': 'Billing',
   'billing.title': 'Billing',
@@ -3503,7 +3525,7 @@ export const en = {
   'billing.j.fiscal_number': 'Fiscal number on the receipt',
   'billing.j.one_tax': 'One tax per tax class, at the class rate.',
   'billing.service': 'Service charge',
-  'billing.service_help': 'When on, every bill gets this percentage (0 to 30). A change applies to bills opened after it. Only a manager can take it off one bill.', // ⚠️ 05 v1.0.50 S7
+  'billing.service_help': 'When on, the bills chosen below get this percentage (0 to 30). A change applies to bills opened after it. Only a manager can take it off one bill.', // ⚠️ 05 v1.0.50 S7
   // ⚠️ 05 v1.0.41 DB-6 / 01a v2.13 BD-3 (lane D1)
   'billing.order.dine_in': 'Dine in',
   'billing.order.takeaway': 'Takeaway',
@@ -3531,6 +3553,7 @@ export const en = {
   'billing.lines_help': 'One line per row, up to 6 lines of 48 characters.',
   'billing.address': 'Address',
   'billing.phone': 'Phone',
+  'billing.sm9.prefix_first': 'The first bill prints as {ref}.', // ⚠️ 05 v1.0.67 SM-9
   'billing.prefix': 'Invoice prefix',
   'billing.prefix_help': 'Up to 6 characters before the bill number. May be empty.',
   'billing.show.tax_reg_no': 'Show tax registration',
@@ -3719,6 +3742,7 @@ export const en = {
   // ---- 05 client (task 38): print status + Print check bill, brief §3.2.7 / §3.4 + frame PrintStatus (the brief's print.* keys are billing.print.*, beside 03b's print.* ticket keys and with the other billing.* keys); Urdu: BillUrdu, else docs/design/handoff/05/urdu-todo.md ----
   'billing.check_bill': 'Print check bill',
   'billing.check_sent': 'Check bill sent to {printer}',
+  'billing.check_printed_toast': 'Check bill printed', // ⚠️ 05 v1.0.65 QA10-1: only on the printer's ack
   'billing.no_printer': 'No bill printer is set up — show the screen to the customer',
   'billing.print.kind.check': 'Check bill',
   'billing.print.kind.receipt': 'Receipt',
@@ -3870,6 +3894,11 @@ export const en = {
   'billing.discount.hint': 'Whole bill. The new totals come from the hub after it is applied.',
   'billing.discount.enter': 'Type the discount first',
   'billing.discount.apply': 'Give discount',
+  // ⚠️ 05 v1.0.67 SM-5 (lead 2026-12-06): a role allowed to discount gives it here — with the own PIN on a shared screen
+  'billing.disc.give_help': 'Your role can give this discount. No manager needed.',
+  'billing.disc.give_pin_help': 'Your role can give this discount. Type your own PIN to confirm. No manager needed.',
+  'billing.disc.pin': 'Your PIN',
+  'billing.disc.pin_enter': 'Type your PIN',
   'billing.discount.remove': 'Remove discount',
   'billing.discount.remove_title': 'Remove the discount',
   'billing.discount.applied': 'Discount applied',
@@ -4139,7 +4168,7 @@ export const en = {
   'billing.report.gross': 'Gross',
   'billing.report.discounts': 'Discounts · {count}',
   'billing.report.service_charge': 'Service charge',
-  'billing.report.net_sales': 'Net',
+  'billing.report.net_sales': 'Net sales (items)',
   'billing.report.class_cash': 'cash',
   'billing.report.class_digital': 'digital',
   'billing.report.rounding': 'Rounding',
@@ -4677,6 +4706,8 @@ export const en = {
   // ---- 02b-TK L-CLIENT-3 item 2 (03c v1.0.16 §3.11, §6.14, §8; 02b v1.0.25 §3.2 steps 2b, 10a, 11 (R6)): the takeaway token slip — Send · pay later's slip result, Print token ----
   'v.print': 'Print token',
   'takeaway.slip.printing': 'Slip printing',
+  'takeaway.slip.printed': 'Slip printed', // ⚠️ 05 v1.0.65 QA10-9: the toast's final state
+  'takeaway.slip.not_printed_on': 'Slip not printed · {printer} — Print slip',
   'takeaway.slip.not_printed': 'Slip not printed — Print slip',
   'takeaway.slip.no_printer': 'No slip printer is set up — the token is on the screen',
   'takeaway.slip.off': 'Token slips are turned off',
@@ -4757,6 +4788,10 @@ export const en = {
   'tr.go': 'Remove {n} {item}',
   'tr.go_n': 'Remove {n} items',
   'tr.keep': 'Keep',
+  // ⚠️ 05 v1.0.67 SM-8 (system map B2.4): a wallet's own words on the pay panel
+  'p.wallet_ok': 'Payment received?',
+  'p.wallet_hint': 'Check the payment arrived, then type its transaction ID.',
+  'p.wallet_ref': 'Transaction ID',
   'p.card_hint': 'The card is taken at the counter',
   'tr.pick': 'Choose what to remove',
   // ---- end L-CLIENT-6b ----
@@ -4788,6 +4823,7 @@ export const en = {
   'billing.desk.paid_full': 'Paid in full', // ⚠️ 05 v1.0.57 P3 (R6-4): a paid bill's footer, never "Left"
   'billing.day_close.requests_waiting': 'Requests waiting for a manager', // ⚠️ 05 v1.0.57 P6 (R6-8): voids, discounts, reopens, …
   'billing.day_close.carried': 'Carried from an earlier day · {mode} · {name}', // ⚠️ 05 v1.0.62 QA9-11 (R9-11)
+  'billing.day_close.verify_from': 'To verify · from {day} · {mode} · {name}', // ⚠️ 05 v1.0.65 QA10-6 (R10-6)
   'desk.today.petty_in': 'Petty cash in', // ⚠️ 05 v1.0.57 P13 (R6-30)
   'billing.desk.left': 'Left:', // ⚠️ 05 v1.0.49 QC-1 (R2-15): a part-paid bill, per method
   'billing.desk.left_or': 'or',
@@ -4800,6 +4836,8 @@ export const en = {
   'billing.desk.pra_not_needed': 'PRA invoice: Not needed',
   'billing.desk.pra_offline': 'Hub offline · PRA status not known',
   'billing.desk.check_reprint_p': 'The total changed after the check bill was printed.',
+  'billing.desk.check_printing': 'Check bill printing', // ⚠️ 05 v1.0.65 QA10-1: queued, not acked yet
+  'billing.desk.check_printing_on': 'Check bill printing on {printer}',
   'billing.desk.check_reprint': 'Print the new check bill',
   'billing.desk.ctx_shift': 'Shift since {t} · {drawer} drawer',
   'billing.desk.shift_since': 'Since {t} · {drawer} drawer · started with {n}',
@@ -4891,6 +4929,7 @@ export const en = {
   // ---- end 05 v1.0.47 QA1 ----
   // ---- 05 v1.0.50 QA3 manager lane (phone, Manager tools, My shift; draft Urdu: docs/plans/05-urdu-todo.md) ----
   'desk.card.save': 'Save', // QD-10 (R3-10): card settlement row
+  'desk.trail.after_close': 'After close', // ⚠️ 05 v1.0.68 QA11-4 (R11-4): Money trail, a Not received mark after the shift closed
   'desk.trail.advance_to': 'To {name}', // QD-13 (R3-21): Money trail, an advance's recipient
   'alerts.counted_expected': 'Counted {counted} · Should be {expected}', // QD-13 (R3-20): the cash difference card
   // ---- end 05 v1.0.50 QA3 manager lane ----
@@ -4917,6 +4956,7 @@ export const en = {
   // ---- end 05 v1.0.50 S1 ----
   // ---- 05 v1.0.50 S5 – S9 (lane-05/simplify-s5) ----
   'billing.report.after_close': 'After close · {name} · {mode} · marked by {by}',
+  'billing.report.marked_by': 'marked by {by}', // ⚠️ 05 v1.0.68 QA11-5 (R11-5)
   'billing.dayclose.step_requests': 'Requests waiting',
   'billing.dayclose.requests_one': '1 request is still waiting for an answer — answer it first',
   'billing.dayclose.requests': '{count} requests are still waiting for an answer — answer them first',
@@ -4933,10 +4973,26 @@ export const en = {
   'desk.sent_manager': 'Sent to a manager · {n} min',
   'billing.desk.variance_short_sub': '{n} closed the shift {m} short',
   'billing.desk.variance_extra_sub': '{n} closed the shift {m} extra',
+  // ⚠️ 05 v1.0.67 SM-4 (system map B7.2): the shift report at shift close (screen + slip)
+  'desk.sm4.title': 'Shift report',
+  'desk.sm4.opening': 'Opening cash',
+  'desk.sm4.cash_taken': 'Cash taken',
+  'desk.sm4.expected': 'Expected cash',
+  'desk.sm4.counted': 'Counted',
+  'desk.sm4.diff': 'Difference',
+  'desk.sm4.printing': 'Printing the shift report…',
+  'desk.sm4.printed': 'Shift report printed',
+  'desk.sm4.not_printed': 'Shift report not printed',
+  'desk.sm4.print_again': 'Print again',
   'desk.s5.wallet_not_received': 'Wallet not received',
   'desk.s7.remove_service': 'Remove service charge (manager)',
-  'billing.s7.service_on': 'Service charge on every bill',
+  'billing.s7.service_on': 'Service charge',
   'billing.s7.service_rate': 'Service charge rate (%)',
+  // ⚠️ 05 v1.0.67 SM-1 (owner 2026-12-06)
+  'billing.sm1.scope': 'Service charge on',
+  'billing.sm1.scope_every': 'Every bill',
+  'billing.sm1.scope_dine_in': 'Dine-in only',
+  'billing.sm1.scope_help': 'Dine-in only: takeaway, parking and pay-later bills never get the service charge.',
   // ---- end 05 v1.0.50 S5 – S9 ----
   // ---- 05 v1.0.50 S2 / S3 (lane-05/simplify-s2: bill hold, no 2-minute undo) ----
   'audit.action.bill_taken_over': 'Bill taken over', // S2: the `bill_taken_over` audit / trail row
@@ -5026,7 +5082,40 @@ export const en = {
   'dn.t.for': 'for {name}',
   'dn.t.for_you': 'for you',
   'dn.t.printed': 'Check bill printed',
+  // ⚠️ 02a v1.1.16 §8 (#91): a queued command dropped on replay as TABLE_SEATING_CHANGED (the queue log lists it)
+  'dn.t.not_sent': '{n} not sent',
   'dn.t.reopened': 'Reopened',
+  'dn.st.ready': 'Food ready',
+  'dn.st.food': 'Paid · food coming',
+  // ⚠️ 02a v1.1.18 DN-47 – DN-50 / 02b v1.0.46 DN-B49 / 03b v1.0.27 KQ12-1 (QA12-1, QA12-6): the bill and the table are separate
+  'dn.st.paid': 'Paid',
+  'dn.st.paid_n': 'Paid · {n} coming',
+  'dn.sl.paid': 'Paid',
+  'dn.sl.clean': 'Clean',
+  'dn.sl.new_bill_sub': 'Same table, new order',
+  'dn.sl.clean_n': '{n} not served yet',
+  'dn.sl.clean_sub': 'Free the table',
+  'dn.cw.t2': '{n} dishes not served yet. Clean anyway?',
+  'dn.cw.stay': 'They stay on the Pass as {c} · table cleared: pack or hand over.',
+  'dn.held.sent': 'Sent',
+  'dn.held.paid_naan': 'Held naan sent: bill paid',
+  'dn.held.paid_items': 'Held items sent: bill paid',
+  'pass.table_cleared': '· table cleared: pack or hand over',
+  'dn.t.ready_n': 'Ready · {n}',
+  'dn.t.items': '{n} items',
+  'dn.t.food': 'Food',
+  'dn.t.held': 'Held',
+  'dn.t.naan_wait': 'Naan waiting',
+  'dn.ny.ready': 'Food ready · {n} dishes',
+  'dn.ny.ready_sub': 'At the pass',
+  'dn.ny.late_due': 'Food was due {t}',
+  'dn.ny.naan': 'Naan waiting for you',
+  'dn.ny.naan_sub': 'Karahi lands {t} · send naan now?',
+  'dn.ny.food': 'Paid · food coming · {n} items',
+  'dn.ny.void_wait': 'Void waiting · {name}',
+  'dn.ny.comp_wait': 'Comp waiting · {name}',
+  'dn.ny.discount_wait': 'Discount waiting · {name}',
+  'dn.ny.approve_own': 'Answered on the manager’s own phone',
   'dn.z.count': '{n} tables · {f} free',
   'dn.ny.title': 'Needs you',
   'dn.ny.floor': 'Floor now',
@@ -5052,9 +5141,94 @@ export const en = {
   'dn.seat.start_pick': 'Start order',
   'dn.seat.only': 'Seat now, order later',
   'dn.seat.use': 'Use {t} instead',
+  // ⚠️ 02a v1.1.15 DN-22 / DN-19c (U3 table sheet; strings-table.md sl.*, bl.*, sh.*, lk.*, ap.*)
+  'stage.served_by': 'Served · {name}',
+  'dn.sl.group': 'Table actions',
+  'dn.sl.add': 'Add',
+  'dn.sl.add_sub': 'aur 4 naan…',
+  'dn.sl.add_locked': '{name} is ordering',
+  'dn.sl.add_view': 'view only',
+  'dn.sl.serve': 'Serve',
+  'dn.sl.serve_n': '{n} ready',
+  'dn.sl.serve_none': 'nothing ready',
+  'dn.sl.bill': 'Bill',
+  'dn.sl.bill_sub': 'ask · no print',
+  'dn.sl.bill_asked': 'asked · {n} min',
+  'dn.sl.bill_off': 'order first',
+  'dn.sl.more': 'More',
+  'dn.sl.more_sub': 'move · join · give',
+  // ⚠️ 02a v1.1.17 DN-40 (QA2 D2-29): More's sub-line words, one per row this person can use now
+  'dn.sl.mw.move': 'move',
+  'dn.sl.mw.join': 'join',
+  'dn.sl.mw.split': 'split',
+  'dn.sl.mw.give': 'give',
+  'dn.sl.mw.call': 'call a helper',
+  'dn.sl.mw.guests_left': 'guests left',
+  'dn.sl.mw.cancel': 'cancel',
+  'dn.sl.mw.release_mine': 'let go',
+  'dn.sl.mw.release_other': 'release lock',
+  'dn.prom.late_k': 'Late — was due {t}',
+  'dn.prom.late': '{n} min late',
+  'dn.prom.late_s': 'Tell the table.',
+  'dn.prom.ready_k': 'Food ready at the pass',
+  'dn.prom.ready': '{n} dishes',
+  'dn.prom.ready_s': 'Take it now.',
+  // ⚠️ 02a v1.1.17 DN-33 (QA2 D2-15): the 5 s hold — not yet the counter's
+  'dn.prom.asking_k': 'Asking for the bill',
+  'dn.prom.asking': 'Asking…',
+  'dn.sl.bill_asking': 'Asking…',
+  'dn.prom.bill_k': 'Bill asked {t} · the counter has it',
+  'dn.prom.bill': 'waiting {n} min',
+  'dn.prom.bill_s': 'Nothing printed. Ask: cash or card? The totals differ.',
+  'dn.prom.bill_s_printed': 'Check bill printed.',
+  'dn.prom.together_k': 'Food together at',
+  'dn.prom.karahi_k': 'Karahi lands',
+  'dn.prom.in': 'in {n} min',
+  'dn.prom.karahi_s': 'Naan waits — send it when the karahi is close.',
+  // ⚠️ 02b v1.0.45 DN-B38 (QA2 D2-7 / D2-8): a plain held round waits (not a naan round)
+  'dn.prom.held_s': 'in {n} min · a round is held',
+  'dn.sv.all': 'Served all {n} to {c}',
+  'dn.sv.done': 'Served {n} to {c}',
+  'dn.sv.weigh': 'Weigh it first — then mark it served',
+  'dn.bl.ask': 'Ask for bill',
+  'dn.bl.asked_toast': 'Bill asked for {c}',
+  'dn.bl.undo': 'Undo',
+  // ⚠️ 02a v1.1.15 §3.13 DN-19d: a lost hold (power cut / app killed inside the 5 s)
+  'dn.bl.lost_t': 'Bill not asked yet',
+  'dn.bl.lost_s': 'You tapped Ask for bill at {time}; it was not sent.',
+  'dn.bl.ask_now': 'Ask now',
+  'dn.bl.cash': 'Cash',
+  'dn.bl.card': 'Card',
+  'dn.bl.tax': 'tax {n}%',
+  'dn.bl.counter': 'Pay at the counter',
+  'dn.bl.counter_sub': 'Cash {m} · card {c}.',
+  'dn.bl.print': 'Print check bill',
+  'dn.bl.print_where': 'at the counter printer',
+  'dn.bl.printed': 'Printed at {printer}',
+  'dn.bl.no_printer': 'No bill printer — ask the counter',
+  'dn.bl.paid': 'This bill is already paid',
+  'dn.bl.asked_again': 'Asked again? Nothing to send — the counter already has it.',
+  // ⚠️ 02b v1.0.45 DN-B48 (QA2 D2-30): the running total is before service charge and tax — say so
+  'dn.total': 'Bill so far · before service charge and tax',
+  'dn.held.after': 'Held · after karahi',
+  'dn.held.send_naan': 'Send naan',
+  // ⚠️ 02b v1.0.45 DN-B38 (QA2 D2-7 / D2-8): a plain held round's Send
+  'dn.held.send_now': 'Send now',
+  'dn.lk.t': '{name} is taking an order here',
+  'dn.lk.s': 'You can look, serve and ask for the bill.',
+  'dn.ap.t': 'Void waiting · {units} {item}',
+  'dn.ap.s': 'Asked by {name} · a manager answers on their own phone.',
+  'dn.ap.take_back': 'Take back',
   'dn.ctx.table': 'Table {c}',
   'dn.ctx.table_sub': '{floor} · {g} guests · {who}',
   'dn.back.floor': 'Floor',
+  // ⚠️ 02b v1.0.45 DN-B42 (QA2 D2-5 / D2-25): "table changed" names the table and has a way back
+  'dn.ctx.changed': 'Table changed',
+  'dn.changed': '{c} changed — joined, split or moved.',
+  'dn.changed.kept': '{c} changed — joined, split or moved. Your cart is kept in Held.',
+  'dn.changed.kept_anon': 'This table changed — joined, split or moved. Your cart is kept in Held.',
+  'dn.changed.back': 'Back to the floor',
+  'dn.changed.open': 'Open {c}\'s order',
   'dn.c.send_to': 'Send to {c}',
   'dn.c.ask': 'Drinks first?',
   'dn.c.ask_now': 'Drinks now, food {t}',
@@ -5063,6 +5237,21 @@ export const en = {
   'dn.c.ask_all_plain': 'All together',
   'dn.c.for': 'Order for {c} · {g} guests',
   'dn.c.first': '1st order · nothing sent yet',
+  // ⚠️ 02b v1.0.42 DN-G7 (frame OrderNaanAfter; strings-table c.after, c.after_btn, c.grp_after, c.naan_note). New keys
+  // (§3.12 "not sent · <reason>", Discard / Hold again / Send now, its confirm): no frame draws them
+  'dn.c.after': 'after karahi · you send it',
+  'dn.c.after_btn': 'After karahi',
+  'dn.c.grp_after': 'After karahi · hot',
+  'dn.c.naan_note': 'Naan: you tap Send naan when the karahi is ready',
+  'dn.c.not_sent': 'not sent · {why}',
+  'dn.c.why_bill': 'the bill is not open',
+  'dn.c.why_table': 'the table changed',
+  // ⚠️ 02b v1.0.44 DN-B34 (§3.12): the naan round left the queue unsent with its karahi round (client reason depends_refused)
+  'dn.c.why_first': 'the karahi round was not sent',
+  'dn.c.ns_discard': 'Discard',
+  'dn.c.ns_hold': 'Hold again',
+  'dn.c.ns_send': 'Send now',
+  'dn.c.ns_confirm': 'Naan goes to the kitchen now',
   'dn.l.title': '{c}’s order isn’t sent',
   'dn.l.body': '{n} items · {m}. The table isn’t booked until you send.',
   'dn.l.body_seated': '{n} items · {m}. Nothing goes to the kitchen until you send.',
@@ -5081,6 +5270,131 @@ export const en = {
   'dn.err.keep': 'Keep as held',
   'dn.err.send_to': 'Send it to {who}',
   'dn.err.no_grant': 'Only a manager can send to someone else’s table.',
+  // ⚠️ 02a v1.1.15 DN-22 §8 Quick add (frame QuickAdd; hand-off strings qa.*): numbers, money and codes fill slots
+  'dn.qa.title': 'Add to {c} — aur?',
+  'dn.qa.bill_no': 'bill not asked',
+  'dn.qa.bill_asked': 'bill asked',
+  'dn.qa.lead': 'What this table orders, and what goes with it now',
+  'dn.qa.on_table': '{m} · {n} on this table',
+  'dn.qa.empty': 'Nothing ordered here yet — open the full menu',
+  'dn.qa.menu': 'Full menu',
+  'dn.qa.send': 'Send to {c} · {nth} order',
+  'dn.qa.sent': 'Sent to {c}',
+  'dn.qa.nth_st': '{n}st',
+  'dn.qa.nth_nd': '{n}nd',
+  'dn.qa.nth_rd': '{n}rd',
+  'dn.qa.nth_th': '{n}th',
+  // ⚠️ 01d v1.3.25 DN-16 (desk lead D4; frames WaiterReady, WaiterEmpty; strings-table.md ph.*): the waiter phone's
+  // Food ready. New keys (no frame text): ph.dishes (no holder), ph.yours / ph.theirs (ph.r1's {who}), ph.at_pass,
+  // ph.list_sep, ph.already, ph.weigh_first. "Needs the hub" is tables.toast.needs_hub.
+  'ph.sub': '{name} · {floors}', // ⚠️ GAPS DN-G30: the line under Food ready
+  'ph.floor_sep': ' + ',
+  'ph.title': 'Food ready',
+  'ph.empty_t': 'Nothing at the pass',
+  'ph.empty_p': 'When food is ready for your floors it rings here with the table number.',
+  'ph.r1': '{n} dishes · {who}',
+  'ph.dishes': '{n} dishes',
+  'ph.yours': 'your table',
+  'ph.theirs': '{name}’s table',
+  'ph.at_pass': '{lines} · at the pass',
+  'ph.list_sep': ', ',
+  'ph.serve': 'I served {c} · {n} dishes',
+  'ph.who': '{holder} sees “Served by {me}”',
+  'ph.already': 'Already served',
+  'ph.weigh_first': 'Weigh first — then mark it served',
+  // ⚠️ 02a v1.1.16 §8 More (DN-23, frame SheetMore; strings-table.md mo.*): More's own sheet. New keys (no frame text):
+  // dn.mo.split_live (the spec's live sub-line), dn.mo.split_first, dn.mo.theirs, dn.mo.let_go, dn.mo.release_other,
+  // dn.mo.seated / dn.mo.orders / dn.mo.no_order (mo.sub in parts).
+  'dn.mo.title': 'More for {c}',
+  'dn.mo.seated': 'seated {m} min',
+  'dn.mo.no_order': 'no order yet',
+  'dn.mo.orders': '{n} orders',
+  'dn.mo.move': 'Move to another table',
+  'dn.mo.move_s': 'same party, bigger / quieter table',
+  'dn.mo.join': 'Join a table',
+  'dn.mo.join_s': 'push two tables together · same floor',
+  'dn.mo.split': 'Split the party',
+  'dn.mo.split_live': 'move orders to another table',
+  'dn.mo.split_s': 'needs an order to split',
+  'dn.mo.split_first': 'split it first',
+  'dn.mo.give': 'Give the table to…',
+  'dn.mo.give_s': 'another order taker takes it over',
+  'dn.mo.call': 'Call a helper',
+  'dn.mo.call_s': 'water, plates, clean-up',
+  'dn.mo.release': 'Guests left — free the table',
+  'dn.mo.release_s': 'only when nothing was ordered',
+  'dn.mo.cancel': 'Cancel this table’s order',
+  'dn.mo.cancel_s': 'your table only · a manager approves',
+  'dn.mo.let_go': 'Let go of the table',
+  'dn.mo.release_other': 'Release {name}’s lock',
+  'dn.mo.theirs': '{name}’s table',
+  // ⚠️ 02a v1.1.16 §8 Move / Join (DN-24, DN-25; frames MovePick, JoinPick; strings-table.md mv.*, jn.*). New keys (no
+  // frame text): dn.mv.lead_free, dn.mv.seats, dn.jn.yours, dn.jn.st.*, dn.jn.other_floor_err (the spec's refusal text).
+  'dn.mv.title': 'Move {c} to…',
+  'dn.mv.sub': 'pick a table',
+  'dn.mv.lead': 'Free tables · {g} guests need {g} seats',
+  'dn.mv.lead_free': 'Free tables',
+  'dn.mv.seats': '{n} seats',
+  'dn.mv.small': 'too small',
+  'dn.mv.go': 'Move to {t}',
+  'dn.jn.title': 'Join to {c}',
+  'dn.jn.lead': 'Join a free table to {c} · same floor only',
+  'dn.jn.total': '{n} seats together',
+  // ⚠️ 02a v1.1.17 DN-38 (QA2 D2-23): a party I hold reads "your table"; another waiter's (managers only) "Sara's table"
+  'dn.jn.yours': 'your table',
+  'dn.jn.theirs': "{name}'s table",
+  'dn.jn.st.seated': 'seated',
+  'dn.jn.st.ordered': 'cooking',
+  'dn.jn.st.eating': 'eating',
+  'dn.jn.st.bill': 'bill asked',
+  'dn.jn.go': 'Join {c} + {t} · {n} seats',
+  'dn.jn.other_floor': 'Tables on other floors can’t be joined.',
+  'dn.jn.other_floor_err': '{t} is on another floor — tables on other floors can’t be joined.',
+  // ⚠️ 02a v1.1.16 §8 Give the table to… (DN-26, frame GiveTable; strings-table.md gv.*). New keys (no frame text):
+  // dn.gv.sub_mine (the holder's sub), dn.gv.none (review H-14). Shift ended / Guest asked are tables.reason.*.
+  'dn.gv.title': 'Give {c} to…',
+  'dn.gv.sub': '{name}’s table · you are the manager',
+  'dn.gv.sub_mine': 'your table',
+  'dn.gv.lead': 'Who takes {c} from {name}?',
+  'dn.gv.working': 'working · {n} tables',
+  'dn.gv.off': 'not signed in',
+  'dn.gv.none': 'Nobody else can take {c} now.',
+  'dn.gv.why': 'Why',
+  'dn.gv.r2': 'Too many tables',
+  'dn.gv.cart': 'An unsent cart on {name}’s tablet stays there as held — it is never lost.',
+  'dn.gv.go': 'Give {c} to {name}',
+  // ⚠️ 02a v1.1.16 §8 CleanWarn / TABLE_NOT_YOURS (DN-27, frame CleanWarn; strings-table.md cl2.*). New keys (the spec's
+  // refusal texts, no frame text): dn.cw.not_yours, dn.cw.locked. The button is tables.ok (open item for the owner).
+  'dn.cw.title': 'Clean {c}?',
+  'dn.cw.t': '{n} items still in the kitchen',
+  'dn.cw.s': 'If you clean now the next party could get them.',
+  'dn.cw.mgr': 'A manager must approve on their own phone.',
+  'dn.cw.ask': 'Ask a manager to clean {c}',
+  'dn.cw.not_yours': '{c} is {name}’s table — only {name} or a manager can free it.',
+  'dn.cw.locked': '{name} is ordering at {c} — ask {name} or a manager.',
+  // ⚠️ 02a v1.1.16 §8 Split back (DN-30): a split-off seating in the Split target list (no frame text)
+  'dn.sp.split_off': 'split off · {n} orders',
+  // ⚠️ 02a v1.1.16 §8 Offline sheet (DN-29, frame SheetOffline; strings-table.md of.*): the spec's box text (Serve and Clean
+  // join Send and Bill; money and moves need the hub). New key (no frame text): dn.sl.bill_queued.
+  'dn.of.chip': 'as of {t}',
+  'dn.of.t': 'Hub offline · this is {c} as of {t}',
+  'dn.of.s': 'Send, Serve, Bill and Clean wait on this tablet for {c}’s seating only. Money and moves need the hub.',
+  'dn.sl.bill_queued': 'queued',
+  'billing.dayclose.report_printed': "Day report {n} printed on {printer}. Tomorrow starts when someone starts the day.", // ⚠️ 05 v1.0.70
+  'billing.dayclose.report_not_printed': "Day report {n} · Not printed · {printer}. It prints when the printer is back.", // ⚠️ 05 v1.0.70
+  'billing.desk.give_backs': "Give back", // ⚠️ 05 v1.0.70
+  'billing.desk.give_back_row': "Give back {amount} · {ref}", // ⚠️ 05 v1.0.70
+  'billing.desk.give_back_sub': "Bill {bill} · approved by {name}", // ⚠️ 05 v1.0.70
+  'billing.desk.give_back_sub_plain': "Bill {bill} · approved", // ⚠️ 05 v1.0.70
+  'desk.sm4.cash_back': "Cash back (returns)", // ⚠️ 05 v1.0.70
+  'desk.sm4.net_cash': "Net cash", // ⚠️ 05 v1.0.70
+  'billing.sm1.scope_help_every': "Every bill: dine-in, takeaway, parking and pay-later bills all get the service charge.", // ⚠️ 05 v1.0.70
+  'desk.sm4.advances_returned': "Advances returned", // ⚠️ 05 v1.0.71
+  'billing.desk.open_failed': "Could not open {id} · check the connection and press Enter again", // ⚠️ 05 v1.0.71
+  'alerts.reconnecting_as_of': "Reconnecting… · as of {time}", // ⚠️ 05 v1.0.71
+  'billing.report.printed_ack': "Printed · {printer}", // ⚠️ 05 v1.0.71
+  'billing.desk.refunded_net': "Refunded · net {n}", // ⚠️ 05 v1.0.71
+  'billing.report.taker_cash_back': "{name} · cash back", // ⚠️ 05 v1.0.71
 } as const;
 
 export type MessageKey = keyof typeof en;
@@ -5106,12 +5420,12 @@ const ISOLATED = /^[\u2066-\u2068][\s\S]*\u2069$/;
 /** ⚠️ 05 v1.0.58 QA6 NIT ("1 people left", "1 orders"): an English count of exactly 1 takes the singular noun after
  *  its slot — "{n} people" → "{n} person", "{n} orders" → "{n} order", "{count} shifts are" → "{count} shift is". Urdu
  *  (and any text with Arabic script) is left as it is. */
-const SINGULAR: Readonly<Record<string, string>> = { people: 'person', orders: 'order', items: 'item', bills: 'bill', lines: 'line', payments: 'payment', requests: 'request', shifts: 'shift', tables: 'table', days: 'day', drops: 'drop', entries: 'entry', tokens: 'token', returns: 'return', discounts: 'discount', voids: 'void', notes: 'note', minutes: 'minute' };
+const SINGULAR: Readonly<Record<string, string>> = { people: 'person', orders: 'order', items: 'item', bills: 'bill', lines: 'line', payments: 'payment', requests: 'request', shifts: 'shift', tables: 'table', days: 'day', drops: 'drop', entries: 'entry', tokens: 'token', returns: 'return', discounts: 'discount', voids: 'void', notes: 'note', minutes: 'minute', dishes: 'dish' }; // ⚠️ 01d v1.3.25 DN-16: + dishes
 export function singularFor(text: string, ones: readonly string[]): string {
   if (ones.length === 0 || ARABIC_SCRIPT.test(text)) return text;
   let out = text;
   for (const slot of ones)
-    out = out.replace(new RegExp(`\\{${slot}\\}( [A-Za-z]+)?( (people|orders|items|bills|lines|payments|requests|shifts|tables|days|drops|entries|tokens|returns|discounts|voids|notes|minutes))( are\\b| need\\b| have\\b)?`, 'g'), (_m, adj: string | undefined, _n: string, noun: string, verb: string | undefined) => `{${slot}}${adj ?? ''} ${SINGULAR[noun]}${verb === undefined ? '' : verb === ' are' ? ' is' : verb === ' need' ? ' needs' : ' has'}`);
+    out = out.replace(new RegExp(`\\{${slot}\\}( [A-Za-z]+)?( (people|orders|items|bills|lines|payments|requests|shifts|tables|days|drops|entries|tokens|returns|discounts|voids|notes|minutes|dishes))( are\\b| need\\b| have\\b)?`, 'g'), (_m, adj: string | undefined, _n: string, noun: string, verb: string | undefined) => `{${slot}}${adj ?? ''} ${SINGULAR[noun]}${verb === undefined ? '' : verb === ' are' ? ' is' : verb === ' need' ? ' needs' : ' has'}`);
   return out;
 }
 const isOne = (v: unknown): boolean => v === '1' || v === 1;

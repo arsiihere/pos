@@ -8,6 +8,8 @@ import { pct } from './BillCol';
 import type { DeskMethod } from './keymap';
 import type { PaymentModeRow } from './data/types';
 import type { BillPrint } from '../billing/contracts';
+import { followDocument } from '../print/follow';
+import type { LiveBus } from '../staff/shell/live';
 
 // 05 v1.0.43 DU-8 – DU-13 (frames DeskBill, DeskPayCash*, DeskPayCard, DeskCardBadCode, DeskPayQR,
 // DeskPaid, DeskPrintFailed, DeskNoShift): the pay column (gen/core.py `methods`, `notes`, `pad`, `pay_pick`,
@@ -645,6 +647,23 @@ export function receiptStateOf(prints: readonly BillPrint[]): ReceiptState | nul
   if (job.state === 'printed') return { state: 'printed', printer: job.printer_name };
   if (job.state === 'failed') return { state: 'failed', error: job.last_error, printer: job.printer_name };
   return { state: 'ok', printer: job.printer_name };
+}
+
+/**
+ * ⚠️ 05 v1.0.70 QA12-2 (R11-2 / R10-2): THE follow of a receipt already queued (`followDocument`, the one print-state
+ * rule) — the desk's done screen and Paid panel and the takeaway pay panel: "Receipt printing" until the printer's ack
+ * ("Printed on X") or a failed send ("Not printed · X"); a Not printed receipt goes on being followed until it prints.
+ * `read` = the bill view's `prints[]` through `receiptStateOf`. Returns the stop function.
+ */
+export function followReceipt(live: Pick<LiveBus, 'subscribe'> | null | undefined, job_id: string | null, read: () => Promise<ReceiptState | null>, on: (s: ReceiptState) => void): () => void {
+  return followDocument<ReceiptState>({
+    live: live ?? null,
+    job_id,
+    read,
+    fromFrame: (state, printer) => (state === 'printed' ? { state: 'printed', printer } : { state: 'failed', error: null, printer }),
+    rank: (s) => (s.state === 'printed' || s.state === 'none' ? 2 : s.state === 'failed' ? 1 : 0),
+    on,
+  });
 }
 
 /** ⚠️ 05 v1.0.62 QA9-1: the receipt line's text — "Receipt printing on X" · "Printed on X" · "Not printed · X" */

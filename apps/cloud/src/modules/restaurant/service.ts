@@ -704,9 +704,13 @@ export async function listStations(deps: RestaurantDeps, tenant: TenantContext, 
 
 // Ruling 2 (§5.2a A-7, A-8): the rules across fields, on the merged row, so the CHECKs never fire as a 500.
 function assertStationFieldsFit(
-  row: Pick<StationRow, 'capacity' | 'lane_units' | 'reserve_units' | 'pressure_amber_bp' | 'pressure_red_bp'>,
+  row: Pick<StationRow, 'capacity' | 'lane_units' | 'reserve_units' | 'pressure_amber_bp' | 'pressure_red_bp' | 'station_type'> & { is_counter?: boolean },
 ): void {
   const issues: Array<{ path: string; message: string }> = [];
+  // ⚠️ 01a v2.15 CS-2 (review M-4): only a slot station can be a counter (a batch line is done with its load, 03a)
+  if (row.is_counter === true && row.station_type === 'batch') {
+    issues.push({ path: 'is_counter', message: 'only slot stations can be a counter' });
+  }
   if (row.lane_units !== null && row.lane_units > row.capacity) {
     issues.push({ path: 'lane_units', message: 'lane_units is above capacity' });
   }
@@ -795,7 +799,7 @@ export async function createStation(
 ): Promise<IdempotentResult<{ station: StationWithLists }>> {
   assertBranchAllowed(req.tenant, branchId);
   assertStationFieldsFit(body);
-  return withIdempotency(
+  const result = await withIdempotency(
     { pool: deps.pool, clock: deps.clock, tenant: req.tenant, log: req.log, ...hooks(deps) },
     { key: req.idempotencyKey, method: req.method, path: req.path, body },
     async (client) => {
@@ -834,6 +838,7 @@ export async function createStation(
             pause_enabled: body.pause_enabled,
             lane_units: body.lane_units,
             reserve_units: body.reserve_units,
+            is_counter: body.is_counter ?? false,
           },
           now,
         ),
@@ -860,6 +865,10 @@ export async function createStation(
       return { status: 201, body: { station } };
     },
   );
+  // ⚠️ 01a v2.15 CS-2 (review M-1): a 201 stored before 0027 answers is_counter false (as stored otherwise; no extra
+  // read, audit or bump).
+  if (result.replay && result.body.station.is_counter === undefined) return { ...result, body: { station: { ...result.body.station, is_counter: false } } };
+  return result;
 }
 
 // §6.9 PATCH: lock (the target and the alternates named; see lockStationsById) → rules on the merged row (S22 in-use

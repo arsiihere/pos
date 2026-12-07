@@ -9,6 +9,7 @@ import { liveDesk } from './data/live';
 import { liveFlows } from './data/flows-live';
 import type { DeskData, PaymentModeRow } from './data/types';
 import { createDeskDisplay, withDisplay, type DeskDisplay } from './devices/display';
+import { discountRight } from '../billing/discount-right';
 import { QrImage } from './devices/QrImage';
 import { language } from '../../i18n';
 import type { FlowsData } from './data/flows-types';
@@ -30,7 +31,7 @@ const noSubscribe = () => () => undefined;
 function subscribeBills(live: LiveBus) {
   return (onChange: () => void) =>
     live.subscribe((msg) => {
-      if (msg.kind === 'reconnect' || msg.kind === 'bill_hold' || (msg.kind === 'event' && BILL_LIST_FRAMES.has(msg.event.event_type))) onChange();
+      if (msg.kind === 'reconnect' || msg.kind === 'bill_hold' || msg.kind === 'print_job' || (msg.kind === 'event' && BILL_LIST_FRAMES.has(msg.event.event_type))) onChange();
     });
 }
 
@@ -142,6 +143,8 @@ export function DeskRoute({ dayOpen, openRef, onTool }: { dayOpen: boolean | nul
         openRef={openRef ?? null}
         subscribeLive={subscribe}
         tablet={shell.device.type === 'tablet'}
+        // ⚠️ 05 v1.0.67 SM-5: the one discount rule (desk = phone)
+        discountRight={discountRight(shell.permissions)}
         // DB-1: the owner's uploaded QR of the picked wallet (the hub's asset route, fetched with this device's token)
         qrImage={(m) => (m.qr === null ? null : <QrImage url={m.qr.url} alt={m.name} />)}
         {...(onTool ? { onTool } : {})}

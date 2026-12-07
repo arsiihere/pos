@@ -8,6 +8,7 @@ import { fill, type MessageKey } from '../../i18n/en';
 import { timeText } from '../alerts/labels';
 import { Ico } from '../alerts/ui';
 import { dayText, shortDayText } from '../audit/days';
+import { billText } from '../audit/labels';
 import { useShell } from '../staff/shell/hooks';
 import { billingApi } from './api';
 import type { ZPrintView, ZReportView } from './contracts';
@@ -422,8 +423,9 @@ export function ReportBody({ report: r, names, offset, retry }: { report: Report
                 v={neg(d.value_minor)}
               />
             ))}
-            <Row k={t('billing.report.service_charge')} v={amt(r.sales.service_charge_minor)} />
+            {/* ⚠️ 05 v1.0.70 QA12-10: Net sales (items) — the items after discount — then the service charge (order only) */}
             <Row cls="b" k={t('billing.report.net_sales')} v={amt(r.sales.net_minor)} />
+            <Row k={t('billing.report.service_charge')} v={amt(r.sales.service_charge_minor)} />
             {/* R-83 (2): one row per (key, rate, label), never merged */}
             {r.sales.taxes.map((x) => (
               <Row key={`${x.tax_code}|${x.tax_profile_id}|${x.payment_class}|${x.rate_bp}|${x.label}`} k={`${x.label} · ${rateText(x.rate_bp)} · ${t(x.payment_class === 'cash' ? 'billing.report.class_cash' : 'billing.report.class_digital')}`} v={amt(x.tax_minor)} />
@@ -453,15 +455,21 @@ export function ReportBody({ report: r, names, offset, retry }: { report: Report
             )}
             {/* review m6: takings by taker under their own heading (Q10) */}
             {r.takings_by_taker.length > 0 && <Row k={t('billing.report.by_taker')} v="" />}
+            {/* ⚠️ 05 v1.0.71 QA13-20: a give-back counts against who paid it out — what they took, then their cash back on
+                its own line (never netted silently) */}
             {r.takings_by_taker.map((x) => (
-              <Row key={x.staff_id} cls="ind" k={name(x.staff_id)} v={amt(x.amount_minor)} />
+              <Fragment key={x.staff_id}>
+                <Row cls="ind" k={name(x.staff_id)} v={amt(x.amount_minor + (x.out_minor ?? 0))} />
+                {(x.out_minor ?? 0) > 0 && <Row cls="ind" k={fill(t('billing.report.taker_cash_back'), { name: name(x.staff_id) })} v={amt(-(x.out_minor ?? 0))} />}
+              </Fragment>
             ))}
             {/* §6.26, R-83 (5): rows by mode and staff only; no client total (D47) — none at all reads 0.00 */}
-            <Row k={t('billing.report.brought_forward')} v={r.brought_forward.length === 0 ? amt(0) : ''} />
+            {/* ⚠️ 05 v1.0.68 QA11-6 (R11-6): the carried bills, count + money (the same carried list) — never 0 when bills were carried */}
+            <Row k={t('billing.report.brought_forward')} v={forwardText(r.brought_bills, r.brought_forward.length, amt)} />
             {r.brought_forward.map((x, i) => (
               <Row key={`b${i}`} cls="ind" k={`${x.mode_name} · ${name(x.staff_id)}`} v={amt(x.amount_minor)} />
             ))}
-            <Row k={t('billing.report.carried_forward')} v={r.carried_forward.length === 0 ? amt(0) : ''} />
+            <Row k={t('billing.report.carried_forward')} v={forwardText(r.carried_bills, r.carried_forward.length, amt)} />
             {r.carried_forward.map((x, i) => (
               <Row key={`c${i}`} cls="ind" k={`${x.mode_name} · ${name(x.staff_id)}`} v={amt(x.amount_minor)} />
             ))}
@@ -556,14 +564,14 @@ export function ReportBody({ report: r, names, offset, retry }: { report: Report
                 <Row key={`b${i}`} k={t(b.flagged ? 'billing.report.open_too_long' : 'billing.report.open_one')} v={`${b.identifier} · ${durationText(b.open_minutes)}`} />
               ))}
               {r.carried_over.map((c, i) => (
-                <Row key={`o${i}`} k={t(c.carried_in ? 'billing.report.carried_in' : 'billing.report.carried_over')} v={c.label} />
+                <Row key={`o${i}`} k={t(c.carried_in ? 'billing.report.carried_in' : 'billing.report.carried_over')} v={billText(c.label) ?? c.label} />
               ))}
             </Card>
           )}
           {r.kind === 'z' && r.carried_over.length > 0 && (
             <Card title={t('billing.report.carried')} icon="split">
               {r.carried_over.map((c, i) => (
-                <Row key={`o${i}`} k={t(c.carried_in ? 'billing.report.carried_in' : 'billing.report.carried_over')} v={c.label} />
+                <Row key={`o${i}`} k={t(c.carried_in ? 'billing.report.carried_in' : 'billing.report.carried_over')} v={billText(c.label) ?? c.label} />
               ))}
             </Card>
           )}
@@ -589,8 +597,6 @@ export function ReportBody({ report: r, names, offset, retry }: { report: Report
               />
             ))}
             <Row k={t('billing.report.reopens')} v={`${r.reopens.count} · ${amt(r.reopens.value_minor)}`} />
-            {/* ⚠️ 05 v1.0.50 S5: the day's wallet money marked Not received (a shortage on its shift) */}
-            {r.not_received !== undefined && r.not_received.count > 0 && <Row k={t('desk.s5.wallet_not_received')} v={`${r.not_received.count} · ${amt(r.not_received.amount_minor)}`} />}
             {r.reopens.entries.map((x, i) => (
               <Row
                 key={`r${i}`}
@@ -599,6 +605,20 @@ export function ReportBody({ report: r, names, offset, retry }: { report: Report
                 v=""
               />
             ))}
+            {/* ⚠️ 05 v1.0.50 S5: the day's wallet money marked Not received (a shortage on its shift).
+                ⚠️ 05 v1.0.68 QA11-5 (R11-5): after the reopens' own "asked …, approved …" lines (it read as the wallet's),
+                with who marked it — "marked by Imran" */}
+            {r.not_received !== undefined && r.not_received.count > 0 && (
+              <Row
+                k={
+                  <span data-not-received>
+                    {t('desk.s5.wallet_not_received')}
+                    {(r.not_received.marked_by ?? []).length === 0 ? '' : ` · ${fill(t('billing.report.marked_by'), { by: (r.not_received.marked_by ?? []).map(name).join(', ') })}`}
+                  </span>
+                }
+                v={`${r.not_received.count} · ${amt(r.not_received.amount_minor)}`}
+              />
+            )}
           </Card>
         </div>
       </div>
@@ -610,4 +630,13 @@ export function ReportBody({ report: r, names, offset, retry }: { report: Report
 export function zLine(z: Pick<ZReportView, 'print'>): ReactNode {
   const line = zPrintLine(z.print);
   return line === null ? null : <span className={`b5-zprint ${line.tone}`}>{line.text}</span>;
+}
+
+/** ⚠️ 05 v1.0.68 QA11-6 (R11-6): "2 bills · Rs 1,240" when bills were carried; else 0 when no payment row either */
+function forwardText(bills: { count: number; amount_minor: number } | undefined, payments: number, amt: (m: number) => string): string {
+  if (bills !== undefined && bills.count > 0) {
+    const n = bills.count === 1 ? t('billing.report.bills_one') : fill(t('billing.report.bills'), { count: String(bills.count) });
+    return `${n} · ${amt(bills.amount_minor)}`;
+  }
+  return payments === 0 ? amt(0) : '';
 }

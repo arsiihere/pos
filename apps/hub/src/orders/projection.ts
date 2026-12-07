@@ -84,11 +84,18 @@ function applyOrders(tx: Database.Database, event: PosEvent): void {
     case 'OrderPlaced':
       return applyPlaced(tx, event);
     case 'OrderHeld':
-      tx.prepare('UPDATE orders SET held = 1 WHERE order_id = ?').run((event.payload as { order_id: string }).order_id);
+      // ⚠️ 02b v1.0.44 DN-B33 (review H-4): a held round has no accept-time ready time (05 L1 is a plan at accept, and a
+      // held round is not planned); its time is the engine's plan once HeldOrderSent lands (readers fall back to it)
+      tx.prepare('UPDATE orders SET held = 1, ready_at_ms = NULL WHERE order_id = ?').run((event.payload as { order_id: string }).order_id);
       return;
-    case 'HeldOrderSent':
-      tx.prepare('UPDATE orders SET held = 0 WHERE order_id = ?').run((event.payload as { order_id: string }).order_id);
+    case 'HeldOrderSent': {
+      // ⚠️ 02b v1.0.45 DN-B40 (QA2 D2-9): the send-time promise is the round's stored promise (ready_at_ms); absent (an
+      // event written before v1.0.45) → unchanged (null; readers fall back to the engine's plan, DN-B33)
+      const p = event.payload as { order_id: string; promise_ms?: number };
+      if (p.promise_ms === undefined) tx.prepare('UPDATE orders SET held = 0 WHERE order_id = ?').run(p.order_id);
+      else tx.prepare('UPDATE orders SET held = 0, ready_at_ms = ? WHERE order_id = ?').run(p.promise_ms, p.order_id);
       return;
+    }
 
     case 'ItemAdded':
       return applyAdded(tx, event.payload as ItemAddedPayload, at);
@@ -106,10 +113,13 @@ function applyOrders(tx: Database.Database, event: PosEvent): void {
       // §6.19, §3.7 / §3.12 (Q-6): served_at = min(served_at ?? recorded_at, recorded_at); a served line keeps its first serve.
       const p = event.payload as ItemServedPayload;
       const servedAt = Math.min(p.served_at ?? at, at);
+      // ⚠️ 02b v1.0.42 DN-4 (built v1.0.43): served_by = the staff actor of a `tap` serve (MarkServed); NULL for
+      // estimated / zone and a station-session actor (no staff, actor_id null)
+      const servedBy = p.source === 'tap' ? event.actor_id : null;
       tx.prepare(
-        `UPDATE order_lines SET served_at = ?, served_source = ?
+        `UPDATE order_lines SET served_at = ?, served_source = ?, served_by = ?
          WHERE served_at IS NULL AND order_item_id IN (SELECT value FROM json_each(?))`,
-      ).run(servedAt, p.source, JSON.stringify(p.order_item_ids));
+      ).run(servedAt, p.source, servedBy, JSON.stringify(p.order_item_ids));
       return;
     }
     case 'LineWeightSet': {

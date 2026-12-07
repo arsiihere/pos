@@ -8,8 +8,8 @@ import { passLiveOf } from '../live';
 import { PassScreen } from '../PassScreen';
 
 // 03b v1.0.10 §3.4 (STAB-2, test #82): Ready to serve. Every pending line done → one tap, MarkReadyToServe with no
-// order_item_ids; else the pick sheet: the pending lines with their state, done ones ticked; ticking an uncooked line
-// shows the warning; confirm sends the ticked ids; Cancel sends nothing. Pending = not handed over and not in the open
+// order_item_ids; else the pick sheet: the pending lines with their state, done ones ticked; an uncooked line is greyed
+// and never tickable (⚠️ 03b v1.0.26 KQ2-2); confirm sends the ticked ids; Cancel sends nothing. Pending = not handed over and not in the open
 // Ready (`ready.lines`), so a second press offers only the lines that finished later.
 
 function line(id: string, station_id: string, stage: PointLine['stage']): PointLine {
@@ -127,22 +127,51 @@ describe('[03b v1.0.10 #82] Ready to serve on the Pass', () => {
 
     m.click(m.button('Ready to serve'));
     await flush();
+    // ⚠️ 03b v1.0.26 KQ2-2 (QA2 D2-4): an uncooked line is never tickable (was: ticking it warned and forced its Done)
     m.click(box('KEBAB'));
     await flush();
-    expect(dialog()!.querySelector('.msg.c-warn')?.textContent).toContain('KEBAB');
-    m.click(m.button('Ready to serve (2)', dialog()!));
+    expect(box('KEBAB').checked).toBe(false);
+    expect(dialog()!.querySelector('.msg.c-warn')).toBeNull();
+    m.click(m.button('Ready to serve (1)', dialog()!));
     await flush();
-    expect(s.sent).toEqual([expect.objectContaining({ type: 'MarkReadyToServe', payload: { order_id: 'O1', point_id: 'PT', order_item_ids: ['NAAN', 'KEBAB'] } })]);
+    expect(s.sent).toEqual([expect.objectContaining({ type: 'MarkReadyToServe', payload: { order_id: 'O1', point_id: 'PT', order_item_ids: ['NAAN'] } })]);
     expect(dialog()).toBeNull();
   });
 
+  it('[03b v1.0.26 KQ2-2] (D2-4) the sheet lists not-done kitchen lines greyed "cooking" / "waiting", never tickable, with no "also marks them Done" warning; done lines hand over', async () => {
+    const s = shellWith(order([line('DRINK', 'COLD', 'done'), line('KARAHI', 'TANDOOR', 'cooking'), line('NAAN', 'TANDOOR', 'added')]), { MarkReadyToServe: [ok({ alert_id: 'A1' })] });
+    show(s);
+    m.click(m.button('Ready to serve'));
+    await flush();
+    for (const id of ['KARAHI', 'NAAN']) {
+      expect(box(id).disabled, id).toBe(true);
+      expect(box(id).closest('.rdpick__row')!.classList.contains('rdpick__row--off'), id).toBe(true);
+    }
+    expect(box('DRINK').disabled).toBe(false);
+    expect(box('KARAHI').closest('.rdpick__row')!.textContent).toContain('cooking');
+    expect(box('NAAN').closest('.rdpick__row')!.textContent).toContain('waiting');
+    expect(dialog()!.textContent).not.toContain('marks them Done');
+    m.click(m.button('Ready to serve (1)', dialog()!));
+    await flush();
+    expect(s.sent).toEqual([expect.objectContaining({ type: 'MarkReadyToServe', payload: { order_id: 'O1', point_id: 'PT', order_item_ids: ['DRINK'] } })]);
+  });
+
+  it('[03b v1.0.26 KQ2-2] nothing done → Ready to serve is off (the hub would refuse it)', () => {
+    const s = shellWith(order([line('KARAHI', 'TANDOOR', 'cooking'), line('NAAN', 'TANDOOR', 'added')]), {});
+    show(s);
+    expect(m.container.querySelector<HTMLButtonElement>('.btn--ready')!.disabled).toBe(true);
+  });
+
   it('[03b #82] nothing ticked → confirm is off; an open Ready keeps the button for lines not in it, and a second press offers only those', async () => {
-    const s = shellWith(order([line('NAAN', 'TANDOOR', 'done'), line('KEBAB', 'TANDOOR', 'cooking')], { at: 999_000, by: null, lines: ['NAAN'] }), {});
+    // ⚠️ 03b v1.0.26 KQ2-2: the later line must be done to be offered (a cooking one leaves the button off)
+    const s = shellWith(order([line('NAAN', 'TANDOOR', 'done'), line('KEBAB', 'TANDOOR', 'cooking'), line('ROTI', 'TANDOOR', 'done')], { at: 999_000, by: null, lines: ['NAAN'] }), {});
     show(s);
     m.click(m.button('Ready to serve'));
     await flush();
     expect(box('NAAN')).toBeNull();
     expect(box('KEBAB').checked).toBe(false);
+    m.click(box('ROTI'));
+    await flush();
     expect((m.button('Ready to serve (0)', dialog()!) as HTMLButtonElement).disabled).toBe(true);
   });
 });

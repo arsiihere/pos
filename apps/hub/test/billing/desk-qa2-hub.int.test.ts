@@ -7,13 +7,19 @@ import { billCodeOf } from '@pos/domain';
 import { BillRouteSet, PrinterSaved, rateBpRates, type BranchConfig, type SnapshotBilling } from '@pos/events';
 import { afterEach, describe, expect, it } from 'vitest';
 import { hubBilling } from '../../src/billing/defaults';
-import { swapBranchConfig } from '../../src/sync/branch-config-holder';
+import { currentConfigEntry, swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { renderJob } from '../../src/print/render/jobs';
 import { statementCounter } from '../helpers/statement-counter';
 import type { TestHub } from '../helpers/test-hub';
 import { openDay, voidsMenu } from '../voids/fixtures';
 import { answer, appendOrder, drawerDevice, FX, openSeating, post, signIn, signInOn, STAFF, startBilling, VX, voidsPost, type Reply, type Who } from './fixtures';
 
+
+/** ⚠️ 01a v2.14 CS-1 / 03a v1.2.18 LN-5 (lead 2026-12-07): mark one station of the applied config `is_counter: true` */
+function markCounter(station_id: string): void {
+  const e = currentConfigEntry()!;
+  swapBranchConfig({ ...e, config: { ...e.config, stations: e.config.stations.map((s) => (s.station_id === station_id ? { ...s, is_counter: true } : s)) } });
+}
 let hub: TestHub;
 
 afterEach(async () => {
@@ -159,7 +165,7 @@ describe('[05 v1.0.50 S5; was QB-6, R2-6, R2-14] a Not-received bill stays paid:
     ok(await post(hub, mgrPhone, 'verify-payment', 'VerifyPayment', { payment_id: t8.payment_id, outcome: 'not_received', reason_code: 'not_in_account' }));
     ok(await post(hub, mgrPhone, 'verify-payment', 'VerifyPayment', { payment_id: t7.payment_id, outcome: 'not_received', reason_code: 'wrong_amount' }));
     expect((await x()).bills).toEqual(three);
-    expect((await x()).not_received).toEqual({ count: 2, amount_minor: 2 * DIGITAL_TOTAL });
+    expect((await x()).not_received).toEqual({ count: 2, amount_minor: 2 * DIGITAL_TOTAL, marked_by: ['S_MGR'] }); // ⚠️ 05 v1.0.68 QA11-5: + who marked them (additive)
     expect(await mine()).toMatchObject({ bills_count: 3, not_received_minor: 2 * DIGITAL_TOTAL });
 
     // never back in Waiting to pay: both bills stay closed
@@ -423,6 +429,20 @@ describe('[05 v1.0.50 S6] food before money: Paid on a dine-in bill fires every 
     for (const id of [b.karahi, slow, raita]) expect(engineLine(id).fired_at, id).not.toBeNull();
     expect(ticketText(b.order_id)).toContain('PAID');
     expect(ticketText(later.order_id)).toContain('PAID');
+    ok(await closeAll(paid.result!['bill_id'] as string, total));
+  });
+
+  it('[03a v1.2.18 LN-5] (lead H-2) the paid fire runs the counter rule: an unsent line of a counter station (marked `is_counter: true`) is started and done in the paying transaction; its ticket still prints (a KDS station: test/engine/fire-guard)', async () => {
+    await start();
+    markCounter(FX.station);
+    const counterRun = order('dine_in');
+    const total = await cashTotal(`seating_id=${counterRun.seating_id}`);
+    const paid = ok(await payAll({ seating_id: counterRun.seating_id }, total));
+    const done = paid.events.filter((e) => e.event_type === 'ItemDone').map((e) => e.payload);
+    expect(done).toContainEqual({ order_item_id: counterRun.karahi, done_at: hub.clock.branchNow(), source: 'inferred' });
+    expect(engineLine(counterRun.karahi).stage).toBe('done');
+    // the counter's printer still prints the ticket of a line done at its fire
+    expect(ticketText(counterRun.order_id)).toContain('PAID');
     ok(await closeAll(paid.result!['bill_id'] as string, total));
   });
 

@@ -360,7 +360,7 @@ describe('@pos/engine foundation §4.7 required tests (fires tick, D42, D44)', (
         deepFreeze(
           anEngineConfigApplied({
             recorded_at: T - 60_000,
-            payload: { stations: [{ ...S1, station_id: 'X', capacity: 2 }], settings: { ...(parseEvent(anEngineConfigApplied()).payload as unknown as EngineConfig).settings, slip_threshold_ms: 5 } },
+            payload: { stations: [{ ...S1, station_id: 'X', capacity: 2 }], settings: { ...(parseEvent(anEngineConfigApplied()).payload as unknown as EngineConfig).settings, slip_threshold_ms: 5, promise_padding_dine_in_ms: 0 } }, // 03a v1.2.17 L-1: P = T here
           }),
         ),
       ),
@@ -381,11 +381,16 @@ describe('@pos/engine foundation §4.7 required tests (fires tick, D42, D44)', (
     // ⚠️ 03a v1.2.16 EQ1-1: an unfired line never slips; B slips once it is fired, packed behind A COOKING.
     expect(getAlertIntents(after, T).slips).toEqual([]);
     let fired = after;
-    for (const [e, seq] of [[fire('X', 'A', T), 31], [start('OA', 'A', T), 32], [fire('X', 'B', T), 33]] as const) fired = deepFreeze(applyEvent(fired, deepFreeze({ ...e, seq })));
-    const slips = getAlertIntents(fired, T).slips;
+    const doneA = { ...anItemDone(), stream_type: 'order', stream_id: 'OA', payload: { order_item_id: 'A', done_at: T + 25, source: 'tap' }, recorded_at: T + 25, occurred_at: T + 25 } as PosEvent;
+    for (const [e, seq] of [[fire('X', 'A', T), 31], [start('OA', 'A', T), 32], [fire('X', 'B', T), 33], [doneA, 34]] as const) fired = deepFreeze(applyEvent(fired, deepFreeze({ ...e, seq })));
+    // ⚠️ 03a v1.2.18 LN-3 (QA2 D2-1): B's projection (T + 45) is past its P (T + 30) + threshold already at T, but the
+    // alert waits for NOW past P + threshold (v1.2.17 raised at T with estimate T + 45).
+    expect(getAlertIntents(fired, T).slips).toEqual([]);
+    expect(getAlertIntents(fired, T + 35).slips).toEqual([]);
+    const slips = getAlertIntents(fired, T + 36).slips;
     expect(slips).toHaveLength(1);
     expect(slips[0]!.order_ids).toEqual(['OB']);
-    expect(slips[0]!.estimate).toBe(T + 45);
+    expect(slips[0]!.estimate).toBe(T + 36);
   });
 
   it('[03a F #13] replay does not re-fire (D44); a missed fire is dispatched exactly once; the same intents twice (pure)', () => {

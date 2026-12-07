@@ -50,7 +50,7 @@ export function liveShift(d: ShiftLiveDeps): ShiftData {
   // §6.16 + DB-4 / DB-9 / DB-20 as desk-build gives them; U-4 bills_count as the desk counts it (data/live.ts)
   const desk = liveDesk({ transport: d.transport, now: () => Date.now() });
   return {
-    shift: () => desk.shift(),
+    shift: (shift_id?: string) => desk.shift(shift_id),
     // DB-10: the count by notes; the hub computes the amount (counted_minor may be left out with notes)
     countShift: (p) => api.countShift({ shift_id: p.shift_id, notes: p.notes, ...(p.reason_code === undefined ? {} : { reason_code: p.reason_code }), ...(p.note === undefined ? {} : { note: p.note }) }),
     countPreview: (p) => api.shiftCountPreview(p.shift_id, p.counted_minor),
@@ -63,6 +63,7 @@ export function liveShift(d: ShiftLiveDeps): ShiftData {
       return r.ok ? ok({ saved: true }) : r;
     },
     roster: () => (d.roster ?? (async () => ok([])))(),
+    printShiftReport: (shift_id) => api.printShiftReport({ shift_id }),
   };
 }
 
@@ -135,6 +136,15 @@ function detailOf(e: AuditEntryView): Record<string, unknown> {
   }
 }
 
+/**
+ * ⚠️ 05 v1.0.68 QA11-4 (R11-4): a Not received row marked after its shift closed reads "After close · <reason> · <note>";
+ * the typed note is kept on every Not received row
+ */
+function notReceivedText(e: AuditEntryView, key: string | null): string {
+  const reason = key !== null && Object.hasOwn(en, key) ? t(key as MessageKey) : (e.reason ?? null);
+  return [e.after_close === true ? t('desk.trail.after_close') : null, reason, e.note_text ?? null].filter((x): x is string => x !== null && x !== '').join(' · ');
+}
+
 export function trailRow(e: AuditEntryView): TrailRow | null {
   const kind = TRAIL_ACTIONS[e.action];
   if (kind === undefined) return null;
@@ -156,7 +166,8 @@ export function trailRow(e: AuditEntryView): TrailRow | null {
   const isBill = e.subject_type === 'bill';
   return {
     id: e.event_id,
-    at: e.recorded_at,
+    // ⚠️ 05 v1.0.65 QA10-18 (R10-18): a cash difference is stamped at its COUNT, never at the sign-off
+    at: kind === 'diff' && e.difference?.counted_at != null ? e.difference.counted_at : e.recorded_at,
     kind: pk === 'drop' ? 'drop' : kind,
     bill_id: isBill ? e.subject_id : null,
     // ⚠️ 05 v1.0.47 QA-12 (F17): the bill's own identifier (DB-40 form), else the table
@@ -164,7 +175,7 @@ export function trailRow(e: AuditEntryView): TrailRow | null {
     // ⚠️ 05 v1.0.62 QA9-3 (R9-3): a sign-off row — the signed difference, "Extra Rs 62 · Don’t know · <note>"
     amount_minor: kind === 'diff' && e.difference != null ? e.difference.variance_minor : e.amount_minor,
     // ⚠️ 05 v1.0.56 L4 (S3 restored): one's own one-tap removal reads "Removed by Sana (own payment)", never a reason
-    reason: kind === 'diff' && e.difference != null ? differenceText(e.difference) : e.action === 'payment_removed' && e.reason === 'own_payment' ? fill(t('billing.pay_remove.own_row'), { name: e.actor_name ?? '—' }) : key !== null && Object.hasOwn(DESK_STRINGS, key) ? key : alias !== null ? alias : shared !== null && Object.hasOwn(en, shared) ? shared : (e.reason ?? ''),
+    reason: kind === 'diff' && e.difference != null ? differenceText(e.difference) : kind === 'not_received' && (e.after_close === true || (e.note_text ?? '') !== '') ? notReceivedText(e, shared) : e.action === 'payment_removed' && e.reason === 'own_payment' ? fill(t('billing.pay_remove.own_row'), { name: e.actor_name ?? '—' }) : key !== null && Object.hasOwn(DESK_STRINGS, key) ? key : alias !== null ? alias : shared !== null && Object.hasOwn(en, shared) ? shared : (e.reason ?? ''),
     asked: { name: e.actor_name ?? '—', device: e.device_name ?? null },
     approved: e.approver_staff_id === null || e.approver_staff_id === e.actor_staff_id ? null : { name: e.approver_name ?? '—', device: null },
     ...(on === undefined ? {} : { on }),
@@ -240,7 +251,7 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
     today,
     async printToday() {
       const r = await api.printReport({ doc: 'x_report' });
-      return r.ok ? ok({ printed: r.data.printed, printer_name: r.data.printer_name }) : r;
+      return r.ok ? ok({ printed: r.data.printed, printer_name: r.data.printer_name, job_id: r.data.job_id }) : r;
     },
     async closedDays(cursor) {
       const r = await api.zReports(cursor);
@@ -256,7 +267,7 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
     },
     async printDay(business_date) {
       const r = await api.printReport({ doc: 'z_report', ref_id: business_date });
-      return r.ok ? ok({ printed: r.data.printed, printer_name: r.data.printer_name }) : r;
+      return r.ok ? ok({ printed: r.data.printed, printer_name: r.data.printer_name, job_id: r.data.job_id }) : r;
     },
     // DB-4: the first page (50, oldest first) — a manager's whole branch, a cashier's own shift
     async toVerify(state) {
@@ -327,13 +338,22 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
                 .filter((s) => s.counted_minor === null && !s.skipped)
                 .map((s) => ({ shift_id: null, staff_name: x.data.staff_names[s.staff_id] ?? s.staff_id, opened_at: null, is_drawer: false })),
         diffs: r.pending_signoffs.map((s, i) => ({ shift_id: `pending-${i}`, staff_name: x.data.staff_names[s.staff_id] ?? s.staff_id, amount_minor: s.amount_minor, reason: null })),
-        unbilled: open.ok
-          ? open.data.bills.map((b) => ({ order_ids: b.order_id === null ? [] : [b.order_id], identifier: b.identifier, due_minor: b.due_minor, open_minutes: b.open_minutes, confirmed: false }))
-          : [],
+        // ⚠️ 05 v1.0.65 QA10-8 (R10-8): the hub's own day-close list (X `unbilled_orders`, every order id) — red from the
+        // start, Carry offered at once; §6.2's open bills only for an older hub (unconfirmed)
+        unbilled:
+          x.data.unbilled_orders !== undefined
+            ? x.data.unbilled_orders.map((o) => ({ order_ids: o.order_ids, identifier: o.identifier, due_minor: o.due_minor, open_minutes: o.open_minutes, confirmed: true }))
+            : open.ok
+              ? open.data.bills.map((b) => ({ order_ids: b.order_id === null ? [] : [b.order_id], identifier: b.identifier, due_minor: b.due_minor, open_minutes: b.open_minutes, confirmed: false }))
+              : [],
         card: card.ok ? card.data : (r.card_methods ?? []).map((c) => ({ ...c })), // ⚠️ 05 v1.0.50 S1: per card method
         verify,
         // ⚠️ 05 v1.0.62 QA9-11 (R9-11): Day 2's checklist names the wallet money carried from Day 1 (the X's brought_forward)
         ...((r.brought_forward ?? []).length === 0 ? {} : { carried: r.brought_forward.map((b) => ({ mode_name: b.mode_name, name: x.data.staff_names[b.staff_id] ?? '—', amount_minor: b.amount_minor })) }),
+        // ⚠️ 05 v1.0.65 QA10-6 (R10-6): an earlier day's wallet payment still to verify (already in `verify.count`)
+        ...((e) => (e.length === 0 ? {} : { verify_from: e.map((u) => ({ business_date: u.from_business_date!, ...(u.from_z_no === undefined ? {} : { z_no: u.from_z_no }), mode_name: u.mode_name, name: x.data.staff_names[u.taken_by_staff_id] ?? '—', amount_minor: u.amount_minor })) }))(
+          (r.unverified?.entries ?? []).filter((u) => u.from_business_date !== undefined),
+        ),
         fiscal_pending: r.fiscal.pending,
         fiscal_not_needed: r.fiscal.not_required > 0 && r.fiscal.acked === 0 && r.fiscal.pending === 0 && r.fiscal.rejected === 0,
       };
@@ -349,7 +369,8 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
       const r = await api.zReportOf(business_date);
       if (!r.ok) return r;
       const z = r.data.data.reports[0];
-      return ok(z === undefined ? null : { z_no: z.z_no });
+      // ⚠️ 05 v1.0.70 QA12-2: + the day report's print (the done screen follows it to Printed / Not printed)
+      return ok(z === undefined ? null : { z_no: z.z_no, print: z.print });
     },
   };
 }

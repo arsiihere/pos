@@ -5,14 +5,17 @@ import { identifierText } from '../../kds/station/Identifier';
 import { stageOf } from '../cards/LineRow';
 import { groupLines, type PassRow } from '../cards/parts';
 import type { PointLine, PointOrder } from '../contracts';
+import { qtyText } from '../../kds/station/qty';
 
 // 03b v1.0.10 §3.4 (STAB-2): "What is ready?" — the card's pending lines (not handed over, not in the open Ready) with
-// their state; done lines start ticked, the others unticked. Ticking an uncooked line shows one warning in the sheet
-// (never a second dialog): marking it ready also marks it Done on the KDS. "Ready to serve (n)" sends the ticked ids;
-// none ticked → off. Cancel closes and sends nothing.
+// their state; done lines start ticked. "Ready to serve (n)" sends the ticked ids; none ticked → off. Cancel closes and
+// sends nothing.
+// ⚠️ 03b v1.0.26 KQ2-2 (QA2 D2-4 / D2-14): the Pass hands over what is done and cannot mark uncooked food Done: a
+// not-done line is listed greyed ("cooking" / "waiting") and is never tickable; the "Marking them ready also marks them
+// Done" warning is gone (was: ticking an uncooked line warned and the hub forced its Done).
 // 03b v1.0.11 §3.4 (STAB-5): a split line's parts in one stage are one row with a count stepper ("2 of 4", 0…n)
 // instead of the tick: a done row starts at n, any other at 0; confirm sends that many of the row's part ids (the
-// first ones); the confirm button counts units; the warning names a row with a count above 0 that is not done.
+// first ones); the confirm button counts units.
 
 /** The lines a Ready to serve can still take: not handed over and not already in the open Ready. */
 export function pendingLines(order: PointOrder): PointLine[] {
@@ -58,7 +61,6 @@ export function ReadySheet({ order, up, onConfirm, onClose, pending, bag = false
   const pickedRows = rows.filter((r) => countOf(r) > 0);
   const picked = pickedRows.flatMap((r) => r.parts.slice(0, countOf(r)));
   const units = picked.reduce((n, l) => n + l.units, 0);
-  const uncooked = pickedRows.filter((r) => r.line.stage !== 'done').map((r) => r.line);
   return (
     <div className="scrim">
       <div className="dlg dlg--w" role="dialog" aria-modal="true" aria-labelledby="pass-rd-t">
@@ -78,13 +80,15 @@ export function ReadySheet({ order, up, onConfirm, onClose, pending, bag = false
         <div className="rdpick">
           {rows.map((r) => {
             const l = r.line;
-            const grouped = r.parts.length > 1;
+            // ⚠️ 03b v1.0.26 KQ2-2: only a done row can be picked
+            const done = l.stage === 'done';
+            const grouped = done && r.parts.length > 1;
             const Tag = grouped ? 'div' : 'label';
             return (
-              <Tag key={l.order_item_id} className="rdpick__row">
-                {!grouped && <input type="checkbox" name={l.order_item_id} checked={countOf(r) > 0} onChange={() => setCount(r, countOf(r) > 0 ? 0 : 1)} />}
+              <Tag key={l.order_item_id} className={done ? 'rdpick__row' : 'rdpick__row rdpick__row--off'}>
+                {!grouped && <input type="checkbox" name={l.order_item_id} disabled={!done} checked={done && countOf(r) > 0} onChange={() => setCount(r, countOf(r) > 0 ? 0 : 1)} />}
                 <span className="rdpick__t">
-                  <span className="q">{l.units} x</span>
+                  <span className="q">{qtyText(l.units)}</span>
                   {l.item_name}
                 </span>
                 {grouped && <Count n={countOf(r)} total={r.parts.length} onChange={(n) => setCount(r, n)} />}
@@ -93,11 +97,6 @@ export function ReadySheet({ order, up, onConfirm, onClose, pending, bag = false
             );
           })}
         </div>
-        {uncooked.length > 0 && (
-          <div className="msg c-warn" role="alert">
-            <span>{fill(t('pass.ready_pick_warn'), { items: uncooked.map((l) => l.item_name).join(', ') })}</span>
-          </div>
-        )}
         <div className="acts">
           <button type="button" className="btn" onClick={onClose}>
             {t('common.cancel')}

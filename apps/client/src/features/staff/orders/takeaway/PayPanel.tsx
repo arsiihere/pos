@@ -16,6 +16,7 @@ import { MONEY_DIR, money } from '../money';
 import './styles';
 import { CARD_CODE_MAX, REFERENCE_MAX, cardCodeOk, referenceLength, typedCardCode, typedReference } from '../../../billing/reference';
 import { dt } from '../../../desk/i18n';
+import { followReceipt, receiptStateOf, receiptText, type ReceiptState } from '../../../desk/PayCol';
 import { TkIco } from './icons';
 
 // 02b-TK C3-1 (05 v1.0.34 §6.1, §6.9, §6.12, B12, B16; frames PayCash, PayCashShort, PayCard, PayDone, PayError,
@@ -96,7 +97,7 @@ type Phase =
   | { kind: 'not_paid'; text: string; offline: boolean; shift: boolean }
   /** the payment is in, CloseSplit was refused (or not answered): `expected` is the close to send again */
   | { kind: 'not_closed'; text: string; expected: number }
-  | { kind: 'done'; total_minor: number; change_minor: number; receipt: boolean };
+  | { kind: 'done'; total_minor: number; change_minor: number; receipt: boolean; job_id?: string | null; printer?: string | null };
 
 /** The split this panel pays: the first open one. */
 function openSplit(b: BillView): BillViewSplit | undefined {
@@ -157,6 +158,25 @@ export function PayPanel({ target, onLater, onDone, onClosed, fixed, onPaying }:
 
   useLiveRefetch(shell.live, () => void load(), BILL_LIST_FRAMES);
 
+  // ⚠️ 05 v1.0.70 QA12-2 (R11-2 / R10-2): the done screen's receipt line ends in the printer's answer — "Printed on X"
+  // or "Not printed · X" (then Printed once the printer is back) — by THE receipt follow (desk = takeaway); never a
+  // fixed "Receipt is printing"
+  const [receiptSt, setReceiptSt] = useState<ReceiptState | null>(null);
+  const doneJob = phase.kind === 'done' && phase.receipt ? (phase.job_id ?? null) : null;
+  useEffect(() => {
+    if (doneJob === null || orderId === null) return;
+    setReceiptSt(null);
+    return followReceipt(
+      shell.live,
+      doneJob,
+      async () => {
+        const b = await api.bill({ order_id: orderId });
+        return b.ok ? receiptStateOf(b.data.prints.filter((x) => x.job_id === doneJob)) : null;
+      },
+      setReceiptSt,
+    );
+  }, [doneJob, orderId, api, shell.live]);
+
   const mode = modes.find((m) => m.mode_id === modeId) ?? modes[0] ?? null;
   const split = bill === null ? undefined : openSplit(bill);
   const exponent = bill?.currency.exponent ?? 2;
@@ -181,7 +201,10 @@ export function PayPanel({ target, onLater, onDone, onClosed, fixed, onPaying }:
   }, [split, mode, due]);
   // ⚠️ 05 v1.0.60 QA7-2 (R7-2): the display follows this panel's live bill read — the method and its due, else nothing
   // ⚠️ 05 v1.0.61 QA8-15 (R8-15): only a PICKED method (`modeId`), never the first mode shown by default
-  const payingNow = (phase.kind === 'form' || phase.kind === 'busy') && modeId !== null && mode !== null && due !== null && due > 0 ? `${mode.mode_id}\u0000${due}` : null;
+  // ⚠️ 05 v1.0.67 SM-3 (system map B2.7): the method shown by default counts as picked once the cashier works its money
+  // box (Exact, a note, a typed amount or a card code) — cash paid without tapping "Cash" reaches the display too
+  const picked = modeId !== null || tendered !== '' || reference !== '';
+  const payingNow = (phase.kind === 'form' || phase.kind === 'busy') && picked && mode !== null && due !== null && due > 0 ? `${mode.mode_id}\u0000${due}` : null;
   const onPayingRef = useRef(onPaying);
   onPayingRef.current = onPaying;
   useEffect(() => {
@@ -251,7 +274,7 @@ export function PayPanel({ target, onLater, onDone, onClosed, fixed, onPaying }:
       setPhase({ kind: 'form' });
       return;
     }
-    setPhase({ kind: 'done', total_minor: r.total_minor, change_minor: r.change_minor, receipt: r.receipt.job_id !== null });
+    setPhase({ kind: 'done', total_minor: r.total_minor, change_minor: r.change_minor, receipt: r.receipt.job_id !== null, job_id: r.receipt.job_id, printer: r.receipt.printer_name });
     report?.({ kind: 'paid', change_minor: r.change_minor }, r.total_minor);
   };
 
@@ -405,9 +428,9 @@ export function PayPanel({ target, onLater, onDone, onClosed, fixed, onPaying }:
               </span>
             </div>
           )}
-          <p className="tk-pay__receipt">
+          <p className="tk-pay__receipt" data-receipt-state={phase.receipt ? (receiptSt?.state ?? 'ok') : 'none'}>
             {phase.receipt && <TkIco name="printer" />}
-            {phase.receipt ? t('p.receipt') : t('billing.no_printer')}
+            {phase.receipt ? receiptText(receiptSt ?? { state: 'ok', printer: phase.printer ?? null }) : t('billing.no_printer')}
           </p>
         </div>
         <div className="tk-foot">
@@ -572,9 +595,10 @@ export function PayPanel({ target, onLater, onDone, onClosed, fixed, onPaying }:
           )
         ) : (
           <div className="tk-qrbox tk-qrbox--start">
-            <b>{t('p.machine')}</b>
+            {/* ⚠️ 05 v1.0.67 SM-8 (system map B2.4): a wallet asks for ITS payment and reference — never "Card approved?" */}
+            <b>{t(mode.kind === 'card' ? 'p.machine' : 'p.wallet_ok')}</b>
             {/* frame PayCard: where the card is taken */}
-            <small className="tk-pay__hint">{t('p.card_hint')}</small>
+            <small className="tk-pay__hint">{t(mode.kind === 'card' ? 'p.card_hint' : 'p.wallet_hint')}</small>
             {mode.kind === 'card' ? (
               // ⚠️ 05 v1.0.60 QA7-25 (R7-25): the same 6-character approval code as the desk (frame PayCard "card.code")
               <label className="tk-field">
@@ -595,9 +619,9 @@ export function PayPanel({ target, onLater, onDone, onClosed, fixed, onPaying }:
                 />
                 <small className="tk-pay__hint">{codeJunk ? t('billing.desk.only_alnum') : dt('card.code_hint')}</small>
               </label>
-            ) : mode.reference_required && (
+            ) : (mode.reference_required || mode.kind === 'static_qr') && (
               <label className="tk-field">
-                <span>{t('p.ref')}</span>
+                <span>{t(mode.kind === 'static_qr' ? 'p.wallet_ref' : 'p.ref')}</span>
                 <input className="tk-input" dir="ltr" autoComplete="off" maxLength={REFERENCE_MAX} value={reference} onChange={(e) => setReference(typedReference(e.currentTarget.value))} />
                 {/* QA BUG-27: the limit is visible; leading spaces dropped as typed, sent trimmed */}
                 <span className="cntr num">{fill(t('note.count'), { n: String(referenceLength(reference)), max: String(REFERENCE_MAX) })}</span>

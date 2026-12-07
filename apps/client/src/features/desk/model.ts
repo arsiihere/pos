@@ -12,21 +12,24 @@ export interface RailGroups {
   asked: DeskRow[];
   manager: DeskRow[];
   eating: DeskRow[];
+  /** ⚠️ 05 v1.0.65 QA10-6 (R10-6): an earlier day's unpaid bills (the hub's `from_earlier_day`), their own group */
+  yesterday: DeskRow[];
 }
 
 /** DU-2: Waiting to pay (oldest asked first, DB-13) · Waiting for a manager · Still eating (oldest open first) */
 /** ⚠️ 05 v1.0.62 QA9-15 (R9-15): the ONE "bills to pay" count — the rail's To pay chip and the Cash desk tab badge
  *  (02b SH-1) both: Waiting to pay + Waiting for a manager (the badge was one higher than the chip) */
-export function toPayCount(g: Pick<RailGroups, 'asked' | 'manager'>): number {
-  return g.asked.length + g.manager.length;
+export function toPayCount(g: Pick<RailGroups, 'asked' | 'manager'> & Partial<Pick<RailGroups, 'yesterday'>>): number {
+  return g.asked.length + g.manager.length + (g.yesterday?.length ?? 0);
 }
 
 export function groupRows(rows: readonly DeskRow[]): RailGroups {
   const manager = rows.filter((r) => r.has_open_request);
-  const rest = rows.filter((r) => !r.has_open_request);
+  const yesterday = rows.filter((r) => !r.has_open_request && r.from_earlier_day === true).sort((a, b) => a.opened_at - b.opened_at);
+  const rest = rows.filter((r) => !r.has_open_request && r.from_earlier_day !== true);
   const asked = rest.filter((r) => r.asked_at !== null).sort((a, b) => a.asked_at! - b.asked_at! || a.opened_at - b.opened_at);
   const eating = rest.filter((r) => r.asked_at === null).sort((a, b) => a.opened_at - b.opened_at);
-  return { asked, manager, eating };
+  return { asked, manager, eating, yesterday };
 }
 
 /**
@@ -73,6 +76,10 @@ export const partPaid = (r: Pick<DeskRow, 'partly_paid' | 'paid_minor'>) => r.pa
  *  (R2-Q2), a reopen's new invoice already leaves the returned lines out — the row once subtracted the return from
  *  that new invoice again (T13: Rs 3,758 for Rs 3,932). */
 export const paidBillMinor = (r: { paid_minor: number }): number => r.paid_minor;
+
+/** ⚠️ 05 v1.0.71 QA13-17: a bill returned in full (the hub's net after returns is 0) — "Refunded · net Rs 0", no Return */
+export const refundedInFull = (r: { total_minor: number; returned_minor: number; net_minor?: number }): boolean =>
+  r.returned_minor > 0 && (r.net_minor ?? r.total_minor - r.returned_minor) <= 0;
 
 /** ⚠️ 05 v1.0.59 QA7-10 (R7-10 / R7-21): a closed bill's total as paid — every part, every split, after returns (money in −
  *  money out): the done screen's headline and the header chip, never the last part ("Paid · Rs 407" on a Rs 907 bill) */
@@ -125,7 +132,8 @@ export function searchRows(rows: readonly DeskRow[], q: string): { hits: DeskRow
   // exact identifier first, then the rest in rail order
   byId.sort((a, b) => Number(norm(b.identifier).replace(/^t/, '') === query || norm(b.identifier) === query) - Number(norm(a.identifier).replace(/^t/, '') === query || norm(a.identifier) === query));
   const d = digits(q);
-  if (byId.length === 0 && d.length >= 4) {
+  // ⚠️ 05 v1.0.70 QA12-5: a phone-shaped query only — a bill number's digits ("QAS000001") are not a phone
+  if (byId.length === 0 && d.length >= 4 && /^[\d\s+()-]+$/.test(q.trim())) {
     const last4 = d.slice(-4);
     return { hits: rows.filter((r) => r.phone_last4 === last4), phone: last4 };
   }
@@ -133,27 +141,39 @@ export function searchRows(rows: readonly DeskRow[], q: string): { hits: DeskRow
 }
 
 /**
- * ⚠️ 05 v1.0.58 QA6-23 (R6-23): Enter opens the BEST match across both tabs, never just the top row of the tab shown —
- * a bill whose name is exactly what was typed ("7", "token 7", "T7", "LEA 4471") wins wherever it is (the tab shown on a
- * tie); else the first match of the tab shown; else the other tab's first. null = nothing matches.
+ * ⚠️ 05 v1.0.70 QA12-3: the give-backs a desk search finds — by its table / token / plate (the rail rows' rule,
+ * `searchRows`) or by its bill or credit note number (contains, case- and space-insensitive)
  */
-export function bestMatch<O extends { identifier: string }, P extends { identifier: string }>(q: string, open: readonly O[], paid: readonly P[], tab: 'pay' | 'paid'): { tab: 'pay'; row: O } | { tab: 'paid'; row: P } | null {
+export function searchGiveBacks<G extends { identifier: string; order_type: string; invoice_ref: string; credit_invoice_ref: string }>(list: readonly G[], q: string): G[] {
+  if (q.trim() === '') return [...list];
+  const want = q.toLowerCase().replace(/\s+/g, '');
+  const asRows = list.map((g) => ({ identifier: g.identifier, order_type: g.order_type, place_name: null, phone_last4: null, g }));
+  const byId = new Set(searchRows(asRows as unknown as DeskRow[], q).hits.map((r) => (r as unknown as { g: G }).g));
+  return list.filter((g) => byId.has(g) || g.invoice_ref.toLowerCase().includes(want) || g.credit_invoice_ref.toLowerCase().includes(want));
+}
+
+/**
+ * ⚠️ 05 v1.0.58 QA6-23 (R6-23): Enter opens the best match across both tabs. ⚠️ 05 v1.0.68 QA11-1 (R11-1, lead ruling):
+ * ONLY an EXACT match — a table / token / plate name, or a paid bill's number (its invoice or fiscal number,
+ * "QAS000002") — never the first row of a partial search: no exact match → null (nothing opens; the results stay).
+ */
+export function bestMatch<O extends { identifier: string }, P extends { identifier: string; invoices?: ReadonlyArray<{ invoice_ref: string; fiscal_number: string | null }> }>(q: string, open: readonly O[], paid: readonly P[], tab: 'pay' | 'paid'): { tab: 'pay'; row: O } | { tab: 'paid'; row: P } | null {
   const said = q.trim().toLowerCase().replace(/\s+/g, ' ');
+  if (said === '') return null;
   const m = /^(token|tok|ٹوکن|table|ٹیبل|میز)\s*(\d+)$/.exec(said);
   const want = (m !== null ? m[2]! : said.replace(/\s+/g, '')).replace(/^#/, '');
   const exact = (id: string) => {
     const n = id.replace(/^PARKING\s+(.*?)\s*\S+$/, '$1').toLowerCase().replace(/\s+/g, '').replace(/^#/, '').split(/(?=\d{4}-)/)[0]!;
     return n === want || n.replace(/^t(?=\d)/, '') === want;
   };
+  const billNo = (r: P) => (r.invoices ?? []).some((x) => x.invoice_ref.toLowerCase() === want || (x.fiscal_number != null && x.fiscal_number.toLowerCase().replace(/\s+/g, '') === want));
   const o = open.find((r) => exact(r.identifier));
-  const p = paid.find((r) => exact(r.identifier));
-  const pick = (first: 'pay' | 'paid'): { tab: 'pay'; row: O } | { tab: 'paid'; row: P } | null =>
-    first === 'pay' ? (open[0] !== undefined ? { tab: 'pay', row: open[0] } : paid[0] !== undefined ? { tab: 'paid', row: paid[0] } : null) : paid[0] !== undefined ? { tab: 'paid', row: paid[0] } : open[0] !== undefined ? { tab: 'pay', row: open[0] } : null;
+  const p = paid.find((r) => exact(r.identifier)) ?? paid.find(billNo);
   if (tab === 'pay' && o !== undefined) return { tab: 'pay', row: o };
   if (tab === 'paid' && p !== undefined) return { tab: 'paid', row: p };
   if (o !== undefined) return { tab: 'pay', row: o };
   if (p !== undefined) return { tab: 'paid', row: p };
-  return pick(tab);
+  return null;
 }
 
 /** ⚠️ 05 v1.0.52 QA4-10 (R4-10): what the Paid list sends the hub — "token 7" / "ٹوکن 7" is the number ("7") */

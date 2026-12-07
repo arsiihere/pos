@@ -13,7 +13,7 @@ import { BillScreen, billRefOfSearch } from '../billing/BillScreen';
 import { ShiftRoute } from '../desk/shift/ShiftRoute';
 import { ManagerRoute } from '../desk/manager/ManagerRoute';
 import { PhoneRoute } from '../desk/devices/PhoneRoute';
-import { Inbox } from '../alerts/Inbox';
+import { Inbox, inboxUnseen } from '../alerts/Inbox';
 import { DeskAlertStrip, deskStripRows, deskToPay, InStrip, requestCount, subscribeDeskToPay } from '../alerts/DeskStrip';
 import { setDiscountReasonLabels, timeText } from '../alerts/labels';
 import { Receipts } from '../alerts/Receipts';
@@ -68,6 +68,7 @@ import { sharedMapStore } from './tables/map/map-store';
 import { PairAgain } from './tables/PairAgain';
 import { createLocalFlags } from './tables/local-flags';
 import { MeTab, PhoneTabs, type PhoneTab } from './tables/PhoneTabs';
+import { WaiterReady, readySub } from './tables/waiter/WaiterReady';
 import type { ScreenKey } from '@pos/domain';
 import { TopBar } from './tables/TopBar';
 import { createPrintSkipDismiss } from '../alerts/labels-03b';
@@ -390,6 +391,8 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
         deviceToken: device.token,
         store: socketStore,
         timers: timers ?? browserTimers,
+        // ⚠️ 05 v1.0.71 QA13-5: the last frame's time, on the hub's clock ("Reconnecting… · as of hh:mm")
+        now: () => clockRef.current.nowMs(),
         onBindingRoute: setBindingUntil,
         ...(createSocket === undefined ? {} : { createSocket }),
         // 05b D-2: inside the app the page never opens alert mode (AlertService holds it)
@@ -427,6 +430,9 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
 
   const snap = useSyncExternalStore(store.subscribe, store.snapshot);
   const up = useSyncExternalStore(conn.subscribe, () => conn.isUp());
+  // ⚠️ 05 v1.0.71 QA13-5 (lead 2026-12-08, MAJOR): "Live" only while data arrives (the socket's 10 s heartbeat watch); a
+  // staff socket that had data and lost it reads "Reconnecting… · as of hh:mm" (the last frame), never "Live"
+  const heardAt = useSyncExternalStore(conn.subscribe, () => conn.lastHeardAt());
   const mode = useSyncExternalStore(conn.subscribe, () => conn.mode());
   // the live bus hears the socket go down and come back (reconnect) and the page become visible again
   useEffect(() => liveBus.connection(up), [up, liveBus]);
@@ -475,6 +481,9 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     };
   }, [up]);
   const offset = clock.utcOffsetMs;
+  /** ⚠️ 05 v1.0.71 QA13-5: the down pill — "Reconnecting… · as of hh:mm" once this session had data, else "Hub offline" */
+  const offText = (): string =>
+    mode === 'session' && heardAt !== null ? fill(t('alerts.reconnecting_as_of'), { time: timeText(heardAt, offset) }) : t('alerts.hub_offline');
   const clockRef = useRef(clock);
   clockRef.current = clock;
   // 02b §3.12 (task 28 wiring): the branch auto-send window from the shell config (null until read → the 01a default);
@@ -1079,8 +1088,15 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   // 05 §8 Cashier screen (task 34, R5): the open-bills list with take-payment, kiosk and tablet
   const showBills = has('cashier') && allowed.has('take-payment');
   // ⚠️ 02b v1.0.37 SH-1 (owner 2026-11-29 DESK-UI): the Cash desk tab carries the bills waiting, read on every tab
-  const deskCount = useDeskCount({ enabled: showBills, transport: api as unknown as BillingTransport, live: liveBus, nowMs: clock.nowMs });
-  const tabsCounted = useMemo(() => tabs.map((tab) => (tab.key === 'cashier' ? { ...tab, count: deskCount } : tab)), [tabs, deskCount]);
+  // ⚠️ 05 v1.0.65 QA10-5 (R10-5; lead ruling "Phone = desk"): the to-pay list — THE input of the one Ready-to-serve rule
+  // (alerts/DeskStrip `readyToServe`) — is read on EVERY device of a person who may take payment (the manager's phone
+  // too), not only on a kiosk with a Cash desk; the desk strip, the inbox and the phone's inbox all filter by it.
+  const readyRule = allowed.has('take-payment');
+  const inboxBadge = useMemo(() => inboxUnseen(snap.rows, readyRule ? deskPay : undefined), [snap.rows, readyRule, deskPay]); // ⚠️ 05 v1.0.70 QA12-12
+  // ⚠️ 05 v1.0.65 QA10-15: the inbox's Answer only on requests this person may answer
+  const answerableIds = useMemo(() => new Set(views.filter((v) => v.can_answer).map((v) => v.alert_id)), [views]);
+  const deskCount = useDeskCount({ enabled: showBills || readyRule, transport: api as unknown as BillingTransport, live: liveBus, nowMs: clock.nowMs });
+  const tabsCounted = useMemo(() => tabs.map((tab) => (tab.key === 'cashier' ? { ...tab, count: showBills ? deskCount : null } : tab)), [tabs, deskCount, showBills]);
   // 05 §8 Shift (task 39, R5): My shift with manage-own-shift granted outright (the hub's registry grant), every device
   const showShift = allowed.has('manage-own-shift');
   // 05 §8 Reports (task 42, R5): X and the Z list with view-reports, kiosk and tablet (frames at 1920 and 1280)
@@ -1310,6 +1326,16 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   const shiftQueryId = path === '/shift' ? new URLSearchParams(route.split('?')[1] ?? '').get('shift_id') || null : null;
   const receiptsMatch = /^\/receipts\/([^/]+)$/.exec(path);
   const staffRoute = matchStaffRoute(route, device.type);
+  // C-1: the tab the route belongs to; a route shared by two screens (the order view, zones, held) keeps the last tab
+  const orderTypeOf = staffRoute.name === 'order' ? staffRoute.order_type : undefined;
+  // ⚠️ 02b v1.0.45 DN-B46 (QA2 D2-19): the open orders list's `?type=dine_in` belongs to Dine in
+  const listTypeOf = path === '/orders' ? new URLSearchParams(route.split('?')[1] ?? '').get('type') : null;
+  const routeKey = staffRoute.name === 'me' ? 'me' : screenOfPath(path, orderTypeOf, listTypeOf);
+  // ⚠️ 02b v1.0.45 DN-B44 (QA2 D2-0): the order taker tablet (05a preset ['dine_in']) — `#/takeaway`, `#/orders`
+  // (parking), `#/order/takeaway/…`, `#/order/parking/…` go to the floor (the device's home); any device whose profile
+  // lacks the takeaway / parking screen does the same (nothing of that screen is drawn on the way). Permission gates stay
+  // as they are (Not allowed).
+  const offProfile = me !== null && me.permissions !== null && (routeKey === 'takeaway' || routeKey === 'parking') && !profileScreens.includes(routeKey);
   // ⚠️ 02a-DINE DN-G1 client half (lane U1a; CHANGES O-1): a profile whose only screen is Dine in hides the tab bar
   // (the context slot names the screen, filled by the Dine in floor); other profiles keep the brand block
   const dineOnlyProfile = me !== null && profileScreens.length === 1 && profileScreens[0] === 'dine_in';
@@ -1356,6 +1382,8 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
         }}
       />
     );
+  } else if (offProfile) {
+    page = null;
   } else if (me.permissions !== null && (gated[path] === false || (receiptsMatch !== null && !showTest))) {
     page = <NotAllowed onHome={() => navigate(homeOf(screens))} />;
   } else if (staffRoute.name === 'me') {
@@ -1416,10 +1444,13 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     page = <ManagerRoute screen="trail" onNavigate={navigate} dayOpen={dayOpen === 'open' ? 'open' : dayOpen === 'closed' ? 'closed' : 'unknown'} />;
   } else if (path === '/to-verify' && showVerify) {
     // ⚠️ 05 v1.0.43 DU-25 (lane U4, frame PhoneToVerify): on a phone, To verify as cards
-    page = phone ? <PhoneRoute screen="verify" rows={views} sender={sender} link={conn} meName={me.name} inboxCount={snap.unseen} onNavigate={navigate} /> : <ManagerRoute screen="verify" onNavigate={navigate} />;
+    page = phone ? <PhoneRoute screen="verify" rows={views} sender={sender} link={conn} meName={me.name} inboxCount={inboxBadge} onNavigate={navigate} /> : <ManagerRoute screen="verify" onNavigate={navigate} />;
+  } else if (path === '/ready' && device.type === 'phone') {
+    // ⚠️ 01d v1.3.25 DN-16 (b) (frames WaiterReady, WaiterEmpty): a phone's Food ready — the store's open ready_to_serve rows
+    page = <WaiterReady rows={snap.rows} />;
   } else if (path === '/approve') {
     // ⚠️ 05 v1.0.43 DU-25 (lane U4, frames PhoneApprove*): the 01d request answer screen on the approver's own phone
-    page = <PhoneRoute screen="approve" rows={views} sender={sender} link={conn} meName={me.name} inboxCount={snap.unseen} onNavigate={navigate} />;
+    page = <PhoneRoute screen="approve" rows={views} sender={sender} link={conn} meName={me.name} inboxCount={inboxBadge} onNavigate={navigate} />;
   } else if (path === '/bills' && showBills) {
     // ⚠️ 05 v1.0.43 DU-1 (owner 2026-11-29 DESK-UI): the Cash desk — rail · bill · pay on one screen
     page = <DeskRoute dayOpen={dayOpen === 'open' ? true : dayOpen === 'closed' ? false : null} onTool={() => navigate('/shift?back=/bills')} />;
@@ -1458,7 +1489,8 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
         onOpen={tap}
         hasMore={cursor !== null}
         onMore={() => void loadInbox(cursor)}
-        toPay={device.type === 'cashier_kiosk' && showBills ? deskPay : undefined} // ⚠️ QA8-13: a kiosk with a Cash desk
+        answerable={answerableIds}
+        toPay={readyRule ? deskPay : undefined} // ⚠️ QA8-13 → ⚠️ 05 v1.0.65 QA10-5: every device of a take-payment holder (the phone too)
       />
     );
   }
@@ -1489,7 +1521,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     ) : (
       <span className="live live--off tk-live--off">
         <Ico name="wifioff" />
-        {t('alerts.hub_offline')}
+        {offText()}
       </span>
     );
   // ⚠️ 02b v1.0.30 QK-8 (BUG-26): the banners raised before this sign-in → one summary toast (tap → Inbox), not a stack
@@ -1520,9 +1552,6 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
           onSelect: (floor_id: string) => navigate(floorHref(floor_id)),
         }
       : null;
-  // C-1: the tab the route belongs to; a route shared by two screens (the order view, zones, held) keeps the last tab
-  const orderTypeOf = staffRoute.name === 'order' ? staffRoute.order_type : undefined;
-  const routeKey = staffRoute.name === 'me' ? 'me' : screenOfPath(path, orderTypeOf);
   const shared = staffRoute.name === 'order_view' || staffRoute.name === 'zones' || staffRoute.name === 'held' || staffRoute.name === 'queue';
   const [lastTab, setLastTab] = useState<ScreenKey | null>(null);
   const routeScreen = routeKey !== null && routeKey !== 'me' && screens.includes(routeKey) ? routeKey : null;
@@ -1539,12 +1568,16 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     const before = seenScreens.current;
     seenScreens.current = screens;
     if (me === null) return;
-    const here = screenOfPath(path, orderTypeOf);
+    const here = screenOfPath(path, orderTypeOf, listTypeOf);
     if (here !== null && before.includes(here) && !screens.includes(here)) {
       toasts.show({ text: t('shell.tab_removed'), tone: 'warn' });
       navigate(homeOf(screens));
     }
   }, [screens]);
+  // ⚠️ 02b v1.0.45 DN-B44: off the profile → home (the floor on a Dine in tablet)
+  useEffect(() => {
+    if (offProfile) navigate(homeOf(screens));
+  }, [offProfile, path]);
   // 02b-TK TK-SH01, TK-SH02: the person's own shift (05 §6.16; 404 = none) for the shift banner and My shift's line,
   // read for a manage-own-shift holder on sign-in, on arriving at a takeaway screen, on a reconnect and a shift event
   const takeawayRoute = routeKey === 'takeaway';
@@ -1572,7 +1605,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
       : ownShift?.kind === 'none' && asksForShift(me?.permissions?.['take-payment']) // ⚠️ 05 v1.0.48 QB-11 (R2-31)
         ? t('shell.shift.closed')
         : null;
-  const phoneTitle = currentTab === 'me' ? t('tabs.me') : currentTab !== null ? t(`alerts.screen.${currentTab}`) : path === '/requests' && showRequests ? t('alerts.nav.requests') : t('alerts.nav.inbox');
+  const phoneTitle = currentTab === 'me' ? t('tabs.me') : currentTab !== null ? t(`alerts.screen.${currentTab}`) : path === '/ready' && device.type === 'phone' ? t('ph.title') : path === '/requests' && showRequests ? t('alerts.nav.requests') : t('alerts.nav.inbox');
   // ⚠️ 05 v1.0.51 QE-1 (R3-16): on the cashier desk (not the phone) the alerts never float: a strip at the top of the
   // rail counts the open unseen ones and opens them in a sheet; the "No one can approve" line reads in it too
   const deskStrip = !phone && path === '/bills' && me !== null && !switching;
@@ -1613,7 +1646,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
         clock={timeText(nowMs, offset)}
         person={me === null ? null : { name: me.name }}
         requests={showRequests ? answerable : null} // QA6-19: the same number as the strip (the bell only for a person who answers)
-        inbox={snap.unseen}
+        inbox={inboxBadge}
         tabs={oneScreenDine ? [] : tabsCounted}
         currentTab={currentTab}
         shift={showShift}
@@ -1650,7 +1683,20 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
           ) : (
             <>
               <Ico name={up ? 'wifi' : 'wifioff'} className={`ico--15 ${up ? 'ico--ok' : 'ico--danger'}`} />
-              {t(up ? 'alerts.live' : 'alerts.hub_offline')} · <span className="num">{timeText(nowMs, offset)}</span>
+              {/* GAPS DN-G30 (frame WaiterReady): under "Food ready" my name and floors; offline the hub line stays */}
+              {up && path === '/ready' && device.type === 'phone' ? (
+                <bdi>{readySub(mapNow, me.staffId, me.name)}</bdi>
+              ) : (
+                <>
+                  {up ? (
+                    <>
+                      {t('alerts.live')} · <span className="num">{timeText(nowMs, offset)}</span>
+                    </>
+                  ) : (
+                    offText()
+                  )}
+                </>
+              )}
             </>
           )
         }

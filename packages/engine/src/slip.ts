@@ -9,8 +9,13 @@
 //     liveInterval itself, live.ts packStation, so the fired lines ahead of it count);
 //   - unfired: max(planned land, t + prep + cook + carry), planned land = its booking's end (a batch member: its
 //     load's) + carry.
-// Trigger: estimate > level, level = slips[key] ? last_estimate + slip_threshold_ms : T + slip_threshold_ms.
+// Trigger: estimate > level, level = slips[key] ? last_estimate + slip_threshold_ms : lateLevel(P, slip_threshold_ms).
+// ⚠️ 03a v1.2.17 L-1 / L-6 / L-8 (owner 2026-12-05, QA10 R10-13 / QA11 R11-10): the first level is the group's PROMISE
+// P + threshold (`@pos/domain` lateLevel; was T + threshold); a group with no promise (P null: a held round) never slips.
 //
+// ⚠️ 03a v1.2.18 LN-3 (QA2 D2-1, desk lead 2026-12-06): the SLIP no longer searches the projection. A group crosses at
+// max(placed_at, level + 1) while it has an in-flight line (groupCrossing); the item's estimate is the raise instant.
+// The line crossing below is kept for §3.5.7 priority only (LN-4: the projection lives only in kitchen priority).
 // Crossing of a line (the earliest t with estimate(t) > level; BF-3: carry included), never before `lo`:
 //   - COOKING / done: lo when the fixed land already exceeds the level, else none;
 //   - unfired: lo when the planned land already exceeds, else max(lo, level − prep − cook − carry + 1);
@@ -55,6 +60,7 @@ import { ORDER_EXIT_AFTER_SERVED_MS, orderInEngine, type FoldScope } from './lif
 import { liveProfiles, packStation } from './live.js';
 import { pressureBp, pressureWindowOf } from './pressure.js';
 import { occupiedCook } from './profile.js';
+import { lateLevel } from '@pos/domain';
 import type { ItemsReleasedPayload, LinePrioritizedPayload } from '@pos/events';
 import type { EngineLine, EngineOrder, EngineState, SlipRecord } from './state.js';
 
@@ -190,7 +196,27 @@ function abandonTime(state: EngineState, order: EngineOrder): number {
 
 // ---- groups ---------------------------------------------------------------------------------------------------------
 
-type SyncGroup = { order: EngineOrder; target: number; lines: EngineLine[] };
+type SyncGroup = { order: EngineOrder; target: number; promise: number | null; lines: EngineLine[] };
+
+// ⚠️ 03a v1.2.17 L-8: a group with a stored promise_ms of null has no P (held, not promised) and never slips.
+// ⚠️ 03a v1.2.18 LN-3 (lane lead, hostile review H-3, QA2 D2-9): ONE promise per round — the P of every promised group
+// is the ROUND's promise, the one orders.ready_at_ms stores (05 L1 readyAtAccept): EngineOrder.promise_ms (the max group
+// promise at accept, never moved; a sent held round: HeldOrderSent.promise_ms, LN-7), capped by the latest stored group
+// promise (the takeaway pickup cap, L-8 H-2 (a): the token's ready-by). A group added after accept (open row O-2)
+// never moves it. So a lime group planned earlier than the karahi never alerts before the round's "Food at". Absent
+// group fields (a v1.2.16 snapshot) → EngineOrder.promise_ms.
+function orderPromise(order: EngineOrder): number {
+  let p: number | null = null;
+  for (const gid in order.groups) {
+    const v = order.groups[gid]!.promise_ms;
+    if (v !== undefined && v !== null && (p === null || v > p)) p = v;
+  }
+  return p === null ? order.promise_ms : Math.min(order.promise_ms, p);
+}
+
+function groupPromise(order: EngineOrder, g: EngineOrder['groups'][string]): number | null {
+  return g.promise_ms === null ? null : orderPromise(order);
+}
 
 // R3: the order's groups with a sync line, each with its sync lines (placeholders and absent ids left out).
 export function isSlipLine(order: EngineOrder, line: EngineLine): boolean {
@@ -207,7 +233,7 @@ function slipGroups(state: EngineState, order: EngineOrder): SyncGroup[] {
       const l = state.lines[id];
       if (l !== undefined && l.order_id === order.order_id && isSlipLine(order, l) && !isPlaceholder(l)) lines.push(l);
     }
-    if (lines.length > 0) out.push({ order, target: g.target_land_ms, lines });
+    if (lines.length > 0) out.push({ order, target: g.target_land_ms, promise: groupPromise(order, g), lines });
   }
   return out;
 }
@@ -269,10 +295,6 @@ function lineEstimate(ctx: Ctx, line: EngineLine, t: number): number | null {
 // line from its planned land (`lineCrossing`).
 const inFlight = (line: EngineLine): boolean => line.weight_pending !== true && (line.stage === 'cooking' || (line.stage === 'added' && line.fired_at !== null));
 
-function slipLineCrossing(ctx: Ctx, line: EngineLine, level: number, lo: number, exit: number): number {
-  return inFlight(line) ? lineCrossing(ctx, line, level, lo, exit) : INF;
-}
-
 function lineCrossing(ctx: Ctx, line: EngineLine, level: number, lo: number, exit: number): number {
   const state = ctx.state;
   let c = INF;
@@ -332,16 +354,25 @@ function firedCrossing(ctx: Ctx, line: EngineLine, level: number, lo: number, ex
   return hi;
 }
 
-function levelOf(g: SyncGroup, slip: SlipRecord | undefined, th: number): number {
-  return slip === undefined ? g.target + th : slip.last_estimate + th;
+// L-1: never below the group's own P + threshold; a re-raise also waits for the last estimate + threshold (F §4.7
+// D44). Per group, so a later round on a key with an older slip record is measured against its own promise (review
+// H-1). L-8: no P → no level (never slips).
+function levelOf(g: SyncGroup, slip: SlipRecord | undefined, th: number): number | null {
+  if (g.promise === null) return null;
+  const own = lateLevel(g.promise, th);
+  return slip === undefined ? own : Math.max(own, slip.last_estimate + th);
 }
 
 // slipCrossing: the group's crossing time (INF when none). The one function behind slip_due and getAlertIntents.
-function groupCrossing(ctx: Ctx, g: SyncGroup, level: number): number {
-  const exit = ctx.exitAt(g.order);
-  let c = INF;
-  for (const l of g.lines) c = Math.min(c, slipLineCrossing(ctx, l, level, g.order.placed_at, exit));
-  return c;
+// ⚠️ 03a v1.2.18 LN-3 (QA2 D2-1): no longer searched on the projection. A group with a promise (level non-null) and at
+// least one IN-FLIGHT line (EQ1-1 / EQ1-8, `inFlight`) crosses at `max(placed_at, level + 1)` — the first instant NOW is
+// strictly past P + threshold (or the re-raise level) — when that is before the order's exit; else none. A constant of
+// the state (R1: placed_at, never a fold time), so the per-key upkeep equals a full recompute (test 106) and live =
+// replay (test 92); in-flight changes only by folds (R8 unchanged).
+function groupCrossing(ctx: Ctx, g: SyncGroup, level: number | null): number {
+  if (level === null || !g.lines.some(inFlight)) return INF;
+  const c = Math.max(g.order.placed_at, level + 1);
+  return c < ctx.exitAt(g.order) ? c : INF;
 }
 
 // R5 (BF-4): the latest exit time of the slip's unresolved orders, or null.
@@ -403,12 +434,12 @@ export function slipDueOf(state: EngineState): Record<string, number> {
 
 // Per unresolved sync group of the key at t (orders in the engine, none awaiting): its level, crossing and estimate at
 // t. A pure reader of the same slipCrossing / estimate as getAlertIntents (the test oracle of test 92).
-export function slipGroupsAt(state: EngineState, key: string, t: number): Array<{ order_id: string; placed_at: number; level: number; crossing: number; estimate: number; in_flight_estimate: number }> {
+export function slipGroupsAt(state: EngineState, key: string, t: number): Array<{ order_id: string; placed_at: number; level: number | null; crossing: number; estimate: number; in_flight_estimate: number }> {
   const th = thresholdOf(state);
   if (th === null) return [];
   const ctx = new Ctx(state);
   const slip = state.slips[key];
-  const out: Array<{ order_id: string; placed_at: number; level: number; crossing: number; estimate: number; in_flight_estimate: number }> = [];
+  const out: Array<{ order_id: string; placed_at: number; level: number | null; crossing: number; estimate: number; in_flight_estimate: number }> = [];
   for (const order of ordersByKey(state, new Set([key])).get(key) ?? []) {
     if (order.awaiting > 0 || !orderInEngine(state, order, t)) continue;
     for (const g of slipGroups(state, order)) {
@@ -843,27 +874,29 @@ export function upkeepSlips(prev: EngineState, next: EngineState, t: number, nam
 // ---- readers (§6.1g) ------------------------------------------------------------------------------------------------
 
 // R6: the slip item of a due key with no open alert, or null when no group's crossing is reached at now.
+// ⚠️ 03a v1.2.18 LN-3: the item is the crossed group furthest past its own promise — the smallest P (now − P largest);
+// ties keep the first (orders oldest first, groups by id). Its `estimate` is the raise instant `now` (no projection:
+// the card's minutes are lateMinutes(now, P), and the D44 re-raise comes slip_threshold_ms after this raise).
 function slipItem(ctx: Ctx, key: string, orders: readonly EngineOrder[], th: number, now: number): AlertIntents['slips'][number] | null {
   const slip = ctx.state.slips[key];
   const ids = new Set<string>();
-  let best: { estimate: number; target: number; order: EngineOrder } | null = null;
+  let best: { target: number; promise: number } | null = null;
   for (const order of orders) {
     if (order.awaiting > 0 || !orderInEngine(ctx.state, order, now)) continue;
     for (const g of slipGroups(ctx.state, order)) {
       if (groupResolved(g) || groupCrossing(ctx, g, levelOf(g, slip, th)) > now) continue;
-      let est = Number.NEGATIVE_INFINITY;
-      for (const l of g.lines) est = Math.max(est, lineEstimate(ctx, l, now) ?? Number.NEGATIVE_INFINITY);
       ids.add(order.order_id);
-      if (best === null || est > best.estimate) best = { estimate: est, target: g.target, order };
+      const p = g.promise!;
+      if (best === null || p < best.promise) best = { target: g.target, promise: p };
     }
   }
   if (best === null) return null;
   return {
     table_key: key,
     order_ids: orders.filter((o) => ids.has(o.order_id)).map((o) => o.order_id),
-    estimate: best.estimate,
+    estimate: now,
     target: best.target,
-    promise: best.target + (best.order.promise_ms - best.order.target_land_ms),
+    promise: best.promise, // L-1 / R6: the group's P (a crossed group always has one)
   };
 }
 

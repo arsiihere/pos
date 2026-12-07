@@ -90,9 +90,9 @@ describe('[03b §3.4] Pass card', () => {
     expect(el.querySelector('.pc__on')?.textContent).toBe('birthday, bring together');
     expect([...el.querySelectorAll('.pc__g')].map((g) => g.textContent)).toEqual(['Karahi', 'Tandoor', 'Cold · no screen']);
     expect([...el.querySelectorAll('.pl')].map((p) => [p.querySelector('.pl__t')?.textContent, p.querySelector('.stg')?.textContent])).toEqual([
-      ['2 xChicken Karahi Full', 'cooking'],
-      ['6 xNaan', 'done'],
-      ['2 xRaita', 'waiting'],
+      ['2\u00a0×Chicken Karahi Full', 'cooking'],
+      ['6\u00a0×Naan', 'done'],
+      ['2\u00a0×Raita', 'waiting'],
     ]);
     expect(el.querySelector('.pl__o')?.textContent).toBe('No onion · 2 x Extra butter · “less spicy”');
 
@@ -106,6 +106,29 @@ describe('[03b §3.4] Pass card', () => {
     expect(m.container.querySelector('.pc__n .plt')?.textContent).toBe('LEB 1234');
     expect(m.container.querySelector('.pc__n small')?.textContent).toBe('Sedan');
     expect(m.container.querySelector('.rd')?.textContent).toBe('Cooking');
+  });
+
+  it('[03b v1.0.27 KQ12-1] (QA12-1 (4)) a table marked clean with food not served: "T1 · table cleared: pack or hand over", the label itself stays T1; Urdu too', () => {
+    m = mount();
+    card(order('O1', [line('A', 'done', { identifier: { kind: 'table', label: 'T1', cleared: true } })]));
+    const el = m.container.querySelector('article.pc')!;
+    expect(el.querySelector('.pc__n')?.textContent).toBe('T1');
+    expect(el.querySelector('[data-cleared]')?.textContent).toBe('· table cleared: pack or hand over');
+    expect(el.querySelector('.pc__t')?.textContent).toContain('table cleared: pack or hand over');
+    card(order('O2', [line('B', 'done', { identifier: { kind: 'table', label: 'T2' } })]));
+    expect(m.container.querySelector('[data-cleared]')).toBeNull();
+    setLanguage('ur');
+    card(order('O1', [line('A', 'done', { identifier: { kind: 'table', label: 'T1', cleared: true } })]));
+    expect(m.container.querySelector('[data-cleared]')?.textContent).not.toContain('table cleared');
+  });
+
+  it('[03b v1.0.26 KQ2-4, KQ2-6] (D2-33, D2-26) a Pass line reads "2 × Naan" on one line; its note is an isolated run with the quotes outside', () => {
+    m = mount();
+    card(order('O1', [line('A', 'cooking', { options: ['No onion'], kitchen_note: 'کم مرچ' })]));
+    const pl = m.container.querySelector('.pl')!;
+    expect(pl.querySelector('.pl__t .q')?.textContent).toBe('2\u00a0×');
+    expect(pl.querySelector('.pl__o bdi')?.textContent).toBe('کم مرچ');
+    expect(pl.querySelector('.pl__o')?.textContent).toBe('No onion · “کم مرچ”');
   });
 
   it('[03b Q-47] after a re-sent point_lines detail the card identifier changes T4 → T9', () => {
@@ -215,7 +238,7 @@ describe('[03b §3.4] Pass screen cards', () => {
     expect(m.container.querySelector('.pc__n')?.textContent).toBe('T4');
     expect(m.container.querySelector('.pc__m')?.textContent).toBe('آرڈر 1:12 PM');
     expect(m.container.querySelector('.pc__m .num')?.textContent).toBe('1:12 PM');
-    expect(m.container.querySelector('.pl__t .q')?.textContent).toBe('2 x');
+    expect(m.container.querySelector('.pl__t .q')?.textContent).toBe('2\u00a0×'); // ⚠️ 03b v1.0.26 KQ2-4
   });
 
   it('[03b §3.4] no orders → "No orders at the Pass"', () => {

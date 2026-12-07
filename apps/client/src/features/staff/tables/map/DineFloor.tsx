@@ -7,11 +7,12 @@ import { useShell } from '../../shell/hooks';
 import { tableHref } from '../../shell/routes';
 import type { MapTile, TableMapBody } from '../contracts';
 import {
+  approvalsOf,
   callsOf,
   floorHref,
   floorSections,
-  isMine,
-  lateTables,
+  myFloors,
+  lateOfTiles,
   needsYou,
   oneTilePerSeating,
   stateCounts,
@@ -21,7 +22,6 @@ import {
   type MapAlertRow,
   type MapFilter,
   type NeedsItem,
-  type SlipOrders,
   type StateFilter,
 } from './filters';
 import { FloorLegend, NeedsList, NeedsStrip } from './FloorNeeds';
@@ -103,8 +103,13 @@ export function DineFloor({ alertRows, onNewOrder, map, selected }: DineFloorPro
   const staffId = shell.me?.staff_id ?? null;
   const nowMs = shell.clock.nowMs();
   const kiosk = shell.device.type === 'cashier_kiosk';
-  const role = kiosk ? 'cashier' : shell.permissions.allowed('take-order') ? 'taker' : 'waiter';
-  const canOrder = role !== 'waiter';
+  // ⚠️ 02a v1.1.14 DN-G18 "Floor now": a manager (branch-wide force release, as the Mine default reads a manager) on a
+  // kiosk or on a device whose profile has `manager` sees every seating's rows plus the waiting approvals (information
+  // only); anyone else on that device keeps their own rule (a waiter's calls, a taker's tables)
+  const managerPerson = shell.permissions.allowed('force-release-table-lock') && shell.permissions.scope('force-release-table-lock') === 'branch';
+  const floorNow = managerPerson && (kiosk || (shell.screens?.includes('manager') ?? false));
+  const role = floorNow ? 'manager' : kiosk ? 'cashier' : shell.permissions.allowed('take-order') ? 'taker' : 'waiter';
+  const canOrder = role !== 'waiter' && (role !== 'manager' || kiosk || shell.permissions.allowed('take-order'));
   const oneScreen = shell.screens !== undefined && shell.screens.length === 1 && shell.screens[0] === 'dine_in';
   const portrait = shell.portrait;
   const online = shell.online;
@@ -115,13 +120,14 @@ export function DineFloor({ alertRows, onNewOrder, map, selected }: DineFloorPro
   const tilesOf = (floor_id: string | null) =>
     (map?.floors ?? []).filter((f) => !f.archived && (floor_id === null || f.floor_id === floor_id)).flatMap((f) => f.zones.flatMap((z) => z.tables)).filter((x) => one.has(x.table_id));
   const scope = tilesOf(selected);
-  const orders = shell.live.part('orders') as SlipOrders | undefined;
-  const lateOf = (tiles: readonly MapTile[]) => lateTables(alertRows, tiles, orders ?? null);
-  const needsOf = (tiles: readonly MapTile[]) => needsYou({ tiles, staffId, role, nowMs, late: lateOf(tiles), calls: callsOf(alertRows, tiles) });
-  const late = lateOf(scope);
+  // ⚠️ 02a v1.1.14 DN-G3: late from the hub's `late_min` for every reader (Q-17's slip rows replaced)
+  const lateOf = (tiles: readonly MapTile[]): ReadonlyMap<string, number | null> => lateOfTiles(tiles, nowMs); // ⚠️ 02a v1.1.17 DN-35: live
+  const needsOf = (tiles: readonly MapTile[]) =>
+    needsYou({ tiles, staffId, role, nowMs, late: lateOf(tiles), calls: callsOf(alertRows, tiles), approvals: role === 'manager' ? approvalsOf(alertRows, tiles) : [] });
   const items = needsOf(scope);
   const sections = floorSections(map, { floor_id: selected, filter, staffId, state });
-  const mine = scope.filter((x) => isMine(x, staffId)).length;
+  // ⚠️ 02a v1.1.17 DN-41 (QA2 D2-31): the header counts the tables I hold (not the ones only assigned to me)
+  const mine = staffId === null ? 0 : scope.filter((x) => x.holder?.staff_id === staffId).length;
   const seated = scope.filter((x) => x.state !== 'FREE').length;
   const selectedName = selected === null ? t('dn.f.all') : (floors.find((f) => f.floor_id === selected)?.name ?? t('dn.f.all'));
 
@@ -225,8 +231,9 @@ export function DineFloor({ alertRows, onNewOrder, map, selected }: DineFloorPro
                   tile={tile}
                   staffId={staffId}
                   nowMs={nowMs}
-                  late={late.get(tile.table_id)}
+                  utcOffsetMs={shell.clock.utcOffsetMs}
                   waiting={shell.enqueue.pendingFor(tile.table_id) > 0}
+                  notSent={shell.enqueue.notSentFor?.(tile.table_id) ?? 0}
                   callSentAt={shell.localFlags.callSentAt(tile.table_id)}
                   zoneAssignee={section.kind === 'floor' ? assignee : undefined}
                   onTap={openTile}
@@ -251,23 +258,25 @@ export function DineFloor({ alertRows, onNewOrder, map, selected }: DineFloorPro
       {pending > 0 && <span className="tk-chip tk-chip--warn num">{pending}</span>}
     </button>
   );
+  // ⚠️ 02a v1.1.17 DN-43 (QA2 D2-27): the button's own class (dn-seatbtn); .dn-seat is the Seat sheet's
   const primary = oneScreen ? (
-    <button type="button" className="tk-btn tk-btn--primary tk-btn--xl dn-seat" onClick={() => setSeating(true)}>
+    <button type="button" className="tk-btn tk-btn--primary tk-btn--xl dn-seatbtn" onClick={() => setSeating(true)}>
       <DnIco name="free" />
       {t('dn.f.seat')}
     </button>
   ) : onNewOrder !== undefined ? (
-    <button type="button" className="tk-btn tk-btn--primary tk-btn--xl dn-seat" onClick={onNewOrder}>
+    <button type="button" className="tk-btn tk-btn--primary tk-btn--xl dn-seatbtn" onClick={onNewOrder}>
       <DnIco name="free" />
       {t('order.new')}
     </button>
   ) : null;
   const openOrders = oneScreen ? null : (
-    <button type="button" className="tk-btn tk-btn--lg" onClick={() => navigate('/orders')}>
+    // ⚠️ 02b v1.0.45 DN-B46 (QA2 D2-19): the dine-in open orders, the Dine in tab kept (never a jump to Parking)
+    <button type="button" className="tk-btn tk-btn--lg" onClick={() => navigate('/orders?type=dine_in')}>
       {t('orders.open')}
     </button>
   );
-  const needsProps = { items, floorNow: kiosk, asOf, onOpen: openItem };
+  const needsProps = { items, floorNow: kiosk || floorNow, asOf, utcOffsetMs: shell.clock.utcOffsetMs, onOpen: openItem };
   const legend = <FloorLegend counts={stateCounts(scope)} state={state} onState={setState} />;
 
   return (
@@ -316,6 +325,7 @@ export function DineFloor({ alertRows, onNewOrder, map, selected }: DineFloorPro
       {seating && (
         <SeatPicker
           map={map}
+          floors={myFloors(map, staffId)}
           sheet={portrait}
           onClose={() => setSeating(false)}
           onPick={(tile) => {

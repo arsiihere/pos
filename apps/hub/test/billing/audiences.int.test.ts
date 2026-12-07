@@ -1,3 +1,4 @@
+import { ackCheckPrint } from '../helpers/check-ack';
 import { readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { auditEventTypes } from '@pos/domain';
@@ -149,6 +150,7 @@ describe('[05 §6.30, #91b] startup wiring check', () => {
     append(builders.aBillOpened(), { bill_id: 'B-T', seating_id: 'SEAT-T' }, 'B-T');
     expect(billTileMarks(hub.deps.db, ['SEAT-T']).size).toBe(0);
     append(builders.aCheckBillPrinted(), { bill_id: 'B-T' }, 'B-T');
+    ackCheckPrint(hub.deps.db, 'B-T', hub.clock.branchNow()); // ⚠️ 05 v1.0.65 QA10-1: printed = the printer's ack
     expect(tileMarksOf(hub.deps.db, ['SEAT-T']).get('SEAT-T')!.check_printed_at).not.toBeNull();
   });
 });

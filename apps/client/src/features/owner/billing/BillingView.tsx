@@ -9,6 +9,7 @@ import { StaleBanner } from '../../../components/StaleBanner';
 import { Switch } from '../../../components/Switch';
 import { t, type MessageKey } from '../../../i18n';
 import { fill } from '../../../i18n/en';
+import { saleInvoiceRef } from '@pos/domain';
 import { useCloudDown } from '../cloud';
 import { errorText, useReveal } from '../form';
 import { useDirtyForm } from '../guard';
@@ -286,6 +287,17 @@ function BillingForm({
             <Switch checked={draft.service_on} name="service_charge_on" label={t('billing.s7.service_on')} onChange={(on) => set({ service_on: on })} />
           </div>
           {text('service_charge_bp', t('billing.s7.service_rate'), draft.service_rate, (v) => set({ service_rate: v }), undefined, true)}
+          {/* ⚠️ 05 v1.0.67 SM-1 (owner 2026-12-06): Every bill | Dine-in only, with one line of help */}
+          {field(
+            'service_charge_scope',
+            t('billing.sm1.scope'),
+            <select className="pos-select" name="service_charge_scope" value={draft.service_scope} onChange={(e) => set({ service_scope: e.target.value === 'every_bill' ? 'every_bill' : 'dine_in' })}>
+              <option value="every_bill">{t('billing.sm1.scope_every')}</option>
+              <option value="dine_in">{t('billing.sm1.scope_dine_in')}</option>
+            </select>,
+            // ⚠️ 05 v1.0.70 QA12-13: the help of the option picked, never the Dine-in text under "Every bill"
+            t(draft.service_scope === 'every_bill' ? 'billing.sm1.scope_help_every' : 'billing.sm1.scope_help'),
+          )}
         </section>
 
         <section className="pos-section pos-settings">
@@ -309,7 +321,8 @@ function BillingForm({
           {field('receipt.footer_lines', t('billing.footer'), <textarea className="pos-input" name="receipt.footer_lines" rows={3} value={draft.footer} onChange={(e) => set({ footer: e.target.value })} />, t('billing.lines_help'))}
           {text('receipt.address', t('billing.address'), draft.address, (v) => set({ address: v }))}
           {text('receipt.phone', t('billing.phone'), draft.phone, (v) => set({ phone: v }), undefined, true)}
-          {text('receipt.invoice_prefix', t('billing.prefix'), draft.invoice_prefix, (v) => set({ invoice_prefix: v }), t('billing.prefix_help'), true)}
+          {/* ⚠️ 05 v1.0.67 SM-9 (system map B10.4): the help shows the first bill's real number ('QB' → QBS000001) */}
+          {text('receipt.invoice_prefix', t('billing.prefix'), draft.invoice_prefix, (v) => set({ invoice_prefix: v }), `${t('billing.prefix_help')} ${fill(t('billing.sm9.prefix_first'), { ref: saleInvoiceRef(draft.invoice_prefix.slice(0, 6), 1) })}`, true)}
           {taxRegCodes.map((l) =>
             text(`${'receipt.tax_registrations.'}${l.code}`, l.label, draft.registrations[l.code] ?? '', (v) => set({ registrations: { ...draft.registrations, [l.code]: v } }), undefined, true),
           )}

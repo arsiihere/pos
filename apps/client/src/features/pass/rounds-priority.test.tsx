@@ -67,8 +67,8 @@ describe('[03b v1.0.14 §3.4, #96] Pass rows per round and the priority chip (ST
     m = mount();
     m.render(<PassCard order={o} stations={STATIONS} pointId={PT} utcOffsetMs={0} up rounds={passRounds([o])} />);
     expect(rows().map((r) => [itemText(r), roundOf(r)])).toEqual([
-      ['3 xNaan', t('kds.round.this')],
-      ['7 xNaan', t('kds.round.next')],
+      ['3\u00a0×Naan', t('kds.round.this')],
+      ['7\u00a0×Naan', t('kds.round.next')],
     ]);
   });
 

@@ -38,7 +38,7 @@ export async function signIn(page: Page, name: string, pin: string, phone = fals
   return token;
 }
 
-const sheet = (page: Page) => page.locator('section.tv[role="dialog"]');
+export const sheet = (page: Page) => page.locator('section.tv[role="dialog"]');
 const dlg = (page: Page) => page.locator('.dlg[role="dialog"]');
 
 /** the floor map, the table's tile, its sheet */
@@ -58,14 +58,14 @@ export async function openTable(page: Page, table: string, floor_id: string): Pr
 
 /**
  * the table's sheet: a free table's seat sheet (⚠️ 02a v1.1.14 DN-6: the guests, "Start order · n guests" — nothing is
- * booked until the first Send, which opens the table), else Take order (a seated table) or Add items (round n)
+ * booked until the first Send, which opens the table), else the Add slot (⚠️ 02a v1.1.15 DN-22: the order screen)
  */
 export async function startRound(page: Page, guests = 2): Promise<void> {
   const seat = sheet(page).locator('[data-seat-sheet]');
   if ((await seat.count()) > 0) {
     await seat.locator('.dn-guests').getByRole('button', { name: String(guests), exact: true }).click();
     await seat.getByRole('button', { name: `Start order · ${guests} guests` }).click();
-  } else await sheet(page).getByRole('button', { name: /^(Take order|Add items)/ }).first().click();
+  } else await sheet(page).locator('[data-slot="add"] .dn-slot__main, button[data-slot="add"]').first().click(); // ⚠️ 02a v1.1.15 DN-22 (#113): the Add slot
   await expect(page).toHaveURL(/#\/order\/dine_in\//);
 }
 
@@ -128,20 +128,49 @@ export async function sheetAct(page: Page, label: string | RegExp): Promise<void
   const s = sheet(page);
   const name = typeof label === 'string' ? new RegExp(`^${label}`) : label;
   const b = s.getByRole('button', { name }).first();
-  if (!(await b.isVisible())) await s.getByRole('button', { name: /^More/ }).first().click();
+  if (!(await b.isVisible())) await s.locator('button[data-slot="more"]').click(); // ⚠️ 02a v1.1.15 DN-22: the More slot
   await b.click();
 }
-/** Join: `other` (a free table or another party) joins the open table */
-export async function joinTable(page: Page, other: string): Promise<void> {
-  await sheetAct(page, 'Join a table');
-  const d = dlg(page);
-  await d.locator('button.mt', { has: page.locator('b', { hasText: new RegExp(`^${other}$`) }) }).first().click();
-  await d.getByRole('button', { name: /^Join$/ }).click();
-  await expect(d).toHaveCount(0);
+
+/** ⚠️ 02a v1.1.16 DN-23 (frame SheetMore): a sheet frame drawn in place of the table sheet (More, MovePick, JoinPick, …) */
+export const frame = (page: Page, name: 'SheetMore' | 'MovePick' | 'JoinPick' | 'GiveTable' | 'CleanWarn') => page.locator(`section[role="dialog"][data-frame="${name}"]`);
+
+/** ⚠️ 02a v1.1.16 DN-23: the More slot opens More's own sheet; returns the row (`data-more`) without tapping it */
+export async function moreRow(page: Page, id: 'move' | 'join' | 'split' | 'give' | 'call' | 'guests_left' | 'cancel' | 'release_mine' | 'release_other') {
+  const more = frame(page, 'SheetMore');
+  if (!(await more.isVisible())) {
+    await sheet(page).locator('button[data-slot="more"]').click();
+    await expect(more).toBeVisible();
+  }
+  return more.locator(`.tk-mi[data-more="${id}"]`);
 }
-/** Split the party: tick the rounds (1-based) that go back to `to`; returns any refusal text left on screen */
+
+/** ⚠️ 02a v1.1.16 DN-23: a More row, tapped (live: More closes and the row's sheet / dialog opens) */
+export async function more(page: Page, id: Parameters<typeof moreRow>[1]): Promise<void> {
+  const row = await moreRow(page, id);
+  await expect(row).not.toHaveAttribute('aria-disabled', 'true');
+  await row.click();
+  await expect(frame(page, 'SheetMore')).toHaveCount(0);
+}
+
+/** a picker's (MovePick / JoinPick) table by its code */
+const pickT = (f: ReturnType<typeof frame>, code: string) => f.locator('.dn-pickt button', { has: f.page().locator('b', { hasText: new RegExp(`^${code.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`) }) });
+
+/** Join: `other` (a free table or another party) joins the open table — ⚠️ 02a v1.1.16 DN-25: More → JoinPick */
+export async function joinTable(page: Page, other: string): Promise<void> {
+  await more(page, 'join');
+  const f = frame(page, 'JoinPick');
+  await expect(f).toBeVisible();
+  await pickT(f, other).click();
+  await expect(pickT(f, other)).toHaveAttribute('aria-pressed', 'true');
+  const go = f.locator('.dn-sh__f button');
+  await expect(go).toHaveText(new RegExp(` \\+ ${other} · \\d+ seats$`));
+  await go.click();
+  await expect(f).toHaveCount(0);
+}
+/** Split the party: tick the rounds (1-based) that go back to `to`; returns any refusal text left on screen (⚠️ 02a v1.1.16 DN-23: More → Split) */
 export async function splitTo(page: Page, to: string, rounds: number[]): Promise<string> {
-  await sheetAct(page, 'Split the party');
+  await more(page, 'split');
   const d = dlg(page);
   await d.locator('button.mt', { has: page.locator('b', { hasText: new RegExp(`^${to}$`) }) }).first().click();
   for (const n of rounds) await d.getByRole('checkbox', { name: new RegExp(`^Round ${n}\\b`) }).click();
@@ -151,7 +180,7 @@ export async function splitTo(page: Page, to: string, rounds: number[]): Promise
 }
 /** Call waiter (02a §3.13): one tap on a chip sends it; returns the toast */
 export async function callWaiter(page: Page, chip = 'Come to the table'): Promise<string> {
-  await sheetAct(page, 'Call waiter');
+  await more(page, 'call'); // ⚠️ 02a v1.1.16 DN-23: More → Call a helper
   await dlg(page).getByRole('button', { name: chip }).click();
   await page.waitForTimeout(600);
   return (await page.locator('.toast, [role="status"]').allInnerTexts()).join(' ').replace(/\s+/g, ' ');
@@ -223,17 +252,46 @@ export async function passReady(page: Page, table: string): Promise<void> {
 
 // ------------------------------------------------------------------------------------------- the bill and the table
 
-/** the table's sheet: Ask for bill, then its confirm */
+/**
+ * the table's sheet: the Bill slot → "Ask for bill" (⚠️ 02a v1.1.15 §3.13 DN-19c: one tap, no confirm, the toast "Bill
+ * asked for <table> · Undo"); RequestBill goes when the 5 s end — resolves once the hub took it
+ */
 export async function askForBill(page: Page): Promise<void> {
-  await sheet(page).getByRole('button', { name: 'Ask for bill' }).click();
-  const d = dlg(page);
-  if (await d.waitFor({ state: 'visible', timeout: 1_500 }).then(() => true, () => false)) await d.getByRole('button', { name: /^Ask/ }).last().click();
+  const s = sheet(page);
+  const sent = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/commands/request-bill'), { timeout: 20_000 });
+  const slot = s.locator('button[data-slot="bill"]');
+  if ((await slot.getAttribute('aria-expanded')) !== 'true') await slot.click();
+  await s.locator('[data-ask-bill]').click();
+  await expect(page.getByText(/^Bill asked for /).first()).toBeVisible();
+  expect((await sent).status()).toBe(200);
   await expect(dlg(page)).toHaveCount(0);
 }
 
 /** the table's sheet: Mark clean, then its confirm; resolves with the text the screen answered (a refusal's message) */
 export async function markClean(page: Page): Promise<string> {
-  await sheet(page).getByRole('button', { name: /^Mark clean/ }).click();
+  // ⚠️ 02a v1.1.15 DN-22: a seated (U3) seating's Clean is under the More slot ("Guests left — free the table").
+  // ⚠️ 02a v1.1.18 DN-48: a paid seating keeps the U3 sheet: its fourth slot is Clean (no More); "Paid" also has Mark
+  // clean on top, "Paid · N coming" only the slot. A sheet opened before the payment swaps More for Clean at the frame.
+  await sheet(page).locator('.tv__hd').first().waitFor({ state: 'visible' }); // the loaded sheet, not its loading frame
+  const markBtn = sheet(page).getByRole('button', { name: /^Mark clean/ });
+  const cleanSlot = sheet(page).locator('button[data-slot="clean"]');
+  const moreSlot = sheet(page).locator('button[data-slot="more"]');
+  await expect(markBtn.or(cleanSlot).or(moreSlot).first()).toBeVisible({ timeout: 20_000 });
+  if ((await cleanSlot.count()) > 0) {
+    if (await markBtn.isVisible()) await markBtn.click();
+    else await cleanSlot.click();
+  } else if ((await moreSlot.count()) > 0) {
+    const row = await moreRow(page, 'guests_left');
+    if ((await row.getAttribute('aria-disabled')) === 'true') {
+      // a table with orders cleans only once paid: the sheet was opened before the map read the payment (CI race).
+      // Wait, without touching More, until More's Guests left turns enabled or the paid sheet (Clean slot) shows.
+      const enabledRow = frame(page, 'SheetMore').locator('.tk-mi[data-more="guests_left"]:not([aria-disabled="true"])');
+      await expect(markBtn.or(cleanSlot).or(enabledRow).first()).toBeVisible({ timeout: 20_000 });
+      if (await enabledRow.isVisible()) await more(page, 'guests_left');
+      else if (await markBtn.isVisible()) await markBtn.click();
+      else await cleanSlot.click();
+    } else await more(page, 'guests_left');
+  } else await markBtn.click();
   const d = dlg(page);
   await d.waitFor({ state: 'visible' });
   const text = (await d.innerText()).replace(/\s+/g, ' ');
@@ -259,11 +317,12 @@ export async function payAtCounter(page: Page, table: string): Promise<void> {
   await expect(page.locator('.dk-done__hero')).toBeVisible({ timeout: 15_000 });
   await page.keyboard.press('Escape');
 }
-/** Move party (02a §3.11): the open table's party moves to `to` */
+/** Move party (02a §3.11): the open table's party moves to `to` — ⚠️ 02a v1.1.16 DN-24: More → MovePick, "Move to T5" */
 export async function moveParty(page: Page, to: string): Promise<void> {
-  await sheetAct(page, 'Move party');
-  const d = dlg(page);
-  await d.locator('button.mt', { has: page.locator('b', { hasText: new RegExp(`^${to}$`) }) }).first().click();
-  await d.getByRole('button', { name: `Move to ${to}` }).click();
-  await expect(d).toHaveCount(0);
+  await more(page, 'move');
+  const f = frame(page, 'MovePick');
+  await expect(f).toBeVisible();
+  await pickT(f, to).click();
+  await f.locator('.dn-sh__f button').filter({ hasText: `Move to ${to}` }).click();
+  await expect(f).toHaveCount(0);
 }

@@ -19,7 +19,7 @@ import { useDirtyForm, useLeave } from '../guard';
 import { formatMinutes, parseMinutes } from '../minutes';
 import { BranchSelect, Page } from '../Shell';
 import { TimingFields, alternatesEdited, emptyAlternateIssues, resolveRowIssues, timingFieldLabel, timingPatch, timingState, type OfferedStation } from './Timing';
-import { AddStationDialog, COMPLETION_MODES, parseWhole, RecipeDialog, typeOptions } from './StationDialogs';
+import { AddStationDialog, COMPLETION_MODES, CounterSwitch, parseWhole, RecipeDialog, typeOptions } from './StationDialogs';
 
 // §8.1 #/stations (01a-S04): one row per station with a summary; Edit opens it in place with its batch
 // recipes; Save station sends one PATCH of the changed fields. A type change or an archive that items
@@ -40,7 +40,8 @@ function summary(station: Station): string {
     station.location_label,
     t(station.station_type === 'batch' ? 'owner.stations.cooks_batches' : 'owner.stations.cooks_each'),
     fill(t('owner.stations.at_a_time'), { n: String(station.capacity) }),
-    t(MODE_SHORT[station.completion_mode]),
+    // ⚠️ QA12-15 (text only, no 01a bump): a Ready-at-once station has no Start / Done — never "cook taps Start and Done"
+    station.is_counter ? t('owner.stations.counter_short') : t(MODE_SHORT[station.completion_mode]),
   ]
     .filter((part) => part !== null && part !== '')
     .join(' · ');
@@ -154,6 +155,7 @@ function StationEditor({
   const [capacity, setCapacity] = useState(String(station.capacity));
   const [freshness, setFreshness] = useState(formatMinutes(station.freshness_window_ms ?? 0));
   const [mode, setMode] = useState<CompletionMode>(station.completion_mode);
+  const [counter, setCounter] = useState(station.is_counter);
   const offeredIds = new Set(offered.map((s) => s.station_id));
   const [timing, setTiming] = useState(() => timingState(station, offeredIds));
   const [issues, setIssues] = useState<Record<string, string>>({});
@@ -175,6 +177,9 @@ function StationEditor({
     if (ms !== null) patch.freshness_window_ms = ms;
   }
   if (mode !== station.completion_mode) patch.completion_mode = mode;
+  // only a slot station can be a counter (01a v2.15 CS-2): a change to batch turns it off
+  const counterValue = type === 'slot' && counter;
+  if (counterValue !== station.is_counter) patch.is_counter = counterValue;
   const timingChanges = timingPatch(timing, station, type, offeredIds);
   if (timingChanges !== null) Object.assign(patch, timingChanges);
   // A saved alternate that is archived now is dropped from the form (CL-10); that alone is not an edit, but it
@@ -302,6 +307,7 @@ function StationEditor({
           </select>
         </label>
       </div>
+      {type === 'slot' && <CounterSwitch checked={counter} onChange={setCounter} />}
       <TimingFields
         state={timing}
         onChange={setTiming}

@@ -1,6 +1,6 @@
 import { defaultBillingSettings, type BillingSettingsWire, type JurisdictionWire } from '@pos/events';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { t } from '../../../i18n';
+import { setLanguage, t } from '../../../i18n';
 import { GuardProvider } from '../guard';
 import { act } from 'react';
 import { button, click, fail, fakeApi, flush, mount, ok, setValue as setInputValue, type Call, type Mounted } from '../test-api';
@@ -221,6 +221,24 @@ describe('[01a v2.7.1 §8.1 A-1 (6)] billing settings form', () => {
   });
 });
 
+describe('[05 v1.0.70 QA12-13] Service charge on: each option shows its own help', () => {
+  afterEach(() => setLanguage('en'));
+  for (const lang of ['en', 'ur'] as const) {
+    it(`"Every bill" shows its own help, "Dine-in only" its own (${lang})`, async () => {
+      setLanguage(lang);
+      await render();
+      const help = () => fieldOf('service_charge_scope')?.querySelector('.pos-field__help')?.textContent;
+      setValue(input('service_charge_scope') as HTMLSelectElement, 'every_bill');
+      await flush();
+      expect(help()).toBe(t('billing.sm1.scope_help_every'));
+      setValue(input('service_charge_scope') as HTMLSelectElement, 'dine_in');
+      await flush();
+      expect(help()).toBe(t('billing.sm1.scope_help'));
+      expect(t('billing.sm1.scope_help_every')).not.toBe(t('billing.sm1.scope_help'));
+    });
+  }
+});
+
 describe('[01a v2.7.1 §8.1] receipt preview (renderText)', () => {
   it('[A-1 (6)] shows header lines, shown parts and footer; hiding a part removes it; width switches 48 / 32', async () => {
     await render();
@@ -232,7 +250,9 @@ describe('[01a v2.7.1 §8.1] receipt preview (renderText)', () => {
     expect(lines.every((l) => l.length <= 48)).toBe(true);
     expect(lines.find((l) => l.includes('Arif Chatkhara'))?.startsWith(' ')).toBe(true); // centered
     expect(preview()).toContain('12 Mall Road');
-    expect(preview()).toContain('AC-0001');
+    expect(preview()).toContain('AC-S000001'); // ⚠️ 05 v1.0.67 SM-9: the hub's real number
+    // ⚠️ 05 v1.0.67 SM-9 (system map B10.4): the prefix field shows the first bill's real number
+    expect(m.container.textContent).toContain('The first bill prints as AC-S000001');
     expect(preview()).toContain('Thank you');
     await click(m.container.querySelector<HTMLButtonElement>('button[aria-label="' + t('billing.show.address') + '"]')!);
     expect(preview()).not.toContain('12 Mall Road');

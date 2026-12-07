@@ -177,11 +177,13 @@ interface Closed {
 }
 
 let seatNo = 0;
+/** ⚠️ 05 v1.0.69 DQ2-1: a free plain option (no amount moves: the money of these bills stays as written) */
+const FREE = (name: string, quantity = 1) => ({ option_id: `O_${name}`, modifier_group_id: 'G_X', name, price_minor: 0, quantity, charge_minor: 0 });
 /**
  * A dine-in seating (T4 unless given, held by `holder`, default the order taker) with a karahi and two naans
  * (1,260.00 net), paid by card (5 % → 1,323.00) in `parts`, closed by the cashier, with an optional buyer.
  */
-async function closedBill(o: { buyer?: { name: string; tax_id: { type: string; value: string } }; parts?: number[]; table_id?: string; holder?: string } = {}): Promise<Closed> {
+async function closedBill(o: { buyer?: { name: string; tax_id: { type: string; value: string } }; parts?: number[]; table_id?: string; holder?: string; options?: boolean } = {}): Promise<Closed> {
   seatNo += 1;
   const seating_id = `SEAT_R${seatNo}`;
   openSeating(hub, { table_id: o.table_id ?? VX.tables.T4, seating_id, ...(o.holder === undefined ? {} : { holder_staff_id: o.holder }) });
@@ -190,8 +192,8 @@ async function closedBill(o: { buyer?: { name: string; tax_id: { type: string; v
     seating_id,
     placed_by: STAFF.orderTaker,
     lines: [
-      { order_item_id: `R${seatNo}_K`, item_id: FX.piece },
-      { order_item_id: `R${seatNo}_N`, item_id: FX.naan, quantity: 2 },
+      { order_item_id: `R${seatNo}_K`, item_id: FX.piece, ...(o.options === true ? { item: { options: [FREE('Hot')] } } : {}) },
+      { order_item_id: `R${seatNo}_N`, item_id: FX.naan, quantity: 2, ...(o.options === true ? { item: { options: [FREE('Well done', 2)] } } : {}) },
     ],
   });
   const ref = { seating_id };
@@ -206,7 +208,7 @@ async function closedBill(o: { buyer?: { name: string; tax_id: { type: string; v
 }
 
 /** The credit invoice of `c` as task 19 will append it (§6.13, §6.29: the sale's fields − discount_line_ids). */
-function credit(c: Closed, n = 1): string {
+function credit(c: Closed, n = 1, extra: Record<string, unknown> = {}): string {
   const sale: Record<string, unknown> = { ...c.invoice };
   delete sale['discount_line_ids'];
   const invoice_id = `CR_${c.invoice_id}`;
@@ -215,7 +217,7 @@ function credit(c: Closed, n = 1): string {
       stream_type: 'bill',
       stream_id: c.bill_id,
       event_type: 'InvoiceCredited',
-      payload: { ...sale, invoice_id, series: 'credit', number: n, invoice_ref: `C${String(n).padStart(6, '0')}`, issued_at: hub.clock.branchNow() + 1_000, ref_invoice_id: c.invoice_id, ref_invoice_ref: c.invoice.invoice_ref, alert_id: null },
+      payload: { ...sale, invoice_id, series: 'credit', number: n, invoice_ref: `C${String(n).padStart(6, '0')}`, issued_at: hub.clock.branchNow() + 1_000, ref_invoice_id: c.invoice_id, ref_invoice_ref: c.invoice.invoice_ref, alert_id: null, ...extra },
     },
   ]);
   return invoice_id;
@@ -441,6 +443,22 @@ describe('[05 §6.22, #61] PrintBillDocument — the receipt reprint, its fiscal
     expect(hub.logs()).toContain('reprint skipped');
   });
 
+  it('[05 v1.0.71 QA13-20] a credit note reprinted after its give-back names both: "Return by Order taker, paid out by Manager"; not paid out yet: "Given back in cash"', async () => {
+    await start('none');
+    const c = await closedBill();
+    const cr = credit(c, 1, { return_id: 'RET_Q20' }); // a return's credit (QA13-20), not a reopen's
+    db().prepare(`INSERT INTO bill_returns (return_id, bill_id, invoice_id, credit_invoice_id, credit_minor, refunds_json, reason_code, requester_staff_id, approver_staff_id, alert_id, returned_at)
+      VALUES ('RET_Q20', ?, ?, ?, 1000, '[]', 'other', 'S_WAIT', 'S_MGR', 'AL_Q20', ?)`).run(c.bill_id, c.invoice_id, cr, hub.clock.branchNow());
+    const waiting = await reprint({ doc: 'credit_note', ref_id: cr });
+    expect(jobText(waiting.result!['job_id'] as string)).toContain('Given back in cash');
+    db().prepare(`INSERT INTO bill_payments (payment_id, bill_id, split_no, mode_id, payment_class, direction, amount_minor, taken_by_staff_id, shift_id, added_at, return_id)
+      VALUES ('PAY_Q20', ?, 1, 'cash', 'cash', 'out', 1000, 'S_MGR', 'SH_Q20', ?, 'RET_Q20')`).run(c.bill_id, hub.clock.branchNow());
+    const paid = await reprint({ doc: 'credit_note', ref_id: cr });
+    const text = jobText(paid.result!['job_id'] as string);
+    expect(text).toContain('Return by Order taker, paid out by Manager');
+    expect(text).not.toContain('Given back in cash');
+  });
+
   it('[05 §6.22, §9] errors: unknown invoice → 404 INVOICE_NOT_FOUND; a receipt asked for a credit (and back) → 404; unknown / archived printer → 404 PRINTER_NOT_FOUND; nothing written', async () => {
     await start('none');
     const c = await closedBill();
@@ -581,6 +599,46 @@ describe('[05 §6.22] PrintBillDocument — the credit note reprint', () => {
     const text = jobText(again.result!['job_id'] as string);
     expect(text).toContain('FN-C-7');
     expect(text).toContain('Against invoice');
+  });
+});
+
+// ⚠️ 05 v1.0.69 DQ2-1 (lead 2026-12-06, dine-in QA2 D2-18 / D1-7): the options of each invoice line, under it by name,
+// read from the order lines (the invoice event carries none) — at the close, on the DUPLICATE reprint (the same as the
+// original) and on the credit note reprint (at issue: reopen-bill.int.test.ts); the statements as before
+describe('[05 v1.0.69 DQ2-1] receipt, reprint and credit note print each line\'s options under it, name only', () => {
+  const optionRows = (text: string) => text.split('\n').filter((x) => x.trim().startsWith('+ '));
+  const under = (text: string, needle: string) => {
+    const rows = text.split('\n');
+    return rows[rows.findIndex((x) => x.includes(needle)) + 1];
+  };
+  it('[DQ2-1] close → receipt; reprint → DUPLICATE #1 with the same options; the credit note reprinted; statements 9 / 8', async () => {
+    await start('none');
+    countHandle('print-bill-document');
+    const c = await closedBill({ options: true });
+    const names = (c.invoice['lines'] as Array<{ order_item_id: string; name: string }>).map((l) => l.name);
+    const receipt = jobText(c.receipt_job!);
+    expect(optionRows(receipt)).toEqual(['   + Hot', '   + 2 x Well done']);
+    expect(under(receipt, names[0]!)).toBe('   + Hot');
+    expect(under(receipt, names[1]!)).toBe('   + 2 x Well done');
+    expect(receipt).toContain('1,323'); // the money as before
+    hub.clock.advance(60_000);
+    const again = await reprint({ doc: 'receipt', ref_id: c.invoice_id });
+    expect(again.status, JSON.stringify(again.error)).toBe(200);
+    const dup = jobText(again.result!['job_id'] as string);
+    expect(dup).toContain('DUPLICATE #1');
+    expect(optionRows(dup)).toEqual(optionRows(receipt));
+    expect(handled.count, 'the options ride in the invoice statement (+0)').toBe(9);
+    // the credit note at issue is reopen-bill.int.test.ts's (the fold, with a route); its reprint here
+    const cr = credit(c);
+    const r = await reprint({ doc: 'credit_note', ref_id: cr });
+    expect(r.status, JSON.stringify(r.error)).toBe(200);
+    expect(optionRows(jobText(r.result!['job_id'] as string))).toEqual(['   + Hot', '   + 2 x Well done']);
+    expect(handled.count, 'the credit note reprint: statements as before').toBe(8);
+  });
+  it('[DQ2-1] a bill with no options prints no option rows', async () => {
+    await start('none');
+    const c = await closedBill();
+    expect(optionRows(jobText(c.receipt_job!))).toEqual([]);
   });
 });
 

@@ -1,4 +1,5 @@
 import { DomainError } from '@pos/domain';
+import { sentHeldReady } from './seating-orders.js';
 import { isOrderInEngine, type EngineState } from '@pos/engine';
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
@@ -107,6 +108,8 @@ export function openOrderView(r: OpenOrderRow, lines: LineView[]): OrderView {
     billed: r.billed_at !== null,
     billed_at: r.billed_at,
     held: (r as { held?: number }).held === 1 && r.billed_at === null, // ⚠️ 02b v1.0.38 S6b (o.held in COLS)
+    held_after: null, // ⚠️ 02b v1.0.45 DN-B38: open-orders does not label held rounds (the table sheet does)
+    held_paid: null, // ⚠️ 02b v1.0.46 DN-B49: likewise (the table sheet's seating-orders does)
     day_closed_at: null,
     sent_after_reconnect: r.sent_after_reconnect === 1,
     has_phone: r.has_phone === 1,
@@ -266,7 +269,8 @@ export function openOrdersBody(
       ready: { n: ready, m: live.length },
       // ⚠️ 05 v1.0.56 L1 (R5-54): the time stored at accept (the token slip's, receipt's and ticket's), never rewritten
       // by a kitchen delay; null once out of the engine (as before)
-      promise_ms: inEngine ? (r.ready_at_ms ?? state.orders[r.order_id]!.promise_ms) : null,
+      // ⚠️ 02b v1.0.44 DN-B33: a parking round that was held has no stored time; once sent, the plan made at the send
+      promise_ms: inEngine ? (r.ready_at_ms ?? sentHeldReady(state, r.order_id) ?? state.orders[r.order_id]!.promise_ms) : null,
       abandoned,
       bill: null,
       unpaid_handover_approved: false,

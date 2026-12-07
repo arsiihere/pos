@@ -10,6 +10,7 @@ import type {
   BillViewPayment,
   BillViewReturn,
   BillViewSplit,
+  GiveBackView,
   CardSettlementRow,
   CloseSplitResult,
   FiscalStatusView,
@@ -58,6 +59,8 @@ export interface OpenBillsDesk {
   as_of_seq: number;
   /** page time of this read (the "as of" line when the hub goes away) */
   read_at: number;
+  /** ⚠️ 05 v1.0.70 QA12-3: approved returns still to give back (To pay's "Give back" rows) */
+  give_backs?: GiveBackView[];
 }
 
 /** §6.1 payment; `reference` = the code / reference text when the hub gives it (U-8: it gives `has_reference` only),
@@ -112,7 +115,8 @@ export interface DeskData {
   bill(ref: BillRef): Promise<HubResult<DeskBill>>;
   paymentModes(): Promise<HubResult<PaymentModeRow[]>>;
   /** 404 SHIFT_NOT_FOUND = no own open shift */
-  shift(): Promise<HubResult<DeskShift>>;
+  /** ⚠️ 05 v1.0.71 QA13-11: `shift_id` = that shift (a closed one too); absent = my open shift */
+  shift(shift_id?: string): Promise<HubResult<DeskShift>>;
   /** ⚠️ 05 v1.0.48 QB-11 (R2-19): `shift: 'mine'` = only the caller's open shift's bills ("Paid · my shift") */
   billsToday(o: { q?: string; state?: 'all' | 'paid' | 'open'; cursor?: string | null; shift?: 'mine' }): Promise<HubResult<{ data: DeskTodayRow[]; next_cursor: string | null }>>;
   billByCode(code: string): Promise<HubResult<BillByCode>>;
@@ -128,7 +132,7 @@ export interface DeskData {
   removePayment(p: { payment_id: string; reason_code?: 'wrong_mode' | 'wrong_amount' | 'customer_changed' | 'other'; note?: string }): Promise<HubResult<{ payment_id: string; pending?: { alert_id: string } }>>;
   /** ⚠️ 05 v1.0.50 S7: removing the service charge from this bill — a manager request (reason + note), as a discount */
   removeServiceCharge(p: { bill_ref: BillRef; reason_code: string; note?: string }): Promise<HubResult<{ bill_id: string; changed?: boolean; pending?: { alert_id: string } }>>;
-  applyDiscount(p: { bill_ref: BillRef; kind: 'amount' | 'percent'; value: number; reason_code: string; note?: string }): Promise<HubResult<SheetResult>>;
+  applyDiscount(p: { bill_ref: BillRef; kind: 'amount' | 'percent'; value: number; reason_code: string; note?: string; pin?: string }): Promise<HubResult<SheetResult>>;
   printCheckBill(p: { bill_ref: BillRef }): Promise<HubResult<{ printed: boolean; job_id: string | null; printer_name: string | null }>>;
   printBillDocument(p: { doc: 'receipt' | 'credit_note'; ref_id: string; once?: true }): Promise<HubResult<{ printed: boolean; job_id: string | null; printer_name: string | null }>>;
   openShift(p: { float_minor: number; as_drawer: boolean }): Promise<HubResult<OpenShiftResult>>;

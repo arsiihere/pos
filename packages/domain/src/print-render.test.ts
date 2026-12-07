@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { mapText, renderText, toPc437, wrapText, type Doc } from './index';
+import { mapText, printablePart, renderText, toPc437, wrapText, type Doc } from './index';
 
 // 03c v1.0.11 §3.6, §4.2 (⚠️ 05 row P-4; 05 §10 #86 P-4 half): renderText lives in @pos/domain/src/print-render.ts,
 // browser-safe (no node:*), the same text as before the move (the hub's render tests run against this import too).
@@ -45,5 +45,22 @@ describe('[03c §3.6, 05 row P-4] renderText from @pos/domain', () => {
     expect(src).not.toMatch(/from\s+['"]node:/);
     expect(src).not.toMatch(/\bBuffer\b/);
     expect(readFileSync(new URL('./index.ts', import.meta.url), 'utf8')).toContain("export * from './print-render.js';");
+  });
+});
+
+// ⚠️ 03c v1.0.24 PQ2-1 (QA2 D2-39): a text the printer's code page cannot print keeps its printable part, never "?".
+describe('[03c v1.0.24 PQ2-1] printablePart', () => {
+  it('[03c v1.0.24 PQ2-1] "kam namak 🌶️ نمک کم" → "kam namak", lost; spaces tidied; never "?"', () => {
+    expect(printablePart('kam namak 🌶️ نمک کم')).toEqual({ text: 'kam namak', lost: true });
+    expect(printablePart('extra  🌶️  spicy')).toEqual({ text: 'extra spicy', lost: true });
+    expect(mapText(printablePart('kam namak 🌶️ نمک کم').text)).not.toContain('?');
+  });
+
+  it('[03c v1.0.24 PQ2-1] nothing printable → "", lost; a printable text is returned unchanged, not lost (the §3.6 mapping still applies at print)', () => {
+    expect(printablePart('نمک کم')).toEqual({ text: '', lost: true });
+    expect(printablePart('🌶️')).toEqual({ text: '', lost: true });
+    expect(printablePart('well done — 2×crisp, −salt')).toEqual({ text: 'well done — 2×crisp, −salt', lost: false });
+    expect(printablePart('café')).toEqual({ text: 'café', lost: false });
+    expect(printablePart('')).toEqual({ text: '', lost: false });
   });
 });

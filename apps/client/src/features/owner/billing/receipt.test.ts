@@ -18,7 +18,7 @@ describe('[01a v2.7.1 §8.1 A-1 (6), 03c §3.6] receipt preview text (renderText
       '         Arif Chatkhara',
       '          12 Mall Road',
       '--------------------------------',
-      'Bill: AC-0001',
+      'Bill: AC-S000001', // ⚠️ 05 v1.0.67 SM-9 (system map B10.4): the hub's real number (was AC-0001)
       'Order: 12',
       'Cashier: Sample',
       '--------------------------------',
@@ -32,7 +32,7 @@ describe('[01a v2.7.1 §8.1 A-1 (6), 03c §3.6] receipt preview text (renderText
 
   it('[G-23] the defaults (empty header, footer and prefix) still print a bill', () => {
     const text = previewText({ receipt, dineInServiceBp: 0, fiscal: null }, 48);
-    expect(text).toContain('Bill: 0001');
+    expect(text).toContain('Bill: S000001');
     expect(text).toContain('Total');
     expect(text).not.toContain('Service charge');
   });

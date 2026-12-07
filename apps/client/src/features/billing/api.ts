@@ -114,7 +114,7 @@ export interface BillingApi {
   /** §6.11 (approvable): close without buyer details; holds for every later split and after a reopen. */
   waiveBuyerId(payload: { bill_id: string; note?: string }): Promise<HubResult<SheetResult | { bill_id: string; changed: false; reason: 'not_required' }>>;
   /** §6.6 (approvable) / §6.7: the whole bill's discount. */
-  applyDiscount(payload: { bill_ref: BillRef; kind: 'amount' | 'percent'; value: number; reason_code: string; note?: string }): Promise<HubResult<SheetResult>>;
+  applyDiscount(payload: { bill_ref: BillRef; kind: 'amount' | 'percent'; value: number; reason_code: string; note?: string; pin?: string }): Promise<HubResult<SheetResult>>;
   removeDiscount(payload: { bill_id: string; reason_code: string; note?: string }): Promise<HubResult<SheetResult>>;
   /** ⚠️ 05 v1.0.41 DB-6: the one-tap service charge on a dine-in bill (`take-payment`, never a request). */
   /** §6.8; ⚠️ 05 v1.0.50 S7: the manager request (remove-service-charge, approvable) to remove the charge from one bill. */
@@ -162,6 +162,8 @@ export interface BillingApi {
   carryOverOrders(payload: { order_ids: string[]; reason_code: string; note?: string }): Promise<HubResult<{ business_date: string; order_ids: string[] }>>;
   /** §6.22 (R-87, `view-reports`): print the open day's X, or the Z of a date (its latest `z_no`); no printer → `printed: false`. */
   printReport(payload: { doc: 'x_report' } | { doc: 'z_report'; ref_id: string }): Promise<HubResult<{ printed: boolean; job_id: string | null; printer_name: string | null }>>;
+  /** ⚠️ 05 v1.0.67 SM-4 (system map B7.2): the shift report slip of a counted shift (manage-own-shift) */
+  printShiftReport(payload: { shift_id: string }): Promise<HubResult<{ printed: boolean; job_id: string | null; printer_name: string | null }>>;
   /** §6.27: the fiscal line's figures (never a token). */
   fiscalStatus(): Promise<HubResult<FiscalStatusView>>;
   /** §6.28 (`close-business-day`): resend the pending invoices now (a rejected one is not resent). */
@@ -264,6 +266,7 @@ export function billingApi(staff: BillingTransport, newCommandId: () => string =
     closeBusinessDay: () => command<CloseBusinessDayResult>('CloseBusinessDay', {}),
     carryOverOrders: (payload) => command('CarryOverOrders', payload),
     printReport: (payload) => command('PrintReport', payload),
+    printShiftReport: (payload) => command('PrintShiftReport', payload),
     fiscalStatus: () => staff.query<FiscalStatusView>('/queries/fiscal-status'),
     retryFiscalNow: () => command<{ pending_count: number }>('RetryFiscalNow', {}),
     recordPettyCash: (payload) => command<RecordPettyCashResult>('RecordPettyCash', payload),

@@ -1,3 +1,4 @@
+import { ackCheckPrint } from '../helpers/check-ack';
 // 05 §6 ensure bill, §6.1 `GET /queries/bill`, §6.2 `GET /queries/open-bills` (task 10; 05-plan §3 row 10; R-29 `added_after_close`, `blocks`,
 // `reopen_count`; G-14 unit price from LineView). Real events through the hub's writer, the real `billing` fold, the
 // query over HTTP as the client calls it. Ensure-bill is driven through a test-only command name carrying the real
@@ -73,6 +74,7 @@ function billingDoc(o: { sc_bp?: number; threshold_minor?: number | null; prices
     ...pk.settings,
     service_charge_bp: o.sc_bp ?? 1_000,
     service_charge_on: true, // ⚠️ 05 v1.0.50 S7: the branch's one setting (was DB-6's automatic dine-in charge)
+    service_charge_scope: 'every_bill', // ⚠️ 05 v1.0.67 SM-1: these amounts are "Every bill" (set explicitly)
     payment_modes: [...pk.settings.payment_modes, { mode_id: 'card', name: 'Card', kind: 'card', payment_class: 'digital', reference_required: false, is_active: true, sort_order: 1, authority_codes: [] }],
     jurisdiction: {
       ...pk.jurisdiction,
@@ -748,6 +750,7 @@ describe('[05 §6.2] GET /queries/open-bills', () => {
     const c = dineInTwoRounds(hub, { prefix: 'OC', table_id: VX.tables.T6 });
     const billB = (await ensure({ seating_id: b.seating_id })).result!.bill_id as string;
     appendBill(billB, [{ def: CheckBillPrinted as unknown as EventDef<z.ZodType>, payload: { ...(aCheckBillPrinted().payload as object), bill_id: billB } }]);
+    ackCheckPrint(hub.deps.db, billB, hub.clock.branchNow()); // ⚠️ 05 v1.0.65 QA10-1: printed = the printer's ack
     let rows = await list();
     expect(rows.map((r) => r.seating_id)).toEqual([b.seating_id, a.seating_id, c.seating_id]);
     expect(rows[0]!.check_printed_at).toBe(hub.clock.branchNow());
@@ -812,8 +815,8 @@ describe('[05 §6.2] GET /queries/open-bills', () => {
     const rows = await list();
     expect(rows).toHaveLength(40);
     const at40 = await handlerStatements(cashier, 'open-bills', {});
-    expect(at1).toBe(3);
-    expect(at40).toBe(3);
+    expect(at1).toBe(4); // ⚠️ 05 v1.0.70 QA12-3: + the give-backs (3 → 4)
+    expect(at40).toBe(4);
   });
 });
 
@@ -884,7 +887,10 @@ describe('[05 §6.1, §6.2] review round 1', () => {
     const b = dineInTwoRounds(hub, { prefix: 'QB', table_id: VX.tables.T5 });
     const billA = (await ensure({ seating_id: a.seating_id })).result!.bill_id as string;
     const billB = (await ensure({ seating_id: b.seating_id })).result!.bill_id as string;
-    const print = (id: string) => appendBill(id, [{ def: CheckBillPrinted as unknown as EventDef<z.ZodType>, payload: { ...(aCheckBillPrinted().payload as object), bill_id: id } }]);
+    const print = (id: string) => {
+      appendBill(id, [{ def: CheckBillPrinted as unknown as EventDef<z.ZodType>, payload: { ...(aCheckBillPrinted().payload as object), bill_id: id } }]);
+      ackCheckPrint(hub.deps.db, id, hub.clock.branchNow()); // ⚠️ 05 v1.0.65 QA10-1: printed = the printer's ack
+    };
     print(billB);
     print(billA); // later
     const rows = await list();

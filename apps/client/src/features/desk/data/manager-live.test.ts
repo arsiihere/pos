@@ -332,6 +332,14 @@ describe('[05 v1.0.43 DU-24; 05 v1.0.41 DB-5, DB-28; GAPS G-5] the day-close che
     expect(row && [row.kind, row.amount_minor, row.reason]).toEqual(['diff', 6_200, 'Extra Rs 62 · Don’t know · Recounted']);
   });
 
+  it('[05 v1.0.68 QA11-4 (R11-4)] an after-close Not received row reads "After close · <reason> · <note>", marked by its manager only', () => {
+    const e = { event_id: 'E10', recorded_at: 2, action: 'payment_not_received', subject_type: 'bill', subject_id: 'B1', reason: 'not_in_account', amount_minor: 41_200, detail_json: '{"payment_id":"P1"}', actor_staff_id: 'S-IMRAN', actor_name: 'Imran', approver_staff_id: null, approver_name: null, note_text: 'No SMS yet' };
+    const late = trailRow({ ...e, after_close: true } as never);
+    expect(late && [late.kind, late.reason, late.approved]).toEqual(['not_received', 'After close · Not in the account · No SMS yet', null]);
+    const open = trailRow({ ...e, after_close: false } as never);
+    expect(open?.reason).toBe('Not in the account · No SMS yet');
+  });
+
   it('an X without the DB-4 block: the count from to-verify (unverified)', async () => {
     const { t, page } = transport(reads({ '/queries/x-report': X(), '/queries/to-verify': { data: { payments: [VER, { ...VER, payment_id: 'P-2', amount_minor: 400 }] }, next_cursor: null } }));
     const r = await liveManager({ transport: t, modes }).dayCheck();
@@ -736,5 +744,14 @@ describe('[05 v1.0.50 QD-4, R3-9 F10] Today so far: "Card" = card methods only; 
       ['Card', 'card', 1_397_300, null],
       ['Easypaisa', 'wallet', 951_800, { count: 1, amount_minor: 240_000 }],
     ]);
+  });
+});
+
+describe('[05 v1.0.68 QA11 NIT] a request card never says its reason twice', () => {
+  it('"Return · Token 7 · give back Rs 300 · Cold" titles the card "Return · Token 7 · give back Rs 300" (the Reason row says Cold)', async () => {
+    const { withoutReason } = await import('./devices-live');
+    expect(withoutReason('Return · Token 7 · give back Rs 300 · Cold', 'Cold')).toBe('Return · Token 7 · give back Rs 300');
+    expect(withoutReason('Return · Token 7 · give back Rs 300', 'Cold')).toBe('Return · Token 7 · give back Rs 300');
+    expect(withoutReason('Remove service charge', null)).toBe('Remove service charge');
   });
 });

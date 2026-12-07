@@ -6,7 +6,7 @@ export * from './replay-events.js';
 export { fromCheckpoint, toCheckpoint, type EngineCheckpointV1 } from './checkpoint.js';
 export * from './profile.js';
 export { calculateETA, checkOrderable, planOrder, type PlanResult, type ProposedLine, type ProposedOrder } from './plan.js';
-export { isEngineLine, paddingOf } from './plan.js';
+export { isEngineLine, paddingOf, planHeldSend } from './plan.js';
 export { liveInterval } from './live.js';
 export { isOrderInEngine, noOrderInEngine, ORDER_EXIT_AFTER_SERVED_MS } from './lifecycle.js';
 export {
@@ -31,6 +31,9 @@ export {
   priorityDueOf,
   priorityOfLine,
   priorityRecheckAt,
+  // ⚠️ 02a v1.1.14 §6.17 late_min (owner ruling 03a v1.2.17): the hub's floor tile reads the in-flight projected land
+  // through this existing read-only reader (no slip / alert change)
+  slipGroupsAt,
   type LinePriority,
   type AlertIntents,
   type GoesWithLine,

@@ -6,7 +6,7 @@ import { encodeDoc } from '../../src/print/escpos';
 import { renderJob, type RenderCtx, type RenderJob } from '../../src/print/render/jobs';
 import { buildKitchenTicketDoc, type KitchenTicketInput } from '../../src/print/render/kitchen-ticket';
 import { JOB_START } from '../../src/print/escpos';
-import { swapBranchConfig } from '../../src/sync/branch-config-holder';
+import { currentConfigEntry, swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { aDirectory } from '../helpers/fixtures';
 import { statementCounter } from '../helpers/statement-counter';
 import { createTestHub, openSession, pairDevice, seedDirectory, type TestHub } from '../helpers/test-hub';
@@ -245,7 +245,15 @@ describe('[03c #1] kitchen ticket golden bytes 32 / 48', () => {
     expect(gone).toEqual(ticketFor(gone, 48, { bar: 'TABLE 7', returns: ['** RETURN - was T7 Naan **'], items: [item(1, 'Naan')] }));
     // ⚠️ 03c v1.0.19 PQ1-2 (D1-17): READY BY is the order's stored ready time, in the engine or not (was: none)
     expect(readyByIn(gone)).not.toBeNull();
-    expect(readyByIn(gone), 'the stored order time, engine or not').toBe(readyByIn(rdoc));
+    // ⚠️ Changed by 03c v1.0.24 PQ2-5 (lead H-14): a remake keeps its station's own ready-by from the engine; out of the
+    // engine it falls back to the order's stored promise (was: the stored time, engine or not)
+    const stored = hub.deps.db.prepare('SELECT ready_at_ms FROM orders WHERE order_id = ?').pluck().get(order_id) as number;
+    const at = (ms: number): string => {
+      const d = new Date(ms + offsetFor(rt.fired_at));
+      const h = d.getUTCHours();
+      return `${h % 12 === 0 ? 12 : h % 12}:${String(d.getUTCMinutes()).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
+    };
+    expect(readyByIn(gone), 'out of the engine: the stored promise').toBe(at(stored));
     expect(renderText(rdoc, 48)).not.toMatch(/Rs|PKR|COMP|[0-9]{3,}\.[0-9]/);
   });
 });
@@ -295,7 +303,8 @@ describe('[03c #4b] MOVED TO STOCK slip golden bytes 32 / 48 (04 Q-15, Q-17)', (
     const resent = slip(movedJob(ticket_id, 'K7', 2, true))!;
     expect(resent[0]).toBe(' '.repeat(17) + '** REPRINT **');
     expect(resent.slice(2)).toEqual([MOVED, 'T7  - 2 x Chicken Karahi  2 left']);
-    hub.deps.db.prepare('UPDATE ticket_lines SET done_at = 1 WHERE order_item_id = ?').run('K7');
+    // ⚠️ 03a v1.2.18 LN-5: a Done AFTER the fire (done_at ≤ fired_at is a counter line done at its fire, which still prints)
+    hub.deps.db.prepare('UPDATE ticket_lines SET done_at = 9999999999999 WHERE order_item_id = ?').run('K7');
     expect(slip(movedJob(ticket_id, 'K7', 2)), 'done → stale').toBeNull();
   });
 
@@ -345,7 +354,8 @@ describe('[03c §3.5, §3.6] render at send: slips, REPRINT, empty, stale, fallb
       'Karahi (boost)',
       'FIRST  T4 + T5  2 x Naan (boost)',
     ]);
-    hub.deps.db.prepare('UPDATE ticket_lines SET done_at = 1 WHERE order_item_id IN (?, ?, ?)').run('DM', 'DB', 'N1');
+    // ⚠️ 03a v1.2.18 LN-5: a Done AFTER the fire (done_at ≤ fired_at is a counter line done at its fire, which still prints)
+    hub.deps.db.prepare('UPDATE ticket_lines SET done_at = 9999999999999 WHERE order_item_id IN (?, ?, ?)').run('DM', 'DB', 'N1');
     expect(slip(cancelJob(t.ticket_id, 'DB', 1)), 'done → stale').toBeNull();
     expect(slip({ kind: 'first', ticket_id: t.ticket_id, order_item_ids: ['N1', 'DM', 'DB'], reason: 'expedite', is_reprint: false })).toBeNull();
     expect(slip(cancelJob(t.ticket_id, 'GONE', null)), 'gone').toBeNull();
@@ -396,14 +406,16 @@ describe('[03c §3.5, §3.6] render at send: slips, REPRINT, empty, stale, fallb
     const { order_id } = dineInOrder();
     const t = fireTicket(FX.station, order_id, ['K1', 'N1', 'DM', 'DB']);
     const off = offsetFor(t.fired_at);
-    hub.deps.db.prepare("UPDATE ticket_lines SET done_at = 1 WHERE order_item_id IN ('K1', 'DM', 'DB')").run();
+    // ⚠️ 03a v1.2.18 LN-5: a Done AFTER the fire (done_at ≤ fired_at is a counter line done at its fire, which still prints)
+    hub.deps.db.prepare("UPDATE ticket_lines SET done_at = 9999999999999 WHERE order_item_id IN ('K1', 'DM', 'DB')").run();
     const docOf = (job: RenderJob): Doc => renderJob(ctx(32, off), job)!;
     const naanOnly = docOf(kitchen(t.ticket_id));
     expect(naanOnly).toEqual(ticketFor(naanOnly, 32, { bar: 'TABLE 4 + 5', items: [item(4, 'Naan')] }));
     expect(renderText(docOf({ kind: 'kitchen', ticket_id: t.ticket_id, is_reprint: true }), 32).split('\n')[0]).toBe('         ** REPRINT **');
     const reprint = docOf({ kind: 'reprint', ticket_id: t.ticket_id, is_reprint: false });
     expect(reprint).toEqual(ticketFor(reprint, 32, { ...dineIn(), reprint: true }));
-    hub.deps.db.prepare("UPDATE ticket_lines SET done_at = 1 WHERE order_item_id = 'N1'").run();
+    // ⚠️ 03a v1.2.18 LN-5: a Done AFTER the fire (done_at ≤ fired_at is a counter line done at its fire, which still prints)
+    hub.deps.db.prepare("UPDATE ticket_lines SET done_at = 9999999999999 WHERE order_item_id = 'N1'").run();
     expect(renderJob(ctx(32, off), kitchen(t.ticket_id)), 'every line done → empty').toBeNull();
     removeLine(hub, order_id, 'N1');
     expect(renderText(docOf({ kind: 'reprint', ticket_id: t.ticket_id, is_reprint: false }), 32)).not.toContain('4 x NAAN');
@@ -542,7 +554,8 @@ describe('[03c v1.0.15 §3.3, #1b] split lines on tickets (STAB-5 phase 3)', () 
     const counter = statementCounter(hub.deps.db);
     const doc = renderJob(ctx(32, off), kitchen(t.ticket_id))!;
     expect(counter.count, 'ticket read 1 + buildLineDetails 2 (unchanged)').toBe(3);
-    const grouped: Expected = { bar: 'TOKEN 1', items: [item(3, 'Naan', '3 x Butter', 'NOTE: crisp'), item(1, 'Naan')] };
+    // ⚠️ 03c v1.0.24 PQ2-2 (QA2 D2-40): 3 of the 4 parts on this ticket say which they are ("1-3 of 4")
+    const grouped: Expected = { bar: 'TOKEN 1', items: [{ ...item(3, 'Naan', '3 x Butter', 'NOTE: crisp'), part: '1-3 of 4' }, item(1, 'Naan')] };
     expect(doc).toEqual(ticketFor(doc, 32, grouped));
     // the reprint groups the same way
     const reprint = renderJob(ctx(32, off), { kind: 'reprint', ticket_id: t.ticket_id, is_reprint: false })!;
@@ -553,7 +566,9 @@ describe('[03c v1.0.15 §3.3, #1b] split lines on tickets (STAB-5 phase 3)', () 
 
     const t2 = fireTicket(FX.station, order_id, ['N-p4']);
     const d2 = renderJob(ctx(32, offsetFor(t2.fired_at)), kitchen(t2.ticket_id))!;
-    expect(d2).toEqual(ticketFor(d2, 32, { bar: 'TOKEN 1', items: [item(1, 'Naan', 'Butter', 'NOTE: crisp')] }));
+    // ⚠️ 03c v1.0.24 PQ2-2: the last part on its own ticket → "1 x NAAN (4 of 4)"
+    expect(d2).toEqual(ticketFor(d2, 32, { bar: 'TOKEN 1', items: [{ ...item(1, 'Naan', 'Butter', 'NOTE: crisp'), part: '4 of 4' }] }));
+    expect(renderText(d2, 32).split('\n')).toContain('1 x NAAN (4 of 4)');
   });
 });
 
@@ -603,6 +618,23 @@ describe('[03c v1.0.19 PQ1] dine-in QA round 1', () => {
     expect(renderJob(ctx(48, off), { kind: 'reprint', ticket_id: t.ticket_id, is_reprint: true })).toBeNull();
   });
 
+  it('⚠️ 03c v1.0.23 PQ11-2 (05 v1.0.68 QA11-7, R11-7): a PAID ticket says READY BY = the time it fired — never a station estimate after it, never a stored time', async () => {
+    await start();
+    openSeating(hub, { table_id: FX.table, seating_id: 'SEAT1' });
+    const order_id = appendOrder(hub, { order_type: 'dine_in', seating_id: 'SEAT1', lines: [{ order_item_id: 'N1', item_id: FX.naan }] }).order_id;
+    const t = fireTicket(FX.station, order_id, ['N1']);
+    const off = offsetFor(t.fired_at);
+    hub.deps.db.prepare('UPDATE orders SET ready_at_ms = ? WHERE order_id = ?').run(t.fired_at + 10 * 60_000, order_id);
+    // not paid: the stored ready time (1:32 PM)
+    expect(renderText(renderJob(ctx(48, off), kitchen(t.ticket_id))!, 48)).toMatch(/READY BY\s+1:32 PM/);
+    // the held round's line went out with its bill's closing payment (the PAID marker): READY BY the fire time, 1:22 PM
+    hub.deps.db.prepare('INSERT INTO bill_orders (bill_id, order_id) VALUES (?, ?)').run('B_PAID', order_id);
+    append(hub, [{ stream_type: 'bill', stream_id: 'B_PAID', event_type: 'UnsentLinesPacked', payload: { bill_id: 'B_PAID', order_item_ids: ['N1'], by_staff_id: 'S_CASH' } }]);
+    const text = renderText(renderJob(ctx(48, off), kitchen(t.ticket_id))!, 48);
+    expect(text).toContain('PAID');
+    expect(text).toMatch(/READY BY\s+1:22 PM/);
+  });
+
   it('PQ1-3: TableMoved T4 → T7 with a printed not-done line → one MOVED slip "MOVED  Naan  T7 -> T4"; an unprinted ticket gets none', async () => {
     await start();
     printerAtStation();
@@ -633,5 +665,202 @@ describe('[03c v1.0.19 PQ1] dine-in QA round 1', () => {
     const [job] = slipJobs();
     expect(job).toEqual({ ticket_id: t.ticket_id, order_item_ids: ['N1'], slip: 'weighed' });
     expect(renderText(renderJob(ctx(48, offsetFor(t.fired_at)), firstJob(job!))!, 48)).toContain('WEIGHED  Naan  1.25 kg');
+  });
+});
+
+// ⚠️ 03c v1.0.24 (dine-in QA round 2): PQ2-1 a non-Latin note never prints "?", PQ2-2 parts "1 of 2", PQ2-3 the
+// quantity on the name line, PQ2-5 READY BY = the round's one promise. Real folds and the real render.
+describe('[03c v1.0.24 PQ2] dine-in QA round 2', () => {
+  const URDU = 'NOTE IN URDU - SEE SCREEN';
+  const lines = (doc: Doc, cols: 32 | 48 = 48): string[] => renderText(doc, cols).split('\n').map((l) => l.trim());
+  const dine = (o: Parameters<typeof appendOrder>[1]['lines']): { order_id: string } => {
+    openSeating(hub, { table_id: FX.table, seating_id: 'SEAT1' });
+    return appendOrder(hub, { order_type: 'dine_in', seating_id: 'SEAT1', lines: o });
+  };
+
+  it('[03c v1.0.24 PQ2-1] "kam namak 🌶️ نمک کم" prints "NOTE: kam namak" + bold "NOTE IN URDU - SEE SCREEN"; an Urdu order note / item name the same; never "?"', async () => {
+    await start();
+    const { order_id } = dine([
+      { order_item_id: 'N1', item_id: FX.naan, item: { kitchen_note: 'kam namak 🌶️ نمک کم' } },
+      { order_item_id: 'N2', item_id: FX.naan, item: { kitchen_note: 'نمک کم' } },
+      { order_item_id: 'N3', item_id: FX.naan },
+    ]);
+    hub.deps.db.prepare("UPDATE orders SET order_note = 'جلدی 🙏' WHERE order_id = ?").run(order_id);
+    const t = fireTicket(FX.station, order_id, ['N1', 'N2', 'N3']);
+    const exited: EngineState = { ...engine(), orders: {}, lines: {} };
+    hub.deps.db.prepare("UPDATE order_lines SET name = 'Naan روغنی' WHERE order_item_id = 'N3'").run();
+    for (const cols of [32, 48] as const) {
+      const doc = renderJob(ctx(cols, offsetFor(t.fired_at), exited), kitchen(t.ticket_id))!;
+      const text = lines(doc, cols);
+      expect(renderText(doc, cols), 'never a "?" from a lossy character').not.toContain('?');
+      expect([...encodeDoc(doc, cols)].filter((b) => b === 0x3f)).toEqual([]);
+      // N1: the printable part, then the bold line
+      const n1 = text.indexOf('- NOTE: kam namak');
+      expect(n1).toBeGreaterThan(0);
+      expect(text[n1 + 1]).toBe(`- ${URDU}`);
+      // N2: nothing printable → only the bold line
+      expect(text.filter((l) => l.startsWith('- NOTE:'))).toEqual(['- NOTE: kam namak']);
+      expect(text.filter((l) => l === `- ${URDU}`)).toHaveLength(3); // N1, N2, N3's name
+      expect(text.filter((l) => l === '1 x NAAN'), 'N3 keeps the printable part of its name').toHaveLength(3);
+      // the order note: nothing printable → the bold line alone
+      expect(text).toContain(URDU);
+      expect(text.some((l) => l.startsWith('NOTE:'))).toBe(false);
+    }
+    const doc = renderJob(ctx(48, offsetFor(t.fired_at), exited), kitchen(t.ticket_id))!;
+    expect(doc.blocks).toContainEqual({ text: URDU, bold: true });
+    expect(doc.blocks).toContainEqual({ text: `- ${URDU}`, bold: true });
+  });
+
+  it('[03c v1.0.24 PQ2-2] a line pulled in parts prints "1 x NAAN (1 of 2)" then "(2 of 2)"; the whole group on one ticket prints once, full quantity, no part label', async () => {
+    await start();
+    const part = (order_item_id: string, part_of: string) => ({ order_item_id, item_id: FX.naan, item: { part_of } });
+    const { order_id } = dine([part('L', 'L'), part('L-p2', 'L'), part('W', 'W'), part('W-p2', 'W')]);
+    const t1 = fireTicket(FX.station, order_id, ['L']);
+    hub.clock.advance(1_000);
+    const t2 = fireTicket(FX.station, order_id, ['L-p2', 'W', 'W-p2']);
+    const items = (ticket_id: string, at: number): string[] =>
+      lines(renderJob(ctx(48, offsetFor(at)), kitchen(ticket_id))!).filter((l) => / x NAAN/.test(l));
+    expect(items(t1.ticket_id, t1.fired_at)).toEqual(['1 x NAAN (1 of 2)']);
+    expect(items(t2.ticket_id, t2.fired_at)).toEqual(['1 x NAAN (2 of 2)', '2 x NAAN']);
+    // the reprint says the same
+    expect(lines(renderJob(ctx(48, offsetFor(t1.fired_at)), { kind: 'reprint', ticket_id: t1.ticket_id, is_reprint: true })!)).toContain('1 x NAAN (1 of 2)');
+  });
+
+  it('[03c v1.0.24 PQ2-5] a dine-in ticket prints the round\'s stored promise even when it passed at the fire; a remake keeps its own station time (PAID: the PQ11-2 test)', async () => {
+    await start();
+    const { order_id } = dine([{ order_item_id: 'N1', item_id: FX.naan }]);
+    const t = fireTicket(FX.station, order_id, ['N1']);
+    const off = offsetFor(t.fired_at); // fired 1:22 PM
+    hub.deps.db.prepare('UPDATE orders SET ready_at_ms = ? WHERE order_id = ?').run(t.fired_at - 5 * 60_000, order_id);
+    expect(lines(renderJob(ctx(48, off), kitchen(t.ticket_id))!)).toContainEqual(expect.stringMatching(/^READY BY\s+1:17 PM$/));
+    // a remake (return_of) keeps the station's own ready-by from the engine, not the order's promise
+    const on = (event_type: string, payload: Record<string, unknown>) => ({ stream_type: 'order' as const, stream_id: order_id, event_type, payload });
+    append(hub, [on('ItemStarted', { order_item_id: 'N1', started_at: hub.clock.branchNow(), source: 'tap' })]);
+    append(hub, [on('ItemDone', { order_item_id: 'N1', done_at: hub.clock.branchNow(), source: 'tap' })]);
+    append(hub, [on('ItemServed', { order_item_ids: ['N1'], source: 'tap' })]);
+    await command('ReturnToKitchen', '/commands/return-to-kitchen', { order_item_id: 'N1', return_order_item_id: 'R1', mode: 'remake' });
+    const rt = fireTicket(engine().lines.R1!.station_id, order_id, ['R1']);
+    hub.deps.db.prepare('UPDATE orders SET ready_at_ms = ? WHERE order_id = ?').run(rt.fired_at + 60 * 60_000, order_id);
+    const roff = offsetFor(rt.fired_at);
+    const rdoc = renderJob(ctx(48, roff), kitchen(rt.ticket_id))!;
+    expect(readyByIn(rdoc)).not.toBeNull();
+    expect(readyByIn(rdoc), 'not the order promise (2:22 PM)').not.toBe('2:22 PM');
+  });
+
+  it('[03c v1.0.24 PQ2-1] (lead H-15) every free text on a kitchen ticket: an Urdu option, table label, staff and customer name print their printable part; the bold line under the item / once under the header; never "?"', async () => {
+    await start();
+    const plain = (name: string, quantity: number) => ({ option_id: `O_${name}`, modifier_group_id: 'G_PLAIN', name, price_minor: 0, quantity, charge_minor: 0 });
+    const { order_id } = dine([
+      { order_item_id: 'N1', item_id: FX.naan, item: { options: [plain('Butter', 1), plain('مکھن', 1)] } },
+      { order_item_id: 'N2', item_id: FX.naan },
+    ]);
+    const t = fireTicket(FX.station, order_id, ['N1', 'N2']);
+    hub.deps.db.prepare("UPDATE staff SET display_name = 'Bilal بلال' WHERE staff_id = (SELECT placed_by FROM orders WHERE order_id = ?)").run(order_id);
+    const e = currentConfigEntry()!;
+    const floors = e.config.floors.map((f) => ({ ...f, tables: f.tables.map((tb) => (tb.table_id === FX.table ? { ...tb, name: 'باغ 4' } : tb)) }));
+    swapBranchConfig({ ...e, config: { ...e.config, floors } });
+    const exited: EngineState = { ...engine(), orders: {}, lines: {} };
+    const doc = renderJob(ctx(48, offsetFor(t.fired_at), exited), kitchen(t.ticket_id))!;
+    const text = lines(doc);
+    expect(renderText(doc, 48)).not.toContain('?');
+    expect([...encodeDoc(doc, 48)].filter((b) => b === 0x3f)).toEqual([]);
+    expect(text[0]).toBe('TABLE 4');
+    expect(text).toContain('Bilal');
+    // once for the header texts, right under the header (after the who line, before the rule)
+    expect(text.filter((l) => l === URDU)).toHaveLength(1);
+    expect(text[text.indexOf('Bilal') + 1]).toBe(URDU);
+    // the option: printable part kept ("Butter"), the Urdu one dropped, the bold line under that item only
+    const n1 = text.indexOf('1 x NAAN');
+    expect(text.slice(n1 + 1, n1 + 3)).toEqual(['- Butter', `- ${URDU}`]);
+    expect(text.filter((l) => l === `- ${URDU}`)).toHaveLength(1);
+
+    // a takeaway customer's name: the same header rule
+    const tk = appendOrder(hub, { order_type: 'takeaway', lines: [{ order_item_id: 'T1', item_id: FX.naan }] }).order_id;
+    hub.deps.db.prepare("UPDATE orders SET customer_name = 'عائشہ' WHERE order_id = ?").run(tk);
+    const tt = fireTicket(FX.station, tk, ['T1']);
+    const ttext = lines(renderJob(ctx(48, offsetFor(tt.fired_at)), kitchen(tt.ticket_id))!);
+    expect(ttext.join('\n')).not.toContain('?');
+    expect(ttext.filter((l) => l === URDU)).toHaveLength(1);
+  });
+
+  it('[03c v1.0.24 PQ2-1] (lead 2026-12-07) every kitchen slip: an Urdu item name prints its printable part + NAME IN URDU - SEE SCREEN, never ?', async () => {
+    const NAME = 'NAME IN URDU - SEE SCREEN';
+    await start();
+    const { order_id } = dine([
+      { order_item_id: 'N1', item_id: FX.naan, quantity: 2 },
+      { order_item_id: 'N2', item_id: FX.naan },
+    ]);
+    const t = fireTicket(FX.station, order_id, ['N1', 'N2']);
+    hub.deps.db.prepare("UPDATE order_lines SET name = 'Naan روغنی' WHERE order_item_id = 'N1'").run();
+    hub.deps.db.prepare("UPDATE order_lines SET name = 'روغنی', sale_unit = 'g', quantity = 1250 WHERE order_item_id = 'N2'").run();
+    const e = currentConfigEntry()!;
+    const floors = e.config.floors.map((f) => ({ ...f, tables: f.tables.map((tb) => (tb.table_id === FX.table ? { ...tb, name: 'باغ 4' } : tb)) }));
+    const stations = e.config.stations.map((st) => (st.station_id === FX.station ? { ...st, name: 'Tandoor تنور' } : st));
+    swapBranchConfig({ ...e, config: { ...e.config, floors, stations } });
+    const exited: EngineState = { ...engine(), orders: {}, lines: {} };
+    const off = offsetFor(t.fired_at);
+    const slip = (job: RenderJob, state: EngineState = exited): string[] => {
+      const doc = renderJob(ctx(48, off, state), job)!;
+      expect(renderText(doc, 48), 'never a "?" from a lossy character').not.toContain('?');
+      expect([...encodeDoc(doc, 48)].filter((b) => b === 0x3f)).toEqual([]);
+      expect(doc.blocks).toContainEqual({ text: NAME, bold: true });
+      return lines(doc);
+    };
+    const first = (p: Partial<Extract<RenderJob, { kind: 'first' }>> = {}): RenderJob => ({ kind: 'first', ticket_id: t.ticket_id, order_item_ids: ['N1'], reason: 'boost', is_reprint: false, ...p });
+    // the station name in the header: its printable part, the bold line once under it
+    const header = (text: string[]): string[] => text.slice(0, 2);
+    // CANCELLED: the table label and the item name keep their printable part; the bold line under the slip line
+    const cancelled = slip(cancelJob(t.ticket_id, 'N1', 1));
+    expect(cancelled[0]).toMatch(/^TANDOOR +\d{1,2}:\d\d [AP]M$/);
+    expect(header(cancelled)[1]).toBe(NAME);
+    expect(cancelled.slice(2)).toEqual(['CANCELLED  4  - 1 x Naan  2 left', NAME]);
+    // MOVED TO STOCK
+    expect(slip(movedJob(t.ticket_id, 'N1', 1)).slice(2)).toEqual(['MOVED TO STOCK - FINISH & KEEP', '4  - 1 x Naan  2 left', NAME]);
+    // FIRST
+    expect(slip(first()).slice(2)).toEqual(['FIRST  4  2 x Naan (boost)', NAME]);
+    // MOVED (table_moved): the item and the table labels
+    expect(slip(first({ slip: 'table_moved', from: 'باغ 4', to: '7' })).slice(2)).toEqual(['MOVED  Naan x2  4 -> 7', NAME]);
+    // WEIGHED: an Urdu-only name → the weight and the bold line
+    expect(slip(first({ slip: 'weighed', order_item_ids: ['N2'] })).slice(2)).toEqual(['WEIGHED  1.25 kg', NAME]);
+    // COMING UP: an unfired takeaway line with an Urdu name (the live engine plans it)
+    const tk = appendOrder(hub, { order_type: 'takeaway', lines: [{ order_item_id: 'U1', item_id: FX.naan }] }).order_id;
+    hub.deps.db.prepare("UPDATE order_lines SET name = 'Naan روغنی' WHERE order_item_id = 'U1'").run();
+    expect(tk).toBeTruthy();
+    const up = slip({ kind: 'coming_up', station_id: FX.station, created_at: hub.clock.branchNow(), is_reprint: false }, engine());
+    const row = up.findIndex((l) => /^\d{1,2}:\d\d [AP]M {2}#\d+ {2}1 x Naan$/.test(l));
+    expect(row, up.join('\n')).toBeGreaterThan(0);
+    expect(up[row + 1]).toBe(NAME);
+  });
+});
+
+// ⚠️ 03c v1.0.25 PQ12-1 (QA12-8): a "Ready at once" station's ticket (`is_counter: true`, 01a v2.14) prints the bold
+// READY NOW in place of READY BY <time> (same size and place); every other ticket keeps its READY BY.
+describe('[03c v1.0.25 PQ12-1] a counter station\'s ticket prints READY NOW', () => {
+  const lines = (doc: Doc, cols: 32 | 48): string[] => renderText(doc, cols).split('\n').map((l) => l.trim());
+  const markCounter = (on: boolean): void => {
+    const e = currentConfigEntry()!;
+    swapBranchConfig({ ...e, config: { ...e.config, stations: e.config.stations.map((s) => (s.station_id === FX.station ? { ...s, is_counter: on } : s)) } });
+  };
+
+  it('[03c v1.0.25 PQ12-1] chai on a counter station → READY NOW (bold, the READY BY size and place), no READY BY; the rest unchanged; switched OFF → READY BY again', async () => {
+    await start();
+    openSeating(hub, { table_id: FX.table, seating_id: 'SEAT1' });
+    const { order_id } = appendOrder(hub, { order_type: 'dine_in', seating_id: 'SEAT1', lines: [{ order_item_id: 'C1', item_id: FX.naan }] });
+    const t = fireTicket(FX.station, order_id, ['C1']);
+    const off = offsetFor(t.fired_at);
+    const before = { 32: renderJob(ctx(32, off), kitchen(t.ticket_id))!, 48: renderJob(ctx(48, off), kitchen(t.ticket_id))! };
+    markCounter(true);
+    for (const cols of [32, 48] as const) {
+      const at = before[cols].blocks.findIndex((b) => 'text' in b && READY_BY.test(b.text));
+      expect(at).toBeGreaterThan(0);
+      const doc = renderJob(ctx(cols, off), kitchen(t.ticket_id))!;
+      const text = lines(doc, cols);
+      expect(text).toContain('READY NOW');
+      expect(text.some((l) => l.startsWith('READY BY'))).toBe(false);
+      expect(doc.blocks[at]).toEqual({ text: 'READY NOW', bold: true, h: 2 });
+      expect(doc.blocks.filter((_, i) => i !== at), 'the rest of the ticket is unchanged').toEqual(before[cols].blocks.filter((_, i) => i !== at));
+    }
+    markCounter(false);
+    expect(renderJob(ctx(48, off), kitchen(t.ticket_id))!).toEqual(before[48]);
   });
 });

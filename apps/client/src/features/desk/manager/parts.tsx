@@ -8,6 +8,8 @@ import { Ico, Tm, off } from '../parts';
 import { DtText, dt } from '../i18n';
 import { clockText, money } from '../format';
 import type { HubResult } from '../data/types';
+import { followDocument } from '../../print/follow';
+import type { LiveBus } from '../../staff/shell/live';
 import './styles';
 
 // 05 v1.0.43 DU-21 – DU-24, DU-27: the Manager tools pieces every screen shares — the root, the "← Manager tools"
@@ -65,6 +67,16 @@ export function LoadFailed({ onRetry }: { onRetry: () => void }) {
   );
 }
 
+/**
+ * ⚠️ 05 v1.0.68 QA11-8 (R11-8, a regression of R10-6): THE manager screens' "Bills didn't load" test — a read the hub
+ * refused only because no business day is open (between DR-0001 and Day 2: `BUSINESS_DAY_NOT_OPEN`) is no failure: the
+ * screen shows what it has (nothing for today) and reads again when the day starts; Try again never brings it back.
+ */
+export function loadFailed(r: { ok: true } | { ok: false; error: HubError }): boolean {
+  if (r.ok) return false;
+  return !(r.error.kind === 'api' && r.error.code === 'BUSINESS_DAY_NOT_OPEN');
+}
+
 export function errText(e: HubError): string {
   if (e.kind === 'signed_out') return t('billing.shift.signed_out');
   if (e.kind !== 'api') return t('tables.toast.needs_hub');
@@ -78,6 +90,35 @@ export function printToast(r: HubResult<{ printed: boolean; printer_name: string
     return { text: closed ? t('billing.report.print_no_day') : errText(r.error), tone: 'warn' };
   }
   return r.data.printed && r.data.printer_name !== null ? { text: fill(t('billing.report.printed'), { printer: r.data.printer_name }), tone: 'ok' } : { text: t('billing.report.not_printed'), tone: 'warn' };
+}
+
+/**
+ * ⚠️ 05 v1.0.71 QA13-13 (the QA12-2 rule on this path too): a report print (Today so far, a day report) says "Sent to
+ * <printer>", then follows its job to the printer's answer — "Not printed · <printer>" (off), "Printed · <printer>"
+ * (the ack, late too) — from the hub's `print_job` frame. Returns stop (a no-op when nothing was queued).
+ */
+export function followReport(
+  r: HubResult<{ printed: boolean; printer_name: string | null; job_id?: string | null }>,
+  toast: Toast,
+  jobs: Pick<LiveBus, 'subscribe'> | undefined,
+): () => void {
+  toast(printToast(r));
+  if (!r.ok || !r.data.printed || r.data.job_id == null || jobs === undefined) return () => undefined;
+  const sent = r.data.printer_name;
+  return followDocument<{ state: 'printed' | 'not_printed'; printer: string | null }>({
+    live: jobs,
+    job_id: r.data.job_id,
+    read: async () => null, // no read of a report's job: the frame is the answer (the hub sends it to every staff socket)
+    fromFrame: (state, printer_name) => ({ state, printer: printer_name ?? sent }),
+    rank: (s) => (s.state === 'printed' ? 2 : 1),
+    on: (s) =>
+      toast(
+        s.state === 'printed'
+          ? { text: fill(t('billing.report.printed_ack'), { printer: s.printer ?? '' }), tone: 'ok' }
+          : { text: fill(t('stage.not_printed'), { printer: s.printer ?? '' }), tone: 'warn' },
+      ),
+    everyMs: 60_000,
+  });
 }
 
 /**

@@ -59,4 +59,23 @@ describe('[02 W0.6] live bus', () => {
     expect(got.map((m) => m.kind)).toEqual(['catch_up', 'event']);
     expect(bus.part('orders')).toBeDefined();
   });
+
+  it('[02a v1.1.16 DN-29, review H-12] liveAt: the latest of the last frame, the socket coming up and the drop being seen; a repeated down keeps the drop', () => {
+    let now = 100;
+    const bus = createLiveBus(() => now);
+    expect(bus.liveAt?.()).toBeNull();
+    bus.connection(false); // never up: nothing known
+    expect(bus.liveAt?.()).toBeNull();
+    bus.connection(true);
+    expect(bus.liveAt?.()).toBe(100);
+    now = 200;
+    bus.frame(ev(1));
+    expect(bus.liveAt?.()).toBe(200);
+    now = 900;
+    bus.connection(false);
+    expect(bus.liveAt?.()).toBe(900);
+    now = 1500;
+    bus.connection(false);
+    expect(bus.liveAt?.()).toBe(900);
+  });
 });

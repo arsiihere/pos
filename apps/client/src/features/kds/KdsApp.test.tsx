@@ -537,7 +537,7 @@ describe('[03b §8] station socket', () => {
     expect(bodies).toHaveLength(2);
     expect(bodies[1]!['command_id']).toBe(bodies[0]!['command_id']);
     expect(ulids.minted.length).toBe(before + 1);
-    expect(row().querySelector('.kl__msg')?.textContent).toContain('Reprinting 1 tickets');
+    expect(row().querySelector('.kl__msg')?.textContent).toContain('Reprinting 1 ticket');
     // answered: the next tap is a new reprint with a new id
     m.click(m.button('Reprint', row()));
     await settle();

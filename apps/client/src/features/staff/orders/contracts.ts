@@ -74,7 +74,15 @@ export interface LineView {
 /** 02b §6.15 line stage (hub seating-orders.ts LineStage = EngineLine['stage'] (packages/engine/src/state.ts:141) | 'out_of_engine' | null). */
 export type LineStage = 'added' | 'cooking' | 'done' | 'served' | 'removed' | 'voided' | 'returned' | 'out_of_engine' | null;
 
-export type SeatingLine = LineView & { stage: LineStage; fired: boolean };
+/** 02b §6.4 MarkServed result; ⚠️ 02b v1.0.42 DN-4: + `table_label` (one dine-in seating, else null) */
+export interface MarkServedResult {
+  served: number;
+  skipped: string[];
+  table_label?: string | null;
+}
+
+/** ⚠️ 02b v1.0.42 DN-4 (built v1.0.43): + `served_by_name`, who served it (optional: a queued snapshot may predate it) */
+export type SeatingLine = LineView & { stage: LineStage; fired: boolean; served_by_name?: string | null };
 
 /** 02b §6.15 order (hub SeatingOrder). */
 export interface SeatingOrder {
@@ -88,9 +96,16 @@ export interface SeatingOrder {
   billed_at?: number | null;
   /** ⚠️ 02b v1.0.38 §6.15 S6b: a held round (on the bill, not sent to the kitchen); absent = an older hub */
   held?: boolean;
+  /** ⚠️ 02b v1.0.45 DN-B38 (QA2 D2-7): 'karahi' = the chained naan-after-karahi round; null / absent = a plain held round */
+  held_after?: 'karahi' | null;
+  /** ⚠️ 02b v1.0.46 DN-B49 (QA12-6): a held round fired by the bill's Paid (the hub's reads say held = false once billed); absent = an older hub */
+  held_paid?: 'after_karahi' | 'plain' | null;
   has_phone: boolean;
   /** EngineOrder.promise_ms while the order is in the engine, else null */
   promise_ms: number | null;
+  /** ⚠️ 02b v1.0.45 DN-B41 (QA2 D2-1): some line of the round is fired and cooking (03a EQ1-1), so it can run late;
+   *  absent = an older hub */
+  in_flight?: boolean;
   /** H2 (Q-7); absent until H2 lands → no order note line */
   order_note?: string | null;
   lines: SeatingLine[];
@@ -99,6 +114,9 @@ export interface SeatingOrder {
 export interface SeatingOrdersBody {
   orders: SeatingOrder[];
   total_minor: number;
+  /** ⚠️ 02b v1.0.44 DN-B37 (02a v1.1.16 DN-30): the open seatings split off this one (the TQ1-6 targets), each with its
+   *  primary table; optional for a hub before v1.0.44 */
+  split_off?: Array<{ seating_id: string; table_id: string }>;
 }
 
 /** 02b §6.18a (H3, Q-8): one order in the SeatingOrder shape. */
@@ -185,6 +203,12 @@ export interface ZoneStockBody {
   items: Array<{ item_id: string; name: string | null; on_hand: number; threshold: number }>;
 }
 
+/** ⚠️ 02b v1.0.25 §6.18c (hub has no route yet on this branch: an older hub answers 404): the top `item` lines of the
+ *  last `minutes`, at most 12, units desc then item_id; never a deal; ids no longer in the config are skipped by the client. */
+export interface TopItemsBody {
+  items: Array<{ item_id: string; units: number }>;
+}
+
 /** 02b §6.18. */
 export interface OrderContact {
   customer_name: string | null;
@@ -237,6 +261,8 @@ export interface SubmitOrderPayload {
   pickup_at_ms?: number | null;
   /** ⚠️ 02b v1.0.38 S6b: Hold on a round for an existing open dine-in / parking bill — on the bill, not to the kitchen */
   hold?: true;
+  /** ⚠️ 02b v1.0.45 DN-B38 (QA2 D2-7 / D2-8): the held round is naan after karahi (§3.12 chained round); with hold only */
+  after_karahi?: true;
   /** ⚠️ 02b v1.0.39 S6b-5 (05 v1.0.54 R5-1): an order of the open bill the tablet saw; absent = a new bill (explicit) */
   bill_order_id?: string;
 }
@@ -315,7 +341,7 @@ export interface OrdersApi {
   removeItems(p: RemoveItemsPayload): Promise<HubResult<{ removed: Array<{ order_item_id: string; units: number }>; cancelled: boolean; comp_requests_closed: string[] }>>;
   setLineWeight(p: { order_item_id: string; quantity: number }): Promise<HubResult<{ line_total_minor: number }>>;
   /** queueable, as submitOrder */
-  markServed(p: MarkServedPayload, opts?: CommandOptions): Promise<HubResult<{ served: number; skipped: string[] }>>;
+  markServed(p: MarkServedPayload, opts?: CommandOptions): Promise<HubResult<MarkServedResult>>;
   releaseItems(p: { order_ids: string[]; released: string[]; expedite: string[] }): Promise<HubResult<{ alerts_closed: number }>>;
   boostOrder(p: { order_id: string }): Promise<HubResult<Record<string, never>>>;
   returnToKitchen(p: { order_item_id: string; return_order_item_id: string; mode: 'fix' | 'remake' }): Promise<HubResult<{ eta_ms: number; promise_ms: number }>>;
@@ -330,6 +356,8 @@ export interface OrdersApi {
   orderContact(order_id: string): Promise<HubResult<OrderContact>>;
   /** §6.18a (H3): a 404 that is not ORDER_NOT_FOUND = the route is not there yet → `{ kind: 'missing' }` */
   orderView(order_id: string): Promise<HubResult<OrderViewAnswer>>;
+  /** ⚠️ 02b v1.0.25 §6.18c; v1.0.42 DN-G8 / DN-B14: `GET /queries/top-items` (Quick add, rush mode) */
+  topItems?(q?: { order_type?: OrderType; minutes?: number }): Promise<HubResult<TopItemsBody>>;
 }
 
 // ------------------------------------------------------------------------------------------ catch-up part
@@ -393,6 +421,11 @@ export interface QueueEntry {
   /** of the hub's error `details` with that code, only the refused item / deal id the row names (review #165); never
    *  a name or another person's id */
   log_details?: { item_id?: string; deal_id?: string };
+  /**
+   * ⚠️ 02b v1.0.44 DN-B34: the entry_id this entry waits for (the chained held round's karahi round, device only). Sent
+   * only once that one is accepted (then cleared); that one gone with no accept → this one leaves unsent
+   */
+  depends_on?: string;
 }
 
 /** Q-1: the queue store (IndexedDB `pos-queue` now; SQLite with 01d 9b). No Capacitor import. */
@@ -410,6 +443,9 @@ export interface Draft {
   staff_id: string;
   order_type: OrderType;
   table_id?: string;
+  /** ⚠️ 02b v1.0.45 DN-B42 (QA2 D2-25): the table's name when the draft was kept ("T1"), so Held names it after the
+   *  seating is gone */
+  table_name?: string;
   seating_id?: string;
   /** the cart as the order screen keeps it (26b owns the shape) */
   cart: unknown;

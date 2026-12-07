@@ -8,19 +8,20 @@ import { matchStaffRoute, tableHref } from '../../shell/routes';
 import type { MapTile } from '../contracts';
 import {
   floorHref,
-  lateTables,
+  lateOfTiles,
   routeFloor,
   sectionsOf,
   tileName,
   zoneAssignee,
   type MapAlertRow,
   type MapFilter,
-  type SlipOrders,
 } from './filters';
 import { sharedMapStore } from './map-store';
 import { DineFloor } from './DineFloor';
 import { MapIco, Tile } from './Tile';
 import { Zone } from './Zone';
+import { Cloche, readyRows } from '../waiter/WaiterReady';
+import { sweepPendingAsks } from '../sheet/pending-ask';
 
 // 02a §8 Table map (02-S03; frames TableMap, Mine, Loading, Empty, Portrait, Kiosk, Phone, Urdu, Waiter): zones →
 // tiles, All / Mine, Needs you with the legend, Open orders / Held, one New order. A tile tap opens #/tables/<table_id>
@@ -54,6 +55,14 @@ export function TableMap({ alertRows = NONE, onNewOrder }: TableMapProps = {}) {
   const shell = useShell();
   const store = useMemo(() => sharedMapStore(shell.tables, shell.live), [shell.tables, shell.live]);
   const map = useSyncExternalStore(store.subscribe, store.current);
+  // ⚠️ 02a v1.1.15 §3.13 DN-19d: on app start (the floor's first map) a left-behind bill ask whose seating is closed or
+  // already asked is deleted; a live one waits for its table's sheet ("Bill not asked yet"), never sent by itself
+  const swept = useRef(false);
+  useEffect(() => {
+    if (map === null || swept.current) return;
+    swept.current = true;
+    void sweepPendingAsks(map.floors.flatMap((f) => f.zones.flatMap((z) => z.tables))).catch(() => undefined);
+  }, [map]);
   const route = useHashRoute();
     const lastFloor = useRef<string | null>(null);
   // ⚠️ 02a-DINE DN-1 (lane U1a): the floor's sheet keeps `&floor=` in its route; a deep link's sheet says nothing
@@ -91,8 +100,9 @@ export function TableMap({ alertRows = NONE, onNewOrder }: TableMapProps = {}) {
   const sections = sectionsOf(map, { floor_id: phoneFloor, filter, staffId });
   const scope = sectionsOf(map, { floor_id: phoneFloor, filter: 'all', staffId });
   const allTiles = scope.flatMap((s) => s.tiles);
-  const orders = shell.live.part('orders') as SlipOrders | undefined;
-  const late = lateTables(rows, allTiles, orders ?? null);
+  // ⚠️ 02a v1.1.14 DN-G3: late from the hub's `late_min` for every reader (Q-17's slip rows replaced)
+  const late: ReadonlyMap<string, number | null> = lateOfTiles(allTiles, nowMs); // ⚠️ 02a v1.1.17 DN-35: live
+  const readyCount = readyRows(rows).length;
   const mineCount = allTiles.filter((x) => x.holder?.staff_id === staffId || x.assignee?.staff_id === staffId).length;
 
   const openTile = (tile: MapTile) => {
@@ -150,8 +160,16 @@ export function TableMap({ alertRows = NONE, onNewOrder }: TableMapProps = {}) {
               <MapIco name="user" />
               {t('tables.filter.mine')} {mineCount > 0 && <small>{mineCount}</small>}
             </button>
+            {/* ⚠️ 01d v1.3.25 DN-16 (b): a phone reaches its Food ready list (#/ready) from the map */}
+            {shell.device.type === 'phone' && (
+              <button type="button" className="chip" data-ready="" onClick={() => navigate('/ready')}>
+                <Cloche />
+                {t('ph.title')} {readyCount > 0 && <small>{readyCount}</small>}
+              </button>
+            )}
+            {/* ⚠️ 02b v1.0.45 DN-B46 (QA2 D2-19): the dine-in open orders, the Dine in tab kept */}
             {canOrder && (
-              <button type="button" className="chip" onClick={() => navigate('/orders')}>
+              <button type="button" className="chip" onClick={() => navigate('/orders?type=dine_in')}>
                 <MapIco name="bag" />
                 {t('orders.open')}
               </button>

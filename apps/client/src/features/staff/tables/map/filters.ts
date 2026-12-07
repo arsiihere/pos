@@ -1,6 +1,7 @@
-import type { TableState } from '@pos/domain';
+import { waiterLate, type TableState } from '@pos/domain';
 import type { AlertCard, AlertLock } from '@pos/events';
 import type { MapPerson, MapTile, TableMapBody } from '../contracts';
+import { paidState } from '../paid-state';
 
 // 02a v1.1.6 §8 Table map (21b): the map's pure rules. What the screen shows comes from here so the components stay
 // thin: sections (zones in setup order, then No zone, then Archived tables), Mine, the zone heading's assignee (Q-25),
@@ -59,9 +60,28 @@ export function zoneAssignee(tiles: readonly MapTile[]): MapPerson | null {
   return tiles.every((t) => t.assignee?.staff_id === first.staff_id) ? first : null;
 }
 
-export function stateCounts(tiles: readonly MapTile[]): Record<TableState, number> {
-  const counts: Record<TableState, number> = { FREE: 0, SEATED: 0, ORDERED: 0, FOOD_ON_TABLE: 0, BILL_REQUESTED: 0, NEEDS_CLEANING: 0 };
-  for (const t of tiles) counts[t.state] += 1;
+/** ⚠️ 02a v1.1.17 DN-42 (QA2 D2-36): a legend chip — the six hub states plus Late and Ready */
+export type LegendKey = TableState | 'LATE' | 'READY';
+
+/**
+ * ⚠️ 02a v1.1.17 DN-42 (QA2 D2-36): the one legend chip a tile counts under — by its face (FloorTile `tileFace`): late,
+ * then ready, then its state word (Bill asked by its ask, never on a table to clean; "Eating · Held" as Eating).
+ */
+export function legendKey(tile: MapTile): LegendKey {
+  if (tile.state === 'FREE') return 'FREE';
+  if ((tile.late_min ?? null) !== null) return 'LATE';
+  if ((tile.ready_units ?? tile.ready_lines ?? 0) > 0) return 'READY';
+  // ⚠️ 02a v1.1.18 DN-47 (QA12-1): THE paid-state rule — "Paid · N coming" counts under Cooking, never To clean
+  const paid = paidState(tile);
+  if (paid !== null) return paid.kind === 'coming' ? 'ORDERED' : 'NEEDS_CLEANING';
+  if (tile.state !== 'NEEDS_CLEANING' && (tile.state === 'BILL_REQUESTED' || tile.bill_requested_at !== null)) return 'BILL_REQUESTED';
+  if (tile.state === 'ORDERED' && tile.held_only === true) return 'FOOD_ON_TABLE';
+  return tile.state;
+}
+
+export function stateCounts(tiles: readonly MapTile[]): Record<LegendKey, number> {
+  const counts: Record<LegendKey, number> = { FREE: 0, SEATED: 0, ORDERED: 0, LATE: 0, READY: 0, FOOD_ON_TABLE: 0, BILL_REQUESTED: 0, NEEDS_CLEANING: 0 };
+  for (const t of tiles) counts[legendKey(t)] += 1;
   return counts;
 }
 
@@ -86,29 +106,30 @@ export interface MapAlertRow {
   card?: AlertCard | undefined;
 }
 
-/** The part of the `orders` catch-up the late flag follows once the hub sends `open_slips` (H5). */
-export interface SlipOrders {
-  orders: Array<{ order_id: string; table_key: string }>;
-  open_slips?: Array<{ alert_id: string; order_ids: string[] }> | undefined;
-}
-
 const names = (t: MapTile): string[] => (t.joined_table_names.length > 0 ? t.joined_table_names : [t.name]);
 
 /**
- * Q-17: the tiles that are late — from my own open `slip_warning` rows. Until H5 a row is matched to a tile by
- * `table_code` (fixed at raise: after a move the flag stays on the old table). With `open_slips`, the row follows the
- * slip's `order_ids` (`table_key` is `dine_in:<seating_id>`) to the seating's current tile. Value = minutes late, or
- * null when the row carries no card. No void-waiting and no bill-paid flag (04, 05 not built).
+ * ⚠️ 02a v1.1.17 DN-35 / 03a v1.2.18 LN-1 / LN-6 (QA2 D2-1): the tile's minutes late at `nowMs` — `@pos/domain`
+ * waiterLate from the hub's `late_promise_ms` (the smallest promise among the rounds with food in flight), so the tile,
+ * the sheet, the round line and the phone show the same number at the same second. A hub older than v1.1.17 (field
+ * absent) → its `late_min`. Null = not late.
  */
-export function lateTables(rows: readonly MapAlertRow[], tiles: readonly MapTile[], orders: SlipOrders | null): Map<string, number | null> {
-  const late = new Map<string, number | null>();
-  for (const row of rows) {
-    if (row.kind !== 'slip_warning' || row.state !== 'open') continue;
-    const target = followSlip(row.alert_id, tiles, orders) ?? byTableCode(row.lock.table_code, tiles);
-    if (target === null) continue;
-    const minutes = row.card?.details?.minutes_late ?? null;
-    const was = late.get(target.table_id);
-    if (was === undefined || (minutes !== null && (was === null || minutes > was))) late.set(target.table_id, minutes);
+export function tileLateMin(tile: MapTile, nowMs: number): number | null {
+  if (tile.state === 'FREE') return null;
+  if (tile.late_promise_ms !== undefined) return waiterLate({ in_flight: tile.late_promise_ms !== null, promise_ms: tile.late_promise_ms, now_ms: nowMs });
+  return tile.late_min ?? null;
+}
+
+/**
+ * ⚠️ 02a v1.1.14 §8 DN-G3 (lane U1b): the tiles that are late — the same for every reader; replaces Q-17's "my own slip
+ * rows" (the old `lateTables`, removed). Value = minutes late. A joined party's tiles carry the same number.
+ * ⚠️ 02a v1.1.17 DN-35: live from `late_promise_ms` (`tileLateMin`).
+ */
+export function lateOfTiles(tiles: readonly MapTile[], nowMs: number): Map<string, number> {
+  const late = new Map<string, number>();
+  for (const t of tiles) {
+    const m = tileLateMin(t, nowMs);
+    if (m !== null) late.set(t.table_id, m);
   }
   return late;
 }
@@ -116,19 +137,6 @@ export function lateTables(rows: readonly MapAlertRow[], tiles: readonly MapTile
 function byTableCode(code: string | null | undefined, tiles: readonly MapTile[]): MapTile | null {
   if (code === null || code === undefined) return null;
   return tiles.find((t) => names(t).includes(code)) ?? null;
-}
-
-function followSlip(alertId: string, tiles: readonly MapTile[], orders: SlipOrders | null): MapTile | null {
-  const slip = orders?.open_slips?.find((s) => s.alert_id === alertId);
-  if (orders === null || slip === undefined) return null;
-  for (const orderId of slip.order_ids) {
-    const key = orders.orders.find((o) => o.order_id === orderId)?.table_key;
-    if (key === undefined || !key.startsWith('dine_in:')) continue;
-    const seating = key.slice('dine_in:'.length);
-    const tile = tiles.find((t) => t.seating_id === seating);
-    if (tile !== undefined) return tile;
-  }
-  return null;
 }
 
 /** An open `call_waiter` row as a Needs-you source: the table it names, who called, when. */
@@ -152,7 +160,7 @@ export function callsOf(rows: readonly MapAlertRow[], tiles: readonly MapTile[])
 
 // ------------------------------------------------------------------------------------------------- Needs you
 
-export type NeedsKind = 'bill' | 'late' | 'call' | 'clean' | 'ordering';
+export type NeedsKind = 'ready' | 'late' | 'naan' | 'bill' | 'call' | 'ordering' | 'approval' | 'clean';
 
 export interface NeedsItem {
   key: string;
@@ -167,26 +175,68 @@ export interface NeedsItem {
   mine?: boolean;
   /** who: the holder (bill, for tables that are not mine), the caller (call), the person ordering (ordering) */
   who?: string | null;
+  /** ⚠️ DN-G3: ready — the dishes at the pass; clean while food is pending — the items still to come */
+  count?: number;
+  /** ⚠️ DN-G3 (02a v1.1.13 TQ1-3 `food_pending`): a paid seating's one row reads "Paid · food coming · n items" until
+   *  every item is served, then "To clean" — the same row (kind `clean`, one per seating, QA7-23) */
+  food?: boolean;
+  /** ⚠️ DN-G3: late — the promise it was due at; naan — when the karahi lands (Unix ms) */
+  at?: number | null;
+  /** ⚠️ DN-G18: approval — the request's kind (void / comp / discount); information only */
+  approval?: ApprovalKind;
+}
+
+/** ⚠️ 02a v1.1.14 DN-G18: the waiting approvals "Floor now" lists as information (answered on the manager's own device). */
+export type ApprovalKind = 'void' | 'comp' | 'discount';
+const APPROVAL_KINDS: Record<string, ApprovalKind> = { void_approval: 'void', comp: 'comp', discount: 'discount' };
+
+export interface ApprovalItem {
+  alert_id: string;
+  table_id: string;
+  kind: ApprovalKind;
+  requester: string | null;
+  raised_at: number;
+}
+
+/** Open void / comp / discount requests on this device, matched to a tile by the request's table code. */
+export function approvalsOf(rows: readonly MapAlertRow[], tiles: readonly MapTile[]): ApprovalItem[] {
+  const out: ApprovalItem[] = [];
+  for (const row of rows) {
+    const kind = APPROVAL_KINDS[row.kind];
+    if (kind === undefined || row.state !== 'open') continue;
+    const tile = byTableCode(row.lock.table_code, tiles);
+    if (tile === null) continue;
+    out.push({ alert_id: row.alert_id, table_id: tile.table_id, kind, requester: row.lock.requester_name ?? null, raised_at: row.raised_at });
+  }
+  return out;
 }
 
 // ⚠️ 02a-DINE DN-4 (lane U1a): one list by urgency — late, then Bill asked, the calls, someone ordering, To clean;
-// inside a kind the oldest first. Food ready, naan waiting and payments wait for the U1b tile fields (DN-G3).
-const ORDER: NeedsKind[] = ['late', 'bill', 'call', 'ordering', 'clean'];
+// inside a kind the oldest first. ⚠️ U1b (02a v1.1.14 DN-G3, the hub's tile fields): Food ready first, then late, naan
+// waiting, Bill asked, calls, someone ordering, approvals (Floor now only), then the paid seatings' row (Paid · food
+// coming, else To clean).
+const ORDER: NeedsKind[] = ['ready', 'late', 'naan', 'bill', 'call', 'ordering', 'approval', 'clean'];
+
+/** DN-8: "Karahi lands {t} · send naan now?" once the karahi is about 3 minutes away (or already due). */
+const NAAN_LEAD_MS = 3 * 60_000;
 
 export const tileName = (t: MapTile): string => names(t).join(' + ');
 
 /**
- * 02a-S03 Needs you (CHANGES Q16, Q-17). A taker: my tables with Bill asked, To clean and late food, plus someone
- * ordering on a table of my zone. A waiter (no take-order): open calls and tables to clean. The cashier kiosk: every
- * Bill asked and every table to clean. "Bill paid {time}" waits for module 05, "Void waiting" for 04.
+ * 02a-S03 Needs you (CHANGES Q16, Q-17). A taker: my tables with Food ready, late food, naan waiting, Bill asked,
+ * Paid · food coming and To clean, plus someone ordering on a table of my zone. A waiter (no take-order): open calls
+ * and tables to clean. The cashier kiosk: every Bill asked and every table to clean. ⚠️ 02a v1.1.14 DN-G18 "Floor
+ * now" (`manager`: a manager profile, or a kiosk a manager signed in on): every seating's Food ready / late / Bill asked
+ * / Paid · food coming row plus To clean, and the waiting approvals as information only.
  */
 export function needsYou(o: {
   tiles: readonly MapTile[];
   staffId: string | null;
-  role: 'taker' | 'waiter' | 'cashier';
+  role: 'taker' | 'waiter' | 'cashier' | 'manager';
   nowMs: number;
   late: ReadonlyMap<string, number | null>;
   calls: ReadonlyArray<{ alert_id: string; table_id: string; requester: string | null; raised_at: number }>;
+  approvals?: readonly ApprovalItem[];
 }): NeedsItem[] {
   const items: NeedsItem[] = [];
   // ⚠️ 02b v1.0.41 QA7-23 (R7-23): a joined table has one tile per table — "T4 + T5" is one line per need, counted
@@ -200,19 +250,46 @@ export function needsYou(o: {
     items.push({ key: `${kind}:${t.table_id}`, kind, table_id: t.table_id, seating_id: t.seating_id, name: tileName(t), minutes: null, ...extra });
   };
   const billAge = (t: MapTile) => (t.bill_requested_at === null ? null : minutesSince(t.bill_requested_at, o.nowMs));
+  const ready = (t: MapTile) => t.ready_lines ?? 0;
+  // the paid seating's row: "Paid · food coming · n items" while food is pending (food_pending), else "To clean"
+  // ⚠️ 02a v1.1.18 DN-47: from THE paid-state rule ("Paid · N coming" / "To clean")
+  const paid = (t: MapTile, extra: Partial<NeedsItem> = {}) => {
+    const p = paidState(t);
+    add(t, 'clean', p?.kind === 'coming' ? { ...extra, food: true, count: p.n } : extra);
+  };
+  // the tile numbers (DN-G3): Food ready, late — for one person or for the floor
+  const numbers = (t: MapTile, mine: boolean, who: string | null) => {
+    if (ready(t) > 0) add(t, 'ready', { minutes: null, count: ready(t), mine, who });
+    // ⚠️ 02a v1.1.17 DN-35 (lane lead H-8): "Food was due {t}" is the promise that is late, never "Food together at"
+    if (o.late.has(t.table_id)) add(t, 'late', { minutes: o.late.get(t.table_id) ?? null, at: t.late_promise_ms !== undefined ? t.late_promise_ms : (t.next_promise_ms ?? null), mine, who });
+  };
   for (const t of o.tiles) {
     if (t.archived) continue;
     const mine = isMine(t, o.staffId);
     if (o.role === 'taker') {
+      if (mine) numbers(t, true, null);
+      const promise = t.next_promise_ms ?? null;
+      /* ⚠️ 02a v1.1.17 DN-32 (QA2 D2-7): only a naan-after-karahi round asks for "send naan" */ if (mine && (t.naan_held_orders ?? 0) > 0 && t.state !== 'NEEDS_CLEANING' && (promise === null || promise - o.nowMs <= NAAN_LEAD_MS)) add(t, 'naan', { at: promise, mine: true });
       if (t.state === 'BILL_REQUESTED' && mine) add(t, 'bill', { minutes: billAge(t), mine: true });
-      if (mine && o.late.has(t.table_id)) add(t, 'late', { minutes: o.late.get(t.table_id) ?? null, mine: true });
-      if (t.state === 'NEEDS_CLEANING' && mine) add(t, 'clean');
+      if (t.state === 'NEEDS_CLEANING' && mine) paid(t, { mine: true });
       if (t.lock !== null && !t.lock.mine && t.assignee?.staff_id === o.staffId && t.holder?.staff_id !== o.staffId) add(t, 'ordering', { who: t.lock.name });
+    } else if (o.role === 'manager') {
+      numbers(t, mine, t.holder?.name ?? null);
+      if (t.state === 'BILL_REQUESTED') add(t, 'bill', { minutes: billAge(t), mine: false, who: t.holder?.name ?? null });
+      if (t.state === 'NEEDS_CLEANING') paid(t, { mine, who: mine ? null : (t.holder?.name ?? null) });
     } else if (o.role === 'cashier') {
       if (t.state === 'BILL_REQUESTED') add(t, 'bill', { minutes: billAge(t), mine: false, who: t.holder?.name ?? null });
-      if (t.state === 'NEEDS_CLEANING') add(t, 'clean');
+      if (t.state === 'NEEDS_CLEANING') paid(t);
     } else if (t.state === 'NEEDS_CLEANING') {
-      add(t, 'clean');
+      paid(t);
+    }
+  }
+  if (o.role === 'manager') {
+    for (const a of o.approvals ?? []) {
+      const t = o.tiles.find((x) => x.table_id === a.table_id);
+      if (t !== undefined && !t.archived) {
+        items.push({ key: `approval:${a.alert_id}`, kind: 'approval', table_id: t.table_id, seating_id: t.seating_id, name: tileName(t), minutes: minutesSince(a.raised_at, o.nowMs), who: a.requester, approval: a.kind });
+      }
     }
   }
   if (o.role === 'waiter') {
@@ -226,7 +303,7 @@ export function needsYou(o: {
   const seenRow = new Set<string>();
   const once = items.filter((item) => {
     const tile = o.tiles.find((x) => x.table_id === item.table_id);
-    const key = item.kind === 'call' ? item.key : `${item.kind}:${tile?.seating_id ?? item.table_id}`;
+    const key = item.kind === 'call' || item.kind === 'approval' ? item.key : `${item.kind}:${tile?.seating_id ?? item.table_id}`;
     if (seenRow.has(key)) return false;
     seenRow.add(key);
     return true;
@@ -268,7 +345,7 @@ export function withFloor(href: string, floor_id: string | null): string {
 // ------------------------------------------------------------------------------------------- 02a-DINE floor
 
 /** ⚠️ 02a-DINE (lane U1a): the legend's state filter (null = every state). */
-export type StateFilter = TableState | null;
+export type StateFilter = LegendKey | null;
 
 /** A floor heading's section: the floor name, the zone name when there is one (never "No zone", DN-1 / G17). */
 export interface FloorSection {
@@ -303,8 +380,21 @@ export function oneTilePerSeating(map: TableMapBody | null): Set<string> {
   return keep;
 }
 
-/** Mine on the dine-in floor = my tables (held or assigned) and every free table (anyone may seat one). */
-export const mineOrFree = (tile: MapTile, staffId: string | null): boolean => (tile.state === 'FREE' && !tile.archived) || isMine(tile, staffId);
+/**
+ * ⚠️ 02a v1.1.17 DN-41 (QA2 D2-31): "my floors" = the configured floors with a table I hold or am assigned; none → null
+ * (every floor: a waiter with no zone).
+ */
+export function myFloors(map: TableMapBody | null, staffId: string | null): ReadonlySet<string> | null {
+  if (map === null || staffId === null) return null;
+  const out = new Set<string>();
+  for (const floor of map.floors) if (!floor.archived && floor.zones.some((z) => z.tables.some((x) => isMine(x, staffId)))) out.add(floor.floor_id);
+  return out.size === 0 ? null : out;
+}
+
+/** Mine on the dine-in floor = my tables (held or assigned) and the free tables — ⚠️ 02a v1.1.17 DN-41: on my floors only
+ *  (`onMyFloor` false = the tile's floor is not one of mine). */
+export const mineOrFree = (tile: MapTile, staffId: string | null, onMyFloor = true): boolean =>
+  (onMyFloor && tile.state === 'FREE' && !tile.archived) || isMine(tile, staffId);
 
 /**
  * ⚠️ 02a-DINE DN-1, DN-G15, DN-G17 (lane U1a): the floor's sections — per configured floor, its named zones in setup
@@ -314,8 +404,14 @@ export const mineOrFree = (tile: MapTile, staffId: string | null): boolean => (t
 export function floorSections(map: TableMapBody | null, o: { floor_id: string | null; filter: MapFilter; staffId: string | null; state: StateFilter }): FloorSection[] {
   if (map === null) return [];
   const one = oneTilePerSeating(map);
-  const keep = (tiles: readonly MapTile[]) =>
-    tiles.filter((t) => one.has(t.table_id) && (o.filter !== 'mine' || mineOrFree(t, o.staffId)) && (o.state === null || t.state === o.state));
+  const mineFloors = o.filter === 'mine' ? myFloors(map, o.staffId) : null;
+  const keep = (tiles: readonly MapTile[], floor_id: string | null = null) =>
+    tiles.filter(
+      (t) =>
+        one.has(t.table_id) &&
+        (o.filter !== 'mine' || mineOrFree(t, o.staffId, mineFloors === null || (floor_id !== null && mineFloors.has(floor_id)))) &&
+        (o.state === null || legendKey(t) === o.state),
+    );
   const out: FloorSection[] = [];
   const archived: MapTile[] = [];
   for (const floor of map.floors) {
@@ -325,10 +421,13 @@ export function floorSections(map: TableMapBody | null, o: { floor_id: string | 
     }
     if (o.floor_id !== null && floor.floor_id !== o.floor_id) continue;
     for (const zone of floor.zones.filter((z) => z.zone_id !== null)) {
-      const tiles = keep(zone.tables);
+      const tiles = keep(zone.tables, floor.floor_id);
       if (tiles.length > 0) out.push({ key: `${floor.floor_id}:${zone.zone_id ?? ''}`, kind: 'floor', floor_id: floor.floor_id, floor: floor.name, zone: zone.name === floor.name ? null : zone.name, tiles });
     }
-    const loose = keep(floor.zones.filter((z) => z.zone_id === null).flatMap((z) => z.tables));
+    const loose = keep(
+      floor.zones.filter((z) => z.zone_id === null).flatMap((z) => z.tables),
+      floor.floor_id,
+    );
     if (loose.length > 0) out.push({ key: `${floor.floor_id}:none`, kind: 'floor', floor_id: floor.floor_id, floor: floor.name, zone: null, tiles: loose });
   }
   const tail = keep(archived);
@@ -337,10 +436,11 @@ export function floorSections(map: TableMapBody | null, o: { floor_id: string | 
 }
 
 /** The free tables a party can be seated at, by floor (archived tables never): Seat a table's picker. */
-export function freeByFloor(map: TableMapBody | null): Array<{ floor_id: string; name: string | null; tiles: MapTile[] }> {
+/** ⚠️ 02a v1.1.17 DN-41 (QA2 D2-31): `floors` set → those floors only (Seat a table offers my floors) */
+export function freeByFloor(map: TableMapBody | null, floors: ReadonlySet<string> | null = null): Array<{ floor_id: string; name: string | null; tiles: MapTile[] }> {
   if (map === null) return [];
   return map.floors
-    .filter((f) => !f.archived)
+    .filter((f) => !f.archived && (floors === null || floors.has(f.floor_id)))
     .map((f) => ({ floor_id: f.floor_id, name: f.name, tiles: f.zones.flatMap((z) => z.tables).filter((t) => t.state === 'FREE' && !t.archived) }))
     .filter((f) => f.tiles.length > 0);
 }

@@ -316,9 +316,9 @@ describe('02a MergeTables (§3.11, §6.10)', () => {
     const ali = signIn('S_ALI');
     opened('T4', 'SEAT1', 'S_ALI');
     locked('T4', 'SEAT1', 'S_ALI', ali.deviceId);
-    const r = await merge(ali, mg('T4', 'SEAT1', 'T7', null));
+    const r = await merge(ali, mg('T4', 'SEAT1', 'T3', null));
     expect(r.status).toBe(200);
-    expect(r.body.data?.result).toEqual({ seating_id: 'SEAT1', table_ids: ['T4', 'T7'] });
+    expect(r.body.data?.result).toEqual({ seating_id: 'SEAT1', table_ids: ['T4', 'T3'] });
     expect(r.eventTypes).toEqual(['TablesMerged']);
     expect(mergedPayload()).toEqual({
       stream_type: 'table',
@@ -328,13 +328,13 @@ describe('02a MergeTables (§3.11, §6.10)', () => {
       payload: {
         into_seating_id: 'SEAT1',
         into_table_id: 'T4',
-        table_ids: ['T7'],
+        table_ids: ['T3'],
         absorbed_seating_id: null,
         order_ids: [],
         by_staff_id: 'S_ALI',
       },
     });
-    expect(tablesOf('SEAT1')).toEqual(['T4', 'T7']);
+    expect(tablesOf('SEAT1')).toEqual(['T3', 'T4']);
     expect(seatingRow('SEAT1')).toMatchObject({ primary_table_id: 'T4', holder_staff_id: 'S_ALI' });
     // the lock stays on S (merge takes no lock)
     expect(lockRows()).toMatchObject([{ table_id: 'T4', seating_id: 'SEAT1', staff_id: 'S_ALI', device_id: ali.deviceId }]);
@@ -454,7 +454,7 @@ describe('02a MergeTables (§3.11, §6.10)', () => {
     expect(tablesOf('SEAT2')).toEqual([]);
   });
 
-  it('[02a §3.1] bill_requested_at of S cleared when S2 brings an order; kept when S2 has none', async () => {
+  it('[02a §3.1] [02a v1.1.15 DN-5d] bill_requested_at of S kept when S2 brings an order and when S2 has none', async () => {
     const ali = signIn('S_ALI');
     opened('T1', 'SEAT1', 'S_ALI');
     placed('O1', 'SEAT1');
@@ -464,8 +464,10 @@ describe('02a MergeTables (§3.11, §6.10)', () => {
     expect(seatingRow('SEAT1')).toMatchObject({ state: 'BILL_REQUESTED' });
     opened('T3', 'SEAT3', 'S_ALI');
     placed('O3', 'SEAT3');
+    const askedAt = seatingRow('SEAT1').bill_requested_at;
+    expect(askedAt).not.toBeNull();
     expect((await merge(ali, mg('T1', 'SEAT1', 'T3', 'SEAT3'))).status).toBe(200);
-    expect(seatingRow('SEAT1')).toMatchObject({ state: 'ORDERED', bill_requested_at: null });
+    expect(seatingRow('SEAT1')).toMatchObject({ state: 'BILL_REQUESTED', bill_requested_at: askedAt });
   });
 
   it("[02a #26] absorbing another holder's seating without force → 403 other_owner; with force → merged", async () => {
@@ -651,12 +653,12 @@ describe('02a MergeTables (§3.11, §6.10)', () => {
       code: 'PERMISSION_DENIED',
       details: { reason: 'other_owner', table_id: 'T5', assigned_staff_id: 'S_SARA', holder_staff_id: 'S_BILAL' },
     });
-    // T6 is Bilal's, T4 nobody's
+    // T6 is Bilal's, T7 nobody's (same floor F2: v1.1.14 DN-16)
     opened('T6', 'SEAT6', 'S_BILAL');
-    opened('T4', 'SEAT4', 'S_BILAL');
-    const ok = await merge(bilal, mg('T6', 'SEAT6', 'T4', 'SEAT4'));
+    opened('T7', 'SEAT7', 'S_BILAL');
+    const ok = await merge(bilal, mg('T6', 'SEAT6', 'T7', 'SEAT7'));
     expect(ok.status).toBe(200);
-    expect(ok.body.data?.result).toEqual({ seating_id: 'SEAT6', table_ids: ['T6', 'T4'] });
+    expect(ok.body.data?.result).toEqual({ seating_id: 'SEAT6', table_ids: ['T6', 'T7'] });
   });
 
   it("[02a §3.11] joining a FREE table assigned to someone else without force → 403 other_owner (holder null); with force → joins", async () => {
@@ -669,9 +671,10 @@ describe('02a MergeTables (§3.11, §6.10)', () => {
       code: 'PERMISSION_DENIED',
       details: { reason: 'other_owner', table_id: 'T5', assigned_staff_id: 'S_SARA', holder_staff_id: null },
     });
-    opened('T2', 'SEAT2', 'S_BOSS');
-    expect((await merge(mgr, mg('T2', 'SEAT2', 'T5', null))).status).toBe(200);
-    expect(tablesOf('SEAT2')).toEqual(['T2', 'T5']);
+    // the same floor as T5 (F2: v1.1.14 DN-16)
+    opened('T7', 'SEAT2', 'S_BOSS');
+    expect((await merge(mgr, mg('T7', 'SEAT2', 'T5', null))).status).toBe(200);
+    expect(tablesOf('SEAT2')).toEqual(['T5', 'T7']);
   });
 
   it('[02a §3.15] requires_approval force grant counts as denied → 403 other_owner', async () => {
@@ -781,10 +784,11 @@ describe('02a MergeTables (§3.11, §6.10)', () => {
   it('[02a §6.10] scope over all tables (C8): take-order my_floors, a table of either side on another floor → 403 outside_scope { table_ids }', async () => {
     const zain = signIn('S_ZAIN');
     opened('T1', 'SEAT1', 'S_ZAIN');
+    // ⚠️ 02a v1.1.14 DN-16 (built v1.1.16): a FREE table on another floor is refused for its floor before the scope
     const out = await merge(zain, mg('T1', 'SEAT1', 'T7', null));
-    expect(out.status).toBe(403);
-    expect(out.body.error).toEqual({ code: 'PERMISSION_DENIED', details: { reason: 'outside_scope', table_ids: ['T7'] } });
-    // S's own joined table on another floor (seeded), and S2's tables
+    expect(out.status).toBe(409);
+    expect(out.body.error).toEqual({ code: 'MERGE_OTHER_FLOOR', details: { table_id: 'T7', floor_id: 'F2', into_floor_id: 'F1' } });
+    // S's own joined table on another floor (seeded: merged before v1.1.14, left as it is), and S2's tables
     opened('T2', 'SEAT2', 'S_ZAIN');
     joined('T2', 'SEAT2', 'T8');
     const s2 = await merge(zain, mg('T1', 'SEAT1', 'T2', 'SEAT2'));
@@ -806,17 +810,59 @@ describe('02a MergeTables (§3.11, §6.10)', () => {
   it('[02a §6.10] scope of the force grant (my_floors) over all tables; scope is checked last', async () => {
     const flo = signIn('S_FLO');
     opened('T1', 'SEAT1', 'S_ALI');
-    const out = await merge(flo, mg('T1', 'SEAT1', 'T6', null));
+    // a seating already spanning two floors (merged before v1.1.14, left as it is): the force grant's my_floors scope
+    // does not cover its F2 table
+    opened('T4', 'SEAT4', 'S_ALI');
+    joined('T4', 'SEAT4', 'T6');
+    const out = await merge(flo, mg('T4', 'SEAT4', 'T3', null));
     expect(out.status).toBe(403);
     expect(out.body.error).toEqual({ code: 'PERMISSION_DENIED', details: { reason: 'outside_scope', table_ids: ['T6'] } });
     // scope last: an earlier rule (other_owner without force; the 04 guard) wins over outside_scope
     const zain = signIn('S_ZAIN');
     opened('T2', 'SEAT2', 'S_ZAIN');
+    joined('T2', 'SEAT2', 'T8');
     expect((await merge(zain, mg('T2', 'SEAT2', 'T5', null))).body.error?.details).toMatchObject({ reason: 'other_owner' });
     registerMergeGuard(() => ({ code: 'MERGE_BLOCKED_BY_VOID', details: { order_item_ids: ['L'] } }));
-    expect((await merge(zain, mg('T2', 'SEAT2', 'T7', null))).body.error?.code).toBe('MERGE_BLOCKED_BY_VOID');
+    expect((await merge(zain, mg('T2', 'SEAT2', 'T3', null))).body.error?.code).toBe('MERGE_BLOCKED_BY_VOID');
     resetMergeGuard();
     expect((await merge(flo, mg('T1', 'SEAT1', 'T3', null))).status).toBe(200);
+  });
+
+  it('[02a #93] [v1.1.14 DN-16] joining a FREE table on another floor → 409 MERGE_OTHER_FLOOR { table_id, floor_id, into_floor_id }, nothing appended', async () => {
+    const ali = signIn('S_ALI');
+    opened('T1', 'SEAT1', 'S_ALI');
+    const before = eventCount();
+    const r = await merge(ali, mg('T1', 'SEAT1', 'T7', null));
+    expect(r.status).toBe(409);
+    expect(r.body.error).toEqual({ code: 'MERGE_OTHER_FLOOR', details: { table_id: 'T7', floor_id: 'F2', into_floor_id: 'F1' } });
+    expect(eventCount()).toBe(before);
+    expect(tablesOf('SEAT1')).toEqual(['T1']);
+  });
+
+  it('[02a #94] absorbing a seating on another floor → 409 MERGE_OTHER_FLOOR; the same floor passes', async () => {
+    const ali = signIn('S_ALI');
+    opened('T1', 'SEAT1', 'S_ALI');
+    opened('T7', 'SEAT7', 'S_ALI');
+    const r = await merge(ali, mg('T1', 'SEAT1', 'T7', 'SEAT7'));
+    expect(r.body.error).toEqual({ code: 'MERGE_OTHER_FLOOR', details: { table_id: 'T7', floor_id: 'F2', into_floor_id: 'F1' } });
+    opened('T2', 'SEAT2', 'S_ALI');
+    expect((await merge(ali, mg('T1', 'SEAT1', 'T2', 'SEAT2'))).status).toBe(200);
+  });
+
+  it('[02a #95] a stale seating_id answers TABLE_SEATING_CHANGED before MERGE_OTHER_FLOOR', async () => {
+    const ali = signIn('S_ALI');
+    opened('T1', 'SEAT1', 'S_ALI');
+    opened('T7', 'SEAT7', 'S_ALI');
+    expect((await merge(ali, mg('T1', 'SEAT_OLD', 'T7', 'SEAT7'))).body.error?.code).toBe('TABLE_SEATING_CHANGED');
+    expect((await merge(ali, mg('T1', 'SEAT1', 'T7', 'SEAT_OLD'))).body.error?.code).toBe('TABLE_SEATING_CHANGED');
+  });
+
+  it("[02a #136] [v1.1.16 review H-16] R23 before the floor: Sara's FREE T5 on F2 without force → 403 other_owner; with force → 409 MERGE_OTHER_FLOOR", async () => {
+    const ali = signIn('S_ALI');
+    opened('T1', 'SEAT1', 'S_ALI');
+    expect((await merge(ali, mg('T1', 'SEAT1', 'T5', null))).body.error?.details).toMatchObject({ reason: 'other_owner', table_id: 'T5' });
+    const flo = signIn('S_FLO');
+    expect((await merge(flo, mg('T1', 'SEAT1', 'T5', null))).body.error?.code).toBe('MERGE_OTHER_FLOOR');
   });
 
   it('[02a §6.10] D32 retransmit: same command_id → same response, no new event', async () => {

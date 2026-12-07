@@ -453,6 +453,36 @@ describe('[03b §6.16] point_lines frame (b21)', () => {
   });
 });
 
+describe('[03b v1.0.26 KQ2-1] held lines never on the Pass, also for a taken-over station', () => {
+  it('[03b v1.0.26 KQ2-1] (D2-3) a held round on a station under Pass takeover is in no point_lines frame and not in the catch-up; after HeldOrderSent it appears', async () => {
+    const cook = await start();
+    appendOrder(hub, { order_type: 'takeaway', lines: [{ order_item_id: 'A1', item_id: FX.piece }] });
+    fireLines(hub, FX.station, ['A1']);
+    const pass = await connect(cook.token, cook.sessionToken);
+    pairKds(hub, { stationId: FX.station });
+    const t0 = now();
+    kdsPresenceTick.due(readOnlyDb(hub.deps.db), engine(), t0);
+    expect(kdsPresenceTick.due(readOnlyDb(hub.deps.db), engine(), t0 + 30_000)).toBe(true);
+    hub.deps.writer.run((tx) => tx.append(kdsPresenceTick.intents(tx, tx.state as EngineState, t0 + 30_000)));
+    const { order_id } = appendOrder(hub, { order_type: 'takeaway', held: true, lines: [{ order_item_id: 'H1', item_id: FX.piece }] });
+    await settle();
+    expect(pass.messages.filter((m) => (m as { type?: string }).type === 'station_takeover')).toHaveLength(1);
+    // the catch-up a Pass (re)connecting now would get
+    const caught = body();
+    expect(caught.takeovers.map((t) => t.station_id)).toEqual([FX.station]);
+    const shown = (b: PointViewBody): string[] => [...b.orders.flatMap((o) => o.lines.map((l) => l.order_item_id)), ...b.takeovers.flatMap((t) => [...t.now, ...t.details].map((l) => l.order_item_id))];
+    expect(shown(caught)).not.toContain('H1');
+    appendOrder(hub, { order_type: 'takeaway', held: true, lines: [{ order_item_id: 'H2', item_id: FX.piece }] });
+    appendOrder(hub, { order_type: 'takeaway', lines: [{ order_item_id: 'C1', item_id: FX.piece }] });
+    await settle();
+    expect(ids(pointLines(pass)).flat()).toEqual(['C1']);
+    expect(shown(body())).not.toContain('H2');
+    append(hub, [{ stream_type: 'order', stream_id: order_id, event_type: 'HeldOrderSent', payload: { order_id } }]);
+    await settle();
+    expect(ids(pointLines(pass)).flat()).toEqual(['C1', 'H1']);
+  });
+});
+
 describe('[03b #68] table moves re-send the held lines (HK3, Q-47) - Pass sockets', () => {
   const tableMenu = (): BranchConfig => {
     const m = fixtureMenu();
@@ -538,6 +568,37 @@ describe('[03b #68] table moves re-send the held lines (HK3, Q-47) - Pass socket
     fireLines(hub, FX.station, ['D1', 'D2']);
     await settle();
     expect(lineIds(pointLines(ws))).toEqual([['D1'], ['X1']]);
+  });
+
+  // ⚠️ 03b v1.0.27 KQ12-1 (QA12-1 (4), 02a v1.1.18 DN-49): a table cleaned with food not served keeps it on the Pass,
+  // labelled; the TableCleaned commit re-sends its lines with `cleared: true`; a catch-up builds the same
+  it('[03b v1.0.27 KQ12-1] TableCleaned (cleaned) with a line not served: one point_lines frame re-sends it as { label: T4, cleared: true }; the catch-up says the same; another seating unchanged', async () => {
+    const cook = await startTables();
+    dineIn('T4', 'SE4', 'D1');
+    dineIn('T5', 'SE5', 'D2');
+    const ws = await connect(cook.token, cook.sessionToken);
+    await settle();
+    append(hub, [{ stream_type: 'table', stream_id: 'T4', event_type: 'BillClosed', payload: { seating_id: 'SE4' } }]);
+    tableEvent('T4', 'TableCleaned', { seating_id: 'SE4', table_ids: ['T4'], reason: 'cleaned' });
+    await settle();
+    expect(lineIds(pointLines(ws))).toEqual([['D1']]);
+    expect(pointLines(ws)[0]!.lines[0]!.identifier).toEqual({ kind: 'table', label: 'T4', cleared: true });
+    const again = await connect(cook.token, cook.sessionToken);
+    const view = catchUpState(again).point_view as PointViewBody;
+    const ids = Object.fromEntries(view.orders.flatMap((o) => o.lines).map((l) => [l.order_item_id, l.identifier]));
+    expect(ids['D1']).toEqual({ kind: 'table', label: 'T4', cleared: true });
+    expect(ids['D2']).toEqual({ kind: 'table', label: 'T5' });
+  });
+
+  it('[03b v1.0.27 KQ12-1] a seating that left without an order, or merged away, is never "cleared"', async () => {
+    const cook = await startTables();
+    dineIn('T9', 'SE9', 'D1');
+    const o10 = dineIn('T10', 'SE10', 'D2');
+    const ws = await connect(cook.token, cook.sessionToken);
+    await settle();
+    tableEvent('T9', 'TablesMerged', { into_seating_id: 'SE9', into_table_id: 'T9', table_ids: ['T10'], absorbed_seating_id: 'SE10', order_ids: [o10] });
+    await settle();
+    for (const f of pointLines(ws)) for (const l of f.lines) expect((l.identifier as { cleared?: boolean }).cleared).toBeUndefined();
   });
 
   it('[03b #68] statements ≤ 2 + 1 per hook (KDS and Pass each), only in a commit with a table event', async () => {

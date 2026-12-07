@@ -28,12 +28,18 @@ export interface OpenBillRow {
   has_open_request: boolean;
   /** ⚠️ 05 v1.0.41 DB-11 (G-33, R2-5): the takeaway / parking key's phone, last 4 digits only (never the number) */
   phone_last4: string | null;
+  /** ⚠️ 05 v1.0.65 QA10-6 (R10-6): opened before the open business day began (absent from an older hub) */
+  from_earlier_day?: boolean;
+  /** ⚠️ 05 v1.0.65 QA10-12: the typed customer name, full (absent from an older hub) */
+  customer_name?: string | null;
   /** ⚠️ 05 v1.0.41 DB-13: when the bill was asked for (tablet Bill, check bill, or the key all ready); null = not asked */
   asked_at: number | null;
   /** ⚠️ 05 v1.0.41 DB-13: the pre-check, computed by the hub at read */
   block_reasons: DeskPrecheckReason[];
   /** ⚠️ 05 v1.0.50 S2: the counter taking payment for this bill (live), null = none; absent = an older hub */
   hold?: BillHold | null;
+  /** ⚠️ 05 v1.0.64 D2: a round was sent after the ask (and after the last check bill) — "+ new items"; absent = an older hub */
+  new_items?: boolean;
 }
 
 /** ⚠️ 05 v1.0.50 S2 (one bill, one counter): the bill view's / open-bills row's `hold` — the device taking payment. */
@@ -53,6 +59,24 @@ export type DeskPrecheckReason = 'void_pending' | 'weight_pending' | 'tax_unreso
 export interface OpenBillsBody {
   bills: OpenBillRow[];
   as_of_seq: number;
+  /** ⚠️ 05 v1.0.70 QA12-3 (additive; absent from an older hub): approved returns still to give back */
+  give_backs?: GiveBackView[];
+}
+
+/** ⚠️ 05 v1.0.70 QA12-3: §6.2 `give_backs[]` — one approved return whose money is not given back yet */
+export interface GiveBackView {
+  return_id: string;
+  bill_id: string;
+  identifier: string;
+  order_type: 'dine_in' | 'takeaway' | 'parking' | string;
+  invoice_id: string;
+  invoice_ref: string;
+  credit_invoice_id: string;
+  credit_invoice_ref: string;
+  refund_minor: number;
+  returned_at: number;
+  requester_name: string | null;
+  approver_name: string | null;
 }
 
 /** ⚠️ 05 v1.0.41 DB-11 §6.2b `GET /queries/bills-today` one row (newest first; `bill_id` null for a projected bill). */
@@ -67,6 +91,8 @@ export interface BillsTodayRow {
   token: number | null;
   plate: string | null;
   customer_first_name: string | null;
+  /** ⚠️ 05 v1.0.65 QA10-12: the full typed name (absent from an older hub) */
+  customer_name?: string | null;
   /** last 4 digits only; the desk never gets the number */
   phone_last4: string | null;
   opened_at: number;
@@ -186,6 +212,8 @@ export interface BillViewLine {
   closed_units?: number;
   /** ⚠️ 05 v1.0.41 §6.1 (DB-12): units returned from the bill's live sale invoices (a CLOSED bill); absent (an older hub) = 0 */
   returned_units?: number;
+  /** §6.1 / 02b Q-7: the line's plain options (per unit, as ordered); ⚠️ 05 v1.0.69 DQ2-1 shown under the line; absent = none */
+  options?: Array<{ name: string; quantity: number }>;
 }
 
 /** ⚠️ 05 v1.0.41 §6.1 (DB-12): one return of a CLOSED bill; `refunded` once RecordReturnRefund gave the money back. */
@@ -245,6 +273,8 @@ export interface BillView {
   check_printed_at: number | null;
   /** ⚠️ 05 v1.0.50 S9: the last printed check bill (total at the default class, when); null = none; absent = an older hub */
   check_bill?: { total_minor: number; printed_at: number } | null;
+  /** ⚠️ 05 v1.0.68 QA11-9 (R11-9): the printed check bill shows an old amount ("Old amount — print again"); absent = an older hub */
+  check_old?: boolean;
   /** ⚠️ 05 v1.0.61 QA8-9 (R8-9, 03c PQ8-3): the bill's kitchen tickets that did not print, by printer; absent = an older hub */
   not_printed?: Array<{ printer_name: string; order_item_ids: string[] }>;
   buyer: { required: boolean; threshold_minor: number | null; waived: boolean };
@@ -594,6 +624,8 @@ export interface XReportView {
   open_shifts?: Array<{ shift_id: string; staff_name: string | null; opened_at: number; is_drawer: boolean; drawer_device_id: string | null; drawer_name: string | null }>;
   /** ⚠️ 05 v1.0.62 QA9-11 (R9-11): when the business day opened (absent on an older hub) */
   day_opened_at?: number;
+  /** ⚠️ 05 v1.0.65 QA10-8 (R10-8): the day close's own unpaid list, every order id (absent from an older hub) */
+  unbilled_orders?: Array<{ order_id: string; order_ids: string[]; identifier: string; due_minor: number; open_minutes: number }>;
   /** ⚠️ 05 v1.0.54 QA5-9 (R5-9): every waiting void and money request (absent from an older hub) */
   waiting?: Array<{ alert_id: string; kind: string; identifier: string | null; item: string | null; requester_name: string | null; table_code: string | null }>;
 }

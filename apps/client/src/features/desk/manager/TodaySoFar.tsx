@@ -5,7 +5,8 @@ import { Chip, Ico, Money, Num, Rs, Tm } from '../parts';
 import { DtText, TText, dt } from '../i18n';
 import { clockText, majorOf, minorOf } from '../format';
 import type { ManagerData, TodayView } from '../data/manager-types';
-import { Back, dayLabel, LoadFailed, MgrRoot, printToast, type Toast } from './parts';
+import { Back, dayLabel, followReport, LoadFailed, MgrRoot, type Toast, loadFailed } from './parts';
+import type { LiveBus } from '../../staff/shell/live';
 import { idName } from '../Rail';
 
 // 05 v1.0.43 DU-22 (frame TodaySoFar, "was X report"; gen/frames_mgr.py `today`): the day so far in plain words
@@ -25,6 +26,8 @@ export interface ReportProps {
    * a screen reads the hub again on each. Absent = no live source (tests, an older shell).
    */
   live?: (onChange: () => void) => () => void;
+  /** ⚠️ 05 v1.0.71 QA13-13: the shell's live bus — a report print follows its job's `print_job` frame to the end */
+  jobs?: Pick<LiveBus, 'subscribe'>;
 }
 
 /** ⚠️ 05 v1.0.47 QA-29 (F12): read again on every live bill frame (the subscription follows `load`) */
@@ -40,7 +43,7 @@ export function TodaySoFar(p: ReportProps) {
   const [busy, setBusy] = useState(false);
   const load = useCallback(async () => {
     const r = await data.today();
-    setFailed(!r.ok);
+    setFailed(loadFailed(r)); // ⚠️ 05 v1.0.68 QA11-8: between days is no failure
     if (r.ok) {
       setV(r.data);
       setAsOf(p.now());
@@ -54,7 +57,7 @@ export function TodaySoFar(p: ReportProps) {
     setBusy(true);
     const r = await data.printToday();
     setBusy(false);
-    p.toast(printToast(r));
+    followReport(r, p.toast, p.jobs);
   };
   const tm = (ms: number) => <Tm>{clockText(ms, p.utcOffsetMs)}</Tm>;
 

@@ -1,5 +1,5 @@
 import type { HubResult } from '../../../api/hub-admin';
-import type { CashNotes, CloseBusinessDayResult, CloseShiftResult, CountShiftResult, HandoverCountResult, NotReceivedReason, RecordCardSettlementResult } from '../../billing/contracts';
+import type { CashNotes, CloseBusinessDayResult, CloseShiftResult, CountShiftResult, HandoverCountResult, NotReceivedReason, RecordCardSettlementResult, ZPrintView } from '../../billing/contracts';
 import type { CardSettlementRow, DeskShift, MoneyFlagRow, ToVerifyRow } from './types';
 
 // 05 v1.0.43 DU-20 – DU-24 (shift + Manager tools): what My shift and Manager tools read and write — desk-build's
@@ -19,7 +19,8 @@ export type DiffReason = (typeof DIFF_REASONS)[number];
 
 export interface ShiftData {
   /** §6.16 + DB-20 / DB-4; 404 SHIFT_NOT_FOUND = no own open shift */
-  shift(): Promise<HubResult<DeskShift>>;
+  /** ⚠️ 05 v1.0.71 QA13-11: `shift_id` = that shift (a closed one too); absent = my open shift */
+  shift(shift_id?: string): Promise<HubResult<DeskShift>>;
   /** §6.17 + DB-10 `notes` (counted_minor = Σ notes, the screen's figure; the hub computes its own from the notes) */
   /** ⚠️ 05 v1.0.59 QA7-3: the reason (and its note) of a difference, given before the close */
   countShift(p: { shift_id: string; counted_minor: number; notes: ShiftNotes; reason_code?: DiffReason; note?: string }): Promise<HubResult<CountShiftResult>>;
@@ -34,6 +35,8 @@ export interface ShiftData {
   explainDifference(p: { shift_id: string; reason: DiffReason; note?: string }): Promise<HubResult<{ saved: boolean }>>;
   /** who can take over (the sign-in roster) */
   roster(): Promise<HubResult<Array<{ staff_id: string; display_name: string }>>>;
+  /** ⚠️ 05 v1.0.67 SM-4 (system map B7.2): print the counted shift's report slip; absent = an older hub (no slip) */
+  printShiftReport?(shift_id: string): Promise<HubResult<{ printed: boolean; printer_name: string | null }>>;
 }
 
 /** a money row of a payment mode on Today so far */
@@ -143,6 +146,10 @@ export interface DayCheck {
   /** ⚠️ 05 v1.0.62 QA9-11 (R9-11): the wallet money carried in from an earlier day (the X's `brought_forward`, each
    *  mode × person once) — named in the wallet row, never left out of Day 2's checklist */
   carried?: Array<{ mode_name: string; name: string; amount_minor: number }>;
+  /** ⚠️ 05 v1.0.65 QA10-6 (R10-6): wallet payments still to verify from an earlier day (the X's `unverified` entries with
+   *  `from_business_date`) — listed "To verify · from <day>", counted in the row (never green while one is open) */
+  /** ⚠️ 05 v1.0.68 QA11-8: + `z_no`, the DR that closed that day session (absent from an older hub) */
+  verify_from?: Array<{ business_date: string; z_no?: number; mode_name: string; name: string; amount_minor: number }>;
   fiscal_pending: number;
   /** ⚠️ 05 v1.0.47 QA-13 (F42): every invoice of the day is `not_required` (none sent, waiting or refused): "Not needed" */
   fiscal_not_needed?: boolean;
@@ -160,15 +167,18 @@ export interface ManagerRequest {
   who: string | null;
   at: number;
   amount_minor: number | null;
+  /** ⚠️ 05 v1.0.65 QA10-3: the 01d kind and card label key, so the list words its amount and facts as every surface does */
+  kind?: string;
+  card_key?: string | null;
 }
 
 
 
 export interface ManagerData {
   today(): Promise<HubResult<TodayView>>;
-  printToday(): Promise<HubResult<{ printed: boolean; printer_name: string | null }>>;
+  printToday(): Promise<HubResult<{ printed: boolean; printer_name: string | null; job_id?: string | null }>>; // ⚠️ 05 v1.0.71 QA13-13: + job_id
   closedDays(cursor: string | null): Promise<HubResult<{ rows: ClosedDayRow[]; next_cursor: string | null }>>;
-  printDay(business_date: string): Promise<HubResult<{ printed: boolean; printer_name: string | null }>>;
+  printDay(business_date: string): Promise<HubResult<{ printed: boolean; printer_name: string | null; job_id?: string | null }>>; // ⚠️ 05 v1.0.71 QA13-13: + job_id
   /** DB-4 */
   toVerify(state: 'unverified' | 'all'): Promise<HubResult<ToVerifyRow[]>>;
   /** ⚠️ 05 v1.0.47 QA-25; ⚠️ 05 v1.0.50 S5: Not received = `not_received` with its reason (+ note); the hub marks the payment (a shortage on its shift), never reopens the bill */
@@ -185,5 +195,6 @@ export interface ManagerData {
   /** 01a §6.18b; 409 DAY_CLOSE_BLOCKED = a guard the check did not show (the hub's guard order) */
   closeDay(): Promise<HubResult<CloseBusinessDayResult>>;
   /** R-85: the newest Z of a date (its number), null = none */
-  zOf(business_date: string): Promise<HubResult<{ z_no: number } | null>>;
+  /** ⚠️ 05 v1.0.70 QA12-2: `print` = the Z's latest print job (absent: not known) */
+  zOf(business_date: string): Promise<HubResult<{ z_no: number; print?: ZPrintView | null } | null>>;
 }

@@ -80,6 +80,8 @@ export const PayloadObject = z
     // ⚠️ 02b v1.0.38 S6b (lead 2026-12-01, QA4 R4-4): Hold on a round for an EXISTING open dine-in / parking bill — the
     // round goes on that bill held (OrderHeld): counted, never sent to the kitchen until Send (SendHeldOrder) or Paid
     hold: z.literal(true).optional(),
+    // ⚠️ 02b v1.0.45 DN-B38 (QA2 D2-7): the chained held round of §3.12 is "naan after karahi" (OrderHeld.after); with hold only
+    after_karahi: z.literal(true).optional(),
     // ⚠️ 02b v1.0.39 S6b-5 (05 v1.0.54 R5-1, QA5 BLOCKER): the bill the tablet saw — an order of the open dine-in /
     // parking bill on its screen when the round started. Billed when the round arrives (Send, Hold or a queued submit)
     // → 409 BILL_NOT_OPEN { state: 'closed' }: never a new bill by accident. Absent = "Start a new bill" (explicit).
@@ -97,6 +99,7 @@ function checkShape(p: Payload, rc: z.RefinementCtx): void {
   }
   // ⚠️ 02b v1.0.38 S6b: a takeaway (no bill yet) stays a device draft — a held round is dine-in or parking only
   if (p.hold === true && p.order_type === 'takeaway') rc.addIssue({ code: 'custom', path: ['hold'], message: 'dine-in or parking only' });
+  if (p.after_karahi === true && p.hold !== true) rc.addIssue({ code: 'custom', path: ['after_karahi'], message: 'with hold only' });
   if (p.bill_order_id !== undefined && p.order_type === 'takeaway') rc.addIssue({ code: 'custom', path: ['bill_order_id'], message: 'dine-in or parking only' });
   // ⚠️ 02b v1.0.42 DN-2 (DN-G2): a FREE table has no bill yet (S6b-5's step 1b never runs for it)
   if (p.open_table !== undefined && p.order_type === 'dine_in' && p.bill_order_id !== undefined) rc.addIssue({ code: 'custom', path: ['open_table'], message: 'no_bill_yet' });
@@ -335,7 +338,7 @@ function handle(ctx: CommandCtx, payload: Payload, log: FastifyInstance['log']):
     ...lockDrafts,
     onOrder('OrderPlaced', placed),
     // ⚠️ 02b v1.0.38 S6b / 03a v1.2.14: OrderHeld before its ItemAdded, so the engine never plans the round
-    ...(payload.hold === true ? [onOrder('OrderHeld', { order_id: payload.order_id })] : []),
+    ...(payload.hold === true ? [onOrder('OrderHeld', { order_id: payload.order_id, ...(payload.after_karahi === true ? { after: 'karahi' } : {}) })] : []),
     ...kitchenAdded.map((a) => onOrder('ItemAdded', a)),
     ...zoneAdded.map((a) => onOrder('ItemAdded', a)),
     ...reserved.drafts.map((d) => ({ ...d, payload: d.payload as Record<string, unknown>, ...envelope })),

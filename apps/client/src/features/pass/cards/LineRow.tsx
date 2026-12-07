@@ -1,9 +1,10 @@
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import { t } from '../../../i18n';
 import { fill } from '../../../i18n/en';
 import { lineTags } from '../../kds/slots';
 import { priorityText } from '../../kds/station/parts';
 import type { PointLine } from '../contracts';
+import { qtyText } from '../../kds/station/qty';
 
 // 03b v1.0.8 §3.4 (P2; frame 03b-C11 in PassCards / Pass): one Pass line — units x item, the slot tags (03c `printed`)
 // and the stage chip (waiting / cooking / done / handed over: icon + word + colour), the options and kitchen note
@@ -39,16 +40,17 @@ export function stageOf(line: PointLine): keyof typeof TONE {
 export function LineRow({ line, actions, round, of }: { line: PointLine; actions?: ReactNode; round?: string; of?: { done: number; all: number } }) {
   const stage = stageOf(line);
   const tags = lineTags(line);
-  const extra = [...line.options, ...(line.kitchen_note === null ? [] : [`“${line.kitchen_note}”`])];
+  // ⚠️ 03b v1.0.26 KQ2-6 (QA2 D2-26): the note is an isolated run (<bdi>) with the quotes outside
+  const extra: ReactNode[] = [...line.options, ...(line.kitchen_note === null ? [] : [<Fragment key="note">“<bdi>{line.kitchen_note}</bdi>”</Fragment>])];
   return (
     <div className={line.handed_over ? 'pl ho' : 'pl'} data-id={line.order_item_id}>
       <span className="pl__t">
-        <span className="q">{line.units} x</span>
+        <span className="q">{qtyText(line.units)}</span>
         {line.item_name}
       </span>
       <span className="row">
         {tags.map((tag) => (
-          <span key={tag.key} className="ptag">
+          <span key={tag.key} className={tag.key === "not_printed" ? "ptag ptag--warn" : "ptag"} data-tag={tag.key}>
             <svg className="ico" viewBox="0 0 24 24" aria-hidden="true">
               <path d="M7 9V3.5h10V9" />
               <rect x="3.5" y="9" width="17" height="8" rx="2" />
@@ -79,7 +81,16 @@ export function LineRow({ line, actions, round, of }: { line: PointLine; actions
           {t(`pass.stage.${stage}`)}
         </span>
       </span>
-      {extra.length > 0 && <span className="pl__o">{extra.join(' · ')}</span>}
+      {extra.length > 0 && (
+        <span className="pl__o">
+          {extra.map((x, i) => (
+            <Fragment key={i}>
+              {i > 0 && ' · '}
+              {x}
+            </Fragment>
+          ))}
+        </span>
+      )}
       {/* ⚠️ 03b v1.0.16 §3.10, §6.15 (R3-M-1), D7: a line a Pass archive moved here, with the old point's name, on its own
           full-width line under the item (the status row keeps its width) */}
       {line.moved_from !== undefined && (

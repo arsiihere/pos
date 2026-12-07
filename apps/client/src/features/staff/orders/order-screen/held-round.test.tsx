@@ -13,8 +13,10 @@ import { DraftStoreContext, OrderScreen } from './OrderScreen';
 // held Round 2 on T14 (Paye); it never reached the bill. A table with no bill yet keeps the device draft; an old local
 // round for a table whose bill is now paid is never attached ("This bill was paid — round not added").
 
-vi.mock('../../tables/lock/useTableLock', () => ({ useTableLock: () => ({ banner: null, canSend: true, release: async () => {} }) }));
-vi.mock('../../tables/lock/LockBanner', () => ({ LockBanner: () => null }));
+// the lock banner the hook reports (a frame: the hub released the lock on Paid); the stub draws a marker for it
+const lk = vi.hoisted(() => ({ banner: null as null | { kind: string; table: string } }));
+vi.mock('../../tables/lock/useTableLock', () => ({ useTableLock: () => ({ banner: lk.banner, canSend: true, release: async () => {} }) }));
+vi.mock('../../tables/lock/LockBanner', () => ({ LockBanner: ({ state }: { state: { kind: string } | null }) => (state === null ? null : <div data-lock-banner={state.kind} />) }));
 vi.mock('../../tables/offline/OfflineBar', () => ({ OfflineBar: () => null }));
 const nav = vi.hoisted(() => ({ to: [] as string[] }));
 vi.mock('../../../../app/router', async (orig) => ({ ...(await orig<object>()), navigate: (p: string) => nav.to.push(p) }));
@@ -92,6 +94,15 @@ describe('[02b v1.0.38 S6b] Hold on a round for an existing open bill', () => {
     expect(s.toasts).toContain('Held · not sent to hub yet');
   });
 
+  it('[02b v1.0.45 DN-B38] a plain Hold is not naan after karahi: no after_karahi on the payload', async () => {
+    const s = await screen({ answer: { status: 'queued', entry_id: 'Q1' }, orders: [{ billed: false }] });
+    s.m.click(s.m.container.querySelector<HTMLElement>('.mi[aria-label="Paye"]'));
+    s.m.click(s.m.button('Hold'));
+    await flush(10);
+    expect(s.calls[0]![1]).toMatchObject({ hold: true });
+    expect(s.calls[0]![1]).not.toHaveProperty('after_karahi');
+  });
+
   it('the hub took it: "Held on the bill — not sent to the kitchen"; back to the table', async () => {
     const s = await screen({ answer: { status: 'sent', result: { order_id: 'R2', token: null, groups: [], lines: [] } }, orders: [{ billed: false }] });
     s.m.click(s.m.container.querySelector<HTMLElement>('.mi[aria-label="Paye"]'));
@@ -140,6 +151,7 @@ describe('[02b v1.0.39 S6b-5; 05 v1.0.54 R5-1] the round carries the bill the ta
   afterEach(() => {
     document.body.innerHTML = '';
     nav.to = [];
+    lk.banner = null;
   });
   const paid = { status: 'refused', error: { kind: 'api', status: 409, code: 'BILL_NOT_OPEN', details: { bill_id: null, state: 'closed' } } } as EnqueueResult;
 
@@ -180,6 +192,26 @@ describe('[02b v1.0.39 S6b-5; 05 v1.0.54 R5-1] the round carries the bill the ta
     expect(s.calls).toHaveLength(2);
     expect(s.calls[1]![1]).not.toHaveProperty('bill_order_id');
   });
+
+  // QA5-1 on CI: the hub releases the table lock on Paid; its floating "Your table was released · Keep as draft" covered
+  // "Start a new bill" whenever the release frame landed before the tap. The paid notice owns that moment.
+  for (const when of ['before the tap', 'between the tap and the hub answer'] as const) {
+    it(`the lock released on Paid (${when}): no lock banner over the paid notice; Start a new bill sends the round`, async () => {
+      lk.banner = when === 'before the tap' ? { kind: 'released_by', table: 'T14' } : null;
+      const s = await screen({ answer: paid, orders: [{ billed: false }] });
+      s.m.click(s.m.container.querySelector<HTMLElement>('.mi[aria-label="Paye"]'));
+      s.m.click(s.m.button('Send'));
+      if (when !== 'before the tap') lk.banner = { kind: 'released_by', table: 'T14' };
+      await flush(10);
+      const notice = s.m.container.querySelector<HTMLElement>('[data-held-paid]');
+      expect(notice?.textContent).toContain('This bill was paid — round not added');
+      expect(s.m.container.querySelector('[data-lock-banner]')).toBeNull();
+      s.m.click(s.m.button('Start a new bill', notice!));
+      await flush(10);
+      expect(s.calls).toHaveLength(2);
+      expect(s.calls[1]![1]).not.toHaveProperty('bill_order_id');
+    });
+  }
 
   it('Discard after the refusal throws the round away', async () => {
     const s = await screen({ answer: paid, orders: [{ billed: false }] });
