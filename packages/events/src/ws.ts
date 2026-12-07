@@ -106,7 +106,8 @@ export type WsStationPlan = z.infer<typeof WsStationPlan>;
 
 // 03b §4.4 LineDetail on the wire (the @pos/domain type, as a schema); §6.16 frames.
 const IdentifierSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('table'), label: z.string() }),
+  // ⚠️ 03b v1.0.27 KQ12-1 (QA12-1 (4)): `cleared` = the order's table was marked clean with this food not served
+  z.object({ kind: z.literal('table'), label: z.string(), cleared: z.boolean().optional() }),
   z.object({ kind: z.literal('token'), token: z.number().int(), date: z.string().nullable() }),
   z.object({ kind: z.literal('parking'), car_number: z.string(), car_type: z.enum(['sedan', 'mini', 'large']) }),
 ]);

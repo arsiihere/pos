@@ -183,6 +183,7 @@ export const ordersOf: OrdersOf = (db: Database.Database, seating_id: string) =>
         billed_at: r.billed_at,
         held: r.held === 1 && r.billed_at === null, // ⚠️ 02b v1.0.38 S6b
         held_after: r.held === 1 && r.billed_at === null && r.held_after === 'karahi' ? 'karahi' : null, // ⚠️ 02b v1.0.45 DN-B38
+        held_paid: heldPaid(r),
         day_closed_at: r.day_closed_at,
         sent_after_reconnect: r.sent_after_reconnect === 1,
         has_phone: r.has_phone === 1,
@@ -195,6 +196,13 @@ export const ordersOf: OrdersOf = (db: Database.Database, seating_id: string) =>
   }
   return out;
 };
+
+/** ⚠️ 02b v1.0.46 DN-B49 (QA12-6): the one rule — a held round (orders.held = 1) whose bill closed was fired by Paid
+ *  (a round sent by hand has held = 0, HeldOrderSent); its naan-after-karahi mark is the OrderHeld.after already read */
+export function heldPaid(r: { held: number; billed_at: number | null; held_after: string | null }): 'after_karahi' | 'plain' | null {
+  if (r.held !== 1 || r.billed_at === null) return null;
+  return r.held_after === 'karahi' ? 'after_karahi' : 'plain';
+}
 
 /** 02b §4.2 `readOrder` head (04 row Q-2; G-14, G-16). */
 export interface ReadOrderHead {

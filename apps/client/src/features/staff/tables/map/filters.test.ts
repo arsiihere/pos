@@ -115,12 +115,23 @@ describe('[02a §8 Table map] filters', () => {
     expect(c).toEqual({ FREE: 1, SEATED: 0, ORDERED: 1, LATE: 1, READY: 1, FOOD_ON_TABLE: 1, BILL_REQUESTED: 1, NEEDS_CLEANING: 1 });
     expect(Object.values(c).reduce((a, b) => a + b, 0)).toBe(tiles.length);
     // the same bucket as the tile's face
-    const KIND: Record<string, string> = { late: 'LATE', ready: 'READY', bill: 'BILL_REQUESTED' };
+    const KIND: Record<string, string> = { late: 'LATE', ready: 'READY', bill: 'BILL_REQUESTED', food: 'ORDERED' };
     for (const x of tiles) {
       const f = tileFace(x, 10);
-      const want = KIND[f.kind] ?? Object.entries(DN_WORD).find(([, w]) => w === f.word)?.[0];
+      const want = KIND[f.kind] ?? (f.word === 'dn.st.paid' ? 'NEEDS_CLEANING' : Object.entries(DN_WORD).find(([, w]) => w === f.word)?.[0]);
       expect(legendKey(x)).toBe(want);
     }
+  });
+
+  it('[02a v1.1.18 DN-47] (QA12-1) the counter\'s counts read paidState: "Paid · N coming" counts under Cooking, never To clean; "Paid" under To clean; late / ready still first', () => {
+    const tiles = [
+      tile('P1', { state: 'NEEDS_CLEANING', seating_id: 'S1', food_pending: true, unserved_count: 1 }),
+      tile('P2', { state: 'NEEDS_CLEANING', seating_id: 'S2' }),
+      tile('P3', { state: 'NEEDS_CLEANING', seating_id: 'S3', food_pending: true, unserved_count: 2, ready_units: 1 }),
+      tile('P4', { state: 'NEEDS_CLEANING', seating_id: 'S4', food_pending: true, unserved_count: 2, late_min: 7, late_promise_ms: 1 }),
+    ];
+    expect(tiles.map(legendKey)).toEqual(['ORDERED', 'NEEDS_CLEANING', 'READY', 'LATE']);
+    expect(stateCounts(tiles)).toMatchObject({ ORDERED: 1, NEEDS_CLEANING: 1, READY: 1, LATE: 1 });
   });
 
   it('[02a §8 Table map] counts per state and minutes open from the hub clock', () => {

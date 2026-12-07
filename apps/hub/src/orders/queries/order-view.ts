@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registry.js';
 import { orderCovered } from '../commands/mark-served.js';
 import type { OrderView } from '../contracts.js';
-import { HELD_AFTER_SQL, orderLines } from '../exports.js';
+import { HELD_AFTER_SQL, heldPaid, orderLines } from '../exports.js';
 import { pendingComps, toSeatingOrder, type PendingCompLog, type SeatingOrder } from './seating-orders.js';
 
 // ⚠️ 02b v1.0.11 §6.18a GET /queries/order-view (owner ruling 2026-11-12, Q-8; scope Q-27, §12.3 Q6): `{ order_id }` →
@@ -31,7 +31,7 @@ const ORDER = `SELECT o.order_id, o.order_type, o.table_key, o.business_date, o.
   LEFT JOIN seating_orders so ON so.order_id = o.order_id
  WHERE o.order_id = ?`;
 
-type OrderRow = Omit<OrderView, 'follow_up' | 'cancelled' | 'billed' | 'held' | 'held_after' | 'sent_after_reconnect' | 'has_phone' | 'lines'> & {
+type OrderRow = Omit<OrderView, 'follow_up' | 'cancelled' | 'billed' | 'held' | 'held_after' | 'held_paid' | 'sent_after_reconnect' | 'has_phone' | 'lines'> & {
   held: number;
   held_after: string | null;
   follow_up: number;
@@ -63,6 +63,7 @@ export function orderViewBody(ctx: QueryCtx, order_id: string, log: PendingCompL
     billed: r.billed_at !== null,
     held: r.held === 1 && r.billed_at === null, // ⚠️ 02b v1.0.38 S6b
     held_after: r.held === 1 && r.billed_at === null && r.held_after === 'karahi' ? 'karahi' : null, // ⚠️ 02b v1.0.45 DN-B38
+    held_paid: heldPaid(r), // ⚠️ 02b v1.0.46 DN-B49
     sent_after_reconnect: r.sent_after_reconnect === 1,
     has_phone: r.has_phone === 1,
     lines: orderLines(ctx.db, [order_id]).get(order_id)!,

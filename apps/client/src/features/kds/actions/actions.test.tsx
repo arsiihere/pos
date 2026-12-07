@@ -401,5 +401,80 @@ describe('[03b §3.2] KDS taps', () => {
     m.render(<Harness api={api} rows={[]} nowMs={1_000} mode="two_tap" timers={timers} up={false} />);
     expect((m.button('Give me more') as HTMLButtonElement).disabled).toBe(true);
   });
-});
 
+  // ⚠️ 03b v1.0.27 KQ12-2 (QA12-18): "Done already? Tap again" stays at least 3 s after it appears — a re-render, a
+  // frame for the row, another row's tap, a lost reply elsewhere or an earlier line's timer on the same row never clears
+  // it sooner; it goes at MESSAGE_MS after it appeared
+  it('[03b v1.0.27 KQ12-2] the early-Done confirm stays at least 3 s: frames, ticks and other rows\' taps for 2.9 s leave it shown; it goes at MESSAGE_MS', async () => {
+    const calls: Calls = [];
+    const timers = fakeTimers();
+    const askA = apiErr('ITEM_DONE_CONFIRM_REQUIRED', { elapsed_ms: 60_000, cook_ms: 360_000 }, 422);
+    // A: first a refused Done with its own line (its 5 s timer starts), then the confirm; B: a confirm, a lost reply, a line
+    const replies: Record<string, Array<HubResult<unknown>>> = {
+      A: [apiErr('INTERNAL_ERROR', {}, 500), askA],
+      B: [apiErr('ITEM_DONE_CONFIRM_REQUIRED', { elapsed_ms: 1_000, cook_ms: 360_000 }, 422), { ok: false, error: { kind: 'network' } }, apiErr('PERMISSION_DENIED', {}, 403)],
+    };
+    const api = {
+      ...fakeApi({ startItem: [{ ok: true, data: { started: ['C'] } }] }, calls),
+      doneItem: async (p: { order_item_id: string }) => {
+        calls.push(['doneItem', p]);
+        return replies[p.order_item_id]!.shift()! as never;
+      },
+    } as KdsApi;
+    m = mount();
+    const rows = (prio: boolean) => [
+      row('A', { stage: 'cooking', started_at: 0, ...(prio ? { priority: { since_ms: 0, minutes_late: 1 } } : {}) }),
+      row('B', { stage: 'cooking', started_at: 0 }),
+      row('C'),
+    ];
+    const show = (nowMs: number, prio = false) => m.render(<Harness api={api} rows={rows(prio)} nowMs={nowMs} mode="two_tap" timers={timers} />);
+    const step = async (ms: number) => {
+      await act(async () => timers.advance(ms));
+      await flush();
+    };
+    show(60_000);
+    m.click(m.button('Done', card('A')));
+    await flush();
+    expect(card('A').querySelector('.kl__msg')).not.toBeNull(); // the earlier line, its own MESSAGE_MS timer running
+    await step(2_000);
+    m.click(m.button('Done', card('A')));
+    await flush();
+    const confirm = () => card('A').querySelector('.btn--confirm');
+    expect(confirm()).not.toBeNull(); // appears at t = 2 000
+    // 2.9 s of a busy screen: display ticks, frames for the row (new row objects, a priority chip), other rows' taps
+    show(61_000);
+    await step(400);
+    m.click(m.button('Done', card('B'))); // B asks too
+    await flush();
+    show(62_000, true);
+    await step(400);
+    m.click(card('B').querySelector('.btn--confirm')); // B's confirm: lost reply
+    await flush();
+    await step(400);
+    m.click(m.button('Start', card('C')));
+    await flush();
+    show(63_000, true);
+    await step(400);
+    m.click(m.button('Done', card('B'))); // B: a refused Done with a line
+    await flush();
+    await step(400);
+    show(64_000);
+    await step(400); // t = 4 400
+    expect(confirm()).not.toBeNull();
+    await step(500); // t = 4 900: 2.9 s after it appeared
+    show(64_900);
+    expect(confirm()).not.toBeNull();
+    expect(confirm()?.textContent).toBe('Done already? Tap again1:00 / 6:00');
+    await step(200); // t = 5 100: past the earlier line's own timer (due at 5 000)
+    expect(confirm()).not.toBeNull();
+    expect(calls.filter(([, p]) => (p as { order_item_id?: string }).order_item_id === 'A')).toEqual([
+      ['doneItem', { order_item_id: 'A' }],
+      ['doneItem', { order_item_id: 'A' }],
+    ]);
+    await step(1_800); // t = 6 900: < MESSAGE_MS after it appeared
+    expect(confirm()).not.toBeNull();
+    await step(100); // t = 7 000: MESSAGE_MS after it appeared
+    expect(confirm()).toBeNull();
+    expect(card('A').querySelector('.btn--done')).not.toBeNull();
+  });
+});

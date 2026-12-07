@@ -1,6 +1,7 @@
 import { waiterLate, type TableState } from '@pos/domain';
 import type { AlertCard, AlertLock } from '@pos/events';
 import type { MapPerson, MapTile, TableMapBody } from '../contracts';
+import { paidState } from '../paid-state';
 
 // 02a v1.1.6 §8 Table map (21b): the map's pure rules. What the screen shows comes from here so the components stay
 // thin: sections (zones in setup order, then No zone, then Archived tables), Mine, the zone heading's assignee (Q-25),
@@ -70,7 +71,9 @@ export function legendKey(tile: MapTile): LegendKey {
   if (tile.state === 'FREE') return 'FREE';
   if ((tile.late_min ?? null) !== null) return 'LATE';
   if ((tile.ready_units ?? tile.ready_lines ?? 0) > 0) return 'READY';
-  if (tile.food_pending === true) return tile.state;
+  // ⚠️ 02a v1.1.18 DN-47 (QA12-1): THE paid-state rule — "Paid · N coming" counts under Cooking, never To clean
+  const paid = paidState(tile);
+  if (paid !== null) return paid.kind === 'coming' ? 'ORDERED' : 'NEEDS_CLEANING';
   if (tile.state !== 'NEEDS_CLEANING' && (tile.state === 'BILL_REQUESTED' || tile.bill_requested_at !== null)) return 'BILL_REQUESTED';
   if (tile.state === 'ORDERED' && tile.held_only === true) return 'FOOD_ON_TABLE';
   return tile.state;
@@ -249,7 +252,11 @@ export function needsYou(o: {
   const billAge = (t: MapTile) => (t.bill_requested_at === null ? null : minutesSince(t.bill_requested_at, o.nowMs));
   const ready = (t: MapTile) => t.ready_lines ?? 0;
   // the paid seating's row: "Paid · food coming · n items" while food is pending (food_pending), else "To clean"
-  const paid = (t: MapTile, extra: Partial<NeedsItem> = {}) => add(t, 'clean', t.food_pending === true ? { ...extra, food: true, count: t.unserved_count ?? 0 } : extra);
+  // ⚠️ 02a v1.1.18 DN-47: from THE paid-state rule ("Paid · N coming" / "To clean")
+  const paid = (t: MapTile, extra: Partial<NeedsItem> = {}) => {
+    const p = paidState(t);
+    add(t, 'clean', p?.kind === 'coming' ? { ...extra, food: true, count: p.n } : extra);
+  };
   // the tile numbers (DN-G3): Food ready, late — for one person or for the floor
   const numbers = (t: MapTile, mine: boolean, who: string | null) => {
     if (ready(t) > 0) add(t, 'ready', { minutes: null, count: ready(t), mine, who });

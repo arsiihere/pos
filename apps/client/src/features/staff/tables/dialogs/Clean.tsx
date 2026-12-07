@@ -11,6 +11,7 @@ import { CleanWarn, notYoursText, type Unserved } from './CleanWarn';
 // seating_id }` through the one Enqueue (Q-3). Someone else's lock → "Clean anyway?" (client-side: his order stays
 // on his screen as a draft; the fold ends his lock). `409 TABLE_HAS_OPEN_ORDERS { order_count }` → "The bill must be
 // paid first" with OK. Other refusals → the sheet's error handling.
+// ⚠️ 02a v1.1.18 DN-49 (QA12-1 (4)): CleanWarn's "Clean anyway" sends CleanTable again with `unserved_ok: true`.
 // ⚠️ 02a v1.1.16 §8 CleanWarn (DN-27; review H-7, H-11): nothing is checked on the device first. `409 TABLE_HAS_UNSERVED
 // { count, lines }` → the CleanWarn sheet from the refusal's details; `409 TABLE_NOT_YOURS { holder_staff_id,
 // locked_by_staff_id }` → a plain message picked by the refusal's ids, with OK. A queued Clean refused on replay goes to
@@ -44,11 +45,13 @@ export function Clean({ code, seating, lockedBy, holderName, nameOf, onClose, on
     if (!inflight.current) onClose();
   };
 
-  async function clean(): Promise<void> {
+  /** ⚠️ 02a v1.1.18 DN-49: `unservedOk` = "Clean anyway" on CleanWarn (the unserved food stays on the Pass) */
+  async function clean(unservedOk = false): Promise<void> {
     if (inflight.current) return;
     inflight.current = true;
     setBusy(true);
-    const r = await enqueue<{ reason: 'cleaned' | 'left_without_order' }>('CleanTable', { table_id: seating.table_id, seating_id: seating.seating_id }, {
+    const payload = unservedOk ? { table_id: seating.table_id, seating_id: seating.seating_id, unserved_ok: true as const } : { table_id: seating.table_id, seating_id: seating.seating_id };
+    const r = await enqueue<{ reason: 'cleaned' | 'left_without_order' }>('CleanTable', payload, {
       table_id: seating.table_id,
       seating_id: seating.seating_id,
       label: `${t('clean.label')} · ${code}`,
@@ -89,7 +92,7 @@ export function Clean({ code, seating, lockedBy, holderName, nameOf, onClose, on
     onCleaned();
   }
 
-  if (unserved !== null) return <CleanWarn code={code} holderName={holderName} unserved={unserved} onClose={onClose} />;
+  if (unserved !== null) return <CleanWarn code={code} holderName={holderName} unserved={unserved} busy={busy} onClose={close} onCleanAnyway={() => void clean(true)} />;
   if (notYours !== null) {
     return (
       <DialogFrame code={code} title={fill(t('clean.title'), { table: code })} onClose={close}>

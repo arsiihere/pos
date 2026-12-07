@@ -63,7 +63,7 @@ describe('[02a §8 Table map] tile', () => {
       ['ORDERED', 'Ordered', 's-ordered'],
       ['FOOD_ON_TABLE', 'Eating', 's-eating'],
       ['BILL_REQUESTED', 'Bill', 's-bill'],
-      ['NEEDS_CLEANING', 'To clean', 's-clean'],
+      ['NEEDS_CLEANING', 'Paid', 's-clean'], // ⚠️ 02a v1.1.18 DN-47: the paid-state rule's word
     ] as const;
     for (const [state, word, cls] of states) {
       const { button } = show(tile({ state, seating_id: state === 'FREE' ? null : 'S1', opened_at: state === 'FREE' ? null : OPENED }));
