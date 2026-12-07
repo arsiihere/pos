@@ -167,5 +167,5 @@ Full text: `docs/specs/01d_Notifications_Requests_Spec_v1.3.md` §3.13, §12.4, 
 |---|---|---|---|---|
 | 12-Q20 | `lane-05/desk-qa3-fix` was never merged (its fixes landed in `859246ea`), so the old condition is void. New question: at which 05 version does the cash-desk lead declare 05 stable (desk QA closed), and on what date? After 31 Jan 2027 the pilot starts with delivery off. | Cash-desk lead | **Was due 8 Dec 2026 — chase now** | 12 BL-1 – BL-6 (all delivery money); the gate default flip |
 | 12-Q21 | Does the branch's tax authority (PRA for Lake City) accept a COD delivery's invoice issued at settle, hours after the customer got the food? If not, 12 OQ-11's "Rider to collect" close at dispatch is specified. | Owner → PRA / tax adviser | before the gate date | 12 §3.10, BL-5 |
-| 12-Q3 note | The lead said "returns refund in cash"; 05's code refunds by the original mode (DB-12). Confirm the ruling meant cash-paid bills only. | Cash-desk lead | with 12-Q20 | 12 D-6 |
+| 12-Q3 note | **Closed 2026-12-08 by owner 12-Q31:** every delivery return refunds in cash (05 v1.0.50 S8). | — | — | — |
 | 13-Q2 note | Address text is hub-only (`customer_texts`); when cloud sync (06) comes, addresses need their own encrypted copy to reach other branches. | 06 spec | when 06 starts | 06 |
