@@ -870,9 +870,9 @@ export function DeskScreen(p: DeskScreenProps) {
   }, [seg, q, refreshPaid]);
   // ⚠️ 05 v1.0.50 QD-13 (R3-19): a paid bill's wallet payments — their reference and to-verify state (one read)
   const [paidVerify, setPaidVerify] = useState<Record<string, { reference: string | null; state: VerifyState }>>({});
-  const openPaid = async (r: DeskTodayRow) => {
+  const openPaid = async (r: DeskTodayRow): Promise<boolean> => {
     const b = await data.bill({ bill_id: r.bill_id });
-    if (!b.ok) return;
+    if (!b.ok) return false; // ⚠️ 05 v1.0.71 QA13-10: the caller says why
     setPaidVerify({});
     const wallet = b.data.splits.some((s) => s.payments.some((x) => x.direction === 'in' && modes.find((m) => m.mode_id === x.mode_id)?.kind === 'static_qr'));
     if (wallet)
@@ -886,6 +886,7 @@ export function DeskScreen(p: DeskScreenProps) {
     setDone(null);
     resetPay();
     setQ('');
+    return true;
   };
   // ⚠️ 05 v1.0.70 QA12-2 (R11-2): a picked paid bill's receipt line follows the printer too (THE receipt follow): a
   // receipt still printing or not printed is read again until it is Printed — never a "Receipt printing" left standing
@@ -1679,10 +1680,18 @@ export function DeskScreen(p: DeskScreenProps) {
           if (best === null) return;
           const el = document.activeElement;
           if (el instanceof HTMLInputElement && el.closest('.dk-rail') !== null) el.blur(); // QA5-21
+          // ⚠️ 05 v1.0.71 QA13-10 (MAJOR): the exact match opens over an open bill too (its hold ends as with any switch:
+          // the leave effect), and the open always ends visibly — a read that fails says so, never "nothing happens"
+          const said = (best.row as { identifier: string }).identifier;
+          const failed = () => {
+            const text = fill(t('billing.desk.open_failed'), { id: said });
+            setToast(text);
+            setTimeout(() => setToast((x) => (x === text ? null : x)), 5000);
+          };
           if (best.tab === 'pay') {
             setSeg('pay');
-            void openBill(refOf(best.row), rowKey(best.row));
-          } else void openPaid(best.row);
+            void openBill(refOf(best.row), rowKey(best.row)).then((b) => b === null && failed());
+          } else void openPaid(best.row).then((ok) => !ok && failed());
           return;
         }
         if (seg === 'paid' && p.flows !== undefined) {
