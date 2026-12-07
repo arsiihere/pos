@@ -74,3 +74,33 @@ describe('[05 v1.0.70 QA12-5 MINOR] the search: the hint is R11-1\'s rule; a bil
     expect(searchRows([tok], '0300 0000001').hits).toEqual([tok]);
   });
 });
+
+describe('[05 v1.0.70 QA12-17 NIT] no "Hub offline" flash before the first data', () => {
+  let m: Mounted | null = null;
+  afterEach(() => {
+    m?.unmount();
+    m = null;
+  });
+
+  it('right after sign-in (socket not up yet, first read pending): the rail says loading, no offline banner; then the bills', async () => {
+    const data = createFixtureDesk({ scenario: 'normal', now: NOW });
+    const real = data.openBills.bind(data);
+    let release: () => void = () => {};
+    const gate = new Promise<void>((r) => (release = r));
+    data.openBills = async () => {
+      await gate;
+      return real();
+    };
+    m = mount();
+    m.render(<DeskScreen data={data} online={false} dayOpen now={() => NOW} utcOffsetMs={5 * 3_600_000} drawerName="Counter 1" />);
+    await flush(4);
+    expect(document.querySelector('[data-rail-loading]')).not.toBeNull();
+    expect(document.querySelector('.tk-banner--danger')).toBeNull();
+    expect(document.body.textContent).not.toContain('Hub offline');
+    act(() => release());
+    m.render(<DeskScreen data={data} online dayOpen now={() => NOW} utcOffsetMs={5 * 3_600_000} drawerName="Counter 1" />);
+    await flush(8);
+    expect(document.querySelector('[data-rail-loading]')).toBeNull();
+    expect(document.querySelectorAll('.dk-list .dk-row').length).toBeGreaterThan(0);
+  });
+});

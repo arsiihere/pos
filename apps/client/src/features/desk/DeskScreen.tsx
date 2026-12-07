@@ -443,7 +443,9 @@ export function DeskScreen(p: DeskScreenProps) {
     }
   }, [rows]);
 
-  const offline = !p.online || read === 'offline';
+  // ⚠️ 05 v1.0.70 QA12-17: before the first data the desk is loading, never "Hub offline" (the socket is not up yet
+  // right after sign-in); a failed first read still says offline
+  const offline = read === 'offline' || (!p.online && read !== 'loading');
   const groups = useMemo(() => groupRows(rows), [rows]);
   const waitingCount = groups.asked.length + groups.manager.length + groups.yesterday.length;
   useEffect(() => {
@@ -1852,7 +1854,7 @@ export function DeskScreen(p: DeskScreenProps) {
     bills: shift !== null && shift !== 'none' ? shift.bills_count : null,
     due_minor: rows.reduce((a, r) => a + r.due_minor, 0),
   };
-  const railMode = read === 'error' ? 'error' : read === 'offline' || !p.online ? 'offline' : read === 'loading' ? 'loading' : rows.length === 0 ? 'empty' : 'normal';
+  const railMode = read === 'error' ? 'error' : read === 'loading' ? 'loading' : offline ? 'offline' : rows.length === 0 ? 'empty' : 'normal'; // QA12-17
   const asOf = readAt === null ? null : clock(readAt);
 
   let pre: ReactNode = null;
