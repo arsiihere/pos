@@ -109,6 +109,7 @@ describe('station engine fields', () => {
       freshness_window_ms: null,
       completion_mode: 'two_tap',
       archived_at: null,
+      is_counter: false, // ⚠️ 01a v2.15 CS-2
       point_id: await passOf(),
       ...ENGINE_DEFAULTS,
     });
