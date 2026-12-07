@@ -2956,4 +2956,5 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.sm1.scope_help_every': "ہر بل: ڈائن اِن، ٹیک اوے، پارکنگ اور بعد میں ادائیگی والے سب بلوں پر سروس چارج لگتا ہے۔", // ⚠️ 05 v1.0.70
   'desk.sm4.advances_returned': "واپس آئے ایڈوانس", // ⚠️ 05 v1.0.71
   'billing.desk.open_failed': "{id} نہیں کھلا · کنکشن دیکھیں اور دوبارہ Enter دبائیں", // ⚠️ 05 v1.0.71
+  'alerts.reconnecting_as_of': "دوبارہ جُڑ رہا ہے… · {time} تک", // ⚠️ 05 v1.0.71
 };

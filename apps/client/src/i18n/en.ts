@@ -5391,6 +5391,7 @@ export const en = {
   'billing.sm1.scope_help_every': "Every bill: dine-in, takeaway, parking and pay-later bills all get the service charge.", // ⚠️ 05 v1.0.70
   'desk.sm4.advances_returned': "Advances returned", // ⚠️ 05 v1.0.71
   'billing.desk.open_failed': "Could not open {id} · check the connection and press Enter again", // ⚠️ 05 v1.0.71
+  'alerts.reconnecting_as_of': "Reconnecting… · as of {time}", // ⚠️ 05 v1.0.71
 } as const;
 
 export type MessageKey = keyof typeof en;
