@@ -1252,7 +1252,8 @@ export function DeskScreen(p: DeskScreenProps) {
   useEffect(() => {
     if (crossQ === null) return setPhonePaid([]);
     let live = true;
-    void data.billsToday({ q: crossQ, state: 'paid', ...(phone === null ? { shift: 'mine' as const } : {}) }).then((r) => live && setPhonePaid(r.ok ? r.data.data : []));
+    // ⚠️ 05 v1.0.70 QA12-5: today's paid bills, any shift — a paid table is findable by "T1" whoever took it
+    void data.billsToday({ q: crossQ, state: 'paid' }).then((r) => live && setPhonePaid(r.ok ? r.data.data : []));
     return () => void (live = false);
   }, [crossQ, phone, data]);
   const searchShown =
@@ -1265,7 +1266,7 @@ export function DeskScreen(p: DeskScreenProps) {
           paidToday: (
             <>
               <Sec icon="checkc" count={phonePaid.length} tone="ok">
-                {phone !== null ? dt('desk.paid_today') : t('billing.desk.paid_my_shift')}
+                {dt('desk.paid_today')}
               </Sec>
               {phonePaid.map((r) => (
                 <BillRow

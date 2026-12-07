@@ -4,7 +4,8 @@
 // - a table name: prefix, case-insensitive; a token number: equal ("53", "#53"); a plate: substring, spaces ignored;
 // - a customer name: a word's prefix, case-insensitive;
 // - a phone: 02b v1.0.36 DO-4's shared key (`phoneQueryMatches`; ≥ 4 digits; the hub knows the full number, so a
-//   query of ≥ 7 digits must end it) — the number itself is never sent, only its last 4;
+//   query of ≥ 7 digits must end it) — the number itself is never sent, only its last 4; ⚠️ 05 v1.0.70 QA12-5: a
+//   phone-shaped query only;
 // - an amount: digits with an optional `Rs` and commas → `total_minor` equal at the currency exponent.
 // Pure, in memory.
 import { phoneNationalDigits, phoneQueryMatches } from '@pos/domain';
@@ -24,6 +25,7 @@ export interface DeskSearchFields {
 }
 
 const AMOUNT = /^(?:rs\.?\s*)?(\d{1,3}(?:,\d{3})+|\d+)$/i;
+const PHONE_LIKE = /^[\d\s+()-]+$/;
 const squash = (s: string) => s.replace(/[\s-]/g, '').toLowerCase();
 
 export function deskQueryMatches(query: string, f: DeskSearchFields, currencyExponent: number): boolean {
@@ -35,7 +37,9 @@ export function deskQueryMatches(query: string, f: DeskSearchFields, currencyExp
   if (f.token !== null && /^#?\d+$/.test(text) && Number(text.replace('#', '')) === f.token) return true;
   if (f.plate !== null && squash(text) !== '' && squash(f.plate).includes(squash(text))) return true;
   if (f.customer_name !== null && f.customer_name.toLowerCase().split(/\s+/).some((w) => w !== '' && w.startsWith(lower))) return true;
-  if (f.phone !== null) {
+  // ⚠️ 05 v1.0.70 QA12-5: only a phone-shaped query (digits, spaces, +, -, brackets) is a phone — a bill number's
+  // digits ("QAS000001") never are
+  if (f.phone !== null && PHONE_LIKE.test(text)) {
     const national = phoneNationalDigits(f.phone);
     if (national.length >= 4 && phoneQueryMatches(text, { last4: national.slice(-4), national })) return true;
   }

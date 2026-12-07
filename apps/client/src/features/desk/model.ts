@@ -128,7 +128,8 @@ export function searchRows(rows: readonly DeskRow[], q: string): { hits: DeskRow
   // exact identifier first, then the rest in rail order
   byId.sort((a, b) => Number(norm(b.identifier).replace(/^t/, '') === query || norm(b.identifier) === query) - Number(norm(a.identifier).replace(/^t/, '') === query || norm(a.identifier) === query));
   const d = digits(q);
-  if (byId.length === 0 && d.length >= 4) {
+  // ⚠️ 05 v1.0.70 QA12-5: a phone-shaped query only — a bill number's digits ("QAS000001") are not a phone
+  if (byId.length === 0 && d.length >= 4 && /^[\d\s+()-]+$/.test(q.trim())) {
     const last4 = d.slice(-4);
     return { hits: rows.filter((r) => r.phone_last4 === last4), phone: last4 };
   }

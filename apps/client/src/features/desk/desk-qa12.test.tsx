@@ -3,7 +3,9 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { flush, mount, type Mounted } from '../../../test/dom';
 import { DeskScreen } from './DeskScreen';
 import { createFixtureDesk } from './testing/desk-fake';
-import { searchGiveBacks } from './model';
+import { searchGiveBacks, searchRows } from './model';
+import type { DeskRow } from './data/types';
+import { DESK_STRINGS } from './strings.gen';
 import type { GiveBackView } from '../billing/contracts';
 
 // ⚠️ 05 v1.0.70 (QA round 12, docs/reviews/00-qa12.md, desk lane): the desk's QA12 rules.
@@ -59,5 +61,16 @@ describe('[05 v1.0.70 QA12-3 MAJOR] an approved return\'s give-back is always on
     expect(ids('QAS000001')).toEqual(['RET1']);
     expect(ids('qac000002')).toEqual(['RET2']);
     expect(ids('zzz')).toEqual([]);
+  });
+});
+
+describe('[05 v1.0.70 QA12-5 MINOR] the search: the hint is R11-1\'s rule; a bill number is not a phone', () => {
+  it('the hint reads "Enter opens an exact match"', () => {
+    expect(DESK_STRINGS['desk.keys.open'][0]).toBe('opens an exact match');
+  });
+  it('"QAS000001" never lists Token 1 by its phone\'s last 4 ("0001"); a phone query still does', () => {
+    const tok = { identifier: '#1', order_type: 'takeaway', place_name: null, phone_last4: '0001' } as unknown as DeskRow;
+    expect(searchRows([tok], 'QAS000001').hits).toEqual([]);
+    expect(searchRows([tok], '0300 0000001').hits).toEqual([tok]);
   });
 });
