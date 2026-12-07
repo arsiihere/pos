@@ -59,6 +59,24 @@ export type DeskPrecheckReason = 'void_pending' | 'weight_pending' | 'tax_unreso
 export interface OpenBillsBody {
   bills: OpenBillRow[];
   as_of_seq: number;
+  /** ⚠️ 05 v1.0.70 QA12-3 (additive; absent from an older hub): approved returns still to give back */
+  give_backs?: GiveBackView[];
+}
+
+/** ⚠️ 05 v1.0.70 QA12-3: §6.2 `give_backs[]` — one approved return whose money is not given back yet */
+export interface GiveBackView {
+  return_id: string;
+  bill_id: string;
+  identifier: string;
+  order_type: 'dine_in' | 'takeaway' | 'parking' | string;
+  invoice_id: string;
+  invoice_ref: string;
+  credit_invoice_id: string;
+  credit_invoice_ref: string;
+  refund_minor: number;
+  returned_at: number;
+  requester_name: string | null;
+  approver_name: string | null;
 }
 
 /** ⚠️ 05 v1.0.41 DB-11 §6.2b `GET /queries/bills-today` one row (newest first; `bill_id` null for a projected bill). */

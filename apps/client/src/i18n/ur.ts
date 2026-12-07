@@ -600,7 +600,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   // ⚠️ 01a v2.15 CS-2
   'owner.stations.counter': 'فوراً تیار: پکانا نہیں (مشروبات، میٹھا، تیار چیزیں)',
   'owner.stations.counter_help': 'صرف ان چیزوں کے لیے آن کریں جو آرڈر ہوتے ہی حوالے کی جاتی ہیں۔ کڑاہی یا تندور کا کاؤنٹر جہاں کھانا پکتا ہے کچن اسٹیشن ہے: اسے بند رہنے دیں۔',
-  'owner.stations.counter_short': 'فوراً تیار',
+  'owner.stations.counter_short': 'فوراً تیار: اسٹارٹ / ڈن نہیں',
   'owner.stations.field.is_counter': 'فوراً تیار',
   'owner.stations.alternates': 'دوسرے اسٹیشن جو اس کی جگہ پکا سکتے ہیں',
   'owner.stations.alternates_body': 'اس برانچ کے صرف وہ اسٹیشن جو ہر آرڈر الگ پکاتے ہیں۔ چنیں کون سے آرڈر وہ سنبھالیں اور کون سے ان کے اپنے ہیں۔',
@@ -1996,6 +1996,9 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'shell.manager.title': 'مینیجر ٹولز',
   'opt.add': 'آرڈر میں ڈالیں',
   'opt.kitchen_note': 'کچن کیلئے نوٹ',
+  // ⚠️ 02b v1.0.46 DN-B50 (QA12-18)
+  'opt.kitchen_note_edit': 'کچن کیلئے نوٹ بدلیں',
+  'opt.note_saved': 'نوٹ: “{note}”',
   'opt.choose': '{n} چنیں',
   'opt.up_to': '{n} تک',
   'opt.choose_missing': '{group} میں {n} چنیں',
@@ -2657,6 +2660,22 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.t.reopened': 'دوبارہ کھلا',
   'dn.st.ready': 'کھانا تیار',
   'dn.st.food': 'ادا · کھانا آ رہا ہے',
+  // ⚠️ 02a v1.1.18 DN-47 – DN-50 / 02b v1.0.46 DN-B49 / 03b v1.0.27 KQ12-1 (QA12-1, QA12-6)
+  'dn.st.paid': 'ادا',
+  'dn.st.paid_n': 'ادا · {n} آ رہے ہیں',
+  'dn.sl.paid': 'ادا',
+  'dn.sl.clean': 'صفائی',
+  'dn.sl.new_bill_sub': 'اسی میز پر نیا آرڈر',
+  'dn.sl.clean_n': '{n} ابھی سرو نہیں ہوئے',
+  'dn.sl.clean_sub': 'میز خالی کریں',
+  'dn.cw.t2': '{n} ڈشیں ابھی سرو نہیں ہوئیں۔ پھر بھی صاف کریں؟',
+  'clean.anyway': 'پھر بھی صاف کریں',
+  'sheet.mark_clean': 'صاف کریں',
+  'dn.cw.stay': 'یہ پاس پر {c} · میز صاف: پیک کریں یا حوالے کریں کے نام سے رہیں گی۔',
+  'dn.held.sent': 'بھیج دیا',
+  'dn.held.paid_naan': 'روکا ہوا نان بھیج دیا: بل ادا ہو گیا',
+  'dn.held.paid_items': 'روکی ہوئی چیزیں بھیج دیں: بل ادا ہو گیا',
+  'pass.table_cleared': '· میز صاف: پیک کریں یا حوالے کریں',
   'dn.t.ready_n': 'تیار · {n}',
   'dn.t.items': '{n} آئٹم',
   'dn.t.food': 'کھانا',
@@ -2926,4 +2945,13 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.of.t': 'ہب بند · یہ {c} {t} تک کا',
   'dn.of.s': 'بھیجنا، سرو، بل اور صفائی صرف {c} کیلئے اس ٹیبلٹ پر رُکیں گے۔ پیسے اور منتقلی کیلئے ہب چاہیے۔',
   'dn.sl.bill_queued': 'قطار میں',
+  'billing.dayclose.report_printed': "دن کی رپورٹ {n} {printer} پر پرنٹ ہو گئی۔ کل کا دن تب شروع ہوگا جب کوئی دن شروع کرے گا۔", // ⚠️ 05 v1.0.70
+  'billing.dayclose.report_not_printed': "دن کی رپورٹ {n} · پرنٹ نہیں ہوئی · {printer}۔ پرنٹر واپس آنے پر پرنٹ ہو جائے گی۔", // ⚠️ 05 v1.0.70
+  'billing.desk.give_backs': "واپس دیں", // ⚠️ 05 v1.0.70
+  'billing.desk.give_back_row': "{amount} واپس دیں · {ref}", // ⚠️ 05 v1.0.70
+  'billing.desk.give_back_sub': "بل {bill} · {name} نے منظور کیا", // ⚠️ 05 v1.0.70
+  'billing.desk.give_back_sub_plain': "بل {bill} · منظور", // ⚠️ 05 v1.0.70
+  'desk.sm4.cash_back': "واپس دیا گیا کیش (واپسی)", // ⚠️ 05 v1.0.70
+  'desk.sm4.net_cash': "خالص کیش", // ⚠️ 05 v1.0.70
+  'billing.sm1.scope_help_every': "ہر بل: ڈائن اِن، ٹیک اوے، پارکنگ اور بعد میں ادائیگی والے سب بلوں پر سروس چارج لگتا ہے۔", // ⚠️ 05 v1.0.70
 };

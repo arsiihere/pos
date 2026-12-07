@@ -162,9 +162,28 @@ describe('[02b-TK C3-1] pay panel — cash (frames PayCash, PayCashShort, PayDon
     ]);
     expect(m.text()).toContain('Paid · Rs 3,650');
     expect(m.container.querySelector('.tk-change .money')?.textContent).toBe('Rs 1,350');
-    expect(m.text()).toContain('Receipt is printing');
+    // ⚠️ 05 v1.0.70 QA12-2: the receipt line follows the printer (THE receipt follow), never a fixed "Receipt is printing"
+    expect(m.text()).toContain('Receipt printing on Counter');
     m.key(document.body, 'Enter');
     expect(onDone).toHaveBeenCalledTimes(1);
+  });
+
+  it('[05 v1.0.70 QA12-2 (R11-2)] the done screen\'s receipt line ends in the printer\'s answer: off → "Not printed · Counter" (the hub\'s failed job), back on → "Printed on Counter" (its print_job frame); never "Receipt is printing" left standing', async () => {
+    const closed = bill({ bill_id: 'B1', state: 'closed', prints: [{ job_id: 'J1', doc_kind: 'receipt', state: 'failed', printer_name: 'Counter', last_error: 'unreachable' }] });
+    const s = setup({ answers: [PAID({ change_due_minor: 0 }), CLOSED({ change_minor: 0 })] });
+    const m = await show(s);
+    m.click(m.button('Exact'));
+    // the hub's read once the bill is closed: its receipt job failed (the counter printer is off)
+    s.query.mockImplementation(async () => ({ ok: true as const, data: closed }));
+    m.key(document.body, 'Enter');
+    await flush();
+    await flush();
+    expect(m.text()).not.toContain('Receipt is printing');
+    expect(m.container.querySelector('[data-receipt-state]')?.textContent).toBe('Not printed · Counter');
+    act(() => s.shell.live.frame({ type: 'print_job', job_id: 'J1', state: 'printed', printer_name: 'Counter', order_id: null } as never));
+    await flush();
+    expect(m.container.querySelector('[data-receipt-state]')?.getAttribute('data-receipt-state')).toBe('printed');
+    expect(m.container.querySelector('[data-receipt-state]')?.textContent).toBe('Printed on Counter');
   });
 
   it('[frame PayCash] Exact sends tendered = the due; no change row', async () => {

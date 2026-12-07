@@ -8,7 +8,7 @@ import { itemAvailability, optionAvailability, type AvailabilityInputs, type Opt
 import type { ServeMode } from '../contracts';
 import { MONEY_DIR, money } from '../money';
 import { cartLineMoney, type CartLine, type CartOption, type UnitOf } from '../order-screen/cart';
-import { KITCHEN_NOTE_MAX, NoteSheet } from './NoteSheet';
+import { KITCHEN_NOTE_MAX, NoteSheet, SavedKitchenNote, kitchenNoteButton } from './NoteSheet';
 import { OptionStepper, stepOption, stepsOption } from './OptionStepper';
 import { defaultOptions, groupsOf } from './preselect';
 import { WeightChoice, gramsOf, typed, type WeightMode } from './WeightChoice';
@@ -448,9 +448,10 @@ export function OptionsSheet(p: OptionsSheetProps) {
           ))}
         </div>
       </div>
+      <SavedKitchenNote note={note} />
       <div className="acts">
         <button type="button" className="btn" onClick={() => setNoteOpen(true)}>
-          {t('opt.kitchen_note')}
+          {kitchenNoteButton(note)}
         </button>
         <button type="button" className="btn btn--primary" disabled={!canAdd}
           onClick={add}

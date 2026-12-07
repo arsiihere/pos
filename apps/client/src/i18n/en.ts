@@ -1964,7 +1964,7 @@ export const en = {
   // ⚠️ 01a v2.15 CS-2: the station's switch (is_counter); wording: lead 2026-12-07
   'owner.stations.counter': 'Ready at once: no cooking (drinks, sweets, ready items)',
   'owner.stations.counter_help': "Turn on only for items handed over as soon as they're ordered. A karahi or tandoor counter that cooks is a kitchen station: leave this off.",
-  'owner.stations.counter_short': 'Ready at once',
+  'owner.stations.counter_short': 'Ready at once: no Start / Done',
   'owner.stations.field.is_counter': 'ready at once',
   'owner.stations.alternates': 'Other stations that can cook for this one',
   'owner.stations.alternates_body': 'Only stations that cook each order at this branch. Choose which kinds of order they take over, and which are their own.',
@@ -2300,6 +2300,9 @@ export const en = {
   'opt.choose_missing': 'Choose {n} in {group}',
   'opt.add': 'Add to order',
   'opt.kitchen_note': 'Kitchen note',
+  // ⚠️ 02b v1.0.46 DN-B50 (QA12-18): the item dialog shows its saved kitchen note before Add
+  'opt.kitchen_note_edit': 'Edit kitchen note',
+  'opt.note_saved': 'Note: “{note}”',
   'weight.now': 'Enter weight now',
   'weight.later': 'Weigh later',
   'weight.later_note': 'Added with “Weight pending”. The cashier or a manager enters the weight before the bill.',
@@ -4165,7 +4168,7 @@ export const en = {
   'billing.report.gross': 'Gross',
   'billing.report.discounts': 'Discounts · {count}',
   'billing.report.service_charge': 'Service charge',
-  'billing.report.net_sales': 'Net',
+  'billing.report.net_sales': 'Net sales (items)',
   'billing.report.class_cash': 'cash',
   'billing.report.class_digital': 'digital',
   'billing.report.rounding': 'Rounding',
@@ -5084,6 +5087,20 @@ export const en = {
   'dn.t.reopened': 'Reopened',
   'dn.st.ready': 'Food ready',
   'dn.st.food': 'Paid · food coming',
+  // ⚠️ 02a v1.1.18 DN-47 – DN-50 / 02b v1.0.46 DN-B49 / 03b v1.0.27 KQ12-1 (QA12-1, QA12-6): the bill and the table are separate
+  'dn.st.paid': 'Paid',
+  'dn.st.paid_n': 'Paid · {n} coming',
+  'dn.sl.paid': 'Paid',
+  'dn.sl.clean': 'Clean',
+  'dn.sl.new_bill_sub': 'Same table, new order',
+  'dn.sl.clean_n': '{n} not served yet',
+  'dn.sl.clean_sub': 'Free the table',
+  'dn.cw.t2': '{n} dishes not served yet. Clean anyway?',
+  'dn.cw.stay': 'They stay on the Pass as {c} · table cleared: pack or hand over.',
+  'dn.held.sent': 'Sent',
+  'dn.held.paid_naan': 'Held naan sent: bill paid',
+  'dn.held.paid_items': 'Held items sent: bill paid',
+  'pass.table_cleared': '· table cleared: pack or hand over',
   'dn.t.ready_n': 'Ready · {n}',
   'dn.t.items': '{n} items',
   'dn.t.food': 'Food',
@@ -5363,6 +5380,15 @@ export const en = {
   'dn.of.t': 'Hub offline · this is {c} as of {t}',
   'dn.of.s': 'Send, Serve, Bill and Clean wait on this tablet for {c}’s seating only. Money and moves need the hub.',
   'dn.sl.bill_queued': 'queued',
+  'billing.dayclose.report_printed': "Day report {n} printed on {printer}. Tomorrow starts when someone starts the day.", // ⚠️ 05 v1.0.70
+  'billing.dayclose.report_not_printed': "Day report {n} · Not printed · {printer}. It prints when the printer is back.", // ⚠️ 05 v1.0.70
+  'billing.desk.give_backs': "Give back", // ⚠️ 05 v1.0.70
+  'billing.desk.give_back_row': "Give back {amount} · {ref}", // ⚠️ 05 v1.0.70
+  'billing.desk.give_back_sub': "Bill {bill} · approved by {name}", // ⚠️ 05 v1.0.70
+  'billing.desk.give_back_sub_plain': "Bill {bill} · approved", // ⚠️ 05 v1.0.70
+  'desk.sm4.cash_back': "Cash back (returns)", // ⚠️ 05 v1.0.70
+  'desk.sm4.net_cash': "Net cash", // ⚠️ 05 v1.0.70
+  'billing.sm1.scope_help_every': "Every bill: dine-in, takeaway, parking and pay-later bills all get the service charge.", // ⚠️ 05 v1.0.70
 } as const;
 
 export type MessageKey = keyof typeof en;

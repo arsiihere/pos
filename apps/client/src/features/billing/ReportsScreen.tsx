@@ -423,8 +423,9 @@ export function ReportBody({ report: r, names, offset, retry }: { report: Report
                 v={neg(d.value_minor)}
               />
             ))}
-            <Row k={t('billing.report.service_charge')} v={amt(r.sales.service_charge_minor)} />
+            {/* ⚠️ 05 v1.0.70 QA12-10: Net sales (items) — the items after discount — then the service charge (order only) */}
             <Row cls="b" k={t('billing.report.net_sales')} v={amt(r.sales.net_minor)} />
+            <Row k={t('billing.report.service_charge')} v={amt(r.sales.service_charge_minor)} />
             {/* R-83 (2): one row per (key, rate, label), never merged */}
             {r.sales.taxes.map((x) => (
               <Row key={`${x.tax_code}|${x.tax_profile_id}|${x.payment_class}|${x.rate_bp}|${x.label}`} k={`${x.label} · ${rateText(x.rate_bp)} · ${t(x.payment_class === 'cash' ? 'billing.report.class_cash' : 'billing.report.class_digital')}`} v={amt(x.tax_minor)} />

@@ -48,6 +48,7 @@ export function registerPrintShiftReport(app: FastifyInstance): void {
             closed_at: at,
             float_minor: view.float_minor,
             cash_taken_minor: view.takings.filter((x) => x.payment_class === 'cash').reduce((a, x) => a + net(x), 0),
+            cash_back_minor: view.takings.filter((x) => x.payment_class === 'cash').reduce((a, x) => a + (x.out_minor ?? 0), 0), // ⚠️ 05 v1.0.70 QA12-11
             methods: view.takings.filter((x) => x.payment_class !== 'cash').map((x) => ({ name: x.mode_name, net_minor: net(x) })),
             petty_in_minor: view.petty.filter((x) => x.kind === 'in').reduce((a, x) => a + x.amount_minor, 0),
             petty_out_minor: view.petty.filter((x) => x.kind !== 'in').reduce((a, x) => a + x.amount_minor, 0),

@@ -1,5 +1,5 @@
 import type { HubResult } from '../../../api/hub-admin';
-import type { CashNotes, CloseBusinessDayResult, CloseShiftResult, CountShiftResult, HandoverCountResult, NotReceivedReason, RecordCardSettlementResult } from '../../billing/contracts';
+import type { CashNotes, CloseBusinessDayResult, CloseShiftResult, CountShiftResult, HandoverCountResult, NotReceivedReason, RecordCardSettlementResult, ZPrintView } from '../../billing/contracts';
 import type { CardSettlementRow, DeskShift, MoneyFlagRow, ToVerifyRow } from './types';
 
 // 05 v1.0.43 DU-20 – DU-24 (shift + Manager tools): what My shift and Manager tools read and write — desk-build's
@@ -194,5 +194,6 @@ export interface ManagerData {
   /** 01a §6.18b; 409 DAY_CLOSE_BLOCKED = a guard the check did not show (the hub's guard order) */
   closeDay(): Promise<HubResult<CloseBusinessDayResult>>;
   /** R-85: the newest Z of a date (its number), null = none */
-  zOf(business_date: string): Promise<HubResult<{ z_no: number } | null>>;
+  /** ⚠️ 05 v1.0.70 QA12-2: `print` = the Z's latest print job (absent: not known) */
+  zOf(business_date: string): Promise<HubResult<{ z_no: number; print?: ZPrintView | null } | null>>;
 }

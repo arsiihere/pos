@@ -252,6 +252,8 @@
 .dn-sh .dn-sh__b { flex: 1 1 auto; min-height: 0; padding: 14px 18px; display: flex; flex-direction: column; gap: 12px; }
 .dn-sh .dn-sh__b > * { flex: none; }
 .dn-sh .dn-sh__f { flex: none; padding: 12px 18px 18px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 10px; background: var(--surface-raised); }
+/* ⚠️ 02a v1.1.18 DN-49: CleanWarn's Clean anyway */
+.dn-sh .dn-sh__f .tk-btn--danger { background: var(--danger); border-color: var(--danger); color: #fff; }
 .dn-guests { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
 .dn-guests button { display: grid; place-items: center; text-align: center; min-height: 72px; border-radius: var(--radius-md); border: 2px solid var(--control-edge); background: var(--surface-soft); color: var(--ink); font: 800 26px/1 var(--font-display); }
 .dn-guests button.is-sel { background: var(--chrome); color: var(--on-chrome); border-color: var(--chrome); }

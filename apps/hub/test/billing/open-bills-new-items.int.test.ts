@@ -126,7 +126,7 @@ describe('[05 v1.0.64 D2] "+ new items" after a kept ask', () => {
     expect((await rowOf('SEAT_D')).new_items).toBe(false);
   });
 
-  it('[D2-5] takeaway rows are never new_items; open-bills stays 3 statements', async () => {
+  it('[D2-5] takeaway rows are never new_items; open-bills stays 4 statements (⚠️ 05 v1.0.70 QA12-3: + the give-backs)', async () => {
     await start();
     openSeating(hub, { table_id: VX.tables.T5, seating_id: 'SEAT_E', holder_staff_id: STAFF.orderTaker });
     round('SEAT_E', 'E1');
@@ -140,7 +140,7 @@ describe('[05 v1.0.64 D2] "+ new items" after a kept ask', () => {
     await hub.app.inject({ method: 'GET', url: '/queries/open-bills?__zod_fail=1', headers: { authorization: `Bearer ${cashier.token}`, 'x-session-token': cashier.sessionToken } });
     const base = probe.count;
     const { statements } = await openBills();
-    expect(statements - base).toBe(3);
+    expect(statements - base).toBe(4); // ⚠️ 05 v1.0.70 QA12-3: + the give-backs (3 → 4)
   });
 
   it('[D2-6] a merge keeps the earliest ask (02a DN-5d): S2 asked at t1, S1 at t2, S2 absorbed into S1 → the row asks at t1; a round between t1 and t2 on S1 is new against t1', async () => {

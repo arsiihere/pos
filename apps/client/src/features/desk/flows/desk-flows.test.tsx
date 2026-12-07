@@ -720,10 +720,20 @@ describe('[05 v1.0.43 DU-6] More on a bill (CHANGES §1: service charge, custome
     const fx = await desk();
     await open('T7');
     await tap('More', '.dk-acts');
-    expect($$('.tk-dlg .tk-mi').map((b) => b.textContent)).toEqual(['Show bill on customer screen', 'Customer CNIC / NTN', 'Undo a free item']);
+    // ⚠️ 05 v1.0.70 QA12-14: T7 has no free item → no "Undo a free item"
+    expect($$('.tk-dlg .tk-mi').map((b) => b.textContent)).toEqual(['Show bill on customer screen', 'Customer CNIC / NTN']);
     await tap('Show bill on customer screen', '.tk-dlg');
     expect(fx.lastScreen()).toBe('bill-seat-T7');
     expect($('.tk-dlg')).toBeNull();
+  });
+
+  it('[05 v1.0.70 QA12-14] "Undo a free item" only on a bill that has a free item', async () => {
+    const fx = await desk();
+    const t7 = [...fx.internals().bills.values()].find((b) => b.seed.id === 'T7')!;
+    t7.lines[0] = [t7.lines[0]![0], t7.lines[0]![1], t7.lines[0]![2], 'comp'];
+    await open('T7');
+    await tap('More', '.dk-acts');
+    expect($$('.tk-dlg .tk-mi').map((b) => b.textContent)).toContain('Undo a free item');
   });
 
   it('offline: the flows’ money actions are off (DU-27)', async () => {

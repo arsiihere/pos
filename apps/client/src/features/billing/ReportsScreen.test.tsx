@@ -184,8 +184,9 @@ describe('[05 §8 Reports, §6] Today so far (frame XReport)', () => {
       'Discounts · 3−4,180',
       'Regular customer · 2−2,960',
       'Owner guest · 1−1,220',
+      // ⚠️ 05 v1.0.70 QA12-10: Net sales (items) before the service charge (labels and order only)
+      'Net sales (items)410,770',
       'Service charge2,350',
-      'Net410,770',
       'Punjab sales tax on services · 16 % · cash37,840',
       'Punjab sales tax on services · 5 % · digital8,714',
       'Rounding+39',
