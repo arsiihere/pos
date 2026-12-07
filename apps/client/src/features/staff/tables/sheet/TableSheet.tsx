@@ -9,6 +9,7 @@ import { timeText } from '../../../alerts/labels';
 import type { SeatingOrder } from '../../orders/contracts';
 import { queueOf } from '../../orders/queue/enqueue';
 import { OrdersPart } from '../../orders/table-view/OrdersPart';
+import { paidSentHeld } from '../../orders/table-view/held-paid';
 import { useShell, type Shell } from '../../shell/hooks';
 import { orderHref } from '../../shell/routes';
 import type { MapTile, OpenTablePayload, SeatingRef, SeatingRound, TableMapBody } from '../contracts';
@@ -26,6 +27,7 @@ import { TableBusy, TableBusyOwn } from '../dialogs/TableBusy';
 import { TakeOver } from '../dialogs/TakeOver';
 import { tableErrorKey } from '../errors';
 import { routeFloor } from '../map/filters';
+import { paidState } from '../paid-state';
 import { billHold } from './bill-hold';
 import { moreRows, type MoreRow } from './more-model';
 import { MoreSheet, offText, seatingLine } from './MoreSheet';
@@ -103,6 +105,7 @@ const ICON: Partial<Record<ActionId, IconName>> = {
   join: 'team',
   split: 'esc',
   clean: 'checkc',
+  new_bill: 'bowl',
 };
 
 function isMapBody(v: unknown): v is TableMapBody {
@@ -148,8 +151,9 @@ function useSheetMap(shell: Shell): { body: TableMapBody | null; read: boolean; 
         const part = (msg.state as Record<string, unknown>)['tables'];
         if (isMapBody(part)) apply(part);
       } else if (msg.kind === 'event') {
-        // ⚠️ 02a v1.1.17 DN-46 (lead 2026-12-07): the bill paid → the seating's tiles turn To clean at this frame (not
-        // after the re-read), and the map takes the frame's seq, so an older read never brings the seated sheet back
+        // ⚠️ 02a v1.1.17 DN-46 (lead 2026-12-07): the bill paid → the seating's tiles turn paid at this frame (not
+        // after the re-read), and the map takes the frame's seq, so an older read never brings the unpaid sheet back.
+        // ⚠️ 02a v1.1.18 DN-48: the patched tile also gets food_pending (DN-47), so it is the right paid layout at once
         const paid = msg.event.event_type === 'BillClosed' || msg.event.event_type === 'BillClosedEmpty' ? (msg.event.payload as { seating_id?: string | null }).seating_id : null;
         if (typeof paid === 'string') {
           const seq = msg.seq;
@@ -161,7 +165,7 @@ function useSheetMap(shell: Shell): { body: TableMapBody | null; read: boolean; 
                   as_of_seq: Math.max(cur.as_of_seq, seq),
                   floors: cur.floors.map((f) => ({
                     ...f,
-                    zones: f.zones.map((z) => ({ ...z, tables: z.tables.map((x) => (x.seating_id === paid ? { ...x, state: 'NEEDS_CLEANING' as const } : x)) })),
+                    zones: f.zones.map((z) => ({ ...z, tables: z.tables.map((x) => (x.seating_id === paid ? { ...x, state: 'NEEDS_CLEANING' as const, food_pending: (x.unserved_count ?? 0) > 0 } : x)) })),
                   })),
                 },
           );
@@ -424,6 +428,12 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
         setMoreOpen(false);
         setCancelRounds(rounds);
         return;
+      case 'new_bill':
+        // ⚠️ 02a v1.1.18 DN-48 (QA12-1 (3)): the order screen for the paid seating, no OpenTable (it refuses
+        // TABLE_NEEDS_CLEANING); the first Send is a live SubmitOrder with no bill_order_id → a new bill
+        setOpen(null);
+        if (seat !== null) navigate(orderHref('dine_in', seat, routeFloor(hash) ?? null, table_id));
+        return;
       case 'clean':
       case 'mark_clean':
         setMoreOpen(false);
@@ -468,6 +478,8 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
         return t('sheet.mark_clean');
       case 'cancel_table':
         return t('void_table.menu');
+      case 'new_bill':
+        return t('held.new_bill');
     }
   };
 
@@ -516,8 +528,12 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
           : t('tables.state.free');
   const minutes = tile.opened_at === null ? null : Math.max(0, Math.floor((clock.nowMs() - tile.opened_at) / 60_000));
 
-  // ⚠️ 02a v1.1.15 §8 DN-22: the U3 sheet for a seated seating (a NEEDS_CLEANING seating keeps the v1.1.14 sheet)
-  const u3 = tile.seating_id !== null && tile.holder !== null && tile.primary_table_id !== null && tile.state !== 'NEEDS_CLEANING';
+  // ⚠️ 02a v1.1.15 §8 DN-22: the U3 sheet for a seated seating. ⚠️ 02a v1.1.18 DN-48 (QA12-1): a paid seating keeps it
+  // (one frame before and after payment; was: the v1.1.14 Mark-clean-only sheet, DN-46's cause)
+  const u3 = tile.seating_id !== null && tile.holder !== null && tile.primary_table_id !== null;
+  const paid = paidState(tile);
+  /** ⚠️ 02a v1.1.18 DN-50 (QA12-6): a held round fired by Paid — never silent */
+  const paidSent = paid === null ? null : paidSentHeld(orders);
   const now = clock.nowMs();
   const askedAt = tile.bill_requested_at ?? (heldAsk ? now : null);
   const ready = readyServe(orders);
@@ -535,6 +551,7 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
         asking: heldAsk,
         now,
         billQueued,
+        paid,
       }) : null;
   // ⚠️ 02a v1.1.16 DN-29 (review H-12): "as of" = the hub-clock estimate of the last moment the socket was known live —
   // the latest of the last frame / the drop seen (the live bus) and the sheet's last map read; else when the sheet opened
@@ -573,6 +590,11 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
         // ⚠️ 02a v1.1.16 DN-23: More opens its own sheet in place of the table sheet
         setOpen(null);
         if (!slot.off) setMoreSheet(true);
+        return;
+      case 'clean':
+        // ⚠️ 02a v1.1.18 DN-48: Mark clean (no clean-table grant → greyed, nothing to say)
+        setOpen(null);
+        if (slot.action !== null) tap(slot.action);
         return;
     }
   }
@@ -765,7 +787,10 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
               <div className="tv__t">
                 <h2>{title}</h2>
                 <div className="tv__m">
-                  <span className={`st c-${word}`}>{t(stateKey(tile.state))}</span>
+                  {/* ⚠️ 02a v1.1.18 DN-47: "Paid · N coming" / "Paid" (paidState, the one rule) */}
+                  <span className={`st c-${paid?.kind === 'coming' ? 'ordered' : word}`}>
+                    {paid === null ? t(stateKey(tile.state)) : paid.kind === 'coming' ? fill(t('dn.st.paid_n'), { n: String(paid.n) }) : t('dn.st.paid')}
+                  </span>
                   {minutes !== null && tile.opened_at !== null && (
                     <span className="i">
                       <Ico name="clock" />
@@ -844,6 +869,11 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
               )}
               {u3 && model.lockedBy !== null && <LockCard name={model.lockedBy.name} />}
               {u3 && box !== null && <PromiseView box={box} offset={clock.utcOffsetMs} onUndoAsk={() => void (shownSeating !== null && undoAsk(shownSeating))} />}
+              {u3 && paidSent !== null && (
+                <div className="tk-hint" role="status" data-paid-sent="">
+                  {t(paidSent)}
+                </div>
+              )}
               {u3 && <ApprovalCard orders={orders} onChanged={() => void refresh()} />}
               <OrdersPart
                 seating_id={tile.seating_id}
@@ -861,7 +891,7 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
             <div className="tv__f" data-sheet-foot="">
               {open !== 'bill' && open !== 'more' && <ServeBar code={code} ready={ready} busy={served.busy} onServe={() => void served.serve(code, ready, () => void refresh())} />}
               {open === 'bill' && <BillPart code={code} seating={ref} asked={askedAt !== null} canAsk={slots.slots[2].action !== null && slots.slots[2].action.off === null} />}
-              <SlotsRow slots={slots.slots} open={open} onTap={tapSlot} onQuick={slots.slots[0].action !== null && !slots.slots[0].off && ref !== null ? () => setQuick(true) : undefined} />
+              <SlotsRow slots={slots.slots} open={open} onTap={tapSlot} onQuick={paid === null && slots.slots[0].action !== null && !slots.slots[0].off && ref !== null ? () => setQuick(true) : undefined} />
               {offSlot}
             </div>
           )}

@@ -508,6 +508,77 @@ describe('[02a v1.1.17 DN-40] the More slot sub-line', () => {
   });
 });
 
+// ⚠️ 02a v1.1.18 DN-48 / DN-50 (QA12-1, QA12-6): paying closes the bill, never the table — the paid seating keeps the U3
+// sheet: Start a new bill · Serve · Bill "Paid" · Clean; the rounds and the promise box stay; "Paid · N coming" / "Paid"
+describe('[02a v1.1.18 DN-48] the paid sheet', () => {
+  const grant = (shell: Shell) =>
+    ((shell as { permissions: Shell['permissions'] }).permissions = createPermissions(Object.fromEntries(['take-order', 'mark-served', 'clean-table'].map((p) => [p, allow]))));
+  const slotOf = (id: string) => m.container.querySelector<HTMLElement>(`button[data-slot="${id}"], [data-slot="${id}"] .dn-slot__main`);
+  const stateWord = () => m.container.querySelector('.tv__m .st')?.textContent;
+  const paidRound = (lines: SeatingLine[], o: Partial<SeatingOrder> = {}) => round('O1', lines, { billed: true, billed_at: NOW - MIN, promise_ms: NOW - 5 * MIN, ...o });
+
+  it('[02a v1.1.18 DN-48] "Paid · 1 coming": the header says so; Start a new bill · Serve "1 ready" · Bill greyed "Paid" · Clean; no More, no Mark clean on top; the promise box stays', async () => {
+    rounds = [paidRound([line('karahi', { stage: 'done' }), line('naan', { stage: 'served', served_at: NOW - 2 * MIN })])];
+    const { shell } = fakeShell({ tile: tile({ state: 'NEEDS_CLEANING', unserved_count: 1, food_pending: true, live_order_count: 0 }) });
+    grant(shell);
+    await render(shell);
+    expect(stateWord()).toBe('Paid · 1 coming');
+    expect([...m.container.querySelectorAll('[data-slot]')].map((x) => x.getAttribute('data-slot'))).toEqual(['add', 'serve', 'bill', 'clean']);
+    expect(slotOf('add')!.textContent).toContain('Start a new bill');
+    expect(slotOf('serve')!.getAttribute('aria-disabled')).toBeNull();
+    expect(slotOf('serve')!.textContent).toContain('1 ready');
+    expect(slotOf('bill')!.getAttribute('aria-disabled')).toBe('true');
+    expect(slotOf('bill')!.textContent).toContain('Paid');
+    expect(slotOf('clean')!.getAttribute('aria-disabled')).toBeNull();
+    expect(m.container.querySelector('.tv__main')).toBeNull();
+    expect(m.container.querySelector('.dn-prom--ready')).not.toBeNull();
+  });
+
+  it('[02a v1.1.18 DN-48] Start a new bill opens the order screen for the seating with no OpenTable; Clean opens Mark clean', async () => {
+    rounds = [paidRound([line('karahi', { stage: 'cooking' })], { promise_ms: NOW + 5 * MIN })];
+    const { shell, calls } = fakeShell({ tile: tile({ state: 'NEEDS_CLEANING', unserved_count: 1, food_pending: true, live_order_count: 0 }) });
+    grant(shell);
+    await render(shell);
+    m.click(slotOf('clean'));
+    expect(m.container.querySelector('.dlg')?.textContent).toContain('Mark F4 clean?');
+    m.click(m.button('Cancel', m.container.querySelector<HTMLElement>('.dlg')!));
+    m.click(slotOf('add'));
+    await flush();
+    expect(calls.some((c) => c.name === 'openTable')).toBe(false);
+    expect(window.location.hash).toBe('#/order/dine_in/S1?table=TB4');
+  });
+
+  it('[02a v1.1.18 DN-48] "Paid" (everything served): the header says "Paid", Mark clean is the main button, the Clean slot too', async () => {
+    rounds = [paidRound([line('karahi', { stage: 'served', served_at: NOW - 2 * MIN })])];
+    const { shell } = fakeShell({ tile: tile({ state: 'NEEDS_CLEANING', unserved_count: 0, food_pending: false, live_order_count: 0 }) });
+    grant(shell);
+    await render(shell);
+    expect(stateWord()).toBe('Paid');
+    expect(m.container.querySelector('.tv__main')?.textContent).toBe('Mark clean');
+    expect(slotOf('clean')).not.toBeNull();
+    expect(slotOf('serve')!.getAttribute('aria-disabled')).toBe('true');
+  });
+
+  it('[02a v1.1.18 DN-50] a held naan round fired by Paid: the sheet says "Held naan sent: bill paid"; a plain one "Held items sent: bill paid"', async () => {
+    rounds = [paidRound([line('karahi', { stage: 'served', served_at: NOW - 2 * MIN })]), round('O2', [line('naan', { stage: 'cooking' })], { billed: true, billed_at: NOW - MIN, held: true, held_after: 'karahi' })];
+    const { shell } = fakeShell({ tile: tile({ state: 'NEEDS_CLEANING', unserved_count: 1, food_pending: true, live_order_count: 0 }) });
+    grant(shell);
+    await render(shell);
+    expect(m.container.querySelector('[data-paid-sent]')?.textContent).toBe('Held naan sent: bill paid');
+    m.unmount();
+    rounds = [round('O2', [line('kheer', { stage: 'cooking' })], { billed: true, billed_at: NOW - MIN, held: true })];
+    await render(shell);
+    expect(m.container.querySelector('[data-paid-sent]')?.textContent).toBe('Held items sent: bill paid');
+  });
+
+  it('[02a v1.1.18 DN-50] an unpaid seating never shows the line', async () => {
+    rounds = [round('O2', [line('naan', { stage: 'added', fired: false })], { held: true, held_after: 'karahi' })];
+    const { shell } = fakeShell();
+    await render(shell);
+    expect(m.container.querySelector('[data-paid-sent]')).toBeNull();
+  });
+});
+
 // ⚠️ 02a v1.1.17 DN-46 (lead 2026-12-07, golden service 1 markClean flake): the bill paid while the sheet is open — the
 // sheet turns To clean at the BillClosed frame, not after its own re-read, and stays put while (older) reads answer
 describe('[02a v1.1.17 DN-46] a paid table\'s sheet', () => {
