@@ -7,7 +7,7 @@ import { CloseX, Dialog, Ico } from '../../../alerts/ui';
 import { itemAvailability, type AvailabilityInputs } from '../live/availability';
 import { MONEY_DIR, money } from '../money';
 import { cartLineMoney, type CartDealChoice, type CartLine, type CartOption, type UnitOf } from '../order-screen/cart';
-import { KITCHEN_NOTE_MAX, NoteSheet } from './NoteSheet';
+import { KITCHEN_NOTE_MAX, NoteSheet, SavedKitchenNote, kitchenNoteButton } from './NoteSheet';
 import { PartOptionsSheet } from './PartOptionsSheet';
 import { defaultOptions, offersOptions, partViolations } from './preselect';
 import { TkNote, TkQty, TkSecHead, TkSheet, TkSheetFoot, TkSheetHead, ltr, minutesOf } from './TkSheetParts';
@@ -399,9 +399,10 @@ export function DealSheet(p: DealSheetProps) {
           </strong>
         </span>
       </div>
+      <SavedKitchenNote note={note} />
       <div className="acts">
         <button type="button" className="btn" onClick={() => setNoteOpen(true)}>
-          {t('opt.kitchen_note')}
+          {kitchenNoteButton(note)}
         </button>
         <button type="button" className="btn btn--primary" disabled={missing >= 0}
           onClick={add}

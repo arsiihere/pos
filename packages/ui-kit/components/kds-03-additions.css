@@ -120,6 +120,8 @@
 .pc__ph .ico { width: 20px; height: 20px; }
 .pc__next { font-size: 17px; }
 .pc__next--wait { color: var(--ok-ink); }
+/* ⚠️ 03b v1.0.27 KQ12-1 (QA12-1 (4)): "T1 · table cleared: pack or hand over" — warn tone, may wrap (never clipped) */
+.pc .pc__t .pc__clr { color: var(--warn-ink); white-space: normal; }
 .pc__duerow { display: flex; justify-content: flex-end; padding: 0 12px 6px; }
 .pc__due { display: inline-flex; align-items: center; min-height: 30px; padding: 4px 12px; border-radius: 999px; background: var(--danger); color: var(--surface); font-size: 14px; font-weight: 800; line-height: 1.2; text-align: center; }
 .pc__ls { padding: 0 6px 6px; }

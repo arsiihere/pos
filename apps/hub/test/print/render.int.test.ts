@@ -832,3 +832,35 @@ describe('[03c v1.0.24 PQ2] dine-in QA round 2', () => {
     expect(up[row + 1]).toBe(NAME);
   });
 });
+
+// ⚠️ 03c v1.0.25 PQ12-1 (QA12-8): a "Ready at once" station's ticket (`is_counter: true`, 01a v2.14) prints the bold
+// READY NOW in place of READY BY <time> (same size and place); every other ticket keeps its READY BY.
+describe('[03c v1.0.25 PQ12-1] a counter station\'s ticket prints READY NOW', () => {
+  const lines = (doc: Doc, cols: 32 | 48): string[] => renderText(doc, cols).split('\n').map((l) => l.trim());
+  const markCounter = (on: boolean): void => {
+    const e = currentConfigEntry()!;
+    swapBranchConfig({ ...e, config: { ...e.config, stations: e.config.stations.map((s) => (s.station_id === FX.station ? { ...s, is_counter: on } : s)) } });
+  };
+
+  it('[03c v1.0.25 PQ12-1] chai on a counter station → READY NOW (bold, the READY BY size and place), no READY BY; the rest unchanged; switched OFF → READY BY again', async () => {
+    await start();
+    openSeating(hub, { table_id: FX.table, seating_id: 'SEAT1' });
+    const { order_id } = appendOrder(hub, { order_type: 'dine_in', seating_id: 'SEAT1', lines: [{ order_item_id: 'C1', item_id: FX.naan }] });
+    const t = fireTicket(FX.station, order_id, ['C1']);
+    const off = offsetFor(t.fired_at);
+    const before = { 32: renderJob(ctx(32, off), kitchen(t.ticket_id))!, 48: renderJob(ctx(48, off), kitchen(t.ticket_id))! };
+    markCounter(true);
+    for (const cols of [32, 48] as const) {
+      const at = before[cols].blocks.findIndex((b) => 'text' in b && READY_BY.test(b.text));
+      expect(at).toBeGreaterThan(0);
+      const doc = renderJob(ctx(cols, off), kitchen(t.ticket_id))!;
+      const text = lines(doc, cols);
+      expect(text).toContain('READY NOW');
+      expect(text.some((l) => l.startsWith('READY BY'))).toBe(false);
+      expect(doc.blocks[at]).toEqual({ text: 'READY NOW', bold: true, h: 2 });
+      expect(doc.blocks.filter((_, i) => i !== at), 'the rest of the ticket is unchanged').toEqual(before[cols].blocks.filter((_, i) => i !== at));
+    }
+    markCounter(false);
+    expect(renderJob(ctx(48, off), kitchen(t.ticket_id))!).toEqual(before[48]);
+  });
+});

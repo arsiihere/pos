@@ -72,6 +72,20 @@ SELECT l.order_item_id, l.order_id, l.line_kind, l.name, l.sale_unit, l.units - 
   LEFT JOIN order_lines r ON r.order_item_id = l.return_of
   LEFT JOIN orders ro ON ro.order_id = r.order_id`;
 
+/** ⚠️ 03b v1.0.27 KQ12-1: order → the primary table of its seating, for the orders whose seating was cleaned. 1 statement. */
+function clearedSeatingTableOf(db: Database.Database, order_ids: readonly string[]): Map<string, string> {
+  const rows = db
+    .prepare(
+      `SELECT so.order_id AS order_id, s.primary_table_id AS primary_table_id
+         FROM (SELECT DISTINCT value FROM json_each(?)) j
+         JOIN seating_orders so ON so.order_id = j.value
+         JOIN seatings s ON s.seating_id = so.seating_id
+        WHERE s.state = 'CLOSED' AND s.close_reason = 'cleaned'`,
+    )
+    .all(JSON.stringify(order_ids)) as Array<{ order_id: string; primary_table_id: string }>;
+  return new Map(rows.map((r) => [r.order_id, r.primary_table_id]));
+}
+
 /** §3.1: a line's point is EngineLine.point_id, else its station's point (01a branchConfig); 0 statements. */
 export function pointOfLine(state: EngineState, order_item_id: string): string | null {
   const line = state.lines[order_item_id];
@@ -120,6 +134,10 @@ export function buildLineDetails(db: Database.Database, state: EngineState, orde
     if (r.r_order_type === 'dine_in' && r.r_order_id !== null) dineIn.add(r.r_order_id);
   }
   const tables = currentTableOf(db, [...dineIn]);
+  // ⚠️ 03b v1.0.27 KQ12-1 (QA12-1 (4)): a dine-in order with no current table whose seating was CLOSED by CleanTable
+  // (`close_reason = 'cleaned'`) is "table cleared": its food stays on the Pass. 1 statement, only for such orders.
+  const gone = [...dineIn].filter((id) => !tables.has(id));
+  const cleared = gone.length === 0 ? new Map<string, string>() : clearedSeatingTableOf(db, gone);
   const config = branchConfig();
   const tableNames = new Map((config?.floors ?? []).flatMap((f) => f.tables.map((t) => [t.table_id, t.name] as const)));
   const today = state.business_day?.business_date ?? null;
@@ -128,11 +146,13 @@ export function buildLineDetails(db: Database.Database, state: EngineState, orde
     if (o.order_type === 'dine_in') {
       const current = tables.get(o.order_id);
       // Primary first, then the joined tables in join order; with no seating row, the engine's table at submit.
+      const gonePrimary = current === undefined ? cleared.get(o.order_id) : undefined;
       const ids =
         current === undefined
-          ? [state.orders[o.order_id]?.table_id].filter((t): t is string => typeof t === 'string')
+          ? [gonePrimary ?? state.orders[o.order_id]?.table_id].filter((t): t is string => typeof t === 'string')
           : [current.primary_table_id, ...current.table_ids.filter((t) => t !== current.primary_table_id)];
-      return { kind: 'table', label: ids.map((t) => tableLabel(tableNames.get(t) ?? t)).join(' + ') };
+      const label = ids.map((t) => tableLabel(tableNames.get(t) ?? t)).join(' + ');
+      return gonePrimary === undefined ? { kind: 'table', label } : { kind: 'table', label, cleared: true };
     }
     if (o.order_type === 'takeaway') return { kind: 'token', token: o.token ?? 0, date: o.business_date === today ? null : o.business_date };
     return { kind: 'parking', car_number: o.car_number ?? '', car_type: o.car_type ?? 'sedan' };

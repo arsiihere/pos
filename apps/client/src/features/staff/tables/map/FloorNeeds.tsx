@@ -33,8 +33,8 @@ function title(item: NeedsItem): string {
     case 'call':
       return t('tables.ny.call');
     case 'clean':
-      // DN-G3: paid with food still coming — "Paid · food coming · 3 items" (the same row turns "To clean")
-      return item.food === true ? fill(t('dn.ny.food'), { n: String(item.count ?? 0) }) : t('dn.st.clean');
+      // ⚠️ 02a v1.1.18 DN-47 (QA12-1): "Paid · 3 coming" — the tile's words (paidState); the same row turns "To clean"
+      return item.food === true ? fill(t('dn.st.paid_n'), { n: String(item.count ?? 0) }) : t('dn.st.clean');
     case 'ordering':
       return fill(t('tables.ny.ordering'), { name: item.who ?? '' });
   }

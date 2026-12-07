@@ -14,7 +14,6 @@ Needs native review as well: the 02a entries of `ur.ts` that are not on a frame 
 | `tables.mine_empty` | You have no tables right now. |  |
 | `sheet.their_table` | {name}'s table |  |
 | `sheet.take_over_from` | Take over from {name} |  |
-| `sheet.mark_clean` | Mark clean |  |
 | `sheet.act.move` | Move party |  |
 | `sheet.act.join` | Join a table |  |
 | `sheet.act.split` | Split the party |  |
@@ -79,7 +78,6 @@ Needs native review as well: the 02a entries of `ur.ts` that are not on a frame 
 | `clean.title` | Mark {table} clean? |  |
 | `clean.body` | The table becomes free. |  |
 | `clean.anyway_body` | Clean anyway? His order stays on his screen as a draft. {table} becomes free. |  |
-| `clean.anyway` | Clean anyway |  |
 | `offline.bar` | Reconnecting… showing the last known tables |  |
 | `offline.bar_queue` | Reconnecting… {n} waiting to send |  |
 | `offline.bar_hint` | Ask for bill, Clean and Mark served still work |  |

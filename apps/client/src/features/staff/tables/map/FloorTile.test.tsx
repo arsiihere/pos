@@ -68,10 +68,10 @@ describe('[02a v1.1.14 DN-G3] tileFace: one state word + one number', () => {
     expect(face({ state: 'FOOD_ON_TABLE', ready_lines: 3, next_promise_ms: AT_912 })).toEqual({ kind: 'ready', word: 'dn.st.ready', n: 'Ready · 3', naan: false, held: false });
   });
 
-  it('Paid · food coming: "n items" from unserved_count (food_pending)', () => {
-    expect(face({ state: 'NEEDS_CLEANING', food_pending: true, unserved_count: 3 })).toEqual({ kind: 'food', word: 'dn.st.food', n: '3 items', naan: false, held: false });
-    // paid with nothing owed = To clean, no number
-    expect(face({ state: 'NEEDS_CLEANING' })).toEqual({ kind: 'none', word: 'dn.st.clean', n: null, naan: false, held: false });
+  it('[02a v1.1.18 DN-47] Paid · N coming (paidState: food_pending, n = unserved_count); paid with nothing owed = "Paid", no number', () => {
+    expect(face({ state: 'NEEDS_CLEANING', food_pending: true, unserved_count: 3 })).toEqual({ kind: 'food', word: 'dn.st.paid_n', n: null, naan: false, held: false });
+    expect(tileFace(tile({ state: 'NEEDS_CLEANING', food_pending: true, unserved_count: 3 }), NOW).vars).toEqual({ n: '3' });
+    expect(face({ state: 'NEEDS_CLEANING' })).toEqual({ kind: 'none', word: 'dn.st.paid', n: null, naan: false, held: false });
   });
 
   it('Bill asked: "Bill 6 min"; it beats the food time', () => {
@@ -88,7 +88,7 @@ describe('[02a v1.1.14 DN-G3] tileFace: one state word + one number', () => {
   });
 
   it('[02a v1.1.17 DN-31] (QA2 D2-17) a paid / to-clean table never reads "Bill asked", even with a stale ask', () => {
-    expect(face({ state: 'NEEDS_CLEANING', bill_requested_at: NOW - 4 * MIN })).toEqual({ kind: 'none', word: 'dn.st.clean', n: null, naan: false, held: false });
+    expect(face({ state: 'NEEDS_CLEANING', bill_requested_at: NOW - 4 * MIN })).toEqual({ kind: 'none', word: 'dn.st.paid', n: null, naan: false, held: false });
     expect(face({ state: 'NEEDS_CLEANING', food_pending: true, unserved_count: 2, bill_requested_at: NOW - 4 * MIN }).kind).toBe('food');
   });
 
@@ -139,11 +139,13 @@ describe('[02a v1.1.14 DN-G3] FloorTile renders the face', () => {
     expect(render({ next_promise_ms: AT_912 }).querySelector('.dn-t__n')?.textContent).toBe('Food9:12 PM');
   });
 
-  it('Paid · food coming: dashed tile, "3 items"; naan waiting chip in words', () => {
+  it('[02a v1.1.18 DN-47] Paid · 3 coming: dashed tile, one word line; "Paid" when all served; naan waiting chip in words', () => {
     const el = render({ state: 'NEEDS_CLEANING', food_pending: true, unserved_count: 3 });
     expect(el.className).toContain('dn-t--food');
-    expect(el.querySelector('.dn-t__st')?.textContent).toBe('Paid · food coming');
-    expect(el.querySelector('.dn-t__n')?.textContent).toBe('3 items');
+    expect(el.querySelector('.dn-t__st')?.textContent).toBe('Paid · 3 coming');
+    expect(el.querySelector('.dn-t__n')).toBeNull();
+    m.unmount();
+    expect(render({ state: 'NEEDS_CLEANING' }).querySelector('.dn-t__st')?.textContent).toBe('Paid');
     m.unmount();
     const naan = render({ state: 'FOOD_ON_TABLE', held_orders: 1, naan_held_orders: 1, joined_table_names: ['F1', 'F2'] });
     expect(naan.querySelector('.dn-t__flag')?.textContent).toBe('Naan waiting');
@@ -193,12 +195,12 @@ describe('[02a v1.1.14 DN-G3, DN-4, DN-G18] Needs you rows from the tile numbers
     expect(served.map((i) => [i.kind, i.food])).toEqual([['clean', undefined]]);
   });
 
-  it('the paid row renders "Paid · food coming · 2 items", then "To clean"', () => {
+  it('[02a v1.1.18 DN-47] the paid row renders "Paid · 2 coming", then "To clean"', () => {
     const paid = tile({ table_id: 'G9', name: 'G9', joined_table_names: ['G9'], seating_id: 'S9', state: 'NEEDS_CLEANING', food_pending: true, unserved_count: 2 });
     const m = mount();
     const [row] = base([paid]);
     m.render(<NeedsRow item={row!} asOf={null} onOpen={() => {}} />);
-    expect(m.container.querySelector('[data-kind="clean"]')?.textContent).toContain(fill(en['dn.ny.food'], { n: '2' }));
+    expect(m.container.querySelector('[data-kind="clean"]')?.textContent).toContain(fill(en['dn.st.paid_n'], { n: '2' })); // ⚠️ 02a v1.1.18 DN-47
     m.unmount();
     const m2 = mount();
     m2.render(<NeedsRow item={base([{ ...paid, food_pending: false, unserved_count: 0 }])[0]!} asOf={null} onOpen={() => {}} />);

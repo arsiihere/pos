@@ -17,7 +17,7 @@ import { seatingOrdersBody } from '../../src/orders/queries/seating-orders';
 import { registerRestaurantBootSteps } from '../../src/sync/boot-steps';
 import { tableMapBody, type MapTile } from '../../src/tables/queries';
 import { createTestHub, seedDirectory, type TestHub } from '../helpers/test-hub';
-import { FX, appendOrder, fireLines, openDay, openSeating, pairKds } from '../kds/fixtures';
+import { FX, append, appendOrder, fireLines, openDay, openSeating, pairKds } from '../kds/fixtures';
 
 registerEngineBootSteps(() => performance.now());
 registerRestaurantBootSteps();
@@ -110,6 +110,32 @@ describe('[03a v1.2.18 LN-6] tile = sheet = alert: late only when now > P', () =
     await pass(P + 30 * MIN);
     expect(tile().late_min).toBe(30);
     expect(sheet()).toBe(30);
+  });
+
+  // ⚠️ 02a v1.1.18 DN-51 (QA12-4): paid while the karahi cooks — the tile ("Paid · 1 coming"), the sheet (every live round
+  // of the seating, the paid bill's included) and the card still read one late rule: the same minutes
+  it('[02a v1.1.18 DN-51] paid with the karahi cooking past P: the tile stays late (food_pending), tile = sheet = card minutes', async () => {
+    openSeating(hub, { table_id: FX.table, seating_id: 'SEAT1' });
+    const { order_id } = appendOrder(hub, { order_type: 'dine_in', seating_id: 'SEAT1', lines: [{ order_item_id: 'A1', item_id: FX.naan }] });
+    const P = readyAt(order_id);
+    hub.clock.set(P - 2 * MIN);
+    fireLines(hub, FX.station, ['A1']);
+    await pass(P - MIN);
+    append(hub, [{ stream_type: 'table', stream_id: FX.table, event_type: 'BillClosed', payload: { seating_id: 'SEAT1' } }]);
+    expect(tile()).toMatchObject({ state: 'NEEDS_CLEANING', food_pending: true, unserved_count: 1, late_min: null });
+    expect(sheet()).toBeNull();
+    await pass(P + 1);
+    expect(tile().late_min).toBe(1);
+    expect(sheet()).toBe(1);
+    const due = engine().next_alert_due_at!;
+    await pass(due);
+    const [card] = cards();
+    expect(card).toMatchObject({ state: 'open', raised_at: due });
+    expect(tile().late_min).toBe(card!.minutes_late);
+    expect(sheet()).toBe(card!.minutes_late);
+    await pass(P + 12 * MIN);
+    expect(tile()).toMatchObject({ state: 'NEEDS_CLEANING', late_min: 12 });
+    expect(sheet()).toBe(12);
   });
 
   it('[03a v1.2.18 LN-3 H-3] karahi + lime in one round: no alert and no tile late before the round\'s P, even when the lime\'s own group promise is long past', async () => {

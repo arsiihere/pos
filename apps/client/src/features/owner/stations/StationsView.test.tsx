@@ -140,6 +140,8 @@ const FRYER = {
   programs: [{ program_id: 'P1', name: 'Fry 180 °C', cook_time_ms: 360_000, archived_at: null }],
 };
 
+const MODE_TWO_TAP_SHORT = 'owner.stations.mode_two_tap_short' as const;
+
 describe('owner stations view', () => {
   it('[01a §8.1] a refused edit shows the saved value again, not the refused text', async () => {
     const { api } = fakeApi((call) => {
@@ -775,6 +777,9 @@ describe('[01a v2.15 CS-2] owner station form: the Counter switch', () => {
     expect(calls.find((c) => c.method === 'PATCH')).toMatchObject({ url: '/v1/admin/branches/B1/stations/S1', body: { is_counter: true } });
     expect(calls.filter((c) => c.method === 'GET').length).toBeGreaterThanOrEqual(2);
     expect(station('S1')?.textContent).toContain(t('owner.stations.counter_short'));
+    // ⚠️ QA12-15 (text only, no 01a bump): the summary never says "cook taps Start and Done" next to Ready at once
+    expect(station('S1')?.textContent).toContain('Ready at once: no Start / Done');
+    expect(station('S1')?.textContent).not.toContain(t(MODE_TWO_TAP_SHORT));
     await click(button(t('owner.common.edit'), station('S1')));
     expect(counterSwitch('S1')?.getAttribute('aria-checked')).toBe('true');
   });

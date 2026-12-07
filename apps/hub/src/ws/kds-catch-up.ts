@@ -82,7 +82,7 @@ const UNIT_CHANGES: ReadonlySet<string> = new Set(['ItemRemoved', 'ItemVoided', 
 /**
  * ⚠️ Changed by v1.0.8 (owner 2026-11-13, Q-47) §6.16: a table move changes the identifier a line shows (02a currentTableOf), so
  * the lines of the moved seatings are sent again to the sockets that hold them. The seatings come from the commit's TableMoved /
- * TablesMerged / SeatingSplit payloads (memory); the orders of those seatings are one `seating_orders` read (`orders` has no
+ * TablesMerged / SeatingSplit payloads (memory) — ⚠️ 03b v1.0.27 KQ12-1: and TableCleaned (reason 'cleaned'); the orders of those seatings are one `seating_orders` read (`orders` has no
  * seating id), made only in a commit with such an event: 1 statement, else 0. Shared with the Pass hook (point-catch-up.ts).
  */
 export function tableMovedOrderIds(db: Database.Database, appended: readonly { event_type: string; payload: unknown }[]): Set<string> {
@@ -96,7 +96,10 @@ export function tableMovedOrderIds(db: Database.Database, appended: readonly { e
           ? [p.into_seating_id, p.absorbed_seating_id]
           : e.event_type === 'SeatingSplit'
             ? [p.from_seating_id, p.new_seating_id]
-            : [];
+            : // ⚠️ 03b v1.0.27 KQ12-1: a cleaned table's food not served is re-sent labelled "table cleared"
+              e.event_type === 'TableCleaned' && p.reason === 'cleaned'
+              ? [p.seating_id]
+              : [];
     for (const id of ids) if (typeof id === 'string') seatings.add(id);
   }
   if (seatings.size === 0) return new Set();

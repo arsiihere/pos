@@ -69,3 +69,20 @@ export function NoteSheet({
     </Dialog>
   );
 }
+
+/** ⚠️ 02b v1.0.46 DN-B50 (QA12-18): the options / deal dialog shows its saved kitchen note above its buttons
+ *  ("Note: “Less oil”", the note an isolated `dir="auto"` run) and the note button reads "Edit kitchen note";
+ *  no note → nothing shown and "Kitchen note". */
+export function SavedKitchenNote({ note }: { note: string | undefined }) {
+  if (note === undefined) return null;
+  const [before, after] = t('opt.note_saved').split('{note}');
+  return (
+    <p className="opt-note">
+      {before}
+      <bdi dir="auto">{note}</bdi>
+      {after}
+    </p>
+  );
+}
+
+export const kitchenNoteButton = (note: string | undefined): string => t(note === undefined ? 'opt.kitchen_note' : 'opt.kitchen_note_edit');

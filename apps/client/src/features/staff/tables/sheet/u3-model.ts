@@ -3,6 +3,7 @@ import type { MarkServedPayload, SeatingLine, SeatingOrder } from '../../orders/
 import { currentBillOrders } from '../../orders/table-view/current-bill';
 import { isWeightPending, roundInFlight } from '../../orders/view/stage';
 import type { MapTile } from '../contracts';
+import type { PaidState } from '../paid-state';
 import type { SheetAction, SheetModel } from './actions';
 import type { MoreId, MoreOff } from './more-model';
 
@@ -16,6 +17,10 @@ const MIN = 60_000;
 
 /** The current bill's live rounds (02b QA7-7): cancelled rounds and a paid earlier bill's rounds never count. */
 export const liveRounds = (orders: readonly SeatingOrder[]): SeatingOrder[] => currentBillOrders(orders).filter((o) => !o.cancelled);
+
+/** ⚠️ 02a v1.1.18 DN-51 (QA12-4): every live round of the seating, the paid bill's included — Late and Ready read these,
+ *  as the hub's `late_promise_ms` (every order of the seating with a line in flight, DN-35) */
+const seatingRounds = (orders: readonly SeatingOrder[]): SeatingOrder[] => orders.filter((o) => !o.cancelled);
 
 const unservedFood = (l: SeatingLine): boolean => l.is_food && l.line_kind !== 'deal' && l.served_at === null && l.live_units > 0 && l.stage !== 'served';
 
@@ -36,7 +41,7 @@ export interface ReadyServe {
 export function readyServe(orders: readonly SeatingOrder[], queued: ReadonlySet<string> = new Set()): ReadyServe {
   const lines: MarkServedPayload['lines'] = [];
   let dishes = 0;
-  for (const o of liveRounds(orders)) {
+  for (const o of seatingRounds(orders)) {
     if (isHeld(o)) continue;
     const ids = o.lines.filter((l) => unservedFood(l) && l.stage === 'done' && !isWeightPending(l) && !queued.has(l.order_item_id));
     if (ids.length === 0) continue;
@@ -64,11 +69,13 @@ export type PromiseBox =
  */
 export function promiseBox(orders: readonly SeatingOrder[], tile: Pick<MapTile, 'bill_requested_at' | 'check_printed_at'>, now: number, heldAsk: number | null = null): PromiseBox | null {
   const rounds = liveRounds(orders).filter((o) => !isHeld(o));
+  // ⚠️ 02a v1.1.18 DN-51: Late over every live round of the seating (the paid bill's too); the rest on the current bill
+  const fired = seatingRounds(orders).filter((o) => !isHeld(o));
   // ⚠️ 03a v1.2.18 LN-1 / LN-6, 02b v1.0.45 DN-B41 (QA2 D2-1): THE waiter late rule (@pos/domain waiterLate): the
   // round's food is in flight (the hub's `in_flight`; an older hub → a fired, unserved line not yet at the Pass) and now
   // is past its promise. Minutes from the earliest such promise, as the tile's `late_promise_ms`.
   let due: number | null = null;
-  for (const o of rounds) {
+  for (const o of fired) {
     if (waiterLate({ in_flight: roundInFlight(o), promise_ms: o.promise_ms, now_ms: now }) === null) continue;
     if (due === null || (o.promise_ms as number) < due) due = o.promise_ms;
   }
@@ -92,12 +99,19 @@ export function promiseBox(orders: readonly SeatingOrder[], tile: Pick<MapTile, 
   return { kind: 'together', at_ms: at, minutes: Math.max(0, Math.ceil((at - now) / MIN)), karahi, held: !karahi && waiting.length > 0 };
 }
 
-export type SlotId = 'add' | 'serve' | 'bill' | 'more';
+/** ⚠️ 02a v1.1.18 DN-48: a paid seating's fourth slot is Clean (Mark clean), in place of More */
+export type SlotId = 'add' | 'serve' | 'bill' | 'more' | 'clean';
 
 export type SlotSub =
   | { kind: 'add' }
   | { kind: 'add_locked'; name: string }
   | { kind: 'add_off'; action: SheetAction | null }
+  /** ⚠️ 02a v1.1.18 DN-48: a paid seating's Add slot — "Start a new bill" */
+  | { kind: 'new_bill' }
+  /** ⚠️ 02a v1.1.18 DN-48: a paid seating's Bill slot, greyed "Paid" */
+  | { kind: 'bill_paid' }
+  /** ⚠️ 02a v1.1.18 DN-48: the Clean slot; `n` = dishes not served yet (DN-47's "N coming") */
+  | { kind: 'clean'; n: number }
   | { kind: 'serve'; n: number }
   | { kind: 'serve_none' }
   | { kind: 'bill' }
@@ -132,10 +146,26 @@ export interface SlotsInput {
   now: number;
   /** ⚠️ 02a v1.1.16 DN-29 (frame SheetOffline): a RequestBill for this seating is in the queue → Bill "queued" */
   billQueued?: boolean;
+  /** ⚠️ 02a v1.1.18 DN-48: the seating is paid (DN-47's paidState) → Start a new bill · Serve · Bill "Paid" · Clean */
+  paid?: PaidState | null;
 }
 
 /** #113: the four slots, always Add · Serve · Bill · More. More holds every other sheet action (unchanged list). */
-export function slotsOf({ model, ready, canServe, askedAt, asking = false, now, billQueued = false }: SlotsInput): { slots: [Slot, Slot, Slot, Slot]; more: SheetAction[] } {
+export function slotsOf({ model, ready, canServe, askedAt, asking = false, now, billQueued = false, paid = null }: SlotsInput): { slots: [Slot, Slot, Slot, Slot]; more: SheetAction[] } {
+  const serve: Slot = { id: 'serve', off: !canServe || ready === 0, sub: ready > 0 ? { kind: 'serve', n: ready } : { kind: 'serve_none' }, action: null };
+  if (paid !== null) {
+    // ⚠️ 02a v1.1.18 DN-48 (QA12-1): the same frame after Paid — nothing jumps under a tap (DN-46's cause)
+    const nb = model.acts.find((a) => a.id === 'new_bill') ?? null;
+    const mc = model.acts.find((a) => a.id === 'mark_clean') ?? null;
+    const add: Slot =
+      nb === null
+        ? { id: 'add', off: true, sub: { kind: 'add_off', action: null }, action: null }
+        : nb.busy === true && model.lockedBy !== null
+          ? { id: 'add', off: true, sub: { kind: 'add_locked', name: model.lockedBy.name }, action: nb }
+          : { id: 'add', off: nb.off !== null, sub: { kind: 'new_bill' }, action: nb };
+    const clean: Slot = { id: 'clean', off: mc === null || mc.off !== null, sub: { kind: 'clean', n: paid.kind === 'coming' ? paid.n : 0 }, action: mc };
+    return { slots: [add, serve, { id: 'bill', off: true, sub: { kind: 'bill_paid' }, action: null }, clean], more: [] };
+  }
   const p = model.primary;
   const addAct = p !== null && (p.id === 'add_items' || p.id === 'take_order') ? p : null;
   const add: Slot =
@@ -144,7 +174,6 @@ export function slotsOf({ model, ready, canServe, askedAt, asking = false, now, 
       : addAct !== null
         ? { id: 'add', off: addAct.off !== null, sub: addAct.off !== null ? { kind: 'add_off', action: addAct } : { kind: 'add' }, action: addAct }
         : { id: 'add', off: true, sub: { kind: 'add_off', action: null }, action: null };
-  const serve: Slot = { id: 'serve', off: !canServe || ready === 0, sub: ready > 0 ? { kind: 'serve', n: ready } : { kind: 'serve_none' }, action: null };
   const billAct = model.acts.find((a) => a.id === 'bill') ?? null;
   const bill: Slot =
     billAct === null

@@ -75,14 +75,33 @@ export function guardFires(db: Database.Database, state: EngineState, drafts: Ev
   for (const [order_id, ids] of byOrder) {
     out.push({ stream_type: 'order', stream_id: order_id, event_type: 'ItemServed', schema_version: 1, payload: { order_item_ids: ids, source: 'estimated' }, ...stampOf(fires[0]!) });
   }
-  for (const id of counter) {
+  out.push(...counterDoneDrafts(state, [...counter], now, stampOf(fires[0]!), started));
+  return out;
+}
+
+/** the envelope a counter line's drafts carry */
+export interface DraftStamp {
+  occurred_at: number;
+  actor_id: string | null;
+  device_id: string;
+}
+
+/**
+ * ⚠️ 03a v1.2.18 LN-5 / v1.2.19 LN-9: the one place for "a counter line is done at once": for each fired line `ids`,
+ * `ItemStarted { source: 'inferred' }` (only when not started: neither in `state` nor in `startedIn`, this pass's own
+ * drafts) + its stock effects, then `ItemDone { source: 'inferred' }`. Used by the fires guard (at fire) and by the
+ * config hook (a station switched to counter, LN-9). Pure: 0 statements.
+ */
+export function counterDoneDrafts(state: EngineState, ids: Iterable<string>, now: number, stamp: DraftStamp, startedIn: ReadonlySet<string> = new Set()): EventDraft[] {
+  const out: EventDraft[] = [];
+  for (const id of ids) {
     const line = state.lines[id];
     if (line === undefined) continue;
-    const base = { stream_type: 'order' as const, stream_id: line.order_id, schema_version: 1, ...stampOf(fires[0]!) };
-    if (!started.has(id)) {
+    const base = { stream_type: 'order' as const, stream_id: line.order_id, schema_version: 1, ...stamp };
+    if (!startedIn.has(id) && line.started_at === null) {
       const payload = { order_item_id: id, started_at: now, source: 'inferred' };
       const consumes = stockEffects(state, { event_type: 'ItemStarted', payload, occurred_at: now });
-      out.push({ ...base, event_type: 'ItemStarted', payload }, ...consumes.map((c) => ({ ...stampOf(fires[0]!), ...c }) as EventDraft));
+      out.push({ ...base, event_type: 'ItemStarted', payload }, ...consumes.map((c) => ({ ...stamp, ...c }) as EventDraft));
     }
     out.push({ ...base, event_type: 'ItemDone', payload: { order_item_id: id, done_at: now, source: 'inferred' } });
   }

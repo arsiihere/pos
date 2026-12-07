@@ -334,35 +334,48 @@ describe('[02a §3.13] call waiter, ask for bill, clean', () => {
 describe('[02a v1.1.16 DN-27] CleanWarn and TABLE_NOT_YOURS from the refusal', () => {
   const cleanWarn = () => m.container.querySelector<HTMLElement>('[data-frame="CleanWarn"]');
 
-  it('#131 Clean refused 409 TABLE_HAS_UNSERVED { count: 2, lines } → CleanWarn: "Clean F4?", the holder, "2 items still in the kitchen", the names; OK sends nothing', async () => {
+  // ⚠️ 02a v1.1.18 DN-49 (QA12-1 (4)): the warning asks "Clean anyway?"; yes sends CleanTable again with unserved_ok
+  // (the food stays on the Pass, "table cleared"); Cancel sends nothing. Was: "Ask a manager" with OK only.
+  it('#131 [02a v1.1.18 DN-49] Clean refused 409 TABLE_HAS_UNSERVED { count: 5, lines } → CleanWarn "5 dishes not served yet. Clean anyway?"; Cancel sends nothing; Clean anyway sends CleanTable { unserved_ok: true } once and frees the table', async () => {
     const paid = tile({ state: 'NEEDS_CLEANING', live_order_count: 0, holder: { staff_id: 'ST-OWA', name: 'Owais' } });
-    const { shell, calls } = fakeShell({
-      tile: paid,
-      queue: [
-        {
-          status: 'refused',
-          error: { kind: 'api', status: 409, code: 'TABLE_HAS_UNSERVED', details: { table_id: 'TB4', count: 5, lines: [{ order_item_id: 'L1', name: 'Chicken karahi', units: 1 }, { order_item_id: 'L2', name: 'naan', units: 4 }] } },
-        },
-      ],
-    });
+    const unserved: EnqueueResult = {
+      status: 'refused',
+      error: { kind: 'api', status: 409, code: 'TABLE_HAS_UNSERVED', details: { table_id: 'TB4', count: 5, lines: [{ order_item_id: 'L1', name: 'Chicken karahi', units: 1 }, { order_item_id: 'L2', name: 'naan', units: 4 }] } },
+    };
+    const { shell, calls } = fakeShell({ tile: paid, queue: [unserved, unserved, { status: 'sent', result: { reason: 'cleaned' } }] });
     await render(shell);
     // no device pre-check: the sheet draws Mark clean and sends it (review H-7)
-    expect(m.text()).not.toContain('still in the kitchen');
-    m.click(m.button('Mark clean'));
-    m.click(m.button('Mark clean', dlg()!));
-    await flush();
+    expect(m.text()).not.toContain('not served yet');
+    const open = async () => {
+      m.click(m.button('Mark clean'));
+      m.click(m.button('Mark clean', dlg()!));
+      await flush();
+    };
+    await open();
     const box = cleanWarn()!;
     expect(box.querySelector('.dn-sh__t b')?.textContent).toBe('Clean F4?');
     expect(box.querySelector('.dn-sh__t small')?.textContent).toBe('Owais');
-    expect(box.querySelector('.dn-lock b')?.textContent).toBe('5 items still in the kitchen');
-    expect(box.querySelector('.dn-lock small')?.textContent).toBe('Chicken karahi, 4 naan. If you clean now the next party could get them.');
-    expect(box.textContent).toContain('A manager must approve on their own phone.');
-    expect(box.textContent).toContain('Ask a manager to clean F4');
-    const before = sent(calls).length;
-    m.click(m.button('OK', box.querySelector('.dn-sh__f')!));
+    expect(box.querySelector('.dn-lock b')?.textContent).toBe('5 dishes not served yet. Clean anyway?');
+    expect(box.querySelector('.dn-lock small')?.textContent).toBe('Chicken karahi, 4 naan');
+    expect(box.textContent).toContain('They stay on the Pass as F4 · table cleared: pack or hand over.');
+    expect(box.textContent).not.toContain('Ask a manager');
+    const cleans = () => sent(calls).filter((c) => c.name === 'enqueue:CleanTable');
+    expect(cleans()).toHaveLength(1);
+    m.click(m.button('Cancel', box.querySelector('.dn-sh__f')!));
     await flush();
     expect(cleanWarn()).toBeNull();
-    expect(sent(calls)).toHaveLength(before);
+    expect(cleans()).toHaveLength(1);
+    // again, then Clean anyway (two fast taps send one command)
+    await open();
+    expect(cleans()).toHaveLength(2);
+    const yes = m.button('Clean anyway', cleanWarn()!.querySelector('.dn-sh__f')!);
+    m.click(yes);
+    m.click(yes);
+    await flush();
+    expect(cleans()).toHaveLength(3);
+    expect(cleans()[2]!.payload).toEqual({ table_id: 'TB4', seating_id: 'S1', unserved_ok: true });
+    expect(cleanWarn()).toBeNull();
+    expect(shell.toasts.current()?.text).toBe('F4 is free');
   });
 
   it('#132 Clean refused 409 TABLE_NOT_YOURS: holder ≠ me → "F4 is Bilal’s table — only Bilal or a manager can free it."; my table under Bilal\'s lock → "Bilal is ordering at F4 — ask Bilal or a manager."', async () => {
