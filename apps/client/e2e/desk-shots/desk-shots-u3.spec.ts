@@ -1,7 +1,7 @@
 import { test, type Page } from '@playwright/test';
 import type { Lang } from '../02b-support';
 import { settle } from './desk-scene';
-import { hubOffline, key, KIOSK, runFrames, type Frame, type Step } from './desk-run';
+import { hubOffline, key, KIOSK, runFrames, type Device, type Frame, type Step } from './desk-run';
 
 // 05-DESK build shots, lane U3 (05 v1.0.43 DU-20 – DU-24; owner proof, never the gate), PHASE 2: My shift and Manager
 // tools drawn by the running client on a demo hub per frame (desk-run.ts) — My shift: Sana at Counter 1 with her drawer
@@ -29,6 +29,26 @@ const count =
     }
     await rows.nth(sel).click();
   };
+/**
+ * ⚠️ 05 v1.0.71 QA13-6 (ENV row; DESK: a build shot at 1280×720): the count at a laptop's size — every denomination row is
+ * its own top element at its centre (no panel over Rs 1,000 / Rs 100 / Rs 20, as at QA's 980×543), then the frame's count
+ */
+const countUncovered: Step = async (page, s) => {
+  // each row and each of its − / + buttons is the top element at its centre
+  const covered = await page.locator('.dk-cnt').evaluateAll((rows) =>
+    rows
+      .filter((r) =>
+        [r, ...r.querySelectorAll('button')].some((el) => {
+          const b = el.getBoundingClientRect();
+          const top = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+          return top === null || !el.contains(top);
+        }),
+      )
+      .map((r) => r.textContent ?? ''),
+  );
+  if (covered.length > 0) throw new Error(`QA13-6: denomination rows covered at 1280×720: ${covered.join(' | ')}`);
+  await count(3)(page, s);
+};
 const closeShift: Step = async (page, s) => {
   await count(3)(page, s);
   await key(page, 'Enter');
@@ -117,9 +137,21 @@ const FRAMES_UR: Frame[] = [
   { name: 'DayCloseUrdu', person: 'Imran', route: '/day-close', seed: takings },
 ];
 
+// ⚠️ 05 v1.0.71 QA13-6: the shift-close count at 1280×720 (its own size; the diff is against the 1920 frame, for the record)
+const LAPTOP: Device = { ...KIOSK, viewport: { width: 1280, height: 720 }, bar: false };
+
 for (const lang of ['en', 'ur'] as const satisfies readonly Lang[]) {
   test(`05-DESK U3 build shots (${lang})`, async ({ browser, request }) => {
     test.setTimeout(1_800_000);
-    await runFrames(browser, request, lang, (lang === 'en' ? FRAMES_EN : FRAMES_UR).map((frame) => ({ frame, dev: KIOSK })), `results-u3-${lang}.json`);
+    await runFrames(
+      browser,
+      request,
+      lang,
+      [
+        ...(lang === 'en' ? FRAMES_EN : FRAMES_UR).map((frame) => ({ frame, dev: KIOSK })),
+        ...(lang === 'en' ? [{ frame: { name: 'ShiftClose1280', ref: 'ShiftClose', route: '/shift', lunch: { rows: false }, steps: countUncovered } satisfies Frame, dev: LAPTOP }] : []),
+      ],
+      `results-u3-${lang}.json`,
+    );
   });
 }

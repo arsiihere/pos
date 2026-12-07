@@ -1,0 +1,10 @@
+/* ⚠️ 05 v1.0.71 QA13-6 (QA round 13, the shift-close count; DESK build shot at 1280×720): at a laptop's width the
+   600 px "This shift" panel stood over the count's second column (Rs 1,000 / Rs 100 / Rs 20, Coins). Below 1440 px the
+   open shift's page gives the panel 420 px and the count's columns may shrink but never overflow under it. The 1920
+   frame is unchanged. */
+@media (max-width: 1440px) {
+  [data-shift-state] .dk-side { width: 420px; }
+  [data-shift-state] .dk-count { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 12px; }
+  [data-shift-state] .dk-cnt { grid-template-columns: minmax(72px, 104px) 48px minmax(28px, 1fr) 48px auto; gap: 6px; }
+  [data-shift-state] .dk-cnt .money { min-width: 64px; }
+}
