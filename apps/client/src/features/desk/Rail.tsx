@@ -51,6 +51,8 @@ export interface RowExtras {
   extraChip?: ReactNode;
   /** ⚠️ 05 v1.0.47 QA-29 (F7): the picked method's due on the open bill's row (the hub's figure); absent = the row's */
   amount?: number;
+  /** ⚠️ 05 v1.0.71 QA13-19a: a closed (paid) bill's row in the search results — no age ("open N min"); its chip says when it was paid */
+  closed?: boolean;
 }
 
 export function BillRow({ r, now, sel, quiet, dense, extras, onPick }: { r: DeskRow; now: number; sel: boolean; quiet?: boolean; dense?: boolean; extras?: RowExtras; onPick: () => void }) {
@@ -81,7 +83,15 @@ export function BillRow({ r, now, sel, quiet, dense, extras, onPick }: { r: Desk
         </b>
         <small>
           <Ico n={TYPE_ICON[r.order_type] ?? 'bill'} />
-          {dt(`desk.type.${r.order_type}`)} · <span className={ageClass(age)}><AgeText {...age} /></span>
+          {dt(`desk.type.${r.order_type}`)}
+          {extras?.closed !== true && (
+            <>
+              {' · '}
+              <span className={ageClass(age)}>
+                <AgeText {...age} />
+              </span>
+            </>
+          )}
         </small>
         {chips.length > 0 && (
           <span className="row dk-x-gap6">

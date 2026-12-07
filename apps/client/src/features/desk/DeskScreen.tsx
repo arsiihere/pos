@@ -1308,6 +1308,7 @@ export function DeskScreen(p: DeskScreenProps) {
                   sel={paidRow?.bill_id === r.bill_id}
                   quiet
                   extras={{
+                    closed: true, // ⚠️ 05 v1.0.71 QA13-19a
                     extraChip: (
                       <Chip tone={r.methods[0]?.mode_id === 'cash' ? '' : 'info'} icon={r.methods[0]?.mode_id === 'cash' ? 'cash' : 'card'}>
                         {/* QA5-20: where it is — "Paid" */}

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { flush, mount, type Mounted } from '../../../test/dom';
 import { DeskScreen } from './DeskScreen';
 import { createFixtureDesk } from './testing/desk-fake';
+import { createFlowsFixture } from './testing/flows-fake';
 
 // ⚠️ 05 v1.0.71 (QA round 13, docs/reviews/00-qa13.md "Lead rulings (binding)", desk lane): the desk's QA13 rules.
 
@@ -111,5 +112,28 @@ describe('[05 v1.0.71 QA13-7 / QA13-12 MAJOR] one check-bill print state: the de
     await new Promise((r) => setTimeout(r, 2_300));
     await flush(8);
     expect($('[data-check-print]')?.getAttribute('data-check-print')).toBe('printed');
+  });
+});
+
+describe('[05 v1.0.71 QA13-19a NIT] a closed bill never reads "open N min" in the search results', () => {
+  it('a paid bill found by its table reads "Paid · Cash · <time>", never "open 11 min" / "at the counter"', async () => {
+    const data = createFlowsFixture({ scenario: 'normal', now: NOW });
+    const paidAt = NOW - 11 * 60_000;
+    data.billsToday = (async () => ({
+      ok: true,
+      data: {
+        data: [{ bill_id: 'B_P9', seating_id: null, order_id: null, state: 'paid', identifier: 'T9', order_type: 'dine_in', table_name: '9', token: null, plate: null, customer_first_name: null, phone_last4: null, opened_at: paidAt - 30 * 60_000, closed_at: paidAt, total_minor: 100_000, paid_minor: 100_000, net_minor: 100_000, methods: [{ mode_id: 'cash', name: 'Cash', amount_minor: 100_000 }], invoices: [{ invoice_id: 'I9', invoice_ref: 'QAS000009', fiscal_number: null, split_no: 1, paid_at: paidAt }], taken_by_name: 'Sana', reopen_count: 0, reprint_count: 0, returned_minor: 0 }],
+        next_cursor: null,
+      },
+    })) as never;
+    clock = NOW;
+    m = mount();
+    m.render(<DeskScreen data={data} flows={data} online dayOpen now={() => clock} utcOffsetMs={5 * 3_600_000} drawerName="Counter 1" />);
+    await flush(8);
+    await typeSearch('T9');
+    await flush(8);
+    const row = $$('.dk-row').find((r) => (r.textContent ?? '').includes('T9') && (r.textContent ?? '').includes('Paid'));
+    expect(row).toBeTruthy();
+    expect(row!.textContent).not.toMatch(/open\s*11|11\s*min|counter/i);
   });
 });
