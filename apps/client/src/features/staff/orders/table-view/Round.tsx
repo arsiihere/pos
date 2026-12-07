@@ -10,6 +10,7 @@ import { MONEY_DIR, money } from '../money';
 import { cartLineMoney, configUnits, type CartLine } from '../order-screen/cart';
 import { LineRow } from '../view/LineRow';
 import { isReady, isServed, roundInFlight } from '../view/stage';
+import { isPaidSent } from './held-paid';
 
 // 02b v1.0.11 §8 Table view (02-S06 TableView, TableViewOffline; E2-ADD AC4; #36): one round = one order, headed by
 // its number, time and person, the order note (Q-7; none until H2) and its promise as a clock time ("Food at 8:29
@@ -96,7 +97,7 @@ export function Round({ order, n, utcOffsetMs, selected, onSelect, controls, bel
         <span className="end">
           {/* ⚠️ 02b v1.0.38 S6b: a held round is on the bill, not in the kitchen — "Held" and Send */}
           {/* ⚠️ 02b v1.0.46 DN-B49 (QA12-6): Paid fired this held round — "Sent", never "Held", no Send */}
-          {order.held === true && order.billed && (
+          {isPaidSent(order) && (
             <span className="stg c-mute" data-held-sent={order.order_id}>
               <Ico name="send" />
               {t('dn.held.sent')}

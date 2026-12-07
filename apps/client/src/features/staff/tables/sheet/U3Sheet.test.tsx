@@ -560,13 +560,13 @@ describe('[02a v1.1.18 DN-48] the paid sheet', () => {
   });
 
   it('[02a v1.1.18 DN-50] a held naan round fired by Paid: the sheet says "Held naan sent: bill paid"; a plain one "Held items sent: bill paid"', async () => {
-    rounds = [paidRound([line('karahi', { stage: 'served', served_at: NOW - 2 * MIN })]), round('O2', [line('naan', { stage: 'cooking' })], { billed: true, billed_at: NOW - MIN, held: true, held_after: 'karahi' })];
+    rounds = [paidRound([line('karahi', { stage: 'served', served_at: NOW - 2 * MIN })]), round('O2', [line('naan', { stage: 'cooking' })], { billed: true, billed_at: NOW - MIN, held: false, held_after: null, held_paid: 'after_karahi' })];
     const { shell } = fakeShell({ tile: tile({ state: 'NEEDS_CLEANING', unserved_count: 1, food_pending: true, live_order_count: 0 }) });
     grant(shell);
     await render(shell);
     expect(m.container.querySelector('[data-paid-sent]')?.textContent).toBe('Held naan sent: bill paid');
     m.unmount();
-    rounds = [round('O2', [line('kheer', { stage: 'cooking' })], { billed: true, billed_at: NOW - MIN, held: true })];
+    rounds = [round('O2', [line('kheer', { stage: 'cooking' })], { billed: true, billed_at: NOW - MIN, held: false, held_paid: 'plain' })];
     await render(shell);
     expect(m.container.querySelector('[data-paid-sent]')?.textContent).toBe('Held items sent: bill paid');
   });

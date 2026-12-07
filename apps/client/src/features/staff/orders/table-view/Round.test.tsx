@@ -146,14 +146,15 @@ describe('[02b v1.0.38 S6b] a held round', () => {
   // ⚠️ 02b v1.0.46 DN-B49 (QA12-6): Paid fired the held round (held = true ∧ billed) — its chip reads "Sent", no Send
   it('[02b v1.0.46 DN-B49] a held round fired by Paid reads "Sent" (naan after karahi too), never "Held", no Send', () => {
     m = mount();
-    show({ order: { ...heldRound, billed: true, held_after: 'karahi' }, onSendHeld: () => undefined });
+    // as the hub reads it: held = false on a billed round, held_paid says Paid fired it
+    show({ order: { ...heldRound, held: false, billed: true, held_paid: 'after_karahi' }, onSendHeld: () => undefined });
     expect(m.container.querySelector('[data-held-sent="ROUND_2"]')!.textContent).toBe('Sent');
     expect(m.text()).not.toContain('Held');
     expect(m.container.querySelector('[data-send-held]')).toBeNull();
   });
-  it('[02b v1.0.46 DN-B49] a held round sent by hand (held = false) shows no "Sent" chip', () => {
+  it('[02b v1.0.46 DN-B49] a held round sent by hand (held_paid null) shows no "Sent" chip', () => {
     m = mount();
-    show({ order: { ...heldRound, held: false, billed: true }, onSendHeld: () => undefined });
+    show({ order: { ...heldRound, held: false, billed: true, held_paid: null }, onSendHeld: () => undefined });
     expect(m.container.querySelector('[data-held-sent]')).toBeNull();
   });
   // ⚠️ 02a v1.1.15 §6.17 (next_promise_ms skips held orders; an unfired held line is never late): a held round is not in the

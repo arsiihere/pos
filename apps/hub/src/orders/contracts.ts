@@ -99,6 +99,8 @@ export interface OrderView {
   held: boolean;
   /** ⚠️ 02b v1.0.45 DN-B38: a held round chained "naan after karahi"; null otherwise (and on every not-held order) */
   held_after: 'karahi' | null;
+  /** ⚠️ 02b v1.0.46 DN-B49 (QA12-6; additive, R29): a held round fired by the bill's Paid (held = 1, billed) — 'after_karahi' = the naan round; null otherwise */
+  held_paid: 'after_karahi' | 'plain' | null;
   day_closed_at: number | null;
   sent_after_reconnect: boolean;
   has_phone: boolean;

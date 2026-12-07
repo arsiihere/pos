@@ -6,15 +6,16 @@ import { paidSentHeld } from './held-paid';
 const r = (x: Partial<SeatingOrder>): SeatingOrder => ({ order_id: 'O', held: false, billed: false, cancelled: false, held_after: null, lines: [], ...x }) as unknown as SeatingOrder;
 
 describe('[02b v1.0.46 DN-B49] paidSentHeld', () => {
-  it('a naan-after-karahi round held and billed → "naan"; any other held + billed → "items"; naan wins', () => {
-    expect(paidSentHeld([r({ held: true, billed: true, held_after: 'karahi' })])).toBe('dn.held.paid_naan');
-    expect(paidSentHeld([r({ held: true, billed: true })])).toBe('dn.held.paid_items');
-    expect(paidSentHeld([r({ held: true, billed: true }), r({ order_id: 'N', held: true, billed: true, held_after: 'karahi' })])).toBe('dn.held.paid_naan');
+  // the hub's reads say held = false on a billed round (S6b); `held_paid` is the hub's fact (QA12 build shots)
+  it('the hub\'s held_paid after_karahi → "naan"; plain → "items"; naan wins', () => {
+    expect(paidSentHeld([r({ billed: true, held_paid: 'after_karahi' })])).toBe('dn.held.paid_naan');
+    expect(paidSentHeld([r({ billed: true, held_paid: 'plain' })])).toBe('dn.held.paid_items');
+    expect(paidSentHeld([r({ billed: true, held_paid: 'plain' }), r({ order_id: 'N', billed: true, held_paid: 'after_karahi' })])).toBe('dn.held.paid_naan');
   });
-  it('held but not billed, sent by hand (held = false), or cancelled → no line', () => {
-    expect(paidSentHeld([r({ held: true, billed: false })])).toBeNull();
-    expect(paidSentHeld([r({ held: false, billed: true })])).toBeNull();
-    expect(paidSentHeld([r({ held: true, billed: true, cancelled: true })])).toBeNull();
+  it('held_paid null or absent (an older hub), or a cancelled round → no line', () => {
+    expect(paidSentHeld([r({ held: true, billed: false, held_paid: null })])).toBeNull();
+    expect(paidSentHeld([r({ billed: true })])).toBeNull();
+    expect(paidSentHeld([r({ billed: true, held_paid: 'plain', cancelled: true })])).toBeNull();
     expect(paidSentHeld([])).toBeNull();
   });
 });

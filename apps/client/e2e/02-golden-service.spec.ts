@@ -277,6 +277,9 @@ test('[golden service 2 · D1-2, D1-3] T12: a held round fired by payment reache
   // ⚠️ 02a v1.1.16 DN-27 / v1.1.18 DN-49 (frame CleanWarn): Mark clean on Owais's tablet; the hub's refusal is shown
   await ui.openTable(t2, 'T12', floorOf('T12'));
   await expect.soft(ui.sheet(t2).locator('.tv__m .st'), 'QA12-1: the sheet says Paid · 3 coming').toHaveText('Paid · 3 coming');
+  // ⚠️ 02b v1.0.46 DN-B49 / 02a v1.1.18 DN-50 (QA12-6): the held round Paid fired is never silent
+  await expect.soft(ui.sheet(t2).locator('[data-paid-sent]'), 'QA12-6: the sheet says the held round went with Paid').toHaveText('Held items sent: bill paid');
+  await expect.soft(ui.sheet(t2).locator('[data-held-sent]').first(), 'QA12-6: its chip reads Sent').toHaveText('Sent');
   const answer = t2.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/commands/clean-table'));
   await ui.markClean(t2);
   const reply = await answer;
