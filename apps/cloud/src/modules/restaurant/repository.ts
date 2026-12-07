@@ -66,6 +66,8 @@ export interface StationRow {
   pause_enabled: boolean;
   lane_units: number | null;
   reserve_units: number;
+  /** ⚠️ 01a v2.15 CS-2 (cloud migration 0027) */
+  is_counter: boolean;
 }
 
 export type OrderType = 'dine_in' | 'takeaway' | 'delivery' | 'parking';
@@ -119,7 +121,7 @@ const POINT_COLUMNS = 'point_id, name, sort_order, archived_at, order_types';
 const STATION_COLUMNS =
   'station_id, name, location_label, station_type, capacity, freshness_window_ms, completion_mode, archived_at, ' +
   'point_id, policy, freeze_ms, min_slack_keep_ms, promise_padding_ms, pressure_window_ms, pressure_amber_bp, ' +
-  'pressure_red_bp, pressure_alert_ms, pause_enabled, lane_units, reserve_units';
+  'pressure_red_bp, pressure_alert_ms, pause_enabled, lane_units, reserve_units, is_counter';
 // One station's lists as columns of a statement over `stations`. COLLATE "C": the order the service sorts in.
 const STATION_LIST_COLUMNS = `
   COALESCE((SELECT json_agg(json_build_object('alternate_station_id', a.alternate_station_id, 'order_types', a.order_types,
@@ -694,8 +696,8 @@ export async function insertStation(
     `INSERT INTO stations (tenant_id, branch_id, station_id, name, location_label, station_type, capacity,
                            freshness_window_ms, completion_mode, point_id, policy, freeze_ms, min_slack_keep_ms,
                            promise_padding_ms, pressure_window_ms, pressure_amber_bp, pressure_red_bp, pressure_alert_ms,
-                           pause_enabled, lane_units, reserve_units, created_at, updated_at)
-     SELECT tenant_id, branch_id, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $23
+                           pause_enabled, lane_units, reserve_units, is_counter, created_at, updated_at)
+     SELECT tenant_id, branch_id, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $24, $23, $23
        FROM branches
       WHERE tenant_id = $1 AND branch_id = ANY($2) AND branch_id = $3
      RETURNING ${STATION_COLUMNS}`,
@@ -721,6 +723,7 @@ export async function insertStation(
       station.lane_units,
       station.reserve_units,
       now,
+      station.is_counter,
     ],
   );
   return rows[0] === undefined ? undefined : withArchivedAt(rows[0]);
@@ -755,7 +758,7 @@ export async function updateStation(
                          completion_mode = $10, archived_at = $11, point_id = $12, policy = $13, freeze_ms = $14,
                          min_slack_keep_ms = $15, promise_padding_ms = $16, pressure_window_ms = $17,
                          pressure_amber_bp = $18, pressure_red_bp = $19, pressure_alert_ms = $20, pause_enabled = $21,
-                         lane_units = $22, reserve_units = $23, updated_at = $24
+                         lane_units = $22, reserve_units = $23, updated_at = $24, is_counter = $25
       WHERE tenant_id = $1 AND branch_id = ANY($2) AND branch_id = $3 AND station_id = $4
       RETURNING ${STATION_COLUMNS}`,
     [
@@ -781,6 +784,7 @@ export async function updateStation(
       station.lane_units,
       station.reserve_units,
       now,
+      station.is_counter,
     ],
   );
   return withArchivedAt(rows[0]!);
