@@ -132,8 +132,6 @@ export interface RailProps {
   onQuery?: (q: string) => void;
   onQueryKey?: (k: 'Enter' | 'Escape' | 'ArrowDown' | 'ArrowUp') => void;
   onTool: (tool: 'drawer' | 'petty' | 'drop' | 'shift') => void;
-  showAllRush: boolean;
-  onMore: () => void;
   /** lane U2: row key → minutes since this desk asked a manager */
   waitedMin?: Record<string, number>;
   /** ⚠️ 05 v1.0.47 QA-29 (F23): my own requests still waiting, with Take back (above the takings strip) */
@@ -141,8 +139,6 @@ export interface RailProps {
   /** ⚠️ 05 v1.0.70 QA12-3: the approved returns still to give back — always first on To pay (never hidden) */
   giveBacks?: ReactNode;
 }
-
-const RUSH_ROWS = 13;
 
 export function Rail(p: RailProps) {
   const groups = groupRows(p.rows);
@@ -218,21 +214,16 @@ export function Rail(p: RailProps) {
       </>
     );
   } else if (p.rush) {
+    // ⚠️ 05 v1.0.70 QA7-2 flake (root cause): a rush lists EVERY bill, dense — no "{n} more" cut. The desk turns rush on
+    // by itself at 12 asked bills, and the cut hid every asked bill past the 13th, oldest first: a new token on a busy
+    // counter was not on the rail at all.
     const all = [...groups.asked, ...groups.manager, ...groups.yesterday];
-    const shown = p.showAllRush ? all : all.slice(0, RUSH_ROWS);
     body = (
       <>
         <Sec icon="clock" count={groups.asked.length} tone="danger">
           {dt('desk.g.asked')}
         </Sec>
-        {shown.map((r) => row(r, { dense: true }))}
-        {!p.showAllRush && all.length > RUSH_ROWS && (
-          <button type="button" className="tk-sec dk-x-bare" onClick={p.onMore}>
-            <span className="tk-sec__end">
-              <DtText k="desk.g.more" v={{ n: <Num>{all.length - RUSH_ROWS}</Num> }} /> ↓
-            </span>
-          </button>
-        )}
+        {all.map((r) => row(r, { dense: true }))}
         {/* ⚠️ 05 v1.0.68 QA7-2 flake (root cause, with QA11-1): in a rush the "not asked" bills (a pay-later token whose food
             is not ready) were never listed — the row was there while searched and gone once the search was cleared. Every
             open bill is on the rail when the search is empty; the not-asked ones follow the asked list. */}

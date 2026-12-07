@@ -280,7 +280,6 @@ export function DeskScreen(p: DeskScreenProps) {
   const [atTable, setAtTable] = useState(false);
   const [scanFlash, setScanFlash] = useState<string | null>(null);
   const [drawerOther, setDrawerOther] = useState<string | null>(null);
-  const [showAllRush, setShowAllRush] = useState(false);
   const [floatAmt, setFloatAmt] = useState<number>(500_000);
   const [floatChip, setFloatChip] = useState<'empty' | 5000 | 10000 | 'last' | null>(5000);
   // ⚠️ 05 v1.0.47 QA-9 / QA-29 (F9, F47): what the hub's "no shift" says about this device's drawer — its name and the
@@ -2392,7 +2391,6 @@ export function DeskScreen(p: DeskScreenProps) {
             onQueryKey={(k) => act.current(k === 'Enter' ? (q.trim().toUpperCase().startsWith('POSB:') ? { kind: 'scan', code: q.trim().toUpperCase() } : { kind: 'search_open' }) : k === 'Escape' ? { kind: 'search_clear' } : { kind: 'search_move', by: k === 'ArrowDown' ? 1 : -1 })}
             onTool={tool}
             waitedMin={Object.fromEntries(Object.entries(askedAt).map(([k, t]) => [k, Math.max(0, Math.floor((now - t) / 60_000))]))}
-            showAllRush={showAllRush}
             // ⚠️ 05 v1.0.55 QA5-11 (rail jump): the block of my waiting requests is ALWAYS there with a fixed height (its
             // rows scroll inside), so the rail's rows never move when a request comes or goes
             {...(p.flows !== undefined
@@ -2421,7 +2419,6 @@ export function DeskScreen(p: DeskScreenProps) {
                   ),
                 }
               : {})}
-            onMore={() => setShowAllRush(true)}
           />
         )}
         {billCol}
