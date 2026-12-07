@@ -89,12 +89,26 @@ describe('[02a §8 Rules] table sheet actions', () => {
     // without take-order-anywhere the manager does not open someone else's table
     expect(sheetModel(tile({ holder: BILAL }), ME, perms('take-order', 'force-release-table-lock'), true).primary).toBeNull();
 
-    // to clean (TableSheetClean): Mark clean only, with clean-table
+    // ⚠️ 02a v1.1.18 DN-48 (QA12-1): paid — the U3 sheet's own title; "Paid": Mark clean on top; Start a new bill + Mark clean
     const toClean = sheetModel(tile({ state: 'NEEDS_CLEANING', live_order_count: 0 }), ME, perms('take-order', 'clean-table'), true);
-    expect(toClean.title).toEqual({ kind: 'clean' });
+    expect(toClean.title).toEqual({ kind: 'mine' });
     expect(toClean.primary?.id).toBe('mark_clean');
-    expect(toClean.acts).toEqual([]);
+    expect(toClean.acts.map((a) => a.id)).toEqual(['new_bill', 'mark_clean']);
+    expect(toClean.acts[0]!.needsHub).toBe(true);
     expect(sheetModel(tile({ state: 'NEEDS_CLEANING' }), ME, perms('take-order'), true).primary).toBeNull();
+    // "Paid · 1 coming": Mark clean only in the Clean slot, never the main button
+    const coming = sheetModel(tile({ state: 'NEEDS_CLEANING', unserved_count: 1, food_pending: true }), ME, perms('take-order', 'clean-table'), true);
+    expect(coming.primary).toBeNull();
+    expect(coming.acts.map((a) => a.id)).toEqual(['new_bill', 'mark_clean']);
+    // not the holder: Start a new bill only with take-order-anywhere; a waiter gets neither
+    expect(sheetModel(tile({ state: 'NEEDS_CLEANING', holder: BILAL }), ME, perms('take-order', 'clean-table'), true).acts.map((a) => a.id)).toEqual(['mark_clean']);
+    expect(sheetModel(tile({ state: 'NEEDS_CLEANING', holder: BILAL }), ME, perms('take-order', 'take-order-anywhere'), true).acts.map((a) => a.id)).toEqual(['new_bill']);
+    // offline: Start a new bill needs the hub (a queued SubmitOrder on a paid seating is refused, 02a §4.2); Clean queues
+    const off = sheetModel(tile({ state: 'NEEDS_CLEANING' }), ME, perms('take-order', 'clean-table'), false);
+    expect(off.acts.map((a) => [a.id, a.off])).toEqual([
+      ['new_bill', 'tables.toast.needs_hub'],
+      ['mark_clean', null],
+    ]);
 
     // free table: Take order with take-order only
     const free = tile({ state: 'FREE', seating_id: null, holder: null, live_order_count: 0, opened_at: null });

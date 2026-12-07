@@ -78,4 +78,33 @@ describe('[02b v1.0.45 DN-B38] [02a v1.1.17 DN-32] held_after, naan_held_orders,
     ok(await post(hub, tablet, 'mark-served', 'MarkServed', { lines: [{ order_id: 'KARAHI', order_item_ids: ['K1'] }] }));
     expect(await tileOf(VX.tables.T5)).toMatchObject({ held_orders: 1, naan_held_orders: 0, held_only: true });
   });
+
+  // ⚠️ 02b v1.0.46 DN-B49 (QA12-6, found by the QA12 build shots): a billed round reads held = false (S6b), so the reads
+  // say which held rounds the bill's Paid fired: held_paid 'after_karahi' / 'plain'; a round sent by hand → null
+  it('[02b v1.0.46 DN-B49] held_paid: a naan-after-karahi round and a plain held round billed → after_karahi / plain; sent by hand or never held → null', async () => {
+    await start();
+    openSeating(hub, { table_id: VX.tables.T5, seating_id: 'SEAT_F1', holder_staff_id: STAFF.manager });
+    appendOrder(hub, { order_type: 'dine_in', seating_id: 'SEAT_F1', order_id: 'KARAHI', placed_by: STAFF.manager, lines: [{ order_item_id: 'K1', item_id: FX.piece, quantity: 1 }] });
+    ok(await held('NAAN', 'N1', true));
+    ok(await held('KHEER', 'H1', false));
+    ok(await held('RAITA', 'R1', false));
+    ok(await post(hub, tablet, 'send-held-order', 'SendHeldOrder', { order_id: 'RAITA' }));
+    type Paid = { orders: Array<{ order_id: string; held: boolean; held_after: 'karahi' | null; held_paid?: 'after_karahi' | 'plain' | null }> };
+    const before = await get<Paid>('/queries/seating-orders?seating_id=SEAT_F1');
+    expect(before.orders.map((o) => [o.order_id, o.held_paid]).sort()).toEqual([
+      ['KARAHI', null],
+      ['KHEER', null],
+      ['NAAN', null],
+      ['RAITA', null],
+    ]);
+    // the bill's Paid stamps billed_at on every order of the bill (05 CloseSplit); the read is what this test checks
+    hub.deps.db.prepare("UPDATE orders SET billed_at = 1 WHERE order_id IN ('KARAHI', 'NAAN', 'KHEER', 'RAITA')").run();
+    const after = await get<Paid>('/queries/seating-orders?seating_id=SEAT_F1');
+    expect(after.orders.map((o) => [o.order_id, o.held, o.held_after, o.held_paid]).sort()).toEqual([
+      ['KARAHI', false, null, null],
+      ['KHEER', false, null, 'plain'],
+      ['NAAN', false, null, 'after_karahi'],
+      ['RAITA', false, null, null],
+    ]);
+  });
 });

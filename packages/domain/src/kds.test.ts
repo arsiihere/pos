@@ -10,7 +10,8 @@ describe('[03b §4.4] kds types', () => {
   });
 
   it('[03b §4.4] Identifier: table, token, parking', () => {
-    expectTypeOf<Extract<Identifier, { kind: 'table' }>>().toEqualTypeOf<{ kind: 'table'; label: string }>();
+    // ⚠️ 03b v1.0.27 KQ12-1: `cleared` = the table was marked clean with this food not served
+    expectTypeOf<Extract<Identifier, { kind: 'table' }>>().toEqualTypeOf<{ kind: 'table'; label: string; cleared?: boolean }>();
     expectTypeOf<Extract<Identifier, { kind: 'token' }>>().toEqualTypeOf<{ kind: 'token'; token: number; date: string | null }>();
     expectTypeOf<Extract<Identifier, { kind: 'parking' }>>().toEqualTypeOf<{
       kind: 'parking';

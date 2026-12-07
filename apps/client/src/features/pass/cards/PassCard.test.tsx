@@ -108,6 +108,20 @@ describe('[03b §3.4] Pass card', () => {
     expect(m.container.querySelector('.rd')?.textContent).toBe('Cooking');
   });
 
+  it('[03b v1.0.27 KQ12-1] (QA12-1 (4)) a table marked clean with food not served: "T1 · table cleared: pack or hand over", the label itself stays T1; Urdu too', () => {
+    m = mount();
+    card(order('O1', [line('A', 'done', { identifier: { kind: 'table', label: 'T1', cleared: true } })]));
+    const el = m.container.querySelector('article.pc')!;
+    expect(el.querySelector('.pc__n')?.textContent).toBe('T1');
+    expect(el.querySelector('[data-cleared]')?.textContent).toBe('· table cleared: pack or hand over');
+    expect(el.querySelector('.pc__t')?.textContent).toContain('table cleared: pack or hand over');
+    card(order('O2', [line('B', 'done', { identifier: { kind: 'table', label: 'T2' } })]));
+    expect(m.container.querySelector('[data-cleared]')).toBeNull();
+    setLanguage('ur');
+    card(order('O1', [line('A', 'done', { identifier: { kind: 'table', label: 'T1', cleared: true } })]));
+    expect(m.container.querySelector('[data-cleared]')?.textContent).not.toContain('table cleared');
+  });
+
   it('[03b v1.0.26 KQ2-4, KQ2-6] (D2-33, D2-26) a Pass line reads "2 × Naan" on one line; its note is an isolated run with the quotes outside', () => {
     m = mount();
     card(order('O1', [line('A', 'cooking', { options: ['No onion'], kitchen_note: 'کم مرچ' })]));

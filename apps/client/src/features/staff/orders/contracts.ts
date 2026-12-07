@@ -98,6 +98,8 @@ export interface SeatingOrder {
   held?: boolean;
   /** ⚠️ 02b v1.0.45 DN-B38 (QA2 D2-7): 'karahi' = the chained naan-after-karahi round; null / absent = a plain held round */
   held_after?: 'karahi' | null;
+  /** ⚠️ 02b v1.0.46 DN-B49 (QA12-6): a held round fired by the bill's Paid (the hub's reads say held = false once billed); absent = an older hub */
+  held_paid?: 'after_karahi' | 'plain' | null;
   has_phone: boolean;
   /** EngineOrder.promise_ms while the order is in the engine, else null */
   promise_ms: number | null;

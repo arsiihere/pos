@@ -1957,7 +1957,8 @@ test('[05 v1.0.67 golden day 26 · SM-1 (owner B2.5 / A3.2)] "Service charge on:
     const pk = await key(request, 'LEB 671 (parking)', [['Seekh Kabab ×6', 1]], 0, { plate: 'LEB 671' });
     // T13 was paid in step 25: the manager clears it (its food never marked served)
     await imran.signIn(request);
-    await imran.ok(request, 'CleanTable', { table_id: tableId('T13'), seating_id: (ledger.bills.get('T13')!.ref as { seating_id: string }).seating_id });
+    // ⚠️ 02a v1.1.18 DN-49: its food was never marked served — the manager says "Clean anyway" (unserved_ok)
+    await imran.ok(request, 'CleanTable', { table_id: tableId('T13'), seating_id: (ledger.bills.get('T13')!.ref as { seating_id: string }).seating_id, unserved_ok: true });
     const t13 = await dineIn(request, 'T13 (dine-in only)', ['T13'], [['White Karahi', 1], ['Naan', 2]], 500);
     const bills: Array<[string, LedgerBill]> = [
       [tokenId(tw), tw],
@@ -2335,7 +2336,8 @@ test('[05 v1.0.69 golden day 32 · DQ2-1 (D2-18, D1-7), DQ2-2, DQ2-3 (D2-42, D1-
     await c2.context.close();
   }
   // T3 is paid: the manager clears it (day 2 seats T3 again)
-  await imran.ok(request, 'CleanTable', { table_id: tableId('T3'), seating_id: opened.seating_id });
+  // ⚠️ 02a v1.1.18 DN-49: its food was never marked served — the manager says "Clean anyway" (unserved_ok)
+  await imran.ok(request, 'CleanTable', { table_id: tableId('T3'), seating_id: opened.seating_id, unserved_ok: true });
 });
 
 test('[05 v1.0.59 golden day 10 · R7-1, R6-8, R6-9, R6-10, R6-30 · QA10 R10-8, R10-7] the day close on Imran\'s phone (two tokens unpaid: "1 to fix" from the start, carried to tomorrow; DR-0001 lists them carried over): EVERY open request is listed and blocks the close; Today so far shows petty cash in; every bill paid, Ali counts exact, the card totals typed → Close day (typed CLOSE) → the day report: the ledger to the rupee, DIFFERENCE SIGN-OFFS (Sana +Rs 62), the After close line naming Imran', async ({ request, browser }) => {
@@ -2717,7 +2719,8 @@ test('[05 v1.0.67 golden day 31 · DAY 3 · SM-2 (system map B1.2), SM-7 (B7.5)]
   }
   await owais.signIn(request);
   await imran.signIn(request);
-  await imran.ok(request, 'CleanTable', { table_id: tableId('T2'), seating_id: (ledger.bills.get('T2')!.ref as { seating_id: string }).seating_id });
+  // ⚠️ 02a v1.1.18 DN-49: its food was never marked served — the manager says "Clean anyway" (unserved_ok)
+  await imran.ok(request, 'CleanTable', { table_id: tableId('T2'), seating_id: (ledger.bills.get('T2')!.ref as { seating_id: string }).seating_id, unserved_ok: true });
   await dineIn(request, 'T2 (day 3)', ['T2'], [['Daal Mash', 1], ['Naan', 2]], 500);
   const mark = g.mark();
   await imran.signIn(request);

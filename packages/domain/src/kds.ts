@@ -3,7 +3,8 @@
 export const UNDO_DONE_MS = 30_000; // D16; Undo Done and Undo ready
 
 export type Identifier =
-  | { kind: 'table'; label: string } // "T4 + T5", "Family 2"
+  // "T4 + T5", "Family 2"; ⚠️ 03b v1.0.27 KQ12-1: `cleared` = the table was marked clean with this food not served
+  | { kind: 'table'; label: string; cleared?: boolean }
   | { kind: 'token'; token: number; date: string | null }
   | { kind: 'parking'; car_number: string; car_type: 'sedan' | 'mini' | 'large' };
 

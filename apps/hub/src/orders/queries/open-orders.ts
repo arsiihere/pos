@@ -109,6 +109,7 @@ export function openOrderView(r: OpenOrderRow, lines: LineView[]): OrderView {
     billed_at: r.billed_at,
     held: (r as { held?: number }).held === 1 && r.billed_at === null, // ⚠️ 02b v1.0.38 S6b (o.held in COLS)
     held_after: null, // ⚠️ 02b v1.0.45 DN-B38: open-orders does not label held rounds (the table sheet does)
+    held_paid: null, // ⚠️ 02b v1.0.46 DN-B49: likewise (the table sheet's seating-orders does)
     day_closed_at: null,
     sent_after_reconnect: r.sent_after_reconnect === 1,
     has_phone: r.has_phone === 1,

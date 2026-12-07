@@ -125,8 +125,10 @@ describe('[02a #114] the promise box: one number, Late → Ready → Bill asked 
     expect(promiseBox([served], tile({ bill_requested_at: NOW - 2 * MIN }), NOW, NOW)).toMatchObject({ kind: 'bill', minutes: 2 });
   });
 
-  it('a paid earlier bill\'s rounds and cancelled rounds never count (02b QA7-7)', () => {
-    const paid = round('O1', [line('tikka', { stage: 'done' })], { billed: true, billed_at: NOW - 30 * MIN });
+  // ⚠️ 02a v1.1.18 DN-51 changed this: a paid bill's food not yet served DOES count for Late / Ready (see DN-51 below);
+  // its served food, and a cancelled round, never count; Food together at stays on the current bill
+  it('a paid earlier bill\'s served rounds and cancelled rounds never count (02b QA7-7, 02a v1.1.18 DN-51)', () => {
+    const paid = round('O1', [line('tikka', { stage: 'served', served_at: NOW - 20 * MIN })], { billed: true, billed_at: NOW - 30 * MIN, promise_ms: NOW - 25 * MIN });
     const cancelled = round('O2', [line('kebab', { stage: 'cooking' })], { cancelled: true, promise_ms: NOW - 6 * MIN });
     const now = round('O3', [line('karahi')], { promise_ms: NOW + 8 * MIN });
     expect(promiseBox([paid, cancelled, now], tile(), NOW)).toMatchObject({ kind: 'together', minutes: 8 });
@@ -202,5 +204,63 @@ describe('[02a #113] the four slots: Add · Serve · Bill · More, always drawn'
       ['bill', true],
       ['more', true],
     ]);
+  });
+});
+
+// ⚠️ 02a v1.1.18 DN-51 (QA12-4): the paid sheet's Late (and Ready) read every live round of the seating — the paid bill's
+// included, also after "Start a new bill" — as the hub's late_promise_ms; Bill asked / Food together stay on the current bill
+describe('[02a v1.1.18 DN-51] Late and Ready over every live round of the seating', () => {
+  const paidLate = round('O1', [line('karahi', { stage: 'cooking' })], { billed: true, billed_at: NOW - 2 * MIN, promise_ms: NOW - 7 * MIN });
+  const paidReady = round('O1', [line('karahi', { stage: 'done' })], { billed: true, billed_at: NOW - 2 * MIN, promise_ms: NOW - 7 * MIN });
+  const chai = round('O2', [line('chai', { is_food: false, stage: 'added', fired: false })], { promise_ms: NOW + 10 * MIN });
+
+  it('paid, the karahi still cooking past its promise → Late 7, the same minutes as waiterLate on the tile', () => {
+    expect(promiseBox([paidLate], tile(), NOW)).toEqual({ kind: 'late', due_ms: NOW - 7 * MIN, minutes: 7 });
+  });
+  it('after "Start a new bill" (chai on an open bill) the paid bill\'s late karahi still reads Late; at the Pass it is Ready and Serve sends it', () => {
+    expect(promiseBox([paidLate, chai], tile(), NOW)).toEqual({ kind: 'late', due_ms: NOW - 7 * MIN, minutes: 7 });
+    expect(promiseBox([paidReady, chai], tile(), NOW)).toEqual({ kind: 'ready', dishes: 1 });
+    expect(readyServe([paidReady, chai]).lines).toEqual([{ order_id: 'O1', order_item_ids: ['karahi'] }]);
+  });
+  it('a cancelled round never counts', () => {
+    expect(promiseBox([{ ...paidLate, cancelled: true }, chai], tile(), NOW)?.kind).not.toBe('late');
+  });
+});
+
+// ⚠️ 02a v1.1.18 DN-48 (QA12-1 (1)(3)): the paid sheet is the U3 sheet — Start a new bill · Serve · Bill "Paid" · Clean
+describe('[02a v1.1.18 DN-48] the paid sheet\'s slots', () => {
+  const act = (id: SheetAction['id'], o: Partial<SheetAction> = {}): SheetAction => ({ id, off: null, needsHub: true, ...o });
+  const paidModel = (o: Partial<SheetModel> = {}): SheetModel => ({
+    title: { kind: 'mine' },
+    primary: null,
+    acts: [act('new_bill'), act('mark_clean', { needsHub: false })],
+    more: [],
+    note: null,
+    offline: false,
+    lockedBy: null,
+    ownElsewhere: false,
+    ...o,
+  });
+
+  it('"Paid · 1 coming": Start a new bill · Serve "1 ready" · Bill greyed "Paid" · Clean (mark_clean); no More', () => {
+    const { slots, more } = slotsOf({ model: paidModel(), ready: 1, canServe: true, askedAt: null, now: NOW, paid: { kind: 'coming', n: 1 } });
+    expect(slots.map((s) => [s.id, s.off, s.sub.kind, s.action?.id ?? null])).toEqual([
+      ['add', false, 'new_bill', 'new_bill'],
+      ['serve', false, 'serve', null],
+      ['bill', true, 'bill_paid', null],
+      ['clean', false, 'clean', 'mark_clean'],
+    ]);
+    expect(slots[3].sub).toEqual({ kind: 'clean', n: 1 });
+    expect(more).toEqual([]);
+  });
+  it('no take-order / no clean grant → Start a new bill and Clean greyed, still drawn', () => {
+    const { slots } = slotsOf({ model: paidModel({ acts: [] }), ready: 0, canServe: false, askedAt: null, now: NOW, paid: { kind: 'paid' } });
+    expect(slots.map((s) => [s.id, s.off])).toEqual([
+      ['add', true],
+      ['serve', true],
+      ['bill', true],
+      ['clean', true],
+    ]);
+    expect(slots[3].sub).toEqual({ kind: 'clean', n: 0 });
   });
 });

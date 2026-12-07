@@ -132,8 +132,10 @@ export function ApprovalCard({ orders, onChanged }: { orders: readonly SeatingOr
 
 // ------------------------------------------------------------------------------------------- the four slots (#113)
 
-const SLOT_ICON: Record<Slot['id'], IconName> = { add: 'bowl', serve: 'tray', bill: 'receipt', more: 'down' };
-const SLOT_WORD: Record<Slot['id'], MessageKey> = { add: 'dn.sl.add', serve: 'dn.sl.serve', bill: 'dn.sl.bill', more: 'dn.sl.more' };
+// ⚠️ 02a v1.1.18 DN-48: a paid seating's Clean slot; its Add slot reads "Start a new bill" (slotWord)
+const SLOT_ICON: Record<Slot['id'], IconName> = { add: 'bowl', serve: 'tray', bill: 'receipt', more: 'down', clean: 'checkc' };
+const SLOT_WORD: Record<Slot['id'], MessageKey> = { add: 'dn.sl.add', serve: 'dn.sl.serve', bill: 'dn.sl.bill', more: 'dn.sl.more', clean: 'dn.sl.clean' };
+const slotWord = (slot: Slot): string => t(slot.sub.kind === 'new_bill' ? 'held.new_bill' : SLOT_WORD[slot.id]);
 
 function subText(slot: Slot): string {
   const s = slot.sub;
@@ -144,6 +146,12 @@ function subText(slot: Slot): string {
       return fill(t('dn.sl.add_locked'), { name: s.name });
     case 'add_off':
       return s.action?.off !== null && s.action?.off !== undefined ? t(s.action.off) : t('dn.sl.add_view');
+    case 'new_bill':
+      return t('dn.sl.new_bill_sub');
+    case 'bill_paid':
+      return t('dn.sl.paid');
+    case 'clean':
+      return s.n > 0 ? fill(t('dn.sl.clean_n'), { n: String(s.n) }) : t('dn.sl.clean_sub');
     case 'serve':
       return fill(t('dn.sl.serve_n'), { n: String(s.n) });
     case 'serve_none':
@@ -226,7 +234,7 @@ export function SlotsRow({ slots, open, onTap, onQuick }: { slots: readonly Slot
                 }}
               >
                 <Ico name={SLOT_ICON[slot.id]} />
-                {t(SLOT_WORD[slot.id])}
+                {slotWord(slot)}
               </button>
               <button type="button" className="dn-slot__sub" data-quick-add-open="" onClick={onQuick}>
                 {subText(slot)}
@@ -245,7 +253,7 @@ export function SlotsRow({ slots, open, onTap, onQuick }: { slots: readonly Slot
             onClick={() => onTap(slot)}
           >
             <Ico name={SLOT_ICON[slot.id]} />
-            {t(SLOT_WORD[slot.id])}
+            {slotWord(slot)}
             <small>{subText(slot)}</small>
           </button>
         );
