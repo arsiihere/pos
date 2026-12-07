@@ -2926,4 +2926,12 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.of.t': 'ہب بند · یہ {c} {t} تک کا',
   'dn.of.s': 'بھیجنا، سرو، بل اور صفائی صرف {c} کیلئے اس ٹیبلٹ پر رُکیں گے۔ پیسے اور منتقلی کیلئے ہب چاہیے۔',
   'dn.sl.bill_queued': 'قطار میں',
+  'billing.dayclose.report_printed': "دن کی رپورٹ {n} {printer} پر پرنٹ ہو گئی۔ کل کا دن تب شروع ہوگا جب کوئی دن شروع کرے گا۔", // ⚠️ 05 v1.0.70
+  'billing.dayclose.report_not_printed': "دن کی رپورٹ {n} · پرنٹ نہیں ہوئی · {printer}۔ پرنٹر واپس آنے پر پرنٹ ہو جائے گی۔", // ⚠️ 05 v1.0.70
+  'billing.desk.give_backs': "واپس دیں", // ⚠️ 05 v1.0.70
+  'billing.desk.give_back_row': "{amount} واپس دیں · {ref}", // ⚠️ 05 v1.0.70
+  'billing.desk.give_back_sub': "بل {bill} · {name} نے منظور کیا", // ⚠️ 05 v1.0.70
+  'billing.desk.give_back_sub_plain': "بل {bill} · منظور", // ⚠️ 05 v1.0.70
+  'desk.sm4.cash_back': "واپس دیا گیا کیش (واپسی)", // ⚠️ 05 v1.0.70
+  'desk.sm4.net_cash': "خالص کیش", // ⚠️ 05 v1.0.70
 };
