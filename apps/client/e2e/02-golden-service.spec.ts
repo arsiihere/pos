@@ -1,6 +1,6 @@
-import { expect, test, type APIRequestContext, type Browser } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Browser, type Page, type Route } from '@playwright/test';
 import { openSession } from '../../hub/test/helpers/test-hub';
-import { bootDineHub, floorOf, PEOPLE, STATIONS, type DineDevice, type DineHub, type StationKey, type Who } from './02-dine-fixture';
+import { bootDineHub, floorOf, PEOPLE, STATIONS, tableId, type DineDevice, type DineHub, type StationKey, type Who } from './02-dine-fixture';
 import * as ui from './helpers/dine-ui';
 
 // ⚠️ 02a v1.1.13 · 03a v1.2.16 · 03b v1.0.23 · 03c v1.0.19 — THE GOLDEN SERVICE (docs/reviews/02-dinein-qa1.md, process
@@ -676,4 +676,119 @@ test('[golden service 9 · QA12-1, QA12-4, 02a v1.1.18 DN-47 – DN-51] (a) pay 
   // the grill finishes: still handed over from the Pass, still labelled
   await ui.cook(screens['kds:bbq']!.page, 'T12', 'Seekh Kabab');
   await expect.soft(card.locator('[data-cleared]'), '(c) still labelled once ready').toHaveText(EXPECT.cleared);
+});
+
+// ⚠️ 03b v1.0.28 KQ13-3 (QA13-3 MAJOR): golden 9 (c) left T12's Seekh Kabab on the Pass, labelled "table cleared"
+test('[golden service 10 · QA13-3] the cleared T12\'s food handed over at the Pass is finished by the hand-over: off the Pass, served, nothing waits for a Served on a free table', async () => {
+  const pass = screens['pass']!.page;
+  const card = ui.passCard(pass, 'T12').last();
+  await expect(card).toContainText('Seekh Kabab');
+  if (!(await card.locator('.pc__rdy').isVisible())) await ui.passReady(pass, 'T12');
+  await card.locator('.btn--hand').click();
+  await pass.locator('.rcv', { hasText: 'Bilal' }).click();
+  await expect(card, 'QA13-3: the hand-over finishes it — off the Pass').toHaveCount(0, { timeout: 15_000 });
+  const kabab = Object.values(g.state().lines).filter((l) => l.station_id === STATIONS.bbq.station_id && g.state().orders[l.order_id]?.table_id === tableId('T12'));
+  expect(kabab.length, 'the T12 kabab line').toBeGreaterThan(0);
+  expect(kabab.every((l) => l.stage === 'served'), 'QA13-3: served by the hand-over').toBe(true);
+});
+
+// ⚠️ 02b v1.0.47 DN-B51, 02a v1.1.19 (QA13-2 MAJOR, lead ruling binding): a tablet send that gets no answer never looks
+// lost — after ≤ 10 s "Not sure it was sent · Checking…", a re-check by the same command id, then "Sent" or "Not sent ·
+// Send again" (never hidden behind the overlay); never a double order. The tunnel is cut by holding every submit-order
+// (no answer at all, as the dropped forward); restored, the first send reaches the hub late and Send again gets its answer.
+const ordersOn = (table: string) => Object.values(g.state().orders).filter((o) => o.table_id === tableId(table));
+const SUBMIT = '**/commands/submit-order';
+async function sendCut(page: Page): Promise<Route[]> {
+  const held: Route[] = [];
+  await page.route(SUBMIT, (r) => void held.push(r));
+  await page.getByRole('button', { name: /^(Send to kitchen|Send)/ }).first().click();
+  const d = page.locator('.dlg[role="dialog"]');
+  await expect(d, 'QA13-2: after ≤ 10 s the send says it is not sure').toContainText('Not sure it was sent', { timeout: 12_000 });
+  await expect(d).toContainText('Checking…');
+  return held;
+}
+
+test('[golden service 11 · QA13-2, QA13-1] T2: the send cut mid-way → "Not sure it was sent · Checking…" → "Not sent · Send again" → restored → Sent, exactly one order; the Ready-at-once Kheer never waits on the Pass and the tile reads Food ready, as the sheet', async ({ request }) => {
+  const t1 = screens['tablet1']!.page;
+  // T2 holds golden 3's order (its party moved to T5): count only the orders this test adds
+  const before = ordersOn('T2').length;
+  await ui.openTable(t1, 'T2', floorOf('T2'));
+  await ui.startRound(t1);
+  await ui.addItem(t1, 'Kheer', 1);
+  const held = await sendCut(t1);
+  const d = t1.locator('.dlg[role="dialog"]');
+  const again = d.getByRole('button', { name: 'Send again' });
+  await expect(again, 'QA13-2: ends "Not sent · Send again", on top').toBeVisible({ timeout: 25_000 });
+  await expect(d).toContainText('Not sent');
+  expect(held.length, 'the send and its re-check went out').toBeGreaterThanOrEqual(1);
+  expect(ordersOn('T2').length - before, 'nothing reached the hub yet').toBe(0);
+  // restored: the first send reaches the hub late, then Send again (the same command id) gets the stored answer
+  await t1.unroute(SUBMIT);
+  for (const r of held) await r.continue().catch(() => undefined);
+  await again.click();
+  await expect(d.locator('h2#send-t'), 'QA13-2: the tablet shows it sent').toHaveText('Sent', { timeout: 15_000 });
+  await d.getByRole('button', { name: /^Done$/ }).click();
+  expect(ordersOn('T2').length - before, 'QA13-2: exactly one order on the hub').toBe(1);
+
+  // QA13-1: the Kheer (Ready at once) is done at fire — no Pass card, no "Ready to serve" tap; tile and sheet: Food ready
+  await minutes(1);
+  await expect.soft(ui.passCard(screens['pass']!.page, 'T2'), 'QA13-1: a Ready-at-once line never waits on the Pass').toHaveCount(0);
+  expect.soft((await tileOf(request, bilal, 'T2')).ready_units, 'QA13-1: the tile counts it ready').toBe(1);
+  await ui.openTable(t1, 'T2', floorOf('T2'));
+  await expect.soft(ui.sheet(t1).locator('[data-promise]'), 'QA13-1: the sheet reads Food ready').toHaveAttribute('data-promise', 'ready');
+  await t1.evaluate((id) => (window.location.hash = `#/tables?floor=${id}`), floorOf('T2'));
+  const tile = t1.locator(`button[data-table="${tableId('T2')}"]`);
+  await expect.soft(tile, 'QA13-1: the tile reads Food ready').toContainText('Food ready');
+  await expect.soft(tile, 'QA13-1: never "Cooking"').not.toContainText('Cooking');
+  await ui.openTable(t1, 'T2', floorOf('T2'));
+  await ui.sheet(t1).getByRole('button', { name: /^Served all 1 to T2/ }).click();
+  await expect.poll(() => (tileOf(request, bilal, 'T2')).then((x) => x.ready_units), { timeout: 15_000 }).toBe(0);
+});
+
+test('[golden service 12 · QA13-2] T7: a send cut mid-way, then the tablet reloads — the cart is kept with its command id; reopened it re-checks and ends Sent, exactly one order', async () => {
+  const t1 = screens['tablet1']!.page;
+  // T7 holds golden 2's orders: count only the orders this test adds
+  const before = ordersOn('T7').length;
+  await ui.openTable(t1, 'T7', floorOf('T7'));
+  await ui.startRound(t1);
+  await ui.addItem(t1, 'Raita', 1);
+  const held = await sendCut(t1);
+  // the send and its re-check got no answer ("Not sent · Send again"); the device loses both requests (they never
+  // reached the hub) and the tablet is reloaded
+  await expect(t1.locator('.dlg[role="dialog"]').getByRole('button', { name: 'Send again' })).toBeVisible({ timeout: 25_000 });
+  for (const r of held) await r.abort('connectionreset').catch(() => undefined);
+  await t1.unroute(SUBMIT);
+  await t1.reload();
+  bilal.token = await ui.signIn(t1, PEOPLE.bilal.name, PEOPLE.bilal.pin);
+  expect(ordersOn('T7').length - before, 'nothing reached the hub').toBe(0);
+  await ui.openTable(t1, 'T7', floorOf('T7'));
+  await ui.startRound(t1);
+  // the kept cart comes back with its ids and is checked with the hub by them: Sent
+  const d = t1.locator('.dlg[role="dialog"]');
+  const sent = d.locator('h2#send-t', { hasText: /^Sent$/ });
+  const again = t1.getByRole('button', { name: /^Send again/ }).first();
+  await expect(sent.or(again).first(), 'QA13-2: the cart is kept across the reload').toBeVisible({ timeout: 15_000 });
+  if (!(await sent.isVisible())) await again.click();
+  await expect(sent, 'QA13-2: the tablet shows it sent').toBeVisible({ timeout: 15_000 });
+  await d.getByRole('button', { name: /^Done$/ }).click();
+  expect(ordersOn('T7').length - before, 'QA13-2: exactly one order').toBe(1);
+});
+
+test('[golden service 13 · QA13-8] T7: after the tablet prints the check bill, "Add" opens the menu; after a reload too', async () => {
+  const t1 = screens['tablet1']!.page;
+  const addSlot = () => ui.sheet(t1).locator('[data-slot="add"] .dn-slot__main, button[data-slot="add"]').first();
+  await ui.openTable(t1, 'T7', floorOf('T7'));
+  const bill = ui.sheet(t1).locator('button[data-slot="bill"]');
+  if ((await bill.getAttribute('aria-expanded')) !== 'true') await bill.click();
+  const printed = t1.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/commands/print-check-bill'));
+  await ui.sheet(t1).locator('[data-print-check]').click();
+  expect((await printed).status(), 'the check bill prints').toBe(200);
+  await addSlot().click();
+  await expect(t1, 'QA13-8: Add opens the menu after a check bill print').toHaveURL(/#\/order\/dine_in\//, { timeout: 10_000 });
+  await t1.evaluate((id) => (window.location.hash = `#/tables?floor=${id}`), floorOf('T7'));
+  await t1.reload();
+  bilal.token = await ui.signIn(t1, PEOPLE.bilal.name, PEOPLE.bilal.pin);
+  await ui.openTable(t1, 'T7', floorOf('T7'));
+  await addSlot().click();
+  await expect(t1, 'QA13-8: Add opens the menu after a reload').toHaveURL(/#\/order\/dine_in\//, { timeout: 10_000 });
 });

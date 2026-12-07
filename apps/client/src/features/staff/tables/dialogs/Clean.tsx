@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { t } from '../../../../i18n';
 import { fill } from '../../../../i18n/en';
 import type { HubError } from '../../../../api/hub-admin';
@@ -25,6 +25,12 @@ export interface CleanProps {
   lockedBy: string | null;
   /** the seating's holder ("Owais"), CleanWarn's sub-line */
   holderName: string;
+  /**
+   * ⚠️ 02a v1.1.19 DN-53 (QA13-14 MINOR): the tile says food is still coming (paidState "coming"): the dialog asks the
+   * hub at once (plain CleanTable, no `unserved_ok`), so the only warning is the hub's CleanWarn — never a generic
+   * "Mark clean?" first. Still drawn only from the refusal (DN-27).
+   */
+  unserved?: boolean;
   /** a staff name from the map (holder, assignee or lock of any tile) */
   nameOf(staff_id: string): string;
   onClose(): void;
@@ -32,13 +38,20 @@ export interface CleanProps {
   onFailed(error: HubError): void;
 }
 
-export function Clean({ code, seating, lockedBy, holderName, nameOf, onClose, onCleaned, onFailed }: CleanProps) {
+export function Clean({ code, seating, lockedBy, holderName, unserved: coming = false, nameOf, onClose, onCleaned, onFailed }: CleanProps) {
   const { enqueue, toasts, localFlags, me } = useShell();
   const [busy, setBusy] = useState(false);
   const [openOrders, setOpenOrders] = useState<number | null>(null);
   const [unserved, setUnserved] = useState<Unserved | null>(null);
   const [notYours, setNotYours] = useState<string | null>(null);
   const inflight = useRef(false);
+  const asked = useRef(false);
+  const [asking, setAsking] = useState(coming && lockedBy === null);
+  useEffect(() => {
+    if (!asking || asked.current) return;
+    asked.current = true;
+    void clean().finally(() => setAsking(false));
+  }, []);
 
   /** Cancel / Close do nothing while the send is in flight */
   const close = () => {
@@ -93,6 +106,15 @@ export function Clean({ code, seating, lockedBy, holderName, nameOf, onClose, on
   }
 
   if (unserved !== null) return <CleanWarn code={code} holderName={holderName} unserved={unserved} busy={busy} onClose={close} onCleanAnyway={() => void clean(true)} />;
+  if (asking) {
+    return (
+      <DialogFrame code={code} title={code} onClose={close}>
+        <p className="dlg__line" role="status" data-clean-asking="">
+          {t('send.checking')}
+        </p>
+      </DialogFrame>
+    );
+  }
   if (notYours !== null) {
     return (
       <DialogFrame code={code} title={fill(t('clean.title'), { table: code })} onClose={close}>

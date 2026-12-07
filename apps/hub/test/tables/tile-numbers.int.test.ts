@@ -2,7 +2,8 @@ import type { EngineState } from '@pos/engine';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { currentDirectory } from '../../src/auth/guards';
 import { readyTileMarks } from '../../src/kds/ready-tile-marks';
-import { swapBranchConfig } from '../../src/sync/branch-config-holder';
+import { currentConfigEntry, swapBranchConfig } from '../../src/sync/branch-config-holder';
+import { pointOfLine } from '../../src/kds/details';
 import { tableMapBody, tablesCatchUpPart, type MapTile } from '../../src/tables/queries';
 import { lateMinutes } from '@pos/domain';
 import { registerTileMarks, resetTileMarks } from '../../src/tables/tile-marks';
@@ -195,6 +196,23 @@ describe('[02a v1.1.14 §6.17 DN-3] tile numbers', () => {
     // 05 S6: Paid fires the held round and bills it; the flag stays, read as not held once billed (02b S6b)
     hub.deps.db.prepare('UPDATE orders SET billed_at = ? WHERE order_id = ?').run(hub.clock.branchNow(), h2);
     expect(tileOf(FX.table).held_orders).toBe(0);
+  });
+
+  it('[02a v1.1.19 DN-52; 03b v1.0.28 KQ13-1, QA13-1] a dine-in "Ready at once" line done at its fire: no Pass point, the tile counts it ready (lines + units); served → 0; a takeaway counter line keeps its point', () => {
+    registerTileMarks(readyTileMarks);
+    openSeating(hub, { table_id: FX.table, seating_id: 'SEAT1' });
+    const a = order('SEAT1', ['C1']);
+    const t = appendOrder(hub, { order_type: 'takeaway', lines: [{ order_item_id: 'TK1', item_id: FX.naan }] }).order_id;
+    const e = currentConfigEntry()!;
+    swapBranchConfig({ ...e, config: { ...e.config, stations: e.config.stations.map((s) => (s.station_id === FX.station ? { ...s, is_counter: true } : s)) } });
+    fireLines(hub, FX.station, ['C1', 'TK1']);
+    startAndDone(a, ['C1']);
+    startAndDone(t, ['TK1']);
+    expect(pointOfLine(engine(), 'C1')).toBeNull();
+    expect(pointOfLine(engine(), 'TK1')).toBe(POINT);
+    expect(tileOf(FX.table)).toMatchObject({ ready_lines: 1, ready_units: 1 });
+    serveLines(hub, a, ['C1']);
+    expect(tileOf(FX.table)).toMatchObject({ ready_lines: 0, ready_units: 0 });
   });
 
   it('[02a #80] [03b DN-K2] statements: 3 with no registration; + 1 per registered reader (the 03b reader is 1 for 80 seatings); held_orders adds none', () => {

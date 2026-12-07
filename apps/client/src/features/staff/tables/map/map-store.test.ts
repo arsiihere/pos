@@ -105,6 +105,13 @@ describe('[02a §8 Table map] map store', () => {
     expect(reads).toHaveLength(0);
   });
 
+  it('[02a v1.1.19 DN-52, QA13-1] a "Ready at once" line done at its fire (ItemDone { source: inferred }) → one read: the tile turns Food ready', () => {
+    const { live, reads, timers } = setup();
+    live.frame({ type: 'event', seq: 11, event: { event_id: 'E11', event_type: 'ItemDone', schema_version: 1, payload: { order_item_id: 'L1', done_at: 1, source: 'inferred' } } });
+    timers.advance(250);
+    expect(reads).toHaveLength(1);
+  });
+
   it('[02a Q-5] reconnect and visibilitychange→visible each trigger one read', async () => {
     const { live, reads, timers } = setup();
     live.connection(false);
