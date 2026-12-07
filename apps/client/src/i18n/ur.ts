@@ -1996,6 +1996,9 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'shell.manager.title': 'مینیجر ٹولز',
   'opt.add': 'آرڈر میں ڈالیں',
   'opt.kitchen_note': 'کچن کیلئے نوٹ',
+  // ⚠️ 02b v1.0.46 DN-B50 (QA12-18)
+  'opt.kitchen_note_edit': 'کچن کیلئے نوٹ بدلیں',
+  'opt.note_saved': 'نوٹ: “{note}”',
   'opt.choose': '{n} چنیں',
   'opt.up_to': '{n} تک',
   'opt.choose_missing': '{group} میں {n} چنیں',

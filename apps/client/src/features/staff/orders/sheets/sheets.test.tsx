@@ -738,4 +738,49 @@ describe('[02b §8 Ordering screen] sheets', () => {
     expect(removed).toBe(1);
     e.unmount();
   });
+
+  // 02b v1.0.46 DN-B50 (QA12-18): a saved kitchen note shows above the buttons before Add; the button reads "Edit kitchen note"
+  it('[02b v1.0.46 DN-B50] the options and deal dialogs show the saved kitchen note before Add; the button reads "Edit kitchen note"', () => {
+    const config = cfg();
+    const type = (m: ReturnType<typeof mount>, text: string) => {
+      const area = m.container.querySelector('textarea')!;
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(area, text);
+        area.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    };
+    const sheets = [
+      (onAdd: (l: CartLine) => void) => <OptionsSheet config={config} unitOf={configUnits(config)} inputs={inputs(config)} item_ids={['I4']} initial={null} capOf={() => null} sheet={false} newKey={newKey} onAdd={onAdd} onClose={() => {}} />,
+      (onAdd: (l: CartLine) => void) => <DealSheet config={config} unitOf={configUnits(config)} inputs={inputs(config)} deal_id="D1" initial={null} sheet={false} newKey={newKey} onAdd={onAdd} onClose={() => {}} />,
+    ];
+    for (const sheet of sheets) {
+      const added: CartLine[] = [];
+      const m = mount();
+      m.render(sheet((l) => added.push(l)));
+      const acts = () => m.container.querySelector('.acts')!;
+      // no note: nothing shown, the button reads "Kitchen note"
+      expect(m.text()).not.toContain('Note:');
+      expect(m.container.querySelector('.opt-note')).toBeNull();
+      expect(m.button('Kitchen note', acts()).textContent).toBe('Kitchen note');
+      m.click(m.button('Kitchen note', acts()));
+      type(m, 'Less oil');
+      m.click(m.button('Save note'));
+      // saved: shown above the buttons, the note an isolated dir="auto" run
+      const shown = m.container.querySelector('.opt-note')!;
+      expect(shown.textContent).toBe('Note: “Less oil”');
+      const run = shown.querySelector('bdi')!;
+      expect(run.textContent).toBe('Less oil');
+      expect(run.getAttribute('dir')).toBe('auto');
+      expect(shown.compareDocumentPosition(acts()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(m.container.querySelector('.acts .btn:not(.btn--primary)')!.textContent).toBe('Edit kitchen note');
+      // edit it back to empty: nothing shown, "Kitchen note" again
+      m.click(m.button('Edit kitchen note', acts()));
+      expect(m.container.querySelector('textarea')!.value).toBe('Less oil');
+      type(m, '   ');
+      m.click(m.button('Save note'));
+      expect(m.container.querySelector('.opt-note')).toBeNull();
+      expect(m.container.querySelector('.acts .btn:not(.btn--primary)')!.textContent).toBe('Kitchen note');
+      m.unmount();
+    }
+  });
 });

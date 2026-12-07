@@ -2300,6 +2300,9 @@ export const en = {
   'opt.choose_missing': 'Choose {n} in {group}',
   'opt.add': 'Add to order',
   'opt.kitchen_note': 'Kitchen note',
+  // ⚠️ 02b v1.0.46 DN-B50 (QA12-18): the item dialog shows its saved kitchen note before Add
+  'opt.kitchen_note_edit': 'Edit kitchen note',
+  'opt.note_saved': 'Note: “{note}”',
   'weight.now': 'Enter weight now',
   'weight.later': 'Weigh later',
   'weight.later_note': 'Added with “Weight pending”. The cashier or a manager enters the weight before the bill.',
