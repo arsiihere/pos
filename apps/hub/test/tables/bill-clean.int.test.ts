@@ -682,21 +682,47 @@ describe('CleanTable — dine-in QA1 (02a v1.1.13 TQ1-1, TQ1-2)', () => {
     expect(seating('S1').state).toBe('NEEDS_CLEANING');
   });
 
-  it('[02a v1.1.13 TQ1-1] D1-2: a caller with force-release-table-lock cleans; the unserved lines close ItemServed estimated in the same commit', async () => {
+  // ⚠️ 02a v1.1.18 DN-49 (QA12-1 (4)): v1.1.13's force path (clean + close the lines ItemServed estimated) is removed
+  it('[02a v1.1.18 DN-49] a caller with force-release-table-lock is warned too: no unserved_ok → 409 TABLE_HAS_UNSERVED, nothing written', async () => {
     const lead = signIn('S_LEAD');
+    append(opened('T1', 'S1'), placed('O2', 'S1'));
+    kitchenLine('O2', 'O2-L1', 'Seekh Kabab', 1);
+    append(billClosed('S1', 'T1'));
+    const before = eventCount();
+    const r = await call(lead, 'CleanTable', { table_id: 'T1', seating_id: 'S1' });
+    expect(r.status).toBe(409);
+    expect(r.error?.code).toBe('TABLE_HAS_UNSERVED');
+    expect(eventCount()).toBe(before);
+  });
+
+  it('[02a v1.1.18 DN-49] Clean anyway (unserved_ok) — any clean-table holder: the table is cleaned, the unserved lines are NOT closed (they stay on the Pass)', async () => {
+    const ali = signIn('S_ALI');
     append(opened('T1', 'S1'), placed('O2', 'S1'));
     kitchenLine('O2', 'O2-L1', 'Seekh Kabab', 1);
     kitchenLine('O2', 'O2-L2', 'Roghni Naan', 2);
     append(billClosed('S1', 'T1'));
-    const r = await call(lead, 'CleanTable', { table_id: 'T1', seating_id: 'S1' });
+    const r = await call(ali, 'CleanTable', { table_id: 'T1', seating_id: 'S1', unserved_ok: true });
     expect(r.status, JSON.stringify(r.error)).toBe(200);
     expect(r.result).toEqual({ reason: 'cleaned' });
-    expect(r.events.map((e) => [e.event_type, e.stream_id])).toEqual([
-      ['TableCleaned', 'T1'],
-      ['ItemServed', 'O2'],
-    ]);
-    expect(r.events[1]!.payload).toEqual({ order_item_ids: ['O2-L1', 'O2-L2'], source: 'estimated' });
+    expect(r.events.map((e) => [e.event_type, e.stream_id])).toEqual([['TableCleaned', 'T1']]);
     expect(seating('S1')).toMatchObject({ state: 'CLOSED', close_reason: 'cleaned' });
+    const lines = hub.deps.db.prepare("SELECT order_item_id, served_at FROM order_lines WHERE order_id = 'O2' ORDER BY order_item_id").all();
+    expect(lines).toEqual([
+      { order_item_id: 'O2-L1', served_at: null },
+      { order_item_id: 'O2-L2', served_at: null },
+    ]);
+  });
+
+  it('[02a v1.1.18 DN-49] unserved_ok on a table with nothing unserved / a SEATED table: as before; unserved_ok is optional and boolean-true only', async () => {
+    const ali = signIn('S_ALI');
+    append(opened('T1', 'S1'), placed('O1', 'S1'));
+    kitchenLine('O1', 'O1-L1', 'Chicken Tikka', 1, { served: true });
+    append(billClosed('S1', 'T1'));
+    expect((await call(ali, 'CleanTable', { table_id: 'T1', seating_id: 'S1', unserved_ok: true })).result).toEqual({ reason: 'cleaned' });
+    append(opened('T2', 'S2'));
+    expect((await call(ali, 'CleanTable', { table_id: 'T2', seating_id: 'S2', unserved_ok: true })).result).toEqual({ reason: 'left_without_order' });
+    append(opened('T3', 'S3'));
+    expect((await call(ali, 'CleanTable', { table_id: 'T3', seating_id: 'S3', unserved_ok: 'yes' })).status).toBe(400);
   });
 
   // ⚠️ 02a v1.1.15 DN-21 (P-2; owner 2026-12-04, GAPS DN-G24): an unserved line is a FOOD line only

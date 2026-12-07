@@ -12,7 +12,8 @@ import { branchConfig } from '../../sync/branch-config-holder.js';
 // Neither reads ctx.queuedAt: the spec gives a queued replay no other behaviour; a stale seating_id drops it (T18).
 
 export const RequestBillPayload = z.object({ table_id: z.string().min(1), seating_id: z.string().min(1) });
-export const CleanTablePayload = z.object({ table_id: z.string().min(1), seating_id: z.string().min(1) });
+// ⚠️ 02a v1.1.18 DN-49 (QA12-1 (4)): `unserved_ok` (additive, R29) = CleanWarn's "Clean anyway"
+export const CleanTablePayload = z.object({ table_id: z.string().min(1), seating_id: z.string().min(1), unserved_ok: z.literal(true).optional() });
 type SeatingRef = z.infer<typeof RequestBillPayload>;
 
 interface Seating {
@@ -132,11 +133,13 @@ function holdsForce(ctx: CommandCtx): boolean {
 // §3.13 / §6.13 CleanTable: NEEDS_CLEANING → cleaned; SEATED → left_without_order; else TABLE_HAS_OPEN_ORDERS.
 // The fold closes the seating; here the pending table_handover and the open call_waiter close `obsolete`.
 // ⚠️ 02a v1.1.13 TQ1-2 (D1-8): SEATED held or locked by someone else → TABLE_NOT_YOURS unless the caller holds
-// force-release-table-lock. TQ1-1 (D1-2): NEEDS_CLEANING with unserved lines → TABLE_HAS_UNSERVED unless the caller
-// holds it; with it, those lines close `ItemServed { source: 'estimated' }` (one per order) in the same commit, so
-// nothing of a cleaned table fires, prints or runs late again (03a v1.2.16 EQ1-6).
+// force-release-table-lock. TQ1-1 (D1-2): NEEDS_CLEANING with unserved lines → TABLE_HAS_UNSERVED.
+// ⚠️ 02a v1.1.18 DN-49 (QA12-1 (4)): for every caller (the force grant no longer skips it) unless `unserved_ok: true`
+// (CleanWarn's "Clean anyway"); then the table is cleaned and the unserved lines are NOT closed: paid food is never
+// lost, it stays on the Pass labelled "table cleared" (03b v1.0.27 KQ12-1; 03a v1.2.19 LN-10). Was (v1.1.13): the force
+// holder cleaned and those lines closed `ItemServed { source: 'estimated' }`.
 // Statements: 1 + 1 unserved read + 2 byDedupeKey + closeMany's bound. `clean-table` is branch-only: no scope.
-function cleanTable(ctx: CommandCtx, payload: SeatingRef): { events: EventDraft[]; result: { reason: 'cleaned' | 'left_without_order' } } {
+function cleanTable(ctx: CommandCtx, payload: z.infer<typeof CleanTablePayload>): { events: EventDraft[]; result: { reason: 'cleaned' | 'left_without_order' } } {
   const seating = currentSeating(ctx, payload);
   let reason: 'cleaned' | 'left_without_order';
   if (seating.state === 'NEEDS_CLEANING') reason = 'cleaned';
@@ -151,7 +154,7 @@ function cleanTable(ctx: CommandCtx, payload: SeatingRef): { events: EventDraft[
     }
   }
   const unserved = ctx.tx.db.prepare(UNSERVED_LINES).all(seating.seating_id) as Array<{ order_id: string; order_item_id: string; name: string; units: number }>;
-  if (unserved.length > 0 && !holdsForce(ctx)) {
+  if (unserved.length > 0 && payload.unserved_ok !== true) {
     throw new DomainError('TABLE_HAS_UNSERVED', {
       table_id: payload.table_id,
       count: unserved.reduce((n, l) => n + l.units, 0),
@@ -165,24 +168,12 @@ function cleanTable(ctx: CommandCtx, payload: SeatingRef): { events: EventDraft[
     reason,
     by_staff_id: ctx.actor.staffId,
   });
-  const byOrder = new Map<string, string[]>();
-  for (const l of unserved) byOrder.set(l.order_id, [...(byOrder.get(l.order_id) ?? []), l.order_item_id]);
-  const served: EventDraft[] = [...byOrder].map(([order_id, order_item_ids]) => ({
-    stream_type: 'order',
-    stream_id: order_id,
-    event_type: 'ItemServed',
-    schema_version: 1,
-    payload: { order_item_ids, source: 'estimated' },
-    occurred_at: ctx.clock.branchNow(),
-    actor_id: ctx.actor.staffId,
-    device_id: ctx.actor.deviceId,
-  }));
   const open = [
     alerts.byDedupeKey(ctx.tx.db, 'table_handover', `table_handover:${seating.seating_id}`),
     alerts.byDedupeKey(ctx.tx.db, 'call_waiter', `call_waiter:${seating.seating_id}`),
   ].filter((id): id is string => id !== null);
   const closed = alerts.closeMany(ctx, open.map((alert_id) => ({ alert_id, reason: 'obsolete' as const })));
-  return { events: [cleaned, ...served, ...closed], result: { reason } };
+  return { events: [cleaned, ...closed], result: { reason } };
 }
 
 export const requestBillCommand = defineCommand({
