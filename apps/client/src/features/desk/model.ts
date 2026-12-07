@@ -128,11 +128,24 @@ export function searchRows(rows: readonly DeskRow[], q: string): { hits: DeskRow
   // exact identifier first, then the rest in rail order
   byId.sort((a, b) => Number(norm(b.identifier).replace(/^t/, '') === query || norm(b.identifier) === query) - Number(norm(a.identifier).replace(/^t/, '') === query || norm(a.identifier) === query));
   const d = digits(q);
-  if (byId.length === 0 && d.length >= 4) {
+  // ⚠️ 05 v1.0.70 QA12-5: a phone-shaped query only — a bill number's digits ("QAS000001") are not a phone
+  if (byId.length === 0 && d.length >= 4 && /^[\d\s+()-]+$/.test(q.trim())) {
     const last4 = d.slice(-4);
     return { hits: rows.filter((r) => r.phone_last4 === last4), phone: last4 };
   }
   return { hits: byId, phone: null };
+}
+
+/**
+ * ⚠️ 05 v1.0.70 QA12-3: the give-backs a desk search finds — by its table / token / plate (the rail rows' rule,
+ * `searchRows`) or by its bill or credit note number (contains, case- and space-insensitive)
+ */
+export function searchGiveBacks<G extends { identifier: string; order_type: string; invoice_ref: string; credit_invoice_ref: string }>(list: readonly G[], q: string): G[] {
+  if (q.trim() === '') return [...list];
+  const want = q.toLowerCase().replace(/\s+/g, '');
+  const asRows = list.map((g) => ({ identifier: g.identifier, order_type: g.order_type, place_name: null, phone_last4: null, g }));
+  const byId = new Set(searchRows(asRows as unknown as DeskRow[], q).hits.map((r) => (r as unknown as { g: G }).g));
+  return list.filter((g) => byId.has(g) || g.invoice_ref.toLowerCase().includes(want) || g.credit_invoice_ref.toLowerCase().includes(want));
 }
 
 /**

@@ -16,6 +16,7 @@ import { MONEY_DIR, money } from '../money';
 import './styles';
 import { CARD_CODE_MAX, REFERENCE_MAX, cardCodeOk, referenceLength, typedCardCode, typedReference } from '../../../billing/reference';
 import { dt } from '../../../desk/i18n';
+import { followReceipt, receiptStateOf, receiptText, type ReceiptState } from '../../../desk/PayCol';
 import { TkIco } from './icons';
 
 // 02b-TK C3-1 (05 v1.0.34 §6.1, §6.9, §6.12, B12, B16; frames PayCash, PayCashShort, PayCard, PayDone, PayError,
@@ -96,7 +97,7 @@ type Phase =
   | { kind: 'not_paid'; text: string; offline: boolean; shift: boolean }
   /** the payment is in, CloseSplit was refused (or not answered): `expected` is the close to send again */
   | { kind: 'not_closed'; text: string; expected: number }
-  | { kind: 'done'; total_minor: number; change_minor: number; receipt: boolean };
+  | { kind: 'done'; total_minor: number; change_minor: number; receipt: boolean; job_id?: string | null; printer?: string | null };
 
 /** The split this panel pays: the first open one. */
 function openSplit(b: BillView): BillViewSplit | undefined {
@@ -156,6 +157,25 @@ export function PayPanel({ target, onLater, onDone, onClosed, fixed, onPaying }:
   }, [load]);
 
   useLiveRefetch(shell.live, () => void load(), BILL_LIST_FRAMES);
+
+  // ⚠️ 05 v1.0.70 QA12-2 (R11-2 / R10-2): the done screen's receipt line ends in the printer's answer — "Printed on X"
+  // or "Not printed · X" (then Printed once the printer is back) — by THE receipt follow (desk = takeaway); never a
+  // fixed "Receipt is printing"
+  const [receiptSt, setReceiptSt] = useState<ReceiptState | null>(null);
+  const doneJob = phase.kind === 'done' && phase.receipt ? (phase.job_id ?? null) : null;
+  useEffect(() => {
+    if (doneJob === null || orderId === null) return;
+    setReceiptSt(null);
+    return followReceipt(
+      shell.live,
+      doneJob,
+      async () => {
+        const b = await api.bill({ order_id: orderId });
+        return b.ok ? receiptStateOf(b.data.prints.filter((x) => x.job_id === doneJob)) : null;
+      },
+      setReceiptSt,
+    );
+  }, [doneJob, orderId, api, shell.live]);
 
   const mode = modes.find((m) => m.mode_id === modeId) ?? modes[0] ?? null;
   const split = bill === null ? undefined : openSplit(bill);
@@ -254,7 +274,7 @@ export function PayPanel({ target, onLater, onDone, onClosed, fixed, onPaying }:
       setPhase({ kind: 'form' });
       return;
     }
-    setPhase({ kind: 'done', total_minor: r.total_minor, change_minor: r.change_minor, receipt: r.receipt.job_id !== null });
+    setPhase({ kind: 'done', total_minor: r.total_minor, change_minor: r.change_minor, receipt: r.receipt.job_id !== null, job_id: r.receipt.job_id, printer: r.receipt.printer_name });
     report?.({ kind: 'paid', change_minor: r.change_minor }, r.total_minor);
   };
 
@@ -408,9 +428,9 @@ export function PayPanel({ target, onLater, onDone, onClosed, fixed, onPaying }:
               </span>
             </div>
           )}
-          <p className="tk-pay__receipt">
+          <p className="tk-pay__receipt" data-receipt-state={phase.receipt ? (receiptSt?.state ?? 'ok') : 'none'}>
             {phase.receipt && <TkIco name="printer" />}
-            {phase.receipt ? t('p.receipt') : t('billing.no_printer')}
+            {phase.receipt ? receiptText(receiptSt ?? { state: 'ok', printer: phase.printer ?? null }) : t('billing.no_printer')}
           </p>
         </div>
         <div className="tk-foot">

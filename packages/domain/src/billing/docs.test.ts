@@ -590,6 +590,16 @@ describe('X / Z report', () => {
   }
   const names = { s1: 'Bilal', s2: 'Usman', s3: 'Ali', s9: 'Arslan' };
 
+  it('[05 v1.0.70 QA12-10] SALES reads Gross → Discounts → Net sales (items) → Service charge → Tax → Rounding → Total; the figures unchanged', () => {
+    const r = buildReportDoc(report({ sales: { ...report().sales, service_charge_minor: 44_100, total_minor: 1_357_200 } }), names, ctx(48));
+    const at = (label: string) => texts(r).findIndex((l) => l.startsWith(label));
+    const order = ['Gross', 'Discounts', 'Net sales (items)', 'Service charge', 'PST', 'Rounding', 'Total'].map(at);
+    expect(order.every((i) => i >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(lineWith(r, 'Net sales (items)')).toMatch(/ 11,320$/);
+    expect(lineWith(r, 'Service charge')).toMatch(/ 441$/);
+    expect(texts(r).some((l) => /^Net\s+\d/.test(l))).toBe(false);
+  });
   it('[05 v1.0.67 SM-11 (system map B10.6)] "Invoices (each split part)" and "Bills (split bill = 1)" — numbers unchanged, fit 32 cols', () => {
     for (const cols of [32, 48] as const) {
       const r = buildReportDoc(report(), names, ctx(cols));
@@ -1405,6 +1415,23 @@ describe('[05 v1.0.67 SM-4 (system map B7.2)] buildShiftReportDoc — the shift 
     expect(text).toMatch(/Counted\s+7,284\n/);
     expect(text).toMatch(/Difference\s+0$/m);
     expect(text).not.toMatch(/Cash to safe|Petty cash in|Wallet not received/);
+  });
+});
+
+// ⚠️ 05 v1.0.70 QA12-11 (lead 2026-12-07): cash in and cash back on their own lines — labels only, the net unchanged
+describe('[05 v1.0.70 QA12-11] the shift report: "Cash taken 4,506 · Cash back (returns) -198 · Net cash 4,308"', () => {
+  const at = Date.UTC(2026, 11, 7, 6, 0);
+  const input = { staff_name: 'Sana', drawer_name: 'Counter 1', opened_at: at, closed_at: at + 3_600_000, float_minor: 500_000, cash_taken_minor: 430_800, methods: [], petty_in_minor: 0, petty_out_minor: 0, cash_to_safe_minor: 0, expected_minor: 930_800, counted_minor: 930_800, variance_minor: 0, not_received_minor: 0 };
+  const c = { width_cols: 48 as const, currency_exponent: 2, utc_offset_ms: 5 * 3_600_000 };
+  it('a shift that gave cash back: three lines, the net = the old "Cash taken" figure', () => {
+    const text = renderText(buildShiftReportDoc({ ...input, cash_back_minor: 19_800 }, c), 48);
+    expect(text).toMatch(/Cash taken\s+4,506\nCash back \(returns\)\s+-198\nNet cash\s+4,308\n/);
+    expect(text).toMatch(/Expected cash\s+9,308\n/);
+  });
+  it('no cash back: the one "Cash taken" line, as before', () => {
+    const text = renderText(buildShiftReportDoc({ ...input, cash_back_minor: 0 }, c), 48);
+    expect(text).toMatch(/Cash taken\s+4,308\n/);
+    expect(text).not.toMatch(/Cash back|Net cash/);
   });
 });
 

@@ -8,6 +8,8 @@ import { Chip, Ico, Money, Num, Rs, Tm, off } from '../parts';
 import { DtText, dt, type DeskKey } from '../i18n';
 import { clockText, majorOf, minorOf } from '../format';
 import type { DayCheck, DiffReason, TodayView } from '../data/manager-types';
+import type { ZPrintView } from '../../billing/contracts';
+import { followDocument } from '../../print/follow';
 import { checkRows, type CheckRow } from './day-check';
 import { dayLabel, errText, LoadFailed, MgrRoot, printToast, reportLabel, loadFailed } from './parts';
 import { useLiveReload, type ReportProps } from './TodaySoFar';
@@ -66,7 +68,24 @@ export function DayClose(p: DayCloseProps) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [carry, setCarry] = useState(false);
-  const [done, setDone] = useState<{ date: string; z: number | null } | null>(null);
+  const [done, setDone] = useState<{ date: string; z: number | null; print?: ZPrintView | null } | null>(null);
+  // ⚠️ 05 v1.0.70 QA12-2 (R11-2 / R10-2): the day report's line follows its print job (THE document follow) — "is
+  // printing" until the printer's ack ("printed on X") or a failed send ("Not printed · X"), never left standing
+  const doneDate = done?.date ?? null;
+  const zPending = done !== null && done.z !== null && (done.print === undefined || done.print === null || done.print.state !== 'printed');
+  useEffect(() => {
+    if (!zPending || doneDate === null) return;
+    return followDocument<ZPrintView | null>({
+      job_id: null,
+      read: async () => {
+        const z = await data.zOf(doneDate);
+        return z.ok && z.data !== null && z.data.print !== undefined ? z.data.print : null;
+      },
+      fromFrame: () => null,
+      rank: (s) => (s === null || s.state === 'waiting' || s.state === 'printing' ? 0 : s.state === 'printed' ? 2 : 1),
+      on: (print) => setDone((d) => (d !== null && d.date === doneDate ? { ...d, print } : d)),
+    });
+  }, [zPending, doneDate, data]);
 
   const load = useCallback(async () => {
     const [c, x] = await Promise.all([data.dayCheck(), data.today()]);
@@ -124,7 +143,7 @@ export function DayClose(p: DayCloseProps) {
     let z = await data.zOf(date);
     if (z.ok && z.data === null) z = await data.zOf(date);
     setBusy(false);
-    setDone({ date, z: z.ok && z.data !== null ? z.data.z_no : null });
+    setDone({ date, z: z.ok && z.data !== null ? z.data.z_no : null, print: z.ok && z.data !== null ? (z.data.print ?? null) : null });
     p.onClosed?.(date);
   };
 
@@ -138,9 +157,24 @@ export function DayClose(p: DayCloseProps) {
             </div>
             <b>
               <DtText k="close.done_t" v={{ d: <Tm>{dayLabel(done.date)}</Tm> }} />
+              {/* ⚠️ 05 v1.0.70 QA12-16: two days on one date are told apart by their DR number */}
+              {done.z !== null && (
+                <>
+                  {' · '}
+                  <span className="mono" dir="ltr">
+                    {reportLabel(done.z)}
+                  </span>
+                </>
+              )}
             </b>
             <p className="dk-u3-w620">
-              <DtText k="close.done_p" v={{ n: <span className="mono" dir="ltr">{done.z === null ? '—' : reportLabel(done.z)}</span> }} />
+              {done.print?.state === 'printed' || done.print?.state === 'failed' ? (
+                <span data-z-print={done.print.state}>
+                  {fill(t(done.print.state === 'printed' ? 'billing.dayclose.report_printed' : 'billing.dayclose.report_not_printed'), { n: done.z === null ? '—' : reportLabel(done.z), printer: done.print.printer_name ?? '' })}
+                </span>
+              ) : (
+                <DtText k="close.done_p" v={{ n: <span className="mono" dir="ltr">{done.z === null ? '—' : reportLabel(done.z)}</span> }} />
+              )}
             </p>
             {p.exits.reports && (
               <div className="row">

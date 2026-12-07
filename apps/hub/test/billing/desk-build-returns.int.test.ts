@@ -670,3 +670,47 @@ describe('[05 v1.0.46 DB-45 #65bc] a CLOSED bill view return names why and who a
     ]);
   });
 });
+
+// ⚠️ 05 v1.0.70 QA12-3 (MAJOR): money owed back on an approved return is ALWAYS visible to whoever can pay it — the
+// open-bills read lists it (`give_backs[]`, additive) for every take-payment session on the branch, found by the desk
+// search (table / token / bill / credit note number), until RecordReturnRefund gives it back.
+describe('[05 v1.0.70 QA12-3] an approved return\'s give-back is on the counter\'s To pay (open-bills give_backs)', () => {
+  type GiveBack = { return_id: string; bill_id: string; identifier: string; order_type: string; invoice_ref: string; credit_invoice_id: string; credit_invoice_ref: string; refund_minor: number; returned_at: number; requester_name: string | null; approver_name: string | null };
+  const openBills = async (q?: string): Promise<{ bills: unknown[]; give_backs?: GiveBack[] }> => {
+    const res = await hub.app.inject({ method: 'GET', url: `/queries/open-bills${q === undefined ? '' : `?q=${encodeURIComponent(q)}`}`, headers: { authorization: `Bearer ${cashier.token}`, 'x-session-token': cashier.sessionToken } });
+    expect(res.statusCode, res.body).toBe(200);
+    return (res.json() as { data: { bills: unknown[]; give_backs?: GiveBack[] } }).data;
+  };
+
+  it('approved, not given back → one row "Give back Rs 1,682 · C000001" with its bill and table; searchable by the table, the bill number and the credit note number; gone once given back', async () => {
+    await start();
+    const b = await closedT7();
+    expect((await openBills()).give_backs ?? []).toEqual([]);
+    const { return_id } = await approvedReturn(b.invoice_id, [{ order_item_id: b.lines.paye, units: 1 }], 'cold');
+    const sale = one('SELECT invoice_ref FROM invoices WHERE invoice_id = ?', b.invoice_id) as string;
+    const listed = (await openBills()).give_backs ?? [];
+    expect(listed).toEqual([
+      expect.objectContaining({ return_id, bill_id: b.bill_id, order_type: 'dine_in', invoice_ref: sale, credit_invoice_ref: 'C000001', refund_minor: 168_200, approver_name: expect.any(String) }),
+    ]);
+    const table = listed[0]!.identifier;
+    expect(table).toMatch(/^T\d+$/);
+    for (const q of [table, sale, 'C000001']) expect((await openBills(q)).give_backs?.map((x) => x.return_id), `q=${q}`).toEqual([return_id]);
+    expect((await openBills('Token 99')).give_backs).toEqual([]);
+    // a fixed number of statements: open-bills' 3 + the give-backs' 1
+    expect(await handlerStatementsOf('open-bills')).toBe(4);
+    ok(await post(hub, cashier, 'record-return-refund', 'RecordReturnRefund', { return_id }));
+    expect((await openBills()).give_backs).toEqual([]);
+  });
+});
+
+async function handlerStatementsOf(resource: string): Promise<number> {
+  const counter = statementCounter(hub.deps.readDb);
+  const headers = { authorization: `Bearer ${cashier.token}`, 'x-session-token': cashier.sessionToken };
+  const before = counter.count;
+  const probe = await hub.app.inject({ method: 'GET', url: `/queries/${resource}?__zod_fail=1`, headers });
+  expect(probe.statusCode).toBe(400);
+  const mid = counter.count;
+  const real = await hub.app.inject({ method: 'GET', url: `/queries/${resource}`, headers });
+  expect(real.statusCode, real.body).toBe(200);
+  return counter.count - mid - (mid - before);
+}

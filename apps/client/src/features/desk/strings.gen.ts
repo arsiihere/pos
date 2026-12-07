@@ -2,6 +2,7 @@
 // ⚠️ 05 v1.0.52 QA4-12 (R4-12, S1): the card-machine keys removed and two reworded by hand (no "machine").
 // ⚠️ 05 v1.0.55 QA5-29 (R5-29): "میز 2" keeps its space in a flex row — the Urdu word and its number joined by a no-break
 // space (bill.table, bill.token, bill.car), by hand.
+// ⚠️ 05 v1.0.70 QA12-5: "desk.keys.open" reworded by hand to R11-1's rule ("Enter opens an exact match").
 // every 05-DESK key, en + ur. Do not edit by hand: regenerate when the hand-off strings change. Numbers, money, times,
 // tokens, plates and bill numbers are never inside a string: they fill {slots} and render LTR (05 v1.0.43 DU-29).
 export const DESK_STRINGS = {
@@ -64,7 +65,7 @@ export const DESK_STRINGS = {
   "desk.idle_t": ["Tap a bill, or type its number", "بل پر ٹیپ کریں، یا اس کا نمبر لکھیں"],
   "desk.idle_p": ["The bill waiting longest is at the top. Enter opens it.", "سب سے زیادہ انتظار والا بل سب سے اوپر ہے۔ Enter دبائیں تو کھل جائے گا۔"],
   "desk.keys.find": ["find a table, token or plate", "میز، ٹوکن یا پلیٹ ڈھونڈیں"],
-  "desk.keys.open": ["open the top bill", "سب سے اوپر والا بل کھولیں"],
+  "desk.keys.open": ["opens an exact match", "پورا ملنے والا بل کھولتا ہے"],
   "desk.keys.method": ["cash · card", "کیش · کارڈ"],
   "desk.keys.paid": ["Paid · print receipt", "ادا ہو گیا · رسید پرنٹ"],
   "desk.keys.split": ["split", "تقسیم"],

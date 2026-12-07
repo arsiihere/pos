@@ -369,7 +369,8 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
       const r = await api.zReportOf(business_date);
       if (!r.ok) return r;
       const z = r.data.data.reports[0];
-      return ok(z === undefined ? null : { z_no: z.z_no });
+      // ⚠️ 05 v1.0.70 QA12-2: + the day report's print (the done screen follows it to Printed / Not printed)
+      return ok(z === undefined ? null : { z_no: z.z_no, print: z.print });
     },
   };
 }

@@ -313,13 +313,38 @@ describe('[05 v1.0.43 DU-24; D-14] all green → type CLOSE (frames DayCloseRead
     m.click(go());
     await flush(10);
     expect(data.calls).toEqual([{ kind: 'CloseBusinessDay', payload: {} }]);
-    expect($('.tk-empty b')!.textContent).toBe('Day 28 Nov closed');
+    expect($('.tk-empty b')!.textContent).toBe('Day 28 Nov closed · DR-0214'); // ⚠️ 05 v1.0.70 QA12-16: its DR number
     expect($('.tk-empty p')!.textContent).toBe('Day report DR-0214 is printing. Tomorrow starts when someone starts the day.');
     m.click(m.button('Print again'));
     await flush(4);
     expect(data.calls.at(-1)).toEqual({ kind: 'PrintReport', payload: { doc: 'z_report', ref_id: '2026-11-28' } });
     m.click(m.button('Closed days'));
     expect(nav).toHaveBeenLastCalledWith('/days');
+  });
+
+  it('[05 v1.0.70 QA12-2 (R11-2)] the day report line ends in the printer\'s answer: "Not printed · Counter printer", then "printed on Counter printer" once it prints (read again, never "is printing" left standing)', async () => {
+    data.setScenario('ready');
+    let print: { job_id: string; state: 'printing' | 'failed' | 'printed'; printer_name: string } = { job_id: 'JZ', state: 'printing', printer_name: 'Counter printer' };
+    let closed = false;
+    const hub: ManagerData = { ...data, closeDay: async () => ((closed = true), data.closeDay()), zOf: async () => ({ ok: true, data: closed ? { z_no: 214, print } : null }) };
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      await screen({ with: hub });
+      typeInto($('.dk-fld input') as HTMLInputElement, 'CLOSE');
+      m.click(m.button('Close day 28 Nov · print day report'));
+      await flush(10);
+      expect($('.tk-empty p')!.textContent).toBe('Day report DR-0214 is printing. Tomorrow starts when someone starts the day.');
+      print = { ...print, state: 'failed' };
+      await act(async () => void (await vi.advanceTimersByTimeAsync(2_100)));
+      await flush(4);
+      expect($('.tk-empty p')!.textContent).toBe('Day report DR-0214 · Not printed · Counter printer. It prints when the printer is back.');
+      print = { ...print, state: 'printed' };
+      await act(async () => void (await vi.advanceTimersByTimeAsync(2_100)));
+      await flush(4);
+      expect($('.tk-empty p')!.textContent).toBe('Day report DR-0214 printed on Counter printer. Tomorrow starts when someone starts the day.');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('a guard the check did not show (409 DAY_CLOSE_BLOCKED unbilled_orders): its row turns red with the bills; CLOSE typed again', async () => {

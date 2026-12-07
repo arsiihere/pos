@@ -295,7 +295,8 @@ function BillingForm({
               <option value="every_bill">{t('billing.sm1.scope_every')}</option>
               <option value="dine_in">{t('billing.sm1.scope_dine_in')}</option>
             </select>,
-            t('billing.sm1.scope_help'),
+            // ⚠️ 05 v1.0.70 QA12-13: the help of the option picked, never the Dine-in text under "Every bill"
+            t(draft.service_scope === 'every_bill' ? 'billing.sm1.scope_help_every' : 'billing.sm1.scope_help'),
           )}
         </section>
 
