@@ -96,6 +96,27 @@ describe('[05 v1.0.64 D3] the tablet prints the desk\'s bill', () => {
     expect(row.check_printed_at).toBe(hub.clock.branchNow());
   });
 
+  // ⚠️ 05 v1.0.71 QA13-7 (MAJOR, the ONE ask rule): printing a check bill from ANY device marks the bill asked everywhere
+  // — the hub appends 02a's own BillRequested (the fact the tablet tile, its "Bill asked" count, the phone and the desk
+  // all read), once; QA13: the desk said "Bill asked 1:04", the tablet "Ordered · bill not asked", count 0
+  for (const [who, label] of [['tablet', 'the tablet'], ['cashier', 'the desk']] as const) {
+    it(`[QA13-7] a check bill printed from ${label} (printer off: only queued) → the seating is BILL_REQUESTED, asked once`, async () => {
+      await start();
+      seating('SEAT_A', VX.tables.T5);
+      const r = await print(who === 'tablet' ? tablet : cashier, { seating_id: 'SEAT_A' });
+      expect(r.status, JSON.stringify(r.error)).toBe(200);
+      const s = db().prepare('SELECT state, bill_requested_at FROM seatings WHERE seating_id = ?').get('SEAT_A') as { state: string; bill_requested_at: number | null };
+      expect(s.state).toBe('BILL_REQUESTED');
+      expect(s.bill_requested_at).toBe(hub.clock.branchNow());
+      const row = (await openBills()).find((x) => x.seating_id === 'SEAT_A')!;
+      expect(row.asked_at).toBe(s.bill_requested_at);
+      hub.clock.advance(1_000);
+      expect((await print(cashier, { seating_id: 'SEAT_A' })).status).toBe(200);
+      const asks = db().prepare(`SELECT COUNT(*) FROM events WHERE event_type = 'BillRequested'`).pluck().get();
+      expect(asks, 'asked once: a second print keeps the first ask').toBe(1);
+    });
+  }
+
   it('[D3-3] the bill paid meanwhile (closed) → the tablet gets 409 BILL_NOT_OPEN, nothing printed', async () => {
     await start();
     seating('SEAT_P', VX.tables.T5);

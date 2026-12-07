@@ -8,7 +8,7 @@ import { Chip, Money } from '../parts';
 import { dt } from '../i18n';
 import { money } from '../format';
 import type { ClosedDayRow } from '../data/manager-types';
-import { Back, dayLabel, LoadFailed, MgrRoot, printToast, reportLabel, loadFailed } from './parts';
+import { Back, dayLabel, LoadFailed, MgrRoot, followReport, reportLabel, loadFailed } from './parts';
 import type { ReportProps } from './TodaySoFar';
 
 // 05 v1.0.43 DU-22 (frame ClosedDays, "was Z reports"; gen/frames_mgr.py `closed_days`): one row per closed day —
@@ -48,7 +48,7 @@ export function ClosedDays(p: ReportProps) {
     setBusy(true);
     const r = await data.printDay(row.business_date);
     setBusy(false);
-    p.toast(printToast(r));
+    followReport(r, p.toast, p.jobs); // ⚠️ 05 v1.0.71 QA13-13
   };
   const diff = (df: number) => (df === 0 ? <Chip tone="ok">0</Chip> : <Chip tone={df < 0 ? 'danger' : 'warn'}>{df < 0 ? money(df) : `+${money(df)}`}</Chip>);
   const printed = (row: ClosedDayRow) =>

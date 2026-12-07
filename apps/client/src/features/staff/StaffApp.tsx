@@ -391,6 +391,8 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
         deviceToken: device.token,
         store: socketStore,
         timers: timers ?? browserTimers,
+        // ⚠️ 05 v1.0.71 QA13-5: the last frame's time, on the hub's clock ("Reconnecting… · as of hh:mm")
+        now: () => clockRef.current.nowMs(),
         onBindingRoute: setBindingUntil,
         ...(createSocket === undefined ? {} : { createSocket }),
         // 05b D-2: inside the app the page never opens alert mode (AlertService holds it)
@@ -428,6 +430,9 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
 
   const snap = useSyncExternalStore(store.subscribe, store.snapshot);
   const up = useSyncExternalStore(conn.subscribe, () => conn.isUp());
+  // ⚠️ 05 v1.0.71 QA13-5 (lead 2026-12-08, MAJOR): "Live" only while data arrives (the socket's 10 s heartbeat watch); a
+  // staff socket that had data and lost it reads "Reconnecting… · as of hh:mm" (the last frame), never "Live"
+  const heardAt = useSyncExternalStore(conn.subscribe, () => conn.lastHeardAt());
   const mode = useSyncExternalStore(conn.subscribe, () => conn.mode());
   // the live bus hears the socket go down and come back (reconnect) and the page become visible again
   useEffect(() => liveBus.connection(up), [up, liveBus]);
@@ -476,6 +481,9 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     };
   }, [up]);
   const offset = clock.utcOffsetMs;
+  /** ⚠️ 05 v1.0.71 QA13-5: the down pill — "Reconnecting… · as of hh:mm" once this session had data, else "Hub offline" */
+  const offText = (): string =>
+    mode === 'session' && heardAt !== null ? fill(t('alerts.reconnecting_as_of'), { time: timeText(heardAt, offset) }) : t('alerts.hub_offline');
   const clockRef = useRef(clock);
   clockRef.current = clock;
   // 02b §3.12 (task 28 wiring): the branch auto-send window from the shell config (null until read → the 01a default);
@@ -1513,7 +1521,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     ) : (
       <span className="live live--off tk-live--off">
         <Ico name="wifioff" />
-        {t('alerts.hub_offline')}
+        {offText()}
       </span>
     );
   // ⚠️ 02b v1.0.30 QK-8 (BUG-26): the banners raised before this sign-in → one summary toast (tap → Inbox), not a stack
@@ -1680,7 +1688,13 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
                 <bdi>{readySub(mapNow, me.staffId, me.name)}</bdi>
               ) : (
                 <>
-                  {t(up ? 'alerts.live' : 'alerts.hub_offline')} · <span className="num">{timeText(nowMs, offset)}</span>
+                  {up ? (
+                    <>
+                      {t('alerts.live')} · <span className="num">{timeText(nowMs, offset)}</span>
+                    </>
+                  ) : (
+                    offText()
+                  )}
                 </>
               )}
             </>

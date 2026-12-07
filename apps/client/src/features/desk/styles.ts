@@ -15,3 +15,5 @@ import '../../../../../packages/ui-kit/components/staff-05-desk-s2.css';
 import '../../../../../packages/ui-kit/components/staff-05-desk-qa6.css';
 // 05 v1.0.60 QA7 (screens lane): no toast over the pay panel
 import '../../../../../packages/ui-kit/components/staff-05-desk-qa7.css';
+// ⚠️ 05 v1.0.71 QA13-6: the shift-close count never under the side panel at a laptop's width
+import '../../../../../packages/ui-kit/components/staff-05-desk-qa13.css';

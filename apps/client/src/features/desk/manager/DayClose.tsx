@@ -11,7 +11,7 @@ import type { DayCheck, DiffReason, TodayView } from '../data/manager-types';
 import type { ZPrintView } from '../../billing/contracts';
 import { followDocument } from '../../print/follow';
 import { checkRows, type CheckRow } from './day-check';
-import { dayLabel, errText, LoadFailed, MgrRoot, printToast, reportLabel, loadFailed } from './parts';
+import { dayLabel, errText, LoadFailed, MgrRoot, followReport, reportLabel, loadFailed } from './parts';
 import { useLiveReload, type ReportProps } from './TodaySoFar';
 import { idName } from '../Rail';
 
@@ -182,7 +182,7 @@ export function DayClose(p: DayCloseProps) {
                   <Ico n="eye" />
                   {dt('days.title')}
                 </button>
-                <button type="button" className="tk-btn tk-btn--lg" {...off(!p.online)} onClick={() => void (p.online ? data.printDay(done.date).then((r) => p.toast(printToast(r))) : undefined)}>
+                <button type="button" className="tk-btn tk-btn--lg" {...off(!p.online)} onClick={() => void (p.online ? data.printDay(done.date).then((r) => followReport(r, p.toast, p.jobs)) : undefined)}>
                   <Ico n="print" />
                   {dt('done.reprint')}
                 </button>
