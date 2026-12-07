@@ -479,6 +479,9 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
   /** ⚠️ 02b v1.0.47 DN-B51 (QA13-2): in-flight ids restored from the draft (a reload while unsure) — re-checked once */
   const keptInflight = useRef(false);
   const sendFreeRef = useRef<(() => Promise<void>) | null>(null);
+  /** ⚠️ 02b v1.0.47 DN-B51: the queued entry this screen's Send left, for the dialog's Send again (a hook: above the
+   * screen's loading return) */
+  const queuedSend = useRef<{ entry_id: string; cart: CartModel } | null>(null);
   /** #35: the cart takes no change while it is sent — or while a free table's first Send waits for the hub ([H-1]) */
   /** ⚠️ 05a v1.0.12 OT-1: the profile's only screen is Dine in — no takeaway or parking anywhere */
   const dineOnlyDevice = shell.screens !== undefined && shell.screens.length === 1 && shell.screens[0] === 'dine_in';
@@ -1176,8 +1179,6 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
   // 02b-TK C3-1 (frames HomeKiosk, HomeOffline): a takeaway of a take-payment holder sends and pays, or pays later; an
   // addition to a token keeps its one "Add to token 53" (it is paid from the token view)
   const canPay = order_type === 'takeaway' && cart.adds_to === undefined && shell.permissions.allowed('take-payment');
-  /** ⚠️ 02b v1.0.47 DN-B51: the queued entry this screen's Send left, for the dialog's Send again */
-  const queuedSend = useRef<{ entry_id: string; cart: CartModel } | null>(null);
   /**
    * ⚠️ 02b v1.0.47 DN-B51: one more drain of the queue: `sent` = the entry left it accepted, `logged` = the hub refused it
    * (the queue log says why), `queued` = still no answer

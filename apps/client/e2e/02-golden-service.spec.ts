@@ -710,6 +710,8 @@ async function sendCut(page: Page): Promise<Route[]> {
 
 test('[golden service 11 · QA13-2, QA13-1] T2: the send cut mid-way → "Not sure it was sent · Checking…" → "Not sent · Send again" → restored → Sent, exactly one order; the Ready-at-once Kheer never waits on the Pass and the tile reads Food ready, as the sheet', async ({ request }) => {
   const t1 = screens['tablet1']!.page;
+  // T2 holds golden 3's order (its party moved to T5): count only the orders this test adds
+  const before = ordersOn('T2').length;
   await ui.openTable(t1, 'T2', floorOf('T2'));
   await ui.startRound(t1);
   await ui.addItem(t1, 'Kheer', 1);
@@ -719,14 +721,14 @@ test('[golden service 11 · QA13-2, QA13-1] T2: the send cut mid-way → "Not su
   await expect(again, 'QA13-2: ends "Not sent · Send again", on top').toBeVisible({ timeout: 25_000 });
   await expect(d).toContainText('Not sent');
   expect(held.length, 'the send and its re-check went out').toBeGreaterThanOrEqual(1);
-  expect(ordersOn('T2').length, 'nothing reached the hub yet').toBe(0);
+  expect(ordersOn('T2').length - before, 'nothing reached the hub yet').toBe(0);
   // restored: the first send reaches the hub late, then Send again (the same command id) gets the stored answer
   await t1.unroute(SUBMIT);
   for (const r of held) await r.continue().catch(() => undefined);
   await again.click();
   await expect(d.locator('h2#send-t'), 'QA13-2: the tablet shows it sent').toHaveText('Sent', { timeout: 15_000 });
   await d.getByRole('button', { name: /^Done$/ }).click();
-  expect(ordersOn('T2').length, 'QA13-2: exactly one order on the hub').toBe(1);
+  expect(ordersOn('T2').length - before, 'QA13-2: exactly one order on the hub').toBe(1);
 
   // QA13-1: the Kheer (Ready at once) is done at fire — no Pass card, no "Ready to serve" tap; tile and sheet: Food ready
   await minutes(1);
@@ -745,6 +747,8 @@ test('[golden service 11 · QA13-2, QA13-1] T2: the send cut mid-way → "Not su
 
 test('[golden service 12 · QA13-2] T7: a send cut mid-way, then the tablet reloads — the cart is kept with its command id; reopened it re-checks and ends Sent, exactly one order', async () => {
   const t1 = screens['tablet1']!.page;
+  // T7 holds golden 2's orders: count only the orders this test adds
+  const before = ordersOn('T7').length;
   await ui.openTable(t1, 'T7', floorOf('T7'));
   await ui.startRound(t1);
   await ui.addItem(t1, 'Raita', 1);
@@ -756,7 +760,7 @@ test('[golden service 12 · QA13-2] T7: a send cut mid-way, then the tablet relo
   await t1.unroute(SUBMIT);
   await t1.reload();
   bilal.token = await ui.signIn(t1, PEOPLE.bilal.name, PEOPLE.bilal.pin);
-  expect(ordersOn('T7').length, 'nothing reached the hub').toBe(0);
+  expect(ordersOn('T7').length - before, 'nothing reached the hub').toBe(0);
   await ui.openTable(t1, 'T7', floorOf('T7'));
   await ui.startRound(t1);
   // the kept cart comes back with its ids and is checked with the hub by them: Sent
@@ -767,7 +771,7 @@ test('[golden service 12 · QA13-2] T7: a send cut mid-way, then the tablet relo
   if (!(await sent.isVisible())) await again.click();
   await expect(sent, 'QA13-2: the tablet shows it sent').toBeVisible({ timeout: 15_000 });
   await d.getByRole('button', { name: /^Done$/ }).click();
-  expect(ordersOn('T7').length, 'QA13-2: exactly one order').toBe(1);
+  expect(ordersOn('T7').length - before, 'QA13-2: exactly one order').toBe(1);
 });
 
 test('[golden service 13 · QA13-8] T7: after the tablet prints the check bill, "Add" opens the menu; after a reload too', async () => {
