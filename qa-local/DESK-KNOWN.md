@@ -21,10 +21,11 @@ it behaves differently from what is written.
 
 ## Printers in this kit
 
-- No real printer is part of QA. The fake printers (Counter :9301, Kitchen :9302) and their text copies are the paper:
-  ask the owner to run `qa-local/dump-slips.sh` and paste `qa-local/slips-all.txt`.
-- While the owner has a fake printer OFF (`qa.sh printer off`), "Not printed" on bills, kitchen tickets and counter slips
-  is CORRECT. They print after `qa.sh printer on` (the file becomes `-printed-late.txt`).
+- Bills print on the real USB printer AND as text copies. Real paper is a bonus check. To read the slips, ask the owner to
+  run `qa-local/dump-slips.sh` and paste `qa-local/slips-all.txt`.
+- The printer-off test uses the fake kitchen / counter printers (Kitchen :9302, Counter :9301): the owner runs
+  `qa.sh printer off kitchen` (or `off counter`). While a fake printer is OFF, "Not printed" on what it prints (kitchen
+  tickets, counter slips) is CORRECT. They print after `qa.sh printer on kitchen` (the file becomes `-printed-late.txt`).
 
 ## After the pilot (don't log)
 
