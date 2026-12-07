@@ -1,0 +1,256 @@
+import { describe, expect, it } from 'vitest';
+import type { Doc } from '../print.js';
+import {
+  buildCheckBillDoc,
+  buildCreditNoteDoc,
+  buildReceiptDoc,
+  buildReportDoc,
+  buildShiftReportDoc,
+  type CheckBillDocInput,
+  type DocContext,
+  type ReceiptDocInput,
+  type ReportDocInput,
+  type ShiftReportDocInput,
+} from './docs.js';
+import type { FiscalSaleInvoiceFields, FiscalSnapshot } from './fiscal-snapshot.js';
+import { paperKindOf, paperProblems, type PaperKind } from './paper-check.js';
+import { shiftCashLines } from './shift-cash.js';
+
+// ⚠️ 05 v1.0.71 QA13-11 (lead 2026-12-08, binding): THE PAPER GUARD — every printed money document (receipt, check
+// bill, credit note, shift report, X / Today so far, Z / day report) adds up to its own totals, read off the paper.
+// The golden fixtures: the golden slips' money (apps/hub/test/print/slips-golden.test.ts runs the same guard over the
+// golden inputs themselves) and QA13's own day — Sana's shift with change given, Ali's with a cash give-back.
+
+const AT = Date.UTC(2026, 11, 8, 7, 0);
+const PKT = 5 * 3_600_000;
+const ctx = (width_cols: 32 | 48): DocContext => ({
+  width_cols,
+  currency_exponent: 2,
+  utc_offset_ms: PKT,
+  branch_name: 'QA Desi Restaurant',
+  template: { header_lines: ['{branch_name}'], footer_lines: ['Thank you'], show: { tax_reg_no: true, address: false, phone: false, cashier: true, order_no: true, bill_no: true }, address: null, phone: null },
+});
+
+const fiscal: FiscalSnapshot = {
+  adapter_key: 'none',
+  pos_id: null,
+  required: false,
+  capabilities: { ordering: 'none', credit: true },
+  credit_support: 'credit_invoice',
+  rounding: { step_minor: 100, mode: 'nearest', applies_to: 'cash' },
+  receipt: { fiscal_number_label: null, tax_reg_labels: [], show_qr: false, qr_url_template: null, buyer_id_on_receipt: false },
+  seller_registrations: [],
+  payment_codes: [],
+};
+
+// QA13 T2 (QAS000003): items 1,650 + service charge 83 (5 %) + cash tax 16 % 277.28, rounding −0.28 → Rs 2,010
+const lines = [
+  { order_item_id: 'a', item_id: 'karahi', name: 'White Karahi Half', units: 1, unit_price_minor: 145_000, base_minor: 145_000, discount_minor: 0, tax_profile_id: 'tp', fiscal_category: 'restaurant_service', taxes: [] },
+  { order_item_id: 'b', item_id: 'naan', name: 'Naan', units: 5, unit_price_minor: 4_000, base_minor: 20_000, discount_minor: 0, tax_profile_id: 'tp', fiscal_category: 'restaurant_service', taxes: [] },
+];
+const t2: FiscalSaleInvoiceFields = {
+  series: 'sale',
+  invoice_id: 'inv3',
+  invoice_ref: 'QAS000003',
+  issued_at: AT,
+  order_type: 'dine_in',
+  jurisdiction_id: 'PK-PB',
+  currency_code: 'PKR',
+  prices_include_tax: false,
+  lines,
+  service_charge: { amount_minor: 8_250, rate_bp: 500, tax_profile_id: 'tp', taxes: [{ tax_code: 'PST', payment_class: 'cash', rate_bp: 1600, tax_minor: 1_320 }] } as unknown as FiscalSaleInvoiceFields['service_charge'],
+  subtotal_minor: 165_000,
+  discount_minor: 0,
+  taxes: [{ tax_profile_id: 'tp', tax_code: 'PST', label: 'Sales tax', seq: 1, compound: false, payment_class: 'cash', rate_bp: 1600, base_minor: 173_250, tax_minor: 27_720, rate_ref: null }],
+  rounding_minor: 30,
+  total_minor: 201_000,
+  payment_ids: ['p3'],
+  buyer_id_refused: false,
+  fiscal,
+};
+const cashReceipt = (over: Partial<ReceiptDocInput> = {}): ReceiptDocInput => ({
+  invoice: t2,
+  payments: [{ mode_name: 'Cash', payment_class: 'cash', direction: 'in', amount_minor: 201_000, tendered_minor: 250_000 }],
+  change_minor: 49_000,
+  cashier_name: 'Sana',
+  type_label: 'TABLE 2',
+  waiter_name: 'Bilal',
+  fiscal: { state: 'not_required' },
+  buyer: null,
+  duplicate: null,
+  ...over,
+});
+const checkBill = (over: Partial<CheckBillDocInput> = {}): CheckBillDocInput => ({
+  identifier: 'TABLE 6',
+  who: 'Bilal',
+  printed_at: AT,
+  lines: [
+    { name: 'Daal Mash', units: 1, unit_price_minor: 55_000, amount_minor: 55_000 },
+    { name: 'Naan', units: 4, unit_price_minor: 4_000, amount_minor: 16_000 },
+  ],
+  subtotal_minor: 71_000,
+  discount_minor: 0,
+  service_charge_minor: 3_550,
+  taxes: [{ label: 'Sales tax', rate_bp: 1600, payment_class: 'cash', tax_minor: 11_928 }],
+  rounding_minor: 22,
+  cash_total_minor: 86_500,
+  paid_minor: 0,
+  due_minor: 86_500,
+  digital_total_minor: 78_300,
+  totals_by_mode: [
+    { name: 'Cash', rate_bp: null, total_minor: 86_500 },
+    { name: 'Card', rate_bp: 500, total_minor: 78_300 },
+  ],
+  currency_code: 'PKR',
+  prices_include_tax: false,
+  service_charge_taxes: [],
+  ...over,
+});
+const report = (kind: 'x' | 'z'): ReportDocInput => ({
+  kind,
+  z_no: kind === 'z' ? 7 : null,
+  business_date: '2026-12-08',
+  issued_at: AT,
+  currency_code: 'PKR',
+  sales: {
+    invoice_count: 6,
+    gross_minor: 624_000,
+    discounts: { count: 0, value_minor: 0, by_reason: [], entries: [] },
+    service_charge_minor: 31_500,
+    net_minor: 624_000,
+    taxes: [
+      { tax_code: 'PST', label: 'Sales tax', tax_profile_id: 'tp', payment_class: 'cash', rate_bp: 1600, tax_minor: 66_400 },
+      { tax_code: 'PST', label: 'Sales tax', tax_profile_id: 'tp', payment_class: 'digital', rate_bp: 500, tax_minor: 12_000 },
+    ],
+    rounding_minor: -100,
+    total_minor: 733_800,
+  },
+  credits: { count: 1, value_minor: 201_000, by_reason: [{ reason_code: 'wrong_item_billed', count: 1, value_minor: 201_000 }] },
+  net_after_credits_minor: 532_800,
+  payments_by_mode: [
+    { mode_name: 'Cash', in_minor: 481_200, out_minor: 201_000, change_minor: 49_000 },
+    { mode_name: 'Card', in_minor: 252_600, out_minor: 0, change_minor: 0 },
+  ],
+  comps: { value_minor: 0, voided_minor: 0, removals: { count: 0, value_minor: 0 } },
+  voids: [],
+  reopens: { count: 0, value_minor: 0, entries: [] },
+  petty_cash: [],
+  open_advances: [],
+  shifts: [{ staff_id: 'sana', float_minor: 500_000, expected_minor: 902_000, counted_minor: 902_000, variance_minor: 0, skipped: false, signoff_state: null }],
+  variance_signoffs: [],
+  pending_signoffs: [],
+  // ⚠️ QA13-20: Ali's give-back on his own line, never netted into Sana's
+  takings_by_taker: [
+    { staff_id: 'sana', amount_minor: 402_000 },
+    { staff_id: 'ali', amount_minor: 532_800 - 402_000 + 201_000 },
+    { staff_id: 'ali', amount_minor: -201_000 },
+  ],
+  full_refunds: { count: 1, value_minor: 201_000 },
+  fiscal: { pending: 0, acked: 0, rejected: 0, not_required: 6 },
+  bills: { count: 6, average_minor: 122_300 },
+  open_bills: [],
+  carried_over: [],
+  brought_forward: [],
+  carried_forward: [],
+});
+
+// QA13's Sana (slip 013): float 5,000; T1 2,010 exact + T2 2,010 (2,500 given, 490 change) → cash taken 4,020
+const sanaTakings = [{ payment_class: 'cash' as const, in_minor: 402_000, out_minor: 0, change_minor: 49_000 }];
+// Ali: took 2,404 cash, gave Rs 2,010 back (QAC000001)
+const aliTakings = [{ payment_class: 'cash' as const, in_minor: 240_400, out_minor: 201_000, change_minor: 10_000 }];
+const shiftInput = (takings: typeof sanaTakings, float: number, over: Partial<ShiftReportDocInput> = {}): ShiftReportDocInput => {
+  const cash = shiftCashLines({ takings, float_minor: float, petty_in_minor: 0, petty_out_minor: 0, cash_to_safe_minor: 0, expected_minor: null });
+  const expected = float + cash.net_cash_minor;
+  return {
+    staff_name: 'Sana',
+    drawer_name: 'Counter 1',
+    opened_at: AT - 3_600_000,
+    closed_at: AT,
+    float_minor: float,
+    cash_taken_minor: cash.net_cash_minor,
+    cash_back_minor: cash.cash_back_minor,
+    methods: [{ name: 'Card · HBL', net_minor: 12_200 }],
+    petty_in_minor: 0,
+    petty_out_minor: 0,
+    cash_to_safe_minor: 0,
+    expected_minor: expected,
+    counted_minor: expected,
+    variance_minor: 0,
+    not_received_minor: 0,
+    ...over,
+  };
+};
+
+const PAPERS: Array<[string, PaperKind, (cols: 32 | 48) => Doc]> = [
+  ['receipt · cash with change (T2)', 'receipt', (c) => buildReceiptDoc(cashReceipt(), ctx(c))],
+  ['receipt · card', 'receipt', (c) => buildReceiptDoc(cashReceipt({ payments: [{ mode_name: 'Card · HBL', payment_class: 'digital', direction: 'in', amount_minor: 201_000, reference: '1234' }], change_minor: 0 }), ctx(c))],
+  ['receipt · reprint after the return names its credit note', 'receipt', (c) =>
+    buildReceiptDoc(cashReceipt({ credits: [{ ref: 'QAC000001', amount_minor: 201_000 }], payments: [...cashReceipt().payments, { mode_name: 'Cash', payment_class: 'cash', direction: 'out', amount_minor: 201_000 }] }), ctx(c))],
+  ['check bill', 'check_bill', (c) => buildCheckBillDoc(checkBill(), ctx(c))],
+  ['check bill · part paid', 'check_bill', (c) => buildCheckBillDoc(checkBill({ paid_minor: 50_000, due_minor: 36_500 }), ctx(c))],
+  ['credit note (QAC000001)', 'credit_note', (c) =>
+    buildCreditNoteDoc({ invoice: { ...t2, series: 'credit', invoice_id: 'cr1', invoice_ref: 'QAC000001', ref_invoice_id: 'inv3', ref_invoice_ref: 'QAS000003' }, buyer_id: null, fiscal: { state: 'not_required' }, duplicate: null, cashier_name: 'Sana' }, ctx(c))],
+  ['shift report · Sana, change given (QA13-11)', 'shift_report', (c) => buildShiftReportDoc(shiftInput(sanaTakings, 500_000), ctx(c))],
+  ['shift report · Ali, a cash give-back', 'shift_report', (c) => buildShiftReportDoc(shiftInput(aliTakings, 902_000, { staff_name: 'Ali' }), ctx(c))],
+  ['shift report · petty, safe, a short count', 'shift_report', (c) =>
+    buildShiftReportDoc(shiftInput(sanaTakings, 500_000, { petty_in_minor: 10_000, petty_out_minor: 30_000, cash_to_safe_minor: 300_000, expected_minor: 582_000, counted_minor: 581_000, variance_minor: -1_000 }), ctx(c))],
+  ['Today so far (X)', 'day_report', (c) => buildReportDoc(report('x'), { sana: 'Sana', ali: 'Ali' }, ctx(c))],
+  ['day report (Z)', 'day_report', (c) => buildReportDoc(report('z'), { sana: 'Sana', ali: 'Ali' }, ctx(c))],
+];
+
+describe('[05 v1.0.71 QA13-11] the paper guard: every printed document adds up to its own totals', () => {
+  for (const cols of [48, 32] as const) {
+    for (const [name, kind, make] of PAPERS) {
+      it(`${name} · ${cols} cols`, () => {
+        const doc = make(cols);
+        expect(paperKindOf(null, doc)).toBe(kind);
+        expect(paperProblems(kind, doc)).toEqual([]);
+      });
+    }
+  }
+
+  it('Sana\'s slip reads Cash taken 4,020 · Cash back 0 · Net cash 4,020 and Opening 5,000 + 4,020 = Expected 9,020', () => {
+    const doc = buildShiftReportDoc(shiftInput(sanaTakings, 500_000), ctx(48));
+    const text = doc.blocks.flatMap((b) => ('text' in b ? [b.text] : [])).join('\n');
+    expect(text).toMatch(/Cash taken\s+4,020\nCash back \(returns\)\s+0\nNet cash\s+4,020\n/);
+    expect(text).toMatch(/Expected cash\s+9,020/);
+  });
+
+  it('the guard fails QA13-11\'s slip (the change taken off twice: Cash taken 3,530, Expected 9,020)', () => {
+    const doc = buildShiftReportDoc(shiftInput(sanaTakings, 500_000, { cash_taken_minor: 353_000, cash_back_minor: 0 }), ctx(48));
+    expect(paperProblems('shift_report', doc).map((p) => p.rule)).toContain('"Opening cash" + net cash + petty + cash to safe = "Expected cash"');
+  });
+
+  it('the guard fails a receipt whose rows do not reach its TOTAL, and payments that do not cover it', () => {
+    const wrong = buildReceiptDoc(cashReceipt({ invoice: { ...t2, total_minor: 202_000 }, payments: [{ mode_name: 'Cash', payment_class: 'cash', direction: 'in', amount_minor: 201_000, tendered_minor: 250_000 }] }), ctx(48));
+    expect(paperProblems('receipt', wrong).length).toBeGreaterThan(0);
+  });
+
+  it('the guard fails a day report whose takers do not add up to the modes', () => {
+    const r = report('z');
+    const wrong = buildReportDoc({ ...r, takings_by_taker: r.takings_by_taker.slice(0, 2) }, { sana: 'Sana', ali: 'Ali' }, ctx(48));
+    expect(paperProblems('day_report', wrong).map((p) => p.rule)).toContain('Σ takings by taker = Σ each mode\'s In + Out');
+  });
+});
+
+describe('[05 v1.0.71 QA13-11] shiftCashLines — one rule for the screen and the slip: cash taken = tendered − change, once', () => {
+  it('Sana: in 4,020 (2,500 − 490 change already netted by the hub) → Cash taken 4,020, Cash back 0, Net 4,020', () => {
+    expect(shiftCashLines({ takings: sanaTakings, float_minor: 500_000, petty_in_minor: 0, petty_out_minor: 0, cash_to_safe_minor: 0, expected_minor: 902_000 })).toEqual({
+      cash_taken_minor: 402_000,
+      cash_back_minor: 0,
+      net_cash_minor: 402_000,
+      advances_returned_minor: 0,
+    });
+  });
+  it('a digital row never counts; an advance returned to this drawer is its own line so the slip still adds up', () => {
+    const r = shiftCashLines({
+      takings: [...aliTakings, { payment_class: 'digital', in_minor: 99_900, out_minor: 0, change_minor: 0 }],
+      float_minor: 500_000,
+      petty_in_minor: 0,
+      petty_out_minor: 20_000,
+      cash_to_safe_minor: 0,
+      expected_minor: 500_000 + 39_400 - 20_000 + 5_000,
+    });
+    expect(r).toEqual({ cash_taken_minor: 240_400, cash_back_minor: 201_000, net_cash_minor: 39_400, advances_returned_minor: 5_000 });
+  });
+});

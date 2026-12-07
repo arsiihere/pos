@@ -9,3 +9,5 @@ export * from './returns.js';
 export * from './cash-count.js';
 export * from './refund-rate.js';
 export * from './summary.js';
+export * from './shift-cash.js';
+export * from './paper-check.js';

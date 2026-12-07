@@ -5389,6 +5389,7 @@ export const en = {
   'desk.sm4.cash_back': "Cash back (returns)", // ⚠️ 05 v1.0.70
   'desk.sm4.net_cash': "Net cash", // ⚠️ 05 v1.0.70
   'billing.sm1.scope_help_every': "Every bill: dine-in, takeaway, parking and pay-later bills all get the service charge.", // ⚠️ 05 v1.0.70
+  'desk.sm4.advances_returned': "Advances returned", // ⚠️ 05 v1.0.71
 } as const;
 
 export type MessageKey = keyof typeof en;

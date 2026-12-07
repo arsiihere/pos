@@ -1,0 +1,37 @@
+// ⚠️ 05 v1.0.71 QA13-11 (lead 2026-12-08, binding): the shift's cash lines — ONE rule for the close screen and the
+// printed shift report (and the paper guard reads the slip it makes). Root cause of QA13-11: a takings row's `in_minor`
+// is the amount APPLIED to bills (PaymentAdded.amount_minor = tendered − change, §3.7 movePayment); the slip took
+// `change_minor` off it a second time ("Cash taken 3,530" for 4,020 taken, 490 change). Change is never subtracted here.
+//   Cash taken          = Σ cash rows' in   (= Σ tendered − change, counted once)
+//   Cash back (returns) = Σ cash rows' out  (shown negative)
+//   Net cash            = Cash taken − Cash back
+//   Advances returned   = what else reached the drawer: expected − (opening + net + petty in − petty out − cash to safe)
+//                         (only PettyCashSettled's returned cash moves expected otherwise, §3.12); 0 before the count
+// So: Opening cash + Net cash + Petty in − Petty out − Cash to safe + Advances returned = Expected cash, on the paper.
+
+export interface ShiftCashInput {
+  takings: ReadonlyArray<{ payment_class: 'cash' | 'digital'; in_minor: number | null; out_minor: number | null }>;
+  float_minor: number;
+  petty_in_minor: number;
+  petty_out_minor: number;
+  cash_to_safe_minor: number;
+  /** null before the count (B23): no advances line can be told */
+  expected_minor: number | null;
+}
+
+export interface ShiftCashLines {
+  cash_taken_minor: number;
+  cash_back_minor: number;
+  net_cash_minor: number;
+  advances_returned_minor: number;
+}
+
+export function shiftCashLines(s: ShiftCashInput): ShiftCashLines {
+  const cash = s.takings.filter((x) => x.payment_class === 'cash');
+  const cash_taken_minor = cash.reduce((a, x) => a + (x.in_minor ?? 0), 0);
+  const cash_back_minor = cash.reduce((a, x) => a + (x.out_minor ?? 0), 0);
+  const net_cash_minor = cash_taken_minor - cash_back_minor;
+  const advances_returned_minor =
+    s.expected_minor === null ? 0 : s.expected_minor - (s.float_minor + net_cash_minor + s.petty_in_minor - s.petty_out_minor - s.cash_to_safe_minor);
+  return { cash_taken_minor, cash_back_minor, net_cash_minor, advances_returned_minor };
+}

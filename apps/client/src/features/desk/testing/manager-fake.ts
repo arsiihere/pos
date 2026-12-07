@@ -45,7 +45,11 @@ export function createShiftFixture(o: { none?: boolean; expected?: number; notRe
     opened_at: pkt(12, 45),
     float_minor: 500_000,
     takings: [
-      { mode_id: 'cash', mode_name: 'Cash', mode_kind: 'cash', payment_class: 'cash', in_minor: null, out_minor: null, change_minor: null, payments_count: 96, by: [] },
+      // B23: the cash row is blind until the count; ⚠️ 05 v1.0.71 QA13-11: after it, Rs 51,450 in (tendered − change, Rs 3,000
+      // change already netted), Rs 1,000 given back → net 50,450 = 55,050 expected − 5,000 opening + 400 petty out
+      closed
+        ? { mode_id: 'cash', mode_name: 'Cash', mode_kind: 'cash', payment_class: 'cash', in_minor: 5_145_000, out_minor: 100_000, change_minor: 300_000, payments_count: 96, by: [] }
+        : { mode_id: 'cash', mode_name: 'Cash', mode_kind: 'cash', payment_class: 'cash', in_minor: null, out_minor: null, change_minor: null, payments_count: 96, by: [] },
       { mode_id: 'card', mode_name: 'Card', mode_kind: 'card', payment_class: 'digital', in_minor: 4_820_000, out_minor: 0, change_minor: 0, payments_count: 36, by: [] },
     ],
     petty: [{ entry_id: 'P-1', kind: 'out', amount_minor: 40_000, category_name: 'Supplies', paid_to: null, advance_staff_name: null, settled: false }],

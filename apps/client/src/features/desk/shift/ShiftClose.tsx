@@ -1,3 +1,4 @@
+import { shiftCashLines } from '@pos/domain';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { HubError } from '../../../api/hub-admin';
 import { t } from '../../../i18n';
@@ -527,13 +528,24 @@ function ShiftResult(p: ShiftCloseProps & { shift: DeskShift; result: Result; co
     printed.current = true;
     void printSlip();
   }, [printSlip]);
-  const pettyIn = p.shift.petty.filter((x) => x.kind === 'in').reduce((a, x) => a + x.amount_minor, 0);
-  const pettyOut = p.shift.petty.filter((x) => x.kind !== 'in').reduce((a, x) => a + x.amount_minor, 0);
-  // the cash this shift took = what the drawer should hold, less the opening cash and petty in, plus what left it
-  const cashTaken = r.expected_minor - p.shift.float_minor - pettyIn + pettyOut + p.shift.cash_to_safe.amount_minor;
-  // ⚠️ 05 v1.0.70 QA12-11 (labels only): the cash given back on its own line — "Cash taken" (in), "Cash back (returns)",
-  // "Net cash" (the figure above, unchanged); no cash back → the one "Cash taken" line as before
-  const cashBack = p.shift.takings.filter((x) => x.payment_class === 'cash').reduce((a, x) => a + (x.out_minor ?? 0), 0);
+  // ⚠️ 05 v1.0.71 QA13-11: the shift as the hub reads it AFTER the count (the view loaded for counting was blind, B23:
+  // its cash rows null, so "Cash back" read 0); until it answers, the loaded view
+  const [after, setAfter] = useState<DeskShift | null>(null);
+  useEffect(() => {
+    let live = true;
+    void p.data.shift(p.shift.shift_id).then((res) => live && res.ok && setAfter(res.data));
+    return () => void (live = false);
+  }, [p.data, p.shift.shift_id]);
+  const sh = after ?? p.shift;
+  const pettyIn = sh.petty.filter((x) => x.kind === 'in').reduce((a, x) => a + x.amount_minor, 0);
+  const pettyOut = sh.petty.filter((x) => x.kind !== 'in').reduce((a, x) => a + x.amount_minor, 0);
+  // ⚠️ 05 v1.0.71 QA13-11: THE rule of the slip too (@pos/domain shiftCashLines): Cash taken = tendered − change, once;
+  // Cash back (returns); Net cash; an advance's returned cash on its own line. Before the after-count read answers, the
+  // net is the count's remainder (expected − opening − petty − safe), the figure the screen always showed.
+  const lines =
+    after === null
+      ? { cash_taken_minor: r.expected_minor - sh.float_minor - pettyIn + pettyOut + sh.cash_to_safe.amount_minor, cash_back_minor: 0, net_cash_minor: r.expected_minor - sh.float_minor - pettyIn + pettyOut + sh.cash_to_safe.amount_minor, advances_returned_minor: 0 }
+      : shiftCashLines({ takings: after.takings, float_minor: after.float_minor, petty_in_minor: pettyIn, petty_out_minor: pettyOut, cash_to_safe_minor: after.cash_to_safe.amount_minor, expected_minor: r.expected_minor });
   return (
     <div className="dk-root dk-root--kiosk">
       <main className="dk-page">
@@ -576,13 +588,11 @@ function ShiftResult(p: ShiftCloseProps & { shift: DeskShift; result: Result; co
             {(
               [
                 ['desk.sm4.opening', p.shift.float_minor],
-                ...(cashBack > 0
-                  ? ([
-                      ['desk.sm4.cash_taken', cashTaken + cashBack],
-                      ['desk.sm4.cash_back', -cashBack],
-                      ['desk.sm4.net_cash', cashTaken],
-                    ] as const)
-                  : ([['desk.sm4.cash_taken', cashTaken]] as const)),
+                // ⚠️ 05 v1.0.71 QA13-11: always the three lines, as the slip
+                ['desk.sm4.cash_taken', lines.cash_taken_minor],
+                ['desk.sm4.cash_back', -lines.cash_back_minor],
+                ['desk.sm4.net_cash', lines.net_cash_minor],
+                ...(lines.advances_returned_minor !== 0 ? ([['desk.sm4.advances_returned', lines.advances_returned_minor]] as const) : []),
                 ['desk.sm4.expected', r.expected_minor],
                 ['desk.sm4.counted', counted],
                 ['desk.sm4.diff', v],

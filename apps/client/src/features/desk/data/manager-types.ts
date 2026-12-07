@@ -19,7 +19,8 @@ export type DiffReason = (typeof DIFF_REASONS)[number];
 
 export interface ShiftData {
   /** §6.16 + DB-20 / DB-4; 404 SHIFT_NOT_FOUND = no own open shift */
-  shift(): Promise<HubResult<DeskShift>>;
+  /** ⚠️ 05 v1.0.71 QA13-11: `shift_id` = that shift (a closed one too); absent = my open shift */
+  shift(shift_id?: string): Promise<HubResult<DeskShift>>;
   /** §6.17 + DB-10 `notes` (counted_minor = Σ notes, the screen's figure; the hub computes its own from the notes) */
   /** ⚠️ 05 v1.0.59 QA7-3: the reason (and its note) of a difference, given before the close */
   countShift(p: { shift_id: string; counted_minor: number; notes: ShiftNotes; reason_code?: DiffReason; note?: string }): Promise<HubResult<CountShiftResult>>;

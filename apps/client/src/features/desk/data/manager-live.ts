@@ -50,7 +50,7 @@ export function liveShift(d: ShiftLiveDeps): ShiftData {
   // §6.16 + DB-4 / DB-9 / DB-20 as desk-build gives them; U-4 bills_count as the desk counts it (data/live.ts)
   const desk = liveDesk({ transport: d.transport, now: () => Date.now() });
   return {
-    shift: () => desk.shift(),
+    shift: (shift_id?: string) => desk.shift(shift_id),
     // DB-10: the count by notes; the hub computes the amount (counted_minor may be left out with notes)
     countShift: (p) => api.countShift({ shift_id: p.shift_id, notes: p.notes, ...(p.reason_code === undefined ? {} : { reason_code: p.reason_code }), ...(p.note === undefined ? {} : { note: p.note }) }),
     countPreview: (p) => api.shiftCountPreview(p.shift_id, p.counted_minor),
