@@ -1,0 +1,35 @@
+# Desk QA: known / by design (read before logging)
+
+Hand this list to every desk QA round, together with DINEIN-KNOWN.md. Anything here is NOT a new finding: log it only if
+it behaves differently from what is written.
+
+## By design (closed)
+
+| Topic | What you see | Why it's right | Ruling |
+|---|---|---|---|
+| Paise | Paise on a slip ("668.64", "Rounding +0.36") | Paise appear only on the tax and rounding lines; every total is whole rupees, and the paper adds up | 05 QA5-17, P14, QA8-21, SC-2 |
+| Service charge rounding | A bill is Rs 1 off a hand formula such as round((subtotal × 1.05) × tax) | The service charge is rounded to whole rupees first (half up), then tax is worked out on that amount | 05 v1.0.63 (D2-6) |
+| Blind count | The cashier never sees the drawer's expected amount before counting; no cash amount on the shift strip | A blind count stops anyone from typing the expected amount instead of counting | R6-13, B6.5 |
+| No void at the counter | The desk has no Void for a line | Dine-in voids are done on the tablet, not at the counter | owner |
+| Ask for bill | "Ask for bill" prints nothing | It only marks the table "Bill asked". The check bill prints when someone prints it | owner |
+| Check bill printed | "Check bill printed" shows only after the printer acknowledges the bill | Until the printer's ack it says not printed. That is correct, not a lag | owner |
+| Customer display | It shows the payment method, the amount and "Thank you", never the bill lines | The customer display follows the payment, not the bill | QA7-2 |
+| Modifiers | "+ Add butter", "+ Hot" by name under their line, with no amount of their own | The line's amount already includes the modifier | 05 v1.0.69 |
+| Late | "Late" = now is past the promise time shown to the customer. The KDS timer ("+n min late") counts from the kitchen target, so it can differ from the floor's "Late n min" | Waiter and desk screens count from the customer's promise. The KDS counts from the kitchen target | 03a v1.2.18 |
+| Counter station | Chai / Kashmiri Chai are done the moment they are sent: never late, never waiting on the Pass or a KDS | The Counter station is "Ready at once" (is_counter: true) | 01a v2.15 CS-2 |
+| Discount cap | A discount above 20 % of the bill is refused, also with the cashier's own PIN on a shared counter | The kit sets max_discount_pct = 20. The cap is the same for every path | 05 v1.0.67 |
+
+## Printers in this kit
+
+- No real printer is part of QA. The fake printers (Counter :9301, Kitchen :9302) and their text copies are the paper:
+  ask the owner to run `qa-local/dump-slips.sh` and paste `qa-local/slips-all.txt`.
+- While the owner has a fake printer OFF (`qa.sh printer off`), "Not printed" on bills, kitchen tickets and counter slips
+  is CORRECT. They print after `qa.sh printer on` (the file becomes `-printed-late.txt`).
+
+## After the pilot (don't log)
+
+| Topic | What |
+|---|---|
+| B10.5 (Day 2) | Separate tax for card vs wallet |
+| B10.3 | Renaming a branch |
+| Cross-floor move | Moving a table to another floor from the hub |

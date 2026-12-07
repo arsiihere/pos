@@ -1,12 +1,23 @@
 /// <reference types="node" />
-import { writeFileSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { QA } from "./env";
+import { QA, readJson, SCENARIO_FILE } from "./env";
 import { buildSheet } from "./sheet";
 
 // QA-only: writes qa-local/QA-SHEET.md, the QA SHEET (how to use the kit + the live sheet on localhost URLs) for a
 // Claude in Chrome QA agent. Only the sheet: the owner writes the round prompts (owner 2026-12-04). `qa.sh prompt`
 // re-runs it.
+
+const scenario = existsSync(SCENARIO_FILE) ? readJson<{ scenario: string }>(SCENARIO_FILE).scenario : "?";
+const DAY =
+  scenario === "fresh"
+    ? "- The day is NOT started and nobody has a shift (scenario fresh): a manager starts the day, a cashier opens a shift with a float."
+    : "- The day is OPEN (Arsalan). Sana's shift is open on Counter 1 (its drawer) with a Rs 5,000 float. Nobody else has a shift.";
+
+const READ_FIRST = `READ FIRST, before you test or log anything: qa-local/DESK-KNOWN.md and qa-local/DINEIN-KNOWN.md. They list the
+by-design rules and the known / post-pilot items. Anything in them is NOT a new finding: log it only if the app behaves
+differently from what is written there.
+`;
 
 const HOWTO = `HOW TO USE (demo data only: every login, PIN, code and reference here is a demo value)
 - Each port is its own device (its own browser origin). Open its /qa/device URL ONCE, in its own tab or window: it installs that
@@ -16,13 +27,13 @@ const HOWTO = `HOW TO USE (demo data only: every login, PIN, code and reference 
 - Imran's phone: a separate window about 390×844. Approvals and To verify are answered there (never a PIN on the counter).
 - Card approval codes: any demo 6 characters (48K291). Wallet references: demo (TXDEMO01, TXDEMO02…). Card methods:
   "Card · HBL", "Card · Meezan" (no card machines in the app).
-- The day is OPEN (Arsalan). Sana's shift is open on Counter 1 (its drawer) with a Rs 5,000 float. Nobody else has a shift.
+${DAY}
 - Bills you print go to the slips folder as text (and to a real thermal printer when one is plugged in at set-up). For the slips, ask the owner to
   run qa-local/dump-slips.sh (it writes every slip, oldest first, into qa-local/slips-all.txt) and paste that file.
 - Waiters (Bilal, Owais) are the only people listed on Tablet 1 / Tablet 2. A cashier pays on Counter 1 / Counter 2.
 - Card methods: "Card · HBL" and "Card · Meezan" (no card machines in the app). Service charge: ON for every bill (5 %); only a
   manager takes it off one bill.
-- Hub stop / start, a reset or anything on disk: ask the owner. Reset = the owner runs qa-local/qa.sh rush
+- Hub stop / start, a reset or anything on disk: ask the owner. Reset = the owner runs qa-local/qa.sh ${scenario === "?" ? "rush" : scenario}
   (1–2 min, open tabs reconnect; sign in again). After a reset the bill numbers below are the same again.
 - Drawer limit (cash to safe / petty tests): ask the owner to run qa-local/qa.sh drawerlimit 20000 — it changes ONLY the drawer
   limit on the running data (no reset, nothing else changed) and the hub has it within about a minute (drawerlimit 100000 puts
@@ -40,5 +51,5 @@ const HOWTO = `HOW TO USE (demo data only: every login, PIN, code and reference 
 `;
 
 const file = join(QA, "QA-SHEET.md");
-writeFileSync(file, `\`\`\`\`\nQA SHEET:\n${HOWTO}\n${buildSheet("localhost")}\n\`\`\`\`\n`);
+writeFileSync(file, `\`\`\`\`\nQA SHEET:\n${READ_FIRST}\n${HOWTO}\n${buildSheet("localhost")}\n\`\`\`\`\n`);
 console.log(file);

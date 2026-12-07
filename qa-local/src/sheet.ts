@@ -38,6 +38,8 @@ export function buildSheet(host?: string): string {
   p('SETTINGS: tax by method: Cash 16% · Card · HBL 5% · Card · Meezan 5% · Easypaisa / JazzCash / Bank-Raast 5% (each wallet its own QR)');
   p('          card codes: 6 letters / digits · cash rounded to Rs 1 · service charge ON (5%, every bill; a manager removes it per bill)');
   p('          check card totals at day close ON · petty limit Rs 5,000 · advance cap Rs 5,000/person/day');
+  p('          largest discount 20 % of the bill (max_discount_pct; the same cap on every path, own PIN or manager)');
+  p('          Counter station is "Ready at once" (is_counter): Chai / Kashmiri Chai are done the moment they are sent');
   p('          drawer limit Rs 100,000 (mid-round, no reset: qa.sh drawerlimit 20000 — the hub has it within ~1 min; or the lowlimit scenario)');
   if (scen !== null && scen.bills.length > 0) {
     p();

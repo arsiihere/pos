@@ -169,6 +169,8 @@ export async function putBilling(c: Cloud, branch_id: string, taxClassId: string
     // 05 v1.0.67 SM-1: a new restaurant defaults to "Dine-in only"; the QA scenarios assume every bill
     service_charge_scope: 'every_bill',
     service_charge_tax_profile_id: taxClassId ?? billing.service_charge_tax_profile_id,
+    // QA12: a real cap (the default is 100 %), so the own-PIN discount on a shared counter (05 v1.0.67) meets it
+    max_discount_pct: 20,
     petty_cash_limit_minor: 5_000_00,
     advance_daily_cap_minor: 5_000_00,
     drawer_drop_limit_minor: drawerLimitRs * 100,
