@@ -95,6 +95,13 @@ export function Round({ order, n, utcOffsetMs, selected, onSelect, controls, bel
         )}
         <span className="end">
           {/* ⚠️ 02b v1.0.38 S6b: a held round is on the bill, not in the kitchen — "Held" and Send */}
+          {/* ⚠️ 02b v1.0.46 DN-B49 (QA12-6): Paid fired this held round — "Sent", never "Held", no Send */}
+          {order.held === true && order.billed && (
+            <span className="stg c-mute" data-held-sent={order.order_id}>
+              <Ico name="send" />
+              {t('dn.held.sent')}
+            </span>
+          )}
           {order.held === true && !order.billed && (
             <>
               <span className="stg c-warn" data-held-round={order.order_id} {...(afterKarahi ? { 'data-held-after': '' } : {})}>
