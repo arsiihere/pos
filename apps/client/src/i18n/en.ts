@@ -4165,7 +4165,7 @@ export const en = {
   'billing.report.gross': 'Gross',
   'billing.report.discounts': 'Discounts · {count}',
   'billing.report.service_charge': 'Service charge',
-  'billing.report.net_sales': 'Net',
+  'billing.report.net_sales': 'Net sales (items)',
   'billing.report.class_cash': 'cash',
   'billing.report.class_digital': 'digital',
   'billing.report.rounding': 'Rounding',

@@ -1061,8 +1061,10 @@ export function buildReportDoc(
     ...s.discounts.entries.flatMap((e) =>
       row(`  ${name(e.requester_staff_id)} / ${name(e.approver_staff_id)} ${codeLabel(e.method)}`, m(e.value_minor)),
     ),
+    // ⚠️ 05 v1.0.70 QA12-10: Net is the items after discount — named so, and before the service charge (labels and
+    // order only; every figure as v1.0.69)
+    ...row('Net sales (items)', m(s.net_minor)),
     ...row('Service charge', m(s.service_charge_minor)),
-    ...row('Net', m(s.net_minor)),
     // ⚠️ 05 v1.0.54 R5-53: "Sales tax 16% cash" — never the tax profile's id
     ...s.taxes.flatMap((t) => row(`${t.label} ${formatRateBp(t.rate_bp)} ${CLASS_LABEL[t.payment_class]}`, m(t.tax_minor))),
     ...row('Rounding', m(s.rounding_minor)),

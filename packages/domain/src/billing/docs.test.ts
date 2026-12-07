@@ -590,6 +590,16 @@ describe('X / Z report', () => {
   }
   const names = { s1: 'Bilal', s2: 'Usman', s3: 'Ali', s9: 'Arslan' };
 
+  it('[05 v1.0.70 QA12-10] SALES reads Gross → Discounts → Net sales (items) → Service charge → Tax → Rounding → Total; the figures unchanged', () => {
+    const r = buildReportDoc(report({ sales: { ...report().sales, service_charge_minor: 44_100, total_minor: 1_357_200 } }), names, ctx(48));
+    const at = (label: string) => texts(r).findIndex((l) => l.startsWith(label));
+    const order = ['Gross', 'Discounts', 'Net sales (items)', 'Service charge', 'PST', 'Rounding', 'Total'].map(at);
+    expect(order.every((i) => i >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(lineWith(r, 'Net sales (items)')).toMatch(/ 11,320$/);
+    expect(lineWith(r, 'Service charge')).toMatch(/ 441$/);
+    expect(texts(r).some((l) => /^Net\s+\d/.test(l))).toBe(false);
+  });
   it('[05 v1.0.67 SM-11 (system map B10.6)] "Invoices (each split part)" and "Bills (split bill = 1)" — numbers unchanged, fit 32 cols', () => {
     for (const cols of [32, 48] as const) {
       const r = buildReportDoc(report(), names, ctx(cols));
