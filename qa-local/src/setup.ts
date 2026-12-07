@@ -12,7 +12,7 @@ import { cryptoSecrets } from '../../apps/cloud/src/lib/secrets';
 import { ApiError, Cloud, HubAdmin, type HubCtx } from './api';
 import { hubSqlite } from './hubdb';
 import { DB, DESK_SETUP_FILE, DEVICES, DINE_SETUP_FILE, lanIp, USB_PRINTER, OWNER, PEOPLE, PORTS, readJson, RESTAURANT, SETUP_FILE, setupState, sleep, STATE, writeJson, type PairedDevice, type SetupState } from './env';
-import { CATEGORIES, FLOORS, ITEMS, STATIONS, VARIANT_GROUPS } from './menu';
+import { CATEGORIES, FLOORS, ITEMS, MODIFIER_GROUPS, STATIONS, VARIANT_GROUPS } from './menu';
 
 // QA-only set-up, in three steps run by qa.sh around the process starts:
 //   cloud     — the tenant + branch code (as seed-demo / issue-registration-code write them), then everything else through
@@ -114,6 +114,17 @@ async function seedCloud(): Promise<void> {
       routes: [{ branch_id, station_id: stations[it.station]!, program_id: it.program === undefined ? null : programs[it.program]!, stock_program_id: null, price_minor_override: null }],
     });
     items[it.name] = item.item_id;
+  }
+  // modifier groups (optional, 0 to max): Naan "Add butter" +Rs 20, Karahi "Hot" free — the modifier test in every kit
+  for (const [i, g] of MODIFIER_GROUPS.entries()) {
+    await c.call('POST', '/v1/admin/modifier-groups', {
+      name: g.name,
+      min_choices: 0,
+      max_choices: g.max,
+      sort_order: i,
+      options: g.options.map(([name, rs], k) => ({ name, price_minor: rs * 100, sort_order: k })),
+      links: g.links.map((l) => ({ target_kind: l.kind, target_id: l.kind === 'variant_group' ? groups[l.name]! : l.kind === 'item' ? items[l.name]! : cats[l.name]!, mode: 'attach' })),
+    });
   }
   // people: default roles by default_key (01b §3.8), one branch, a PIN each
   const { roles } = await c.call<{ roles: Array<{ role_id: string; name: string; is_default: boolean }> }>('GET', '/v1/admin/roles');

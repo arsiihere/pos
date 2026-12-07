@@ -26,7 +26,7 @@ import {
   type PairedDevice,
   type SetupState,
 } from './env';
-import { ITEMS } from './menu';
+import { ITEMS, MODIFIER_GROUPS, type ModifierGroupSeed } from './menu';
 
 // QA-only DINE-IN kit (owner 2026-12-03, lane-05/qa-local-setup). Generic demo data, demo PINs. Three steps:
 //   setup  — run ONCE on top of the desk baseline (qa.sh builds the dine-in baseline from it, so the desk scenarios
@@ -73,20 +73,9 @@ const DINE_ITEMS: DineItem[] = [
   // a 1-minute item: started on the BBQ screen and never bumped, so it runs late a minute after the seed
   { name: 'Chicken Wings ×6', category: 'BBQ', price: 900, station: 'BBQ', cook_min: 1 },
 ];
-const GROUPS: Array<{ name: string; max: number; options: Array<[string, number]>; links: Array<{ kind: 'category' | 'variant_group' | 'item'; name: string }> }> = [
-  {
-    name: 'Spice level',
-    max: 1,
-    options: [['Mild', 0], ['Medium', 0], ['Hot', 0]],
-    links: [
-      { kind: 'variant_group', name: 'Chicken Karahi' },
-      { kind: 'variant_group', name: 'Mutton Karahi' },
-      { kind: 'item', name: 'White Karahi' },
-      { kind: 'item', name: 'Chicken Handi' },
-    ],
-  },
+// the dine-in kit's own group; 'Spice level' and 'Naan' come from the desk baseline (menu.ts MODIFIER_GROUPS)
+const GROUPS: ModifierGroupSeed[] = [
   { name: 'BBQ extras', max: 3, options: [['Extra chutney', 50], ['Extra onions', 0], ['Less spicy', 0]], links: [{ kind: 'category', name: 'BBQ' }] },
-  { name: 'Naan', max: 1, options: [['Add butter', 20]], links: [{ kind: 'item', name: 'Naan' }, { kind: 'item', name: 'Roghni Naan' }] },
 ];
 const UNAVAILABLE = 'Beef Nihari';
 
@@ -192,16 +181,21 @@ async function setupDine(): Promise<void> {
   const options: Record<string, string> = {};
   const groups: Record<string, string[]> = {};
   const item_groups: Record<string, string[]> = {};
-  for (const [i, g] of GROUPS.entries()) {
+  const { modifier_groups: existing } = await c.call<{ modifier_groups: Array<{ name: string; options: Array<{ option_id: string; name: string }> }> }>('GET', '/v1/admin/modifier-groups');
+  for (const [i, g] of [...MODIFIER_GROUPS, ...GROUPS].entries()) {
     const target = (l: (typeof g.links)[number]) => (l.kind === 'category' ? cat(l.name) : l.kind === 'variant_group' ? menu.variant_groups.find((v) => v.name === l.name)!.variant_group_id : items[l.name]!);
-    const { modifier_group } = await c.call<{ modifier_group: { options: Array<{ option_id: string; name: string }> } }>('POST', '/v1/admin/modifier-groups', {
-      name: g.name,
-      min_choices: 0,
-      max_choices: g.max,
-      sort_order: i,
-      options: g.options.map(([name, rs], k) => ({ name, price_minor: rs * 100, sort_order: k })),
-      links: g.links.map((l) => ({ target_kind: l.kind, target_id: target(l), mode: 'attach' })),
-    });
+    const modifier_group =
+      existing.find((x) => x.name === g.name) ??
+      (
+        await c.call<{ modifier_group: { options: Array<{ option_id: string; name: string }> } }>('POST', '/v1/admin/modifier-groups', {
+          name: g.name,
+          min_choices: 0,
+          max_choices: g.max,
+          sort_order: i,
+          options: g.options.map(([name, rs], k) => ({ name, price_minor: rs * 100, sort_order: k })),
+          links: g.links.map((l) => ({ target_kind: l.kind, target_id: target(l), mode: 'attach' })),
+        })
+      ).modifier_group;
     for (const o of modifier_group.options) options[o.name] = o.option_id;
     groups[g.name] = g.options.map(([n, rs]) => (rs > 0 ? `${n} +${rs}` : n));
     // which items show the group (for the sheet)

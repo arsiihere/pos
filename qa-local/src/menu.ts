@@ -75,3 +75,21 @@ export const FLOORS: { name: string; tables: [string, number][] }[] = [
   { name: 'Upper Hall', tables: [['T8', 4], ['T9', 4], ['T10', 4], ['T11', 4], ['T12', 6], ['T13', 6], ['T14', 8]] },
   { name: 'Family Hall', tables: [['Family 1', 10], ['Family 2', 12]] },
 ];
+
+// Modifier groups in EVERY kit (desk baseline; the dine-in baseline reuses them and adds its own): Naan "Add butter"
+// (+Rs 20) and the Karahis "Hot" (free) for the modifier test. Targets are desk items / variant groups only.
+export type ModifierGroupSeed = { name: string; max: number; options: Array<[string, number]>; links: Array<{ kind: 'category' | 'variant_group' | 'item'; name: string }> };
+export const MODIFIER_GROUPS: ModifierGroupSeed[] = [
+  {
+    name: 'Spice level',
+    max: 1,
+    options: [['Mild', 0], ['Medium', 0], ['Hot', 0]],
+    links: [
+      { kind: 'variant_group', name: 'Chicken Karahi' },
+      { kind: 'variant_group', name: 'Mutton Karahi' },
+      { kind: 'item', name: 'White Karahi' },
+      { kind: 'item', name: 'Chicken Handi' },
+    ],
+  },
+  { name: 'Naan', max: 1, options: [['Add butter', 20]], links: [{ kind: 'item', name: 'Naan' }, { kind: 'item', name: 'Roghni Naan' }] },
+];

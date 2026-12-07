@@ -74,7 +74,7 @@ ensure_pg() {
 
 ensure_build() {
   if [ ! -f "$ROOT/apps/client/dist/staff/index.html" ] || [ "${QA_BUILD:-0}" = "1" ]; then
-    say "building the client (apps/client/dist)"
+    say "building the client (apps/client/dist)"; mkdir -p "$LOGS"
     (cd "$ROOT" && pnpm --filter @pos/client build >"$LOGS/build.log" 2>&1)
   fi
 }
