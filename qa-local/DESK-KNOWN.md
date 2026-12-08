@@ -19,6 +19,9 @@ it behaves differently from what is written.
 | Counter station | Chai / Kashmiri Chai are done the moment they are sent: never late, never waiting on the Pass or a KDS | The Counter station is "Ready at once" (is_counter: true) | 01a v2.15 CS-2 |
 | Discount cap | A discount above 20 % of the bill is refused, also with the cashier's own PIN on a shared counter | The kit sets max_discount_pct = 20. The cap is the same for every path | 05 v1.0.67 |
 | Refunds | A return on a card bill gives the money back in cash; the credit note says "Card bill refunded in cash" | Refunds are cash only for the pilot (no card machine in the app) | QA12-7 (lead, 7 Dec) |
+| BBQ round on two tickets | One BBQ round can print as two kitchen tickets | Each line fires at its own time (timing engine), and a ticket prints per firing | 03c P1 (lead, QA14) |
+| Queued order | Send tapped while offline: the order waits, shown as "1 waiting to send", and sends by itself when the network is back | The command queue replays queued orders on reconnect, no tap needed | NET hardening #623 (QA14) |
+| Cart after "Not sent" | A cart kept after "Not sent" stays in the cart and never sends without a tap | Only a queued Send replays; a cart the queue gave back needs the waiter / cashier to send it again | NET hardening #623 (QA14) |
 
 ## Printers in this kit
 

@@ -10,6 +10,10 @@ Hand this list to every dine-in QA round. Anything here is NOT a new finding: lo
 | D2-6 | A bill is Rs 1 above round((subtotal × 1.05) × tax) | The service charge is rounded to whole rupees (half up) first, then tax is on that amount | 05 v1.0.63 |
 | KDS timer | The KDS "+n min late" differs from the floor's "Late n min" | The KDS is the kitchen's view and counts from the kitchen target; every waiter-facing screen counts from the customer's promise | 03a v1.2.18 L-3 |
 | Start a new bill | After a table pays, "Start a new bill" sends the cart at once, without a guest question | Guests often order more after paying; the new bill must NOT be "Bill asked" (that part is a bug if seen) | owner, 6 Dec (QA2 §8) |
+| Refunds | A return on a card bill gives the money back in cash; the credit note says "Card bill refunded in cash" | Refunds are cash only for the pilot (no card machine in the app) | QA12-7 (lead, 7 Dec) |
+| BBQ round on two tickets | One BBQ round can print as two kitchen tickets | Each line fires at its own time (timing engine), and a ticket prints per firing | 03c P1 (lead, QA14) |
+| Queued order | Send tapped while offline: the order waits, shown as "1 waiting to send", and sends by itself when the network is back | The command queue replays queued orders on reconnect, no tap needed | NET hardening #623 (QA14) |
+| Cart after "Not sent" | A cart kept after "Not sent" stays in the cart and never sends without a tap | Only a queued Send replays; a cart the queue gave back needs the waiter / cashier to send it again | NET hardening #623 (QA14) |
 
 ## Known, being fixed (don't re-log; check it on its fix)
 
