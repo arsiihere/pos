@@ -126,10 +126,11 @@ export interface OrderScreenProps {
 
 /** What a tile tap or Edit asks the sheets (26c) to open. */
 export type SheetRequest =
-  | { kind: 'item'; item_id: string; from_zone: boolean }
+  /** `qty`: ⚠️ 05 v1.0.72 QA14-1 — the keyboard's typed quantity ("4n"); the sheet starts at it */
+  | { kind: 'item'; item_id: string; from_zone: boolean; qty?: number }
   /** `item_id`: 02b-TK A2 item 3 — the variant tapped on the tile, chosen in the sheet */
   | { kind: 'variants'; variant_group_id: string; item_id?: string }
-  | { kind: 'deal'; deal_id: string }
+  | { kind: 'deal'; deal_id: string; qty?: number }
   | { kind: 'edit'; key: string }
   | { kind: 'order_note' };
 
@@ -1907,11 +1908,13 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
     setQuery('');
     setSel(0);
     if (sending.current) return;
-    if (e.kind === 'deal') return setSheet({ kind: 'deal', deal_id: e.id });
+    // ⚠️ 05 v1.0.72 QA14-1: a sheet opened from "4n" starts at the typed quantity (Enter, Enter adds 4), never at 1
+    const typed = keyQuery.qty === null ? {} : { qty };
+    if (e.kind === 'deal') return setSheet({ kind: 'deal', deal_id: e.id, ...typed });
     const item = config.items.find((i) => i.item_id === e.id);
     if (item === undefined) return;
     // the variant is already chosen by the search: a sheet only for options, weight or a non-piece unit
-    if (item.modifier_group_ids.length > 0 || item.requires_weighing || unitOf(item.item_id) !== 'piece') return setSheet({ kind: 'item', item_id: item.item_id, from_zone: false });
+    if (item.modifier_group_ids.length > 0 || item.requires_weighing || unitOf(item.item_id) !== 'piece') return setSheet({ kind: 'item', item_id: item.item_id, from_zone: false, ...typed });
     // QR4-2: the typed quantity over 99, or a merge that meets 99, says "Max 99" by the line
     let hit = keyQuery.over === true;
     let next = cart;
@@ -2230,7 +2233,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
         />
       );
     else if (sheet.kind === 'deal' || editing?.deal_id !== undefined)
-      sheetView = <DealSheet {...common} deal_id={sheet.kind === 'deal' ? sheet.deal_id : editing!.deal_id!} initial={editing} onNotice={(text) => shell.toasts.show({ text, tone: 'warn' })} />;
+      sheetView = <DealSheet {...common} deal_id={sheet.kind === 'deal' ? sheet.deal_id : editing!.deal_id!} initial={editing} {...(sheet.kind === 'deal' && sheet.qty !== undefined ? { start_qty: sheet.qty } : {})} onNotice={(text) => shell.toasts.show({ text, tone: 'warn' })} />;
     else if (sheet.kind === 'variants')
       sheetView = (
         <OptionsSheet
@@ -2241,7 +2244,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
           capOf={sheetCap}
         />
       );
-    else if (sheet.kind === 'item') sheetView = <OptionsSheet {...common} item_ids={[sheet.item_id]} initial={null} from_zone={sheet.from_zone} capOf={sheetCap} />;
+    else if (sheet.kind === 'item') sheetView = <OptionsSheet {...common} item_ids={[sheet.item_id]} initial={null} from_zone={sheet.from_zone} {...(sheet.qty === undefined ? {} : { start_qty: sheet.qty })} capOf={sheetCap} />;
     else if (editing?.item_id !== undefined) sheetView = <OptionsSheet {...common} item_ids={variantsOf(editing.item_id)} initial={editing} capOf={sheetCap} />;
   }
 

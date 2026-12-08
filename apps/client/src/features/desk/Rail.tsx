@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { dt, DtText, TText } from './i18n';
 import { t } from '../../i18n';
+import { fill } from '../../i18n/en';
 import { billLabel } from '../../i18n/token-label';
 import { Chip, Ico, Kbd, Money, Num, Rs, Sec, Tm } from './parts';
 import { ageClass, ageOf, groupRows, isLongId, toPayCount, isPlate, partPaid, placeNumber, type AgeKind } from './model';
@@ -53,6 +54,13 @@ export interface RowExtras {
   amount?: number;
   /** ⚠️ 05 v1.0.71 QA13-19a: a closed (paid) bill's row in the search results — no age ("open N min"); its chip says when it was paid */
   closed?: boolean;
+}
+
+/** ⚠️ 05 v1.0.72 QA14-21 (MINOR): the carried group's title — "From DR-0001" when every row came from one same-date day
+ *  (the hub's `from_dr`), else "From yesterday" (another date, mixed days, or an older hub) */
+export function carriedLabel(rows: ReadonlyArray<{ from_dr?: string }>): string {
+  const dr = rows[0]?.from_dr;
+  return dr !== undefined && rows.every((r) => r.from_dr === dr) ? fill(t('q.from_dr'), { dr }) : t('q.yesterday');
 }
 
 export function BillRow({ r, now, sel, quiet, dense, extras, onPick }: { r: DeskRow; now: number; sel: boolean; quiet?: boolean; dense?: boolean; extras?: RowExtras; onPick: () => void }) {
@@ -274,7 +282,7 @@ export function Rail(p: RailProps) {
         {groups.yesterday.length > 0 && (
           <div data-from-yesterday="">
             <Sec icon="clock" count={groups.yesterday.length} tone="warn">
-              {t('q.yesterday')}
+              {carriedLabel(groups.yesterday)}
             </Sec>
             {groups.yesterday.map((r) => row(r))}
           </div>

@@ -121,7 +121,8 @@ describe('[04 §4.2, §6.6] contracts and guards (built by v8)', () => {
     expect(checkLineGuard(hub.deps.db, 'O1', touched(['L1']))).toBeNull();
     expect(checkDayCloseGuard(hub.deps.db, {} as EngineState)).toBeNull();
     // ⚠️ 05 v1.0.59 QA7-1 (R7-1): 05's day-close guard + its open requests check (3 → 4)
-    expect(counter.count).toBe(3 + 2 + 4); // +2: 05 merge guard and 05 line guard on the same lists (task 24); +3: 05 day-close guard (05 task 25, R-85)
+    // ⚠️ 05 v1.0.72 QA14-12: + its held-rounds read (4 → 5)
+    expect(counter.count).toBe(3 + 2 + 5); // +2: 05 merge guard and 05 line guard on the same lists (task 24); +3: 05 day-close guard (05 task 25, R-85)
     const calls: unknown[] = [];
     provideVoids({
       mergeGuard: (_db, q) => {

@@ -376,7 +376,7 @@ export function ReportBody({ report: r, names, offset, retry }: { report: Report
   const day = (iso: string) => shortDayText(dateOf(iso), 0);
   const variance = (v: number) => (v === 0 ? t('billing.shift.exact') : fill(t(v < 0 ? 'billing.shift.short' : 'billing.shift.over'), { amount: amt(Math.abs(v)) }));
   const f = r.fiscal;
-  const fiscalKpi = f.rejected > 0 ? fill(t('billing.report.kpi_rejected'), { count: String(f.rejected) }) : f.pending > 0 ? fill(t('billing.report.kpi_waiting'), { count: String(f.pending) }) : t('billing.report.kpi_all_sent');
+  const fiscalKpi = f.rejected > 0 ? fill(t('billing.report.kpi_rejected'), { count: String(f.rejected) }) : f.pending > 0 ? fill(t('billing.report.kpi_waiting'), { count: String(f.pending) }) : f.acked === 0 ? t('billing.report.kpi_none_required') : t('billing.report.kpi_all_sent'); // ⚠️ 05 v1.0.72 QA14 NIT: nothing sent, nothing to send
   return (
     <>
       <div className="b5-kpis">

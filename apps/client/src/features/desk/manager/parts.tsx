@@ -29,6 +29,12 @@ export function dayLabel(date: string): string {
 /** ⚠️ 05 v1.0.50 QD-13 (R3-11, F45, R3-Q5): the day report number "DR-0214" — no "Z" on screen (was "Z-0214") */
 export const reportLabel = (z: number) => `DR-${String(z).padStart(4, '0')}`;
 
+/** ⚠️ 05 v1.0.72 QA14-21 (MINOR): the header's day — on a day with the previous day's date it names itself by its day
+ *  report number ("8 Dec · DR-0002", the previous DR + 1); otherwise the plain "8 Dec" */
+export function dayHeader(date: string, prev: { business_date: string; z_no: number } | null | undefined): string {
+  return prev != null && prev.business_date === date ? `${dayLabel(date)} · ${reportLabel(prev.z_no + 1)}` : dayLabel(date);
+}
+
 export function MgrRoot({ online, asOf, utcOffsetMs, children }: { online: boolean; asOf: number | null; utcOffsetMs: number; children: React.ReactNode }) {
   return (
     <div className="dk-root dk-root--kiosk dk-mgr" data-offline={online ? undefined : ''}>

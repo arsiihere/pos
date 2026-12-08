@@ -32,6 +32,8 @@ export interface OptionsSheetProps {
   initial: CartLine | null;
   /** 02b-TK A2 item 3 (frame TileStates): the variant tapped on the tile, chosen when the sheet opens */
   start_item_id?: string;
+  /** ⚠️ 05 v1.0.72 QA14-1: the typed quantity ("4n") — a new piece line starts at it (never a weight) */
+  start_qty?: number;
   /** Q-7: a preselection (by name) instead of the defaults */
   preset?: CartOption[] | null;
   from_zone?: boolean;
@@ -88,7 +90,7 @@ export function OptionsSheet(p: OptionsSheetProps) {
   // the item is on the menu here, so the mirror always has a unit for it (the config's until seeded)
   const unit = p.unitOf(item.item_id) ?? item.sale_unit;
   const weighed = unit !== 'piece';
-  const [units, setUnits] = useState(p.initial !== null && !weighed && p.initial.quantity !== null ? p.initial.quantity : 1);
+  const [units, setUnits] = useState(p.initial !== null && !weighed && p.initial.quantity !== null ? p.initial.quantity : p.initial === null && !weighed ? (p.start_qty ?? 1) : 1);
   const [mode, setMode] = useState<WeightMode>(p.initial !== null && p.initial.quantity === null ? 'later' : 'now');
   const [text, setText] = useState(p.initial !== null && weighed && p.initial.quantity !== null ? String(p.initial.quantity / 1000) : '');
   const [note, setNote] = useState<string | undefined>(p.initial?.kitchen_note);

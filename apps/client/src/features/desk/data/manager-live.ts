@@ -110,6 +110,7 @@ const TRAIL_ACTIONS: Readonly<Record<string, TrailKind>> = {
   item_returned: 'return',
   petty_cash: 'advance',
   bill_taken_over: 'take_over', // ⚠️ 05 v1.0.50 S2: a bill's payment taken over by another counter (who, which device)
+  held_removed: 'void', // ⚠️ 05 v1.0.72 QA14-12 (lead Q2): a held round removed at pay — items off the bill (who, the amount)
 };
 /** the desk key prefix of a kind's reason chips; a code with no desk key stays the code as given */
 const REASON_PREFIX: Partial<Record<TrailKind, string>> = { discount: 'disc.r.', free: 'disc.r.', reopen: 'reopen.r.', payment: 'reopen.r.', void: 'reopen.r.', drawer: 'drawer.r.', diff: 'shift.r.', return: 'ret.r.' };
@@ -175,7 +176,7 @@ export function trailRow(e: AuditEntryView): TrailRow | null {
     // ⚠️ 05 v1.0.62 QA9-3 (R9-3): a sign-off row — the signed difference, "Extra Rs 62 · Don’t know · <note>"
     amount_minor: kind === 'diff' && e.difference != null ? e.difference.variance_minor : e.amount_minor,
     // ⚠️ 05 v1.0.56 L4 (S3 restored): one's own one-tap removal reads "Removed by Sana (own payment)", never a reason
-    reason: kind === 'diff' && e.difference != null ? differenceText(e.difference) : kind === 'not_received' && (e.after_close === true || (e.note_text ?? '') !== '') ? notReceivedText(e, shared) : e.action === 'payment_removed' && e.reason === 'own_payment' ? fill(t('billing.pay_remove.own_row'), { name: e.actor_name ?? '—' }) : key !== null && Object.hasOwn(DESK_STRINGS, key) ? key : alias !== null ? alias : shared !== null && Object.hasOwn(en, shared) ? shared : (e.reason ?? ''),
+    reason: e.action === 'held_removed' ? t('audit.action.held_removed') : kind === 'diff' && e.difference != null ? differenceText(e.difference) : kind === 'not_received' && (e.after_close === true || (e.note_text ?? '') !== '') ? notReceivedText(e, shared) : e.action === 'payment_removed' && e.reason === 'own_payment' ? fill(t('billing.pay_remove.own_row'), { name: e.actor_name ?? '—' }) : key !== null && Object.hasOwn(DESK_STRINGS, key) ? key : alias !== null ? alias : shared !== null && Object.hasOwn(en, shared) ? shared : (e.reason ?? ''),
     asked: { name: e.actor_name ?? '—', device: e.device_name ?? null },
     approved: e.approver_staff_id === null || e.approver_staff_id === e.actor_staff_id ? null : { name: e.approver_name ?? '—', device: null },
     ...(on === undefined ? {} : { on }),
@@ -287,7 +288,8 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
       // the calendar day (Day 2 listed Day 1's entries); no X (no day open, an older hub) → the hub day as before
       const x = await api.xReport();
       const opened = x.ok ? x.data.day_opened_at : undefined;
-      const from = opened ?? Math.floor((t.now() + off) / DAY) * DAY - off;
+      // ⚠️ 05 v1.0.72 QA14-10 (lead Q2): from the PREVIOUS day's close — a mark made between days is on this day's trail
+      const from = (x.ok ? x.data.prev_closed_at ?? undefined : undefined) ?? opened ?? Math.floor((t.now() + off) / DAY) * DAY - off;
       const q = { from, to: opened === undefined ? from + DAY : Math.max(from, t.now()) + DAY, staff_id: null, actions: Object.keys(TRAIL_ACTIONS) };
       const rows: TrailRow[] = [];
       let cursor: string | null = null;

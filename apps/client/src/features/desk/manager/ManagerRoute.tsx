@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import type { RequestView } from '../../alerts/RequestsToAnswer';
 import { alertText, reasonText } from '../../alerts/labels';
 import { activeModes } from '../../billing/BillScreen';
-import type { BillingTransport } from '../../billing/api';
+import { billingApi, type BillingTransport } from '../../billing/api';
 import { BILL_LIST_FRAMES, SHIFT_FRAMES } from '../../billing/frames';
 import { useShell } from '../../staff/shell/hooks';
 import { dt } from '../i18n';
@@ -14,7 +14,7 @@ import { ManagerHome, type ManagerCan } from './ManagerHome';
 import { MoneyTrail } from './MoneyTrail';
 import { TodaySoFar } from './TodaySoFar';
 import { ToVerify } from './ToVerify';
-import { dayLabel } from './parts';
+import { dayHeader } from './parts';
 
 // 05 v1.0.43 DU-21 – DU-24 / 02b v1.0.37 SH-3: the Manager tools routes inside the staff shell — `#/manager` (home),
 // `#/reports` (Today so far), `#/days` (Closed days), `#/trail` (Money trail), `#/to-verify` (To verify),
@@ -83,9 +83,12 @@ export function ManagerRoute(p: ManagerRouteProps) {
   const [closedHere, setClosedHere] = useState(false);
   useEffect(() => {
     let live = true;
-    void data.today().then((r) => live && r.ok && setDay(dayLabel(r.data.business_date)));
+    // ⚠️ 05 v1.0.72 QA14-21 (MINOR): the X itself (1 read; its `prev_day`) — a same-date Day 2 reads "8 Dec · DR-0002"
+    void billingApi(shell.api as unknown as BillingTransport)
+      .xReport()
+      .then((r) => live && r.ok && setDay(dayHeader(r.data.report.business_date, r.data.prev_day)));
     return () => void (live = false);
-  }, [data]);
+  }, [shell.api]);
   useEffect(() => {
     const slot = shell.contextSlot;
     if (slot === undefined) return;

@@ -1200,7 +1200,17 @@ test('[05 v1.0.61 golden day 14 · R8-9, R4-4] the kitchen printer is offline; T
       const v = await billOf(request, t10, ali);
       const due = dueAt(v, 'card_meezan')!;
       await page.keyboard.press('*');
+      // ⚠️ 05 v1.0.72 QA14-12 (owner ruling A): a bill with held lines asks first — Send now fires the Paye (R4-4: the KDS
+      // has it, never silently), then the card is taken as before
+      const heldDlg = page.locator('[data-held-dlg]');
+      await expect(heldDlg, 'QA14-12: T10\'s held Paye is asked about before the card').toBeVisible({ timeout: 10_000 });
+      await expect.soft(heldDlg.locator('h2')).toHaveText('2 items held, not sent yet.');
+      await heldDlg.locator('[data-held-send]').click();
+      await expect(heldDlg).toHaveCount(0, { timeout: 15_000 });
+      await expect(page.locator('[data-held-banner]'), 'QA14-12: the bill is read again — nothing held').toHaveCount(0, { timeout: 15_000 });
+      await page.keyboard.press('*');
       const methods = page.locator('[data-card-methods]');
+      await expect(methods.or(page.locator('.dk-pay .dk-ref')).first()).toBeVisible({ timeout: 10_000 });
       if (await methods.isVisible()) await methods.locator('[data-card-method="card_meezan"]').click();
       await expect(page.locator('.dk-pay .dk-ref')).toBeVisible();
       await page.keyboard.type(cardCode());
@@ -2543,6 +2553,101 @@ test('[05 v1.0.71 golden day 36 · QA13-7 / QA13-12 MAJOR, QA13-10] the counter 
   ledger.invoices.push({ bill: t1.label, by: 'ali', minor: paid, at: now(), mode: 'cash' });
 });
 
+// ------------------------------------------------------------------------------------------------ ⚠️ 05 v1.0.72 QA round 14 (desk lane)
+
+// ⚠️ 05 v1.0.72 QA14-12 (MAJOR, owner ruling A; lead Q1): T8's 4 Naan were held ("not sent to the kitchen") yet charged
+// by card with no prompt. Paying a bill with held lines asks first: Send now fires them (never silent); Remove from bill
+// takes them off (02b's own removal, only by this counter's pay hold, only still-held lines): the bill's amount drops by
+// exactly their value (by design), the Money trail says so and the waiter's tablet is told. A held round is never carried.
+test('[05 v1.0.72 golden day 38 · QA14-12 MAJOR (owner ruling A, lead Q1)] held lines at pay: T3 has 4 Naan HELD and T1 2 Soft drinks HELD; the day close refuses to carry T3 and names the held Naan; Ali on Counter 2: T3 Cash → "4 items held, not sent yet." → Send now (fired, a toast) → paid; T1 Cash → "2 items held" → Remove from bill → T1 back to its amount without them; the Money trail "Held items removed at pay"; Owais\'s tablet "2 items removed at the counter"', async ({ request, browser }) => {
+  await owais.signIn(request);
+  await imran.signIn(request);
+  await ali.signIn(request);
+  // T3 (cleared in step 32): a sent round, then Owais HOLDS 4 Naan
+  const t3 = await dineIn(request, 'T3 (QA14 send)', ['T3'], [['Chicken Tikka', 1]], 500, 2);
+  const s3 = (t3.ref as { seating_id: string }).seating_id;
+  const h3 = oid('T3 QA14 held');
+  await owais.ok(request, 'SubmitOrder', { order_id: h3, order_type: 'dine_in', table_id: tableId('T3'), seating_id: s3, hold: true, lines: lineIds(h3, [['Naan', 4]]) });
+  t3.lines = [...t3.lines, ['Naan', 4]];
+  t3.order_ids.push(h3);
+  // T1 (paid in step 36): cleared, seated again; a sent round, then 2 Soft drinks HELD
+  await owais.ok(request, 'CleanTable', { table_id: tableId('T1'), seating_id: (ledger.bills.get('T1 (QA13)')!.ref as { seating_id: string }).seating_id, unserved_ok: true });
+  const t1 = await dineIn(request, 'T1 (QA14 remove)', ['T1'], [['Chicken Tikka', 1], ['Naan', 2]], 500, 2);
+  const s1 = (t1.ref as { seating_id: string }).seating_id;
+  const dueBase = dueAt(await billOf(request, t1, ali), 'cash')!;
+  const h1 = oid('T1 QA14 held');
+  await owais.ok(request, 'SubmitOrder', { order_id: h1, order_type: 'dine_in', table_id: tableId('T1'), seating_id: s1, hold: true, lines: lineIds(h1, [['Soft drink', 2]]) });
+  const dueWith = dueAt(await billOf(request, t1, ali), 'cash')!;
+  expect(dueWith, 'T1: the held drinks are on the bill').toBeGreaterThan(dueBase);
+  // the day close never carries a held round: refused, naming it (nothing carried)
+  const carried = await imran.command(request, 'CarryOverOrders', { order_ids: t3.order_ids, reason_code: 'customer_will_pay_later' });
+  expect.soft(carried.status, 'QA14-12: a bill with held lines is never carried').toBe(409);
+  expect.soft(carried.body.error?.code).toBe('DAY_CLOSE_BLOCKED');
+  expect.soft(carried.body.error?.details?.['reason'], 'QA14-12: the reason is the held lines').toBe('held_items');
+  const listed = (carried.body.error?.details?.['orders'] ?? []) as Array<{ order_id: string; lines: Array<{ name: string; units: number }> }>;
+  expect.soft(listed.map((o) => [o.order_id, o.lines.map((l) => `${l.units} × ${l.name}`)]), 'QA14-12: the held Naan are listed').toEqual([[h3, ['4 × Naan']]]);
+  const seatingOrders = (seating_id: string) => owais.query<{ orders: Array<{ order_id: string; held: boolean; held_removed?: number }> }>(request, `seating-orders?seating_id=${encodeURIComponent(seating_id)}`);
+  const c2 = await deviceScreen(browser, g.counter2);
+  try {
+    const page = c2.page;
+    await signInScreen(page, ali);
+    const dlg = page.locator('[data-held-dlg]');
+    // T3: Cash → the question first; Send now → the Naan fire (the toast says so); the bill keeps its amount
+    await openOnDesk(page, 'T3');
+    await page.locator('[data-method="cash"]').click();
+    await expect(dlg, 'QA14-12: Cash on T3 asks first').toBeVisible({ timeout: 10_000 });
+    await expect.soft(dlg.locator('h2')).toHaveText('4 items held, not sent yet.');
+    await expect.soft(dlg.locator('[data-held-send]')).toContainText('Send now');
+    await expect.soft(dlg.locator('[data-held-remove]')).toContainText('Remove from bill');
+    await dlg.locator('[data-held-send]').click();
+    await expect(dlg).toHaveCount(0, { timeout: 15_000 });
+    await expect.soft(page.locator('body'), 'QA14-12: Send now is never silent').toContainText('Held items sent to the kitchen (4)', { timeout: 10_000 });
+    // sent: no longer held (the kitchen fires it on its own plan, 03a)
+    expect.soft((await seatingOrders(s3)).orders.find((o) => o.order_id === h3)?.held, 'QA14-12: Send now sent the held Naan').toBe(false);
+    // T1: Cash → the question; Remove from bill → the drinks are gone; the bill is back to its amount without them
+    await openOnDesk(page, 'T1');
+    await page.locator('[data-method="cash"]').click();
+    await expect(dlg, 'QA14-12: Cash on T1 asks first').toBeVisible({ timeout: 10_000 });
+    await expect.soft(dlg.locator('h2')).toHaveText('2 items held, not sent yet.');
+    const removed = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/commands/remove-items'), { timeout: 20_000 });
+    await dlg.locator('[data-held-remove]').click();
+    expect((await removed).status(), 'QA14-12: Remove from bill (lead Q1: the pay-hold holder, still-held lines)').toBe(200);
+    await expect(dlg).toHaveCount(0, { timeout: 15_000 });
+    const after = await billOf(request, t1, ali);
+    expect.soft(JSON.stringify(after).includes(`${h1}-L0`), 'QA14-12: the held drinks are off the bill').toBe(false);
+    expect.soft(dueAt(after, 'cash'), 'QA14-12: T1 is back to its amount without the drinks (an amount change by design)').toBe(dueBase);
+  } finally {
+    await c2.context.close();
+  }
+  // both bills paid in cash; the ledger has them
+  for (const b of [t3, t1]) {
+    const paid = await take(request, ali, b, 'cash');
+    await closeSplit(request, ali, b);
+    ledger.invoices.push({ bill: b.label, by: 'ali', minor: paid, at: now(), mode: 'cash' });
+  }
+  expect.soft((await seatingOrders(s1)).orders.some((o) => o.held_removed === 2), 'QA14-12: the tablet\'s read names the 2 removed items').toBe(true);
+  // the waiter's tablet: "2 items removed at the counter" on T1; Imran's Money trail: the removal, who and how much
+  const tab = await deviceScreen(browser, g.tablet, { width: 1280, height: 800 });
+  const phone = await deviceScreen(browser, g.imranPhone, { width: 390, height: 844 });
+  try {
+    await signInScreen(tab.page, owais);
+    await tab.page.evaluate(() => (window.location.hash = '#/tables?floor=GF_0'));
+    const tile = tab.page.locator(`[data-table="${tableId('T1')}"]`).first();
+    await expect(tile).toBeVisible({ timeout: 15_000 });
+    await tile.click();
+    await expect.soft(tab.page.locator('section.tv[role="dialog"]'), 'QA14-12: the waiter is told').toContainText('2 items removed at the counter', { timeout: 15_000 });
+    await signInScreen(phone.page, imran);
+    await phone.page.evaluate(() => (window.location.hash = '#/trail'));
+    await expect.soft(phone.page.locator('main'), 'QA14-12: the Money trail row').toContainText('Held items removed at pay', { timeout: 15_000 });
+  } finally {
+    await tab.context.close();
+    await phone.context.close();
+  }
+  // T3 is cleared again (day 2 seats T3)
+  await imran.signIn(request);
+  await imran.ok(request, 'CleanTable', { table_id: tableId('T3'), seating_id: s3, unserved_ok: true });
+});
+
 test('[05 v1.0.59 golden day 10 · R7-1, R6-8, R6-9, R6-10, R6-30 · QA10 R10-8, R10-7] the day close on Imran\'s phone (two tokens unpaid: "1 to fix" from the start, carried to tomorrow; DR-0001 lists them carried over): EVERY open request is listed and blocks the close; Today so far shows petty cash in; every bill paid, Ali counts exact, the card totals typed → Close day (typed CLOSE) → the day report: the ledger to the rupee, DIFFERENCE SIGN-OFFS (Sana +Rs 62), the After close line naming Imran', async ({ request, browser }) => {
   test.fail(FAIL_FIRST, 'R11-4, R11-5, R11-6: fails on the base (fail first, QA11 process)');
   await imran.signIn(request);
@@ -2769,7 +2874,9 @@ test('[05 v1.0.59 golden day 11 · DAY 2 · R7-8, R7-3, R6-9 · QA10 R10-6, R10-
     // ⚠️ 05 v1.0.65 QA10-6 (R10-6): the desk lists Day 1's unpaid tokens apart — "From yesterday" — and its bills load
     await toDesk(page);
     const yesterday = page.locator('[data-from-yesterday]');
-    await expect.soft(yesterday, 'R10-6: a "From yesterday" group').toContainText('From yesterday', { timeout: 15_000 });
+    // ⚠️ 05 v1.0.72 QA14-21: the golden Day 2 has Day 1's date — the group names Day 1's report ("From DR-0001"), never
+    // "From yesterday" on the same date (was: 'From yesterday')
+    await expect.soft(yesterday, 'R10-6 / QA14-21: Day 1\'s tokens apart, named by DR-0001 (same date)').toContainText('From DR-0001', { timeout: 15_000 });
     for (const tok of carriedTokens) await expect.soft(yesterday, `R10-6: Token ${tok} is under From yesterday`).toContainText(new RegExp(`\\b${tok}\\b`));
     await expect.soft(page.locator('body'), 'R10-6: never "Bills didn\'t load"').not.toContainText(/Bills didn.t load/);
     // Token CA is paid today, in cash, on the desk
@@ -2889,7 +2996,8 @@ test('[05 v1.0.59 golden day 11 · DAY 2 · R7-8, R7-3, R6-9 · QA10 R10-6, R10-
     await hbl.locator('input').press('Enter');
     const meezan = phone.page.locator('[data-card-method="card_meezan"]');
     if ((await meezan.count()) > 0) {
-      await expect.soft(meezan.locator('input'), 'R7-8: Meezan starts empty too').toHaveValue('');
+      // ⚠️ 05 v1.0.72 QA14-28: Meezan's POS total today is Rs 0 — pre-filled 0 (Save records it), never Day 1's figure (was: '')
+      await expect.soft(meezan.locator('input'), 'R7-8 / QA14-28: Meezan (POS Rs 0) starts at 0, never Day 1\'s total').toHaveValue('0');
       await meezan.locator('input').fill('0');
       await meezan.locator('input').press('Enter');
     }
@@ -2920,6 +3028,32 @@ test('[05 v1.0.59 golden day 11 · DAY 2 · R7-8, R7-3, R6-9 · QA10 R10-6, R10-
   expect.soft(report, 'R10-6: DR-0002 lists Day 1\'s Bank / Raast still to verify').toMatch(new RegExp(`To verify Bank / Raast Ali from ${day1From()}\\s+${(carry.walletMinor / RS).toLocaleString('en-PK')}`));
 });
 
+// ⚠️ 05 v1.0.72 QA14-10 (MAJOR; lead Q2): QA marked a wallet payment Not received on the phone at 06:10, between the days;
+// it was never recorded (the POST never reached the hub: NET's request layer). The hub takes a mark between days; the
+// next day's Money trail starts at the previous close (it shows there) and its day report names who marked it.
+const QA14_10_NOTE = 'Bank says no such transfer';
+test('[05 v1.0.72 golden day 39 · QA14-10 MAJOR] between Day 2 and Day 3 (no day open) Imran marks Day 1\'s Bank / Raast payment (still to verify) Not received on his phone, with a reason and a note → the hub takes it (200)', async ({ browser }) => {
+  minutes(10); // some time after DR-0002 (QA marked at 06:10)
+  const phone = await deviceScreen(browser, g.imranPhone, { width: 390, height: 844 });
+  try {
+    await signInScreen(phone.page, imran);
+    await phone.page.evaluate(() => (window.location.hash = '#/to-verify'));
+    const row = phone.page.locator('.ph-card', { hasText: `Token ${carry.wallet!.token}` });
+    await expect(row, 'QA14-10: Day 1\'s Raast payment is still to verify between the days').toBeVisible({ timeout: 15_000 });
+    await row.getByRole('button', { name: 'Not received' }).click();
+    const nr = phone.page.locator('[data-not-received]');
+    await expect(nr).toBeVisible();
+    await nr.getByRole('button', { name: 'Not in the account' }).click();
+    await nr.locator('#dk-nr-note').fill(QA14_10_NOTE);
+    const marked = phone.page.waitForResponse((r) => r.url().endsWith('/commands/verify-payment'), { timeout: 20_000 });
+    await nr.locator('.tk-btn--danger').click();
+    expect((await marked).status(), 'QA14-10: the hub takes a mark made between the days').toBe(200);
+    await expect(nr).toHaveCount(0, { timeout: 10_000 });
+  } finally {
+    await phone.context.close();
+  }
+});
+
 test('[05 v1.0.67 golden day 31 · DAY 3 · SM-2 (system map B1.2), SM-7 (B7.5)] Sana has a Naan in the takeaway cart on Counter 1 while the day is not started; Imran starts Day 3 on Counter 2 → Counter 1 drops "The day hasn\'t started" LIVE (no reload) and can Send; T2 (dine-in) is still unpaid at the close → the phone\'s day close offers "Carry to tomorrow" for it (with Token CB) → DR-0003 lists T2 carried', async ({ request, browser }) => {
   minutes(60);
   const c1 = await deviceScreen(browser, g.counter1);
@@ -2948,8 +3082,23 @@ test('[05 v1.0.67 golden day 31 · DAY 3 · SM-2 (system map B1.2), SM-7 (B7.5)]
   } finally {
     await c1.context.close();
   }
+  // ⚠️ 05 v1.0.72 QA14-10 (lead Q2): the mark made between the days is on Day 3's Money trail (it starts at the previous
+  // day's close): "After close · reason · note"; the Money trail badge = its list; Day 3's X names who marked it
+  const ph = await deviceScreen(browser, g.imranPhone, { width: 390, height: 844 });
+  try {
+    await signInScreen(ph.page, imran);
+    await ph.page.evaluate(() => (window.location.hash = '#/trail'));
+    await expect.soft(ph.page.locator('main'), 'QA14-10: the between-days mark on the next day\'s Money trail').toContainText(`After close · Not in the account · ${QA14_10_NOTE}`, { timeout: 15_000 });
+    const rows = await ph.page.locator('.dk-tbl tbody tr').count();
+    await ph.page.evaluate(() => (window.location.hash = '#/manager'));
+    await expect.soft(ph.page.locator('button.dk-tool', { hasText: 'Money trail' }).locator('.tk-chip'), 'QA14-10: the Money trail badge = its list').toHaveText(String(rows), { timeout: 15_000 });
+  } finally {
+    await ph.context.close();
+  }
   await owais.signIn(request);
   await imran.signIn(request);
+  const x3 = await imran.query<{ report: { not_received?: { count: number; amount_minor: number } } }>(request, 'x-report');
+  expect.soft(x3.report.not_received, 'QA14-10: Day 3\'s X carries the mark').toMatchObject({ count: 1, amount_minor: carry.walletMinor });
   // ⚠️ 02a v1.1.18 DN-49: its food was never marked served — the manager says "Clean anyway" (unserved_ok)
   await imran.ok(request, 'CleanTable', { table_id: tableId('T2'), seating_id: (ledger.bills.get('T2')!.ref as { seating_id: string }).seating_id, unserved_ok: true });
   await dineIn(request, 'T2 (day 3)', ['T2'], [['Daal Mash', 1], ['Naan', 2]], 500);
@@ -2989,6 +3138,8 @@ test('[05 v1.0.67 golden day 31 · DAY 3 · SM-2 (system map B1.2), SM-7 (B7.5)]
   expect.soft(report, 'Day 3 is DR-0003').toContain('DAY REPORT DR-0003');
   expect.soft(report, `SM-7: DR-0003 lists T2 carried:\n${report}`).toMatch(/T2[^\n]*carried/);
   expect.soft(report, `SM-7: DR-0003 lists Token ${carry.b!.token} carried`).toMatch(new RegExp(`(#|Token )${carry.b!.token} carried`));
+  // ⚠️ 05 v1.0.72 QA14-10: the day after the mark names it and who marked it
+  expect.soft(report, `QA14-10: DR-0003 — Wallet not received (1) marked by Imran:\n${report}`).toMatch(/Wallet not received \(1\) marked by Imran/);
 });
 
 // ⚠️ 05 v1.0.71 QA13-11 (lead, required): THE PAPER GUARD over the golden days — every money document the hub printed
