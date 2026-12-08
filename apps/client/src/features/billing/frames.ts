@@ -33,6 +33,7 @@ const BILL_FRAMES = [
   'UnsentLinesPacked', // ⚠️ 05 v1.0.48 QB-13
   'CardMachineReleased', // ⚠️ 05 v1.0.49 QC-3
   'BillTakenOver', // ⚠️ 05 v1.0.50 S2 (the hold moved: the old counter freezes live)
+  'HeldLinesRemoved', // ⚠️ 05 v1.0.72 QA14-12 (held lines removed at pay: the bill's amount moved)
 ] as const;
 
 const TABLE_FRAMES = [

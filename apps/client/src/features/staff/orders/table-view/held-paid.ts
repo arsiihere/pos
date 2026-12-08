@@ -15,3 +15,7 @@ export function paidSentHeld(orders: readonly SeatingOrder[]): MessageKey | null
   if (sent.length === 0) return null;
   return sent.some((o) => o.held_paid === 'after_karahi') ? 'dn.held.paid_naan' : 'dn.held.paid_items';
 }
+
+/** ⚠️ 05 v1.0.72 QA14-12 (lead ruling, Option 1, (3)): the held units the counter removed from the bill at pay — the
+ *  table sheet says "N items removed at the counter" (never silent); 0 = none */
+export const removedAtCounter = (orders: readonly SeatingOrder[]): number => orders.reduce((a, o) => a + (o.held_removed ?? 0), 0);

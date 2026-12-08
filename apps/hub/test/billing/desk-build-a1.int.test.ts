@@ -508,13 +508,13 @@ describe('[05 v1.0.41 DB-28, #65ar – #65at] card settlement blocks the day clo
   }
 
   // ⚠️ 05 v1.0.50 S1 (was "every active card machine"): per card METHOD
-  it('[05 v1.0.50 S1] #65ar every active card METHOD needs its typed total: 409 DAY_CLOSE_BLOCKED card_settlement_missing { mode_ids, count } after the 05 guards (5 statements); an inactive method never; settled → the day closes with a QR payment still unverified (#65as)', async () => {
+  it('[05 v1.0.50 S1] #65ar every active card METHOD needs its typed total: 409 DAY_CLOSE_BLOCKED card_settlement_missing { mode_ids, count } after the 05 guards (⚠️ 05 v1.0.72 QA14-12: 6 statements); an inactive method never; settled → the day closes with a QR payment still unverified (#65as)', async () => {
     const card_methods = [{ mode_id: 'card_hbl', name: 'Card · HBL' }, { mode_id: 'card_old', name: 'Card · Old', is_active: false }];
     const { m } = await closedQrAndCard({ card_methods });
     const g = guardNow();
     expect(g.value).toEqual({ code: 'DAY_CLOSE_BLOCKED', details: { reason: 'card_settlement_missing', mode_ids: ['card', 'card_hbl'], count: 2 } });
     // ⚠️ 05 v1.0.59 QA7-1 (R7-1): + the open requests check (4 → 5)
-    expect(g.statements).toBe(5); // shifts, sign-offs, open requests, unbilled, the typed totals
+    expect(g.statements).toBe(6); // shifts, sign-offs, open requests, ⚠️ 05 v1.0.72 QA14-12: held rounds, unbilled, the typed totals
     const r1 = await closeDay(m);
     expect([r1.status, r1.error]).toEqual([409, { code: 'DAY_CLOSE_BLOCKED', details: { reason: 'card_settlement_missing', mode_ids: ['card', 'card_hbl'], count: 2 } }]);
 
@@ -546,13 +546,13 @@ describe('[05 v1.0.41 DB-28, #65ar – #65at] card settlement blocks the day clo
     const billing = entry.config.billing as SnapshotBilling;
     const off = { ...billing, payment_modes: billing.payment_modes.map((x) => (x.kind === 'card' ? { ...x, is_active: false } : x)) } as SnapshotBilling;
     swapBranchConfig({ ...entry, config: { ...entry.config, billing: off } });
-    expect(guardNow()).toEqual({ value: null, statements: 4 }); // ⚠️ 05 v1.0.59 QA7-1 (R7-1): + the open requests check (3 → 4)
+    expect(guardNow()).toEqual({ value: null, statements: 5 }); // ⚠️ 05 v1.0.72 QA14-12: + the held rounds check (4 → 5); ⚠️ 05 v1.0.59 QA7-1 (R7-1): + the open requests check (3 → 4)
     ok(await closeDay(m));
   });
 
   it('[05 v1.0.50 S1] card_check_at_day_close off: the card methods never block the close (0 statements for the check); the Z still lists them', async () => {
     const { m } = await closedQrAndCard({ card_check_at_day_close: false, card_methods: [{ mode_id: 'card_hbl', name: 'Card · HBL' }] });
-    expect(guardNow()).toEqual({ value: null, statements: 4 }); // ⚠️ 05 v1.0.59 QA7-1 (R7-1): + the open requests check (3 → 4)
+    expect(guardNow()).toEqual({ value: null, statements: 5 }); // ⚠️ 05 v1.0.72 QA14-12: + the held rounds check (4 → 5); ⚠️ 05 v1.0.59 QA7-1 (R7-1): + the open requests check (3 → 4)
     // the day close asks nothing: the card-settlement read is empty
     expect((await read<unknown[]>(m, '/queries/card-settlement')).data).toEqual([]);
     const closed = ok(await closeDay(m));

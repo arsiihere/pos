@@ -102,6 +102,21 @@ async function tileOf(request: APIRequestContext, p: Person, table: string): Pro
   return t!;
 }
 
+/** ⚠️ 05 v1.0.72 QA14-12: `p` pays the table's whole bill in cash at the hub (AddPayment + CloseSplit), no counter screen */
+async function payAtHub(request: APIRequestContext, p: Person, table: string): Promise<void> {
+  const seating_id = (await tileOf(request, p, table)).seating_id!;
+  const v = await p.query<{ splits: Array<{ split_no: number; state: string; totals: { as_paid: { total_minor: number } } }>; totals_by_mode: Array<{ mode_id: string; total_minor: number }> }>(request, `bill?seating_id=${seating_id}`);
+  const due = v.totals_by_mode.find((t) => t.mode_id === 'cash')!.total_minor;
+  const split_no = v.splits.find((x) => x.state === 'open')!.split_no;
+  const bill_ref = { seating_id };
+  const paid = await p.command(request, 'AddPayment', { bill_ref, split_no, mode_id: 'cash', direction: 'in', amount_minor: due, expected_due_minor: due, tendered_minor: due });
+  expect(paid.status, `AddPayment ${table}: ${JSON.stringify(paid.body)}`).toBe(200);
+  const after = await p.query<{ splits: Array<{ split_no: number; totals: { as_paid: { total_minor: number } } }> }>(request, `bill?seating_id=${seating_id}`);
+  const total = after.splits.find((x) => x.split_no === split_no)!.totals.as_paid.total_minor;
+  const closed = await p.command(request, 'CloseSplit', { bill_ref, split_no, expected_total_minor: total });
+  expect(closed.status, `CloseSplit ${table}: ${JSON.stringify(closed.body)}`).toBe(200);
+}
+
 /** the kitchen tickets printed since `mark`, for one station */
 const tickets = (mark: number, station: StationKey) => g.slips(mark).filter((s) => s.station_id === STATIONS[station].station_id && (s.kind === 'kitchen' || s.kind === 'reprint'));
 
@@ -272,7 +287,10 @@ test('[golden service 2 · D1-2, D1-3] T12: a held round fired by payment reache
   const mark = g.mark();
   await ui.openTable(t2, 'T12', floorOf('T12'));
   await ui.askForBill(t2);
-  await ui.payAtCounter(screens['counter1']!.page, 'T12');
+  // ⚠️ 05 v1.0.72 QA14-12 (owner ruling A): the counter's pay screen now asks first (Send now / Remove from bill; golden day
+  // steps 14 + 38). This step proves the hub's own net, unchanged: a bill paid with a held round fires it marked PAID (D1-3,
+  // QA12-6), so Sana pays T12 straight at the hub, the way a queued pay from a counter arrives.
+  await payAtHub(request, sana, 'T12');
   await minutes(1);
 
   // D1-3: the held round reaches the BBQ and Tandoor screens live, marked PAID; so does the Pass

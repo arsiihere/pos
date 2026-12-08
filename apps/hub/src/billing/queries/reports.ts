@@ -593,6 +593,12 @@ export interface XReportLiveView extends XReportView {
   /** ⚠️ 05 v1.0.65 QA10-8 (R10-8; additive, R29): the day close's own unpaid list (the guard's `unbilled_orders`, with
    *  every order id), so the checklist is red from the start and offers Carry at once */
   unbilled_orders: UnbilledOrder[];
+  /** ⚠️ 05 v1.0.72 QA14-10 (lead Q2; additive, R29): when the previous business day closed (its Z's `issued_at`); null =
+   *  no earlier Z. The Money trail starts here, so a mark made between days ("After close") is on Day 2's trail */
+  prev_closed_at: number | null;
+  /** ⚠️ 05 v1.0.72 QA14-21 (additive, R29): the previous business day — its date and Z number (same statement); null = none.
+   *  On a day with the same date the header names this day by its report number (DR-n+1) */
+  prev_day: { business_date: string; z_no: number } | null;
 }
 
 /** 05 v1.0.32 §6.26 (R-93): the state of a Z's latest print job; 'expired' = its 03c row was swept by retention. */
@@ -621,7 +627,7 @@ function requireViewReports(directory: StaffDirectory, staffId: string | null): 
 }
 
 /**
- * §6.26 X: the open day through `buildReport`. 12 statements (⚠️ 05 v1.0.47 QA-3: + the open shifts; ⚠️ 05 v1.0.41
+ * §6.26 X: the open day through `buildReport`. ⚠️ 05 v1.0.72 QA14-10: + the previous close (1). 12 statements (⚠️ 05 v1.0.47 QA-3: + the open shifts; ⚠️ 05 v1.0.41
  * DB-4 / DB-5: + 1; 05 v1.0.40 DG-12: was 8); 0 when refused.
  */
 export function xReport(ctx: QueryCtx, warn?: Warn): XReportLiveView {
@@ -636,7 +642,11 @@ export function xReport(ctx: QueryCtx, warn?: Warn): XReportLiveView {
   const open = ctx.db.prepare(OPEN_SHIFTS).all() as Array<Omit<XOpenShift, 'is_drawer'>>; // 12
   const waiting = ctx.db.prepare(WAITING).all() as XWaitingRequest[]; // 13 ⚠️ 05 v1.0.54 QA5-9
   const unbilled_orders = unbilledOrders(ctx.db, ctx.state).orders; // 14 – 16 ⚠️ 05 v1.0.65 QA10-8
-  return { report, staff_names, open_shifts: open.map((s) => ({ ...s, is_drawer: s.drawer_device_id !== null })), waiting, day_opened_at: day.opened_at, unbilled_orders };
+  // 17 ⚠️ 05 v1.0.72 QA14-10 (lead Q2): the previous day's close — the Money trail's window starts there
+  const prev = ctx.db.prepare('SELECT issued_at, business_date, z_no FROM z_reports WHERE issued_at <= ? ORDER BY issued_at DESC LIMIT 1').get(day.opened_at) as { issued_at: number; business_date: string; z_no: number } | undefined;
+  const prev_closed_at = prev?.issued_at ?? null;
+  const prev_day = prev === undefined ? null : { business_date: prev.business_date, z_no: prev.z_no }; // ⚠️ 05 v1.0.72 QA14-21
+  return { report, staff_names, open_shifts: open.map((s) => ({ ...s, is_drawer: s.drawer_device_id !== null })), waiting, day_opened_at: day.opened_at, unbilled_orders, prev_closed_at, prev_day };
 }
 
 export const XReportQuery = z.object({}).strict();

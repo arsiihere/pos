@@ -10,7 +10,7 @@ import type { SeatingOrder } from '../../orders/contracts';
 import { queueOf } from '../../orders/queue/enqueue';
 import { answerWithin } from '../../orders/send/no-answer';
 import { OrdersPart } from '../../orders/table-view/OrdersPart';
-import { paidSentHeld } from '../../orders/table-view/held-paid';
+import { paidSentHeld, removedAtCounter } from '../../orders/table-view/held-paid';
 import { useShell, type Shell } from '../../shell/hooks';
 import { orderHref } from '../../shell/routes';
 import type { MapTile, OpenTablePayload, SeatingRef, SeatingRound, TableMapBody } from '../contracts';
@@ -558,6 +558,7 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
   const open = paid !== null && openSlot === 'bill' ? null : openSlot;
   /** ⚠️ 02a v1.1.18 DN-50 (QA12-6): a held round fired by Paid — never silent */
   const paidSent = paid === null ? null : paidSentHeld(orders);
+  const removedHeld = removedAtCounter(orders); // ⚠️ 05 v1.0.72 QA14-12 (lead ruling (3)): never silent
   const now = clock.nowMs();
   const askedAt = tile.bill_requested_at ?? (heldAsk ? now : null);
   const ready = readyServe(orders);
@@ -897,6 +898,11 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
               {u3 && paidSent !== null && (
                 <div className="tk-hint" role="status" data-paid-sent="">
                   {t(paidSent)}
+                </div>
+              )}
+              {u3 && removedHeld > 0 && (
+                <div className="tk-hint" role="status" data-held-removed="">
+                  {fill(t(removedHeld === 1 ? 'dn.held.removed_one' : 'dn.held.removed'), { n: String(removedHeld) })}
                 </div>
               )}
               {u3 && <ApprovalCard orders={orders} onChanged={() => void refresh()} />}

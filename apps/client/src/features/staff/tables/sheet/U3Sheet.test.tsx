@@ -662,6 +662,17 @@ describe('[02a v1.1.18 DN-48] the paid sheet', () => {
     expect(m.buttons().some((b) => (b.textContent ?? '').startsWith('Served all 1 to F4'))).toBe(true);
   });
 
+  it('[05 v1.0.72 QA14-12] the counter removed the held round at pay (hub `held_removed`): the sheet says "4 items removed at the counter"; none → no line', async () => {
+    rounds = [round('O1', [line('karahi', { stage: 'done' })]), round('O2', [line('naan', { stage: 'added', fired: false })], { cancelled: true, held: true, held_removed: 4 })];
+    const { shell } = fakeShell();
+    await render(shell);
+    expect(m.container.querySelector('[data-held-removed]')?.textContent).toBe('4 items removed at the counter');
+    m.unmount();
+    rounds = [round('O1', [line('karahi', { stage: 'done' })])];
+    await render(shell);
+    expect(m.container.querySelector('[data-held-removed]')).toBeNull();
+  });
+
   it('[02a v1.1.18 DN-50] an unpaid seating never shows the line', async () => {
     rounds = [round('O2', [line('naan', { stage: 'added', fired: false })], { held: true, held_after: 'karahi' })];
     const { shell } = fakeShell();

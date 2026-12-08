@@ -58,6 +58,22 @@ describe('[05 v1.0.58 QA6-23 R6-23] bestMatch — Enter opens the best match acr
   });
 });
 
+describe('[05 v1.0.72 QA14-24] Enter opens the only match by table or name', () => {
+  const o = (identifier: string) => ({ identifier });
+  it('"T3" → the joined "T3 + T2"; "t2" too; "Family" → "Family 1" (either tab)', () => {
+    expect(bestMatch('T3', [o('T3 + T2'), o('T13')], [], 'pay')).toEqual({ tab: 'pay', row: o('T3 + T2') });
+    expect(bestMatch('t2', [o('T3 + T2')], [], 'pay')).toEqual({ tab: 'pay', row: o('T3 + T2') });
+    expect(bestMatch('Family', [o('Family 1'), o('T5')], [], 'pay')).toEqual({ tab: 'pay', row: o('Family 1') });
+    expect(bestMatch('family', [], [o('Family 1')], 'pay')).toEqual({ tab: 'paid', row: o('Family 1') });
+  });
+  it('two such matches, a part of a word, or a longer number → nothing (QA11-1 stays)', () => {
+    expect(bestMatch('Family', [o('Family 1'), o('Family 2')], [], 'pay')).toBeNull();
+    expect(bestMatch('Family', [o('Family 1')], [o('Family 2')], 'pay')).toBeNull();
+    expect(bestMatch('Fam', [o('Family 1')], [], 'pay')).toBeNull();
+    expect(bestMatch('T1', [o('T13 + T12')], [], 'pay')).toBeNull();
+  });
+});
+
 describe('[05 v1.0.58 QA6-20] stableOrder while paying', () => {
   it('no known row changes group while the cashier is on a pay screen; a new row still comes in', () => {
     const memo = new Map();

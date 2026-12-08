@@ -1125,7 +1125,8 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   const readyRule = allowed.has('take-payment');
   const inboxBadge = useMemo(() => inboxUnseen(snap.rows, readyRule ? deskPay : undefined), [snap.rows, readyRule, deskPay]); // ⚠️ 05 v1.0.70 QA12-12
   // ⚠️ 05 v1.0.65 QA10-15: the inbox's Answer only on requests this person may answer
-  const answerableIds = useMemo(() => new Set(views.filter((v) => v.can_answer).map((v) => v.alert_id)), [views]);
+  // ⚠️ 05 v1.0.72 QA14-17: "Read only" only where the hub said can_answer false (never for a request the read missed)
+  const readOnlyIds = useMemo(() => new Set(views.filter((v) => !v.can_answer).map((v) => v.alert_id)), [views]);
   const deskCount = useDeskCount({ enabled: showBills || readyRule, transport: api as unknown as BillingTransport, live: liveBus, nowMs: clock.nowMs });
   const tabsCounted = useMemo(() => tabs.map((tab) => (tab.key === 'cashier' ? { ...tab, count: showBills ? deskCount : null } : tab)), [tabs, deskCount, showBills]);
   // 05 §8 Shift (task 39, R5): My shift with manage-own-shift granted outright (the hub's registry grant), every device
@@ -1520,7 +1521,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
         onOpen={tap}
         hasMore={cursor !== null}
         onMore={() => void loadInbox(cursor)}
-        answerable={answerableIds}
+        readOnly={readOnlyIds}
         toPay={readyRule ? deskPay : undefined} // ⚠️ QA8-13 → ⚠️ 05 v1.0.65 QA10-5: every device of a take-payment holder (the phone too)
       />
     );

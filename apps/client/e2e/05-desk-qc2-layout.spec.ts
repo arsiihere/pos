@@ -155,3 +155,50 @@ for (const lang of LANGS) {
     }
   });
 }
+
+// ⚠️ 05 v1.0.72 QA14-27 (MINOR): on Counter 2 opening a bill scrolled the whole page and cut the top bar. Opening any
+// bill (the first, the last in a scrolled rail) leaves the page and every parent of the desk at the top: the shell's bar
+// is whole at y 0, at 1366 × 768 (a small counter screen), 1456 × 816 and 1920 × 1080.
+for (const lang of LANGS) {
+  test(`[05 v1.0.72 QA14-27] opening a bill never scrolls the page or cuts the top bar (${lang})`, async ({ browser }, info: TestInfo) => {
+    t1RunsHere(info);
+    test.skip(info.project.name !== 'kiosk' && info.project.name !== 'tablet-landscape', 'the counter desk (kiosk or a tablet counter)');
+    const run = t1Run('bag', info, lang);
+    const cash = await screen(browser, info.project.use.viewport!);
+    try {
+      const page = cash.page;
+      await rushOff(page);
+      await signInOn(page, deviceFor(info), lang, 'Owner');
+      await shiftOpen(page, lang);
+      for (let i = 0; i < 7; i++) await payLater(page, lang, run.items.main.name);
+      await page.evaluate(() => (window.location.hash = '#/bills'));
+      await expect(page.locator('.dk-list .dk-row').nth(6)).toBeAttached({ timeout: 15_000 });
+      for (const size of [{ width: 1280, height: 720 }, { width: 1024, height: 768 }, { width: 1366, height: 768 }, ...SIZES]) {
+        await page.setViewportSize(size);
+        await page.waitForTimeout(300);
+        for (const which of ['first', 'last'] as const) {
+          const at = `${size.width} px ${lang} ${which}`;
+          const row = which === 'first' ? page.locator('.dk-list .dk-row').first() : page.locator('.dk-list .dk-row').last();
+          await row.click();
+          await expect(page.locator('.dk-acts .tk-btn').first()).toBeVisible({ timeout: 15_000 });
+          await page.waitForTimeout(300);
+          const scrolled = await page.evaluate(() => {
+            const out: string[] = [];
+            if (window.scrollY !== 0) out.push(`window ${window.scrollY}`);
+            // the page itself has nothing to scroll (a taller page lets any focus or key push the bar off)
+            const doc = document.scrollingElement!;
+            if (doc.scrollHeight > doc.clientHeight + 1) out.push(`page ${doc.scrollHeight} > ${doc.clientHeight}`);
+            const root = document.querySelector('.dk-root');
+            for (let el = root?.parentElement ?? null; el !== null; el = el.parentElement) if (el.scrollTop !== 0) out.push(`${el.tagName}.${el.className} ${el.scrollTop}`);
+            return out;
+          });
+          expect(scrolled, `${at} scrolled`).toEqual([]);
+          const bar = (await page.locator('header.top').boundingBox())!;
+          expect(bar.y, `${at} top bar`).toBeGreaterThanOrEqual(0);
+        }
+      }
+    } finally {
+      await closeAll(info, lang, cash);
+    }
+  });
+}

@@ -185,7 +185,7 @@ describe('[05 §6.25 guard] day close refused while shifts are open, a sign-off 
     const g = guardNow();
     // ⚠️ 05 v1.0.37 (BUG-11): + keyBalances for the listed keys (1); no seating listed (0)
     // ⚠️ 05 v1.0.59 QA7-1 (R7-1): + the open requests check before the unbilled list (1): 4 → 5
-    expect(g.statements).toBe(5);
+    expect(g.statements).toBe(6); // ⚠️ 05 v1.0.72 QA14-12: + the held-rounds read (5 → 6)
     const d = g.value!.details as { reason: string; orders: Array<{ order_id: string; identifier: string; total_minor: number }>; count: number };
     expect(d.reason).toBe('unbilled_orders');
     expect(d.count).toBe(41);
@@ -195,15 +195,15 @@ describe('[05 §6.25 guard] day close refused while shifts are open, a sign-off 
   });
 
   // ⚠️ 05 v1.0.59 QA7-1 (R7-1): the open requests check is the 3rd statement; nothing to block → 4 (was 3)
-  it('[05 #62] statements: an open shift answers with 1, a pending sign-off with 2, an open request with 3; nothing to block → 4 and null', async () => {
+  it('[05 #62] statements: an open shift answers with 1, a pending sign-off with 2, an open request with 3; nothing to block → 5 and null (⚠️ 05 v1.0.72 QA14-12: + the held-rounds read)', async () => {
     const { cashier, manager } = await start();
-    expect(guardNow()).toEqual({ value: null, statements: 4 });
+    expect(guardNow()).toEqual({ value: null, statements: 5 }); // ⚠️ 05 v1.0.72 QA14-12: + held
     const { ids05, comp } = openRequests(cashier);
     const requests = guardNow();
     expect(requests.statements).toBe(3);
     expect(requests.value!.details).toMatchObject({ reason: 'requests_open', count: 7 });
     await withdrawAll(cashier, [...ids05, comp]);
-    expect(guardNow()).toEqual({ value: null, statements: 4 });
+    expect(guardNow()).toEqual({ value: null, statements: 5 }); // ⚠️ 05 v1.0.72 QA14-12: + held
     const { alert_id } = await shortShift(cashier);
     const pending = guardNow();
     expect(pending.statements).toBe(2);
@@ -268,14 +268,14 @@ describe('[05 §6.24] CarryOverOrders', () => {
     expect(hub.deps.db.prepare('SELECT day_closed_at, carried_over FROM orders WHERE order_id = ?').get(order_id)).toEqual({ day_closed_at: null, carried_over: 0 });
   });
 
-  it('[05 §6.24] handler statements: 1 without a note, 2 with one, whatever the number of orders', async () => {
+  it('[05 §6.24] handler statements: 2 without a note, 3 with one, whatever the number of orders (⚠️ 05 v1.0.72 QA14-12: + the held read)', async () => {
     const { manager } = await start();
     const ids = [0, 1, 2].map((i) => takeawayOrder(hub, { prefix: `S${i}` }).order_id);
     const handled = measure('carry-over-orders');
     expect((await carry(manager, { order_ids: ids, reason_code: 'table_still_seated' })).status).toBe(200);
-    expect(handled()).toBe(1);
-    expect((await carry(manager, { order_ids: [ids[0]!], reason_code: 'other', note: noteSecret('see manager') })).status).toBe(200);
     expect(handled()).toBe(2);
+    expect((await carry(manager, { order_ids: [ids[0]!], reason_code: 'other', note: noteSecret('see manager') })).status).toBe(200);
+    expect(handled()).toBe(3);
   });
 
   it('[05 §6.24] refusals in order: 400 Zod (empty, 41, repeated id, unknown reason, extra field), 403 without close-business-day, 409 BUSINESS_DAY_NOT_OPEN, 400 per index (unknown, cancelled), 409 ORDER_BILLED', async () => {
@@ -633,7 +633,7 @@ describe('[05 §6.25 appender] open requests refuse the close; the appender writ
       billOrders([order_id]);
     }
     expect(n()).toBe(8); // ⚠️ 05 v1.0.59 QA7-1 (R7-1): the appender never reads the requests
-    expect(guardNow().statements + 8).toBeLessThanOrEqual(14); // ⚠️ 05 v1.0.59 QA7-1 (R7-1): guard ≤ 6 + 8
+    expect(guardNow().statements + 8).toBeLessThanOrEqual(15); // ⚠️ 05 v1.0.59 QA7-1 (R7-1): guard ≤ 6 + 8; ⚠️ 05 v1.0.72 QA14-12: guard ≤ 7
   });
 });
 
@@ -806,7 +806,7 @@ describe('[05 v1.0.37 §3.13, #63g] day close: one unbilled row per bill, with i
     const t5 = appendOrder(hub, { order_type: 'dine_in', seating_id: 'SEAT_G5', lines: [{ order_item_id: 'G5_1', item_id: FX.naan }] }).order_id;
 
     const { d, statements } = listed();
-    expect(statements).toBe(6); // ⚠️ 05 v1.0.59 QA7-1 (R7-1): + the open requests check (5 → 6)
+    expect(statements).toBe(7); // ⚠️ 05 v1.0.59 QA7-1 (R7-1): + the open requests check (5 → 6); ⚠️ 05 v1.0.72 QA14-12: + held (6 → 7)
     expect(d.count).toBe(4);
     expect(d.orders.map((o) => [o.order_id, o.order_ids, o.due_minor, o.total_minor])).toEqual([
       [root, [root, add1, add2], 3 * NAAN, 3 * NAAN],

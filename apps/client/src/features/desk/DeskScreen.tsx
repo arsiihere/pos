@@ -71,6 +71,11 @@ export interface DeskScreenProps {
   onCount?: (n: number) => void;
   /** ⚠️ 05 v1.0.48 QB-13: "Void them (manager)" — the void request flow for these lines (the route opens it) */
   onVoid?: (lines: Array<{ order_id: string; order_item_id: string; name: string; units: number }>, identifier: string) => void;
+  /**
+   * ⚠️ 05 v1.0.72 QA14-12: "Remove from bill" — 02b's RemoveItems (the existing unsent-line removal) of these held rounds,
+   * every live line; resolves null when removed, else the refusal (the route sends it; absent = no Remove)
+   */
+  onRemoveHeld?: (order_ids: string[], bill_id: string) => Promise<HubError | null>;
   /** the QR image of a static-QR mode (05a / DB-1 `qr.url`) */
   qrImage?: (mode: PaymentModeRow) => ReactNode;
   tablet?: boolean;
@@ -100,6 +105,8 @@ type Dialog =
   | { kind: 'declined' }
   // ⚠️ 05 v1.0.50 S2 (4): "I'll take it" — the confirm before TakeOverBill
   | { kind: 'takeover'; name: string | null }
+  // ⚠️ 05 v1.0.72 QA14-12 (owner ruling A): paying a bill with held (unsent) lines asks first — Send now / Remove from bill
+  | { kind: 'held'; units: number; busy?: true; sendOnly?: true }
   | null;
 // ⚠️ 05 v1.0.50 S6: QB-13's unsent-items dialog (Send now / Void / Pack) is removed — Paid on a dine-in / parking bill
 // fires every unsent line in the hub's closing transaction
@@ -218,6 +225,17 @@ const DROP_LABELS = new Map<string, string>();
 const refOf = (r: { bill_id: string | null; seating_id: string | null; order_id: string | null }): BillRef =>
   r.seating_id !== null ? { seating_id: r.seating_id } : r.order_id !== null ? { order_id: r.order_id } : { bill_id: r.bill_id! };
 
+/** ⚠️ 05 v1.0.47 QA-29 (F51), 05 v1.0.72 QA14-27: the page and the desk's scrolled parents back to the top, so the shell's
+ *  bar stays in view (after the open-shift card, and on every bill opened) */
+function pageToTop(root: HTMLElement | null): void {
+  for (let el = root?.parentElement ?? null; el !== null; el = el.parentElement) if (el.scrollTop > 0) el.scrollTop = 0;
+  try {
+    window.scrollTo(0, 0);
+  } catch {
+    /* no scrolling here */
+  }
+}
+
 export function DeskScreen(p: DeskScreenProps) {
   const { data } = p;
   const [rows, setRows] = useState<DeskRow[]>([]);
@@ -292,6 +310,10 @@ export function DeskScreen(p: DeskScreenProps) {
   const unsent = useRef<{ key: string | null; split_no: number; add: Parameters<DeskData['addPayment']>[0] | null; added: AddOk | null; close: Parameters<DeskData['closeSplit']>[0] | null } | null>(null);
   const finishPay = useRef<() => void>(() => undefined);
   const rootRef = useRef<HTMLDivElement | null>(null);
+  // ⚠️ 05 v1.0.72 QA14-27 (MINOR): opening a bill never leaves the page scrolled (Counter 2: the top bar was cut)
+  useEffect(() => {
+    if (selKey !== null) pageToTop(rootRef.current);
+  }, [selKey]);
   const [toast, setToast] = useState<ReactNode | null>(null);
   /** ⚠️ 05 v1.0.60 QA7-2 (R7-2): the money the last close took — "Thank you · Rs X" on the customer display for 5 s */
   const [thanks, setThanks] = useState<number | null>(null);
@@ -607,6 +629,19 @@ export function DeskScreen(p: DeskScreenProps) {
   const reprintCheck = bill !== null && paidRow === null && reprintCheckDue(bill);
   // ⚠️ 05 v1.0.53 S6b: the bill's held rounds (their lines tagged `held`), never on a paid bill
   const heldOrders = bill === null || bill.state === 'closed' || paidRow !== null ? [] : [...new Set(bill.lines.filter((l) => l.tags.includes('held')).map((l) => l.order_id))];
+  // ⚠️ 05 v1.0.72 QA14-12 (owner ruling A): a payment never starts over held lines — the question first (the first
+  // payment of a split / partial pay too: either answer leaves no held line, so it is never asked again)
+  const heldUnits = bill === null || heldOrders.length === 0 ? 0 : bill.lines.filter((l) => l.tags.includes('held')).reduce((a, l) => a + l.units, 0);
+  const heldSay = (text: string) => {
+    setToast(text);
+    setTimeout(() => setToast((x) => (x === text ? null : x)), 5000);
+  };
+  const askHeldRef = useRef<() => boolean>(() => false);
+  askHeldRef.current = () => {
+    if (heldOrders.length === 0 || done !== null) return false;
+    setDialog({ kind: 'held', units: heldUnits });
+    return true;
+  };
   // ⚠️ 05 v1.0.50 S2 (3), (4): another counter is taking payment for the open bill (its live hold) — frozen here; or
   // this counter's hold was taken over ("Taken over by Ali at 10:21") — frozen at once
   const holdOther =
@@ -750,6 +785,7 @@ export function DeskScreen(p: DeskScreenProps) {
     if (frozenRef.current || bill.state === 'closed') return;
     if (m === 'cash' && drawerOther !== null) return;
     if (reqBlockRef.current) return; // QA5-8
+    if (askHeldRef.current()) return; // ⚠️ 05 v1.0.72 QA14-12
     startPay(bill);
     // ⚠️ 05 v1.0.61 QA8-7 (R8-18): a method switch empties the cash box and its note pick (never Rs 700,070)
     if (m !== method) {
@@ -795,6 +831,7 @@ export function DeskScreen(p: DeskScreenProps) {
     // ⚠️ 05 v1.0.58 QA6-7 (R6-7): Split is a payment start like a method — a bill with a discount or a void waiting for
     // a manager takes no hold and opens no split sheet (the other counter stays free); the reason is already on the bill
     if (a === 'split' && reqBlockRef.current) return;
+    if (a === 'split' && askHeldRef.current()) return; // ⚠️ 05 v1.0.72 QA14-12
     if (a === 'split') startPay(bill);
     if (a === 'split') setFlow({ kind: 'split' });
     if (a === 'discount') setFlow({ kind: 'discount' });
@@ -2055,12 +2092,7 @@ export function DeskScreen(p: DeskScreenProps) {
           if (r.ok) {
             // ⚠️ 05 v1.0.47 QA-29 (F51): the open-shift card was the tall panel — the page and the desk's scrolled
             // parents go back to the top so the shell's bar stays in view
-            for (let el = rootRef.current?.parentElement ?? null; el !== null; el = el.parentElement) if (el.scrollTop > 0) el.scrollTop = 0;
-            try {
-              window.scrollTo(0, 0);
-            } catch {
-              /* no scrolling here */
-            }
+            pageToTop(rootRef.current);
             return void loadShift();
           }
           // QA-9 (DG-6): one drawer, one open shift — say whose (409 DRAWER_IN_USE { shift_id, staff_name, drawer_device_id })
@@ -2150,7 +2182,7 @@ export function DeskScreen(p: DeskScreenProps) {
         onPick={pickMethod}
         top={splitTop}
         footTop={splitFoot}
-        {...(split || reopenedOpen || reqBlock ? {} : { onMixed: () => (resetPay(), startPay(bill), setMixed({ first: 'cash', then: 'card', amount: null })) })}
+        {...(split || reopenedOpen || reqBlock ? {} : { onMixed: () => (askHeldRef.current() ? undefined : (resetPay(), startPay(bill), setMixed({ first: 'cash', then: 'card', amount: null }))) })}
       />
     );
   else if (method === 'cash')
@@ -2749,6 +2781,86 @@ export function DeskScreen(p: DeskScreenProps) {
             >
               {t('billing.desk.hold.take')}
             </button>
+          </div>
+        </div>
+      )}
+      {dialog?.kind === 'held' && (
+        <div className="tk-dlg dk-dlg--700" role="dialog" aria-modal="true" data-held-dlg data-desk-dlg>
+          <h2>{fill(t(dialog.units === 1 ? 'held.pay_q_one' : 'held.pay_q'), { n: String(dialog.units) })}</h2>
+          <p>{t('held.pay_p')}</p>
+          {dialog.sendOnly === true && <p className="tk-banner tk-banner--danger" role="alert" data-held-sent>{t('held.already_sent')}</p>}
+          <div className="tk-dlg__acts">
+            {p.onRemoveHeld !== undefined && dialog.sendOnly !== true && (
+              <button
+                type="button"
+                className="tk-btn tk-btn--lg"
+                data-held-remove
+                {...off(dialog.busy === true || offline)}
+                onClick={() => {
+                  if (dialog.busy === true || offline) return;
+                  const ids = heldOrders;
+                  setDialog({ ...dialog, busy: true });
+                  ownChangeAt.current = p.now();
+                  // ⚠️ 05 v1.0.72 QA14-12 (lead Option 1): Remove — only the bill's pay-hold holder (this counter takes the
+                  // hold first; released again unless it was already paying), only held lines; the hub recomputes the bill
+                  // and writes the trail row. Sent meanwhile (409 ITEM_WRONG_STAGE sent) → asked again, Send now only.
+                  const b = bill;
+                  if (b === null) return setDialog(null);
+                  const owned = b.bill_id !== null && holdingRef.current === b.bill_id;
+                  void (async () => {
+                    const h = owned ? null : await data.startPaying({ bill_ref: refNow(b) });
+                    if (h !== null && !h.ok) {
+                      setDialog(null);
+                      return setErr(errText(h.error));
+                    }
+                    const bill_id = h === null ? b.bill_id! : h.data.bill_id;
+                    const e = await p.onRemoveHeld!(ids, bill_id);
+                    if (h !== null && holdingRef.current !== bill_id) void data.stopPaying({ bill_id });
+                    if (e !== null && e.kind === 'api' && e.code === 'ITEM_WRONG_STAGE') {
+                      await reread();
+                      return setDialog({ kind: 'held', units: dialog.units, sendOnly: true });
+                    }
+                    setDialog(null);
+                    if (e !== null) return setErr(errText(e));
+                    heldSay(fill(t('held.removed_toast'), { n: String(dialog.units) }));
+                    void reread();
+                  })();
+                }}
+              >
+                <Ico n="x" />
+                {t('held.pay_remove')}
+              </button>
+            )}
+            {data.sendHeldOrder !== undefined && (
+              <button
+                type="button"
+                className="tk-btn tk-btn--lg tk-btn--primary"
+                data-held-send
+                {...off(dialog.busy === true || offline)}
+                onClick={() => {
+                  if (dialog.busy === true || offline) return;
+                  const ids = heldOrders;
+                  setDialog({ ...dialog, busy: true });
+                  ownChangeAt.current = p.now();
+                  // ⚠️ 05 v1.0.72 QA14-12: Send now fires them (02b SendHeldOrder), never silently (QA12-6): a toast says so
+                  void (async () => {
+                    for (const order_id of ids) {
+                      const r = await data.sendHeldOrder!({ order_id });
+                      if (!r.ok) {
+                        setDialog(null);
+                        return setErr(errText(r.error));
+                      }
+                    }
+                    setDialog(null);
+                    heldSay(fill(t('held.sent_toast'), { n: String(dialog.units) }));
+                    void reread();
+                  })();
+                }}
+              >
+                <Ico n="check" />
+                {t('held.pay_send')}
+              </button>
+            )}
           </div>
         </div>
       )}

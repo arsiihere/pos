@@ -196,6 +196,20 @@ describe('[02b-TK L-CLIENT-6b item 3] takeaway sheets', () => {
     m.unmount();
   });
 
+  it('[05 v1.0.72 QA14-1] a deal opened from "4…" starts at the typed quantity: Rs 4 × price on the primary; Add adds 4', () => {
+    const config = cfg();
+    const added: CartLine[] = [];
+    const m = mount();
+    m.render(<DealSheet look="tk" config={config} unitOf={configUnits(config)} inputs={inputs(config)} deal_id="D1" initial={null} start_qty={4} sheet={false} newKey={newKey} onAdd={(l) => added.push(l)} onClose={() => {}} />);
+    const sections = m.container.querySelectorAll('section');
+    m.click(m.button('Chicken Karahi — Half', sections[0]!));
+    m.click(m.button('Naan', sections[1]!));
+    expect(m.container.querySelector('.tk-sheet__go')?.textContent).toBe('Add to order·Rs 12,800Enter');
+    m.click(m.container.querySelector<HTMLButtonElement>('.tk-sheet__go'));
+    expect(added[0]!.quantity).toBe(4);
+    m.unmount();
+  });
+
   it('[urdu-todo] a time inside a sentence is an LTR isolate; the photo is the name\'s initials', () => {
     expect(ltr('7:02 AM')).toBe('\u20667:02 AM\u2069');
     expect(monogram('Chicken Karahi — Half')).toBe('CK');

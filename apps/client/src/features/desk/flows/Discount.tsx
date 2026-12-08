@@ -91,7 +91,16 @@ export function DiscountSheet({ bill, reasons, busy, err, onCancel, onAsk, previ
       onClose={onCancel}
       foot={
         <>
-          <span className="muted dk-u2-needs" {...(needNote ? { 'data-disc-need-note': '' } : {})}>{needNote ? i18n('billing.desk.disc_add_note') : giving ? i18n(right === 'give_pin' ? 'billing.disc.give_pin_help' : 'billing.disc.give_help') : dt('disc.needs')}</span>
+          {/* ⚠️ 05 v1.0.72 QA14-18 (MINOR): a refusal ("The most you can give is Rs 130") is the footer's line — always in
+              view, never under "Your role can give this discount" */}
+          {err !== null ? (
+            <span className="dk-why dk-why--danger dk-u2-needs" role="alert" data-disc-err>
+              <Ico n="warn" />
+              {err}
+            </span>
+          ) : (
+            <span className="muted dk-u2-needs" {...(needNote ? { 'data-disc-need-note': '' } : {})}>{needNote ? i18n('billing.desk.disc_add_note') : giving ? i18n(right === 'give_pin' ? 'billing.disc.give_pin_help' : 'billing.disc.give_help') : dt('disc.needs')}</span>
+          )}
           <button type="button" className="tk-btn tk-btn--xl tk-btn--primary" {...(ready ? {} : { 'aria-disabled': true as const })} onClick={ask} data-disc-ask {...(giving ? { 'data-disc-give': '' } : {})}>
             <Ico n={giving ? 'percent' : 'shield'} />
             {giving ? i18n('billing.discount.apply') : dt('disc.ask')}
@@ -99,12 +108,6 @@ export function DiscountSheet({ bill, reasons, busy, err, onCancel, onAsk, previ
         </>
       }
     >
-      {err !== null && (
-        <div className="dk-why dk-why--danger">
-          <Ico n="warn" />
-          {err}
-        </div>
-      )}
       {/* ⚠️ 05 v1.0.54 QA5-40 (R5-40): one discount per bill — a new one replaces it (a manager approves); no round-down helper (S4) */}
       {bill.discount !== null && bill.discount.discount_minor > 0 && (
         <div className="dk-why" data-disc-replaces>

@@ -27,6 +27,8 @@ export const FROM_05 = [
   'unsent_packed',
   // ⚠️ 05 v1.0.50 S2: billing's registerAuditAction (BillTakenOver)
   'bill_taken_over',
+  // ⚠️ 05 v1.0.72 QA14-12: billing's registerAuditAction (HeldLinesRemoved)
+  'held_removed',
 ];
 
 export const ENV_ACTOR = 'st-env';

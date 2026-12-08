@@ -180,6 +180,9 @@ export const AUDIT_ACTIONS = [
   // ⚠️ 05 v1.0.50 S2 (owner 2026-11-30 DESK simplify): a bill's payment hold taken over by another counter
   // (BillTakenOver, billing's map)
   'bill_taken_over',
+  // ⚠️ 05 v1.0.72 QA14-12: a bill's held (never sent) round removed at pay by the hold's cashier (HeldLinesRemoved,
+  // billing's map)
+  'held_removed',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 

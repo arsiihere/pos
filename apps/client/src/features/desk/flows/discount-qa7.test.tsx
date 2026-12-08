@@ -119,3 +119,25 @@ describe('[05 v1.0.59 QA7-17 (R7-17)] a discount with reason "Other" needs a not
     expect(why).not.toContain('Not paid');
   });
 });
+
+// ⚠️ 05 v1.0.72 QA14-18 (MINOR): at 25 % the refusal "The most you can give is Rs 130" sat above the visible part of the
+// dialog while the footer still said "Your role can give this discount". The refusal is the footer's line now (always
+// in view), in place of "can give".
+describe('[05 v1.0.72 QA14-18] the over-cap refusal is in the visible footer; it never says "can give"', () => {
+  it('Give at 25 % → DISCOUNT_TOO_LARGE: the footer reads "The most you can give is Rs 130", not "Your role can give"', async () => {
+    const fx = await desk({}, { discountRight: 'give' });
+    fx.applyDiscount = async () => ({ ok: false, error: { kind: 'api', status: 409, code: 'DISCOUNT_TOO_LARGE', details: { max_minor: 13_000 } } });
+    await open('T7');
+    await tap('Discount', '.dk-acts');
+    await tap('Percent', '.tk-sheet .dk-seg');
+    await type($('.tk-sheet .dk-in input') as HTMLInputElement, '25');
+    await tap('Regular customer', '.tk-sheet .dk-reasons');
+    expect(txt('.tk-sheet__f')).toContain('Your role can give this discount');
+    m.click($('[data-disc-ask]'));
+    await flush(12);
+    const foot = txt('.tk-sheet__f');
+    expect(foot).toContain('The most you can give is Rs 130');
+    expect(foot).not.toContain('can give this discount');
+    expect($$('.tk-sheet .dk-why--danger')).toHaveLength(1);
+  });
+});

@@ -100,6 +100,8 @@ export interface SeatingOrder {
   held_after?: 'karahi' | null;
   /** ⚠️ 02b v1.0.46 DN-B49 (QA12-6): a held round fired by the bill's Paid (the hub's reads say held = false once billed); absent = an older hub */
   held_paid?: 'after_karahi' | 'plain' | null;
+  /** ⚠️ 05 v1.0.72 QA14-12: units of this held round the counter removed from the bill at pay; absent = none */
+  held_removed?: number;
   has_phone: boolean;
   /** EngineOrder.promise_ms while the order is in the engine, else null */
   promise_ms: number | null;

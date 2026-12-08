@@ -332,7 +332,11 @@ SELECT 'set', mode_id, NULL, NULL, typed_total_minor, NULL, NULL, NULL FROM card
 UNION ALL
 SELECT 'nrc', bp.payment_id, NULL, pv.by_staff_id, bp.amount_minor, NULL, NULL, NULL
   FROM bill_payments bp JOIN shifts s ON s.shift_id = bp.shift_id JOIN payment_verifications pv ON pv.payment_id = bp.payment_id
- WHERE bp.removed_at IS NULL AND pv.outcome = 'not_received' AND ${DAY_SHIFT}`;
+ WHERE bp.removed_at IS NULL AND pv.outcome = 'not_received' AND (${DAY_SHIFT}
+   -- ⚠️ 05 v1.0.72 QA14-10: an EARLIER day session's payment marked Not received after the previous day close (between
+   -- days, or during this day) — its own day report was closed (frozen), so this day's carries it
+   OR (@opened_at IS NOT NULL AND ${EARLIER_SHIFT}
+       AND pv.at > COALESCE((SELECT MAX(pz.issued_at) FROM z_reports pz WHERE pz.issued_at <= @opened_at), 0)))`;
 interface DeskDayRow {
   src: 'unv' | 'pos' | 'set' | 'nrc';
   a: string | null;
