@@ -508,9 +508,8 @@ test('[golden service 7 · D1-8] T3 (Bilal\'s, seated, locked): Owais cannot cle
 
   // ⚠️ 02a v1.1.16 DN-27 (review H-11): Imran (manager) is ordering at T3 on his phone; Bilal's Guests left → Clean anyway
   // → 409 TABLE_NOT_YOURS { locked_by Imran } → the plain message by the refusal's ids; nothing else changes
-  // Bilal lets go of his own lock first (More → Let go of the table)
-  await ui.openTable(t1, 'T3', floorOf('T3'));
-  await ui.more(t1, 'release_mine');
+  // ⚠️ 02a v1.1.22 DN-71 (QA16-14): Seat now gave Bilal's lock back at once — nobody is ordering, nothing to let go of
+  await expect.poll(async () => (await tileOf(request, owais, 'T3')).lock ?? null, { message: 'DN-71: Seat now holds no lock' }).toBeNull();
   const imran = imranOnPhone();
   await expect.poll(async () => (await imran.command(request, 'OpenTable', { table_id: tile.table_id, seating_id: tile.seating_id })).status, { message: 'Imran takes the free lock' }).toBe(200);
   await t1.evaluate((id) => (window.location.hash = `#/tables?floor=${id}`), floorOf('T3'));
@@ -1125,6 +1124,12 @@ test('[golden service 19 · QA15-18] Ask for bill: within 2 s of the tablet\'s R
   await expect.soft(row, 'QA15-18: asked on the desk at once').not.toHaveClass(/dk-row--quiet/, { timeout: 2_000 });
 });
 
+/** the Pass card of the table's newest order (a table seated again keeps its older cards on the Pass) */
+function newestCard(pass: Page, table: string) {
+  const id = Object.values(g.state().orders).filter((o) => o.table_id === tableId(table)).at(-1)!.order_id;
+  return pass.locator(`article.pc[data-order="${id}"]`);
+}
+
 // ⚠️ 03b v1.0.31 KQ16-1 · 02a v1.1.22 DN-70 (QA16-2 MAJOR, owner ruling 9 Dec): T1 Karahi done + Naan waiting — the Pass
 // card is "1 of 2 ready" (HOLD AT PASS kept, Ready to serve off); the tablet serves the Karahi on its own, "1 of 2 ready".
 test('[golden service 20 · QA16-2] T-n Karahi done, Naan waiting: the Pass card "1 of 2 ready" with Ready to serve off; the tablet sheet "1 of 2 ready" and the Karahi servable', async ({ request }) => {
@@ -1136,7 +1141,7 @@ test('[golden service 20 · QA16-2] T-n Karahi done, Naan waiting: the Pass card
   await ui.addItem(t, 'Naan', 1);
   await ui.send(t);
   await ui.cook(screens['kds:karahi']!.page, table, 'Chicken Karahi');
-  const card = ui.passCard(pass, table);
+  const card = newestCard(pass, table);
   const btn = card.locator('.pc__f .btn--ready');
   await expect.soft(btn, 'QA16-2: "1 of 2 ready"').toHaveText('1 of 2 ready', { timeout: 15_000 });
   await expect.soft(btn, 'QA16-2: Ready to serve off').toBeDisabled();
@@ -1267,9 +1272,13 @@ test('[golden service 24 · QA16-26] T-n Karahi + Naan + Handi: the unfired Tand
   await ui.addItem(t, 'Naan', 1);
   await ui.addItem(t, 'Chicken Handi', 1);
   await ui.send(t);
-  const card = ui.passCard(pass, table);
+  const card = newestCard(pass, table);
   await expect(card, 'the round is on the Pass').toHaveCount(1, { timeout: 15_000 });
-  await expect.poll(() => g.hub.deps.db.prepare(`SELECT COUNT(*) FROM print_jobs WHERE kind = 'kitchen' AND station_id = ?`).pluck().get(STATIONS.handi.station_id), { timeout: 15_000 }).toBeGreaterThan(0);
+  // this order's own tickets (the table may hold older orders): the Karahi's and the Handi's, at fire
+  const order_id = await card.getAttribute('data-order');
+  await expect
+    .poll(async () => g.hub.deps.db.prepare(`SELECT COUNT(DISTINCT station_id) FROM print_jobs WHERE kind = 'kitchen' AND order_id = ? AND station_id IN (?, ?)`).pluck().get(order_id, STATIONS.karahi.station_id, STATIONS.handi.station_id), { timeout: 15_000 })
+    .toBe(2);
   printerAnswers(table, true);
   const chip = (name: string) => card.locator('.pl', { hasText: name }).locator('[data-tag]');
   await expect.soft(chip('Chicken Karahi'), 'QA16-26: the Karahi printed').toHaveText('Printed', { timeout: 15_000 });
@@ -1278,5 +1287,5 @@ test('[golden service 24 · QA16-26] T-n Karahi + Naan + Handi: the unfired Tand
   await expect.soft(chip('Naan'), 'QA16-26: neutral, never the failure warning').not.toHaveClass(/ptag--warn/);
   await pass.reload();
   kashif.token = await ui.signIn(pass, PEOPLE.kashif.name, PEOPLE.kashif.pin);
-  await expect.soft(ui.passCard(pass, table).locator('.pl', { hasText: 'Naan' }).locator('[data-tag]'), 'QA16-26: after a reload too').toHaveText('Prints when started', { timeout: 15_000 });
+  await expect.soft(newestCard(pass, table).locator('.pl', { hasText: 'Naan' }).locator('[data-tag]'), 'QA16-26: after a reload too').toHaveText('Prints when started', { timeout: 15_000 });
 });
