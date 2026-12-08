@@ -401,6 +401,8 @@ describe('[05 §6.12] CloseSplit — one transaction: invoice, folds, outbox row
       ['DiscountFrozen', 'bill', bill_id],
       ['OrdersBilled', 'order', t.rounds[0].order_id],
       ['BillClosed', 'table', t.table_id],
+      // ⚠️ 08c §4.5 Q-2 (05 v1.0.74 §6.12): the last split close appends + one OrderCosted per order (the test hub registers 08c's bill-close appender, as the boot does)
+      ...[t.rounds[0].order_id, t.rounds[1].order_id].sort().map((order_id) => ['OrderCosted', 'order', order_id]),
     ]);
     expect(r.events[1]!.payload).toEqual({ bill_id, frozen_minor: 0, line_ids: [...t.rounds[0].lines, ...t.rounds[1].lines] });
     expect(r.events[2]!.payload).toEqual({ order_ids: [t.rounds[0].order_id, t.rounds[1].order_id], bill_id });
@@ -516,7 +518,8 @@ describe('[05 §6.12] CloseSplit — one transaction: invoice, folds, outbox row
     const r2 = await close(cashier.who, { bill_ref: ref, split_no: 2, expected_total_minor: t2 });
     expect(r2.status, JSON.stringify(r2.error)).toBe(200);
     expect(r2.result).toMatchObject({ bill_state: 'closed', invoice_ref: 'S000002', total_minor: 76_300 });
-    expect(r2.events.map((e) => e.event_type)).toEqual(['InvoiceIssued', 'OrdersBilled', 'BillClosed']);
+    // ⚠️ 08c §4.5 Q-2 (05 v1.0.74 §6.12): the last split close appends + one OrderCosted per order (the test hub registers 08c's bill-close appender, as the boot does)
+    expect(r2.events.map((e) => e.event_type)).toEqual(['InvoiceIssued', 'OrdersBilled', 'BillClosed', 'OrderCosted']);
     expect(invoiceOf(r2)).toMatchObject({ subtotal_minor: 80_000, discount_minor: 8_000, rounding_minor: -20, discount_line_ids: null });
     expect(invoiceOf(r2).lines.map((l) => [l['order_item_id'], l['units'], l['base_minor'], l['discount_minor'], l['tax_profile_id']])).toEqual([
       ['D_L', 2, 50_000, 5_000, null],
@@ -606,7 +609,8 @@ describe('[05 §6.12] CloseSplit — one transaction: invoice, folds, outbox row
     await pay(cashier.who, { order_id: o.order_id }, 1, 'card', 6_300); // 60.00 + 5 % 3.00 = 63.00
     const r = await close(cashier.who, { bill_ref: { order_id: o.order_id }, split_no: 1, expected_total_minor: 6_300 });
     expect(r.status, JSON.stringify(r.error)).toBe(200);
-    expect(r.events.map((e) => e.event_type)).toEqual(['InvoiceIssued', 'DiscountFrozen', 'OrdersBilled']);
+    // ⚠️ 08c §4.5 Q-2 (05 v1.0.74 §6.12): the last split close appends + one OrderCosted per order (the test hub registers 08c's bill-close appender, as the boot does)
+    expect(r.events.map((e) => e.event_type)).toEqual(['InvoiceIssued', 'DiscountFrozen', 'OrdersBilled', 'OrderCosted']);
     expect(invoiceOf(r)).toMatchObject({ order_type: 'takeaway', payment_class: 'digital', total_minor: 6_300, change_minor: 0 });
     expect(jobDoc((r.result!['receipt'] as { job_id: string }).job_id).blocks).not.toContainEqual({ drawer: true });
   });
@@ -1021,7 +1025,8 @@ describe('[05 #30, #41, H1-23, H6-2] CloseSplit — open comp / remove_comp requ
     // each obsolete close tells its requester (01d request_result: AlertRaised + AttemptSent)
     const tell = ['AlertClosed', 'AlertRaised', 'AttemptSent'];
     expect(r1.events.map((e) => e.event_type)).toEqual(['InvoiceIssued', 'DiscountFrozen', ...tell, ...tell]);
-    expect(r2.events.map((e) => e.event_type)).toEqual(['InvoiceIssued', 'OrdersBilled', 'BillClosed', ...tell, ...tell]);
+    // ⚠️ 08c §4.5 Q-2 (05 v1.0.74 §6.12): the last split close appends + one OrderCosted per order (the test hub registers 08c's bill-close appender, as the boot does)
+    expect(r2.events.map((e) => e.event_type)).toEqual(['InvoiceIssued', 'OrdersBilled', 'BillClosed', 'OrderCosted', ...tell, ...tell]);
     expect(r2.events.filter((e) => e.event_type === 'AlertClosed').map((e) => e.payload['alert_id']).sort()).toEqual([compNId, waiver].sort());
   });
 });
@@ -1195,7 +1200,9 @@ describe('[05 #35, §6.12 Statements] CloseSplit — no printer; statements fixe
     }
     // ensure bill, splits, orders, orderLines, pendingVoids, listOpen, number, the seating's other bills,
     // billPrinterFor, the post-fold read, printDocument (2), bill_print_jobs = 13 (§6.12: ≤ 18, fixed)
-    expect(counts).toEqual([13, 13]);
+    // ⚠️ 08c §4.5 Q-2 (05 v1.0.74 §6.12 Statements): + 1 handler read of 08c's bill-close appender (registered by the test
+    // hub as by the boot) at the last split → 14; an earlier split stays 13. Its folds are outside this count.
+    expect(counts).toEqual([14, 14]);
   });
 });
 

@@ -6,6 +6,7 @@
 import type { OrderCostedPayload, PosEvent } from '@pos/events';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { BillView } from '../../src/billing/queries/bill';
+import { resetBillCloseAppenders } from '../../src/billing/close-hooks';
 import { resetFiscalAdapters } from '../../src/billing/fiscal/port';
 import { saleCostProjection } from '../../src/inventory/sale-cost/projection';
 import { branchConfig, runBranchConfigHooks, swapBranchConfig } from '../../src/sync/branch-config-holder';
@@ -96,6 +97,7 @@ function rebuild(): Record<string, number> {
 describe('[08c §5.1] projection sale_cost', () => {
   it('[08c #22] rebuild: reset + replay of a day (bill closes, reopen, weight change, return, carried order, day close) gives byte-equal sale_line_costs; a republish before the rebuild changes nothing', async () => {
     kit = await startKit();
+    resetBillCloseAppenders(); // ⚠️ 08c §4.5 Q-2 (run 2 n-11): this file writes its OrderCosted by hand; b1's appender off
     const seqs: number[] = [];
     // 1. a dine-in bill of two naans, costed at its close
     const a = await dineInBill(kit, { prefix: 'A', lines: 2 });
@@ -156,6 +158,7 @@ describe('[08c §5.1] projection sale_cost', () => {
 
   it('[08c #22] C4: bill_close / day_close are first-wins (INSERT OR IGNORE); C4a: weight_change replaces the row; a rebuild keeps both rules', async () => {
     kit = await startKit();
+    resetBillCloseAppenders(); // ⚠️ 08c §4.5 Q-2 (run 2 n-11): this file writes its OrderCosted by hand; b1's appender off
     const a = await dineInBill(kit, { prefix: 'F', lines: 2 });
     const first = costed(a.order_id, 'bill_close', a.bill_id, [['F_N1', { cost: 1_000 }]]);
     // a later bill_close / day_close for the same line (and a new one) changes nothing for the line already costed
@@ -187,6 +190,7 @@ describe('[08c §5.1] projection sale_cost', () => {
 
   it('[08c §5.1] the fold is ONE statement per OrderCosted (meter), whatever the number of lines and the trigger', async () => {
     kit = await startKit();
+    resetBillCloseAppenders(); // ⚠️ 08c §4.5 Q-2 (run 2 n-11): this file writes its OrderCosted by hand; b1's appender off
     const a = await dineInBill(kit, { prefix: 'M', lines: 3 });
     const three = costed(a.order_id, 'bill_close', a.bill_id, [['M_N1', { cost: 1 }], ['M_N2', { cost: 2 }], ['M_N3', { cost: 3 }]]);
     const weight = costed(a.order_id, 'weight_change', a.bill_id, [['M_N1', { cost: 5 }], ['M_N2', { cost: 6 }]]);
