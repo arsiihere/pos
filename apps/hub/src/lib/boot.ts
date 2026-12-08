@@ -36,6 +36,8 @@ import { registerAuditProjections } from '../audit/index.js';
 import { registerBillingProjections, startBillingWorkers } from '../billing/index.js';
 import { startPrintWorker } from '../print/boot.js';
 import { registerTablesProjection } from '../tables/index.js';
+import { warmCostInputsAtBoot } from '../inventory/inputs.js';
+import { registerSaleCostProjection } from '../inventory/sale-cost/projection.js';
 import { publisherFor } from '../ws/server.js';
 import { httpCloudClient, type CloudClient } from '../setup/cloud-client.js';
 import { startConfirmTask } from '../setup/confirm-task.js';
@@ -206,6 +208,7 @@ export async function boot(opts: BootOptions): Promise<BootHandle> {
       healthRead(phase, current, true, isConfirmed(config), provisioned.branch_id, opened.alarm, staffBuildFor(app), db),
     );
     await runStep('5', ctx);
+    warmCostInputsAtBoot(app.log); // 08 Part C C8: after step 5 swapped the stored config in
     current = '6';
     await runStep('6', ctx);
     current = '7';
@@ -333,6 +336,7 @@ export function registerHubProjections(projections: ProjectionRegistry): void {
   registerAuditProjections(projections); // 04 §6.6: events only, order free (§5)
   registerBillingProjections(projections); // 05 §5, G-20: after orders, tables and audit
   projections.register(deviceProfilesProjection()); // 05a §5.1: after 03b device_roles (its point_id wins a catch-up)
+  registerSaleCostProjection(projections); // 08c §5.1: OrderCosted only, reads no other projection (order free)
 }
 
 function createDeps(
