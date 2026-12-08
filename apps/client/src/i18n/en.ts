@@ -2616,6 +2616,16 @@ export const en = {
   'held.round': 'Held round',
   'held.tag': 'Held',
   'held.on_bill': 'Held on the bill — not sent to the kitchen',
+  // ⚠️ 05 v1.0.72 QA14-12 (owner ruling A): paying a bill with held lines asks first
+  'held.pay_q': '{n} items held, not sent yet.',
+  'held.pay_q_one': '1 item held, not sent yet.',
+  'held.pay_p': 'Send them to the kitchen now, or take them off the bill before taking the money.',
+  'held.pay_send': 'Send now',
+  'held.pay_remove': 'Remove from bill',
+  'held.sent_toast': 'Held items sent to the kitchen ({n})',
+  'held.removed_toast': 'Held items removed from the bill ({n})',
+  'held.dayclose': 'Not sent yet: {list}. Send now or Remove from bill on the Cash desk first.',
+  'held.already_sent': 'Already sent to the kitchen — it stays on the bill.', // ⚠️ 05 v1.0.72 QA14-12: Remove refused, the waiter sent it meanwhile
   'held.queued': 'Held · not sent to hub yet',
   'held.bill_paid': 'This bill was paid — round not added',
   'held.send': 'Send to kitchen',
@@ -2738,6 +2748,9 @@ export const en = {
   // ⚠️ 03b v1.0.28 KQ13-4 (QA13-4): a Start / Done / Undo the hub never answered (asked twice, same id)
   'kds.not_saved': 'Not saved · try again',
   'kds.gone': 'This order is no longer in the kitchen',
+  'kds.refunded': "Refunded · don't cook",
+  'kds.refunded_lines': '{lines}',
+  'kds.refunded_ok': 'OK',
   'kds.changed': 'Already {stage}',
   'kds.changed.served': 'served',
   'kds.changed.removed': 'removed',
@@ -4165,6 +4178,7 @@ export const en = {
   'billing.report.kpi_rejected': '{count} not accepted',
   'billing.report.kpi_waiting': '{count} waiting',
   'billing.report.kpi_all_sent': 'All sent',
+  'billing.report.kpi_none_required': 'None required', // ⚠️ 05 v1.0.72 QA14 NIT
   'billing.report.kpi_fiscal_sub': '{acked} accepted · {rejected} not accepted',
   'billing.report.sales': 'Sales',
   'billing.report.gross': 'Gross',
@@ -4484,6 +4498,7 @@ export const en = {
   // ⚠️ 02b v1.0.29 §8 (owner 2026-11-28 QA-R2, BUG-7): a token handed over in full that still owes
   'q.owes': 'Handed — owes',
   'q.yesterday': 'From yesterday', // ⚠️ 05 v1.0.59 QA7-8 (R7-8)
+  'q.from_dr': 'From {dr}', // ⚠️ 05 v1.0.72 QA14-21: carried from a same-date day ("From DR-0001")
   'q.owes_row': 'Handed — owes {amount}',
   'q.collect': 'Hand over',
   'q.collect_pay': 'Take payment',
@@ -4953,6 +4968,7 @@ export const en = {
   'billing.card_check.pos': 'POS total',
   'billing.card_check.typed': 'Slip total',
   'billing.card_check.save': 'Save',
+  'billing.card_check.saving': 'Saving…', // ⚠️ 05 v1.0.72 QA14-28
   'billing.card_check.match': 'Matches',
   'billing.shift.wallets': 'Wallets', // QD-4 (R3-9, F10): wallets are their own line, never in "Card"
   // ---- end 05 v1.0.50 S1 ----
@@ -4998,6 +5014,7 @@ export const en = {
   // ---- end 05 v1.0.50 S5 – S9 ----
   // ---- 05 v1.0.50 S2 / S3 (lane-05/simplify-s2: bill hold, no 2-minute undo) ----
   'audit.action.bill_taken_over': 'Bill taken over', // S2: the `bill_taken_over` audit / trail row
+  'audit.action.held_removed': 'Held items removed at pay', // ⚠️ 05 v1.0.72 QA14-12: the `held_removed` audit / trail row
   'errors.BILL_HELD_ELSEWHERE': '{name} is taking payment for this bill on another counter', // S2: 409 BILL_HELD_ELSEWHERE
   'billing.desk.hold.taking': '{device} ({name}) is taking payment · {time}', // S2 (3): the frozen bill's banner on another counter
   'errors.DROP_OVER_DRAWER': 'More than this drawer can drop — ask a manager.',
@@ -5093,6 +5110,8 @@ export const en = {
   // ⚠️ 02a v1.1.16 §8 (#91): a queued command dropped on replay as TABLE_SEATING_CHANGED (the queue log lists it)
   'dn.t.not_sent': '{n} not sent',
   'dn.t.reopened': 'Reopened',
+  'dn.st.drinks_ready': 'Drinks ready',
+  'dn.st.refunded': 'Refunded',
   'dn.st.ready': 'Food ready',
   'dn.st.food': 'Paid · food coming',
   // ⚠️ 02a v1.1.18 DN-47 – DN-50 / 02b v1.0.46 DN-B49 / 03b v1.0.27 KQ12-1 (QA12-1, QA12-6): the bill and the table are separate
@@ -5108,6 +5127,8 @@ export const en = {
   'dn.held.sent': 'Sent',
   'dn.held.paid_naan': 'Held naan sent: bill paid',
   'dn.held.paid_items': 'Held items sent: bill paid',
+  'dn.held.removed': '{n} items removed at the counter', // ⚠️ 05 v1.0.72 QA14-12: the counter removed a held round at pay
+  'dn.held.removed_one': '1 item removed at the counter',
   'pass.table_cleared': '· table cleared: pack or hand over',
   'dn.t.ready_n': 'Ready · {n}',
   'dn.t.items': '{n} items',
@@ -5178,6 +5199,7 @@ export const en = {
   'dn.prom.late_k': 'Late — was due {t}',
   'dn.prom.late': '{n} min late',
   'dn.prom.late_s': 'Tell the table.',
+  'dn.prom.drinks_k': 'Drinks ready at the counter',
   'dn.prom.ready_k': 'Food ready at the pass',
   'dn.prom.ready': '{n} dishes',
   'dn.prom.ready_s': 'Take it now.',
@@ -5268,6 +5290,11 @@ export const en = {
   'dn.l.discard': 'Throw it away',
   'dn.send.needs_hub': 'Needs the hub to seat {c}',
   'dn.send.needs_hub_p': 'The table isn’t booked yet. Your order is kept here, frozen — Send again when the hub is back.',
+  'dn.send.unsent_back': '1 order not sent',
+  'dn.send.unsent_send': 'Send',
+  'dn.send.unsent_checking': 'Checking 1 order…',
+  'dn.send.unsent_unsure': 'Not sure 1 order was sent',
+  'dn.send.unsent_retry': 'Check again',
   'dn.send.retry': 'Send again',
   'dn.send.taken': '{who} just seated {c}',
   'dn.send.taken_anon': '{c} was just seated',
@@ -5402,6 +5429,7 @@ export const en = {
   'alerts.reconnecting_as_of': "Reconnecting… · as of {time}", // ⚠️ 05 v1.0.71
   'billing.report.printed_ack': "Printed · {printer}", // ⚠️ 05 v1.0.71
   'billing.desk.refunded_net': "Refunded · net {n}", // ⚠️ 05 v1.0.71
+  'billing.desk.refunded_chip': 'Refunded', // ⚠️ 05 v1.0.72 QA14-19: a Paid row returned in full
   'billing.report.taker_cash_back': "{name} · cash back", // ⚠️ 05 v1.0.71
 } as const;
 

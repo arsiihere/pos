@@ -1,8 +1,9 @@
 import { DomainError } from '@pos/domain';
 import { isOrderInEngine } from '@pos/engine';
-import type { EventDraft, ItemRemovedPayload } from '@pos/events';
+import { draftOf, HeldLinesRemoved, HeldLinesRemovedPayload, type EventDraft, type ItemRemovedPayload } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import { BILL_HOLD_JSON, liveHold, parseHold, requireHoldFree } from '../../billing/hold.js';
 import { defineCommand, type CommandCtx } from '../../commands/registry.js';
 import { commandRegistry } from '../../commands/route.js';
 import { withStockEffects } from '../../commands/set-precooked-stock.js';
@@ -23,12 +24,20 @@ import { zoneAlertDrafts } from '../zone-alerts.js';
 // its zone lines), 1 seating / lock (requireLock, dine-in; on a CLOSED seating none: requireLockHolder reads nothing, ⚠️ 05 row T-3 (4), R-39), 1 open comp requests (alerts.listOpen), +1 zone alerts
 // (listOpen for zone:<id>) only when a zone line is in the payload (m-6), +1 per registered line guard (04 Q-3, G-23; 05 Q-3);
 // 01d's own bounds and the append excluded.
+// ⚠️ Changed by 05 v1.0.72 QA14-12 (lead ruling, Option 1; 02b note): `at_pay: { bill_id }` — the desk's "Remove from
+// bill" for a held (never sent) round, asked at pay. Instead of requireLock: 1 statement (the order's held state, the
+// bill and its hold, inside the write transaction) → the bill open and the order's (409 BILL_NOT_OPEN) → another
+// device's live hold (409 BILL_HELD_ELSEWHERE) → the caller holds it (else 403 PERMISSION_DENIED { reason: 'not_holder' })
+// → the round STILL held (else 409 ITEM_WRONG_STAGE { stage: 'sent' }: the waiter sent it meanwhile). The removal is the
+// same ItemRemoved drafts, plus one audit-only `HeldLinesRemoved` on the bill stream (Money trail `held_removed`: who,
+// which lines, the amount taken off). No new error code, no migration.
 
 const Entry = z.object({ order_item_id: z.string().min(1), units: z.number().int().min(1).optional() });
 
 export const RemoveItemsPayload = z.object({
   order_id: z.string().min(1),
   seating_id: z.string().min(1).optional(),
+  at_pay: z.object({ bill_id: z.string().min(1) }).strict().optional(), // ⚠️ 05 v1.0.72 QA14-12
   lines: z
     .array(Entry)
     .min(1)
@@ -59,7 +68,12 @@ function removeItems(ctx: CommandCtx, p: Payload): { events: EventDraft[]; resul
   // §3.1 / §6 common rules: dine-in carries seating_id (required) and follows 02a's TABLE_SEATING_CHANGED rule; the
   // table is the order's current one (02a seating_orders, as currentTableOf resolves it); requireLock (02a, AD-1).
   let lockDrafts: EventDraft[] = [];
-  if (order.order_type === 'dine_in') {
+  if (p.at_pay !== undefined) {
+    if (order.order_type === 'dine_in' && (p.seating_id === undefined || order.seating_id !== p.seating_id)) {
+      throw new DomainError('TABLE_SEATING_CHANGED', { table_id: order.primary_table_id, seating_id: p.seating_id ?? null });
+    }
+    requireAtPay(ctx, order, p.at_pay.bill_id, p.lines[0]!.order_item_id);
+  } else if (order.order_type === 'dine_in') {
     if (p.seating_id === undefined) throw invalid('seating_id', 'seating_id is required for a dine_in order');
     if (order.seating_id !== p.seating_id || order.primary_table_id === null) {
       throw new DomainError('TABLE_SEATING_CHANGED', { table_id: order.primary_table_id, seating_id: p.seating_id });
@@ -134,6 +148,7 @@ function removeItems(ctx: CommandCtx, p: Payload): { events: EventDraft[]; resul
   checkScope(ctx, order);
 
   const envelope = { occurred_at: now, actor_id: ctx.actor.staffId, device_id: ctx.actor.deviceId };
+  const before = new Map(lines.map((l) => [l.order_item_id, l.removed_minor]));
   const changes: LineChange[] = [...removed].map(([order_item_id, units_out]) => ({ order_item_id, units_out }));
   const itemRemoved: EventDraft[] = changes.map((c) => {
     const payload: ItemRemovedPayload = { order_item_id: c.order_item_id, units: c.units_out };
@@ -141,6 +156,18 @@ function removeItems(ctx: CommandCtx, p: Payload): { events: EventDraft[]; resul
   });
   // §3.5 Drafts: ItemRemoved per line + stockEffects releasing that share (Q-4; array form across the command).
   const drafts = [...lockDrafts, ...withStockEffects(ctx, itemRemoved)];
+  if (p.at_pay !== undefined) {
+    // ⚠️ 05 v1.0.72 QA14-12: the Money-trail fact — the amount is what the plan moved to removed_minor (exact, the ledger's)
+    const amount_minor = changes.reduce((a, c) => a + work.get(c.order_item_id)!.removed_minor - (before.get(c.order_item_id) ?? 0), 0);
+    const payload = HeldLinesRemovedPayload.parse({
+      bill_id: p.at_pay.bill_id,
+      order_id: order.order_id,
+      lines: changes.map((c) => ({ order_item_id: c.order_item_id, units: c.units_out })),
+      amount_minor,
+      by_staff_id: ctx.actor.staffId,
+    });
+    drafts.push(draftOf(HeldLinesRemoved, { stream_type: 'bill', stream_id: p.at_pay.bill_id, payload, ...envelope }));
+  }
   const after = changeDrafts(ctx, order.order_id, lines, changes);
   drafts.push(...after.drafts);
 
@@ -164,6 +191,27 @@ function removeItems(ctx: CommandCtx, p: Payload): { events: EventDraft[]; resul
       comp_requests_closed: after.comp_requests_closed,
     },
   };
+}
+
+// ⚠️ 05 v1.0.72 QA14-12: the order's held state, the bill (open, this order's: its seating, or its bill_key) and its hold.
+const AT_PAY = `SELECT o.held, o.cancelled_at, o.bill_key, b.state, b.seating_id AS bill_seating_id, b.table_key, ${BILL_HOLD_JSON('b.bill_id')} AS hold_json
+  FROM orders o LEFT JOIN bills b ON b.bill_id = @bill_id WHERE o.order_id = @order_id`;
+
+/** ⚠️ 05 v1.0.72 QA14-12 (lead ruling, Option 1): only the bill's pay-hold holder, only a still-held round. 1 statement. */
+function requireAtPay(ctx: CommandCtx, order: ReadOrderHead, bill_id: string, first_item_id: string): void {
+  const r = ctx.tx.db.prepare(AT_PAY).get({ bill_id, order_id: order.order_id }) as
+    | { held: number; cancelled_at: number | null; bill_key: string | null; state: string | null; bill_seating_id: string | null; table_key: string | null; hold_json: string | null }
+    | undefined;
+  const ours = r !== undefined && r.state !== null && (order.order_type === 'dine_in' ? r.bill_seating_id !== null && r.bill_seating_id === order.seating_id : r.table_key !== null && r.table_key === r.bill_key);
+  if (r === undefined || !ours || r.state === 'closed') throw new DomainError('BILL_NOT_OPEN', { bill_id });
+  const now = ctx.clock.branchNow();
+  const hold = parseHold(r.hold_json);
+  requireHoldFree({ deviceId: ctx.actor.deviceId, now, directory: ctx.directory }, hold);
+  const live = liveHold(hold, now);
+  if (live === null || live.device_id !== ctx.actor.deviceId || live.staff_id !== ctx.actor.staffId) {
+    throw new DomainError('PERMISSION_DENIED', { reason: 'not_holder', bill_id });
+  }
+  if (r.held !== 1 || r.cancelled_at !== null) throw wrongStage(first_item_id, 'sent');
 }
 
 /**

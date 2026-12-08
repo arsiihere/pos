@@ -83,7 +83,7 @@ export function menuWithT1(menu: BranchConfig): BranchConfig {
     sort_order: 90,
     zones: [],
     // ⚠️ 05 v1.0.54 QA5 (05-desk-qa5-money e2e): one table per viewport for the round-after-Paid replay (R5-1)
-    tables: [...T1_PROJECTS.flatMap((project) => T1_LANGS.map((lang) => t1Table(project, lang))), ...T1_PROJECTS.flatMap((p) => [qa5Table(p, 'send'), qa5Table(p, 'hold'), qa5Table(p, 'check'), qa7Table(p, 'paid'), qa7Table(p, 'stale'), qa7Table(p, 'sheet'), qa7Table(p, 'j4'), qa7Table(p, 'j5'), qa7Table(p, 'age'), qa7Table(p, 'm4'), qa7Table(p, 'm5')])].map((table_id, i) => ({ table_id, name: table_id, seats: 4, sort_order: i, zone_id: null })),
+    tables: [...T1_PROJECTS.flatMap((project) => T1_LANGS.map((lang) => t1Table(project, lang))), ...T1_PROJECTS.flatMap((p) => [qa5Table(p, 'send'), qa5Table(p, 'hold'), qa5Table(p, 'check'), qa7Table(p, 'paid'), qa7Table(p, 'stale'), qa7Table(p, 'sheet'), qa7Table(p, 'j4'), qa7Table(p, 'j5'), qa7Table(p, 'age'), qa7Table(p, 'm4'), qa7Table(p, 'm5'), netTable(p)])].map((table_id, i) => ({ table_id, name: table_id, seats: 4, sort_order: i, zone_id: null })),
   };
   return { ...menu, billing, floors: [...menu.floors, floor] as BranchConfig['floors'], points: [...menu.points, ...points], stations: [...menu.stations, ...stations], items: [...menu.items, ...items] };
 }
@@ -98,6 +98,9 @@ export const qa5Table = (project: string, how: 'send' | 'hold' | 'check'): strin
 /** ⚠️ 05 v1.0.60 / 02b v1.0.41 QA7: the R7-7 / R7-13 replays' tables of a viewport (QA: T2, T11 on Tablet 1); 'sheet'
  * the R7-15 / R7-20 table panel replay's; 'j4' + 'j5' the R7-23 joined pair (QA: T4 + T5 on Tablet 2); 'age' the R7-26 new bill's; 'm4' + 'm5' the R7-27 phone card's joined pair */
 export const qa7Table = (project: string, how: 'paid' | 'stale' | 'sheet' | 'j4' | 'j5' | 'age' | 'm4' | 'm5'): string => `QA7-${project === 'kiosk' ? 'K' : 'L'}-${how.toUpperCase()}`;
+
+/** ⚠️ 00 v1.16 §8.7 CR-6 (QA14-3): the reconnect replay's table of a viewport (05-net-flows e) */
+export const netTable = (project: string): string => `NET-${project === 'kiosk' ? 'K' : 'L'}`;
 
 /** row #20's dine-in table of a (viewport, language) run, on the T1 floor */
 export const t1Table = (project: string, lang: string): string => `T1-${project === 'kiosk' ? 'K' : 'L'}-${lang.toUpperCase()}`;

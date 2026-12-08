@@ -88,6 +88,7 @@ describe('[02b §4.2] contracts', () => {
       held: boolean; // ⚠️ 02b v1.0.38 S6b (0038_orders_held)
       held_after: 'karahi' | null; // ⚠️ 02b v1.0.45 DN-B38
       held_paid: 'after_karahi' | 'plain' | null; // ⚠️ 02b v1.0.46 DN-B49
+      held_removed?: number; // ⚠️ 05 v1.0.72 QA14-12 (lead Q1, additive R29): units removed at the counter at pay
       day_closed_at: number | null;
       sent_after_reconnect: boolean;
       has_phone: boolean;

@@ -63,10 +63,25 @@ export interface KdsView extends KdsSnapshot {
    * reads "Priority" until the next frame carries the engine's minutes). Absent = none.
    */
   flagged?: ReadonlySet<string>;
+  /**
+   * ⚠️ 03b v1.0.29 KQ14-1 (QA14-14 MAJOR): lines this station held that a return closed (ItemServed { reason:
+   * 'refunded' }) — "Refunded · don't cook", until the cook taps OK. Absent = none.
+   */
+  refunded?: readonly RefundedNote[];
+}
+
+/** ⚠️ 03b v1.0.29 KQ14-1: one refunded line, named as its row was */
+export interface RefundedNote {
+  order_item_id: string;
+  identifier: LineDetail['identifier'] | null;
+  item_name: string | null;
+  units: number | null;
 }
 
 export interface KdsStoreImpl extends KdsStore {
   snapshot(): KdsView;
+  /** ⚠️ 03b v1.0.29 KQ14-1: OK on the "Refunded · don't cook" notice */
+  dismissRefunded(): void;
   /** drops Done rows whose undo window has passed (display tick; no hub read) */
   prune(): void;
 }
@@ -112,6 +127,7 @@ export function createKdsStore(deps: { stationId: string; now: () => number }): 
   /** ⚠️ 03b v1.0.14 §3.3: the Next rows in their on-screen order (m-5) and the planned ids flagged by LinePrioritized (m-6) */
   let shown: string[] = [];
   let flagged = new Set<string>();
+  let refunded: RefundedNote[] = [];
   let view: KdsView = EMPTY;
   const listeners = new Set<() => void>();
 
@@ -136,6 +152,7 @@ export function createKdsStore(deps: { stationId: string; now: () => number }): 
             plan,
             archived,
             flagged: new Set(flagged),
+            ...(refunded.length === 0 ? {} : { refunded: [...refunded] }),
           };
     for (const fn of [...listeners]) fn();
   }
@@ -284,8 +301,18 @@ export function createKdsStore(deps: { stationId: string; now: () => number }): 
         if (units !== null && (live === undefined || units < live)) return false;
         return remove([id]);
       }
-      case 'ItemServed':
-        return Array.isArray(p['order_item_ids']) && remove((p['order_item_ids'] as unknown[]).flatMap((v) => (typeof v === 'string' ? [v] : [])));
+      case 'ItemServed': {
+        if (!Array.isArray(p['order_item_ids'])) return false;
+        const ids = (p['order_item_ids'] as unknown[]).flatMap((v) => (typeof v === 'string' ? [v] : []));
+        // ⚠️ 03b v1.0.29 KQ14-1 (QA14-14): a refund's close — the held lines are named "Refunded · don't cook" first
+        if (p['reason'] === 'refunded') {
+          for (const id of ids.filter(held)) {
+            const d = details.get(id) ?? rowOf(id)?.detail ?? null;
+            refunded.push({ order_item_id: id, identifier: d?.identifier ?? null, item_name: d?.item_name ?? null, units: d?.units ?? null });
+          }
+        }
+        return remove(ids);
+      }
       case 'LinePrioritized': {
         // ⚠️ 03b v1.0.14 §3.3, §6.17 (STAB-7, m-6): the chip at once, "Priority" without minutes (never from delay_ms);
         // the next station_plan carries the engine's minutes. An id this screen does not hold is ignored (Q-49).
@@ -380,6 +407,12 @@ export function createKdsStore(deps: { stationId: string; now: () => number }): 
     },
     hold: (ids) => ids.filter(held),
     snapshot: () => view,
+    // ⚠️ 03b v1.0.29 KQ14-1: OK on the "Refunded · don't cook" notice
+    dismissRefunded() {
+      if (refunded.length === 0) return;
+      refunded = [];
+      changed();
+    },
     prune() {
       const now = deps.now();
       const gone = rows.filter((r) => r.stage === 'done' && r.done_at !== null && now - r.done_at >= UNDO_DONE_MS).map((r) => r.order_item_id);

@@ -237,3 +237,12 @@
 .kds .btn--confirm .btn__ask { display: block; white-space: normal; overflow: visible; text-overflow: clip; font-size: 0.74em; line-height: 1.15; }
 /* the Pass: the confirm sits inside its small Done button in the line's row (no new card block) */
 .pc .pl__ib.btn--confirm { width: auto; padding: 0 10px; gap: 6px; font-size: 14px; }
+
+/* ⚠️ 03b v1.0.29 KQ14-2 (QA14-25): a narrow Pass card (980 px window): the line's name keeps a floor and wraps by words
+   only (never one letter per line), and "Done already? Tap again" wraps inside its button, which grows in height (never
+   clipped); the stage chip drops under it when the row has no room — the button and the chip give way, not the name. */
+.pc .pl { grid-template-columns: minmax(min(7.5em, 45%), 1fr) auto; }
+.pc .pl__t { overflow-wrap: break-word; }
+.pc .pl > .row { flex-wrap: wrap; justify-content: flex-end; row-gap: 4px; }
+.pc .pl__ib.btn--confirm { white-space: normal; min-width: 0; height: auto; min-height: 44px; padding-block: 4px; }
+.pc .pl__ib.btn--confirm .btn__ask { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.1; }

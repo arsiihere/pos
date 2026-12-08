@@ -91,12 +91,30 @@ interface Tile {
   food_pending?: boolean;
   unserved_count?: number;
   bill_requested_at?: number | null;
+  ready_units?: number;
+  counter_ready_units?: number;
+  refunded?: true;
 }
 async function tileOf(request: APIRequestContext, p: Person, table: string): Promise<Tile> {
   const body = await p.query<{ floors: Array<{ zones: Array<{ tables: Tile[] }> }> }>(request, 'table-map');
   const t = body.floors.flatMap((f) => f.zones.flatMap((z) => z.tables)).find((x) => x.name === table);
   expect(t, `table ${table} on the map`).toBeDefined();
   return t!;
+}
+
+/** ⚠️ 05 v1.0.72 QA14-12: `p` pays the table's whole bill in cash at the hub (AddPayment + CloseSplit), no counter screen */
+async function payAtHub(request: APIRequestContext, p: Person, table: string): Promise<void> {
+  const seating_id = (await tileOf(request, p, table)).seating_id!;
+  const v = await p.query<{ splits: Array<{ split_no: number; state: string; totals: { as_paid: { total_minor: number } } }>; totals_by_mode: Array<{ mode_id: string; total_minor: number }> }>(request, `bill?seating_id=${seating_id}`);
+  const due = v.totals_by_mode.find((t) => t.mode_id === 'cash')!.total_minor;
+  const split_no = v.splits.find((x) => x.state === 'open')!.split_no;
+  const bill_ref = { seating_id };
+  const paid = await p.command(request, 'AddPayment', { bill_ref, split_no, mode_id: 'cash', direction: 'in', amount_minor: due, expected_due_minor: due, tendered_minor: due });
+  expect(paid.status, `AddPayment ${table}: ${JSON.stringify(paid.body)}`).toBe(200);
+  const after = await p.query<{ splits: Array<{ split_no: number; totals: { as_paid: { total_minor: number } } }> }>(request, `bill?seating_id=${seating_id}`);
+  const total = after.splits.find((x) => x.split_no === split_no)!.totals.as_paid.total_minor;
+  const closed = await p.command(request, 'CloseSplit', { bill_ref, split_no, expected_total_minor: total });
+  expect(closed.status, `CloseSplit ${table}: ${JSON.stringify(closed.body)}`).toBe(200);
 }
 
 /** the kitchen tickets printed since `mark`, for one station */
@@ -120,6 +138,16 @@ async function kitchen(browser: Browser, station: Exclude<StationKey, 'counter'>
   const s = await ui.screenOn(browser, g.baseURL, g.kds[station], { path: '/kds/' });
   screens[`kds:${station}`] = s;
   return s;
+}
+
+/** Imran (manager) on his phone: one session on that device for the whole service (golden 7, golden 14) */
+let imranP: Person | undefined;
+function imranOnPhone(): Person {
+  if (imranP === undefined) {
+    imranP = new Person('imran', g.imranPhone);
+    imranP.token = openSession(g.hub, { kind: 'staff', staffId: PEOPLE.imran.staff_id, deviceId: g.imranPhone.device_id }).token;
+  }
+  return imranP;
 }
 
 /** the hub's clock moves on; the screens see it at the next tick */
@@ -259,7 +287,10 @@ test('[golden service 2 · D1-2, D1-3] T12: a held round fired by payment reache
   const mark = g.mark();
   await ui.openTable(t2, 'T12', floorOf('T12'));
   await ui.askForBill(t2);
-  await ui.payAtCounter(screens['counter1']!.page, 'T12');
+  // ⚠️ 05 v1.0.72 QA14-12 (owner ruling A): the counter's pay screen now asks first (Send now / Remove from bill; golden day
+  // steps 14 + 38). This step proves the hub's own net, unchanged: a bill paid with a held round fires it marked PAID (D1-3,
+  // QA12-6), so Sana pays T12 straight at the hub, the way a queued pay from a counter arrives.
+  await payAtHub(request, sana, 'T12');
   await minutes(1);
 
   // D1-3: the held round reaches the BBQ and Tandoor screens live, marked PAID; so does the Pass
@@ -477,8 +508,7 @@ test('[golden service 7 · D1-8] T3 (Bilal\'s, seated, locked): Owais cannot cle
   // Bilal lets go of his own lock first (More → Let go of the table)
   await ui.openTable(t1, 'T3', floorOf('T3'));
   await ui.more(t1, 'release_mine');
-  const imran = new Person('imran', g.imranPhone);
-  imran.token = openSession(g.hub, { kind: 'staff', staffId: PEOPLE.imran.staff_id, deviceId: g.imranPhone.device_id }).token;
+  const imran = imranOnPhone();
   await expect.poll(async () => (await imran.command(request, 'OpenTable', { table_id: tile.table_id, seating_id: tile.seating_id })).status, { message: 'Imran takes the free lock' }).toBe(200);
   await t1.evaluate((id) => (window.location.hash = `#/tables?floor=${id}`), floorOf('T3'));
   await expect(t1.locator('section.tv[role="dialog"]')).toHaveCount(0);
@@ -708,7 +738,7 @@ async function sendCut(page: Page): Promise<Route[]> {
   return held;
 }
 
-test('[golden service 11 · QA13-2, QA13-1] T2: the send cut mid-way → "Not sure it was sent · Checking…" → "Not sent · Send again" → restored → Sent, exactly one order; the Ready-at-once Kheer never waits on the Pass and the tile reads Food ready, as the sheet', async ({ request }) => {
+test('[golden service 11 · QA13-2, QA13-1, QA14-13] T2: the send cut mid-way → "Not sure it was sent · Checking…" → "Not sent · Send again" → restored → Sent, exactly one order; the Ready-at-once Kheer (a counter item) never waits on the Pass and the tile reads Drinks ready, as the sheet — never Food ready', async ({ request }) => {
   const t1 = screens['tablet1']!.page;
   // T2 holds golden 3's order (its party moved to T5): count only the orders this test adds
   const before = ordersOn('T2').length;
@@ -730,22 +760,27 @@ test('[golden service 11 · QA13-2, QA13-1] T2: the send cut mid-way → "Not su
   await d.getByRole('button', { name: /^Done$/ }).click();
   expect(ordersOn('T2').length - before, 'QA13-2: exactly one order on the hub').toBe(1);
 
-  // QA13-1: the Kheer (Ready at once) is done at fire — no Pass card, no "Ready to serve" tap; tile and sheet: Food ready
+  // QA13-1: the Kheer (Ready at once) is done at fire — no Pass card, no "Ready to serve" tap
+  // ⚠️ 02a v1.1.20 DN-57 (QA14-13 MAJOR): it is the counter's, not the kitchen's — tile and sheet read "Drinks ready",
+  // never "Food ready" (the kitchen's food at the Pass only); the hub counts it apart (counter_ready_units)
   await minutes(1);
   await expect.soft(ui.passCard(screens['pass']!.page, 'T2'), 'QA13-1: a Ready-at-once line never waits on the Pass').toHaveCount(0);
-  expect.soft((await tileOf(request, bilal, 'T2')).ready_units, 'QA13-1: the tile counts it ready').toBe(1);
+  const k = await tileOf(request, bilal, 'T2');
+  expect.soft([k.ready_units, k.counter_ready_units], 'QA14-13: the counter\'s ready, never the kitchen\'s').toEqual([0, 1]);
   await ui.openTable(t1, 'T2', floorOf('T2'));
-  await expect.soft(ui.sheet(t1).locator('[data-promise]'), 'QA13-1: the sheet reads Food ready').toHaveAttribute('data-promise', 'ready');
+  await expect.soft(ui.sheet(t1).locator('[data-promise]'), 'QA13-1: the sheet reads ready').toHaveAttribute('data-promise', 'ready');
+  await expect.soft(ui.sheet(t1).locator('[data-promise]'), 'QA14-13: the sheet reads Drinks ready at the counter').toContainText('Drinks ready at the counter');
   await t1.evaluate((id) => (window.location.hash = `#/tables?floor=${id}`), floorOf('T2'));
   const tile = t1.locator(`button[data-table="${tableId('T2')}"]`);
-  await expect.soft(tile, 'QA13-1: the tile reads Food ready').toContainText('Food ready');
+  await expect.soft(tile, 'QA14-13: the tile reads Drinks ready').toContainText('Drinks ready');
+  await expect.soft(tile, 'QA14-13: never "Food ready" for the counter').not.toContainText('Food ready');
   await expect.soft(tile, 'QA13-1: never "Cooking"').not.toContainText('Cooking');
   await ui.openTable(t1, 'T2', floorOf('T2'));
   await ui.sheet(t1).getByRole('button', { name: /^Served all 1 to T2/ }).click();
-  await expect.poll(() => (tileOf(request, bilal, 'T2')).then((x) => x.ready_units), { timeout: 15_000 }).toBe(0);
+  await expect.poll(() => (tileOf(request, bilal, 'T2')).then((x) => x.counter_ready_units), { timeout: 15_000 }).toBe(0);
 });
 
-test('[golden service 12 · QA13-2] T7: a send cut mid-way, then the tablet reloads — the cart is kept with its command id; reopened it re-checks and ends Sent, exactly one order', async () => {
+test('[golden service 12 · QA13-2, QA14-7] T7: a send cut mid-way, then the tablet reloads — the cart is kept with its command id; reopened it says "1 order not sent · Send / Discard" and sends nothing until Send is tapped, then Sent, exactly one order', async () => {
   const t1 = screens['tablet1']!.page;
   // T7 holds golden 2's orders: count only the orders this test adds
   const before = ordersOn('T7').length;
@@ -763,12 +798,16 @@ test('[golden service 12 · QA13-2] T7: a send cut mid-way, then the tablet relo
   expect(ordersOn('T7').length - before, 'nothing reached the hub').toBe(0);
   await ui.openTable(t1, 'T7', floorOf('T7'));
   await ui.startRound(t1);
-  // the kept cart comes back with its ids and is checked with the hub by them: Sent
+  // ⚠️ 02b v1.0.48 DN-B53 (QA14-7 MAJOR): the kept cart comes back with its ids and is checked with the hub by them
+  // (read only): not on the hub → "1 order not sent · Send / Discard"; nothing is sent without a tap
   const d = t1.locator('.dlg[role="dialog"]');
   const sent = d.locator('h2#send-t', { hasText: /^Sent$/ });
-  const again = t1.getByRole('button', { name: /^Send again/ }).first();
-  await expect(sent.or(again).first(), 'QA13-2: the cart is kept across the reload').toBeVisible({ timeout: 15_000 });
-  if (!(await sent.isVisible())) await again.click();
+  const unsent = t1.locator('[data-unsent]');
+  await expect(unsent, 'QA14-7: the cart is kept across the reload, "1 order not sent"').toContainText('1 order not sent', { timeout: 15_000 });
+  await expect(unsent.getByRole('button', { name: 'Discard' })).toBeVisible();
+  await minutes(1);
+  expect(ordersOn('T7').length - before, 'QA14-7: never sent without a tap').toBe(0);
+  await unsent.getByRole('button', { name: /^Send$/ }).click();
   await expect(sent, 'QA13-2: the tablet shows it sent').toBeVisible({ timeout: 15_000 });
   await d.getByRole('button', { name: /^Done$/ }).click();
   expect(ordersOn('T7').length - before, 'QA13-2: exactly one order').toBe(1);
@@ -791,4 +830,73 @@ test('[golden service 13 · QA13-8] T7: after the tablet prints the check bill, 
   await ui.openTable(t1, 'T7', floorOf('T7'));
   await addSlot().click();
   await expect(t1, 'QA13-8: Add opens the menu after a reload').toHaveURL(/#\/order\/dine_in\//, { timeout: 10_000 });
+});
+
+// ⚠️ 03b v1.0.29 KQ14-1, 03c v1.0.26 PQ14-1, 02a v1.1.20 DN-58 (QA14-14 MAJOR, lead ruling binding): a bill paid and then
+// returned in full before its food was served — nothing is left to cook: the Pass card and the station's line go, both
+// screens say "Refunded · don't cook" (until OK), the station prints REFUNDED - DON'T COOK, and the tablet reads
+// "Refunded" (never "Paid · 1 coming").
+test('[golden service 14 · QA14-14] a fully refunded bill\'s unserved food: off the Pass and the KDS with "Refunded · don\'t cook", REFUNDED on paper, the tablet reads Refunded', async ({ request }) => {
+  const pass = screens['pass']!.page;
+  const bbq = screens['kds:bbq']!.page;
+  // a table free by now, on the tablet of the waiter whose zone holds it (Bilal: Main / Family, Owais: Upper)
+  let table = '';
+  for (const x of ['T1', 'T3', 'T4', 'T5', 'T6', 'Family 1', 'T8', 'T9', 'T10', 'T11']) {
+    if ((await tileOf(request, bilal, x)).state !== 'FREE') continue;
+    table = x;
+    break;
+  }
+  expect(table, 'a free table').not.toBe('');
+  const upper = /^T(8|9|10|11)$/.test(table);
+  const t1 = screens[upper ? 'tablet2' : 'tablet1']!.page;
+  const waiter = upper ? owais : bilal;
+  await ui.openTable(t1, table, floorOf(table));
+  await ui.startRound(t1);
+  await ui.addItem(t1, 'Chicken Tikka', 1);
+  await ui.send(t1);
+  await minutes(1);
+  await expect(ui.passCard(pass, table), 'the Tikka is on the Pass').toHaveCount(1, { timeout: 15_000 });
+  // the BBQ cook starts it: fired, its ticket printed
+  await ui.startCooking(bbq, table, 'Chicken Tikka');
+  await ui.openTable(t1, table, floorOf(table));
+  await ui.askForBill(t1);
+  await ui.payAtCounter(screens['counter1']!.page, table);
+  await minutes(1);
+  expect.soft((await tileOf(request, waiter, table)).unserved_count, 'paid with the Tikka still coming').toBe(1);
+  // the guests leave unfed: the whole bill comes back (Sana asks, Imran approves)
+  const seating_id = (await tileOf(request, waiter, table)).seating_id!;
+  const view = await sana.query<{ splits: Array<{ invoice: { invoice_id: string } | null }> }>(request, `bill?seating_id=${seating_id}`);
+  const invoice_id = view.splits[0]!.invoice!.invoice_id;
+  const mark = g.mark();
+  const asked = await sana.command(request, 'ReturnFromInvoice', { invoice_id, lines: 'all', reason_code: 'quality' });
+  expect(asked.status, JSON.stringify(asked.body.error)).toBe(200);
+  const imran = imranOnPhone();
+  const alert_id = (asked.body.data!.result!['pending'] as { alert_id: string }).alert_id;
+  const ok = await imran.command(request, 'AnswerRequest', { alert_id, decision: 'approve', method: 'pin', pin: PEOPLE.imran.pin });
+  expect(ok.status, JSON.stringify(ok.body.error)).toBe(200);
+  // KQ14-1: off the Pass and the station, each saying so until OK
+  await expect.soft(ui.passCard(pass, table), 'QA14-14: off the Pass').toHaveCount(0, { timeout: 15_000 });
+  const passNote = pass.locator('[data-refunded]');
+  await expect.soft(passNote, 'QA14-14: the Pass says Refunded · don\'t cook').toContainText("Refunded · don't cook");
+  await expect.soft(passNote).toContainText('Chicken Tikka');
+  const kdsNote = bbq.locator('[data-refunded]');
+  await expect.soft(kdsNote, 'QA14-14: the BBQ screen says Refunded · don\'t cook').toContainText("Refunded · don't cook", { timeout: 15_000 });
+  await kdsNote.getByRole('button', { name: 'OK' }).click();
+  await passNote.getByRole('button', { name: 'OK' }).click();
+  await expect.soft(passNote).toHaveCount(0);
+  const tikka = Object.values(g.state().lines).filter((l) => l.station_id === STATIONS.bbq.station_id && g.state().orders[l.order_id]?.table_id === tableId(table));
+  expect.soft(tikka.length > 0 && tikka.every((l) => l.stage === 'served'), 'QA14-14: closed (served, estimated)').toBe(true);
+  // PQ14-1: the station's paper (its ticket printed at fire, the line cooking)
+  await expect.poll(() => g.slips(mark).filter((x) => x.station_id === STATIONS.bbq.station_id).map((x) => x.text).join('\n'), { timeout: 15_000 }).toContain("REFUNDED - DON'T COOK");
+  // DN-58: the tablet reads Refunded, nothing coming
+  const tile = await tileOf(request, waiter, table);
+  expect.soft([tile.refunded, tile.unserved_count ?? 0], 'QA14-14: the tile is refunded, nothing coming').toEqual([true, 0]);
+  await t1.evaluate((id) => (window.location.hash = `#/tables?floor=${id}`), floorOf(table));
+  const face = t1.locator(`button[data-table="${tableId(table)}"]`);
+  await expect.soft(face, 'QA14-14: the tile reads Refunded').toContainText('Refunded');
+  await expect.soft(face, 'QA14-14: never "Paid · 1 coming"').not.toContainText('coming');
+  await ui.openTable(t1, table, floorOf(table));
+  await expect.soft(ui.sheet(t1).locator('.tv__m .st'), 'QA14-14: the sheet reads Refunded').toHaveText('Refunded');
+  await expect.soft(ui.sheet(t1).locator('.tv__m'), 'QA14-20: a paid / refunded sheet never reads "Open N min"').not.toContainText(/Open \d+ min/);
+  await ui.markClean(t1);
 });

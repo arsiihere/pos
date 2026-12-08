@@ -49,6 +49,8 @@ describe('AUDIT_ACTIONS', () => {
         'unsent_packed',
         // 05 v1.0.50 S2
         'bill_taken_over',
+        // 05 v1.0.72 QA14-12
+        'held_removed',
       ].sort(),
     );
   });

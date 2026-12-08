@@ -8,6 +8,7 @@ import { createAlertStore, type Timers } from '../alerts/store';
 import { MANAGER_REQUEST_KINDS } from '../alerts/labels';
 import { webAudioSink, type AudioSink, type ToneContext } from '../alerts/sounds';
 import type { PageMeta } from '../staff/api';
+import { withTimeout } from '../../api/net';
 import { createKdsApi, useKdsActions, type CompletionMode, type KdsStationApi } from './actions/actions';
 import { LOAD_NOTICE_MS, loadNotice, type LoadNotice } from './actions/batch';
 import { RowActions } from './actions/DoneEarly';
@@ -28,6 +29,7 @@ import { DayNotStarted } from './states/DayNotStarted';
 import { registerPrintSlots, type PrintTransport } from '../print/register';
 import { notifySlots, subscribeFrames } from './slots';
 import { createKdsStore, type KdsStoreImpl } from './store';
+import { RefundedNotes } from './station/RefundedNotes';
 
 // 03b v1.0.8 §8 (Q-42), §3.3, #72; 00 v1.9.2 §8.2, §8.4 (K1): the /kds/ app.
 // 1. Reads the device token of the pairing store and calls POST /auth/station (the session token stays in memory).
@@ -140,7 +142,8 @@ const browserTimers: Timers = {
 const browserSink = webAudioSink(kdsAudio);
 
 export function KdsApp({ page, fetch, createSocket, timers, sink, readKey, wipeKeys, go, audio }: KdsAppProps) {
-  const fetchFn = useMemo(() => fetch ?? ((input: string, init?: RequestInit) => window.fetch(input, init)), [fetch]);
+  // ⚠️ 00 v1.16 CR-1 (QA14-5): every KDS request has the 10 s time limit
+  const fetchFn = useMemo(() => withTimeout(fetch ?? ((input: string, init?: RequestInit) => window.fetch(input, init))), [fetch]);
   const tm = timers ?? browserTimers;
   const [phase, setPhase] = useState<Phase>({ k: 'starting', offline: false });
   const alive = useRef(true);
@@ -524,6 +527,8 @@ function Live({
         <DayNotStarted />
       ) : (
         <>
+          {/* ⚠️ 03b v1.0.29 KQ14-1 (QA14-14 MAJOR): lines a full refund closed — "Refunded · don't cook" until OK */}
+          {view.refunded !== undefined && view.refunded.length > 0 && <RefundedNotes notes={view.refunded} onOk={() => store.dismissRefunded()} />}
           <ComingUp view={view} />
           {/* K2: the station view (Now / Next / Later) */}
           <StationView

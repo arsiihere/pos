@@ -66,6 +66,8 @@ export interface SeatingOrder {
   held_after: 'karahi' | null;
   /** ⚠️ 02b v1.0.46 DN-B49 (QA12-6; additive, R29): a held round fired by the bill's Paid (held = 1, billed) — 'after_karahi' = the naan round; null otherwise */
   held_paid: 'after_karahi' | 'plain' | null;
+  /** ⚠️ 05 v1.0.72 QA14-12 (additive, R29): units of this held round removed at the counter at pay ("N items removed at the counter") */
+  held_removed?: number;
   has_phone: boolean;
   /** ⚠️ 02b v1.0.11 §6.15 (Q-7): OrderView.order_note */
   order_note: string | null;
@@ -136,6 +138,7 @@ export function toSeatingOrder(
     held: o.held,
     held_after: o.held_after,
     held_paid: o.held_paid,
+    ...(o.held_removed === undefined ? {} : { held_removed: o.held_removed }), // ⚠️ 05 v1.0.72 QA14-12
     has_phone: o.has_phone,
     order_note: o.order_note,
     // ⚠️ 05 v1.0.56 L1; ⚠️ 02b v1.0.44 DN-B33 (DN-G25): a held round is not planned, so it has no kitchen time

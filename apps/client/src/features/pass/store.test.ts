@@ -145,6 +145,23 @@ describe('[03b §3.4] Pass store', () => {
     expect(store.hold(['A', 'X'])).toEqual(['X']);
   });
 
+  it('[03b v1.0.29 KQ14-1] a refund close (ItemServed reason refunded) drops the card and names its lines "Refunded · don\'t cook" until OK', () => {
+    const { store } = setup();
+    store.apply(catchUp(view({ orders: [order('O1', [line('A', { units: 2, item_name: 'Paye' })], { identifier: { kind: 'table', label: 'T7' } })] })));
+    store.apply(ev('ItemServed', { order_item_ids: ['A', 'NOT-HERE'], source: 'estimated', reason: 'refunded' }));
+    expect(store.snapshot().view!.orders).toEqual([]);
+    expect(store.snapshot().refunded).toEqual([{ order_item_id: 'A', identifier: { kind: 'table', label: 'T7' }, item_name: 'Paye', units: 2 }]);
+    store.dismissRefunded();
+    expect(store.snapshot().refunded).toBeUndefined();
+  });
+
+  it('[03b v1.0.29 KQ14-1] a plain serve names nothing', () => {
+    const { store } = setup();
+    store.apply(catchUp(view({ orders: [order('O1', [line('A')])] })));
+    store.apply(ev('ItemServed', { order_item_ids: ['A'], source: 'tap' }));
+    expect(store.snapshot().refunded).toBeUndefined();
+  });
+
   it('[03b §3.4 Q-47] a re-sent point_lines detail refreshes the line and the card identifier; stage and handed_over stay', () => {
     const { store } = setup();
     store.apply(catchUp(view({ orders: [order('O1', [line('A', { stage: 'done', handed_over: true })])] })));

@@ -55,6 +55,18 @@ const CARRY_TEXT = (r: (typeof CARRY_OVER_REASONS)[number]) =>
 
 /** what a 409 DAY_CLOSE_BLOCKED adds to the check (the hub's own list wins for that guard) */
 type Hub = Partial<Pick<DayCheck, 'voids' | 'shifts' | 'diffs' | 'unbilled'>>;
+
+/**
+ * ⚠️ 05 v1.0.72 QA14-12 (owner ruling A): the hub's `held_items` refusal (Carry or Close) as one line naming each held
+ * round — "Not sent yet: T8 · 4 × Naan. Send now or Remove from bill on the Cash desk first."; null = another refusal
+ */
+export function heldRefusal(details: Record<string, unknown>): string | null {
+  if (details['reason'] !== 'held_items' || !Array.isArray(details['orders'])) return null;
+  const list = (details['orders'] as Array<{ identifier?: string; lines?: Array<{ name: string; units: number }> }>)
+    .map((o) => [o.identifier ?? '', ...(o.lines ?? []).map((l) => `${l.units} × ${l.name}`)].filter((x) => x !== '').join(' · '))
+    .join('; ');
+  return fill(t('held.dayclose'), { list });
+}
 const ICON = { ok: 'check', bad: 'x', warn: 'clock' } as const;
 
 export function DayClose(p: DayCloseProps) {
@@ -128,7 +140,7 @@ export function DayClose(p: DayCloseProps) {
         else if (b.reason === 'unbilled_orders') setHub((h) => ({ ...h, unbilled: b.rows.map((o) => ({ order_ids: o.order_ids, identifier: o.identifier, due_minor: o.total_minor, open_minutes: o.open_minutes, confirmed: true })) }));
         // DB-28: a machine's total is missing after all — read the machines again (their rows turn red)
         else if (r.error.details['reason'] === 'card_settlement_missing') await load();
-        else setMsg(t('billing.dayclose.blocked_generic'));
+        else setMsg(heldRefusal(r.error.details) ?? t('billing.dayclose.blocked_generic'));
       } else setMsg(errText(r.error));
       return;
     }
@@ -318,7 +330,8 @@ export function DayClose(p: DayCloseProps) {
           onSave={async (total, note) => {
             const res = await data.recordCardSettlement({ mode_id: c.mode_id, typed_total_minor: total, ...(note === '' ? {} : { note }) });
             if (!res.ok) p.toast({ text: errText(res.error), tone: 'warn' });
-            await load();
+            // ⚠️ 05 v1.0.72 QA14-28: the row answers when the hub does; the checklist is read again behind it
+            void load();
             return res.ok;
           }}
         />
@@ -419,7 +432,8 @@ export function DayClose(p: DayCloseProps) {
             // the hub's own list only: §6.2 rows name at most a bill's root order
             const order_ids = check.unbilled.filter((o) => o.confirmed).flatMap((o) => o.order_ids);
             const r = await data.carryOver({ order_ids, reason_code, ...(note === '' ? {} : { note }) });
-            if (!r.ok) return errText(r.error);
+            // ⚠️ 05 v1.0.72 QA14-12: a held round is never carried — the refusal lists it
+            if (!r.ok) return (r.error.kind === 'api' ? heldRefusal(r.error.details) : null) ?? errText(r.error);
             setCarry(false);
             // the carried orders leave the list; the next Close asks the hub afresh
             setHub((h) => (h.unbilled === undefined ? h : { ...h, unbilled: h.unbilled.filter((o) => !o.order_ids.some((id) => r.data.order_ids.includes(id))) }));
@@ -462,7 +476,12 @@ function CheckLine({ r, children }: { r: CheckRow; children: ReactNode }) {
  * when it matches. Whole rupees only (QA-4, F53).
  */
 function CardRow(p: { id: string; name: string; pos: number; typed: number | null; online: boolean; onSave: (total_minor: number, note: string) => Promise<boolean> }) {
-  const [text, setText] = useState(p.typed === null ? '' : String(majorOf(p.typed)));
+  // ⚠️ 05 v1.0.72 QA14-28 (MINOR): a method with POS Rs 0 starts with 0 typed (Save records it; nothing is saved unasked)
+  const [text, setText] = useState(p.typed === null ? (p.pos === 0 ? '0' : '') : String(majorOf(p.typed)));
+  // ⚠️ 05 v1.0.72 QA14-28: the total the hub just took — the row shows it before the checklist is read again
+  const [took, setTook] = useState<number | null>(null);
+  useEffect(() => setTook(null), [p.typed]);
+  const stored = took ?? p.typed;
   const [note, setNote] = useState('');
   const [why, setWhy] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -472,8 +491,8 @@ function CardRow(p: { id: string; name: string; pos: number; typed: number | nul
   const typed = /^\d{1,9}$/.test(plain) ? minorOf(Number(plain)) : null;
   const refused = text !== '' && typed === null;
   const diff = typed === null ? null : typed - p.pos;
-  const saved = p.typed !== null && typed === p.typed;
-  const matches = saved && p.typed === p.pos;
+  const saved = stored !== null && typed === stored;
+  const matches = saved && stored === p.pos;
   /** `ask`: Save / Enter say "write why" when the note is missing; a blur only waits for it */
   const save = (ask: boolean) => {
     if (typed === null || !p.online || busy) return;
@@ -483,7 +502,10 @@ function CardRow(p: { id: string; name: string; pos: number; typed: number | nul
     }
     if (saved) return; // the hub has this total already
     setBusy(true);
-    void p.onSave(typed, diff === 0 ? '' : note.trim()).finally(() => setBusy(false));
+    void p
+      .onSave(typed, diff === 0 ? '' : note.trim())
+      .then((ok) => ok && setTook(typed))
+      .finally(() => setBusy(false));
   };
   return (
     <div className={`dk-sub${matches ? ' dk-sub--ok' : ''}`} data-card-method={p.id}>
@@ -506,7 +528,7 @@ function CardRow(p: { id: string; name: string; pos: number; typed: number | nul
           />
         </span>
         <button type="button" className="tk-btn" data-card-save="" {...off(typed === null || !p.online || busy)} onClick={() => save(true)}>
-          {t('billing.card_check.save')}
+          {busy ? t('billing.card_check.saving') : t('billing.card_check.save')}
         </button>
         {matches && (
           <Chip tone="ok" icon="check">

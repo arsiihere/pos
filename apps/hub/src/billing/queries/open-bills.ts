@@ -7,7 +7,7 @@
 // `computeBill` (half up per tax of each profile's list,
 // capped discount spread), fed the same per-line rows in the same order through the bill view's `openComputeLines`, so
 // the total equals the bill view's — ⚠️ 05 v1.0.44 DB-41: both "before pending voids" (a waiting void is not applied).
-import { billCodeOf, computeBill, DomainError, phoneNationalDigits, type ComputeBillResult, type ComputeDiscount, type ComputeLine, type ComputePayment, type ComputeRules, type Scope } from '@pos/domain';
+import { billCodeOf, computeBill, dayReportNo, DomainError, phoneNationalDigits, type ComputeBillResult, type ComputeDiscount, type ComputeLine, type ComputePayment, type ComputeRules, type Scope } from '@pos/domain';
 import { RETURN_CARRY_SQL, returnCarry } from '../return-carry.js';
 import { CHECK_OLD_AMOUNT, CHECK_PRINTED_AS_OF, CHECK_PRINTED_AT } from '../check-printed.js';
 import type { BranchConfig } from '@pos/events';
@@ -296,6 +296,9 @@ export interface OpenBillRow {
   /** ⚠️ 05 v1.0.65 QA10-6 (R10-6; additive, R29): opened before the open business day began (an earlier day's unpaid
    *  bill, carried): the desk lists it in its own "From yesterday" group */
   from_earlier_day: boolean;
+  /** ⚠️ 05 v1.0.72 QA14-21 (additive, R29): a carried bill from an earlier day of the SAME date — that day's report
+   *  ("DR-0001"), so the desk never says "From yesterday" on the same date; absent otherwise */
+  from_dr?: string;
   /**
    * ⚠️ 05 v1.0.64 D2: "+ new items" — a dine-in seating that asked (bill_requested_at) holds a live line added after
    * max(the ask, the bill's own check bill); false for every other row
@@ -747,12 +750,27 @@ export function registerOpenBillsQuery(app: FastifyInstance): void {
         const query = q.q ?? '';
         const exponent = hubBilling(config).jurisdiction.currency_exponent;
         const bills = query === '' ? r.bills : r.bills.filter((b) => deskQueryMatches(query, deskFieldsOf(config, b), exponent));
+        sameDateDr(ctx.db, ctx.state.business_day?.business_date ?? null, bills); // ⚠️ 05 v1.0.72 QA14-21: +1 only with a carried bill
         // ⚠️ 05 v1.0.70 QA12-3: + the approved returns still to give back (1 statement; additive)
         const give_backs = giveBacks({ db: ctx.db, config, directory: ctx.directory, openDay: ctx.state.business_day?.business_date ?? null, q: query, exponent });
         return { data: { bills: bills.map((b) => b.row), as_of_seq: r.as_of_seq, give_backs } };
       },
     }),
   );
+}
+
+/**
+ * ⚠️ 05 v1.0.72 QA14-21 (MINOR): a carried row (`from_earlier_day`) whose day had today's date names that day's report:
+ * the first same-date Z issued after the bill opened. 1 statement, only when a carried row is listed.
+ */
+function sameDateDr(db: Database.Database, today: string | null, bills: ReadonlyArray<{ row: OpenBillRow }>): void {
+  const carried = bills.filter((b) => b.row.from_earlier_day);
+  if (today === null || carried.length === 0) return;
+  const zs = db.prepare('SELECT z_no, issued_at FROM z_reports WHERE business_date = ? ORDER BY issued_at').all(today) as Array<{ z_no: number; issued_at: number }>;
+  for (const b of carried) {
+    const z = zs.find((x) => x.issued_at >= b.row.opened_at);
+    if (z !== undefined) b.row.from_dr = dayReportNo(z.z_no);
+  }
 }
 
 /** ⚠️ 05 v1.0.41 DB-11: an open row's search fields (its total = the open remainder at the default class). */

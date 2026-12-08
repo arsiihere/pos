@@ -149,6 +149,7 @@ export * from './events/bill/CardPaymentCleared.v1.js'; // ⚠️ 05 v1.0.47 QA-
 export * from './events/bill/StrayCardChargeRecorded.v1.js'; // ⚠️ 05 v1.0.48 QB-1
 export * from './events/bill/CardMachineReleased.v1.js'; // ⚠️ 05 v1.0.49 QC-3
 export * from './events/bill/BillTakenOver.v1.js'; // ⚠️ 05 v1.0.50 S2
+export * from './events/bill/HeldLinesRemoved.v1.js'; // ⚠️ 05 v1.0.72 QA14-12
 export * from './events/bill/UnsentLinesPacked.v1.js'; // ⚠️ 05 v1.0.48 QB-13
 export * from './events/bill/CheckBillPrinted.v1.js';
 export * from './events/bill/BillSplitsSet.v1.js';

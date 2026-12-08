@@ -173,7 +173,17 @@ export function bestMatch<O extends { identifier: string }, P extends { identifi
   if (tab === 'paid' && p !== undefined) return { tab: 'paid', row: p };
   if (o !== undefined) return { tab: 'pay', row: o };
   if (p !== undefined) return { tab: 'paid', row: p };
-  return null;
+  // ⚠️ 05 v1.0.72 QA14-24 (lead ruling): no exact bill → the ONLY bill (both tabs) that one of its tables is exactly
+  // ("T3" → "T3 + T2") or whose name starts with the typed words ("Family" → "Family 1"); two or more → nothing
+  const only = (id: string) =>
+    id.split('+').some((part) => {
+      const x = part.trim().toLowerCase().replace(/\s+/g, ' ');
+      return exact(part) || x === said || x.startsWith(`${said} `);
+    });
+  const os = open.filter((r) => only(r.identifier));
+  const ps = paid.filter((r) => only(r.identifier));
+  if (os.length + ps.length !== 1) return null;
+  return os.length === 1 ? { tab: 'pay', row: os[0]! } : { tab: 'paid', row: ps[0]! };
 }
 
 /** ⚠️ 05 v1.0.52 QA4-10 (R4-10): what the Paid list sends the hub — "token 7" / "ٹوکن 7" is the number ("7") */

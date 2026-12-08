@@ -121,7 +121,7 @@ describe('[05 §6.30, #91b] startup wiring check', () => {
     // ⚠️ 05 v1.0.41 DB-23: + PaymentVerified (bill folder) and the hub event CardSettlementRecorded
     const expected = [...files('bill'), ...files('shift'), 'OrdersCarriedOver', 'ZReportIssued', 'FiscalTokenSet', 'CartCheckBillPrinted', 'CardSettlementRecorded', 'CardMethodSettlementRecorded']; // ⚠️ 05 v1.0.50 S1: + CardMethodSettlementRecorded
     expect([...FIVE_EVENT_TYPES].sort()).toEqual(expected.sort());
-    expect(FIVE_EVENT_TYPES).toHaveLength(45); // ⚠️ 05 v1.0.50 S2: + BillTakenOver; ⚠️ 05 v1.0.50 S1: + CardMethodSettlementRecorded; ⚠️ 05 v1.0.49 QC-3: + CardMachineReleased; ⚠️ 05 v1.0.48 QB-13: + UnsentLinesPacked; QB-1: + StrayCardChargeRecorded; ⚠️ 05 v1.0.47 QA-10: + CardPaymentStarted, CardPaymentCleared; ⚠️ 05 v1.0.46 DB-44: + ShiftDifferenceExplained; 05 v1.0.41: + PaymentVerified, CardSettlementRecorded (DB-23), ServiceChargeSet (DB-6), ItemsReturned (DB-12), PettyCashDropped (DB-9)
+    expect(FIVE_EVENT_TYPES).toHaveLength(46); // ⚠️ 05 v1.0.72 QA14-12: + HeldLinesRemoved; ⚠️ 05 v1.0.50 S2: + BillTakenOver; ⚠️ 05 v1.0.50 S1: + CardMethodSettlementRecorded; ⚠️ 05 v1.0.49 QC-3: + CardMachineReleased; ⚠️ 05 v1.0.48 QB-13: + UnsentLinesPacked; QB-1: + StrayCardChargeRecorded; ⚠️ 05 v1.0.47 QA-10: + CardPaymentStarted, CardPaymentCleared; ⚠️ 05 v1.0.46 DB-44: + ShiftDifferenceExplained; 05 v1.0.41: + PaymentVerified, CardSettlementRecorded (DB-23), ServiceChargeSet (DB-6), ItemsReturned (DB-12), PettyCashDropped (DB-9)
     // each audience list holds exactly its stream's event folder (a moved event never gets the wrong audience)
     expect([...BILL_STREAM].sort()).toEqual(files('bill').sort());
     expect([...SHIFT_STREAM].sort()).toEqual(files('shift').sort());
