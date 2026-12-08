@@ -67,7 +67,7 @@ The hub itself is on `:3300` and the cloud on `:4300`. If the phone can't reach 
 | Nadia | Manager (listed on Counter 2) | 3333 |
 | Sana | Cashier | 4444 |
 | Ali | Cashier | 5555 |
-| Zain | Cashier | 6666 |
+| Zain | Senior cashier (custom role: the Cashier grants + Give a discount: Allowed) | 6666 |
 | Bilal | Order taker (waiter) | 7777 |
 | Owais | Order taker (waiter) | 8888 |
 | Kashif | Pass | 9999 |

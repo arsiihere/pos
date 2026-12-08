@@ -11,7 +11,7 @@ import { ulidGen } from '../../apps/cloud/src/lib/ids';
 import { cryptoSecrets } from '../../apps/cloud/src/lib/secrets';
 import { ApiError, Cloud, HubAdmin, type HubCtx } from './api';
 import { hubSqlite } from './hubdb';
-import { DB, DESK_SETUP_FILE, DEVICES, DINE_SETUP_FILE, lanIp, USB_PRINTER, OWNER, PEOPLE, PORTS, readJson, RESTAURANT, SETUP_FILE, setupState, sleep, STATE, writeJson, type PairedDevice, type SetupState } from './env';
+import { DB, DESK_SETUP_FILE, DEVICES, DINE_SETUP_FILE, lanIp, USB_PRINTER, OWNER, PEOPLE, ROLE_NAME, type RoleKey, PORTS, readJson, RESTAURANT, SETUP_FILE, setupState, sleep, STATE, writeJson, type PairedDevice, type SetupState } from './env';
 import { CATEGORIES, FLOORS, ITEMS, MODIFIER_GROUPS, STATIONS, VARIANT_GROUPS } from './menu';
 
 // QA-only set-up, in three steps run by qa.sh around the process starts:
@@ -127,9 +127,22 @@ async function seedCloud(): Promise<void> {
     });
   }
   // people: default roles by default_key (01b §3.8), one branch, a PIN each
-  const { roles } = await c.call<{ roles: Array<{ role_id: string; name: string; is_default: boolean }> }>('GET', '/v1/admin/roles');
-  const ROLE_NAME: Record<string, string> = { manager: 'Manager', cashier: 'Cashier', order_taker: 'Order taker', pass: 'Pass' };
-  const roleId = (key: string) => roles.find((r) => r.is_default && r.name === ROLE_NAME[key])!.role_id;
+  type Grant = { permission: string; grant_type: 'allowed' | 'requires_approval'; approver_role_ids: string[]; scope: string };
+  const { roles } = await c.call<{ roles: Array<{ role_id: string; name: string; is_default: boolean; idle_minutes: number; grants: Grant[] }> }>('GET', '/v1/admin/roles');
+  const defaultRole = (key: RoleKey) => roles.find((r) => r.is_default && r.name === ROLE_NAME[key])!;
+  // the custom role "Senior cashier": the Cashier role's grants, Give a discount (apply-discount) Allowed
+  const cashier = defaultRole('cashier');
+  const senior = (
+    await c.call<{ role: { role_id: string } }>('POST', '/v1/admin/roles', {
+      name: ROLE_NAME.senior_cashier,
+      idle_minutes: cashier.idle_minutes,
+      grants: [
+        ...cashier.grants.filter((g) => g.permission !== 'apply-discount'),
+        { permission: 'apply-discount', grant_type: 'allowed', approver_role_ids: [], scope: 'branch' },
+      ],
+    })
+  ).role;
+  const roleId = (key: RoleKey) => (key === 'senior_cashier' ? senior.role_id : defaultRole(key).role_id);
   const staff: Record<string, string> = { [OWNER.name]: owner_staff_id };
   for (const p of PEOPLE) {
     const { staff: s } = await c.call<{ staff: { staff_id: string } }>('POST', '/v1/admin/staff', { display_name: p.name, role_ids: [roleId(p.role)], branch_ids: [branch_id] });

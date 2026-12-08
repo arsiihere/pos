@@ -10,6 +10,7 @@ import {
   DINE_SETUP_FILE,
   OWNER,
   PEOPLE,
+  ROLE_NAME,
   PORTS,
   QA,
   readJson,
@@ -540,9 +541,8 @@ export function buildDineSheet(host?: string): string {
     const leads = Object.entries(dine.leads).filter(([, l]) => l === name).map(([w]) => w);
     return leads.length > 0 ? `lead of ${leads.join(', ')}` : '';
   };
-  const ROLE: Record<string, string> = { manager: 'Manager', cashier: 'Cashier', order_taker: 'Order taker', pass: 'Pass' };
   p(`  ${OWNER.name.padEnd(8)} ${'Owner'.padEnd(12)} ${OWNER.pin}`);
-  for (const x of PEOPLE) p(`  ${x.name.padEnd(8)} ${ROLE[x.role]!.padEnd(12)} ${x.pin}   ${team(x.name)}`);
+  for (const x of PEOPLE) p(`  ${x.name.padEnd(8)} ${ROLE_NAME[x.role].padEnd(14)} ${x.pin}   ${team(x.name)}`);
   p('  Teams are the reports-to tree (no team entity in 01b): Bilal → Imran, Owais → Nadia. Assignments are per zone (02a / 01b B-2).');
   p();
   p('FLOOR (as seeded; bill so far incl. 5% service charge and tax: cash 16% / card 5%)');

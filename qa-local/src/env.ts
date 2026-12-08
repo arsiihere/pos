@@ -47,7 +47,9 @@ export const RESTAURANT = {
 } as const;
 export const OWNER = { email: 'owner@qa-desi.test', password: 'qa-desi-demo-1', name: 'Arsalan', pin: '1111' } as const;
 
-export type RoleKey = 'manager' | 'cashier' | 'order_taker' | 'pass';
+export type RoleKey = 'manager' | 'cashier' | 'senior_cashier' | 'order_taker' | 'pass';
+/** role names as the owner app shows them; 'senior_cashier' is the kit's one custom role (setup.ts), the rest are defaults */
+export const ROLE_NAME: Record<RoleKey, string> = { manager: 'Manager', cashier: 'Cashier', senior_cashier: 'Senior cashier', order_taker: 'Order taker', pass: 'Pass' };
 export interface PersonPlan {
   name: string;
   role: RoleKey;
@@ -58,7 +60,8 @@ export const PEOPLE: PersonPlan[] = [
   { name: 'Nadia', role: 'manager', pin: '3333' },
   { name: 'Sana', role: 'cashier', pin: '4444' },
   { name: 'Ali', role: 'cashier', pin: '5555' },
-  { name: 'Zain', role: 'cashier', pin: '6666' },
+  // QA15: a custom role "Senior cashier" = the Cashier role's grants with Give a discount: Allowed (no manager PIN)
+  { name: 'Zain', role: 'senior_cashier', pin: '6666' },
   { name: 'Bilal', role: 'order_taker', pin: '7777' },
   { name: 'Owais', role: 'order_taker', pin: '8888' },
   // the person who runs the Pass (default role Pass, 03b §3.4), in every kit since QA13 (QA12: no Pass user)
