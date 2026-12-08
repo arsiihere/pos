@@ -319,6 +319,22 @@ function namedVersions(ids: StoredIds): string[] {
 }
 
 /**
+ * The recipe version ids a non-deal line's `costed` cost row names that are not in `versions` (the applied config's),
+ * when that is its uncovered reason (`recipe_not_in_config`: a recipe and every plain option recorded; owner
+ * 2026-12-08); else `[]`. Never throws.
+ */
+export function versionsNotInConfig(l: Pick<DayLine, 'line_kind' | 'cost_status' | 'recipe_ids_json'>, versions: { has(recipe_version_id: string): boolean }): string[] {
+  try {
+    if (l.line_kind === 'deal' || l.cost_status !== 'costed') return [];
+    const ids = parseIds(l.recipe_ids_json);
+    if (ids === null || ids.item === null || ids.options.some((o) => !isStr(o.recipe_version_id))) return [];
+    return namedVersions(ids).filter((v) => !versions.has(v));
+  } catch {
+    return [];
+  }
+}
+
+/**
  * §6.6 `uncovered_top` reasons, in the order they are tried. `recipe_not_in_config` (owner 2026-12-08): the cost row is
  * `costed` but a recipe version it names (item / option / linked) is not in the applied config's versions (a recipe
  * republished past the kept superseded versions); tried right before `partial_cost`.
@@ -356,7 +372,7 @@ export function lineCoverage(
     const ids = parseIds(l.recipe_ids_json);
     if (l.cost_status === 'no_recipe' || ids === null || ids.item === null) return { covered: false, reason: 'item_no_recipe' };
     if (ids.options.some((o) => !isStr(o.recipe_version_id))) return { covered: false, reason: 'option_no_recipe' };
-    if (l.cost_status === 'costed' && versions !== undefined && namedVersions(ids).some((v) => !versions.has(v))) return { covered: false, reason: 'recipe_not_in_config' };
+    if (versions !== undefined && versionsNotInConfig(l, versions).length > 0) return { covered: false, reason: 'recipe_not_in_config' };
     return { covered: false, reason: 'partial_cost' };
   } catch {
     return { covered: false, reason: 'partial_cost' };

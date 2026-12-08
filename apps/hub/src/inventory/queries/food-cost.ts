@@ -14,6 +14,7 @@
 // In memory (never throws on odd data): cost cells = Σ line_cost_minor × figure / units over non-deal lines, rounded
 // once per cell (`costCell`); revenue per line (C18, `lineRevenue`); coverage and revenue total from q1's `usageOf`;
 // per-line coverage (strict, AD-36) by q1's `usageOf` on that one line, reasons by `lineCoverage`.
+// Log (owner 2026-12-08 (b)): `sale_cost.recipe_not_in_config` once per day request that finds such lines (ids only).
 import {
   COMP_CATEGORIES,
   compCategoriesOf,
@@ -41,6 +42,7 @@ import {
   readDayLines,
   readDayOrderEvents,
   usageOf,
+  versionsNotInConfig,
   type DayInvoiceLine,
   type DayLine,
   type DayOrderEvent,
@@ -151,8 +153,37 @@ export function foodCostDays(db: Database.Database): FoodCostDays {
 
 const EMPTY_INPUTS: CostInputs = { items: new Map(), units: new Map(), prices: new Map(), yields: new Map(), versions: new Map(), publishedByOwner: new Map(), dropped: 0 };
 
+type Warn = (fields: Record<string, unknown>, msg: string) => void;
+
+/** Log ids capped (as b1 / b2): the first 20. */
+const LOGGED_IDS = 20;
+
+/**
+ * Owner 2026-12-08 (b), 08 §7: once per request, when the day has non-fix lines whose `costed` row names a recipe version
+ * not in the applied config (uncovered as `recipe_not_in_config`): `sale_cost.recipe_not_in_config` with the day id, the
+ * line count and the distinct version ids (sorted, capped). Ids only, never a name (C11a). In memory, 0 statements;
+ * never throws (a logger failure included).
+ */
+function logVersionsNotInConfig(warn: Warn | undefined, business_day_id: string, lines: readonly DayLine[], inputs: CostInputs): void {
+  try {
+    if (warn === undefined) return;
+    let count = 0;
+    const ids = new Set<string>();
+    for (const l of lines) {
+      if (isFixLine(l)) continue;
+      const missing = versionsNotInConfig(l, inputs.versions);
+      if (missing.length === 0) continue;
+      count += 1;
+      for (const v of missing) ids.add(v);
+    }
+    if (count > 0) warn({ business_day_id, count, recipe_version_ids: [...ids].sort().slice(0, LOGGED_IDS) }, 'sale_cost.recipe_not_in_config');
+  } catch {
+    // logging only
+  }
+}
+
 /** §6.6. Five statements; an unknown day → 404 after statement 4 (statement 5 not run). */
-export function foodCostDay(db: Database.Database, config: BranchConfig | null, business_day_id: string): FoodCostDay {
+export function foodCostDay(db: Database.Database, config: BranchConfig | null, business_day_id: string, warn?: Warn): FoodCostDay {
   const lines = readDayLines(db, business_day_id); // 1
   const orderIds = [...new Set(lines.map((l) => l.order_id))];
   const invoiceLines = readDayInvoiceLines(db, orderIds); // 2
@@ -167,6 +198,7 @@ export function foodCostDay(db: Database.Database, config: BranchConfig | null, 
   } catch {
     inputs = EMPTY_INPUTS;
   }
+  logVersionsNotInConfig(warn, business_day_id, lines, inputs);
   return foodCostOf({ inputs, lines, invoiceLines, events, dayRows, staffNames: staff, mealPeople: mealPeopleOf(config) });
 }
 
@@ -538,6 +570,7 @@ export function foodCostOf(x: FoodCostInput): FoodCostDay {
 
 export function registerFoodCostQueries(app: FastifyInstance): void {
   const registry = queryRegistry(app);
+  const warn: Warn = (fields, msg) => app.log.warn(fields, msg); // 08 §7: ids only
   registry.register(
     defineQuery({
       resource: 'food-cost-days',
@@ -560,7 +593,7 @@ export function registerFoodCostQueries(app: FastifyInstance): void {
       querySchema: z.object({ business_day_id: z.string().min(1) }),
       handle(ctx, q) {
         requireViewReports(ctx.directory, ctx.session?.staff_id ?? null); // 00 H-1
-        return { data: foodCostDay(ctx.db, ctx.branchConfig, q.business_day_id) };
+        return { data: foodCostDay(ctx.db, ctx.branchConfig, q.business_day_id, warn) };
       },
     }),
   );
