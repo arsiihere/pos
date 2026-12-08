@@ -1283,6 +1283,11 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'comp.required': 'ضروری',
   'comp.waiting_plain': 'منظوری کا انتظار',
   'comp.as_asked': 'مانگی گئی رقم',
+  // 08c C11, C11a (02b O-2): "Who ate?"; draft, needs native review (02b urdu-todo)
+  'comp.who_ate': 'کس نے کھایا؟',
+  'comp.optional': 'اختیاری',
+  'comp.who_ate_search': 'نام سے تلاش کریں',
+  'comp.who_ate_none': 'ابھی کوئی کھانے والا شخص نہیں — مالک انہیں مالک ایپ میں شامل کرتا ہے',
   'tv.n_orders': '{n} آرڈر',
   'tv.queued_served': 'قطار میں — ہب واپس آنے پر بھیجا جائے گا',
   'late.title_unknown': '{table} — دیر ہو رہی ہے',
