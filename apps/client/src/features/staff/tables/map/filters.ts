@@ -70,8 +70,9 @@ export type LegendKey = TableState | 'LATE' | 'READY';
 export function legendKey(tile: MapTile): LegendKey {
   if (tile.state === 'FREE') return 'FREE';
   if ((tile.late_min ?? null) !== null) return 'LATE';
-  // ⚠️ 02a v1.1.20 DN-57 (QA14-13): as the tile's face — food at the Pass or drinks at the counter
-  if ((tile.ready_units ?? tile.ready_lines ?? 0) > 0 || (tile.counter_ready_units ?? 0) > 0) return 'READY';
+  // ⚠️ 02a v1.1.20 DN-57 (QA14-13): as the tile's face — food at the Pass; ⚠️ 02a v1.1.22 DN-69 (QA16-2): counter items
+  // alone never count under Food ready
+  if ((tile.ready_units ?? tile.ready_lines ?? 0) > 0) return 'READY';
   // ⚠️ 02a v1.1.18 DN-47 (QA12-1): THE paid-state rule — "Paid · N coming" counts under Cooking, never To clean
   const paid = paidState(tile);
   if (paid !== null) return paid.kind === 'coming' ? 'ORDERED' : 'NEEDS_CLEANING';
@@ -249,6 +250,8 @@ export function needsYou(o: {
   tiles: readonly MapTile[];
   staffId: string | null;
   role: 'taker' | 'waiter' | 'cashier' | 'manager';
+  /** ⚠️ 02a v1.1.22 DN-72 (QA16-13): a taker's Everyone — every seating's rows, as Floor now (their own naan / ordering kept) */
+  everyone?: boolean;
   nowMs: number;
   late: ReadonlyMap<string, number | null>;
   calls: ReadonlyArray<{ alert_id: string; table_id: string; requester: string | null; raised_at: number }>;
@@ -283,11 +286,14 @@ export function needsYou(o: {
     if (t.archived) continue;
     const mine = isMine(t, o.staffId);
     if (o.role === 'taker') {
-      if (mine) numbers(t, true, null);
+      if (o.everyone === true) numbers(t, mine, mine ? null : (t.holder?.name ?? null));
+      else if (mine) numbers(t, true, null);
       const promise = t.next_promise_ms ?? null;
       /* ⚠️ 02a v1.1.17 DN-32 (QA2 D2-7): only a naan-after-karahi round asks for "send naan" */ if (mine && (t.naan_held_orders ?? 0) > 0 && t.state !== 'NEEDS_CLEANING' && (promise === null || promise - o.nowMs <= NAAN_LEAD_MS)) add(t, 'naan', { at: promise, mine: true });
       if (billAsked(t) && mine) add(t, 'bill', { minutes: billAge(t), mine: true });
+      else if (billAsked(t) && o.everyone === true) add(t, 'bill', { minutes: billAge(t), mine: false, who: t.holder?.name ?? null });
       if (t.state === 'NEEDS_CLEANING' && mine) paid(t, { mine: true });
+      else if (t.state === 'NEEDS_CLEANING' && o.everyone === true) paid(t, { mine: false, who: t.holder?.name ?? null });
       if (t.lock !== null && !t.lock.mine && t.assignee?.staff_id === o.staffId && t.holder?.staff_id !== o.staffId) add(t, 'ordering', { who: t.lock.name });
     } else if (o.role === 'manager') {
       numbers(t, mine, t.holder?.name ?? null);

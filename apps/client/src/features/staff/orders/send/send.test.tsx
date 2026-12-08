@@ -217,7 +217,9 @@ describe('[02b §8 Ordering screen] Send', () => {
     m.click(m.button('Send to F4'));
     await flush();
     expect(m.text()).toContain('Time updated: Karahi 8:29 PM');
-    expect([...m.container.querySelectorAll('.sl')].map((l) => l.textContent)).toEqual(['1×Naan8:27 PM', '1×Karahi8:29 PM']);
+    // ⚠️ 02b v1.0.51 DN-B59 (QA16-18): one served-together group — every line shows its promise, the header's time
+    expect([...m.container.querySelectorAll('.sl')].map((l) => l.textContent)).toEqual(['1×Naan8:29 PM', '1×Karahi8:29 PM']);
+    expect(m.container.querySelector('.dlg__t .ac__who')?.textContent).toBe('Food together at 8:29 PM');
     expect(m.container.querySelector('.sl.hl b')?.textContent).toBe('Karahi');
     // the cart is empty after Send, and its draft is gone
     m.click(m.button('Done'));
