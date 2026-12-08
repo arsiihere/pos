@@ -5,6 +5,9 @@
 //   'shift_open'        open shifts of any day (1, `shifts_open_staff`);
 //   'variance_pending'  shifts of any day with a pending sign-off (1, `shifts_signoff_pending`; R-76);
 //   'requests_open'     ⚠️ 05 v1.0.59 QA7-1 (R7-1): every open request, any kind (1, `alerts_open_requests`);
+//   'held_items'        ⚠️ 05 v1.0.72 QA14-12 (owner ruling A): an open bill's held round (orders.held = 1, not billed, not
+//                       cancelled, carried or not) with its live lines — Send now or Remove from bill first; never
+//                       carried, never closed over (1, `heldItems`; CarryOverOrders refuses the same list);
 //   'unbilled_orders'   orders with billed_at and cancelled_at NULL, not carried for the open day (1), one row per
 //                       bill with its due (⚠️ v1.0.37 BUG-11: + keyBalances, seatingBalances, 2);
 //   'card_settlement_missing' ⚠️ 05 v1.0.41 DB-28 (round 2; replaces DB-5's "not a blocker"); ⚠️ 05 v1.0.50 S1: per active
@@ -15,7 +18,7 @@
 // Appender (row A-4): `ZReportIssued { business_date, z_no, report }` (hub stream; `report` = buildReport's Z).
 // ⚠️ 05 v1.0.59 QA7-1: it closes no request any more (was: the open 05 / 02b comp / hand_over_unpaid requests obsolete) —
 // `requests_open` refuses a close while one is open. 01a then appends 03a's releases and BusinessDayClosed.
-// Statements: the guard ≤ 6 (⚠️ v1.0.59: + `requests_open`; it stops at its first hit); the appender 8 — Z number (1),
+// Statements: the guard ≤ 7 (⚠️ v1.0.59: + `requests_open`; ⚠️ v1.0.72: + `held_items`; it stops at its first hit); the appender 8 — Z number (1),
 // buildReport's facts through 26b's loadReportInput (6, its Z statements 1–6), the Z's unverified and card
 // settlement (1). Bound ≤ 14: 6 + 8.
 import { MANAGER_REQUEST_FILTER } from '../manager-requests.js';
@@ -192,6 +195,54 @@ function identifierOf(state: Readonly<EngineState>, r: UnbilledRow): string {
   return voidIdentifier(state, head);
 }
 
+// ⚠️ 05 v1.0.72 QA14-12: the held rounds of open bills (optionally only those among `?` — a JSON array of order ids),
+// each with its live top-level lines (name, units), oldest first, ≤ DAY_CLOSE_LISTED. 1 statement.
+const HELD = `SELECT o.order_id, o.order_type, o.business_date, o.token, o.car_number, o.car_type, o.placed_at, o.bill_key,
+       so.seating_id, COUNT(*) OVER () AS count, '[]' AS order_ids_json, s.primary_table_id,
+       (SELECT json_group_array(st.table_id ORDER BY st.joined_at, st.table_id)
+          FROM seating_tables st WHERE st.seating_id = so.seating_id) AS table_ids_json,
+       0 AS gross_minor,
+       (SELECT json_group_array(json_object('name', l.name, 'units', l.units - l.removed_units - l.voided_units))
+          FROM order_lines l
+         WHERE l.order_id = o.order_id AND l.parent_order_item_id IS NULL AND l.units - l.removed_units - l.voided_units > 0) AS lines_json
+  FROM orders o
+  LEFT JOIN seating_orders so ON so.order_id = o.order_id
+  LEFT JOIN seatings s ON s.seating_id = so.seating_id
+ WHERE o.held = 1 AND o.billed_at IS NULL AND o.cancelled_at IS NULL
+   AND (? IS NULL OR o.order_id IN (SELECT value FROM json_each(?)))
+ ORDER BY o.placed_at, o.order_id
+ LIMIT ${DAY_CLOSE_LISTED}`;
+
+export interface HeldBill {
+  order_id: string;
+  identifier: string;
+  lines: Array<{ name: string; units: number }>;
+}
+
+/**
+ * ⚠️ 05 v1.0.72 QA14-12 (owner ruling A): the held (unsent) rounds still on open bills — the day close refuses to carry
+ * or close over them until the desk chose Send now or Remove from bill (`409 DAY_CLOSE_BLOCKED { reason: 'held_items',
+ * orders: [{ order_id, identifier, lines: [{ name, units }] }], count }`). `only` = these order ids (CarryOverOrders).
+ * A held round with no live line left holds nothing. 1 statement.
+ */
+export function heldItems(db: Database.Database, state: Readonly<EngineState>, only?: readonly string[]): { code: 'DAY_CLOSE_BLOCKED'; details: { reason: 'held_items'; orders: HeldBill[]; count: number } } | null {
+  const ids = only === undefined ? null : JSON.stringify(only);
+  const rows = db.prepare(HELD).all(ids, ids) as Array<UnbilledRow & { lines_json: string }>; // 1
+  // a split piece line is one row per part (02b STAB-5): the list reads one line per name ("4 × Naan")
+  const byName = (lines: HeldBill['lines']): HeldBill['lines'] => {
+    const out: HeldBill['lines'] = [];
+    for (const l of lines) {
+      const had = out.find((x) => x.name === l.name);
+      if (had === undefined) out.push({ ...l });
+      else had.units += l.units;
+    }
+    return out;
+  };
+  const orders = rows.map((r) => ({ order_id: r.order_id, identifier: identifierOf(state, r), lines: byName(JSON.parse(r.lines_json) as HeldBill['lines']) })).filter((o) => o.lines.length > 0);
+  if (orders.length === 0) return null;
+  return { code: 'DAY_CLOSE_BLOCKED', details: { reason: 'held_items', orders, count: Math.max(orders.length, rows[0]!.count - (rows.length - orders.length)) } };
+}
+
 /**
  * ⚠️ 05 v1.0.41 DB-28; ⚠️ 05 v1.0.50 S1 (replaces "per active card machine"): with the branch setting
  * `card_check_at_day_close` on (absent = on), the active CARD METHODS (`card`-kind modes) with no typed total for the
@@ -215,8 +266,8 @@ function cardSettlementMissing(db: Database.Database, state: Readonly<EngineStat
 
 /**
  * §6.25 05 guard (rows A-3, R-76): `shift_open`, then `variance_pending`, then ⚠️ v1.0.59 `requests_open`, then
- * `unbilled_orders`; the first hit refuses `DAY_CLOSE_BLOCKED { reason, <list>, count }`, else null; ⚠️ DB-28: then
- * `card_settlement_missing`. ≤ 6 statements.
+ * ⚠️ v1.0.72 `held_items`, then `unbilled_orders`; the first hit refuses `DAY_CLOSE_BLOCKED { reason, <list>, count }`,
+ * else null; ⚠️ DB-28: then `card_settlement_missing`. ≤ 7 statements.
  */
 export const billingDayCloseGuard: DayCloseGuard = (db: Database.Database, state: Readonly<EngineState>) => {
   const open = db.prepare(OPEN_SHIFTS).all() as ShiftRow[]; // 1
@@ -253,8 +304,11 @@ export const billingDayCloseGuard: DayCloseGuard = (db: Database.Database, state
       },
     };
   }
-  const unbilled = unbilledOrders(db, state); // 4 – 6
-  if (unbilled.orders.length === 0) return cardSettlementMissing(db, state); // 5
+  // ⚠️ 05 v1.0.72 QA14-12 (owner ruling A): a held round on an open bill is never closed over (nor carried)
+  const held = heldItems(db, state); // 4
+  if (held !== null) return held;
+  const unbilled = unbilledOrders(db, state); // 5 – 7
+  if (unbilled.orders.length === 0) return cardSettlementMissing(db, state); // 6
   return { code: 'DAY_CLOSE_BLOCKED', details: { reason: 'unbilled_orders', orders: unbilled.orders, count: unbilled.count } };
 };
 

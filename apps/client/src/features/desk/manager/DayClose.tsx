@@ -55,6 +55,18 @@ const CARRY_TEXT = (r: (typeof CARRY_OVER_REASONS)[number]) =>
 
 /** what a 409 DAY_CLOSE_BLOCKED adds to the check (the hub's own list wins for that guard) */
 type Hub = Partial<Pick<DayCheck, 'voids' | 'shifts' | 'diffs' | 'unbilled'>>;
+
+/**
+ * ⚠️ 05 v1.0.72 QA14-12 (owner ruling A): the hub's `held_items` refusal (Carry or Close) as one line naming each held
+ * round — "Not sent yet: T8 · 4 × Naan. Send now or Remove from bill on the Cash desk first."; null = another refusal
+ */
+export function heldRefusal(details: Record<string, unknown>): string | null {
+  if (details['reason'] !== 'held_items' || !Array.isArray(details['orders'])) return null;
+  const list = (details['orders'] as Array<{ identifier?: string; lines?: Array<{ name: string; units: number }> }>)
+    .map((o) => [o.identifier ?? '', ...(o.lines ?? []).map((l) => `${l.units} × ${l.name}`)].filter((x) => x !== '').join(' · '))
+    .join('; ');
+  return fill(t('held.dayclose'), { list });
+}
 const ICON = { ok: 'check', bad: 'x', warn: 'clock' } as const;
 
 export function DayClose(p: DayCloseProps) {
@@ -128,7 +140,7 @@ export function DayClose(p: DayCloseProps) {
         else if (b.reason === 'unbilled_orders') setHub((h) => ({ ...h, unbilled: b.rows.map((o) => ({ order_ids: o.order_ids, identifier: o.identifier, due_minor: o.total_minor, open_minutes: o.open_minutes, confirmed: true })) }));
         // DB-28: a machine's total is missing after all — read the machines again (their rows turn red)
         else if (r.error.details['reason'] === 'card_settlement_missing') await load();
-        else setMsg(t('billing.dayclose.blocked_generic'));
+        else setMsg(heldRefusal(r.error.details) ?? t('billing.dayclose.blocked_generic'));
       } else setMsg(errText(r.error));
       return;
     }
@@ -419,7 +431,8 @@ export function DayClose(p: DayCloseProps) {
             // the hub's own list only: §6.2 rows name at most a bill's root order
             const order_ids = check.unbilled.filter((o) => o.confirmed).flatMap((o) => o.order_ids);
             const r = await data.carryOver({ order_ids, reason_code, ...(note === '' ? {} : { note }) });
-            if (!r.ok) return errText(r.error);
+            // ⚠️ 05 v1.0.72 QA14-12: a held round is never carried — the refusal lists it
+            if (!r.ok) return (r.error.kind === 'api' ? heldRefusal(r.error.details) : null) ?? errText(r.error);
             setCarry(false);
             // the carried orders leave the list; the next Close asks the hub afresh
             setHub((h) => (h.unbilled === undefined ? h : { ...h, unbilled: h.unbilled.filter((o) => !o.order_ids.some((id) => r.data.order_ids.includes(id))) }));
