@@ -1,6 +1,7 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { escapeRe, hub, menuTile, rushOff, sentToken, shiftOpen, signInOn, takeawayTab } from './02b-support';
 import { t1Hub } from './hub-driver';
+import { withLiveClock } from './03b-support';
 import { apiSession, closeAll, hubAdvance, managerPhone, runId, screen, t1Run, t1RunsHere, tr, type Lang } from './t1-support';
 
 // ⚠️ 05 v1.0.58 (docs/reviews/05-desk-qa6.md; lead triage binding): QA round 6's desk MAJORs of the screens lane,
@@ -225,44 +226,49 @@ test('[05 v1.0.58 QA6-21 R6-21] Esc leaves the pay screen and ends the hold — 
   const lang: Lang = 'en';
   const run = t1Run('bag', info, lang);
   const api = await apiSession(request, 'S_OWNER');
-  const { c1, c2 } = await twoCounters(browser, info, lang);
-  try {
-    const { order_id, token } = await payLater(c1.page, lang, run.items.main.name);
-    await openOnDesk(c2.page, token);
-    await openOnDesk(c1.page, token);
-    const other = c2.page.locator('[data-hold="other"]');
-    // card, then Esc at once (before StartPaying's answer)
-    for (const k of ['*', '/', '-']) {
-      await c1.page.keyboard.press(k);
+  // ⚠️ lane-05 net-flake (lead ruling): the hub clock runs at wall speed, as in production — the e2e hub's clock is
+  // fixed, so a hold's last_seen never moved while counter 2's page clock ran: past 10 s from its sign-in every hold read
+  // as lapsed (HOLD_TTL_MS) and "is taking payment" never showed on a slow runner
+  return withLiveClock(async () => {
+    const { c1, c2 } = await twoCounters(browser, info, lang);
+    try {
+      const { order_id, token } = await payLater(c1.page, lang, run.items.main.name);
+      await openOnDesk(c2.page, token);
+      await openOnDesk(c1.page, token);
+      const other = c2.page.locator('[data-hold="other"]');
+      // card, then Esc at once (before StartPaying's answer)
+      for (const k of ['*', '/', '-']) {
+        await c1.page.keyboard.press(k);
+        await c1.page.keyboard.press('Escape');
+        await expect(c1.page.locator('.dk-method.is-sel')).toHaveCount(0);
+        await expect(other).toHaveCount(0, { timeout: 2_500 });
+      }
+      // Esc with the focus in the search box
+      await c1.page.keyboard.press('*');
+      await expect(other).toBeVisible({ timeout: 2_500 });
+      await c1.page.locator('.dk-rail input').first().focus();
       await c1.page.keyboard.press('Escape');
       await expect(c1.page.locator('.dk-method.is-sel')).toHaveCount(0);
       await expect(other).toHaveCount(0, { timeout: 2_500 });
+      // a split's people (no method picked): Esc ends the split's one hold
+      const split = await api.command('SetSplits', { bill_ref: { order_id }, mode: 'equal', n: 2 });
+      expect(split.status, JSON.stringify(split.body)).toBe(200);
+      await openOnDesk(c1.page, token);
+      await c1.page.keyboard.press('/');
+      await expect(other).toBeVisible({ timeout: 2_500 });
+      await c1.page.locator('.tk-notes button').first().click();
+      const closed = c1.page.waitForResponse((r) => r.url().endsWith('/commands/close-split') && r.status() === 200);
+      await c1.page.keyboard.press('Enter');
+      await closed;
+      await c1.page.waitForTimeout(1_500);
+      await expect(other).toBeVisible(); // QA5-6: one hold between the people
+      await c1.page.keyboard.press('Escape');
+      await expect(other).toHaveCount(0, { timeout: 2_500 });
+    } finally {
+      await api.close();
+      await closeAll(info, lang, c1, c2);
     }
-    // Esc with the focus in the search box
-    await c1.page.keyboard.press('*');
-    await expect(other).toBeVisible({ timeout: 2_500 });
-    await c1.page.locator('.dk-rail input').first().focus();
-    await c1.page.keyboard.press('Escape');
-    await expect(c1.page.locator('.dk-method.is-sel')).toHaveCount(0);
-    await expect(other).toHaveCount(0, { timeout: 2_500 });
-    // a split's people (no method picked): Esc ends the split's one hold
-    const split = await api.command('SetSplits', { bill_ref: { order_id }, mode: 'equal', n: 2 });
-    expect(split.status, JSON.stringify(split.body)).toBe(200);
-    await openOnDesk(c1.page, token);
-    await c1.page.keyboard.press('/');
-    await expect(other).toBeVisible({ timeout: 2_500 });
-    await c1.page.locator('.tk-notes button').first().click();
-    const closed = c1.page.waitForResponse((r) => r.url().endsWith('/commands/close-split') && r.status() === 200);
-    await c1.page.keyboard.press('Enter');
-    await closed;
-    await c1.page.waitForTimeout(1_500);
-    await expect(other).toBeVisible(); // QA5-6: one hold between the people
-    await c1.page.keyboard.press('Escape');
-    await expect(other).toHaveCount(0, { timeout: 2_500 });
-  } finally {
-    await api.close();
-    await closeAll(info, lang, c1, c2);
-  }
+  });
 });
 
 test('[05 v1.0.58 QA6-22 R6-22] a hold that idles out (the holder\'s tab asleep past 60 s) closes the pay panel on BOTH counters', async ({ browser }, info: TestInfo) => {
