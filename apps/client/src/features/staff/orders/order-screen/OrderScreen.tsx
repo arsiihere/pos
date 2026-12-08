@@ -53,6 +53,7 @@ import {
   type DraftTarget,
 } from './cart';
 import { Cart, CartList, SendBar } from './Cart';
+import { hasKitchenLine } from './kitchen-line';
 import { notSentWhy, type LineView } from './CartLine';
 import { MenuPills, MenuRail, type RailCategory } from './MenuRail';
 import { MenuTiles, TilePlaceholder, itemSub, offToast, variantsSub, type TakeawayTileActions, type TileModel } from './MenuTiles';
@@ -1314,7 +1315,9 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
         }
         // ⚠️ 05 v1.0.68 QA11-2 (R11-2, a regression of R10-2): the token's KITCHEN ticket ends the toast too — "Not
         // printed · <printer>" while it waits (the KDS card's rule, order-view's not_printed_on), "Printed" once on paper
-        if (r?.token != null) {
+        // ⚠️ 05 v1.0.74 QA16-24 (MINOR): a token of counter items only (Kheer, Chai: a "Ready at once" station) has no kitchen
+        // ticket to follow — never "Not printed · Kitchen printer" for it
+        if (r?.token != null && hasKitchenLine(config, payload.lines)) {
           const kitchenOf = payload.order_id;
           followKitchen(shellRef.current, kitchenOf, tokenLabel(r.token), async () => {
             const v = await shellRef.current.orders.orderView(kitchenOf);
