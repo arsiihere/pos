@@ -347,7 +347,10 @@ async function seed(): Promise<void> {
    */
   async function ready(order_id: string, _ls: Line[]) {
     await cookOrders(kashif, [order_id], Object.values(st.stations));
-    await kashif.ok('MarkReadyToServe', { order_id, point_id: st.point_id, order_item_ids: await unitIds(order_id) });
+    // QA17 (as rush): no order_item_ids = every line at the Pass. A Counter ("Ready at once", 01a CS-2) line never
+    // reaches the Pass, so naming it is ITEM_WRONG_STAGE; an order of Counter lines only has nothing at the Pass (same code)
+    const r = await kashif.command('MarkReadyToServe', { order_id, point_id: st.point_id });
+    if (r.status >= 300 && r.body.error?.code !== 'ITEM_WRONG_STAGE') throw new Error(`MarkReadyToServe ${order_id} → ${r.status} ${JSON.stringify(r.body.error)}`);
   }
   async function served(who: Staff, order_id: string, _ls: Line[]) {
     await who.ok('MarkServed', { lines: [{ order_id, order_item_ids: await unitIds(order_id) }] });
