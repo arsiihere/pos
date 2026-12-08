@@ -15,6 +15,7 @@ import { registerConfigSyncRoutes } from './modules/config-sync/routes.js';
 import { registerHealthRoutes } from './modules/health/routes.js';
 import { registerHubRegistrationRoutes } from './modules/hub-registration/routes.js';
 import { registerInventoryRoutes } from './modules/inventory/routes.js';
+import { registerMealPeopleRoutes } from './modules/meal-people/routes.js';
 import { registerMenuVariantRoutes } from './modules/menu-variants/routes.js';
 import { registerOwnerAuthRoutes } from './modules/owner-auth/routes.js';
 import { registerRecipeRoutes } from './modules/recipes/routes.js';
@@ -100,6 +101,7 @@ export function buildCloudServer(deps: CloudDeps): FastifyInstance {
   registerMenuVariantRoutes(app, deps);
   registerInventoryRoutes(app, deps); // 08a §6.4–§6.7
   registerRecipeRoutes(app, deps); // 08b §6
+  registerMealPeopleRoutes(app, deps); // 08c §6.8 (C11a)
   registerBillingSettingsRoutes(app, deps); // 05 row A-1 (4)
   // §7.1, S21: the built owner pages, static and without tenant scope.
   registerClientDist(app, { prefix: '/owner/', dir: CLIENT_DIST_DIR, routeConfig: { tenantScope: 'none' } });
