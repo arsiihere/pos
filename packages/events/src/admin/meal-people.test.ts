@@ -34,13 +34,13 @@ describe('[08c §6.8] Meal people wires', () => {
 });
 
 describe('[08c B-1] BranchEngineSettings.comp_reason_chip_kinds', () => {
-  it('[08c B-1] an optional array of COMP_CATEGORIES on the settings and the PATCH body; not yet a generic PATCH column (w1)', () => {
+  it('[08c B-1] an optional array of COMP_CATEGORIES on the settings and the PATCH body; a generic PATCH column (AD-20)', () => {
     expect(BranchEngineSettings.shape.comp_reason_chip_kinds.safeParse(['guest_comp', 'other']).success).toBe(true);
     expect(BranchEngineSettings.shape.comp_reason_chip_kinds.safeParse(undefined).success).toBe(true);
     expect(BranchEngineSettings.shape.comp_reason_chip_kinds.safeParse(['birthday']).success).toBe(false);
     expect(BranchSettingsPatchBody.safeParse({ expected_version: 'v1', comp_reason_chip_kinds: ['staff_meal'] }).success).toBe(true);
     expect(BranchSettingsPatchBody.safeParse({ expected_version: 'v1', comp_reason_chip_kinds: ['nope'] }).success).toBe(false);
-    expect(BRANCH_ENGINE_SETTING_KEYS).not.toContain('comp_reason_chip_kinds');
+    expect(BRANCH_ENGINE_SETTING_KEYS).toContain('comp_reason_chip_kinds'); // 08c B-1 (AD-20): a real member of the settings PATCH
     expect(BRANCH_ENGINE_SETTING_KEYS).toContain('comp_reason_chips');
   });
 });

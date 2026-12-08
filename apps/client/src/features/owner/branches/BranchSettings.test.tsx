@@ -138,7 +138,8 @@ describe('[01b §8] branch settings', () => {
     const ordering = ['queue_auto_send_max_ms', 'zone_undo_ms', 'slow_item_threshold_ms'];
     expect(names.sort()).toEqual(
       // ⚠️ 01a v2.7.3 §8.1 PT-4 (STAB-5): show_part_times_to_customers is a switch, like returns_boost
-      [...new Set([...BRANCH_ENGINE_SETTING_KEYS, ...ordering])].filter((k) => k !== 'returns_boost' && k !== 'comp_reason_chips' && k !== 'show_part_times_to_customers' && k !== 'takeaway_slip_on_send').sort(),
+      // [08c B-1] (AD-20): comp_reason_chip_kinds is on the settings wire; its "Kind" select per chip is u1's (01a A-1), not a number input
+      [...new Set([...BRANCH_ENGINE_SETTING_KEYS, ...ordering])].filter((k) => k !== 'returns_boost' && k !== 'comp_reason_chips' && k !== 'comp_reason_chip_kinds' && k !== 'show_part_times_to_customers' && k !== 'takeaway_slip_on_send').sort(),
     );
     const value = (name: string) => group.querySelector<HTMLInputElement>(`input[name="${name}"]`)!.value;
     expect(value('weight_follow_up_pct')).toBe('300');

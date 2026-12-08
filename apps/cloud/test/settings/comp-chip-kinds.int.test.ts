@@ -1,9 +1,12 @@
 import { fileURLToPath } from 'node:url';
 import type pg from 'pg';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { migrate } from '../../src/db/migrate';
 import { fixedClock } from '../../src/lib/clock';
+import { pgCounter } from '../helpers/pg-counter';
+import { restaurantFixture, type RestaurantFixture } from '../helpers/restaurant';
 import { dropScratchDatabases, scratchDatabaseAt } from '../helpers/scratch-db';
+import { createTestCloud, type TestCloud } from '../helpers/test-cloud';
 
 // 08 v1.4 Part C §5.2 (rows A-0, A-1, A-2, C10, C11a), §10.3 tests 31 and 37 (migration halves): a scratch database
 // migrated to 0027 (the base) with branches holding the old 5-label default, only "Other", custom labels, and an owner;
@@ -137,5 +140,87 @@ describe('[08c #37] cloud migration 0028: meal_people (C11a) and config_audit', 
   it("[08c #37] config_audit entity CHECK = the live list (0019's) + 'meal_person'", async () => {
     expect(preEntities).toContain('recipe_version');
     expect(await entityList()).toEqual([...preEntities, 'meal_person']);
+  });
+});
+
+// 08 v1.4 Part C §4.5 row B-1 (01b v1.18 §6.10), §10.3 test 32 (PATCH half): comp_reason_chip_kinds on the owner
+// settings PATCH — chips + kinds as sent (lengths match); chips alone: the stored row's kinds kept for unchanged labels
+// (trim(lower()), first match), 'other' for new ones; kinds alone: length checked against the stored chips. A mismatch
+// → 400 VALIDATION_FAILED at path comp_reason_chip_kinds, nothing written. GET carries the kinds.
+describe('[08c #32 PATCH half; 01b B-1] settings PATCH: comp_reason_chip_kinds, three shapes', () => {
+  let cloud: TestCloud;
+  let f: RestaurantFixture;
+  let counter: ReturnType<typeof pgCounter>;
+  const DEFAULT_KINDS = ['guest_comp', 'remake_quality', 'remake_quality', 'guest_comp'];
+
+  beforeAll(async () => {
+    cloud = await createTestCloud({ testHooks: { handlerStart: () => counter.reset() } });
+    counter = pgCounter(cloud.pool);
+    await cloud.app.ready();
+  });
+  afterAll(async () => {
+    await cloud.close();
+  });
+  beforeEach(async () => {
+    cloud.clock.set(T);
+    f = await restaurantFixture(cloud);
+  });
+
+  const url = () => `/v1/admin/branches/${f.branches[0]}/settings`;
+  const headers = () => ({ authorization: `Bearer ${f.token}` });
+  const getBranch = async () => (await cloud.app.inject({ method: 'GET', url: url(), headers: headers() })).json().data.branch as Record<string, unknown> & { version: string };
+  const patch = async (changes: object) =>
+    cloud.app.inject({ method: 'PATCH', url: url(), headers: headers(), payload: { expected_version: (await getBranch()).version, ...changes } });
+  const stored = async () =>
+    (await cloud.pool.query(`SELECT comp_reason_chips, comp_reason_chip_kinds FROM branch_engine_settings WHERE branch_id = $1`, [f.branches[0]])).rows[0] as {
+      comp_reason_chips: string[];
+      comp_reason_chip_kinds: string[];
+    };
+  const refusedAtKinds = async (changes: object) => {
+    const before = await stored();
+    const response = await patch(changes);
+    expect(response.statusCode, response.body).toBe(400);
+    const { error } = response.json();
+    expect(error.code).toBe('VALIDATION_FAILED');
+    expect(error.details.issues).toEqual([{ path: 'comp_reason_chip_kinds', message: expect.any(String) }]);
+    expect(await stored()).toEqual(before);
+  };
+
+  it('[08c #32] GET carries comp_reason_chip_kinds (the 0028 default)', async () => {
+    expect(await getBranch()).toMatchObject({ comp_reason_chips: ['Late', 'Wrong item', 'Quality', 'Guest'], comp_reason_chip_kinds: DEFAULT_KINDS });
+  });
+
+  it('[08c #32] chips + kinds of equal length are taken as sent', async () => {
+    const response = await patch({ comp_reason_chips: ['Late', 'Staff khana'], comp_reason_chip_kinds: ['guest_comp', 'staff_meal'] });
+    expect(response.statusCode, response.body).toBe(200);
+    expect(response.json().data.branch).toMatchObject({ comp_reason_chips: ['Late', 'Staff khana'], comp_reason_chip_kinds: ['guest_comp', 'staff_meal'] });
+    expect(await stored()).toEqual({ comp_reason_chips: ['Late', 'Staff khana'], comp_reason_chip_kinds: ['guest_comp', 'staff_meal'] });
+  });
+
+  it('[08c #32] chips + kinds of different lengths → 400 VALIDATION_FAILED at comp_reason_chip_kinds, nothing written', async () => {
+    await refusedAtKinds({ comp_reason_chips: ['Late', 'Staff khana'], comp_reason_chip_kinds: ['guest_comp'] });
+  });
+
+  it('[08c #32] chips alone: unchanged labels keep their kinds (trim, lower), new labels get other; statements pinned', async () => {
+    const response = await patch({ comp_reason_chips: [' quality ', 'Staff khana', 'LATE'] });
+    expect(response.statusCode, response.body).toBe(200);
+    // [08c B-1] 01b §6.10's write is 7 statements; the stored row the merge reads is the branch wire read under the
+    // lock (it carries the kinds since B-1), so chips alone costs no statement beyond the 7.
+    expect(counter.count).toBe(7);
+    expect(await stored()).toEqual({ comp_reason_chips: [' quality ', 'Staff khana', 'LATE'], comp_reason_chip_kinds: ['remake_quality', 'other', 'guest_comp'] });
+  });
+
+  it('[08c #32, C9] chips alone: a reordered list keeps each label kind; a renamed label gets other', async () => {
+    expect((await patch({ comp_reason_chips: ['Late', 'Staff khana'], comp_reason_chip_kinds: ['owner_meal', 'staff_meal'] })).statusCode).toBe(200);
+    expect((await patch({ comp_reason_chips: ['Staff Khana', 'Late ', 'Owner'] })).statusCode).toBe(200);
+    expect((await stored()).comp_reason_chip_kinds).toEqual(['staff_meal', 'owner_meal', 'other']);
+  });
+
+  it('[08c #32] kinds alone: the length of the stored chips is taken; another length → 400 at comp_reason_chip_kinds', async () => {
+    const kinds = ['staff_meal', 'owner_meal', 'remake_quality', 'other'];
+    const response = await patch({ comp_reason_chip_kinds: kinds });
+    expect(response.statusCode, response.body).toBe(200);
+    expect(await stored()).toEqual({ comp_reason_chips: ['Late', 'Wrong item', 'Quality', 'Guest'], comp_reason_chip_kinds: kinds });
+    await refusedAtKinds({ comp_reason_chip_kinds: ['staff_meal'] });
   });
 });
