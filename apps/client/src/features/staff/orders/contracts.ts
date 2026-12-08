@@ -331,6 +331,9 @@ export interface CompLinePayload {
   /** Q-19: a config chip's label, or 'other' (then `note` is required) */
   reason_code: string;
   note?: string;
+  /** 08c C11 (02b O-2): who ate — a meal person (owner_meal chip, required) or a staff member (staff_meal, optional) */
+  consumed_by?: string;
+  consumed_by_kind?: 'staff' | 'meal_person';
 }
 export type CompResult = { comped: true; value_minor: number } | { alert_id: string; pending: true; value_minor?: number };
 

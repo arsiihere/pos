@@ -1,3 +1,4 @@
+import { resolveCompCategory } from '@pos/domain';
 import { t } from '../../../../i18n';
 import type { CompLinePayload } from '../contracts';
 
@@ -30,11 +31,59 @@ export function reasonChips(configChips: readonly string[]): ReasonChip[] {
   return chips;
 }
 
-/** The CompLine payload, or null while it cannot be sent (no chip, Other without a note, units out of range). */
-export function compPayload(o: { order_item_id: string; units: number; max_units: number; chip: ReasonChip | null; note: string }): CompLinePayload | null {
+// 08 v1.4 Part C C9, C11 (02b O-2): "Who ate?". The chip's category comes from the applied snapshot's chips and
+// kinds (`resolveCompCategory`: trim(lower()), first match, else 'other'). owner_meal → a REQUIRED meal person
+// (active people of the snapshot's `meal_people`, C11a); staff_meal → an OPTIONAL staff member (with or without a
+// PIN); every other category → no picker and neither field is sent.
+export type ConsumerKind = 'meal_person' | 'staff';
+
+export interface Consumer {
+  id: string;
+  name: string;
+}
+
+/** The picker a chip asks for, or null (no picker). */
+export function whoAteKind(chip: ReasonChip | null, configChips: readonly string[], kinds: readonly string[] | undefined): ConsumerKind | null {
+  if (chip === null) return null;
+  const category = resolveCompCategory(configChips, kinds, chip.code);
+  return category === 'owner_meal' ? 'meal_person' : category === 'staff_meal' ? 'staff' : null;
+}
+
+/** C11a: the active meal people of the applied snapshot (archived kept there for old reports, never offered). */
+export function activeMealPeople(mealPeople: readonly unknown[] | undefined): Consumer[] {
+  const out: Consumer[] = [];
+  for (const p of mealPeople ?? []) {
+    const r = p as { meal_person_id?: unknown; name?: unknown; active?: unknown } | null;
+    if (r !== null && typeof r === 'object' && r.active === true && typeof r.meal_person_id === 'string' && typeof r.name === 'string') out.push({ id: r.meal_person_id, name: r.name });
+  }
+  return out;
+}
+
+/** The people whose name contains the search (case-insensitive), in the given order. */
+export function searchPeople(people: readonly Consumer[], search: string): Consumer[] {
+  const q = search.trim().toLowerCase();
+  return q === '' ? [...people] : people.filter((p) => p.name.toLowerCase().includes(q));
+}
+
+/**
+ * The CompLine payload, or null while it cannot be sent (no chip, Other without a note, units out of range, an owner
+ * meal without its person). `who` is the picker's kind (whoAteKind) and the chosen id.
+ */
+export function compPayload(o: {
+  order_item_id: string;
+  units: number;
+  max_units: number;
+  chip: ReasonChip | null;
+  note: string;
+  who?: { kind: ConsumerKind | null; id: string | null };
+}): CompLinePayload | null {
   if (o.chip === null || !Number.isSafeInteger(o.units) || o.units < 1 || o.units > o.max_units) return null;
   const note = o.note.trim().slice(0, NOTE_MAX);
   if (o.chip.other) return note === '' ? null : { order_item_id: o.order_item_id, units: o.units, reason_code: OTHER_CODE, note };
+  const kind = o.who?.kind ?? null;
+  const id = o.who?.id ?? null;
+  if (kind === 'meal_person' && id === null) return null;
   // a config chip carries no note: a note typed for Other is not sent once another chip is picked
-  return { order_item_id: o.order_item_id, units: o.units, reason_code: o.chip.code };
+  const base = { order_item_id: o.order_item_id, units: o.units, reason_code: o.chip.code };
+  return kind === null || id === null ? base : { ...base, consumed_by: id, consumed_by_kind: kind };
 }
