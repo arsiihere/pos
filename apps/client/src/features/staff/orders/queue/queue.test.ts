@@ -873,7 +873,7 @@ describe('[00 v1.16 CR-7; QA14-4] the queue adopts the entries of a page that is
     // the first tab is closed (or crashed): it answers no more
     firstAlive = false;
     r.queue.dispose();
-    gone?.();
+    (gone as (() => void) | null)?.();
     await vi.waitFor(() => expect(second.pendingCount()).toBe(1));
     r.h.script.push(ok({ order_id: 'O1', token: 7, groups: [], lines: [] }));
     await second.drain();
