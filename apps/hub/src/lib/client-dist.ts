@@ -17,6 +17,8 @@ export const ADMIN_KITCHEN_SCREENS_DIST_DIR = fileURLToPath(new URL('../../../cl
 export const ADMIN_PRINTERS_DIST_DIR = fileURLToPath(new URL('../../../client/dist/admin-printers/', import.meta.url));
 // 05 row H-2 (00 v1.12): the built fiscal admin entry (/admin/fiscal/), served like the other admin pages.
 export const ADMIN_FISCAL_DIST_DIR = fileURLToPath(new URL('../../../client/dist/admin-fiscal/', import.meta.url));
+// 08 v1.4 Part C §8 item 4 (00 row H-1): the built Food cost admin entry (/admin/food-cost/), served the same way.
+export const ADMIN_FOOD_COST_DIST_DIR = fileURLToPath(new URL('../../../client/dist/admin-food-cost/', import.meta.url));
 // S21: the same header on every file served from a build of the hub (the cloud's is this without `img-src`).
 // ⚠️ 05 v1.0.44 DB-38 (owner 2026-11-29 DESK-BUILD fix 2, item 1): `img-src 'self' blob:` — exactly what the payment-QR
 // route needs: 'self' is `GET /assets/payment-qr/:mode_id`'s own origin, and blob: only because the customer display

@@ -9,7 +9,7 @@ import { createTestHub, seedDirectory, type TestHub } from '../helpers/test-hub'
 // 00 v1.3 M86: the hub admin page (00-S16 … S20, D01 … D03).
 // 00 v1.9.2 (Q-43): GET /admin links the 03b / 03c admin entries only when their build exists. Each test starts
 // with no such build (whatever the client has built), and #165 points the dirs at a stand-in build.
-const dist = vi.hoisted(() => ({ kitchen: '/nonexistent/admin-kitchen-screens/', printers: '/nonexistent/admin-printers/', fiscal: '/nonexistent/admin-fiscal/' }));
+const dist = vi.hoisted(() => ({ kitchen: '/nonexistent/admin-kitchen-screens/', printers: '/nonexistent/admin-printers/', fiscal: '/nonexistent/admin-fiscal/', foodCost: '/nonexistent/admin-food-cost/' }));
 vi.mock('../../src/lib/client-dist', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../src/lib/client-dist')>();
   return {
@@ -22,6 +22,9 @@ vi.mock('../../src/lib/client-dist', async (importOriginal) => {
     },
     get ADMIN_FISCAL_DIST_DIR() {
       return dist.fiscal;
+    },
+    get ADMIN_FOOD_COST_DIST_DIR() {
+      return dist.foodCost;
     },
   };
 });
@@ -133,7 +136,7 @@ describe('hub admin page (M86)', () => {
     const script = page.body.slice(page.body.indexOf('<script>'));
     const urls = new Set([...script.matchAll(/'(\/(?:admin|auth|queries|commands)[a-z/_-]*)/g)].map((m) => m[1]));
     // 00 v1.9.2 (Q-43): plus 03b's kds-config and 03c's print-queue for the two home tiles, and the two pages' links
-    expect([...urls].sort()).toEqual(['/admin/approve', '/admin/auth', '/admin/auth/logout', '/admin/commands/', '/admin/fiscal/', '/admin/kitchen-screens/', '/admin/login-roster', '/admin/printers/', '/admin/queries/devices', '/admin/queries/kds-config', '/admin/queries/lockouts', '/admin/queries/print-queue', '/admin/queries/sessions', '/admin/queries/staff', '/admin/queries/stations', '/admin/recovery-link', '/admin/stock/'].sort());
+    expect([...urls].sort()).toEqual(['/admin/approve', '/admin/auth', '/admin/auth/logout', '/admin/commands/', '/admin/fiscal/', '/admin/food-cost/', '/admin/kitchen-screens/', '/admin/login-roster', '/admin/printers/', '/admin/queries/devices', '/admin/queries/kds-config', '/admin/queries/lockouts', '/admin/queries/print-queue', '/admin/queries/sessions', '/admin/queries/staff', '/admin/queries/stations', '/admin/recovery-link', '/admin/stock/'].sort());
     expect([...script.matchAll(/command\('([a-z-]+)'/g)].map((m) => m[1]).sort()).toEqual(['clear-pin-lockout', 'force-logout-session', 'revoke-device']);
   });
 
@@ -395,6 +398,7 @@ describe('hub admin page: kitchen screens and printers entries (00 v1.9.2 §8.2,
     dist.kitchen = '/nonexistent/admin-kitchen-screens/';
     dist.printers = '/nonexistent/admin-printers/';
     dist.fiscal = '/nonexistent/admin-fiscal/';
+    dist.foodCost = '/nonexistent/admin-food-cost/';
   });
   function build(): string {
     const dir = mkdtempSync(join(tmpdir(), 'admin-entry-'));
@@ -523,6 +527,36 @@ describe('hub admin page: kitchen screens and printers entries (00 v1.9.2 §8.2,
     dist.fiscal = '/nonexistent/admin-fiscal/';
     const none = await runPage(await html(), { store: STORE, session: withPerm({ 'manage-fiscal-settings': true }), fetch: fakeHub().fetch });
     expect(textOf(none.screen)).not.toContain(EN['admin.nav_fiscal']);
+  });
+
+  it('[08c #35] [00 row H-1] /admin/food-cost/ shows in the side-nav and on home only with view-reports true and a build; false or a missing key (a sign-in before q2) is hidden', async () => {
+    dist.foodCost = build();
+    const source = await html();
+    const withPerm = (perms: Record<string, boolean>) => ({ ...SESSION, admin_permissions: JSON.stringify(perms) });
+    const navHas = (page: PageSandbox) => page.findAll((el) => el.tagName === 'a' && el.className === 'pos-sidenav__item' && el.href === '/admin/food-cost/', sideNav(page));
+    // holder: nav item "Food cost" + home tile, no status query (the figures are the page's own reads)
+    const holderHub = fakeHub();
+    const holder = await runPage(source, { store: STORE, session: withPerm({ 'manage-devices': true, 'manage-staff': true, 'view-reports': true }), fetch: holderHub.fetch });
+    expect(navHas(holder).map((el) => textOf(el))).toEqual([EN['admin.nav_food_cost']]);
+    expect(EN['admin.nav_food_cost']).toBe('Food cost');
+    expect(tileOf(holder, '/admin/food-cost/')).toBeDefined();
+    expect(textOf(tileOf(holder, '/admin/food-cost/')!)).toContain('Food cost');
+    expect(holderHub.queried.filter((u) => u.includes('food-cost'))).toEqual([]);
+    // view-reports alone (no device or fiscal rights) still shows it
+    const reportsOnly = await runPage(source, { store: STORE, session: withPerm({ 'manage-devices': false, 'manage-staff': false, 'view-reports': true }), fetch: fakeHub().fetch });
+    expect(navHas(reportsOnly)).toHaveLength(1);
+    expect(tileOf(reportsOnly, '/admin/food-cost/')).toBeDefined();
+    // false, and a session whose permissions lack the key → no item, no tile
+    for (const perms of [{ 'manage-devices': true, 'manage-staff': true, 'view-reports': false }, { 'manage-devices': true, 'manage-staff': true, 'manage-fiscal-settings': true }, {}] as Array<Record<string, boolean>>) {
+      const page = await runPage(source, { store: STORE, session: withPerm(perms), fetch: fakeHub().fetch });
+      expect(navHas(page), JSON.stringify(perms)).toHaveLength(0);
+      expect(tileOf(page, '/admin/food-cost/'), JSON.stringify(perms)).toBeUndefined();
+      expect(textOf(page.screen)).not.toContain(EN['admin.nav_food_cost']);
+    }
+    // no build → hidden even for a holder
+    dist.foodCost = '/nonexistent/admin-food-cost/';
+    const none = await runPage(await html(), { store: STORE, session: withPerm({ 'view-reports': true }), fetch: fakeHub().fetch });
+    expect(textOf(none.screen)).not.toContain(EN['admin.nav_food_cost']);
   });
 
   it('[05a K-2] every non-kds Devices row links to the device edit form; a kds row, a read-only admin and a removed row do not', async () => {
