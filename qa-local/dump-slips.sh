@@ -32,3 +32,6 @@ LAN_LATE=$(find "$QA/slips" -maxdepth 1 -name '*-printed-late.txt' ! -name '*-US
   echo "  (on the USB printer, printed = the printer acknowledged it: $((USB + LATE)) printed ($LATE of them late, after Not printed), $NOT not printed)"
   echo "  (counter / kitchen printers: $LAN_LATE printed late after Not printed, $LAN_NOT still not printed)"
 } | tee -a "$OUT"
+# QA17 (no paper): the hub's print jobs against the slip files, so a job that never became a text slip shows up
+ROOT=$(cd "$QA/.." && pwd)
+(cd "$ROOT" && TZ=Asia/Karachi "$ROOT/apps/hub/node_modules/.bin/tsx" "$QA/src/slips-list.ts" 1 | tail -n +3) | tee -a "$OUT"

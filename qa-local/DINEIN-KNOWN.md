@@ -14,6 +14,12 @@ Hand this list to every dine-in QA round. Anything here is NOT a new finding: lo
 | BBQ round on two tickets | One BBQ round can print as two kitchen tickets | Each line fires at its own time (timing engine), and a ticket prints per firing | 03c P1 (lead, QA14) |
 | Queued order | Send tapped while offline: the order waits, shown as "1 waiting to send", and sends by itself when the network is back | The command queue replays queued orders on reconnect, no tap needed | NET hardening #623 (QA14) |
 | Cart after "Not sent" | A cart kept after "Not sent" stays in the cart and never sends without a tap | Only a queued Send replays; a cart the queue gave back needs the waiter / cashier to send it again | NET hardening #623 (QA14) |
+| Next bill skips a bill being paid (QA16-6) | Next bill / auto-open skips a bill another counter is paying. Opening it by hand is allowed and shows "<counter> (<name>) is taking payment" | Two counters never land on the same bill by themselves; a cashier who picks it on purpose sees who has it | QA16-6 |
+| Served line by line (QA16-2) | A part can be served line by line. A card / tile / bag reads Ready only when every line is done ("n of m ready", button off). Takeaway: "Hand over 1 of 2 · X missing" with a confirm; the missing line stays on the Pass | Ready means the whole part; a partial hand-over is a deliberate, confirmed choice | QA16-2 |
+| "Prints when started" (QA16-26) | A Tandoor / Handi line whose ticket isn't out yet shows the neutral "Prints when started". The warning style is only for a real print failure | The ticket prints when the line fires; waiting for that is not a fault | QA16-26 |
+| Short outage on the pay panel (QA6-33) | An outage under 10 s keeps the pay panel and the typed card code. 10 s or more closes the panel, keeps a local draft and restores it on reconnect if the bill is still free; else "<name> is paying this · if you charged a card, cancel that charge" | A blip must not lose a payment; a long outage must not let two people take the same bill | QA6-33 |
+| Seat now, order later (QA16-14) | "Seat now, order later" holds no table lock | Nobody is editing an order yet, so others can open the table | QA16-14 |
+| Credit notes | One credit note per return; a reprint says DUPLICATE. Refunds are cash only for the pilot | One document per return; a copy is marked so it can't be used twice | QA16 (lead); QA12-7 |
 
 ## Known, being fixed (don't re-log; check it on its fix)
 

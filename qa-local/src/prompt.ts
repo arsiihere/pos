@@ -58,7 +58,7 @@ const HOWTO = `HOW TO USE (demo data only: every login, PIN, code and reference 
 ${DAY}
 - Bills you print go to the slips folder as text (and to a real thermal printer when one is plugged in at set-up). For the slips, ask the owner to
   run qa-local/dump-slips.sh (it writes every slip, oldest first, into qa-local/slips-all.txt) and paste that file.
-- Waiters (Bilal, Owais) are the only people listed on Tablet 1 / Tablet 2. A cashier pays on Counter 1 / Counter 2.
+- Waiters (Bilal, Owais) are listed on Tablet 1 / Tablet 2; Zain (Senior cashier: Give a discount Allowed, own PIN) is listed on Tablet 1 too, for the senior-role tablet test. A cashier pays on Counter 1 / Counter 2.
 - The Pass: the Pass tablet (port 3311), Kashif (role Pass, PIN 9999) marks food Ready there; Imran and Arsalan can too.
 - Card methods: "Card · HBL" and "Card · Meezan" (no card machines in the app). Service charge: ON for every bill (5 %); only a
   manager takes it off one bill.

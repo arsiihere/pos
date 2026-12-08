@@ -261,7 +261,8 @@ async function setupDine(): Promise<void> {
 }
 
 // ------------------------------------------------------------------------------------------------ seed
-type Line = [string, number | null, string[]?];
+/** [item, quantity (null = weighed, no weight yet), modifier options?, kitchen note?] */
+type Line = [string, number | null, string[]?, string?];
 interface FloorRow {
   table: string;
   zone: string;
@@ -289,13 +290,14 @@ async function seed(): Promise<void> {
   let n = 0;
   const oid = (p: string) => `QA-${p.replace(/\W/g, '')}-${wallNow().toString(36)}-${++n}`;
   const lines = (order_id: string, ls: Line[]) =>
-    ls.map(([name, quantity, opts], i) => ({
+    ls.map(([name, quantity, opts, note], i) => ({
       order_item_id: `${order_id}-L${i}`,
       item_id: st.items[name] ?? (() => { throw new Error(`no item ${name}`); })(),
       ...(quantity === null ? {} : { quantity }),
       ...(opts === undefined ? {} : { options: opts.map((o) => ({ option_id: dine.options[o]!, quantity: 1 })) }),
+      ...(note === undefined ? {} : { kitchen_note: note }),
     }));
-  const say = (ls: Line[]) => ls.map(([name, q, opts]) => `${q === null ? `${name} (WAITING FOR WEIGHT)` : name.includes('per kg') ? `${name} ${q} g` : `${q} × ${name}`}${opts === undefined ? '' : ` (${opts.join(', ')})`}`).join(', ');
+  const say = (ls: Line[]) => ls.map(([name, q, opts, note]) => `${q === null ? `${name} (WAITING FOR WEIGHT)` : name.includes('per kg') ? `${name} ${q} g` : `${q} × ${name}`}${opts === undefined ? '' : ` (${opts.join(', ')})`}${note === undefined ? '' : ` [kitchen note: ${note}]`}`).join(', ');
 
   // the day and Sana's shift (Counter 1 drawer); Beef Nihari off (86) by Arsalan in hub admin
   const owner = await person('Arsalan', 'counter2');
@@ -355,7 +357,8 @@ async function seed(): Promise<void> {
   // ---------------- Ground zone (Bilal's team)
   // T1: eating, 2 rounds — round 1 cooked and served, round 2 cooking
   const t1r1: Line[] = [['Chicken Karahi — Half', 1, ['Hot']], ['Naan', 4, ['Add butter']], ['Raita', 1], ['Soft drink', 2]];
-  const t1r2: Line[] = [['Seekh Kabab ×6', 1, ['Extra chutney']], ['Garlic Naan', 2]];
+  // QA17: round 2 (cooking) carries an Urdu kitchen note ("مرچ کم" = less chilli) for the KDS / kitchen slip / receipt check
+  const t1r2: Line[] = [['Seekh Kabab ×6', 1, ['Extra chutney'], 'مرچ کم'], ['Garlic Naan', 2]];
   await open(bilal, 'T1', 4);
   const t1a = await round(bilal, 'T1', t1r1);
   await ready(t1a, t1r1);

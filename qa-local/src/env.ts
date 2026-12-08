@@ -93,7 +93,7 @@ const TABLET_SCREENS = ['dine_in', 'takeaway', 'parking'];
 export const DESK_DEVICES: DevicePlan[] = [
   { key: 'counter1', name: 'Counter 1', type: 'cashier_kiosk', port: 3301, listed: null, screens: KIOSK_SCREENS, path: '/staff/', note: 'shared kiosk (everyone signs in); its drawer is the scenarios\' drawer' },
   { key: 'counter2', name: 'Counter 2', type: 'cashier_kiosk', port: 3302, listed: ['Nadia', 'Ali', 'Zain', OWNER.name], screens: KIOSK_SCREENS, path: '/staff/', note: 'listed kiosk: Nadia (manager answers), Ali, Zain, Arsalan' },
-  { key: 'tablet1', name: 'Tablet 1', type: 'tablet', port: 3303, listed: ['Bilal', 'Owais'], screens: TABLET_SCREENS, path: '/staff/', note: 'waiter tablet (Bilal, Owais)' },
+  { key: 'tablet1', name: 'Tablet 1', type: 'tablet', port: 3303, listed: ['Bilal', 'Owais', 'Zain'], screens: TABLET_SCREENS, path: '/staff/', note: 'waiter tablet (Bilal, Owais) + Zain (Senior cashier, own-PIN discount) for the senior-role tablet test' },
   { key: 'tablet2', name: 'Tablet 2', type: 'tablet', port: 3304, listed: ['Bilal', 'Owais'], screens: TABLET_SCREENS, path: '/staff/', note: 'waiter tablet (Bilal, Owais)' },
   { key: 'imranPhone', name: 'Imran phone', type: 'phone', port: 3305, listed: ['Imran'], owner: 'Imran', screens: ['manager', 'dine_in'], path: '/staff/', note: "Imran's own phone: the approver (open it on a real phone on the same Wi-Fi)" },
   { key: 'kitchen', name: 'Kitchen screen', type: 'kds', port: 3306, listed: null, station: 'Karahi', path: '/kds/', note: 'kitchen screen of the Karahi station' },

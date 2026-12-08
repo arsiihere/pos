@@ -19,7 +19,10 @@ const item = (name: string) => {
   return id;
 };
 
-type Lines = Array<[string, number]>;
+/** [item, quantity, kitchen note?] (QA17: an Urdu kitchen note for the KDS / kitchen slip / receipt check) */
+type Lines = Array<[string, number, string?]>;
+/** the seeded Urdu kitchen note (less chilli) */
+const URDU_NOTE = 'مرچ کم';
 interface Bill {
   label: string;
   kind: string;
@@ -32,7 +35,8 @@ interface Bill {
 const bills: Bill[] = [];
 let n = 0;
 const oid = (p: string) => `QA-${p.replace(/\W/g, '')}-${wallNow().toString(36)}-${++n}`;
-const lineIds = (order_id: string, lines: Lines) => lines.map(([name, quantity], i) => ({ order_item_id: `${order_id}-L${i}`, item_id: item(name), quantity }));
+const lineIds = (order_id: string, lines: Lines) =>
+  lines.map(([name, quantity, note], i) => ({ order_item_id: `${order_id}-L${i}`, item_id: item(name), quantity, ...(note === undefined ? {} : { kitchen_note: note }) }));
 
 interface BillRead {
   bill_id: string | null;
@@ -111,7 +115,10 @@ async function main(): Promise<void> {
       if (view.held === true) continue;
       const ids = view.lines.filter((l) => l.line_kind !== 'deal' && l.line_kind !== 'option_child' && l.stage === 'done').map((l) => l.order_item_id);
       if (ids.length === 0) continue;
-      await owner.ok('MarkReadyToServe', { order_id, point_id: st.point_id, order_item_ids: ids });
+      // QA17: no order_item_ids = every line at the Pass. A Counter ("Ready at once", 01a CS-2) line never reaches the
+      // Pass, so naming it is ITEM_WRONG_STAGE; an order of Counter lines only has nothing at the Pass (same code)
+      const r = await owner.command('MarkReadyToServe', { order_id, point_id: st.point_id });
+      if (r.status >= 300 && r.body.error?.code !== 'ITEM_WRONG_STAGE') throw new Error(`MarkReadyToServe ${order_id} → ${r.status} ${JSON.stringify(r.body.error)}`);
       // QA2 R2-24: a dine-in table that is eating has its food served (every unit: 02b part_of groups, D1-1)
       if (b.kind === 'dine-in') await owner.ok('MarkServed', { lines: [{ order_id, order_item_ids: ids }] });
     }
@@ -273,6 +280,16 @@ async function main(): Promise<void> {
   await ready(fam1); // QA2 R2-24: eating = served
   fam1.state = 'eating (no bill asked)';
   open.push(fam1);
+  // QA17: Family 1's second round, still COOKING, with an Urdu kitchen note ("مرچ کم" = less chilli) on a Chicken Karahi
+  // (every table is in use, so a round on a seated table): check it on the Kitchen screen (:3306, the Karahi KDS), the
+  // Karahi kitchen slip (no Urdu on paper: "NOTE IN URDU — SEE SCREEN") and Family 1's receipt once paid
+  {
+    const order_id = oid('Family1-urdu');
+    const seating_id = (fam1.ref as { seating_id: string }).seating_id;
+    await bilal.ok('SubmitOrder', { order_id, order_type: 'dine_in', table_id: tableOf('Family 1'), seating_id, lines: lineIds(order_id, [['Chicken Karahi — Half', 1, URDU_NOTE], ['Naan', 2]]) });
+    fam1.order_ids.push(order_id);
+    fam1.state = `eating — round 2 COOKING: Chicken Karahi — Half with the Urdu kitchen note "${URDU_NOTE}" (Kitchen screen :3306) + 2 Naan`;
+  }
   // takeaway, pay at counter (made ready → at the desk), one still cooking
   for (const [name, lines] of [
     ['Kamran', [['Seekh Kabab ×6', 1], ['Naan', 4]]],
