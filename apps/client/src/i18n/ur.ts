@@ -1289,7 +1289,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'comp.who_ate_search': 'نام سے تلاش کریں',
   'comp.who_ate_none': 'ابھی کوئی کھانے والا شخص نہیں — مالک انہیں مالک ایپ میں شامل کرتا ہے',
   'comp.who_ate_gone': 'یہ شخص اب فہرست میں نہیں — دوبارہ چنیں کس نے کھایا',
-  'comp.who_ate_changed': 'یہ وجہ بدل گئی ہے — دوبارہ چنیں کس نے کھایا',
+  'comp.who_ate_changed': 'یہ وجہ بدل گئی ہے — دیکھ کر دوبارہ بھیجیں',
   'tv.n_orders': '{n} آرڈر',
   'tv.queued_served': 'قطار میں — ہب واپس آنے پر بھیجا جائے گا',
   'late.title_unknown': '{table} — دیر ہو رہی ہے',

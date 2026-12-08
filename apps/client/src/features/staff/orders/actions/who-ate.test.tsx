@@ -73,14 +73,14 @@ const MEAL_PEOPLE = [
   { meal_person_id: 'MP-3', name: 'Sana', active: true },
 ];
 
-function makeShell(o: { meal_people?: unknown[] | undefined; noMealPeopleKey?: boolean; compAnswer?: () => unknown } = {}) {
+function makeShell(o: { meal_people?: unknown[] | undefined; noMealPeopleKey?: boolean; compAnswer?: () => unknown; rosterAnswer?: () => unknown } = {}) {
   const live = createLiveBus();
   const command = vi.fn(async (..._args: [type: string, payload: unknown, opts?: { commandId?: string }]) => (o.compAnswer ?? (() => ok({ alert_id: 'A1', pending: true as const, value_minor: 220_000 })))());
   const refresh = vi.fn(async () => {});
   const query = vi.fn(async () => ok({ requests: [] }));
   // 00 staff-roster: `staff` = people with a PIN (01b B3); 08c G-3 (a): + `no_pin_staff` (ids and names only)
   const roster = vi.fn(async () =>
-    ok({
+    o.rosterAnswer !== undefined ? o.rosterAnswer() : ok({
       staff: [{ staff_id: 'ST-ZARA', display_name: 'Zara', locked_until: null }, { staff_id: 'ST-ALI', display_name: 'Ali', locked_until: null }],
       active_session: null,
       no_pin_staff: [{ staff_id: 'ST-NOPIN', name: 'Karim (dishwasher)' }, { staff_id: 'ST-ALI', name: 'Ali' }],
@@ -266,8 +266,22 @@ describe('[08c #34] staff comp dialog "Who ate?" (C11, C11a; 02b O-2)', () => {
     d.m.click(d.m.button('Zara', d.picker()!));
     d.m.click(d.send());
     await flush();
-    expect(s.shell.toasts.current()?.text).toBe('This reason changed — pick who ate again');
+    expect(s.shell.toasts.current()?.text).toBe('This reason changed — check and send again');
     expect(s.refresh).toHaveBeenCalledTimes(1);
     expect(d.m.container.querySelector('.dlg')).not.toBeNull();
+  });
+
+  it('[08c #34] staff-meal chip with an empty or failed roster: no "Who ate?" block; Send allowed, no fields', async () => {
+    for (const rosterAnswer of [() => ok({ staff: [], active_session: null, no_pin_staff: [] }), () => ({ ok: false, error: { kind: 'network' } })]) {
+      const s = makeShell({ rosterAnswer });
+      const d = await openWith(s.shell, 'Staff food');
+      expect(d.picker()).toBeNull();
+      expect(d.send().disabled).toBe(false);
+      d.m.click(d.send());
+      await flush();
+      expect(s.calls('CompLine')).toEqual([{ order_item_id: 'K', units: 1, reason_code: 'Staff food' }]);
+      current?.unmount();
+      current = null;
+    }
   });
 });
