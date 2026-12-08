@@ -129,6 +129,29 @@ describe('[02b-TK L-CLIENT-6b item 3] takeaway sheets', () => {
     m.unmount();
   });
 
+  // ⚠️ 05 v1.0.74 QA16-3 (MAJOR): tap Hot, then Enter — Enter unticked Hot (the focused chip took the key) and Token 4's
+  // Karahi reached the kitchen with no spice. Enter = "Add to order" always; the focused chip never toggles.
+  it('[05 v1.0.74 QA16-3] Enter on a focused option chip adds the item with that option, never toggles the chip', () => {
+    const config = cfg();
+    const added: CartLine[] = [];
+    const m = sheetOf(config, { item_ids: ['I1', 'I3'], onAdd: (l) => added.push(l), inputs: { ...inputs(config), stationWaitMs: () => 0 } });
+    const chips = () => [...m.container.querySelectorAll<HTMLButtonElement>('.tk-chc:not([disabled])')];
+    const off = chips().find((b) => b.getAttribute('aria-pressed') !== 'true')!;
+    const name = off.textContent;
+    m.click(off);
+    const chip = chips().find((b) => b.textContent === name)!;
+    expect(chip.getAttribute('aria-pressed')).toBe('true');
+    const picked = added.length;
+    chip.focus();
+    const ev = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    act(() => void chip.dispatchEvent(ev));
+    expect(ev.defaultPrevented, 'the browser never "clicks" the focused chip on Enter').toBe(true);
+    expect(added.length).toBe(picked + 1);
+    expect(chip.getAttribute('aria-pressed'), 'the chip stays picked').toBe('true');
+    expect(added.at(-1)!.options.length).toBeGreaterThan(0);
+    m.unmount();
+  });
+
   it('[frame ItemSheet] the inline kitchen note goes on the line; a sold-out add-on is off with its reason', () => {
     const config = cfg();
     const added: CartLine[] = [];

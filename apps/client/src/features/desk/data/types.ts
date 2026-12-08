@@ -133,6 +133,8 @@ export interface DeskData {
   removePayment(p: { payment_id: string; reason_code?: 'wrong_mode' | 'wrong_amount' | 'customer_changed' | 'other'; note?: string }): Promise<HubResult<{ payment_id: string; pending?: { alert_id: string } }>>;
   /** ⚠️ 05 v1.0.50 S7: removing the service charge from this bill — a manager request (reason + note), as a discount */
   removeServiceCharge(p: { bill_ref: BillRef; reason_code: string; note?: string }): Promise<HubResult<{ bill_id: string; changed?: boolean; pending?: { alert_id: string } }>>;
+  /** ⚠️ 05 v1.0.74 QA16-10: "Undo a free item" (§6.14 `RemoveComp`): done at once with the grant, else a manager request */
+  removeComp(p: { order_item_id: string; reason_code: string; note?: string }): Promise<HubResult<{ pending?: { alert_id: string } }>>;
   applyDiscount(p: { bill_ref: BillRef; kind: 'amount' | 'percent'; value: number; reason_code: string; note?: string; pin?: string }): Promise<HubResult<SheetResult>>;
   printCheckBill(p: { bill_ref: BillRef }): Promise<HubResult<{ printed: boolean; job_id: string | null; printer_name: string | null }>>;
   printBillDocument(p: { doc: 'receipt' | 'credit_note'; ref_id: string; once?: true }): Promise<HubResult<{ printed: boolean; job_id: string | null; printer_name: string | null }>>;

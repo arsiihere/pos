@@ -130,6 +130,20 @@ describe('[02a §8 Table sheet] table sheet', () => {
     expect(m.container.querySelector('[data-seating]')).toBeNull();
   });
 
+  // ⚠️ 02a v1.1.22 DN-73 (QA16-25): offline, a free table's seat sheet says "as of <time>" — never a bare "Free"
+  it('[02a v1.1.22 DN-73] QA16-25: offline, the sheet of a FREE tile shows "as of" by "Free"; online the seat sheet, no "as of"', async () => {
+    const free = tile({ state: 'FREE', seating_id: null, holder: null, live_order_count: 0, opened_at: null, joined_table_names: ['F4'], party_size: null });
+    const off = fakeShell({ online: false, maps: [mapOf([free])] });
+    await render(off.shell, null);
+    expect(m.container.querySelector('.tv__h')?.textContent).toContain('Free');
+    expect(m.container.querySelector('.tv__h [data-as-of]')?.textContent).toMatch(/^as of \d+:\d\d [AP]M$/);
+    m.unmount();
+    const on = fakeShell({ maps: [mapOf([free])] });
+    await render(on.shell, null);
+    expect(m.container.querySelector('[data-seat-sheet]')).not.toBeNull();
+    expect(m.container.querySelector('[data-as-of]')).toBeNull();
+  });
+
   it('[02a §8 Table sheet] header: joined names, state, open time, guests / seats; the holder\'s view', async () => {
     const { shell } = fakeShell({});
     await render(shell);
@@ -183,6 +197,8 @@ describe('[02a §8 Table sheet] table sheet', () => {
     m.click(m.button('Seat now, order later'));
     await flush();
     expect(calls.filter((c) => c.name === 'openTable').map((c) => c.payload)).toEqual([{ table_id: 'TB4', party_size: 4 }]);
+    // ⚠️ 02a v1.1.22 DN-71 (QA16-14): nobody is ordering — the lock OpenTable took is given back ("Owais ordering" never shows)
+    expect(calls.filter((c) => c.name === 'releaseTableLock').map((c) => c.payload)).toEqual([{ table_id: 'TB4', seating_id: 'S9' }]);
     expect(window.location.hash).toBe('#/tables?floor=FL1');
   });
 

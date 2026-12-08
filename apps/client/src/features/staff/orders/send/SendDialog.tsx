@@ -138,6 +138,9 @@ export function SendDialog(p: SendDialogProps) {
 
   const { result, cart, updated, zone_empty, held } = p.view;
   const promise = result === undefined || result.groups.length === 0 ? null : Math.max(...result.groups.map((g) => g.promise_ms));
+  // ⚠️ 02b v1.0.51 DN-B59 (QA16-18 MINOR): a line of a served-together group shows its group's promise — the time in the
+  // header ("Food together at 11:38 PM"), never the kitchen's own ready time (11:35 PM) beside it
+  const lineAt = (l: { order_item_id: string; eta_ms: number | null }): number => result?.groups.find((g) => g.order_item_ids.includes(l.order_item_id))?.promise_ms ?? (l.eta_ms as number);
   const done = (
     <button type="button" className="btn btn--primary" onClick={p.onDone}>
       <Ico name="check" />
@@ -219,7 +222,7 @@ export function SendDialog(p: SendDialogProps) {
                   <b>{n.name}</b>
                   <span className={moved ? 'eta moved' : 'eta'} dir="ltr">
                     <Ico name="clock" />
-                    <span className="num">{l.eta_ms === null || l.zone_served ? t('cart.now') : timeText(l.eta_ms, p.utcOffsetMs)}</span>
+                    <span className="num">{l.eta_ms === null || l.zone_served ? t('cart.now') : timeText(lineAt(l), p.utcOffsetMs)}</span>
                   </span>
                 </div>
               );

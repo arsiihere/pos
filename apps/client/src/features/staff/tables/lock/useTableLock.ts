@@ -19,6 +19,12 @@ export const TOUCH_EVERY_MS = 60_000;
  */
 const pendingRelease = new Map<string, { cancelled: boolean }>();
 
+/**
+ * ⚠️ 02a v1.1.22 DN-71 (QA16-14): a Release dropped offline is owed — sent once at the next catch-up (the hub is back),
+ * so "<name> ordering" never stays on a table its waiter left while offline; a new mount of the seating cancels it.
+ */
+const owedRelease = new Map<string, () => void>();
+
 function tilesOf(map: TableMapBody | null | undefined): MapTile[] {
   return (map?.floors ?? []).flatMap((f) => f.zones.flatMap((z) => z.tables));
 }
@@ -40,6 +46,7 @@ export const useTableLock: UseTableLock = (ref) => {
     const s = () => shellRef.current;
     const pending = key === null ? undefined : pendingRelease.get(key);
     if (pending !== undefined) pending.cancelled = true;
+    if (key !== null) owedRelease.get(key)?.();
     // a StrictMode remount keeps what the first mount learnt (the table after a move); a new seating starts afresh
     if (modelRef.current.ref?.seating_id !== key || key === null) modelRef.current = initialLock(ref);
     let alive = true;
@@ -149,7 +156,23 @@ export const useTableLock: UseTableLock = (ref) => {
       if (released || at === null) return;
       released = true;
       modelRef.current = { ...modelRef.current, holding: false };
-      if (!s().online) return;
+      if (!s().online) {
+        const owed = key;
+        if (owed === null) return;
+        const tables = s().tables;
+        const stop = s().live.subscribe((msg) => {
+          if (msg.kind !== 'catch_up') return;
+          cancel();
+          void tables.releaseTableLock(at);
+        });
+        const cancel = () => {
+          stop();
+          if (owedRelease.get(owed) === cancel) owedRelease.delete(owed);
+        };
+        owedRelease.get(owed)?.();
+        owedRelease.set(owed, cancel);
+        return;
+      }
       await s().tables.releaseTableLock(at);
     };
     releaseRef.current = release;

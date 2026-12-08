@@ -224,6 +224,7 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
       : r.open_bills.map((b) => ({ identifier: b.identifier, opened_at: r.issued_at - b.open_minutes * MIN, flagged: b.flagged }));
     return ok({
       business_date: r.business_date,
+      ...(x.data.prev_day === undefined ? {} : { prev_day: x.data.prev_day }), // ⚠️ 05 v1.0.74 QA16-15
       issued_at: r.issued_at,
       net_minor: r.net_after_credits_minor,
       bills: r.bills.count,
@@ -235,7 +236,9 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
       card_minor: by_mode.filter((m) => m.kind === 'card').reduce((a, m) => a + m.net_minor, 0),
       discounts: { count: r.sales.discounts.count, value_minor: r.sales.discounts.value_minor },
       free: { count: null, value_minor: r.comps.value_minor },
-      voids: { count: r.voids.reduce((a, v) => a + v.count, 0), value_minor: r.voids.reduce((a, v) => a + v.value_minor, 0) },
+      // ⚠️ 05 v1.0.74 QA16-8 (MAJOR): a held round removed at pay counts under Voids, as on the DR and the Money trail (T2's
+      // Rs 160 read "Voids · 0 / Rs 0" here)
+      voids: { count: r.voids.reduce((a, v) => a + v.count, 0) + (r.held_removed?.count ?? 0), value_minor: r.voids.reduce((a, v) => a + v.value_minor, 0) + (r.held_removed?.value_minor ?? 0) },
       reopens: { count: r.reopens.count, value_minor: r.reopens.value_minor },
       not_received: { count: r.not_received?.count ?? 0, value_minor: r.not_received?.amount_minor ?? 0 }, // ⚠️ 05 v1.0.50 S5
       petty: { count: r.petty_cash.filter((p) => p.kind === 'out').length, value_minor: r.petty_cash.filter((p) => p.kind === 'out').reduce((a, p) => a + p.amount_minor, 0) },
@@ -348,6 +351,8 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
             : open.ok
               ? open.data.bills.map((b) => ({ order_ids: b.order_id === null ? [] : [b.order_id], identifier: b.identifier, due_minor: b.due_minor, open_minutes: b.open_minutes, confirmed: false }))
               : [],
+        // ⚠️ 05 v1.0.74 QA16-17: the held rounds, named before Carry or Close is tried
+        ...((x.data.held_orders ?? []).length === 0 ? {} : { held: x.data.held_orders!.map((o) => ({ identifier: o.identifier, lines: o.lines })) }),
         card: card.ok ? card.data : (r.card_methods ?? []).map((c) => ({ ...c })), // ⚠️ 05 v1.0.50 S1: per card method
         verify,
         // ⚠️ 05 v1.0.62 QA9-11 (R9-11): Day 2's checklist names the wallet money carried from Day 1 (the X's brought_forward)

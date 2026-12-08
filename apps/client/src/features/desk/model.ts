@@ -54,8 +54,13 @@ export function stableOrder(rows: readonly DeskRow[], memo: Map<string, { asked_
     ids.forEach((k) => seen.add(k));
     const hit = ids.find((k) => memo.has(k));
     const m = hit === undefined ? undefined : memo.get(hit)!;
-    // while the cashier is on a pay screen (`frozen`) no known row moves at all, even into another group
-    const keep = m !== undefined && (isPinned || frozen || (m.asked_at === null) === (r.asked_at === null));
+    // ⚠️ 05 v1.0.74 QA16-5 (MAJOR): an ask (or any group change) moves the row AT ONCE on every counter — the open one,
+    // the pinned one and while paying included (Counter 2 listed its open T2 under "Still eating" after Bill asked, To
+    // pay 11 against Counter 1's 12). Within its group a known row still keeps its place (QA6-20): pinned / paying rows
+    // and every other row keep their sort facts.
+    void isPinned;
+    void frozen;
+    const keep = m !== undefined && (m.asked_at === null) === (r.asked_at === null);
     const facts = keep ? { asked_at: m.asked_at, opened_at: m.opened_at, seq: m.seq ?? next++ } : { asked_at: r.asked_at, opened_at: r.opened_at, seq: m?.seq ?? next++ };
     for (const k of ids) memo.set(k, facts);
     const row = facts.asked_at === r.asked_at && facts.opened_at === r.opened_at ? r : { ...r, asked_at: facts.asked_at, opened_at: facts.opened_at };
