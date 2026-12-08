@@ -36,9 +36,9 @@ export function uncoveredText(row: { name: string; reason: UncoveredReason; reve
   return fill(t('food_cost.why_row'), { name: row.name, reason: t(`food_cost.reason.${row.reason}` as MessageKey), amount: moneyText(row.revenue_minor) });
 }
 
-/** The owner app's "Kind" labels (row A-1). */
+/** The owner app's "Kind" labels (row A-1, the chips editor's keys), so both pages name a category the same way. */
 export function kindLabel(category: CompCategory): string {
-  return t(`food_cost.kind.${category}` as MessageKey);
+  return t(`branches.chips.kind.${category}` as MessageKey);
 }
 
 export function dispositionLabel(disposition: VoidDisposition): string {

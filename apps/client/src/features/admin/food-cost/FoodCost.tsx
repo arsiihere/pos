@@ -21,7 +21,22 @@ export function FoodCostApp({ api }: { api: FoodCostApi }) {
   if (!signedIn) {
     return <AdminSignIn api={api} title={t('food_cost.title')} chip="food_cost.sign_in" noAdmins="food_cost.no_admins" onLoggedIn={() => setSignedIn(true)} />;
   }
+  // 00 M89 / row H-1: an admin whose sign-in says no `view-reports` (or a sign-in from before H-1, without the key)
+  // sees why, and the page reads nothing; the hub's 403 stays the authority.
+  if (!api.canViewReports()) return <NoReports />;
   return <FoodCost api={api} />;
+}
+
+function NoReports() {
+  const phone = usePhone();
+  return (
+    <div className="pos-page pos-page--fit">
+      <AppBar title={t('food_cost.title')} phone={phone} />
+      <main className="pos-content pos-admin__content">
+        <Banner tone="warn" text={t('food_cost.no_permission')} detail={t('food_cost.no_permission_detail')} />
+      </main>
+    </div>
+  );
 }
 
 function FoodCost({ api }: { api: FoodCostApi }) {
