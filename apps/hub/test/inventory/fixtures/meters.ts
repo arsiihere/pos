@@ -70,7 +70,11 @@ export function meterRead<T>(db: Database.Database, fn: () => T): { result: T; s
   return { result, statements: counter.count };
 }
 
-/** The statements one writer append runs (the event rows + every fold), for a direct `writeOrderCosted`-style append. */
+/**
+ * The statements one writer append runs, for a direct `writeOrderCosted`-style append: the event rows, every projection
+ * fold, and whatever the writer runs around the append in the same transaction (its before-commit hooks, e.g. a test
+ * hub's `testHooks.beforeCommit`, and checkpoint writes) — all on the same db handle, so all counted.
+ */
 export function meterAppend<T>(hub: TestHub, fn: () => T): { result: T; statements: number } {
   return meterRead(hub.deps.db, fn);
 }
