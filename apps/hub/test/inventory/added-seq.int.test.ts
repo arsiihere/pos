@@ -1,0 +1,104 @@
+// 08 v1.4 Part C §10.3 test 36 (02b row O-3, §5.1): order_lines.added_seq = the seq of the ItemAdded copy order_lines
+// keeps (the first by seq). Filled by applyAdded's existing INSERT (no new statement); a pre-0042 database gets it from
+// the refold 0042 forces (orders checkpoint deleted).
+import { fileURLToPath } from 'node:url';
+import type Database from 'better-sqlite3';
+import { afterEach, describe, expect, it } from 'vitest';
+import { openDb } from '../../src/db/connection';
+import { runMigrations } from '../../src/db/migrate';
+import { registerHubProjections } from '../../src/lib/boot';
+import { fixedClock, T } from '../../src/lib/clock';
+import { createProjectionRegistry } from '../../src/projections/registry';
+import { SALE_COST_MIGRATION, undoSaleCost0042 } from '../db/sale-cost-0042';
+import { freshDb } from '../helpers/db';
+import { createTestHub, type TestHub } from '../helpers/test-hub';
+import { append, appendOrder, FX, openDay } from '../kds/fixtures';
+
+const migrations = fileURLToPath(new URL('../../src/db/migrations', import.meta.url));
+
+const firstAddedSeqs = (db: Database.Database): Map<string, number> =>
+  new Map(
+    (db.prepare("SELECT json_extract(payload, '$.order_item_id') AS id, MIN(seq) AS seq FROM events WHERE event_type = 'ItemAdded' GROUP BY id").all() as Array<{ id: string; seq: number }>).map((r) => [r.id, r.seq]),
+  );
+const storedSeqs = (db: Database.Database): Map<string, number | null> =>
+  new Map((db.prepare('SELECT order_item_id, added_seq FROM order_lines').all() as Array<{ order_item_id: string; added_seq: number | null }>).map((r) => [r.order_item_id, r.added_seq]));
+
+describe('[08c #36] order_lines.added_seq (02b O-3)', () => {
+  const cleanups: Array<() => void | Promise<void>> = [];
+  afterEach(async () => {
+    for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+  });
+
+  async function hubWithOrders(): Promise<TestHub> {
+    const hub = await createTestHub({ provisioned: true });
+    cleanups.push(() => hub.close());
+    openDay(hub, { stock: { [FX.stock]: 100_000 } });
+    appendOrder(hub, { order_type: 'takeaway', lines: [{ order_item_id: 'K', item_id: FX.piece }, { order_item_id: 'R', option_id: FX.option, parent_order_item_id: 'K' }] });
+    appendOrder(hub, { order_type: 'takeaway', lines: [{ order_item_id: 'D', deal_id: FX.deal }, { order_item_id: 'P1', deal_part_id: FX.dealParts[0], parent_order_item_id: 'D' }, { order_item_id: 'N', item_id: FX.naan }] });
+    return hub;
+  }
+
+  it('[08c #36] a new line gets added_seq from the live fold: the seq of its ItemAdded', async () => {
+    const hub = await hubWithOrders();
+    const db = hub.deps.db;
+    const stored = storedSeqs(db);
+    expect([...stored.keys()].sort()).toEqual(['D', 'K', 'N', 'P1', 'R']);
+    for (const [id, seq] of firstAddedSeqs(db)) expect(stored.get(id), id).toBe(seq);
+  });
+
+  it('[08c #36] a duplicate ItemAdded (same id, later seq, another order) leaves added_seq unchanged', async () => {
+    const hub = await hubWithOrders();
+    const db = hub.deps.db;
+    const before = storedSeqs(db).get('N');
+    const copy = JSON.parse(db.prepare("SELECT payload FROM events WHERE event_type = 'ItemAdded' AND json_extract(payload, '$.order_item_id') = 'N'").pluck().get() as string) as Record<string, unknown>;
+    const other = appendOrder(hub, { order_type: 'takeaway', lines: [{ order_item_id: 'X', item_id: FX.naan }] }).order_id;
+    const [dup] = append(hub, [{ stream_type: 'order', stream_id: other, event_type: 'ItemAdded', payload: { ...copy, order_id: other } }]);
+    expect(dup!.seq).toBeGreaterThan(before!);
+    expect(storedSeqs(db).get('N')).toBe(before);
+    expect(db.prepare("SELECT order_id FROM order_lines WHERE order_item_id = 'N'").pluck().get()).not.toBe(other);
+  });
+
+  it('[08c #36] a pre-0042 database: 0042 adds the column and indexes and deletes the orders checkpoint; the refold fills every line', async () => {
+    const hub = await hubWithOrders();
+    const live = storedSeqs(hub.deps.db);
+    const { dir, cleanup } = freshDb();
+    cleanups.push(cleanup);
+    const file = `${dir}/copy.sqlite`;
+    hub.deps.db.prepare('VACUUM INTO ?').run(file);
+    const copy = openDb(file);
+    cleanups.push(() => { copy.close(); });
+    undoSaleCost0042(copy);
+    copy.prepare('DELETE FROM migration_checksums WHERE version >= 42').run();
+    copy.pragma('user_version = 41');
+    const others = copy.prepare("SELECT * FROM projection_checkpoints WHERE projection <> 'orders' ORDER BY projection").all();
+
+    expect(await runMigrations(copy, { dir: migrations, clock: fixedClock(T) })).toEqual({ from: 41, to: 42, applied: [SALE_COST_MIGRATION] });
+    expect(copy.prepare("SELECT COUNT(*) FROM projection_checkpoints WHERE projection = 'orders'").pluck().get()).toBe(0);
+    expect(copy.prepare("SELECT * FROM projection_checkpoints WHERE projection <> 'orders' ORDER BY projection").all()).toEqual(others);
+    expect([...storedSeqs(copy).values()].every((v) => v === null)).toBe(true); // no data UPDATE: the refold fills it
+    const indexes = copy.prepare("SELECT name FROM sqlite_master WHERE type = 'index'").pluck().all() as string[];
+    expect(indexes).toEqual(expect.arrayContaining(['order_lines_added_seq', 'orders_not_day_closed']));
+    expect(copy.prepare("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'sale_line_costs'").pluck().get()).toBe(1);
+
+    const projections = createProjectionRegistry();
+    registerHubProjections(projections);
+    projections.catchUp(copy, hub.deps.config.provisioned!.branch_id);
+    const refolded = storedSeqs(copy);
+    expect(refolded).toEqual(live);
+    for (const [id, seq] of firstAddedSeqs(copy)) expect(refolded.get(id), id).toBe(seq);
+  });
+
+  it('[08c §5.1] sale_line_costs CHECKs; read 1 / the day-close sweep use the new indexes (EXPLAIN QUERY PLAN)', async () => {
+    const { db, cleanup } = freshDb();
+    cleanups.push(cleanup);
+    await runMigrations(db, { dir: migrations, clock: fixedClock(T) });
+    const ins = db.prepare('INSERT INTO sale_line_costs (order_item_id, order_id, quantity, recipe_ids_json, line_cost_minor, cost_status, costed_seq, trigger) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+    ins.run('L1', 'O1', 1, '{}', 10, 'costed', 5, 'bill_close');
+    expect(() => ins.run('L2', 'O1', 1, '{}', 10, 'unknown', 5, 'bill_close')).toThrow(/CHECK/);
+    expect(() => ins.run('L3', 'O1', 1, '{}', 10, 'costed', 5, 'reopen')).toThrow(/CHECK/);
+    expect(() => ins.run('L1', 'O1', 1, '{}', 10, 'costed', 6, 'day_close')).toThrow(/UNIQUE/);
+    const plan = (sql: string): string => (db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all() as Array<{ detail: string }>).map((r) => r.detail).join(' | ');
+    expect(plan('SELECT order_item_id FROM order_lines WHERE added_seq > 1 AND added_seq < 9')).toContain('order_lines_added_seq');
+    expect(plan('SELECT order_id FROM orders WHERE day_closed_at IS NULL')).toContain('orders_not_day_closed');
+  });
+});

@@ -137,12 +137,13 @@ describe('GET /v1/sync/config: snapshot V4', () => {
       zone_undo_ms: 300_000,
       slow_item_threshold_ms: 900_000,
       served_estimate_ms: null,
-      comp_reason_chips: ['Late', 'Wrong item', 'Quality', 'Guest', 'Other'],
+      comp_reason_chips: ['Late', 'Wrong item', 'Quality', 'Guest'], // [08c A-0] 0028: the default without "Other"
     });
     expect(snapshot).not.toHaveProperty('settings'); // AD-10: beside the A-12 fields, no new key
     // stored values are what is delivered (no default in the builder)
     await cloud.pool.query(
-      `UPDATE branch_engine_settings SET zone_undo_ms = 60000, served_estimate_ms = 1200000, comp_reason_chips = ARRAY['Late','Other']
+      `UPDATE branch_engine_settings SET zone_undo_ms = 60000, served_estimate_ms = 1200000, comp_reason_chips = ARRAY['Late','Other'],
+              comp_reason_chip_kinds = ARRAY['guest_comp','other'] -- [08c B-1] 0028 CHECK: kinds index-aligned with chips
         WHERE branch_id = $1`,
       [A()],
     );
