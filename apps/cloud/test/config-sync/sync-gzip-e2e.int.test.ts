@@ -79,7 +79,7 @@ describe('config sync end to end (S48)', () => {
     for (const h of hubs.splice(0)) await h.close();
   });
 
-  it('[01a §10 #140] [08b #25 ⚠️ A-4, m-15] 5 000-item branch with a deal sold there and an inventory key: ≤ 40 statements with the directory, gzip within S48\'s size ([01b B-8]; 01a v2.2 A-1 +1; 01b v1.6 B-2 +1; AD-16; 01b v1.4 B-5); gzip 200 decompresses to JSON whose hash matches; the hub poller applies it through real fetch; plain without the header; a 304 has no Content-Encoding', async () => {
+  it('[01a §10 #140] [08b #25 ⚠️ A-4, m-15] 5 000-item branch with a deal sold there and an inventory key: ≤ 41 statements with the directory, gzip within S48\'s size ([01b B-8]; 01a v2.2 A-1 +1; 01b v1.6 B-2 +1; AD-16; 01b v1.4 B-5); gzip 200 decompresses to JSON whose hash matches; the hub poller applies it through real fetch; plain without the header; a 304 has no Content-Encoding', async () => {
     const f = await restaurantFixture(cloud);
     const menu = await seedMenu(cloud.pool, f, { items: 5_000 });
     await seedInventoryKey(cloud, f); // ⚠️ 08b m-15 (A-4): the snapshot carries an inventory key of pilot-plus size
@@ -128,7 +128,7 @@ describe('config sync end to end (S48)', () => {
     expect(applied.outcome).toBe('applied');
     // 01a v1.3 §6.1: ≤ 17 for a 200 (directory v2 is 8 statements, 01b §7.3); + 9 builder statements (01c §4.5, §6.17,
     // AD-16); measured 26 after 01c task 31 (builder 16); + 1 no_pin_staff read (01b v1.4 B-5, README R32 c) → 27; + 5 builder statements (01b v1.5 B-8) → ≤ 32; + 1 zones (01a v2.2 A-1) → ≤ 33; + 1 assignments (01b v1.6 B-2) → ≤ 34
-    expect(counter.count).toBeLessThanOrEqual(40); // + 1 billing (05 row A-1 (5)); ⚠️ 08b A-4, B-x: + 5 inventory key reads
+    expect(counter.count).toBeLessThanOrEqual(41); // + 1 billing (05 row A-1 (5)); ⚠️ 08b A-4, B-x: + 5 inventory key reads; [08c A-2] + 1 meal_people
     expect(seen[0]).toEqual({ status: 200, encoding: 'gzip', acceptEncoding: 'gzip' });
     const config = branchConfig();
     expect(config?.items).toHaveLength(5_000);
@@ -165,7 +165,7 @@ describe('config sync end to end (S48)', () => {
     expect(zipped.rawPayload.length).toBeLessThanOrEqual(GZIP_BOUND_BYTES);
   }, 120_000);
 
-  it('[01d #48] [01b B-5] 200 with the directory lists two no-PIN staff with lead_staff_id in ≤ 40 statements; directory-only ≤ 17, config-only ≤ 33, 304 unchanged [01b B-8; 01a v2.2 A-1 +1; 01b v1.6 B-2 +1; ⚠️ 08b A-4, B-x]; the hub applies it and keeps the PIN holder\'s lead (B-6)', async () => {
+  it('[01d #48] [01b B-5] 200 with the directory lists two no-PIN staff with lead_staff_id in ≤ 41 statements; directory-only ≤ 17, config-only ≤ 34, 304 unchanged [01b B-8; 01a v2.2 A-1 +1; 01b v1.6 B-2 +1; ⚠️ 08b A-4, B-x; 08c A-2 +1]; the hub applies it and keeps the PIN holder\'s lead (B-6)', async () => {
     const f = await restaurantFixture(cloud);
     await seedMenu(cloud.pool, f);
     const branch = f.branches[0];
@@ -207,7 +207,7 @@ describe('config sync end to end (S48)', () => {
     const both = await poll(0, 0);
     expect(both.statusCode, both.body).toBe(200);
     // 01b v1.5 §4.4 row 6 (B-8, README R32 c): ≤ 32 with the directory; + 1 zones (01a v2.2 A-1) → ≤ 33; + 1 assignments (01b v1.6 B-2) → ≤ 34
-    expect(counter.count).toBeLessThanOrEqual(40); // + 1 billing (05 row A-1 (5)); ⚠️ 08b A-4, B-x: + 5 inventory key reads
+    expect(counter.count).toBeLessThanOrEqual(41); // + 1 billing (05 row A-1 (5)); ⚠️ 08b A-4, B-x: + 5 inventory key reads; [08c A-2] + 1 meal_people
     const directory = DirectorySchema.parse(both.json().data.directory);
     expect(directory.no_pin_staff).toEqual([
       { staff_id: 's-adil', display_name: 'Adil', lead_staff_id: pinHolder },
@@ -224,7 +224,7 @@ describe('config sync end to end (S48)', () => {
     const configOnly = await poll(configVersion - 1, directory.directory_version);
     expect(configOnly.statusCode).toBe(200);
     expect(configOnly.json().data.directory).toBeNull();
-    expect(counter.count).toBeLessThanOrEqual(33); // + 1 zones (01a v2.2 A-1); ⚠️ 08b A-4: + 5 inventory key reads
+    expect(counter.count).toBeLessThanOrEqual(34); // + 1 zones (01a v2.2 A-1); ⚠️ 08b A-4: + 5 inventory key reads; [08c A-2] + 1 meal_people
     const unchanged = await poll(configVersion, directory.directory_version);
     expect(unchanged.statusCode).toBe(304);
     expect(counter.count).toBe(2);

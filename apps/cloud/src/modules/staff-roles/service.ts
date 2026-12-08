@@ -580,7 +580,7 @@ function chipKindsOf(
   }
   if (chips === undefined) return {};
   const norm = (label: string) => label.trim().toLowerCase();
-  const storedKinds = before.comp_reason_chip_kinds ?? [];
+  const storedKinds = before.comp_reason_chip_kinds;
   return {
     comp_reason_chip_kinds: chips.map((label) => {
       const i = before.comp_reason_chips.findIndex((c) => norm(c) === norm(label));
