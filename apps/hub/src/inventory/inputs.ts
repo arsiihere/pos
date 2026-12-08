@@ -17,6 +17,8 @@ import { currentConfigEntry, onBranchConfigApplied } from '../sync/branch-config
 
 type InputsLog = Pick<FastifyBaseLogger, 'info' | 'error'>;
 
+// Process-wide (one hub per process): the memo, the "no config" inputs and the lazy-miss logger are module state;
+// keyed by the config object, so a second hub in a test process only ever hits its own config's entry.
 let memo = new WeakMap<BranchConfig, CostInputs>();
 let none: CostInputs | null = null;
 let lazyLog: InputsLog | null = null;
@@ -86,14 +88,14 @@ export function registerCostInputs(app: FastifyInstance, deps: Pick<HubDeps, 'db
     });
   });
   deps.writer.addAfterCommit((appended) => {
-    if (warmed === null) return;
     const done = warmed;
-    warmed = null;
+    warmed = null; // always cleared: a warm-up never carries over to a later commit
+    if (done === null) return;
     try {
+      // logged only for a commit that applied a snapshot (the hash is that event's)
       const applied = appended.find((e) => e.event_type === 'BranchConfigApplied');
-      const hash = (applied?.payload as { snapshot_hash?: string } | undefined)?.snapshot_hash;
-      const entry = currentConfigEntry();
-      logBuilt(app.log, hash ?? (entry?.config === done.config ? entry.snapshotHash : null), done.inputs);
+      if (applied === undefined) return;
+      logBuilt(app.log, (applied.payload as { snapshot_hash: string }).snapshot_hash, done.inputs);
     } catch {
       // logging only: never fails a committed apply
     }
