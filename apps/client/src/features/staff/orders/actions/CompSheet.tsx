@@ -208,14 +208,14 @@ export function CompSheet({ line, order, units: given, onClose, onDone, onChange
           ))}
         </div>
       </div>
-      {whoKind !== null && (
+      {whoKind !== null && (people.length > 0 || whoKind === 'meal_person') && (
         <div className="fld" data-who-ate={whoKind}>
           <span className="fld__l">
             {t('comp.who_ate')}
             <small>{whoKind === 'meal_person' ? t('comp.required') : t('comp.optional')}</small>
           </span>
           {people.length === 0 ? (
-            whoKind === 'meal_person' && <p className="muted">{t('comp.who_ate_none')}</p>
+            <p className="muted">{t('comp.who_ate_none')}</p>
           ) : (
             <>
               <input className="inp" type="search" dir="auto" aria-label={t('comp.who_ate_search')} placeholder={t('comp.who_ate_search')} value={search} onChange={(e) => setSearch(e.target.value)} />
