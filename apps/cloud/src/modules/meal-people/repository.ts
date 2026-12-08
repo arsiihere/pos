@@ -26,11 +26,11 @@ export function mealPersonWire(row: MealPersonRecord): MealPersonWire {
   return { meal_person_id: row.meal_person_id, name: row.name, phone: row.phone, archived: row.archived };
 }
 
-// §6.8 GET: one statement, active first, then by name (id breaks ties).
+// §6.8 GET: one statement, active first, then by name case-insensitively (C.UTF-8 sorts lowercase last; id breaks ties).
 export async function selectMealPeople(db: TenantSql): Promise<MealPersonRecord[]> {
   const rows = await db.query<RawMealPerson>(
     `SELECT ${COLUMNS} FROM meal_people WHERE tenant_id = $1
-      ORDER BY archived_at IS NOT NULL, name, meal_person_id`,
+      ORDER BY archived_at IS NOT NULL, lower(name), name, meal_person_id`,
   );
   return rows.map(record);
 }
