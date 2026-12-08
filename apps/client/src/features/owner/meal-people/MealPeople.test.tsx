@@ -144,6 +144,17 @@ describe('[08c §8 item 3] owner app — Meal people', () => {
     expect(input('phone')!.closest('.pos-field')!.textContent).toContain(t('meal_people.phone_invalid'));
   });
 
+  it('[08c §6.8] edit answered 404 MEAL_PERSON_NOT_FOUND: the "page is refreshed" text shows and the list is read again', async () => {
+    const calls = await render((call) =>
+      call.method === 'PATCH' ? fail(404, 'MEAL_PERSON_NOT_FOUND', { meal_person_id: 'MP1' }) : undefined,
+    );
+    await click(button(row('MP1'), t('owner.common.edit')));
+    setValue(input('name'), 'Abbu ji');
+    await click(button(dialog(), t('meal_people.save')));
+    expect(m.container.textContent).toContain(t('errors.NOT_FOUND_stale'));
+    expect(calls.filter((c) => c.method === 'GET')).toHaveLength(2);
+  });
+
   it('[08c §6.8] 403 tenant_wide_write shows the permission text', async () => {
     await render((call) => (call.method === 'POST' ? fail(403, 'PERMISSION_DENIED', { reason: 'tenant_wide_write' }) : undefined));
     await click(button(m.container, t('meal_people.add')));
