@@ -251,6 +251,27 @@ describe('[05 v1.0.74 QA16-20] Enter opens the shift', () => {
   });
 });
 
+// QA16 NIT: the own-PIN field rendered as a grey bar — you couldn't see how many digits were typed
+describe('[05 v1.0.74 QA16 NIT] the own-PIN field shows one dot per digit', () => {
+  it('give with own PIN: 4 digits typed → "●●●●"; the PIN itself is never shown', async () => {
+    const data = createFlowsFixture({ scenario: 'normal', now: NOW, flows: 'none' });
+    m.render(<DeskScreen data={data} flows={data} discountRight="give_pin" online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
+    await flush(8);
+    await open('T7');
+    m.click(m.button('Discount', $('.dk-acts')!));
+    await flush(4);
+    const pin = $('[data-disc-pin]') as HTMLInputElement;
+    expect(pin.type).toBe('password');
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(pin, '4821');
+      pin.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await flush(2);
+    expect($('[data-pin-dots]')!.textContent).toBe('●●●●');
+    expect(m.container.textContent).not.toContain('4821');
+  });
+});
+
 // QA16-16 MINOR (QA14-24): "Family" + Enter with Family 1 and Family 2 waiting — the lead ruling: only a single match
 // opens; two → nothing opens, the list shows both, the text stays
 describe('[05 v1.0.74 QA16-16] two matches + Enter → nothing opens, the list shows both', () => {

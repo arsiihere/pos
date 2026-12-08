@@ -165,7 +165,11 @@ export function DiscountSheet({ bill, reasons, busy, err, onCancel, onAsk, previ
         <div className="dk-fld">
           <label>{i18n('billing.disc.pin')}</label>
           <div className="dk-in">
-            <input type="password" inputMode="numeric" autoComplete="off" dir="ltr" aria-label={i18n('billing.disc.pin')} data-disc-pin maxLength={12} value={pin} onChange={(e) => setPin(e.currentTarget.value.replace(/\D/g, ''))} />
+            {/* ⚠️ 05 v1.0.74 QA16 NIT: the field rendered as a grey bar — one dot per digit typed, drawn by the desk */}
+            <span className="dk-pin-dots" data-pin-dots aria-hidden="true" dir="ltr">
+              {'●'.repeat(pin.length)}
+            </span>
+            <input type="password" className="dk-pin-in" inputMode="numeric" autoComplete="off" dir="ltr" aria-label={i18n('billing.disc.pin')} data-disc-pin maxLength={12} value={pin} onChange={(e) => setPin(e.currentTarget.value.replace(/\D/g, ''))} />
           </div>
         </div>
       )}
