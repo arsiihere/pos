@@ -659,7 +659,9 @@ interface Usage {
   partial_items: Set<string>; // 08c P-5: stock items left out (missing yield, unresolvable unit, depth / cycle, no recipe)
 }
 
-// P-5: this stock item could not be exploded; the explosion is partial and names it
+// P-5: this stock item's usage was dropped at a line level (unknown item, missing yield, unit, capped removal); the
+// explosion is partial and names it. [08 G-1 / Dp-3] a prepared item that cannot be exploded (no usable batch
+// version, batch-unit mismatch, cycle, depth > 3) only sets partial.
 function leaveOut(u: Usage, stockItemId: string): void {
   u.partial = true;
   u.partial_items.add(stockItemId);
@@ -692,13 +694,13 @@ function explodeAp(ctx: Ctx, u: Usage, stockItemId: string, qty: Fraction, level
     return;
   }
   if (stack.includes(stockItemId) || level > MAX_DEPTH) {
-    leaveOut(u, stockItemId); // cycle / depth > 3: that branch dropped
+    u.partial = true; // cycle / depth > 3: that branch dropped; [08 G-1 / Dp-3] a prepared item is not named
     return;
   }
   const vid = ctx.inputs.publishedByOwner.get(ownerKey('stock_item', stockItemId));
   const version = vid === undefined ? undefined : ctx.inputs.versions.get(vid);
   if (version === undefined || version.basis !== 'per_batch' || version.batch_yield_qty === null || version.batch_stock_unit !== item.stock_unit) {
-    leaveOut(u, stockItemId); // no published recipe (N-6), or the frozen batch unit no longer fits (N-1)
+    u.partial = true; // no published recipe (N-6), or the frozen batch unit no longer fits (N-1); [08 G-1 / Dp-3] not named
     return;
   }
   if (version.lines_dropped > 0) u.partial = true;

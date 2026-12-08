@@ -363,7 +363,7 @@ describe('[08b §10.1] cost engine (packages/domain/src/inventory/costing.ts)', 
         version('V-PAYE-COOKED', { owner_type: 'stock_item', owner_id: 'payeCooked', basis: 'per_batch', batch_yield_qty: '160', batch_stock_unit: 'piece', recipe_archived: true, lines: [line('payeRaw', '40000')] }),
       ],
     });
-    expect(explodeUsage(archivedSub, { ...pieceLine('payeHalf', 1n), recipe_version_ids: { item: 'V-PAYE-HALF', options: [] } })).toEqual({ usage: new Map([['shorba', f(200n)]]), status: 'partial', partial_items: new Set(['payeCooked']) }); // [08c P-5] payeCooked named
+    expect(explodeUsage(archivedSub, { ...pieceLine('payeHalf', 1n), recipe_version_ids: { item: 'V-PAYE-HALF', options: [] } })).toEqual({ usage: new Map([['shorba', f(200n)]]), status: 'partial', partial_items: new Set() }); // [08 G-1 / Dp-3] a prepared item that cannot be exploded is partial, not named
   });
 
   it('[08b #9] round once, half away from zero: +0.5 → 1, −0.5 → −1; summing rounded lines never used', () => {
@@ -415,7 +415,7 @@ describe('[08b §10.1] cost engine (packages/domain/src/inventory/costing.ts)', 
     expect(recipeCost(cycle, 'V-OK', B1, NOW, { top: true }).status).toBe('costed');
     expect(plateCost(cycle, pieceLine('mp', 1n), B1, NOW)).toMatchObject({ status: 'partial', known: false });
     expect(explodeUsage(cycle, { ...pieceLine('m', 1n), recipe_version_ids: { item: 'V-M', options: [] } }).status).toBe('partial');
-    expect(explodeStockItem(cycle, 'P', 1n)).toEqual({ usage: new Map(), status: 'partial', partial_items: new Set(['P']) }); // [08c P-5] the cycle's item named
+    expect(explodeStockItem(cycle, 'P', 1n)).toEqual({ usage: new Map(), status: 'partial', partial_items: new Set() }); // [08 G-1 / Dp-3] a cycle on a prepared item: partial, nothing named
     expect(explodeStockItem(cycle, 'A', 1n).status).toBe('partial'); // A → B → C → D: depth 4 dropped
     expect(stockItemUnitCost(cycle, 'P', B1, NOW)).toBeNull();
     expect(stockItemUnitCost(cycle, 'A', B1, NOW)).toBeNull();
@@ -470,7 +470,7 @@ describe('[08b §10.1] cost engine (packages/domain/src/inventory/costing.ts)', 
       status: 'costed',
       partial_items: new Set(), // [08c P-5]
     });
-    expect(explodeStockItem(inputs, 'dal', 1n)).toEqual({ usage: new Map(), status: 'partial', partial_items: new Set(['dal']) }); // prepared, no published recipe ([08c P-5] named)
+    expect(explodeStockItem(inputs, 'dal', 1n)).toEqual({ usage: new Map(), status: 'partial', partial_items: new Set() }); // prepared, no published recipe [08 G-1 / Dp-3]: partial, nothing named
     expect(explodeStockItem(inputs, 'rice', 1n)).toEqual({ usage: new Map(), status: 'partial', partial_items: new Set() }); // not prepared ([08c P-5] nothing left out)
   });
 
@@ -513,7 +513,7 @@ describe('[08b §10.1] cost engine (packages/domain/src/inventory/costing.ts)', 
     expect(cloud.prices.get('beef')!.map((p) => p.created_at)).toEqual([5_000, 5_000, 4_000]);
   });
 
-  it('[08c P-5] explodeUsage / explodeStockItem return partial_items: missing yield, unresolvable unit, depth / cycle, removal of an unknown item', () => {
+  it('[08c P-5; 08 G-1] explodeUsage / explodeStockItem return partial_items: missing yield, unresolvable unit, unknown item, removal of an unknown item (line level only)', () => {
     const inputs = kitchen({
       items: [item('garlic', 'ingredient', 'g'), item('A', 'prepared', 'g'), item('B', 'prepared', 'g'), item('C', 'prepared', 'g'), item('D', 'prepared', 'g')],
       recipes: [
@@ -530,10 +530,10 @@ describe('[08b §10.1] cost engine (packages/domain/src/inventory/costing.ts)', 
     expect(mix.status).toBe('partial');
     expect(mix.usage.get('beef')).toEqual(f(100n * 10_000n, 7120n));
     expect(mix.partial_items).toEqual(new Set(['onion', 'oil', 'ghost'])); // beef not named: it was exploded
-    // depth: deep → A → B → C → D (D at level 4 dropped); D named, garlic never reached
+    // depth: deep → A → B → C → D (D at level 4 dropped); [08 G-1 / Dp-3] depth on a prepared item names nothing, garlic never reached
     const deep = explodeUsage(inputs, { ...pieceLine('deep', 1n), recipe_version_ids: { item: 'V-DEEP', options: [] } });
-    expect(deep).toEqual({ usage: new Map(), status: 'partial', partial_items: new Set(['D']) });
-    expect(explodeStockItem(inputs, 'A', 1n).partial_items).toEqual(new Set(['D']));
+    expect(deep).toEqual({ usage: new Map(), status: 'partial', partial_items: new Set() }); // [08 G-1 / Dp-3]
+    expect(explodeStockItem(inputs, 'A', 1n)).toEqual({ usage: new Map(), status: 'partial', partial_items: new Set() }); // [08 G-1 / Dp-3]
     expect(explodeStockItem(inputs, 'B', 1n)).toEqual({ usage: new Map([['garlic', f(1n)]]), status: 'costed', partial_items: new Set() });
     // a removal option line whose unit no longer resolves → that item named
     const rem = explodeUsage(inputs, { ...pieceLine('mix', 1n, [{ option_id: 'nogarlic', quantity: 1n }]), recipe_version_ids: { item: 'V-MIX', options: [{ option_id: 'nogarlic', recipe_version_id: 'V-NOGARLIC' }] } });
@@ -541,6 +541,16 @@ describe('[08b §10.1] cost engine (packages/domain/src/inventory/costing.ts)', 
     // a costed explosion names nothing; never throws on junk
     expect(explodeUsage(inputs, { ...pieceLine('payeHalf', 1n), recipe_version_ids: { item: 'V-PAYE-HALF', options: [] } }).partial_items).toEqual(new Set());
     expect(explodeUsage(inputs, null as unknown as Parameters<typeof explodeUsage>[1])).toEqual({ usage: new Map(), status: 'partial', partial_items: new Set() });
+  });
+
+  it('[08d Dp-3] explodeStockItem(prepared, recipe gone) → partial, partial_items empty', () => {
+    const inputs = kitchen({
+      items: [item('garlic', 'ingredient', 'g'), item('sauce', 'prepared', 'g')],
+      recipes: [version('V-SAUCE', { owner_type: 'stock_item', owner_id: 'sauce', basis: 'per_batch', batch_yield_qty: '1', batch_stock_unit: 'g', lines: [line('garlic', '1')] })],
+    });
+    expect(explodeStockItem(inputs, 'sauce', 1n)).toEqual({ usage: new Map([['garlic', f(1n)]]), status: 'costed', partial_items: new Set() });
+    const gone = kitchen({ items: [item('garlic', 'ingredient', 'g'), item('sauce', 'prepared', 'g')], recipes: [] });
+    expect(explodeStockItem(gone, 'sauce', 1n)).toEqual({ usage: new Map(), status: 'partial', partial_items: new Set() });
   });
 
   it('[08d Dp-15] CostItem: optional must_weigh_on_receipt / track_piece_count parsed when boolean, absent otherwise (additive)', () => {

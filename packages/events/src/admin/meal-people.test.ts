@@ -16,6 +16,8 @@ describe('[08c §6.8] Meal people wires', () => {
     expect(pathOf({ name: 'Abbu', phone: '1'.repeat(20) })).toEqual(['phone']);
     expect(pathOf({ name: 'Abbu', phone: '0300 12a4567' })).toEqual(['phone']);
     expect(pathOf({ name: 'Abbu', phone: '92+3001234567' })).toEqual(['phone']);
+    expect(pathOf({ name: 'Abbu', phone: '0300\t1234567' })).toEqual(['phone']); // review: only spaces and dashes are stripped
+    expect(pathOf({ name: 'Abbu', phone: '0300\n1234567' })).toEqual(['phone']);
   });
 
   it('[08c §6.8] PATCH body: at least one of name / phone / archived; each validated as POST', () => {
