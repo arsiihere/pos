@@ -1,5 +1,5 @@
 import type { BranchSettingsPatchRequest } from '@pos/events';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { usePhone } from '../../../app/phone';
 import type { BranchDetail, CloudAdmin } from '../../../api/cloud-admin';
 import { navigate } from '../../../app/router';
@@ -16,7 +16,7 @@ import { useCloudDown } from '../cloud';
 import { errorText, useReveal } from '../form';
 import { useDirtyForm, useLeave } from '../guard';
 import { Page } from '../Shell';
-import { chipsPatch, CompChips } from './CompChips';
+import { chipRows, chipsPatch, CompChips, type ChipRow } from './CompChips';
 import { engineFieldLabel, engineState, enginePatch, KitchenTiming, type EngineState } from './KitchenTiming';
 
 // 01b §8 #/branches/:id/settings (01b-S07, §6.10, B16): tax on or off, the stale-day hours (1–48) and the
@@ -105,8 +105,9 @@ function SettingsForm({
   const [banner, setBanner] = useState<{ tone: 'ok' | 'danger'; text: string } | null>(null);
   const [engine, setEngine] = useState<EngineState>(() => engineState(stored));
   const [engineErrors, setEngineErrors] = useState<Record<string, string>>({});
-  const storedChips = stored.comp_reason_chips;
-  const [chips, setChips] = useState<string[]>(storedChips);
+  // 08c A-1: each chip with its Kind (stored kinds index-aligned; a missing one reads 'other')
+  const storedChips = useMemo(() => chipRows(stored.comp_reason_chips, stored.comp_reason_chip_kinds), [stored]);
+  const [chips, setChips] = useState<ChipRow[]>(storedChips);
   const [chipsError, setChipsError] = useState<string | undefined>(undefined);
   const [changedElsewhere, setChangedElsewhere] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -125,14 +126,18 @@ function SettingsForm({
   const checked = enginePatch(engine, stored);
   Object.assign(patch, checked.patch);
   const checkedChips = chipsPatch(chips, storedChips);
-  if (checkedChips.patch !== null) Object.assign(patch, { comp_reason_chips: checkedChips.patch });
+  // 08c B-1: chips and kinds always go together (equal length)
+  if (checkedChips.patch !== null) Object.assign(patch, checkedChips.patch);
   const fields: Record<string, string> = {
     tax_enabled: t('branches.tax'),
     day_stale_after_hours: t('branches.stale'),
     day_min_gap_hours: t('branches.gap'),
     comp_reason_chips: t('branches.chips'),
   };
-  const changed = Object.keys(patch).map((k) => fields[k] ?? engineFieldLabel(k) ?? k);
+  // the kinds travel with the chips and are named once, as "Comp reasons"
+  const changed = Object.keys(patch)
+    .filter((k) => k !== 'comp_reason_chip_kinds')
+    .map((k) => fields[k] ?? engineFieldLabel(k) ?? k);
   useDirtyForm(changed.length === 0 ? null : { name: fill(t('branches.settings_title'), { name: stored.name }), fields: changed });
 
   async function save() {
