@@ -86,7 +86,7 @@ interface DrawRow {
   quantity_per_sale_unit: number;
 }
 
-// §6.1 step 3, §4.3 (01c §6.17, §4.6): 28 fixed statements (⚠️ 08b A-4: + 5 for the inventory key); was 23 (⚠️ 05 row A-1 (5): + the billing key), one builder (S28): 01a's 7 + variant groups, stock
+// §6.1 step 3, §4.3 (01c §6.17, §4.6): 29 fixed statements (⚠️ 08c A-2: + 1 meal_people; ⚠️ 08b A-4: + 5 for the inventory key); was 23 (⚠️ 05 row A-1 (5): + the billing key), one builder (S28): 01a's 7 + variant groups, stock
 // items with this branch's rows, draws, modifier groups with options, this branch's option rows, links, this
 // branch's deal rows, the deals sold here with their active parts and choices, deal windows, schema 3's points,
 // alternates, carry times, engine settings, goes-with (01b v1.5 B-8), and schema 4's zones with their lists (01a v2.2
@@ -97,6 +97,8 @@ interface DrawRow {
 // ⚠️ Changed by 08b v1.0 (01a A-3, A-4; 08 Part B §5.3, B15): + the `inventory` key, + 5 statements (28). The key is
 // checked with the typed InventorySnapshotSchema; a failure logs `inventory_key_invalid` (branch id, issue paths)
 // and the key is sent as built — the sync never 500s for it (N-4); the hub schema reads it as z.unknown() (M-5).
+// ⚠️ Changed by 08c (01a v2.16 rows A-1, A-2; 08 C9, C11a): engine_settings.comp_reason_chip_kinds in the engine
+// settings read (+0), and the tenant-level `meal_people` key, names only (never the phone), + 1 statement (29).
 export async function buildSnapshot(
   client: pg.PoolClient,
   tenant: TenantContext,
@@ -322,6 +324,8 @@ export async function buildSnapshotBody(
   const zones = await selectZones(scoped, branchId);
   // 08 Part B §5.3, B15: the inventory key, 5 statements (items, units, prices, yields, versions with lines).
   const inventory = await buildInventoryKey(level, branchId);
+  // 08c A-2, C11a: names only, archived kept with active: false; one statement. Always sent ([] when none).
+  const mealPeople = await selectMealPeople(level);
 
   // §4.6: by toLowerCase() name, then id, in JavaScript string order (never the database collation).
   stockItems.sort((a, b) => compare(a.name.toLowerCase(), b.name.toLowerCase()) || compare(a.stock_item_id, b.stock_item_id));
@@ -565,6 +569,7 @@ export async function buildSnapshotBody(
     goes_with: goesWith,
     ...(billing !== undefined ? { billing } : {}),
     inventory,
+    meal_people: mealPeople,
   };
 }
 
@@ -631,7 +636,8 @@ async function selectEngineSettings(scoped: TenantScopedRepository, branchId: st
             ready_window_ms, kds_offline_ms, -- 03b A-1
             show_part_times_to_customers, -- 01a v2.7.3 PT-3 (STAB-5)
             takeaway_slip_on_send, -- 01a v2.11 TS-3
-            max_delay_default_ms -- 01a v2.7.5 MD-5 (STAB-7): always sent, null kept
+            max_delay_default_ms, -- 01a v2.7.5 MD-5 (STAB-7): always sent, null kept
+            comp_reason_chip_kinds -- 08c A-1 (C9): index-aligned with comp_reason_chips (0028 CHECK)
        FROM branch_engine_settings
       WHERE tenant_id = $1 AND branch_id = ANY($2) AND branch_id = $3`,
     [branchId],
@@ -672,6 +678,17 @@ function selectZones(scoped: TenantScopedRepository, branchId: string) {
       WHERE z.tenant_id = $1 AND z.branch_id = ANY($2) AND z.branch_id = $3
       ORDER BY z.sort_order, z.zone_id COLLATE "C"`,
     [branchId],
+  );
+}
+
+// 08c A-2, C11a: the tenant's meal people, names only — the phone column is never selected, so it cannot reach a hub.
+// Archived people stay (active: false) so old reports still show the name. By meal_person_id in code-unit order.
+function selectMealPeople(level: TenantLevelRepository) {
+  return level.query<{ meal_person_id: string; name: string; active: boolean }>(
+    `SELECT meal_person_id, name, archived_at IS NULL AS active
+       FROM meal_people
+      WHERE tenant_id = $1
+      ORDER BY meal_person_id COLLATE "C"`,
   );
 }
 
