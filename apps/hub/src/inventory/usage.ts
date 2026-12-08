@@ -309,8 +309,21 @@ function explodeLine(inputs: CostInputs, l: DayLine, remake: boolean, memo: Map<
 
 // ------------------------------------------------------------------------------------------------ coverage
 
-/** §6.6 `uncovered_top` reasons, in the order they are tried. */
-export type UncoveredReason = 'no_cost_row' | 'item_no_recipe' | 'option_no_recipe' | 'partial_cost';
+/** The recipe version ids a cost row names: its item's, its options' and its linked children's (strings only). */
+function namedVersions(ids: StoredIds): string[] {
+  const out: string[] = [];
+  if (isStr(ids.item)) out.push(ids.item);
+  for (const o of ids.options) if (isStr(o.recipe_version_id)) out.push(o.recipe_version_id);
+  for (const k of ids.linked) if (isStr(k.recipe_version_id)) out.push(k.recipe_version_id);
+  return out;
+}
+
+/**
+ * §6.6 `uncovered_top` reasons, in the order they are tried. `recipe_not_in_config` (owner 2026-12-08): the cost row is
+ * `costed` but a recipe version it names (item / option / linked) is not in the applied config's versions (a recipe
+ * republished past the kept superseded versions); tried right before `partial_cost`.
+ */
+export type UncoveredReason = 'no_cost_row' | 'item_no_recipe' | 'option_no_recipe' | 'recipe_not_in_config' | 'partial_cost';
 export interface LineCoverage {
   covered: boolean;
   /** null when covered */
@@ -321,10 +334,16 @@ export interface LineCoverage {
  * C17 (strict, owner Q-4 (a); 08c AD for 08 v1.4.1): a non-deal line is covered when its cost row is `costed`, its
  * explosion under the applied config is not partial (a version gone, m-14) and its costed quantity is known. A deal
  * header: pass its parts' coverage — covered when every part is (none → uncovered, `no_cost_row`); its reason is the
- * first uncovered part's. Reasons (§6.6): no cost row; item recipe missing; a plain option without a recipe; other
- * partial. `ex` = the line's explosion (null when not exploded). Never throws.
+ * first uncovered part's. Reasons (§6.6): no cost row; item recipe missing; a plain option without a recipe; a costed
+ * row naming a recipe version not in `versions` (the applied config's, owner 2026-12-08; coverage itself unchanged,
+ * AD-36); other partial. `ex` = the line's explosion (null when not exploded). Never throws.
  */
-export function lineCoverage(l: Pick<DayLine, 'line_kind' | 'cost_status' | 'recipe_ids_json'>, ex: { partial: boolean; quantityKnown: boolean } | null, parts?: readonly LineCoverage[]): LineCoverage {
+export function lineCoverage(
+  l: Pick<DayLine, 'line_kind' | 'cost_status' | 'recipe_ids_json'>,
+  ex: { partial: boolean; quantityKnown: boolean } | null,
+  parts?: readonly LineCoverage[],
+  versions?: { has(recipe_version_id: string): boolean },
+): LineCoverage {
   try {
     if (l.line_kind === 'deal') {
       const list = parts ?? [];
@@ -337,6 +356,7 @@ export function lineCoverage(l: Pick<DayLine, 'line_kind' | 'cost_status' | 'rec
     const ids = parseIds(l.recipe_ids_json);
     if (l.cost_status === 'no_recipe' || ids === null || ids.item === null) return { covered: false, reason: 'item_no_recipe' };
     if (ids.options.some((o) => !isStr(o.recipe_version_id))) return { covered: false, reason: 'option_no_recipe' };
+    if (l.cost_status === 'costed' && versions !== undefined && namedVersions(ids).some((v) => !versions.has(v))) return { covered: false, reason: 'recipe_not_in_config' };
     return { covered: false, reason: 'partial_cost' };
   } catch {
     return { covered: false, reason: 'partial_cost' };
@@ -418,7 +438,7 @@ export function usageOf(inputs: CostInputs, rows: readonly DayLine[], invoiceLin
         }
         const remake = l.return_of !== null; // fix lines are gone: a return line here is a remake
         const ex = explodeLine(inputs, l, remake, memo);
-        coverage.set(l.order_item_id, lineCoverage(l, ex));
+        coverage.set(l.order_item_id, lineCoverage(l, ex, undefined, inputs.versions));
         // C17: an item is partial when an EXPLODED line touching it was partial (or it is named, P-5); a line partial
         // only in money (e.g. a missing price) keeps its exact usage and leaves its items' status alone
         const exPartial = ex.partial || !ex.quantityKnown;

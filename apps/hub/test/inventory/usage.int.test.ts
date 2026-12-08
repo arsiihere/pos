@@ -652,6 +652,39 @@ describe('[08c C17] attribution, seq and coverage', () => {
     expect(lineCoverage(deal, null, [])).toEqual({ covered: false, reason: 'no_cost_row' });
   });
 
+  it('[08c C17] lineCoverage reason recipe_not_in_config (owner 2026-12-08, AD-36): a costed row naming a version (item / option / linked) gone from the applied config; tried right before partial_cost', () => {
+    const ids = (item: string | null, option: string | null = 'V-SPICY', linked: string | null = null) =>
+      JSON.stringify({ item, options: [{ option_id: SPICY, recipe_version_id: option, quantity: 1 }], linked: linked === null ? [] : [{ item_id: FX.naan, recipe_version_id: linked, quantity: 1 }] });
+    const versions = new Set(['V-KAR', 'V-SPICY', 'V-NAAN']); // the applied config's versions
+    const partial = { partial: true, quantityKnown: true };
+    const gone = { covered: false, reason: 'recipe_not_in_config' } as const;
+    // costed, the item's version gone → recipe_not_in_config (not partial_cost)
+    expect(lineCoverage({ line_kind: 'item', cost_status: 'costed', recipe_ids_json: ids('V-OLD') }, partial, undefined, versions)).toEqual(gone);
+    // an option's or a linked child's version gone
+    expect(lineCoverage({ line_kind: 'item', cost_status: 'costed', recipe_ids_json: ids('V-KAR', 'V-SPICY-OLD') }, partial, undefined, versions)).toEqual(gone);
+    expect(lineCoverage({ line_kind: 'item', cost_status: 'costed', recipe_ids_json: ids('V-KAR', 'V-SPICY', 'V-NAAN-OLD') }, partial, undefined, versions)).toEqual(gone);
+    // every version present, still partial (e.g. a remake whose walk failed) → partial_cost
+    expect(lineCoverage({ line_kind: 'item', cost_status: 'costed', recipe_ids_json: ids('V-KAR') }, partial, undefined, versions)).toEqual({ covered: false, reason: 'partial_cost' });
+    // a real partial cost row naming a gone version stays partial_cost (the rule is for costed rows only)
+    expect(lineCoverage({ line_kind: 'item', cost_status: 'partial', recipe_ids_json: ids('V-OLD') }, partial, undefined, versions)).toEqual({ covered: false, reason: 'partial_cost' });
+    // the earlier reasons win: a recipe-less option on a costed row with a gone item version → option_no_recipe
+    expect(lineCoverage({ line_kind: 'item', cost_status: 'costed', recipe_ids_json: ids('V-OLD', null) }, partial, undefined, versions)).toEqual({ covered: false, reason: 'option_no_recipe' });
+    // coverage itself is unchanged (AD-36): a costed line that explodes fully is covered
+    expect(lineCoverage({ line_kind: 'item', cost_status: 'costed', recipe_ids_json: ids('V-KAR') }, { partial: false, quantityKnown: true }, undefined, versions)).toEqual({ covered: true, reason: null });
+    // a deal passes its first uncovered part's reason
+    expect(lineCoverage({ line_kind: 'deal', cost_status: null, recipe_ids_json: null }, null, [{ covered: true, reason: null }, gone])).toEqual(gone);
+  });
+
+  it('[08c #23] theoreticalUsage: a costed line whose version is gone from the applied config stays uncovered — coverage_bp exact, unchanged (AD-36)', async () => {
+    await start();
+    const order_id = takeaway([{ order_item_id: 'RG_1', item_id: FX.naan, quantity: 2 }, { order_item_id: 'RG_2', item_id: FX.naan, quantity: 2 }]);
+    await closeBill(kit!, { order_id });
+    costAll(order_id, { RG_2: { recipe_version_ids: { item: 'V-NAAN-OLD', options: [], linked: [] } as unknown as Line['recipe_version_ids'] } });
+    const u = usage();
+    expect(u.coverage_bp).toBe(5_000); // two equal lines, only RG_1 covered
+    expect(item(u, 'flour')).toEqual(figures(200, 0, 0, 0, 0, 'costed')); // RG_2 explodes nothing (its version is gone)
+  });
+
   it('[08c C17] coverage by revenue: an uncosted line with revenue is uncovered; a deal is covered only when every part is', async () => {
     await start();
     const costedOrder = takeaway([{ order_item_id: 'CV_A', item_id: FX.naan, quantity: 2 }]);
