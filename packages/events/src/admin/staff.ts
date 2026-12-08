@@ -129,9 +129,9 @@ export const BranchEngineSettings = z.object({
   // ms, or null = "No limit" (the engine prioritises at 30 min late, 03a v1.2.10 §3.5.7 PR-1). Default 300 000.
   max_delay_default_ms: z.number().int().min(60_000).max(1_800_000).nullable(),
   // ⚠️ Changed by 08c (01b row B-1; 08 C9): one category per chip, index-aligned with comp_reason_chips (UI "Kind").
-  // The settings PATCH takes three shapes (chips + kinds, chips alone, kinds alone; cloud staff-roles service). Optional
-  // in the schema (a PATCH body is partial; the hub's snapshot key is optional too); the cloud wire always carries it.
-  comp_reason_chip_kinds: z.array(z.enum(COMP_CATEGORIES)).optional(),
+  // The settings PATCH takes three shapes (chips + kinds, chips alone, kinds alone; cloud staff-roles service); the
+  // PATCH body is BranchEngineSettings.partial(), so the key is required only on the branch wire (B-1 as written).
+  comp_reason_chip_kinds: z.array(z.enum(COMP_CATEGORIES)),
 });
 export type BranchEngineSettings = z.infer<typeof BranchEngineSettings>;
 // The columns the generic settings PATCH writes and the branch wire reads (08c B-1: comp_reason_chip_kinds included,

@@ -168,7 +168,7 @@ describe('GET / PATCH /v1/admin/branches/:branch_id/settings: engine fields (01b
       headers: { authorization: `Bearer ${f.branchKey}` },
     });
     expect(synced.statusCode, synced.body).toBe(200);
-    expect(counter.count).toBeLessThanOrEqual(33);
+    expect(counter.count).toBeLessThanOrEqual(34); // [08c A-2] config-only sync bound + 1 (meal_people)
     expect(BranchConfigSnapshotSchemaV4.parse(synced.json().data.config.snapshot).engine_settings.takeaway_slip_on_send).toBe(false);
   });
 
@@ -504,11 +504,9 @@ describe('GET / PATCH /v1/admin/branches/:branch_id/settings: engine fields (01b
     expect(next.statusCode, next.body).toBe(200);
     const snapshot = BranchConfigSnapshotSchemaV4.parse(next.json().data.config.snapshot);
     expect(snapshot.config_version).toBe(held + 1);
-    // [08c B-1] the snapshot's engine_settings.comp_reason_chip_kinds is delivered by the builder in w1 (01a A-1), not yet
-    const snapshotDefaults: Partial<typeof DEFAULTS> = { ...DEFAULTS };
-    delete snapshotDefaults.comp_reason_chip_kinds;
+    // [08c A-1] the snapshot's engine_settings carries comp_reason_chip_kinds, as the settings wire does
     expect(snapshot.engine_settings).toEqual({
-      ...snapshotDefaults,
+      ...DEFAULTS,
       served_estimate_ms: null,
       ready_window_ms: 60_000, // 03b A-1
       kds_offline_ms: 30_000, // 03b A-1
