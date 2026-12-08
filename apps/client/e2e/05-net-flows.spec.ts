@@ -167,16 +167,28 @@ test('[00 v1.16 CR-3, CR-8; QA14-11] (d) a pay whose answer is lost: Try again �
     // a note above the bill: change to give
     await page.locator('.tk-notes button').nth(1).click();
     const drop = await net.dropReply('/commands/close-split', { times: 1 });
+    // the hub commits the close, so its "bill closed" frames arrive 20–50 ms after the lost answer: their bill re-read
+    // finishes the pay at once (CR-8, the same close, its stored answer) and "Try again" would show for ~100 ms only —
+    // the bill reads are held until "Try again" is seen and tapped (lane-05 net-flake: Playwright could miss it)
+    const reads = await net.hang((u) => u.pathname.endsWith('/queries/bill'));
+    const closes: string[] = [];
+    cash.context.on('request', (r) => {
+      if (r.method() === 'POST' && r.url().endsWith('/commands/close-split')) closes.push((r.postDataJSON() as { command_id: string }).command_id);
+    });
     await page.keyboard.press('Enter');
     await expect(page.getByText(/Try again/).first()).toBeVisible({ timeout: 15_000 });
     await expect(page.locator('.dk-done__hero')).toHaveCount(0);
-    // Try again resends the same close; the live "bill closed" frame may finish it first (the same close, its stored
-    // answer): either way the done screen comes from the pay's own answer
-    await page.locator('.dk-paid').click({ timeout: 5_000 }).catch(() => undefined);
+    expect(drop.hits()).toBe(1);
+    // Try again resends the same close; the held re-read lands meanwhile — either way the done screen comes from the
+    // pay's own answer
+    await page.locator('.dk-paid').click();
+    await reads.release();
     await expect(page.locator('.dk-done__hero')).toBeVisible({ timeout: 15_000 });
     await expect(page.locator('.dk-done__change')).toBeVisible();
     await expect(page.getByText(/paid this at/)).toHaveCount(0);
-    expect(drop.hits()).toBe(1);
+    // the close went again as the SAME command (M19: the hub's stored answer)
+    expect(closes.length).toBeGreaterThanOrEqual(2);
+    expect(new Set(closes).size).toBe(1);
     const bill = await api.query<{ state: string; splits: Array<{ payments: unknown[] }> }>(`bill?order_id=${encodeURIComponent(t.order_id)}`);
     expect(bill.state).toBe('closed');
     expect(bill.splits.flatMap((s) => s.payments)).toHaveLength(1);
