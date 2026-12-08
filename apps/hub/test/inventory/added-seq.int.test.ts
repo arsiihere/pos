@@ -12,7 +12,8 @@ import { createProjectionRegistry } from '../../src/projections/registry';
 import { SALE_COST_MIGRATION, undoSaleCost0042 } from '../db/sale-cost-0042';
 import { freshDb } from '../helpers/db';
 import { createTestHub, type TestHub } from '../helpers/test-hub';
-import { append, appendOrder, FX, openDay } from '../kds/fixtures';
+import { append, appendOrder, FX, openDay, openSeating } from '../kds/fixtures';
+import { setZoneStock } from '../orders/fixtures';
 
 const migrations = fileURLToPath(new URL('../../src/db/migrations', import.meta.url));
 
@@ -58,9 +59,25 @@ describe('[08c #36] order_lines.added_seq (02b O-3)', () => {
     expect(db.prepare("SELECT order_id FROM order_lines WHERE order_item_id = 'N'").pluck().get()).not.toBe(other);
   });
 
+  const rowsOf = (db: Database.Database) => ({
+    orders: db.prepare('SELECT * FROM orders ORDER BY order_id').all(),
+    order_lines: db.prepare('SELECT * FROM order_lines ORDER BY order_item_id').all(),
+    zone_stock: db.prepare('SELECT * FROM zone_stock ORDER BY zone_id, item_id').all(),
+  });
+
   it('[08c #36] a pre-0042 database: 0042 adds the column and indexes and deletes the orders checkpoint; the refold fills every line', async () => {
     const hub = await hubWithOrders();
+    // review: the log also holds a cross-order duplicate ItemAdded and a zone-served line before the snapshot
+    const copyOfN = JSON.parse(hub.deps.db.prepare("SELECT payload FROM events WHERE event_type = 'ItemAdded' AND json_extract(payload, '$.order_item_id') = 'N'").pluck().get() as string) as Record<string, unknown>;
+    const other = appendOrder(hub, { order_type: 'takeaway', lines: [{ order_item_id: 'X', item_id: FX.naan }] }).order_id;
+    append(hub, [{ stream_type: 'order', stream_id: other, event_type: 'ItemAdded', payload: { ...copyOfN, order_id: other } }]);
+    setZoneStock(hub, FX.zone, FX.zoneItem, 10);
+    openSeating(hub, { table_id: FX.zoneTable, seating_id: 'SEAT_Z' });
+    appendOrder(hub, { order_type: 'dine_in', seating_id: 'SEAT_Z', lines: [{ order_item_id: 'Z', item_id: FX.zoneItem, from_zone: true }] });
+    expect(hub.deps.db.prepare("SELECT served_from_zone_id FROM order_lines WHERE order_item_id = 'Z'").pluck().get()).toBe(FX.zone);
+    expect(hub.deps.db.prepare('SELECT on_hand FROM zone_stock WHERE zone_id = ? AND item_id = ?').pluck().get(FX.zone, FX.zoneItem)).toBe(9);
     const live = storedSeqs(hub.deps.db);
+    const liveRows = rowsOf(hub.deps.db);
     const { dir, cleanup } = freshDb();
     cleanups.push(cleanup);
     const file = `${dir}/copy.sqlite`;
@@ -86,6 +103,7 @@ describe('[08c #36] order_lines.added_seq (02b O-3)', () => {
     const refolded = storedSeqs(copy);
     expect(refolded).toEqual(live);
     for (const [id, seq] of firstAddedSeqs(copy)) expect(refolded.get(id), id).toBe(seq);
+    expect(rowsOf(copy)).toEqual(liveRows); // the refold rebuilds orders / order_lines / zone_stock exactly
   });
 
   it('[08c §5.1] sale_line_costs CHECKs; read 1 / the day-close sweep use the new indexes (EXPLAIN QUERY PLAN)', async () => {

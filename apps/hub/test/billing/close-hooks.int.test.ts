@@ -10,7 +10,8 @@ import { registerBillCloseAppender, resetBillCloseAppenders, runBillCloseAppende
 import { noneAdapter } from '../../src/billing/fiscal/none';
 import { registerFiscalAdapter, resetFiscalAdapters } from '../../src/billing/fiscal/port';
 import type { BillView } from '../../src/billing/queries/bill';
-import type { CommandCtx } from '../../src/commands/registry';
+import type { CommandCtx, CommandDef } from '../../src/commands/registry';
+import { commandRegistry } from '../../src/commands/route';
 import { swapBranchConfig } from '../../src/sync/branch-config-holder';
 import type { TestHub } from '../helpers/test-hub';
 import { openDay, voidsMenu } from '../voids/fixtures';
@@ -142,6 +143,32 @@ describe('[08c §4.5 Q-1; 05 v1.0.74 §6.12] CloseSplit calls the appenders at t
     expect(r.status).toBe(500);
     expect(calls).toHaveLength(1); // the recorder ran, then the thrower
     expect({ invoices: count('InvoiceIssued'), billed: count('OrdersBilled'), closed: count('BillClosed'), costed: count('OrderCosted') }).toEqual({ invoices: invoicesBefore, billed: 0, closed: 0, costed: 0 });
+  });
+
+  it('[08c Q-1] a takeaway (no seating) last close calls the appender too; the close is exactly one tx.append', async () => {
+    const def = commandRegistry(hub.app).byPath('close-split') as CommandDef;
+    let appends = 0;
+    const original = def.handle;
+    def.handle = (ctx, payload, cmd) => {
+      const tx = ctx.tx;
+      const real = tx.append.bind(tx);
+      const counted = (drafts: Parameters<typeof tx.append>[0]) => {
+        appends += 1;
+        return real(drafts);
+      };
+      return original.call(def, { ...ctx, tx: new Proxy(tx, { get: (t, k) => (k === 'append' ? counted : Reflect.get(t, k)) }) } as CommandCtx, payload, cmd);
+    };
+    const { order_id } = appendOrder(hub, { order_type: 'takeaway', placed_by: STAFF.orderTaker, lines: [{ order_item_id: 'QK_N', item_id: FX.naan }] });
+    const res = await hub.app.inject({ method: 'GET', url: `/queries/bill?order_id=${order_id}`, headers: { authorization: `Bearer ${cashier.token}`, 'x-session-token': cashier.sessionToken } });
+    const total = (res.json() as { data: BillView }).data.splits[0]!.totals.as_paid.total_minor;
+    ok(await post(hub, cashier, 'add-payment', 'AddPayment', { bill_ref: { order_id }, split_no: 1, mode_id: 'cash', direction: 'in', amount_minor: total }));
+    const r = ok(await post(hub, cashier, 'close-split', 'CloseSplit', { bill_ref: { order_id }, split_no: 1, expected_total_minor: total }));
+    expect(appends).toBe(1);
+    const bill_id = r.events.find((e) => e.event_type === 'InvoiceIssued')!.stream_id;
+    expect(calls).toEqual([{ bill_id, order_ids: [order_id], hasTx: true }]);
+    const types = r.events.map((e) => e.event_type);
+    expect(types.indexOf('OrderCosted')).toBeGreaterThan(types.indexOf('OrdersBilled'));
+    expect(types).not.toContain('BillClosed'); // no seating: no 02a BillClosed
   });
 
   it('[08c Q-1] the empty close (BillClosedEmpty) calls no appender', async () => {

@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { VX } from '../billing/fixtures';
 import { resetFiscalAdapters } from '../../src/billing/fiscal/port';
 import { swapBranchConfig } from '../../src/sync/branch-config-holder';
-import { carriedOrder, closeBill, crossDayReopen, dealX2GramPart, dineInBill, KX, returnedLine, seatingTwoOrders, startKit, weighedKarahi, type Kit } from './fixtures/bills';
+import { carriedOrder, closeBill, closeBusinessDay, crossDayReopen, dealX2GramPart, dineInBill, karahiWithStationlessOption, KX, nextDay, openNextDay, returnedLine, seatingTwoOrders, startKit, weighedGramLine, type Kit } from './fixtures/bills';
 import { meterAppend, meterCommand, meterRead } from './fixtures/meters';
 import { writeOrderCosted } from './fixtures/order-costed';
 
@@ -57,9 +57,9 @@ describe('[08c P0.4] fixtures — bill builders', () => {
     expect(bill_id).toBeTruthy();
   });
 
-  it('[08c P0.4] fixtures — a weighed karahi: LineWeightSet sets the grams', async () => {
+  it('[08c P0.4] fixtures — a weighed karahi (weighedGramLine, FX.gram): LineWeightSet sets the grams', async () => {
     kit = await startKit();
-    const w = await weighedKarahi(kit, { grams: 1_250 });
+    const w = await weighedGramLine(kit, { grams: 1_250 });
     expect(line(w.line)).toMatchObject({ sale_unit: 'g', quantity: 1_250 });
     expect(db().prepare(`SELECT COUNT(*) FROM events WHERE event_type = 'LineWeightSet'`).pluck().get()).toBe(1);
   });
@@ -73,11 +73,51 @@ describe('[08c P0.4] fixtures — bill builders', () => {
     expect(db().prepare(`SELECT stream_id FROM events WHERE event_type = 'ItemReturned'`).pluck().all()).toEqual([r.order_id]);
   });
 
+  it('[08c P0.4] fixtures — returnedLine on a given line: a weighed line, a remake (remade again), a deal g part, a karahi with a station-less option child', async () => {
+    kit = await startKit();
+    const w = await weighedGramLine(kit, { prefix: 'RW' });
+    const rw = await returnedLine(kit, 'remake', { served: { order_id: w.order_id, line: w.line } });
+    expect(line(rw.returned)).toMatchObject({ return_of: w.line, sale_unit: 'g', quantity: null }); // a weighed remake is weighed again (02b §3.8a)
+    const again = await returnedLine(kit, 'remake', { served: { order_id: rw.order_id, line: rw.returned } });
+    expect(line(again.returned)).toMatchObject({ return_of: rw.returned });
+    const d = dealX2GramPart(kit, { prefix: 'RD' });
+    const rd = await returnedLine(kit, 'fix', { served: { order_id: d.order_id, line: d.gramPart } });
+    expect(line(rd.returned)).toMatchObject({ return_of: d.gramPart, sale_unit: 'g' });
+    const k = karahiWithStationlessOption(kit, { prefix: 'RS' });
+    expect(db().prepare(`SELECT json_extract(payload, '$.station_id') FROM events WHERE event_type = 'ItemAdded' AND json_extract(payload, '$.order_item_id') = ?`).pluck().get(k.child)).toBeNull();
+    const rk = await returnedLine(kit, 'remake', { served: { order_id: k.order_id, line: k.item } });
+    expect(line(rk.returned)).toMatchObject({ return_of: k.item });
+  });
+
+  it('[08c P0.4] fixtures — a dine-in bill closed by item split (closeBill mode item)', async () => {
+    kit = await startKit();
+    const b = await dineInBill(kit, { prefix: 'IS', lines: 3, splits: { mode: 'item', splits: [[{ order_item_id: 'IS_N1', units: 1 }], [{ order_item_id: 'IS_N2', units: 1 }, { order_item_id: 'IS_N3', units: 1 }]] } });
+    expect(b.closes.map((r) => typesOf(r.events).includes('OrdersBilled'))).toEqual([false, true]);
+  });
+
+  it('[08c P0.4] fixtures — the real Close day: ZReportIssued before BusinessDayClosed; day D closed and D+1 not opened can be held; openNextDay opens it', async () => {
+    kit = await startKit();
+    await dineInBill(kit, { prefix: 'CD', lines: 1 });
+    const d = (kit.hub.deps.state.get() as { business_day: { business_date: string } }).business_day.business_date;
+    const close = await closeBusinessDay(kit);
+    expect(close.status, JSON.stringify(close.error)).toBe(200);
+    const types = typesOf(close.events);
+    expect(types.indexOf('ZReportIssued')).toBeGreaterThan(-1);
+    expect(types.indexOf('ZReportIssued')).toBeLessThan(types.indexOf('BusinessDayClosed'));
+    expect((kit.hub.deps.state.get() as { business_day: { business_date: string; closed_at: number | null } }).business_day).toMatchObject({ business_date: d, closed_at: expect.any(Number) }); // held: D closed, D+1 not opened
+    const next = await openNextDay(kit, d);
+    expect(next.business_date > d).toBe(true);
+    const raw = await nextDay(kit, { raw: true });
+    expect(raw.close).toBeNull();
+    expect(raw.business_date > next.business_date).toBe(true);
+  });
+
   it('[08c P0.4] fixtures — a carried order: open on the next day, day_closed_at NULL', async () => {
     kit = await startKit();
     const c = await carriedOrder(kit);
     expect(db().prepare('SELECT billed_at, day_closed_at FROM orders WHERE order_id = ?').get(c.order_id)).toEqual({ billed_at: null, day_closed_at: null });
     expect(db().prepare(`SELECT COUNT(*) FROM events WHERE event_type = 'OrdersCarriedOver'`).pluck().get()).toBe(1);
+    expect(db().prepare(`SELECT COUNT(*) FROM events WHERE event_type = 'ZReportIssued'`).pluck().get()).toBe(1); // the real close
     const today = (kit.hub.deps.state.get() as { business_day: { business_date: string } }).business_day.business_date;
     expect(today > c.carried_from).toBe(true);
   });
