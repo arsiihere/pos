@@ -35,6 +35,11 @@ export interface LiveBus {
    * next person never seeds from the last person's catch-up; their own catch-up fills them again
    */
   forget(): void;
+  /**
+   * ⚠️ 00 v1.16 CR-6 (QA14-3): the hub's reads answer again after failing — every screen reads again, as after a socket
+   * reconnect (publishes `reconnect`; the socket itself stays)
+   */
+  reread?(): void;
   subscribe(listener: (message: LiveMessage) => void): () => void;
   /**
    * ⚠️ 02a v1.1.16 §8 Offline sheet (DN-29, review H-12): the last moment the socket was known live, on the page's
@@ -87,6 +92,9 @@ export function createLiveBus(perfNow: () => number = () => performance.now()): 
     part: (name) => parts[name],
     lastSeq: () => lastSeq,
     liveAt: () => liveAt,
+    reread() {
+      publish({ kind: 'reconnect' });
+    },
     forget() {
       parts = {};
       lastSeq = -1;

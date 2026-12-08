@@ -65,8 +65,8 @@ export function liveDesk(d: LiveDeps): DeskData {
       for (const b of r.data.bills) for (const k of refKeys(b)) askedAt.set(k, b.asked_at);
       return { ok: true, data: { bills: r.data.bills.map(asRow), as_of_seq: r.data.as_of_seq, read_at: d.now(), give_backs: r.data.give_backs ?? [] } };
     },
-    async bill(ref) {
-      const r = await api.bill(ref);
+    async bill(ref, o) {
+      const r = await api.bill(ref, o);
       if (!r.ok) return r;
       const key = Object.values(ref)[0] as string;
       return { ok: true, data: asBill(r.data, askedAt.get(key) ?? (r.data.bill_id !== null ? (askedAt.get(r.data.bill_id) ?? null) : null)) };

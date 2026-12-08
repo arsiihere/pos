@@ -55,7 +55,8 @@ import type {
 // transport, features/staff/api.ts — no second client, socket or token).
 
 export interface BillingTransport {
-  query<T>(path: string): Promise<HubResult<T>>;
+  /** ⚠️ 00 v1.16 CR-5: `opts.signal` — a read for a selection, never joined; aborted by the caller */
+  query<T>(path: string, schema?: undefined, opts?: { signal?: AbortSignal }): Promise<HubResult<T>>;
   /** F §6.3 cursor pages (the Z list) */
   page<T>(path: string): Promise<HubResult<{ data: T; next_cursor: string | null }>>;
   command<T>(commandType: string, payload: unknown, opts?: { commandId?: string }): Promise<HubResult<T>>;
@@ -96,7 +97,7 @@ export interface BillingApi {
   /** §6.5: re-plan the open splits. A retry after a lost reply resends the same command_id (00 M47, handbook §10). */
   setSplits(payload: SetSplitsPayload): Promise<HubResult<SetSplitsResult>>;
   /** §6.1: the bill view (totals from the hub only). */
-  bill(ref: BillRef): Promise<HubResult<BillView>>;
+  bill(ref: BillRef, o?: { signal?: AbortSignal }): Promise<HubResult<BillView>>;
   /** §6.9: one payment on a split (dues, rounding and change come back). */
   /** §6.9; ⚠️ v1.0.37 (R2-1): `expected_due_minor` = the due field the amount is held to, as the screen shows it */
   /** ⚠️ 05 v1.0.50 S1: no `card_machine_id` (card machines removed; the hub ignores it from an older page) */
@@ -231,7 +232,7 @@ export function billingApi(staff: BillingTransport, newCommandId: () => string =
     printCheckBill: (payload) => command<PrintCheckBillResult>('PrintCheckBill', payload),
     printCartCheckBill: (payload) => command<PrintCartCheckBillResult>('PrintCartCheckBill', payload),
     setSplits: (payload) => command<SetSplitsResult>('SetSplits', payload),
-    bill: (ref) => staff.query<BillView>(`/queries/bill?${billQuery(ref)}`),
+    bill: (ref, o) => (o?.signal === undefined ? staff.query<BillView>(`/queries/bill?${billQuery(ref)}`) : staff.query<BillView>(`/queries/bill?${billQuery(ref)}`, undefined, { signal: o.signal })),
     addPayment: (payload) => command<AddPaymentResult>('AddPayment', payload),
     closeSplit: (payload) => command<CloseSplitResult>('CloseSplit', payload),
     removePayment: (payload) => command('RemovePayment', payload),

@@ -28,7 +28,9 @@ const PERMISSIONS_KEY = 'admin_permissions';
 const SESSION_KEYS = [SESSION_KEY, STAFF_KEY, NAME_KEY, PERMISSIONS_KEY, 'admin_bootstrap'];
 
 export type HubError =
-  | { kind: 'network' }
+  /** ⚠️ 00 v1.16 §8.7: `aborted` — the page itself let the request go (a newer selection, a PIN switch, an earlier
+   *  session's reply, CR-4 / CR-5): no answer to show, and no sign of a bad network */
+  | { kind: 'network'; aborted?: true }
   | { kind: 'signed_out' }
   | { kind: 'api'; status: number; code: string; details: Record<string, unknown> };
 

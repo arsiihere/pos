@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { wipeDeviceKeys } from '../../api/hub-admin';
+import { pollEvery, withTimeout } from '../../api/net';
 import { createHubClock } from '../../app/hub-clock';
 import { navigate, useHashRoute } from '../../app/router';
 import { chooseLanguage, language, t } from '../../i18n';
@@ -110,6 +111,10 @@ import './qa5-sizes';
 const TICK_MS = 15_000;
 /** ⚠️ 05 v1.0.62 QA9-5: how often a screen re-reads the hub's clock besides every reconnect */
 const HUB_TIME_RESYNC_MS = 5 * 60_000;
+/** ⚠️ 00 v1.16 CR-6: reads that were down at least this long re-read every screen when they answer again… */
+const REREAD_AFTER_GAP_MS = 3_000;
+/** …at most this often */
+const REREAD_MIN_GAP_MS = 30_000;
 /** 05b M-13: the staff-build check besides every socket (re)connect */
 const STAFF_BUILD_CHECK_MS = 600_000;
 /** 05b M-18: the red bar after the alert service has been disconnected this long */
@@ -260,6 +265,11 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   const [deviceView, setDeviceView] = useState<DeviceView | null>(null);
   const meRef = useRef<Me | null>(null);
   meRef.current = me;
+  // ⚠️ 00 v1.16 CR-10 (QA14-29): the shell's person keeps its identity between renders — a screen memoised on it (the
+  // desk's data) was rebuilt on every frame and read everything again (shift, payment modes, fiscal: ~90 a minute)
+  const shellMeId = me?.staffId ?? null;
+  const meName = me?.name ?? null;
+  const shellMe = useMemo(() => (shellMeId === null || meName === null ? null : { staff_id: shellMeId, name: meName }), [shellMeId, meName]);
   const signOutRef = useRef<() => void>(() => {});
   // 02a §8 Login (Q-13): the hub no longer knows this device (roster 401 / 403, socket close 4403)
   const unpairRef = useRef<() => void>(() => {});
@@ -282,7 +292,8 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   // the hub counts every accepted command as session activity (commands/route.ts); queries never (§6.7–6.10)
   const activityRef = useRef<() => void>(() => {});
   const hubFetch = useMemo(() => {
-    const base = fetch ?? ((input: string, init?: RequestInit) => window.fetch(input, init));
+    // ⚠️ 00 v1.16 CR-1: every request of the page has the 10 s time limit (the staff api adds its own per request)
+    const base = withTimeout(fetch ?? ((input: string, init?: RequestInit) => window.fetch(input, init)));
     return async (input: string, init?: RequestInit): Promise<Response> => {
       const response = await base(input, init);
       if (response.ok && input.includes('/commands/')) activityRef.current();
@@ -430,6 +441,25 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
 
   const snap = useSyncExternalStore(store.subscribe, store.snapshot);
   const up = useSyncExternalStore(conn.subscribe, () => conn.isUp());
+  // ⚠️ 00 v1.16 CR-6 (QA14-3): "Live" only while frames arrive AND the hub's reads answer; when reads answer again after
+  // failing, every screen reads again (the live bus's `reconnect`, the socket stays)
+  const readsOk = useSyncExternalStore(api.health.subscribe, () => api.health.ok());
+  const readsDownAt = useRef<number | null>(null);
+  const lastReread = useRef(-Infinity);
+  useEffect(() => {
+    const at = performance.now();
+    if (!readsOk) {
+      readsDownAt.current ??= at;
+      return;
+    }
+    const downAt = readsDownAt.current;
+    readsDownAt.current = null;
+    // a real gap only (≥ 3 s with no answer), at most once in 30 s: one path that keeps failing never starts a re-read loop
+    if (downAt === null || at - downAt < REREAD_AFTER_GAP_MS || at - lastReread.current < REREAD_MIN_GAP_MS) return;
+    lastReread.current = at;
+    liveBus.reread?.();
+  }, [readsOk, liveBus]);
+  const liveNow = up && readsOk;
   // ⚠️ 05 v1.0.71 QA13-5 (lead 2026-12-08, MAJOR): "Live" only while data arrives (the socket's 10 s heartbeat watch); a
   // staff socket that had data and lost it reads "Reconnecting… · as of hh:mm" (the last frame), never "Live"
   const heardAt = useSyncExternalStore(conn.subscribe, () => conn.lastHeardAt());
@@ -555,11 +585,12 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   }, [me, requestKey, up, loadRequests]);
   // ⚠️ 05 v1.0.58 QA6-19 (R6-19): the count never lags — a request raised or answered where this device gets no frame
   // (another person's request, a withdrawal) is caught by a re-read every 10 s
+  // ⚠️ 00 v1.16 CR-10: never while the last read is in flight; once a minute while the page is hidden
+  const signedInId = me?.staffId ?? null;
   useEffect(() => {
-    if (me === null) return;
-    const id = setInterval(() => void loadRequests(), 10_000);
-    return () => clearInterval(id);
-  }, [me, loadRequests]);
+    if (signedInId === null) return;
+    return pollEvery(() => loadRequests(), 10_000);
+  }, [signedInId, loadRequests]);
 
   // re-read the inbox when the hub is back (a reconnect after a drop, or after a failed read)
   const wasDown = useRef(false);
@@ -1499,7 +1530,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   const noApprover = me !== null && snap.rows.some((r) => r.kind === 'no_approver' && r.state === 'open');
   const deviceWord = t(`alerts.device.${device.type}`);
   const live =
-    mode === 'none' ? null : up && rushValue !== null ? (
+    mode === 'none' ? null : liveNow && rushValue !== null ? (
       // 02b-TK A2 item 4 (frames HomeRush, ShellAnatomy): on the takeaway screen the pill switches rush mode by hand
       <button type="button" className={rushValue.on ? 'live tk-live tk-live--rush' : 'live tk-live'} aria-pressed={rushValue.on} title={t('shell.rush')} onClick={rushValue.toggle}>
         <Ico name="wifi" />
@@ -1514,7 +1545,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
           t('alerts.live')
         )}
       </button>
-    ) : up ? (
+    ) : liveNow ? (
       <span className="live tk-live">
         <Ico name="wifi" />
         {t('alerts.live')}
@@ -1564,17 +1595,21 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     rememberTab(device.id, routeScreen);
   }, [me, routeScreen, device.id]);
   // C-1: a screen taken off this device while the person is on it → the first remaining tab, and a toast
-  const seenScreens = useRef<ScreenKey[]>([]);
+  // ⚠️ 00 v1.16 CR-4 (QA14-23): only the SAME person's screens, both read with their permissions — a change of person
+  // (Switch user, a sign-in) is no profile change and never shows the toast
+  const seenScreens = useRef<{ staffId: string | null; screens: ScreenKey[] }>({ staffId: null, screens: [] });
   useEffect(() => {
-    const before = seenScreens.current;
-    seenScreens.current = screens;
-    if (me === null) return;
+    const was = seenScreens.current;
+    const who = me !== null && me.permissions !== null ? me.staffId : null;
+    seenScreens.current = { staffId: who, screens };
+    if (who === null || was.staffId !== who) return;
+    const before = was.screens;
     const here = screenOfPath(path, orderTypeOf, listTypeOf);
     if (here !== null && before.includes(here) && !screens.includes(here)) {
       toasts.show({ text: t('shell.tab_removed'), tone: 'warn' });
       navigate(homeOf(screens));
     }
-  }, [screens]);
+  }, [screens, me?.permissions === null ? null : (me?.staffId ?? null)]);
   // ⚠️ 02b v1.0.45 DN-B44: off the profile → home (the floor on a Dine in tablet)
   useEffect(() => {
     if (offProfile) navigate(homeOf(screens));
@@ -1849,7 +1884,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     enqueue,
     localFlags,
     clock,
-    me: me === null ? null : { staff_id: me.staffId, name: me.name },
+    me: shellMe,
     online: up,
     phone,
     portrait,

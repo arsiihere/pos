@@ -1,5 +1,6 @@
 import { isValidElement, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { HubError } from '../../api/hub-admin';
+import { createLatest } from '../../api/net';
 import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
 import { billingErrorKey, CARD_CODE_PATTERN, refusalName } from '../billing/errors';
@@ -97,6 +98,8 @@ export function reprintCheckDue(b: Pick<DeskBill, 'state' | 'splits' | 'check_bi
 
 /** ⚠️ 05 v1.0.62 QA9-1: how often the done screen re-reads a receipt still printing (well inside the ruling's 10 s) */
 type Done = { method: DeskMethod | null; wallet?: string | null; parts?: ReturnType<typeof paidParts>; paid: number; gave: number | null; change: number; invoiceRef: string; fiscal: string | null; fiscalNotNeeded?: boolean; code: string | null; printed: ReceiptState; at: number; ref: BillRef };
+/** CR-8: AddPayment's answer, kept with an unsent pay */
+type AddOk = Extract<Awaited<ReturnType<DeskData['addPayment']>>, { ok: true }>;
 type Dialog =
   | { kind: 'cashok'; gave: number; due: number; change: number }
   | { kind: 'declined' }
@@ -244,7 +247,16 @@ export function DeskScreen(p: DeskScreenProps) {
   const [shift, setShift] = useState<DeskShift | 'none' | null>(null);
   const [seg, setSeg] = useState<RailSeg>('pay');
   const [q, setQ] = useState('');
-  const [selKey, setSelKey] = useState<string | null>(null);
+  const [selKey, setSelKeyState] = useState<string | null>(null);
+  // ⚠️ 00 v1.16 CR-5 (QA14-2 BLOCKER): the open bill changes only by the cashier's action — every change of selection
+  // (and every open started) moves `selGen`; a read made before it is dropped, and the slower open read is aborted
+  const selGen = useRef(0);
+  const opening = useRef(createLatest());
+  const setSelKey = (k: string | null) => {
+    selGen.current += 1;
+    if (k === null) opening.current.abort();
+    setSelKeyState(k);
+  };
   // QA6-20: the row the cashier is on keeps its place in the rail (stableOrder's `pinned`)
   const selKeyRef = useRef<string | null>(null);
   selKeyRef.current = selKey;
@@ -291,6 +303,12 @@ export function DeskScreen(p: DeskScreenProps) {
   const [takenOver, setTakenOver] = useState<{ key: string; by: string | null; at: number } | null>(null);
   const [stayOnPaid, setStayOnPaid] = useState(false);
   const ownChangeAt = useRef(0);
+  /** ⚠️ 00 v1.16 CR-3 / CR-8 (QA14-11): a pay whose answer did not come (no reply, a timeout). Try again resends the SAME
+   *  commands (the same payload, so the same command_id, M19: the hub's stored answer, never a second payment) and the
+   *  done screen and the change come from their answers; a read that meanwhile says the bill is paid finishes it the
+   *  same way, never "paid elsewhere" */
+  const unsent = useRef<{ key: string | null; split_no: number; add: Parameters<DeskData['addPayment']>[0] | null; added: AddOk | null; close: Parameters<DeskData['closeSplit']>[0] | null } | null>(null);
+  const finishPay = useRef<() => void>(() => undefined);
   const rootRef = useRef<HTMLDivElement | null>(null);
   // ⚠️ 05 v1.0.72 QA14-27 (MINOR): opening a bill never leaves the page scrolled (Counter 2: the top bar was cut)
   useEffect(() => {
@@ -460,7 +478,7 @@ export function DeskScreen(p: DeskScreenProps) {
           ),
           tone: 'ok',
         });
-        if (rowKey(r) === selKey) setBill(b.data);
+        if (rowKey(r) === selKeyRef.current) setBill(b.data);
       });
     }
   }, [rows]);
@@ -498,8 +516,12 @@ export function DeskScreen(p: DeskScreenProps) {
     setCardSel(null);
   };
   const openBill = useCallback(
-    async (ref: BillRef, key: string, o: { auto?: boolean } = {}): Promise<DeskBill | null> => {
-      const r = await data.bill(ref);
+    async (ref: BillRef, key: string, o: { auto?: boolean } = {}): Promise<DeskBill | null | undefined> => {
+      // CR-5: a newer open (or a close) aborts this read; its late reply never opens this bill
+      const ticket = opening.current.next();
+      selGen.current += 1;
+      const r = await data.bill(ref, { signal: ticket.signal });
+      if (!ticket.current()) return undefined;
       if (!r.ok) return null;
       setSelKey(key);
       setOpenRef(ref);
@@ -520,12 +542,19 @@ export function DeskScreen(p: DeskScreenProps) {
   const refNow = (b: DeskBill): BillRef => (b.bill_id !== null ? { bill_id: b.bill_id } : (openRefState ?? { bill_id: '' }));
   const reread = useCallback(async (o: { live?: boolean } = {}) => {
     if (bill === null) return;
+    const gen = selGen.current;
     const r = await data.bill(refNow(bill));
-    if (!r.ok) return;
+    // CR-5: the cashier moved to another bill (or closed it) meanwhile: this reply is for a bill no longer open
+    if (!r.ok || gen !== selGen.current) return;
+    // CR-8: this desk's own pay closed it — the pay's own answer (resent, the same command_id) shows the done screen
+    if (r.data.state === 'closed' && bill.state !== 'closed' && unsent.current !== null && unsent.current.key === selKey) {
+      finishPay.current();
+      return;
+    }
     // ⚠️ 05 v1.0.50 S2 (6): an open pay panel follows another device's change live — paid elsewhere: the panel closes
     // (the paid-elsewhere text, never a pay panel); changed: "The bill changed: Rs 1,810 → Rs 2,564" and the amounts
     // refresh (this desk's own changes say nothing)
-    if (o.live === true && done === null && p.now() - ownChangeAt.current > 3_000 && (method !== null || mixed !== null)) {
+    if (o.live === true && done === null && unsent.current === null && p.now() - ownChangeAt.current > 3_000 && (method !== null || mixed !== null)) {
       if (r.data.state === 'closed' && bill.state !== 'closed') resetPay();
       else if (r.data.state !== 'closed') {
         const mm = method === null ? null : modeOf(modes, method, wallet);
@@ -909,7 +938,10 @@ export function DeskScreen(p: DeskScreenProps) {
   // ⚠️ 05 v1.0.50 QD-13 (R3-19): a paid bill's wallet payments — their reference and to-verify state (one read)
   const [paidVerify, setPaidVerify] = useState<Record<string, { reference: string | null; state: VerifyState }>>({});
   const openPaid = async (r: DeskTodayRow): Promise<boolean> => {
-    const b = await data.bill({ bill_id: r.bill_id });
+    const ticket = opening.current.next(); // CR-5
+    selGen.current += 1;
+    const b = await data.bill({ bill_id: r.bill_id }, { signal: ticket.signal });
+    if (!ticket.current()) return true; // another bill was opened meanwhile: nothing to say
     if (!b.ok) return false; // ⚠️ 05 v1.0.71 QA13-10: the caller says why
     setPaidVerify({});
     const wallet = b.data.splits.some((s) => s.payments.some((x) => x.direction === 'in' && modes.find((m) => m.mode_id === x.mode_id)?.kind === 'static_qr'));
@@ -982,8 +1014,9 @@ export function DeskScreen(p: DeskScreenProps) {
   };
   const rereadPaid = async () => {
     if (paidRow === null) return;
+    const gen = selGen.current;
     const b = await data.bill({ bill_id: paidRow.bill_id });
-    if (b.ok) setBill(b.data);
+    if (b.ok && gen === selGen.current) setBill(b.data); // CR-5
     await refreshPaid();
   };
   const reprint = async () => {
@@ -1368,6 +1401,9 @@ export function DeskScreen(p: DeskScreenProps) {
   // no method ("Close bill · already paid"): no method, no code, no "Customer gave"; CloseSplit alone (QA-2's zero path)
   const pay = async (o: { confirmed?: boolean; settled?: boolean } = {}) => {
     if (bill === null || sending) return;
+    // CR-3 / CR-8: Try again after no answer — the same commands, whatever the bill read since says
+    const left = unsent.current !== null && unsent.current.key === selKey ? unsent.current : null;
+    if (left !== null) return sendPay(o, left, bill.splits.find((x) => x.split_no === left.split_no) ?? null);
     if (methodMode === null && o.settled !== true) return;
     // ⚠️ 05 v1.0.50 S2: never on a bill another counter is taking payment for
     if (frozenRef.current) return;
@@ -1397,12 +1433,9 @@ export function DeskScreen(p: DeskScreenProps) {
       }
       o = { ...o, confirmed: true };
     }
-    setSending(true);
-    setErr(null);
-    ownChangeAt.current = p.now();
-    const add = zero
+    const addP: Parameters<DeskData['addPayment']>[0] | null = zero
       ? null
-      : await data.addPayment({
+      : {
           bill_ref: ref,
           split_no: split.split_no,
           mode_id: methodMode!.mode_id,
@@ -1412,7 +1445,20 @@ export function DeskScreen(p: DeskScreenProps) {
           ...(method === 'cash' ? { tendered_minor: gave! } : {}),
           ...(method === 'card' ? { reference: code } : method === 'qr' ? { reference } : {}),
           ...(o.confirmed ? { tender_confirmed: true as const } : {}),
-        });
+        };
+    return sendPay(o, { key: selKey, split_no: split.split_no, add: addP, added: null, close: null }, split);
+  };
+  const sendPay = async (o: { confirmed?: boolean; settled?: boolean }, rec: NonNullable<typeof unsent.current>, split: ReturnType<typeof openSplit>) => {
+    if (bill === null || split === null) return;
+    const ref: BillRef = rec.add?.bill_ref ?? rec.close?.bill_ref ?? refNow(bill);
+    // the pay button is disabled from the first tap (CR-8); the pay is kept until the hub answers it (CR-3)
+    setSending(true);
+    setErr(null);
+    unsent.current = rec;
+    ownChangeAt.current = p.now();
+    const add = rec.added !== null ? rec.added : rec.add === null ? null : await data.addPayment(rec.add);
+    if (add !== null && add.ok) rec.added = add;
+    else if (add !== null && add.error.kind !== 'network') unsent.current = null;
     if (add !== null && !add.ok) {
       setSending(false);
       const e = add.error;
@@ -1462,7 +1508,8 @@ export function DeskScreen(p: DeskScreenProps) {
       return;
     }
     const changeDue = add === null ? 0 : add.data.change_due_minor;
-    if (part !== null && add !== null && due < fullDue) {
+    if (part !== null && add !== null && rec.add !== null && rec.add.amount_minor < rec.add.expected_due_minor) {
+      unsent.current = null;
       // QA-26: the first part is in; the bill stays open and the second method pays the rest (no close yet)
       const then = part.then;
       setSending(false);
@@ -1475,14 +1522,17 @@ export function DeskScreen(p: DeskScreenProps) {
         );
         setTimeout(() => setToast(null), 6000);
       }
+      const gen = selGen.current;
       const r = await data.bill(ref);
-      if (r.ok) setBill(r.data);
+      if (r.ok && gen === selGen.current) setBill(r.data); // CR-5
       void loadRows();
       pickMethodRef.current(then);
       return;
     }
-    const close = await data.closeSplit({ bill_ref: ref, split_no: split.split_no, expected_total_minor: add === null ? split.totals.as_paid.total_minor : add.data.totals.as_paid.total_minor });
+    rec.close ??= { bill_ref: ref, split_no: split.split_no, expected_total_minor: add === null ? split.totals.as_paid.total_minor : add.data.totals.as_paid.total_minor };
+    const close = await data.closeSplit(rec.close);
     setSending(false);
+    if (close.ok || close.error.kind !== 'network') unsent.current = null;
     if (!close.ok) {
       const e = close.error;
       if (e.kind === 'api' && e.code === 'BILL_HELD_ELSEWHERE') {
@@ -1545,6 +1595,7 @@ export function DeskScreen(p: DeskScreenProps) {
     void loadRows();
     void loadShift();
   };
+  finishPay.current = () => void pay();
 
   /** DU-32 (A-12): a receipt job that failed (bill view `prints[]`) turns the Paid screen's print line to "didn't print".
    *  ⚠️ 05 v1.0.62 QA9-1 (R9-1): its state is THE rule (receiptStateOf); printed or not printed ends the check */
@@ -1928,7 +1979,8 @@ export function DeskScreen(p: DeskScreenProps) {
     wallet_minor: wallets.length === 0 ? null : takenBy('static_qr'),
     unverified: shift !== null && shift !== 'none' && shift.unverified.count > 0 ? shift.unverified : null,
     bills: shift !== null && shift !== 'none' ? shift.bills_count : null,
-    due_minor: rows.reduce((a, r) => a + r.due_minor, 0),
+    // ⚠️ 00 v1.16 CR-9 (QA14-16): not read yet → "—", never "Rs 0"
+    due_minor: read === 'loading' ? null : rows.reduce((a, r) => a + r.due_minor, 0),
   };
   const railMode = read === 'error' ? 'error' : read === 'loading' ? 'loading' : offline ? 'offline' : rows.length === 0 ? 'empty' : 'normal'; // QA12-17
   const asOf = readAt === null ? null : clock(readAt);
