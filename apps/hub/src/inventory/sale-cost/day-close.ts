@@ -140,8 +140,11 @@ export function costOnDayClose(ctx: CommandCtx): EventDraft[] {
     const entry = currentConfigEntry();
     const inputs = costInputsFor(entry?.config ?? null);
     const result = costLines(inputs, rows, { branch_id: ctx.branch.branchId, now_ms: started });
-    const withoutDay = result.skipped.filter((s) => s.reason === 'no_business_day').length;
-    if (withoutDay > 0) say('warn', { trigger, lines: withoutDay }, 'sale_cost.line_without_day');
+    // log codes and fields as b1's bill-close appender (ids and counts only)
+    const withoutDay = result.skipped.filter((s) => s.reason === 'no_business_day').map((s) => s.order_item_id);
+    if (withoutDay.length > 0) say('warn', { trigger, bill_id: null, lines: withoutDay.length, order_item_ids: withoutDay }, 'sale_cost.line_without_day');
+    const malformed = result.skipped.filter((s) => s.reason === 'malformed').map((s) => s.order_item_id);
+    if (malformed.length > 0) say('error', { trigger, bill_id: null, code: 'line_malformed', order_item_ids: malformed }, 'sale_cost.failed');
     const afterClose = rows.filter((r) => r.after_close === 1 && r.business_day_id !== null).length;
     if (afterClose > 0) say('warn', { trigger, lines: afterClose }, 'sale_cost.line_after_close');
 
@@ -159,7 +162,7 @@ export function costOnDayClose(ctx: CommandCtx): EventDraft[] {
           lines: o.lines,
         });
         if (!parsed.success) {
-          say('error', { trigger, bill_id: null, code: 'invalid_payload', order_id: o.order_id }, 'sale_cost.failed');
+          say('error', { trigger, bill_id: null, code: 'payload_invalid', order_id: o.order_id }, 'sale_cost.failed');
           continue;
         }
         drafts.push({
