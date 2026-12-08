@@ -206,7 +206,7 @@ describe('hub admin Food cost on the real hub (08 C§6.5, §6.6, §8 item 4; H-1
     expect(reads.filter((u) => u.includes('food-cost'))).toEqual(['/admin/queries/food-cost-days', `/admin/queries/food-cost-day?business_day_id=${d1}`, `/admin/queries/food-cost-day?business_day_id=${d1}`]);
   });
 
-  it('[08c #35] [AD-44] a later config with inventory but without the naan\'s recipe version: "Why not covered" names the naans "Recipe changed or missing in the current config — usage not counted"', async () => {
+  it('[08c #35] [AD-44] a later config with inventory but without the naan\'s recipe version: "Why not covered" names the naans "recipe changed or missing in the current config, usage not counted"', async () => {
     const { d1 } = await twoDays({ naanRecipe: false });
     const { api } = await signedIn(STAFF.manager, PIN.b);
     await render(api);
@@ -220,7 +220,7 @@ describe('hub admin Food cost on the real hub (08 C§6.5, §6.6, §8 item 4; H-1
     expect(real.data.totals.coverage_bp).toBe(0);
     expect([...(section('why')?.querySelectorAll('li') ?? [])].map((li) => li.textContent)).toEqual([
       'Chicken Karahi — option has no recipe — Rs 1,200',
-      'Naan — Recipe changed or missing in the current config — usage not counted — Rs 300',
+      'Naan — recipe changed or missing in the current config, usage not counted — Rs 300',
     ]);
     expect(m!.text()).toContain('Unreliable — recipes cover 0 % of sales');
   });
