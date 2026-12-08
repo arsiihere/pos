@@ -40,7 +40,7 @@ describe('food cost texts (08 C§6.6, C18)', () => {
 
   it('[08c #35] "Why not covered": recipe_not_in_config (AD-44) has its own label', () => {
     expect(uncoveredText({ name: 'Naan', reason: 'recipe_not_in_config', revenue_minor: 30_000 })).toBe(
-      'Naan — Recipe changed or missing in the current config — usage not counted — Rs 300',
+      'Naan — recipe changed or missing in the current config, usage not counted — Rs 300',
     );
   });
 });
