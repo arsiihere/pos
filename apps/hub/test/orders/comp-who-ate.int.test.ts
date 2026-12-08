@@ -4,7 +4,7 @@ import { defineCommand } from '../../src/commands/registry';
 import { commandRegistry } from '../../src/commands/route';
 import { compLineCommand, CompValues } from '../../src/orders/commands/comp-line';
 import { currentConfigEntry, swapBranchConfig } from '../../src/sync/branch-config-holder';
-import { resetLineGuard } from '../../src/orders/line-guard';
+import { registerLineGuard, resetLineGuard } from '../../src/orders/line-guard';
 import { aDirectory, PIN } from '../helpers/fixtures';
 import { statementCounter } from '../helpers/statement-counter';
 import { createTestHub, openSession, pairDevice, seedDirectory, type TestHub } from '../helpers/test-hub';
@@ -276,6 +276,24 @@ describe('[08c #26] CompLine who ate + comp category (08 C§6.3, C9, C11, C11a; 
     const line = JSON.parse(lines[0]!) as Record<string, unknown>;
     expect(line).toMatchObject({ level: 40, alert_id, comp_category: 'other', consumed_by: 'S_COOK', consumed_by_kind: 'staff' });
     expect(lines[0]).not.toContain('Cook Rafiq'); // C11a / §7: ids only, never a name
+  });
+
+  it('[08c #26] a re-categorised request refused by the line guard (409 VOID_PENDING) logs no sale_cost.consumer_dropped', async () => {
+    await start();
+    const omar = signIn('S_OMAR');
+    const mgr = signIn('S_MGR');
+    takeaway([...deal('D1')]);
+    const req = await compLine(omar, { order_item_id: 'D1', units: 1, reason_code: 'Staff meal', consumed_by: 'S_COOK', consumed_by_kind: 'staff' });
+    recategorise(KINDS.map((k) => (k === 'staff_meal' ? 'other' : k)));
+    // 04 row Q-3: a pending void locks a deal part
+    registerLineGuard((_db, _order_id, touched) => {
+      const hit = touched.find((t) => t.order_item_id === 'D1a');
+      return hit === undefined ? null : { code: 'VOID_PENDING', details: { alert_id: 'A_VOID', order_item_id: 'D1a' } };
+    });
+    const a = await answer(mgr, req.result!.alert_id as string);
+    expect(a.status).toBe(409);
+    expect(a.error!.code).toBe('VOID_PENDING');
+    expect(hub.logs()).not.toContain('sale_cost.consumer_dropped');
   });
 
   it('[08c #26] an owner meal that lost its person is still applied (staff meal re-categorised to owner meal → null eater)', async () => {

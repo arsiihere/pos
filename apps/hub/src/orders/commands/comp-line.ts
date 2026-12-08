@@ -289,9 +289,14 @@ function compLine(ctx: CommandCtx, p: Payload): { events: EventDraft[]; result: 
  * registered), then LineComped per line with `value_minor` recomputed now, the request's note and requester, this
  * alert's id and the answerer as approver (01d: never `actor_id`, which is the requester for an in-person answer).
  * Reject → []. A failed re-check throws its error code and the answer is refused.
- * ⚠️ Changed by 08c v1.1 (02b row O-1 (3); 08 C11): the category is re-resolved from the config applied now (C9);
- * when the eater no longer fits it (a chip re-categorised since the request), both fields are written null and
- * `sale_cost.consumer_dropped` is logged (warn, ids only); never a refusal. An owner meal without its person is applied.
+ * ⚠️ Changed by 08c v1.1 (02b row O-1 (3); 08 C11): the category is re-resolved from the config applied now (C9).
+ * Drop rule (as read): the request's eater is dropped when its kind no longer fits the category re-resolved at apply
+ * (owner_meal takes 'meal_person', staff_meal takes 'staff', any other category none), e.g. a chip re-categorised since
+ * the request; both fields are then written null. A request with no eater has nothing to drop and logs nothing. The
+ * person is not looked up again. Never a refusal; an owner meal without its person is applied.
+ * `sale_cost.consumer_dropped` (warn, ids only) is logged after the line guard passed, inside the writer transaction
+ * (AnswerRequest's read-only preRead runs outside it): once per approve attempt that reaches apply in a tx (a wrong PIN
+ * found after 01d's prepare can still have logged it).
  */
 export function applyComp(ctx: AlertApplyCtx<CompValues, AlertDetails>, answer: AnswerFacts): EventDraft[] {
   if (answer.decision !== 'approve') return [];
@@ -301,22 +306,17 @@ export function applyComp(ctx: AlertApplyCtx<CompValues, AlertDetails>, answer: 
   const r = readLine(ctx, v.order_item_id);
   check(ctx, r, v.units);
   const comp_category = compCategory(v.reason_code);
-  const consumer = consumerAtApply(ctx, comp_category, v);
+  const dropped = v.consumed_by !== null && EATER[comp_category] !== v.consumed_by_kind;
+  const consumer: Consumer = dropped ? { consumed_by: null, consumed_by_kind: null } : { consumed_by: v.consumed_by, consumed_by_kind: v.consumed_by_kind };
   const meta: CompMeta = { reason_code: v.reason_code, note: v.note, requester_staff_id: requester, alert_id: ctx.alert.alert_id, approver_staff_id: answer.answerer_staff_id, comp_category, ...consumer };
   const comp = compDrafts(ctx, r, v.units, meta);
   requireLineGuard(ctx.tx.db, r.line.order_id, comp.touched); // §3.4 line guard (⚠️ 04 row Q-3; ⚠️ 05 row Q-3: the list)
-  return comp.events;
-}
-
-/** 08 C11 at `apply`: the request's eater when it still fits the category resolved now, else null and a warn. */
-function consumerAtApply(ctx: AlertApplyCtx<CompValues, AlertDetails>, comp_category: CompCategory, v: CompValues): Consumer {
-  if (v.consumed_by === null || EATER[comp_category] === v.consumed_by_kind) return { consumed_by: v.consumed_by, consumed_by_kind: v.consumed_by_kind };
-  // logged at the write only: AnswerRequest's preRead runs apply outside the writer transaction (01d §3.5)
-  if (ctx.tx.db.inTransaction) {
+  // 08 C11 / §7: logged only once the guard passed, at the write (not AnswerRequest's preRead, outside the transaction)
+  if (dropped && ctx.tx.db.inTransaction) {
     const fields = { alert_id: ctx.alert.alert_id, order_item_id: v.order_item_id, comp_category, consumed_by: v.consumed_by, consumed_by_kind: v.consumed_by_kind };
     warnLog(fields, 'sale_cost.consumer_dropped');
   }
-  return { consumed_by: null, consumed_by_kind: null };
+  return comp.events;
 }
 
 export const compLineCommand = defineCommand({

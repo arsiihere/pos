@@ -232,12 +232,10 @@ export function planVoid(
 /**
  * The LineComped fields the command supplies (same on every line of one comp; §3.9). ⚠️ Changed by 08c v1.1 (02b row
  * O-1 (4); 08 C9, C11): + `comp_category`, `consumed_by`, `consumed_by_kind`, so every cascaded LineComped (deal parts,
- * option children) carries the comp's category and who ate. CompLine and its `apply` always set all three.
+ * option children) carries the comp's category and who ate; required here (CompLine and its `apply` always set them).
  */
-export type CompMeta = Pick<
-  LineCompedPayload,
-  'reason_code' | 'note' | 'requester_staff_id' | 'alert_id' | 'approver_staff_id' | 'comp_category' | 'consumed_by' | 'consumed_by_kind'
->;
+export type CompMeta = Pick<LineCompedPayload, 'reason_code' | 'note' | 'requester_staff_id' | 'alert_id' | 'approver_staff_id'> &
+  Required<Pick<LineCompedPayload, 'comp_category' | 'consumed_by' | 'consumed_by_kind'>>;
 
 /**
  * §3.4 / §3.9: comp n parent units and the cascade; one `LineComped` per line carrying only its own value; value_minor
