@@ -836,13 +836,18 @@ test('[golden service 12b · 02a v1.1.23 DN-74] T7: a send cut, a reload, the fl
   // the sign-in's session read is held, so the person's tap lands first, deterministically
   await t1.evaluate((id) => (window.location.hash = `#/tables?floor=${id}`), floorOf('T7'));
   const SESSION = '**/queries/session';
-  const sessionReads: Route[] = [];
-  await t1.route(SESSION, (r) => void sessionReads.push(r));
+  let release!: () => void;
+  const gate = new Promise<void>((r) => (release = r));
+  let sessionReads = 0;
+  await t1.route(SESSION, async (r) => {
+    sessionReads += 1;
+    await gate;
+    await r.continue();
+  });
   bilal.token = await ui.signIn(t1, PEOPLE.bilal.name, PEOPLE.bilal.pin);
-  await expect.poll(() => sessionReads.length, 'the sign-in reads its session').toBeGreaterThan(0);
+  await expect.poll(() => sessionReads, 'the sign-in reads its session').toBeGreaterThan(0);
   await t1.locator('.dn-zone__h').first().click(); // the person taps the floor
-  await t1.unroute(SESSION);
-  for (const r of sessionReads) await r.continue();
+  release();
   const notice = t1.locator('[data-kept-unsent]');
   await expect(notice, 'DN-74: acted → the floor says so').toContainText("T7's order isn't sent", { timeout: 15_000 });
   await expect(t1, 'DN-74: acted → never taken away').toHaveURL(/#\/tables\?floor=/);
@@ -856,6 +861,7 @@ test('[golden service 12b · 02a v1.1.23 DN-74] T7: a send cut, a reload, the fl
   await unsent.getByRole('button', { name: 'Discard' }).click();
   await expect(unsent).toHaveCount(0);
   expect(ordersOn('T7').length - before, 'Discard sends nothing').toBe(0);
+  await t1.unroute(SESSION);
 });
 
 test('[golden service 13 · QA13-8] T7: after the tablet prints the check bill, "Add" opens the menu; after a reload too', async () => {
