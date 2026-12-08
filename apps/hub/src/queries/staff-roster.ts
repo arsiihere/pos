@@ -43,6 +43,13 @@ export function registerStaffRosterQuery(app: FastifyInstance, clock: Clock): vo
             responsibilities: ctx.directory.responsibilitiesOf(row.staff_id),
           }))
           .sort((a, b) => a.display_name.localeCompare(b.display_name) || a.staff_id.localeCompare(b.staff_id));
+        // 08c G-3 (a) (08 C11, O-2): the no-PIN people for the "Who ate?" picker, ids and names only (never a phone,
+        // never lead_staff_id). Not filtered by the 05a device profile or the phone-owner rule: those govern sign-in,
+        // and no-PIN people never sign in. Memory, no statement. Never part of `staff`.
+        const noPinStaff = ctx.directory
+          .noPinStaff()
+          .map((row) => ({ staff_id: row.staff_id, name: row.display_name }))
+          .sort((a, b) => a.name.localeCompare(b.name) || a.staff_id.localeCompare(b.staff_id));
         const activeStaff = active === undefined ? undefined : ctx.directory.get(active.staff_id);
         return {
           data: {
@@ -51,6 +58,7 @@ export function registerStaffRosterQuery(app: FastifyInstance, clock: Clock): vo
               active === undefined || activeStaff === undefined
                 ? null
                 : { staff_id: active.staff_id, display_name: activeStaff.display_name },
+            no_pin_staff: noPinStaff,
           },
         };
       },
