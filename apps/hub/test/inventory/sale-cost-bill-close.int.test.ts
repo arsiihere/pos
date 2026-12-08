@@ -10,27 +10,23 @@ import { registerBillCloseAppender, resetBillCloseAppenders } from '../../src/bi
 import { resetFiscalAdapters } from '../../src/billing/fiscal/port';
 import type { BillView } from '../../src/billing/queries/bill';
 import { costInputsFor } from '../../src/inventory/inputs';
-import { costOnBillClose } from '../../src/inventory/sale-cost/bill-close';
+import { BILL_CLOSE_READ, costOnBillClose } from '../../src/inventory/sale-cost/bill-close';
 import { commandRegistry } from '../../src/commands/route';
 import { currentConfigEntry, swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { appendOrder, FX, openSeating, post, signIn, STAFF, VX, type Reply } from '../billing/fixtures';
-import { append } from '../voids/fixtures';
-import { closeBill, dineInBill, nextDay, returnedLine, seatingTwoOrders, startKit, weighedGramLine, type Kit } from './fixtures/bills';
+import { append, voidLine } from '../voids/fixtures';
+import { closeBill, dealX2GramPart, dineInBill, KX, nextDay, returnedLine, seatingTwoOrders, startKit, weighedGramLine, type Kit } from './fixtures/bills';
 import { meterCommand } from './fixtures/meters';
 import { writeOrderCosted } from './fixtures/order-costed';
 
 // C2a / #28: a switch on the memo lookup the appender makes inside its try (the real costInputsFor otherwise)
-const fault = vi.hoisted(() => ({ mode: null as null | 'throw' | 'rollback', db: null as null | { exec(sql: string): unknown } }));
+const fault = vi.hoisted(() => ({ mode: null as null | 'throw' }));
 vi.mock('../../src/inventory/inputs', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../src/inventory/inputs')>();
   return {
     ...actual,
     costInputsFor: (config: Parameters<typeof actual.costInputsFor>[0]) => {
       if (fault.mode === 'throw') throw new Error('costing bug');
-      if (fault.mode === 'rollback') {
-        fault.db!.exec('ROLLBACK'); // the transaction is gone, as after SQLITE_FULL / IOERR
-        throw Object.assign(new Error('database or disk is full'), { code: 'SQLITE_FULL' });
-      }
       return actual.costInputsFor(config);
     },
   };
@@ -40,7 +36,6 @@ let kit: Kit | undefined;
 
 afterEach(async () => {
   fault.mode = null;
-  fault.db = null;
   swapBranchConfig(null);
   resetFiscalAdapters();
   await kit?.hub.close();
@@ -66,7 +61,7 @@ const RAITA_PLAIN = 'O_RAITA_PLAIN';
 /**
  * beef 150 / g, yogurt 20 / g. Karahi (FX.piece) 200 g beef = 30 000 a piece; the plain raita option 50 g yogurt =
  * 1 000; the weighed fish (FX.gram) per_measure 1 000 g = 600 g beef → 90 a gram; the linked raita item (FX.optionItem)
- * 100 g yogurt = 2 000. Naan: no recipe.
+ * 100 g yogurt = 2 000; the g karahi (KX.karahiG, a deal's g part) as the fish, 90 a gram. Naan: no recipe.
  */
 function inventory(o: { karahiVersion?: string } = {}) {
   return {
@@ -79,6 +74,7 @@ function inventory(o: { karahiVersion?: string } = {}) {
       version('V-RAITA-OPT', 'modifier_option', RAITA_PLAIN, [rline('yogurt', 50)]),
       version('V-FISH', 'menu_item', FX.gram, [rline('beef', 600)], { basis: 'per_measure', base_qty: 1000, measure_unit: 'g' }),
       version('V-RAITA', 'menu_item', FX.optionItem, [rline('yogurt', 100)]),
+      version('V-KARG', 'menu_item', KX.karahiG, [rline('beef', 600)], { basis: 'per_measure', base_qty: 1000, measure_unit: 'g' }),
     ],
   };
 }
@@ -102,7 +98,8 @@ const costedOf = (r: Reply) => r.events.filter((e) => e.event_type === 'OrderCos
 const typesOf = (r: Reply) => r.events.map((e) => e.event_type);
 const costRow = (id: string) => db().prepare('SELECT quantity, line_cost_minor, cost_status, trigger FROM sale_line_costs WHERE order_item_id = ?').get(id) as Record<string, unknown> | undefined;
 const countEvents = (type: string) => db().prepare('SELECT COUNT(*) FROM events WHERE event_type = ?').pluck().get(type) as number;
-const failedLogs = () => kit!.hub.logs().split('\n').filter((l) => l.includes('"sale_cost.failed"')).map((l) => JSON.parse(l) as Record<string, unknown>);
+const logsOf = (msg: string) => kit!.hub.logs().split('\n').filter((l) => l.includes(`"${msg}"`)).map((l) => JSON.parse(l) as Record<string, unknown>);
+const failedLogs = () => logsOf('sale_cost.failed');
 const openDayId = () => db().prepare(`SELECT event_id FROM events WHERE event_type = 'BusinessDayOpened' ORDER BY seq DESC LIMIT 1`).pluck().get() as string;
 const ok = (r: Reply, what: string): Reply => {
   expect(r.status, `${what}: ${JSON.stringify(r.error)}`).toBe(200);
@@ -198,6 +195,10 @@ describe('[08c §6.1, C2, C6] the bill close appends OrderCosted', () => {
     // the fold ran in the same append
     expect(costRow('B7_K')).toEqual({ quantity: 2, line_cost_minor: withRaita, cost_status: 'costed', trigger: 'bill_close' });
     expect(failedLogs()).toEqual([]);
+    // §7 Logging: one info line per hook call, counts only
+    expect(logsOf('sale_cost.costed').map(({ level, trigger, orders, lines, partial, no_recipe, ms }) => ({ level, trigger, orders, lines, partial, no_recipe, ms: typeof ms }))).toEqual([
+      { level: 30, trigger: 'bill_close', orders: 1, lines: 2, partial: 0, no_recipe: 1, ms: 'number' },
+    ]);
   });
 
   it('[08c #7, C8] inventory not configured: OrderCosted still written, every line no_recipe, cost 0', async () => {
@@ -285,6 +286,37 @@ describe('[08c C4, C4a] costed once; a same-day weight fix re-costed', () => {
     expect(costRow('V9_N')).toMatchObject({ quantity: 2, trigger: 'bill_close' });
   });
 
+  it('[08c #9] reopen → void a unit → re-close: no OrderCosted; the first cost kept (the void is counted live, C12)', async () => {
+    const k = await startCosted();
+    const { order_id } = appendOrder(k.hub, { order_type: 'takeaway', placed_by: STAFF.orderTaker, lines: [{ order_item_id: 'VD9_K', item_id: FX.piece, quantity: 2 }] });
+    const { bill_id } = await closeBill(k, { order_id });
+    const first = costRow('VD9_K');
+    await reopen(k, bill_id);
+    voidLine(k.hub, order_id, 'VD9_K', 1);
+    expect(db().prepare('SELECT voided_units FROM order_lines WHERE order_item_id = ?').pluck().get('VD9_K')).toBe(1);
+    const re = ok(await reclose(k, bill_id), 'reclose');
+    expect(typesOf(re)).toContain('OrdersBilled');
+    expect(costedOf(re)).toEqual([]);
+    expect(costRow('VD9_K')).toEqual(first);
+  });
+
+  it('[08c #9, C4a, Q-B] cross-day reopen: D\'s bill closed on D, reopened on D+1 → weight change → re-close → no re-cost; D\'s cost unchanged', async () => {
+    const k = await startCosted();
+    const w = await weighedGramLine(k, { prefix: 'XR9', grams: 1_000 });
+    const { bill_id } = await closeBill(k, { order_id: w.order_id });
+    const first = costRow(w.line);
+    expect(first).toMatchObject({ quantity: 1_000, trigger: 'bill_close' });
+    await nextDay(k);
+    applyInventory();
+    await reopen(k, bill_id);
+    await setWeight(k, w.line, 1_500);
+    expect(db().prepare('SELECT quantity FROM order_lines WHERE order_item_id = ?').pluck().get(w.line)).toBe(1_500);
+    const re = ok(await reclose(k, bill_id), 'reclose');
+    expect(typesOf(re)).toContain('OrdersBilled');
+    expect(costedOf(re)).toEqual([]);
+    expect(costRow(w.line)).toEqual(first);
+  });
+
   it('[08c #9, C4a] same-day reopen → weight 1 000 g → 1 500 g → re-close: one OrderCosted { weight_change } for that line, the row replaced', async () => {
     const k = await startCosted();
     const w = await weighedGramLine(k, { prefix: 'W9', grams: 1_000 });
@@ -336,6 +368,83 @@ describe('[08c C4, C4a] costed once; a same-day weight fix re-costed', () => {
     const { closes } = await closeBill(k, { order_id: w.order_id });
     expect(costedOf(closes[0]!)).toEqual([]);
     expect(costRow(w.line)).toMatchObject({ quantity: 1_000, line_cost_minor: 90_000, trigger: 'day_close' });
+  });
+});
+
+// =========================================================================================== read 1's remake / deal columns
+
+describe('[08c §6.1 read 1, C6] remake and deal columns pinned (read 1 run directly, then the close)', () => {
+  /** Read 1 as the appender runs it, before the close (recost flag on: the day is open). */
+  const read1 = (order_ids: string[]) =>
+    db().prepare(BILL_CLOSE_READ).all({ order_ids: JSON.stringify(order_ids), branch_id: kit!.hub.deps.config.provisioned!.branch_id, recost: 1 }) as Array<Record<string, unknown>>;
+  const rowOf = (rows: Array<Record<string, unknown>>, id: string) => rows.find((r) => r['order_item_id'] === id)!;
+  const lineOf = (r: Reply, id: string) => costedOf(r).flatMap((e) => OrderCostedPayload.parse(e.payload).lines).find((l) => l.order_item_id === id)!;
+
+  it('[08c #16 read half, C6 m-1, M-1] a remake of a remake of a weighed karahi: the first original\'s grams (1 250 g) through the bounded walk; costed', async () => {
+    const k = await startCosted();
+    const w = await weighedGramLine(k, { prefix: 'RR', grams: 1_250 });
+    const r1 = await returnedLine(k, 'remake', { served: { order_id: w.order_id, line: w.line } });
+    const r2 = await returnedLine(k, 'remake', { served: { order_id: w.order_id, line: r1.returned } });
+    const rows = read1([w.order_id]);
+    for (const id of [r1.returned, r2.returned]) {
+      expect(rowOf(rows, id)).toMatchObject({ is_remake: 1, quantity: null, orig_item_id: FX.gram, orig_sale_unit: 'g', orig_quantity: 1_250, orig_line_kind: 'item', orig_parent_deal_quantity: null, orig_linked_json: '[]' });
+    }
+    const { closes } = await closeBill(k, { order_id: w.order_id });
+    for (const id of [w.line, r1.returned, r2.returned]) {
+      expect(lineOf(closes[0]!, id)).toMatchObject({ quantity: 1_250, line_cost_minor: 112_500, cost_status: 'costed', recipe_version_ids: { item: 'V-FISH', options: [], linked: [] } });
+    }
+    expect(lineOf(closes[0]!, r2.returned).return_of).toBe(r1.returned);
+  });
+
+  it('[08c #16 read half, C6 M-2] karahi ×2 with a station-less linked raita: the child line\'s own quantity 2 → linked[0].quantity 2; the remake costs 2 karahis + 2 raitas', async () => {
+    const k = await startCosted();
+    const { order_id } = appendOrder(k.hub, {
+      order_type: 'takeaway',
+      placed_by: STAFF.orderTaker,
+      lines: [
+        { order_item_id: 'LK_K', item_id: FX.piece, quantity: 2 },
+        { order_item_id: 'LK_R', option_id: FX.option, parent_order_item_id: 'LK_K', item: { station_id: null } },
+      ],
+    });
+    expect(db().prepare('SELECT quantity, station_id FROM order_lines WHERE order_item_id = ?').get('LK_R')).toEqual({ quantity: 2, station_id: null });
+    const r = await returnedLine(k, 'remake', { served: { order_id, line: 'LK_K' } });
+    expect(rowOf(read1([order_id]), r.returned)).toMatchObject({ is_remake: 1, orig_item_id: FX.piece, orig_quantity: 2, orig_linked_json: JSON.stringify([{ item_id: FX.optionItem, quantity: 2 }]) });
+    const { closes } = await closeBill(k, { order_id });
+    expect(lineOf(closes[0]!, r.returned)).toMatchObject({
+      quantity: 2,
+      recipe_version_ids: { item: 'V-KAR', options: [], linked: [{ item_id: FX.optionItem, recipe_version_id: 'V-RAITA', quantity: 2 }] },
+      line_cost_minor: 2 * 30_000 + 2 * 2_000,
+      cost_status: 'costed',
+    });
+  });
+
+  it('[08c #10 / #16 read half, C6 t-3] deal ×2 with a g part: parent_deal_quantity 2 on the parts; a remake of the g part → orig_parent_deal_quantity 2, costed like the part', async () => {
+    const k = await startCosted();
+    const d = dealX2GramPart(k, { prefix: 'DQ' });
+    const r = await returnedLine(k, 'remake', { served: { order_id: d.order_id, line: d.gramPart } });
+    const rows = read1([d.order_id]);
+    expect(rowOf(rows, d.gramPart)).toMatchObject({ line_kind: 'deal_part', quantity: 500, parent_deal_quantity: 2 });
+    expect(rowOf(rows, d.naanPart)).toMatchObject({ parent_deal_quantity: 2 });
+    expect(rowOf(rows, d.deal)).toMatchObject({ line_kind: 'deal', parent_deal_quantity: null });
+    expect(rowOf(rows, r.returned)).toMatchObject({ is_remake: 1, orig_item_id: KX.karahiG, orig_sale_unit: 'g', orig_quantity: 500, orig_line_kind: 'deal_part', orig_parent_deal_quantity: 2 });
+    const part = expectedMinor({ kind: 'item', item_id: KX.karahiG, sale_unit: 'g', quantity: 500n, deal_qty: 2n, options: [] });
+    expect(part).toBe(45_000);
+    const { closes } = await closeBill(k, { order_id: d.order_id });
+    expect(lineOf(closes[0]!, d.gramPart)).toMatchObject({ quantity: 500, line_cost_minor: part, cost_status: 'costed' });
+    expect(lineOf(closes[0]!, r.returned)).toMatchObject({ return_of: d.gramPart, quantity: 500, line_cost_minor: part, cost_status: 'costed', recipe_version_ids: { item: 'V-KARG', options: [], linked: [] } });
+    expect(lineOf(closes[0]!, d.deal)).toMatchObject({ line_kind: 'deal', recipe_version_ids: { item: null, options: [], linked: [] } });
+  });
+
+  it('[08c #24, C19] read 1 has no table scan: every order_lines / events / sale_line_costs access is an index search (EXPLAIN QUERY PLAN)', async () => {
+    const k = await startCosted();
+    const w = await weighedGramLine(k, { prefix: 'QP' });
+    await returnedLine(k, 'remake', { served: { order_id: w.order_id, line: w.line } });
+    const plan = db().prepare(`EXPLAIN QUERY PLAN ${BILL_CLOSE_READ}`).all({ order_ids: JSON.stringify([w.order_id]), branch_id: k.hub.deps.config.provisioned!.branch_id, recost: 1 }) as Array<{ detail: string }>;
+    const details = plan.map((p) => p.detail);
+    // aliases of real tables in read 1: l, c, o, r, PD, O, OPD (order_lines / sale_line_costs / events) and the opens' events
+    const scans = details.filter((d) => /^SCAN (l|c|o|r|PD|O|OPD|events|order_lines|sale_line_costs)\b/.test(d));
+    expect(scans).toEqual([]);
+    expect(details.some((d) => /^SEARCH c USING INDEX order_lines_order/.test(d))).toBe(true);
   });
 });
 
@@ -434,13 +543,29 @@ describe('[08c C2a] a costing failure never refuses the close', () => {
       costed: countEvents('OrderCosted'),
     });
     const before = written();
-    fault.mode = 'rollback';
-    fault.db = db();
+    // the read throws after a ROLLBACK (the transaction is gone, as after SQLITE_FULL / IOERR), as C2a words it
+    const real = db().prepare.bind(db());
+    let injected = 0;
+    db().prepare = ((sql: string) => {
+      const stmt = real(sql);
+      if (sql !== BILL_CLOSE_READ) return stmt;
+      const run = stmt.all.bind(stmt);
+      stmt.all = ((...args: unknown[]) => {
+        if (injected > 0) return run(...(args as []));
+        injected += 1;
+        db().exec('ROLLBACK');
+        throw Object.assign(new Error('database or disk is full'), { code: 'SQLITE_FULL' });
+      }) as typeof stmt.all;
+      return stmt;
+    }) as ReturnType<typeof db>['prepare'];
     const failed = await post(k.hub, k.cashier, 'close-split', 'CloseSplit', { bill_ref, split_no: 1, expected_total_minor: total });
+    expect(injected).toBe(1);
     expect(failed.status).toBeGreaterThanOrEqual(500);
     expect(written()).toEqual(before);
     expect(failedLogs()).toEqual([]); // rethrown, not swallowed
-    fault.mode = null;
+    // the close failed on the SQLITE_FULL error itself, not on a later write in autocommit
+    expect(k.hub.logs()).toContain('database or disk is full');
+    expect(k.hub.logs()).not.toContain('requires a transaction');
     const retry = ok(await post(k.hub, k.cashier, 'close-split', 'CloseSplit', { bill_ref, split_no: 1, expected_total_minor: total }), 'retry');
     expect(costedOf(retry)).toHaveLength(1);
     expect(written()).toEqual({ invoices: (before.invoices as number) + 1, commands: (before.commands as number) + 1, billed: before.billed + 1, costed: before.costed + 1 });
