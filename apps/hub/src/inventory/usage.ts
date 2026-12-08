@@ -17,9 +17,9 @@
 // explodeUsage of the WHOLE line (stored recipe ids, costed quantity; a remake: the returned line's unit, options,
 // deal qty and its stored `linked` children), memoised once per C19 key, added as `usage × figure / units` in exact
 // BigInt fractions (no rounding: the figures are fractions); `partial_items` ORed into item status (P-5).
-// Coverage (C17): a line is covered when its cost row is `costed` AND its explosion now is not partial (a recipe
+// Coverage (C17, `lineCoverage`): a line is covered when its cost row is `costed` AND its explosion now is not partial (a recipe
 // version gone from the applied snapshot: "only coverage shows it", m-14); a deal when every part is.
-import { coverageBp, explodeUsage, isCovered, invoiceLineNet, usageShares, type CostInputs, type Explosion, type Fraction, type SaleLineUsage, type SaleUnit } from '@pos/domain';
+import { coverageBp, explodeUsage, invoiceLineNet, usageShares, type CostInputs, type Explosion, type Fraction, type SaleLineUsage, type SaleUnit } from '@pos/domain';
 import type Database from 'better-sqlite3';
 import { currentConfigEntry } from '../sync/branch-config-holder.js';
 import { costInputsFor } from './inputs.js';
@@ -273,7 +273,9 @@ function explodeLine(inputs: CostInputs, l: DayLine, remake: boolean, memo: Map<
   const dealQty = remake ? (origFound && isPosInt(l.orig_parent_deal_quantity) ? l.orig_parent_deal_quantity : null) : l.line_kind === 'deal_part' && isPosInt(l.parent_deal_quantity) ? l.parent_deal_quantity : null;
   const refsJson = remake ? (origFound ? l.orig_option_refs_json : null) : l.option_refs_json;
   const quantityKnown = isPosInt(l.cost_quantity);
-  const key = JSON.stringify([l.recipe_ids_json, unit, quantityKnown ? l.cost_quantity : null, refsJson, dealQty]);
+  // a remake whose walk did not reach its first original (C6) is partial: the flag is in the key
+  const lost = remake && !origFound;
+  const key = JSON.stringify([l.recipe_ids_json, unit, quantityKnown ? l.cost_quantity : null, refsJson, dealQty, lost]);
   const hit = memo.get(key);
   if (hit !== undefined) return { ...hit, quantityKnown };
   let value: LineExplosion;
@@ -283,7 +285,7 @@ function explodeLine(inputs: CostInputs, l: DayLine, remake: boolean, memo: Map<
     const refs = parseRefs(refsJson);
     const line: SaleLineUsage = {
       kind: 'item',
-      item_id: (remake ? l.orig_item_id : l.item_id) ?? '',
+      item_id: (origFound ? l.orig_item_id : l.item_id) ?? '',
       sale_unit: unit,
       quantity: BigInt(quantityKnown ? l.cost_quantity! : 1),
       options: refs.options,
@@ -294,7 +296,7 @@ function explodeLine(inputs: CostInputs, l: DayLine, remake: boolean, memo: Map<
     for (const k of ids.linked) {
       parts.push(explodeUsage(inputs, { kind: 'item', item_id: k.item_id, sale_unit: 'piece', quantity: BigInt(k.quantity), options: [], recipe_version_ids: { item: isStr(k.recipe_version_id) ? k.recipe_version_id : null, options: [] } }));
     }
-    value = { usage: new Map(), partial: refs.bad, partial_items: new Set() };
+    value = { usage: new Map(), partial: refs.bad || lost, partial_items: new Set() };
     for (const p of parts) {
       if (p.status === 'partial') value.partial = true;
       for (const id of p.partial_items) value.partial_items.add(id);
@@ -303,6 +305,42 @@ function explodeLine(inputs: CostInputs, l: DayLine, remake: boolean, memo: Map<
   }
   memo.set(key, value);
   return { ...value, quantityKnown };
+}
+
+// ------------------------------------------------------------------------------------------------ coverage
+
+/** §6.6 `uncovered_top` reasons, in the order they are tried. */
+export type UncoveredReason = 'no_cost_row' | 'item_no_recipe' | 'option_no_recipe' | 'partial_cost';
+export interface LineCoverage {
+  covered: boolean;
+  /** null when covered */
+  reason: UncoveredReason | null;
+}
+
+/**
+ * C17 (strict, owner Q-4 (a); 08c AD for 08 v1.4.1): a non-deal line is covered when its cost row is `costed`, its
+ * explosion under the applied config is not partial (a version gone, m-14) and its costed quantity is known. A deal
+ * header: pass its parts' coverage — covered when every part is (none → uncovered, `no_cost_row`); its reason is the
+ * first uncovered part's. Reasons (§6.6): no cost row; item recipe missing; a plain option without a recipe; other
+ * partial. `ex` = the line's explosion (null when not exploded). Never throws.
+ */
+export function lineCoverage(l: Pick<DayLine, 'line_kind' | 'cost_status' | 'recipe_ids_json'>, ex: { partial: boolean; quantityKnown: boolean } | null, parts?: readonly LineCoverage[]): LineCoverage {
+  try {
+    if (l.line_kind === 'deal') {
+      const list = parts ?? [];
+      if (list.length === 0) return { covered: false, reason: 'no_cost_row' };
+      const bad = list.find((p) => !p.covered);
+      return bad === undefined ? { covered: true, reason: null } : { covered: false, reason: bad.reason ?? 'partial_cost' };
+    }
+    if (l.cost_status === null) return { covered: false, reason: 'no_cost_row' };
+    if (l.cost_status === 'costed' && ex !== null && !ex.partial && ex.quantityKnown) return { covered: true, reason: null };
+    const ids = parseIds(l.recipe_ids_json);
+    if (l.cost_status === 'no_recipe' || ids === null || ids.item === null) return { covered: false, reason: 'item_no_recipe' };
+    if (ids.options.some((o) => !isStr(o.recipe_version_id))) return { covered: false, reason: 'option_no_recipe' };
+    return { covered: false, reason: 'partial_cost' };
+  } catch {
+    return { covered: false, reason: 'partial_cost' };
+  }
 }
 
 // ------------------------------------------------------------------------------------------------ the call
@@ -363,25 +401,27 @@ export function theoreticalUsage(db: Database.Database, q: { business_day_id: st
 
 /** The in-memory step of §6.4 (steps 1 – 5). Never throws. */
 export function usageOf(inputs: CostInputs, rows: readonly DayLine[], invoiceLines: readonly DayInvoiceLine[], events: readonly DayOrderEvent[], countSeqByItem: ReadonlyMap<string, number>): TheoreticalUsage {
-  const items = new Map<string, UsageItem>();
   try {
+    const items = new Map<string, UsageItem>();
     const lines = rows.filter((l) => !isFixLine(l)); // step 1 (C14)
     const revenue = lineRevenue(invoiceLines, new Set(lines.map((l) => l.order_item_id))); // step 2 (C18)
     const voids = voidsByLine(events);
     const memo = new Map<string, LineExplosion>();
-    /** per line: covered for coverage (cost row costed and its explosion not partial) */
-    const lineCovered = new Map<string, boolean>();
+    /** per non-deal line: its C17 coverage (lineCoverage) */
+    const coverage = new Map<string, LineCoverage>();
     for (const l of lines) {
+      if (l.line_kind === 'deal') continue; // deal headers explode nothing; covered by their parts below
       try {
-        if (l.line_kind === 'deal' || l.cost_status === null) continue; // deal headers explode nothing; no cost row → nothing
-        if (l.cost_status === 'no_recipe') {
-          lineCovered.set(l.order_item_id, false);
-          continue; // contributes nothing; uncovered (§6.4 edge)
+        if (l.cost_status === null || l.cost_status === 'no_recipe') {
+          coverage.set(l.order_item_id, lineCoverage(l, null)); // no cost row / no recipe: contributes nothing (§6.4)
+          continue;
         }
         const remake = l.return_of !== null; // fix lines are gone: a return line here is a remake
         const ex = explodeLine(inputs, l, remake, memo);
-        const linePartial = ex.partial || l.cost_status === 'partial' || !ex.quantityKnown;
-        lineCovered.set(l.order_item_id, l.cost_status === 'costed' && !ex.partial);
+        coverage.set(l.order_item_id, lineCoverage(l, ex));
+        // C17: an item is partial when an EXPLODED line touching it was partial (or it is named, P-5); a line partial
+        // only in money (e.g. a missing price) keeps its exact usage and leaves its items' status alone
+        const exPartial = ex.partial || !ex.quantityKnown;
         for (const id of ex.partial_items) itemOf(items, id).status = 'partial'; // P-5
         if (!ex.quantityKnown) {
           for (const id of ex.usage.keys()) itemOf(items, id).status = 'partial'; // C16: adds nothing, its items partial
@@ -391,7 +431,7 @@ export function usageOf(inputs: CostInputs, rows: readonly DayLine[], invoiceLin
         if (s.units === 0) continue;
         for (const [id, u] of ex.usage) {
           const it = itemOf(items, id);
-          if (linePartial) it.status = 'partial';
+          if (exPartial) it.status = 'partial';
           it.sold = add(it.sold, scale(u, s.sold, s.units));
           it.comp = add(it.comp, scale(u, s.comp, s.units));
           it.void_waste = add(it.void_waste, scale(u, s.void_waste, s.units));
@@ -399,24 +439,30 @@ export function usageOf(inputs: CostInputs, rows: readonly DayLine[], invoiceLin
           if (l.added_seq > (countSeqByItem.get(id) ?? Number.POSITIVE_INFINITY)) it.sold_after_count = add(it.sold_after_count, scale(u, s.sold + s.comp, s.units)); // step 4
         }
       } catch {
-        lineCovered.set(l.order_item_id, false); // a line that cannot be read adds nothing and is uncovered
+        coverage.set(l.order_item_id, { covered: false, reason: 'partial_cost' }); // a line that cannot be read adds nothing, uncovered
       }
     }
-    // step 5: coverage by revenue (C17); a deal is covered when every one of its parts is
+    // step 5: coverage by revenue (C17); a deal is covered when every one of its parts is (parts grouped once, linear)
+    const partsOf = new Map<string, LineCoverage[]>();
+    for (const l of lines) {
+      if (l.line_kind !== 'deal_part' || l.parent_order_item_id === null) continue;
+      const k = `${l.order_id}\u0000${l.parent_order_item_id}`;
+      const c = coverage.get(l.order_item_id) ?? { covered: false, reason: 'no_cost_row' as const };
+      const list = partsOf.get(k);
+      if (list === undefined) partsOf.set(k, [c]);
+      else list.push(c);
+    }
     let total = 0n;
     let covered = 0n;
     for (const l of lines) {
       const r = revenue.get(l.order_item_id) ?? 0n;
       total += r;
       if (r === 0n) continue;
-      const ok =
-        l.line_kind === 'deal'
-          ? isCovered(null, lines.filter((p) => p.line_kind === 'deal_part' && p.parent_order_item_id === l.order_item_id && p.order_id === l.order_id).map((p) => (lineCovered.get(p.order_item_id) === true ? 'costed' : null)))
-          : lineCovered.get(l.order_item_id) === true;
-      if (ok) covered += r;
+      const c = l.line_kind === 'deal' ? lineCoverage(l, null, partsOf.get(`${l.order_id}\u0000${l.order_item_id}`) ?? []) : coverage.get(l.order_item_id);
+      if (c?.covered === true) covered += r;
     }
     return { items, coverage_bp: coverageBp(covered, total), revenue_minor: total.toString() };
   } catch {
-    return { items, coverage_bp: 0, revenue_minor: '0' }; // unreachable by construction
+    return { items: new Map(), coverage_bp: 10_000, revenue_minor: '0' }; // unreachable by construction: the empty answer
   }
 }

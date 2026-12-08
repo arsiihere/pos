@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { BillView } from '../../src/billing/queries/bill';
 import { hubBilling } from '../../src/billing/defaults';
 import { resetFiscalAdapters } from '../../src/billing/fiscal/port';
-import { theoreticalUsage, type TheoreticalUsage } from '../../src/inventory/usage';
+import { lineCoverage, readDayLines, theoreticalUsage, type TheoreticalUsage } from '../../src/inventory/usage';
 import { branchConfig, swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { answer, appendOrder, dealX2, FX, post, STAFF, VX } from '../billing/fixtures';
 import { withModeTaxRates } from '../orders/fixtures';
@@ -356,6 +356,58 @@ describe('[08c C14] kitchen returns (usage half)', () => {
     expect(item(u, 'yogurt')).toEqual(figures(200, 200));
   });
 
+  it('[08c #16] a remake of a remake of a weighed fish: read 1 walks return_of to the FIRST original (m-1); usage at its grams', async () => {
+    await start();
+    const fish = await weighedGramLine(kit!, { prefix: 'RR', grams: 900 });
+    const first = await returnedLine(kit!, 'remake', { served: { order_id: fish.order_id, line: fish.line } });
+    const second = await returnedLine(kit!, 'remake', { served: { order_id: fish.order_id, line: first.returned } });
+    const rows = readDayLines(db(), today());
+    const row = (id: string) => rows.find((r) => r.order_item_id === id)!;
+    // a one-step walk would stop at the first remake (its return_of is set) and find no original
+    expect(row(second.returned)).toMatchObject({ is_remake: 1, orig_item_id: FX.gram, orig_sale_unit: 'g' });
+    const ids = { quantity: 900, recipe_version_ids: { item: 'V-FISH', options: [], linked: [] } };
+    cost(fish.order_id, [fish.line, first.returned, second.returned], { [first.returned]: ids, [second.returned]: ids });
+    // the original sold; both remakes' live units in comp, each at the first original's 900 g
+    expect(item(usage(), 'fish')).toEqual(figures(900, 1_800));
+  });
+
+  it('[08c #16] a remake of a g deal part: exploded with the original\'s parent deal_qty (t-3), so the part\'s plain option scales by the deal count', async () => {
+    await start();
+    const order_id = appendOrder(kit!.hub, {
+      order_type: 'takeaway',
+      placed_by: STAFF.orderTaker,
+      lines: [
+        { order_item_id: 'RD', deal_id: KX.gramDeal, quantity: 2 },
+        { order_item_id: 'RD_P1', deal_id: KX.gramDeal, deal_part_id: KX.gramDealParts[0], item_id: KX.karahiG, parent_order_item_id: 'RD', item: spicy(1) },
+        { order_item_id: 'RD_P2', deal_id: KX.gramDeal, deal_part_id: KX.gramDealParts[1], item_id: FX.naan, parent_order_item_id: 'RD' },
+      ],
+    }).order_id;
+    const r = await returnedLine(kit!, 'remake', { served: { order_id, line: 'RD_P1' } });
+    expect(readDayLines(db(), today()).find((x) => x.order_item_id === r.returned)).toMatchObject({ line_kind: 'item', orig_line_kind: 'deal_part', orig_parent_deal_quantity: 2 });
+    cost(order_id, ['RD_P1', 'RD_P2', 'RD', r.returned], {
+      [r.returned]: { quantity: 500, recipe_version_ids: { item: 'V-KG', options: [{ option_id: SPICY, recipe_version_id: 'V-SPICY', quantity: 1 }], linked: [] } },
+    });
+    const u = usage();
+    // the part: 500 g → 300 g beef sold; the remake: the same in comp. chili: 2 deals × 5 g each, sold and comp
+    expect(item(u, 'beef')).toEqual(figures(300, 300));
+    expect(item(u, 'chili')).toEqual(figures(10, 10));
+  });
+
+  it('[08c #16] a remake whose walk does not reach its first original → partial: its own item, its items partial, uncovered (C6)', async () => {
+    await start();
+    const order_id = takeaway([{ order_item_id: 'LO_N', item_id: FX.naan }]);
+    const copy = JSON.parse(db().prepare(`SELECT payload FROM events WHERE event_type = 'ItemAdded' AND json_extract(payload, '$.order_item_id') = 'LO_N'`).pluck().get() as string) as Record<string, unknown>;
+    append(kit!.hub, [
+      { stream_type: 'order', stream_id: order_id, event_type: 'ItemAdded', payload: { ...copy, order_item_id: 'LO_R', return_of: 'LO_GONE', price_minor: 0, line_total_minor: 0 } },
+      { stream_type: 'order', stream_id: order_id, event_type: 'ItemReturned', payload: { order_item_id: 'LO_GONE', mode: 'remake', replacement_order_item_id: 'LO_R' } },
+    ]);
+    expect(readDayLines(db(), today()).find((x) => x.order_item_id === 'LO_R')).toMatchObject({ is_remake: 1, orig_item_id: null });
+    cost(order_id, ['LO_R']); // even a `costed` row: the usage read finds no original, so the line is partial here
+    const u = usage();
+    expect(item(u, 'flour')).toEqual(figures(0, 100, 0, 0, 0, 'partial'));
+    expect(lineCoverage({ line_kind: 'item', cost_status: 'costed', recipe_ids_json: JSON.stringify({ item: 'V-NAAN', options: [], linked: [] }) }, { partial: true, quantityKnown: true })).toEqual({ covered: false, reason: 'partial_cost' });
+  });
+
   it('[08c #16] a remake with no cost row is still a remake (n-6): it adds nothing and is uncovered, never read as a fix or sold', async () => {
     await start();
     const r = await returnedLine(kit!, 'remake', { prefix: 'RN' });
@@ -570,6 +622,32 @@ describe('[08c C17] attribution, seq and coverage', () => {
     expect(item(u, 'beef')).toEqual(figures(250 + 250 + 300 + 300));
   });
 
+  it('[08c C17] a line partial only in money (cost_status partial, e.g. a missing price) keeps its exact usage and leaves item status costed; it stays uncovered', async () => {
+    await start();
+    const order_id = takeaway([{ order_item_id: 'MP_1', item_id: FX.naan, quantity: 2 }, { order_item_id: 'MP_2', item_id: FX.naan, quantity: 2 }]);
+    await closeBill(kit!, { order_id });
+    costAll(order_id, { MP_2: { cost_status: 'partial' } });
+    const u = usage();
+    expect(item(u, 'flour')).toEqual(figures(400));
+    expect(u.coverage_bp).toBe(5_000);
+  });
+
+  it('[08c C17] lineCoverage reasons (§6.6 uncovered_top): no cost row, item recipe missing, plain option without a recipe, other partial; a deal by its parts', () => {
+    const ids = (item: string | null, option: string | null = 'V-SPICY') => JSON.stringify({ item, options: [{ option_id: SPICY, recipe_version_id: option, quantity: 1 }], linked: [] });
+    const ok = { partial: false, quantityKnown: true };
+    expect(lineCoverage({ line_kind: 'item', cost_status: null, recipe_ids_json: null }, null)).toEqual({ covered: false, reason: 'no_cost_row' });
+    expect(lineCoverage({ line_kind: 'item', cost_status: 'no_recipe', recipe_ids_json: ids(null) }, null)).toEqual({ covered: false, reason: 'item_no_recipe' });
+    expect(lineCoverage({ line_kind: 'item', cost_status: 'partial', recipe_ids_json: ids('V-KAR', null) }, { partial: true, quantityKnown: true })).toEqual({ covered: false, reason: 'option_no_recipe' });
+    expect(lineCoverage({ line_kind: 'item', cost_status: 'partial', recipe_ids_json: ids('V-KAR') }, ok)).toEqual({ covered: false, reason: 'partial_cost' });
+    expect(lineCoverage({ line_kind: 'item', cost_status: 'costed', recipe_ids_json: ids('V-KAR') }, { partial: false, quantityKnown: false })).toEqual({ covered: false, reason: 'partial_cost' });
+    const good = lineCoverage({ line_kind: 'item', cost_status: 'costed', recipe_ids_json: ids('V-KAR') }, ok);
+    expect(good).toEqual({ covered: true, reason: null });
+    const deal = { line_kind: 'deal', cost_status: null, recipe_ids_json: null };
+    expect(lineCoverage(deal, null, [good, good])).toEqual({ covered: true, reason: null });
+    expect(lineCoverage(deal, null, [good, { covered: false, reason: 'option_no_recipe' }])).toEqual({ covered: false, reason: 'option_no_recipe' });
+    expect(lineCoverage(deal, null, [])).toEqual({ covered: false, reason: 'no_cost_row' });
+  });
+
   it('[08c C17] coverage by revenue: an uncosted line with revenue is uncovered; a deal is covered only when every part is', async () => {
     await start();
     const costedOrder = takeaway([{ order_item_id: 'CV_A', item_id: FX.naan, quantity: 2 }]);
@@ -653,6 +731,7 @@ describe('[08c C19] statement count and plan (usage half)', () => {
       expect(sql).toContain('json_each(:order_ids)');
       expect(sql).not.toMatch(/added_seq/);
     }
-    expect(seen[2]).toMatch(/events_stream|stream_type = 'order'/);
+    const plan3 = (db().prepare(`EXPLAIN QUERY PLAN ${seen[2]!}`).all({ order_ids: '[]', event_types: '["ItemVoided"]' }) as Array<{ detail: string }>).map((r) => r.detail);
+    expect(plan3.some((d) => /SEARCH events USING INDEX events_stream \(stream_type=\? AND stream_id=\?\)/.test(d)), plan3.join('\n')).toBe(true);
   });
 });
