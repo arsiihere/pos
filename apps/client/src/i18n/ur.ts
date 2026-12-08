@@ -2567,6 +2567,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'errors.BILL_HELD_ELSEWHERE': '{name} دوسرے کاؤنٹر پر اس بل کی ادائیگی لے رہے ہیں',
   'billing.desk.hold.taking': '{device} ({name}) ادائیگی لے رہا ہے · {time}',
   'billing.desk.next_all_held': 'انتظار کے سب بل کسی اور کاؤنٹر پر کھلے ہیں',
+  'billing.desk.credit_reprint': 'کریڈٹ نوٹ {ref} دوبارہ پرنٹ کریں · DUPLICATE',
   'billing.desk.comp_undo': 'دوبارہ چارج کریں',
   'billing.desk.comp_undone': '{item} دوبارہ چارج ہو گیا',
   'billing.desk.comp_paid': 'بل ادا ہو چکا — مفت آئٹم صرف کھلے بل پر واپس ہوتا ہے',

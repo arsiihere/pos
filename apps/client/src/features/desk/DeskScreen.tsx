@@ -1039,6 +1039,12 @@ export function DeskScreen(p: DeskScreenProps) {
     await data.printBillDocument({ doc: 'receipt', ref_id: inv.invoice_id });
     await refreshPaid();
   };
+  // ⚠️ 05 v1.0.74 QA16-27: a credit note printed again — the hub's reprint, marked DUPLICATE #n
+  const reprintCredit = async (credit_invoice_id: string) => {
+    const r = await data.printBillDocument({ doc: 'credit_note', ref_id: credit_invoice_id });
+    if (!r.ok) return setErr(errText(r.error));
+    await refreshPaid();
+  };
   const raised = (kind: 'reopen' | 'return' | 'petty' | 'settle' | 'drop', alert_id: string, sent_to?: string[]) => {
     // ⚠️ 05 v1.0.61 QA8-5 (R8-5): a bill request (reopen, return) keeps its bill — the wait shows on that bill only, and
     // the waiting list names it ("Token 7 · Reopen bill · Ali")
@@ -2107,6 +2113,7 @@ export function DeskScreen(p: DeskScreenProps) {
         clock={clock}
         offline={offline}
         onReprint={() => void reprint()}
+        onReprintCredit={(id) => void reprintCredit(id)}
         onReturn={() => (setFlowErr(null), setFlow({ kind: 'return' }))}
         onReopen={() => (setFlowErr(null), setFlow({ kind: 'reopen' }))}
         onScreen={p.flows?.showBillOnScreen === undefined ? null : () => p.flows?.showBillOnScreen?.(paidRow.bill_id)}

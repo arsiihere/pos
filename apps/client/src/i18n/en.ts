@@ -5022,6 +5022,7 @@ export const en = {
   'errors.BILL_HELD_ELSEWHERE': '{name} is taking payment for this bill on another counter', // S2: 409 BILL_HELD_ELSEWHERE
   'billing.desk.hold.taking': '{device} ({name}) is taking payment · {time}', // S2 (3): the frozen bill's banner on another counter
   'billing.desk.next_all_held': 'All waiting bills are open at another counter', // ⚠️ 05 v1.0.74 QA16-6: the automatic pick found only bills another counter is paying
+  'billing.desk.credit_reprint': 'Print credit note {ref} again · DUPLICATE', // ⚠️ 05 v1.0.74 QA16-27
   'billing.desk.comp_undo': 'Charge it again', // ⚠️ 05 v1.0.74 QA16-10: Undo a free item's button
   'billing.desk.comp_undone': '{item} is charged again', // ⚠️ 05 v1.0.74 QA16-10
   'billing.desk.comp_paid': 'The bill is paid — a free item is undone only on an open bill', // ⚠️ 05 v1.0.74 QA16-10: why not
