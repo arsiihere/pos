@@ -450,12 +450,16 @@ export class StaffDirectory {
 
   // M89: what the admin pages may show; the command pipeline stays the authority.
   // 05 row H-2: `manage-fiscal-settings` decides the /admin/fiscal/ entry; R-37: `close-business-day` for the Stock page.
-  adminPermissions(staffId: string): { 'manage-devices': boolean; 'manage-staff': boolean; 'manage-fiscal-settings': boolean; 'close-business-day': boolean } {
+  // ⚠️ Changed by 08c v1.1 (00 row H-1): `view-reports` (the admin Food cost page) is true for `allowed` OR
+  // `requires_approval` — a read cannot be approved (05 §6.23a), as `requireViewReports`; the other four stay allowed-only.
+  adminPermissions(staffId: string): { 'manage-devices': boolean; 'manage-staff': boolean; 'manage-fiscal-settings': boolean; 'close-business-day': boolean; 'view-reports': boolean } {
+    const reports = this.resolve(staffId, 'view-reports').grant;
     return {
       'manage-devices': this.resolve(staffId, 'manage-devices').grant === 'allowed',
       'manage-staff': this.resolve(staffId, 'manage-staff').grant === 'allowed',
       'manage-fiscal-settings': this.resolve(staffId, 'manage-fiscal-settings').grant === 'allowed',
       'close-business-day': this.resolve(staffId, 'close-business-day').grant === 'allowed',
+      'view-reports': reports === 'allowed' || reports === 'requires_approval',
     };
   }
 
