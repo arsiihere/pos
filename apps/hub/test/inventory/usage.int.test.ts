@@ -673,6 +673,8 @@ describe('[08c C17] attribution, seq and coverage', () => {
     expect(lineCoverage({ line_kind: 'item', cost_status: 'costed', recipe_ids_json: ids('V-KAR') }, { partial: false, quantityKnown: true }, undefined, versions)).toEqual({ covered: true, reason: null });
     // a deal passes its first uncovered part's reason
     expect(lineCoverage({ line_kind: 'deal', cost_status: null, recipe_ids_json: null }, null, [{ covered: true, reason: null }, gone])).toEqual(gone);
+    // no versions to compare against (config null / no inventory / inputs fell back): partial_cost as before
+    expect(lineCoverage({ line_kind: 'item', cost_status: 'costed', recipe_ids_json: ids('V-OLD') }, partial, undefined, new Set<string>())).toEqual({ covered: false, reason: 'partial_cost' });
   });
 
   it('[08c #23] theoreticalUsage: a costed line whose version is gone from the applied config stays uncovered — coverage_bp exact, unchanged (AD-36)', async () => {

@@ -159,10 +159,11 @@ type Warn = (fields: Record<string, unknown>, msg: string) => void;
 const LOGGED_IDS = 20;
 
 /**
- * Owner 2026-12-08 (b), 08 §7: once per request, when the day has non-fix lines whose `costed` row names a recipe version
- * not in the applied config (uncovered as `recipe_not_in_config`): `sale_cost.recipe_not_in_config` with the day id, the
- * line count and the distinct version ids (sorted, capped). Ids only, never a name (C11a). In memory, 0 statements;
- * never throws (a logger failure included).
+ * Owner 2026-12-08 (b), 08 §7: once per request, when the day has non-fix lines UNCOVERED with reason
+ * `recipe_not_in_config` (their `costed` row names a recipe version not in the applied config and their explosion is
+ * partial; a covered line is never counted): `sale_cost.recipe_not_in_config` with the day id, the count of those lines
+ * and their missing version ids (distinct, sorted, the first 20). Ids only, never a name (C11a). In memory, 0
+ * statements; never throws (a logger failure included).
  */
 function logVersionsNotInConfig(warn: Warn | undefined, business_day_id: string, lines: readonly DayLine[], inputs: CostInputs): void {
   try {
@@ -172,7 +173,7 @@ function logVersionsNotInConfig(warn: Warn | undefined, business_day_id: string,
     for (const l of lines) {
       if (isFixLine(l)) continue;
       const missing = versionsNotInConfig(l, inputs.versions);
-      if (missing.length === 0) continue;
+      if (missing.length === 0 || nonDealCoverage(inputs, l).reason !== 'recipe_not_in_config') continue;
       count += 1;
       for (const v of missing) ids.add(v);
     }
