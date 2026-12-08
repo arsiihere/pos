@@ -3129,7 +3129,7 @@ test('[05 v1.0.59 golden day 10 · R7-1, R6-8, R6-9, R6-10, R6-30 · QA10 R10-8,
 
 test('[05 v1.0.59 golden day 11 · DAY 2 · R7-8, R7-3, R6-9 · QA10 R10-6, R10-7, R10-3] the next day, all through the screens (Day 1 carried Token CA and CB unpaid and Ali\'s Bank / Raast payment still to verify: the desk lists the tokens "From yesterday", Token CA is paid; the day close lists "To verify · from <day 1>" and is never green on it; DR-0002 carries Token CB only and lists the payment to verify): Imran starts the day on Counter 2 → Sana opens her shift with Rs 5,000 on Counter 1 — no Day-1 tokens in Ready / hand over, no Day-1 alerts or toasts → T3 paid in cash, Token 21 by card → Sana closes Rs 10 SHORT (a reason first; Imran signs off on his phone: Short · Rs 10 · the reason) → Imran closes the day on his phone: the card totals start EMPTY → DR-0002 to the rupee', async ({ request, browser }) => {
   test.fail(FAIL_FIRST, 'R11-8, R11-6: fails on the base (fail first, QA11 process)');
-  test.fail(QA16_FAIL_FIRST, 'QA16-9: DR-0002 fails the paper guard on the base (fail first, QA16 process)');
+  // (QA16-9: this day's DR-0002 adds up on the base too — the Rs 1 case fails first in domain paper-check.test.ts; here it is a guard)
   minutes(60);
   // the carried tokens are Day 2's business ("From yesterday"), never in Ready / hand over
   const day1Tokens = [...ledger.bills.values()].filter((b) => 'order_id' in b.ref && (b as { token?: number | null }).token != null).map((b) => (b as unknown as { token: number }).token);
