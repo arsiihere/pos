@@ -185,7 +185,7 @@ export function DiscountSheet({ bill, reasons, busy, err, onCancel, onAsk, previ
       <div className="dk-kv dk-kv--b">
         {dt('disc.new_total')}
         {overCap ? (
-          <span className="dk-why--danger" data-disc-refused="">
+          <span className="dk-refused" data-disc-refused="">
             {fill(i18n('billing.desk.disc_refused'), { amount: kind === 'percent' ? `${text}%` : money(off) })}
           </span>
         ) : shownTotal === null ? <span className="muted">…</span> : <Money m={key === '' ? (bill.totals_by_mode.find((m) => m.class === 'cash')?.total_minor ?? t.total_minor) : shownTotal} />}
