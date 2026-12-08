@@ -4,7 +4,10 @@
 //    → coverage 0 and `unreliable` — through BOTH `theoreticalUsage` (usage.ts) and the real
 //    `GET /admin/queries/food-cost-day` handler;
 //  - #9 the same-day weight change 1 000 g → 1 500 g seen by `theoreticalUsage` (usage at 1 500 g);
-//  - #14 a weighed line voided before weighing, at a REAL bill close (CloseSplit): partial, money null.
+//  - #9 cross-day: reopen on a later day → weight change → re-close → D's cost AND usage unchanged (C16: usage reads
+//    the COSTED quantity, not the live one);
+//  - #14 a weighed line voided before weighing, at a REAL bill close (CloseSplit): partial, money null; a carried
+//    unweighed line weighed after its placing day closed → usage of D adds nothing, its item partial.
 // Test-only: no source change.
 import { OrderCostedPayload, type BranchConfig } from '@pos/events';
 import type Database from 'better-sqlite3';
@@ -19,8 +22,8 @@ import { theoreticalUsage } from '../../src/inventory/usage';
 import { currentConfigEntry, swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { appendOrder, FX, post, STAFF, type Reply } from '../billing/fixtures';
 import { openSession, pairDevice } from '../helpers/test-hub';
-import { toStage, voidLine } from '../voids/fixtures';
-import { closeBill, closeBusinessDay, startKit, weighedGramLine, type Kit } from './fixtures/bills';
+import { append, toStage } from '../voids/fixtures';
+import { closeBill, closeBusinessDay, nextDay, openNextDay, startKit, weighedGramLine, type Kit } from './fixtures/bills';
 
 let kit: Kit | undefined;
 
@@ -160,6 +163,8 @@ describe('[08c #15, C17] coverage when nothing is costed by a recipe', () => {
       expect(close.events.map((e) => e.event_type)).toContain('BusinessDayClosed');
       expect(close.events.map((e) => e.event_type)).not.toContain('OrderCosted');
       expect(db().prepare('SELECT COUNT(*) FROM sale_line_costs').pluck().get()).toBe(0);
+      // added_seq is set here by the live fold; on a real pre-08c database the O-3 migration's refold fills it (#36,
+      // added-seq.int.test.ts)
       expect(db().prepare('SELECT added_seq FROM order_lines WHERE order_item_id = ?').pluck().get(s.line)).toEqual(expect.any(Number));
 
       const u = usage(day);
@@ -172,7 +177,8 @@ describe('[08c #15, C17] coverage when nothing is costed by a recipe', () => {
       expect(r.totals.revenue_minor).toBe(u.revenue_minor);
       expect(r.totals).toMatchObject({ coverage_bp: 0, unreliable: true, uncosted_lines: 1, sold_cost_minor: 0 });
     } finally {
-      // back to the boot's lists for later files (a later test hub re-registers 05's and 08c's appenders)
+      // back to the boot's lists for later files: the day-close list emptied; the bill-close list is left empty on
+      // purpose — the next startKit (test hub boot) re-registers 05's and 08c's appenders on both lists
       resetDayCloseAppenders();
     }
   });
@@ -200,6 +206,27 @@ describe('[08c #9, C4a, C16] the same-day weight change seen by theoreticalUsage
     expect(u.items.get('beef')).toEqual({ sold: g(900), comp: g(0), void_waste: g(0), staff_meal: g(0), sold_after_count: g(0), status: 'costed' }); // 1 500 g × 0.6
     expect(u.coverage_bp).toBe(10_000);
   });
+
+  it('[08c #9, C16, Q-B] cross-day: D\'s bill reopened on D+1 → weight 1 000 g → 1 500 g → re-close: no re-cost; D\'s cost AND usage unchanged (usage reads the costed quantity, not the live one)', async () => {
+    kit = await startKit();
+    configureInventory();
+    const w = await weighedGramLine(kit, { prefix: 'X9U', grams: 1_000 });
+    const { bill_id } = await closeBill(kit, { order_id: w.order_id });
+    const D = openDayId();
+    const first = costRow(w.line);
+    expect(first).toMatchObject({ quantity: 1_000, trigger: 'bill_close' });
+    expect(usage(D).items.get('beef')).toMatchObject({ sold: g(600), status: 'costed' });
+
+    await nextDay(kit);
+    configureInventory();
+    ok(await post(kit.hub, kit.manager, 'reopen-bill', 'ReopenBill', { bill_id, reason_code: 'price_error' }), 'ReopenBill');
+    ok(await post(kit.hub, kit.manager, 'set-line-weight', 'SetLineWeight', { order_item_id: w.line, quantity: 1_500 }), 'SetLineWeight');
+    const re = ok(await reclose(bill_id), 'reclose');
+    expect(costedOf(re)).toEqual([]);
+    expect(db().prepare('SELECT quantity FROM order_lines WHERE order_item_id = ?').pluck().get(w.line)).toBe(1_500); // live
+    expect(costRow(w.line)).toEqual(first);
+    expect(usage(D).items.get('beef')).toMatchObject({ sold: g(600), status: 'costed' }); // still 1 000 g × 0.6
+  });
 });
 
 // ================================================================================================================ #14
@@ -219,7 +246,9 @@ describe('[08c #14, C16] a weighed line voided before weighing, at a real bill c
       ],
     });
     toStage(kit.hub, order_id, [fish], 'cooking');
-    voidLine(kit.hub, order_id, fish, 1); // before any LineWeightSet
+    // voided before any LineWeightSet, as wastage: a disposition that WOULD add void_waste (C13), so "adds nothing" below
+    // is the null-quantity rule (C16), not a void without disposition
+    append(kit.hub, [{ stream_type: 'order', stream_id: order_id, event_type: 'ItemVoided', payload: { order_item_id: fish, units: 1, disposition: 'wastage' } }], { actor: 'S_MGR' });
     expect(db().prepare('SELECT quantity, voided_units, units FROM order_lines WHERE order_item_id = ?').get(fish)).toEqual({ quantity: null, voided_units: 1, units: 1 });
 
     const { closes } = await closeBill(kit, { order_id });
@@ -235,8 +264,33 @@ describe('[08c #14, C16] a weighed line voided before weighing, at a real bill c
     expect(byId.get(naan)).toMatchObject({ quantity: 1, line_cost_minor: 15_000, cost_status: 'costed' });
     expect(costRow(fish)).toEqual({ quantity: null, line_cost_minor: null, cost_status: 'partial', trigger: 'bill_close' });
 
-    // C16: the null quantity adds nothing; beef (touched by the fish) partial; the naan's 100 g only
+    // C16: the null quantity adds nothing (no void_waste despite the wastage void); beef (touched by the fish) partial;
+    // the naan's 100 g only
     const u = usage();
     expect(u.items.get('beef')).toMatchObject({ sold: g(100), void_waste: g(0), status: 'partial' });
+  });
+
+  it('[08c #14, C16, Q-B] a carried unweighed line weighed on D+1 (its placing day closed): theoreticalUsage(D) adds nothing for it, beef partial; food-cost-day(D) uncosted_lines 1', async () => {
+    kit = await startKit();
+    configureInventory();
+    const line = 'UW14_F';
+    const { order_id } = appendOrder(kit.hub, { order_type: 'takeaway', placed_by: STAFF.orderTaker, lines: [{ order_item_id: line, item_id: FX.gram }] });
+    const D = openDayId();
+    ok(await post(kit.hub, kit.manager, 'carry-over-orders', 'CarryOverOrders', { order_ids: [order_id], reason_code: 'customer_will_pay_later' }), 'CarryOverOrders');
+    const closedDate = (kit.hub.deps.state.get() as { business_day: { business_date: string } }).business_day.business_date;
+    ok(await closeBusinessDay(kit), 'CloseBusinessDay D');
+    expect(costRow(line)).toEqual({ quantity: null, line_cost_minor: null, cost_status: 'partial', trigger: 'day_close' });
+
+    await openNextDay(kit, closedDate);
+    configureInventory();
+    toStage(kit.hub, order_id, [line], 'cooking');
+    ok(await post(kit.hub, kit.manager, 'set-line-weight', 'SetLineWeight', { order_item_id: line, quantity: 1_500 }), 'SetLineWeight');
+    expect(db().prepare('SELECT quantity FROM order_lines WHERE order_item_id = ?').pluck().get(line)).toBe(1_500); // live
+    expect(costRow(line)).toMatchObject({ quantity: null }); // costed: still unknown
+
+    const u = usage(D);
+    expect(u.items.get('beef')).toEqual({ sold: g(0), comp: g(0), void_waste: g(0), staff_meal: g(0), sold_after_count: g(0), status: 'partial' });
+    const r = await foodCostDay(D);
+    expect(r.totals.uncosted_lines).toBe(1);
   });
 });
