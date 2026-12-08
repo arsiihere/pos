@@ -1,5 +1,5 @@
 import type { BranchConfig } from '@pos/events';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { t } from '../../../../i18n';
 import { fill } from '../../../../i18n/en';
 import { Ico, Ring } from '../../../alerts/ui';
@@ -35,6 +35,8 @@ export interface CartProps {
   canSend: boolean;
   /** why Send is off besides problems (dine-in seating not found), or null */
   blocked: string | null;
+  /** ⚠️ 02b v1.0.45 DN-B42 (QA2 D2-5): the blocked message's way out ("Back to the floor", "Open T1's order") */
+  blockedActs?: ReactNode;
   /** #36 day not started: replaces the footer's actions (02b-B11); the ready line says "Times show after Start day" */
   day: ReactNode;
   /** 02b-TK C1-2: the takeaway customer row (name / phone) over the lines, or absent */
@@ -75,9 +77,60 @@ export interface CartProps {
   offline?: boolean;
   /** L-CLIENT-6a item 8 (frame CartNote): the order note, shown in a takeaway cart with Edit */
   note?: string | undefined;
+  /** ⚠️ 02b v1.0.42 DN-G7 (frame OrderNaanAfter): the cart has After-karahi lines — the naan note under the promise */
+  afterNote?: boolean;
+  /** ⚠️ 02b v1.0.42 DN-G7 (§3.12): a refused chained held round's lines are back — Discard / Hold again / Send now */
+  notSent?: NotSentActions | undefined;
 }
 
-function GroupHead({ group, utcOffsetMs, takeaway }: { group: CartGroup; utcOffsetMs: number; takeaway: boolean }) {
+export interface NotSentActions {
+  /** Hold again is offered only while the seating has an open bill */
+  canHold: boolean;
+  onDiscard(): void;
+  onHold(): void;
+  onSendNow(): void;
+}
+
+/** ⚠️ 02b v1.0.42 DN-G7 (§3.12, [H-4]): never automatic — Send now asks first ("Naan goes to the kitchen now"). */
+function NotSentBar({ a }: { a: NotSentActions }) {
+  const [asking, setAsking] = useState(false);
+  return (
+    <li className="dn-ns" data-naan-not-sent="" role="group">
+      {asking && <span className="dn-ns__q">{t('dn.c.ns_confirm')}</span>}
+      <button type="button" className="btn" onClick={() => (asking ? setAsking(false) : a.onDiscard())}>
+        {t(asking ? 'common.cancel' : 'dn.c.ns_discard')}
+      </button>
+      {!asking && a.canHold && (
+        <button type="button" className="btn" onClick={a.onHold}>
+          {t('dn.c.ns_hold')}
+        </button>
+      )}
+      <button type="button" className={asking ? 'btn btn--primary' : 'btn'} onClick={() => (asking ? (setAsking(false), a.onSendNow()) : setAsking(true))}>
+        {t('dn.c.ns_send')}
+      </button>
+    </li>
+  );
+}
+
+/** ⚠️ 02b v1.0.49 DN-B57 (QA15 NIT): a dine-in kitchen group that holds a counter line (a drink served with the food)
+ *  is "All together", never "Food together" */
+export const togetherKey = (takeaway: boolean, withCounter: boolean): 'c.kitchen' | 'cart.all_together' | 'cart.food_together' => (takeaway ? 'c.kitchen' : withCounter ? 'cart.all_together' : 'cart.food_together');
+
+/** a cart line of an item made at the counter station (Ready at once: drinks, sweets) */
+export function counterLine(config: BranchConfig, v: LineView): boolean {
+  const item = config.items.find((i) => i.item_id === v.line.item_id);
+  return item !== undefined && config.stations.some((s) => s.station_id === item.station_id && (s as { is_counter?: boolean }).is_counter === true);
+}
+
+function GroupHead({ group, utcOffsetMs, takeaway, withCounter = false }: { group: CartGroup; utcOffsetMs: number; takeaway: boolean; withCounter?: boolean }) {
+  // ⚠️ 02b v1.0.42 DN-G7 (frame OrderNaanAfter): "After karahi · hot" — no promise of its own (you send it)
+  if (group.kind === 'after')
+    return (
+      <li className="grp grp--after" data-group-after="">
+        <Ico name="clock" />
+        {t('dn.c.grp_after')}
+      </li>
+    );
   if (group.kind === 'counter')
     return (
       <li className="grp">
@@ -93,7 +146,7 @@ function GroupHead({ group, utcOffsetMs, takeaway }: { group: CartGroup; utcOffs
     return (
       <li className="grp">
         <Ico name={takeaway ? 'pot' : 'clock'} />
-        {t(takeaway ? 'c.kitchen' : 'cart.food_together')}
+        {t(togetherKey(takeaway, withCounter))}
         <span className="end" dir="ltr">
           <b className="num">{timeText(group.promise_ms, utcOffsetMs)}</b>
         </span>
@@ -102,7 +155,7 @@ function GroupHead({ group, utcOffsetMs, takeaway }: { group: CartGroup; utcOffs
   return (
     <li className="grp">
       <Ico name={takeaway ? 'pot' : 'clock'} />
-      {t(takeaway ? 'c.kitchen' : 'cart.food_together')}
+      {t(togetherKey(takeaway, withCounter))}
     </li>
   );
 }
@@ -111,7 +164,7 @@ export function sendLabel(p: { problems: number; primary?: string | undefined })
   return p.problems > 0 ? fill(t('cart.fix_first'), { n: String(p.problems) }) : (p.primary ?? t('cart.send'));
 }
 
-export function CartList(p: Pick<CartProps, 'config' | 'unitOf' | 'utcOffsetMs' | 'groups' | 'actions' | 'qchips'> & { phoneTakeaway?: boolean; takeaway?: boolean }) {
+export function CartList(p: Pick<CartProps, 'config' | 'unitOf' | 'utcOffsetMs' | 'groups' | 'actions' | 'qchips' | 'notSent'> & { phoneTakeaway?: boolean; takeaway?: boolean }) {
   // L-CLIENT-6a item 5 (frames HomeKiosk, CartTimeDelta): every takeaway line carries its − n + stepper
   const takeaway = p.takeaway === true || p.phoneTakeaway === true;
   return (
@@ -125,8 +178,9 @@ export function CartList(p: Pick<CartProps, 'config' | 'unitOf' | 'utcOffsetMs' 
         </li>
       )}
       {p.groups.map(({ group, lines }, i) => [
-        <GroupHead key={`g${i}`} group={group} utcOffsetMs={p.utcOffsetMs} takeaway={takeaway} />,
+        <GroupHead key={`g${i}`} group={group} utcOffsetMs={p.utcOffsetMs} takeaway={takeaway} withCounter={lines.some((v) => counterLine(p.config, v))} />,
         ...lines.map((v) => <CartLineRow key={v.line.key} view={v} config={p.config} unitOf={p.unitOf} utcOffsetMs={p.utcOffsetMs} actions={p.actions} qchips={p.qchips === true} alwaysStepper={takeaway} />),
+        ...(group.kind === 'after' && p.notSent !== undefined && lines.some((v) => v.line.not_sent !== undefined) ? [<NotSentBar key="ns" a={p.notSent} />] : []),
       ])}
     </ul>
   );
@@ -154,6 +208,7 @@ export function Cart(p: CartProps) {
         <div className="msg cart__msg c-warn" role="alert">
           <Ico name="warn" />
           <span>{p.blocked}</span>
+          {p.blockedActs}
         </div>
       )}
       {p.problems > 0 && (
@@ -168,7 +223,7 @@ export function Cart(p: CartProps) {
           <span>{fill(t('c.pick_late'), { can: timeText(p.pickupLate.can_ms, p.utcOffsetMs), asked: timeText(p.pickupLate.asked_ms, p.utcOffsetMs) })}</span>
         </div>
       )}
-      <CartList config={p.config} unitOf={p.unitOf} utcOffsetMs={p.utcOffsetMs} groups={p.groups} actions={p.actions} qchips={p.qchips === true} takeaway={p.itemsLabel === true} />
+      <CartList config={p.config} unitOf={p.unitOf} utcOffsetMs={p.utcOffsetMs} groups={p.groups} actions={p.actions} qchips={p.qchips === true} takeaway={p.itemsLabel === true} notSent={p.notSent} />
       <div className="cart__foot">
         {p.itemsLabel === true ? (
           // an empty takeaway cart has no time to tell (L-CLIENT-6a item 11): only the line sum
@@ -192,14 +247,21 @@ export function Cart(p: CartProps) {
           <strong dir={MONEY_DIR}>{p.total_minor === null ? '—' : money(p.total_minor)}</strong>
         </div>
         )}
+        {/* ⚠️ 02b v1.0.42 DN-G7 (frame OrderNaanAfter): the promise is the round's; the naan waits for Send naan */}
+        {p.afterNote === true && (
+          <div className="dn-naan-note" data-naan-note="">
+            {t('dn.c.naan_note')}
+          </div>
+        )}
         {p.day !== null ? (
           p.day
         ) : (
           <>
             {p.serve !== undefined && !empty && <ServeSwitch state={p.serve.state} onSet={p.serve.onSet} />}
             {!empty && p.serveChoice}
-            {/* L-CLIENT-6a item 8 (frame CartNote): a saved order note shows in the takeaway cart; its button edits it */}
-            {p.itemsLabel === true && p.note !== undefined && (
+            {/* L-CLIENT-6a item 8 (frame CartNote): a saved order note shows in the takeaway cart; its button edits it.
+                ⚠️ 02a-DINE U2 (QA D1-18, 02a v1.1.14 §8 DN-7): and in the dine-in cart before Send */}
+            {p.note !== undefined && (
               <div className="tk-note tk-note--set" data-note="">
                 <Ico name="note" />
                 <span className="tk-note__t" dir="auto">
@@ -215,7 +277,7 @@ export function Cart(p: CartProps) {
                     {t(p.note === undefined ? 'c.note_add' : 'c.note_edit')}
                   </>
                 ) : (
-                  t('cart.note')
+                  t(p.note === undefined ? 'cart.note' : 'c.note_edit')
                 )}
               </button>
               <button type="button" className="btn" disabled={empty} onClick={p.onHold}>

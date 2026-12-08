@@ -1,0 +1,23 @@
+{
+  "event_id": "01J00000000000000000000001",
+  "tenant_id": "01J00000000000000000000002",
+  "branch_id": "01J00000000000000000000003",
+  "schema_version": 1,
+  "occurred_at": 1761000000000,
+  "recorded_at": 1761000000000,
+  "actor_id": null,
+  "device_id": "hub",
+  "seq": 1,
+  "stream_type": "hub",
+  "stream_id": "01J00000000000000000000003",
+  "event_type": "CardMethodSettlementRecorded",
+  "payload": {
+    "business_date": "2025-10-20",
+    "mode_id": "card",
+    "pos_total_minor": 250000,
+    "typed_total_minor": 249000,
+    "difference_minor": -1000,
+    "by_staff_id": "01J0000000000000000000002A",
+    "note_id": null
+  }
+}

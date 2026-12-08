@@ -1,0 +1,21 @@
+// 05 v1.0.43 DU-1: the cash desk layer (dk-), loaded by the desk screens as the takeaway screens load the 02b-TK layer
+// (features/staff/orders/takeaway/styles.ts). Not in app/ui-kit-staff.ts: its tests pin staff-02-additions.css last.
+import '../../../../../packages/ui-kit/components/staff-05-desk.css';
+// 05 v1.0.47 QA-20 – QA-29: the desk QA round 1 fixes
+import '../../../../../packages/ui-kit/components/staff-05-desk-qa1.css';
+// 05 v1.0.48 QB-1 – QB-17 (desk part): the desk QA round 2 fixes
+import '../../../../../packages/ui-kit/components/staff-05-desk-qa2-desk.css';
+import '../../../../../packages/ui-kit/components/staff-05-desk-qc.css';
+import '../../../../../packages/ui-kit/components/staff-05-desk-qe.css';
+// 05 v1.0.50 QD-1 – QD-13 (desk part): the desk QA round 3 fixes
+import '../../../../../packages/ui-kit/components/staff-05-desk-qa3.css';
+// 05 v1.0.50 S2: the bill hold (a frozen bill, the hold banner)
+import '../../../../../packages/ui-kit/components/staff-05-desk-s2.css';
+// 05 v1.0.58 QA6 (screens lane): no unstyled text box
+import '../../../../../packages/ui-kit/components/staff-05-desk-qa6.css';
+// 05 v1.0.60 QA7 (screens lane): no toast over the pay panel
+import '../../../../../packages/ui-kit/components/staff-05-desk-qa7.css';
+// ⚠️ 05 v1.0.71 QA13-6: the shift-close count never under the side panel at a laptop's width
+import '../../../../../packages/ui-kit/components/staff-05-desk-qa13.css';
+// ⚠️ 05 v1.0.73 QA15-10, QA15 NIT: the person menu above the counter's panels; the kiosk bar never wraps off the desk
+import '../../../../../packages/ui-kit/components/staff-05-desk-qa15.css';

@@ -7,6 +7,7 @@ import { branchConfig } from '../sync/branch-config-holder.js';
 import { hostFlags } from './host-flags.js';
 import { rawDbOf } from './read-only-tx.js';
 import { checkpointAfterPass, type ErrorLog, type SnapshotDeps } from './snapshots.js';
+import { guardFires } from './fire-guard.js';
 
 // 03a §6.2, §3.6.1: the `fires` tick, registered right after 01d's `alerts` (registerEngineBootSteps). Engine intents
 // only; its alerts are `fires_alerts`' (task 22a).
@@ -22,7 +23,8 @@ import { checkpointAfterPass, type ErrorLog, type SnapshotDeps } from './snapsho
 //   4. the drafts, stamped (no envelope from the engine): one transaction, one applyEvents (the writer, AD-28).
 //   After commit (the fold is in the state): the checkpoint check again (AD-20: an abandon pass's release is what
 //   makes noOrderInEngine true, test 111 "that pass"), and the deferred freeze-entry stations.
-// Statements: 0 in due; 0 reads in intents, so a pass with work runs only its appends.
+// Statements: 0 in due; 0 reads in intents, so a pass with work runs only its appends. ⚠️ 03a v1.2.16 EQ1-6/7: + 1
+// read (fire-guard.ts) when the pass fires a line.
 
 interface FiresHost {
   deps: SnapshotDeps;
@@ -220,7 +222,8 @@ export const firesTick: TickDef = {
       if (next === null || canonicalJson(next) === canonicalJson(state.config ?? null)) return [];
       return [stamp({ stream_type: 'station', stream_id: tx.branchId, event_type: 'EngineConfigApplied', schema_version: 1, payload: next }, now)];
     }
-    const drafts = getTickIntents(state, now).map((d) => stamp(d, now));
+    // ⚠️ 03a v1.2.16 EQ1-6, EQ1-7 (D1-1 guard, D1-19): 1 statement when the pass fires a line
+    const drafts = guardFires(tx.db, state, getTickIntents(state, now).map((d) => stamp(d, now)), now);
     const crossed = host.crossed;
     tx.onCommit(() => {
       host.crossed = [];

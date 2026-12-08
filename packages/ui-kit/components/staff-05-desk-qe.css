@@ -1,0 +1,28 @@
+/* 05 v1.0.51 QE-1 (R3-16, R3-15) — the cashier desk's alert strip: one fixed-height line at the top of the rail, always
+   there (empty or not), so no alert card floats over the rail / bill / pay column and nothing moves when one arrives.
+   Urgent = red. Open shows the cards in a sheet (alerts/DeskStrip.tsx). Manager tools and the phone keep the 01d stack. */
+.dk-rail > .dk-alerts { flex: none; height: 56px; padding: 6px 16px 0; box-sizing: border-box; }
+.dk-alerts__strip { display: flex; align-items: center; gap: 10px; height: 50px; padding: 0 6px 0 12px; border-radius: var(--radius-md); background: var(--surface-sunken); color: var(--ink-muted); font-size: 15px; font-weight: 600; overflow: hidden; }
+.dk-alerts__strip--on { background: var(--info-tint); color: var(--ink); }
+.dk-alerts__strip--urgent { background: var(--danger); color: var(--on-danger, #fff); }
+.dk-alerts__strip .ico { flex: none; width: 20px; height: 20px; }
+.dk-alerts__text { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dk-alerts__noapp { font-weight: 500; }
+.dk-alerts__strip .dk-alerts__open { flex: none; min-height: 40px; padding-inline: 16px; font-size: 15px; }
+.dk-alerts__strip--urgent .dk-alerts__open { background: #fff; color: var(--danger); border-color: transparent; }
+/* the sheet: the same 01d cards, stacked in the page flow (never floating) and scrolling */
+.dk-root .tk-sheet.dk-alerts__sheet { bottom: auto; max-height: calc(100% - 120px); padding: 20px 24px 24px; gap: 14px; display: flex; flex-direction: column; box-sizing: border-box; }
+.dk-alerts__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.dk-alerts__head h2 { margin: 0; font-size: 20px; }
+.pu:has(.dk-root) .dk-root .dk-alerts__sheet .abns.abns--sheet { position: static; inset: auto; width: auto; max-height: none; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; pointer-events: auto; }
+.dk-root .dk-alerts__sheet .abns.abns--sheet .abn { position: static; width: auto; max-width: none; }
+/* ⚠️ 05 v1.0.52 QA4-11 (R4-11, F5): a toast on the cashier desk shows IN the strip's line (over the strip for its few
+   seconds) — never over the pay column or the bill; nothing moves. Targets ≥ 56 px: the strip line is 60 px. */
+.dk-rail > .dk-alerts { position: relative; height: 66px; }
+.dk-alerts__strip { height: 60px; }
+.dk-alerts__strip .dk-alerts__open { min-height: 56px; }
+.dk-rail > .dk-alerts > .dk-alerts__toast { position: absolute; inset: 6px 16px 0; z-index: 3; }
+.dk-rail > .dk-alerts > .dk-alerts__toast:empty { display: none; }
+.dk-root .dk-rail > .dk-alerts > .dk-alerts__toast > .tk-toast,
+.dk-root .dk-rail > .dk-alerts > .dk-alerts__toast > .toast { position: static; inset: auto; transform: none; width: auto; max-width: none; height: 60px; margin: 0; box-sizing: border-box; padding: 0 6px 0 12px; font-size: 15px; overflow: hidden; }
+.dk-rail > .dk-alerts > .dk-alerts__toast .tk-btn { min-height: 56px; }

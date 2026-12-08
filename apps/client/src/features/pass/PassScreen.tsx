@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { RefundedNotes } from '../kds/station/RefundedNotes';
 import { t } from '../../i18n';
 import { Ring } from '../alerts/ui';
 import { fill } from '../../i18n/en';
@@ -32,6 +33,7 @@ import { counterTimeOf } from '../staff/orders/takeaway/queue-model';
 import { createBillEligibility, createCustomerHandover, customerButton, customerIdent, eligibilityOf, type Eligibility } from './actions/customer';
 import { AskChip, AskSheet, type AskItem } from './actions/AskSheet';
 import { bagLate, bagPending, bagPickupOk, bagState, bagsOf, type PassBag } from './bags';
+import { partReady } from './cards/readiness';
 import { money } from '../staff/orders/money';
 import { createHandovers } from '../staff/orders/takeaway/handover';
 import { idleHoldOf } from '../staff/orders/lock/idle-hold';
@@ -401,6 +403,8 @@ export function PassScreen() {
     <main className={lastCustomer !== null ? 'pass pass--undo' : 'pass'}>
       {!up && <Offline />}
       {archived ? <PointArchived /> : !allowed && <ReadOnly />}
+      {/* ⚠️ 03b v1.0.29 KQ14-1 (QA14-14 MAJOR): lines a full refund closed — "Refunded · don't cook" until OK */}
+      {snap.refunded !== undefined && snap.refunded.length > 0 && <RefundedNotes notes={snap.refunded} onOk={() => pass.store.dismissRefunded()} />}
       {/* the station strip only where it carries something (lanes to switch, a dark station); "no screen" is on the cards (v1.0.17 §8) */}
       {view.stations.some((st) => st.dark || st.lanes.lane_count > 1) && (
         <StationStrip stations={view.stations} api={canRun ? kds : null} up={up} wrap={shell.portrait} />
@@ -467,10 +471,13 @@ export function PassScreen() {
               // ⚠️ 03b v1.0.19 §8: never on a takeaway / parking bag already marked ready (`sent`): its primary is Handed to
               // customer, which serves every live line; a dine-in card keeps Ready to serve for lines finished later (v1.0.10)
               const bagging = canRun && bagOk && pending.length > 0 && state !== 'none' && !(counter && state === 'sent');
+              // ⚠️ 03b v1.0.26 KQ2-2 (QA2 D2-4): the primary stays, but it acts only while a pending line is done (the hub
+              // hands over what is done; nothing done is refused)
+              const anyDone = pending.some((p) => p.lines.some((l) => l.stage === 'done'));
               if (bagging) {
                 const b = busy.has(key);
                 buttons.push(
-                  <button key="ready" type="button" className={b ? 'btn btn--ready busy' : 'btn btn--ready'} aria-busy={b} disabled={!up} onClick={() => tapReady(bag)}>
+                  <button key="ready" type="button" className={b ? 'btn btn--ready busy' : 'btn btn--ready'} aria-busy={b} disabled={!up || !anyDone} onClick={() => tapReady(bag)}>
                     {counter ? (
                       <BagIcon />
                     ) : (
@@ -546,9 +553,13 @@ export function PassScreen() {
               // 02b-TK L-CLIENT-1 item 2 (03b v1.0.16 §3.4 Not collected, R8): amber only once the whole bag is ready
               const late = bagLate(bag, nowMs);
               // the Ready band: only when every order of the bag is marked ready (the latest Ready); Undo undoes each
-              const readies = state === 'sent' ? bag.orders.filter((x) => x.ready !== null) : [];
+              // ⚠️ 03b v1.0.30 KQ15-2 (QA15-3): a part Ready (a line not in it still cooking) shows "{n} of {all} ready",
+              // never "Ready"; its Undo stays for 30 s
+              const readies = state === 'sent' ? bag.orders.filter((x) => x.ready !== null) : bag.orders.filter((x) => x.ready !== null && partReady(x) !== null);
               const last = readies.reduce<(typeof readies)[number] | null>((a, x) => (a === null || x.ready!.at > a.ready!.at ? x : a), null);
-              const band = last === null ? null : readyBand(last.ready!, nowMs, shell.clock.utcOffsetMs, pass.names);
+              const whole = last === null ? null : readyBand(last.ready!, nowMs, shell.clock.utcOffsetMs, pass.names);
+              const part = state === 'sent' ? null : readies.reduce((n, x) => ({ n: n.n + partReady(x)!.n, all: n.all + partReady(x)!.all }), { n: 0, all: 0 });
+              const band = whole === null || part === null ? whole : { ...whole, text: partText(whole.text, part) };
               const undoable = readies.filter((x) => readyBand(x.ready!, nowMs, shell.clock.utcOffsetMs, pass.names).undoLeft !== null && !x.lines.some((l) => l.handed_over));
               const h = bag.orders.map((x) => ({ x, h: handed.get(x.order_id) })).find((y) => y.h !== undefined);
               const msg = msgs.get(key) ?? (h === undefined ? null : handedLine(h.h!, h.x));
@@ -680,6 +691,13 @@ export function PassScreen() {
       )}
     </main>
   );
+}
+
+/** ⚠️ 03b v1.0.30 KQ15-2: "Ready · 5:28 PM · Kashif" → "1 of 5 ready · 5:28 PM · Kashif" */
+function partText(text: string, part: { n: number; all: number }): string {
+  const head = fill(t('pass.part_ready'), { n: String(part.n), all: String(part.all) });
+  const [, ...rest] = text.split(' · ');
+  return [head, ...rest].join(' · ');
 }
 
 /** the bag glyph of the Takeaway tab and Bag ready */

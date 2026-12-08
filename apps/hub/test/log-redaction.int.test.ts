@@ -160,9 +160,10 @@ async function runAuth(): Promise<string[]> {
 }
 
 function assertAbsent(hub: TestHub, secrets: string[]): void {
-  // Fastify's numeric `responseTime` (ms, many decimals) can contain a short PIN such as '1234' by chance;
-  // it is never a secret, so it is dropped before the search (a flake seen in CI, 2026-11-23).
-  const logs = hub.logs().replace(/"responseTime":[0-9.eE+-]+/g, '"responseTime":0');
+  // Pino's numeric fields — `responseTime` (ms, many decimals), `time` (epoch ms), `pid` — can contain a
+  // short PIN such as '1234' by chance; they are never secrets, so they are zeroed before the search
+  // (flakes seen in CI: responseTime 2026-11-23, time 2026-12-01).
+  const logs = hub.logs().replace(/"(responseTime|time|pid)":[0-9.eE+-]+/g, '"$1":0');
   expect(logs.length).toBeGreaterThan(0);
   for (const secret of secrets) {
     expect(logs, secret).not.toContain(secret);

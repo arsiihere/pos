@@ -1,0 +1,12 @@
+# Kitchen ticket · delivery · 32 columns · gutter: B=bold, size WxH, I=inverse
+     +--------------------------------+
+ B22I|▓▓▓▓ＤＥＬＩＶＥＲＹ▓▓Ｄ１２▓▓▓▓|
+ B...|BIRYANI                  2:10 PM|
+ B12.|READY BY                 2:25 PM|
+ ....|Rider Faisal - out by 2:30 PM   |
+ ....|================================|
+ B12.|2 x CHICKEN BIRYANI             |
+ B...|- raita alag                    |
+ B12.|1 x ZARDA                       |
+     +--------------------------------+
+     ✂ cut (GS V 66 0)

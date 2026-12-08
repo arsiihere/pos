@@ -77,6 +77,8 @@ export function pointLineIds(state: EngineState, point_id: string, now: number):
   for (const id in state.lines) {
     const l = state.lines[id]!;
     if (!LIVE.has(l.stage) || pointOfLine(state, id) !== point_id) continue;
+    // ⚠️ 03b v1.0.23 KQ1-2 (D1-12): a held order's lines are not on the Pass until sent (or fired by Paid)
+    if (state.orders[l.order_id]?.held === true) continue;
     let keep = inEngine.get(l.order_id);
     if (keep === undefined) inEngine.set(l.order_id, (keep = isOrderInEngine(state, l.order_id, now)));
     if (keep) ids.push(id);
@@ -155,6 +157,8 @@ function stationShownIds(state: EngineState, station_id: string): string[] {
   const ids: string[] = [];
   for (const id in state.lines) {
     const l = state.lines[id]!;
+    // ⚠️ 03b v1.0.26 KQ2-1 (QA2 D2-3): a held order's lines reach no KDS / Pass frame until sent (or fired by Paid)
+    if (state.orders[l.order_id]?.held === true) continue;
     if (l.station_id === station_id && (l.stage === 'added' || l.stage === 'cooking')) ids.push(id);
   }
   return ids;

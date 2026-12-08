@@ -41,6 +41,18 @@ export interface CartLine {
   comp_it?: boolean;
   /** E-7 / Q-7: the line arrived without its choices; the screen opens its options sheet once (the sheet clears it) */
   pick_options?: boolean;
+  /** ⚠️ 02b v1.0.42 DN-G7 (§8, rulings C-5, C-6): "After karahi" — sent as a held round chained after the round (§3.12) */
+  after_karahi?: true;
+  /** ⚠️ 02b v1.0.42 DN-G7 (§3.12): the chained held round was refused — "not sent · <reason>"; `bill_order_id` = the bill
+   *  that round was for (Hold again) */
+  not_sent?: NotSent;
+}
+
+/** ⚠️ 02b v1.0.42 DN-G7: why a chained held round came back (the hub's code and the item it named) */
+export interface NotSent {
+  code: string;
+  item_id?: string;
+  bill_order_id?: string;
 }
 
 export interface Cart {
@@ -226,9 +238,33 @@ export function addTap(cart: Cart, item_id: string, newKey: () => string, o: { f
   return { ...cart, lines: [...cart.lines, line] };
 }
 
-/** Adds a line built by a sheet (options, deal, weight; 26c). */
-export function addLine(cart: Cart, line: CartLine): Cart {
-  return { ...cart, lines: [...cart.lines, line] };
+/**
+ * Adds a line built by a sheet (options, deal, weight; 26c). ⚠️ 02b v1.0.48 DN-B55 (QA14 NIT): a piece line the same as
+ * one already in the cart (item, options with their per-unit quantities, note, serve choice; not a zone, deal,
+ * weighed, "After karahi" or "Sent again" line) is one more on that line — Naan added in two goes is one line of 4, not
+ * 1 + 3. `isPiece` = the item's day sale unit is `piece` (weighed / measured lines never merge).
+ */
+export function addLine(cart: Cart, line: CartLine, isPiece: (item_id: string) => boolean = () => false): Cart {
+  const into = mergeInto(cart, line, isPiece);
+  if (into === undefined) return { ...cart, lines: [...cart.lines, line] };
+  return { ...cart, lines: cart.lines.map((l) => (l === into ? { ...l, quantity: (l.quantity ?? 0) + (line.quantity ?? 0) } : l)) };
+}
+
+/** DN-B55: the cart line `line` would be added onto (undefined = a line of its own) */
+export function mergeInto(cart: Cart, line: CartLine, isPiece: (item_id: string) => boolean): CartLine | undefined {
+  return line.item_id !== undefined && isPiece(line.item_id) ? cart.lines.find((l) => sameLine(l, line)) : undefined;
+}
+
+const optionsKey = (o: readonly CartOption[]): string =>
+  o
+    .map((x) => `${x.option_id}:${x.quantity}`)
+    .sort()
+    .join(',');
+const mergeable = (l: CartLine): boolean =>
+  l.item_id !== undefined && l.deal_id === undefined && l.deal_choices === undefined && l.quantity !== null && l.from_zone !== true && l.after_karahi !== true && l.not_sent === undefined && l.comp_it !== true && l.pick_options !== true;
+/** DN-B55: two piece lines that cook and price the same */
+function sameLine(a: CartLine, b: CartLine): boolean {
+  return mergeable(a) && mergeable(b) && a.item_id === b.item_id && a.kitchen_note === b.kitchen_note && a.serve_mode === b.serve_mode && optionsKey(a.options) === optionsKey(b.options);
 }
 
 export function replaceLine(cart: Cart, line: CartLine): Cart {
@@ -245,12 +281,45 @@ export function removeLine(cart: Cart, key: string): Cart {
   return { ...cart, lines: cart.lines.filter((l) => l.key !== key) };
 }
 
+// ⚠️ 02b v1.0.42 DN-G7 (§8, §3.12; rulings C-5, C-6): "After karahi" lines
+
+/** The line's "After karahi" chip: on moves it to the After karahi group; off brings it back (and clears "not sent"). */
+export function toggleAfterKarahi(cart: Cart, key: string): Cart {
+  return {
+    ...cart,
+    lines: cart.lines.map((l) => {
+      if (l.key !== key) return l;
+      return l.after_karahi !== true ? { ...l, after_karahi: true } : plainOf(l);
+    }),
+  };
+}
+
+/** The line without its After-karahi and "not sent" marks (a plain line). */
+export function plainOf(line: CartLine): CartLine {
+  const rest = { ...line };
+  delete rest.after_karahi;
+  delete rest.not_sent;
+  return rest;
+}
+
+/** Send's two rounds: (1) the cart without the After-karahi lines (its note and serve choice), (2) those lines. */
+export function splitAfterKarahi(cart: Cart): { now: Cart; after: CartLine[] } {
+  return { now: { ...cart, lines: cart.lines.filter((l) => l.after_karahi !== true) }, after: cart.lines.filter((l) => l.after_karahi === true) };
+}
+
+/** The chained held round came back refused: its lines, marked "not sent" with the hub's code. */
+export function markNotSent(lines: readonly CartLine[], why: NotSent): CartLine[] {
+  return lines.map((l) => ({ ...l, after_karahi: true, not_sent: { ...why } }));
+}
+
 // --------------------------------------------------------------------------------------- preview draft
 
 export interface DraftTarget {
   order_type: OrderType;
   table_id?: string;
   seating_id?: string;
+  /** ⚠️ 02b v1.0.42 DN-2: a FREE table (no seating yet) */
+  open_table?: { table_id: string; party_size: number };
 }
 
 /** §6.14: the SubmitOrder lines without ids; the temp keys are the device ids, so a reply maps onto the lines. */
@@ -259,6 +328,7 @@ export function toEtaDraft(cart: Cart, target: DraftTarget): EtaDraft {
     order_type: target.order_type,
     ...(target.table_id === undefined ? {} : { table_id: target.table_id }),
     ...(target.seating_id === undefined ? {} : { seating_id: target.seating_id }),
+    ...(target.open_table === undefined ? {} : { open_table: { ...target.open_table } }),
     ...(cart.order_note === undefined ? {} : { order_note: cart.order_note }),
     // 02b-TK C1-2: the takeaway contact is not timing; it never travels in the preview's query string
     ...(target.order_type === 'parking' && cart.parking !== undefined ? { parking: { ...cart.parking } } : {}),
@@ -334,14 +404,23 @@ export type CartGroup =
   | { kind: 'counter'; lines: ShownLine[] }
   | { kind: 'promise'; promise_ms: number; lines: ShownLine[] }
   /** no preview: one group, times "—" ("Times will be set when sent") */
-  | { kind: 'pending'; lines: ShownLine[] };
+  | { kind: 'pending'; lines: ShownLine[] }
+  /** ⚠️ 02b v1.0.42 DN-G7: "After karahi · hot" — the held round sent after the karahi; never in the preview's promise */
+  | { kind: 'after'; lines: ShownLine[] };
 
 /**
  * #36 (E2-ETA AC2): counter lines first ("From the counter · Now": zone-served, or no kitchen time); then the
  * preview's groups by promise, each line by its time (then cart order). A line the reply does not cover (added since)
  * waits in a pending group. Without a preview, every line is in one pending group in cart order.
  */
-export function groupCart(cart: Cart, preview: EtaPreviewBody | null): CartGroup[] {
+export function groupCart(full: Cart, preview: EtaPreviewBody | null): CartGroup[] {
+  // ⚠️ 02b v1.0.42 DN-G7: the After-karahi lines go last, in their own group (the "Food together" promise is (1) only)
+  const { now: cart, after } = splitAfterKarahi(full);
+  const tail: CartGroup[] = after.length === 0 ? [] : [{ kind: 'after', lines: after.map((line) => ({ line, eta_ms: null, refused: null })) }];
+  return [...groupNow(cart, preview), ...tail];
+}
+
+function groupNow(cart: Cart, preview: EtaPreviewBody | null): CartGroup[] {
   if (preview === null) return cart.lines.length === 0 ? [] : [{ kind: 'pending', lines: cart.lines.map((line) => ({ line, eta_ms: null, refused: null })) }];
   const byKey = new Map(preview.lines.map((l) => [l.key, l]));
   const groupOf = new Map<string, number>();

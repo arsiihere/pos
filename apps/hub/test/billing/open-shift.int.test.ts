@@ -113,7 +113,16 @@ function blindViolations(view: ShiftView): string[] {
         digital ||
         path[path.length - 1] === 'payments_count' ||
         /^petty\.\d+\.amount_minor$/.test(p) ||
-        path[0] === 'handovers';
+        path[0] === 'handovers' ||
+        // ⚠️ 05 v1.0.41 DB-4 / DB-20: the unverified static QR payments are digital money (no cash side)
+        path[0] === 'unverified' ||
+        // ⚠️ 05 v1.0.41 DB-9: the drops to the safe (amounts the cashier typed, like petty rows); DB-20: the branch's limits
+        path[0] === 'cash_to_safe' ||
+        path[0] === 'limits' ||
+        // ⚠️ 05 v1.0.48 QB-6: the number of bills paid in the shift (a count, never money)
+        p === 'bills_count' ||
+        // ⚠️ 05 v1.0.50 S5: wallet money marked Not received (digital money, no cash side)
+        p === 'not_received_minor';
       if (!permitted) bad.push(`${p}=${value}`);
       return;
     }
@@ -329,7 +338,8 @@ describe('[05 §6.15] OpenShift', () => {
     const manager = takeover(cashier, STAFF.manager);
     const taken = await openShift(manager, { float_minor: 0, as_drawer: true });
     expect(taken.status).toBe(409);
-    expect(taken.error).toEqual({ code: 'DRAWER_IN_USE', details: { shift_id: held.result!['shift_id'], staff_name: 'Cashier' } });
+    // ⚠️ 05 v1.0.47 QA-9 (F9): + drawer_device_id
+    expect(taken.error).toEqual({ code: 'DRAWER_IN_USE', details: { shift_id: held.result!['shift_id'], staff_name: 'Cashier', drawer_device_id: device.deviceId } });
     // a takeover on the kiosk (§3.11): the manager's own shift, no drawer
     const own = await openShift(manager, { float_minor: 0, as_drawer: false });
     expect(own.status, JSON.stringify(own.error)).toBe(200);
@@ -513,9 +523,9 @@ describe('[05 §6.16] GET /queries/shift (blind rule, B23)', () => {
     expect(v).toMatchObject({ shift_id, staff_name: 'Cashier', state: 'open', is_drawer: true, float_minor: 500_000, counted_minor: null, expected_minor: null, variance_minor: null });
     expect(v.opened_at).toBe(shiftRow(shift_id)!['opened_at']);
     expect(v.takings).toEqual([
-      // R-51: the cash row before the count: the number of live payments, never a sum (the removed cash payment not counted)
-      { mode_id: 'cash', mode_name: 'Cash', payment_class: 'cash', in_minor: null, out_minor: null, change_minor: null, payments_count: 3, by: [{ taken_by_name: 'Cashier', in_minor: null, payments_count: 2 }, { taken_by_name: 'Manager', in_minor: null, payments_count: 1 }] },
-      { mode_id: 'card', mode_name: 'Card', payment_class: 'digital', in_minor: 65_000, out_minor: 0, change_minor: 0, payments_count: 2, by: [{ taken_by_name: 'Cashier', in_minor: 40_000, payments_count: 1 }, { taken_by_name: 'Manager', in_minor: 25_000, payments_count: 1 }] },
+      // R-51: the cash row before the count: the number of live payments, never a sum (the removed cash payment not counted) // ⚠️ 05 v1.0.50 QD-4: + mode_kind
+      { mode_id: 'cash', mode_name: 'Cash', mode_kind: 'cash', payment_class: 'cash', in_minor: null, out_minor: null, change_minor: null, payments_count: 3, by: [{ taken_by_name: 'Cashier', in_minor: null, payments_count: 2 }, { taken_by_name: 'Manager', in_minor: null, payments_count: 1 }] },
+      { mode_id: 'card', mode_name: 'Card', mode_kind: 'card', payment_class: 'digital', in_minor: 65_000, out_minor: 0, change_minor: 0, payments_count: 2, by: [{ taken_by_name: 'Cashier', in_minor: 40_000, payments_count: 1 }, { taken_by_name: 'Manager', in_minor: 25_000, payments_count: 1 }] },
     ]);
     // 05 v1.0.10 §6.16, R-51: every number in the view is on a permitted path
     expect(blindViolations(v)).toEqual([]);
@@ -543,6 +553,7 @@ describe('[05 §6.16] GET /queries/shift (blind rule, B23)', () => {
     expect(r.data.takings.find((t) => t.mode_id === 'cash')).toEqual({
       mode_id: 'cash',
       mode_name: 'Cash',
+      mode_kind: 'cash', // ⚠️ 05 v1.0.50 QD-4: the mode's kind (additive)
       payment_class: 'cash',
       in_minor: 123_450 + 77_700,
       out_minor: 1_111,
@@ -585,7 +596,7 @@ describe('[05 §6.16] GET /queries/shift (blind rule, B23)', () => {
     const r = await getShift(cashier, { shift_id });
     expect(r.status, r.text).toBe(200);
     expect(r.data.takings).toEqual([
-      { mode_id: 'wallet', mode_name: 'wallet', payment_class: 'cash', in_minor: null, out_minor: null, change_minor: null, payments_count: 2, by: [{ taken_by_name: 'Cashier', in_minor: null, payments_count: 2 }] },
+      { mode_id: 'wallet', mode_name: 'wallet', mode_kind: null, payment_class: 'cash', in_minor: null, out_minor: null, change_minor: null, payments_count: 2, by: [{ taken_by_name: 'Cashier', in_minor: null, payments_count: 2 }] },
     ]);
     expect(blindViolations(r.data)).toEqual([]);
     for (const hidden of [4_321, 8_765, 4_321 + 8_765]) expect(r.text.includes(String(hidden)), String(hidden)).toBe(false);
@@ -632,10 +643,11 @@ describe('[05 §6.16] GET /queries/shift (blind rule, B23)', () => {
     expect((await getShift(manager, { shift_id })).status).toBe(200);
     const none = await getShift(manager);
     expect(none.status).toBe(404);
-    expect(none.error).toEqual({ code: 'SHIFT_NOT_FOUND', details: { shift_id: null } });
+    // ⚠️ 05 v1.0.48 QB-11 (R2-18): + this device's drawer facts (was `{ shift_id: null }`)
+    expect(none.error).toEqual({ code: 'SHIFT_NOT_FOUND', details: { shift_id: null, drawer_held_by: null, device_name: 'tablet', last_counted_minor: null } });
     const unknown = await getShift(manager, { shift_id: 'NO_SUCH' });
     expect(unknown.status).toBe(404);
-    expect(unknown.error).toEqual({ code: 'SHIFT_NOT_FOUND', details: { shift_id: 'NO_SUCH' } });
+    expect(unknown.error).toEqual({ code: 'SHIFT_NOT_FOUND', details: { shift_id: 'NO_SUCH', drawer_held_by: null, device_name: 'tablet', last_counted_minor: null } }); // ⚠️ 05 v1.0.48 QB-11
     // a cashier (no close-shift-for-others) reading the manager's shift
     const mine = await openShift(manager, { float_minor: 0, as_drawer: false });
     const probe = await getShift(cashierKiosk, { __zod_fail: '1' });
@@ -646,7 +658,7 @@ describe('[05 §6.16] GET /queries/shift (blind rule, B23)', () => {
     expect(other.statements - probe.statements).toBe(1);
   });
 
-  it('[05 §6.16 Statements] 4, the same at 1 and at 40 payments, petty rows and handovers', async () => {
+  it('[05 §6.16 Statements; v1.0.41 DB-20] 5, the same at 1 and at 40 payments, petty rows and handovers', async () => {
     hub = await startBilling();
     const counts: number[] = [];
     for (const n of [1, 40]) {
@@ -665,6 +677,6 @@ describe('[05 §6.16] GET /queries/shift (blind rule, B23)', () => {
       expect(all.data.petty).toHaveLength(n);
       expect(all.data.handovers).toHaveLength(n);
     }
-    expect(counts).toEqual([4, 4]);
+    expect(counts).toEqual([5, 5]); // ⚠️ 05 v1.0.41 DB-4 / DB-20: + the unverified count
   });
 });

@@ -89,7 +89,7 @@ export async function signIn(page: Page, name: string, pin: string = PIN_ALI): P
   await Promise.race([gone.waitFor({ state: 'detached' }), taken.waitFor({ state: 'visible' })]);
   if (await taken.isVisible()) await enter();
   await expect(page.locator('.who__t')).toHaveCount(0);
-  await expect(page.locator('.tt').first()).toBeVisible();
+  await expect(page.locator('.tt, .dn-t').first()).toBeVisible();
 }
 
 /** Best effort: the person leaves, so the next run finds the name list (the hub keeps one session per device). */
@@ -118,7 +118,7 @@ export function tile(page: Page, table: string): Locator {
 
 export async function goFloorOf(page: Page, table: string): Promise<void> {
   // the map has drawn (its first tiles) before the floor is chosen, so the choice is not lost to the first load
-  await page.locator('.tt').first().waitFor();
+  await page.locator('.tt, .dn-t').first().waitFor();
   await page.evaluate((id) => {
     window.location.hash = `#/tables?floor=${id}`;
   }, floorOfTable(table));
@@ -134,20 +134,85 @@ export async function tapTile(page: Page, table: string): Promise<void> {
 export const sheet = (page: Page): Locator => page.locator('section.tv[role="dialog"]');
 export const dialog = (page: Page): Locator => page.locator('.dlg[role="dialog"]');
 
-/** Seat the table as the signed-in person: tap, "Take order", the order screen (02b stub) opens, back to the map. */
+/**
+ * ⚠️ 02a v1.1.14 §3.2 / 02b v1.0.42 DN-2 (DN-6, frame SeatParty): a FREE table's tap opens the seat sheet — the guest
+ * count, then "Start order · n guests" (the order screen, nothing booked until the first Send) or "Seat now, order later"
+ * (OpenTable { party_size }, back to the floor). No-op when the sheet is a seated table's.
+ */
+export async function seatParty(page: Page, lang: Lang, guests: number, how: 'start' | 'seat'): Promise<boolean> {
+  const seat = sheet(page).locator('[data-seat-sheet]');
+  if ((await seat.count()) === 0) return false;
+  await seat.locator('.dn-guests').getByRole('button', { name: String(guests), exact: true }).click();
+  if (how === 'start') {
+    await seat.getByRole('button', { name: tr(lang, 'dn.seat.start', { g: String(guests) }) }).click();
+    await expect(page).toHaveURL(/#\/order\/dine_in\//);
+  } else {
+    await seat.getByRole('button', { name: tr(lang, 'dn.seat.only') }).click();
+    await expect(page).toHaveURL(/#\/tables(\?|$)/);
+  }
+  return true;
+}
+
+/** Seat the table as the signed-in person: tap, Seat now (a free table) — or Take order → the order screen and back. */
 export async function takeOrder(page: Page, lang: Lang, table: string): Promise<void> {
   await tapTile(page, table);
-  await sheet(page).getByRole('button', { name: tr(lang, 'sheet.take_order') }).click();
+  await expect(sheet(page)).toBeVisible();
+  if (await seatParty(page, lang, 2, 'seat')) return;
+  // ⚠️ 02a v1.1.15 DN-22 (#113): the Add slot opens the order screen
+  await sheet(page).locator('[data-slot="add"] .dn-slot__main, button[data-slot="add"]').first().click();
   await expect(page).toHaveURL(/#\/order\/dine_in\//);
   await page.goBack();
   await expect(page).toHaveURL(/#\/tables/);
 }
 
-/** One of the sheet's actions: straight from the grid, else through "More". */
-export async function sheetAct(page: Page, lang: Lang, key: 'sheet.act.hand' | 'sheet.act.move' | 'sheet.act.join' | 'sheet.act.split' | 'sheet.act.call' | 'sheet.act.bill' | 'sheet.mark_clean', values: Record<string, string> = {}): Promise<void> {
-  const button = sheet(page).getByRole('button', { name: tr(lang, key, values) });
-  if ((await button.count()) === 0) {
-    await sheet(page).getByRole('button', { name: tr(lang, 'sheet.act.more') }).click();
+/** The order screen of the table, holding its lock: a free table is seated first (Seat now), then Take order. */
+export async function seatAndTakeOrder(page: Page, lang: Lang, table: string): Promise<void> {
+  await tapTile(page, table);
+  await expect(sheet(page)).toBeVisible();
+  if (await seatParty(page, lang, 2, 'seat')) {
+    await tapTile(page, table);
+    await expect(sheet(page).locator('[data-seat-sheet]')).toHaveCount(0);
   }
-  await button.click();
+  // ⚠️ 02a v1.1.15 DN-22 (#113): the Add slot opens the order screen
+  await sheet(page).locator('[data-slot="add"] .dn-slot__main, button[data-slot="add"]').first().click();
+  await expect(page).toHaveURL(/#\/order\/dine_in\//);
+}
+
+/** ⚠️ 02a v1.1.16 DN-23 (frame SheetMore): a sheet frame drawn in place of the table sheet (More, the pickers, Give, CleanWarn) */
+export const frame = (page: Page, name: 'SheetMore' | 'MovePick' | 'JoinPick' | 'GiveTable' | 'CleanWarn'): Locator => page.locator(`section[role="dialog"][data-frame="${name}"]`);
+
+/** ⚠️ 02a v1.1.16 DN-23: the More row (`data-more`) each sheet action now lives under */
+const MORE_ROW = {
+  'sheet.act.hand': 'give',
+  'sheet.act.move': 'move',
+  'sheet.act.join': 'join',
+  'sheet.act.split': 'split',
+  'sheet.act.call': 'call',
+  'sheet.mark_clean': 'guests_left',
+} as const;
+
+/**
+ * One of the sheet's actions: straight from the sheet (a "To clean" table's Mark clean), else ⚠️ 02a v1.1.16 DN-23
+ * through the More slot → More's own sheet (frame SheetMore) → the row (Give the table to… for Hand over, Move to another
+ * table, Join a table, Split the party, Call a helper, Guests left — free the table).
+ */
+export async function sheetAct(page: Page, lang: Lang, key: keyof typeof MORE_ROW, values: Record<string, string> = {}): Promise<void> {
+  const button = sheet(page).getByRole('button', { name: tr(lang, key, values) });
+  if ((await button.count()) > 0) return button.click();
+  await sheet(page).locator('button[data-slot="more"]').click();
+  const more = frame(page, 'SheetMore');
+  await expect(more).toBeVisible();
+  // a greyed row (aria-disabled) still answers a tap with its reason: force past Playwright's enabled check
+  await more.locator(`.tk-mi[data-more="${MORE_ROW[key]}"]`).click({ force: true });
+}
+
+/**
+ * ⚠️ 02a v1.1.15 DN-22 / §3.13 DN-19c: the Bill slot opens the bill part; "Ask for bill" holds the ask 5 s with an Undo
+ * toast (no confirm) — RequestBill goes when the 5 s end, or at once when the sheet closes.
+ */
+export async function askBill(page: Page, lang: Lang, code: string): Promise<void> {
+  const slot = sheet(page).locator('button[data-slot="bill"]');
+  if ((await slot.getAttribute('aria-expanded')) !== 'true') await slot.click();
+  await sheet(page).locator('[data-ask-bill]').click();
+  await expect(page.getByText(tr(lang, 'dn.bl.asked_toast', { c: code })).first()).toBeVisible();
 }

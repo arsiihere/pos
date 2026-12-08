@@ -1,7 +1,7 @@
 import type { ErrorCode } from '@pos/domain';
 import type { HubResult } from '../../../api/hub-admin';
 import type { CommandOptions } from '../api';
-import type { EtaDraft, EtaPreviewBody, MarkServedPayload, OrdersApi, OrderViewAnswer, OrderViewBody, SubmitOrderPayload, SubmitResult } from './contracts';
+import type { EtaDraft, EtaPreviewBody, MarkServedPayload, MarkServedResult, OrdersApi, OrderViewAnswer, OrderViewBody, SubmitOrderPayload, SubmitResult } from './contracts';
 
 // 02b §6.1–§6.10, §6.14–§6.18a (W0.5): the Ordering commands and queries on the staff api's command() / query().
 // Payloads go out as given; results as the hub sends them (docs/plans/02-client-gaps.md §3).
@@ -30,7 +30,7 @@ export function createOrdersApi(staff: StaffTransport): OrdersApi {
     submitOrder: (p: SubmitOrderPayload, opts?: CommandOptions) => staff.command<SubmitResult>('SubmitOrder', p, opts),
     removeItems: cmd('RemoveItems'),
     setLineWeight: cmd('SetLineWeight'),
-    markServed: (p: MarkServedPayload, opts?: CommandOptions) => staff.command<{ served: number; skipped: string[] }>('MarkServed', p, opts),
+    markServed: (p: MarkServedPayload, opts?: CommandOptions) => staff.command<MarkServedResult>('MarkServed', p, opts),
     releaseItems: cmd('ReleaseItems'),
     boostOrder: cmd('BoostOrder'),
     returnToKitchen: cmd('ReturnToKitchen'),
@@ -59,6 +59,14 @@ export function createOrdersApi(staff: StaffTransport): OrdersApi {
     },
     zoneStock: (zone_id) => staff.query(zone_id === undefined ? '/queries/zone-stock' : `/queries/zone-stock?zone_id=${q(zone_id)}`),
     orderContact: (order_id) => staff.query(`/queries/order-contact?order_id=${q(order_id)}`),
+    // ⚠️ 02b v1.0.25 §6.18c; v1.0.42 DN-G8: Quick add reads `?order_type=dine_in&minutes=60`
+    topItems(filter = {}) {
+      const params = new URLSearchParams();
+      if (filter.order_type !== undefined) params.set('order_type', filter.order_type);
+      if (filter.minutes !== undefined) params.set('minutes', String(filter.minutes));
+      const s = params.toString();
+      return staff.query(s === '' ? '/queries/top-items' : `/queries/top-items?${s}`);
+    },
 
     async orderView(order_id: string): Promise<HubResult<OrderViewAnswer>> {
       const answer = await staff.query<OrderViewBody>(`/queries/order-view?order_id=${q(order_id)}`);

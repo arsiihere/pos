@@ -3,6 +3,7 @@ import type {
   PaymentAddedPayload,
   PaymentRemovedPayload,
   PettyCashAdvancedPayload,
+  PettyCashDroppedPayload,
   PettyCashInPayload,
   PettyCashOutPayload,
   PettyCashSettledPayload,
@@ -12,6 +13,7 @@ import type {
   ShiftCountSkippedPayload,
   ShiftOpenedPayload,
   ShiftVarianceSignedOffPayload,
+  StrayCardChargeRecordedPayload,
 } from '@pos/events';
 import type Database from 'better-sqlite3';
 import type { Projection } from '../../projections/registry.js';
@@ -22,7 +24,7 @@ import type { Projection } from '../../projections/registry.js';
 // rebuilt shift (R-42, #50d). Times are the envelope's recorded_at (shift_handovers.at bumped from it, R-81); shifts.business_date is ShiftOpened's and
 // shift_signoffs.business_date is ShiftVarianceSignedOff's (the open day of the answer, R-44).
 // Expected cash (§3.7) = float + Σ cash `in` − Σ cash `out` + Σ settled-advance cash returned − Σ advances
-// − Σ cash-outs + Σ cash-ins; tendered and change cancel out on the receiving shift, so only amount_minor moves it.
+// − Σ cash-outs + Σ cash-ins (⚠️ 05 v1.0.41 DB-9: − Σ drops to the safe); tendered and change cancel out on the receiving shift, so only amount_minor moves it.
 // Statements per event are fixed (one row per event, never a scan of payments or petty rows).
 // Registered in registerHubProjections after `billing` (§6.30: after orders, tables and audit).
 
@@ -38,9 +40,13 @@ export const SHIFTS_EVENT_TYPES: readonly string[] = [
   'PettyCashSettled',
   'PettyCashOut',
   'PettyCashIn',
+  // ⚠️ 05 v1.0.41 DB-9
+  'PettyCashDropped',
   'DrawerOpened',
   'PaymentAdded',
   'PaymentRemoved',
+  // ⚠️ 05 v1.0.48 R2-Q1 (QB-1): card money charged on a paid bill counts in its shift's card line (an `in` of its mode)
+  'StrayCardChargeRecorded',
 ];
 
 /** Every table of `shifts` (§5), cleared by reset. */
@@ -81,12 +87,30 @@ function applyShifts(tx: Database.Database, event: PosEvent): void {
       const p = event.payload as PaymentRemovedPayload;
       return movePayment(tx, p, p.change_minor, -1);
     }
+    case 'StrayCardChargeRecorded': {
+      // ⚠️ 05 v1.0.48 R2-Q1 (QB-1): a digital `in` on the (shift, mode, taker) takings row; never cash, no change
+      const p = event.payload as StrayCardChargeRecordedPayload;
+      return movePayment(tx, { shift_id: p.shift_id, mode_id: p.mode_id, payment_class: 'digital', direction: 'in', amount_minor: p.amount_minor, taken_by_staff_id: p.by_staff_id }, 0, 1);
+    }
     case 'PettyCashAdvanced':
       return insertPetty(tx, event.payload as PettyCashAdvancedPayload, 'advance', -1, at);
     case 'PettyCashOut':
       return insertPetty(tx, event.payload as PettyCashOutPayload, 'out', -1, at);
     case 'PettyCashIn':
       return insertPetty(tx, event.payload as PettyCashInPayload, 'in', 1, at);
+    case 'PettyCashDropped': {
+      // ⚠️ 05 v1.0.41 DB-9: cash to the safe leaves the drawer (− amount); no category, no recipient; bag_no kept
+      const p = event.payload as PettyCashDroppedPayload;
+      tx.prepare(`INSERT INTO petty_cash (entry_id, shift_id, kind, amount_minor, bag_no, at) VALUES (?, ?, 'drop', ?, ?, ?)`).run(
+        p.entry_id,
+        p.shift_id,
+        p.amount_minor,
+        p.bag_no,
+        at,
+      );
+      tx.prepare('UPDATE shifts SET expected_cash_minor = expected_cash_minor - ? WHERE shift_id = ?').run(p.amount_minor, p.shift_id);
+      return;
+    }
     case 'PettyCashSettled': {
       // §3.12: the advance settles (possibly on another shift); the returned cash lands on the settling shift.
       const p = event.payload as PettyCashSettledPayload;

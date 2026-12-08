@@ -202,10 +202,11 @@ export function OrderView({ order_id }: OrderViewProps) {
   const placedAt = order?.placed_at ?? head?.placed_at ?? null;
   const placer = order?.placed_by.name ?? null;
   const seatingLine = (l: LineView): SeatingLine | null => order?.lines.find((x) => x.order_item_id === l.order_item_id) ?? null;
-  // 04 §8 Pending tag: pending-voids with every read of the order; the total leaves their refund_minor out
+  // 04 §8 Pending tag: pending-voids with every read of the order. ⚠️ 05 v1.0.47 QA-24 (F21, DB-41): a waiting void is
+  // NOT taken off the total (the bill as it stands, as the cash desk shows it); the line is marked
   usePendingVoidsRead(order === null ? [] : [order_id], order);
   const pendingRefund = usePendingRefund([order_id]);
-  const total = lines.reduce((sum, l) => sum + l.billed_minor, 0) - pendingRefund;
+  const total = lines.reduce((sum, l) => sum + l.billed_minor, 0);
 
   const title =
     head === null
@@ -378,7 +379,7 @@ export function OrderView({ order_id }: OrderViewProps) {
                 <b className="num" dir={MONEY_DIR}>
                   {money(total)}
                 </b>
-                {pendingRefund > 0 && <span className="xp">{fill(t('void.pending.not_counted'), { amount: money(pendingRefund) })}</span>}
+                {pendingRefund > 0 && <span className="xp">{fill(t('void.pending.still_counted'), { amount: money(pendingRefund) })}</span>}
               </span>
             </div>
           )}

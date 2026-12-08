@@ -3,6 +3,7 @@ import type { LiveBus, LiveMessage } from '../../shell/live';
 import type { EtaDraft, EtaPreviewBody } from '../contracts';
 import { pickupError, type PickupProblem } from './pickup';
 import { STATION_LOAD_EVENTS } from '../live/availability';
+import { onDayStartedHere } from './day-open';
 
 // 02b §8 Ordering screen, §6.14: the live times of the cart. `eta-preview` runs 250 ms after the last change, and
 // again (same debounce) on BranchConfigApplied, a Stock* frame, BusinessDayOpened / Closed, a station frame or a catch-up carrying
@@ -148,6 +149,12 @@ export function createPreview(o: PreviewOptions): Preview {
     if ((m.kind === 'event' && (REFETCH.has(m.event.event_type) || STATION_LOAD_EVENTS.has(m.event.event_type))) || (m.kind === 'catch_up' && (m.state['stations_live'] !== undefined || m.state['stock'] !== undefined)) || m.kind === 'reconnect') schedule();
   });
 
+  // ⚠️ 02b v1.0.41 QA7-9 (R7-9): Start day on this page asks again at once (a "day not open" answer never sticks)
+  const offHere = onDayStartedHere(() => {
+    if (draft !== null) schedule();
+    else if (state.kind === 'day_not_open') publish({ kind: 'none' });
+  });
+
   return {
     set(next) {
       draft = next;
@@ -172,6 +179,7 @@ export function createPreview(o: PreviewOptions): Preview {
     dispose() {
       disposed = true;
       off();
+      offHere();
       if (timer !== null) cancel(timer);
       if (every !== null) cancel(every);
     },

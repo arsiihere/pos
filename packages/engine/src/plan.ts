@@ -988,7 +988,8 @@ function bookNew(
 // with the loop) and the tick slips it (§3.5.3, test 91). Copy-on-write: only touched stations and lines.
 export function planNewLines(state: EngineState, order_id: string, t: number, event_id: string, o: SequenceOptions): EngineState {
   const order = state.orders[order_id];
-  if (order === undefined) return state;
+  // ⚠️ 03a v1.2.14 §3.3 S6b: a held round is never planned (its lines wait for HeldOrderSent or the bill's Paid)
+  if (order === undefined || order.held === true) return state;
   const pending = order.line_ids
     .map((id) => state.lines[id])
     .filter((l): l is EngineLine => l !== undefined && l.stage === 'added' && l.fire_ms === null && l.booked === null);
@@ -1297,6 +1298,40 @@ export function planOrder(
   from_stock: Readonly<Record<string, boolean>>,
 ): PlanResult {
   return planOrderWith(state, proposed, now, from_stock, { prune: true });
+}
+
+// ⚠️ 03a v1.2.18 LN-7 / 02b v1.0.45 DN-B40 (QA2 D2-9; lane lead H-13): the plan a held round gets at its send — the SAME
+// calculation as the accept plan (planOrder's groups: one sequence, placeSequence at `now`, T + the group's padding; an
+// immediate line T = max(land, the pickup land)), over the round's not-yet-planned lines as the HeldOrderSent fold
+// (planNewLines) places them. Group ids are the order's own (the lines' group_id). Null when the order is absent, not
+// held, or has no line to plan. Pure: nothing is folded.
+export function planHeldSend(state: EngineState, order_id: string, now: number): PlanResult['groups'] | null {
+  const order = state.orders[order_id];
+  if (order === undefined || order.held !== true) return null;
+  const pending = order.line_ids
+    .map((id) => state.lines[id])
+    .filter((l): l is EngineLine => l !== undefined && l.stage === 'added' && l.fire_ms === null && l.booked === null);
+  if (pending.length === 0) return null;
+  const sent: EngineState = { ...state, orders: { ...state.orders, [order_id]: { ...order, held: false } } };
+  const immediates = pending.filter((l) => l.serve_mode === 'immediate');
+  const syncGroups = new Map<string, EngineLine[]>();
+  for (const l of pending) if (l.serve_mode === 'sync') syncGroups.set(l.group_id, [...(syncGroups.get(l.group_id) ?? []), l]);
+  const groups = [...syncGroups.values()];
+  const pickup = order.boosted ? null : order.pickup_at_ms;
+  const placed = placeSequence(sent, immediates, groups, pending.map((l) => l.order_item_id), now, pickup, { prune: true, strict: false }, '', order.order_type);
+  const placementOf = (l: EngineLine): Routed => placed.placements.get(l.order_item_id)!;
+  const out: PlanResult['groups'] = [];
+  groups.forEach((g, i) => {
+    const T = placed.targets[i]!;
+    const padding = Math.max(...g.map((l) => paddingOf(sent, placementOf(l).station_id, order.order_type)));
+    out.push({ group_id: g[0]!.group_id, target_land_ms: T, promise_ms: T + padding, order_item_ids: g.map((l) => l.order_item_id) });
+  });
+  for (const l of immediates) {
+    const p = placementOf(l);
+    const T = Math.max(p.booked.end + p.carry_ms, l.return_of == null ? (pickupLand(sent, pickup, p.station_id, order.order_type) ?? -Infinity) : -Infinity);
+    out.push({ group_id: l.group_id, target_land_ms: T, promise_ms: T + paddingOf(sent, p.station_id, order.order_type), order_item_ids: [l.order_item_id] });
+  }
+  return out;
 }
 
 // planOrder with the D25 prune as an option: { prune: false } is the unpruned re-plan test 23 (and the §10.6

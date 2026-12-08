@@ -43,7 +43,7 @@ describe('built-in billing defaults', () => {
     },
   );
 
-  it('[05 row A-1 (5)] one active cash mode of class cash, and no service charge on any order type', () => {
+  it('[05 row A-1 (5); 05 v1.0.50 S7] one active cash mode of class cash, and the service charge off at rate 0 (one setting)', () => {
     for (const currency of [
       { currency_code: 'PKR', currency_exponent: 2 },
       { currency_code: 'USD', currency_exponent: 2 },
@@ -51,7 +51,7 @@ describe('built-in billing defaults', () => {
       const d = builtInBillingDefaults(currency);
       expect(d.payment_modes).toHaveLength(1);
       expect(d.payment_modes[0]).toMatchObject({ kind: 'cash', payment_class: 'cash', is_active: true });
-      expect(d.service_charge_bp).toEqual({ dine_in: 0, takeaway: 0, parking: 0, delivery: 0 });
+      expect([d.service_charge_on, d.service_charge_bp]).toEqual([false, 0]);
       expect(d.service_charge_tax_profile_id).toBeNull();
     }
   });

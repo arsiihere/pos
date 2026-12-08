@@ -1,4 +1,8 @@
+import { undoOrderLinesServedBy0041 } from './served-by-0041';
 /// <reference types="node" />
+import { undoOrdersHeld0038 } from './orders-held-0038';
+import { undoOrdersReadyAt0039 } from './orders-ready-at-0039';
+import { undoConfigApplied0040 } from './config-applied-0040';
 import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -50,7 +54,7 @@ const PKS: Record<string, string[]> = {
   bill_split_lines: ['bill_id', 'split_no', 'order_item_id'],
   bill_payments: ['payment_id'],
   invoices: ['invoice_id'],
-  invoice_taxes: ['invoice_id', 'tax_profile_id', 'tax_code', 'payment_class'],
+  invoice_taxes: ['invoice_id', 'tax_profile_id', 'tax_code', 'mode_group', 'rate_bp'], // ⚠️ 05 v1.0.41 DB-26: re-keyed per mode group (0030 on lane A2, 0033 at merge)
   fiscal_outbox: ['invoice_id'],
   closed_split_units: ['bill_id', 'split_no', 'order_item_id'],
   carried_orders: ['order_id', 'business_date'],
@@ -176,7 +180,7 @@ describe('[05 v1.0.11 §5, R-56] hub migration 0024_billing_payments_shift', () 
 
   it('[05 v1.0.11 §5, R-56] a fresh database and a database at 23 both end at 25 (0024 adds the index); re-run is a no-op', async () => {
     const fresh = await migrated();
-    expect(fresh.pragma('user_version', { simple: true })).toBe(29); // +0029: 02b v1.0.25 0029_orders_takeaway; // +0028: 03b v1.0.16 0028_pass_bag_ready; // +0027: 05a §5.1 0027_device_profiles // +0026: 02b v1.0.20 migration 0026_order_line_part_of (STAB-5) // +0025: 05 hub migration 0025_billing_z_reports_key (05 task 25, R-85)
+    expect(fresh.pragma('user_version', { simple: true })).toBe(41); // ⚠️ 02b v1.0.42 DN-4 (built v1.0.43): +0041_order_lines_served_by; ⚠️ 05 v1.0.57 P1: +0040_config_applied; ⚠️ 05 v1.0.56 L1: +0039_orders_ready_at; ⚠️ 02b v1.0.38 S6b: +0038_orders_held; ⚠️ 05 v1.0.50 S2: +0037_bill_holds; ⚠️ 05 v1.0.50 S5: +0036_payment_not_received; ⚠️ 05 v1.0.50 S1: +0035_card_method_settlements; ⚠️ 05 v1.0.49 QC-5: +0034_bill_print_jobs_total; +0030 – 0033: 05 v1.0.41 0030_billing_desk, 0031_billing_returns, 0032_petty_drop, 0033_invoice_taxes_by_mode; +0029: 02b v1.0.25 0029_orders_takeaway; // +0028: 03b v1.0.16 0028_pass_bag_ready; // +0027: 05a §5.1 0027_device_profiles // +0026: 02b v1.0.20 migration 0026_order_line_part_of (STAB-5) // +0025: 05 hub migration 0025_billing_z_reports_key (05 task 25, R-85)
     expect(names(fresh, 'index')).toContain('bill_payments_shift');
 
     const fx = freshDb();
@@ -212,7 +216,7 @@ describe('[05 v1.0.24 §5, R-85] hub migration 0025_billing_z_reports_key', () =
     insert(db, 'z_reports', { business_date: '2026-11-20', z_no: 2, issued_at: 2, report_json: '{"a":2}' });
     const before = db.prepare('SELECT * FROM z_reports ORDER BY z_no').all();
     const result = await runMigrations(db, { dir: migrations, clock: fixedClock(T) });
-    expect(result).toEqual({ from: 24, to: 29, applied: [Z_KEY_MIGRATION, '0026_order_line_part_of.sql', '0027_device_profiles.sql', '0028_pass_bag_ready.sql', '0029_orders_takeaway.sql'] }); // +0026 (02b v1.0.20, STAB-5)
+    expect(result).toEqual({ from: 24, to: 41, applied: [Z_KEY_MIGRATION, '0026_order_line_part_of.sql', '0027_device_profiles.sql', '0028_pass_bag_ready.sql', '0029_orders_takeaway.sql', '0030_billing_desk.sql', '0031_billing_returns.sql', '0032_petty_drop.sql', '0033_invoice_taxes_by_mode.sql', '0034_bill_print_jobs_total.sql', '0035_card_method_settlements.sql', '0036_payment_not_received.sql', '0037_bill_holds.sql', '0038_orders_held.sql', '0039_orders_ready_at.sql', '0040_config_applied.sql', '0041_order_lines_served_by.sql'] }); // +0026 (02b v1.0.20, STAB-5)
     expect(db.prepare('SELECT * FROM z_reports ORDER BY z_no').all(), 'rows kept').toEqual(before);
     const pk = (db.pragma('table_info(z_reports)') as Array<{ name: string; pk: number }>).filter((c) => c.pk > 0).map((c) => c.name);
     expect(pk).toEqual(['z_no']);
@@ -222,7 +226,7 @@ describe('[05 v1.0.24 §5, R-85] hub migration 0025_billing_z_reports_key', () =
     insert(db, 'z_reports', { business_date: '2026-11-20', z_no: 3, issued_at: 3, report_json: '{}' }); // same date, next Z
     expect(() => insert(db, 'z_reports', { business_date: '2026-11-21', z_no: 3, issued_at: 4, report_json: '{}' })).toThrow(/UNIQUE constraint failed: z_reports.z_no/);
     expect(lf(readFileSync(billingMigrationPath, 'utf8')), '0023 never edited').not.toMatch(/z_reports_day/);
-    expect(await runMigrations(db, { dir: migrations, clock: fixedClock(T + 1) })).toEqual({ from: 29, to: 29, applied: [] });
+    expect(await runMigrations(db, { dir: migrations, clock: fixedClock(T + 1) })).toEqual({ from: 41, to: 41, applied: [] });
   });
 });
 
@@ -346,7 +350,7 @@ const CHECKS: Array<[string, Row, Row[], Row[]]> = [
   ['invoices', INVOICE,
     [{ series: 'credit' }, { payment_class: 'mixed' }, { prices_include_tax: 1, has_buyer_id: 1, buyer_id_refused: 1 }],
     [{ series: 'refund' }, { prices_include_tax: 2 }, { has_buyer_id: 2 }, { buyer_id_refused: -1 }]],
-  ['invoice_taxes', { invoice_id: 'I1', tax_profile_id: 'TP', tax_code: 'GST', payment_class: 'cash', seq: 1, compound: 0, label: 'GST', rate_bp: 1600, base_minor: 100, tax_minor: 16 },
+  ['invoice_taxes', { invoice_id: 'I1', tax_profile_id: 'TP', tax_code: 'GST', payment_class: 'cash', mode_group: 'cash', seq: 1, compound: 0, label: 'GST', rate_bp: 1600, base_minor: 100, tax_minor: 16 },
     [{ seq: 4 }, { compound: 1 }, { rate_bp: 0 }, { rate_bp: 10_000 }, { tax_minor: 0 }],
     [{ seq: 0 }, { seq: 5 }, { compound: 2 }, { rate_bp: -1 }, { rate_bp: 10_001 }, { tax_minor: -1 }]],
   ['fiscal_outbox', { invoice_id: 'I1', ord: 1, jurisdiction_id: 'PK', adapter_key: 'none', state: 'pending', queued_at: 1 },
@@ -514,10 +518,15 @@ const auditCheckpoint = (db: Database.Database): number | undefined =>
 
 /** Back to a pre-0023 hub (as 0022 left it): 0023's tables gone, its checksum row gone, user_version 22; checkpoints kept. */
 function toPre0023(db: Database.Database): void {
+  undoOrderLinesServedBy0041(db); // ⚠️ 02b v1.0.42 DN-4 (built v1.0.43): 0041 runs after it (undone first)
+  undoConfigApplied0040(db); // ⚠️ 05 v1.0.57 P1: 0040 runs after it (undone first)
+  undoOrdersReadyAt0039(db); // ⚠️ 05 v1.0.56 L1: 0039 runs after it (undone first)
+  undoOrdersHeld0038(db); // ⚠️ 02b v1.0.38 S6b: 0038 runs after it (undone first)
   dropBilling0023(db);
   db.exec('DROP TABLE device_people; DROP TABLE device_profiles; ALTER TABLE pair_requests DROP COLUMN hardware_hint'); // 0027 (05a §5.1) runs after it; its devices rebuild needs no undo
   db.exec('DROP TABLE pass_bag_ready; ALTER TABLE pass_orders DROP COLUMN ready_explicit'); // 0028 (03b v1.0.16 §5, R3-M-9) runs after it
   db.exec('DROP INDEX orders_open_takeaway_paid; DROP INDEX orders_phone; DROP INDEX orders_placed'); // 0029 (02b v1.0.25 §5) runs after it
+  undo0031(db); // 0031 (05 v1.0.41 DB-12) runs after it; 0030 is a no-op placeholder
   db.exec('ALTER TABLE orders DROP COLUMN pickup_at_ms');
   db.exec('ALTER TABLE orders DROP COLUMN pickup_boosted');
   db.exec('ALTER TABLE orders DROP COLUMN phone_key');
@@ -555,7 +564,7 @@ describe('[05 #87 rebuild half] [04 v1.0.7 V-3] 0023 deletes the audit checkpoin
     let live: Row[] = [];
     await bootOnce(configPath, WALL + 30_000, (deps) => {
       const db = deps.db;
-      expect(db.pragma('user_version', { simple: true })).toBe(29); // +0029: 02b v1.0.25 0029_orders_takeaway; // +0028: 03b v1.0.16 0028_pass_bag_ready; // +0027: 05a §5.1 0027_device_profiles // +0026: 02b v1.0.20 migration 0026_order_line_part_of (STAB-5) // +0025: 05 hub migration 0025_billing_z_reports_key (05 task 25, R-85)
+      expect(db.pragma('user_version', { simple: true })).toBe(41); // ⚠️ 02b v1.0.42 DN-4 (built v1.0.43): +0041_order_lines_served_by; ⚠️ 05 v1.0.57 P1: +0040_config_applied; ⚠️ 05 v1.0.56 L1: +0039_orders_ready_at; ⚠️ 02b v1.0.38 S6b: +0038_orders_held; ⚠️ 05 v1.0.50 S2: +0037_bill_holds; ⚠️ 05 v1.0.50 S5: +0036_payment_not_received; ⚠️ 05 v1.0.50 S1: +0035_card_method_settlements; ⚠️ 05 v1.0.49 QC-5: +0034_bill_print_jobs_total; +0030 – 0033: 05 v1.0.41 0030_billing_desk, 0031_billing_returns, 0032_petty_drop, 0033_invoice_taxes_by_mode; +0029: 02b v1.0.25 0029_orders_takeaway; // +0028: 03b v1.0.16 0028_pass_bag_ready; // +0027: 05a §5.1 0027_device_profiles // +0026: 02b v1.0.20 migration 0026_order_line_part_of (STAB-5) // +0025: 05 hub migration 0025_billing_z_reports_key (05 task 25, R-85)
       const rows = auditRows(db);
       expect(rows.filter((r) => r['action'] === 'bill_requested').map((r) => r['seq']), 'the old BillRequested is in the log').toEqual(oldBillRequested);
       expect(rows.filter((r) => r['action'] !== 'bill_requested'), 'every earlier row, column for column').toEqual(before);
@@ -579,3 +588,9 @@ describe('[05 #87 rebuild half] [04 v1.0.7 V-3] 0023 deletes the audit checkpoin
     });
   });
 });
+
+/** ⚠️ 05 v1.0.41 DB-12: undo 0031 (its tables; `bill_payments.return_id` unless 0023's table is already gone). */
+function undo0031(db: Database.Database): void {
+  db.exec('DROP TABLE IF EXISTS bill_return_lines; DROP TABLE IF EXISTS bill_returns');
+  if ((db.pragma('table_info(bill_payments)') as Array<{ name: string }>).some((c) => c.name === 'return_id')) db.exec('ALTER TABLE bill_payments DROP COLUMN return_id');
+}

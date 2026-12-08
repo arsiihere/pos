@@ -148,11 +148,11 @@ const receipt = (inv: FiscalSaleInvoiceFields, buyer: { type_label: string; last
       payments: [{ mode_name: 'Cash', payment_class: 'cash', direction: 'in', amount_minor: 6_000_000 }],
       change_minor: 0,
       cashier_name: null,
-      order_label: null,
-      bill_label: null,
+      type_label: null,
+      waiter_name: null,
       fiscal: is_reprint ? { state: 'acked', fiscal_number: 'FN-42', qr_payload: null } : { state: 'pending' },
       buyer,
-      is_reprint,
+      duplicate: is_reprint ? { n: 2, by_name: 'Cashier', at: 0 } : null, // ⚠️ 05 v1.0.41 DB-16
     },
     CTX,
   );
@@ -177,7 +177,7 @@ describe('[05 4b] buyer tax ID: filled only at send, only on that customer\'s re
     expect(s1).toContain(BUYER_NAME);
     expect(s2).not.toContain(FULL_ID);
     expect(s2).not.toContain(BUYER_NAME);
-    expect(s3).toContain('REPRINT');
+    expect(s3).toContain('DUPLICATE #2'); // ⚠️ 03c v1.0.17 SL-5
     expect(s3).toContain(`CNIC: ${FULL_ID}`);
     expect(s3).toContain('https://verify.test/FN-42'); // the QR block's payload in the GS ( k bytes
 
@@ -197,7 +197,7 @@ describe('[05 4b] buyer tax ID: filled only at send, only on that customer\'s re
         invoice: { ...inv, series: 'credit', invoice_id: 'CR-1', invoice_ref: 'C000001', ref_invoice_id: 'INV-B', ref_invoice_ref: 'S000001' },
         buyer_id: { type_label: 'CNIC', last4: FULL_ID }, // the full value: the builder cuts it (Q-3)
         fiscal: { state: 'pending' },
-        is_reprint: false,
+        duplicate: null,
         cashier_name: null,
       },
       CTX,

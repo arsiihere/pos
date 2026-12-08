@@ -47,7 +47,7 @@ describe('[03b v1.0.16 §3.5 R8, frame TokenLate] the counter banner', () => {
     const b = m.container.querySelector('.abn')!;
     expect(b.classList.contains('abn--counter')).toBe(true);
     expect(b.classList.contains('c-warn')).toBe(true);
-    expect(b.querySelector('.tcode')!.textContent).toBe('#48');
+    expect(b.querySelector('.tcode')!.textContent).toBe('Token 48');
     expect(b.querySelector('.ac__title b')!.textContent).toBe('Bag ready — hand over at the counter');
     expect(b.querySelector('.ac__who')!.textContent).toBe('Not collected for 2 min — managers told');
     expect(b.textContent).toContain('Paye ×2');
@@ -57,5 +57,15 @@ describe('[03b v1.0.16 §3.5 R8, frame TokenLate] the counter banner', () => {
     const p = m.container.querySelector('.abn')!;
     expect(p.classList.contains('abn--counter')).toBe(false);
     expect(p.querySelector('.ac__who')!.textContent).toBe('Pass · nobody came for 2 min');
+  });
+});
+
+import { tableOf } from './ui';
+describe('[05 v1.0.58 QA6-29 R6-29] a parking Ready card names the car', () => {
+  it('the chip reads the plate from the card, "PARKING" only on a lock view', () => {
+    const lock = { kind_label_key: 'alert.ready_to_serve.lock', table_code: 'PARKING', point_code: 'Pass', requester_name: null, device_name: null } as never;
+    const card = { kind_label_key: 'alert.ready_to_serve.card', table_code: 'PARKING', point_code: 'Pass', requester_name: null, device_name: null, details: { identifier: 'PARKING LEA 4471 SEDAN' } } as never;
+    expect(tableOf({ lock, card })).toBe('LEA 4471');
+    expect(tableOf({ lock })).toBe('PARKING');
   });
 });

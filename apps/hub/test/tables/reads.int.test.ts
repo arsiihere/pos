@@ -11,10 +11,10 @@ import { swapDirectory } from '../../src/auth/guards';
 import type { StaffDirectory } from '../../src/auth/staff-directory';
 import { registerSlipReaders, resetSlipReaders, slipReaders } from '../../src/engine-host/slip-readers';
 import { swapBranchConfig } from '../../src/sync/branch-config-holder';
-import { currentTableOf, holdersOfOrders, seatingOf, tableOwners, zoneOf } from '../../src/tables/reads';
+import { currentTableOf, holdersOfOrders, seatingOf, seatingTableOf, tableOwners, zoneOf } from '../../src/tables/reads';
 import { registerTables } from '../../src/tables/index';
 import { statementCounter } from '../helpers/statement-counter';
-import { createTestHub, seedDirectory, type TestHub } from '../helpers/test-hub';
+import { createTestHub, pairDevice, seedDirectory, type TestHub } from '../helpers/test-hub';
 
 registerEngineBootSteps(() => performance.now());
 registerRestaurantBootSteps();
@@ -93,6 +93,18 @@ describe('02a table reads (§4.2)', () => {
     expect(out.get('O3')).toEqual({ seating_id: 'SEAT2', primary_table_id: 'T3', table_ids: ['T3'] });
   });
 
+  it('[03a v1.2.13 R-2a] seatingTableOf: a closed seating still names its own primary table (currentTableOf has none), one statement', () => {
+    seat('SEAT1', 'T1', 'S_A', { tables: ['T1', 'T2'], orders: ['O1'] });
+    seat('SEAT2', 'T3', 'S_B', { orders: ['O3'] });
+    // SEAT2 closes the way the fold closes it: state CLOSED, its seating_tables rows removed (seating_orders kept)
+    hub.deps.db.prepare("UPDATE seatings SET state = 'CLOSED' WHERE seating_id = 'SEAT2'").run();
+    hub.deps.db.prepare("DELETE FROM seating_tables WHERE seating_id = 'SEAT2'").run();
+    expect(currentTableOf(hub.deps.db, ['O3']).has('O3')).toBe(false);
+    const counter = statementCounter(hub.deps.db);
+    expect(Object.fromEntries(seatingTableOf(hub.deps.db, ['O1', 'O3', 'O_NONE']))).toEqual({ O1: 'T1', O3: 'T3' });
+    expect(counter.count).toBe(1);
+  });
+
   it('[02a §4.2] repeated ids in a batch give one entry each, still one statement', () => {
     seat('SEAT1', 'T1', 'S_A', { tables: ['T1', 'T2'], orders: ['O1'] });
     const counter = statementCounter(hub.deps.db);
@@ -157,6 +169,7 @@ describe('02a slip reader registration (SG-6, §11 step 1)', () => {
     registerTables(hub.app, hub.deps);
     expect(slipReaders()?.holdersOfOrders).toBe(holdersOfOrders);
     expect(slipReaders()?.currentTableOf).toBe(currentTableOf);
+    expect(slipReaders()?.seatingTableOf).toBe(seatingTableOf); // 03a v1.2.13 R-2a
     seat('SEAT1', 'T1', 'S_A', { tables: ['T1', 'T2'], orders: ['O1'] });
     const readers = slipReaders()!;
     expect(readers.holdersOfOrders(hub.deps.db, ['O1']).get('O1')).toBe('S_A');
@@ -173,6 +186,7 @@ describe('02a slip reader registration (SG-6, §11 step 1)', () => {
         tx.append([anEngineConfigApplied({ payload: cfg as unknown as Record<string, unknown> }), aBusinessDayOpened()].map((e) => draftOf(e, hub.clock.branchNow()))),
       );
       hub.deps.db.prepare('UPDATE alert_flags SET dirty = 0').run();
+      pairDevice(hub, { type: 'kds', stationId: 'S1' }); // ⚠️ 03a v1.2.16 EQ1-7: S1 has a screen, not counter-only
       const config = {
         ...aBranchConfig(),
         floors: [{ floor_id: 'F1', name: 'Main', sort_order: 0, zones: [], tables: [{ table_id: 'T1', name: 'Window 1', seats: 4, sort_order: 0, zone_id: null }, { table_id: 'T2', name: 'Window 2', seats: 4, sort_order: 1, zone_id: null }] }],

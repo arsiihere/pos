@@ -50,7 +50,7 @@ import { effectiveCapacity } from './capacity.js';
 import { optionOn, routeCtx, routeFromConfig, routeOptions } from './route.js';
 import { BatchMaps, closeExitIds, exitedOrderIds, FoldScope, isOpen, isPlaceholder, orderInEngine, touchOrder } from './lifecycle.js';
 import { ENGINE_REPLAY_EVENTS, type ReplayEventType } from './replay-events.js';
-import type { DayDraws, Diagnostic, EngineLine, EngineOrder, EngineState, Load, StationRuntime, StockEntry } from './state.js';
+import type { DayDraws, Diagnostic, EngineLine, EngineOrder, EngineOrderGroup, EngineState, Load, StationRuntime, StockEntry } from './state.js';
 import { initialEngineState } from './state.js';
 import { priorityTerms, upkeepSlips } from './slip.js';
 import { isHiddenUnfired, stockOf } from './stock.js';
@@ -170,6 +170,26 @@ function clearNightSettings(state: EngineState, event: PosEvent, o: SequenceOpti
   return replanCapacity(state, { ...state, stations }, ids, event.recorded_at, event.event_id, o);
 }
 
+// ⚠️ 03a v1.2.14 §3.3 S6b (02b v1.0.38): OrderHeld marks the order held (appended right after its OrderPlaced, so its
+// ItemAdded never plan it: planNewLines skips a held order); HeldOrderSent clears it and plans its lines now, as the
+// ItemAdded that brought awaiting to 0 would have. An absent order is a no-op (§3.3).
+function foldOrderHeld(state: EngineState, event: PosEvent, o: FoldOptions, held: boolean): EngineState {
+  const p = event.payload as { order_id: string; promise_ms?: number };
+  checkStream(event, p.order_id, '');
+  const order = state.orders[p.order_id];
+  if (order === undefined || (order.held === true) === held) return state;
+  // ⚠️ 03a v1.2.17 L-8: a held round is not promised (its groups' P = null).
+  // ⚠️ 03a v1.2.18 LN-7 (QA2 D2-9; 02b v1.0.45 DN-B40, hostile review H-4): HeldOrderSent.promise_ms — the plan made at the send —
+  // becomes every group's P and the order's promise_ms (the round's one promise, as orders.ready_at_ms); absent (an
+  // event written before v1.2.18) → the groups keep P = null (never "Running late"), the v1.2.17 reading.
+  const sent = !held && p.promise_ms !== undefined ? p.promise_ms : null;
+  const groups =
+    held || sent !== null ? Object.fromEntries(Object.entries(order.groups).map(([gid, g]) => [gid, { ...g, promise_ms: sent }])) : order.groups;
+  let next = setOrder(state, { ...order, held, groups, ...(sent === null ? {} : { promise_ms: sent }) }, o);
+  if (!held && order.awaiting === 0) next = planNewLines(next, p.order_id, event.recorded_at, event.event_id, o);
+  return touchOrder(next, p.order_id, event.recorded_at, o.scope);
+}
+
 // §3.9 OrderBoosted (D4; boostOrder, plan.ts). An absent order is a no-op (§3.3); its clock refreshes (§3.3).
 function foldOrderBoosted(state: EngineState, event: PosEvent, o: FoldOptions): EngineState {
   const p = event.payload as { order_id: string };
@@ -261,7 +281,8 @@ function listLines(
   // A group lists only engine lines: an id with no lines[] entry (a deal, no station) is left out here, and a
   // listed id whose ItemAdded is not a line is removed by its ItemAdded fold.
   for (const g of p.groups) {
-    groups[g.group_id] = { target_land_ms: g.target_land_ms, line_ids: g.order_item_ids.filter((id) => byId.has(id)), priority_land_ms: null, priority_delay_ms: null };
+    // ⚠️ 03a v1.2.17 L-8: the group's promise P as told to the customer; a held order's new group has none
+    groups[g.group_id] = { target_land_ms: g.target_land_ms, line_ids: g.order_item_ids.filter((id) => byId.has(id)), priority_land_ms: null, priority_delay_ms: null, promise_ms: order.held === true ? null : g.promise_ms };
   }
   const listed = p.order_item_ids.filter((id) => byId.has(id));
   const lines = o.scope.writableLines(state);
@@ -371,7 +392,18 @@ function foldOrderPlaced(state: EngineState, event: PosEvent, o: FoldOptions): E
   // 03a v1.2 Q-3: an order of zone lines and ready items only is never an EngineOrder.
   if (p.order_item_ids.length === 0) return state;
   const at = event.recorded_at;
-  return listLines(state, newOrder(p.order_id, { ...p, placed_by: event.actor_id }, p.groups, at), p, at, o);
+  return listLines(state, newOrder(p.order_id, { ...p, placed_by: event.actor_id }, p.groups, at), { ...p, groups: tokenPromises(p, at) }, at, o);
+}
+
+// ⚠️ 03a v1.2.17 L-8 (review H-2 (a)): a takeaway token's ready-by is its pickup when the kitchen makes it (§4.2 RT-1:
+// a root order, pickup ahead at accept, every group land at or before it). Then no group's promise P is later than
+// that pickup (a land in (pickup − padding, pickup] gives promise_ms = land + padding > pickup), so "Running late" is
+// measured from the time on the token. Only the stored P changes; OrderPlaced's own promise_ms is kept as written.
+function tokenPromises(p: OrderPlacedPayload, at: number): OrderPlacedPayload['groups'] {
+  const pickup = p.pickup_at_ms ?? null;
+  if (p.order_type !== 'takeaway' || p.adds_to_order_id !== undefined || pickup === null || pickup <= at || p.groups.length === 0) return p.groups;
+  if (Math.max(...p.groups.map((g) => g.target_land_ms)) > pickup) return p.groups;
+  return p.groups.map((g) => (g.promise_ms > pickup ? { ...g, promise_ms: pickup } : g));
 }
 
 // §3.3, §4.2 (P-10): an addition to an order in the engine. The removal step has skipped this order (applyEvent),
@@ -438,6 +470,8 @@ function fillLine(state: EngineState, order: EngineOrder, listed: EngineLine, p:
       routed_station_id: p.station_id ?? listed.station_id,
       draws: ret !== null ? [] : p.stock_draws.map((d) => ({ stock_item_id: d.stock_item_id, quantity: d.quantity, reserved: 0 })),
       max_delay_ms: p.max_delay_ms ?? null, // 03a v1.2.10 §3.5.7 PR-1: the D25 copy; absent = null (no limit)
+      // ⚠️ 03a v1.2.16 EQ1-8 (D1-9): a weighed line with no weight yet
+      ...(p.sale_unit !== 'piece' && p.quantity === null ? { weight_pending: true as const } : {}),
     };
     checkProgram(filled, station);
     // The unqueued deadline (AD-4 occupancy); the placement at awaiting = 0 replaces it with the queued one (AD-12).
@@ -637,8 +671,12 @@ function foldFireDispatched(state: EngineState, event: PosEvent, o: FoldOptions)
     // the event's due_at); a scheduled or missed fire (recorded_at ≥ fire_ms) keeps fire_ms.
     const fire_ms = Math.min(line.fire_ms ?? event.recorded_at, event.recorded_at);
     // §3.3 D17: Give me more is a human-triggered jump, marked; a return keeps its RETURN marker (§3.8a).
-    const mark = p.reason === 'pulled' && line.return_of === null ? { mark: 'pulled' as const } : {};
+    // ⚠️ 03a v1.2.16 EQ1-3 (D1-3): a fire by the bill's closing payment (05 S6, `paid: true`) is marked `paid`, and
+    // it is the held round's send: the order's `held` clears (the KDS / Pass list it live, 03b KQ1-3).
+    const paid = (p as { paid?: boolean }).paid === true;
+    const mark = line.return_of !== null ? {} : paid ? { mark: 'paid' as const } : p.reason === 'pulled' ? { mark: 'pulled' as const } : {};
     next = moveLine(next, line, event, o, { fired_at: event.recorded_at, load_id: p.load_id, fire_ms, rounds, ...mark });
+    if (paid && next.orders[line.order_id]?.held === true) next = setOrder(next, { ...next.orders[line.order_id]!, held: false }, o);
     next = touchOrder(next, line.order_id, event.recorded_at, o.scope);
   }
   return next;
@@ -784,7 +822,8 @@ function foldItemDoneUndone(state: EngineState, event: PosEvent, o: FoldOptions)
   const p = event.payload as unknown as { order_item_id: string };
   const line = stageLine(state, event, p.order_item_id);
   if (line === undefined || line.stage !== 'done') return state;
-  const next = patchLine(state, line.order_item_id, { stage: 'cooking', done_at: null, started_at: line.started_at ?? line.done_at, done_undone: true }, o);
+  // ⚠️ 03a v1.2.16 EQ1-4 (D1-22): a line Done without a Start started when it reached the screen (its fire), not at Done
+  const next = patchLine(state, line.order_item_id, { stage: 'cooking', done_at: null, started_at: line.started_at ?? line.fired_at ?? line.done_at, done_undone: true }, o);
   return touchOrder(next, line.order_id, event.recorded_at, o.scope);
 }
 
@@ -1127,6 +1166,11 @@ function foldStockTransferredOut(state: EngineState, event: PosEvent, strict: bo
 //      the source group's T. With no hidden expedite line nothing is re-placed (released lines hold nothing).
 //   P4 AD-12: every source group whose membership changed gets its queued deadlines again at its old T (plan.ts
 //      requeueGroup), before the re-plan reads them.
+// ⚠️ 03a v1.2.17 L-8: a new group's promise field copied from its source group (absent when the source has none stored).
+function promiseOf(src: EngineOrderGroup | undefined): { promise_ms?: number | null } {
+  return src === undefined || src.promise_ms === undefined ? {} : { promise_ms: src.promise_ms };
+}
+
 function foldItemsReleased(state: EngineState, event: PosEvent, o: FoldOptions): EngineState {
   const p = event.payload as unknown as ItemsReleasedPayload;
   const t = event.recorded_at;
@@ -1168,10 +1212,15 @@ function foldItemsReleased(state: EngineState, event: PosEvent, o: FoldOptions):
     // ⚠️ 03a v1.2.10 §3.5.7 PR-4 "Sticky" (test 169): a released line keeps priority_at; its group copies the source's
     // priority_delay_ms (so its onset is unchanged) and gets priority_land_ms at its first placement.
     const delay = src?.priority_delay_ms ?? null;
-    if (own) groups[gid] = { target_land_ms: src?.target_land_ms ?? order.target_land_ms, line_ids: [id], priority_land_ms: null, priority_delay_ms: delay };
-    else delays.set(id, delay);
+    // ⚠️ 03a v1.2.17 L-8: the split-off group keeps its source's promise (absent stays absent: the R6 reading)
+    if (own) groups[gid] = { target_land_ms: src?.target_land_ms ?? order.target_land_ms, line_ids: [id], priority_land_ms: null, priority_delay_ms: delay, ...promiseOf(src) };
+    else {
+      delays.set(id, delay);
+      promises.set(id, promiseOf(src));
+    }
   };
   const delays = new Map<string, number | null>();
+  const promises = new Map<string, { promise_ms?: number | null }>();
   for (const line of released) leave(line, {}, true);
   for (const line of expedite) {
     const move = isHidden(state, line, t) && !isFifo(state, line.station_id);
@@ -1191,7 +1240,7 @@ function foldItemsReleased(state: EngineState, event: PosEvent, o: FoldOptions):
       const l = next.lines[id]!;
       const land = l.booked!.end + l.carry_ms;
       // PR-4 (m-3): the expedite placement is the first placement of a priority line's new group (its earliest fit).
-      g[l.group_id] = { target_land_ms: land, line_ids: [id], priority_land_ms: l.priority_at === null ? null : land, priority_delay_ms: delays.get(id) ?? null };
+      g[l.group_id] = { target_land_ms: land, line_ids: [id], priority_land_ms: l.priority_at === null ? null : land, priority_delay_ms: delays.get(id) ?? null, ...(promises.get(id) ?? {}) };
     }
     next = { ...next, orders: { ...next.orders, [oid]: { ...ord, groups: g } } };
   }
@@ -1488,6 +1537,7 @@ const REPLANS: ReadonlySet<ReplayEventType> = new Set<ReplayEventType>([
   'ItemRemoved',
   'ItemVoided',
   'OrderBoosted',
+  'HeldOrderSent', // ⚠️ 03a v1.2.14 S6b: the held lines are planned
   'ItemsReleased',
   'StationCapacitySet',
   'LinePrioritized', // §3.5.7 PR-4: it moves other orders' hidden lines (test 106)
@@ -1570,6 +1620,10 @@ function fold(state: EngineState, event: PosEvent, o: FoldOptions): EngineState 
       return foldItemMovedToStock(state, event, o);
     case 'OrderBoosted':
       return foldOrderBoosted(state, event, o);
+    case 'OrderHeld':
+      return foldOrderHeld(state, event, o, true);
+    case 'HeldOrderSent':
+      return foldOrderHeld(state, event, o, false);
     case 'ItemsReleased':
       return foldItemsReleased(state, event, o);
     // §3.8 slip state (neither refreshes the §3.3 clock).
@@ -1585,10 +1639,22 @@ function fold(state: EngineState, event: PosEvent, o: FoldOptions): EngineState 
       return foldLinePrioritized(state, event, o);
     case 'PassPointLinesMoved':
       return foldPassPointLinesMoved(state, event);
+    case 'LineWeightSet':
+      return foldLineWeightSet(state, event, o);
     default:
       replayType satisfies never;
       return state;
   }
+}
+
+// ⚠️ 03a v1.2.16 EQ1-8 (D1-9): 02b LineWeightSet clears the line's weight_pending; any other effect is 02b's (a no-op here).
+function foldLineWeightSet(state: EngineState, event: PosEvent, o: FoldOptions): EngineState {
+  const p = event.payload as unknown as { order_item_id: string };
+  const line = state.lines[p.order_item_id];
+  if (line === undefined || line.weight_pending !== true) return state;
+  const rest: EngineLine = { ...line };
+  delete rest.weight_pending;
+  return touchOrder(setLine(state, rest, o), line.order_id, event.recorded_at, o.scope);
 }
 
 // AD-28: replay folds in chunks of this many events.

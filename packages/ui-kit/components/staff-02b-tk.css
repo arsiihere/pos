@@ -282,7 +282,8 @@ button.tk-rt__act { min-height: 44px; padding: 0; border: 0; background: transpa
 [dir="rtl"] .tk-split button { min-height: 66px; line-height: 1.5; }
 [dir="rtl"] .tk-split button small { line-height: 1.2; }
 /* ×2 ×4 ×6 ×8 on the open cart line */
-.tk-qchips { grid-column: 2 / -1; display: flex; gap: 6px; padding-top: 8px; }
+/* ⚠️ 02b v1.0.45 DN-B48 (QA2 D2-20): the chip row wraps — the "After karahi" chip is never clipped */
+.tk-qchips { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 6px; padding-top: 8px; }
 .tk-qchips button { min-width: 64px; min-height: 48px; border-radius: 12px; border: 1.5px solid var(--control-edge); background: var(--surface-raised); font-weight: 800; font-size: 16px; }
 .tk-qchips button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-tint); }
 .tk-qchips button:disabled { opacity: .45; }
@@ -464,7 +465,9 @@ button.tk-rt__act { min-height: 44px; padding: 0; border: 0; background: transpa
   border: 1.5px solid var(--line); box-shadow: var(--shadow-raise); }
 .mi.mi--tk .mi__body { flex: 1 1 auto; display: flex; flex-direction: column; gap: 6px; padding: 0; min-width: 0; }
 .mi--tk .tk-tile__top { display: flex; align-items: flex-start; gap: 12px; min-width: 0; padding-inline-end: 18px; }
-.mi--tk .mi__name { font-weight: 800; font-size: 18px; line-height: 1.2; min-width: 0; overflow-wrap: break-word; hyphens: auto; }
+/* ⚠️ 05 v1.0.60 QA7-27 (R7-27): a menu name breaks by word at every width (was break-word + hyphens: auto above 1700 px:
+   "Chick-en" on C1) — the ≤ 1700 px rule of QA6 for all */
+.mi--tk .mi__name { font-weight: 800; font-size: 18px; line-height: 1.2; min-width: 0; overflow-wrap: normal; word-break: normal; hyphens: manual; }
 [dir="rtl"] .mi--tk .mi__name { line-height: 1.6; }
 .mi--tk .mi__sub { font-size: 14px; color: var(--ink-muted); margin-top: -2px; }
 .mi--tk .mi__foot { margin-top: auto; display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; }

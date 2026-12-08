@@ -89,8 +89,8 @@ describe('@pos/engine order folds: lines, units, cook time, plan at awaiting = 0
       const o = s.orders.O1!;
       // ⚠️ 03a v1.2.10 (STAB-6/7): a v5 group also carries priority_land_ms / priority_delay_ms (null until prioritised).
       expect(o.groups).toEqual({
-        'O1:0': { target_land_ms: groups[0]!.target_land_ms, line_ids: ['L1'], priority_land_ms: null, priority_delay_ms: null },
-        'O1:1': { target_land_ms: groups[1]!.target_land_ms, line_ids: ['L2'], priority_land_ms: null, priority_delay_ms: null },
+        'O1:0': { target_land_ms: groups[0]!.target_land_ms, line_ids: ['L1'], priority_land_ms: null, priority_delay_ms: null, promise_ms: groups[0]!.promise_ms },
+        'O1:1': { target_land_ms: groups[1]!.target_land_ms, line_ids: ['L2'], priority_land_ms: null, priority_delay_ms: null, promise_ms: groups[1]!.promise_ms },
       });
       // The order's target / promise are the latest group's (F §4.7: the order lands with its last group).
       expect(o.target_land_ms).toBe(groups[1]!.target_land_ms);
@@ -186,7 +186,8 @@ describe('@pos/engine order folds: lines, units, cook time, plan at awaiting = 0
     expect(s1.orders.O1!.next_group_index).toBe(2);
     expect(s1.orders.O1!.line_ids).toEqual(['L1', 'L2', 'L3']);
     // ⚠️ 03a v1.2.10 (STAB-6/7): a v5 group also carries priority_land_ms / priority_delay_ms (null until prioritised).
-    expect(s1.orders.O1!.groups['O1:1']).toEqual({ target_land_ms: T0 + 2_000_000, line_ids: ['L2', 'L3'], priority_land_ms: null, priority_delay_ms: null });
+    // ⚠️ 03a v1.2.17 L-8: a group also carries its promise_ms (the customer promise P).
+    expect(s1.orders.O1!.groups['O1:1']).toEqual({ target_land_ms: T0 + 2_000_000, line_ids: ['L2', 'L3'], priority_land_ms: null, priority_delay_ms: null, promise_ms: expect.any(Number) });
     // §3.5.1: target and promise are copied from OrderPlaced only.
     expect(s1.orders.O1!.target_land_ms).toBe(placed.orders.O1!.target_land_ms);
     expect(s1.orders.O1!.promise_ms).toBe(placed.orders.O1!.promise_ms);
@@ -553,11 +554,14 @@ describe('@pos/engine E-4: the first OrderLinesAdded creates the engine order; t
     expect(s.lines.F1!.fire_ms).toBe(T1);
     const fires = getTickIntents(s, T1).filter((d) => d.event_type === 'FireDispatched');
     expect(fires.flatMap((d) => (d.payload as { order_item_ids: string[] }).order_item_ids).sort()).toEqual(['F1', 'F2']);
-    // A slip is possible: the table's slip comes due as for the new order.
+    // A slip is possible: the table's slip comes due as for the new order, once its lines are fired (⚠️ 03a v1.2.16 EQ1-1).
     expect(s.slip_due).toEqual(control.slip_due);
-    const due = s.slip_due['dine_in:T12']!;
+    const firedLog = [stamp(aFireDispatched({ payload: { station_id: 'S1', order_item_ids: ['F1', 'F2'], due_at: T1 } }), T1)];
+    const sf = fold(firedLog, s, { strict: false });
+    expect(sf.slip_due).toEqual(fold(firedLog, control, { strict: false }).slip_due);
+    const due = sf.slip_due['dine_in:T12']!;
     expect(due).toEqual(expect.any(Number));
-    expect(getAlertIntents(s, due).slips.map((x) => x.table_key)).toEqual(['dine_in:T12']);
+    expect(getAlertIntents(sf, due).slips.map((x) => x.table_key)).toEqual(['dine_in:T12']);
   });
 
   it('[03a #132] the log of #131 → buildEngineState = applyEvents = live; ENGINE_STATE_VERSION 6', () => {

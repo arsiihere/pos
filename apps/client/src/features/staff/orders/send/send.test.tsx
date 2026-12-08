@@ -145,7 +145,7 @@ describe('[02b §8 Ordering screen] Send', () => {
     await flush();
     pick(m, 'Sides');
     m.click(tile(m, 'Naan'));
-    m.click(m.button('Send to kitchen'));
+    m.click(m.button('Send to F4'));
     await flush();
     expect(h.sent).toHaveLength(1);
     expect(h.sent[0]).toMatchObject({ type: 'SubmitOrder', meta: { table_id: 'TB4', seating_id: 'SE1' }, frozenAtEnqueue: true });
@@ -173,7 +173,7 @@ describe('[02b §8 Ordering screen] Send', () => {
       await flush();
       pick(m, 'Sides');
       m.click(tile(m, 'Naan'));
-      m.click(m.button('Send to kitchen'));
+      m.click(m.button('Send to F4'));
       await flush();
       expect(h.sent[0]!.meta.label).toBe(`Order · ${shown}`);
       expect(m.container.querySelector('.dlg .tcode')?.textContent).toBe(shown);
@@ -188,10 +188,13 @@ describe('[02b §8 Ordering screen] Send', () => {
     await flush();
     pick(m, 'Sides');
     m.click(tile(m, 'Naan'));
-    m.click(m.button('Send to kitchen'));
+    m.click(m.button('Send to F4'));
     await flush();
-    await tick(10_000);
     expect(m.text()).toContain('Sending to the kitchen…');
+    // ⚠️ 02b v1.0.47 DN-B51 (QA13-2): no answer within ≤ 10 s → "Not sure it was sent · Checking…" (was: "Sending…" on)
+    await tick(10_000);
+    expect(m.text()).toContain('Not sure it was sent');
+    expect(m.text()).toContain('Checking…');
     expect(m.container.querySelector('#send-t')?.textContent).not.toBe('Sent');
     release({ status: 'sent', result: result(h.sent[0]!.payload) });
     await flush();
@@ -211,7 +214,7 @@ describe('[02b §8 Ordering screen] Send', () => {
     m.click(tile(m, 'Naan'));
     m.click(tile(m, 'Karahi'));
     await tick();
-    m.click(m.button('Send to kitchen'));
+    m.click(m.button('Send to F4'));
     await flush();
     expect(m.text()).toContain('Time updated: Karahi 8:29 PM');
     expect([...m.container.querySelectorAll('.sl')].map((l) => l.textContent)).toEqual(['1×Naan8:27 PM', '1×Karahi8:29 PM']);
@@ -230,7 +233,7 @@ describe('[02b §8 Ordering screen] Send', () => {
     pick(m, 'Sides');
     m.click(tile(m, 'Raita'));
     m.click(tile(m, 'Naan'));
-    m.click(m.button('Send to kitchen'));
+    m.click(m.button('Send to F4'));
     await flush();
     expect(h.sent[0]!.payload.lines[0]).toMatchObject({ item_id: 'I4', from_zone: true });
     const msgs = [...m.container.querySelectorAll('.dlg .msg')].map((x) => x.textContent);
@@ -275,7 +278,7 @@ describe('[02b §8 Ordering screen] Send', () => {
     await flush();
     pick(m, 'Sides');
     m.click(tile(m, 'Naan'));
-    m.click(m.button('Send to kitchen'));
+    m.click(m.button('Send to F4'));
     await flush();
     expect(m.container.querySelector('#send-t')?.textContent).toBe('Sent');
     expect(h.toasts).toEqual([]);
@@ -308,7 +311,7 @@ describe('[02b §8 Ordering screen] Send', () => {
     await flush();
     expect(m.container.querySelector('.ln')?.textContent).toContain('Sent again · asks to comp');
     expect(m.text()).toContain('Karahi is in a new round for F4. After Send you’ll be asked to comp it.');
-    m.click(m.button('Send to kitchen'));
+    m.click(m.button('Send to F4'));
     await flush();
     expect(heard).toEqual([{ order_id: h.sent[0]!.payload.order_id, order_item_id: 'CK1', item_id: 'I6', seating_id: 'SE1' }]);
     off();
@@ -362,7 +365,7 @@ describe('[02b §8 Ordering screen] Send', () => {
     const off = onCompItSent((x) => heard.push(x));
     const m = h.render();
     await flush();
-    m.click(m.button('Send to kitchen'));
+    m.click(m.button('Send to F4'));
     await flush();
     expect(m.text()).toContain('Not sent yet');
     expect(heard).toEqual([{ order_id: h.sent[0]!.payload.order_id, order_item_id: 'QK1', item_id: 'I6', seating_id: 'SE1', queued: true }]);
@@ -383,7 +386,7 @@ describe('[02b §8 Ordering screen] Send', () => {
     m.click(m.container.querySelector<HTMLElement>('.ln .ln__m'));
     const more = m.container.querySelector<HTMLElement>('.ln__ctrl [aria-label="One more"]')!;
     const edit = m.button('Edit', m.container.querySelector('.ln__ctrl')!);
-    const send = m.button('Send to kitchen');
+    const send = m.button('Send to F4');
     const raita = tile(m, 'Raita');
     act(() => {
       send.dispatchEvent(new MouseEvent('click', { bubbles: true }));
@@ -422,7 +425,7 @@ describe('[02b §8 Ordering screen] Send', () => {
     const reads = h.mapReads.n;
     pick(m, 'Sides');
     m.click(tile(m, 'Naan'));
-    m.click(m.button('Send to kitchen'));
+    m.click(m.button('Send to F4'));
     await flush();
     expect(h.toasts).toEqual(['This table changed — refreshed']);
     expect(h.mapReads.n).toBe(reads + 1);
@@ -520,7 +523,7 @@ describe('[02b §8 Ordering screen] Send', () => {
       await flush();
       pick(m, 'Sides');
       m.click(tile(m, 'Naan'));
-      m.click(m.button('Send to kitchen'));
+      m.click(m.button('Send to F4'));
       await flush();
       expect(m.text()).toContain("The day hasn't started");
       act(() =>
@@ -528,7 +531,7 @@ describe('[02b §8 Ordering screen] Send', () => {
           ? h.live.frame({ type: 'event', seq: 50, event: { event_id: 'E50', event_type: 'BusinessDayOpened', schema_version: 2, payload: {} } })
           : h.live.frame({ type: 'catch_up', as_of_seq: 60, state: {} }),
       );
-      m.click(m.button('Send to kitchen'));
+      m.click(m.button('Send to F4'));
       await flush();
       expect(m.container.querySelector('#send-t')?.textContent).toBe('Sent');
       m.unmount();
@@ -552,7 +555,7 @@ describe('[02b §8 Ordering screen] Send', () => {
       await flush();
       pick(m, 'Sides');
       m.click(tile(m, 'Naan'));
-      const send = m.button('Send to kitchen');
+      const send = m.button('Send to F4');
       expect(send.hasAttribute('disabled')).toBe(true);
       // the handler checks the lock itself: React drops clicks on a disabled button, so call its onClick directly
       const propsKey = Object.keys(send).find((k) => k.startsWith('__reactProps'))!;

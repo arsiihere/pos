@@ -71,7 +71,8 @@ export const openShiftCommand = defineCommand({
       if (!canHold) throw new DomainError('DRAWER_DEVICE_INVALID', { device_id });
       if (r.drawer_shift_id !== null) {
         const holder = r.drawer_staff_id === null ? undefined : ctx.directory.get(r.drawer_staff_id);
-        throw new DomainError('DRAWER_IN_USE', { shift_id: r.drawer_shift_id, staff_name: holder?.display_name ?? null });
+        // ⚠️ 05 v1.0.47 QA-9 (F9): + `drawer_device_id` (the drawer the holder's shift holds; additive)
+        throw new DomainError('DRAWER_IN_USE', { shift_id: r.drawer_shift_id, staff_name: holder?.display_name ?? null, drawer_device_id: device_id });
       }
     }
 

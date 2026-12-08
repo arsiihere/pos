@@ -161,6 +161,7 @@ export async function buildSnapshotBody(
     pause_enabled: boolean;
     lane_units: number | null;
     reserve_units: number;
+    is_counter: boolean;
     program_id: string | null;
     program_name: string | null;
     cook_time_ms: number | null;
@@ -170,6 +171,7 @@ export async function buildSnapshotBody(
             s.completion_mode, s.archived_at IS NOT NULL AS is_archived,
             s.point_id, s.policy, s.freeze_ms, s.min_slack_keep_ms, s.promise_padding_ms, s.pressure_window_ms,
             s.pressure_amber_bp, s.pressure_red_bp, s.pressure_alert_ms, s.pause_enabled, s.lane_units, s.reserve_units,
+            s.is_counter,
             p.program_id, p.name AS program_name, p.cook_time_ms, p.archived_at IS NOT NULL AS program_archived
        FROM stations s
        LEFT JOIN batch_programs p
@@ -190,7 +192,8 @@ export async function buildSnapshotBody(
       WHERE tenant_id = $1 ORDER BY name, tax_class_id`,
   );
   // ⚠️ Changed by 05 (row A-1 (5), 01a v2.6 §4.3): the optional `billing` key, + 1 statement; absent when the branch
-  // has saved no billing settings (the hub then uses its built-in defaults).
+  // has saved no billing settings (the hub then uses its built-in defaults). ⚠️ 05 v1.0.41 DB-1 / 01a v2.13 BD-2: + 1
+  // statement (the modes' QR images) when a document is saved.
   const billing = await buildBillingSnapshot(client, { tenantId: tenant.tenantId, branchId, taxClasses });
   const categories = await level.query<{ category_id: string; name: string; sort_order: number }>(
     `SELECT category_id, name, sort_order FROM categories
@@ -495,6 +498,8 @@ export async function buildSnapshotBody(
         capacity: row.capacity,
         freshness_window_ms: row.freshness_window_ms,
         completion_mode: row.completion_mode,
+        // ⚠️ 01a v2.15 CS-3: the counter mark, a hub-only station field (03a v1.2.18 LN-5; not in the engine config)
+        is_counter: row.is_counter,
         is_archived: row.is_archived,
         point_id: row.point_id,
         policy: row.policy,

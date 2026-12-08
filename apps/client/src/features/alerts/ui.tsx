@@ -1,15 +1,16 @@
+import { itemQty } from './labels';
 import { createContext, useContext, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import type { AlertFamily } from '@pos/domain';
 import type { AlertCard, AlertLock, RequestOutcome } from '@pos/events';
 import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
-import { shownRupees } from '../owner/money';
 import type { Resolution } from '../staff/api';
 import { ShellContext } from '../staff/shell/hooks';
-import { closedText, escalationDueAt, familyText, fromDayText, reasonText, stepTag, tableLabel, timeText, titleText } from './labels';
-import { helpText03b, is03bKind, printSkipAction, type PrintSkipDismiss } from './labels-03b';
+import { amountText, billChip, cardAmountText, closedText, discountOfTotalText, escalationDueAt, familyText, fromDayText, reasonText, stepTag, tableLabel, timeText, titleText } from './labels';
+import { helpText03b, is03bKind, printSkipAction, readyTitle03b, type PrintSkipDismiss } from './labels-03b';
 import { isSilent } from './sounds';
 import type { AlertRow } from './store';
+import { RequestFactsLine } from './request-facts';
 
 // 01d C01 / B01 / D01 building blocks in the Pulse staff layer (packages/ui-kit/components/pulse-staff.css),
 // measured from the hand-off frames (docs/design/handoff/01d/design/*.dc.html). Status is icon + word + colour.
@@ -286,10 +287,29 @@ export function isRequest(row: { family: AlertFamily; answers?: readonly string[
 
 /** The table chip "T12" (or the table name, 01d v1.2.1 P-1) from the lock-safe display (empty for test alerts and warnings). */
 export function tableOf(row: { lock: AlertLock; card?: AlertCard | undefined }): string | null {
-  return tableLabel((row.card ?? row.lock).table_code);
+  // ⚠️ 05 v1.0.58 QA6-29 (R6-29): a parking order's card names its car — the lock-safe code is only "PARKING"; the card's
+  // identifier ("PARKING LEA 4471 SEDAN") gives the plate ("LEA 4471"). A lock view keeps "PARKING".
+  const code = (row.card ?? row.lock).table_code;
+  const id = row.card?.details?.identifier;
+  if (code === 'PARKING' && typeof id === 'string') {
+    const plate = /^PARKING\s+(.+?)(?:\s+[A-Z]+)?$/.exec(id.trim())?.[1];
+    if (plate !== undefined && plate !== '') return plate;
+  }
+  return tableLabel(code);
 }
 
-function requesterOf(row: { lock: AlertLock; card?: AlertCard | undefined }): string | null {
+/**
+ * ⚠️ 01d v1.3.25 DN-16a (DN-G26): the table chip a card, row or banner shows beside its title. A Ready whose title
+ * already reads "G2 · 3 dishes" (labels-03b `readyTitle03b`) shows none, so the table is never named twice.
+ */
+export function chipOf(row: { kind: string; lock: AlertLock; card?: AlertCard | undefined }): string | null {
+  return readyTitle03b(row) !== null ? null : tableOf(row);
+}
+
+function requesterOf(row: { kind?: string; lock: AlertLock; card?: AlertCard | undefined }): string | null {
+  // ⚠️ 05 v1.0.47 QA-28 (F32): a request_result carries the REQUEST's display (01d §3.10) — its requester is the
+  // person reading it, so "from {requester}" would name the reader, never the answerer; no from line on a result
+  if (row.kind === 'request_result') return null;
   const name = (row.card ?? row.lock).requester_name ?? null;
   return name === null || name === '' ? null : name;
 }
@@ -298,8 +318,18 @@ function requesterOf(row: { lock: AlertLock; card?: AlertCard | undefined }): st
 export function FromLine({ row, utcOffsetMs, time = true, children }: { row: RowLike; utcOffsetMs: number; time?: boolean; children?: ReactNode }) {
   const name = requesterOf(row);
   const [before, after = ''] = t('alerts.from').split('{name}');
+  // ⚠️ 05 v1.0.47 QA-28 (F32; 01d v1.3.15): a result names who answered (the hub's by_name), never the reader
+  const by = row.kind === 'request_result' ? ((row as { by_name?: string | null }).by_name ?? null) : null;
+  const [byBefore, byAfter = ''] = t('alerts.result_by').split('{name}');
   return (
     <div className="ac__who">
+      {by !== null && by !== '' && (
+        <>
+          {byBefore}
+          <b>{by}</b>
+          {byAfter}
+        </>
+      )}
       {name !== null && (
         <>
           {before}
@@ -309,7 +339,7 @@ export function FromLine({ row, utcOffsetMs, time = true, children }: { row: Row
       )}
       {time && (
         <>
-          {name !== null && ' · '}
+          {(name !== null || (by !== null && by !== '')) && ' · '}
           <span className="num">{timeText(row.raised_at, utcOffsetMs)}</span>
         </>
       )}
@@ -325,7 +355,7 @@ export function detailLine(card: AlertCard | undefined, withAmount: boolean): Re
   const parts: ReactNode[] = [];
   // 03b v1.0.10 §3.5 step 5 (STAB-2): a ready card lists what is ready, "Seekh kebab ×2 · Naan ×4"
   if (card?.kind_label_key === 'alert.ready_to_serve.card' && d.lines !== undefined && d.lines.length > 0) {
-    parts.push(<bdi key="l">{d.lines.map((l) => `${l.name} ×${l.quantity}`).join(' · ')}</bdi>);
+    parts.push(<bdi key="l">{d.lines.map((l) => itemQty(l.name, l.quantity)).join(' · ')}</bdi>);
   }
   if (d.item !== undefined) {
     parts.push(
@@ -340,16 +370,26 @@ export function detailLine(card: AlertCard | undefined, withAmount: boolean): Re
       </bdi>,
     );
   }
-  if (withAmount && d.amount !== undefined) parts.push(<span key="a" className="num">{amountText(d.amount)}</span>);
+  // ⚠️ 05 v1.0.50 QD-13 (R3-20): a cash difference card shows what was counted and what should have been there
+  if (card?.kind_label_key === 'alert.shift_variance.card' && d.counted_minor !== undefined && d.expected_minor !== undefined) {
+    parts.push(
+      <span key="ce" className="num">
+        {fill(t('alerts.counted_expected'), { counted: amountText(d.counted_minor), expected: amountText(d.expected_minor) })}
+      </span>,
+    );
+  }
+  // ⚠️ 01d v1.3.13 DN-4 (05 v1.0.41 DB-7): a discount card reads "Rs 286 off Rs 6,624 (4.3%)" (one line, no restyle)
+  const ofTotal = discountOfTotalText(d);
+  if (ofTotal !== null) parts.push(<span key="t" className="num">{ofTotal}</span>);
+  else if (withAmount && d.amount !== undefined) parts.push(<span key="a" className="num">{cardAmountText(d.amount, card)}</span>);
   const reason = withAmount ? null : reasonText(d.reason, card);
   if (reason !== null) parts.push(<bdi key="r">“{reason}”</bdi>);
   if (parts.length === 0) return null;
   return parts.flatMap((p, i) => (i === 0 ? [p] : [' · ', p]));
 }
 
-export function amountText(minor: number): string {
-  return fill(t('alerts.amount'), { amount: shownRupees(minor) });
-}
+// ⚠️ 05 v1.0.55 QA5-46 (R5-46): the one alert amount helper lives in labels.ts
+export { amountText };
 
 const activate = (fn: () => void) => (e: KeyboardEvent) => {
   if (e.key === 'Enter' || e.key === ' ') {
@@ -413,7 +453,11 @@ export function OpenCard({
 }) {
   const tone = toneOf(row);
   const fresh = row.seen_by_me === false;
-  const table = tableOf(row);
+  const title = titleText(row);
+  // ⚠️ 05 v1.0.50 QD-13 (R3-20): every request card names its bill — the table, else the bill's identifier when the
+  // title does not already say it (a void on "Token 6" read only "Void request")
+  const bill = billChip(row.card ?? row.lock);
+  const table = readyTitle03b(row) !== null ? null : (tableOf(row) ?? (bill !== null && !title.includes(bill) ? bill : null));
   const amount = row.card?.details?.amount;
   const det = detailLine(row.card, false);
   return (
@@ -433,14 +477,16 @@ export function OpenCard({
         <Tags row={row} readOnly={readOnly} />
         <div className="ac__title">
           {table !== null && <span className="tcode tcode--sm">{table}</span>}
-          <b>{titleText(row)}</b>
+          <b>{title}</b>
         </div>
         <FromLine row={row} utcOffsetMs={utcOffsetMs} />
         {det !== null && <div className="ac__det">{det}</div>}
+        {/* ⚠️ 05 v1.0.65 QA10-3 / QA10-4 (R10-3, R10-4): the request's facts, the one line the phone and the desk show */}
+        {row.state !== 'closed' && <RequestFactsLine alert_id={row.alert_id} kind={row.kind} amount_minor={amount} className="ac__det" />}
         <Card03b row={row} />
       </div>
       <div className="ac__end">
-        {amount !== undefined && <span className="ac__amt num">{amountText(amount)}</span>}
+        {amount !== undefined && <span className="ac__amt num">{cardAmountText(amount, row.card)}</span>}
         {readOnly ? (
           <span className="ac__chev">
             <Ico name="chev" />
@@ -475,7 +521,7 @@ export function RowCard({ row, utcOffsetMs, onOpen, className }: { row: RowLike;
   const tone = toneOf(row);
   const closed = row.state === 'closed';
   const fresh = !closed && row.seen_by_me === false;
-  const table = tableOf(row);
+  const table = chipOf(row);
   const resultTone = row.kind === 'request_result' ? toneOf(row) : tone;
   const name = requesterOf(row);
   const det = detailLine(row.card, true);

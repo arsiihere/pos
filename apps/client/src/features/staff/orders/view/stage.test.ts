@@ -53,10 +53,17 @@ const word = (line: SeatingLine) => {
 describe('[02b §8 Table view] line stages', () => {
   it('[02b §8 Table view] stages in words, icon + word (Stages)', () => {
     expect(word(sline({ stage: 'added', fired: false }))).toEqual({ text: 'Later', tone: 'mute', icon: 'clock' });
+    // ⚠️ 02a v1.1.15 DN-22 (QA D1-31): a held round's unfired line reads "Held" ("held — after karahi"); a fired one is sent
+    expect(lineStage(sline({ stage: 'added', fired: false }), 'held')).toEqual({ key: 'stage.held', tone: 'warn', icon: 'clock' });
+    expect(stageText(lineStage(sline({ stage: 'added', fired: false }), 'after')!, 0)).toBe('held — after karahi');
+    expect(lineStage(sline({ stage: 'added', fired: true }), 'held')?.key).toBe('stage.sent');
     expect(word(sline({ stage: 'added', fired: true }))).toEqual({ text: 'Sent to kitchen', tone: 'info', icon: 'send' });
     expect(word(sline({ stage: 'cooking', fired: true }))).toEqual({ text: 'Cooking', tone: 'warn', icon: 'pulse' });
     expect(word(sline({ stage: 'done', fired: true }))).toEqual({ text: 'Ready', tone: 'ok', icon: 'checkc' });
     expect(word(sline({ stage: 'served', fired: true, served_at: AT_828_PM }))).toEqual({ text: 'Served · 8:28 PM', tone: 'mute', icon: 'check' });
+    // ⚠️ 02b v1.0.42 DN-4 (02a v1.1.15 DN-22 #115): a line a person served names them; estimated / no name → the time
+    expect(word({ ...sline({ stage: 'served', fired: true, served_at: AT_828_PM }), served_by_name: 'Owais' })).toEqual({ text: 'Served · Owais', tone: 'mute', icon: 'check' });
+    expect(word({ ...sline({ stage: 'served', fired: true, served_at: AT_828_PM }), served_by_name: null })).toEqual({ text: 'Served · 8:28 PM', tone: 'mute', icon: 'check' });
     expect(word(sline({ stage: 'returned', fired: true, served_at: AT_828_PM, returned_units: 4 }))).toEqual({ text: 'Sent back', tone: 'danger', icon: 'undo' });
     // served more than 30 min ago: the order left the engine (E-7)
     expect(word(sline({ stage: 'out_of_engine', served_at: AT_828_PM }))).toEqual({ text: 'Served · closed', tone: 'mute', icon: 'lock' });
@@ -129,5 +136,16 @@ describe('[02b §8 Table view] line stages', () => {
     expect(optionsText(sline({ options: [{ name: 'Extra raita', quantity: 2 }] }))).toBe('+ Extra raita ×2');
     expect(optionsText(sline({ options: [] }))).toBeNull();
     expect(optionsText(sline())).toBeNull();
+  });
+});
+
+describe('[05 v1.0.61 QA8-9 R8-9] a fired line whose kitchen ticket did not print', () => {
+  it('"Not printed · Kitchen printer" in place of "Sent to kitchen"; printed (null / absent) stays "Sent to kitchen"', () => {
+    const stuck = lineStage(sline({ stage: 'added', fired: true, not_printed_on: 'Kitchen printer' }))!;
+    expect(stuck).toMatchObject({ key: 'stage.not_printed', tone: 'warn' });
+    expect(stageText(stuck, OFFSET)).toBe('Not printed · Kitchen printer');
+    expect(lineStage(sline({ stage: 'added', fired: true, not_printed_on: null }))?.key).toBe('stage.sent');
+    expect(lineStage(sline({ stage: 'added', fired: true }))?.key).toBe('stage.sent');
+    expect(lineStage(sline({ stage: 'added', fired: false, not_printed_on: 'Kitchen printer' }))?.key).toBe('stage.later');
   });
 });

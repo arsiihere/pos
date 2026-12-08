@@ -254,6 +254,8 @@ export async function boot(opts: BootOptions): Promise<BootHandle> {
     const stopPrint = startPrintWorker(deps, app.log);
     // 05 §3.15, 00 row H-3 (P0.18, G-21): the billing workers start after listen, beside the print worker; the
     // fiscal worker runs only once 29b has registered its seams (startBillingWorkers starts nothing until then).
+    // ⚠️ 05 v1.0.47 R-Q2 / QA-5: `remove_service_charge` is live again; its open requests stay open across a restart
+    // (v1.0.41 DB-6 closed them here as retired)
     const stopBilling = startBillingWorkers(deps, app.log);
     beat.stop = () => {
       stopConfirm();

@@ -48,12 +48,16 @@ export const ZReportSchema = obj({
   payments_by_mode: z.array(obj({ mode_name: z.string(), in_minor: Minor, out_minor: Minor, change_minor: Minor })),
   comps: obj({ value_minor: Minor, voided_minor: Minor, removals: obj({ count: Count, value_minor: Minor }) }),
   voids: z.array(obj({ disposition: z.string().nullable(), count: Count, value_minor: Minor })),
+  // ⚠️ 05 v1.0.73 QA15-17: the day's held rounds removed at pay (HeldLinesRemoved, audit `held_removed`, 05 v1.0.72 QA14-12) under Comps, voids, reopens; absent when none (R29 additive)
+  held_removed: obj({ count: Count, value_minor: Minor }).optional(),
   reopens: obj({
     count: Count,
     value_minor: Minor,
     entries: z.array(obj({ requester_staff_id: z.string(), approver_staff_id: z.string().nullable() })),
   }),
   petty_cash: z.array(obj({ category_name: z.string(), kind: z.string(), amount_minor: Minor })),
+  // ⚠️ 05 v1.0.41 DB-9 (owner R7): the day's drops to the safe (R29 additive: absent on a Z issued before v1.0.41)
+  cash_to_safe: obj({ count: Count, amount_minor: Minor }).optional(),
   open_advances: z.array(obj({ staff_id: z.string(), amount_minor: Minor, age_minutes: Count })),
   shifts: z.array(
     obj({
@@ -62,8 +66,16 @@ export const ZReportSchema = obj({
       expected_minor: Minor.nullable(),
       counted_minor: Minor.nullable(),
       variance_minor: Minor.nullable(),
+      // ⚠️ 05 v1.0.54 R5-39 (R29 additive): the shift's wallet not received, its own line (never in expected cash)
+      not_received_minor: NonNegativeMinor.optional(),
       skipped: z.boolean(),
       signoff_state: z.string().nullable(),
+      // ⚠️ 05 v1.0.57 P8 (R6-10, R29 additive): Not received marked after the shift closed — its own lines, its own sign-off
+      // ⚠️ 05 v1.0.59 QA7-1 (R7-1, R29 additive): + the manager who marked it (the sign-off); `signoff_state` null from v1.0.59
+      after_close: z.array(obj({ mode_name: z.string(), amount_minor: NonNegativeMinor, signoff_state: z.string().nullable(), by_staff_id: z.string().optional() })).optional(),
+      // ⚠️ 05 v1.0.62 QA9-20 (R9-20, R29 additive): the shift's open / close times (null = open)
+      opened_at: z.number().int().optional(),
+      closed_at: z.number().int().nullable().optional(),
     }),
   ),
   variance_signoffs: z.array(
@@ -74,18 +86,61 @@ export const ZReportSchema = obj({
       outcome: z.string(),
       approver_staff_id: z.string().nullable(),
       at: z.number().int(),
+      // ⚠️ 05 v1.0.62 QA9-3 (R9-3, R29 additive): the counter's reason code (DIFF_REASONS); never the note's text (H3-5)
+      reason_code: z.string().optional(),
     }),
   ),
-  pending_signoffs: z.array(obj({ shift_date: BusinessDate, staff_id: z.string(), amount_minor: Minor })),
-  takings_by_taker: z.array(obj({ staff_id: z.string(), amount_minor: Minor })),
+  pending_signoffs: z.array(obj({ shift_date: BusinessDate, staff_id: z.string(), amount_minor: Minor, reason_code: z.string().optional() })),
+  // ⚠️ 05 v1.0.71 QA13-20: + `out_minor` (the cash this taker paid out), additive
+  takings_by_taker: z.array(obj({ staff_id: z.string(), amount_minor: Minor, out_minor: NonNegativeMinor.optional() })),
   full_refunds: obj({ count: Count, value_minor: Minor }),
   fiscal: obj({ pending: Count, acked: Count, rejected: Count, not_required: Count }),
   bills: obj({ count: Count, average_minor: Minor }),
   /** §6.26: open bills are listed on the X only, so a Z carries none (the shape is ReportDocInput's). */
   open_bills: z.array(obj({ identifier: z.string(), open_minutes: Count, flagged: z.boolean() })).max(0),
   carried_over: z.array(obj({ label: z.string(), carried_in: z.boolean() })),
+  // ⚠️ 05 v1.0.68 QA11-6 (R11-6, R29 additive): the carried bills, count + money (absent: none, or issued before v1.0.68)
+  brought_bills: obj({ count: Count, amount_minor: Minor }).optional(),
+  carried_bills: obj({ count: Count, amount_minor: Minor }).optional(),
   brought_forward: z.array(obj({ mode_name: z.string(), staff_id: z.string(), amount_minor: Minor })),
   carried_forward: z.array(obj({ mode_name: z.string(), staff_id: z.string(), amount_minor: Minor })),
+  // ⚠️ 05 v1.0.41 DB-4 (owner 2026-11-29 DESK-BUILD; R29 additive): the day's unverified + flagged static QR payments
+  unverified: obj({
+    count: Count,
+    amount_minor: Minor,
+    entries: z.array(
+      obj({ payment_id: z.string(), mode_name: z.string(), amount_minor: Minor, taken_by_staff_id: z.string(), state: z.enum(['unverified', 'flagged']), from_business_date: z.string().optional(), from_z_no: z.number().int().positive().optional() }), // ⚠️ 05 v1.0.65 QA10-6 (R29 additive): an earlier day's payment still to verify; ⚠️ 05 v1.0.68 QA11-8: its DR number
+    ),
+  }).optional(),
+  // ⚠️ 05 v1.0.41 DB-5 (R29 additive): per card machine, frozen at the close
+  card_settlement: z
+    .array(
+      obj({
+        machine_id: z.string(),
+        name: z.string(),
+        pos_total_minor: Minor,
+        machine_total_minor: Minor.nullable(),
+        difference_minor: Minor.nullable(),
+        flagged: z.boolean(),
+      }),
+    )
+    .optional(),
+  // ⚠️ 05 v1.0.50 S1 (R29 additive): per card METHOD, frozen at the close (a Z issued before it has `card_settlement`
+  // per machine instead, read as it was)
+  card_methods: z
+    .array(
+      obj({
+        mode_id: z.string(),
+        name: z.string(),
+        pos_total_minor: Minor,
+        typed_total_minor: Minor.nullable(),
+        difference_minor: Minor.nullable(),
+        flagged: z.boolean(),
+      }),
+    )
+    .optional(),
+  // ⚠️ 05 v1.0.50 S5 (R29 additive): the day's wallet payments marked Not received (shortages on their shifts)
+  not_received: obj({ count: Count, amount_minor: Minor, marked_by: z.array(z.string()).optional() }).optional(), // ⚠️ 05 v1.0.68 QA11-5 (R29 additive)
 }) satisfies z.ZodType<ReportDocInput>;
 
 export const ZReportIssuedPayload = z

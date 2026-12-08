@@ -150,7 +150,8 @@ describe('[02b-TK TK-SH01] the shell around the Takeaway tab', () => {
     sockets.at(-1)!.onclose?.({ code: 1006, reason: '' });
     await flush();
     const off = m.container.querySelector('header.top .live.tk-live--off');
-    expect(off?.textContent).toBe('Hub offline');
+    // ⚠️ 05 v1.0.71 QA13-5: a session that had data and lost it reads "Reconnecting… · as of <last frame>" (was "Hub offline")
+    expect(off?.textContent).toBe('Reconnecting… · as of 2:04 PM');
     // another screen: no context slot (the screen cleared it)
     window.location.hash = '#/inbox';
     await flush();
@@ -173,7 +174,7 @@ describe('[02b-TK A2 item 4] the Live / Rush pill', () => {
     sockets.at(-1)!.onclose?.({ code: 1006, reason: '' });
     await flush();
     expect(m.container.querySelector('header.top .tk-live--rush')).toBeNull();
-    expect(m.container.querySelector('header.top .live.tk-live--off')?.textContent).toBe('Hub offline');
+    expect(m.container.querySelector('header.top .live.tk-live--off')?.textContent).toBe('Reconnecting… · as of 2:04 PM'); // ⚠️ 05 v1.0.71 QA13-5
   });
 
   it('[frame ShellAnatomy] not in rush: the pill reads Live and is the toggle; another screen: a plain Live pill', async () => {
@@ -294,7 +295,7 @@ describe('[02b-TK TK-SH01, TK-SH03] the day / shift banners under the bar', () =
     await flush();
     expect(m.container.querySelector('.tk-banner')).toBeNull();
     m.click(chip());
-    expect(item('My shift').textContent).toContain('Opened 1:04 PM · float Rs 5,000');
+    expect(item('My shift').textContent).toContain('Opened 1:04 PM · starting cash Rs 5,000');
     m.click(chip());
     state = 'closed';
     sockets.at(-1)!.frame({ type: 'catch_up', as_of_seq: 1, state: {} });

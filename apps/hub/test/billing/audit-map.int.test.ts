@@ -26,6 +26,7 @@ import {
   aShiftClosed,
   aShiftCounted,
   aShiftCountSkipped,
+  aShiftDifferenceExplained,
   aShiftOpened,
   aShiftVarianceSignedOff,
   aZReportIssued,
@@ -122,6 +123,8 @@ const RAISE: Record<BillRequestKind, Pick<RaiseInput, 'subject' | 'values' | 'de
   petty_settle: { subject: { stream_type: 'shift', stream_id: 'SH1' }, values: { entry_id: 'E1', shift_id: 'SH1', spent_minor: 490_000, returned_minor: 0, has_note: false, note_id: null }, details: { amount: 490_000, reason: 'settle' }, dedupe_key: 'petty_settle:E1' },
   // ⚠️ 05 v1.0.40 DG-5
   remove_payment: { subject: { stream_type: 'bill', stream_id: 'B1' }, values: { payment_id: 'P1', bill_id: 'B1', split_no: 1, reason_code: 'wrong_mode', has_note: false }, details: { amount: 30_000, reason: 'wrong_mode', identifier: 'T4' }, dedupe_key: 'remove_payment:P1' },
+  // ⚠️ 05 v1.0.41 DB-12
+  return_items: { subject: { stream_type: 'bill', stream_id: 'B1' }, values: { return_id: 'R1', credit_invoice_id: 'C1', invoice_id: 'I1', bill_id: 'B1', lines: [{ order_item_id: 'L1', units: 1 }], reason_code: 'cold', has_note: false, note_id: null, credit_minor: 168_200 }, details: { amount: 168_200, reason: 'cold', identifier: 'T7' }, dedupe_key: 'return_items:I1' },
 };
 
 const APPROVAL_GRANT: Partial<Record<BillRequestKind, string>> = {
@@ -199,9 +202,11 @@ const MAPPED_05_2: Record<string, string> = {
   HandoverCounted: 'handover_counted',
   ShiftClosed: 'shift_closed',
   ShiftVarianceSignedOff: 'shift_variance_signed_off',
+  ShiftDifferenceExplained: 'shift_difference_explained', // ⚠️ 05 v1.0.46 DB-44
   PettyCashAdvanced: 'petty_cash',
   PettyCashOut: 'petty_cash',
   PettyCashIn: 'petty_cash',
+  PettyCashDropped: 'petty_cash', // ⚠️ 05 v1.0.41 DB-9
   PettyCashSettled: 'petty_cash',
   DrawerOpened: 'drawer_opened',
   OrdersCarriedOver: 'orders_carried_over',
@@ -562,6 +567,8 @@ function scriptedShifts(variance_alert_id: string): Record<string, string> {
   // a Manager counts the Cashier's shift (close-shift-for-others): the counter is the act's person
   ev.counted = append('S_MGR', d(aShiftCounted(), { shift_id: 'SH1', by_staff_id: 'S_MGR', variance_alert_id }, 'SH1'));
   ev.closed = append('S_MGR', d(aShiftClosed(), { shift_id: 'SH1', closed_by: 'S_MGR', has_note: true, note_id: 'N12' }, 'SH1'));
+  // ⚠️ 05 v1.0.46 DB-44: the counter explains the difference (the note's id only)
+  ev.explained = append('S_MGR', d(aShiftDifferenceExplained(), { shift_id: 'SH1', alert_id: variance_alert_id, reason_code: 'petty', has_note: true, note_id: 'N13' }, 'SH1'));
   ev.skipped = append('S_MGR', d(aShiftCountSkipped(), { shift_id: 'SH2' }, 'SH2'));
   ev.closedSkip = append('S_MGR', d(aShiftClosed(), { shift_id: 'SH2', closed_by: 'S_MGR' }, 'SH2'));
   ev.signedOff = append('S_OWNER', d(aShiftVarianceSignedOff(), { shift_id: 'SH1', outcome: 'disputed', alert_id: variance_alert_id, approver_staff_id: 'S_OWNER' }, 'SH1'));
@@ -662,6 +669,14 @@ describe('[05 #87 (05-2 events), §6.30, row V-3] each 05-2 event → its audit 
       ...shift('SH2'),
       detail: { alert_id: null, has_note: false, note_id: null, ...env('S_MGR') },
     });
+    expect(rowOf(ev.explained), 'DB-44: reason = reason_code; the note id / flag only').toEqual({
+      ...base,
+      action: 'shift_difference_explained',
+      actor_staff_id: 'S_MGR',
+      ...shift(),
+      reason: 'petty',
+      detail: { alert_id: variance_alert_id, has_note: true, note_id: 'N13', ...env('S_MGR') },
+    });
     expect(rowOf(ev.signedOff), 'actor = the request\'s requester (requestOf), approver and outcome from the event').toEqual({
       ...base,
       action: 'shift_variance_signed_off',
@@ -687,6 +702,31 @@ describe('[05 #87 (05-2 events), §6.30, row V-3] each 05-2 event → its audit 
       subject_type: 'day',
       subject_id: 'branch-1',
       detail: { business_date: '2025-10-20', z_no: 1, ...env('S_MGR') },
+    });
+  });
+
+  it('[05 v1.0.46 DB-46] an approved discount row carries its bill: the request\'s table_code (requestOf)', () => {
+    const alert_id = raiseAs(cashier, {
+      kind: 'discount',
+      target: { kind: 'answerers' },
+      display: { kind_label_key: 'alert.discount.lock', table_code: 'T4' },
+      requester_staff_id: cashier.staffId,
+      request: { approver_role_ids: ['R_MGR'] },
+      ...RAISE.discount,
+    });
+    const id = append('S_MGR', d(aDiscountApplied(), { bill_id: 'B1', requester_staff_id: 'S_CASH', approver_staff_id: 'S_MGR', alert_id, has_note: false, note_id: null }, 'B1'));
+    expect(rowOf(id)).toMatchObject({ action: 'discount_applied', subject_id: 'B1', table_code: 'T4' });
+  });
+
+  it('[05 v1.0.46 DB-44] an explained difference: subject the shift, reason = reason_code, detail the alert and the note id / flag only', () => {
+    const id = append('S_CASH', d(aShiftDifferenceExplained(), { shift_id: 'SH1', alert_id: 'AL_V1', reason_code: 'card_as_cash', note_id: 'N44', has_note: true }, 'SH1'));
+    expect(rowOf(id)).toMatchObject({
+      action: 'shift_difference_explained',
+      subject_type: 'shift',
+      subject_id: 'SH1',
+      actor_staff_id: 'S_CASH',
+      reason: 'card_as_cash',
+      detail: { alert_id: 'AL_V1', has_note: true, note_id: 'N44' },
     });
   });
 

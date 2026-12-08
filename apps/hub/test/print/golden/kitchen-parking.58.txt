@@ -1,0 +1,13 @@
+# Kitchen ticket · parking · 32 columns · gutter: B=bold, size WxH, I=inverse
+     +--------------------------------+
+ B22I|ＰＡＲＫＩＮＧ▓▓ＬＥＡ－４４７１|
+ B...|BREAKFAST                8:12 AM|
+ B12.|READY BY                 8:20 AM|
+ ....|White Corolla - runner Asad     |
+ ....|================================|
+ B12.|2 x HALWA PURI                  |
+ B...|- aloo alag                     |
+ B12.|2 x CHANAY                      |
+ B...|- no onion                      |
+     +--------------------------------+
+     ✂ cut (GS V 66 0)

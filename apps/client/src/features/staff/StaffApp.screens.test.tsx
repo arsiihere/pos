@@ -275,7 +275,9 @@ describe('[05a §3.6, §8, C-1] shell tabs from the device screens', () => {
       window.location.hash = '#/manager';
     });
     await flush();
-    const wideManager = [...m.container.querySelectorAll('main.ph-body button')].map((b) => b.textContent);
+    // ⚠️ 05 v1.0.43 DU-21: Manager tools' items are its tools and the End of day button
+    const items = () => [...m.container.querySelectorAll('main.dk-page .dk-tool b, main.dk-page .dk-zone button')].map((b) => b.textContent);
+    const wideManager = items();
     m.unmount();
     restoreWide();
 
@@ -290,8 +292,8 @@ describe('[05a §3.6, §8, C-1] shell tabs from the device screens', () => {
         window.location.hash = '#/manager';
       });
       await flush();
-      expect([...m.container.querySelectorAll('main.ph-body button')].map((b) => b.textContent)).toEqual(wideManager);
-      expect(wideManager).toEqual(['Reports', 'Close day']);
+      expect(items()).toEqual(wideManager);
+      expect(wideManager).toEqual(['Today so far', 'Money trail', 'Shifts', 'Closed days', 'Close the day…']);
     } finally {
       restoreNarrow();
     }
@@ -376,5 +378,91 @@ describe('[BUG-18; 05a §3.6 O-16] a screen the person may not use says "Not all
     m.click(m.button('Go to my screen', notAllowed()!));
     await flush();
     expect(window.location.hash).toBe('#/pass');
+  });
+});
+
+// ⚠️ 02b v1.0.45 DN-B44 (QA2 D2-0): the order taker tablet (05a preset screens ['dine_in']) — a takeaway / parking route
+// goes to the floor; any device whose profile lacks the screen does the same
+describe('[02b v1.0.45 DN-B44] routes of a screen the profile lacks', () => {
+  for (const hash of ['#/takeaway', '#/orders', '#/order/takeaway/D9', '#/order/parking/D9']) {
+    it(`[02b v1.0.45 DN-B44] a dine-in-only tablet: ${hash} → the floor`, async () => {
+      render(TABLET, hub({ profile: () => ({ screens: ['dine_in'] }) }).fetch);
+      await signIn();
+      act(() => {
+        window.location.hash = hash;
+      });
+      await flush(4);
+      expect(window.location.hash).toBe('#/tables');
+    });
+  }
+
+  it('[02b v1.0.45 DN-B44] takeaway on the profile, parking not: #/order/parking/… → the floor-first home; #/takeaway stays', async () => {
+    render(TABLET, hub({ profile: () => ({ screens: ['dine_in', 'takeaway'] }) }).fetch);
+    await signIn();
+    act(() => {
+      window.location.hash = '#/order/parking/D9';
+    });
+    await flush(4);
+    expect(window.location.hash).toBe('#/tables');
+    act(() => {
+      window.location.hash = '#/takeaway';
+    });
+    await flush(4);
+    expect(window.location.hash).toBe('#/takeaway');
+  });
+
+  // ⚠️ 02b v1.0.45 DN-B46 (QA2 D2-19): the dine-in open orders view belongs to Dine in — never redirected, its tab selected
+  it('[02b v1.0.45 DN-B46] #/orders?type=dine_in on a dine-in-only tablet stays, and Dine in is the selected tab', async () => {
+    render(TABLET, hub({ profile: () => ({ screens: ['dine_in', 'takeaway'] }) }).fetch);
+    await signIn();
+    act(() => {
+      window.location.hash = '#/orders?type=dine_in';
+    });
+    await flush(4);
+    expect(window.location.hash).toBe('#/orders?type=dine_in');
+    expect(m.container.querySelector('header.top nav.tabs-top a[aria-current="page"]')?.textContent).toBe('Dine in');
+  });
+});
+
+// ⚠️ 00 v1.16 CR-4 (QA14-23): a change of person is no profile change — "This screen was taken off this device" never
+// shows on a Switch user, even when the next person may not use the screen the last one was on.
+describe('[00 v1.16 CR-4; QA14-23] Switch user', () => {
+  it('a switch to a person without the screen the last one was on (Takeaway) shows no "taken off this device" toast', async () => {
+    let pins = 0;
+    const base = hub({ profile: () => ({ screens: ['takeaway', 'dine_in'] }) });
+    const fetch = vi.fn(async (url: string, init?: RequestInit) => {
+      const path = url.split('?')[0]!;
+      const token = (init?.headers as Record<string, string> | undefined)?.['X-Session-Token'];
+      if (`${init?.method ?? 'GET'} ${path}` === 'POST /auth/pin') {
+        pins += 1;
+        const who = pins === 1 ? { staff_id: 'S-IMRAN', display_name: 'Imran' } : { staff_id: 'S-ZAIN', display_name: 'Zain' };
+        return reply(200, { data: { session_token: `SESS-${pins}`, session_id: `X${pins}`, ...who, role_ids: [], idle_ttl_ms: 600_000 } });
+      }
+      if (path === '/queries/session') {
+        const orders = token === 'SESS-1' ? { 'take-order': { grant: 'allowed', scope: 'branch' } } : {};
+        return reply(200, { data: { permissions: orders, device: { device_id: 'D', screens: ['takeaway', 'dine_in'], access: 'listed', point_id: null } } });
+      }
+      if (path.startsWith('/queries/') && !['/queries/staff-roster', '/queries/alerts-inbox', '/queries/branch-config', '/queries/requests-to-answer'].includes(path)) return reply(200, { data: {} });
+      return base.fetch(url, init);
+    });
+    render(KIOSK, fetch);
+    await signIn();
+    act(() => {
+      window.location.hash = '#/takeaway';
+    });
+    await flush(4);
+    sockets.at(-1)!.frame(UP);
+    await flush(2);
+    m.click(m.container.querySelector('header.top button.me'));
+    m.click([...document.querySelectorAll<HTMLElement>('[role="menu"] [role="menuitem"]')].find((i) => i.textContent?.startsWith('Switch user')));
+    await flush(2);
+    m.click([...m.container.querySelectorAll<HTMLElement>('.who__t')].find((b) => b.textContent?.includes('Imran'))!.closest('button'));
+    const keys = m.container.querySelector('.pin__keys')!;
+    for (const d of '1234') m.click([...keys.querySelectorAll('button')].find((b) => b.textContent === d));
+    m.click([...keys.querySelectorAll('button')].find((b) => b.textContent === 'Sign in'));
+    await flush(8);
+    await flush(4);
+    expect(window.location.hash).not.toBe('#/takeaway');
+    expect(m.container.querySelector('.toast')?.textContent ?? '').not.toContain('This screen was taken off this device');
   });
 });

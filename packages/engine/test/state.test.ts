@@ -137,7 +137,10 @@ const historicalKeySets = {
 // from_point_id, from_point_name (the recorded PassPointLinesMoved source).
 const KEY_SETS = {
   ...historicalKeySets,
-  6: { ...historicalKeySets[5], EngineLine: [...historicalKeySets[5].EngineLine, 'from_point_id', 'from_point_name'] },
+  // ⚠️ 03a v1.2.14 §3.3 S6b (v6 still unreleased): + EngineOrder.held (optional; absent = not held)
+  // ⚠️ 03a v1.2.16 EQ1-8 (v6 still unreleased): + EngineLine.weight_pending (optional; absent = not pending)
+  // ⚠️ 03a v1.2.17 L-8 (v6 still unreleased): + EngineOrderGroup.promise_ms (optional; absent = the R6 reading)
+  6: { ...historicalKeySets[5], EngineLine: [...historicalKeySets[5].EngineLine, 'from_point_id', 'from_point_name', 'weight_pending'], EngineOrder: [...historicalKeySets[5].EngineOrder, 'held'], EngineOrderGroup: [...historicalKeySets[5].EngineOrderGroup, 'promise_ms'] },
 } as const;
 
 type Current = (typeof KEY_SETS)[typeof ENGINE_STATE_VERSION];
@@ -234,18 +237,35 @@ describe('@pos/engine EngineState v6', () => {
     for (const order of Object.values(state.orders)) {
       for (const g of Object.values(order.groups)) {
         expect(g).toMatchObject({ priority_land_ms: null, priority_delay_ms: null });
-        expect(Object.keys(g).sort()).toEqual([...KEY_SETS[5].EngineOrderGroup].sort());
+        // ⚠️ 03a v1.2.17 L-8: a v6 group from OrderPlaced also carries its promise_ms (none of these orders is held)
+        expect(Object.keys(g).sort()).toEqual([...KEY_SETS[6].EngineOrderGroup].sort());
+        expect(typeof g.promise_ms).toBe('number');
       }
     }
     // "No limit" lines (max_delay_ms null) of the waiting pickup groups cross from T_L (PK-6, PR-3); the rest have started.
     expect(Object.keys(state.priority_due).sort()).toEqual(['O1:0', 'O1:1', 'O1:2', 'O1:3', 'O1:4']);
-    for (const line of Object.values(state.lines)) expect(Object.keys(line).sort()).toEqual([...KEY_SETS[6].EngineLine].sort());
+    // weight_pending is optional (EQ1-8): absent on a line not waiting for a weight, as on every line here.
+    for (const line of Object.values(state.lines)) expect(Object.keys(line).sort()).toEqual([...KEY_SETS[6].EngineLine].filter((k) => k !== 'weight_pending').sort());
     // The v5 log (frozen, R2-m-4: no pickup order) folds to the v5 state unchanged under the v6 meaning, its lines
     // with the v6 defaults (⚠️ 03a v1.2.11 §3.3 D7: from_point_id / from_point_name null, not moved).
     const { diagnostics: v5Diagnostics, ...v5 } = buildEngineState(deepFreeze((fixture('engine-log.v5.json') as unknown[]).map((e) => parseEvent(e))));
     expect(v5Diagnostics).toEqual([]);
     const v5State = fixture('engine-state.v5.json') as EngineState;
-    expect(v5).toEqual({ ...v5State, lines: Object.fromEntries(Object.entries(v5State.lines).map(([id, l]) => [id, { ...l, from_point_id: null, from_point_name: null }])) });
+    // ⚠️ 03a v1.2.17 L-8: the fold also stores each group's promise_ms from its OrderPlaced (a number); stripped, the state is v5's
+    for (const o of Object.values(v5.orders)) for (const g of Object.values(o.groups)) expect(typeof g.promise_ms).toBe('number');
+    const noPromise = { ...v5, orders: Object.fromEntries(Object.entries(v5.orders).map(([id, o]) => [id, { ...o, groups: Object.fromEntries(Object.entries(o.groups).map(([gid, g]) => {
+      const rest = { ...g };
+      delete rest.promise_ms;
+      return [gid, rest];
+    })) }])) };
+    // ⚠️ 03a v1.2.18 LN-3 (QA2 D2-1): the v5 log's dine-in order T12 has an in-flight line, so under the v6 meaning its
+    // key is due the first instant now passes its promise P + slip_threshold_ms (v1.2.17 searched the projection, which
+    // never crossed before the exit: {}). The frozen v5 file keeps its old value; the slip terms are checked here.
+    const t12 = Object.values(v5.orders).find((o) => o.table_key === 'dine_in:T12')!;
+    const t12P = Math.max(...Object.values(t12.groups).map((g) => g.promise_ms!));
+    expect(v5.slip_due).toEqual({ 'dine_in:T12': t12P + v5.config!.settings.slip_threshold_ms + 1 });
+    expect(v5.next_alert_due_at).toBe(v5.slip_due['dine_in:T12']);
+    expect(noPromise).toEqual({ ...v5State, slip_due: v5.slip_due, next_alert_due_at: v5.next_alert_due_at, lines: Object.fromEntries(Object.entries(v5State.lines).map(([id, l]) => [id, { ...l, from_point_id: null, from_point_name: null }])) });
     // The older logs still fold (the v4 and v3 files stay as written); the v5 engine adds its keys with the defaults.
     const { diagnostics: v4Diagnostics, ...v4 } = buildEngineState(deepFreeze((fixture('engine-log.v4.json') as unknown[]).map((e) => parseEvent(e))));
     expect(v4Diagnostics).toEqual([]);
@@ -367,8 +387,10 @@ describe('@pos/engine EngineState v6', () => {
     expect(ENGINE_REPLAY_EVENTS).toEqual({
       order: [
         'OrderPlaced', 'OrderLinesAdded', 'ItemAdded', 'ItemStarted', 'ItemDone', 'ItemDoneUndone', 'ItemServed',
-        'ItemRemoved', 'ItemVoided', 'ItemMovedToStock', 'ItemReturned', 'OrderBoosted', 'ItemsReleased', 'SlipWarned',
+        'ItemRemoved', 'ItemVoided', 'ItemMovedToStock', 'ItemReturned', 'OrderBoosted', 'OrderHeld', 'HeldOrderSent', 'ItemsReleased', // ⚠️ 03a v1.2.14 S6b
+        'SlipWarned',
         'AlertClosed', 'LinePrioritized', 'PassPointLinesMoved', // ⚠️ 03a v1.2.11 §3.12 D7
+        'LineWeightSet', // ⚠️ 03a v1.2.16 EQ1-8
       ],
       station: ['FireDispatched', 'ReservationsShifted', 'EngineConfigApplied', 'StationCapacitySet', 'StationPauseSet'],
       stock: ['StockSet', 'StockAdded', 'StockReserved', 'StockReleased', 'StockConsumed', 'StockTransferredOut'],

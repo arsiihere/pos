@@ -71,8 +71,8 @@ describe('[BUG-9; 02b §3.7a, §8 OR-7; D2] the token drawer asks per order, wit
   it('two unpaid orders → two cards: "#48 · Rs 40" and "#48 · Rs 60 (addition)"; each Ask sends its own order_id', async () => {
     const { h } = harness({ command: (type, p) => (type === 'RequestUnpaidHandover' ? { ok: true, data: { alert_id: `AL-${(p as { order_id: string }).order_id}`, is_requester: true } } : undefined) });
     const m = await open(h);
-    expect(card(m, 'O48')?.querySelector('small')?.textContent).toBe('#48 · Rs 40');
-    expect(card(m, 'O49')?.querySelector('small')?.textContent).toBe('#48 · Rs 60 (addition)');
+    expect(card(m, 'O48')?.querySelector('small')?.textContent).toBe('Token 48 · Rs 40');
+    expect(card(m, 'O49')?.querySelector('small')?.textContent).toBe('Token 48 · Rs 60 (addition)');
     m.click(card(m, 'O49')!.querySelector('[data-ask="O49"]'));
     await flush();
     m.click(card(m, 'O48')!.querySelector('[data-ask="O48"]'));
@@ -92,7 +92,7 @@ describe('[BUG-9; 02b §3.7a, §8 OR-7; D2] the token drawer asks per order, wit
     frame(h, 'UnpaidHandoverApproved', { order_id: 'O49', alert_id: 'AL1', approved_by_staff_id: 'S_MGR', due_minor: ADD });
     await tick(300);
     expect(card(m, 'O49')).toBeNull();
-    expect(card(m, 'O48')?.querySelector('small')?.textContent).toBe('#48 · Rs 40');
+    expect(card(m, 'O48')?.querySelector('small')?.textContent).toBe('Token 48 · Rs 40');
     expect(m.button('Hand over all').getAttribute('aria-disabled')).toBe('true');
     rows[0] = { ...rows[0]!, unpaid_handover_approved: true };
     frame(h, 'UnpaidHandoverApproved', { order_id: 'O48', alert_id: 'AL2', approved_by_staff_id: 'S_MGR', due_minor: ROOT });

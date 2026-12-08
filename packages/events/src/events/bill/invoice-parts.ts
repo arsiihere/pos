@@ -61,6 +61,8 @@ const InvoiceTax = z
     base_minor: Minor,
     tax_minor: NonNegativeMinor,
     rate_ref: z.string().nullable(),
+    /** ⚠️ 05 v1.0.41 DB-2 (3): a mixed (pro rata) invoice's row names the modes of its (class, rate) group (R29 additive). */
+    mode_ids: z.array(z.string()).optional(),
   })
   .strict();
 

@@ -1,0 +1,186 @@
+import { t as i18n } from '../../../i18n';
+import { fill } from '../../../i18n/en';
+import { money } from '../format';
+import { useEffect, useState, type ReactNode } from 'react';
+import type { Totals } from '../../billing/contracts';
+import { dt, type DeskKey } from '../i18n';
+import { Ico, Money, Rs } from '../parts';
+import { RowTitle } from '../Rail';
+import { totalsFor } from '../model';
+import type { DeskBill } from '../data/types';
+import { minorOfText, Reasons, SegLocal, Sheet } from './parts';
+import { pinOk, type DiscountRight } from '../../billing/discount-right';
+
+// 05 v1.0.43 DU-16 (frames DiscountSheet, DiscountUrdu; gen/frames_flows.py `disc_body`): ⚠️ 05 v1.0.54 QA5-40 (R5-40,
+// S4): no round-off preset any more; amount / percent, reason chips and the new total in cash. Every
+// discount asks a manager (OA-7, 05 v1.0.41 DB-7) — the round-off preset too. The "− Rs 571" and the new total are a
+// preview from the hub's cash totals of the bill; the hub's figures replace them once the manager says yes.
+
+/** settings `discount_reasons` codes → the hand-off keys (any other code shows its own label, owner data) */
+export const REASON_KEY: Record<string, DeskKey> = {
+  regular: 'disc.r.regular',
+  regular_customer: 'disc.r.regular', // ⚠️ 05 v1.0.46 DU-43: the hub's seed codes
+  staff_meal: 'disc.r.staff',
+  staff: 'disc.r.staff',
+  owner: 'disc.r.owner',
+  owner_guest: 'disc.r.owner',
+  complaint: 'disc.r.complaint',
+  round: 'disc.r.round',
+  round_off: 'disc.r.round',
+  other: 'disc.r.other',
+};
+export const reasonLabel = (code: string, reasons: ReadonlyArray<{ code: string; label: string }>) => (REASON_KEY[code] ? dt(REASON_KEY[code]) : (reasons.find((r) => r.code === code)?.label ?? code));
+
+/** the cash total after a discount of `d` minor: the bill's own rate and service charge share, whole rupees (preview) */
+export function previewTotal(t: Totals, d: number): number {
+  const sub = t.subtotal_minor - t.discount_minor;
+  const after = Math.max(0, sub - d);
+  // ⚠️ 05 v1.0.63 SC-1: the charge is whole rupees (the hub's scAmountOf); this preview only scales the bill's own
+  const svc = sub === 0 ? 0 : Math.round((t.service_charge_minor * after) / sub / 100) * 100;
+  const rate = t.taxes.reduce((a, x) => a + x.rate_bp, 0);
+  return Math.round(((after + svc) * (10_000 + rate)) / 10_000 / 100) * 100;
+}
+
+export interface DiscountAsk {
+  kind: 'amount' | 'percent';
+  value: number;
+  reason_code: string;
+  /** ⚠️ 05 v1.0.59 QA7-17 (R7-17): required with reason `other` (the hub refuses it without) */
+  note?: string;
+  /** ⚠️ 05 v1.0.67 SM-5: the giver's own PIN (a shared screen, the role allows it) */
+  pin?: string;
+}
+
+/** ⚠️ 05 v1.0.73 QA15-15: the hub's preview — the new total, or over the cap the most that can be given (null = not read) */
+export type DiscountPreviewed = { total_minor: number } | { max_minor: number } | null;
+
+export function DiscountSheet({ bill, reasons, busy, err, onCancel, onAsk, preview, right = 'ask' }: { bill: DeskBill; reasons: ReadonlyArray<{ code: string; label: string }>; busy: boolean; err: ReactNode | null; onCancel: () => void; onAsk: (a: DiscountAsk) => void; /** ⚠️ 05 v1.0.57 P9 (R6-11): the hub's real new total */ preview?: (d: { kind: 'amount' | 'percent'; value: number }) => Promise<DiscountPreviewed>; /** ⚠️ 05 v1.0.67 SM-5: give it here, with the own PIN, or ask a manager (discountRight) */ right?: DiscountRight }) {
+  const [kind, setKind] = useState<'amount' | 'percent'>('amount');
+  const [text, setText] = useState('');
+  const [reason, setReason] = useState<string | null>(null);
+  const [note, setNote] = useState('');
+  const needNote = reason === 'other' && note.trim() === '';
+  const [pin, setPin] = useState('');
+  const t = totalsFor(bill, 'cash');
+  const total = bill.totals_by_mode.find((m) => m.class === 'cash')?.total_minor ?? t.total_minor;
+  const value = kind === 'percent' ? (text === '' ? null : Math.round(Number(text.replace(/[^\d.]/g, '')) * 100)) : minorOfText(text);
+  const off = value === null ? 0 : kind === 'percent' ? Math.round((t.subtotal_minor * value) / 10_000 / 100) * 100 : value;
+  // ⚠️ 05 v1.0.57 P9 (R6-11): the new total is the hub's (the asked discount REPLACES the bill's; its own rates) — never a
+  // desk sum ("New total Rs 4,933" for a real Rs 11,693); while it is read, nothing (never a guess)
+  // ⚠️ 05 v1.0.73 QA15-15 (MINOR): the cap is checked as you type — over it the preview is the hub's DISCOUNT_TOO_LARGE
+  // { max_minor }: "The most you can give is Rs N", Ask off, and New total = the total at that most (never blank)
+  const [hubTotal, setHubTotal] = useState<{ key: string; minor: number | null; max: number | null } | null>(null);
+  const key = value === null || value <= 0 ? '' : `${kind}:${value}`;
+  useEffect(() => {
+    if (preview === undefined || key === '') return;
+    let live = true;
+    void preview({ kind, value: value! }).then(async (r) => {
+      if (r !== null && 'max_minor' in r) {
+        const at = r.max_minor > 0 ? await preview({ kind: 'amount', value: r.max_minor }) : null;
+        if (live) setHubTotal({ key, minor: at !== null && 'total_minor' in at ? at.total_minor : null, max: r.max_minor });
+        return;
+      }
+      if (live) setHubTotal({ key, minor: r === null ? null : r.total_minor, max: null });
+    });
+    return () => {
+      live = false;
+    };
+  }, [key]); // the kind and value are in `key`
+  const shownTotal = preview === undefined ? previewTotal(t, off) : hubTotal !== null && hubTotal.key === key ? hubTotal.minor : null;
+  const capMax = hubTotal !== null && hubTotal.key === key && key !== '' ? hubTotal.max : null;
+  const overCap = capMax !== null;
+  const ready = value !== null && value > 0 && reason !== null && !needNote && !busy && off < t.subtotal_minor && !overCap && (right !== 'give_pin' || pinOk(pin));
+  const ask = () => ready && onAsk({ kind, value: value!, reason_code: reason!, ...(note.trim() !== '' ? { note: note.trim() } : {}), ...(right === 'give_pin' ? { pin } : {}) });
+  const giving = right !== 'ask';
+  return (
+    <Sheet
+      title={dt('disc.title')}
+      sub={
+        <>
+          <RowTitle r={bill} />
+          {bill.waiter_name !== null && <> · {bill.waiter_name}</>} · {dt('bill.total_cash')} <Rs m={total} />
+        </>
+      }
+      width={820}
+      onClose={onCancel}
+      foot={
+        <>
+          {/* ⚠️ 05 v1.0.72 QA14-18 (MINOR): a refusal ("The most you can give is Rs 130") is the footer's line — always in
+              view, never under "Your role can give this discount" */}
+          {err !== null ? (
+            <span className="dk-why dk-why--danger dk-u2-needs" role="alert" data-disc-err>
+              <Ico n="warn" />
+              {err}
+            </span>
+          ) : capMax !== null ? (
+            <span className="dk-why dk-why--danger dk-u2-needs" role="alert" data-disc-cap="">
+              <Ico n="warn" />
+              {fill(i18n('errors.DISCOUNT_TOO_LARGE'), { amount: money(capMax) })}
+            </span>
+          ) : (
+            <span className="muted dk-u2-needs" {...(needNote ? { 'data-disc-need-note': '' } : {})}>{needNote ? i18n('billing.desk.disc_add_note') : giving ? i18n(right === 'give_pin' ? 'billing.disc.give_pin_help' : 'billing.disc.give_help') : dt('disc.needs')}</span>
+          )}
+          <button type="button" className="tk-btn tk-btn--xl tk-btn--primary" {...(ready ? {} : { 'aria-disabled': true as const })} onClick={ask} data-disc-ask {...(giving ? { 'data-disc-give': '' } : {})}>
+            <Ico n={giving ? 'percent' : 'shield'} />
+            {giving ? i18n('billing.discount.apply') : dt('disc.ask')}
+          </button>
+        </>
+      }
+    >
+      {/* ⚠️ 05 v1.0.54 QA5-40 (R5-40): one discount per bill — a new one replaces it (a manager approves); no round-down helper (S4) */}
+      {bill.discount !== null && bill.discount.discount_minor > 0 && (
+        <div className="dk-why" data-disc-replaces>
+          <Ico n="percent" />
+          {fill(i18n('billing.desk.disc_replaces'), { amount: money(bill.discount.discount_minor), reason: reasonLabel(bill.discount.reason_code, reasons) })}
+        </div>
+      )}
+      <SegLocal<'amount' | 'percent'>
+        items={[
+          ['amount', dt('disc.amount')],
+          ['percent', dt('disc.percent')],
+        ]}
+        sel={kind}
+        onSel={(k) => {
+          setKind(k);
+          setText('');
+        }}
+      />
+      <div className="dk-in is-focus dk-u2-h72">
+        <span>{dt(kind === 'percent' ? 'disc.percent' : 'disc.amount')}</span>
+        <input className="money dk-u2-big" dir="ltr" inputMode="numeric" autoFocus aria-label={dt(kind === 'percent' ? 'disc.percent' : 'disc.amount')} placeholder={kind === 'percent' ? '0 %' : 'Rs 0'} value={text} onChange={(e) => setText(e.currentTarget.value.replace(/[^\d.]/g, '').slice(0, 7))} />
+        {off > 0 && (
+          <span className="muted dk-u2-w700" dir="ltr">
+            {'− '}
+            {`Rs ${Math.round(off / 100).toLocaleString('en-US')}`}
+          </span>
+        )}
+      </div>
+      <div className="dk-fld">
+        <label>{dt('disc.reason')}</label>
+        <Reasons items={reasons.map((r) => [r.code, reasonLabel(r.code, reasons)] as [string, ReactNode])} sel={reason} onSel={setReason} />
+      </div>
+      {/* ⚠️ 05 v1.0.67 SM-5: a shared screen — the giver confirms with their OWN PIN (no manager) */}
+      {right === 'give_pin' && (
+        <div className="dk-fld">
+          <label>{i18n('billing.disc.pin')}</label>
+          <div className="dk-in">
+            <input type="password" inputMode="numeric" autoComplete="off" dir="ltr" aria-label={i18n('billing.disc.pin')} data-disc-pin maxLength={12} value={pin} onChange={(e) => setPin(e.currentTarget.value.replace(/\D/g, ''))} />
+          </div>
+        </div>
+      )}
+      {/* ⚠️ 05 v1.0.59 QA7-17 (R7-17): "Other" asks for a note before the Ask (never a refusal in payment words) */}
+      {reason === 'other' && (
+        <div className="dk-fld">
+          <label>{dt('common.note')}</label>
+          <div className="dk-in">
+            <input dir="auto" aria-label={dt('common.note')} data-disc-note maxLength={200} value={note} onChange={(e) => setNote(e.currentTarget.value)} />
+          </div>
+        </div>
+      )}
+      <div className="dk-kv dk-kv--b">
+        {dt('disc.new_total')}
+        {shownTotal === null ? <span className="muted">…</span> : <Money m={key === '' ? (bill.totals_by_mode.find((m) => m.class === 'cash')?.total_minor ?? t.total_minor) : shownTotal} />}
+      </div>
+    </Sheet>
+  );
+}

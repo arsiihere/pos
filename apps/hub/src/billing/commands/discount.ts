@@ -16,6 +16,7 @@
 // here), orders of the bill (1), orderLines (1), pendingVoids (1), the note into `bill_texts` (1, with a note): ≤ 6.
 // The kind's `apply`: openBillOf, orders, orderLines, pendingVoids (4), read-only. RemoveDiscount: openBillOf (1) +
 // the note (1) = 2. Notes: `hashOmit: ['note']` (row H-4, H16-7): never in `payload_hash`; text only in `bill_texts`.
+import { seatingCode } from '../identifier.js';
 import { computeBill, DomainError } from '@pos/domain';
 import { DiscountApplied, DiscountAppliedPayload, DiscountRemoved, DiscountRemovedPayload, draftOf, type AlertDetails, type AlertDisplay, type EventDraft } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
@@ -24,15 +25,27 @@ import type { AlertApplyCtx, AnswerFacts } from '../../alerts/kinds.js';
 import { alerts } from '../../alerts/raise.js';
 import { defineCommand, type CommandCtx } from '../../commands/registry.js';
 import { commandRegistry } from '../../commands/route.js';
-import { tableLabel } from '../../kds/details.js';
 import { orderLines } from '../../orders/exports.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { pendingVoids } from '../../voids/exports.js';
 import { hubBilling } from '../defaults.js';
 import { registerBillKindApply } from '../kinds/seam.js';
-import type { BillRequestDetails, DiscountValues } from '../kinds/values.js';
-import { billComputeBase, billLines, ONE_OPEN_SPLIT, ORDERS_OF_BILL, ordersOfBillParams, toTotals, type Totals } from '../queries/bill.js';
-import { billingAt, BillRef, ensureBill, openBillOf, requestIdentifier, type BillHead } from './ensure-bill.js';
+import type { DiscountRequestDetails, DiscountValues } from '../kinds/values.js';
+import { billComputeBase, billLines, ONE_OPEN_SPLIT, ORDERS_OF_BILL, ordersOfBillParams, RETURNED_JSON, returnedUnitsOf, toTotals, type Totals } from '../queries/bill.js';
+import { billingForBill, BillRef, ensureBill, openBillOf, requestIdentifier, type BillHead } from './ensure-bill.js';
+import { requireHoldFree } from '../hold.js';
+
+/**
+ * ⚠️ 05 v1.0.46 DB-43 (01d v1.3.14 DN-7): the requester's approved discounts of the open business day, for the
+ * manager's card — the audit log's `discount_applied` rows whose act is theirs (its requester, §6.29), since the day's
+ * BusinessDayOpened. 1 statement (index audit_entries_actor).
+ */
+const TODAY_OF = `SELECT COUNT(*) AS n, COALESCE(SUM(amount_minor), 0) AS minor FROM audit_entries
+  WHERE actor_staff_id = @staff AND action = 'discount_applied' AND recorded_at >= @from`;
+function todayOf(ctx: CommandCtx, staff: string): { requester_discounts_today_minor: number; requester_discounts_today_count: number } {
+  const r = ctx.tx.db.prepare(TODAY_OF).get({ staff, from: ctx.state.business_day?.opened_at ?? 0 }) as { n: number; minor: number };
+  return { requester_discounts_today_minor: r.minor, requester_discounts_today_count: r.n };
+}
 
 // ------------------------------------------------------------------------------------------------ payloads
 
@@ -50,7 +63,9 @@ function noteForOther(p: { reason_code: string; note?: string | undefined }, rc:
 
 /** §6.6: `amount` ≥ 1 minor unit; `percent` in basis points 1–10 000; no `split_no` (OQ-4). */
 export const ApplyDiscountPayload = z
-  .object({ bill_ref: BillRef, kind: z.enum(['amount', 'percent']), value: z.number().int().min(1).max(MAX_MINOR), reason_code: ReasonCode, note: Note.optional() })
+  // ⚠️ 05 v1.0.67 SM-5 (lead 2026-12-06, amends 05a M-1 for apply-discount only): `pin` = the giver's OWN PIN, which
+  // makes a shared-counter "Give a discount: Allowed" apply at once (pinCheck: verified, counted, never stored or hashed)
+  .object({ bill_ref: BillRef, kind: z.enum(['amount', 'percent']), value: z.number().int().min(1).max(MAX_MINOR), reason_code: ReasonCode, note: Note.optional(), pin: z.string().min(1).max(12).optional() })
   .strict()
   .superRefine((p, rc) => {
     if (p.kind === 'percent' && p.value > 10_000) rc.addIssue({ code: z.ZodIssueCode.custom, path: ['value'], message: 'percent is 1–10 000 bp' });
@@ -111,14 +126,18 @@ const envelopeOf = (ctx: CommandCtx) => ({ occurred_at: ctx.clock.branchNow(), a
 function tableCodeOf(head: BillHead): string | null {
   const table = head.seating?.primary_table_id;
   if (table === undefined || head.scope !== 'seating') return null;
-  const name = branchConfig()?.floors.flatMap((f) => f.tables).find((t) => t.table_id === table)?.name ?? table;
-  return tableLabel(name).slice(0, 40);
+  // ⚠️ 05 v1.0.60 QA7-27 (R7-27): every table of the seating ("T4 + T5"), never the primary alone
+  return seatingCode(head.seating?.table_ids ?? [table]);
 }
 
 interface Priced {
   amount_minor: number;
   /** the whole bill's default-class totals with this discount (§6.6 `applied`) */
   totals: Totals;
+  /** ⚠️ 05 v1.0.41 DB-7: the whole bill's default-class total before any discount (the request card's `total`) */
+  total_before_minor: number;
+  /** ⚠️ 05 v1.0.47 QA-15 (F20): that bill's pre-tax net N (§3.5 (3): no tax, no service charge) — the card's % base */
+  base_before_minor: number;
 }
 
 /**
@@ -126,18 +145,24 @@ interface Priced {
  * `S` (`422 DISCOUNT_TOO_LARGE { max_minor }`); a percent that comes to 0 minor units is refused at `value` (Reading
  * R13-a: `DiscountApplied.amount_minor` is positive). Reads orders, orderLines, pendingVoids (3); compute is pure.
  */
-function priceOf(ctx: CommandCtx, head: BillHead, created: boolean, d: { kind: 'amount' | 'percent'; value: number }): Priced {
-  const db = ctx.tx.db;
+export function priceOf(db: CommandCtx['tx']['db'], head: BillHead, created: boolean, d: { kind: 'amount' | 'percent'; value: number }): Priced {
   const config = branchConfig();
   if (config === null || head.business_date === null) throw new DomainError('BUSINESS_DAY_NOT_OPEN');
   const orders = db.prepare(ORDERS_OF_BILL).all({ ...ordersOfBillParams(head), bill_id: created ? null : head.bill_id }) as Array<{ order_id: string }>; // 1
   const order_ids = orders.map((o) => o.order_id);
   const byOrder = orderLines(db, order_ids); // 1
   const voids = pendingVoids(db, order_ids); // 1
-  const { billing, rules } = billingAt(config, head.business_date);
+  const { billing, rules } = billingForBill(db, config, head);
   const withDiscount: BillHead = { ...head, discount: { kind: d.kind, value: d.value, reason_code: '', alert_id: null, frozen_minor: null } };
-  const { input } = billComputeBase({ head: withDiscount, billing, rules, lines: billLines(order_ids, byOrder), voids, splits: [ONE_OPEN_SPLIT] });
-  const result = computeBill({ ...input, plan: { mode: 'none', split_no: ONE_OPEN_SPLIT.split_no }, payments: [] });
+  // ⚠️ 05 v1.0.41 DB-25: a reopened bill's returned units stay out of the discounted amount (+1 for a reopened bill only:
+  // a return needs a CLOSED bill, so a bill never reopened has none)
+  const returned = !created && head.bill_id !== null && head.reopen_count > 0 ? returnedUnitsOf(db.prepare(`SELECT ${RETURNED_JSON('?')}`).pluck().get(head.bill_id) as string) : new Map<string, number>();
+  const lines = billLines(order_ids, byOrder);
+  const plan = { mode: 'none' as const, split_no: ONE_OPEN_SPLIT.split_no };
+  const { input } = billComputeBase({ head: withDiscount, billing, rules, lines, voids, splits: [ONE_OPEN_SPLIT], returned });
+  const result = computeBill({ ...input, plan, payments: [] });
+  // ⚠️ 05 v1.0.41 DB-7: the same bill without a discount (pure, 0 statements)
+  const before = computeBill({ ...billComputeBase({ head: { ...head, discount: null }, billing, rules, lines, voids, splits: [ONE_OPEN_SPLIT], returned }).input, plan, payments: [] });
   // the compute caps its spread at S; an amount above it is caught here by comparing the asked value
   const s = BigInt(result.totals_default.subtotal_minor);
   const amount = d.kind === 'amount' ? BigInt(d.value) : BigInt(result.discount_minor);
@@ -145,7 +170,19 @@ function priceOf(ctx: CommandCtx, head: BillHead, created: boolean, d: { kind: '
   const maxMinor = max < s ? max : s;
   if (amount > maxMinor) throw new DomainError('DISCOUNT_TOO_LARGE', { max_minor: Number(maxMinor) });
   if (amount === 0n) throw new DomainError('VALIDATION_FAILED', { issues: [{ path: 'value', message: 'the discount comes to 0 minor units on this bill' }] });
-  return { amount_minor: Number(amount), totals: toTotals(result.totals_default) };
+  return {
+    amount_minor: Number(amount),
+    totals: toTotals(result.totals_default),
+    total_before_minor: before.totals_default.total_minor,
+    base_before_minor: before.totals_default.pre_tax_net_minor,
+  };
+}
+
+/** ⚠️ 05 v1.0.41 DB-7: round_half_up(discount × 10 000 / base), capped 0 … 10 000; a zero base gives 0 (⚠️ 05 v1.0.47 QA-15: the base is the pre-tax net). */
+export function percentBpOf(amount_minor: number, total_minor: number): number {
+  if (total_minor <= 0) return 0;
+  const bp = (BigInt(amount_minor) * 20_000n + BigInt(total_minor)) / (2n * BigInt(total_minor));
+  return Number(bp > 10_000n ? 10_000n : bp < 0n ? 0n : bp);
 }
 
 function appliedDraft(ctx: CommandCtx, p: DiscountAppliedPayload): EventDraft {
@@ -155,25 +192,40 @@ function appliedDraft(ctx: CommandCtx, p: DiscountAppliedPayload): EventDraft {
 // ------------------------------------------------------------------------------------------------ ApplyDiscount
 
 function applyDiscount(ctx: CommandCtx, p: ApplyPayload): { events: EventDraft[]; result: unknown } {
-  const { head, events, created } = ensureBill(ctx, p.bill_ref); // 1
+  const { head, events, created, hold } = ensureBill(ctx, p.bill_ref); // 1
   const bill_id = requireOpen(head);
   if (!created) {
     const open = alerts.byDedupeKey(ctx.tx.db, 'discount', `discount:${bill_id}`); // 1
     if (open !== null) throw new DomainError('DISCOUNT_PENDING', { alert_id: open });
   }
-  const priced = priceOf(ctx, head, created, p); // 3
+  const priced = priceOf(ctx.tx.db, head, created, p); // 3
   requireScope(ctx, head);
+  // ⚠️ 05 v1.0.50 S2 (5): after every other rule, another device's live hold refuses it (0 statements)
+  requireHoldFree({ deviceId: ctx.actor.deviceId, now: ctx.clock.branchNow(), directory: ctx.directory }, hold);
   const requester = ctx.actor.staffId as string; // requireScope refused a session with no staff
   const note = noteOf(ctx, p.note);
 
-  if (ctx.permission !== null && ctx.permission.grant === 'requires_approval') {
-    // ⚠️ 05 v1.0.40 DG-11 (owner 2026-11-29 DESK-QA, B7): one open / approved discount request per bill — the bill's
-    // discount already came from an approved request → remove it first to ask again (0 statements: the head's own row)
-    if (head.discount !== null && head.discount.alert_id !== null) throw new DomainError('DISCOUNT_APPROVED', { alert_id: head.discount.alert_id });
+  // ⚠️ 05 v1.0.67 SM-5: an `allowed` grant downgraded only by the shared device (05a M-1) applies directly when the giver
+  // typed their own PIN (the route's pinCheck matched it before anything here is kept); a real "needs approval" grant
+  // still asks a manager, PIN or not. The cap (`max_discount_pct`, priceOf above) is unchanged for every path.
+  const ownPin = p.pin !== undefined && ctx.permission !== null && ctx.permission.masked === 'downgraded';
+  if (ctx.permission !== null && ctx.permission.grant === 'requires_approval' && !ownPin) {
+    // ⚠️ 05 v1.0.54 QA5-40 (R5-40; supersedes DG-11's "remove it first"): ONE discount per bill — one open request at a
+    // time (DISCOUNT_PENDING above); asking again after an approved one is a new manager request that REPLACES it
+    // (DiscountApplied.replaces), never a second discount beside it. DISCOUNT_APPROVED is no longer returned.
     // §3.14: values ids / codes / amounts only (H3-5, H4-4); details in AlertDetailsBase keys (H2-6)
     const values: DiscountValues = { bill_id, kind: p.kind, value: p.value, reason_code: p.reason_code, note_id: note.note_id, has_note: note.has_note };
     const table_code = tableCodeOf(head);
-    const details: BillRequestDetails = { amount: priced.amount_minor, reason: p.reason_code, ...requestIdentifier(head, table_code) }; // ⚠️ 05 v1.0.40 DG-14 (B22): a token / plate too
+    // ⚠️ 05 v1.0.41 DB-7 (owner R5): the manager's card shows the bill total, the discount and its percent
+    const details: DiscountRequestDetails = {
+      amount: priced.amount_minor,
+      total: priced.total_before_minor,
+      // ⚠️ 05 v1.0.47 QA-15 (F20): an amount's % is on the pre-tax base (500 off a 10,603 base = 4.7 %), not the total
+      percent_bp: p.kind === 'percent' ? p.value : percentBpOf(priced.amount_minor, priced.base_before_minor),
+      reason: p.reason_code,
+      ...requestIdentifier(head, table_code), // ⚠️ 05 v1.0.40 DG-14 (B22): a token / plate too
+      ...todayOf(ctx, requester), // ⚠️ 05 v1.0.46 DB-43: + 1 statement
+    };
     const display: AlertDisplay = { kind_label_key: LABELS.lock, table_code, point_code: null, requester_name: ctx.directory.get(requester)?.display_name ?? null, device_name: null };
     const raised = alerts.raise(ctx, {
       kind: 'discount',
@@ -214,7 +266,7 @@ function applyDiscount(ctx: CommandCtx, p: ApplyPayload): { events: EventDraft[]
  * fits (recomputed now) — else throws and the answer is refused; then `DiscountApplied` with the request's values, its
  * requester, this alert's id and the answerer as approver (01d: never `actor_id`). Reject → [] (0 statements).
  */
-export function applyDiscountRequest(ctx: AlertApplyCtx<DiscountValues, BillRequestDetails>, answer: AnswerFacts): EventDraft[] {
+export function applyDiscountRequest(ctx: AlertApplyCtx<DiscountValues, DiscountRequestDetails>, answer: AnswerFacts): EventDraft[] {
   if (answer.decision !== 'approve') return [];
   const v = ctx.alert.values;
   const requester = ctx.alert.requester_staff_id;
@@ -222,7 +274,7 @@ export function applyDiscountRequest(ctx: AlertApplyCtx<DiscountValues, BillRequ
   const { head, missing } = openBillOf(ctx.tx.db, { bill_id: v.bill_id }, ctx.state.business_day?.business_date ?? null); // 1
   if (missing) throw new DomainError('BILL_NOT_FOUND', { bill_id: v.bill_id });
   requireOpen(head);
-  const priced = priceOf(ctx, head, false, v); // 3
+  const priced = priceOf(ctx.tx.db, head, false, v); // 3
   return [
     appliedDraft(ctx, {
       bill_id: v.bill_id,
@@ -251,6 +303,8 @@ export const ApplyDiscount = defineCommand({
   approvable: true,
   hashOmit: ['note'], // row H-4, H16-7: the note never reaches payload_hash
   preRead: (_db, p) => requireReason(p.reason_code),
+  // ⚠️ 05 v1.0.67 SM-5: the giver's own PIN (the session's person); a wrong PIN = PIN_INVALID, counted, no discount
+  pinCheck: (p, pre) => (p.pin === undefined || pre.actor.staffId === null ? null : { staff_id: pre.actor.staffId, pin: p.pin, field: 'pin' }),
   handle: (ctx, p) => applyDiscount(ctx, p),
 });
 

@@ -74,14 +74,16 @@ describe('[03a v1.2.10 §3.5.7 PR-3] the level crossing and the draft', () => {
   it('[03a #153 (1), (2)] independent of every slip term: a slip opened at +3 and slips off both still draft at the +5 crossing', () => {
     // (1) slip_threshold_ms 3 min, BBQ max delay 5 min (a sync line).
     let s = oneLine({ maxDelay: 5 * M, mode: 'sync', settings: { slip_threshold_ms: 3 * M } });
-    expect(s.slip_due).toEqual({ 't:O1': at(3) + 1 });
+    // ⚠️ 03a v1.2.16 EQ1-1: a waiting (unfired) line never slips by itself; the slip here is opened by a SlipWarned
+    // folded directly (e.g. raised while a sibling was in flight), to show priority ignores it.
+    expect(s.slip_due).toEqual({});
     expect(s.priority_due).toEqual({ [G('O1')]: at(5) + 1 });
-    const item = getAlertIntents(s, at(3) + 1).slips[0]!;
+    const o1 = s.orders.O1!;
     s = fold(s, [
       orderEv(
         'SlipWarned',
         'O1',
-        { table_key: item.table_key, order_ids: item.order_ids, alert_id: 'AL1', estimated_land_ms: item.estimate, target_land_ms: item.target, promise_ms: item.promise },
+        { table_key: 't:O1', order_ids: ['O1'], alert_id: 'AL1', estimated_land_ms: Tg(s, 'O1') + 3 * M + 1, target_land_ms: Tg(s, 'O1'), promise_ms: o1.promise_ms },
         at(3) + 1,
       ),
     ]);

@@ -60,6 +60,7 @@ describe('[02b §4.2] contracts', () => {
       added_at: number;
       served_at: number | null;
       served_source: 'tap' | 'estimated' | 'zone' | null;
+      served_by?: string | null; // ⚠️ 02b v1.0.42 DN-4 (built v1.0.43)
       is_food: boolean;
       kitchen_note: string | null;
       options: Array<{ name: string; quantity: number }>; // 02b v1.0.11 §4.2 (Q-7)
@@ -84,9 +85,14 @@ describe('[02b §4.2] contracts', () => {
       cancelled_at: number | null;
       billed: boolean;
       billed_at: number | null;
+      held: boolean; // ⚠️ 02b v1.0.38 S6b (0038_orders_held)
+      held_after: 'karahi' | null; // ⚠️ 02b v1.0.45 DN-B38
+      held_paid: 'after_karahi' | 'plain' | null; // ⚠️ 02b v1.0.46 DN-B49
+      held_removed?: number; // ⚠️ 05 v1.0.72 QA14-12 (lead Q1, additive R29): units removed at the counter at pay
       day_closed_at: number | null;
       sent_after_reconnect: boolean;
       has_phone: boolean;
+      ready_at_ms: number | null; // ⚠️ 05 v1.0.56 L1 (0039_orders_ready_at)
       lines: LineView[];
     }>();
     expectTypeOf<SeatingTotals>().toEqualTypeOf<(db: Database.Database, seating_id: string) => { total_minor: number; order_count: number }>();

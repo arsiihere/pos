@@ -137,6 +137,7 @@ describe('[03b §3.3] KDS screen states', () => {
     expect(m.container.querySelector('.kbar__st strong')?.textContent).toBe('Tandoor');
     expect(m.container.querySelector('.kbar .st')?.textContent).toBe('Lanes: 2 of 2 on');
     expect(m.container.querySelector('.kbar .live')?.textContent).toBe('Live');
-    expect(m.container.querySelector('.kcu')?.textContent).toBe('Coming up2Naan');
+    // ⚠️ 03b v1.0.23 KQ1-6 (D1-45): Next only; the one line here is a Now row, so no strip (was: 'Coming up2Naan')
+    expect(m.container.querySelector('.kcu')).toBeNull();
   });
 });

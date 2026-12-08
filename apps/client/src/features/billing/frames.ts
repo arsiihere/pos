@@ -10,6 +10,7 @@ const BILL_FRAMES = [
   'BillOpened',
   'ChargeApplied',
   'ChargeRemoved',
+  'ServiceChargeSet', // ⚠️ 05 v1.0.41 DB-6
   'CheckBillPrinted',
   'BillSplitsSet',
   'DiscountApplied',
@@ -24,6 +25,15 @@ const BILL_FRAMES = [
   'FiscalSubmitRejected',
   'BillReopened',
   'BillClosedEmpty',
+  'ItemsReturned', // ⚠️ 05 v1.0.41 DB-12
+  'PaymentVerified', // ⚠️ 05 v1.0.41 DB-4 (a To verify answer changes the bill's payment row)
+  'CardPaymentStarted', // ⚠️ 05 v1.0.47 QA-10 (the bill's card_on_machine)
+  'CardPaymentCleared', // ⚠️ 05 v1.0.47 QA-10
+  'StrayCardChargeRecorded', // ⚠️ 05 v1.0.48 QB-1
+  'UnsentLinesPacked', // ⚠️ 05 v1.0.48 QB-13
+  'CardMachineReleased', // ⚠️ 05 v1.0.49 QC-3
+  'BillTakenOver', // ⚠️ 05 v1.0.50 S2 (the hold moved: the old counter freezes live)
+  'HeldLinesRemoved', // ⚠️ 05 v1.0.72 QA14-12 (held lines removed at pay: the bill's amount moved)
 ] as const;
 
 const TABLE_FRAMES = [
@@ -59,3 +69,7 @@ export const SHIFT_FRAMES: ReadonlySet<string> = new Set([
   'DrawerOpened',
 ]);
 
+
+/** ⚠️ 05 v1.0.58 QA6-17 (R6-17): a shift's figures (takings, to verify, Not received, drops) move on bill frames too —
+ *  My shift (redrawn and classic) reads again on either set. */
+export const SHIFT_LIVE_FRAMES: ReadonlySet<string> = new Set<string>([...SHIFT_FRAMES, ...BILL_LIST_FRAMES]);

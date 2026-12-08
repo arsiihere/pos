@@ -462,7 +462,7 @@ describe('02b §6.19: OrderContactSet, OrdersBilled', () => {
   it('[02b §6.19] the five schemas 02a built match §6.19 exactly', () => {
     const exact: Record<string, string[]> = {
       OrderCancelled: ['order_id', 'alert_id'], // 04 Q-1 (02b v1.0.10)
-      OrderFoodServed: ['order_id'],
+      OrderFoodServed: ['order_id', 'alert_id'], // ⚠️ 03b v1.0.29 KQ14-1 (a return's approval)
       OrderFoodCleared: ['order_id', 'food_served', 'alert_id'], // 04 Q-1 (02b v1.0.10)
       LineWeightSet: ['order_item_id', 'quantity', 'line_total_minor'],
       LineComped: [

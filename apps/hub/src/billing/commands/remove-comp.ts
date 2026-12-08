@@ -14,6 +14,7 @@
 // + the line guard list (1 per registered guard) + the note into `bill_texts` (1, only with a note). The kind's
 // `apply`: the line read + the guard list, read-only.
 // Notes stay out of `payload_hash` (`hashOmit: ['note']`, 00 §3.7 row H-4, H16-7).
+import { seatingCode, seatingTableIds, SEATING_TABLES_JSON } from '../identifier.js';
 import { COMP_REMOVE_REASONS, DomainError } from '@pos/domain';
 import { draftOf, LineCompRemoved, LineCompRemovedPayload, type AlertDetails, type AlertDisplay, type EventDraft } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
@@ -22,11 +23,9 @@ import type { AlertApplyCtx, AnswerFacts } from '../../alerts/kinds.js';
 import { alerts } from '../../alerts/raise.js';
 import { defineCommand, type CommandCtx } from '../../commands/registry.js';
 import { commandRegistry } from '../../commands/route.js';
-import { tableLabel } from '../../kds/details.js';
 import type { LineView } from '../../orders/contracts.js';
 import { planCompRemoval, type LedgerParent, type LedgerRef } from '../../orders/ledger.js';
 import { lineGuardEntries, requireLineGuard, type GuardLine, type LineGuardEntry } from '../../orders/line-guard.js';
-import { branchConfig } from '../../sync/branch-config-holder.js';
 import { registerBillKindApply } from '../kinds/seam.js';
 import type { BillRequestDetails, RemoveCompValues } from '../kinds/values.js';
 
@@ -51,13 +50,14 @@ type Payload = z.infer<typeof RemoveCompPayload>;
 // ------------------------------------------------------------------------------------------------ the line read
 
 type LineRow = GuardLine & LedgerRef & Pick<LineView, 'order_id' | 'sale_unit'>;
-type Row = LineRow & { billed_at: number | null; primary_table_id: string | null };
+type Row = LineRow & { billed_at: number | null; primary_table_id: string | null; table_ids: string | null };
 
 // One statement: the named line and its children (a deal's parts, an item's option children, each with its
 // option_quantity), the order's billed_at and its seating's primary table (02a, read-only join, P-1c) for the display.
 const READ = `SELECT l.order_item_id, l.order_id, l.parent_order_item_id, l.line_kind, l.sale_unit, l.units,
        l.comped_units, l.removed_units, l.voided_units, l.refundable_minor, l.comp_minor, l.comp_voided_minor,
-       l.removed_minor, l.refund_minor, l.line_total_minor, l.option_quantity, o.billed_at, s.primary_table_id
+       l.removed_minor, l.refund_minor, l.line_total_minor, l.option_quantity, o.billed_at, s.primary_table_id,
+       ${SEATING_TABLES_JSON('s.seating_id')} AS table_ids
   FROM order_lines t
   JOIN orders o ON o.order_id = t.order_id
   LEFT JOIN seating_orders so ON so.order_id = o.order_id
@@ -71,6 +71,8 @@ interface Read {
   children: LineRow[];
   billed_at: number | null;
   primary_table_id: string | null;
+  /** ⚠️ 05 v1.0.60 QA7-27: the seating's tables (SEATING_TABLES_JSON), for the card's "T4 + T5" */
+  table_ids: string | null;
 }
 
 function readLine(db: CommandCtx['tx']['db'], order_item_id: string): Read {
@@ -80,7 +82,7 @@ function readLine(db: CommandCtx['tx']['db'], order_item_id: string): Read {
   // §3.4 cascade children, as the comp took them (02b CompLine): a deal's parts, an item's option children
   const childKind = line.line_kind === 'deal' ? 'deal_part' : line.line_kind === 'item' ? 'option_child' : null;
   const children = rows.filter((r) => r !== line && r.parent_order_item_id === order_item_id && r.line_kind === childKind);
-  return { line, children, billed_at: line.billed_at, primary_table_id: line.primary_table_id };
+  return { line, children, billed_at: line.billed_at, primary_table_id: line.primary_table_id, table_ids: line.table_ids };
 }
 
 // ------------------------------------------------------------------------------------------------ shared steps
@@ -139,10 +141,10 @@ function removedDrafts(ctx: CommandCtx, order_id: string, plan: ReturnType<typeo
 }
 
 /** §3.12 lock-safe label: the seating's primary table by its config name (02b comp precedent); a takeaway has none. */
-function tableCodeOf(table_id: string | null): string | null {
+function tableCodeOf(table_id: string | null, table_ids: string | null): string | null {
   if (table_id === null) return null;
-  const name = branchConfig()?.floors.flatMap((f) => f.tables).find((t) => t.table_id === table_id)?.name ?? table_id;
-  return tableLabel(name).slice(0, 40);
+  // ⚠️ 05 v1.0.60 QA7-27 (R7-27): every table of the seating ("T4 + T5"), never the primary alone
+  return seatingCode(seatingTableIds(table_ids, table_id));
 }
 
 // ------------------------------------------------------------------------------------------------ RemoveComp
@@ -158,7 +160,7 @@ function removeComp(ctx: CommandCtx, p: Payload): { events: EventDraft[]; result
   if (ctx.permission !== null && ctx.permission.grant === 'requires_approval') {
     // §3.14: values ids / codes only (H3-5, H4-4); `units` resolved now; details in AlertDetailsBase keys (H2-6)
     const values: RemoveCompValues = { order_id, order_item_id: p.order_item_id, units: plan.units, reason_code: p.reason_code, note_id: note.note_id, has_note: note.has_note };
-    const table_code = tableCodeOf(r.primary_table_id);
+    const table_code = tableCodeOf(r.primary_table_id, r.table_ids);
     const details: BillRequestDetails = { amount: plan.comp_minor, reason: p.reason_code, ...(table_code === null ? {} : { identifier: table_code }) };
     const display: AlertDisplay = { kind_label_key: 'alert.remove_comp.lock', table_code, point_code: null, requester_name: ctx.directory.get(requester)?.display_name ?? null, device_name: null };
     const raised = alerts.raise(ctx, {

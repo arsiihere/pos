@@ -122,7 +122,8 @@ describe('[03b §3.2] KDS taps', () => {
     m.click(m.button('Done', card('A')));
     await flush();
     const confirm = card('A').querySelector('.btn--confirm');
-    expect(confirm?.textContent).toBe('Done already? 2:00 of 6:00 — tap again');
+    // ⚠️ 03b v1.0.26 KQ2-3 (QA2 D2-28): one line "Done already? Tap again" + the time run "2:00 / 6:00" (was "… 2:00 of 6:00 — tap again")
+    expect(confirm?.textContent).toBe('Done already? Tap again2:00 / 6:00');
     expect(m.container.querySelector('[role="dialog"]')).toBeNull();
     m.click(confirm);
     await flush();
@@ -142,6 +143,35 @@ describe('[03b §3.2] KDS taps', () => {
     await flush();
     expect(card('B').querySelector('.btn--confirm')).toBeNull();
     expect(card('B').querySelector('.btn--done')).not.toBeNull();
+  });
+
+  it('[03b v1.0.26 KQ2-3] (D2-28) the early-Done confirm is Done\'s own button (same element, same box classes), one non-wrapping line and a small time run; the first tap on it confirms', async () => {
+    const calls: Calls = [];
+    const timers = fakeTimers();
+    const api = fakeApi({ doneItem: [apiErr('ITEM_DONE_CONFIRM_REQUIRED', { elapsed_ms: 46_000, cook_ms: 1_500_000 }, 422), { ok: true, data: { done: ['A'] } }] }, calls);
+    m = mount();
+    m.render(<Harness api={api} rows={[row('A', { stage: 'cooking', started_at: 0 })]} nowMs={46_000} mode="two_tap" timers={timers} />);
+    const done = card('A').querySelector<HTMLButtonElement>('.kl__acts .btn--done')!;
+    const boxClasses = (b: Element) => [...b.classList].filter((c) => c !== 'btn--confirm');
+    const before = boxClasses(done);
+    m.click(done);
+    await flush();
+    const confirm = card('A').querySelector<HTMLButtonElement>('.btn--confirm')!;
+    expect(confirm, 'the same DOM button: no remount, the second tap lands on the same pixels').toBe(done);
+    expect(boxClasses(confirm)).toEqual(before);
+    expect(card('A').querySelectorAll('.kl__acts .btn')).toHaveLength(1);
+    expect(confirm.querySelector('.btn__ask')?.textContent).toBe('Done already? Tap again');
+    expect(confirm.querySelector('.btn__time')?.textContent).toBe('0:46 / 25:00');
+    // the very first physical tap after the confirm shows: pointerdown + pointerup, no click
+    act(() => {
+      confirm.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }));
+      confirm.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, button: 0 }));
+    });
+    await flush();
+    expect(calls).toEqual([
+      ['doneItem', { order_item_id: 'A' }],
+      ['doneItem', { order_item_id: 'A', confirm: true }],
+    ]);
   });
 
   // ⚠️ 03b v1.0.21 §3.2 (owner 2026-11-28 QA-R3, UX), test 143: a second Done tap within 3 s always counts — also while
@@ -337,18 +367,44 @@ describe('[03b §3.2] KDS taps', () => {
       m.click(m.button('Give me more'));
       await flush();
     };
-    await tapAll(); // every reply lost: nothing shows (B06 covers a dead socket)
-    expect(m.container.querySelectorAll('.kl__msg')).toHaveLength(0);
+    // ⚠️ 03b v1.0.28 KQ13-4 (QA13-4): every reply lost → Start / Done / Undo asked again once (same id), then "Not saved ·
+    // try again" (was: nothing shown)
+    await tapAll();
+    expect([...m.container.querySelectorAll('.kl__msg')].map((x) => x.textContent)).toEqual(['Not saved · try again', 'Not saved · try again', 'Not saved · try again']);
     lose = false;
     await tapAll(); // the cook taps again: the same ids, the hub replays
     const byType = (type: string) => bodies.filter((b) => b.command_type === type).map((b) => b.command_id);
     for (const type of ['StartItem', 'DoneItem', 'UndoDone', 'GiveMeMore']) {
       const sent = byType(type);
-      expect(sent, type).toHaveLength(2);
-      expect(sent[0], type).toBe(sent[1]);
+      expect(sent, type).toHaveLength(type === 'GiveMeMore' ? 2 : 3);
+      expect(new Set(sent).size, type).toBe(1);
     }
     await tapAll(); // answered: the next intent gets a new id
     expect(new Set(byType('GiveMeMore')).size).toBe(2);
+  });
+
+  it('[03b v1.0.28 KQ13-4, QA13-4] a Start the hub never answers never spins: after the answer window it is asked again with the same id; still none → "Not saved · try again", the button live again; the hanging fetch is aborted', async () => {
+    const bodies: Array<{ command_id: string }> = [];
+    const aborted: boolean[] = [];
+    const fetch = (_url: string, init?: RequestInit) =>
+      new Promise<Response>((_resolve, reject) => {
+        bodies.push(JSON.parse(init!.body as string) as { command_id: string });
+        init!.signal?.addEventListener('abort', () => {
+          aborted.push(true);
+          reject(new DOMException('aborted', 'AbortError'));
+        });
+      });
+    const api = createKdsApi({ fetch, meta: { tenantId: 'T', branchId: 'B', branchName: '', hubNowMs: 0, utcOffsetMs: 0 }, deviceId: 'D', deviceToken: 'DEV', sessionToken: 'SS', nowMs: () => 0, answerMs: 20 });
+    m = mount();
+    m.render(<Harness api={api} rows={[row('A')]} nowMs={300_000} mode="two_tap" timers={fakeTimers()} />);
+    m.click(m.button('Start', card('A')));
+    await new Promise((r) => setTimeout(r, 80));
+    await flush();
+    expect(card('A').textContent).toContain('Not saved · try again');
+    expect(bodies).toHaveLength(2);
+    expect(bodies[0]!.command_id).toBe(bodies[1]!.command_id);
+    expect(aborted).toEqual([true, true]);
+    expect(m.button('Start', card('A')).hasAttribute('disabled')).toBe(false);
   });
 
   it('[03b §3.2] Give me more → pulled null → "Nothing to pull"', async () => {
@@ -371,5 +427,81 @@ describe('[03b §3.2] KDS taps', () => {
     m.render(<Harness api={api} rows={[]} nowMs={1_000} mode="two_tap" timers={timers} up={false} />);
     expect((m.button('Give me more') as HTMLButtonElement).disabled).toBe(true);
   });
-});
 
+  // ⚠️ 03b v1.0.27 KQ12-2 (QA12-18): "Done already? Tap again" stays at least 3 s after it appears — a re-render, a
+  // frame for the row, another row's tap, a lost reply elsewhere or an earlier line's timer on the same row never clears
+  // it sooner; it goes at MESSAGE_MS after it appeared
+  it('[03b v1.0.27 KQ12-2] the early-Done confirm stays at least 3 s: frames, ticks and other rows\' taps for 2.9 s leave it shown; it goes at MESSAGE_MS', async () => {
+    const calls: Calls = [];
+    const timers = fakeTimers();
+    const askA = apiErr('ITEM_DONE_CONFIRM_REQUIRED', { elapsed_ms: 60_000, cook_ms: 360_000 }, 422);
+    // A: first a refused Done with its own line (its 5 s timer starts), then the confirm; B: a confirm, a lost reply, a line
+    const replies: Record<string, Array<HubResult<unknown>>> = {
+      A: [apiErr('INTERNAL_ERROR', {}, 500), askA],
+      // ⚠️ 03b v1.0.28 KQ13-4: a lost reply is asked again once (same id) — both lost
+      B: [apiErr('ITEM_DONE_CONFIRM_REQUIRED', { elapsed_ms: 1_000, cook_ms: 360_000 }, 422), { ok: false, error: { kind: 'network' } }, { ok: false, error: { kind: 'network' } }, apiErr('PERMISSION_DENIED', {}, 403)],
+    };
+    const api = {
+      ...fakeApi({ startItem: [{ ok: true, data: { started: ['C'] } }] }, calls),
+      doneItem: async (p: { order_item_id: string }) => {
+        calls.push(['doneItem', p]);
+        return replies[p.order_item_id]!.shift()! as never;
+      },
+    } as KdsApi;
+    m = mount();
+    const rows = (prio: boolean) => [
+      row('A', { stage: 'cooking', started_at: 0, ...(prio ? { priority: { since_ms: 0, minutes_late: 1 } } : {}) }),
+      row('B', { stage: 'cooking', started_at: 0 }),
+      row('C'),
+    ];
+    const show = (nowMs: number, prio = false) => m.render(<Harness api={api} rows={rows(prio)} nowMs={nowMs} mode="two_tap" timers={timers} />);
+    const step = async (ms: number) => {
+      await act(async () => timers.advance(ms));
+      await flush();
+    };
+    show(60_000);
+    m.click(m.button('Done', card('A')));
+    await flush();
+    expect(card('A').querySelector('.kl__msg')).not.toBeNull(); // the earlier line, its own MESSAGE_MS timer running
+    await step(2_000);
+    m.click(m.button('Done', card('A')));
+    await flush();
+    const confirm = () => card('A').querySelector('.btn--confirm');
+    expect(confirm()).not.toBeNull(); // appears at t = 2 000
+    // 2.9 s of a busy screen: display ticks, frames for the row (new row objects, a priority chip), other rows' taps
+    show(61_000);
+    await step(400);
+    m.click(m.button('Done', card('B'))); // B asks too
+    await flush();
+    show(62_000, true);
+    await step(400);
+    m.click(card('B').querySelector('.btn--confirm')); // B's confirm: lost reply
+    await flush();
+    await step(400);
+    m.click(m.button('Start', card('C')));
+    await flush();
+    show(63_000, true);
+    await step(400);
+    m.click(m.button('Done', card('B'))); // B: a refused Done with a line
+    await flush();
+    await step(400);
+    show(64_000);
+    await step(400); // t = 4 400
+    expect(confirm()).not.toBeNull();
+    await step(500); // t = 4 900: 2.9 s after it appeared
+    show(64_900);
+    expect(confirm()).not.toBeNull();
+    expect(confirm()?.textContent).toBe('Done already? Tap again1:00 / 6:00');
+    await step(200); // t = 5 100: past the earlier line's own timer (due at 5 000)
+    expect(confirm()).not.toBeNull();
+    expect(calls.filter(([, p]) => (p as { order_item_id?: string }).order_item_id === 'A')).toEqual([
+      ['doneItem', { order_item_id: 'A' }],
+      ['doneItem', { order_item_id: 'A' }],
+    ]);
+    await step(1_800); // t = 6 900: < MESSAGE_MS after it appeared
+    expect(confirm()).not.toBeNull();
+    await step(100); // t = 7 000: MESSAGE_MS after it appeared
+    expect(confirm()).toBeNull();
+    expect(card('A').querySelector('.btn--done')).not.toBeNull();
+  });
+});

@@ -47,6 +47,8 @@ export interface E2eHub {
   device3: E2eDevice;
   /** 02b flows (task 28): the cashier kiosk and Ali's phone */
   kiosk: E2eDevice;
+  /** ⚠️ 05 v1.0.50 S2 (05-desk-hold): a second counter, the Manager taking over a bill from the kiosk */
+  kiosk2: E2eDevice;
   phone: E2eDevice;
   tenant_id: string;
   branch_id: string;
@@ -58,6 +60,8 @@ export interface E2eHub {
   kitchen: E2eDevice;
   /** L-E2E-T1 (t1-fixture.ts): `pass:<key>` / `passB:<key>` Pass tablets of the dry-run journeys, `managerPhone` */
   devicesT1: DevicesT1;
+  /** ⚠️ 02a-DINE DN-G1 (lane U1a, 02b-dine-floor): a tablet whose profile is Dine in only (the one-screen shell) */
+  dine: E2eDevice;
 }
 
 /** 02a flows: tables the specs take one by one (a flow never reuses a table another run left seated). */
@@ -472,6 +476,8 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
   const tablet3 = pairDevice(hub, { type: "tablet", name: "Tablet e2e 3", profile: everyoneOn(TABLET_SCREENS) });
   // kiosk: Ali and the Owner at the counter (02b takeaway, 02b-TK), the Manager answering a void from it (dl t1 on the kiosk)
   const kiosk = pairDevice(hub, { type: "cashier_kiosk", name: "Kiosk e2e", profile: listedOn(["S_ALI", "S_OWNER", "S_MGR", "S_USMAN"], KIOSK_SCREENS) });
+  // ⚠️ 05 v1.0.50 S2: the second counter of the bill-hold journey (two counters, one bill)
+  const kiosk2 = pairDevice(hub, { type: "cashier_kiosk", name: "Counter 2 e2e", profile: listedOn(["S_OWNER", "S_MGR"], KIOSK_SCREENS) });
   // Ali's phone: `listed` [its owner] (§5.3)
   const phone = pairDevice(hub, {
     type: "phone",
@@ -481,6 +487,8 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
   });
   // the 02b-TK kitchen tablet (the Owner reads, the Cook runs the Pass and kitchen-screen commands): shared
   const kitchen = pairDevice(hub, { type: "tablet", name: "Kitchen e2e", profile: everyoneOn(TABLET_SCREENS) });
+  // ⚠️ 02a-DINE DN-G1 (lane U1a): a floor tablet whose profile has Dine in only (no tab bar, Seat a table)
+  const dine = pairDevice(hub, { type: "tablet", name: "Dine e2e", profile: listedOn(["S_ALI", "S_SARA"], ["dine_in"]) });
   const dev = (
     d: { token: string; deviceId: string },
     device_type: E2eDevice["device_type"] = "tablet",
@@ -504,6 +512,7 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
     device2: dev(tablet2),
     device3: dev(tablet3),
     kiosk: dev(kiosk, "cashier_kiosk"),
+    kiosk2: dev(kiosk2, "cashier_kiosk"),
     phone: dev(phone, "phone"),
     tenant_id: "tenant-a",
     branch_id: "branch-1",
@@ -511,6 +520,7 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
     devices03,
     kitchen: dev(kitchen),
     devicesT1,
+    dine: dev(dine),
   };
   const file = join(tmpdir(), `pos-e2e-hub-${process.pid}.json`);
   writeFileSync(file, JSON.stringify(info));

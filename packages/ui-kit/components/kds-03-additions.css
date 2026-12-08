@@ -58,6 +58,8 @@
 .rdpick { display: flex; flex-direction: column; gap: 8px; max-height: 50vh; overflow-y: auto; }
 .rdpick__row { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 0 14px; border-radius: 12px; background: var(--surface-2); cursor: pointer; }
 .rdpick__row input { width: 26px; height: 26px; flex: none; accent-color: var(--accent); }
+/* ⚠️ 03b v1.0.26 KQ2-2: a not-done line is listed greyed, never tickable */
+.rdpick__row--off { opacity: .55; cursor: default; }
 .rdpick__t { flex: 1; font-size: 17px; font-weight: 700; }
 .rdpick__t .q { font: 800 17px/1 var(--font-num); color: var(--accent-text); margin-inline-end: 6px; }
 .pu[lang="ur"] .rdpick__t { font-family: var(--font-urdu); line-height: 1.9; letter-spacing: 0; }
@@ -118,6 +120,8 @@
 .pc__ph .ico { width: 20px; height: 20px; }
 .pc__next { font-size: 17px; }
 .pc__next--wait { color: var(--ok-ink); }
+/* ⚠️ 03b v1.0.27 KQ12-1 (QA12-1 (4)): "T1 · table cleared: pack or hand over" — warn tone, may wrap (never clipped) */
+.pc .pc__t .pc__clr { color: var(--warn-ink); white-space: normal; }
 .pc__duerow { display: flex; justify-content: flex-end; padding: 0 12px 6px; }
 .pc__due { display: inline-flex; align-items: center; min-height: 30px; padding: 4px 12px; border-radius: 999px; background: var(--danger); color: var(--surface); font-size: 14px; font-weight: 800; line-height: 1.2; text-align: center; }
 .pc__ls { padding: 0 6px 6px; }
@@ -221,3 +225,24 @@
 .pc .pc__f > .btn.pc__ib2--sm .ico { width: 20px; height: 20px; }
 /* ⚠️ 03b v1.0.22 §3.2 P4-2 (owner 2026-11-29 QA-R4): no double-tap gesture on the row buttons — a quick second tap is a tap */
 :is(.kl, .pl, .pc) .btn { touch-action: manipulation; }
+/* ⚠️ 03b v1.0.26 KQ2-3 (QA2 D2-28): the early-Done confirm keeps Done's box (same button, same width and height): one
+   non-wrapping line "Done already? Tap again" and a small "0:46 / 25:00" run under it; never wraps, never grows the row
+   (pulse-03.css's .btn--confirm white-space: normal + 8px padding made it wrap) */
+.btn--confirm { white-space: nowrap; overflow: hidden; justify-content: center; text-align: start; padding-block: 0; }
+.btn--confirm .btn__2r { display: inline-flex; flex-direction: column; align-items: flex-start; min-width: 0; line-height: 1.1; }
+.btn--confirm .btn__ask { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.btn--confirm .btn__time { font-size: 0.72em; font-weight: 700; white-space: nowrap; opacity: 0.85; }
+/* ⚠️ 03b v1.0.28 KQ13-16 (QA13-16): on the kitchen screen the ask fits its fixed Done box — two short lines at a smaller
+   size ("Done already?" / "Tap again") over the time, never cut to "Done alrea…" (the box keeps its size) */
+.kds .btn--confirm .btn__ask { display: block; white-space: normal; overflow: visible; text-overflow: clip; font-size: 0.74em; line-height: 1.15; }
+/* the Pass: the confirm sits inside its small Done button in the line's row (no new card block) */
+.pc .pl__ib.btn--confirm { width: auto; padding: 0 10px; gap: 6px; font-size: 14px; }
+
+/* ⚠️ 03b v1.0.29 KQ14-2 (QA14-25): a narrow Pass card (980 px window): the line's name keeps a floor and wraps by words
+   only (never one letter per line), and "Done already? Tap again" wraps inside its button, which grows in height (never
+   clipped); the stage chip drops under it when the row has no room — the button and the chip give way, not the name. */
+.pc .pl { grid-template-columns: minmax(min(7.5em, 45%), 1fr) auto; }
+.pc .pl__t { overflow-wrap: break-word; }
+.pc .pl > .row { flex-wrap: wrap; justify-content: flex-end; row-gap: 4px; }
+.pc .pl__ib.btn--confirm { white-space: normal; min-width: 0; height: auto; min-height: 44px; padding-block: 4px; }
+.pc .pl__ib.btn--confirm .btn__ask { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.1; }

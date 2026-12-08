@@ -1,6 +1,7 @@
 import type { Timers } from '../../../alerts/store';
 import type { LiveBus } from '../../shell/live';
 import type { MapStore, MapTile, TableMapBody, TablesApi } from '../contracts';
+import { primaryFirst } from './filters';
 
 // 02a v1.1.6 §8 Table map (Q-5, Q-35), §6.17: the map is the catch-up `tables` part, then one debounced `table-map`
 // read per trigger. No timer polls: a read happens only after a frame, a reconnect or a visible page.
@@ -55,6 +56,14 @@ const ORDER_FRAMES: ReadonlySet<string> = new Set([
   'LineCompRemoved',
 ]);
 
+/**
+ * ⚠️ 02a v1.1.19 DN-52 (QA13-1 MAJOR): a "Ready at once" line is done at its fire — the hub's `ItemDone { source:
+ * 'inferred' }` (03a LN-5) — and the tile counts it ready from then on (it never waits on the Pass): that one kitchen
+ * frame re-reads the map (Q-35 still holds for a cook's tap).
+ */
+const counterDone = (e: { event_type: string; payload: unknown }): boolean =>
+  e.event_type === 'ItemDone' && typeof e.payload === 'object' && e.payload !== null && (e.payload as { source?: unknown }).source === 'inferred';
+
 export const MAP_REFRESH_DEBOUNCE_MS = 250;
 
 export interface MapStoreDeps {
@@ -67,7 +76,12 @@ export interface MapStoreDeps {
 export function createMapStore(deps: MapStoreDeps): MapStore & { dispose(): void } {
   const timers: Timers = deps.timers ?? { setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: (h) => clearTimeout(h as ReturnType<typeof setTimeout>) };
   const listeners = new Set<() => void>();
-  let map = (deps.live.part('tables') as TableMapBody | undefined) ?? null;
+  // ⚠️ 02a-DINE DN-G15 (D1-33): every reader gets one label order (the primary table first)
+  const tidy = (m: TableMapBody | undefined | null): TableMapBody | null => (m === undefined || m === null ? null : primaryFirst(m));
+  let map = tidy(deps.live.part('tables') as TableMapBody | undefined);
+  // ⚠️ 00 v1.16 CR-6 (QA14-3 BLOCKER): the seq of the map shown — a catch-up or a read older than it is dropped (a slow
+  // read that lands after a fresher catch-up showed an occupied table as Free)
+  let mapSeq = map?.as_of_seq ?? -1;
   let timer: unknown = null;
   let reading = false;
   let follow = false;
@@ -86,8 +100,9 @@ export function createMapStore(deps: MapStoreDeps): MapStore & { dispose(): void
     if (disposed) return;
     // a failed read keeps the last map; the next frame or reconnect asks again. A reply older than a read-triggering
     // frame seen meanwhile is dropped, and that frame's read follows (IR-6).
-    if (answer.ok && answer.data.as_of_seq >= lastTrigger) {
-      map = answer.data;
+    if (answer.ok && answer.data.as_of_seq >= lastTrigger && answer.data.as_of_seq >= mapSeq) {
+      map = tidy(answer.data);
+      mapSeq = answer.data.as_of_seq;
       changed();
     }
     if (follow) {
@@ -117,14 +132,15 @@ export function createMapStore(deps: MapStoreDeps): MapStore & { dispose(): void
     switch (message.kind) {
       case 'catch_up': {
         const tables = message.state.tables as TableMapBody | undefined;
-        if (tables !== undefined) {
-          map = tables;
+        if (tables !== undefined && message.as_of_seq >= mapSeq) {
+          map = tidy(tables);
+          mapSeq = message.as_of_seq;
           changed();
         }
         break;
       }
       case 'event':
-        if (TABLE_FRAMES.has(message.event.event_type) || ORDER_FRAMES.has(message.event.event_type)) {
+        if (TABLE_FRAMES.has(message.event.event_type) || ORDER_FRAMES.has(message.event.event_type) || counterDone(message.event)) {
           lastTrigger = message.seq;
           refresh();
         }
@@ -132,6 +148,11 @@ export function createMapStore(deps: MapStoreDeps): MapStore & { dispose(): void
       case 'reconnect':
       case 'visible':
         refresh();
+        break;
+      case 'forget':
+        // BUG-12: the next person's catch-up starts the map again
+        mapSeq = -1;
+        lastTrigger = -1;
         break;
     }
   });
@@ -175,4 +196,9 @@ export function sharedMapStore(tables: Pick<TablesApi, 'tableMap'>, live: LiveBu
     shared.set(live, store);
   }
   return store;
+}
+
+/** ⚠️ 02a v1.1.21 DN-63 (QA15-2): the page's map store if the page made one (never creates one: no extra reads) */
+export function pageMapStore(live: LiveBus): MapStore | null {
+  return shared.get(live) ?? null;
 }

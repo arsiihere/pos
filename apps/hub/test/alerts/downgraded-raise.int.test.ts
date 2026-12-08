@@ -271,6 +271,47 @@ describe('[05a #19] downgraded discount, comp and reopen follow tests 17–18', 
   }
 });
 
+describe('[01d v1.3.13 DN-6, 05 v1.0.41 DB-28 / DB-36] request: { holders: true }', () => {
+  it('[01d DN-6] a manager whose own grant is `allowed` raises reopen_bill with holders: true → stored `holders` of reopen-bill (no grant lookup); the requester cannot answer (`self`), another holder can', async () => {
+    hub = await startVoids();
+    const mgrPhone = phone(MGR);
+    const ownerPhone = phone(OWNER);
+    await connect(ownerPhone, 'session');
+    const directory = currentDirectory(hub.app).forSession({ staff_id: MGR, device_id: mgrPhone.deviceId }, deviceProfile);
+    expect(directory.resolve(MGR, 'reopen-bill')).toMatchObject({ grant: 'allowed' });
+    const r = hub.deps.writer.run((tx) => {
+      const ctx = {
+        tx,
+        state: tx.state,
+        clock: tx.clock,
+        ids: tx.ids,
+        actor: { kind: 'staff', staffId: MGR, stationId: null, sessionId: mgrPhone.sessionId, deviceId: mgrPhone.deviceId },
+        branch: { tenantId: 'tenant-a', branchId: 'branch-1' },
+        directory,
+        permission: directory.resolve(MGR, 'reopen-bill'),
+        queuedAt: null,
+      } as unknown as CommandCtx;
+      const res = alerts.raise(ctx, {
+        kind: REOPEN_BILL.kind,
+        subject: { stream_type: 'bill', stream_id: 'B9' },
+        values: { bill_id: 'B9', invoice_ids: ['I9'], credit_invoice_ids: ['C9'], reason_code: 'payment_not_received', note_id: null, has_note: false },
+        details: { amount: 900, reason: 'payment_not_received' },
+        dedupe_key: 'reopen:B9',
+        target: { kind: 'answerers' },
+        display: { kind_label_key: 'alert.reopen_bill.lock', requester_name: 'Manager' },
+        requester_staff_id: MGR,
+        request: { holders: true },
+      });
+      tx.append(res.events);
+      return { alert_id: res.alert_id, payload: res.events[0]!.payload as unknown as AlertRaisedPayloadV6 };
+    }).result;
+    expect(r.payload.request).toMatchObject(holdersOf('reopen-bill'));
+    refused(await answer(hub, mgrPhone, r.alert_id, 'reject', PIN.b), 'self');
+    const ok = await answer(hub, ownerPhone, r.alert_id, 'reject', PIN.a);
+    expect(ok.status, JSON.stringify(ok.error)).toBe(200);
+  });
+});
+
 describe('[01d §3.5 G1-9d, owner Q-3 (a)] the shortcut keys on the stored right', () => {
   it('[01d #20, Q-3 (a)] a downgraded request (stored `holders`) with no routed answerer → NO StepSkipped `shortcut`; step 0 is sent', async () => {
     hub = await startVoids();

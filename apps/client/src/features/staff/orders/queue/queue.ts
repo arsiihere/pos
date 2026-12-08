@@ -8,6 +8,7 @@ import { definitiveRefusal } from '../../tables/errors';
 import type { QueueEntry, QueueStore } from '../contracts';
 import { entryRecord, logDetailsRecord } from './idb-store';
 import { createMemoryQueueStore } from './memory-store';
+import { answerWithin, SEND_ANSWER_MS } from '../send/no-answer';
 
 // 02b v1.0.11 §3.12, §8 Queue, §10 #35; 02a §8 Offline; 00 v1.9.1 §8.1, H-1; owner Q-2, Q-3 (25b): the device's one
 // command queue.
@@ -23,6 +24,7 @@ import { createMemoryQueueStore } from './memory-store';
 // - 2xx → removed, "sent" (never before it). A definitive 4xx → removed and `refused` to a caller still waiting on
 //   its first send, else into the queue log with the hub's code; the next entry is sent. `ORDER_ITEM_ID_IN_USE` for
 //   the device's own pending SubmitOrder = it was already accepted → sent (result undefined: refetch to show it).
+// - ⚠️ 02b v1.0.47 DN-B51 (QA13-2): no answer within answerMs (≤ 10 s) counts as not an answer (below).
 // - Not an answer (network, lost 2xx, 5xx, 426, 403 DEVICE_REVOKED) → the entry stays queued and the drain stops.
 //   403 DEVICE_REVOKED also runs the device wipe (pos-device keys; pos-queue is kept) and stops every later drain.
 // - 401 SESSION_* (or the page's own session ending) → that entry, and every entry with the same session, into the
@@ -48,8 +50,18 @@ import { createMemoryQueueStore } from './memory-store';
 //   the drain reaches it — nobody signed in → it waits (skipped) for the sign-in's drain. The other queueable types
 //   still go to the log at load (Q-2). An order a build before v1.0.32 moved to the log (`reloaded`) is queued again.
 //   The age window still applies (an order older than queue_auto_send_max_ms goes to the log, "Send again").
+// - ⚠️ 02b v1.0.44 DN-B34 (review H-1, H-2): an entry may carry `depends_on` (the chained held round, stored with it). It
+//   is released only on a positive record: when its first is accepted (2xx, or the own ORDER_ITEM_ID_IN_USE) the link
+//   is cleared in the store before the first leaves it, and the dependent is sent next. While the first is queued or in
+//   the log the dependent stays queued, linked and skipped (a session that ends meanwhile does not log it: it is sent as
+//   the person signed in, as QO-1). The first gone with no accept (refused to its waiting caller, discarded, absent at
+//   load) → the dependent leaves the queue unsent (never the log): `onDependsRefused` listeners keep its lines first.
+// - ⚠️ 02b v1.0.44 DN-B35 (review H-3, H-21): before the first replay of a queued dine-in SubmitOrder (never the waiting
+//   caller's own send, never after a send was attempted) its table_id becomes its seating's primary table on a fresh
+//   table-map read (one per drain pass, only when such an entry is due), stored before the send; the seating absent or
+//   no answer → the payload is kept (the hub answers).
 
-export const QUEUEABLE: ReadonlySet<string> = new Set<QueueableCommand>(['SubmitOrder', 'MarkServed', 'RequestBill', 'CleanTable']);
+export const QUEUEABLE: ReadonlySet<string> = new Set<QueueableCommand>(['SubmitOrder', 'MarkServed', 'RequestBill', 'CleanTable', 'SendHeldOrder']); // ⚠️ 02b v1.0.38 S6b: + SendHeldOrder
 
 /** 01a default of `queue_auto_send_max_ms` (the hub's own fallback, auth/session-sweeper.ts) until a config is known. */
 export const DEFAULT_QUEUE_AUTO_SEND_MAX_MS = 14_400_000;
@@ -79,7 +91,16 @@ export interface CommandQueueDeps {
   newId?: () => string;
   /** other open pages of this origin (one tab sends its own entries); `mine` = this page's queued ids. Default: none */
   presence?: (mine: () => string[]) => Presence;
+  /** ⚠️ 02b v1.0.44 DN-B35: one table-map read — seating_id → its primary table_id; null = no answer. Absent: no re-target */
+  primaryTables?: () => Promise<ReadonlyMap<string, string> | null>;
+  /** ⚠️ 02b v1.0.47 DN-B51 (QA13-2): how long one send waits for an answer (default SEND_ANSWER_MS); then "no answer" */
+  answerMs?: number;
+  /** ⚠️ 00 v1.16 CR-7 (QA14-4): how often an open page checks for queued entries a gone page left (default 15 s) */
+  adoptEveryMs?: number;
 }
+
+/** ⚠️ 00 v1.16 CR-7 (QA14-4): the default of `adoptEveryMs` */
+export const ADOPT_EVERY_MS = 15_000;
 
 /** Other live pages of this origin that keep a queue (a second tab). */
 export interface Presence {
@@ -89,6 +110,10 @@ export interface Presence {
   announceRemoved(ids: string[]): void;
   /** another page removed these entries */
   onRemoved(listener: (ids: string[]) => void): () => void;
+  /** ⚠️ 00 v1.16 CR-7: another page is going away (pagehide) — its queued entries are nobody's now */
+  onGone?(listener: () => void): () => void;
+  /** ⚠️ 00 v1.16 CR-7: this page is going away: tell the others */
+  leave?(): void;
   dispose(): void;
 }
 
@@ -111,6 +136,8 @@ export interface CommandQueue {
   enqueue<R = unknown>(type: QueueableCommand, payload: unknown, meta: EnqueueMeta): Promise<EnqueueResult<R>>;
   /** queued entries for this table (not the log) */
   pendingFor(table_id: string): number;
+  /** ⚠️ 02a v1.1.16 §8 (#91): log entries for this table dropped as TABLE_SEATING_CHANGED (the tile's "n not sent") */
+  notSentFor(table_id: string): number;
   /** every queued entry (not the log) */
   pendingCount(): number;
   /** queued entries, in send order */
@@ -126,9 +153,15 @@ export interface CommandQueue {
   discard(entry_id: string): Promise<void>;
   /** the store was read (entries of an earlier page life moved to the log) */
   ready: Promise<void>;
+  /** ⚠️ 00 v1.16 CR-7 (QA14-4): adopt the queued entries in the store that no open page answers for (a page closed or
+   *  crashed) — as at load (QO-1: orders stay queued, sent as the person signed in; the rest to the log) — then drain */
+  adopt(): Promise<void>;
   subscribe(listener: () => void): () => void;
   /** every entry the hub accepted (a replay included) */
   onSent(listener: (notice: SentNotice) => void): () => void;
+  /** ⚠️ 02b v1.0.44 DN-B34: a dependent left the queue unsent (its first gone with no accept): keep its lines
+   *  (`depends_refused`); the entry leaves the store once every listener settled */
+  onDependsRefused(listener: (entry: QueueEntry) => void | Promise<void>): () => void;
   dispose(): void;
 }
 
@@ -155,6 +188,7 @@ export function createCommandQueue(d: CommandQueueDeps): CommandQueue {
   const outcomes = new Map<string, Outcome>();
   const listeners = new Set<() => void>();
   const sentListeners = new Set<(n: SentNotice) => void>();
+  const dependsListeners = new Set<(e: QueueEntry) => void | Promise<void>>();
   let loaded = false;
   const presence = d.presence?.(() => entries.filter((e) => e.state === 'queued').map((e) => e.entry_id));
   let store: QueueStore = d.store;
@@ -188,7 +222,7 @@ export function createCommandQueue(d: CommandQueueDeps): CommandQueue {
       await store.put(e);
     }
   };
-  const drop = async (id: string) => {
+  const forget = (id: string) => {
     entries = entries.filter((e) => e.entry_id !== id);
     sessions.delete(id);
     attempted.delete(id);
@@ -196,6 +230,8 @@ export function createCommandQueue(d: CommandQueueDeps): CommandQueue {
     waitingDay.delete(id);
     adopted.delete(id);
     changed();
+  };
+  const unstore = async (id: string) => {
     try {
       await store.remove(id);
     } catch {
@@ -203,6 +239,29 @@ export function createCommandQueue(d: CommandQueueDeps): CommandQueue {
       await store.remove(id);
     }
     presence?.announceRemoved([id]);
+  };
+  const drop = async (id: string) => {
+    forget(id);
+    await unstore(id);
+  };
+  /** DN-B34: still waiting for its first (queued or in the log) */
+  const linked = (e: QueueEntry) => e.depends_on !== undefined && entries.some((x) => x.entry_id === e.depends_on);
+  /** DN-B34: the first `id` left the store with no accept — its dependents leave unsent; their lines are kept first */
+  const refuseDependents = async (id: string) => {
+    for (const dep of entries.filter((x) => x.depends_on === id)) {
+      forget(dep.entry_id);
+      await Promise.allSettled([...dependsListeners].map(async (l) => l(entryRecord(dep))));
+      await unstore(dep.entry_id);
+    }
+  };
+  /** DN-B34: the first `id` was accepted — its dependents' link is cleared in the store before the first leaves it */
+  const releaseDependents = async (id: string) => {
+    for (const dep of entries.filter((x) => x.depends_on === id)) {
+      const free: QueueEntry = { ...dep };
+      delete free.depends_on;
+      entries = entries.map((x) => (x.entry_id === dep.entry_id ? free : x));
+      await write(free);
+    }
   };
   const toLog = async (e: QueueEntry, reason: string, details?: Record<string, unknown>) => {
     const logged: QueueEntry = { ...e, state: 'log', log_reason: reason };
@@ -217,6 +276,21 @@ export function createCommandQueue(d: CommandQueueDeps): CommandQueue {
     outcomes.set(e.entry_id, { kind: 'log', reason });
     changed();
     await write(logged);
+  };
+
+  /** an entry of another page life (a reload, a page gone): orders stay queued (QO-1), the rest goes to the log (Q-2) */
+  const takeOver = (e: QueueEntry, requeued: QueueEntry[]): QueueEntry => {
+    if (keptAtLoad(e)) {
+      adopted.add(e.entry_id);
+      if (e.state === 'queued') return e;
+      // QO-1: a BUG-1 entry (an order a build before v1.0.32 moved to the log at load) is queued again
+      const again: QueueEntry = { ...e, state: 'queued' };
+      delete again.log_reason;
+      delete again.log_details;
+      requeued.push(again);
+      return again;
+    }
+    return e.state === 'queued' ? { ...e, state: 'log' as const, log_reason: LOG_REASON.reloaded } : e;
   };
 
   const ready = (async () => {
@@ -243,24 +317,14 @@ export function createCommandQueue(d: CommandQueueDeps): CommandQueue {
     }
     const kept = stored.filter((e) => !removedElsewhere.has(e.entry_id));
     const requeued: QueueEntry[] = [];
-    const moved = kept.map((e): QueueEntry => {
-      if (keptAtLoad(e)) {
-        adopted.add(e.entry_id);
-        if (e.state === 'queued') return e;
-        // QO-1: a BUG-1 entry (an order a build before v1.0.32 moved to the log at load) is queued again
-        const again: QueueEntry = { ...e, state: 'queued' };
-        delete again.log_reason;
-        delete again.log_details;
-        requeued.push(again);
-        return again;
-      }
-      return e.state === 'queued' ? { ...e, state: 'log' as const, log_reason: LOG_REASON.reloaded } : e;
-    });
+    const moved = kept.map((e) => takeOver(e, requeued));
     entries = [...moved, ...entries];
     order();
     for (const e of [...moved.filter((x) => x.log_reason === LOG_REASON.reloaded && stored.find((y) => y.entry_id === x.entry_id)?.state === 'queued'), ...requeued]) {
       if (!removedElsewhere.has(e.entry_id) && entries.some((x) => x.entry_id === e.entry_id)) await write(e);
     }
+    // DN-B34 (H-1): a dependent whose first is gone (refused to its caller, discarded) leaves unsent
+    for (const first of new Set(entries.filter((e) => e.depends_on !== undefined && !linked(e)).map((e) => e.depends_on!))) await refuseDependents(first);
     loaded = true;
     changed();
   })();
@@ -272,13 +336,44 @@ export function createCommandQueue(d: CommandQueueDeps): CommandQueue {
 
   const sent = async (e: QueueEntry, result: unknown) => {
     outcomes.set(e.entry_id, { kind: 'sent', result });
+    await releaseDependents(e.entry_id);
     await drop(e.entry_id);
     const later = !waiting.has(e.entry_id);
     for (const l of [...sentListeners]) l({ entry: e, result, later });
   };
 
+  /** DN-B35: one drain pass — its table-map read, made once and only when a due entry needs it */
+  interface Pass {
+    tables?: Promise<ReadonlyMap<string, string> | null>;
+    clear?: () => void;
+  }
+
+  /** DN-B35: a queued dine-in SubmitOrder re-targeted to its seating's primary table, stored before the send */
+  async function retarget(e: QueueEntry, pass: Pass): Promise<QueueEntry> {
+    const read = d.primaryTables;
+    if (read === undefined || e.command_type !== 'SubmitOrder') return e;
+    const p = e.payload as { order_type?: unknown; table_id?: unknown; seating_id?: unknown } | null;
+    if (p === null || typeof p !== 'object' || p.order_type !== 'dine_in' || typeof p.table_id !== 'string' || typeof p.seating_id !== 'string') return e;
+    // ⚠️ 02b v1.0.47 DN-B51 (QA13-2, review): the read waits ≤ SEND_ANSWER_MS too — a stalled link means no re-target,
+    // never a drain (and a "Checking…") that never ends
+    pass.tables ??= Promise.race([
+      read().catch(() => null),
+      new Promise<null>((resolve) => {
+        const h = setTimeout(() => resolve(null), d.answerMs ?? SEND_ANSWER_MS);
+        pass.clear = () => clearTimeout(h);
+      }),
+    ]).finally(() => pass.clear?.());
+    const to = (await pass.tables)?.get(p.seating_id);
+    if (to === undefined || to === p.table_id) return e;
+    const moved = entryRecord({ ...e, payload: { ...p, table_id: to }, ...(e.table_id === undefined ? {} : { table_id: to }) });
+    entries = entries.map((x) => (x.entry_id === e.entry_id ? moved : x));
+    changed();
+    await write(moved);
+    return moved;
+  }
+
   /** one entry; 'stop' ends the drain (no answer, a session ended, the device revoked) */
-  async function sendOne(e: QueueEntry): Promise<Step> {
+  async function sendOne(e: QueueEntry, pass: Pass): Promise<Step> {
     // the window is for the automatic send only; a "Send again" tap always sends (Q-2: same command_id)
     // QR2-1: an entry waiting for the day was answered by the hub; a day may stay closed overnight
     if (!manual.has(e.entry_id) && !waitingDay.has(e.entry_id) && d.clock().nowMs() - e.queued_at > maxAge()) {
@@ -309,9 +404,13 @@ export function createCommandQueue(d: CommandQueueDeps): CommandQueue {
     // plain only for the send its own enqueue() waits on; anything sent later is a replay with X-Queued-At (see the
     // header: what the hub does with it per command)
     const replay = attempted.has(e.entry_id) || !waiting.has(e.entry_id);
+    // DN-B35: the first replay only (never the waiting caller's own send, never after an attempt)
+    if (replay && !attempted.has(e.entry_id)) e = await retarget(e, pass);
     attempted.add(e.entry_id);
     const opts: CommandOptions = { commandId: e.entry_id, sessionToken: session.token, actorId: session.staff_id, ...(replay ? { queuedAt: e.queued_at } : {}) };
-    const answer = await d.api.command<unknown>(e.command_type, e.payload, opts);
+    // ⚠️ 02b v1.0.47 DN-B51 (QA13-2): a send the hub never answers (a held tunnel) is "no answer" after answerMs — the
+    // entry stays queued with its command_id; the request in flight, if it lands late, is the same command (M19)
+    const answer = await answerWithin(d.api.command<unknown>(e.command_type, e.payload, opts), d.answerMs ?? SEND_ANSWER_MS);
     if (answer.ok) {
       await sent(e, answer.data);
       return 'next';
@@ -323,7 +422,11 @@ export function createCommandQueue(d: CommandQueueDeps): CommandQueue {
       for (const other of entries.filter((x) => x.state === 'queued' && sessions.get(x.entry_id)?.token === session.token)) {
         // QR2-1 / QO-1: an entry waiting for the day or kept from a reload is kept; sent as the next person signed in
         if (asCurrent(other.entry_id)) sessions.delete(other.entry_id);
-        else await toLog(other, reason);
+        else if (linked(other)) {
+          // DN-B34: a dependent still waiting for its first stays queued (never the log), sent as the person signed in
+          sessions.delete(other.entry_id);
+          adopted.add(other.entry_id);
+        } else await toLog(other, reason);
       }
       // another person's session ended: the run goes on (a waiting entry is now sent as the person signed in)
       return error.kind !== 'signed_out' && asCurrent(e.entry_id) ? 'next' : 'stop';
@@ -354,6 +457,7 @@ export function createCommandQueue(d: CommandQueueDeps): CommandQueue {
       if (!replay) {
         outcomes.set(e.entry_id, { kind: 'refused', error: refusal });
         await drop(e.entry_id);
+        await refuseDependents(e.entry_id);
       } else await toLog(e, refusal.code, refusal.details);
       return 'next';
     }
@@ -364,11 +468,18 @@ export function createCommandQueue(d: CommandQueueDeps): CommandQueue {
   async function loop(): Promise<void> {
     // QR2-1: entries that wait (a closed day, no person) are passed for this run; the next drain tries them again
     const skipped = new Set<string>();
+    const pass: Pass = {};
     for (;;) {
       if (revoked) return;
-      const next = entries.find((e) => e.state === 'queued' && !skipped.has(e.entry_id));
+      // DN-B34: a dependent whose first left with no accept never goes; one still linked waits
+      const orphan = entries.find((e) => e.state === 'queued' && e.depends_on !== undefined && !linked(e));
+      if (orphan !== undefined) {
+        await refuseDependents(orphan.depends_on!);
+        continue;
+      }
+      const next = entries.find((e) => e.state === 'queued' && !skipped.has(e.entry_id) && !linked(e));
       if (next === undefined) return;
-      const step = await sendOne(next);
+      const step = await sendOne(next, pass);
       if (step === 'stop') return;
       if (step === 'skip') skipped.add(next.entry_id);
     }
@@ -393,6 +504,46 @@ export function createCommandQueue(d: CommandQueueDeps): CommandQueue {
     await drain();
     return outcomes.get(id) ?? null;
   }
+
+  /** ⚠️ 00 v1.16 CR-7 (QA14-4): queued entries in the store this page does not hold and no open page answers for */
+  let adopting: Promise<void> | null = null;
+  function adopt(): Promise<void> {
+    adopting ??= (async () => {
+      await ready;
+      if (presence === undefined || revoked) return;
+      const held = () => new Set(entries.map((e) => e.entry_id));
+      let stored: QueueEntry[];
+      try {
+        stored = (await d.store.list()).filter((e) => e.state === 'queued' && !held().has(e.entry_id) && !removedElsewhere.has(e.entry_id));
+      } catch {
+        return;
+      }
+      if (stored.length === 0) return;
+      const elsewhere = await presence.ownedElsewhere().catch(() => new Set<string>());
+      // read again: the other page may have sent (and removed) one while it answered (review #162)
+      let still: Set<string>;
+      try {
+        still = new Set((await d.store.list()).map((e) => e.entry_id));
+      } catch {
+        return;
+      }
+      const now = held();
+      const orphans = stored.filter((e) => !elsewhere.has(e.entry_id) && still.has(e.entry_id) && !now.has(e.entry_id) && !removedElsewhere.has(e.entry_id));
+      if (orphans.length === 0) return;
+      const requeued: QueueEntry[] = [];
+      const moved = orphans.map((e) => takeOver(e, requeued));
+      entries = [...entries, ...moved];
+      order();
+      changed();
+      for (const e of moved) if (e.state === 'log') await write(e);
+      void drain();
+    })().finally(() => {
+      adopting = null;
+    });
+    return adopting;
+  }
+  const adoptTimer = presence === undefined ? null : setInterval(() => void adopt(), d.adoptEveryMs ?? ADOPT_EVERY_MS);
+  const offGone = presence?.onGone?.(() => void adopt()) ?? (() => {});
 
   const off = d.live.subscribe((m) => {
     if (m.kind === 'reconnect' || m.kind === 'catch_up') void drain();
@@ -437,6 +588,7 @@ export function createCommandQueue(d: CommandQueueDeps): CommandQueue {
       device_id: d.device.id,
       ...(meta.table_id === undefined ? {} : { table_id: meta.table_id }),
       ...(meta.seating_id === undefined ? {} : { seating_id: meta.seating_id }),
+      ...(meta.depends_on === undefined ? {} : { depends_on: meta.depends_on }),
       label: meta.label,
       state: 'queued',
     });
@@ -496,6 +648,7 @@ export function createCommandQueue(d: CommandQueueDeps): CommandQueue {
   return {
     enqueue,
     pendingFor: (table_id) => entries.filter((e) => e.state === 'queued' && e.table_id === table_id).length,
+    notSentFor: (table_id) => entries.filter((e) => e.state === 'log' && e.log_reason === 'TABLE_SEATING_CHANGED' && e.table_id === table_id).length,
     pendingCount: () => entries.filter((e) => e.state === 'queued').length,
     queued: () => entries.filter((e) => e.state === 'queued').map(entryRecord),
     waitingDay: (entry_id) => waitingDay.has(entry_id) && entries.some((e) => e.entry_id === entry_id && e.state === 'queued'),
@@ -504,9 +657,13 @@ export function createCommandQueue(d: CommandQueueDeps): CommandQueue {
     sendAgain,
     async discard(entry_id) {
       await ready;
-      if (entries.some((e) => e.entry_id === entry_id && e.state === 'log')) await drop(entry_id);
+      if (!entries.some((e) => e.entry_id === entry_id && e.state === 'log')) return;
+      await drop(entry_id);
+      // DN-B34: a discarded first takes no dependent with it silently — its lines come back "not sent"
+      await refuseDependents(entry_id);
     },
     ready,
+    adopt,
     subscribe(listener) {
       listeners.add(listener);
       return () => void listeners.delete(listener);
@@ -515,9 +672,15 @@ export function createCommandQueue(d: CommandQueueDeps): CommandQueue {
       sentListeners.add(listener);
       return () => void sentListeners.delete(listener);
     },
+    onDependsRefused(listener) {
+      dependsListeners.add(listener);
+      return () => void dependsListeners.delete(listener);
+    },
     dispose() {
       off();
       offRemoved();
+      offGone();
+      if (adoptTimer !== null) clearInterval(adoptTimer);
       presence?.dispose();
     },
   };
@@ -543,19 +706,40 @@ export function createBroadcastPresence(mine: () => string[], o: { waitMs?: numb
   const waitMs = o.waitMs ?? 200;
   const heard = new Set<string>();
   const removedListeners = new Set<(ids: string[]) => void>();
+  const goneListeners = new Set<() => void>();
+  /** this page said bye (pagehide): it answers for nothing any more */
+  let left = false;
   if (channel !== null) {
     channel.onmessage = (m: MessageEvent) => {
       const data = m.data as { type?: unknown; from?: unknown; ids?: unknown } | null;
       if (data === null || typeof data !== 'object' || data.from === pageId) return;
       const ids = Array.isArray(data.ids) ? data.ids.filter((id): id is string => typeof id === 'string') : [];
-      if (data.type === 'who') channel.postMessage({ type: 'here', from: pageId, ids: mine() });
+      if (data.type === 'who') {
+        if (!left) channel.postMessage({ type: 'here', from: pageId, ids: mine() });
+      }
       else if (data.type === 'here') for (const id of ids) heard.add(id);
       else if (data.type === 'removed') for (const l of [...removedListeners]) l(ids);
+      else if (data.type === 'bye') for (const l of [...goneListeners]) l();
     };
+  }
+  // ⚠️ 00 v1.16 CR-7: a page that closes tells the others (a crash does not: their periodic check adopts its entries)
+  const onPageHide = () => {
+    left = true;
+    channel?.postMessage({ type: 'bye', from: pageId });
+  };
+  // a page restored from the back/forward cache answers again
+  const onPageShow = () => {
+    left = false;
+  };
+  if (typeof window !== 'undefined') {
+    window.addEventListener('pagehide', onPageHide);
+    window.addEventListener('pageshow', onPageShow);
   }
   return {
     ownedElsewhere() {
       if (channel === null) return Promise.resolve(new Set<string>());
+      // ⚠️ 00 v1.16 CR-7 (QA14-4): only the pages that answer THIS ask own entries (a page gone answers no more)
+      heard.clear();
       channel.postMessage({ type: 'who', from: pageId });
       return new Promise((resolve) => setTimeout(() => resolve(new Set(heard)), waitMs));
     },
@@ -566,7 +750,16 @@ export function createBroadcastPresence(mine: () => string[], o: { waitMs?: numb
       removedListeners.add(listener);
       return () => void removedListeners.delete(listener);
     },
+    onGone(listener) {
+      goneListeners.add(listener);
+      return () => void goneListeners.delete(listener);
+    },
+    leave: onPageHide,
     dispose() {
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('pagehide', onPageHide);
+        window.removeEventListener('pageshow', onPageShow);
+      }
       channel?.close();
     },
   };

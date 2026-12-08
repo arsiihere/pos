@@ -1,8 +1,10 @@
-// 05 §6.3 `PrintCheckBill`, §6.4 the live-only `BillRequested` fold, §6.4a (R-30, row T-4), §3.16, B17 (task 11;
+import { checkBillPrintHook } from '../../src/billing/check-printed';
+import { ackCheckJobs } from '../helpers/check-ack';
+// 05 §6.3 `PrintCheckBill`, §6.4 (⚠️ 05 v1.0.59 QA7-4: `BillRequested` prints nothing — its fold is deleted), §6.4a (R-30, row T-4), §3.16, B17 (task 11;
 // 05-plan §3 row 11): #58, #59 (extended: the command half; the Doc half is 4a / 4b's), #6b (print half). Real events
 // through the hub's writer, the real `billing` fold, the command over HTTP as the client sends it, 03c's real
 // print_config fold for printers and bill routes (P-1), and the check bill read back from 03c's `print_jobs` payload.
-import { formatMinor, renderText, type Doc } from '@pos/domain';
+import { billCodeOf, formatMoney, renderText, type Doc } from '@pos/domain';
 import { BillRouteSet, BillSplitsSet, DiscountApplied, parseEvent, PaymentAdded, PrinterSaved, SnapshotBillingSchema, rateBpRates, type BranchConfig, type EventDef, type EventDraft, type PosEvent, type SnapshotBilling } from '@pos/events';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { z } from 'zod';
@@ -10,7 +12,7 @@ import { aBillSplitsSet, aDiscountApplied, aPaymentAdded } from '@pos/events/tes
 import { printCheckBillCommand } from '../../src/billing/commands/print-check-bill';
 import { hubBilling } from '../../src/billing/defaults';
 import type { BillView } from '../../src/billing/queries/bill';
-import { billPrintsProjection, bindBillPrints, type BillPrintSkip } from '../../src/billing/print/folds';
+import { billPrintsProjection } from '../../src/billing/print/folds';
 import { billTileMarks } from '../../src/billing/tile-marks';
 import { createProjectionRegistry } from '../../src/projections/registry';
 import { defineCommand } from '../../src/commands/registry';
@@ -43,7 +45,9 @@ function billingDoc(o: { sc_bp?: number; prices_include_tax?: boolean } = {}): S
   const pk = hubBilling({ currency_code: 'PKR', tax_classes: [], billing: undefined });
   return SnapshotBillingSchema.parse({
     ...pk.settings,
-    service_charge_bp: { ...pk.settings.service_charge_bp, dine_in: o.sc_bp ?? 1_000 },
+    service_charge_bp: o.sc_bp ?? 1_000,
+    service_charge_on: true, // ⚠️ 05 v1.0.50 S7: the branch's one setting (was DB-6's automatic dine-in charge)
+    service_charge_scope: 'every_bill', // ⚠️ 05 v1.0.67 SM-1: these amounts are "Every bill" (set explicitly)
     service_charge_tax_profile_id: FOOD,
     payment_modes: [...pk.settings.payment_modes, { mode_id: 'card', name: 'Card', kind: 'card', payment_class: 'digital', reference_required: false, is_active: true, sort_order: 1, authority_codes: [] }],
     jurisdiction: { ...pk.jurisdiction, rules: pk.jurisdiction.rules.map((r) => ({ ...r, prices_include_tax: o.prices_include_tax ?? r.prices_include_tax })) },
@@ -143,7 +147,8 @@ describe('[05 §6.3, #59] PrintCheckBill', () => {
     const s = seatingWith(VX.tables.T4, 2);
     const r = await print({ bill_ref: { seating_id: s.seating_id } });
     expect(r.status).toBe(200);
-    expect(r.events.map((e) => e.event_type)).toEqual(['BillOpened', 'ChargeApplied', 'CheckBillPrinted', 'TableMarksChanged']);
+    // ⚠️ 05 v1.0.71 QA13-7: the first print of a seating asks for the bill (02a BillRequested), once
+    expect(r.events.map((e) => e.event_type)).toEqual(['BillOpened', 'ChargeApplied', 'CheckBillPrinted', 'TableMarksChanged', 'BillRequested']);
     const bill_id = r.events[0]!.stream_id;
     const [job] = jobs();
     expect(job).toBeDefined();
@@ -176,16 +181,21 @@ describe('[05 §6.3, #59] PrintCheckBill', () => {
     const job = jobs()[0]!;
     expect((JSON.parse(job.payload) as { kind_label?: string }).kind_label).toBe('Check bill');
     const text = textOf(job);
-    expect(text).toContain('PROVISIONAL - NOT A TAX INVOICE');
-    expect(text).toContain('Total if paid in cash');
-    expect(text).toContain('Total if paid by card');
-    expect(text).not.toMatch(/FISCAL/);
+    // ⚠️ 03c v1.0.17 SL-6 (05 v1.0.41 DB-17, DB-14): the inverse CHECK BILL bar, the totals by method, the bill code QR
+    expect(text).toContain('CHECK BILL - NOT A RECEIPT');
+    expect(text).toMatch(/^CASH +Rs [\d,]+$/m);
+    expect(text).toMatch(/^By Card \(tax 5%\) +Rs [\d,]+$/m); // ⚠️ 05 v1.0.54 QA5-51: the method's own name, never lowercased
+    expect(text).not.toMatch(/NUMBER/);
     expect(text).not.toMatch(/-S\d{6}/); // no invoice ref
     const doc = (JSON.parse(job.payload) as { doc: Doc }).doc;
-    expect(doc.blocks.some((b) => 'qr' in b)).toBe(false);
+    expect(doc.blocks.filter((b) => 'qr' in b)).toEqual([{ qr: billCodeOf({ seating_id: s.seating_id }) }]);
     expect(doc.width_cols).toBe(48);
     expect((r.events.find((e) => e.event_type === 'CheckBillPrinted')!.payload as { total_default_minor: number }).total_default_minor).toBe(view.totals_default.total_minor);
-    expect(view.check_printed_at).toBe(hub.clock.branchNow());
+    // ⚠️ 05 v1.0.65 QA10-1 (R10-1): not printed until the printer acks; then the print time
+    expect(view.check_printed_at).toBeNull();
+    hub.clock.advance(5_000);
+    ackCheckJobs(db(), view.bill_id!, hub.clock.branchNow());
+    expect((await billView({ seating_id: s.seating_id })).check_printed_at).toBe(hub.clock.branchNow());
   });
 
   it('[05 §3.16, P-1] route order: zone → floor → default; a 58 mm printer gets a 32-column Doc', async () => {
@@ -267,7 +277,8 @@ describe('[05 §6.3, #59] PrintCheckBill', () => {
     const t = takeawayOrder(hub, { prefix: 'TK' });
     const r = await print({ bill_ref: { order_id: t.order_id } });
     expect(r.status).toBe(200);
-    expect(r.events.map((e) => e.event_type)).toEqual(['BillOpened', 'CheckBillPrinted']);
+    // ⚠️ 05 v1.0.50 S7: the branch's service charge (on in these fixtures) applies to every bill, a takeaway too
+    expect(r.events.map((e) => e.event_type)).toEqual(['BillOpened', 'ChargeApplied', 'CheckBillPrinted']);
     expect(r.result).toMatchObject({ printed: true, printer_name: `Printer ${P.device}` });
     // another device (no route of its own) → default
     const other = signIn(hub, STAFF.cashier);
@@ -296,15 +307,50 @@ describe('[05 §6.3, #59] PrintCheckBill', () => {
 
 // ------------------------------------------------------------------------------------------------ #6b print half
 
+// ⚠️ 05 v1.0.69 DQ2-1 (lead 2026-12-06, dine-in QA2 D2-18 / D1-7): every plain option under its line, by name only
+const OPT = (name: string, price_minor: number, quantity = 1) => ({ option_id: `O_${name}`, modifier_group_id: 'G_X', name, price_minor, quantity, charge_minor: price_minor * quantity });
+describe('[05 v1.0.69 DQ2-1] the check bill prints each line\'s options under it, name only', () => {
+  it('[DQ2-1] "+ Add butter" (priced) under the naan, "+ Hot" (free) under the karahi, no amount on them; the money is the bill view\'s', async () => {
+    await start();
+    printers([{ scope: 'default', ref_id: '', printer_id: P.fallback }]);
+    const seating_id = 'SEAT_DQ2';
+    openSeating(hub, { table_id: VX.tables.T5, seating_id });
+    appendOrder(hub, {
+      order_type: 'dine_in',
+      seating_id,
+      placed_by: STAFF.orderTaker,
+      lines: [
+        { order_item_id: 'DQ2_K', item_id: FX.piece, item: { options: [OPT('Hot', 0)] } },
+        { order_item_id: 'DQ2_N', item_id: FX.naan, item: { options: [OPT('Add butter', 2_000)] } },
+        { order_item_id: 'DQ2_P', item_id: FX.naan },
+      ],
+    });
+    const r = await print({ bill_ref: { seating_id } });
+    expect(r.status).toBe(200);
+    const view = await billView({ seating_id });
+    const rows = textOf(jobs()[0]!).split('\n');
+    const after = (id: string) => rows[rows.findIndex((x) => x.includes(view.lines.find((l) => l.order_item_id === id)!.name)) + 1];
+    expect(rows.filter((x) => x.trim().startsWith('+ '))).toEqual(['   + Hot', '   + Add butter']);
+    expect(after('DQ2_K')).toBe('   + Hot');
+    expect(rows.filter((x) => x === '   + Add butter')).toHaveLength(1); // the plain naan line has none
+    expect(rows.some((x) => x.trim().startsWith('+ ') && /\d/.test(x))).toBe(false);
+    expect((r.events.find((e) => e.event_type === 'CheckBillPrinted')!.payload as { total_default_minor: number }).total_default_minor).toBe(view.totals_default.total_minor);
+  });
+});
+
 describe('[05 #6b print half, §6.4a] TableMarksChanged with CheckBillPrinted', () => {
   it('[05 #6b] a dine-in print on an open seating appends exactly one TableMarksChanged { seating_id } on the primary table; the tile mark = the print time', async () => {
     await start();
+    printers([{ scope: 'default', ref_id: '', printer_id: P.fallback }]); // ⚠️ 05 v1.0.65 QA10-1: a print needs a printer to ack
     const s = seatingWith(VX.tables.T4, 1);
     const r = await print({ bill_ref: { seating_id: s.seating_id } });
     const marks = r.events.filter((e) => e.event_type === 'TableMarksChanged');
     expect(marks).toHaveLength(1);
     expect(marks[0]).toMatchObject({ stream_type: 'table', stream_id: s.table_id, payload: { seating_id: s.seating_id } });
     expect(Object.keys(marks[0]!.payload)).toEqual(['seating_id']); // no alert_id key on the direct path (R-43)
+    // ⚠️ 05 v1.0.65 QA10-1 (R10-1): the mark only once the printer acks the job, at the ack time
+    expect(billTileMarks(db(), [s.seating_id]).get(s.seating_id)).toBeUndefined();
+    ackCheckJobs(db(), (r.result as { bill_id: string }).bill_id, hub.clock.branchNow());
     expect(billTileMarks(db(), [s.seating_id]).get(s.seating_id)).toEqual({ reopened: false, check_printed_at: hub.clock.branchNow() });
     // a second print: one more, again exactly one
     const again = await print({ bill_ref: { seating_id: s.seating_id } });
@@ -372,10 +418,13 @@ describe('[05 §6.3, #91] PrintCheckBill statements', () => {
   });
 });
 
-// ------------------------------------------------------------------------------------------------ BillRequested fold
+// ------------------------------------------------------------------------------------------------ BillRequested: no print
 
-describe('[05 §6.4, #58] BillRequested → check bill (live only)', () => {
-  it('[05 #58] RequestBill prints the projected bill at the zone printer, records bill_print_jobs (bill_id NULL, ref_id = seating), raises no 01d notice', async () => {
+// ⚠️ 05 v1.0.59 QA7-4 (R7-4, R6-15, lead: simplified): "Ask for bill" (BillRequested, tablet or desk) NEVER prints — the
+// check-bill fold is deleted; only a Check bill tap (PrintCheckBill) prints. Replaces #58's "RequestBill prints" (and its
+// statement, savepoint, skip-log and job-id tests: that machinery no longer exists).
+describe('[05 §6.4, #58; ⚠️ 05 v1.0.59 QA7-4] BillRequested never prints', () => {
+  it('[05 #58; ⚠️ QA7-4] RequestBill queues NO print job and no bill_print_jobs row (zone printer routed), raises no 01d notice, opens no bill', async () => {
     await start();
     printers([
       { scope: 'zone', ref_id: ZONE, printer_id: P.zone },
@@ -386,76 +435,62 @@ describe('[05 §6.4, #58] BillRequested → check bill (live only)', () => {
     const alertsBefore = db().prepare('SELECT COUNT(*) FROM alerts').pluck().get();
     const r = await requestBill(s);
     expect(r.status).toBe(200);
-    expect(r.events.map((e) => e.event_type)).toEqual(['BillRequested']); // the fold writes no event
-    const [job] = jobs();
-    expect(job!.printer_id).toBe(P.zone);
-    expect(textOf(job!)).toContain('PROVISIONAL - NOT A TAX INVOICE');
-    expect(billJobs()).toEqual([{ job_id: job!.job_id, bill_id: null, doc_kind: 'check', ref_id: s.seating_id, created_at: expect.any(Number) }]);
+    expect(r.events.map((e) => e.event_type)).toEqual(['BillRequested']);
+    // ⚠️ 05 v1.0.59 QA7-4 (R7-4): no job (was: the projected check bill at the zone printer)
+    expect(jobs()).toEqual([]);
+    expect(billJobs()).toEqual([]);
     expect(db().prepare('SELECT COUNT(*) FROM alerts').pluck().get()).toBe(alertsBefore);
-    expect(db().prepare('SELECT COUNT(*) FROM bills').pluck().get()).toBe(0); // ensure-bill is not possible in a fold
-    // the projected bill's total, as the bill view computes it
-    const view = await billView({ seating_id: s.seating_id });
-    const cash = view.totals_default.total_minor;
-    expect(textOf(job!)).toContain((cash / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
-    expect(view.prints).toEqual([expect.objectContaining({ job_id: job!.job_id, doc_kind: 'check', state: 'waiting' })]);
+    expect(db().prepare('SELECT COUNT(*) FROM bills').pluck().get()).toBe(0);
+    expect((await billView({ seating_id: s.seating_id })).prints).toEqual([]);
   });
 
-  it('[05 #58] zone → floor → default', async () => {
+  it('[05 #58; ⚠️ QA7-4] at every route (zone, floor, default) and on a second ask or a replayed queued ask: never a job', async () => {
     await start();
     printers([
       { scope: 'floor', ref_id: floorId, printer_id: P.floor },
       { scope: 'default', ref_id: '', printer_id: P.fallback },
     ]);
-    await requestBill(seatingWith(VX.tables.T4, 1)); // T4's zone has no route → floor
+    const t4 = seatingWith(VX.tables.T4, 1);
+    expect((await requestBill(t4, waiter, 'queued-rb-1')).status).toBe(200); // T4's zone has no route → floor
+    expect((await requestBill(t4, waiter, 'queued-rb-1')).status).toBe(200); // the queued retransmit
+    expect((await requestBill(t4)).result).toEqual({ requested: false }); // a second ask on a BILL_REQUESTED seating
     hubAppend([onHub(BillRouteSet, { scope: 'zone', ref_id: ZONE, printer_id: P.zone }), onHub(BillRouteSet, { scope: 'floor', ref_id: floorId, printer_id: null })]);
-    await requestBill(seatingWith(VX.tables.T6, 1)); // no zone, no floor route → default
-    await requestBill(seatingWith(VX.tables.T7, 1, 'SEAT_T7')); // same
-    expect(jobs().map((j) => j.printer_id)).toEqual([P.floor, P.fallback, P.fallback]);
+    expect((await requestBill(seatingWith(VX.tables.T5, 1))).status).toBe(200); // no zone → default
+    expect((await requestBill(seatingWith(VX.tables.T7, 1, 'SEAT_T7'))).status).toBe(200);
+    // ⚠️ 05 v1.0.59 QA7-4 (R7-4): nothing at any printer (was: P_FLOOR, P_DEFAULT, P_DEFAULT)
+    expect(jobs()).toEqual([]);
+    expect(billJobs()).toEqual([]);
   });
 
-  it('[05 §6.4, H6-9, M-3] with a bills row: the bill\'s own service charge (a removed charge is never printed back) and its bill_id', async () => {
+  it('[05 §6.4, H6-9; ⚠️ QA7-4] with a bills row: only the Check bill tap printed — the ask after it adds no job', async () => {
     await start();
     printers([{ scope: 'default', ref_id: '', printer_id: P.fallback }]);
     const s = seatingWith(VX.tables.T4, 2);
     const opened = await print({ bill_ref: { seating_id: s.seating_id } });
     const bill_id = opened.events[0]!.stream_id;
-    db().prepare('UPDATE bills SET sc_removed = 1 WHERE bill_id = ?').run(bill_id); // the projected flag RemoveServiceCharge (task 14) sets, written directly
-    await requestBill(s);
-    const [, folded] = jobs();
-    expect(textOf(folded!)).not.toContain('Service charge');
-    expect(textOf(jobs()[0]!)).toContain('Service charge');
-    expect(billJobs()).toEqual([expect.objectContaining({ bill_id, ref_id: null }), expect.objectContaining({ job_id: folded!.job_id, bill_id, ref_id: null })]);
-    const view = await billView({ bill_id });
-    expect(view.service_charge.removed).toBe(true);
+    expect(jobs()).toHaveLength(1);
+    expect((await requestBill(s)).status).toBe(200);
+    // ⚠️ 05 v1.0.59 QA7-4 (R7-4): still the tap's one job (was: a second, folded job)
+    expect(jobs()).toHaveLength(1);
+    expect(billJobs()).toEqual([expect.objectContaining({ bill_id, ref_id: null, doc_kind: 'check' })]);
   });
 
-  it('[05 #58] a replayed queued RequestBill (same command_id) prints once; a second request on a BILL_REQUESTED seating prints nothing', async () => {
-    await start();
-    printers([{ scope: 'default', ref_id: '', printer_id: P.fallback }]);
-    const s = seatingWith(VX.tables.T4, 1);
-    const first = await requestBill(s, waiter, 'queued-rb-1');
-    const retry = await requestBill(s, waiter, 'queued-rb-1');
-    expect(first.status).toBe(200);
-    expect(retry.status).toBe(200);
-    expect(jobs()).toHaveLength(1);
-    const again = await requestBill(s);
-    expect(again.result).toEqual({ requested: false });
-    expect(jobs()).toHaveLength(1);
-  });
-
-  it('[05 §6.4, D1] no print on replay or rebuild: a catch-up from seq 0 queues no job', async () => {
+  it('[05 §6.4, D1; ⚠️ QA7-4] the print fold no longer handles BillRequested: live or replayed from seq 0, no job', async () => {
     await start();
     printers([{ scope: 'default', ref_id: '', printer_id: P.fallback }]);
     await requestBill(seatingWith(VX.tables.T4, 1));
     await requestBill(seatingWith(VX.tables.T5, 1));
-    expect(jobs()).toHaveLength(2);
-    // the jobs pruned (03c retention, 7 days), then the projection rebuilt from seq 0: history is never printed again
-    db().prepare('DELETE FROM bill_print_jobs').run();
-    db().prepare(`DELETE FROM print_jobs WHERE kind = 'document'`).run();
+    expect(jobs()).toEqual([]);
+    // the fold itself, applied live to the ask: nothing
+    const fold = billPrintsProjection(createProjectionRegistry());
+    expect(fold.eventTypes).not.toContain('BillRequested');
+    const row = db().prepare(`SELECT * FROM events WHERE event_type = 'BillRequested' ORDER BY seq LIMIT 1`).get() as Record<string, unknown> & { payload: string };
+    const event = parseEvent({ ...row, payload: JSON.parse(row.payload) } as never);
+    db().transaction(() => fold.apply(db(), event, 'live'))();
+    // the projection rebuilt from seq 0
     const branch = hub.deps.config.provisioned!.branch_id;
-    expect(db().prepare(`DELETE FROM projection_checkpoints WHERE projection = 'billing_prints'`).run().changes).toBe(1);
-    const { replayed } = hub.deps.projections.catchUp(db(), branch);
-    expect(replayed['billing_prints']).toBe(2);
+    db().prepare(`DELETE FROM projection_checkpoints WHERE projection = 'billing_prints'`).run();
+    hub.deps.projections.catchUp(db(), branch);
     expect(jobs()).toEqual([]);
     expect(billJobs()).toEqual([]);
   });
@@ -467,94 +502,9 @@ describe('[05 §6.4, #58] BillRequested → check bill (live only)', () => {
     expect(jobs()).toEqual([]);
     expect(billJobs()).toEqual([]);
   });
+});
 
-  it('[05 §6.4] statements per BillRequested, fixed at 1 and at 40 lines: 9 projected, 10 with a bills row (≤ 10, owner ruling R-54, 05 v1.0.10)', async () => {
-    await start();
-    printers([{ scope: 'default', ref_id: '', printer_id: P.fallback }]);
-    const fold = billPrintsProjection(createProjectionRegistry());
-    const measure = (seating_id: string): number => {
-      const row = db().prepare(`SELECT * FROM events WHERE event_type = 'BillRequested' AND json_extract(payload, '$.seating_id') = ? ORDER BY seq DESC LIMIT 1`).get(seating_id) as Record<string, unknown> & { payload: string };
-      const event = parseEvent({ ...row, payload: JSON.parse(row.payload) } as never);
-      const counter = statementCounter(db());
-      let n = -1;
-      db().transaction(() => {
-        const before = counter.count;
-        fold.apply(db(), { ...event, event_id: `${event.event_id}-again` }, 'live');
-        n = counter.count - before;
-      })();
-      return n;
-    };
-    const per: number[] = [];
-    for (const [table, n] of [[VX.tables.T4, 1], [VX.tables.T5, 40]] as const) {
-      const s = seatingWith(table, n);
-      await requestBill(s);
-      per.push(measure(s.seating_id));
-    }
-    for (const [table, n] of [[VX.tables.T6, 1], [VX.tables.T7, 40]] as const) {
-      const s = seatingWith(table, n);
-      await print({ bill_ref: { seating_id: s.seating_id } }); // a bills row
-      await requestBill(s);
-      per.push(measure(s.seating_id));
-    }
-    expect(per).toEqual([9, 9, 10, 10]);
-  });
-
-  // ---------------------------------------------------------------------------------------- review round 1 (A, B)
-
-  /** Captures `billing.print_skipped` lines (rebinds the fold's log on the hub's own registry). */
-  function captureSkips(): BillPrintSkip[] {
-    const lines: BillPrintSkip[] = [];
-    bindBillPrints(hub.deps.projections, { log: (l) => lines.push(l), config: hub.deps.config });
-    return lines;
-  }
-
-  it('[05 §6.4, R8] a print that fails partway leaves no print_jobs / bill_print_jobs row (savepoint); the skip line carries ids only; RequestBill returns 200', async () => {
-    await start();
-    printers([{ scope: 'default', ref_id: '', printer_id: P.fallback }]);
-    const skips = captureSkips();
-    const s = seatingWith(VX.tables.T4, 1);
-    // the last write of the print fails (printDocument's print_jobs insert), after the bill_print_jobs claim was written
-    db().exec(`CREATE TEMP TRIGGER fail_pj BEFORE INSERT ON print_jobs WHEN NEW.kind = 'document' BEGIN SELECT RAISE(ABORT, 'secret text must not be logged'); END`);
-    const r = await requestBill(s);
-    db().exec('DROP TRIGGER fail_pj');
-    expect(r.status).toBe(200);
-    expect(r.events.map((e) => e.event_type)).toEqual(['BillRequested']);
-    expect(db().prepare('SELECT bill_requested_at FROM seatings WHERE seating_id = ?').pluck().get(s.seating_id)).not.toBeNull();
-    expect(jobs()).toEqual([]);
-    expect(billJobs()).toEqual([]);
-    const event_id = db().prepare(`SELECT event_id FROM events WHERE event_type = 'BillRequested'`).pluck().get();
-    expect(skips).toEqual([{ event_id, event_type: 'BillRequested', seating_id: s.seating_id, reason: 'fold_error' }]);
-  });
-
-  it('[05 §6.4] a DomainError inside the fold is logged with its own code', async () => {
-    await start();
-    printers([{ scope: 'default', ref_id: '', printer_id: P.fallback }]);
-    const skips = captureSkips();
-    const s = seatingWith(VX.tables.T4, 1);
-    db().prepare('DELETE FROM billing_day').run(); // no business day the fold can read → BUSINESS_DAY_NOT_OPEN
-    expect((await requestBill(s)).status).toBe(200);
-    expect(skips.map((l) => l.reason)).toEqual(['BUSINESS_DAY_NOT_OPEN']);
-    expect(jobs()).toEqual([]);
-  });
-
-  it('[05 §6.4, B-review] the job id is `<event_id>:check`: the same event applied live twice gives one print_jobs and one bill_print_jobs row, and a clean skip', async () => {
-    await start();
-    printers([{ scope: 'default', ref_id: '', printer_id: P.fallback }]);
-    const s = seatingWith(VX.tables.T4, 1);
-    await requestBill(s);
-    const row = db().prepare(`SELECT * FROM events WHERE event_type = 'BillRequested'`).get() as Record<string, unknown> & { payload: string; event_id: string };
-    expect(jobs().map((j) => j.job_id)).toEqual([`${row.event_id}:check`]);
-    const event = parseEvent({ ...row, payload: JSON.parse(row.payload) } as never);
-    const registry = createProjectionRegistry();
-    const fold = billPrintsProjection(registry);
-    const skips: BillPrintSkip[] = [];
-    bindBillPrints(registry, { log: (l) => skips.push(l), config: hub.deps.config });
-    db().transaction(() => fold.apply(db(), event, 'live'))();
-    expect(jobs()).toHaveLength(1);
-    expect(billJobs()).toHaveLength(1);
-    expect(skips).toEqual([]);
-  });
-
+describe('[05 §6.3] PrintCheckBill — absorbed bills, retransmits, totals', () => {
   it('[05 §6.3, §9] an absorbed bill → 409 BILL_NOT_OPEN { bill_id, state: absorbed }; nothing written', async () => {
     await start();
     printers([{ scope: 'default', ref_id: '', printer_id: P.fallback }]);
@@ -660,9 +610,10 @@ describe('[05 §6.4, #58] BillRequested → check bill (live only)', () => {
     expect(r.result).toMatchObject({ due_minor: due, totals_default: { total_minor: gross } });
     const text = textOf(jobs().at(-1)!);
     const amount = (label: string) => text.split('\n').find((l) => l.startsWith(label))?.slice(label.length).trim();
-    expect(amount('Total if paid in cash')).toBe(formatMinor(gross, 2));
-    expect(amount('Already paid')).toBe(formatMinor(1_000, 2));
-    expect(amount('Remaining payable')).toBe(formatMinor(due, 2));
+    // ⚠️ SL-6: CASH 2×2 is the total; whole rupees
+    expect(amount('CASH')).toBe(`Rs ${formatMoney(gross, 2)}`);
+    expect(amount('Already paid')).toBe(formatMoney(1_000, 2));
+    expect(amount('Remaining payable')).toBe(`Rs ${formatMoney(due, 2)}`);
     expect(text).not.toContain('Gross total');
   });
 
@@ -676,12 +627,49 @@ describe('[05 §6.4, #58] BillRequested → check bill (live only)', () => {
     expect(view.prices_include_tax).toBe(true);
     const t = view.totals_default;
     const lines = textOf(jobs()[0]!).split('\n');
-    const scTax = lines.find((l) => l.startsWith('Sales tax 16% cash on service charge'));
+    const scTax = lines.find((l) => l.startsWith('Sales tax 16% (cash) on service charge'));
     expect(scTax).toBeDefined();
     const amount = (l: string) => Math.round(Number(l.trim().split(/\s+/).pop()!.replace(/,/g, '')) * 100);
     // the charge's own tax: half-up of the charge at 16 % (the charge is never tax-inclusive, §3.5 (4))
     expect(amount(scTax!)).toBe(Math.floor((t.service_charge_minor * 1_600 + 5_000) / 10_000));
-    expect(lines).toContain('Tax included in prices');
+    expect(lines.some((l) => l.startsWith('incl. sales tax 16% (cash)'))).toBe(true); // ⚠️ SL-4: the incl. memo
     expect((r.events.find((e) => e.event_type === 'CheckBillPrinted')!.payload as { total_default_minor: number }).total_default_minor).toBe(t.total_minor);
   });
 });
+
+// ⚠️ 05 v1.0.54 QA5-18 guard: a customer slip names a token "TOKEN 57", never "#57"
+import { customerLabel } from '../../src/billing/print/ready-times';
+describe('[05 v1.0.54 QA5-18 guard] customer slips name a token in words', () => {
+  it('"TAKEAWAY #57" → "TOKEN 57"; an older day keeps its date; a table is untouched', () => {
+    expect(customerLabel('TAKEAWAY #57')).toBe('TOKEN 57');
+    expect(customerLabel('TAKEAWAY #13 2026-11-30')).toBe('TOKEN 13 2026-11-30');
+    expect(customerLabel('TABLE 4 + 5')).toBe('TABLE 4 + 5');
+  });
+});
+
+// ⚠️ 05 v1.0.65 QA10-1 / QA10-10 (R10-1, R10-10): the printer's ack of a check bill job — and only that — makes the bill
+// "printed", and its views re-read live (TableMarksChanged on the seating; the desk's bill frame)
+describe('[05 v1.0.65 QA10-1] the check bill ack hook', () => {
+  it('[QA10-1 R10-1] printer off: no mark; the ack → TableMarksChanged { seating_id } from the hub and the mark at the ack time', async () => {
+    await start();
+    printers([{ scope: 'default', ref_id: '', printer_id: P.fallback }]);
+    const s = seatingWith(VX.tables.T4, 1);
+    const r = await print({ bill_ref: { seating_id: s.seating_id } });
+    const bill_id = (r.result as { bill_id: string }).bill_id;
+    const job_id = (r.result as { job_id: string }).job_id;
+    expect(billTileMarks(db(), [s.seating_id]).get(s.seating_id)).toBeUndefined();
+    const hook = checkBillPrintHook({ db: db(), writer: hub.deps.writer });
+    const seq = db().prepare('SELECT MAX(seq) FROM events').pluck().get() as number;
+    hook({ job_id, kind: 'document' }, hub.clock.branchNow(), false); // a failed send: nothing appended
+    expect(db().prepare('SELECT MAX(seq) FROM events').pluck().get()).toBe(seq);
+    hub.clock.advance(60_000);
+    const at = hub.clock.branchNow();
+    ackCheckJobs(db(), bill_id, at);
+    hook({ job_id, kind: 'document' }, at, true);
+    const after = db().prepare('SELECT event_type, payload FROM events WHERE seq > ?').all(seq) as Array<{ event_type: string; payload: string }>;
+    expect(after.map((e) => e.event_type)).toEqual(['TableMarksChanged']);
+    expect(JSON.parse(after[0]!.payload)).toEqual({ seating_id: s.seating_id });
+    expect(billTileMarks(db(), [s.seating_id]).get(s.seating_id)).toEqual({ reopened: false, check_printed_at: at });
+  });
+});
+

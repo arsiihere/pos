@@ -20,7 +20,7 @@ import { statementCounter } from '../helpers/statement-counter';
 import type { TestHub } from '../helpers/test-hub';
 import { voidLine } from '../kds/fixtures';
 import { append as appendRaw, openVoidsDay } from '../voids/fixtures';
-import { addedTakeaway, appendOrder, BX, dineInTwoRounds, FX, signIn, STAFF, startBilling, takeawayOrder, type Who } from './fixtures';
+import { addedTakeaway, appendOrder, BX, dineInTwoRounds, FX, mergedSeating, signIn, STAFF, startBilling, takeawayOrder, type Who } from './fixtures';
 import { tableLabel } from '../../src/kds/details';
 import { hubBilling } from '../../src/billing/defaults';
 
@@ -251,6 +251,16 @@ function invariant(r: ReportDocInput): { takings: number; rhs: number } {
 
 // ------------------------------------------------------------------------------------------------ X
 
+/**
+ * ⚠️ 05 v1.0.65 QA10-8 (R10-8): X = 13 statements + the day-close guard's own unbilled-orders read (day-close.ts
+ * `unbilledOrders`: 1, + ≤ 2 key balances and ≤ 2 seating balances only while there are unbilled orders) — bounded,
+ * whatever the day's size (14 – 18).
+ */
+function expectXStatements(n: number | undefined): void {
+  expect(n).toBeGreaterThanOrEqual(14);
+  expect(n).toBeLessThanOrEqual(18);
+}
+
 describe('[05 §6.26] GET /queries/x-report', () => {
   it('[05 §6.26] view-reports: the Cashier (no grant) → 403 before any read; no open day → 409 BUSINESS_DAY_NOT_OPEN', async () => {
     await start();
@@ -303,9 +313,10 @@ describe('[05 §6.26] GET /queries/x-report', () => {
     expect(r.fiscal).toEqual({ pending: 1, acked: 0, rejected: 0, not_required: 0 });
     expect(r.bills).toEqual({ count: 1, average_minor: 638_400 });
     expect(r.shifts).toEqual([
-      { staff_id: STAFF.cashier, float_minor: 500_000, expected_minor: null, counted_minor: null, variance_minor: null, skipped: false, signoff_state: null },
-      { staff_id: STAFF.manager, float_minor: 200_000, expected_minor: 200_000, counted_minor: 200_000, variance_minor: 0, skipped: false, signoff_state: null },
-      { staff_id: STAFF.orderTaker, float_minor: 100_000, expected_minor: null, counted_minor: null, variance_minor: null, skipped: true, signoff_state: null },
+      // ⚠️ 05 v1.0.62 QA9-20 (R9-20): each shift with its open / close times (null = still open)
+      { staff_id: STAFF.cashier, float_minor: 500_000, expected_minor: null, counted_minor: null, variance_minor: null, skipped: false, signoff_state: null, opened_at: expect.any(Number), closed_at: null },
+      { staff_id: STAFF.manager, float_minor: 200_000, expected_minor: 200_000, counted_minor: 200_000, variance_minor: 0, skipped: false, signoff_state: null, opened_at: expect.any(Number), closed_at: expect.any(Number) },
+      { staff_id: STAFF.orderTaker, float_minor: 100_000, expected_minor: null, counted_minor: null, variance_minor: null, skipped: true, signoff_state: null, opened_at: expect.any(Number), closed_at: expect.any(Number) },
     ]);
     const view = (await get<XView>(manager, '/queries/x-report')).body.data;
     expect(view.staff_names).toEqual({ [STAFF.cashier]: 'Cashier', [STAFF.manager]: 'Manager', [STAFF.orderTaker]: 'Order taker' });
@@ -313,9 +324,17 @@ describe('[05 §6.26] GET /queries/x-report', () => {
     // the Z of the same day (the appender's build) shows the skipped shift's expected (its float, no cash taken)
     closeDay();
     const z = zOf(r.business_date);
-    expect(z.shifts.find((s) => s.staff_id === STAFF.orderTaker)).toEqual({ staff_id: STAFF.orderTaker, float_minor: 100_000, expected_minor: 100_000, counted_minor: null, variance_minor: null, skipped: true, signoff_state: null });
+    expect(z.shifts.find((s) => s.staff_id === STAFF.orderTaker)).toEqual({ staff_id: STAFF.orderTaker, float_minor: 100_000, expected_minor: 100_000, counted_minor: null, variance_minor: null, skipped: true, signoff_state: null, opened_at: expect.any(Number), closed_at: expect.any(Number) });
     expect(z.shifts.find((s) => s.staff_id === STAFF.cashier)!.expected_minor).toBe(1_138_400); // Rs 5,000 + Rs 6,384
     expect(z.open_bills).toEqual([]);
+  });
+
+  it('[05 v1.0.70 QA12-16] a carried joined seating reads "T4 + T5" on the report, never its first table alone', async () => {
+    await start();
+    const m = mergedSeating(hub);
+    carry(m.order_ids);
+    const one = await x(signIn(hub, STAFF.manager));
+    expect(one.carried_over.map((c) => c.label)).toEqual([`${tableLabel('T4')} + ${tableLabel('T5')}`]);
   });
 
   it('[05 v1.0.39 §6.26 QM-2, #63i (owner 2026-11-28 QA-R3, BUG-6)] Carried over lists a bill once, not once per order: a token with two additions and a two-round seating, carried two days', async () => {
@@ -332,12 +351,12 @@ describe('[05 §6.26] GET /queries/x-report', () => {
     nextDay();
     carry(ids);
     const two = await x(signIn(hub, STAFF.manager));
-    // each bill once carried in (yesterday's) and once carried over (today's)
-    expect(two.carried_over.filter((c) => c.carried_in)).toHaveLength(2);
-    expect(two.carried_over.filter((c) => !c.carried_in)).toHaveLength(2);
+    // ⚠️ 05 v1.0.65 QA10-7 (R10-7): each unpaid bill ONCE — carried in yesterday and carried again today: carried by today's close
+    expect(two.carried_over).toHaveLength(2);
+    expect(two.carried_over.filter((c) => c.carried_in)).toHaveLength(0);
   });
 
-  it('[05 §6.26, #91] X = 10 statements (05 v1.0.40 DG-12: the open bills are §6.2 three) and the Z build = 6, the same with 1 and with 40 shifts, sales, open bills and carried orders', async () => {
+  it('[05 §6.26, #91] X = 13 statements (⚠️ 05 v1.0.54 QA5-9: + the waiting requests) (⚠️ 05 v1.0.47 QA-3: + 1; ⚠️ 05 v1.0.41 DB-4 / DB-5: + 1) (05 v1.0.40 DG-12: the open bills are §6.2 three) and the Z build = 6 (⚠️ 05 v1.0.68 QA11-6: 9 with carried orders — + §6.2 three for their money), the same with 1 and with 40 shifts, sales, open bills and carried orders', async () => {
     await start();
     const day = (n: number) => {
       for (let i = 1; i <= n; i += 1) {
@@ -362,8 +381,8 @@ describe('[05 §6.26] GET /queries/x-report', () => {
     expect(one.shifts).toHaveLength(1);
     expect(one.open_bills).toHaveLength(2); // 1 bill row + 1 projected key
     expect(one.carried_over).toHaveLength(1);
-    expect(handled['x-report']).toBe(10);
-    expect(zStatements()).toBe(6);
+    expectXStatements(handled['x-report']); // ⚠️ 05 v1.0.54 QA5-9: + the waiting requests; ⚠️ 05 v1.0.47 QA-3: + the open shifts (05 v1.0.41 DB-4 / DB-5: + the unverified and card settlement statement)
+    expect(zStatements()).toBe(9); // ⚠️ 05 v1.0.68 QA11-6 (R11-6): carried orders → + §6.2's three (each carried bill's money)
     closeDay();
     nextDay();
     day(40);
@@ -373,8 +392,8 @@ describe('[05 §6.26] GET /queries/x-report', () => {
     expect(r.carried_over).toHaveLength(41); // 40 carried over + 1 carried in
     expect(r.carried_over.filter((c) => c.carried_in)).toHaveLength(1);
     expect(r.sales.total_minor).toBe(4_000_000); // 40 × Rs 1,000
-    expect(handled['x-report']).toBe(10);
-    expect(zStatements()).toBe(6);
+    expectXStatements(handled['x-report']); // ⚠️ 05 v1.0.54 QA5-9: + the waiting requests; ⚠️ 05 v1.0.47 QA-3: + the open shifts (05 v1.0.41 DB-4 / DB-5: + the unverified and card settlement statement)
+    expect(zStatements()).toBe(9); // ⚠️ 05 v1.0.68 QA11-6 (R11-6): carried orders → + §6.2's three (each carried bill's money)
   });
 
   it('[05 §6.2, §6.26] X open bills = §6.2 list: bill rows + an open seating with an unbilled order and no bill row + a takeaway key, flagged when open too long', async () => {
@@ -390,7 +409,7 @@ describe('[05 §6.26] GET /queries/x-report', () => {
     // ⚠️ 05 v1.0.40 DG-12 (B10): §6.2's own identifiers — a test bill row with no seating and no key has none (was its id)
     expect(r.open_bills.map((b) => b.identifier).sort()).toEqual(['', `#${tw.token}`, tableLabel(name)].sort());
     expect(r.open_bills.every((b) => b.open_minutes >= flag + 5 && b.flagged)).toBe(true);
-    expect(handled['x-report']).toBe(10);
+    expectXStatements(handled['x-report']); // ⚠️ 05 v1.0.54 QA5-9: + the waiting requests; ⚠️ 05 v1.0.47 QA-3: + the open shifts (05 v1.0.41 DB-4 / DB-5: + the unverified and card settlement statement)
     // billed into a bill row: the seating is no longer listed twice
     put([on(aBillOpened(), 'B_SEAT', { bill_id: 'B_SEAT', seating_id: seated.seating_id })]);
     const again = await x(signIn(hub, STAFF.manager));
@@ -481,10 +500,8 @@ describe('[05 §6.26 invariant] brought / carried forward over closed days', () 
       { order_id: tw.order_id, business_date: today().business_date },
     ]);
     const before = await x(signIn(hub, STAFF.manager));
-    expect(before.carried_over).toEqual([
-      { label: `#${tw.token} ${day1}`, carried_in: false },
-      { label: `#${tw.token} ${day1}`, carried_in: true },
-    ]);
+    // ⚠️ 05 v1.0.65 QA10-7 (R10-7): the bill once, carried by today's close
+    expect(before.carried_over).toEqual([{ label: `#${tw.token} ${day1}`, carried_in: false }]);
     // rebuild the billing projection alone from seq 0: the same rows, the same X
     const rows = () => hub.deps.db.prepare('SELECT * FROM carried_orders ORDER BY order_id, business_date').all();
     const live = rows();
@@ -607,9 +624,9 @@ describe('[05 §6.25, §3.16] ZReportIssued live-only print fold', () => {
     expect(printed).toHaveLength(1);
     expect(printed[0]!.job_id).toBe(`${z.event_id}:z`);
     expect(printed[0]!.printer_id).toBe('PR_REP');
-    expect(printed[0]!.payload).toContain('Z REPORT #1');
+    expect(printed[0]!.payload).toContain('DAY REPORT DR-0001'); // 05 v1.0.54 R5-53 (the DR number); ⚠️ 05 v1.0.50 R3-Q5 (F45): was 'Z REPORT #1'
     expect(printed[0]!.payload).toContain('Cashier'); // resolved at render from staff_names (H16-5)
-    expect(JSON.parse(printed[0]!.payload)).toMatchObject({ kind_label: 'Z report' });
+    expect(JSON.parse(printed[0]!.payload)).toMatchObject({ kind_label: 'Day report DR-0001' }); // ⚠️ 05 v1.0.50 R3-Q5: was 'Z report'
     expect(reportJobs()).toEqual([{ job_id: `${z.event_id}:z`, bill_id: null, doc_kind: 'report', ref_id: day1 }]);
     expect(reportStaffIds(zOf(day1))).toEqual([STAFF.cashier]);
   });

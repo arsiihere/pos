@@ -1,61 +1,63 @@
 import { renderText } from '@pos/domain';
 import { describe, expect, it } from 'vitest';
-import { encodeDoc } from '../../src/print/escpos';
+import { encodeDoc, JOB_START } from '../../src/print/escpos';
 import { clock12, dayText } from '../../src/print/render/jobs';
 import { takeawaySlipReadyAt } from '../../src/print/render/ready-at';
-import { buildTakeawaySlipDoc } from '../../src/print/render/takeaway-slip';
+import { buildTakeawaySlipDoc, customerFirstName, type TakeawaySlipInput } from '../../src/print/render/takeaway-slip';
 
 const PKT = 5 * 3_600_000;
 const placedAt = Date.UTC(2026, 10, 24, 8, 20);
-const input = {
+const input: TakeawaySlipInput = {
   reprint: false,
   branch_name: 'LAKE CITY BRANCH',
+  restaurant_phone: '042 3500 0000',
+  customer_first_name: 'Ali',
   token: 57,
   ready_at_text: '1:42 PM',
-  status_url: null,
+  item_count: 1,
+  total_text: 'Rs 60',
   placed_at_text: '1:20 PM',
-  date_text: '24 Nov 2026',
+  bill_code: 'POSB:K7F3K21Q9',
+  paid: null,
 };
 
-describe('[03c §3.11 #57] takeaway slip without a status link', () => {
-  it.each([32, 48] as const)('prints golden ESC/POS bytes at %s columns', (width) => {
-    const doc = buildTakeawaySlipDoc({
-      ...input, placed_at_text: clock12(placedAt, PKT), date_text: dayText(placedAt, PKT),
-    }, width);
-    const expected = Buffer.from([
-      '\x1b@\x1ba\x01\x1bE\x01LAKE CITY BRANCH\n',
-      '\x1bE\x00TAKEAWAY\n',
-      '='.repeat(width) + '\n',
-      '\x1bE\x01TOKEN\n',
-      '\x1d!\x1157\n',
-      '\x1bE\x00\x1d!\x00Aap ka token: 57\n',
-      '\x1bE\x01Ready around 1:42 PM\n',
-      '-'.repeat(width) + '\n',
-      'PAY AT THE COUNTER\n',
-      '\x1bE\x00Paise counter par dein\n',
-      '-'.repeat(width) + '\n',
-      '#57  1:20 PM  24 Nov 2026\n\n',
-      '\x1dVB\x00',
-    ].join(''), 'ascii');
-    expect(encodeDoc(doc, width)).toEqual(expected);
+// ⚠️ 03c v1.0.17 SL-7 (R14, R2-9): the layout is golden-tested (slips-golden.test.ts); here the bytes' frame and the
+// builder's rules.
+describe('[03c §3.11 #57, SL-7] takeaway slip', () => {
+  it.each([32, 48] as const)('starts with the SL-1 job start and ends with the cut alone (SL-2, no feed) at %s columns', (width) => {
+    const doc = buildTakeawaySlipDoc({ ...input, placed_at_text: clock12(placedAt, PKT) }, width);
+    const bytes = [...encodeDoc(doc, width)];
+    expect(bytes.slice(0, JOB_START.length)).toEqual([...JOB_START]);
+    expect(bytes.slice(-4)).toEqual([0x1d, 0x56, 66, 0]);
+    expect(doc.blocks.some((b) => 'feed' in b)).toBe(false);
     expect(doc.width_cols).toBe(width);
+    expect(renderText(doc, width)).toContain('1 item - Rs 60 - 1:20 PM');
   });
 
   it('labels a reprint and omits an unknown ready time', () => {
     const doc = buildTakeawaySlipDoc({ ...input, reprint: true, ready_at_text: null }, 32);
     expect(doc.blocks[0]).toEqual({ text: 'REPRINT', align: 'center', bold: true });
-    expect(renderText(doc, 32)).not.toContain('Ready around');
+    expect(renderText(doc, 32)).not.toContain('Ready');
   });
 
   it.each(['', '   ', 'لاہور', 'ABCلاہور'])('omits an unprintable branch name %j', (branch_name) => {
     const doc = buildTakeawaySlipDoc({ ...input, branch_name }, 32);
-    expect(doc.blocks[0]).toEqual({ text: 'TAKEAWAY', align: 'center' });
+    expect(doc.blocks[0]).toEqual({ text: '042 3500 0000', align: 'center' });
   });
 
-  it('prints PC437 letters and replaces an isolated unsupported letter', () => {
+  it('[DO-5] no phone line without a restaurant phone; no name line without a customer name; the first word only', () => {
+    const doc = buildTakeawaySlipDoc({ ...input, restaurant_phone: null, customer_first_name: null }, 32);
+    expect(doc.blocks[1]).toMatchObject({ text: 'TAKEAWAY - PAY AT COUNTER', inverse: true });
+    expect(customerFirstName('  Muhammad Ali Raza ')).toBe('Muhammad');
+    expect(customerFirstName('Abcdefghijklmnopqrstu')).toBe('Abcdefghijklmnop');
+    expect(customerFirstName(null)).toBeNull();
+    expect(customerFirstName('  ')).toBeNull();
+  });
+
+  it('prints PC437 letters and replaces an isolated unsupported letter (upper case, SL-7)', () => {
     const doc = buildTakeawaySlipDoc({ ...input, branch_name: 'Café ن' }, 32);
-    expect(renderText(doc, 32)).toContain('Café ?');
-    expect(encodeDoc(doc, 32)).toContain(0x82);
+    expect(renderText(doc, 32)).toContain('CAFÉ ?');
+    expect(encodeDoc(doc, 32)).toContain(0x90); // É
     expect(renderText(buildTakeawaySlipDoc({ ...input, branch_name: 'ABاب' }, 32), 32)).toContain('AB??');
   });
 

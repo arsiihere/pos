@@ -8,7 +8,7 @@ import { itemAvailability, optionAvailability, type AvailabilityInputs, type Opt
 import type { ServeMode } from '../contracts';
 import { MONEY_DIR, money } from '../money';
 import { cartLineMoney, type CartLine, type CartOption, type UnitOf } from '../order-screen/cart';
-import { KITCHEN_NOTE_MAX, NoteSheet } from './NoteSheet';
+import { KITCHEN_NOTE_MAX, NoteSheet, SavedKitchenNote, kitchenNoteButton } from './NoteSheet';
 import { OptionStepper, stepOption, stepsOption } from './OptionStepper';
 import { defaultOptions, groupsOf } from './preselect';
 import { WeightChoice, gramsOf, typed, type WeightMode } from './WeightChoice';
@@ -32,6 +32,8 @@ export interface OptionsSheetProps {
   initial: CartLine | null;
   /** 02b-TK A2 item 3 (frame TileStates): the variant tapped on the tile, chosen when the sheet opens */
   start_item_id?: string;
+  /** ⚠️ 05 v1.0.72 QA14-1: the typed quantity ("4n") — a new piece line starts at it (never a weight) */
+  start_qty?: number;
   /** Q-7: a preselection (by name) instead of the defaults */
   preset?: CartOption[] | null;
   from_zone?: boolean;
@@ -88,7 +90,7 @@ export function OptionsSheet(p: OptionsSheetProps) {
   // the item is on the menu here, so the mirror always has a unit for it (the config's until seeded)
   const unit = p.unitOf(item.item_id) ?? item.sale_unit;
   const weighed = unit !== 'piece';
-  const [units, setUnits] = useState(p.initial !== null && !weighed && p.initial.quantity !== null ? p.initial.quantity : 1);
+  const [units, setUnits] = useState(p.initial !== null && !weighed && p.initial.quantity !== null ? p.initial.quantity : p.initial === null && !weighed ? (p.start_qty ?? 1) : 1);
   const [mode, setMode] = useState<WeightMode>(p.initial !== null && p.initial.quantity === null ? 'later' : 'now');
   const [text, setText] = useState(p.initial !== null && weighed && p.initial.quantity !== null ? String(p.initial.quantity / 1000) : '');
   const [note, setNote] = useState<string | undefined>(p.initial?.kitchen_note);
@@ -448,9 +450,10 @@ export function OptionsSheet(p: OptionsSheetProps) {
           ))}
         </div>
       </div>
+      <SavedKitchenNote note={note} />
       <div className="acts">
         <button type="button" className="btn" onClick={() => setNoteOpen(true)}>
-          {t('opt.kitchen_note')}
+          {kitchenNoteButton(note)}
         </button>
         <button type="button" className="btn btn--primary" disabled={!canAdd}
           onClick={add}

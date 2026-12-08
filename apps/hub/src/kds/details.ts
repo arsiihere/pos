@@ -38,6 +38,7 @@ interface Row {
   order_note: string | null;
   placed_by_name: string | null;
   part_of: string | null; // 03b v1.0.11 (STAB-5): order_lines.part_of (02b v1.0.20)
+  weight_pending: 0 | 1; // ⚠️ 03b v1.0.23 KQ1-4 (D1-9): line_total_minor IS NULL (02b §3.6 Weigh later)
   parent_kind: Row['line_kind'] | null;
   parent_name: string | null;
   children: string; // JSON [{ id, name, live }] of the line's option children
@@ -53,7 +54,7 @@ interface Row {
 
 const SQL = `
 SELECT l.order_item_id, l.order_id, l.line_kind, l.name, l.sale_unit, l.units - l.removed_units - l.voided_units AS live_units,
-       l.kitchen_note, l.options_json, l.part_of, o.order_type, o.business_date, o.token, o.car_number, o.car_type, o.order_note,
+       l.kitchen_note, l.options_json, l.part_of, (l.line_total_minor IS NULL) AS weight_pending, o.order_type, o.business_date, o.token, o.car_number, o.car_type, o.order_note,
        s.display_name AS placed_by_name,
        p.line_kind AS parent_kind, p.name AS parent_name,
        (SELECT json_group_array(json_object('id', c.order_item_id, 'name', c.name, 'live', c.units - c.removed_units - c.voided_units))
@@ -71,12 +72,35 @@ SELECT l.order_item_id, l.order_id, l.line_kind, l.name, l.sale_unit, l.units - 
   LEFT JOIN order_lines r ON r.order_item_id = l.return_of
   LEFT JOIN orders ro ON ro.order_id = r.order_id`;
 
-/** §3.1: a line's point is EngineLine.point_id, else its station's point (01a branchConfig); 0 statements. */
+/** ⚠️ 03b v1.0.27 KQ12-1: order → the primary table of its seating, for the orders whose seating was cleaned. 1 statement. */
+function clearedSeatingTableOf(db: Database.Database, order_ids: readonly string[]): Map<string, string> {
+  const rows = db
+    .prepare(
+      `SELECT so.order_id AS order_id, s.primary_table_id AS primary_table_id
+         FROM (SELECT DISTINCT value FROM json_each(?)) j
+         JOIN seating_orders so ON so.order_id = j.value
+         JOIN seatings s ON s.seating_id = so.seating_id
+        WHERE s.state = 'CLOSED' AND s.close_reason = 'cleaned'`,
+    )
+    .all(JSON.stringify(order_ids)) as Array<{ order_id: string; primary_table_id: string }>;
+  return new Map(rows.map((r) => [r.order_id, r.primary_table_id]));
+}
+
+/**
+ * §3.1: a line's point is EngineLine.point_id, else its station's point (01a branchConfig); 0 statements.
+ * ⚠️ 03b v1.0.28 KQ13-1 (QA13-1 MAJOR, lead ruling 2026-12-08): a dine-in line of a "Ready at once" station
+ * (`is_counter: true`, 01a v2.14; done at its fire, 03a LN-5) has NO point: it never waits on the Pass — no card, no
+ * "Ready to serve", no hand-over; the waiter takes it from the counter and serves it from the table sheet (it counts as
+ * ready on the tile, 02a v1.1.19 DN-52). A takeaway / parking bag keeps its counter lines at the Pass (the bag is packed
+ * there). One rule for every Pass reader (catch-up, frames, line details, Ready, Hand over, idle hold).
+ */
 export function pointOfLine(state: EngineState, order_item_id: string): string | null {
   const line = state.lines[order_item_id];
   if (line === undefined) return null;
+  const station = branchConfig()?.stations.find((s) => s.station_id === line.station_id);
+  if (station?.is_counter === true && state.orders[line.order_id]?.order_type === 'dine_in') return null;
   if (line.point_id !== null) return line.point_id;
-  return branchConfig()?.stations.find((s) => s.station_id === line.station_id)?.point_id ?? null;
+  return station?.point_id ?? null;
 }
 
 /** 01d P-1: a table name gets the "T" prefix only when it is all digits ("4" → "T4", "Family 2" as is). */
@@ -119,6 +143,10 @@ export function buildLineDetails(db: Database.Database, state: EngineState, orde
     if (r.r_order_type === 'dine_in' && r.r_order_id !== null) dineIn.add(r.r_order_id);
   }
   const tables = currentTableOf(db, [...dineIn]);
+  // ⚠️ 03b v1.0.27 KQ12-1 (QA12-1 (4)): a dine-in order with no current table whose seating was CLOSED by CleanTable
+  // (`close_reason = 'cleaned'`) is "table cleared": its food stays on the Pass. 1 statement, only for such orders.
+  const gone = [...dineIn].filter((id) => !tables.has(id));
+  const cleared = gone.length === 0 ? new Map<string, string>() : clearedSeatingTableOf(db, gone);
   const config = branchConfig();
   const tableNames = new Map((config?.floors ?? []).flatMap((f) => f.tables.map((t) => [t.table_id, t.name] as const)));
   const today = state.business_day?.business_date ?? null;
@@ -127,11 +155,13 @@ export function buildLineDetails(db: Database.Database, state: EngineState, orde
     if (o.order_type === 'dine_in') {
       const current = tables.get(o.order_id);
       // Primary first, then the joined tables in join order; with no seating row, the engine's table at submit.
+      const gonePrimary = current === undefined ? cleared.get(o.order_id) : undefined;
       const ids =
         current === undefined
-          ? [state.orders[o.order_id]?.table_id].filter((t): t is string => typeof t === 'string')
+          ? [gonePrimary ?? state.orders[o.order_id]?.table_id].filter((t): t is string => typeof t === 'string')
           : [current.primary_table_id, ...current.table_ids.filter((t) => t !== current.primary_table_id)];
-      return { kind: 'table', label: ids.map((t) => tableLabel(tableNames.get(t) ?? t)).join(' + ') };
+      const label = ids.map((t) => tableLabel(tableNames.get(t) ?? t)).join(' + ');
+      return gonePrimary === undefined ? { kind: 'table', label } : { kind: 'table', label, cleared: true };
     }
     if (o.order_type === 'takeaway') return { kind: 'token', token: o.token ?? 0, date: o.business_date === today ? null : o.business_date };
     return { kind: 'parking', car_number: o.car_number ?? '', car_type: o.car_type ?? 'sedan' };
@@ -188,6 +218,9 @@ export function buildLineDetails(db: Database.Database, state: EngineState, orde
       part_of: r.part_of,
       // ⚠️ 03b v1.0.16 §3.10 D7 (R3-M-1): the engine's recorded move source, live and on catch-up (memory)
       ...(line.from_point_name === null ? {} : { moved_from: line.from_point_name }),
+      // ⚠️ 03b v1.0.23 KQ1-4 (D1-9) same statement; KQ1-3 (D1-3) the engine mark (memory)
+      weight_pending: r.weight_pending === 1,
+      paid: line.mark === 'paid',
     });
   }
   return out;

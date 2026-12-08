@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Request, type TestInfo } from '@playwright/test';
+import { tokenName } from './t1-support';
 import {
   dialog,
   escapeRe,
@@ -76,7 +77,7 @@ async function askAndApprove(page: Page, manager: Page, info: TestInfo, lang: (t
   await pairAs(manager, hub().device2, lang);
   await signIn(manager, 'Manager', MANAGER_PIN);
   await manager.locator('header.top').getByRole('button', { name: new RegExp(tr(lang, 'alerts.nav.requests')) }).click();
-  await manager.locator('main').getByText(tr(lang, 'alert.hand_over_unpaid.card', { identifier: `#${token}` })).first().click();
+  await manager.locator('main').getByText(tr(lang, 'alert.hand_over_unpaid.card', { identifier: tokenName(lang, token) })).first().click();
   const sheet = dialog(manager);
   await sheet.getByRole('button', { name: tr(lang, 'answer.approve') }).click();
   const keys = manager.locator('.pin__keys');
@@ -171,6 +172,15 @@ for (const lang of LANGS) {
       // the ready tile: no one-tap hand-over on a Due, unapproved token; Ask a manager is offered on it
       await expect(tile.locator('[data-ask]')).toHaveText(tr(lang, 'pass.ask_manager'));
 
+      // ⚠️ e2e baseline F-1 (lead 2026-11-29): the answerer is in reach BEFORE the ask — the Manager signed in on the
+      // second listed tablet, its session socket up (the hub's first frame, 00 §6.21). The one-step request's "Waiting
+      // for a manager…" vs "Waiting — find a manager" is the hub's `ask_in_person` (01d §6.8, BUG-10: no answerer with a
+      // socket or a connected bound device), so the test no longer depends on what earlier tests left connected.
+      const managerUp = manager.waitForEvent('websocket', (ws) => new URL(ws.url()).pathname === '/ws').then((ws) => ws.waitForEvent('framereceived'));
+      await pairAs(manager, hub().device2, lang);
+      await signIn(manager, 'Manager', MANAGER_PIN);
+      await managerUp;
+
       await openToken(page, token);
       const handOver = drawer(page).getByRole('button', { name: tr(lang, 'v.collected') });
       await expect(handOver).toHaveAttribute('aria-disabled', 'true');
@@ -187,11 +197,9 @@ for (const lang of LANGS) {
       await expect(handOver).toHaveAttribute('aria-disabled', 'true');
       await capture(page, info, `UnpaidWaiting-${info.project.name}-${lang}`, drawer(page));
 
-      // the Manager on the second listed tablet: Requests → "Hand over unpaid #N" → Approve → PIN
-      await pairAs(manager, hub().device2, lang);
-      await signIn(manager, 'Manager', MANAGER_PIN);
+      // the Manager on the second listed tablet (signed in above): Requests → "Hand over unpaid #N" → Approve → PIN
       await manager.locator('header.top').getByRole('button', { name: new RegExp(tr(lang, 'alerts.nav.requests')) }).click();
-      const card = tr(lang, 'alert.hand_over_unpaid.card', { identifier: `#${token}` });
+      const card = tr(lang, 'alert.hand_over_unpaid.card', { identifier: tokenName(lang, token) });
       await manager.locator('main').getByText(card).first().click();
       const sheet = dialog(manager);
       await expect(sheet).toContainText(card);

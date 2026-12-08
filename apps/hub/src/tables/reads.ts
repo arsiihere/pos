@@ -1,6 +1,7 @@
 import type { TableState } from '@pos/domain';
 import { branchConfig, zoneOfTable } from '../sync/branch-config-holder.js';
 import type { CurrentTableOf, HoldersOfOrders, SeatingOf, TableOwners, ZoneOf } from './contracts.js';
+import type { SeatingTableOf } from '../engine-host/slip-readers.js';
 import type { StaffDirectory } from '../auth/staff-directory.js';
 
 // 02a v1.1.1 §4.2 reads. Every reader but zoneOf is one batch-shaped statement over its ids (json_each); §12.3 note.
@@ -47,6 +48,23 @@ export const currentTableOf: CurrentTableOf = (db, order_ids) => {
     else entry.table_ids.push(r.table_id);
   }
   return out;
+};
+
+/**
+ * ⚠️ 03a v1.2.13 R-2a: the seating's own primary table of each order, whatever the seating's state — a closed seating
+ * keeps its `seatings` row and `seating_orders` (only `seating_tables` is cleared at close). One statement. For the
+ * running-late slip's table label only; `currentTableOf` and its callers are unchanged.
+ */
+export const seatingTableOf: SeatingTableOf = (db, order_ids) => {
+  const rows = db
+    .prepare(
+      `SELECT so.order_id AS order_id, s.primary_table_id AS primary_table_id
+         FROM (SELECT DISTINCT value FROM json_each(?)) j
+         JOIN seating_orders so ON so.order_id = j.value
+         JOIN seatings s ON s.seating_id = so.seating_id`,
+    )
+    .all(JSON.stringify(order_ids)) as Array<{ order_id: string; primary_table_id: string }>;
+  return new Map(rows.map((r) => [r.order_id, r.primary_table_id]));
 };
 
 export const seatingOf: SeatingOf = (db, table_id) => {

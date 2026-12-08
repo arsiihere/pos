@@ -1,3 +1,5 @@
+import { notPrinted, notPrintedOn } from '../../print/not-printed.js';
+import { roundInFlight, roundPromise } from '../round-promise.js';
 import { isOrderInEngine, type EngineLine, type EngineState } from '@pos/engine';
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
@@ -12,7 +14,8 @@ import { COMP_KIND } from '../line-change.js';
 
 // 02b v1.0.3 §6.15 GET /queries/seating-orders: the seating's orders (02a seating_orders, current, P-1c) by placed_at,
 // with their lines (LineView, §4.2) and each line's engine stage and `fired`, and the seating's total (§3.13).
-// Statements: 3 (ordersOf, seatingTotals, the open comp requests of pending_comp — ⚠️ 02b v1.0.11 Q-11; was 2); names from the directory, promise / stage / fired from EngineState, in memory.
+// Statements: 5 (ordersOf, seatingTotals, the open comp requests of pending_comp — ⚠️ 02b v1.0.11 Q-11; the not-printed
+// tickets — 05 v1.0.61; split_off — ⚠️ 02b v1.0.44 DN-B37); names from the directory, promise / stage / fired from EngineState, in memory.
 // No contact (O17). ⚠️ 02b v1.0.11 (Q-7): each order carries `order_note`, each line its `options` (LineView, §4.2);
 // 0 extra statements.
 //
@@ -54,12 +57,28 @@ export interface SeatingOrder {
   follow_up: boolean;
   cancelled: boolean;
   billed: boolean;
+  /** ⚠️ 02b v1.0.41 QA7-7 (R7-7; additive, R29): when the order's bill closed (null = on the open bill) — the tablet shows
+   *  only the current bill's orders (the unbilled ones; with none, the last closed bill's) */
+  billed_at: number | null;
+  /** ⚠️ 02b v1.0.38 §6.15 S6b: a held round — "Held" on the tablet, Send / remove; never a billed order */
+  held: boolean;
+  /** ⚠️ 02b v1.0.45 DN-B38 (QA2 D2-7): 'karahi' = the chained naan-after-karahi round ("Send naan"); null = "Held" / "Send now" */
+  held_after: 'karahi' | null;
+  /** ⚠️ 02b v1.0.46 DN-B49 (QA12-6; additive, R29): a held round fired by the bill's Paid (held = 1, billed) — 'after_karahi' = the naan round; null otherwise */
+  held_paid: 'after_karahi' | 'plain' | null;
+  /** ⚠️ 05 v1.0.72 QA14-12 (additive, R29): units of this held round removed at the counter at pay ("N items removed at the counter") */
+  held_removed?: number;
   has_phone: boolean;
   /** ⚠️ 02b v1.0.11 §6.15 (Q-7): OrderView.order_note */
   order_note: string | null;
-  /** S-1 (d): EngineOrder.promise_ms while the order is in the engine, else null */
+  /** S-1 (d): while the order is in the engine, ⚠️ 05 v1.0.56 L1: its ready time stored at accept (else EngineOrder.promise_ms); null out of it */
   promise_ms: number | null;
-  lines: Array<LineView & { stage: LineStage; fired: boolean; pending_comp: PendingComp | null }>;
+  /** ⚠️ 02b v1.0.45 DN-B41 / 03a v1.2.18 LN-6 (additive, R29): a line of the order is in the engine's in-flight set
+   *  (fired and not started, or COOKING; not weight-pending; a counter line is done at its fire) — screens say late only
+   *  with `waiterLate(in_flight, promise_ms, now)` */
+  in_flight: boolean;
+  /** ⚠️ 05 v1.0.61 QA8-9 (R8-9): per line, the printer its kitchen ticket waits on (03c PQ8-3), null when printed */
+  lines: Array<Omit<LineView, 'served_by'> & { served_by_name: string | null; stage: LineStage; fired: boolean; pending_comp: PendingComp | null; not_printed_on: string | null }>;
 }
 
 /** ⚠️ 02b v1.0.11 §6.15 (Q-11): the line's open `comp` request — its id, the requested units and its amount. */
@@ -105,6 +124,7 @@ export function toSeatingOrder(
   o: OrderView,
   now: number,
   pending: ReadonlyMap<string, PendingComp>,
+  printedOn: ReadonlyMap<string, string> = new Map(),
 ): SeatingOrder {
   const inEngine = isOrderInEngine(state, o.order_id, now);
   return {
@@ -114,16 +134,69 @@ export function toSeatingOrder(
     follow_up: o.follow_up,
     cancelled: o.cancelled,
     billed: o.billed,
+    billed_at: o.billed_at,
+    held: o.held,
+    held_after: o.held_after,
+    held_paid: o.held_paid,
+    ...(o.held_removed === undefined ? {} : { held_removed: o.held_removed }), // ⚠️ 05 v1.0.72 QA14-12
     has_phone: o.has_phone,
     order_note: o.order_note,
-    promise_ms: inEngine ? state.orders[o.order_id]!.promise_ms : null,
-    lines: o.lines.map((l) => ({
+    // ⚠️ 05 v1.0.56 L1; ⚠️ 02b v1.0.44 DN-B33 (DN-G25): a held round is not planned, so it has no kitchen time
+    // ⚠️ 02b v1.0.45 DN-B39 (QA2 D2-9): the round's one stored promise, the helper the tile shares (round-promise.ts)
+    promise_ms: roundPromise(state, o, now),
+    in_flight: roundInFlight(state, o.order_id, now), // ⚠️ 02b v1.0.45 DN-B41 (QA2 D2-1)
+    lines: o.lines.map(({ served_by, ...l }) => ({
       ...l,
+      // ⚠️ 02b v1.0.42 DN-4 (built v1.0.43): who served it, by name (the directory, 0 statements)
+      served_by_name: served_by === undefined || served_by === null ? null : (directory.get(served_by)?.display_name ?? null),
       stage: lineStage(state, l, inEngine),
       fired: lineFired(state, l, inEngine),
       pending_comp: pending.get(l.order_item_id) ?? null,
+      not_printed_on: printedOn.get(l.order_item_id) ?? null, // ⚠️ 05 v1.0.61 QA8-9
     })),
   };
+}
+
+/** ⚠️ 02b v1.0.44 DN-B37: a seating split off from this one that takes more of its rounds (02a v1.1.13 TQ1-6). */
+export interface SplitOff {
+  seating_id: string;
+  table_id: string;
+}
+
+/**
+ * ⚠️ 02b v1.0.44 DN-B37 (02a v1.1.16 DN-30; QA D1-4): the open seatings (not NEEDS_CLEANING) with this seating's holder
+ * that a `SeatingSplit { from_seating_id: <this> }` on one of this seating's table streams created or filled — the
+ * targets `SplitSeating` accepts (split-seating.ts `splitOff`) — with their primary table, by the first such split.
+ * 1 statement.
+ */
+// ⚠️ 02b v1.0.44 DN-B37 (owner 2026-12-05, review H-10): bounded to the events since this seating opened. Per table
+// stream of the seating, `after_seq` = the last event recorded before `opened_at` (the events_stream index walked
+// backwards, stopping at the first older row), then only `seq > after_seq` is read — old days are never scanned.
+// MATERIALIZED + CROSS JOIN fix the join order (streams outer), so the planner never drives from `events`.
+const SPLIT_OFF = `WITH streams AS MATERIALIZED (
+  SELECT st.table_id AS table_id,
+         COALESCE((SELECT e0.seq FROM events e0
+                    WHERE e0.stream_type = 'table' AND e0.stream_id = st.table_id AND e0.recorded_at < f.opened_at
+                    ORDER BY e0.seq DESC LIMIT 1), -1) AS after_seq
+    FROM seating_tables st JOIN seatings f ON f.seating_id = st.seating_id
+   WHERE st.seating_id = @from)
+SELECT s.seating_id AS seating_id, s.primary_table_id AS table_id
+  FROM streams x
+  CROSS JOIN events e ON e.stream_type = 'table' AND e.stream_id = x.table_id AND e.seq > x.after_seq
+  CROSS JOIN seatings s ON s.seating_id = json_extract(e.payload, '$.new_seating_id')
+  JOIN seatings f ON f.seating_id = @from
+ WHERE e.event_type = 'SeatingSplit'
+   AND json_extract(e.payload, '$.from_seating_id') = @from
+   AND s.seating_id <> @from
+   AND s.state NOT IN ('NEEDS_CLEANING', 'CLOSED')
+   AND s.holder_staff_id = f.holder_staff_id
+ GROUP BY s.seating_id
+ ORDER BY MIN(e.seq), s.seating_id`;
+
+export const SPLIT_OFF_SQL = (): string => SPLIT_OFF;
+
+export function splitOffOf(db: Database.Database, seating_id: string): SplitOff[] {
+  return db.prepare(SPLIT_OFF).all({ from: seating_id }) as SplitOff[];
 }
 
 export function seatingOrdersBody(
@@ -133,11 +206,13 @@ export function seatingOrdersBody(
   seating_id: string,
   now: number,
   log: PendingCompLog,
-): { orders: SeatingOrder[]; total_minor: number } {
+): { orders: SeatingOrder[]; total_minor: number; split_off: SplitOff[] } {
   const orders = ordersOf(db, seating_id);
   const { total_minor } = seatingTotals(db, seating_id);
   const pending = pendingComps(db, log);
-  return { orders: orders.map((o) => toSeatingOrder(state, directory, o, now, pending)), total_minor };
+  // ⚠️ 05 v1.0.61 QA8-9 (R8-9): the tickets that have not printed (03c PQ8-3, one statement)
+  const printedOn = notPrintedOn(notPrinted(db, orders.map((o) => o.order_id)));
+  return { orders: orders.map((o) => toSeatingOrder(state, directory, o, now, pending, printedOn)), total_minor, split_off: splitOffOf(db, seating_id) };
 }
 
 export function registerSeatingOrdersQuery(app: FastifyInstance): void {
@@ -151,3 +226,6 @@ export function registerSeatingOrdersQuery(app: FastifyInstance): void {
     }),
   );
 }
+
+// ⚠️ 02b v1.0.44 DN-B33: moved to ../round-promise.ts (02b v1.0.45 DN-B39: one helper for the tile and the sheet).
+export { sentHeldReady } from '../round-promise.js';

@@ -9,12 +9,15 @@ import { StaleBanner } from '../../../components/StaleBanner';
 import { Switch } from '../../../components/Switch';
 import { t, type MessageKey } from '../../../i18n';
 import { fill } from '../../../i18n/en';
+import { saleInvoiceRef } from '@pos/domain';
 import { useCloudDown } from '../cloud';
 import { errorText, useReveal } from '../form';
 import { useDirtyForm } from '../guard';
 import { BranchSelect, Page } from '../Shell';
 import { useBranchName } from '../branch';
 import {
+  addCardMode,
+  addQrMode,
   build,
   changedFields,
   ORDER_TYPES,
@@ -24,7 +27,11 @@ import {
   toDraft,
   validationErrors,
   parsePercentBp,
+  WALLETS,
+  needsTaxRate,
+  taxRateField,
   type Draft,
+  type Wallet,
   type ErrorKey,
   type FieldErrors,
 } from './form-state';
@@ -169,7 +176,7 @@ function BillingForm({
       receipt: built.ok
         ? built.body.receipt
         : { ...stored.receipt, header_lines: splitLines(draft.header).slice(0, 6), footer_lines: splitLines(draft.footer).slice(0, 6), show: { ...draft.show }, invoice_prefix: draft.invoice_prefix.slice(0, 6), address: draft.address || null, phone: draft.phone || null },
-      dineInServiceBp: parsePercentBp(draft.service.dine_in) ?? 0,
+      dineInServiceBp: draft.service_on ? (parsePercentBp(draft.service_rate) ?? 0) : 0, // ⚠️ 05 v1.0.50 S7: the one setting
       fiscal: labels,
     },
     width,
@@ -229,6 +236,15 @@ function BillingForm({
       </label>
     );
   };
+  // ⚠️ 01a v2.13 BD-1: a QR mode's index in the saved list (form-state `build`: stored modes keep their place, new ones follow)
+  // a mode's index in the saved document (the cloud's `payment_modes.N` paths): its stored place, else after the stored
+  // modes — new QR methods first, then ⚠️ 05 v1.0.50 S1 new card methods (form-state `build`'s order)
+  const modeIndex = (modeId: string): number => {
+    const at = stored.payment_modes.findIndex((m) => m.mode_id === modeId);
+    if (at !== -1) return at;
+    const added = [...draft.qr_modes, ...draft.card_modes].filter((q) => !stored.payment_modes.some((m) => m.mode_id === q.mode_id));
+    return stored.payment_modes.length + added.findIndex((q) => q.mode_id === modeId);
+  };
   const text = (name: string, label: string, value: string, onChange: (v: string) => void, help?: string, mono = false) =>
     field(name, label, <input className={`pos-input${mono ? ' pos-input--mono' : ''}`} name={name} value={value} onChange={(e) => onChange(e.target.value)} />, help);
 
@@ -266,8 +282,21 @@ function BillingForm({
             <h2>{t('billing.service')}</h2>
             <p>{t('billing.service_help')}</p>
           </div>
-          {ORDER_TYPES.map((o) =>
-            text(`service_charge_bp.${o}`, t(`billing.order.${o}` as MessageKey), draft.service[o], (v) => set({ service: { ...draft.service, [o]: v } }), undefined, true),
+          {/* ⚠️ 05 v1.0.50 S7: ONE setting — on / off and one rate, for every bill (no per-order-type rule) */}
+          <div className="pos-settings__switches">
+            <Switch checked={draft.service_on} name="service_charge_on" label={t('billing.s7.service_on')} onChange={(on) => set({ service_on: on })} />
+          </div>
+          {text('service_charge_bp', t('billing.s7.service_rate'), draft.service_rate, (v) => set({ service_rate: v }), undefined, true)}
+          {/* ⚠️ 05 v1.0.67 SM-1 (owner 2026-12-06): Every bill | Dine-in only, with one line of help */}
+          {field(
+            'service_charge_scope',
+            t('billing.sm1.scope'),
+            <select className="pos-select" name="service_charge_scope" value={draft.service_scope} onChange={(e) => set({ service_scope: e.target.value === 'every_bill' ? 'every_bill' : 'dine_in' })}>
+              <option value="every_bill">{t('billing.sm1.scope_every')}</option>
+              <option value="dine_in">{t('billing.sm1.scope_dine_in')}</option>
+            </select>,
+            // ⚠️ 05 v1.0.70 QA12-13: the help of the option picked, never the Dine-in text under "Every bill"
+            t(draft.service_scope === 'every_bill' ? 'billing.sm1.scope_help_every' : 'billing.sm1.scope_help'),
           )}
         </section>
 
@@ -279,6 +308,7 @@ function BillingForm({
           {text('variance_threshold_minor', t('billing.variance'), draft.variance, (v) => set({ variance: v }), t('billing.variance_help'), true)}
           {text('petty_cash_limit_minor', t('billing.petty'), draft.petty, (v) => set({ petty: v }), t('billing.petty_help'), true)}
           {text('advance_daily_cap_minor', t('billing.advance_cap'), draft.advance_cap, (v) => set({ advance_cap: v }), t('billing.advance_cap_help'), true)}
+          {text('drawer_drop_limit_minor', t('billing.drawer_drop'), draft.drawer_drop, (v) => set({ drawer_drop: v }), t('billing.drawer_drop_help'), true)}
           {text('open_bill_flag_minutes', t('billing.open_bill'), draft.open_bill_flag_minutes, (v) => set({ open_bill_flag_minutes: v }), t('billing.open_bill_help'), true)}
         </section>
 
@@ -291,7 +321,8 @@ function BillingForm({
           {field('receipt.footer_lines', t('billing.footer'), <textarea className="pos-input" name="receipt.footer_lines" rows={3} value={draft.footer} onChange={(e) => set({ footer: e.target.value })} />, t('billing.lines_help'))}
           {text('receipt.address', t('billing.address'), draft.address, (v) => set({ address: v }))}
           {text('receipt.phone', t('billing.phone'), draft.phone, (v) => set({ phone: v }), undefined, true)}
-          {text('receipt.invoice_prefix', t('billing.prefix'), draft.invoice_prefix, (v) => set({ invoice_prefix: v }), t('billing.prefix_help'), true)}
+          {/* ⚠️ 05 v1.0.67 SM-9 (system map B10.4): the help shows the first bill's real number ('QB' → QBS000001) */}
+          {text('receipt.invoice_prefix', t('billing.prefix'), draft.invoice_prefix, (v) => set({ invoice_prefix: v }), `${t('billing.prefix_help')} ${fill(t('billing.sm9.prefix_first'), { ref: saleInvoiceRef(draft.invoice_prefix.slice(0, 6), 1) })}`, true)}
           {taxRegCodes.map((l) =>
             text(`${'receipt.tax_registrations.'}${l.code}`, l.label, draft.registrations[l.code] ?? '', (v) => set({ registrations: { ...draft.registrations, [l.code]: v } }), undefined, true),
           )}
@@ -364,12 +395,66 @@ function BillingForm({
             <p>{t('billing.payment_modes_help')}</p>
           </div>
           <ul>
-            {stored.payment_modes.map((m) => (
+            {/* ⚠️ 05 v1.0.50 S1: the card methods are edited in their own section below, like the QR ones */}
+            {stored.payment_modes.map((m, i) => ({ m, i })).filter(({ m }) => m.kind !== 'static_qr' && m.kind !== 'card').map(({ m, i }) => (
               <li key={m.mode_id}>
                 {m.name} <span>{m.is_active ? t('billing.mode_active') : t('billing.mode_off')}</span>
+                {/* ⚠️ 01a v2.13 BD-1 (05 v1.0.41 DB-2): the mode's own tax rate; an active mode without one takes no payment */}
+                {text(taxRateField(i), t('billing.mode_tax_rate'), draft.tax_rates[m.mode_id] ?? '', (v) => set({ tax_rates: { ...draft.tax_rates, [m.mode_id]: v } }), needsTaxRate(m, draft.tax_rates[m.mode_id]) ? t('billing.mode_tax_rate_unset') : undefined)}
               </li>
             ))}
           </ul>
+          {/* ⚠️ 01a v2.13 BD-1 / BD-2: QR / wallet methods — the app, on / off, the static QR image (a saved method only) */}
+          {draft.qr_modes.map((q, i) => (
+            <div key={q.mode_id} className="pos-settings__row">
+              {text(`qr_modes.${i}`, t('billing.qr_mode_name'), q.name, (v) => set({ qr_modes: draft.qr_modes.map((x, j) => (j === i ? { ...x, name: v } : x)) }))}
+              {field(
+                `qr_modes.${i}.wallet`,
+                t('billing.qr_wallet'),
+                <select className="pos-select" name={`qr_modes.${i}.wallet`} value={q.wallet} onChange={(e) => set({ qr_modes: draft.qr_modes.map((x, j) => (j === i ? { ...x, wallet: e.target.value as Wallet } : x)) })}>
+                  {WALLETS.map((w) => (
+                    <option key={w} value={w}>
+                      {t(`billing.wallet.${w}` as MessageKey)}
+                    </option>
+                  ))}
+                </select>,
+              )}
+              {/* ⚠️ 01a v2.13 BD-1 (05 v1.0.41 DB-2): each wallet method has its own tax rate */}
+              {text(taxRateField(modeIndex(q.mode_id)), t('billing.mode_tax_rate'), draft.tax_rates[q.mode_id] ?? '', (v) => set({ tax_rates: { ...draft.tax_rates, [q.mode_id]: v } }), needsTaxRate(q, draft.tax_rates[q.mode_id]) ? t('billing.mode_tax_rate_unset') : undefined)}
+              <Switch checked={q.is_active} name={fill(t('billing.qr_on'), { name: q.name })} label={t('billing.mode_active')} onChange={(on) => set({ qr_modes: draft.qr_modes.map((x, j) => (j === i ? { ...x, is_active: on } : x)) })} />
+              {stored.payment_modes.some((m) => m.mode_id === q.mode_id) ? <QrImageField api={api} branchId={branchId} modeId={q.mode_id} name={q.name} /> : <span className="pos-field__help">{t('billing.qr_save_first')}</span>}
+            </div>
+          ))}
+          <div className="pos-settings__switches">
+            {WALLETS.map((w) => (
+              <button key={w} type="button" className="pos-btn" onClick={() => setDraft((d) => addQrMode(d, stored, w, t(`billing.wallet.${w}` as MessageKey)))}>
+                {fill(t('billing.qr_add'), { name: t(`billing.wallet.${w}` as MessageKey) })}
+              </button>
+            ))}
+          </div>
+        </section>
+
+        {/* ⚠️ 05 v1.0.50 S1 (replaces the BD-3 card machines): card methods — a card is a payment method like a wallet;
+            each has its own code rule (blank = 6 letters or digits) and tax rate. The day-close card check is a branch
+            setting (one typed total per card method). */}
+        <section className="pos-section pos-settings" data-card-methods="">
+          <div className="pos-section__head">
+            <h2>{t('billing.card_methods')}</h2>
+            <p>{t('billing.card_methods_help')}</p>
+          </div>
+          {draft.card_modes.map((c, i) => (
+            <div key={c.mode_id} className="pos-settings__row">
+              {text(`card_modes.${i}`, t('billing.card_method_name'), c.name, (v) => set({ card_modes: draft.card_modes.map((x, j) => (j === i ? { ...x, name: v } : x)) }))}
+              {text(`card_modes.${i}.pattern`, t('billing.card_method_pattern'), c.pattern, (v) => set({ card_modes: draft.card_modes.map((x, j) => (j === i ? { ...x, pattern: v } : x)) }), t('billing.card_method_pattern_help'), true)}
+              {text(taxRateField(modeIndex(c.mode_id)), t('billing.mode_tax_rate'), draft.tax_rates[c.mode_id] ?? '', (v) => set({ tax_rates: { ...draft.tax_rates, [c.mode_id]: v } }), needsTaxRate(c, draft.tax_rates[c.mode_id]) ? t('billing.mode_tax_rate_unset') : undefined)}
+              <Switch checked={c.is_active} name={fill(t('billing.qr_on'), { name: c.name })} label={t('billing.mode_active')} onChange={(on) => set({ card_modes: draft.card_modes.map((x, j) => (j === i ? { ...x, is_active: on } : x)) })} />
+            </div>
+          ))}
+          <button type="button" className="pos-btn" onClick={() => setDraft((d) => addCardMode(d, stored, t('billing.card_method_new')))}>
+            {t('billing.card_method_add')}
+          </button>
+          <Switch checked={draft.card_check} name="card_check_at_day_close" label={t('billing.card_check_setting')} onChange={(on) => set({ card_check: on })} />
+          <span className="pos-field__help">{t('billing.card_check_setting_help')}</span>
         </section>
 
         <TaxCategories api={api} jurisdiction={saved} taxClasses={loaded.taxClasses} canEdit={loaded.canEditTenant} />
@@ -380,6 +465,68 @@ function BillingForm({
         </div>
       )}
     </Page>
+  );
+}
+
+/** BD-2: the owner app downscales a photo to at most 1024 px and sends it as PNG. */
+const QR_MAX_PX = 1024;
+
+async function pngBase64(file: File): Promise<string> {
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, QR_MAX_PX / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+  canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+  canvas.getContext('2d')?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL('image/png').replace(/^data:image\/png;base64,/, '');
+}
+
+/** ⚠️ 01a v2.13 BD-2: a saved method's static QR — preview, upload (replaces), remove; each call goes to the cloud at once. */
+function QrImageField({ api, branchId, modeId, name }: { api: CloudAdmin; branchId: string; modeId: string; name: string }) {
+  const [src, setSrc] = useState<string | null>(null);
+  const [epoch, setEpoch] = useState(0);
+  const [note, setNote] = useState<string | null>(null);
+  useEffect(() => {
+    let made: string | null = null;
+    let live = true;
+    void api.qrImage(branchId, modeId).then((blob) => {
+      if (!live || blob === null || typeof URL.createObjectURL !== 'function') return;
+      made = URL.createObjectURL(blob);
+      setSrc(made);
+    });
+    return () => {
+      live = false;
+      if (made !== null) URL.revokeObjectURL(made);
+      setSrc(null);
+    };
+  }, [api, branchId, modeId, epoch]);
+  async function upload(file: File) {
+    setNote(null);
+    const answer = await api.putQrImage(branchId, modeId, { content_type: 'image/png', data_base64: await pngBase64(file) });
+    if (answer.ok) setEpoch((n) => n + 1);
+    else setNote(errorText(answer.error) ?? t('billing.err.invalid'));
+  }
+  async function remove() {
+    setNote(null);
+    const answer = await api.deleteQrImage(branchId, modeId);
+    if (answer.ok) setEpoch((n) => n + 1);
+    else setNote(errorText(answer.error) ?? t('billing.err.invalid'));
+  }
+  return (
+    <div className="pos-field">
+      <span className="pos-field__label">{t('billing.qr_image')}</span>
+      {src !== null ? <img className="pos-billing__qr" src={src} alt={name} width={96} height={96} /> : <span className="pos-field__help">{t('billing.qr_none')}</span>}
+      <input type="file" accept="image/png,image/jpeg,image/webp" aria-label={fill(t('billing.qr_upload'), { name })} onChange={(e) => {
+        const file = e.target.files?.[0];
+        if (file !== undefined) void upload(file);
+      }} />
+      {src !== null && (
+        <button type="button" className="pos-btn" onClick={() => void remove()}>
+          {t('billing.qr_remove')}
+        </button>
+      )}
+      {note !== null && <span className="pos-field__error">{note}</span>}
+    </div>
   );
 }
 

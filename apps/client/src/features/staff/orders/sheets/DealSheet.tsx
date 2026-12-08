@@ -7,7 +7,7 @@ import { CloseX, Dialog, Ico } from '../../../alerts/ui';
 import { itemAvailability, type AvailabilityInputs } from '../live/availability';
 import { MONEY_DIR, money } from '../money';
 import { cartLineMoney, type CartDealChoice, type CartLine, type CartOption, type UnitOf } from '../order-screen/cart';
-import { KITCHEN_NOTE_MAX, NoteSheet } from './NoteSheet';
+import { KITCHEN_NOTE_MAX, NoteSheet, SavedKitchenNote, kitchenNoteButton } from './NoteSheet';
 import { PartOptionsSheet } from './PartOptionsSheet';
 import { defaultOptions, offersOptions, partViolations } from './preselect';
 import { TkNote, TkQty, TkSecHead, TkSheet, TkSheetFoot, TkSheetHead, ltr, minutesOf } from './TkSheetParts';
@@ -26,6 +26,8 @@ export interface DealSheetProps {
   unitOf: UnitOf;
   deal_id: string;
   initial: CartLine | null;
+  /** ⚠️ 05 v1.0.72 QA14-1: the typed quantity ("4n") — a new deal line starts at it */
+  start_qty?: number;
   sheet: boolean;
   newKey(): string;
   onAdd(line: CartLine): void;
@@ -97,7 +99,7 @@ export function DealSheet(p: DealSheetProps) {
     const options = defaultsOf(item_id);
     return { deal_part_id, item_id, order_item_id: p.newKey(), ...(options.length === 0 ? {} : { options }) };
   };
-  const [qty, setQty] = useState(p.initial?.quantity ?? 1);
+  const [qty, setQty] = useState(p.initial?.quantity ?? p.start_qty ?? 1);
   const onNotice = useRef(p.onNotice);
   onNotice.current = p.onNotice;
   const [note, setNote] = useState<string | undefined>(p.initial?.kitchen_note);
@@ -399,9 +401,10 @@ export function DealSheet(p: DealSheetProps) {
           </strong>
         </span>
       </div>
+      <SavedKitchenNote note={note} />
       <div className="acts">
         <button type="button" className="btn" onClick={() => setNoteOpen(true)}>
-          {t('opt.kitchen_note')}
+          {kitchenNoteButton(note)}
         </button>
         <button type="button" className="btn btn--primary" disabled={missing >= 0}
           onClick={add}

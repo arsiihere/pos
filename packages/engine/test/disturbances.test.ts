@@ -5,10 +5,11 @@
 import { parseEvent, type EngineConfig, type ItemAddedPayload, type PosEvent } from '@pos/events';
 import { aFireDispatched, anEngineConfigApplied, anItemAdded, anItemStarted, anOrderBatch, aReturnLinesAdded } from '@pos/events/testing';
 import { describe, expect, it } from 'vitest';
-import { addInterval, applyEvent, buildEngineState, earliestFit, getAlertIntents, getTickIntents, initialEngineState, isOrderInEngine, latestFit, liveInterval, nextDueAt, planOrder, removeInterval, stationPlan, type EngineState, type PlanResult, type ProposedOrder } from '../src/index';
+import { addInterval, applyEvent, buildEngineState, earliestFit, getAlertIntents, pullEarly, getTickIntents, initialEngineState, isOrderInEngine, latestFit, liveInterval, nextDueAt, planOrder, removeInterval, stationPlan, type EngineState, type PlanResult, type ProposedOrder } from '../src/index';
 import { effectiveCapacity } from '../src/capacity';
 import { liveProfile } from '../src/live';
 import { weightOf } from '../src/replan';
+import { slipGroupsAt } from '../src/slip';
 import type { Profile } from '../src/state';
 
 const T0 = 1_761_000_000_000;
@@ -60,8 +61,10 @@ class Kitchen {
   submit(order_id: string, items: Item[], now: number, o: OrderOpts = {}): PlanResult {
     const plan = planOrder(this.state, proposed(order_id, items, o), now, {});
     const proposal = proposed(order_id, items, o);
+    // ⚠️ 03a v1.2.14 S6b: a held round's OrderHeld rides right after its OrderPlaced, before its ItemAdded
+    const withHeld = (events: PosEvent[]): PosEvent[] => (o.held === true ? [events[0]!, orderEv('OrderHeld', order_id, { order_id }, now), ...events.slice(1)] : events);
     this.apply(
-      anOrderBatch({
+      withHeld(anOrderBatch({
         order_id,
         recorded_at: now,
         seq: nextSeq(items.length),
@@ -82,16 +85,18 @@ class Kitchen {
           follow_up: false,
           groups: plan.groups,
         },
-      }),
+      })),
     );
     return plan;
   }
 }
 
-type Item = { id: string; station?: string; cook: number; prep?: number; units?: number; mode?: 'sync' | 'immediate'; early?: number; late?: number | null; program?: string; alternates?: Array<{ station_id: string; carry_ms: number; home: boolean }> };
-type OrderOpts = { pickup?: number };
+type Item = { id: string; weigh?: boolean; station?: string; cook: number; prep?: number; units?: number; mode?: 'sync' | 'immediate'; early?: number; late?: number | null; program?: string; alternates?: Array<{ station_id: string; carry_ms: number; home: boolean }> };
+type OrderOpts = { pickup?: number; held?: boolean };
 
 function itemFields(i: Item): Record<string, unknown> {
+  // ⚠️ 03a v1.2.16 EQ1-8: a weighed line with no weight yet (sale_unit g, quantity null)
+  if (i.weigh === true) return { station_id: i.station ?? 'S1', cook_time_ms: i.cook, prep_buffer_ms: i.prep ?? 0, serve_mode: i.mode ?? 'sync', quantity: null, sale_unit: 'g' };
   return i.program === undefined
     ? { station_id: i.station ?? 'S1', cook_time_ms: i.cook, prep_buffer_ms: i.prep ?? 0, serve_mode: i.mode ?? 'sync', quantity: i.units ?? 1 }
     : { station_id: i.station ?? 'F', program_id: i.program, program_cook_time_ms: i.cook, cook_time_ms: 999_999, prep_buffer_ms: i.prep ?? 0, serve_mode: i.mode ?? 'sync', quantity: i.units ?? 1 };
@@ -197,7 +202,7 @@ function expectRebuild(k: Kitchen): void {
 const SLOT = (capacity_: number, freeze_ms = 120_000): Partial<StationCfg> => ({ station_id: 'S1', capacity: capacity_, freeze_ms });
 
 describe('@pos/engine boost (§3.9, D4)', () => {
-  it('[03a #34] boost: earliest fit; displaced lines late → slip intents; boosted promise unchanged (D4)', () => {
+  it('[03a #34] boost: earliest fit; displaced lines late → no slip while unfired (EQ1-1); boosted promise unchanged (D4)', () => {
     const k = new Kitchen([SLOT(1)]);
     k.submit('O1', [{ id: 'A', cook: 20 * M }], T0);
     k.submit('O2', [{ id: 'B', cook: 20 * M }], T0);
@@ -216,14 +221,14 @@ describe('@pos/engine boost (§3.9, D4)', () => {
     }
     expect(s.lines.A!.fire_ms).toBe(T0 + 10 * M);
     expect(s.lines.B!.fire_ms).toBe(T0 + 30 * M);
-    const slips = getAlertIntents(s, T0 + 1).slips;
-    expect(slips.map((x) => x.table_key).sort()).toEqual(['t:O1', 't:O2']);
+    // ⚠️ 03a v1.2.16 EQ1-1: the displaced lines are not fired yet, so they do not slip (was: t:O1, t:O2).
+    expect(getAlertIntents(s, T0 + 1).slips).toEqual([]);
     expect(Math.max(...liveProfile(s, 'S1', T0).u)).toBeLessThanOrEqual(1);
     expectProfileExact(s);
     expectRebuild(k);
   });
 
-  it('[03a #97] boost in the freeze: no instant over capacity; moved frozen lines marked; slip past the threshold only; moves only later; fired unchanged', () => {
+  it('[03a #97] boost in the freeze: no instant over capacity; moved frozen lines marked; no slip while unfired (EQ1-1); moves only later; fired unchanged', () => {
     const k = new Kitchen([SLOT(2, 360_000)]);
     const t = T0 + 10 * M;
     // A COOKING line holds one unit until t + 1 min (fired, unchanged by the boost).
@@ -250,8 +255,8 @@ describe('@pos/engine boost (§3.9, D4)', () => {
     expect(s.lines.FA!.fire_ms!).toBeGreaterThan(before.lines.FA!.fire_ms!);
     // No instant over capacity.
     expect(Math.max(...liveProfile(s, 'S1', t).u)).toBeLessThanOrEqual(2);
-    // FA was pushed 5 min 30 s (past the 2 min threshold): a slip; FB 1 min 30 s: none.
-    expect(getAlertIntents(s, t + 1).slips.map((x) => x.table_key)).toEqual(['t:OA']);
+    // FA was pushed 5 min 30 s (past the 2 min threshold), FB 1 min 30 s: ⚠️ 03a v1.2.16 EQ1-1: neither is fired, no slip.
+    expect(getAlertIntents(s, t + 1).slips).toEqual([]);
     // Fired / COOKING: unchanged.
     expect(s.lines.CK).toEqual(before.lines.CK);
     expectProfileExact(s);
@@ -549,18 +554,28 @@ describe('@pos/engine returns_boost (§3.8a)', () => {
     expectRebuild(k);
   });
 
-  it('[03a #75] returns_boost: an order the return pushes past the threshold slips on the next getAlertIntents; one pushed less does not; never the return itself', () => {
-    const run = (cook: number): string[] => {
-      const k = returnKitchen({ returns_boost: true }, 1);
+  it('[03a #75, v1.2.18 LN-3] returns_boost: a pushed order is not late at its fire (no projection); fired and in flight, it slips once now passes P + threshold; never the return itself', () => {
+    // ⚠️ 03a v1.2.18 LN-3 (QA2 D2-1): v1.2.17 raised X at its fire when the push moved its projection past P + threshold
+    // (4 min pushed: yes, 1 min: no). The projection is no longer read: both raise only once NOW passes P + threshold.
+    const run = (cook: number): { atFire: string[]; atDue: string[] } => {
+      // ⚠️ 03a v1.2.17 L-1: the slip level is P + threshold; padding 0 here so P = T and the push alone is measured
+      const k = returnKitchen({ returns_boost: true, promise_padding_dine_in_ms: 0, promise_padding_delivery_ms: 0 }, 1);
       k.submit('O2', [{ id: 'X', cook: 10 * M }], at(10), { pickup: at(21) }); // frozen at 12:11
       const plan = planOrder(k.state, proposedReturn(k, cook), at(10), {});
       const s = k.apply(aReturnLinesAdded(k.log.find((e) => e.event_type === 'ItemAdded')!, 'fix', { recorded_at: at(10), target_land_ms: plan.groups[0]!.target_land_ms, promise_ms: plan.groups[0]!.promise_ms, order_item_id: 'LR', adjust_time_ms: cook }));
       expect(s.lines.X!.mark).toBe('moved');
       expect(s.slips).toEqual({});
-      return getAlertIntents(s, at(10) + 1).slips.flatMap((x) => x.order_ids);
+      // ⚠️ 03a v1.2.16 EQ1-1: unfired X does not slip; fired at its moved fire, it does when pushed past the threshold.
+      expect(getAlertIntents(s, at(10) + 1).slips).toEqual([]);
+      const t = s.lines.X!.fire_ms!;
+      const f = k.apply([fireEv('S1', 'X', t)]);
+      const P = f.orders.O2!.groups['O2:0']!.promise_ms!;
+      const due = P + f.config!.settings.slip_threshold_ms + 1;
+      expect(getAlertIntents(f, due - 1).slips.flatMap((x) => x.order_ids)).not.toContain('O2');
+      return { atFire: getAlertIntents(f, t).slips.flatMap((x) => x.order_ids), atDue: getAlertIntents(f, Math.max(t, due)).slips.flatMap((x) => x.order_ids) };
     };
-    expect(run(5 * M)).toEqual(['O2']); // X pushed 4 min
-    expect(run(2 * M)).toEqual([]); // X pushed 1 min
+    expect(run(5 * M)).toEqual({ atFire: [], atDue: ['O2'] }); // X pushed 4 min
+    expect(run(2 * M)).toEqual({ atFire: [], atDue: ['O2'] }); // X pushed 1 min
   });
 
   // Task 16 review (a): the return path holds a pushed frozen line too (heldAfterFrozen), as boost and capacity do.
@@ -660,7 +675,7 @@ describe('@pos/engine capacity change (§3.10, D37, D15 exception)', () => {
     expectRebuild(k);
   });
 
-  it('[03a #100] lane Off in the freeze: 30 → 15 with 30 units frozen in the next 2 min; re-placed within 15, marked, slip past the threshold; through §3.5.6; lane On and an EngineConfigApplied behave the same', () => {
+  it('[03a #100] lane Off in the freeze: 30 → 15 with 30 units frozen in the next 2 min; re-placed within 15, marked, no slip while unfired (EQ1-1); through §3.5.6; lane On and an EngineConfigApplied behave the same', () => {
     const build = (): Kitchen => {
       const k = new Kitchen([SLOT(30)]);
       k.submit('OA', [{ id: 'A', cook: 10 * M, units: 15 }], T0, { pickup: T0 + 10 * M });
@@ -679,7 +694,7 @@ describe('@pos/engine capacity change (§3.10, D37, D15 exception)', () => {
     expect(off.lines.B).toMatchObject({ fire_ms: T0 + 10 * M, mark: 'moved' });
     expect(off.lines.C!.mark).toBeNull();
     expect(Math.max(...liveProfile(off, 'S1', T0).u)).toBeLessThanOrEqual(15);
-    expect(getAlertIntents(off, T0 + 1).slips.map((x) => x.table_key)).toEqual(['t:OB']);
+    expect(getAlertIntents(off, T0 + 1).slips).toEqual([]); // ⚠️ 03a v1.2.16 EQ1-1: B is not fired (was: t:OB)
     expectProfileExact(off);
     expectRebuild(k);
 
@@ -1194,17 +1209,26 @@ describe('@pos/engine task 18d P8: a return never queues (§3.8a Q15a, AD-29 Q11
     expectRebuild(k);
   });
 
-  it.each<[Pol]>([['fifo'], ['edf'], ['waada_guard']])('[03a AD-29 Q11 P8] %s: an order the return pushes past the threshold slips on the next pass; one pushed less does not', (policy) => {
-    const run = (cook: number): string[] => {
-      const k = servedKitchen(policy, { returns_boost: true });
+  it.each<[Pol]>([['fifo'], ['edf'], ['waada_guard']])('[03a AD-29 Q11 P8, v1.2.18 LN-3] %s: a pushed order is not late at its fire; fired and in flight, it slips once now passes P + threshold', (policy) => {
+    // ⚠️ 03a v1.2.18 LN-3 (QA2 D2-1): no projection; the push size no longer decides, NOW past P + threshold does.
+    const run = (cook: number): { atFire: string[]; atDue: string[] } => {
+      // ⚠️ 03a v1.2.17 L-1: the slip level is P + threshold; padding 0 here so P = T and the push alone is measured
+      const k = servedKitchen(policy, { returns_boost: true, promise_padding_dine_in_ms: 0, promise_padding_delivery_ms: 0 });
       k.submit('O2', [{ id: 'X', cook: 10 * M }], at(10));
       const { s } = sendBack(k, cook);
       expect(s.lines.X!.mark).toBe('moved');
       expect(s.slips).toEqual({});
-      return getAlertIntents(s, at(10) + 1).slips.flatMap((x) => x.order_ids);
+      // ⚠️ 03a v1.2.16 EQ1-1: unfired X does not slip; fired at its moved fire, it does when pushed past the threshold.
+      expect(getAlertIntents(s, at(10) + 1).slips).toEqual([]);
+      const t = s.lines.X!.fire_ms!;
+      const f = k.apply([fireEv('S1', 'X', t)]);
+      const P = f.orders.O2!.groups['O2:0']!.promise_ms!;
+      const due = P + f.config!.settings.slip_threshold_ms + 1;
+      expect(getAlertIntents(f, due - 1).slips.flatMap((x) => x.order_ids)).not.toContain('O2');
+      return { atFire: getAlertIntents(f, t).slips.flatMap((x) => x.order_ids), atDue: getAlertIntents(f, Math.max(t, due)).slips.flatMap((x) => x.order_ids) };
     };
-    expect(run(5 * M)).toEqual(['O2']);
-    expect(run(M)).toEqual([]);
+    expect(run(5 * M)).toEqual({ atFire: [], atDue: ['O2'] });
+    expect(run(M)).toEqual({ atFire: [], atDue: ['O2'] });
   });
 
   it('[03a AD-29 Q11 P8] FIFO: displaced lines keep their order and move later only as far as needed; a hidden one is not marked', () => {
@@ -1395,8 +1419,9 @@ describe('@pos/engine task 18d P4: an oversize load counts its rounds everywhere
   it('[03a AD-29 Q11 P4] 15 + 15, capacity 30 → 20: live interval, slip estimate, inferred Done and the cascade all read +21', () => {
     const { k, cooking } = oversize({ F: { completion_mode: 'auto_done' } });
     expect(liveInterval(cooking, 'A', T0 + M)).toEqual({ start: T0 + M, end: T0 + 21 * M });
-    // Slip: T = +11, threshold 2 min: the estimate is the booked land, not one round.
-    expect(getAlertIntents(cooking, T0 + 2 * M).slips[0]!.estimate).toBe(T0 + 21 * M);
+    // Slip estimate (03a v1.2.18 LN-4: the projection is kept for tests and priority, `slipGroupsAt`): the booked land,
+    // not one round. The alert itself no longer reads it (LN-3).
+    expect(slipGroupsAt(cooking, cooking.orders.O1!.table_key, T0 + 2 * M)[0]!.in_flight_estimate).toBe(T0 + 21 * M);
     // Inferred Done at +21, not at +11; nextDueAt agrees.
     expect(dones(cooking, T0 + 21 * M - 1)).toEqual([]);
     expect(dones(cooking, T0 + 21 * M)).toEqual([T0 + 21 * M, T0 + 21 * M]);
@@ -1786,5 +1811,78 @@ describe('@pos/engine [03a #178 (d), #186] shared pickup and the early customer,
     const s = k.apply([boost('O1', at(1))]);
     expect(s.lines.drink).toMatchObject({ fire_ms: at(1), booked: { start: at(1), end: at(3) } });
     expectRebuild(k);
+  });
+});
+
+// ⚠️ 03a v1.2.14 §3.3 S6b (02b v1.0.38; lead 2026-12-01, QA4 R4-4): a held round is on the bill but never in the
+// kitchen until Send (HeldOrderSent) or the bill's Paid (05 S6 fires it). QA: Owais held Round 2 on T14 (Paye).
+describe('[03a v1.2.14 S6b] a held round', () => {
+  const held = (order_id: string, t: number): PosEvent => orderEv('HeldOrderSent', order_id, { order_id }, t);
+  it('OrderHeld after OrderPlaced: its lines stay unplanned (fire_ms null, not booked) and no tick fires them; HeldOrderSent plans them', () => {
+    const k = new Kitchen([{ station_id: 'S1', capacity: 2 }]);
+    k.submit('O-PAYE', [{ id: 'PAYE', cook: 10 * M }], T0, { held: true });
+    const line = k.state.lines.PAYE!;
+    expect(k.state.orders['O-PAYE']!.held).toBe(true);
+    expect(line.fire_ms).toBeNull();
+    expect(line.booked).toBeNull();
+    expect(line.stage).toBe('added');
+    for (const t of [T0, T0 + 30 * M, T0 + 120 * M]) expect(getTickIntents(k.state, t).flatMap((d) => ((d.payload as { order_item_ids?: string[] }).order_item_ids ?? []))).not.toContain('PAYE');
+    const s = k.apply([held('O-PAYE', T0 + 5 * M)]);
+    expect(s.orders['O-PAYE']!.held).toBe(false);
+    expect(s.lines.PAYE!.fire_ms).not.toBeNull();
+    expect(s.lines.PAYE!.booked).not.toBeNull();
+  });
+  it('[03a v1.2.16 EQ1-3] D1-3: a paid fire (FireDispatched paid: true) fires the held line marked paid and clears held', () => {
+    const k = new Kitchen([{ station_id: 'S1', capacity: 2 }]);
+    k.submit('O-PAYE', [{ id: 'PAYE', cook: 10 * M }], T0, { held: true });
+    const fired = { ...aFireDispatched(), stream_type: 'station', stream_id: 'S1', recorded_at: T0 + 5 * M, occurred_at: T0 + 5 * M, payload: { station_id: 'S1', order_item_ids: ['PAYE'], load_id: null, due_at: T0 + 5 * M, reason: 'pulled', paid: true } } as PosEvent;
+    const s = k.apply([fired]);
+    expect(s.lines.PAYE!.fired_at).toBe(T0 + 5 * M);
+    expect(s.lines.PAYE!.mark).toBe('paid');
+    expect(s.orders['O-PAYE']!.held).toBe(false);
+  });
+  it('a round that is not held is planned at once, as before', () => {
+    const k = new Kitchen([{ station_id: 'S1', capacity: 2 }]);
+    k.submit('O-2', [{ id: 'NAAN', cook: 5 * M }], T0);
+    expect(k.state.lines.NAAN!.fire_ms).not.toBeNull();
+    expect(k.state.orders['O-2']!.held).toBeUndefined();
+  });
+});
+
+// ⚠️ 03a v1.2.16 (dine-in QA round 1): EQ1-1 slip only for in-flight lines, EQ1-5 Give me more pulls Later, EQ1-8
+// weight_pending.
+describe('[03a v1.2.16 EQ1] dine-in QA round 1', () => {
+  it('[EQ1-1] D1-5: an unfired group long past its target raises no slip; once fired and not started, it slips', () => {
+    const k = new Kitchen([{ station_id: 'S1', capacity: 1 }], { slip_threshold_ms: 5 * M });
+    k.submit('O-U', [{ id: 'U1', cook: 10 * M }], T0); // planned, never fired (no tick ran)
+    k.submit('O-H', [{ id: 'H1', cook: 10 * M }], T0, { held: true }); // held
+    const late = T0 + 3 * 60 * M;
+    expect(getAlertIntents(k.state, late).slips).toEqual([]);
+    const k2 = new Kitchen([{ station_id: 'S1', capacity: 1 }], { slip_threshold_ms: 5 * M });
+    k2.submit('O-F', [{ id: 'F1', cook: 10 * M }], T0);
+    const fireAt = k2.state.lines.F1!.fire_ms!;
+    k2.apply([fireEv('S1', 'F1', fireAt)]);
+    expect(getAlertIntents(k2.state, fireAt + 60 * M).slips.map((x) => x.order_ids)).toEqual([['O-F']]);
+  });
+
+  it('[EQ1-1, EQ1-8] D1-9: a fired line waiting for its weight never slips; LineWeightSet clears weight_pending', () => {
+    const k = new Kitchen([{ station_id: 'S1', capacity: 1 }], { slip_threshold_ms: 5 * M });
+    k.submit('O-W', [{ id: 'FISH', cook: 10 * M, weigh: true }], T0);
+    expect(k.state.lines.FISH!.weight_pending).toBe(true);
+    const fireAt = k.state.lines.FISH!.fire_ms!;
+    k.apply([fireEv('S1', 'FISH', fireAt)]);
+    expect(getAlertIntents(k.state, fireAt + 60 * M).slips).toEqual([]);
+    k.apply([orderEv('LineWeightSet', 'O-W', { order_item_id: 'FISH', quantity: 1250, line_total_minor: 100 }, fireAt + 1)]);
+    expect(k.state.lines.FISH!.weight_pending).toBeUndefined();
+    expect(getAlertIntents(k.state, fireAt + 60 * M).slips.map((x) => x.order_ids)).toEqual([['O-W']]);
+  });
+
+  it('[EQ1-5] D1-44 / D1-48: Give me more pulls the next Later line in fire order, with nothing in its early window', () => {
+    const k = new Kitchen([{ station_id: 'S1', capacity: 2 }]);
+    k.submit('O-L1', [{ id: 'L1', cook: 10 * M }], T0, { pickup: T0 + 3 * 60 * M });
+    k.submit('O-L2', [{ id: 'L2', cook: 10 * M }], T0, { pickup: T0 + 4 * 60 * M });
+    expect(k.state.lines.L1!.fire_ms! - T0).toBeGreaterThan(60 * M); // a Later line: far outside max_early_ms
+    expect(pullEarly(k.state, 'S1', 1, T0)?.payload.order_item_ids).toEqual(['L1']);
+    expect(pullEarly(k.state, 'S1', 2, T0)?.payload.order_item_ids).toEqual(['L1', 'L2']);
   });
 });

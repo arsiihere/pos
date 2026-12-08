@@ -1,0 +1,30 @@
+/* 05 v1.0.58 QA6 phone guard (docs/reviews/05-desk-qa6.md; guarded by apps/client/e2e/05-desk-qa6-phone.spec.ts): every
+   phone route at 390 × 844, en + ur — what measured below the 14 px / 56 px floors or overlapped, raised here (one layer
+   after staff-05-qa5-sizes.css). */
+/* the inbox / requests family chip ("Info"), the round's stage ("Ready 2/2") */
+.pu .fam { height: 30px; font-size: 14px; }
+.pu .stg { height: 30px; font-size: 14px; }
+/* the classic My shift (phone / portrait): its field labels and the box itself */
+.pu .b5-fld > span { font-size: 14px; }
+.pu .b5-in input { align-self: stretch; min-height: 56px; }
+/* the audit log on a phone: the header's four columns fit (they ran into each other: "What" × "Who") */
+@media (max-width: 520px) {
+  .pu .aur--t { --au-cols: 60px minmax(0, 1fr) minmax(0, 1fr) 92px; }
+  .pu .aur--t.th > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+.pu[lang="ur"] .fam { height: 32px; font-size: 14px; }
+/* an audit row's title never runs into the person's avatar on a phone */
+@media (max-width: 520px) {
+  .pu .aur--t > *, .pu .aur--t .stack, .pu .aur--t .stack > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+}
+/* the waiter tablet's "needs you" card sub-line ("Yours · 1 min ago"), en + ur — 14 px floor (QA5 size guard) */
+.pu .ny__s { font-size: 14px; }
+/* 05 v1.0.58 QA6-19: the top bar keeps the desk's title whole at 1456 px when the Requests bell shows (QC-2's ≥ 80 px):
+   the tabs give up a little side padding at that width */
+@media (max-width: 1500px) {
+  .pu .top .tabs-top { gap: 2px; }
+  .pu .top .tabs-top .btn { padding-inline: 9px; }
+}
+/* day close's "Open" on a row to fix (v1.0.57 lists a waiting discount there too) — a 56 px target */
+.pu .dk-u3-fix,
+.pu .dk-main .dk-sub .tk-btn.dk-u3-fix { min-height: 56px !important; } /* over .dk-main .dk-sub .tk-btn's 40 px !important */

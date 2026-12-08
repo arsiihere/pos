@@ -440,6 +440,28 @@ describe('[03c §3.7, §6.10] printer_problem', () => {
     expect(problems()).toMatchObject([{ state: 'closed', close_reason: 'obsolete' }]);
   });
 
+  it('[03c v1.0.21 PQ9-2 · 05 QA9 R9-1] after a restart (a new status, its failing timer empty) the printer\'s last send failed → the problem never closes obsolete, even with nothing waiting; a clean read (reachable) → obsolete', () => {
+    printer('PR1');
+    output(FX.station, 'both', 'PR1');
+    order('A', [{ n: 1 }]);
+    fireLines(hub, FX.station, ['A1']);
+    const a = `${ticketOf('A1')}:kitchen`;
+    const before = statusOf({ readStatus: async () => 'unknown' });
+    before.hooks.failed({ job_id: a, kind: 'kitchen', printer_id: 'PR1', station_id: FX.station, ticket_id: null }, TIMEOUT, now());
+    before.hooks.pass(now() + PRINTER_ALERT_MS);
+    expect(problems()).toMatchObject([{ state: 'open', details: { problem: 'not_printing' } }]);
+    before.stop();
+    // the worker recorded the failed send; the job is cancelled (stale): nothing waits
+    hub.deps.db.prepare(`UPDATE printer_runtime SET last_error = 'connect_failed:ECONNREFUSED' WHERE printer_id = 'PR1'`).run();
+    hub.deps.db.prepare('UPDATE print_jobs SET cancelled_at = ? WHERE job_id = ?').run(now(), a);
+    const after = statusOf({ readStatus: async () => 'unknown' });
+    after.hooks.pass(now() + PRINTER_ALERT_MS + 1);
+    expect(problems(), 'unreachable: still open').toMatchObject([{ state: 'open' }]);
+    after.applyStatus('PR1', 'clean', now() + PRINTER_ALERT_MS + 2);
+    after.hooks.pass(now() + PRINTER_ALERT_MS + 3);
+    expect(problems()).toMatchObject([{ state: 'closed', close_reason: 'obsolete' }]);
+  });
+
   it('[03c §3.7] a pending job keeps the problem open after a clean read until its ack; archive → obsolete', () => {
     printer('PR1');
     output(FX.station, 'both', 'PR1');

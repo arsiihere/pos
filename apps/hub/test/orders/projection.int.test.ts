@@ -114,6 +114,9 @@ describe('[02b §5] orders projection folds', () => {
       unpaid_handover_approved_at: null,
       unpaid_handover_approved_due_minor: null,
       tracking_close_cutoff_ms: null,
+      held: 0, // ⚠️ 02b v1.0.38 S6b (0038_orders_held): not a held round
+      // ⚠️ 05 v1.0.56 L1 (0039_orders_ready_at): stored once at accept — the plan's latest promise
+      ready_at_ms: Math.max(...(dine.events.find((e) => e.event_type === 'OrderPlaced')!.payload as { groups: Array<{ promise_ms: number }> }).groups.map((g) => g.promise_ms)),
     });
     expect(order(take.order_id)).toMatchObject({ order_type: 'takeaway', table_key: `takeaway:${take.order_id}`, token: 1, placed_by: 'S_CASH', follow_up: 0 });
     expect(order(park.order_id)).toMatchObject({ order_type: 'parking', table_key: 'parking:LEB77', car_number: 'leb-77', car_type: 'sedan', token: null });

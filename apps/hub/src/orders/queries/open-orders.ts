@@ -1,4 +1,5 @@
 import { DomainError } from '@pos/domain';
+import { sentHeldReady } from './seating-orders.js';
 import { isOrderInEngine, type EngineState } from '@pos/engine';
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
@@ -56,11 +57,12 @@ export interface OpenOrderRow {
   unpaid_handover_approved_at: number | null;
   unpaid_handover_approved_due_minor: number | null;
   unpaid_handover_pending: number;
+  ready_at_ms: number | null; // ⚠️ 05 v1.0.56 L1
 }
 
 const COLS = `o.order_id, o.order_type, o.table_key, o.business_date, o.token, o.car_number, o.car_type,
        o.order_note, o.placed_by, o.placed_at, o.follow_up, o.sent_after_reconnect, o.phone IS NOT NULL AS has_phone,
-       o.customer_name, o.phone, o.billed_at, o.bill_key, o.pickup_at_ms, o.pickup_boosted,
+       o.customer_name, o.phone, o.billed_at, o.held, o.bill_key, o.pickup_at_ms, o.pickup_boosted, o.ready_at_ms,
        o.unpaid_handover_approved_at, o.unpaid_handover_approved_due_minor,
        -- ⚠️ 02b v1.0.29 §6.16 (owner 2026-11-28 QA-R2, BUG-27): an open request holds the bill (01d alerts_open_dedupe)
        (o.bill_key IS NOT NULL AND EXISTS (SELECT 1 FROM alerts a WHERE a.kind = 'hand_over_unpaid' AND a.state = 'open'
@@ -105,9 +107,13 @@ export function openOrderView(r: OpenOrderRow, lines: LineView[]): OrderView {
     cancelled_at: null,
     billed: r.billed_at !== null,
     billed_at: r.billed_at,
+    held: (r as { held?: number }).held === 1 && r.billed_at === null, // ⚠️ 02b v1.0.38 S6b (o.held in COLS)
+    held_after: null, // ⚠️ 02b v1.0.45 DN-B38: open-orders does not label held rounds (the table sheet does)
+    held_paid: null, // ⚠️ 02b v1.0.46 DN-B49: likewise (the table sheet's seating-orders does)
     day_closed_at: null,
     sent_after_reconnect: r.sent_after_reconnect === 1,
     has_phone: r.has_phone === 1,
+    ready_at_ms: r.ready_at_ms, // ⚠️ 05 v1.0.56 L1
     lines,
   };
 }
@@ -261,7 +267,10 @@ export function openOrdersBody(
       business_date: r.business_date,
       from_date: fromDate(r),
       ready: { n: ready, m: live.length },
-      promise_ms: inEngine ? state.orders[r.order_id]!.promise_ms : null,
+      // ⚠️ 05 v1.0.56 L1 (R5-54): the time stored at accept (the token slip's, receipt's and ticket's), never rewritten
+      // by a kitchen delay; null once out of the engine (as before)
+      // ⚠️ 02b v1.0.44 DN-B33: a parking round that was held has no stored time; once sent, the plan made at the send
+      promise_ms: inEngine ? (r.ready_at_ms ?? sentHeldReady(state, r.order_id) ?? state.orders[r.order_id]!.promise_ms) : null,
       abandoned,
       bill: null,
       unpaid_handover_approved: false,

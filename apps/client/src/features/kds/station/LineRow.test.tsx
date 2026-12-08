@@ -57,11 +57,11 @@ describe('[03b §3.3] line row', () => {
     let card = show({
       row: row('A', {}, { identifier: { kind: 'token', token: 12, date: '2026-11-10' }, options: ['No onion', '2 x Extra butter'], kitchen_note: 'less spicy', order_note: 'birthday', for_parent: 'Chicken Karahi Full', from_stock: true }),
     });
-    expect(card.querySelector('.kl__n')?.textContent).toBe('#1210 Nov');
-    expect(card.querySelector('.kl__it')?.textContent).toBe('2 xNaan');
+    expect(card.querySelector('.kl__n')?.textContent).toBe('Token 1210 Nov');
+    expect(card.querySelector('.kl__it')?.textContent).toBe('2\u00a0×Naan');
     expect(card.querySelector('.kl__sub')?.textContent).toBe('for Chicken Karahi Full');
     expect([...card.querySelectorAll('.kl__opts li')].map((li) => li.textContent)).toEqual(['No onion', '2 x Extra butter']);
-    expect(card.querySelector('.kl__note')?.textContent).toBe('less spicy');
+    expect(card.querySelector('.kl__note')?.textContent).toBe('“less spicy”'); // ⚠️ 03b v1.0.26 KQ2-6: quotes outside the <bdi>
     expect(card.querySelector('.kl__on')?.textContent).toBe('Order: birthday');
     expect(card.querySelector('.rmd')?.textContent).toBe('Ready-made');
     m.unmount();
@@ -82,6 +82,14 @@ describe('[03b §3.3] line row', () => {
     card = show({ row: row('E', { mark: 'pulled' }) });
     expect(card.querySelector('.kmk')?.className).toBe('kmk c-info soft');
     expect(card.classList.contains('s-mark')).toBe(false);
+  });
+
+  it('[03b v1.0.26 KQ2-4, KQ2-6] (D2-33, D2-26) "2 × Naan" with "×" and a no-break space (quantity and name on one line); the note as an isolated run, quotes outside', () => {
+    const card = show({ row: row('A', {}, { kitchen_note: 'کم مرچ' }) });
+    expect(card.querySelector('.kl__it .q')?.textContent).toBe('2\u00a0×');
+    expect(card.querySelector('.kl__it')?.textContent).toBe('2\u00a0×Naan');
+    expect(card.querySelector('.kl__note bdi')?.textContent).toBe('کم مرچ');
+    expect(card.querySelector('.kl__note')?.textContent).toBe('“کم مرچ”');
   });
 
   it('[03b §3.3] the ring: waiting, cooking, late (word, not colour alone), done; a placeholder for a row without details', () => {

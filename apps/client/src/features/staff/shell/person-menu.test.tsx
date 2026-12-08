@@ -6,7 +6,7 @@ import { TopBar, type TopBarProps } from '../tables/TopBar';
 import { ShellContext, type Shell } from './hooks';
 import { ManagerScreen } from './ManagerScreen';
 import type { Permissions } from './permissions';
-import { ShellBanners } from './ShellBanners';
+import { asksForShift, ShellBanners } from './ShellBanners';
 
 // 02b-TK A2 item 1 (frames ShellAnatomy, PersonMenu, DayNotStarted; MAPPING TK-SH01, TK-SH02, TK-SH03; 05a v1.0.6 §8
 // C-1): the top bar's context slot, the one selected tab style (.is-sel), and the person chip's menu — Switch user,
@@ -158,6 +158,14 @@ describe('[02b-TK TK-SH01, TK-SH03] the day / shift banners under the bar', () =
     expect(m.container.querySelector('.tk-banner')).toBeNull();
     m.render(<ShellBanners day="unknown" startDay="staff" place={null} shift={null} onOpenShift={null} />);
     expect(m.container.querySelector('.tk-banner')).toBeNull();
+  });
+
+  it('[05 v1.0.48 QB-11, R2-31] an order taker (take-payment at own_tables, the default role) sees no "No shift open — cash can’t be taken"; a cashier (branch) and my_floors do', () => {
+    expect(asksForShift({ grant: 'allowed', scope: 'own_tables' })).toBe(false);
+    expect(asksForShift({ grant: 'allowed', scope: 'branch' })).toBe(true);
+    expect(asksForShift({ grant: 'allowed', scope: 'my_floors' })).toBe(true);
+    expect(asksForShift({ grant: 'not_granted' })).toBe(false);
+    expect(asksForShift(undefined)).toBe(false);
   });
 
   // ⚠️ 02b v1.0.28 QR2-2 (owner 2026-11-28 QA-R2, BUG-9): the manager phone's Manager tools offer Start day

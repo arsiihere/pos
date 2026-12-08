@@ -105,8 +105,11 @@ export async function managerPhone(page: Page, lang: Lang): Promise<void> {
  * The Pass card of a token. A carried order shows its date beside the token (02b §3.3): `.pc__n` holds "#1" and a
  * `<small>20 Oct</small>`, so its text reads "#120 Oct" — the token, then a day of 1–2 digits, a space and the month.
  */
+/** ⚠️ 05 v1.0.55 QA5-18 (R5-18): a token as the screens name it — "Token 7" / "ٹوکن 7" */
+export const tokenName = (lang: Lang, token: string): string => `${lang === 'ur' ? 'ٹوکن' : 'Token'} ${token}`;
+
 export const passCard = (page: Page, token: string): Locator =>
-  page.locator('article.pc', { has: page.locator('.pc__n', { hasText: new RegExp(`^#?${token}(?:(?!\\d)|\\d{1,2}\\s\\S)`) }) });
+  page.locator('article.pc', { has: page.locator('.pc__n', { hasText: new RegExp(`^(?:#|\\S+\\s)?${token}(?:(?!\\d)|\\d{1,2}\\s\\S)`) }) });
 
 /** Start then Done on a Pass line row (a Done this soon asks once more; the second tap confirms). */
 export async function cookLine(card: Locator, name: string): Promise<void> {
@@ -117,7 +120,8 @@ export async function cookLine(card: Locator, name: string): Promise<void> {
   await expect(row.locator('.btn--start')).toHaveCount(0, { timeout: 10_000 });
   await row.locator('.btn--done').click();
   const undo = row.locator('.btn--undo');
-  await expect(undo.or(card.locator('.pc__act'))).toBeVisible();
+  // ⚠️ 03b v1.0.26 KQ2-3 (QA2 D2-28): the early-Done confirm is inside the Done button itself (.btn--confirm), not a block
+  await expect(undo.or(row.locator('.btn--confirm'))).toBeVisible();
   if (!(await undo.isVisible())) await row.locator('.btn--done').click();
   await expect(undo).toBeVisible();
 }

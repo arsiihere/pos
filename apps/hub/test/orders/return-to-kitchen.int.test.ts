@@ -649,9 +649,10 @@ describe('ReturnToKitchen return line options (02b v1.0.8 §3.8, §6.7; 03a v1.2
       renderJob({ db: hub.deps.db, state: engine(), now: hub.clock.branchNow(), utc_offset_ms: 0, width_cols: 48 }, { kind: 'kitchen', ticket_id: ticket.ticket_id, is_reprint: false })!,
       48,
     ).split('\n');
-    const at = text.indexOf('1 x Chicken Karahi');
+    // ⚠️ 03c v1.0.17 SL-8: items upper case; ⚠️ 03c v1.0.19 PQ1-1: options as "- " lines
+    const at = text.indexOf('1 x CHICKEN KARAHI');
     expect(text.find((l) => l.startsWith('** RETURN - REMAKE'))).toBeDefined();
-    expect(text.slice(at)).toEqual(['1 x Chicken Karahi', '    + 2 x Extra butter', '    + No onion', '    + Extra gravy']);
+    expect(text.slice(at)).toEqual(['1 x CHICKEN KARAHI', '- 2 x Extra butter', '- No onion', '- Extra gravy']);
   });
 
   it('[02b §3.8 B3-4, reading] a station-less child whose option has left the config since submit is still copied, modifier_group_id \'\'', async () => {

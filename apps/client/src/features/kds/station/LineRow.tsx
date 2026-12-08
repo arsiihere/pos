@@ -9,6 +9,7 @@ import { LineTimer, timerOf } from './LineTimer';
 import { isReturn, MarkTag, ON_TOP, returnWhy } from './MarkTag';
 import { priorityText } from './parts';
 import { Placeholder } from './Placeholder';
+import { qtyText } from './qty';
 
 // 03b v1.0.8 §3.3, #70, #71, Q-50 (K2; frames 03b-C01–C05, 03b-B04): one Now card = one line, never merged.
 // Content: identifier, mark tag (+ the return reason), the slot tags (03c `printed`), "Ready-made" for a from-stock
@@ -81,7 +82,7 @@ export function LineRow({ row, nowMs, utcOffsetMs, up, compact, stationId, hasPr
               </span>
             )}
             {tags.map((tag) => (
-              <span key={tag.key} className="ptag">
+              <span key={tag.key} className={tag.key === "not_printed" ? "ptag ptag--warn" : "ptag"} data-tag={tag.key}>
                 <svg className="ico" viewBox="0 0 24 24" aria-hidden="true">
                   <path d={TICK_ICON} />
                   <rect x="3.5" y="9" width="17" height="8" rx="2" />
@@ -97,10 +98,16 @@ export function LineRow({ row, nowMs, utcOffsetMs, up, compact, stationId, hasPr
         <LineTimer row={row} detail={d} nowMs={nowMs} compact={compact} />
       </div>
       <div className="kl__it">
-        <span className="q">{d.units} x</span>
+        <span className="q">{qtyText(d.units)}</span>
         <bdi>{d.item_name}</bdi>
       </div>
       {sub !== null && <div className="kl__sub">{sub}</div>}
+      {/* ⚠️ 03b v1.0.23 KQ1-4 (D1-9): a weighed line waits for its weight before cooking */}
+      {d.weight_pending === true && (
+        <div className="kl__sub kl__weigh" role="status">
+          {t('kds.weigh_first')}
+        </div>
+      )}
       {d.options.length > 0 && (
         <ul className="kl__opts">
           {d.options.map((o, i) => (
@@ -110,7 +117,10 @@ export function LineRow({ row, nowMs, utcOffsetMs, up, compact, stationId, hasPr
       )}
       {d.kitchen_note !== null && (
         <div className="kl__note">
-          <span>{d.kitchen_note}</span>
+          {/* ⚠️ 03b v1.0.26 KQ2-6 (QA2 D2-26): the note as an isolated run, the quotes outside */}
+          <span>
+            “<bdi>{d.kitchen_note}</bdi>”
+          </span>
         </div>
       )}
       {d.order_note !== null && (

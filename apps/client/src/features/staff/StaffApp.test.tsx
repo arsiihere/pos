@@ -46,6 +46,7 @@ beforeEach(() => {
   sockets = [];
   window.location.hash = '';
   window.localStorage.clear();
+  window.sessionStorage.clear(); // 05 v1.0.50 R3-35: a phone keeps its sign-in per tab — each test is a fresh tab
 });
 afterEach(() => m?.unmount());
 
@@ -363,6 +364,25 @@ describe('[01d task 41 fixes] live sheet, inbox retry, sessions, clock', () => {
     expect(m.container.querySelector('.clock')!.textContent).toBe('3:04 PM');
   });
 
+  it('[05 v1.0.62 QA9-5 (R9-5)] one clock: a reconnect (a hub restart) re-reads the hub clock — the header follows the hub, never the base it had at sign-in', async () => {
+    let hubNow = NOW;
+    const h = hub({ extra: { 'GET /queries/branch-config': () => reply(200, { data: { config_version: 1, snapshot_hash: 'h', snapshot: {}, hub_time: { now_ms: hubNow, utc_offset_ms: 0 } } }) } });
+    render(TABLET, h.fetch);
+    await signIn();
+    sockets[0]!.frame(UP);
+    await flush(6);
+    expect(m.container.querySelector('.clock')!.textContent).toBe('2:04 PM');
+    // the hub restarts with its clock on (the laptop slept: the old hub lagged): the socket drops and comes back
+    hubNow = NOW + 2 * 60 * 60_000 + 41 * 60_000;
+    act(() => sockets[0]!.onclose?.({ code: 1006, reason: '' }));
+    await flush();
+    act(() => lastTimers.advance(600));
+    await flush();
+    sockets[sockets.length - 1]!.frame(UP);
+    await flush(8);
+    expect(m.container.querySelector('.clock')!.textContent).toBe('4:45 PM');
+  });
+
   it('[01d #57 client; AD-T42-2] local activity (an accepted command) moves the header deadline to hub-now + 2 h', async () => {
     await openR1();
     const bind = () => m.container.querySelector('header.top .brand .bind')?.textContent ?? null;
@@ -506,18 +526,20 @@ describe('[02a §8 Top bar] map wiring', () => {
     await signIn();
     sockets[0]!.frame({ type: 'catch_up', as_of_seq: 1, state: { tables: MAP } });
     await flush(6);
-    const seg = m.container.querySelector('header.top .seg')!;
-    expect([...seg.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Ground floor2', 'Rooftop1']);
+    // ⚠️ 02a-DINE DN-G17 (lane U1a): the floor control is the Dine in floor's own bar (All floors + the floors), not the top bar's
+    expect(m.container.querySelector('header.top .seg')).toBeNull();
+    const seg = m.container.querySelector('main.dn-floor .dn-floors')!;
+    expect([...seg.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['All floors 3', 'Ground floor 2', 'Rooftop 1']);
     m.click(m.button('Rooftop', seg));
     await flush();
     expect(window.location.hash).toBe('#/tables?floor=FL2');
-    expect(m.container.querySelector('header.top .seg button[aria-pressed="true"]')?.textContent).toContain('Rooftop');
+    expect(m.container.querySelector('.dn-floors button[aria-pressed="true"]')?.textContent).toContain('Rooftop');
     // not on the inbox
     act(() => {
       window.location.hash = '#/inbox';
     });
     await flush();
-    expect(m.container.querySelector('header.top .seg')).toBeNull();
+    expect(m.container.querySelector('.dn-floors')).toBeNull();
   });
 
   it('[02a §8 Table map] the alert store rows reach the map (a call_waiter row shows in Needs you)', async () => {
@@ -529,7 +551,7 @@ describe('[02a §8 Top bar] map wiring', () => {
       alert: { alert_id: 'C1', kind: 'call_waiter', family: 'info', step: 0, escalation: false, set: 'recipient', for_staff_id: null, lock: { kind_label_key: 'alert.call_waiter.lock', table_code: 'T2', requester_name: 'Ali' }, raised_at: NOW - 120_000 },
     });
     await flush(6);
-    expect(m.container.querySelector('.side2')?.textContent).toContain('T2');
+    expect(m.container.querySelector('.dn-side')?.textContent).toContain('T2');
   });
 });
 

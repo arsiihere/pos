@@ -51,6 +51,23 @@ export function toPc437(text: string): { bytes: Uint8Array; lossy: boolean } {
   return { bytes: Uint8Array.from(out), lossy };
 }
 
+/**
+ * ⚠️ 03c v1.0.24 PQ2-1 (QA2 D2-39): the part of `text` the printer can print (NFC, the §3.6 mapping, PC437) and
+ * whether anything was dropped (Urdu, an emoji, …). A dropped character is left out — never `?` — and the spaces are
+ * tidied (runs to one, trimmed); a text with nothing dropped is returned unchanged (the mapping applies at print).
+ */
+export function printablePart(text: string): { text: string; lost: boolean } {
+  let kept = '';
+  let lost = false;
+  for (const raw of text.normalize('NFC')) {
+    const ch = ASCII_MAP.get(raw) ?? raw;
+    if (/\s/.test(ch)) kept += ' ';
+    else if (byteOf(ch) === undefined) lost = true;
+    else kept += ch;
+  }
+  return lost ? { text: kept.replace(/ +/g, ' ').trim(), lost } : { text, lost };
+}
+
 /** The text as the printer shows it: one character per column (for wrapping and the text preview). Split on newlines first: a newline maps to `?`. */
 export function mapText(text: string): string {
   let s = '';
@@ -93,7 +110,7 @@ export function renderText(doc: Doc, width_cols: 32 | 48): string {
     const block = 'fill' in raw ? { text: raw.last4 } : raw;
     if ('text' in block) {
       const align = block.align ?? 'left';
-      const size = block.size ?? 1;
+      const size = block.w ?? block.size ?? 1; // ⚠️ 03c v1.0.17 SL-3: the width wins over `size`
       for (const line of block.text.split(/\r?\n/).flatMap((p) => wrapText(mapText(p), Math.floor(cols / size)))) {
         const free = cols - line.length * size; // a size-2 character takes 2 printer columns
         if (align === 'right') out.push(' '.repeat(free) + line);

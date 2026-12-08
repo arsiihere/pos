@@ -8,8 +8,9 @@ import { MapIco, type MapIconName } from './Tile';
 // 02-S03 Needs you: Bill asked, late, calls, To clean, "Bilal is ordering"; the legend sits under the list (`.needs`).
 // Rows open the table sheet. "Bill paid {time}" (05) and "Void waiting" (04) are not shown until those modules.
 
-const TONE: Record<NeedsKind, string> = { bill: 'c-bill', late: 'c-warn', call: 'c-ordered', clean: 'c-clean', ordering: 'c-seated' };
-const ICON: Record<NeedsKind, MapIconName> = { bill: 'bill', late: 'clock', call: 'call', clean: 'clean', ordering: 'lock' };
+// ⚠️ U1b: the Dine in floor's new kinds (ready, naan, approval) never reach this legacy list's roles; mapped for the type
+const TONE: Record<NeedsKind, string> = { bill: 'c-bill', late: 'c-warn', call: 'c-ordered', clean: 'c-clean', ordering: 'c-seated', ready: 'c-eating', naan: 'c-warn', approval: 'c-seated' };
+const ICON: Record<NeedsKind, MapIconName> = { bill: 'bill', late: 'clock', call: 'call', clean: 'clean', ordering: 'lock', ready: 'clock', naan: 'clock', approval: 'lock' };
 
 function title(item: NeedsItem): string {
   switch (item.kind) {
@@ -20,9 +21,12 @@ function title(item: NeedsItem): string {
     case 'call':
       return t('tables.ny.call');
     case 'clean':
-      return t('tables.ny.clean');
+      // ⚠️ 02a v1.1.18 DN-47 (QA12-1): the one paid-state rule's words — "Paid · N coming", else "To clean"
+      return item.food === true ? fill(t('dn.st.paid_n'), { n: String(item.count ?? 0) }) : t('tables.ny.clean');
     case 'ordering':
       return fill(t('tables.ny.ordering'), { name: item.who ?? '' });
+    default:
+      return t('tables.ny.clean');
   }
 }
 

@@ -1,0 +1,665 @@
+import { t } from '../../../i18n';
+import { fill } from '../../../i18n/en';
+import { Fragment, useEffect, useState, type ReactNode } from 'react';
+import { dt, DtText, TText, type DeskKey } from '../i18n';
+import { Chip, Ico, Kbd, Money, Num, Rs, Sec, Tm } from '../parts';
+import { RowTitle, shownId } from '../Rail';
+import { methodName, PayShell, Methods, receiptStateOf, receiptText, type MethodTotals } from '../PayCol';
+import { breakdown, majorOf, money } from '../format';
+import type { DeskTodayRow, DeskBill } from '../data/types';
+import type { ApprovalFacts, FlowReturn, ReturnReason } from '../data/flows-types';
+import { previewTotal } from './Discount';
+import { Reasons, Shield, Sheet, Waiting, WaitingFoot } from './parts';
+import { groupBillLines } from '../../billing/parts';
+import { paidBillMinor, refundedInFull } from '../model';
+import type { VerifyState } from '../../billing/contracts';
+
+// 05 v1.0.43 DU-4, DU-17 (frames PaidToday, PaidTodaySearch, ReopenSheet, ReopenGiveBack, ReturnItemSheet,
+// ReturnGiveBack, ReturnGiveBackUrdu; gen/frames_flows.py `paid_rows`, `paid_panel`, `reopen_*`; frames_r2.py
+// `return_*`): today's paid bills (DB-11), a picked one's facts and actions, Reopen (a manager says yes; payments stay;
+// a lower total shows Give back in notes) and Return an item (DB-12: steppers from 0, whole bill, reason chips, the
+// money back live, one approval, then "Gave back · print credit note").
+
+export type PaidMethod = 'cash' | 'card' | 'qr';
+export const methodOf = (modeId: string | undefined): PaidMethod => (modeId === 'cash' ? 'cash' : modeId === 'card' || modeId === undefined ? 'card' : 'qr');
+
+function MethodChip({ m }: { m: { mode_id: string; name: string } }) {
+  if (m.mode_id === 'cash') return <Chip icon="cash">{dt('pay.cash')}</Chip>;
+  // ⚠️ 05 v1.0.52 QA4-6 (R4-6): the full method name ("Card · HBL")
+  if (m.mode_id === 'card' || /^card\b/i.test(m.name)) return <Chip tone="info" icon="card">{methodName({ ...m, kind: 'card' })}</Chip>;
+  return (
+    <Chip tone="info" icon="qr">
+      {methodName(m)}
+    </Chip>
+  );
+}
+
+/** frames_flows.py `paid_rows`: one paid bill in the rail */
+
+type RowInvoice = DeskTodayRow['invoices'][number] & { first: boolean };
+/** ⚠️ 05 v1.0.70 QA12-12: a paid bill's ONE paid time — its receipt's (the latest invoice's paid time), else the
+ *  bill's close; the Paid list row, the paid panel and the To pay search chip all show this (QA: 4:06 vs 4:04) */
+export function paidAtOf(r: Pick<DeskTodayRow, 'invoices' | 'closed_at'>): number | null {
+  const at = r.invoices.map((iv) => iv.paid_at).filter((x): x is number => typeof x === 'number');
+  return at.length > 0 ? Math.max(...at) : r.closed_at;
+}
+
+/** ⚠️ 05 v1.0.61 QA8-NIT: the Paid list's rows — one per invoice, a bill's invoices together in their order; with
+ *  `byTime`, bills newest first by the latest time their rows show (an invoice's own paid time, else the bill's close),
+ *  the hub's order breaking ties */
+type PaidInvoice = DeskTodayRow['invoices'][number];
+export function paidListRows(rows: readonly DeskTodayRow[], byTime: boolean): Array<{ r: DeskTodayRow; iv: PaidInvoice | null; i: number }> {
+  const shownAt = (r: DeskTodayRow, iv: PaidInvoice | null) => (iv !== null && iv.total_minor !== undefined && iv.paid_at !== undefined ? iv.paid_at : (r.closed_at ?? r.opened_at));
+  const keyOf = (r: DeskTodayRow) => (r.invoices.length === 0 ? shownAt(r, null) : Math.max(...r.invoices.map((iv) => shownAt(r, iv))));
+  const ordered = byTime ? rows.map((r, k) => ({ r, k, at: keyOf(r) })).sort((a, b) => b.at - a.at || a.k - b.k).map((x) => x.r) : rows;
+  return ordered.flatMap((r) => (r.invoices.length > 0 ? r.invoices.map((iv, i) => ({ r, iv: iv as PaidInvoice | null, i })) : [{ r, iv: null, i: 0 }]));
+}
+
+export function PaidRow({ r, sel, reopened, clock, onPick, invoice }: { r: DeskTodayRow; sel: boolean; reopened: boolean; clock: (ms: number) => string; onPick: () => void; invoice?: RowInvoice }) {
+  // ⚠️ 05 v1.0.52 QA4-17 (R4-17): a split bill shows one row per invoice (its own ref, whole — never "QAS000…")
+  const inv: RowInvoice = invoice ?? { ...(r.invoices[0] ?? { invoice_id: '', invoice_ref: '', fiscal_number: null, split_no: 1 }), first: true };
+  // ⚠️ 05 v1.0.54 QA5-4 (R5-4, R5-43): the row IS the invoice — its own payer, amount, time and methods (QAS000015 is
+  // "Sana · Card · HBL Rs 369", never "Ali · Rs 777"; QAS000014 keeps 7:15 PM · Rs 1,535, never rewritten).
+  // ⚠️ 05 v1.0.57 P2 (R6-3): EVERY invoice row (one invoice or many) — its payers with their own amounts ("Ali Rs 500 ·
+  // Sana Rs 426", never folded into the closer), its paid time (the receipt's); in "Paid · my shift" my money only
+  const own = inv.total_minor !== undefined;
+  const methods = own && inv.methods !== undefined ? inv.methods : [...new Map(r.methods.map((m) => [m.mode_id, m])).values()];
+  const at = own && inv.paid_at !== undefined ? inv.paid_at : r.closed_at;
+  const payers = inv.payers ?? [];
+  const by = payers.length > 1 ? payers.map((x) => `${x.name ?? '—'} ${money(x.amount_minor)}`).join(' · ') : payers.length === 1 ? payers[0]!.name : own && inv.paid_by_name !== undefined ? inv.paid_by_name : r.taken_by_name;
+  const mineMinor = payers.filter((x) => x.mine).reduce((a, x) => a + x.amount_minor, 0);
+  const amount = own ? (mineMinor > 0 && mineMinor !== inv.total_minor && payers.some((x) => !x.mine) ? mineMinor : inv.total_minor!) : null;
+  // ⚠️ 05 v1.0.72 QA14-19 (MINOR): a bill returned in full reads "Refunded" at Rs 0 (never "Rs 1,158 · Cash")
+  const refunded = refundedInFull(r);
+  return (
+    <button type="button" className={`dk-row dk-t--${r.order_type}${sel ? ' is-sel' : ''}`} onClick={onPick} data-paid-row={r.bill_id}>
+      <span className={`dk-id${r.order_type === 'parking' ? ' dk-id--plate' : ''}${r.identifier.includes('+') ? ' dk-id--long' : ''}`} dir="ltr">
+        {shownId(r.identifier)}
+      </span>
+      <span className="dk-row__m">
+        <b className="mono dk-u2-inv" dir="ltr">
+          {inv.invoice_ref}
+        </b>
+        <small>
+          {/* ⚠️ 05 v1.0.55 QA5-19 (R5-19): every row has a time (a bill not closed yet: when it opened) */}
+          <Tm>{clock(at ?? r.opened_at)}</Tm>
+          {by !== null && <> · {by}</>}
+        </small>
+      </span>
+      <span className="dk-row__r">
+        {/* ⚠️ 05 v1.0.50 QD-11 (R3-12, F43), S8: the one paid-bill amount — the figure the paid bill's head and footer show */}
+        {refunded ? inv.first ? <Money m={0} /> : null : amount !== null ? <Money m={amount} /> : inv.first ? <Money m={paidBillMinor(r)} /> : <small className="muted">{fill(t('billing.desk.split_part'), { n: String(inv.split_no) })}</small>}
+        <span className="row dk-x-gap6">
+          {/* ⚠️ 05 v1.0.52 QA4-17 (R4-17, S5): a wallet payment marked Not received is marked on its row */}
+          {inv.first && (r.not_received_minor ?? 0) > 0 && (
+            <Chip tone="warn" icon="warn">
+              {t('billing.desk.not_received_chip')}
+            </Chip>
+          )}
+          {reopened && (
+            <Chip tone="warn" icon="undo">
+              {dt('paid.reopened')}
+            </Chip>
+          )}
+          {refunded ? (
+            <Chip tone="warn" icon="undo">
+              {t('billing.desk.refunded_chip')}
+            </Chip>
+          ) : (
+            methods.map((m) => <MethodChip key={m.mode_id} m={m} />)
+          )}
+        </span>
+      </span>
+    </button>
+  );
+}
+
+/** the rail body of the Paid today segment (or its search) */
+export function PaidList({ rows, q, count, selId, reopenedIds, clock, onPick, openHits, openCount = 0 }: { rows: DeskTodayRow[] | null; q: string; count: number | null; selId: string | null; reopenedIds: ReadonlySet<string>; clock: (ms: number) => string; onPick: (r: DeskTodayRow) => void; openHits?: ReactNode; openCount?: number }) {
+  return (
+    <>
+      {q !== '' ? (
+        <Sec icon="search">
+          <DtText k="desk.found" v={{ n: <Num>{(rows?.length ?? 0) + openCount}</Num> }} />
+        </Sec>
+      ) : (
+        // ⚠️ 05 v1.0.55 QA5-19 (R5-19): the list's header is the tab's name ("Paid · my shift", never "PAID TODAY")
+        <Sec icon="checkc" count={count ?? rows?.length ?? 0} tone="ok">
+          {t('billing.desk.paid_my_shift')}
+        </Sec>
+      )}
+      {q !== '' && rows !== null && rows.length === 0 && (openHits === undefined || openHits === null) && <div className="tk-hint">{dt('desk.nothing')}</div>}
+      {/* ⚠️ 05 v1.0.57 P2 (R6-3): one row per invoice, every bill. ⚠️ 05 v1.0.61 QA8-NIT: newest paid first, by the time
+          each row shows (a split's first part paid at 1:09 sits below the 1:20 rows; search keeps its own order) */}
+      {paidListRows(rows ?? [], q === '').map(({ r, iv, i }) =>
+        iv !== null ? (
+          <PaidRow key={`${r.bill_id}:${iv.invoice_id}`} r={r} invoice={{ ...iv, first: i === 0 }} sel={r.bill_id === selId} reopened={reopenedIds.has(r.bill_id) || r.reopen_count > 0} clock={clock} onPick={() => onPick(r)} />
+        ) : (
+          <PaidRow key={r.bill_id} r={r} sel={r.bill_id === selId} reopened={reopenedIds.has(r.bill_id) || r.reopen_count > 0} clock={clock} onPick={() => onPick(r)} />
+        ),
+      )}
+      {q !== '' && openHits}
+    </>
+  );
+}
+
+const Facts = ({ rows }: { rows: Array<[ReactNode, ReactNode]> }) => (
+  <dl className="dk-facts">
+    {rows.map(([a, b], i) => (
+      <Fragment key={i}>
+        <dt>{a}</dt>
+        {/* ⚠️ 05 v1.0.61 QA8-17: a fact reads as words ("Bill Rs 1,301"), never run together */}{' '}
+        <dd>{b}</dd>
+      </Fragment>
+    ))}
+  </dl>
+);
+
+const Mono = ({ children }: { children: ReactNode }) => (
+  <span className="mono" dir="ltr">
+    {children}
+  </span>
+);
+
+/** "Imran · Imran’s phone · 2:09 PM" */
+const Approver = ({ a, clock }: { a: ApprovalFacts; clock: (ms: number) => string }) => (
+  <>
+    {a.by_name}
+    {a.device_name !== null && <> · {a.device_name}</>} · <Tm>{clock(a.at)}</Tm>
+  </>
+);
+
+/** frames_flows.py `paid_panel`: the paid bill's facts and its actions */
+export function PaidPanel({ bill, row, clock, onReprint, onReturn, onReopen, onScreen, offline, verify }: { bill: DeskBill; row: DeskTodayRow; clock: (ms: number) => string; onReprint: () => void; onReturn: () => void; onReopen: () => void; onScreen: (() => void) | null; offline: boolean; verify?: Readonly<Record<string, { reference: string | null; state: VerifyState }>> }) {
+  const ins = bill.splits.flatMap((s) => s.payments).filter((p) => p.direction === 'in');
+  const receipt = receiptStateOf(bill.prints);
+  const inv = row.invoices[0];
+  const how: ReactNode[] = ins.map((p) =>
+    p.mode_id === 'cash' ? (
+      <span key={p.payment_id}>
+        {dt('pay.cash')} <Rs m={p.amount_minor} />
+        {p.tendered_minor !== null && (
+          <>
+            {' · '}
+            {dt('pay.gave')} <Rs m={p.tendered_minor} /> · {dt('pay.change')} <Rs m={p.change_minor} />
+          </>
+        )}
+      </span>
+    ) : (
+      <span key={p.payment_id} data-paid-pay={p.payment_id}>
+        {methodName({ mode_id: p.mode_id, name: p.mode_name })} <Rs m={p.amount_minor} />
+        {/* ⚠️ 05 v1.0.50 QD-13 (R3-19): a wallet payment's reference and its to-verify state (the hub's to-verify read) */}
+        {verify?.[p.payment_id] !== undefined && (
+          <>
+            {verify[p.payment_id]!.reference !== null && (
+              <>
+                {' · '}
+                <Mono>{verify[p.payment_id]!.reference}</Mono>
+              </>
+            )}{' '}
+            <Chip tone={verify[p.payment_id]!.state === 'verified' ? 'ok' : 'warn'}>{t(`billing.verify.${verify[p.payment_id]!.state}` as const)}</Chip>
+          </>
+        )}
+      </span>
+    ),
+  );
+  const offAttr = offline ? { 'aria-disabled': true as const } : {};
+  const refunded = refundedInFull(row); // ⚠️ 05 v1.0.71 QA13-17: nothing is left to return
+  return (
+    <PayShell
+      body={
+        <>
+          <div className="dk-done__hero dk-u2-p14">
+            <Ico n="checkc" />
+            <b>
+              {/* ⚠️ 05 v1.0.71 QA13-17: returned in full → "Refunded · net Rs 0" (never "Paid · Rs 2,010") */}
+              {refunded ? fill(t('billing.desk.refunded_net'), { n: money(0) }) : <DtText k="done.paid" v={{ n: <Rs m={paidBillMinor(row)} /> }} />}
+            </b>
+          </div>
+          <Facts
+            rows={[
+              [dt('done.invoice'), <Mono key="i">{inv?.invoice_ref ?? ''}</Mono>],
+              [
+                dt('done.fiscal'),
+                inv?.fiscal_number ? (
+                  <span key="f">
+                    <Mono>{inv.fiscal_number}</Mono> <Chip tone="ok">✓</Chip>
+                  </span>
+                ) : bill.splits.some((s) => s.invoice?.fiscal_state === 'not_required') ? (
+                  // ⚠️ 05 v1.0.47 QA-13 (F42): one PRA status everywhere — not_required is "Not needed", never "sending…"
+                  t('desk.fiscal.not_needed')
+                ) : (
+                  dt('done.fiscal_wait')
+                ),
+              ],
+              [dt('paid.col.time'), <Tm key="t">{paidAtOf(row) === null ? '' : clock(paidAtOf(row)!)}</Tm>],
+              [dt('paid.col.by'), row.taken_by_name ?? ''],
+              [dt('done.method'), <span key="h">{how.map((h, i) => (i === 0 ? h : <span key={i}> + {h}</span>))}</span>],
+              // ⚠️ 05 v1.0.61 QA8-17 (R8-17): after a return both amounts are labelled — "Bill Rs 1,301" (the invoice
+              // total, as the Paid list keeps it), each credit note, then "After returns Rs 1,213"
+              ...(bill.returns.length === 0
+                ? []
+                : [[t('billing.desk.bill_row'), <span key="bt" className="money" dir="ltr" data-paid-bill>{money(row.total_minor)}</span>] as [ReactNode, ReactNode]]),
+              // ⚠️ 05 v1.0.59 QA7-10 (R7-10): a returned bill shows its credit note line ("Credit note QAC… −Rs 548")
+              ...bill.returns.map((x): [ReactNode, ReactNode] => [
+                fill(t('billing.desk.credit_row'), { ref: x.credit_invoice_ref }),
+                <span key={x.return_id} className="money" dir="ltr" data-paid-credit>
+                  {'−' + money(x.credit_minor)}
+                </span>,
+              ]),
+              ...(bill.returns.length === 0
+                ? []
+                : [[t('billing.desk.after_returns_row'), <span key="ar" className="money" dir="ltr" data-paid-after>{money(row.net_minor ?? row.total_minor - row.returned_minor)}</span>] as [ReactNode, ReactNode]]),
+              // ⚠️ 05 v1.0.62 QA9-1 (R9-1): the receipt's REAL state (receiptStateOf), never a fixed "Receipt printing"
+              [<Ico key="p" n="print" cls="ico ico--sm" />, <Chip key="c" tone={receipt?.state === 'failed' || receipt?.state === 'none' ? 'danger' : 'ok'}>{receipt === null ? t('billing.desk.receipt_printing') : receiptText(receipt)}</Chip>],
+            ]}
+          />
+        </>
+      }
+      foot={
+        <>
+          <button type="button" className="tk-btn tk-btn--xl tk-btn--block" onClick={onReprint}>
+            <Ico n="print" />
+            {/* ⚠️ 05 v1.0.58 QA6 NIT ("DUPLICATE #" with no number): the next copy's number always shows — a row with no
+                count (an older hub, a cross-tab search row) is a first reprint */}
+            <DtText k="paid.duplicate" v={{ n: <Num>{(Number.isFinite(row.reprint_count) ? row.reprint_count : 0) + 1}</Num> }} /> <Kbd k="P" />
+          </button>
+          {!refunded && (
+            <button type="button" className="tk-btn tk-btn--lg tk-btn--block" {...offAttr} onClick={() => !offline && onReturn()}>
+              <Ico n="undo" />
+              {dt('paid.return')}
+              <Shield />
+            </button>
+          )}
+          {/* ⚠️ 05 v1.0.72 QA14-19: returned in full — nothing to reopen */}
+          {!refunded && (
+            <button type="button" className="tk-btn tk-btn--lg tk-btn--block" {...offAttr} onClick={() => !offline && onReopen()}>
+              <Ico n="repeat" />
+              {dt('paid.reopen')}
+              <Shield />
+            </button>
+          )}
+          {/* G-18: shown only where a customer-screen bill message exists (none in 05a yet) */}
+          {onScreen !== null && (
+            <button type="button" className="tk-btn tk-btn--lg tk-btn--block" onClick={onScreen}>
+              <Ico n="eye" />
+              {dt('bill.more.screen')}
+            </button>
+          )}
+        </>
+      }
+    />
+  );
+}
+
+const Notes = ({ minor }: { minor: number }) => (
+  <div className="dk-give dk-u2-red">
+    {dt('pay.notes')}{' '}
+    {breakdown(majorOf(minor)).map(([v, c]) => (
+      <Chip key={v}>{`${c} × ${v.toLocaleString('en-US')}`}</Chip>
+    ))}
+  </div>
+);
+
+/** UI string with no hand-off key (urdu-todo): the chip on a credit note's number */
+const CREDIT_NOTE = 'credit note';
+
+// ---- reopen
+const REOPEN: Array<[string, DeskKey]> = [
+  ['wrong_item_billed', 'reopen.r.wrong_item'],
+  ['wrong_payment_mode', 'reopen.r.wrong_mode'],
+  ['customer_returned_item', 'reopen.r.returned'],
+  ['price_error', 'reopen.r.price'],
+  ['other', 'reopen.r.other'],
+];
+
+export function ReopenSheet({ bill, invoiceRef, waitingMin, busy, err, onClose, onAsk, onWithdraw }: { bill: DeskBill; invoiceRef: string; waitingMin: number | null; busy: boolean; err: ReactNode | null; onClose: () => void; onAsk: (reason: string, note: string) => void; onWithdraw: () => void }) {
+  const [reason, setReason] = useState<string | null>(null);
+  const [note, setNote] = useState('');
+  const ready = reason !== null && !busy && (reason !== 'other' || note.trim() !== '');
+  return (
+    <Sheet
+      title={<DtText k="reopen.title" v={{ n: <Mono>{invoiceRef}</Mono> }} />}
+      sub={
+        <>
+          <RowTitle r={bill} />
+          {bill.waiter_name !== null && <> · {bill.waiter_name}</>}
+        </>
+      }
+      width={820}
+      onClose={onClose}
+      foot={
+        waitingMin !== null ? (
+          <WaitingFoot onClose={onClose} />
+        ) : (
+          <>
+            <button type="button" className="tk-btn tk-btn--lg" onClick={onClose}>
+              {dt('common.close')}
+            </button>
+            <button type="button" className="tk-btn tk-btn--xl tk-btn--primary" {...(ready ? {} : { 'aria-disabled': true as const })} onClick={() => ready && onAsk(reason!, note.trim())}>
+              <Ico n="shield" />
+              {dt('reopen.ask')}
+            </button>
+          </>
+        )
+      }
+    >
+      <p className="muted dk-x-p17">{dt('reopen.sub')}</p>
+      <div className="dk-fld">
+        <label>{dt('disc.reason')}</label>
+        <Reasons items={REOPEN.map(([c, k]) => [c, dt(k)] as [string, ReactNode])} sel={reason} cols={2} onSel={(c) => waitingMin === null && setReason(c)} />
+      </div>
+      <div className="dk-fld">
+        <label>{dt('common.note')}</label>
+        <div className="dk-in">
+          <input dir="auto" aria-label={dt('common.note')} value={note} maxLength={200} readOnly={waitingMin !== null} onChange={(e) => setNote(e.currentTarget.value)} />
+        </div>
+      </div>
+      {err !== null && (
+        <div className="dk-why dk-why--danger">
+          <Ico n="warn" />
+          {err}
+        </div>
+      )}
+      {waitingMin !== null && <Waiting min={waitingMin} onWithdraw={onWithdraw} />}
+    </Sheet>
+  );
+}
+
+/** ReopenGiveBack: the reopened bill now costs less — give the difference back in notes */
+export function GiveBackPanel({ bill, totals, newTotal, paid, refund, clock, busy, err, onGive }: { bill: DeskBill & { reopened?: { credit_invoice_ref: string; approved: ApprovalFacts | null } | null }; totals: MethodTotals; newTotal: number; paid: number; refund: number; clock: (ms: number) => string; busy: boolean; err: ReactNode | null; onGive: () => void }) {
+  const r = bill.reopened ?? null;
+  return (
+    <PayShell
+      body={
+        <>
+          {err !== null && (
+            <div className="tk-banner tk-banner--danger dk-x-r14">
+              <Ico n="warn" />
+              <span>{err}</span>
+            </div>
+          )}
+          <div className="tk-banner tk-banner--warn dk-x-r14">
+            <Ico n="undo" />
+            <span>
+              <DtText k="reopen.give_back_sub" v={{ n: <Rs m={newTotal} />, m: <Rs m={paid} /> }} />
+            </span>
+          </div>
+          <Methods sel="cash" totals={totals} compact onPick={() => undefined} />
+          <div className="tk-change tk-change--short dk-u2-p18">
+            <span>{dt('reopen.give_back')}</span>
+            <Money m={refund} />
+          </div>
+          <Notes minor={refund} />
+          {r !== null && (
+            <Facts
+              rows={[
+                [
+                  dt('done.invoice'),
+                  <span key="c">
+                    <Mono>{r.credit_invoice_ref}</Mono> <Chip tone="warn">{CREDIT_NOTE}</Chip>
+                  </span>,
+                ],
+                ...(r.approved ? ([[dt('trail.col.ok'), <Approver key="a" a={r.approved} clock={clock} />]] as Array<[ReactNode, ReactNode]>) : []),
+              ]}
+            />
+          )}
+        </>
+      }
+      foot={
+        <button type="button" className="tk-btn tk-btn--xl tk-btn--block tk-btn--danger dk-paid" {...(busy ? { 'aria-disabled': true as const } : {})} onClick={() => !busy && onGive()} data-paid>
+          <Ico n="cash" />
+          {dt('reopen.give_back_btn')} <Kbd k="Enter" />
+        </button>
+      }
+    />
+  );
+}
+
+// ---- return an item (DB-12)
+const RETURN: Array<[ReturnReason, DeskKey]> = [
+  ['cold', 'ret.r.cold'],
+  ['wrong_item', 'ret.r.wrong'],
+  ['quality', 'ret.r.quality'],
+  ['late', 'ret.r.late'],
+  ['other', 'ret.r.other'],
+];
+export const returnReasonLabel = (c: string | undefined) => {
+  const k = RETURN.find(([x]) => x === c)?.[1];
+  return k ? dt(k) : (c ?? '');
+};
+
+export interface ReturnAsk {
+  lines: Array<{ order_item_id: string; units: number }> | 'all';
+  reason_code: ReturnReason;
+  note?: string;
+}
+
+
+/** ⚠️ 05 v1.0.48 QB-2 (R2-Q2): the hub's figure of a return (`return-preview`) — null while it is read or when it can't be */
+// ⚠️ 05 v1.0.50 S8: `{ credit_minor }` only — the money always goes back as cash
+export type ReturnPreviewFn = (lines: ReturnAsk['lines']) => Promise<{ credit_minor: number } | null>;
+
+/** ⚠️ 05 v1.0.61 QA8-16 (R8-16): the methods a bill was paid by, each by its full name (the desk's `modeName`, else the
+ *  payment's own name through methodName), in order, joined " + "; null when it has no payment in */
+export function paidByText(bill: DeskBill, modeName?: (mode_id: string) => string): string | null {
+  const names = bill.splits
+    .flatMap((s) => s.payments)
+    .filter((p) => p.direction === 'in')
+    .map((p) => (modeName !== undefined ? modeName(p.mode_id) : methodName({ mode_id: p.mode_id, name: p.mode_name })));
+  const distinct = [...new Set(names)];
+  return distinct.length === 0 ? null : distinct.join(' + ');
+}
+
+export function ReturnSheet({ bill, invoiceRef, paidMethod, waitingMin, busy, err, onClose, onAsk, onWithdraw, preview, modeName }: { bill: DeskBill; invoiceRef: string; paidMethod: PaidMethod; waitingMin: number | null; busy: boolean; err: ReactNode | null; onClose: () => void; onAsk: (a: ReturnAsk) => void; onWithdraw: () => void; preview?: ReturnPreviewFn; modeName?: (mode_id: string) => string }) {
+  // 05 v1.0.33 STAB-5 (build-shots A-3): a split line's parts are one row (billing/parts.ts, the bill column's rule); the
+  // row steps its units and the ask names the parts not yet returned, one unit each
+  const live = groupBillLines(bill.lines.filter((l) => l.units - (l.returned_units ?? 0) > 0 && !l.tags.includes('comp'))).map(({ line, parts }) => ({
+    ...line,
+    left: parts.reduce((a, x) => a + x.units - (x.returned_units ?? 0), 0),
+    parts,
+  }));
+  const [back, setBack] = useState<Record<string, number>>({});
+  const [reason, setReason] = useState<ReturnReason | null>(null);
+  const [note, setNote] = useState('');
+  const split = bill.splits[0]!;
+  const paidTotal = split.totals.as_paid.total_minor;
+  const removed = live.reduce((a, l) => a + Math.round((l.base_minor * (back[l.order_item_id] ?? 0)) / l.units), 0);
+  const local = removed === 0 ? 0 : paidTotal - previewTotal(split.totals.as_paid, removed);
+  const all = live.every((l) => (back[l.order_item_id] ?? 0) === l.left);
+  const ready = removed > 0 && reason !== null && !busy && waitingMin === null && (reason !== 'other' || note.trim() !== '');
+  const step = (id: string, by: number, max: number) => waitingMin === null && setBack((x) => ({ ...x, [id]: Math.max(0, Math.min(max, (x[id] ?? 0) + by)) }));
+  const ask = () => {
+    if (!ready) return;
+    onAsk({ lines: linesOf(), reason_code: reason!, ...(note.trim() ? { note: note.trim() } : {}) });
+  };
+  function linesOf(): ReturnAsk['lines'] {
+    const take = (l: (typeof live)[number], n: number) => {
+      const out: Array<{ order_item_id: string; units: number }> = [];
+      for (const x of l.parts) {
+        const k = Math.min(n, x.units - (x.returned_units ?? 0));
+        if (k > 0) out.push({ order_item_id: x.order_item_id, units: k });
+        n -= Math.max(0, k);
+        if (n === 0) break;
+      }
+      return out;
+    };
+    return all ? 'all' : live.filter((l) => (back[l.order_item_id] ?? 0) > 0).flatMap((l) => take(l, back[l.order_item_id]!));
+  }
+  // ⚠️ 05 v1.0.48 QB-2 (R2-Q2, R2-7); ⚠️ 05 v1.0.50 S8: the figure before asking is the hub's one figure (the same the
+  // manager's card, the give-back and the paid list show), given back in cash; a local estimate only with no preview
+  const [hub, setHub] = useState<Awaited<ReturnType<ReturnPreviewFn>>>(null);
+  const linesKey = removed === 0 ? '' : JSON.stringify(linesOf());
+  useEffect(() => {
+    setHub(null);
+    if (preview === undefined || linesKey === '') return;
+    let on = true;
+    void preview(JSON.parse(linesKey) as ReturnAsk['lines']).then((r) => on && setHub(r));
+    return () => void (on = false);
+  }, [linesKey]);
+  const money = preview === undefined || removed === 0 ? local : (hub?.credit_minor ?? null);
+  return (
+    <Sheet
+      title={<DtText k="ret.title" v={{ n: <Mono>{invoiceRef}</Mono> }} />}
+      sub={
+        <>
+          <RowTitle r={bill} />
+          {/* ⚠️ 05 v1.0.61 QA8-16 (R8-16): the money it reverses, named as paid ("Card · HBL"), never just "Card" */}
+          {bill.waiter_name !== null && <> · {bill.waiter_name}</>} · {paidByText(bill, modeName) ?? (paidMethod === 'cash' ? dt('pay.cash') : paidMethod === 'card' ? dt('pay.card') : dt('pay.qr'))} <Rs m={paidTotal} />
+        </>
+      }
+      width={980}
+      onClose={onClose}
+      foot={
+        waitingMin !== null ? (
+          <WaitingFoot onClose={onClose} />
+        ) : (
+          <>
+            <button type="button" className="tk-btn tk-btn--lg" onClick={onClose}>
+              {dt('common.close')}
+            </button>
+            <button type="button" className="tk-btn tk-btn--xl tk-btn--primary" {...(ready ? {} : { 'aria-disabled': true as const })} onClick={ask} data-ret-ask>
+              <Ico n="shield" />
+              {dt('ret.ask')}
+            </button>
+          </>
+        )
+      }
+    >
+      <p className="muted dk-x-p17">{dt('ret.sub')}</p>
+      <div className="row dk-u2-head">
+        <b>{dt('ret.what')}</b>
+        <button type="button" className="tk-btn" onClick={() => waitingMin === null && setBack(Object.fromEntries(live.map((l) => [l.order_item_id, l.left])))}>
+          <Ico n="undo" />
+          {dt('ret.whole')}
+        </button>
+      </div>
+      <div className="dk-lines dk-u2-flat">
+        {live.map((l) => {
+          const n = back[l.order_item_id] ?? 0;
+          const max = l.left;
+          return (
+            <div key={l.order_item_id} className={`dk-ln dk-u2-ret${n > 0 ? ' dk-u2-on' : ''}`}>
+              <span className="q" dir="ltr">
+                {max}×
+              </span>
+              <span className="n">{l.name}</span>
+              <Money m={l.base_minor} />
+              <span className="row dk-x-gap6" dir="ltr">
+                <button type="button" className="tk-btn dk-u2-step" aria-label="−" onClick={() => step(l.order_item_id, -1, max)}>
+                  <Ico n="minus" />
+                </button>
+                <b className="dk-u2-n">{n}</b>
+                <button type="button" className="tk-btn dk-u2-step" aria-label="+" onClick={() => step(l.order_item_id, 1, max)}>
+                  <Ico n="plus" />
+                </button>
+              </span>
+            </div>
+          );
+        })}
+      </div>
+      <div className="dk-fld">
+        <label>{dt('disc.reason')}</label>
+        <Reasons items={RETURN.map(([c, k]) => [c, dt(k)] as [ReturnReason, ReactNode])} sel={reason} cols={5} onSel={(c) => waitingMin === null && setReason(c)} />
+      </div>
+      {reason === 'other' && (
+        <div className="dk-fld">
+          <label>{dt('common.note')}</label>
+          <div className="dk-in">
+            <input dir="auto" aria-label={dt('common.note')} value={note} maxLength={200} onChange={(e) => setNote(e.currentTarget.value)} />
+          </div>
+        </div>
+      )}
+      <div className="dk-kv dk-kv--b">
+        {dt('ret.back')}{' '}
+        {/* ⚠️ 05 v1.0.50 S8: always cash from the drawer, whatever the bill was paid with */}
+        <small>· {dt('ret.how_back')}</small>
+        {money === null ? <span className="money">—</span> : <Money m={money} />}
+      </div>
+      {err !== null && (
+        <div className="dk-why dk-why--danger">
+          <Ico n="warn" />
+          {err}
+        </div>
+      )}
+      {waitingMin !== null && <Waiting min={waitingMin} onWithdraw={onWithdraw} />}
+    </Sheet>
+  );
+}
+
+/** ReturnGiveBack: approved — give the money back, the credit note prints */
+export function ReturnGivePanel({ bill, ret, clock, busy, err, onGive }: { bill: DeskBill; ret: FlowReturn; clock: (ms: number) => string; busy: boolean; err: ReactNode | null; onGive: () => void }) {
+  // ⚠️ 05 v1.0.50 S8 (replaces QB-2's refund by mode): the hub's one figure, given back in cash from this drawer
+  const give = () => {
+    if (!busy) onGive();
+  };
+  const paid = bill.splits.flatMap((s) => s.payments).reduce((a, p) => a + (p.direction === 'in' ? p.amount_minor : -p.amount_minor), 0);
+  // ⚠️ 05 v1.0.46 DU-42: an older hub's return names no lines; with one return on the bill, its lines are the returned
+  // units. ⚠️ 05 v1.0.61 QA8-NIT: the hub names every return's own lines (the second credit note's "Why?" too)
+  const lines = ret.lines ?? ((bill.returns ?? []).length === 1 ? bill.lines.filter((l) => (l.returned_units ?? 0) > 0).map((l) => ({ order_item_id: l.order_item_id, units: l.returned_units! })) : []);
+  const what = lines
+    .map((l) => {
+      const line = bill.lines.find((x) => x.order_item_id === l.order_item_id);
+      return line ? `${l.units} × ${line.name}` : null;
+    })
+    .filter((x): x is string => x !== null)
+    .join(', ');
+  return (
+    <PayShell
+      body={
+        <>
+          {err !== null && (
+            <div className="tk-banner tk-banner--danger dk-x-r14" role="alert">
+              <Ico n="warn" />
+              <span>{err}</span>
+            </div>
+          )}
+          {ret.approved && (
+            <div className="dk-why dk-u2-ok">
+              <Ico n="checkc" />
+              {dt('ret.approved', { n: ret.approved.by_name })} · <Tm>{clock(ret.approved.at)}</Tm>
+            </div>
+          )}
+          <div className="dk-kv">
+            {dt('ret.new_total')}
+            <Money m={paid - ret.credit_minor} />
+          </div>
+          <div className="dk-kv">
+            {dt('ret.paid')}
+            <Money m={paid} />
+          </div>
+          {/* QB-12: what the hub did — the credit note is issued; the money is what is left to do */}
+          <div className="tk-change tk-change--short dk-u2-p18">
+            <span>{t('billing.desk.credit_issued_give')}</span>
+            <Money m={ret.credit_minor} />
+          </div>
+          <div className="dk-fld dk-refund" data-refund="cash">
+            <b>
+              <TText k="billing.desk.refund_cash" v={{ amount: <Rs m={ret.credit_minor} /> }} />
+            </b>
+            <Notes minor={ret.credit_minor} />
+          </div>
+          <Facts
+            rows={[
+              [
+                dt('done.invoice'),
+                <span key="c">
+                  <Mono>{ret.credit_invoice_ref}</Mono> <Chip tone="warn">{CREDIT_NOTE}</Chip>
+                </span>,
+              ],
+              ...(ret.approved ? ([[dt('trail.col.ok'), <Approver key="a" a={ret.approved} clock={clock} />]] as Array<[ReactNode, ReactNode]>) : []),
+              // ⚠️ 05 v1.0.45 DU-39: Why? only when known (the hub's returns[] carries no reason; this desk's own ask does)
+              ...(ret.reason_code !== undefined ? ([[dt('disc.reason'), `${returnReasonLabel(ret.reason_code)}${what ? ` · ${what}` : ''}`]] as Array<[ReactNode, ReactNode]>) : []),
+            ]}
+          />
+        </>
+      }
+      foot={
+        <button type="button" className="tk-btn tk-btn--xl tk-btn--block tk-btn--danger dk-paid" {...(busy ? { 'aria-disabled': true as const } : {})} onClick={give} data-paid>
+          <Ico n="cash" />
+          <DtText k="ret.give_btn" v={{ n: <Rs m={ret.credit_minor} /> }} /> <Kbd k="Enter" />
+        </button>
+      }
+    />
+  );
+}

@@ -81,6 +81,11 @@ function cook(order_id: string, ids: string[], o: { done?: boolean } = {}): void
   if (o.done !== false) append(hub, ids.map((order_item_id) => on(order_id, 'ItemDone', { order_item_id, done_at: hub.clock.branchNow() + 1_000, source: 'tap' })));
 }
 
+/** Done for lines already cooking. */
+const finish = (order_id: string, ids: string[]): void => {
+  append(hub, ids.map((order_item_id) => on(order_id, 'ItemDone', { order_item_id, done_at: hub.clock.branchNow() + 1_000, source: 'tap' })));
+};
+
 /** A dine-in on table T2 (no zone: lines on S1, point P1), held by S_WAIT. */
 function dineIn(ids: string[]): string {
   openSeating(hub, { table_id: FX.table, seating_id: 'SEAT1' });
@@ -224,7 +229,7 @@ describe('MarkReadyToServe (03b §3.5, §6.6)', () => {
     const cookWho = await cookSignedIn();
     const order_id = dineIn(['L1', 'L2', 'L3']);
     cook(order_id, ['L1', 'L2']);
-    cook(order_id, ['L3'], { done: false }); // ⚠️ 03b v1.0.10 (#77): cooking, so left out with no order_item_ids
+    // ⚠️ 03b v1.0.23 KQ1-2 (D1-13): L3 is not fired, so it stays on the order (a cooking L3 refuses the Ready)
 
     const reply = await ready(cookWho, order_id, { counted: true });
     expect(reply.status, JSON.stringify(reply.error)).toBe(200);
@@ -238,12 +243,13 @@ describe('MarkReadyToServe (03b §3.5, §6.6)', () => {
     const readyEvent = reply.events.find((e) => e.event_type === 'ReadyToServe')!;
     expect(readyEvent).toMatchObject({ stream_type: 'order', stream_id: order_id, actor_id: COOK.staff, device_id: cookWho.deviceId });
     expect(readyEvent.payload).toEqual({ order_id, point_id: POINT, order_item_ids: ['L1', 'L2'], added_ids: ['L1', 'L2'], forced_ids: [], table_id: FX.table, alert_id });
-    expect(stage('L3')).toBe('cooking');
+    expect(stage('L3')).toBe('added');
 
     const row = alertRow(alert_id);
     expect(row).toMatchObject({ kind: 'ready_to_serve', state: 'open', subject_stream_type: 'order', subject_stream_id: order_id, dedupe_key: `${order_id}:${POINT}:${FX.table}` });
     expect(JSON.parse(row.target_json)).toEqual({ kind: 'table_team', table_id: FX.table, depth: 'direct' });
-    expect(JSON.parse(row.values_json)).toEqual({ order_id, point_id: POINT, table_id: FX.table, window_ms: 90_000 });
+    // ⚠️ 03b v1.0.23 KQ1-5 (D1-11): + table_label
+    expect(JSON.parse(row.values_json)).toEqual({ order_id, point_id: POINT, table_id: FX.table, window_ms: 90_000, table_label: 'T2' });
     expect(JSON.parse(row.display_json)).toMatchObject({ table_code: null, point_code: 'Pass', kind_label_key: 'alert.ready_to_serve' });
     expect(JSON.parse(row.details_json!)).toEqual({ identifier: 'T2', lines: [naan(), naan()] });
     expect(passOrder(order_id)).toMatchObject({ ready_by: COOK.staff, ready_alert_id: alert_id, ready_table_id: FX.table });
@@ -308,7 +314,7 @@ describe('MarkReadyToServe (03b §3.5, §6.6)', () => {
     const alert_id = reply.result!.alert_id as string;
     const row = alertRow(alert_id);
     expect(JSON.parse(row.target_json)).toEqual({ kind: 'person', staff_id: 'S_CASH' });
-    expect(JSON.parse(row.values_json)).toEqual({ order_id, point_id: POINT, table_id: '', window_ms: 60_000 });
+    expect(JSON.parse(row.values_json)).toEqual({ order_id, point_id: POINT, table_id: '', window_ms: 60_000, table_label: '#1' }); // ⚠️ KQ1-5
     expect(row.dedupe_key).toBe(`${order_id}:${POINT}:-`);
     expect(JSON.parse(row.details_json!)).toEqual({ identifier: '#1', lines: [naan()] });
     // ⚠️ 03b v1.0.16 §3.5 step 5 (02b-tk R8): the lock names the takeaway by its token
@@ -354,7 +360,8 @@ describe('MarkReadyToServe (03b §3.5, §6.6)', () => {
     expect((await ready(cookWho, order_id)).error).toMatchObject({ code: 'POINT_NOT_FOUND', details: { point_id: POINT } });
   });
 
-  it('[03b #77] no done line and no open Ready, no order_item_ids → ITEM_WRONG_STAGE { order_id, stage } of the first line, nothing written', async () => {
+  // ⚠️ 03b v1.0.23 KQ1-2 (D1-13): a cooking line refuses with its own id and stage
+  it('[03b #77, KQ1-2] no done line and no open Ready, no order_item_ids → ITEM_WRONG_STAGE { order_item_id, stage } of the cooking line, nothing written', async () => {
     openDay(hub);
     const cookWho = await cookSignedIn();
     const order_id = takeaway(['L1', 'L2']);
@@ -362,16 +369,39 @@ describe('MarkReadyToServe (03b §3.5, §6.6)', () => {
     const before = eventCount();
     const reply = await ready(cookWho, order_id);
     expect(reply.status).toBe(409);
-    expect(reply.error).toEqual({ code: 'ITEM_WRONG_STAGE', details: { order_id, stage: 'cooking' } });
+    expect(reply.error).toEqual({ code: 'ITEM_WRONG_STAGE', details: { order_item_id: 'L1', stage: 'cooking' } });
     expect(eventCount()).toBe(before);
   });
 
-  it('[03b #78] order_item_ids with a cooking and a not-started line: ItemDone (tap) for each before the Ready, no early-Done confirm; ReadyToServe v2 forced_ids; a bad id → ITEM_WRONG_STAGE { order_item_id, stage }, nothing written', async () => {
+  it('[03b v1.0.26 KQ2-2] (D2-4 / D2-14) kitchen not done + counter done → Ready hands over the counter line (the kitchen line stays cooking, never marked Done); nothing done → ITEM_WRONG_STAGE', async () => {
+    openDay(hub);
+    const cookWho = await cookSignedIn();
+    const order_id = takeaway(['K1', 'C1']);
+    cook(order_id, ['K1'], { done: false }); // the kitchen line cooks
+    const before = eventCount();
+    expect((await ready(cookWho, order_id)).error).toEqual({ code: 'ITEM_WRONG_STAGE', details: { order_item_id: 'K1', stage: 'cooking' } });
+    expect((await ready(cookWho, order_id, { ids: ['K1'] })).error).toEqual({ code: 'ITEM_WRONG_STAGE', details: { order_item_id: 'K1', stage: 'cooking' } });
+    expect(eventCount()).toBe(before);
+    cook(order_id, ['C1']); // the counter line, done (at its fire)
+    for (const ids of [undefined, ['K1', 'C1']]) {
+      const reply = await ready(cookWho, order_id, ids === undefined ? {} : { ids });
+      expect(reply.status, JSON.stringify(reply.error)).toBe(200);
+      if (ids === undefined) {
+        expect(reply.events.map((e) => e.event_type)).not.toContain('ItemDone');
+        expect(reply.events.find((e) => e.event_type === 'ReadyToServe')!.payload).toMatchObject({ order_item_ids: ['C1'], added_ids: ['C1'], forced_ids: [] });
+      } else expect(reply.result).toMatchObject({ already: true });
+    }
+    expect([stage('K1'), stage('C1')]).toEqual(['cooking', 'done']);
+  });
+
+  // ⚠️ 03b v1.0.23 KQ1-2 (D1-13): was a forced Done of the cooking and not-started lines; now a fired line that is not
+  // done refuses the Ready, and an unfired line is never taken (it stays on the order)
+  it('[03b #78, KQ1-2, KQ2-2] order_item_ids with a cooking line → only the done lines go (only cooking / unfired picked → ITEM_WRONG_STAGE { L2, cooking }); once done, the unfired L3 stays out; forced_ids [] ; a bad id → ITEM_WRONG_STAGE', async () => {
     openDay(hub);
     const cookWho = await cookSignedIn();
     const order_id = takeaway(['L1', 'L2', 'L3', 'L4']);
     cook(order_id, ['L1']);
-    cook(order_id, ['L2'], { done: false }); // cooking, far below half its cook time
+    cook(order_id, ['L2'], { done: false });
     serveLines(hub, order_id, ['L4']);
 
     const before = eventCount();
@@ -379,20 +409,45 @@ describe('MarkReadyToServe (03b §3.5, §6.6)', () => {
     expect(bad.status).toBe(409);
     expect(bad.error).toEqual({ code: 'ITEM_WRONG_STAGE', details: { order_item_id: 'L4', stage: 'served' } });
     expect((await ready(cookWho, order_id, { ids: ['L_NONE'] })).error).toMatchObject({ code: 'ITEM_WRONG_STAGE', details: { order_item_id: 'L_NONE' } });
+    expect((await ready(cookWho, order_id, { ids: ['L2', 'L3'] })).error).toEqual({ code: 'ITEM_WRONG_STAGE', details: { order_item_id: 'L2', stage: 'cooking' } });
     expect(eventCount()).toBe(before);
+    // ⚠️ 03b v1.0.26 KQ2-2 (D2-4): the cooking L2 no longer refuses the whole Ready: the done L1 goes, L2 stays cooking
+    const first = await ready(cookWho, order_id, { ids: ['L1', 'L2', 'L3', 'L2'] });
+    expect(first.status, JSON.stringify(first.error)).toBe(200);
+    expect(first.events.find((e) => e.event_type === 'ReadyToServe')!.payload).toMatchObject({ order_item_ids: ['L1'], added_ids: ['L1'], forced_ids: [] });
+    expect(stage('L2')).toBe('cooking');
 
-    const reply = await ready(cookWho, order_id, { ids: ['L1', 'L2', 'L3', 'L2'] });
+    finish(order_id, ['L2']);
+    const reply = await ready(cookWho, order_id, { ids: ['L1', 'L2', 'L3'] });
     expect(reply.status, JSON.stringify(reply.error)).toBe(200);
-    expect(reply.result).toEqual({ alert_id: reply.result!.alert_id, forced: ['L2', 'L3'] });
-    const types = reply.events.map((e) => e.event_type);
-    const dones = reply.events.filter((e) => e.event_type === 'ItemDone');
-    expect(dones.map((e) => e.payload)).toEqual([
-      { order_item_id: 'L2', done_at: hub.clock.branchNow(), source: 'tap' },
-      { order_item_id: 'L3', done_at: hub.clock.branchNow(), source: 'tap' },
-    ]);
-    expect(types.indexOf('ItemDone')).toBeLessThan(types.indexOf('ReadyToServe'));
-    expect(reply.events.find((e) => e.event_type === 'ReadyToServe')!.payload).toMatchObject({ order_item_ids: ['L1', 'L2', 'L3'], added_ids: ['L1', 'L2', 'L3'], forced_ids: ['L2', 'L3'] });
-    expect([stage('L1'), stage('L2'), stage('L3')]).toEqual(['done', 'done', 'done']);
+    expect(reply.result).toEqual({ alert_id: reply.result!.alert_id });
+    expect(reply.events.map((e) => e.event_type)).not.toContain('ItemDone');
+    expect(reply.events.find((e) => e.event_type === 'ReadyToServe')!.payload).toMatchObject({ order_item_ids: ['L1', 'L2'], added_ids: ['L2'], forced_ids: [] });
+    expect([stage('L1'), stage('L2'), stage('L3')]).toEqual(['done', 'done', 'added']);
+  });
+
+  it('[03b v1.0.23 KQ1-1] (D1-1) Ready on one part of a split line takes every done part of its group; a cooking part refuses', async () => {
+    openDay(hub);
+    const cookWho = await cookSignedIn();
+    const order_id = takeaway(['P1', 'P2', 'P3', 'Q1']);
+    hub.deps.db.prepare("UPDATE order_lines SET part_of = 'P1' WHERE order_item_id IN ('P1', 'P2', 'P3')").run();
+    cook(order_id, ['P1', 'P2']);
+    cook(order_id, ['P3'], { done: false });
+    cook(order_id, ['Q1']);
+    const refused = await ready(cookWho, order_id, { ids: ['P1'] });
+    expect(refused.error).toEqual({ code: 'ITEM_WRONG_STAGE', details: { order_item_id: 'P3', stage: 'cooking' } });
+    finish(order_id, ['P3']);
+    const reply = await ready(cookWho, order_id, { ids: ['P1'] });
+    expect(reply.status, JSON.stringify(reply.error)).toBe(200);
+    expect(reply.events.find((e) => e.event_type === 'ReadyToServe')!.payload).toMatchObject({ order_item_ids: ['P1', 'P2', 'P3'] });
+
+    // a group with an unfired part stays back whole: Ready takes the done single line only
+    const other = takeaway(['R1', 'R2', 'S1']);
+    hub.deps.db.prepare("UPDATE order_lines SET part_of = 'R1' WHERE order_item_id IN ('R1', 'R2')").run();
+    cook(other, ['R1']);
+    cook(other, ['S1']);
+    const partial = await ready(cookWho, other);
+    expect(partial.events.find((e) => e.event_type === 'ReadyToServe')!.payload).toMatchObject({ order_item_ids: ['S1'] });
   });
 
   it('[03b #79] extend: an open Ready of L1, L2 and a press picking L3 → old alert closed overridden, one new alert (dedupe <base>:+L3) listing L1–L3; picking L1 again → already', async () => {
@@ -485,36 +540,36 @@ describe('UndoReadyToServe (03b §3.5, §6.7)', () => {
     expect(again.result!.alert_id).not.toBe(alert_id);
   });
 
-  it('[03b #80] a Ready that forced L2 (cooking) and L3 (not started): Undo → ItemDoneUndone for both (back to cooking), ReadyToServeUndone, alert closed undone; L1 stays done', async () => {
+  // ⚠️ 03b v1.0.23 KQ1-2 (D1-13): a Ready no longer forces a Done, so its Undo writes no ItemDoneUndone (an older hub's
+  // forced_ids are still undone by the same code)
+  it('[03b #80, KQ1-2] Undo of a Ready of done lines → ReadyToServeUndone + alert closed undone; the lines stay done', async () => {
     openDay(hub);
     const cookWho = await cookSignedIn();
     const order_id = takeaway(['L1', 'L2', 'L3']);
-    cook(order_id, ['L1']);
-    cook(order_id, ['L2'], { done: false });
+    cook(order_id, ['L1', 'L2']);
     const alert_id = (await ready(cookWho, order_id, { ids: ['L1', 'L2', 'L3'] })).result!.alert_id as string;
 
     const reply = await undo(cookWho, order_id);
     expect(reply.status, JSON.stringify(reply.error)).toBe(200);
-    expect(reply.events.map((e) => e.event_type)).toEqual(['ItemDoneUndone', 'ItemDoneUndone', 'ReadyToServeUndone', 'AlertClosed']);
-    expect(reply.events.slice(0, 2).map((e) => e.payload)).toEqual([{ order_item_id: 'L2' }, { order_item_id: 'L3' }]);
+    expect(reply.events.map((e) => e.event_type)).toEqual(['ReadyToServeUndone', 'AlertClosed']);
     expect(alertRow(alert_id)).toMatchObject({ state: 'closed', close_reason: 'undone' });
-    expect([stage('L1'), stage('L2'), stage('L3')]).toEqual(['done', 'cooking', 'cooking']);
+    expect([stage('L1'), stage('L2'), stage('L3')]).toEqual(['done', 'done', 'added']);
   });
 
-  it('[03b #80] Undo after an extending press takes back only that press: alert closed undone, a new alert for L1, L2, ReadyToServe { [L1, L2], added_ids [L1, L2] }, the forced L3 back to cooking; a second Undo → ReadyToServeUndone', async () => {
+  it('[03b #80] Undo after an extending press takes back only that press: alert closed undone, a new alert for L1, L2, ReadyToServe { [L1, L2], added_ids [L1, L2] }, L3 stays done (KQ1-2: no forced Done); a second Undo → ReadyToServeUndone', async () => {
     openDay(hub);
     const cookWho = await cookSignedIn();
     const order_id = takeaway(['L1', 'L2', 'L3']);
     cook(order_id, ['L1', 'L2']);
     await ready(cookWho, order_id);
-    cook(order_id, ['L3'], { done: false });
+    cook(order_id, ['L3']);
     const extended = (await ready(cookWho, order_id, { ids: ['L3'] })).result!.alert_id as string;
 
     const reply = await undo(cookWho, order_id);
     expect(reply.status, JSON.stringify(reply.error)).toBe(200);
     const types = reply.events.map((e) => e.event_type);
     expect(types).not.toContain('ReadyToServeUndone');
-    expect(types[0]).toBe('ItemDoneUndone');
+    expect(types).not.toContain('ItemDoneUndone');
     expect(alertRow(extended)).toMatchObject({ state: 'closed', close_reason: 'undone' });
     const rest = reply.events.find((e) => e.event_type === 'ReadyToServe')!.payload;
     expect(rest).toMatchObject({ order_item_ids: ['L1', 'L2'], added_ids: ['L1', 'L2'], forced_ids: [] });
@@ -522,7 +577,7 @@ describe('UndoReadyToServe (03b §3.5, §6.7)', () => {
     expect(reply.result).toEqual({ alert_id: fresh });
     expect(alertRow(fresh)).toMatchObject({ state: 'open', dedupe_key: `${order_id}:${POINT}:-:-L3` });
     expect(JSON.parse(alertRow(fresh).details_json!)).toEqual({ identifier: '#1', lines: [naan(), naan()] });
-    expect(stage('L3')).toBe('cooking');
+    expect(stage('L3')).toBe('done');
 
     const second = await undo(cookWho, order_id);
     expect(second.events.map((e) => e.event_type)).toEqual(['ReadyToServeUndone', 'AlertClosed']);
@@ -600,7 +655,8 @@ describe('[03b v1.0.16 §3.5, §6.21] per-point Ready, counter (K-2)', () => {
     expect((JSON.parse(step.payload) as { routes: Array<{ ref: string }> }).routes.map((r) => r.ref)).not.toContain(onCounter.deviceId);
   });
 
-  it('§3.5 step 2a (run 3 R3-M-5, #111): a pickup refuses a forced pick of an unmade line; done lines still go', async () => {
+  // ⚠️ 03b v1.0.23 KQ1-2 (D1-13): every order now refuses while a fired line cooks; done lines go once it is done
+  it('§3.5 step 2a (run 3 R3-M-5, #111; KQ1-2, KQ2-2): a pickup hands over its done lines while a fired line cooks; the cooking line alone refuses', async () => {
     openDay(hub);
     const cookWho = await cookSignedIn();
     const order_id = appendOrder(hub, {
@@ -610,9 +666,14 @@ describe('[03b v1.0.16 §3.5, §6.21] per-point Ready, counter (K-2)', () => {
     }).order_id;
     cook(order_id, ['L1']);
     cook(order_id, ['L2'], { done: false });
-    const forced = await ready(cookWho, order_id, { ids: ['L1', 'L2'] });
-    expect(forced.status).toBe(409);
-    expect(forced.error).toMatchObject({ code: 'ITEM_WRONG_STAGE', details: { order_item_id: 'L2', stage: 'cooking' } });
-    expect((await ready(cookWho, order_id, { ids: ['L1'] })).status).toBe(200);
+    // ⚠️ 03b v1.0.26 KQ2-2 (D2-4): the done L1 goes while L2 cooks; L2 alone refuses until done, then extends
+    const refused = await ready(cookWho, order_id, { ids: ['L2'] });
+    expect(refused.status).toBe(409);
+    expect(refused.error).toMatchObject({ code: 'ITEM_WRONG_STAGE', details: { order_item_id: 'L2', stage: 'cooking' } });
+    const partial = await ready(cookWho, order_id, { ids: ['L1', 'L2'] });
+    expect(partial.status).toBe(200);
+    expect(partial.events.find((e) => e.event_type === 'ReadyToServe')!.payload).toMatchObject({ order_item_ids: ['L1'] });
+    finish(order_id, ['L2']);
+    expect((await ready(cookWho, order_id, { ids: ['L2'] })).status).toBe(200);
   });
 });

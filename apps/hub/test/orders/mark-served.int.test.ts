@@ -5,6 +5,9 @@ import { defineCommand } from '../../src/commands/registry';
 import { commandRegistry } from '../../src/commands/route';
 import { markServedCommand } from '../../src/orders/commands/mark-served';
 import { orderLines } from '../../src/orders/exports';
+import { ordersProjection } from '../../src/orders/projection';
+import { createProjectionRegistry } from '../../src/projections/registry';
+import { registerHubProjections } from '../../src/lib/boot';
 import { voidUnits } from '../../src/orders/ledger';
 import { swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { aDirectory } from '../helpers/fixtures';
@@ -158,19 +161,23 @@ interface Reply {
 type Lines = Array<{ order_id: string; order_item_ids: string[] }>;
 let commandSeq = 0;
 
-async function serve(who: Who, lines: Lines, o: { commandId?: string; type?: 'MarkServed' | 'TestMarkServedCounted' } = {}): Promise<Reply> {
+async function serve(
+  who: Who,
+  lines: Lines,
+  o: { commandId?: string; type?: 'MarkServed' | 'TestMarkServedCounted'; customer_handover?: boolean; queuedAt?: number } = {},
+): Promise<Reply> {
   commandSeq += 1;
   const type = o.type ?? 'MarkServed';
   const res = await hub.app.inject({
     method: 'POST',
     url: `/commands/${type === 'MarkServed' ? 'mark-served' : 'test-mark-served-counted'}`,
-    headers: { authorization: `Bearer ${who.token}`, 'x-session-token': who.sessionToken },
+    headers: { authorization: `Bearer ${who.token}`, 'x-session-token': who.sessionToken, ...(o.queuedAt === undefined ? {} : { 'x-queued-at': String(o.queuedAt) }) },
     payload: {
       command_id: o.commandId ?? `cmd-${commandSeq}`,
       tenant_id: 'tenant-a',
       branch_id: 'branch-1',
       command_type: type,
-      payload: { lines },
+      payload: { lines, ...(o.customer_handover === undefined ? {} : { customer_handover: o.customer_handover }) },
       occurred_at: hub.clock.branchNow(),
       actor_id: who.staffId,
       device_id: who.deviceId,
@@ -198,6 +205,39 @@ async function serve(who: Who, lines: Lines, o: { commandId?: string; type?: 'Ma
 // ------------------------------------------------------------------------------------------- §3.7 / §6.4
 
 describe('MarkServed (02b §6.4, §3.7)', () => {
+  // ⚠️ D1-9 (owner 2026-12-03; 02b v1.0.42 §6.4 DN-9, DN-B22, DN-B23): a line waiting for its weight is never served.
+  it('[D1-9] a line waiting for its weight → 409 ITEM_WRONG_STAGE { order_item_id, stage: weight_pending }, nothing appended; served once weighed', async () => {
+    openDay(hub);
+    const order_id = appendOrder(hub, { order_type: 'takeaway', lines: [{ order_item_id: 'W1', item_id: FX.gram }] }).order_id;
+    expect(engine().lines.W1!.weight_pending).toBe(true);
+    fire(engine().lines.W1!.station_id, 'W1');
+    const waiter = signIn('S_WAITER');
+    const n = eventCount();
+    const r = await serve(waiter, [{ order_id, order_item_ids: ['W1'] }]);
+    expect(r.status).toBe(409);
+    expect(r.error).toEqual({ code: 'ITEM_WRONG_STAGE', details: { order_item_id: 'W1', stage: 'weight_pending' } });
+    expect(eventCount()).toBe(n);
+    append(draft('order', order_id, 'LineWeightSet', { order_item_id: 'W1', quantity: 750, line_total_minor: 30_000 }));
+    expect((await serve(waiter, [{ order_id, order_item_ids: ['W1'] }])).status).toBe(200);
+    expect(servedAt('W1').served_at).not.toBeNull();
+  });
+
+  it('[D1-9; 02b v1.0.42 §6.4 order per line] an unweighed line not fired yet reads stage added (unfired before weight_pending); the same refusal with customer_handover and on a queued replay', async () => {
+    openDay(hub);
+    const order_id = appendOrder(hub, { order_type: 'takeaway', lines: [{ order_item_id: 'W1', item_id: FX.gram }] }).order_id;
+    const waiter = signIn('S_WAITER');
+    const n = eventCount();
+    const early = await serve(waiter, [{ order_id, order_item_ids: ['W1'] }]);
+    expect(early.status).toBe(409);
+    expect(early.error).toEqual({ code: 'ITEM_WRONG_STAGE', details: { order_item_id: 'W1', stage: 'added' } });
+    fire(engine().lines.W1!.station_id, 'W1');
+    const handover = await serve(waiter, [{ order_id, order_item_ids: ['W1'] }], { customer_handover: true });
+    expect(handover.error).toEqual({ code: 'ITEM_WRONG_STAGE', details: { order_item_id: 'W1', stage: 'weight_pending' } });
+    const queued = await serve(waiter, [{ order_id, order_item_ids: ['W1'] }], { queuedAt: hub.clock.branchNow() });
+    expect(queued.error).toEqual({ code: 'ITEM_WRONG_STAGE', details: { order_item_id: 'W1', stage: 'weight_pending' } });
+    expect(eventCount()).toBe(n + 1); // the fire only
+  });
+
   it('[02b #22] lines of 2 orders: one ItemServed per order, OrderFoodServed after it, stockEffects in array form; a from-stock line with no Start consumes (AD-29 Q7)', async () => {
     openDay(hub, { stock: { [FX.stock]: 10_000 } });
     openSeating(hub, { table_id: FX.table, seating_id: 'SEAT1' });
@@ -223,7 +263,7 @@ describe('MarkServed (02b §6.4, §3.7)', () => {
       { order_id: o2, order_item_ids: ['N1', 'K2'] },
     ]);
     expect(reply.status).toBe(200);
-    expect(reply.result).toEqual({ served: 3, skipped: [] });
+    expect(reply.result).toEqual({ served: 3, skipped: [], table_label: null }); // ⚠️ 02b DN-4: not one dine-in seating
     const envelope = { actor_id: 'S_WAITER', device_id: waiter.deviceId };
     expect(reply.events.map((e) => [e.event_type, e.stream_id])).toEqual([
       ['ItemServed', o1],
@@ -257,17 +297,17 @@ describe('MarkServed (02b §6.4, §3.7)', () => {
     }).order_id;
     fire(FX.station, 'N1', 'N2');
     const waiter = signIn('S_WAITER');
-    expect((await serve(waiter, [{ order_id: o1, order_item_ids: ['N1'] }])).result).toEqual({ served: 1, skipped: [] });
+    expect((await serve(waiter, [{ order_id: o1, order_item_ids: ['N1'] }])).result).toEqual({ served: 1, skipped: [], table_label: null }); // ⚠️ 02b DN-4: not one dine-in seating
 
     const before = eventCount();
     const repeat = await serve(waiter, [{ order_id: o1, order_item_ids: ['N1'] }]);
     expect(repeat.status).toBe(200);
-    expect(repeat.result).toEqual({ served: 0, skipped: ['N1'] });
+    expect(repeat.result).toEqual({ served: 0, skipped: ['N1'], table_label: null }); // ⚠️ 02b DN-4: not one dine-in seating
     expect(repeat.events).toEqual([]);
     expect(eventCount()).toBe(before);
 
     const mixed = await serve(waiter, [{ order_id: o1, order_item_ids: ['N1', 'N2'] }]);
-    expect(mixed.result).toEqual({ served: 1, skipped: ['N1'] });
+    expect(mixed.result).toEqual({ served: 1, skipped: ['N1'], table_label: null }); // ⚠️ 02b DN-4: not one dine-in seating
     expect(mixed.events[0]!.payload).toEqual({ order_item_ids: ['N2'], source: 'tap' });
   });
 
@@ -304,7 +344,7 @@ describe('MarkServed (02b §6.4, §3.7)', () => {
     done(o1, 'C');
     const reply = await serve(signIn('S_WAITER'), [{ order_id: o1, order_item_ids: ['A', 'B', 'C'] }]);
     expect(reply.status).toBe(200);
-    expect(reply.result).toEqual({ served: 3, skipped: [] });
+    expect(reply.result).toEqual({ served: 3, skipped: [], table_label: null }); // ⚠️ 02b DN-4: not one dine-in seating
   });
 
   it('[02b #22] abandoned order (out of the engine, O16: counts as fired) → Served allowed, no stockEffects', async () => {
@@ -317,7 +357,7 @@ describe('MarkServed (02b §6.4, §3.7)', () => {
     expect(engine().lines.K1).toMatchObject({ stage: 'added', started_at: null });
     const reply = await serve(signIn('S_WAITER'), [{ order_id: o1, order_item_ids: ['K1'] }]);
     expect(reply.status).toBe(200);
-    expect(reply.result).toEqual({ served: 1, skipped: [] });
+    expect(reply.result).toEqual({ served: 1, skipped: [], table_label: null }); // ⚠️ 02b DN-4: not one dine-in seating
     expect(reply.events.map((e) => e.event_type)).toEqual(['ItemServed', 'OrderFoodServed']);
     expect(servedAt('K1').served_source).toBe('tap');
   });
@@ -396,7 +436,7 @@ describe('MarkServed (02b §6.4, §3.7)', () => {
     expect(reply.error).toEqual({ code: 'VALIDATION_FAILED', details: { issues: [{ path: 'lines.1.order_item_ids.1', message: 'deal header line' }] } });
     expect(eventCount()).toBe(before);
     // the parts are what is served
-    expect((await serve(waiter, [{ order_id: o2, order_item_ids: ['D1a', 'D1b'] }])).result).toEqual({ served: 2, skipped: [] });
+    expect((await serve(waiter, [{ order_id: o2, order_item_ids: ['D1a', 'D1b'] }])).result).toEqual({ served: 2, skipped: [], table_label: null }); // ⚠️ 02b DN-4: not one dine-in seating
   });
 
   it('[02b §3.7] a no-station line is served with no fired check (owner 2026-11-11 S-1 N-a)', async () => {
@@ -415,7 +455,7 @@ describe('MarkServed (02b §6.4, §3.7)', () => {
     expect(engine().lines.N1).toMatchObject({ stage: 'added', fired_at: null });
     const reply = await serve(signIn('S_WAITER'), [{ order_id: o1, order_item_ids: ['X1'] }]);
     expect(reply.status).toBe(200);
-    expect(reply.result).toEqual({ served: 1, skipped: [] });
+    expect(reply.result).toEqual({ served: 1, skipped: [], table_label: null }); // ⚠️ 02b DN-4: not one dine-in seating
     expect(reply.events.map((e) => e.event_type)).toEqual(['ItemServed']);
     expect(servedAt('X1').served_source).toBe('tap');
   });
@@ -537,7 +577,7 @@ describe('MarkServed scope (02b §3.14, C8)', () => {
     fire(FX.station, 'N1');
     const reply = await serve(signIn('S_WAITER'), [{ order_id: o1, order_item_ids: ['N1'] }]);
     expect(reply.status).toBe(200);
-    expect(reply.result).toEqual({ served: 1, skipped: [] });
+    expect(reply.result).toEqual({ served: 1, skipped: [], table_label: 'T2' }); // ⚠️ 02b DN-4
   });
 
   it('[02b §3.14] dine-in: own_tables = the current holder; my_floors = the current table\'s floor', async () => {
@@ -586,5 +626,75 @@ describe('MarkServed scope (02b §3.14, C8)', () => {
     expect(reply.status).toBe(200);
     expect(reply.events.every((e) => e.stream_type !== 'table')).toBe(true);
     expect(lockRow()).toEqual({ staff_id: 'S_OWN1', device_id: 'D_HOLDER' });
+  });
+});
+
+// ------------------------------------------------------------------------------------------- DN-4
+
+// ⚠️ 02b v1.0.42 DN-4 (DN-G4; hostile H-2; built in the U3 lane, 02b v1.0.43): Served names who and where.
+describe('[02b DN-4] Served names who and where', () => {
+  const seatingOrders = async (who: Who, seating_id: string) => {
+    const res = await hub.app.inject({ method: 'GET', url: `/queries/seating-orders?seating_id=${seating_id}`, headers: { authorization: `Bearer ${who.token}`, 'x-session-token': who.sessionToken } });
+    expect(res.statusCode, res.body).toBe(200);
+    return (res.json() as { data: { orders: Array<{ lines: Array<{ order_item_id: string; served_by_name: string | null }> }> } }).data.orders.flatMap((o) => o.lines);
+  };
+  const nameOf = (lines: Array<{ order_item_id: string; served_by_name: string | null }>, id: string) => lines.find((l) => l.order_item_id === id)!.served_by_name;
+
+  it('[DN-B15] served_by_name = the MarkServed actor; estimated / station actor / not served → null; a projection rebuild gives the same values', async () => {
+    openDay(hub);
+    openSeating(hub, { table_id: FX.table, seating_id: 'SEAT1' });
+    const o1 = appendOrder(hub, {
+      order_type: 'dine_in',
+      seating_id: 'SEAT1',
+      lines: ['N1', 'N2', 'N3', 'N4'].map((order_item_id) => ({ order_item_id, item_id: FX.naan })),
+    }).order_id;
+    fire(FX.station, 'N1', 'N2', 'N3', 'N4');
+    const waiter = signIn('S_WAITER');
+    expect((await serve(waiter, [{ order_id: o1, order_item_ids: ['N1'] }])).status).toBe(200);
+    append({ ...draft('order', o1, 'ItemServed', { order_item_ids: ['N2'], source: 'estimated' }), actor_id: null, device_id: 'hub' });
+    append({ ...draft('order', o1, 'ItemServed', { order_item_ids: ['N3'], source: 'tap' }), actor_id: null, device_id: 'D_KDS' });
+    const lines = await seatingOrders(waiter, 'SEAT1');
+    expect([nameOf(lines, 'N1'), nameOf(lines, 'N2'), nameOf(lines, 'N3'), nameOf(lines, 'N4')]).toEqual(['S_WAITER', null, null, null]);
+    expect((hub.deps.db.prepare('SELECT served_by FROM order_lines WHERE order_item_id = ?').get('N1') as { served_by: string }).served_by).toBe('S_WAITER');
+    // rebuild: the orders projection refolded from seq 0 gives the same column
+    const db = hub.deps.db;
+    const before = db.prepare('SELECT order_item_id, served_by FROM order_lines ORDER BY order_item_id').all();
+    db.pragma('foreign_keys = OFF');
+    ordersProjection().reset!(db);
+    db.pragma('foreign_keys = ON');
+    db.prepare("DELETE FROM projection_checkpoints WHERE projection = 'orders'").run();
+    const registry = createProjectionRegistry();
+    registerHubProjections(registry);
+    registry.catchUp(db, 'branch-1');
+    expect(db.prepare('SELECT order_item_id, served_by FROM order_lines ORDER BY order_item_id').all()).toEqual(before);
+  });
+
+  it('[DN-B16] MarkServed result table_label: one dine-in seating → its tables primary first ("T2 + T1" after a merge); takeaway or two seatings → null; statements stay 2–3', async () => {
+    openDay(hub);
+    openSeating(hub, { table_id: FX.table, seating_id: 'SEAT1' });
+    const o1 = appendOrder(hub, { order_type: 'dine_in', seating_id: 'SEAT1', lines: [{ order_item_id: 'N1', item_id: FX.naan }, { order_item_id: 'N2', item_id: FX.naan }] }).order_id;
+    const tk = appendOrder(hub, { order_type: 'takeaway', lines: [{ order_item_id: 'K1', item_id: FX.naan }] }).order_id;
+    fire(FX.station, 'N1', 'N2', 'K1');
+    const waiter = signIn('S_WAITER');
+    const one = await serve(waiter, [{ order_id: o1, order_item_ids: ['N1'] }], { type: 'TestMarkServedCounted' });
+    expect(one.result).toEqual({ served: 1, skipped: [], table_label: 'T2' });
+    expect(lastStatements).toBe(2);
+    expect((await serve(waiter, [{ order_id: tk, order_item_ids: ['K1'] }])).result).toMatchObject({ table_label: null });
+
+    // a merge: T1 (FREE) joins SEAT1 → "T2 + T1", primary first
+    append(draft('table', FX.table, 'TablesMerged', { into_seating_id: 'SEAT1', into_table_id: FX.table, table_ids: [FX.zoneTable], absorbed_seating_id: null, order_ids: [], by_staff_id: 'S_WAITER' }));
+    expect((await serve(waiter, [{ order_id: o1, order_item_ids: ['N2'] }])).result).toEqual({ served: 1, skipped: [], table_label: 'T2 + T1' });
+  });
+
+  it('[DN-B16] orders of two seatings in one MarkServed → table_label null', async () => {
+    openDay(hub);
+    openSeating(hub, { table_id: FX.table, seating_id: 'SEAT1' });
+    openSeating(hub, { table_id: FX.zoneTable, seating_id: 'SEAT2' });
+    const a = appendOrder(hub, { order_type: 'dine_in', seating_id: 'SEAT1', lines: [{ order_item_id: 'N1', item_id: FX.naan }] }).order_id;
+    const b = appendOrder(hub, { order_type: 'dine_in', seating_id: 'SEAT2', lines: [{ order_item_id: 'N2', item_id: FX.naan }] }).order_id;
+    fire(FX.station, 'N1');
+    fire(engine().lines.N2!.station_id, 'N2');
+    const r = await serve(signIn('S_WAITER'), [{ order_id: a, order_item_ids: ['N1'] }, { order_id: b, order_item_ids: ['N2'] }]);
+    expect(r.result).toEqual({ served: 2, skipped: [], table_label: null });
   });
 });

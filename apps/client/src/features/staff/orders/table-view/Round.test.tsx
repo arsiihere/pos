@@ -107,3 +107,153 @@ describe('[02b §8] Round forceOpen', () => {
     expect(head().hasAttribute('aria-expanded')).toBe(false);
   });
 });
+
+// ⚠️ 02b v1.0.38 S6b (lead 2026-12-01, QA4 R4-4): a held round on the tablet — "Held" and Send; a billed one never
+describe('[02b v1.0.38 S6b] a held round', () => {
+  const heldRound: SeatingOrder = { ...served, order_id: 'ROUND_2', held: true, lines: [sline('PAYE', { order_id: 'ROUND_2', stage: 'added', fired: false, served_at: null })] };
+  it('QA: Round 2 (Paye) held on T14 reads "Held" with "Send to kitchen"; Send names the round', () => {
+    m = mount();
+    const sent: string[] = [];
+    show({ order: heldRound, n: 2, onSendHeld: (id) => void sent.push(id) });
+    expect(m.container.querySelector('[data-held-round="ROUND_2"]')!.textContent).toBe('Held');
+    // ⚠️ 02a v1.1.15 DN-22 (QA D1-31): its line reads "Held" too, never "Later"
+    expect(m.text().match(/Held/g)).toHaveLength(2); // the round's chip and Paye's stage
+    expect(m.text()).not.toContain('Later');
+    m.click(m.container.querySelector<HTMLElement>('[data-send-held="ROUND_2"]'));
+    expect(sent).toEqual(['ROUND_2']);
+  });
+  // ⚠️ 02b v1.0.45 DN-B38 (QA2 D2-7 / D2-8): the hub says which held round is naan after karahi; no time guess
+  it('[02b v1.0.45 DN-B38] held_after = karahi → "Held · after karahi" / "Send naan" / the line "held — after karahi"', () => {
+    m = mount();
+    show({ order: { ...heldRound, held_after: 'karahi' }, n: 2, onSendHeld: () => undefined });
+    expect(m.container.querySelector('[data-held-round="ROUND_2"]')!.textContent).toBe('Held · after karahi');
+    expect(m.container.querySelector('[data-send-held="ROUND_2"]')!.textContent).toBe('Send naan');
+    expect(m.text()).toContain('held — after karahi');
+  });
+  it('[02b v1.0.45 DN-B38] a plain held round (held_after null) reads "Held" / "Send now", never after karahi', () => {
+    m = mount();
+    show({ order: { ...heldRound, held_after: null }, n: 2, onSendHeld: () => undefined });
+    expect(m.container.querySelector('[data-held-round="ROUND_2"]')!.textContent).toBe('Held');
+    expect(m.container.querySelector('[data-send-held="ROUND_2"]')!.textContent).toBe('Send now');
+    expect(m.text()).not.toContain('after karahi');
+  });
+  // ⚠️ 02b v1.0.49 DN-B56 (QA15-4 MAJOR): the counter removed the held round at pay — "Removed at the counter", no Held / Send now
+  it('[02b v1.0.49 DN-B56] QA15-4: a held round removed at the counter (held_removed, no live units) reads "Removed at the counter", never Held, no Send now', () => {
+    m = mount();
+    const gone = { ...heldRound, held_removed: 2, lines: heldRound.lines.map((l) => ({ ...l, live_units: 0 })) };
+    show({ order: gone, n: 2, onSendHeld: () => undefined });
+    expect(m.container.querySelector('[data-round-removed="ROUND_2"]')!.textContent).toBe('Removed at the counter');
+    expect(m.container.querySelector('[data-held-round]')).toBeNull();
+    expect(m.container.querySelector('[data-send-held]')).toBeNull();
+  });
+  it('a paid (billed) round is never shown held', () => {
+    m = mount();
+    show({ order: { ...heldRound, billed: true }, onSendHeld: () => undefined });
+    expect(m.container.querySelector('[data-held-round]')).toBeNull();
+    expect(m.container.querySelector('[data-send-held]')).toBeNull();
+  });
+  // ⚠️ 02b v1.0.46 DN-B49 (QA12-6): Paid fired the held round (held = true ∧ billed) — its chip reads "Sent", no Send
+  it('[02b v1.0.46 DN-B49] a held round fired by Paid reads "Sent" (naan after karahi too), never "Held", no Send', () => {
+    m = mount();
+    // as the hub reads it: held = false on a billed round, held_paid says Paid fired it
+    show({ order: { ...heldRound, held: false, billed: true, held_paid: 'after_karahi' }, onSendHeld: () => undefined });
+    expect(m.container.querySelector('[data-held-sent="ROUND_2"]')!.textContent).toBe('Sent');
+    expect(m.text()).not.toContain('Held');
+    expect(m.container.querySelector('[data-send-held]')).toBeNull();
+  });
+  it('[02b v1.0.46 DN-B49] a held round sent by hand (held_paid null) shows no "Sent" chip', () => {
+    m = mount();
+    show({ order: { ...heldRound, held: false, billed: true, held_paid: null }, onSendHeld: () => undefined });
+    expect(m.container.querySelector('[data-held-sent]')).toBeNull();
+  });
+  // ⚠️ 02a v1.1.15 §6.17 (next_promise_ms skips held orders; an unfired held line is never late): a held round is not in the
+  // kitchen, so it shows no "Food at" and never "Food is late", even when the hub's promise_ms is in the past (U3 build shot)
+  it('a held round shows no kitchen time: neither "Food at" nor "Food is late"', () => {
+    m = mount();
+    show({ order: { ...heldRound, promise_ms: NOW - 20 * 60_000 }, nowMs: NOW });
+    expect(m.container.querySelector('[data-food-late]')).toBeNull();
+    expect(m.text()).not.toMatch(/Food at|Food is late/);
+    m.unmount();
+    m = mount();
+    show({ order: { ...heldRound, promise_ms: NOW + 20 * 60_000 }, nowMs: NOW });
+    expect(m.text()).not.toMatch(/Food at/);
+  });
+});
+
+// ⚠️ 05 v1.0.55 QA5-23 (R5-23; docs/reviews/05-desk-qa5.md): the tablet said "Food at 7:23 PM" at 7:40 PM
+describe('[05 v1.0.55 QA5-23 R5-23] no past times on the tablet', () => {
+  const cooking: SeatingOrder = { ...served, promise_ms: NOW + 8 * 60_000, lines: [sline('L1', { served_at: null, stage: 'cooking' })] };
+  it('a ready time still ahead reads "Food at …"', () => {
+    m = mount();
+    show({ order: cooking, nowMs: NOW });
+    expect(m.container.querySelector('.eta')!.textContent).toMatch(/^Food at /);
+  });
+  it('QA: the ready time already past → "Food is late", never the past time', () => {
+    m = mount();
+    show({ order: cooking, nowMs: NOW + 17 * 60_000 });
+    expect(m.container.querySelector('.eta')!.textContent).toBe('Food is late');
+    expect(m.container.querySelector('[data-food-late]')).not.toBeNull();
+  });
+});
+
+// ⚠️ 05 v1.0.58 QA6-29 (R6-29; docs/reviews/05-desk-qa6.md): "Food is late" showed on rounds that were Ready or paid
+describe('[05 v1.0.58 QA6-29 R6-29] no ready time on a Ready or paid round', () => {
+  const late = NOW + 17 * 60_000;
+  it('every line ready (done) → no "Food is late"', () => {
+    m = mount();
+    show({ order: { ...served, promise_ms: NOW, lines: [sline('L1', { served_at: null, stage: 'done' })] }, nowMs: late });
+    expect(m.container.querySelector('.eta')).toBeNull();
+  });
+  it('a paid (billed) round → no "Food is late"', () => {
+    m = mount();
+    show({ order: { ...served, billed: true, promise_ms: NOW, lines: [sline('L1', { served_at: null, stage: 'cooking' })] }, nowMs: late });
+    expect(m.container.querySelector('.eta')).toBeNull();
+  });
+  it('one line still cooking → "Food is late" stays', () => {
+    m = mount();
+    show({ order: { ...served, promise_ms: NOW, lines: [sline('L1', { served_at: null, stage: 'done' }), sline('L2', { served_at: null, stage: 'cooking' })] }, nowMs: late });
+    expect(m.container.querySelector('[data-food-late]')).not.toBeNull();
+  });
+});
+
+// ⚠️ 03a v1.2.18 LN-1 / LN-6, 02b v1.0.45 DN-B41 (QA2 D2-1): the round line says late by @pos/domain waiterLate only
+describe('[03a v1.2.18 LN-6] the round line: "Food is late" = waiterLate(in_flight, P, now)', () => {
+  const cooking: SeatingOrder = { ...served, promise_ms: NOW, lines: [sline('L1', { served_at: null, stage: 'cooking' })] };
+  it('[03a v1.2.18 LN-6] at P exactly → "Food at", 1 ms after with food in flight → "Food is late"', () => {
+    m = mount();
+    show({ order: { ...cooking, in_flight: true }, nowMs: NOW });
+    expect(m.container.querySelector('.eta')!.textContent).toMatch(/^Food at /);
+    m.unmount();
+    m = mount();
+    show({ order: { ...cooking, in_flight: true }, nowMs: NOW + 1 });
+    expect(m.container.querySelector('[data-food-late]')).not.toBeNull();
+  });
+  it('[02b v1.0.45 DN-B41] the hub says not in flight (planned, not fired) → past P shows no line, never "Food is late"', () => {
+    m = mount();
+    show({ order: { ...cooking, in_flight: false }, nowMs: NOW + 17 * 60_000 });
+    expect(m.container.querySelector('[data-food-late]')).toBeNull();
+    expect(m.container.querySelector('.eta')).toBeNull();
+  });
+  it('[02b v1.0.45 DN-B41] an older hub (no in_flight): an unfired line past P is not late', () => {
+    m = mount();
+    show({ order: { ...served, promise_ms: NOW, lines: [sline('L1', { served_at: null, stage: 'added', fired: false })] }, nowMs: NOW + 17 * 60_000 });
+    expect(m.container.querySelector('[data-food-late]')).toBeNull();
+  });
+});
+
+// ⚠️ 02b v1.0.45 DN-B48 (QA2 D2-26): a note is an isolated run with the quotes outside it — “<bdi>…</bdi>”, and the
+// wrapper carries no dir=auto (an Urdu tail never flips the quotes)
+describe('[02b v1.0.45 DN-B48] notes keep their quotes in place', () => {
+  it('[02b v1.0.45 DN-B48] the round note and a line note: “<bdi>note</bdi>”, no dir on the wrapper', () => {
+    m = mount();
+    show({ order: { ...served, order_note: 'kam namak 🌶️ نمک کم', lines: [sline('L1', { served_at: null, stage: 'cooking', kitchen_note: 'kam namak 🌶️ نمک کم' })] } });
+    const round = head().querySelector<HTMLElement>('[data-round-note]')!;
+    expect(round.hasAttribute('dir')).toBe(false);
+    expect(round.querySelector('bdi')?.textContent).toBe('kam namak 🌶️ نمک کم');
+    expect(round.textContent).toBe('“kam namak 🌶️ نمک کم”');
+    const ln = [...m.container.querySelectorAll<HTMLElement>('.ol bdi')].map((b) => b.parentElement!);
+    expect(ln).toHaveLength(1);
+    expect(ln[0]!.hasAttribute('dir')).toBe(false);
+    expect(ln[0]!.textContent).toBe('“kam namak 🌶️ نمک کم”');
+  });
+});

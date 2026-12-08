@@ -1,4 +1,8 @@
+import { undoOrderLinesServedBy0041 } from './served-by-0041';
 import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { undoOrdersHeld0038 } from './orders-held-0038';
+import { undoOrdersReadyAt0039 } from './orders-ready-at-0039';
+import { undoConfigApplied0040 } from './config-applied-0040';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { Writable } from 'node:stream';
@@ -54,8 +58,12 @@ const linesOf = (db: Database.Database) => db.prepare('SELECT order_item_id, opt
 
 /** Back to a pre-0016 hub: the column gone, 0016 (and the later 04 0017 / 0018, 02b v1.0.12 0019, v1.0.13 0020, v1.0.16 0021, 03c 0022, 05 0023, 0024) not applied; every
  *  projection (and checkpoint) as it was. */
-const LATER = ['0017_staff_names.sql', '0018_audit.sql', '0019_order_line_station.sql', '0020_order_line_option_quantity.sql', '0021_orders_billing.sql', '0022_bill_routes.sql', '0023_billing.sql', '0024_billing_payments_shift.sql', '0025_billing_z_reports_key.sql', '0026_order_line_part_of.sql', '0027_device_profiles.sql', '0028_pass_bag_ready.sql', '0029_orders_takeaway.sql']; // +0025: 05 hub migration 0025_billing_z_reports_key (05 task 25, R-85)
+const LATER = ['0017_staff_names.sql', '0018_audit.sql', '0019_order_line_station.sql', '0020_order_line_option_quantity.sql', '0021_orders_billing.sql', '0022_bill_routes.sql', '0023_billing.sql', '0024_billing_payments_shift.sql', '0025_billing_z_reports_key.sql', '0026_order_line_part_of.sql', '0027_device_profiles.sql', '0028_pass_bag_ready.sql', '0029_orders_takeaway.sql', '0030_billing_desk.sql', '0031_billing_returns.sql', '0032_petty_drop.sql', '0033_invoice_taxes_by_mode.sql', '0034_bill_print_jobs_total.sql', '0035_card_method_settlements.sql', '0036_payment_not_received.sql', '0037_bill_holds.sql', '0038_orders_held.sql', '0039_orders_ready_at.sql', '0040_config_applied.sql', '0041_order_lines_served_by.sql']; // +0025: 05 hub migration 0025_billing_z_reports_key (05 task 25, R-85)
 function toPre0016(db: Database.Database): void {
+  undoOrderLinesServedBy0041(db); // ⚠️ 02b v1.0.42 DN-4 (built v1.0.43): 0041 runs after it (undone first)
+  undoConfigApplied0040(db); // ⚠️ 05 v1.0.57 P1: 0040 runs after it (undone first)
+  undoOrdersReadyAt0039(db); // ⚠️ 05 v1.0.56 L1: 0039 runs after it (undone first)
+  undoOrdersHeld0038(db); // ⚠️ 02b v1.0.38 S6b: 0038 runs after it (undone first)
   // 0021 (02b v1.0.16, 05 Q-1 / Q-5 / Q-6, R-7 / R-17) re-adds these and orders_token_day / orders_bill_key
   dropBilling0023(db); // 0023 (05 v1.0.7 §5) runs after 0022
   db.exec('DROP TABLE bill_routes'); // 0022 (03c v1.0.13, 05 row P-1)
@@ -70,6 +78,7 @@ function toPre0016(db: Database.Database): void {
   db.exec('DROP TABLE device_people; DROP TABLE device_profiles; ALTER TABLE pair_requests DROP COLUMN hardware_hint'); // 0027 (05a §5.1) runs after it; its devices rebuild needs no undo
   db.exec('DROP TABLE pass_bag_ready; ALTER TABLE pass_orders DROP COLUMN ready_explicit'); // 0028 (03b v1.0.16 §5, R3-M-9) runs after it
   db.exec('DROP INDEX orders_open_takeaway_paid; DROP INDEX orders_phone; DROP INDEX orders_placed'); // 0029 (02b v1.0.25 §5) runs after it
+  undo0031(db); // 0031 (05 v1.0.41 DB-12) runs after it; 0030 is a no-op placeholder
   db.exec('ALTER TABLE orders DROP COLUMN pickup_at_ms');
   db.exec('ALTER TABLE orders DROP COLUMN pickup_boosted');
   db.exec('ALTER TABLE orders DROP COLUMN phone_key');
@@ -172,7 +181,7 @@ describe('[02b v1.0.7 / v1.0.9 §5] hub migration 0016_order_line_options', () =
     const booted = await boot({ configPath: cfg.path, wallNow: () => wall, monoNow: () => 0, configClient: stubConfigCloud(), cloudClient: offlineCloud(), logStream: quiet() });
     cleanups.push(() => booted.stop());
     const db = booted.deps.db;
-    expect(db.pragma('user_version', { simple: true })).toBe(29); // +0029: 02b v1.0.25 0029_orders_takeaway; // +0028: 03b v1.0.16 0028_pass_bag_ready; // +0027: 05a §5.1 0027_device_profiles // +0026: 02b v1.0.20 migration 0026_order_line_part_of (STAB-5) // +0025: 05 hub migration 0025_billing_z_reports_key (05 task 25, R-85)
+    expect(db.pragma('user_version', { simple: true })).toBe(41); // ⚠️ 02b v1.0.42 DN-4 (built v1.0.43): +0041_order_lines_served_by; ⚠️ 05 v1.0.57 P1: +0040_config_applied; ⚠️ 05 v1.0.56 L1: +0039_orders_ready_at; ⚠️ 02b v1.0.38 S6b: +0038_orders_held; ⚠️ 05 v1.0.50 S2: +0037_bill_holds; ⚠️ 05 v1.0.50 S5: +0036_payment_not_received; ⚠️ 05 v1.0.50 S1: +0035_card_method_settlements; ⚠️ 05 v1.0.49 QC-5: +0034_bill_print_jobs_total; +0030 – 0033: 05 v1.0.41 0030_billing_desk, 0031_billing_returns, 0032_petty_drop, 0033_invoice_taxes_by_mode; +0029: 02b v1.0.25 0029_orders_takeaway; // +0028: 03b v1.0.16 0028_pass_bag_ready; // +0027: 05a §5.1 0027_device_profiles // +0026: 02b v1.0.20 migration 0026_order_line_part_of (STAB-5) // +0025: 05 hub migration 0025_billing_z_reports_key (05 task 25, R-85)
     const after = db.prepare('SELECT event_type FROM events WHERE seq > (SELECT MAX(seq) FROM events WHERE recorded_at <= ?) ORDER BY seq').pluck().all(lastRecordedAt);
     expect(after[0], 'boot wrote ClockAlarm before its catch-up').toBe('ClockAlarm');
     expect(linesOf(db)).toEqual(live);
@@ -212,4 +221,10 @@ function writeConfig(): { path: string; dataDir: string; cleanup: () => void } {
     }),
   );
   return { path, dataDir, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
+}
+
+/** ⚠️ 05 v1.0.41 DB-12: undo 0031 (its tables; `bill_payments.return_id` unless 0023's table is already gone). */
+function undo0031(db: Database.Database): void {
+  db.exec('DROP TABLE IF EXISTS bill_return_lines; DROP TABLE IF EXISTS bill_returns');
+  if ((db.pragma('table_info(bill_payments)') as Array<{ name: string }>).some((c) => c.name === 'return_id')) db.exec('ALTER TABLE bill_payments DROP COLUMN return_id');
 }

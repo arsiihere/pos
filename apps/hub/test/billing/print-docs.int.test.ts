@@ -9,6 +9,7 @@
 import { BUYER_ID_FILL, renderText, type Doc } from '@pos/domain';
 import { rateBpRates, type BranchConfig, type EventDraft, type PosEvent, type SnapshotBilling } from '@pos/events';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { reprintCountOf } from '../../src/billing/commands/print-docs';
 import { hubBilling } from '../../src/billing/defaults';
 import { noneAdapter } from '../../src/billing/fiscal/none';
 import { registerFiscalAdapter, resetFiscalAdapters } from '../../src/billing/fiscal/port';
@@ -176,11 +177,13 @@ interface Closed {
 }
 
 let seatNo = 0;
+/** ⚠️ 05 v1.0.69 DQ2-1: a free plain option (no amount moves: the money of these bills stays as written) */
+const FREE = (name: string, quantity = 1) => ({ option_id: `O_${name}`, modifier_group_id: 'G_X', name, price_minor: 0, quantity, charge_minor: 0 });
 /**
  * A dine-in seating (T4 unless given, held by `holder`, default the order taker) with a karahi and two naans
  * (1,260.00 net), paid by card (5 % → 1,323.00) in `parts`, closed by the cashier, with an optional buyer.
  */
-async function closedBill(o: { buyer?: { name: string; tax_id: { type: string; value: string } }; parts?: number[]; table_id?: string; holder?: string } = {}): Promise<Closed> {
+async function closedBill(o: { buyer?: { name: string; tax_id: { type: string; value: string } }; parts?: number[]; table_id?: string; holder?: string; options?: boolean } = {}): Promise<Closed> {
   seatNo += 1;
   const seating_id = `SEAT_R${seatNo}`;
   openSeating(hub, { table_id: o.table_id ?? VX.tables.T4, seating_id, ...(o.holder === undefined ? {} : { holder_staff_id: o.holder }) });
@@ -189,8 +192,8 @@ async function closedBill(o: { buyer?: { name: string; tax_id: { type: string; v
     seating_id,
     placed_by: STAFF.orderTaker,
     lines: [
-      { order_item_id: `R${seatNo}_K`, item_id: FX.piece },
-      { order_item_id: `R${seatNo}_N`, item_id: FX.naan, quantity: 2 },
+      { order_item_id: `R${seatNo}_K`, item_id: FX.piece, ...(o.options === true ? { item: { options: [FREE('Hot')] } } : {}) },
+      { order_item_id: `R${seatNo}_N`, item_id: FX.naan, quantity: 2, ...(o.options === true ? { item: { options: [FREE('Well done', 2)] } } : {}) },
     ],
   });
   const ref = { seating_id };
@@ -205,7 +208,7 @@ async function closedBill(o: { buyer?: { name: string; tax_id: { type: string; v
 }
 
 /** The credit invoice of `c` as task 19 will append it (§6.13, §6.29: the sale's fields − discount_line_ids). */
-function credit(c: Closed, n = 1): string {
+function credit(c: Closed, n = 1, extra: Record<string, unknown> = {}): string {
   const sale: Record<string, unknown> = { ...c.invoice };
   delete sale['discount_line_ids'];
   const invoice_id = `CR_${c.invoice_id}`;
@@ -214,7 +217,7 @@ function credit(c: Closed, n = 1): string {
       stream_type: 'bill',
       stream_id: c.bill_id,
       event_type: 'InvoiceCredited',
-      payload: { ...sale, invoice_id, series: 'credit', number: n, invoice_ref: `C${String(n).padStart(6, '0')}`, issued_at: hub.clock.branchNow() + 1_000, ref_invoice_id: c.invoice_id, ref_invoice_ref: c.invoice.invoice_ref, alert_id: null },
+      payload: { ...sale, invoice_id, series: 'credit', number: n, invoice_ref: `C${String(n).padStart(6, '0')}`, issued_at: hub.clock.branchNow() + 1_000, ref_invoice_id: c.invoice_id, ref_invoice_ref: c.invoice.invoice_ref, alert_id: null, ...extra },
     },
   ]);
   return invoice_id;
@@ -313,8 +316,9 @@ describe('[05 §6.22, #61] PrintBillDocument — the receipt reprint, its fiscal
     expect(jobPrinter(j1)).toBe(P.counter);
     expect(billJob(j1)).toEqual({ job_id: j1, bill_id: c.bill_id, doc_kind: 'receipt', ref_id: c.invoice_id });
     const t1 = jobText(j1);
-    expect(t1).toContain('** REPRINT **');
-    expect(t1).toContain('FISCAL NUMBER PENDING');
+    // ⚠️ 05 v1.0.41 DB-16, 03c v1.0.17 SL-5: the second copy (the close printed the first); SL-4: the PENDING bar
+    expect(t1).toContain('DUPLICATE #1'); // ⚠️ 05 v1.0.48 QB-17: the first reprint (was #2)
+    expect(t1).toContain('FAKE NUMBER PENDING');
     expect(t1).toContain(c.invoice.invoice_ref);
     expect(jobDoc(j1).blocks.some((b) => 'qr' in b)).toBe(false);
     // ≤ 9 (§6.22): invoice, bill, orders, payments, billPrinterFor, printer, printDocument (2), bill_print_jobs
@@ -325,10 +329,10 @@ describe('[05 §6.22, #61] PrintBillDocument — the receipt reprint, its fiscal
     expect(after.status, JSON.stringify(after.error)).toBe(200);
     const j2 = after.result!['job_id'] as string;
     const t2 = jobText(j2);
-    expect(t2).toContain('** REPRINT **');
+    expect(t2).toContain('DUPLICATE #2'); // ⚠️ 05 v1.0.48 QB-17: the second reprint (was #3)
     expect(t2).toContain('TEST fiscal no.');
     expect(t2).toContain('FN-0042');
-    expect(t2).not.toContain('FISCAL NUMBER PENDING');
+    expect(t2).not.toContain('NUMBER PENDING');
     // the QR from the snapshot's template (H9-6: the invoice's own snapshot, never today's)
     expect(jobDoc(j2).blocks.filter((b) => 'qr' in b)).toEqual([{ qr: 'https://verify.test/FN-0042' }]);
     expect(handled.count).toBe(9);
@@ -345,8 +349,8 @@ describe('[05 §6.22, #61] PrintBillDocument — the receipt reprint, its fiscal
     const r = await reprint({ doc: 'receipt', ref_id: c.invoice_id });
     expect(r.status, JSON.stringify(r.error)).toBe(200);
     const text = jobText(r.result!['job_id'] as string);
-    expect(text).toContain('FISCAL NUMBER NOT ISSUED');
-    expect(text).not.toContain('FISCAL NUMBER PENDING');
+    expect(text).toContain('FAKE NUMBER NOT ISSUED');
+    expect(text).not.toContain('NUMBER PENDING');
   });
 
   it('[05 R-55] a QR payload the printer cannot encode (over 400 code points) is left out; the number line still prints', async () => {
@@ -373,11 +377,59 @@ describe('[05 §6.22, #61] PrintBillDocument — the receipt reprint, its fiscal
     expect(jobPrinter(job)).toBe(P.other);
     expect(jobDoc(job).width_cols).toBe(32); // the 58 mm printer's width
     const text = jobText(job);
-    expect(text).not.toContain('FISCAL NUMBER');
-    expect(text).toContain('** REPRINT **');
+    expect(text).not.toMatch(/NUMBER (PENDING|NOT ISSUED)/);
+    expect(text).toContain('DUPLICATE #1'); // ⚠️ 05 v1.0.48 QB-17 (was #2)
     // the three payments of the invoice, joined by payment_id (fixed: 1 statement whatever their number)
     expect(text.split('\n').filter((l) => l.startsWith('Card'))).toHaveLength(3);
     expect(handled.count).toBe(8); // the payload printer: no route read
+  });
+
+  // ⚠️ 05 v1.0.41 DB-16 (R9, G-28; 03c v1.0.17 SL-5): reprints are counted and printed DUPLICATE #n, logged with who.
+  // ⚠️ 05 v1.0.48 QB-17 (R2-36): was n = 1 + the earlier print jobs (the first reprint printed DUPLICATE #2 while the
+  // desk offered #1); n = the earlier print jobs — "first reprint is DUPLICATE #1 on screen and slip"
+  it('[05 #65aj, DB-16; 05 v1.0.48 QB-17, R2-36] n = the earlier print jobs (the first reprint is #1, the desk reprint_count + 1); the stored Doc carries n, the staff id, name and time; reprintCountOf; statements unchanged', async () => {
+    await start('none');
+    countHandle('print-bill-document');
+    const c = await closedBill();
+    const ns: number[] = [];
+    for (let i = 0; i < 3; i += 1) {
+      hub.clock.advance(60_000);
+      const r = await reprint({ doc: 'receipt', ref_id: c.invoice_id });
+      expect(r.status, JSON.stringify(r.error)).toBe(200);
+      const doc = jobDoc(r.result!['job_id'] as string);
+      ns.push(doc.duplicate!.n);
+      expect(doc.duplicate).toEqual({ n: 1 + i, by_staff_id: STAFF.cashier, by_name: expect.any(String), at: hub.clock.branchNow() });
+      expect(doc.duplicate!.by_name).not.toBe('staff');
+      expect(doc.blocks[0]).toEqual({ text: `DUPLICATE #${1 + i}`, w: 2, h: 2, bold: true, inverse: true, align: 'center' });
+      expect(doc.blocks[1]).toMatchObject({ text: expect.stringMatching(new RegExp(`^Reprinted by ${doc.duplicate!.by_name} - \\d{1,2}:\\d\\d [AP]M$`)), bold: true });
+      expect(handled.count, 'the count rides in the invoice statement (+0)').toBe(9);
+    }
+    expect(ns).toEqual([1, 2, 3]);
+    expect(reprintCountOf(db(), [c.bill_id, 'NO_SUCH_BILL'])).toEqual(new Map([[c.bill_id, 3], ['NO_SUCH_BILL', 0]]));
+  });
+
+  it('[05 v1.0.52 QA4-13, R4-13] QA T2 / Family 2: a give-back\'s credit note printed (twice) is no receipt reprint — the desk\'s DUPLICATE # stays at the receipt\'s own count', async () => {
+    await start('none');
+    const c = await closedBill();
+    const ins = db().prepare(`INSERT INTO bill_print_jobs (job_id, bill_id, doc_kind, ref_id, created_at) VALUES (?, ?, 'credit', 'CREDIT_INV_1', ?)`);
+    ins.run('job-credit-1', c.bill_id, hub.clock.branchNow());
+    ins.run('job-credit-2', c.bill_id, hub.clock.branchNow());
+    expect(reprintCountOf(db(), [c.bill_id])).toEqual(new Map([[c.bill_id, 0]]));
+    const r = await reprint({ doc: 'receipt', ref_id: c.invoice_id });
+    expect(jobDoc(r.result!['job_id'] as string).duplicate!.n).toBe(1);
+    expect(reprintCountOf(db(), [c.bill_id])).toEqual(new Map([[c.bill_id, 1]]));
+  });
+
+  it('[05 DB-16] a receipt that never printed (no route at the close) is not a duplicate on its first print', async () => {
+    await start('none', { route: false });
+    const c = await closedBill();
+    const r = await reprint({ doc: 'receipt', ref_id: c.invoice_id, printer_id: P.other });
+    expect(r.status, JSON.stringify(r.error)).toBe(200);
+    const doc = jobDoc(r.result!['job_id'] as string);
+    expect(doc.duplicate).toBeUndefined();
+    expect(jobText(r.result!['job_id'] as string)).not.toContain('DUPLICATE');
+    const again = await reprint({ doc: 'receipt', ref_id: c.invoice_id, printer_id: P.other });
+    expect(jobDoc(again.result!['job_id'] as string).duplicate!.n).toBe(1); // ⚠️ 05 v1.0.48 QB-17: was 2
   });
 
   it('[05 §3.16, R8] no printer routed → printed: false, logged with ids only, no job; the command succeeds', async () => {
@@ -389,6 +441,54 @@ describe('[05 §6.22, #61] PrintBillDocument — the receipt reprint, its fiscal
     expect(r.result).toEqual({ printed: false, job_id: null, printer_name: null });
     expect(counts()).toEqual(before);
     expect(hub.logs()).toContain('reprint skipped');
+  });
+
+  it('[05 v1.0.71 QA13-20] a credit note reprinted after its give-back names both: "Return by Order taker, paid out by Manager"; not paid out yet: "Given back in cash"', async () => {
+    await start('none');
+    const c = await closedBill();
+    const cr = credit(c, 1, { return_id: 'RET_Q20' }); // a return's credit (QA13-20), not a reopen's
+    db().prepare(`INSERT INTO bill_returns (return_id, bill_id, invoice_id, credit_invoice_id, credit_minor, refunds_json, reason_code, requester_staff_id, approver_staff_id, alert_id, returned_at)
+      VALUES ('RET_Q20', ?, ?, ?, 1000, '[]', 'other', 'S_WAIT', 'S_MGR', 'AL_Q20', ?)`).run(c.bill_id, c.invoice_id, cr, hub.clock.branchNow());
+    const waiting = await reprint({ doc: 'credit_note', ref_id: cr });
+    expect(jobText(waiting.result!['job_id'] as string)).toContain('Given back in cash');
+    db().prepare(`INSERT INTO bill_payments (payment_id, bill_id, split_no, mode_id, payment_class, direction, amount_minor, taken_by_staff_id, shift_id, added_at, return_id)
+      VALUES ('PAY_Q20', ?, 1, 'cash', 'cash', 'out', 1000, 'S_MGR', 'SH_Q20', ?, 'RET_Q20')`).run(c.bill_id, hub.clock.branchNow());
+    const paid = await reprint({ doc: 'credit_note', ref_id: cr });
+    const text = jobText(paid.result!['job_id'] as string);
+    expect(text).toContain('Return by Order taker, paid out by Manager');
+    expect(text).not.toContain('Given back in cash');
+  });
+
+  // ⚠️ 05 v1.0.72 QA14-9 (MAJOR) → ⚠️ 05 v1.0.73 QA15-19 (MAJOR): one return = ONE credit note. The give-back's `once`
+  // print is the first print of a return's note (the fold leaves it), so it names both people; a note that printed before
+  // (a Reprint asked before the payout) is never printed again by `once` (v1.0.72's paid-out slip made a second original).
+  it('[05 v1.0.73 QA15-19] the give-back (`once`) prints the credit note naming both, never a DUPLICATE; once more → nothing; printed before the payout → `once` prints nothing', async () => {
+    await start('none');
+    const c = await closedBill();
+    const cr = credit(c, 1, { return_id: 'RET_Q9' });
+    db().prepare(`INSERT INTO bill_returns (return_id, bill_id, invoice_id, credit_invoice_id, credit_minor, refunds_json, reason_code, requester_staff_id, approver_staff_id, alert_id, returned_at)
+      VALUES ('RET_Q9', ?, ?, ?, 1000, '[]', 'other', 'S_WAIT', 'S_MGR', 'AL_Q9', ?)`).run(c.bill_id, c.invoice_id, cr, hub.clock.branchNow());
+    hub.clock.advance(1_000);
+    db().prepare(`INSERT INTO bill_payments (payment_id, bill_id, split_no, mode_id, payment_class, direction, amount_minor, taken_by_staff_id, shift_id, added_at, return_id)
+      VALUES ('PAY_Q9', ?, 1, 'cash', 'cash', 'out', 1000, 'S_MGR', 'SH_Q9', ?, 'RET_Q9')`).run(c.bill_id, hub.clock.branchNow());
+    hub.clock.advance(1_000);
+    const slip = await reprint({ doc: 'credit_note', ref_id: cr, once: true });
+    expect(slip.result).toMatchObject({ printed: true });
+    const text = jobText(slip.result!['job_id'] as string);
+    expect(text).toContain('Return by Order taker, paid out by Manager');
+    expect(text).not.toContain('DUPLICATE');
+    const again = await reprint({ doc: 'credit_note', ref_id: cr, once: true });
+    expect(again.result).toMatchObject({ printed: false, already_printed: true });
+    // a second return's note printed (a Reprint) before its payout: the give-back's `once` prints nothing more
+    const c2 = await closedBill({ table_id: VX.tables.T5 });
+    const cr2 = credit(c2, 2, { return_id: 'RET_Q15' });
+    db().prepare(`INSERT INTO bill_returns (return_id, bill_id, invoice_id, credit_invoice_id, credit_minor, refunds_json, reason_code, requester_staff_id, approver_staff_id, alert_id, returned_at)
+      VALUES ('RET_Q15', ?, ?, ?, 1000, '[]', 'other', 'S_WAIT', 'S_MGR', 'AL_Q15', ?)`).run(c2.bill_id, c2.invoice_id, cr2, hub.clock.branchNow());
+    expect((await reprint({ doc: 'credit_note', ref_id: cr2 })).result).toMatchObject({ printed: true });
+    hub.clock.advance(1_000);
+    db().prepare(`INSERT INTO bill_payments (payment_id, bill_id, split_no, mode_id, payment_class, direction, amount_minor, taken_by_staff_id, shift_id, added_at, return_id)
+      VALUES ('PAY_Q15', ?, 1, 'cash', 'cash', 'out', 1000, 'S_MGR', 'SH_Q9', ?, 'RET_Q15')`).run(c2.bill_id, hub.clock.branchNow());
+    expect((await reprint({ doc: 'credit_note', ref_id: cr2, once: true })).result).toMatchObject({ printed: false, already_printed: true });
   });
 
   it('[05 §6.22, §9] errors: unknown invoice → 404 INVOICE_NOT_FOUND; a receipt asked for a credit (and back) → 404; unknown / archived printer → 404 PRINTER_NOT_FOUND; nothing written', async () => {
@@ -489,10 +589,10 @@ describe('[05 §6.22, B19, #43, row P-5] PrintBillDocument — the full buyer ID
       expect(jobDoc(creditJob).blocks.some((b) => 'fill' in b)).toBe(false);
       const creditText = jobText(creditJob);
       expect(creditText).toContain('CREDIT NOTE');
-      expect(creditText).toContain('** REPRINT **');
+      expect(creditText).not.toContain('DUPLICATE'); // ⚠️ DB-16: the credit note's first print job (no fold print here)
       expect(creditText).toContain(`${type}: ****${stored.slice(-4)}`); // Q-3: the last 4, from the original's row
       expect(creditText).toContain(mine.invoice.invoice_ref);
-      expect(creditText).toContain('FISCAL NUMBER PENDING'); // its own outbox row
+      expect(creditText).toContain('NUMBER PENDING'); // its own outbox row
 
       // nothing in the results, the jobs or the logs so far
       for (const r of [r1, r2, r3]) expect(JSON.stringify(r)).not.toContain(stored.slice(0, -4));
@@ -523,7 +623,7 @@ describe('[05 §6.22] PrintBillDocument — the credit note reprint', () => {
     const r = await reprint({ doc: 'credit_note', ref_id: cr });
     expect(r.status, JSON.stringify(r.error)).toBe(200);
     expect(r.result).toEqual({ printed: true, job_id: expect.any(String), printer_name: 'Counter' });
-    expect(jobText(r.result!['job_id'] as string)).toContain('FISCAL NUMBER PENDING');
+    expect(jobText(r.result!['job_id'] as string)).toContain('NUMBER PENDING');
     // invoice (+ original's ref and buyer last 4 in the same statement), bill, orders, route (2), printDocument (2), job row
     expect(handled.count).toBe(8);
     assigned(c, cr, 'FN-C-7');
@@ -531,6 +631,67 @@ describe('[05 §6.22] PrintBillDocument — the credit note reprint', () => {
     const text = jobText(again.result!['job_id'] as string);
     expect(text).toContain('FN-C-7');
     expect(text).toContain('Against invoice');
+  });
+});
+
+// ⚠️ 05 v1.0.69 DQ2-1 (lead 2026-12-06, dine-in QA2 D2-18 / D1-7): the options of each invoice line, under it by name,
+// read from the order lines (the invoice event carries none) — at the close, on the DUPLICATE reprint (the same as the
+// original) and on the credit note reprint (at issue: reopen-bill.int.test.ts); the statements as before
+describe('[05 v1.0.69 DQ2-1] receipt, reprint and credit note print each line\'s options under it, name only', () => {
+  const optionRows = (text: string) => text.split('\n').filter((x) => x.trim().startsWith('+ '));
+  const under = (text: string, needle: string) => {
+    const rows = text.split('\n');
+    return rows[rows.findIndex((x) => x.includes(needle)) + 1];
+  };
+  it('[DQ2-1] close → receipt; reprint → DUPLICATE #1 with the same options; the credit note reprinted; statements 9 / 8', async () => {
+    await start('none');
+    countHandle('print-bill-document');
+    const c = await closedBill({ options: true });
+    const names = (c.invoice['lines'] as Array<{ order_item_id: string; name: string }>).map((l) => l.name);
+    const receipt = jobText(c.receipt_job!);
+    expect(optionRows(receipt)).toEqual(['   + Hot', '   + 2 x Well done']);
+    expect(under(receipt, names[0]!)).toBe('   + Hot');
+    expect(under(receipt, names[1]!)).toBe('   + 2 x Well done');
+    expect(receipt).toContain('1,323'); // the money as before
+    hub.clock.advance(60_000);
+    const again = await reprint({ doc: 'receipt', ref_id: c.invoice_id });
+    expect(again.status, JSON.stringify(again.error)).toBe(200);
+    const dup = jobText(again.result!['job_id'] as string);
+    expect(dup).toContain('DUPLICATE #1');
+    expect(optionRows(dup)).toEqual(optionRows(receipt));
+    expect(handled.count, 'the options ride in the invoice statement (+0)').toBe(9);
+    // the credit note at issue is reopen-bill.int.test.ts's (the fold, with a route); its reprint here
+    const cr = credit(c);
+    const r = await reprint({ doc: 'credit_note', ref_id: cr });
+    expect(r.status, JSON.stringify(r.error)).toBe(200);
+    expect(optionRows(jobText(r.result!['job_id'] as string))).toEqual(['   + Hot', '   + 2 x Well done']);
+    expect(handled.count, 'the credit note reprint: statements as before').toBe(8);
+  });
+  it('[DQ2-1] a bill with no options prints no option rows', async () => {
+    await start('none');
+    const c = await closedBill();
+    expect(optionRows(jobText(c.receipt_job!))).toEqual([]);
+  });
+});
+
+// ⚠️ 05 v1.0.54 QA5-50 (R5-50): QA's credit note printed twice — the original (048), then "DUPLICATE #1" (049) 8 s later
+// when the cashier tapped "Gave back · print credit note", with no reprint. The give-back asks with `once: true`: it
+// prints only a document that never printed (then as the original); DUPLICATE #n is a real reprint only.
+describe('[05 v1.0.54 QA5-50 R5-50] the credit note prints once; DUPLICATE only on a real reprint', () => {
+  it('once: the first print is the original; a give-back after it prints nothing (already_printed); a real reprint is DUPLICATE #1', async () => {
+    await start('FAKE');
+    const c = await closedBill();
+    const cr = credit(c);
+    const first = await reprint({ doc: 'credit_note', ref_id: cr, once: true });
+    expect(first.status, JSON.stringify(first.error)).toBe(200);
+    expect(first.result).toMatchObject({ printed: true });
+    expect(jobDoc(first.result!['job_id'] as string).duplicate ?? null).toBeNull();
+    const giveBack = await reprint({ doc: 'credit_note', ref_id: cr, once: true });
+    expect(giveBack.result).toEqual({ printed: false, job_id: null, printer_name: null, already_printed: true });
+    const jobs = db().prepare(`SELECT COUNT(*) FROM bill_print_jobs WHERE doc_kind = 'credit' AND ref_id = ?`).pluck().get(cr);
+    expect(jobs).toBe(1);
+    const real = await reprint({ doc: 'credit_note', ref_id: cr });
+    expect(jobDoc(real.result!['job_id'] as string).duplicate!.n).toBe(1);
   });
 });
 
@@ -568,7 +729,7 @@ describe('[05 §6.23, #60, B18] RetargetBillPrint — Print to', () => {
     await passes();
     expect(sentTo(P.counter)).toHaveLength(1); // the one failed attempt
     expect(sentTo(P.other)).toHaveLength(1);
-    expect(sentTo(P.other)[0]).toContain('REPRINT');
+    expect(sentTo(P.other)[0]).toContain('DUPLICATE #1'); // ⚠️ SL-5; ⚠️ 05 v1.0.48 QB-17 (was #2)
   });
 
   it('[05 #60, §9] a printed job → 409 PRINT_JOB_NOT_PENDING; an archived or unknown printer → 404 PRINTER_NOT_FOUND; an unknown job or a non-bill job → 404 PRINT_JOB_NOT_FOUND; nothing moves', async () => {

@@ -8,7 +8,7 @@ on:
   pull_request:
     branches: [main, 'module-*']
   push:
-    branches: [main, 'module-*', 'build/**', 'lane-05a*/**']   # 05a: build/05a and its cloud lanes (owner 2026-11-23, no PRs)
+    branches: [main, 'module-*', 'build/**', 'lane-05a*/**', 'lane-05/**']   # 05a: build/05a and its cloud lanes (owner 2026-11-23, no PRs); lane-05/**: lane pre-push on GitHub runners (owner 2026-11-29)
   workflow_dispatch:
 
 concurrency:
@@ -96,9 +96,13 @@ jobs:
       - run: pnpm exec vitest run --project @pos/cloud
 
   test-client-packages:
-    name: test client + packages
+    name: test client + packages (${{ matrix.shard }})
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ['1/2', '2/2']   # owner 2026-12-07: CI speed (was one 8-min job)
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -108,20 +112,33 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @pos/client build
-      - run: pnpm exec vitest run --project @pos/client --project @pos/domain --project @pos/engine --project @pos/events
+      - run: pnpm exec vitest run --project @pos/client --project @pos/domain --project @pos/engine --project @pos/events --shard=${{ matrix.shard }}
 
-  # Owner ruling 2026-11-24 #4: browser e2e on every gate run — the takeaway specs plus one smoke spec per screen
-  # (sign-in, dine-in map, parking, bill, Pass, kitchen screen, hub admin) and the Tier 1 dry-run journeys (t1-*, minus
-  # the @gap rows awaiting another lane's fix), on the kiosk and the landscape tablet in
-  # parallel (~8–9 min each with T1, measured 2026-11-27: kiosk 8.4, tablet 8.1; day close 8 s). The full five-project suite stays a local / pre-merge run (docs/plans/e2e-baseline.md).
+  # Owner ruling 2026-11-24 #4, widened by owner 2026-12-07 (CI speed + the lane set on PRs): on a PR, a module /
+  # main push and a manual run, the browser e2e is the SAME set a lane runs (lane-e2e.yml: 02b-, t1-, 03b-, 05-,
+  # 02-golden) plus the smoke and dine-in map specs, on the kiosk and the landscape tablet, 5 kiosk + 3 tablet shards (a runner
+  # and a test hub per shard). On a lane-05/** push it is skipped: lane-e2e.yml runs that exact set on the same push.
   e2e:
-    name: e2e (${{ matrix.project }})
+    name: e2e (${{ matrix.project }} ${{ matrix.i }}/${{ matrix.n }})
+    if: ${{ !(github.event_name == 'push' && startsWith(github.ref, 'refs/heads/lane-05/')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        project: [kiosk, tablet-landscape]
+        # owner 2026-12-08 (CI speed): shards are cut by MEASURED time per spec file (tools/ci/e2e-shard.mjs +
+        # tools/ci/e2e-timings.json), not by file order — order-based shards ran 6 to 17 min. Kiosk 6, tablet 4.
+        include:
+          - { project: kiosk, n: 6, i: 1 }
+          - { project: kiosk, n: 6, i: 2 }
+          - { project: kiosk, n: 6, i: 3 }
+          - { project: kiosk, n: 6, i: 4 }
+          - { project: kiosk, n: 6, i: 5 }
+          - { project: kiosk, n: 6, i: 6 }
+          - { project: tablet-landscape, n: 4, i: 1 }
+          - { project: tablet-landscape, n: 4, i: 2 }
+          - { project: tablet-landscape, n: 4, i: 3 }
+          - { project: tablet-landscape, n: 4, i: 4 }
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -133,35 +150,51 @@ jobs:
       - name: Playwright's Chromium (the build apps/client's @playwright/test pins)
         run: pnpm --filter @pos/client exec playwright install --with-deps chromium
       - run: pnpm --filter @pos/client build
-      - name: Takeaway specs + one smoke spec per screen
+      - name: The lane pre-push set + smoke + dine-in map, one project, one shard
         working-directory: apps/client
-        run: >-
-          pnpm exec playwright test --project ${{ matrix.project }} --trace off
-          e2e/02b-takeaway.spec.ts e2e/02b-queue.spec.ts e2e/02b-tk-flows.spec.ts e2e/02b-tk-handover.spec.ts
-          e2e/02b-tk-shell.spec.ts e2e/02b-tk-tiles.spec.ts
-          e2e/smoke.spec.ts e2e/02a-map.spec.ts e2e/02b-parking.spec.ts e2e/02b-bill.spec.ts
-          e2e/03b-pass.spec.ts e2e/03b-kds.spec.ts e2e/03b-admin.spec.ts
-          e2e/t1-takeaway.spec.ts e2e/t1-unpaid.spec.ts e2e/t1-bills.spec.ts e2e/t1-ops.spec.ts e2e/t1-pass.spec.ts
-          --grep-invert @gap
-      # L-E2E-T1 rows #26 / #27: the day close journey closes the business day, so it runs on a hub of its own — a fresh
-      # one per language, its clock pinned 10 h and then 30 min before the business-day end (no runner clock or zone in it)
+        run: pnpm exec playwright test --project ${{ matrix.project }} --trace off $(node ../../tools/ci/e2e-shard.mjs ${{ matrix.project }} ${{ matrix.n }} ${{ matrix.i }})
+      - name: Playwright results on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-${{ matrix.project }}-${{ strategy.job-index }}
+          path: /dev/shm/pos-client-e2e-results
+          retention-days: 7
+
+  # L-E2E-T1 rows #26 / #27: the day close journey closes the business day, so it runs on a hub of its own — a fresh
+  # one per language, its clock pinned 10 h and then 30 min before the business-day end (no runner clock or zone in it).
+  # Its own job on every run, lane pushes included (was a step of the kiosk e2e job).
+  e2e-dayclose:
+    name: e2e day close (kiosk, ${{ matrix.lang }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        lang: [en, ur]   # owner 2026-12-08 (CI speed): one job per language (was one 15-min job)
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Playwright's Chromium (the build apps/client's @playwright/test pins)
+        run: pnpm --filter @pos/client exec playwright install --with-deps chromium
+      - run: pnpm --filter @pos/client build
       - name: Day close journey (own hub per language and time)
-        if: matrix.project == 'kiosk'
         working-directory: apps/client
         run: |
           for at in 600 30; do
-            for lang in en ur; do
-              POS_E2E_DAYCLOSE_BEFORE_END_MIN=$at POS_E2E_DAYCLOSE_LANG=$lang pnpm exec playwright test -c playwright.dayclose.config.ts --trace off
-            done
+            POS_E2E_DAYCLOSE_BEFORE_END_MIN=$at POS_E2E_DAYCLOSE_LANG=${{ matrix.lang }} pnpm exec playwright test -c playwright.dayclose.config.ts --trace off
           done
       - name: Playwright report on failure
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-${{ matrix.project }}
-          path: |
-            /dev/shm/pos-client-e2e-results
-            /dev/shm/pos-client-e2e-dayclose-results
+          name: playwright-dayclose-${{ matrix.lang }}
+          path: /dev/shm/pos-client-e2e-dayclose-results
           retention-days: 7
 
   # The required status check. `always()` + the result test: a skipped or cancelled job is never read as green.
@@ -170,11 +203,15 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     if: always()
-    needs: [checks, test-hub, test-cloud, test-client-packages, e2e]
+    needs: [checks, test-hub, test-cloud, test-client-packages, e2e, e2e-dayclose]
     steps:
-      - name: Every gate job succeeded
+      - name: Every gate job succeeded (e2e may be skipped only on a lane-05/** push, where lane-e2e.yml runs it)
+        env:
+          LANE_PUSH: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/heads/lane-05/') }}
         run: |
           echo '${{ toJSON(needs) }}'
-          [ "${{ needs.checks.result }}" = success ] && [ "${{ needs.test-hub.result }}" = success ] \
+          e2e="${{ needs.e2e.result }}"
+          { [ "$e2e" = success ] || { [ "$LANE_PUSH" = true ] && [ "$e2e" = skipped ]; }; } \
+            && [ "${{ needs.checks.result }}" = success ] && [ "${{ needs.test-hub.result }}" = success ] \
             && [ "${{ needs.test-cloud.result }}" = success ] && [ "${{ needs.test-client-packages.result }}" = success ] \
-            && [ "${{ needs.e2e.result }}" = success ]
+            && [ "${{ needs.e2e-dayclose.result }}" = success ]

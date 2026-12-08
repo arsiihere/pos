@@ -15,6 +15,7 @@ import {
   REMOVE_SERVICE_CHARGE,
   REOPEN_BILL,
   REMOVE_PAYMENT,
+  RETURN_ITEMS,
   SHIFT_VARIANCE,
 } from '../../src/billing/kinds/index';
 import { applyDiscountRequest } from '../../src/billing/commands/discount';
@@ -22,6 +23,7 @@ import { applyRemovePayment } from '../../src/billing/commands/payments';
 import { applyPettyCash, applyPettySettle } from '../../src/billing/commands/petty-cash';
 import { applyRemoveComp } from '../../src/billing/commands/remove-comp';
 import { applyReopenBill } from '../../src/billing/commands/reopen-bill';
+import { applyReturnItems } from '../../src/billing/commands/return-items';
 import { applyRemoveServiceCharge } from '../../src/billing/commands/service-charge';
 import { applyShiftVariance } from '../../src/billing/commands/shift-close';
 import { applyCloseWithoutBuyerId } from '../../src/billing/commands/waive-buyer-id';
@@ -50,6 +52,7 @@ const REAL_APPLIES = {
   shift_variance: applyShiftVariance,
   petty_settle: applyPettySettle,
   remove_payment: applyRemovePayment,
+  return_items: applyReturnItems, // ⚠️ 05 v1.0.41 DB-12
 } as const;
 
 afterEach(() => {
@@ -77,6 +80,7 @@ const BY_NAME = {
   shift_variance: SHIFT_VARIANCE,
   petty_settle: PETTY_SETTLE,
   remove_payment: REMOVE_PAYMENT,
+  return_items: RETURN_ITEMS,
   fiscal_outbox_stuck: FISCAL_OUTBOX_STUCK,
 } as const;
 
@@ -91,11 +95,12 @@ const RAISE: Record<BillRequestKind, Pick<RaiseInput, 'subject' | 'values' | 'de
   shift_variance: { subject: { stream_type: 'shift', stream_id: 'SH1' }, values: { shift_id: 'SH1', note_id: null, has_note: false }, details: { amount: -15_000 }, dedupe_key: 'variance:SH1' },
   petty_settle: { subject: { stream_type: 'shift', stream_id: 'SH1' }, values: { entry_id: 'E1', shift_id: 'SH1', spent_minor: 490_000, returned_minor: 0, has_note: false, note_id: null }, details: { amount: 490_000, reason: 'settle' }, dedupe_key: 'petty_settle:E1' },
   remove_payment: { subject: { stream_type: 'bill', stream_id: 'B1' }, values: { payment_id: 'P1', bill_id: 'B1', split_no: 1, reason_code: 'wrong_mode', has_note: false }, details: { amount: 30_000, reason: 'wrong_mode', identifier: 'T4' }, dedupe_key: 'remove_payment:P1' },
+  return_items: { subject: { stream_type: 'bill', stream_id: 'B1' }, values: { return_id: 'R1', credit_invoice_id: 'C1', invoice_id: 'I1', bill_id: 'B1', lines: [{ order_item_id: 'L1', units: 1 }], reason_code: 'cold', has_note: false, note_id: null, credit_minor: 168_200 }, details: { amount: 168_200, reason: 'cold', identifier: 'T7' }, dedupe_key: 'return_items:I1' },
 };
 
 describe('[05 §3.14, §3.15, row D-1] the eight 05 kinds (definitions)', () => {
   it('[05 §4.2] BILL_KINDS = the seven §3.14 kinds + fiscal_outbox_stuck; each is registered at module load', () => {
-    expect([...BILL_KINDS]).toEqual(['discount', 'remove_service_charge', 'reopen_bill', 'remove_comp', 'close_without_buyer_id', 'petty_cash', 'shift_variance', 'petty_settle', 'remove_payment', 'fiscal_outbox_stuck']);
+    expect([...BILL_KINDS]).toEqual(['discount', 'remove_service_charge', 'reopen_bill', 'remove_comp', 'close_without_buyer_id', 'petty_cash', 'shift_variance', 'petty_settle', 'remove_payment', 'return_items', 'fiscal_outbox_stuck']);
     for (const name of BILL_KINDS) expect(kindOf(name), name).toBe(BY_NAME[name]);
   });
 
@@ -122,6 +127,16 @@ describe('[05 §3.14, §3.15, row D-1] the eight 05 kinds (definitions)', () => 
     }
   });
 
+  it('[05 v1.0.41 DB-12, 01d v1.3.13 DN-5] return_items: family urgent, PIN always, holders of reopen-bill, answered on the manager\'s own device', () => {
+    const kind = kindOf('return_items')!;
+    expect(kind).toMatchObject({ kind: 'return_items', family: 'urgent', subject: 'bill', closes_on: 'owner', lead_fallback: false, expires_at_day_close: true, silent: false, labels: { card: 'alert.return_items.card', lock: 'alert.return_items.lock' } });
+    expect(kind.steps).toBe(APPROVAL_TIER_STEPS);
+    expect(kind.request).toMatchObject({ answers: ['approve', 'reject'], right: { mode: 'holders', permission: 'reopen-bill' }, needs_pin: 'always', answer_elsewhere: true });
+    expect(kind.link).toBeUndefined();
+    expect(kind.values_schema.safeParse({ ...RAISE.return_items.values, lines: [] }).success).toBe(false);
+    expect(kind.values_schema.safeParse({ ...RAISE.return_items.values, reason_code: 'wrong_item_billed' }).success).toBe(false);
+  });
+
   it('[05 §3.15, H1-18, row D-1] fiscal_outbox_stuck: action, no request, managers at step 0, closes_on owner, expires at day close', () => {
     const kind = kindOf('fiscal_outbox_stuck')!;
     expect(kind).toMatchObject({ family: 'action', subject: 'hub', closes_on: 'owner', expires_at_day_close: true, lead_fallback: false, silent: false, request: null, labels: { card: 'alert.fiscal_outbox_stuck.card', lock: 'alert.fiscal_outbox_stuck.lock' } });
@@ -132,13 +147,14 @@ describe('[05 §3.14, §3.15, row D-1] the eight 05 kinds (definitions)', () => 
   });
 
   it('[05 §3.14, H3-5, H4-4] values: ids, codes, amounts and note_id / has_note only; text keys are dropped; details keep AlertDetailsBase keys', () => {
-    for (const name of [...APPROVAL.map(([n]) => n), ...HOLDERS]) {
+    for (const name of [...APPROVAL.map(([n]) => n), ...HOLDERS, 'return_items' as const]) {
       const kind = kindOf(name)!;
       const values = RAISE[name].values!;
       expect(kind.values_schema.parse(values), name).toEqual(values);
       const withText = kind.values_schema.parse({ ...values, note: 'secret', paid_to: 'Ali', name: 'Buyer' }) as Record<string, unknown>;
       expect(Object.keys(withText).sort(), name).toEqual(Object.keys(values).sort());
-      expect(kind.details_schema!.parse({ ...RAISE[name].details, item: 'x', lines: [] }), name).toEqual(RAISE[name].details);
+      // ⚠️ 05 v1.0.47 QA-14: the return card keeps `item` (what comes back); every other kind drops it
+      expect(kind.details_schema!.parse({ ...RAISE[name].details, item: 'x', lines: [] }), name).toEqual(name === 'return_items' ? { ...RAISE[name].details, item: 'x' } : RAISE[name].details);
     }
     expect(kindOf('reopen_bill')!.values_schema.safeParse({ ...RAISE.reopen_bill.values, invoice_ids: [] }).success).toBe(false);
     // ⚠️ 05 v1.0.15 R-66 / G-62: one distinct credit id per invoice id, minted at raise
@@ -162,8 +178,8 @@ describe('[05 §3.14, PL-5 (integrator ruling, option (c))] the apply seam', () 
 
   it('[05 §3.14] every request kind is built: each registered apply is the command file\'s own (task 19 built the last, reopen_bill); onWithdraw → [] (as if never asked)', () => {
     // tasks 13 discount, 14 remove_service_charge, 18 close_without_buyer_id, 19 reopen_bill, 20 remove_comp, 21 shift_variance, 22 petty_cash
-    const BUILT: BillRequestKind[] = ['discount', 'remove_service_charge', 'reopen_bill', 'remove_comp', 'close_without_buyer_id', 'petty_cash', 'shift_variance', 'petty_settle', 'remove_payment'];
-    expect([...BUILT].sort()).toEqual([...APPROVAL.map(([n]) => n), ...HOLDERS].sort());
+    const BUILT: BillRequestKind[] = ['discount', 'remove_service_charge', 'reopen_bill', 'remove_comp', 'close_without_buyer_id', 'petty_cash', 'shift_variance', 'petty_settle', 'remove_payment', 'return_items'];
+    expect([...BUILT].sort()).toEqual([...APPROVAL.map(([n]) => n), ...HOLDERS, 'return_items'].sort());
     for (const [kind, apply] of Object.entries(REAL_APPLIES) as Array<[BillRequestKind, (...a: never[]) => EventDraft[]]>) {
       // the same function again is ignored: proof the real one is the registered one
       expect(() => registerBillKindApply(kind, { apply: apply as never }), kind).not.toThrow();
@@ -264,7 +280,7 @@ describe('[05 §3.14, rows B-2 / D-1] approvals route to the B-2 approver roles'
       if (grant.grant !== 'requires_approval') throw new Error('unreachable');
       const id = raiseAs(hub, cashier, { kind: name, target: { kind: 'answerers' }, display: { kind_label_key: `alert.${name}.lock` }, requester_staff_id: STAFF.cashier, request: { approver_role_ids: grant.approver_role_ids }, ...RAISE[name] });
       const raised = eventsOf(hub, 'AlertRaised', id)[0]!;
-      expect(raised.schema_version, name).toBe(6); // 01d v1.3.7 §5.4: AlertRaised v6
+      expect(raised.schema_version, name).toBe(9); // 01d v1.3.7 §5.4: AlertRaised v6; 01d v1.3.13 DN-4: v7; 01d v1.3.14 DN-7: v8; 01d v1.3.15 DN-8: v9
       expect((raised.payload as { request: unknown }).request, name).toMatchObject({ right_mode: 'approval', base_permission: permission, approver_role_ids: ['R_MGR'], needs_pin: 'always' });
       expect(step0(hub, id, 'answerer'), name).toEqual([STAFF.manager]);
     }

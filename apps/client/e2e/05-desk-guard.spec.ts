@@ -8,10 +8,20 @@ import { apiSession, closeAll, deviceFor, LANGS, queueEntry, screen, t1Run, t1Ru
 //              shift to take money", nothing booked (was: accepted into the Owner's shift).
 //   B1 / D-1 — no advance to yourself; every advance waits for a manager; the recipient's day total is capped (Rs 5,000)
 //              counting every entry (the answer on the requester's own device, 01d DN-1, is hub tests #64b / #64c).
-// Runs at the kiosk and landscape tablet viewports (the counter), per language; recipients differ per language so the
-// per-day cap of one hub run is not shared.
+// Runs at the kiosk and landscape tablet viewports (the counter), per language. ⚠️ 05 v1.0.51 QE-2: the recipient differs
+// per project AND language — every project of a local run shares one hub and one business day, so a recipient shared by
+// two projects had its per-day cap used up by the first (PETTY_ADVANCE_CAP used 4,900 at the second's first advance).
+// No one else gives these people an advance.
 
-const RECIPIENT: Record<Lang, string> = { en: 'S_BILAL', ur: 'S_COOK' };
+const RECIPIENT: Record<string, Record<Lang, string>> = {
+  kiosk: { en: 'S_BILAL', ur: 'S_COOK' },
+  'tablet-landscape': { en: 'S_PASS', ur: 'S_USMAN' },
+};
+const recipientOf = (info: TestInfo, lang: Lang): string => {
+  const r = RECIPIENT[info.project.name]?.[lang];
+  if (r === undefined) throw new Error(`no advance recipient for project ${info.project.name}`);
+  return r;
+};
 
 async function noShift(staff_id: string): Promise<void> {
   await t1Hub({ kind: 'closeShifts', staff_id });
@@ -72,11 +82,12 @@ for (const lang of LANGS) {
       expect(self.body.error?.code).toBe('PETTY_ADVANCE_SELF');
 
       // every advance waits for a manager (Rs 4,900 is under the petty-cash limit)
-      const first = await advance(RECIPIENT[lang], 490_000);
+      const to = recipientOf(info, lang);
+      const first = await advance(to, 490_000);
       expect(first.status, JSON.stringify(first.body.error)).toBe(200);
       expect(first.body.data?.result['pending']).toMatchObject({ alert_id: expect.any(String) });
       // Record ×2: the open request counts toward the day's cap
-      const second = await advance(RECIPIENT[lang], 490_000);
+      const second = await advance(to, 490_000);
       expect(second.status).toBe(422);
       expect(second.body.error).toMatchObject({ code: 'PETTY_ADVANCE_CAP', details: { cap_minor: 500_000, left_minor: 10_000 } });
 

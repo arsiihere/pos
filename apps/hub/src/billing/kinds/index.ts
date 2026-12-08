@@ -4,15 +4,19 @@ import { seamApply } from './seam.js';
 import {
   BillRequestDetails,
   CloseWithoutBuyerIdValues,
+  DiscountRequestDetails,
   DiscountValues,
   FiscalOutboxStuckDetails,
   FiscalOutboxStuckValues,
+  PettyCashDetails,
   PettyCashValues,
   PettySettleValues,
   RemoveCompValues,
   RemovePaymentValues,
   RemoveServiceChargeValues,
   ReopenBillValues,
+  ReturnItemsDetails,
+  ReturnItemsValues,
   ShiftVarianceDetails,
   ShiftVarianceValues,
   type BillRequestKind,
@@ -34,10 +38,12 @@ function requestKind<K extends BillRequestKind>(def: {
   kind: K;
   subject: 'bill' | 'order' | 'shift';
   right: AlertRight;
-  values_schema: typeof DiscountValues | typeof RemoveServiceChargeValues | typeof ReopenBillValues | typeof RemoveCompValues | typeof CloseWithoutBuyerIdValues | typeof PettyCashValues | typeof ShiftVarianceValues | typeof PettySettleValues | typeof RemovePaymentValues;
-  details_schema: typeof BillRequestDetails | typeof ShiftVarianceDetails;
+  values_schema: typeof DiscountValues | typeof RemoveServiceChargeValues | typeof ReopenBillValues | typeof RemoveCompValues | typeof CloseWithoutBuyerIdValues | typeof PettyCashValues | typeof ShiftVarianceValues | typeof PettySettleValues | typeof RemovePaymentValues | typeof ReturnItemsValues;
+  details_schema: typeof BillRequestDetails | typeof ShiftVarianceDetails | typeof DiscountRequestDetails | typeof ReturnItemsDetails;
   /** ⚠️ 05 v1.0.40 DG-2 / DG-3, 01d v1.3.12 DN-1: answered on the manager's own device only */
   answer_elsewhere?: true;
+  /** ⚠️ 05 v1.0.61 QA8-4 (R8-4): other lock keys the raiser may use (a drop: `alert.cash_drop.lock`) */
+  lock_variants?: readonly string[];
 }) {
   return defineAlertKind<BillRequestKindTypes[K]['values'], BillRequestKindTypes[K]['details']>({
     kind: def.kind,
@@ -50,7 +56,7 @@ function requestKind<K extends BillRequestKind>(def: {
     lead_fallback: false,
     expires_at_day_close: true, // no effect on a request kind (02b comp, 04 void precedent); 05's appender closes them
     silent: false,
-    labels: { card: `alert.${def.kind}.card`, lock: `alert.${def.kind}.lock` },
+    labels: { card: `alert.${def.kind}.card`, lock: `alert.${def.kind}.lock`, ...(def.lock_variants === undefined ? {} : { lock_variants: def.lock_variants }) },
     request: {
       answers: ['approve', 'reject'],
       right: def.right,
@@ -63,7 +69,7 @@ function requestKind<K extends BillRequestKind>(def: {
 }
 
 /** §6.6: `ApplyDiscount` with grant `requires_approval`; dedupe `discount:<bill_id>`. */
-export const DISCOUNT = requestKind({ kind: 'discount', subject: 'bill', right: approval('apply-discount'), values_schema: DiscountValues, details_schema: BillRequestDetails });
+export const DISCOUNT = requestKind({ kind: 'discount', subject: 'bill', right: approval('apply-discount'), values_schema: DiscountValues, details_schema: DiscountRequestDetails }); // ⚠️ 05 v1.0.41 DB-7: + total, percent_bp
 
 /** §6.8: `RemoveServiceCharge`; dedupe `remove_sc:<bill_id>`. */
 export const REMOVE_SERVICE_CHARGE = requestKind({ kind: 'remove_service_charge', subject: 'bill', right: approval('remove-service-charge'), values_schema: RemoveServiceChargeValues, details_schema: BillRequestDetails });
@@ -81,7 +87,9 @@ export const CLOSE_WITHOUT_BUYER_ID = requestKind({ kind: 'close_without_buyer_i
  * §6.20: `RecordPettyCash` (requires_approval, or over the limit; ⚠️ 05 v1.0.40 DG-2: every advance); dedupe
  * `petty:<command_id>`; answered on the manager's own device (DN-1).
  */
-export const PETTY_CASH = requestKind({ kind: 'petty_cash', subject: 'shift', right: holders, values_schema: PettyCashValues, details_schema: BillRequestDetails, answer_elsewhere: true });
+/** ⚠️ 05 v1.0.61 QA8-4 (R8-4): a Cash to safe request's lock key — "Cash to safe · Sana" on every lock-only row */
+export const CASH_DROP_LOCK = 'alert.cash_drop.lock';
+export const PETTY_CASH = requestKind({ kind: 'petty_cash', subject: 'shift', right: holders, values_schema: PettyCashValues, details_schema: PettyCashDetails, answer_elsewhere: true, lock_variants: [CASH_DROP_LOCK] });
 
 /** ⚠️ 05 v1.0.40 DG-3: every `SettlePettyAdvance`; dedupe `petty_settle:<entry_id>`; on the manager's own device (DN-1). */
 export const PETTY_SETTLE = requestKind({ kind: 'petty_settle', subject: 'shift', right: holders, values_schema: PettySettleValues, details_schema: BillRequestDetails, answer_elsewhere: true });
@@ -91,6 +99,12 @@ export const SHIFT_VARIANCE = requestKind({ kind: 'shift_variance', subject: 'sh
 
 /** ⚠️ 05 v1.0.40 DG-5 (D-2): `RemovePayment` beyond the undo; holders of close-shift-for-others; dedupe `remove_payment:<payment_id>`. */
 export const REMOVE_PAYMENT = requestKind({ kind: 'remove_payment', subject: 'bill', right: holders, values_schema: RemovePaymentValues, details_schema: BillRequestDetails });
+
+/**
+ * ⚠️ 05 v1.0.41 DB-12, 01d v1.3.13 DN-5: `ReturnFromInvoice` always asks; holders of `reopen-bill` (never the
+ * requester), answered on the manager's own device; dedupe `return_items:<invoice_id>`.
+ */
+export const RETURN_ITEMS = requestKind({ kind: 'return_items', subject: 'bill', right: { mode: 'holders', permission: 'reopen-bill' }, values_schema: ReturnItemsValues, details_schema: ReturnItemsDetails, answer_elsewhere: true }); // ⚠️ 05 v1.0.47 QA-14: + item
 
 /**
  * §3.15, H1-18, row D-1: the action alert to the managers while a fiscal outbox row is stuck; raised and re-raised by

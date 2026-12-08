@@ -3,7 +3,7 @@ import type { BranchConfig } from '@pos/events';
 import { aBranchConfig } from '@pos/events/testing';
 import { describe, expect, it } from 'vitest';
 import type { EtaPreviewBody } from '../contracts';
-import { addTap, cartCount, clampPieces, MAX_LINE_QTY, qtyOver, cartLineMoney, cartTotal, configUnits, groupCart, lineProblems, readyBy, removeLine, serveState, setUnits, toEtaDraft, toSubmitLines, zoneCovered, type Cart, type UnitOf } from './cart';
+import { addLine, mergeInto, addTap, cartCount, clampPieces, MAX_LINE_QTY, qtyOver, cartLineMoney, cartTotal, configUnits, groupCart, lineProblems, readyBy, removeLine, serveState, setUnits, toEtaDraft, toSubmitLines, zoneCovered, type Cart, type CartLine, type UnitOf } from './cart';
 
 // I1 Half Rs 1,200 (piece); I2 Mutton by weight (g, Rs 3,800 / kg); I4 Naan (linked from option OPN); plain option OPX
 // "less oil" +Rs 40; deal D1 = 1 karahi (I1 or I3 +Rs 300) + 2 naan.
@@ -280,5 +280,37 @@ describe('[02b §8 Ordering screen] cart', () => {
     const covered = zoneCovered(cart, (id) => (id === 'I4' ? 6 : null));
     expect([...covered]).toEqual(['Z1', 'Z3']);
     expect(lineProblems(cart, null, () => 0, covered)).toEqual(new Map([['Z2', { kind: 'sold_out' }]]));
+  });
+});
+
+// ⚠️ 02b v1.0.48 DN-B55 (QA14 NIT): the same item added twice in one cart is one line
+describe('[02b v1.0.48 DN-B55] addLine merges the same piece line', () => {
+  const piece = (id: string) => id !== 'FISH';
+  const naan = (key: string, quantity: number, over: Partial<CartLine> = {}): CartLine => ({ key, item_id: 'NAAN', quantity, options: [], ...over });
+  it('Naan 1, then Naan 3 from the sheet → one line of 4 (the first line\'s key); options compared with their per-unit quantity', () => {
+    const c = addLine(addLine({ lines: [] } as unknown as Cart, naan('A', 1), piece), naan('B', 3), piece);
+    expect(c.lines).toEqual([naan('A', 4)]);
+    const opt = [{ option_id: 'BUTTER', quantity: 1 }];
+    const d = addLine({ lines: [naan('A', 1, { options: opt })] } as unknown as Cart, naan('B', 2, { options: [{ option_id: 'BUTTER', quantity: 1 }] }), piece);
+    expect(d.lines.map((l) => [l.key, l.quantity])).toEqual([['A', 3]]);
+  });
+  it('[hostile H-12] mergeInto names the line a new one adds onto (the screen checks the 99 cap on the sum)', () => {
+    const base = { lines: [naan('A', 60)] } as unknown as Cart;
+    expect(mergeInto(base, naan('B', 50), piece)?.key).toBe('A');
+    expect(mergeInto(base, naan('B', 50, { kitchen_note: 'x' }), piece)).toBeUndefined();
+  });
+  it('different options, note or serve choice, a zone / After karahi / Sent again line, a weighed item, or no isPiece → a new line', () => {
+    const base = { lines: [naan('A', 1)] } as unknown as Cart;
+    for (const other of [
+      naan('B', 1, { options: [{ option_id: 'BUTTER', quantity: 1 }] }),
+      naan('B', 1, { kitchen_note: 'well done' }),
+      naan('B', 1, { serve_mode: 'immediate' as CartLine['serve_mode'] }),
+      naan('B', 1, { from_zone: true }),
+      naan('B', 1, { after_karahi: true }),
+      naan('B', 1, { comp_it: true }),
+    ])
+      expect(addLine(base, other, piece).lines).toHaveLength(2);
+    expect(addLine({ lines: [{ key: 'F', item_id: 'FISH', quantity: 500, options: [] }] } as unknown as Cart, { key: 'G', item_id: 'FISH', quantity: 700, options: [] }, piece).lines).toHaveLength(2);
+    expect(addLine(base, naan('B', 1)).lines).toHaveLength(2);
   });
 });

@@ -1,0 +1,61 @@
+/* 05-DESK My shift + Manager tools (05 v1.0.43 DU-20 – DU-24, lane U3): the inline styles of the approved frames
+   (docs/design/handoff/05-desk/gen/frames_mgr.py, frames_flows.py, frames_more.py, frames_r2.py on
+   origin/lane-05-desk/design @ 682b8b74) as classes — S35 d: no style attribute in the client. Builds on
+   staff-05-desk.css (dk-) and the 02b-TK kit (tk-); tokens only, no new token. A NEW file only (owner 2026-11-29). */
+
+/* pages: Manager home / Today so far / Closed days stack their parts (style="flex-direction:column") */
+.dk-page.dk-u3-col { flex-direction: column; }
+.dk-page.dk-u3-center { align-items: center; justify-content: center; }
+.dk-u3-scroll { overflow-y: auto; scrollbar-width: none; }
+
+/* side columns (style="width:…; padding-top:96px") */
+.dk-side.dk-u3-side420 { width: 420px; padding-top: 96px; }
+.dk-side.dk-u3-side440 { width: 440px; padding-top: 96px; }
+.dk-side.dk-u3-side480 { width: 480px; padding-top: 96px; }
+
+/* RTL: back arrows turn (the frames' `ico flip`) */
+[dir="rtl"] .dk-root .ico.flip { transform: scaleX(-1); }
+
+/* Manager home: the End of day button (style="margin-inline-start:auto; border-color:var(--danger); color:var(--danger)") */
+.tk-btn.dk-u3-zonebtn { margin-inline-start: auto; border-color: var(--danger); color: var(--danger); }
+
+/* Today so far: three columns, the open list over two rows, two columns of rows at 40 px / 15 px */
+.dk-grid2.dk-u3-g3 { grid-template-columns: 1fr 1fr 1fr; }
+.dk-card.dk-u3-span2 { grid-row: span 2; }
+.dk-u3-two { display: grid; grid-template-columns: 1fr 1fr; column-gap: 18px; }
+.dk-kv.dk-u3-kv40 { min-height: 40px; font-size: 15px; }
+
+/* My shift: coins typed as an amount (style="font-size:20px"), the hidden cash (muted, end, bold) */
+.dk-cnt .n.dk-u3-coins { font-size: 20px; }
+.dk-u3-hidden { margin-inline-start: auto; font-weight: 700; }
+.dk-cnt { cursor: pointer; }
+.dk-u3-note { width: 100%; border: 0; background: transparent; font: inherit; color: inherit; outline: none; }
+
+/* dialogs at 680 px (c.dlg(width=680)) */
+.tk-dlg.dk-u3-dlg680 { width: 680px; }
+
+/* Close the day: the fix buttons in a sub row, the card machine field, the unbilled inline list */
+.tk-btn.dk-u3-fix { margin-inline-start: auto; min-height: 48px; }
+.tk-btn.dk-u3-auto { margin-inline-start: auto; }
+.dk-u3-ms24 { margin-inline-start: 24px; }
+.dk-u3-me18 { margin-inline-end: 18px; }
+.dk-in.dk-u3-cardin { min-height: 44px; margin-inline-start: 12px; padding: 0 12px; }
+.dk-in.dk-u3-cardin input { width: 140px; border: 0; background: transparent; outline: none; font: 800 22px/1 var(--font-sans); color: var(--ink); text-align: end; direction: ltr; }
+.dk-in input.dk-u3-closeword { flex: 1 1 auto; min-width: 0; border: 0; background: transparent; outline: none; font: 800 26px/1 var(--font-mono); letter-spacing: .1em; color: var(--ink); direction: ltr; }
+.dk-u3-msg { color: var(--danger); font-weight: 700; font-size: 16px; }
+
+/* Day closed (style="max-width:720px" / "max-width:620px" / the ok icon tint) */
+.tk-empty.dk-u3-w720 { max-width: 720px; }
+.dk-u3-w620 { max-width: 620px; }
+.tk-empty__ic.dk-u3-icok { background: var(--ok-tint); color: var(--ok); }
+
+/* Closed days: the Printed cell is a button (print that day again) */
+.dk-u3-cell { border: 0; background: transparent; padding: 0; font: inherit; color: inherit; cursor: pointer; }
+
+/* ⚠️ 05 v1.0.47 QA-29 (F41): Close the day's "Orders not paid" with many bills (12 · Rs 40,450) wraps onto more lines
+   inside the page, never past its right edge */
+.dk-sub { min-width: 0; }
+.dk-main .dk-sub div.dk-sub__inline { flex-wrap: wrap; row-gap: 6px; padding-block: 8px; min-width: 0; }
+
+/* ⚠️ 05 v1.0.50 S1 (R3-10): a card method whose typed total matches the POS total turns green */
+.dk-sub.dk-sub--ok > div:first-child { background: var(--ok-tint); }

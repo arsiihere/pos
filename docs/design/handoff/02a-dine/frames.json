@@ -1,0 +1,672 @@
+[
+ {
+  "stem": "Floor__800x1280__en",
+  "screen": "Floor",
+  "device": "tablet-portrait",
+  "kind": "tp",
+  "lang": "en",
+  "group": "Floor",
+  "state": "normal",
+  "title": "Floor: your tables, the one number that matters, Needs you sorted"
+ },
+ {
+  "stem": "Floor__1280x800__en",
+  "screen": "Floor",
+  "device": "tablet-landscape",
+  "kind": "tl",
+  "lang": "en",
+  "group": "Floor",
+  "state": "normal",
+  "title": "Floor: your tables, the one number that matters, Needs you sorted"
+ },
+ {
+  "stem": "FloorRush__800x1280__en",
+  "screen": "FloorRush",
+  "device": "tablet-portrait",
+  "kind": "tp",
+  "lang": "en",
+  "group": "Floor",
+  "state": "rush",
+  "title": "Rush: 40 tables, 12 seated, 5 late, 3 bills — dense tiles, Everyone"
+ },
+ {
+  "stem": "FloorRush__1280x800__en",
+  "screen": "FloorRush",
+  "device": "tablet-landscape",
+  "kind": "tl",
+  "lang": "en",
+  "group": "Floor",
+  "state": "rush",
+  "title": "Rush: 40 tables, 12 seated, 5 late, 3 bills — dense tiles, Everyone"
+ },
+ {
+  "stem": "FloorEmpty__800x1280__en",
+  "screen": "FloorEmpty",
+  "device": "tablet-portrait",
+  "kind": "tp",
+  "lang": "en",
+  "group": "Floor",
+  "state": "empty",
+  "title": "Start of service: every table free, Needs you empty state"
+ },
+ {
+  "stem": "FloorEmpty__1280x800__en",
+  "screen": "FloorEmpty",
+  "device": "tablet-landscape",
+  "kind": "tl",
+  "lang": "en",
+  "group": "Floor",
+  "state": "empty",
+  "title": "Start of service: every table free, Needs you empty state"
+ },
+ {
+  "stem": "FloorOffline__800x1280__en",
+  "screen": "FloorOffline",
+  "device": "tablet-portrait",
+  "kind": "tp",
+  "lang": "en",
+  "group": "Floor",
+  "state": "offline",
+  "title": "Hub offline: floor as of 9:02, orders queue, money off"
+ },
+ {
+  "stem": "FloorOffline__1280x800__en",
+  "screen": "FloorOffline",
+  "device": "tablet-landscape",
+  "kind": "tl",
+  "lang": "en",
+  "group": "Floor",
+  "state": "offline",
+  "title": "Hub offline: floor as of 9:02, orders queue, money off"
+ },
+ {
+  "stem": "Floor__800x1280__ur",
+  "screen": "Floor",
+  "device": "tablet-portrait",
+  "kind": "tp",
+  "lang": "ur",
+  "group": "Floor",
+  "state": "urdu",
+  "title": "Floor in Urdu (RTL, codes / times / money LTR)"
+ },
+ {
+  "stem": "Floor__1280x800__ur",
+  "screen": "Floor",
+  "device": "tablet-landscape",
+  "kind": "tl",
+  "lang": "ur",
+  "group": "Floor",
+  "state": "urdu",
+  "title": "Floor in Urdu (RTL, codes / times / money LTR)"
+ },
+ {
+  "stem": "FloorKiosk__1920x1080__en",
+  "screen": "FloorKiosk",
+  "device": "kiosk",
+  "kind": "kiosk",
+  "lang": "en",
+  "group": "Floor",
+  "state": "normal",
+  "title": "Manager / cashier at the kiosk: every floor, late and waiting tables, payments coming"
+ },
+ {
+  "stem": "SeatParty__800x1280__en",
+  "screen": "SeatParty",
+  "device": "tablet-portrait",
+  "kind": "tp",
+  "lang": "en",
+  "group": "Seat + order",
+  "state": "normal",
+  "title": "Tap a free table → guests → Start order. Nothing booked until Send (no ghost tables). Party bigger than the seats: a warning at the guest count only (owner 3 Dec)"
+ },
+ {
+  "stem": "SeatParty__1280x800__en",
+  "screen": "SeatParty",
+  "device": "tablet-landscape",
+  "kind": "tl",
+  "lang": "en",
+  "group": "Seat + order",
+  "state": "normal",
+  "title": "Tap a free table → guests → Start order. Nothing booked until Send (no ghost tables). Party bigger than the seats: a warning at the guest count only (owner 3 Dec)"
+ },
+ {
+  "stem": "OrderNew__800x1280__en",
+  "screen": "OrderNew",
+  "device": "tablet-portrait",
+  "kind": "tp",
+  "lang": "en",
+  "group": "Order",
+  "state": "normal",
+  "title": "Dine-in order: table in the bar, Food together 8:27 PM, ×chips, Drinks first?, Send to G5"
+ },
+ {
+  "stem": "OrderNew__1280x800__en",
+  "screen": "OrderNew",
+  "device": "tablet-landscape",
+  "kind": "tl",
+  "lang": "en",
+  "group": "Order",
+  "state": "normal",
+  "title": "Dine-in order: table in the bar, Food together 8:27 PM, ×chips, Drinks first?, Send to G5"
+ },
+ {
+  "stem": "OrderCart__800x1280__en",
+  "screen": "OrderCart",
+  "device": "tablet-portrait",
+  "kind": "tp",
+  "lang": "en",
+  "group": "Order",
+  "state": "normal",
+  "title": "Portrait: the cart as a bottom sheet over the menu, Send in the thumb zone"
+ },
+ {
+  "stem": "OrderNaanAfter__1280x800__en",
+  "screen": "OrderNaanAfter",
+  "device": "tablet-landscape",
+  "kind": "tl",
+  "lang": "en",
+  "group": "Order",
+  "state": "normal",
+  "title": "Naan in waves (manual for the pilot): \"After karahi\" on the line → held, you send it"
+ },
+ {
+  "stem": "OrderNaanAfter__800x1280__en",
+  "screen": "OrderNaanAfter",
+  "device": "tablet-portrait",
+  "kind": "tp",
+  "lang": "en",
+  "group": "Order",
+  "state": "normal",
+  "title": "Naan in waves, portrait cart"
+ },
+ {
+  "stem": "LeaveGuard__800x1280__en",
+  "screen": "LeaveGuard",
+  "device": "tablet-portrait",
+  "kind": "tp",
+  "lang": "en",
+  "group": "Order",
+  "state": "normal",
+  "title": "Leaving with an unsent cart (any exit: tab, map, Needs you row, lock): Keep it for G5 / Stay"
+ },
+ {
+  "stem": "LeaveGuard__1280x800__en",
+  "screen": "LeaveGuard",
+  "device": "tablet-landscape",
+  "kind": "tl",
+  "lang": "en",
+  "group": "Order",
+  "state": "normal",
+  "title": "Leaving with an unsent cart (any exit: tab, map, Needs you row, lock): Keep it for G5 / Stay"
+ },
+ {
+  "stem": "OrderNew__800x1280__ur",
+  "screen": "OrderNew",
+  "device": "tablet-portrait",
+  "kind": "tp",
+  "lang": "ur",
+  "group": "Order",
+  "state": "urdu",
+  "title": "Order screen in Urdu: RTL, item names English (owner data), numbers LTR"
+ },
+ {
+  "stem": "OrderRefused__1280x800__en",
+  "screen": "OrderRefused",
+  "device": "tablet-landscape",
+  "kind": "tl",
+  "lang": "en",
+  "group": "Order",
+  "state": "error",
+  "title": "Send refused: the table changed (moved / given away while ordering). The cart is kept as held; “Send it to Owais” only with take-order-anywhere (not shown)"
+ },
+ {
+  "stem": "SheetCooking__800x1280__en",
+  "screen": "SheetCooking",
+  "device": "tablet-portrait",
+  "kind": "tp",
+  "lang": "en",
+  "group": "Table",
+  "state": "normal",
+  "title": "Table sheet: promise on top, orders with stages, 4 fixed slots (Add · Serve · Bill · More)"
+ },
+ {
+  "stem": "SheetCooking__1280x800__en",
+  "screen": "SheetCooking",
+  "device": "tablet-landscape",
+  "kind": "tl",
+  "lang": "en",
+  "group": "Table",
+  "state": "normal",
+  "title": "Table sheet: promise on top, orders with stages, 4 fixed slots (Add · Serve · Bill · More)"
+ },
+ {
+  "stem": "SheetReady__800x1280__en",
+  "screen": "SheetReady",
+  "device": "tablet-portrait",
+  "kind": "tp",
+  "lang": "en",
+  "group": "Serve",
+  "state": "normal",
+  "title": "Food ready → one tap \"Served all 3 to G2\"; who served each line is kept"
+ },
+ {
+  "stem": "SheetReady__1280x800__en",
+  "screen": "SheetReady",
+  "device": "tablet-landscape",
+  "kind": "tl",
+  "lang": "en",
+  "group": "Serve",
+  "state": "normal",
+  "title": "Food ready → one tap \"Served all 3 to G2\"; who served each line is kept"
+ },
+ {
+  "stem": "SheetLate__800x1280__en",
+  "screen": "SheetLate",
+  "device": "tablet-portrait",
+  "kind": "tp",
+  "lang": "en",
+  "group": "Table",
+  "state": "normal",
+  "title": "A late table: how late, the new time to say, Hurry / Send what’s ready"
+ },
+ {
+  "stem": "SheetLate__1280x800__en",
+  "screen": "SheetLate",
+  "device": "tablet-landscape",
+  "kind": "tl",
+  "lang": "en",
+  "group": "Table",
+  "state": "normal",
+  "title": "A late table: how late, the new time to say, Hurry / Send what’s ready"
+ },
+ {
+  "stem": "SheetNaan__800x1280__en",
+  "screen": "SheetNaan",
+  "device": "tablet-portrait",
+  "kind": "tp",
+  "lang": "en",
+  "group": "Serve",
+  "state": "normal",
+  "title": "Naan as its own held round (S6b), chip “Held · after karahi”, button “Send naan” (SendHeldOrder) when the karahi is ~3 min away (manual pilot)"
+ },
+ {
+  "stem": "SheetNaan__1280x800__en",
+  "screen": "SheetNaan",
+  "device": "tablet-landscape",
+  "kind": "tl",
+  "lang": "en",
+  "group": "Serve",
+  "state": "normal",
+  "title": "Naan as its own held round (S6b), chip “Held · after karahi”, button “Send naan” (SendHeldOrder) when the karahi is ~3 min away (manual pilot)"
+ },
+ {
+  "stem": "QuickAdd__800x1280__en",
+  "screen": "QuickAdd",
+  "device": "tablet-portrait",
+  "kind": "tp",
+  "lang": "en",
+  "group": "Order",
+  "state": "normal",
+  "title": "“Aur 4 naan, 2 drinks” from the floor: this table’s items with ×1 ×2 ×4 → Send (4 taps)"
+ },
+ {
+  "stem": "QuickAdd__1280x800__en",
+  "screen": "QuickAdd",
+  "device": "tablet-landscape",
+  "kind": "tl",
+  "lang": "en",
+  "group": "Order",
+  "state": "normal",
+  "title": "“Aur 4 naan, 2 drinks” from the floor: this table’s items with ×1 ×2 ×4 → Send (4 taps)"
+ },
+ {
+  "stem": "SheetBill__800x1280__en",
+  "screen": "SheetBill",
+  "device": "tablet-portrait",
+  "kind": "tp",
+  "lang": "en",
+  "group": "Bill + pay",
+  "state": "normal",
+  "title": "Bill asked (never prints, R7-4): age, cash vs card totals, Pay at the counter; separate Print check bill at the counter printer"
+ },
+ {
+  "stem": "SheetBill__1280x800__en",
+  "screen": "SheetBill",
+  "device": "tablet-landscape",
+  "kind": "tl",
+  "lang": "en",
+  "group": "Bill + pay",
+  "state": "normal",
+  "title": "Bill asked (never prints, R7-4): age, cash vs card totals, Pay at the counter; separate Print check bill at the counter printer"
+ },
+ {
+  "stem": "CollectCash__800x1280__en",
+  "screen": "CollectCash",
+  "device": "tablet-portrait",
+  "kind": "tp",
+  "lang": "en",
+  "group": "Post-pilot · collect and carry",
+  "state": "post-pilot",
+  "title": "POST-PILOT · Collect and carry · cash: method first (own total), notes, \"Take Rs 10,000 to the counter\""
+ },
+ {
+  "stem": "CollectCash__1280x800__en",
+  "screen": "CollectCash",
+  "device": "tablet-landscape",
+  "kind": "tl",
+  "lang": "en",
+  "group": "Post-pilot · collect and carry",
+  "state": "post-pilot",
+  "title": "POST-PILOT · Collect and carry · cash: method first (own total), notes, \"Take Rs 10,000 to the counter\""
+ },
+ {
+  "stem": "CollectCard__1280x800__en",
+  "screen": "CollectCard",
+  "device": "tablet-landscape",
+  "kind": "tl",
+  "lang": "en",
+  "group": "Post-pilot · collect and carry",
+  "state": "post-pilot",
+  "title": "POST-PILOT · Collect and carry · card: the card total to say, take the card to a counter machine"
+ },
+ {
+  "stem": "CollectSplit__800x1280__en",
+  "screen": "CollectSplit",
+  "device": "tablet-portrait",
+  "kind": "tp",
+  "lang": "en",
+  "group": "Post-pilot · collect and carry",
+  "state": "post-pilot",
+  "title": "POST-PILOT · Split planned at the table: 3 people, method each, the desk gets the plan"
+ },
+ {
+  "stem": "ChangeBack__800x1280__en",
+  "screen": "ChangeBack",
+  "device": "tablet-portrait",
+  "kind": "tp",
+  "lang": "en",
+  "group": "Post-pilot · collect and carry",
+  "state": "post-pilot",
+  "title": "POST-PILOT · Paid at the counter → the tablet shows the change to take back, in notes"
+ },
+ {
+  "stem": "ChangeBack__1280x800__en",
+  "screen": "ChangeBack",
+  "device": "tablet-landscape",
+  "kind": "tl",
+  "lang": "en",
+  "group": "Post-pilot · collect and carry",
+  "state": "post-pilot",
+  "title": "POST-PILOT · Paid at the counter → the tablet shows the change to take back, in notes"
+ },
+ {
+  "stem": "DeskCarry__1920x1080__en",
+  "screen": "DeskCarry",
+  "device": "kiosk",
+  "kind": "kiosk",
+  "lang": "en",
+  "group": "Post-pilot · collect and carry",
+  "state": "post-pilot",
+  "title": "POST-PILOT · Cash desk (05-DESK as designed): the row says what is coming — \"Bilal bringing Rs 10,000 cash\", gave pre-filled"
+ },
+ {
+  "stem": "SheetLocked__800x1280__en",
+  "screen": "SheetLocked",
+  "device": "tablet-portrait",
+  "kind": "tp",
+  "lang": "en",
+  "group": "Table",
+  "state": "locked",
+  "title": "Someone else’s table, locked by their device: same 4 slots, Add greyed with the reason"
+ },
+ {
+  "stem": "SheetLocked__1280x800__en",
+  "screen": "SheetLocked",
+  "device": "tablet-landscape",
+  "kind": "tl",
+  "lang": "en",
+  "group": "Table",
+  "state": "locked",
+  "title": "Someone else’s table, locked by their device: same 4 slots, Add greyed with the reason"
+ },
+ {
+  "stem": "SheetApproval__800x1280__en",
+  "screen": "SheetApproval",
+  "device": "tablet-portrait",
+  "kind": "tp",
+  "lang": "en",
+  "group": "Table",
+  "state": "waiting",
+  "title": "Void waiting for the manager’s phone: price kept, same total as the desk (05 DB-41), keep working"
+ },
+ {
+  "stem": "SheetApproval__1280x800__en",
+  "screen": "SheetApproval",
+  "device": "tablet-landscape",
+  "kind": "tl",
+  "lang": "en",
+  "group": "Table",
+  "state": "waiting",
+  "title": "Void waiting for the manager’s phone: price kept, same total as the desk (05 DB-41), keep working"
+ },
+ {
+  "stem": "SheetMore__800x1280__en",
+  "screen": "SheetMore",
+  "device": "tablet-portrait",
+  "kind": "tp",
+  "lang": "en",
+  "group": "Party",
+  "state": "normal",
+  "title": "More as its own sheet (never pushes the orders): plain names, off rows say why, Cancel = own table + manager"
+ },
+ {
+  "stem": "SheetMore__1280x800__en",
+  "screen": "SheetMore",
+  "device": "tablet-landscape",
+  "kind": "tl",
+  "lang": "en",
+  "group": "Party",
+  "state": "normal",
+  "title": "More as its own sheet (never pushes the orders): plain names, off rows say why, Cancel = own table + manager"
+ },
+ {
+  "stem": "MovePick__800x1280__en",
+  "screen": "MovePick",
+  "device": "tablet-portrait",
+  "kind": "tp",
+  "lang": "en",
+  "group": "Party",
+  "state": "normal",
+  "title": "Move: free tables grouped by floor, seats shown, too-small ones off with the reason"
+ },
+ {
+  "stem": "MovePick__1280x800__en",
+  "screen": "MovePick",
+  "device": "tablet-landscape",
+  "kind": "tl",
+  "lang": "en",
+  "group": "Party",
+  "state": "normal",
+  "title": "Move: free tables grouped by floor, seats shown, too-small ones off with the reason"
+ },
+ {
+  "stem": "JoinPick__800x1280__en",
+  "screen": "JoinPick",
+  "device": "tablet-portrait",
+  "kind": "tp",
+  "lang": "en",
+  "group": "Party",
+  "state": "normal",
+  "title": "Join: same floor only, seats together shown"
+ },
+ {
+  "stem": "JoinPick__1280x800__en",
+  "screen": "JoinPick",
+  "device": "tablet-landscape",
+  "kind": "tl",
+  "lang": "en",
+  "group": "Party",
+  "state": "normal",
+  "title": "Join: same floor only, seats together shown"
+ },
+ {
+  "stem": "GiveTable__800x1280__en",
+  "screen": "GiveTable",
+  "device": "tablet-portrait",
+  "kind": "tp",
+  "lang": "en",
+  "group": "Party",
+  "state": "normal",
+  "title": "“Force move” renamed: Give the table to… (who is working, why, the cart is kept)"
+ },
+ {
+  "stem": "GiveTable__1280x800__en",
+  "screen": "GiveTable",
+  "device": "tablet-landscape",
+  "kind": "tl",
+  "lang": "en",
+  "group": "Party",
+  "state": "normal",
+  "title": "“Force move” renamed: Give the table to… (who is working, why, the cart is kept)"
+ },
+ {
+  "stem": "CleanWarn__800x1280__en",
+  "screen": "CleanWarn",
+  "device": "tablet-portrait",
+  "kind": "tp",
+  "lang": "en",
+  "group": "Party",
+  "state": "to-redraw",
+  "title": "TO REDRAW (U3, after the fix lane’s wording) · Clean with food still in the kitchen (D1-2 / D1-8): “N items still in the kitchen” + a manager approves on their own device"
+ },
+ {
+  "stem": "CleanWarn__1280x800__en",
+  "screen": "CleanWarn",
+  "device": "tablet-landscape",
+  "kind": "tl",
+  "lang": "en",
+  "group": "Party",
+  "state": "to-redraw",
+  "title": "TO REDRAW (U3, after the fix lane’s wording) · Clean with food still in the kitchen (D1-2 / D1-8): “N items still in the kitchen” + a manager approves on their own device"
+ },
+ {
+  "stem": "SheetOffline__800x1280__en",
+  "screen": "SheetOffline",
+  "device": "tablet-portrait",
+  "kind": "tp",
+  "lang": "en",
+  "group": "Table",
+  "state": "offline",
+  "title": "Offline: “G1 as of 9:02”, the queued order pinned to that seating, hub-only actions off (QA D5)"
+ },
+ {
+  "stem": "SheetOffline__1280x800__en",
+  "screen": "SheetOffline",
+  "device": "tablet-landscape",
+  "kind": "tl",
+  "lang": "en",
+  "group": "Table",
+  "state": "offline",
+  "title": "Offline: “G1 as of 9:02”, the queued order pinned to that seating, hub-only actions off (QA D5)"
+ },
+ {
+  "stem": "SheetCooking__800x1280__ur",
+  "screen": "SheetCooking",
+  "device": "tablet-portrait",
+  "kind": "tp",
+  "lang": "ur",
+  "group": "Table",
+  "state": "urdu",
+  "title": "Table sheet in Urdu"
+ },
+ {
+  "stem": "SheetCooking__1280x800__ur",
+  "screen": "SheetCooking",
+  "device": "tablet-landscape",
+  "kind": "tl",
+  "lang": "ur",
+  "group": "Table",
+  "state": "urdu",
+  "title": "Table sheet in Urdu"
+ },
+ {
+  "stem": "CollectCash__800x1280__ur",
+  "screen": "CollectCash",
+  "device": "tablet-portrait",
+  "kind": "tp",
+  "lang": "ur",
+  "group": "Post-pilot · collect and carry",
+  "state": "urdu",
+  "title": "POST-PILOT · Collect cash in Urdu (money LTR)"
+ },
+ {
+  "stem": "WaiterReady__390x844__en",
+  "screen": "WaiterReady",
+  "device": "phone",
+  "kind": "phone",
+  "lang": "en",
+  "group": "Serve",
+  "state": "normal",
+  "title": "Waiter’s phone: food ready (any table on my floors), one tap Served, the owner sees who"
+ },
+ {
+  "stem": "WaiterReady__390x844__ur",
+  "screen": "WaiterReady",
+  "device": "phone",
+  "kind": "phone",
+  "lang": "ur",
+  "group": "Serve",
+  "state": "urdu",
+  "title": "Waiter’s phone in Urdu"
+ },
+ {
+  "stem": "WaiterEmpty__390x844__en",
+  "screen": "WaiterEmpty",
+  "device": "phone",
+  "kind": "phone",
+  "lang": "en",
+  "group": "Serve",
+  "state": "empty",
+  "title": "Waiter’s phone, nothing ready: empty state"
+ },
+ {
+  "stem": "RotateCart__2640x1400__en",
+  "screen": "RotateCart",
+  "device": "rotation",
+  "kind": "rot",
+  "lang": "en",
+  "group": "Rotation",
+  "state": "normal",
+  "title": "Rotate mid-cart: same table, same 15 items, same category, Send stays in reach"
+ },
+ {
+  "stem": "RotateSheet__2640x1400__en",
+  "screen": "RotateSheet",
+  "device": "rotation",
+  "kind": "rot",
+  "lang": "en",
+  "group": "Rotation",
+  "state": "normal",
+  "title": "Rotate with the table sheet open: bottom sheet ↔ side pane, same table, same slots"
+ },
+ {
+  "stem": "RotatePay__2640x1400__en",
+  "screen": "RotatePay",
+  "device": "rotation",
+  "kind": "rot",
+  "lang": "en",
+  "group": "Rotation",
+  "state": "normal",
+  "title": "Rotate with the bill sheet open: same table, totals re-read, no second ask or print"
+ },
+ {
+  "stem": "HostileReview__1920x1080__en",
+  "screen": "HostileReview",
+  "device": "review",
+  "kind": "sheet",
+  "lang": "en",
+  "group": "Review",
+  "state": "review",
+  "title": "Hostile review: 9 PM, 8 tables, one hand, portrait — every risk, before → after"
+ }
+]

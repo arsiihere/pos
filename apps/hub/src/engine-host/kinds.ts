@@ -1,3 +1,4 @@
+import { lateMinutes } from '@pos/domain';
 import { goesWith, isSlipLine, planRelease, type EngineState, type GoesWithLine } from '@pos/engine';
 import { AlertDetailsBase, type EventDraft } from '@pos/events';
 import type Database from 'better-sqlite3';
@@ -16,7 +17,6 @@ export const ENGINE_ALERT_KINDS = {
   lineDropped: 'engine_line_dropped',
 } as const;
 
-const MIN = 60_000;
 
 // ------------------------------------------------------------------------------------------- slip_warning (§3.8)
 
@@ -25,6 +25,7 @@ export const SlipWarningValues = z.object({
   table_key: z.string().min(1),
   order_ids: z.array(z.string().min(1)).min(1),
   escalate_ms: z.number().int().min(0),
+  table_label: z.string().optional(), // ⚠️ 03a v1.2.16 EQ1-2 (D1-11): "T8", "T7 + T1", the token / car
 });
 export type SlipWarningValues = z.infer<typeof SlipWarningValues>;
 
@@ -45,11 +46,32 @@ export interface LineFacts extends GoesWithLine {
  * the line's own order stream counts, the first by seq.
  */
 export function readLineFacts(db: Database.Database, state: EngineState, order_ids: readonly string[]): Map<string, LineFacts> {
+  return readSlipFacts(db, state, order_ids).facts;
+}
+
+/**
+ * readLineFacts' one statement, with ⚠️ 05 v1.0.55 QA5-42 (R5-42): each takeaway order's token ("#7") and each parking
+ * order's car number (the slip's name when it has no table; same statement), and ⚠️ 05 v1.0.50 QD-12 (F24, R2-24): the orders among them already billed (02b
+ * `orders.billed_at`, by primary key per row) — a paid dine-in table's slip is not raised (the fires_alerts tick).
+ */
+// ⚠️ 05 v1.0.62 QA9-11 (R9-11): and the orders of an earlier business day (closed by a day close, `orders.day_closed_at`,
+// or placed before the cutoff: the engine's business day closed → its close, open → its start; the same statement) — a
+// closed day's order is never "Running late" after the close nor on the next day.
+export function dayCutoff(state: EngineState): number {
+  const day = state.business_day;
+  if (day === null) return 0;
+  return day.closed_at ?? day.opened_at;
+}
+export function readSlipFacts(db: Database.Database, state: EngineState, order_ids: readonly string[]): { facts: Map<string, LineFacts>; billed: Set<string>; dayClosed: Set<string>; idents: Map<string, string> } {
   const rows = db
     .prepare(
       `SELECT stream_id, json_extract(payload, '$.order_item_id') AS order_item_id, json_extract(payload, '$.name') AS name,
               json_extract(payload, '$.item_id') AS item_id,
-              json_extract(payload, '$.category_id') AS category_id
+              json_extract(payload, '$.category_id') AS category_id,
+              (SELECT o.billed_at FROM orders o WHERE o.order_id = events.stream_id) AS billed_at,
+              (SELECT CASE WHEN o.day_closed_at IS NOT NULL THEN -1 ELSE o.placed_at END FROM orders o WHERE o.order_id = events.stream_id) AS placed_at,
+              (SELECT CASE WHEN o.order_type = 'takeaway' AND o.token IS NOT NULL THEN '#' || o.token
+                           WHEN o.order_type = 'parking' THEN o.car_number END FROM orders o WHERE o.order_id = events.stream_id) AS ident
        FROM events
        WHERE stream_type = 'order' AND event_type = 'ItemAdded' AND stream_id IN (SELECT value FROM json_each(?))
        ORDER BY seq`,
@@ -60,13 +82,24 @@ export function readLineFacts(db: Database.Database, state: EngineState, order_i
     name: string;
     item_id: string | null;
     category_id: string;
+    billed_at: number | null;
+    /** -1 = closed by a day close; else when it was placed */
+    placed_at: number | null;
+    ident: string | null;
   }>;
   const out = new Map<string, LineFacts>();
+  const billed = new Set<string>();
+  const dayClosed = new Set<string>();
+  const cutoff = dayCutoff(state); // QA9-11: -1 (closed by a day close) is always before it
+  const idents = new Map<string, string>();
   for (const r of rows) {
+    if (r.billed_at !== null) billed.add(r.stream_id);
+    if (r.placed_at !== null && r.placed_at < cutoff) dayClosed.add(r.stream_id);
+    if (r.ident !== null && r.ident !== '') idents.set(r.stream_id, r.ident);
     if (out.has(r.order_item_id) || state.lines[r.order_item_id]?.order_id !== r.stream_id) continue;
     out.set(r.order_item_id, { name: r.name, item_id: r.item_id, category_id: r.category_id });
   }
-  return out;
+  return { facts: out, billed, dayClosed, idents };
 }
 
 // AD-8: a listed line not yet filled by its ItemAdded is not a line (as the engine's isPlaceholder).
@@ -89,9 +122,10 @@ function slipLines(state: EngineState, order_ids: readonly string[], includeHeld
 
 /**
  * §3.8 the slip card's `details`.
- * - minutes_late: owner ruling AD-37 (3), against the engine target; folded into §3.8 at task 29. The estimate (the
- *   predicted land from the engine's current plan, getAlertIntents) minus the target T, whole minutes rounded up,
- *   never below 0; never `now`, never the promise. The card reads "≈ N min late".
+ * - minutes_late: ⚠️ 03a v1.2.17 L-2 / L-6 (owner 2026-12-05): `@pos/domain` lateMinutes(estimate, promise), whole
+ *   minutes rounded up, never below 0. Was (AD-37 (3)): minus the target T. ⚠️ 03a v1.2.18 LN-2 / LN-3 (QA2 D2-1): the
+ *   slip's `estimate` is now the raise instant (no projection), so this is now − P at the raise — the same number the
+ *   tile and the sheet show at that instant (`waiterLate`).
  * - proposed (implementer): lines = the slip orders' sync lines that are not served or gone (their groups), each with its ItemAdded name, its
  *   engine `units` as `quantity` (lineUnits: the piece count, 1 for a g / ml or pending-weight line, lowered by a
  *   partial void, BF-12; always ≥ 1 on a filled line; review I3) and its engine stage (`added`, `cooking`, `done`) as
@@ -99,11 +133,11 @@ function slipLines(state: EngineState, order_ids: readonly string[], includeHeld
  */
 export function slipDetails(
   state: EngineState,
-  slip: { order_ids: readonly string[]; estimate: number; target: number },
+  slip: { order_ids: readonly string[]; estimate: number; promise: number },
   facts: ReadonlyMap<string, LineFacts>,
 ): SlipWarningDetails {
   return {
-    minutes_late: Math.max(0, Math.ceil((slip.estimate - slip.target) / MIN)),
+    minutes_late: lateMinutes(slip.estimate, slip.promise),
     lines: slipLines(state, slip.order_ids, true).map((l) => {
       const f = facts.get(l.order_item_id);
       return { name: f?.name || l.order_item_id, quantity: l.units, state: l.stage };

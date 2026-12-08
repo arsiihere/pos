@@ -30,7 +30,7 @@ import {
   parkingOrder,
   pendingWeight,
   PIN,
-  post,
+  post as voidsPost,
   raiseVoid,
   remakeLine,
   signIn,
@@ -42,8 +42,46 @@ import {
   type Who,
 } from '../voids/fixtures';
 
-export { answer, appendOrder, dealX2, FX, mergedSeating, openSeating, optionChildOrder, parkingOrder, pendingWeight, PIN, post, raiseVoid, remakeLine, signIn, STAFF, takeawayOrder, VX };
+export { answer, appendOrder, dealX2, FX, mergedSeating, openSeating, optionChildOrder, parkingOrder, pendingWeight, PIN, raiseVoid, remakeLine, signIn, STAFF, takeawayOrder, VX, voidsPost };
 export type { Reply, Who };
+
+/**
+ * ⚠️ 05 v1.0.48 QB-13 (R2-34); ⚠️ 05 v1.0.50 S6: a dine-in / parking bill's closing payment or close fires the food the
+ * engine still holds for later (FireDispatched paid: true, in the money command's own events). The fixture orders are
+ * planned by the real engine and nothing ticks in a test hub, so before a money command (`add-payment`, `close-split`)
+ * the 05 tests send every line the engine still holds unfired — one `FireDispatched` per station, as the engine's tick
+ * would (03a §3.4) — and their money commands' events stay as before. The S6 tests post through `voidsPost` to keep
+ * them unsent.
+ */
+export function sendToKitchen(hub: TestHub): void {
+  const state = hub.deps.state.get() as EngineState;
+  const byStation = new Map<string, string[]>();
+  for (const l of Object.values(state.lines ?? {})) {
+    if (l.stage !== 'added' || l.fired_at !== null || l.units <= 0) continue;
+    if ((state.orders[l.order_id]?.awaiting ?? 0) !== 0) continue;
+    byStation.set(l.station_id, [...(byStation.get(l.station_id) ?? []), l.order_item_id]);
+  }
+  if (byStation.size === 0) return;
+  const at = hub.clock.branchNow();
+  append(
+    hub,
+    [...byStation].map(([station_id, order_item_ids]) => ({
+      stream_type: 'station' as const,
+      stream_id: station_id,
+      event_type: 'FireDispatched',
+      payload: { station_id, order_item_ids: [...order_item_ids].sort(), load_id: null, due_at: at, reason: 'pulled' },
+    })),
+    { actor: null, advanceMs: 0 },
+  );
+}
+
+const SENDS_FIRST = new Set(['add-payment', 'close-split']);
+
+/** voids' `post`, sending the kitchen its food first for the money commands (QB-13, `sendToKitchen`). */
+export function post(...args: Parameters<typeof voidsPost>): ReturnType<typeof voidsPost> {
+  if (SENDS_FIRST.has(args[2])) sendToKitchen(args[0]);
+  return voidsPost(...args);
+}
 
 /** The billing ids on top of FX / VX / STAFF. */
 export const BX = {

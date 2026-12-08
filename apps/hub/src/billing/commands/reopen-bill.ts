@@ -26,7 +26,8 @@
 // the last live order of a bill with a `bills` row and every split's balance is 0, `BillClosedEmpty` through task 17's
 // `emptyCloseDrafts` (with `open: []`: 02b stamps or strips `alert_id` on every returned draft, so no AlertClosed may
 // ride along; the bill's open 05 requests are refused at approve (bill CLOSED) and closed at day close, §3.10).
-import { BILL_REOPEN_REASONS, computeBill, DomainError, type FiscalSnapshot } from '@pos/domain';
+import { seatingCode } from '../identifier.js';
+import { BILL_REOPEN_REASONS, BILL_REOPEN_REASONS_READ, computeBill, DomainError, invoiceAfterReturn, type FiscalSnapshot } from '@pos/domain';
 import {
   BillReopened,
   BillReopenedPayload,
@@ -49,14 +50,15 @@ import type { AlertApplyCtx, AnswerFacts } from '../../alerts/kinds.js';
 import { alerts } from '../../alerts/raise.js';
 import { defineCommand, type CommandCtx } from '../../commands/registry.js';
 import { commandRegistry } from '../../commands/route.js';
-import { tableLabel } from '../../kds/details.js';
 import { registerOrderCancelledHook } from '../../orders/line-change.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { canCredit } from '../fiscal/outbox.js';
 import { registerBillKindApply } from '../kinds/seam.js';
 import type { BillRequestDetails, ReopenBillValues } from '../kinds/values.js';
-import { billComputeBase, ONE_OPEN_SPLIT, ORDERS_OF_BILL, ordersOfBillParams, planOf, SPLITS_OF_BILL, type PaymentRow, type SplitRow } from '../queries/bill.js';
+import { billComputeBase, ONE_OPEN_SPLIT, ORDERS_OF_BILL, ordersOfBillParams, planOf, SPLITS_OF_BILL, type PaymentRow, type SplitRow, computePayment } from '../queries/bill.js';
 import { CANCELLED_ORDERS_OF_BILL, emptyCloseDrafts } from './close-split.js';
+import { returnedUnitsOf, returnInputOf } from './return-items.js';
+import { cachedPricing, pricedBilling } from '../pricing.js';
 import { billingAt, ensureBill, openBillOf, requestIdentifier, type BillHead } from './ensure-bill.js';
 
 // ------------------------------------------------------------------------------------------------ payload
@@ -98,6 +100,9 @@ interface SaleRow {
   buyer_id_refused: number;
   doc_json: string;
   outbox_state: string | null;
+  /** ⚠️ 05 v1.0.41 DB-12: the invoice's own business date and the units its returns took off it (`[]` = none) */
+  business_date: string;
+  returned_json: string;
 }
 
 /** The invoice's `doc_json` (§5, task 7's fold): what a credit copies besides the columns. */
@@ -114,7 +119,9 @@ interface InvoiceDoc {
 const CURRENT_SALES = `
 SELECT i.invoice_id, i.invoice_ref, i.split_no, i.order_type, i.jurisdiction_id, i.currency_code, i.prices_include_tax,
        i.subtotal_minor, i.discount_minor, i.service_charge_minor, i.rounding_minor, i.total_minor, i.change_minor,
-       i.payment_class, i.has_buyer_id, i.buyer_id_refused, i.doc_json, f.state AS outbox_state
+       i.payment_class, i.has_buyer_id, i.buyer_id_refused, i.doc_json, f.state AS outbox_state, i.business_date,
+       (SELECT json_group_array(json_object('order_item_id', l.order_item_id, 'units', l.units))
+          FROM bill_return_lines l JOIN bill_returns r ON r.return_id = l.return_id WHERE r.invoice_id = i.invoice_id) AS returned_json
 FROM invoices i LEFT JOIN fiscal_outbox f ON f.invoice_id = i.invoice_id
 WHERE i.bill_id = ? AND i.series = 'sale' AND i.credited_by IS NULL
 ORDER BY i.split_no, i.number`;
@@ -205,14 +212,15 @@ function writeNote(ctx: CommandCtx, n: { note_id: string | null; text: string | 
 function tableCodeOf(head: BillHead): string | null {
   const table = head.seating?.primary_table_id;
   if (table === undefined || head.scope !== 'seating') return null;
-  const name = branchConfig()?.floors.flatMap((f) => f.tables).find((t) => t.table_id === table)?.name ?? table;
-  return tableLabel(name).slice(0, 40);
+  // ⚠️ 05 v1.0.60 QA7-27 (R7-27): every table of the seating ("T4 + T5"), never the primary alone
+  return seatingCode(head.seating?.table_ids ?? [table]);
 }
 
 // ------------------------------------------------------------------------------------------------ drafts
 
 interface Meta {
-  reason_code: Payload['reason_code'];
+  /** ⚠️ 05 v1.0.50 S5: an old approved request may still carry the retired payment_not_received (R29) */
+  reason_code: (typeof BILL_REOPEN_REASONS_READ)[number];
   has_note: boolean;
   note_id: string | null;
   requester_staff_id: string;
@@ -224,6 +232,18 @@ interface Meta {
 }
 
 /** §3.10 / §6.13 step 4 drafts (1 statement: the credit number). */
+/**
+ * ⚠️ 05 v1.0.41 DB-12, DB-25: what is left of a sale invoice — with returns, its remaining live part (the returns'
+ * partial credits already hold the rest; the one recompute of return-items.ts); no return → the original as recorded.
+ * A reopen credits it, and the reopen request's `amount` is its total (the live remainder). Pure.
+ */
+function liveLeftOf(s: SaleRow, doc: InvoiceDoc, sc_bp: number) {
+  const returned = returnedUnitsOf(s.returned_json);
+  return returned.size === 0
+    ? { lines: doc.lines, service_charge: doc.service_charge, subtotal_minor: s.subtotal_minor, discount_minor: s.discount_minor, service_charge_minor: s.service_charge_minor, taxes: doc.taxes, rounding_minor: s.rounding_minor, total_minor: s.total_minor }
+    : invoiceAfterReturn(returnInputOf({ ...s, sc_bp }, doc), returned);
+}
+
 function reopenDrafts(ctx: CommandCtx, c: Checked, m: Meta): { events: EventDraft[]; credits: Array<{ invoice_ref: string; total_minor: number }> } {
   const config = branchConfig();
   if (config === null) throw new DomainError('BUSINESS_DAY_NOT_OPEN');
@@ -248,6 +268,7 @@ function reopenDrafts(ctx: CommandCtx, c: Checked, m: Meta): { events: EventDraf
   const credits: Array<{ invoice_ref: string; total_minor: number }> = [];
   c.sales.forEach((s, i) => {
     const doc = JSON.parse(s.doc_json) as InvoiceDoc;
+    const left = liveLeftOf(s, doc, c.head.sc_bp);
     const number = first + i;
     const invoice_ref = `${prefix}C${String(number).padStart(6, '0')}`;
     const credit = InvoiceCreditedPayload.parse({
@@ -264,14 +285,14 @@ function reopenDrafts(ctx: CommandCtx, c: Checked, m: Meta): { events: EventDraf
       jurisdiction_id: s.jurisdiction_id,
       currency_code: s.currency_code,
       prices_include_tax: s.prices_include_tax === 1,
-      lines: doc.lines,
-      service_charge: doc.service_charge,
-      subtotal_minor: s.subtotal_minor,
-      discount_minor: s.discount_minor,
-      service_charge_minor: s.service_charge_minor,
-      taxes: doc.taxes,
-      rounding_minor: s.rounding_minor,
-      total_minor: s.total_minor,
+      lines: left.lines,
+      service_charge: left.service_charge,
+      subtotal_minor: left.subtotal_minor,
+      discount_minor: left.discount_minor,
+      service_charge_minor: left.service_charge_minor,
+      taxes: left.taxes,
+      rounding_minor: left.rounding_minor,
+      total_minor: left.total_minor,
       payment_class: s.payment_class,
       mixed_rule: doc.mixed_rule,
       payment_ids: doc.payment_ids,
@@ -286,7 +307,7 @@ function reopenDrafts(ctx: CommandCtx, c: Checked, m: Meta): { events: EventDraf
       alert_id: m.alert_id,
     });
     events.push(draftOf(InvoiceCredited, { stream_type: 'bill', stream_id: c.bill_id, payload: credit, ...env }));
-    credits.push({ invoice_ref, total_minor: s.total_minor });
+    credits.push({ invoice_ref, total_minor: left.total_minor });
   });
   if (c.was_closed) {
     const unbilled = OrdersUnbilledPayload.parse({ order_ids: c.order_ids, bill_id: c.bill_id, ...optionalAlert });
@@ -306,6 +327,50 @@ function reopenDrafts(ctx: CommandCtx, c: Checked, m: Meta): { events: EventDraf
   return { events, credits };
 }
 
+// ------------------------------------------------------------------------------------------------ the request
+
+/**
+ * §3.14 the `reopen_bill` request (dedupe `reopen:<bill_id>`), raised by `ReopenBill` under `requires_approval` and by
+ * ⚠️ 05 v1.0.41 DB-28 VerifyPayment's "Not received" (holders of `reopen-bill`). Values (H4-4, R-47, ⚠️ R-66): ids and
+ * codes only; the credit ids minted now, one per invoice, same order. The note text is written at raise (H3-5).
+ * Statements: the note (1, with a note) + 01d's raise.
+ */
+function raiseReopenRequest(
+  ctx: CommandCtx,
+  c: Checked,
+  o: { reason_code: Payload['reason_code']; note: { note_id: string | null; has_note: boolean; text: string | null }; requester: string; request: { approver_role_ids: string[] } | { holders: true } },
+): { alert_id: string; events: EventDraft[] } {
+  const { head, bill_id } = c;
+  const values: ReopenBillValues = {
+    bill_id,
+    invoice_ids: c.sales.map((s) => s.invoice_id),
+    credit_invoice_ids: c.sales.map(() => ctx.ids.next()),
+    reason_code: o.reason_code,
+    note_id: o.note.note_id,
+    has_note: o.note.has_note,
+  };
+  const table_code = tableCodeOf(head);
+  // ⚠️ 05 v1.0.41 DB-25: the amount is the live remainder (each invoice less its returns); ⚠️ 05 v1.0.40 DG-14 (B22): a token / plate too
+  const details: BillRequestDetails = { amount: c.sales.reduce((a, s) => a + liveLeftOf(s, JSON.parse(s.doc_json) as InvoiceDoc, head.sc_bp).total_minor, 0), reason: o.reason_code, ...requestIdentifier(head, table_code) };
+  const display: AlertDisplay = { kind_label_key: 'alert.reopen_bill.lock', table_code, point_code: null, requester_name: ctx.directory.get(o.requester)?.display_name ?? null, device_name: null };
+  const raised = alerts.raise(ctx, {
+    kind: 'reopen_bill',
+    subject: { stream_type: 'bill', stream_id: bill_id },
+    target: { kind: 'answerers' },
+    values,
+    details: details as AlertDetails,
+    display,
+    dedupe_key: `reopen:${bill_id}`,
+    requester_staff_id: o.requester,
+    request: o.request,
+  });
+  if (!raised.deduped) writeNote(ctx, o.note);
+  return { alert_id: raised.alert_id, events: raised.events };
+}
+
+// ⚠️ 05 v1.0.50 S5: "Not received" never reopens a bill — DB-28's reopen request and R-Q4's direct reopen are removed
+// (desk-money.ts VerifyPayment marks the payment and books the shift's shortage).
+
 // ------------------------------------------------------------------------------------------------ ReopenBill
 
 function reopenBill(ctx: CommandCtx, p: Payload): { events: EventDraft[]; result: ReopenBillResult } {
@@ -319,30 +384,7 @@ function reopenBill(ctx: CommandCtx, p: Payload): { events: EventDraft[]; result
   const note = noteOf(ctx, p.note);
 
   if (ctx.permission !== null && ctx.permission.grant === 'requires_approval') {
-    // §3.14 values (H4-4, R-47, ⚠️ R-66): ids and codes only; the credit ids minted now, one per invoice, same order
-    const values: ReopenBillValues = {
-      bill_id,
-      invoice_ids: c.sales.map((s) => s.invoice_id),
-      credit_invoice_ids: c.sales.map(() => ctx.ids.next()),
-      reason_code: p.reason_code,
-      note_id: note.note_id,
-      has_note: note.has_note,
-    };
-    const table_code = tableCodeOf(head);
-    const details: BillRequestDetails = { amount: c.sales.reduce((a, s) => a + s.total_minor, 0), reason: p.reason_code, ...requestIdentifier(head, table_code) }; // ⚠️ 05 v1.0.40 DG-14 (B22): a token / plate too
-    const display: AlertDisplay = { kind_label_key: 'alert.reopen_bill.lock', table_code, point_code: null, requester_name: ctx.directory.get(requester)?.display_name ?? null, device_name: null };
-    const raised = alerts.raise(ctx, {
-      kind: 'reopen_bill',
-      subject: { stream_type: 'bill', stream_id: bill_id },
-      target: { kind: 'answerers' },
-      values,
-      details: details as AlertDetails,
-      display,
-      dedupe_key: `reopen:${bill_id}`,
-      requester_staff_id: requester,
-      request: { approver_role_ids: ctx.permission.approver_role_ids },
-    });
-    if (!raised.deduped) writeNote(ctx, note); // the text is written at raise (H3-5)
+    const raised = raiseReopenRequest(ctx, c, { reason_code: p.reason_code, note, requester, request: { approver_role_ids: ctx.permission.approver_role_ids } });
     return { events: raised.events, result: { pending: { alert_id: raised.alert_id } } };
   }
 
@@ -416,11 +458,13 @@ export const ReopenBill = defineCommand({
 export function everySplitSettled(head: BillHead, splits: readonly SplitRow[], extra: ReadonlyArray<{ split_no: number; payment_class: PaymentRow['payment_class']; direction: 'in' | 'out'; amount_minor: number; tendered_minor: number | null }> = []): boolean {
   const config = branchConfig();
   if (config === null || head.business_date === null) return false;
-  const { billing, rules } = billingAt(config, head.business_date);
+  // ⚠️ 05 v1.0.57 P1 (R6-1): priced as the bill was opened (the caller's head read cached its snapshot)
+  const { billing: live, rules } = billingAt(config, head.business_date);
+  const billing = pricedBilling(live, cachedPricing(head.pricing_hash ?? null));
   const { input } = billComputeBase({ head, billing, rules, lines: [], voids: new Map(), splits });
   const openRows = splits.filter((s) => s.state === 'open');
   const payments = openRows.flatMap((s) =>
-    (JSON.parse(s.payments_json) as PaymentRow[]).map((x) => ({ split_no: s.split_no, payment_class: x.payment_class, direction: x.direction, amount_minor: x.amount_minor, tendered_minor: x.tendered_minor })),
+    (JSON.parse(s.payments_json) as PaymentRow[]).map((x) => computePayment(s.split_no, x)),
   );
   const r = computeBill({ ...input, plan: planOf(head, openRows), payments: [...payments, ...extra] });
   return r.splits.every((s) => s.balance_minor === 0);

@@ -5,7 +5,7 @@ import { checkOrderable, lateStartShift, planOrder, reserveStock, stockEffects, 
 import type { ConfigStockItem, EventDraft, PosEvent } from '@pos/events';
 import { anItemAdded, anOrderBatch, aReturnLinesAdded } from '@pos/events/testing';
 import type Database from 'better-sqlite3';
-import type { CurrentTableOf, HoldersOfOrders } from '../../src/engine-host/slip-readers';
+import type { CurrentTableOf, HoldersOfOrders, SeatingTableOf } from '../../src/engine-host/slip-readers';
 import type { HubDeps } from '../../src/server';
 
 export function draftOf(event: Pick<PosEvent, 'stream_type' | 'stream_id' | 'event_type' | 'schema_version' | 'payload'> & Partial<PosEvent>, at?: number): EventDraft {
@@ -200,19 +200,23 @@ export interface FakeTableEntry {
 export interface FakeSlipReaders {
   holders: Map<string, string>;
   tables: Map<string, FakeTableEntry>;
-  calls: { holdersOfOrders: string[][]; currentTableOf: string[][] };
+  /** ⚠️ 03a v1.2.13 R-2a: the seating's own primary table (any seating state), by order */
+  seated: Map<string, string>;
+  calls: { holdersOfOrders: string[][]; currentTableOf: string[][]; seatingTableOf: string[][] };
   dbs: Database.Database[];
-  readers: { holdersOfOrders: HoldersOfOrders; currentTableOf: CurrentTableOf };
+  readers: { holdersOfOrders: HoldersOfOrders; currentTableOf: CurrentTableOf; seatingTableOf?: SeatingTableOf };
 }
-export function fakeSlipReaders(o: { holders?: Record<string, string>; tables?: Record<string, FakeTableEntry> } = {}): FakeSlipReaders {
+export function fakeSlipReaders(o: { holders?: Record<string, string>; tables?: Record<string, FakeTableEntry>; seated?: Record<string, string>; noSeatingReader?: boolean } = {}): FakeSlipReaders {
   const fake: FakeSlipReaders = {
     holders: new Map(Object.entries(o.holders ?? {})),
     tables: new Map(Object.entries(o.tables ?? {})),
-    calls: { holdersOfOrders: [], currentTableOf: [] },
+    seated: new Map(Object.entries(o.seated ?? {})),
+    calls: { holdersOfOrders: [], currentTableOf: [], seatingTableOf: [] },
     dbs: [],
     readers: {
       holdersOfOrders: (db, order_ids) => answer(db, order_ids, fake.calls.holdersOfOrders, fake.holders),
       currentTableOf: (db, order_ids) => answer(db, order_ids, fake.calls.currentTableOf, fake.tables),
+      ...(o.noSeatingReader === true ? {} : { seatingTableOf: (db: Database.Database, order_ids: readonly string[]) => answer(db, order_ids, fake.calls.seatingTableOf, fake.seated) }),
     },
   };
   function answer<V>(db: Database.Database, order_ids: readonly string[], calls: string[][], source: Map<string, V>): Map<string, V> {

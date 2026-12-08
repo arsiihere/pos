@@ -15,7 +15,11 @@ import { BIco } from './icons';
 import { billMoney, MONEY_DIR, parseCount } from './money';
 import { PettySheet, SettleSheet, type Raised } from './PettySheets';
 import { useLiveRefetch } from '../staff/orders/lists/OpenOrders';
-import { SHIFT_FRAMES } from './frames';
+import { SHIFT_LIVE_FRAMES } from './frames';
+import { DIFF_REASONS, type DiffReason } from '../desk/data/manager-types';
+import { dt, type DeskKey } from '../desk/i18n';
+
+const DIFF_REASON_KEY: Record<Exclude<DiffReason, 'count_again'>, DeskKey> = { change: 'shift.r.change', petty: 'shift.r.petty', card_as_cash: 'shift.r.card_as_cash', unknown: 'shift.r.unknown' };
 import './styles';
 
 // 05 v1.0.21 §8 "Shift", §3.11, §6.15–§6.19, B23 (plan §4.1 task 39, after hub task 21; frames ShiftOpen,
@@ -31,7 +35,15 @@ import './styles';
 // receiver's drawer shift opens. 02b v1.0.35 DO-2: after Switch user the screen reads the signed-in person's shift.
 
 
-type Step = { name: 'count' } | { name: 'handover' } | { name: 'skip' } | { name: 'skipped'; cancelled: number } | { name: 'counted'; r: CountShiftResult } | { name: 'handed'; r: HandoverCountResult };
+type Step =
+  | { name: 'count' }
+  | { name: 'handover' }
+  | { name: 'skip' }
+  | { name: 'skipped'; cancelled: number }
+  | { name: 'counted'; r: CountShiftResult }
+  | { name: 'handed'; r: HandoverCountResult }
+  /** ⚠️ 05 v1.0.59 QA7-3 (R7-3): the count differs — the hub asks a reason before the shift closes */
+  | { name: 'reason'; counted_minor: number; to_staff_id: string | null };
 
 const QUICK_MAJOR = [0, 5_000, 10_000] as const;
 
@@ -44,7 +56,11 @@ export function ShiftScreen({ shiftId, back }: { shiftId?: string; back?: string
   const setThreshold = useSyncExternalStore(shell.config.subscribe, () => thresholdOf(shell.config.snapshot()));
   const exponent = currencyExponent(code) ?? 2;
   const threshold = setThreshold ?? defaultBillingSettings({ currency_code: code, currency_exponent: exponent }).variance_threshold_minor;
-  const money = (minor: number) => billMoney(minor, code);
+  // ⚠️ 05 v1.0.50 QD-13 (R3-24): whole rupees ("Rs 29,777", never "Rs 29,777.00"); paisa only when there are some
+  const money = (minor: number) => {
+    const text = billMoney(minor, code);
+    return minor % 10 ** exponent === 0 ? text.replace(/\.0+$/, '') : text;
+  };
   // the shift this screen shows: the route's, else the one opened or found here (a closed shift is read by its id)
   const known = useRef<string | null>(shiftId ?? null);
   const [shift, setShift] = useState<ShiftView | null>(null);
@@ -85,7 +101,7 @@ export function ShiftScreen({ shiftId, back }: { shiftId?: string; back?: string
     void load();
   }, [meId, shiftId, load]);
   // a petty entry approved elsewhere, a settle on another device, a reconnect: read again (the hub's own view)
-  useLiveRefetch(shell.live, () => void load(), SHIFT_FRAMES);
+  useLiveRefetch(shell.live, () => void load(), SHIFT_LIVE_FRAMES); // ⚠️ 05 v1.0.58 QA6-17: + bill frames (a verify moves "to verify")
   const [petty, setPetty] = useState<{ name: 'record' } | { name: 'settle'; advance: ShiftPetty } | null>(null);
   const [raised, setRaised] = useState<Raised | null>(null);
 
@@ -133,7 +149,26 @@ export function ShiftScreen({ shiftId, back }: { shiftId?: string; back?: string
     }
     return errText(e);
   };
+  // ⚠️ 05 v1.0.59 QA7-3 (R7-3, R6-9): a count that differs is refused until a reason is picked (`reason_code`); the
+  // refusal names the field only, so the blind count holds — then the same count is sent again with the reason
+  const count = async (counted_minor: number, to_staff_id: string | null, handover: boolean, reason_code: DiffReason | undefined): Promise<string | null> => {
+    const why = reason_code === undefined ? {} : { reason_code };
+    if (handover) {
+      if (to_staff_id === null) return t('billing.shift.pick_receiver');
+      const answer = await api.handoverCount({ shift_id: shift.shift_id, counted_minor, to_staff_id, ...why });
+      if (!answer.ok) return needsReason(answer.error) ? (setStep({ name: 'reason', counted_minor, to_staff_id }), null) : refused(answer.error);
+      setStep({ name: 'handed', r: answer.data });
+    } else {
+      const answer = await api.countShift({ shift_id: shift.shift_id, counted_minor, ...why });
+      if (!answer.ok) return needsReason(answer.error) ? (setStep({ name: 'reason', counted_minor, to_staff_id: null }), null) : refused(answer.error);
+      setStep({ name: 'counted', r: answer.data });
+    }
+    await load();
+    return null;
+  };
   const side = (() => {
+    if (step.name === 'reason')
+      return <ReasonPick onBack={() => setStep({ name: 'count' })} onPick={(r) => count(step.counted_minor, step.to_staff_id, step.to_staff_id !== null, r)} />;
     if (step.name === 'counted') return <CountResult shift={shift} r={step.r} threshold={threshold} money={money} />;
     if (step.name === 'handed') return <HandoverResult shift={shift} r={step.r} threshold={threshold} money={money} onBack={() => setStep({ name: 'count' })} />;
     if (!open) return <ClosedCard shift={shift} money={money} cancelled={step.name === 'skipped' ? step.cancelled : 0} />;
@@ -163,20 +198,7 @@ export function ShiftScreen({ shiftId, back }: { shiftId?: string; back?: string
         onHandover={() => setStep({ name: 'handover' })}
         onSkip={() => setStep({ name: 'skip' })}
         onCancel={() => setStep({ name: 'count' })}
-        onCount={async (counted_minor, to_staff_id) => {
-          if (step.name === 'handover') {
-            if (to_staff_id === null) return t('billing.shift.pick_receiver');
-            const answer = await api.handoverCount({ shift_id: shift.shift_id, counted_minor, to_staff_id });
-            if (!answer.ok) return refused(answer.error);
-            setStep({ name: 'handed', r: answer.data });
-          } else {
-            const answer = await api.countShift({ shift_id: shift.shift_id, counted_minor });
-            if (!answer.ok) return refused(answer.error);
-            setStep({ name: 'counted', r: answer.data });
-          }
-          await load();
-          return null;
-        }}
+        onCount={(counted_minor, to_staff_id) => count(counted_minor, to_staff_id, step.name === 'handover', undefined)}
       />
     );
   })();
@@ -227,6 +249,48 @@ export function ShiftScreen({ shiftId, back }: { shiftId?: string; back?: string
         />
       )}
     </main>
+  );
+}
+
+const needsReason = (e: HubError): boolean => e.kind === 'api' && e.code === 'VALIDATION_FAILED' && e.details['field'] === 'reason_code';
+
+/** ⚠️ 05 v1.0.59 QA7-3 (R7-3): the difference's reason, picked before the shift closes (the desk's chips) */
+function ReasonPick({ onBack, onPick }: { onBack: () => void; onPick: (r: DiffReason) => Promise<string | null> }) {
+  const [reason, setReason] = useState<DiffReason | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  return (
+    <div className="b5-card b5-stack" data-reason-step="">
+      <h2>{t('billing.shift.why_diff')}</h2>
+      <div className="b5-chips">
+        {DIFF_REASONS.map((k) => (
+          <button key={k} type="button" data-diff-reason={k} className={`btn${k === reason ? ' is-sel' : ''}`} aria-pressed={k === reason} onClick={() => setReason(k)}>
+            {k === 'count_again' ? t('billing.desk.r_miscounted') : dt(DIFF_REASON_KEY[k])}
+          </button>
+        ))}
+      </div>
+      {err !== null && <Msg text={err} />}
+      <div className="b5-acts">
+        <button type="button" className="btn" onClick={onBack}>
+          {t('billing.shift.back')}
+        </button>
+        <button
+          type="button"
+          className="btn btn--primary"
+          {...(reason === null || busy ? { 'aria-disabled': true as const } : {})}
+          onClick={() => {
+            if (reason === null || busy) return;
+            setBusy(true);
+            void onPick(reason).then((e) => {
+              setBusy(false);
+              setErr(e);
+            });
+          }}
+        >
+          {t('billing.shift.close_with_reason')}
+        </button>
+      </div>
+    </div>
   );
 }
 

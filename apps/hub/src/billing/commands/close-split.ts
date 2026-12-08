@@ -24,12 +24,15 @@ import {
   computeSplit,
   DomainError,
   isFiscalized,
+  saleInvoiceRef,
   spreadLineTaxes,
   type ComputePayment,
   type ComputeSplitInput,
   type ComputeSplitLine,
   type DocFiscalState,
+  type DocPayment,
   type FiscalSnapshot,
+  type LineOptions,
 } from '@pos/domain';
 import {
   BillClosed,
@@ -55,7 +58,8 @@ import { defineCommand, type CommandCtx } from '../../commands/registry.js';
 import { commandRegistry } from '../../commands/route.js';
 import { hubTime } from '../../lib/hub-time.js';
 import { orderLines } from '../../orders/exports.js';
-import { customerReadyTimes } from '../print/ready-times.js';
+import { receiptLabels } from '../print/ready-times.js';
+import { lineOptionsOf } from '../print/line-options.js';
 import type { EngineState } from '@pos/engine';
 import { billPrinterFor, printDocument } from '../../print/api.js';
 import { registerDocumentFiller } from '../../print/worker.js';
@@ -68,6 +72,8 @@ import { HAND_OVER_UNPAID_KIND } from '../kinds/values.js';
 import {
   BILL_REQUEST_KINDS,
   billAccess,
+  billNotOpen,
+  closedByOf,
   billComputeBase,
   billLines,
   ONE_OPEN_SPLIT,
@@ -77,8 +83,12 @@ import {
   SPLITS_OF_BILL,
   type PaymentRow,
   type SplitRow,
+  computePayment,
 } from '../queries/bill.js';
-import { billingAt, BillRef, ensureBill, type BillHead } from './ensure-bill.js';
+import type { StaffDirectory } from '../../auth/staff-directory.js';
+import { billingForBill, BillRef, ensureBill, type BillHead } from './ensure-bill.js';
+import { holdFrames, requireHoldFree, takeHold } from '../hold.js';
+import { firePaidStep, unsentApplies } from '../unsent.js';
 
 const MAX_MINOR = Math.min(1e12, Number.MAX_SAFE_INTEGER);
 
@@ -143,13 +153,18 @@ LEFT JOIN fiscal_outbox f ON f.invoice_id = @invoice_id
 LEFT JOIN printers p ON p.printer_id = @printer_id AND p.archived_at IS NULL
 WHERE b.bill_id = @bill_id`;
 
-/** The bill / split refusal (§9 `{ bill_id, state }`): a closed or absorbed bill, a closed or unknown split → 'closed'. */
-function notOpen(head: Pick<BillHead, 'bill_id' | 'absorbed' | 'state'>, splitClosed: boolean): DomainError {
-  return new DomainError('BILL_NOT_OPEN', { bill_id: head.bill_id, state: head.absorbed ? 'absorbed' : splitClosed ? 'closed' : head.state });
+/**
+ * The bill / split refusal (§9 `{ bill_id, state }`): a closed or absorbed bill, a closed or unknown split → 'closed'.
+ * ⚠️ 05 v1.0.44 DB-39: with who closed it, when and on which device (`closedByOf` over `splits`; none for absorbed).
+ */
+function notOpen(head: Pick<BillHead, 'bill_id' | 'absorbed' | 'state'>, splitClosed: boolean, splits: readonly SplitRow[] = [], directory?: Pick<StaffDirectory, 'get'>, split_no?: number): DomainError {
+  const closer = head.absorbed || directory === undefined ? null : closedByOf(splits, directory, split_no);
+  return billNotOpen(head.bill_id, head.absorbed ? 'absorbed' : splitClosed ? 'closed' : head.state, closer);
 }
 
 const blocked = (reason: 'void_pending' | 'weight_pending' | 'tax_unresolved', ids: readonly string[]) =>
   new DomainError('BILL_CLOSE_BLOCKED', { reason, order_item_ids: [...new Set(ids)].slice(0, 40) });
+
 
 /**
  * §6.12 Validation (J-4): the type is one of the jurisdiction's accepted types and the value, its `strip` characters
@@ -225,18 +240,20 @@ function closeSplitCommand(log: Log) {
       const staff_id = ctx.actor.staffId;
       if (staff_id === null) throw new DomainError('PERMISSION_DENIED', { permission: 'take-payment', grant: 'not_granted' });
       const db = ctx.tx.db;
-      const { head, events: opening, created } = ensureBill(ctx, p.bill_ref); // 1
+      const { head, events: opening, created, hold } = ensureBill(ctx, p.bill_ref); // 1
       // rule 1: the bill open / partly paid, the split open
-      if (head.state === 'closed' || head.absorbed) throw notOpen(head, false);
+      // ⚠️ 05 v1.0.44 DB-39: a closed bill's refusal names its closer (SPLITS_OF_BILL, refusal path only)
+      if (head.state === 'closed' && !head.absorbed) throw notOpen(head, false, db.prepare(SPLITS_OF_BILL).all(head.bill_id) as SplitRow[], ctx.directory, p.split_no);
+      if (head.absorbed) throw notOpen(head, false);
       const bill_id = head.bill_id as string;
       const config = branchConfig();
       if (config === null || head.business_date === null) throw new DomainError('BUSINESS_DAY_NOT_OPEN');
       const rows = created ? [] : (db.prepare(SPLITS_OF_BILL).all(bill_id) as SplitRow[]); // 2
       const splits = rows.length === 0 ? [ONE_OPEN_SPLIT] : rows;
       const split = splits.find((s) => s.split_no === p.split_no);
-      if (split === undefined || split.state !== 'open') throw notOpen(head, true);
+      if (split === undefined || split.state !== 'open') throw notOpen(head, true, splits, ctx.directory, p.split_no);
 
-      const { billing, rules: atDay } = billingAt(config, head.business_date);
+      const { billing, rules: atDay } = billingForBill(db, config, head);
       const rule = ruleInForce(billing, head.business_date);
       if (rule === null) throw new Error(`CloseSplit: no jurisdiction rule in force on ${head.business_date}`);
       // §6.12 Validation (before any rule): the buyer's tax ID against the jurisdiction's accepted types
@@ -245,8 +262,11 @@ function closeSplitCommand(log: Log) {
       // step 2: orders, lines, pending voids, open requests
       const orders = db.prepare(ORDERS_OF_BILL).all({ ...ordersOfBillParams(head), bill_id: created ? null : bill_id }) as Array<{
         order_id: string;
+        order_type: 'dine_in' | 'takeaway' | 'parking';
         placed_by: string;
         token: number | null;
+        car_number: string | null;
+        ready_at_ms: number | null; // ⚠️ 05 v1.0.56 L1
       }>; // 3
       const order_ids = orders.map((o) => o.order_id);
       // §6.12 step 3 (H7-3; integrator ruling S-1 (a): built here, `emptyCloseDrafts` reused by task 19): a bill whose
@@ -258,12 +278,13 @@ function closeSplitCommand(log: Log) {
         const { input: emptyBase } = billComputeBase({ head, billing, rules: atDay, lines: [], voids: new Map(), splits });
         const openRows = splits.filter((s) => s.state === 'open');
         const moneyOf = openRows.flatMap((s) =>
-          (JSON.parse(s.payments_json) as PaymentRow[]).map((x) => ({ split_no: s.split_no, payment_class: x.payment_class, direction: x.direction, amount_minor: x.amount_minor, tendered_minor: x.tendered_minor })),
+          (JSON.parse(s.payments_json) as PaymentRow[]).map((x) => computePayment(s.split_no, x)),
         );
         const r = computeBill({ ...emptyBase, plan: planOf(head, openRows), payments: moneyOf });
         const due = r.splits.find((s) => s.balance_minor !== 0);
         if (due !== undefined) throw new DomainError('BILL_BALANCE_DUE', { split_no: due.split_no, balance_minor: due.balance_minor });
         billAccess(ctx.directory, config, staff_id, { seating: head.seating, scope: head.scope, placed_by: [] }, ['take-payment']); // C8: scope last
+        requireHoldFree({ deviceId: ctx.actor.deviceId, now: ctx.clock.branchNow(), directory: ctx.directory }, hold); // ⚠️ 05 v1.0.50 S2 (5): after the scope
         const cancelled = db.prepare(CANCELLED_ORDERS_OF_BILL).pluck().all({ bill_id, seating_id: head.seating_id, bill_key: head.bill_key }) as string[]; // 4
         ctx.tx.append(emptyCloseDrafts(ctx, { bill_id, seating: head.seating, order_ids: cancelled }));
         const result: EmptyCloseResult = { bill_state: 'closed', empty: true };
@@ -276,11 +297,11 @@ function closeSplitCommand(log: Log) {
       const lineById = new Map(lines.map((l) => [l.order_item_id, l]));
 
       // step 4 (computed before the rules that need it; pure): the open plan, then this split
-      const { input: base } = billComputeBase({ head, billing, rules: atDay, lines, voids, splits });
+      const { input: base, returnedUnits } = billComputeBase({ head, billing, rules: atDay, lines, voids, splits });
       const openRows = splits.filter((s) => s.state === 'open');
       const paymentsOf = new Map(openRows.map((s) => [s.split_no, JSON.parse(s.payments_json) as PaymentRow[]]));
       const computePayments: ComputePayment[] = openRows.flatMap((s) =>
-        (paymentsOf.get(s.split_no) ?? []).map((x) => ({ split_no: s.split_no, payment_class: x.payment_class, direction: x.direction, amount_minor: x.amount_minor, tendered_minor: x.tendered_minor })),
+        (paymentsOf.get(s.split_no) ?? []).map((x) => computePayment(s.split_no, x)),
       );
       const bill = computeBill({ ...base, plan: planOf(head, openRows), payments: computePayments });
       const mine = bill.splits.find((s) => s.split_no === p.split_no);
@@ -294,6 +315,9 @@ function closeSplitCommand(log: Log) {
         for (const list of voids.values()) for (const v of list) ids.push(v.order_item_id, ...v.touched_ids);
         throw blocked('void_pending', ids);
       }
+      // ⚠️ 05 v1.0.50 S6 (replaces QB-13's 2b choice / refusal): a dine-in / parking split's food not yet sent to the
+      // kitchen is fired by this close, in this transaction (unsent.ts; the tickets say PAID; engine in memory)
+      const unsentDrafts = firePaidStep(ctx, { order_type: head.order_type, ids: mine.lines.filter((l) => l.units > 0).map((l) => l.order_item_id) });
       // 3: no pending weight on a line of the split
       const weightIds = mine.lines.filter((l) => l.units > 0 && lineById.get(l.order_item_id)?.line_total_minor === null).map((l) => l.order_item_id);
       if (weightIds.length > 0) throw blocked('weight_pending', weightIds);
@@ -335,13 +359,19 @@ function closeSplitCommand(log: Log) {
 
       // C8: the scope last
       billAccess(ctx.directory, config, staff_id, { seating: head.seating, scope: head.scope, placed_by: orders.map((o) => o.placed_by) }, ['take-payment']);
+      // ⚠️ 05 v1.0.50 S2 (5): after every other rule, another device's live hold refuses the close (0 statements); else
+      // the caller holds the bill (the implicit start: + 1 when it held none; the close hook releases it when this close
+      // ends the bill)
+      requireHoldFree({ deviceId: ctx.actor.deviceId, now: ctx.clock.branchNow(), directory: ctx.directory }, hold);
+      // ⚠️ 05 v1.0.52 QA4-1 (R4-1): a new holder is pushed live (the `bill_hold` frame), as StartPaying's
+      if (takeHold(db, bill_id, { device_id: ctx.actor.deviceId, staff_id, now: ctx.clock.branchNow() }, hold).changed) ctx.tx.onCommit(() => holdFrames([bill_id]));
 
       // the split's invoice lines (J-2, R-17): compute's lines of this split; amount / equal splits invoice the line's
-      // live units (H1-27: the whole line freezes at each such close)
+      // live units (H1-27: the whole line freezes at each such close); ⚠️ 05 v1.0.41 DB-25: less its returned units
       const wholeUnits = head.split_mode === 'amount' || head.split_mode === 'equal';
       const splitLines: ComputeSplitLine[] = mine.lines
         .filter((l) => l.units > 0 || l.base_minor > 0)
-        .map((l) => (wholeUnits ? { ...l, units: lineById.get(l.order_item_id)?.live_units ?? l.units } : l));
+        .map((l) => (wholeUnits ? { ...l, units: Math.max(0, (lineById.get(l.order_item_id)?.live_units ?? l.units) - (returnedUnits.get(l.order_item_id) ?? 0)) } : l));
       const splitInput: ComputeSplitInput = {
         split_no: p.split_no,
         business_date: head.business_date,
@@ -350,8 +380,10 @@ function closeSplitCommand(log: Log) {
         lines: splitLines,
         service_charge: base.service_charge,
         payments: computePayments.filter((x) => x.split_no === p.split_no),
+        ...(base.modes === undefined ? {} : { modes: base.modes }), // ⚠️ 05 v1.0.41 DB-2: the payments' rates
         // §3.8 (owner ruling 2026-11-28): the split's total as the bill allocated it
         total_targets: mine.total_targets,
+        service_charge_share: mine.service_charge_share, // ⚠️ 05 v1.0.63 SC-1: its share of the bill's one charge
       };
       const priced = computeSplit(splitInput);
       const spread = spreadLineTaxes(splitInput);
@@ -361,7 +393,7 @@ function closeSplitCommand(log: Log) {
 
       // step 5: the number (B13: MAX + 1 inside the single writer's transaction; `invoices_series_number` unique)
       const number = db.prepare(`SELECT COALESCE(MAX(number), 0) + 1 FROM invoices WHERE series = 'sale'`).pluck().get() as number; // 7
-      const invoice_ref = `${billing.settings.receipt.invoice_prefix}S${String(number).padStart(6, '0')}`;
+      const invoice_ref = saleInvoiceRef(billing.settings.receipt.invoice_prefix, number); // ⚠️ 05 v1.0.67 SM-9: one place
 
       // step 6: drafts
       const firstClose = splits.every((s) => s.state === 'open');
@@ -419,7 +451,7 @@ function closeSplitCommand(log: Log) {
         closed_by: staff_id,
       });
       const env = { occurred_at: now, actor_id: staff_id, device_id: ctx.actor.deviceId };
-      const drafts: EventDraft[] = [...opening, draftOf(InvoiceIssued, { stream_type: 'bill', stream_id: bill_id, payload: invoice, ...env })];
+      const drafts: EventDraft[] = [...opening, ...unsentDrafts, draftOf(InvoiceIssued, { stream_type: 'bill', stream_id: bill_id, payload: invoice, ...env })];
       if (firstClose) {
         // R-41: the whole bill's D_bill this close's compute spread (0 with no discount), right after InvoiceIssued
         const frozen = DiscountFrozenPayload.parse({ bill_id, frozen_minor: head.discount === null ? 0 : bill.discount_minor, line_ids: discount_line_ids ?? [] });
@@ -446,6 +478,9 @@ function closeSplitCommand(log: Log) {
             return lastOpen || (typeof id === 'string' && invoiced.has(id));
           }
           if (a.kind === HAND_OVER_UNPAID_KIND) return lastOpen && a.subject.stream_type === 'order' && orderSet.has(a.subject.stream_id);
+          // ⚠️ 05 v1.0.50 QD-12 (F24, R2-24): a paid dine-in / parking table's "Running late" (03a slip_warning, subject the
+          // slip's oldest order) closes with the bill; the fires_alerts tick raises none for it after (bill_paid)
+          if (a.kind === 'slip_warning') return lastOpen && unsentApplies(head.order_type) && a.subject.stream_type === 'order' && orderSet.has(a.subject.stream_id);
           return lastOpen && onBill(a) && (BILL_REQUEST_KINDS as readonly string[]).includes(a.kind);
         })
         .map((a) => ({ alert_id: a.alert_id, reason: 'obsolete' as const, note: 'bill_closed' }));
@@ -467,6 +502,9 @@ function closeSplitCommand(log: Log) {
       const fiscal_state: CloseSplitResult['fiscal_state'] = isFiscalized(fiscal) ? 'pending' : 'not_required';
       // R-91 / R-92: the change due now — the result's and the receipt's (the invoice keeps Σ)
       const change_now = changeSinceReopen(payments, after.since_reopen_json);
+      // ⚠️ 05 v1.0.61 QA8-22 (R8-22): a payment taken before the bill's latest reopen is carried — the receipt prints it
+      // inside one "Already paid" line, never as "Cash given" again
+      const since = new Set(JSON.parse(after.since_reopen_json) as string[]);
 
       const receipt = printReceipt(ctx, log, {
         printer_id: after.printer_name === null ? null : printer_id,
@@ -478,11 +516,14 @@ function closeSplitCommand(log: Log) {
         head,
         config,
         billing,
-        payments,
+        payments: payments.map((x) => ({ ...x, carried: !since.has(x.payment_id) })),
+        // ⚠️ 05 v1.0.61 QA8-22 (R8-22; supersedes 05 v1.0.57 P5 / R6-18's every printed cash in): the Change line is this
+        // close's cash only — the carried payments are one "Already paid" line, so the paper still adds up. = the result's
         change_minor: change_now,
         orders,
         buyer: buyerId === null ? null : { type_label: buyerId.label, last4: buyerId.value.slice(-4) },
         staff_id,
+        line_options: lineOptionsOf(lines), // ⚠️ 05 v1.0.69 DQ2-1: the lines already read (0 statements)
       });
 
       const result: CloseSplitResult = {
@@ -506,6 +547,11 @@ function closeSplitCommand(log: Log) {
  * given out at the earlier close. The result and (⚠️ 05 v1.0.31, R-92) the receipt's Change line; the invoice, its
  * events, the shift and the Z keep Σ. A Reprint re-derives the same figure (print-docs.ts `PAYMENTS`).
  */
+/** A receipt's Change line — Σ (tendered − amount) of the cash `in` payments given (⚠️ 05 v1.0.61 QA8-22: the reprint passes this close's only). */
+export function receiptChange(payments: ReadonlyArray<Pick<PaymentRow, 'payment_class' | 'direction' | 'tendered_minor' | 'amount_minor'>>): number {
+  return payments.filter((x) => x.payment_class === 'cash' && x.direction === 'in').reduce((a, x) => a + (x.tendered_minor ?? x.amount_minor) - x.amount_minor, 0);
+}
+
 function changeSinceReopen(payments: readonly PaymentRow[], since_reopen_json: string): number {
   const since = new Set(JSON.parse(since_reopen_json) as string[]);
   return payments
@@ -588,12 +634,15 @@ function printReceipt(
     head: BillHead;
     config: BranchConfig;
     billing: HubBilling;
-    payments: readonly PaymentRow[];
+    /** ⚠️ 05 v1.0.61 QA8-22: `carried` = taken before the bill's latest reopen */
+    payments: ReadonlyArray<PaymentRow & { carried: boolean }>;
     /** R-92: the change due now (`changeSinceReopen`), not `invoice.change_minor` (Σ) — a Reprint prints the same. */
     change_minor: number;
-    orders: ReadonlyArray<{ token: number | null }>;
+    orders: ReadonlyArray<{ order_type: 'dine_in' | 'takeaway' | 'parking'; placed_by: string; token: number | null; car_number: string | null; ready_at_ms: number | null }>;
     buyer: { type_label: string; last4: string } | null;
     staff_id: string;
+    /** ⚠️ 05 v1.0.69 DQ2-1: each line's plain options, printed under it */
+    line_options: LineOptions;
   },
 ): CloseSplitResult['receipt'] {
   const ids = { bill_id: o.bill_id, invoice_id: o.invoice.invoice_id };
@@ -604,25 +653,29 @@ function printReceipt(
   let doc;
   try {
     const modeName = new Map(o.billing.settings.payment_modes.map((m) => [m.mode_id, m.name]));
-    const table = o.head.seating === null ? null : (o.config.floors.flatMap((f) => f.tables).find((t) => t.table_id === o.head.seating!.primary_table_id)?.name ?? o.head.seating.primary_table_id);
-    const token = o.orders[0]?.token ?? null;
+    const modeKind = new Map(o.billing.settings.payment_modes.map((m) => [m.mode_id, m.kind as string]));
+    const utc_offset_ms = hubTime(ctx.clock).utc_offset_ms;
+    // ⚠️ 03c v1.0.17 SL-4 (05 v1.0.41 DB-17): the type line, the waiter beside the cashier, the takeaway token block
+    const labels = receiptLabels(
+      { head: o.head, config: o.config, orders: o.orders, state: ctx.state as EngineState, invoice: o.invoice, utc_offset_ms, now: ctx.clock.branchNow() },
+      (staff_id) => ctx.directory.get(staff_id)?.display_name ?? null,
+    );
     doc = buildReceiptDoc(
       {
         invoice: o.invoice,
-        payments: o.payments.map((x) => ({ mode_name: modeName.get(x.mode_id) ?? x.mode_id, payment_class: x.payment_class, direction: x.direction, amount_minor: x.amount_minor })),
+        payments: o.payments.map((x) => docPayment(x, modeName, modeKind)),
         change_minor: o.change_minor,
         cashier_name: ctx.directory.get(o.staff_id)?.display_name ?? null,
-        order_label: o.head.scope === 'key' && token !== null ? `#${token}` : null,
-        bill_label: table,
+        ...labels,
         fiscal: docFiscalState(o.row_state),
         buyer: o.buyer,
-        is_reprint: false,
-        ready_times: customerReadyTimes(ctx.state as EngineState, o.invoice, hubTime(ctx.clock).utc_offset_ms), // v1.0.33 §3.16 (STAB-5)
+        duplicate: null,
+        line_options: o.line_options,
       },
       {
         width_cols: o.paper_width_mm === 58 ? 32 : 48,
         currency_exponent: o.billing.jurisdiction.currency_exponent,
-        utc_offset_ms: hubTime(ctx.clock).utc_offset_ms,
+        utc_offset_ms,
         branch_name: ctx.config.provisioned?.branch_name ?? '',
         template: o.billing.settings.receipt,
       },
@@ -635,6 +688,28 @@ function printReceipt(
   const { job_id } = printDocument(ctx.tx, o.printer_id, doc, { kind_label: 'Receipt' }); // 2
   ctx.tx.db.prepare(`INSERT INTO bill_print_jobs (job_id, bill_id, doc_kind, ref_id, created_at) VALUES (?, ?, 'receipt', ?, ?)`).run(job_id, o.bill_id, o.invoice.invoice_id, ctx.clock.branchNow()); // 1
   return { job_id, printer_name: o.printer_name };
+}
+
+/**
+ * ⚠️ 05 v1.0.41 DB-17 (README P6): a payment as the receipt prints it — its mode name, the cash tendered (`Cash
+ * given`), a non-cash reference (the card approval code). Shared with the reprint (print-docs.ts).
+ */
+export function docPayment(
+  x: { mode_id: string; payment_class: 'cash' | 'digital'; direction: 'in' | 'out'; amount_minor: number; tendered_minor: number | null; reference?: string | null; carried?: boolean },
+  modeName: ReadonlyMap<string, string>,
+  modeKind: ReadonlyMap<string, string> = new Map(),
+): DocPayment {
+  const mode_kind = modeKind.get(x.mode_id); // ⚠️ 05 v1.0.48 QB-19: "Reference" for a wallet, "Approval code" for a card
+  return {
+    ...(mode_kind === undefined ? {} : { mode_kind }),
+    mode_name: modeName.get(x.mode_id) ?? x.mode_id,
+    payment_class: x.payment_class,
+    direction: x.direction,
+    amount_minor: x.amount_minor,
+    tendered_minor: x.tendered_minor,
+    reference: x.payment_class === 'digital' ? (x.reference ?? null) : null,
+    ...(x.carried === true ? { carried: true } : {}), // ⚠️ 05 v1.0.61 QA8-22
+  };
 }
 
 /** 4b: the outbox row's state as the Doc takes it (the close writes only `pending` / `not_required`). */

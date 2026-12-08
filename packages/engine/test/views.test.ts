@@ -521,12 +521,14 @@ describe('@pos/engine pullEarly (§6.1k, D16 Give me more)', () => {
     return k;
   }
 
-  it('[03a #33] respects max_early_ms exactly; reason pulled; the fold marks it, fires it from now (AD-9), frees its booking', () => {
+  // ⚠️ 03a v1.2.16 EQ1-5 (D1-44, D1-48): Give me more pulls the next unfired line in fire order with no early-window
+  // or fit gate (E1 / E2 dropped: the chef asked).
+  it('[03a #33, EQ1-5] no early window: pulled any time; reason pulled; the fold marks it, fires it from now (AD-9), frees its booking', () => {
     const k = held(5 * M);
     const a = k.state.lines.A!;
     expect(a.deadline_ms).toBe(at(25));
     expect(a.fire_ms).toBeGreaterThan(at(20));
-    expect(pullEarly(k.state, 'S1', 1, at(20) - 1)).toBeNull();
+    expect(pullEarly(k.state, 'S1', 1, at(1))!.payload.order_item_ids).toEqual(['A']);
     const draft = pullEarly(k.state, 'S1', 1, at(20));
     expect(draft).toEqual({
       stream_type: 'station',
@@ -545,23 +547,23 @@ describe('@pos/engine pullEarly (§6.1k, D16 Give me more)', () => {
   // ⚠️ 03b v1.0.22 §3.2, §6.4 P4-3 (owner 2026-11-29 QA-R4): "a boosted line is always pullable first"
   it('[03b v1.0.22 P4-3] a boosted order\'s line is pulled first, outside max_early_ms and over another line\'s booking', () => {
     const k = held(0);
-    expect(pullEarly(k.state, 'S1', 1, at(1))).toBeNull(); // plain lines with max_early 0: nothing
+    expect(pullEarly(k.state, 'S1', 1, at(1))!.payload.order_item_ids).toEqual(['A']); // EQ1-5: the next in fire order
     k.apply([orderEv('OrderBoosted', 'O2', { order_id: 'O2' }, at(1))]);
     const b = k.state.lines.B!;
     expect(b.fired_at).toBeNull();
     const draft = pullEarly(k.state, 'S1', 1, at(1));
     expect(draft!.payload.order_item_ids).toEqual(['B']);
-    // with room for two, the boosted line still comes first and A does not join (its early window is 0)
-    expect(pullEarly(k.state, 'S1', 5, at(1))!.payload.order_item_ids).toEqual(['B']);
+    // with room for more, the boosted line still comes first, then the next in fire order (EQ1-5; ids in fold order)
+    expect(pullEarly(k.state, 'S1', 5, at(1))!.payload.order_item_ids).toEqual(['A', 'B']);
     const s = k.apply([fromDraft(draft!, at(1))]);
     expect(s.lines.B).toMatchObject({ fired_at: at(1), mark: 'pulled' });
   });
 
-  it('[03a #33] max_early_ms 0: never pulled before its fire; a due line is the tick\'s, not a pull', () => {
+  it('[03a #33, EQ1-5] max_early_ms 0 no longer gates a pull; a due line is the tick\'s, not a pull', () => {
     const k = held(0);
     const a = k.state.lines.A!;
-    expect(pullEarly(k.state, 'S1', 1, a.deadline_ms - 1)).toBeNull();
-    expect(pullEarly(k.state, 'S1', 1, a.fire_ms!)).toBeNull(); // due: getTickIntents fires it
+    expect(pullEarly(k.state, 'S1', 1, a.deadline_ms - 1)!.payload.order_item_ids).toEqual(['A']);
+    expect(pullEarly(k.state, 'S1', 1, a.fire_ms!)!.payload.order_item_ids).toEqual(['B']); // A is due: getTickIntents fires it; the pull takes the next
     expect(getTickIntents(k.state, a.fire_ms!).map((d) => d.event_type)).toContain('FireDispatched');
   });
 
@@ -571,8 +573,8 @@ describe('@pos/engine pullEarly (§6.1k, D16 Give me more)', () => {
     expect(n!.payload.order_item_ids).toEqual(['A', 'B']);
     expect(n!.payload.due_at).toBe(k.state.lines.A!.fire_ms); // the earliest planned fire
     expect(pullEarly(k.state, 'S1', 1, at(21))!.payload.order_item_ids).toEqual(['A']);
-    // At 12:12 only A is eligible (B's d − max_early = 12:20).
-    expect(pullEarly(k.state, 'S1', 5, at(12))!.payload.order_item_ids).toEqual(['A']);
+    // EQ1-5: no early window, so at 12:12 both are pulled (was: only A).
+    expect(pullEarly(k.state, 'S1', 5, at(12))!.payload.order_item_ids).toEqual(['A', 'B']);
     expect(pullEarly(k.state, 'S1', 0, at(21))).toBeNull();
     expect(pullEarly(k.state, 'NOPE', 1, at(21))).toBeNull();
     expect(pullEarly(new Kitchen([SLOT(1)]).state, 'S1', 1, at(21))).toBeNull();
@@ -591,29 +593,27 @@ describe('@pos/engine pullEarly (§6.1k, D16 Give me more)', () => {
     expect(maxUnits(s, 'S1', at(6))).toBe(1);
   });
 
-  it('[03a §6.1k] a line whose pulled interval would run over another line\'s booking is passed over (D15: nothing inserted before a frozen line)', () => {
+  it('[03a §6.1k, EQ1-5] no fit gate: the next line in fire order is pulled even when its booking is behind another line\'s', () => {
     const k = new Kitchen([SLOT(1)]);
     k.submit('O1', [{ id: 'A', cook: 2 * M, early: 0 }], T0, { pickup: at(10) }); // A on [12:08, 12:10), not eligible
     k.submit('O2', [{ id: 'B', cook: 8 * M, early: 30 * M }], T0, { pickup: at(20) }); // B on [12:12, 12:20)
     const before = k.state;
     expect(before.lines.A!.booked).toMatchObject({ start: at(8), end: at(10) });
     expect(before.lines.B!.booked).toMatchObject({ start: at(12), end: at(20) });
-    expect(pullEarly(before, 'S1', 1, at(1))).toBeNull(); // B from 12:01 would run through A's 12:08
-    expect(pullEarly(before, 'S1', 1, at(11))).not.toBeNull(); // from 12:11, nothing in the way
+    expect(pullEarly(before, 'S1', 1, at(1))!.payload.order_item_ids).toEqual(['A']); // A first in fire order
+    expect(pullEarly(before, 'S1', 2, at(1))!.payload.order_item_ids).toEqual(['A', 'B']); // was: B passed over
   });
 
-  it('[03a §6.1k] a multi-line pull never over-books: the set is tested in the fold\'s order (order_item_id), not in fire order', () => {
+  it('[03a §6.1k, EQ1-5] a multi-line pull takes the next n in fire order; fired lines pack live, no instant over capacity', () => {
     const k = new Kitchen([SLOT(1)]);
     k.submit('O1', [{ id: 'R', cook: M, early: 0 }], T0, { pickup: at(12) });
     k.submit('O2', [{ id: 'Z', cook: 8 * M, early: 60 * M }], T0, { pickup: at(30) });
     k.submit('O3', [{ id: 'A', cook: 2 * M, prep: 3 * M, early: 60 * M }], T0, { pickup: at(40) });
     expect(k.state.lines.R!.booked).toMatchObject({ start: at(11), end: at(12) });
     expect(k.state.lines.Z!.fire_ms!).toBeLessThan(k.state.lines.A!.fire_ms!);
-    // In fire order both fit before R; the fold packs A first, which would put Z on [12:05, 12:13), over R.
     const draft = pullEarly(k.state, 'S1', 2, T0);
-    expect(draft!.payload.order_item_ids).toEqual(['Z']);
+    expect(draft!.payload.order_item_ids).toEqual(['R', 'Z']);
     const s = k.apply([fromDraft(draft!, T0)]);
-    expect(liveInterval(s, 'Z', T0)).toEqual({ start: T0, end: at(8) });
     expect(maxUnits(s, 'S1', T0)).toBe(1);
   });
 
@@ -660,12 +660,10 @@ describe('@pos/engine pullEarly (§6.1k, D16 Give me more)', () => {
       expect(strip(buildEngineState(k.log))).toEqual(strip(s));
     });
 
-    it('[03a §6.1k] max_early_ms holds for every member: the tightest member decides', () => {
+    // ⚠️ 03a v1.2.16 EQ1-5: no early window, so a member's max_early_ms no longer holds its load back (was: only C's).
+    it('[03a §6.1k, EQ1-5] max_early_ms no longer gates a load: the next load in fire order is pulled whole', () => {
       const k = loads(2 * M);
-      const d = k.state.lines.B!.deadline_ms;
-      // A may, B may not: their load stays whole and only C's is eligible.
-      expect(pullEarly(k.state, 'F', 1, at(12))!.payload.order_item_ids).toEqual(['C']);
-      expect(pullEarly(k.state, 'F', 1, d - 2 * M)!.payload.order_item_ids).toEqual(['A', 'B']);
+      expect(pullEarly(k.state, 'F', 1, at(12))!.payload.order_item_ids).toEqual(['A', 'B']);
     });
   });
 });

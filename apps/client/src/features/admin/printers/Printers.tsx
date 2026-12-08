@@ -91,6 +91,12 @@ function PrinterCard({
         </span>
       </div>
       {!archived && printer.connection === 'usb' && <Banner tone="info" icon="info" text={t('printers.usb_note')} />}
+      {/* ⚠️ 03c v1.0.17 SL-2 (README P1): the gap left above line 1 is the printer's own; turn on its top-margin reduction */}
+      {!archived && (
+        <div className="pr__facts">
+          <span>{t('printers.top_margin_help')}</span>
+        </div>
+      )}
       {!archived && !readOnly && (
         <>
           <TestPrint state={test} />

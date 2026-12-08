@@ -105,6 +105,13 @@ describe('[02a §8 Table map] map store', () => {
     expect(reads).toHaveLength(0);
   });
 
+  it('[02a v1.1.19 DN-52, QA13-1] a "Ready at once" line done at its fire (ItemDone { source: inferred }) → one read: the tile turns Food ready', () => {
+    const { live, reads, timers } = setup();
+    live.frame({ type: 'event', seq: 11, event: { event_id: 'E11', event_type: 'ItemDone', schema_version: 1, payload: { order_item_id: 'L1', done_at: 1, source: 'inferred' } } });
+    timers.advance(250);
+    expect(reads).toHaveLength(1);
+  });
+
   it('[02a Q-5] reconnect and visibilitychange→visible each trigger one read', async () => {
     const { live, reads, timers } = setup();
     live.connection(false);
@@ -194,5 +201,51 @@ describe('[02a §8 Table map] map store', () => {
     live.frame({ type: 'catch_up', as_of_seq: 4, state: { tables: body(4, 'T7') } });
     const store = createMapStore({ tables: {} as TablesApi, live, timers: fakeTimers() });
     expect(store.tile('T7')).not.toBeNull();
+  });
+});
+
+// ⚠️ 00 v1.16 CR-6 (QA14-3 BLOCKER): the map never goes backwards; a read with no answer never blocks every later read.
+describe('[00 v1.16 CR-6; QA14-3] map store never backwards', () => {
+  it('a table-map reply older than the catch-up the map already shows is dropped', async () => {
+    const { live, reads, store, timers } = setup();
+    live.frame({ type: 'catch_up', as_of_seq: 10, state: { tables: body(10, 'T1') } });
+    live.connection(false);
+    live.connection(true); // a reconnect → one read (slow)
+    timers.advance(250);
+    expect(reads).toHaveLength(1);
+    // meanwhile the fresh socket's catch-up shows T3 at seq 40
+    live.frame({ type: 'catch_up', as_of_seq: 40, state: { tables: body(40, 'T3') } });
+    reads[0]!(body(20, 'T1'));
+    await settle();
+    expect(store.current()?.as_of_seq).toBe(40);
+    expect(store.tile('T3')).not.toBeNull();
+  });
+
+  it('a catch-up older than the map is dropped (a stale socket\'s late catch-up)', () => {
+    const { live, store } = setup();
+    live.frame({ type: 'catch_up', as_of_seq: 50, state: { tables: body(50, 'T5') } });
+    live.frame({ type: 'catch_up', as_of_seq: 30, state: { tables: body(30, 'T1') } });
+    expect(store.current()?.as_of_seq).toBe(50);
+  });
+
+  it('a read that never answers (aborted at the time limit: not ok) lets the next frame read again', async () => {
+    const timers = fakeTimers();
+    const live = createLiveBus();
+    const answers: Array<(r: unknown) => void> = [];
+    const tables = { tableMap: () => new Promise((resolve) => answers.push(resolve)) } as unknown as TablesApi;
+    const store = createMapStore({ tables, live, timers });
+    live.connection(true);
+    live.frame({ type: 'catch_up', as_of_seq: 10, state: { tables: body(10, 'T1') } });
+    live.frame(ev(11, 'TableOpened'));
+    timers.advance(250);
+    expect(answers).toHaveLength(1);
+    answers[0]!({ ok: false, error: { kind: 'network' } }); // CR-1: no answer in 10 s
+    await settle();
+    live.frame(ev(12, 'TableOpened'));
+    timers.advance(250);
+    expect(answers).toHaveLength(2);
+    answers[1]!({ ok: true, data: body(12, 'T7') });
+    await settle();
+    expect(store.current()?.as_of_seq).toBe(12);
   });
 });

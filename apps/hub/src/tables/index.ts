@@ -5,7 +5,7 @@ import { slipReaders } from '../engine-host/slip-readers.js';
 import type { ProjectionRegistry } from '../projections/registry.js';
 import type { HubDeps } from '../server.js';
 import { bindTablesProjectionLog, tablesProjection } from './projection.js';
-import { bindZoneDirectory, currentTableOf, holdersOfOrders } from './reads.js';
+import { bindZoneDirectory, currentTableOf, holdersOfOrders, seatingTableOf } from './reads.js';
 import { hasTargetResolver, registerTargetResolver } from '../alerts/targets.js';
 import { tableTeam, zoneOrderTaker } from './resolvers.js';
 import { registeredTicks, registerTick } from '../alerts/tick.js';
@@ -36,7 +36,7 @@ export function registerTables(app: FastifyInstance, deps: HubDeps): void {
   });
   // wave 1 lane B (SG-6 slip readers)
   bindZoneDirectory(() => currentDirectory(app)); // AD-6: a getter, never the directory object
-  if (slipReaders() === null) registerSlipReaders({ holdersOfOrders, currentTableOf }); // SG-6: never replace a test's readers
+  if (slipReaders() === null) registerSlipReaders({ holdersOfOrders, currentTableOf, seatingTableOf }); // SG-6: never replace a test's readers
 
   // wave 1 lane C (resolvers, tick)
   // SG-6: a kind a test registered first (01d fakes) is left alone
@@ -64,7 +64,7 @@ export function registerTables(app: FastifyInstance, deps: HubDeps): void {
 
   // wave 3 (queries, catch-up, audiences)
   registerTableQueries(app, deps.config.provisioned?.branch_id ?? ''); // §6.17, §6.18 (registerQueryRoutes ran before)
-  const stopCatchUp = registerTablesCatchUp(app); // catch-up part `tables`; removed when this server closes
+  const stopCatchUp = registerTablesCatchUp(app, deps.clock); // catch-up part `tables`; removed when this server closes
   app.addHook('onClose', async () => stopCatchUp());
 }
 

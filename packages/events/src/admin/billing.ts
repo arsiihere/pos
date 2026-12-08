@@ -4,6 +4,7 @@ import {
   PAYMENT_MODE_KINDS,
   ROUNDING_APPLIES_TO,
   ROUNDING_METHODS,
+  WALLETS,
   type FiscalReceiptSnapshot,
 } from '@pos/domain';
 import { NoneAdapterSettings } from './fiscal-adapters/none.js';
@@ -56,7 +57,7 @@ function uniqueBy<T>(key: (entry: T) => string, field: string | null) {
 
 const AuthorityCode = z.object({ adapter_key: Id, code: z.string().min(1).max(20) });
 
-const PaymentMode = z.object({
+export const PaymentModeSchema = z.object({
   mode_id: Id,
   name: Label,
   kind: z.enum(PAYMENT_MODE_KINDS),
@@ -65,7 +66,18 @@ const PaymentMode = z.object({
   is_active: z.boolean(),
   sort_order: Int,
   authority_codes: z.array(AuthorityCode).superRefine(uniqueBy((c) => c.adapter_key, 'adapter_key')),
+  // ⚠️ 05 v1.0.41 DB-1 / 01a v2.13 BD-1 (owner 2026-11-29 DESK-BUILD): the app of a `static_qr` mode (required there,
+  // absent elsewhere — A-2 below). R29 additive in the stored JSONB document.
+  wallet: z.enum(WALLETS).optional(),
+  // ⚠️ 05 v1.0.41 DB-3 / BD-1: a JavaScript regex source the reference must match (anchored by the owner); absent = the
+  // `card` default CARD_REFERENCE_PATTERN_DEFAULT on a card mode, else none. Must compile (A-2 below).
+  reference_pattern: z.string().min(1).max(60).optional(),
+  // ⚠️ 01a v2.13 BD-1 / 05 v1.0.41 DB-2 (TAX RULE): the mode's tax rate in basis points (R29 additive, stored JSONB);
+  // absent = not set — the hub refuses payments on the mode (PAYMENT_MODE_TAX_NOT_SET).
+  tax_rate_bp: Int.min(0).max(10_000).optional(),
 });
+export type PaymentModeSettings = z.infer<typeof PaymentModeSchema>;
+const PaymentMode = PaymentModeSchema;
 
 const ByOrderType = <T extends z.ZodType>(value: T) =>
   z.object({ dine_in: value, takeaway: value, parking: value, delivery: value });
@@ -133,6 +145,45 @@ const RateOverride = z.object({
   notification_ref: z.string().nullable(),
 });
 
+/** ⚠️ 05 v1.0.41 DB-6 / 01a v2.13 BD-3: whether a new dine-in bill opens with the service charge on. */
+export const SERVICE_CHARGE_DEFAULTS = ['off', 'on_dine_in'] as const;
+export type ServiceChargeDefault = (typeof SERVICE_CHARGE_DEFAULTS)[number];
+/** ⚠️ 05 v1.0.41 DB-6: absent `service_charge_default` = 'off'. */
+export const SERVICE_CHARGE_DEFAULT: ServiceChargeDefault = 'off';
+
+/** ⚠️ 05 v1.0.50 S1: absent `card_check_at_day_close` = on. */
+export const CARD_CHECK_AT_DAY_CLOSE_DEFAULT = true;
+/**
+ * ⚠️ 05 v1.0.50 S7 (owner 2026-11-30, final): ONE branch setting — `service_charge_on` and one rate `service_charge_bp`.
+ * ON → every bill opens with the charge at that rate; OFF → none; no per-order-type rule. R29: an old document (no
+ * `service_charge_on`, `service_charge_bp` per order type, `service_charge_default`) reads as on = 'on_dine_in', rate =
+ * the dine-in rate. 0 statements.
+ */
+export function serviceChargeSetting(doc: {
+  service_charge_on?: boolean | undefined;
+  service_charge_bp: number | Readonly<Record<'dine_in' | 'takeaway' | 'parking' | 'delivery', number>>;
+  service_charge_default?: ServiceChargeDefault | undefined;
+  service_charge_scope?: ServiceChargeScope | undefined;
+}): { on: boolean; rate_bp: number; scope: ServiceChargeScope } {
+  const rate_bp = typeof doc.service_charge_bp === 'number' ? doc.service_charge_bp : doc.service_charge_bp.dine_in;
+  const on = doc.service_charge_on ?? (doc.service_charge_default ?? SERVICE_CHARGE_DEFAULT) === 'on_dine_in';
+  return { on, rate_bp, scope: doc.service_charge_scope ?? SERVICE_CHARGE_SCOPE_ABSENT };
+}
+
+/**
+ * ⚠️ 05 v1.0.67 SM-1 (owner 2026-12-06, system map B2.5 / A3.2): which bills the service charge goes on — every bill,
+ * or dine-in bills only (takeaway, parking and pay-later tokens never get it). R29: an absent key = 'every_bill' (a
+ * stored document keeps every amount it had); a NEW restaurant's default document carries 'dine_in'.
+ */
+export const SERVICE_CHARGE_SCOPES = ['every_bill', 'dine_in'] as const;
+export type ServiceChargeScope = (typeof SERVICE_CHARGE_SCOPES)[number];
+export const SERVICE_CHARGE_SCOPE_ABSENT: ServiceChargeScope = 'every_bill';
+/** ⚠️ 05 v1.0.67 SM-1: the rate a new bill of `order_type` opens with under the setting (0 = none). 0 statements. */
+export function serviceChargeRateFor(sc: { on: boolean; rate_bp: number; scope: ServiceChargeScope }, order_type: string): number {
+  if (!sc.on) return 0;
+  return sc.scope === 'dine_in' && order_type !== 'dine_in' ? 0 : sc.rate_bp;
+}
+
 const documentShape = {
   jurisdiction_id: Id,
   // owner overrides; absent = the jurisdiction's
@@ -141,8 +192,17 @@ const documentShape = {
   rounding_method: z.enum(ROUNDING_METHODS).optional(),
   rounding_applies_to: z.enum(ROUNDING_APPLIES_TO).optional(),
   payment_modes: z.array(PaymentMode).superRefine(uniqueBy((m) => m.mode_id, 'mode_id')),
-  service_charge_bp: ByOrderType(ServiceChargeBp),
+  // ⚠️ 05 v1.0.50 S7: one rate (a number); an old document's per-order-type object stays readable (R29,
+  // serviceChargeSetting reads its dine-in rate)
+  service_charge_bp: z.union([ServiceChargeBp, ByOrderType(ServiceChargeBp)]),
+  // ⚠️ 05 v1.0.50 S7: the one branch switch (R29 additive; absent = read from `service_charge_default`)
+  service_charge_on: z.boolean().optional(),
+  // ⚠️ 05 v1.0.67 SM-1: every bill | dine-in only (R29 additive; absent = 'every_bill')
+  service_charge_scope: z.enum(SERVICE_CHARGE_SCOPES).optional(),
   service_charge_tax_profile_id: Id.nullable(),
+  // ⚠️ 05 v1.0.41 DB-6 / 01a v2.13 BD-3 (owner 2026-11-29 DESK-BUILD, R4): a new dine-in bill opens with the charge on
+  // only when 'on_dine_in'; absent = 'off' (SERVICE_CHARGE_DEFAULT); R29 additive in the stored JSONB document
+  service_charge_default: z.enum(SERVICE_CHARGE_DEFAULTS).optional(),
   discount_reasons: z.array(DiscountReason).superRefine(uniqueBy((r) => r.code, 'code')),
   max_discount_pct: Int,
   variance_threshold_minor: Int,
@@ -150,7 +210,15 @@ const documentShape = {
   // ⚠️ 05 v1.0.40 DG-4 (owner 2026-11-29 DESK-QA, D-1): per recipient per business day, every advance; absent = 5 000
   // major units (ADVANCE_DAILY_CAP_MAJOR); R29 additive in the stored JSONB document
   advance_daily_cap_minor: Int.min(0).optional(),
+  // ⚠️ 05 v1.0.41 DB-9 / 01a v2.13 BD-3 (owner R7): a drawer shift whose expected cash is above this gets the "Cash drop
+  // karein" prompt (no amount shown); absent = 100 000 major units (DRAWER_DROP_LIMIT_MAJOR); R29 additive
+  drawer_drop_limit_minor: Int.min(0).optional(),
   petty_categories: z.array(PettyCategory).superRefine(uniqueBy((c) => c.category_id, 'category_id')),
+  // ⚠️ 05 v1.0.50 S1 (owner 2026-11-30 DESK simplify): card machines are not a product concept — `card_machines` is gone
+  // from the document (R29: an old document's field is stripped by the parse, never refused). A card is a payment
+  // method (several allowed, each with its own reference_pattern and tax_rate_bp). The day-close card check (one typed
+  // total per card method) runs when this is on; absent = on (CARD_CHECK_AT_DAY_CLOSE_DEFAULT). R29 additive.
+  card_check_at_day_close: z.boolean().optional(),
   open_bill_flag_minutes: Int,
   receipt: Receipt,
   fiscal: Fiscal,
@@ -201,18 +269,57 @@ export interface BillingSettingsConfigIssue {
 /**
  * The A-2 rules that answer `422 CONFIG_REFERENCE_INVALID` and read no table, first failing one in this order:
  * a mode of kind 'cash' has payment_class 'cash' (`payment_modes.N.payment_class`); at least one active mode of kind
- * 'cash' (`payment_modes`); `fiscal.adapter_settings[key]` parses by that key's settingsSchema
+ * 'cash' (`payment_modes`); ⚠️ 05 v1.0.41 the static QR / wallet / pattern rules (`paymentModeIssue`);
+ * `fiscal.adapter_settings[key]` parses by that key's settingsSchema
  * (`fiscal.adapter_settings.<key>`, reason 'invalid'; a key with no schema is invalid). Null = none fails.
  */
 export function billingSettingsConfigIssue(doc: BillingSettings): BillingSettingsConfigIssue | null {
   const cashClassMiss = doc.payment_modes.findIndex((m) => m.kind === 'cash' && m.payment_class !== 'cash');
   if (cashClassMiss !== -1) return { field: `payment_modes.${cashClassMiss}.payment_class` };
   if (!doc.payment_modes.some((m) => m.kind === 'cash' && m.is_active)) return { field: 'payment_modes' };
+  const modeIssue = paymentModeIssue(doc.payment_modes);
+  if (modeIssue !== null) return modeIssue;
   for (const [key, settings] of Object.entries(doc.fiscal.adapter_settings)) {
     const schema = Object.hasOwn(FISCAL_ADAPTER_SETTINGS_SCHEMAS, key) ? FISCAL_ADAPTER_SETTINGS_SCHEMAS[key] : undefined;
     if (schema === undefined || !schema.safeParse(settings).success) {
       return { field: `fiscal.adapter_settings.${key}`, reason: 'invalid' };
     }
+  }
+  return null;
+}
+
+/** A JavaScript regex source that compiles (no flags). */
+export function compilesAsPattern(source: string): boolean {
+  try {
+    new RegExp(source);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * ⚠️ 05 v1.0.41 DB-1 / DB-3, 01a v2.13 BD-1 (owner 2026-11-29 DESK-BUILD): per mode, in list order, the first failing of
+ * — a `static_qr` mode without `wallet` (`.wallet`), not `payment_class: 'digital'` (`.payment_class`), not
+ * `reference_required` (`.reference_required`); a `wallet` on another kind (`.wallet`); a second **active** `static_qr`
+ * mode of one wallet (`.wallet` of the second); a `reference_pattern` that does not compile (`.reference_pattern`).
+ */
+function paymentModeIssue(modes: BillingSettings['payment_modes']): BillingSettingsConfigIssue | null {
+  const activeWallets = new Set<string>();
+  for (const [i, m] of modes.entries()) {
+    const at = (key: string): BillingSettingsConfigIssue => ({ field: `payment_modes.${i}.${key}` });
+    if (m.kind === 'static_qr') {
+      if (m.wallet === undefined) return at('wallet');
+      if (m.payment_class !== 'digital') return at('payment_class');
+      if (!m.reference_required) return at('reference_required');
+      if (m.is_active) {
+        if (activeWallets.has(m.wallet)) return at('wallet');
+        activeWallets.add(m.wallet);
+      }
+    } else if (m.wallet !== undefined) {
+      return at('wallet');
+    }
+    if (m.reference_pattern !== undefined && !compilesAsPattern(m.reference_pattern)) return at('reference_pattern');
   }
   return null;
 }
@@ -257,6 +364,8 @@ const VARIANCE_THRESHOLD_MAJOR = 100;
 const PETTY_CASH_LIMIT_MAJOR = 5_000;
 /** ⚠️ 05 v1.0.40 DG-4: the default daily advance cap per recipient (Rs 5,000). */
 export const ADVANCE_DAILY_CAP_MAJOR = 5_000;
+/** ⚠️ 05 v1.0.41 DB-9 / 01a v2.13 BD-3: the default drawer limit for the cash-drop prompt (Rs 100,000). */
+export const DRAWER_DROP_LIMIT_MAJOR = 100_000;
 
 /**
  * 05 §4.5 row A-1 (3) / (5) (v1.0.2 R-10, R-14, R-15; 01a v2.6 §4.3, §5.2b): the billing settings document a branch
@@ -285,7 +394,9 @@ export function defaultBillingSettings(tenant: { currency_code: string; currency
         authority_codes: [],
       },
     ],
-    service_charge_bp: { dine_in: 0, takeaway: 0, parking: 0, delivery: 0 },
+    service_charge_bp: 0, // ⚠️ 05 v1.0.50 S7: one rate
+    service_charge_on: false,
+    service_charge_scope: 'dine_in', // ⚠️ 05 v1.0.67 SM-1: a new restaurant's default
     service_charge_tax_profile_id: null,
     discount_reasons: [
       { code: 'regular_customer', label: 'Regular customer' },

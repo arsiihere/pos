@@ -120,3 +120,27 @@ describe('[01d §8.1 S01] Inbox', () => {
     expect(onMore).toHaveBeenCalledOnce();
   });
 });
+
+describe('[05 v1.0.62 QA9-15 (R9-15)] "No one can approve" and "Running late" are listed only while open', () => {
+  it('a closed no_approver or slip_warning is not in the history; an open one is', () => {
+    const na = (id: string, state: 'open' | 'closed') => row({ alert_id: id, kind: 'no_approver', family: 'info', state, raised_at: NOW - MIN, lock: { kind_label_key: 'alert.no_approver.lock' } });
+    const late = (id: string, state: 'open' | 'closed') => row({ alert_id: id, kind: 'slip_warning', family: 'info', state, raised_at: NOW - 2 * MIN, lock: { kind_label_key: 'alert.slip_warning.lock', table_code: '10' } });
+    const ids = (s: ReturnType<typeof inboxSections>) => [...s.open, ...s.today, ...s.groups.flatMap((g) => g.rows)].map((r) => r.alert_id);
+    expect(ids(inboxSections([na('N1', 'closed'), late('L1', 'closed'), test]))).toEqual(['T1']);
+    expect(ids(inboxSections([na('N2', 'open'), late('L2', 'open')])).sort()).toEqual(['L2', 'N2']);
+  });
+});
+
+// ⚠️ 05 v1.0.72 QA14-17 (MINOR): Imran's phone tagged requests he can approve "Read only" — the inbox drew every request
+// missing from the (slow, QA14-5) requests-to-answer read as read-only. Read only now = the hub said this person may
+// not answer it (can_answer false); a request the read has not covered (yet) is never tagged.
+describe('[05 v1.0.72 QA14-17] "Read only" only when the hub says the person cannot answer', () => {
+  it('a request in readOnly → "Read only"; a request not in it (the read not back yet, or can_answer) → no tag', () => {
+    const mine = row({ alert_id: 'V1', card: VOID_CARD, raised_at: NOW - 2 * MIN });
+    const theirs = row({ alert_id: 'V2', card: VOID_CARD, raised_at: NOW - 3 * MIN });
+    m = mount();
+    m.render(<Inbox rows={[mine, theirs]} loading={false} offlineAt={null} nowMs={NOW} utcOffsetMs={0} onOpen={vi.fn()} readOnly={new Set(['V2'])} />);
+    expect(m.container.querySelector('[data-alert="V1"]')!.textContent).not.toContain('Read only');
+    expect(m.container.querySelector('[data-alert="V2"]')!.textContent).toContain('Read only');
+  });
+});

@@ -1,14 +1,15 @@
+import { createHash } from 'node:crypto';
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { BranchConfig, ConfigItem, DirectoryInput } from '@pos/events';
-import { SnapshotBillingSchema } from '@pos/events';
+import { rateBpRates, SnapshotBillingSchema } from '@pos/events';
 import { hubBilling } from '../../../hub/src/billing/defaults';
 import { hubTime } from '../../../hub/src/lib/hub-time';
 import { cryptoSecrets } from '../../../hub/src/lib/secrets';
 import { aDirectory } from '../../../hub/test/helpers/fixtures';
-import { createTestHub, pairDevice, seedDirectory, type DeviceProfileInput } from '../../../hub/test/helpers/test-hub';
+import { createTestHub, pairDevice, seedDirectory, type DeviceProfileInput, type TestHub } from '../../../hub/test/helpers/test-hub';
 import { fixtureMenu, openDay } from '../../../hub/test/orders/fixtures';
 
 // 02b-TK L-CLIENT-6b build shots (owner proof, not a gate test): a hub of its own with a demo menu shaped like the
@@ -42,10 +43,12 @@ function freePort(): Promise<number> {
   });
 }
 
-async function directory(): Promise<DirectoryInput> {
+async function directory(desk = false): Promise<DirectoryInput> {
   const base = await aDirectory();
   const owner = base.staff.find((p) => p.staff_id === 'S_OWNER')!;
   const cash = base.staff.find((p) => p.staff_id === 'S_CASH')!;
+  const mgr = base.staff.find((p) => p.staff_id === 'S_MGR')!;
+  if (desk) return deskDirectory(base, owner, mgr);
   return {
     ...base,
     staff: [
@@ -58,7 +61,45 @@ async function directory(): Promise<DirectoryInput> {
   };
 }
 
-function demoMenu(): BranchConfig {
+type Person = DirectoryInput['staff'][number];
+
+/**
+ * 05-DESK build shots only: the frames' people. Sana and the waiter Bilal take orders and money at the desk (every
+ * permission) but a void, a discount, a return or a reopen waits for a manager (`requires_approval`, approvers Manager
+ * and Owner: the frames' "Ask manager"); Imran is the manager who answers (PIN 1234). The 02b-TK people stay.
+ */
+function deskDirectory(base: DirectoryInput, owner: Person, mgr: Person): DirectoryInput {
+  const asks = new Set(['void-item', 'apply-discount', 'apply-refund', 'mark-item-returned', 'reopen-bill']);
+  // a cashier counts her drawer (no "Close without counting") and closes no one else's shift
+  const not = new Set(['manage-roles', 'skip-blind-count', 'close-shift-for-others']);
+  const all = base.roles.find((r) => r.role_id === 'R_OWNER')!.permissions;
+  const desk = {
+    role_id: 'R_DESK',
+    name: 'Cashier',
+    session_idle_ttl_ms: 3_600_000,
+    permissions: all
+      .filter((p) => !not.has(p.permission))
+      .map((p) => (asks.has(p.permission) ? { ...p, grant_type: 'requires_approval' as const, approver_role_id: 'R_MGR', approver_role_ids: ['R_MGR', 'R_OWNER'] } : p)),
+  };
+  // ⚠️ 05 v1.0.45 DU-40 (lead 2026-11-29): the demo manager reads the audit log, so MoneyTrail (frames ManagerTrail*) has
+  // rows — the Owner's own `view-audit-log` grant added to the Manager role of this demo hub only
+  const audit = all.find((p) => p.permission === 'view-audit-log')!;
+  const roles = base.roles.map((r) => (r.role_id === 'R_MGR' && !r.permissions.some((p) => p.permission === 'view-audit-log') ? { ...r, permissions: [...r.permissions, audit] } : r));
+  return {
+    ...base,
+    roles: [...roles, desk],
+    staff: [
+      ...base.staff,
+      { ...owner, staff_id: 'S_SANA', display_name: 'Sana', role_ids: ['R_DESK'] },
+      { ...owner, staff_id: 'S_ZAIN', display_name: 'Zain', role_ids: ['R_DESK'] },
+      { ...owner, staff_id: 'S_BILAL', display_name: 'Bilal', role_ids: ['R_DESK'] },
+      { ...mgr, staff_id: 'S_IMRAN', display_name: 'Imran', pin_hash: owner.pin_hash },
+      { ...owner, staff_id: 'S_COOK', display_name: 'Cook' },
+    ],
+  } as DirectoryInput;
+}
+
+function demoMenu(desk?: DeskDemo): BranchConfig {
   const base = fixtureMenu();
   const s1 = base.stations[0]!;
   const plain = base.items.find((i) => i.item_id === 'I_NAAN')!;
@@ -94,12 +135,13 @@ function demoMenu(): BranchConfig {
     ...pk.settings,
     jurisdiction: pk.jurisdiction,
     tax_profiles: pk.tax_profiles.map((p) => ({ tax_class_id: p.tax_profile_id, taxes: p.taxes })),
+    // ⚠️ 05 v1.0.41 DB-2 (5) / DB-24: every mode carries a tax rate (here the built-in class rate, so no number moves)
     payment_modes: [
       ...pk.settings.payment_modes.filter((m) => m.mode_id !== 'card'),
       { mode_id: 'card', name: 'Card', kind: 'card', payment_class: 'digital', reference_required: true, is_active: true, sort_order: 1, authority_codes: [] },
-    ],
+    ].map((m) => ({ tax_rate_bp: pk.tax_profiles[0]?.taxes[0]?.rates[0]?.rate_bp ?? 0, ...m })),
   });
-  return {
+  const config = {
     ...base,
     billing,
     floors: [],
@@ -203,11 +245,121 @@ function demoMenu(): BranchConfig {
       },
     ],
   } as BranchConfig;
+  return desk === undefined ? config : deskMenu(config, desk);
+}
+
+// ------------------------------------------------------------------------------------------------ 05-DESK build shots
+// ⚠️ 05 v1.0.43 DU-1 – DU-27 build shots only (desk-shots specs, `startDemo({ desk })`): the cash desk's frames
+// (docs/design/handoff/05-desk, gen/core.py) on real bills — dine-in tables T1 – T15 and the "Family 2" seating, the
+// payment modes of the frames with their tax rates (cash 16 %, card 5 %, two static-QR wallets, Easypaisa with an
+// uploaded QR image; 05 v1.0.41 DB-1 / DB-2), the 5 % dine-in service charge (DB-6; ⚠️ 05 v1.0.50 S1: no card machines) and the
+// frames' T7 lines at the frames' prices. Additive: the 02b-TK shots (`demoSetup`, no `desk`) keep their config.
+
+/** desk-shots options of the demo hub */
+export interface DeskDemo {
+  /** the Easypaisa mode's uploaded QR image (PNG bytes); absent = a mode without an image */
+  qrPng?: Buffer;
+  /** DB-9 `drawer_drop_limit_minor` (absent = the default) */
+  dropLimitMinor?: number;
+}
+
+/** the frames' bill lines (gen/core.py T7_LINES) as items at the frames' prices, and the other rows' items */
+export const DESK = {
+  karahiFull: 'I_DK_CKF',
+  seekh6: 'I_DK_SEEKH6',
+  naan: 'I_DK_NAAN',
+  paye: 'I_DK_PAYE',
+  softDrink: 'I_DK_SOFT',
+  raita: DEMO.raita,
+  lassi: DEMO.lassiSweet,
+  salad: DEMO.salad,
+  tables: ['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'T9', 'T10', 'T11', 'T12', 'T13', 'T14', 'T15', 'Family 2'],
+} as const;
+export const deskTableId = (name: string) => `TB_${name.replace(/\s+/g, '_').toUpperCase()}`;
+
+function deskMenu(base: BranchConfig, o: DeskDemo): BranchConfig {
+  const plain = base.items.find((i) => i.item_id === DEMO.naan)!;
+  const item = (item_id: string, name: string, sort_order: number, price: number, o2: Partial<ConfigItem> = {}): ConfigItem => ({
+    ...plain,
+    modifier_group_ids: [],
+    stock_draws: [],
+    stock_time_ms: null,
+    item_id,
+    name,
+    category_id: 'C_DESK',
+    sort_order,
+    price_minor: price * 100,
+    cook_time_ms: 60_000,
+    station_id: 'S_CTR',
+    is_ready_item: true,
+    variant_group_id: null,
+    variant_name: null,
+    ...o2,
+  });
+  const pk = hubBilling({ currency_code: base.currency_code, tax_classes: [], billing: undefined });
+  const cash = pk.settings.payment_modes[0]!;
+  const digital = { payment_class: 'digital' as const, reference_required: true, is_active: true, authority_codes: [], qr_image: null, tax_rate_bp: 500 };
+  const png = o.qrPng;
+  const billing = {
+    ...pk.settings,
+    payment_modes: [
+      { ...cash, qr_image: null, tax_rate_bp: 1_600 },
+      { ...digital, mode_id: 'card', name: 'Card', kind: 'card', sort_order: 1 },
+      {
+        ...digital,
+        mode_id: 'easypaisa',
+        name: 'Easypaisa',
+        kind: 'static_qr',
+        wallet: 'easypaisa',
+        sort_order: 2,
+        qr_image: png === undefined ? null : { sha256: createHash('sha256').update(png).digest('hex'), content_type: 'image/png', data_base64: png.toString('base64') },
+      },
+      { ...digital, mode_id: 'jazzcash', name: 'JazzCash', kind: 'static_qr', wallet: 'jazzcash', sort_order: 3 },
+    ],
+    service_charge_bp: { dine_in: 500, takeaway: 0, parking: 0, delivery: 0 },
+    service_charge_tax_profile_id: 'tc-food',
+    ...(o.dropLimitMinor === undefined ? {} : { drawer_drop_limit_minor: o.dropLimitMinor }),
+    jurisdiction: { ...pk.jurisdiction, rules: pk.jurisdiction.rules.map((r) => ({ ...r, rounding_step_minor: 100, rounding_mode: 'nearest', rounding_applies_to: 'all', buyer_id: { ...r.buyer_id, threshold_minor: null } })) },
+    tax_profiles: [
+      {
+        tax_class_id: 'tc-food',
+        taxes: [{ seq: 1, tax_code: 'TAX', label: 'Sales tax', compound: false, rates: [...rateBpRates(1_600).filter((x) => x.payment_class === 'cash'), ...rateBpRates(500).filter((x) => x.payment_class === 'digital')] }],
+      },
+    ],
+  };
+  const tables = DESK.tables.map((name, i) => ({ table_id: deskTableId(name), name, seats: name === 'Family 2' ? 8 : 4, sort_order: i, zone_id: null }));
+  return {
+    ...base,
+    // the frames close the day at 2:04 PM on a day opened at 12:50 (DayCloseDone)
+    day_min_gap_hours: 1,
+    tax_enabled: true,
+    tax_classes: [{ tax_class_id: 'tc-food', name: 'Sales tax', rate_bp: 1_600, is_archived: false, fiscal_category: 'restaurant_service' }],
+    billing: SnapshotBillingSchema.parse(billing),
+    floors: [{ floor_id: 'FL_DESK', name: 'Ground', sort_order: 0, zones: [], tables }],
+    categories: [...base.categories, { category_id: 'C_DESK', name: 'Desk', sort_order: 9, availability_windows: [] }],
+    items: [
+      ...base.items,
+      item(DESK.karahiFull, 'Chicken Karahi · Full', 1, 2200),
+      item(DESK.seekh6, 'Seekh Kabab ×6', 2, 900),
+      item(DESK.naan, 'Naan', 3, 60),
+      item(DESK.paye, 'Paye', 4, 1450),
+      item(DESK.softDrink, 'Soft drink', 5, 140),
+    ].map((i) => ({ ...i, tax_class_id: 'tc-food' })),
+  } as BranchConfig;
 }
 
 const KIOSK: DeviceProfileInput['screens'] = ['takeaway', 'parking', 'dine_in', 'cashier', 'manager'];
 
-export default async function demoSetup(): Promise<() => Promise<void>> {
+export interface DemoHub {
+  hub: TestHub;
+  /** the e2e hub file (`POS_E2E_HUB` shape) */
+  info: Record<string, unknown> & { baseURL: string };
+  close(): Promise<void>;
+}
+
+/** A demo hub at the next 12:50 local, the day open, the counter's devices paired (02b-TK shots; `desk` adds the
+ *  05-DESK build-shot config, DeskDemo). */
+export async function startDemo(o: { desk?: DeskDemo } = {}): Promise<DemoHub> {
   const port = await freePort();
   const hub = await createTestHub({ config: { advertised_host: '127.0.0.1', http_port: port } });
   Object.assign(hub.deps.secrets, cryptoSecrets);
@@ -217,16 +369,17 @@ export default async function demoSetup(): Promise<() => Promise<void>> {
   const localMidnight = Math.floor((now_ms + utc_offset_ms) / day) * day - utc_offset_ms;
   let target = localMidnight + (12 * 60 + 50) * 60_000;
   if (target <= now_ms) target += day;
+  // the desk frames' day: Saturday 28 Nov 2026, 12:50 PKT (gen/core.py; the 02b-TK shots keep the next 12:50)
+  if (o.desk !== undefined) target = Math.max(target, Date.UTC(2026, 10, 28, 7, 50));
   hub.clock.advance(target - now_ms);
-  await seedDirectory(hub, await directory());
-  openDay(hub, { menu: demoMenu(), stock: { K_TIKKA: 0, K_GRAVY: 0 } });
+  await seedDirectory(hub, await directory(o.desk !== undefined));
+  openDay(hub, { menu: demoMenu(o.desk), stock: { K_TIKKA: 0, K_GRAVY: 0 } });
   const everyone = { access: 'everyone' as const, screens: KIOSK };
   const kiosk = pairDevice(hub, { type: 'cashier_kiosk', name: 'Counter 1', profile: everyone });
   const tablet = pairDevice(hub, { type: 'tablet', name: 'Counter tablet', profile: everyone });
   const phone = pairDevice(hub, { type: 'phone', ownerStaffId: 'S_SANA', name: 'Sana phone', profile: { access: 'listed', staff_ids: ['S_SANA'], screens: ['takeaway', 'dine_in', 'parking', 'manager'] } });
   const kitchen = pairDevice(hub, { type: 'tablet', name: 'Kitchen', profile: everyone });
   await hub.app.listen({ host: '127.0.0.1', port });
-  const clockFlag = join(tmpdir(), `pos-shots-hub-${process.pid}.clock`);
   const dev = (d: { token: string; deviceId: string }, device_type: 'tablet' | 'cashier_kiosk' | 'phone' = 'tablet') => ({ token: d.token, device_id: d.deviceId, device_type });
   const info = {
     baseURL: `http://127.0.0.1:${port}`,
@@ -242,6 +395,12 @@ export default async function demoSetup(): Promise<() => Promise<void>> {
     devices03: {},
     devicesT1: {},
   };
+  return { hub, info, close: () => hub.close() };
+}
+
+export default async function demoSetup(): Promise<() => Promise<void>> {
+  const { hub, info, close } = await startDemo();
+  const clockFlag = join(tmpdir(), `pos-shots-hub-${process.pid}.clock`);
   const file = join(tmpdir(), `pos-shots-hub-${process.pid}.json`);
   writeFileSync(file, JSON.stringify(info));
   process.env['POS_E2E_HUB'] = file;
@@ -258,6 +417,6 @@ export default async function demoSetup(): Promise<() => Promise<void>> {
   process.env['POS_SHOTS_CLOCK'] = clockFlag;
   return async () => {
     clearInterval(tick);
-    await hub.close();
+    await close();
   };
 }

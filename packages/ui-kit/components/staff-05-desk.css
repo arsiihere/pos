@@ -1,0 +1,539 @@
+/* 05-DESK cash desk (05 v1.0.43 DU-1 – DU-30): a port of docs/design/handoff/05-desk/design/pulse-desk.css
+   (origin/lane-05-desk/design @ 682b8b74). Frame-only rules are mapped: .fr--tablet → .dk-root--tablet, .fr--phone →
+   .dk-root--phone (the desk root sets them from the device). The three pulse-tk.css rules the staff kit's 02b-TK port
+   does not carry (tk-dlg, tk-banner--danger, tk-qr-img) and the frame utilities (scoped to .dk-root) follow the port.
+   Tokens only; no new token. A NEW file only (owner 2026-11-29: lane-05/desk-ui touches no other packages/* file while
+   lane-05/desk-build owns them); loaded by the desk screens (apps/client/src/features/desk/styles.ts). */
+
+/* ---------- the frame's pulse-tk.css rules for the tk- pieces the desk draws, scoped to the desk with :where() — no added weight, and before the desk rules as in the frames (the staff kit's
+   02b-TK port adapts some of them for the takeaway screen; the desk draws them as its frames do) ---------- */
+.dk-root { --surface: var(--bg); }
+:where(.dk-root) .tk-btn--primary { background: var(--action); color: var(--on-action); border-color: var(--action-edge); box-shadow: 0 3px 0 var(--action-edge); }
+:where(.dk-root) .tk-btn--ok { background: var(--ok-fill); color: #fff; border-color: var(--ok); box-shadow: 0 3px 0 var(--ok); }
+:where(.dk-root) .tk-btn--danger { background: var(--danger-fill); color: #fff; border-color: var(--danger); }
+:where(.dk-root) .tk-btn--quiet { background: transparent; border-color: transparent; color: var(--ink-muted); }
+:where(.dk-root) .tk-btn--chrome { background: var(--chrome-raise); color: var(--on-chrome); border-color: transparent; }
+:where(.dk-root) .tk-btn--lg { min-height: 64px; font-size: 19px; }
+:where(.dk-root) .tk-btn--xl { min-height: 72px; font-size: 21px; border-radius: var(--radius-lg); }
+:where(.dk-root) .tk-btn--block { width: 100%; }
+:where(.dk-root) .tk-btn[aria-disabled="true"] { opacity: .45; box-shadow: none; }
+:where(.dk-root) .tk-btn small { font-weight: 600; opacity: .8; font-size: 15px; }
+:where(.dk-root) .tk-chip .ico { width: 17px; height: 17px; }
+:where(.dk-root) .tk-chip--ok { background: var(--ok-tint); color: var(--ok); }
+:where(.dk-root) .tk-chip--warn { background: var(--warn-tint); color: var(--warn); }
+:where(.dk-root) .tk-chip--danger { background: var(--danger-tint); color: var(--danger); }
+:where(.dk-root) .tk-chip--info { background: var(--info-tint); color: var(--info); }
+:where(.dk-root) .tk-chip--brand { background: var(--accent-tint); color: var(--accent-ink); }
+:where(.dk-root) .tk-chip--solid-ok { background: var(--ok-fill); color: #fff; }
+:where(.dk-root) .tk-chip--solid-danger { background: var(--danger-fill); color: #fff; }
+:where(.dk-root) .tk-chip--lg { height: 36px; font-size: 16px; padding: 0 14px; }
+:where(.dk-root) .tk-count { display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 26px; padding: 0 7px; border-radius: 13px; background: var(--danger-fill); color: #fff; font: 800 14px/1 var(--font-sans); }
+:where(.dk-root) .tk-tab .tk-count { position: absolute; top: 2px; inset-inline-end: 2px; }
+:where(.dk-root) .tk-ibtn .tk-count { position: absolute; top: -4px; inset-inline-end: -4px; border: 2px solid var(--chrome); }
+:where(.dk-root) .tk-banner { flex: none; display: flex; align-items: center; gap: 14px; min-height: 64px; padding: 8px 20px; font-weight: 700; font-size: 17px; }
+:where(.dk-root) .tk-banner--warn { background: var(--warn-tint); color: var(--warn); border-bottom: 2px solid var(--warn-fill); }
+:where(.dk-root) .tk-banner.tk-banner--danger { background: var(--danger-fill); color: #fff; }
+:where(.dk-root) .tk-banner--info { background: var(--info-tint); color: var(--info); }
+:where(.dk-root) .tk-banner .tk-btn { min-height: 48px; margin-inline-start: auto; }
+:where(.dk-root) .tk-banner span.muted { font-weight: 500; }
+:where(.dk-root) .tk-search { display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 14px; border-radius: var(--radius-md); border: 1.5px solid var(--control-edge); background: var(--surface-raised); color: var(--ink-muted); font-size: 17px; }
+:where(.dk-root) .tk-search.is-focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-tint); color: var(--ink); }
+:where(.dk-root) .tk-search .tk-kbd { margin-inline-start: auto; color: var(--ink-faint); }
+:where(.dk-root) .tk-sec { display: flex; align-items: center; gap: 10px; padding: 12px 2px 4px; font-weight: 800; font-size: 15px; color: var(--ink-muted); text-transform: uppercase; letter-spacing: .04em; }
+[dir="rtl"] :where(.dk-root) .tk-sec { text-transform: none; letter-spacing: 0; font-size: 16px; }
+:where(.dk-root) .tk-sec .tk-chip { height: 26px; font-size: 14px; }
+:where(.dk-root) .tk-sec__end { margin-inline-start: auto; text-transform: none; letter-spacing: 0; font-weight: 600; }
+:where(.dk-root) .tk-rt .tk-chip { position: absolute; top: 10px; inset-inline-end: 10px; }
+:where(.dk-root) .tk-q__foot .tk-btn { flex: 1; }
+:where(.dk-root) .tk-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 32px 24px; text-align: center; color: var(--ink-muted); }
+:where(.dk-root) .tk-empty__ic { width: 88px; height: 88px; border-radius: 50%; background: var(--surface-sunken); color: var(--ink-faint); display: grid; place-items: center; }
+:where(.dk-root) .tk-empty__ic .ico { width: 40px; height: 40px; }
+:where(.dk-root) .tk-empty b { font: 800 22px/1.2 var(--font-display); color: var(--ink); }
+[dir="rtl"] :where(.dk-root) .tk-empty b { font-family: var(--font-urdu); line-height: 1.7; }
+:where(.dk-root) .tk-empty p { margin: 0; font-size: 16px; max-width: 360px; }
+:where(.dk-root) .tk-mtop .tk-search { flex: 1; }
+:where(.dk-root) .tk-tile__b .tk-chip { margin-inline-start: auto; }
+:where(.dk-root) .tk-hint { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 10px 14px; border-radius: var(--radius-md); background: var(--surface-sunken); color: var(--ink-muted); font-size: 15px; font-weight: 600; }
+:where(.dk-root) .tk-hint .tk-kbd { color: var(--ink); }
+:where(.dk-root) .tk-sugg__r .tk-kbd { margin-inline-start: auto; }
+:where(.dk-root) .tk-match .tk-btn { min-height: 52px; }
+:where(.dk-root) .tk-toast { position: absolute; z-index: 40; display: flex; align-items: center; gap: 14px; padding: 12px 14px 12px 18px; border-radius: var(--radius-lg); background: var(--ink); color: #fff; box-shadow: var(--shadow-pop); font-size: 17px; font-weight: 700; }
+:where(.dk-root) .tk-toast--ok { background: var(--ok); }
+:where(.dk-root) .tk-toast .tk-btn { min-height: 48px; background: rgb(255 255 255 / .14); border-color: transparent; color: #fff; }
+:where(.dk-root) .tk-toast__tok { font: 800 40px/1 var(--font-display); padding: 0 10px; border-inline-end: 2px solid rgb(255 255 255 / .3); }
+:where(.dk-root) .tk-scrim { position: absolute; inset: 0; z-index: 25; background: var(--scrim); }
+:where(.dk-root) .tk-dlg { position: absolute; z-index: 30; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 620px; background: var(--surface-raised); border-radius: var(--radius-xl); box-shadow: var(--shadow-pop); padding: 28px; display: flex; flex-direction: column; gap: 18px; }
+:where(.dk-root) .tk-dlg h2 { margin: 0; font: 800 28px/1.15 var(--font-display); }
+[dir="rtl"] :where(.dk-root) .tk-dlg h2 { font-family: var(--font-urdu); line-height: 1.6; font-size: 26px; }
+:where(.dk-root) .tk-dlg p { margin: 0; font-size: 17px; color: var(--ink-muted); }
+:where(.dk-root) .tk-dlg__acts { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; }
+:where(.dk-root) .tk-x { width: 56px; height: 56px; border-radius: 50%; border: 0; background: var(--surface-sunken); display: grid; place-items: center; margin-inline-start: auto; }
+:where(.dk-root) .tk-notes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 0 16px; }
+:where(.dk-root) .tk-notes button { min-height: 64px; border-radius: 14px; border: 1.5px solid var(--control-edge); background: var(--surface-raised); font: 800 20px/1 var(--font-sans); }
+:where(.dk-root) .tk-notes button.is-sel { background: var(--accent-tint); border-color: var(--accent); color: var(--accent-ink); }
+:where(.dk-root) .tk-notes button small { display: block; font: 700 13px/1.4 var(--font-sans); color: var(--ink-muted); }
+:where(.dk-root) .tk-change { margin: 0 16px; padding: 14px 16px; border-radius: 16px; background: var(--ok-tint); display: flex; align-items: center; gap: 12px; }
+:where(.dk-root) .tk-change span { font-weight: 800; font-size: 18px; color: var(--ok); }
+:where(.dk-root) .tk-change .money { margin-inline-start: auto; font: 800 44px/1 var(--font-sans); color: var(--ok); }
+:where(.dk-root) .tk-change--short { background: var(--danger-tint); }
+:where(.dk-root) .tk-change--short span, :where(.dk-root) .tk-change--short .money { color: var(--danger); }
+:where(.dk-root) .tk-tendered { margin: 0 16px; display: flex; align-items: center; gap: 12px; height: 64px; padding: 0 16px; border-radius: 14px; border: 2px solid var(--accent); background: var(--surface-raised); }
+:where(.dk-root) .tk-tendered span { font-weight: 700; color: var(--ink-muted); }
+:where(.dk-root) .tk-tendered .money { margin-inline-start: auto; font: 800 30px/1 var(--font-sans); }
+:where(.dk-root) .tk-sheet { position: absolute; z-index: 30; top: 76px; bottom: 0; inset-inline-start: 50%; transform: translateX(-50%); width: 880px; background: var(--surface-raised); border-radius: var(--radius-xl) var(--radius-xl) 0 0; box-shadow: var(--shadow-pop); display: flex; flex-direction: column; }
+[dir="rtl"] :where(.dk-root) .tk-sheet { transform: translateX(50%); }
+:where(.dk-root) .tk-sheet__h { flex: none; display: flex; align-items: center; gap: 16px; padding: 18px 22px; border-bottom: 1px solid var(--line); }
+:where(.dk-root) .tk-sheet__h h2 { margin: 0; font: 800 28px/1.1 var(--font-display); }
+[dir="rtl"] :where(.dk-root) .tk-sheet__h h2 { font-family: var(--font-urdu); line-height: 1.6; }
+:where(.dk-root) .tk-sheet__h small { display: block; font-size: 16px; color: var(--ink-muted); }
+:where(.dk-root) .tk-sheet__b { flex: 1 1 auto; overflow: hidden; padding: 16px 22px; display: flex; flex-direction: column; gap: 18px; }
+:where(.dk-root) .tk-sheet__f { flex: none; display: flex; align-items: center; gap: 12px; padding: 14px 22px 18px; border-top: 1px solid var(--line); }
+:where(.dk-root) .tk-sheet__f .tk-btn--primary { flex: 1; }
+:where(.dk-root) .tk-rstrip .tk-rt .tk-chip { height: 26px; font-size: 13px; padding: 0 8px; }
+:where(.dk-root) .pk__l .tk-chip { margin-inline-start: auto; }
+
+
+
+
+/* ---------- order-type colours (stripe + id badge); the only new colour use, all from tokens ---------- */
+.dk-t--dine_in { --ty: var(--chrome); --ty-tint: color-mix(in oklab, var(--chrome) 12%, var(--surface-raised)); --ty-on: var(--on-chrome); }
+.dk-t--takeaway { --ty: var(--action); --ty-tint: var(--accent-tint); --ty-on: var(--on-action); }
+.dk-t--parking { --ty: var(--info); --ty-tint: var(--info-tint); --ty-on: #fff; }
+.dk-t--delivery { --ty: var(--ok); --ty-tint: var(--ok-tint); --ty-on: #fff; }
+
+/* ---------- body: rail · bill · pay ---------- */
+.dk-body { flex: 1 1 auto; display: flex; min-height: 0; }
+.dk-rail { flex: none; width: 540px; display: flex; flex-direction: column; min-height: 0; border-inline-end: 1px solid var(--line); background: var(--surface); }
+.dk-rail__top { flex: none; padding: 14px 16px 8px; display: flex; flex-direction: column; gap: 10px; }
+.dk-seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 4px; border-radius: var(--radius-md); background: var(--surface-sunken); }
+.dk-seg button { min-height: 52px; border: 0; border-radius: 12px; background: transparent; font-weight: 800; font-size: 17px; color: var(--ink-muted); display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.dk-seg button.is-sel { background: var(--surface-raised); color: var(--accent-ink); box-shadow: 0 0 0 2px var(--accent); }
+.dk-seg .tk-chip { height: 26px; font-size: 14px; }
+.dk-list { flex: 1 1 auto; overflow: hidden; padding: 0 16px 12px; display: flex; flex-direction: column; gap: 8px; }
+.dk-list--dense { gap: 4px; }
+
+/* a bill row */
+.dk-row { position: relative; flex: none; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 84px; padding: 8px 14px 8px 18px; border-radius: var(--radius-md);
+  background: var(--surface-raised); border: 1.5px solid var(--line); text-align: start; overflow: hidden; }
+[dir="rtl"] .dk-row { padding: 8px 18px 8px 14px; }
+.dk-row::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: 0; width: 6px; background: var(--ty); }
+.dk-row.is-sel { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-tint); }
+.dk-row--wait { background: var(--info-tint); border-color: color-mix(in oklab, var(--info) 30%, transparent); }
+.dk-row--quiet { min-height: 64px; opacity: .78; }
+.dk-list--dense .dk-row { min-height: 62px; padding-block: 4px; }
+.dk-list--dense .dk-row__m .row { display: none; }
+.dk-list--dense .dk-row__r .tk-chip { height: 24px; font-size: 13px; }
+.dk-list--dense .dk-id { height: 46px; min-width: 70px; font-size: 22px; }
+.dk-id { flex: none; min-width: 84px; height: 58px; padding: 0 10px; border-radius: 12px; background: var(--ty); color: var(--ty-on); display: grid; place-items: center;
+  font: 800 28px/1 var(--font-display); white-space: nowrap; }
+.dk-id--plate { font: 800 17px/1.1 var(--font-sans); letter-spacing: .02em; background: var(--ty-tint); color: var(--ty); border: 2px solid var(--ty); }
+.dk-id--long { font-size: 20px; }
+.dk-row__m { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.dk-row__m b { font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dk-row__m small { font-size: 15px; color: var(--ink-muted); display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.dk-row__m small .ico { width: 17px; height: 17px; }
+.dk-row__r { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.dk-row__r .money { font: 800 22px/1 var(--font-sans); }
+.dk-row__r small { font-size: 14px; color: var(--ink-muted); }
+.dk-age { font: 800 15px/1 var(--font-sans); color: var(--ink-muted); }
+.dk-age--hot { color: var(--danger); }
+.dk-age--warm { color: var(--warn); }
+
+/* takings strip + tools dock (bottom of the rail) */
+.dk-take { flex: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; margin: 0 16px; border-radius: var(--radius-md); overflow: hidden; background: var(--line); }
+.dk-take > div { background: var(--surface-raised); padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.dk-take small { font-size: 14px; color: var(--ink-muted); font-weight: 700; white-space: nowrap; }
+.dk-take .money, .dk-take .num { font: 800 21px/1 var(--font-sans); }
+.dk-take .hid { font-size: 15px; font-weight: 700; color: var(--ink-faint); }
+.dk-dock { flex: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 10px 16px 14px; }
+.dk-dock .tk-btn { min-height: 56px; padding: 0 10px; font-size: 16px; }
+
+/* ---------- bill column ---------- */
+.dk-bill { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; min-height: 0; padding: 16px 20px 0; gap: 12px; }
+.dk-bh { flex: none; display: flex; align-items: center; gap: 16px; }
+.dk-bh .dk-id { height: 76px; min-width: 104px; font-size: 38px; }
+.dk-bh h1 { margin: 0; font: 800 32px/1.1 var(--font-display); white-space: nowrap; }
+[dir="rtl"] .dk-bh h1 { font-family: var(--font-urdu); font-size: 28px; line-height: 1.6; }
+.dk-bh__m { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 6px; color: var(--ink-muted); font-size: 16px; font-weight: 600; }
+.dk-bh__m .ico { width: 18px; height: 18px; }
+.dk-bh__m span { display: inline-flex; align-items: center; gap: 6px; }
+.dk-acts { flex: none; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.dk-acts .tk-btn { padding: 0 12px; }
+.dk-lines { flex: 1 1 auto; min-height: 0; overflow: hidden; background: var(--surface-raised); border-radius: var(--radius-lg); border: 1px solid var(--line); display: flex; flex-direction: column; }
+.dk-lines__h { display: flex; align-items: center; justify-content: space-between; padding: 12px 18px; border-bottom: 1px solid var(--line); font-weight: 800; font-size: 15px; color: var(--ink-muted); text-transform: uppercase; letter-spacing: .04em; }
+.dk-ln { display: grid; grid-template-columns: 56px 1fr auto; align-items: center; gap: 10px; min-height: 54px; padding: 4px 18px; border-bottom: 1px solid var(--line); font-size: 18px; }
+.dk-ln:last-child { border-bottom: 0; }
+.dk-ln .q { font: 800 18px/1 var(--font-sans); color: var(--accent-ink); }
+.dk-ln .n { font-weight: 700; min-width: 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.dk-ln .n small { font-size: 14px; color: var(--ink-muted); font-weight: 600; }
+/* ⚠️ 05 v1.0.69 DQ2-1: a line's options, one per row under its name (name only, no amount) */
+.dk-ln .dk-ln__opts { flex-basis: 100%; display: flex; flex-direction: column; gap: 2px; }
+.dk-ln .dk-ln__opt { font-size: 15px; font-weight: 600; color: var(--ink-muted); overflow-wrap: anywhere; }
+.dk-ln .money { font: 700 18px/1 var(--font-sans); }
+/* ⚠️ 05 v1.0.46 DU-41 (R2-3): the name and the price are struck, never the chips beside the name */
+.dk-ln--off .dk-ln__name, .dk-ln--off .money { color: var(--ink-faint); text-decoration: line-through; }
+.dk-ln.is-sel { background: var(--accent-tint); }
+.dk-tot { flex: none; background: var(--surface-raised); border-radius: var(--radius-lg); border: 1px solid var(--line); padding: 10px 18px; display: flex; flex-direction: column; gap: 6px; }
+.dk-tot__r { display: flex; align-items: center; gap: 12px; font-size: 17px; }
+.dk-tot__r .money { margin-inline-start: auto; font: 700 18px/1 var(--font-sans); }
+.dk-tot__r--minus .money { color: var(--ok); }
+.dk-tot__r--big { padding-top: 8px; border-top: 1px solid var(--line); font-weight: 800; font-size: 19px; }
+.dk-tot__r--big .money { font: 800 30px/1 var(--font-sans); }
+.dk-tot__r small { color: var(--ink-muted); font-size: 14px; font-weight: 600; }
+.dk-fisc { flex: none; display: flex; align-items: center; gap: 10px; padding: 8px 4px 14px; font-size: 15px; font-weight: 700; color: var(--ink-muted); }
+.dk-fisc .ico { width: 18px; height: 18px; }
+.dk-fisc--ok { color: var(--ok); }
+.dk-fisc--warn { color: var(--warn); }
+
+/* idle centre (no bill picked) */
+.dk-idle { flex: 1 1 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: 40px; text-align: center; color: var(--ink-muted); }
+.dk-idle b { font: 800 30px/1.2 var(--font-display); color: var(--ink); }
+[dir="rtl"] .dk-idle b { font-family: var(--font-urdu); line-height: 1.7; }
+.dk-idle p { margin: 0; font-size: 18px; max-width: 560px; }
+.dk-keys { display: grid; grid-template-columns: auto 1fr; gap: 10px 16px; align-items: center; text-align: start; font-size: 17px; font-weight: 600; padding: 18px 22px; border-radius: var(--radius-lg); background: var(--surface-sunken); }
+.dk-keys .tk-kbd { color: var(--ink); justify-self: end; min-width: 34px; height: 30px; font-size: 15px; }
+
+/* ---------- pay column ---------- */
+.dk-pay { flex: none; width: 660px; display: flex; flex-direction: column; min-height: 0; background: var(--surface-raised); border-inline-start: 1px solid var(--line); }
+.dk-pay__b { flex: 1 1 auto; min-height: 0; overflow: hidden; padding: 16px 20px 0; display: flex; flex-direction: column; gap: 14px; }
+.dk-pay__f { flex: none; padding: 12px 20px 18px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 10px; }
+.dk-q { font: 800 22px/1.2 var(--font-display); margin: 0; }
+[dir="rtl"] .dk-q { font-family: var(--font-urdu); font-size: 21px; line-height: 1.7; }
+.dk-how { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.dk-method { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-height: 128px; padding: 14px 18px; border-radius: 18px; border: 2px solid var(--control-edge); background: var(--surface-soft); text-align: start; }
+.dk-method .lab { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 20px; }
+.dk-method .money { font: 800 40px/1 var(--font-sans); }
+.dk-method small { font-size: 14px; color: var(--ink-muted); font-weight: 600; }
+.dk-method .tk-kbd { margin-inline-start: auto; }
+.dk-method.is-sel { background: var(--chrome); color: var(--on-chrome); border-color: var(--chrome); }
+.dk-method.is-sel small { color: var(--on-chrome-muted); }
+.dk-method[aria-disabled="true"] { opacity: .5; }
+.dk-method--compact { min-height: 72px; flex-direction: row; align-items: center; }
+.dk-method--compact .money { font-size: 24px; margin-inline-start: auto; }
+.dk-due { display: flex; align-items: baseline; gap: 12px; }
+.dk-due span { font-size: 18px; font-weight: 800; color: var(--ink-muted); }
+.dk-due .money { margin-inline-start: auto; font: 800 56px/1 var(--font-sans); }
+.dk-due small { display: block; font-size: 14px; font-weight: 600; color: var(--ink-muted); }
+.dk-pay .tk-notes, .dk-pay .tk-tendered, .dk-pay .tk-change { margin: 0; padding-inline: 0; }
+.dk-pay .tk-tendered { padding: 0 16px; }
+.dk-pay .tk-change { padding: 14px 18px; }
+.dk-pay .tk-change .money { font-size: 52px; }
+.dk-give { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 15px; font-weight: 700; color: var(--ok); }
+/* ⚠️ 05 v1.0.61 QA8-NIT: the change line's space is kept, so the keypad below never jumps when it appears */
+.dk-cash-out { display: flex; flex-direction: column; gap: 12px; min-height: 128px; }
+.dk-root--tablet .dk-cash-out { min-height: 116px; }
+.dk-give .tk-chip { background: var(--surface-raised); color: var(--ink); border: 1.5px solid var(--line); height: 34px; font-size: 16px; }
+.dk-pad { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.dk-pad button { min-height: 60px; border-radius: 14px; border: 1.5px solid var(--control-edge); background: var(--surface-raised); font: 800 24px/1 var(--font-sans); }
+.dk-pad button.dk-pad__wide { grid-column: span 2; font-size: 18px; }
+.dk-paid { min-height: 76px; font-size: 23px; }
+.dk-why { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; color: var(--warn); }
+.dk-why--danger { color: var(--danger); }
+
+/* card machine lane */
+.dk-lane { display: flex; flex-direction: column; gap: 12px; padding: 16px 18px; border-radius: 18px; background: var(--surface-soft); border: 2px dashed var(--control-edge); }
+.dk-lane--on { border-style: solid; border-color: var(--info); background: var(--info-tint); }
+.dk-lane__h { display: flex; align-items: center; gap: 12px; font-weight: 800; font-size: 19px; }
+.dk-lane__h .num { margin-inline-start: auto; font: 800 26px/1 var(--font-sans); color: var(--info); }
+.dk-lane p { margin: 0; font-size: 16px; color: var(--ink-muted); font-weight: 600; }
+.dk-ref { display: flex; align-items: center; gap: 12px; height: 72px; padding: 0 18px; border-radius: 16px; border: 2px solid var(--accent); background: var(--surface-raised); }
+.dk-ref span { font-weight: 700; color: var(--ink-muted); white-space: nowrap; }
+.dk-ref b { margin-inline-start: auto; font: 800 38px/1 var(--font-mono); letter-spacing: .12em; }
+.dk-ref .cur { width: 3px; height: 40px; background: var(--ink); }
+.dk-ref--err { border-color: var(--danger); box-shadow: 0 0 0 3px var(--danger-tint); }
+
+/* paid / done hero */
+.dk-done { flex: 1 1 auto; display: flex; flex-direction: column; gap: 16px; padding: 20px; }
+.dk-done__hero { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 22px; border-radius: 22px; background: var(--ok-tint); color: var(--ok); text-align: center; }
+.dk-done__hero .ico { width: 44px; height: 44px; }
+.dk-done__hero b { font: 800 26px/1.2 var(--font-display); }
+[dir="rtl"] .dk-done__hero b { font-family: var(--font-urdu); line-height: 1.7; }
+.dk-done__change { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 22px; border-radius: 22px; background: var(--chrome); color: var(--on-chrome); }
+.dk-done__change span { font-size: 20px; font-weight: 800; }
+.dk-done__change .money { font: 800 84px/1 var(--font-sans); }
+.dk-done__change .dk-give { color: var(--on-chrome); justify-content: center; }
+.dk-done__change .dk-give .tk-chip { background: var(--chrome-raise); color: var(--on-chrome); border-color: transparent; }
+.dk-facts { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; font-size: 16px; }
+.dk-facts dt { color: var(--ink-muted); font-weight: 600; }
+.dk-facts dd { margin: 0; font-weight: 700; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.dk-next { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: var(--radius-md); background: var(--surface-sunken); font-weight: 700; }
+.dk-next .grow { color: var(--ink-muted); font-weight: 600; }
+
+/* split: person cards */
+.dk-people { display: flex; flex-direction: column; gap: 8px; }
+.dk-person { display: flex; align-items: center; gap: 12px; min-height: 68px; padding: 8px 14px; border-radius: 14px; border: 1.5px solid var(--line); background: var(--surface-raised); }
+.dk-person.is-sel { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-tint); }
+.dk-person--done { background: var(--ok-tint); border-color: transparent; }
+.dk-person__n { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--surface-sunken); font: 800 20px/1 var(--font-sans); }
+.dk-person--done .dk-person__n { background: var(--ok-fill); color: #fff; }
+.dk-person .money { margin-inline-start: auto; font: 800 24px/1 var(--font-sans); }
+.dk-person b { font-size: 17px; }
+.dk-person small { display: block; font-size: 14px; color: var(--ink-muted); font-weight: 600; }
+.dk-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.dk-chips button { min-width: 92px; min-height: 64px; padding: 0 18px; border-radius: 14px; border: 1.5px solid var(--control-edge); background: var(--surface-raised); font: 800 20px/1 var(--font-sans); }
+.dk-chips button.is-sel { background: var(--accent-tint); border-color: var(--accent); color: var(--accent-ink); box-shadow: 0 0 0 2px var(--accent); }
+.dk-chips button small { display: block; font: 700 13px/1.4 var(--font-sans); color: var(--ink-muted); }
+
+/* sheet body helpers */
+.dk-fld { display: flex; flex-direction: column; gap: 8px; }
+.dk-fld > label { font-weight: 800; font-size: 16px; color: var(--ink-muted); }
+.dk-fld .tk-input, .dk-in { display: flex; align-items: center; gap: 10px; min-height: 64px; padding: 0 16px; border-radius: 14px; border: 1.5px solid var(--control-edge); background: var(--surface-raised); font-size: 20px; font-weight: 700; }
+.dk-in.is-focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-tint); }
+.dk-in .money { margin-inline-start: auto; font: 800 28px/1 var(--font-sans); }
+.dk-in .ph { color: var(--ink-faint); font-weight: 600; }
+.dk-reasons { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.dk-reasons button { min-height: 60px; border-radius: 14px; border: 1.5px solid var(--control-edge); background: var(--surface-raised); font-weight: 700; font-size: 17px; padding: 0 12px; }
+.dk-reasons button.is-sel { background: var(--accent-tint); border-color: var(--accent); color: var(--accent-ink); box-shadow: 0 0 0 2px var(--accent); }
+.dk-round { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: 16px; background: var(--ok-tint); }
+.dk-round b { font-size: 18px; }
+.dk-round .money { font: 800 26px/1 var(--font-sans); }
+.dk-round .tk-btn { margin-inline-start: auto; }
+.dk-wait { display: flex; align-items: center; gap: 16px; padding: 16px 18px; border-radius: 18px; background: var(--info-tint); color: var(--info); }
+.dk-wait__ring { width: 64px; height: 64px; border-radius: 50%; border: 5px solid color-mix(in oklab, var(--info) 30%, transparent); border-top-color: var(--info); display: grid; place-items: center; font: 800 18px/1 var(--font-sans); flex: none; }
+.dk-wait b { display: block; font-size: 19px; }
+.dk-wait small { display: block; font-size: 15px; font-weight: 600; color: var(--ink-muted); }
+.dk-wait .tk-btn { margin-inline-start: auto; }
+
+/* note count (shift close) */
+.dk-count { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 20px; }
+.dk-cnt { display: grid; grid-template-columns: 120px 56px 1fr 56px auto; align-items: center; gap: 8px; min-height: 64px; padding: 4px 10px; border-radius: 14px; background: var(--surface-raised); border: 1.5px solid var(--line); }
+.dk-cnt.is-sel { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-tint); }
+.dk-cnt .note { font: 800 20px/1 var(--font-sans); }
+.dk-cnt button { height: 52px; border-radius: 12px; border: 1.5px solid var(--control-edge); background: var(--surface-soft); display: grid; place-items: center; }
+.dk-cnt .n { text-align: center; font: 800 26px/1 var(--font-sans); }
+.dk-cnt .money { font: 700 17px/1 var(--font-sans); color: var(--ink-muted); min-width: 96px; text-align: end; }
+.dk-sum { display: flex; align-items: center; gap: 14px; padding: 16px 20px; border-radius: 18px; background: var(--chrome); color: var(--on-chrome); }
+.dk-sum span { font-size: 19px; font-weight: 800; }
+.dk-sum .money { margin-inline-start: auto; font: 800 44px/1 var(--font-sans); }
+.dk-diff { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.dk-diff > div { padding: 14px 16px; border-radius: 16px; background: var(--surface-raised); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
+.dk-diff small { font-weight: 700; font-size: 15px; color: var(--ink-muted); }
+.dk-diff .money { font: 800 30px/1 var(--font-sans); }
+.dk-diff .is-short { background: var(--danger-tint); border-color: transparent; }
+.dk-diff .is-short .money, .dk-diff .is-short small { color: var(--danger); }
+.dk-diff .is-over { background: var(--warn-tint); border-color: transparent; }
+
+/* page layouts (shift, manager, reports, day close, rider) */
+.dk-page { flex: 1 1 auto; min-height: 0; display: flex; gap: 20px; padding: 20px 24px; }
+.dk-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+.dk-side { flex: none; width: 600px; display: flex; flex-direction: column; gap: 14px; }
+.dk-h { display: flex; align-items: center; gap: 14px; }
+.dk-h h1 { margin: 0; font: 800 32px/1.15 var(--font-display); }
+[dir="rtl"] .dk-h h1 { font-family: var(--font-urdu); font-size: 28px; line-height: 1.7; }
+.dk-h p { margin: 4px 0 0; font-size: 17px; color: var(--ink-muted); font-weight: 600; }
+.dk-h .tk-btn:last-child { margin-inline-start: auto; }
+.dk-card { background: var(--surface-raised); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; }
+.dk-card h2 { margin: 0; font: 800 21px/1.2 var(--font-display); display: flex; align-items: center; gap: 10px; }
+[dir="rtl"] .dk-card h2 { font-family: var(--font-urdu); line-height: 1.7; }
+.dk-card p { margin: 0; font-size: 16px; color: var(--ink-muted); }
+.dk-kv { display: flex; align-items: center; gap: 12px; min-height: 40px; font-size: 17px; border-bottom: 1px solid var(--line); }
+.dk-kv:last-child { border-bottom: 0; }
+.dk-kv .money, .dk-kv .num { margin-inline-start: auto; font: 800 19px/1 var(--font-sans); }
+.dk-kv small { color: var(--ink-muted); font-weight: 600; font-size: 14px; }
+.dk-kv--b { font-weight: 800; }
+.dk-kv--b .money { font-size: 24px; }
+.dk-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.dk-grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.dk-grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+.dk-kpi { background: var(--surface-raised); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 14px 18px; display: flex; flex-direction: column; gap: 8px; }
+.dk-kpi small { font-weight: 700; font-size: 15px; color: var(--ink-muted); }
+.dk-kpi .money, .dk-kpi .num { font: 800 34px/1 var(--font-sans); }
+.dk-kpi .sub { font-size: 14px; font-weight: 600; color: var(--ink-muted); }
+.dk-tool { display: flex; align-items: center; gap: 16px; min-height: 96px; padding: 14px 18px; border-radius: var(--radius-lg); border: 1.5px solid var(--line); background: var(--surface-raised); text-align: start; width: 100%; }
+.dk-tool .ic { width: 56px; height: 56px; border-radius: 16px; background: var(--accent-tint); color: var(--accent-ink); display: grid; place-items: center; flex: none; }
+.dk-tool b { display: block; font-size: 19px; }
+.dk-tool small { display: block; font-size: 15px; color: var(--ink-muted); font-weight: 600; }
+.dk-tool .tk-chip { margin-inline-start: auto; }
+.dk-zone { border: 2px solid var(--danger); border-radius: var(--radius-lg); padding: 16px 18px; background: color-mix(in oklab, var(--danger-tint) 60%, var(--surface)); display: flex; flex-direction: column; gap: 12px; }
+.dk-zone h2 { margin: 0; font: 800 20px/1.2 var(--font-display); color: var(--danger); display: flex; align-items: center; gap: 10px; }
+[dir="rtl"] .dk-zone h2 { font-family: var(--font-urdu); line-height: 1.7; }
+.dk-zone p { margin: 0; color: var(--ink-muted); font-size: 16px; }
+
+/* checklist (day close) */
+.dk-check { display: flex; align-items: center; gap: 14px; min-height: 76px; padding: 10px 16px; border-radius: var(--radius-md); background: var(--surface-raised); border: 1.5px solid var(--line); }
+.dk-check__ic { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; flex: none; }
+.dk-check--ok .dk-check__ic { background: var(--ok-fill); color: #fff; }
+.dk-check--bad { border-color: var(--danger); }
+.dk-check--bad .dk-check__ic { background: var(--danger-fill); color: #fff; }
+.dk-check--warn .dk-check__ic { background: var(--warn-fill); color: #fff; }
+.dk-check b { display: block; font-size: 18px; }
+.dk-check small { display: block; font-size: 15px; color: var(--ink-muted); font-weight: 600; }
+.dk-check .tk-btn { margin-inline-start: auto; }
+.dk-sub { display: flex; flex-direction: column; gap: 6px; padding-inline-start: 58px; }
+.dk-sub div { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 14px; border-radius: 12px; background: var(--surface-soft); font-size: 16px; font-weight: 600; }
+.dk-sub .money, .dk-sub .time { margin-inline-start: auto; font-weight: 800; }
+
+/* table (paid today, money trail, z list) */
+.dk-tbl { width: 100%; border-collapse: separate; border-spacing: 0; background: var(--surface-raised); border: 1px solid var(--line); border-radius: var(--radius-lg); overflow: hidden; font-size: 16px; }
+.dk-tbl th { text-align: start; font-size: 14px; font-weight: 800; color: var(--ink-muted); text-transform: uppercase; letter-spacing: .04em; padding: 12px 14px; background: var(--surface-soft); border-bottom: 1px solid var(--line); white-space: nowrap; }
+.dk-tbl td { padding: 10px 14px; border-bottom: 1px solid var(--line); vertical-align: middle; height: 60px; }
+.dk-tbl tr:last-child td { border-bottom: 0; }
+.dk-tbl td .money { font-weight: 800; }
+.dk-tbl tr.is-sel td { background: var(--accent-tint); }
+.dk-tbl .who { display: flex; flex-direction: column; gap: 2px; }
+.dk-tbl .who small { color: var(--ink-muted); font-size: 14px; font-weight: 600; }
+.dk-filters { display: flex; gap: 8px; flex-wrap: wrap; }
+.dk-filters button { min-height: 48px; padding: 0 16px; border-radius: var(--radius-pill); border: 1.5px solid var(--control-edge); background: var(--surface-raised); font-weight: 700; font-size: 16px; }
+.dk-filters button.is-sel { background: var(--chrome); color: var(--on-chrome); border-color: var(--chrome); }
+
+/* tablet + phone */
+.dk-root--tablet .dk-rail { width: 430px; }
+.dk-root--tablet .dk-row { min-height: 72px; gap: 10px; padding-inline-start: 14px; }
+.dk-root--tablet .dk-id { min-width: 64px; height: 48px; font-size: 22px; }
+.dk-root--tablet .dk-id--plate { font-size: 14px; }
+.dk-root--tablet .dk-row__m b { font-size: 16px; }
+.dk-root--tablet .dk-row__m small { font-size: 14px; }
+.dk-root--tablet .dk-row__r .money { font-size: 19px; }
+.dk-root--tablet .dk-row__r small { display: none; }
+.dk-root--tablet .dk-bill { padding: 12px 14px 0; gap: 10px; }
+.dk-root--tablet .dk-bh .dk-id { height: 60px; min-width: 84px; font-size: 30px; }
+.dk-root--tablet .dk-bh h1 { font-size: 26px; }
+.dk-root--tablet .dk-ln { min-height: 46px; font-size: 16px; }
+.dk-root--tablet .dk-pay__b { padding: 12px 14px 0; gap: 10px; }
+.dk-root--tablet .dk-pay__f { padding: 10px 14px 12px; }
+.dk-root--tablet .tk-notes button { min-height: 56px; font-size: 17px; }
+.dk-root--tablet .tk-change .money, .dk-root--tablet .dk-pay .tk-change .money { font-size: 40px; }
+.dk-root--tablet .tk-tendered { height: 56px; }
+.dk-root--tablet .dk-take, .dk-root--tablet .dk-dock { display: none; }
+.dk-root--tablet .tk-tab { padding: 0 14px; }
+.dk-root--tablet .dk-pay { width: 460px; }
+.dk-root--tablet .dk-method .money { font-size: 30px; }
+.dk-root--tablet .dk-due .money { font-size: 44px; }
+.dk-root--tablet .dk-take .money, .dk-root--tablet .dk-take .num { font-size: 18px; }
+.ph-top2 { flex: none; height: 64px; display: flex; align-items: center; gap: 10px; padding: 0 12px; background: var(--chrome); color: var(--on-chrome); }
+.ph-top2 b { font: 800 19px/1.1 var(--font-display); }
+.ph-top2 small { display: block; font-size: 14px; color: var(--on-chrome-muted); }
+.ph-top2 .tk-ibtn { width: 48px; height: 48px; margin-inline-start: auto; }
+.ph-b { flex: 1 1 auto; min-height: 0; overflow: hidden; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+.ph-card { background: var(--surface-raised); border-radius: var(--radius-lg); border: 1px solid var(--line); padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.ph-card h2 { margin: 0; font: 800 22px/1.2 var(--font-display); }
+[dir="rtl"] .ph-card h2 { font-family: var(--font-urdu); line-height: 1.7; }
+.ph-amt { font: 800 44px/1 var(--font-sans); }
+.ph-acts { display: grid; grid-template-columns: 1fr 1.4fr; gap: 10px; }
+.ph-pin { display: flex; gap: 10px; justify-content: center; }
+.ph-pin span { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--ink-muted); }
+.ph-pin span.on { background: var(--ink); border-color: var(--ink); }
+
+/* review / sheet frames */
+.dk-sheet { display: flex; flex-direction: column; gap: 20px; }
+.dk-sheet h1 { margin: 0; font: 800 40px/1.1 var(--font-display); }
+.dk-ba { display: grid; grid-template-columns: 1fr 1fr; gap: 0; border: 1px solid var(--line); border-radius: var(--radius-lg); overflow: hidden; background: var(--surface-raised); }
+.dk-ba > div { padding: 12px 16px; border-bottom: 1px solid var(--line); font-size: 16px; }
+.dk-ba > div:nth-child(odd) { border-inline-end: 1px solid var(--line); }
+.dk-ba .h { font-weight: 800; background: var(--surface-soft); }
+.dk-ba .bad { color: var(--danger); font-weight: 700; }
+.dk-ba .good { color: var(--ok); font-weight: 700; }
+
+[dir="rtl"] .dk-check { min-height: 64px; padding-block: 2px; }
+[dir="rtl"] .dk-check b { line-height: 1.5; }
+[dir="rtl"] .dk-check small { line-height: 1.5; }
+[dir="rtl"] .dk-sub div { min-height: 44px; }
+[dir="rtl"] .dk-page { padding-block: 12px; gap: 14px; }
+[dir="rtl"] .dk-main { gap: 10px; }
+
+.dk-root--tablet .dk-method--compact { padding: 8px 12px; min-height: 60px; gap: 8px; }
+.dk-root--tablet .dk-method--compact .money { font-size: 20px; }
+.dk-root--tablet .dk-method .lab { font-size: 16px; gap: 6px; }
+.dk-root--tablet .dk-method .tk-kbd, .dk-root--tablet .tk-kbd { display: none; }
+
+/* 29 Nov: three methods (cash · card · QR / wallet) */
+.dk-how--3 { grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.dk-how--3 .dk-method { min-height: 112px; padding: 12px 14px; }
+.dk-how--3 .dk-method .money { font-size: 30px; }
+.dk-how--3 .dk-method .lab { font-size: 18px; gap: 8px; }
+.dk-how--3 .dk-method--compact { min-height: 64px; padding: 8px 12px; flex-direction: column; align-items: flex-start; gap: 4px; }
+.dk-how--3 .dk-method--compact .money { font-size: 22px; margin-inline-start: 0; }
+.dk-root--tablet .dk-how--3 .dk-method--compact .money { font-size: 18px; }
+.dk-qrbox { display: flex; gap: 16px; align-items: center; padding: 14px 16px; border-radius: 18px; background: var(--chrome); color: var(--on-chrome); }
+.dk-qrbox .qr { background: #fff; padding: 8px; border-radius: 10px; flex: none; display: grid; }
+.dk-qrbox b { display: block; font-size: 18px; }
+.dk-qrbox small { display: block; font-size: 15px; color: var(--on-chrome-muted); font-weight: 600; }
+.dk-qrbox .money { font: 800 34px/1.1 var(--font-sans); display: block; }
+.dk-scanflash { position: absolute; z-index: 40; bottom: 24px; inset-inline-start: 560px; display: flex; align-items: center; gap: 12px; padding: 12px 18px; border-radius: 14px; background: var(--ok-fill); color: #fff; font-weight: 800; font-size: 18px; box-shadow: var(--shadow-lg, 0 8px 24px rgb(0 0 0 / .2)); }
+.dk-flag { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 8px; border-radius: 8px; background: var(--danger-tint); color: var(--danger); font-size: 13px; font-weight: 800; white-space: nowrap; }
+
+.dk-main .dk-check { min-height: 58px; padding: 6px 14px; }
+.dk-main .dk-check__ic { width: 36px; height: 36px; }
+.dk-main .dk-check b { font-size: 17px; }
+.dk-main .dk-check small { font-size: 14px; }
+.dk-main .dk-sub div { min-height: 42px; }
+.dk-main .dk-sub .tk-btn { min-height: 40px !important; }
+.dk-sub__inline .money { margin-inline-start: 8px !important; }
+
+/* 29 Nov round 2: service charge one-tap row in the totals (cashier, logged, no manager) */
+.dk-svc { min-height: 56px; }
+.dk-svc__b { display: inline-flex; align-items: center; gap: 8px; min-height: 56px; padding: 0 18px; border-radius: 999px; border: 1.5px dashed var(--line-strong, #c9b8a8); background: transparent; color: var(--ink); font: 700 16px/1 var(--font-sans); cursor: pointer; }
+.dk-svc.is-on .dk-svc__b { border-style: solid; border-color: var(--line, #e5d8cb); color: var(--ink-soft, #6b5a50); padding: 0 14px; }
+.dk-svc.is-on { font-weight: 700; }
+
+/* ---------- pulse-tk.css rules the staff port lacks ---------- */
+.tk-banner.tk-banner--danger { background: var(--danger-fill); color: #fff; }
+.tk-dlg { position: absolute; z-index: 30; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 620px; background: var(--surface-raised); border-radius: var(--radius-xl); box-shadow: var(--shadow-pop); padding: 28px; display: flex; flex-direction: column; gap: 18px; }
+.tk-dlg h2 { margin: 0; font: 800 28px/1.15 var(--font-display); }
+[dir="rtl"] .tk-dlg h2 { font-family: var(--font-urdu); line-height: 1.6; font-size: 26px; }
+.tk-dlg p { margin: 0; font-size: 17px; color: var(--ink-muted); }
+.tk-dlg__acts { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; }
+.tk-qr-img { width: 260px; height: 260px; background: #fff; border-radius: 14px; padding: 14px; box-shadow: var(--shadow-raise); }
+
+/* ---------- frame utilities, scoped ---------- */
+:where(.dk-root) .num, :where(.dk-root) .money, :where(.dk-root) .tok, :where(.dk-root) .time { font-family: var(--font-sans); font-variant-numeric: tabular-nums; unicode-bidi: isolate; direction: ltr; white-space: nowrap; }
+:where(.dk-root) .mono { font-family: var(--font-mono); }
+:where(.dk-root) .ico { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+:where(.dk-root) .ico--sm { width: 18px; height: 18px; }
+:where(.dk-root) .ico--lg { width: 32px; height: 32px; }
+:where(.dk-root) .grow { flex: 1 1 auto; min-width: 0; min-height: 0; }
+:where(.dk-root) .row { display: flex; align-items: center; gap: 12px; }
+:where(.dk-root) .col { display: flex; flex-direction: column; }
+:where(.dk-root) .muted { color: var(--ink-muted); }
+:where(.dk-root) .faint { color: var(--ink-faint); }
+
+/* ---------- the frames' inline styles as classes (S35 d: no style attribute in the client) ---------- */
+.tk-chip.dk-x-mini { height: 24px; font-size: 13px; }
+.dk-x-rates { margin-inline-start: auto; font-weight: 700; }
+.dk-x-contents { display: contents; }
+.dk-x-offdo { margin-inline-start: auto; font-weight: 600; }
+.tk-toast.dk-x-toast { position: fixed; bottom: 120px; inset-inline-end: 24px; width: 620px; }
+.tk-dlg.dk-dlg--720 { width: 720px; }
+.tk-dlg.dk-dlg--700 { width: 700px; }
+.dk-method small.dk-x-danger, .dk-x-danger { color: var(--danger); }
+.tk-banner.dk-x-r14 { border-radius: 14px; }
+.dk-x-start { align-self: flex-start; }
+.dk-x-stretch { align-self: stretch; }
+.dk-x-hide { visibility: hidden; }
+.dk-x-faint { color: var(--ink-faint); }
+.dk-x-hint15 { font-size: 15px; font-weight: 600; }
+.dk-reasons.dk-reasons--3 { grid-template-columns: repeat(3, 1fr); }
+.dk-x-gap8 { gap: 8px; }
+.dk-ref b.dk-x-refbig { font-size: 28px; letter-spacing: .06em; }
+.tk-btn.dk-x-h48 { min-height: 48px; }
+.dk-x-p17 { margin: 0; font-size: 17px; }
+.dk-x-chk { font-weight: 700; font-size: 17px; min-height: 56px; }
+.dk-root .row.dk-x-gap6 { gap: 6px; }
+.tk-empty.dk-x-pt110 { padding-top: 110px; }
+.tk-empty.dk-x-pt120 { padding-top: 120px; }
+.dk-x-icdanger { background: var(--danger-tint); color: var(--danger); }
+.tk-sec.dk-x-bare { border: 0; background: transparent; width: 100%; }
+.dk-x-typed { color: var(--ink); font-weight: 800; font-size: 20px; }
+.dk-x-caret { width: 2px; height: 26px; background: var(--ink); }
+
+/* ---------- the desk inside the staff shell (05 v1.0.43 DU-1): the columns fill the page under the bar ---------- */
+.dk-root { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; background: var(--surface); }
+.dk-list { overflow-y: auto; scrollbar-width: none; }
+
+/* ---------- inside the staff shell: the frame's centred keys / notes and the dialog scrim (staff buttons start-align) ---------- */
+.dk-root .dk-pad button { display: grid; place-items: center; text-align: center; }
+.dk-root .tk-notes button { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+.dk-root .tk-scrim { position: fixed; inset: 0; z-index: 25; background: var(--scrim); }
+.dk-root .tk-dlg { position: fixed; }
+
+/* in the staff shell: centred keys / notes, fixed scrim and dialog */
+.dk-root .dk-pad button { display: grid; place-items: center; text-align: center; }
+.dk-root .tk-notes button { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+.dk-root .tk-scrim { position: fixed; inset: 0; z-index: 25; background: var(--scrim); }
+.dk-root .tk-dlg { position: fixed; }
+.dk-root .dk-reasons button, .dk-root .dk-chips button { justify-content: center; text-align: center; }
+.dk-qrbox .qr .dk-qr-img { display: block; width: 112px; height: 112px; object-fit: contain; }
+
+/* 05 v1.0.43 DU-33 (build-shots A-21): on the kiosk desk the shell's side stack of 01d alert cards stands over the rail's
+   foot (above the takings strip and the dock), never over the pay column */
+.pu:has(.dk-root--kiosk) .abns:not(.abns--phone):not(.abns--wide) { top: auto; bottom: 156px; inset-inline-start: 16px; inset-inline-end: auto; width: 508px; }

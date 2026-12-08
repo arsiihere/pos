@@ -143,6 +143,9 @@ export const CreateStationBody = z
     pressure_red_bp: PressureBp.default(10_000),
     pressure_alert_ms: PressureAlertMs.default(300_000),
     pause_enabled: z.boolean().default(false),
+    /** ⚠️ 01a v2.15 CS-2: a counter station — its items are done at fire (03a v1.2.18 LN-5); absent = false. No Zod
+     * default: an omitted field stays out of the idempotency hash, so a retry across the deploy still matches (review M-1) */
+    is_counter: z.boolean().optional(),
     lane_units: LaneUnits.default(null),
     reserve_units: ReserveUnits.default(0),
     alternates: StationAlternates.default([]),
@@ -172,6 +175,8 @@ export const PatchStationBody = z
     pressure_red_bp: PressureBp.optional(),
     pressure_alert_ms: PressureAlertMs.optional(),
     pause_enabled: z.boolean().optional(),
+    /** ⚠️ 01a v2.15 CS-2: absent = unchanged */
+    is_counter: z.boolean().optional(),
     lane_units: LaneUnits.optional(),
     reserve_units: ReserveUnits.optional(),
     alternates: StationAlternates.optional(),
@@ -198,6 +203,8 @@ const Station = z.object({
   pressure_red_bp: z.number(),
   pressure_alert_ms: z.number(),
   pause_enabled: z.boolean(),
+  /** ⚠️ 01a v2.15 CS-2 */
+  is_counter: z.boolean(),
   lane_units: z.number().nullable(),
   reserve_units: z.number(),
   alternates: z.array(StationAlternate),

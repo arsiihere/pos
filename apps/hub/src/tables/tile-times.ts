@@ -1,0 +1,81 @@
+import { foodTogetherAt, waiterLate, type PromisedRound } from '@pos/domain';
+import type { EngineState } from '@pos/engine';
+import { roundInFlight, roundPromise } from '../orders/round-promise.js';
+import { branchConfig } from '../sync/branch-config-holder.js';
+
+// ⚠️ 02a v1.1.14 §6.17 (owner 2026-11-30 DINE, DN-3 / DN-G3): the tile numbers read from engine memory (0 statements),
+// per open seating, over the seating's live orders (02a `seating_orders`, statement 3).
+//
+// ⚠️ 02a v1.1.17 DN-34 / DN-35, 03a v1.2.18 LN-1 / LN-6 (QA2 D2-1, D2-9, D2-13, D2-14): one promise and one late rule
+// for the tile, the sheet and the alert. The projected land is no longer read (it lives only in kitchen priority, LN-4).
+// - `next_promise_ms` = `@pos/domain` foodTogetherAt over the seating's rounds: the latest round promise over the
+//   live, not held, not billed rounds with unserved food. Each round's promise is the one the sheet reads
+//   (`roundPromise`, seating-orders' own helper), so the tile equals the sheet's "Food together at".
+// - `late_promise_ms` = the smallest round promise P among the rounds with a line in flight (`roundInFlight`: EQ1-1 /
+//   EQ1-8; a counter line is done at its fire), null when none; `late_min` = `waiterLate` at the read (now − P when
+//   now > P, else null). The client recomputes the minutes every second from `late_promise_ms`.
+
+/** One live order of the seating as statement 3 reads it (02a §6.17). */
+export interface TileOrderFacts {
+  order_id: string;
+  ready_at_ms: number | null;
+  /** orders.held = 1 and not billed (02b S6b) */
+  held: boolean;
+  billed: boolean;
+  /** a live food line not served (the sheet's unserved food) */
+  unserved_food: boolean;
+}
+
+export interface TileTimes {
+  next_promise_ms: number | null;
+  /** ⚠️ 02a v1.1.17 DN-35 (additive, R29) */
+  late_promise_ms: number | null;
+  late_min: number | null;
+}
+
+export const NO_TIMES: TileTimes = { next_promise_ms: null, late_promise_ms: null, late_min: null };
+
+/** The tile times of one seating from its live orders at `now`. */
+export function tileTimes(state: Readonly<EngineState>, orders: readonly TileOrderFacts[], now: number): TileTimes {
+  let late: number | null = null;
+  const rounds: PromisedRound[] = [];
+  for (const o of orders) {
+    const promise_ms = roundPromise(state, o, now);
+    if (promise_ms !== null && roundInFlight(state, o.order_id, now) && (late === null || promise_ms < late)) late = promise_ms;
+    rounds.push({ promise_ms, held: o.held, billed: o.billed, cancelled: false, unserved_food: o.unserved_food });
+  }
+  return { next_promise_ms: foodTogetherAt(rounds), late_promise_ms: late, late_min: waiterLate({ in_flight: late !== null, promise_ms: late, now_ms: now }) };
+}
+
+/** Statement 3's `order_facts` column: `order_id|ready_at_ms|held|billed|unserved_food` per live order, comma-joined. */
+export function parseOrderFacts(s: string | null): TileOrderFacts[] {
+  if (s === null || s === '') return [];
+  return s.split(',').map((x) => {
+    const [order_id, ready, held, billed, unserved] = x.split('|');
+    return { order_id: order_id!, ready_at_ms: ready === undefined || ready === '' ? null : Number(ready), held: held === '1', billed: billed === '1', unserved_food: unserved === '1' };
+  });
+}
+
+/**
+ * ⚠️ 02a v1.1.19 DN-52 / 03b v1.0.28 KQ13-1 (QA13-1 MAJOR): the seating's "Ready at once" food — dine-in lines of an
+ * `is_counter` station (done at their fire, 03a LN-5; never on the Pass) still done and unserved, of a round not held.
+ * ⚠️ 02a v1.1.20 DN-57 (QA14-13 MAJOR): the tile reads them as `counter_ready_units` ("Drinks ready"), never in
+ * `ready_lines` / `ready_units` ("Food ready" = the kitchen's food at the Pass); the sheet offers them to serve as before.
+ * 0 statements (engine memory + the config holder).
+ */
+export function counterReady(state: Readonly<EngineState>, orders: readonly TileOrderFacts[]): { lines: number; units: number } {
+  const counters = new Set((branchConfig()?.stations ?? []).filter((s) => s.is_counter === true).map((s) => s.station_id));
+  const out = { lines: 0, units: 0 };
+  if (counters.size === 0) return out;
+  for (const o of orders) {
+    const order = state.orders[o.order_id];
+    if (order === undefined || order.order_type !== 'dine_in' || o.held) continue;
+    for (const id of order.line_ids) {
+      const l = state.lines[id];
+      if (l === undefined || l.stage !== 'done' || !counters.has(l.station_id)) continue;
+      out.lines += 1;
+      out.units += l.units;
+    }
+  }
+  return out;
+}

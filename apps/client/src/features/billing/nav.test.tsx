@@ -11,25 +11,29 @@ import { StaffApp } from '../staff/StaffApp';
 vi.mock('../staff/orders/takeaway/TakeawayHome', () => ({ TakeawayHome: () => <div data-probe="takeaway-home" /> }));
 
 // 05 §8 "Cashier screen" (plan §3.1 task 34; brief §3.1.1 Entry): the staff nav's "Bills" (R5: shown with
-// `take-payment`) and #/bills mount the open-bills list; without the grant neither shows. The list is a probe here.
+// `take-payment`) and #/bills mount the cash desk (⚠️ 05 v1.0.43 DU-1); without the grant neither shows. Probes here.
 
-vi.mock('./OpenBills', () => ({
-  OpenBills: ({ onOpen }: { onOpen?: (ref: unknown) => void }) => (
-    <div data-probe="bills">
-      <button type="button" onClick={() => onOpen?.({ seating_id: 'S 7' })}>
-        open T7
-      </button>
-    </div>
-  ),
+// ⚠️ 05 v1.0.43 DU-1 (owner 2026-11-29 DESK-UI): #/bills mounts the cash desk (rail · bill · pay); a probe here.
+vi.mock('../desk/DeskRoute', () => ({
+  DeskRoute: () => <div data-probe="desk" />,
+  useDeskCount: () => null,
 }));
 vi.mock('./BillScreen', async (orig) => ({
   ...(await orig<object>()),
   BillScreen: ({ billRef }: { billRef: unknown }) => <div data-probe="bill" data-ref={JSON.stringify(billRef)} />,
 }));
 
-vi.mock('./ShiftScreen', () => ({ ShiftScreen: ({ shiftId }: { shiftId?: string }) => <div data-probe="shift" data-id={shiftId ?? ''} /> }));
-vi.mock('./ReportsScreen', () => ({ ReportsScreen: () => <div data-probe="reports" /> }));
-vi.mock('./DayCloseScreen', () => ({ DayCloseScreen: () => <div data-probe="dayclose" /> }));
+// ⚠️ 05 v1.0.43 DU-20: #/shift mounts the shift route (the redrawn My shift, today's ShiftScreen for the rest)
+vi.mock('../desk/shift/ShiftRoute', () => ({ ShiftRoute: ({ shiftId }: { shiftId?: string }) => <div data-probe="shift" data-id={shiftId ?? ''} /> }));
+// ⚠️ 05 v1.0.43 DU-21, DU-22, DU-24: Manager tools draws the home; its screens are probes here (Today so far was
+// Reports / X, Close the day was Day close)
+vi.mock('../desk/manager/ManagerRoute', async (orig) => {
+  const real = await orig<typeof import('../desk/manager/ManagerRoute')>();
+  return {
+    ManagerRoute: (p: Parameters<typeof real.ManagerRoute>[0]) =>
+      p.screen === 'home' ? <real.ManagerRoute {...p} /> : <div data-probe={p.screen === 'today' ? 'reports' : p.screen === 'day-close' ? 'dayclose' : p.screen} />,
+  };
+});
 
 class FakeSocket implements SocketLike {
   readyState = 0;
@@ -126,12 +130,12 @@ async function at(hash: string): Promise<Element | null> {
 }
 
 describe('[05 §8 Cashier screen] Bills in the staff nav (R5)', () => {
-  it('with take-payment: the Cash desk tab opens #/bills, which mounts the open-bills list', async () => {
+  it('with take-payment: the Cash desk tab opens #/bills, which mounts the cash desk (05 v1.0.43 DU-1)', async () => {
     PERMS = { 'take-payment': { grant: 'allowed', scope: 'branch' } };
     await signedIn();
     await openCashDesk();
     expect(window.location.hash).toBe('#/bills');
-    expect(m.container.querySelector('[data-probe]')?.getAttribute('data-probe')).toBe('bills');
+    expect(m.container.querySelector('[data-probe]')?.getAttribute('data-probe')).toBe('desk');
   });
 
   it('without take-payment: no Bills button, and #/bills mounts no list', async () => {
@@ -141,14 +145,11 @@ describe('[05 §8 Cashier screen] Bills in the staff nav (R5)', () => {
     expect(await at('#/bills')).toBeNull();
   });
 
-  it('[task 35] a row opens #/bill?<ref>, which mounts the bill screen with that ref; a bad ref mounts nothing', async () => {
+  it('[task 35] #/bill?<ref> (01d deep links) mounts the bill screen with that ref; a bad ref mounts nothing', async () => {
     PERMS = { 'take-payment': { grant: 'allowed', scope: 'branch' } };
     await signedIn();
     await openCashDesk();
-    m.click(m.button('open T7'));
-    await flush(6);
-    expect(window.location.hash).toBe('#/bill?seating_id=S%207');
-    const page = m.container.querySelector('[data-probe]');
+    const page = await at('#/bill?seating_id=S%207');
     expect(page?.getAttribute('data-probe')).toBe('bill');
     expect(page?.getAttribute('data-ref')).toBe(JSON.stringify({ seating_id: 'S 7' }));
     expect(await at('#/bill?bill_id=B1&order_id=O1')).toBeNull();
@@ -175,35 +176,43 @@ describe('[05 §8 Shift; task 39] My shift in the staff nav (R5)', () => {
 });
 
 describe('[05 §8 Reports; task 42] Reports in the staff nav (R5)', () => {
-  it('with view-reports: the manager screen Reports button opens #/reports, which mounts the reports screen', async () => {
+  it('with view-reports: the manager screen Today so far tool (05 v1.0.43 DU-22, was Reports) opens #/reports, which mounts the reports screen', async () => {
     PERMS = { 'view-reports': { grant: 'allowed', scope: 'branch' } };
     await signedIn();
-    await atManager('Reports');
+    await atManager('Today so far');
     expect(window.location.hash).toBe('#/reports');
     expect(m.container.querySelector('[data-probe]')?.getAttribute('data-probe')).toBe('reports');
   });
 
-  it('without view-reports: no Reports button, and #/reports mounts nothing', async () => {
+  it('[02b v1.0.37 SH-3; build-shots A-17] Manager tools home fills the bar\'s context slot ("Manager tools")', async () => {
+    PERMS = { 'view-reports': { grant: 'allowed', scope: 'branch' } };
+    await signedIn();
+    window.location.hash = '#/manager';
+    await flush(10);
+    expect(m.container.querySelector('header.top .tk-ctx b')?.textContent).toBe('Manager tools');
+  });
+
+  it('without view-reports: no Today so far tool, and #/reports mounts nothing', async () => {
     PERMS = { 'take-payment': { grant: 'allowed', scope: 'branch' } };
     await signedIn();
-    expect(m.buttons().some((b) => b.textContent === 'Reports')).toBe(false);
+    expect(m.buttons().some((b) => (b.textContent ?? '').includes('Today so far'))).toBe(false);
     expect(await at('#/reports')).toBeNull();
   });
 });
 
 describe('[05 §8 Day close; task 41] Close day in the staff nav (R5)', () => {
-  it('with close-business-day: the manager screen Close day button opens #/day-close, which mounts the day-close screen', async () => {
+  it('with close-business-day: the manager screen Close the day… button (05 v1.0.43 DU-21) opens #/day-close, which mounts the day-close screen', async () => {
     PERMS = { 'close-business-day': { grant: 'allowed', scope: 'branch' } };
     await signedIn();
-    await atManager('Close day');
+    await atManager('Close the day…');
     expect(window.location.hash).toBe('#/day-close');
     expect(m.container.querySelector('[data-probe]')?.getAttribute('data-probe')).toBe('dayclose');
   });
 
-  it('without close-business-day: no Close day button, and #/day-close mounts nothing', async () => {
+  it('without close-business-day: no Close the day… button, and #/day-close mounts nothing', async () => {
     PERMS = { 'take-payment': { grant: 'allowed', scope: 'branch' } };
     await signedIn();
-    expect(m.buttons().some((b) => b.textContent === 'Close day')).toBe(false);
+    expect(m.buttons().some((b) => b.textContent === 'Close the day…')).toBe(false);
     expect(await at('#/day-close')).toBeNull();
   });
 

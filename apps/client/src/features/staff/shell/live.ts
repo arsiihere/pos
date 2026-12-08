@@ -14,7 +14,11 @@ export type LiveMessage =
   | { kind: 'reconnect' }
   | { kind: 'visible' }
   /** BUG-12 / BUG-5 (02b v1.0.30 §8): the session ended — page-lived stores (the token book) drop what they hold */
-  | { kind: 'forget' };
+  | { kind: 'forget' }
+  /** ⚠️ 05 v1.0.50 S2: a bill's hold changed (hub state, no event, no seq) — the desk reads the bill again */
+  | { kind: 'bill_hold'; bill_id: string }
+  /** ⚠️ 03c v1.0.22 PQ10-4 (05 v1.0.65 QA10-9): a document job's final state — the screen that queued it ends its toast */
+  | { kind: 'print_job'; job_id: string; state: 'printed' | 'not_printed'; printer_name: string | null; order_id?: string | null };
 
 export interface LiveBus {
   /** the socket's frames (onFrame); other frame types are ignored */
@@ -31,11 +35,23 @@ export interface LiveBus {
    * next person never seeds from the last person's catch-up; their own catch-up fills them again
    */
   forget(): void;
+  /**
+   * ⚠️ 00 v1.16 CR-6 (QA14-3): the hub's reads answer again after failing — every screen reads again, as after a socket
+   * reconnect (publishes `reconnect`; the socket itself stays)
+   */
+  reread?(): void;
   subscribe(listener: (message: LiveMessage) => void): () => void;
+  /**
+   * ⚠️ 02a v1.1.16 §8 Offline sheet (DN-29, review H-12): the last moment the socket was known live, on the page's
+   * monotonic clock (`performance.now()`): the latest of the last frame, the socket coming up and the drop being seen;
+   * null before any. The sheet turns it into hub time (now on the hub clock minus the time since).
+   */
+  liveAt?(): number | null;
 }
 
-export function createLiveBus(): LiveBus {
+export function createLiveBus(perfNow: () => number = () => performance.now()): LiveBus {
   const listeners = new Set<(message: LiveMessage) => void>();
+  let liveAt: number | null = null;
   let lastSeq = -1;
   let parts: Record<string, unknown> = {};
   let wasUp = false;
@@ -45,6 +61,7 @@ export function createLiveBus(): LiveBus {
   };
   return {
     frame(frame) {
+      liveAt = perfNow();
       if (frame.type === 'catch_up') {
         lastSeq = frame.as_of_seq;
         parts = { ...frame.state };
@@ -53,13 +70,17 @@ export function createLiveBus(): LiveBus {
         if (frame.seq <= lastSeq) return;
         lastSeq = frame.seq;
         publish({ kind: 'event', seq: frame.seq, event: frame.event });
-      }
+      } else if (frame.type === 'bill_hold') publish({ kind: 'bill_hold', bill_id: frame.bill_id });
+      else if (frame.type === 'print_job') publish({ kind: 'print_job', job_id: frame.job_id, state: frame.state, printer_name: frame.printer_name, order_id: frame.order_id ?? null });
     },
     connection(up) {
       if (!up) {
+        // the drop is seen now: the socket was live until this moment
+        if (wasUp && !wentDown) liveAt = perfNow();
         if (wasUp) wentDown = true;
         return;
       }
+      liveAt = perfNow();
       const again = wentDown;
       wasUp = true;
       wentDown = false;
@@ -70,6 +91,10 @@ export function createLiveBus(): LiveBus {
     },
     part: (name) => parts[name],
     lastSeq: () => lastSeq,
+    liveAt: () => liveAt,
+    reread() {
+      publish({ kind: 'reconnect' });
+    },
     forget() {
       parts = {};
       lastSeq = -1;

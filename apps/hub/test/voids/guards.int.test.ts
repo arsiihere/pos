@@ -246,7 +246,9 @@ describe('[04 row A-1] day-close guard', () => {
     // setup (05 task 25, R-85): 05's day-close guard now refuses unbilled orders; cancel the 41 so the close is about the voids
     for (const o of orders) append(hub, [{ stream_type: 'order', stream_id: o.order_id, event_type: 'OrderCancelled', payload: { order_id: o.order_id } }]);
     // +3: 05's day-close guard after 04's (open shifts, pending sign-offs, unbilled orders; 05 task 25, R-85)
-    expect(counted(() => checkDayCloseGuard(hub.deps.db, state()))).toEqual({ value: null, statements: 1 + 3 });
+    // ⚠️ 05 v1.0.59 QA7-1 (R7-1): + 05's open requests check (+4)
+    // ⚠️ 05 v1.0.72 QA14-12: + 05's held-rounds read (a held round is never carried / closed over) (+5)
+    expect(counted(() => checkDayCloseGuard(hub.deps.db, state()))).toEqual({ value: null, statements: 1 + 5 });
     expect((await closeDay()).status).toBe(200);
   });
 });
@@ -269,8 +271,12 @@ describe('[04 §6.6, §4.2] index', () => {
     db.prepare = prepare;
     // +3: 05's merge guard (both forms) and line guard (task 24) follow 04's on the 02a / 02b lists; they read bills
     // +3: 05's day-close guard after 04's (shifts, shifts, orders; 05 task 25, R-85)
-    expect(seen).toHaveLength(8 + 3);
-    const ours = seen.filter((sql) => /FROM alerts/.test(sql));
+    // ⚠️ 05 v1.0.59 QA7-1 (R7-1): + 05's open requests check (any kind) in its day-close guard (on alerts_open_requests, INDEXED BY)
+    // ⚠️ 05 v1.0.72 QA14-12: + 05's held-rounds read in its day-close guard
+    expect(seen).toHaveLength(8 + 5);
+    const requestsOpen = seen.filter((sql) => /FROM alerts INDEXED BY alerts_open_requests WHERE state = 'open' AND request_json IS NOT NULL/.test(sql));
+    expect(requestsOpen).toHaveLength(1);
+    const ours = seen.filter((sql) => /FROM alerts/.test(sql) && !requestsOpen.includes(sql));
     expect(ours).toHaveLength(5);
     for (const sql of ours) {
       const args = Array.from({ length: (sql.match(/\?/g) ?? []).length }, () => '[]');

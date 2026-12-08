@@ -15,6 +15,7 @@
 // The kind's `apply`: openBillOf (1), read-only.
 // Privacy: the command takes no buyer data at all; the note is free text → `hashOmit: ['note']` (row H-4, H16-7),
 // its text only in `bill_texts` (H3-5); values / details / the event carry ids, flags and the net only.
+import { seatingCode } from '../identifier.js';
 import { computeBill, DomainError, type ComputePayment } from '@pos/domain';
 import { BuyerIdWaived, BuyerIdWaivedPayload, draftOf, type AlertDetails, type AlertDisplay, type EventDraft } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
@@ -23,15 +24,14 @@ import type { AlertApplyCtx, AnswerFacts } from '../../alerts/kinds.js';
 import { alerts } from '../../alerts/raise.js';
 import { defineCommand, type CommandCtx } from '../../commands/registry.js';
 import { commandRegistry } from '../../commands/route.js';
-import { tableLabel } from '../../kds/details.js';
 import { orderLines } from '../../orders/exports.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { pendingVoids } from '../../voids/exports.js';
 import { ruleInForce } from '../defaults.js';
 import { registerBillKindApply } from '../kinds/seam.js';
 import type { BillRequestDetails, CloseWithoutBuyerIdValues } from '../kinds/values.js';
-import { billComputeBase, billLines, ONE_OPEN_SPLIT, ORDERS_OF_BILL, ordersOfBillParams, planOf, SPLITS_OF_BILL, type PaymentRow, type SplitRow } from '../queries/bill.js';
-import { billingAt, openBillOf, requestIdentifier, type BillHead } from './ensure-bill.js';
+import { billComputeBase, billLines, ONE_OPEN_SPLIT, ORDERS_OF_BILL, ordersOfBillParams, planOf, SPLITS_OF_BILL, type PaymentRow, type SplitRow, computePayment } from '../queries/bill.js';
+import { billingForBill, openBillOf, requestIdentifier, type BillHead } from './ensure-bill.js';
 
 // ------------------------------------------------------------------------------------------------ payload
 
@@ -82,14 +82,14 @@ function buyerRule(ctx: CommandCtx, head: BillHead): { required: boolean; net_mi
   const order_ids = orders.map((o) => o.order_id);
   const byOrder = orderLines(db, order_ids); // 1
   const voids = pendingVoids(db, order_ids); // 1
-  const { billing, rules } = billingAt(config, head.business_date);
+  const { billing, rules } = billingForBill(db, config, head);
   const { input } = billComputeBase({ head, billing, rules, lines: billLines(order_ids, byOrder), voids, splits });
   const openRows = splits.filter((s) => s.state === 'open');
   const closedNet = splits.filter((s) => s.state === 'closed').reduce((a, s) => a + (s.inv_subtotal_minor ?? 0) - (s.inv_discount_minor ?? 0), 0);
   let openNet = 0;
   if (openRows.length > 0) {
     const payments: ComputePayment[] = openRows.flatMap((s) =>
-      (JSON.parse(s.payments_json) as PaymentRow[]).map((x) => ({ split_no: s.split_no, payment_class: x.payment_class, direction: x.direction, amount_minor: x.amount_minor, tendered_minor: x.tendered_minor })),
+      (JSON.parse(s.payments_json) as PaymentRow[]).map((x) => computePayment(s.split_no, x)),
     );
     const t = computeBill({ ...input, plan: planOf(head, openRows), payments }).totals_default;
     openNet = t.subtotal_minor - t.discount_minor;
@@ -119,8 +119,8 @@ function waivedDraft(ctx: CommandCtx, p: BuyerIdWaivedPayload): EventDraft {
 function tableCodeOf(head: BillHead): string | null {
   const table = head.seating?.primary_table_id;
   if (table === undefined || head.scope !== 'seating') return null;
-  const name = branchConfig()?.floors.flatMap((f) => f.tables).find((t) => t.table_id === table)?.name ?? table;
-  return tableLabel(name).slice(0, 40);
+  // ⚠️ 05 v1.0.60 QA7-27 (R7-27): every table of the seating ("T4 + T5"), never the primary alone
+  return seatingCode(head.seating?.table_ids ?? [table]);
 }
 
 // ------------------------------------------------------------------------------------------------ WaiveBuyerId

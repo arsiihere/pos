@@ -177,3 +177,45 @@ describe('[BUG-24; 02b v1.0.30 QK-7] a mixed Urdu / English / emoji name keeps i
     });
   }
 });
+
+// ⚠️ 02b v1.0.45 DN-B42 (QA2 D2-25): the Held screen — a Back, each dine-in draft named with its stored table, rows that
+// do not squash (the grid's first cell is the row's icon), "Everyone on this counter" only on a counter
+describe('[02b v1.0.45 DN-B42] the Held screen', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+    nav.to = [];
+  });
+  const tablet = () => ({ ...shellWith(), device: { token: 'tok', id: 'DV1', type: 'tablet' } }) as unknown as Shell;
+
+  it('[02b v1.0.45 DN-B42] a tablet says "Held on this device", never "Everyone on this counter"', async () => {
+    const m = render(await seeded(), tablet());
+    await flush();
+    expect(m.text()).toContain('Held on this device');
+    expect(m.text()).not.toContain('Everyone on this counter');
+    m.unmount();
+  });
+
+  it('[02b v1.0.45 DN-B42] a dine-in draft is named with its stored table ("T1 · Round 1") after the seating is gone; each row has its icon cell', async () => {
+    const drafts = createMemoryDraftStore();
+    await drafts.put(draft({ draft_id: 'T1', order_type: 'dine_in', seating_id: 'GONE', table_id: 'TB1', table_name: 'T1' }));
+    const m = render(drafts, tablet());
+    await flush();
+    const row = m.container.querySelector('.ql')!;
+    expect(row.querySelector('b')!.textContent).toBe('T1 · Round 1');
+    expect(row.firstElementChild!.classList.contains('ql__ic')).toBe(true);
+    m.unmount();
+  });
+
+  it('[02b v1.0.45 DN-B42] Back goes to the floor; Resume of a dine-in draft carries its table in the route', async () => {
+    const drafts = createMemoryDraftStore();
+    await drafts.put(draft({ draft_id: 'T1', order_type: 'dine_in', seating_id: 'SE1', table_id: 'TB1', table_name: 'T1' }));
+    const m = render(drafts, tablet());
+    await flush();
+    m.click(m.container.querySelector<HTMLElement>('[data-held-back]'));
+    expect(nav.to).toEqual(['/tables']);
+    m.click(m.button('Resume'));
+    await flush();
+    expect(nav.to[1]).toBe('/order/dine_in/SE1?table=TB1');
+    m.unmount();
+  });
+});

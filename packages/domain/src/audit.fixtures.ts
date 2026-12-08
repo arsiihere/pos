@@ -8,12 +8,27 @@ import type { AuditEvent, AuditLookups, AuditRequestRef } from './audit.js';
 export const FROM_05 = [
   'fiscal_token_changed', 'bill_opened', 'check_bill_printed', 'bill_requested', 'splits_set', 'discount_requested',
   'discount_answered', 'discount_applied', 'discount_removed', 'service_charge_removed', 'service_charge_applied',
+  'service_charge', // ⚠️ 05 v1.0.41 DB-6
   'payment_added', 'payment_removed', 'buyer_id_waived', 'invoice_issued', 'bill_reopened', 'invoice_credited',
   'fiscal_rejected', 'comp_removed', 'money_request_raised', 'money_request_answered', 'shift_opened', 'shift_counted',
   'shift_count_skipped', 'handover_counted', 'shift_closed', 'shift_variance_signed_off', 'bill_closed_empty',
   'petty_cash', 'drawer_opened', 'orders_carried_over', 'z_report_issued',
   // 05 V-4 and 02b TK-16 (04 v1.0.9 §3.6): also mapped through registration (billing / orders), not built in
   'cart_check_bill_printed', 'unpaid_handover_requested', 'unpaid_handover_answered', 'unpaid_handover_approved',
+  // ⚠️ 05 v1.0.41 DB-4, DB-5: billing's registerAuditAction (PaymentVerified, CardSettlementRecorded)
+  'payment_verified', 'card_settlement_recorded',
+  // 05 v1.0.41 DB-12: mapped through billing's registerAuditAction
+  'bill_items_returned',
+  // ⚠️ 05 v1.0.46 DB-44: billing's registerAuditAction (ShiftDifferenceExplained)
+  'shift_difference_explained',
+  // ⚠️ 05 v1.0.47 R-Q4: billing's registerAuditAction (PaymentRemoved { reason_code: 'payment_not_received' })
+  'payment_not_received',
+  // ⚠️ 05 v1.0.48 QB-13: billing's registerAuditAction (UnsentLinesPacked)
+  'unsent_packed',
+  // ⚠️ 05 v1.0.50 S2: billing's registerAuditAction (BillTakenOver)
+  'bill_taken_over',
+  // ⚠️ 05 v1.0.72 QA14-12: billing's registerAuditAction (HeldLinesRemoved)
+  'held_removed',
 ];
 
 export const ENV_ACTOR = 'st-env';

@@ -1,4 +1,5 @@
 import type { LineDetail } from '@pos/domain';
+import type { RefundedNote } from '../kds/store';
 import { KdsStationBody, type WsServerMessage } from '@pos/events';
 import type { PassSnapshot, PassStore, PointLine, PointOrder, PointOrderMeta, PointStation, PointViewBody, ServeFields } from './contracts';
 
@@ -36,10 +37,14 @@ export interface PassView extends PassSnapshot {
   archived: ReadonlyMap<string, number>;
   /** ⚠️ 03b v1.0.16 §6.16 (R3-M-1): a `point_view_refresh { view: null }` retired this tablet's point (until the next catch-up) */
   retired: boolean;
+  /** ⚠️ 03b v1.0.29 KQ14-1 (QA14-14 MAJOR): lines a full refund closed — "Refunded · don't cook" until OK; absent = none */
+  refunded?: readonly RefundedNote[];
 }
 
 export interface PassStoreImpl extends PassStore {
   snapshot(): PassView;
+  /** ⚠️ 03b v1.0.29 KQ14-1: OK on the "Refunded · don't cook" notice */
+  dismissRefunded(): void;
   /**
    * Q-55: this tablet's MarkReadyToServe answered `{ alert_id }` (not `already`) for `staff_id`: the Ready with that
    * alert id shows that person, whether its frame came before or after the reply.
@@ -118,6 +123,7 @@ export function createPassStore(deps: { now: () => number }): PassStoreImpl {
   /** §6.16 (R3-M-1): the last refresh's as_of_seq (events through it are superseded); a retired point (view null) */
   let supersededThrough = Number.NEGATIVE_INFINITY;
   let retired = false;
+  let refunded: RefundedNote[] = [];
   let snap: PassView = EMPTY;
   const listeners = new Set<() => void>();
 
@@ -133,6 +139,7 @@ export function createPassStore(deps: { now: () => number }): PassStoreImpl {
             seen_at: new Map(seen),
             archived: new Map(archived),
             retired: false,
+            ...(refunded.length === 0 ? {} : { refunded: [...refunded] }),
           };
     for (const fn of [...listeners]) fn();
   }
@@ -302,8 +309,18 @@ export function createPassStore(deps: { now: () => number }): PassStoreImpl {
         return id !== null && updateLines(new Set([id]), (l) => ({ ...l, stage: 'done' }));
       case 'ItemDoneUndone':
         return id !== null && updateLines(new Set([id]), (l) => ({ ...l, stage: 'cooking' }));
-      case 'ItemServed':
-        return dropLines(new Set(ids(p['order_item_ids'])));
+      case 'ItemServed': {
+        const gone = new Set(ids(p['order_item_ids']));
+        // ⚠️ 03b v1.0.29 KQ14-1 (QA14-14): a refund's close — the card's lines are named "Refunded · don't cook" first
+        if (p['reason'] === 'refunded') {
+          for (const id of gone) {
+            const o = orderOfLine(id);
+            const l = o?.lines.find((x) => x.order_item_id === id);
+            if (o !== undefined && l !== undefined) refunded.push({ order_item_id: id, identifier: o.identifier, item_name: l.item_name, units: l.units });
+          }
+        }
+        return dropLines(gone);
+      }
       case 'ItemReturned':
         return id !== null && dropLines(new Set([id]));
       case 'ItemRemoved':
@@ -432,6 +449,12 @@ export function createPassStore(deps: { now: () => number }): PassStoreImpl {
     },
     hold: (list) => list.filter(held),
     snapshot: () => snap,
+    // ⚠️ 03b v1.0.29 KQ14-1: OK on the "Refunded · don't cook" notice
+    dismissRefunded() {
+      if (refunded.length === 0) return;
+      refunded = [];
+      changed();
+    },
     claimReady(alert_id, staff_id) {
       claims.set(alert_id, staff_id);
       const order_id = [...readyAlert].find(([, a]) => a === alert_id)?.[0];

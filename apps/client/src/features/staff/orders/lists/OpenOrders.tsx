@@ -81,20 +81,27 @@ function isManager(shell: Shell): boolean {
   return shell.permissions.allowed('force-release-table-lock') && shell.permissions.scope('force-release-table-lock') === 'branch';
 }
 
+/**
+ * ⚠️ 05 v1.0.68 QA11 NIT: the last list this device read (kept for the page's life, keyed by the manager scope) — an
+ * offline tablet opening Orders shows the last known orders with "Updated <time>", never an empty list
+ */
+let lastKnown: { manager: boolean; rows: OpenOrder[]; at: number } | null = null;
+
 /** The open-orders list with its filter (#/orders; the takeaway rail's All orders, 02b-TK C2-1). */
-export function OpenOrdersCard() {
+export function OpenOrdersCard({ type }: { type?: 'dine_in' } = {}) {
   const shell = useShell();
   const shellRef = useRef(shell);
   shellRef.current = shell;
   const manager = isManager(shell);
   const [filter, setFilter] = useState<Filter>('all');
-  const [rows, setRows] = useState<OpenOrder[] | null>(null);
+  const known = lastKnown !== null && lastKnown.manager === manager ? lastKnown : null;
+  const [rows, setRows] = useState<OpenOrder[] | null>(known?.rows ?? null);
   const [failed, setFailed] = useState(false);
-  const [loadedAt, setLoadedAt] = useState<number | null>(null);
+  const [loadedAt, setLoadedAt] = useState<number | null>(known?.at ?? null);
   const [contacts, setContacts] = useState<ReadonlyMap<string, string | null>>(new Map());
   const [placers, setPlacers] = useState<ReadonlyMap<string, string>>(new Map());
   const [roster, setRoster] = useState<ReadonlyMap<string, string>>(new Map());
-  const [tableNames, setTableNames] = useState<{ byId: ReadonlyMap<string, string>; bySeating: ReadonlyMap<string, { name: string; table_id: string }> } | null>(null);
+  const [tableNames, setTableNames] = useState<{ byId: ReadonlyMap<string, string>; bySeating: ReadonlyMap<string, { name: string; table_id: string; primary: boolean }> } | null>(null);
 
   // customer names and the catch-up's placer ids: what this device was sent (kiosk and placer only, O17)
   useEffect(() => {
@@ -125,7 +132,9 @@ export function OpenOrdersCard() {
     }
     setFailed(false);
     setRows(answer.data.orders);
-    setLoadedAt(shellRef.current.clock.nowMs());
+    const at = shellRef.current.clock.nowMs();
+    setLoadedAt(at);
+    lastKnown = { manager, rows: answer.data.orders, at };
   }, [manager]);
   useEffect(() => {
     void load();
@@ -151,12 +160,17 @@ export function OpenOrdersCard() {
     void shellRef.current.tables.tableMap().then((a) => {
       if (!live || !a.ok) return;
       const byId = new Map<string, string>();
-      const bySeating = new Map<string, { name: string; table_id: string }>();
+      const bySeating = new Map<string, { name: string; table_id: string; primary: boolean }>();
       for (const f of a.data.floors)
         for (const z of f.zones)
           for (const tile of z.tables) {
             byId.set(tile.table_id, tile.name);
-            if (tile.seating_id !== null) bySeating.set(tile.seating_id, { name: tile.name, table_id: tile.table_id });
+            if (tile.seating_id === null) continue;
+            // ⚠️ 02b v1.0.45 DN-B45 (QA2 D2-0c): a seating is named by its primary tile — "T5 + T6" for a merged table
+            const primary = tile.primary_table_id === undefined || tile.primary_table_id === null || tile.primary_table_id === tile.table_id;
+            const joined = tile.joined_table_names ?? [];
+            if (primary || !bySeating.has(tile.seating_id) || !bySeating.get(tile.seating_id)!.primary)
+              bySeating.set(tile.seating_id, { name: joined.length > 1 ? joined.join(' + ') : tile.name, table_id: tile.table_id, primary });
           }
       setTableNames({ byId, bySeating });
     });
@@ -165,21 +179,42 @@ export function OpenOrdersCard() {
     };
   }, [needTables, tableNames]);
 
+  // ⚠️ 02a-DINE DN-G1 client half (lane U1a; CHANGES O-1): on a Dine-in-only device Open orders lists dine-in rows only
+  // (no Takeaway / Parking tab or row); elsewhere it stays the takeaway / parking list
+  // ⚠️ 02b v1.0.45 DN-B46 (QA2 D2-19): the Dine in floor's Open orders (`/orders?type=dine_in`) is the same dine-in list
+  const dineOnly = type === 'dine_in' || (shell.screens !== undefined && shell.screens.length === 1 && shell.screens[0] === 'dine_in');
+  // ⚠️ 02b v1.0.45 DN-B45 (QA2 D2-0c): a merged table appears once — dine-in rows one per seating (`table_key`), the row
+  // of its earliest promise standing for it
+  const perSeating = (list: OpenOrder[]): OpenOrder[] => {
+    const seen = new Set<string>();
+    return [...list].sort(byPromise).filter((r) => {
+      if (r.order_type !== 'dine_in') return true;
+      if (seen.has(r.table_key)) return false;
+      seen.add(r.table_key);
+      return true;
+    });
+  };
   const counts = useMemo(() => {
-    const own = (rows ?? []).filter((r) => r.order_type !== 'dine_in');
+    const base = (rows ?? []).filter((r) => !dineOnly || r.order_type === 'dine_in');
+    const own = perSeating(base).filter((r) => (dineOnly ? true : r.order_type !== 'dine_in'));
     return {
       all: own.length,
       takeaway: own.filter((r) => r.order_type === 'takeaway').length,
       parking: own.filter((r) => r.order_type === 'parking').length,
-      abandoned: (rows ?? []).filter((r) => r.abandoned).length,
+      abandoned: base.filter((r) => r.abandoned).length,
     };
-  }, [rows]);
+  }, [rows, dineOnly]);
   const shown = useMemo(() => {
-    const list = rows ?? [];
+    const list = (rows ?? []).filter((r) => !dineOnly || r.order_type === 'dine_in');
+    // the Abandoned tab stays one row per order (each untapped order is its own decision)
     const pick =
-      filter === 'abandoned' ? list.filter((r) => r.abandoned) : list.filter((r) => r.order_type !== 'dine_in' && (filter === 'all' || r.order_type === filter));
+      filter === 'abandoned'
+        ? list.filter((r) => r.abandoned)
+        : dineOnly
+          ? perSeating(list)
+          : list.filter((r) => r.order_type !== 'dine_in' && (filter === 'all' || r.order_type === filter));
     return [...pick].sort(byPromise);
-  }, [rows, filter]);
+  }, [rows, filter, dineOnly]);
   // a manager who loses the grant while on the tab falls back to All
   const active: Filter = filter === 'abandoned' && !manager ? 'all' : filter;
 
@@ -187,9 +222,11 @@ export function OpenOrdersCard() {
   const tapHours = abandonMs === null ? null : Math.max(1, Math.floor(abandonMs / 3_600_000));
   const seatingOf = (r: OpenOrder) => r.table_key.replace(/^dine_in:/, '');
   const tableOf = (r: OpenOrder): { name: string | null; table_id: string | null } => {
-    if (typeof r.table_id === 'string') return { name: tableNames?.byId.get(r.table_id) ?? null, table_id: r.table_id };
+    // ⚠️ 02b v1.0.45 DN-B45: the seating's name on the map now ("T5 + T6"), else the row's own table
     const tile = tableNames?.bySeating.get(seatingOf(r));
-    return { name: tile?.name ?? null, table_id: tile?.table_id ?? null };
+    if (tile !== undefined) return { name: tile.name, table_id: typeof r.table_id === 'string' ? r.table_id : tile.table_id };
+    if (typeof r.table_id === 'string') return { name: tableNames?.byId.get(r.table_id) ?? null, table_id: r.table_id };
+    return { name: null, table_id: null };
   };
   const factsOf = (r: OpenOrder): RowFacts => {
     const placerId = r.placed_by?.staff_id ?? placers.get(r.order_id);
@@ -208,14 +245,18 @@ export function OpenOrdersCard() {
 
   const tabs: Array<{ id: Filter; label: string; n: number }> = [
     { id: 'all', label: t('orders.filter_all'), n: counts.all },
-    { id: 'takeaway', label: t('order.takeaway'), n: counts.takeaway },
-    { id: 'parking', label: t('order.parking'), n: counts.parking },
+    ...(dineOnly
+      ? []
+      : [
+          { id: 'takeaway' as const, label: t('order.takeaway'), n: counts.takeaway },
+          { id: 'parking' as const, label: t('order.parking'), n: counts.parking },
+        ]),
     ...(manager ? [{ id: 'abandoned' as const, label: t('orders.abandoned'), n: counts.abandoned }] : []),
   ];
   const list = (
     <>
       {rows === null && !failed && <p className="muted">{t('common.loading')}</p>}
-      {failed && (
+      {failed && (shell.online || rows === null) && (
         <div className="msg c-danger" role="alert">
           <Ico name="warn" />
           <span>{t('orders.load_failed')}</span>
@@ -269,17 +310,9 @@ export function OpenOrdersCard() {
 }
 
 /** #/orders: the list on its own (tablet, phone Orders tab). */
-export function OpenOrders() {
+export function OpenOrders({ type }: { type?: 'dine_in' } = {}) {
   const shell = useShell();
-  if (shell.phone)
-    return (
-      <div className="ph-body">
-        <OpenOrdersCard />
-      </div>
-    );
-  return (
-    <main className="map map--one">
-      <OpenOrdersCard />
-    </main>
-  );
+  const card = type === undefined ? <OpenOrdersCard /> : <OpenOrdersCard type={type} />;
+  if (shell.phone) return <div className="ph-body">{card}</div>;
+  return <main className="map map--one">{card}</main>;
 }

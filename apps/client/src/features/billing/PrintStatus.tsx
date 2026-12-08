@@ -4,6 +4,7 @@ import { en, fill, type MessageKey } from '../../i18n/en';
 import { Ico } from '../alerts/ui';
 import { useShell } from '../staff/shell/hooks';
 import { billingApi } from './api';
+import { followCheckBill } from '../print/check-bill';
 import type { BillPrint, BillRef, PrintCheckBillResult } from './contracts';
 import { billingErrorKey } from './errors';
 import { BIco } from './icons';
@@ -161,9 +162,12 @@ export function CheckBillButton({ billRef, onPrinted }: { billRef: BillRef; onPr
     setBusy(false);
     if (answer.ok) {
       const { printed, printer_name, job_id } = answer.data;
-      shell.toasts.show(
-        printed ? { text: fill(t('billing.check_sent'), { printer: printer_name ?? '' }), tone: 'ok' } : { text: t('billing.no_printer'), tone: 'warn' },
-      );
+      // ⚠️ 05 v1.0.65 QA10-1 / QA10-9: the final state follows; ⚠️ 05 v1.0.71 QA13-7 / QA13-12: THE check-bill follow of
+      // every device — "sent", "Not printed · <printer>", then "Check bill printed" on a late ack too (not one-shot)
+      followCheckBill(shell, answer.data, async () => {
+        const b = await api.bill(billRef);
+        return b.ok ? (b.data.prints ?? null) : null;
+      });
       onPrinted({ printed, printer_name, job_id });
       return;
     }

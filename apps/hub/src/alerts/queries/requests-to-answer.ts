@@ -27,12 +27,26 @@ import { cardRule, lockOnlyView, safeBuild, signedInView, type ViewRow } from '.
 // earlier day's date in the same statement; (2) my inbox rows of open requests), whatever the count; prepared
 // per call (AD-125). Read-only connection; countsAsActivity false; AlertViewError on a build error (§7).
 
+// ⚠️ 05 v1.0.57 P9 / P10 / P11 (R6-11, R6-13, R6-14): a money request's facts as they are NOW, in the same statement —
+// a petty card's direction; a drop's drawer (its shift's expected cash less the OTHER drops waiting); the discount a
+// discount request replaces (its bill's applied one). NULL for every other kind.
+const MONEY_NOW_COLUMN = `CASE a.kind
+    WHEN 'petty_cash' THEN json_object(
+      'direction', json_extract(a.values_json, '$.kind'),
+      -- ⚠️ 05 v1.0.59 QA7-5 (R7-5): the drawer's expected cash now (approved drops already out) — what the approval checks
+      'drawer_minor', CASE WHEN json_extract(a.values_json, '$.kind') = 'drop' THEN (
+        SELECT s.expected_cash_minor FROM shifts s WHERE s.shift_id = json_extract(a.values_json, '$.shift_id')) END)
+    WHEN 'discount' THEN (SELECT CASE WHEN b.discount_json IS NULL THEN NULL
+        ELSE json_object('replaces', json_object('kind', json_extract(b.discount_json, '$.kind'), 'value', json_extract(b.discount_json, '$.value'))) END
+      FROM bills b WHERE b.bill_id = json_extract(a.values_json, '$.bill_id'))
+  END AS money_json`;
+
 // (1) every open request
 const OPEN_SQL = `
   SELECT a.alert_id, a.kind, a.family, a.step, a.display_json, a.details_json, a.values_json, a.request_json,
          a.raised_at, a.raised_device_id, a.requester_staff_id,
          EXISTS (SELECT 1 FROM alert_recipients d WHERE d.device_id = @device_id AND d.alert_id = a.alert_id) AS to_device,
-         ${PERSON_COLUMNS}, ${FROM_DAY_COLUMN}
+         ${PERSON_COLUMNS}, ${FROM_DAY_COLUMN}, ${MONEY_NOW_COLUMN}
   FROM alerts a
   WHERE a.state = 'open' AND a.request_json IS NOT NULL AND a.step >= 0 AND ${NOT_HIDDEN}
   ORDER BY a.raised_at, a.alert_id`;
@@ -50,6 +64,15 @@ interface DbRow extends ViewRow {
   mine_json: string | null;
   seen: 0 | 1;
   from_day: string | null;
+  /** ⚠️ 05 v1.0.57 P9–P11 */
+  money_json: string | null;
+}
+
+/** ⚠️ 05 v1.0.57 P9–P11: the money facts without their nulls (json_object keeps a NULL value). */
+function moneyNow(json: string | null): { money?: Record<string, unknown> } {
+  if (json === null) return {};
+  const o = Object.fromEntries(Object.entries(JSON.parse(json) as Record<string, unknown>).filter(([, v]) => v !== null));
+  return Object.keys(o).length === 0 ? {} : { money: o };
 }
 
 function handle(ctx: QueryCtx, branchId: string): z.infer<typeof RequestsToAnswerResponse> {
@@ -85,6 +108,7 @@ function build(ctx: QueryCtx, branchId: string): z.infer<typeof RequestsToAnswer
         can_answer: can,
         seen_by_me: seenByMe(kind, 'open', row.seen),
         from_business_day: fromBusinessDay(row.from_day, row.raised_at),
+        ...(card ? moneyNow(row.money_json) : {}),
       }),
     );
   }

@@ -1,8 +1,9 @@
 import { newUlid } from '../../../../app/ulid';
 import { t } from '../../../../i18n';
-import { errorKey } from '../../../../i18n/en';
+import { errorKey, fill } from '../../../../i18n/en';
 import type { Shell } from '../../shell/hooks';
 import type { LiveBus } from '../../shell/live';
+import { followPrintJob } from '../../../print/follow';
 
 // ⚠️ 02b-TK L-CLIENT-3 item 2 (03c v1.0.16 §3.11 Result, §8; 02b v1.0.25 §3.2 step 11): the takeaway orders whose token
 // slip did not print at Send (`slip.printed: false` with `no_printer`, `failed` or `replay_late`). Their token shows
@@ -86,7 +87,10 @@ export function printPayLaterSlip(shell: PayLaterShell, order_id: string, comman
     const answer = await shell.api.command<SlipResult>('PrintTakeawaySlip', { order_id, reason: 'pay_later' }, { commandId });
     if (answer.ok) {
       const slip = answer.data;
-      if (slip.printed) return shell.toasts.show({ text: t('takeaway.slip.printing'), tone: 'ok' });
+      if (slip.printed) {
+        followSlip(shell, slip.job_id, () => misses.mark(order_id)); // ⚠️ 05 v1.0.65 QA10-9: the final state follows
+        return shell.toasts.show({ text: t('takeaway.slip.printing'), tone: 'ok' });
+      }
       // 03c §8: a miss marks the token; setting_off, slip_held (and already_printed: the token has its slip) show nothing
       if (slipMissed(slip)) {
         misses.mark(order_id);
@@ -108,4 +112,18 @@ export function printPayLaterSlip(shell: PayLaterShell, order_id: string, comman
     setTimeout(() => void attempt(n + 1), wait);
   };
   void attempt(0);
+}
+
+/**
+ * ⚠️ 03c v1.0.22 PQ10-4 (05 v1.0.65 QA10-9, R10-9): a "Slip printing" toast never just disappears — the slip job's
+ * final state follows it (print/follow.ts): "Slip printed", or "Slip not printed · <printer> — Print slip" (the token
+ * marked, as a Send-time miss).
+ */
+export function followSlip(shell: Pick<Shell, 'live' | 'toasts'>, job_id: string | null, onMiss: () => void, reprint?: () => void): void {
+  followPrintJob(shell, job_id, {
+    printed: t('takeaway.slip.printed'),
+    onFailed: onMiss,
+    failedText: (printer) => (printer === null ? t('takeaway.slip.not_printed') : fill(t('takeaway.slip.not_printed_on'), { printer })),
+    ...(reprint === undefined ? {} : { action: { label: t('t.print'), run: reprint } }),
+  });
 }

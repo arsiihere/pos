@@ -31,12 +31,30 @@ export function pickupReady(order: PointOrder, nowMs: number): boolean {
   return r.all_engine_lines_done && (r.station_less_hold_until === null || nowMs >= r.station_less_hold_until);
 }
 
+/**
+ * ⚠️ 03b v1.0.30 KQ15-2 (QA15-3 MAJOR): an open Ready that leaves a line of the card out (a counter Chai ticked while
+ * 4 Naan still cook — a line not in it and not done) is a PART ready — the card is not "Ready" (no Ready pill, no Handed to customer, the counter's
+ * Hand over held back); it shows "{n} of {all} ready" and keeps its state from the lines. An older hub's Ready with no
+ * `lines` covers the whole order, as before.
+ */
+export function partReady(order: PointOrder): { n: number; all: number } | null {
+  const r = order.ready;
+  if (r === null || r.lines === undefined) return null;
+  const inReady = new Set(r.lines);
+  const open = order.lines.filter((l) => !l.handed_over);
+  // a line done since (03b v1.0.19: a remade line finished later) keeps the Ready whole; a line still cooking does not
+  if (!open.some((l) => !inReady.has(l.order_item_id) && l.stage !== 'done')) return null;
+  return { n: open.filter((l) => inReady.has(l.order_item_id)).length, all: open.length };
+}
+
 export function readiness(order: PointOrder, nowMs = Number.NEGATIVE_INFINITY): Readiness {
   const open = order.lines.filter((l) => !l.handed_over);
+  // ⚠️ 03b v1.0.30 KQ15-2: "sent" only when the open Ready holds every open line
+  const sent = order.ready !== null && partReady(order) === null;
   if (isPickup(order)) {
     // a pickup card has no HOLD hint (a held immediate group included); Ready follows the whole order
     const none = new Set<string>();
-    if (order.ready !== null) return { state: 'sent', held: none };
+    if (sent) return { state: 'sent', held: none };
     if (open.length === 0) return { state: 'none', held: none };
     return { state: pickupReady(order, nowMs) && open.some((l) => l.stage === 'done') ? 'ready' : 'cooking', held: none };
   }
@@ -55,9 +73,11 @@ export function readiness(order: PointOrder, nowMs = Number.NEGATIVE_INFINITY): 
     waiting = true;
     for (const id of g.done) held.add(id);
   }
-  if (order.ready !== null) return { state: 'sent', held };
+  if (sent) return { state: 'sent', held };
   if (open.length === 0) return { state: 'none', held };
   if (held.size > 0) return { state: 'hold', held };
+  // ⚠️ 03b v1.0.26 KQ2-2 (QA2 D2-4 / D2-14): the Pass hands over what is done, so a cooking immediate line no longer
+  // keeps the card from Ready (03b v1.0.23 KQ1-2 had any cooking line block it; the hub now takes the done lines)
   if (!waiting && open.some((l) => l.stage === 'done')) return { state: 'ready', held };
   return { state: 'cooking', held };
 }

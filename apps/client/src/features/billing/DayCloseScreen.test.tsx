@@ -13,8 +13,8 @@ import { DayCloseScreen, Z_WATCH_MS, Z_WATCH_TRIES, type DayCloseExits } from '.
 import { TODO_05 } from './urdu-todo-05';
 
 // 05 v1.0.25 §8 "Day close" (staff app, close-business-day: blockers list — voids, open shifts, unbilled orders with
-// Carry over — then Close; Z shown and printed), §3.13 (the guard order; R-76: a pending variance sign-off blocks),
-// §6.24 CarryOverOrders, §6.25, §6.26 (R-85: the Z of the date, newest z_no) (plan §4.1 task 41, after hub task 25;
+// Carry over — then Close; Z shown and printed), §3 (the guard order; R-76: a pending variance sign-off blocks),
+// §6 CarryOverOrders, §6, §6 (R-85: the Z of the date, newest z_no) (plan §4.1 task 41, after hub task 25;
 // frames DayClose, DayCloseVoids, DayCloseShifts, DayCloseUnbilled, CarryOver, DayCloseDone, DayCloseUrdu; the
 // blocked lists as 01a's Message.items rows: one row per listed entry, "and N more" past the list).
 
@@ -143,7 +143,7 @@ const close = async (v: Mounted) => {
   await flush();
 };
 
-describe('[05 §8 Day close, §3.13] Close day and the guard order (frame DayClose)', () => {
+describe('[05 §8 Day close, §3] Close day and the guard order (frame DayClose)', () => {
   it('before: every step "checked next" (R-76: pending sign-offs is a step), no list; Close day sends CloseBusinessDay {}', async () => {
     const s = setup({ answers: [SHIFTS] });
     const v = await show(s);
@@ -153,6 +153,7 @@ describe('[05 §8 Day close, §3.13] Close day and the guard order (frame DayClo
       ['Void requests', '', 'checked next'],
       ['Open shifts', '', 'checked next'],
       ['Pending sign-offs', '', 'checked next'],
+      ['Requests waiting', '', 'checked next'], // ⚠️ 05 v1.0.59 QA7-1 (R7-1): an open request blocks the close
       ['Orders not billed', '', 'checked next'],
     ]);
     expect(v.text()).not.toContain('never stops the close');
@@ -167,6 +168,7 @@ describe('[05 §8 Day close, §3.13] Close day and the guard order (frame DayClo
       ['Void requests', 'ok', 'clear'],
       ['Open shifts', 'now', 'fix this'],
       ['Pending sign-offs', '', 'checked next'],
+      ['Requests waiting', '', 'checked next'], // ⚠️ 05 v1.0.59 QA7-1 (R7-1): an open request blocks the close
       ['Orders not billed', '', 'checked next'],
     ]);
     expect(v.container.querySelector('.b5-blk__h b')?.textContent).toBe('2 shifts are still open — close them first');
@@ -192,7 +194,7 @@ describe('[05 §8 Day close, §3.13] Close day and the guard order (frame DayClo
     const v = await show(setup({ answers: [SIGNOFFS] }));
     await close(v);
     expect(steps(v)[2]).toEqual(['Pending sign-offs', 'now', 'fix this']);
-    expect(v.container.querySelector('.b5-blk__h b')?.textContent).toBe('1 variance sign-off is still pending — answer it first');
+    expect(v.container.querySelector('.b5-blk__h b')?.textContent).toBe('1 cash difference sign-off is still pending — answer it first');
     expect(v.container.querySelector('.b5-br')?.textContent).toContain('Sana');
     expect(v.container.querySelector('.b5-br')?.textContent).toContain('closed 4:05 PM');
     expect(v.buttons().some((b) => b.textContent === 'Open Requests')).toBe(true);
@@ -249,8 +251,8 @@ describe('[task 41 review] exits the person may use (R5); own shift; the Z read'
     const v = await show(setup({ zPage: { ok: false, error: { kind: 'api', status: 403, code: 'PERMISSION_DENIED', details: { permission: 'view-reports' } } } }));
     await close(v);
     expect(v.container.querySelector('.b5-blk__h b')?.textContent).toBe('Day closed');
-    expect(v.text()).toContain('The Z is saved and printed.');
-    expect(v.text()).not.toContain('No Z report for this day');
+    expect(v.text()).toContain('The day report is saved and printed.');
+    expect(v.text()).not.toContain('No day report for this day');
     v.click(v.button('Reports'));
     expect(navigate).toHaveBeenCalledWith('/reports');
   });
@@ -266,14 +268,14 @@ describe('[task 41 review] exits the person may use (R5); own shift; the Z read'
   });
 });
 
-describe('[05 §8, §6.24] unbilled orders and Carry over (frames DayCloseUnbilled, CarryOver)', () => {
+describe('[05 §8, §6] unbilled orders and Carry over (frames DayCloseUnbilled, CarryOver)', () => {
   it('rows with a tick, the amount, placed and open time, Open bill; Carry over {n} after ticking', async () => {
     const v = await show(setup({ answers: [UNBILLED] }));
     await close(v);
     expect(v.container.querySelector('.b5-blk__h b')?.textContent).toBe('3 bills are not paid — take payment or carry them over');
     const rows = [...v.container.querySelectorAll('.b5-br')];
     expect(rows[0]!.textContent).toContain('T2');
-    expect(rows[0]!.textContent).toContain('Rs 4,280.00');
+    expect(rows[0]!.textContent).toContain('Rs 4,280');
     expect(rows[0]!.textContent).toContain('placed 7:40 PM · open 4 h 12 min');
     expect(v.buttons().some((b) => b.textContent?.startsWith('Carry over'))).toBe(false);
     v.click(rows[0]!.querySelector('.b5-tick')!);
@@ -336,7 +338,7 @@ describe('[05 §8, §6.24] unbilled orders and Carry over (frames DayCloseUnbill
     ]);
   });
 
-  it('[05 v1.0.37 §3.13, #63g client; BUG-11] one row per bill with its due: a token of three orders is one row; Carry over sends its three order ids', async () => {
+  it('[05 v1.0.37 §3, #63g client; BUG-11] one row per bill with its due: a token of three orders is one row; Carry over sends its three order ids', async () => {
     const grouped = blocked({
       reason: 'unbilled_orders',
       count: 2,
@@ -351,8 +353,8 @@ describe('[05 §8, §6.24] unbilled orders and Carry over (frames DayCloseUnbill
     expect(v.container.querySelector('.b5-blk__h b')?.textContent).toBe('2 bills are not paid — take payment or carry them over');
     const rows = [...v.container.querySelectorAll('.b5-br')];
     expect(rows.map((r) => [r.querySelector('.tcode')?.textContent, r.querySelector('.amt')?.textContent])).toEqual([
-      ['#4', 'Rs 90.00'],
-      ['#2', 'Rs 30.00'],
+      ['Token 4', 'Rs 90'],
+      ['Token 2', 'Rs 30'],
     ]);
     v.click(rows[0]!.querySelector('.b5-tick')!);
     await flush();
@@ -364,7 +366,7 @@ describe('[05 §8, §6.24] unbilled orders and Carry over (frames DayCloseUnbill
     await flush();
     const carried = s.command.mock.calls.find((c) => c[0] === 'CarryOverOrders')!;
     expect((carried[1] as { order_ids: string[] }).order_ids).toEqual(['O4', 'O4a', 'O4b']);
-    expect([...v.container.querySelectorAll('.b5-br')].map((r) => r.querySelector('.tcode')?.textContent)).toEqual(['#2']);
+    expect([...v.container.querySelectorAll('.b5-br')].map((r) => r.querySelector('.tcode')?.textContent)).toEqual(['Token 2']);
     expect(v.container.querySelector('.b5-blk__h b')?.textContent).toBe('1 bill is not paid — take payment or carry it over');
   });
 
@@ -429,21 +431,21 @@ describe('[05 §8, §6.24] unbilled orders and Carry over (frames DayCloseUnbill
   });
 });
 
-describe('[05 §8, §6.26, R-85] day closed (frame DayCloseDone)', () => {
+describe('[05 §8, §6, R-85] day closed (frame DayCloseDone)', () => {
   it('every step clear; the Z of that date read after the close (newest z_no); never "the Z prints by itself" (R-93)', async () => {
     const s = setup();
     const v = await show(s);
     await close(v);
     expect(s.page.mock.calls[0]![0]).toBe('/queries/z-reports?business_date=2026-11-19&limit=1');
-    expect(steps(v).map((x) => x[1])).toEqual(['ok', 'ok', 'ok', 'ok']);
-    expect(v.container.querySelector('.b5-blk__h b')?.textContent).toBe('Day closed · Z 0043');
+    expect(steps(v).map((x) => x[1])).toEqual(['ok', 'ok', 'ok', 'ok', 'ok']); // ⚠️ 05 v1.0.59 QA7-1: + Requests waiting
+    expect(v.container.querySelector('.b5-blk__h b')?.textContent).toBe('Day closed · DR-0043');
     expect(v.text()).toContain('Thu 19 Nov · issued 11:58 PM');
     expect(v.text()).not.toContain('prints by itself');
-    expect(v.container.querySelector('.b5-kpi.hero b')?.textContent).toBe('Rs 498,214.00');
+    expect(v.container.querySelector('.b5-kpi.hero b')?.textContent).toBe('Rs 498,214');
     expect(v.buttons().some((b) => b.textContent === 'Close day')).toBe(false);
   });
 
-  it('[§6.22, R-87] Print again → PrintReport { doc: z_report, ref_id: the date }; only with view-reports', async () => {
+  it('[§6, R-87] Print again → PrintReport { doc: z_report, ref_id: the date }; only with view-reports', async () => {
     const s = setup({ answers: [CLOSED, { ok: true, data: { printed: true, job_id: 'J1', printer_name: 'Office' } }] });
     const v = await show(s);
     await close(v);
@@ -461,62 +463,62 @@ describe('[05 §8, §6.26, R-85] day closed (frame DayCloseDone)', () => {
     const v = await show(setup({ zPage: { ok: true, data: { data: { reports: [] }, next_cursor: null } } }));
     await close(v);
     expect(v.container.querySelector('.b5-blk__h b')?.textContent).toBe('Day closed');
-    expect(v.text()).toContain('No Z report for this day');
+    expect(v.text()).toContain('No day report for this day');
   });
 });
 
-// R-93 (05 v1.0.32 §8 Day close, §6.26; E2E re-run R-3): the Z list row's `print` says whether the Z printed; the
+// R-93 (05 v1.0.32 §8 Day close, §6; E2E re-run R-3): the Z list row's `print` says whether the Day report printed; the
 // screen never claims it prints by itself. waiting / printing / failed: read again every 3 s, 10 reads at most, then
 // the last state stays with Refresh; offline stops the reads.
 describe('[05 v1.0.32 §8 Day close, R-93] the Z print state', () => {
   const line = (v: Mounted) => v.container.querySelector('.b5-zprint')?.textContent;
   const zReads = (s: ReturnType<typeof setup>) => s.page.mock.calls.length;
 
-  it('no Z job (print null) or cancelled: "Z not printed — print it from the Z screen"; no reads after', async () => {
+  it('no Z job (print null) or cancelled: "Day report not printed — print it from Day reports"; no reads after', async () => {
     vi.useFakeTimers();
     for (const answer of [zAnswer(null), zp('cancelled')]) {
       const s = setup({ zPage: answer });
       const v = await show(s);
       await close(v);
-      expect(line(v)).toBe('Z not printed — print it from the Z screen');
+      expect(line(v)).toBe('Day report not printed — print it from Day reports');
       await vi.advanceTimersByTimeAsync(Z_WATCH_MS * 5);
       expect(zReads(s)).toBe(1);
       v.unmount();
     }
   });
 
-  it('waiting → printing → printed: "Z printing on Office…", then "Z printed on Office"; the reads stop', async () => {
+  it('waiting → printing → printed: "Day report printing on Office…", then "Day report printed on Office"; the reads stop', async () => {
     vi.useFakeTimers();
     const s = setup({ zPages: [zp('waiting'), zp('printing'), zp('printed')] });
     const v = await show(s);
     await close(v);
-    expect(line(v)).toBe('Z printing on Office…');
+    expect(line(v)).toBe('Day report printing on Office…');
     await vi.advanceTimersByTimeAsync(Z_WATCH_MS);
     await flush();
-    expect(line(v)).toBe('Z printing on Office…');
+    expect(line(v)).toBe('Day report printing on Office…');
     await vi.advanceTimersByTimeAsync(Z_WATCH_MS);
     await flush();
-    expect(line(v)).toBe('Z printed on Office');
+    expect(line(v)).toBe('Day report printed on Office');
     expect(s.page.mock.calls.every((c) => c[0] === '/queries/z-reports?business_date=2026-11-19&limit=1')).toBe(true);
     await vi.advanceTimersByTimeAsync(Z_WATCH_MS * 5);
     expect(zReads(s)).toBe(3);
   });
 
-  it('failed: "Z printing… — printer problem on Office"; still read again (03c retries)', async () => {
+  it('failed: "Day report printing… — printer problem on Office"; still read again (03c retries)', async () => {
     vi.useFakeTimers();
     const s = setup({ zPages: [zp('failed'), zp('printed')] });
     const v = await show(s);
     await close(v);
-    expect(line(v)).toBe('Z printing… — printer problem on Office');
+    expect(line(v)).toBe('Day report printing… — printer problem on Office');
     await vi.advanceTimersByTimeAsync(Z_WATCH_MS);
     await flush();
-    expect(line(v)).toBe('Z printed on Office');
+    expect(line(v)).toBe('Day report printed on Office');
   });
 
-  it('no printer name known: "Z printing…"', async () => {
+  it('no printer name known: "Day report printing…"', async () => {
     const v = await show(setup({ zPage: zp('waiting', null) }));
     await close(v);
-    expect(line(v)).toBe('Z printing…');
+    expect(line(v)).toBe('Day report printing…');
   });
 
   it('stuck waiting: 10 reads again at most, then the last state stays with Refresh; Refresh reads again', async () => {
@@ -528,7 +530,7 @@ describe('[05 v1.0.32 §8 Day close, R-93] the Z print state', () => {
     await vi.advanceTimersByTimeAsync(Z_WATCH_MS * (Z_WATCH_TRIES + 5));
     await flush();
     expect(zReads(s)).toBe(1 + Z_WATCH_TRIES);
-    expect(line(v)).toBe('Z printing on Office…');
+    expect(line(v)).toBe('Day report printing on Office…');
     v.click(v.button('Refresh'));
     await flush();
     expect(zReads(s)).toBe(2 + Z_WATCH_TRIES);
@@ -562,10 +564,10 @@ describe('[05 v1.0.32 §8 Day close, R-93] the Z print state', () => {
     s.page.mockImplementationOnce(async () => zp('waiting', 'Bar'));
     v.click(v.button('Print again'));
     await flush();
-    expect(line(v)).toBe('Z printing on Bar…');
+    expect(line(v)).toBe('Day report printing on Bar…');
     late(zp('printed'));
     await flush();
-    expect(line(v)).toBe('Z printing on Bar…');
+    expect(line(v)).toBe('Day report printing on Bar…');
     const reads = zReads(s);
     await vi.advanceTimersByTimeAsync(Z_WATCH_MS);
     expect(zReads(s)).toBe(reads + 1);
@@ -578,7 +580,7 @@ describe('[05 v1.0.32 §8 Day close, R-93] the Z print state', () => {
     expect(v.buttons().some((b) => b.textContent === 'Refresh')).toBe(false);
     v.click(v.button('Print again'));
     await flush();
-    expect(line(v)).toBe('Z not printed — print it from the Z screen');
+    expect(line(v)).toBe('Day report not printed — print it from Day reports');
     expect(v.buttons().some((b) => b.textContent === 'Refresh')).toBe(true);
   });
 
@@ -608,13 +610,13 @@ describe('[05 v1.0.32 §8 Day close, R-93] the Z print state', () => {
     const s = setup({ zPages: [zAnswer(null), zp('waiting'), zp('printed')], answers: [CLOSED, { ok: true, data: { printed: true, job_id: 'J1', printer_name: 'Office' } }] });
     const v = await show(s);
     await close(v);
-    expect(line(v)).toBe('Z not printed — print it from the Z screen');
+    expect(line(v)).toBe('Day report not printed — print it from Day reports');
     v.click(v.button('Print again'));
     await flush();
-    expect(line(v)).toBe('Z printing on Office…');
+    expect(line(v)).toBe('Day report printing on Office…');
     await vi.advanceTimersByTimeAsync(Z_WATCH_MS);
     await flush();
-    expect(line(v)).toBe('Z printed on Office');
+    expect(line(v)).toBe('Day report printed on Office');
   });
 });
 

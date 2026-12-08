@@ -5,7 +5,7 @@ import type { LineView, SeatingLine } from '../contracts';
 import { MONEY_DIR, money } from '../money';
 import { useLinePendingVoid } from '../../../voids/pending';
 import { VIco } from '../../../voids/icons';
-import { isServed, isWeightPending, lineBadges, lineStage, optionsText, stageText } from './stage';
+import { isServed, isWeightPending, lineBadges, lineStage, optionsText, stageText, type HeldRound } from './stage';
 
 // 02b v1.0.11 §8 Table view (frames TableView, OrderView, Stages): one order line `.ol` — units, name, the plain
 // options line (Q-7), the kitchen note in quotes, the stage pill, badges, the billed amount. A selected line opens its
@@ -22,6 +22,8 @@ export interface LineRowProps {
   children?: ReactNode;
   /** always under the line, full width (the comp waiting card, 27a2, draws its own `.ol__ctrl` row) */
   below?: ReactNode;
+  /** ⚠️ 02a v1.1.15 DN-22 (QA D1-31): the line's round is held ("Held", not "Later") */
+  held?: HeldRound;
 }
 
 const hasStage = (line: SeatingLine | LineView): line is SeatingLine => 'stage' in line;
@@ -32,17 +34,17 @@ export function weightText(quantity: number, unit: 'g' | 'ml'): string {
   return `${whole.toLocaleString('en-US', { maximumFractionDigits: 3 })} ${unit === 'g' ? t('quantity.kg') : t('line.unit_l')}`;
 }
 
-export function LineRow({ line, mode, utcOffsetMs, selected = false, onSelect, children, below }: LineRowProps) {
+export function LineRow({ line, mode, utcOffsetMs, selected = false, onSelect, children, below, held = null }: LineRowProps) {
   const child = line.line_kind === 'option_child' || line.line_kind === 'deal_part';
   const struck = line.live_units === 0;
   const units = struck ? line.units : line.live_units;
   const weighed = line.sale_unit !== 'piece';
-  const stage = mode === 'stages' && hasStage(line) ? lineStage(line) : null;
+  const stage = mode === 'stages' && hasStage(line) ? lineStage(line, held) : null;
   const options = optionsText(line);
-  const subs: string[] = [];
-  if (options !== null) subs.push(options);
-  if (line.kitchen_note !== null && line.kitchen_note !== '') subs.push(`“${line.kitchen_note}”`);
-  if (weighed && line.quantity !== null) subs.push(weightText(line.quantity, line.sale_unit as 'g' | 'ml'));
+  // ⚠️ 02b v1.0.45 DN-B48 (QA2 D2-26): the sub-lines in order — options, the note as “<bdi>…</bdi>” (never a dir=auto
+  // string: an Urdu tail would flip its quotes), the weight
+  const note = line.kitchen_note !== null && line.kitchen_note !== '' ? line.kitchen_note : null;
+  const weight = weighed && line.quantity !== null ? weightText(line.quantity, line.sale_unit as 'g' | 'ml') : null;
   const badges = lineBadges(line);
   // a deal part's money lives in its deal line (§3.4): no amount on the part
   const price = line.line_kind === 'deal_part' ? '' : isWeightPending(line) ? '—' : money(line.billed_minor);
@@ -54,9 +56,10 @@ export function LineRow({ line, mode, utcOffsetMs, selected = false, onSelect, c
       select();
     }
   };
-  // 04 §8 Pending tag: a line locked by an open void request is struck on red; the named line shows PENDING VOID
+  // 04 §8 Pending tag: the named line shows PENDING VOID. ⚠️ 05 v1.0.47 QA-24 (F21, DB-41): a line locked by an open
+  // void request is marked (`vwait`), never struck — the void is not applied until a manager approves it
   const pend = useLinePendingVoid(line.order_item_id);
-  const cls = ['ol', child ? 'child' : null, struck ? 'struck' : null, pend !== null ? 'pend' : null, selected ? 'sel' : null].filter((c) => c !== null).join(' ');
+  const cls = ['ol', child ? 'child' : null, struck ? 'struck' : null, pend !== null ? 'vwait' : null, selected ? 'sel' : null].filter((c) => c !== null).join(' ');
   return (
     <div
       className={cls}
@@ -72,11 +75,13 @@ export function LineRow({ line, mode, utcOffsetMs, selected = false, onSelect, c
             {t('void.pending.tag')}
           </span>
         )}
-        {subs.map((s, i) => (
-          <span key={i} dir="auto">
-            {s}
+        {options !== null && <span dir="auto">{options}</span>}
+        {note !== null && (
+          <span data-note="">
+            “<bdi>{note}</bdi>”
           </span>
-        ))}
+        )}
+        {weight !== null && <span dir="auto">{weight}</span>}
         {mode === 'served' && line.line_kind !== 'deal_part' && (
           <span className={`bdg ${isServed(line) ? 'c-ok' : 'c-mute'}`}>
             <Ico name={isServed(line) ? 'check' : 'clock'} />

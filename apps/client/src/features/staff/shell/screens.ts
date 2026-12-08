@@ -68,6 +68,8 @@ export interface TabItem {
   label: string;
   /** a downgraded grant: shown, with the hint "Confirm on your phone" */
   hint: string | null;
+  /** ⚠️ 02b v1.0.37 SH-1: a count on the tab (the Cash desk's bills waiting); absent / null = none */
+  count?: number | null;
 }
 
 export function tabsOf(screens: readonly ScreenKey[]): TabItem[] {
@@ -83,16 +85,25 @@ export function tabsOf(screens: readonly ScreenKey[]): TabItem[] {
 export const homeOf = (screens: readonly ScreenKey[]): string => (screens[0] === undefined ? '/inbox' : SCREEN_ROUTE[screens[0]]);
 
 /** The screen a route belongs to, or null (inbox, requests, me, shift, and routes shared by two screens). */
-export function screenOfPath(path: string, orderType?: string): ScreenKey | null {
+export function screenOfPath(path: string, orderType?: string, listType?: string | null): ScreenKey | null {
   if (path === '/tables' || path.startsWith('/tables/')) return 'dine_in';
   if (path === '/takeaway') return 'takeaway';
-  if (path === '/orders') return 'parking';
+  // ⚠️ 02b v1.0.45 DN-B46 (QA2 D2-19): `/orders?type=dine_in` is the Dine in floor's open orders (its tab stays selected)
+  if (path === '/orders') return listType === 'dine_in' ? 'dine_in' : 'parking';
   if (path.startsWith('/order/')) return orderType === 'dine_in' ? 'dine_in' : orderType === 'takeaway' ? 'takeaway' : orderType === 'parking' ? 'parking' : null;
   if (path === '/bills' || path === '/bill') return 'cashier';
   if (path === '/pass') return 'pass';
   if (['/manager', '/reports', '/day-close', '/audit', '/test-alert', '/devices'].includes(path) || path.startsWith('/receipts/')) return 'manager';
   return null;
 }
+
+/** 02b v1.0.37 SH-3: the desk lane's routes that fill the context slot besides the Takeaway and Cash desk tabs — My
+ *  shift ("My shift · Shift since …") and Manager tools ("Manager tools · Day … · open") (build-shots A-17). */
+const DESK_CONTEXT_ROUTES = ['/shift', '/manager', '/reports', '/days', '/trail', '/to-verify', '/day-close'];
+
+/** whether the top bar shows the context slot on this route (the screen there fills it; elsewhere the brand block) */
+export const fillsContext = (path: string, routeKey: ScreenKey | 'me' | null): boolean =>
+  routeKey === 'takeaway' || routeKey === 'cashier' || DESK_CONTEXT_ROUTES.includes(path);
 
 const LAST_TAB_KEY = 'pos.staff.last_tab';
 
