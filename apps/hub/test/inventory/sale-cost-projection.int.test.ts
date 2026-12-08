@@ -117,7 +117,8 @@ describe('[08c §5.1] projection sale_cost', () => {
     seqs.push(costed(r.order_id, 'bill_close', rb.bill_id, [[r.served, { cost: 30_000 }], [r.returned, { cost: null, status: 'partial', recipe: null }]]).seq);
     // 4. a takeaway carried over and the real day close (CloseBusinessDay): its line costed by the day close
     const c = await carriedOrder(kit, { prefix: 'C' });
-    seqs.push(costed(c.order_id, 'day_close', null, [[c.line, { cost: 1_200 }]]).seq);
+    // ⚠️ 08c b2 (§6.2, C3; 01a row A-3): the real close now writes this OrderCosted itself (costOnDayClose)
+    seqs.push(db().prepare(`SELECT seq FROM events WHERE event_type = 'OrderCosted' AND stream_id = ? AND json_extract(payload, '$.trigger') = 'day_close'`).pluck().get(c.order_id) as number);
     // 5. a not-configured order: every line no_recipe, cost 0 (C8)
     const n = await dineInBill(kit, { prefix: 'NR', lines: 1, table_id: VX.tables.T6 });
     seqs.push(costed(n.order_id, 'bill_close', n.bill_id, [['NR_N1', { cost: 0, status: 'no_recipe', recipe: null }]]).seq);
