@@ -28,7 +28,7 @@ import { TableBusy, TableBusyOwn } from '../dialogs/TableBusy';
 import { TakeOver } from '../dialogs/TakeOver';
 import { tableErrorKey } from '../errors';
 import { routeFloor } from '../map/filters';
-import { paidState } from '../paid-state';
+import { paidState, paidWordKey } from '../paid-state';
 import { billHold } from './bill-hold';
 import { moreRows, type MoreRow } from './more-model';
 import { MoreSheet, offText, seatingLine } from './MoreSheet';
@@ -813,9 +813,10 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
                 <div className="tv__m">
                   {/* ⚠️ 02a v1.1.18 DN-47: "Paid · N coming" / "Paid" (paidState, the one rule) */}
                   <span className={`st c-${paid?.kind === 'coming' ? 'ordered' : word}`}>
-                    {paid === null ? t(stateKey(tile.state)) : paid.kind === 'coming' ? fill(t('dn.st.paid_n'), { n: String(paid.n) }) : t('dn.st.paid')}
+                    {paid === null ? t(stateKey(tile.state)) : paid.kind === 'coming' ? fill(t('dn.st.paid_n'), { n: String(paid.n) }) : t(paidWordKey(paid))}
                   </span>
-                  {minutes !== null && tile.opened_at !== null && (
+                  {/* ⚠️ 02a v1.1.20 DN-59 (QA14-20): a paid / refunded sheet never reads "Open N min" (the bill is closed) */}
+                  {paid === null && minutes !== null && tile.opened_at !== null && (
                     <span className="i">
                       <Ico name="clock" />
                       <b className="num">{fill(t('sheet.open_for'), { n: String(minutes) })}</b>

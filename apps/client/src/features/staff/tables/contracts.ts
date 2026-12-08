@@ -48,6 +48,11 @@ export interface MapTile {
   ready_lines?: number;
   /** ⚠️ 03b v1.0.26 KQ2-5: the live units of those lines (dishes, "Ready 5"); 0 when none; optional: older hubs */
   ready_units?: number;
+  /** ⚠️ 02a v1.1.20 DN-57 (QA14-13): the counter's Ready-at-once lines (drinks) done and unserved — "Drinks ready", never
+   *  "Food ready"; optional: older hubs */
+  counter_ready_units?: number;
+  /** ⚠️ 02a v1.1.20 DN-58 (QA14-14): paid and its bill returned in full — "Refunded"; absent otherwise */
+  refunded?: true;
   /** whole minutes the most-late in-flight line is past its promise (03a EQ1-1), for every reader; null = not late */
   late_min?: number | null;
   /** live orders still held (02b S6b, a "Naan waiting" round) */

@@ -57,6 +57,7 @@ import { branchConfig } from '../../sync/branch-config-holder.js';
 import { hubBilling } from '../defaults.js';
 import { canCredit } from '../fiscal/outbox.js';
 import { registerBillKindApply } from '../kinds/seam.js';
+import { refundCancelDrafts } from '../../orders/refund-cancel.js';
 import type { ReturnItemsDetails, ReturnItemsValues } from '../kinds/values.js';
 import { billAccess, ORDERS_OF_BILL, ordersOfBillParams, returnedUnitsOf } from '../queries/bill.js';
 import { billingAt, openBillOf, requestIdentifier, type BillHead } from './ensure-bill.js';
@@ -385,10 +386,44 @@ export function applyReturnItems(ctx: AlertApplyCtx<ReturnItemsValues, ReturnIte
     approver_staff_id: answer.answerer_staff_id,
     alert_id: ctx.alert.alert_id,
   });
+  // ⚠️ 03b v1.0.29 KQ14-1, 02a v1.1.20 DN-58 (QA14-14 MAJOR): the invoice returned in full → its unserved lines are
+  // closed in the same batch (orders/refund-cancel.ts: "Refunded · don't cook"; no money, 1 statement)
+  const now_units = unitsMap(lines);
+  const full = doc.lines.every((x) => (l.prior.get(x.order_item_id) ?? 0) + (now_units.get(x.order_item_id) ?? 0) >= x.units);
+  // the BILL is returned in full (every live sale invoice, not only this one: an amount / equal split's invoices each
+  // carry every line, an items split one line's units on several): only then nothing is left to cook (+1 statement)
+  const billLines = full ? billReturnedInFull(ctx.tx.db, row.bill_id, row.invoice_id) : null;
   return [
     draftOf(InvoiceCredited, { stream_type: 'bill', stream_id: row.bill_id, payload: credit, ...env }),
     draftOf(ItemsReturned, { stream_type: 'bill', stream_id: row.bill_id, payload: returned, ...env }),
+    ...(billLines !== null ? refundCancelDrafts(ctx.tx.db, ctx.state, billLines, env, now, ctx.alert.alert_id) : []),
   ];
+}
+
+/**
+ * ⚠️ 03b v1.0.29 KQ14-1 (hostile H-1, H-2): the bill's live sale invoices (not credited away), each with the units its
+ * earlier returns took back. `current` (the invoice of the return being applied) is returned in full by the caller's
+ * check; every OTHER live invoice must be too. Returns Σ units per line over every live invoice (what the bill sold),
+ * or null when some invoice still has a unit. 1 statement.
+ */
+function billReturnedInFull(db: Database.Database, bill_id: string, current: string): Array<{ order_item_id: string; units: number }> | null {
+  const rows = db
+    .prepare(
+      `SELECT i.invoice_id, i.doc_json,
+              (SELECT json_group_array(json_object('order_item_id', rl.order_item_id, 'units', rl.units))
+                 FROM bill_returns r JOIN bill_return_lines rl ON rl.return_id = r.return_id WHERE r.invoice_id = i.invoice_id) AS returned
+       FROM invoices i WHERE i.bill_id = ? AND i.series = 'sale' AND i.credited_by IS NULL`,
+    )
+    .all(bill_id) as Array<{ invoice_id: string; doc_json: string; returned: string | null }>;
+  const sold = new Map<string, number>();
+  for (const r of rows) {
+    const doc = JSON.parse(r.doc_json) as Pick<InvoiceDoc, 'lines'>;
+    const back = new Map<string, number>();
+    for (const x of JSON.parse(r.returned ?? '[]') as Array<{ order_item_id: string; units: number }>) back.set(x.order_item_id, (back.get(x.order_item_id) ?? 0) + x.units);
+    if (r.invoice_id !== current && doc.lines.some((x) => (back.get(x.order_item_id) ?? 0) < x.units)) return null;
+    for (const x of doc.lines) sold.set(x.order_item_id, (sold.get(x.order_item_id) ?? 0) + x.units);
+  }
+  return [...sold].map(([order_item_id, units]) => ({ order_item_id, units }));
 }
 
 // 05 §3.14, PL-5 seam: module top level, a module-level function, never a closure.

@@ -337,6 +337,10 @@ export const ur: Partial<Record<MessageKey, string>> = {
   // ⚠️ 03b v1.0.26 KQ2-3: the early-Done confirm inside the Done button
   'kds.done_again': 'ابھی مکمل؟ دوبارہ دبائیں',
   'kds.done_early_time': '{elapsed} / {cook}',
+  // 03b v1.0.29 KQ14-1 (QA14-14): a refunded bill's unserved lines
+  'kds.refunded': 'رقم واپس · نہ پکائیں',
+  'kds.refunded_lines': '{lines}',
+  'kds.refunded_ok': 'ٹھیک ہے',
   // ⚠️ 03b v1.0.28 KQ13-4 (QA13-4)
   'kds.not_saved': 'محفوظ نہیں ہوا · دوبارہ کوشش کریں',
   // ⚠️ 01a v2.7.5 §8.1 MD-6 (STAB-7)
@@ -2666,6 +2670,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'tables.mark.check_old': 'پرانی رقم — دوبارہ پرنٹ کریں', // ⚠️ 05 v1.0.68 QA11-9
   'dn.t.not_sent': '{n} نہیں گئے',
   'dn.t.reopened': 'دوبارہ کھلا',
+  'dn.st.drinks_ready': 'مشروبات تیار',
+  'dn.st.refunded': 'رقم واپس',
   'dn.st.ready': 'کھانا تیار',
   'dn.st.food': 'ادا · کھانا آ رہا ہے',
   // ⚠️ 02a v1.1.18 DN-47 – DN-50 / 02b v1.0.46 DN-B49 / 03b v1.0.27 KQ12-1 (QA12-1, QA12-6)
@@ -2753,6 +2759,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.prom.late_k': 'دیر — {t} تک آنا تھا',
   'dn.prom.late': '{n} منٹ دیر',
   'dn.prom.late_s': 'گاہک کو بتائیں۔',
+  'dn.prom.drinks_k': 'مشروبات کاؤنٹر پر تیار',
   'dn.prom.ready_k': 'کھانا پاس پر تیار',
   'dn.prom.ready': '{n} ڈشیں',
   'dn.prom.ready_s': 'ابھی لے جائیں۔',
@@ -2841,6 +2848,11 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.l.discard': 'ختم کریں',
   'dn.send.needs_hub': '{c} پر بٹھانے کے لیے ہب چاہیے',
   'dn.send.needs_hub_p': 'میز ابھی بُک نہیں۔ آپ کا آرڈر یہیں محفوظ ہے — ہب واپس آئے تو دوبارہ بھیجیں۔',
+  'dn.send.unsent_back': '1 آرڈر نہیں بھیجا گیا',
+  'dn.send.unsent_send': 'بھیجیں',
+  'dn.send.unsent_checking': '1 آرڈر چیک ہو رہا ہے…',
+  'dn.send.unsent_unsure': 'پتا نہیں 1 آرڈر بھیجا گیا یا نہیں',
+  'dn.send.unsent_retry': 'دوبارہ چیک کریں',
   'dn.send.retry': 'دوبارہ بھیجیں',
   'dn.send.taken': '{who} نے ابھی {c} پر بٹھایا',
   'dn.send.taken_anon': '{c} پر ابھی کسی نے بٹھایا',
