@@ -2938,7 +2938,7 @@ test('[05 v1.0.59 golden day 11 · DAY 2 · R7-8, R7-3, R6-9 · QA10 R10-6, R10-
   await sana.signIn(request);
   await owais.signIn(request);
   minutes(1);
-  const day2 = { cash: 0, card: 0 };
+  const day2 = { cash: 0, card: 0, wallet: 0 };
   const c1 = await deviceScreen(browser, g.counter1);
   try {
     await signInScreen(c1.page, sana);
@@ -3006,6 +3006,14 @@ test('[05 v1.0.59 golden day 11 · DAY 2 · R7-8, R7-3, R6-9 · QA10 R10-6, R10-
     day2.card = priced(itemsOf(tok21.lines), 500, 'digital').total;
     await expect.soft(page.locator('.dk-done__hero')).toContainText(`Paid · ${rs(day2.card)}`);
     await page.keyboard.press('Escape');
+    // ⚠️ 05 v1.0.74 QA16-9 (MAJOR): DR-0002's case — a day whose payments mix cash, card, a wallet and a carried bill
+    // (Token CA): Token 22 by Easypaisa (Sana), verified by Imran; the paper guard reads DR-0002 exactly (below, step 37)
+    const tok22 = await key(request, 'Token 22 (day 2, wallet)', [['Kheer', 1], ['Chicken Tikka', 1]], 500, { name: 'Wallet customer' });
+    day2.wallet = await take(request, sana, tok22, 'easypaisa');
+    await closeSplit(request, sana, tok22);
+    ledger.invoices.push({ bill: 'Token 22 (day 2, wallet)', by: 'sana', minor: day2.wallet, at: now(), mode: 'easypaisa' });
+    await imran.signIn(request);
+    await imran.ok(request, 'VerifyPayment', { payment_id: (await billOf(request, tok22)).splits[0]!.payments[0]!.payment_id, outcome: 'verified' });
   } finally {
     await c1.context.close();
   }
@@ -3099,7 +3107,10 @@ test('[05 v1.0.59 golden day 11 · DAY 2 · R7-8, R7-3, R6-9 · QA10 R10-6, R10-
   const report = g.jobs(mark).find((j) => /Day report/.test(j.kind_label ?? ''))!.text;
   expect.soft(report, 'Day 2 is DR-0002').toContain('DAY REPORT DR-0002');
   const n = (m: number) => (m / RS).toLocaleString('en-PK');
-  expect.soft(report, `DR-0002 sales = Rs ${n(day2.cash)} cash + Rs ${n(day2.card)} card`).toMatch(new RegExp(`SALES[\\s\\S]*?\\nTotal\\s+${n(day2.cash + day2.card)}\\b`));
+  expect.soft(report, `DR-0002 sales = Rs ${n(day2.cash)} cash + Rs ${n(day2.card)} card + Rs ${n(day2.wallet)} wallet`).toMatch(new RegExp(`SALES[\\s\\S]*?\\nTotal\\s+${n(day2.cash + day2.card + day2.wallet)}\\b`));
+  // ⚠️ 05 v1.0.74 QA16-9: DR-0002 (cash + card + wallet + a carried bill) adds up from its printed lines, exactly
+  const dr2 = g.jobs(mark).find((j) => /Day report/.test(j.kind_label ?? ''))!;
+  expect.soft(paperProblems('day_report', dr2.doc), `QA16-9: DR-0002's lines add up to its Total:\n${report}`).toEqual([]);
   const shifts = report.slice(report.indexOf('SHIFTS'));
   expect.soft(shifts, 'Sana: Rs 10 short against the ledger').toMatch(new RegExp(`${shiftWho('Sana')}\\s+Opening cash\\s+5,000\\s+Expected cash\\s+${n(ledger.drawer.sana)}\\s+Counted\\s+${n(ledger.drawer.sana - 10 * RS)}\\s+Difference\\s+-10`));
   expect.soft(shifts, 'Day 2 lists Sana only (no Day-1 shift)').not.toMatch(/^Ali\b/m);
