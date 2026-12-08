@@ -38,7 +38,7 @@ const LINES = 40; // test 35: "40-line bill"
 const ROUNDS = 4; // 4 orders of 10 lines on one seating
 const DELTA_P95_MS = 10; // C19 / test 35: ≤ +10 ms p95 over the close without the appender
 const WARM_UP = 3; // untimed bills per variant before the samples
-const SAMPLES = 31; // per variant
+const SAMPLES = 101; // per variant (a p95 over 101 is the 96th sample, not the 30th of 31)
 const HOOK_MS = 600_000; // a watchdog for the seeding, not a bound
 
 const VARIANTS = ['without', 'warm', 'cold'] as const;

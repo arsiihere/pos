@@ -5,8 +5,9 @@
 //    step → a per-day memo of explosions; the owner rules the C19 fallback before 08d-2 ships, DoD);
 //  - R4 (AD-38, no spec budget, recorded for the board): the `food-cost-day` breakdown — its 5 statements and its
 //    in-memory step, where each costed line is exploded twice (q1's `usageOf` over the day, then `usageOf([line])` with a
-//    1-minor probe invoice line per line for the per-line coverage). The probe's share is recorded as the in-memory step
-//    minus one `usageOf` over the day; if material, the fix is an additive `coverageOut` on `usageOf` (AD-38).
+//    1-minor probe invoice line per line for the per-line coverage). Recorded: the in-memory step beyond one `usageOf`
+//    over the day — an upper bound of the probe's share (it also holds foodCostOf's own grouping); if material, the fix
+//    is an additive `coverageOut` on `usageOf` (AD-38).
 // 03a AD-32: wall-clock bounds, so this file runs only in the clean measurement (`pnpm test:perf`, project perf-hub, real
 // disk), never in the normal gate (apps/hub/vitest.config.ts excludes test/**/*.perf.test.ts); never in CI or the cloud.
 // No agent runs it; the owner does (owner machine; the pilot box before go-live, DoD).
@@ -161,7 +162,7 @@ describe('[08c #35 perf, C19] theoreticalUsage and food-cost-day on the 03a peak
     // For the board's "Z2 perf" table (R4, AD-38). No spec budget: recorded only.
     process.stderr.write(
       `[08c #35 R4 AD-38] food-cost-day first ${first.ms.toFixed(2)} ms; ${SAMPLES} samples (ms) — stmt 1 ${row(steps[0]!)}; stmt 2 ${row(steps[1]!)}; stmt 3 ${row(steps[2]!)}; ` +
-        `stmt 4 ${row(steps[3]!)}; in-memory (foodCostOf) ${row(steps[4]!)}; of which one usageOf over the day ${row(steps[5]!)}; probe share (in-memory − usageOf) ${row(probes)}; whole ${row(totals)}\n`,
+        `stmt 4 ${row(steps[3]!)}; in-memory (foodCostOf) ${row(steps[4]!)}; of which one usageOf over the day ${row(steps[5]!)}; foodCostOf beyond usageOf (≤ probe share) ${row(probes)}; whole ${row(totals)}\n`,
     );
     expect(totals).toHaveLength(SAMPLES);
   }, HOOK_MS);
