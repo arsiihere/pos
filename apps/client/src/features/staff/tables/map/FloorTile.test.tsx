@@ -70,8 +70,15 @@ describe('[02a v1.1.14 DN-G3] tileFace: one state word + one number', () => {
   it('[02a v1.1.21 DN-64] QA15-11: the counter\'s ready reads "Counter ready" / "Ready at the counter", never "Drinks"', () => {
     expect([en['dn.st.drinks_ready'], en['dn.prom.drinks_k']]).toEqual(['Counter ready', 'Ready at the counter']);
   });
-  it('[02a v1.1.20 DN-57, QA14-13] counter drinks ready alone → "Drinks ready · Ready · 2"; kitchen food ready wins → "Food ready" with its own number', () => {
-    expect(face({ state: 'ORDERED', counter_ready_units: 2, next_promise_ms: AT_912 })).toEqual({ kind: 'ready', word: 'dn.st.drinks_ready', n: 'Ready · 2', naan: false, held: false });
+  // ⚠️ 02a v1.1.22 DN-69 (QA16-2 / QA16-4 MAJOR, owner ruling 9 Dec): counter items alone never make a tile Ready — no
+  // green, no "Ready · n", never under Food ready; "Counter ready" with the table's own number, after Bill asked / Paid
+  it('[02a v1.1.22 DN-69] QA16-2: counter items ready alone → "Counter ready · Food 9:12 PM", never kind ready / "Ready · n"; QA16-4: Bill asked wins', () => {
+    expect(face({ state: 'ORDERED', counter_ready_units: 2, next_promise_ms: AT_912 })).toEqual({ kind: 'promise', word: 'dn.st.drinks_ready', n: 'Food 9:12 PM', naan: false, held: false });
+    expect(face({ state: 'FOOD_ON_TABLE', counter_ready_units: 1 })).toEqual({ kind: 'open', word: 'dn.st.drinks_ready', n: '20 min', naan: false, held: false });
+    expect(face({ state: 'BILL_REQUESTED', bill_requested_at: NOW - 3 * MIN, counter_ready_units: 2 })).toMatchObject({ kind: 'bill', word: 'dn.st.bill' });
+    expect(face({ state: 'ORDERED', bill_requested_at: NOW - 3 * MIN, counter_ready_units: 2 })).toMatchObject({ kind: 'bill', word: 'dn.st.bill' });
+  });
+  it('[02a v1.1.20 DN-57, QA14-13] kitchen food ready wins → "Food ready" with its own number', () => {
     expect(face({ state: 'ORDERED', ready_lines: 1, ready_units: 1, counter_ready_units: 2 })).toEqual({ kind: 'ready', word: 'dn.st.ready', n: 'Ready · 1', naan: false, held: false });
     expect(face({ state: 'ORDERED', counter_ready_units: 0, next_promise_ms: AT_912 }).word).toBe('dn.st.ordered');
   });
@@ -172,7 +179,8 @@ describe('[02a v1.1.14 DN-G3] FloorTile renders the face', () => {
     expect(late.querySelector('[data-paid-mark]')?.textContent).toBe('Paid');
     expect(late.getAttribute('aria-label')).toContain('Paid');
     m.unmount();
-    expect(render({ state: 'NEEDS_CLEANING', counter_ready_units: 1 }).querySelector('[data-paid-mark]')?.textContent).toBe('Paid');
+    // ⚠️ 02a v1.1.22 DN-69: counter items never lead a face — a paid tile with them reads "Paid" itself
+    expect(render({ state: 'NEEDS_CLEANING', counter_ready_units: 1 }).querySelector('.dn-t__st')?.textContent).toBe('Paid');
     m.unmount();
     expect(render({ state: 'NEEDS_CLEANING', ready_lines: 1, ready_units: 1, refunded: true }).querySelector('[data-paid-mark]')).toBeNull();
     m.unmount();

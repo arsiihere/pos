@@ -8,6 +8,37 @@ import { TodaySoFar } from './TodaySoFar';
 import { ClosedDays } from './ClosedDays';
 import { todayLines } from '../data/manager-live';
 import { createLiveBus } from '../../staff/shell/live';
+import { ShellContext } from '../../staff/shell/hooks';
+import type { ReportDocInput } from '@pos/domain';
+
+/** ⚠️ 05 v1.0.74 QA16-1: a stored day report as the hub's Z list returns it (the Sales card reads its numbers) */
+const todayReport = (): ReportDocInput => ({
+  kind: 'x',
+  z_no: null,
+  business_date: '2026-12-08',
+  issued_at: Date.UTC(2026, 11, 8, 18, 0),
+  currency_code: 'PKR',
+  sales: { invoice_count: 1, gross_minor: 0, discounts: { count: 0, value_minor: 0, by_reason: [], entries: [] }, service_charge_minor: 0, net_minor: 0, taxes: [], rounding_minor: 0, total_minor: 0 },
+  credits: { count: 0, value_minor: 0, by_reason: [] },
+  net_after_credits_minor: 0,
+  payments_by_mode: [],
+  comps: { value_minor: 0, voided_minor: 0, removals: { count: 0, value_minor: 0 } },
+  voids: [],
+  reopens: { count: 0, value_minor: 0, entries: [] },
+  petty_cash: [],
+  open_advances: [],
+  shifts: [],
+  variance_signoffs: [],
+  pending_signoffs: [],
+  takings_by_taker: [],
+  full_refunds: { count: 0, value_minor: 0 },
+  fiscal: { pending: 0, acked: 0, rejected: 0, not_required: 0 },
+  bills: { count: 1, average_minor: 0 },
+  open_bills: [],
+  carried_over: [],
+  brought_forward: [],
+  carried_forward: [],
+});
 
 // 05 v1.0.43 DU-21, DU-22, DU-27, DU-28 (frames ManagerHome, ManagerHomeUrdu, ManagerOffline, TodaySoFar, ClosedDays;
 // CHANGES §4 row Manager tools): KPIs, the tools, requests waiting ("approve on your own phone"), the red End of day
@@ -43,6 +74,17 @@ describe('[05 v1.0.43 DU-21] Manager tools (frame ManagerHome)', () => {
     await home();
     expect($('.dk-h h1')!.textContent).toBe('Manager tools');
     expect($('.dk-h p')!.textContent).toBe('Day 28 Nov · live · nothing is closed yet');
+  });
+
+  it('[05 v1.0.74 QA16-15] a same-date Day 2: Manager home reads "Day 28 Nov · DR-0002 · live"', async () => {
+    const d0 = createManagerFixture();
+    const real = d0.today.bind(d0);
+    d0.today = async () => {
+      const r = await real();
+      return r.ok ? { ok: true, data: { ...r.data, prev_day: { business_date: r.data.business_date, z_no: 1 } } } : r;
+    };
+    await home({ data: d0 });
+    expect($('.dk-h p')!.textContent).toBe('Day 28 Nov · DR-0002 · live · nothing is closed yet');
     expect($$('.dk-kpi').map((k) => k.textContent)).toEqual(['Sales after returnsRs 284,650Bills paid 132', 'CardRs 48,200', 'Still openRs 41,95013 bills', 'DiscountsRs 3,9407 · See who gave them']);
   });
 
@@ -155,7 +197,7 @@ describe('[05 v1.0.43 DU-22; DG-12] Today so far (frame TodaySoFar)', () => {
   it('KPIs; money by how it was paid; discounts · free items · voids; every open bill with "Open too long"; shifts; PRA', async () => {
     await today();
     expect($('.dk-h h1')!.textContent).toBe('Today so far');
-    expect($$('.dk-kpi').map((k) => k.textContent)).toEqual(['Sales after returnsRs 284,650', 'Bills paid132', 'Average billRs 2,156', 'Still openRs 41,95013 bills']);
+    expect($$('.dk-kpi').map((k) => k.textContent)).toEqual(['Sales after returnsRs 284,650', 'Bills paid132', 'Average billRs 2,156net sales ÷ bills (a bill refunded in full is left out; a split bill counts once)', 'Still openRs 41,95013 bills']); // ⚠️ 05 v1.0.74 QA16-23: + the formula
     const cards = $$('.dk-card');
     expect([...cards[0]!.querySelectorAll('.dk-kv')].map((k) => k.textContent)).toEqual(['Cash· change given Rs 41,380Rs 236,450', 'Card· 41Rs 48,200', 'TotalRs 284,650']);
     expect([...cards[1]!.querySelectorAll('.dk-kv')].map((k) => k.textContent)).toEqual(['Discounts· 7Rs 3,940', 'Free items· 3Rs 1,290', 'Voids· 5Rs 2,310', 'Bills reopened· 1Rs 1,682']);
@@ -206,7 +248,29 @@ describe('[05 v1.0.43 DU-22; DG-12] Today so far (frame TodaySoFar)', () => {
       return r.ok ? { ok: true, data: { ...r.data, average_minor: 173_971 } } : r;
     };
     await today();
-    expect($$('.dk-kpi')[2]!.textContent).toBe('Average billRs 1,740');
+    expect($$('.dk-kpi')[2]!.textContent).toBe('Average billRs 1,740net sales ÷ bills (a bill refunded in full is left out; a split bill counts once)'); // ⚠️ 05 v1.0.74 QA16-23: + the formula
+  });
+
+  // ⚠️ 05 v1.0.74 QA16-15 (MINOR): a same-date Day 2 read "Day 8 Dec · live" on the phone and both counters
+  it('[05 v1.0.74 QA16-15] a same-date Day 2: Today so far reads "Day 28 Nov · DR-0002 · live"', async () => {
+    const real = data.today.bind(data);
+    data.today = async () => {
+      const r = await real();
+      return r.ok ? { ok: true, data: { ...r.data, prev_day: { business_date: r.data.business_date, z_no: 1 } } } : r;
+    };
+    await today();
+    expect($('.dk-h p')!.textContent).toBe('Day 28 Nov · DR-0002 · live · nothing is closed yet');
+  });
+
+  // ⚠️ 05 v1.0.74 QA16 NIT: Day 2's Today so far said "Card" (one card method used) where Day 1 split by bank
+  it('[05 v1.0.74 QA16 NIT] one card method used today still reads by its bank: "Card · Meezan"', async () => {
+    const real = data.today.bind(data);
+    data.today = async () => {
+      const r = await real();
+      return r.ok ? { ok: true, data: { ...r.data, by_mode: [{ mode_name: 'Cash', kind: 'cash', net_minor: 257_100, change_minor: 0, count: null }, { mode_name: 'Card · Meezan', kind: 'card', net_minor: 89_400, change_minor: 0, count: null }] } } : r;
+    };
+    await today();
+    expect([...$$('.dk-card')[0]!.querySelectorAll('.dk-kv')].map((k) => k.textContent)).toEqual(['CashRs 2,571', 'Card · MeezanRs 894', 'TotalRs 3,465']);
   });
 
   it('a parking key in Open now draws its plate, not the hub\'s label (DU-32, build-shots A-4)', async () => {
@@ -324,5 +388,35 @@ describe('[05 v1.0.43 DU-22] Closed days (frame ClosedDays)', () => {
     m.click($$('.dk-tbl tbody tr')[3]!.querySelector('td:last-child button'));
     await flush(4);
     expect(data.calls).toEqual([{ kind: 'PrintReport', payload: { doc: 'z_report', ref_id: '2026-11-24' } }]);
+  });
+
+  // ⚠️ 05 v1.0.74 QA16-1 (MAJOR): two closes on 8 Dec — tapping DR-0001 showed DR-0002's report (3,465, Meezan 894)
+  it('[05 v1.0.74 QA16-1] two closed days on one date: the TAPPED row\'s report opens (by its DR number, never by the date)', async () => {
+    const row = (z_no: number, net: number) => ({ business_date: '2026-12-08', z_no, net_minor: net, cash_minor: net, card_minor: 0, diff_minor: 0, closed_by: 'Imran', print: 'printed' as const, latest: z_no === 2 });
+    data.closedDays = async () => ({ ok: true, data: { rows: [row(2, 346_500), row(1, 4_275_800)], next_cursor: null } }) as never;
+    const report = (z_no: number, net: number) => ({ business_date: '2026-12-08', z_no, staff_names: {}, print: null, report: { ...todayReport(), kind: 'z', z_no, net_after_credits_minor: net } });
+    const asked: string[] = [];
+    const shell = {
+      config: { config: () => null, snapshot: () => ({ currency_code: 'PKR' }), subscribe: () => () => {} },
+      api: {
+        page: async (path: string) => {
+          asked.push(path);
+          return { ok: true, data: { data: { reports: [report(2, 346_500), report(1, 4_275_800)] }, next_cursor: null } };
+        },
+      },
+    };
+    m.render(
+      <ShellContext.Provider value={shell as never}>
+        <ClosedDays data={data} online now={() => NOW} utcOffsetMs={PKT} onNavigate={nav} toast={toast} />
+      </ShellContext.Provider>,
+    );
+    await flush(8);
+    expect($('[data-day-report-no]')!.getAttribute('data-day-report-no')).toBe('2');
+    m.click($$('.dk-tbl tbody tr')[1]!);
+    await flush(8);
+    expect($('[data-day-report-no]')!.getAttribute('data-day-report-no'), 'DR-0001 tapped → DR-0001\'s report').toBe('1');
+    expect($('[data-day-report-no]')!.textContent).toContain('42,758');
+    expect($('[data-day-report-no]')!.textContent).not.toContain('3,465');
+    expect(asked.every((p) => p.includes('business_date=2026-12-08'))).toBe(true);
   });
 });

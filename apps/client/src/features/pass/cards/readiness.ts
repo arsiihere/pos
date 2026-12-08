@@ -76,10 +76,16 @@ export function readiness(order: PointOrder, nowMs = Number.NEGATIVE_INFINITY): 
   if (sent) return { state: 'sent', held };
   if (open.length === 0) return { state: 'none', held };
   if (held.size > 0) return { state: 'hold', held };
-  // ⚠️ 03b v1.0.26 KQ2-2 (QA2 D2-4 / D2-14): the Pass hands over what is done, so a cooking immediate line no longer
-  // keeps the card from Ready (03b v1.0.23 KQ1-2 had any cooking line block it; the hub now takes the done lines)
-  if (!waiting && open.some((l) => l.stage === 'done')) return { state: 'ready', held };
+  // ⚠️ 03b v1.0.31 KQ16-1 (QA16-2, owner ruling 9 Dec): the card is Ready only when EVERY open line is done (v1.0.26
+  // KQ2-2 had a cooking immediate line not block it); the done lines are still handed over on their own (Hand over)
+  if (!waiting && open.every((l) => l.stage === 'done')) return { state: 'ready', held };
   return { state: 'cooking', held };
+}
+
+/** ⚠️ 03b v1.0.31 KQ16-1 (QA16-2): "{n} of {all} ready" — the open (not handed over) lines done, of all open lines */
+export function doneCount(order: Pick<PointOrder, 'lines'>): { n: number; all: number } {
+  const open = order.lines.filter((l) => !l.handed_over);
+  return { n: open.filter((l) => l.stage === 'done').length, all: open.length };
 }
 
 /**

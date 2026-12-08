@@ -704,7 +704,7 @@ describe('[05 v1.0.54 QA5] the day report slip: its number, cash-only expected, 
       discounts: { count: 1, value_minor: 10_000, by_reason: [{ reason_code: 'regular_customer', count: 1, value_minor: 10_000 }], entries: [] },
       service_charge_minor: 0,
       net_minor: 6_990_000,
-      taxes: [{ tax_code: 'PST', label: 'Sales tax', tax_profile_id: '01M8RZAE8S0FJ3K8NMR967NBHR', payment_class: 'cash', rate_bp: 1600, tax_minor: 1_118_448 }],
+      taxes: [{ tax_code: 'PST', label: 'Sales tax', tax_profile_id: '01M8RZAE8S0FJ3K8NMR967NBHR', payment_class: 'cash', rate_bp: 1600, tax_minor: 515_652 }], // ⚠️ 05 v1.0.74 QA16-9: the fixture adds up (69,900 + 5,156.52 + 1.48 = 75,058; was 11,184.48, which never reached its Total)
       rounding_minor: 148,
       total_minor: 7_505_800,
     },

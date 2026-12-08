@@ -209,7 +209,9 @@ export function TkSheet({ onEnter, sheet, onClose, labelledBy = 'opt-t', childre
       if (e.key !== 'Enter' || e.defaultPrevented) return;
       const at = document.activeElement;
       if (at instanceof HTMLInputElement || at instanceof HTMLTextAreaElement) return;
-      if (at instanceof HTMLButtonElement && !at.classList.contains('dlg__x')) return;
+      // ⚠️ 05 v1.0.74 QA16-3 (MAJOR): Enter = the primary ("Add to order") always — a focused option chip, size or
+      // stepper never takes the key (tap Hot, then Enter unticked Hot and the Karahi reached the kitchen with no spice).
+      // The default is stopped so the browser never "clicks" the focused button too; one add, whatever has the focus.
       e.preventDefault();
       enter.current();
     };

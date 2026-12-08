@@ -64,6 +64,8 @@ export interface PointOrder {
   /** the R8 epoch (null without one): amber "not collected" at hub now ≥ their sum */
   bag_ready_since?: number | null;
   bag_ready_window_ms?: number | null;
+  /** ⚠️ 03b v1.0.31 KQ16-2 (QA16-21): the order is billed (its bill paid) — the card shows PAID; absent = not / an older hub */
+  paid?: true;
 }
 
 /** §6.16 `point_lines.orders[]` / the metadata part of a `point_view` order. */

@@ -118,7 +118,8 @@ export function ClosedDays(p: ReportProps) {
               </tbody>
             </table>
             {/* ⚠️ 05 v1.0.65 QA10-17 (R10-17): a tapped closed day OPENS — its day report below the list (desk and phone) */}
-            {rows[sel] !== undefined && <DayReport business_date={rows[sel].business_date} utcOffsetMs={p.utcOffsetMs} />}
+            {/* ⚠️ 05 v1.0.74 QA16-1: the TAPPED row's report — by its DR number, never by its date (two closes on 8 Dec showed DR-0002 for DR-0001) */}
+            {rows[sel] !== undefined && <DayReport key={rows[sel].z_no} business_date={rows[sel].business_date} z_no={rows[sel].z_no} utcOffsetMs={p.utcOffsetMs} />}
             {next !== null && (
               <button type="button" className="tk-btn tk-btn--block" onClick={() => void load(next)}>
                 {t('billing.report.older')}
@@ -131,8 +132,9 @@ export function ClosedDays(p: ReportProps) {
   );
 }
 
-/** ⚠️ 05 v1.0.65 QA10-17: the selected closed day's report (the stored Z, `GET /queries/z-reports?business_date`) */
-function DayReport({ business_date, utcOffsetMs }: { business_date: string; utcOffsetMs: number }) {
+/** ⚠️ 05 v1.0.65 QA10-17: the selected closed day's report (the stored Z, `GET /queries/z-reports?business_date`);
+ *  ⚠️ 05 v1.0.74 QA16-1: the one with this DR number (`z_no`) */
+function DayReport({ business_date, z_no, utcOffsetMs }: { business_date: string; z_no: number; utcOffsetMs: number }) {
   const shell = useContext(ShellContext);
   const [z, setZ] = useState<ZReportView | null>(null);
   useEffect(() => {
@@ -140,15 +142,15 @@ function DayReport({ business_date, utcOffsetMs }: { business_date: string; utcO
     let live = true;
     setZ(null);
     void billingApi(shell.api as unknown as BillingTransport)
-      .zReportOf(business_date)
-      .then((r) => live && r.ok && setZ(r.data.data.reports[0] ?? null));
+      .zReportByNo(business_date, z_no)
+      .then((r) => live && r.ok && setZ(r.data));
     return () => {
       live = false;
     };
-  }, [shell, business_date]);
+  }, [shell, business_date, z_no]);
   if (z === null) return null;
   return (
-    <section className="dk-card" data-day-report={business_date}>
+    <section className="dk-card" data-day-report={business_date} data-day-report-no={z_no}>
       <ReportBody report={z.report} names={z.staff_names} offset={utcOffsetMs} retry={null} />
     </section>
   );

@@ -14,7 +14,7 @@ import { statementCounter } from '../helpers/statement-counter';
 import type { TestHub } from '../helpers/test-hub';
 import { openDay, voidsMenu } from '../voids/fixtures';
 import type { EngineState } from '@pos/engine';
-import { appendOrder, drawerDevice, FX, openSeating, post, signIn, signInOn, STAFF, startBilling, takeawayOrder, VX, type Reply, type Who } from './fixtures';
+import { appendOrder, drawerDevice, FX, mergedSeating, openSeating, post, signIn, signInOn, STAFF, startBilling, takeawayOrder, VX, type Reply, type Who } from './fixtures';
 
 let hub: TestHub;
 
@@ -329,6 +329,20 @@ describe('[05 v1.0.41 DB-4, #65j – #65l] To verify', () => {
     const withToken = await read<{ payments: Array<Record<string, unknown>> }>(m.who, '/queries/to-verify');
     expect(withToken.data.payments.at(-1)).toMatchObject({ identifier: `#${tw.token}`, reference: 'JC-TW' });
     expect(handled['to-verify']).toBe(2);
+  });
+
+  // ⚠️ 05 v1.0.74 QA16 NIT: To verify showed "T11" for the joined "T11 + T10" — the seating's every table, as the desk
+  it('[05 v1.0.74 QA16 NIT] a joined seating\'s wallet payment is listed by all its tables ("T4 + T5"); still 1 statement', async () => {
+    await start();
+    const a = await drawer(STAFF.cashier, 'Kiosk A');
+    const m = await drawer(STAFF.manager, 'Kiosk M');
+    const mg = mergedSeating(hub);
+    ok(await pay(a.who, { bill_ref: { seating_id: mg.seating_id }, mode_id: 'ep', amount_minor: 5_000, reference: 'EP-MG1' }));
+    const head = await read<{ identifier: string }>(a.who, `/queries/bill?seating_id=${mg.seating_id}`);
+    const list = await read<{ payments: Array<Record<string, unknown>> }>(m.who, '/queries/to-verify');
+    expect(head.data.identifier).toContain(' + ');
+    expect(list.data.payments).toMatchObject([{ reference: 'EP-MG1', identifier: head.data.identifier }]);
+    expect(handled['to-verify']).toBe(1);
   });
 
   it('#65k VerifyPayment: own payment 403; a card payment / a removed one 409; same outcome → changed false; flagged can become verified; the list filters by state', async () => {

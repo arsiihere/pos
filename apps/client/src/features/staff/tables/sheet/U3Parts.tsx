@@ -38,7 +38,8 @@ export function PromiseView({ box, offset, onUndoAsk }: { box: PromiseBox; offse
         return { tone: 'late', icon: 'warn', k: fill(t('dn.prom.late_k'), { t: at(box.due_ms) }), b: fill(t('dn.prom.late'), { n: String(box.minutes) }), s: t('dn.prom.late_s') };
       case 'ready':
         // ⚠️ 02a v1.1.20 DN-57 (QA14-13): drinks at the counter, never "Food ready at the pass"
-        return { tone: 'ready', icon: 'tray', k: t(box.drinks === true ? 'dn.prom.drinks_k' : 'dn.prom.ready_k'), b: fill(t('dn.prom.ready'), { n: String(box.dishes) }), s: t('dn.prom.ready_s') };
+        // ⚠️ 02a v1.1.22 DN-70 (QA16-2): a part — "1 of 2 ready" (only the ready dishes go now)
+        return { tone: 'ready', icon: 'tray', k: box.of === undefined ? t(box.drinks === true ? 'dn.prom.drinks_k' : 'dn.prom.ready_k') : fill(t('pass.part_ready'), { n: String(box.dishes), all: String(box.of) }), b: fill(t('dn.prom.ready'), { n: String(box.dishes) }), s: t(box.of === undefined ? 'dn.prom.ready_s' : 'dn.prom.part_s') };
       case 'bill':
         return {
           tone: 'info',

@@ -5,7 +5,7 @@ import { Chip, Ico, Money, Num, Rs, Tm } from '../parts';
 import { DtText, TText, dt } from '../i18n';
 import { clockText, majorOf, minorOf } from '../format';
 import type { ManagerData, TodayView } from '../data/manager-types';
-import { Back, dayLabel, followReport, LoadFailed, MgrRoot, type Toast, loadFailed } from './parts';
+import { Back, dayHeader, followReport, LoadFailed, MgrRoot, type Toast, loadFailed } from './parts';
 import type { LiveBus } from '../../staff/shell/live';
 import { idName } from '../Rail';
 
@@ -77,6 +77,10 @@ export function TodaySoFar(p: ReportProps) {
             <small>{dt('today.avg')}</small>
             {/* ⚠️ 05 v1.0.48 QB-11 (R2-17): whole rupees, never paisa */}
             <Money m={minorOf(majorOf(v.average_minor))} />
+            {/* ⚠️ 05 v1.0.74 QA16-23: the formula, as the DR states it (v1.0.73 QA15-16) */}
+            <span className="sub" data-avg-formula="">
+              {t('billing.report.per_bill')}
+            </span>
           </div>
           <div className="dk-kpi">
             <small>{dt('today.open')}</small>
@@ -94,8 +98,9 @@ export function TodaySoFar(p: ReportProps) {
             </h2>
             {v.by_mode.map((x) => (
               <div key={x.mode_name} className="dk-kv">
-                {/* ⚠️ 05 v1.0.50 S1 / QD-4: one card method reads "Card", several their own names; a wallet is its own line */}
-                {x.kind === 'cash' ? dt('pay.cash') : x.kind === 'card' && v.by_mode.filter((y) => y.kind === 'card').length === 1 ? dt('pay.card') : x.mode_name}
+                {/* ⚠️ 05 v1.0.50 S1 / QD-4: a wallet is its own line; ⚠️ 05 v1.0.74 QA16 NIT: a card always by its bank ("Card ·
+                    Meezan"), one card method or several — Day 2 read "Card" where Day 1 split by bank */}
+                {x.kind === 'cash' ? dt('pay.cash') : x.mode_name}
                 {x.to_verify !== undefined && (
                   <small className="dk-take__verify" data-unverified="">
                     {' · '}
@@ -287,7 +292,7 @@ export function TodaySoFar(p: ReportProps) {
             <h1>{dt('today.title')}</h1>
             {v !== null && (
               <p>
-                <DtText k="today.sub" v={{ d: <Tm>{dayLabel(v.business_date)}</Tm> }} />
+                <DtText k="today.sub" v={{ d: <Tm>{dayHeader(v.business_date, v.prev_day)}</Tm> }} />
               </p>
             )}
           </div>

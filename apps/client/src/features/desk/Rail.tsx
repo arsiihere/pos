@@ -172,6 +172,28 @@ export function Rail(p: RailProps) {
     <BillRow key={rowKey(r)} r={r} now={p.now} sel={p.selKey === rowKey(r)} quiet={o.quiet} dense={o.dense} extras={{ ...ex(r), extraChip: o.extraChip }} onPick={() => p.onPick(r)} />
   );
 
+  // ⚠️ 05 v1.0.74 QA16-22 (MINOR): the bills not asked yet — a table is "Still eating · no bill asked"; a takeaway / parking
+  // token (food still being made) is never listed under it: its own "Takeaway · being made" heading
+  const notAsked = (rows: readonly DeskRow[], dense: boolean): ReactNode => {
+    const eating = rows.filter((r) => r.order_type === 'dine_in');
+    const making = rows.filter((r) => r.order_type !== 'dine_in');
+    const part = (list: readonly DeskRow[], icon: 'tables' | 'bag', label: 'desk.g.not_asked' | 'desk.g.tk_not_ready') =>
+      list.length > 0 && (
+        <>
+          <Sec icon={icon} count={list.length}>
+            {dt(label)}
+          </Sec>
+          {list.map((r) => row(r, { quiet: true, ...(dense ? { dense: true } : {}) }))}
+        </>
+      );
+    return (
+      <>
+        {part(eating, 'tables', 'desk.g.not_asked')}
+        {part(making, 'bag', 'desk.g.tk_not_ready')}
+      </>
+    );
+  };
+
   let body: ReactNode;
   if (p.seg === 'paid' && p.paidList !== undefined) body = p.paidList;
   else if (p.mode === 'error')
@@ -247,14 +269,7 @@ export function Rail(p: RailProps) {
         {/* ⚠️ 05 v1.0.68 QA7-2 flake (root cause, with QA11-1): in a rush the "not asked" bills (a pay-later token whose food
             is not ready) were never listed — the row was there while searched and gone once the search was cleared. Every
             open bill is on the rail when the search is empty; the not-asked ones follow the asked list. */}
-        {groups.eating.length > 0 && (
-          <>
-            <Sec icon="tables" count={groups.eating.length}>
-              {dt('desk.g.not_asked')}
-            </Sec>
-            {groups.eating.map((r) => row(r, { dense: true, quiet: true }))}
-          </>
-        )}
+        {notAsked(groups.eating, true)}
       </>
     );
   } else
@@ -287,14 +302,7 @@ export function Rail(p: RailProps) {
             {groups.yesterday.map((r) => row(r))}
           </div>
         )}
-        {groups.eating.length > 0 && (
-          <>
-            <Sec icon="tables" count={groups.eating.length}>
-              {dt('desk.g.not_asked')}
-            </Sec>
-            {groups.eating.map((r) => row(r, { quiet: true }))}
-          </>
-        )}
+        {notAsked(groups.eating, false)}
       </>
     );
 
