@@ -93,7 +93,6 @@ const order = (lines: PointLine[], ready: PointViewBody['orders'][number]['ready
   orders: [{ order_id: 'O1', identifier: { kind: 'table', label: 'T3' }, placed_at: 0, ready, lines }],
 });
 const dialog = () => m.container.querySelector('[role="dialog"]');
-const box = (id: string) => m.container.querySelector<HTMLInputElement>(`[role="dialog"] input[name="${id}"]`)!;
 
 describe('[03b v1.0.10 #82] Ready to serve on the Pass', () => {
   it('[03b #82] every line done → one tap sends MarkReadyToServe with no ids and opens no sheet', async () => {
