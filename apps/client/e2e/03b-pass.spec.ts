@@ -65,3 +65,36 @@ for (const lang of ['en', 'ur'] as Lang[]) {
     }
   });
 }
+
+// ⚠️ 03b v1.0.29 KQ14-2 (QA14-25): a 980 px window — the Pass card's line names never wrap one letter per line and
+// "Done already? Tap again" is never clipped (the kiosk's own run of the Pass flow; the tablets run the test above)
+test('[03b v1.0.29 KQ14-2] Pass at 980 px: names whole, "Done already? Tap again" not clipped', async ({ page }, info) => {
+  test.skip(info.project.name !== 'kiosk', 'a desk window narrowed to 980 px');
+  const key = runKey('pass', info, 'en');
+  const tablet = hub().devices03[`pass:${key}`]!;
+  await page.setViewportSize({ width: 980, height: 720 });
+  await pairAs(page, { ...tablet, device_type: 'tablet' }, 'en');
+  await signInPass(page, 'Cook');
+  const card = page.locator('article.pc');
+  await expect(card).toHaveCount(1);
+  const row = card.locator('.pl').first();
+  await row.locator('.btn--start').click();
+  await expect(row.locator('.btn--start')).toHaveCount(0, { timeout: 10_000 });
+  await row.locator('.btn--done').click();
+  const ask = row.locator('.btn--confirm .btn__ask');
+  await expect(ask).toHaveText('Done already? Tap again');
+  // every name: as wide as its longest word at least (never "S e e k h"), at most 2 lines
+  for (const name of await card.locator('.pl__t').all()) {
+    const m = await name.evaluate((e) => ({ w: e.getBoundingClientRect().width, h: e.getBoundingClientRect().height, lh: parseFloat(getComputedStyle(e).lineHeight) }));
+    expect(m.w).toBeGreaterThan(80);
+    expect(m.h).toBeLessThanOrEqual(2 * m.lh + 1);
+  }
+  // the ask and its button: nothing cut (no overflow inside the button, the button inside the card)
+  const fit = await row.locator('.btn--confirm').evaluate((b) => {
+    const a = b.querySelector('.btn__ask') as HTMLElement;
+    const r = b.getBoundingClientRect();
+    const c = b.closest('article')!.getBoundingClientRect();
+    return { askCut: a.scrollWidth > a.clientWidth + 1, boxCut: b.scrollHeight > b.clientHeight + 1, inCard: r.left >= c.left - 1 && r.right <= c.right + 1 };
+  });
+  expect(fit).toEqual({ askCut: false, boxCut: false, inCard: true });
+});

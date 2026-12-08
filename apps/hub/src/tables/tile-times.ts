@@ -59,8 +59,9 @@ export function parseOrderFacts(s: string | null): TileOrderFacts[] {
 /**
  * ⚠️ 02a v1.1.19 DN-52 / 03b v1.0.28 KQ13-1 (QA13-1 MAJOR): the seating's "Ready at once" food — dine-in lines of an
  * `is_counter` station (done at their fire, 03a LN-5; never on the Pass) still done and unserved, of a round not held.
- * The tile adds them to `ready_lines` / `ready_units`, so it reads "Food ready" exactly when the sheet's readyServe
- * offers them (one state), never "Cooking". 0 statements (engine memory + the config holder).
+ * ⚠️ 02a v1.1.20 DN-57 (QA14-13 MAJOR): the tile reads them as `counter_ready_units` ("Drinks ready"), never in
+ * `ready_lines` / `ready_units` ("Food ready" = the kitchen's food at the Pass); the sheet offers them to serve as before.
+ * 0 statements (engine memory + the config holder).
  */
 export function counterReady(state: Readonly<EngineState>, orders: readonly TileOrderFacts[]): { lines: number; units: number } {
   const counters = new Set((branchConfig()?.stations ?? []).filter((s) => s.is_counter === true).map((s) => s.station_id));

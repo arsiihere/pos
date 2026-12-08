@@ -63,7 +63,12 @@ function round(order_id: string, lines: SeatingLine[], o: Partial<SeatingOrder> 
     ...o,
   } as SeatingOrder;
 }
-const tile = (o: { bill_requested_at?: number | null; check_printed_at?: number | null } = {}) => ({ bill_requested_at: o.bill_requested_at ?? null, check_printed_at: o.check_printed_at ?? null });
+const tile = (o: { bill_requested_at?: number | null; check_printed_at?: number | null; ready_units?: number; counter_ready_units?: number } = {}) => ({
+  bill_requested_at: o.bill_requested_at ?? null,
+  check_printed_at: o.check_printed_at ?? null,
+  ...(o.ready_units === undefined ? {} : { ready_units: o.ready_units }),
+  ...(o.counter_ready_units === undefined ? {} : { counter_ready_units: o.counter_ready_units }),
+});
 
 describe('[02a #114] the promise box: one number, Late → Ready → Bill asked → Food together at', () => {
   it('Food together at = the latest promise of the rounds with unserved food; drinks served, a fully served round and a held round never count', () => {
@@ -88,6 +93,9 @@ describe('[02a #114] the promise box: one number, Late → Ready → Bill asked 
     // at the pass only (done) past the promise: Ready, not Late
     const atPass = round('O1', [line('salad', { stage: 'done' })], { promise_ms: NOW - 6 * MIN });
     expect(promiseBox([atPass], tile(), NOW)).toEqual({ kind: 'ready', dishes: 1 });
+    // ⚠️ 02a v1.1.20 DN-57 (QA14-13): one state with the tile — only counter drinks ready → "Drinks ready at the counter"
+    expect(promiseBox([atPass], tile({ ready_units: 0, counter_ready_units: 1 }), NOW)).toEqual({ kind: 'ready', dishes: 1, drinks: true });
+    expect(promiseBox([atPass], tile({ ready_units: 1, counter_ready_units: 1 }), NOW)).toEqual({ kind: 'ready', dishes: 1 });
     // an unfired line is not late (the kitchen has not got it)
     const unfired = round('O1', [line('kheer', { stage: 'added', fired: false })], { promise_ms: NOW - 6 * MIN });
     expect(promiseBox([unfired], tile(), NOW)?.kind).not.toBe('late');

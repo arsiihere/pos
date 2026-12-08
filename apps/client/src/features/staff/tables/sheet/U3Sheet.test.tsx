@@ -359,7 +359,7 @@ describe('[02a v1.1.15 DN-22] the U3 table sheet', () => {
     expect(sent(calls)).toEqual([]);
   });
 
-  it('[#109 D1-40] asked from another device: Bill "asked · 6 min", the part says nothing to send; Ask sends nothing and offers no Undo (the hold is this tablet\'s own)', async () => {
+  it('[#109 D1-40; 02a v1.1.20 DN-61] asked from another device: Bill "asked · 6 min"; no "Asked again?" until a real second ask — Ask then says nothing to send, sends nothing and offers no Undo (the hold is this tablet\'s own)', async () => {
     rounds = [round('O1', [line('karahi', { stage: 'served', served_at: NOW - MIN })])];
     const { shell, calls } = fakeShell({ tile: tile({ bill_requested_at: NOW - 6 * MIN }) });
     await render(shell);
@@ -368,8 +368,9 @@ describe('[02a v1.1.15 DN-22] the U3 table sheet', () => {
     m.click(slotBtn('bill'));
     const ask = m.container.querySelector<HTMLElement>('[data-ask-bill]')!;
     expect(ask.getAttribute('aria-disabled')).toBe('true');
-    expect(m.container.querySelector('[data-bill-part]')!.textContent).toContain('Asked again? Nothing to send — the counter already has it.');
+    expect(m.container.querySelector('[data-bill-part]')!.textContent).not.toContain('Asked again');
     m.click(ask);
+    expect(m.container.querySelector('[data-bill-part]')!.textContent).toContain('Asked again? Nothing to send — the counter already has it.');
     expect(toast(shell)?.action).toBeUndefined();
     expect(billHold().pending('S1')).toBe(false);
     m.unmount();

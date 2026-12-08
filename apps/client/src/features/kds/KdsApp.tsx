@@ -29,6 +29,7 @@ import { DayNotStarted } from './states/DayNotStarted';
 import { registerPrintSlots, type PrintTransport } from '../print/register';
 import { notifySlots, subscribeFrames } from './slots';
 import { createKdsStore, type KdsStoreImpl } from './store';
+import { RefundedNotes } from './station/RefundedNotes';
 
 // 03b v1.0.8 §8 (Q-42), §3.3, #72; 00 v1.9.2 §8.2, §8.4 (K1): the /kds/ app.
 // 1. Reads the device token of the pairing store and calls POST /auth/station (the session token stays in memory).
@@ -526,6 +527,8 @@ function Live({
         <DayNotStarted />
       ) : (
         <>
+          {/* ⚠️ 03b v1.0.29 KQ14-1 (QA14-14 MAJOR): lines a full refund closed — "Refunded · don't cook" until OK */}
+          {view.refunded !== undefined && view.refunded.length > 0 && <RefundedNotes notes={view.refunded} onOk={() => store.dismissRefunded()} />}
           <ComingUp view={view} />
           {/* K2: the station view (Now / Next / Later) */}
           <StationView

@@ -70,18 +70,34 @@ export type LegendKey = TableState | 'LATE' | 'READY';
 export function legendKey(tile: MapTile): LegendKey {
   if (tile.state === 'FREE') return 'FREE';
   if ((tile.late_min ?? null) !== null) return 'LATE';
-  if ((tile.ready_units ?? tile.ready_lines ?? 0) > 0) return 'READY';
+  // ⚠️ 02a v1.1.20 DN-57 (QA14-13): as the tile's face — food at the Pass or drinks at the counter
+  if ((tile.ready_units ?? tile.ready_lines ?? 0) > 0 || (tile.counter_ready_units ?? 0) > 0) return 'READY';
   // ⚠️ 02a v1.1.18 DN-47 (QA12-1): THE paid-state rule — "Paid · N coming" counts under Cooking, never To clean
   const paid = paidState(tile);
   if (paid !== null) return paid.kind === 'coming' ? 'ORDERED' : 'NEEDS_CLEANING';
-  if (tile.state !== 'NEEDS_CLEANING' && (tile.state === 'BILL_REQUESTED' || tile.bill_requested_at !== null)) return 'BILL_REQUESTED';
+  if (billAsked(tile)) return 'BILL_REQUESTED';
   if (tile.state === 'ORDERED' && tile.held_only === true) return 'FOOD_ON_TABLE';
   return tile.state;
 }
 
+/**
+ * ⚠️ 02a v1.1.20 DN-60 (QA14-22): THE bill-ask rule — the tile's face, the Bill asked chip and Needs you's Bill asked
+ * rows read this one predicate (a paid / to-clean table never: DN-31).
+ */
+export const billAsked = (t: MapTile): boolean => t.state !== 'NEEDS_CLEANING' && t.state !== 'FREE' && (t.state === 'BILL_REQUESTED' || t.bill_requested_at !== null);
+
+/** A seating's key: a joined table's tiles count once (as Needs you's rows, 02b QA7-23). */
+const seatingKey = (t: MapTile): string => (t.seating_id !== null ? `s:${t.seating_id}` : `t:${t.table_id}`);
+
 export function stateCounts(tiles: readonly MapTile[]): Record<LegendKey, number> {
   const counts: Record<LegendKey, number> = { FREE: 0, SEATED: 0, ORDERED: 0, LATE: 0, READY: 0, FOOD_ON_TABLE: 0, BILL_REQUESTED: 0, NEEDS_CLEANING: 0 };
-  for (const t of tiles) counts[legendKey(t)] += 1;
+  for (const t of tiles) {
+    const k = legendKey(t);
+    if (k !== 'BILL_REQUESTED') counts[k] += 1;
+  }
+  // ⚠️ 02a v1.1.20 DN-60 (QA14-22): the Bill asked chip = Needs you's Bill asked rows — every asked seating once, also
+  // one whose face reads Late or Ready first (that tile counts under both chips)
+  counts.BILL_REQUESTED = new Set(tiles.filter(billAsked).map(seatingKey)).size;
   return counts;
 }
 
@@ -270,15 +286,15 @@ export function needsYou(o: {
       if (mine) numbers(t, true, null);
       const promise = t.next_promise_ms ?? null;
       /* ⚠️ 02a v1.1.17 DN-32 (QA2 D2-7): only a naan-after-karahi round asks for "send naan" */ if (mine && (t.naan_held_orders ?? 0) > 0 && t.state !== 'NEEDS_CLEANING' && (promise === null || promise - o.nowMs <= NAAN_LEAD_MS)) add(t, 'naan', { at: promise, mine: true });
-      if (t.state === 'BILL_REQUESTED' && mine) add(t, 'bill', { minutes: billAge(t), mine: true });
+      if (billAsked(t) && mine) add(t, 'bill', { minutes: billAge(t), mine: true });
       if (t.state === 'NEEDS_CLEANING' && mine) paid(t, { mine: true });
       if (t.lock !== null && !t.lock.mine && t.assignee?.staff_id === o.staffId && t.holder?.staff_id !== o.staffId) add(t, 'ordering', { who: t.lock.name });
     } else if (o.role === 'manager') {
       numbers(t, mine, t.holder?.name ?? null);
-      if (t.state === 'BILL_REQUESTED') add(t, 'bill', { minutes: billAge(t), mine: false, who: t.holder?.name ?? null });
+      if (billAsked(t)) add(t, 'bill', { minutes: billAge(t), mine: false, who: t.holder?.name ?? null });
       if (t.state === 'NEEDS_CLEANING') paid(t, { mine, who: mine ? null : (t.holder?.name ?? null) });
     } else if (o.role === 'cashier') {
-      if (t.state === 'BILL_REQUESTED') add(t, 'bill', { minutes: billAge(t), mine: false, who: t.holder?.name ?? null });
+      if (billAsked(t)) add(t, 'bill', { minutes: billAge(t), mine: false, who: t.holder?.name ?? null });
       if (t.state === 'NEEDS_CLEANING') paid(t);
     } else if (t.state === 'NEEDS_CLEANING') {
       paid(t);
@@ -410,7 +426,7 @@ export function floorSections(map: TableMapBody | null, o: { floor_id: string | 
       (t) =>
         one.has(t.table_id) &&
         (o.filter !== 'mine' || mineOrFree(t, o.staffId, mineFloors === null || (floor_id !== null && mineFloors.has(floor_id)))) &&
-        (o.state === null || legendKey(t) === o.state),
+        (o.state === null || legendKey(t) === o.state || (o.state === 'BILL_REQUESTED' && billAsked(t))), // ⚠️ DN-60
     );
   const out: FloorSection[] = [];
   const archived: MapTile[] = [];

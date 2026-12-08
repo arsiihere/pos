@@ -312,7 +312,7 @@ export async function bootDineHub(): Promise<DineHub> {
       if (r.kind === 'document') doc = (p['doc'] as Doc | undefined) ?? null;
       else if (r.kind === 'kitchen' || r.kind === 'reprint') doc = renderJob(ctx, { kind: r.kind, ticket_id: p['ticket_id'] as string, is_reprint });
       else if (r.kind === 'cancel')
-        doc = renderJob(ctx, { kind: 'cancel', job_id: r.job_id, created_at: r.created_at, ticket_id: p['ticket_id'] as string, order_item_id: p['order_item_id'] as string, units: (p['units'] as number | null) ?? null, is_reprint, ...(p['slip'] === 'moved' ? { slip: 'moved' as const } : {}) });
+        doc = renderJob(ctx, { kind: 'cancel', job_id: r.job_id, created_at: r.created_at, ticket_id: p['ticket_id'] as string, order_item_id: p['order_item_id'] as string, units: (p['units'] as number | null) ?? null, is_reprint, ...(p['slip'] === 'moved' || p['slip'] === 'refunded' ? { slip: p['slip'] } : {}) }); // ⚠️ 03c v1.0.26 PQ14-1: as the worker
       else if (r.kind === 'first') doc = renderJob(ctx, { kind: 'first', ticket_id: p['ticket_id'] as string, order_item_ids: p['order_item_ids'] as string[], reason: p['reason'] as 'boost', is_reprint, ...(p['slip'] === 'table_moved' || p['slip'] === 'weighed' ? { slip: p['slip'] } : {}), ...(typeof p['from'] === 'string' ? { from: p['from'] } : {}), ...(typeof p['to'] === 'string' ? { to: p['to'] } : {}) });
       printed.push({ rowid: r.rowid, kind: r.kind, station_id: r.station_id, text: doc === null ? '' : renderText(doc, 48) });
     }

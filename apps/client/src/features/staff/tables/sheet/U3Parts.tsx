@@ -37,7 +37,8 @@ export function PromiseView({ box, offset, onUndoAsk }: { box: PromiseBox; offse
       case 'late':
         return { tone: 'late', icon: 'warn', k: fill(t('dn.prom.late_k'), { t: at(box.due_ms) }), b: fill(t('dn.prom.late'), { n: String(box.minutes) }), s: t('dn.prom.late_s') };
       case 'ready':
-        return { tone: 'ready', icon: 'tray', k: t('dn.prom.ready_k'), b: fill(t('dn.prom.ready'), { n: String(box.dishes) }), s: t('dn.prom.ready_s') };
+        // ⚠️ 02a v1.1.20 DN-57 (QA14-13): drinks at the counter, never "Food ready at the pass"
+        return { tone: 'ready', icon: 'tray', k: t(box.drinks === true ? 'dn.prom.drinks_k' : 'dn.prom.ready_k'), b: fill(t('dn.prom.ready'), { n: String(box.dishes) }), s: t('dn.prom.ready_s') };
       case 'bill':
         return {
           tone: 'info',
@@ -480,11 +481,14 @@ export function BillPart({ code, seating, asked, canAsk }: BillPartProps) {
   const askedHere = useRef(false);
   const [mine, setMine] = useState(false);
   const wasAsked = useRef(asked);
+  // ⚠️ 02a v1.1.20 DN-61 (QA14 NIT): "Asked again?" only after a real second ask — a tap on Ask while the bill is asked
+  const [again, setAgain] = useState(false);
   useEffect(() => {
     // Undo (or the ask gone): a new tap asks again
     if (wasAsked.current && !asked) {
       askedHere.current = false;
       setMine(false);
+      setAgain(false);
     }
     wasAsked.current = asked;
   }, [asked]);
@@ -492,6 +496,7 @@ export function BillPart({ code, seating, asked, canAsk }: BillPartProps) {
     if (askedHere.current) return;
     if (asked) {
       shell.toasts.show({ text: t('dn.bl.asked_again'), tone: 'info' });
+      setAgain(true);
       return;
     }
     askedHere.current = true;
@@ -556,7 +561,7 @@ export function BillPart({ code, seating, asked, canAsk }: BillPartProps) {
           {cash !== null && card !== null && <small>{fill(t('dn.bl.counter_sub'), { m: money(cash.total), c: money(card.total) })}</small>}
         </div>
       </div>
-      {asked && !mine && (
+      {asked && !mine && again && (
         <div className="dn-note">
           <Ico name="info" />
           <span>{t('dn.bl.asked_again')}</span>

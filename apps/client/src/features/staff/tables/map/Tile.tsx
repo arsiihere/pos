@@ -4,7 +4,7 @@ import { t } from '../../../../i18n';
 import { fill } from '../../../../i18n/en';
 import { initial } from '../../../alerts/ui';
 import type { MapPerson, MapTile } from '../contracts';
-import { paidState } from '../paid-state';
+import { paidState, paidWordKey } from '../paid-state';
 import { minutesOpen, tileName } from './filters';
 
 // 02a-C01 Table tile (Tiles, TilesUrdu): icon + word + colour per state, "F4 + F5" for a joined party, holder
@@ -222,7 +222,7 @@ export function Tile({ tile, staffId, nowMs, late, waiting = false, callSentAt =
   const name = tileName(tile);
   // ⚠️ 02a v1.1.18 DN-47 (QA12-1): a paid table reads THE paid-state rule ("Paid · N coming" / "Paid")
   const paid = paidState(tile);
-  const word = paid === null ? t(STATE_WORD[tile.state]) : paid.kind === 'coming' ? fill(t('dn.st.paid_n'), { n: String(paid.n) }) : t('dn.st.paid');
+  const word = paid === null ? t(STATE_WORD[tile.state]) : paid.kind === 'coming' ? fill(t('dn.st.paid_n'), { n: String(paid.n) }) : t(paidWordKey(paid));
   const holderMe = tile.holder !== null && tile.holder.staff_id === staffId;
   // Q-25: hollow when the assignee is not the holder, or differs from the heading's (no name there counts as differing)
   const hollow =

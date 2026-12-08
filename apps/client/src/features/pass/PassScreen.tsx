@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { RefundedNotes } from '../kds/station/RefundedNotes';
 import { t } from '../../i18n';
 import { Ring } from '../alerts/ui';
 import { fill } from '../../i18n/en';
@@ -401,6 +402,8 @@ export function PassScreen() {
     <main className={lastCustomer !== null ? 'pass pass--undo' : 'pass'}>
       {!up && <Offline />}
       {archived ? <PointArchived /> : !allowed && <ReadOnly />}
+      {/* ⚠️ 03b v1.0.29 KQ14-1 (QA14-14 MAJOR): lines a full refund closed — "Refunded · don't cook" until OK */}
+      {snap.refunded !== undefined && snap.refunded.length > 0 && <RefundedNotes notes={snap.refunded} onOk={() => pass.store.dismissRefunded()} />}
       {/* the station strip only where it carries something (lanes to switch, a dark station); "no screen" is on the cards (v1.0.17 §8) */}
       {view.stations.some((st) => st.dark || st.lanes.lane_count > 1) && (
         <StationStrip stations={view.stations} api={canRun ? kds : null} up={up} wrap={shell.portrait} />
