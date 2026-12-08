@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Ship the built /admin/stock, /staff, /kds/, /admin/kitchen-screens/, /admin/printers/, /admin/fiscal/ and /admin/food-cost/ (08c) pages to a stopped hub (01a S39 d, e; §7.8 hub release step 5;
-# 01d task 41 adds the staff entry; HK7 adds the kds and admin kitchen/printer entries).
+# 01d task 41 adds the staff entry; HK7 adds the kds and admin kitchen/printer entries; 08c adds admin-food-cost).
 # Run on the developer machine, on the restaurant LAN, after `pnpm test` built apps/client/dist/ at the
 # release commit and the hub was stopped and checked out at the same commit. Refuses while
 # `systemctl is-active hub` reports anything but inactive or failed on the target (D6). Uses only bash, git, tar, ssh.

@@ -3183,8 +3183,6 @@ export const en = {
   'food_cost.col.sales': 'Sales',
   'food_cost.col.menu_cost': 'Menu cost',
   'food_cost.col.fc': 'Food cost %',
-  'food_cost.col.reason': 'Reason',
-  'food_cost.col.ate': 'Eaten by',
   'food_cost.status.partial': 'Partial',
   'food_cost.status.no_recipe': 'No recipe',
   'food_cost.comps_title': 'Comps',

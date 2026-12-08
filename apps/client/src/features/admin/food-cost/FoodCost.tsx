@@ -8,7 +8,7 @@ import { fill } from '../../../i18n/en';
 import type { HubError } from '../kitchen-screens/api';
 import { AdminSignIn, errorText } from '../kitchen-screens/KitchenScreens';
 import type { FoodCostApi } from './api';
-import { compsByCategory, dispositionLabel, kindLabel, moneyText, pctText, uncoveredText, unreliableText, voidsByDisposition } from './format';
+import { compsByCategory, coverageText, dispositionLabel, kindLabel, moneyText, pctText, returnReasonLabel, uncoveredText, unreliableText, voidsByDisposition } from './format';
 import type { FoodCostDay, FoodCostDayRef, FoodCostItemRow } from './types';
 
 // 08 v1.4 Part C §6.5, §6.6 (client bullets), §8 item 4, C17, C18; 00 row H-1: the hub admin "Food cost" page at
@@ -154,7 +154,7 @@ function DayBody({ data }: { data: FoodCostDay }) {
           <Total name="void_waste" label="food_cost.menu_cost_void_waste" value={moneyText(totals.void_waste_cost_minor)} />
           <Total name="fc" label="food_cost.fc" value={pctText(totals.fc_bp)} />
           <Total name="fc_all" label="food_cost.fc_all" value={pctText(totals.fc_all_bp)} />
-          <Total name="coverage" label="food_cost.coverage" value={pctText(totals.coverage_bp)} />
+          <Total name="coverage" label="food_cost.coverage" value={coverageText(totals.coverage_bp)} />
           <Total name="uncosted" label="food_cost.uncosted_lines" value={String(totals.uncosted_lines)} />
         </div>
       </Section>
@@ -185,10 +185,10 @@ function DayBody({ data }: { data: FoodCostDay }) {
       </Section>
 
       <Section name="comps" title="food_cost.comps_title">
-        {data.comps.length === 0 ? (
+        {compsByCategory(data.comps, data.totals.comp_by_category).length === 0 ? (
           <p>{t('food_cost.none')}</p>
         ) : (
-          compsByCategory(data.comps).map((group) => (
+          compsByCategory(data.comps, data.totals.comp_by_category).map((group) => (
             <div key={group.category} className="pos-list pos-list--out" data-kind={group.category}>
               <div className="pos-list__head">
                 <span>{kindLabel(group.category)}</span>
@@ -244,7 +244,7 @@ function DayBody({ data }: { data: FoodCostDay }) {
                   <strong>{r.name}</strong>
                   <span>{fill(t('food_cost.units'), { n: String(r.units) })}</span>
                 </span>
-                <span>{r.reason_code}</span>
+                <span>{returnReasonLabel(r.reason_code)}</span>
                 <span className="pos-money">{moneyText(r.cost_minor)}</span>
               </div>
             ))}
