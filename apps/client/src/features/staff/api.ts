@@ -1,6 +1,7 @@
 import type { DeviceType, Masked, Scope } from '@pos/domain';
 import { AlertReceiptsResponse, AlertsInboxResponse, RequestsToAnswerResponse, type SendTestAlertPayload } from '@pos/events';
 import type { HubError, HubResult } from '../../api/hub-admin';
+import { createReadHealth, JOIN_MAX_AGE_MS, REQUEST_TIMEOUT_MS, type ReadHealth } from '../../api/net';
 import { newUlid } from '../../app/ulid';
 import type { ReceiptsData } from '../alerts/Receipts';
 import { auditLogPath, AuditLogResponse, AuditStaffResponse, type AuditPage, type AuditQuery, type AuditStaffRow } from '../audit/api';
@@ -121,57 +122,151 @@ export interface StaffApiOptions {
   baseUrl?: string;
   newCommandId?: () => string;
   onSignedOut: () => void;
+  /** ⚠️ 00 v1.16 CR-1: the time limit of one request (default REQUEST_TIMEOUT_MS, 10 s) */
+  timeoutMs?: number;
+  /** ⚠️ 00 v1.16 CR-2: the page's monotonic clock (default performance.now) — how long a read has been in flight */
+  now?: () => number;
 }
+
+/** ⚠️ 00 v1.16 CR-4 / CR-5: what let a request go — none: the network or the time limit (CR-1) */
+type Why = 'superseded' | 'session' | 'caller';
+
+/** ⚠️ 00 v1.16 CR-4 / CR-5: the page let the request go; nothing to show, no sign of a bad network */
+const ABORTED = { ok: false, error: { kind: 'network', aborted: true } } as const satisfies HubResult<never>;
 
 export function createStaffApi(o: StaffApiOptions) {
   const fetchFn = o.fetch ?? ((input: string, init?: RequestInit) => fetch(input, init));
   const base = o.baseUrl ?? '';
   const newCommandId = o.newCommandId ?? (() => newUlid());
+  const timeoutMs = o.timeoutMs ?? REQUEST_TIMEOUT_MS;
+  const now = o.now ?? (() => performance.now());
   let session: { token: string; staffId: string } | null = null;
+  // ⚠️ 00 v1.16 §8.7 (QA14 NET): every request in flight with the session token it carried (CR-4); the reads in flight
+  // by session and path (CR-2: joined; one older than JOIN_MAX_AGE_MS is aborted and sent again)
+  interface Flight {
+    token: string | null;
+    read: boolean;
+    ctrl: AbortController;
+    why: Why | null;
+  }
+  const flights = new Set<Flight>();
+  const reads = new Map<string, { at: number; flight: Flight; done: Promise<HubResult<unknown>>; next?: Promise<HubResult<unknown>> }>();
+  /** CR-6: the hub's reads answer (false from a request with no answer until the next answer) */
+  const health: ReadHealth = createReadHealth();
+  /** CR-4: a sign-in, a switch, a sign-out or an end lets every read of the other sessions go (commands finish) */
+  const abortReadsExcept = (keep: string | null) => {
+    for (const f of [...flights]) {
+      if (!f.read || f.token === null || f.token === keep) continue;
+      f.why ??= 'session';
+      f.ctrl.abort();
+    }
+  };
+
+  /** one request on the wire: the time limit covers the reply's body too (CR-1) */
+  async function once(f: Flight, path: string, init: RequestInit): Promise<{ status: number; parsed: unknown } | Why | 'network'> {
+    flights.add(f);
+    const timer = setTimeout(() => f.ctrl.abort(), timeoutMs);
+    try {
+      const response = await fetchFn(base + path, { ...init, signal: f.ctrl.signal });
+      const parsed: unknown = await response.json().catch(() => (f.ctrl.signal.aborted ? ABORTED : null));
+      if (parsed === ABORTED) return f.why ?? 'network';
+      return { status: response.status, parsed };
+    } catch {
+      return f.why ?? 'network';
+    } finally {
+      clearTimeout(timer);
+      flights.delete(f);
+    }
+  }
 
   /** `schema`: the @pos/events Zod schema of the whole reply body; a reply that does not match is refused. */
-  async function send<T>(
+  function send<T>(
     method: 'GET' | 'POST',
     path: string,
     body?: unknown,
     withSession = true,
     schema?: { safeParse(v: unknown): { success: true; data: T } | { success: false } },
-    extra?: { sessionToken?: string; queuedAt?: number },
+    extra?: { sessionToken?: string; queuedAt?: number; signal?: AbortSignal },
   ): Promise<HubResult<T>> {
     const headers: Record<string, string> = { Authorization: `Bearer ${o.device.token}` };
-    // a queued command may carry its own person's token (Q-2); the signed-in person's own token counts as theirs
-    const own = extra?.sessionToken === undefined || extra.sessionToken === session?.token;
     if (extra?.sessionToken !== undefined) headers['X-Session-Token'] = extra.sessionToken;
     else if (withSession && session !== null) headers['X-Session-Token'] = session.token;
+    const token = headers['X-Session-Token'] ?? null;
     const queued = extra?.queuedAt === undefined ? null : queuedAtHeader(extra.queuedAt);
     if (queued !== null) headers['X-Queued-At'] = queued;
     if (body !== undefined) headers['Content-Type'] = 'application/json';
-    let response: Response;
-    try {
-      response = await fetchFn(base + path, { method, headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
-    } catch {
+    const init: RequestInit = { method, headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }) };
+    const flight = (): Flight => ({ token, read: method === 'GET', ctrl: new AbortController(), why: null });
+    const run = (f: Flight) => once(f, path, init).then((r) => answer<T>(r, token, withSession, schema, extra?.sessionToken !== undefined));
+    // CR-5: a read for a selection (its own signal) is never joined; the caller's abort lets it go
+    const signal = extra?.signal;
+    if (method !== 'GET' || signal !== undefined) {
+      const f = flight();
+      if (signal !== undefined) {
+        if (signal.aborted) return Promise.resolve(ABORTED);
+        signal.addEventListener('abort', () => ((f.why ??= 'caller'), f.ctrl.abort()), { once: true });
+      }
+      return run(f);
+    }
+    // CR-2: one read in flight per session and path
+    const key = `${token ?? ''} ${path}`;
+    const inFlight = reads.get(key);
+    if (inFlight !== undefined && now() - inFlight.at <= JOIN_MAX_AGE_MS) return inFlight.done as Promise<HubResult<T>>;
+    const f = flight();
+    const entry: { at: number; flight: Flight; done: Promise<HubResult<unknown>>; next?: Promise<HubResult<unknown>> } = { at: now(), flight: f, done: Promise.resolve(ABORTED) };
+    entry.done = run(f).then((r) => {
+      if (reads.get(key) === entry) reads.delete(key);
+      // superseded by a fresh copy of the same read: its callers get the new answer
+      return f.why === 'superseded' && entry.next !== undefined ? entry.next : r;
+    });
+    reads.set(key, entry);
+    if (inFlight !== undefined) {
+      inFlight.next = entry.done;
+      inFlight.flight.why ??= 'superseded';
+      inFlight.flight.ctrl.abort();
+    }
+    return entry.done as Promise<HubResult<T>>;
+  }
+
+  function answer<T>(
+    r: { status: number; parsed: unknown } | Why | 'network',
+    token: string | null,
+    withSession: boolean,
+    schema: { safeParse(v: unknown): { success: true; data: T } | { success: false } } | undefined,
+    replay: boolean,
+  ): HubResult<T> {
+    if (r === 'network') {
+      health.report(false);
       return { ok: false, error: { kind: 'network' } };
     }
-    const parsed: unknown = await response.json().catch(() => null);
-    if (response.status >= 200 && response.status < 300) {
+    if (typeof r === 'string') return ABORTED;
+    health.report(true);
+    const { status, parsed } = r;
+    if (status >= 200 && status < 300) {
       // a 2xx whose body was lost or cut: the outcome is unknown, so it reads as a lost reply (a queued command is
       // sent again with the same id and gets the hub's stored answer, M19)
       if (parsed === null || typeof parsed !== 'object') return { ok: false, error: { kind: 'network' } };
       if (schema === undefined) return { ok: true, data: (parsed as { data: T }).data };
       const checked = schema.safeParse(parsed);
       if (checked.success) return { ok: true, data: checked.data };
-      return { ok: false, error: { kind: 'api', status: response.status, code: 'INVALID_RESPONSE', details: {} } };
+      return { ok: false, error: { kind: 'api', status, code: 'INVALID_RESPONSE', details: {} } };
     }
     const err = (parsed as { error?: { code?: unknown; details?: unknown } } | null)?.error;
     const code = typeof err?.code === 'string' ? err.code : 'INTERNAL_ERROR';
     const details = (typeof err?.details === 'object' && err.details !== null ? err.details : {}) as Record<string, unknown>;
-    // another person's session (a queued command, Q-2) never signs the current person out: the caller sees the code
-    if (own && withSession && session !== null && SIGNED_OUT.has(code)) {
-      session = null;
-      o.onSignedOut();
-      return { ok: false, error: { kind: 'signed_out' } };
+    if (withSession && SIGNED_OUT.has(code)) {
+      // ⚠️ 00 v1.16 CR-4 (QA14-6): only the session this request carried, and only while it is still the page's, signs
+      // out. Another person's queued replay (Q-2) gets the code (its caller logs it); an earlier session's reply is
+      // dropped (a poll that left before a PIN switch never signs the new person out).
+      if (token !== null && token === session?.token) {
+        session = null;
+        abortReadsExcept(null);
+        o.onSignedOut();
+        return { ok: false, error: { kind: 'signed_out' } };
+      }
+      if (!replay) return ABORTED;
     }
-    return { ok: false, error: { kind: 'api', status: response.status, code, details } satisfies HubError };
+    return { ok: false, error: { kind: 'api', status, code, details } satisfies HubError };
   }
 
   /** 00 §6.3 envelope to `POST /commands/<kebab(commandType)>`; `opts` for a queued replay (02b §3.12). */
@@ -211,8 +306,12 @@ export function createStaffApi(o: StaffApiOptions) {
    * `GET <path>` with the session; the reply's `data`. `schema` (a Zod schema of `data`): a reply that does not
    * match is refused as INVALID_RESPONSE.
    */
-  async function query<T>(path: string, schema?: { safeParse(v: unknown): { success: true; data: T } | { success: false } }): Promise<HubResult<T>> {
-    const answer = await send<T>('GET', path);
+  async function query<T>(
+    path: string,
+    schema?: { safeParse(v: unknown): { success: true; data: T } | { success: false } },
+    opts: { signal?: AbortSignal } = {},
+  ): Promise<HubResult<T>> {
+    const answer = await send<T>('GET', path, undefined, true, undefined, opts.signal === undefined ? undefined : { signal: opts.signal });
     if (!answer.ok || schema === undefined) return answer;
     const checked = schema.safeParse(answer.data);
     return checked.success ? { ok: true, data: checked.data } : { ok: false, error: { kind: 'api', status: 200, code: 'INVALID_RESPONSE', details: {} } };
@@ -226,24 +325,32 @@ export function createStaffApi(o: StaffApiOptions) {
     staffId: () => session?.staffId ?? null,
     command,
     query,
+    /** ⚠️ 00 v1.16 CR-6: do the hub's reads answer (the header's Live) */
+    health,
 
     /** 00 staff-roster: people with a PIN (01b B3), no session; countsAsActivity false. */
     roster: () => send<{ staff: RosterPerson[]; active_session: { staff_id: string; display_name: string } | null }>('GET', '/queries/staff-roster', undefined, false),
 
     async signIn(staffId: string, pin: string, takeover: boolean): Promise<HubResult<SignedIn>> {
       const answer = await send<SignedIn>('POST', '/auth/pin', { staff_id: staffId, pin, takeover }, false);
-      if (answer.ok) session = { token: answer.data.session_token, staffId: answer.data.staff_id };
+      if (answer.ok) {
+        session = { token: answer.data.session_token, staffId: answer.data.staff_id };
+        abortReadsExcept(session.token); // ⚠️ 00 v1.16 CR-4: the earlier person's polls go
+      }
       return answer;
     },
 
     async signOut(): Promise<void> {
-      if (session !== null) await send('POST', '/auth/logout', {});
-      session = null;
+      abortReadsExcept(null); // ⚠️ 00 v1.16 CR-4: the session's reads go; the logout itself is a command
+      const was = session;
+      if (was !== null) await send('POST', '/auth/logout', {});
+      if (session === was) session = null;
     },
 
     /** The session ended on the hub (4401, idle): forget it without a call. */
     drop(): void {
       session = null;
+      abortReadsExcept(null); // ⚠️ 00 v1.16 CR-4
     },
 
     /**
@@ -252,6 +359,7 @@ export function createStaffApi(o: StaffApiOptions) {
      */
     restore(s: { token: string; staffId: string }): void {
       session = { token: s.token, staffId: s.staffId };
+      abortReadsExcept(s.token);
     },
 
     session: () => send<SessionInfo>('GET', '/queries/session'),
