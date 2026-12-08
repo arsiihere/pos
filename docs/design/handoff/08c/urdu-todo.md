@@ -66,6 +66,7 @@ Every string of the `/admin/food-cost/` page (`apps/client/src/i18n/en.ts`, keys
 | `food_cost.why_row` | {name} — {reason} — {amount} | — |
 | `food_cost.reason.item_no_recipe` | item has no recipe | — |
 | `food_cost.reason.option_no_recipe` | option has no recipe | — |
+| `food_cost.reason.recipe_not_in_config` | Recipe changed or missing in the current config — usage not counted | ترکیب بدل گئی یا موجودہ کنفیگ میں نہیں — استعمال شمار نہیں ہوا |
 | `food_cost.reason.partial_cost` | cost is partial | — |
 | `food_cost.reason.no_cost_row` | not costed | — |
 | `food_cost.items_title` | Items sold | — |

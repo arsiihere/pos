@@ -17,6 +17,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'food_cost.sales': 'فروخت (آرڈر کے دن کے حساب سے)',
   'food_cost.menu_cost_sold': 'مینو لاگت — فروخت',
   'food_cost.why_title': 'احاطہ کیوں نہیں',
+  'food_cost.reason.recipe_not_in_config': 'ترکیب بدل گئی یا موجودہ کنفیگ میں نہیں — استعمال شمار نہیں ہوا',
   'food_cost.staff_meals_voided': 'اسٹاف کا کھانا — منسوخ',
   'food_cost.staff_meals_comped': 'اسٹاف کا کھانا — مفت',
   'owner.title': 'ریسٹورنٹ سیٹ اپ',
