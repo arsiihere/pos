@@ -565,7 +565,46 @@ test('[05 v1.0.58 QA6-32 R6-32] signing into hub admin in another tab of a count
   }
 });
 
-test('[05 v1.0.58 QA6-33 R6-33] a card code typed before the hub drops out is still there when it is back (or a notice says to type it again)', async ({ browser }, info: TestInfo) => {
+// ⚠️ 05 v1.0.74 QA6-33 (lead ruling; was flaky ~6.5 %): the card code typed, then the hub drops out. The page clock and the
+// hub clock are both driven by the test (Playwright's page.clock paused, then run on in 1 s steps; the hub clock moved
+// by the same amount) — the old test passed only when the reconnect re-read the e2e hub's frozen clock before the
+// desk's 1 s tick, and looked for a text the desk never shows ('Type the code again').
+// - under 10 s: the pay panel and the code stay (the heartbeat renews the hold);
+// - 10 s or more, the bill still free: the panel closes (the hold lapsed), then comes back with the code and its "check
+//   it" notice, the hold taken again;
+// - 10 s or more, the other counter took the bill: nothing comes back — "<name> is paying this · if you charged a card,
+//   cancel that charge".
+const CODE_BACK = 'The code typed before the hub came back is shown — check it, or type the code again.';
+/** the page clock stopped here: only `runOn` moves it (the desk's 1 s tick, the heartbeat, the hold's 10 s) */
+async function stopClock(page: Page): Promise<void> {
+  // eslint-disable-next-line no-restricted-syntax -- the page's own (fake) clock, read to pause it
+  const at = await page.evaluate(() => Date.now());
+  await page.clock.pauseAt(at + 1_000);
+}
+/** the page clock on by `ms` in 1 s steps (each step's network answers land before the next); the hub clock by the same */
+async function runOn(page: Page, ms: number): Promise<void> {
+  for (let t = 0; t < ms; t += 1_000) {
+    await page.clock.runFor(1_000);
+    await page.waitForTimeout(250);
+  }
+  await hubAdvance(ms);
+}
+async function cardTyped(page: Page, lang: Lang, item: string): Promise<string> {
+  await page.clock.install();
+  await rushOff(page);
+  await signInOn(page, hub().kiosk, lang, 'Owner');
+  await shiftOpen(page, lang);
+  const { token } = await payLater(page, lang, item);
+  await openOnDesk(page, token);
+  await page.keyboard.press('*');
+  await page.keyboard.type('QA1234');
+  await expect(page.locator('[data-code]')).toHaveText('QA1234');
+  await stopClock(page);
+  return token;
+}
+const cardOpen = (page: Page) => page.locator('.dk-method.is-sel[data-method="card"]');
+
+test('[05 v1.0.74 QA6-33] a hub outage under 10 s with the card code typed: the pay panel and the code stay', async ({ browser }, info: TestInfo) => {
   t1RunsHere(info);
   test.skip(info.project.name !== 'kiosk', 'the cashier kiosk');
   const lang: Lang = 'en';
@@ -573,22 +612,71 @@ test('[05 v1.0.58 QA6-33 R6-33] a card code typed before the hub drops out is st
   const cash = await screen(browser, info.project.use.viewport!);
   try {
     const page = cash.page;
-    await rushOff(page);
-    await signInOn(page, hub().kiosk, lang, 'Owner');
-    await shiftOpen(page, lang);
-    const { token } = await payLater(page, lang, run.items.main.name);
-    await openOnDesk(page, token);
-    await page.keyboard.press('*');
-    await page.keyboard.type('QA1234');
-    await expect(page.locator('[data-code]')).toHaveText('QA1234');
+    await cardTyped(page, lang, run.items.main.name);
     await cash.context.setOffline(true);
-    await expect(page.locator('.dk-root .tk-banner--danger:not([role=alert])', { hasText: 'Hub offline' })).toBeVisible({ timeout: 40_000 });
+    await runOn(page, 7_000);
+    await expect(cardOpen(page), 'under 10 s: the panel stays').toBeVisible();
     await cash.context.setOffline(false);
-    await expect(page.locator('.dk-root .tk-banner--danger:not([role=alert])', { hasText: 'Hub offline' })).toHaveCount(0, { timeout: 40_000 });
-    await page.waitForTimeout(3_000);
-    const kept = (await page.locator('[data-code]').count()) > 0 && (await page.locator('[data-code]').textContent()) === 'QA1234';
-    if (!kept) await expect(page.locator('.dk-pay')).toContainText('Type the code again');
+    await runOn(page, 4_000);
+    await expect(cardOpen(page), 'back: the panel is still open').toBeVisible();
+    await expect(page.locator('[data-code]'), 'back: the code is kept').toHaveText('QA1234');
   } finally {
     await closeAll(info, lang, cash);
+  }
+});
+
+test('[05 v1.0.74 QA6-33] a hub outage of 10 s or more, the bill still free: the panel closes; back → the hold is taken again and the panel returns with the code ("check it")', async ({ browser }, info: TestInfo) => {
+  t1RunsHere(info);
+  test.skip(info.project.name !== 'kiosk', 'the cashier kiosk');
+  const lang: Lang = 'en';
+  const run = t1Run('bag', info, lang);
+  const cash = await screen(browser, info.project.use.viewport!);
+  try {
+    const page = cash.page;
+    await cardTyped(page, lang, run.items.main.name);
+    await cash.context.setOffline(true);
+    await runOn(page, 12_000);
+    await expect(cardOpen(page), '10 s with no heartbeat: the hold lapsed, the panel is closed').toHaveCount(0);
+    await cash.context.setOffline(false);
+    const retaken = page.waitForResponse((r) => r.url().endsWith('/commands/start-paying') && r.status() === 200, { timeout: 30_000 });
+    await runOn(page, 3_000);
+    await retaken;
+    await expect(cardOpen(page), 'back, the bill still free: the card panel is back').toBeVisible();
+    await expect(page.locator('[data-code]'), 'the code typed is back').toHaveText('QA1234');
+    await expect(page.locator('.dk-pay'), 'and says to check it').toContainText(CODE_BACK);
+  } finally {
+    await closeAll(info, lang, cash);
+  }
+});
+
+test('[05 v1.0.74 QA6-33] a hub outage of 10 s or more while the other counter takes the bill: nothing comes back — "Manager is paying this · if you charged a card, cancel that charge"', async ({ browser }, info: TestInfo) => {
+  t1RunsHere(info);
+  test.skip(info.project.name !== 'kiosk', 'two counters: the kiosk viewport');
+  const lang: Lang = 'en';
+  const run = t1Run('bag', info, lang);
+  const cash = await screen(browser, info.project.use.viewport!);
+  const other = await screen(browser, info.project.use.viewport!);
+  try {
+    const page = cash.page;
+    await rushOff(other.page);
+    await signInOn(other.page, hub().kiosk2, lang, 'Manager', '0123');
+    await shiftOpen(other.page, lang);
+    const token = await cardTyped(page, lang, run.items.main.name);
+    await cash.context.setOffline(true);
+    await runOn(page, 12_000);
+    await expect(cardOpen(page), 'the hold lapsed: the panel is closed').toHaveCount(0);
+    // the other counter takes the bill (the hub let the lapsed hold go)
+    await openOnDesk(other.page, token);
+    const took = other.page.waitForResponse((r) => r.url().endsWith('/commands/start-paying'));
+    await other.page.keyboard.press('/');
+    expect((await took).status(), 'the other counter holds the bill now').toBe(200);
+    await cash.context.setOffline(false);
+    await runOn(page, 3_000);
+    await expect(page.locator('[data-hold="other"]'), 'nothing comes back; the card warning names who has it').toContainText('Manager is paying this · if you charged a card, cancel that charge', { timeout: 10_000 });
+    await expect(cardOpen(page)).toHaveCount(0);
+    await expect(page.locator('[data-code]')).toHaveCount(0);
+    await other.page.keyboard.press('Escape');
+  } finally {
+    await closeAll(info, lang, cash, other);
   }
 });

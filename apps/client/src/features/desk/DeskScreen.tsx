@@ -730,6 +730,17 @@ export function DeskScreen(p: DeskScreenProps) {
   /** ⚠️ 05 v1.0.58 QA6-22 (R6-22): the page time of this counter's last StartPaying the hub took (its hold's heartbeat) */
   const lastBeatRef = useRef(0);
   const beatBusy = useRef(false);
+  /** ⚠️ 05 v1.0.74 QA6-33 (lead ruling): the pay panel a lapsed hold closed (no heartbeat for 10 s: the hub may give the
+   *  bill to another counter) — its method, card and code kept on this device until the hub answers again: the bill
+   *  still free → the hold is taken again and the panel comes back as it was; taken or paid elsewhere → nothing comes back
+   *  and the cashier is told to cancel a card charge they may have made */
+  const draftRef = useRef<{ key: string; method: DeskMethod; cardSel: string | null; code: string } | null>(null);
+  const draftBusy = useRef(false);
+  const [draftLost, setDraftLost] = useState<string | null>(null);
+  useEffect(() => {
+    if (draftRef.current !== null && draftRef.current.key !== selKey) draftRef.current = null;
+    if (draftLost !== null && draftLost !== selKey) setDraftLost(null);
+  }, [selKey]);
   // S2 (4): this counter's hold moved to another counter (BillTakenOver, read live) — frozen at once: the pay panel,
   // its keypad and Paid go, and so does what the customer display shows (it follows the holder, S2 (7))
   useEffect(() => {
@@ -1293,6 +1304,8 @@ export function DeskScreen(p: DeskScreenProps) {
     // QA6-22: 60 s with no key or tap — or this counter's last heartbeat is older than the hold TTL (the hub has dropped
     // the hold, so another counter may already be paying) — closes the pay panel here; no heartbeat revives a dropped hold
     if (holdingNow && held !== null && (at - lastActRef.current >= IDLE_CLOSE_MS || at - lastBeatRef.current >= HOLD_TTL_MS)) {
+      // ⚠️ 05 v1.0.74 QA6-33: the hold lapsed (never the idle minute) — the panel closes, its draft stays on this device
+      if (at - lastActRef.current < IDLE_CLOSE_MS && selKey !== null && method !== null && mixed === null) draftRef.current = { key: selKey, method, cardSel, code };
       resetPay();
       setSplitHold(null);
       setFlow((f) => (f?.kind === 'split' ? null : f));
@@ -1302,6 +1315,35 @@ export function DeskScreen(p: DeskScreenProps) {
         beatBusy.current = false;
         if (r.ok) lastBeatRef.current = p.now();
         else if (r.error.kind === 'api' && r.error.code === 'BILL_HELD_ELSEWHERE') void reread({ live: true });
+      });
+    }
+    // ⚠️ 05 v1.0.74 QA6-33: a lapsed hold's draft — StartPaying again each second until the hub answers: taken → the
+    // panel comes back as it was (the code with "check it"); refused (another counter holds it, or it is paid) → nothing
+    // comes back, and the card warning shows with who has it
+    const draft = draftRef.current;
+    if (draft !== null && draft.key === selKey && bill !== null && !holdingNow && done === null && !draftBusy.current) {
+      draftBusy.current = true;
+      void data.startPaying({ bill_ref: refNow(bill) }).then((r) => {
+        draftBusy.current = false;
+        if (draftRef.current !== draft) {
+          if (r.ok) void data.stopPaying({ bill_id: r.data.bill_id }); // the cashier moved on meanwhile
+          return;
+        }
+        if (!r.ok && r.error.kind !== 'api') return; // still no hub: tried again next second
+        draftRef.current = null;
+        void loadRows();
+        if (!r.ok) {
+          setDraftLost(draft.key);
+          void reread({ live: true });
+          return;
+        }
+        holdingRef.current = r.data.bill_id;
+        lastBeatRef.current = p.now();
+        lastActRef.current = p.now();
+        setMethod(draft.method);
+        setCardSel(draft.cardSel);
+        setCode(draft.code);
+        setCodeBack(draft.code !== '');
       });
     }
     if (frozen && tick > 0 && tick % 2 === 0) void reread(); // QA6-28: the holder's heartbeat, read every 2 s
@@ -2267,7 +2309,9 @@ export function DeskScreen(p: DeskScreenProps) {
         text={
           taken !== null
             ? fill(t('billing.desk.hold.taken'), { name: taken.by ?? t('billing.shift.someone'), time: clock(taken.at) })
-            : fill(t('billing.desk.hold.taking'), { device: holdOther!.device_name ?? '', name: holdOther!.staff_name ?? t('billing.shift.someone'), time: mmss(now - holdOther!.since) }) +
+            : draftLost === selKey
+              ? fill(t('billing.desk.draft_taken'), { name: holdOther!.staff_name ?? holdOther!.device_name ?? t('billing.shift.someone') }) // ⚠️ 05 v1.0.74 QA6-33
+              : fill(t('billing.desk.hold.taking'), { device: holdOther!.device_name ?? '', name: holdOther!.staff_name ?? t('billing.shift.someone'), time: mmss(now - holdOther!.since) }) +
               // ⚠️ 05 v1.0.52 QA4-24 (R4-24): the holder missed its heartbeat (every 20 s) — say it is offline
               (now - holdOther!.last_seen > HOLD_OFFLINE_MS ? t('billing.desk.hold.offline') : '')
         }
@@ -2281,7 +2325,7 @@ export function DeskScreen(p: DeskScreenProps) {
         body={
           <div className="tk-banner tk-banner--danger dk-hold" role="status" data-paid-elsewhere>
             <Ico n="check" />
-            <span className="grow">{paidText}</span>
+            <span className="grow">{draftLost === selKey ? `${paidText} · ${t('billing.desk.draft_card')}` : paidText}</span>
           </div>
         }
         foot={null}
