@@ -13,7 +13,7 @@ import { answer, appendOrder, billingDirectory, dealX2, FX, post, STAFF } from '
 import { statementCounter } from '../helpers/statement-counter';
 import { openSession, pairDevice, seedDirectory } from '../helpers/test-hub';
 import { append, openDay } from '../voids/fixtures';
-import { closeBill, closeBusinessDay, KIT_STOCK, kitMenu, startKit, type Kit } from './fixtures/bills';
+import { closeBill, closeBusinessDay, KIT_STOCK, kitMenu, returnedLine, startKit, type Kit } from './fixtures/bills';
 import { writeOrderCosted } from './fixtures/order-costed';
 
 let kit: Kit | undefined;
@@ -236,7 +236,7 @@ describe('[08c §6.6] GET /admin/queries/food-cost-day', () => {
     expect(d.cost_label).toBe('menu');
     // sold: FC_N 2 + FC_R 3 (a return stays sold) = 500; comp 300; void waste 100; staff meal voided 100; moved nothing
     expect(d.totals).toEqual({
-      revenue_minor: revenue,
+      revenue_minor: String(revenue), // a decimal string (§6.4's form; u3 reads number | string)
       sold_cost_minor: 500,
       comp_cost_minor: 300,
       comp_by_category: { staff_meal: 100, owner_meal: 200, guest_comp: 0, remake_quality: 0, other: 0 },
@@ -249,7 +249,7 @@ describe('[08c §6.6] GET /admin/queries/food-cost-day', () => {
       uncosted_lines: 0,
     });
     expect(d.uncovered_top).toEqual([]);
-    expect(d.items).toEqual([{ item_id: FX.naan, name: 'Naan', line_kind: 'item', units_sold: 5, revenue_minor: revenue, cost_minor: 500, fc_bp: bp(500), status: 'costed' }]);
+    expect(d.items).toEqual([{ item_id: FX.naan, name: 'Naan', line_kind: 'item', units_sold: 5, revenue_minor: String(revenue), cost_minor: 500, fc_bp: bp(500), status: 'costed' }]);
     expect(d.comps).toEqual([
       { order_item_id: 'FC_N', name: 'Naan', units: 1, comp_category: 'staff_meal', reason_code: 'Staff food', consumed_by_name: cashierName, consumed_by_kind: 'staff', cost_minor: 100 },
       { order_item_id: 'FC_N', name: 'Naan', units: 1, comp_category: 'owner_meal', reason_code: 'Owner', consumed_by_name: 'Ali Bhai', consumed_by_kind: 'meal_person', cost_minor: 100 },
@@ -276,7 +276,7 @@ describe('[08c §6.6] GET /admin/queries/food-cost-day', () => {
     expect(d.comps).toEqual([{ order_item_id: 'OL_N', name: 'Naan', units: 1, comp_category: 'other', reason_code: 'quality', consumed_by_name: null, consumed_by_kind: null, cost_minor: 100 }]);
     expect(d.totals.comp_by_category.other).toBe(100);
     // the day still open and nothing billed: revenue 0 → FC % "—" (null), coverage 10 000
-    expect(d.totals).toMatchObject({ revenue_minor: 0, fc_bp: null, fc_all_bp: null, coverage_bp: 10_000 });
+    expect(d.totals).toMatchObject({ revenue_minor: '0', fc_bp: null, fc_all_bp: null, coverage_bp: 10_000 });
   });
 
   it('[08c #29] deal rows (M-7): one items[] row with the deal\'s revenue and its parts\' cost, no part rows; a deal comp → one comps[] row with the parts\' comp cost', async () => {
@@ -291,9 +291,9 @@ describe('[08c §6.6] GET /admin/queries/food-cost-day', () => {
     const revenue = netOf(dl.deal);
     expect(revenue).toBeGreaterThan(0);
     const d = await day();
-    expect(d.items).toEqual([{ deal_id: FX.deal, name: 'Karahi combo', line_kind: 'deal', units_sold: 1, revenue_minor: revenue, cost_minor: 600, fc_bp: Math.round((600 * 10_000) / revenue), status: 'costed' }]);
+    expect(d.items).toEqual([{ deal_id: FX.deal, name: 'Karahi combo', line_kind: 'deal', units_sold: 1, revenue_minor: String(revenue), cost_minor: 600, fc_bp: Math.round((600 * 10_000) / revenue), status: 'costed' }]);
     expect(d.comps).toEqual([{ order_item_id: dl.deal, name: 'Karahi combo', units: 1, comp_category: 'guest_comp', reason_code: 'Guest', consumed_by_name: null, consumed_by_kind: null, cost_minor: 600 }]);
-    expect(d.totals).toMatchObject({ revenue_minor: revenue, sold_cost_minor: 600, comp_cost_minor: 600, comp_by_category: { staff_meal: 0, owner_meal: 0, guest_comp: 600, remake_quality: 0, other: 0 }, coverage_bp: 10_000 });
+    expect(d.totals).toMatchObject({ revenue_minor: String(revenue), sold_cost_minor: 600, comp_cost_minor: 600, comp_by_category: { staff_meal: 0, owner_meal: 0, guest_comp: 600, remake_quality: 0, other: 0 }, coverage_bp: 10_000 });
   });
 
   it('[08c #29] uncovered_top (Q-4): a karahi with "Less spicy" (no option recipe) → option_no_recipe; after an empty recipe is published for it → covered; the ten largest, grouped by item, with the first reason', async () => {
@@ -332,6 +332,56 @@ describe('[08c §6.6] GET /admin/queries/food-cost-day', () => {
         ['Naan', 'no_cost_row', netOf('UC_N')],
       ].sort((a, b) => (b[2] as number) - (a[2] as number)),
     );
+  });
+
+  it('[08c #29] comps[] trimmed by a later void latest-first (02b §3.4: a void takes comped units last; compCategoriesOf\'s rule), a row kept at 0 units; Σ comps[] cost = comp_cost_minor', async () => {
+    await start();
+    const n = takeaway([{ order_item_id: 'TR_N', item_id: FX.naan, quantity: 3 }]);
+    compLine(n, 'TR_N', 1, { comp_category: 'guest_comp', reason_code: 'Guest' });
+    compLine(n, 'TR_N', 1, { comp_category: 'staff_meal', consumed_by: STAFF.cashier, consumed_by_kind: 'staff', reason_code: 'Staff food' });
+    voidLine(n, 'TR_N', 2, 'wastage'); // takes the 1 uncomped unit, then 1 comped unit: 1 comped unit left
+    costAll(n);
+    const d = await day();
+    expect(d.comps.map((c) => [c.comp_category, c.units, c.cost_minor])).toEqual([
+      ['guest_comp', 1, 100], // the earliest comp kept
+      ['staff_meal', 0, 0], // the latest trimmed to 0, still listed
+    ]);
+    expect(d.totals.comp_cost_minor).toBe(100);
+    expect(d.comps.reduce((sum, c) => sum + (c.cost_minor ?? 0), 0)).toBe(d.totals.comp_cost_minor);
+    expect(d.totals.comp_by_category).toMatchObject({ guest_comp: 100, staff_meal: 0 });
+  });
+
+  it('[08c #29] a remake\'s live units land in comp category remake_quality (C14); the original stays sold', async () => {
+    await start();
+    const r = await returnedLine(kit!, 'remake', { prefix: 'RQ' });
+    costAll(r.order_id);
+    const d = await day();
+    expect(d.totals).toMatchObject({ comp_cost_minor: 100, comp_by_category: { staff_meal: 0, owner_meal: 0, guest_comp: 0, remake_quality: 100, other: 0 }, sold_cost_minor: 100 });
+    expect(d.comps).toEqual([]); // no LineComped: a remake is a comp by C14, not a comps[] row
+  });
+
+  it('[08c #29] uncovered_top: more than ten uncovered items → exactly the ten largest revenues; a tie by name, plain code-unit order', async () => {
+    await start();
+    // 12 synthetic menu items (naan clones), uncosted: prices 1 000 … 10 000, and two at 12 000 named 'Xa' / 'XB'
+    // (code-unit order puts 'XB' first; a locale compare would put 'Xa' first)
+    const base = branchConfig()!;
+    const naan = base.items.find((i) => i.item_id === FX.naan)!;
+    const extra = [
+      ...Array.from({ length: 10 }, (_, i) => ({ ...naan, item_id: `I_X${i + 1}`, name: `X${String(i + 1).padStart(2, '0')}`, sort_order: 100 + i, price_minor: (i + 1) * 1_000 })),
+      { ...naan, item_id: 'I_XA', name: 'Xa', sort_order: 120, price_minor: 12_000 },
+      { ...naan, item_id: 'I_XB', name: 'XB', sort_order: 121, price_minor: 12_000 },
+    ];
+    useConfig({}, { ...base, items: [...base.items, ...extra] });
+    const orders = extra.map((it, i) => takeaway([{ order_item_id: `TOP_${i}`, item_id: it.item_id }]));
+    for (const o of orders) await closeBill(kit!, { order_id: o });
+    db().prepare(`DELETE FROM sale_line_costs WHERE order_item_id LIKE 'TOP\\_%' ESCAPE '\\'`).run(); // uncosted (C2a), whatever an appender did
+    const d = await day();
+    expect(d.uncovered_top).toHaveLength(10);
+    expect(d.uncovered_top.map((u) => [u.name, u.reason, u.revenue_minor])).toEqual([
+      ['XB', 'no_cost_row', 12_000],
+      ['Xa', 'no_cost_row', 12_000],
+      ...[10, 9, 8, 7, 6, 5, 4, 3].map((k) => [`X${String(k).padStart(2, '0')}`, 'no_cost_row', k * 1_000]),
+    ]);
   });
 
   it('[08c #29] missing id → 400 with issues; unknown id → 404 BUSINESS_DAY_NOT_FOUND; open day → closed false, a closed day → true', async () => {
