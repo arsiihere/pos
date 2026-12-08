@@ -33,6 +33,7 @@ describe('[08c §6.7] OrderCosted v1', () => {
     expect(bad({ ...base, cost_basis: 'mwa' })).toBe(false);
     expect(bad({ ...base, trigger: 'reopen' })).toBe(false);
     expect(bad({ ...base, lines: [{ ...firstLine, sale_unit: 'kg' }] })).toBe(false);
+    expect(OrderCostedPayload.shape.lines.element.shape.sale_unit.options).toEqual(['piece', 'g', 'ml']); // review: ItemAdded's enum, pinned
     expect(bad({ ...base, lines: [{ ...firstLine, units: 0 }] })).toBe(false);
     expect(bad({ ...base, lines: [{ ...firstLine, added_seq: 0 }] })).toBe(false);
     expect(bad({ ...base, lines: [{ ...firstLine, line_cost_minor: -1 }] })).toBe(false);

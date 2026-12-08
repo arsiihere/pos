@@ -77,50 +77,76 @@ export function compCategoriesOf(
   }
 }
 
-// 08c AD-8: one ratio rounded once, half away from zero (= roundMinor({ num, den })); den ≤ 0 → 0n.
+// 08c AD-8: one ratio rounded once, half away from zero (= roundMinor({ num, den })); den ≤ 0 → 0n. Never throws (0n).
 export function divRound(num: bigint, den: bigint): bigint {
-  if (den <= 0n) return 0n;
-  return roundMinor({ num, den });
+  try {
+    if (den <= 0n) return 0n;
+    return roundMinor({ num, den });
+  } catch {
+    return 0n;
+  }
 }
 
 // C17 / C18: below this coverage the day is "Unreliable — recipes cover N % of sales".
 export const UNRELIABLE_BELOW_BP = 9_500;
 
-// C17: coverage by revenue in basis points; revenue 0 → 10 000 (nothing to cover). divRound once.
+// C17: coverage by revenue in basis points, divRound once, clamped to [0, 10 000]; revenue ≤ 0 → 10 000 (nothing to
+// cover; AD-21: a ±1 return residue must not read as 0 %). Never throws (10 000).
 export function coverageBp(covered: bigint, revenue: bigint): number {
-  if (revenue === 0n) return 10_000;
-  return Number(divRound(covered * 10_000n, revenue));
+  try {
+    if (revenue <= 0n) return 10_000;
+    const bp = Number(divRound(covered * 10_000n, revenue));
+    return Math.min(10_000, Math.max(0, bp));
+  } catch {
+    return 10_000;
+  }
 }
 
 // C17: a line is covered when its cost row is 'costed'; a deal when every one of its parts is (none → uncovered).
-// `null` = no cost row.
-export function isCovered(cost_status: string | null, partStatuses?: readonly (string | null)[]): boolean {
-  if (partStatuses !== undefined) return partStatuses.length > 0 && partStatuses.every((s) => s === 'costed');
-  return cost_status === 'costed';
+// `null` = no cost row. Never throws (false).
+export function isCovered(cost_status: string | null, partStatuses?: readonly (string | null)[] | null): boolean {
+  try {
+    if (partStatuses !== undefined && partStatuses !== null) return partStatuses.length > 0 && partStatuses.every((s) => s === 'costed');
+    return cost_status === 'costed';
+  } catch {
+    return false;
+  }
 }
 
-// §6.6: one cost cell = Σ line_cost_minor × figure / units over its lines, as exact fractions, rounded once. A null
-// cost (or a line with no units) is never summed as 0: it is counted in `uncosted_lines` instead (run 1 M-7).
-export function costCell(lines: readonly { line_cost_minor: number | null; figure: number; units: number }[]): { cost_minor: number; uncosted_lines: number } {
-  let num = 0n;
-  let den = 1n;
-  let uncosted = 0;
-  for (const l of lines) {
-    if (l.line_cost_minor === null || !Number.isSafeInteger(l.line_cost_minor) || nat(l.units) === 0) {
-      uncosted += 1;
-      continue;
-    }
-    const n = BigInt(l.line_cost_minor) * BigInt(nat(l.figure));
-    const d = BigInt(nat(l.units));
-    num = num * d + n * den;
-    den = den * d;
-    const g = gcd(num, den);
-    if (g > 1n) {
-      num /= g;
-      den /= g;
-    }
+type CellLine = { line_cost_minor: number | null; figure: number; units: number };
+
+// §6.6 (run 1 M-7): a line with a null cost (or no units) is never summed as 0 in a cell. The report counts such
+// lines once per day line (from its read 1), not per cell, so the count is not here. Never throws (true).
+export function isUncosted(l: CellLine): boolean {
+  try {
+    return l.line_cost_minor === null || !Number.isSafeInteger(l.line_cost_minor) || nat(l.units) === 0;
+  } catch {
+    return true;
   }
-  return { cost_minor: Number(divRound(num, den)), uncosted_lines: uncosted };
+}
+
+// §6.6: one cost cell = Σ line_cost_minor × figure / units over its costed lines (isUncosted ones skipped), as exact
+// fractions, rounded once. Never throws (0).
+export function costCell(lines: readonly CellLine[]): number {
+  try {
+    let num = 0n;
+    let den = 1n;
+    for (const l of lines) {
+      if (isUncosted(l)) continue;
+      const n = BigInt(l.line_cost_minor!) * BigInt(nat(l.figure));
+      const d = BigInt(nat(l.units));
+      num = num * d + n * den;
+      den = den * d;
+      const g = gcd(num, den);
+      if (g > 1n) {
+        num /= g;
+        den /= g;
+      }
+    }
+    return Number(divRound(num, den));
+  } catch {
+    return 0;
+  }
 }
 
 function gcd(a: bigint, b: bigint): bigint {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as root from '../index';
-import { compCategoriesOf, costCell, coverageBp, divRound, invoiceLineNet, isCovered, UNRELIABLE_BELOW_BP, usageShares } from './sale-cost';
+import { compCategoriesOf, costCell, coverageBp, divRound, invoiceLineNet, isCovered, isUncosted, UNRELIABLE_BELOW_BP, usageShares } from './sale-cost';
 
 // 08 v1.4 Part C §10.1 tests 1, 2, 3, 5, 6 (pure).
 const none = { wastage: 0, staff_meal: 0, other: 0 };
@@ -78,16 +78,42 @@ describe('[08c §10.1] sale cost pure helpers (packages/domain/src/inventory/sal
     expect(divRound(-7n, 2n)).toBe(-4n);
     expect(divRound(5n, 0n)).toBe(0n);
     expect(divRound(5n, -1n)).toBe(0n);
-    for (const name of ['usageShares', 'invoiceLineNet', 'compCategoriesOf', 'divRound', 'coverageBp', 'costCell', 'isCovered']) {
+    for (const name of ['usageShares', 'invoiceLineNet', 'compCategoriesOf', 'divRound', 'coverageBp', 'costCell', 'isCovered', 'isUncosted']) {
       expect(typeof (root as Record<string, unknown>)[name]).toBe('function');
     }
   });
 
-  it('[08c #6] cost cell: three lines of 1/3 minor sum to 1, rounded once (not 0); a null cost is not summed and is uncosted', () => {
+  it('[08c #6] cost cell: three lines of 1/3 minor sum to 1, rounded once (not 0); a null cost is not summed (isUncosted says so)', () => {
+    // review fix: costCell returns only the rounded sum; uncosted lines are counted once per day line (read 1), not per cell
     const third = { line_cost_minor: 1, figure: 1, units: 3 };
-    expect(costCell([third, third, third])).toEqual({ cost_minor: 1, uncosted_lines: 0 });
-    expect(costCell([third, { line_cost_minor: null, figure: 2, units: 2 }])).toEqual({ cost_minor: 0, uncosted_lines: 1 });
-    expect(costCell([{ line_cost_minor: 1_001, figure: 2, units: 3 }, { line_cost_minor: 500, figure: 1, units: 1 }])).toEqual({ cost_minor: 1_167, uncosted_lines: 0 }); // 667.33 + 500
-    expect(costCell([])).toEqual({ cost_minor: 0, uncosted_lines: 0 });
+    const nul = { line_cost_minor: null, figure: 2, units: 2 };
+    expect(costCell([third, third, third])).toBe(1);
+    expect(costCell([third, nul])).toBe(0);
+    expect(costCell([{ line_cost_minor: 1_001, figure: 2, units: 3 }, { line_cost_minor: 500, figure: 1, units: 1 }])).toBe(1_167); // 667.33 + 500
+    expect(costCell([])).toBe(0);
+    expect(isUncosted(nul)).toBe(true);
+    expect(isUncosted({ line_cost_minor: 5, figure: 1, units: 0 })).toBe(true);
+    expect(isUncosted(third)).toBe(false);
+  });
+
+  it('[08c review; AD-21] coverageBp is clamped to [0, 10 000]; revenue ≤ 0 → 10 000 (a ±1 return residue is not 0 %)', () => {
+    expect(coverageBp(101n, 100n)).toBe(10_000);
+    expect(coverageBp(-5n, 100n)).toBe(0);
+    expect(coverageBp(0n, -1n)).toBe(10_000);
+    expect(coverageBp(1n, -1n)).toBe(10_000);
+  });
+
+  it('[08c §4.4 never throws] the pure helpers return a neutral value on junk', () => {
+    const junk = null as never;
+    expect(divRound(junk, 2n)).toBe(0n);
+    expect(coverageBp(junk, 100n)).toBe(10_000);
+    expect(costCell(junk)).toBe(0);
+    expect(costCell([{ line_cost_minor: 1, figure: 1, units: 1 }, junk])).toBe(1); // a junk line is uncosted, skipped
+    expect(isCovered('costed', junk)).toBe(true);
+    expect(isCovered('costed', [junk] as never)).toBe(false);
+    expect(isCovered(junk, { length: 1, every: () => { throw new Error('x'); } } as never)).toBe(false);
+    expect(isUncosted(junk)).toBe(true);
+    expect(invoiceLineNet(junk, true)).toBe(0);
+    expect(compCategoriesOf(junk, 1)).toEqual([]);
   });
 });
