@@ -141,3 +141,35 @@ describe('[05 v1.0.72 QA14-18] the over-cap refusal is in the visible footer; it
     expect($$('.tk-sheet .dk-why--danger')).toHaveLength(1);
   });
 });
+
+// ⚠️ 05 v1.0.73 QA15-15 (MINOR): 25 % (Rs 700) could be typed with no warning and "New total" stayed blank — the cap was
+// only checked on submit. The hub's preview refuses over the cap with max_minor: the sheet says "The most you can give
+// is Rs N" as you type, Ask stays off, and New total shows the total at that most (never blank).
+describe('[05 v1.0.73 QA15-15] the cap is checked as you type; New total is shown', () => {
+  it('over the cap: "The most you can give is Rs 560" before any Ask, Ask off, New total = the total at the most', async () => {
+    const fx = await desk();
+    const asked: Array<{ kind: string; value: number }> = [];
+    (fx as unknown as { discountPreview: unknown }).discountPreview = async (_ref: unknown, d: { kind: 'amount' | 'percent'; value: number }) => {
+      asked.push(d);
+      if (d.kind === 'percent' && d.value > 2_000) return { ok: false, error: { kind: 'api', status: 422, code: 'DISCOUNT_TOO_LARGE', details: { max_minor: 56_000 } } };
+      return { ok: true, data: { total_minor: d.kind === 'amount' && d.value === 56_000 ? 600_000 : 610_000 } };
+    };
+    await open('T7');
+    await tap('Discount', '.dk-acts');
+    await tap('Percent', '.tk-sheet .dk-seg');
+    await type($('.tk-sheet .dk-in input') as HTMLInputElement, '25');
+    await flush(8);
+    expect(txt('.tk-sheet__f')).toContain('The most you can give is Rs 560');
+    expect($('[data-disc-cap]')).not.toBeNull();
+    await tap('Regular customer', '.tk-sheet .dk-reasons');
+    expect($('[data-disc-ask]')!.getAttribute('aria-disabled')).toBe('true');
+    expect(txt('.tk-sheet .dk-kv--b')).toContain('Rs 6,000');
+    expect(asked).toContainEqual({ kind: 'amount', value: 56_000 });
+    // under the cap: no warning, the hub's new total, Ask on
+    await type($('.tk-sheet .dk-in input') as HTMLInputElement, '10');
+    await flush(8);
+    expect($('[data-disc-cap]')).toBeNull();
+    expect(txt('.tk-sheet .dk-kv--b')).toContain('Rs 6,100');
+    expect($('[data-disc-ask]')!.getAttribute('aria-disabled')).toBeNull();
+  });
+});

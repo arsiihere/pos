@@ -162,6 +162,30 @@ describe('[05 v1.0.43 DU-15] split (SplitSheet, SplitItems, SplitPay, SplitUrdu)
     expect(txt('.dk-done__hero')).toContain('Paid');
   });
 
+  // ⚠️ 05 v1.0.73 QA15-13 (MINOR): a split person's cash change was only a 6 s toast — it stays on the pay screen with the
+  // person's number until the next payment (or another bill)
+  it('[QA15-13] Person 1 pays Rs 2,500 cash for Rs 2,208 → "Person 1 · Change Rs 292" stays on the screen; the next payment clears it', async () => {
+    await desk();
+    await open('T7');
+    await press('S');
+    await tap('3', '.dk-chips');
+    m.click($('[data-split-go]'));
+    await flush(10);
+    await press('/');
+    for (const k of '2500') await press(k);
+    await press('Enter');
+    await flush(10);
+    clock += 10_000;
+    await flush(4);
+    expect(txt('[data-part-change]')).toBe('Person 1 · Give changeRs 292');
+    await press('*');
+    expect(txt('[data-part-change]')).toBe('Person 1 · Give changeRs 292');
+    for (const k of '73Q06A') await press(k);
+    await press('Enter');
+    await flush(10);
+    expect($('[data-part-change]')).toBeNull();
+  });
+
   it('Urdu: the split sheet and the people from the Urdu table, money LTR (SplitUrdu)', async () => {
     setLanguage('ur');
     await desk();
@@ -203,7 +227,9 @@ describe('[05 v1.0.43 DU-16] discount + approval (DiscountSheet, DiscountWaiting
     expect($('[data-disc-ask]')!.getAttribute('aria-disabled')).toBeNull();
   });
 
-  it('asked: the bill steps aside into "Waiting for a manager", the next bill opens, a toast offers it back (DiscountWaiting)', async () => {
+  // ⚠️ 05 v1.0.73 QA15-6 (MAJOR, lead): the desk never changes the open bill by itself — asking keeps the bill open (it
+  // shows the wait), the row reads "Waiting for manager"; supersedes D-2's "the next bill opens"
+  it('asked: the bill STAYS open, waiting for a manager; nothing else opens (DiscountWaiting, QA15-6)', async () => {
     const fx = await desk();
     await open('T7');
     await ask10();
@@ -211,12 +237,24 @@ describe('[05 v1.0.43 DU-16] discount + approval (DiscountSheet, DiscountWaiting
     await flush(12);
     expect($('.tk-sheet')).toBeNull();
     expect(fx.openRequests().map((r) => r.kind)).toEqual(['discount']);
-    expect(txt('.dk-bh h1')).toBe('Table 4 + 5');
-    expect(txt('.tk-toast')).toBe(' T7 moved to “Waiting for a manager”. Next bill opened.Open');
+    expect(txt('.dk-bh h1')).toBe('Table 7');
+    expect(txt('.tk-toast')).not.toContain('Next bill opened');
     const t7 = $$('.dk-row--wait').find((r) => (r.textContent ?? '').includes('Table 7'));
     expect(t7!.textContent).toContain('Waiting for manager · 0′');
-    await tap('Open', '.tk-toast');
+  });
+
+  it('[QA15-6, QA15-14] rejected on the manager’s phone: the same bill stays open; the notice names the bill', async () => {
+    const fx = await desk();
+    await open('T7');
+    await ask10();
+    m.click($('[data-disc-ask]'));
+    await flush(12);
+    fx.reject();
+    await frame();
+    await frame();
     expect(txt('.dk-bh h1')).toBe('Table 7');
+    expect(txt('.tk-toast')).toContain('T7');
+    expect(txt('.tk-toast')).toContain('Discount rejected');
   });
 
   it('approved on the manager’s phone: back on top with "Approved", the new total and a toast (DiscountApproved)', async () => {

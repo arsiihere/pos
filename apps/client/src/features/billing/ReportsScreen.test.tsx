@@ -163,7 +163,7 @@ describe('[05 §8 Reports, §6] Today so far (frame XReport)', () => {
       ['Net after credits', 'Rs 451,366', 'so far today'],
       // ⚠️ 05 v1.0.37 §6 (6) (BUG-20): Bills (customer bills) with the invoices named under it
       ['Bills', '86', '86 invoices · 1 credit note'],
-      ['Average bill', 'Rs 5,248', 'sales ÷ bills (a split bill counts once)'],
+      ['Average bill', 'Rs 5,248', 'net sales ÷ bills (a bill refunded in full is left out; a split bill counts once)'],
       ['Fiscal', '3 waiting', '83 accepted · 0 not accepted'],
     ]);
   });
@@ -173,7 +173,8 @@ describe('[05 §8 Reports, §6] Today so far (frame XReport)', () => {
     const v = await show(setup({ x: { ok: true, data: { report: { ...base, sales: { ...base.sales, invoice_count: 6 }, bills: { count: 5, average_minor: 100_000 } }, staff_names: NAMES } } }));
     const kpis = [...v.container.querySelectorAll('.b5-kpi')].map((k) => [k.querySelector('span')?.textContent, k.querySelector('b')?.textContent, k.querySelector('small')?.textContent]);
     expect(kpis[1]).toEqual(['Bills', '5', '6 invoices · 1 credit note']);
-    expect(kpis[2]).toEqual(['Average bill', 'Rs 1,000', 'sales ÷ bills (a split bill counts once)']);
+    expect(kpis[2]).toEqual(['Average bill', 'Rs 1,000', 'net sales ÷ bills (a bill refunded in full is left out; a split bill counts once)']);
+    // ⚠️ 05 v1.0.73 QA15-16: the line states the formula the figure uses (net of returns; a bill refunded in full is not in the divisor)
     expect(v.container.querySelector('.b5-kpis')?.textContent).not.toContain('Invoices');
   });
 
@@ -216,8 +217,10 @@ describe('[05 §8 Reports, §6] Today so far (frame XReport)', () => {
     expect(rowText(v, 'Payments by mode')).toEqual([
       'Cash · in264,749',
       'Cash · back−325',
-      'Cash · change given41,880',
       'Card165,210',
+      // ⚠️ 05 v1.0.73 QA15-17: the change given is a memo outside the payment lines ("in" is already net of it) — never a
+      // line that adds into the section
+      'Cash change given · already out of “in” (not added)41,880',
       'Takings by person',
       'Sana300,000',
       'Brought forward0',
@@ -684,5 +687,15 @@ describe('[05 §8 i18n] texts', () => {
     setLanguage('ur');
     const v = await show(setup());
     expect(seg(v, 'Today so far')).toBeTruthy();
+  });
+});
+
+// ⚠️ 05 v1.0.73 QA15-17 (MINOR): DR-0001's "Comps, voids, reopens" had no row for the Rs 400 taken off at pay (T1 160 +
+// T8 240: held rounds removed, 05 v1.0.72 QA14-12) — the report names them under Comps, voids, reopens (absent when none)
+describe('[05 v1.0.73 QA15-17] held items removed at pay are listed under Comps, voids, reopens', () => {
+  it('"Held items removed at pay 2 · 400" after the voids; absent when none', async () => {
+    const x = report({ held_removed: { count: 2, value_minor: 40_000 } });
+    const v = await show(setup({ x: { ok: true, data: { report: x, staff_names: NAMES } } }));
+    expect(rowText(v, 'Comps, voids, reopens')).toEqual(['Comps2,900', 'Comp removals1 · 1,450', 'Voids · Wastage3 · 900', 'Held items removed at pay2 · 400', 'Reopens1 · 5,996', 'asked Sana, approved Imran']);
   });
 });
