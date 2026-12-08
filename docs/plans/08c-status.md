@@ -3,6 +3,7 @@
 Plan: `08c-plan.md`. Spec: `docs/specs/08_Inventory_Costing_Spec_v1.4.md` **Part C** (= 08c v1.1, APPROVED 2026-12-08), with 05 v1.0.74 (Q-1, Q-2), 02b v1.0.49 (O-1 – O-3), 01a v2.16 (A-0 – A-3), 01b v1.18 (B-1), 00 v1.17 (H-1), Foundation v1.18 §6.2 (F-1), Part B P-5. Integration branch: `module-08c`. Only the integrator (orchestrator session) edits this file.
 
 > **Status (owner summary, newest first):**
+> - 2026-12-08 (later): Phase 0 built (P0.2 – P0.4 + B-1's PATCH, AD-20), two fresh reviewers: 0 BLOCKER; findings fixed (G-1 provisional; kit gets a real `CloseBusinessDay`). PR #627 (docs) gate red only on an e2e shard timeout (kiosk 5/5, every test green; re-run refused, 403) → its commits ride in the Phase 0 PR. **Rulings asked (non-blocking): G-1, G-2.**
 > - 2026-12-08: `module-08c` created at `module-02b-tk` @ `78727cb2` (gate green on that commit); the spec branch (`origin/spec/08c-sale-cost`, not in the base) comes in flattened by PR #627 (docs only, AD-15). `origin/module-08d` has no 08d code yet (it is an ancestor of `module-02b-tk`): nothing to import; 08c builds every "Shared with 08d" piece. P0.0 gap sweep done: **no spec–code contradiction**; small gaps recorded as AD-1 – AD-19. Phase 0 (P0.2 – P0.4) next.
 
 ## Gates
@@ -76,7 +77,8 @@ Plan: `08c-plan.md`. Spec: `docs/specs/08_Inventory_Costing_Spec_v1.4.md` **Part
 
 | # | Gap | Options | Ruling |
 |---|---|---|---|
-| — | none so far | | |
+| G-1 | **`partial_items` for a prepared item that cannot be exploded.** Part C P-5 lists "depth limit" among the named items; Part D Dp-3 says a cooked explosion that is partial **with an empty** `partial_items` ("batch recipe version gone, depth on a prepared item") flags every A-item, so nothing goes silently `over`. Reviewer A (P0.2) found the two read differently | **(a) Rec, built (provisional):** `partial_items` names the items dropped at a line (missing yield, unit, unknown item); a prepared item with no usable batch recipe, a cycle or depth > 3 sets `partial` and names nothing (Dp-3). 08c's figures are the same either way. Spec patch for 08 v1.4.1: P-5 "depth limit" → "(a prepared item that cannot be exploded is not named, Dp-3)". **(b)** name the prepared item (P-5 literal); then 08d's empty-set fallback never fires for depth | *asked* |
+| G-2 | **01b B-1 "+1 read" for a chips-alone / kinds-alone PATCH.** The PATCH already reads the branch row under its lock; the stored chips and kinds come from it, so the measured count stays **7** (pgCounter), not 8 | **(a) Rec, built:** keep 7; spec patch "+0 (the locked row read carries the stored chips)". **(b)** add the separate read to match the text | *asked* |
 
 ## As-built decisions (AD): small gaps, plan Rec applied
 
@@ -100,6 +102,11 @@ Plan: `08c-plan.md`. Spec: `docs/specs/08_Inventory_Costing_Spec_v1.4.md` **Part
 | AD-16 | cloud tests share one DB | each cloud lane worktree uses its own `pos_test_<task>` | w1, w2 |
 | AD-17 | `CommandCtx` has no logger | 08c's hooks take a logger by a bind at registration (the `bindDayClose({ clock, warn })` pattern, `billing/index.ts:183`) | b1, b2 |
 | AD-18 | spec cites `close-business-day.ts:43–55` / `:101–121` | as found (`:45–56`, `:106–121`) | — |
+| AD-20 | 0028's CHECK makes the base generic settings PATCH fail (500) on a chips-length change until B-1 exists | B-1's PATCH part (three shapes, typed + generic, #32 PATCH half) moved from **w1 into Phase 0**; w1 keeps A-1 / A-2 snapshot delivery, #32 delivery half, #38 cloud half. Side effect: the branch-settings version hash includes the kinds → one `CONFIG_STALE` per open owner app at deploy | P0 (w1) |
+| AD-21 | `coverageBp` with revenue < 0 (a ±1 return residue) or covered > revenue | clamped to [0, 10 000]; revenue ≤ 0 → 10 000 (as revenue 0, C17) | P0.2 |
+| AD-22 | out-of-row type-only client edits once `comp_reason_chip_kinds` joined `BranchEngineSettings`: `owner/branches/KitchenTiming.tsx` (`NumericKey` Exclude), `BranchSettings.test.tsx` number-input list | accepted (typecheck); the Kind select is u1's | P0 |
+| AD-23 | #32 "first of two duplicate labels" cannot go through the wire (chips are unique ignoring case; a stored duplicate breaks GET) | covered by the pure C9 test (#4); the wire test uses reorder / rename | P0 |
+| AD-24 | test kit: a fix return also adds a Rs 0 `return_of` line (no `ItemReturned`); a weighed remake has `quantity` null (C6: cost from the original's weight); `nextDay` runs the real `CloseBusinessDay` (raw close only with `{ raw: true }`); "D closed, D+1 not opened" keeps `business_day` with `closed_at` set | as built; lanes reuse `apps/hub/test/inventory/fixtures/*` | P0.4 |
 | AD-19 | the C4a flag reads `ctx.state.business_day?.closed_at === null` (a null `business_day` → no re-cost) | as C4a | b1, b2 |
 
 ## Tasks
@@ -107,10 +114,10 @@ Plan: `08c-plan.md`. Spec: `docs/specs/08_Inventory_Costing_Spec_v1.4.md` **Part
 | Task | Lane | Branch | PR | State |
 |---|---|---|---|---|
 | P0.0 gap sweep | 0 | — | — | **done** (this board) |
-| P0.1 cut + board | 0 | `lane-p0/p0.1-spec` | #627 | open |
-| P0.2 shared domain + events | 0 | `lane-p0/phase0` | — | next |
-| P0.3 migrations + O-3 | 0 | `lane-p0/phase0` | — | — |
-| P0.4 hooks registry + test kit | 0 | `lane-p0/phase0` | — | — |
+| P0.1 cut + board | 0 | `lane-p0/p0.1-spec` | #627 → in the Phase 0 PR | superseded |
+| P0.2 shared domain + events | 0 | `lane-p0/phase0` | PR-P0 | review done, gate |
+| P0.3 migrations + O-3 | 0 | `lane-p0/phase0` | PR-P0 | review done, gate |
+| P0.4 hooks registry + test kit | 0 | `lane-p0/phase0` | PR-P0 | review done, gate |
 | k1 projection + memo | K | `lane-K/k1` | — | — |
 | k2 costing core | K | `lane-K/k2` | — | — |
 | b1 bill-close appender | B | `lane-B/b1` | — | — |
