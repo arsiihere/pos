@@ -35,6 +35,11 @@ describe('errors', () => {
     expect(ErrorCatalogue).toHaveProperty('RATE_LIMITED', { status: 429 });
   });
 
+  it('[08c F-1; 08 C§9; F v1.18 §6.2] registers BUSINESS_DAY_NOT_FOUND and MEAL_PERSON_NOT_FOUND (404)', () => {
+    expect(ErrorCatalogue).toHaveProperty('BUSINESS_DAY_NOT_FOUND', { status: 404 });
+    expect(ErrorCatalogue).toHaveProperty('MEAL_PERSON_NOT_FOUND', { status: 404 });
+  });
+
   it('[F §6.2] every DomainError code used in source is in the catalogue', () => {
     const root = fileURLToPath(new URL('../../..', import.meta.url));
     const files = [...walk(join(root, 'apps')), ...walk(join(root, 'packages'))].filter((path) =>

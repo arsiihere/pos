@@ -229,7 +229,9 @@ describe('GET / PATCH /v1/admin/branches/:branch_id/settings: engine fields (01b
   });
 
   it('[01b B-6; 03b §4.5 B-2] the fields are exactly engine_settings of BranchConfigSnapshotSchemaV4 (served_estimate_ms, ready_window_ms, kds_offline_ms included)', () => {
-    expect(Object.keys(DEFAULTS).sort()).toEqual(Object.keys(BranchConfigSnapshotSchemaV4.shape.engine_settings.shape).sort());
+    // ⚠️ 08c (01b row B-1, P0.2): the snapshot's optional comp_reason_chip_kinds joins the settings wire with w1
+    const snapshotKeys = Object.keys(BranchConfigSnapshotSchemaV4.shape.engine_settings.shape).filter((k) => k !== 'comp_reason_chip_kinds');
+    expect(Object.keys(DEFAULTS).sort()).toEqual(snapshotKeys.sort());
   });
 
   it('[01b B-6] a missing settings row on read is an error, not a default', async () => {
