@@ -81,6 +81,9 @@ describe('[08c §4.5 Q-1; 05 v1.0.74 §6.12] CloseSplit calls the appenders at t
     openDay(hub, { menu: voidsMenu(), stock: { [FX.stock]: 1_000_000, [VX.naanStock]: 1_000 } });
     cashier = signInOn(hub, STAFF.cashier, drawerDevice(hub, 'Counter kiosk'));
     ok(await post(hub, cashier, 'open-shift', 'OpenShift', { float_minor: 0, as_drawer: true }));
+    // ⚠️ 08c §4.5 Q-2 (run 2 n-11): the test hub registers 08c's bill-close appender (b1) as the boot does; this file
+    // tests the 05 list itself with its in-test recorder only
+    resetBillCloseAppenders();
     registerBillCloseAppender(recorder);
   });
 
