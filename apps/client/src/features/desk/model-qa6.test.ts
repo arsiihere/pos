@@ -20,16 +20,24 @@ describe('[05 v1.0.58 QA6-20] stableOrder', () => {
     expect([...memo.keys()]).toContain('A');
     expect([...memo.keys()]).not.toContain('B');
   });
-  it('a row that gets its bill id (payment started) is still the same row', () => {
+  // ⚠️ 05 v1.0.74 QA16-5 (MAJOR) supersedes the group freeze: a row that turns "asked" moves to Waiting to pay at once on
+  // every counter, the one that has it open included (was: kept "Still eating" while pinned / paying); within a group a
+  // known row still keeps its place (below)
+  it('a row that gets its bill id (payment started) is still the same row — and in the group the hub says', () => {
     const memo = new Map();
-    stableOrder([{ ...row('A', null, 10) }], memo, key);
-    const again = stableOrder([{ ...row('A', 300, 99), bill_id: 'B1' } as DeskRow], memo, (r) => r.bill_id ?? r.order_id ?? '', 'A');
-    expect([again[0]!.asked_at, again[0]!.opened_at]).toEqual([null, 10]);
+    stableOrder([{ ...row('A', null, 10) }, row('Z', null, 20)], memo, key);
+    const again = stableOrder([row('Z', null, 20), { ...row('A', 300, 99), bill_id: 'B1' } as DeskRow], memo, (r) => r.bill_id ?? r.order_id ?? '', 'A');
+    expect(again.map((r) => r.asked_at)).toEqual([300, null]);
   });
-  it('the row the cashier is on keeps its place even when it turns "asked" (paying it)', () => {
+  it('[QA16-5] the row the cashier is on moves to Waiting to pay at once when it is asked', () => {
     const memo = new Map();
     stableOrder([row('A', null, 10)], memo, key);
-    expect(stableOrder([row('A', 300, 10)], memo, key, 'A')[0]!.asked_at).toBeNull();
+    expect(stableOrder([row('A', 300, 10)], memo, key, 'A')[0]!.asked_at).toBe(300);
+  });
+  it('[QA16-5] within its group the open row keeps its place (a later re-ask never reorders it)', () => {
+    const memo = new Map();
+    stableOrder([row('A', 100, 10), row('B', 200, 20)], memo, key);
+    expect(stableOrder([row('A', 400, 10), row('B', 200, 20)], memo, key, 'A').map((r) => r.asked_at)).toEqual([100, 200]);
   });
 });
 
@@ -75,11 +83,12 @@ describe('[05 v1.0.72 QA14-24] Enter opens the only match by table or name', () 
 });
 
 describe('[05 v1.0.58 QA6-20] stableOrder while paying', () => {
-  it('no known row changes group while the cashier is on a pay screen; a new row still comes in', () => {
+  // ⚠️ 05 v1.0.74 QA16-5: while the cashier is on a pay screen an ask still moves its row (both counters' To pay equal)
+  it('[QA16-5] an ask moves its row while the cashier is on a pay screen; a new row still comes in', () => {
     const memo = new Map();
     stableOrder([row('A', null, 10), row('B', 50, 20)], memo, key);
     const out = stableOrder([row('A', 70, 10), row('B', 50, 20), row('C', null, 30)], memo, key, 'B', true);
-    expect(out.map((r) => r.asked_at)).toEqual([null, 50, null]);
+    expect(out.map((r) => r.asked_at)).toEqual([70, 50, null]);
   });
 });
 
@@ -89,7 +98,8 @@ describe('[05 v1.0.58 QA6-20] the paid row by its bill id only', () => {
     stableOrder([row('A', null, 10)], memo, key);
     const billRow = { order_id: null, seating_id: null, bill_id: 'B1', asked_at: 300, opened_at: 99 } as unknown as DeskRow;
     const out = stableOrder([billRow], memo, (r) => r.order_id ?? r.bill_id ?? '', ['A', 'B1'], true);
-    expect([out[0]!.asked_at, out[0]!.opened_at]).toEqual([null, 10]);
+    // ⚠️ 05 v1.0.74 QA16-5: in the hub's group (asked) — was [null, 10] (frozen in Still eating)
+    expect([out[0]!.asked_at, out[0]!.opened_at]).toEqual([300, 99]);
   });
 });
 

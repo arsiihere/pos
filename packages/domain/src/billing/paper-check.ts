@@ -93,9 +93,9 @@ const sections = (parts: Part[]): Row[][] => {
 class Checker {
   readonly problems: PaperProblem[] = [];
   constructor(private readonly slackPerRow: number) {}
-  eq(rule: string, terms: ReadonlyArray<Row | number>, printed: Row | number): void {
+  eq(rule: string, terms: ReadonlyArray<Row | number>, printed: Row | number, o: { exact?: boolean } = {}): void {
     const val = (x: Row | number) => (typeof x === 'number' ? x : (x.amount ?? 0));
-    const rounded = [...terms, printed].filter((x) => typeof x !== 'number' && x.whole).length;
+    const rounded = o.exact === true ? 0 : [...terms, printed].filter((x) => typeof x !== 'number' && x.whole).length;
     const sum = terms.reduce<number>((a, x) => a + val(x), 0);
     const want = val(printed);
     if (Math.abs(sum - want) > this.slackPerRow * rounded) this.problems.push({ rule, sum, printed: want });
@@ -178,7 +178,8 @@ function dayPaper(parts: Part[], c: Checker): void {
     if (reasons.length > 0) c.eq('Σ discount reasons = "Discounts"', reasons, -disc.amount!);
   }
   if (net !== undefined && total !== undefined) {
-    c.eq('"Net sales (items)" + service charge + tax + rounding = "Total"', sales.slice(sales.indexOf(net), sales.indexOf(total)).filter((r) => r.amount !== null), total);
+    // ⚠️ 05 v1.0.74 QA16-9: exact — the rounding row is what the printed lines leave to the Total (DR-0002 read 3,466)
+    c.eq('"Net sales (items)" + service charge + tax + rounding = "Total"', sales.slice(sales.indexOf(net), sales.indexOf(total)).filter((r) => r.amount !== null), total, { exact: true });
   }
   const credits = slice('CREDITS');
   const head = find(credits, /^Credits \(\d+\)$/);

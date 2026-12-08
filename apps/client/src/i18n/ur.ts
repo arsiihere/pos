@@ -2570,6 +2570,14 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'audit.action.held_removed': 'رکی ہوئی چیزیں ادائیگی پر ہٹا دی گئیں',
   'errors.BILL_HELD_ELSEWHERE': '{name} دوسرے کاؤنٹر پر اس بل کی ادائیگی لے رہے ہیں',
   'billing.desk.hold.taking': '{device} ({name}) ادائیگی لے رہا ہے · {time}',
+  'billing.desk.next_all_held': 'انتظار کے سب بل کسی اور کاؤنٹر پر کھلے ہیں',
+  'billing.desk.draft_taken': '{name} یہ بل لے رہے ہیں · اگر آپ نے کارڈ چارج کیا ہے تو وہ چارج منسوخ کریں',
+  'billing.desk.draft_card': 'اگر آپ نے کارڈ چارج کیا ہے تو وہ چارج منسوخ کریں',
+  'billing.desk.credit_reprint': 'کریڈٹ نوٹ {ref} دوبارہ پرنٹ کریں · DUPLICATE',
+  'billing.desk.comp_undo': 'دوبارہ چارج کریں',
+  'billing.desk.comp_undone': '{item} دوبارہ چارج ہو گیا',
+  'billing.desk.comp_paid': 'بل ادا ہو چکا — مفت آئٹم صرف کھلے بل پر واپس ہوتا ہے',
+  'billing.desk.comp_offline': 'آف لائن — ہب واپس آنے پر مفت آئٹم واپس لیں',
   'alert.petty_cash.in_card': 'پیٹی کیش اندر · {name} · {amount}', // ⚠️ 05 v1.0.57 P11: draft
   'alert.petty_cash.out_card': 'پیٹی کیش باہر · {name} · {amount}', // ⚠️ 05 v1.0.57 P11: draft
   'alert.discount.replaces': '{what} کی رعایت کی جگہ', // ⚠️ 05 v1.0.57 P9: draft
@@ -2586,6 +2594,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.desk.settled_q': 'کچھ باقی نہیں',
   'billing.desk.settled_hint': 'یہ بل پہلے ہی ادا ہو چکا ہے۔ اسے بند کریں — نہ کوئی طریقہ، نہ کوئی رقم۔',
   'billing.desk.disc_add_note': 'نوٹ لکھیں',
+  'billing.desk.disc_refused': '{amount} کم · منظور نہیں',
   'billing.desk.disc_err_title': 'رعایت نہیں مانگی گئی',
   'billing.desk.disc_replaces': 'اس بل پر {amount} رعایت ہے ({reason})۔ نئی رعایت اس کی جگہ لے گی — مینیجر منظور کرتا ہے۔', // ⚠️ 05 v1.0.54 QA5-40: draft
   'billing.desk.credit_row': 'کریڈٹ نوٹ {ref}', // ⚠️ 05 v1.0.54 QA5-3: draft
