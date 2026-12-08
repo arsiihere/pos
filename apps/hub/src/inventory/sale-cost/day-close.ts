@@ -119,6 +119,12 @@ function say(level: 'info' | 'warn' | 'error', fields: Record<string, unknown>, 
   }
 }
 
+/** Log ids capped: the first 20 and the total count. */
+const LOGGED_IDS = 20;
+function capped(ids: Array<string | null>): { order_item_ids: Array<string | null>; count: number } {
+  return { order_item_ids: ids.slice(0, LOGGED_IDS), count: ids.length };
+}
+
 /** C2a `code`: the error's own code (SQLite / DomainError), else its class name; never its message. */
 function codeOf(error: unknown): string {
   if (typeof error === 'object' && error !== null) {
@@ -142,11 +148,9 @@ export function costOnDayClose(ctx: CommandCtx): EventDraft[] {
     const result = costLines(inputs, rows, { branch_id: ctx.branch.branchId, now_ms: started });
     // log codes and fields as b1's bill-close appender (ids and counts only)
     const withoutDay = result.skipped.filter((s) => s.reason === 'no_business_day').map((s) => s.order_item_id);
-    if (withoutDay.length > 0) say('warn', { trigger, bill_id: null, lines: withoutDay.length, order_item_ids: withoutDay }, 'sale_cost.line_without_day');
+    if (withoutDay.length > 0) say('warn', { trigger, bill_id: null, ...capped(withoutDay) }, 'sale_cost.line_without_day');
     const malformed = result.skipped.filter((s) => s.reason === 'malformed').map((s) => s.order_item_id);
-    if (malformed.length > 0) say('error', { trigger, bill_id: null, code: 'line_malformed', order_item_ids: malformed }, 'sale_cost.failed');
-    const afterClose = rows.filter((r) => r.after_close === 1 && r.business_day_id !== null).length;
-    if (afterClose > 0) say('warn', { trigger, lines: afterClose }, 'sale_cost.line_after_close');
+    if (malformed.length > 0) say('error', { trigger, bill_id: null, code: 'line_malformed', ...capped(malformed) }, 'sale_cost.failed');
 
     const drafts: EventDraft[] = [];
     const tally = { orders: 0, lines: 0, partial: 0, no_recipe: 0 };
@@ -184,11 +188,21 @@ export function costOnDayClose(ctx: CommandCtx): EventDraft[] {
       }
     };
     wrap(result.new_lines, 'day_close');
+    // a line after its day's close: counted only when it is in a day_close draft (not a fix, a C4a row or a skip)
+    const drafted = new Set(drafts.filter((d) => (d.payload as OrderCostedPayload).trigger === 'day_close').flatMap((d) => (d.payload as OrderCostedPayload).lines.map((l) => l.order_item_id)));
+    const afterClose = rows.filter((r) => r.after_close === 1 && drafted.has(r.order_item_id)).length;
+    if (afterClose > 0) say('warn', { trigger, lines: afterClose }, 'sale_cost.line_after_close');
     wrap(result.weight_change, 'weight_change');
     say('info', { trigger, ...tally, ms: ctx.clock.branchNow() - started }, 'sale_cost.costed');
     return drafts;
   } catch (error) {
-    if (!ctx.tx.db.inTransaction) throw error; // C2a (run 2 N-1): the transaction is gone — fail the close cleanly
+    let alive: boolean;
+    try {
+      alive = ctx.tx.db.inTransaction;
+    } catch {
+      alive = false; // cannot tell: treat the transaction as gone
+    }
+    if (!alive) throw error; // C2a (run 2 N-1): the transaction is gone — fail the close cleanly
     say('error', { trigger, bill_id: null, code: codeOf(error) }, 'sale_cost.failed');
     return [];
   }
