@@ -61,7 +61,7 @@ async function main(): Promise<void> {
     if (r) await s.logout();
   }
   for (const [name, device] of [
-    ["Sana", "counter2"],
+    ["Bilal", "counter2"], // QA17-22: Sana is listed on Counter 2 now
     ["Bilal", "imranPhone"],
     ["Sana", "tablet1"],
     ["Imran", "tablet2"],

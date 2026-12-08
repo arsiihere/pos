@@ -45,7 +45,7 @@ pre-paired token in that origin, then opens the app. After that, the plain `/sta
 |---|---|---|
 | Counter 1 kiosk | `http://<LAN_IP>:3301/qa/device` | shared (everyone); the scenarios' drawer (Sana) |
 | Customer display | `http://<LAN_IP>:3301/staff/#/customer-display` | a **second window on the Counter 1 origin** (it follows Counter 1) |
-| Counter 2 kiosk | `http://<LAN_IP>:3302/qa/device` | listed: Nadia (her manager answers), Ali, Zain, Arsalan |
+| Counter 2 kiosk | `http://<LAN_IP>:3302/qa/device` | listed: Nadia (her manager answers), Ali, Zain, Sana (QA17-22), Arsalan |
 | Tablet 1 | `http://<LAN_IP>:3303/qa/device` | listed: waiters Bilal, Owais + Zain (Senior cashier, own-PIN discount: the senior-role tablet test) |
 | Tablet 2 | `http://<LAN_IP>:3304/qa/device` | listed: waiters Bilal, Owais only |
 | Imran's phone (approver) | `http://<LAN_IP>:3305/qa/device` | listed: Imran. Open it on a real phone on the same Wi-Fi |

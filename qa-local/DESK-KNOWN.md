@@ -44,5 +44,6 @@ it behaves differently from what is written.
 |---|---|
 | B10.5 (Day 2) | Separate tax for card vs wallet |
 | Refund to card | Giving a card bill's money back to the card (QA12-7) |
+| Owner app sales / day view | The owner app has no sales / day view yet: a later module (QA17-5) |
 | B10.3 | Renaming a branch |
 | Cross-floor move | Moving a table to another floor from the hub |

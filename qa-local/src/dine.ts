@@ -534,7 +534,7 @@ export function buildDineSheet(host?: string): string {
     ['KDS Handi', url('kdsHandi'), 'station Handi (handi, daal, breakfast)'],
     ['KDS Drinks', url('kdsDrinks'), 'station Drinks (Fresh Lime, Mint Margarita)'],
     ['Pass tablet', url('passTablet'), 'the Pass (assembler): Kashif; listed: Kashif, Imran, Arsalan'],
-    ['Counter 2', url('counter2'), 'listed kiosk: Nadia, Ali, Zain, Arsalan; hub admin: ' + `${deviceOrigin(ip, DESK_DEVICES[1]!)}/admin`],
+    ['Counter 2', url('counter2'), 'listed kiosk: Nadia, Ali, Zain, Sana, Arsalan; hub admin: ' + `${deviceOrigin(ip, DESK_DEVICES[1]!)}/admin`],
     ['Owner app', `http://${ip}:${PORTS.cloud}/owner/`, `${OWNER.email} / ${OWNER.password}`],
     ['Control', `http://${ip}:${PORTS.control}/`, 'cut / restore one device\'s network (offline tests)'],
   ];
