@@ -95,6 +95,8 @@ interface Tile {
   ready_units?: number;
   counter_ready_units?: number;
   refunded?: true;
+  held_orders?: number;
+  lock?: unknown;
 }
 async function tileOf(request: APIRequestContext, p: Person, table: string): Promise<Tile> {
   const body = await p.query<{ floors: Array<{ zones: Array<{ tables: Tile[] }> }> }>(request, 'table-map');
@@ -908,11 +910,34 @@ test('[golden service 14 · QA14-14] a fully refunded bill\'s unserved food: off
 // ------------------------------------------------------------------------------------------------ QA round 15
 
 /** a free table of `tables`, with the tablet and person of its zone (Bilal: Main / Family, Owais: Upper) */
+/** every dine-in table of the fixture: earlier steps leave some seated, paid or to clean */
+const ANY = ['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'T9', 'T10', 'T11', 'T12'];
+const anyFrom = (first: string[]): string[] => [...first, ...ANY.filter((x) => !first.includes(x))];
+
 async function freeTable(request: APIRequestContext, tables: string[]): Promise<{ table: string; page: Page; waiter: Person }> {
   for (const x of tables) {
     if ((await tileOf(request, bilal, x)).state !== 'FREE') continue;
     const upper = /^T(8|9|10|11|12)$/.test(x);
     return { table: x, page: screens[upper ? 'tablet2' : 'tablet1']!.page, waiter: upper ? owais : bilal };
+  }
+  // the earlier steps hold every table: free one as a waiter would — a paid table cleaned, else a seated table with no
+  // order (Guests left), else a table with everything served paid at the hub and cleaned
+  for (const pass of ['paid', 'seated', 'pay'] as const) {
+    for (const x of tables) {
+      const tile = await tileOf(request, bilal, x);
+      const upper = /^T(8|9|10|11|12)$/.test(x);
+      const waiter = upper ? owais : bilal;
+      // nothing owed to the table (no food coming, no held round), no one ordering at it
+      const settled = tile.food_pending !== true && (tile.unserved_count ?? 0) === 0 && (tile.held_orders ?? 0) === 0 && tile.lock == null;
+      const payable = ['FOOD_ON_TABLE', 'BILL_REQUESTED'].includes(tile.state);
+      if (!settled || !(pass === 'paid' ? tile.state === 'NEEDS_CLEANING' : pass === 'seated' ? tile.state === 'SEATED' : payable)) continue;
+      if (pass === 'pay') await payAtHub(request, sana, x);
+      const page = screens[upper ? 'tablet2' : 'tablet1']!.page;
+      await ui.openTable(page, x, floorOf(x));
+      await ui.markClean(page);
+      await expect.poll(async () => (await tileOf(request, bilal, x)).state, `${x} cleaned`).toBe('FREE');
+      return { table: x, page, waiter };
+    }
   }
   throw new Error(`no free table of ${tables.join(', ')}`);
 }
@@ -947,7 +972,7 @@ function printerAnswers(table: string, acked: boolean): void {
 // card whose only station has no screen (the kit's BBQ / Handi: printer only) too; with the kitchen printer off it warns.
 test('[golden service 15 · QA15-5] a Handi-only card (no screen, printer only): "Not printed · Kitchen printer" while the printer is off, "Printed" once it answers, and a Reprint — like a Karahi card', async ({ request }) => {
   const pass = screens['pass']!.page;
-  const { table, page: t } = await freeTable(request, ['T8', 'T9', 'T10', 'T11', 'T3', 'T4', 'T5', 'T6']);
+  const { table, page: t } = await freeTable(request, anyFrom(['T8', 'T9', 'T10', 'T11', 'T3', 'T4', 'T5', 'T6']));
   await openFree(t, table);
   await ui.startRound(t);
   await ui.addItem(t, 'Chicken Handi', 1);
@@ -983,7 +1008,7 @@ test('[golden service 15 · QA15-5] a Handi-only card (no screen, printer only):
 // only when every line on it is ready — the drink ticked ready alone while the food still cooks is a part ready.
 test('[golden service 16 · QA15-3] the Fresh Lime ticked ready alone while the Malai Boti cooks: "1 of 2 ready", never the Ready pill; the Boti done and ready → "Ready"', async ({ request }) => {
   const pass = screens['pass']!.page;
-  const { table, page: t } = await freeTable(request, ['T3', 'T4', 'T5', 'T6', 'T1', 'T9', 'T10', 'T11']);
+  const { table, page: t } = await freeTable(request, anyFrom(['T3', 'T4', 'T5', 'T6', 'T1', 'T9', 'T10', 'T11']));
   await openFree(t, table);
   await ui.startRound(t);
   await ui.addItem(t, 'Malai Boti', 1);
@@ -1009,7 +1034,7 @@ test('[golden service 16 · QA15-3] the Fresh Lime ticked ready alone while the 
 // ⚠️ 02a v1.1.21 DN-63 (QA15-2 MAJOR, lead ruling binding): an offline tablet never shows an occupied table as Free — the
 // sheet shows the last known state "as of hh:mm" (the page's map, never the socket's first catch-up) and no Take order.
 test('[golden service 17 · QA15-2] the tablet loses the network: T-n seated with food since the tablet connected opens as it last was ("as of"), never "Free · Take order"', async ({ request }) => {
-  const { table, page: t } = await freeTable(request, ['T4', 'T5', 'T6', 'T1', 'T3']);
+  const { table, page: t } = await freeTable(request, anyFrom(['T4', 'T5', 'T6', 'T1', 'T3']));
   await openFree(t, table);
   await ui.startRound(t);
   await ui.addItem(t, 'Chicken Karahi — Half', 1);
@@ -1036,7 +1061,7 @@ test('[golden service 17 · QA15-2] the tablet loses the network: T-n seated wit
 // ⚠️ 02b v1.0.49 DN-B56 (QA15-4 MAJOR, lead ruling binding): the counter's "Remove from bill" on a held round (05 QA14-12)
 // — the tablet shows the round removed: no "Held", no "Send now".
 test('[golden service 18 · QA15-4] the counter removes the held Roghni Naan round at pay: the tablet\'s round reads removed, with no Held and no Send now', async ({ request }) => {
-  const { table, page: t } = await freeTable(request, ['T1', 'T5', 'T6', 'T3', 'T4']);
+  const { table, page: t } = await freeTable(request, anyFrom(['T1', 'T5', 'T6', 'T3', 'T4']));
   await openFree(t, table);
   await ui.startRound(t);
   await ui.addItem(t, 'Chicken Tikka', 1);
@@ -1074,7 +1099,7 @@ test('[golden service 18 · QA15-4] the counter removes the held Roghni Naan rou
 // ⚠️ 02a v1.1.21 DN-65 (QA15-18 MINOR): Ask for bill reaches the desk at once — the desk moves the bill to the asked
 // list from the socket's BillRequested frame (never the next poll); the tablet's 5 s Undo hold (DN-19c, owner D7) stays.
 test('[golden service 19 · QA15-18] Ask for bill: within 2 s of the tablet\'s RequestBill the counter lists the bill as asked', async ({ request }) => {
-  const { table, page: t } = await freeTable(request, ['T5', 'T6', 'T1', 'T3', 'T4']);
+  const { table, page: t } = await freeTable(request, anyFrom(['T5', 'T6', 'T1', 'T3', 'T4']));
   await openFree(t, table);
   await ui.startRound(t);
   await ui.addItem(t, 'Raita', 1);
