@@ -10,7 +10,7 @@ import { statementCounter } from '../helpers/statement-counter';
 import { createTestHub, openSession, pairDevice, seedDirectory, type TestHub } from '../helpers/test-hub';
 import { appendOrder, FX, fixtureMenu, openDay, type FixtureLine } from './fixtures';
 
-// 08 v1.4 Part C §6.3, C9, C11, C11a; 02b v1.0.49 row O-1 (§3.9, §6.8, §6.19): CompLine "who ate" and the comp
+// 08 v1.4 Part C §6.3, C9, C11, C11a; 02b v1.0.50 row O-1 (§3.9, §6.8, §6.19): CompLine "who ate" and the comp
 // category stamped on every LineComped of one comp (cascade included); the approval path re-resolves at apply. Test #26.
 
 let hub: TestHub;

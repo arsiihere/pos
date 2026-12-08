@@ -1090,6 +1090,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'cart.title': 'آرڈر',
   'cart.from_counter': 'کاؤنٹر سے',
   'cart.food_together': 'کھانا ایک ساتھ',
+  'cart.all_together': 'سب ایک ساتھ',
   'cart.now': 'ابھی',
   'cart.all_ready': 'سب تیار',
   'cart.part_ready': '{n} تیار ~{time}',
@@ -1389,6 +1390,10 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'pass.ready_pick_confirm': 'پیش کرنے کو تیار ({n})',
   'pass.ready_pick_of': '{total} میں سے {n}',
   'pass.ready_at': 'تیار · {time} · {name}',
+  'pass.part_ready': '{all} میں سے {n} تیار',
+  'pass.part_handover': '{all} میں سے {n} حوالے کریں · {missing} باقی',
+  'pass.part_handover_title': '{all} میں سے {n} حوالے کریں',
+  'pass.part_handover_body': '{missing} ابھی تیار نہیں۔ یہ اسی ٹوکن کے لیے پاس پر رہے گا۔',
   'pass.undo_ready': 'واپس {time}',
   'pass.hand_over': 'حوالے کریں',
   'pass.who_takes': 'کون لے جا رہا ہے؟',
@@ -1400,6 +1405,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'nav.pass': 'پاس',
   'print.reprinting_one': '1 ٹکٹ دوبارہ پرنٹ ہو رہا ہے',
   'print.tag.printed': 'پرنٹ ہوا',
+  'print.tag.prints_later': 'شروع ہونے پر پرنٹ ہوگا',
   'alert.ready_to_serve.dishes': '{identifier} · {n} ڈشیں', // ⚠️ 01d v1.3.25 DN-16a (DN-G26)
   'alert.ready_to_serve.card': 'پیش کرنے کو تیار · {identifier} · {point}',
   'alert.ready_to_serve.lock': 'پیش کرنے کو تیار · {table} · {point}',
@@ -2609,6 +2615,14 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'audit.action.held_removed': 'رکی ہوئی چیزیں ادائیگی پر ہٹا دی گئیں',
   'errors.BILL_HELD_ELSEWHERE': '{name} دوسرے کاؤنٹر پر اس بل کی ادائیگی لے رہے ہیں',
   'billing.desk.hold.taking': '{device} ({name}) ادائیگی لے رہا ہے · {time}',
+  'billing.desk.next_all_held': 'انتظار کے سب بل کسی اور کاؤنٹر پر کھلے ہیں',
+  'billing.desk.draft_taken': '{name} یہ بل لے رہے ہیں · اگر آپ نے کارڈ چارج کیا ہے تو وہ چارج منسوخ کریں',
+  'billing.desk.draft_card': 'اگر آپ نے کارڈ چارج کیا ہے تو وہ چارج منسوخ کریں',
+  'billing.desk.credit_reprint': 'کریڈٹ نوٹ {ref} دوبارہ پرنٹ کریں · DUPLICATE',
+  'billing.desk.comp_undo': 'دوبارہ چارج کریں',
+  'billing.desk.comp_undone': '{item} دوبارہ چارج ہو گیا',
+  'billing.desk.comp_paid': 'بل ادا ہو چکا — مفت آئٹم صرف کھلے بل پر واپس ہوتا ہے',
+  'billing.desk.comp_offline': 'آف لائن — ہب واپس آنے پر مفت آئٹم واپس لیں',
   'alert.petty_cash.in_card': 'پیٹی کیش اندر · {name} · {amount}', // ⚠️ 05 v1.0.57 P11: draft
   'alert.petty_cash.out_card': 'پیٹی کیش باہر · {name} · {amount}', // ⚠️ 05 v1.0.57 P11: draft
   'alert.discount.replaces': '{what} کی رعایت کی جگہ', // ⚠️ 05 v1.0.57 P9: draft
@@ -2625,6 +2639,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.desk.settled_q': 'کچھ باقی نہیں',
   'billing.desk.settled_hint': 'یہ بل پہلے ہی ادا ہو چکا ہے۔ اسے بند کریں — نہ کوئی طریقہ، نہ کوئی رقم۔',
   'billing.desk.disc_add_note': 'نوٹ لکھیں',
+  'billing.desk.disc_refused': '{amount} کم · منظور نہیں',
   'billing.desk.disc_err_title': 'رعایت نہیں مانگی گئی',
   'billing.desk.disc_replaces': 'اس بل پر {amount} رعایت ہے ({reason})۔ نئی رعایت اس کی جگہ لے گی — مینیجر منظور کرتا ہے۔', // ⚠️ 05 v1.0.54 QA5-40: draft
   'billing.desk.credit_row': 'کریڈٹ نوٹ {ref}', // ⚠️ 05 v1.0.54 QA5-3: draft
@@ -2729,7 +2744,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'tables.mark.check_old': 'پرانی رقم — دوبارہ پرنٹ کریں', // ⚠️ 05 v1.0.68 QA11-9
   'dn.t.not_sent': '{n} نہیں گئے',
   'dn.t.reopened': 'دوبارہ کھلا',
-  'dn.st.drinks_ready': 'مشروبات تیار',
+  'dn.st.drinks_ready': 'کاؤنٹر پر تیار',
   'dn.st.refunded': 'رقم واپس',
   'dn.st.ready': 'کھانا تیار',
   'dn.st.food': 'ادا · کھانا آ رہا ہے',
@@ -2749,6 +2764,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.held.paid_naan': 'روکا ہوا نان بھیج دیا: بل ادا ہو گیا',
   'dn.held.paid_items': 'روکی ہوئی چیزیں بھیج دیں: بل ادا ہو گیا',
   'dn.held.removed': '{n} چیزیں کاؤنٹر پر ہٹا دی گئیں', // ⚠️ 05 v1.0.72 QA14-12: the counter removed a held round at pay
+  'dn.held.round_removed': 'کاؤنٹر پر ہٹا دیا گیا',
   'dn.held.removed_one': '1 چیز کاؤنٹر پر ہٹا دی گئی',
   'pass.table_cleared': '· میز صاف: پیک کریں یا حوالے کریں',
   'dn.t.ready_n': 'تیار · {n}',
@@ -2820,10 +2836,11 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.prom.late_k': 'دیر — {t} تک آنا تھا',
   'dn.prom.late': '{n} منٹ دیر',
   'dn.prom.late_s': 'گاہک کو بتائیں۔',
-  'dn.prom.drinks_k': 'مشروبات کاؤنٹر پر تیار',
+  'dn.prom.drinks_k': 'کاؤنٹر پر تیار',
   'dn.prom.ready_k': 'کھانا پاس پر تیار',
   'dn.prom.ready': '{n} ڈشیں',
   'dn.prom.ready_s': 'ابھی لے جائیں۔',
+  'dn.prom.part_s': 'یہ ابھی لے جائیں۔ باقی ابھی پک رہا ہے۔',
   // ⚠️ 02a v1.1.17 DN-33 (QA2 D2-15): the 5 s hold — not yet the counter's
   'dn.prom.asking_k': 'بل مانگ رہے ہیں',
   'dn.prom.asking': 'مانگ رہے ہیں…',

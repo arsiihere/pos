@@ -349,6 +349,20 @@ export function createPassStore(deps: { now: () => number }): PassStoreImpl {
         return updateLines(new Set(ids(p['order_item_ids'])), (l) => (l.priority != null || l.stage !== 'added' ? l : { ...l, priority: { minutes_late: null } }));
       case 'ItemsReleased':
         return updateLines(new Set([...ids(p['released']), ...ids(p['expedite'])]), (l) => ({ ...l, serve_mode: 'immediate' }));
+      // ⚠️ 03b v1.0.31 KQ16-2 (QA16-21): a billed order's card shows PAID (its bill's last split closed); unbilled clears it
+      case 'OrdersBilled':
+      case 'OrdersUnbilled': {
+        const named = new Set(ids(p['order_ids']));
+        if (!orders.some((o) => named.has(o.order_id))) return false;
+        const on = type === 'OrdersBilled';
+        orders = orders.map((o) => {
+          if (!named.has(o.order_id)) return o;
+          const { paid: _p, ...rest } = o;
+          void _p;
+          return on ? { ...rest, paid: true as const } : rest;
+        });
+        return true;
+      }
       case 'PassBagReadyChanged': {
         // ⚠️ 03b v1.0.16 §6.22 (R3-M-9): the order's R8 epoch starts (`ready`) or clears (null), whatever point
         const order_id = str(p['order_id']);

@@ -197,3 +197,8 @@ export function sharedMapStore(tables: Pick<TablesApi, 'tableMap'>, live: LiveBu
   }
   return store;
 }
+
+/** ⚠️ 02a v1.1.21 DN-63 (QA15-2): the page's map store if the page made one (never creates one: no extra reads) */
+export function pageMapStore(live: LiveBus): MapStore | null {
+  return shared.get(live) ?? null;
+}

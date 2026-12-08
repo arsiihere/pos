@@ -241,6 +241,14 @@ describe('[03b §3.4] Pass screen cards', () => {
     expect(m.container.querySelector('.pl__t .q')?.textContent).toBe('2\u00a0×'); // ⚠️ 03b v1.0.26 KQ2-4
   });
 
+  // ⚠️ 03b v1.0.31 KQ16-2 (QA16-21): every paid card shows PAID — a billed order, not only a paid-first round
+  it('[03b v1.0.31 KQ16-2] QA16-21: a billed order shows PAID; an unbilled one does not', () => {
+    card(order('O1', [line('A', 'cooking')], { paid: true }));
+    expect(m.container.querySelector('.pc__paid')?.textContent).toBe('PAID');
+    card(order('O1', [line('A', 'cooking')]));
+    expect(m.container.querySelector('.pc__paid')).toBeNull();
+  });
+
   it('[03b §3.4] no orders → "No orders at the Pass"', () => {
     m = mount();
     m.render(

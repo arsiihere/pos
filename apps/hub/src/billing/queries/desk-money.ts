@@ -16,7 +16,7 @@ import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { StaffDirectory } from '../../auth/staff-directory.js';
-import { tableLabel } from '../../kds/details.js';
+import { SEATING_TABLES_JSON, seatingTableIds, tablesIdentifier } from '../identifier.js';
 import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registry.js';
 import { effectivePattern } from '../commands/payment-desk.js';
 import { hubBilling } from '../defaults.js';
@@ -118,7 +118,8 @@ export interface ToVerifyRow {
 const TO_VERIFY = `
 SELECT bp.payment_id, bp.bill_id, bp.mode_id, bp.amount_minor, bp.taken_by_staff_id, bp.added_at,
        r.reference, pv.outcome, pv.by_staff_id, pv.at,
-       b.scope, b.table_key, st.primary_table_id, s.closed_at IS NOT NULL AS shift_closed
+       b.scope, b.table_key, st.primary_table_id, s.closed_at IS NOT NULL AS shift_closed,
+       ${SEATING_TABLES_JSON('b.seating_id')} AS table_ids
   FROM bill_payments bp
   JOIN shifts s ON s.shift_id = bp.shift_id
   JOIN bills b ON b.bill_id = bp.bill_id
@@ -146,6 +147,8 @@ interface ToVerifySqlRow {
   table_key: string | null;
   primary_table_id: string | null;
   shift_closed: 0 | 1;
+  /** ⚠️ 05 v1.0.74 QA16 NIT: the seating's tables (SEATING_TABLES_JSON) — a joined table reads "T11 + T10" */
+  table_ids: string | null;
 }
 
 // 2. The root order (earliest placed) of each key bill on the page: token / date / plate for the identifier (§6.2).
@@ -235,8 +238,8 @@ interface RootFacts {
 /** §6.2's identifier: the table, `#token` (+ date when not today) or `PARKING <plate> <TYPE>`. 0 statements. */
 function identifier(r: ToVerifySqlRow, tables: ReadonlyMap<string, string>, root: RootFacts | null, today: string | null): string {
   if (r.scope === 'seating') {
-    const t = r.primary_table_id ?? '';
-    return tableLabel(tables.get(t) ?? t).slice(0, 40);
+    // ⚠️ 05 v1.0.74 QA16 NIT: every table of the seating, as the desk names it ("T11 + T10"), never the primary alone
+    return tablesIdentifier(seatingTableIds(r.table_ids, r.primary_table_id ?? ''), (t) => tables.get(t)).slice(0, 40);
   }
   if (root === null) return '';
   if (root.order_type === 'parking') return `PARKING ${root.car_number ?? ''} ${(root.car_type ?? 'sedan').toUpperCase()}`.slice(0, 40);

@@ -62,9 +62,11 @@ type Hub = Partial<Pick<DayCheck, 'voids' | 'shifts' | 'diffs' | 'unbilled'>>;
  */
 export function heldRefusal(details: Record<string, unknown>): string | null {
   if (details['reason'] !== 'held_items' || !Array.isArray(details['orders'])) return null;
-  const list = (details['orders'] as Array<{ identifier?: string; lines?: Array<{ name: string; units: number }> }>)
-    .map((o) => [o.identifier ?? '', ...(o.lines ?? []).map((l) => `${l.units} × ${l.name}`)].filter((x) => x !== '').join(' · '))
-    .join('; ');
+  return heldText(details['orders'] as Array<{ identifier?: string; lines?: Array<{ name: string; units: number }> }>);
+}
+/** ⚠️ 05 v1.0.74 QA16-17: the same line from the X's held list (the checklist, up front) */
+export function heldText(orders: ReadonlyArray<{ identifier?: string; lines?: ReadonlyArray<{ name: string; units: number }> }>): string {
+  const list = orders.map((o) => [o.identifier ?? '', ...(o.lines ?? []).map((l) => `${l.units} × ${l.name}`)].filter((x) => x !== '').join(' · ')).join('; ');
   return fill(t('held.dayclose'), { list });
 }
 const ICON = { ok: 'check', bad: 'x', warn: 'clock' } as const;
@@ -306,6 +308,13 @@ export function DayClose(p: DayCloseProps) {
                 </span>
               </span>
             ))}
+            {/* ⚠️ 05 v1.0.74 QA16-17 (MINOR): a held round is named up front — never only after Carry was tapped */}
+            {(check.held ?? []).length > 0 && (
+              <span className="dk-why dk-why--danger" role="alert" data-held-list>
+                <Ico n="warn" />
+                {heldText(check.held!)}
+              </span>
+            )}
             {/* ⚠️ 05 v1.0.52 QA4-25: the row is red from the start; Carry once the hub named the orders (their ids) */}
             {r.state === 'bad' && check.unbilled.some((o) => o.confirmed) && (
               <button type="button" className="tk-btn dk-u3-auto" {...off(!p.online)} onClick={() => p.online && setCarry(true)}>

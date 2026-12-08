@@ -103,6 +103,11 @@ export function liveDesk(d: LiveDeps): DeskData {
       if (!r.ok) return r;
       return { ok: true, data: 'pending' in r.data ? { bill_id: r.data.bill_id, pending: r.data.pending } : { bill_id: 'bill_id' in r.data ? r.data.bill_id : '', changed: true } };
     },
+    // ⚠️ 05 v1.0.74 QA16-10: Undo a free item
+    removeComp: async (p) => {
+      const r = await api.removeComp(p);
+      return r.ok ? { ok: true, data: 'pending' in r.data ? { pending: r.data.pending } : {} } : r;
+    },
     applyDiscount: (p) => api.applyDiscount(p),
     printCheckBill: (p) => api.printCheckBill(p),
     printBillDocument: (p) => api.printBillDocument(p),

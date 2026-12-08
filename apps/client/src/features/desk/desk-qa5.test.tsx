@@ -6,6 +6,7 @@ import { DeskScreen, type DeskScreenProps } from './DeskScreen';
 import type { FixtureScenario } from './testing/desk-fake';
 import { createFlowsFixture, type FlowsFixtureDesk, type FlowsScenario } from './testing/flows-fake';
 import { createDeskKeys } from './keymap';
+import { burstOver } from './testing/live-burst';
 
 // ⚠️ 05 v1.0.55 QA5 (docs/reviews/05-desk-qa5.md; lead triage binding): the desk side of QA round 5 on the flows
 // fixture, each test replaying QA's steps. The two-counter steps run on the real hub too (e2e 05-desk-qa5-*).
@@ -74,6 +75,7 @@ describe('[05 v1.0.55 QA5-5 R5-5, QA5-31 R5-31] the take-over state ends with th
     await press('/');
     fx.setHold('bill-seat-T7', ALI(clock));
     act(() => live?.());
+    await burstOver();
     await flush(10);
     expect($('[data-hold="taken"]')).not.toBeNull();
     // R5-31: no Paid at all while frozen
@@ -95,12 +97,15 @@ describe('[05 v1.0.55 QA5-5 R5-5, QA5-31 R5-31] the take-over state ends with th
     await press('/');
     fx.setHold('bill-seat-T7', ALI(clock));
     act(() => live?.());
+    await burstOver();
     await flush(10);
     fx.setHold('bill-seat-T7', null);
     act(() => live?.());
+    await burstOver();
     await flush(10);
     fx.setHold('bill-seat-T7', { device_id: 'dev-counter3', device_name: 'Counter 3', staff_name: 'Sana', since: clock, last_seen: clock });
     act(() => live?.());
+    await burstOver();
     await flush(10);
     expect($('[data-hold="taken"]')).toBeNull();
     expect(txt('[data-hold="other"]')).toContain('Counter 3 (Sana) is taking payment');

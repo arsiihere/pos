@@ -9,6 +9,7 @@ import { createFlowsFixture, type FlowsScenario } from './testing/flows-fake';
 import type { FiscalStatusView } from '../billing/contracts';
 import { liveDesk } from './data/live';
 import { shiftSubOf } from './shell-ctx';
+import { burstOver } from './testing/live-burst';
 
 /** ⚠️ 05 v1.0.54 QA5-40 (R5-40): no round-down preset — R opens the sheet, a Rs 100 discount is asked with a reason */
 async function askDiscount(container: HTMLElement): Promise<void> {
@@ -445,6 +446,7 @@ describe('[05 v1.0.50 S9, R2-27, R3-23] the check bill on paper is out of date: 
     const b = data.internals().find({ seating_id: 'seat-T7' })!;
     b.lines = b.lines.filter((l) => l[1] !== 'Paye');
     act(() => live?.());
+    await burstOver();
     await flush(10);
     expect($('[data-reprint-check]')!.textContent).toContain('Print the new check bill');
     m.click(m.button('Print the new check bill', $('[data-reprint-check]')!));
