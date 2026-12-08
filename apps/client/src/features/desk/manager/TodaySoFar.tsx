@@ -5,7 +5,7 @@ import { Chip, Ico, Money, Num, Rs, Tm } from '../parts';
 import { DtText, TText, dt } from '../i18n';
 import { clockText, majorOf, minorOf } from '../format';
 import type { ManagerData, TodayView } from '../data/manager-types';
-import { Back, dayLabel, followReport, LoadFailed, MgrRoot, type Toast, loadFailed } from './parts';
+import { Back, dayHeader, followReport, LoadFailed, MgrRoot, type Toast, loadFailed } from './parts';
 import type { LiveBus } from '../../staff/shell/live';
 import { idName } from '../Rail';
 
@@ -292,7 +292,7 @@ export function TodaySoFar(p: ReportProps) {
             <h1>{dt('today.title')}</h1>
             {v !== null && (
               <p>
-                <DtText k="today.sub" v={{ d: <Tm>{dayLabel(v.business_date)}</Tm> }} />
+                <DtText k="today.sub" v={{ d: <Tm>{dayHeader(v.business_date, v.prev_day)}</Tm> }} />
               </p>
             )}
           </div>

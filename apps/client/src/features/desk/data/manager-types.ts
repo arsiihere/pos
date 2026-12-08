@@ -56,6 +56,8 @@ export interface ByMode {
 /** §6.26 X (+ DG-12: every open bill from §6.2) as Today so far / Manager home read it */
 export interface TodayView {
   business_date: string;
+  /** ⚠️ 05 v1.0.74 QA16-15: the X's `prev_day` — a same-date Day 2 names itself "8 Dec · DR-0002" (dayHeader); absent = none */
+  prev_day?: { business_date: string; z_no: number } | null;
   issued_at: number;
   net_minor: number;
   bills: number;

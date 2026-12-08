@@ -74,6 +74,17 @@ describe('[05 v1.0.43 DU-21] Manager tools (frame ManagerHome)', () => {
     await home();
     expect($('.dk-h h1')!.textContent).toBe('Manager tools');
     expect($('.dk-h p')!.textContent).toBe('Day 28 Nov · live · nothing is closed yet');
+  });
+
+  it('[05 v1.0.74 QA16-15] a same-date Day 2: Manager home reads "Day 28 Nov · DR-0002 · live"', async () => {
+    const d0 = createManagerFixture();
+    const real = d0.today.bind(d0);
+    d0.today = async () => {
+      const r = await real();
+      return r.ok ? { ok: true, data: { ...r.data, prev_day: { business_date: r.data.business_date, z_no: 1 } } } : r;
+    };
+    await home({ data: d0 });
+    expect($('.dk-h p')!.textContent).toBe('Day 28 Nov · DR-0002 · live · nothing is closed yet');
     expect($$('.dk-kpi').map((k) => k.textContent)).toEqual(['Sales after returnsRs 284,650Bills paid 132', 'CardRs 48,200', 'Still openRs 41,95013 bills', 'DiscountsRs 3,9407 · See who gave them']);
   });
 
@@ -238,6 +249,17 @@ describe('[05 v1.0.43 DU-22; DG-12] Today so far (frame TodaySoFar)', () => {
     };
     await today();
     expect($$('.dk-kpi')[2]!.textContent).toBe('Average billRs 1,740net sales ÷ bills (a bill refunded in full is left out; a split bill counts once)'); // ⚠️ 05 v1.0.74 QA16-23: + the formula
+  });
+
+  // ⚠️ 05 v1.0.74 QA16-15 (MINOR): a same-date Day 2 read "Day 8 Dec · live" on the phone and both counters
+  it('[05 v1.0.74 QA16-15] a same-date Day 2: Today so far reads "Day 28 Nov · DR-0002 · live"', async () => {
+    const real = data.today.bind(data);
+    data.today = async () => {
+      const r = await real();
+      return r.ok ? { ok: true, data: { ...r.data, prev_day: { business_date: r.data.business_date, z_no: 1 } } } : r;
+    };
+    await today();
+    expect($('.dk-h p')!.textContent).toBe('Day 28 Nov · DR-0002 · live · nothing is closed yet');
   });
 
   // ⚠️ 05 v1.0.74 QA16 NIT: Day 2's Today so far said "Card" (one card method used) where Day 1 split by bank

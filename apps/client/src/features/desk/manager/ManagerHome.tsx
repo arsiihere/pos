@@ -8,7 +8,7 @@ import { cardAmountText } from '../../alerts/labels';
 import { RequestFactsLine } from '../../alerts/request-facts';
 import type { ManagerData, ManagerRequest, TodayView } from '../data/manager-types';
 import { blockers } from './day-check';
-import { dayLabel, LoadFailed, MgrRoot, loadFailed } from './parts';
+import { dayHeader, LoadFailed, MgrRoot, loadFailed } from './parts';
 import { useLiveReload, type ReportProps } from './TodaySoFar';
 
 // 05 v1.0.43 DU-21 (frames ManagerHome, ManagerHomeUrdu, ManagerOffline; gen/frames_mgr.py `mgr_home`): work above,
@@ -84,7 +84,8 @@ export function ManagerHome(p: ManagerHomeProps) {
   useEffect(() => void load(), [load]);
   useLiveReload(p.live, load);
 
-  const d = today === null ? '' : dayLabel(today.business_date);
+  // ⚠️ 05 v1.0.74 QA16-15 (MINOR): a same-date Day 2 reads "Day 8 Dec · DR-0002 · live" (QA14-21's dayHeader)
+  const d = today === null ? '' : dayHeader(today.business_date, today.prev_day);
   const openShifts = today?.shifts.filter((s) => s.open).length ?? 0;
   const tools: Tool[] = [
     { on: p.can.today, path: '/reports', icon: 'chart', title: dt('mgr.today'), sub: dt('mgr.today_sub'), chip: null },

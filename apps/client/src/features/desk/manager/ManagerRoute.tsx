@@ -88,7 +88,7 @@ export function ManagerRoute(p: ManagerRouteProps) {
       .xReport()
       .then((r) => live && r.ok && setDay(dayHeader(r.data.report.business_date, r.data.prev_day)));
     return () => void (live = false);
-  }, [shell.api]);
+  }, [shell.api, p.dayOpen]); // ⚠️ 05 v1.0.74 QA16-15: read again when the day starts (a same-date Day 2 → DR-0002)
   useEffect(() => {
     const slot = shell.contextSlot;
     if (slot === undefined) return;

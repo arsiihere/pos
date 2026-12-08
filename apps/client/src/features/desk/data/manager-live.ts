@@ -224,6 +224,7 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
       : r.open_bills.map((b) => ({ identifier: b.identifier, opened_at: r.issued_at - b.open_minutes * MIN, flagged: b.flagged }));
     return ok({
       business_date: r.business_date,
+      ...(x.data.prev_day === undefined ? {} : { prev_day: x.data.prev_day }), // ⚠️ 05 v1.0.74 QA16-15
       issued_at: r.issued_at,
       net_minor: r.net_after_credits_minor,
       bills: r.bills.count,
