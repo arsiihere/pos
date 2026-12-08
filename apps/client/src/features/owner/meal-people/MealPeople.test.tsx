@@ -82,7 +82,7 @@ describe('[08c §8 item 3] owner app — Meal people', () => {
     expect(calls.filter((c) => c.method === 'GET')).toHaveLength(2);
   });
 
-  it('[08c #34] edit: only the changed fields are PATCHed', async () => {
+  it('[08c #34] edit: only the changed fields are PATCHed, with an Idempotency-Key (§6.8: PATCH is withIdempotency too)', async () => {
     const calls = await render();
     await click(button(row('MP1'), t('owner.common.edit')));
     expect(input('name')!.value).toBe('Abbu');
@@ -92,7 +92,7 @@ describe('[08c §8 item 3] owner app — Meal people', () => {
     const patch = calls.find((c) => c.method === 'PATCH')!;
     expect(patch.url).toBe('/v1/admin/meal-people/MP1');
     expect(patch.body).toEqual({ phone: '+923009999999' });
-    expect(patch.key).toBeUndefined();
+    expect(patch.key).toMatch(/^[0-9A-HJKMNP-TV-Z]{26}$/);
   });
 
   it('[08c #34] archive asks first, then PATCHes archived: true; an archived person is restored with archived: false', async () => {
@@ -105,6 +105,10 @@ describe('[08c §8 item 3] owner app — Meal people', () => {
 
     await click(button(row('MP2'), t('owner.common.restore')));
     expect(calls.filter((c) => c.method === 'PATCH').map((c) => [c.url, c.body])[1]).toEqual(['/v1/admin/meal-people/MP2', { archived: false }]);
+    // §6.8: every PATCH carries its own Idempotency-Key
+    const keys = calls.filter((c) => c.method === 'PATCH').map((c) => c.key);
+    for (const key of keys) expect(key).toMatch(/^[0-9A-HJKMNP-TV-Z]{26}$/);
+    expect(new Set(keys).size).toBe(2);
   });
 
   it('[08c §6.8] a 400 on path phone shows the phone message under the phone box and keeps the dialog', async () => {
