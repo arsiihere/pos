@@ -96,11 +96,12 @@ describe('08c Meal people endpoints (C§6.8, C11a)', () => {
     expect(await versions(f)).toEqual(plusOne(before));
   });
 
-  it('[08c #37] GET lists active first, then by name, with phone; 1 statement; tenant B sees none of A', async () => {
+  it('[08c #37] GET lists active first, then by name (case-insensitive), with phone; 1 statement; tenant B sees none of A', async () => {
     const f = await restaurantFixture(cloud);
     const zara = await created(f, { name: 'Zara', phone: '03001111111' });
     const abbu = await created(f, { name: 'Abbu', phone: '+923001234567' });
     const bilal = await created(f, { name: 'Bilal', phone: '03002222222' });
+    const lower = await created(f, { name: 'abbu', phone: '03003333333' }); // case-insensitive: before Bilal
     expect((await patch(f, abbu.meal_person_id, { archived: true })).statusCode).toBe(200);
 
     counter.reset();
@@ -110,6 +111,7 @@ describe('08c Meal people endpoints (C§6.8, C11a)', () => {
     expect(response.json()).toEqual({
       data: {
         meal_people: [
+          { ...lower },
           { ...bilal },
           { ...zara },
           { ...abbu, archived: true },
