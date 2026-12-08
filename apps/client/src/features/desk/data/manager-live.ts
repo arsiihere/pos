@@ -351,6 +351,8 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
             : open.ok
               ? open.data.bills.map((b) => ({ order_ids: b.order_id === null ? [] : [b.order_id], identifier: b.identifier, due_minor: b.due_minor, open_minutes: b.open_minutes, confirmed: false }))
               : [],
+        // ⚠️ 05 v1.0.74 QA16-17: the held rounds, named before Carry or Close is tried
+        ...((x.data.held_orders ?? []).length === 0 ? {} : { held: x.data.held_orders!.map((o) => ({ identifier: o.identifier, lines: o.lines })) }),
         card: card.ok ? card.data : (r.card_methods ?? []).map((c) => ({ ...c })), // ⚠️ 05 v1.0.50 S1: per card method
         verify,
         // ⚠️ 05 v1.0.62 QA9-11 (R9-11): Day 2's checklist names the wallet money carried from Day 1 (the X's brought_forward)

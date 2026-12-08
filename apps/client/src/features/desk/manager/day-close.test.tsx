@@ -206,6 +206,15 @@ describe('[05 v1.0.43 DU-24; D-14] every blocker at once (frame DayCloseChecklis
     expect(data.calls).toEqual([{ kind: 'RecordCardSettlement', payload: { mode_id: 'card_hbl', typed_total_minor: 284_600 } }]);
   });
 
+  // ⚠️ 05 v1.0.74 QA16-17 (MINOR): "Not sent yet: T13 · 3 × Roghni Naan" only appeared after tapping Carry to tomorrow
+  it('[05 v1.0.74 QA16-17] a held round is named in the checklist up front (the X\'s held list), before Carry or Close', async () => {
+    const base = await data.dayCheck();
+    const held = [{ identifier: 'T13', lines: [{ name: 'Roghni Naan', units: 3 }] }];
+    await screen({ with: { ...data, dayCheck: async () => (base.ok ? { ok: true, data: { ...base.data, unbilled: [{ order_ids: ['o13'], identifier: 'T13', due_minor: 35_800, open_minutes: 40, confirmed: true }], held } } : base) } });
+    expect(m.container.querySelector('[data-check-row="unbilled"] + .dk-sub [data-held-list]')!.textContent).toBe('Not sent yet: T13 · 3 × Roghni Naan. Send now or Remove from bill on the Cash desk first.');
+    expect(data.calls).toEqual([]);
+  });
+
   it('[05 v1.0.50 S1] the card check off (no card method asked): no Card totals row', async () => {
     const base = await data.dayCheck();
     await screen({ with: { ...data, dayCheck: async () => (base.ok ? { ok: true, data: { ...base.data, card: [] } } : base) } });

@@ -76,6 +76,18 @@ describe('[05 v1.0.72 QA14-12] the day close never carries a held round', () => 
     expect(guard()).toMatchObject({ code: 'DAY_CLOSE_BLOCKED', details: { reason: 'held_items', orders: [{ order_id: 'NAAN_ROUND' }] } });
   });
 
+  // ⚠️ 05 v1.0.74 QA16-17 (MINOR): the checklist named T13's held round only after Carry was tapped — the X carries the
+  // guard's own list (`held_orders`), so it is listed up front
+  it('[05 v1.0.74 QA16-17] the X lists the held round before any Carry or Close (the guard\'s own list); none once sent', async () => {
+    await start();
+    await t8();
+    const x = await read<{ held_orders: Array<{ order_id: string; identifier: string; lines: Array<{ name: string; units: number }> }> }>(desk, '/queries/x-report');
+    expect(x.held_orders).toEqual([{ order_id: 'NAAN_ROUND', identifier: expect.any(String), lines: [{ name: 'Naan', units: 4 }] }]);
+    expect(x.held_orders).toEqual((guard() as { details: { orders: unknown[] } }).details.orders);
+    ok(await post(hub, desk, 'send-held-order', 'SendHeldOrder', { order_id: 'NAAN_ROUND' }));
+    expect((await read<{ held_orders: unknown[] }>(desk, '/queries/x-report')).held_orders).toEqual([]);
+  });
+
   it('Send now (SendHeldOrder) → nothing held: the carry goes through; the bill keeps its amount (the naan is sent, not dropped)', async () => {
     await start();
     const t = await t8();

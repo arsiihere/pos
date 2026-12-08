@@ -141,6 +141,8 @@ export interface DayCheck {
    * which cannot tell a carried bill and name at most the root order: shown as a warning, the hub decides at Close.
    */
   unbilled: Array<{ order_ids: string[]; identifier: string; due_minor: number; open_minutes: number; confirmed: boolean }>;
+  /** ⚠️ 05 v1.0.74 QA16-17: the held rounds (the X's `held_orders`) — named in the unpaid row up front; absent = none */
+  held?: Array<{ identifier: string; lines: Array<{ name: string; units: number }> }>;
   /** ⚠️ 05 v1.0.50 S1 (DB-28): one row per card METHOD (a blocker until typed, while the branch's card check is on) */
   card: CardSettlementRow[];
   /** DB-4: unverified + flagged wallet payments (warn, never block) */
