@@ -79,6 +79,9 @@ export function createMapStore(deps: MapStoreDeps): MapStore & { dispose(): void
   // ⚠️ 02a-DINE DN-G15 (D1-33): every reader gets one label order (the primary table first)
   const tidy = (m: TableMapBody | undefined | null): TableMapBody | null => (m === undefined || m === null ? null : primaryFirst(m));
   let map = tidy(deps.live.part('tables') as TableMapBody | undefined);
+  // ⚠️ 00 v1.16 CR-6 (QA14-3 BLOCKER): the seq of the map shown — a catch-up or a read older than it is dropped (a slow
+  // read that lands after a fresher catch-up showed an occupied table as Free)
+  let mapSeq = map?.as_of_seq ?? -1;
   let timer: unknown = null;
   let reading = false;
   let follow = false;
@@ -97,8 +100,9 @@ export function createMapStore(deps: MapStoreDeps): MapStore & { dispose(): void
     if (disposed) return;
     // a failed read keeps the last map; the next frame or reconnect asks again. A reply older than a read-triggering
     // frame seen meanwhile is dropped, and that frame's read follows (IR-6).
-    if (answer.ok && answer.data.as_of_seq >= lastTrigger) {
+    if (answer.ok && answer.data.as_of_seq >= lastTrigger && answer.data.as_of_seq >= mapSeq) {
       map = tidy(answer.data);
+      mapSeq = answer.data.as_of_seq;
       changed();
     }
     if (follow) {
@@ -128,8 +132,9 @@ export function createMapStore(deps: MapStoreDeps): MapStore & { dispose(): void
     switch (message.kind) {
       case 'catch_up': {
         const tables = message.state.tables as TableMapBody | undefined;
-        if (tables !== undefined) {
+        if (tables !== undefined && message.as_of_seq >= mapSeq) {
           map = tidy(tables);
+          mapSeq = message.as_of_seq;
           changed();
         }
         break;
@@ -143,6 +148,11 @@ export function createMapStore(deps: MapStoreDeps): MapStore & { dispose(): void
       case 'reconnect':
       case 'visible':
         refresh();
+        break;
+      case 'forget':
+        // BUG-12: the next person's catch-up starts the map again
+        mapSeq = -1;
+        lastTrigger = -1;
         break;
     }
   });

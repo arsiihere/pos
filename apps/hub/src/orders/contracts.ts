@@ -101,6 +101,8 @@ export interface OrderView {
   held_after: 'karahi' | null;
   /** ⚠️ 02b v1.0.46 DN-B49 (QA12-6; additive, R29): a held round fired by the bill's Paid (held = 1, billed) — 'after_karahi' = the naan round; null otherwise */
   held_paid: 'after_karahi' | 'plain' | null;
+  /** ⚠️ 05 v1.0.72 QA14-12 (additive, R29): units of this held round removed at the counter at pay; absent when none */
+  held_removed?: number;
   day_closed_at: number | null;
   sent_after_reconnect: boolean;
   has_phone: boolean;

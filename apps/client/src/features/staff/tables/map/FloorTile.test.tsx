@@ -64,6 +64,14 @@ describe('[02a v1.1.14 DN-G3] tileFace: one state word + one number', () => {
     expect(face({ state: 'NEEDS_CLEANING', food_pending: true, unserved_count: 2, late_min: 4 }).kind).toBe('late');
   });
 
+  // ⚠️ 02a v1.1.20 DN-57 (QA14-13 MAJOR): "Food ready" only for the kitchen's food at the Pass; the counter's
+  // Ready-at-once lines (drinks) alone read "Drinks ready"
+  it('[02a v1.1.20 DN-57, QA14-13] counter drinks ready alone → "Drinks ready · Ready · 2"; kitchen food ready wins → "Food ready" with its own number', () => {
+    expect(face({ state: 'ORDERED', counter_ready_units: 2, next_promise_ms: AT_912 })).toEqual({ kind: 'ready', word: 'dn.st.drinks_ready', n: 'Ready · 2', naan: false, held: false });
+    expect(face({ state: 'ORDERED', ready_lines: 1, ready_units: 1, counter_ready_units: 2 })).toEqual({ kind: 'ready', word: 'dn.st.ready', n: 'Ready · 1', naan: false, held: false });
+    expect(face({ state: 'ORDERED', counter_ready_units: 0, next_promise_ms: AT_912 }).word).toBe('dn.st.ordered');
+  });
+
   it('Food ready: "Food ready · Ready · 3" (n = ready lines at the pass)', () => {
     expect(face({ state: 'FOOD_ON_TABLE', ready_lines: 3, next_promise_ms: AT_912 })).toEqual({ kind: 'ready', word: 'dn.st.ready', n: 'Ready · 3', naan: false, held: false });
   });

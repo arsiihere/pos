@@ -167,7 +167,7 @@ SELECT e.seq, e.event_id, e.event_type, e.payload,
          SELECT json_group_array(c.total_minor) FROM invoices c
           WHERE c.invoice_id IN (SELECT value FROM json_each(e.payload, '$.credit_invoice_ids'))) END AS credit_totals
 FROM audit_entries a JOIN events e ON e.event_id = a.event_id
-WHERE a.action IN ('item_voided', 'line_comped', 'comp_removed', 'bill_reopened', 'invoice_credited', 'bill_closed_empty')
+WHERE a.action IN ('item_voided', 'line_comped', 'comp_removed', 'bill_reopened', 'invoice_credited', 'bill_closed_empty', 'held_removed')
   AND a.recorded_at >= @opened_at
   AND a.seq > (SELECT MAX(d.seq) FROM audit_entries d WHERE d.action = 'day_opened')
 ORDER BY e.seq`;
@@ -280,7 +280,10 @@ const Z_PRINT = `
 const Z_LIST = `
 SELECT z.business_date, z.z_no, z.issued_at, z.report_json,
        (SELECT json_group_object(n.staff_id, n.display_name) FROM staff_names n
-         WHERE n.staff_id IN (SELECT j.value FROM json_tree(z.report_json) j WHERE j.key IN ${STAFF_KEYS} AND j.type = 'text')) AS names,
+         WHERE n.staff_id IN (SELECT j.value FROM json_tree(z.report_json) j WHERE j.type = 'text' AND (j.key IN ${STAFF_KEYS}
+           -- ⚠️ 05 v1.0.73 QA15-7: + who marked wallet money Not received (an array: its elements' key is their index) and
+           -- the after-close entries' actor (reportStaffIds' ids, as the X)
+           OR j.path LIKE '%."marked_by"' OR j.path LIKE '%.marked_by' OR j.key = 'by_staff_id'))) AS names,
        ${Z_PRINT} AS print_json,
        -- ⚠️ 05 v1.0.50 QD-13 (R3-25): who closed the day — the actor of the Z's own audit row (audit_entries_action)
        (SELECT n.display_name FROM audit_entries a LEFT JOIN staff_names n ON n.staff_id = a.actor_staff_id
@@ -406,6 +409,8 @@ export function loadReportInput(db: Database.Database, config: BranchConfig, day
   const reopens: Array<{ reopen_id: string; requester_staff_id: string; approver_staff_id: string | null; credit_invoice_ids: string[] }> = [];
   const lastReopen = new Map<string, (typeof reopens)[number]>();
   const full_refunds: Array<{ bill_id: string; credit_totals_minor: number[] }> = [];
+  // ⚠️ 05 v1.0.73 QA15-17: the day's held rounds removed at pay (HeldLinesRemoved, audit `held_removed`, 05 v1.0.72 QA14-12) under Comps, voids, reopens; absent when none (R29 additive)
+  const held_removed: Array<{ amount_minor: number }> = [];
   for (const e of eventRows) {
     const pl = JSON.parse(e.payload) as Record<string, unknown>;
     switch (e.event_type) {
@@ -437,6 +442,9 @@ export function loadReportInput(db: Database.Database, config: BranchConfig, day
       case 'InvoiceCredited':
         // ⚠️ 05 v1.0.41 DB-12: a return's partial credit (`return_id`) belongs to no reopen
         if (pl['return_id'] === undefined) lastReopen.get(pl['bill_id'] as string)?.credit_invoice_ids.push(pl['invoice_id'] as string);
+        break;
+      case 'HeldLinesRemoved':
+        held_removed.push({ amount_minor: pl['amount_minor'] as number });
         break;
       case 'BillClosedEmpty':
         full_refunds.push({ bill_id: pl['bill_id'] as string, credit_totals_minor: e.credit_totals === null ? [] : (JSON.parse(e.credit_totals) as number[]) });
@@ -501,6 +509,7 @@ export function loadReportInput(db: Database.Database, config: BranchConfig, day
     comps,
     comp_removals,
     voids,
+    held_removed,
     reopens,
     full_refunds,
     petty: pettyRows
@@ -593,6 +602,12 @@ export interface XReportLiveView extends XReportView {
   /** ⚠️ 05 v1.0.65 QA10-8 (R10-8; additive, R29): the day close's own unpaid list (the guard's `unbilled_orders`, with
    *  every order id), so the checklist is red from the start and offers Carry at once */
   unbilled_orders: UnbilledOrder[];
+  /** ⚠️ 05 v1.0.72 QA14-10 (lead Q2; additive, R29): when the previous business day closed (its Z's `issued_at`); null =
+   *  no earlier Z. The Money trail starts here, so a mark made between days ("After close") is on Day 2's trail */
+  prev_closed_at: number | null;
+  /** ⚠️ 05 v1.0.72 QA14-21 (additive, R29): the previous business day — its date and Z number (same statement); null = none.
+   *  On a day with the same date the header names this day by its report number (DR-n+1) */
+  prev_day: { business_date: string; z_no: number } | null;
 }
 
 /** 05 v1.0.32 §6.26 (R-93): the state of a Z's latest print job; 'expired' = its 03c row was swept by retention. */
@@ -621,7 +636,7 @@ function requireViewReports(directory: StaffDirectory, staffId: string | null): 
 }
 
 /**
- * §6.26 X: the open day through `buildReport`. 12 statements (⚠️ 05 v1.0.47 QA-3: + the open shifts; ⚠️ 05 v1.0.41
+ * §6.26 X: the open day through `buildReport`. ⚠️ 05 v1.0.72 QA14-10: + the previous close (1). 12 statements (⚠️ 05 v1.0.47 QA-3: + the open shifts; ⚠️ 05 v1.0.41
  * DB-4 / DB-5: + 1; 05 v1.0.40 DG-12: was 8); 0 when refused.
  */
 export function xReport(ctx: QueryCtx, warn?: Warn): XReportLiveView {
@@ -636,7 +651,11 @@ export function xReport(ctx: QueryCtx, warn?: Warn): XReportLiveView {
   const open = ctx.db.prepare(OPEN_SHIFTS).all() as Array<Omit<XOpenShift, 'is_drawer'>>; // 12
   const waiting = ctx.db.prepare(WAITING).all() as XWaitingRequest[]; // 13 ⚠️ 05 v1.0.54 QA5-9
   const unbilled_orders = unbilledOrders(ctx.db, ctx.state).orders; // 14 – 16 ⚠️ 05 v1.0.65 QA10-8
-  return { report, staff_names, open_shifts: open.map((s) => ({ ...s, is_drawer: s.drawer_device_id !== null })), waiting, day_opened_at: day.opened_at, unbilled_orders };
+  // 17 ⚠️ 05 v1.0.72 QA14-10 (lead Q2): the previous day's close — the Money trail's window starts there
+  const prev = ctx.db.prepare('SELECT issued_at, business_date, z_no FROM z_reports WHERE issued_at <= ? ORDER BY issued_at DESC LIMIT 1').get(day.opened_at) as { issued_at: number; business_date: string; z_no: number } | undefined;
+  const prev_closed_at = prev?.issued_at ?? null;
+  const prev_day = prev === undefined ? null : { business_date: prev.business_date, z_no: prev.z_no }; // ⚠️ 05 v1.0.72 QA14-21
+  return { report, staff_names, open_shifts: open.map((s) => ({ ...s, is_drawer: s.drawer_device_id !== null })), waiting, day_opened_at: day.opened_at, unbilled_orders, prev_closed_at, prev_day };
 }
 
 export const XReportQuery = z.object({}).strict();

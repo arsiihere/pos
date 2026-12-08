@@ -4,7 +4,7 @@ import { t, type MessageKey } from '../../../../i18n';
 import { fill } from '../../../../i18n/en';
 import { timeText } from '../../../alerts/labels';
 import type { MapPerson, MapTile } from '../contracts';
-import { paidState } from '../paid-state';
+import { paidState, paidWordKey } from '../paid-state';
 import { minutesOpen, minutesSince, tileLateMin, tileName } from './filters';
 
 // ⚠️ 02a-DINE DN-2, DN-3 (lane U1a; frames Floor*, FloorRush*, FloorKiosk; handoff pulse-dine.css `dn-t`): the floor
@@ -197,10 +197,14 @@ export function tileFace(tile: MapTile, nowMs: number, utcOffsetMs = 0): TileFac
   // ⚠️ 02a v1.1.17 DN-36 (owner list): dishes, like the ready toast (ready_units, 03b v1.0.26 KQ2-5)
   const ready = tile.ready_units ?? tile.ready_lines ?? 0;
   if (ready > 0) return face('ready', 'dn.st.ready', { label: null, value: fill(t('dn.t.ready_n'), { n: String(ready) }) });
+  // ⚠️ 02a v1.1.20 DN-57 (QA14-13 MAJOR): "Food ready" is the kitchen's food at the Pass only; the counter's drinks alone
+  // read "Drinks ready" (their own number)
+  const drinks = tile.counter_ready_units ?? 0;
+  if (drinks > 0) return face('ready', 'dn.st.drinks_ready', { label: null, value: fill(t('dn.t.ready_n'), { n: String(drinks) }) });
   // ⚠️ 02a v1.1.18 DN-47 (QA12-1): THE paid-state rule — "Paid · N coming" (food still owed), else "Paid"
   const paid = paidState(tile);
   if (paid?.kind === 'coming') return { ...face('food', 'dn.st.paid_n', null), vars: { n: String(paid.n) } };
-  if (paid?.kind === 'paid') return face('none', 'dn.st.paid', null);
+  if (paid?.kind === 'paid') return face('none', paidWordKey(paid), null); // ⚠️ 02a v1.1.20 DN-58: "Refunded" too
   // ⚠️ 02a v1.1.17 DN-31 (QA2 D2-17): a paid / to-clean table never reads "Bill asked" (the ask was the paid bill's)
   if (tile.state !== 'NEEDS_CLEANING' && (tile.state === 'BILL_REQUESTED' || tile.bill_requested_at !== null)) {
     return face('bill', 'dn.st.bill', tile.bill_requested_at === null ? null : { label: t('dn.t.bill'), value: min(minutesSince(tile.bill_requested_at, nowMs)) });

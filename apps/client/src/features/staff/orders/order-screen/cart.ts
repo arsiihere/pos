@@ -238,9 +238,33 @@ export function addTap(cart: Cart, item_id: string, newKey: () => string, o: { f
   return { ...cart, lines: [...cart.lines, line] };
 }
 
-/** Adds a line built by a sheet (options, deal, weight; 26c). */
-export function addLine(cart: Cart, line: CartLine): Cart {
-  return { ...cart, lines: [...cart.lines, line] };
+/**
+ * Adds a line built by a sheet (options, deal, weight; 26c). ⚠️ 02b v1.0.48 DN-B55 (QA14 NIT): a piece line the same as
+ * one already in the cart (item, options with their per-unit quantities, note, serve choice; not a zone, deal,
+ * weighed, "After karahi" or "Sent again" line) is one more on that line — Naan added in two goes is one line of 4, not
+ * 1 + 3. `isPiece` = the item's day sale unit is `piece` (weighed / measured lines never merge).
+ */
+export function addLine(cart: Cart, line: CartLine, isPiece: (item_id: string) => boolean = () => false): Cart {
+  const into = mergeInto(cart, line, isPiece);
+  if (into === undefined) return { ...cart, lines: [...cart.lines, line] };
+  return { ...cart, lines: cart.lines.map((l) => (l === into ? { ...l, quantity: (l.quantity ?? 0) + (line.quantity ?? 0) } : l)) };
+}
+
+/** DN-B55: the cart line `line` would be added onto (undefined = a line of its own) */
+export function mergeInto(cart: Cart, line: CartLine, isPiece: (item_id: string) => boolean): CartLine | undefined {
+  return line.item_id !== undefined && isPiece(line.item_id) ? cart.lines.find((l) => sameLine(l, line)) : undefined;
+}
+
+const optionsKey = (o: readonly CartOption[]): string =>
+  o
+    .map((x) => `${x.option_id}:${x.quantity}`)
+    .sort()
+    .join(',');
+const mergeable = (l: CartLine): boolean =>
+  l.item_id !== undefined && l.deal_id === undefined && l.deal_choices === undefined && l.quantity !== null && l.from_zone !== true && l.after_karahi !== true && l.not_sent === undefined && l.comp_it !== true && l.pick_options !== true;
+/** DN-B55: two piece lines that cook and price the same */
+function sameLine(a: CartLine, b: CartLine): boolean {
+  return mergeable(a) && mergeable(b) && a.item_id === b.item_id && a.kitchen_note === b.kitchen_note && a.serve_mode === b.serve_mode && optionsKey(a.options) === optionsKey(b.options);
 }
 
 export function replaceLine(cart: Cart, line: CartLine): Cart {

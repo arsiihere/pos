@@ -79,3 +79,17 @@ describe('[02 W0.6] live bus', () => {
     expect(bus.liveAt?.()).toBe(900);
   });
 });
+
+// ⚠️ 00 v1.16 CR-6 (QA14-3): `reread()` publishes `reconnect` (reads answer again after failing); the projections
+// (map store) drop a read or catch-up older than what they show — the bus passes every catch-up on (a hub restored
+// from a backup starts its seq lower).
+describe('[00 v1.16 CR-6; QA14-3] live bus reread', () => {
+  it('reread publishes reconnect', () => {
+    const bus = createLiveBus(() => 0);
+    const heard: string[] = [];
+    bus.subscribe((m) => heard.push(m.kind === 'catch_up' ? `c${m.as_of_seq}` : m.kind));
+    bus.frame({ type: 'catch_up', as_of_seq: 10, state: {} });
+    bus.reread?.();
+    expect(heard).toEqual(['c10', 'reconnect']);
+  });
+});

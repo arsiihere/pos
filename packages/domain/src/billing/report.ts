@@ -99,6 +99,8 @@ export interface ReportInput {
   comp_removals: ReadonlyArray<{ comp_minor: number }>;
   /** 04 `ItemVoided` of the day. */
   voids: ReadonlyArray<{ disposition: string | null; units: number; refund_minor?: number | undefined; comp_voided_minor?: number | undefined }>;
+  /** ⚠️ 05 v1.0.73 QA15-17: the day's held rounds removed at pay (HeldLinesRemoved, audit `held_removed`, 05 v1.0.72 QA14-12) under Comps, voids, reopens; absent when none (R29 additive) */
+  held_removed?: ReadonlyArray<{ amount_minor: number }>;
   /**
    * `BillReopened` of the day with the credit invoices it issued (in `invoices`). `reopen_id` = the BillReopened
    * event's id (the caller supplies it; it is only echoed in a warning).
@@ -349,7 +351,22 @@ export function buildReport(input: ReportInput, opts?: BuildReportOptions): Repo
   const returned = credits.filter((c) => !reopenCredits.has(c.invoice_id) && c.ref_invoice_id != null && paidIds.has(c.ref_invoice_id));
   // ⚠️ 05 v1.0.61 QA8-2 (R8-2): in whole currency units (half up)
   const unit = input.unit_minor ?? 1;
-  const average = billCount === 0 ? 0 : divHalfUp(sum(paidSales.map((i) => i.total_minor), 'total_minor') - sum(returned.map((c) => c.total_minor), 'total_minor'), billCount * unit) * unit;
+  // ⚠️ 05 v1.0.72 QA14 NIT: a bill whose returns of the day equal its paid sales (refunded in full, net Rs 0) leaves the
+  // average — its sales, its returns and its place in the divisor; the count stays the day's bills
+  const billOf = new Map(paidSales.map((i) => [i.invoice_id, i.bill_id]));
+  const net = new Map<string, number>();
+  for (const i of paidSales) net.set(i.bill_id, (net.get(i.bill_id) ?? 0) + i.total_minor);
+  for (const c of returned) net.set(billOf.get(c.ref_invoice_id as string)!, net.get(billOf.get(c.ref_invoice_id as string)!)! - c.total_minor);
+  const refundedInFull = new Set([...net].filter(([, v]) => v <= 0).map(([b]) => b));
+  const avgCount = billCount - refundedInFull.size;
+  const kept = (b: string) => !refundedInFull.has(b);
+  const average =
+    avgCount <= 0
+      ? 0
+      : divHalfUp(
+          sum(paidSales.filter((i) => kept(i.bill_id)).map((i) => i.total_minor), 'total_minor') - sum(returned.filter((c) => kept(billOf.get(c.ref_invoice_id as string)!)).map((c) => c.total_minor), 'total_minor'),
+          avgCount * unit,
+        ) * unit;
 
   // Shifts (B23). 05 v1.0.22 R-83 (8): the X hides expected (and so variance) for every shift not counted,
   // a skipped one too; the Z shows expected for every shift, a skipped one included.
@@ -413,6 +430,7 @@ export function buildReport(input: ReportInput, opts?: BuildReportOptions): Repo
       removals: { count: input.comp_removals.length, value_minor: sum(input.comp_removals.map((c) => c.comp_minor), 'comp_minor') },
     },
     voids,
+    ...((input.held_removed ?? []).length === 0 ? {} : { held_removed: { count: input.held_removed!.length, value_minor: sum(input.held_removed!.map((h) => h.amount_minor), 'held removed') } }),
     reopens: {
       count: reopens.length,
       value_minor: reopenValue,

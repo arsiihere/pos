@@ -129,6 +129,7 @@ type OrderRow = LineRow & {
   billed_at: number | null;
   held: number;
   held_after: string | null;
+  held_removed: number | null;
   day_closed_at: number | null;
   sent_after_reconnect: number;
   has_phone: number;
@@ -143,6 +144,17 @@ export const HELD_AFTER_SQL = `(CASE WHEN o.held = 1 THEN (SELECT json_extract(e
    WHERE e.stream_type = 'order' AND e.stream_id = o.order_id AND e.event_type = 'OrderHeld' ORDER BY e.seq DESC LIMIT 1) END)`;
 
 /**
+ * ⚠️ 05 v1.0.72 QA14-12 (lead ruling, Option 1, (3)): the units of a held round removed at the counter at pay (05's
+ * audit-only `HeldLinesRemoved` on the seating's bill streams; its top-level lines only), only for a held order; inside
+ * the same statement (events_stream index per bill; no column, no migration).
+ */
+export const HELD_REMOVED_SQL = `(CASE WHEN o.held = 1 THEN (SELECT SUM(json_extract(j.value, '$.units'))
+   FROM bills b JOIN events e ON e.stream_type = 'bill' AND e.stream_id = b.bill_id AND e.event_type = 'HeldLinesRemoved'
+   JOIN json_each(e.payload, '$.lines') j
+   JOIN order_lines hl ON hl.order_item_id = json_extract(j.value, '$.order_item_id') AND hl.parent_order_item_id IS NULL
+  WHERE b.seating_id = so.seating_id AND json_extract(e.payload, '$.order_id') = o.order_id) END)`;
+
+/**
  * §4.2: the seating's orders (every order of seating_orders, cancelled ones included, flagged `cancelled`) with their
  * lines, one joined statement; orders by placed_at, order_id; lines by added_at, insertion order.
  */
@@ -152,7 +164,7 @@ export const ordersOf: OrdersOf = (db: Database.Database, seating_id: string) =>
       `SELECT o.order_id, o.order_type, o.table_key, o.business_date, o.token, o.car_number, o.car_type, o.order_note,
               o.placed_by, o.placed_at, o.follow_up, o.cancelled_at, o.billed_at, o.held, o.day_closed_at,
               o.sent_after_reconnect, o.phone IS NOT NULL AS has_phone, o.ready_at_ms,
-              ${HELD_AFTER_SQL} AS held_after,
+              ${HELD_AFTER_SQL} AS held_after, ${HELD_REMOVED_SQL} AS held_removed,
               ${LINE_COLUMNS}
          FROM seating_orders so
          JOIN orders o ON o.order_id = so.order_id
@@ -184,6 +196,7 @@ export const ordersOf: OrdersOf = (db: Database.Database, seating_id: string) =>
         held: r.held === 1 && r.billed_at === null, // ⚠️ 02b v1.0.38 S6b
         held_after: r.held === 1 && r.billed_at === null && r.held_after === 'karahi' ? 'karahi' : null, // ⚠️ 02b v1.0.45 DN-B38
         held_paid: heldPaid(r),
+        ...(r.held_removed !== null && r.held_removed > 0 ? { held_removed: r.held_removed } : {}), // ⚠️ 05 v1.0.72 QA14-12
         day_closed_at: r.day_closed_at,
         sent_after_reconnect: r.sent_after_reconnect === 1,
         has_phone: r.has_phone === 1,

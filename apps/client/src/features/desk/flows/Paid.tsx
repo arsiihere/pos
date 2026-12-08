@@ -69,6 +69,8 @@ export function PaidRow({ r, sel, reopened, clock, onPick, invoice }: { r: DeskT
   const by = payers.length > 1 ? payers.map((x) => `${x.name ?? '—'} ${money(x.amount_minor)}`).join(' · ') : payers.length === 1 ? payers[0]!.name : own && inv.paid_by_name !== undefined ? inv.paid_by_name : r.taken_by_name;
   const mineMinor = payers.filter((x) => x.mine).reduce((a, x) => a + x.amount_minor, 0);
   const amount = own ? (mineMinor > 0 && mineMinor !== inv.total_minor && payers.some((x) => !x.mine) ? mineMinor : inv.total_minor!) : null;
+  // ⚠️ 05 v1.0.72 QA14-19 (MINOR): a bill returned in full reads "Refunded" at Rs 0 (never "Rs 1,158 · Cash")
+  const refunded = refundedInFull(r);
   return (
     <button type="button" className={`dk-row dk-t--${r.order_type}${sel ? ' is-sel' : ''}`} onClick={onPick} data-paid-row={r.bill_id}>
       <span className={`dk-id${r.order_type === 'parking' ? ' dk-id--plate' : ''}${r.identifier.includes('+') ? ' dk-id--long' : ''}`} dir="ltr">
@@ -86,7 +88,7 @@ export function PaidRow({ r, sel, reopened, clock, onPick, invoice }: { r: DeskT
       </span>
       <span className="dk-row__r">
         {/* ⚠️ 05 v1.0.50 QD-11 (R3-12, F43), S8: the one paid-bill amount — the figure the paid bill's head and footer show */}
-        {amount !== null ? <Money m={amount} /> : inv.first ? <Money m={paidBillMinor(r)} /> : <small className="muted">{fill(t('billing.desk.split_part'), { n: String(inv.split_no) })}</small>}
+        {refunded ? inv.first ? <Money m={0} /> : null : amount !== null ? <Money m={amount} /> : inv.first ? <Money m={paidBillMinor(r)} /> : <small className="muted">{fill(t('billing.desk.split_part'), { n: String(inv.split_no) })}</small>}
         <span className="row dk-x-gap6">
           {/* ⚠️ 05 v1.0.52 QA4-17 (R4-17, S5): a wallet payment marked Not received is marked on its row */}
           {inv.first && (r.not_received_minor ?? 0) > 0 && (
@@ -99,9 +101,13 @@ export function PaidRow({ r, sel, reopened, clock, onPick, invoice }: { r: DeskT
               {dt('paid.reopened')}
             </Chip>
           )}
-          {methods.map((m) => (
-            <MethodChip key={m.mode_id} m={m} />
-          ))}
+          {refunded ? (
+            <Chip tone="warn" icon="undo">
+              {t('billing.desk.refunded_chip')}
+            </Chip>
+          ) : (
+            methods.map((m) => <MethodChip key={m.mode_id} m={m} />)
+          )}
         </span>
       </span>
     </button>
@@ -265,11 +271,14 @@ export function PaidPanel({ bill, row, clock, onReprint, onReturn, onReopen, onS
               <Shield />
             </button>
           )}
-          <button type="button" className="tk-btn tk-btn--lg tk-btn--block" {...offAttr} onClick={() => !offline && onReopen()}>
-            <Ico n="repeat" />
-            {dt('paid.reopen')}
-            <Shield />
-          </button>
+          {/* ⚠️ 05 v1.0.72 QA14-19: returned in full — nothing to reopen */}
+          {!refunded && (
+            <button type="button" className="tk-btn tk-btn--lg tk-btn--block" {...offAttr} onClick={() => !offline && onReopen()}>
+              <Ico n="repeat" />
+              {dt('paid.reopen')}
+              <Shield />
+            </button>
+          )}
           {/* G-18: shown only where a customer-screen bill message exists (none in 05a yet) */}
           {onScreen !== null && (
             <button type="button" className="tk-btn tk-btn--lg tk-btn--block" onClick={onScreen}>

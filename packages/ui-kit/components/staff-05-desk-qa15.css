@@ -1,0 +1,17 @@
+/* 05 v1.0.73 QA15 (lead 2026-12-08, docs/reviews/00-qa15.md). Checked in a browser by
+   apps/client/e2e/05-desk-qc2-layout.spec.ts ("QA15-10, QA15 NIT"). */
+
+/* QA15-10 (MINOR): the bar is its own stacking layer (pulse-staff.css `.top` z-index 2), so its person menu (`.tk-pop`,
+   z 60 inside it) sat under the counter's pay / done panel (`.tk-paypanel--fixed`, z 31) — Switch user unreachable.
+   While the menu is open the bar rises above the panels. */
+.pu .top:has(.tk-pop) { z-index: 40; }
+
+/* QA15 NIT: "The header wraps and cuts off on the offline and inbox screens of Counter 1". Off the desk and the order
+   screens the bar shows the brand block, and on the cashier kiosk it stacked the branch name, the device line AND the
+   Customer screen button in one column (98 px in the 80 px bar: cut at top and bottom). The text column takes one line
+   each (ellipsis) and the button stands beside it, as the context block does (staff-02b-tk-6b.css `.tk-ctx > div`). */
+.pu.staff .top .brand:has(.cd-open) { min-width: 0; flex: 0 1 auto; }
+.pu.staff .top .brand:has(.cd-open) > div { display: grid; grid-template-columns: minmax(0, auto) max-content; column-gap: 12px; align-items: center; min-width: 0; }
+.pu.staff .top .brand:has(.cd-open) > div > b,
+.pu.staff .top .brand:has(.cd-open) > div > span { grid-column: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pu.staff .top .brand:has(.cd-open) > div > .cd-open { grid-column: 2; grid-row: 1 / span 2; white-space: nowrap; }

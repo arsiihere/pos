@@ -1005,6 +1005,14 @@ export function aBillTakenOver(overrides?: Overrides): PosEvent {
   return build(bill('BillTakenOver', { bill_id: BILL_ID, from_device_id: 'D_DESK', from_staff_id: CASHIER_ID, by_staff_id: MANAGER_ID }), overrides);
 }
 
+/** ⚠️ 05 v1.0.72 QA14-12: a held round removed from the bill at pay by the hold's cashier (RemoveItems at_pay). */
+export function aHeldLinesRemoved(overrides?: Overrides): PosEvent {
+  return build(
+    bill('HeldLinesRemoved', { bill_id: BILL_ID, order_id: '01J00000000000000000000030', lines: [{ order_item_id: '01J00000000000000000000031', units: 1 }], amount_minor: 4000, by_staff_id: CASHIER_ID }),
+    overrides,
+  );
+}
+
 /** ⚠️ 05 v1.0.47 QA-10: the card marker taken off ("not charged"). */
 export function aCardPaymentCleared(overrides?: Overrides): PosEvent {
   return build(bill('CardPaymentCleared', { bill_id: BILL_ID, split_no: 1, by_staff_id: CASHIER_ID }), overrides);

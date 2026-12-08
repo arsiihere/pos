@@ -4,6 +4,7 @@
 // cashier's own shift; the bill view's `lines[].returned_units` and `returns[]`; a later return / a reopen on what is
 // left. Real commands over HTTP through the hub's writer, the real billing / shifts / orders / tables folds and 01d's
 // real AnswerRequest. Every PKR amount pinned (T7: Rs 6,624 → return 1 Paye → Rs 4,942 → credit Rs 1,682).
+import { renderText, type Doc } from '@pos/domain';
 import { rateBpRates, type BranchConfig, type EventDraft, type PosEvent, type SnapshotBilling } from '@pos/events';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { alerts } from '../../src/alerts/raise';
@@ -142,6 +143,8 @@ async function start(): Promise<void> {
   hubEvents([
     { stream_type: 'hub', stream_id: hub.deps.config.provisioned!.branch_id, event_type: 'PrinterSaved', payload: { printer_id: PRINTER, name: 'Counter', connection: 'lan', address: '192.168.1.20:9100', paper_width_mm: 80, archived: false } },
     { stream_type: 'hub', stream_id: hub.deps.config.provisioned!.branch_id, event_type: 'BillRouteSet', payload: { scope: 'device', ref_id: manager.deviceId, printer_id: PRINTER } },
+    // ⚠️ 05 v1.0.73 QA15-19: the counter's own route — the give-back prints the return's credit note there
+    { stream_type: 'hub', stream_id: hub.deps.config.provisioned!.branch_id, event_type: 'BillRouteSet', payload: { scope: 'device', ref_id: cashier.deviceId, printer_id: PRINTER } },
   ]);
 }
 
@@ -309,7 +312,9 @@ describe('[05 v1.0.41 DB-12 #65z] T7 cash: return 1 Paye → credit Rs 1,682 →
     // folds: the original stays a live sale invoice; the credit's outbox row behind it; the credit note printed; CLOSED
     expect(one('SELECT credited_by FROM invoices WHERE invoice_id = ?', b.invoice_id)).toBeNull();
     expect(db().prepare('SELECT ref_invoice_id, state FROM fiscal_outbox WHERE invoice_id = ?').get(credited!['invoice_id'])).toEqual({ ref_invoice_id: b.invoice_id, state: 'not_required' });
-    expect(one(`SELECT COUNT(*) FROM bill_print_jobs WHERE doc_kind = 'credit' AND ref_id = ?`, credited!['invoice_id'])).toBe(1);
+    // ⚠️ 05 v1.0.73 QA15-19 (MAJOR): a return's credit note is NOT printed at the approval — it prints once, at the
+    // give-back, with its final wording (was: printed here, then again at the give-back)
+    expect(one(`SELECT COUNT(*) FROM bill_print_jobs WHERE doc_kind = 'credit' AND ref_id = ?`, credited!['invoice_id'])).toBe(0);
     expect(one('SELECT state FROM bills WHERE bill_id = ?', b.bill_id)).toBe('closed');
     expect(one(`SELECT state FROM alerts WHERE alert_id = ?`, alert_id)).not.toBe('open');
 
@@ -334,6 +339,27 @@ describe('[05 v1.0.41 DB-12 #65z] T7 cash: return 1 Paye → credit Rs 1,682 →
     expect(one('SELECT return_id FROM bill_payments WHERE payment_id = ?', out!['payment_id'])).toBe(return_id);
     expect((await view(b.ref)).returns[0]!.refunded).toBe(true);
     expect(one('SELECT state FROM bills WHERE bill_id = ?', b.bill_id)).toBe('closed');
+    // ⚠️ 05 v1.0.73 QA15-19: the give-back prints the ONE credit note (at the giving counter), its wording final
+    // ("Return by …, paid out by …"), never DUPLICATE; the desk's `once` after it → nothing; a real Reprint → DUPLICATE #1,
+    // the same text
+    const credit_id = credited!['invoice_id'] as string;
+    const noteJobs = () => db().prepare(`SELECT b.job_id FROM bill_print_jobs b WHERE b.doc_kind = 'credit' AND b.ref_id = ?`).pluck().all(credit_id) as string[];
+    const noteOf = (job_id: string) => {
+      const d = (JSON.parse(one('SELECT payload FROM print_jobs WHERE job_id = ?', job_id) as string) as { doc: Doc }).doc;
+      return renderText(d, d.width_cols ?? 48);
+    };
+    expect(noteJobs(), 'QA15-19: one return = one credit note').toHaveLength(1);
+    const noteText = noteOf(noteJobs()[0]!);
+    expect(noteText).toMatch(/paid out by /);
+    expect(noteText).not.toContain('Given back in cash');
+    expect(noteText).not.toContain('DUPLICATE');
+    const printNote = (o: Record<string, unknown> = {}) => post(hub, cashier, 'print-bill-document', 'PrintBillDocument', { doc: 'credit_note', ref_id: credit_id, ...o });
+    expect(ok(await printNote({ once: true })).result).toMatchObject({ printed: false, already_printed: true });
+    expect(noteJobs(), 'QA15-19: the desk\'s give-back print adds nothing').toHaveLength(1);
+    const again = ok(await printNote());
+    const againText = noteOf(again.result!['job_id'] as string);
+    expect(againText).toContain('DUPLICATE #1');
+    expect(againText.replace(/^[\s\S]*?CREDIT NOTE/, ''), 'QA15-19: a Reprint has the identical text').toBe(noteText.replace(/^[\s\S]*?CREDIT NOTE/, ''));
     // the money trail: the return and the refund are audit rows
     expect(one(`SELECT COUNT(*) FROM audit_entries WHERE action = 'bill_items_returned' AND subject_id = ?`, b.bill_id)).toBe(1);
     expect(one(`SELECT amount_minor FROM audit_entries WHERE action = 'bill_items_returned'`)).toBe(168_200);
@@ -700,6 +726,23 @@ describe('[05 v1.0.70 QA12-3] an approved return\'s give-back is on the counter\
     expect(await handlerStatementsOf('open-bills')).toBe(4);
     ok(await post(hub, cashier, 'record-return-refund', 'RecordReturnRefund', { return_id }));
     expect((await openBills()).give_backs).toEqual([]);
+  });
+
+  // ⚠️ 05 v1.0.72 QA14-8 (MAJOR): the COMPLETED credit note (given back, off the give-backs list) is still found by its
+  // number — the desk search's paid rows carry the bill's credit note numbers (QAC000001 read "Nothing matches")
+  it('[05 v1.0.72 QA14-8] given back → the credit note number still finds its bill in the paid search (bills-today q)', async () => {
+    await start();
+    const b = await closedT7();
+    const { return_id } = await approvedReturn(b.invoice_id, [{ order_item_id: b.lines.paye, units: 1 }], 'cold');
+    ok(await post(hub, cashier, 'record-return-refund', 'RecordReturnRefund', { return_id }));
+    const found = async (q: string) => {
+      const res = await hub.app.inject({ method: 'GET', url: `/queries/bills-today?state=paid&q=${encodeURIComponent(q)}`, headers: { authorization: `Bearer ${cashier.token}`, 'x-session-token': cashier.sessionToken } });
+      expect(res.statusCode, res.body).toBe(200);
+      return (res.json() as { data: { bills: Array<{ bill_id: string | null }> } }).data.bills.map((x) => x.bill_id);
+    };
+    expect(await found('C000001')).toEqual([b.bill_id]);
+    expect(await found('c000001')).toEqual([b.bill_id]);
+    expect(await found('C000009')).toEqual([]);
   });
 });
 

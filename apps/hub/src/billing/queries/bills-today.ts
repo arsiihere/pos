@@ -72,6 +72,8 @@ SELECT b.bill_id, b.scope, b.seating_id, b.order_type, b.state, b.opened_at, b.c
        ${REPRINT_COUNT_SQL} AS reprint_count,
        ${RETURNED_MINOR_SQL} AS returned_minor,
        ${NET_MINOR_SQL} AS net_minor,
+       -- ⚠️ 05 v1.0.72 QA14-8: the bill's credit note numbers (a completed return is still found by its number)
+       (SELECT json_group_array(ci.invoice_ref) FROM invoices ci WHERE ci.bill_id = b.bill_id AND ci.series = 'credit') AS credit_refs,
        -- ⚠️ 05 v1.0.52 QA4-17 (R4-17, S5): its wallet payments marked Not received (the Paid list marks the row)
        COALESCE((SELECT SUM(p.amount_minor) FROM bill_payments p JOIN payment_verifications v ON v.payment_id = p.payment_id
                  WHERE p.bill_id = b.bill_id AND p.removed_at IS NULL AND v.outcome = 'not_received'), 0) AS not_received_minor,
@@ -116,6 +118,8 @@ interface DetailRow {
   not_received_minor: number;
   /** ⚠️ 05 v1.0.48 QB-11 */
   in_my_shift: number;
+  /** ⚠️ 05 v1.0.72 QA14-8: JSON array of the bill's credit note numbers */
+  credit_refs: string | null;
 }
 
 export interface BillsTodayInvoice {
@@ -309,7 +313,7 @@ export function billsToday(ctx: QueryCtx, q: z.infer<typeof BillsTodayQuery>): {
     const code = d.seating_id !== null ? billCodeOf({ seating_id: d.seating_id }) : order_id !== null ? billCodeOf({ order_id }) : null;
     const table_name = d.primary_table_id === null ? null : (nameOf.get(d.primary_table_id) ?? null);
     const fields = {
-      refs: [...(code === null ? [] : [code]), ...refsOf(invoices)],
+      refs: [...(code === null ? [] : [code]), ...refsOf(invoices), ...(JSON.parse(d.credit_refs ?? '[]') as string[])], // ⚠️ 05 v1.0.72 QA14-8
       table_name,
       token: root?.token ?? null,
       plate: root?.car_number ?? null,

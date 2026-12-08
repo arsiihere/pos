@@ -337,6 +337,10 @@ export const ur: Partial<Record<MessageKey, string>> = {
   // ⚠️ 03b v1.0.26 KQ2-3: the early-Done confirm inside the Done button
   'kds.done_again': 'ابھی مکمل؟ دوبارہ دبائیں',
   'kds.done_early_time': '{elapsed} / {cook}',
+  // 03b v1.0.29 KQ14-1 (QA14-14): a refunded bill's unserved lines
+  'kds.refunded': 'رقم واپس · نہ پکائیں',
+  'kds.refunded_lines': '{lines}',
+  'kds.refunded_ok': 'ٹھیک ہے',
   // ⚠️ 03b v1.0.28 KQ13-4 (QA13-4)
   'kds.not_saved': 'محفوظ نہیں ہوا · دوبارہ کوشش کریں',
   // ⚠️ 01a v2.7.5 §8.1 MD-6 (STAB-7)
@@ -1207,6 +1211,16 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'held.round': 'روکا ہوا راؤنڈ',
   'held.tag': 'روکا ہوا',
   'held.on_bill': 'بل پر روکا گیا — کچن کو نہیں بھیجا',
+  // ⚠️ 05 v1.0.72 QA14-12
+  'held.pay_q': '{n} آئٹم روکے گئے، ابھی نہیں بھیجے۔',
+  'held.pay_q_one': '1 آئٹم روکا گیا، ابھی نہیں بھیجا۔',
+  'held.pay_p': 'پیسے لینے سے پہلے انہیں ابھی کچن بھیجیں، یا بل سے ہٹا دیں۔',
+  'held.pay_send': 'ابھی بھیجیں',
+  'held.pay_remove': 'بل سے ہٹائیں',
+  'held.sent_toast': 'روکے گئے آئٹم کچن بھیج دیے ({n})',
+  'held.removed_toast': 'روکے گئے آئٹم بل سے ہٹا دیے ({n})',
+  'held.dayclose': 'ابھی نہیں بھیجا: {list}۔ پہلے کیش ڈیسک پر ابھی بھیجیں یا بل سے ہٹائیں۔',
+  'held.already_sent': 'پہلے ہی کچن کو بھیج دیا گیا — بل پر رہے گا۔', // ⚠️ 05 v1.0.72 QA14-12: Remove refused, the waiter sent it meanwhile
   'held.queued': 'روکا ہوا · ابھی ہب کو نہیں گیا',
   'held.bill_paid': 'یہ بل ادا ہو چکا — راؤنڈ شامل نہیں ہوا',
   'held.send': 'کچن کو بھیجیں',
@@ -1682,6 +1696,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'q.cooking': 'بن رہا ہے',
   'q.later': 'فون آرڈر — بعد میں',
   'q.yesterday': 'پچھلے دن سے',
+  'q.from_dr': '{dr} سے',
   'q.owes': 'حوالے — باقی رقم', // 02b v1.0.29 QA-R2 BUG-7; Urdu to confirm
   'q.owes_row': 'حوالے — باقی {amount}', // Urdu to confirm
   'q.collect': 'حوالے کریں',
@@ -2493,6 +2508,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.card_check.pos': 'پی او ایس ٹوٹل',
   'billing.card_check.typed': 'سلپ کا ٹوٹل',
   'billing.card_check.save': 'محفوظ کریں',
+  'billing.card_check.saving': 'محفوظ ہو رہا ہے…',
+  'billing.report.kpi_none_required': 'ضرورت نہیں',
   'billing.card_check.match': 'مل گیا',
   'billing.shift.wallets': 'والیٹ',
   // ---- end 05 v1.0.50 S1 ----
@@ -2544,6 +2561,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   // ---- end 05 v1.0.50 S5 – S9 ----
   // ---- 05 v1.0.50 S2 / S3 (lane-05/simplify-s2: bill hold, no 2-minute undo) ----
   'audit.action.bill_taken_over': 'بل دوسرے کاؤنٹر نے لے لیا',
+  'audit.action.held_removed': 'رکی ہوئی چیزیں ادائیگی پر ہٹا دی گئیں',
   'errors.BILL_HELD_ELSEWHERE': '{name} دوسرے کاؤنٹر پر اس بل کی ادائیگی لے رہے ہیں',
   'billing.desk.hold.taking': '{device} ({name}) ادائیگی لے رہا ہے · {time}',
   'alert.petty_cash.in_card': 'پیٹی کیش اندر · {name} · {amount}', // ⚠️ 05 v1.0.57 P11: draft
@@ -2666,6 +2684,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'tables.mark.check_old': 'پرانی رقم — دوبارہ پرنٹ کریں', // ⚠️ 05 v1.0.68 QA11-9
   'dn.t.not_sent': '{n} نہیں گئے',
   'dn.t.reopened': 'دوبارہ کھلا',
+  'dn.st.drinks_ready': 'مشروبات تیار',
+  'dn.st.refunded': 'رقم واپس',
   'dn.st.ready': 'کھانا تیار',
   'dn.st.food': 'ادا · کھانا آ رہا ہے',
   // ⚠️ 02a v1.1.18 DN-47 – DN-50 / 02b v1.0.46 DN-B49 / 03b v1.0.27 KQ12-1 (QA12-1, QA12-6)
@@ -2683,6 +2703,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.held.sent': 'بھیج دیا',
   'dn.held.paid_naan': 'روکا ہوا نان بھیج دیا: بل ادا ہو گیا',
   'dn.held.paid_items': 'روکی ہوئی چیزیں بھیج دیں: بل ادا ہو گیا',
+  'dn.held.removed': '{n} چیزیں کاؤنٹر پر ہٹا دی گئیں', // ⚠️ 05 v1.0.72 QA14-12: the counter removed a held round at pay
+  'dn.held.removed_one': '1 چیز کاؤنٹر پر ہٹا دی گئی',
   'pass.table_cleared': '· میز صاف: پیک کریں یا حوالے کریں',
   'dn.t.ready_n': 'تیار · {n}',
   'dn.t.items': '{n} آئٹم',
@@ -2753,6 +2775,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.prom.late_k': 'دیر — {t} تک آنا تھا',
   'dn.prom.late': '{n} منٹ دیر',
   'dn.prom.late_s': 'گاہک کو بتائیں۔',
+  'dn.prom.drinks_k': 'مشروبات کاؤنٹر پر تیار',
   'dn.prom.ready_k': 'کھانا پاس پر تیار',
   'dn.prom.ready': '{n} ڈشیں',
   'dn.prom.ready_s': 'ابھی لے جائیں۔',
@@ -2841,6 +2864,11 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.l.discard': 'ختم کریں',
   'dn.send.needs_hub': '{c} پر بٹھانے کے لیے ہب چاہیے',
   'dn.send.needs_hub_p': 'میز ابھی بُک نہیں۔ آپ کا آرڈر یہیں محفوظ ہے — ہب واپس آئے تو دوبارہ بھیجیں۔',
+  'dn.send.unsent_back': '1 آرڈر نہیں بھیجا گیا',
+  'dn.send.unsent_send': 'بھیجیں',
+  'dn.send.unsent_checking': '1 آرڈر چیک ہو رہا ہے…',
+  'dn.send.unsent_unsure': 'پتا نہیں 1 آرڈر بھیجا گیا یا نہیں',
+  'dn.send.unsent_retry': 'دوبارہ چیک کریں',
   'dn.send.retry': 'دوبارہ بھیجیں',
   'dn.send.taken': '{who} نے ابھی {c} پر بٹھایا',
   'dn.send.taken_anon': '{c} پر ابھی کسی نے بٹھایا',
@@ -2963,9 +2991,12 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'desk.sm4.net_cash': "خالص کیش", // ⚠️ 05 v1.0.70
   'billing.sm1.scope_help_every': "ہر بل: ڈائن اِن، ٹیک اوے، پارکنگ اور بعد میں ادائیگی والے سب بلوں پر سروس چارج لگتا ہے۔", // ⚠️ 05 v1.0.70
   'desk.sm4.advances_returned': "واپس آئے ایڈوانس", // ⚠️ 05 v1.0.71
+  'billing.desk.disc_rejected_by': 'رعایت نامنظور · {id} · {name} نے', // ⚠️ 05 v1.0.73 QA15-14
+  'billing.desk.disc_rejected': 'رعایت نامنظور · {id}', // ⚠️ 05 v1.0.73 QA15-14
   'billing.desk.open_failed': "{id} نہیں کھلا · کنکشن دیکھیں اور دوبارہ Enter دبائیں", // ⚠️ 05 v1.0.71
   'alerts.reconnecting_as_of': "دوبارہ جُڑ رہا ہے… · {time} تک", // ⚠️ 05 v1.0.71
   'billing.report.printed_ack': "پرنٹ ہو گیا · {printer}", // ⚠️ 05 v1.0.71
   'billing.desk.refunded_net': "پوری رقم واپس · خالص {n}", // ⚠️ 05 v1.0.71
+  'billing.desk.refunded_chip': 'رقم واپس', // ⚠️ 05 v1.0.72 QA14-19: a Paid row returned in full
   'billing.report.taker_cash_back': "{name} · نقد واپسی", // ⚠️ 05 v1.0.71
 };

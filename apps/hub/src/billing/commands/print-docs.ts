@@ -198,6 +198,10 @@ function printBillDocumentCommand(log: Log) {
       billAccess(ctx.directory, config, ctx.actor.staffId, { seating: head.seating, scope: head.scope, placed_by: orders.map((o) => o.placed_by) }, ['take-payment']);
 
       // ⚠️ 05 v1.0.54 QA5-50 (R5-50): printed once already → nothing (never a DUPLICATE the person did not ask for)
+      // ⚠️ 05 v1.0.73 QA15-19 (MAJOR; supersedes v1.0.72 QA14-9's paid-out slip, which printed a second original): a
+      // return's credit note prints once, at its give-back (the billing_prints fold, final wording), so the desk's `once`
+      // after it prints nothing; never printed (no printer then) → `once` prints it. A second copy is only a Reprint,
+      // marked DUPLICATE #n.
       if (p.once === true && row.earlier_prints > 0) return { events: [], result: { printed: false, job_id: null, printer_name: null, already_printed: true } };
       const ids = { bill_id: row.bill_id, invoice_id: row.invoice_id, doc: p.doc, command_type: 'PrintBillDocument' };
       if (printer === null) {

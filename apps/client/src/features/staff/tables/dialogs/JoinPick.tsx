@@ -1,11 +1,11 @@
 import { useRef, useState } from 'react';
-import { t, type MessageKey } from '../../../../i18n';
+import { t } from '../../../../i18n';
 import { fill } from '../../../../i18n/en';
 import type { HubError } from '../../../../api/hub-admin';
 import { Ico } from '../../../alerts/ui';
 import { useShell } from '../../shell/hooks';
 import type { MapFloor, MapTile, SeatingRef, TableMapBody } from '../contracts';
-import { STATE_WORD } from '../sheet/actions';
+import { tileFace } from '../map/FloorTile';
 import { SheetFrame } from '../sheet/SheetFrame';
 import { ownerTag, seatsText } from './MovePick';
 
@@ -36,7 +36,6 @@ export function otherParties(tiles: readonly MapTile[], own_seating_id: string):
   return [...seen.values()];
 }
 
-const STATE_KEY: Record<string, MessageKey> = { seated: 'dn.jn.st.seated', ordered: 'dn.jn.st.ordered', eating: 'dn.jn.st.eating', bill: 'dn.jn.st.bill' };
 
 export interface JoinPickProps {
   code: string;
@@ -50,7 +49,7 @@ export interface JoinPickProps {
 }
 
 export function JoinPick({ code, seating, body, onClose, onJoined, onFailed, onRefresh }: JoinPickProps) {
-  const { tables, me, permissions } = useShell();
+  const { tables, me, permissions, clock } = useShell();
   const [picked, setPicked] = useState<MapTile | null>(null);
   const [otherFloor, setOtherFloor] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -134,8 +133,10 @@ export function JoinPick({ code, seating, body, onClose, onJoined, onFailed, onR
           const sel = picked?.table_id === x.table_id;
           const other = theirs(x);
           const who = !other ? t('dn.jn.yours') : x.holder?.name === undefined || x.holder.name === null ? null : fill(t('dn.jn.theirs'), { name: x.holder.name });
-          const word = STATE_KEY[STATE_WORD[x.state]];
-          const line = [who, word === undefined ? null : t(word)].filter((b): b is string => b !== null && b !== '').join(' · ');
+          // ⚠️ 02a v1.1.20 DN-57 (QA14-13 MAJOR): the party's state is its tile's own word (one state: never "cooking"
+          // beside a tile that says Food ready), lower case in the line
+          const word = t(tileFace(x, clock.nowMs(), clock.utcOffsetMs).word).toLowerCase();
+          const line = [who, word].filter((b): b is string => b !== null && b !== '').join(' · ');
           return (
             <button
               key={x.table_id}

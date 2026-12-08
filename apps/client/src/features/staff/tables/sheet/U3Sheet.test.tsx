@@ -359,7 +359,7 @@ describe('[02a v1.1.15 DN-22] the U3 table sheet', () => {
     expect(sent(calls)).toEqual([]);
   });
 
-  it('[#109 D1-40] asked from another device: Bill "asked · 6 min", the part says nothing to send; Ask sends nothing and offers no Undo (the hold is this tablet\'s own)', async () => {
+  it('[#109 D1-40; 02a v1.1.20 DN-61] asked from another device: Bill "asked · 6 min"; no "Asked again?" until a real second ask — Ask then says nothing to send, sends nothing and offers no Undo (the hold is this tablet\'s own)', async () => {
     rounds = [round('O1', [line('karahi', { stage: 'served', served_at: NOW - MIN })])];
     const { shell, calls } = fakeShell({ tile: tile({ bill_requested_at: NOW - 6 * MIN }) });
     await render(shell);
@@ -368,8 +368,9 @@ describe('[02a v1.1.15 DN-22] the U3 table sheet', () => {
     m.click(slotBtn('bill'));
     const ask = m.container.querySelector<HTMLElement>('[data-ask-bill]')!;
     expect(ask.getAttribute('aria-disabled')).toBe('true');
-    expect(m.container.querySelector('[data-bill-part]')!.textContent).toContain('Asked again? Nothing to send — the counter already has it.');
+    expect(m.container.querySelector('[data-bill-part]')!.textContent).not.toContain('Asked again');
     m.click(ask);
+    expect(m.container.querySelector('[data-bill-part]')!.textContent).toContain('Asked again? Nothing to send — the counter already has it.');
     expect(toast(shell)?.action).toBeUndefined();
     expect(billHold().pending('S1')).toBe(false);
     m.unmount();
@@ -659,6 +660,17 @@ describe('[02a v1.1.18 DN-48] the paid sheet', () => {
     await flush();
     expect(m.container.querySelector('[data-ask-bill]')).toBeNull();
     expect(m.buttons().some((b) => (b.textContent ?? '').startsWith('Served all 1 to F4'))).toBe(true);
+  });
+
+  it('[05 v1.0.72 QA14-12] the counter removed the held round at pay (hub `held_removed`): the sheet says "4 items removed at the counter"; none → no line', async () => {
+    rounds = [round('O1', [line('karahi', { stage: 'done' })]), round('O2', [line('naan', { stage: 'added', fired: false })], { cancelled: true, held: true, held_removed: 4 })];
+    const { shell } = fakeShell();
+    await render(shell);
+    expect(m.container.querySelector('[data-held-removed]')?.textContent).toBe('4 items removed at the counter');
+    m.unmount();
+    rounds = [round('O1', [line('karahi', { stage: 'done' })])];
+    await render(shell);
+    expect(m.container.querySelector('[data-held-removed]')).toBeNull();
   });
 
   it('[02a v1.1.18 DN-50] an unpaid seating never shows the line', async () => {

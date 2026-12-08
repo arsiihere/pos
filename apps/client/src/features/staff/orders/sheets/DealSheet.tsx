@@ -26,6 +26,8 @@ export interface DealSheetProps {
   unitOf: UnitOf;
   deal_id: string;
   initial: CartLine | null;
+  /** ⚠️ 05 v1.0.72 QA14-1: the typed quantity ("4n") — a new deal line starts at it */
+  start_qty?: number;
   sheet: boolean;
   newKey(): string;
   onAdd(line: CartLine): void;
@@ -97,7 +99,7 @@ export function DealSheet(p: DealSheetProps) {
     const options = defaultsOf(item_id);
     return { deal_part_id, item_id, order_item_id: p.newKey(), ...(options.length === 0 ? {} : { options }) };
   };
-  const [qty, setQty] = useState(p.initial?.quantity ?? 1);
+  const [qty, setQty] = useState(p.initial?.quantity ?? p.start_qty ?? 1);
   const onNotice = useRef(p.onNotice);
   onNotice.current = p.onNotice;
   const [note, setNote] = useState<string | undefined>(p.initial?.kitchen_note);

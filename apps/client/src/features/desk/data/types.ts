@@ -112,7 +112,8 @@ export type AddPaymentPayload = {
 /** Everything the desk screens call. One instance per desk (built over the shell's transport). */
 export interface DeskData {
   openBills(): Promise<HubResult<OpenBillsDesk>>;
-  bill(ref: BillRef): Promise<HubResult<DeskBill>>;
+  /** ⚠️ 00 v1.16 CR-5: `signal` — a read for a selection (the desk's open bill); aborted when the cashier switches */
+  bill(ref: BillRef, o?: { signal?: AbortSignal }): Promise<HubResult<DeskBill>>;
   paymentModes(): Promise<HubResult<PaymentModeRow[]>>;
   /** 404 SHIFT_NOT_FOUND = no own open shift */
   /** ⚠️ 05 v1.0.71 QA13-11: `shift_id` = that shift (a closed one too); absent = my open shift */
@@ -153,4 +154,4 @@ export interface DeskData {
 }
 
 /** ⚠️ 05 v1.0.60 QA7-2 (R7-2): the one thing the customer display shows for the desk */
-export type DeskShow = { kind: 'pay'; mode_id: string; amount_minor: number } | { kind: 'paid'; amount_minor: number };
+export type DeskShow = { kind: 'pay'; mode_id: string; amount_minor: number } | { kind: 'paid'; amount_minor: number; mode_id?: string }; // ⚠️ 05 v1.0.73 QA15-9: + mode_id

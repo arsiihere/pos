@@ -41,7 +41,7 @@ export type RenderJob =
       units: number | null;
       is_reprint: boolean;
       /** 03c v1.0.8 §3.3 (04 Q-15): `payload.slip = 'moved'` → the MOVED TO STOCK slip; absent → CANCELLED */
-      slip?: 'moved';
+      slip?: 'moved' | 'refunded';
     }
   | {
       kind: 'first';
@@ -58,6 +58,8 @@ export type RenderJob =
 
 /** 03c v1.0.8 §3.5 text key `print.slip.moved_to_stock` ("moved to stock — finish cooking, keep"); paper text per 04 Q-17. */
 export const MOVED_TO_STOCK = 'MOVED TO STOCK - FINISH & KEEP';
+/** ⚠️ 03c v1.0.26 PQ14-1 (QA14-14): a line of a bill returned in full before it was served (English ASCII on paper) */
+export const REFUNDED_DONT_COOK = "REFUNDED - DON'T COOK";
 
 /** §3.5: a COMING UP older than this at send is stale. */
 export const COMING_UP_STALE_MS = 600_000;
@@ -627,7 +629,8 @@ export function renderJob(ctx: RenderCtx, job: RenderJob): Doc | null {
   }
   if (job.kind === 'cancel') {
     const l = t.lines.find((x) => x.order_item_id === job.order_item_id);
-    if (l === undefined || l.done) return null;
+    // ⚠️ 03c v1.0.26 PQ14-1: the refund's own serve marks the line done in the same batch; its slip still prints
+    if (l === undefined || (l.done && job.slip !== 'refunded')) return null;
     // §3.5: a partial slip names its units, the units left are read at send (D2); a whole-line slip (units null)
     // names the units still to cancel = ordered units − the units of the line's earlier cancel jobs (02b M-5).
     // C1-2 (a), 03c v1.0.4 §3.5: a cancel with units that leaves no live units at send prints the whole form with
@@ -641,6 +644,8 @@ export function renderJob(ctx: RenderCtx, job: RenderJob): Doc | null {
     // v1.0.8 §3.5 (04 Q-15, Q-17): a moved share prints the bold MOVED TO STOCK line (`print.slip.moved_to_stock`,
     // English ASCII on paper), then the CANCELLED line's body without the word CANCELLED, same unit forms.
     const stock: SlipLine = { text: MOVED_TO_STOCK, lost: false };
+    // ⚠️ 03c v1.0.26 PQ14-1 (QA14-14): a refunded line prints the bold REFUNDED - DON'T COOK line, then the same body
+    if (job.slip === 'refunded') return slipDoc(t, [{ text: REFUNDED_DONT_COOK, lost: false }, body], ctx, job.is_reprint);
     return slipDoc(t, job.slip === 'moved' ? [stock, body] : [{ ...body, text: `CANCELLED  ${body.text}` }], ctx, job.is_reprint);
   }
   const ids = new Set(job.order_item_ids);

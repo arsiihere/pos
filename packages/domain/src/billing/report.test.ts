@@ -244,6 +244,19 @@ describe('buildReport (05 §6.26, task 26a)', () => {
       }),
     );
     expect(ret.bills).toEqual({ count: 2, average_minor: 175_000 });
+    // ⚠️ 05 v1.0.72 QA14 NIT: a bill refunded in full (its returns = its sales, net Rs 0) leaves the average (its divisor
+    // too); the count stays the day's bills. Day 1's average counted the fully refunded bill.
+    const full = buildReport(
+      input({
+        invoices: [
+          sale({ invoice_id: 's1', bill_id: 'b1', total_minor: 300_000 }),
+          sale({ invoice_id: 's2', bill_id: 'b2', total_minor: 100_000 }),
+          sale({ invoice_id: 'c1', series: 'credit', total_minor: 60_000, ref_invoice_id: 's2', credit_reason_code: 'cold' }),
+          sale({ invoice_id: 'c2', series: 'credit', total_minor: 40_000, ref_invoice_id: 's2', credit_reason_code: 'cold' }),
+        ],
+      }),
+    );
+    expect(full.bills).toEqual({ count: 2, average_minor: 300_000 });
     expect(r.open_advances).toEqual([
       { staff_id: 's2', amount_minor: 50_000, age_minutes: 300 },
       { staff_id: 's3', amount_minor: 10_000, age_minutes: 0 },

@@ -208,6 +208,16 @@ export const MAPS: Readonly<Record<string, (e: AuditEvent, l: AuditLookups) => A
     },
   }),
 
+  // ⚠️ 05 v1.0.72 QA14-12: a held (never sent) round removed at pay — who (the hold's cashier), the bill (subject), the
+  // order, the parts and units taken off, and the amount. Ids and integers only.
+  HeldLinesRemoved: (e) => ({
+    action: 'held_removed',
+    ...bill(e),
+    actor_staff_id: str(e.payload, 'by_staff_id') ?? e.actor_id,
+    amount_minor: num(e.payload, 'amount_minor'),
+    detail: { order_id: str(e.payload, 'order_id'), lines: Array.isArray(e.payload['lines']) ? e.payload['lines'] : [] },
+  }),
+
   // ⚠️ 05 v1.0.47 R-Q4 (QA-6, F33): a "Not received" removal is its own action, `payment_not_received`, the
   // verifier as actor and the verifier's reason (not_in_account / wrong_amount / other) as the reason — one row.
   // ⚠️ 05 v1.0.50 S5: no new removal is written so (PaymentVerified v2 marks the payment); an old one stays readable (R29)

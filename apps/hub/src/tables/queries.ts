@@ -47,6 +47,8 @@ export interface MapTile {
   check_printed_at: number | null;
   /** ⚠️ 05 v1.0.68 QA11-9 (R11-9, additive): true = the printed check bill shows an old amount ("Old amount — print again"); absent otherwise */
   check_old?: true;
+  /** ⚠️ 02a v1.1.20 DN-58 (QA14-14; additive, R29): paid and its bill returned in full — the tablet says "Refunded"; absent otherwise */
+  refunded?: true;
   /** ⚠️ 02a v1.1.13 TQ1-3 (D1-2): units of the seating's unserved kitchen lines; 0 on a free tile */
   unserved_count: number;
   /** ⚠️ 02a v1.1.13 TQ1-3: paid (NEEDS_CLEANING) with food not yet served / handed over — "Paid · food coming" */
@@ -57,6 +59,9 @@ export interface MapTile {
   ready_lines: number;
   /** ⚠️ 03b v1.0.26 KQ2-5: the live units (units − removed − voided) of those lines (03b's reader); 0 when none */
   ready_units: number;
+  /** ⚠️ 02a v1.1.20 DN-57 (QA14-13; additive, R29): live units of the seating's "Ready at once" counter lines done and
+   *  unserved (drinks: never at the Pass, 03b KQ13-1) — the tile's "Drinks ready", never "Food ready"; 0 when none */
+  counter_ready_units: number;
   /** ⚠️ 02a v1.1.14 DN-3: whole minutes the most-late in-flight line is past its promise (03a EQ1-1; memory); null when not late
    *  ⚠️ 02a v1.1.17 DN-35 / 03a v1.2.18 LN-6 (QA2 D2-1): `waiterLate(late_promise_ms)` at the read (now − P, never a projection) */
   late_min: number | null;
@@ -205,6 +210,7 @@ export function tableMapBody(
         next_promise_ms: null,
         ready_lines: 0,
         ready_units: 0,
+        counter_ready_units: 0,
         late_min: null,
         late_promise_ms: null, // ⚠️ 02a v1.1.17 DN-35 (QA2 D2-1)
         held_orders: 0,
@@ -236,12 +242,17 @@ export function tableMapBody(
       reopened: marks.get(seated.seating_id)?.reopened ?? false,
       check_printed_at: marks.get(seated.seating_id)?.check_printed_at ?? null,
       ...(marks.get(seated.seating_id)?.check_old === true ? { check_old: true as const } : {}), // ⚠️ 05 v1.0.68 QA11-9
+      // ⚠️ 02a v1.1.20 DN-58 (QA14-14): the paid bill was returned in full — "Refunded", never "Paid"
+      ...(seated.state === 'NEEDS_CLEANING' && marks.get(seated.seating_id)?.refunded === true ? { refunded: true as const } : {}),
       unserved_count: unservedBySeating.get(seated.seating_id) ?? 0,
       food_pending: seated.state === 'NEEDS_CLEANING' && (unservedBySeating.get(seated.seating_id) ?? 0) > 0,
       ...(times.get(seated.seating_id) ?? NO_TIMES),
       // ⚠️ 02a v1.1.19 DN-52 (QA13-1): + the Ready-at-once lines done at the counter (never on the Pass)
-      ready_lines: (marks.get(seated.seating_id)?.ready_lines ?? 0) + (counterBySeating.get(seated.seating_id)?.lines ?? 0),
-      ready_units: (marks.get(seated.seating_id)?.ready_units ?? 0) + (counterBySeating.get(seated.seating_id)?.units ?? 0), // ⚠️ 03b v1.0.26 KQ2-5
+      // ⚠️ 02a v1.1.20 DN-57 (QA14-13 MAJOR): "Food ready" is the kitchen's food at the Pass only (03b's reader); the
+      // counter's Ready-at-once lines are their own number, `counter_ready_units` ("Drinks ready") — was 02a v1.1.19 DN-52's sum
+      ready_lines: marks.get(seated.seating_id)?.ready_lines ?? 0,
+      ready_units: marks.get(seated.seating_id)?.ready_units ?? 0, // ⚠️ 03b v1.0.26 KQ2-5
+      counter_ready_units: counterBySeating.get(seated.seating_id)?.units ?? 0,
       held_orders: heldBySeating.get(seated.seating_id) ?? 0,
       // ⚠️ 02a v1.1.17 DN-32 (QA2 D2-8): every live not-held food order served while a held round waits → "Eating · Held"
       held_only:

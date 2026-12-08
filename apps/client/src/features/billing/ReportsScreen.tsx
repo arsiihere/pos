@@ -376,7 +376,7 @@ export function ReportBody({ report: r, names, offset, retry }: { report: Report
   const day = (iso: string) => shortDayText(dateOf(iso), 0);
   const variance = (v: number) => (v === 0 ? t('billing.shift.exact') : fill(t(v < 0 ? 'billing.shift.short' : 'billing.shift.over'), { amount: amt(Math.abs(v)) }));
   const f = r.fiscal;
-  const fiscalKpi = f.rejected > 0 ? fill(t('billing.report.kpi_rejected'), { count: String(f.rejected) }) : f.pending > 0 ? fill(t('billing.report.kpi_waiting'), { count: String(f.pending) }) : t('billing.report.kpi_all_sent');
+  const fiscalKpi = f.rejected > 0 ? fill(t('billing.report.kpi_rejected'), { count: String(f.rejected) }) : f.pending > 0 ? fill(t('billing.report.kpi_waiting'), { count: String(f.pending) }) : f.acked === 0 ? t('billing.report.kpi_none_required') : t('billing.report.kpi_all_sent'); // ⚠️ 05 v1.0.72 QA14 NIT: nothing sent, nothing to send
   return (
     <>
       <div className="b5-kpis">
@@ -449,10 +449,16 @@ export function ReportBody({ report: r, names, offset, retry }: { report: Report
                 <Fragment key={p.mode_name}>
                   <Row k={fill(t('billing.report.mode_in'), { mode: p.mode_name })} v={amt(p.in_minor)} />
                   {p.out_minor > 0 && <Row cls="ind" k={fill(t('billing.report.mode_back'), { mode: p.mode_name })} v={neg(p.out_minor)} />}
-                  {p.change_minor > 0 && <Row cls="ind" k={fill(t('billing.report.mode_change'), { mode: p.mode_name })} v={amt(p.change_minor)} />}
                 </Fragment>
               ),
             )}
+            {/* ⚠️ 05 v1.0.73 QA15-17 (MINOR): the change given is a memo after the payment lines — "in" is already net of it,
+                so it never sits among the lines as if it added ("Cash · change given 1,521" unsigned) */}
+            {r.payments_by_mode
+              .filter((p) => p.change_minor > 0)
+              .map((p) => (
+                <Row key={`c${p.mode_name}`} cls="ind" k={fill(t('billing.report.mode_change'), { mode: p.mode_name })} v={amt(p.change_minor)} />
+              ))}
             {/* review m6: takings by taker under their own heading (Q10) */}
             {r.takings_by_taker.length > 0 && <Row k={t('billing.report.by_taker')} v="" />}
             {/* ⚠️ 05 v1.0.71 QA13-20: a give-back counts against who paid it out — what they took, then their cash back on
@@ -596,6 +602,8 @@ export function ReportBody({ report: r, names, offset, retry }: { report: Report
                 v={`${x.count} · ${amt(x.value_minor)}`}
               />
             ))}
+            {/* ⚠️ 05 v1.0.73 QA15-17: the held rounds removed at pay (05 v1.0.72 QA14-12), absent when none */}
+            {r.held_removed !== undefined && <Row k={t('billing.report.held_removed')} v={`${r.held_removed.count} · ${amt(r.held_removed.value_minor)}`} />}
             <Row k={t('billing.report.reopens')} v={`${r.reopens.count} · ${amt(r.reopens.value_minor)}`} />
             {r.reopens.entries.map((x, i) => (
               <Row
