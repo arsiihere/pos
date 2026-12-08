@@ -186,7 +186,7 @@ describe('[05 v1.0.43 DU-22; DG-12] Today so far (frame TodaySoFar)', () => {
   it('KPIs; money by how it was paid; discounts · free items · voids; every open bill with "Open too long"; shifts; PRA', async () => {
     await today();
     expect($('.dk-h h1')!.textContent).toBe('Today so far');
-    expect($$('.dk-kpi').map((k) => k.textContent)).toEqual(['Sales after returnsRs 284,650', 'Bills paid132', 'Average billRs 2,156', 'Still openRs 41,95013 bills']);
+    expect($$('.dk-kpi').map((k) => k.textContent)).toEqual(['Sales after returnsRs 284,650', 'Bills paid132', 'Average billRs 2,156net sales ÷ bills (a bill refunded in full is left out; a split bill counts once)', 'Still openRs 41,95013 bills']); // ⚠️ 05 v1.0.74 QA16-23: + the formula
     const cards = $$('.dk-card');
     expect([...cards[0]!.querySelectorAll('.dk-kv')].map((k) => k.textContent)).toEqual(['Cash· change given Rs 41,380Rs 236,450', 'Card· 41Rs 48,200', 'TotalRs 284,650']);
     expect([...cards[1]!.querySelectorAll('.dk-kv')].map((k) => k.textContent)).toEqual(['Discounts· 7Rs 3,940', 'Free items· 3Rs 1,290', 'Voids· 5Rs 2,310', 'Bills reopened· 1Rs 1,682']);
@@ -237,7 +237,18 @@ describe('[05 v1.0.43 DU-22; DG-12] Today so far (frame TodaySoFar)', () => {
       return r.ok ? { ok: true, data: { ...r.data, average_minor: 173_971 } } : r;
     };
     await today();
-    expect($$('.dk-kpi')[2]!.textContent).toBe('Average billRs 1,740');
+    expect($$('.dk-kpi')[2]!.textContent).toBe('Average billRs 1,740net sales ÷ bills (a bill refunded in full is left out; a split bill counts once)'); // ⚠️ 05 v1.0.74 QA16-23: + the formula
+  });
+
+  // ⚠️ 05 v1.0.74 QA16 NIT: Day 2's Today so far said "Card" (one card method used) where Day 1 split by bank
+  it('[05 v1.0.74 QA16 NIT] one card method used today still reads by its bank: "Card · Meezan"', async () => {
+    const real = data.today.bind(data);
+    data.today = async () => {
+      const r = await real();
+      return r.ok ? { ok: true, data: { ...r.data, by_mode: [{ mode_name: 'Cash', kind: 'cash', net_minor: 257_100, change_minor: 0, count: null }, { mode_name: 'Card · Meezan', kind: 'card', net_minor: 89_400, change_minor: 0, count: null }] } } : r;
+    };
+    await today();
+    expect([...$$('.dk-card')[0]!.querySelectorAll('.dk-kv')].map((k) => k.textContent)).toEqual(['CashRs 2,571', 'Card · MeezanRs 894', 'TotalRs 3,465']);
   });
 
   it('a parking key in Open now draws its plate, not the hub\'s label (DU-32, build-shots A-4)', async () => {

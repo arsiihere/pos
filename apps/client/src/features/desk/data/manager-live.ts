@@ -235,7 +235,9 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
       card_minor: by_mode.filter((m) => m.kind === 'card').reduce((a, m) => a + m.net_minor, 0),
       discounts: { count: r.sales.discounts.count, value_minor: r.sales.discounts.value_minor },
       free: { count: null, value_minor: r.comps.value_minor },
-      voids: { count: r.voids.reduce((a, v) => a + v.count, 0), value_minor: r.voids.reduce((a, v) => a + v.value_minor, 0) },
+      // ⚠️ 05 v1.0.74 QA16-8 (MAJOR): a held round removed at pay counts under Voids, as on the DR and the Money trail (T2's
+      // Rs 160 read "Voids · 0 / Rs 0" here)
+      voids: { count: r.voids.reduce((a, v) => a + v.count, 0) + (r.held_removed?.count ?? 0), value_minor: r.voids.reduce((a, v) => a + v.value_minor, 0) + (r.held_removed?.value_minor ?? 0) },
       reopens: { count: r.reopens.count, value_minor: r.reopens.value_minor },
       not_received: { count: r.not_received?.count ?? 0, value_minor: r.not_received?.amount_minor ?? 0 }, // ⚠️ 05 v1.0.50 S5
       petty: { count: r.petty_cash.filter((p) => p.kind === 'out').length, value_minor: r.petty_cash.filter((p) => p.kind === 'out').reduce((a, p) => a + p.amount_minor, 0) },
