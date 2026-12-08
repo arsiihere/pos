@@ -4494,6 +4494,7 @@ export const en = {
   // ⚠️ 02b v1.0.29 §8 (owner 2026-11-28 QA-R2, BUG-7): a token handed over in full that still owes
   'q.owes': 'Handed — owes',
   'q.yesterday': 'From yesterday', // ⚠️ 05 v1.0.59 QA7-8 (R7-8)
+  'q.from_dr': 'From {dr}', // ⚠️ 05 v1.0.72 QA14-21: carried from a same-date day ("From DR-0001")
   'q.owes_row': 'Handed — owes {amount}',
   'q.collect': 'Hand over',
   'q.collect_pay': 'Take payment',
@@ -5415,6 +5416,7 @@ export const en = {
   'alerts.reconnecting_as_of': "Reconnecting… · as of {time}", // ⚠️ 05 v1.0.71
   'billing.report.printed_ack': "Printed · {printer}", // ⚠️ 05 v1.0.71
   'billing.desk.refunded_net': "Refunded · net {n}", // ⚠️ 05 v1.0.71
+  'billing.desk.refunded_chip': 'Refunded', // ⚠️ 05 v1.0.72 QA14-19: a Paid row returned in full
   'billing.report.taker_cash_back': "{name} · cash back", // ⚠️ 05 v1.0.71
 } as const;
 

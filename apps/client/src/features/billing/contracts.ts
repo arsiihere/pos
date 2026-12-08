@@ -30,6 +30,8 @@ export interface OpenBillRow {
   phone_last4: string | null;
   /** ⚠️ 05 v1.0.65 QA10-6 (R10-6): opened before the open business day began (absent from an older hub) */
   from_earlier_day?: boolean;
+  /** ⚠️ 05 v1.0.72 QA14-21: a carried row from a day with today's date — that day's report ("DR-0001"); absent otherwise */
+  from_dr?: string;
   /** ⚠️ 05 v1.0.65 QA10-12: the typed customer name, full (absent from an older hub) */
   customer_name?: string | null;
   /** ⚠️ 05 v1.0.41 DB-13: when the bill was asked for (tablet Bill, check bill, or the key all ready); null = not asked */
@@ -626,6 +628,8 @@ export interface XReportView {
   day_opened_at?: number;
   /** ⚠️ 05 v1.0.72 QA14-10 (lead Q2): when the previous business day closed — the Money trail starts there (absent on an older hub; null = no earlier Z) */
   prev_closed_at?: number | null;
+  /** ⚠️ 05 v1.0.72 QA14-21: the previous business day (its date and Z number); null = none; absent on an older hub */
+  prev_day?: { business_date: string; z_no: number } | null;
   /** ⚠️ 05 v1.0.65 QA10-8 (R10-8): the day close's own unpaid list, every order id (absent from an older hub) */
   unbilled_orders?: Array<{ order_id: string; order_ids: string[]; identifier: string; due_minor: number; open_minutes: number }>;
   /** ⚠️ 05 v1.0.54 QA5-9 (R5-9): every waiting void and money request (absent from an older hub) */

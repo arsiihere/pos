@@ -151,3 +151,31 @@ describe('[05 v1.0.72 QA14-10] "Not received" between days is recorded and shown
     expect(x2.report.not_received).toEqual({ count: 0, amount_minor: 0 });
   });
 });
+
+// ⚠️ 05 v1.0.72 QA14-21 (MINOR): Day 2 opened on the SAME date as Day 1 (8 Dec twice). The header showed only "Day 8 Dec"
+// and the desk called the carried bills "FROM YESTERDAY". The X names the previous day (`prev_day`: its date and DR
+// number) and a carried open-bills row from a same-date day names its day report (`from_dr: 'DR-0001'`).
+describe('[05 v1.0.72 QA14-21] same-date days: the previous day by its DR', () => {
+  it('Day 1 carries T4 over and closes; Day 2 opens on the same date → X prev_day { date, z_no 1 }; T4\'s row from_dr "DR-0001"', async () => {
+    await start();
+    const entry = currentConfigEntry()!;
+    swapBranchConfig({ ...entry, config: { ...entry.config, day_min_gap_hours: 0 } });
+    const a = await drawer(STAFF.cashier, 'Counter 1');
+    const m = signIn(hub, STAFF.manager);
+    const t = fourKarahi();
+    const order_ids = db().prepare('SELECT order_id FROM seating_orders WHERE seating_id = ?').pluck().all(t.seating_id) as string[];
+    ok(await post(hub, m, 'carry-over-orders', 'CarryOverOrders', { order_ids, reason_code: 'customer_will_pay_later' }));
+    ok(await post(hub, a.who, 'count-shift', 'CountShift', { shift_id: a.shift_id, counted_minor: 0 }));
+    ok(await post(hub, m, 'record-card-settlement', 'RecordCardSettlement', { mode_id: 'card', typed_total_minor: 0 }));
+    ok(await post(hub, m, 'close-business-day', 'CloseBusinessDay', {}));
+    const day1 = db().prepare('SELECT business_date FROM z_reports WHERE z_no = 1').pluck().get() as string;
+    hub.clock.advance(60_000);
+    const day2 = openDay(hub, { menu: menu(billingDoc()), stock: { [FX.stock]: 1_000_000, [VX.naanStock]: 1_000 } });
+    expect(day2.business_date).toBe(day1); // the same date (QA's 8 Dec twice)
+    const x2 = await read<{ prev_day: { business_date: string; z_no: number } | null }>(m, '/queries/x-report');
+    expect(x2.prev_day).toEqual({ business_date: day1, z_no: 1 });
+    const open = await read<{ bills: Array<{ seating_id: string | null; from_earlier_day: boolean; from_dr?: string }> }>(m, '/queries/open-bills');
+    const row = open.bills.find((b) => b.seating_id === t.seating_id)!;
+    expect(row).toMatchObject({ from_earlier_day: true, from_dr: 'DR-0001' });
+  });
+});

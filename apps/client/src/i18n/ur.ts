@@ -1692,6 +1692,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'q.cooking': 'بن رہا ہے',
   'q.later': 'فون آرڈر — بعد میں',
   'q.yesterday': 'پچھلے دن سے',
+  'q.from_dr': '{dr} سے',
   'q.owes': 'حوالے — باقی رقم', // 02b v1.0.29 QA-R2 BUG-7; Urdu to confirm
   'q.owes_row': 'حوالے — باقی {amount}', // Urdu to confirm
   'q.collect': 'حوالے کریں',
@@ -2980,5 +2981,6 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'alerts.reconnecting_as_of': "دوبارہ جُڑ رہا ہے… · {time} تک", // ⚠️ 05 v1.0.71
   'billing.report.printed_ack': "پرنٹ ہو گیا · {printer}", // ⚠️ 05 v1.0.71
   'billing.desk.refunded_net': "پوری رقم واپس · خالص {n}", // ⚠️ 05 v1.0.71
+  'billing.desk.refunded_chip': 'رقم واپس', // ⚠️ 05 v1.0.72 QA14-19: a Paid row returned in full
   'billing.report.taker_cash_back': "{name} · نقد واپسی", // ⚠️ 05 v1.0.71
 };
