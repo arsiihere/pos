@@ -139,8 +139,9 @@ describe('[08b §5.1, #33] cloud migration 0019_recipes.sql', () => {
     const { rows } = await q(`SELECT branch_id, config_version FROM branches ORDER BY branch_id`);
     // The full migration run includes one bump from 0019 and another from 0021 (01a v2.11 MG-1), and one from 0027 (01a v2.15 CS-2).
     expect(rows.map((r) => [r.branch_id, Number(r.config_version)])).toEqual([
-      ['b1', preVersions.b1! + 3],
-      ['b2', preVersions.b2! + 3],
+      // 0028 (08c C§5.2) bumps every branch once more. [08c §5.2 release bump]
+      ['b1', preVersions.b1! + 4],
+      ['b2', preVersions.b2! + 4],
     ]);
     expect((await q(`SELECT count(*)::int AS n FROM config_audit`)).rows[0]).toEqual({ n: 0 });
     const directory = Number((await q(`SELECT directory_version FROM tenants WHERE tenant_id = $1`, [TN])).rows[0].directory_version);
@@ -150,7 +151,7 @@ describe('[08b §5.1, #33] cloud migration 0019_recipes.sql', () => {
     });
     expect(result.kind).toBe('ok');
     if (result.kind !== 'ok') return;
-    expect((result.data.config!.snapshot as { config_version: number }).config_version).toBe(preVersions.b1! + 3); // 0019, 0021, 0027
+    expect((result.data.config!.snapshot as { config_version: number }).config_version).toBe(preVersions.b1! + 4); // 0019, 0021, 0027, 0028 [08c §5.2 release bump]
   });
 
   it('[08b #33 §5.1] recipes: owner_type list; one recipe per owner (archived included)', async () => {
@@ -253,7 +254,7 @@ describe('[08b §5.1, #33] cloud migration 0019_recipes.sql', () => {
   it('[08b #33, A-5] config_audit: entities + recipe, recipe_version; action + publish; the old lists kept', async () => {
     const before = listed(preEntityDef);
     expect(before).toHaveLength(26);
-    expect(listed(await constraintDef('config_audit_entity_check'))).toEqual([...before, 'recipe', 'recipe_version']);
+    expect(listed(await constraintDef('config_audit_entity_check'))).toEqual([...before, 'recipe', 'recipe_version', 'meal_person']); // 0028 (08c C§5.2 A-1) adds meal_person
     const beforeActions = listed(preActionDef);
     expect(beforeActions).toHaveLength(14);
     expect(listed(await constraintDef('config_audit_action_check'))).toEqual([...beforeActions, 'publish']);

@@ -57,10 +57,11 @@ describe('[03b §4.5 A-1] cloud migration 0012_kds_settings.sql', () => {
       // ⚠️ 01a v2.7.5 MD-3 (STAB-7): 0017_max_delay.sql bumps every branch, b0 included
       // 0019 (08b A-6) and 0021 (01a v2.11 MG-1) each bump every branch.
       // 0027 (01a v2.15 CS-2) bumps every branch once more.
-      ['b0', preVersions.b0! + 4],
+      // 0028 (08c C§5.2) bumps every branch once more. [08c §5.2 release bump]
+      ['b0', preVersions.b0! + 5],
       // ⚠️ 01a v2.7.3 PT-1 (STAB-5): the whole folder runs, so 0016_part_times.sql bumps once more (and 0017, STAB-7)
-      ['b1', preVersions.b1! + 6],
-      ['b2', preVersions.b2! + 6],
+      ['b1', preVersions.b1! + 7],
+      ['b2', preVersions.b2! + 7],
     ]);
   });
 
@@ -73,7 +74,7 @@ describe('[03b §4.5 A-1] cloud migration 0012_kds_settings.sql', () => {
     expect(result.kind).toBe('ok');
     if (result.kind !== 'ok') return;
     const snapshot = result.data.config!.snapshot as { config_version: number; engine_settings: Record<string, unknown> };
-    expect(snapshot.config_version).toBe(preVersions.b1! + 6); // Also includes the bumps from 0016, 0017, 0019, 0021 and 0027.
+    expect(snapshot.config_version).toBe(preVersions.b1! + 7); // Also includes the bumps from 0016, 0017, 0019, 0021, 0027 and 0028 [08c §5.2 release bump].
     expect(snapshot.engine_settings).toMatchObject({ served_estimate_ms: 180_000, ready_window_ms: 60_000, kds_offline_ms: 30_000 });
   });
 

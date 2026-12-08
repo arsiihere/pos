@@ -201,7 +201,7 @@ describe('buildSnapshot', () => {
         zone_undo_ms: 300000,
         slow_item_threshold_ms: 900000,
         served_estimate_ms: null,
-        comp_reason_chips: ['Late', 'Wrong item', 'Quality', 'Guest', 'Other'],
+        comp_reason_chips: ['Late', 'Wrong item', 'Quality', 'Guest'], // [08c A-0] 0028: the default without "Other"
         ready_window_ms: 60000, // 03b A-1
         kds_offline_ms: 30000, // 03b A-1
         show_part_times_to_customers: true, // ⚠️ 01a v2.7.3 §5.2a PT-1 (STAB-5)
