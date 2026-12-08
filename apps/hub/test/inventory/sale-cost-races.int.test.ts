@@ -137,7 +137,6 @@ describe('[08c #30, C§7 Concurrency] CloseSplit ∥ CloseBusinessDay', () => {
     const ROUNDS = 16;
     const MODES = ['same_split_issued_first', 'same_day_issued_first', 'day_built_first', 'split_built_first'] as const;
     const winners: Array<'split' | 'day'> = [];
-    const log: string[] = [];
     const totals: number[] = [];
     for (let round = 0; round < ROUNDS; round += 1) {
       applyInventory();
@@ -170,7 +169,8 @@ describe('[08c #30, C§7 Concurrency] CloseSplit ∥ CloseBusinessDay', () => {
         const a = first();
         for (let i = 0; i < 10_000 && !committed(marker, since); i += 1) await new Promise((r) => setImmediate(r));
         expect(committed(marker, since), `round ${round}: ${marker} committed before the second command`).toBe(true);
-        return [await a, await second()];
+        const b = second(); // issued while the first request is still in flight
+        return [await a, await b];
       };
       let split: Reply;
       let day: Reply;
@@ -187,7 +187,6 @@ describe('[08c #30, C§7 Concurrency] CloseSplit ∥ CloseBusinessDay', () => {
       winners.push(winner);
       if (mode === 'day_built_first') expect(winner).toBe('day');
       if (mode === 'split_built_first') expect(winner).toBe('split');
-      log.push(`${round}:${mode}/${splits}→${winner}`);
       const winnerReply = winner === 'split' ? split : day;
       const loserReply = winner === 'split' ? day : split;
 
@@ -229,7 +228,6 @@ describe('[08c #30, C§7 Concurrency] CloseSplit ∥ CloseBusinessDay', () => {
     expect(costedLines).toBe(ROUNDS * 3);
     // one invoice per closed split: the early bill (1) and the racing bill (1 or 2) of every round
     expect(count(`SELECT COUNT(*) FROM events WHERE event_type = 'InvoiceIssued'`)).toBe((ROUNDS / 2) * 2 + (ROUNDS / 2) * 3);
-    if (process.env['T1_WINNERS'] === '1') process.stderr.write(`T1_WINNERS ${log.join(' ')}\n`);
     // equal totals whoever won
     expect(new Set(totals)).toEqual(new Set([2 * KARAHI_MINOR]));
     // the race is real: both commit orders happened (else the rounds proved one order only)
@@ -444,25 +442,31 @@ describe('[08c #28, C2a run 2 N-1] the appenders called directly', () => {
       kit = await startKit(); // the boot binds the appenders' logger to this hub's log
       const boom = SQLITE_FULL();
       const { ctx, mem } = directCtx({ ended: true, boom });
-      let thrown: unknown = null;
       try {
-        a.call(ctx);
-      } catch (error) {
-        thrown = error;
+        let thrown: unknown = null;
+        try {
+          a.call(ctx);
+        } catch (error) {
+          thrown = error;
+        }
+        expect(thrown).toBe(boom);
+        expect(failedLines()).toEqual([]);
+      } finally {
+        mem.close();
       }
-      expect(thrown).toBe(boom);
-      expect(failedLines()).toEqual([]);
-      mem.close();
     });
 
     it(`[08c #28] (direct) ${a.name}: control — the same SQLITE_FULL-coded error with the transaction alive → returns [] (C2a) and logs sale_cost.failed { trigger, bill_id, code } at error`, async () => {
       kit = await startKit();
       const boom = SQLITE_FULL();
       const { ctx, mem } = directCtx({ ended: false, boom });
-      expect(a.call(ctx)).toEqual([]);
-      expect(mem.inTransaction).toBe(true);
-      expect(failedLines()).toEqual([expect.objectContaining({ level: 50, msg: 'sale_cost.failed', trigger: a.trigger, bill_id: a.bill_id, code: 'SQLITE_FULL' })]);
-      mem.close();
+      try {
+        expect(a.call(ctx)).toEqual([]);
+        expect(mem.inTransaction).toBe(true);
+        expect(failedLines()).toEqual([expect.objectContaining({ level: 50, msg: 'sale_cost.failed', trigger: a.trigger, bill_id: a.bill_id, code: 'SQLITE_FULL' })]);
+      } finally {
+        mem.close();
+      }
     });
   }
 });
