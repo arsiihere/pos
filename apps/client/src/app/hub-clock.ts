@@ -21,6 +21,19 @@ export function createHubClock(time: HubTime, perfNow: () => number = () => perf
   };
 }
 
+/**
+ * ⚠️ 02a v1.1.21 DN-68 (QA15 NIT, "Counter 1's clock went from 5:38 back to 5:37"): a re-read hub time (05 v1.0.62 QA9-5)
+ * that is behind the running clock by less than a minute — the answer's trip, the device's tick — keeps the running
+ * reading, so the clock never steps back; ahead is taken at once, and a hub step back of a minute or more is followed.
+ */
+export const RESYNC_HOLD_MS = 60_000;
+export function resyncHubClock(prev: HubClock | null, time: HubTime, perfNow: () => number = () => performance.now()): HubClock {
+  const running = prev === null ? null : prev.nowMs();
+  const back = running === null ? 0 : running - time.now_ms;
+  const now_ms = running !== null && back > 0 && back < RESYNC_HOLD_MS ? running : time.now_ms;
+  return createHubClock({ now_ms, utc_offset_ms: time.utc_offset_ms }, perfNow);
+}
+
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 

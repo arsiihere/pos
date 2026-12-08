@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createHubClock, hubDayText, hubTimeText } from './hub-clock';
+import { createHubClock, hubDayText, hubTimeText, resyncHubClock } from './hub-clock';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -33,5 +33,26 @@ describe('hub clock', () => {
     expect(hubDayText(ms, 5 * 3_600_000)).toBe('Sat 24 Oct');
     expect(hubTimeText(ms, -5 * 3_600_000)).toBe('23:12');
     expect(hubDayText(ms, -5 * 3_600_000)).toBe('Fri 23 Oct');
+  });
+
+  // ⚠️ 02a v1.1.21 DN-68 (QA15 NIT "Counter 1's clock went from 5:38 back to 5:37"): a re-read hub time a little behind
+  // the running clock (the answer's trip, the device's tick) never moves the clock back; a real hub step back (≥ 1 min) is
+  // followed, as QA9-5 rules
+  it('[02a v1.1.21 DN-68] QA15 NIT: a resync a few seconds behind never moves the clock back; a step back of a minute or more is followed', () => {
+    let perf = 0;
+    const p = () => perf;
+    const MIN = 60_000;
+    const old = createHubClock({ now_ms: 38 * MIN, utc_offset_ms: 0 }, p); // 00:38:00
+    perf = 2_000;
+    const held = resyncHubClock(old, { now_ms: 38 * MIN - 1_500, utc_offset_ms: 0 }, p);
+    expect(held.nowMs()).toBe(38 * MIN + 2_000);
+    perf = 3_000;
+    expect(held.nowMs()).toBe(38 * MIN + 3_000);
+    // ahead is taken at once
+    expect(resyncHubClock(old, { now_ms: 40 * MIN, utc_offset_ms: 0 }, p).nowMs()).toBe(40 * MIN);
+    // a real hub correction back is followed
+    expect(resyncHubClock(old, { now_ms: 30 * MIN, utc_offset_ms: 0 }, p).nowMs()).toBe(30 * MIN);
+    // no running clock: the reading as it is
+    expect(resyncHubClock(null, { now_ms: 5, utc_offset_ms: 7 }, p)).toMatchObject({ utcOffsetMs: 7 });
   });
 });

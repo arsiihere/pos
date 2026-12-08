@@ -46,6 +46,8 @@ export const STATIONS = {
   tandoor: { station_id: 'GS_TANDOOR', name: 'Tandoor' },
   drinks: { station_id: 'GS_DRINKS', name: 'Drinks' },
   counter: { station_id: 'GS_COUNTER', name: 'Counter' },
+  // ⚠️ 03b v1.0.30 KQ15-1 (QA15-5): as the kit's Handi — no kitchen screen, its tickets on the kitchen printer
+  handi: { station_id: 'GS_HANDI', name: 'Handi' },
 } as const;
 export type StationKey = keyof typeof STATIONS;
 export const POINT = 'GP_PASS';
@@ -67,8 +69,10 @@ const ITEMS: Array<[string, string, number, StationKey, number, { weighed?: true
   ['Mint Margarita', 'Drinks', 350, 'drinks', 4],
   ['Raita', 'Sides', 120, 'counter', 1],
   ['Kheer', 'Desserts', 250, 'counter', 1],
+  ['Chicken Handi', 'Handi', 1350, 'handi', 15],
+  ['Daal Mash', 'Handi', 450, 'handi', 5],
 ];
-const CATEGORIES = ['Karahi', 'BBQ', 'Tandoor', 'Drinks', 'Sides', 'Desserts'];
+const CATEGORIES = ['Karahi', 'BBQ', 'Tandoor', 'Drinks', 'Sides', 'Desserts', 'Handi'];
 const FLOORS: Array<[string, string, Array<[string, number]>]> = [
   ['Main Hall', 'GZ_MAIN', [['T1', 4], ['T2', 4], ['T3', 4], ['T4', 4], ['T5', 4], ['T6', 6], ['T7', 6]]],
   ['Upper Hall', 'GZ_UPPER', [['T8', 4], ['T9', 4], ['T10', 4], ['T11', 4], ['T12', 6]]],
@@ -148,6 +152,7 @@ export function dineMenu(): BranchConfig {
       }),
       station('drinks', { capacity: 6 }),
       station('counter', { capacity: 20, is_counter: true }), // ⚠️ 01a v2.14 / 03a v1.2.18 LN-5 (lead 2026-12-07): the one marked counter
+      station('handi', { capacity: 4 }),
     ],
     stock_items: [],
     variant_groups: [],
@@ -214,7 +219,7 @@ export interface DineHub {
   counter1: DineDevice;
   imranPhone: DineDevice;
   pass: DineDevice;
-  kds: Record<Exclude<StationKey, 'counter'>, DineDevice>;
+  kds: Record<Exclude<StationKey, 'counter' | 'handi'>, DineDevice>;
   /** the hub's print jobs after `mark`, rendered as the paper reads (kitchen tickets and slips: `station_id` set) */
   slips(mark: number): Array<{ kind: string; station_id: string | null; text: string }>;
   mark(): number;
@@ -265,6 +270,7 @@ export async function bootDineHub(): Promise<DineHub> {
   for (const k of ['karahi', 'bbq', 'tandoor', 'drinks'] as const) {
     hubEvent('StationOutputSet', { station_id: STATIONS[k].station_id, mode: 'both', printer_id: 'PR_KITCHEN', show_taker: true, show_order_id: false });
   }
+  hubEvent('StationOutputSet', { station_id: STATIONS.handi.station_id, mode: 'printer', printer_id: 'PR_KITCHEN', show_taker: true, show_order_id: false });
   // the day's own config as the cloud's snapshot (the applied-config history a bill's pricing reads)
   {
     const cloud = hub.deps.configClient as StubConfigCloud;

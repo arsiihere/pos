@@ -2,6 +2,7 @@ import { expect, test, type APIRequestContext, type Browser, type Page, type Rou
 import { openSession } from '../../hub/test/helpers/test-hub';
 import { bootDineHub, floorOf, PEOPLE, STATIONS, tableId, type DineDevice, type DineHub, type StationKey, type Who } from './02-dine-fixture';
 import * as ui from './helpers/dine-ui';
+import { notPrintedLinesFailed, printedLinesAcked } from '../../hub/src/ws/print-catch-up';
 
 // ⚠️ 02a v1.1.13 · 03a v1.2.16 · 03b v1.0.23 · 03c v1.0.19 — THE GOLDEN SERVICE (docs/reviews/02-dinein-qa1.md, process
 // (1), binding): a dinner service on a dine-in hub shaped like the qa-local kit's dinein scenario (02-dine-fixture.ts),
@@ -134,7 +135,7 @@ async function staffScreen(browser: Browser, key: string, p: Person, o: { phone?
   screens[key] = s;
   return s;
 }
-async function kitchen(browser: Browser, station: Exclude<StationKey, 'counter'>): Promise<ui.Screen> {
+async function kitchen(browser: Browser, station: Exclude<StationKey, 'counter' | 'handi'>): Promise<ui.Screen> {
   const s = await ui.screenOn(browser, g.baseURL, g.kds[station], { path: '/kds/' });
   screens[`kds:${station}`] = s;
   return s;
@@ -738,7 +739,7 @@ async function sendCut(page: Page): Promise<Route[]> {
   return held;
 }
 
-test('[golden service 11 · QA13-2, QA13-1, QA14-13] T2: the send cut mid-way → "Not sure it was sent · Checking…" → "Not sent · Send again" → restored → Sent, exactly one order; the Ready-at-once Kheer (a counter item) never waits on the Pass and the tile reads Drinks ready, as the sheet — never Food ready', async ({ request }) => {
+test('[golden service 11 · QA13-2, QA13-1, QA14-13] T2: the send cut mid-way → "Not sure it was sent · Checking…" → "Not sent · Send again" → restored → Sent, exactly one order; the Ready-at-once Kheer (a counter item) never waits on the Pass and the tile reads Counter ready, as the sheet — never Food ready, never Drinks (QA15-11)', async ({ request }) => {
   const t1 = screens['tablet1']!.page;
   // T2 holds golden 3's order (its party moved to T5): count only the orders this test adds
   const before = ordersOn('T2').length;
@@ -769,10 +770,13 @@ test('[golden service 11 · QA13-2, QA13-1, QA14-13] T2: the send cut mid-way �
   expect.soft([k.ready_units, k.counter_ready_units], 'QA14-13: the counter\'s ready, never the kitchen\'s').toEqual([0, 1]);
   await ui.openTable(t1, 'T2', floorOf('T2'));
   await expect.soft(ui.sheet(t1).locator('[data-promise]'), 'QA13-1: the sheet reads ready').toHaveAttribute('data-promise', 'ready');
-  await expect.soft(ui.sheet(t1).locator('[data-promise]'), 'QA14-13: the sheet reads Drinks ready at the counter').toContainText('Drinks ready at the counter');
+  // ⚠️ 02a v1.1.21 DN-64 (QA15-11): a Kheer (or Raita) is no drink — "Ready at the counter" / "Counter ready"
+  await expect.soft(ui.sheet(t1).locator('[data-promise]'), 'QA14-13 / QA15-11: the sheet reads Ready at the counter').toContainText('Ready at the counter');
+  await expect.soft(ui.sheet(t1).locator('[data-promise]'), 'QA15-11: never a drink').not.toContainText('Drinks');
   await t1.evaluate((id) => (window.location.hash = `#/tables?floor=${id}`), floorOf('T2'));
   const tile = t1.locator(`button[data-table="${tableId('T2')}"]`);
-  await expect.soft(tile, 'QA14-13: the tile reads Drinks ready').toContainText('Drinks ready');
+  await expect.soft(tile, 'QA14-13 / QA15-11: the tile reads Counter ready').toContainText('Counter ready');
+  await expect.soft(tile, 'QA15-11: never a drink').not.toContainText('Drinks');
   await expect.soft(tile, 'QA14-13: never "Food ready" for the counter').not.toContainText('Food ready');
   await expect.soft(tile, 'QA13-1: never "Cooking"').not.toContainText('Cooking');
   await ui.openTable(t1, 'T2', floorOf('T2'));
@@ -899,4 +903,189 @@ test('[golden service 14 · QA14-14] a fully refunded bill\'s unserved food: off
   await expect.soft(ui.sheet(t1).locator('.tv__m .st'), 'QA14-14: the sheet reads Refunded').toHaveText('Refunded');
   await expect.soft(ui.sheet(t1).locator('.tv__m'), 'QA14-20: a paid / refunded sheet never reads "Open N min"').not.toContainText(/Open \d+ min/);
   await ui.markClean(t1);
+});
+
+// ------------------------------------------------------------------------------------------------ QA round 15
+
+/** a free table of `tables`, with the tablet and person of its zone (Bilal: Main / Family, Owais: Upper) */
+async function freeTable(request: APIRequestContext, tables: string[]): Promise<{ table: string; page: Page; waiter: Person }> {
+  for (const x of tables) {
+    if ((await tileOf(request, bilal, x)).state !== 'FREE') continue;
+    const upper = /^T(8|9|10|11|12)$/.test(x);
+    return { table: x, page: screens[upper ? 'tablet2' : 'tablet1']!.page, waiter: upper ? owais : bilal };
+  }
+  throw new Error(`no free table of ${tables.join(', ')}`);
+}
+
+/** a free table's sheet: its seat sheet drawn (the sheet's first read may land after it opened) */
+async function openFree(page: Page, table: string): Promise<void> {
+  await ui.openTable(page, table, floorOf(table));
+  await expect(ui.sheet(page).locator('[data-seat-sheet]'), `${table} opens free`).toBeVisible({ timeout: 15_000 });
+}
+
+/** the kitchen printer answers for every unacked kitchen job of `table`: acked (printed) or a failed send */
+function printerAnswers(table: string, acked: boolean): void {
+  const db = g.hub.deps.db;
+  const orders = Object.values(g.state().orders).filter((o) => o.table_id === tableId(table)).map((o) => o.order_id);
+  const jobs = db
+    .prepare(`SELECT job_id, kind, printer_id, station_id, ticket_id FROM print_jobs WHERE kind = 'kitchen' AND acked_at IS NULL AND order_id IN (SELECT value FROM json_each(?))`)
+    .all(JSON.stringify(orders)) as Array<{ job_id: string; kind: string; printer_id: string | null; station_id: string; ticket_id: string }>;
+  expect(jobs.length, `${table} has a kitchen ticket waiting`).toBeGreaterThan(0);
+  for (const j of jobs) {
+    const job = { ...j, printer_id: j.printer_id ?? 'PR_KITCHEN' };
+    if (acked) {
+      db.prepare('UPDATE print_jobs SET acked_at = ? WHERE job_id = ?').run(g.now(), j.job_id);
+      printedLinesAcked(db)(job as never, g.now());
+    } else {
+      db.prepare('UPDATE print_jobs SET attempts = attempts + 1 WHERE job_id = ?').run(j.job_id);
+      notPrintedLinesFailed(db)(job as never, g.now());
+    }
+  }
+}
+
+// ⚠️ 03b v1.0.30 KQ15-1 (QA15-5 MAJOR, lead ruling binding): every Pass card shows its print state and a Reprint — a
+// card whose only station has no screen (the kit's BBQ / Handi: printer only) too; with the kitchen printer off it warns.
+test('[golden service 15 · QA15-5] a Handi-only card (no screen, printer only): "Not printed · Kitchen printer" while the printer is off, "Printed" once it answers, and a Reprint — like a Karahi card', async ({ request }) => {
+  const pass = screens['pass']!.page;
+  const { table, page: t } = await freeTable(request, ['T8', 'T9', 'T10', 'T11', 'T3', 'T4', 'T5', 'T6']);
+  await openFree(t, table);
+  await ui.startRound(t);
+  await ui.addItem(t, 'Chicken Handi', 1);
+  // the Daal (5 min) fires 10 min after the Handi (15 min): food together, one station, two fires
+  await ui.addItem(t, 'Daal Mash', 1);
+  await ui.send(t);
+  for (let i = 0; i < 11; i += 1) await minutes(1);
+  const card = ui.passCard(pass, table);
+  await expect(card, 'the Handi is on the Pass').toHaveCount(1, { timeout: 15_000 });
+  await expect.poll(() => g.hub.deps.db.prepare(`SELECT COUNT(*) FROM print_jobs WHERE kind = 'kitchen' AND station_id = ?`).pluck().get(STATIONS.handi.station_id), { timeout: 15_000 }).toBeGreaterThan(0);
+  printerAnswers(table, false);
+  await expect.soft(card.locator('[data-tag]'), 'QA15-5: off → the card warns').toHaveText(['Not printed · Kitchen printer', 'Not printed · Kitchen printer'], { timeout: 15_000 });
+  printerAnswers(table, true);
+  await expect.soft(card.locator('[data-tag]'), 'QA15-5: back → Printed, live').toHaveText(['Printed', 'Printed'], { timeout: 15_000 });
+  await expect.soft(card.getByRole('button', { name: 'Reprint' }), 'QA15-5: a Reprint on the card').toBeVisible({ timeout: 15_000 });
+  // the Pass finishes both lines (no screen: its own Start / Done) — they wait at the Pass, done, for the waiter
+  const lines = Object.values(g.state().lines).filter((l) => l.station_id === STATIONS.handi.station_id && g.state().orders[l.order_id]?.table_id === tableId(table));
+  for (const l of lines) {
+    for (const type of ['StartItem', 'DoneItem'] as const) {
+      const r = await kashif.command(request, type, { order_item_id: l.order_item_id, ...(type === 'DoneItem' ? { confirm: true } : {}) });
+      expect(r.status, `${type}: ${JSON.stringify(r.body.error)}`).toBe(200);
+    }
+  }
+  await expect(card.locator('.stg', { hasText: 'done' })).toHaveCount(2, { timeout: 15_000 });
+  // after a reload (the catch-up) the card keeps its state
+  await pass.reload();
+  kashif.token = await ui.signIn(pass, PEOPLE.kashif.name, PEOPLE.kashif.pin);
+  await expect.soft(ui.passCard(pass, table).locator('[data-tag]'), 'QA15-5: Printed after a reload').toHaveText(['Printed', 'Printed'], { timeout: 15_000 });
+  await expect.soft(ui.passCard(pass, table).getByRole('button', { name: 'Reprint' }), 'QA15-5: Reprint after a reload').toBeVisible({ timeout: 15_000 });
+});
+
+// ⚠️ 03b v1.0.30 KQ15-2 (QA15-3 MAJOR, lead ruling binding): a Pass card is "Ready" (and its hand-over offered as ready)
+// only when every line on it is ready — the drink ticked ready alone while the food still cooks is a part ready.
+test('[golden service 16 · QA15-3] the Fresh Lime ticked ready alone while the Malai Boti cooks: "1 of 2 ready", never the Ready pill; the Boti done and ready → "Ready"', async ({ request }) => {
+  const pass = screens['pass']!.page;
+  const { table, page: t } = await freeTable(request, ['T3', 'T4', 'T5', 'T6', 'T1', 'T9', 'T10', 'T11']);
+  await openFree(t, table);
+  await ui.startRound(t);
+  await ui.addItem(t, 'Malai Boti', 1);
+  await ui.addItem(t, 'Fresh Lime', 1);
+  await ui.send(t);
+  // the Lime (3 min) fires 9 min after the Boti (12 min): food together
+  for (let i = 0; i < 10; i += 1) await minutes(1);
+  await ui.cook(screens['kds:drinks']!.page, table, 'Fresh Lime');
+  const card = ui.passCard(pass, table);
+  await card.getByRole('button', { name: 'Ready to serve' }).click();
+  const pick = pass.locator('.dlg[role="dialog"]', { hasText: 'What is ready?' });
+  await pick.getByRole('button', { name: 'Ready to serve (1)' }).click();
+  await expect(pick).toHaveCount(0);
+  await expect.soft(card.locator('.pc__rdy'), 'QA15-3: a part ready').toContainText('1 of 2 ready', { timeout: 15_000 });
+  await expect.soft(card.locator('.rd'), 'QA15-3: never the Ready pill while the Boti cooks').not.toHaveText('Ready');
+  // the Boti done and marked ready → the whole card is Ready
+  await ui.cook(screens['kds:bbq']!.page, table, 'Malai Boti');
+  await card.getByRole('button', { name: 'Ready to serve' }).click();
+  await expect.soft(card.locator('.rd'), 'every line ready → Ready').toHaveText('Ready', { timeout: 15_000 });
+  await expect.soft(card.locator('.pc__rdy')).not.toContainText('of 2 ready');
+});
+
+// ⚠️ 02a v1.1.21 DN-63 (QA15-2 MAJOR, lead ruling binding): an offline tablet never shows an occupied table as Free — the
+// sheet shows the last known state "as of hh:mm" (the page's map, never the socket's first catch-up) and no Take order.
+test('[golden service 17 · QA15-2] the tablet loses the network: T-n seated with food since the tablet connected opens as it last was ("as of"), never "Free · Take order"', async ({ request }) => {
+  const { table, page: t } = await freeTable(request, ['T4', 'T5', 'T6', 'T1', 'T3']);
+  await openFree(t, table);
+  await ui.startRound(t);
+  await ui.addItem(t, 'Chicken Karahi — Half', 1);
+  await ui.send(t);
+  await t.evaluate((id) => (window.location.hash = `#/tables?floor=${id}`), floorOf(table));
+  const tile = t.locator(`button[data-table="${tableId(table)}"]`);
+  await expect(tile, 'the map has it seated').not.toContainText('Free', { timeout: 15_000 });
+  const ctx = screens[t === screens['tablet1']!.page ? 'tablet1' : 'tablet2']!.context;
+  await ctx.setOffline(true);
+  try {
+    await ui.openTable(t, table, floorOf(table));
+    const s = ui.sheet(t);
+    await expect(s).toBeVisible();
+    await expect.soft(s, 'QA15-2: never Free while offline').not.toContainText(/\bFree\b/);
+    await expect.soft(s, 'QA15-2: the last known state, as of').toContainText(/as of \d{1,2}:\d{2}/, { timeout: 15_000 });
+    await expect.soft(s.getByRole('button', { name: /Take order/ }), 'QA15-2: no Take order on it').toHaveCount(0);
+    await expect.soft(s.locator('[data-seat-sheet]'), 'QA15-2: never the free table\'s seat sheet').toHaveCount(0);
+  } finally {
+    await ctx.setOffline(false);
+  }
+  await t.evaluate((id) => (window.location.hash = `#/tables?floor=${id}`), floorOf(table));
+});
+
+// ⚠️ 02b v1.0.49 DN-B56 (QA15-4 MAJOR, lead ruling binding): the counter's "Remove from bill" on a held round (05 QA14-12)
+// — the tablet shows the round removed: no "Held", no "Send now".
+test('[golden service 18 · QA15-4] the counter removes the held Roghni Naan round at pay: the tablet\'s round reads removed, with no Held and no Send now', async ({ request }) => {
+  const { table, page: t } = await freeTable(request, ['T1', 'T5', 'T6', 'T3', 'T4']);
+  await openFree(t, table);
+  await ui.startRound(t);
+  await ui.addItem(t, 'Chicken Tikka', 1);
+  await ui.send(t);
+  await ui.openTable(t, table, floorOf(table));
+  await ui.startRound(t);
+  await ui.addItem(t, 'Roghni Naan', 2);
+  await ui.hold(t);
+  await ui.dismiss(t);
+  await ui.openTable(t, table, floorOf(table));
+  await expect(ui.sheet(t).locator('[data-send-held]'), 'the held round offers Send now').toHaveCount(1, { timeout: 15_000 });
+  // Sana on Counter 1: Cash → "2 items held" → Remove from bill
+  const c1 = screens['counter1']!.page;
+  await c1.evaluate(() => (window.location.hash = '#/bills'));
+  const row = c1.locator('.dk-row').filter({ has: c1.locator('.dk-id', { hasText: new RegExp(`^${table}$`) }) });
+  await row.click({ timeout: 15_000 });
+  await expect(c1.locator('.dk-bh .dk-id')).toHaveText(new RegExp(`^${table}$`), { timeout: 15_000 });
+  await c1.locator('[data-method="cash"]').click();
+  const dlg = c1.locator('[data-held-dlg]');
+  const removed = c1.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/commands/remove-items'), { timeout: 20_000 });
+  await dlg.locator('[data-held-remove]').click();
+  expect((await removed).status(), 'Remove from bill').toBe(200);
+  await expect(dlg).toHaveCount(0, { timeout: 15_000 });
+  await c1.keyboard.press('Escape');
+  // the tablet: the round is removed — never Held, never Send now
+  await t.evaluate((id) => (window.location.hash = `#/tables?floor=${id}`), floorOf(table));
+  await ui.openTable(t, table, floorOf(table));
+  const s = ui.sheet(t);
+  await expect.soft(s, 'QA14-12: the waiter is told').toContainText('2 items removed at the counter', { timeout: 15_000 });
+  await expect.soft(s.locator('[data-held-round]'), 'QA15-4: no Held round').toHaveCount(0);
+  await expect.soft(s.locator('[data-send-held]'), 'QA15-4: no Send now').toHaveCount(0);
+  await expect.soft(s.locator('[data-round-removed]'), 'QA15-4: the round reads removed').toContainText('Removed at the counter');
+});
+
+// ⚠️ 02a v1.1.21 DN-65 (QA15-18 MINOR): Ask for bill reaches the desk at once — the desk moves the bill to the asked
+// list from the socket's BillRequested frame (never the next poll); the tablet's 5 s Undo hold (DN-19c, owner D7) stays.
+test('[golden service 19 · QA15-18] Ask for bill: within 2 s of the tablet\'s RequestBill the counter lists the bill as asked', async ({ request }) => {
+  const { table, page: t } = await freeTable(request, ['T5', 'T6', 'T1', 'T3', 'T4']);
+  await openFree(t, table);
+  await ui.startRound(t);
+  await ui.addItem(t, 'Raita', 1);
+  await ui.send(t);
+  const c1 = screens['counter1']!.page;
+  await c1.evaluate(() => (window.location.hash = '#/bills'));
+  const row = c1.locator('.dk-row').filter({ has: c1.locator('.dk-id', { hasText: new RegExp(`^${table}$`) }) });
+  await expect(row, 'the open bill is on the rail, not asked').toHaveClass(/dk-row--quiet/, { timeout: 15_000 });
+  await ui.openTable(t, table, floorOf(table));
+  const sent = t.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/commands/request-bill'), { timeout: 20_000 });
+  await ui.askForBill(t);
+  expect((await sent).status()).toBe(200);
+  await expect.soft(row, 'QA15-18: asked on the desk at once').not.toHaveClass(/dk-row--quiet/, { timeout: 2_000 });
 });

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { wipeDeviceKeys } from '../../api/hub-admin';
 import { pollEvery, withTimeout } from '../../api/net';
-import { createHubClock } from '../../app/hub-clock';
+import { createHubClock, resyncHubClock } from '../../app/hub-clock';
 import { navigate, useHashRoute } from '../../app/router';
 import { chooseLanguage, language, t } from '../../i18n';
 import { fill } from '../../i18n/en';
@@ -501,7 +501,9 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     let live = true;
     const sync = () =>
       void apiRef.current.hubTime().then((time) => {
-        if (live && time.ok && time.data !== null) setClock(createHubClock(time.data));
+        if (!live || !time.ok || time.data === null) return;
+        const at = time.data;
+        setClock((prev) => resyncHubClock(prev, at)); // ⚠️ 02a v1.1.21 DN-68: never a step back
       });
     sync();
     const timer = setInterval(sync, HUB_TIME_RESYNC_MS);
