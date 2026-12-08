@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EN } from '../../src/lib/strings';
 import { jsonResponse, runPage, textOf, type PageSandbox, type StubElement } from '../helpers/page-sandbox';
-import { createTestHub, seedDirectory, type TestHub } from '../helpers/test-hub';
+import { aDirectory, PIN } from '../helpers/fixtures';
+import { createTestHub, pairDevice, seedDirectory, type TestHub } from '../helpers/test-hub';
 
 // 00 v1.3 M86: the hub admin page (00-S16 … S20, D01 … D03).
 // 00 v1.9.2 (Q-43): GET /admin links the 03b / 03c admin entries only when their build exists. Each test starts
@@ -557,6 +558,36 @@ describe('hub admin page: kitchen screens and printers entries (00 v1.9.2 §8.2,
     dist.foodCost = '/nonexistent/admin-food-cost/';
     const none = await runPage(await html(), { store: STORE, session: withPerm({ 'view-reports': true }), fetch: fakeHub().fetch });
     expect(textOf(none.screen)).not.toContain(EN['admin.nav_food_cost']);
+  });
+
+  it('[08c #35] [00 row H-1] real sign-in: POST /admin/auth\'s view-reports (allowed or requires_approval → true, not granted → false) decides the Food cost entry and tile', async () => {
+    dist.foodCost = build();
+    const cases = [
+      ['allowed', true],
+      ['requires_approval', true],
+      ['not_granted', false],
+    ] as const;
+    for (const [grant, shown] of cases) {
+      const hub = await open();
+      const directory = await aDirectory({ directory_version: 2 });
+      const mgr = directory.roles.find((r) => r.role_id === 'R_MGR')!;
+      mgr.permissions = mgr.permissions.filter((p) => p.permission !== 'view-reports');
+      if (grant === 'allowed') mgr.permissions.push({ permission: 'view-reports', grant_type: 'allowed', approver_role_id: null, approver_role_ids: [], scope: 'branch' });
+      if (grant === 'requires_approval') mgr.permissions.push({ permission: 'view-reports', grant_type: 'requires_approval', approver_role_id: 'R_OWNER', approver_role_ids: ['R_OWNER'], scope: 'branch' });
+      await seedDirectory(hub, directory);
+      const tablet = pairDevice(hub, { type: 'tablet', profile: { access: 'listed', staff_ids: ['S_MGR'], screens: ['manager'] } });
+      const auth = await hub.app.inject({ method: 'POST', url: '/admin/auth', headers: { authorization: `Bearer ${tablet.token}` }, payload: { staff_id: 'S_MGR', pin: PIN.b } });
+      expect(auth.statusCode, grant).toBe(200);
+      const data = auth.json().data as { permissions: Record<string, boolean> };
+      expect(data.permissions['view-reports'], grant).toBe(shown);
+      const source = (await hub.app.inject({ method: 'GET', url: '/admin' })).body;
+      // the page's other reads stay on the fake hub (its session token); the permissions are the real sign-in's
+      const session = { ...SESSION, admin_permissions: JSON.stringify(data.permissions) };
+      const page = await runPage(source, { store: STORE, session, fetch: fakeHub().fetch });
+      const nav = page.findAll((el) => el.tagName === 'a' && el.className === 'pos-sidenav__item' && el.href === '/admin/food-cost/', sideNav(page));
+      expect(nav.map((el) => textOf(el)), grant).toEqual(shown ? ['Food cost'] : []);
+      expect(tileOf(page, '/admin/food-cost/') !== undefined, grant).toBe(shown);
+    }
   });
 
   it('[05a K-2] every non-kds Devices row links to the device edit form; a kds row, a read-only admin and a removed row do not', async () => {

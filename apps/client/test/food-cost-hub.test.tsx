@@ -1,0 +1,219 @@
+// @vitest-environment node
+import './node-dom';
+import type { BranchConfig, OrderCostedPayload } from '@pos/events';
+import { afterEach, describe, expect, it } from 'vitest';
+import { flush, mount, type Mounted } from './dom';
+import { resetFiscalAdapters } from '../../hub/src/billing/fiscal/port';
+import { branchConfig, swapBranchConfig } from '../../hub/src/sync/branch-config-holder';
+import { answer, appendOrder, billingDirectory, FX, post, STAFF } from '../../hub/test/billing/fixtures';
+import { PIN } from '../../hub/test/helpers/fixtures';
+import { pairDevice, seedDirectory } from '../../hub/test/helpers/test-hub';
+import { closeBill, closeBusinessDay, KIT_STOCK, kitMenu, startKit, type Kit } from '../../hub/test/inventory/fixtures/bills';
+import { writeOrderCosted } from '../../hub/test/inventory/fixtures/order-costed';
+import { append, openDay } from '../../hub/test/voids/fixtures';
+import { createFoodCostApi, type FoodCostApi } from '../src/features/admin/food-cost/api';
+import { FoodCostApp } from '../src/features/admin/food-cost/FoodCost';
+import { pctNumber } from '../src/features/admin/food-cost/format';
+import type { FoodCostDay } from '../src/features/admin/food-cost/types';
+
+// 08 v1.4 Part C §6.5, §6.6 (client bullets), §8 item 4, C17, C18; 00 row H-1; test #35 (UI half) against the REAL hub
+// (in apps/client/test/, not src/: S35 f keeps hub imports out of the browser tree):
+// the page's transport goes to an in-process test hub (`app.inject`), so the sign-in (POST /admin/auth → the real
+// `adminPermissions()`, `view-reports`) and both reads are q2's real handlers (apps/hub/src/inventory/queries/
+// food-cost.ts) over real orders, bills, comps, voids and a return. Cost rows are `OrderCosted` events written through
+// the hub's writer before the closes (first wins, C4), as q2's own tests do. The node environment + node-dom: under
+// jsdom vite's web transform breaks the hub's `new URL(…, import.meta.url)`.
+
+let kit: Kit | undefined;
+let m: Mounted | undefined;
+
+afterEach(async () => {
+  m?.unmount();
+  m = undefined;
+  swapBranchConfig(null);
+  resetFiscalAdapters();
+  sessionStorage.clear();
+  await kit?.hub.close();
+  kit = undefined;
+});
+
+const db = () => kit!.hub.deps.db;
+const LESS = 'O_LESS'; // "Less spicy": a plain option without a recipe
+
+const stock = (id: string) => ({ stock_item_id: id, kind: 'ingredient', name: id, code: null, stock_unit: 'g', cost_category: 'food', is_a_item: false });
+const rline = (id: string, qty: number) => ({ stock_item_id: id, stock_qty_num: String(qty), stock_qty_den: '1', stock_unit: 'g', qty_basis: 'AP' });
+const version = (id: string, owner_id: string, lines: unknown[]) => ({
+  recipe_version_id: id, status: 'published', owner_type: 'menu_item', owner_id, basis: 'per_unit', base_qty: null, measure_unit: null,
+  recipe_archived: false, batch_yield_qty: null, batch_stock_unit: null, misc_allowance_bp: 0, published_at: 1_700_000_000_000, lines,
+});
+function useConfig(): void {
+  const base = branchConfig()!;
+  const inventory = { items: [stock('flour'), stock('beef')], units: [], prices: [], yields: [], recipes: [version('V-NAAN', FX.naan, [rline('flour', 100)]), version('V-KAR', FX.piece, [rline('beef', 250)])] };
+  const meal_people = [{ meal_person_id: 'MP_ALI', name: 'Ali Bhai', active: true }];
+  swapBranchConfig({ config: { ...base, inventory, meal_people } as BranchConfig, snapshotHash: 'c'.repeat(64), configVersion: base.config_version, snapshotSchemaVersion: 4, appliedAt: 0 });
+}
+
+type Line = OrderCostedPayload['lines'][number];
+const RV: Record<string, string> = { [FX.naan]: 'V-NAAN', [FX.piece]: 'V-KAR' };
+const placingDay = (added_seq: number) => db().prepare(`SELECT event_id FROM events WHERE event_type = 'BusinessDayOpened' AND seq < ? ORDER BY seq DESC LIMIT 1`).pluck().get(added_seq) as string;
+
+/** Every line of the order costed at 100 per unit; `partial` lines are costed partial (a recipe-less plain option, C17). */
+function costAll(order_id: string, partial: string[] = []): void {
+  const rows = db().prepare('SELECT order_item_id, line_kind, parent_order_item_id, item_id, deal_id, sale_unit, units, return_of, added_seq, quantity FROM order_lines WHERE order_id = ? ORDER BY added_seq').all(order_id) as Array<Omit<Line, 'business_day_id' | 'recipe_version_ids' | 'line_cost_minor' | 'cost_status'>>;
+  const lines: Line[] = rows.map((r) => ({
+    ...r,
+    business_day_id: placingDay(r.added_seq),
+    recipe_version_ids: { item: (r.item_id === null ? null : RV[r.item_id]) ?? null, options: partial.includes(r.order_item_id) ? [{ option_id: LESS, recipe_version_id: null, quantity: 1 }] : [], linked: [] },
+    line_cost_minor: 100 * r.units,
+    cost_status: partial.includes(r.order_item_id) ? 'partial' : 'costed',
+  }));
+  writeOrderCosted(kit!.hub, { order_id, trigger: 'bill_close', bill_id: null, cost_basis: 'menu', config_version: branchConfig()?.config_version ?? null, snapshot_hash: 'c'.repeat(64), lines });
+}
+
+const takeaway = (lines: Parameters<typeof appendOrder>[1]['lines']) => appendOrder(kit!.hub, { order_type: 'takeaway', placed_by: STAFF.orderTaker, lines }).order_id;
+const voidLine = (order_id: string, order_item_id: string, units: number, disposition: string) =>
+  append(kit!.hub, [{ stream_type: 'order', stream_id: order_id, event_type: 'ItemVoided', payload: { order_item_id, units, disposition } }], { actor: STAFF.manager });
+const compLine = (order_id: string, order_item_id: string, meta: Record<string, unknown>) =>
+  append(kit!.hub, [{ stream_type: 'order', stream_id: order_id, event_type: 'LineComped', payload: { order_item_id, units: 1, value_minor: 0, note: null, requester_staff_id: STAFF.manager, alert_id: null, approver_staff_id: null, ...meta } }], { actor: STAFF.manager });
+
+/** The page's transport → the in-process hub. */
+function hubFetch(input: string, init?: RequestInit): Promise<Response> {
+  return kit!.hub.app
+    .inject({ method: (init?.method ?? 'GET') as 'GET' | 'POST', url: input, headers: (init?.headers ?? {}) as Record<string, string>, ...(init?.body === undefined ? {} : { payload: String(init.body) }) })
+    .then((res) => new Response(res.body, { status: res.statusCode, headers: { 'content-type': 'application/json' } }));
+}
+
+/** A real admin sign-in of `staffId` on a listed tablet (POST /admin/auth: session + the effective permissions). */
+async function signedIn(staffId: string, pin: string): Promise<{ api: FoodCostApi; reads: string[] }> {
+  const tablet = pairDevice(kit!.hub, { type: 'tablet', profile: { access: 'listed', staff_ids: [staffId], screens: ['manager'] } });
+  const reads: string[] = [];
+  const api = createFoodCostApi({
+    fetch: (url, init) => {
+      if ((init?.method ?? 'GET') === 'GET') reads.push(url);
+      return hubFetch(url, init);
+    },
+    readDeviceToken: async () => tablet.token,
+    readDeviceId: async () => tablet.deviceId,
+    onSignedOut: () => {},
+  });
+  const login = await api.login(staffId, pin);
+  expect(login.ok, JSON.stringify(login)).toBe(true);
+  return { api, reads };
+}
+
+/** Day D1 (closed): naans with a staff meal and an owner meal comped, two voided (wastage, staff meal), a karahi "less
+ *  spicy" (no option recipe → uncovered), naans with one returned after the bill. Day D2 open with nothing sold. */
+async function twoDays(): Promise<{ d1: string; d2: string }> {
+  kit = await startKit();
+  useConfig();
+  const n = takeaway([
+    { order_item_id: 'U3_N', item_id: FX.naan, quantity: 5 },
+    { order_item_id: 'U3_V', item_id: FX.naan, quantity: 3 },
+  ]);
+  compLine(n, 'U3_N', { comp_category: 'staff_meal', consumed_by: STAFF.cashier, consumed_by_kind: 'staff', reason_code: 'Staff food' });
+  compLine(n, 'U3_N', { comp_category: 'owner_meal', consumed_by: 'MP_ALI', consumed_by_kind: 'meal_person', reason_code: 'Owner' });
+  voidLine(n, 'U3_V', 1, 'wastage');
+  voidLine(n, 'U3_V', 1, 'staff_meal');
+  const k = takeaway([{ order_item_id: 'U3_K', item_id: FX.piece, item: { options: [{ option_id: LESS, modifier_group_id: 'M_PLAIN', name: 'Less spicy', price_minor: 0, quantity: 1, charge_minor: 0 }] } }]);
+  const r = takeaway([{ order_item_id: 'U3_R', item_id: FX.naan, quantity: 3 }]);
+  costAll(n);
+  costAll(k, ['U3_K']);
+  costAll(r);
+  for (const o of [n, k, r]) await closeBill(kit, { order_id: o });
+  const sale = db().prepare(`SELECT invoice_id FROM invoices WHERE bill_id = (SELECT bill_id FROM bill_orders WHERE order_id = ?) AND series = 'sale'`).pluck().get(r) as string;
+  const asked = await post(kit.hub, kit.cashier, 'return-from-invoice', 'ReturnFromInvoice', { invoice_id: sale, lines: [{ order_item_id: 'U3_R', units: 1 }], reason_code: 'cold' });
+  expect(asked.status, JSON.stringify(asked.error)).toBe(200);
+  expect((await answer(kit.hub, kit.manager, (asked.result!['pending'] as { alert_id: string }).alert_id, 'approve')).status).toBe(200);
+  const ids = () => db().prepare(`SELECT event_id FROM events WHERE event_type = 'BusinessDayOpened' ORDER BY seq`).pluck().all() as string[];
+  const d1 = ids().at(-1)!;
+  expect((await closeBusinessDay(kit)).status).toBe(200);
+  openDay(kit.hub, { menu: kitMenu(), stock: KIT_STOCK });
+  useConfig(); // openDay applies its menu: the inventory key and meal people again
+  return { d1, d2: ids().at(-1)! };
+}
+
+const dayRows = () => [...m!.container.querySelectorAll<HTMLElement>('[data-day]')];
+const cell = (name: string) => m!.container.querySelector<HTMLElement>(`[data-total="${name}"]`)?.textContent ?? '';
+const section = (name: string) => m!.container.querySelector<HTMLElement>(`[data-section="${name}"]`);
+
+async function render(api: FoodCostApi): Promise<void> {
+  m = mount();
+  m.render(<FoodCostApp api={api} />);
+  await flush(8);
+}
+async function openDayRow(id: string): Promise<void> {
+  m!.click(dayRows().find((r) => r.dataset['day'] === id));
+  await flush(8);
+}
+
+describe('hub admin Food cost on the real hub (08 C§6.5, §6.6, §8 item 4; H-1; test #35 UI half)', () => {
+  it('[08c #35] a Manager (view-reports allowed): list newest first with Open / Closed; the closed day reads "Menu cost", "Sales (by order day)" + note, Unreliable with the "Why not covered" list, comps by Kind with eater names, voids, staff meals voided / comped, returned', async () => {
+    const { d1, d2 } = await twoDays();
+    const { api, reads } = await signedIn(STAFF.manager, PIN.b);
+    expect(api.canViewReports()).toBe(true);
+    await render(api);
+    expect(dayRows().map((r) => r.dataset['day'])).toEqual([d2, d1]);
+    expect(dayRows()[0]!.textContent).toContain('Open');
+    expect(dayRows()[1]!.textContent).toContain('Closed');
+
+    await openDayRow(d1);
+    const real = (await api.day(d1)) as { ok: true; data: FoodCostDay };
+    const t = real.data.totals;
+    expect(typeof t.revenue_minor).toBe('string'); // AD-39: a decimal string
+    expect(t.unreliable && t.coverage_bp < 9_500).toBe(true);
+    expect(m!.text()).not.toContain('Day still open');
+    expect(cell('sales')).toContain('Sales (by order day)');
+    expect(cell('sales')).toContain(`Rs ${Math.round(Number(t.revenue_minor) / 100).toLocaleString('en-US')}`);
+    expect(m!.text()).toContain('Can differ from the day report when a bill was carried, reopened or returned on another day; a bill still open on a later day adds its sales when it closes.');
+    for (const name of ['sold', 'comps', 'void_waste']) expect(cell(name)).toContain('Menu cost');
+    expect(cell('fc')).toContain(`${pctNumber(t.fc_bp!)} %`);
+    expect(m!.text()).toContain(`Unreliable — recipes cover ${pctNumber(t.coverage_bp)} % of sales`);
+    const why = [...(section('why')?.querySelectorAll('li') ?? [])].map((li) => li.textContent);
+    const rs = (minor: number) => `Rs ${Math.round(minor / 100).toLocaleString('en-US')}`;
+    const reason = { item_no_recipe: 'item has no recipe', option_no_recipe: 'option has no recipe', partial_cost: 'cost is partial', no_cost_row: 'not costed' } as const;
+    expect(real.data.uncovered_top).toContainEqual({ name: 'Chicken Karahi', reason: 'option_no_recipe', revenue_minor: expect.any(Number) });
+    expect(why).toEqual(real.data.uncovered_top.map((u) => `${u.name} — ${reason[u.reason]} — ${rs(u.revenue_minor)}`));
+    expect(why).toContain(`Chicken Karahi — option has no recipe — ${rs(real.data.uncovered_top.find((u) => u.name === 'Chicken Karahi')!.revenue_minor)}`);
+
+    const kinds = [...(section('comps')?.querySelectorAll<HTMLElement>('[data-kind]') ?? [])];
+    expect(kinds.map((k) => k.dataset['kind'])).toEqual(['staff_meal', 'owner_meal']);
+    expect(kinds[0]!.textContent).toContain('Staff meal');
+    expect(kinds[0]!.textContent).toContain('Cashier');
+    expect(kinds[1]!.textContent).toContain('Owner meal');
+    expect(kinds[1]!.textContent).toContain('Ali Bhai');
+    expect([...(section('voids')?.querySelectorAll<HTMLElement>('[data-disposition]') ?? [])].map((g) => g.dataset['disposition'])).toEqual(['wastage', 'staff_meal']);
+    expect(cell('staff_meals_voided')).toContain('Staff meals — voided');
+    expect(cell('staff_meals_voided')).toContain('Rs 1');
+    expect(cell('staff_meals_comped')).toContain('Staff meals — comped');
+    expect(section('returned')?.textContent).toContain('Returned after the bill');
+    expect(section('returned')?.textContent).toContain('cold');
+    expect(section('items')?.textContent).toContain('Partial'); // the karahi
+    expect(reads.filter((u) => u.includes('food-cost'))).toEqual(['/admin/queries/food-cost-days', `/admin/queries/food-cost-day?business_day_id=${d1}`, `/admin/queries/food-cost-day?business_day_id=${d1}`]);
+  });
+
+  it('[08c #35] the open day with no sales: "Day still open — figures will change", FC % "—" (revenue 0), no Unreliable mark', async () => {
+    const { d2 } = await twoDays();
+    const { api } = await signedIn(STAFF.manager, PIN.b);
+    await render(api);
+    await openDayRow(d2);
+    expect(m!.text()).toContain('Day still open — figures will change');
+    expect(cell('fc')).toContain('—');
+    expect(cell('fc_all')).toContain('—');
+    expect(cell('sales')).toContain('Rs 0');
+    expect(m!.text()).not.toContain('Unreliable');
+  });
+
+  it('[08c #35] [00 H-1] an admin whose sign-in says view-reports false: the page says so and reads nothing (the hub would answer 403)', async () => {
+    kit = await startKit();
+    const dir = await billingDirectory({ directory_version: 2 }); // a newer version than startKit's, so it applies
+    for (const s of dir.staff) if (s.staff_id === STAFF.manager) s.denied_permissions = ['view-reports'];
+    await seedDirectory(kit.hub, dir);
+    const { api, reads } = await signedIn(STAFF.manager, PIN.b);
+    expect(api.canViewReports()).toBe(false);
+    await render(api);
+    expect(reads.filter((u) => u.includes('food-cost'))).toEqual([]);
+    expect(m!.text()).toContain('You can’t see reports');
+    const refused = await api.days();
+    expect(refused).toMatchObject({ ok: false, error: { status: 403, code: 'PERMISSION_DENIED' } });
+  });
+});
