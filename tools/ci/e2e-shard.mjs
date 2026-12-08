@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+/* global process, console */
 // Owner 2026-12-08 (CI speed): split the lane e2e set into N shards by MEASURED time per spec file, not by file order
 // (Playwright's --shard cut by order and gave one shard 17 min, another 6). Prints the spec files for shard i (1-based).
 // Usage: node tools/ci/e2e-shard.mjs <project> <n> <i>   (run from the repo root or apps/client)
