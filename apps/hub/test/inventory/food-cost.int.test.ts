@@ -1,0 +1,392 @@
+// 08 v1.4 Part C §6.5, §6.6, C17 (Q-4), C18; 00 v1.17 row H-1; C§11 task 9 (08c plan q2): the hub admin Food cost reads
+// (apps/hub/src/inventory/queries/food-cost.ts). Real orders and bills through the P0.4 kit; cost rows from `OrderCosted`
+// events written by the kit's writer (the appenders are b1 / b2), folded by k1's `sale_cost` projection. Every call goes
+// over HTTP on `/admin/queries/…` in an admin session and is metered on the query db handle (statementCounter): the days
+// list 1 statement, the day 5 (§6.5, §6.6). Test #29.
+import type { BranchConfig, OrderCostedPayload } from '@pos/events';
+import { afterEach, describe, expect, it } from 'vitest';
+import { resetFiscalAdapters } from '../../src/billing/fiscal/port';
+import { currentDirectory } from '../../src/auth/guards';
+import { FOOD_COST_DAY_RETURNS_SQL, FOOD_COST_DAYS_LIMIT, type FoodCostDay, type FoodCostDays } from '../../src/inventory/queries/food-cost';
+import { branchConfig, swapBranchConfig } from '../../src/sync/branch-config-holder';
+import { answer, appendOrder, billingDirectory, dealX2, FX, post, STAFF } from '../billing/fixtures';
+import { statementCounter } from '../helpers/statement-counter';
+import { openSession, pairDevice, seedDirectory } from '../helpers/test-hub';
+import { append, openDay } from '../voids/fixtures';
+import { closeBill, closeBusinessDay, KIT_STOCK, kitMenu, startKit, type Kit } from './fixtures/bills';
+import { writeOrderCosted } from './fixtures/order-costed';
+
+let kit: Kit | undefined;
+
+afterEach(async () => {
+  swapBranchConfig(null);
+  resetFiscalAdapters();
+  await kit?.hub.close();
+  kit = undefined;
+});
+
+const db = () => kit!.hub.deps.db;
+
+// ------------------------------------------------------------------------------------------------ inventory key
+
+const SPICY = 'O_SPICY'; // a plain option with a recipe (5 g chili)
+const LESS = 'O_LESS'; // "Less spicy": a plain option without a recipe until `lessRecipe`
+const RV: Record<string, string> = { [FX.naan]: 'V-NAAN', [FX.piece]: 'V-KAR' };
+const OV: Record<string, string> = { [SPICY]: 'V-SPICY' };
+
+const stock = (id: string) => ({ stock_item_id: id, kind: 'ingredient', name: id, code: null, stock_unit: 'g', cost_category: 'food', is_a_item: false });
+const rline = (id: string, qty: number) => ({ stock_item_id: id, stock_qty_num: String(qty), stock_qty_den: '1', stock_unit: 'g', qty_basis: 'AP' });
+const version = (id: string, owner_type: string, owner_id: string, lines: unknown[]) => ({
+  recipe_version_id: id,
+  status: 'published',
+  owner_type,
+  owner_id,
+  basis: 'per_unit',
+  base_qty: null,
+  measure_unit: null,
+  recipe_archived: false,
+  batch_yield_qty: null,
+  batch_stock_unit: null,
+  misc_allowance_bp: 0,
+  published_at: 1_700_000_000_000,
+  lines,
+});
+
+/** naan 100 g flour · karahi 250 g beef · spicy 5 g chili · `lessRecipe`: an EMPTY published recipe for "Less spicy" (08b B6). */
+function inventory(o: { lessRecipe?: boolean } = {}): unknown {
+  return {
+    items: [stock('flour'), stock('beef'), stock('chili')],
+    units: [],
+    prices: [],
+    yields: [],
+    recipes: [
+      version('V-NAAN', 'menu_item', FX.naan, [rline('flour', 100)]),
+      version('V-KAR', 'menu_item', FX.piece, [rline('beef', 250)]),
+      version('V-SPICY', 'modifier_option', SPICY, [rline('chili', 5)]),
+      ...(o.lessRecipe === true ? [version('V-LESS', 'modifier_option', LESS, [])] : []),
+    ],
+  };
+}
+
+/** C11a: names only (never a phone); an archived person kept with active false. */
+const MEAL_PEOPLE = [
+  { meal_person_id: 'MP_ALI', name: 'Ali Bhai', active: true },
+  { meal_person_id: 'MP_OLD', name: 'Old Friend', active: false },
+];
+
+function useConfig(o: { lessRecipe?: boolean } = {}, base: BranchConfig = branchConfig()!): void {
+  swapBranchConfig({ config: { ...base, inventory: inventory(o), meal_people: MEAL_PEOPLE } as BranchConfig, snapshotHash: 'c'.repeat(64), configVersion: base.config_version, snapshotSchemaVersion: 4, appliedAt: 0 });
+}
+
+// ------------------------------------------------------------------------------------------------ cost rows
+
+type Line = OrderCostedPayload['lines'][number];
+type Over = Partial<Pick<Line, 'quantity' | 'line_cost_minor' | 'cost_status' | 'recipe_version_ids'>>;
+
+const dayIds = () => db().prepare(`SELECT event_id FROM events WHERE event_type = 'BusinessDayOpened' ORDER BY seq`).pluck().all() as string[];
+const today = () => dayIds().at(-1)!;
+const placingDay = (added_seq: number) => db().prepare(`SELECT event_id FROM events WHERE event_type = 'BusinessDayOpened' AND seq < ? ORDER BY seq DESC LIMIT 1`).pluck().get(added_seq) as string;
+
+/** The C§6.7 line of an order line as it stands, recipe ids from RV / OV, cost 100 per unit unless `over`. */
+function lineOf(order_item_id: string, over: Over = {}): Line {
+  const r = db()
+    .prepare('SELECT line_kind, parent_order_item_id, item_id, deal_id, sale_unit, units, return_of, added_seq, quantity, option_refs_json FROM order_lines WHERE order_item_id = ?')
+    .get(order_item_id) as Omit<Line, 'order_item_id' | 'business_day_id' | 'recipe_version_ids' | 'line_cost_minor' | 'cost_status'> & { option_refs_json: string | null };
+  const refs = r.option_refs_json === null ? [] : (JSON.parse(r.option_refs_json) as Array<{ option_id: string; quantity: number }>);
+  const { option_refs_json: _r, ...rest } = r;
+  void _r;
+  const deal = r.line_kind === 'deal';
+  return {
+    order_item_id,
+    ...rest,
+    business_day_id: placingDay(r.added_seq),
+    recipe_version_ids: deal
+      ? { item: null, options: [], linked: [] }
+      : { item: (r.item_id === null ? null : RV[r.item_id]) ?? null, options: refs.map((o) => ({ option_id: o.option_id, recipe_version_id: OV[o.option_id] ?? null, quantity: o.quantity })), linked: [] },
+    line_cost_minor: 100 * r.units,
+    cost_status: 'costed',
+    ...over,
+  };
+}
+
+function cost(order_id: string, ids: string[], over: Record<string, Over> = {}): void {
+  writeOrderCosted(kit!.hub, { order_id, trigger: 'bill_close', bill_id: null, cost_basis: 'menu', config_version: branchConfig()?.config_version ?? null, snapshot_hash: 'c'.repeat(64), lines: ids.map((id) => lineOf(id, over[id])) });
+}
+const costAll = (order_id: string, over: Record<string, Over> = {}) =>
+  cost(order_id, db().prepare('SELECT order_item_id FROM order_lines WHERE order_id = ? ORDER BY added_seq, order_item_id').pluck().all(order_id) as string[], over);
+
+// ------------------------------------------------------------------------------------------------ events
+
+const takeaway = (lines: Parameters<typeof appendOrder>[1]['lines']) => appendOrder(kit!.hub, { order_type: 'takeaway', placed_by: STAFF.orderTaker, lines }).order_id;
+const voidLine = (order_id: string, order_item_id: string, units: number, disposition: string | null) =>
+  append(kit!.hub, [{ stream_type: 'order', stream_id: order_id, event_type: 'ItemVoided', payload: { order_item_id, units, ...(disposition === null ? {} : { disposition }) } }], { actor: STAFF.manager });
+function compLine(order_id: string, order_item_id: string, units: number, o: { comp_category?: string; consumed_by?: string; consumed_by_kind?: string; reason_code?: string } = {}): void {
+  const { reason_code, ...meta } = o;
+  append(
+    kit!.hub,
+    [{ stream_type: 'order', stream_id: order_id, event_type: 'LineComped', payload: { order_item_id, units, value_minor: 0, reason_code: reason_code ?? 'quality', note: null, requester_staff_id: STAFF.manager, alert_id: null, approver_staff_id: null, ...meta } }],
+    { actor: STAFF.manager },
+  );
+}
+const opts = (...ids: string[]) => ({ options: ids.map((option_id) => ({ option_id, modifier_group_id: 'M_PLAIN', name: option_id === LESS ? 'Less spicy' : 'Spicy', price_minor: 0, quantity: 1, charge_minor: 0 })) });
+
+/** Σ ex-tax line net of `order_item_id` over its sale − credit invoices (no tax in the kit menu): an independent revenue. */
+function netOf(order_item_id: string): number {
+  const rows = db().prepare(`SELECT i.series, json_extract(j.value, '$.base_minor') AS b, json_extract(j.value, '$.discount_minor') AS d FROM invoices i, json_each(i.doc_json, '$.lines') j WHERE json_extract(j.value, '$.order_item_id') = ?`).all(order_item_id) as Array<{ series: string; b: number; d: number }>;
+  return rows.reduce((s, r) => s + (r.series === 'credit' ? -1 : 1) * (r.b - (r.d ?? 0)), 0);
+}
+
+// ------------------------------------------------------------------------------------------------ the admin reads
+
+let counter: ReturnType<typeof statementCounter> | undefined;
+
+/** GET /admin/queries/<resource> in an admin session of `staffId` (default the Manager); statements on the query db. */
+async function adminGet<T = unknown>(resource: string, o: { staffId?: string } = {}): Promise<{ status: number; data: T; error: unknown; statements: number }> {
+  const hub = kit!.hub;
+  const device = pairDevice(hub, { type: 'tablet' });
+  const session = openSession(hub, { kind: 'admin', staffId: o.staffId ?? STAFF.manager, deviceId: device.deviceId });
+  counter ??= statementCounter(hub.deps.readDb);
+  counter.reset();
+  const res = await hub.app.inject({ method: 'GET', url: `/admin/queries/${resource}`, headers: { authorization: `Bearer ${device.token}`, 'x-admin-session': session.token } });
+  const statements = counter.count;
+  const body = res.json() as { data: T; error?: unknown };
+  return { status: res.statusCode, data: body.data, error: body.error, statements };
+}
+
+async function day(id: string = today()): Promise<FoodCostDay> {
+  const r = await adminGet<FoodCostDay>(`food-cost-day?business_day_id=${id}`);
+  expect(r.status, JSON.stringify(r.error)).toBe(200);
+  expect(r.statements, '§6.6: 5 statements, fixed').toBe(5);
+  return r.data;
+}
+
+async function start(): Promise<Kit> {
+  counter = undefined;
+  kit = await startKit();
+  useConfig();
+  return kit;
+}
+
+// ================================================================================================ tests
+
+describe('[08c §6.5] GET /admin/queries/food-cost-days', () => {
+  it('[08c #29] close / reopen / close on one date → 2 rows, newest first, closed flags; 1 statement; at most 62 days', async () => {
+    await start();
+    const D1 = today();
+    const date = (kit!.hub.deps.state.get() as { business_day: { business_date: string } }).business_day.business_date;
+    expect((await closeBusinessDay(kit!)).status).toBe(200);
+    openDay(kit!.hub, { menu: kitMenu(), stock: KIT_STOCK }); // the same date: a second business day, still open
+    const D2 = today();
+    const r = await adminGet<FoodCostDays>('food-cost-days');
+    expect(r.status, JSON.stringify(r.error)).toBe(200);
+    expect(r.statements, '§6.5: 1 statement').toBe(1);
+    expect(r.data).toEqual({
+      days: [
+        { business_day_id: D2, business_date: date, closed: false },
+        { business_day_id: D1, business_date: date, closed: true },
+      ],
+    });
+    // 70 more opens (raw, the hub stream): only the newest 62, newest first, still 1 statement
+    const branch = kit!.hub.deps.config.provisioned!.branch_id;
+    for (let i = 0; i < 70; i += 1) {
+      const d = `2030-01-${String((i % 28) + 1).padStart(2, '0')}`;
+      append(kit!.hub, [{ stream_type: 'hub', stream_id: branch, event_type: 'BusinessDayClosed', payload: {} }], { actor: STAFF.manager });
+      append(kit!.hub, [{ stream_type: 'hub', stream_id: branch, event_type: 'BusinessDayOpened', payload: { business_date: d, units: {} } }], { actor: STAFF.manager });
+    }
+    const many = await adminGet<FoodCostDays>('food-cost-days');
+    expect(many.statements).toBe(1);
+    expect(many.data.days).toHaveLength(FOOD_COST_DAYS_LIMIT);
+    expect(FOOD_COST_DAYS_LIMIT).toBe(62);
+    const ids = dayIds();
+    expect(many.data.days.map((d) => d.business_day_id)).toEqual(ids.slice(-62).reverse());
+    expect(many.data.days[0]!.closed).toBe(false);
+    expect(many.data.days.slice(1).every((d) => d.closed)).toBe(true);
+  });
+});
+
+describe('[08c §6.6] GET /admin/queries/food-cost-day', () => {
+  it('[08c #29] totals, FC % and FC % all, comps by category with eater names (staff from staff_names, meal people from the snapshot, archived too), voids, returned, staff meals voided / comped as two cells; 5 statements', async () => {
+    await start();
+    // FC_N: 5 naans at 100 each; comped: 1 staff meal (the Cashier ate), 1 owner meal (Ali Bhai), 1 owner meal (Old Friend, archived)
+    const n = takeaway([{ order_item_id: 'FC_N', item_id: FX.naan, quantity: 5 }]);
+    compLine(n, 'FC_N', 1, { comp_category: 'staff_meal', consumed_by: STAFF.cashier, consumed_by_kind: 'staff', reason_code: 'Staff food' });
+    compLine(n, 'FC_N', 1, { comp_category: 'owner_meal', consumed_by: 'MP_ALI', consumed_by_kind: 'meal_person', reason_code: 'Owner' });
+    compLine(n, 'FC_N', 1, { comp_category: 'owner_meal', consumed_by: 'MP_OLD', consumed_by_kind: 'meal_person', reason_code: 'Owner' });
+    // FC_V: 3 naans voided — wastage, staff_meal, moved
+    const v = takeaway([{ order_item_id: 'FC_V', item_id: FX.naan, quantity: 3 }]);
+    voidLine(v, 'FC_V', 1, 'wastage');
+    voidLine(v, 'FC_V', 1, 'staff_meal');
+    voidLine(v, 'FC_V', 1, 'moved');
+    // FC_R: 3 naans billed, 1 returned after the bill (C15)
+    const r = takeaway([{ order_item_id: 'FC_R', item_id: FX.naan, quantity: 3 }]);
+    for (const o of [n, v, r]) costAll(o); // before the closes: a cost row is first-wins (C4), so b1's appender skips them
+    for (const o of [n, r]) await closeBill(kit!, { order_id: o });
+    const sale = db().prepare(`SELECT invoice_id FROM invoices WHERE bill_id = (SELECT bill_id FROM bill_orders WHERE order_id = ?) AND series = 'sale'`).pluck().get(r) as string;
+    const asked = await post(kit!.hub, kit!.cashier, 'return-from-invoice', 'ReturnFromInvoice', { invoice_id: sale, lines: [{ order_item_id: 'FC_R', units: 1 }], reason_code: 'cold' });
+    expect(asked.status, JSON.stringify(asked.error)).toBe(200);
+    expect((await answer(kit!.hub, kit!.manager, (asked.result!['pending'] as { alert_id: string }).alert_id, 'approve')).status).toBe(200);
+
+    const revenue = netOf('FC_N') + netOf('FC_R');
+    expect(netOf('FC_R')).toBe(2 * 3_000); // 3 billed − 1 credited
+    const bp = (c: number) => Math.round((c * 10_000) / revenue); // positive: half away from zero = Math.round
+    const cashierName = db().prepare('SELECT display_name FROM staff_names WHERE staff_id = ?').pluck().get(STAFF.cashier) as string;
+    const d = await day();
+    expect(d.business_day_id).toBe(today());
+    expect(d.closed).toBe(false);
+    expect(d.cost_label).toBe('menu');
+    // sold: FC_N 2 + FC_R 3 (a return stays sold) = 500; comp 300; void waste 100; staff meal voided 100; moved nothing
+    expect(d.totals).toEqual({
+      revenue_minor: revenue,
+      sold_cost_minor: 500,
+      comp_cost_minor: 300,
+      comp_by_category: { staff_meal: 100, owner_meal: 200, guest_comp: 0, remake_quality: 0, other: 0 },
+      void_waste_cost_minor: 100,
+      staff_meal_voided_cost_minor: 100,
+      fc_bp: bp(500),
+      fc_all_bp: bp(500 + 300 + 100 + 100),
+      coverage_bp: 10_000,
+      unreliable: false,
+      uncosted_lines: 0,
+    });
+    expect(d.uncovered_top).toEqual([]);
+    expect(d.items).toEqual([{ item_id: FX.naan, name: 'Naan', line_kind: 'item', units_sold: 5, revenue_minor: revenue, cost_minor: 500, fc_bp: bp(500), status: 'costed' }]);
+    expect(d.comps).toEqual([
+      { order_item_id: 'FC_N', name: 'Naan', units: 1, comp_category: 'staff_meal', reason_code: 'Staff food', consumed_by_name: cashierName, consumed_by_kind: 'staff', cost_minor: 100 },
+      { order_item_id: 'FC_N', name: 'Naan', units: 1, comp_category: 'owner_meal', reason_code: 'Owner', consumed_by_name: 'Ali Bhai', consumed_by_kind: 'meal_person', cost_minor: 100 },
+      { order_item_id: 'FC_N', name: 'Naan', units: 1, comp_category: 'owner_meal', reason_code: 'Owner', consumed_by_name: 'Old Friend', consumed_by_kind: 'meal_person', cost_minor: 100 },
+    ]);
+    expect(d.voids).toEqual([
+      { name: 'Naan', units: 1, disposition: 'wastage', cost_minor: 100 },
+      { name: 'Naan', units: 1, disposition: 'staff_meal', cost_minor: 100 },
+      { name: 'Naan', units: 1, disposition: 'moved', cost_minor: 100 },
+    ]);
+    expect(d.returned).toEqual([{ name: 'Naan', units: 1, reason_code: 'cold', cost_minor: 100 }]);
+    // C11a / §7: no phone anywhere (the snapshot carries none; nothing adds one)
+    expect(JSON.stringify(d)).not.toMatch(/phone/);
+  });
+
+  it('[08c #29] statement 4 reads the returns by bill_returns_bill; an older LineComped without the 08c fields reads as other, no eater (#27)', async () => {
+    await start();
+    const plan = (db().prepare(`EXPLAIN QUERY PLAN ${FOOD_COST_DAY_RETURNS_SQL}`).all({ business_day_id: today(), bill_ids: '["B1"]' }) as Array<{ detail: string }>).map((p) => p.detail).join('\n');
+    expect(plan).toMatch(/bill_returns_bill/);
+    const n = takeaway([{ order_item_id: 'OL_N', item_id: FX.naan, quantity: 2 }]);
+    compLine(n, 'OL_N', 1);
+    costAll(n);
+    const d = await day();
+    expect(d.comps).toEqual([{ order_item_id: 'OL_N', name: 'Naan', units: 1, comp_category: 'other', reason_code: 'quality', consumed_by_name: null, consumed_by_kind: null, cost_minor: 100 }]);
+    expect(d.totals.comp_by_category.other).toBe(100);
+    // the day still open and nothing billed: revenue 0 → FC % "—" (null), coverage 10 000
+    expect(d.totals).toMatchObject({ revenue_minor: 0, fc_bp: null, fc_all_bp: null, coverage_bp: 10_000 });
+  });
+
+  it('[08c #29] deal rows (M-7): one items[] row with the deal\'s revenue and its parts\' cost, no part rows; a deal comp → one comps[] row with the parts\' comp cost', async () => {
+    await start();
+    const dl = dealX2(kit!.hub, { prefix: 'FD' }); // header ×2, karahi part ×2, naan part ×4
+    compLine(dl.order_id, dl.deal, 1, { comp_category: 'guest_comp', reason_code: 'Guest' });
+    compLine(dl.order_id, dl.karahiPart, 1, { comp_category: 'guest_comp', reason_code: 'Guest' });
+    compLine(dl.order_id, dl.naanPart, 2, { comp_category: 'guest_comp', reason_code: 'Guest' });
+    // the header's dealCost (informational, never summed, C1) 9 999; karahi part 400 each, naan part 100 each
+    costAll(dl.order_id, { [dl.deal]: { line_cost_minor: 9_999 }, [dl.karahiPart]: { line_cost_minor: 800 } });
+    await closeBill(kit!, { order_id: dl.order_id });
+    const revenue = netOf(dl.deal);
+    expect(revenue).toBeGreaterThan(0);
+    const d = await day();
+    expect(d.items).toEqual([{ deal_id: FX.deal, name: 'Karahi combo', line_kind: 'deal', units_sold: 1, revenue_minor: revenue, cost_minor: 600, fc_bp: Math.round((600 * 10_000) / revenue), status: 'costed' }]);
+    expect(d.comps).toEqual([{ order_item_id: dl.deal, name: 'Karahi combo', units: 1, comp_category: 'guest_comp', reason_code: 'Guest', consumed_by_name: null, consumed_by_kind: null, cost_minor: 600 }]);
+    expect(d.totals).toMatchObject({ revenue_minor: revenue, sold_cost_minor: 600, comp_cost_minor: 600, comp_by_category: { staff_meal: 0, owner_meal: 0, guest_comp: 600, remake_quality: 0, other: 0 }, coverage_bp: 10_000 });
+  });
+
+  it('[08c #29] uncovered_top (Q-4): a karahi with "Less spicy" (no option recipe) → option_no_recipe; after an empty recipe is published for it → covered; the ten largest, grouped by item, with the first reason', async () => {
+    await start();
+    const k = takeaway([{ order_item_id: 'UC_K', item_id: FX.piece, item: opts(LESS) }]);
+    const n = takeaway([{ order_item_id: 'UC_N', item_id: FX.naan, quantity: 2 }]);
+    const s = takeaway([{ order_item_id: 'UC_S', item_id: FX.piece, item: opts(SPICY) }]);
+    costAll(k, { UC_K: { cost_status: 'partial' } }); // plateCost: a recipe-less plain option makes the line partial (C17)
+    costAll(s);
+    for (const o of [k, n, s]) await closeBill(kit!, { order_id: o });
+    // UC_N: no cost row — its costing failed (C2a); dropped here in case a bill-close appender costed it
+    db().prepare('DELETE FROM sale_line_costs WHERE order_item_id = ?').run('UC_N');
+    const before = await day();
+    expect(before.totals.uncosted_lines).toBe(1);
+    expect(before.uncovered_top).toEqual([
+      { name: 'Chicken Karahi', reason: 'option_no_recipe', revenue_minor: netOf('UC_K') },
+      { name: 'Naan', reason: 'no_cost_row', revenue_minor: netOf('UC_N') },
+    ].sort((a, b) => b.revenue_minor - a.revenue_minor));
+    expect(before.totals.unreliable).toBe(true);
+    expect(before.items.find((i) => 'item_id' in i && i.item_id === FX.piece)?.status).toBe('partial');
+
+    // an empty recipe for "Less spicy" is published; a karahi costed under it is covered
+    useConfig({ lessRecipe: true });
+    OV[LESS] = 'V-LESS';
+    try {
+      const k2 = takeaway([{ order_item_id: 'UC_K2', item_id: FX.piece, item: opts(LESS) }]);
+      costAll(k2);
+      await closeBill(kit!, { order_id: k2 });
+    } finally {
+      delete OV[LESS];
+    }
+    const after = await day();
+    expect(after.uncovered_top.map((u) => [u.name, u.reason, u.revenue_minor])).toEqual(
+      [
+        ['Chicken Karahi', 'option_no_recipe', netOf('UC_K')], // only the first karahi: UC_K2 is covered
+        ['Naan', 'no_cost_row', netOf('UC_N')],
+      ].sort((a, b) => (b[2] as number) - (a[2] as number)),
+    );
+  });
+
+  it('[08c #29] missing id → 400 with issues; unknown id → 404 BUSINESS_DAY_NOT_FOUND; open day → closed false, a closed day → true', async () => {
+    await start();
+    const missing = await adminGet('food-cost-day');
+    expect(missing.status).toBe(400);
+    expect(missing.error).toMatchObject({ code: 'VALIDATION_FAILED', details: { issues: [{ path: 'business_day_id' }] } });
+    const unknown = await adminGet('food-cost-day?business_day_id=NO_SUCH_DAY');
+    expect(unknown.status).toBe(404);
+    expect(unknown.error).toMatchObject({ code: 'BUSINESS_DAY_NOT_FOUND', details: { business_day_id: 'NO_SUCH_DAY' } });
+    const D1 = today();
+    expect((await day(D1)).closed).toBe(false);
+    expect((await closeBusinessDay(kit!)).status).toBe(200);
+    expect((await day(D1)).closed).toBe(true);
+  });
+});
+
+describe('[00 H-1] view-reports on the admin Food cost reads and in the admin permissions', () => {
+  /** billingDirectory() + S_ADM (hub admin, no view-reports) and S_VRA (hub admin, view-reports `requires_approval`). */
+  async function withApprovalRole(): Promise<void> {
+    const base = await billingDirectory({ directory_version: 50 });
+    const pin = base.staff[0]!.pin_hash;
+    const admin = { permission: 'access-hub-admin', grant_type: 'allowed', approver_role_id: null, approver_role_ids: [], scope: 'branch' } as const;
+    const person = (staff_id: string, role_id: string) => ({ staff_id, display_name: staff_id, pin_hash: pin, role_ids: [role_id], denied_permissions: [], lead_staff_id: null, floor_ids: [] });
+    await seedDirectory(kit!.hub, {
+      ...base,
+      roles: [
+        ...base.roles,
+        { role_id: 'R_ADM', name: 'Admin only', session_idle_ttl_ms: 300_000, permissions: [admin] },
+        { role_id: 'R_VRA', name: 'Reports with approval', session_idle_ttl_ms: 300_000, permissions: [admin, { permission: 'view-reports', grant_type: 'requires_approval', approver_role_id: 'R_MGR', approver_role_ids: ['R_MGR'], scope: 'branch' }] },
+      ],
+      staff: [...base.staff, person('S_ADM', 'R_ADM'), person('S_VRA', 'R_VRA')],
+    } as typeof base);
+  }
+
+  it('[08c #29] no view-reports → 403 on both resources; a requires_approval grant is served (a read cannot be approved)', async () => {
+    await start();
+    await withApprovalRole();
+    for (const resource of ['food-cost-days', `food-cost-day?business_day_id=${today()}`]) {
+      const denied = await adminGet(resource, { staffId: 'S_ADM' });
+      expect(denied.status, resource).toBe(403);
+      expect(denied.error).toMatchObject({ code: 'PERMISSION_DENIED', details: { permission: 'view-reports' } });
+      expect(denied.statements, `${resource}: refused before any read`).toBe(0);
+      expect((await adminGet(resource, { staffId: 'S_VRA' })).status, resource).toBe(200);
+      expect((await adminGet(resource, { staffId: STAFF.manager })).status, resource).toBe(200);
+    }
+  });
+
+  it('[00 H-1] adminPermissions(): view-reports true for allowed and requires_approval, false for not_granted; the other four keys unchanged', async () => {
+    await start();
+    await withApprovalRole();
+    const dir = currentDirectory(kit!.hub.app);
+    expect(dir.adminPermissions(STAFF.manager)['view-reports']).toBe(true);
+    expect(dir.adminPermissions('S_VRA')['view-reports']).toBe(true);
+    expect(dir.adminPermissions('S_ADM')['view-reports']).toBe(false);
+    expect(Object.keys(dir.adminPermissions(STAFF.manager)).sort()).toEqual(['close-business-day', 'manage-devices', 'manage-fiscal-settings', 'manage-staff', 'view-reports']);
+  });
+});
