@@ -1,7 +1,9 @@
 import { BRANCH_ENGINE_SETTING_KEYS } from '@pos/events';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fill } from '../../../i18n/en';
-import { t } from '../../../i18n';
+import { en, fill } from '../../../i18n/en';
+import { setLanguage, t } from '../../../i18n';
+import { ur } from '../../../i18n/ur';
+import todo08c from '../../../../../../docs/design/handoff/08c/urdu-todo.md?raw';
 import { GuardProvider } from '../guard';
 import { button, click, fail, fakeApi, mount, ok, setValue, type Call, type Mounted } from '../test-api';
 import { BranchSettings } from './BranchSettings';
@@ -52,6 +54,8 @@ const STORED = {
   zone_undo_ms: 300_000,
   slow_item_threshold_ms: 900_000,
   comp_reason_chips: ['Late', 'Wrong item', 'Quality', 'Guest', 'Other'],
+  // ⚠️ 08c (01a row A-1, 01b B-1): one kind per chip, index-aligned; the cloud wire always carries it.
+  comp_reason_chip_kinds: ['guest_comp', 'remake_quality', 'remake_quality', 'guest_comp', 'other'],
   // 03b v1.0.2 §4.5 A-1 / B-2 (01a v2.4.2): writable on the owner page; 180 000 on rows existing at 0012.
   served_estimate_ms: 180_000,
   ready_window_ms: 60_000,
@@ -397,6 +401,8 @@ describe('[01b §8] branch settings', () => {
       zone_undo_ms: 120_000,
       slow_item_threshold_ms: 1_500_000,
       comp_reason_chips: ['Slow', 'Wrong item', 'Quality', 'Other', 'Spilled'],
+      // ⚠️ 08c (01a row A-1, 01b B-1): the kinds go with the chips; the removed chip's kind goes with it, a new chip is 'other'
+      comp_reason_chip_kinds: ['guest_comp', 'remake_quality', 'remake_quality', 'other', 'other'],
     });
   });
 
@@ -437,3 +443,77 @@ describe('[01b §8] branch settings', () => {
   });
 });
 
+
+// 08 v1.4 Part C §8 item 1, row A-1 (01a v2.16 §8.1), 01b B-1: a "Kind" select per chip, saved with the chips.
+describe('[08c #34] comp reason kinds (owner half)', () => {
+  const KINDS = ['guest_comp', 'remake_quality', 'staff_meal', 'owner_meal', 'other'];
+  const LABELS = ['Guest (free)', 'Remake / quality', 'Staff meal', 'Owner meal', 'Other'];
+  const selects = () => [...m.container.querySelectorAll<HTMLSelectElement>('[data-group="comp-chips"] select[name="comp_reason_chip_kinds"]')];
+  const chipBox = (i: number) => m.container.querySelectorAll<HTMLInputElement>('[data-group="comp-chips"] input[name="comp_reason_chips"]')[i];
+
+  afterEach(() => setLanguage('en'));
+
+  it('[08c #34] every chip row has a Kind select with the five A-1 labels, showing the stored kind', async () => {
+    await render();
+    expect(selects()).toHaveLength(5);
+    for (const select of selects()) {
+      expect([...select.options].map((o) => o.value)).toEqual(KINDS);
+      expect([...select.options].map((o) => o.textContent)).toEqual(LABELS);
+    }
+    expect(selects().map((s) => s.value)).toEqual(['guest_comp', 'remake_quality', 'remake_quality', 'guest_comp', 'other']);
+    expect(selects()[2]!.getAttribute('aria-label')).toBe(fill(t('branches.chips.kind_n'), { n: '3' }));
+  });
+
+  it('[08c #34] a kind change alone sends the chips and the kinds together, of equal length', async () => {
+    const calls = await render();
+    setValue(selects()[3], 'owner_meal');
+    await click(button(m.container, t('branches.save_settings')));
+    const body = calls.find((c) => c.method === 'PATCH')!.body as Record<string, string[]>;
+    expect(body).toEqual({
+      expected_version: 'v1',
+      comp_reason_chips: ['Late', 'Wrong item', 'Quality', 'Guest', 'Other'],
+      comp_reason_chip_kinds: ['guest_comp', 'remake_quality', 'remake_quality', 'owner_meal', 'other'],
+    });
+    expect(body['comp_reason_chip_kinds']).toHaveLength(body['comp_reason_chips']!.length);
+  });
+
+  it('[08c #34] an added chip defaults to Other; removing a chip removes its kind; both arrays saved together', async () => {
+    const calls = await render();
+    await click(m.container.querySelectorAll<HTMLButtonElement>('[data-group="comp-chips"] [data-chip-remove]')[0]!);
+    expect(selects().map((s) => s.value)).toEqual(['remake_quality', 'remake_quality', 'guest_comp', 'other']);
+    await click(button(m.container, t('branches.chips.add')));
+    expect(selects()[4]!.value).toBe('other');
+    setValue(chipBox(4), 'Family');
+    setValue(selects()[4], 'staff_meal');
+    await click(button(m.container, t('branches.save_settings')));
+    const body = calls.find((c) => c.method === 'PATCH')!.body as Record<string, string[]>;
+    expect(body['comp_reason_chips']).toEqual(['Wrong item', 'Quality', 'Guest', 'Other', 'Family']);
+    expect(body['comp_reason_chip_kinds']).toEqual(['remake_quality', 'remake_quality', 'guest_comp', 'other', 'staff_meal']);
+  });
+
+  it('[08c #34] nothing changed: neither array is sent', async () => {
+    const calls = await render();
+    setValue(field('min_gain_ms'), '2');
+    await click(button(m.container, t('branches.save_settings')));
+    expect(Object.keys(calls.find((c) => c.method === 'PATCH')!.body as object).sort()).toEqual(['expected_version', 'min_gain_ms']);
+  });
+
+  it('[08c A-1] a stored row without kinds (an older wire) reads every chip as Other', async () => {
+    const older: Record<string, unknown> = { ...STORED };
+    delete older['comp_reason_chip_kinds'];
+    await render(undefined, older);
+    expect(selects().map((s) => s.value)).toEqual(['other', 'other', 'other', 'other', 'other']);
+  });
+
+  it('[08c #34] Urdu labels present: every kind label is in ur.ts and on the 08c Urdu to-do list', async () => {
+    const keys = KINDS.map((k) => `branches.chips.kind.${k}` as keyof typeof en);
+    expect(keys.map((k) => en[k])).toEqual(LABELS);
+    for (const key of [...keys, 'branches.chips.kind_n' as const]) {
+      expect(ur[key], key).toBeTruthy();
+      expect(todo08c.includes(`| \`${key}\` |`), key).toBe(true);
+    }
+    setLanguage('ur');
+    await render();
+    expect([...selects()[0]!.options].map((o) => o.textContent)).toEqual(keys.map((k) => ur[k]));
+  });
+});
