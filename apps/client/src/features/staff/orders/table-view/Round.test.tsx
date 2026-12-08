@@ -137,6 +137,15 @@ describe('[02b v1.0.38 S6b] a held round', () => {
     expect(m.container.querySelector('[data-send-held="ROUND_2"]')!.textContent).toBe('Send now');
     expect(m.text()).not.toContain('after karahi');
   });
+  // ⚠️ 02b v1.0.49 DN-B56 (QA15-4 MAJOR): the counter removed the held round at pay — "Removed at the counter", no Held / Send now
+  it('[02b v1.0.49 DN-B56] QA15-4: a held round removed at the counter (held_removed, no live units) reads "Removed at the counter", never Held, no Send now', () => {
+    m = mount();
+    const gone = { ...heldRound, held_removed: 2, lines: heldRound.lines.map((l) => ({ ...l, live_units: 0 })) };
+    show({ order: gone, n: 2, onSendHeld: () => undefined });
+    expect(m.container.querySelector('[data-round-removed="ROUND_2"]')!.textContent).toBe('Removed at the counter');
+    expect(m.container.querySelector('[data-held-round]')).toBeNull();
+    expect(m.container.querySelector('[data-send-held]')).toBeNull();
+  });
   it('a paid (billed) round is never shown held', () => {
     m = mount();
     show({ order: { ...heldRound, billed: true }, onSendHeld: () => undefined });

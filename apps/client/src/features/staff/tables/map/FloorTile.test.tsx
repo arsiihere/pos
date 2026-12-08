@@ -66,6 +66,10 @@ describe('[02a v1.1.14 DN-G3] tileFace: one state word + one number', () => {
 
   // ⚠️ 02a v1.1.20 DN-57 (QA14-13 MAJOR): "Food ready" only for the kitchen's food at the Pass; the counter's
   // Ready-at-once lines (drinks) alone read "Drinks ready"
+  // ⚠️ 02a v1.1.21 DN-64 (QA15-11): the counter's items (a Raita, a Kheer) are no drinks — the words never say "Drinks"
+  it('[02a v1.1.21 DN-64] QA15-11: the counter\'s ready reads "Counter ready" / "Ready at the counter", never "Drinks"', () => {
+    expect([en['dn.st.drinks_ready'], en['dn.prom.drinks_k']]).toEqual(['Counter ready', 'Ready at the counter']);
+  });
   it('[02a v1.1.20 DN-57, QA14-13] counter drinks ready alone → "Drinks ready · Ready · 2"; kitchen food ready wins → "Food ready" with its own number', () => {
     expect(face({ state: 'ORDERED', counter_ready_units: 2, next_promise_ms: AT_912 })).toEqual({ kind: 'ready', word: 'dn.st.drinks_ready', n: 'Ready · 2', naan: false, held: false });
     expect(face({ state: 'ORDERED', ready_lines: 1, ready_units: 1, counter_ready_units: 2 })).toEqual({ kind: 'ready', word: 'dn.st.ready', n: 'Ready · 1', naan: false, held: false });
@@ -159,6 +163,23 @@ describe('[02a v1.1.14 DN-G3] FloorTile renders the face', () => {
     expect(naan.querySelector('.dn-t__flag')?.textContent).toBe('Naan waiting');
     expect(naan.className).toContain('dn-t--wide');
     expect(naan.getAttribute('aria-label')).toContain('Naan waiting');
+  });
+
+  // ⚠️ 02a v1.1.21 DN-67 (QA15 NIT): a paid table whose face is Late / Food ready / Counter ready still says "Paid"
+  it('[02a v1.1.21 DN-67] QA15 NIT: a paid tile led by Late / Ready carries a "Paid" chip; a refunded or unpaid tile none', () => {
+    const late = render({ state: 'NEEDS_CLEANING', food_pending: true, unserved_count: 2, late_min: 4 });
+    expect(late.querySelector('.dn-t__st')?.textContent).toBe('Late');
+    expect(late.querySelector('[data-paid-mark]')?.textContent).toBe('Paid');
+    expect(late.getAttribute('aria-label')).toContain('Paid');
+    m.unmount();
+    expect(render({ state: 'NEEDS_CLEANING', counter_ready_units: 1 }).querySelector('[data-paid-mark]')?.textContent).toBe('Paid');
+    m.unmount();
+    expect(render({ state: 'NEEDS_CLEANING', ready_lines: 1, ready_units: 1, refunded: true }).querySelector('[data-paid-mark]')).toBeNull();
+    m.unmount();
+    expect(render({ state: 'ORDERED', late_min: 4 }).querySelector('[data-paid-mark]')).toBeNull();
+    m.unmount();
+    // the plain paid face keeps its one word, no second chip
+    expect(render({ state: 'NEEDS_CLEANING' }).querySelector('[data-paid-mark]')).toBeNull();
   });
 
   it('Urdu: words in Urdu, numbers stay LTR and isolated', () => {

@@ -4,7 +4,7 @@
 
 **Goal:** build 08c v1.1 on the **hub** (`OrderCosted` at the last split close and the day close, same-day weight re-cost, `sale_line_costs`, `theoreticalUsage`, Food cost queries), the **cloud** (chip kinds, Meal people), and the **clients** (chips Kind, Meal people page, "Who ate?", hub admin Food cost page).
 
-**Spec:** `docs/specs/08_Inventory_Costing_Spec_v1.4.md` **Part C** (APPROVED 2026-12-08; same text as `08c_Sale_Cost_Part_v0.6.md`), with its §4.5 rows as applied in **05 v1.0.74** (Q-1, Q-2), **02b v1.0.49** (O-1 – O-3), **01a v2.16** (A-0 – A-3), **01b v1.18** (B-1), **00 v1.17** (H-1), **Foundation v1.18** §6.2 (F-1), and Part B's additive **P-5** (`partial_items`). Cite as `C§x` (Part C section), `C<n>` (decision row), `#n` (Part C test).
+**Spec:** `docs/specs/08_Inventory_Costing_Spec_v1.4.md` **Part C** (APPROVED 2026-12-08; same text as `08c_Sale_Cost_Part_v0.6.md`), with its §4.5 rows as applied in **05 v1.0.74** (Q-1, Q-2), **02b v1.0.50** (O-1 – O-3; renumbered from v1.0.49, lead 2026-12-08: number clash with module-02b-tk QA15 v1.0.49), **01a v2.16** (A-0 – A-3), **01b v1.18** (B-1), **00 v1.17** (H-1), **Foundation v1.18** §6.2 (F-1), and Part B's additive **P-5** (`partial_items`). Cite as `C§x` (Part C section), `C<n>` (decision row), `#n` (Part C test).
 
 **Starting point:** `module-02b-tk`. If `origin/spec/08c-sale-cost` is not yet in `module-02b-tk`, `module-08c` is cut from `module-02b-tk` and the spec branch is merged into it first (docs only). Builds after **08b** (on the base). **08d-1** may run in parallel in its own module branch; the shared pieces are listed under "Shared with 08d".
 

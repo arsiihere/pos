@@ -2267,6 +2267,7 @@ export const en = {
   'cart.empty': 'Tap items to add them',
   'cart.from_counter': 'From the counter',
   'cart.food_together': 'Food together',
+  'cart.all_together': 'All together', // ⚠️ 02b v1.0.49 DN-B57 (QA15 NIT): drinks served with the food are not food
   'cart.now': 'Now',
   'cart.all_ready': 'All ready by',
   'cart.part_ready': '{n} ready ~{time}', // 02b v1.0.21 (STAB-5)
@@ -2820,6 +2821,7 @@ export const en = {
   'pass.ready_pick_confirm': 'Ready to serve ({n})',
   'pass.ready_pick_of': '{n} of {total}',
   'pass.ready_at': 'Ready · {time} · {name}',
+  'pass.part_ready': '{n} of {all} ready', // ⚠️ 03b v1.0.30 KQ15-2 (QA15-3): a part Ready — never "Ready" while a line still cooks
   'pass.undo_ready': 'Undo {time}',
   'pass.undo_closed': 'Too late to undo',
   'pass.hand_over': 'Hand over',
@@ -5112,7 +5114,7 @@ export const en = {
   // ⚠️ 02a v1.1.16 §8 (#91): a queued command dropped on replay as TABLE_SEATING_CHANGED (the queue log lists it)
   'dn.t.not_sent': '{n} not sent',
   'dn.t.reopened': 'Reopened',
-  'dn.st.drinks_ready': 'Drinks ready',
+  'dn.st.drinks_ready': 'Counter ready', // ⚠️ 02a v1.1.21 DN-64 (QA15-11): the counter's ready items (a Raita too) — never called drinks
   'dn.st.refunded': 'Refunded',
   'dn.st.ready': 'Food ready',
   'dn.st.food': 'Paid · food coming',
@@ -5130,6 +5132,7 @@ export const en = {
   'dn.held.paid_naan': 'Held naan sent: bill paid',
   'dn.held.paid_items': 'Held items sent: bill paid',
   'dn.held.removed': '{n} items removed at the counter', // ⚠️ 05 v1.0.72 QA14-12: the counter removed a held round at pay
+  'dn.held.round_removed': 'Removed at the counter', // ⚠️ 02b v1.0.49 DN-B56 (QA15-4): a held round the counter removed at pay
   'dn.held.removed_one': '1 item removed at the counter',
   'pass.table_cleared': '· table cleared: pack or hand over',
   'dn.t.ready_n': 'Ready · {n}',
@@ -5201,7 +5204,7 @@ export const en = {
   'dn.prom.late_k': 'Late — was due {t}',
   'dn.prom.late': '{n} min late',
   'dn.prom.late_s': 'Tell the table.',
-  'dn.prom.drinks_k': 'Drinks ready at the counter',
+  'dn.prom.drinks_k': 'Ready at the counter', // ⚠️ 02a v1.1.21 DN-64 (QA15-11)
   'dn.prom.ready_k': 'Food ready at the pass',
   'dn.prom.ready': '{n} dishes',
   'dn.prom.ready_s': 'Take it now.',
