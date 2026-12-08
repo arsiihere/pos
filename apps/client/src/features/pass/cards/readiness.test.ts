@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PointLine, PointOrder } from '../contracts';
 import { createPassStore } from '../store';
-import { readiness } from './readiness';
+import { partReady, readiness } from './readiness';
 
 // 03b v1.0.8 §3.4 (Q-46, #74; P2): the Pass computes Ready / HOLD AT PASS itself from the live stages it holds, the
 // lines' serve group and serve mode (HK2). Ready = no sync line here is added / cooking; HOLD = a done sync line waits
@@ -88,5 +88,22 @@ describe('[03b §3.4] Pass readiness', () => {
     expect(readiness(order([line('A', 'done'), line('B', 'cooking')])).state).toBe('ready');
     expect(r.held.size).toBe(0);
     expect(readiness(order([line('B', 'cooking')])).state).toBe('cooking');
+  });
+
+  it('[03b v1.0.30 KQ15-2] QA15-3: a Ready holding only the counter Chai while 4 Naan wait is a PART ready — never "sent" (no Ready pill); a Ready holding every open line is', () => {
+    const chai = line('CHAI', 'done', { group_id: 'G2', serve_mode: 'immediate' });
+    const naan = line('NAAN', 'added', sync('G1'));
+    const token = (ready: PointOrder['ready'], lines = [chai, naan]) => order(lines, { identifier: { kind: 'token', token: 1, date: null }, ready });
+    expect(readiness(token({ at: 1, by: 'S_K', lines: ['CHAI'] })).state).toBe('cooking');
+    expect(partReady(token({ at: 1, by: 'S_K', lines: ['CHAI'] }))).toEqual({ n: 1, all: 2 });
+    // a pickup token too
+    expect(readiness({ ...token({ at: 1, by: 'S_K', lines: ['CHAI'] }), pickup_at_ms: 5, pickup_readiness: { all_engine_lines_done: false, station_less_hold_until: null } }).state).toBe('cooking');
+    // the Naan done later and in the Ready → sent
+    const done = { ...naan, stage: 'done' as const };
+    expect(readiness(token({ at: 1, by: 'S_K', lines: ['CHAI', 'NAAN'] }, [chai, done])).state).toBe('sent');
+    expect(partReady(token({ at: 1, by: 'S_K', lines: ['CHAI', 'NAAN'] }, [chai, done]))).toBeNull();
+    // the Chai handed over: what is left is all in the Ready → sent; an older hub (no lines) → the whole order
+    expect(readiness(token({ at: 1, by: 'S_K', lines: ['NAAN'] }, [{ ...chai, handed_over: true }, done])).state).toBe('sent');
+    expect(readiness(token({ at: 1, by: null }, [chai, naan])).state).toBe('sent');
   });
 });

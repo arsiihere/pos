@@ -9,6 +9,7 @@ import type { SentJob } from '../print/worker.js';
 import type { HubDeps } from '../server.js';
 import { branchConfig } from '../sync/branch-config-holder.js';
 import { registerCatchUp, type CatchUpPart, type SocketCtx } from './catch-up.js';
+import { pointLineIds } from './point-catch-up.js';
 import { wsHubFor, type WsHub } from './server.js';
 
 // 03c §3.8, §6.9 (task c21): the `printed` tag data for 03b's screens.
@@ -52,11 +53,29 @@ function stationsOf(socket: SocketCtx): string[] {
   return (branchConfig()?.stations ?? []).filter((s) => s.point_id === point_id).map((s) => s.station_id).sort();
 }
 
-/** §3.8 `kds_printed` body: every line of the printed tickets with a Now line at `station_ids`; 1 statement (0 when nothing is in Now). */
-export function printedNowIds(db: Database.Database, state: EngineState, station_ids: readonly string[], now: number): string[] {
-  const ids = station_ids.flatMap((id) => stationView(state, id, now).now.map((l) => l.order_item_id));
+const nowIds = (state: EngineState, station_ids: readonly string[], now: number): string[] => station_ids.flatMap((id) => stationView(state, id, now).now.map((l) => l.order_item_id));
+
+/** every line of the printed tickets with a line among `ids`; 1 statement (0 when `ids` is empty) */
+function printedOf(db: Database.Database, ids: readonly string[]): string[] {
   if (ids.length === 0) return [];
   return db.prepare(PRINTED_NOW_SQL).pluck().all(JSON.stringify(ids)) as string[];
+}
+
+/** §3.8 `kds_printed` body: every line of the printed tickets with a Now line at `station_ids`; 1 statement (0 when nothing is in Now). */
+export function printedNowIds(db: Database.Database, state: EngineState, station_ids: readonly string[], now: number): string[] {
+  return printedOf(db, nowIds(state, station_ids, now));
+}
+
+/**
+ * ⚠️ 03c v1.0.27 PQ15-1 (QA15-5 MAJOR): the lines a socket's tags cover — the stations' Now lines and, on a Pass socket,
+ * every line still on its point (03b pointLineIds: a done line waiting at the Pass too). A card whose lines the Pass
+ * finished (a screenless station's own Start / Done) kept no tag after a reconnect: it is in no station's Now.
+ */
+function tagIds(state: EngineState, socket: SocketCtx, station_ids: readonly string[], now: number): string[] {
+  const ids = new Set(nowIds(state, station_ids, now));
+  const point_id = passPoint(socket);
+  if (point_id !== null) for (const id of pointLineIds(state, point_id, now)) ids.add(id);
+  return [...ids];
 }
 
 // ⚠️ 03c v1.0.22 PQ10-2 (05 v1.0.65 QA10-2): the lines of unacked kitchen / reprint jobs that are NOT PRINTED (03c's
@@ -84,7 +103,10 @@ const byPrinter = (rows: ReadonlyArray<{ order_item_id: string; printer_name: st
 
 /** ⚠️ 03c v1.0.22 PQ10-2: `kds_printed.not_printed` — the Now lines at `station_ids` whose ticket did not print */
 export function notPrintedNow(db: Database.Database, state: EngineState, station_ids: readonly string[], now: number): Array<{ printer_name: string; order_item_ids: string[] }> {
-  const ids = station_ids.flatMap((id) => stationView(state, id, now).now.map((l) => l.order_item_id));
+  return notPrintedOf(db, nowIds(state, station_ids, now));
+}
+
+function notPrintedOf(db: Database.Database, ids: readonly string[]): Array<{ printer_name: string; order_item_ids: string[] }> {
   if (ids.length === 0) return [];
   return byPrinter(db.prepare(NOT_PRINTED_OF_LINES).all(JSON.stringify(ids)) as Array<{ order_item_id: string; printer_name: string }>);
 }
@@ -98,7 +120,9 @@ export function printedPart(deps: Pick<HubDeps, 'clock'>): CatchUpPart {
       const stations = stationsOf(socket);
       const now = deps.clock.branchNow();
       // ⚠️ 03c v1.0.22 PQ10-2: + the Now lines whose ticket did not print, by printer (additive)
-      return { order_item_ids: printedNowIds(db, raw, stations, now), not_printed: notPrintedNow(db, raw, stations, now) };
+      // ⚠️ 03c v1.0.27 PQ15-1: a Pass socket's lines are every line still on its point (tagIds)
+      const ids = tagIds(raw, socket, stations, now);
+      return { order_item_ids: printedOf(db, ids), not_printed: notPrintedOf(db, ids) };
     },
   };
 }
