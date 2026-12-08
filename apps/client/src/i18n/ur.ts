@@ -2567,6 +2567,10 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'errors.BILL_HELD_ELSEWHERE': '{name} دوسرے کاؤنٹر پر اس بل کی ادائیگی لے رہے ہیں',
   'billing.desk.hold.taking': '{device} ({name}) ادائیگی لے رہا ہے · {time}',
   'billing.desk.next_all_held': 'انتظار کے سب بل کسی اور کاؤنٹر پر کھلے ہیں',
+  'billing.desk.comp_undo': 'دوبارہ چارج کریں',
+  'billing.desk.comp_undone': '{item} دوبارہ چارج ہو گیا',
+  'billing.desk.comp_paid': 'بل ادا ہو چکا — مفت آئٹم صرف کھلے بل پر واپس ہوتا ہے',
+  'billing.desk.comp_offline': 'آف لائن — ہب واپس آنے پر مفت آئٹم واپس لیں',
   'alert.petty_cash.in_card': 'پیٹی کیش اندر · {name} · {amount}', // ⚠️ 05 v1.0.57 P11: draft
   'alert.petty_cash.out_card': 'پیٹی کیش باہر · {name} · {amount}', // ⚠️ 05 v1.0.57 P11: draft
   'alert.discount.replaces': '{what} کی رعایت کی جگہ', // ⚠️ 05 v1.0.57 P9: draft

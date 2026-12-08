@@ -27,7 +27,7 @@ import { FixCodeDialog, PaymentsList, RemoveReasonDialog, type RmReason } from '
 import { DrawerDialog, DropSheet, PettySheet, SettleSheet } from './flows/Petty';
 import { Dlg, Reasons, WaitEndCtx, type WaitEnd } from './flows/parts';
 import { InStrip, publishToPay } from '../alerts/DeskStrip';
-import { CHARGE_REMOVE_REASONS } from '@pos/domain';
+import { CHARGE_REMOVE_REASONS, COMP_REMOVE_REASONS } from '@pos/domain';
 import { RowTitle } from './Rail';
 import type { MyWaiting, PettyPayload, DrawerReason } from './data/flows-types';
 import type { DeskTodayRow } from './data/types';
@@ -1337,6 +1337,24 @@ export function DeskScreen(p: DeskScreenProps) {
         tone: 'dark',
       });
     }
+    void reread();
+  };
+  // ⚠️ 05 v1.0.74 QA16-10 (MAJOR): "Undo a free item" works (§6.14 RemoveComp: done at once with the grant — a manager —,
+  // else a manager request); it says exactly why not when it can't (a paid bill, offline, the hub's refusal in words)
+  const [compAsk, setCompAsk] = useState<{ line: string | null; reason: string | null; note: string; err: ReactNode } | null>(null);
+  const compLines = bill === null ? [] : bill.lines.filter((l) => l.tags.includes('comp'));
+  const compWhyNot = bill === null ? null : offline ? t('billing.desk.comp_offline') : done !== null || paidRow !== null || bill.state === 'closed' ? t('billing.desk.comp_paid') : null;
+  const compOff = async (o: { order_item_id: string; reason_code: string; note?: string }) => {
+    if (bill === null) return;
+    const name = compLines.find((l) => l.order_item_id === o.order_item_id)?.name ?? '';
+    const r = await data.removeComp(o);
+    if (!r.ok) return setCompAsk((x) => (x === null ? x : { ...x, err: errText(r.error) }));
+    setCompAsk(null);
+    if (r.data.pending !== undefined) {
+      reqBill.current.set(r.data.pending.alert_id, idName(bill.identifier));
+      void loadMine();
+      showToast({ node: (<><Ico n="shield" /> {dt('disc.needs')}</>), tone: 'dark' });
+    } else showToast({ node: (<><Ico n="check" /> {fill(t('billing.desk.comp_undone'), { item: name })}</>), tone: 'ok' });
     void reread();
   };
   /** a payment mode's name ("Card", "Easypaisa") from the modes the desk read */
@@ -2736,10 +2754,18 @@ export function DeskScreen(p: DeskScreenProps) {
               {dt('bill.more.buyer')}
             </button>
             {/* ⚠️ 05 v1.0.70 QA12-14: only on a bill that has a free item */}
-            {bill.lines.some((l) => l.tags.includes('comp')) && (
-              <button type="button" className="tk-mi" aria-disabled="true" data-more-comp>
+            {/* ⚠️ 05 v1.0.74 QA16-10: it works — or says exactly why not */}
+            {compLines.length > 0 && (
+              <button
+                type="button"
+                className="tk-mi"
+                data-more-comp
+                {...off(compWhyNot !== null)}
+                onClick={() => compWhyNot === null && (setFlow(null), setCompAsk({ line: compLines.length === 1 ? compLines[0]!.order_item_id : null, reason: null, note: '', err: null }))}
+              >
                 <Ico n="gift" />
                 {dt('bill.more.comp')}
+                {compWhyNot !== null && <small data-more-comp-why>{compWhyNot}</small>}
               </button>
             )}
           </div>
@@ -2764,6 +2790,46 @@ export function DeskScreen(p: DeskScreenProps) {
             </button>
           </div>
         </div>
+      )}
+      {compAsk !== null && bill !== null && (
+        <>
+          <div className="tk-scrim" onClick={() => setCompAsk(null)} />
+          <div className="tk-dlg dk-dlg--700" role="dialog" aria-modal="true" data-comp-undo>
+            <h2>{dt('bill.more.comp')}</h2>
+            <p>
+              <RowTitle r={bill} />
+            </p>
+            {compLines.length > 1 && <Reasons items={compLines.map((l) => [l.order_item_id, `${l.units} × ${l.name}`] as [string, ReactNode])} sel={compAsk.line} cols={2} onSel={(c) => setCompAsk((x) => (x === null ? x : { ...x, line: c, err: null }))} />}
+            {compLines.length === 1 && <p data-comp-line>{`${compLines[0]!.units} × ${compLines[0]!.name}`}</p>}
+            <Reasons items={COMP_REMOVE_REASONS.map((c) => [c, t(`billing.comp_remove.reason.${c}` as const)] as [string, ReactNode])} sel={compAsk.reason} cols={3} onSel={(c) => setCompAsk((x) => (x === null ? x : { ...x, reason: c, err: null }))} />
+            {compAsk.reason === 'other' && (
+              <div className="dk-in">
+                <input dir="auto" aria-label={dt('common.note')} maxLength={200} value={compAsk.note} onChange={(e) => {
+                  const v = e.currentTarget.value;
+                  setCompAsk((x) => (x === null ? x : { ...x, note: v }));
+                }} />
+              </div>
+            )}
+            {compAsk.err != null && (
+              <p className="tk-msg c-danger" role="alert" data-comp-err>
+                {compAsk.err}
+              </p>
+            )}
+            <div className="tk-dlg__acts">
+              <button type="button" className="tk-btn tk-btn--lg" onClick={() => setCompAsk(null)}>
+                {dt('common.cancel')}
+              </button>
+              {(() => {
+                const ok = compAsk.line !== null && compAsk.reason !== null && (compAsk.reason !== 'other' || compAsk.note.trim() !== '');
+                return (
+                  <button type="button" className="tk-btn tk-btn--lg tk-btn--primary" {...off(!ok)} onClick={() => ok && void compOff({ order_item_id: compAsk.line!, reason_code: compAsk.reason!, ...(compAsk.note.trim() ? { note: compAsk.note.trim() } : {}) })}>
+                    {t('billing.desk.comp_undo')}
+                  </button>
+                );
+              })()}
+            </div>
+          </div>
+        </>
       )}
       {svcAsk !== null && bill !== null && (
         <>

@@ -120,6 +120,8 @@ export interface BillingApi {
   /** ⚠️ 05 v1.0.41 DB-6: the one-tap service charge on a dine-in bill (`take-payment`, never a request). */
   /** §6.8; ⚠️ 05 v1.0.50 S7: the manager request (remove-service-charge, approvable) to remove the charge from one bill. */
   removeServiceCharge(payload: { bill_ref: BillRef; reason_code: string; note?: string }): Promise<HubResult<SheetResult>>;
+  /** ⚠️ 05 v1.0.74 QA16-10: §6.14 `RemoveComp` (approvable) — undo a free item */
+  removeComp(payload: { order_item_id: string; reason_code: string; note?: string }): Promise<HubResult<{ pending: { alert_id: string } } | { removed: { units: number; comp_minor: number } }>>;
   /** 01d: the requester takes back an open request. */
   withdrawRequest(alert_id: string): Promise<HubResult<unknown>>;
   /** §6.23a: the branch's active printers by name (the Print to picker; read when it opens). */
@@ -244,6 +246,7 @@ export function billingApi(staff: BillingTransport, newCommandId: () => string =
     applyDiscount: (payload) => command<SheetResult>('ApplyDiscount', payload),
     removeDiscount: (payload) => command<SheetResult>('RemoveDiscount', payload),
     removeServiceCharge: (payload) => command<SheetResult>('RemoveServiceCharge', payload),
+    removeComp: (payload) => command('RemoveComp', payload),
     withdrawRequest: (alert_id) => command<unknown>('WithdrawRequest', { alert_id }),
     waiveBuyerId: (payload) => command('WaiveBuyerId', payload),
     billPrinters: () => staff.query('/queries/bill-printers'),

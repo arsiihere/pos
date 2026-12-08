@@ -617,6 +617,14 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
       if (!b.service_on) return fail(409, 'SERVICE_CHARGE_NOT_APPLIED', { bill_id: b.bill_id });
       return ok({ bill_id: b.bill_id, pending: { alert_id: `alert-sc-${b.bill_id}` } });
     },
+    // ⚠️ 05 v1.0.74 QA16-10: a manager's Undo a free item is done at once (the comp tag leaves the line)
+    async removeComp(p) {
+      log.push({ type: 'RemoveComp', payload: p });
+      const b = [...bills.values()].find((x) => x.lines.some((l, i) => `${x.bill_id}-l${i}` === p.order_item_id && l[3] === 'comp'));
+      if (b === undefined) return fail(404, 'ORDER_NOT_FOUND', { order_item_id: p.order_item_id });
+      b.lines = b.lines.map((l, i) => (`${b.bill_id}-l${i}` === p.order_item_id ? [l[0], l[1], l[2]] : l));
+      return ok({});
+    },
     async applyDiscount(p) {
       const b = find(p.bill_ref);
       if (b === undefined) return fail(404, 'BILL_NOT_FOUND');

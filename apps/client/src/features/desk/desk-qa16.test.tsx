@@ -4,6 +4,7 @@ import { flush, mount, type Mounted } from '../../../test/dom';
 import { setLanguage } from '../../i18n';
 import { DeskScreen, type DeskScreenProps } from './DeskScreen';
 import { createFixtureDesk } from './testing/desk-fake';
+import { createFlowsFixture } from './testing/flows-fake';
 
 // ⚠️ 05 v1.0.74 QA16 (lead 2026-12-08, docs/reviews/00-qa16.md, owner = DESK): the desk rows.
 
@@ -116,5 +117,57 @@ describe('[05 v1.0.74 QA16-22] a takeaway token not asked yet is never under "St
     }
     expect(under.get('50')).toMatch(/^Takeaway · being made/);
     for (const [id, h] of under) if (/Still eating/.test(h)) expect(id, `${id} under Still eating`).toMatch(/^(T|F)/);
+  });
+});
+
+// QA16-10 MAJOR (QA12-14): T13's free Gulab Jamun — More › "Undo a free item" was disabled with no reason
+describe('[05 v1.0.74 QA16-10] Undo a free item works (or says exactly why not)', () => {
+  const withFree = () => {
+    const data = createFlowsFixture({ scenario: 'normal', now: NOW, flows: 'none' });
+    const t7 = [...data.internals().bills.values()].find((b) => data.internals().rowOf(b).identifier === 'T7')!;
+    t7.lines[3] = [2, 'Raita', 240, 'comp'];
+    return { data, line: `${t7.bill_id}-l3` };
+  };
+  const more = async () => {
+    m.click(m.button('More', $('.dk-acts')!));
+    await flush(4);
+  };
+  const pick = (text: string) => m.click([...m.container.querySelectorAll<HTMLElement>('[data-comp-undo] button')].find((b) => b.textContent === text));
+
+  it('a manager: More › Undo a free item → the line, a reason → Charge it again → RemoveComp sent, the line charged again, a toast', async () => {
+    const { data, line } = withFree();
+    m.render(<DeskScreen data={data} flows={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
+    await flush(8);
+    await open('T7');
+    await more();
+    const btn = $('[data-more-comp]')!;
+    expect(btn.getAttribute('aria-disabled')).toBeNull();
+    m.click(btn);
+    await flush(4);
+    expect($('[data-comp-undo] [data-comp-line]')!.textContent).toBe('2 × Raita');
+    pick('Comped by mistake');
+    await flush(2);
+    pick('Charge it again');
+    await flush(10);
+    expect(data.sent().filter((x) => x.type === 'RemoveComp')).toEqual([{ type: 'RemoveComp', payload: { order_item_id: line, reason_code: 'comped_by_mistake' } }]);
+    expect($('[data-comp-undo]')).toBeNull();
+    expect(m.container.textContent).toContain('Raita is charged again');
+    expect($('.dk-bill')!.textContent).not.toContain('Free');
+  });
+
+  it('the hub says no → the sheet says why, in words (never a silent nothing)', async () => {
+    const { data } = withFree();
+    data.removeComp = async () => ({ ok: false, error: { kind: 'api', status: 403, code: 'PERMISSION_DENIED', details: { permission: 'remove-comp' } } }) as never;
+    m.render(<DeskScreen data={data} flows={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
+    await flush(8);
+    await open('T7');
+    await more();
+    m.click($('[data-more-comp]'));
+    await flush(4);
+    pick('Wrong line');
+    await flush(2);
+    pick('Charge it again');
+    await flush(10);
+    expect($('[data-comp-undo] [data-comp-err]')!.textContent).not.toBe('');
   });
 });
