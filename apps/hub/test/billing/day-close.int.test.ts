@@ -514,7 +514,10 @@ describe('[05 §6.25 appender] open requests refuse the close; the appender writ
     expect(z, JSON.stringify(types)).toBe(0);
     expect(types).not.toContain('AlertClosed');
     expect(types.at(-1)).toBe('BusinessDayClosed');
-    expect(types.slice(z + 1, -1).every((t) => t === 'StockReleased')).toBe(true);
+    // ⚠️ 08c v1.1 row A-3 (08 Part C §6.2): 08c's day-close appender (registered after 05's) costs the carried order:
+    // one OrderCosted after ZReportIssued, before the releases and BusinessDayClosed
+    expect(types.slice(z + 1, -1).filter((t) => t !== 'StockReleased')).toEqual(['OrderCosted']);
+    expect(types[z + 1]).toBe('OrderCosted');
     const issued = closed.events[z]!;
     expect(issued).toMatchObject({ stream_type: 'hub', stream_id: hub.deps.config.provisioned!.branch_id });
     expect(issued.payload).toMatchObject({ business_date: day1, z_no: 1, report: { kind: 'z', z_no: 1, business_date: day1, carried_over: [{ label: `#${token}`, carried_in: false }] } });
