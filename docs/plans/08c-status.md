@@ -3,6 +3,7 @@
 Plan: `08c-plan.md`. Spec: `docs/specs/08_Inventory_Costing_Spec_v1.4.md` **Part C** (= 08c v1.1, APPROVED 2026-12-08), with 05 v1.0.74 (Q-1, Q-2), 02b v1.0.49 (O-1 – O-3), 01a v2.16 (A-0 – A-3), 01b v1.18 (B-1), 00 v1.17 (H-1), Foundation v1.18 §6.2 (F-1), Part B P-5. Integration branch: `module-08c`. Only the integrator (orchestrator session) edits this file.
 
 > **Status (owner summary, newest first):**
+> - 2026-12-08 (wave 1): **Phase 0 merged** (#629 → `module-08c` @ `b81c853a`, gate green). Owner ruled **G-1 (a)** and **G-2 (a)** → AD-26, AD-27. Wave 1 running (k1, k2, c1, w1, w2, u1, u2, u3); k2 reviewed (2 reviewers clear, MINORs fixed) → PR. **G-3 asked** (no device-readable no-PIN staff list for the staff-meal picker).
 > - 2026-12-08 (later): Phase 0 built (P0.2 – P0.4 + B-1's PATCH, AD-20), two fresh reviewers: 0 BLOCKER; findings fixed (G-1 provisional; kit gets a real `CloseBusinessDay`). PR #627 (docs) gate red only on an e2e shard timeout (kiosk 5/5, every test green; re-run refused, 403) → its commits ride in the Phase 0 PR. **Rulings asked (non-blocking): G-1, G-2.**
 > - 2026-12-08: `module-08c` created at `module-02b-tk` @ `78727cb2` (gate green on that commit); the spec branch (`origin/spec/08c-sale-cost`, not in the base) comes in flattened by PR #627 (docs only, AD-15). `origin/module-08d` has no 08d code yet (it is an ancestor of `module-02b-tk`): nothing to import; 08c builds every "Shared with 08d" piece. P0.0 gap sweep done: **no spec–code contradiction**; small gaps recorded as AD-1 – AD-19. Phase 0 (P0.2 – P0.4) next.
 
@@ -77,8 +78,9 @@ Plan: `08c-plan.md`. Spec: `docs/specs/08_Inventory_Costing_Spec_v1.4.md` **Part
 
 | # | Gap | Options | Ruling |
 |---|---|---|---|
-| G-1 | **`partial_items` for a prepared item that cannot be exploded.** Part C P-5 lists "depth limit" among the named items; Part D Dp-3 says a cooked explosion that is partial **with an empty** `partial_items` ("batch recipe version gone, depth on a prepared item") flags every A-item, so nothing goes silently `over`. Reviewer A (P0.2) found the two read differently | **(a) Rec, built (provisional):** `partial_items` names the items dropped at a line (missing yield, unit, unknown item); a prepared item with no usable batch recipe, a cycle or depth > 3 sets `partial` and names nothing (Dp-3). 08c's figures are the same either way. Spec patch for 08 v1.4.1: P-5 "depth limit" → "(a prepared item that cannot be exploded is not named, Dp-3)". **(b)** name the prepared item (P-5 literal); then 08d's empty-set fallback never fires for depth | *asked* |
-| G-2 | **01b B-1 "+1 read" for a chips-alone / kinds-alone PATCH.** The PATCH already reads the branch row under its lock; the stored chips and kinds come from it, so the measured count stays **7** (pgCounter), not 8 | **(a) Rec, built:** keep 7; spec patch "+0 (the locked row read carries the stored chips)". **(b)** add the separate read to match the text | *asked* |
+| G-1 | **`partial_items` for a prepared item that cannot be exploded.** Part C P-5 lists "depth limit" among the named items; Part D Dp-3 says a cooked explosion that is partial **with an empty** `partial_items` ("batch recipe version gone, depth on a prepared item") flags every A-item, so nothing goes silently `over`. Reviewer A (P0.2) found the two read differently | **(a) Rec, built (provisional):** `partial_items` names the items dropped at a line (missing yield, unit, unknown item); a prepared item with no usable batch recipe, a cycle or depth > 3 sets `partial` and names nothing (Dp-3). 08c's figures are the same either way. Spec patch for 08 v1.4.1: P-5 "depth limit" → "(a prepared item that cannot be exploded is not named, Dp-3)". **(b)** name the prepared item (P-5 literal); then 08d's empty-set fallback never fires for depth | **(a)**, owner 2026-12-08 → AD-26 |
+| G-2 | **01b B-1 "+1 read" for a chips-alone / kinds-alone PATCH.** The PATCH already reads the branch row under its lock; the stored chips and kinds come from it, so the measured count stays **7** (pgCounter), not 8 | **(a) Rec, built:** keep 7; spec patch "+0 (the locked row read carries the stored chips)". **(b)** add the separate read to match the text | **(a)**, owner 2026-12-08 → AD-27 |
+| G-3 | **No device-readable list of no-PIN staff.** 02b O-2 says the staff-meal picker lists every staff member with and without a PIN, "the lists the client already has"; the client has none: `GET /queries/staff-roster` = PIN staff only (`directory.list()`, narrowed on a `listed` device); no-PIN names only via `GET /queries/audit-staff` (`view-audit-log`) | **(a) Rec:** additive `no_pin_staff: [{ staff_id, display_name }]` on the hub staff-roster query from `noPinStaff()` (0 statements; a 00/01b query contract + files outside the plan). **(b)** as built in u2: roster + audit-staff when the user holds `view-audit-log`; AD for 08 v1.4.1. **(c)** PIN staff only | *asked* |
 
 ## As-built decisions (AD): small gaps, plan Rec applied
 
@@ -107,6 +109,10 @@ Plan: `08c-plan.md`. Spec: `docs/specs/08_Inventory_Costing_Spec_v1.4.md` **Part
 | AD-22 | out-of-row type-only client edits once `comp_reason_chip_kinds` joined `BranchEngineSettings`: `owner/branches/KitchenTiming.tsx` (`NumericKey` Exclude), `BranchSettings.test.tsx` number-input list | accepted (typecheck); the Kind select is u1's | P0 |
 | AD-23 | #32 "first of two duplicate labels" cannot go through the wire (chips are unique ignoring case; a stored duplicate breaks GET) | covered by the pure C9 test (#4); the wire test uses reorder / rename | P0 |
 | AD-24 | test kit: a fix return also adds a Rs 0 `return_of` line (no `ItemReturned`); a weighed remake has `quantity` null (C6: cost from the original's weight); `nextDay` runs the real `CloseBusinessDay` (raw close only with `{ raw: true }`); "D closed, D+1 not opened" keeps `business_day` with `closed_at` set | as built; lanes reuse `apps/hub/test/inventory/fixtures/*` | P0.4 |
+| AD-25 | `lane-U/u1` (and possibly other `lane-*` names) already exist on origin from 08b | the task pushes to `<name>-08c` (u1 → `lane-U/u1-08c`); no force push | U |
+| AD-26 | G-1 ruled (a) | `partial_items` names line-level drops only; a prepared item that cannot be exploded → `partial`, empty set (Dp-3); 08d's empty-set fallback marks every A-item `cooked_partial`. **08 v1.4.1:** P-5 / B11 "depth limit" wording | P0.2 |
+| AD-27 | G-2 ruled (a) | chips-only / kinds-only settings PATCH = +0 statements (the locked branch row carries the stored chips), pinned at 7. **08 v1.4.1:** Part C §4.5 B-1 and 01b v1.18 §6.10 "+1" → "+0" | P0 (B-1) |
+| AD-28 | k2 contract | `costLines(inputs, rows, { branch_id, now_ms })` → `{ new_lines, weight_change, skipped }`; `CostRow` documented in `cost-lines.ts` (read 1 `ORDER BY order_id, added_seq, order_item_id`; `orig_*` from the first original; `orig_linked_json` `{ item_id, quantity }`); a remake's status combines original + linked children by the deal rule; a header with a skipped / partial part is `partial`; a negative or oversized cost → null + `partial` | k2 |
 | AD-19 | the C4a flag reads `ctx.state.business_day?.closed_at === null` (a null `business_day` → no re-cost) | as C4a | b1, b2 |
 
 ## Tasks
@@ -119,7 +125,7 @@ Plan: `08c-plan.md`. Spec: `docs/specs/08_Inventory_Costing_Spec_v1.4.md` **Part
 | P0.3 migrations + O-3 | 0 | `lane-p0/phase0` | PR-P0 | review done, gate |
 | P0.4 hooks registry + test kit | 0 | `lane-p0/phase0` | PR-P0 | review done, gate |
 | k1 projection + memo | K | `lane-K/k1` | — | — |
-| k2 costing core | K | `lane-K/k2` | — | — |
+| k2 costing core | K | `lane-K/k2` | PR-k2 | reviewed (2), gate |
 | b1 bill-close appender | B | `lane-B/b1` | — | — |
 | b2 day-close appender | B | `lane-B/b2` | — | — |
 | q1 `theoreticalUsage` | Q | `lane-Q/q1` | — | — |
@@ -127,8 +133,8 @@ Plan: `08c-plan.md`. Spec: `docs/specs/08_Inventory_Costing_Spec_v1.4.md` **Part
 | c1 `CompLine` who ate | C | `lane-C/c1` | — | — |
 | w1 cloud settings + snapshot keys | W | `lane-W/w1` | — | — |
 | w2 Meal people endpoints | W | `lane-W/w2` | — | — |
-| u1 owner app | U | `lane-U/u1` | — | — |
-| u2 staff "Who ate?" | U | `lane-U/u2` | — | — |
+| u1 owner app | U | `lane-U/u1-08c` | — | built on stubs; waits for w2 |
+| u2 staff "Who ate?" | U | `lane-U/u2` | — | built on stubs; waits for c1, G-3 |
 | u3 hub admin Food cost | U | `lane-U/u3` | — | — |
 | t1 races | T | `lane-T/t1` | — | — |
 
