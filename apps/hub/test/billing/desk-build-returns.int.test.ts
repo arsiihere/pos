@@ -701,6 +701,23 @@ describe('[05 v1.0.70 QA12-3] an approved return\'s give-back is on the counter\
     ok(await post(hub, cashier, 'record-return-refund', 'RecordReturnRefund', { return_id }));
     expect((await openBills()).give_backs).toEqual([]);
   });
+
+  // ⚠️ 05 v1.0.72 QA14-8 (MAJOR): the COMPLETED credit note (given back, off the give-backs list) is still found by its
+  // number — the desk search's paid rows carry the bill's credit note numbers (QAC000001 read "Nothing matches")
+  it('[05 v1.0.72 QA14-8] given back → the credit note number still finds its bill in the paid search (bills-today q)', async () => {
+    await start();
+    const b = await closedT7();
+    const { return_id } = await approvedReturn(b.invoice_id, [{ order_item_id: b.lines.paye, units: 1 }], 'cold');
+    ok(await post(hub, cashier, 'record-return-refund', 'RecordReturnRefund', { return_id }));
+    const found = async (q: string) => {
+      const res = await hub.app.inject({ method: 'GET', url: `/queries/bills-today?state=paid&q=${encodeURIComponent(q)}`, headers: { authorization: `Bearer ${cashier.token}`, 'x-session-token': cashier.sessionToken } });
+      expect(res.statusCode, res.body).toBe(200);
+      return (res.json() as { data: { bills: Array<{ bill_id: string | null }> } }).data.bills.map((x) => x.bill_id);
+    };
+    expect(await found('C000001')).toEqual([b.bill_id]);
+    expect(await found('c000001')).toEqual([b.bill_id]);
+    expect(await found('C000009')).toEqual([]);
+  });
 });
 
 async function handlerStatementsOf(resource: string): Promise<number> {
