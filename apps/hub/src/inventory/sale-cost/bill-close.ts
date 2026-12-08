@@ -21,6 +21,7 @@ import { costLines, type CostedOrder, type CostRow } from './cost-lines.js';
 
 type LogFields = Record<string, unknown>;
 interface SaleCostLog {
+  info(fields: LogFields, msg: string): void;
   warn(fields: LogFields, msg: string): void;
   error(fields: LogFields, msg: string): void;
 }
@@ -37,10 +38,11 @@ let log: SaleCostLog | null = null;
  *    `open.seq < added_seq < next.seq` (C17, C19 run 4 m-5). None → `business_day_id` NULL (costLines skips it).
  *  - a re-cost is kept only when the line's placing open is the newest open (and the flag is set).
  *  - `walk`: a return line's `return_of` chain inside its order, bounded (depth ≤ 5), to the first non-return line (C6,
- *    m-1); `O` = that first original, `OPD` its parent deal line; its live station-less option children (M-2).
+ *    m-1); `O` = that first original, `OPD` its parent deal line; its live station-less option children (M-2), found
+ *    by `order_lines_order` (`c.order_id = O.order_id`) and ordered `added_seq, order_item_id` (as b2's read).
  *  - `is_remake`: an `ItemReturned` on the line's own order stream names it as the replacement (C14).
  */
-const READ_1 = `
+export const BILL_CLOSE_READ = `
 WITH RECURSIVE
 lines AS (
   SELECT l.order_item_id, l.order_id, l.line_kind, l.parent_order_item_id, l.item_id, l.deal_id, l.sale_unit, l.units,
@@ -80,10 +82,11 @@ SELECT L.order_item_id, L.order_id, L.line_kind, L.parent_order_item_id, L.item_
        O.option_refs_json AS orig_option_refs_json, O.line_kind AS orig_line_kind,
        OPD.quantity AS orig_parent_deal_quantity,
        CASE WHEN O.order_item_id IS NULL THEN NULL ELSE (
-         SELECT json_group_array(json_object('item_id', c.item_id, 'quantity', c.quantity))
-           FROM order_lines c
-          WHERE c.parent_order_item_id = O.order_item_id AND c.line_kind = 'option_child' AND c.station_id IS NULL
-            AND c.units - c.removed_units - c.voided_units > 0) END AS orig_linked_json,
+         SELECT json_group_array(json_object('item_id', k.item_id, 'quantity', k.quantity))
+           FROM (SELECT c.item_id, c.quantity FROM order_lines c
+                  WHERE c.order_id = O.order_id AND c.parent_order_item_id = O.order_item_id AND c.line_kind = 'option_child'
+                    AND c.station_id IS NULL AND c.units - c.removed_units - c.voided_units > 0
+                  ORDER BY +c.added_seq, c.order_item_id) k) END AS orig_linked_json,
        L.has_cost AS recost
   FROM lines L
   LEFT JOIN opens D ON D.seq < L.added_seq AND (D.next_seq IS NULL OR L.added_seq < D.next_seq)
@@ -94,6 +97,12 @@ SELECT L.order_item_id, L.order_id, L.line_kind, L.parent_order_item_id, L.item_
  WHERE L.has_cost = 0 OR D.seq = (SELECT MAX(seq) FROM opens)
  ORDER BY L.order_id, L.added_seq, L.order_item_id`;
 
+/** Log ids capped (as b2): the first 20 and the total count. */
+const LOGGED_IDS = 20;
+function capped(ids: Array<string | null>): { order_item_ids: Array<string | null>; count: number } {
+  return { order_item_ids: ids.slice(0, LOGGED_IDS), count: ids.length };
+}
+
 function codeOf(error: unknown): string {
   if (error instanceof Error) {
     const code = (error as { code?: unknown }).code;
@@ -102,7 +111,7 @@ function codeOf(error: unknown): string {
   return typeof error;
 }
 
-function logSafe(level: 'warn' | 'error', fields: LogFields, msg: string): void {
+function logSafe(level: 'info' | 'warn' | 'error', fields: LogFields, msg: string): void {
   try {
     log?.[level](fields, msg);
   } catch {
@@ -121,27 +130,32 @@ function transactionAlive(ctx: CommandCtx): boolean {
 
 /** §6.1: the bill-close appender (05 Q-1 `BillCloseAppender`). Never throws, except C2a's run 2 N-1 case. */
 export function costOnBillClose(ctx: CommandCtx, input: { bill_id: string; order_ids: string[] }): EventDraft[] {
-  const bill_id = input.bill_id;
+  const trigger = 'bill_close' as const;
+  let bill_id: string | null = null;
   try {
+    bill_id = input.bill_id;
+    const started = ctx.clock.branchNow();
     const recost = ctx.state.business_day?.closed_at === null ? 1 : 0; // C4a flag (AD-19), 0 statements
-    const rows = ctx.tx.db.prepare(READ_1).all({ order_ids: JSON.stringify(input.order_ids), branch_id: ctx.branch.branchId, recost }) as CostRow[];
-    if (rows.length === 0) return [];
+    const rows = ctx.tx.db.prepare(BILL_CLOSE_READ).all({ order_ids: JSON.stringify(input.order_ids), branch_id: ctx.branch.branchId, recost }) as CostRow[];
     const entry = currentConfigEntry();
     const inputs = costInputsFor(entry?.config ?? null); // C8: the memo of the config applied now (C5)
-    const now = ctx.clock.branchNow();
-    const result = costLines(inputs, rows, { branch_id: ctx.branch.branchId, now_ms: now });
+    const result = costLines(inputs, rows, { branch_id: ctx.branch.branchId, now_ms: started });
 
-    const withoutDay = result.skipped.filter((s) => s.reason === 'no_business_day').map((s) => s.order_item_id);
-    if (withoutDay.length > 0) logSafe('warn', { trigger: 'bill_close', bill_id, order_item_ids: withoutDay }, 'sale_cost.line_without_day'); // C17: once per close
-    const malformed = result.skipped.filter((s) => s.reason !== 'no_business_day').map((s) => s.order_item_id);
-    if (malformed.length > 0) logSafe('error', { trigger: 'bill_close', bill_id, code: 'line_malformed', order_item_ids: malformed }, 'sale_cost.failed');
+    const skipped = (reason: string) => result.skipped.filter((s) => s.reason === reason).map((s) => s.order_item_id);
+    const withoutDay = skipped('no_business_day');
+    if (withoutDay.length > 0) logSafe('warn', { trigger, bill_id, ...capped(withoutDay) }, 'sale_cost.line_without_day'); // C17: once per close
+    const malformed = skipped('malformed');
+    if (malformed.length > 0) logSafe('error', { trigger, bill_id, code: 'line_malformed', ...capped(malformed) }, 'sale_cost.failed');
+    const duplicate = skipped('duplicate');
+    if (duplicate.length > 0) logSafe('error', { trigger, bill_id, code: 'line_duplicate', ...capped(duplicate) }, 'sale_cost.failed');
 
-    const env = { occurred_at: now, actor_id: ctx.actor.staffId, device_id: ctx.actor.deviceId };
+    const env = { occurred_at: started, actor_id: ctx.actor.staffId, device_id: ctx.actor.deviceId };
     const drafts: EventDraft[] = [];
-    const draft = (group: CostedOrder, trigger: 'bill_close' | 'weight_change'): void => {
+    const tally = { orders: 0, lines: 0, partial: 0, no_recipe: 0 };
+    const draft = (group: CostedOrder, t: 'bill_close' | 'weight_change'): void => {
       const parsed = OrderCostedPayload.safeParse({
         order_id: group.order_id,
-        trigger,
+        trigger: t,
         bill_id,
         cost_basis: 'menu',
         config_version: entry?.configVersion ?? null,
@@ -153,13 +167,21 @@ export function costOnBillClose(ctx: CommandCtx, input: { bill_id: string; order
         return;
       }
       drafts.push(draftOf(OrderCosted, { stream_type: 'order', stream_id: group.order_id, payload: parsed.data, ...env }));
+      tally.orders += 1;
+      for (const l of parsed.data.lines) {
+        tally.lines += 1;
+        if (l.cost_status === 'partial') tally.partial += 1;
+        if (l.cost_status === 'no_recipe') tally.no_recipe += 1;
+      }
     };
     for (const group of result.new_lines) draft(group, 'bill_close');
     for (const group of result.weight_change) draft(group, 'weight_change');
+    // §7 Logging: once per hook call, counts only (b2's field names)
+    logSafe('info', { trigger, ...tally, ms: ctx.clock.branchNow() - started }, 'sale_cost.costed');
     return drafts;
   } catch (error) {
     if (!transactionAlive(ctx)) throw error; // C2a run 2 N-1: nothing half-committed in autocommit
-    logSafe('error', { trigger: 'bill_close', bill_id, code: codeOf(error) }, 'sale_cost.failed');
+    logSafe('error', { trigger, bill_id, code: codeOf(error) }, 'sale_cost.failed');
     return [];
   }
 }
@@ -169,7 +191,7 @@ export function costOnBillClose(ctx: CommandCtx, input: { bill_id: string; order
  * (AD-17) and registers the appender (a repeat registration is ignored by the 05 list).
  */
 export function registerCostOnBillClose(app: FastifyInstance): void {
-  const bound: SaleCostLog = { warn: (f, m) => app.log.warn(f, m), error: (f, m) => app.log.error(f, m) };
+  const bound: SaleCostLog = { info: (f, m) => app.log.info(f, m), warn: (f, m) => app.log.warn(f, m), error: (f, m) => app.log.error(f, m) };
   log = bound;
   registerBillCloseAppender(costOnBillClose);
   app.addHook('onClose', async () => {
