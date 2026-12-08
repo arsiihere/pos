@@ -165,6 +165,7 @@ describe('[08c C8] CostInputs memo (inventory/inputs.ts)', () => {
     kit = await startKit();
     expect(branchConfig()).not.toBeNull();
     expect(lines(kit.hub.logs(), 'sale_cost.inputs_failed')).toHaveLength(1);
+    resetBillCloseAppenders(); // ⚠️ 08c §4.5 Q-2 (run 2 n-11): the probe stands in for b1's lookup, so b1's own is off
     const builds = probeCloses();
     const first = await dineInBill(kit, { prefix: 'L1', lines: 1 });
     expect(first.closes.map((r) => r.status)).toEqual([200]);

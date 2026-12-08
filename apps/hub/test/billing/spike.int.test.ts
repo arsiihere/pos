@@ -444,8 +444,10 @@ describe('[05 spike] (a) jurisdiction PK (adapter none): one close transaction, 
       ['DiscountFrozen', 'bill', b.bill_id],
       ['OrdersBilled', 'order', b.order_ids[0]],
       ['BillClosed', 'table', b.table_id],
+      // ⚠️ 08c §4.5 Q-2 (05 v1.0.74 §6.12): the last split close appends + one OrderCosted per order (the test hub registers 08c's bill-close appender, as the boot does)
+      ...[...b.order_ids].sort().map((order_id) => ['OrderCosted', 'order', order_id]),
     ]);
-    expect(appended.map((e) => e.seq)).toEqual([lastSeq + 1, lastSeq + 2, lastSeq + 3, lastSeq + 4]);
+    expect(appended.map((e) => e.seq)).toEqual([lastSeq + 1, lastSeq + 2, lastSeq + 3, lastSeq + 4, lastSeq + 5, lastSeq + 6]);
     expect(new Set(appended.map((e) => e.recorded_at)).size).toBe(1);
     expect(hub.published.slice(published).map((batch) => batch.map((e) => e.event_id))).toEqual([appended.map((e) => e.event_id)]);
     expect(appended[2]!.payload).toEqual({ order_ids: b.order_ids, bill_id: b.bill_id });
@@ -553,7 +555,8 @@ describe('[05 spike] (b) test jurisdiction on the fake adapter: pending row → 
 
     expect(r).toMatchObject({ invoice_ref: 'AC1-S000001', total_minor: 132_300, change_minor: 0, bill_state: 'closed', fiscal_state: 'pending' });
     const appended = eventsAfter(lastSeq);
-    expect(appended.map((e) => e.event_type)).toEqual(['InvoiceIssued', 'DiscountFrozen', 'OrdersBilled', 'BillClosed']);
+    // ⚠️ 08c §4.5 Q-2 (05 v1.0.74 §6.12): the last split close appends + one OrderCosted per order (the test hub registers 08c's bill-close appender, as the boot does)
+    expect(appended.map((e) => e.event_type)).toEqual(['InvoiceIssued', 'DiscountFrozen', 'OrdersBilled', 'BillClosed', 'OrderCosted', 'OrderCosted']);
     const inv = storedInvoice(r.invoice_id);
     expect(inv).toMatchObject({ invoice_ref: 'AC1-S000001', jurisdiction_id: 'TEST-J', subtotal_minor: 126_000, rounding_minor: 0, total_minor: 132_300, payment_class: 'digital', change_minor: 0 });
     expect(inv.taxes.map((x) => [x.payment_class, x.rate_bp, x.tax_minor])).toEqual([['digital', 500, 6_300]]);

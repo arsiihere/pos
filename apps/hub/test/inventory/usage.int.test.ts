@@ -8,6 +8,7 @@ import type { BranchConfig, OrderCostedPayload, SnapshotBilling } from '@pos/eve
 import { rateBpRates, SnapshotBillingSchema } from '@pos/events';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { BillView } from '../../src/billing/queries/bill';
+import { resetBillCloseAppenders } from '../../src/billing/close-hooks';
 import { hubBilling } from '../../src/billing/defaults';
 import { resetFiscalAdapters } from '../../src/billing/fiscal/port';
 import { lineCoverage, readDayLines, theoreticalUsage, type TheoreticalUsage } from '../../src/inventory/usage';
@@ -244,6 +245,9 @@ function taxed(o: { inclusive: boolean; sc_bp?: number }): BranchConfig {
 /** A hub whose day is opened with `menu` (taxed or not) and the inventory applied. */
 async function start(menu?: BranchConfig): Promise<Kit> {
   kit = await startKit();
+  // ⚠️ [08c b1] (05 Q-2 run 2 n-11): this file writes its cost rows by hand (cost / costAll stand in for b1's bill close);
+  // the real bill-close appender would cost the lines first (C4 first wins), so it is off here
+  resetBillCloseAppenders();
   if (menu !== undefined) {
     // reopen the day's config with the taxed menu: same business day, the bill computes with the config in force
     swapBranchConfig({ config: menu, snapshotHash: 'e'.repeat(64), configVersion: menu.config_version, snapshotSchemaVersion: 4, appliedAt: 0 });
