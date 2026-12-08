@@ -870,6 +870,7 @@ export function DeskScreen(p: DeskScreenProps) {
     if (!('pending' in r.data)) return void reread();
     const key = selKey ?? '';
     discWait.current.set(key, { alert_id: r.data.pending.alert_id, ref, identifier: bill.identifier });
+    reqBill.current.set(r.data.pending.alert_id, idName(bill.identifier)); // ⚠️ 05 v1.0.74 QA16-12: the request names its bill
     void loadMine();
     setAskedAt((x) => ({ ...x, [key]: p.now() }));
     void reread();

@@ -171,3 +171,26 @@ describe('[05 v1.0.74 QA16-10] Undo a free item works (or says exactly why not)'
     expect($('[data-comp-undo] [data-comp-err]')!.textContent).not.toBe('');
   });
 });
+
+// QA16-12 MINOR: "Your requests waiting" read "— · Discount · Sana" — the discount request never named its bill
+describe('[05 v1.0.74 QA16-12] a discount request names its bill in my waiting requests', () => {
+  it('T7: Discount Rs 300 asked → "T7 · Discount · Sana"', async () => {
+    const data = createFlowsFixture({ scenario: 'normal', now: NOW, flows: 'none' });
+    m.render(<DeskScreen data={data} flows={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
+    await flush(8);
+    await open('T7');
+    m.click(m.button('Discount', $('.dk-acts')!));
+    await flush(4);
+    const input = $('.tk-sheet .dk-in input') as HTMLInputElement;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '300');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await flush(4);
+    m.click(m.button('Regular customer', $('.tk-sheet .dk-reasons')!));
+    await flush(2);
+    m.click($('[data-disc-ask]')!);
+    await flush(12);
+    expect($('[data-mine]')!.textContent).toMatch(/(T7|Table 7) · Discount · /);
+  });
+});
