@@ -596,7 +596,7 @@ describe('[02a #63] caller name on the call-waiter display (02a v1.1.6 §6.14, Q
     // 04 merge (Z3): the `audit` projection's checkpoint UPDATE (00 M48, one per registered projection per append; 04 §6.6);
     // +1 since 05 task 7: the `billing` projection's checkpoint UPDATE (05 §5, G-20); +1 since 05 task 8: the `shifts` one;
     // +1 since 05 task 11: the `billing_prints` one (the live-only print folds, §6.30); +1 since 05a task 6: the
-    // `device_profiles` one (05a §5.1); [08c k1] +1: the `sale_cost` checkpoint UPDATE (08 Part C §5.1; 00 M48, one per registered projection per append)
+    // `device_profiles` one (05a §5.1); [08c k1] +1: the `sale_cost` checkpoint UPDATE (08 Part C §5.1, C19 / OQ-11 (a); 00 M48, one per registered projection per append)
     expect(counter.count).toBe(47);
     expect(r.status).toBe(200);
     const alertId = r.result?.alert_id as string;
