@@ -1,6 +1,6 @@
 # 08c — Urdu to do
 
-Every 08c owner-app string (08 v1.4 Part C §8 items 1, 3 and 4: the comp reason "Kind" select, the Meal people page and its nav entry; item 4, the hub admin Food cost page, in its own section below). No Urdu frame exists for 08c; `ur.ts` has a draft Urdu text for each key below (the branch settings page and the nav are Urdu-checked pages). Each still needs the native read.
+Every 08c owner-app string (08 v1.4 Part C §8 items 1, 3 and 4: the comp reason "Kind" select, the Meal people page and its nav entry; item 4, the hub admin Food cost page, in its own section below). No Urdu frame exists for 08c; `ur.ts` has a draft Urdu text for each item 1 and 3 key below (the branch settings page and the nav are Urdu-checked pages); in the Food cost section (item 4) only the keys with a Draft Urdu entry have one, "—" falls back to English. Each still needs the native read.
 
 | Key | English | Draft Urdu |
 |---|---|---|
