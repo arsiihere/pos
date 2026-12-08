@@ -22,6 +22,7 @@ it behaves differently from what is written.
 | BBQ round on two tickets | One BBQ round can print as two kitchen tickets | Each line fires at its own time (timing engine), and a ticket prints per firing | 03c P1 (lead, QA14) |
 | Queued order | Send tapped while offline: the order waits, shown as "1 waiting to send", and sends by itself when the network is back | The command queue replays queued orders on reconnect, no tap needed | NET hardening #623 (QA14) |
 | Cart after "Not sent" | A cart kept after "Not sent" stays in the cart and never sends without a tap | Only a queued Send replays; a cart the queue gave back needs the waiter / cashier to send it again | NET hardening #623 (QA14) |
+| One Chrome for every device | Opening every device in ONE Chrome can make a reopened offline counter show Chrome's error page | The device pages share one /staff/ service worker in one Chrome; real devices are separate. Not a finding | QA15-12 |
 
 ## Printers in this kit
 
