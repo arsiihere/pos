@@ -330,7 +330,8 @@ export function DayClose(p: DayCloseProps) {
           onSave={async (total, note) => {
             const res = await data.recordCardSettlement({ mode_id: c.mode_id, typed_total_minor: total, ...(note === '' ? {} : { note }) });
             if (!res.ok) p.toast({ text: errText(res.error), tone: 'warn' });
-            await load();
+            // ⚠️ 05 v1.0.72 QA14-28: the row answers when the hub does; the checklist is read again behind it
+            void load();
             return res.ok;
           }}
         />
@@ -475,7 +476,12 @@ function CheckLine({ r, children }: { r: CheckRow; children: ReactNode }) {
  * when it matches. Whole rupees only (QA-4, F53).
  */
 function CardRow(p: { id: string; name: string; pos: number; typed: number | null; online: boolean; onSave: (total_minor: number, note: string) => Promise<boolean> }) {
-  const [text, setText] = useState(p.typed === null ? '' : String(majorOf(p.typed)));
+  // ⚠️ 05 v1.0.72 QA14-28 (MINOR): a method with POS Rs 0 starts with 0 typed (Save records it; nothing is saved unasked)
+  const [text, setText] = useState(p.typed === null ? (p.pos === 0 ? '0' : '') : String(majorOf(p.typed)));
+  // ⚠️ 05 v1.0.72 QA14-28: the total the hub just took — the row shows it before the checklist is read again
+  const [took, setTook] = useState<number | null>(null);
+  useEffect(() => setTook(null), [p.typed]);
+  const stored = took ?? p.typed;
   const [note, setNote] = useState('');
   const [why, setWhy] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -485,8 +491,8 @@ function CardRow(p: { id: string; name: string; pos: number; typed: number | nul
   const typed = /^\d{1,9}$/.test(plain) ? minorOf(Number(plain)) : null;
   const refused = text !== '' && typed === null;
   const diff = typed === null ? null : typed - p.pos;
-  const saved = p.typed !== null && typed === p.typed;
-  const matches = saved && p.typed === p.pos;
+  const saved = stored !== null && typed === stored;
+  const matches = saved && stored === p.pos;
   /** `ask`: Save / Enter say "write why" when the note is missing; a blur only waits for it */
   const save = (ask: boolean) => {
     if (typed === null || !p.online || busy) return;
@@ -496,7 +502,10 @@ function CardRow(p: { id: string; name: string; pos: number; typed: number | nul
     }
     if (saved) return; // the hub has this total already
     setBusy(true);
-    void p.onSave(typed, diff === 0 ? '' : note.trim()).finally(() => setBusy(false));
+    void p
+      .onSave(typed, diff === 0 ? '' : note.trim())
+      .then((ok) => ok && setTook(typed))
+      .finally(() => setBusy(false));
   };
   return (
     <div className={`dk-sub${matches ? ' dk-sub--ok' : ''}`} data-card-method={p.id}>
@@ -519,7 +528,7 @@ function CardRow(p: { id: string; name: string; pos: number; typed: number | nul
           />
         </span>
         <button type="button" className="tk-btn" data-card-save="" {...off(typed === null || !p.online || busy)} onClick={() => save(true)}>
-          {t('billing.card_check.save')}
+          {busy ? t('billing.card_check.saving') : t('billing.card_check.save')}
         </button>
         {matches && (
           <Chip tone="ok" icon="check">

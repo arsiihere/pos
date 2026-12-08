@@ -339,6 +339,12 @@ describe('[05 §8 Reports, §6] Today so far (frame XReport)', () => {
     expect(v.container.querySelectorAll('.b5-kpi')[3]!.querySelector('b')?.textContent).toBe('All sent');
   });
 
+  // ⚠️ 05 v1.0.72 QA14 NIT: Day 1's Z said "Fiscal: All sent" when nothing was sent (all 14 not required)
+  it('[05 v1.0.72 QA14 NIT] nothing needed sending (all not required) → "None required", never "All sent"', async () => {
+    const v = await show(setup({ x: { ok: true, data: { report: report({ fiscal: { pending: 0, acked: 0, rejected: 0, not_required: 14 } }), staff_names: NAMES } } }));
+    expect(v.container.querySelectorAll('.b5-kpi')[3]!.querySelector('b')?.textContent).toBe('None required');
+  });
+
   // ⚠️ 05 v1.0.61 QA8-25 (lead 2026-12-04): the day's drops to the safe beside petty cash (never a petty line)
   it('[05 v1.0.61 QA8-25] Cash to safe · n under petty cash; none → no line', async () => {
     const v = await show(setup({ x: { ok: true, data: { report: report({ cash_to_safe: { count: 2, amount_minor: 2_000_000 } }), staff_names: NAMES } } }));

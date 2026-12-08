@@ -222,6 +222,17 @@ const DROP_LABELS = new Map<string, string>();
 const refOf = (r: { bill_id: string | null; seating_id: string | null; order_id: string | null }): BillRef =>
   r.seating_id !== null ? { seating_id: r.seating_id } : r.order_id !== null ? { order_id: r.order_id } : { bill_id: r.bill_id! };
 
+/** ⚠️ 05 v1.0.47 QA-29 (F51), 05 v1.0.72 QA14-27: the page and the desk's scrolled parents back to the top, so the shell's
+ *  bar stays in view (after the open-shift card, and on every bill opened) */
+function pageToTop(root: HTMLElement | null): void {
+  for (let el = root?.parentElement ?? null; el !== null; el = el.parentElement) if (el.scrollTop > 0) el.scrollTop = 0;
+  try {
+    window.scrollTo(0, 0);
+  } catch {
+    /* no scrolling here */
+  }
+}
+
 export function DeskScreen(p: DeskScreenProps) {
   const { data } = p;
   const [rows, setRows] = useState<DeskRow[]>([]);
@@ -281,6 +292,10 @@ export function DeskScreen(p: DeskScreenProps) {
   const [stayOnPaid, setStayOnPaid] = useState(false);
   const ownChangeAt = useRef(0);
   const rootRef = useRef<HTMLDivElement | null>(null);
+  // ⚠️ 05 v1.0.72 QA14-27 (MINOR): opening a bill never leaves the page scrolled (Counter 2: the top bar was cut)
+  useEffect(() => {
+    if (selKey !== null) pageToTop(rootRef.current);
+  }, [selKey]);
   const [toast, setToast] = useState<ReactNode | null>(null);
   /** ⚠️ 05 v1.0.60 QA7-2 (R7-2): the money the last close took — "Thank you · Rs X" on the customer display for 5 s */
   const [thanks, setThanks] = useState<number | null>(null);
@@ -2025,12 +2040,7 @@ export function DeskScreen(p: DeskScreenProps) {
           if (r.ok) {
             // ⚠️ 05 v1.0.47 QA-29 (F51): the open-shift card was the tall panel — the page and the desk's scrolled
             // parents go back to the top so the shell's bar stays in view
-            for (let el = rootRef.current?.parentElement ?? null; el !== null; el = el.parentElement) if (el.scrollTop > 0) el.scrollTop = 0;
-            try {
-              window.scrollTo(0, 0);
-            } catch {
-              /* no scrolling here */
-            }
+            pageToTop(rootRef.current);
             return void loadShift();
           }
           // QA-9 (DG-6): one drawer, one open shift — say whose (409 DRAWER_IN_USE { shift_id, staff_name, drawer_device_id })

@@ -2504,6 +2504,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.card_check.pos': 'پی او ایس ٹوٹل',
   'billing.card_check.typed': 'سلپ کا ٹوٹل',
   'billing.card_check.save': 'محفوظ کریں',
+  'billing.card_check.saving': 'محفوظ ہو رہا ہے…',
+  'billing.report.kpi_none_required': 'ضرورت نہیں',
   'billing.card_check.match': 'مل گیا',
   'billing.shift.wallets': 'والیٹ',
   // ---- end 05 v1.0.50 S1 ----

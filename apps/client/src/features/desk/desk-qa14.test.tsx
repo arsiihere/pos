@@ -110,3 +110,19 @@ describe('[05 v1.0.72 QA14-12] the day close names the held rounds it will not c
     expect(heldRefusal({ reason: 'unbilled_orders', orders: [] })).toBeNull();
   });
 });
+
+// ⚠️ 05 v1.0.72 QA14-27 (MINOR): on Counter 2 opening a bill scrolled the whole page and cut the top bar. Opening a bill
+// puts the page and every parent of the desk back at the top (QA-29 F51's open-shift rule, now on every bill opened).
+describe('[05 v1.0.72 QA14-27] opening a bill never leaves the page scrolled', () => {
+  it('a parent of the desk scrolled by 120 px → opening T7 puts it back at 0', async () => {
+    const data = createFixtureDesk({ now: NOW });
+    m.render(<DeskScreen data={data} online dayOpen now={() => NOW} utcOffsetMs={PKT} drawerName="Counter 2" />);
+    await flush(8);
+    const parent = m.container;
+    parent.scrollTop = 120;
+    expect(parent.scrollTop).toBe(120);
+    m.click(qq('.dk-row').find((r) => r.querySelector('.dk-id')?.textContent === 'T7'));
+    await flush(8);
+    expect(parent.scrollTop).toBe(0);
+  });
+});

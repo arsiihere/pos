@@ -396,3 +396,46 @@ describe('[05 v1.0.43 DU-29] Urdu RTL (frame DayCloseUrdu)', () => {
     expect(m.button('دن بند کریں · 4 ٹھیک کرنا باقی')).toBeTruthy();
   });
 });
+
+// ⚠️ 05 v1.0.72 QA14-28 (MINOR): a card method whose POS total is Rs 0 still had to be typed "0", and Save took ~5 s to
+// show anything. Such a row starts with 0 typed (Save records it); Save answers at once ("Saving…" while the hub is
+// asked) and the row turns green when the hub answers, never waiting for the checklist to be read again.
+describe('[05 v1.0.72 QA14-28] the card total: Rs 0 pre-filled, Save answers at once', () => {
+  it('POS Rs 0 → the input reads 0; Save → "Saving…" at once; the hub answers → green before the checklist reread ends', async () => {
+    const base = await data.dayCheck();
+    let card = [{ mode_id: 'card_ubl', name: 'Card · UBL', pos_total_minor: 0, typed_total_minor: null as number | null, difference_minor: null as number | null, flagged: false }];
+    let answer: (() => void) | null = null;
+    let reread: (() => void) | null = null;
+    let reads = 0;
+    const slow: ManagerData = {
+      ...data,
+      dayCheck: async () => {
+        reads += 1;
+        const snap = card;
+        if (reads > 1) await new Promise<void>((r) => (reread = r));
+        return base.ok ? { ok: true, data: { ...base.data, card: snap } } : base;
+      },
+      recordCardSettlement: async (p) => {
+        data.calls.push({ kind: 'RecordCardSettlement', payload: p });
+        await new Promise<void>((r) => (answer = r));
+        card = card.map((c) => ({ ...c, typed_total_minor: p.typed_total_minor, difference_minor: 0 }));
+        return { ok: true, data: { business_date: '2026-11-28', mode_id: p.mode_id, pos_total_minor: 0, typed_total_minor: p.typed_total_minor, difference_minor: 0, flagged: false } };
+      },
+    };
+    await screen({ with: slow });
+    const row = () => $$('[data-card-method]')[0]!;
+    expect(row().querySelector('input')!.value).toBe('0');
+    m.click(row().querySelector('[data-card-save]'));
+    await flush(2);
+    expect(data.calls).toEqual([{ kind: 'RecordCardSettlement', payload: { mode_id: 'card_ubl', typed_total_minor: 0 } }]);
+    expect(row().querySelector('[data-card-save]')!.textContent).toBe('Saving…');
+    act(() => answer!());
+    await flush(4);
+    expect(reread).not.toBeNull(); // the checklist is being read again …
+    expect(row().classList.contains('dk-sub--ok')).toBe(true); // … and the row already shows the match
+    expect(row().querySelector('[data-card-save]')!.textContent).toBe('Save');
+    act(() => reread!());
+    await flush(4);
+    expect(row().classList.contains('dk-sub--ok')).toBe(true);
+  });
+});

@@ -4175,6 +4175,7 @@ export const en = {
   'billing.report.kpi_rejected': '{count} not accepted',
   'billing.report.kpi_waiting': '{count} waiting',
   'billing.report.kpi_all_sent': 'All sent',
+  'billing.report.kpi_none_required': 'None required', // ⚠️ 05 v1.0.72 QA14 NIT
   'billing.report.kpi_fiscal_sub': '{acked} accepted · {rejected} not accepted',
   'billing.report.sales': 'Sales',
   'billing.report.gross': 'Gross',
@@ -4964,6 +4965,7 @@ export const en = {
   'billing.card_check.pos': 'POS total',
   'billing.card_check.typed': 'Slip total',
   'billing.card_check.save': 'Save',
+  'billing.card_check.saving': 'Saving…', // ⚠️ 05 v1.0.72 QA14-28
   'billing.card_check.match': 'Matches',
   'billing.shift.wallets': 'Wallets', // QD-4 (R3-9, F10): wallets are their own line, never in "Card"
   // ---- end 05 v1.0.50 S1 ----
