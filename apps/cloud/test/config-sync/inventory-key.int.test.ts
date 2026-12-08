@@ -568,9 +568,17 @@ describe('[08b §5.3, B15] snapshot inventory key', () => {
         if (statSync(path).isDirectory()) return name === 'node_modules' ? [] : files(path);
         return /\.(ts|tsx)$/.test(name) ? [path] : [];
       });
-    const readers = [...files(join(root, 'apps/hub/src')), ...files(join(root, 'packages/engine/src'))].filter((path) =>
-      /\binventory\b|InventorySnapshot|InventoryElementsLenient|buildCostInputs|costing/.test(readFileSync(path, 'utf8')),
-    );
+    // ⚠️ 08c (08 v1.4 Part C C8; Part B M-5 "used … lazily by 08c"): 08c's hub module `apps/hub/src/inventory/` is the one
+    // hub reader of the key (CostInputs memo, costLines), and the boot / server lines that register it import from it.
+    // Part B test 28 ("no hub projection reads the key") still holds: every other hub file and the whole engine stay clean.
+    const hubInventory = join(root, 'apps/hub/src/inventory');
+    const readers = [...files(join(root, 'apps/hub/src')), ...files(join(root, 'packages/engine/src'))]
+      .filter((path) => !path.startsWith(hubInventory))
+      .filter((path) =>
+        /\binventory\b|InventorySnapshot|InventoryElementsLenient|buildCostInputs|costing/.test(
+          readFileSync(path, 'utf8').replace(/^import [^;]*from '\.{1,2}\/(?:[\w-]+\/)*inventory\/[^']*';$/gm, ''),
+        ),
+      );
     expect(readers).toEqual([]);
   });
 });
