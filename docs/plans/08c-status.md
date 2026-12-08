@@ -3,6 +3,7 @@
 Plan: `08c-plan.md`. Spec: `docs/specs/08_Inventory_Costing_Spec_v1.4.md` **Part C** (= 08c v1.1, APPROVED 2026-12-08), with 05 v1.0.74 (Q-1, Q-2), 02b v1.0.49 (O-1 – O-3), 01a v2.16 (A-0 – A-3), 01b v1.18 (B-1), 00 v1.17 (H-1), Foundation v1.18 §6.2 (F-1), Part B P-5. Integration branch: `module-08c`. Only the integrator (orchestrator session) edits this file.
 
 > **Status (owner summary, newest first):**
+> - 2026-12-08 (wave 1): **Phase 0 merged** (#629 → `module-08c` @ `b81c853a`, gate green). Owner ruled **G-1 (a)** and **G-2 (a)** → AD-26, AD-27. Wave 1 running (k1, k2, c1, w1, w2, u1, u2, u3); k2 reviewed (2 reviewers clear, MINORs fixed) → PR. **G-3 asked** (no device-readable no-PIN staff list for the staff-meal picker).
 > - 2026-12-08 (later): Phase 0 built (P0.2 – P0.4 + B-1's PATCH, AD-20), two fresh reviewers: 0 BLOCKER; findings fixed (G-1 provisional; kit gets a real `CloseBusinessDay`). PR #627 (docs) gate red only on an e2e shard timeout (kiosk 5/5, every test green; re-run refused, 403) → its commits ride in the Phase 0 PR. **Rulings asked (non-blocking): G-1, G-2.**
 > - 2026-12-08: `module-08c` created at `module-02b-tk` @ `78727cb2` (gate green on that commit); the spec branch (`origin/spec/08c-sale-cost`, not in the base) comes in flattened by PR #627 (docs only, AD-15). `origin/module-08d` has no 08d code yet (it is an ancestor of `module-02b-tk`): nothing to import; 08c builds every "Shared with 08d" piece. P0.0 gap sweep done: **no spec–code contradiction**; small gaps recorded as AD-1 – AD-19. Phase 0 (P0.2 – P0.4) next.
 
@@ -10,7 +11,7 @@ Plan: `08c-plan.md`. Spec: `docs/specs/08_Inventory_Costing_Spec_v1.4.md` **Part
 
 | Check | State |
 |---|---|
-| Base | `module-02b-tk` @ `78727cb2` (gate green) → `module-08c` |
+| Base | `module-02b-tk` @ `78727cb2` (gate green) → `module-08c`; sync to `e6de10f2` (time-balanced e2e shards) in PR #633 (merge commit `3ccdde60`; waits on the ruleset: rebase-only cannot land a merge commit) |
 | Spec on `module-08c` | PR #627 (flattened `spec/08c-sale-cost`, docs only) |
 | Hub migration number | last `0041_order_lines_served_by.sql` → **0042** (08d has none yet) |
 | Cloud migration number | last `0027_station_is_counter.sql` → **0028** |
@@ -77,8 +78,9 @@ Plan: `08c-plan.md`. Spec: `docs/specs/08_Inventory_Costing_Spec_v1.4.md` **Part
 
 | # | Gap | Options | Ruling |
 |---|---|---|---|
-| G-1 | **`partial_items` for a prepared item that cannot be exploded.** Part C P-5 lists "depth limit" among the named items; Part D Dp-3 says a cooked explosion that is partial **with an empty** `partial_items` ("batch recipe version gone, depth on a prepared item") flags every A-item, so nothing goes silently `over`. Reviewer A (P0.2) found the two read differently | **(a) Rec, built (provisional):** `partial_items` names the items dropped at a line (missing yield, unit, unknown item); a prepared item with no usable batch recipe, a cycle or depth > 3 sets `partial` and names nothing (Dp-3). 08c's figures are the same either way. Spec patch for 08 v1.4.1: P-5 "depth limit" → "(a prepared item that cannot be exploded is not named, Dp-3)". **(b)** name the prepared item (P-5 literal); then 08d's empty-set fallback never fires for depth | *asked* |
-| G-2 | **01b B-1 "+1 read" for a chips-alone / kinds-alone PATCH.** The PATCH already reads the branch row under its lock; the stored chips and kinds come from it, so the measured count stays **7** (pgCounter), not 8 | **(a) Rec, built:** keep 7; spec patch "+0 (the locked row read carries the stored chips)". **(b)** add the separate read to match the text | *asked* |
+| G-1 | **`partial_items` for a prepared item that cannot be exploded.** Part C P-5 lists "depth limit" among the named items; Part D Dp-3 says a cooked explosion that is partial **with an empty** `partial_items` ("batch recipe version gone, depth on a prepared item") flags every A-item, so nothing goes silently `over`. Reviewer A (P0.2) found the two read differently | **(a) Rec, built (provisional):** `partial_items` names the items dropped at a line (missing yield, unit, unknown item); a prepared item with no usable batch recipe, a cycle or depth > 3 sets `partial` and names nothing (Dp-3). 08c's figures are the same either way. Spec patch for 08 v1.4.1: P-5 "depth limit" → "(a prepared item that cannot be exploded is not named, Dp-3)". **(b)** name the prepared item (P-5 literal); then 08d's empty-set fallback never fires for depth | **(a)**, owner 2026-12-08 → AD-26 |
+| G-2 | **01b B-1 "+1 read" for a chips-alone / kinds-alone PATCH.** The PATCH already reads the branch row under its lock; the stored chips and kinds come from it, so the measured count stays **7** (pgCounter), not 8 | **(a) Rec, built:** keep 7; spec patch "+0 (the locked row read carries the stored chips)". **(b)** add the separate read to match the text | **(a)**, owner 2026-12-08 → AD-27 |
+| G-3 | **No device-readable list of no-PIN staff.** 02b O-2 says the staff-meal picker lists every staff member with and without a PIN, "the lists the client already has"; the client has none: `GET /queries/staff-roster` = PIN staff only (`directory.list()`, narrowed on a `listed` device); no-PIN names only via `GET /queries/audit-staff` (`view-audit-log`) | **(a) Rec:** additive `no_pin_staff: [{ staff_id, display_name }]` on the hub staff-roster query from `noPinStaff()` (0 statements; a 00/01b query contract + files outside the plan). **(b)** as built in u2: roster + audit-staff when the user holds `view-audit-log`; AD for 08 v1.4.1. **(c)** PIN staff only | *asked* | **Ruled (a) 2026-12-08 → AD-29.**
 
 ## As-built decisions (AD): small gaps, plan Rec applied
 
@@ -107,6 +109,17 @@ Plan: `08c-plan.md`. Spec: `docs/specs/08_Inventory_Costing_Spec_v1.4.md` **Part
 | AD-22 | out-of-row type-only client edits once `comp_reason_chip_kinds` joined `BranchEngineSettings`: `owner/branches/KitchenTiming.tsx` (`NumericKey` Exclude), `BranchSettings.test.tsx` number-input list | accepted (typecheck); the Kind select is u1's | P0 |
 | AD-23 | #32 "first of two duplicate labels" cannot go through the wire (chips are unique ignoring case; a stored duplicate breaks GET) | covered by the pure C9 test (#4); the wire test uses reorder / rename | P0 |
 | AD-24 | test kit: a fix return also adds a Rs 0 `return_of` line (no `ItemReturned`); a weighed remake has `quantity` null (C6: cost from the original's weight); `nextDay` runs the real `CloseBusinessDay` (raw close only with `{ raw: true }`); "D closed, D+1 not opened" keeps `business_day` with `closed_at` set | as built; lanes reuse `apps/hub/test/inventory/fixtures/*` | P0.4 |
+| AD-25 | `lane-U/u1` (and possibly other `lane-*` names) already exist on origin from 08b | the task pushes to `<name>-08c` (u1 → `lane-U/u1-08c`); no force push | U |
+| AD-26 | G-1 ruled (a) | `partial_items` names line-level drops only; a prepared item that cannot be exploded → `partial`, empty set (Dp-3); 08d's empty-set fallback marks every A-item `cooked_partial`. **08 v1.4.1:** P-5 / B11 "depth limit" wording | P0.2 |
+| AD-27 | G-2 ruled (a) | chips-only / kinds-only settings PATCH = +0 statements (the locked branch row carries the stored chips), pinned at 7. **08 v1.4.1:** Part C §4.5 B-1 and 01b v1.18 §6.10 "+1" → "+0" | P0 (B-1) |
+| AD-28 | k2 contract | `costLines(inputs, rows, { branch_id, now_ms })` → `{ new_lines, weight_change, skipped }`; `CostRow` documented in `cost-lines.ts` (read 1 `ORDER BY order_id, added_seq, order_item_id`; `orig_*` from the first original; `orig_linked_json` `{ item_id, quantity }`); a remake's status combines original + linked children by the deal rule; a header with a skipped / partial part is `partial`; a negative or oversized cost → null + `partial` | k2 |
+| AD-29 | G-3 ruled (a) | hub `staff-roster` gains additive `no_pin_staff: [{ staff_id, name }]` (ids + names only; memory, statements stay 2, pinned); not narrowed by the 05a device profile (sign-in only), so on a `listed` device the picker = that device's PIN staff + every no-PIN person; u2 picker = PIN staff + `no_pin_staff`, the audit-staff workaround dropped. **08 v1.4.1 / 00 §6.19 / 01b B-1 as-built:** Part C O-2 assumed the client already had this list | g3 (#636), u2 |
+| AD-30 | w2 statement counts | POST 8 / PATCH 9 measured (pgCounter), spec "≈ 9 / ≈ 10"; the spec's own POST script lists exactly the 8. **08 v1.4.1:** §6.8 counts → 8 / 9 (owner accepted 2026-12-08) | w2 |
+| AD-31 | c1 who-ate drop log | `sale_cost.consumer_dropped` logged after the line guard, inside the writer tx only; a wrong PIN found after 01d's prepare may still have logged it (owner accepted 2026-12-08; noted in code, pin.ts untouched). `CompMeta` 3 fields required → 3 hub test files set them (ledger, remove-items, set-line-weight). `consumed_by` (id) also reaches devices in the comp request's `values` (§7 allows ids) | c1 |
+| AD-32 | 02b spec number clash (lead 2026-12-08) | module-02b-tk owns 02b v1.0.49 (QA15); 08c's 02b rows O-1 – O-3 renumbered to **02b v1.0.50** on top of it (PR #633). Before taking a spec number, check `origin/module-02b-tk` first | — |
+| AD-33 | 08b #28 guard (`inventory-key.int.test.ts`) grepped every hub file | scoped to Part B test 28's words ("no hub projection reads the key"): `apps/hub/src/inventory/` and imports from it exempt (Part B M-5: "used … lazily by 08c"); the rest of the hub and the engine stay clean | k2 (#631) |
+| AD-34 | w1 out-of-row | `BranchEngineSettings.comp_reason_chip_kinds` required on the branch wire (PATCH stays partial; B-1), `staff-roles/service.ts` `?? []` dropped, `meal-people.test.ts` assertion; `meal_people` always sent (`[]`), ordered `meal_person_id COLLATE "C"`; `billing-settings.int.test.ts` scratch DB 27 → 28 | w1 |
+| AD-35 | k1 | registry checkpoint UPDATE +1 per append (C19 / OQ-11 (a)) → 5 pins in other modules +1; `inputs_built` logged by a writer after-commit hook (existing `addAfterCommit`), only on a `BranchConfigApplied` commit; `server.ts` one registration line, `boot.ts` projection + boot warm. **08 v1.4.1 wording:** C19 "None is a statement" excludes the checkpoint UPDATE; the 01d / 00 / 02a whole-append pins move too | k1 |
 | AD-19 | the C4a flag reads `ctx.state.business_day?.closed_at === null` (a null `business_day` → no re-cost) | as C4a | b1, b2 |
 
 ## Tasks
@@ -115,22 +128,23 @@ Plan: `08c-plan.md`. Spec: `docs/specs/08_Inventory_Costing_Spec_v1.4.md` **Part
 |---|---|---|---|---|
 | P0.0 gap sweep | 0 | — | — | **done** (this board) |
 | P0.1 cut + board | 0 | `lane-p0/p0.1-spec` | #627 → in the Phase 0 PR | superseded |
-| P0.2 shared domain + events | 0 | `lane-p0/phase0` | PR-P0 | review done, gate |
-| P0.3 migrations + O-3 | 0 | `lane-p0/phase0` | PR-P0 | review done, gate |
-| P0.4 hooks registry + test kit | 0 | `lane-p0/phase0` | PR-P0 | review done, gate |
-| k1 projection + memo | K | `lane-K/k1` | — | — |
-| k2 costing core | K | `lane-K/k2` | — | — |
+| P0.2 shared domain + events | 0 | `lane-p0/phase0` | #629 | **merged** |
+| P0.3 migrations + O-3 | 0 | `lane-p0/phase0` | #629 | **merged** |
+| P0.4 hooks registry + test kit | 0 | `lane-p0/phase0` | #629 | **merged** |
+| k1 projection + memo | K | `lane-K/k1` → `lane-K/k1-r2` | this PR (supersedes #637) | reviewed (2) → clear, gate |
+| k2 costing core | K | `lane-K/k2` → `lane-K/k2-r` | #631 | **merged** `a02b3ab2` |
 | b1 bill-close appender | B | `lane-B/b1` | — | — |
 | b2 day-close appender | B | `lane-B/b2` | — | — |
 | q1 `theoreticalUsage` | Q | `lane-Q/q1` | — | — |
 | q2 Food cost queries + H-1 | Q | `lane-Q/q2` | — | — |
-| c1 `CompLine` who ate | C | `lane-C/c1` | — | — |
-| w1 cloud settings + snapshot keys | W | `lane-W/w1` | — | — |
-| w2 Meal people endpoints | W | `lane-W/w2` | — | — |
-| u1 owner app | U | `lane-U/u1` | — | — |
-| u2 staff "Who ate?" | U | `lane-U/u2` | — | — |
+| c1 `CompLine` who ate | C | `lane-C/c1-08c` → `-r` | #634 | **merged** `92c23dfb` |
+| w1 cloud settings + snapshot keys | W | `lane-W/w1` → `-r` | #635 | reviewed (1) → clear, gate |
+| w2 Meal people endpoints | W | `lane-W/w2` → `-r` | #632 | **merged** `b7ee3c38` |
+| u1 owner app | U | `lane-U/u1-08c` | — | built on stubs; waits for w2 |
+| u2 staff "Who ate?" | U | `lane-U/u2` | — | built on stubs; waits for G-3 (#636) — switch to `no_pin_staff`, drop the audit-staff workaround |
 | u3 hub admin Food cost | U | `lane-U/u3` | — | — |
 | t1 races | T | `lane-T/t1` | — | — |
+| g3 roster `no_pin_staff` (G-3 (a)) | C | `lane-C/g3-no-pin-staff` | #636 | reviewed (1) → clear, gate |
 
 ## Acceptance map (C§10.5 → tests → PR) — filled at Z1
 
