@@ -54,7 +54,8 @@ export function readyServe(orders: readonly SeatingOrder[], queued: ReadonlySet<
 export type PromiseBox =
   | { kind: 'late'; minutes: number; due_ms: number }
   /** ⚠️ 02a v1.1.20 DN-57 (QA14-13): `drinks` = the tile reads "Drinks ready" (only the counter's Ready-at-once lines) */
-  | { kind: 'ready'; dishes: number; drinks?: true }
+  /** ⚠️ 02a v1.1.22 DN-70 (QA16-2): `of` = every unserved food dish of the fired rounds, when more than `dishes` ("1 of 2 ready") */
+  | { kind: 'ready'; dishes: number; drinks?: true; of?: number }
   | { kind: 'bill'; asked_at: number; minutes: number; printed: boolean }
   /** ⚠️ 02a v1.1.17 DN-33 (QA2 D2-15): the ask this tablet holds for 5 s — "Asking… · Undo", not yet the counter's */
   | { kind: 'asking' }
@@ -89,7 +90,11 @@ export function promiseBox(
   const ready = readyServe(orders);
   // ⚠️ 02a v1.1.20 DN-57 (QA14-13 MAJOR): one state with the tile — only the counter's drinks ready → "Drinks ready"
   const drinks = (tile.ready_units ?? tile.ready_lines ?? 0) === 0 && (tile.counter_ready_units ?? 0) > 0;
-  if (ready.dishes > 0) return drinks ? { kind: 'ready', dishes: ready.dishes, drinks: true } : { kind: 'ready', dishes: ready.dishes };
+  // ⚠️ 02a v1.1.22 DN-70 (QA16-2, owner ruling 9 Dec): the ready dishes serve on their own; the box says "{n} of {all} ready"
+  // while food of the same fired rounds still cooks (never the whole table ready)
+  const all = ready.dishes + rounds.reduce((n, o) => n + o.lines.filter((l) => unservedFood(l) && l.stage !== 'done').reduce((k, l) => k + l.live_units, 0), 0);
+  const of = all > ready.dishes ? { of: all } : {};
+  if (ready.dishes > 0) return drinks ? { kind: 'ready', dishes: ready.dishes, drinks: true, ...of } : { kind: 'ready', dishes: ready.dishes, ...of };
   // ⚠️ 02a v1.1.17 DN-33 (QA2 D2-15): "Bill asked {t} · the counter has it" only once bill_requested_at is set; the
   // 5 s hold this tablet holds is its own kind ("Asking… · Undo")
   const asked = tile.bill_requested_at;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { aBranchConfig } from '@pos/events/testing';
-import { counterLine, togetherKey } from './Cart';
+import { counterLine, groupWords, togetherKey } from './Cart';
 import type { LineView } from './CartLine';
 
 // ⚠️ 02b v1.0.49 DN-B57 (QA15 NIT): a drink served with the food is never listed under "Food together" — a dine-in kitchen
@@ -23,5 +23,13 @@ describe('[02b v1.0.49 DN-B57] the cart group of drinks served with the food', (
     expect(togetherKey(false, true)).toBe('cart.all_together');
     expect(togetherKey(false, false)).toBe('cart.food_together');
     expect(togetherKey(true, true)).toBe('c.kitchen');
+  });
+
+  // ⚠️ 02b v1.0.51 DN-B60 (QA16 NIT 6): with the cart's "Drinks first?" question on screen, the head drops "All together"
+  it('[02b v1.0.51 DN-B60] QA16 NIT 6: "All together" once — the head has no words while the question shows it; else as before', () => {
+    expect(groupWords(false, true, true)).toBeNull();
+    expect(groupWords(false, true, false)).toBe('All together');
+    expect(groupWords(false, false, true)).toBe('Food together');
+    expect(groupWords(true, true, true)).toBe(groupWords(true, true, false));
   });
 });

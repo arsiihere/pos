@@ -1346,6 +1346,9 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'pass.ready_pick_of': '{total} میں سے {n}',
   'pass.ready_at': 'تیار · {time} · {name}',
   'pass.part_ready': '{all} میں سے {n} تیار',
+  'pass.part_handover': '{all} میں سے {n} حوالے کریں · {missing} باقی',
+  'pass.part_handover_title': '{all} میں سے {n} حوالے کریں',
+  'pass.part_handover_body': '{missing} ابھی تیار نہیں۔ یہ اسی ٹوکن کے لیے پاس پر رہے گا۔',
   'pass.undo_ready': 'واپس {time}',
   'pass.hand_over': 'حوالے کریں',
   'pass.who_takes': 'کون لے جا رہا ہے؟',
@@ -1357,6 +1360,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'nav.pass': 'پاس',
   'print.reprinting_one': '1 ٹکٹ دوبارہ پرنٹ ہو رہا ہے',
   'print.tag.printed': 'پرنٹ ہوا',
+  'print.tag.not_yet': 'ابھی پرنٹ نہیں ہوا',
   'alert.ready_to_serve.dishes': '{identifier} · {n} ڈشیں', // ⚠️ 01d v1.3.25 DN-16a (DN-G26)
   'alert.ready_to_serve.card': 'پیش کرنے کو تیار · {identifier} · {point}',
   'alert.ready_to_serve.lock': 'پیش کرنے کو تیار · {table} · {point}',
@@ -2782,6 +2786,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.prom.ready_k': 'کھانا پاس پر تیار',
   'dn.prom.ready': '{n} ڈشیں',
   'dn.prom.ready_s': 'ابھی لے جائیں۔',
+  'dn.prom.part_s': 'یہ ابھی لے جائیں۔ باقی ابھی پک رہا ہے۔',
   // ⚠️ 02a v1.1.17 DN-33 (QA2 D2-15): the 5 s hold — not yet the counter's
   'dn.prom.asking_k': 'بل مانگ رہے ہیں',
   'dn.prom.asking': 'مانگ رہے ہیں…',

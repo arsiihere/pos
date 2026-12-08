@@ -105,55 +105,18 @@ describe('[03b v1.0.10 #82] Ready to serve on the Pass', () => {
     expect(s.sent).toEqual([expect.objectContaining({ type: 'MarkReadyToServe', payload: { order_id: 'O1', point_id: 'PT' } })]);
   });
 
-  it('[03b #82] a cooking and a waiting line → the pick sheet: done ticked, others not; ticking one shows the warning; confirm sends the ticked ids; Cancel sends nothing', async () => {
-    const s = shellWith(order([line('NAAN', 'TANDOOR', 'done'), line('KEBAB', 'TANDOOR', 'cooking'), line('RAITA', 'COLD', 'added')]), {
-      MarkReadyToServe: [ok({ alert_id: 'A1', forced: ['KEBAB'] })],
-    });
+  // ⚠️ 03b v1.0.31 KQ16-1 (QA16-2, owner ruling 9 Dec): a card with a line not done never offers Ready to serve nor the
+  // "What is ready?" pick sheet — the button reads "{n} of {all} ready" and is off; the done lines go by Hand over
+  it('[03b v1.0.31 KQ16-1] a cooking and a waiting line → "1 of 3 ready", off, no pick sheet, nothing sent', async () => {
+    const s = shellWith(order([line('NAAN', 'TANDOOR', 'done'), line('KEBAB', 'TANDOOR', 'cooking'), line('RAITA', 'COLD', 'added')]), {});
     show(s);
-    m.click(m.button('Ready to serve'));
-    await flush();
-    expect(dialog()).not.toBeNull();
-    expect(s.sent).toEqual([]);
-    expect([box('NAAN').checked, box('KEBAB').checked, box('RAITA').checked]).toEqual([true, false, false]);
-    expect(dialog()!.textContent).toContain('cooking');
-    expect(dialog()!.textContent).toContain('waiting');
-    expect(dialog()!.querySelector('.msg.c-warn')).toBeNull();
-    expect(m.button('Ready to serve (1)', dialog()!)).toBeTruthy();
-
-    m.click(m.button('Cancel', dialog()!));
+    const btn = m.container.querySelector<HTMLButtonElement>('.btn--ready')!;
+    expect(btn.textContent).toBe('1 of 3 ready');
+    expect(btn.disabled).toBe(true);
+    m.click(btn);
     await flush();
     expect(dialog()).toBeNull();
     expect(s.sent).toEqual([]);
-
-    m.click(m.button('Ready to serve'));
-    await flush();
-    // ⚠️ 03b v1.0.26 KQ2-2 (QA2 D2-4): an uncooked line is never tickable (was: ticking it warned and forced its Done)
-    m.click(box('KEBAB'));
-    await flush();
-    expect(box('KEBAB').checked).toBe(false);
-    expect(dialog()!.querySelector('.msg.c-warn')).toBeNull();
-    m.click(m.button('Ready to serve (1)', dialog()!));
-    await flush();
-    expect(s.sent).toEqual([expect.objectContaining({ type: 'MarkReadyToServe', payload: { order_id: 'O1', point_id: 'PT', order_item_ids: ['NAAN'] } })]);
-    expect(dialog()).toBeNull();
-  });
-
-  it('[03b v1.0.26 KQ2-2] (D2-4) the sheet lists not-done kitchen lines greyed "cooking" / "waiting", never tickable, with no "also marks them Done" warning; done lines hand over', async () => {
-    const s = shellWith(order([line('DRINK', 'COLD', 'done'), line('KARAHI', 'TANDOOR', 'cooking'), line('NAAN', 'TANDOOR', 'added')]), { MarkReadyToServe: [ok({ alert_id: 'A1' })] });
-    show(s);
-    m.click(m.button('Ready to serve'));
-    await flush();
-    for (const id of ['KARAHI', 'NAAN']) {
-      expect(box(id).disabled, id).toBe(true);
-      expect(box(id).closest('.rdpick__row')!.classList.contains('rdpick__row--off'), id).toBe(true);
-    }
-    expect(box('DRINK').disabled).toBe(false);
-    expect(box('KARAHI').closest('.rdpick__row')!.textContent).toContain('cooking');
-    expect(box('NAAN').closest('.rdpick__row')!.textContent).toContain('waiting');
-    expect(dialog()!.textContent).not.toContain('marks them Done');
-    m.click(m.button('Ready to serve (1)', dialog()!));
-    await flush();
-    expect(s.sent).toEqual([expect.objectContaining({ type: 'MarkReadyToServe', payload: { order_id: 'O1', point_id: 'PT', order_item_ids: ['DRINK'] } })]);
   });
 
   it('[03b v1.0.26 KQ2-2] nothing done → Ready to serve is off (the hub would refuse it)', () => {
@@ -162,16 +125,11 @@ describe('[03b v1.0.10 #82] Ready to serve on the Pass', () => {
     expect(m.container.querySelector<HTMLButtonElement>('.btn--ready')!.disabled).toBe(true);
   });
 
-  it('[03b #82] nothing ticked → confirm is off; an open Ready keeps the button for lines not in it, and a second press offers only those', async () => {
-    // ⚠️ 03b v1.0.26 KQ2-2: the later line must be done to be offered (a cooking one leaves the button off)
+  it('[03b v1.0.31 KQ16-1] an open Ready with a later line cooking: "2 of 3 ready", off; the later line done → Ready to serve for it', async () => {
     const s = shellWith(order([line('NAAN', 'TANDOOR', 'done'), line('KEBAB', 'TANDOOR', 'cooking'), line('ROTI', 'TANDOOR', 'done')], { at: 999_000, by: null, lines: ['NAAN'] }), {});
     show(s);
-    m.click(m.button('Ready to serve'));
-    await flush();
-    expect(box('NAAN')).toBeNull();
-    expect(box('KEBAB').checked).toBe(false);
-    m.click(box('ROTI'));
-    await flush();
-    expect((m.button('Ready to serve (0)', dialog()!) as HTMLButtonElement).disabled).toBe(true);
+    const btn = m.container.querySelector<HTMLButtonElement>('.btn--ready')!;
+    expect(btn.textContent).toBe('2 of 3 ready');
+    expect(btn.disabled).toBe(true);
   });
 });

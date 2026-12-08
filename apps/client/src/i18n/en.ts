@@ -2822,6 +2822,9 @@ export const en = {
   'pass.ready_pick_of': '{n} of {total}',
   'pass.ready_at': 'Ready · {time} · {name}',
   'pass.part_ready': '{n} of {all} ready', // ⚠️ 03b v1.0.30 KQ15-2 (QA15-3): a part Ready — never "Ready" while a line still cooks
+  'pass.part_handover': 'Hand over {n} of {all} · {missing} missing', // ⚠️ 03b v1.0.31 KQ16-1 (QA16-2): the customer takes part of the bag
+  'pass.part_handover_title': 'Hand over {n} of {all}',
+  'pass.part_handover_body': '{missing} is not ready. It stays on the Pass for this token.',
   'pass.undo_ready': 'Undo {time}',
   'pass.undo_closed': 'Too late to undo',
   'pass.hand_over': 'Hand over',
@@ -2847,6 +2850,8 @@ export const en = {
   // printed tag and reprint (03c-C01–C03)
   'print.reprinting_one': 'Reprinting 1 ticket', // ⚠️ 03c v1.0.22 PQ10-5 (R10-16)
   'print.tag.printed': 'Printed',
+  // ⚠️ 03c v1.0.28 PQ16-1 (QA16-26): a printing station's line with no ticket on paper yet
+  'print.tag.not_yet': 'Not printed yet',
   'print.reprint': 'Reprint',
   'print.reprinting': 'Reprinting {n} tickets',
   'print.reprint_queued': 'It prints when the printer is back',
@@ -5208,6 +5213,7 @@ export const en = {
   'dn.prom.ready_k': 'Food ready at the pass',
   'dn.prom.ready': '{n} dishes',
   'dn.prom.ready_s': 'Take it now.',
+  'dn.prom.part_s': 'Take these now. The rest is still cooking.', // ⚠️ 02a v1.1.22 DN-70 (QA16-2)
   // ⚠️ 02a v1.1.17 DN-33 (QA2 D2-15): the 5 s hold — not yet the counter's
   'dn.prom.asking_k': 'Asking for the bill',
   'dn.prom.asking': 'Asking…',

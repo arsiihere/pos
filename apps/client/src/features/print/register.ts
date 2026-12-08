@@ -62,7 +62,10 @@ export function registerPrintSlots(transport?: PrintTransport): () => void {
     registerLineTag((line) => {
       if (s.printed.has(line.order_item_id)) return { key: 'printed', label: t('print.tag.printed') };
       const on = s.printed.notPrintedOn(line.order_item_id);
-      return on === null ? null : { key: 'not_printed', label: fill(t('stage.not_printed'), { printer: on }) };
+      if (on !== null) return { key: 'not_printed', label: fill(t('stage.not_printed'), { printer: on }) };
+      // ⚠️ 03c v1.0.28 PQ16-1 (QA16-26): a line of a printing station with no ticket on paper yet (a batch line before its
+      // load starts, a line still in Next, a job not sent) — "Not printed yet", never no chip
+      return s.printed.prints(line.station_id) ? { key: 'not_yet', label: t('print.tag.not_yet') } : null;
     }),
   );
   s.offs.push(

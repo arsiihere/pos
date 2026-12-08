@@ -123,7 +123,7 @@ export function DineFloor({ alertRows, onNewOrder, map, selected }: DineFloorPro
   // ⚠️ 02a v1.1.14 DN-G3: late from the hub's `late_min` for every reader (Q-17's slip rows replaced)
   const lateOf = (tiles: readonly MapTile[]): ReadonlyMap<string, number | null> => lateOfTiles(tiles, nowMs); // ⚠️ 02a v1.1.17 DN-35: live
   const needsOf = (tiles: readonly MapTile[]) =>
-    needsYou({ tiles, staffId, role, nowMs, late: lateOf(tiles), calls: callsOf(alertRows, tiles), approvals: role === 'manager' ? approvalsOf(alertRows, tiles) : [] });
+    needsYou({ tiles, staffId, role, everyone: filter === 'all', nowMs, late: lateOf(tiles), calls: callsOf(alertRows, tiles), approvals: role === 'manager' ? approvalsOf(alertRows, tiles) : [] });
   const items = needsOf(scope);
   const sections = floorSections(map, { floor_id: selected, filter, staffId, state });
   // ⚠️ 02a v1.1.17 DN-41 (QA2 D2-31): the header counts the tables I hold (not the ones only assigned to me)
@@ -277,7 +277,10 @@ export function DineFloor({ alertRows, onNewOrder, map, selected }: DineFloorPro
     </button>
   );
   const needsProps = { items, floorNow: kiosk || floorNow, asOf, utcOffsetMs: shell.clock.utcOffsetMs, onOpen: openItem };
-  const legend = <FloorLegend counts={stateCounts(scope)} state={state} onState={setState} />;
+  // ⚠️ 02a v1.1.22 DN-72 (QA16-13): the Bill asked chip = the Bill asked rows of the list beside it (Mine or Everyone)
+  const counts = stateCounts(scope);
+  if (role !== 'waiter') counts.BILL_REQUESTED = items.filter((x) => x.kind === 'bill').length;
+  const legend = <FloorLegend counts={counts} state={state} onState={setState} />;
 
   return (
     <main className={`dn-floor${portrait ? ' dn-floor--p' : ''}${kiosk ? ' dn-floor--k' : ''}`} aria-busy={map === null}>

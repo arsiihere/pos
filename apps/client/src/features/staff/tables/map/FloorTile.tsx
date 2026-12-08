@@ -204,9 +204,10 @@ export function tileFace(tile: MapTile, nowMs: number, utcOffsetMs = 0): TileFac
   const ready = tile.ready_units ?? tile.ready_lines ?? 0;
   if (ready > 0) return marked(face('ready', 'dn.st.ready', { label: null, value: fill(t('dn.t.ready_n'), { n: String(ready) }) }));
   // ⚠️ 02a v1.1.20 DN-57 (QA14-13 MAJOR): "Food ready" is the kitchen's food at the Pass only; the counter's ready alone
-  // read "Counter ready" (their own number; 02a v1.1.21 DN-64: never "Drinks")
+  // read "Counter ready" (02a v1.1.21 DN-64: never "Drinks"). ⚠️ 02a v1.1.22 DN-69 (QA16-2 / QA16-4 MAJOR, owner ruling
+  // 9 Dec): counter items alone never make the tile Ready — not green, no "Ready · n", never under Food ready, and
+  // after Paid / Bill asked (an asked table reads Bill asked); "Counter ready" with the table's own number
   const drinks = tile.counter_ready_units ?? 0;
-  if (drinks > 0) return marked(face('ready', 'dn.st.drinks_ready', { label: null, value: fill(t('dn.t.ready_n'), { n: String(drinks) }) }));
   if (paid?.kind === 'coming') return { ...face('food', 'dn.st.paid_n', null), vars: { n: String(paid.n) } };
   if (paid?.kind === 'paid') return face('none', paidWordKey(paid), null); // ⚠️ 02a v1.1.20 DN-58: "Refunded" too
   // ⚠️ 02a v1.1.17 DN-31 (QA2 D2-17): a paid / to-clean table never reads "Bill asked" (the ask was the paid bill's)
@@ -216,8 +217,10 @@ export function tileFace(tile: MapTile, nowMs: number, utcOffsetMs = 0): TileFac
   // ⚠️ 02a v1.1.17 DN-32 (QA2 D2-8): every live not-held food order served, a held round waiting → "Eating" (+ the Held flag)
   const word = (s: Exclude<TableState, 'FREE'>): MessageKey => (s === 'ORDERED' && tile.held_only === true ? DN_WORD.FOOD_ON_TABLE : DN_WORD[s]);
   const promise = tile.next_promise_ms ?? null;
-  if (promise !== null && tile.state !== 'NEEDS_CLEANING') return face('promise', word(tile.state), { label: t('dn.t.food'), value: timeText(promise, utcOffsetMs) });
+  const counterWord = (k: MessageKey): MessageKey => (drinks > 0 && tile.state !== 'NEEDS_CLEANING' ? 'dn.st.drinks_ready' : k);
+  if (promise !== null && tile.state !== 'NEEDS_CLEANING') return face('promise', counterWord(word(tile.state)), { label: t('dn.t.food'), value: timeText(promise, utcOffsetMs) });
   const m = minutesOpen(tile, nowMs);
+  if (drinks > 0 && (tile.state === 'ORDERED' || tile.state === 'FOOD_ON_TABLE' || tile.state === 'SEATED')) return face('open', 'dn.st.drinks_ready', m === null ? null : { label: null, value: min(m) });
   if (tile.state === 'SEATED') return face('no_order', DN_WORD.SEATED, m === null ? null : { label: t('dn.t.no_order_s'), value: min(m) });
   if (tile.state === 'ORDERED' || tile.state === 'FOOD_ON_TABLE') return face('open', word(tile.state), m === null ? null : { label: null, value: min(m) });
   return face('none', DN_WORD[tile.state], null);
