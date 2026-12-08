@@ -177,6 +177,7 @@ function docOf(row: HeadRow, render: (job: RenderJob) => Doc | null): Doc | null
         is_reprint,
         // 03c v1.0.8 §3.3 (04 Q-15): a moved void share; a recovery job copies the payload, so it stays moved (§3.5)
         ...(p.slip === 'moved' ? { slip: 'moved' as const } : {}),
+        ...(p.slip === 'refunded' ? { slip: 'refunded' as const } : {}), // ⚠️ 03c v1.0.26 PQ14-1
       });
     case 'first':
       return render({

@@ -73,3 +73,25 @@ export async function sendOpenTable(d: OpenTableDeps, kept: OpenTableInflight | 
   }
   return { kind: 'refused', error };
 }
+
+/**
+ * ⚠️ 02b v1.0.48 DN-B53 (QA14-7 MAJOR, lead ruling 2026-12-08): a kept in-flight send restored on reopen is never sent
+ * by itself. This READ only (the table-map, then the seating's orders — no command) tells whether the first send
+ * already reached the hub: `on_hub` = our order is on the table's open seating (the screen then asks for its stored
+ * answer by the same command id, D32: nothing new reaches the kitchen); `not_sent` = the hub answered and it is not
+ * there ("1 order not sent · Send / Discard"); `unsure` = a read had no answer (hostile H-4: never read as "not sent" —
+ * Discard could drop an order the kitchen has; "Not sure it was sent · Check again / Send", Send being the same ids).
+ * The reads THROW on no answer.
+ */
+export type KeptCheck = 'on_hub' | 'not_sent' | 'unsure';
+export async function keptIsOnHub(d: Pick<OpenTableDeps, 'seatingOf' | 'ordersOf'>, kept: OpenTableInflight): Promise<KeptCheck> {
+  const table_id = kept.payload.open_table?.table_id;
+  if (table_id === undefined) return 'not_sent';
+  try {
+    const now = await d.seatingOf(table_id);
+    if (now.seating_id === null) return 'not_sent';
+    return (await d.ordersOf(now.seating_id)).includes(kept.payload.order_id) ? 'on_hub' : 'not_sent';
+  } catch {
+    return 'unsure';
+  }
+}

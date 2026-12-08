@@ -64,6 +64,7 @@ import { billingProjection } from './projections/billing.js';
 import { shiftsProjection } from './projections/shifts.js';
 import { covers, registerBillQuery } from './queries/bill.js';
 import { billTileMarks } from './tile-marks.js';
+import { refundedTileMarks } from './refunded-tile-marks.js'; // ⚠️ 02a v1.1.20 DN-58 (QA14-14)
 import { registerBillPrintersQuery } from './queries/bill-printers.js'; // task 27
 import { registerOpenBillsQuery } from './queries/open-bills.js';
 import { registerBillByCodeQuery } from './queries/bill-by-code.js';
@@ -187,6 +188,7 @@ export function registerBilling(app: FastifyInstance, deps: HubDeps): void {
   registerOpenOrderBillChanged(deps.writer);
   // task 33 (§6.30, row T-4, R-30 / G-30): the table-tile marks reader, before listen (buildHubServer runs before it)
   registerTileMarks(billTileMarks);
+  registerTileMarks(refundedTileMarks); // ⚠️ 02a v1.1.20 DN-58 (QA14-14): "Refunded" on the tablet
   app.addHook('onClose', async () => {
     stopAudiences();
     bindHoldFrames(null);

@@ -436,9 +436,11 @@ describe('[02a v1.1.17 DN-42] the floor legend', () => {
     const c = show(setup({ map }));
     m.click(m.button('Everyone'));
     const legend = [...c.querySelectorAll<HTMLElement>('.dn-lgd button')];
-    expect(legend.map((b) => b.textContent)).toEqual(['Free 4', 'Seated 1', 'Cooking 0', 'Late 1', 'Food ready 1', 'Eating 0', 'Bill asked 0', 'To clean 1']);
-    const total = legend.reduce((n, b) => n + Number(b.querySelector('b')?.textContent), 0);
-    expect(total).toBe(8); // every tile on the floors, once (the archived group is not counted)
+    // ⚠️ Changed by 02a v1.1.20 DN-60 (QA14-22): F6's bill was asked — its face reads Food ready, and the Bill asked
+    // chip counts it too (= Needs you); every other chip still counts each tile once, by its face
+    expect(legend.map((b) => b.textContent)).toEqual(['Free 4', 'Seated 1', 'Cooking 0', 'Late 1', 'Food ready 1', 'Eating 0', 'Bill asked 1', 'To clean 1']);
+    const total = legend.filter((b) => !b.textContent?.startsWith('Bill asked')).reduce((n, b) => n + Number(b.querySelector('b')?.textContent), 0);
+    expect(total).toBe(8); // every tile on the floors, once by its face (the archived group is not counted)
     expect(legend[3]?.className).toContain('s-late');
     expect(legend[4]?.className).toContain('s-ready');
     m.click(legend[3]!);

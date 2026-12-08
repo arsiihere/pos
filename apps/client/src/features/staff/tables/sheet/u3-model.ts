@@ -53,7 +53,8 @@ export function readyServe(orders: readonly SeatingOrder[], queued: ReadonlySet<
 
 export type PromiseBox =
   | { kind: 'late'; minutes: number; due_ms: number }
-  | { kind: 'ready'; dishes: number }
+  /** ⚠️ 02a v1.1.20 DN-57 (QA14-13): `drinks` = the tile reads "Drinks ready" (only the counter's Ready-at-once lines) */
+  | { kind: 'ready'; dishes: number; drinks?: true }
   | { kind: 'bill'; asked_at: number; minutes: number; printed: boolean }
   /** ⚠️ 02a v1.1.17 DN-33 (QA2 D2-15): the ask this tablet holds for 5 s — "Asking… · Undo", not yet the counter's */
   | { kind: 'asking' }
@@ -67,7 +68,12 @@ export type PromiseBox =
  * `bill_requested_at` (or the ask this tablet holds, `heldAsk`). **Food together at**: the latest `promise_ms` of the
  * rounds in the engine with unserved food. Else null (nothing to promise).
  */
-export function promiseBox(orders: readonly SeatingOrder[], tile: Pick<MapTile, 'bill_requested_at' | 'check_printed_at'>, now: number, heldAsk: number | null = null): PromiseBox | null {
+export function promiseBox(
+  orders: readonly SeatingOrder[],
+  tile: Pick<MapTile, 'bill_requested_at' | 'check_printed_at' | 'ready_lines' | 'ready_units' | 'counter_ready_units'>,
+  now: number,
+  heldAsk: number | null = null,
+): PromiseBox | null {
   const rounds = liveRounds(orders).filter((o) => !isHeld(o));
   // ⚠️ 02a v1.1.18 DN-51: Late over every live round of the seating (the paid bill's too); the rest on the current bill
   const fired = seatingRounds(orders).filter((o) => !isHeld(o));
@@ -81,7 +87,9 @@ export function promiseBox(orders: readonly SeatingOrder[], tile: Pick<MapTile, 
   }
   if (due !== null) return { kind: 'late', due_ms: due, minutes: waiterLate({ in_flight: true, promise_ms: due, now_ms: now }) as number };
   const ready = readyServe(orders);
-  if (ready.dishes > 0) return { kind: 'ready', dishes: ready.dishes };
+  // ⚠️ 02a v1.1.20 DN-57 (QA14-13 MAJOR): one state with the tile — only the counter's drinks ready → "Drinks ready"
+  const drinks = (tile.ready_units ?? tile.ready_lines ?? 0) === 0 && (tile.counter_ready_units ?? 0) > 0;
+  if (ready.dishes > 0) return drinks ? { kind: 'ready', dishes: ready.dishes, drinks: true } : { kind: 'ready', dishes: ready.dishes };
   // ⚠️ 02a v1.1.17 DN-33 (QA2 D2-15): "Bill asked {t} · the counter has it" only once bill_requested_at is set; the
   // 5 s hold this tablet holds is its own kind ("Asking… · Undo")
   const asked = tile.bill_requested_at;
