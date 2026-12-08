@@ -318,14 +318,22 @@ function namedVersions(ids: StoredIds): string[] {
   return out;
 }
 
+/** The applied config's recipe version ids (`CostInputs.versions`). */
+export interface AppliedVersions {
+  has(recipe_version_id: string): boolean;
+  readonly size: number;
+}
+
 /**
  * The recipe version ids a non-deal line's `costed` cost row names that are not in `versions` (the applied config's),
- * when that is its uncovered reason (`recipe_not_in_config`: a recipe and every plain option recorded; owner
- * 2026-12-08); else `[]`. Never throws.
+ * when the row could take reason `recipe_not_in_config` (a recipe and every plain option recorded; owner 2026-12-08);
+ * else `[]`. No versions at all (config null, no inventory key, or the CostInputs fell back) → `[]`: nothing to compare
+ * against, the reason stays `partial_cost`. A candidate only: the line is uncovered for it when its explosion is partial
+ * (`lineCoverage`). Never throws.
  */
-export function versionsNotInConfig(l: Pick<DayLine, 'line_kind' | 'cost_status' | 'recipe_ids_json'>, versions: { has(recipe_version_id: string): boolean }): string[] {
+export function versionsNotInConfig(l: Pick<DayLine, 'line_kind' | 'cost_status' | 'recipe_ids_json'>, versions: AppliedVersions): string[] {
   try {
-    if (l.line_kind === 'deal' || l.cost_status !== 'costed') return [];
+    if (versions.size === 0 || l.line_kind === 'deal' || l.cost_status !== 'costed') return [];
     const ids = parseIds(l.recipe_ids_json);
     if (ids === null || ids.item === null || ids.options.some((o) => !isStr(o.recipe_version_id))) return [];
     return namedVersions(ids).filter((v) => !versions.has(v));
@@ -358,7 +366,7 @@ export function lineCoverage(
   l: Pick<DayLine, 'line_kind' | 'cost_status' | 'recipe_ids_json'>,
   ex: { partial: boolean; quantityKnown: boolean } | null,
   parts?: readonly LineCoverage[],
-  versions?: { has(recipe_version_id: string): boolean },
+  versions?: AppliedVersions,
 ): LineCoverage {
   try {
     if (l.line_kind === 'deal') {

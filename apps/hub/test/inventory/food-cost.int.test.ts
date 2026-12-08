@@ -4,7 +4,7 @@
 // over HTTP on `/admin/queries/…` in an admin session and is metered on the query db handle (statementCounter): the days
 // list 1 statement, the day 5 (§6.5, §6.6). Test #29.
 import type { BranchConfig, OrderCostedPayload } from '@pos/events';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { resetFiscalAdapters } from '../../src/billing/fiscal/port';
 import { currentDirectory } from '../../src/auth/guards';
 import { FOOD_COST_DAY_RETURNS_SQL, FOOD_COST_DAYS_LIMIT, type FoodCostDay, type FoodCostDays } from '../../src/inventory/queries/food-cost';
@@ -19,6 +19,7 @@ import { writeOrderCosted } from './fixtures/order-costed';
 let kit: Kit | undefined;
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   swapBranchConfig(null);
   resetFiscalAdapters();
   await kit?.hub.close();
@@ -464,10 +465,18 @@ describe('[08c §6.6] GET /admin/queries/food-cost-day', () => {
     const p = takeaway([{ order_item_id: 'RL_P1', item_id: 'I_PR' }, { order_item_id: 'RL_P2', item_id: 'I_PR' }]);
     costAll(p, { RL_P1: gone('V-NAAN-1'), RL_P2: gone('V-NAAN-0') });
     for (const o of [n, p]) await closeBill(kit!, { order_id: o });
+    // a fix line (C14) whose cost row names a gone version: dropped like every fix line, never counted
+    const fx = await returnedLine(kit!, 'fix', { prefix: 'RLF' });
+    cost(fx.order_id, [fx.served, fx.returned], { [fx.returned]: gone('V-FIX-GONE') });
 
     const denied = await adminGet(`food-cost-day?business_day_id=${today()}`, { staffId: 'S_ADM' });
     expect(denied.status).toBe(403);
+    expect(denied.statements, 'refused before any read').toBe(0);
     expect(logged(), 'a refused request reads nothing and logs nothing').toEqual([]);
+    const unknown = await adminGet('food-cost-day?business_day_id=NO_SUCH_DAY');
+    expect(unknown.status).toBe(404);
+    expect(unknown.statements, '404 after statement 4').toBe(4);
+    expect(logged(), 'an unknown day logs nothing').toEqual([]);
 
     const d = await day(); // asserts 5 statements
     expect(d.uncovered_top.map((u) => u.reason)).toEqual(['recipe_not_in_config', 'recipe_not_in_config']);
@@ -476,6 +485,56 @@ describe('[08c §6.6] GET /admin/queries/food-cost-day', () => {
     const line = JSON.parse(lines[0]!) as Record<string, unknown>;
     expect(line).toMatchObject({ level: 40, msg: 'sale_cost.recipe_not_in_config', business_day_id: today(), count: 3, recipe_version_ids: ['V-NAAN-0', 'V-NAAN-1'] });
     expect(lines[0]).not.toMatch(/Naan"|Paratha|Chicken/); // ids only (§7, C11a)
+  });
+
+  it('[08c #29] sale_cost.recipe_not_in_config: more than 20 distinct gone versions → the first 20 sorted, the full line count; a throwing logger leaves the answer intact (200, the same body)', async () => {
+    await start();
+    const logged = () => kit!.hub.logs().split('\n').filter((l) => l.includes('sale_cost.recipe_not_in_config'));
+    const ids = Array.from({ length: 21 }, (_, i) => `CAP_${String(i).padStart(2, '0')}`);
+    const o = takeaway(ids.map((order_item_id) => ({ order_item_id, item_id: FX.naan })));
+    const vid = (i: number) => `V-GONE-${String(20 - i).padStart(2, '0')}`; // written in reverse order
+    costAll(o, Object.fromEntries(ids.map((id, i) => [id, { recipe_version_ids: { item: vid(i), options: [], linked: [] } as unknown as Line['recipe_version_ids'] }])));
+    await closeBill(kit!, { order_id: o });
+    const normal = await day();
+    const lines = logged();
+    expect(lines).toHaveLength(1);
+    expect(JSON.parse(lines[0]!)).toMatchObject({ count: 21, recipe_version_ids: Array.from({ length: 20 }, (_, i) => `V-GONE-${String(i).padStart(2, '0')}`) });
+
+    vi.spyOn(kit!.hub.app.log, 'warn').mockImplementation(() => {
+      throw new Error('logger down');
+    });
+    const r = await adminGet<FoodCostDay>(`food-cost-day?business_day_id=${today()}`);
+    expect(r.status, JSON.stringify(r.error)).toBe(200);
+    expect(r.data).toEqual(normal);
+    expect(r.statements).toBe(5);
+  });
+
+  it('[08c #29] recipe_not_in_config only with versions to compare against: a config with no inventory versions (null / empty / inputs fell back) → partial_cost as before, no log', async () => {
+    await start();
+    const logged = () => kit!.hub.logs().split('\n').filter((l) => l.includes('sale_cost.recipe_not_in_config'));
+    const k = takeaway([{ order_item_id: 'NV_K', item_id: FX.piece }]);
+    costAll(k);
+    await closeBill(kit!, { order_id: k });
+    const base = branchConfig()!;
+    const { inventory: _inv, ...bare } = base as BranchConfig & { inventory?: unknown };
+    void _inv;
+    swapBranchConfig({ config: bare as BranchConfig, snapshotHash: 'd'.repeat(64), configVersion: base.config_version, snapshotSchemaVersion: 4, appliedAt: 0 });
+    const d = await day();
+    expect(d.uncovered_top).toEqual([{ name: 'Chicken Karahi', reason: 'partial_cost', revenue_minor: netOf('NV_K') }]);
+    expect(d.totals.coverage_bp).toBe(0);
+    expect(logged()).toEqual([]);
+  });
+
+  it('[08c #29] recipe_not_in_config counts only uncovered lines: a stored option recipe id for an option not on the line (not in option_refs) does not uncover it — covered, no reason, no log', async () => {
+    await start();
+    const logged = () => kit!.hub.logs().split('\n').filter((l) => l.includes('sale_cost.recipe_not_in_config'));
+    const k = takeaway([{ order_item_id: 'XO_K', item_id: FX.piece }]); // no options on the line
+    costAll(k, { XO_K: { recipe_version_ids: { item: 'V-KAR', options: [{ option_id: SPICY, recipe_version_id: 'V-SPICY-OLD', quantity: 1 }], linked: [] } as unknown as Line['recipe_version_ids'] } });
+    await closeBill(kit!, { order_id: k });
+    const d = await day();
+    expect(d.totals.coverage_bp).toBe(10_000);
+    expect(d.uncovered_top).toEqual([]);
+    expect(logged()).toEqual([]);
   });
 
   it('[08c #29] uncovered_top: more than ten uncovered items → exactly the ten largest revenues; a tie by name, plain code-unit order', async () => {
