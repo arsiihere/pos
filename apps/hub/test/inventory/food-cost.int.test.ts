@@ -167,6 +167,23 @@ async function start(): Promise<Kit> {
   return kit;
 }
 
+/** billingDirectory() + S_ADM (hub admin, no view-reports) and S_VRA (hub admin, view-reports `requires_approval`). */
+async function withApprovalRole(): Promise<void> {
+  const base = await billingDirectory({ directory_version: 50 });
+  const pin = base.staff[0]!.pin_hash;
+  const admin = { permission: 'access-hub-admin', grant_type: 'allowed', approver_role_id: null, approver_role_ids: [], scope: 'branch' } as const;
+  const person = (staff_id: string, role_id: string) => ({ staff_id, display_name: staff_id, pin_hash: pin, role_ids: [role_id], denied_permissions: [], lead_staff_id: null, floor_ids: [] });
+  await seedDirectory(kit!.hub, {
+    ...base,
+    roles: [
+      ...base.roles,
+      { role_id: 'R_ADM', name: 'Admin only', session_idle_ttl_ms: 300_000, permissions: [admin] },
+      { role_id: 'R_VRA', name: 'Reports with approval', session_idle_ttl_ms: 300_000, permissions: [admin, { permission: 'view-reports', grant_type: 'requires_approval', approver_role_id: 'R_MGR', approver_role_ids: ['R_MGR'], scope: 'branch' }] },
+    ],
+    staff: [...base.staff, person('S_ADM', 'R_ADM'), person('S_VRA', 'R_VRA')],
+  } as typeof base);
+}
+
 // ================================================================================================ tests
 
 describe('[08c §6.5] GET /admin/queries/food-cost-days', () => {
@@ -428,6 +445,39 @@ describe('[08c §6.6] GET /admin/queries/food-cost-day', () => {
     expect([statusOf(FX.naan), statusOf(FX.piece), statusOf('I_PR'), statusOf('I_KU')]).toEqual(['partial', 'costed', 'partial', 'partial']);
   });
 
+  it('[08c #29] sale_cost.recipe_not_in_config (owner 2026-12-08 (b)): one warn line per food-cost-day request that finds such lines — business_day_id, line count, capped distinct version ids; no names; none for an all-covered day, none on 403; 5 statements', async () => {
+    await start();
+    await withApprovalRole();
+    const logged = () => kit!.hub.logs().split('\n').filter((l) => l.includes('sale_cost.recipe_not_in_config'));
+    const k = takeaway([{ order_item_id: 'RL_K', item_id: FX.piece }]);
+    costAll(k);
+    await closeBill(kit!, { order_id: k });
+    expect((await day()).totals.coverage_bp).toBe(10_000);
+    expect(logged(), 'an all-covered day logs nothing').toEqual([]);
+
+    const base = branchConfig()!;
+    const naan = base.items.find((i) => i.item_id === FX.naan)!;
+    useConfig({}, { ...base, items: [...base.items, { ...naan, item_id: 'I_PR', name: 'Paratha', sort_order: 130 }] });
+    const gone = (v: string) => ({ recipe_version_ids: { item: v, options: [], linked: [] } as unknown as Line['recipe_version_ids'] });
+    const n = takeaway([{ order_item_id: 'RL_N', item_id: FX.naan }]);
+    costAll(n, { RL_N: gone('V-NAAN-1') });
+    const p = takeaway([{ order_item_id: 'RL_P1', item_id: 'I_PR' }, { order_item_id: 'RL_P2', item_id: 'I_PR' }]);
+    costAll(p, { RL_P1: gone('V-NAAN-1'), RL_P2: gone('V-NAAN-0') });
+    for (const o of [n, p]) await closeBill(kit!, { order_id: o });
+
+    const denied = await adminGet(`food-cost-day?business_day_id=${today()}`, { staffId: 'S_ADM' });
+    expect(denied.status).toBe(403);
+    expect(logged(), 'a refused request reads nothing and logs nothing').toEqual([]);
+
+    const d = await day(); // asserts 5 statements
+    expect(d.uncovered_top.map((u) => u.reason)).toEqual(['recipe_not_in_config', 'recipe_not_in_config']);
+    const lines = logged();
+    expect(lines).toHaveLength(1);
+    const line = JSON.parse(lines[0]!) as Record<string, unknown>;
+    expect(line).toMatchObject({ level: 40, msg: 'sale_cost.recipe_not_in_config', business_day_id: today(), count: 3, recipe_version_ids: ['V-NAAN-0', 'V-NAAN-1'] });
+    expect(lines[0]).not.toMatch(/Naan"|Paratha|Chicken/); // ids only (§7, C11a)
+  });
+
   it('[08c #29] uncovered_top: more than ten uncovered items → exactly the ten largest revenues; a tie by name, plain code-unit order', async () => {
     await start();
     // 12 synthetic menu items (naan clones), uncosted: prices 1 000 … 10 000, and two at 12 000 named 'Xa' / 'XB'
@@ -468,22 +518,6 @@ describe('[08c §6.6] GET /admin/queries/food-cost-day', () => {
 });
 
 describe('[00 H-1] view-reports on the admin Food cost reads and in the admin permissions', () => {
-  /** billingDirectory() + S_ADM (hub admin, no view-reports) and S_VRA (hub admin, view-reports `requires_approval`). */
-  async function withApprovalRole(): Promise<void> {
-    const base = await billingDirectory({ directory_version: 50 });
-    const pin = base.staff[0]!.pin_hash;
-    const admin = { permission: 'access-hub-admin', grant_type: 'allowed', approver_role_id: null, approver_role_ids: [], scope: 'branch' } as const;
-    const person = (staff_id: string, role_id: string) => ({ staff_id, display_name: staff_id, pin_hash: pin, role_ids: [role_id], denied_permissions: [], lead_staff_id: null, floor_ids: [] });
-    await seedDirectory(kit!.hub, {
-      ...base,
-      roles: [
-        ...base.roles,
-        { role_id: 'R_ADM', name: 'Admin only', session_idle_ttl_ms: 300_000, permissions: [admin] },
-        { role_id: 'R_VRA', name: 'Reports with approval', session_idle_ttl_ms: 300_000, permissions: [admin, { permission: 'view-reports', grant_type: 'requires_approval', approver_role_id: 'R_MGR', approver_role_ids: ['R_MGR'], scope: 'branch' }] },
-      ],
-      staff: [...base.staff, person('S_ADM', 'R_ADM'), person('S_VRA', 'R_VRA')],
-    } as typeof base);
-  }
 
   it('[08c #29] no view-reports → 403 on both resources; a requires_approval grant is served (a read cannot be approved)', async () => {
     await start();
