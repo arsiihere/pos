@@ -33,7 +33,8 @@ import { counterTimeOf } from '../staff/orders/takeaway/queue-model';
 import { createBillEligibility, createCustomerHandover, customerButton, customerIdent, eligibilityOf, type Eligibility } from './actions/customer';
 import { AskChip, AskSheet, type AskItem } from './actions/AskSheet';
 import { bagLate, bagPending, bagPickupOk, bagState, bagsOf, type PassBag } from './bags';
-import { partReady } from './cards/readiness';
+import { doneCount, partReady } from './cards/readiness';
+import { ConfirmDialog } from '../../components/Dialog';
 import { money } from '../staff/orders/money';
 import { createHandovers } from '../staff/orders/takeaway/handover';
 import { idleHoldOf } from '../staff/orders/lock/idle-hold';
@@ -147,6 +148,8 @@ export function PassScreen() {
   const [sheet, setSheet] = useState<string | null>(null);
   // 03b v1.0.10 §3.4: the order whose Ready pick sheet is open
   const [picking, setPicking] = useState<string | null>(null);
+  // ⚠️ 03b v1.0.31 KQ16-1: the part hand-over waits for its confirm
+  const [partAsk, setPartAsk] = useState<{ key: string; n: number; all: number; missing: string } | null>(null);
   // ⚠️ 03b v1.0.17 §8: the bag whose Ask a manager sheet is open (its per-order breakdown)
   const [asking, setAsking] = useState<string | null>(null);
   // 02b-tk C3-4: the filter chip and, while Takeaway is on, the takeaway promises
@@ -377,13 +380,13 @@ export function PassScreen() {
   const openBag = sheet === null ? undefined : shown.find((b) => b.key === sheet);
   const askBag = asking === null ? undefined : shown.find((b) => b.key === asking);
   const pickBag = picking === null ? undefined : shown.find((b) => b.key === picking);
-  const tapCustomer = async (bag: PassBag) => {
+  const tapCustomer = async (bag: PassBag, part = false) => {
     const o = bag.card;
     const type = orderTypeOf(o);
     if (type === 'dine_in' || busy.has(`c:${bag.key}`)) return;
     flag(`c:${bag.key}`, true);
     // ⚠️ 03b v1.0.17 §3.4: one tap hands over every order of the token (each checked, one Undo, one MarkServed each)
-    const r = await customer.tap(bag.orders, type, customerIdent(o));
+    const r = await customer.tap(bag.orders, type, customerIdent(o), part);
     flag(`c:${bag.key}`, false);
     if (r.kind === 'refused') setMsg(bag.key, { text: r.text, tone: 'warn' });
     else if (r.kind === 'offline') setMsg(bag.key, { text: t('pass.offline_counter'), tone: 'warn' });
@@ -393,11 +396,12 @@ export function PassScreen() {
   const lastCustomer = handovers.pending().at(-1) ?? null;
   const pendingCustomer = new Set(handovers.pending().map((h) => h.token_key));
   // 03b v1.0.10 §3.4 (STAB-2): every pending line done → one tap (per order of the bag); else the pick sheet
+  // ⚠️ 03b v1.0.31 KQ16-1 (QA16-2, owner ruling 9 Dec): only when every line is done — never the "What is ready?" pick
   const tapReady = (bag: PassBag) => {
     const pending = bagPending(bag);
     if (pending.every((p) => p.lines.every((l) => l.stage === 'done'))) for (const p of pending) void markReady(bag.key, p.order.order_id);
-    else setPicking(bag.key);
   };
+
 
   return (
     <main className={lastCustomer !== null ? 'pass pass--undo' : 'pass'}>
@@ -474,10 +478,14 @@ export function PassScreen() {
               // ⚠️ 03b v1.0.26 KQ2-2 (QA2 D2-4): the primary stays, but it acts only while a pending line is done (the hub
               // hands over what is done; nothing done is refused)
               const anyDone = pending.some((p) => p.lines.some((l) => l.stage === 'done'));
+              // ⚠️ 03b v1.0.31 KQ16-1 (QA16-2, owner ruling 9 Dec): Ready to serve / Bag ready only when EVERY line of the
+              // card is done; otherwise the button reads "{n} of {all} ready" and is off
+              const cnt = bag.orders.map(doneCount).reduce((a, x) => ({ n: a.n + x.n, all: a.all + x.all }), { n: 0, all: 0 });
+              const allDone = cnt.n === cnt.all;
               if (bagging) {
                 const b = busy.has(key);
                 buttons.push(
-                  <button key="ready" type="button" className={b ? 'btn btn--ready busy' : 'btn btn--ready'} aria-busy={b} disabled={!up || !anyDone} onClick={() => tapReady(bag)}>
+                  <button key="ready" type="button" className={b ? 'btn btn--ready busy' : 'btn btn--ready'} aria-busy={b} disabled={!up || !anyDone || !allDone} onClick={() => tapReady(bag)}>
                     {counter ? (
                       <BagIcon />
                     ) : (
@@ -485,7 +493,7 @@ export function PassScreen() {
                         <path d="M5 12.5l4.5 4.5L19 7.5" />
                       </svg>
                     )}
-                    {t(counter ? 'pass.bag_ready' : 'pass.mark_ready')}
+                    {allDone ? t(counter ? 'pass.bag_ready' : 'pass.mark_ready') : fill(t('pass.part_ready'), { n: String(cnt.n), all: String(cnt.all) })}
                   </button>,
                 );
               }
@@ -512,6 +520,16 @@ export function PassScreen() {
                       pending: bag.orders.some((x) => pendingCustomer.has(x.order_id)) || busy.has(`c:${key}`),
                     })
                   : null;
+              // ⚠️ 03b v1.0.31 KQ16-1: the customer takes part of the bag — "Hand over 1 of 2 · Paye missing", confirmed
+              if (cust !== null && !allDone && cnt.n > 0) {
+                const missing = bag.orders.flatMap((x) => x.lines.filter((l) => !l.handed_over && l.stage !== 'done').map((l) => l.item_name)).join(', ');
+                const partOk = cust.enabled || (up && (merged.state === 'paid' || (merged.state === 'due' && merged.approved)) && !bag.orders.some((x) => pendingCustomer.has(x.order_id)) && !busy.has(`c:${key}`));
+                buttons.push(
+                  <button key="part" type="button" className="btn btn--part btn--quiet" data-part-handover="" disabled={!partOk} onClick={() => setPartAsk({ key, n: cnt.n, all: cnt.all, missing })}>
+                    {fill(t('pass.part_handover'), { n: String(cnt.n), all: String(cnt.all), missing })}
+                  </button>,
+                );
+              }
               const asks: AskItem[] = askBills.map((b) => ({ order_id: b.order_ids[0]!, due_minor: b.due_minor, ident: customerIdent(bag.card), addition: b.addition }));
               // the Pass→staff Hand over (§3.5), for the whole token (one Handover per order with done lines)
               const toHand = canRun && bag.orders.some((x) => doneToHand(x).length > 0);
@@ -644,6 +662,19 @@ export function PassScreen() {
           </div>
         )}
       </div>
+      {partAsk !== null && (
+        <ConfirmDialog
+          title={fill(t('pass.part_handover_title'), { n: String(partAsk.n), all: String(partAsk.all) })}
+          body={fill(t('pass.part_handover_body'), { missing: partAsk.missing })}
+          confirmLabel={fill(t('pass.part_handover_title'), { n: String(partAsk.n), all: String(partAsk.all) })}
+          onCancel={() => setPartAsk(null)}
+          onConfirm={() => {
+            const bag = shown.find((b) => b.key === partAsk.key);
+            setPartAsk(null);
+            if (bag !== undefined) void tapCustomer(bag, true);
+          }}
+        />
+      )}
       {pickBag !== undefined && (
         <ReadySheet
           order={pickBag.card}

@@ -57,7 +57,8 @@ export interface PointViewBody {
   // ⚠️ 03b v1.0.10 §6.15 (STAB-2): ready.lines = the Ready's unsettled own lines
   // ⚠️ 03b v1.0.16 §6.15 (run 3 R3-B-1, R3-M-5): + the order metadata (pickup_at_ms, boosted, pickup_readiness, no_station_lines)
   orders: Array<
-    { order_id: string; identifier: LineDetail['identifier']; placed_at: number; lines: PointLine[]; ready: { at: number; by: string | null; lines: string[] } | null } & Omit<
+    // ⚠️ 03b v1.0.31 KQ16-2 (QA16-21): `paid: true` = the order is billed (its bill's last split closed); absent = not
+    { order_id: string; identifier: LineDetail['identifier']; placed_at: number; lines: PointLine[]; ready: { at: number; by: string | null; lines: string[] } | null; paid?: true } & Omit<
       PointOrderMeta,
       'order_id'
     >
@@ -184,7 +185,10 @@ SELECT 'h' AS k, order_item_id AS id, NULL AS at, NULL AS by, NULL AS rl FROM ha
  WHERE order_item_id IN (SELECT value FROM json_each(@lines))
 UNION ALL
 SELECT 'b' AS k, order_id AS id, bag_ready_since AS at, NULL AS by, bag_ready_window_ms AS rl FROM pass_bag_ready
- WHERE order_id IN (SELECT value FROM json_each(@orders))`;
+ WHERE order_id IN (SELECT value FROM json_each(@orders))
+UNION ALL
+SELECT 'p' AS k, order_id AS id, NULL AS at, NULL AS by, NULL AS rl FROM orders
+ WHERE billed_at IS NOT NULL AND order_id IN (SELECT value FROM json_each(@orders))`;
 
 interface SettingsRow {
   station_id: string;
@@ -248,9 +252,10 @@ export function pointViewBody(db: Database.Database, state: EngineState, point_i
   const ready = new Map<string, { at: number; by: string | null; lines: string[] }>();
   const handed = new Set<string>();
   const pairs = new Map<string, { bag_ready_since: number; bag_ready_window_ms: number }>();
+  const paid = new Set<string>();
   if (orderIds.length > 0) {
     const rows = db.prepare(PASS_SQL).all({ point_id, orders: JSON.stringify(orderIds), lines: JSON.stringify(lineIds) }) as Array<{
-      k: 'r' | 'h' | 'b';
+      k: 'r' | 'h' | 'b' | 'p';
       id: string;
       at: number | null;
       by: string | null;
@@ -259,6 +264,7 @@ export function pointViewBody(db: Database.Database, state: EngineState, point_i
     for (const r of rows) {
       if (r.k === 'r') ready.set(r.id, { at: r.at!, by: r.by, lines: JSON.parse(String(r.rl ?? '[]')) as string[] });
       else if (r.k === 'b') pairs.set(r.id, { bag_ready_since: r.at!, bag_ready_window_ms: Number(r.rl) });
+      else if (r.k === 'p') paid.add(r.id);
       else handed.add(r.id);
     }
   }
@@ -277,7 +283,7 @@ export function pointViewBody(db: Database.Database, state: EngineState, point_i
     if (lines.length === 0) continue;
     const { order_id: _id, ...m } = meta.get(order_id)!;
     void _id;
-    orders.push({ order_id, identifier: lines[0]!.identifier, placed_at: order.placed_at, lines, ready: ready.get(order_id) ?? null, ...m });
+    orders.push({ order_id, identifier: lines[0]!.identifier, placed_at: order.placed_at, lines, ready: ready.get(order_id) ?? null, ...m, ...(paid.has(order_id) ? { paid: true as const } : {}) });
   }
   orders.sort((a, b) => a.placed_at - b.placed_at || (a.order_id < b.order_id ? -1 : a.order_id > b.order_id ? 1 : 0));
 

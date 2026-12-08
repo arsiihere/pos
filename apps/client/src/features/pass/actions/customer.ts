@@ -37,9 +37,12 @@ import type { PointOrder } from '../contracts';
 export type CustomerCheck = { ok: true; ids: string[] } | { ok: false; reason: 'not_ready' } | { ok: false; reason: 'pickup'; pickup_at_ms: number };
 
 /** §3.4 Tap and send: the lines a customer hand-over serves, or why not now. */
-export function checkCustomer(view: Pick<OrderViewBody, 'lines'>, pickup: { pickup_at_ms: number | null; boosted: boolean }, nowMs: number): CustomerCheck {
-  const live = view.lines.filter(liveUnserved);
-  if (live.some((l) => l.stage === 'added' || l.stage === 'cooking')) return { ok: false, reason: 'not_ready' };
+export function checkCustomer(view: Pick<OrderViewBody, 'lines'>, pickup: { pickup_at_ms: number | null; boosted: boolean }, nowMs: number, part = false): CustomerCheck {
+  const all = view.lines.filter(liveUnserved);
+  // ⚠️ 03b v1.0.31 KQ16-1 (QA16-2, owner ruling 9 Dec): a part hand-over ("Hand over 1 of 2 · Paye missing", confirmed)
+  // takes the done lines only; the lines still cooking stay on the Pass for the token (never dropped)
+  const live = part ? all.filter((l) => l.stage !== 'added' && l.stage !== 'cooking') : all;
+  if (live.some((l) => l.stage === 'added' || l.stage === 'cooking') || (part && !live.some((l) => l.stage === 'done'))) return { ok: false, reason: 'not_ready' };
   const held = pickup.pickup_at_ms !== null && !pickup.boosted && nowMs < pickup.pickup_at_ms;
   if (held && live.some((l) => l.stage === null)) return { ok: false, reason: 'pickup', pickup_at_ms: pickup.pickup_at_ms! };
   return { ok: true, ids: live.map((l) => l.order_item_id) };
@@ -198,6 +201,8 @@ interface Job {
   order_type: 'takeaway' | 'parking';
   ident: string;
   epoch: number;
+  /** ⚠️ 03b v1.0.31 KQ16-1: a confirmed part hand-over (the done lines only) */
+  part?: boolean;
 }
 
 export interface CustomerHandover {
@@ -205,7 +210,7 @@ export interface CustomerHandover {
    * ⚠️ 03b v1.0.17 §3.4 (owner ruling 2026-11-28 "Pass bag = token"): `order` is the card's order, or every order of
    * a token's bag (root first); each is checked, and one Undo window covers them all.
    */
-  tap(order: PointOrder | readonly PointOrder[], order_type: 'takeaway' | 'parking', ident: string): Promise<TapOutcome>;
+  tap(order: PointOrder | readonly PointOrder[], order_type: 'takeaway' | 'parking', ident: string, part?: boolean): Promise<TapOutcome>;
   /** the Undo window ended (or the page hid): send the checked hand-over, one MarkServed per order */
   send(h: Handover): Promise<void>;
 }
@@ -217,7 +222,7 @@ export function createCustomerHandover(d: CustomerHandoverDeps): CustomerHandove
   const jobs = new Map<string, Job>();
 
   /** one order against an order-view and a bill read: every live line ready and the bill paid */
-  function judge(order: PartOrder, order_type: Job['order_type'], v: HubResult<OrderViewAnswer>, bill: BillRead | null): Checked {
+  function judge(order: PartOrder, order_type: Job['order_type'], v: HubResult<OrderViewAnswer>, bill: BillRead | null, part = false): Checked {
     if (!v.ok) {
       if (v.error.kind === 'api' && v.error.code === 'ORDER_NOT_FOUND') return { ok: false, outcome: { kind: 'gone' } };
       if (v.error.kind === 'api' && v.error.code === 'PERMISSION_DENIED') return { ok: false, outcome: { kind: 'refused', text: t('pass.outside_scope') } };
@@ -230,7 +235,7 @@ export function createCustomerHandover(d: CustomerHandoverDeps): CustomerHandove
     const gate = gateOf(bill.rows.get(order_id), { absentFree: order_type === 'parking' && bill.at >= order.placed_at, approvedDue: d.approvedDue?.(order_id) });
     if (gate.kind === 'due' && !gate.approved) return { ok: false, outcome: { kind: 'refused', text: t('pass.take_payment_first') } };
     if (gate.kind === 'unknown') return { ok: false, outcome: { kind: 'refused', text: t('pass.waiting_bill') } };
-    const c = checkCustomer(v.data.order, { pickup_at_ms: order.pickup_at_ms ?? null, boosted: order.boosted ?? false }, d.now());
+    const c = checkCustomer(v.data.order, { pickup_at_ms: order.pickup_at_ms ?? null, boosted: order.boosted ?? false }, d.now(), part);
     if (!c.ok) {
       const text = c.reason === 'pickup' ? fill(t('pass.pickup_at'), { time: timeText(c.pickup_at_ms, d.utcOffsetMs) }) : t('pass.other_items_not_ready');
       return { ok: false, outcome: { kind: 'refused', text } };
@@ -241,9 +246,9 @@ export function createCustomerHandover(d: CustomerHandoverDeps): CustomerHandove
   }
 
   /** fresh order-views (one per order) and one fresh bill read */
-  async function check(orders: readonly PartOrder[], order_type: Job['order_type']): Promise<Checked[]> {
+  async function check(orders: readonly PartOrder[], order_type: Job['order_type'], part = false): Promise<Checked[]> {
     const [views, bill] = await Promise.all([Promise.all(orders.map((o) => d.orderView(o.order_id))), d.bills.fresh()]);
-    return orders.map((o, i) => judge(o, order_type, views[i]!, bill));
+    return orders.map((o, i) => judge(o, order_type, views[i]!, bill, part));
   }
 
   const say = (outcome: TapOutcome) => {
@@ -264,7 +269,7 @@ export function createCustomerHandover(d: CustomerHandoverDeps): CustomerHandove
     const order_id = part.order.order_id;
     // §3.4: eligibility was invalidated during the Undo → read and check again before the send
     if (d.bills.epoch() !== job.epoch) {
-      const again = (await check([part.order], job.order_type))[0]!;
+      const again = (await check([part.order], job.order_type, job.part === true))[0]!;
       if (!again.ok) return say(again.outcome);
       ids = part.ids.filter((x) => again.ids.includes(x));
       if (ids.length === 0) return;
@@ -285,7 +290,7 @@ export function createCustomerHandover(d: CustomerHandoverDeps): CustomerHandove
       const stage = e.details['stage'];
       if (stage !== 'removed' && stage !== 'voided') return d.toast(t('pass.hand_at_counter'), 'warn');
       // a line was removed / voided meanwhile: read again and retry once with the original ids still live
-      const again = (await check([part.order], job.order_type))[0]!;
+      const again = (await check([part.order], job.order_type, job.part === true))[0]!;
       if (!again.ok) return say(again.outcome);
       const left = ids.filter((x) => again.ids.includes(x));
       if (left.length === 0) return;
@@ -297,11 +302,12 @@ export function createCustomerHandover(d: CustomerHandoverDeps): CustomerHandove
   }
 
   return {
-    async tap(order, order_type, ident) {
+    async tap(order, order_type, ident, part = false) {
       const orders: readonly PointOrder[] = Array.isArray(order) ? order : [order as PointOrder];
-      const checked = await check(orders, order_type);
+      const checked = await check(orders, order_type, part);
       // a refusal of any order refuses the bag (nothing is queued); an order gone meanwhile is left out
-      const refusal = checked.find((c): c is Extract<Checked, { ok: false }> => !c.ok && c.outcome.kind !== 'gone');
+      // ⚠️ 03b v1.0.31 KQ16-1: a part hand-over leaves out an order of the bag with nothing done yet
+      const refusal = checked.find((c, i): c is Extract<Checked, { ok: false }> => !c.ok && c.outcome.kind !== 'gone' && !(part && c.outcome.kind === 'refused' && c.outcome.text === t('pass.other_items_not_ready') && checked.some((x, j) => j !== i && x.ok)));
       if (refusal !== undefined) return refusal.outcome;
       const parts: Part[] = [];
       orders.forEach((o, i) => {
@@ -310,7 +316,7 @@ export function createCustomerHandover(d: CustomerHandoverDeps): CustomerHandove
       });
       if (parts.length === 0) return checked.every((c) => !c.ok) ? { kind: 'gone' } : { kind: 'nothing' };
       const id = newUlid();
-      jobs.set(id, { parts, order_type, ident, epoch: d.bills.epoch() });
+      jobs.set(id, { parts, order_type, ident, epoch: d.bills.epoch(), ...(part ? { part: true } : {}) });
       const lines = parts.map((p) => ({ order_id: p.order.order_id, order_item_ids: p.ids }));
       d.handovers.start({ id, token_key: orders[0]!.order_id, ident, payload: { lines, customer_handover: true } });
       return { kind: 'started', id };
