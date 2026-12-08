@@ -279,7 +279,7 @@ describe('[08c §6.2] costOnDayClose — the day-close appender', () => {
     const payloads = costedOf(close);
     expect(payloads.map((p) => [p.order_id, p.lines.map((l) => l.order_item_id)])).toEqual([[t.order_id, [t.lines[1]]]]);
     expect(costRow(t.lines[0]!)).toBeUndefined();
-    expect(logLines('sale_cost.line_without_day')).toEqual([expect.objectContaining({ trigger: 'day_close', lines: 2 })]);
+    expect(logLines('sale_cost.line_without_day')).toEqual([expect.objectContaining({ trigger: 'day_close', lines: 2, order_item_ids: expect.arrayContaining([t.lines[0], other.lines[0]]) })]);
     expect(kit.hub.logs()).not.toContain('sale_cost.failed');
   });
 
@@ -403,7 +403,7 @@ describe('[08c C2a] costOnDayClose — failure isolation (day half of #28)', () 
     const close = ok(await closeBusinessDay(kit), 'CloseBusinessDay');
     expect(typesOf(close.events)).not.toContain('OrderCosted');
     expect(typesOf(close.events)).toContain('BusinessDayClosed');
-    expect(logLines('sale_cost.failed')).toEqual([expect.objectContaining({ trigger: 'day_close', bill_id: null, code: 'invalid_payload', order_id: t.order_id })]);
+    expect(logLines('sale_cost.failed')).toEqual([expect.objectContaining({ trigger: 'day_close', bill_id: null, code: 'payload_invalid', order_id: t.order_id })]);
   });
 
   it('[08c #28] an error that ended the transaction (!inTransaction) is rethrown; any other error → []', () => {
