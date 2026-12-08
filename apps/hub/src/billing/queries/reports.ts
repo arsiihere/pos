@@ -167,7 +167,7 @@ SELECT e.seq, e.event_id, e.event_type, e.payload,
          SELECT json_group_array(c.total_minor) FROM invoices c
           WHERE c.invoice_id IN (SELECT value FROM json_each(e.payload, '$.credit_invoice_ids'))) END AS credit_totals
 FROM audit_entries a JOIN events e ON e.event_id = a.event_id
-WHERE a.action IN ('item_voided', 'line_comped', 'comp_removed', 'bill_reopened', 'invoice_credited', 'bill_closed_empty')
+WHERE a.action IN ('item_voided', 'line_comped', 'comp_removed', 'bill_reopened', 'invoice_credited', 'bill_closed_empty', 'held_removed')
   AND a.recorded_at >= @opened_at
   AND a.seq > (SELECT MAX(d.seq) FROM audit_entries d WHERE d.action = 'day_opened')
 ORDER BY e.seq`;
@@ -280,7 +280,10 @@ const Z_PRINT = `
 const Z_LIST = `
 SELECT z.business_date, z.z_no, z.issued_at, z.report_json,
        (SELECT json_group_object(n.staff_id, n.display_name) FROM staff_names n
-         WHERE n.staff_id IN (SELECT j.value FROM json_tree(z.report_json) j WHERE j.key IN ${STAFF_KEYS} AND j.type = 'text')) AS names,
+         WHERE n.staff_id IN (SELECT j.value FROM json_tree(z.report_json) j WHERE j.type = 'text' AND (j.key IN ${STAFF_KEYS}
+           -- ⚠️ 05 v1.0.73 QA15-7: + who marked wallet money Not received (an array: its elements' key is their index) and
+           -- the after-close entries' actor (reportStaffIds' ids, as the X)
+           OR j.path LIKE '%."marked_by"' OR j.path LIKE '%.marked_by' OR j.key = 'by_staff_id'))) AS names,
        ${Z_PRINT} AS print_json,
        -- ⚠️ 05 v1.0.50 QD-13 (R3-25): who closed the day — the actor of the Z's own audit row (audit_entries_action)
        (SELECT n.display_name FROM audit_entries a LEFT JOIN staff_names n ON n.staff_id = a.actor_staff_id
@@ -406,6 +409,8 @@ export function loadReportInput(db: Database.Database, config: BranchConfig, day
   const reopens: Array<{ reopen_id: string; requester_staff_id: string; approver_staff_id: string | null; credit_invoice_ids: string[] }> = [];
   const lastReopen = new Map<string, (typeof reopens)[number]>();
   const full_refunds: Array<{ bill_id: string; credit_totals_minor: number[] }> = [];
+  // ⚠️ 05 v1.0.73 QA15-17: the day's held rounds removed at pay (HeldLinesRemoved, audit `held_removed`, 05 v1.0.72 QA14-12) under Comps, voids, reopens; absent when none (R29 additive)
+  const held_removed: Array<{ amount_minor: number }> = [];
   for (const e of eventRows) {
     const pl = JSON.parse(e.payload) as Record<string, unknown>;
     switch (e.event_type) {
@@ -437,6 +442,9 @@ export function loadReportInput(db: Database.Database, config: BranchConfig, day
       case 'InvoiceCredited':
         // ⚠️ 05 v1.0.41 DB-12: a return's partial credit (`return_id`) belongs to no reopen
         if (pl['return_id'] === undefined) lastReopen.get(pl['bill_id'] as string)?.credit_invoice_ids.push(pl['invoice_id'] as string);
+        break;
+      case 'HeldLinesRemoved':
+        held_removed.push({ amount_minor: pl['amount_minor'] as number });
         break;
       case 'BillClosedEmpty':
         full_refunds.push({ bill_id: pl['bill_id'] as string, credit_totals_minor: e.credit_totals === null ? [] : (JSON.parse(e.credit_totals) as number[]) });
@@ -501,6 +509,7 @@ export function loadReportInput(db: Database.Database, config: BranchConfig, day
     comps,
     comp_removals,
     voids,
+    held_removed,
     reopens,
     full_refunds,
     petty: pettyRows

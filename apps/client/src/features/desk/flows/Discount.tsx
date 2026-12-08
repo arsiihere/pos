@@ -51,7 +51,10 @@ export interface DiscountAsk {
   pin?: string;
 }
 
-export function DiscountSheet({ bill, reasons, busy, err, onCancel, onAsk, preview, right = 'ask' }: { bill: DeskBill; reasons: ReadonlyArray<{ code: string; label: string }>; busy: boolean; err: ReactNode | null; onCancel: () => void; onAsk: (a: DiscountAsk) => void; /** ⚠️ 05 v1.0.57 P9 (R6-11): the hub's real new total */ preview?: (d: { kind: 'amount' | 'percent'; value: number }) => Promise<number | null>; /** ⚠️ 05 v1.0.67 SM-5: give it here, with the own PIN, or ask a manager (discountRight) */ right?: DiscountRight }) {
+/** ⚠️ 05 v1.0.73 QA15-15: the hub's preview — the new total, or over the cap the most that can be given (null = not read) */
+export type DiscountPreviewed = { total_minor: number } | { max_minor: number } | null;
+
+export function DiscountSheet({ bill, reasons, busy, err, onCancel, onAsk, preview, right = 'ask' }: { bill: DeskBill; reasons: ReadonlyArray<{ code: string; label: string }>; busy: boolean; err: ReactNode | null; onCancel: () => void; onAsk: (a: DiscountAsk) => void; /** ⚠️ 05 v1.0.57 P9 (R6-11): the hub's real new total */ preview?: (d: { kind: 'amount' | 'percent'; value: number }) => Promise<DiscountPreviewed>; /** ⚠️ 05 v1.0.67 SM-5: give it here, with the own PIN, or ask a manager (discountRight) */ right?: DiscountRight }) {
   const [kind, setKind] = useState<'amount' | 'percent'>('amount');
   const [text, setText] = useState('');
   const [reason, setReason] = useState<string | null>(null);
@@ -62,20 +65,31 @@ export function DiscountSheet({ bill, reasons, busy, err, onCancel, onAsk, previ
   const total = bill.totals_by_mode.find((m) => m.class === 'cash')?.total_minor ?? t.total_minor;
   const value = kind === 'percent' ? (text === '' ? null : Math.round(Number(text.replace(/[^\d.]/g, '')) * 100)) : minorOfText(text);
   const off = value === null ? 0 : kind === 'percent' ? Math.round((t.subtotal_minor * value) / 10_000 / 100) * 100 : value;
-  const ready = value !== null && value > 0 && reason !== null && !needNote && !busy && off < t.subtotal_minor && (right !== 'give_pin' || pinOk(pin));
   // ⚠️ 05 v1.0.57 P9 (R6-11): the new total is the hub's (the asked discount REPLACES the bill's; its own rates) — never a
   // desk sum ("New total Rs 4,933" for a real Rs 11,693); while it is read, nothing (never a guess)
-  const [hubTotal, setHubTotal] = useState<{ key: string; minor: number | null } | null>(null);
+  // ⚠️ 05 v1.0.73 QA15-15 (MINOR): the cap is checked as you type — over it the preview is the hub's DISCOUNT_TOO_LARGE
+  // { max_minor }: "The most you can give is Rs N", Ask off, and New total = the total at that most (never blank)
+  const [hubTotal, setHubTotal] = useState<{ key: string; minor: number | null; max: number | null } | null>(null);
   const key = value === null || value <= 0 ? '' : `${kind}:${value}`;
   useEffect(() => {
     if (preview === undefined || key === '') return;
     let live = true;
-    void preview({ kind, value: value! }).then((m) => live && setHubTotal({ key, minor: m }));
+    void preview({ kind, value: value! }).then(async (r) => {
+      if (r !== null && 'max_minor' in r) {
+        const at = r.max_minor > 0 ? await preview({ kind: 'amount', value: r.max_minor }) : null;
+        if (live) setHubTotal({ key, minor: at !== null && 'total_minor' in at ? at.total_minor : null, max: r.max_minor });
+        return;
+      }
+      if (live) setHubTotal({ key, minor: r === null ? null : r.total_minor, max: null });
+    });
     return () => {
       live = false;
     };
   }, [key]); // the kind and value are in `key`
   const shownTotal = preview === undefined ? previewTotal(t, off) : hubTotal !== null && hubTotal.key === key ? hubTotal.minor : null;
+  const capMax = hubTotal !== null && hubTotal.key === key && key !== '' ? hubTotal.max : null;
+  const overCap = capMax !== null;
+  const ready = value !== null && value > 0 && reason !== null && !needNote && !busy && off < t.subtotal_minor && !overCap && (right !== 'give_pin' || pinOk(pin));
   const ask = () => ready && onAsk({ kind, value: value!, reason_code: reason!, ...(note.trim() !== '' ? { note: note.trim() } : {}), ...(right === 'give_pin' ? { pin } : {}) });
   const giving = right !== 'ask';
   return (
@@ -97,6 +111,11 @@ export function DiscountSheet({ bill, reasons, busy, err, onCancel, onAsk, previ
             <span className="dk-why dk-why--danger dk-u2-needs" role="alert" data-disc-err>
               <Ico n="warn" />
               {err}
+            </span>
+          ) : capMax !== null ? (
+            <span className="dk-why dk-why--danger dk-u2-needs" role="alert" data-disc-cap="">
+              <Ico n="warn" />
+              {fill(i18n('errors.DISCOUNT_TOO_LARGE'), { amount: money(capMax) })}
             </span>
           ) : (
             <span className="muted dk-u2-needs" {...(needNote ? { 'data-disc-need-note': '' } : {})}>{needNote ? i18n('billing.desk.disc_add_note') : giving ? i18n(right === 'give_pin' ? 'billing.disc.give_pin_help' : 'billing.disc.give_help') : dt('disc.needs')}</span>

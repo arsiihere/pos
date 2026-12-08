@@ -145,6 +145,12 @@ describe('[05 v1.0.72 QA14-10] "Not received" between days is recorded and shown
     ok(await post(hub, m, 'record-card-settlement', 'RecordCardSettlement', { mode_id: 'card', typed_total_minor: 0 }));
     ok(await post(hub, m, 'close-business-day', 'CloseBusinessDay', {}));
     expect((JSON.parse(db().prepare('SELECT report_json FROM z_reports WHERE z_no = 1').pluck().get() as string) as { not_received: { count: number } }).not_received.count).toBe(1);
+    // ⚠️ 05 v1.0.73 QA15-7 (MAJOR): the day report names who marked it ("marked by Imran", never "marked by —") — the Z
+    // list's names hold every id of `not_received.marked_by` (an array: its ids were never looked up)
+    const zl = await read<{ reports: Array<{ z_no: number; report: { not_received: { marked_by?: string[] } }; staff_names: Record<string, string> }> }>(m, '/queries/z-reports');
+    const dr1 = zl.reports.find((r) => r.z_no === 1)!;
+    expect(dr1.report.not_received.marked_by).toEqual([STAFF.manager]);
+    expect(dr1.staff_names[STAFF.manager], 'QA15-7: the marker is named').toEqual(expect.any(String));
     hub.clock.advance(60_000);
     openDay(hub, { menu: menu(billingDoc()), stock: { [FX.stock]: 1_000_000, [VX.naanStock]: 1_000 } });
     const x2 = await read<{ report: { not_received: { count: number; amount_minor: number } } }>(m, '/queries/x-report');

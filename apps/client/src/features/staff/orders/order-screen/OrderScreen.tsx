@@ -755,10 +755,11 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
   // ⚠️ 05 v1.0.60 QA7-2 (R7-2, lead ruling; replaces 02b §8/O17's cart mirror): the customer display shows only the bill
   // the pay panel is taking money for (the method picked, the hub's due at it, a wallet's QR), "Thank you · Rs X" after
   // Paid, else idle — never the cart being built, its lines or a ready time
-  const [paidShown, setPaidShown] = useState<{ order_id: string | null; amount_minor: number } | null>(null);
+  const [paidShown, setPaidShown] = useState<{ order_id: string | null; amount_minor: number; mode_name?: string | null } | null>(null);
+  const payModeRef = useRef<string | null>(null); // ⚠️ 05 v1.0.73 QA15-9: the method last shown, named on the thanks
   const [payShown, setPayShown] = useState<DisplayMessage | null>(null);
   const displayMessage: DisplayMessage =
-    pay === null ? idleDisplay(lang) : paidShown !== null && paidShown.order_id === pay.order_id ? paidDisplay(paidShown.amount_minor, lang) : (payShown ?? idleDisplay(lang));
+    pay === null ? idleDisplay(lang) : paidShown !== null && paidShown.order_id === pay.order_id ? paidDisplay(paidShown.amount_minor, lang, paidShown.mode_name) : (payShown ?? idleDisplay(lang));
   const publisher = useRef<ReturnType<typeof createDisplayPublisher> | null>(null);
   useEffect(() => {
     if (!mirrorCart) return;
@@ -918,8 +919,8 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
           setPaidShown(null);
           setPay(null);
         }}
-        onClosed={(_payment, totalMinor) => setPaidShown({ order_id: pay.order_id, amount_minor: totalMinor })}
-        onPaying={(m) => setPayShown(m === null ? null : payDisplay({ name: m.mode.name, qr: (m.mode as { qr?: { url: string } | null }).qr ?? null }, m.amount_minor, lang))}
+        onClosed={(_payment, totalMinor) => setPaidShown({ order_id: pay.order_id, amount_minor: totalMinor, mode_name: payModeRef.current })}
+        onPaying={(m) => (m !== null && (payModeRef.current = m.mode.name), setPayShown(m === null ? null : payDisplay({ name: m.mode.name, qr: (m.mode as { qr?: { url: string } | null }).qr ?? null }, m.amount_minor, lang)))}
       />
     );
   const undoToast =
