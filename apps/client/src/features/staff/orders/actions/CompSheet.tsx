@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { GroupedLine } from '../view/parts';
 import { childQuantity } from '@pos/domain';
 import { newUlid } from '../../../../app/ulid';
@@ -10,7 +10,7 @@ import { definitiveRefusal } from '../../tables/errors';
 import type { CompLinePayload, CompResult, LineView, SeatingLine } from '../contracts';
 import { MONEY_DIR, money, nextShareMinor } from '../money';
 import { showOrderError, Sheet, type LineOrder } from '../view/LineActions';
-import { compPayload, NOTE_MAX, reasonChips, type ReasonChip } from './comp-reasons';
+import { activeMealPeople, compPayload, NOTE_MAX, reasonChips, searchPeople, whoAteKind, type Consumer, type ReasonChip } from './comp-reasons';
 import { pendingCompsOf } from './pending-comps';
 
 // 02b v1.0.11 §3.9, §6.8 (frames 02b-D33 Comp, CompItYes): give units of a line free. Units stepper, the reason chips
@@ -76,10 +76,24 @@ export function CompSheet({ line, order, units: given, onClose, onDone, onChange
   const [chip, setChip] = useState<ReasonChip | null>(null);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
-  const chips = reasonChips(shell.config.config()?.comp_reason_chips ?? []);
+  const settings = shell.config.config();
+  const chips = reasonChips(settings?.comp_reason_chips ?? []);
   const approval = !shell.permissions.allowed('apply-comp');
   const preview = compPreviewMinor(line, order.lines, units);
-  const payload = compPayload({ order_item_id: line.order_item_id, units, max_units: max, chip, note });
+  // 08c C11 (02b O-2): "Who ate?" after an owner-meal (required) or staff-meal (optional) chip
+  const whoKind = whoAteKind(chip, settings?.comp_reason_chips ?? [], settings?.comp_reason_chip_kinds);
+  const [who, setWho] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+  const staff = useStaffPeople(whoKind === 'staff');
+  const people: Consumer[] = whoKind === 'meal_person' ? activeMealPeople(shell.config.snapshot()?.meal_people) : whoKind === 'staff' ? staff : [];
+  const pickChip = (c: ReasonChip) => {
+    if (c.code !== chip?.code) {
+      setWho(null);
+      setSearch('');
+    }
+    setChip(c);
+  };
+  const payload = compPayload({ order_item_id: line.order_item_id, units, max_units: max, chip, note, who: { kind: whoKind, id: people.some((p) => p.id === who) ? who : null } });
 
   /** one submission = one command_id until a 2xx or a definitive refusal (D32 / M19: a lost reply is never a 2nd comp) */
   const attempt = useRef<{ commandId: string; payload: CompLinePayload } | null>(null);
@@ -173,12 +187,34 @@ export function CompSheet({ line, order, units: given, onClose, onDone, onChange
         </span>
         <div className="chips">
           {chips.map((c) => (
-            <button key={c.code} type="button" className="chip" aria-pressed={chip?.code === c.code} onClick={() => setChip(c)} dir="auto">
+            <button key={c.code} type="button" className="chip" aria-pressed={chip?.code === c.code} onClick={() => pickChip(c)} dir="auto">
               {c.label}
             </button>
           ))}
         </div>
       </div>
+      {whoKind !== null && (
+        <div className="fld" data-who-ate={whoKind}>
+          <span className="fld__l">
+            {t('comp.who_ate')}
+            <small>{whoKind === 'meal_person' ? t('comp.required') : t('comp.optional')}</small>
+          </span>
+          {people.length === 0 ? (
+            whoKind === 'meal_person' && <p className="muted">{t('comp.who_ate_none')}</p>
+          ) : (
+            <>
+              <input className="inp" type="search" dir="auto" aria-label={t('comp.who_ate_search')} placeholder={t('comp.who_ate_search')} value={search} onChange={(e) => setSearch(e.target.value)} />
+              <div className="chips">
+                {searchPeople(people, search).map((p) => (
+                  <button key={p.id} type="button" className="chip" aria-pressed={who === p.id} onClick={() => setWho(who === p.id && whoKind === 'staff' ? null : p.id)} dir="auto">
+                    {p.name}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+      )}
       {chip?.other === true && (
         <label className="fld">
           <span className="fld__l">
@@ -190,4 +226,41 @@ export function CompSheet({ line, order, units: given, onClose, onDone, onChange
       )}
     </Sheet>
   );
+}
+
+/**
+ * 08c C11 (run 4 m-3): every staff member, with and without a PIN, from the lists the staff client already has:
+ * the 00 staff-roster (PIN people) and, for a `view-audit-log` holder, 04 §6.5b audit-staff (everyone in
+ * staff_names; leavers, `in_directory` false, left out). Read once when a staff-meal chip is picked; a failed read
+ * leaves its people out (the picker is optional). Sorted by name.
+ */
+function useStaffPeople(on: boolean): Consumer[] {
+  const shell = useShell();
+  const [people, setPeople] = useState<Consumer[] | null>(null);
+  const loaded = people !== null;
+  const audit = shell.permissions.allowed('view-audit-log');
+  useEffect(() => {
+    if (!on || loaded) return;
+    let live = true;
+    const roster = Promise.resolve()
+      .then(() => shell.api.roster())
+      .then((a) => (a.ok ? a.data.staff.map((p) => ({ id: p.staff_id, name: p.display_name })) : []))
+      .catch(() => [] as Consumer[]);
+    const all = audit
+      ? Promise.resolve()
+          .then(() => shell.api.auditStaff())
+          .then((a) => (a.ok ? a.data.filter((p) => p.in_directory).map((p) => ({ id: p.staff_id, name: p.display_name })) : []))
+          .catch(() => [] as Consumer[])
+      : Promise.resolve([] as Consumer[]);
+    void Promise.all([roster, all]).then(([a, b]) => {
+      if (!live) return;
+      const byId = new Map<string, Consumer>();
+      for (const p of [...a, ...b]) if (!byId.has(p.id)) byId.set(p.id, p);
+      setPeople([...byId.values()].sort((x, y) => x.name.localeCompare(y.name) || x.id.localeCompare(y.id)));
+    });
+    return () => {
+      live = false;
+    };
+  }, [on, loaded, audit, shell.api]);
+  return people ?? [];
 }

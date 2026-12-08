@@ -2690,6 +2690,11 @@ export const en = {
   'comp.required': 'required',
   'comp.waiting_plain': 'Waiting for approval',
   'comp.as_asked': 'amount as asked',
+  // 08c C11, C11a (02b O-2): the comp dialog's "Who ate?" after an owner-meal / staff-meal chip
+  'comp.who_ate': 'Who ate?',
+  'comp.optional': 'optional',
+  'comp.who_ate_search': 'Search by name',
+  'comp.who_ate_none': 'No meal people yet — the owner adds them in the owner app',
   // 27a3 table view orders part, late cards (02b §8 Table view, Late cards)
   'tv.n_orders': '{n} orders',
   'tv.queued_served': 'Queued — sent when the hub is back',

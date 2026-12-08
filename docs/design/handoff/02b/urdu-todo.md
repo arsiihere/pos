@@ -90,3 +90,7 @@ Needs native review as well: the 02b entries of `ur.ts` that are not on a frame 
 - `alert.zone_stock_low.lock`
 - `alert.zone_stock_out.card`
 - `alert.zone_stock_out.lock`
+- `comp.who_ate` (08c O-2)
+- `comp.optional` (08c O-2)
+- `comp.who_ate_search` (08c O-2)
+- `comp.who_ate_none` (08c O-2)
