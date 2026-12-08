@@ -162,7 +162,7 @@ describe('[08c #35 perf, C19] theoreticalUsage and food-cost-day on the 03a peak
     // For the board's "Z2 perf" table (R4, AD-38). No spec budget: recorded only.
     process.stderr.write(
       `[08c #35 R4 AD-38] food-cost-day first ${first.ms.toFixed(2)} ms; ${SAMPLES} samples (ms) — stmt 1 ${row(steps[0]!)}; stmt 2 ${row(steps[1]!)}; stmt 3 ${row(steps[2]!)}; ` +
-        `stmt 4 ${row(steps[3]!)}; in-memory (foodCostOf) ${row(steps[4]!)}; of which one usageOf over the day ${row(steps[5]!)}; foodCostOf beyond usageOf (≤ probe share) ${row(probes)}; whole ${row(totals)}\n`,
+        `stmt 4 ${row(steps[3]!)}; in-memory (foodCostOf) ${row(steps[4]!)}; of which one usageOf over the day ${row(steps[5]!)}; foodCostOf beyond usageOf (upper bound of the probe share) ${row(probes)}; whole ${row(totals)}\n`,
     );
     expect(totals).toHaveLength(SAMPLES);
   }, HOOK_MS);
