@@ -12,7 +12,7 @@ import { billingDayCloseAppender } from '../../src/billing/lanes/day-close';
 import { registerDayCloseAppender, resetDayCloseAppenders } from '../../src/commands/close-business-day';
 import type { CommandCtx } from '../../src/commands/registry';
 import { costOnDayClose, DAY_CLOSE_READ } from '../../src/inventory/sale-cost/day-close';
-import { branchConfig, currentConfigEntry, swapBranchConfig } from '../../src/sync/branch-config-holder';
+import { currentConfigEntry, swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { appendOrder, FX, openSeating, post, signIn, STAFF, VX, type Reply } from '../billing/fixtures';
 import { append, toStage } from '../voids/fixtures';
 import { voidLine } from '../voids/fixtures';
@@ -115,6 +115,14 @@ function markCosted(order_id: string, o: { quantity?: Record<string, number | nu
       cost_status: 'no_recipe',
     })),
   });
+}
+
+/** closeBusinessDay's steps before the post (every open shift counted, the minimum gap 0), so a test can change the entry. */
+async function readyToClose(): Promise<void> {
+  const entry = currentConfigEntry()!;
+  swapBranchConfig({ ...entry, config: { ...entry.config, day_min_gap_hours: 0 } });
+  const open = db().prepare(`SELECT shift_id, staff_id, expected_cash_minor FROM shifts WHERE state = 'open'`).all() as Array<{ shift_id: string; staff_id: string; expected_cash_minor: number }>;
+  for (const s of open) ok(await post(kit!.hub, s.staff_id === kit!.cashier.staffId ? kit!.cashier : kit!.manager, 'count-shift', 'CountShift', { shift_id: s.shift_id, counted_minor: s.expected_cash_minor }), 'CountShift');
 }
 
 /** A copy of `from`'s ItemAdded as a new line `id` on the same order, now (a line added on a later day). */
@@ -279,7 +287,7 @@ describe('[08c §6.2] costOnDayClose — the day-close appender', () => {
     const payloads = costedOf(close);
     expect(payloads.map((p) => [p.order_id, p.lines.map((l) => l.order_item_id)])).toEqual([[t.order_id, [t.lines[1]]]]);
     expect(costRow(t.lines[0]!)).toBeUndefined();
-    expect(logLines('sale_cost.line_without_day')).toEqual([expect.objectContaining({ trigger: 'day_close', lines: 2, order_item_ids: expect.arrayContaining([t.lines[0], other.lines[0]]) })]);
+    expect(logLines('sale_cost.line_without_day')).toEqual([expect.objectContaining({ trigger: 'day_close', bill_id: null, count: 2, order_item_ids: expect.arrayContaining([t.lines[0], other.lines[0]]) })]);
     expect(kit.hub.logs()).not.toContain('sale_cost.failed');
   });
 
@@ -398,12 +406,40 @@ describe('[08c C2a] costOnDayClose — failure isolation (day half of #28)', () 
     kit = await startKit();
     const t = takeaway('BP');
     await carry(t.order_id);
-    const config = branchConfig()!;
-    swapBranchConfig({ ...currentConfigEntry()!, config: { ...config, config_version: 1.5 } as BranchConfig }); // not an int
-    const close = ok(await closeBusinessDay(kit), 'CloseBusinessDay');
+    await readyToClose();
+    swapBranchConfig({ ...currentConfigEntry()!, configVersion: 1.5 }); // the entry's version, not an int
+    const close = ok(await post(kit.hub, kit.manager, 'close-business-day', 'CloseBusinessDay', {}), 'CloseBusinessDay');
     expect(typesOf(close.events)).not.toContain('OrderCosted');
     expect(typesOf(close.events)).toContain('BusinessDayClosed');
     expect(logLines('sale_cost.failed')).toEqual([expect.objectContaining({ trigger: 'day_close', bill_id: null, code: 'payload_invalid', order_id: t.order_id })]);
+  });
+
+  it('[08c #28] an error that ended the transaction (read 1 after ROLLBACK, SQLITE_FULL) → CloseBusinessDay fails, nothing committed; the retry closes exactly once', async () => {
+    kit = await startKit();
+    const t = takeaway('RT');
+    await carry(t.order_id);
+    await readyToClose();
+    const hubDb = db();
+    const realPrepare = hubDb.prepare.bind(hubDb);
+    hubDb.prepare = ((sql: string) => {
+      if (sql === DAY_CLOSE_READ) {
+        hubDb.exec('ROLLBACK');
+        throw Object.assign(new Error('database or disk is full'), { code: 'SQLITE_FULL' });
+      }
+      return realPrepare(sql);
+    }) as typeof hubDb.prepare;
+    const before = lastSeq();
+    const failed = await post(kit.hub, kit.manager, 'close-business-day', 'CloseBusinessDay', {}, 'cmd-close-full');
+    hubDb.prepare = realPrepare as typeof hubDb.prepare;
+    expect(failed.status).toBe(500);
+    expect(lastSeq()).toBe(before);
+    expect(db().prepare(`SELECT COUNT(*) FROM events WHERE event_type IN ('ZReportIssued', 'BusinessDayClosed', 'OrderCosted')`).pluck().get()).toBe(0);
+    expect(db().prepare('SELECT COUNT(*) FROM processed_commands WHERE command_id = ?').pluck().get('cmd-close-full')).toBe(0);
+    expect((kit.hub.deps.state.get() as { business_day: { closed_at: number | null } }).business_day.closed_at).toBeNull();
+    const retry = ok(await post(kit.hub, kit.manager, 'close-business-day', 'CloseBusinessDay', {}, 'cmd-close-full'), 'CloseBusinessDay retry');
+    expect(typesOf(retry.events).filter((x) => x === 'BusinessDayClosed')).toHaveLength(1);
+    for (const type of ['ZReportIssued', 'BusinessDayClosed']) expect(db().prepare('SELECT COUNT(*) FROM events WHERE event_type = ?').pluck().get(type)).toBe(1);
+    expect(costedOf(retry).map((p) => p.order_id)).toEqual([t.order_id]);
   });
 
   it('[08c #28] an error that ended the transaction (!inTransaction) is rethrown; any other error → []', () => {
