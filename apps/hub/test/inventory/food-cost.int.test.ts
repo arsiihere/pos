@@ -394,6 +394,40 @@ describe('[08c §6.6] GET /admin/queries/food-cost-day', () => {
     });
   });
 
+  it('[08c #29] uncovered_top reason recipe_not_in_config (owner 2026-12-08): a costed line whose recipe version is gone from the applied config (republished past the kept versions); a real partial stays partial_cost; coverage_bp and item status unchanged (AD-36)', async () => {
+    await start();
+    const base = branchConfig()!;
+    const naan = base.items.find((i) => i.item_id === FX.naan)!;
+    useConfig({}, { ...base, items: [...base.items, { ...naan, item_id: 'I_PR', name: 'Paratha', sort_order: 130 }, { ...naan, item_id: 'I_KU', name: 'Kulcha', sort_order: 131 }] });
+    const old = { item: 'V-NAAN-1', options: [], linked: [] } as unknown as Line['recipe_version_ids']; // a superseded version no longer in the snapshot
+    const live = { item: 'V-NAAN', options: [], linked: [] } as unknown as Line['recipe_version_ids']; // the clones' live version
+    const one = (order_item_id: string, item_id: string, over: Over) => {
+      const o = takeaway([{ order_item_id, item_id }]);
+      costAll(o, { [order_item_id]: over });
+      return o;
+    };
+    const orders = [
+      one('RN_N', FX.naan, { recipe_version_ids: old }), // costed under V-NAAN-1 → recipe_not_in_config
+      one('RN_K', FX.piece, {}), // costed under V-KAR (present) → covered
+      one('RN_P1', 'I_PR', { recipe_version_ids: old }), // Paratha: recipe_not_in_config + partial_cost → recipe_not_in_config
+      one('RN_P2', 'I_PR', { cost_status: 'partial', recipe_version_ids: live }),
+      one('RN_Q', 'I_KU', { cost_status: 'partial', recipe_version_ids: live }), // Kulcha: a real partial (its version present) → partial_cost
+    ];
+    for (const o of orders) await closeBill(kit!, { order_id: o });
+    const d = await day();
+    expect(Object.fromEntries(d.uncovered_top.map((u) => [u.name, [u.reason, u.revenue_minor]]))).toEqual({
+      Naan: ['recipe_not_in_config', netOf('RN_N')],
+      Paratha: ['recipe_not_in_config', netOf('RN_P1') + netOf('RN_P2')],
+      Kulcha: ['partial_cost', netOf('RN_Q')],
+    });
+    // AD-36 stands: only the karahi is covered; the exact bp, independent of the reason
+    const total = ['RN_N', 'RN_K', 'RN_P1', 'RN_P2', 'RN_Q'].reduce((s, id) => s + netOf(id), 0);
+    expect(d.totals.coverage_bp).toBe(Math.round((netOf('RN_K') * 10_000) / total));
+    expect(d.totals.coverage_bp).toBeLessThan(10_000);
+    const statusOf = (id: string) => d.items.find((i) => 'item_id' in i && i.item_id === id)?.status;
+    expect([statusOf(FX.naan), statusOf(FX.piece), statusOf('I_PR'), statusOf('I_KU')]).toEqual(['partial', 'costed', 'partial', 'partial']);
+  });
+
   it('[08c #29] uncovered_top: more than ten uncovered items → exactly the ten largest revenues; a tie by name, plain code-unit order', async () => {
     await start();
     // 12 synthetic menu items (naan clones), uncosted: prices 1 000 … 10 000, and two at 12 000 named 'Xa' / 'XB'

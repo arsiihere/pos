@@ -176,7 +176,8 @@ const isStr = (v: unknown): v is string => typeof v === 'string';
 const isPosInt = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v > 0;
 const CATEGORIES = new Set<string>(COMP_CATEGORIES);
 const DISPOSITIONS = new Set<string>(['wastage', 'staff_meal', 'moved', 'other']);
-const REASON_ORDER: readonly UncoveredReason[] = ['no_cost_row', 'item_no_recipe', 'option_no_recipe', 'partial_cost'];
+/** §6.6's order; `recipe_not_in_config` right before `partial_cost` (owner 2026-12-08). */
+const REASON_ORDER: readonly UncoveredReason[] = ['no_cost_row', 'item_no_recipe', 'option_no_recipe', 'recipe_not_in_config', 'partial_cost'];
 
 interface Comp {
   seq: number;
@@ -255,7 +256,7 @@ function nonDealCoverage(inputs: CostInputs, l: DayLine): LineCoverage {
     const probe = usageOf(inputs, [l], [{ ...PROBE, order_item_id: l.order_item_id }], [], NO_COUNTS);
     if (probe.coverage_bp === 10_000) return { covered: true, reason: null };
   }
-  return lineCoverage(l, { partial: true, quantityKnown: true });
+  return lineCoverage(l, { partial: true, quantityKnown: true }, undefined, inputs.versions);
 }
 
 export interface FoodCostInput {
