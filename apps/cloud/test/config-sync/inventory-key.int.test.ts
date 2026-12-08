@@ -447,20 +447,20 @@ describe('[08b §5.3, B15] snapshot inventory key', () => {
     expect(line[0]).toMatchObject({ msg: 'inventory_key_invalid', branch_id: lakeCity(), issues: [`prices.${index}.created_at`] });
   });
 
-  it('[08b #25] builder ≤ 28; sync config-only ≤ 33, with directory ≤ 40 (01a A-4, 01b B-x)', async () => {
+  it('[08b #25] builder ≤ 29; sync config-only ≤ 34, with directory ≤ 41 (01a A-4, 01b B-x; [08c A-2] + 1 meal_people)', async () => {
     await seedRecipes();
     const { statements } = await buildCounted();
-    expect(statements).toBe(28); // 23 + 5 (items, units, prices, yields, versions with lines)
-    expect(statements).toBeLessThanOrEqual(28);
+    expect(statements).toBe(29); // 23 + 5 (items, units, prices, yields, versions with lines); [08c A-2] + 1 meal_people
+    expect(statements).toBeLessThanOrEqual(29);
     const v = await versions();
     const configOnly = await poll(v.config - 1, v.directory);
     expect(configOnly.statusCode).toBe(200);
     expect(configOnly.json().data.config.snapshot.inventory.recipes.length).toBeGreaterThan(0);
-    expect(counter.count).toBeLessThanOrEqual(33);
+    expect(counter.count).toBeLessThanOrEqual(34); // [08c A-2] + 1 meal_people
     const both = await poll(v.config - 1, v.directory - 1);
     expect(both.statusCode).toBe(200);
     expect(both.json().data.directory).not.toBeNull();
-    expect(counter.count).toBeLessThanOrEqual(40);
+    expect(counter.count).toBeLessThanOrEqual(41); // [08c A-2] + 1 meal_people
   });
 
   it('[08b #27] hash stability (M-2): two builds of one config_version, the second after a market rate\'s valid_until_at, have equal hashes', async () => {
