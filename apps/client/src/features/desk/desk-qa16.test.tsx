@@ -194,3 +194,22 @@ describe('[05 v1.0.74 QA16-12] a discount request names its bill in my waiting r
     expect($('[data-mine]')!.textContent).toMatch(/(T7|Table 7) · Discount · /);
   });
 });
+
+// QA16-16 MINOR (QA14-24): "Family" + Enter with Family 1 and Family 2 waiting — the lead ruling: only a single match
+// opens; two → nothing opens, the list shows both, the text stays
+describe('[05 v1.0.74 QA16-16] two matches + Enter → nothing opens, the list shows both', () => {
+  it('"Family" with Family 1 and Family 2 → no bill opens; both rows listed', async () => {
+    const data = createFixtureDesk({ now: NOW });
+    const bills = [...data.internals().bills.values()];
+    bills[0]!.seed = { ...bills[0]!.seed, id: 'Family 1' };
+    bills[1]!.seed = { ...bills[1]!.seed, id: 'Family 2' };
+    m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
+    await flush(8);
+    for (const k of 'Family') await press(k);
+    await press('Enter');
+    await flush(8);
+    expect($('.dk-row.is-sel'), 'no bill opens').toBeNull();
+    expect(($('[data-q]') as HTMLInputElement).value).toBe('Family');
+    expect($$('.dk-list .dk-row .dk-id').map((x) => x.textContent)).toEqual(expect.arrayContaining(['Family 1', 'Family 2']));
+  });
+});
