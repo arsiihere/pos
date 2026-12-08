@@ -40,6 +40,7 @@ vi.mock('../../src/inventory/sale-cost/projection', async (importOriginal) => {
  * 08c's first code commit) with this file's setup and meters: a takeaway of 1 naan line → 25, of 3 naan lines → 29 (handler 3 both). A hub without
  * the `sale_cost` projection must still read exactly these (O-3's `added_seq` rides in the existing INSERT).
  */
+// If another module later changes the SubmitOrder append, update this pin with a comment naming its spec row.
 const PRE_08C_APPEND = { 1: 25, 3: 29 } as const;
 /** 02b §3.2: a takeaway's SubmitOrder handler (measured the same way at the base; unchanged by 08c). */
 const PRE_08C_HANDLER = 3;
@@ -60,7 +61,7 @@ const ok = (r: Reply): Reply => {
 };
 
 /** Meters the statements of every later `tx.append` the writer runs (the route's append: event rows + every fold + checkpoints). */
-function meterWriterAppend(h: TestHub): { readonly append: number } {
+function meterWriterAppend(h: TestHub): { readonly append: number; reset(): void } {
   const counter = statementCounter(h.deps.db);
   const writer = h.deps.writer;
   const realRun = writer.run.bind(writer);
@@ -80,6 +81,9 @@ function meterWriterAppend(h: TestHub): { readonly append: number } {
   return {
     get append() {
       return state.append;
+    },
+    reset() {
+      state.append = 0;
     },
   };
 }
@@ -104,6 +108,7 @@ async function submit(saleCost: boolean, lines: 1 | 3): Promise<Measured> {
   const meter = meterCommand(hub, 'submit-order');
   const appended = meterWriterAppend(hub);
   const payload = { order_id: `SO${lines}`, order_type: 'takeaway', lines: Array.from({ length: lines }, (_, i) => ({ order_item_id: `SO${lines}_N${i + 1}`, item_id: FX.naan, quantity: 1 })) };
+  appended.reset(); // only the SubmitOrder's append is counted
   const reply = ok(await post(hub, who, 'submit-order', 'SubmitOrder', payload));
   expect(meter.calls).toBe(1);
   return { handler: meter.handler!, folds: meter.folds!, append: appended.append, applies: sw.applies, reply, hub };
