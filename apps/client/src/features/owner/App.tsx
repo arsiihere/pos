@@ -14,6 +14,7 @@ import { DealList } from './deals/DealList';
 import { FloorsView } from './floors/FloorsView';
 import { GuardProvider, useLeave } from './guard';
 import { LoginView } from './login/LoginView';
+import { MealPeopleView } from './meal-people/MealPeopleView';
 import { MenuView } from './menu/MenuView';
 import { Shell } from './Shell';
 import { SizeGroupForm } from './size-groups/SizeGroupForm';
@@ -200,6 +201,8 @@ function Routes({
         {owner.name === 'recipe_edit' && (
           <RecipeEditor key={owner.id} api={api} recipeId={owner.id} branchIds={allowed} branchId={branchId} onBranch={chooseBranch} />
         )}
+        {/* 08 v1.4 Part C §8 item 3: the owner's Meal people (tenant-wide) */}
+        {owner.name === 'meal_people' && <MealPeopleView api={api} />}
       </Shell>
     );
   }
