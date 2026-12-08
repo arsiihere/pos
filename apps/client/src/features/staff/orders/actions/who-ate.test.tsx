@@ -61,7 +61,6 @@ const PERMS: Record<string, Resolution> = {
   'mark-item-returned': { grant: 'allowed', scope: 'branch' },
   'take-order': { grant: 'allowed', scope: 'branch' },
   'apply-comp': { grant: 'requires_approval', approver_role_ids: ['R-MGR'], scope: 'branch' },
-  'view-audit-log': { grant: 'allowed', scope: 'branch' },
 };
 
 const ok = <T,>(data: T) => ({ ok: true as const, data });
@@ -74,20 +73,18 @@ const MEAL_PEOPLE = [
   { meal_person_id: 'MP-3', name: 'Sana', active: true },
 ];
 
-function makeShell(o: { meal_people?: unknown[] | undefined; noMealPeopleKey?: boolean } = {}) {
+function makeShell(o: { meal_people?: unknown[] | undefined; noMealPeopleKey?: boolean; compAnswer?: () => unknown } = {}) {
   const live = createLiveBus();
-  const command = vi.fn(async (..._args: [type: string, payload: unknown, opts?: { commandId?: string }]) => ok({ alert_id: 'A1', pending: true as const, value_minor: 220_000 }));
+  const command = vi.fn(async (..._args: [type: string, payload: unknown, opts?: { commandId?: string }]) => (o.compAnswer ?? (() => ok({ alert_id: 'A1', pending: true as const, value_minor: 220_000 })))());
+  const refresh = vi.fn(async () => {});
   const query = vi.fn(async () => ok({ requests: [] }));
-  // 00 staff-roster: people with a PIN only (01b B3)
-  const roster = vi.fn(async () => ok({ staff: [{ staff_id: 'ST-ALI', display_name: 'Ali', locked_until: null }, { staff_id: 'ST-ZARA', display_name: 'Zara', locked_until: null }], active_session: null }));
-  // 04 §6.5b audit-staff: everyone in staff_names (no-PIN people too), leavers marked in_directory false
-  const auditStaff = vi.fn(async () =>
-    ok([
-      { staff_id: 'ST-ALI', display_name: 'Ali', in_directory: true },
-      { staff_id: 'ST-NOPIN', display_name: 'Karim (dishwasher)', in_directory: true },
-      { staff_id: 'ST-LEFT', display_name: 'Left Already', in_directory: false },
-      { staff_id: 'ST-ZARA', display_name: 'Zara', in_directory: true },
-    ]),
+  // 00 staff-roster: `staff` = people with a PIN (01b B3); 08c G-3 (a): + `no_pin_staff` (ids and names only)
+  const roster = vi.fn(async () =>
+    ok({
+      staff: [{ staff_id: 'ST-ZARA', display_name: 'Zara', locked_until: null }, { staff_id: 'ST-ALI', display_name: 'Ali', locked_until: null }],
+      active_session: null,
+      no_pin_staff: [{ staff_id: 'ST-NOPIN', name: 'Karim (dishwasher)' }, { staff_id: 'ST-ALI', name: 'Ali' }],
+    }),
   );
   const calls = (type: string) => command.mock.calls.filter((c) => c[0] === type).map((c) => c[1] as Record<string, unknown>);
   const snapshot = { items: [{ item_id: 'KARAHI', price_minor: 220_000 }], ...(o.noMealPeopleKey === true ? {} : { meal_people: o.meal_people ?? MEAL_PEOPLE }) };
@@ -95,19 +92,19 @@ function makeShell(o: { meal_people?: unknown[] | undefined; noMealPeopleKey?: b
     device: { token: 'D', id: 'DEV', type: 'tablet' },
     live,
     orders: {} as unknown as OrdersApi,
-    api: { command, query, roster, auditStaff },
+    api: { command, query, roster },
     tables: { tableMap: vi.fn(async () => ok({ as_of_seq: 1, floors: [] })) },
     permissions: createPermissions(PERMS),
     toasts: createToastBus(),
     enqueue: Object.assign(vi.fn(), { pendingFor: () => 0, pendingCount: () => 0, subscribe: () => () => {} }),
     clock: { nowMs: () => NOW, utcOffsetMs: OFFSET },
-    config: { snapshot: () => snapshot, config: () => ({ comp_reason_chips: CHIPS, comp_reason_chip_kinds: KINDS, zone_undo_ms: 300_000 }) },
+    config: { refresh, snapshot: () => snapshot, config: () => ({ comp_reason_chips: CHIPS, comp_reason_chip_kinds: KINDS, zone_undo_ms: 300_000 }) },
     me: { staff_id: 'ST-ALI', name: 'Ali' },
     online: true,
     phone: false,
     portrait: false,
   } as unknown as Shell;
-  return { shell, calls, roster, auditStaff };
+  return { shell, calls, roster, refresh };
 }
 
 const order = (lines: SeatingLine[]): LineOrder => ({ order_id: 'O1', order_type: 'dine_in', ident: 'F4', billed: false, lines, seating_id: 'S4', table_id: 'F4' });
@@ -193,7 +190,7 @@ describe('[08c #34] staff comp dialog "Who ate?" (C11, C11a; 02b O-2)', () => {
     const d = await openWith(s.shell, 'Staff food');
     expect(d.picker()?.textContent).toContain('Who ate?');
     expect(d.picker()?.textContent).toContain('optional');
-    // PIN staff (roster) and no-PIN staff (audit-staff, in the directory); a leaver is not listed
+    // PIN staff (roster `staff`) and no-PIN staff (roster `no_pin_staff`), one row per person, sorted by name
     expect(d.people()).toEqual(['Ali', 'Karim (dishwasher)', 'Zara']);
     expect(d.send().disabled).toBe(false);
     d.m.click(d.send());
@@ -235,5 +232,42 @@ describe('[08c #34] staff comp dialog "Who ate?" (C11, C11a; 02b O-2)', () => {
     expect(card.textContent).toContain('Waiting for approval — Rs 2,200 comp');
     expect(card.textContent).toContain('Chicken Karahi ×1 · Owner food · amount as asked');
     expect(card.textContent).not.toContain('Bilal');
+  });
+
+  const refusal = (status: number, code: string, details: Record<string, unknown>) => () => ({ ok: false, error: { kind: 'api', status, code, details } });
+
+  it('[08c #34] 404 MEAL_PERSON_NOT_FOUND: "pick again", the choice cleared, the snapshot read again, the dialog stays', async () => {
+    const s = makeShell({ compAnswer: refusal(404, 'MEAL_PERSON_NOT_FOUND', { meal_person_id: 'MP-3' }) });
+    const d = await openWith(s.shell, 'Owner food');
+    d.m.click(d.m.button('Sana', d.picker()!));
+    d.m.click(d.send());
+    await flush();
+    expect(s.shell.toasts.current()?.text).toBe('That person is no longer on the list — pick who ate again');
+    expect(s.refresh).toHaveBeenCalledTimes(1);
+    expect(d.m.container.querySelector('.dlg')).not.toBeNull();
+    expect(d.send().disabled).toBe(true);
+  });
+
+  it('[08c #34] 404 STAFF_NOT_FOUND: "pick again", the staff list read again; Send allowed without a choice', async () => {
+    const s = makeShell({ compAnswer: refusal(404, 'STAFF_NOT_FOUND', { staff_id: 'ST-NOPIN' }) });
+    const d = await openWith(s.shell, 'Staff food');
+    d.m.click(d.m.button('Karim (dishwasher)', d.picker()!));
+    d.m.click(d.send());
+    await flush();
+    expect(s.shell.toasts.current()?.text).toBe('That person is no longer on the list — pick who ate again');
+    expect(s.roster).toHaveBeenCalledTimes(2);
+    expect(d.picker()?.querySelector('[aria-pressed="true"]')).toBeNull();
+    expect(d.send().disabled).toBe(false);
+  });
+
+  it('[08c #34] 400 VALIDATION_FAILED path consumed_by (the chip changed kind): "pick again", the snapshot read again', async () => {
+    const s = makeShell({ compAnswer: refusal(400, 'VALIDATION_FAILED', { issues: [{ path: 'consumed_by', message: "a guest_comp comp takes no consumed_by" }] }) });
+    const d = await openWith(s.shell, 'Staff food');
+    d.m.click(d.m.button('Zara', d.picker()!));
+    d.m.click(d.send());
+    await flush();
+    expect(s.shell.toasts.current()?.text).toBe('This reason changed — pick who ate again');
+    expect(s.refresh).toHaveBeenCalledTimes(1);
+    expect(d.m.container.querySelector('.dlg')).not.toBeNull();
   });
 });
