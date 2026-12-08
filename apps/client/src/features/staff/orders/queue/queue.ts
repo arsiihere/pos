@@ -95,7 +95,12 @@ export interface CommandQueueDeps {
   primaryTables?: () => Promise<ReadonlyMap<string, string> | null>;
   /** ⚠️ 02b v1.0.47 DN-B51 (QA13-2): how long one send waits for an answer (default SEND_ANSWER_MS); then "no answer" */
   answerMs?: number;
+  /** ⚠️ 00 v1.16 CR-7 (QA14-4): how often an open page checks for queued entries a gone page left (default 15 s) */
+  adoptEveryMs?: number;
 }
+
+/** ⚠️ 00 v1.16 CR-7 (QA14-4): the default of `adoptEveryMs` */
+export const ADOPT_EVERY_MS = 15_000;
 
 /** Other live pages of this origin that keep a queue (a second tab). */
 export interface Presence {
@@ -105,6 +110,10 @@ export interface Presence {
   announceRemoved(ids: string[]): void;
   /** another page removed these entries */
   onRemoved(listener: (ids: string[]) => void): () => void;
+  /** ⚠️ 00 v1.16 CR-7: another page is going away (pagehide) — its queued entries are nobody's now */
+  onGone?(listener: () => void): () => void;
+  /** ⚠️ 00 v1.16 CR-7: this page is going away: tell the others */
+  leave?(): void;
   dispose(): void;
 }
 
@@ -144,6 +153,9 @@ export interface CommandQueue {
   discard(entry_id: string): Promise<void>;
   /** the store was read (entries of an earlier page life moved to the log) */
   ready: Promise<void>;
+  /** ⚠️ 00 v1.16 CR-7 (QA14-4): adopt the queued entries in the store that no open page answers for (a page closed or
+   *  crashed) — as at load (QO-1: orders stay queued, sent as the person signed in; the rest to the log) — then drain */
+  adopt(): Promise<void>;
   subscribe(listener: () => void): () => void;
   /** every entry the hub accepted (a replay included) */
   onSent(listener: (notice: SentNotice) => void): () => void;
@@ -266,6 +278,21 @@ export function createCommandQueue(d: CommandQueueDeps): CommandQueue {
     await write(logged);
   };
 
+  /** an entry of another page life (a reload, a page gone): orders stay queued (QO-1), the rest goes to the log (Q-2) */
+  const takeOver = (e: QueueEntry, requeued: QueueEntry[]): QueueEntry => {
+    if (keptAtLoad(e)) {
+      adopted.add(e.entry_id);
+      if (e.state === 'queued') return e;
+      // QO-1: a BUG-1 entry (an order a build before v1.0.32 moved to the log at load) is queued again
+      const again: QueueEntry = { ...e, state: 'queued' };
+      delete again.log_reason;
+      delete again.log_details;
+      requeued.push(again);
+      return again;
+    }
+    return e.state === 'queued' ? { ...e, state: 'log' as const, log_reason: LOG_REASON.reloaded } : e;
+  };
+
   const ready = (async () => {
     let stored: QueueEntry[] = [];
     try {
@@ -290,19 +317,7 @@ export function createCommandQueue(d: CommandQueueDeps): CommandQueue {
     }
     const kept = stored.filter((e) => !removedElsewhere.has(e.entry_id));
     const requeued: QueueEntry[] = [];
-    const moved = kept.map((e): QueueEntry => {
-      if (keptAtLoad(e)) {
-        adopted.add(e.entry_id);
-        if (e.state === 'queued') return e;
-        // QO-1: a BUG-1 entry (an order a build before v1.0.32 moved to the log at load) is queued again
-        const again: QueueEntry = { ...e, state: 'queued' };
-        delete again.log_reason;
-        delete again.log_details;
-        requeued.push(again);
-        return again;
-      }
-      return e.state === 'queued' ? { ...e, state: 'log' as const, log_reason: LOG_REASON.reloaded } : e;
-    });
+    const moved = kept.map((e) => takeOver(e, requeued));
     entries = [...moved, ...entries];
     order();
     for (const e of [...moved.filter((x) => x.log_reason === LOG_REASON.reloaded && stored.find((y) => y.entry_id === x.entry_id)?.state === 'queued'), ...requeued]) {
@@ -490,6 +505,46 @@ export function createCommandQueue(d: CommandQueueDeps): CommandQueue {
     return outcomes.get(id) ?? null;
   }
 
+  /** ⚠️ 00 v1.16 CR-7 (QA14-4): queued entries in the store this page does not hold and no open page answers for */
+  let adopting: Promise<void> | null = null;
+  function adopt(): Promise<void> {
+    adopting ??= (async () => {
+      await ready;
+      if (presence === undefined || revoked) return;
+      const held = () => new Set(entries.map((e) => e.entry_id));
+      let stored: QueueEntry[];
+      try {
+        stored = (await d.store.list()).filter((e) => e.state === 'queued' && !held().has(e.entry_id) && !removedElsewhere.has(e.entry_id));
+      } catch {
+        return;
+      }
+      if (stored.length === 0) return;
+      const elsewhere = await presence.ownedElsewhere().catch(() => new Set<string>());
+      // read again: the other page may have sent (and removed) one while it answered (review #162)
+      let still: Set<string>;
+      try {
+        still = new Set((await d.store.list()).map((e) => e.entry_id));
+      } catch {
+        return;
+      }
+      const now = held();
+      const orphans = stored.filter((e) => !elsewhere.has(e.entry_id) && still.has(e.entry_id) && !now.has(e.entry_id) && !removedElsewhere.has(e.entry_id));
+      if (orphans.length === 0) return;
+      const requeued: QueueEntry[] = [];
+      const moved = orphans.map((e) => takeOver(e, requeued));
+      entries = [...entries, ...moved];
+      order();
+      changed();
+      for (const e of moved) if (e.state === 'log') await write(e);
+      void drain();
+    })().finally(() => {
+      adopting = null;
+    });
+    return adopting;
+  }
+  const adoptTimer = presence === undefined ? null : setInterval(() => void adopt(), d.adoptEveryMs ?? ADOPT_EVERY_MS);
+  const offGone = presence?.onGone?.(() => void adopt()) ?? (() => {});
+
   const off = d.live.subscribe((m) => {
     if (m.kind === 'reconnect' || m.kind === 'catch_up') void drain();
     // QR2-1: a day opened — the orders waiting for it go now
@@ -608,6 +663,7 @@ export function createCommandQueue(d: CommandQueueDeps): CommandQueue {
       await refuseDependents(entry_id);
     },
     ready,
+    adopt,
     subscribe(listener) {
       listeners.add(listener);
       return () => void listeners.delete(listener);
@@ -623,6 +679,8 @@ export function createCommandQueue(d: CommandQueueDeps): CommandQueue {
     dispose() {
       off();
       offRemoved();
+      offGone();
+      if (adoptTimer !== null) clearInterval(adoptTimer);
       presence?.dispose();
     },
   };
@@ -648,19 +706,40 @@ export function createBroadcastPresence(mine: () => string[], o: { waitMs?: numb
   const waitMs = o.waitMs ?? 200;
   const heard = new Set<string>();
   const removedListeners = new Set<(ids: string[]) => void>();
+  const goneListeners = new Set<() => void>();
+  /** this page said bye (pagehide): it answers for nothing any more */
+  let left = false;
   if (channel !== null) {
     channel.onmessage = (m: MessageEvent) => {
       const data = m.data as { type?: unknown; from?: unknown; ids?: unknown } | null;
       if (data === null || typeof data !== 'object' || data.from === pageId) return;
       const ids = Array.isArray(data.ids) ? data.ids.filter((id): id is string => typeof id === 'string') : [];
-      if (data.type === 'who') channel.postMessage({ type: 'here', from: pageId, ids: mine() });
+      if (data.type === 'who') {
+        if (!left) channel.postMessage({ type: 'here', from: pageId, ids: mine() });
+      }
       else if (data.type === 'here') for (const id of ids) heard.add(id);
       else if (data.type === 'removed') for (const l of [...removedListeners]) l(ids);
+      else if (data.type === 'bye') for (const l of [...goneListeners]) l();
     };
+  }
+  // ⚠️ 00 v1.16 CR-7: a page that closes tells the others (a crash does not: their periodic check adopts its entries)
+  const onPageHide = () => {
+    left = true;
+    channel?.postMessage({ type: 'bye', from: pageId });
+  };
+  // a page restored from the back/forward cache answers again
+  const onPageShow = () => {
+    left = false;
+  };
+  if (typeof window !== 'undefined') {
+    window.addEventListener('pagehide', onPageHide);
+    window.addEventListener('pageshow', onPageShow);
   }
   return {
     ownedElsewhere() {
       if (channel === null) return Promise.resolve(new Set<string>());
+      // ⚠️ 00 v1.16 CR-7 (QA14-4): only the pages that answer THIS ask own entries (a page gone answers no more)
+      heard.clear();
       channel.postMessage({ type: 'who', from: pageId });
       return new Promise((resolve) => setTimeout(() => resolve(new Set(heard)), waitMs));
     },
@@ -671,7 +750,16 @@ export function createBroadcastPresence(mine: () => string[], o: { waitMs?: numb
       removedListeners.add(listener);
       return () => void removedListeners.delete(listener);
     },
+    onGone(listener) {
+      goneListeners.add(listener);
+      return () => void goneListeners.delete(listener);
+    },
+    leave: onPageHide,
     dispose() {
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('pagehide', onPageHide);
+        window.removeEventListener('pageshow', onPageShow);
+      }
       channel?.close();
     },
   };
