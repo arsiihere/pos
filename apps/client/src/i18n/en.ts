@@ -2850,8 +2850,9 @@ export const en = {
   // printed tag and reprint (03c-C01–C03)
   'print.reprinting_one': 'Reprinting 1 ticket', // ⚠️ 03c v1.0.22 PQ10-5 (R10-16)
   'print.tag.printed': 'Printed',
-  // ⚠️ 03c v1.0.28 PQ16-1 (QA16-26): a printing station's line with no ticket on paper yet
-  'print.tag.not_yet': 'Not printed yet',
+  // ⚠️ 03c v1.0.28 PQ16-1 (QA16-26, lead ruling): a printing station's line whose ticket is not out yet — neutral, never
+  // the failure warning
+  'print.tag.prints_later': 'Prints when started',
   'print.reprint': 'Reprint',
   'print.reprinting': 'Reprinting {n} tickets',
   'print.reprint_queued': 'It prints when the printer is back',

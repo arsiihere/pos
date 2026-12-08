@@ -1360,7 +1360,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'nav.pass': 'پاس',
   'print.reprinting_one': '1 ٹکٹ دوبارہ پرنٹ ہو رہا ہے',
   'print.tag.printed': 'پرنٹ ہوا',
-  'print.tag.not_yet': 'ابھی پرنٹ نہیں ہوا',
+  'print.tag.prints_later': 'شروع ہونے پر پرنٹ ہوگا',
   'alert.ready_to_serve.dishes': '{identifier} · {n} ڈشیں', // ⚠️ 01d v1.3.25 DN-16a (DN-G26)
   'alert.ready_to_serve.card': 'پیش کرنے کو تیار · {identifier} · {point}',
   'alert.ready_to_serve.lock': 'پیش کرنے کو تیار · {table} · {point}',

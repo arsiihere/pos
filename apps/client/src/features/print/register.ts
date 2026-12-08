@@ -63,9 +63,10 @@ export function registerPrintSlots(transport?: PrintTransport): () => void {
       if (s.printed.has(line.order_item_id)) return { key: 'printed', label: t('print.tag.printed') };
       const on = s.printed.notPrintedOn(line.order_item_id);
       if (on !== null) return { key: 'not_printed', label: fill(t('stage.not_printed'), { printer: on }) };
-      // ⚠️ 03c v1.0.28 PQ16-1 (QA16-26): a line of a printing station with no ticket on paper yet (a batch line before its
-      // load starts, a line still in Next, a job not sent) — "Not printed yet", never no chip
-      return s.printed.prints(line.station_id) ? { key: 'not_yet', label: t('print.tag.not_yet') } : null;
+      // ⚠️ 03c v1.0.28 PQ16-1 (QA16-26, lead ruling): a line of a printing station whose ticket is not out yet (a batch line
+      // before its load starts, a line still in Next) — the neutral "Prints when started", never no chip and never the
+      // warning (that stays "Not printed · <printer>", a real print failure)
+      return s.printed.prints(line.station_id) ? { key: 'prints_later', label: t('print.tag.prints_later') } : null;
     }),
   );
   s.offs.push(

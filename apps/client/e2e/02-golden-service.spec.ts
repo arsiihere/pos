@@ -1256,8 +1256,9 @@ test('[golden service 23 · QA16-7] the tablet loses the network: T-n › Add op
 });
 
 // ⚠️ 03c v1.0.28 PQ16-1 (QA16-26 MINOR): every Pass line of a printing station shows its print chip — the Tandoor Naan
-// (a batch line: no ticket until its load starts) reads "Not printed yet", the Karahi and Handi "Printed" once on paper
-test('[golden service 24 · QA16-26] T-n Karahi + Naan + Handi: the unfired Tandoor Naan reads "Not printed yet" on the Pass; the printed Karahi and Handi read "Printed"; after a reload too', async ({ request }) => {
+// (a batch line: no ticket until its load starts) reads the neutral "Prints when started" (lead ruling: never the
+// warning style, which stays for a real print failure), the Karahi and Handi "Printed" once on paper
+test('[golden service 24 · QA16-26] T-n Karahi + Naan + Handi: the unfired Tandoor Naan reads "Prints when started" (neutral) on the Pass; the printed Karahi and Handi read "Printed"; after a reload too', async ({ request }) => {
   const pass = screens['pass']!.page;
   const { table, page: t } = await freeTable(request, anyFrom(['T1', 'T3', 'T4', 'T5', 'T6', 'T9', 'T10', 'T11']));
   await openFree(t, table);
@@ -1273,8 +1274,9 @@ test('[golden service 24 · QA16-26] T-n Karahi + Naan + Handi: the unfired Tand
   const chip = (name: string) => card.locator('.pl', { hasText: name }).locator('[data-tag]');
   await expect.soft(chip('Chicken Karahi'), 'QA16-26: the Karahi printed').toHaveText('Printed', { timeout: 15_000 });
   await expect.soft(chip('Chicken Handi'), 'QA16-26: the Handi printed').toHaveText('Printed', { timeout: 15_000 });
-  await expect.soft(chip('Naan'), 'QA16-26: the Tandoor Naan has its chip').toHaveText('Not printed yet', { timeout: 15_000 });
+  await expect.soft(chip('Naan'), 'QA16-26: the Tandoor Naan has its chip').toHaveText('Prints when started', { timeout: 15_000 });
+  await expect.soft(chip('Naan'), 'QA16-26: neutral, never the failure warning').not.toHaveClass(/ptag--warn/);
   await pass.reload();
   kashif.token = await ui.signIn(pass, PEOPLE.kashif.name, PEOPLE.kashif.pin);
-  await expect.soft(ui.passCard(pass, table).locator('.pl', { hasText: 'Naan' }).locator('[data-tag]'), 'QA16-26: after a reload too').toHaveText('Not printed yet', { timeout: 15_000 });
+  await expect.soft(ui.passCard(pass, table).locator('.pl', { hasText: 'Naan' }).locator('[data-tag]'), 'QA16-26: after a reload too').toHaveText('Prints when started', { timeout: 15_000 });
 });

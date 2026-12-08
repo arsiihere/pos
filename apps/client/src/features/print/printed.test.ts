@@ -20,15 +20,15 @@ function changes(): { count: () => number; off: () => void } {
 }
 
 describe('printed tag (03c-C01)', () => {
-  // ⚠️ 03c v1.0.28 PQ16-1 (QA16-26): a printing station's line with no ticket on paper yet shows "Not printed yet"
-  it('[03c v1.0.28 PQ16-1] QA16-26: catch-up printing → a line there with no print state reads "Not printed yet"; Printed / Not printed win; a station that does not print shows nothing', () => {
+  // ⚠️ 03c v1.0.28 PQ16-1 (QA16-26, lead ruling): a printing station's line whose ticket is not out yet: "Prints when started"
+  it('[03c v1.0.28 PQ16-1] QA16-26: catch-up printing → a line there with no print state reads "Prints when started" (neutral); Printed / Not printed win; a station that does not print shows nothing', () => {
     stop = registerPrintSlots();
     const seen = changes();
     publishFrame(catchUp({ kds_printed: { order_item_ids: ['L1'], not_printed: [{ printer_name: 'Kitchen printer', order_item_ids: ['L2'] }], printing: ['S-T'] } }));
     expect(seen.count()).toBe(1);
     expect(lineTags(line('L1'))).toEqual([{ key: 'printed', label: 'Printed' }]);
     expect(lineTags(line('L2'))).toEqual([{ key: 'not_printed', label: 'Not printed · Kitchen printer' }]);
-    expect(lineTags(line('L3'))).toEqual([{ key: 'not_yet', label: 'Not printed yet' }]);
+    expect(lineTags(line('L3'))).toEqual([{ key: 'prints_later', label: 'Prints when started' }]);
     expect(lineTags({ ...line('L4'), station_id: 'S-OTHER' })).toEqual([]);
     // its ticket printed: Printed, live
     publishFrame({ type: 'printed_lines', station_id: 'S-T', order_item_ids: ['L3'] });

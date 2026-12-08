@@ -126,7 +126,7 @@ export function printedPart(deps: Pick<HubDeps, 'clock'>): CatchUpPart {
       const body = { order_item_ids: printedOf(db, ids), not_printed: notPrintedOf(db, ids) };
       // ⚠️ 03c v1.0.28 PQ16-1 (QA16-26): a Pass socket also learns which of its point's stations print (1 statement), so
       // a line there with no ticket on paper yet (a batch line before its load starts, a line still in Next) shows
-      // "Not printed yet" — never no chip at all
+      // "Prints when started" (neutral) — never no chip at all
       if (passPoint(socket) === null) return body;
       return { ...body, printing: [...stationHasPrinter(db, stations)].sort() };
     },
