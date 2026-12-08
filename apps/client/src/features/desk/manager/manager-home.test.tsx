@@ -101,6 +101,21 @@ describe('[05 v1.0.43 DU-21] Manager tools (frame ManagerHome)', () => {
     expect(nav).toHaveBeenLastCalledWith('/day-close');
   });
 
+  // ⚠️ 05 v1.0.73 QA15 NITs (desk): "1 things to finish first"; before the day starts the red End of day card had a
+  // "Start day" button
+  it('[05 v1.0.73 QA15 NIT] one blocker reads "1 thing to finish first"', async () => {
+    const { singularFor } = await import('../../../i18n/en');
+    expect(singularFor('{n} things to finish first', ['n'])).toBe('{n} thing to finish first');
+    expect(singularFor('{n} things to finish first', [])).toBe('{n} things to finish first');
+  });
+
+  it('[05 v1.0.73 QA15 NIT] before the day starts: no red End of day card; Start day stands on its own', async () => {
+    await home({ dayOpen: 'closed', startDay: <button type="button" data-start-day="">Start day</button> });
+    expect($('.dk-zone')).toBeNull();
+    expect($('[data-start-day]')).not.toBeNull();
+    expect($('[data-start-day]')!.closest('.dk-zone')).toBeNull();
+  });
+
   it('a read that fails: Bills didn’t load + Try again (DU-27 error)', async () => {
     data.setScenario('error');
     await home();

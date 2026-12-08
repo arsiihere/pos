@@ -63,6 +63,9 @@ export const noEta = (order: SeatingOrder): boolean => {
   return counted.length > 0 && counted.every((l) => isServed(l) || isReady(l));
 };
 
+/** ⚠️ 02b v1.0.49 DN-B56 (QA15-4): a held round the counter removed at pay (05 QA14-12): nothing of it is left */
+export const removedHeld = (order: SeatingOrder): boolean => (order.held_removed ?? 0) > 0 && !order.lines.some((l) => l.live_units > 0);
+
 export function Round({ order, n, utcOffsetMs, selected, onSelect, controls, below, forceOpen = false, onSendHeld, nowMs }: RoundProps) {
   // ⚠️ 02b v1.0.45 DN-B38 (QA2 D2-7 / D2-8): the hub's held_after says this held round is the naan chained after a karahi
   // round — "Held · after karahi" / Send naan; any other held round reads "Held" / Send now (the 60 s guess is gone)
@@ -103,7 +106,15 @@ export function Round({ order, n, utcOffsetMs, selected, onSelect, controls, bel
               {t('dn.held.sent')}
             </span>
           )}
-          {order.held === true && !order.billed && (
+          {/* ⚠️ 02b v1.0.49 DN-B56 (QA15-4 MAJOR): the counter removed this held round at pay — "Removed at the counter",
+              never "Held" / Send now */}
+          {removedHeld(order) && (
+            <span className="stg c-mute" data-round-removed={order.order_id}>
+              <Ico name="x" />
+              {t('dn.held.round_removed')}
+            </span>
+          )}
+          {order.held === true && !order.billed && !removedHeld(order) && (
             <>
               <span className="stg c-warn" data-held-round={order.order_id} {...(afterKarahi ? { 'data-held-after': '' } : {})}>
                 <Ico name={afterKarahi ? 'bread' : 'clock'} />
@@ -158,7 +169,7 @@ export function Round({ order, n, utcOffsetMs, selected, onSelect, controls, bel
             selected={selected === line.order_item_id}
             onSelect={onSelect}
             below={below(line)}
-            held={order.held === true && !order.billed ? (afterKarahi ? 'after' : 'held') : null}
+            held={order.held === true && !order.billed && !removedHeld(order) ? (afterKarahi ? 'after' : 'held') : null}
           >
             {controls(line)}
           </LineRow>

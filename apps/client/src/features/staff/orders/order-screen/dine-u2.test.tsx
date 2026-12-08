@@ -282,7 +282,8 @@ describe('[02a v1.1.14 §8 DN-7, DN-9] the dine-in order screen: Back, leave gua
   it('the bar: "Table T5", "Ground · 6 guests · Bilal", the code, and "‹ Floor" to the floor it came from', async () => {
     const r = rig();
     await screen(r);
-    expect(r.slot.get()).toMatchObject({ label: 'Table T5', code: 'T5', sub: 'Ground · 6 guests · Bilal', screen: 'dine_in', back_to: { route: '/tables?floor=F1', label: 'Floor' } });
+    // ⚠️ 02a v1.1.21 DN-66 (QA15 NIT): 6 guests at the 4-seat T5 warns in the bar too
+    expect(r.slot.get()).toMatchObject({ label: 'Table T5', code: 'T5', sub: 'Ground · ⚠ 6 guests · 4 seats · Bilal', screen: 'dine_in', back_to: { route: '/tables?floor=F1', label: 'Floor' } });
   });
 
   it('a seated table: Send is "Send to T5"; the cart has ×2 ×4 ×6 ×8 on the open line', async () => {

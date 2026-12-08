@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useShell } from '../staff/shell/hooks';
 import { BILL_LIST_FRAMES } from '../billing/frames';
 import type { BillRef } from '../billing/contracts';
@@ -101,6 +101,7 @@ export function DeskRoute({ dayOpen, openRef, onTool }: { dayOpen: boolean | nul
     void data.shift().then((r) => live && setShiftSub((prev) => shiftSubOf(prev, r, offset)));
     return () => void (live = false);
   }, [data, offset]);
+  const onShiftRead = useCallback((r: Parameters<typeof shiftSubOf>[1]) => setShiftSub((prev) => shiftSubOf(prev, r, offset)), [offset]);
   useEffect(() => {
     const slot = shell.contextSlot;
     if (slot === undefined) return;
@@ -161,6 +162,8 @@ export function DeskRoute({ dayOpen, openRef, onTool }: { dayOpen: boolean | nul
         rush={rush}
         openRef={openRef ?? null}
         subscribeLive={subscribe}
+        // ⚠️ 05 v1.0.73 QA15-8: the header's shift line follows the desk's own shift reads (Open shift, a PIN switch)
+        onShiftRead={onShiftRead}
         tablet={shell.device.type === 'tablet'}
         // ⚠️ 05 v1.0.67 SM-5: the one discount rule (desk = phone)
         discountRight={discountRight(shell.permissions)}

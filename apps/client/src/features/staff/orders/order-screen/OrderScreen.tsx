@@ -336,7 +336,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
   // ------------------------------------------------------------------------------------ the seating
   // ⚠️ 02b v1.0.39 S6b-5 (05 v1.0.54 R5-1): `bill_order_id` = an order of the open bill on this screen (the bill the round is for)
   // ⚠️ 02a v1.1.14 §8 (DN-7): `floor_name` / `guests` for the bar's sub-line
-  const [seat, setSeat] = useState<{ ref: SeatingRef; zone_id: string | null; round: number; name: string; paid?: boolean; bill_order_id?: string; floor_name?: string | null; guests?: number | null } | null>(null);
+  const [seat, setSeat] = useState<{ ref: SeatingRef; zone_id: string | null; round: number; name: string; paid?: boolean; bill_order_id?: string; floor_name?: string | null; guests?: number | null; seats?: number | null } | null>(null);
   // dine-in: the seating on the current map; not found (moved, closed) → "This table changed — refreshed", one more
   // read, then Send stays off with a message (Global constraints, TABLE_SEATING_CHANGED rule)
   const [seatMissing, setSeatMissing] = useState(false);
@@ -358,7 +358,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
         for (const zone of fl.zones)
           for (const tile of zone.tables) {
             if (tile.table_id !== id) continue;
-            setSeat({ ref: { table_id: id, seating_id: '' }, zone_id: zone.zone_id, round: 1, name: tile.name, floor_name: fl.name, guests: free!.guests });
+            setSeat({ ref: { table_id: id, seating_id: '' }, zone_id: zone.zone_id, round: 1, name: tile.name, floor_name: fl.name, guests: free!.guests, seats: tile.seats });
             setFreeInfo({ floor_name: fl.name, taken: tile.seating_id === null ? null : { who: tile.holder?.name ?? null } });
             return;
           }
@@ -386,7 +386,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
         // ⚠️ 02b v1.0.38 S6b: the table's bill was paid (every live order billed) — a restored round is never added to it
         const live = orders.ok ? orders.data.orders.filter((o) => !o.cancelled) : [];
         const open = live.find((o) => !o.billed);
-        setSeat({ ref: { table_id: tile.table_id, seating_id: id }, zone_id: zone.zone_id, round: (orders.ok ? orders.data.orders.length : 0) + 1, name: tableCode(tile), floor_name: fl.name, guests: tile.party_size, paid: live.length > 0 && live.every((o) => o.billed), ...(open === undefined ? {} : { bill_order_id: open.order_id }) });
+        setSeat({ ref: { table_id: tile.table_id, seating_id: id }, zone_id: zone.zone_id, round: (orders.ok ? orders.data.orders.length : 0) + 1, name: tableCode(tile), floor_name: fl.name, guests: tile.party_size, seats: tile.seats, paid: live.length > 0 && live.every((o) => o.billed), ...(open === undefined ? {} : { bill_order_id: open.order_id }) });
         return true;
       }
       // ⚠️ 02b v1.0.45 DN-B42: the route's table now — named in the message; its open seating offered ("Open T1's order")
@@ -755,10 +755,11 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
   // ⚠️ 05 v1.0.60 QA7-2 (R7-2, lead ruling; replaces 02b §8/O17's cart mirror): the customer display shows only the bill
   // the pay panel is taking money for (the method picked, the hub's due at it, a wallet's QR), "Thank you · Rs X" after
   // Paid, else idle — never the cart being built, its lines or a ready time
-  const [paidShown, setPaidShown] = useState<{ order_id: string | null; amount_minor: number } | null>(null);
+  const [paidShown, setPaidShown] = useState<{ order_id: string | null; amount_minor: number; mode_name?: string | null } | null>(null);
+  const payModeRef = useRef<string | null>(null); // ⚠️ 05 v1.0.73 QA15-9: the method last shown, named on the thanks
   const [payShown, setPayShown] = useState<DisplayMessage | null>(null);
   const displayMessage: DisplayMessage =
-    pay === null ? idleDisplay(lang) : paidShown !== null && paidShown.order_id === pay.order_id ? paidDisplay(paidShown.amount_minor, lang) : (payShown ?? idleDisplay(lang));
+    pay === null ? idleDisplay(lang) : paidShown !== null && paidShown.order_id === pay.order_id ? paidDisplay(paidShown.amount_minor, lang, paidShown.mode_name) : (payShown ?? idleDisplay(lang));
   const publisher = useRef<ReturnType<typeof createDisplayPublisher> | null>(null);
   useEffect(() => {
     if (!mirrorCart) return;
@@ -918,8 +919,8 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
           setPaidShown(null);
           setPay(null);
         }}
-        onClosed={(_payment, totalMinor) => setPaidShown({ order_id: pay.order_id, amount_minor: totalMinor })}
-        onPaying={(m) => setPayShown(m === null ? null : payDisplay({ name: m.mode.name, qr: (m.mode as { qr?: { url: string } | null }).qr ?? null }, m.amount_minor, lang))}
+        onClosed={(_payment, totalMinor) => setPaidShown({ order_id: pay.order_id, amount_minor: totalMinor, mode_name: payModeRef.current })}
+        onPaying={(m) => (m !== null && (payModeRef.current = m.mode.name), setPayShown(m === null ? null : payDisplay({ name: m.mode.name, qr: (m.mode as { qr?: { url: string } | null }).qr ?? null }, m.amount_minor, lang)))}
       />
     );
   const undoToast =
@@ -975,7 +976,8 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
           label: fill(t('dn.ctx.table'), { c: seat.name }),
           token: null,
           name: null,
-          sub: [dineFloorName, guests === null ? null : fill(t('dn.seat.guests'), { g: String(guests) }), shell.me?.name ?? null].filter((x) => x !== null).join(' · ') || null,
+          // ⚠️ 02a v1.1.21 DN-66 (QA15 NIT): more guests than seats warns here too ("11 guests · 10 seats"), never silent
+          sub: [dineFloorName, guests === null ? null : seat.seats != null && guests > seat.seats ? `⚠ ${fill(t('dn.seat.big_none'), { g: String(guests), n: String(seat.seats) })}` : fill(t('dn.seat.guests'), { g: String(guests) }), shell.me?.name ?? null].filter((x) => x !== null).join(' · ') || null,
           screen: 'dine_in',
           code: seat.name,
           back_to: { route: backTo, label: t('dn.back.floor') },

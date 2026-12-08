@@ -1,0 +1,32 @@
+#!/usr/bin/env node
+/* global process, console */
+// Owner 2026-12-08 (CI speed): split the lane e2e set into N shards by MEASURED time per spec file, not by file order
+// (Playwright's --shard cut by order and gave one shard 17 min, another 6). Prints the spec files for shard i (1-based).
+// Usage: node tools/ci/e2e-shard.mjs <project> <n> <i>   (run from the repo root or apps/client)
+// Timings: tools/ci/e2e-timings.json (seconds per file per project, from a CI run). A file with no timing counts 30 s (3 s if it was
+// timed only on the other project, i.e. it skips here).
+import { readFileSync, readdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const [project, nArg, iArg] = process.argv.slice(2);
+const n = Number(nArg), i = Number(iArg);
+if (!project || !(n >= 1) || !(i >= 1 && i <= n)) { console.error('usage: e2e-shard.mjs <project> <n> <i>'); process.exit(2); }
+const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const SET = ['02b-', 't1-', '03b-', '05-', '02-golden', 'smoke', '02a-map']; // the lane pre-push set (CLAUDE.md)
+const files = readdirSync(join(root, 'apps/client/e2e'))
+  .filter((f) => f.endsWith('.spec.ts') && SET.some((p) => f.startsWith(p)))
+  .sort();
+const all = JSON.parse(readFileSync(join(root, 'tools/ci/e2e-timings.json'), 'utf8'));
+const timings = all[project] ?? {};
+// a file timed on another project but not this one skips here (e.g. the 05- desk specs on the tablet): ~3 s
+const elsewhere = (f) => Object.entries(all).some(([p, t]) => p !== project && f in t);
+const cost = (f) => timings[f] ?? (elsewhere(f) ? 3 : 30);
+// longest first into the lightest bin (LPT); ties by name so every shard computes the same split
+const bins = Array.from({ length: n }, () => ({ t: 0, f: [] }));
+for (const f of [...files].sort((a, b) => cost(b) - cost(a) || a.localeCompare(b))) {
+  const bin = bins.reduce((m, b) => (b.t < m.t ? b : m));
+  bin.t += cost(f); bin.f.push(f);
+}
+process.stdout.write(bins[i - 1].f.map((f) => `e2e/${f}`).join(' ') + '\n');
+console.error(`[e2e-shard] ${project} ${i}/${n}: ${bins[i - 1].f.length} files, ~${Math.round(bins[i - 1].t / 60)} min of tests`);

@@ -99,6 +99,8 @@ export interface ReportInput {
   comp_removals: ReadonlyArray<{ comp_minor: number }>;
   /** 04 `ItemVoided` of the day. */
   voids: ReadonlyArray<{ disposition: string | null; units: number; refund_minor?: number | undefined; comp_voided_minor?: number | undefined }>;
+  /** ⚠️ 05 v1.0.73 QA15-17: the day's held rounds removed at pay (HeldLinesRemoved, audit `held_removed`, 05 v1.0.72 QA14-12) under Comps, voids, reopens; absent when none (R29 additive) */
+  held_removed?: ReadonlyArray<{ amount_minor: number }>;
   /**
    * `BillReopened` of the day with the credit invoices it issued (in `invoices`). `reopen_id` = the BillReopened
    * event's id (the caller supplies it; it is only echoed in a warning).
@@ -428,6 +430,7 @@ export function buildReport(input: ReportInput, opts?: BuildReportOptions): Repo
       removals: { count: input.comp_removals.length, value_minor: sum(input.comp_removals.map((c) => c.comp_minor), 'comp_minor') },
     },
     voids,
+    ...((input.held_removed ?? []).length === 0 ? {} : { held_removed: { count: input.held_removed!.length, value_minor: sum(input.held_removed!.map((h) => h.amount_minor), 'held removed') } }),
     reopens: {
       count: reopens.length,
       value_minor: reopenValue,

@@ -2267,6 +2267,7 @@ export const en = {
   'cart.empty': 'Tap items to add them',
   'cart.from_counter': 'From the counter',
   'cart.food_together': 'Food together',
+  'cart.all_together': 'All together', // ⚠️ 02b v1.0.49 DN-B57 (QA15 NIT): drinks served with the food are not food
   'cart.now': 'Now',
   'cart.all_ready': 'All ready by',
   'cart.part_ready': '{n} ready ~{time}', // 02b v1.0.21 (STAB-5)
@@ -2820,6 +2821,7 @@ export const en = {
   'pass.ready_pick_confirm': 'Ready to serve ({n})',
   'pass.ready_pick_of': '{n} of {total}',
   'pass.ready_at': 'Ready · {time} · {name}',
+  'pass.part_ready': '{n} of {all} ready', // ⚠️ 03b v1.0.30 KQ15-2 (QA15-3): a part Ready — never "Ready" while a line still cooks
   'pass.undo_ready': 'Undo {time}',
   'pass.undo_closed': 'Too late to undo',
   'pass.hand_over': 'Hand over',
@@ -4173,7 +4175,8 @@ export const en = {
   'billing.report.bills_k': 'Bills',
   'billing.report.invoices_n': '{count} invoices',
   'billing.report.invoices_one': '1 invoice',
-  'billing.report.per_bill': 'sales ÷ bills (a split bill counts once)',
+  // ⚠️ 05 v1.0.73 QA15-16: the stated formula is the one the figure uses (report.ts: net of returns; a bill refunded in full leaves the divisor)
+  'billing.report.per_bill': 'net sales ÷ bills (a bill refunded in full is left out; a split bill counts once)',
   'billing.report.fiscal': 'Fiscal',
   'billing.report.kpi_rejected': '{count} not accepted',
   'billing.report.kpi_waiting': '{count} waiting',
@@ -4205,7 +4208,7 @@ export const en = {
   'billing.report.payments': 'Payments by mode',
   'billing.report.mode_in': '{mode} · in',
   'billing.report.mode_back': '{mode} · back',
-  'billing.report.mode_change': '{mode} · change given',
+  'billing.report.mode_change': '{mode} change given · already out of “in” (not added)', // ⚠️ 05 v1.0.73 QA15-17: a memo, never a line that adds
   'billing.report.brought_forward': 'Brought forward',
   'billing.report.carried_forward': 'Carried forward',
   'billing.report.shifts': 'Shifts',
@@ -4246,6 +4249,7 @@ export const en = {
   'billing.report.comp_removals': 'Comp removals',
   'billing.report.voids': 'Voids · {disposition}',
   'billing.report.void_none': 'No disposition',
+  'billing.report.held_removed': 'Held items removed at pay', // ⚠️ 05 v1.0.73 QA15-17
   'billing.report.reopens': 'Reopens',
   'billing.report.by_direct': '{name}',
   'billing.report.by_approved': 'asked {name}, approved {approver}',
@@ -5110,7 +5114,7 @@ export const en = {
   // ⚠️ 02a v1.1.16 §8 (#91): a queued command dropped on replay as TABLE_SEATING_CHANGED (the queue log lists it)
   'dn.t.not_sent': '{n} not sent',
   'dn.t.reopened': 'Reopened',
-  'dn.st.drinks_ready': 'Drinks ready',
+  'dn.st.drinks_ready': 'Counter ready', // ⚠️ 02a v1.1.21 DN-64 (QA15-11): the counter's ready items (a Raita too) — never called drinks
   'dn.st.refunded': 'Refunded',
   'dn.st.ready': 'Food ready',
   'dn.st.food': 'Paid · food coming',
@@ -5128,6 +5132,7 @@ export const en = {
   'dn.held.paid_naan': 'Held naan sent: bill paid',
   'dn.held.paid_items': 'Held items sent: bill paid',
   'dn.held.removed': '{n} items removed at the counter', // ⚠️ 05 v1.0.72 QA14-12: the counter removed a held round at pay
+  'dn.held.round_removed': 'Removed at the counter', // ⚠️ 02b v1.0.49 DN-B56 (QA15-4): a held round the counter removed at pay
   'dn.held.removed_one': '1 item removed at the counter',
   'pass.table_cleared': '· table cleared: pack or hand over',
   'dn.t.ready_n': 'Ready · {n}',
@@ -5199,7 +5204,7 @@ export const en = {
   'dn.prom.late_k': 'Late — was due {t}',
   'dn.prom.late': '{n} min late',
   'dn.prom.late_s': 'Tell the table.',
-  'dn.prom.drinks_k': 'Drinks ready at the counter',
+  'dn.prom.drinks_k': 'Ready at the counter', // ⚠️ 02a v1.1.21 DN-64 (QA15-11)
   'dn.prom.ready_k': 'Food ready at the pass',
   'dn.prom.ready': '{n} dishes',
   'dn.prom.ready_s': 'Take it now.',
@@ -5425,6 +5430,8 @@ export const en = {
   'desk.sm4.net_cash': "Net cash", // ⚠️ 05 v1.0.70
   'billing.sm1.scope_help_every': "Every bill: dine-in, takeaway, parking and pay-later bills all get the service charge.", // ⚠️ 05 v1.0.70
   'desk.sm4.advances_returned': "Advances returned", // ⚠️ 05 v1.0.71
+  'billing.desk.disc_rejected_by': 'Discount rejected · {id} · by {name}', // ⚠️ 05 v1.0.73 QA15-14: a no names its bill
+  'billing.desk.disc_rejected': 'Discount rejected · {id}', // ⚠️ 05 v1.0.73 QA15-14
   'billing.desk.open_failed': "Could not open {id} · check the connection and press Enter again", // ⚠️ 05 v1.0.71
   'alerts.reconnecting_as_of': "Reconnecting… · as of {time}", // ⚠️ 05 v1.0.71
   'billing.report.printed_ack': "Printed · {printer}", // ⚠️ 05 v1.0.71
@@ -5456,12 +5463,12 @@ const ISOLATED = /^[\u2066-\u2068][\s\S]*\u2069$/;
 /** ⚠️ 05 v1.0.58 QA6 NIT ("1 people left", "1 orders"): an English count of exactly 1 takes the singular noun after
  *  its slot — "{n} people" → "{n} person", "{n} orders" → "{n} order", "{count} shifts are" → "{count} shift is". Urdu
  *  (and any text with Arabic script) is left as it is. */
-const SINGULAR: Readonly<Record<string, string>> = { people: 'person', orders: 'order', items: 'item', bills: 'bill', lines: 'line', payments: 'payment', requests: 'request', shifts: 'shift', tables: 'table', days: 'day', drops: 'drop', entries: 'entry', tokens: 'token', returns: 'return', discounts: 'discount', voids: 'void', notes: 'note', minutes: 'minute', dishes: 'dish' }; // ⚠️ 01d v1.3.25 DN-16: + dishes
+const SINGULAR: Readonly<Record<string, string>> = { people: 'person', orders: 'order', items: 'item', bills: 'bill', lines: 'line', payments: 'payment', requests: 'request', shifts: 'shift', tables: 'table', days: 'day', drops: 'drop', entries: 'entry', tokens: 'token', returns: 'return', discounts: 'discount', voids: 'void', notes: 'note', minutes: 'minute', dishes: 'dish', things: 'thing' }; // ⚠️ 01d v1.3.25 DN-16: + dishes; ⚠️ 05 v1.0.73 QA15 NIT: + things
 export function singularFor(text: string, ones: readonly string[]): string {
   if (ones.length === 0 || ARABIC_SCRIPT.test(text)) return text;
   let out = text;
   for (const slot of ones)
-    out = out.replace(new RegExp(`\\{${slot}\\}( [A-Za-z]+)?( (people|orders|items|bills|lines|payments|requests|shifts|tables|days|drops|entries|tokens|returns|discounts|voids|notes|minutes|dishes))( are\\b| need\\b| have\\b)?`, 'g'), (_m, adj: string | undefined, _n: string, noun: string, verb: string | undefined) => `{${slot}}${adj ?? ''} ${SINGULAR[noun]}${verb === undefined ? '' : verb === ' are' ? ' is' : verb === ' need' ? ' needs' : ' has'}`);
+    out = out.replace(new RegExp(`\\{${slot}\\}( [A-Za-z]+)?( (people|orders|items|bills|lines|payments|requests|shifts|tables|days|drops|entries|tokens|returns|discounts|voids|notes|minutes|dishes|things))( are\\b| need\\b| have\\b)?`, 'g'), (_m, adj: string | undefined, _n: string, noun: string, verb: string | undefined) => `{${slot}}${adj ?? ''} ${SINGULAR[noun]}${verb === undefined ? '' : verb === ' are' ? ' is' : verb === ' need' ? ' needs' : ' has'}`);
   return out;
 }
 const isOne = (v: unknown): boolean => v === '1' || v === 1;

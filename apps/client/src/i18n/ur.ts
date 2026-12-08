@@ -1052,6 +1052,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'cart.title': 'آرڈر',
   'cart.from_counter': 'کاؤنٹر سے',
   'cart.food_together': 'کھانا ایک ساتھ',
+  'cart.all_together': 'سب ایک ساتھ',
   'cart.now': 'ابھی',
   'cart.all_ready': 'سب تیار',
   'cart.part_ready': '{n} تیار ~{time}',
@@ -1344,6 +1345,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'pass.ready_pick_confirm': 'پیش کرنے کو تیار ({n})',
   'pass.ready_pick_of': '{total} میں سے {n}',
   'pass.ready_at': 'تیار · {time} · {name}',
+  'pass.part_ready': '{all} میں سے {n} تیار',
   'pass.undo_ready': 'واپس {time}',
   'pass.hand_over': 'حوالے کریں',
   'pass.who_takes': 'کون لے جا رہا ہے؟',
@@ -2684,7 +2686,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'tables.mark.check_old': 'پرانی رقم — دوبارہ پرنٹ کریں', // ⚠️ 05 v1.0.68 QA11-9
   'dn.t.not_sent': '{n} نہیں گئے',
   'dn.t.reopened': 'دوبارہ کھلا',
-  'dn.st.drinks_ready': 'مشروبات تیار',
+  'dn.st.drinks_ready': 'کاؤنٹر پر تیار',
   'dn.st.refunded': 'رقم واپس',
   'dn.st.ready': 'کھانا تیار',
   'dn.st.food': 'ادا · کھانا آ رہا ہے',
@@ -2704,6 +2706,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.held.paid_naan': 'روکا ہوا نان بھیج دیا: بل ادا ہو گیا',
   'dn.held.paid_items': 'روکی ہوئی چیزیں بھیج دیں: بل ادا ہو گیا',
   'dn.held.removed': '{n} چیزیں کاؤنٹر پر ہٹا دی گئیں', // ⚠️ 05 v1.0.72 QA14-12: the counter removed a held round at pay
+  'dn.held.round_removed': 'کاؤنٹر پر ہٹا دیا گیا',
   'dn.held.removed_one': '1 چیز کاؤنٹر پر ہٹا دی گئی',
   'pass.table_cleared': '· میز صاف: پیک کریں یا حوالے کریں',
   'dn.t.ready_n': 'تیار · {n}',
@@ -2775,7 +2778,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.prom.late_k': 'دیر — {t} تک آنا تھا',
   'dn.prom.late': '{n} منٹ دیر',
   'dn.prom.late_s': 'گاہک کو بتائیں۔',
-  'dn.prom.drinks_k': 'مشروبات کاؤنٹر پر تیار',
+  'dn.prom.drinks_k': 'کاؤنٹر پر تیار',
   'dn.prom.ready_k': 'کھانا پاس پر تیار',
   'dn.prom.ready': '{n} ڈشیں',
   'dn.prom.ready_s': 'ابھی لے جائیں۔',
@@ -2991,6 +2994,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'desk.sm4.net_cash': "خالص کیش", // ⚠️ 05 v1.0.70
   'billing.sm1.scope_help_every': "ہر بل: ڈائن اِن، ٹیک اوے، پارکنگ اور بعد میں ادائیگی والے سب بلوں پر سروس چارج لگتا ہے۔", // ⚠️ 05 v1.0.70
   'desk.sm4.advances_returned': "واپس آئے ایڈوانس", // ⚠️ 05 v1.0.71
+  'billing.desk.disc_rejected_by': 'رعایت نامنظور · {id} · {name} نے', // ⚠️ 05 v1.0.73 QA15-14
+  'billing.desk.disc_rejected': 'رعایت نامنظور · {id}', // ⚠️ 05 v1.0.73 QA15-14
   'billing.desk.open_failed': "{id} نہیں کھلا · کنکشن دیکھیں اور دوبارہ Enter دبائیں", // ⚠️ 05 v1.0.71
   'alerts.reconnecting_as_of': "دوبارہ جُڑ رہا ہے… · {time} تک", // ⚠️ 05 v1.0.71
   'billing.report.printed_ack': "پرنٹ ہو گیا · {printer}", // ⚠️ 05 v1.0.71

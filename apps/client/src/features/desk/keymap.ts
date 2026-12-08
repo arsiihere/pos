@@ -5,7 +5,7 @@
 //   bill        : `/` cash · `*` card · `−` QR / wallet · S split · R round-off (asks a manager) · P print again
 //   cash        : digits = customer gave, Backspace, Enter = Paid
 //   card / qr   : letters and digits type the approval code (upper case) / the reference, Enter = Paid
-//   paid        : Enter = next bill, P = print again
+//   paid        : Enter = next bill (with text typed: open the search result), P = print again, letters / digits search
 // A USB 2D scanner "types" `POSB:<code>` + Enter: caught in every phase, its keys never reach the pad (D-23). A `P` is
 // held for SCAN_FLUSH_MS to see whether a scan follows; the desk calls `flush` on a timer. Every key is ignored for
 // KEY_LOCK_MS after a bill opens (D-6) — except a scan, which only opens a bill.
@@ -109,9 +109,15 @@ function mapKey(key: string, c: DeskKeyContext, now: number): DeskKeyAction[] {
       return [];
     }
     case 'paid': {
-      if (key === 'Enter') return [{ kind: 'next' }];
-      if (up === 'P') return [{ kind: 'print_again' }];
+      // ⚠️ 05 v1.0.73 QA15-1 (BLOCKER): the done screen never wins over the cashier — a letter / digit starts a search
+      // (as on any other screen), and Enter with text typed opens the SEARCH result; Enter = Next bill only when nothing
+      // was typed. Esc stays here ("Staying on this bill"); "/" (no method on a paid bill) is ignored.
+      if (key === 'Enter') return [c.search === true ? { kind: 'search_open' } : { kind: 'next' }];
       if (key === 'Escape') return [{ kind: 'search_clear' }];
+      if (key === 'Backspace') return c.search === true ? [{ kind: 'search_back' }] : [];
+      if (c.search === true && key.length === 1) return [{ kind: 'search_type', ch: key }];
+      if (up === 'P') return [{ kind: 'print_again' }];
+      if (isAlnum(key)) return [{ kind: 'search_type', ch: key }];
       return [];
     }
   }
