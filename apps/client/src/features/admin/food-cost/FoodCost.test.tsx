@@ -234,6 +234,26 @@ describe('hub admin Food cost (08 C§6.5, §6.6, §8 item 4; test #35 UI half)',
     expect(returned.textContent).toContain('Too salty');
   });
 
+  it('[08c #35] a comp cost without a comps[] row (a remake → remake_quality, AD-39) still makes its Kind group, never "None"; a returned reason code reads by its billing label', async () => {
+    signIn();
+    const remake: FoodCostDay = {
+      ...DAY,
+      totals: { ...DAY.totals, comp_cost_minor: 45_000, comp_by_category: { staff_meal: 0, owner_meal: 0, guest_comp: 0, remake_quality: 45_000, other: 0 } },
+      comps: [],
+      returned: [{ name: 'Seekh kebab', units: 1, reason_code: 'cold', cost_minor: 24_000 }],
+    };
+    setup({ [dayPath('BD-2')]: ok(remake) });
+    await flush();
+    await openDay('BD-2');
+    const comps = section('comps');
+    expect([...comps.querySelectorAll<HTMLElement>('[data-kind]')].map((g) => g.dataset['kind'])).toEqual(['remake_quality']);
+    expect(comps.textContent).toContain('Remake / quality');
+    expect(comps.textContent).toContain('Rs 450');
+    expect(comps.textContent).not.toContain('None');
+    expect(section('returned').textContent).toContain('Cold');
+    expect(section('returned').textContent).not.toContain('cold');
+  });
+
   it('[08c #35] "All days" goes back to the list without a new read; a refused detail shows its error', async () => {
     signIn();
     const hub = setup({ [dayPath('BD-1')]: refused(403, 'PERMISSION_DENIED', { permission: 'view-reports' }) });

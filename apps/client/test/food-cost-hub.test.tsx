@@ -1,5 +1,6 @@
 // @vitest-environment node
 import './node-dom';
+import '../../hub/test/helpers/no-cloud-network'; // AD-29: the in-process hub never reaches the cloud
 import type { BranchConfig, OrderCostedPayload } from '@pos/events';
 import { afterEach, describe, expect, it } from 'vitest';
 import { flush, mount, type Mounted } from './dom';
@@ -13,7 +14,6 @@ import { writeOrderCosted } from '../../hub/test/inventory/fixtures/order-costed
 import { append, openDay } from '../../hub/test/voids/fixtures';
 import { createFoodCostApi, type FoodCostApi } from '../src/features/admin/food-cost/api';
 import { FoodCostApp } from '../src/features/admin/food-cost/FoodCost';
-import { pctNumber } from '../src/features/admin/food-cost/format';
 import type { FoodCostDay } from '../src/features/admin/food-cost/types';
 
 // 08 v1.4 Part C §6.5, §6.6 (client bullets), §8 item 4, C17, C18; 00 row H-1; test #35 (UI half) against the REAL hub
@@ -128,7 +128,10 @@ async function twoDays(): Promise<{ d1: string; d2: string }> {
   const d1 = ids().at(-1)!;
   expect((await closeBusinessDay(kit)).status).toBe(200);
   openDay(kit.hub, { menu: kitMenu(), stock: KIT_STOCK });
-  useConfig(); // openDay applies its menu: the inventory key and meal people again
+  // openDay applies its own menu snapshot, without the inventory key and the meal people. Without this second apply
+  // D1 is read under a snapshot that no longer holds V-NAAN: its naan lines are then rightly uncovered as partial_cost
+  // (C17, AD-36, OQ-5: a version id no longer in the applied snapshot → partial) and Ali Bhai's name is gone.
+  useConfig();
   return { d1, d2: ids().at(-1)! };
 }
 
@@ -157,23 +160,36 @@ describe('hub admin Food cost on the real hub (08 C§6.5, §6.6, §8 item 4; H-1
     expect(dayRows()[1]!.textContent).toContain('Closed');
 
     await openDayRow(d1);
+    // Pinned (not read back from the payload). D1: naan 100.00 + 100.00 (U3_N 5 − 2 comped = 3, U3_V 3 − 2 voided = 1,
+    // U3_R 3, one returned after the bill → 7 sold at Rs 300 net in all) and one karahi at Rs 1,200, its "Less spicy"
+    // option without a recipe → partial → uncovered. Revenue 150 000 minor; covered 30 000 → 2 000 bp. Costs: 100 per
+    // unit; sold 7 + 1 = 800; comps 100 + 100; void waste 100; staff meal voided 100.
     const real = (await api.day(d1)) as { ok: true; data: FoodCostDay };
-    const t = real.data.totals;
-    expect(typeof t.revenue_minor).toBe('string'); // AD-39: a decimal string
-    expect(t.unreliable && t.coverage_bp < 9_500).toBe(true);
+    expect(real.data.totals).toEqual({
+      revenue_minor: '150000',
+      sold_cost_minor: 800,
+      comp_cost_minor: 200,
+      comp_by_category: { staff_meal: 100, owner_meal: 100, guest_comp: 0, remake_quality: 0, other: 0 },
+      void_waste_cost_minor: 100,
+      staff_meal_voided_cost_minor: 100,
+      fc_bp: 53, // divRound(800 × 10 000, 150 000) = 53.3 → 53
+      fc_all_bp: 80, // (800 + 200 + 100 + 100) × 10 000 / 150 000
+      coverage_bp: 2_000,
+      unreliable: true,
+      uncosted_lines: 0,
+    });
+    expect(real.data.uncovered_top).toEqual([{ name: 'Chicken Karahi', reason: 'option_no_recipe', revenue_minor: 120_000 }]);
     expect(m!.text()).not.toContain('Day still open');
     expect(cell('sales')).toContain('Sales (by order day)');
-    expect(cell('sales')).toContain(`Rs ${Math.round(Number(t.revenue_minor) / 100).toLocaleString('en-US')}`);
+    expect(cell('sales')).toContain('Rs 1,500');
     expect(m!.text()).toContain('Can differ from the day report when a bill was carried, reopened or returned on another day; a bill still open on a later day adds its sales when it closes.');
     for (const name of ['sold', 'comps', 'void_waste']) expect(cell(name)).toContain('Menu cost');
-    expect(cell('fc')).toContain(`${pctNumber(t.fc_bp!)} %`);
-    expect(m!.text()).toContain(`Unreliable — recipes cover ${pctNumber(t.coverage_bp)} % of sales`);
-    const why = [...(section('why')?.querySelectorAll('li') ?? [])].map((li) => li.textContent);
-    const rs = (minor: number) => `Rs ${Math.round(minor / 100).toLocaleString('en-US')}`;
-    const reason = { item_no_recipe: 'item has no recipe', option_no_recipe: 'option has no recipe', partial_cost: 'cost is partial', no_cost_row: 'not costed' } as const;
-    expect(real.data.uncovered_top).toContainEqual({ name: 'Chicken Karahi', reason: 'option_no_recipe', revenue_minor: expect.any(Number) });
-    expect(why).toEqual(real.data.uncovered_top.map((u) => `${u.name} — ${reason[u.reason]} — ${rs(u.revenue_minor)}`));
-    expect(why).toContain(`Chicken Karahi — option has no recipe — ${rs(real.data.uncovered_top.find((u) => u.name === 'Chicken Karahi')!.revenue_minor)}`);
+    expect(cell('sold')).toContain('Rs 8');
+    expect(cell('fc')).toContain('0.5 %');
+    expect(cell('fc_all')).toContain('0.8 %');
+    expect(cell('coverage')).toContain('20 %');
+    expect(m!.text()).toContain('Unreliable — recipes cover 20 % of sales');
+    expect([...(section('why')?.querySelectorAll('li') ?? [])].map((li) => li.textContent)).toEqual(['Chicken Karahi — option has no recipe — Rs 1,200']);
 
     const kinds = [...(section('comps')?.querySelectorAll<HTMLElement>('[data-kind]') ?? [])];
     expect(kinds.map((k) => k.dataset['kind'])).toEqual(['staff_meal', 'owner_meal']);
@@ -186,7 +202,7 @@ describe('hub admin Food cost on the real hub (08 C§6.5, §6.6, §8 item 4; H-1
     expect(cell('staff_meals_voided')).toContain('Rs 1');
     expect(cell('staff_meals_comped')).toContain('Staff meals — comped');
     expect(section('returned')?.textContent).toContain('Returned after the bill');
-    expect(section('returned')?.textContent).toContain('cold');
+    expect(section('returned')?.textContent).toContain('Cold'); // billing.return_reason.cold
     expect(section('items')?.textContent).toContain('Partial'); // the karahi
     expect(reads.filter((u) => u.includes('food-cost'))).toEqual(['/admin/queries/food-cost-days', `/admin/queries/food-cost-day?business_day_id=${d1}`, `/admin/queries/food-cost-day?business_day_id=${d1}`]);
   });
