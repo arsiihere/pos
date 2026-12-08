@@ -11,7 +11,7 @@ export function adminPage(ctx: {
   tenant_id: string;
   branch_id: string;
   branch_name: string;
-  links: { stock: boolean; kitchenScreens: boolean; printers: boolean; fiscal: boolean };
+  links: { stock: boolean; kitchenScreens: boolean; printers: boolean; fiscal: boolean; foodCost: boolean };
 }): string {
   return `${pageHead({ title: 'admin.title', theme: 'light' })}
 <body class="pos-root">
@@ -293,11 +293,13 @@ function stockLink(className) {
 }
 // 00 v1.9.2 §8.2 (Q-43): the 03b / 03c admin pages, shown when the hub serves the build and the admin has
 // manage-devices (both pages need it). 00 v1.12 row H-2: the Fiscal page, shown by manage-fiscal-settings; its page
-// body is 05's, so the tile has no status query.
+// body is 05's, so the tile has no status query. 08c (00 row H-1, M89): the Food cost page, shown by view-reports (true
+// for an allowed or requires_approval grant; a sign-in without the key hides it); its figures are the page's own reads.
 const MODULE_PAGES = [
   { name: 'kitchenScreens', href: '/admin/kitchen-screens/', icon: 'screen', key: 'admin.nav_kitchen_screens', query: '/admin/queries/kds-config', permission: 'manage-devices' },
   { name: 'printers', href: '/admin/printers/', icon: 'printer', key: 'admin.nav_printers', query: '/admin/queries/print-queue', permission: 'manage-devices' },
   { name: 'fiscal', href: '/admin/fiscal/', icon: 'lock', key: 'admin.nav_fiscal', query: null, permission: 'manage-fiscal-settings' },
+  { name: 'foodCost', href: '/admin/food-cost/', icon: 'gauge', key: 'admin.nav_food_cost', query: null, permission: 'view-reports' },
 ];
 function modulePages() {
   return MODULE_PAGES.filter((p) => ctx.links[p.name] === true && can(p.permission));
