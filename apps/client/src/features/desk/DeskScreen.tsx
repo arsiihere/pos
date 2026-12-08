@@ -1942,7 +1942,8 @@ export function DeskScreen(p: DeskScreenProps) {
     wallet_minor: wallets.length === 0 ? null : takenBy('static_qr'),
     unverified: shift !== null && shift !== 'none' && shift.unverified.count > 0 ? shift.unverified : null,
     bills: shift !== null && shift !== 'none' ? shift.bills_count : null,
-    due_minor: rows.reduce((a, r) => a + r.due_minor, 0),
+    // ⚠️ 00 v1.16 CR-9 (QA14-16): not read yet → "—", never "Rs 0"
+    due_minor: read === 'loading' ? null : rows.reduce((a, r) => a + r.due_minor, 0),
   };
   const railMode = read === 'error' ? 'error' : read === 'loading' ? 'loading' : offline ? 'offline' : rows.length === 0 ? 'empty' : 'normal'; // QA12-17
   const asOf = readAt === null ? null : clock(readAt);

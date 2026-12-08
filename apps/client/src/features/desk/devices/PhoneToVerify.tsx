@@ -77,7 +77,7 @@ export function PhoneToVerify(p: PhoneToVerifyProps) {
   const offNow = busy !== null || !p.online;
   return (
     <div className="dk-root dk-root--phone dk-u4-phone" data-phone="verify">
-      <PhoneTop title={dt('ver.title')} sub={dt('ver.total', { n: String(waiting.length), m: money(total) })} count={null} onInbox={p.onInbox} />
+      <PhoneTop title={dt('ver.title')} sub={rows === null ? '—' : dt('ver.total', { n: String(waiting.length), m: money(total) })} count={null} onInbox={p.onInbox} />
       <div className="ph-b">
         {!p.online && (
           <div className="tk-hint dk-u4-err" role="alert">
