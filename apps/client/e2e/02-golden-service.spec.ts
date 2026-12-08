@@ -921,20 +921,31 @@ async function freeTable(request: APIRequestContext, tables: string[]): Promise<
     return { table: x, page: screens[upper ? 'tablet2' : 'tablet1']!.page, waiter: upper ? owais : bilal };
   }
   // the earlier steps hold every table: free one as a waiter would — a paid table cleaned, else a seated table with no
-  // order (Guests left), else a table with everything served paid at the hub and cleaned
-  for (const pass of ['paid', 'seated', 'pay'] as const) {
+  // order (Guests left), else a table with everything served paid at the hub and cleaned, else (owed food) paid and
+  // cleaned anyway by the manager
+  for (const pass of ['paid', 'seated', 'pay', 'owed'] as const) {
     for (const x of tables) {
       const tile = await tileOf(request, bilal, x);
       const upper = /^T(8|9|10|11|12)$/.test(x);
       const waiter = upper ? owais : bilal;
-      // nothing owed to the table (no food coming, no held round), no one ordering at it
-      const settled = tile.food_pending !== true && (tile.unserved_count ?? 0) === 0 && (tile.held_orders ?? 0) === 0 && tile.lock == null;
-      const payable = ['FOOD_ON_TABLE', 'BILL_REQUESTED'].includes(tile.state);
-      if (!settled || !(pass === 'paid' ? tile.state === 'NEEDS_CLEANING' : pass === 'seated' ? tile.state === 'SEATED' : payable)) continue;
-      if (pass === 'pay') await payAtHub(request, sana, x);
       const page = screens[upper ? 'tablet2' : 'tablet1']!.page;
-      await ui.openTable(page, x, floorOf(x));
-      await ui.markClean(page);
+      const free = (held: boolean) => !held && tile.lock == null;
+      // nothing owed to the table (no food coming, no held round), no one ordering at it
+      const settled = tile.food_pending !== true && (tile.unserved_count ?? 0) === 0 && free((tile.held_orders ?? 0) > 0);
+      const billed = ['ORDERED', 'FOOD_ON_TABLE', 'BILL_REQUESTED'].includes(tile.state);
+      if (pass === 'owed') {
+        // the last resort, as golden day's manager does: the bill paid at the hub, then Imran's "Clean anyway"
+        // (02a v1.1.18 DN-49 `unserved_ok`) for food never marked served
+        if (!free((tile.held_orders ?? 0) > 0) || !(billed || tile.state === 'NEEDS_CLEANING')) continue;
+        if (billed) await payAtHub(request, sana, x);
+        const r = await imranOnPhone().command(request, 'CleanTable', { table_id: tile.table_id, seating_id: tile.seating_id, unserved_ok: true });
+        expect(r.status, `${x} cleaned anyway: ${JSON.stringify(r.body)}`).toBe(200);
+      } else {
+        if (!settled || !(pass === 'paid' ? tile.state === 'NEEDS_CLEANING' : pass === 'seated' ? tile.state === 'SEATED' : billed && tile.state !== 'ORDERED')) continue;
+        if (pass === 'pay') await payAtHub(request, sana, x);
+        await ui.openTable(page, x, floorOf(x));
+        await ui.markClean(page);
+      }
       await expect.poll(async () => (await tileOf(request, bilal, x)).state, `${x} cleaned`).toBe('FREE');
       return { table: x, page, waiter };
     }
