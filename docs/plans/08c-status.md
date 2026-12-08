@@ -1,0 +1,144 @@
+# 08c Sale cost — build board
+
+Plan: `08c-plan.md`. Spec: `docs/specs/08_Inventory_Costing_Spec_v1.4.md` **Part C** (= 08c v1.1, APPROVED 2026-12-08), with 05 v1.0.74 (Q-1, Q-2), 02b v1.0.49 (O-1 – O-3), 01a v2.16 (A-0 – A-3), 01b v1.18 (B-1), 00 v1.17 (H-1), Foundation v1.18 §6.2 (F-1), Part B P-5. Integration branch: `module-08c`. Only the integrator (orchestrator session) edits this file.
+
+> **Status (owner summary, newest first):**
+> - 2026-12-08: `module-08c` created at `module-02b-tk` @ `78727cb2` (gate green on that commit); the spec branch (`origin/spec/08c-sale-cost`, not in the base) comes in flattened by PR #627 (docs only, AD-15). `origin/module-08d` has no 08d code yet (it is an ancestor of `module-02b-tk`): nothing to import; 08c builds every "Shared with 08d" piece. P0.0 gap sweep done: **no spec–code contradiction**; small gaps recorded as AD-1 – AD-19. Phase 0 (P0.2 – P0.4) next.
+
+## Gates
+
+| Check | State |
+|---|---|
+| Base | `module-02b-tk` @ `78727cb2` (gate green) → `module-08c` |
+| Spec on `module-08c` | PR #627 (flattened `spec/08c-sale-cost`, docs only) |
+| Hub migration number | last `0041_order_lines_served_by.sql` → **0042** (08d has none yet) |
+| Cloud migration number | last `0027_station_is_counter.sql` → **0028** |
+| `module-*` ruleset | PR only, rebase merge only, required check `gate` (also on create), no force push, no delete |
+| Parallel cloud tests | every cloud test truncates the shared DB: each cloud lane worktree runs with its own `DATABASE_URL=…/pos_test_<task>` (created by the integrator); CI unaffected |
+| `origin/module-08d` | ancestor of `module-02b-tk`, no 08d code: no shared piece to import (re-checked before each wave) |
+
+## P0.0 gap sweep (2026-12-08, `module-02b-tk` @ `78727cb2`)
+
+| Name (plan / spec) | Found | Note |
+|---|---|---|
+| `close-split.ts` `lastOpen` / `OrdersBilled` | `apps/hub/src/billing/commands/close-split.ts:400` (`lastOpen = openRows.length === 1`), `:460–467` (`OrdersBilled`, `BillClosed`), `:490` one `ctx.tx.append(drafts)` | ✓ C2. The appender is called after `:467`, its drafts pushed into the same `drafts` before `:490` (one append, same transaction). `unsentDrafts` (`:320`) are `FireDispatched` of existing lines only: no line added in the close |
+| unweighed-line refusal | `close-split.ts:322–323` (`weight_pending`) | ✓ C6 |
+| `ctx.state.business_day.closed_at` | `CommandCtx.state: EngineState` (`commands/registry.ts:13–33`); `business_day: BusinessDay \| null` (`packages/engine/src/checkpoint.ts:11`), `closed_at` set at `BusinessDayClosed` (`apply-event.ts:1591`) | ✓ C4a flag (0 statements). close-split itself does not read it (it uses the bill head, `:250`) |
+| `registerDayCloseAppender` | `apps/hub/src/commands/close-business-day.ts:45–56` (`DayCloseAppender = (ctx: CommandCtx) => EventDraft[]`, repeat ignored, `resetDayCloseAppenders()`); called `:106`, appended `:107–121` before `BusinessDayClosed` | ✓ C3. 05 registers at `billing/index.ts:186` (spec `:185`) → **AD-2** |
+| appender ctx | full `CommandCtx` (`tx`, `state`, `clock`, `ids`, `directory`, `config`, …), **no logger** | → **AD-17** |
+| `ctx.tx.db.inTransaction` | `WriterTx.db: Database` (`engine-host/writer.ts:10–18`) | ✓ C2a |
+| `onCommit` without try | `apps/hub/src/engine-host/writer.ts:112` (spec: `db/writer.ts`) | path → **AD-4** |
+| `applyAdded(tx, p, at)` | `apps/hub/src/orders/projection.ts:279`, one caller `:101`, INSERT `:286–291` (26 columns, `ON CONFLICT (order_item_id) DO NOTHING`) | ✓ O-3 (4th arg `seq`) |
+| reopen clears `day_closed_at` | `orders/projection.ts:182` (`OrdersUnbilled`: `billed_at = NULL, day_closed_at = NULL`) | ✓ C3 |
+| `day_closed_at` at the close | `orders/projection.ts:448–457` (`applyDayClosed`) | ✓ |
+| `order_lines` | `0013_orders.sql:24–50` + ALTERs (`options_json` 0016, `station_id` 0019, `option_quantity` 0020, `option_refs_json` 0029, `served_by` 0041); no `added_seq` | ✓ O-3 adds it |
+| indexes | `order_lines_order (order_id)`; `orders_open` (excludes billed) | ✓ §5.1 adds two |
+| `planComp` / `CompMeta` | `orders/ledger.ts:239`, `:233` (`Pick<LineCompedPayload, …>`) | ✓ O-1 (4) |
+| `CompLinePayload` / `CompValues` | **`orders/commands/comp-line.ts:30`, `:46`** (not in `@pos/events`); `applyComp` `:236`; `comp-kind.ts:19,35` | → **AD-7** |
+| chips on the hub | **no hub reader of `comp_reason_chips` today**; snapshot `engine_settings.comp_reason_chips` (`config.ts:344`) via `branchConfig()` | → **AD-12** |
+| `return-to-kitchen.ts` | `returnOptions` `:100–113`; remake build `:213–236` (`line_kind: 'item'`, `deal_id: null`); `checkReturnable` `:123–138` (a served return line can be returned again) | ✓ C6 remake chains |
+| `set-line-weight.ts` | `:47–57` (`ORDER_BILLED` `:50`, return line refused `:55`) | ✓ |
+| `reopen-bill.ts` | **`apps/hub/src/billing/commands/reopen-bill.ts:167–168`** (spec `orders/`) | path → **AD-11** |
+| `onBranchConfigApplied` | `sync/branch-config-holder.ts:31`; hook `(prev, next, tx: WriterTx) => void` (`:12`); poller `config-poller.ts:253` runs hooks, own swap `:261–263` after | ✓ C8 (3 positional args) |
+| `currentConfigEntry()` | `branch-config-holder.ts:4–10, 22` (`config`, `snapshotHash`, `configVersion`, …) | ✓ |
+| snapshot schema | **`BranchConfigSnapshotSchemaV4`** (`packages/events/src/config.ts:532`; base `:313`), `engine_settings` `:339–344` (plain `z.object`: strips unknown keys); `inventory: z.unknown().optional()` | spec says "V1" → **AD-5** |
+| `BranchEngineSettings` | `packages/events/src/admin/staff.ts:95` (`comp_reason_chips` `:116–120`), `BRANCH_ENGINE_SETTING_KEYS` `:133`; generic PATCH `apps/cloud/src/modules/staff-roles/repository.ts:803–809`; typed PATCH `staff-roles/routes.ts:188` | ✓ B-1 |
+| snapshot builder | `apps/cloud/src/modules/config-sync/builder.ts:319` (`selectEngineSettings` `:625–643`, 1 statement), header bound `:89` | ✓ A-1, A-2 |
+| `snapshot-v4` fixture | `apps/cloud/test/config-sync/snapshot-v4.int.test.ts:145–146` (`ARRAY['Late','Other']`) | ✓ B-1 (needs 2 kinds after the CHECK) |
+| `config_audit` CHECK | last written by **`0019_recipes.sql:59–65`** (ends `'recipe','recipe_version'`) | ✓ §5.2 list equals 0019's + `'meal_person'` |
+| `AuditEntity` | `apps/cloud/src/lib/config-audit.ts:5–30` (lacks `'recipe'`, `'recipe_version'` though the DB allows them) | → **AD-9** |
+| `owner_users` PK, `tenants` | `(tenant_id, user_id)` `0001_platform.sql:17`; `tenant_id TEXT PRIMARY KEY` `:6` | ✓ §5.2 FK |
+| chips default | `0009_zones.sql:55` (5 labels incl. "Other") | ✓ A-0 |
+| release bump | `0017_max_delay.sql:16` | ✓ |
+| default branch insert | **`apps/cloud/src/cli/issue-registration-code.ts:93`** (column defaults) | path → **AD-6** |
+| 08a write pattern | `apps/cloud/src/modules/inventory/service.ts:131–169`: `withIdempotency` → `assertTenantWide` → write → `writeConfigAudit` → `bumpEveryBranch`; `lib/config-version.ts:68` (`tenant_wide_write`) | ✓ §6.8 |
+| `ROUTE_CASES` | `apps/cloud/test/helpers/route-cases.ts:29`; `cross-tenant.int.test.ts:166` | ✓ |
+| statement meters | hub `apps/hub/test/helpers/statement-counter.ts` (`statementCounter`); cloud `apps/cloud/test/helpers/pg-counter.ts:11` (`pgCounter`) | ✓ |
+| `CloseSplit` pinned count | `apps/hub/test/billing/close-split.int.test.ts:1184–1198` (`[13, 13]`, `countHandle` subtracts the append) | ✓ Q-2 (→ 14 at the last split) |
+| `CloseBusinessDay` counts | `apps/hub/test/commands/business-day.int.test.ts:380–428`, `:559+`; `apps/hub/test/billing/day-close.int.test.ts` | ✓ A-3 |
+| `requireViewReports` | **`apps/hub/src/billing/queries/reports.ts:633–636`** (spec `:618–621`), module-private | ✓ H-1 exports it |
+| `adminPermissions()` / `noPinStaff()` | `auth/staff-directory.ts:453` (4 keys, `allowed` only), `:391` | ✓ H-1 |
+| `AdminAuthResponse` | `packages/events/src/admin/hub.ts:26` (`permissions` `:35`) | ✓ H-1 |
+| admin query resource | `apps/hub/src/queries/print-queue.ts:50–58` (`defineQuery({ resource, sessionKind: 'admin', session: 'none', … })`), `queries/registry.ts:31,43,82` | ✓ §6.5 |
+| projection registry | `apps/hub/src/projections/registry.ts:6–11` (`{ name, eventTypes, apply(tx, e, mode), reset? }`), checkpoint `:54–56` | names → **AD-1** |
+| refold pattern | `0021_orders_billing.sql:18` | ✓ |
+| invoices / `bill_orders` | `0023_billing.sql:81–104`, `:38–41` (+ `bill_orders_order`) | ✓ |
+| `bill_returns` / `bill_return_lines` / `bill_returns_bill` | **`0031_billing_returns.sql:6, 21, 25`** (`bill_returns_bill (bill_id, returned_at)`) | file → **AD-10** |
+| `events_stream` / `events_branch_stream` | `0001_event_store.sql:18`, `0007_engine.sql:26` | ✓ |
+| engine replay lists / audiences | `packages/engine/src/replay-events.ts:2–29`; `orders/audiences.ts:12` (`ORDER_EVENT_TYPES`), `:59–61` (`registerLineCompedAudience`) | ✓ test 33 |
+| `ItemAdded` / `ItemReturned` / `LineComped` | `ItemAdded.v1.ts:22` (`sale_unit`), `:55` `return_of`; `ItemReturned.v1.ts:5–9`; `LineComped.v1.ts:5–16` (`.strict()`) | ✓ |
+| `costing.ts` P-5 / Dp-15 | **absent** (no `partial_items`, no `must_weigh_on_receipt` / `track_piece_count`); not on `module-08d` | P0.2 builds both (Shared with 08d) |
+| `roundMinor` / `divRound` | `roundMinor` `packages/domain/src/inventory/costing.ts:66`; **`divRound` exists nowhere** (08d plans it in `mwa.ts`) | → **AD-8** |
+| `BUSINESS_DAY_NOT_FOUND`, `MEAL_PERSON_NOT_FOUND` | absent (`packages/domain/src/errors.ts` `ErrorCatalogue`) | P0.2 (F-1) |
+| `apps/hub/src/inventory/` | absent | k1 creates it (`inputs.ts` shared with 08d, Dp-22) |
+
+## Gaps that need the owner (G)
+
+| # | Gap | Options | Ruling |
+|---|---|---|---|
+| — | none so far | | |
+
+## As-built decisions (AD): small gaps, plan Rec applied
+
+| # | Gap | Ruling applied | Task |
+|---|---|---|---|
+| AD-1 | Projection interface is `{ name, eventTypes, apply, reset? }`, not `events` / `fold` | `sale_cost` uses the registry's names; behaviour as §5.1 | k1 |
+| AD-2 | 05 registers its day-close appender at `billing/index.ts:186` (spec `:185`) | 08c registers after `registerBilling` in the hub boot (`server.ts`), so after 05's | b2 |
+| AD-3 | `requireViewReports` at `reports.ts:633` | exported there (H-1) | q2 |
+| AD-4 | writer is `apps/hub/src/engine-host/writer.ts` | cite fixed | — |
+| AD-5 | hub snapshot schema is `BranchConfigSnapshotSchemaV4` (`config.ts:532`), not "V1" | A-1 / A-2 keys go on V4: `engine_settings.comp_reason_chip_kinds: z.array(z.string()).optional()`; top-level `meal_people` `.optional()` (elements `.passthrough()`) | P0.2 |
+| AD-6 | `issue-registration-code.ts` lives in `apps/cloud/src/cli/` | cite fixed; test 31 uses that insert | P0.3 |
+| AD-7 | `CompLinePayload` and `CompValues` live in the hub command file `orders/commands/comp-line.ts`, not in `@pos/events` | their widening moves from P0.2 to **c1** (its own file); P0.2 widens `LineComped` only | P0.2, c1 |
+| AD-8 | `divRound` exists nowhere | 08c rounds every ratio with `roundMinor({ num, den })` (the same half-away rule, once per figure) through a small `divRound(num, den)` in `@pos/domain/src/inventory/sale-cost.ts`; 08d imports it instead of writing its own | P0.2 |
+| AD-9 | `AuditEntity` TS union lacks `recipe` / `recipe_version` (DB CHECK has them) | w2 adds `'meal_person'` only; the older gap is noted, not fixed (not 08c's) | w2 |
+| AD-10 | `bill_returns*` and `bill_returns_bill (bill_id, returned_at)` are in `0031_billing_returns.sql` | cite fixed | q2 |
+| AD-11 | `reopen-bill.ts` is under `billing/commands/` | cite fixed | — |
+| AD-12 | the hub reads `comp_reason_chips` nowhere today | c1 reads chips and kinds from `branchConfig()?.engine_settings` (in memory, 0 statements) | c1 |
+| AD-13 | migration numbers | hub **0042**, cloud **0028** (re-checked at PR time) | P0.3 |
+| AD-14 | Phase 0 P0.2 – P0.4 | one PR, one commit per task (rebase merge keeps them), the 08b AD-10 pattern | P0 |
+| AD-15 | the `module-*` ruleset refuses a push of a merge commit to a new `module-08c` | `module-08c` created at the base head; the spec branch flattened into one docs commit, PR #627 | P0.1 |
+| AD-16 | cloud tests share one DB | each cloud lane worktree uses its own `pos_test_<task>` | w1, w2 |
+| AD-17 | `CommandCtx` has no logger | 08c's hooks take a logger by a bind at registration (the `bindDayClose({ clock, warn })` pattern, `billing/index.ts:183`) | b1, b2 |
+| AD-18 | spec cites `close-business-day.ts:43–55` / `:101–121` | as found (`:45–56`, `:106–121`) | — |
+| AD-19 | the C4a flag reads `ctx.state.business_day?.closed_at === null` (a null `business_day` → no re-cost) | as C4a | b1, b2 |
+
+## Tasks
+
+| Task | Lane | Branch | PR | State |
+|---|---|---|---|---|
+| P0.0 gap sweep | 0 | — | — | **done** (this board) |
+| P0.1 cut + board | 0 | `lane-p0/p0.1-spec` | #627 | open |
+| P0.2 shared domain + events | 0 | `lane-p0/phase0` | — | next |
+| P0.3 migrations + O-3 | 0 | `lane-p0/phase0` | — | — |
+| P0.4 hooks registry + test kit | 0 | `lane-p0/phase0` | — | — |
+| k1 projection + memo | K | `lane-K/k1` | — | — |
+| k2 costing core | K | `lane-K/k2` | — | — |
+| b1 bill-close appender | B | `lane-B/b1` | — | — |
+| b2 day-close appender | B | `lane-B/b2` | — | — |
+| q1 `theoreticalUsage` | Q | `lane-Q/q1` | — | — |
+| q2 Food cost queries + H-1 | Q | `lane-Q/q2` | — | — |
+| c1 `CompLine` who ate | C | `lane-C/c1` | — | — |
+| w1 cloud settings + snapshot keys | W | `lane-W/w1` | — | — |
+| w2 Meal people endpoints | W | `lane-W/w2` | — | — |
+| u1 owner app | U | `lane-U/u1` | — | — |
+| u2 staff "Who ate?" | U | `lane-U/u2` | — | — |
+| u3 hub admin Food cost | U | `lane-U/u3` | — | — |
+| t1 races | T | `lane-T/t1` | — | — |
+
+## Acceptance map (C§10.5 → tests → PR) — filled at Z1
+
+| Story / ruling | Tests | PRs |
+|---|---|---|
+| R39-C6 bill-close snapshot (C1, C2) | 7, 8, 33 | |
+| R39-C6 day-close appender (C3) | 12, 13, 14 | |
+| R39-C6 config at close (C5) | 9 | |
+| Q-C costing never blocks a close (C2a) | 28 | |
+| R39-C5 categories + who ate, Q-5 meal people (C9 – C11a) | 3, 4, 26, 27, 31, 32, 34, 37, 38 | |
+| R39-C10 / C11 void waste, moved (C13) | 19 | |
+| D12 comps / remake usage (C12, C14) | 1, 16 | |
+| S12 / R-c (C12 – C17) | 15, 19 – 21, 23, 24 | |
+| Q-A / Q-B / Q-2 / Q-3 / Q-4 (C4a, C6, C16 – C18) | 9, 11, 14, 16, 20, 21, 29 | |
+| FC % ex-tax (C18) | 2, 18, 29, 39 | |
+| "unreliable below 95 %" (C17, C18) | 5, 15, 35 | |
+| No work on the order path (C19) | 24, 35, 36 | |
+| One `ItemAdded` per line (C17, O-3) | 20, 36 | |
