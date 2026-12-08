@@ -157,6 +157,8 @@ export interface BillingApi {
   zReports(cursor: string | null): Promise<HubResult<{ data: { reports: ZReportView[] }; next_cursor: string | null }>>;
   /** §6.26 (R-85): the Z of one date, newest `z_no` first (a date closed twice has two). */
   zReportOf(business_date: string): Promise<HubResult<{ data: { reports: ZReportView[] }; next_cursor: string | null }>>;
+  /** ⚠️ 05 v1.0.74 QA16-1: ONE closed day by its DR number (a date may hold two closes): that date's reports, the one with `z_no` */
+  zReportByNo(business_date: string, z_no: number): Promise<HubResult<ZReportView | null>>;
   /** 01a §6.18b with 05's guard (§6.25): `409 DAY_CLOSE_BLOCKED { reason, <list>, count }` while something blocks. */
   closeBusinessDay(): Promise<HubResult<CloseBusinessDayResult>>;
   /** §6.24 (`close-business-day`): orders that stay open into tomorrow. */
@@ -264,6 +266,10 @@ export function billingApi(staff: BillingTransport, newCommandId: () => string =
     xReport: () => staff.query<XReportView>('/queries/x-report'),
     zReports: (cursor) => staff.page<{ reports: ZReportView[] }>(`/queries/z-reports?limit=20${cursor === null ? '' : `&cursor=${encodeURIComponent(cursor)}`}`),
     zReportOf: (business_date) => staff.page<{ reports: ZReportView[] }>(`/queries/z-reports?business_date=${encodeURIComponent(business_date)}&limit=1`),
+    zReportByNo: async (business_date, z_no) => {
+      const r = await staff.page<{ reports: ZReportView[] }>(`/queries/z-reports?business_date=${encodeURIComponent(business_date)}&limit=50`);
+      return r.ok ? { ok: true as const, data: r.data.data.reports.find((z) => z.z_no === z_no) ?? null } : r;
+    },
     closeBusinessDay: () => command<CloseBusinessDayResult>('CloseBusinessDay', {}),
     carryOverOrders: (payload) => command('CarryOverOrders', payload),
     printReport: (payload) => command('PrintReport', payload),

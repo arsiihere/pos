@@ -8,6 +8,37 @@ import { TodaySoFar } from './TodaySoFar';
 import { ClosedDays } from './ClosedDays';
 import { todayLines } from '../data/manager-live';
 import { createLiveBus } from '../../staff/shell/live';
+import { ShellContext } from '../../staff/shell/hooks';
+import type { ReportDocInput } from '@pos/domain';
+
+/** ⚠️ 05 v1.0.74 QA16-1: a stored day report as the hub's Z list returns it (the Sales card reads its numbers) */
+const todayReport = (): ReportDocInput => ({
+  kind: 'x',
+  z_no: null,
+  business_date: '2026-12-08',
+  issued_at: Date.UTC(2026, 11, 8, 18, 0),
+  currency_code: 'PKR',
+  sales: { invoice_count: 1, gross_minor: 0, discounts: { count: 0, value_minor: 0, by_reason: [], entries: [] }, service_charge_minor: 0, net_minor: 0, taxes: [], rounding_minor: 0, total_minor: 0 },
+  credits: { count: 0, value_minor: 0, by_reason: [] },
+  net_after_credits_minor: 0,
+  payments_by_mode: [],
+  comps: { value_minor: 0, voided_minor: 0, removals: { count: 0, value_minor: 0 } },
+  voids: [],
+  reopens: { count: 0, value_minor: 0, entries: [] },
+  petty_cash: [],
+  open_advances: [],
+  shifts: [],
+  variance_signoffs: [],
+  pending_signoffs: [],
+  takings_by_taker: [],
+  full_refunds: { count: 0, value_minor: 0 },
+  fiscal: { pending: 0, acked: 0, rejected: 0, not_required: 0 },
+  bills: { count: 1, average_minor: 0 },
+  open_bills: [],
+  carried_over: [],
+  brought_forward: [],
+  carried_forward: [],
+});
 
 // 05 v1.0.43 DU-21, DU-22, DU-27, DU-28 (frames ManagerHome, ManagerHomeUrdu, ManagerOffline, TodaySoFar, ClosedDays;
 // CHANGES §4 row Manager tools): KPIs, the tools, requests waiting ("approve on your own phone"), the red End of day
@@ -324,5 +355,35 @@ describe('[05 v1.0.43 DU-22] Closed days (frame ClosedDays)', () => {
     m.click($$('.dk-tbl tbody tr')[3]!.querySelector('td:last-child button'));
     await flush(4);
     expect(data.calls).toEqual([{ kind: 'PrintReport', payload: { doc: 'z_report', ref_id: '2026-11-24' } }]);
+  });
+
+  // ⚠️ 05 v1.0.74 QA16-1 (MAJOR): two closes on 8 Dec — tapping DR-0001 showed DR-0002's report (3,465, Meezan 894)
+  it('[05 v1.0.74 QA16-1] two closed days on one date: the TAPPED row\'s report opens (by its DR number, never by the date)', async () => {
+    const row = (z_no: number, net: number) => ({ business_date: '2026-12-08', z_no, net_minor: net, cash_minor: net, card_minor: 0, diff_minor: 0, closed_by: 'Imran', print: 'printed' as const, latest: z_no === 2 });
+    data.closedDays = async () => ({ ok: true, data: { rows: [row(2, 346_500), row(1, 4_275_800)], next_cursor: null } }) as never;
+    const report = (z_no: number, net: number) => ({ business_date: '2026-12-08', z_no, staff_names: {}, print: null, report: { ...todayReport(), kind: 'z', z_no, net_after_credits_minor: net } });
+    const asked: string[] = [];
+    const shell = {
+      config: { config: () => null, snapshot: () => ({ currency_code: 'PKR' }), subscribe: () => () => {} },
+      api: {
+        page: async (path: string) => {
+          asked.push(path);
+          return { ok: true, data: { data: { reports: [report(2, 346_500), report(1, 4_275_800)] }, next_cursor: null } };
+        },
+      },
+    };
+    m.render(
+      <ShellContext.Provider value={shell as never}>
+        <ClosedDays data={data} online now={() => NOW} utcOffsetMs={PKT} onNavigate={nav} toast={toast} />
+      </ShellContext.Provider>,
+    );
+    await flush(8);
+    expect($('[data-day-report-no]')!.getAttribute('data-day-report-no')).toBe('2');
+    m.click($$('.dk-tbl tbody tr')[1]!);
+    await flush(8);
+    expect($('[data-day-report-no]')!.getAttribute('data-day-report-no'), 'DR-0001 tapped → DR-0001\'s report').toBe('1');
+    expect($('[data-day-report-no]')!.textContent).toContain('42,758');
+    expect($('[data-day-report-no]')!.textContent).not.toContain('3,465');
+    expect(asked.every((p) => p.includes('business_date=2026-12-08'))).toBe(true);
   });
 });
