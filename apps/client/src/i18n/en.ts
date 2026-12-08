@@ -5312,6 +5312,9 @@ export const en = {
   'dn.send.needs_hub': 'Needs the hub to seat {c}',
   'dn.send.needs_hub_p': 'The table isn’t booked yet. Your order is kept here, frozen — Send again when the hub is back.',
   'dn.send.unsent_back': '1 order not sent',
+  // ⚠️ 02a v1.1.23 DN-74: the floor's notice of a restored unsent order the sign-in did not open
+  'dn.kept.notice': "{t}'s order isn't sent",
+  'dn.kept.open': 'Open',
   'dn.send.unsent_send': 'Send',
   'dn.send.unsent_checking': 'Checking 1 order…',
   'dn.send.unsent_unsure': 'Not sure 1 order was sent',

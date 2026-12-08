@@ -2882,6 +2882,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.send.needs_hub': '{c} پر بٹھانے کے لیے ہب چاہیے',
   'dn.send.needs_hub_p': 'میز ابھی بُک نہیں۔ آپ کا آرڈر یہیں محفوظ ہے — ہب واپس آئے تو دوبارہ بھیجیں۔',
   'dn.send.unsent_back': '1 آرڈر نہیں بھیجا گیا',
+  'dn.kept.notice': '{t} کا آرڈر نہیں بھیجا گیا', // ⚠️ 02a v1.1.23 DN-74; Urdu to confirm
+  'dn.kept.open': 'کھولیں',
   'dn.send.unsent_send': 'بھیجیں',
   'dn.send.unsent_checking': '1 آرڈر چیک ہو رہا ہے…',
   'dn.send.unsent_unsure': 'پتا نہیں 1 آرڈر بھیجا گیا یا نہیں',

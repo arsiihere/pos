@@ -801,8 +801,9 @@ test('[golden service 12 · QA13-2, QA14-7] T7: a send cut mid-way, then the tab
   await t1.reload();
   bilal.token = await ui.signIn(t1, PEOPLE.bilal.name, PEOPLE.bilal.pin);
   expect(ordersOn('T7').length - before, 'nothing reached the hub').toBe(0);
-  await ui.openTable(t1, 'T7', floorOf('T7'));
-  await ui.startRound(t1);
+  // ⚠️ 02a v1.1.23 DN-74: nobody has acted since the sign-in, so the app opens the restored unsent order by itself —
+  // the test waits for that order screen (never opens the table itself: two navigations raced the leave guard)
+  await expect(t1, 'DN-74: no action → the restored order opens by itself').toHaveURL(new RegExp(`#/order/dine_in/${tableId('T7')}\\?`), { timeout: 15_000 });
   // ⚠️ 02b v1.0.48 DN-B53 (QA14-7 MAJOR): the kept cart comes back with its ids and is checked with the hub by them
   // (read only): not on the hub → "1 order not sent · Send / Discard"; nothing is sent without a tap
   const d = t1.locator('.dlg[role="dialog"]');
@@ -816,6 +817,45 @@ test('[golden service 12 · QA13-2, QA14-7] T7: a send cut mid-way, then the tab
   await expect(sent, 'QA13-2: the tablet shows it sent').toBeVisible({ timeout: 15_000 });
   await d.getByRole('button', { name: /^Done$/ }).click();
   expect(ordersOn('T7').length - before, 'QA13-2: exactly one order').toBe(1);
+});
+
+// ⚠️ 02a v1.1.23 DN-74 (lead ruling): the person acts after the sign-in, before the app would open the restored unsent
+// order — they are never taken away: the floor stays, "T7's order isn't sent · Open", the tile "1 order not sent";
+// Open goes to the order screen with the kept cart (Discard here: golden 13 reads T7 as golden 12 left it)
+test('[golden service 12b · 02a v1.1.23 DN-74] T7: a send cut, a reload, the floor tapped before the sign-in lands — the floor stays with "T7\'s order isn\'t sent · Open" and the tile "1 order not sent"; Open opens the kept cart', async () => {
+  const t1 = screens['tablet1']!.page;
+  const before = ordersOn('T7').length;
+  await ui.openTable(t1, 'T7', floorOf('T7'));
+  await ui.startRound(t1);
+  await ui.addItem(t1, 'Raita', 1);
+  const held = await sendCut(t1);
+  await expect(t1.locator('.dlg[role="dialog"]').getByRole('button', { name: 'Send again' })).toBeVisible({ timeout: 25_000 });
+  for (const r of held) await r.abort('connectionreset').catch(() => undefined);
+  await t1.unroute(SUBMIT);
+  await t1.reload();
+  // the sign-in's session read is held, so the person's tap lands first, deterministically
+  await t1.evaluate((id) => (window.location.hash = `#/tables?floor=${id}`), floorOf('T7'));
+  const SESSION = '**/queries/session';
+  const sessionReads: Route[] = [];
+  await t1.route(SESSION, (r) => void sessionReads.push(r));
+  bilal.token = await ui.signIn(t1, PEOPLE.bilal.name, PEOPLE.bilal.pin);
+  await expect.poll(() => sessionReads.length, 'the sign-in reads its session').toBeGreaterThan(0);
+  await t1.locator('.dn-zone__h').first().click(); // the person taps the floor
+  await t1.unroute(SESSION);
+  for (const r of sessionReads) await r.continue();
+  const notice = t1.locator('[data-kept-unsent]');
+  await expect(notice, 'DN-74: acted → the floor says so').toContainText("T7's order isn't sent", { timeout: 15_000 });
+  await expect(t1, 'DN-74: acted → never taken away').toHaveURL(/#\/tables\?floor=/);
+  await expect(t1.getByRole('button', { name: /^T7(,|$)/ }).filter({ visible: true }).first().locator('[data-unsent-tile]')).toHaveText('1 order not sent');
+  expect(ordersOn('T7').length - before, 'nothing sent without a tap').toBe(0);
+  await notice.getByRole('button', { name: 'Open' }).click();
+  await expect(t1).toHaveURL(new RegExp(`#/order/dine_in/${tableId('T7')}\\?`));
+  const unsent = t1.locator('[data-unsent]');
+  await expect(unsent, 'the cart is never lost').toContainText('1 order not sent', { timeout: 15_000 });
+  await expect(notice).toHaveCount(0);
+  await unsent.getByRole('button', { name: 'Discard' }).click();
+  await expect(unsent).toHaveCount(0);
+  expect(ordersOn('T7').length - before, 'Discard sends nothing').toBe(0);
 });
 
 test('[golden service 13 · QA13-8] T7: after the tablet prints the check bill, "Add" opens the menu; after a reload too', async () => {
