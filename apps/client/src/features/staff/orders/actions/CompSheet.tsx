@@ -84,7 +84,8 @@ export function CompSheet({ line, order, units: given, onClose, onDone, onChange
   const whoKind = whoAteKind(chip, settings?.comp_reason_chips ?? [], settings?.comp_reason_chip_kinds);
   const [who, setWho] = useState<string | null>(null);
   const [search, setSearch] = useState('');
-  const staff = useStaffPeople(whoKind === 'staff');
+  const [staffReload, setStaffReload] = useState(0);
+  const staff = useStaffPeople(whoKind === 'staff', staffReload);
   const people: Consumer[] = whoKind === 'meal_person' ? activeMealPeople(shell.config.snapshot()?.meal_people) : whoKind === 'staff' ? staff : [];
   const pickChip = (c: ReasonChip) => {
     if (c.code !== chip?.code) {
@@ -125,6 +126,20 @@ export function CompSheet({ line, order, units: given, onClose, onDone, onChange
         void store.sync();
         shell.toasts.show({ text: t('order.toast.comp_asked'), tone: 'info' });
         onDone();
+        return;
+      }
+      // 08c C11: who ate refused — the person is gone (archived / left) or the chip's kind changed meanwhile: pick again
+      // on fresh lists (the snapshot read again; the staff list read again). The dialog stays open.
+      const whoRefused =
+        e.kind === 'api' &&
+        (e.code === 'MEAL_PERSON_NOT_FOUND' ||
+          e.code === 'STAFF_NOT_FOUND' ||
+          (e.code === 'VALIDATION_FAILED' && Array.isArray(e.details['issues']) && (e.details['issues'] as Array<{ path?: unknown }>).some((i) => i?.path === 'consumed_by')));
+      if (whoRefused) {
+        setWho(null);
+        shell.toasts.show({ text: t(e.code === 'VALIDATION_FAILED' ? 'comp.who_ate_changed' : 'comp.who_ate_gone'), tone: 'warn' });
+        if (e.code === 'STAFF_NOT_FOUND') setStaffReload((n) => n + 1);
+        else void shell.config.refresh();
         return;
       }
       showOrderError(shell, e, onChanged);
@@ -229,38 +244,29 @@ export function CompSheet({ line, order, units: given, onClose, onDone, onChange
 }
 
 /**
- * 08c C11 (run 4 m-3): every staff member, with and without a PIN, from the lists the staff client already has:
- * the 00 staff-roster (PIN people) and, for a `view-audit-log` holder, 04 §6.5b audit-staff (everyone in
- * staff_names; leavers, `in_directory` false, left out). Read once when a staff-meal chip is picked; a failed read
- * leaves its people out (the picker is optional). Sorted by name.
+ * 08c C11 (run 4 m-3), G-3 (a): every staff member, with and without a PIN, from the 00 staff-roster: `staff` (PIN
+ * people) + `no_pin_staff` (ids and names), de-duplicated by staff_id, sorted by name. Read when a staff-meal chip is
+ * picked (again after `reload` changes); a failed read leaves the picker empty (it is optional).
  */
-function useStaffPeople(on: boolean): Consumer[] {
+function useStaffPeople(on: boolean, reload: number): Consumer[] {
   const shell = useShell();
-  const [people, setPeople] = useState<Consumer[] | null>(null);
-  const loaded = people !== null;
-  const audit = shell.permissions.allowed('view-audit-log');
+  const [people, setPeople] = useState<Consumer[]>([]);
   useEffect(() => {
-    if (!on || loaded) return;
+    if (!on) return;
     let live = true;
-    const roster = Promise.resolve()
+    void Promise.resolve()
       .then(() => shell.api.roster())
-      .then((a) => (a.ok ? a.data.staff.map((p) => ({ id: p.staff_id, name: p.display_name })) : []))
-      .catch(() => [] as Consumer[]);
-    const all = audit
-      ? Promise.resolve()
-          .then(() => shell.api.auditStaff())
-          .then((a) => (a.ok ? a.data.filter((p) => p.in_directory).map((p) => ({ id: p.staff_id, name: p.display_name })) : []))
-          .catch(() => [] as Consumer[])
-      : Promise.resolve([] as Consumer[]);
-    void Promise.all([roster, all]).then(([a, b]) => {
-      if (!live) return;
-      const byId = new Map<string, Consumer>();
-      for (const p of [...a, ...b]) if (!byId.has(p.id)) byId.set(p.id, p);
-      setPeople([...byId.values()].sort((x, y) => x.name.localeCompare(y.name) || x.id.localeCompare(y.id)));
-    });
+      .then((a) => {
+        if (!live || !a.ok) return;
+        const byId = new Map<string, Consumer>();
+        for (const p of a.data.staff) if (!byId.has(p.staff_id)) byId.set(p.staff_id, { id: p.staff_id, name: p.display_name });
+        for (const p of a.data.no_pin_staff ?? []) if (!byId.has(p.staff_id)) byId.set(p.staff_id, { id: p.staff_id, name: p.name });
+        setPeople([...byId.values()].sort((x, y) => x.name.localeCompare(y.name) || x.id.localeCompare(y.id)));
+      })
+      .catch(() => undefined);
     return () => {
       live = false;
     };
-  }, [on, loaded, audit, shell.api]);
-  return people ?? [];
+  }, [on, reload, shell.api]);
+  return people;
 }

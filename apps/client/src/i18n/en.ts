@@ -2695,6 +2695,8 @@ export const en = {
   'comp.optional': 'optional',
   'comp.who_ate_search': 'Search by name',
   'comp.who_ate_none': 'No meal people yet — the owner adds them in the owner app',
+  'comp.who_ate_gone': 'That person is no longer on the list — pick who ate again',
+  'comp.who_ate_changed': 'This reason changed — pick who ate again',
   // 27a3 table view orders part, late cards (02b §8 Table view, Late cards)
   'tv.n_orders': '{n} orders',
   'tv.queued_served': 'Queued — sent when the hub is back',
