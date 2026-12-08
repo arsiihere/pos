@@ -90,6 +90,7 @@ function row(o: Partial<CostRow> & { order_item_id: string }): CostRow {
     orig_sale_unit: null,
     orig_quantity: null,
     orig_option_refs_json: null,
+    orig_line_kind: null,
     orig_parent_deal_quantity: null,
     orig_linked_json: null,
     recost: 0,
@@ -269,6 +270,7 @@ describe('[08c C6] costLines — the sale-line costing core (apps/hub/src/invent
         orig_item_id: 'I_KAR',
         orig_sale_unit: 'g',
         orig_quantity: 500,
+        orig_line_kind: 'deal_part',
         orig_parent_deal_quantity: 2,
         orig_option_refs_json: JSON.stringify([{ option_id: 'O_SPICY', quantity: 1 }]),
       }),
@@ -332,5 +334,79 @@ describe('[08c C6] costLines — the sale-line costing core (apps/hub/src/invent
     // 1 g × 5 / 2 = 2.5 → 3
     const r = costLines(inputs, [row({ order_item_id: 'X', item_id: 'I_ODD', sale_unit: 'g', quantity: 1 })], CTX);
     expect(byId(r, 'X').line_cost_minor).toBe(3);
+  });
+
+  describe('[08c review] fixes', () => {
+    it('[08c C17] a deal header whose part row was skipped → partial (never silently cheaper)', () => {
+      const rows = dealRows();
+      rows[2] = { ...rows[2]!, business_day_id: null as unknown as string };
+      const r = costLines(kitchen(), rows, CTX);
+      expect(r.skipped).toEqual([{ order_item_id: 'P2', reason: 'no_business_day' }]);
+      expect(byId(r, 'D')).toMatchObject({ cost_status: 'partial', line_cost_minor: 45_400 });
+      const bad = dealRows();
+      bad[1] = { ...bad[1]!, units: 0 };
+      expect(byId(costLines(kitchen(), bad, CTX), 'D')).toMatchObject({ cost_status: 'partial', line_cost_minor: 2_000 });
+      expectParses(r);
+    });
+
+    it('[08c C1] a deal part with money null (weight unknown) adds 0 to the informational header, which reads partial', () => {
+      const rows = dealRows();
+      rows[1] = { ...rows[1]!, quantity: null };
+      const r = costLines(kitchen(), rows, CTX);
+      expect(byId(r, 'P1')).toMatchObject({ line_cost_minor: null, cost_status: 'partial' });
+      expect(byId(r, 'D')).toMatchObject({ line_cost_minor: 2_000, cost_status: 'partial' });
+    });
+
+    it('[08c C6 t-3] a remake of a g deal part with no orig_parent_deal_quantity → partial', () => {
+      const r = costLines(kitchen(), [
+        row({ order_item_id: 'P1R', item_id: 'I_KAR', sale_unit: 'g', quantity: 500, return_of: 'P1', is_remake: 1, orig_item_id: 'I_KAR', orig_sale_unit: 'g', orig_quantity: 500, orig_line_kind: 'deal_part', orig_parent_deal_quantity: null }),
+      ], CTX);
+      expect(byId(r, 'P1R')).toMatchObject({ cost_status: 'partial', line_cost_minor: 45_000 });
+    });
+
+    it('[08c C6] a remake whose first original is not found → partial, own item, no options (never its own refs)', () => {
+      const r = costLines(kitchen(), [row({ order_item_id: 'KR', return_of: 'K', is_remake: 1, option_refs_json: JSON.stringify([{ option_id: 'O_SPICY', quantity: 1 }]) })], CTX);
+      expect(byId(r, 'KR')).toMatchObject({ cost_status: 'partial', line_cost_minor: 30_000 });
+      expect(byId(r, 'KR').recipe_version_ids.options).toEqual([]);
+    });
+
+    it('[08c C6] remake status: original no_recipe + costed child → partial at the child cost; costed original + no-recipe child → partial', () => {
+      const a = costLines(kitchen(), [
+        row({ order_item_id: 'KR', return_of: 'K', is_remake: 1, orig_item_id: 'I_NONE', orig_sale_unit: 'piece', orig_quantity: 1, orig_linked_json: JSON.stringify([{ item_id: 'I_RAITA', quantity: 1 }]) }),
+      ], CTX);
+      expect(byId(a, 'KR')).toMatchObject({ cost_status: 'partial', line_cost_minor: 2_000 });
+      const b = costLines(kitchen(), [
+        row({ order_item_id: 'KR', return_of: 'K', is_remake: 1, orig_item_id: 'I_KP', orig_sale_unit: 'piece', orig_quantity: 1, orig_linked_json: JSON.stringify([{ item_id: 'I_NONE', quantity: 1 }]) }),
+      ], CTX);
+      expect(byId(b, 'KR')).toMatchObject({ cost_status: 'partial', line_cost_minor: 30_000 });
+      expect(byId(b, 'KR').recipe_version_ids.linked).toEqual([{ item_id: 'I_NONE', recipe_version_id: null, quantity: 1 }]);
+    });
+
+    it('[08c C17] a repeated order_item_id is costed once (first row wins)', () => {
+      const r = costLines(kitchen(), [row({ order_item_id: 'K' }), row({ order_item_id: 'K', item_id: 'I_NAAN' })], CTX);
+      expect(all(r)).toHaveLength(1);
+      expect(byId(r, 'K').line_cost_minor).toBe(30_000);
+      expect(r.skipped).toEqual([{ order_item_id: 'K', reason: 'duplicate' }]);
+    });
+
+    it('[08c C6] an option_child line is costed as its own item line', () => {
+      const r = costLines(kitchen(), [row({ order_item_id: 'K', quantity: 2, units: 2 }), row({ order_item_id: 'KC', line_kind: 'option_child', parent_order_item_id: 'K', item_id: 'I_RAITA', quantity: 2, units: 2 })], CTX);
+      expect(byId(r, 'KC')).toMatchObject({ line_kind: 'option_child', parent_order_item_id: 'K', line_cost_minor: 4_000, cost_status: 'costed' });
+      expect(byId(r, 'KC').recipe_version_ids).toEqual({ item: 'V-RAITA', options: [], linked: [] });
+    });
+
+    it('[08c C4a] a re-costed g deal_part goes to weight_change without its header (the header cost is informational)', () => {
+      const [, part] = dealRows();
+      const r = costLines(kitchen(), [{ ...part!, quantity: 600, recost: 1 }], CTX);
+      expect(r.new_lines).toEqual([]);
+      expect(r.weight_change[0]!.lines.map((l) => [l.order_item_id, l.line_cost_minor])).toEqual([['P1', 54_400]]);
+      expectParses(r);
+    });
+
+    it('[08c #14] no placing day: a line below the first open and one after → only the second costed', () => {
+      const r = costLines(kitchen(), [row({ order_item_id: 'EARLY', business_day_id: null }), row({ order_item_id: 'LATE' })], CTX);
+      expect(all(r).map((l) => l.order_item_id)).toEqual(['LATE']);
+      expect(r.skipped).toEqual([{ order_item_id: 'EARLY', reason: 'no_business_day' }]);
+    });
   });
 });
