@@ -3,6 +3,7 @@
 // ⚠️ 05 v1.0.55 QA5-29 (R5-29): "میز 2" keeps its space in a flex row — the Urdu word and its number joined by a no-break
 // space (bill.table, bill.token, bill.car), by hand.
 // ⚠️ 05 v1.0.70 QA12-5: "desk.keys.open" reworded by hand to R11-1's rule ("Enter opens an exact match").
+// ⚠️ 05 v1.0.74 QA16-22: "desk.g.tk_not_ready" added by hand (a takeaway token not asked is never "Still eating").
 // every 05-DESK key, en + ur. Do not edit by hand: regenerate when the hand-off strings change. Numbers, money, times,
 // tokens, plates and bill numbers are never inside a string: they fill {slots} and render LTR (05 v1.0.43 DU-29).
 export const DESK_STRINGS = {
@@ -35,6 +36,7 @@ export const DESK_STRINGS = {
   "desk.g.asked": ["Waiting to pay · longest first", "ادائیگی کے انتظار میں · پہلے سب سے پرانا"],
   "desk.g.manager": ["Waiting for a manager", "مینیجر کا انتظار"],
   "desk.g.not_asked": ["Still eating · no bill asked", "ابھی کھا رہے ہیں · بل نہیں مانگا"],
+  "desk.g.tk_not_ready": ["Takeaway · being made", "ٹیک اوے · تیار ہو رہا ہے"],
   "desk.g.more": ["{n} more", "{n} اور"],
   "desk.asked": ["asked {n} min", "{n} منٹ پہلے مانگا"],
   "desk.at_counter": ["at counter {n} min", "کاؤنٹر پر {n} منٹ"],
