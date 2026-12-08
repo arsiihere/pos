@@ -7,18 +7,28 @@
 //    (Promise.all over app.inject), many rounds, both issue orders, a one-split bill and a two-split bill whose LAST
 //    split races the day close. Whichever commits first costs the order; the other finds it costed: per order exactly
 //    one OrderCosted and one set of sale_line_costs rows, no line in two events, the same totals whoever won.
+//    Rounds of three kinds: same-tick (both issued in one tick, either issued first; the winner is observed), and
+//    by construction (the second command is issued only once the first has committed its closing event, while the
+//    first's request is still in flight), so both commit orders are certain, not left to scheduling.
+//    The race is stopped by the appenders' "no cost row" reads (C4, C§7), so it never reaches the projection's
+//    INSERT OR IGNORE first-wins; that fold rule is test 22's (sale-cost-projection.int.test.ts).
 //  - #28 (N-1 half): the bill-close read throws after a ROLLBACK (the transaction ended, as after SQLITE_FULL:
 //    `inTransaction` false) → rethrown: CloseSplit answers an error, no invoice, no command row, nothing appended; the
 //    retry with the SAME command id issues exactly one invoice and one OrderCosted, and a replay adds nothing. The
 //    rule is keyed on `inTransaction`, not on the error code: a code-less error after the ROLLBACK is rethrown too, an
 //    SQLITE_FULL-coded error with the transaction alive is swallowed (C2a: the close goes through).
+//  - #28 (direct): the primary proof of the rethrow. Through a real close the store's own guard ("appendEvents
+//    requires a transaction") would also stop the writes, so the integration tests above can only tell the rethrow
+//    from a swallow by the log; the direct tests call costOnBillClose / costOnDayClose with an ended transaction and
+//    require the very error object to come out of the appender.
 import { OrderCostedPayload, type BranchConfig } from '@pos/events';
-import type Database from 'better-sqlite3';
+import Database from 'better-sqlite3';
 import { afterEach, describe, expect, it } from 'vitest';
 import { resetFiscalAdapters } from '../../src/billing/fiscal/port';
 import type { BillView } from '../../src/billing/queries/bill';
-import { BILL_CLOSE_READ } from '../../src/inventory/sale-cost/bill-close';
-import { DAY_CLOSE_READ } from '../../src/inventory/sale-cost/day-close';
+import type { CommandCtx } from '../../src/commands/registry';
+import { BILL_CLOSE_READ, costOnBillClose } from '../../src/inventory/sale-cost/bill-close';
+import { costOnDayClose, DAY_CLOSE_READ } from '../../src/inventory/sale-cost/day-close';
 import { currentConfigEntry, swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { appendOrder, FX, post, STAFF, type Reply } from '../billing/fixtures';
 import { openDay } from '../voids/fixtures';
@@ -124,14 +134,15 @@ function linesCostedTwice(): string[] {
 describe('[08c #30, C§7 Concurrency] CloseSplit ∥ CloseBusinessDay', () => {
   it('[08c #30] the last split close and the day close in flight together, many rounds, both issue orders, 1 and 2 splits: whichever commits first costs the order, the other finds it costed — one OrderCosted and one row per line, no duplicate cost, equal totals', { timeout: 120_000 }, async () => {
     kit = await startKit();
-    const ROUNDS = 12;
+    const ROUNDS = 16;
+    const MODES = ['same_split_issued_first', 'same_day_issued_first', 'day_built_first', 'split_built_first'] as const;
     const winners: Array<'split' | 'day'> = [];
+    const log: string[] = [];
     const totals: number[] = [];
     for (let round = 0; round < ROUNDS; round += 1) {
       applyInventory();
       const splits = round % 2 === 0 ? 1 : 2; // 2: split 1 closed before, the LAST split races the day close
-      const dayFirst = Math.floor(round / 2) % 2 === 1; // issue order alternates every 2 rounds
-      const tick = Math.floor(round / 4) % 3; // 0: same tick; 1 / 2: the second issued one setImmediate later
+      const mode = MODES[Math.floor(round / 2) % MODES.length]!; // every mode with 1 and with 2 splits, twice
 
       // an order billed earlier today (costed by its bill close): the day close must not cost it again
       const early = takeaway(`E${round}`, 1);
@@ -152,10 +163,21 @@ describe('[08c #30, C§7 Concurrency] CloseSplit ∥ CloseBusinessDay', () => {
 
       const closeSplit = () => post(kit!.hub, kit!.cashier, 'close-split', 'CloseSplit', { bill_ref, split_no: last.split_no, expected_total_minor: last.totals.as_paid.total_minor }, `race-split-${round}`);
       const closeDay = () => post(kit!.hub, kit!.manager, 'close-business-day', 'CloseBusinessDay', {}, `race-day-${round}`);
-      const later = <T>(f: () => Promise<T>): Promise<T> => (tick === 0 ? f() : new Promise((res) => setImmediate(() => res(tick === 1 ? f() : Promise.resolve().then(f)))));
-      const [split, day] = dayFirst
-        ? await Promise.all([later(closeSplit), closeDay()]).then(([s, d]) => [s, d] as const)
-        : await Promise.all([closeSplit(), later(closeDay)]).then(([s, d]) => [s, d] as const);
+      const committed = (type: string, since: number) => count('SELECT COUNT(*) FROM events WHERE event_type = ? AND seq > ?', type, since) > 0;
+      /** issue `first`; issue `second` once `first` has committed `marker` (its request still in flight), then both. */
+      const built = async <A, B>(first: () => Promise<A>, marker: string, second: () => Promise<B>): Promise<[A, B]> => {
+        const since = count('SELECT MAX(seq) FROM events');
+        const a = first();
+        for (let i = 0; i < 10_000 && !committed(marker, since); i += 1) await new Promise((r) => setImmediate(r));
+        expect(committed(marker, since), `round ${round}: ${marker} committed before the second command`).toBe(true);
+        return [await a, await second()];
+      };
+      let split: Reply;
+      let day: Reply;
+      if (mode === 'same_split_issued_first') [split, day] = await Promise.all([closeSplit(), closeDay()]);
+      else if (mode === 'same_day_issued_first') [day, split] = await Promise.all([closeDay(), closeSplit()]);
+      else if (mode === 'day_built_first') [day, split] = await built(closeDay, 'BusinessDayClosed', closeSplit);
+      else [split, day] = await built(closeSplit, 'OrdersBilled', closeDay);
       ok(split, `round ${round}: CloseSplit`);
       ok(day, `round ${round}: CloseBusinessDay`);
 
@@ -163,6 +185,9 @@ describe('[08c #30, C§7 Concurrency] CloseSplit ∥ CloseBusinessDay', () => {
       const seqOf = (type: string) => count('SELECT MAX(seq) FROM events WHERE event_type = ?', type);
       const winner: 'split' | 'day' = seqOf('InvoiceIssued') < seqOf('BusinessDayClosed') ? 'split' : 'day';
       winners.push(winner);
+      if (mode === 'day_built_first') expect(winner).toBe('day');
+      if (mode === 'split_built_first') expect(winner).toBe('split');
+      log.push(`${round}:${mode}/${splits}→${winner}`);
       const winnerReply = winner === 'split' ? split : day;
       const loserReply = winner === 'split' ? day : split;
 
@@ -202,7 +227,9 @@ describe('[08c #30, C§7 Concurrency] CloseSplit ∥ CloseBusinessDay', () => {
     const costedLines = count(`SELECT COUNT(*) FROM events e, json_each(e.payload, '$.lines') WHERE e.event_type = 'OrderCosted'`);
     expect(count('SELECT COUNT(*) FROM sale_line_costs')).toBe(costedLines);
     expect(costedLines).toBe(ROUNDS * 3);
-    expect(count(`SELECT COUNT(*) FROM events WHERE event_type = 'InvoiceIssued'`)).toBeGreaterThanOrEqual(ROUNDS * 2);
+    // one invoice per closed split: the early bill (1) and the racing bill (1 or 2) of every round
+    expect(count(`SELECT COUNT(*) FROM events WHERE event_type = 'InvoiceIssued'`)).toBe((ROUNDS / 2) * 2 + (ROUNDS / 2) * 3);
+    if (process.env['T1_WINNERS'] === '1') process.stderr.write(`T1_WINNERS ${log.join(' ')}\n`);
     // equal totals whoever won
     expect(new Set(totals)).toEqual(new Set([2 * KARAHI_MINOR]));
     // the race is real: both commit orders happened (else the rounds proved one order only)
@@ -235,14 +262,17 @@ function faultRead(sqlOf: string, fault: (hubDb: Database.Database) => never): {
 }
 
 /**
- * The close failed on the injected error itself (rethrown by the appender), not later: neither swallowed
- * (`sale_cost.failed`) nor followed by a write outside the transaction ("appendEvents requires a transaction").
+ * The close failed on the injected error itself, not later. The load-bearing check is the positive one: the injected
+ * message is what the hub logged as the failure. The two negatives say it was neither swallowed (`sale_cost.failed`)
+ * nor followed by a write outside the transaction ("appendEvents requires a transaction", the store's own guard,
+ * which would also stop the writes, so the data checks alone cannot tell a rethrow from a swallow). The primary proof
+ * that the appender rethrows is the direct tests below (the same error object thrown out of the appender).
  */
 function failedOnTheInjectedError(message: string): void {
   const logs = kit!.hub.logs();
+  expect(logs).toContain(message);
   expect(logs).not.toContain('requires a transaction');
   expect(logs).not.toContain('"sale_cost.failed"');
-  expect(logs).toContain(message);
 }
 
 const SQLITE_FULL = () => Object.assign(new Error('database or disk is full'), { code: 'SQLITE_FULL' });
@@ -280,7 +310,7 @@ describe('[08c #28, C2a run 2 N-1] a transaction-ended error in the bill-close a
     });
     const failed = await t.close('cmd-n1-full');
     expect(f.calls()).toBe(1);
-    expect(failed.status).toBeGreaterThanOrEqual(500);
+    expect(failed.status).toBe(500);
     expect(failed.events).toEqual([]);
     failedOnTheInjectedError('database or disk is full');
     expect(written(t.order_id)).toEqual(before);
@@ -311,12 +341,13 @@ describe('[08c #28, C2a run 2 N-1] a transaction-ended error in the bill-close a
     // (a) no code, transaction ended → rethrown
     const a = await paidTakeaway('NA');
     const beforeA = written(a.order_id);
-    faultRead(BILL_CLOSE_READ, (hubDb) => {
+    const fa = faultRead(BILL_CLOSE_READ, (hubDb) => {
       hubDb.exec('ROLLBACK');
       throw new Error('disk I/O error');
     });
     const failedA = await a.close('cmd-n1-plain');
-    expect(failedA.status).toBeGreaterThanOrEqual(500);
+    expect(fa.calls()).toBe(1);
+    expect(failedA.status).toBe(500);
     failedOnTheInjectedError('disk I/O error');
     expect(written(a.order_id)).toEqual(beforeA);
     restorePrepare!();
@@ -326,14 +357,16 @@ describe('[08c #28, C2a run 2 N-1] a transaction-ended error in the bill-close a
     // (b) SQLITE_FULL code, transaction alive → C2a swallows: the close is answered 200, one invoice, no OrderCosted
     const b = await paidTakeaway('NB');
     const beforeB = written(b.order_id);
-    faultRead(BILL_CLOSE_READ, () => {
+    const fb = faultRead(BILL_CLOSE_READ, () => {
       throw SQLITE_FULL();
     });
     const closedB = ok(await b.close('cmd-n1-alive'), 'CloseSplit b');
+    expect(fb.calls()).toBe(1);
     restorePrepare!();
     expect(closedB.events.filter((e) => e.event_type === 'InvoiceIssued')).toHaveLength(1);
     expect(written(b.order_id)).toMatchObject({ invoices: beforeB.invoices + 1, closeCommands: beforeB.closeCommands + 1, costed: 0, rows: 0 });
-    expect(kit.hub.logs()).toContain('"sale_cost.failed"');
+    const billB = closedB.events.find((e) => e.event_type === 'InvoiceIssued')!.stream_id;
+    expect(failedLines()).toEqual([expect.objectContaining({ level: 50, trigger: 'bill_close', bill_id: billB, code: 'SQLITE_FULL' })]);
     // the day close then costs b's lines (C3), and only b's
     await countShifts();
     const day = ok(await post(kit.hub, kit.manager, 'close-business-day', 'CloseBusinessDay', {}, 'cmd-n1-day'), 'CloseBusinessDay');
@@ -354,7 +387,7 @@ describe('[08c #28, C2a run 2 N-1] a transaction-ended error in the bill-close a
       throw SQLITE_FULL();
     });
     const failed = await post(kit.hub, kit.manager, 'close-business-day', 'CloseBusinessDay', {}, 'cmd-n1-dayfull');
-    expect(failed.status).toBeGreaterThanOrEqual(500);
+    expect(failed.status).toBe(500);
     failedOnTheInjectedError('database or disk is full');
     expect(count('SELECT MAX(seq) FROM events')).toBe(seq);
     expect(count(`SELECT COUNT(*) FROM events WHERE event_type IN ('ZReportIssued', 'BusinessDayClosed', 'OrderCosted')`)).toBe(0);
@@ -366,4 +399,70 @@ describe('[08c #28, C2a run 2 N-1] a transaction-ended error in the bill-close a
     expect(costedOn(t.order_id).map((p) => p.trigger)).toEqual(['day_close']);
     expect(costRows(t.lines).map((r) => [r.trigger, r.line_cost_minor])).toEqual([['day_close', KARAHI_MINOR], ['day_close', KARAHI_MINOR]]);
   });
+});
+
+// ============================================================================================ #28 (N-1), direct
+
+/**
+ * A ctx over a real in-memory SQLite: BEGIN, then (when `ended`) ROLLBACK, so `inTransaction` is false as after
+ * SQLITE_FULL; every `prepare` throws `boom` (the read failing on the ended transaction). The rest of the ctx is what
+ * the appenders touch before their read (clock, state, branch, actor).
+ */
+function directCtx(o: { ended: boolean; boom: Error }): { ctx: CommandCtx; mem: Database.Database } {
+  const mem = new Database(':memory:');
+  mem.exec('BEGIN');
+  if (o.ended) mem.exec('ROLLBACK');
+  expect(mem.inTransaction).toBe(!o.ended);
+  const db = new Proxy(mem, {
+    get(target, prop) {
+      if (prop === 'prepare') return () => { throw o.boom; };
+      const v = Reflect.get(target, prop, target) as unknown;
+      return typeof v === 'function' ? (v as (...a: unknown[]) => unknown).bind(target) : v;
+    },
+  });
+  const ctx = {
+    tx: { db, append: () => { throw new Error('the appenders only read'); } },
+    clock: kit!.hub.clock,
+    state: { business_day: { business_date: '2026-12-08', opened_at: 0, closed_at: null } },
+    branch: { branchId: kit!.hub.deps.config.provisioned!.branch_id },
+    actor: { staffId: STAFF.cashier, deviceId: 'D_DIRECT' },
+  } as unknown as CommandCtx;
+  return { ctx, mem };
+}
+
+const failedLines = (): Array<Record<string, unknown>> =>
+  kit!.hub.logs().split('\n').filter((l) => l.includes('"sale_cost.failed"')).map((l) => JSON.parse(l) as Record<string, unknown>);
+
+const APPENDERS = [
+  { name: 'costOnBillClose', trigger: 'bill_close', bill_id: 'B_DIRECT', call: (ctx: CommandCtx) => costOnBillClose(ctx, { bill_id: 'B_DIRECT', order_ids: ['O_DIRECT'] }) },
+  { name: 'costOnDayClose', trigger: 'day_close', bill_id: null, call: (ctx: CommandCtx) => costOnDayClose(ctx) },
+] as const;
+
+describe('[08c #28, C2a run 2 N-1] the appenders called directly', () => {
+  for (const a of APPENDERS) {
+    it(`[08c #28] (direct) ${a.name}: the transaction ended (BEGIN, ROLLBACK; inTransaction false) and the read throws SQLITE_FULL → the same error object is thrown out of the appender; no sale_cost.failed logged`, async () => {
+      kit = await startKit(); // the boot binds the appenders' logger to this hub's log
+      const boom = SQLITE_FULL();
+      const { ctx, mem } = directCtx({ ended: true, boom });
+      let thrown: unknown = null;
+      try {
+        a.call(ctx);
+      } catch (error) {
+        thrown = error;
+      }
+      expect(thrown).toBe(boom);
+      expect(failedLines()).toEqual([]);
+      mem.close();
+    });
+
+    it(`[08c #28] (direct) ${a.name}: control — the same SQLITE_FULL-coded error with the transaction alive → returns [] (C2a) and logs sale_cost.failed { trigger, bill_id, code } at error`, async () => {
+      kit = await startKit();
+      const boom = SQLITE_FULL();
+      const { ctx, mem } = directCtx({ ended: false, boom });
+      expect(a.call(ctx)).toEqual([]);
+      expect(mem.inTransaction).toBe(true);
+      expect(failedLines()).toEqual([expect.objectContaining({ level: 50, msg: 'sale_cost.failed', trigger: a.trigger, bill_id: a.bill_id, code: 'SQLITE_FULL' })]);
+      mem.close();
+    });
+  }
 });
