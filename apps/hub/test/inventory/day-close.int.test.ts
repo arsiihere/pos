@@ -7,6 +7,7 @@ import { buildCostInputs } from '@pos/domain';
 import { OrderCostedPayload, type BranchConfig } from '@pos/events';
 import type Database from 'better-sqlite3';
 import { afterEach, describe, expect, it } from 'vitest';
+import { resetBillCloseAppenders } from '../../src/billing/close-hooks';
 import { resetFiscalAdapters } from '../../src/billing/fiscal/port';
 import { billingDayCloseAppender } from '../../src/billing/lanes/day-close';
 import { registerDayCloseAppender, resetDayCloseAppenders } from '../../src/commands/close-business-day';
@@ -184,6 +185,9 @@ function configureInventory(): void {
 describe('[08c §6.2] costOnDayClose — the day-close appender', () => {
   it('[08c #13] day close: carried order, BillClosedEmpty order and fully voided order → one OrderCosted each (day_close, bill_id null) after ZReportIssued, before BusinessDayClosed; an already-costed order absent', async () => {
     kit = await startKit();
+    // ⚠️ [08c b1] (05 Q-2 run 2 n-11): markCosted below stands in for b1's bill close (and this test counts the day close's
+    // own sale_cost.costed line), so the real bill-close appender is off here
+    resetBillCloseAppenders();
     const D = openId();
     const carried = takeaway('C1', { lines: 2 });
     await carry(carried.order_id);
