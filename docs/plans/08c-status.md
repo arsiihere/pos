@@ -11,7 +11,7 @@ Plan: `08c-plan.md`. Spec: `docs/specs/08_Inventory_Costing_Spec_v1.4.md` **Part
 
 | Check | State |
 |---|---|
-| Base | `module-02b-tk` @ `78727cb2` (gate green) → `module-08c`; sync to `e6de10f2` (time-balanced e2e shards) in PR #633 (merge commit `3ccdde60`; waits on the ruleset: rebase-only cannot land a merge commit) |
+| Base | `module-02b-tk` @ `78727cb2` (gate green) → `module-08c`; sync to `e6de10f2` (time-balanced e2e shards) in PR #633 — lead 2026-12-08: merge commits now allowed on the module ruleset; #633 lands as a MERGE COMMIT on green; task PRs stay rebase |
 | Spec on `module-08c` | PR #627 (flattened `spec/08c-sale-cost`, docs only) |
 | Hub migration number | last `0041_order_lines_served_by.sql` → **0042** (08d has none yet) |
 | Cloud migration number | last `0027_station_is_counter.sql` → **0028** |
@@ -120,6 +120,7 @@ Plan: `08c-plan.md`. Spec: `docs/specs/08_Inventory_Costing_Spec_v1.4.md` **Part
 | AD-33 | 08b #28 guard (`inventory-key.int.test.ts`) grepped every hub file | scoped to Part B test 28's words ("no hub projection reads the key"): `apps/hub/src/inventory/` and imports from it exempt (Part B M-5: "used … lazily by 08c"); the rest of the hub and the engine stay clean | k2 (#631) |
 | AD-34 | w1 out-of-row | `BranchEngineSettings.comp_reason_chip_kinds` required on the branch wire (PATCH stays partial; B-1), `staff-roles/service.ts` `?? []` dropped, `meal-people.test.ts` assertion; `meal_people` always sent (`[]`), ordered `meal_person_id COLLATE "C"`; `billing-settings.int.test.ts` scratch DB 27 → 28 | w1 |
 | AD-35 | k1 | registry checkpoint UPDATE +1 per append (C19 / OQ-11 (a)) → 5 pins in other modules +1; `inputs_built` logged by a writer after-commit hook (existing `addAfterCommit`), only on a `BranchConfigApplied` commit; `server.ts` one registration line, `boot.ts` projection + boot warm. **08 v1.4.1 wording:** C19 "None is a statement" excludes the checkpoint UPDATE; the 01d / 00 / 02a whole-append pins move too | k1 |
+| AD-36 | q1 coverage / status reading | a line is covered when its cost row is `costed` **and** its explosion under the applied config is not partial (`lineCoverage`, exported for q2 `uncovered_top`; reasons in §6.6 order); a deal only when every part is; an item is `partial` only when an exploded line touching it is (a money-only partial row keeps exact usage); a remake whose walk misses its first original is partial; DB read errors propagate (only the in-memory step never throws). **08 v1.4.1:** C17 text "costed and its explosion not partial" (test #23 m-14 needs it) | q1, q2 |
 | AD-19 | the C4a flag reads `ctx.state.business_day?.closed_at === null` (a null `business_day` → no re-cost) | as C4a | b1, b2 |
 
 ## Tasks
@@ -131,20 +132,20 @@ Plan: `08c-plan.md`. Spec: `docs/specs/08_Inventory_Costing_Spec_v1.4.md` **Part
 | P0.2 shared domain + events | 0 | `lane-p0/phase0` | #629 | **merged** |
 | P0.3 migrations + O-3 | 0 | `lane-p0/phase0` | #629 | **merged** |
 | P0.4 hooks registry + test kit | 0 | `lane-p0/phase0` | #629 | **merged** |
-| k1 projection + memo | K | `lane-K/k1` → `lane-K/k1-r2` | this PR (supersedes #637) | reviewed (2) → clear, gate |
+| k1 projection + memo | K | `lane-K/k1` → `lane-K/k1-r2` | #638 | **merged** `5408da89` |
 | k2 costing core | K | `lane-K/k2` → `lane-K/k2-r` | #631 | **merged** `a02b3ab2` |
-| b1 bill-close appender | B | `lane-B/b1` | — | — |
-| b2 day-close appender | B | `lane-B/b2` | — | — |
-| q1 `theoreticalUsage` | Q | `lane-Q/q1` | — | — |
+| b1 bill-close appender | B | `lane-B/b1-08c` | — | building |
+| b2 day-close appender | B | `lane-B/b2-08c` | — | building |
+| q1 `theoreticalUsage` | Q | `lane-Q/q1-08c` → `-r` | this PR | reviewed (2) → clear, gate |
 | q2 Food cost queries + H-1 | Q | `lane-Q/q2` | — | — |
 | c1 `CompLine` who ate | C | `lane-C/c1-08c` → `-r` | #634 | **merged** `92c23dfb` |
-| w1 cloud settings + snapshot keys | W | `lane-W/w1` → `-r` | #635 | reviewed (1) → clear, gate |
+| w1 cloud settings + snapshot keys | W | `lane-W/w1` → `-r2` | #640 | **merged** `637f981a` |
 | w2 Meal people endpoints | W | `lane-W/w2` → `-r` | #632 | **merged** `b7ee3c38` |
-| u1 owner app | U | `lane-U/u1-08c` | — | built on stubs; waits for w2 |
-| u2 staff "Who ate?" | U | `lane-U/u2` | — | built on stubs; waits for G-3 (#636) — switch to `no_pin_staff`, drop the audit-staff workaround |
+| u1 owner app | U | `lane-U/u1-08c-r` | — | on the real routes (w1, w2 merged); in review |
+| u2 staff "Who ate?" | U | `lane-U/u2-r` | #639 | reviewed (1) → clear, gate |
 | u3 hub admin Food cost | U | `lane-U/u3` | — | — |
 | t1 races | T | `lane-T/t1` | — | — |
-| g3 roster `no_pin_staff` (G-3 (a)) | C | `lane-C/g3-no-pin-staff` | #636 | reviewed (1) → clear, gate |
+| g3 roster `no_pin_staff` (G-3 (a)) | C | `lane-C/g3-no-pin-staff` | #636 | **merged** `9f85150e` |
 
 ## Acceptance map (C§10.5 → tests → PR) — filled at Z1
 
