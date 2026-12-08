@@ -112,7 +112,17 @@ function NotSentBar({ a }: { a: NotSentActions }) {
   );
 }
 
-function GroupHead({ group, utcOffsetMs, takeaway }: { group: CartGroup; utcOffsetMs: number; takeaway: boolean }) {
+/** ⚠️ 02b v1.0.49 DN-B57 (QA15 NIT): a dine-in kitchen group that holds a counter line (a drink served with the food)
+ *  is "All together", never "Food together" */
+export const togetherKey = (takeaway: boolean, withCounter: boolean): 'c.kitchen' | 'cart.all_together' | 'cart.food_together' => (takeaway ? 'c.kitchen' : withCounter ? 'cart.all_together' : 'cart.food_together');
+
+/** a cart line of an item made at the counter station (Ready at once: drinks, sweets) */
+export function counterLine(config: BranchConfig, v: LineView): boolean {
+  const item = config.items.find((i) => i.item_id === v.line.item_id);
+  return item !== undefined && config.stations.some((s) => s.station_id === item.station_id && (s as { is_counter?: boolean }).is_counter === true);
+}
+
+function GroupHead({ group, utcOffsetMs, takeaway, withCounter = false }: { group: CartGroup; utcOffsetMs: number; takeaway: boolean; withCounter?: boolean }) {
   // ⚠️ 02b v1.0.42 DN-G7 (frame OrderNaanAfter): "After karahi · hot" — no promise of its own (you send it)
   if (group.kind === 'after')
     return (
@@ -136,7 +146,7 @@ function GroupHead({ group, utcOffsetMs, takeaway }: { group: CartGroup; utcOffs
     return (
       <li className="grp">
         <Ico name={takeaway ? 'pot' : 'clock'} />
-        {t(takeaway ? 'c.kitchen' : 'cart.food_together')}
+        {t(togetherKey(takeaway, withCounter))}
         <span className="end" dir="ltr">
           <b className="num">{timeText(group.promise_ms, utcOffsetMs)}</b>
         </span>
@@ -145,7 +155,7 @@ function GroupHead({ group, utcOffsetMs, takeaway }: { group: CartGroup; utcOffs
   return (
     <li className="grp">
       <Ico name={takeaway ? 'pot' : 'clock'} />
-      {t(takeaway ? 'c.kitchen' : 'cart.food_together')}
+      {t(togetherKey(takeaway, withCounter))}
     </li>
   );
 }
@@ -168,7 +178,7 @@ export function CartList(p: Pick<CartProps, 'config' | 'unitOf' | 'utcOffsetMs' 
         </li>
       )}
       {p.groups.map(({ group, lines }, i) => [
-        <GroupHead key={`g${i}`} group={group} utcOffsetMs={p.utcOffsetMs} takeaway={takeaway} />,
+        <GroupHead key={`g${i}`} group={group} utcOffsetMs={p.utcOffsetMs} takeaway={takeaway} withCounter={lines.some((v) => counterLine(p.config, v))} />,
         ...lines.map((v) => <CartLineRow key={v.line.key} view={v} config={p.config} unitOf={p.unitOf} utcOffsetMs={p.utcOffsetMs} actions={p.actions} qchips={p.qchips === true} alwaysStepper={takeaway} />),
         ...(group.kind === 'after' && p.notSent !== undefined && lines.some((v) => v.line.not_sent !== undefined) ? [<NotSentBar key="ns" a={p.notSent} />] : []),
       ])}

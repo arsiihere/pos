@@ -297,7 +297,7 @@ describe('[02a §8 Table sheet] move, join, split', () => {
 
   // ⚠️ 02a v1.1.20 DN-57 (QA14-13 MAJOR): the Join sheet reads the tile's own state word (one state): never "cooking"
   // beside a tile that says Food ready
-  it('[02a v1.1.20 DN-57, QA14-13] Join names a party by its tile\'s word: "your table · food ready" / "drinks ready"', async () => {
+  it('[02a v1.1.20 DN-57, QA14-13] Join names a party by its tile\'s word: "your table · food ready" / "counter ready" (02a v1.1.21 DN-64: never "Drinks")', async () => {
     const was = { ...F3 };
     try {
       Object.assign(F3, { state: 'ORDERED', ready_lines: 1, ready_units: 2 });
@@ -309,7 +309,7 @@ describe('[02a §8 Table sheet] move, join, split', () => {
       Object.assign(F3, { ready_lines: 0, ready_units: 0, counter_ready_units: 1 });
       await render(fakeShell({}).shell);
       more('Join a table');
-      expect(pickIn(frame('JoinPick')!, 'F3').querySelector('small')?.textContent).toBe('your table · drinks ready');
+      expect(pickIn(frame('JoinPick')!, 'F3').querySelector('small')?.textContent).toBe('your table · counter ready');
     } finally {
       for (const k of Object.keys(F3)) delete (F3 as unknown as Record<string, unknown>)[k];
       Object.assign(F3, was);

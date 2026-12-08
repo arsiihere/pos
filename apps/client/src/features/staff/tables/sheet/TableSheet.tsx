@@ -28,6 +28,7 @@ import { TableBusy, TableBusyOwn } from '../dialogs/TableBusy';
 import { TakeOver } from '../dialogs/TakeOver';
 import { tableErrorKey } from '../errors';
 import { routeFloor } from '../map/filters';
+import { pageMapStore } from '../map/map-store';
 import { paidState, paidWordKey } from '../paid-state';
 import { billHold } from './bill-hold';
 import { moreRows, type MoreRow } from './more-model';
@@ -118,7 +119,12 @@ const tilesOf = (body: TableMapBody | null): MapTile[] => body?.floors.flatMap((
 /** The sheet's map: never replaced by an older body (as_of_seq), only the newest read answers. */
 function useSheetMap(shell: Shell): { body: TableMapBody | null; read: boolean; refresh: () => Promise<void>; readAt: { current: number | null } } {
   const { live, tables } = shell;
+  // ⚠️ 02a v1.1.21 DN-63 (QA15-2 MAJOR): the sheet starts from the page's map (the shared map store: the latest read or
+  // catch-up), never only the socket's first catch-up — offline, a table seated since the tablet connected read "Free"
+  const store = pageMapStore(live);
   const [body, setBody] = useState<TableMapBody | null>(() => {
+    const known = store?.current() ?? null;
+    if (known !== null) return known;
     const part = live.part('tables');
     return isMapBody(part) ? part : null;
   });
@@ -137,6 +143,15 @@ function useSheetMap(shell: Shell): { body: TableMapBody | null; read: boolean; 
       setRead(true);
     }
   }, [tables, apply]);
+  // DN-63: a newer map the page read meanwhile (by seq) reaches the open sheet too
+  useEffect(
+    () =>
+      store?.subscribe(() => {
+        const m = store.current();
+        if (m !== null) apply(m);
+      }),
+    [store, apply],
+  );
   useEffect(() => {
     void refresh();
     let timer: ReturnType<typeof setTimeout> | null = null;
