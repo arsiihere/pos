@@ -233,6 +233,24 @@ describe('[05 v1.0.74 QA16-19] keys typed right after opening a bill are kept', 
   });
 });
 
+// QA16-20 MINOR: Counter 1's Open shift button shows an "Enter" hint, but Enter did nothing
+describe('[05 v1.0.74 QA16-20] Enter opens the shift', () => {
+  it('no shift: Enter (also with a chip just tapped) → OpenShift with the starting cash shown', async () => {
+    const data = createFixtureDesk({ scenario: 'no_shift', now: NOW });
+    const opens: number[] = [];
+    data.openShift = async (x) => (opens.push(x.float_minor), { ok: true, data: { shift_id: 's', opened_at: NOW } });
+    m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
+    await flush(8);
+    const chip = m.button('Rs 10,000', $('.dk-chips')!);
+    m.click(chip);
+    chip.focus();
+    await flush(2);
+    await press('Enter');
+    await flush(8);
+    expect(opens).toEqual([1_000_000]);
+  });
+});
+
 // QA16-16 MINOR (QA14-24): "Family" + Enter with Family 1 and Family 2 waiting — the lead ruling: only a single match
 // opens; two → nothing opens, the list shows both, the text stays
 describe('[05 v1.0.74 QA16-16] two matches + Enter → nothing opens, the list shows both', () => {

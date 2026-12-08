@@ -2034,6 +2034,13 @@ export function DeskScreen(p: DeskScreenProps) {
         return;
       }
       if (el !== null && el.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]') !== null) return;
+      // ⚠️ 05 v1.0.74 QA16-20 (MINOR): the Open shift card's button shows "Enter" — Enter opens the shift (from any focus)
+      const go = e.key === 'Enter' && flowRef.current === null ? document.querySelector<HTMLButtonElement>('[data-open-shift-go]') : null;
+      if (go !== null) {
+        e.preventDefault();
+        go.click();
+        return;
+      }
       // lane U2: a flow sheet / dialog owns the keys (its fields type; Esc closes it)
       if (flowRef.current !== null) {
         if (e.key === 'Escape') setFlow(null);

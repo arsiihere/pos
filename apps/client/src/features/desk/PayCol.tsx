@@ -928,7 +928,7 @@ export function OpenShiftCard(p: OpenShiftProps) {
         <Pad onKey={p.onPad} />
       </div>
       <div className="dk-pay__f">
-        <button type="button" className="tk-btn tk-btn--xl tk-btn--block tk-btn--primary" {...off(p.sending)} onClick={() => !p.sending && p.onOpen()}>
+        <button type="button" className="tk-btn tk-btn--xl tk-btn--block tk-btn--primary" {...off(p.sending)} onClick={() => !p.sending && p.onOpen()} data-open-shift-go>
           <Ico n="cash" />
           <DtText k="shift.open_btn" v={{ n: <Rs m={p.amount} /> }} /> <Kbd k="Enter" />
         </button>
