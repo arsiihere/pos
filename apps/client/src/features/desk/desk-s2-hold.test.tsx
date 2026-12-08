@@ -4,6 +4,7 @@ import { flush, mount, type Mounted } from '../../../test/dom';
 import { setLanguage } from '../../i18n';
 import { DeskScreen, type DeskScreenProps } from './DeskScreen';
 import { createFixtureDesk } from './testing/desk-fake';
+import { burstOver } from './testing/live-burst';
 
 // ⚠️ 05 v1.0.50 S2 (owner 2026-11-30, DESK simplify: one bill, one counter) and S3 on the desk's test fakes: the
 // hold starts when the cashier starts paying (never on a view), beats every 20 s, ends on leaving; another counter's
@@ -165,6 +166,7 @@ describe('[05 v1.0.50 S2] another counter is taking payment', () => {
     expect(data.lastShown()).toMatchObject({ kind: 'pay' });
     data.setHold(T7, ali(NOW + 700));
     act(() => live?.());
+    await burstOver();
     await flush(10);
     expect($('[data-hold="taken"]')!.textContent).toContain("Taken over by Ali at 2:04 PM. Don't take money for this bill.");
     expect($('.tk-notes')).toBeNull();
@@ -209,6 +211,7 @@ describe('[05 v1.0.50 S2 (6)] a paid or changed bill follows the hub live; Esc k
     clock += 5_000;
     data.internals().find({ seating_id: 'seat-T7' })!.closed = true;
     act(() => live?.());
+    await burstOver();
     await flush(10);
     expect($('[data-paid-elsewhere]')).not.toBeNull();
     expect($('.dk-method')).toBeNull();

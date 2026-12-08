@@ -5,6 +5,7 @@ import type { HubResult } from '../../api/hub-admin';
 import { DeskScreen } from './DeskScreen';
 import type { DeskBill } from './data/types';
 import { createFixtureDesk } from './testing/desk-fake';
+import { burstOver } from './testing/live-burst';
 
 // ⚠️ 00 v1.16 §8.7 CR-5 (QA14-2 BLOCKER): a reply for a bill that is no longer the one asked for never opens it — the
 // desk never changes the open bill by itself.
@@ -93,6 +94,7 @@ describe('[00 v1.16 CR-5; QA14-2] the open bill never changes by itself', () => 
     // the next read (a live re-read of the open bill, as a frame triggers) is slow; then the cashier opens another bill
     const s = slowNext(data);
     live();
+    await burstOver();
     await flush(4);
     tapRow(second);
     await flush(8);
@@ -156,10 +158,106 @@ describe('[00 v1.16 CR-3, CR-8; QA14-11] the pay answer drives the done screen',
     await payCashWithChange(id);
     clock += 5_000;
     live();
+    await burstOver();
     await flush(14);
     expect(document.body.textContent).not.toMatch(/paid this at/);
     expect($('.dk-done')).not.toBeNull();
     expect($('.dk-done__change')).not.toBeNull();
+    expect(data.sent().filter((x) => x.type === 'AddPayment')).toHaveLength(1);
+  });
+});
+
+// ⚠️ 00 v1.16 §8.7 CR-3 / CR-8 (lane-05 net-flake): one commit's frames come as a burst (a close: three frames within
+// ~2 ms) — the open bill is read ONCE per burst, so a lost pay is finished with ONE resent close, never one per frame.
+describe('[00 v1.16 CR-3, CR-8] one re-read of the open bill per burst of live frames', () => {
+  function countReads(data: Awaited<ReturnType<typeof desk>>) {
+    const real = data.bill.bind(data);
+    const reads: unknown[] = [];
+    data.bill = ((ref, o) => {
+      reads.push(ref);
+      return real(ref, o);
+    }) as typeof data.bill;
+    return reads;
+  }
+
+  it('three frames in a burst: one bill read', async () => {
+    const data = await desk();
+    const [id] = ids().filter((x) => /^T\d+$/.test(x)) as [string];
+    tapRow(id);
+    await flush(8);
+    const reads = countReads(data);
+    live();
+    live();
+    live();
+    await burstOver();
+    await flush(8);
+    expect(reads).toHaveLength(1);
+    expect(openId()).toBe(id);
+  });
+
+  it('a frame after the burst is read again', async () => {
+    const data = await desk();
+    const [id] = ids().filter((x) => /^T\d+$/.test(x)) as [string];
+    tapRow(id);
+    await flush(8);
+    const reads = countReads(data);
+    live();
+    live();
+    await burstOver();
+    await flush(8);
+    live();
+    await burstOver();
+    await flush(8);
+    expect(reads).toHaveLength(2);
+  });
+
+  it('a burst landing after a switch never puts the earlier bill back', async () => {
+    await desk();
+    const [first, second] = ids().filter((x) => /^T\d+$/.test(x)) as [string, string];
+    tapRow(first);
+    await flush(8);
+    live();
+    live();
+    tapRow(second);
+    await flush(8);
+    await burstOver();
+    await flush(8);
+    expect(openId()).toBe(second);
+    expect($('.dk-bh .dk-id')?.textContent).toBe(second);
+  });
+
+  it("a lost close answer, then the close's three frames: the close is resent once", async () => {
+    const data = await desk();
+    const real = data.closeSplit.bind(data);
+    const sent: unknown[] = [];
+    let stored: Awaited<ReturnType<typeof real>> | null = null;
+    data.closeSplit = (async (x) => {
+      sent.push(x);
+      if (stored !== null) return stored;
+      stored = await real(x);
+      return { ok: false, error: { kind: 'network' } };
+    }) as typeof data.closeSplit;
+    const [id] = ids().filter((x) => /^T\d+$/.test(x)) as [string];
+    tapRow(id);
+    await flush(8);
+    clock += 700; // past the 600 ms key lock
+    act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key: '/', bubbles: true, cancelable: true })));
+    await flush(6);
+    m!.click($$('.tk-notes button')[1]!);
+    await flush(4);
+    m!.click($('.dk-paid'));
+    await flush(12);
+    expect(document.body.textContent).toContain('Try again');
+    clock += 5_000;
+    live();
+    live();
+    live();
+    await burstOver();
+    await flush(14);
+    expect($('.dk-done')).not.toBeNull();
+    expect($('.dk-done__change')).not.toBeNull();
+    expect(sent).toHaveLength(2);
+    expect(sent[1]).toEqual(sent[0]);
     expect(data.sent().filter((x) => x.type === 'AddPayment')).toHaveLength(1);
   });
 });
