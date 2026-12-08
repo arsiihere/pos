@@ -69,7 +69,7 @@ describe('[05 v1.0.72 QA14-12] the day close never carries a held round', () => 
     const r = await carry([t.first, 'NAAN_ROUND']);
     expect(r.status).toBe(409);
     expect(r.error).toMatchObject({ code: 'DAY_CLOSE_BLOCKED', details: { reason: 'held_items', count: 1, orders: [{ order_id: 'NAAN_ROUND', lines: [{ units: 4 }] }] } });
-    const d = (r.error as { details: { orders: Array<{ identifier: string; lines: Array<{ name: string }> }> } }).details;
+    const d = (r.error as unknown as { details: { orders: Array<{ identifier: string; lines: Array<{ name: string }> }> } }).details;
     expect(d.orders[0]!.identifier).not.toBe('');
     expect(d.orders[0]!.lines[0]!.name).toBe('Naan');
     expect(hub.deps.db.prepare('SELECT carried_over FROM orders WHERE order_id = ?').pluck().get(t.first)).toBe(0);
