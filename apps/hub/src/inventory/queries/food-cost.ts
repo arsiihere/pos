@@ -109,7 +109,8 @@ export interface FoodCostDay {
   closed: boolean;
   cost_label: 'menu';
   totals: {
-    revenue_minor: number;
+    /** C18, a decimal string (§6.4's form) */
+    revenue_minor: string;
     sold_cost_minor: number;
     comp_cost_minor: number;
     comp_by_category: Record<CompCategory, number>;
@@ -122,7 +123,7 @@ export interface FoodCostDay {
     uncosted_lines: number;
   };
   uncovered_top: Array<{ name: string; reason: UncoveredReason; revenue_minor: number }>;
-  items: Array<({ item_id: string } | { deal_id: string }) & { name: string; line_kind: string; units_sold: number; revenue_minor: number; cost_minor: number | null; fc_bp: number | null; status: ItemStatus }>;
+  items: Array<({ item_id: string } | { deal_id: string }) & { name: string; line_kind: string; units_sold: number; revenue_minor: string; cost_minor: number | null; fc_bp: number | null; status: ItemStatus }>;
   comps: Array<{ order_item_id: string; name: string; units: number; comp_category: CompCategory; reason_code: string; consumed_by_name: string | null; consumed_by_kind: 'staff' | 'meal_person' | null; cost_minor: number | null }>;
   voids: Array<{ name: string; units: number; disposition: VoidDisposition | null; cost_minor: number | null }>;
   returned: Array<{ name: string; units: number; reason_code: string; cost_minor: number | null }>;
@@ -270,10 +271,6 @@ export interface FoodCostInput {
 const zeroCategories = (): Record<CompCategory, number> => Object.fromEntries(COMP_CATEGORIES.map((c) => [c, 0])) as Record<CompCategory, number>;
 type CellLine = { line_cost_minor: number | null; figure: number; units: number };
 const bpOf = (cost: number, revenue: bigint): number | null => (revenue > 0n ? Number(divRound(BigInt(cost) * 10_000n, revenue)) : null);
-const toNumber = (v: bigint): number => {
-  const n = Number(v);
-  return Number.isSafeInteger(n) ? n : 0;
-};
 
 /** §6.6's in-memory step. Never throws: a line that cannot be read adds nothing. */
 export function foodCostOf(x: FoodCostInput): FoodCostDay {
@@ -284,7 +281,7 @@ export function foodCostOf(x: FoodCostInput): FoodCostDay {
     closed: head?.closed === 1,
     cost_label: 'menu',
     totals: {
-      revenue_minor: 0,
+      revenue_minor: '0',
       sold_cost_minor: 0,
       comp_cost_minor: 0,
       comp_by_category: zeroCategories(),
@@ -342,11 +339,13 @@ export function foodCostOf(x: FoodCostInput): FoodCostDay {
     const staffMeal: CellLine[] = [];
     const byCategory = new Map<CompCategory, CellLine[]>();
     const soldUnits = new Map<string, number>();
+    const compUnits = new Map<string, number>();
     for (const l of lines) {
       try {
         const remake = l.return_of !== null;
         const s = usageShares({ units: l.units, removed_units: l.removed_units, voided_units: l.voided_units, comped_units: l.comped_units, is_remake: remake, voids: voidsOf.get(l.order_item_id) ?? { wastage: 0, staff_meal: 0, other: 0 } });
         soldUnits.set(l.order_item_id, s.sold);
+        compUnits.set(l.order_item_id, s.comp);
         if (l.line_kind === 'deal') continue;
         const cost = l.cost_status === null ? null : l.line_cost_minor;
         sold.push({ line_cost_minor: cost, figure: s.sold, units: s.units });
@@ -370,7 +369,7 @@ export function foodCostOf(x: FoodCostInput): FoodCostDay {
       }
     }
     const t = base.totals;
-    t.revenue_minor = toNumber(totalRevenue);
+    t.revenue_minor = totalRevenue.toString();
     t.sold_cost_minor = costCell(sold);
     t.comp_cost_minor = costCell(comp);
     for (const c of COMP_CATEGORIES) t.comp_by_category[c] = costCell(byCategory.get(c) ?? []);
@@ -484,20 +483,25 @@ export function foodCostOf(x: FoodCostInput): FoodCostDay {
       .sort((a, b) => (a.revenue === b.revenue ? a.first - b.first : a.revenue > b.revenue ? -1 : 1))
       .map((r) => {
         const cost_minor = r.uncosted ? null : costCell(r.cells);
-        return { ...r.key, name: r.name, line_kind: r.line_kind, units_sold: r.units_sold, revenue_minor: toNumber(r.revenue), cost_minor, fc_bp: cost_minor === null ? null : bpOf(cost_minor, r.revenue), status: status(r.statuses) };
+        return { ...r.key, name: r.name, line_kind: r.line_kind, units_sold: r.units_sold, revenue_minor: r.revenue.toString(), cost_minor, fc_bp: cost_minor === null ? null : bpOf(cost_minor, r.revenue), status: status(r.statuses) };
       });
     base.uncovered_top = [...uncovered.values()]
-      .sort((a, b) => (a.revenue === b.revenue ? a.name.localeCompare(b.name) : a.revenue > b.revenue ? -1 : 1))
+      .sort((a, b) => (a.revenue === b.revenue ? (a.name < b.name ? -1 : a.name > b.name ? 1 : 0) : a.revenue > b.revenue ? -1 : 1))
       .slice(0, 10)
-      .map((u) => ({ name: u.name, reason: REASON_ORDER.find((r) => u.reasons.has(r)) ?? 'partial_cost', revenue_minor: toNumber(u.revenue) }));
+      .map((u) => ({ name: u.name, reason: REASON_ORDER.find((r) => u.reasons.has(r)) ?? 'partial_cost', revenue_minor: Number(u.revenue) }));
 
-    // comps[]: one row per LineComped on a non-deal-part line; a deal header's cost = its parts' comp cost (M-7)
-    for (const c of comps) {
+    // comps[]: one row per LineComped on a non-deal-part line; a deal header's cost = its parts' comp cost (M-7). Each
+    // row's units are trimmed latest-first down to the line's comped units (compCategoriesOf's rule; 02b §3.4: a void
+    // takes the comped units last), so Σ comps[] = the comp cells; a row trimmed to 0 is kept
+    const left = new Map(compUnits);
+    for (const c of [...comps].sort((a, b) => a.seq - b.seq)) {
       try {
         const l = byId.get(c.order_item_id)!;
         if (l.line_kind === 'deal_part') continue;
+        const units = Math.min(c.units, left.get(l.order_item_id) ?? 0);
+        left.set(l.order_item_id, (left.get(l.order_item_id) ?? 0) - units);
         const name = c.consumed_by === null ? null : c.consumed_by_kind === 'staff' ? (x.staffNames[c.consumed_by] ?? null) : (x.mealPeople.get(c.consumed_by) ?? null);
-        base.comps.push({ order_item_id: c.order_item_id, name: l.name, units: c.units, comp_category: c.comp_category, reason_code: c.reason_code, consumed_by_name: name, consumed_by_kind: c.consumed_by_kind, cost_minor: costOf(l, c.units) });
+        base.comps.push({ order_item_id: c.order_item_id, name: l.name, units, comp_category: c.comp_category, reason_code: c.reason_code, consumed_by_name: name, consumed_by_kind: c.consumed_by_kind, cost_minor: costOf(l, units) });
       } catch {
         // skipped
       }
