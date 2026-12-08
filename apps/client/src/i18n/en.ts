@@ -2738,6 +2738,9 @@ export const en = {
   // ⚠️ 03b v1.0.28 KQ13-4 (QA13-4): a Start / Done / Undo the hub never answered (asked twice, same id)
   'kds.not_saved': 'Not saved · try again',
   'kds.gone': 'This order is no longer in the kitchen',
+  'kds.refunded': "Refunded · don't cook",
+  'kds.refunded_lines': '{lines}',
+  'kds.refunded_ok': 'OK',
   'kds.changed': 'Already {stage}',
   'kds.changed.served': 'served',
   'kds.changed.removed': 'removed',
@@ -5093,6 +5096,8 @@ export const en = {
   // ⚠️ 02a v1.1.16 §8 (#91): a queued command dropped on replay as TABLE_SEATING_CHANGED (the queue log lists it)
   'dn.t.not_sent': '{n} not sent',
   'dn.t.reopened': 'Reopened',
+  'dn.st.drinks_ready': 'Drinks ready',
+  'dn.st.refunded': 'Refunded',
   'dn.st.ready': 'Food ready',
   'dn.st.food': 'Paid · food coming',
   // ⚠️ 02a v1.1.18 DN-47 – DN-50 / 02b v1.0.46 DN-B49 / 03b v1.0.27 KQ12-1 (QA12-1, QA12-6): the bill and the table are separate
@@ -5178,6 +5183,7 @@ export const en = {
   'dn.prom.late_k': 'Late — was due {t}',
   'dn.prom.late': '{n} min late',
   'dn.prom.late_s': 'Tell the table.',
+  'dn.prom.drinks_k': 'Drinks ready at the counter',
   'dn.prom.ready_k': 'Food ready at the pass',
   'dn.prom.ready': '{n} dishes',
   'dn.prom.ready_s': 'Take it now.',
@@ -5268,6 +5274,11 @@ export const en = {
   'dn.l.discard': 'Throw it away',
   'dn.send.needs_hub': 'Needs the hub to seat {c}',
   'dn.send.needs_hub_p': 'The table isn’t booked yet. Your order is kept here, frozen — Send again when the hub is back.',
+  'dn.send.unsent_back': '1 order not sent',
+  'dn.send.unsent_send': 'Send',
+  'dn.send.unsent_checking': 'Checking 1 order…',
+  'dn.send.unsent_unsure': 'Not sure 1 order was sent',
+  'dn.send.unsent_retry': 'Check again',
   'dn.send.retry': 'Send again',
   'dn.send.taken': '{who} just seated {c}',
   'dn.send.taken_anon': '{c} was just seated',

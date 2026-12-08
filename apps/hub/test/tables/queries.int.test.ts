@@ -461,6 +461,7 @@ describe('table-map (§6.17)', () => {
       next_promise_ms: null,
       ready_lines: 0,
       ready_units: 0, // ⚠️ 03b v1.0.26 KQ2-5
+      counter_ready_units: 0, // ⚠️ 02a v1.1.20 DN-57 (QA14-13)
       late_min: null,
       late_promise_ms: null, // ⚠️ 02a v1.1.17 DN-35
       held_orders: 0,
@@ -489,6 +490,7 @@ describe('table-map (§6.17)', () => {
       next_promise_ms: null,
       ready_lines: 0,
       ready_units: 0, // ⚠️ 03b v1.0.26 KQ2-5
+      counter_ready_units: 0, // ⚠️ 02a v1.1.20 DN-57 (QA14-13)
       late_min: null,
       late_promise_ms: null, // ⚠️ 02a v1.1.17 DN-35
       held_orders: 0,

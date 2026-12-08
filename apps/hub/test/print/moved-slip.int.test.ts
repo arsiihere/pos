@@ -163,3 +163,21 @@ describe('[03c #4b] MOVED TO STOCK slip from a real 04 VoidItems (04 Q-15)', () 
     expect(cancelJobs()).toEqual([]);
   });
 });
+
+describe("[03c v1.0.26 PQ14-1] REFUNDED - DON'T COOK slip (QA14-14)", () => {
+  it('ItemServed { estimated, reason refunded } on a cooking line with a printed ticket → one cancel job slip refunded → "REFUNDED - DON\'T COOK" with the line; a plain estimated serve prints nothing', async () => {
+    const { order_id, ticket_id } = await cookingNaan();
+    append(hub, [{ stream_type: 'order', stream_id: order_id, event_type: 'ItemServed', payload: { order_item_ids: ['N4'], source: 'estimated', reason: 'refunded' } }]);
+    expect(cancelJobs().map((j) => j.payload)).toEqual([{ ticket_id, order_item_id: 'N4', units: null, slip: 'refunded' }]);
+    const [slip, ...more] = await printAll();
+    expect(more).toEqual([]);
+    expect(slip!.slice(1)).toEqual(["REFUNDED - DON'T COOK", expect.stringMatching(/^#\d+ {2}4 x Tandoori naan$/)]);
+    expect(slip!.join('\n')).not.toContain('CANCELLED');
+  });
+
+  it('a plain estimated serve (no reason) queues no cancel job', async () => {
+    const { order_id } = await cookingNaan();
+    append(hub, [{ stream_type: 'order', stream_id: order_id, event_type: 'ItemServed', payload: { order_item_ids: ['N4'], source: 'estimated' } }]);
+    expect(cancelJobs()).toEqual([]);
+  });
+});

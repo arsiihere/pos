@@ -134,6 +134,25 @@ describe('[02a §8 Table map] filters', () => {
     expect(stateCounts(tiles)).toMatchObject({ ORDERED: 1, NEEDS_CLEANING: 1, READY: 1, LATE: 1 });
   });
 
+  it('[02a v1.1.20 DN-60] (QA14-22) the Bill asked chip = Needs you\'s Bill asked rows: an asked table whose face reads Ready / Late first still counts; a joined table once; the chip\'s filter keeps it', () => {
+    const tiles = [
+      tile('T4', { state: 'BILL_REQUESTED', seating_id: 'S4', bill_requested_at: 5, ready_units: 2 }),
+      tile('T5', { state: 'BILL_REQUESTED', seating_id: 'S5', bill_requested_at: 5, late_min: 3, late_promise_ms: 1 }),
+      tile('T6', { state: 'BILL_REQUESTED', seating_id: 'S6', bill_requested_at: 5, joined_table_names: ['T6', 'T7'] }),
+      tile('T7', { state: 'BILL_REQUESTED', seating_id: 'S6', bill_requested_at: 5, joined_table_names: ['T6', 'T7'] }),
+      tile('T8', { state: 'NEEDS_CLEANING', seating_id: 'S8', bill_requested_at: 5 }),
+    ];
+    const rows = needsYou({ tiles, staffId: null, role: 'manager', nowMs: 10, late: new Map(), calls: [] }).filter((i) => i.kind === 'bill');
+    expect(rows.map((i) => i.table_id)).toEqual(['T4', 'T5', 'T6']);
+    const c = stateCounts(tiles);
+    expect(c.BILL_REQUESTED).toBe(rows.length);
+    expect(c).toMatchObject({ READY: 1, LATE: 1 });
+    const body: TableMapBody = { as_of_seq: 1, floors: [{ floor_id: 'F1', name: 'F', archived: false, zones: [{ zone_id: 'Z1', name: 'Z', tables: tiles }] }] };
+    const kept = floorSections(body, { floor_id: null, filter: 'all', staffId: null, state: 'BILL_REQUESTED' }).flatMap((x) => x.tiles.map((t) => t.table_id));
+    expect(kept).toEqual(expect.arrayContaining(['T4', 'T5', 'T6']));
+    expect(kept).not.toContain('T8');
+  });
+
   it('[02a §8 Table map] counts per state and minutes open from the hub clock', () => {
     const c = stateCounts([tile('A'), tile('B', { state: 'BILL_REQUESTED' }), tile('C', { state: 'BILL_REQUESTED' })]);
     expect(c.FREE).toBe(1);
