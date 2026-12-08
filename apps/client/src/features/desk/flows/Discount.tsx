@@ -68,16 +68,17 @@ export function DiscountSheet({ bill, reasons, busy, err, onCancel, onAsk, previ
   // ⚠️ 05 v1.0.57 P9 (R6-11): the new total is the hub's (the asked discount REPLACES the bill's; its own rates) — never a
   // desk sum ("New total Rs 4,933" for a real Rs 11,693); while it is read, nothing (never a guess)
   // ⚠️ 05 v1.0.73 QA15-15 (MINOR): the cap is checked as you type — over it the preview is the hub's DISCOUNT_TOO_LARGE
-  // { max_minor }: "The most you can give is Rs N", Ask off, and New total = the total at that most (never blank)
+  // { max_minor }: "The most you can give is Rs N", Ask off; New total says the typed amount is refused
+  // (05 v1.0.74 QA16-11 — never the total at the cap)
   const [hubTotal, setHubTotal] = useState<{ key: string; minor: number | null; max: number | null } | null>(null);
   const key = value === null || value <= 0 ? '' : `${kind}:${value}`;
   useEffect(() => {
     if (preview === undefined || key === '') return;
     let live = true;
-    void preview({ kind, value: value! }).then(async (r) => {
+    void preview({ kind, value: value! }).then((r) => {
+      // ⚠️ 05 v1.0.74 QA16-11 (MINOR): over the cap New total is the typed amount, refused — never the total at the cap
       if (r !== null && 'max_minor' in r) {
-        const at = r.max_minor > 0 ? await preview({ kind: 'amount', value: r.max_minor }) : null;
-        if (live) setHubTotal({ key, minor: at !== null && 'total_minor' in at ? at.total_minor : null, max: r.max_minor });
+        if (live) setHubTotal({ key, minor: null, max: r.max_minor });
         return;
       }
       if (live) setHubTotal({ key, minor: r === null ? null : r.total_minor, max: null });
@@ -179,7 +180,11 @@ export function DiscountSheet({ bill, reasons, busy, err, onCancel, onAsk, previ
       )}
       <div className="dk-kv dk-kv--b">
         {dt('disc.new_total')}
-        {shownTotal === null ? <span className="muted">…</span> : <Money m={key === '' ? (bill.totals_by_mode.find((m) => m.class === 'cash')?.total_minor ?? t.total_minor) : shownTotal} />}
+        {overCap ? (
+          <span className="dk-why--danger" data-disc-refused="">
+            {fill(i18n('billing.desk.disc_refused'), { amount: kind === 'percent' ? `${text}%` : money(off) })}
+          </span>
+        ) : shownTotal === null ? <span className="muted">…</span> : <Money m={key === '' ? (bill.totals_by_mode.find((m) => m.class === 'cash')?.total_minor ?? t.total_minor) : shownTotal} />}
       </div>
     </Sheet>
   );
