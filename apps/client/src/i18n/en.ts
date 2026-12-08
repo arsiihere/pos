@@ -5027,6 +5027,14 @@ export const en = {
   'audit.action.held_removed': 'Held items removed at pay', // ⚠️ 05 v1.0.72 QA14-12: the `held_removed` audit / trail row
   'errors.BILL_HELD_ELSEWHERE': '{name} is taking payment for this bill on another counter', // S2: 409 BILL_HELD_ELSEWHERE
   'billing.desk.hold.taking': '{device} ({name}) is taking payment · {time}', // S2 (3): the frozen bill's banner on another counter
+  'billing.desk.next_all_held': 'All waiting bills are open at another counter', // ⚠️ 05 v1.0.74 QA16-6: the automatic pick found only bills another counter is paying
+  'billing.desk.draft_taken': '{name} is paying this · if you charged a card, cancel that charge', // ⚠️ 05 v1.0.74 QA6-33: the hold lapsed in an outage and another counter has the bill now
+  'billing.desk.draft_card': 'if you charged a card, cancel that charge', // ⚠️ 05 v1.0.74 QA6-33: after the paid-elsewhere text
+  'billing.desk.credit_reprint': 'Print credit note {ref} again · DUPLICATE', // ⚠️ 05 v1.0.74 QA16-27
+  'billing.desk.comp_undo': 'Charge it again', // ⚠️ 05 v1.0.74 QA16-10: Undo a free item's button
+  'billing.desk.comp_undone': '{item} is charged again', // ⚠️ 05 v1.0.74 QA16-10
+  'billing.desk.comp_paid': 'The bill is paid — a free item is undone only on an open bill', // ⚠️ 05 v1.0.74 QA16-10: why not
+  'billing.desk.comp_offline': 'Offline — undo a free item when the hub is back', // ⚠️ 05 v1.0.74 QA16-10: why not
   'errors.DROP_OVER_DRAWER': 'More than this drawer can drop — ask a manager.',
   'answer.error.drop_over_drawer': 'More than this drawer can drop.', // ⚠️ 05 v1.0.61 QA8-NIT: to the approver // ⚠️ 05 v1.0.57 P10 (R6-13, lead ruling): no figure (blind count)
   'alert.petty_cash.drop_bag': 'Bag {bag}', // ⚠️ 05 v1.0.55 QA5-22 (R5-22): the drop's bag number on the approver's card
@@ -5039,6 +5047,7 @@ export const en = {
   'billing.desk.settled_q': 'Nothing left to pay', // QA9-6
   'billing.desk.settled_hint': 'This bill is already paid. Close it — no method, no money taken.', // QA9-6
   'billing.desk.disc_add_note': 'Add a note', // ⚠️ 05 v1.0.59 QA7-17
+  'billing.desk.disc_refused': '{amount} off · refused', // ⚠️ 05 v1.0.74 QA16-11: over the cap, never the capped total
   'billing.desk.disc_err_title': 'Discount not asked', // ⚠️ 05 v1.0.59 QA7-17: never payment wording
   'billing.desk.disc_replaces': 'This bill has {amount} off ({reason}). A new discount replaces it — a manager approves.', // ⚠️ 05 v1.0.54 QA5-40 (R5-40)
   'billing.desk.credit_row': 'Credit note {ref}', // ⚠️ 05 v1.0.54 QA5-3 (R5-3): a return's credit, its own row

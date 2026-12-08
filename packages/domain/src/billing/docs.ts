@@ -1012,6 +1012,21 @@ export function formatWhole(amount_minor: number, exponent: number, o: { signed?
   return o.signed === true && whole > 0 ? `+${text}` : text;
 }
 
+/**
+ * ⚠️ 05 v1.0.74 QA16-9 (MAJOR): the rounding row a whole-rupee report (DR, Today so far — slip and screen) shows: what
+ * the PRINTED lines leave to the printed Total (Total − net − service charge − each tax, each as printed), in minor
+ * units (a whole number of rupees). DR-0002 printed taxes 354.56 → 355 and 42.55 → 43 and a rounding of +0.89 → +1, so
+ * its lines read 3,466 against 3,465. No stored amount changes; only the row shown.
+ */
+export function reportRoundingShown(
+  s: Pick<ReportDocInput['sales'], 'net_minor' | 'service_charge_minor' | 'taxes' | 'total_minor'>,
+  exponent: number,
+): number {
+  const unit = 10 ** exponent;
+  const w = (v: number) => Math.sign(v) * Math.round(Math.abs(v) / unit) * unit;
+  return w(s.total_minor) - w(s.net_minor) - w(s.service_charge_minor) - s.taxes.reduce((a, t) => a + w(t.tax_minor), 0);
+}
+
 /** ⚠️ 05 v1.0.54 R5-53: a reason / disposition code as a label ("regular_customer" → "Regular customer"); never a raw key. */
 export function codeLabel(code: string | null, none = 'No disposition'): string {
   if (code === null || code === '') return none;
@@ -1079,7 +1094,8 @@ export function buildReportDoc(
     ...row('Service charge', m(s.service_charge_minor)),
     // ⚠️ 05 v1.0.54 R5-53: "Sales tax 16% cash" — never the tax profile's id
     ...s.taxes.flatMap((t) => row(`${t.label} ${formatRateBp(t.rate_bp)} ${CLASS_LABEL[t.payment_class]}`, m(t.tax_minor))),
-    ...row('Rounding', m(s.rounding_minor)),
+    // ⚠️ 05 v1.0.74 QA16-9: the rounding the printed lines leave to the Total (never the paise rounding rounded again)
+    ...row('Rounding', m(reportRoundingShown(s, ctx.currency_exponent))),
     ...spread('Total', m(s.total_minor), cols, true),
     ...section('CREDITS'),
     ...row(`Credits (${report.credits.count})`, m(report.credits.value_minor)),

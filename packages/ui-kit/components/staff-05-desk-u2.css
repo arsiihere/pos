@@ -62,3 +62,9 @@
 /* ---------- petty cash, advance (PettySheet, PettyAdvance, AdvanceSettle) ---------- */
 .dk-reasons button small.dk-u2-self { display: block; font-size: 14px; font-weight: 700; }
 .dk-grid2.dk-u2-gap16 { gap: 16px; }
+/* ⚠️ 05 v1.0.74 QA16 NIT: the own-PIN field — the desk draws one dot per digit; the password input's own glyphs (a grey
+   bar in the kiosk font) are hidden, its caret stays */
+.dk-in .dk-pin-dots { font: 800 26px/1 var(--font-sans); letter-spacing: .25em; color: var(--ink); white-space: nowrap; }
+.dk-in input.dk-pin-in { color: transparent; caret-color: var(--ink); }
+/* ⚠️ 05 v1.0.74 QA16-11: over the cap, New total names the typed amount as refused (never the total at the cap) */
+.dk-kv .dk-refused { color: var(--danger); }
