@@ -423,3 +423,46 @@ describe('[02b v1.0.45 DN-B44] routes of a screen the profile lacks', () => {
     expect(m.container.querySelector('header.top nav.tabs-top a[aria-current="page"]')?.textContent).toBe('Dine in');
   });
 });
+
+// ⚠️ 00 v1.16 CR-4 (QA14-23): a change of person is no profile change — "This screen was taken off this device" never
+// shows on a Switch user, even when the next person may not use the screen the last one was on.
+describe('[00 v1.16 CR-4; QA14-23] Switch user', () => {
+  it('a switch to a person without the screen the last one was on (Takeaway) shows no "taken off this device" toast', async () => {
+    let pins = 0;
+    const base = hub({ profile: () => ({ screens: ['takeaway', 'dine_in'] }) });
+    const fetch = vi.fn(async (url: string, init?: RequestInit) => {
+      const path = url.split('?')[0]!;
+      const token = (init?.headers as Record<string, string> | undefined)?.['X-Session-Token'];
+      if (`${init?.method ?? 'GET'} ${path}` === 'POST /auth/pin') {
+        pins += 1;
+        const who = pins === 1 ? { staff_id: 'S-IMRAN', display_name: 'Imran' } : { staff_id: 'S-ZAIN', display_name: 'Zain' };
+        return reply(200, { data: { session_token: `SESS-${pins}`, session_id: `X${pins}`, ...who, role_ids: [], idle_ttl_ms: 600_000 } });
+      }
+      if (path === '/queries/session') {
+        const orders = token === 'SESS-1' ? { 'take-order': { grant: 'allowed', scope: 'branch' } } : {};
+        return reply(200, { data: { permissions: orders, device: { device_id: 'D', screens: ['takeaway', 'dine_in'], access: 'listed', point_id: null } } });
+      }
+      if (path.startsWith('/queries/') && !['/queries/staff-roster', '/queries/alerts-inbox', '/queries/branch-config', '/queries/requests-to-answer'].includes(path)) return reply(200, { data: {} });
+      return base.fetch(url, init);
+    });
+    render(KIOSK, fetch);
+    await signIn();
+    act(() => {
+      window.location.hash = '#/takeaway';
+    });
+    await flush(4);
+    sockets.at(-1)!.frame(UP);
+    await flush(2);
+    m.click(m.container.querySelector('header.top button.me'));
+    m.click([...document.querySelectorAll<HTMLElement>('[role="menu"] [role="menuitem"]')].find((i) => i.textContent?.startsWith('Switch user')));
+    await flush(2);
+    m.click([...m.container.querySelectorAll<HTMLElement>('.who__t')].find((b) => b.textContent?.includes('Imran'))!.closest('button'));
+    const keys = m.container.querySelector('.pin__keys')!;
+    for (const d of '1234') m.click([...keys.querySelectorAll('button')].find((b) => b.textContent === d));
+    m.click([...keys.querySelectorAll('button')].find((b) => b.textContent === 'Sign in'));
+    await flush(8);
+    await flush(4);
+    expect(window.location.hash).not.toBe('#/takeaway');
+    expect(m.container.querySelector('.toast')?.textContent ?? '').not.toContain('This screen was taken off this device');
+  });
+});
