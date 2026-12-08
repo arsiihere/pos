@@ -175,6 +175,8 @@ const IDLE_CLOSE_MS = 60_000;
 export const JUMP_STILL_MS = 1_000;
 const HOLD_OFFLINE_MS = 8_000;
 const HOLD_BEAT_MS = 3_000;
+/** ⚠️ 00 v1.16 CR-3 / CR-8: the frames of one commit arrive within a few ms — one re-read of the open bill per burst */
+export const LIVE_BURST_MS = 50;
 
 /** ⚠️ 05 v1.0.48 QB-12 (R2-2): a refused refund — the credit note is issued (written), only the money is not given back;
  *  never "Not paid — nothing was taken" */
@@ -359,6 +361,15 @@ export function DeskScreen(p: DeskScreenProps) {
     if (flow === null && flowWait?.end !== undefined) setFlowWait(null);
   }, [flow, flowWait]);
   const onLive = useRef<() => void>(() => undefined);
+  // CR-3 / CR-8: the live re-read of the open bill, once per burst of frames (onLive)
+  const liveReread = useRef<() => void>(() => undefined);
+  const liveBurst = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (liveBurst.current !== null) clearTimeout(liveBurst.current);
+    },
+    [],
+  );
   const [people, setPeople] = useState<Array<{ staff_id: string; name: string }> | null>(null);
   const [phonePaid, setPhonePaid] = useState<DeskTodayRow[]>([]);
   // ⚠️ 05 v1.0.47 QA-29 (F23): my requests still waiting (01d my-requests), each with Take back
@@ -1230,6 +1241,9 @@ export function DeskScreen(p: DeskScreenProps) {
     }
     if (changed) await loadRows();
   };
+  liveReread.current = () => {
+    if (bill !== null && done === null && !sending) void reread({ live: true });
+  };
   onLive.current = () => {
     void loadMine();
     void loadFiscal();
@@ -1237,7 +1251,13 @@ export function DeskScreen(p: DeskScreenProps) {
     // manager's phone (PaymentVerified) moves "to verify" at once, never only after a reload
     void loadShift();
     // ⚠️ 05 v1.0.47 QA-29 (F22): the open bill is read again — To pay, the tiles and the change follow the hub at once
-    if (bill !== null && done === null && !sending) void reread({ live: true });
+    // ⚠️ 00 v1.16 CR-3 / CR-8 (lane-05 net-flake): ONE read per burst — a commit's frames come together (a close: three
+    // within ~2 ms); the read leaves LIVE_BURST_MS after the first, so it sees them all, and a lost pay is finished
+    // with one resent close, never one per frame. The read is of the bill open then (CR-5: never the wrong bill).
+    liveBurst.current ??= setTimeout(() => {
+      liveBurst.current = null;
+      liveReread.current();
+    }, LIVE_BURST_MS);
     void checkWait();
     void checkDiscounts();
     if (done !== null && (done.printed.state === 'ok' || done.printed.state === 'failed')) void checkReceipt(done.ref);
