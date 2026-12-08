@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import type { CloudAdmin, CloudError, MealPerson } from '../../../api/cloud-admin';
+import { newUlid } from '../../../app/ulid';
 import { Banner } from '../../../components/Banner';
 import { BusyButton } from '../../../components/BusyButton';
 import { ConfirmDialog, Dialog } from '../../../components/Dialog';
@@ -86,7 +87,7 @@ function PersonDialog({
     const result =
       person === null || patch === null
         ? await api.createMealPerson({ name: name.trim(), phone: phone.trim() }, key)
-        : await api.patchMealPerson(person.meal_person_id, patch);
+        : await api.patchMealPerson(person.meal_person_id, patch, key);
     setBusy(false);
     if (result.ok) {
       renew();
@@ -168,7 +169,8 @@ export function MealPeopleView({ api }: { api: CloudAdmin }) {
 
   async function setArchived(person: MealPerson, archived: boolean) {
     setAsk(null);
-    const result = await api.patchMealPerson(person.meal_person_id, { archived });
+    // §6.8: the PATCH runs withIdempotency; one key per archive / restore tap
+    const result = await api.patchMealPerson(person.meal_person_id, { archived }, newUlid());
     if (result.ok) {
       flashSaved(person.meal_person_id);
       await load();

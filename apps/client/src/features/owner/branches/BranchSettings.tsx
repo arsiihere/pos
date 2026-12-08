@@ -105,7 +105,7 @@ function SettingsForm({
   const [banner, setBanner] = useState<{ tone: 'ok' | 'danger'; text: string } | null>(null);
   const [engine, setEngine] = useState<EngineState>(() => engineState(stored));
   const [engineErrors, setEngineErrors] = useState<Record<string, string>>({});
-  // 08c A-1: each chip with its Kind (stored kinds index-aligned; a missing one reads 'other')
+  // 08c A-1: each chip with its Kind (the wire's kinds, index-aligned with the chips)
   const storedChips = useMemo(() => chipRows(stored.comp_reason_chips, stored.comp_reason_chip_kinds), [stored]);
   const [chips, setChips] = useState<ChipRow[]>(storedChips);
   const [chipsError, setChipsError] = useState<string | undefined>(undefined);

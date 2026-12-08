@@ -680,12 +680,12 @@ export function createCloudAdmin(options: CloudAdminOptions) {
     getBranchSettings: (branchId: string) => call<{ branch: BranchDetail }>('GET', `${branch(branchId)}/settings`),
     patchBranchSettings: (branchId: string, body: BranchSettingsPatchRequest) =>
       call<{ branch: BranchDetail }>('PATCH', `${branch(branchId)}/settings`, body),
-    // 08 v1.4 Part C §6.8 Meal people (owner only): the create takes the form's Idempotency-Key; a PATCH carries
-    // { name?, phone?, archived? } (archived: false = restore).
+    // 08 v1.4 Part C §6.8 Meal people (owner only): POST and PATCH both run withIdempotency, so both take an
+    // Idempotency-Key; a PATCH carries { name?, phone?, archived? } (archived: false = restore).
     listMealPeople: () => call<MealPeopleListData>('GET', '/v1/admin/meal-people'),
     createMealPerson: (body: CreateMealPersonRequest, key: string) => call<MealPersonData>('POST', '/v1/admin/meal-people', body, key),
-    patchMealPerson: (mealPersonId: string, body: PatchMealPersonRequest) =>
-      call<MealPersonData>('PATCH', `/v1/admin/meal-people/${id(mealPersonId)}`, body),
+    patchMealPerson: (mealPersonId: string, body: PatchMealPersonRequest, key: string) =>
+      call<MealPersonData>('PATCH', `/v1/admin/meal-people/${id(mealPersonId)}`, body, key),
     getTeamTree: (branchId: string) => call<{ branch_id: string; roots: TeamNode[] }>('GET', `${branch(branchId)}/team-tree`),
 
     // 01b §6.11: the new pair replaces the stored one (every older token stops working); the user no

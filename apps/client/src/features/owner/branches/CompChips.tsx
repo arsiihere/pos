@@ -28,10 +28,10 @@ const KIND_LABEL: Record<CompCategory, MessageKey> = {
 };
 const KNOWN = new Set<string>(COMP_CATEGORIES);
 
-// The stored pair as rows; a missing or unknown kind reads as 'other' (as the hub does, A-1).
-export function chipRows(chips: readonly string[], kinds: readonly string[] | undefined): ChipRow[] {
+// The stored pair as rows; an unknown kind (one added later in the cloud) reads as 'other', as the hub does (A-1).
+export function chipRows(chips: readonly string[], kinds: readonly string[]): ChipRow[] {
   return chips.map((label, i) => {
-    const kind = kinds?.[i];
+    const kind = kinds[i];
     return { label, kind: kind !== undefined && KNOWN.has(kind) ? (kind as CompCategory) : 'other' };
   });
 }

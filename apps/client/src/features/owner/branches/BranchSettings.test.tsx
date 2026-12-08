@@ -498,11 +498,9 @@ describe('[08c #34] comp reason kinds (owner half)', () => {
     expect(Object.keys(calls.find((c) => c.method === 'PATCH')!.body as object).sort()).toEqual(['expected_version', 'min_gain_ms']);
   });
 
-  it('[08c A-1] a stored row without kinds (an older wire) reads every chip as Other', async () => {
-    const older: Record<string, unknown> = { ...STORED };
-    delete older['comp_reason_chip_kinds'];
-    await render(undefined, older);
-    expect(selects().map((s) => s.value)).toEqual(['other', 'other', 'other', 'other', 'other']);
+  it('[08c A-1] an unknown stored kind (added later in the cloud) reads as Other', async () => {
+    await render(undefined, { ...STORED, comp_reason_chip_kinds: ['guest_comp', 'remake_quality', 'later_kind', 'guest_comp', 'other'] });
+    expect(selects().map((s) => s.value)).toEqual(['guest_comp', 'remake_quality', 'other', 'guest_comp', 'other']);
   });
 
   it('[08c #34] Urdu labels present: every kind label is in ur.ts and on the 08c Urdu to-do list', async () => {
