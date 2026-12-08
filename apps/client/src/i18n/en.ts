@@ -3175,6 +3175,8 @@ export const en = {
   'food_cost.why_row': '{name} — {reason} — {amount}',
   'food_cost.reason.item_no_recipe': 'item has no recipe',
   'food_cost.reason.option_no_recipe': 'option has no recipe',
+  // owner 2026-12-08 (AD-44): the costed row names a recipe version the applied config no longer holds
+  'food_cost.reason.recipe_not_in_config': 'Recipe changed or missing in the current config — usage not counted',
   'food_cost.reason.partial_cost': 'cost is partial',
   'food_cost.reason.no_cost_row': 'not costed',
   'food_cost.items_title': 'Items sold',

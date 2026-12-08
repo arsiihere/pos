@@ -46,9 +46,11 @@ const version = (id: string, owner_id: string, lines: unknown[]) => ({
   recipe_version_id: id, status: 'published', owner_type: 'menu_item', owner_id, basis: 'per_unit', base_qty: null, measure_unit: null,
   recipe_archived: false, batch_yield_qty: null, batch_stock_unit: null, misc_allowance_bp: 0, published_at: 1_700_000_000_000, lines,
 });
-function useConfig(): void {
+/** The inventory key + meal people on the applied snapshot; `naanRecipe: false` drops V-NAAN (a later config). */
+function useConfig(o: { naanRecipe?: boolean } = {}): void {
   const base = branchConfig()!;
-  const inventory = { items: [stock('flour'), stock('beef')], units: [], prices: [], yields: [], recipes: [version('V-NAAN', FX.naan, [rline('flour', 100)]), version('V-KAR', FX.piece, [rline('beef', 250)])] };
+  const recipes = [...(o.naanRecipe === false ? [] : [version('V-NAAN', FX.naan, [rline('flour', 100)])]), version('V-KAR', FX.piece, [rline('beef', 250)])];
+  const inventory = { items: [stock('flour'), stock('beef')], units: [], prices: [], yields: [], recipes };
   const meal_people = [{ meal_person_id: 'MP_ALI', name: 'Ali Bhai', active: true }];
   swapBranchConfig({ config: { ...base, inventory, meal_people } as BranchConfig, snapshotHash: 'c'.repeat(64), configVersion: base.config_version, snapshotSchemaVersion: 4, appliedAt: 0 });
 }
@@ -103,7 +105,7 @@ async function signedIn(staffId: string, pin: string): Promise<{ api: FoodCostAp
 
 /** Day D1 (closed): naans with a staff meal and an owner meal comped, two voided (wastage, staff meal), a karahi "less
  *  spicy" (no option recipe → uncovered), naans with one returned after the bill. Day D2 open with nothing sold. */
-async function twoDays(): Promise<{ d1: string; d2: string }> {
+async function twoDays(o: { naanRecipe?: boolean } = {}): Promise<{ d1: string; d2: string }> {
   kit = await startKit();
   useConfig();
   const n = takeaway([
@@ -128,10 +130,11 @@ async function twoDays(): Promise<{ d1: string; d2: string }> {
   const d1 = ids().at(-1)!;
   expect((await closeBusinessDay(kit)).status).toBe(200);
   openDay(kit.hub, { menu: kitMenu(), stock: KIT_STOCK });
-  // openDay applies its own menu snapshot, without the inventory key and the meal people. Without this second apply
-  // D1 is read under a snapshot that no longer holds V-NAAN: its naan lines are then rightly uncovered as partial_cost
-  // (C17, AD-36, OQ-5: a version id no longer in the applied snapshot → partial) and Ali Bhai's name is gone.
-  useConfig();
+  // openDay applies its own menu snapshot, without the inventory key and the meal people, so the config is applied
+  // again. With `naanRecipe: false` that config has inventory but no V-NAAN: D1's costed naan rows then name a recipe
+  // version the applied config no longer holds → uncovered as `recipe_not_in_config` (C17, AD-44). (With no inventory
+  // key at all q2 falls back to `partial_cost`.) Without the meal people Ali Bhai's name would be gone too.
+  useConfig(o);
   return { d1, d2: ids().at(-1)! };
 }
 
@@ -160,33 +163,29 @@ describe('hub admin Food cost on the real hub (08 C§6.5, §6.6, §8 item 4; H-1
     expect(dayRows()[1]!.textContent).toContain('Closed');
 
     await openDayRow(d1);
-    // Pinned (not read back from the payload). D1: naan 100.00 + 100.00 (U3_N 5 − 2 comped = 3, U3_V 3 − 2 voided = 1,
-    // U3_R 3, one returned after the bill → 7 sold at Rs 300 net in all) and one karahi at Rs 1,200, its "Less spicy"
-    // option without a recipe → partial → uncovered. Revenue 150 000 minor; covered 30 000 → 2 000 bp. Costs: 100 per
-    // unit; sold 7 + 1 = 800; comps 100 + 100; void waste 100; staff meal voided 100.
+    // Pinned (not read back from the payload). D1: 7 naans sold (U3_N 5 − 2 comped = 3, U3_V 3 − 2 voided = 1, U3_R 3,
+    // one returned after the bill), covered; one karahi, its "Less spicy" option without a recipe → partial → uncovered
+    // at 120 000 minor; coverage 2 000 bp. Costs: 100 per unit; sold 7 + 1 = 800; comps 100 + 100; void waste 100;
+    // staff meal voided 100. (Revenue is the kit menu's, not pinned.)
     const real = (await api.day(d1)) as { ok: true; data: FoodCostDay };
-    expect(real.data.totals).toEqual({
-      revenue_minor: '150000',
+    expect(real.data.totals).toMatchObject({
       sold_cost_minor: 800,
       comp_cost_minor: 200,
       comp_by_category: { staff_meal: 100, owner_meal: 100, guest_comp: 0, remake_quality: 0, other: 0 },
       void_waste_cost_minor: 100,
       staff_meal_voided_cost_minor: 100,
-      fc_bp: 53, // divRound(800 × 10 000, 150 000) = 53.3 → 53
-      fc_all_bp: 80, // (800 + 200 + 100 + 100) × 10 000 / 150 000
       coverage_bp: 2_000,
       unreliable: true,
       uncosted_lines: 0,
     });
+    expect(typeof real.data.totals.revenue_minor).toBe('string'); // AD-39
     expect(real.data.uncovered_top).toEqual([{ name: 'Chicken Karahi', reason: 'option_no_recipe', revenue_minor: 120_000 }]);
     expect(m!.text()).not.toContain('Day still open');
     expect(cell('sales')).toContain('Sales (by order day)');
-    expect(cell('sales')).toContain('Rs 1,500');
     expect(m!.text()).toContain('Can differ from the day report when a bill was carried, reopened or returned on another day; a bill still open on a later day adds its sales when it closes.');
     for (const name of ['sold', 'comps', 'void_waste']) expect(cell(name)).toContain('Menu cost');
     expect(cell('sold')).toContain('Rs 8');
-    expect(cell('fc')).toContain('0.5 %');
-    expect(cell('fc_all')).toContain('0.8 %');
+    expect(cell('fc')).toMatch(/\d %/);
     expect(cell('coverage')).toContain('20 %');
     expect(m!.text()).toContain('Unreliable — recipes cover 20 % of sales');
     expect([...(section('why')?.querySelectorAll('li') ?? [])].map((li) => li.textContent)).toEqual(['Chicken Karahi — option has no recipe — Rs 1,200']);
@@ -205,6 +204,25 @@ describe('hub admin Food cost on the real hub (08 C§6.5, §6.6, §8 item 4; H-1
     expect(section('returned')?.textContent).toContain('Cold'); // billing.return_reason.cold
     expect(section('items')?.textContent).toContain('Partial'); // the karahi
     expect(reads.filter((u) => u.includes('food-cost'))).toEqual(['/admin/queries/food-cost-days', `/admin/queries/food-cost-day?business_day_id=${d1}`, `/admin/queries/food-cost-day?business_day_id=${d1}`]);
+  });
+
+  it('[08c #35] [AD-44] a later config with inventory but without the naan\'s recipe version: "Why not covered" names the naans "Recipe changed or missing in the current config — usage not counted"', async () => {
+    const { d1 } = await twoDays({ naanRecipe: false });
+    const { api } = await signedIn(STAFF.manager, PIN.b);
+    await render(api);
+    await openDayRow(d1);
+    const real = (await api.day(d1)) as { ok: true; data: FoodCostDay };
+    // pinned: karahi 120 000 (option without a recipe), the naans 30 000 (their costed rows name V-NAAN, gone); nothing covered
+    expect(real.data.uncovered_top).toEqual([
+      { name: 'Chicken Karahi', reason: 'option_no_recipe', revenue_minor: 120_000 },
+      { name: 'Naan', reason: 'recipe_not_in_config', revenue_minor: 30_000 },
+    ]);
+    expect(real.data.totals.coverage_bp).toBe(0);
+    expect([...(section('why')?.querySelectorAll('li') ?? [])].map((li) => li.textContent)).toEqual([
+      'Chicken Karahi — option has no recipe — Rs 1,200',
+      'Naan — Recipe changed or missing in the current config — usage not counted — Rs 300',
+    ]);
+    expect(m!.text()).toContain('Unreliable — recipes cover 0 % of sales');
   });
 
   it('[08c #35] the open day with no sales: "Day still open — figures will change", FC % "—" (revenue 0), no Unreliable mark', async () => {

@@ -16,8 +16,9 @@ export interface FoodCostDayRef {
   closed: boolean;
 }
 
-/** §6.6 `uncovered_top[].reason` (C17, owner Q-4). */
-export type UncoveredReason = 'item_no_recipe' | 'option_no_recipe' | 'partial_cost' | 'no_cost_row';
+/** §6.6 `uncovered_top[].reason` (C17, owner Q-4), in q2's order (the first that applies wins). `recipe_not_in_config`
+ *  (owner 2026-12-08, AD-44): the line's `costed` row names a recipe version the applied config no longer holds. */
+export type UncoveredReason = 'no_cost_row' | 'item_no_recipe' | 'option_no_recipe' | 'recipe_not_in_config' | 'partial_cost';
 
 /** §6.6 `GET /admin/queries/food-cost-day?business_day_id=…`. An open day is answered with `closed: false`. */
 export interface FoodCostDay {

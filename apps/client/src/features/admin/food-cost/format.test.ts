@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compsByCategory, coverageText, moneyText, returnReasonLabel, unreliableText } from './format';
+import { compsByCategory, coverageText, moneyText, returnReasonLabel, uncoveredText, unreliableText } from './format';
 import type { FoodCostCompRow } from './types';
 
 // 08 v1.4 Part C §6.6 client bullets, C17, C18: the Food cost page's pure texts (review fixes on u3-r).
@@ -36,5 +36,11 @@ describe('food cost texts (08 C§6.6, C18)', () => {
     expect(returnReasonLabel('cold')).toBe('Cold');
     expect(returnReasonLabel('wrong_item')).toBe('Wrong item');
     expect(returnReasonLabel('Too salty')).toBe('Too salty');
+  });
+
+  it('[08c #35] "Why not covered": recipe_not_in_config (AD-44) has its own label', () => {
+    expect(uncoveredText({ name: 'Naan', reason: 'recipe_not_in_config', revenue_minor: 30_000 })).toBe(
+      'Naan — Recipe changed or missing in the current config — usage not counted — Rs 300',
+    );
   });
 });
