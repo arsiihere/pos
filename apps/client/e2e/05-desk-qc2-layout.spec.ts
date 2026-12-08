@@ -216,7 +216,7 @@ async function headerFaults(page: Page): Promise<string[]> {
       const r = el.getBoundingClientRect();
       if (r.width === 0 || r.height === 0) continue;
       const name = `${el.tagName.toLowerCase()}.${String(el.className).trim().replace(/\s+/g, '.')}`;
-      if (r.top < hb.top - 1 || r.bottom > hb.bottom + 1) bad.push(`${name}: outside the bar`);
+      if (r.top < hb.top - 1 || r.bottom > hb.bottom + 1) bad.push(`${name}: outside the bar [${Math.round(r.top)}–${Math.round(r.bottom)} vs ${Math.round(hb.top)}–${Math.round(hb.bottom)}] ${getComputedStyle(h).height} ${h.parentElement?.className}`);
       // a text leaf on two lines = wrapped
       if (el.children.length === 0 && (el.textContent ?? '').trim() !== '') {
         const range = document.createRange();
@@ -230,10 +230,10 @@ async function headerFaults(page: Page): Promise<string[]> {
 }
 
 for (const lang of LANGS) {
-  test(`[05 v1.0.73 QA15 NIT] the header never wraps or cuts off on the inbox and offline screens, 1456 and 1920 px (${lang})`, async ({ browser }, info: TestInfo) => {
+  test(`[05 v1.0.73 QA15-10, QA15 NIT] the person menu opens above the pay / done panel; the header never wraps or cuts off on the inbox and offline screens, 1456 and 1920 px (${lang})`, async ({ browser }, info: TestInfo) => {
     t1RunsHere(info);
     test.skip(info.project.name !== 'kiosk', 'the cashier kiosk');
-    t1Run('bag', info, lang);
+    const run = t1Run('bag', info, lang);
     const cash = await screen(browser, info.project.use.viewport!);
     try {
       const page = cash.page;
@@ -248,6 +248,31 @@ for (const lang of LANGS) {
           bad.push(...(await headerFaults(page)).map((x) => `${where} ${size.width} px: ${x}`));
         }
       };
+      // ⚠️ 05 v1.0.73 QA15-10 (MINOR): the person menu opens ABOVE the counter's pay panel and its done panel (Switch
+      // user reachable): the menu item is the element under its own centre
+      const menuOnTop = async (where: string) => {
+        await page.locator('header.top button.me').click();
+        const item = page.locator('[role="menu"] [role="menuitem"]', { hasText: tr(lang, 'shell.me.switch') });
+        await expect(item).toBeVisible();
+        const top = await item.evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          return hit !== null && el.contains(hit);
+        });
+        if (!top) bad.push(`${where}: the person menu is under the panel`);
+        await page.keyboard.press('Escape');
+        await expect(page.locator('[role="menu"]')).toHaveCount(0);
+      };
+      await takeawayTab(page);
+      await menuTile(page, run.items.main.name).click();
+      await page.getByRole('button', { name: new RegExp(`^${escapeRe(tr(lang, 'c.send_pay'))}`) }).click();
+      const panel = page.locator('.tk-paypanel');
+      await expect(panel).toBeVisible();
+      await menuOnTop('pay panel');
+      await panel.getByRole('button', { name: new RegExp(`^${escapeRe(tr(lang, 'p.exact'))}`) }).click();
+      await panel.getByRole('button', { name: new RegExp(`^${escapeRe(tr(lang, 'p.done'))}`) }).click();
+      await expect(panel.getByText(tr(lang, 'p.next'))).toBeVisible();
+      await menuOnTop('done panel');
       await page.evaluate(() => (window.location.hash = '#/requests'));
       await page.waitForTimeout(1_000);
       await check('inbox');

@@ -2110,8 +2110,9 @@ test('[05 v1.0.67 golden day 27 · SM-5 (lead B5.2)] Nadia — the custom role "
     await page.locator('input[aria-label="Percent"]').fill('25');
     await page.getByRole('button', { name: 'Regular customer' }).click();
     await page.locator('[data-disc-pin]').fill(NADIA.pin);
-    await give.click();
-    await expect.soft(page.locator('.dk-why--danger'), 'SM-5: over the cap → refused with the max').toContainText(`The most you can give is ${rs(items / 5)}`, { timeout: 10_000 });
+    // ⚠️ 05 v1.0.73 QA15-15: the cap is checked as you type — the max shows before any Give, and Give stays off
+    await expect.soft(page.locator('.dk-why--danger'), 'SM-5 / QA15-15: over the cap → the max, as you type').toContainText(`The most you can give is ${rs(items / 5)}`, { timeout: 10_000 });
+    await expect.soft(give, 'QA15-15: over the cap Give stays off').toHaveAttribute('aria-disabled', 'true');
     // a wrong PIN: no discount
     await page.locator('input[aria-label="Percent"]').fill('15');
     await page.locator('[data-disc-pin]').fill('1234');

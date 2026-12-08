@@ -17,3 +17,5 @@ import '../../../../../packages/ui-kit/components/staff-05-desk-qa6.css';
 import '../../../../../packages/ui-kit/components/staff-05-desk-qa7.css';
 // ⚠️ 05 v1.0.71 QA13-6: the shift-close count never under the side panel at a laptop's width
 import '../../../../../packages/ui-kit/components/staff-05-desk-qa13.css';
+// ⚠️ 05 v1.0.73 QA15-10, QA15 NIT: the person menu above the counter's panels; the kiosk bar never wraps off the desk
+import '../../../../../packages/ui-kit/components/staff-05-desk-qa15.css';
