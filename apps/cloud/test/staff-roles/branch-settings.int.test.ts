@@ -27,6 +27,7 @@ const ENGINE_DEFAULTS = {
   zone_undo_ms: 300_000,
   slow_item_threshold_ms: 900_000,
   comp_reason_chips: ['Late', 'Wrong item', 'Quality', 'Guest'], // [08c A-0] 0028: the default without "Other"
+  comp_reason_chip_kinds: ['guest_comp', 'remake_quality', 'remake_quality', 'guest_comp'], // [08c B-1] 0028's default, on the settings wire (AD-20)
   // 03b §4.5 B-2 (P0.15): on the owner wire; a row written after 0012 has served_estimate_ms null.
   served_estimate_ms: null,
   ready_window_ms: 60_000,
