@@ -195,6 +195,44 @@ describe('[05 v1.0.74 QA16-12] a discount request names its bill in my waiting r
   });
 });
 
+// QA16-19 MINOR: Token 1 clicked, then "/" 1500 Enter at once — nothing happened (the keys came before the bill loaded)
+describe('[05 v1.0.74 QA16-19] keys typed right after opening a bill are kept', () => {
+  it('T7 clicked; "/" 10000 Enter typed while it loads → once it is open the keys run in order: paid, the change shown', async () => {
+    const data = createFixtureDesk({ now: NOW });
+    const real = data.bill.bind(data);
+    let release: () => void = () => undefined;
+    let slow = true;
+    data.bill = (ref, o) => (slow ? ((slow = false), new Promise((res) => (release = () => void real(ref, o).then(res)))) : real(ref, o));
+    m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
+    await flush(8);
+    m.click($$('.dk-row').find((r) => r.querySelector('.dk-id')?.textContent === 'T7'));
+    await flush(2);
+    for (const k of ['/', '1', '0', '0', '0', '0', 'Enter']) await press(k);
+    expect($('.dk-done__hero')).toBeNull();
+    release();
+    await flush(8);
+    clock += 700; // the 600 ms lock passes
+    await new Promise((r) => setTimeout(r, 650));
+    await flush(30);
+    expect($('.dk-done__hero'), 'the kept keys paid the bill').not.toBeNull();
+    expect(data.sent().filter((x) => x.type === 'AddPayment')).toHaveLength(1);
+  });
+
+  it('an aborted open frees the keys again (Esc / close never leaves the keyboard dead)', async () => {
+    const data = createFixtureDesk({ now: NOW });
+    const real = data.bill.bind(data);
+    let calls = 0;
+    data.bill = (ref, o) => (++calls === 1 ? new Promise(() => undefined) : real(ref, o));
+    m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
+    await flush(8);
+    m.click($$('.dk-row').find((r) => r.querySelector('.dk-id')?.textContent === 'T7'));
+    await flush(2);
+    await open('T4+T5'); // a newer open wins; its keys are free once it loads and the lock passes
+    await press('/');
+    expect($('.dk-pay')?.textContent ?? '').toContain('Customer gave');
+  });
+});
+
 // QA16-16 MINOR (QA14-24): "Family" + Enter with Family 1 and Family 2 waiting — the lead ruling: only a single match
 // opens; two → nothing opens, the list shows both, the text stays
 describe('[05 v1.0.74 QA16-16] two matches + Enter → nothing opens, the list shows both', () => {

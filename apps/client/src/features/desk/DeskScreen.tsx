@@ -10,7 +10,7 @@ import { BillRow, idName, Rail, rowKey, shownId, type RailSeg } from './Rail';
 import { BillCol, checkPrintState, IdleCol, tapOnly } from './BillCol';
 import { DOC_CHECK_MS } from '../print/follow';
 import { methodName, OpenShiftCard, paidParts, PayCard, PayCash, PayDone, PayFrozen, PayMixed, PayPick, PayQr, PaySettled, PayShell, followReceipt, receiptStateOf, walletName, type MethodTotals, type ReceiptState } from './PayCol';
-import { createDeskKeys, SCAN_FLUSH_MS, type DeskKeyAction, type DeskMethod, type DeskPhase } from './keymap';
+import { createDeskKeys, KEY_LOCK_MS, SCAN_FLUSH_MS, type DeskKeyAction, type DeskMethod, type DeskPhase } from './keymap';
 import { clockText, majorOf, minorOf, mmss, money } from './format';
 import { searchGiveBacks, bestMatch, billPaidMinor, cardModes, refundedInFull, dueAt, groupRows, hubSearchQ, modeOf, openSplit, paidBillMinor, paidOn, referenceOk, searchRows, stableOrder, summaryOf, walletModes } from './model';
 import type { DeskBill, DeskData, DeskRow, DeskShift, DeskShow, PaymentModeRow } from './data/types';
@@ -277,6 +277,20 @@ export function DeskScreen(p: DeskScreenProps) {
   const [openRefState, setOpenRef] = useState<BillRef | null>(null);
   const [bill, setBill] = useState<DeskBill | null>(null);
   const [openedAt, setOpenedAt] = useState<number | null>(null);
+  // ⚠️ 05 v1.0.74 QA16-19 (MINOR, lead ruling): keys typed right after the cashier opens a bill ("/" 1500 Enter on Token 1
+  // before it loaded) are kept — held while it loads and through the 600 ms lock (DU-14), then replayed in order, one
+  // key per render; a leading Enter is still dropped (DU-14's stray Enter). `until` null = still loading
+  const typeAhead = useRef<{ keys: string[]; until: number | null; owner: unknown } | null>(null);
+  const [replay, setReplay] = useState<string[]>([]);
+  const releaseTypeAhead = useRef(() => undefined as void);
+  releaseTypeAhead.current = () => {
+    const h = typeAhead.current;
+    if (h === null || h.until === null || p.now() < h.until) return;
+    typeAhead.current = null;
+    const ks = [...h.keys];
+    while (ks[0] === 'Enter') ks.shift();
+    if (ks.length > 0) setReplay((x) => [...x, ...ks]);
+  };
   const [method, setMethod] = useState<DeskMethod | null>(null);
   const [gave, setGave] = useState<number | null>(null);
   const [noteSel, setNoteSel] = useState<'exact' | number | null>(null);
@@ -535,9 +549,21 @@ export function DeskScreen(p: DeskScreenProps) {
       // CR-5: a newer open (or a close) aborts this read; its late reply never opens this bill
       const ticket = opening.current.next();
       selGen.current += 1;
+      // ⚠️ 05 v1.0.74 QA16-19 (MINOR): the cashier's own open keeps what is typed while the bill loads (type-ahead)
+      if (o.auto !== true) typeAhead.current = { keys: typeAhead.current?.keys ?? [], until: null, owner: ticket };
       const r = await data.bill(ref, { signal: ticket.signal });
-      if (!ticket.current()) return undefined;
-      if (!r.ok) return null;
+      if (!ticket.current()) {
+        if (typeAhead.current?.owner === ticket) typeAhead.current = null; // aborted (a close): the keys are free again
+        return undefined;
+      }
+      if (!r.ok) {
+        typeAhead.current = null;
+        return null;
+      }
+      if (typeAhead.current !== null) {
+        typeAhead.current.until = p.now() + KEY_LOCK_MS;
+        setTimeout(() => releaseTypeAhead.current(), KEY_LOCK_MS);
+      }
       setSelKey(key);
       setOpenRef(ref);
       setBill(r.data);
@@ -1980,6 +2006,16 @@ export function DeskScreen(p: DeskScreenProps) {
   // the key clock is the page clock (`now`), the same one a bill's open time is taken from (600 ms lock, D-6)
   const ctxRef = useRef({ phase, openedAt, now: p.now, q });
   ctxRef.current = { phase, openedAt, now: p.now, q };
+  // ⚠️ 05 v1.0.74 QA16-19: the kept keys, one per render (each sees the phase the one before it left)
+  const replayRef = useRef(false);
+  replayRef.current = replay.length > 0;
+  useEffect(() => {
+    if (replay.length === 0) return;
+    const [k, ...rest] = replay;
+    const c = ctxRef.current;
+    for (const a of keys.current.feed(k!, c.now(), { phase: c.phase, billOpenedAt: null, search: c.q !== '' })) act.current(a);
+    setReplay(rest);
+  }, [replay]);
   const flowRef = useRef<Flow>(flow);
   flowRef.current = flow;
   useEffect(() => {
@@ -2018,6 +2054,23 @@ export function DeskScreen(p: DeskScreenProps) {
         return;
       }
       const c = ctxRef.current;
+      // ⚠️ 05 v1.0.74 QA16-19: while a bill the cashier opened loads (and through its lock) the keys wait their turn
+      const h = typeAhead.current;
+      if (h !== null) {
+        const waiting = h.until === null || c.now() < h.until;
+        if (waiting || h.keys.length > 0) {
+          e.preventDefault();
+          h.keys.push(e.key);
+          if (!waiting) releaseTypeAhead.current();
+          return;
+        }
+        typeAhead.current = null;
+      }
+      if (replayRef.current) {
+        e.preventDefault();
+        setReplay((x) => [...x, e.key]);
+        return;
+      }
       const out = keys.current.feed(e.key, c.now(), { phase: c.phase, billOpenedAt: c.openedAt, search: c.q !== '' });
       if (out.length > 0 || e.key === 'P' || e.key === 'p') e.preventDefault();
       for (const a of out) act.current(a);
