@@ -20,6 +20,8 @@ test.describe.configure({ mode: 'serial' });
 const FAIL_FIRST = process.env['GD_FAIL_FIRST'] === '1';
 // ⚠️ 05 v1.0.67 (system map r1 desk lane, same process): GD_SM_FAIL_FIRST=1 marks this lane's SM steps test.fail
 const SM_FAIL_FIRST = process.env['GD_SM_FAIL_FIRST'] === '1';
+// ⚠️ 05 v1.0.74 (QA round 16, desk lane, same process): GD_QA16_FAIL_FIRST=1 marks this lane's QA16 steps test.fail
+const QA16_FAIL_FIRST = process.env['GD_QA16_FAIL_FIRST'] === '1';
 test.use({ actionTimeout: 15_000 });
 
 const RS = 100;
@@ -2734,6 +2736,226 @@ test('[05 v1.0.72 golden day 38 · QA14-12 MAJOR (owner ruling A, lead Q1)] held
   await imran.ok(request, 'CleanTable', { table_id: tableId('T3'), seating_id: s3, unserved_ok: true });
 });
 
+// ⚠️ 05 v1.0.74 (QA round 16, the desk rows): the MAJOR rows played on the golden day. GD_QA16_FAIL_FIRST=1 marks them
+// test.fail (run on the lane's base they fail without stopping the serial day; the plain run is the gate).
+/** the desk's name of an open-bills identifier ("#12" is "Token 12" on the rail) */
+const railName = (identifier: string) => identifier.replace(/^#(\d+)$/, 'Token $1');
+
+test('[05 v1.0.74 golden day 40 · QA16-6 MAJOR, QA16-5 MAJOR] Sana (Counter 1) is taking payment for every waiting bill; Ali pays a token in cash on Counter 2 → the automatic pick never opens a bill Counter 1 is paying (the next free one, or "All waiting bills are open at another counter"); opened by hand it still says "Counter 1 (Sana) is taking payment". Owais asks for T3\'s bill while Counter 2 has T3 open → T3 moves to Waiting to pay at once on BOTH counters and their To pay counts are equal', async ({ request, browser }) => {
+  test.fail(QA16_FAIL_FIRST, 'QA16-6, QA16-5: fail on the base (fail first, QA16 process)');
+  await owais.signIn(request);
+  await sana.signIn(request);
+  await ali.signIn(request);
+  // B: the token Ali pays; X: T3 (cleared in step 38), its bill asked — Counter 1 will be paying it
+  const b = await key(request, 'Token QA16-6 B', [['Chai', 1]], 500);
+  const x = await dineIn(request, 'T3 (QA16-6)', ['T3'], [['Chai', 2]], 500, 2);
+  const sx = (x.ref as { seating_id: string }).seating_id;
+  await owais.ok(request, 'RequestBill', { table_id: tableId('T3'), seating_id: sx });
+  await expect.poll(async () => (await openRow(request, x))?.asked_at ?? null, { timeout: 15_000, message: 'X is asked' }).not.toBeNull();
+  // Counter 1 starts paying EVERY waiting bill but B (X among them)
+  type Open = { bill_id: string | null; seating_id: string | null; order_id: string | null; asked_at: number | null; hold: unknown; identifier: string };
+  const open = (await ali.query<{ bills: Open[] }>(request, 'open-bills')).bills;
+  const held: Array<{ name: string; ref: LedgerBill['ref'] }> = [];
+  for (const r of open) {
+    if (r.asked_at === null || r.hold !== null || r.order_id === (b.ref as { order_id: string }).order_id) continue;
+    const ref = r.seating_id !== null ? { seating_id: r.seating_id } : { order_id: r.order_id! };
+    if ((await sana.command(request, 'StartPaying', { bill_ref: ref })).status === 200) held.push({ name: railName(r.identifier), ref });
+  }
+  expect(held.map((h) => h.name), 'Counter 1 is paying X').toContain('T3');
+  const heldNames = new Set(held.map((h) => h.name));
+  const c2 = await deviceScreen(browser, g.counter2);
+  const c1 = await deviceScreen(browser, g.counter1);
+  try {
+    const page = c2.page;
+    await signInScreen(page, ali);
+    await recordToasts(page);
+    // Ali pays B in cash, exact (the automatic pick follows after 3 s)
+    await openOnDesk(page, tokenId(b));
+    await page.keyboard.press('/');
+    await expect(page.locator('.dk-method.is-sel[data-method="cash"]')).toBeVisible();
+    await page.locator('.tk-notes button').first().click(); // Exact
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.dk-done__hero')).toBeVisible({ timeout: 15_000 });
+    const paidB = priced(itemsOf(b.lines), 500, 'cash').total;
+    ledger.drawer.ali += paidB;
+    ledger.invoices.push({ bill: b.label, by: 'ali', minor: paidB, at: now(), mode: 'cash' });
+    // QA16-6: the done screen never offers a bill Counter 1 is paying
+    const offered = flat(await page.locator('[data-next]').first().textContent({ timeout: 2_000 }).catch(() => null));
+    for (const n of heldNames) expect.soft(new RegExp(`${escapeRe(n)}(?!\\d)`).test(offered), `QA16-6: "Next bill" never names ${n} (Counter 1 is paying it): "${offered}"`).toBe(false);
+    // the jump (3 s): the next FREE bill, or nothing and the words
+    await expect(page.locator('.dk-done__hero')).toHaveCount(0, { timeout: 15_000 }).catch(() => undefined);
+    const opened = (await page.locator('.dk-bh .dk-id').count()) > 0 ? flat(await page.locator('.dk-bh .dk-id').first().textContent()) : null;
+    if (opened !== null) expect.soft(heldNames.has(opened), `QA16-6: the automatic pick opened ${opened}, a bill Counter 1 is paying`).toBe(false);
+    else await expect.soft(page.locator('body'), 'QA16-6: nothing free → the words').toContainText('All waiting bills are open at another counter');
+    // opened by hand: it opens, and says who is paying it
+    await openOnDesk(page, 'T3');
+    await expect.soft(page.locator('[data-hold="other"]'), 'QA16-6: by hand → the "X is paying" notice').toContainText(`Counter 1 (${PEOPLE.sana.name}) is taking payment`, { timeout: 10_000 });
+    // Counter 1 lets them all go
+    for (const h of held) {
+      const id = (await sana.query<BillView>(request, `bill?${refQuery(h.ref)}`)).bill_id;
+      if (id !== null) await sana.command(request, 'StopPaying', { bill_id: id });
+    }
+    // X (T3) paid in cash by Ali (the screen's session) and cleared
+    const paidX = await take(request, ali, x, 'cash');
+    await closeSplit(request, ali, x);
+    ledger.invoices.push({ bill: x.label, by: 'ali', minor: paidX, at: now(), mode: 'cash' });
+    await owais.ok(request, 'CleanTable', { table_id: tableId('T3'), seating_id: sx, unserved_ok: true });
+
+    // ---- QA16-5: T3 (cleared in step 38), still eating; Counter 2 has it open; Owais asks for the bill on his tablet
+    const t3 = await dineIn(request, 'T3 (QA16-5)', ['T3'], [['Chai', 2]], 500, 2);
+    const s3 = (t3.ref as { seating_id: string }).seating_id;
+    try {
+      await signInScreen(c1.page, sana);
+      await toDesk(c1.page);
+      await openOnDesk(page, 'T3');
+      for (const p of [page, c1.page]) await expect(deskRow(p, 'T3').first(), 'T3 is still eating (not asked)').toHaveClass(/dk-row--quiet/, { timeout: 15_000 });
+      await owais.ok(request, 'RequestBill', { table_id: tableId('T3'), seating_id: s3 });
+      for (const [p, name] of [[page, 'Counter 2 (T3 open on it)'], [c1.page, 'Counter 1']] as const) await expect.soft(deskRow(p, 'T3').first(), `QA16-5: ${name} moves T3 to Waiting to pay at once`).not.toHaveClass(/dk-row--quiet/, { timeout: 10_000 });
+      const toPay = (p: Page) => p.locator('.dk-seg button:first-child .tk-chip').first().textContent();
+      await expect.poll(async () => [await toPay(page), await toPay(c1.page)].map((s) => flat(s)).join(' = '), { timeout: 10_000, message: 'QA16-5: both counters\' To pay counts are equal' }).toMatch(/^(\d+) = \1$/);
+    } finally {
+      // T3 paid in cash (the ledger has it) and cleared (day 2 seats T3)
+      await ali.signIn(request);
+      const paid = await take(request, ali, t3, 'cash');
+      await closeSplit(request, ali, t3);
+      ledger.invoices.push({ bill: t3.label, by: 'ali', minor: paid, at: now(), mode: 'cash' });
+      await owais.ok(request, 'CleanTable', { table_id: tableId('T3'), seating_id: s3, unserved_ok: true });
+    }
+  } finally {
+    await c2.context.close();
+    await c1.context.close();
+  }
+});
+
+test('[05 v1.0.74 golden day 41 · QA16-3 MAJOR] Counter 2\'s takeaway: Chicken Karahi — Half, Hot tapped, then Enter → added WITH Hot (Enter = Add to order, never the focused chip); Send · pay later → the order, the Karahi screen and the kitchen ticket say Hot; paid on the desk → the receipt "+ Hot"', async ({ request, browser }) => {
+  test.fail(QA16_FAIL_FIRST, 'QA16-3: fails on the base (fail first, QA16 process)');
+  await ali.signIn(request);
+  const ticketsBefore = g.kitchenTickets().length;
+  const kds = await kdsScreen(browser);
+  const c2 = await deviceScreen(browser, g.counter2);
+  try {
+    const page = c2.page;
+    await page.addInitScript(() => window.localStorage.setItem('pos.tk.rush', 'off'));
+    await signInScreen(page, ali);
+    await page.evaluate(() => (window.location.hash = '#/takeaway'));
+    await expect(page.locator('.osc--tk, .order--tk-phone')).toBeVisible({ timeout: 15_000 });
+    const karahi = page.locator('.mi[aria-label="Chicken Karahi — Half"]').first();
+    if (!(await karahi.isVisible().catch(() => false))) await page.getByRole('button', { name: /^Karahi\b/ }).first().click();
+    await karahi.click();
+    const hot = page.locator('.tk-chc', { hasText: /^Hot$/ }).first();
+    await expect(hot, 'the item sheet offers the spice').toBeVisible({ timeout: 10_000 });
+    await hot.click();
+    await expect(hot).toHaveAttribute('aria-pressed', 'true');
+    await hot.focus();
+    await page.keyboard.press('Enter'); // QA16-3: Enter = Add to order, the focused Hot chip never takes it
+    await expect(hot, 'the sheet closed: added').toHaveCount(0, { timeout: 10_000 });
+    const submit = page.waitForResponse((r) => r.url().endsWith('/commands/submit-order'));
+    await page.getByRole('button', { name: /^Send · pay later/ }).click();
+    const res = await submit;
+    expect(res.status(), await res.text()).toBe(200);
+    const sent = res.request().postDataJSON() as { payload: { order_id: string; lines: Array<{ order_item_id: string; item_id: string }> } };
+    const order_id = sent.payload.order_id;
+    const line = sent.payload.lines.find((l) => l.item_id === itemId('Chicken Karahi — Half'))!;
+    expect.soft(JSON.stringify(line), 'QA16-3: the line carries Hot').toContain(optionOf('Hot').option_id);
+    const token = ((await res.json()) as { data: { result: { token: number } } }).data.result.token;
+    const tk: LedgerBill & { token: number } = { label: `Token ${token}`, lines: [['Chicken Karahi — Half', 1]], sc_bp: 500, ref: { order_id }, order_ids: [order_id], token };
+    ledger.bills.set(tk.label, tk);
+    // the kitchen: the line fires; the Karahi screen's card and the kitchen ticket say Hot
+    minutes(30);
+    await expect.poll(() => ((g.hub.deps.state.get() as { lines: Record<string, { fired_at: number | null }> }).lines[line.order_item_id]?.fired_at ?? null) !== null, { timeout: 20_000, message: 'the Karahi fired' }).toBe(true);
+    await expect.soft(kds.page.locator(`[data-id="${line.order_item_id}"]`).first(), 'QA16-3: the Karahi screen says Hot').toContainText('Hot', { timeout: 30_000 });
+    await expect.poll(() => g.kitchenTickets().slice(ticketsBefore).join('\n'), { timeout: 30_000, message: 'QA16-3: the kitchen ticket says Hot' }).toMatch(/Karahi[\s\S]*\bHot\b/i);
+    // paid on the desk in cash, exact → the receipt "+ Hot"
+    g.cook(order_id, [line.order_item_id]);
+    const markR = g.mark();
+    await openOnDesk(page, String(token));
+    await page.keyboard.press('/');
+    await expect(page.locator('.dk-method.is-sel[data-method="cash"]')).toBeVisible();
+    await page.locator('.tk-notes button').first().click(); // Exact
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.dk-done__hero')).toBeVisible({ timeout: 15_000 });
+    const total = priced(priceOf('Chicken Karahi — Half'), 500, 'cash').total;
+    ledger.drawer.ali += total;
+    ledger.invoices.push({ bill: tk.label, by: 'ali', minor: total, at: now(), mode: 'cash' });
+    await expect.poll(() => g.jobs(markR).filter((j) => j.kind_label === 'Receipt').length, { timeout: 20_000 }).toBeGreaterThan(0);
+    const receipt = g.jobs(markR).find((j) => j.kind_label === 'Receipt')!.text;
+    expect.soft(optionsUnder(receipt, /^1 Chicken Karahi/), `QA16-3: the receipt:\n${receipt}`).toEqual(['+ Hot']);
+  } finally {
+    await c2.context.close();
+    await kds.context.close();
+  }
+});
+
+test('[05 v1.0.74 golden day 42 · QA16-10 MAJOR, QA16-27, QA16-8 MAJOR] Imran on Counter 2: a token with a free Gulab Jamun → More › Undo a free item › Comped by mistake › Charge it again → the bill at full price (paid); Ali prints Token 7\'s credit note again from its paid bill → DUPLICATE; Imran\'s Today so far counts the held round removed at pay (step 38) under Voids, as the X', async ({ request, browser }) => {
+  test.fail(QA16_FAIL_FIRST, 'QA16-10, QA16-27, QA16-8: fail on the base (fail first, QA16 process)');
+  await imran.signIn(request);
+  await ali.signIn(request);
+  const tok = await key(request, 'Token QA16-10', [['Gulab Jamun ×2', 1], ['Chai', 1]], 500);
+  const jamun = `${(tok.ref as { order_id: string }).order_id}-L0`;
+  const comp = await imran.ok<{ pending?: { alert_id: string } }>(request, 'CompLine', { order_item_id: jamun, units: 1, reason_code: 'quality' });
+  if (comp.pending !== undefined) await approve(request, imran, comp.pending.alert_id);
+  const full = priced(itemsOf(tok.lines), 500, 'cash').total;
+  expect(dueAt(await billOf(request, tok, ali), 'cash'), 'the Gulab Jamun is free').toBeLessThan(full);
+  const c2 = await deviceScreen(browser, g.counter2);
+  try {
+    const page = c2.page;
+    // ---- QA16-10: Imran (a manager) on Counter 2 (a kiosk: the names first)
+    await signInScreen(page, imran, true);
+    await openOnDesk(page, tokenId(tok));
+    await page.locator('.dk-acts .tk-btn', { hasText: 'More' }).click();
+    const item = page.locator('[data-more-comp]');
+    await expect(item, 'QA16-10: Undo a free item is offered').toBeVisible({ timeout: 10_000 });
+    await expect.soft(item, 'QA16-10: it works (never off with no reason)').not.toHaveAttribute('aria-disabled', 'true');
+    await item.click();
+    const dlg = page.locator('[data-comp-undo]');
+    await expect(dlg).toBeVisible({ timeout: 10_000 });
+    await expect.soft(dlg.locator('[data-comp-line]')).toHaveText('1 × Gulab Jamun ×2');
+    await dlg.getByRole('button', { name: 'Comped by mistake' }).click();
+    const removed = page.waitForResponse((r) => r.url().endsWith('/commands/remove-comp'), { timeout: 20_000 });
+    await dlg.getByRole('button', { name: 'Charge it again' }).click();
+    expect.soft((await removed).status(), 'QA16-10: RemoveComp taken (a manager: at once)').toBe(200);
+    await expect(dlg).toHaveCount(0, { timeout: 10_000 });
+    await expect.poll(async () => dueAt(await billOf(request, tok), 'cash'), { timeout: 10_000, message: 'QA16-10: the bill is back at full price' }).toBe(full);
+  } finally {
+    await c2.context.close();
+  }
+  // ---- QA16-27: Ali on Counter 2, Token 7's paid bill → each credit note can be printed again (DUPLICATE)
+  const c2b = await deviceScreen(browser, g.counter2);
+  try {
+    const page = c2b.page;
+    await signInScreen(page, ali);
+    const mark = g.mark();
+    await openPaid(page, tokenId(tok7));
+    const again = page.locator('[data-credit-reprint]');
+    await expect.soft(again, 'QA16-27: one button per credit note (two Naan returns)').toHaveCount(2, { timeout: 10_000 });
+    await again.first().click();
+    await expect.poll(() => g.jobs(mark).filter((j) => j.kind_label === 'Credit note').map((j) => j.text).join('\n'), { timeout: 20_000, message: 'QA16-27: the credit note printed again, marked DUPLICATE' }).toMatch(/DUPLICATE/);
+  } finally {
+    await c2b.context.close();
+  }
+  // the token paid (full price) in cash by Ali
+  await ali.signIn(request);
+  const paid = await take(request, ali, tok, 'cash');
+  expect.soft(paid, 'QA16-10: paid at full price').toBe(full);
+  await closeSplit(request, ali, tok);
+  ledger.invoices.push({ bill: tok.label, by: 'ali', minor: paid, at: now(), mode: 'cash' });
+  // ---- QA16-8: Today so far's Voids = the X's voids + the held rounds removed at pay (step 38: 2 Soft drinks)
+  await imran.signIn(request);
+  const xr = (await imran.query<{ report: { voids: Array<{ count: number; value_minor: number }>; held_removed?: { count: number; value_minor: number } } }>(request, 'x-report')).report;
+  expect(xr.held_removed?.count ?? 0, 'step 38 removed a held round at pay').toBeGreaterThan(0);
+  const voids = { count: xr.voids.reduce((a, v) => a + v.count, 0) + (xr.held_removed?.count ?? 0), value: xr.voids.reduce((a, v) => a + v.value_minor, 0) + (xr.held_removed?.value_minor ?? 0) };
+  const phone = await deviceScreen(browser, g.imranPhone, { width: 390, height: 844 });
+  try {
+    await signInScreen(phone.page, imran);
+    await phone.page.evaluate(() => (window.location.hash = '#/reports'));
+    const row = phone.page.locator('.dk-kv', { hasText: /^Voids/ }).first();
+    await expect(row).toBeVisible({ timeout: 15_000 });
+    await expect.poll(async () => flat(await row.textContent()), { timeout: 10_000, message: `QA16-8: Voids · ${voids.count} · ${rs(voids.value)} (the held round removed at pay included)` }).toMatch(new RegExp(`^Voids\\s*·\\s*${voids.count}\\s*${escapeRe(rs(voids.value))}$`));
+  } finally {
+    await phone.context.close();
+  }
+});
+
 test('[05 v1.0.59 golden day 10 · R7-1, R6-8, R6-9, R6-10, R6-30 · QA10 R10-8, R10-7] the day close on Imran\'s phone (two tokens unpaid: "1 to fix" from the start, carried to tomorrow; DR-0001 lists them carried over): EVERY open request is listed and blocks the close; Today so far shows petty cash in; every bill paid, Ali counts exact, the card totals typed → Close day (typed CLOSE) → the day report: the ledger to the rupee, DIFFERENCE SIGN-OFFS (Sana +Rs 62), the After close line naming Imran', async ({ request, browser }) => {
   test.fail(FAIL_FIRST, 'R11-4, R11-5, R11-6: fails on the base (fail first, QA11 process)');
   await imran.signIn(request);
@@ -2907,6 +3129,7 @@ test('[05 v1.0.59 golden day 10 · R7-1, R6-8, R6-9, R6-10, R6-30 · QA10 R10-8,
 
 test('[05 v1.0.59 golden day 11 · DAY 2 · R7-8, R7-3, R6-9 · QA10 R10-6, R10-7, R10-3] the next day, all through the screens (Day 1 carried Token CA and CB unpaid and Ali\'s Bank / Raast payment still to verify: the desk lists the tokens "From yesterday", Token CA is paid; the day close lists "To verify · from <day 1>" and is never green on it; DR-0002 carries Token CB only and lists the payment to verify): Imran starts the day on Counter 2 → Sana opens her shift with Rs 5,000 on Counter 1 — no Day-1 tokens in Ready / hand over, no Day-1 alerts or toasts → T3 paid in cash, Token 21 by card → Sana closes Rs 10 SHORT (a reason first; Imran signs off on his phone: Short · Rs 10 · the reason) → Imran closes the day on his phone: the card totals start EMPTY → DR-0002 to the rupee', async ({ request, browser }) => {
   test.fail(FAIL_FIRST, 'R11-8, R11-6: fails on the base (fail first, QA11 process)');
+  test.fail(QA16_FAIL_FIRST, 'QA16-9: DR-0002 fails the paper guard on the base (fail first, QA16 process)');
   minutes(60);
   // the carried tokens are Day 2's business ("From yesterday"), never in Ready / hand over
   const day1Tokens = [...ledger.bills.values()].filter((b) => 'order_id' in b.ref && (b as { token?: number | null }).token != null).map((b) => (b as unknown as { token: number }).token);
@@ -3146,6 +3369,25 @@ test('[05 v1.0.72 golden day 39 · QA14-10 MAJOR] between Day 2 and Day 3 (no da
     await nr.locator('.tk-btn--danger').click();
     expect((await marked).status(), 'QA14-10: the hub takes a mark made between the days').toBe(200);
     await expect(nr).toHaveCount(0, { timeout: 10_000 });
+  } finally {
+    await phone.context.close();
+  }
+});
+
+test('[05 v1.0.74 golden day 40b · QA16-1 MAJOR] Closed days on Imran\'s phone (DR-0001 and DR-0002 closed): the tapped row opens ITS report — DR-0001 tapped → DR-0001, DR-0002 tapped → DR-0002 (by the DR number, never by the date)', async ({ browser }) => {
+  test.fail(QA16_FAIL_FIRST, 'QA16-1: fails on the base (fail first, QA16 process)');
+  const phone = await deviceScreen(browser, g.imranPhone, { width: 390, height: 844 });
+  try {
+    await signInScreen(phone.page, imran);
+    await phone.page.evaluate(() => (window.location.hash = '#/days'));
+    for (const no of [1, 2]) {
+      const dr = `DR-${String(no).padStart(4, '0')}`;
+      const row = phone.page.locator('tr', { hasText: dr }).first();
+      await expect(row, `${dr} is listed`).toBeVisible({ timeout: 15_000 });
+      await row.click();
+      await expect.soft(phone.page.locator(`[data-day-report-no="${no}"]`), `QA16-1: ${dr} tapped → ${dr}'s report`).toBeVisible({ timeout: 10_000 });
+      await expect.soft(phone.page.locator('[data-day-report-no]'), `QA16-1: one report, ${dr}'s`).toHaveCount(1);
+    }
   } finally {
     await phone.context.close();
   }
