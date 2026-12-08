@@ -360,6 +360,40 @@ describe('[08c §6.6] GET /admin/queries/food-cost-day', () => {
     expect(d.comps).toEqual([]); // no LineComped: a remake is a comp by C14, not a comps[] row
   });
 
+  it('[08c #29] uncovered_top precedence (§6.6): one item\'s lines with different reasons → no_cost_row before item_no_recipe before option_no_recipe before partial_cost', async () => {
+    await start();
+    // a third synthetic menu item (a naan clone) so each adjacent pair of the precedence has its own group
+    const base = branchConfig()!;
+    const naan = base.items.find((i) => i.item_id === FX.naan)!;
+    useConfig({}, { ...base, items: [...base.items, { ...naan, item_id: 'I_PR', name: 'Paratha', sort_order: 130 }] });
+    const ids = { item: null, options: [], linked: [] } as unknown as Line['recipe_version_ids'];
+    const onr = (item: string) => ({ item, options: [{ option_id: LESS, recipe_version_id: null, quantity: 1 }], linked: [] }) as unknown as Line['recipe_version_ids'];
+    const one = (order_item_id: string, item_id: string, over: Over | null) => {
+      const o = takeaway([{ order_item_id, item_id }]);
+      if (over !== null) costAll(o, { [order_item_id]: over });
+      return o;
+    };
+    const orders = [
+      // Karahi: no_cost_row + item_no_recipe → no_cost_row
+      one('PR_K1', FX.piece, null),
+      one('PR_K2', FX.piece, { cost_status: 'no_recipe', line_cost_minor: null, recipe_version_ids: ids }),
+      // Naan: item_no_recipe + option_no_recipe → item_no_recipe
+      one('PR_N1', FX.naan, { cost_status: 'partial', recipe_version_ids: onr('V-NAAN') }),
+      one('PR_N2', FX.naan, { cost_status: 'no_recipe', line_cost_minor: null, recipe_version_ids: ids }),
+      // Paratha: partial_cost + option_no_recipe → option_no_recipe
+      one('PR_P1', 'I_PR', { cost_status: 'partial', recipe_version_ids: { item: 'V-NAAN', options: [], linked: [] } as unknown as Line['recipe_version_ids'] }),
+      one('PR_P2', 'I_PR', { cost_status: 'partial', recipe_version_ids: onr('V-NAAN') }),
+    ];
+    for (const o of orders) await closeBill(kit!, { order_id: o });
+    db().prepare('DELETE FROM sale_line_costs WHERE order_item_id = ?').run('PR_K1'); // no cost row (C2a)
+    const d = await day();
+    expect(Object.fromEntries(d.uncovered_top.map((u) => [u.name, u.reason]))).toEqual({
+      'Chicken Karahi': 'no_cost_row',
+      Naan: 'item_no_recipe',
+      Paratha: 'option_no_recipe',
+    });
+  });
+
   it('[08c #29] uncovered_top: more than ten uncovered items → exactly the ten largest revenues; a tie by name, plain code-unit order', async () => {
     await start();
     // 12 synthetic menu items (naan clones), uncosted: prices 1 000 … 10 000, and two at 12 000 named 'Xa' / 'XB'
