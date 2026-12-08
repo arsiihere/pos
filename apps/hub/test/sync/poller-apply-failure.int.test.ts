@@ -131,7 +131,8 @@ describe('config poller: apply failure (S43)', () => {
     expect(lines.length).toBeGreaterThan(0);
     for (const line of lines) expect(line.level).toBe(50);
     expect(h.logs()).not.toContain('$argon2id$');
-    expect(h.logs()).not.toContain('"items"');
+    // [08c k1] 08 Part C §7 Logging: `sale_cost.inputs_built` logs `items` as a count; the body's items array never
+    expect(h.logs()).not.toContain('"items":[');
     expect(h.logs()).not.toContain(String((snapshot(4) as { items: Array<{ name: string }> }).items[0]!.name));
 
     // the next poll retries the config (the directory is current) and still fails
