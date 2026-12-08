@@ -48,6 +48,8 @@ export const ZReportSchema = obj({
   payments_by_mode: z.array(obj({ mode_name: z.string(), in_minor: Minor, out_minor: Minor, change_minor: Minor })),
   comps: obj({ value_minor: Minor, voided_minor: Minor, removals: obj({ count: Count, value_minor: Minor }) }),
   voids: z.array(obj({ disposition: z.string().nullable(), count: Count, value_minor: Minor })),
+  // ⚠️ 05 v1.0.73 QA15-17: the day's held rounds removed at pay (HeldLinesRemoved, audit `held_removed`, 05 v1.0.72 QA14-12) under Comps, voids, reopens; absent when none (R29 additive)
+  held_removed: obj({ count: Count, value_minor: Minor }).optional(),
   reopens: obj({
     count: Count,
     value_minor: Minor,

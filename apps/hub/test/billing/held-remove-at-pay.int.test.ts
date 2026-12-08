@@ -87,6 +87,16 @@ describe('[05 v1.0.72 QA14-12] Remove from bill at pay (02b RemoveItems at_pay, 
     expect(d.lines.reduce((a, l) => a + l.units, 0)).toBe(4);
   });
 
+  // ⚠️ 05 v1.0.73 QA15-17 (MINOR): DR-0001's "Comps, voids, reopens" had no row for the held rounds removed at pay
+  it('[05 v1.0.73 QA15-17] the X (and so the Z) names the held rounds removed at pay: held_removed { count 1, the amount }; absent before', async () => {
+    await start();
+    const t = await t8();
+    const bill_id = await startPaying(desk, t.seating_id);
+    expect((await read<{ report: { held_removed?: unknown } }>(desk, '/queries/x-report')).report.held_removed).toBeUndefined();
+    ok(await removeAtPay(desk, t.seating_id, bill_id));
+    expect((await read<{ report: { held_removed?: unknown } }>(desk, '/queries/x-report')).report.held_removed).toEqual({ count: 1, value_minor: t.withHeld - t.before });
+  });
+
   it('the race: the waiter sent the round meanwhile → 409 ITEM_WRONG_STAGE { stage: "sent" }, nothing written, the bill keeps the naan', async () => {
     await start();
     const t = await t8();

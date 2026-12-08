@@ -234,7 +234,7 @@ test('[05 v1.0.56 L6 R5-40] QA Family 2: a discount approved, then asked again �
   expect(after.totals_default.discount_minor).toBeGreaterThan(0);
 });
 
-test('[05 v1.0.56 L6 R5-50] QA QAC000001 (slips 048 / 049): the return\'s credit note prints once; "Gave back · print credit note" prints nothing more — DUPLICATE #1 only on a real reprint', async ({ request }, info) => {
+test('[05 v1.0.56 L6 R5-50; 05 v1.0.73 QA15-19] QA QAC000001 (slips 048 / 049): the return\'s credit note prints once, at the give-back; "Gave back · print credit note" prints nothing more — DUPLICATE #1 only on a real reprint', async ({ request }, info) => {
   t1RunsHere(info);
   const run = t1Run('bag', info, 'en');
   const api = await apiSession(request, 'S_OWNER');
@@ -249,12 +249,16 @@ test('[05 v1.0.56 L6 R5-50] QA QAC000001 (slips 048 / 049): the return\'s credit
     const { pending, return_id } = resultOf<{ pending: { alert_id: string }; return_id: string }>(asked);
     await managerAnswers(request, pending.alert_id, 'approve');
     const creditNotes = async () => (await printJobs(mark)).filter((j) => /CREDIT NOTE/.test(j.text));
-    await expect.poll(async () => (await creditNotes()).length, { message: 'the credit note printed when the credit was issued (048)' }).toBe(1);
+    // ⚠️ 05 v1.0.73 QA15-19: one return = ONE credit note, printed at the give-back with the final wording — the approval
+    // prints nothing (it printed "Given back in cash", then the give-back an unmarked second original)
+    await new Promise((r) => setTimeout(r, 1_500));
+    expect(await creditNotes(), 'QA15-19: the approval prints no credit note').toHaveLength(0);
 
-    // "Gave back · print credit note": the refund, then the print asked once — nothing more (QA: 049 DUPLICATE #1)
+    // "Gave back · print credit note": the refund prints the note once; the print asked once — nothing more (QA: 049 DUPLICATE #1)
     const refund = await api.command('RecordReturnRefund', { return_id });
     ok(refund, 'RecordReturnRefund');
     const credit_invoice_id = resultOf<{ credit_invoice_id: string }>(refund).credit_invoice_id;
+    await expect.poll(async () => (await creditNotes()).length, { message: 'QA15-19: the give-back printed the credit note (once)' }).toBe(1);
     const once = await api.command('PrintBillDocument', { doc: 'credit_note', ref_id: credit_invoice_id, once: true });
     ok(once, 'PrintBillDocument once');
     expect(resultOf(once)).toMatchObject({ printed: false, already_printed: true });

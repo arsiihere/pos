@@ -154,4 +154,4 @@ export interface DeskData {
 }
 
 /** ⚠️ 05 v1.0.60 QA7-2 (R7-2): the one thing the customer display shows for the desk */
-export type DeskShow = { kind: 'pay'; mode_id: string; amount_minor: number } | { kind: 'paid'; amount_minor: number };
+export type DeskShow = { kind: 'pay'; mode_id: string; amount_minor: number } | { kind: 'paid'; amount_minor: number; mode_id?: string }; // ⚠️ 05 v1.0.73 QA15-9: + mode_id

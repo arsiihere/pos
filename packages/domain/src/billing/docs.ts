@@ -906,6 +906,8 @@ export interface ReportDocInput {
   payments_by_mode: ReadonlyArray<{ mode_name: string; in_minor: number; out_minor: number; change_minor: number }>;
   comps: { value_minor: number; voided_minor: number; removals: { count: number; value_minor: number } };
   voids: ReadonlyArray<{ disposition: string | null; count: number; value_minor: number }>;
+  /** ⚠️ 05 v1.0.73 QA15-17: the day's held rounds removed at pay (HeldLinesRemoved, audit `held_removed`, 05 v1.0.72 QA14-12) under Comps, voids, reopens; absent when none (R29 additive) */
+  held_removed?: { count: number; value_minor: number } | undefined;
   reopens: { count: number; value_minor: number; entries: ReadonlyArray<{ requester_staff_id: string; approver_staff_id: string | null }> };
   petty_cash: ReadonlyArray<{ category_name: string; kind: string; amount_minor: number }>;
   /** ⚠️ 05 v1.0.41 DB-9: the day's drops to the safe (not an expense); absent on a Z stored before v1.0.41 (R29). */
@@ -1089,7 +1091,8 @@ export function buildReportDoc(
       { text: slipMethodName(p.mode_name) }, // ⚠️ 05 v1.0.56 L2
       ...row('  In', m(p.in_minor)),
       ...row('  Out', m(-p.out_minor)),
-      ...row('  Change', m(p.change_minor)),
+      // ⚠️ 05 v1.0.73 QA15-17: "In" is already net of the change — the change is a memo, never a line that adds
+      ...row('  Change (in In)', m(p.change_minor)),
     ]),
     // ⚠️ 05 v1.0.68 QA11-6 (R11-6): the carried bills, count + money (never 0 when bills were carried)
     ...(report.brought_bills === undefined ? [] : row(`Brought forward (${forwardBillsText(report.brought_bills.count)})`, m(report.brought_bills.amount_minor))),
@@ -1110,6 +1113,8 @@ export function buildReportDoc(
     ...row('Voided comps', m(report.comps.voided_minor)),
     ...row(`Comp removals (${report.comps.removals.count})`, m(report.comps.removals.value_minor)),
     ...report.voids.flatMap((v) => row(`Voids ${codeLabel(v.disposition).toLowerCase()} (${v.count})`, m(v.value_minor))),
+    // ⚠️ 05 v1.0.73 QA15-17: the day's held rounds removed at pay (HeldLinesRemoved, audit `held_removed`, 05 v1.0.72 QA14-12) under Comps, voids, reopens; absent when none (R29 additive)
+    ...(report.held_removed === undefined ? [] : row(`Held removed at pay (${report.held_removed.count})`, m(report.held_removed.value_minor))),
     ...row(`Reopens (${report.reopens.count})`, m(report.reopens.value_minor)),
     ...report.reopens.entries.map((e) => ({ text: `  ${name(e.requester_staff_id)} / ${name(e.approver_staff_id)}` })),
     // ⚠️ 05 v1.0.50 S5: the day's wallet money marked Not received (shortages on their shifts; the bills stay paid)
