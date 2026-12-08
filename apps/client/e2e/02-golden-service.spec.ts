@@ -820,12 +820,20 @@ test('[golden service 12 · QA13-2, QA14-7] T7: a send cut mid-way, then the tab
 });
 
 // ⚠️ 02a v1.1.23 DN-74 (lead ruling): the person acts after the sign-in, before the app would open the restored unsent
-// order — they are never taken away: the floor stays, "T7's order isn't sent · Open", the tile "1 order not sent";
-// Open goes to the order screen with the kept cart (Discard here: golden 13 reads T7 as golden 12 left it)
-test('[golden service 12b · 02a v1.1.23 DN-74] T7: a send cut, a reload, the floor tapped before the sign-in lands — the floor stays with "T7\'s order isn\'t sent · Open" and the tile "1 order not sent"; Open opens the kept cart', async () => {
+// order — they are never taken away: the floor stays, "<table>'s order isn't sent · Open", the tile "1 order not sent";
+// Open goes to the order screen with the kept cart. A kept unsent cart is a FREE table's (02b DN-B53): golden 12 seated T7,
+// so this takes a table free by now on Bilal's tablet (as golden 14); Discard leaves it free
+test('[golden service 12b · 02a v1.1.23 DN-74] a free table: a send cut, a reload, the floor tapped before the sign-in lands — the floor stays with "<table>\'s order isn\'t sent · Open" and the tile "1 order not sent"; Open opens the kept cart', async ({ request }) => {
   const t1 = screens['tablet1']!.page;
-  const before = ordersOn('T7').length;
-  await ui.openTable(t1, 'T7', floorOf('T7'));
+  let table = '';
+  for (const x of ['T1', 'T3', 'T4', 'T5', 'T6', 'Family 1']) {
+    if ((await tileOf(request, bilal, x)).state !== 'FREE') continue;
+    table = x;
+    break;
+  }
+  expect(table, 'a free table on Bilal\'s tablet').not.toBe('');
+  const before = ordersOn(table).length;
+  await ui.openTable(t1, table, floorOf(table));
   await ui.startRound(t1);
   await ui.addItem(t1, 'Raita', 1);
   const held = await sendCut(t1);
@@ -834,7 +842,7 @@ test('[golden service 12b · 02a v1.1.23 DN-74] T7: a send cut, a reload, the fl
   await t1.unroute(SUBMIT);
   await t1.reload();
   // the sign-in's session read is held, so the person's tap lands first, deterministically
-  await t1.evaluate((id) => (window.location.hash = `#/tables?floor=${id}`), floorOf('T7'));
+  await t1.evaluate((id) => (window.location.hash = `#/tables?floor=${id}`), floorOf(table));
   const SESSION = '**/queries/session';
   let release!: () => void;
   const gate = new Promise<void>((r) => (release = r));
@@ -849,18 +857,18 @@ test('[golden service 12b · 02a v1.1.23 DN-74] T7: a send cut, a reload, the fl
   await t1.locator('.dn-zone__h').first().click(); // the person taps the floor
   release();
   const notice = t1.locator('[data-kept-unsent]');
-  await expect(notice, 'DN-74: acted → the floor says so').toContainText("T7's order isn't sent", { timeout: 15_000 });
+  await expect(notice, 'DN-74: acted → the floor says so').toContainText(`${table}'s order isn't sent`, { timeout: 15_000 });
   await expect(t1, 'DN-74: acted → never taken away').toHaveURL(/#\/tables\?floor=/);
-  await expect(t1.getByRole('button', { name: /^T7(,|$)/ }).filter({ visible: true }).first().locator('[data-unsent-tile]')).toHaveText('1 order not sent');
-  expect(ordersOn('T7').length - before, 'nothing sent without a tap').toBe(0);
+  await expect(t1.getByRole('button', { name: new RegExp(`^${table}(,|$)`) }).filter({ visible: true }).first().locator('[data-unsent-tile]')).toHaveText('1 order not sent');
+  expect(ordersOn(table).length - before, 'nothing sent without a tap').toBe(0);
   await notice.getByRole('button', { name: 'Open' }).click();
-  await expect(t1).toHaveURL(new RegExp(`#/order/dine_in/${tableId('T7')}\\?`));
+  await expect(t1).toHaveURL(new RegExp(`#/order/dine_in/${tableId(table)}\\?`));
   const unsent = t1.locator('[data-unsent]');
   await expect(unsent, 'the cart is never lost').toContainText('1 order not sent', { timeout: 15_000 });
   await expect(notice).toHaveCount(0);
   await unsent.getByRole('button', { name: 'Discard' }).click();
   await expect(unsent).toHaveCount(0);
-  expect(ordersOn('T7').length - before, 'Discard sends nothing').toBe(0);
+  expect(ordersOn(table).length - before, 'Discard sends nothing').toBe(0);
   await t1.unroute(SESSION);
 });
 
