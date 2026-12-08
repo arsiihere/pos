@@ -837,3 +837,108 @@ describe('[02b §3.12] queue core', () => {
     expect([...(await createBroadcastPresence(() => [], { create: () => null }).ownedElsewhere())]).toEqual([]);
   });
 });
+
+// ⚠️ 00 v1.16 CR-7 (QA14-4 BLOCKER): a queued order never vanishes when its tab goes away. The new tab loaded while
+// the old (stuck) one still answered for the order; then the old tab was closed — the new tab must adopt it, show it
+// waiting and send it once (the same command id).
+describe('[00 v1.16 CR-7; QA14-4] the queue adopts the entries of a page that is gone', () => {
+  it('an order owned by a page that then goes away is adopted, shown waiting and sent once with its command id', async () => {
+    const backing: MemoryQueueBacking = new Map();
+    const r = rig({ backing });
+    await r.api.signIn('ali', '1234', false);
+    // the first tab's send gets no answer (the link hangs): the order stays queued in the store
+    r.h.script.push(new Promise<Answer>(() => undefined) as unknown as Answer);
+    void r.queue.enqueue('SubmitOrder', order('O1'), meta1);
+    await vi.waitFor(() => expect(backing.get('01ENTRY0001')?.state).toBe('queued'));
+    // the second tab loads while the first still answers for it
+    let firstAlive = true;
+    let gone: (() => void) | null = null;
+    const second = createCommandQueue({
+      api: r.api,
+      device,
+      clock: () => ({ nowMs: () => r.now.ms, utcOffsetMs: 0 }),
+      live: r.live,
+      store: createMemoryQueueStore(backing),
+      onDeviceRevoked: () => {},
+      presence: () => ({
+        ownedElsewhere: async () => new Set(firstAlive ? ['01ENTRY0001'] : []),
+        announceRemoved: () => {},
+        onRemoved: () => () => {},
+        onGone: (l: () => void) => ((gone = l), () => undefined),
+        dispose: () => {},
+      }),
+    });
+    await second.ready;
+    expect(second.pendingCount()).toBe(0);
+    // the first tab is closed (or crashed): it answers no more
+    firstAlive = false;
+    r.queue.dispose();
+    gone?.();
+    await vi.waitFor(() => expect(second.pendingCount()).toBe(1));
+    r.h.script.push(ok({ order_id: 'O1', token: 7, groups: [], lines: [] }));
+    await second.drain();
+    const sends = r.h.commands().filter((c) => c.body?.command_id === '01ENTRY0001');
+    expect(sends.length).toBeGreaterThanOrEqual(1);
+    expect(new Set(sends.map((c) => c.body?.command_id)).size).toBe(1);
+    expect(second.pendingCount()).toBe(0);
+    expect(backing.has('01ENTRY0001')).toBe(false);
+  });
+
+  it('adopt() with no live owner and no gone signal (a crash): the periodic check adopts it', async () => {
+    const backing: MemoryQueueBacking = new Map();
+    const r = rig({ backing });
+    await r.api.signIn('ali', '1234', false);
+    r.h.script.push(new Promise<Answer>(() => undefined) as unknown as Answer);
+    void r.queue.enqueue('SubmitOrder', order('O2'), meta1);
+    await vi.waitFor(() => expect(backing.get('01ENTRY0001')?.state).toBe('queued'));
+    let alive = true;
+    const second = createCommandQueue({
+      api: r.api,
+      device,
+      clock: () => ({ nowMs: () => r.now.ms, utcOffsetMs: 0 }),
+      live: r.live,
+      store: createMemoryQueueStore(backing),
+      onDeviceRevoked: () => {},
+      presence: () => ({ ownedElsewhere: async () => new Set(alive ? ['01ENTRY0001'] : []), announceRemoved: () => {}, onRemoved: () => () => {}, dispose: () => {} }),
+    });
+    await second.ready;
+    expect(second.pendingCount()).toBe(0);
+    await second.adopt();
+    expect(second.pendingCount()).toBe(0); // still owned
+    alive = false;
+    await second.adopt();
+    expect(second.pendingCount()).toBe(1);
+  });
+
+  it('broadcast presence forgets a page that no longer answers, and hears a page leave', async () => {
+    vi.useFakeTimers();
+    const channels: Array<{ onmessage: ((m: MessageEvent) => void) | null; postMessage(d: unknown): void; close(): void; closed: boolean }> = [];
+    const create = () => {
+      const ch = {
+        closed: false,
+        onmessage: null as ((m: MessageEvent) => void) | null,
+        postMessage(data: unknown) {
+          for (const other of channels) if (other !== ch && !other.closed) other.onmessage?.({ data } as MessageEvent);
+        },
+        close() {
+          ch.closed = true;
+        },
+      };
+      channels.push(ch);
+      return ch as unknown as BroadcastChannel;
+    };
+    const first = createBroadcastPresence(() => ['A1'], { create });
+    const loading = createBroadcastPresence(() => [], { create, waitMs: 200 });
+    const leaves: number[] = [];
+    loading.onGone?.(() => leaves.push(1));
+    let owned = loading.ownedElsewhere();
+    await vi.advanceTimersByTimeAsync(200);
+    expect([...(await owned)]).toEqual(['A1']);
+    first.leave?.();
+    first.dispose();
+    expect(leaves).toEqual([1]);
+    owned = loading.ownedElsewhere();
+    await vi.advanceTimersByTimeAsync(200);
+    expect([...(await owned)]).toEqual([]);
+  });
+});
