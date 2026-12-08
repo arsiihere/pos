@@ -1216,6 +1216,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'held.sent_toast': 'روکے گئے آئٹم کچن بھیج دیے ({n})',
   'held.removed_toast': 'روکے گئے آئٹم بل سے ہٹا دیے ({n})',
   'held.dayclose': 'ابھی نہیں بھیجا: {list}۔ پہلے کیش ڈیسک پر ابھی بھیجیں یا بل سے ہٹائیں۔',
+  'held.already_sent': 'پہلے ہی کچن کو بھیج دیا گیا — بل پر رہے گا۔', // ⚠️ 05 v1.0.72 QA14-12: Remove refused, the waiter sent it meanwhile
   'held.queued': 'روکا ہوا · ابھی ہب کو نہیں گیا',
   'held.bill_paid': 'یہ بل ادا ہو چکا — راؤنڈ شامل نہیں ہوا',
   'held.send': 'کچن کو بھیجیں',
@@ -2553,6 +2554,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   // ---- end 05 v1.0.50 S5 – S9 ----
   // ---- 05 v1.0.50 S2 / S3 (lane-05/simplify-s2: bill hold, no 2-minute undo) ----
   'audit.action.bill_taken_over': 'بل دوسرے کاؤنٹر نے لے لیا',
+  'audit.action.held_removed': 'رکی ہوئی چیزیں ادائیگی پر ہٹا دی گئیں',
   'errors.BILL_HELD_ELSEWHERE': '{name} دوسرے کاؤنٹر پر اس بل کی ادائیگی لے رہے ہیں',
   'billing.desk.hold.taking': '{device} ({name}) ادائیگی لے رہا ہے · {time}',
   'alert.petty_cash.in_card': 'پیٹی کیش اندر · {name} · {amount}', // ⚠️ 05 v1.0.57 P11: draft
@@ -2692,6 +2694,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.held.sent': 'بھیج دیا',
   'dn.held.paid_naan': 'روکا ہوا نان بھیج دیا: بل ادا ہو گیا',
   'dn.held.paid_items': 'روکی ہوئی چیزیں بھیج دیں: بل ادا ہو گیا',
+  'dn.held.removed': '{n} چیزیں کاؤنٹر پر ہٹا دی گئیں', // ⚠️ 05 v1.0.72 QA14-12: the counter removed a held round at pay
+  'dn.held.removed_one': '1 چیز کاؤنٹر پر ہٹا دی گئی',
   'pass.table_cleared': '· میز صاف: پیک کریں یا حوالے کریں',
   'dn.t.ready_n': 'تیار · {n}',
   'dn.t.items': '{n} آئٹم',

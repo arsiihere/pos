@@ -624,6 +624,8 @@ export interface XReportView {
   open_shifts?: Array<{ shift_id: string; staff_name: string | null; opened_at: number; is_drawer: boolean; drawer_device_id: string | null; drawer_name: string | null }>;
   /** ⚠️ 05 v1.0.62 QA9-11 (R9-11): when the business day opened (absent on an older hub) */
   day_opened_at?: number;
+  /** ⚠️ 05 v1.0.72 QA14-10 (lead Q2): when the previous business day closed — the Money trail starts there (absent on an older hub; null = no earlier Z) */
+  prev_closed_at?: number | null;
   /** ⚠️ 05 v1.0.65 QA10-8 (R10-8): the day close's own unpaid list, every order id (absent from an older hub) */
   unbilled_orders?: Array<{ order_id: string; order_ids: string[]; identifier: string; due_minor: number; open_minutes: number }>;
   /** ⚠️ 05 v1.0.54 QA5-9 (R5-9): every waiting void and money request (absent from an older hub) */

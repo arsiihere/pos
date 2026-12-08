@@ -221,6 +221,7 @@ export const BILL_STREAM: readonly string[] = [
   'UnsentLinesPacked', // ⚠️ 05 v1.0.48 QB-13; ⚠️ 05 v1.0.50 S6: no longer written, still readable (R29)
   'CardMachineReleased', // ⚠️ 05 v1.0.49 QC-3
   'BillTakenOver', // ⚠️ 05 v1.0.50 S2
+  'HeldLinesRemoved', // ⚠️ 05 v1.0.72 QA14-12
   'CheckBillPrinted',
   'BillSplitsSet',
   'DiscountFrozen',

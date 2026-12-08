@@ -2625,6 +2625,7 @@ export const en = {
   'held.sent_toast': 'Held items sent to the kitchen ({n})',
   'held.removed_toast': 'Held items removed from the bill ({n})',
   'held.dayclose': 'Not sent yet: {list}. Send now or Remove from bill on the Cash desk first.',
+  'held.already_sent': 'Already sent to the kitchen — it stays on the bill.', // ⚠️ 05 v1.0.72 QA14-12: Remove refused, the waiter sent it meanwhile
   'held.queued': 'Held · not sent to hub yet',
   'held.bill_paid': 'This bill was paid — round not added',
   'held.send': 'Send to kitchen',
@@ -5007,6 +5008,7 @@ export const en = {
   // ---- end 05 v1.0.50 S5 – S9 ----
   // ---- 05 v1.0.50 S2 / S3 (lane-05/simplify-s2: bill hold, no 2-minute undo) ----
   'audit.action.bill_taken_over': 'Bill taken over', // S2: the `bill_taken_over` audit / trail row
+  'audit.action.held_removed': 'Held items removed at pay', // ⚠️ 05 v1.0.72 QA14-12: the `held_removed` audit / trail row
   'errors.BILL_HELD_ELSEWHERE': '{name} is taking payment for this bill on another counter', // S2: 409 BILL_HELD_ELSEWHERE
   'billing.desk.hold.taking': '{device} ({name}) is taking payment · {time}', // S2 (3): the frozen bill's banner on another counter
   'errors.DROP_OVER_DRAWER': 'More than this drawer can drop — ask a manager.',
@@ -5117,6 +5119,8 @@ export const en = {
   'dn.held.sent': 'Sent',
   'dn.held.paid_naan': 'Held naan sent: bill paid',
   'dn.held.paid_items': 'Held items sent: bill paid',
+  'dn.held.removed': '{n} items removed at the counter', // ⚠️ 05 v1.0.72 QA14-12: the counter removed a held round at pay
+  'dn.held.removed_one': '1 item removed at the counter',
   'pass.table_cleared': '· table cleared: pack or hand over',
   'dn.t.ready_n': 'Ready · {n}',
   'dn.t.items': '{n} items',

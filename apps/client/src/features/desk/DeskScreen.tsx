@@ -74,7 +74,7 @@ export interface DeskScreenProps {
    * ⚠️ 05 v1.0.72 QA14-12: "Remove from bill" — 02b's RemoveItems (the existing unsent-line removal) of these held rounds,
    * every live line; resolves null when removed, else the refusal (the route sends it; absent = no Remove)
    */
-  onRemoveHeld?: (order_ids: string[]) => Promise<HubError | null>;
+  onRemoveHeld?: (order_ids: string[], bill_id: string) => Promise<HubError | null>;
   /** the QR image of a static-QR mode (05a / DB-1 `qr.url`) */
   qrImage?: (mode: PaymentModeRow) => ReactNode;
   tablet?: boolean;
@@ -103,7 +103,7 @@ type Dialog =
   // ⚠️ 05 v1.0.50 S2 (4): "I'll take it" — the confirm before TakeOverBill
   | { kind: 'takeover'; name: string | null }
   // ⚠️ 05 v1.0.72 QA14-12 (owner ruling A): paying a bill with held (unsent) lines asks first — Send now / Remove from bill
-  | { kind: 'held'; units: number; busy?: true }
+  | { kind: 'held'; units: number; busy?: true; sendOnly?: true }
   | null;
 // ⚠️ 05 v1.0.50 S6: QB-13's unsent-items dialog (Send now / Void / Pack) is removed — Paid on a dine-in / parking bill
 // fires every unsent line in the hub's closing transaction
@@ -2726,8 +2726,9 @@ export function DeskScreen(p: DeskScreenProps) {
         <div className="tk-dlg dk-dlg--700" role="dialog" aria-modal="true" data-held-dlg data-desk-dlg>
           <h2>{fill(t(dialog.units === 1 ? 'held.pay_q_one' : 'held.pay_q'), { n: String(dialog.units) })}</h2>
           <p>{t('held.pay_p')}</p>
+          {dialog.sendOnly === true && <p className="tk-banner tk-banner--danger" role="alert" data-held-sent>{t('held.already_sent')}</p>}
           <div className="tk-dlg__acts">
-            {p.onRemoveHeld !== undefined && (
+            {p.onRemoveHeld !== undefined && dialog.sendOnly !== true && (
               <button
                 type="button"
                 className="tk-btn tk-btn--lg"
@@ -2738,13 +2739,30 @@ export function DeskScreen(p: DeskScreenProps) {
                   const ids = heldOrders;
                   setDialog({ ...dialog, busy: true });
                   ownChangeAt.current = p.now();
-                  // ⚠️ 05 v1.0.72 QA14-12: Remove — the held lines leave the bill (the hub recomputes it; the trail row)
-                  void p.onRemoveHeld!(ids).then((e) => {
+                  // ⚠️ 05 v1.0.72 QA14-12 (lead Option 1): Remove — only the bill's pay-hold holder (this counter takes the
+                  // hold first; released again unless it was already paying), only held lines; the hub recomputes the bill
+                  // and writes the trail row. Sent meanwhile (409 ITEM_WRONG_STAGE sent) → asked again, Send now only.
+                  const b = bill;
+                  if (b === null) return setDialog(null);
+                  const owned = b.bill_id !== null && holdingRef.current === b.bill_id;
+                  void (async () => {
+                    const h = owned ? null : await data.startPaying({ bill_ref: refNow(b) });
+                    if (h !== null && !h.ok) {
+                      setDialog(null);
+                      return setErr(errText(h.error));
+                    }
+                    const bill_id = h === null ? b.bill_id! : h.data.bill_id;
+                    const e = await p.onRemoveHeld!(ids, bill_id);
+                    if (h !== null && holdingRef.current !== bill_id) void data.stopPaying({ bill_id });
+                    if (e !== null && e.kind === 'api' && e.code === 'ITEM_WRONG_STAGE') {
+                      await reread();
+                      return setDialog({ kind: 'held', units: dialog.units, sendOnly: true });
+                    }
                     setDialog(null);
                     if (e !== null) return setErr(errText(e));
                     heldSay(fill(t('held.removed_toast'), { n: String(dialog.units) }));
                     void reread();
-                  });
+                  })();
                 }}
               >
                 <Ico n="x" />

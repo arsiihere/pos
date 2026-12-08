@@ -3,6 +3,7 @@ import { flush, mount, type Mounted } from '../../../test/dom';
 import { DeskScreen } from './DeskScreen';
 import { createFixtureDesk } from './testing/desk-fake';
 import { heldRefusal } from './manager/DayClose';
+import type { HubError } from '../../api/hub-admin';
 
 // ⚠️ 05 v1.0.72 QA14-12 (owner ruling A, 8 Dec): T8's 4 Naan were held ("not sent to the kitchen") yet charged by card
 // with no prompt. Paying a bill that has held lines asks first: "N items held, not sent yet. Send now / Remove from bill".
@@ -20,7 +21,7 @@ const q = (sel: string) => m.container.querySelector<HTMLElement>(sel);
 const qq = (sel: string) => [...m.container.querySelectorAll<HTMLElement>(sel)];
 type Lines = { lines: Array<Array<unknown>> };
 
-async function openT7(onRemoveHeld?: (ids: string[]) => Promise<null>) {
+async function openT7(onRemoveHeld?: (ids: string[], bill_id: string) => Promise<HubError | null>) {
   const data = createFixtureDesk({ now: NOW });
   const b = data.internals().find({ seating_id: 'seat-T7' })!;
   b.lines.push([4, 'Held Naan', 40, 'held']);
@@ -60,11 +61,13 @@ describe('[05 v1.0.72 QA14-12] paying a bill with held lines asks first', () => 
     expect(data.sent().some((x) => x.type === 'StartPaying')).toBe(true);
   });
 
-  it('Remove from bill: the route removes the held round; the bill is read again without it; never asked again', async () => {
+  it('Remove from bill: this counter takes the pay hold, the route removes the held round at_pay of that bill (lead Option 1), the hold is released; the bill is read again without it; never asked again', async () => {
     let removed: string[] = [];
+    let at: string | null = null;
     const ctx: { b: Lines | null } = { b: null };
-    const { b } = await openT7(async (ids) => {
+    const { b, data } = await openT7(async (ids, bill_id) => {
       removed = ids;
+      at = bill_id;
       ctx.b!.lines = ctx.b!.lines.filter((l) => l[3] !== 'held');
       return null;
     });
@@ -75,12 +78,29 @@ describe('[05 v1.0.72 QA14-12] paying a bill with held lines asks first', () => 
     m.click(q('[data-held-remove]'));
     await flush(10);
     expect(removed).toEqual(['bill-seat-T7-held']);
+    const started = data.sent().filter((x) => x.type === 'StartPaying');
+    expect(started).toHaveLength(1);
+    expect(at).not.toBeNull();
+    expect(data.sent().filter((x) => x.type === 'StopPaying').map((x) => x.payload)).toEqual([{ bill_id: at }]);
     expect(q('[data-held-dlg]')).toBeNull();
     expect(m.container.textContent).toContain('Held items removed from the bill (4)');
     expect(heldShown()).toBe(false);
     m.click(q('[data-method="card"]'));
     await flush(4);
     expect(q('[data-held-dlg]')).toBeNull();
+  });
+
+  it('the race: the waiter sent it meanwhile (409 ITEM_WRONG_STAGE sent) → "Already sent to the kitchen", asked again with Send now only', async () => {
+    const { data } = await openT7(async () => ({ kind: 'api', status: 409, code: 'ITEM_WRONG_STAGE', details: { stage: 'sent' } }) as HubError);
+    m.click(q('[data-method="cash"]'));
+    await flush(4);
+    m.click(q('[data-held-remove]'));
+    await flush(10);
+    expect(m.container.textContent).toContain('Already sent to the kitchen');
+    expect(q('[data-held-dlg]')).not.toBeNull();
+    expect(q('[data-held-remove]')).toBeNull();
+    expect(q('[data-held-send]')).not.toBeNull();
+    expect(data.sent().filter((x) => x.type === 'AddPayment')).toEqual([]);
   });
 });
 

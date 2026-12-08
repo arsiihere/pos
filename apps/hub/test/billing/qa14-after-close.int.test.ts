@@ -120,8 +120,13 @@ describe('[05 v1.0.72 QA14-10] "Not received" between days is recorded and shown
     // Day 2: the X carries the mark — Wallet not received (1) marked by the manager
     hub.clock.advance(60_000);
     openDay(hub, { menu: menu(billingDoc()), stock: { [FX.stock]: 1_000_000, [VX.naanStock]: 1_000 } });
-    const x2 = await read<{ report: { not_received: { count: number; amount_minor: number; marked_by?: string[] } } }>(m, '/queries/x-report');
+    const x2 = await read<{ report: { not_received: { count: number; amount_minor: number; marked_by?: string[] } }; day_opened_at: number; prev_closed_at: number | null }>(m, '/queries/x-report');
     expect(x2.report.not_received).toEqual({ count: 1, amount_minor: DIGITAL_TOTAL, marked_by: [STAFF.manager] });
+    // the Day-2 Money trail starts at the previous day's close (lead Q2): the between-days mark is inside its window
+    const zIssued = db().prepare('SELECT issued_at FROM z_reports WHERE z_no = 1').pluck().get() as number;
+    expect(x2.prev_closed_at).toBe(zIssued);
+    expect(x2.prev_closed_at!).toBeLessThan(from + 1);
+    expect(x2.day_opened_at).toBeGreaterThan(from);
   });
 
   it('a Day 1 payment marked Not received DURING Day 1 stays on Day 1 only: Day 2\'s X has no not-received line', async () => {

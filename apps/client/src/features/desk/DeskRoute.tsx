@@ -124,7 +124,8 @@ export function DeskRoute({ dayOpen, openRef, onTool }: { dayOpen: boolean | nul
 
   // ⚠️ 05 v1.0.72 QA14-12 (owner ruling A): "Remove from bill" — 02b RemoveItems (the existing unsent-line removal, no new
   // money path) of every live line of each held round, read from its order view; null = removed, else the refusal's text
-  const onRemoveHeld = async (order_ids: string[]): Promise<HubError | null> => {
+  // ⚠️ 05 v1.0.72 QA14-12 (lead Option 1): at pay — `at_pay: { bill_id }`, the hold's holder only, held lines only (hub)
+  const onRemoveHeld = async (order_ids: string[], bill_id: string): Promise<HubError | null> => {
     for (const id of order_ids) {
       const r = await shell.orders.orderView(id);
       if (!r.ok) return r.error;
@@ -132,7 +133,7 @@ export function DeskRoute({ dayOpen, openRef, onTool }: { dayOpen: boolean | nul
       const o = r.data.order;
       const lines = o.lines.filter((l) => l.parent_order_item_id === null && l.live_units > 0).map((l) => ({ order_item_id: l.order_item_id }));
       if (lines.length === 0) continue;
-      const a = await shell.api.command('RemoveItems', { order_id: o.order_id, ...(o.seating_id !== null ? { seating_id: o.seating_id } : {}), lines });
+      const a = await shell.api.command('RemoveItems', { order_id: o.order_id, ...(o.seating_id !== null ? { seating_id: o.seating_id } : {}), at_pay: { bill_id }, lines });
       if (!a.ok) return a.error;
     }
     return null;
