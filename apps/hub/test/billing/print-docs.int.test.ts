@@ -459,17 +459,15 @@ describe('[05 §6.22, #61] PrintBillDocument — the receipt reprint, its fiscal
     expect(text).not.toContain('Given back in cash');
   });
 
-  // ⚠️ 05 v1.0.72 QA14-9 (MAJOR): QAC000002 printed at the credit (Sana's return) and the give-back's print is `once` — the
-  // slip in the customer's hand never named Ali. Paid out after its last print → the give-back prints the paid-out slip
-  // ("Return by …, paid out by …"; no DUPLICATE mark, QA5-50); printed after the payout → `once` prints nothing again.
-  it('[05 v1.0.72 QA14-9] the give-back (`once`) of a credit note printed before its payout prints the paid-out slip naming both, never a DUPLICATE; once more → nothing', async () => {
+  // ⚠️ 05 v1.0.72 QA14-9 (MAJOR) → ⚠️ 05 v1.0.73 QA15-19 (MAJOR): one return = ONE credit note. The give-back's `once`
+  // print is the first print of a return's note (the fold leaves it), so it names both people; a note that printed before
+  // (a Reprint asked before the payout) is never printed again by `once` (v1.0.72's paid-out slip made a second original).
+  it('[05 v1.0.73 QA15-19] the give-back (`once`) prints the credit note naming both, never a DUPLICATE; once more → nothing; printed before the payout → `once` prints nothing', async () => {
     await start('none');
     const c = await closedBill();
     const cr = credit(c, 1, { return_id: 'RET_Q9' });
     db().prepare(`INSERT INTO bill_returns (return_id, bill_id, invoice_id, credit_invoice_id, credit_minor, refunds_json, reason_code, requester_staff_id, approver_staff_id, alert_id, returned_at)
       VALUES ('RET_Q9', ?, ?, ?, 1000, '[]', 'other', 'S_WAIT', 'S_MGR', 'AL_Q9', ?)`).run(c.bill_id, c.invoice_id, cr, hub.clock.branchNow());
-    const first = await reprint({ doc: 'credit_note', ref_id: cr }); // the print at the credit (before the payout)
-    expect(jobText(first.result!['job_id'] as string)).toContain('Given back in cash');
     hub.clock.advance(1_000);
     db().prepare(`INSERT INTO bill_payments (payment_id, bill_id, split_no, mode_id, payment_class, direction, amount_minor, taken_by_staff_id, shift_id, added_at, return_id)
       VALUES ('PAY_Q9', ?, 1, 'cash', 'cash', 'out', 1000, 'S_MGR', 'SH_Q9', ?, 'RET_Q9')`).run(c.bill_id, hub.clock.branchNow());
@@ -481,6 +479,16 @@ describe('[05 §6.22, #61] PrintBillDocument — the receipt reprint, its fiscal
     expect(text).not.toContain('DUPLICATE');
     const again = await reprint({ doc: 'credit_note', ref_id: cr, once: true });
     expect(again.result).toMatchObject({ printed: false, already_printed: true });
+    // a second return's note printed (a Reprint) before its payout: the give-back's `once` prints nothing more
+    const c2 = await closedBill({ table_id: VX.tables.T5 });
+    const cr2 = credit(c2, 2, { return_id: 'RET_Q15' });
+    db().prepare(`INSERT INTO bill_returns (return_id, bill_id, invoice_id, credit_invoice_id, credit_minor, refunds_json, reason_code, requester_staff_id, approver_staff_id, alert_id, returned_at)
+      VALUES ('RET_Q15', ?, ?, ?, 1000, '[]', 'other', 'S_WAIT', 'S_MGR', 'AL_Q15', ?)`).run(c2.bill_id, c2.invoice_id, cr2, hub.clock.branchNow());
+    expect((await reprint({ doc: 'credit_note', ref_id: cr2 })).result).toMatchObject({ printed: true });
+    hub.clock.advance(1_000);
+    db().prepare(`INSERT INTO bill_payments (payment_id, bill_id, split_no, mode_id, payment_class, direction, amount_minor, taken_by_staff_id, shift_id, added_at, return_id)
+      VALUES ('PAY_Q15', ?, 1, 'cash', 'cash', 'out', 1000, 'S_MGR', 'SH_Q9', ?, 'RET_Q15')`).run(c2.bill_id, hub.clock.branchNow());
+    expect((await reprint({ doc: 'credit_note', ref_id: cr2, once: true })).result).toMatchObject({ printed: false, already_printed: true });
   });
 
   it('[05 §6.22, §9] errors: unknown invoice → 404 INVOICE_NOT_FOUND; a receipt asked for a credit (and back) → 404; unknown / archived printer → 404 PRINTER_NOT_FOUND; nothing written', async () => {

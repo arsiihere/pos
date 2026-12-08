@@ -196,14 +196,12 @@ export function ManagerHome(p: ManagerHomeProps) {
             <DtText k="mgr.blockers" v={{ n: <Num>{nBlock}</Num> }} />
           </span>
         )}
-        {p.dayOpen === 'closed' && p.startDay !== undefined
-          ? p.startDay
-          : p.can.close && (
-              <button type="button" className="tk-btn tk-btn--lg dk-u3-zonebtn" {...off(closeOff)} onClick={() => !closeOff && p.onNavigate('/day-close')}>
-                <Ico n="lock" />
-                {dt('mgr.close_day')}
-              </button>
-            )}
+        {p.can.close && (
+          <button type="button" className="tk-btn tk-btn--lg dk-u3-zonebtn" {...off(closeOff)} onClick={() => !closeOff && p.onNavigate('/day-close')}>
+            <Ico n="lock" />
+            {dt('mgr.close_day')}
+          </button>
+        )}
       </div>
     </div>
   );
@@ -241,7 +239,9 @@ export function ManagerHome(p: ManagerHomeProps) {
         </div>
         {reqs}
         <span className="grow" />
-        {zone}
+        {/* ⚠️ 05 v1.0.73 QA15 NIT: before the day starts there is no day to end — no red End of day card; Start day
+            stands on its own (close-business-day holders) */}
+        {p.dayOpen === 'closed' ? p.startDay !== undefined && <div className="row">{p.startDay}</div> : zone}
       </main>
     </MgrRoot>
   );

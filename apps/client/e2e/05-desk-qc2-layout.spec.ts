@@ -202,3 +202,65 @@ for (const lang of LANGS) {
     }
   });
 }
+
+// ⚠️ 05 v1.0.73 QA15 NIT (desk): "The header wraps and cuts off on the offline and inbox screens of Counter 1". The
+// QC-2 header rules applied only while the desk was on screen (`:has(.dk-root)`). On the inbox and with the hub offline,
+// at 1456 and 1920 px, en + ur: no text in the header runs onto a second line and nothing sits outside the bar.
+async function headerFaults(page: Page): Promise<string[]> {
+  return page.locator('header.top').evaluate((h) => {
+    const bad: string[] = [];
+    const hb = h.getBoundingClientRect();
+    if (h.scrollWidth > h.clientWidth + 1) bad.push(`the bar overflows (${h.scrollWidth} > ${h.clientWidth})`);
+    for (const el of Array.from(h.querySelectorAll<HTMLElement>('*'))) {
+      if (el.closest('[role="menu"]') !== null) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0) continue;
+      const name = `${el.tagName.toLowerCase()}.${String(el.className).trim().replace(/\s+/g, '.')}`;
+      if (r.top < hb.top - 1 || r.bottom > hb.bottom + 1) bad.push(`${name}: outside the bar`);
+      // a text leaf on two lines = wrapped
+      if (el.children.length === 0 && (el.textContent ?? '').trim() !== '') {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const tops = new Set(Array.from(range.getClientRects()).filter((x) => x.width > 0).map((x) => Math.round(x.top)));
+        if (tops.size > 1) bad.push(`${name} "${(el.textContent ?? '').trim()}": wraps`);
+      }
+    }
+    return bad;
+  });
+}
+
+for (const lang of LANGS) {
+  test(`[05 v1.0.73 QA15 NIT] the header never wraps or cuts off on the inbox and offline screens, 1456 and 1920 px (${lang})`, async ({ browser }, info: TestInfo) => {
+    t1RunsHere(info);
+    test.skip(info.project.name !== 'kiosk', 'the cashier kiosk');
+    t1Run('bag', info, lang);
+    const cash = await screen(browser, info.project.use.viewport!);
+    try {
+      const page = cash.page;
+      await rushOff(page);
+      await signInOn(page, deviceFor(info), lang, 'Owner');
+      await shiftOpen(page, lang);
+      const bad: string[] = [];
+      const check = async (where: string) => {
+        for (const size of SIZES) {
+          await page.setViewportSize(size);
+          await page.waitForTimeout(300);
+          bad.push(...(await headerFaults(page)).map((x) => `${where} ${size.width} px: ${x}`));
+        }
+      };
+      await page.evaluate(() => (window.location.hash = '#/requests'));
+      await page.waitForTimeout(1_000);
+      await check('inbox');
+      await cash.context.setOffline(true);
+      await expect(page.locator('header.top .tk-live--off')).toBeVisible({ timeout: 40_000 });
+      await check('inbox offline');
+      await page.evaluate(() => (window.location.hash = '#/bills'));
+      await page.waitForTimeout(1_000);
+      await check('desk offline');
+      await cash.context.setOffline(false);
+      expect(bad).toEqual([]);
+    } finally {
+      await closeAll(info, lang, cash);
+    }
+  });
+}

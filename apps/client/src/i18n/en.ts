@@ -4173,7 +4173,8 @@ export const en = {
   'billing.report.bills_k': 'Bills',
   'billing.report.invoices_n': '{count} invoices',
   'billing.report.invoices_one': '1 invoice',
-  'billing.report.per_bill': 'sales ÷ bills (a split bill counts once)',
+  // ⚠️ 05 v1.0.73 QA15-16: the stated formula is the one the figure uses (report.ts: net of returns; a bill refunded in full leaves the divisor)
+  'billing.report.per_bill': 'net sales ÷ bills (a bill refunded in full is left out; a split bill counts once)',
   'billing.report.fiscal': 'Fiscal',
   'billing.report.kpi_rejected': '{count} not accepted',
   'billing.report.kpi_waiting': '{count} waiting',
@@ -4205,7 +4206,7 @@ export const en = {
   'billing.report.payments': 'Payments by mode',
   'billing.report.mode_in': '{mode} · in',
   'billing.report.mode_back': '{mode} · back',
-  'billing.report.mode_change': '{mode} · change given',
+  'billing.report.mode_change': '{mode} change given · already out of “in” (not added)', // ⚠️ 05 v1.0.73 QA15-17: a memo, never a line that adds
   'billing.report.brought_forward': 'Brought forward',
   'billing.report.carried_forward': 'Carried forward',
   'billing.report.shifts': 'Shifts',
@@ -4246,6 +4247,7 @@ export const en = {
   'billing.report.comp_removals': 'Comp removals',
   'billing.report.voids': 'Voids · {disposition}',
   'billing.report.void_none': 'No disposition',
+  'billing.report.held_removed': 'Held items removed at pay', // ⚠️ 05 v1.0.73 QA15-17
   'billing.report.reopens': 'Reopens',
   'billing.report.by_direct': '{name}',
   'billing.report.by_approved': 'asked {name}, approved {approver}',
@@ -5425,6 +5427,8 @@ export const en = {
   'desk.sm4.net_cash': "Net cash", // ⚠️ 05 v1.0.70
   'billing.sm1.scope_help_every': "Every bill: dine-in, takeaway, parking and pay-later bills all get the service charge.", // ⚠️ 05 v1.0.70
   'desk.sm4.advances_returned': "Advances returned", // ⚠️ 05 v1.0.71
+  'billing.desk.disc_rejected_by': 'Discount rejected · {id} · by {name}', // ⚠️ 05 v1.0.73 QA15-14: a no names its bill
+  'billing.desk.disc_rejected': 'Discount rejected · {id}', // ⚠️ 05 v1.0.73 QA15-14
   'billing.desk.open_failed': "Could not open {id} · check the connection and press Enter again", // ⚠️ 05 v1.0.71
   'alerts.reconnecting_as_of': "Reconnecting… · as of {time}", // ⚠️ 05 v1.0.71
   'billing.report.printed_ack': "Printed · {printer}", // ⚠️ 05 v1.0.71
@@ -5456,12 +5460,12 @@ const ISOLATED = /^[\u2066-\u2068][\s\S]*\u2069$/;
 /** ⚠️ 05 v1.0.58 QA6 NIT ("1 people left", "1 orders"): an English count of exactly 1 takes the singular noun after
  *  its slot — "{n} people" → "{n} person", "{n} orders" → "{n} order", "{count} shifts are" → "{count} shift is". Urdu
  *  (and any text with Arabic script) is left as it is. */
-const SINGULAR: Readonly<Record<string, string>> = { people: 'person', orders: 'order', items: 'item', bills: 'bill', lines: 'line', payments: 'payment', requests: 'request', shifts: 'shift', tables: 'table', days: 'day', drops: 'drop', entries: 'entry', tokens: 'token', returns: 'return', discounts: 'discount', voids: 'void', notes: 'note', minutes: 'minute', dishes: 'dish' }; // ⚠️ 01d v1.3.25 DN-16: + dishes
+const SINGULAR: Readonly<Record<string, string>> = { people: 'person', orders: 'order', items: 'item', bills: 'bill', lines: 'line', payments: 'payment', requests: 'request', shifts: 'shift', tables: 'table', days: 'day', drops: 'drop', entries: 'entry', tokens: 'token', returns: 'return', discounts: 'discount', voids: 'void', notes: 'note', minutes: 'minute', dishes: 'dish', things: 'thing' }; // ⚠️ 01d v1.3.25 DN-16: + dishes; ⚠️ 05 v1.0.73 QA15 NIT: + things
 export function singularFor(text: string, ones: readonly string[]): string {
   if (ones.length === 0 || ARABIC_SCRIPT.test(text)) return text;
   let out = text;
   for (const slot of ones)
-    out = out.replace(new RegExp(`\\{${slot}\\}( [A-Za-z]+)?( (people|orders|items|bills|lines|payments|requests|shifts|tables|days|drops|entries|tokens|returns|discounts|voids|notes|minutes|dishes))( are\\b| need\\b| have\\b)?`, 'g'), (_m, adj: string | undefined, _n: string, noun: string, verb: string | undefined) => `{${slot}}${adj ?? ''} ${SINGULAR[noun]}${verb === undefined ? '' : verb === ' are' ? ' is' : verb === ' need' ? ' needs' : ' has'}`);
+    out = out.replace(new RegExp(`\\{${slot}\\}( [A-Za-z]+)?( (people|orders|items|bills|lines|payments|requests|shifts|tables|days|drops|entries|tokens|returns|discounts|voids|notes|minutes|dishes|things))( are\\b| need\\b| have\\b)?`, 'g'), (_m, adj: string | undefined, _n: string, noun: string, verb: string | undefined) => `{${slot}}${adj ?? ''} ${SINGULAR[noun]}${verb === undefined ? '' : verb === ' are' ? ' is' : verb === ' need' ? ' needs' : ' has'}`);
   return out;
 }
 const isOne = (v: unknown): boolean => v === '1' || v === 1;

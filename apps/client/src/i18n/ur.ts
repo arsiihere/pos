@@ -2991,6 +2991,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'desk.sm4.net_cash': "خالص کیش", // ⚠️ 05 v1.0.70
   'billing.sm1.scope_help_every': "ہر بل: ڈائن اِن، ٹیک اوے، پارکنگ اور بعد میں ادائیگی والے سب بلوں پر سروس چارج لگتا ہے۔", // ⚠️ 05 v1.0.70
   'desk.sm4.advances_returned': "واپس آئے ایڈوانس", // ⚠️ 05 v1.0.71
+  'billing.desk.disc_rejected_by': 'رعایت نامنظور · {id} · {name} نے', // ⚠️ 05 v1.0.73 QA15-14
+  'billing.desk.disc_rejected': 'رعایت نامنظور · {id}', // ⚠️ 05 v1.0.73 QA15-14
   'billing.desk.open_failed': "{id} نہیں کھلا · کنکشن دیکھیں اور دوبارہ Enter دبائیں", // ⚠️ 05 v1.0.71
   'alerts.reconnecting_as_of': "دوبارہ جُڑ رہا ہے… · {time} تک", // ⚠️ 05 v1.0.71
   'billing.report.printed_ack': "پرنٹ ہو گیا · {printer}", // ⚠️ 05 v1.0.71

@@ -482,7 +482,7 @@ test('[05 v1.0.57 golden day 3 · R6-4, R6-5, R6-25, R6-26] done screens and par
   }
 });
 
-test('[05 v1.0.57 golden day 4 · R6-6, R6-18] T14: paid in cash, a return (Mix Sabzi, Rs 548), reopened and closed again → Rs 3,812 (the credit note subtracted ONCE); the reopen paper says "Bill reopened"; the re-close receipt adds up and prints no cash it did not take (⚠️ 05 v1.0.61 R8-22: "Already paid", no Cash given / refund / Change)', async ({ request }) => {
+test('[05 v1.0.57 golden day 4 · R6-6, R6-18 · QA15-19] T14: paid in cash, a return (Mix Sabzi, Rs 548; ONE credit note, printed at the give-back), reopened and closed again → Rs 3,812 (the credit note subtracted ONCE); the reopen paper says "Bill reopened"; the re-close receipt adds up and prints no cash it did not take (⚠️ 05 v1.0.61 R8-22: "Already paid", no Cash given / refund / Change)', async ({ request }) => {
   const t14 = await dineIn(request, 'T14', ['T14'], [['Chicken Handi', 1], ['Mix Sabzi', 1], ['Garlic Naan', 4], ['Paye', 2]], 500, 8);
   const total = priced(itemsOf(t14.lines), 500, 'cash').total;
   expect(total).toBe(4_360 * RS);
@@ -510,13 +510,17 @@ test('[05 v1.0.57 golden day 4 · R6-6, R6-18] T14: paid in cash, a return (Mix 
   const after = await billOf(request, t14);
   const shown = after.summary.after_return_minor ?? after.summary.total_minor;
   expect.soft(shown, 'T14 after return + reopen = Rs 3,812').toBe(total - credit);
-  // the paper: the return's credit note says "Given back in cash Rs 548"; the reopen's says "Bill reopened"; the new
-  // receipt adds up — ⚠️ 05 v1.0.61 QA8-22 (R8-22; supersedes R6-18's cash lines): no cash was taken at the re-close,
-  // so the payments of the first close and the refund are one "Already paid Rs 3,812"; no Cash given, refund or Change
+  // the paper: the return's credit note names the give-back ("Return by Sana, paid out by Sana"; ⚠️ 05 v1.0.73 QA15-19:
+  // printed ONCE, at the give-back, its wording final — was "Given back in cash" printed at the approval, then a second
+  // original); the reopen's says "Bill reopened"; the new receipt adds up — ⚠️ 05 v1.0.61 QA8-22 (R8-22; supersedes
+  // R6-18's cash lines): no cash was taken at the re-close, so the payments of the first close and the refund are one
+  // "Already paid Rs 3,812"; no Cash given, refund or Change
   const slips = g.jobs(mark);
   const credits = slips.filter((j) => j.kind_label === 'Credit note');
-  expect.soft(credits.length, 'two credit notes (the return, the reopen)').toBe(2);
-  expect.soft(credits[0]?.text).toContain('Given back in cash');
+  expect.soft(credits.length, 'two credit notes (the return, the reopen) — QA15-19: one per return').toBe(2);
+  expect.soft(credits.filter((j) => !/Bill reopened/.test(j.text)).length, 'QA15-19: the return + give-back printed exactly ONE credit note').toBe(1);
+  expect.soft(credits[0]?.text, 'QA15-19: the wording after the give-back').toContain('Return by Sana, paid out by Sana');
+  expect.soft(credits[0]?.text, 'QA15-19: an original, never a DUPLICATE').not.toContain('DUPLICATE');
   expect.soft(credits[1]?.text ?? '', 'the reopen credit note').toContain('Bill reopened');
   expect.soft(credits[1]?.text ?? '', 'the reopen credit note').not.toContain('Given back in cash');
   await sana.ok(request, 'PrintBillDocument', { doc: 'receipt', ref_id: again.invoice_id });
@@ -1482,6 +1486,79 @@ test('[05 v1.0.68 golden day 15e · QA11 R11-3, R11-1] Counter 2 pays a takeaway
   }
 });
 
+// ⚠️ 05 v1.0.73 QA15 (lead 2026-12-08, docs/reviews/00-qa15.md): GD_QA15_FAIL_FIRST=1 marks this lane's steps test.fail
+const QA15_FAIL_FIRST = process.env['GD_QA15_FAIL_FIRST'] === '1';
+
+// ⚠️ 05 v1.0.73 QA15-1 (BLOCKER): the done screen's auto "Next bill" ignored Esc, "/" and the typed text, and Enter ran
+// Next bill — QA typed "T8" + Enter and T9 opened (a fast cashier takes T8's money against T9). Any key stops the jump;
+// letters / digits type into the search; Enter with text opens the SEARCH result; Enter alone = Next bill.
+test('[05 v1.0.73 golden day 15f · QA15-1 BLOCKER] Counter 2 pays a token by card → Esc → "/" → another token\'s number → Enter → THAT token opens (never the next bill), also after the 3 s; again without Esc and at once', async ({ request, browser }) => {
+  test.fail(QA15_FAIL_FIRST, 'QA15-1: fails on the base (fail first)');
+  await ali.signIn(request);
+  const paidA = await key(request, 'Token QA15 A1', [['Chai', 1]], 500);
+  const paidB = await key(request, 'Token QA15 A2', [['Chai', 1]], 500);
+  const findA = await key(request, 'Token QA15 B', [['Chai', 2]], 500);
+  const findB = await key(request, 'Token QA15 C', [['Chai', 3]], 500);
+  const paidC = await key(request, 'Token QA15 A3', [['Chai', 1]], 500);
+  const c2 = await deviceScreen(browser, g.counter2);
+  try {
+    const page = c2.page;
+    await signInScreen(page, ali);
+    const payByCard = async (b: LedgerBill & { token: number | null }) => {
+      const due = dueAt(await billOf(request, b, ali), 'card')!;
+      await openOnDesk(page, tokenId(b));
+      await page.keyboard.press('*');
+      const methods = page.locator('[data-card-methods]');
+      if (await methods.isVisible()) await methods.locator('[data-card-method="card"]').click();
+      await expect(page.locator('.dk-pay .dk-ref')).toBeVisible();
+      await page.keyboard.type(cardCode());
+      await page.keyboard.press('Enter');
+      await expect(page.locator('.dk-done__hero')).toBeVisible({ timeout: 15_000 });
+      ledger.invoices.push({ bill: b.label, by: 'ali', minor: due, at: now(), mode: 'card' });
+    };
+    const shown = (b: { token: number | null }) => new RegExp(`^(Token )?${tokenId(b)}$`);
+    // 1) Esc → "/" → the number → wait past the 3 s → Enter
+    await payByCard(paidA);
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('/');
+    await page.keyboard.type(tokenId(findA));
+    await expect.soft(page.locator('.dk-rail input').first(), 'QA15-1: what is typed on the done screen goes into the search').toHaveValue(tokenId(findA));
+    await page.waitForTimeout(3_500);
+    await expect.soft(page.locator('.dk-done__hero'), 'QA15-1: typing stopped the jump').toBeVisible();
+    await page.keyboard.press('Enter');
+    await expect.soft(page.locator('.dk-bh .dk-id'), 'QA15-1: Enter opens the searched token, never the next bill').toHaveText(shown(findA), { timeout: 10_000 });
+    // 2) no Esc: "/" → the number → Enter at once
+    await payByCard(paidB);
+    await page.keyboard.press('/');
+    await page.keyboard.type(tokenId(findB));
+    await page.keyboard.press('Enter');
+    await expect.soft(page.locator('.dk-bh .dk-id'), 'QA15-1: "/" + number + Enter (no Esc) opens the searched token').toHaveText(shown(findB), { timeout: 10_000 });
+    await page.waitForTimeout(1_500);
+    await expect.soft(page.locator('.dk-bh .dk-id'), 'QA15-1: and stays there').toHaveText(shown(findB));
+    // ⚠️ 05 v1.0.73 QA15-10 (MINOR): on the done screen the user menu opens ABOVE the pay / done panel — Switch user is
+    // the element under its own centre (it opened behind the panel: unreachable)
+    await payByCard(paidC);
+    await page.locator('header.top button.me').click();
+    const sw = page.locator('[role="menu"] [role="menuitem"]', { hasText: 'Switch user' });
+    await expect(sw).toBeVisible();
+    const onTop = await sw.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return hit !== null && el.contains(hit);
+    });
+    expect.soft(onTop, 'QA15-10: Switch user is on top of the done panel (reachable)').toBe(true);
+    await page.keyboard.press('Escape');
+  } finally {
+    await c2.context.close();
+  }
+  // the searched tokens are paid too (the ledger has them)
+  for (const b of [findA, findB]) {
+    const paid = await take(request, ali, b, 'cash');
+    await closeSplit(request, ali, b);
+    ledger.invoices.push({ bill: b.label, by: 'ali', minor: paid, at: now(), mode: 'cash' });
+  }
+});
+
 test('[05 v1.0.61 golden day 16 · GUARDS R8-2 R8-8 R8-20 R8-7] money: no paise in any hub read or slip of the day (outside tax / rounding lines); labels: no raw code, no "#<n>", no drop called "Petty cash" in the log, the request cards and the kitchen tickets; keys: no shortcut changes the method from any box of the pay panel', async ({ request, browser }) => {
   // ---- money: the hub reads the day played
   const leaks: string[] = [];
@@ -2078,7 +2155,7 @@ test('[05 v1.0.67 golden day 27 · SM-5 (lead B5.2)] Nadia — the custom role "
   sm.nadiaDrawer += paid;
 });
 
-test('[05 v1.0.67 golden day 28 · SM-6 (system map B5.4)] Ali asks a 10 % discount on Counter 2 and keeps the bill open; Imran says no on his phone → "Can\'t close yet: discount waiting for a manager" clears on the open bill at once (no reopen, no reload) and the cash pays it', async ({ request, browser }) => {
+test('[05 v1.0.67 golden day 28 · SM-6 (system map B5.4) · QA15-6, QA15-14] Ali asks a 10 % discount on Counter 2 and the bill stays open (nothing else opens); Imran says no on his phone → "Can\'t close yet: discount waiting for a manager" clears on the open bill at once (no reopen, no reload), the notice names the token, the same bill stays open, and the cash pays it', async ({ request, browser }) => {
   test.fail(SM_FAIL_FIRST, 'SM-6: fails on the base (fail first)');
   await ali.signIn(request);
   const b = await key(request, 'Token SM6', [['Chicken Tikka', 1], ['Raita', 1]], 500, { name: 'Walk-in' });
@@ -2095,11 +2172,17 @@ test('[05 v1.0.67 golden day 28 · SM-6 (system map B5.4)] Ali asks a 10 % disco
     const asked = page.waitForResponse((r) => r.url().endsWith('/commands/apply-discount'));
     await page.locator('[data-disc-ask]').click();
     const alert_id = ((await (await asked).json()) as { data: { result: { pending: { alert_id: string } } } }).data.result.pending.alert_id;
-    await openOnDesk(page, tokenId(b));
+    // ⚠️ 05 v1.0.73 QA15-6 (MAJOR): asking keeps THIS bill open — nothing opens by itself (was: the next bill opened)
+    const shownToken = new RegExp(`^(Token )?${tokenId(b)}$`);
+    await page.waitForTimeout(1_500);
+    await expect.soft(page.locator('.dk-bh .dk-id'), 'QA15-6: the asked bill stays open').toHaveText(shownToken);
     await expect(page.locator('.dk-pay'), 'the bill waits for the manager').toContainText('discount waiting for a manager', { timeout: 15_000 });
     await imran.signIn(request);
     await imran.ok(request, 'AnswerRequest', { alert_id, decision: 'reject', method: 'pin', pin: PEOPLE.imran.pin });
     await expect.soft(page.locator('.dk-pay'), 'SM-6: the no clears the wait on the open bill at once').not.toContainText('discount waiting for a manager', { timeout: 6_000 });
+    // ⚠️ 05 v1.0.73 QA15-14 / QA15-6: the no names its bill, and the same bill is still open (nothing opened by itself)
+    await expect.soft(page.locator('.tk-toast'), 'QA15-14: the rejection names its bill').toContainText(new RegExp(`Discount rejected · (Token )?${tokenId(b)}`), { timeout: 10_000 });
+    await expect.soft(page.locator('.dk-bh .dk-id'), 'QA15-6: after the answer the same bill is open').toHaveText(shownToken);
     await expect.soft(page.locator('.dk-method[data-method="cash"]'), 'SM-6: the bill can be paid').not.toHaveAttribute('aria-disabled', 'true');
     await page.keyboard.press('Escape');
   } finally {
@@ -2151,6 +2234,8 @@ test('[05 v1.0.67 golden day 29 · SM-3 (system map B2.7)] the customer display 
       await panel.getByRole('button', { name: /^Paid · print receipt/ }).click();
       await expect.soft(display.locator('[data-cd-thanks]'), 'SM-3: Thank you').toContainText('Thank you', { timeout: 10_000 });
       await expect.soft(display.locator('[data-cd-thanks]'), 'SM-3: Thank you · the amount').toContainText(rs(total));
+      // ⚠️ 05 v1.0.73 QA15-9: the method with the amount ("Thank you · Cash · Rs X", "… · Card · HBL · …")
+      await expect.soft(display.locator('[data-cd-method]'), 'QA15-9: the thanks names the method').toContainText(how === 'cash' ? 'Cash' : 'HBL');
       ledger.invoices.push({ bill: lb.label, by: 'ali', minor: total, at: now(), mode: how === 'cash' ? 'cash' : 'card' });
       if (how === 'cash') ledger.drawer.ali += total;
       await panel.getByRole('button', { name: 'Next customer' }).click();
@@ -3054,7 +3139,7 @@ test('[05 v1.0.72 golden day 39 · QA14-10 MAJOR] between Day 2 and Day 3 (no da
   }
 });
 
-test('[05 v1.0.67 golden day 31 · DAY 3 · SM-2 (system map B1.2), SM-7 (B7.5)] Sana has a Naan in the takeaway cart on Counter 1 while the day is not started; Imran starts Day 3 on Counter 2 → Counter 1 drops "The day hasn\'t started" LIVE (no reload) and can Send; T2 (dine-in) is still unpaid at the close → the phone\'s day close offers "Carry to tomorrow" for it (with Token CB) → DR-0003 lists T2 carried', async ({ request, browser }) => {
+test('[05 v1.0.67 golden day 31 · DAY 3 · SM-2 (system map B1.2), SM-7 (B7.5)] Sana has a Naan in the takeaway cart on Counter 1 while the day is not started; Imran starts Day 3 on Counter 2 → Counter 1 drops "The day hasn\'t started" LIVE (no reload) and can Send; T2 (dine-in) is still unpaid at the close → the phone\'s day close offers "Carry to tomorrow" for it (with Token CB) → DR-0003 lists T2 carried; QA15-7 DR-0003 on screen names who marked the wallet money', async ({ request, browser }) => {
   minutes(60);
   const c1 = await deviceScreen(browser, g.counter1);
   try {
@@ -3140,6 +3225,11 @@ test('[05 v1.0.67 golden day 31 · DAY 3 · SM-2 (system map B1.2), SM-7 (B7.5)]
   expect.soft(report, `SM-7: DR-0003 lists Token ${carry.b!.token} carried`).toMatch(new RegExp(`(#|Token )${carry.b!.token} carried`));
   // ⚠️ 05 v1.0.72 QA14-10: the day after the mark names it and who marked it
   expect.soft(report, `QA14-10: DR-0003 — Wallet not received (1) marked by Imran:\n${report}`).toMatch(/Wallet not received \(1\) marked by Imran/);
+  // ⚠️ 05 v1.0.73 QA15-7 (MAJOR): the day report on the SCREEN (the Z list) names the marker too — never "marked by —"
+  await imran.signIn(request);
+  const zl = await imran.query<{ reports: Array<{ z_no: number; report: { not_received?: { marked_by?: string[] } }; staff_names: Record<string, string> }> }>(request, 'z-reports');
+  const dr3 = zl.reports.find((r) => r.z_no === 3);
+  expect.soft((dr3?.report.not_received?.marked_by ?? []).map((id) => dr3!.staff_names[id] ?? '—'), 'QA15-7: DR-0003 on screen — Wallet not received · marked by Imran').toEqual(['Imran']);
 });
 
 // ⚠️ 05 v1.0.71 QA13-11 (lead, required): THE PAPER GUARD over the golden days — every money document the hub printed
