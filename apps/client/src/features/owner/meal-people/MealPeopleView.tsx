@@ -70,24 +70,21 @@ function PersonDialog({
     if (phone.trim() === '') found.phone = t(FIELD_TEXT.phone);
     setIssues(found);
     if (Object.keys(found).length > 0) return;
-    const patch =
-      person === null
-        ? null
-        : {
-            ...(name.trim() !== person.name ? { name: name.trim() } : {}),
-            ...(phone.trim() !== person.phone ? { phone: phone.trim() } : {}),
-          };
-    // The PATCH body needs at least one field: nothing changed, nothing sent.
-    if (patch !== null && Object.keys(patch).length === 0) {
+    // An edit PATCHes only the changed fields; the body needs at least one, so nothing changed = nothing sent.
+    const changesOf = (stored: MealPerson) => ({
+      ...(name.trim() !== stored.name ? { name: name.trim() } : {}),
+      ...(phone.trim() !== stored.phone ? { phone: phone.trim() } : {}),
+    });
+    if (person !== null && Object.keys(changesOf(person)).length === 0) {
       onClose();
       return;
     }
     setBusy(true);
     setError(null);
     const result =
-      person === null || patch === null
+      person === null
         ? await api.createMealPerson({ name: name.trim(), phone: phone.trim() }, key)
-        : await api.patchMealPerson(person.meal_person_id, patch, key);
+        : await api.patchMealPerson(person.meal_person_id, changesOf(person), key);
     setBusy(false);
     if (result.ok) {
       renew();
@@ -97,10 +94,10 @@ function PersonDialog({
     const named = fieldIssues(result.error);
     setIssues(named);
     if (Object.keys(named).length === 0) setError(errorText(result.error));
-    if (isKeyMismatch(result.error)) {
-      renew();
-      onReload();
-    }
+    // A removed person (MEAL_PERSON_NOT_FOUND) shows "the page is refreshed" (form.ts): the list is read again.
+    const gone = result.error.kind === 'api' && result.error.code.endsWith('_NOT_FOUND');
+    if (isKeyMismatch(result.error)) renew();
+    if (isKeyMismatch(result.error) || gone) onReload();
   }
 
   const fieldClass = (field: Field) => `pos-field${issues[field] !== undefined ? ' pos-field--error' : ''}`;
