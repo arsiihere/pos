@@ -75,6 +75,7 @@ const MEAL_PEOPLE = [
 
 function makeShell(o: { meal_people?: unknown[] | undefined; noMealPeopleKey?: boolean; compAnswer?: () => unknown; rosterAnswer?: () => unknown } = {}) {
   const live = createLiveBus();
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- typed for mock.calls
   const command = vi.fn(async (..._args: [type: string, payload: unknown, opts?: { commandId?: string }]) => (o.compAnswer ?? (() => ok({ alert_id: 'A1', pending: true as const, value_minor: 220_000 })))());
   const refresh = vi.fn(async () => {});
   const query = vi.fn(async () => ok({ requests: [] }));
