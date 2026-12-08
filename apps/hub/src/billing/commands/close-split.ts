@@ -87,6 +87,7 @@ import {
 } from '../queries/bill.js';
 import type { StaffDirectory } from '../../auth/staff-directory.js';
 import { billingForBill, BillRef, ensureBill, type BillHead } from './ensure-bill.js';
+import { runBillCloseAppenders } from '../close-hooks.js';
 import { holdFrames, requireHoldFree, takeHold } from '../hold.js';
 import { firePaidStep, unsentApplies } from '../unsent.js';
 
@@ -465,6 +466,8 @@ function closeSplitCommand(log: Log) {
             drafts.push(draftOf(BillClosed, { stream_type: 'table', stream_id: head.seating.primary_table_id, payload: BillClosedPayload.parse({ seating_id: head.seating.seating_id }), ...env }));
           }
         }
+        // ⚠️ Changed by 08c (05 row Q-1): the bill-close appenders, after OrdersBilled / BillClosed, same append
+        drafts.push(...runBillCloseAppenders(ctx, { bill_id, order_ids }));
       }
       // H1-23, H6-2: comp / remove_comp requests on the units this split invoices; at the last close every one on the
       // bill's orders, ⚠️ run 3 (R3-M-4) every 02b hand_over_unpaid request whose named order is one of the bill's, and
