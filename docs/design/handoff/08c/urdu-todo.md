@@ -30,7 +30,7 @@ Every 08c owner-app string (08 v1.4 Part C §8 items 1 and 3: the comp reason "K
 
 ## Hub admin Food cost (08 v1.4 Part C §8 item 4; 00 row H-1)
 
-Every string of the `/admin/food-cost/` page (`apps/client/src/i18n/en.ts`, keys `food_cost.*`) and the hub admin side-nav / home tile label `admin.nav_food_cost` (`apps/hub/src/lib/strings.ts`). No Urdu frame exists for 08c; keys with a draft in `ur.ts` / the hub `UR` still need the native read, the rest show in English (a key missing from `ur.ts` falls back to `en.ts`). I12: "Menu cost" must never read as "today's cost" in Urdu. The five "Kind" labels must match the owner app's chips editor (row A-1).
+Every string of the `/admin/food-cost/` page (`apps/client/src/i18n/en.ts`, keys `food_cost.*`) and the hub admin side-nav / home tile label `admin.nav_food_cost` (`apps/hub/src/lib/strings.ts`). No Urdu frame exists for 08c; keys with a draft in `ur.ts` / the hub `UR` still need the native read, the rest show in English (a key missing from `ur.ts` falls back to `en.ts`). I12: "Menu cost" must never read as "today's cost" in Urdu. The comp "Kind" labels are the owner app's `branches.chips.kind.*` (above), shared with the chips editor (row A-1).
 
 | Key | English |
 |---|---|
@@ -38,6 +38,8 @@ Every string of the `/admin/food-cost/` page (`apps/client/src/i18n/en.ts`, keys
 | `food_cost.sign_in` | Sign in to see food cost |
 | `food_cost.no_admins` | No one here can see reports |
 | `food_cost.load_failed` | Could not read the food cost. |
+| `food_cost.no_permission` | You can’t see reports |
+| `food_cost.no_permission_detail` | Food cost needs the View reports permission. Ask the owner. |
 | `food_cost.days_title` | Business days |
 | `food_cost.days_help` | Pick a day to see the menu cost of what was sold against its sales. |
 | `food_cost.days_none` | No business days yet |
@@ -77,11 +79,6 @@ Every string of the `/admin/food-cost/` page (`apps/client/src/i18n/en.ts`, keys
 | `food_cost.status.partial` | Partial |
 | `food_cost.status.no_recipe` | No recipe |
 | `food_cost.comps_title` | Comps |
-| `food_cost.kind.staff_meal` | Staff meal |
-| `food_cost.kind.owner_meal` | Owner meal |
-| `food_cost.kind.guest_comp` | Guest (free) |
-| `food_cost.kind.remake_quality` | Remake / quality |
-| `food_cost.kind.other` | Other |
 | `food_cost.voids_title` | Voids |
 | `food_cost.disposition.wastage` | Wastage |
 | `food_cost.disposition.staff_meal` | Staff meal |

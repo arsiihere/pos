@@ -1,8 +1,9 @@
 import type { CompCategory } from '@pos/domain';
 
 // 08 v1.4 Part C §6.5, §6.6: the wire shapes of the hub admin Food cost reads, field names verbatim from the spec, so
-// the hub queries (task q2, `apps/hub/src/inventory/queries/food-cost.ts`) can match them. Money is integer minor
-// units. Where §6.6 names a field without a type, the type here is the narrowest the spec implies (noted per field).
+// the hub queries (task q2, `apps/hub/src/inventory/queries/food-cost.ts`) match them. Money is integer minor units.
+// Where §6.6 names a field without a type, the type is q2's (AD-39): `revenue_minor` is a decimal string in `totals` and
+// `items[]` (§6.4's form) and a number in `uncovered_top`; `line_kind` is a plain string.
 
 /** §6.5 `GET /admin/queries/food-cost-days`: newest first, at most 62 days. No figures. */
 export interface FoodCostDays {
@@ -34,9 +35,8 @@ export interface FoodCostDay {
 }
 
 export interface FoodCostTotals {
-  /** C18 ex-tax net, by order day. Untyped in §6.6; §6.4's `theoreticalUsage` gives it as a decimal string, so both
-   *  forms are read. */
-  revenue_minor: number | string;
+  /** C18 ex-tax net, by order day: a decimal string (§6.4's form, AD-39) */
+  revenue_minor: string;
   sold_cost_minor: number;
   comp_cost_minor: number;
   comp_by_category: Record<CompCategory, number>;
@@ -61,10 +61,11 @@ export interface UncoveredRow {
 /** `item_id | deal_id`: a deal row carries `deal_id` (header revenue + its parts' costs); every other row `item_id`. */
 export type FoodCostItemRow = ({ item_id: string; deal_id?: undefined } | { deal_id: string; item_id?: undefined }) & {
   name: string;
-  /** a `deal_part` line never makes a row of its own (§6.6, run 4 M-7); values as `OrderCosted.line_kind` (§6.7) */
-  line_kind: 'item' | 'option_child' | 'deal' | 'deal_part';
+  /** `item` / `option_child` / `deal`: a `deal_part` line never makes a row of its own (§6.6, run 4 M-7) */
+  line_kind: string;
   units_sold: number;
-  revenue_minor: number;
+  /** a decimal string, as `totals.revenue_minor` (AD-39) */
+  revenue_minor: string;
   /** null: no cost known for the row (never summed as 0, run 1 M-7) */
   cost_minor: number | null;
   fc_bp: number | null;

@@ -38,7 +38,7 @@ const DAY: FoodCostDay = {
   closed: true,
   cost_label: 'menu',
   totals: {
-    revenue_minor: 10_000_000,
+    revenue_minor: '10000000',
     sold_cost_minor: 3_125_000,
     comp_cost_minor: 120_000,
     comp_by_category: { staff_meal: 45_000, owner_meal: 60_000, guest_comp: 15_000, remake_quality: 0, other: 0 },
@@ -57,8 +57,8 @@ const DAY: FoodCostDay = {
     { name: 'Chai', reason: 'no_cost_row', revenue_minor: 50_000 },
   ],
   items: [
-    { item_id: 'I-KAR', name: 'Chicken karahi', line_kind: 'item', units_sold: 12, revenue_minor: 3_600_000, cost_minor: 1_080_000, fc_bp: 3000, status: 'costed' },
-    { deal_id: 'D-FAM', name: 'Family deal', line_kind: 'deal', units_sold: 3, revenue_minor: 900_000, cost_minor: 310_000, fc_bp: 3444, status: 'partial' },
+    { item_id: 'I-KAR', name: 'Chicken karahi', line_kind: 'item', units_sold: 12, revenue_minor: '3600000', cost_minor: 1_080_000, fc_bp: 3000, status: 'costed' },
+    { deal_id: 'D-FAM', name: 'Family deal', line_kind: 'deal', units_sold: 3, revenue_minor: '900000', cost_minor: 310_000, fc_bp: 3444, status: 'partial' },
   ],
   comps: [
     { order_item_id: 'L1', name: 'Daal', units: 1, comp_category: 'staff_meal', reason_code: 'Staff meal', consumed_by_name: 'Bilal', consumed_by_kind: 'staff', cost_minor: 45_000 },
@@ -73,9 +73,10 @@ const DAY: FoodCostDay = {
   returned: [{ name: 'Seekh kebab', units: 1, reason_code: 'Too salty', cost_minor: 24_000 }],
 };
 
-function signIn() {
+function signIn(permissions: Record<string, boolean> = { 'view-reports': true }) {
   sessionStorage.setItem('admin_session_token', 'S1');
   sessionStorage.setItem('admin_staff_id', 'ST1');
+  sessionStorage.setItem('admin_permissions', JSON.stringify(permissions));
 }
 
 function setup(routes: Record<string, Route | Response> = {}) {
@@ -108,6 +109,18 @@ describe('hub admin Food cost (08 C§6.5, §6.6, §8 item 4; test #35 UI half)',
     await flush();
     expect(m.container.querySelector('.pos-appbar__title')?.textContent).toBe('Food cost');
     expect(dayRows()).toEqual([]);
+  });
+
+  it('[08c #35] [00 H-1] view-reports false, or a sign-in without the key (before H-1): the page says so and reads nothing', async () => {
+    for (const permissions of [{ 'view-reports': false, 'manage-devices': true }, { 'manage-devices': true }] as Array<Record<string, boolean>>) {
+      sessionStorage.clear();
+      signIn(permissions);
+      const hub = setup();
+      await flush();
+      expect(hub.reads(LIST_PATH), JSON.stringify(permissions)).toBe(0);
+      expect(m.text()).toContain('You can’t see reports');
+      expect(dayRows()).toEqual([]);
+    }
   });
 
   it('[08c #35] list: food-cost-days read once, newest first as sent, each day with a Closed / Open badge', async () => {
