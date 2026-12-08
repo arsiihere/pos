@@ -696,6 +696,8 @@ export interface DoneProps {
   waitChange: boolean;
   /** ⚠️ 05 v1.0.52 QA4-16: null = Esc kept this screen (no countdown) */
   nextIn: number | null;
+  /** ⚠️ 05 v1.0.74 QA16-6: why there is no Next bill (every waiting bill is being paid at another counter) */
+  nextNone?: string | null;
   onPrintTo: () => void;
   onReprint: () => void;
   onNext: () => void;
@@ -845,6 +847,12 @@ export function PayDone(p: DoneProps) {
             {dt('done.reprint')}
           </button>
         </div>
+        {p.next === null && p.nextNone != null && (
+          <p className="dk-next" role="status" data-next-none>
+            <Ico n="info" />
+            <span className="grow">{p.nextNone}</span>
+          </p>
+        )}
         {p.next !== null && (
           <button type="button" className="tk-btn tk-btn--xl tk-btn--block tk-btn--primary" onClick={p.onNext} data-next>
             <DtText k="done.next" v={{ n: <Num>{p.next}</Num> }} /> <Kbd k="Enter" />

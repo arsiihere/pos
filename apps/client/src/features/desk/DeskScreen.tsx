@@ -1417,7 +1417,14 @@ export function DeskScreen(p: DeskScreenProps) {
         };
 
   // ---- pay
-  const nextRow = (): DeskRow | null => [...groups.asked, ...groups.manager, ...groups.yesterday].find((r) => rowKey(r) !== selKey) ?? null;
+  // ⚠️ 05 v1.0.74 QA16-6 (MAJOR, owner clarification): the AUTOMATIC pick ("Next bill" / the jump after a payment) skips
+  // a bill another counter is paying right now (its live pay hold): it takes the next free one. A bill opened by hand
+  // still opens (the "Sana is paying this" notice); only the pick skips it.
+  const heldElsewhere = (h: DeskRow['hold']): boolean => h != null && !isMine(h) && p.now() <= h.last_seen + HOLD_TTL_MS;
+  const waitingRows = (): DeskRow[] => [...groups.asked, ...groups.manager, ...groups.yesterday].filter((r) => rowKey(r) !== selKey);
+  const nextRow = (skip: ReadonlySet<string> = new Set()): DeskRow | null => waitingRows().find((r) => !skip.has(rowKey(r)) && !heldElsewhere(r.hold)) ?? null;
+  /** every waiting bill is being paid at another counter (nothing free to pick) */
+  const allHeldElsewhere = (): boolean => nextRow() === null && waitingRows().some((r) => heldElsewhere(r.hold));
   // ⚠️ 05 v1.0.62 QA9-6 (R9-6): `settled` — a reopened bill whose money already covers it closes with ONE button and
   // no method ("Close bill · already paid"): no method, no code, no "Customer gave"; CloseSplit alone (QA-2's zero path)
   const pay = async (o: { confirmed?: boolean; settled?: boolean } = {}) => {
@@ -1647,13 +1654,32 @@ export function DeskScreen(p: DeskScreenProps) {
   checkReceiptRef.current = checkReceipt;
   const goNextRef = useRef<() => void>(() => undefined);
   const goNext = () => {
-    const n = nextRow();
     setAtTable(false);
     setDone(null);
     setBill(null);
     setSelKey(null);
     resetPay();
-    if (n !== null) void openBill(refOf(n), rowKey(n), { auto: true });
+    // ⚠️ 05 v1.0.74 QA16-6: skip a bill another counter holds — by the list's hold, and again by the bill read itself
+    // (the list may not have heard of a hold taken a moment ago); none free → say so, nothing opens
+    const skip = new Set<string>();
+    const all = waitingRows();
+    const pick = async (): Promise<void> => {
+      const n = nextRow(skip);
+      if (n === null) {
+        if (skip.size > 0) {
+          setBill(null);
+          setSelKey(null);
+        }
+        if (skip.size > 0 || all.some((r) => heldElsewhere(r.hold))) heldSay(t('billing.desk.next_all_held'));
+        return;
+      }
+      const b = await openBill(refOf(n), rowKey(n), { auto: true });
+      if (b != null && b.state !== 'closed' && heldElsewhere(b.hold)) {
+        skip.add(rowKey(n));
+        await pick();
+      }
+    };
+    void pick();
   };
   goNextRef.current = goNext;
   // D-6: exact / card / QR → next bill after 3 s; never by itself while change is due.
@@ -2139,7 +2165,8 @@ export function DeskScreen(p: DeskScreenProps) {
         code={done.code}
         printed={done.printed}
         kitchenNotPrinted={(bill?.not_printed ?? []).map((x) => x.printer_name)}
-        next={n?.identifier ?? null}
+        next={n === null ? null : idName(n.identifier)} // ⚠️ 05 v1.0.74 QA16 NIT: "Next bill: Token 9", never "#9"
+        nextNone={n === null && allHeldElsewhere() ? t('billing.desk.next_all_held') : null} // ⚠️ 05 v1.0.74 QA16-6
         waitChange
         nextIn={stayOnPaid ? null : Math.max(1, 3 - Math.floor((now - done.at) / 1000))}
         onPrintTo={() => undefined}

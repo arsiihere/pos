@@ -5021,6 +5021,7 @@ export const en = {
   'audit.action.held_removed': 'Held items removed at pay', // ⚠️ 05 v1.0.72 QA14-12: the `held_removed` audit / trail row
   'errors.BILL_HELD_ELSEWHERE': '{name} is taking payment for this bill on another counter', // S2: 409 BILL_HELD_ELSEWHERE
   'billing.desk.hold.taking': '{device} ({name}) is taking payment · {time}', // S2 (3): the frozen bill's banner on another counter
+  'billing.desk.next_all_held': 'All waiting bills are open at another counter', // ⚠️ 05 v1.0.74 QA16-6: the automatic pick found only bills another counter is paying
   'errors.DROP_OVER_DRAWER': 'More than this drawer can drop — ask a manager.',
   'answer.error.drop_over_drawer': 'More than this drawer can drop.', // ⚠️ 05 v1.0.61 QA8-NIT: to the approver // ⚠️ 05 v1.0.57 P10 (R6-13, lead ruling): no figure (blind count)
   'alert.petty_cash.drop_bag': 'Bag {bag}', // ⚠️ 05 v1.0.55 QA5-22 (R5-22): the drop's bag number on the approver's card

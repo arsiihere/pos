@@ -1,0 +1,101 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { act } from 'react';
+import { flush, mount, type Mounted } from '../../../test/dom';
+import { setLanguage } from '../../i18n';
+import { DeskScreen, type DeskScreenProps } from './DeskScreen';
+import { createFixtureDesk } from './testing/desk-fake';
+
+// ⚠️ 05 v1.0.74 QA16 (lead 2026-12-08, docs/reviews/00-qa16.md, owner = DESK): the desk rows.
+
+const NOW = Date.UTC(2026, 10, 28, 9, 4); // 2:04 PM PKT
+const PKT = 5 * 3_600_000;
+
+let m: Mounted;
+let clock = NOW;
+beforeEach(() => {
+  m = mount();
+  clock = NOW;
+});
+afterEach(() => {
+  m.unmount();
+  setLanguage('en');
+});
+
+async function desk(over: Partial<DeskScreenProps> = {}) {
+  const data = createFixtureDesk({ now: NOW });
+  m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" {...over} />);
+  await flush(8);
+  return data;
+}
+const $ = (sel: string) => m.container.querySelector<HTMLElement>(sel);
+const $$ = (sel: string) => [...m.container.querySelectorAll<HTMLElement>(sel)];
+const press = async (key: string) => {
+  act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })));
+  await flush(6);
+};
+const open = async (id: string) => {
+  m.click($$('.dk-row').find((r) => r.querySelector('.dk-id')?.textContent === id));
+  await flush(6);
+  clock += 700; // past the 600 ms key lock
+};
+const ali = (at: number) => ({ device_id: 'dev-counter2', device_name: 'Counter 2', staff_name: 'Ali', since: at, last_seen: at });
+type Fixture = ReturnType<typeof createFixtureDesk>;
+const rowsOf = (data: Fixture) => [...data.internals().bills.values()].map((b) => ({ bill_id: b.bill_id, id: data.internals().rowOf(b).identifier }));
+
+/** pays T7 in cash with change due (the done screen waits for Enter) */
+async function payT7() {
+  await open('T7');
+  await press('/');
+  for (const k of '10000') await press(k);
+  await press('Enter');
+  await flush(10);
+  expect($('.dk-done__hero')).not.toBeNull();
+}
+
+// QA16-6 MAJOR (owner clarification): the AUTOMATIC pick skips a bill another counter is paying; by hand it still opens
+describe('[05 v1.0.74 QA16-6] Next bill never lands on a bill another counter is paying', () => {
+  it('T4+T5 is being paid at Counter 2 → Next bill skips it, Enter opens a free bill; by hand T4+T5 still opens with the notice', async () => {
+    const data = await desk();
+    data.setHold(rowsOf(data).find((r) => r.id === 'T4+T5')!.bill_id, ali(NOW));
+    await payT7();
+    expect($('[data-next]')!.textContent).toContain('Next bill:');
+    expect($('[data-next]')!.textContent).not.toContain('T4+T5');
+    await press('Enter');
+    await flush(10);
+    expect($('.dk-done')).toBeNull();
+    expect($('.dk-bill')).not.toBeNull();
+    expect($('.dk-bill[data-frozen]'), 'never the bill Counter 2 is paying').toBeNull();
+    // opening it by hand still works, with "Counter 2 (Ali) is taking payment"
+    await open('T4+T5');
+    expect($('[data-hold="other"]')!.textContent).toContain('Counter 2 (Ali) is taking payment');
+  });
+
+  it('every waiting bill is being paid elsewhere → "All waiting bills are open at another counter", no Next bill; Enter opens nothing', async () => {
+    const data = await desk();
+    for (const r of rowsOf(data)) if (r.id !== 'T7') data.setHold(r.bill_id, ali(NOW));
+    await payT7();
+    expect($('[data-next]')).toBeNull();
+    expect($('[data-next-none]')!.textContent).toBe('All waiting bills are open at another counter');
+    await press('Enter');
+    await flush(10);
+    expect($('.dk-bill[data-frozen]')).toBeNull();
+    expect(m.container.textContent).toContain('All waiting bills are open at another counter');
+  });
+
+  it('[NIT] a token reads "Next bill: Token N", never "#N"', async () => {
+    const data = createFixtureDesk({ now: NOW });
+    // Token 50 asked to pay (as the hub lists a token waiting at the counter); every other waiting bill held elsewhere
+    for (const b of data.internals().bills.values()) {
+      const id = data.internals().rowOf(b).identifier;
+      // as the hub names a token: "#50"
+      if (id === '50') Object.assign(b, { asked_at: NOW - 60_000, seed: { ...b.seed, id: '#50' } });
+      else if (id !== 'T7') data.setHold(b.bill_id, ali(NOW));
+    }
+    m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
+    await flush(8);
+    await payT7();
+    const label = $('[data-next]')?.textContent ?? '';
+    expect(label).toMatch(/Next bill: Token \d+/);
+    expect(label).not.toContain('#');
+  });
+});
