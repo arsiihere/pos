@@ -3160,9 +3160,10 @@ export function DeskScreen(p: DeskScreenProps) {
                   setDialog({ ...dialog, busy: true });
                   ownChangeAt.current = p.now();
                   // ⚠️ 05 v1.0.72 QA14-12: Send now fires them (02b SendHeldOrder), never silently (QA12-6): a toast says so
+                  // ⚠️ 02b v1.0.52 DN-B61 (lead ruling 9 Dec): `at_pay` — the cashier's "now" fires the round at once (PAID)
                   void (async () => {
                     for (const order_id of ids) {
-                      const r = await data.sendHeldOrder!({ order_id });
+                      const r = await data.sendHeldOrder!({ order_id, at_pay: true });
                       if (!r.ok) {
                         setDialog(null);
                         return setErr(errText(r.error));

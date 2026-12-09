@@ -67,7 +67,7 @@ describe('[03c #65] queueTakeawaySlipOnSubmit (hook part)', () => {
     const input = inputOf(order_id);
     const { result, statements } = run(input);
     expect(result).toMatchObject({ printed: true, skipped: null });
-    expect(statements).toBe(4); // ⚠️ 03c v1.0.17 SL-7: + the token read (customer first name, items, total)
+    expect(statements).toBe(5); // ⚠️ 03c v1.0.17 SL-7: + the token read (customer first name, items, total); ⚠️ 03c v1.0.29 PQ17-3: + the amount to pay
     const [job] = slips();
     expect(job!.order_id).toBe(order_id);
     const texts = (JSON.parse(job!.payload) as { doc: { blocks: Array<{ text?: string }> } }).doc.blocks.map((b) => b.text);
@@ -118,7 +118,7 @@ describe('[03c #65] queueTakeawaySlipOnSubmit (hook part)', () => {
     kdsAppend(hub, [{ stream_type: 'order', stream_id: root, event_type: 'OrdersBilled', payload: { order_ids: [root], bill_id: 'BL1' } }]);
     const { result, statements } = run(inputOf(add, { adds_to_order_id: root }));
     expect(result).toMatchObject({ printed: true });
-    expect(statements).toBe(4);
+    expect(statements).toBe(5); // ⚠️ 03c v1.0.29 PQ17-3: + the amount to pay
     expect(slips().at(-1)!.order_id).toBe(root);
   });
 

@@ -47,6 +47,22 @@ function fresh(): State {
   return s;
 }
 
+/** ⚠️ 03b v1.0.32 KQ17-1: a Pass line (PointLine) done or handed over; a KDS row's LineDetail has no stage (never) */
+function isFinished(line: object): boolean {
+  const l = line as { stage?: unknown; handed_over?: unknown };
+  return l.stage === 'done' || l.handed_over === true;
+}
+
+/**
+ * ⚠️ 03b v1.0.32 KQ17-2 (QA17-3, lead ruling 9 Dec): the line is at a printer-only station (the catch-up's
+ * `printer_only`: no screen output, paper is the cook's only notice) and its ticket is not on paper yet — Done / hand
+ * over asks "Not printed yet" first. A both-mode station keeps today's taps. False with no registration (never ask).
+ */
+export function notOnPaper(line: { order_item_id: string; station_id: string }): boolean {
+  if (state === null) return false;
+  return state.printed.printerOnly(line.station_id) && !state.printed.has(line.order_item_id);
+}
+
 export function registerPrintSlots(transport?: PrintTransport): () => void {
   const s = state ?? fresh();
   for (const off of s.offs) off();
@@ -63,10 +79,14 @@ export function registerPrintSlots(transport?: PrintTransport): () => void {
       if (s.printed.has(line.order_item_id)) return { key: 'printed', label: t('print.tag.printed') };
       const on = s.printed.notPrintedOn(line.order_item_id);
       if (on !== null) return { key: 'not_printed', label: fill(t('stage.not_printed'), { printer: on }) };
+      if (!s.printed.prints(line.station_id)) return null;
+      // ⚠️ 03b v1.0.32 KQ17-1 (QA17-3, lead ruling 9 Dec): a DONE (or handed-over) line of a printing station whose ticket is
+      // not on paper reads "Not printed" in the warning style — never the neutral "Prints when started"
+      if (isFinished(line)) return { key: 'not_printed', label: t('print.tag.not_printed_done') };
       // ⚠️ 03c v1.0.28 PQ16-1 (QA16-26, lead ruling): a line of a printing station whose ticket is not out yet (a batch line
       // before its load starts, a line still in Next) — the neutral "Prints when started", never no chip and never the
       // warning (that stays "Not printed · <printer>", a real print failure)
-      return s.printed.prints(line.station_id) ? { key: 'prints_later', label: t('print.tag.prints_later') } : null;
+      return { key: 'prints_later', label: t('print.tag.prints_later') };
     }),
   );
   s.offs.push(

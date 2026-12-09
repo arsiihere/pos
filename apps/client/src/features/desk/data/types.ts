@@ -146,7 +146,7 @@ export interface DeskData {
   /** ⚠️ 05 v1.0.50 S2: this counter leaves the pay panel */
   stopPaying(p: { bill_id: string }): Promise<HubResult<{ bill_id: string; changed: boolean }>>;
   /** ⚠️ 02b v1.0.38 §6.6a S6b: Send on a held round of the bill */
-  sendHeldOrder?(p: { order_id: string }): Promise<HubResult<{ order_id: string; sent: boolean }>>;
+  sendHeldOrder?(p: { order_id: string; at_pay?: true }): Promise<HubResult<{ order_id: string; sent: boolean }>>; // ⚠️ 02b v1.0.52 DN-B61: + at_pay
   /** ⚠️ 05 v1.0.50 S2: "I'll take it" — the hold moves to this counter */
   takeOverBill(p: { bill_id: string }): Promise<HubResult<{ bill_id: string; hold: BillHold }>>;
   /**

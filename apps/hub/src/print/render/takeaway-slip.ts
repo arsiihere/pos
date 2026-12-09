@@ -20,6 +20,8 @@ export interface TakeawaySlipInput {
   item_count: number;
   /** "Rs 1,210": the token's items */
   total_text: string;
+  /** ⚠️ 03c v1.0.29 PQ17-3 (QA17-15): "Card / digital Rs 5,040" — each other method's total when it differs; absent = none */
+  other_totals?: readonly string[];
   placed_at_text: string;
   /** 05 DB-14 `billCodeOf`: the only QR on the slip */
   bill_code: string;
@@ -67,6 +69,7 @@ export function buildTakeawaySlipDoc(input: TakeawaySlipInput, width_cols: 32 | 
       text: paid === null ? `${items} - ${input.total_text} - ${placed_at_text}` : `${items} - paid${paid.by === null ? '' : ` by ${paid.by}`} - ${placed_at_text}`,
       align: 'center',
     },
+    ...(paid === null ? (input.other_totals ?? []).map((text) => ({ text, align: 'center' as const })) : []),
     { qr: input.bill_code },
     { text: paid === null ? 'Pay at the counter: show this to scan' : 'Show this slip at the pickup window.', align: 'center' },
     { cut: true },

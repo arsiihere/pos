@@ -2853,6 +2853,12 @@ export const en = {
   // ⚠️ 03c v1.0.28 PQ16-1 (QA16-26, lead ruling): a printing station's line whose ticket is not out yet — neutral, never
   // the failure warning
   'print.tag.prints_later': 'Prints when started',
+  'print.tag.not_printed_done': 'Not printed', // ⚠️ 03b v1.0.32 KQ17-1/2 (QA17-3)
+  'pass.unprinted.title': 'Not printed yet', // ⚠️ 03b v1.0.32 KQ17-1/2 (QA17-3)
+  'pass.unprinted.body_done': 'The cook may not know about this. Mark done anyway?', // ⚠️ 03b v1.0.32 KQ17-1/2 (QA17-3)
+  'pass.unprinted.body_handover': 'The cook may not know about this. Hand over anyway?', // ⚠️ 03b v1.0.32 KQ17-1/2 (QA17-3)
+  'pass.unprinted.done': 'Mark done anyway', // ⚠️ 03b v1.0.32 KQ17-1/2 (QA17-3)
+  'pass.unprinted.handover': 'Hand over anyway', // ⚠️ 03b v1.0.32 KQ17-1/2 (QA17-3)
   'print.reprint': 'Reprint',
   'print.reprinting': 'Reprinting {n} tickets',
   'print.reprint_queued': 'It prints when the printer is back',

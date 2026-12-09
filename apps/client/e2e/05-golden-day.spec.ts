@@ -1193,10 +1193,14 @@ test('[05 v1.0.61 golden day 14 · R8-9, R4-4] the kitchen printer is offline; T
   t10.order_ids.push(held);
   const printer = g.printing();
   try {
-    // the kitchen printer goes offline; its queue head keeps failing past the 30 s alert
+    // the kitchen printer goes offline. ⚠️ 02b v1.0.52 DN-B61 (QA17-39): paying no longer fires lines planned to finish
+    // together, so no earlier round's ticket need be queued here (every earlier one is cooked: empty); if one is, it fails
+    // first. The Paye's ticket, fired by the pay prompt's Send now, is the one that fails below (R8-9).
     printer.down();
     printer.pass();
-    await expect.poll(() => g.hub.deps.db.prepare(`SELECT COUNT(*) FROM print_jobs j WHERE COALESCE(j.printer_id, (SELECT o.printer_id FROM station_outputs o WHERE o.station_id = j.station_id)) = ? AND j.attempts > 0 AND j.acked_at IS NULL`).pluck().get(KITCHEN_PRINTER) as number, { timeout: 20_000 }).toBeGreaterThan(0);
+    const queued = () => g.hub.deps.db.prepare(`SELECT COUNT(*) FROM print_jobs j WHERE COALESCE(j.printer_id, (SELECT o.printer_id FROM station_outputs o WHERE o.station_id = j.station_id)) = ? AND j.acked_at IS NULL AND j.cancelled_at IS NULL`).pluck().get(KITCHEN_PRINTER) as number;
+    const failing = () => g.hub.deps.db.prepare(`SELECT COUNT(*) FROM print_jobs j WHERE COALESCE(j.printer_id, (SELECT o.printer_id FROM station_outputs o WHERE o.station_id = j.station_id)) = ? AND j.attempts > 0 AND j.acked_at IS NULL`).pluck().get(KITCHEN_PRINTER) as number;
+    if (queued() > 0) await expect.poll(failing, { timeout: 20_000 }).toBeGreaterThan(0);
     minutes(1);
     printer.pass();
     const c2 = await deviceScreen(browser, g.counter2);
@@ -1216,6 +1220,10 @@ test('[05 v1.0.61 golden day 14 · R8-9, R4-4] the kitchen printer is offline; T
       await heldDlg.locator('[data-held-send]').click();
       await expect(heldDlg).toHaveCount(0, { timeout: 15_000 });
       await expect(page.locator('[data-held-banner]'), 'QA14-12: the bill is read again — nothing held').toHaveCount(0, { timeout: 15_000 });
+      // ⚠️ 02b v1.0.52 DN-B61: the pay prompt's Send now fired the Paye at once; its ticket is the kitchen queue's head and
+      // fails (the printer is off) before the card is taken
+      printer.pass();
+      await expect.poll(failing, { timeout: 20_000 }).toBeGreaterThan(0);
       await page.keyboard.press('*');
       const methods = page.locator('[data-card-methods]');
       await expect(methods.or(page.locator('.dk-pay .dk-ref')).first()).toBeVisible({ timeout: 10_000 });
