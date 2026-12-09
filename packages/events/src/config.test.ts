@@ -580,9 +580,9 @@ describe('BranchConfigSnapshotSchemaV4', () => {
     // ⚠️ 01a v2.7.3 §4.3 PT-3 (STAB-5): + the optional show_part_times_to_customers.
     // ⚠️ 01a v2.7.5 §4.3 MD-5 (STAB-7): + the optional max_delay_default_ms (a snapshot key, not an EngineSettings field).
     // ⚠️ 08c (01a row A-1): + the optional comp_reason_chip_kinds.
-    // 08d (01a row A-1): inventory_variance_pct_bp / inventory_variance_value_minor come with cl1 (AD-11).
+    // ⚠️ 08d (01a row A-1): + the optional inventory_variance_pct_bp, inventory_variance_value_minor.
     expect(declared.sort()).toEqual(
-      [...Object.keys(EngineSettings.shape), 'table_lock_ttl_ms', ...Object.keys(V4_SETTINGS), 'ready_window_ms', 'kds_offline_ms', 'show_part_times_to_customers', 'max_delay_default_ms', 'takeaway_slip_on_send', 'comp_reason_chip_kinds'].sort(),
+      [...Object.keys(EngineSettings.shape), 'table_lock_ttl_ms', ...Object.keys(V4_SETTINGS), 'ready_window_ms', 'kds_offline_ms', 'show_part_times_to_customers', 'max_delay_default_ms', 'takeaway_slip_on_send', 'comp_reason_chip_kinds', 'inventory_variance_pct_bp', 'inventory_variance_value_minor'].sort(),
     );
   });
 

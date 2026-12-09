@@ -127,7 +127,8 @@ beforeAll(async () => {
   // ⚠️ 05 v1.0.41 DB-1 / 01a v2.13 BD-2: to 0026, as the builder reads payment_mode_qr_images (0025 is 01b v1.15 R4-1)
   // ⚠️ 01a v2.15 CS-3: to 0027, as the builder reads stations.is_counter
   // ⚠️ 08c A-1, A-2 (01a v2.16): to 0028, as the builder reads branch_engine_settings.comp_reason_chip_kinds and meal_people
-  ({ pool } = await scratchDatabaseAt(28));
+  // [08d cl1] G-3: the builder reads 0029 columns
+  ({ pool } = await scratchDatabaseAt(29));
   app = buildCloudServer({ pool, env, clock, ids: seedIds('A'), secrets: testSecrets() });
   await app.ready();
   pk = await tenant('PKR', 'pk');
