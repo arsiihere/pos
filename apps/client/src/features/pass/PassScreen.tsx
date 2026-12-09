@@ -529,7 +529,10 @@ export function PassScreen() {
                   : null;
               // ⚠️ 03b v1.0.31 KQ16-1: the customer takes part of the bag — "Hand over 1 of 2 · Paye missing", confirmed
               if (cust !== null && !allDone && cnt.n > 0) {
-                const missing = bag.orders.flatMap((x) => x.lines.filter((l) => !l.handed_over && l.stage !== 'done').map((l) => l.item_name)).join(', ');
+                // ⚠️ 03b v1.0.32 KQ17-4 (QA17 NIT 31): one name per item, counted — "2 × Halwa Puri", never the name twice
+                const names = new Map<string, number>();
+                for (const x of bag.orders) for (const l of x.lines) if (!l.handed_over && l.stage !== 'done') names.set(l.item_name, (names.get(l.item_name) ?? 0) + 1);
+                const missing = [...names].map(([name, n]) => (n > 1 ? `${n} × ${name}` : name)).join(', ');
                 const partOk = cust.enabled || (up && (merged.state === 'paid' || (merged.state === 'due' && merged.approved)) && !bag.orders.some((x) => pendingCustomer.has(x.order_id)) && !busy.has(`c:${key}`));
                 buttons.push(
                   <button key="part" type="button" className="btn btn--part btn--quiet" data-part-handover="" disabled={!partOk} onClick={() => setPartAsk({ key, n: cnt.n, all: cnt.all, missing })}>

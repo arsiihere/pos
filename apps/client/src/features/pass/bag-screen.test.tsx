@@ -340,6 +340,20 @@ describe('[03b v1.0.31 KQ16-1] QA16-2: part ready is never Ready', () => {
     }
   });
 
+  // ⚠️ 03b v1.0.32 KQ17-4 (QA17 NIT 31): the same item missing twice reads "2 × Halwa Puri", never "Halwa Puri, Halwa Puri"
+  it('[03b v1.0.32 KQ17-4] NIT 31: Token 3, Chai done + two Halwa Puri waiting → "Hand over 1 of 3 · 2 × Halwa Puri missing"', async () => {
+    const tok = token3();
+    tok.lines = [tok.lines[0]!, line('O3-HP1', 'O3', 'added', { identifier: tok3, item_name: 'Halwa Puri' }), line('O3-HP2', 'O3', 'added', { identifier: tok3, item_name: 'Halwa Puri' })];
+    const views = { O3: ov('O3', [sline('O3-CHAI', 'O3'), sline('O3-HP1', 'O3', { stage: 'added' }), sline('O3-HP2', 'O3', { stage: 'added' })]) };
+    const s = shellWith({ grants: PASS, views, bills: () => openOrders([hubRow('O3', { state: 'paid', due_minor: 0 }, { token: 3 })]) });
+    s.raw({ type: 'catch_up', as_of_seq: 1, state: { point_view: view([tok]) } });
+    show(s.shell);
+    await flush();
+    await flush();
+    const part = cards()[0]!.querySelector<HTMLButtonElement>('[data-part-handover]')!;
+    expect(part.textContent).toBe('Hand over 1 of 3 · 2 × Halwa Puri missing');
+  });
+
   it('T1: Karahi done + Naan waiting (one serve group) → Ready to serve off, "1 of 2 ready", HOLD AT PASS kept; both done → Ready to serve', async () => {
     const t1 = { kind: 'table' as const, label: 'T1' };
     const sync = { group_id: 'G1', serve_mode: 'sync' as const };
