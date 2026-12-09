@@ -11,6 +11,8 @@ export interface PrintedSet {
   notPrintedOn(order_item_id: string): string | null;
   /** ⚠️ 03c v1.0.28 PQ16-1 (QA16-26): the station prints its tickets (the catch-up's `printing`; a Pass only) */
   prints(station_id: string): boolean;
+  /** ⚠️ 03b v1.0.32 KQ17-2 (QA17-3): the station prints with no screen output (the catch-up's `printer_only`; a Pass only) */
+  printerOnly(station_id: string): boolean;
   apply(frame: WsServerMessage): boolean;
 }
 
@@ -20,8 +22,8 @@ function idsOf(part: unknown): string[] {
 }
 
 /** ⚠️ 03c v1.0.28 PQ16-1: the catch-up part's `printing` (station ids) */
-function stationsOf(part: unknown): string[] {
-  const ids = (part as { printing?: unknown } | null | undefined)?.printing;
+function stationsOf(part: unknown, key: 'printing' | 'printer_only' = 'printing'): string[] {
+  const ids = (part as Record<string, unknown> | null | undefined)?.[key];
   return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : [];
 }
 
@@ -44,8 +46,10 @@ export function createPrintedSet(): PrintedSet {
   let waiting = new Map<string, string>();
   // ⚠️ 03c v1.0.28 PQ16-1: the point's printing stations, from each catch-up (absent: none — a station socket, an older hub)
   let printing = new Set<string>();
+  let printerOnly = new Set<string>(); // ⚠️ 03b v1.0.32 KQ17-2
   return {
     prints: (station_id) => printing.has(station_id),
+    printerOnly: (station_id) => printerOnly.has(station_id),
     has: (id) => printed.has(id),
     notPrintedOn: (id) => (printed.has(id) ? null : (waiting.get(id) ?? null)),
     apply(frame) {
@@ -54,10 +58,13 @@ export function createPrintedSet(): PrintedSet {
         const nextWaiting = notPrintedOf(frame.state['kds_printed']);
         const same = next.size === printed.size && [...next].every((id) => printed.has(id)) && nextWaiting.size === waiting.size && [...nextWaiting].every(([id, p]) => waiting.get(id) === p);
         const nextPrinting = new Set(stationsOf(frame.state['kds_printed']));
-        const samePrinting = nextPrinting.size === printing.size && [...nextPrinting].every((id) => printing.has(id));
+        const nextOnly = new Set(stationsOf(frame.state['kds_printed'], 'printer_only'));
+        const samePrinting =
+          nextPrinting.size === printing.size && [...nextPrinting].every((id) => printing.has(id)) && nextOnly.size === printerOnly.size && [...nextOnly].every((id) => printerOnly.has(id));
         printed = next;
         waiting = nextWaiting;
         printing = nextPrinting;
+        printerOnly = nextOnly;
         return !same || !samePrinting;
       }
       if (frame.type === 'printed_lines') {

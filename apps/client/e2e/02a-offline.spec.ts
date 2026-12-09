@@ -52,7 +52,10 @@ for (const lang of LANGS) {
       // Clean: the table waiting for cleaning
       await expect(queued).toHaveCount(0, { timeout: 10_000 });
       await tapTile(page, dirty);
-      await expect(sheet(page)).toContainText(tr(lang, 'sheet.offline'));
+      // ⚠️ 02a v1.1.16 DN-29 / v1.1.22 DN-73 (QA16-25): the current offline sheet — its offline box names this table, and
+      // the header carries "as of <time>"
+      await expect(sheet(page).locator('[data-offline-box]')).toContainText(tr(lang, 'dn.of.s', { c: dirty }));
+      await expect(sheet(page).locator('[data-as-of]')).toBeVisible();
       await sheet(page).getByRole('button', { name: tr(lang, 'sheet.mark_clean') }).click();
       await dialog(page).getByRole('button', { name: tr(lang, 'sheet.mark_clean') }).click();
       await expect(queued).toBeVisible();

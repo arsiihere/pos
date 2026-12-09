@@ -1,5 +1,6 @@
 import type { BranchConfig } from '@pos/events';
 import { aBranchConfig } from '@pos/events/testing';
+import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flush, mount } from '../../../../../test/dom';
 import { ShellContext, type Shell } from '../../shell/hooks';
@@ -29,7 +30,7 @@ function cfg(): BranchConfig {
   return { ...base, items: [...base.items, { ...base.items.find((i) => i.item_id === 'I2')!, item_id: 'I5', name: 'Paye', price_minor: 65_000 }] };
 }
 
-function shellWith(o: { answer: EnqueueResult; orders: Array<{ billed: boolean }>; calls: unknown[][]; toasts: string[] }) {
+function shellWith(o: { answer: EnqueueResult; orders: Array<{ billed: boolean }>; calls: unknown[][]; toasts: string[]; reads: { n: number } }) {
   const config = cfg();
   const enqueue = Object.assign(
     async (...a: unknown[]) => {
@@ -45,7 +46,7 @@ function shellWith(o: { answer: EnqueueResult; orders: Array<{ billed: boolean }
     config: { config: () => null, snapshot: () => config, refresh: async () => {}, subscribe: () => () => {}, dispose: () => {} },
     orders: {
       etaPreview: async () => ({ ok: false, error: { kind: 'network' } }),
-      seatingOrders: async () => ({ ok: true, data: { orders: o.orders.map((x, i) => ({ order_id: `R${i + 1}`, cancelled: false, billed: x.billed, lines: [] })), total_minor: 0 } }),
+      seatingOrders: async () => (o.reads.n += 1, { ok: true, data: { orders: o.orders.map((x, i) => ({ order_id: `R${i + 1}`, cancelled: false, billed: x.billed, lines: [] })), total_minor: 0 } }),
     },
     tables: { tableMap: async () => ({ ok: true, data: { as_of_seq: 1, floors: [{ floor_id: 'F', zones: [{ zone_id: 'Z1', tables: [tile] }] }] } }) },
     toasts: { show: (x: { text: string }) => void o.toasts.push(x.text) },
@@ -60,18 +61,45 @@ function shellWith(o: { answer: EnqueueResult; orders: Array<{ billed: boolean }
   } as unknown as Shell;
 }
 
+/** the screens of the running test, unmounted after it: React's scheduled work never outlives the test file's DOM
+ *  (CI flake: "ReferenceError: window is not defined" in performWorkOnRootViaSchedulerTask after the file ended) */
+const mounted: Array<ReturnType<typeof mount>> = [];
+afterEach(() => {
+  for (const m of mounted.splice(0)) m.unmount();
+});
+
+/**
+ * Flake fix (lead 9 Dec, held-round.test.tsx on a loaded runner): wait for a condition, never a fixed number of flushes —
+ * a busy machine may need more turns (draft store, seating read) before the screen is ready or the answer is drawn.
+ */
+async function until(cond: () => boolean | Promise<boolean>, what: string): Promise<void> {
+  for (let i = 0; i < 200; i += 1) {
+    if (await cond()) return;
+    await flush(1);
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 5));
+    });
+  }
+  throw new Error(`held-round: never ${what}`);
+}
+
 async function screen(o: { answer: EnqueueResult; orders: Array<{ billed: boolean }> }, drafts = createMemoryDraftStore()) {
   const calls: unknown[][] = [];
   const toasts: string[] = [];
+  const reads = { n: 0 };
   const m = mount();
+  mounted.push(m);
   m.render(
-    <ShellContext.Provider value={shellWith({ ...o, calls, toasts })}>
+    <ShellContext.Provider value={shellWith({ ...o, calls, toasts, reads })}>
       <DraftStoreContext.Provider value={drafts}>
         <OrderScreen order_type="dine_in" id={SEAT} />
       </DraftStoreContext.Provider>
     </ShellContext.Provider>,
   );
   await flush(12);
+  // the screen is ready: the menu drawn and the table's bill read (Send / Hold read it)
+  await until(() => m.container.querySelector('.mi[aria-label="Paye"]') !== null && reads.n > 0, 'the screen ready');
+  await flush(4);
   return { m, calls, toasts, drafts };
 }
 
@@ -85,7 +113,7 @@ describe('[02b v1.0.38 S6b] Hold on a round for an existing open bill', () => {
     const s = await screen({ answer: { status: 'queued', entry_id: 'Q1' }, orders: [{ billed: false }] });
     s.m.click(s.m.container.querySelector<HTMLElement>('.mi[aria-label="Paye"]'));
     s.m.click(s.m.button('Hold'));
-    await flush(10);
+    await until(() => s.toasts.includes('Held · not sent to hub yet'), 'the queued toast');
     expect(s.calls.map((c) => c[0])).toEqual(['SubmitOrder']);
     const payload = s.calls[0]![1] as { hold?: boolean; order_type: string; seating_id: string; lines: unknown[] };
     expect(payload).toMatchObject({ hold: true, order_type: 'dine_in', seating_id: SEAT });
@@ -98,7 +126,7 @@ describe('[02b v1.0.38 S6b] Hold on a round for an existing open bill', () => {
     const s = await screen({ answer: { status: 'queued', entry_id: 'Q1' }, orders: [{ billed: false }] });
     s.m.click(s.m.container.querySelector<HTMLElement>('.mi[aria-label="Paye"]'));
     s.m.click(s.m.button('Hold'));
-    await flush(10);
+    await until(() => s.calls.length > 0, 'the hold sent');
     expect(s.calls[0]![1]).toMatchObject({ hold: true });
     expect(s.calls[0]![1]).not.toHaveProperty('after_karahi');
   });
@@ -107,7 +135,7 @@ describe('[02b v1.0.38 S6b] Hold on a round for an existing open bill', () => {
     const s = await screen({ answer: { status: 'sent', result: { order_id: 'R2', token: null, groups: [], lines: [] } }, orders: [{ billed: false }] });
     s.m.click(s.m.container.querySelector<HTMLElement>('.mi[aria-label="Paye"]'));
     s.m.click(s.m.button('Hold'));
-    await flush(10);
+    await until(() => s.toasts.includes('Held on the bill — not sent to the kitchen') && nav.to.length > 0, 'the held toast');
     expect(s.toasts).toContain('Held on the bill — not sent to the kitchen');
     expect(nav.to.length).toBeGreaterThan(0);
   });
@@ -116,7 +144,7 @@ describe('[02b v1.0.38 S6b] Hold on a round for an existing open bill', () => {
     const s = await screen({ answer: { status: 'refused', error: { kind: 'api', status: 409, code: 'BILL_NOT_OPEN', details: { bill_id: null, state: 'closed' } } } as EnqueueResult, orders: [{ billed: false }] });
     s.m.click(s.m.container.querySelector<HTMLElement>('.mi[aria-label="Paye"]'));
     s.m.click(s.m.button('Hold'));
-    await flush(10);
+    await until(() => s.toasts.includes('This bill was paid — round not added'), 'the paid toast');
     expect(s.toasts).toContain('This bill was paid — round not added');
     // the cart stays on the screen (its working copy, never a held round): a normal Send starts a new bill
     expect((await s.drafts.list('DV1', 'ST1')).filter((d) => d.held)).toEqual([]);
@@ -127,7 +155,7 @@ describe('[02b v1.0.38 S6b] Hold on a round for an existing open bill', () => {
     const s = await screen({ answer: { status: 'queued', entry_id: 'Q1' }, orders: [] });
     s.m.click(s.m.container.querySelector<HTMLElement>('.mi[aria-label="Paye"]'));
     s.m.click(s.m.button('Hold'));
-    await flush(10);
+    await until(async () => (await s.drafts.list('DV1', 'ST1')).length > 0, 'the device draft');
     expect(s.calls).toEqual([]);
     expect((await s.drafts.list('DV1', 'ST1')).map((d) => d.held)).toEqual([true]);
   });
@@ -140,7 +168,7 @@ describe('[02b v1.0.38 S6b] Hold on a round for an existing open bill', () => {
     expect(notice?.textContent).toContain('This bill was paid — round not added');
     expect(s.calls).toEqual([]);
     s.m.click(s.m.button('Discard', notice!));
-    await flush(8);
+    await until(async () => (await drafts.list('DV1', 'ST1')).length === 0, 'the draft discarded');
     expect(await drafts.list('DV1', 'ST1')).toEqual([]);
   });
 });
@@ -159,12 +187,12 @@ describe('[02b v1.0.39 S6b-5; 05 v1.0.54 R5-1] the round carries the bill the ta
     const s = await screen({ answer: { status: 'queued', entry_id: 'Q1' }, orders: [{ billed: false }] });
     s.m.click(s.m.container.querySelector<HTMLElement>('.mi[aria-label="Paye"]'));
     s.m.click(s.m.button('Hold'));
-    await flush(10);
+    await until(() => s.calls.length > 0, 'the hold sent');
     expect(s.calls[0]![1]).toMatchObject({ hold: true, bill_order_id: 'R1' });
     const t = await screen({ answer: { status: 'queued', entry_id: 'Q2' }, orders: [{ billed: false }] });
     t.m.click(t.m.container.querySelector<HTMLElement>('.mi[aria-label="Paye"]'));
     t.m.click(t.m.button('Send'));
-    await flush(10);
+    await until(() => t.calls.length > 0, 'the round sent');
     expect(t.calls[0]![0]).toBe('SubmitOrder');
     expect(t.calls[0]![1]).toMatchObject({ bill_order_id: 'R1' });
     expect(t.calls[0]![1]).not.toHaveProperty('hold');
@@ -174,7 +202,7 @@ describe('[02b v1.0.39 S6b-5; 05 v1.0.54 R5-1] the round carries the bill the ta
     const s = await screen({ answer: { status: 'queued', entry_id: 'Q1' }, orders: [] });
     s.m.click(s.m.container.querySelector<HTMLElement>('.mi[aria-label="Paye"]'));
     s.m.click(s.m.button('Send'));
-    await flush(10);
+    await until(() => s.calls.length > 0, 'the round sent');
     expect(s.calls[0]![1]).not.toHaveProperty('bill_order_id');
   });
 
@@ -182,13 +210,13 @@ describe('[02b v1.0.39 S6b-5; 05 v1.0.54 R5-1] the round carries the bill the ta
     const s = await screen({ answer: paid, orders: [{ billed: false }] });
     s.m.click(s.m.container.querySelector<HTMLElement>('.mi[aria-label="Paye"]'));
     s.m.click(s.m.button('Send'));
-    await flush(10);
+    await until(() => s.m.container.querySelector('[data-held-paid]') !== null, 'the paid notice');
     const notice = s.m.container.querySelector<HTMLElement>('[data-held-paid]');
     expect(notice?.textContent).toContain('This bill was paid — round not added');
     expect(s.m.text()).not.toMatch(/\bSent\b/);
     expect(s.m.container.querySelector('.cart')?.textContent ?? s.m.text()).toContain('Paye');
     s.m.click(s.m.button('Start a new bill', notice!));
-    await flush(10);
+    await until(() => s.calls.length === 2, 'the new bill sent');
     expect(s.calls).toHaveLength(2);
     expect(s.calls[1]![1]).not.toHaveProperty('bill_order_id');
   });
@@ -202,12 +230,12 @@ describe('[02b v1.0.39 S6b-5; 05 v1.0.54 R5-1] the round carries the bill the ta
       s.m.click(s.m.container.querySelector<HTMLElement>('.mi[aria-label="Paye"]'));
       s.m.click(s.m.button('Send'));
       if (when !== 'before the tap') lk.banner = { kind: 'released_by', table: 'T14' };
-      await flush(10);
+      await until(() => s.m.container.querySelector('[data-held-paid]') !== null, 'the paid notice');
       const notice = s.m.container.querySelector<HTMLElement>('[data-held-paid]');
       expect(notice?.textContent).toContain('This bill was paid — round not added');
       expect(s.m.container.querySelector('[data-lock-banner]')).toBeNull();
       s.m.click(s.m.button('Start a new bill', notice!));
-      await flush(10);
+      await until(() => s.calls.length === 2, 'the new bill sent');
       expect(s.calls).toHaveLength(2);
       expect(s.calls[1]![1]).not.toHaveProperty('bill_order_id');
     });
@@ -217,9 +245,9 @@ describe('[02b v1.0.39 S6b-5; 05 v1.0.54 R5-1] the round carries the bill the ta
     const s = await screen({ answer: paid, orders: [{ billed: false }] });
     s.m.click(s.m.container.querySelector<HTMLElement>('.mi[aria-label="Paye"]'));
     s.m.click(s.m.button('Send'));
-    await flush(10);
+    await until(() => s.m.container.querySelector('[data-held-paid]') !== null, 'the paid notice');
     s.m.click(s.m.button('Discard', s.m.container.querySelector<HTMLElement>('[data-held-paid]')!));
-    await flush(8);
+    await until(async () => (await s.drafts.list('DV1', 'ST1')).length === 0 && nav.to.length > 0, 'the round discarded');
     expect(await s.drafts.list('DV1', 'ST1')).toEqual([]);
     expect(nav.to.length).toBeGreaterThan(0);
   });

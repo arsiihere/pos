@@ -1,4 +1,4 @@
-// 08 v1.4 Part C §4.5 row Q-1 (05 v1.0.75): the bill-close appender list. `CloseSplit` calls every registered appender
+// 08 v1.4 Part C §4.5 row Q-1 (05 v1.0.78): the bill-close appender list. `CloseSplit` calls every registered appender
 // at the last open split, after `OrdersBilled` / `BillClosed`, in the same `drafts` (one append, one transaction). Not
 // at an earlier split, not on `BillClosedEmpty`. The registry mirrors close-business-day's day-close appenders: kept in
 // order, a repeat registration ignored, `reset` for tests. Real commands over HTTP; the in-test appender appends a
@@ -74,7 +74,7 @@ describe('[08c §4.5 Q-1] the bill-close appender registry', () => {
   });
 });
 
-describe('[08c §4.5 Q-1; 05 v1.0.75 §6.12] CloseSplit calls the appenders at the last open split only', () => {
+describe('[08c §4.5 Q-1; 05 v1.0.78 §6.12] CloseSplit calls the appenders at the last open split only', () => {
   beforeEach(async () => {
     registerFiscalAdapter(noneAdapter);
     hub = await startBilling({ open: false });

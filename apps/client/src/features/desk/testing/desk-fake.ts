@@ -159,11 +159,16 @@ export interface FixtureDesk extends DeskData {
   setServiceOn(bill_id: string, on: boolean): void;
   /** ⚠️ 05 v1.0.50 S2: another counter's hold on a bill as the hub would read it (null = none) */
   setHold(bill_id: string, h: BillHold | null): void;
-  /** ⚠️ 05 v1.0.50 S6: lines of a bill not sent to the kitchen yet (hub state only: no block; the closing request fires them) */
-  setUnsent(bill_id: string, lines: Array<{ order_item_id: string; name: string; units: number }>): void;
-  /** ⚠️ 05 v1.0.50 S6: the bill's lines still not sent (empty once its closing request fired them) */
-  unsentOf(bill_id: string): Array<{ order_item_id: string; name: string; units: number }>;
+  /** ⚠️ 05 v1.0.50 S6 (⚠️ 05 v1.0.77 QA17-F5 → 02b DN-B61): lines of a bill not sent to the kitchen yet (hub state only:
+   *  no block). `held` = a line of the bill's round held for payment (its `-held` order): the closing request fires it;
+   *  a line without it is planned and keeps its fire time */
+  setUnsent(bill_id: string, lines: UnsentLine[]): void;
+  /** ⚠️ 05 v1.0.50 S6: the bill's lines still not sent (QA17-F5: the planned ones stay after the close) */
+  unsentOf(bill_id: string): UnsentLine[];
 }
+
+/** ⚠️ 05 v1.0.77 QA17-F5: an unsent line of the fake (`held`: of a round held for payment) */
+export type UnsentLine = { order_item_id: string; name: string; units: number; held?: true };
 
 /** the fixture's in-memory bills and its money rules, for the flows fixture (U2) only */
 export interface FixtureInternals {
@@ -190,7 +195,13 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
   const modes: PaymentModeRow[] = [...FIXTURE_MODES, ...(o.cardMethods ?? [])];
   const deviceName = o.deviceName ?? 'Counter 1';
   const log: Array<{ type: string; payload: unknown }> = [];
-  const unsent = new Map<string, Array<{ order_item_id: string; name: string; units: number }>>();
+  const unsent = new Map<string, UnsentLine[]>();
+  // ⚠️ 05 v1.0.77 QA17-F5 (02b DN-B61): fire = leave the unsent list; `keep` chooses the lines that stay
+  const fireUnsent = (bill_id: string, keep: (l: UnsentLine) => boolean): void => {
+    const left = (unsent.get(bill_id) ?? []).filter(keep);
+    if (left.length === 0) unsent.delete(bill_id);
+    else unsent.set(bill_id, left);
+  };
   // ⚠️ 05 v1.0.50 S2: the bill holds (live 60 s after the last heartbeat); this desk is Sana on `deviceName`
   const holds = new Map<string, BillHold>();
   const myDeviceId = o.deviceId ?? `dev-${deviceName.replace(/\W+/g, '').toLowerCase()}`;
@@ -446,13 +457,17 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
       return ok({ bill_id: b.bill_id, hold: holdHere(b) });
     },
     // ⚠️ 02b v1.0.38 §6.6a S6b: Send on a held round — its lines lose the tag
+    // ⚠️ 05 v1.0.77 QA17-F5 (02b DN-B61): the pay prompt's Send now (`at_pay`) fires the round at once; any other Send
+    // plans it (its lines stay unsent, no longer held: a later Paid leaves them be)
     async sendHeldOrder(p) {
       log.push({ type: 'SendHeldOrder', payload: p });
       for (const b of bills.values()) {
         if (p.order_id !== `${b.bill_id}-held`) continue;
         if (b.closed) return fail(409, 'BILL_NOT_OPEN', { bill_id: null, state: 'closed' });
-        const had = b.lines.some((l) => l[3] === 'held');
+        const had = b.lines.some((l) => l[3] === 'held') || (unsent.get(b.bill_id) ?? []).some((l) => l.held === true);
         b.lines = b.lines.map((l) => (l[3] === 'held' ? [l[0], l[1], l[2]] : l));
+        if (p.at_pay === true) fireUnsent(b.bill_id, (l) => l.held !== true);
+        else if (unsent.has(b.bill_id)) unsent.set(b.bill_id, unsent.get(b.bill_id)!.map(({ order_item_id, name, units }) => ({ order_item_id, name, units })));
         return ok({ order_id: p.order_id, sent: had });
       }
       return fail(404, 'ORDER_NOT_FOUND', { order_id: p.order_id });
@@ -575,8 +590,9 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
       if (b === undefined) return fail(404, 'BILL_NOT_FOUND');
       const held = heldElsewhere(b);
       if (held !== null) return held;
-      // ⚠️ 05 v1.0.50 S6: the close of a dine-in / parking bill fires its unsent lines (a paid-first one keeps them)
-      if (b.seed.type !== 'takeaway') unsent.delete(b.bill_id);
+      // ⚠️ 05 v1.0.50 S6: the close of a dine-in / parking bill fires its round held for payment (a paid-first one
+      // keeps them); ⚠️ 05 v1.0.77 QA17-F5 (02b DN-B61): a planned line keeps its fire time
+      if (b.seed.type !== 'takeaway') fireUnsent(b.bill_id, (l) => l.held !== true);
       const v = viewOf(b);
       if (p.expected_total_minor !== v.splits[0]!.totals.as_paid.total_minor) return fail(409, 'BILL_TOTAL_CHANGED', { total_minor: v.splits[0]!.totals.as_paid.total_minor });
       if (v.splits[0]!.balance_minor > 0) return fail(409, 'BILL_BALANCE_DUE', { balance_minor: v.splits[0]!.balance_minor });

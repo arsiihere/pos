@@ -236,6 +236,19 @@ describe('[05 v1.0.43 DU-24; 05 v1.0.41 DB-5, DB-28; GAPS G-5] the day-close che
     expect(page).not.toHaveBeenCalled();
   });
 
+  // ⚠️ 05 v1.0.76 QA17-13 (MINOR, lead ruling): the checklist lists EVERY unverified wallet — today's (Token 9 JazzCash
+  // Rs 860) too, never only the earlier days'
+  it('[05 v1.0.76 QA17-13] today\'s wallet payments to verify are listed (verify_today), the earlier day\'s as verify_from', async () => {
+    const entries = [
+      { payment_id: 'P1', mode_name: 'JazzCash', amount_minor: 86_000, taken_by_staff_id: 'S-ALI', state: 'unverified' as const },
+      { payment_id: 'P0', mode_name: 'Easypaisa', amount_minor: 50_000, taken_by_staff_id: 'S-ALI', state: 'unverified' as const, from_business_date: '2026-12-08', from_z_no: 1 },
+    ];
+    const { t } = transport(reads({ '/queries/x-report': X({ unverified: { count: 2, amount_minor: 136_000, entries } }) }));
+    const r = await liveManager({ transport: t, modes }).dayCheck();
+    expect(r.ok && r.data.verify_today).toEqual([{ mode_name: 'JazzCash', name: 'Ali', amount_minor: 86_000 }]);
+    expect(r.ok && r.data.verify_from).toEqual([{ business_date: '2026-12-08', z_no: 1, mode_name: 'Easypaisa', name: 'Ali', amount_minor: 50_000 }]);
+  });
+
   it('[05 v1.0.47 QA-3, F39] the X’s open shifts (not counted, not skipped) block with their names — Ali and Sana open, no extra read', async () => {
     const shifts = [
       { staff_id: 'S-ALI', float_minor: 500_000, expected_minor: null, counted_minor: null, variance_minor: null, skipped: false, signoff_state: null },
@@ -316,6 +329,17 @@ describe('[05 v1.0.43 DU-24; 05 v1.0.41 DB-5, DB-28; GAPS G-5] the day-close che
     expect(r.ok && [r.data.fiscal_pending, r.data.fiscal_not_needed]).toEqual([0, true]);
     const today = await liveManager({ transport: transport({ '/queries/x-report': X({ fiscal }), '/queries/open-bills': { bills: [], as_of_seq: 1 } }).t, modes }).today();
     expect(today.ok && today.data.fiscal).toEqual(fiscal);
+  });
+
+  // ⚠️ 05 v1.0.76 QA17-14 (MINOR, lead ruling): an undone free item nets out in Today so far (the Raita comped Rs 120,
+  // then Charge it again: "Free items Rs 120" stayed; DR-0001 printed Comps 120 · Comp removals 1 · 120)
+  it('[05 v1.0.76 QA17-14] Today so far: Free items = the comps less the comps undone (120 − 120 = 0; 300 − 120 = 180)', async () => {
+    const read = async (value_minor: number) =>
+      liveManager({ transport: transport({ '/queries/x-report': X({ comps: { value_minor, voided_minor: 0, removals: { count: 1, value_minor: 12_000 } } }), '/queries/open-bills': { bills: [], as_of_seq: 1 } }).t, modes }).today();
+    const a = await read(12_000);
+    expect(a.ok && a.data.free.value_minor).toBe(0);
+    const b = await read(30_000);
+    expect(b.ok && b.data.free.value_minor).toBe(18_000);
   });
 
   it('[05 v1.0.62 QA9-20 (R9-20)] Today so far: each shift with its times from the X (two shifts of one person apart)', async () => {

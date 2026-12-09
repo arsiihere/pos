@@ -1,6 +1,6 @@
 # 08 — Inventory & Costing — Module Spec v1.4.1 (APPROVED; as-built of the 08c build)
 
-**v1.4.1 — as-built (2026-12-09), owner: "v1.4.1 likho: yes" (lead ruling 2026-12-09).** v1.4 + the **v1.4.1 as-built patch** (before Part C): 08c build decisions AD-1 – AD-45, G-1 – G-5, the 5th uncovered reason `recipe_not_in_config`, its log, the pilot retention note and the Deferred 35-day retention. Cross-spec as-built rows are applied at the `module-08c` → `module-02b-tk` merge. v1.4 is kept as history.
+**v1.4.1 — as-built (2026-12-09), owner: "v1.4.1 likho: yes" (lead ruling 2026-12-09).** v1.4 + the **v1.4.1 as-built patch** (before Part C): 08c build decisions AD-1 – AD-45, G-1 – G-5, the 5th uncovered reason `recipe_not_in_config`, its log, the pilot retention note and the Deferred 35-day retention. Cross-spec as-built rows are applied at the final `module-02b-tk` → `module-08c` sync (AD-47): 05 v1.0.78, 02b v1.0.53, 01a v2.16, 01b v1.18, 00 v1.17. v1.4 is kept as history.
 
 
 **v1.4 — APPROVED (owner 2026-12-08 04:56 PKT, "approve").** Checks: `docs/reviews/08_v1.4_targeted_check.md`, `08_v1.4_spot_check.md` (its findings fixed in place; no further run on the reviewer's advice). **§4.5 rows applied** on `module-02b-tk` @ the merge of 2026-12-08: **05 v1.0.73 → v1.0.74** (Q-1, Q-2), **02b v1.0.48 → v1.0.49** (O-1 – O-3), **01a v2.15 → v2.16** (A-0 – A-3), **01b v1.17 → v1.18** (B-1), **00 v1.16 → v1.17** (H-1), **01c v1.5 → v1.6** (08d C-2 only) — re-taken on 2026-12-08 evening after `module-02b-tk` used 05 v1.0.72 – v1.0.73, 02b v1.0.48 and 00 v1.16, **Foundation v1.18** §6.2 append (F-1, no bump), README; Parts A, B, D carry P-1 – P-5 here. *History:* v1.4 was DRAFT (2026-12-08), for one targeted check, then owner approval. Re-based on `module-02b-tk` @ `c23902199`. **Part C** = 08c **v1.1 DRAFT** (`08c_Sale_Cost_Part_v0.6.md`: hostile run 4 fixed, owner answers of 2026-12-08 incl. the Meal people list). **Part D** = 08d v1.0 + **v1.0.1 patch** (08d recheck fixed, owner answers Q-1 – Q-8). **Part B** gains the additive `partial_items` (Part C row P-5) and two optional `CostItem` flags (Part D Dp-15). **Part D** adds one cross-spec row: **01c C-2** (Dp-20), applied at approval. Fixes of the targeted check of v1.4 (`docs/reviews/08_v1.4_targeted_check.md`) are in Part C (08c draft v0.6) and the Dp rows (Dp-2, Dp-3, Dp-4, Dp-5, Dp-7, Dp-13, Dp-20) with markers in every place its M-5 named. v1.3's §4.5 applications (05 v1.0.64, 02b v1.0.43, 01a v2.14, 01b v1.18, 00 v1.16) were withdrawn before merge (those numbers were taken on `module-02b-tk`); they are applied at approval on the then-free numbers. Reviews: `docs/reviews/08c_v1.0_hostile_run4.md`, `docs/reviews/08d_v1.0_hostile_recheck.md`. v1.3 kept as history.
@@ -1250,7 +1250,7 @@ Packet / CK recipes, `visibility_scope`, `ck_only`, a CK hub (D10, R7); `require
 
 **v1.4.1 — as-built (2026-12-09).** Records what the 08c build on `module-08c` (Z1 board `docs/plans/08c-status.md` @ `6647bbfd`, tk sync @ `2b6c2281`) decided where the code and Part C v1.1 differed: AD-1 – AD-46 and the ruled G-1 – G-6 (owner rulings 2026-12-08 / 09). **No behaviour change beyond what the owner ruled during the build** (G-1 – G-3, the naan verdict / `recipe_not_in_config`, the log placement, the pilot retention). Rows below override the Part B / C text they name; the most-read places carry a "⚠️ Changed by 08 v1.4.1 (AD-n)" marker. Wording marked **(board)** is the board's own text.
 
-**Cross-spec rows (§B – §F below)** are as-built notes for 05, 02b, 01a, 01b, 00. They are applied on each target's **next free version when `module-08c` is merged into `module-02b-tk`** (the tk sync, PR #659 → `module-08c` @ `2b6c2281`, renumbered 08c's own versions: 02b v1.0.49 → **v1.0.50**, 05 v1.0.74 → **v1.0.75**, AD-46), with markers in the named sections — the Part C §4.5 rule.
+**Cross-spec rows (§B – §F below)** are as-built notes for 05, 02b, 01a, 01b, 00. They are applied on each target's **next free version when `module-08c` is merged into `module-02b-tk`** (the tk sync, PR #659 → `module-08c` @ `2b6c2281`, renumbered 08c's own versions: 02b v1.0.49 → **v1.0.50**, 05 v1.0.74 → **v1.0.75**, AD-46), with markers in the named sections — the Part C §4.5 rule. **Applied at the final sync (lead / owner 2026-12-09, AD-47):** `module-02b-tk` @ `5bd65b6d` merged into `module-08c` (PR #684): **05 v1.0.78** (on the module's v1.0.77), **02b v1.0.53** (on v1.0.52), **01a v2.16** (on v2.15), **01b v1.18** (on v1.17), **00 v1.17** (on v1.16); each = the module's newest, all its text and markers kept, + 08c's delta + the rows below as "⚠️ Changed by 08 v1.4.1 (AD-n)" in its 08c section. The interim 02b v1.0.50 / 05 v1.0.75 (AD-46) are history: their reservation was cancelled.
 
 #### A. This file (Parts B, C) — applied here
 
@@ -1288,11 +1288,12 @@ Packet / CK recipes, `visibility_scope`, `ck_only`, a CK hub (D10, R7); `require
 | AD-11 | C3 / C4a | cite | `reopen-bill.ts` is `apps/hub/src/billing/commands/reopen-bill.ts:167–168`. |
 | AD-18 | §2 | cite | `close-business-day.ts:45–56` / `:106–121` (spec `:43–55` / `:101–121`). |
 | AD-33 | **Part B** test 28 | text | "Part B test 28's guard ('no hub projection reads the key') exempts `apps/hub/src/inventory/` and its importers (Part B M-5: used lazily by 08c)." |
-| **AD-46** | Part C §4.5 Q-1 / Q-2 / O-1 – O-3 version targets | cite | "tk sync PR #659 (merge commit, `module-08c` @ `2b6c2281`): 08c's 02b file is **v1.0.50**, 05 file **v1.0.75**; the module's 02b v1.0.49 / v1.0.51 and 05 v1.0.74 kept byte for byte. 00 v1.17, 01a v2.16, 01b v1.18, 01c v1.6, Foundation v1.18 unchanged. Migrations hub `0042`, cloud `0028` unchanged." |
+| **AD-46** | Part C §4.5 Q-1 / Q-2 / O-1 – O-3 version targets | cite | "tk sync PR #659 (merge commit, `module-08c` @ `2b6c2281`): 08c's 02b file is **v1.0.50**, 05 file **v1.0.75**; the module's 02b v1.0.49 / v1.0.51 and 05 v1.0.74 kept byte for byte. 00 v1.17, 01a v2.16, 01b v1.18, 01c v1.6, Foundation v1.18 unchanged. Migrations hub `0042`, cloud `0028` unchanged." **Superseded by AD-47** (final numbers 02b v1.0.53, 05 v1.0.78). |
+| **AD-47** | Part C §4.5 version targets, final | cite | "Lead 2026-12-09: the 02b v1.0.50 / 05 v1.0.75 reservation is cancelled (the module moved past them). Final sync PR #684 (merge commit): 05 **v1.0.78** on v1.0.77, 02b **v1.0.53** on v1.0.52, 01a v2.16, 01b v1.18, 00 v1.17 (still free), each the module's newest + 08c's delta + §B – §F as built. Migrations hub `0042`, cloud `0028` (still the next free; the module's last are `0041` / `0027`)." |
 | G-6 (ruled a) | — (not 08c) | follow-up | `02b-tk-qa4.spec.ts:128` (tablet-landscape): menu-room race (`useMenuRoom`, 01d `features/alerts/Banner.tsx`) vs the takeaway screen; pre-existing on `module-02b-tk` `7002cb18`; owner 02b/01d. A real tablet UX bug (the banner can cover menu tiles): fix on `module-02b-tk` before QA17. #659 used its one fresh run on it. |
 
 
-#### B. 05 Billing (→ next after v1.0.75)
+#### B. 05 Billing (applied as **v1.0.78** on the module's v1.0.77, AD-47)
 
 | AD | Section | Kind | Proposed text |
 |---|---|---|---|
@@ -1302,9 +1303,9 @@ Packet / CK recipes, `visibility_scope`, `ck_only`, a CK hub (D10, R7); `require
 | G-5 (ruled a) | — (not 08c) | follow-up | **#646 (b1) gate red on 05-net-flows CR-3/CR-8 (d)** (`05-net-flows.spec.ts:171`, kiosk: "Try again" not seen in 15 s): pre-existing timing flake, 02b/05-owned — the dropped close-split reply leaves "Try again" on screen only ~90–200 ms (the close's live frames → CR-8 finishPay resend clears it); Playwright polling (0/20/70/170/270 ms, then every 500 ms) can miss it. CI 1/56 without b1; local 18/18 both trees; b1 adds no frame / reply change / latency. Side note: three close frames → 3 idempotent close-split resends in 2 ms (both trees). **Ruled 2026-12-08 (a):** one re-run of #646 (module-08c merged in after q2); red again → report and hold; test untouched. Fix belongs to 02b/05 (hold the frames / the re-read until the error is asserted, or an observer). **Rule amendment (owner 2026-12-08):** a fresh run = a small real task commit (e.g. its board line) or a re-cut onto current `module-08c` as a new branch / PR; **never merge `module-08c` into a task branch**; only #633 uses a merge commit. No 08 text. |
 | G-4 (ruled a) | — (not 08c) | follow-up | **#633 (module-02b-tk → module-08c sync) gate red on QA6-33** (`05-desk-qa6-screens.spec.ts:568`, kiosk): pre-existing desk race on module-02b-tk (hold TTL 10 s vs WS silence 10 s + reconnect; passes only via the frozen test-hub clock re-read); fails on e6de10f2 too (trace on 2/4; CI 5/77 without 08c vs 3/17 with, p≈0.15); no 08c code on the path. Test also expects 'Type the code again' (real text lowercase, shown only after `*`). **Ruled 2026-12-08 (a):** #633 parked (open, no CI retry, test untouched). Blocked on 02b/05: when their QA6-33 fix lands on module-02b-tk → merge it into #633 again, merge #633 as a merge commit on green. 08c lanes continue on module-08c; any lane that needs a tk change → stop and ask. No 08 text. |
 
-#### C. 02b Ordering (→ v1.0.50 as renumbered, AD-32, AD-46; as-built on the next free number, v1.0.52 or later)
+#### C. 02b Ordering (applied as **v1.0.53** on the module's v1.0.52, AD-47; was: → v1.0.50 as renumbered, AD-32, AD-46)
 
-**Carry-forward rule (AD-46; owner-side ruling 2026-12-09):** `module-02b-tk`'s **v1.0.51** (QA16) is built on v1.0.49 and does **not** carry 08c's rows O-1 – O-3. The 02b version cut at the `module-08c` → `module-02b-tk` merge (v1.0.52 or the next free) is built on the module's latest (v1.0.51 or later) and **re-applies O-1 – O-3 with their "⚠️ Changed by 08c v1.1" markers from v1.0.50**, plus the as-built rows below, in one changelog entry. No 02b text is lost or chosen between: both lines merge.
+**Superseded (AD-47, owner 2026-12-09):** at the final sync the 08c file was built on the module's newest (v1.0.52) as **v1.0.53**, so the carry-forward rule below is resolved by construction. *History:* **Carry-forward rule (AD-46; owner-side ruling 2026-12-09):** `module-02b-tk`'s **v1.0.51** (QA16) is built on v1.0.49 and does **not** carry 08c's rows O-1 – O-3. The 02b version cut at the `module-08c` → `module-02b-tk` merge (v1.0.52 or the next free) is built on the module's latest (v1.0.51 or later) and **re-applies O-1 – O-3 with their "⚠️ Changed by 08c v1.1" markers from v1.0.50**, plus the as-built rows below, in one changelog entry. No 02b text is lost or chosen between: both lines merge.
 
 
 | AD | Section | Kind | Proposed text |
@@ -1314,7 +1315,7 @@ Packet / CK recipes, `visibility_scope`, `ck_only`, a CK hub (D10, R7); `require
 | AD-31 | O-1 (2), (3) | text | "`CompMeta`'s three fields are required (ledger, remove-items, set-line-weight tests set them); `sale_cost.consumer_dropped` logged after the line guard." |
 | AD-29 | O-2, §8 | text | "The staff-meal picker = `staff-roster` PIN staff + `no_pin_staff` (00 §6.19 as built)." |
 
-#### D. 01a Restaurant setup (→ next after v2.16)
+#### D. 01a Restaurant setup (applied in **v2.16** on the module's v2.15, AD-47)
 
 | AD | Section | Kind | Proposed text |
 |---|---|---|---|
@@ -1323,7 +1324,7 @@ Packet / CK recipes, `visibility_scope`, `ck_only`, a CK hub (D10, R7); `require
 | AD-6 | A-1 | cite | default branch insert at `apps/cloud/src/cli/issue-registration-code.ts:93`. |
 | AD-2 / AD-18 | A-3 | cite | 05's registration `billing/index.ts:186`; `close-business-day.ts:45–56`, `:106–121`. |
 
-#### E. 01b Staff roles (→ next after v1.18)
+#### E. 01b Staff roles (applied in **v1.18** on the module's v1.17, AD-47)
 
 | AD | Section | Kind | Proposed text |
 |---|---|---|---|
@@ -1333,7 +1334,7 @@ Packet / CK recipes, `visibility_scope`, `ck_only`, a CK hub (D10, R7); `require
 | AD-29 | B-1 as-built (board) | text | cross-reference to 00 §6.19 `no_pin_staff`. |
 | AD-9 | §6.8 / `AuditEntity` | text (note) | "`AuditEntity` gains `'meal_person'`; it still lacks `recipe` / `recipe_version` (pre-existing, not 08c's)." |
 
-#### F. 00 Hub platform access (→ next after v1.17) and Foundation
+#### F. 00 Hub platform access (applied in **v1.17** on the module's v1.16, AD-47) and Foundation (v1.18, no bump)
 
 | AD | Section | Kind | Proposed text |
 |---|---|---|---|

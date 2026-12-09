@@ -459,11 +459,14 @@ export function ShiftSide({ shift, cash }: { shift: DeskShift; cash: number | nu
   const hasWallet = shift.takings.some((x) => x.mode_kind === 'static_qr');
   const wallets = net((x) => x.payment_class === 'digital' && x.mode_kind === 'static_qr');
   const petty = shift.petty.filter((x) => x.kind === 'out').reduce((a, x) => a + x.amount_minor, 0);
+  const pettyIn = shift.petty.filter((x) => x.kind === 'in').reduce((a, x) => a + x.amount_minor, 0);
   const rows: Array<[ReactNode, ReactNode]> = [
     [dt('shift.card'), <Money m={card} />],
     ...(hasWallet ? ([[t('billing.shift.wallets'), <Money m={wallets} />]] as Array<[string, ReactNode]>) : []),
     [dt('shift.cash'), cash === null ? <span className="muted dk-u3-hidden">{dt('desk.take.cash_hidden')}</span> : <Money m={cash} />],
     [dt('shift.petty'), <Money m={-petty} />],
+    // ⚠️ 05 v1.0.76 QA17 NIT 34: the cash put in too ("+1,000" was missing)
+    ...(pettyIn > 0 ? ([[t('desk.sm4.petty_in'), <Money m={pettyIn} />]] as Array<[string, ReactNode]>) : []),
     [dt('shift.advances'), <Money m={shift.open_advances_minor} />],
     // ⚠️ 05 v1.0.50 R3-Q4 (MUST RUN 6): the cash taken to the safe this shift
     [
@@ -592,6 +595,10 @@ function ShiftResult(p: ShiftCloseProps & { shift: DeskShift; result: Result; co
                 ['desk.sm4.cash_taken', lines.cash_taken_minor],
                 ['desk.sm4.cash_back', -lines.cash_back_minor],
                 ['desk.sm4.net_cash', lines.net_cash_minor],
+                // ⚠️ 05 v1.0.76 QA17-4: every line the paper prints, so the screen adds up to Expected
+                ...(pettyIn !== 0 ? ([['desk.sm4.petty_in', pettyIn]] as const) : []),
+                ...(pettyOut !== 0 ? ([['desk.sm4.petty_out', -pettyOut]] as const) : []),
+                ...(sh.cash_to_safe.amount_minor !== 0 ? ([['desk.sm4.to_safe', -sh.cash_to_safe.amount_minor]] as const) : []),
                 ...(lines.advances_returned_minor !== 0 ? ([['desk.sm4.advances_returned', lines.advances_returned_minor]] as const) : []),
                 ['desk.sm4.expected', r.expected_minor],
                 ['desk.sm4.counted', counted],
@@ -599,7 +606,7 @@ function ShiftResult(p: ShiftCloseProps & { shift: DeskShift; result: Result; co
               ] as const
             ).map(([k, m]) => (
               <div key={k} className="dk-kv">
-                {t(k)}
+                {k === 'desk.sm4.to_safe' ? fill(t(k), { n: String(sh.cash_to_safe.count) }) : t(k)}
                 <Money m={m} />
               </div>
             ))}

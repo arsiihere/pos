@@ -3,7 +3,7 @@ import type { FastifyBaseLogger } from 'fastify';
 import type { HubConfig } from '../config/schema.js';
 import type { WriterTx } from '../engine-host/writer.js';
 import { slipPrinterRow } from './bill-routes.js';
-import { queueSlipJob, rootOf, slipDoc, slipHeld, slipParts, slipSettingOn, TOKEN_SLIP_COLUMNS, type TokenOrder, type TokenOrderSlipPart } from './commands/print-takeaway-slip.js';
+import { queueSlipJob, rootOf, slipDoc, slipDue, slipHeld, slipParts, slipSettingOn, TOKEN_SLIP_COLUMNS, type TokenOrder, type TokenOrderSlipPart } from './commands/print-takeaway-slip.js';
 import { tokenReadyOf } from './render/ready-at.js';
 
 // 03c v1.0.16 §3.11 trigger 1, §4.2 `queueTakeawaySlipOnSubmit` (task 32; 02b-TK R6; hostile run 1): the Send · pay
@@ -82,7 +82,9 @@ export function queueTakeawaySlipOnSubmit(tx: WriterTx, input: SubmitSlipInput, 
       slipHookTestHooks.beforeBuild?.();
       // ⚠️ 03c v1.0.18 RT-2 (05 v1.0.56 L1, R5-54): the token's stored time (the new order is folded already)
       const ready_at = tokenReadyOf(orders.filter((o) => o.order_id === input.order_id || earlier.includes(o.order_id)));
-      const doc = slipDoc(deps.config, tx.clock, { reprint: false, token: input.token, root, ready_at, parts }, printer.paper_width_mm, deps.log);
+      // ⚠️ 03c v1.0.29 PQ17-3 (QA17-15): the amount to pay = the bill's totals (05 §6.2a keyBalances, +1 statement)
+      const due = slipDue(tx.db, orders.find((o) => o.order_id === root.order_id)?.bill_key ?? null);
+      const doc = slipDoc(deps.config, tx.clock, { reprint: false, token: input.token, root, ready_at, parts, due }, printer.paper_width_mm, deps.log);
       const { job_id } = queueSlipJob(tx, printer.printer_id, doc, root.order_id);
       return { printed: true, job_id, skipped: null };
     })();

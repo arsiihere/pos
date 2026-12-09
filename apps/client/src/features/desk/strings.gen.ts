@@ -4,6 +4,7 @@
 // space (bill.table, bill.token, bill.car), by hand.
 // ⚠️ 05 v1.0.70 QA12-5: "desk.keys.open" reworded by hand to R11-1's rule ("Enter opens an exact match").
 // ⚠️ 05 v1.0.74 QA16-22: "desk.g.tk_not_ready" added by hand (a takeaway token not asked is never "Still eating").
+// ⚠️ 05 v1.0.77 QA17-F4: "split.left_by" added by hand (the split footer names the picked method).
 // every 05-DESK key, en + ur. Do not edit by hand: regenerate when the hand-off strings change. Numbers, money, times,
 // tokens, plates and bill numbers are never inside a string: they fill {slots} and render LTR (05 v1.0.43 DU-29).
 export const DESK_STRINGS = {
@@ -169,6 +170,7 @@ export const DESK_STRINGS = {
   "split.now": ["paying now", "ابھی ادا کر رہا ہے"],
   "split.waiting": ["waiting", "انتظار"],
   "split.left": ["{n} people left · {m}", "{n} افراد باقی · {m}"],
+  "split.left_by": ["{n} people left · {m} by {method}", "{n} افراد باقی · {method} سے {m}"], // ⚠️ 05 v1.0.77 QA17-F4: added by hand
   "split.undo": ["Change split", "تقسیم بدلیں"],
   "split.drag": ["Tap items to put them on a person", "آئٹم پر ٹیپ کر کے کسی فرد کو دیں"],
   "split.unplaced": ["{n} items not placed yet", "{n} آئٹم ابھی کسی کو نہیں دیے"],
@@ -194,7 +196,7 @@ export const DESK_STRINGS = {
   "disc.sent": ["Sent to Imran (manager) · {n} min", "عمران (مینیجر) کو بھیجا · {n} منٹ"],
   "disc.withdraw": ["Take back", "واپس لیں"],
   "disc.moved": ["{n} moved to “Waiting for a manager”. Next bill opened.", "{n} “مینیجر کا انتظار” میں چلا گیا۔ اگلا بل کھل گیا۔"],
-  "disc.approved": ["Imran approved {n} off on {b} — it’s back at the top", "عمران نے {b} پر {n} کی رعایت منظور کی — بل واپس سب سے اوپر"],
+  "disc.approved": ["Discount {n} off on {b} approved — it is back, in its place", "{b} پر {n} کی رعایت منظور — بل اپنی جگہ واپس"], // ⚠️ 05 v1.0.76 QA17-9: by hand (no jump; never a fixed name)
   "disc.open": ["Open", "کھولیں"],
   "paid.col.bill": ["Bill no.", "بل نمبر"],
   "paid.col.who": ["Table / token", "میز / ٹوکن"],

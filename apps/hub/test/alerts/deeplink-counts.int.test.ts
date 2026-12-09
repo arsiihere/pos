@@ -50,12 +50,13 @@ const V125 = {
   /** whole AnswerRequest reject command, writer db (inject), linked kind without result_also_to
    *  (+1 since 05 task 7: the `billing` projection checkpoint UPDATE per append; +1 since 05 task 8: the `shifts` one;
    *  +1 since 05 task 11: the `billing_prints` one; +1 since 05a task 6: the `device_profiles` one;
-   *  [08c k1] +1: the `sale_cost` checkpoint UPDATE (08 Part C §5.1, C19 / OQ-11 (a); 00 M48, one per registered projection per append) */
-  rejectWithout: 67,
+   *  [08c k1] +1: the `sale_cost` checkpoint UPDATE (08 Part C §5.1, C19 / OQ-11 (a); 00 M48, one per registered projection per append);
+   *  +1 since 02a v1.1.25 DN-78: the `table_ordering` one) */
+  rejectWithout: 68,
   /** … linked kind with result_also_to, the :also raised (holder ≠ requester) */
-  rejectWithAlso: 77, // [08c k1] +1 (sale_cost checkpoint; C19 / OQ-11 (a))
+  rejectWithAlso: 78, // [08c k1] +1 (sale_cost checkpoint; C19 / OQ-11 (a)); +1 02a v1.1.25 DN-78 (table_ordering)
   /** … linked kind with result_also_to, the :also dropped (holder = requester): +2 over without, as 01d #67 */
-  rejectWithAlsoDropped: 69, // [08c k1] +1 (sale_cost checkpoint; C19 / OQ-11 (a))
+  rejectWithAlsoDropped: 70, // [08c k1] +1 (sale_cost checkpoint; C19 / OQ-11 (a)); +1 02a v1.1.25 DN-78 (table_ordering)
 };
 
 async function directory(): Promise<DirectoryInput> {

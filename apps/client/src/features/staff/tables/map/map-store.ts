@@ -26,6 +26,9 @@ const TABLE_FRAMES: ReadonlySet<string> = new Set([
   'BillClosedEmpty',
   // ⚠️ 02a v1.1.9 (05 row T-4): a tile mark of an open seating may have changed; the map re-reads once (debounced)
   'TableMarksChanged',
+  // ⚠️ 02a v1.1.25 DN-78 (QA17-7): "<name> ordering" on a free tile
+  'TableOrderingStarted',
+  'TableOrderingEnded',
 ]);
 
 /**

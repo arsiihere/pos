@@ -166,7 +166,7 @@ export function ManagerHome(p: ManagerHomeProps) {
             <Tm>{clockText(r.at, p.utcOffsetMs)}</Tm>
           </small>
           {/* ⚠️ 05 v1.0.65 QA10-3 / QA10-4: the amount and the facts as the phone card and the inbox say them (alerts/request-facts) */}
-          {r.kind !== undefined && <RequestFactsLine alert_id={r.alert_id} kind={r.kind} amount_minor={r.amount_minor} className="dk-u4-small" />}
+          {r.kind !== undefined && <RequestFactsLine alert_id={r.alert_id} kind={r.kind} amount_minor={r.amount_minor} className="dk-u4-small" noReason={r.reason !== null} />}
           {r.amount_minor !== null && <span className="num" data-amount="">{cardAmountText(r.amount_minor, r.card_key == null ? null : { kind_label_key: r.card_key })}</span>}
         </div>
       ))}

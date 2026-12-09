@@ -20,7 +20,7 @@
 // The Z list is 1 statement with a cursor (F §6.3), the stored `ZReportIssued.report` and its staff names, and
 // (05 v1.0.32 R-93) each Z's `print` state in the same statement.
 // Logs carry ids only: `buildReport`'s warnings go to the hub log as { code, reopen_id, credit_invoice_id }.
-import { heldItems, unbilledOrders, type HeldBill, type UnbilledOrder } from '../lanes/day-close.js';
+import { heldItems, kitchenOpen, unbilledOrders, type HeldBill, type KitchenOpen, type UnbilledOrder } from '../lanes/day-close.js';
 import { MANAGER_REQUEST_FILTER } from '../manager-requests.js';
 import { buildReport, DomainError, type ReportDocInput, type ReportInput, type ReportWarning } from '@pos/domain';
 import type { BranchConfig } from '@pos/events';
@@ -611,6 +611,9 @@ export interface XReportLiveView extends XReportView {
   /** ⚠️ 05 v1.0.74 QA16-17 (additive, R29): the held (unsent) rounds the day close refuses over (the guard's own
    *  `held_items` list) — the checklist names them up front, never only after Carry or Close was tried */
   held_orders: HeldBill[];
+  /** ⚠️ 05 v1.0.76 QA17-19 (additive, R29): the kitchen still working — paid lines not fired, cooking, not served /
+   *  handed over, late — the day-close checklist's "Kitchen still working" */
+  kitchen_open: KitchenOpen;
 }
 
 /** 05 v1.0.32 §6.26 (R-93): the state of a Z's latest print job; 'expired' = its 03c row was swept by retention. */
@@ -640,7 +643,7 @@ export function requireViewReports(directory: StaffDirectory, staffId: string | 
 }
 
 /**
- * §6.26 X: the open day through `buildReport`. ⚠️ 05 v1.0.74 QA16-17: + the held rounds (1). ⚠️ 05 v1.0.72 QA14-10: + the previous close (1). 12 statements (⚠️ 05 v1.0.47 QA-3: + the open shifts; ⚠️ 05 v1.0.41
+ * §6.26 X: the open day through `buildReport`. ⚠️ 05 v1.0.76 QA17-19: + the kitchen still working (1). ⚠️ 05 v1.0.74 QA16-17: + the held rounds (1). ⚠️ 05 v1.0.72 QA14-10: + the previous close (1). 12 statements (⚠️ 05 v1.0.47 QA-3: + the open shifts; ⚠️ 05 v1.0.41
  * DB-4 / DB-5: + 1; 05 v1.0.40 DG-12: was 8); 0 when refused.
  */
 export function xReport(ctx: QueryCtx, warn?: Warn): XReportLiveView {
@@ -660,7 +663,8 @@ export function xReport(ctx: QueryCtx, warn?: Warn): XReportLiveView {
   const prev_closed_at = prev?.issued_at ?? null;
   const prev_day = prev === undefined ? null : { business_date: prev.business_date, z_no: prev.z_no }; // ⚠️ 05 v1.0.72 QA14-21
   const held_orders = heldItems(ctx.db, ctx.state)?.details.orders ?? []; // 18 ⚠️ 05 v1.0.74 QA16-17
-  return { report, staff_names, open_shifts: open.map((s) => ({ ...s, is_drawer: s.drawer_device_id !== null })), waiting, day_opened_at: day.opened_at, unbilled_orders, prev_closed_at, prev_day, held_orders };
+  const kitchen_open = kitchenOpen(ctx.db, ctx.state, ctx.now); // 19 ⚠️ 05 v1.0.76 QA17-19
+  return { report, staff_names, open_shifts: open.map((s) => ({ ...s, is_drawer: s.drawer_device_id !== null })), waiting, day_opened_at: day.opened_at, unbilled_orders, prev_closed_at, prev_day, held_orders, kitchen_open };
 }
 
 export const XReportQuery = z.object({}).strict();

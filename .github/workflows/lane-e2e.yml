@@ -5,8 +5,8 @@
 # gate.yml on the same push. A lane's pre-push check = both workflows green on the pushed head; a PR only after that.
 # The day close journey is NOT here: gate.yml's kiosk e2e job already runs it on the same push, per language on a
 # fresh hub at two times of day (lead review, PR for lane-e2e).
-# Jobs per push: 10 e2e shards here + 8 in gate.yml at once (the two result jobs run after) = 18 running
-# (owner 2026-12-08: cap 18 for a ~10-min run; GitHub Free: 20 concurrent).
+# Jobs per push: 11 e2e shards here + 7 in gate.yml at once (the two result jobs run after) = 18 running
+# (owner 2026-12-08: cap 18 for a ~10-min run; GitHub Free: 20 concurrent; owner 2026-12-09: ~7 min).
 name: lane-e2e
 
 on:
@@ -32,7 +32,9 @@ jobs:
       fail-fast: false
       matrix:
         # owner 2026-12-08 (CI speed): shards are cut by MEASURED time per spec file (tools/ci/e2e-shard.mjs +
-        # tools/ci/e2e-timings.json), not by file order — order-based shards ran 6 to 17 min. Kiosk 6, tablet 4.
+        # tools/ci/e2e-timings.json), not by file order — order-based shards ran 6 to 17 min. Owner 2026-12-09 (CI speed 2):
+        # the golden service is split into ~2-min chunk files, so no single file sets the wall time; kiosk 6, tablet 5
+        # (the 11th shard is the slot the day close freed: one job for both languages).
         include:
           - { project: kiosk, n: 6, i: 1 }
           - { project: kiosk, n: 6, i: 2 }
@@ -40,10 +42,11 @@ jobs:
           - { project: kiosk, n: 6, i: 4 }
           - { project: kiosk, n: 6, i: 5 }
           - { project: kiosk, n: 6, i: 6 }
-          - { project: tablet-landscape, n: 4, i: 1 }
-          - { project: tablet-landscape, n: 4, i: 2 }
-          - { project: tablet-landscape, n: 4, i: 3 }
-          - { project: tablet-landscape, n: 4, i: 4 }
+          - { project: tablet-landscape, n: 5, i: 1 }
+          - { project: tablet-landscape, n: 5, i: 2 }
+          - { project: tablet-landscape, n: 5, i: 3 }
+          - { project: tablet-landscape, n: 5, i: 4 }
+          - { project: tablet-landscape, n: 5, i: 5 }
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6

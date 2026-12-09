@@ -815,8 +815,8 @@ describe('[05 §6.2] GET /queries/open-bills', () => {
     const rows = await list();
     expect(rows).toHaveLength(40);
     const at40 = await handlerStatements(cashier, 'open-bills', {});
-    expect(at1).toBe(4); // ⚠️ 05 v1.0.70 QA12-3: + the give-backs (3 → 4)
-    expect(at40).toBe(4);
+    expect(at1).toBe(5); // ⚠️ 05 v1.0.70 QA12-3: + the give-backs (3 → 4); ⚠️ 05 v1.0.76 QA17-8: + the day DR (4 → 5)
+    expect(at40).toBe(5);
   });
 });
 

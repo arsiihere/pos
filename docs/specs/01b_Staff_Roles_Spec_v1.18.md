@@ -2,9 +2,17 @@
 
 ## 08c chip kinds on the settings wire (owner 2026-12-08) — v1.18
 
-**v1.18 — APPROVED (owner 2026-12-08 04:56 PKT, "approve"; with module 08 v1.4 (08c v1.1 = Part C, 08d v1.0.1 = Part D)).** Applies the module-08 §4.5 rows below (08 v1.4 Part C §4.5 / Part D §4.5; reviews `docs/reviews/08c_*`, `08d_v1.0_hostile_recheck.md`, `08_v1.4_*`). Markers "⚠️ Changed by 08c v1.1 (row X)" / "⚠️ Changed by 08d v1.0.1 (row X)" sit in every section a row names. v1.17 is kept as history.
+**v1.18 — APPROVED (owner 2026-12-08 04:56 PKT, "approve"; with module 08 v1.4 (08c v1.1 = Part C, 08d v1.0.1 = Part D)).** Applies the module-08 §4.5 rows below (08 v1.4 Part C §4.5 / Part D §4.5; reviews `docs/reviews/08c_*`, `08d_v1.0_hostile_recheck.md`, `08_v1.4_*`). Markers "⚠️ Changed by 08c v1.1 (row X)" / "⚠️ Changed by 08d v1.0.1 (row X)" sit in every section a row names. **Final sync (lead 2026-12-09, AD-47):** built on the module's newest **v1.17**, whose text and "Changed by" markers all stand; 08c's delta (the rows below and their markers) re-applied on it, plus the 08 v1.4.1 as-built notes. The module still had v1.17 as its newest, so 08c keeps v1.18. v1.17 is kept as history.
 
 - **Row B-1** (**01b v1.17 → next**, §6.10 (its PATCH statement line), `packages/events/src/admin/staff.ts` `BranchEngineSettings`): `comp_reason_chip_kinds: z.array(z.enum(COMP_CATEGORIES))`. Chips are matched by `trim(lower(label))`, first match (C9). Three PATCH shapes (run 4 m-10): **chips + kinds** → taken as sent, lengths must match; **chips alone** → the stored row is read (+1 read), unchanged labels keep their kinds, new labels get `'other'`; **kinds alone** → length checked against the stored chips (the same +1 read). A length mismatch → `400 VALIDATION_FAILED { issues: [{ path: 'comp_reason_chip_kinds' }] }`. The generic settings PATCH (`staff-roles/repository.ts:807`, `SET ${assignments}` over `BRANCH_ENGINE_SETTING_KEYS`) follows the same rules; **§6.10's statement line gains + 1**. The fixture `apps/cloud/test/config-sync/snapshot-v4.int.test.ts:145` (2 chips) also sets 2 categories (run 2 n-10, run 4 M-5) (why: C9)
+
+**As built (08 v1.4.1 §E, applied at the final sync):**
+
+- ⚠️ Changed by 08 v1.4.1 (AD-27) — §6.10 PATCH statement line (text): **(board)** "+1" → "**+0** (the locked branch row read carries the stored chips); pinned at 7."
+- ⚠️ Changed by 08 v1.4.1 (AD-34) — B-1 wire (text): "`BranchEngineSettings.comp_reason_chip_kinds` is **required** on the branch read wire (PATCH stays partial); `staff-roles/service.ts` no longer defaults it."
+- ⚠️ Changed by 08 v1.4.1 (AD-20) — B-1 (text): "The branch-settings version hash includes the kinds → one `CONFIG_STALE` per open owner app at deploy."
+- ⚠️ Changed by 08 v1.4.1 (AD-29) — B-1 as-built (board) (text): cross-reference to 00 §6.19 `no_pin_staff`.
+- ⚠️ Changed by 08 v1.4.1 (AD-9) — §6.8 / `AuditEntity` (text (note)): "`AuditEntity` gains `'meal_person'`; it still lacks `recipe` / `recipe_version` (pre-existing, not 08c's)."
 
 ## v1.17 — fold (owner 2026-11-29 DESK-BUILD; lane `lane-05/desk-build`)
 

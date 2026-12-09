@@ -161,6 +161,8 @@ export interface FloorTileProps {
   waiting?: boolean;
   /** ⚠️ 02a v1.1.16 §8 (#91): queued commands for this table dropped as TABLE_SEATING_CHANGED ("1 not sent") */
   notSent?: number;
+  /** ⚠️ 02a v1.1.23 DN-74: a restored unsent order of this table the sign-in did not open ("1 order not sent") */
+  unsent?: boolean;
   /** Q-16: when this device sent a call (hub clock ms) */
   callSentAt?: number | null | undefined;
   /** Q-25: the zone heading's assignee (null = the heading names none); undefined = not in a zone section */
@@ -235,6 +237,9 @@ export function tileNumber(tile: MapTile, nowMs: number, utcOffsetMs = 0): { lab
 export function tileWho(tile: MapTile, staffId: string | null): { text: string; me: boolean; lock: boolean } | null {
   // ⚠️ 05 v1.0.68 QA11 NIT: nobody is "ordering" on a paid table (a lock left open from before the payment says nothing)
   if (tile.lock !== null && tile.state !== 'NEEDS_CLEANING' && !tile.lock.mine && tile.lock.staff_id !== staffId) return { text: fill(t('dn.t.ordering'), { name: tile.lock.name ?? '' }), me: false, lock: true };
+  // ⚠️ 02a v1.1.25 DN-78 (QA17-7): a free table someone else has the order screen open on (before the first send)
+  const o = tile.ordering ?? null;
+  if (tile.state === 'FREE' && o !== null && !o.mine && o.staff_id !== staffId) return { text: fill(t('dn.t.ordering'), { name: o.name ?? '' }), me: false, lock: true };
   if (tile.holder === null) return null;
   if (tile.holder.staff_id === staffId) return { text: t('dn.t.you'), me: true, lock: false };
   return { text: tile.holder.name ?? '', me: false, lock: false };
@@ -278,7 +283,7 @@ function NumText({ text }: { text: string }) {
   );
 }
 
-export function FloorTile({ tile, staffId, nowMs, utcOffsetMs = 0, waiting = false, notSent = 0, callSentAt = null, zoneAssignee, onTap }: FloorTileProps) {
+export function FloorTile({ tile, staffId, nowMs, utcOffsetMs = 0, waiting = false, notSent = 0, unsent = false, callSentAt = null, zoneAssignee, onTap }: FloorTileProps) {
   const tone = DN_TONE[tile.state];
   const f = tileFace(tile, nowMs, utcOffsetMs);
   const isLate = f.kind === 'late';
@@ -298,6 +303,7 @@ export function FloorTile({ tile, staffId, nowMs, utcOffsetMs = 0, waiting = fal
     .join(' ');
   const callMin = callSentAt === null ? null : Math.max(0, Math.floor((nowMs - callSentAt) / 60_000));
   const marks: Array<{ key: string; icon: DnIconName; text: string; tone: string }> = [];
+  if (unsent) marks.push({ key: 'unsent', icon: 'send', text: t('dn.send.unsent_back'), tone: 'dn-t__mark--ns' });
   if (waiting) marks.push({ key: 'q', icon: 'send', text: t('tables.flag.waiting_to_send'), tone: 'dn-t__mark--q' });
   if (notSent > 0) marks.push({ key: 'ns', icon: 'send', text: fill(t('dn.t.not_sent'), { n: String(notSent) }), tone: 'dn-t__mark--ns' });
   if (callMin !== null) marks.push({ key: 'call', icon: 'call', text: fill(t('tables.flag.call_sent'), { n: String(callMin) }), tone: '' });
@@ -337,7 +343,7 @@ export function FloorTile({ tile, staffId, nowMs, utcOffsetMs = 0, waiting = fal
       {marks.length > 0 && (
         <span className="dn-t__marks">
           {marks.map((x) => (
-            <span key={x.key} className={`dn-t__mark ${x.tone}`.trim()}>
+            <span key={x.key} className={`dn-t__mark ${x.tone}`.trim()} {...(x.key === 'unsent' ? { 'data-unsent-tile': '' } : {})}>
               <DnIco name={x.icon} />
               {x.text}
             </span>

@@ -64,7 +64,9 @@ export function factsOf(kind: string, n: RequestNote): RequestFacts {
  * (the Money trail's own `differenceText`); a return / reopen "Paid by Card · HBL"; a removal "Cash · taken by Ali at
  * 9:14 PM"; then the reason and the note. Null when there is nothing to say.
  */
-export function factsLine(kind: string, amount_minor: number | null | undefined, f: RequestFacts | null, clock?: (ms: number) => string): string | null {
+export function factsLine(kind: string, amount_minor: number | null | undefined, f0: RequestFacts | null, clock?: (ms: number) => string, noReason = false): string | null {
+  // ⚠️ 05 v1.0.76 QA17 NIT 24: a surface that already names the reason never prints it again
+  const f = f0 === null || !noReason ? f0 : { ...f0, reason: null };
   if (kind === 'shift_variance') {
     const line = differenceText({ variance_minor: amount_minor ?? null, reason_code: null, note_text: null });
     const parts = [line === '' ? null : line, f?.reason ?? null, f?.note ?? null].filter((x): x is string => x !== null && x !== '');
@@ -144,9 +146,9 @@ const noSub = () => () => undefined;
 const zero = () => 0;
 
 /** the facts line of a request card (`data-facts`), the same text on the desk, the phone and the inbox */
-export function RequestFactsLine({ alert_id, kind, amount_minor, className, clock }: { alert_id: string; kind: string; amount_minor: number | null | undefined; className?: string; clock?: (ms: number) => string }) {
+export function RequestFactsLine({ alert_id, kind, amount_minor, className, clock, noReason }: { alert_id: string; kind: string; amount_minor: number | null | undefined; className?: string; clock?: (ms: number) => string; noReason?: boolean }) {
   const f = useRequestFacts(alert_id, kind);
-  const line = factsLine(kind, amount_minor, f, clock);
+  const line = factsLine(kind, amount_minor, f, clock, noReason);
   if (line === null) return null;
   return (
     <div className={className} data-facts="">

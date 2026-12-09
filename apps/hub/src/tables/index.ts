@@ -23,6 +23,7 @@ import './call-waiter-kind.js'; // §6.14 kind call_waiter, top level (AD-5): ex
 import { registerCallWaiter } from './commands/call-waiter.js';
 import './audiences.js'; // §6.19 audiences, once per process at load (like ws/engine-audiences.ts)
 import { registerTableQueries, registerTablesCatchUp } from './queries.js';
+import { registerTableOrdering, tableOrderingProjection } from './ordering.js';
 
 // 02a wiring entry (plan "02a exports"): commands, queries, catch-up, audiences, tick and hooks (SG-6).
 // Called once from buildHubServer. Each lane appends its lines under its own marker (and its own import lines
@@ -62,6 +63,9 @@ export function registerTables(app: FastifyInstance, deps: HubDeps): void {
   registerBillClean(app); // §6.12, §6.13 (queueable, P-1f)
   registerCallWaiter(app); // §6.14 (not queueable, P-1f)
 
+  // ⚠️ 02a v1.1.25 DN-78 (QA17-7): the "ordering" presence before the first send
+  registerTableOrdering(app);
+
   // wave 3 (queries, catch-up, audiences)
   registerTableQueries(app, deps.config.provisioned?.branch_id ?? ''); // §6.17, §6.18 (registerQueryRoutes ran before)
   const stopCatchUp = registerTablesCatchUp(app, deps.clock); // catch-up part `tables`; removed when this server closes
@@ -74,4 +78,6 @@ export function registerTablesProjection(projections: ProjectionRegistry): void 
   void projections;
   // wave 1 lane A (tables projection)
   projections.register(tablesProjection(projections));
+  // ⚠️ 02a v1.1.25 DN-78 (QA17-7): the "ordering" presence (in memory, live events only)
+  projections.register(tableOrderingProjection());
 }
