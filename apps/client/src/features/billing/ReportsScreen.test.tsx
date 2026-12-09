@@ -253,6 +253,22 @@ describe('[05 §8 Reports, §6] Today so far (frame XReport)', () => {
     expect(r.slice(at + 1, at + 4)).toEqual(['Sana4,020', 'Ali3,318', 'Ali · cash back−2,010']);
   });
 
+  it('[05 v1.0.79 QA18-9] the screen\'s report has the paper\'s WALLETS TO VERIFY: today\'s first ("To verify · JazzCash · Sana"), then an earlier day\'s ("To verify · from 18 Nov · …")', async () => {
+    const x = report({
+      unverified: {
+        count: 3,
+        amount_minor: 640_600,
+        entries: [
+          { payment_id: 'p0', mode_name: 'Bank / Raast', amount_minor: 135_000, taken_by_staff_id: 'S-SANA', state: 'unverified', from_business_date: '2026-11-18' },
+          { payment_id: 'p1', mode_name: 'JazzCash', amount_minor: 113_600, taken_by_staff_id: 'S-SANA', state: 'unverified' },
+          { payment_id: 'p2', mode_name: 'Easypaisa', amount_minor: 392_000, taken_by_staff_id: 'S-ALI', state: 'unverified' },
+        ],
+      },
+    });
+    const v = await show(setup({ x: { ok: true, data: { report: x, staff_names: NAMES } } }));
+    expect(rowText(v, 'Wallets to verify')).toEqual(['To verify · JazzCash · Sana1,136', 'To verify · Easypaisa · Ali3,920', 'To verify · from 18 Nov · Bank / Raast · Sana1,350']);
+  });
+
   it('[§6] Retry fiscal now only with close-business-day: RetryFiscalNow {} → "{n} waiting — sending now"; reads the X again', async () => {
     const none = await show(setup());
     expect(none.buttons().some((b) => b.textContent === 'Retry fiscal now')).toBe(false);

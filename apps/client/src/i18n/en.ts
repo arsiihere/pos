@@ -5102,6 +5102,8 @@ export const en = {
   // ---- 05 v1.0.50 S5 – S9 (lane-05/simplify-s5) ----
   'billing.report.after_close': 'After close · {name} · {mode} · marked by {by}',
   'billing.report.marked_by': 'marked by {by}', // ⚠️ 05 v1.0.68 QA11-5 (R11-5)
+  'billing.report.wallets_to_verify': 'Wallets to verify', // ⚠️ 05 v1.0.79 QA18-9 (the paper's WALLETS TO VERIFY)
+  'billing.report.verify_row': 'To verify · {mode} · {name}', // ⚠️ 05 v1.0.79 QA18-9
   'billing.dayclose.step_requests': 'Requests waiting',
   'billing.dayclose.requests_one': '1 request is still waiting for an answer — answer it first',
   'billing.dayclose.requests': '{count} requests are still waiting for an answer — answer them first',
