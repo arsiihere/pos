@@ -6,6 +6,7 @@ CREATE TABLE inventory_moves (                    -- one row per receipt / trans
   business_day_id TEXT NOT NULL, day_seq INTEGER NOT NULL,
   stock_item_id TEXT NOT NULL,                    -- the A-item (raw) or the cooked item (waste_cooked)
   move TEXT NOT NULL CHECK (move IN ('received','transfer_in','waste_raw','waste_cooked')),
+  stock_unit TEXT NOT NULL CHECK (stock_unit IN ('g','ml','piece')),  -- 08d G-7 (b): the event line's frozen unit
   qty_stock_units INTEGER NOT NULL, piece_count INTEGER,
   price_total_minor INTEGER, unit_cost_micro TEXT, unit_cost_source TEXT,
   actor_id TEXT NOT NULL,                         -- S19 own-entry rule
@@ -14,11 +15,12 @@ CREATE TABLE inventory_moves (                    -- one row per receipt / trans
   order_seq INTEGER NOT NULL,                     -- v0.4 N-1: own seq, or the reversed event's order_seq for a replacement
   PRIMARY KEY (event_id, line_no));
 CREATE INDEX inventory_moves_day ON inventory_moves (business_day_id, stock_item_id);  -- day view, close
-CREATE INDEX inventory_moves_item_order ON inventory_moves (stock_item_id, order_seq, seq);  -- v0.4 N-1: recompute in fold order
+CREATE INDEX inventory_moves_item_order ON inventory_moves (stock_item_id, order_seq, seq, line_no);  -- v0.4 N-1: recompute in fold order
 
 CREATE TABLE inventory_count_history (            -- v0.3 M-4: every CountRecorded line, for the fold
   event_id TEXT PRIMARY KEY, business_day_id TEXT NOT NULL, day_seq INTEGER NOT NULL,
-  stock_item_id TEXT NOT NULL, qty_stock_units INTEGER, seq INTEGER NOT NULL);
+  stock_item_id TEXT NOT NULL, qty_stock_units INTEGER, seq INTEGER NOT NULL,
+  stock_unit TEXT NOT NULL CHECK (stock_unit IN ('g','ml','piece')));  -- 08d G-7 (b): the count's frozen unit
 CREATE INDEX inventory_count_history_item_seq ON inventory_count_history (stock_item_id, seq);   -- a count's order_seq = its seq
 
 CREATE TABLE inventory_counts (                   -- latest count per (day, item) (S9)
@@ -38,6 +40,8 @@ CREATE TABLE inventory_item_cost (                -- S6 / S7 / S19
   avg_micro TEXT,                                 -- = fold_state.avg_micro; NULL = no priced receipt (or a packet)
   on_hand_stock_units INTEGER NOT NULL,           -- = derived from fold_state (v0.3 m-4)
   max_seen INTEGER,                               -- S19 guard
+  stock_unit TEXT,                                -- 08d G-7 (b): = fold_state.stock_unit, the unit of every figure above
+  unit_from_seq INTEGER,                          -- 08d G-7 (b): = fold_state.unit_from_seq, the fold's current unit run
   updated_seq INTEGER NOT NULL);
 
 CREATE TABLE daily_sheets (                       -- current DailySheetClosed per business day (S14, S20)
