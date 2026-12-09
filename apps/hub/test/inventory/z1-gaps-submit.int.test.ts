@@ -41,7 +41,7 @@ vi.mock('../../src/inventory/sale-cost/projection', async (importOriginal) => {
  * the `sale_cost` projection must still read exactly these (O-3's `added_seq` rides in the existing INSERT).
  */
 // If another module later changes the SubmitOrder append, update this pin with a comment naming its spec row.
-const PRE_08C_APPEND = { 1: 25, 3: 29 } as const;
+const PRE_08C_APPEND = { 1: 26, 3: 30 } as const; // [08d h1] +1 inventory checkpoint UPDATE (Dp-13, 08c AD-35 pattern)
 /** 02b §3.2: a takeaway's SubmitOrder handler (measured the same way at the base; unchanged by 08c). */
 const PRE_08C_HANDLER = 3;
 
