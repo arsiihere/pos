@@ -222,7 +222,8 @@ export function DayClose(p: DayCloseProps) {
     // ⚠️ 05 v1.0.50 S1 (R3-10): the card totals stay on screen once typed (green when they match), so a total can be fixed
     // ⚠️ 05 v1.0.62 QA9-11 (R9-11): the wallet row names the money carried from an earlier day
     // ⚠️ 05 v1.0.65 QA10-6 (R10-6): and every wallet payment still to verify from an earlier day ("To verify · from <day>")
-    if (check !== null && r.id === 'verify' && ((check.carried ?? []).length > 0 || (check.verify_from ?? []).length > 0))
+    // ⚠️ 05 v1.0.76 QA17-13: and today's ("To verify · today · JazzCash · Ali") — every unverified wallet is listed
+    if (check !== null && r.id === 'verify' && ((check.carried ?? []).length > 0 || (check.verify_from ?? []).length > 0 || (check.verify_today ?? []).length > 0))
       return (
         <div className="dk-sub" data-carried>
           <div className="dk-sub__inline">
@@ -230,6 +231,12 @@ export function DayClose(p: DayCloseProps) {
               <span key={`v${i}`} className="dk-x-contents" data-verify-from="">
                 {/* ⚠️ 05 v1.0.68 QA11-8 (R11-8): the DR number when both days share a date ("from DR-0001"), else the day */}
                 {fill(t('billing.day_close.verify_from'), { day: c.z_no !== undefined && today?.business_date === c.business_date ? reportLabel(c.z_no) : dayLabel(c.business_date), mode: c.mode_name, name: c.name })}
+                <Money m={c.amount_minor} />
+              </span>
+            ))}
+            {(check.verify_today ?? []).map((c, i) => (
+              <span key={`t${i}`} className="dk-x-contents" data-verify-today="">
+                {fill(t('billing.day_close.verify_today'), { mode: c.mode_name, name: c.name })}
                 <Money m={c.amount_minor} />
               </span>
             ))}

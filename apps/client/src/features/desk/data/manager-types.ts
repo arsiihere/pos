@@ -156,6 +156,8 @@ export interface DayCheck {
    *  `from_business_date`) — listed "To verify · from <day>", counted in the row (never green while one is open) */
   /** ⚠️ 05 v1.0.68 QA11-8: + `z_no`, the DR that closed that day session (absent from an older hub) */
   verify_from?: Array<{ business_date: string; z_no?: number; mode_name: string; name: string; amount_minor: number }>;
+  /** ⚠️ 05 v1.0.76 QA17-13: today's wallet payments still to verify (already in `verify.count`), each named */
+  verify_today?: Array<{ mode_name: string; name: string; amount_minor: number }>;
   fiscal_pending: number;
   /** ⚠️ 05 v1.0.47 QA-13 (F42): every invoice of the day is `not_required` (none sent, waiting or refused): "Not needed" */
   fiscal_not_needed?: boolean;

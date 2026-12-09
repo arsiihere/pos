@@ -1136,10 +1136,15 @@ export function buildReportDoc(
     // ⚠️ 05 v1.0.50 S5: the day's wallet money marked Not received (shortages on their shifts; the bills stay paid)
     ...(report.not_received === undefined || report.not_received.count === 0 ? [] : row(`Wallet not received (${report.not_received.count})${markedBy(report.not_received.marked_by, name)}`, m(report.not_received.amount_minor))),
     // ⚠️ 05 v1.0.65 QA10-6 (R10-6): a wallet payment still to verify from an earlier day stays on every report until it is
-    // verified or marked Not received — "To verify · from <day>"
-    ...(report.unverified?.entries ?? [])
-      .filter((e) => e.from_business_date !== undefined)
-      .flatMap((e) => row(`To verify ${slipMethodName(e.mode_name)} ${name(e.taken_by_staff_id)} from ${verifyFrom(e, report.business_date)}`, m(e.amount_minor))),
+    // verified or marked Not received — "To verify · from <day>"; ⚠️ 05 v1.0.76 QA17-13: under its own heading, with the
+    // day's own (today's first), never under COMPS, VOIDS, REOPENS
+    ...((list) =>
+      list.length === 0
+        ? []
+        : [
+            ...section('WALLETS TO VERIFY'),
+            ...list.flatMap((e) => row(`To verify ${slipMethodName(e.mode_name)} ${name(e.taken_by_staff_id)}${e.from_business_date === undefined ? '' : ` from ${verifyFrom(e, report.business_date)}`}`, m(e.amount_minor))),
+          ])([...(report.unverified?.entries ?? []).filter((e) => e.from_business_date === undefined), ...(report.unverified?.entries ?? []).filter((e) => e.from_business_date !== undefined)]),
     ...section('PETTY CASH'),
     ...report.petty_cash.flatMap((p) => row(`${p.category_name} ${p.kind}`, m(p.amount_minor))),
     ...report.open_advances.flatMap((a) => row(`Advance ${name(a.staff_id)} ${a.age_minutes} min`, m(a.amount_minor))),

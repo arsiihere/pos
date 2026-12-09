@@ -158,7 +158,8 @@ export function trailRow(e: AuditEntryView): TrailRow | null {
   // with is nobody's tap (no row)
   const d = detailOf(e);
   if (e.action === 'service_charge_applied' && d['source'] === 'rule') return null;
-  const on = e.action === 'service_charge' ? d['on'] === true : e.action === 'service_charge_applied' ? true : e.action === 'service_charge_removed' ? false : undefined;
+  // ⚠️ 05 v1.0.76 QA17-14: a comp undone (Charge it again) is the comp's pair — off (Comp removed, the money back)
+  const on = e.action === 'service_charge' ? d['on'] === true : e.action === 'service_charge_applied' ? true : e.action === 'service_charge_removed' || e.action === 'comp_removed' ? false : undefined;
   const prefix = REASON_PREFIX[kind];
   const key = e.reason === null || prefix === undefined ? null : `${prefix}${e.reason}`;
   // ⚠️ 05 v1.0.46 DU-43 (R2-1): no hand-off key → the discount seed alias, else the shared billing / audit label key
@@ -235,7 +236,8 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
       by_mode,
       card_minor: by_mode.filter((m) => m.kind === 'card').reduce((a, m) => a + m.net_minor, 0),
       discounts: { count: r.sales.discounts.count, value_minor: r.sales.discounts.value_minor },
-      free: { count: null, value_minor: r.comps.value_minor },
+      // ⚠️ 05 v1.0.76 QA17-14: a free item undone (Charge it again) nets out — the comps less the comp removals
+      free: { count: null, value_minor: r.comps.value_minor - (r.comps.removals?.value_minor ?? 0) },
       // ⚠️ 05 v1.0.74 QA16-8 (MAJOR): a held round removed at pay counts under Voids, as on the DR and the Money trail (T2's
       // Rs 160 read "Voids · 0 / Rs 0" here)
       voids: { count: r.voids.reduce((a, v) => a + v.count, 0) + (r.held_removed?.count ?? 0), value_minor: r.voids.reduce((a, v) => a + v.value_minor, 0) + (r.held_removed?.value_minor ?? 0) },
@@ -362,6 +364,10 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
         // ⚠️ 05 v1.0.65 QA10-6 (R10-6): an earlier day's wallet payment still to verify (already in `verify.count`)
         ...((e) => (e.length === 0 ? {} : { verify_from: e.map((u) => ({ business_date: u.from_business_date!, ...(u.from_z_no === undefined ? {} : { z_no: u.from_z_no }), mode_name: u.mode_name, name: x.data.staff_names[u.taken_by_staff_id] ?? '—', amount_minor: u.amount_minor })) }))(
           (r.unverified?.entries ?? []).filter((u) => u.from_business_date !== undefined),
+        ),
+        // ⚠️ 05 v1.0.76 QA17-13: and today's, each named (never only the earlier days')
+        ...((e) => (e.length === 0 ? {} : { verify_today: e.map((u) => ({ mode_name: u.mode_name, name: x.data.staff_names[u.taken_by_staff_id] ?? '—', amount_minor: u.amount_minor })) }))(
+          (r.unverified?.entries ?? []).filter((u) => u.from_business_date === undefined),
         ),
         fiscal_pending: r.fiscal.pending,
         fiscal_not_needed: r.fiscal.not_required > 0 && r.fiscal.acked === 0 && r.fiscal.pending === 0 && r.fiscal.rejected === 0,

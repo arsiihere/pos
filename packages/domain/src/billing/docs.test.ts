@@ -623,6 +623,26 @@ describe('X / Z report', () => {
     expect(lineWith(doc, 'Regular customer')).toMatch(/ 100$/); // ⚠️ 05 v1.0.54 R5-53: a label, never the key
   });
 
+  // ⚠️ 05 v1.0.76 QA17-13 (MINOR, lead ruling): the DR lists its own unverified wallets (today's too) under their own
+  // heading, never under COMPS, VOIDS, REOPENS; none → no heading
+  it('[05 v1.0.76 QA17-13] WALLETS TO VERIFY: today\'s and the earlier day\'s, under their own heading (never under COMPS, VOIDS, REOPENS)', () => {
+    const unverified = {
+      count: 2,
+      amount_minor: 136_000,
+      entries: [
+        { payment_id: 'p1', mode_name: 'JazzCash', amount_minor: 86_000, taken_by_staff_id: 's3', state: 'unverified' as const },
+        { payment_id: 'p0', mode_name: 'Easypaisa', amount_minor: 50_000, taken_by_staff_id: 's3', state: 'unverified' as const, from_business_date: '2026-12-08' },
+      ],
+    };
+    const t = texts(buildReportDoc(report({ unverified }), names, ctx()));
+    const head = t.indexOf('WALLETS TO VERIFY');
+    expect(head).toBeGreaterThan(t.indexOf('COMPS, VOIDS, REOPENS'));
+    expect(t.slice(head + 1, head + 3).map((x) => x.replace(/\s+/g, ' '))).toEqual(['To verify JazzCash Ali 860', 'To verify Easypaisa Ali from 2026-12-08 500']);
+    const comps = t.slice(t.indexOf('COMPS, VOIDS, REOPENS'), head);
+    expect(comps.some((x) => x.includes('To verify'))).toBe(false);
+    expect(joined(buildReportDoc(report(), names, ctx()))).not.toContain('WALLETS TO VERIFY');
+  });
+
   it('[05 v1.0.41 DB-9, #65u] the "Cash to safe" line when the report has it; an older Z without it prints none', () => {
     expect(lineWith(buildReportDoc(report({ cash_to_safe: { count: 2, amount_minor: 7_500_000 } }), names, ctx()), 'Cash to safe (2)')).toMatch(/ 75,000$/);
     expect(joined(buildReportDoc(report(), names, ctx()))).not.toContain('Cash to safe');

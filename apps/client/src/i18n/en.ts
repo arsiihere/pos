@@ -4851,6 +4851,7 @@ export const en = {
   'billing.day_close.requests_waiting': 'Requests waiting for a manager', // ⚠️ 05 v1.0.57 P6 (R6-8): voids, discounts, reopens, …
   'billing.day_close.carried': 'Carried from an earlier day · {mode} · {name}', // ⚠️ 05 v1.0.62 QA9-11 (R9-11)
   'billing.day_close.verify_from': 'To verify · from {day} · {mode} · {name}', // ⚠️ 05 v1.0.65 QA10-6 (R10-6)
+  'billing.day_close.verify_today': 'To verify · today · {mode} · {name}', // ⚠️ 05 v1.0.76 QA17-13
   'billing.day_close.kitchen_unfired': 'Paid food the kitchen never got', // ⚠️ 05 v1.0.76 QA17-19
   'billing.day_close.kitchen_unfired_bad': '{n} paid · not sent to the kitchen. Fire it on the Pass, give it back with a refund on the Cash desk, or carry it.',
   'billing.day_close.kitchen_unfired_carried': 'Carried by the manager · the kitchen still makes it',
@@ -4964,6 +4965,7 @@ export const en = {
   'alerts.amount_over': 'Extra {amount}', // ⚠️ 05 v1.0.61 QA8-3 (R8-3): "Extra Rs 62" / "Short Rs …" (the ruling's words)
   // ---- 05 v1.0.48 QA2 (client manager tools, phone, activity log) ----
   'desk.trail.sc_on': 'Service charge on', // QB-10 (R2-13): the trail row of an add ("Service charge off" is trail.k.service)
+  'desk.trail.comp_removed': 'Comp removed', // ⚠️ 05 v1.0.76 QA17-14
   'desk.today.advances': 'Staff advances', // QB-7 (R2-8): Today so far, the day's approved advances
   'desk.today.given_back': 'Given back (returns)', // ⚠️ 05 v1.0.61 QA8-25
   'billing.desk.disc_pct_sub': '{pct} of the subtotal', // ⚠️ 05 v1.0.61 QA8-24

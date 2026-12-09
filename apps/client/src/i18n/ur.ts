@@ -2360,6 +2360,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.day_close.requests_waiting': 'مینیجر کی منتظر درخواستیں', // ⚠️ 05 v1.0.57 P6: draft
   'billing.day_close.carried': 'پچھلے دن سے · {mode} · {name}',
   'billing.day_close.verify_from': 'تصدیق باقی · {day} سے · {mode} · {name}',
+  'billing.day_close.verify_today': 'تصدیق باقی · آج · {mode} · {name}', // ⚠️ 05 v1.0.76 QA17-13
   'billing.day_close.kitchen_unfired': 'کچن تک نہ پہنچا ادا شدہ کھانا',
   'billing.day_close.kitchen_unfired_bad': '{n} ادا شدہ · کچن کو نہیں بھیجا گیا۔ پاس پر بھیجیں، کیش ڈیسک پر رقم واپس کر کے ہٹائیں، یا آگے لے جائیں۔',
   'billing.day_close.kitchen_unfired_carried': 'مینیجر نے آگے لے جایا · کچن ابھی بنائے گا',
@@ -2497,6 +2498,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'alerts.amount_over': 'زیادہ {amount}',
   // ---- 05 v1.0.48 QA2 (client manager tools, phone, activity log) ----
   'desk.trail.sc_on': 'سروس چارج لگایا',
+  'desk.trail.comp_removed': 'مفت آئٹم واپس', // ⚠️ 05 v1.0.76 QA17-14
   'desk.today.advances': 'عملے کے ایڈوانس',
   'desk.today.given_back': 'واپس دیے (واپسی)', // ⚠️ 05 v1.0.61 QA8-25: draft
   'billing.desk.disc_pct_sub': 'سب ٹوٹل کا {pct}', // ⚠️ 05 v1.0.61 QA8-24: draft

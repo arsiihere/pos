@@ -336,6 +336,13 @@ describe('[05 v1.0.76 QA17-19] the day-close checklist: Kitchen still working', 
     expect(m.button('Close the day · 2 to fix').getAttribute('aria-disabled')).toBe('true');
   });
 
+  it('[05 v1.0.76 QA17-13] today\'s wallet payment to verify is named on the checklist with the earlier day\'s', async () => {
+    data.setScenario('ready');
+    const base = await data.dayCheck();
+    await screen({ with: { ...data, dayCheck: async () => (base.ok ? { ok: true, data: { ...base.data, verify: { count: 1, amount_minor: 86_000 }, verify_today: [{ mode_name: 'JazzCash', name: 'Ali', amount_minor: 86_000 }] } } : base) } });
+    expect($('[data-verify-today]')!.textContent).toBe('To verify · today · JazzCash · AliRs 860');
+  });
+
   it('a late order is listed once (never again under Cooking); a long kitchen (the golden day: 52) shows 8 and "+N more"', async () => {
     const o = (i: number): K => ({ order_id: `c${i}`, identifier: `#${i + 10}`, order_type: 'takeaway', lines: [{ name: 'Naan', units: 1 }] });
     const lateAsCooking: K = { ...kitchen.late[0]!, late_min: 0 };
