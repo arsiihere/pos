@@ -23,7 +23,10 @@ export interface TrackedSets {
   cooked: Map<string, TrackedItem>;
   /** §6.6: ticked prepared items that are not counted, by id. */
   ignored_ticked: { stock_item_id: string; name: string; reason: IgnoredReason }[];
-  /** §6.6: `CostInputs.dropped` + items whose stock unit is unreadable (as-built AD). */
+  /**
+   * §6.6: `CostInputs.dropped` + every item whose stock unit is unreadable (as-built AD), ticked or not — like 08b's
+   * element parse, which drops and counts any bad element, not only A-items.
+   */
   dropped: number;
 }
 
@@ -53,9 +56,12 @@ function build(inputs: CostInputs): TrackedSets {
   for (const item of inputs.items.values()) {
     const stock_unit = narrowStockUnit(item.stock_unit);
     if (stock_unit === null) {
-      unreadable += 1;
+      unreadable += 1; // before the tick test: an unreadable item counts whatever its is_a_item
       continue;
     }
+    // G-6 (owner): the kind is read here, from the config applied now — never from what an event or fold recorded.
+    // S2: is_a_item alone is not "tracked": an A-item is also an ingredient or packet; a ticked prepared item is
+    // tracked only as a cooked item (below).
     if (!item.is_a_item) continue;
     if (item.kind === 'ingredient' || item.kind === 'packet') a_items.set(item.stock_item_id, { item, stock_unit });
     else if (item.kind === 'prepared') ticked.push({ item, stock_unit });
@@ -118,8 +124,9 @@ export function checkLineItem(ctx: InventoryContext, stockItemId: string, kind: 
       if (cooked !== undefined) return { tracked: cooked, stage: 'cooked' };
       throw notTracked(stockItemId, 'not_cooked_item');
     case 'transfer':
+      // S8 (v0.3 m-19): packets only — any other kind is `not_packet` (A-item or not); an unticked packet `not_a_item`
+      if (item.kind !== 'packet') throw notTracked(stockItemId, 'not_packet');
       if (a === undefined) throw notTracked(stockItemId, 'not_a_item');
-      if (a.item.kind !== 'packet') throw notTracked(stockItemId, 'not_packet');
       return { tracked: a, stage: 'raw' };
     case 'count':
       if (a !== undefined) return { tracked: a, stage: 'raw' };
@@ -138,19 +145,27 @@ function isBuiltinOn(name: string, base: Unit): boolean {
 
 /**
  * S3 / 08a I5 through the Dp-16 adapter: the conversion of `unitName` to the item's stock unit, else `422
- * CONFIG_REFERENCE_INVALID { field, reason: 'not_convertible' }`. With `weigh` (a receipt line, S4) on a `g` item
- * with `must_weigh_on_receipt`: only `g` and the built-ins on `g` (kg, pao, maund, lb, oz) are allowed; every item
- * unit (also one that shadows a built-in name) → `reason: 'weigh_required'` (Dp-14).
+ * CONFIG_REFERENCE_INVALID { field, reason: 'not_convertible' }`.
+ *
+ * With `weigh` (a receipt line) on an item with `must_weigh_on_receipt`, S4: the entered unit must resolve through `g`,
+ * "never piece". Allowed: `g` and the built-ins on `g` (kg, pao, maund, lb, oz) on a `g` item; every item unit (also
+ * one that shadows a built-in name) → `reason: 'weigh_required'` (Dp-14). A known unit that is not a weight (`piece`,
+ * `ml`, darjan, l, an item unit) → `weigh_required` even where 08a I5 would not resolve it (spec edge "Paye in
+ * `piece`"); a name known nowhere stays `not_convertible`. The flag on a `piece` / `ml` item (the cloud refuses it,
+ * S4 CHECK + 400, but the hub reads what the snapshot holds): nothing resolves through `g`, so every known unit →
+ * `weigh_required`.
  */
 export function resolveLineUnit(ctx: InventoryContext, tracked: TrackedItem, unitName: string, opts: { field: string; weigh?: boolean }): Fraction {
   const rows = itemUnitRows(ctx.inputs, tracked.item);
   const conv = resolveUnit({ stock_unit: tracked.stock_unit }, unitName, rows);
-  if (conv === null) throw unitInvalid(opts.field, 'not_convertible');
-  if (opts.weigh === true && tracked.item.must_weigh_on_receipt === true && tracked.stock_unit === 'g') {
+  if (opts.weigh === true && tracked.item.must_weigh_on_receipt === true) {
     const name = normaliseUnitName(unitName);
-    const viaItemUnit = name !== 'g' && rows.some((r) => r.unit_name === name);
-    if (viaItemUnit || (name !== 'g' && !isBuiltinOn(name, 'g'))) throw unitInvalid(opts.field, 'weigh_required');
+    const itemUnit = rows.some((r) => r.unit_name === name);
+    const throughG = conv !== null && tracked.stock_unit === 'g' && !itemUnit && (name === 'g' || isBuiltinOn(name, 'g'));
+    const known = itemUnit || name === 'g' || name === 'ml' || name === 'piece' || Object.prototype.hasOwnProperty.call(BUILTIN_UNITS, name);
+    if (!throughG && known) throw unitInvalid(opts.field, 'weigh_required');
   }
+  if (conv === null) throw unitInvalid(opts.field, 'not_convertible');
   return conv;
 }
 
@@ -183,8 +198,13 @@ export function requiredSetNow(sets: TrackedSets): RequiredSet {
   return { a_item_ids: [...sets.a_items.keys()].sort(byCodePoint), cooked_item_ids: [...sets.cooked.keys()].sort(byCodePoint) };
 }
 
-/** S2 (v0.4 n-3) / §6.6 (v1.0 nit-c): ids of a frozen set that are no longer tracked (code-point sorted). */
+/**
+ * S2 (v0.4 n-3) / §6.6 (v1.0 nit-c): ids of a frozen set that are no longer tracked (code-point sorted). Tracked = the
+ * S2 sets now: an A-item (`is_a_item` ∧ ingredient / packet) or a tracked cooked item, whichever list the id was
+ * frozen in (G-6: a re-kinded item that is still tracked stays required).
+ */
 export function noLongerTracked(frozen: RequiredSet, sets: TrackedSets): string[] {
-  const gone = [...frozen.a_item_ids.filter((id) => !sets.a_items.has(id)), ...frozen.cooked_item_ids.filter((id) => !sets.cooked.has(id))];
+  const tracked = (id: string): boolean => sets.a_items.has(id) || sets.cooked.has(id);
+  const gone = [...frozen.a_item_ids, ...frozen.cooked_item_ids].filter((id) => !tracked(id));
   return [...new Set(gone)].sort(byCodePoint);
 }
