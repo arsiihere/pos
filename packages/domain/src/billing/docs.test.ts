@@ -957,9 +957,23 @@ describe('[05 v1.0.54 QA5-52 R5-52] a split-by-person receipt shows the person\'
       ],
     } as never);
     const doc = buildReceiptDoc(receiptInput({ invoice: inv }), ctx());
-    expect(lineWith(doc, 'Halwa Puri')).toMatch(/^1\/2 Halwa Puri +225$/);
+    expect(lineWith(doc, 'Halwa Puri')).toMatch(/^1\/2 of 1 Halwa Puri +225$/); // ⚠️ 05 v1.0.76 QA17 NIT 41
     expect(lineWith(doc, 'Chai')).toMatch(/^ 1 Chai +110$/);
     expect(lineWith(doc, 'Naan')).toMatch(/^ 3 Naan +180$/);
+  });
+
+  // ⚠️ 05 v1.0.76 QA17 NIT 41: "1/2 Paye 650" read as half a Paye for 650 — it was half of the 2 Paye (1,300)
+  it('[05 v1.0.76 QA17 NIT 41] a share that is not whole units names the whole line: "1/2 of 3 Paye 975", "1/2 of 1 Paye 650"', () => {
+    const inv = sale({
+      lines: [
+        { order_item_id: 'PA', item_id: 'PA', name: 'Paye', units: 3, unit_price_minor: 65_000, base_minor: 97_500, discount_minor: 0, tax_profile_id: null, fiscal_category: null, taxes: [] },
+        { order_item_id: 'PB', item_id: 'PB', name: 'Paye', units: 1, unit_price_minor: 130_000, base_minor: 65_000, discount_minor: 0, tax_profile_id: null, fiscal_category: null, taxes: [] },
+        { order_item_id: 'HP', item_id: 'HP', name: 'Halwa Puri', units: 1, unit_price_minor: 45_000, base_minor: 22_500, discount_minor: 0, tax_profile_id: null, fiscal_category: null, taxes: [] },
+      ],
+    } as never);
+    const all = texts(buildReceiptDoc(receiptInput({ invoice: inv }), ctx()));
+    expect(all.filter((x) => /Paye/.test(x)).map((x) => x.replace(/ +[0-9.,]+$/, ''))).toEqual(['1/2 of 3 Paye', '1/2 of 1 Paye']);
+    expect(all.find((x) => x.includes('Halwa Puri'))).toMatch(/^1\/2 of 1 Halwa Puri +225$/);
   });
 });
 

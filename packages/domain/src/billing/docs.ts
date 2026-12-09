@@ -724,11 +724,13 @@ function shareUnits(l: { units: number; unit_price_minor: number; base_minor: nu
   const full = l.units * l.unit_price_minor;
   if (l.unit_price_minor <= 0 || l.base_minor === full || l.base_minor <= 0) return { units: l.units };
   if (l.base_minor % l.unit_price_minor === 0) return { units: l.base_minor / l.unit_price_minor };
+  // ⚠️ 05 v1.0.76 QA17 NIT 41: the share of the WHOLE line, named with it ("1/2 of 2 Paye"): "1/2 Paye 650" read as half
+  // a Paye for 650
   const gcd = (a: number, b: number): number => (b === 0 ? a : gcd(b, a % b));
-  const g = gcd(l.base_minor, l.unit_price_minor);
+  const g = gcd(l.base_minor, full);
   const num = l.base_minor / g;
-  const den = l.unit_price_minor / g;
-  return den <= 12 ? { units: l.units, units_text: `${num}/${den}` } : { units: l.units };
+  const den = full / g;
+  return den <= 12 ? { units: l.units, units_text: `${num}/${den} of ${l.units}` } : { units: l.units };
 }
 
 const invoiceLines = (invoice: FiscalInvoiceFields, options: LineOptions = {}): DocLine[] =>
