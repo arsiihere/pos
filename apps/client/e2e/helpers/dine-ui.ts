@@ -47,9 +47,12 @@ export async function openTable(page: Page, table: string, floor_id: string): Pr
   // the table's sheet already open (after Mark served the sheet stays): use it; the 02a-DINE floor's tiles sit under it
   const open = sheet(page);
   if (await open.isVisible()) {
-    if (new RegExp(`(^|\\+ )${table}( \\+|\\s·|$)`).test((await open.getAttribute('aria-label')) ?? '')) return;
+    // a sheet still closing (a dismiss just before) can be gone by the read: then it is closed, open the table from its tile
+    // (lane-05/ci-speed-2: the read waited 15 s on a sheet that had gone)
+    const label = await open.getAttribute('aria-label', { timeout: 2_000 }).catch(() => null);
+    if (label !== null && new RegExp(`(^|\\+ )${table}( \\+|\\s·|$)`).test(label)) return;
     // another table's sheet (route-based, #/tables/<id>): back to the floor's route closes it
-    await page.evaluate((id) => (window.location.hash = `#/tables?floor=${id}`), floor_id);
+    if (label !== null) await page.evaluate((id) => (window.location.hash = `#/tables?floor=${id}`), floor_id);
     await expect(open).toHaveCount(0);
   }
   await page.getByRole('button', { name: new RegExp(`^(\\S+ \\+ )?${table}( \\+ \\S+)?(,|$)`) }).filter({ visible: true }).first().click();
