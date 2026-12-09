@@ -52,7 +52,9 @@ SELECT i.invoice_id, i.series, i.bill_id, i.ref_invoice_id, i.subtotal_minor, i.
        CASE WHEN i.series = 'sale' AND i.discount_minor > 0 THEN (
          SELECT json_object('reason_code', json_extract(e.payload, '$.reason_code'),
                 'requester_staff_id', json_extract(e.payload, '$.requester_staff_id'),
-                'approver_staff_id', json_extract(e.payload, '$.approver_staff_id'))
+                'approver_staff_id', json_extract(e.payload, '$.approver_staff_id'),
+                -- ⚠️ 05 v1.0.79 QA18-8: the decision, so a split bill's parts count its discount once
+                'decision_id', e.event_id)
            FROM events e WHERE e.stream_type = 'bill' AND e.stream_id = i.bill_id AND e.seq < f.ord AND e.event_type = 'DiscountApplied'
           ORDER BY e.seq DESC LIMIT 1) END AS discount,
        CASE WHEN i.series = 'credit' THEN COALESCE(

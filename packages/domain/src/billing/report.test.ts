@@ -159,6 +159,31 @@ describe('buildReport (05 §6.26, task 26a)', () => {
     expect(r.sales.net_minor).toBe(4 * 571_000 - 17_500);
   });
 
+  it('[⚠️ 05 v1.0.79 QA18-8] one discount on a bill split in two (two sale invoices, one DiscountApplied): counted ONCE, by reason once, By person once with the whole amount (Zain −272)', () => {
+    const d = { reason_code: 'owner_guest', requester_staff_id: 'zain', approver_staff_id: null, decision_id: 'ev-disc-T6' };
+    const r = buildReport(
+      input({
+        invoices: [
+          sale({ invoice_id: 'p1', bill_id: 'T6', discount_minor: 13_600, discount: d }),
+          sale({ invoice_id: 'p2', bill_id: 'T6', discount_minor: 13_600, discount: d }),
+          sale({ invoice_id: 'x', bill_id: 'T4', discount_minor: 39_500, discount: { reason_code: 'regular_customer', requester_staff_id: 'ali', approver_staff_id: 'imran', decision_id: 'ev-disc-T4' } }),
+        ],
+      }),
+    );
+    expect(r.sales.discounts).toEqual({
+      count: 2,
+      value_minor: 66_700,
+      by_reason: [
+        { reason_code: 'owner_guest', count: 1, value_minor: 27_200 },
+        { reason_code: 'regular_customer', count: 1, value_minor: 39_500 },
+      ],
+      entries: [
+        { requester_staff_id: 'zain', approver_staff_id: null, method: 'direct', value_minor: 27_200 },
+        { requester_staff_id: 'ali', approver_staff_id: 'imran', method: 'approval', value_minor: 39_500 },
+      ],
+    });
+  });
+
   it('[R-83 (4)] voids by disposition from ItemVoided: count in units, missing refund = 0; voided comps', () => {
     const r = buildReport(
       input({

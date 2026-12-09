@@ -2614,6 +2614,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   // ---- 05 v1.0.50 S5 – S9 (lane-05/simplify-s5) ----
   'billing.report.after_close': 'بند ہونے کے بعد · {name} · {mode} · نشان لگایا: {by}',
   'billing.report.marked_by': 'نشان لگایا: {by}', // ⚠️ 05 v1.0.68 QA11-5
+  'billing.report.wallets_to_verify': 'تصدیق باقی والٹ', // ⚠️ 05 v1.0.79 QA18-9
+  'billing.report.verify_row': 'تصدیق باقی · {mode} · {name}', // ⚠️ 05 v1.0.79 QA18-9
   'billing.dayclose.step_requests': 'جواب کی منتظر درخواستیں',
   'billing.dayclose.requests_one': '1 درخواست ابھی جواب کی منتظر ہے — پہلے اس کا جواب دیں',
   'billing.dayclose.requests': '{count} درخواستیں ابھی جواب کی منتظر ہیں — پہلے ان کا جواب دیں',

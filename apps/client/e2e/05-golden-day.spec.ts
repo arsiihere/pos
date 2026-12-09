@@ -39,6 +39,8 @@ const SM_FAIL_FIRST = process.env['GD_SM_FAIL_FIRST'] === '1';
 const QA16_FAIL_FIRST = process.env['GD_QA16_FAIL_FIRST'] === '1';
 // ⚠️ 05 v1.0.76 (QA round 17, desk lane, same process): GD_QA17_FAIL_FIRST=1 marks this lane's QA17 steps test.fail
 const QA17_FAIL_FIRST = process.env['GD_QA17_FAIL_FIRST'] === '1';
+// ⚠️ 05 v1.0.79 (QA round 18, desk lane, same process): GD_QA18_FAIL_FIRST=1 marks this lane's QA18 steps test.fail
+const QA18_FAIL_FIRST = process.env['GD_QA18_FAIL_FIRST'] === '1';
 test.use({ actionTimeout: 15_000 });
 
 const RS = 100;
@@ -2024,7 +2026,8 @@ test('[05 v1.0.63 golden day 25 · R9-18 SC-1] the service charge is charged ONC
     ledger.invoices.push({ bill: 'T8', by: 'ali', minor: amount, at: now(), mode: 'cash' });
     await ali.ok(request, 'PrintBillDocument', { doc: 'receipt', ref_id: inv.invoice_id });
     const paper = g.jobs(mark8).filter((j) => j.kind_label !== 'Credit note').at(-1)!.text;
-    const sc = paperLine(paper, /Service charge/);
+    // ⚠️ 05 v1.0.79 QA18-24: a split part's paper names its charge a share ("Service charge (share)  61")
+    const sc = paperLine(paper, /Service charge \(share\)/);
     expect.soft(sc !== null && sc % RS === 0, `R9-18: half ${split_no}'s service charge is whole rupees:\n${paper}`).toBe(true);
     shares.push(sc ?? 0);
   }
@@ -2033,6 +2036,32 @@ test('[05 v1.0.63 golden day 25 · R9-18 SC-1] the service charge is charged ONC
 });
 
 // ------------------------------------------------------------------------------------------------ ⚠️ 05 v1.0.67 system map r1 (desk lane)
+
+/**
+ * ⚠️ 05 v1.0.79 QA18-20 (QA17 NIT 37 failed in use): the own-PIN field showed the desk's dots plus a grey bar. Focused,
+ * with its digits selected, the input itself draws nothing: no caret (the dots are the mark), no text, no selection —
+ * the field beside the dots is the same picture with the input hidden.
+ */
+async function ownPinFieldDrawsDotsOnly(page: Page): Promise<void> {
+  const input = page.locator('[data-disc-pin]');
+  await input.focus();
+  await input.evaluate((el: HTMLInputElement) => el.select());
+  const style = await input.evaluate((el) => {
+    const s = getComputedStyle(el);
+    const sel = getComputedStyle(el, '::selection');
+    return { caret: s.caretColor, color: s.color, selection: sel.backgroundColor };
+  });
+  expect.soft(style, 'QA18-20: the own-PIN input draws no caret, text or selection').toEqual({ caret: 'rgba(0, 0, 0, 0)', color: 'rgba(0, 0, 0, 0)', selection: 'rgba(0, 0, 0, 0)' });
+  await input.evaluate((el: HTMLInputElement) => el.setSelectionRange(el.value.length, el.value.length)); // the caret's place
+  const box = await input.boundingBox();
+  if (box === null) throw new Error('QA18-20: no own-PIN input');
+  const shot = () => page.screenshot({ clip: box, caret: 'initial', animations: 'disabled' });
+  const drawn = await shot();
+  await input.evaluate((el) => (el.style.visibility = 'hidden'));
+  const bare = await shot();
+  await input.evaluate((el) => (el.style.visibility = ''));
+  expect.soft(drawn.equals(bare), 'QA18-20: beside the dots the field is empty (no bar)').toBe(true);
+}
 
 /** ⚠️ 05 v1.0.67 SM-5: Nadia on the SHARED Counter 3 — a Person whose staff and PIN are NADIA's ('owais' only types the
  *  base: she is never one of the ledger's two drawers; her own drawer is `sm.nadiaDrawer`) */
@@ -2137,6 +2166,7 @@ test('[05 v1.0.67 golden day 27 · SM-5 (lead B5.2)] Nadia — the custom role "
     await page.locator('input[aria-label="Percent"]').fill('25');
     await page.getByRole('button', { name: 'Regular customer' }).click();
     await page.locator('[data-disc-pin]').fill(NADIA.pin);
+    await ownPinFieldDrawsDotsOnly(page); // ⚠️ 05 v1.0.79 QA18-20
     // ⚠️ 05 v1.0.73 QA15-15: the cap is checked as you type — the max shows before any Give, and Give stays off
     await expect.soft(page.locator('.dk-why--danger'), 'SM-5 / QA15-15: over the cap → the max, as you type').toContainText(`The most you can give is ${rs(items / 5)}`, { timeout: 10_000 });
     await expect.soft(give, 'QA15-15: over the cap Give stays off').toHaveAttribute('aria-disabled', 'true');
@@ -2330,7 +2360,7 @@ function optionsUnder(text: string, item: RegExp): string[] {
   return out;
 }
 /** the lines of a check bill / receipt add up: Items + service charge + tax + rounding = the method's total (SC-2) */
-const linesSum = (text: string) => (paperLine(text, /Items/) ?? 0) + (paperLine(text, /Service charge/) ?? 0) + (paperLine(text, /Sales tax 16% \(cash\)/) ?? 0) + (paperLine(text, /Rounding/) ?? 0);
+const linesSum = (text: string) => (paperLine(text, /Items/) ?? 0) + (paperLine(text, /Service charge(?: \(share\))?/) ?? 0) + (paperLine(text, /Sales tax 16% \(cash\)/) ?? 0) + (paperLine(text, /Rounding/) ?? 0);
 
 test('[05 v1.0.69 golden day 32 · DQ2-1 (D2-18, D1-7), DQ2-2, DQ2-3 (D2-42, D1-36)] modifiers on every paper and the desk, name only: T3 has 4 Roghni Naan + Add butter (priced, Rs 20) and a Chicken Karahi Half Hot (free); Owais asks for the bill on his tablet; Ali opens T3 on Counter 2 (the options under their lines), prints the check bill, takes cash → the receipt and its DUPLICATE; a takeaway with the same options paid on the desk; 1 buttered naan returned → the credit note. Whole rupees everywhere (paise only on the tax / rounding lines, D2-42 by design); every paper adds up; no amount changes', async ({ request, browser }) => {
   test.fail(DQ2_FAIL_FIRST, 'DQ2-1: fails on the base (fail first)');
@@ -3155,6 +3185,95 @@ test('[05 v1.0.76 golden day 44 · QA17-19 MAJOR] Token QA17-19 (Beef Nihari, 2 
     await phone.context.close();
     // the kitchen makes it (the close in step 10 sees it done, not handed over)
     g.cook(order_id, lineIds(order_id, lines).map((l) => l.order_item_id));
+  }
+});
+
+/** ⚠️ 05 v1.0.79 QA18-2: a page hidden (a background tab) or shown again — the desk reads its hold when it is shown */
+async function setHidden(page: Page, hidden: boolean): Promise<void> {
+  await page.evaluate((h) => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (h ? 'hidden' : 'visible') });
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => h });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, hidden);
+}
+/** ⚠️ 05 v1.0.79 QA18-2 / QA18-3: a hidden, throttled tab — the page clock (and the hub's) jumps `step` at a time and
+ *  the desk's timers fire at most once per jump (Playwright's fastForward), as a background tab's do */
+async function throttledOn(page: Page, ms: number, step: number): Promise<void> {
+  for (let t = 0; t < ms; t += step) {
+    await page.clock.fastForward(step);
+    g.hub.clock.advance(step);
+    await page.waitForTimeout(200);
+  }
+}
+
+test('[05 v1.0.79 golden day 45 · QA18-2 MAJOR, QA18-3] Ali types a Card · HBL code for Token QA18-2 on Counter 2, then the network goes: (visible page) 12 s → the pay panel closes by 10 s, back → the hold is taken again and the panel returns with the code, "check it"; (hidden, throttled tab: no timer runs through the outage) 25 s → shown again with the hub back → never the old live panel: the hold is taken again first, back with "check it"; 3 min with no input on a hidden, throttled tab → "Still taking payment?" when shown, not 5½ min later', async ({ request, browser }) => {
+  test.fail(QA18_FAIL_FIRST, 'QA18-2, QA18-3: fail on the base (fail first, QA18 process)');
+  await sana.signIn(request);
+  await ali.signIn(request);
+  const q = await key(request, 'Token QA18-2', [['Chai', 1]], 500);
+  await sana.ok(request, 'PrintCheckBill', { bill_ref: q.ref });
+  const c2 = await deviceScreen(browser, g.counter2);
+  try {
+    const page = c2.page;
+    await page.clock.install();
+    await signInScreen(page, ali);
+    await openOnDesk(page, tokenId(q));
+    await page.keyboard.press('*');
+    await page.locator('[data-card-methods] [data-card-method="card"]').click();
+    await page.keyboard.type('HB4501');
+    const cardOn = page.locator('.dk-method.is-sel[data-method="card"]');
+    const code = page.locator('[data-code]');
+    await expect(code).toHaveText('HB4501');
+    const checkIt = 'The code typed before the hub came back is shown — check it, or type the code again.';
+    // eslint-disable-next-line no-restricted-syntax -- the page's own (fake) clock, read to pause it
+    const at = await page.evaluate(() => Date.now());
+    await page.clock.pauseAt(at + 1_000);
+    await runPagesOn([page], 3_000); // a heartbeat taken
+    // ---- QA18-2 (visible page): 12 s with no hub → closed by 10 s; back → taken again, "check it"
+    await c2.context.setOffline(true);
+    await runPagesOn([page], 6_000);
+    await expect.soft(cardOn, 'QA18-2: under 10 s the panel stays').toBeVisible();
+    await runPagesOn([page], 6_000);
+    await expect.soft(cardOn, 'QA18-2: 10 s or more with no hub → the panel is closed (visible page)').toHaveCount(0);
+    await c2.context.setOffline(false);
+    for (let i = 0; i < 15 && !(await page.locator('.dk-pay').textContent())?.includes(checkIt); i += 1) await runPagesOn([page], 3_000);
+    await expect.soft(cardOn, 'QA18-2: back, the bill still free → the panel returns').toBeVisible();
+    await expect.soft(code, 'QA18-2: with the code typed').toHaveText('HB4501');
+    await expect.soft(page.locator('.dk-pay'), 'QA18-2: and "check it"').toContainText(checkIt);
+    // ---- QA18-2 (hidden, throttled tab): 25 s with no hub and no timer in between; shown again with the hub back
+    await page.keyboard.press('Backspace'); // the code checked and typed again: the notice goes, the 3 min count starts again
+    await page.keyboard.type('1');
+    await expect(code).toHaveText('HB4501');
+    await runPagesOn([page], 3_000);
+    await expect(page.locator('.dk-pay')).not.toContainText(checkIt);
+    await setHidden(page, true);
+    await c2.context.setOffline(true);
+    await page.clock.fastForward(25_000);
+    g.hub.clock.advance(25_000);
+    await page.waitForTimeout(300);
+    await c2.context.setOffline(false);
+    await setHidden(page, false);
+    for (let i = 0; i < 15 && !(await page.locator('.dk-pay').textContent())?.includes(checkIt); i += 1) await runPagesOn([page], 3_000);
+    await expect.soft(page.locator('.dk-pay'), 'QA18-2: after 25 s in a hidden tab the old panel never goes live again — the hold is taken again, "check it"').toContainText(checkIt);
+    await expect.soft(cardOn, 'QA18-2: the bill still free → back').toBeVisible();
+    await expect.soft(code).toHaveText('HB4501');
+    // ---- QA18-3: 3 min with no input on a hidden, throttled tab (its timers fire every 5 s) → asked when shown
+    const ask = page.locator('[data-still-paying]');
+    await setHidden(page, true);
+    await throttledOn(page, 170_000, 5_000);
+    await expect.soft(ask, 'QA18-3: not asked before 3 min').toHaveCount(0);
+    await expect.soft(cardOn, 'QA18-3: the heartbeat (every throttled tick) keeps the hold').toBeVisible();
+    await throttledOn(page, 15_000, 5_000);
+    await setHidden(page, false);
+    await expect.soft(ask, 'QA18-3: 3 min with no input → "Still taking payment?" (asked at 3 min by wall clock)').toContainText('Still taking payment?', { timeout: 3_000 });
+    await page.locator('[data-still-letgo]').click();
+    await expect.soft(cardOn, 'Let go: the panel closes').toHaveCount(0);
+  } finally {
+    await c2.context.close();
+    minutes(1);
+    const paid = await take(request, ali, q, 'cash');
+    await closeSplit(request, ali, q);
+    ledger.invoices.push({ bill: q.label, by: 'ali', minor: paid, at: now(), mode: 'cash' });
   }
 });
 

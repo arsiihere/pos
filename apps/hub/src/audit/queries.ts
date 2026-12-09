@@ -172,7 +172,9 @@ const REQUESTED_SUBJECTS: ReadonlySet<string> = new Set(['bill', 'shift']);
  * money acts on an order — a void, a comp, a void's move to stock — show the requesting device too. The answer row
  * itself (`void_answered`, …) keeps the answering device.
  */
-const REQUESTED_ORDER_ACTIONS: ReadonlySet<string> = new Set(['item_voided', 'line_comped', 'item_moved_to_stock']);
+// ⚠️ 05 v1.0.79 QA18-10: + a comp removal (05's RemoveComp, approved on the manager's phone) — the row names Counter 1
+// where it was asked, never "Imran phone"
+const REQUESTED_ORDER_ACTIONS: ReadonlySet<string> = new Set(['item_voided', 'line_comped', 'item_moved_to_stock', 'comp_removed']);
 
 function isRequestedAct(row: Pick<Row, 'approver_staff_id' | 'subject_type' | 'action'>): boolean {
   if (row.approver_staff_id === null) return false;

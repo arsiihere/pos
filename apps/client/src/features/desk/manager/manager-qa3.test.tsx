@@ -177,8 +177,8 @@ describe('[05 v1.0.76 QA17-14] Money trail: the comp and its undo (Comp removed)
     const base = { at: NOW, bill_id: 'B2', bill: 'T2', amount_minor: 12_000, approved: null };
     data.moneyTrail = async () =>
       ok([
-        { ...base, id: 'C1', kind: 'free', reason: '', asked: { name: 'Bilal', device: 'Tablet 2' } },
-        { ...base, id: 'C2', kind: 'free', on: false, reason: '', asked: { name: 'Nadia', device: 'Counter 1' } },
+        { ...base, id: 'C1', kind: 'free', item: 'L-RAITA', reason: '', asked: { name: 'Bilal', device: 'Tablet 2' } },
+        { ...base, id: 'C2', kind: 'free', item: 'L-RAITA', on: false, reason: '', asked: { name: 'Nadia', device: 'Counter 1' } },
       ]);
     data.moneyFlags = async () => ok([]);
     m.render(<MoneyTrail data={data} online now={() => NOW} utcOffsetMs={PKT} onNavigate={() => undefined} toast={() => undefined} />);
@@ -188,12 +188,31 @@ describe('[05 v1.0.76 QA17-14] Money trail: the comp and its undo (Comp removed)
       ['Free item', 'T2', 'Rs 120'],
       ['Comp removed', 'T2', '−Rs 120'],
     ]);
-    expect($$('.dk-side .dk-kv').map((k) => k.textContent)).toEqual(['Bilal· 1', 'Free itemRs 120', 'Nadia· 1', 'Free item−Rs 120']);
+    // ⚠️ 05 v1.0.79 QA18-10 (lead ruling; was "Bilal Rs 120 · Nadia −Rs 120"): By person nets the comp and its undo
+    // under who gave the comp
+    expect($$('.dk-side .dk-kv').map((k) => k.textContent)).toEqual(['Bilal· 2', 'Free itemRs 0']);
+  });
+
+  it('[05 v1.0.79 QA18-10] QA18\'s T6: Zain\'s Chai comped, Sana\'s undo from Counter 1 → By person "Zain · Free item Rs 0", no "Sana −Rs 110"; another comp on another line stays apart', async () => {
+    const data = createManagerFixture();
+    const base = { at: NOW, bill_id: 'B6', bill: 'T6', amount_minor: 11_000, approved: { name: 'Imran', device: null } };
+    data.moneyTrail = async () =>
+      ok([
+        { ...base, id: 'U1', kind: 'free', item: 'L-CHAI', on: false, reason: '', asked: { name: 'Sana', device: 'Counter 1' } },
+        { ...base, id: 'K1', kind: 'free', item: 'L-CHAI', reason: '', asked: { name: 'Zain', device: 'Tablet 1' } },
+        { ...base, id: 'K2', kind: 'free', item: 'L-NAAN', amount_minor: 4_000, reason: '', asked: { name: 'Sana', device: 'Counter 1' } },
+      ]);
+    data.moneyFlags = async () => ok([]);
+    m.render(<MoneyTrail data={data} online now={() => NOW} utcOffsetMs={PKT} onNavigate={() => undefined} toast={() => undefined} />);
+    await flush(8);
+    expect($$('.dk-side .dk-kv').map((k) => k.textContent)).toEqual(['Zain· 2', 'Free itemRs 0', 'Sana· 1', 'Free itemRs 40']);
+    // the row keeps who asked the undo and where (Counter 1; the hub names the requesting device, QA18-10)
+    expect($$('.dk-tbl tbody tr')[0]!.textContent).toContain('Counter 1');
   });
 
   it('the hub\'s comp_removed audit row is that undo (on: false)', () => {
-    const r = trailRow({ event_id: 'E1', action: 'comp_removed', recorded_at: NOW, subject_type: 'bill', subject_id: 'B2', amount_minor: 12_000, reason: 'comped_by_mistake', actor_name: 'Nadia', actor_staff_id: 'S-N', approver_staff_id: null, detail_json: '{}', bill_identifier: 'T2' } as unknown as Parameters<typeof trailRow>[0]);
-    expect(r).toMatchObject({ kind: 'free', on: false, amount_minor: 12_000 });
+    const r = trailRow({ event_id: 'E1', action: 'comp_removed', recorded_at: NOW, subject_type: 'bill', subject_id: 'B2', amount_minor: 12_000, reason: 'comped_by_mistake', actor_name: 'Nadia', actor_staff_id: 'S-N', approver_staff_id: null, detail_json: '{"order_item_id":"L-RAITA"}', bill_identifier: 'T2' } as unknown as Parameters<typeof trailRow>[0]);
+    expect(r).toMatchObject({ kind: 'free', on: false, amount_minor: 12_000, item: 'L-RAITA' }); // ⚠️ 05 v1.0.79 QA18-10: + its line
   });
 });
 
