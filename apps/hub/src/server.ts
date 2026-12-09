@@ -29,6 +29,7 @@ import { registerReceiveTransfer } from './inventory/commands/receive-transfer.j
 import { registerRecordWaste } from './inventory/commands/record-waste.js';
 import { registerRecordCount } from './inventory/commands/record-count.js';
 import { registerReverseInventoryEntry } from './inventory/commands/reverse-inventory-entry.js';
+import { registerCloseDailySheet } from './inventory/commands/close-daily-sheet.js';
 import { registerInventoryDayQuery } from './inventory/queries/inventory-day.js';
 import { registerAppUpdateRoutes } from './app-update/routes.js';
 import { registerAdminBootstrapRoutes } from './auth/admin-bootstrap.js';
@@ -255,6 +256,7 @@ export function buildHubServer(deps: HubDeps, options: BuildHubOptions = {}): Fa
   registerReceiveGoods(app); registerReceiveTransfer(app); registerRecordWaste(app); // 08 Part D §6.1–§6.3 (08d h3): the moves
   registerRecordCount(app); // 08 Part D §6.4 RecordCount (08d h4)
   registerReverseInventoryEntry(app); // 08 Part D §6.5 ReverseInventoryEntry (08d h5)
+  registerCloseDailySheet(app); // 08 Part D §6.7 CloseDailySheet (08d c1)
   registerInventoryDayQuery(app); // 08 Part D §6.6 day view (08d h6)
   registerUiAssets(app);
   // §7.1: the built /admin/stock page; no credentials, like 00's admin pages (M79).
