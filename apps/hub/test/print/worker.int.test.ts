@@ -415,6 +415,27 @@ describe('[03c §3.7] print worker', () => {
     expect(job(`${ticketOf('A1')}:kitchen`)).toMatchObject({ last_error: 'empty', sent_at: null });
   });
 
+  // ⚠️ 03c v1.0.30 PQ18-15 (QA18-15): Token 2's karahi fired while the kitchen printer was off ("Not printed · Kitchen
+  // printer"), the Karahi cook marked it Done on the KDS, the job was cancelled empty — the Pass kept "Not printed".
+  // The cancel now runs the `noTicket` hook (the `no_ticket_lines` frame: "No ticket · done on screen"); no `failed`.
+  it('[03c v1.0.30 PQ18-15] QA18-15: a both-mode job cancelled empty (done on the screen) runs noTicket, never failed, and is not "Not printed"', async () => {
+    printer('PR1');
+    output(FX.station, 'both', 'PR1');
+    const a = order('A', [{ n: 1 }]);
+    fireLines(hub, FX.station, ['A1']);
+    kdsAppend(hub, [{ stream_type: 'order', stream_id: a, event_type: 'ItemDone', payload: { order_item_id: 'A1', done_at: hub.clock.branchNow() + 1_000, source: 'tap' } }]);
+    const id = `${ticketOf('A1')}:kitchen`;
+    const noTicket: string[] = [];
+    const failedJobs: string[] = [];
+    const t = scripted();
+    const w = worker(() => t, { noTicket: (j) => noTicket.push(j.job_id), failed: (j) => failedJobs.push(j.job_id) });
+    w.pass();
+    expect(job(id)).toMatchObject({ last_error: 'empty', sent_at: null });
+    expect(noTicket).toEqual([id]);
+    expect(failedJobs).toEqual([]);
+    expect(notPrinted(hub.deps.db, [a])).toEqual([]);
+  });
+
   it('[03c v1.0.29 PQ17-1] a kitchen job that ends without paper (render failed) is NOT PRINTED for every screen and writes a print_fold_skips row', async () => {
     printer('PR1');
     output(FX.station, 'printer', 'PR1');

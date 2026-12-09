@@ -1,6 +1,6 @@
 import { registerBootStep, type BootContext } from '../lib/boot.js';
 import type { HubDeps } from '../server.js';
-import { notPrintedLinesFailed, printedLinesAcked } from '../ws/print-catch-up.js';
+import { noTicketLinesCancelled, notPrintedLinesFailed, printedLinesAcked } from '../ws/print-catch-up.js';
 import { createPaperFallback } from './fallback.js';
 import { createPrintStatus } from './status.js';
 import { createPrintWorker, type PrintWorkerHooks } from './worker.js';
@@ -62,10 +62,12 @@ export function startPrintWorker(deps: HubDeps, log: PrintWorkerLog): () => void
   const fallback = createPaperFallback({ db: deps.db, state: deps.state, log });
   const printed = printedLinesAcked(deps.db);
   const notPrinted = notPrintedLinesFailed(deps.db); // ⚠️ 03c v1.0.22 PQ10-2
+  const noTicket = noTicketLinesCancelled(deps.db); // ⚠️ 03c v1.0.30 PQ18-15
   const hooks: PrintWorkerHooks = {
     acked: (job, at) => guarded(log, 'acked', [() => status.hooks.acked(job, at), () => printed(job, at), ...settledListeners.map((l) => () => l(job, at, true))]),
     failed: (job, result, at) => guarded(log, 'failed', [() => status.hooks.failed(job, result, at), () => notPrinted(job, at), ...settledListeners.map((l) => () => l(job, at, false))]),
     pass: (now) => guarded(log, 'pass', [() => status.hooks.pass(now), () => fallback.pass(now)]),
+    noTicket: (job, at) => guarded(log, 'noTicket', [() => noTicket(job, at)]),
   };
   const worker = createPrintWorker({ db: deps.db, state: deps.state, clock: deps.clock, hooks, log });
   worker.start();

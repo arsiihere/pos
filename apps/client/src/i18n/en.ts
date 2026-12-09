@@ -2884,7 +2884,8 @@ export const en = {
   // ⚠️ 03c v1.0.28 PQ16-1 (QA16-26, lead ruling): a printing station's line whose ticket is not out yet — neutral, never
   // the failure warning
   'print.tag.prints_later': 'Prints when started',
-  'print.tag.not_printed_done': 'Not printed', // ⚠️ 03b v1.0.32 KQ17-1/2 (QA17-3)
+  'print.tag.not_printed_done': 'Not printed',
+  'print.tag.no_ticket': 'No ticket · done on screen', // ⚠️ 03c v1.0.30 PQ18-15 (QA18-15) // ⚠️ 03b v1.0.32 KQ17-1/2 (QA17-3)
   'pass.unprinted.title': 'Not printed yet', // ⚠️ 03b v1.0.32 KQ17-1/2 (QA17-3)
   'pass.due_start.title': 'Due {time} · Start now?', // ⚠️ 03b v1.0.33 KQ18-4 (QA18-4)
   'pass.due_start.title_now': 'Not due yet · Start now?', // ⚠️ 03b v1.0.33 KQ18-4
