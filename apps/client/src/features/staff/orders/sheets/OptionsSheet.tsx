@@ -51,8 +51,20 @@ export interface OptionsSheetProps {
 
 const REASON_KEY = { off: 'menu.not_available', unavailable: 'menu.not_available', not_now: 'opt.reason.not_now', not_counted: 'menu.not_counted', sold_out: 'opt.reason.sold_out' } as const;
 
+/**
+ * ⚠️ 02b v1.0.52 DN-B63 (QA17-35): ONE rule for a group on every device, from the menu data: at least one → "Choose n";
+ * else up to the picks the group really allows (its cap, or its options' own caps when lower); "Any amount" only when
+ * that reaches 20 (no real cap). Naan "Add butter" (0 to 1) is "Up to 1" on the desk and the tablet alike.
+ */
+export function groupPicks(g: ConfigModifierGroup): { kind: 'choose' | 'up_to' | 'any'; n: number } {
+  if (g.min_choices > 0) return { kind: 'choose', n: g.min_choices };
+  const n = Math.min(g.max_choices, g.options.reduce((s, o) => s + o.max_quantity, 0));
+  return n >= 20 ? { kind: 'any', n } : { kind: 'up_to', n };
+}
+
 function ruleText(g: ConfigModifierGroup): string {
-  return g.min_choices > 0 ? fill(t('opt.choose'), { n: String(g.min_choices) }) : fill(t('opt.up_to'), { n: String(g.max_choices) });
+  const r = groupPicks(g);
+  return r.kind === 'choose' ? fill(t('opt.choose'), { n: String(r.n) }) : r.kind === 'any' ? t('is.any') : fill(t('opt.up_to'), { n: String(r.n) });
 }
 
 /** The words on a disabled Add: the first group below its minimum, else a generic "not available". */
@@ -242,9 +254,9 @@ export function OptionsSheet(p: OptionsSheetProps) {
           {groups.map((g) => {
             const n = options.filter((o) => g.options.some((x) => x.option_id === o.option_id)).reduce((s, o) => s + o.quantity, 0);
             const cards = g.options.some((o) => stepsOption(g, o));
-            // "Any amount" (frame): no minimum and a cap no counter reaches (≥ 20 picks, the option max_quantity ceiling)
-            const anyAmount = g.min_choices === 0 && g.max_choices >= Math.min(20, g.options.reduce((s, o) => s + o.max_quantity, 0));
-            const rule = g.min_choices > 0 ? fill(t('is.pick'), { n: String(g.min_choices) }) : anyAmount ? t('is.any') : fill(t('is.up_to'), { n: String(g.max_choices) });
+            // ⚠️ 02b v1.0.52 DN-B63 (QA17-35): the tablet's rule (groupPicks), in the frame's words
+            const picks = groupPicks(g);
+            const rule = picks.kind === 'choose' ? fill(t('is.pick'), { n: String(picks.n) }) : picks.kind === 'any' ? t('is.any') : fill(t('is.up_to'), { n: String(picks.n) });
             return (
               <section key={g.modifier_group_id}>
                 <TkSecHead title={g.name} rule={rule} tone={g.min_choices > 0 ? (n >= g.min_choices ? 'ok' : 'need') : null} />
