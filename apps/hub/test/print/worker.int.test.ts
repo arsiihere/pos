@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { SendResult } from '../../src/print/transport/lan';
 import { notPrinted } from '../../src/print/not-printed';
 import { RETRY_DELAYS_MS, createPrintWorker, type PrintWorker, type PrinterTransport } from '../../src/print/worker';
-import { swapBranchConfig } from '../../src/sync/branch-config-holder';
+import { currentConfigEntry, swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { statementCounter } from '../helpers/statement-counter';
 import { createTestHub, type TestHub } from '../helpers/test-hub';
 import { FX, appendOrder, append as kdsAppend, fireLines, openDay, removeLine } from '../kds/fixtures';
@@ -434,6 +434,34 @@ describe('[03c §3.7] print worker', () => {
     expect(noTicket).toEqual([id]);
     expect(failedJobs).toEqual([]);
     expect(notPrinted(hub.deps.db, [a])).toEqual([]);
+  });
+
+  // ⚠️ 03c v1.0.30 PQ18-26 (QA18-26; QA17 NIT 30 reported fixed, failed in use): kitchen ticket #001 printed "1 x CHICKEN"
+  // / "KARAHI - HALF" — on 80 mm the 2× item line holds 24 characters. The real ticket, as sent to the printer.
+  it('[03c v1.0.30 PQ18-26] QA18-26: the real 80 mm kitchen ticket prints "1 x CHICKEN KARAHI - HALF" on one line, tall; "4 x NAAN" keeps double size', async () => {
+    const entry = currentConfigEntry()!;
+    const items = entry.config.items.map((i) => (i.item_id === FX.naan ? { ...i, name: 'Chicken Karahi - Half' } : i));
+    swapBranchConfig({ ...entry, config: { ...entry.config, items } });
+    printer('PR1');
+    output(FX.station, 'printer', 'PR1');
+    order('A', [{ n: 1 }]);
+    fireLines(hub, FX.station, ['A1']);
+    swapBranchConfig(entry);
+    order('B', [{ n: 1, quantity: 4 }]);
+    fireLines(hub, FX.station, ['B1']);
+    const t = scripted();
+    const w = worker(() => t);
+    w.pass();
+    t.settle({ ok: true });
+    await turns();
+    w.pass();
+    const text = t.sends.join('');
+    const GS_SIZE = '\x1d!';
+    // the whole name on one line, in double height only (GS ! 0x01): never "1 x CHICKEN" then "KARAHI - HALF"
+    expect(text).toContain(`${GS_SIZE}\x011 x CHICKEN KARAHI - HALF\n`);
+    expect(text).not.toMatch(/1 x CHICKEN\s*\n/);
+    // a short name keeps double width and height (GS ! 0x11)
+    expect(text).toContain(`${GS_SIZE}\x114 x NAAN`);
   });
 
   it('[03c v1.0.29 PQ17-1] a kitchen job that ends without paper (render failed) is NOT PRINTED for every screen and writes a print_fold_skips row', async () => {
