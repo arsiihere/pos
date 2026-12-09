@@ -15,6 +15,7 @@ import { keptIsOnHub, sendOpenTable, type KeptCheck, type OpenTableDeps, type Op
 import { answerWithin, SEND_ANSWER_MS } from '../send/no-answer';
 import { LockBanner } from '../../tables/lock/LockBanner';
 import { useTableLock } from '../../tables/lock/useTableLock';
+import { useTableOrdering } from '../../tables/lock/useTableOrdering';
 import { OfflineBar } from '../../tables/offline/OfflineBar';
 import type { SeatingRef, TableMapBody } from '../../tables/contracts';
 import { pageMapStore } from '../../tables/map/map-store';
@@ -424,6 +425,8 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
   // device) — the lock hook holds it from then on and releases it when the screen closes, so "<name> ordering" goes
   const [freeSeated, setFreeSeated] = useState<{ table_id: string; seating_id: string } | null>(null);
   const lock = useTableLock(order_type === 'dine_in' ? (freeT ? freeSeated : (seat?.ref ?? null)) : null);
+  // ⚠️ 02a v1.1.25 DN-78 (QA17-7): "<name> ordering" on the free table until this screen closes or its first Send seats it
+  useTableOrdering(freeT && freeSeated === null && freeInfo?.taken == null ? id : null);
   const target: DraftTarget | null =
     order_type !== 'dine_in'
       ? { order_type }

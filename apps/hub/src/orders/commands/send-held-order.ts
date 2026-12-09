@@ -15,16 +15,19 @@ import { defineCommand, type CommandCtx } from '../../commands/registry.js';
 import { commandRegistry } from '../../commands/route.js';
 import { fireHeldAtPay } from '../../billing/unsent.js';
 import { readyAtAccept } from '../ready-at-accept.js';
+import { HELD_FIRED_AT_PAY_SQL } from '../exports.js';
 
 export const SendHeldOrderPayload = z.object({ order_id: z.string().min(1), at_pay: z.literal(true).optional() }).strict(); // ⚠️ DN-B61: + at_pay
 type SendPayload = z.infer<typeof SendHeldOrderPayload>;
 
 function sendHeldOrder(ctx: CommandCtx, p: SendPayload): { events: EventDraft[]; result: { order_id: string; sent: boolean } } {
-  const row = ctx.tx.db.prepare('SELECT held, billed_at, cancelled_at FROM orders WHERE order_id = ?').get(p.order_id) as
-    | { held: number; billed_at: number | null; cancelled_at: number | null }
+  // ⚠️ 05 v1.0.77 QA17-F1: a paid fire clears `held` (orders projection); such a round on a paid bill keeps its 409
+  // (`fired_at_pay`), on a bill still open (a split paid in part) it was sent: `{ sent: false }`
+  const row = ctx.tx.db.prepare(`SELECT o.held, o.billed_at, o.cancelled_at, ${HELD_FIRED_AT_PAY_SQL} AS fired_at_pay FROM orders o WHERE o.order_id = ?`).get(p.order_id) as
+    | { held: number; billed_at: number | null; cancelled_at: number | null; fired_at_pay: number }
     | undefined; // 1
   if (row === undefined || row.cancelled_at !== null) throw new DomainError('ORDER_NOT_FOUND', { order_id: p.order_id });
-  if (row.held !== 1) return { events: [], result: { order_id: p.order_id, sent: false } };
+  if (row.held !== 1 && !(row.fired_at_pay === 1 && row.billed_at !== null)) return { events: [], result: { order_id: p.order_id, sent: false } };
   if (row.billed_at !== null) throw new DomainError('BILL_NOT_OPEN', { bill_id: null, state: 'closed' });
   // ⚠️ 02b v1.0.45 DN-B40 / 03a v1.2.18 LN-7 (QA2 D2-9; lane lead H-13): the round's promise is planned at the send by
   // the accept plan's own calculation (engine planHeldSend = planOrder's groups for the round's lines at now) and the

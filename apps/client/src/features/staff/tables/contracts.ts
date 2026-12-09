@@ -29,6 +29,9 @@ export interface MapTile {
   holder: MapPerson | null;
   assignee: MapPerson | null;
   lock: (MapPerson & { mine: boolean }) | null;
+  /** ⚠️ 02a v1.1.25 DN-78 (QA17-7): a FREE table's "ordering" presence (a waiter on its order screen before the first
+   *  send); null on a seated table. Optional here so older fixtures stand; absent = nobody */
+  ordering?: (MapPerson & { mine: boolean }) | null;
   opened_at: number | null;
   bill_requested_at: number | null;
   live_order_count: number;
@@ -160,6 +163,8 @@ export interface TablesApi {
   openTable(p: OpenTablePayload): Promise<HubResult<OpenTableResult>>;
   touchTableLock(p: SeatingRef): Promise<HubResult<{ touched: boolean }>>;
   releaseTableLock(p: SeatingRef): Promise<HubResult<{ released: boolean }>>;
+  /** ⚠️ 02a v1.1.25 DN-78: the free table's "ordering" presence — on at open and each heartbeat, off on leaving; never queued */
+  markTableOrdering(p: { table_id: string; on: boolean }): Promise<HubResult<{ ordering: boolean; staff_id?: string }>>;
   forceReleaseTableLock(p: ForceReleasePayload): Promise<HubResult<{ released: boolean }>>;
   takeOverTable(p: SeatingRef): Promise<HubResult<{ changed: boolean }>>;
   forceMoveTable(p: ForceMovePayload): Promise<HubResult<{ changed: boolean }>>;
