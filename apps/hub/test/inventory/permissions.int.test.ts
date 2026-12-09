@@ -8,9 +8,10 @@
 //    `inventory-day` opens for any of the five (§6.6);
 //  - `close-daily-sheet` is listed-only (05a D-1): on an `everyone` device it is masked (Dp-4's named-day waste → 403;
 //    a person holding only it no longer opens the day view), the four other keys are not;
-//  - Owner / Manager defaults (B-1): both pass every 08d command's static check and open the day view; the Cashier none.
-// ReverseInventoryEntry (h5), CloseDailySheet (c1) and the sheet queries (c2) are not on this base; the cloud half of
-// #19 (roles API 422 on `requires_approval`, the default grants, n-1) is apps/cloud/test/inventory/permissions.int.test.ts.
+//  - Owner / Manager defaults (B-1): both pass every 08d command's static check and open the day view.
+// ReverseInventoryEntry (h5), CloseDailySheet (c1), the sheet queries (c2) and the cloud 0029 grant (cl1) are not on this
+// base: the `it.todo` entries at the end name them. The cloud half of #19 (roles API 422 on `requires_approval`, the
+// default role list) is apps/cloud/test/inventory/permissions.int.test.ts.
 import type { Permission } from '@pos/domain';
 import type { BranchConfig, DirectoryInput } from '@pos/events';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -88,14 +89,14 @@ function expectPassedStatic(r: Reply, c: InventoryCommand, meter: { calls: numbe
 }
 
 /** GET /queries/inventory-day as `who` (device session). */
-async function dayView(who: Who): Promise<{ status: number; code: string | undefined }> {
+async function dayView(who: Who): Promise<{ status: number; code: string | undefined; details: Record<string, unknown> | undefined }> {
   const res = await kit!.hub.app.inject({
     method: 'GET',
     url: `/queries/inventory-day?business_day_id=${kit!.business_day_id}`,
     headers: { authorization: `Bearer ${who.token}`, 'x-session-token': who.sessionToken },
   });
-  const body = res.json() as { error?: { code: string } };
-  return { status: res.statusCode, code: body.error?.code };
+  const body = res.json() as { error?: { code: string; details: Record<string, unknown> } };
+  return { status: res.statusCode, code: body.error?.code, details: body.error?.details };
 }
 
 /** One role and one person per 08d key ("K-<key>"), added to sheetDirectory() (a new directory version). */
@@ -180,6 +181,25 @@ describe('[08d #19] permissions sweep (S15, §3.2, B-1, D-1)', () => {
     const q = await kit.hub.app.inject({ method: 'GET', url: `/admin/queries/inventory-day?business_day_id=${kit.business_day_id}`, headers });
     expect([q.statusCode, (q.json() as { error: { code: string } }).error.code]).toEqual([404, 'ROUTE_NOT_FOUND']);
     expect(inventoryEvents()).toBe(0);
+    // positive control: the same admin headers do reach an admin command's handler (its own 404, not the route's), so the
+    // ROUTE_NOT_FOUND above is the absent inventory route, not a refused admin session
+    const control = await kit.hub.app.inject({
+      method: 'POST',
+      url: '/admin/commands/set-item-availability',
+      headers,
+      payload: {
+        command_id: 'perm-admin-control',
+        tenant_id: 'tenant-a',
+        branch_id: 'branch-1',
+        command_type: 'SetItemAvailability',
+        payload: { item_id: NOPE, is_available: false },
+        occurred_at: kit.hub.clock.branchNow(),
+        actor_id: 'S_OWNER',
+        device_id: kit.owner.deviceId,
+      },
+    });
+    const controlError = (control.json() as { error: { code: string; details: Record<string, unknown> } }).error;
+    expect([control.statusCode, controlError.code, controlError.details], JSON.stringify(controlError)).toEqual([404, 'MENU_ITEM_NOT_FOUND', { item_id: NOPE }]);
   });
 
   it('[08d #19] static permission: the Cashier (no 08d key) → 403 PERMISSION_DENIED { permission: <S15 key> } before any read — an unknown item and a missing inventory key both still answer 403', async () => {
@@ -237,10 +257,10 @@ describe('[08d #19] permissions sweep (S15, §3.2, B-1, D-1)', () => {
     kit = await startSheetKit();
     const people = await singleKeyPeople(kit);
     for (const key of SHEET_KEYS) expect(await dayView(people(key)), key).toEqual({ status: 200, code: undefined });
-    expect(await dayView(kit.cashier)).toEqual({ status: 403, code: 'PERMISSION_DENIED' });
+    expect(await dayView(kit.cashier)).toEqual({ status: 403, code: 'PERMISSION_DENIED', details: { permission: 'receive-stock', grant: 'not_granted' } });
   });
 
-  it('[08d #19] Owner / Manager defaults (B-1): both pass the static check of every 08d command and open inventory-day; the Cashier passes none', async () => {
+  it('[08d #19] Owner / Manager defaults (B-1): both pass the static check of every 08d command and open inventory-day', async () => {
     kit = await startSheetKit();
     for (const who of [kit.owner, kit.manager]) {
       for (const c of COMMANDS) {
@@ -248,10 +268,6 @@ describe('[08d #19] permissions sweep (S15, §3.2, B-1, D-1)', () => {
         expectPassedStatic(await send(who, c), c, meter, 0);
       }
       expect(await dayView(who), who.staffId).toEqual({ status: 200, code: undefined });
-    }
-    for (const c of COMMANDS) {
-      const meter = meterCommand(kit.hub, c.path);
-      expectStatic403(await send(kit.cashier, c), c, meter, 0);
     }
     expect(inventoryEvents()).toBe(0);
   });
@@ -262,7 +278,7 @@ describe('[08d #19] permissions sweep (S15, §3.2, B-1, D-1)', () => {
     const everyone = onEveryoneDevice(kit, STAFF.manager);
     const yesterday = { stage: 'cooked', stock_item_id: SX.payeCooked, unit_name: 'piece', qty_num: 1, reason: 'burnt', business_day_id: closed.business_day_id };
     const masked = await post(kit.hub, everyone, 'record-waste', 'RecordWaste', yesterday, 'perm-everyone-waste');
-    expect([masked.status, masked.error?.code, masked.error?.details['permission']], JSON.stringify(masked.error)).toEqual([403, 'PERMISSION_DENIED', 'close-daily-sheet']);
+    expect([masked.status, masked.error?.code, masked.error?.details], JSON.stringify(masked.error)).toEqual([403, 'PERMISSION_DENIED', { permission: 'close-daily-sheet', grant: 'not_granted' }]);
     expect(inventoryEvents()).toBe(0);
     // the four other keys are not listed-only: the Manager passes their static checks on the everyone device
     for (const c of COMMANDS) {
@@ -280,6 +296,16 @@ describe('[08d #19] permissions sweep (S15, §3.2, B-1, D-1)', () => {
     kit = await startSheetKit();
     const people = await singleKeyPeople(kit);
     expect(await dayView(people('close-daily-sheet'))).toEqual({ status: 200, code: undefined });
-    expect(await dayView(onEveryoneDevice(kit, 'S_K_close-daily-sheet'))).toEqual({ status: 403, code: 'PERMISSION_DENIED' });
+    expect(await dayView(onEveryoneDevice(kit, 'S_K_close-daily-sheet'))).toEqual({
+      status: 403,
+      code: 'PERMISSION_DENIED',
+      details: { permission: 'receive-stock', grant: 'not_granted' },
+    });
   });
+
+  // Not on this base (the re-cut onto module-08d-2 brings them in):
+  it.todo('[08d #19] ReverseInventoryEntry (h5): reverse-inventory-entry reverses one\'s own entry and another\'s through ctx.directory; refused on an everyone device');
+  it.todo('[08d #19] CloseDailySheet (c1): a store keeper (no close-daily-sheet) cannot close; CloseDailySheet is refused on an everyone device');
+  it.todo('[08d #19] daily-sheet / daily-sheets (c2): each needs close-daily-sheet or view-reports');
+  it.todo('[08d #19] cloud 0029 (cl1, B-1 §5.1): an existing tenant\'s Owner and Manager (by default_key) are granted the five 08d keys');
 });
