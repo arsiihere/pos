@@ -301,6 +301,19 @@ describe('[05 v1.0.68 QA11 NIT] no "ordering" on a paid table', () => {
   });
 });
 
+describe('[02a v1.1.25 DN-78 · QA17-7] "<name> ordering" on a FREE table before the first send', () => {
+  it('another waiter with the order screen open on a free table names them; never mine, never on a seated tile', async () => {
+    const { tileWho } = await import('./FloorTile');
+    const ordering = { staff_id: BILAL.staff_id, name: 'Bilal', mine: false } as MapTile['ordering'];
+    const free = { state: 'FREE', seating_id: null, holder: null, lock: null } as const;
+    expect(tileWho(tile({ ...free, ordering }), ME.staff_id)?.text).toBe('Bilal ordering');
+    expect(tileWho(tile({ ...free, ordering }), ME.staff_id)?.lock).toBe(true);
+    expect(tileWho(tile({ ...free, ordering: { ...ordering!, mine: true } }), ME.staff_id)).toBeNull();
+    expect(tileWho(tile({ ...free, ordering: { ...ordering!, staff_id: ME.staff_id } }), ME.staff_id)).toBeNull();
+    expect(tileWho(tile({ ...free, ordering: null }), ME.staff_id)).toBeNull();
+  });
+});
+
 describe('[02a v1.1.23 DN-74] a restored unsent order the sign-in did not open: "1 order not sent" on its tile', () => {
   let m: Mounted;
   afterEach(() => m.unmount());

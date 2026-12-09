@@ -97,6 +97,8 @@ interface Tile {
   refunded?: true;
   held_orders?: number;
   lock?: unknown;
+  /** ⚠️ 02a v1.1.25 DN-78: a FREE table's "ordering" presence */
+  ordering?: { staff_id: string; name: string | null; mine: boolean } | null;
 }
 async function tileOf(request: APIRequestContext, p: Person, table: string): Promise<Tile> {
   const body = await p.query<{ floors: Array<{ zones: Array<{ tables: Tile[] }> }> }>(request, 'table-map');
@@ -1585,6 +1587,41 @@ test('[golden service 29 · QA17-39] a held Roghni Naan round sent from the tabl
     expect.soft(g.state().lines[id]?.fire_ms, `QA17-39: ${id} keeps its fire time`).toBe(fire_ms);
   }
   expect.soft(tickets(mark, 'tandoor').some((x) => /ROGHNI NAAN/.test(x.text)), 'QA17-39: no Roghni Naan ticket at pay').toBe(false);
+});
+
+// ⚠️ 02a v1.1.25 DN-78 (QA17-7, lead ruling): "<name> ordering" before the first send — the tester's steps. Bilal opens the
+// order screen on a free table (nothing sent: no seating, DN-6); Owais's tablet shows "Bilal ordering" on its tile; Owais
+// taps it → "Bilal is ordering at T1 · Seat anyway?" with Cancel the default; Cancel → nothing; Seat anyway → the seat
+// sheet (never blocked). Bilal leaves the order screen → the label goes on Owais's tablet, live.
+test('[golden service 30 · QA17-7] Bilal starts a free table (order screen, nothing sent) → Owais sees "Bilal ordering"; Owais taps it → "Bilal is ordering at <T> · Seat anyway?" (Cancel default); Seat anyway → the seat sheet; Bilal leaves → the label goes', async ({ request }) => {
+  const { table } = await freeTable(request, anyFrom(['T1', 'T2', 'T4', 'T5', 'T6', 'T7']));
+  const t1 = screens['tablet1']!.page;
+  const t2 = screens['tablet2']!.page;
+  const floor = floorOf(table);
+  await openFree(t1, table);
+  await ui.startRound(t1);
+  await expect.poll(async () => (await tileOf(request, owais, table)).ordering?.name, 'DN-78: the hub has Bilal ordering at the free table').toBe('Bilal');
+  expect((await tileOf(request, owais, table)).state, 'DN-6: nothing seated').toBe('FREE');
+  await t2.evaluate((id) => (window.location.hash = `#/tables?floor=${id}`), floor);
+  const tileBtn = t2.getByRole('button', { name: new RegExp(`^${table}(,|$)`) }).filter({ visible: true }).first();
+  await expect(tileBtn, 'QA17-7: Owais sees "Bilal ordering" on the tile').toContainText('Bilal ordering', { timeout: 15_000 });
+  await tileBtn.click();
+  const dlg = t2.locator('.dlg[role="dialog"]');
+  await expect(dlg, 'QA17-7: Owais is asked first').toContainText(`Bilal is ordering at ${table} · Seat anyway?`);
+  await expect(dlg.getByRole('button', { name: 'Cancel' }), 'QA17-7: Cancel is the default').toBeFocused();
+  await dlg.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dlg).toHaveCount(0);
+  await expect(ui.sheet(t2)).toHaveCount(0);
+  await tileBtn.click();
+  await dlg.getByRole('button', { name: 'Seat anyway' }).click();
+  await expect(ui.sheet(t2).locator('[data-seat-sheet]'), 'QA17-7: Seat anyway → the seat sheet (never blocked)').toBeVisible();
+  await t2.evaluate((id) => (window.location.hash = `#/tables?floor=${id}`), floor);
+  await expect(ui.sheet(t2)).toHaveCount(0);
+  // Bilal leaves the order screen (nothing sent) → the presence ends: gone on Owais's tablet, live
+  await t1.evaluate((id) => (window.location.hash = `#/tables?floor=${id}`), floor);
+  await expect(tileBtn, 'QA17-7: Bilal left → no "Bilal ordering"').not.toContainText('Bilal ordering', { timeout: 15_000 });
+  expect((await tileOf(request, owais, table)).ordering ?? null, 'DN-78: the presence ended').toBeNull();
+  expect((await tileOf(request, owais, table)).state).toBe('FREE');
 });
 
 // ⚠️ QA17-19 (MAJOR, lead ruling 9 Dec: no change to the queue maths — prove the carry): a paid takeaway whose fire time
