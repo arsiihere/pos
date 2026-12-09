@@ -35,7 +35,7 @@ import { createTakeawayPromises } from './takeaway-promises';
 import { counterTimeOf } from '../staff/orders/takeaway/queue-model';
 import { createBillEligibility, createCustomerHandover, customerButton, customerIdent, eligibilityOf, type Eligibility } from './actions/customer';
 import { AskChip, AskSheet, type AskItem } from './actions/AskSheet';
-import { bagLate, bagPending, bagPickupOk, bagState, bagsOf, type PassBag } from './bags';
+import { bagLate, bagPending, bagPickupOk, bagLinesState, bagState, bagsOf, type PassBag } from './bags';
 import { doneCount, partReady } from './cards/readiness';
 import { money } from '../staff/orders/money';
 import { createHandovers } from '../staff/orders/takeaway/handover';
@@ -144,7 +144,9 @@ export function PassScreen() {
   const ready = useMemo(() => createReadyActions({ api: passApi, store: pass.store, names: pass.names, me: () => me.current }), [passApi, pass]);
   const doneAt = useRef(new Map<string, number>()).current;
   const [nowMs, setNow] = useState(() => shell.clock.nowMs());
-  const [msgs, setMsgs] = useState<ReadonlyMap<string, CardMessage>>(new Map());
+  // ⚠️ 03b v1.0.33 KQ18-5 (QA18-5): a card's message keeps the state of its lines when it was set (`at`)
+  const [msgs, setMsgs] = useState<ReadonlyMap<string, { msg: CardMessage; at: string }>>(new Map());
+  const shownNow = useRef<PassBag[]>([]);
   const [handed, setHanded] = useState<ReadonlyMap<string, Handed>>(new Map());
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
   const [sheet, setSheet] = useState<string | null>(null);
@@ -340,14 +342,18 @@ export function PassScreen() {
   // ⚠️ 03b v1.0.17 §3.4 (owner ruling 2026-11-28 "Pass bag = token"): one card per token, in the filter's order
   const shown = bagsOf(ordersFor(orders, filter, promises));
   const onToast = (text: string, tone: 'ok' | 'warn' = 'ok') => shell.toasts.show({ text, tone });
+  shownNow.current = shown;
   /** a card's messages are kept by its bag key (the order id of a one-order card) */
-  const setMsg = (key: string, msg: CardMessage | null | undefined) =>
+  const setMsg = (key: string, msg: CardMessage | null | undefined) => {
+    const bag = shownNow.current.find((b) => b.key === key);
+    const at = bag === undefined ? '' : bagLinesState(bag);
     setMsgs((m) => {
       const next = new Map(m);
       if (msg == null) next.delete(key);
-      else next.set(key, msg);
+      else next.set(key, { msg, at });
       return next;
     });
+  };
   const flag = (key: string, on: boolean) =>
     setBusy((b) => {
       const next = new Set(b);
@@ -597,7 +603,10 @@ export function PassScreen() {
               const band = whole === null || part === null ? whole : { ...whole, text: partText(whole.text, part) };
               const undoable = readies.filter((x) => readyBand(x.ready!, nowMs, shell.clock.utcOffsetMs, pass.names).undoLeft !== null && !x.lines.some((l) => l.handed_over));
               const h = bag.orders.map((x) => ({ x, h: handed.get(x.order_id) })).find((y) => y.h !== undefined);
-              const msg = msgs.get(key) ?? (h === undefined ? null : handedLine(h.h!, h.x));
+              // ⚠️ 03b v1.0.33 KQ18-5 (QA18-5): a card's error / notice clears when its lines' state changes ("Not due
+              // yet" stayed on T6 after every line printed, started and was done)
+              const kept = msgs.get(key);
+              const msg = (kept !== undefined && kept.at === bagLinesState(bag) ? kept.msg : null) ?? (h === undefined ? null : handedLine(h.h!, h.x));
               const promise = filter === 'takeaway' ? bag.orders.reduce<number | null>((n, x) => { const p = promises.get(x.order_id) ?? null; return p === null ? n : n === null ? p : Math.max(n, p); }, null) : null;
               const boostedBag = bag.orders.some((x) => x.boosted === true);
               const timeRows = filter === 'takeaway' || boostedBag ? bag.orders.flatMap((x) => { const r = times.get(x.order_id); return r === undefined ? [] : [r]; }) : [];

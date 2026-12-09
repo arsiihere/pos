@@ -173,6 +173,31 @@ describe('[03b Q-45] screenless lines on the Pass', () => {
     expect(dlg()?.textContent).toContain('Not printed yet');
   });
 
+  // ⚠️ 03b v1.0.33 KQ18-5 (QA18-5): the T6 card kept "Not due yet" from 1:28 until 1:52, after every line had printed,
+  // started and been marked done. A card's error / notice clears when its lines' state changes.
+  it('[03b v1.0.33 KQ18-5] QA18-5: "Not due yet" clears when the line starts elsewhere; a refusal on an unchanged line stays', async () => {
+    const view: PointViewBody = {
+      point_id: 'PT',
+      stations: [st('KARAHI')],
+      takeovers: [],
+      orders: [{ order_id: 'O1', identifier: { kind: 'table', label: 'T6' }, placed_at: 0, ready: null, lines: [line('KARAHI', 'KARAHI', 'added')] }],
+    };
+    const s = shellWith(view, { StartItem: [wrongStage('added'), wrongStage('added')] });
+    show(s);
+    const msg = () => m.container.querySelector('.pc__msg')?.textContent ?? null;
+    m.click(m.button('Start', m.container.querySelector<HTMLElement>('.pl[data-id="KARAHI"]')!));
+    await flush();
+    expect(msg()).toBe('Not due yet');
+    // an unrelated frame (no change to the card's lines) keeps it
+    s.live.frame({ type: 'event', seq: 2, event: { event_id: 'E2', event_type: 'ItemStarted', schema_version: 1, payload: { order_item_id: 'ELSEWHERE' } } });
+    await flush();
+    expect(msg()).toBe('Not due yet');
+    // the cook starts it on the Karahi KDS → the card's line changed → the old error goes
+    s.live.frame({ type: 'event', seq: 3, event: { event_id: 'E3', event_type: 'ItemStarted', schema_version: 1, payload: { order_item_id: 'KARAHI' } } });
+    await flush();
+    expect(msg()).toBeNull();
+  });
+
   // ⚠️ 03b v1.0.10 (STAB-3, #81): Start / Done on every station's lines, not only screenless ones
   it('[03b Q-45, #81] Start / Done (and Undo) on lines of every station; "Not due yet" for a line not fired', async () => {
     const view: PointViewBody = {
