@@ -369,7 +369,7 @@ function linesSum(t: Totals): number {
   return t.subtotal_minor - t.discount_minor + t.service_charge_minor + added.reduce((a, x) => a + x.tax_minor, 0);
 }
 
-function totalBlocks(t: Totals, money: Money, o: { rounding: boolean } = { rounding: true }): DocBlock[] {
+function totalBlocks(t: Totals, money: Money, o: { rounding: boolean; share?: boolean } = { rounding: true }): DocBlock[] {
   const { cols, m } = money;
   const added = t.inclusive === null ? t.taxes : taxRows(t.inclusive.service_charge_taxes);
   const suffix = t.inclusive === null ? '' : ' on service charge';
@@ -382,7 +382,7 @@ function totalBlocks(t: Totals, money: Money, o: { rounding: boolean } = { round
   const shownRounding = t.rounding_minor - (svc - t.service_charge_minor) + (disc - t.discount_minor);
   const between: DocBlock[] = [
     ...(t.discount_minor !== 0 ? kv('Discount', m(-disc), cols) : []),
-    ...(t.service_charge_minor !== 0 ? kv('Service charge', m(svc), cols) : []),
+    ...(t.service_charge_minor !== 0 ? kv(o.share === true ? 'Service charge (share)' : 'Service charge', m(svc), cols) : []), // ⚠️ 05 v1.0.79 QA18-24
     ...added.flatMap((x) => kv(rowLabel(x) + suffix, m(x.tax_minor), cols)),
     ...(o.rounding && shownRounding !== 0 ? kv('Rounding', m(shownRounding, { signed: true }), cols) : []),
   ];
@@ -632,6 +632,9 @@ export interface ReceiptDocInput {
   credits?: ReadonlyArray<{ ref: string; amount_minor: number }>;
   /** ⚠️ 05 v1.0.69 DQ2-1: each invoice line's plain options by `order_item_id` (read from the order lines; the invoice
    *  event carries none); absent = none */
+  /** ⚠️ 05 v1.0.79 QA18-24: the invoice is one part of a split bill — its service charge is its share of the bill's one
+   *  charge (the remainder method, so the parts sum to the bill), printed "Service charge (share)"; absent = not split */
+  split_part?: boolean;
   line_options?: LineOptions;
 }
 
@@ -811,7 +814,7 @@ export function buildReceiptDoc(input: ReceiptDocInput, ctx: DocContext): Doc {
     { rule: true },
     ...lineBlocks(invoiceLines(invoice, input.line_options), money),
     { rule: true },
-    ...totalBlocks(totals, money),
+    ...totalBlocks(totals, money, { rounding: true, share: input.split_part === true }),
     ...kv('TOTAL', money.total(invoice.total_minor), cols, { bold: true, w: 2, h: 2 }),
     ...memoBlocks(totals, money),
     // ⚠️ 05 v1.0.54 QA5-56 (R5-56): the credit notes issued against this invoice (a reprint after a return)
@@ -844,6 +847,9 @@ export interface CreditNoteDocInput {
    *  the bill was reopened, no money moved ("Bill reopened"). Absent = `return`. */
   cause?: 'return' | 'reopen';
   /** ⚠️ 05 v1.0.69 DQ2-1: as {@link ReceiptDocInput.line_options} */
+  /** ⚠️ 05 v1.0.79 QA18-24: the invoice is one part of a split bill — its service charge is its share of the bill's one
+   *  charge (the remainder method, so the parts sum to the bill), printed "Service charge (share)"; absent = not split */
+  split_part?: boolean;
   line_options?: LineOptions;
   /** ⚠️ 05 v1.0.71 QA13-20: a return's give-back once paid out — who asked for the return and who paid the cash out
    *  ("Return by Sana, paid out by Ali" — ASCII on paper); absent = not paid out yet (the first print, at the credit) */
@@ -873,7 +879,7 @@ export function buildCreditNoteDoc(input: CreditNoteDocInput, ctx: DocContext): 
     { rule: true },
     ...lineBlocks(invoiceLines(invoice, input.line_options), money),
     { rule: true },
-    ...totalBlocks(totals, money),
+    ...totalBlocks(totals, money, { rounding: true, share: input.split_part === true }),
     ...kv('TOTAL CREDIT', money.total(invoice.total_minor), cols, { bold: true, w: 2, h: 2 }),
     ...memoBlocks(totals, money),
     // ⚠️ 05 v1.0.54 QA5-56 (R5-56; S8): a return's money goes back as cash from the drawer; ⚠️ 05 v1.0.57 P5 (R6-18): a

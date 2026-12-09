@@ -585,6 +585,43 @@ describe('[05 §6.12] CloseSplit — one transaction: invoice, folds, outbox row
     expect(text.filter((l) => /Lassi|Naan/.test(l))).toEqual([row48('1/2 of 2 Lassi', '250'), row48(' 1 Naan', '30')]);
   });
 
+  // ⚠️ 05 v1.0.79 QA18-24: a split part takes the remainder of the bill's one charge (parts sum to the bill), so "Service
+  // charge 25" on Items 510 read as a wrong 5 % — the part's paper says it is a share; an unsplit bill's says as before
+  it('[05 v1.0.79 QA18-24] a split part\'s receipt and its reprint print "Service charge (share)"; an unsplit bill "Service charge"', async () => {
+    await start({ sc_bp: 500 });
+    const s = seated([
+      { order_item_id: 'Q24_K', item_id: FX.piece },
+      { order_item_id: 'Q24_N', item_id: FX.naan, quantity: 10 },
+    ]);
+    const ref = { seating_id: s.seating_id };
+    const sp = await post(hub, cashier.who, 'set-splits', 'SetSplits', {
+      bill_ref: ref,
+      mode: 'items',
+      splits: [
+        { split_no: 1, lines: [{ order_item_id: 'Q24_K', units: 1 }] },
+        { split_no: 2, lines: [{ order_item_id: 'Q24_N', units: 10 }] },
+      ],
+    });
+    expect(sp.status, JSON.stringify(sp.error)).toBe(200);
+    const due = (await view(cashier.who, ref)).splits[0]!.totals.as_paid.total_minor;
+    await pay(cashier.who, ref, 1, 'cash', due);
+    const r = await close(cashier.who, { bill_ref: ref, split_no: 1, expected_total_minor: due });
+    expect(r.status, JSON.stringify(r.error)).toBe(200);
+    const charge = (doc: Doc) => docText(doc).split('\n').filter((l) => l.startsWith('Service charge')).map((l) => l.replace(/ +[0-9.,]+$/, ''));
+    expect(charge(jobDoc((r.result!['receipt'] as { job_id: string }).job_id))).toEqual(['Service charge (share)']);
+    const again = await post(hub, cashier.who, 'print-bill-document', 'PrintBillDocument', { doc: 'receipt', ref_id: r.result!['invoice_id'] as string });
+    expect(again.status, JSON.stringify(again.error)).toBe(200);
+    expect(charge(jobDoc(again.result!['job_id'] as string))).toEqual(['Service charge (share)']);
+
+    const whole = seated([{ order_item_id: 'Q24_W', item_id: FX.piece }], VX.tables.T5);
+    const wref = { seating_id: whole.seating_id };
+    const wdue = (await view(cashier.who, wref)).splits[0]!.totals.as_paid.total_minor;
+    await pay(cashier.who, wref, 1, 'cash', wdue);
+    const w = await close(cashier.who, { bill_ref: wref, split_no: 1, expected_total_minor: wdue });
+    expect(w.status, JSON.stringify(w.error)).toBe(200);
+    expect(charge(jobDoc((w.result!['receipt'] as { job_id: string }).job_id))).toEqual(['Service charge']);
+  });
+
   it('[05 §3.8 owner ruling 2026-11-28, QA BUG-1] equal in 2 under rounding down: 730 / 731, both close, Rs 1,461 collected = the bill', async () => {
     await start({ rounding_mode: 'down' });
     const t = dineInTwoRounds(hub, { prefix: 'RD' });
