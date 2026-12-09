@@ -305,6 +305,12 @@ export function createPassStore(deps: { now: () => number }): PassStoreImpl {
         // ⚠️ 03b v1.0.13 §3.4 (STAB-7): Start ends priority (03a PR-4), so the chip goes
         return id !== null && updateLines(new Set([id]), (l) => ({ ...l, stage: 'cooking', started_at: at, priority: null }));
       }
+      // ⚠️ 03b v1.0.33 KQ18-4: a fired line is known as fired (the print guard is only for those; an unfired one offers Start now?)
+      case 'FireDispatched': {
+        const fired = new Set(ids(p['order_item_ids']));
+        const at = deps.now();
+        return fired.size > 0 && updateLines(fired, (l) => (l.fired_at === null ? { ...l, fired_at: at } : l));
+      }
       case 'ItemDone':
         return id !== null && updateLines(new Set([id]), (l) => ({ ...l, stage: 'done' }));
       case 'ItemDoneUndone':

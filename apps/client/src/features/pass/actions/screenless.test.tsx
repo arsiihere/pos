@@ -125,6 +125,54 @@ describe('[03b Q-45] screenless lines on the Pass', () => {
     expect(s.sent.map((c) => [c.type, c.payload])).toEqual([['DoneItem', { order_item_id: 'TIKKA' }], ['DoneItem', { order_item_id: 'SEEKH' }]]);
   });
 
+  // ⚠️ 03b v1.0.33 KQ18-4 (QA18-4, lead 10 Dec): T6's 2 × Paye at the Handi (printer only, not fired, "Prints when
+  // started") — Done never offers "Not printed yet · Mark done anyway?" (then refused "Tap Start first"); Start / Done
+  // answered "not fired" become "Due 1:38 · Start now?", whose confirm sends StartItem { early: true }
+  it('[03b v1.0.33 KQ18-4] QA18-4: an unfired line offers "Due 1:38 · Start now?" (never the print guard, never a refused action); Start now fires it', async () => {
+    const paye = { ...line('PAYE', 'HANDI', 'added'), fired_at: null };
+    const view: PointViewBody = {
+      point_id: 'PT',
+      stations: [st('HANDI', true)],
+      takeovers: [],
+      orders: [{ order_id: 'O1', identifier: { kind: 'table', label: 'T6' }, placed_at: 0, ready: null, lines: [paye] }],
+    };
+    const due_at = Date.UTC(2026, 11, 10, 1, 38);
+    const notFired = (): HubResult<never> => ({ ok: false, error: { kind: 'api', status: 409, code: 'ITEM_WRONG_STAGE', details: { order_item_id: 'PAYE', stage: 'added', fired: false, due_at } } });
+    const s = shellWith(view, { DoneItem: [notFired()], StartItem: [notFired(), { ok: true, data: { started: ['PAYE'] } }] });
+    s.live.frame({ type: 'catch_up', as_of_seq: 1, state: { point_view: view, kds_printed: { order_item_ids: [], printing: ['HANDI'], printer_only: ['HANDI'] } } });
+    show(s);
+    const row = () => m.container.querySelector('.pl[data-id="PAYE"]')!;
+    const dlg = () => document.querySelector('.dlg.pass-confirm');
+    // Done: no "Not printed yet" (nothing fired), the hub says not fired → Start now?
+    m.click(m.button('Done', row()));
+    await flush();
+    expect(dlg()?.textContent).not.toContain('Not printed yet');
+    expect(dlg()?.textContent).toContain('Due 1:38 AM · Start now?');
+    expect(m.container.querySelector('.pc__msg')).toBeNull(); // never "Tap Start first" / "Not due yet"
+    m.click(dlg()!.querySelector<HTMLButtonElement>('[data-confirm="cancel"]')!);
+    await flush();
+    expect(dlg()).toBeNull();
+    // Start: the same question; its confirm fires it now (early)
+    m.click(m.button('Start', row()));
+    await flush();
+    expect(dlg()?.textContent).toContain('Due 1:38 AM · Start now?');
+    expect(dlg()?.textContent).toContain('It fires now: its ticket prints and the cook starts it.');
+    m.click(dlg()!.querySelector<HTMLButtonElement>('[data-confirm="ok"]')!);
+    await flush();
+    expect(s.sent.map((c) => [c.type, c.payload])).toEqual([
+      ['DoneItem', { order_item_id: 'PAYE' }],
+      ['StartItem', { order_item_id: 'PAYE' }],
+      ['StartItem', { order_item_id: 'PAYE', early: true }],
+    ]);
+    expect(m.container.querySelector('.pc__msg')).toBeNull();
+    // fired (the FireDispatched frame): a Done on it now gets the print guard as any fired, unprinted line
+    s.live.frame({ type: 'event', seq: 2, event: { event_id: 'E2', event_type: 'FireDispatched', schema_version: 1, payload: { station_id: 'HANDI', order_item_ids: ['PAYE'], reason: 'pulled' } } });
+    await flush();
+    m.click(m.button('Done', row()));
+    await flush();
+    expect(dlg()?.textContent).toContain('Not printed yet');
+  });
+
   // ⚠️ 03b v1.0.10 (STAB-3, #81): Start / Done on every station's lines, not only screenless ones
   it('[03b Q-45, #81] Start / Done (and Undo) on lines of every station; "Not due yet" for a line not fired', async () => {
     const view: PointViewBody = {

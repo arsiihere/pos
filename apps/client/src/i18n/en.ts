@@ -2886,6 +2886,10 @@ export const en = {
   'print.tag.prints_later': 'Prints when started',
   'print.tag.not_printed_done': 'Not printed', // ⚠️ 03b v1.0.32 KQ17-1/2 (QA17-3)
   'pass.unprinted.title': 'Not printed yet', // ⚠️ 03b v1.0.32 KQ17-1/2 (QA17-3)
+  'pass.due_start.title': 'Due {time} · Start now?', // ⚠️ 03b v1.0.33 KQ18-4 (QA18-4)
+  'pass.due_start.title_now': 'Not due yet · Start now?', // ⚠️ 03b v1.0.33 KQ18-4
+  'pass.due_start.body': 'It fires now: its ticket prints and the cook starts it.', // ⚠️ 03b v1.0.33 KQ18-4
+  'pass.due_start.ok': 'Start now', // ⚠️ 03b v1.0.33 KQ18-4
   'pass.unprinted.body_done': 'The cook may not know about this. Mark done anyway?', // ⚠️ 03b v1.0.32 KQ17-1/2 (QA17-3)
   'pass.unprinted.body_handover': 'The cook may not know about this. Hand over anyway?', // ⚠️ 03b v1.0.32 KQ17-1/2 (QA17-3)
   'pass.unprinted.done': 'Mark done anyway', // ⚠️ 03b v1.0.32 KQ17-1/2 (QA17-3)

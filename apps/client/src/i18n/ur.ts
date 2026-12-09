@@ -1408,6 +1408,10 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'print.tag.prints_later': 'شروع ہونے پر پرنٹ ہوگا',
   'print.tag.not_printed_done': 'پرنٹ نہیں ہوا', // ⚠️ 03b v1.0.32 KQ17-1/2 (QA17-3)
   'pass.unprinted.title': 'ابھی پرنٹ نہیں ہوا', // ⚠️ 03b v1.0.32 KQ17-1/2 (QA17-3)
+  'pass.due_start.title': 'وقت {time} · ابھی شروع کریں؟', // ⚠️ 03b v1.0.33 KQ18-4 (QA18-4); Urdu to confirm
+  'pass.due_start.title_now': 'ابھی وقت نہیں ہوا · ابھی شروع کریں؟', // ⚠️ 03b v1.0.33 KQ18-4; Urdu to confirm
+  'pass.due_start.body': 'یہ ابھی بھیجا جائے گا: اس کی پرچی پرنٹ ہوگی اور باورچی اسے شروع کرے گا۔', // ⚠️ 03b v1.0.33 KQ18-4; Urdu to confirm
+  'pass.due_start.ok': 'ابھی شروع کریں', // ⚠️ 03b v1.0.33 KQ18-4; Urdu to confirm
   'pass.unprinted.body_done': 'ہو سکتا ہے باورچی کو اس کا پتا نہ ہو۔ پھر بھی تیار کر دیں؟', // ⚠️ 03b v1.0.32 KQ17-1/2 (QA17-3)
   'pass.unprinted.body_handover': 'ہو سکتا ہے باورچی کو اس کا پتا نہ ہو۔ پھر بھی حوالے کر دیں؟', // ⚠️ 03b v1.0.32 KQ17-1/2 (QA17-3)
   'pass.unprinted.done': 'پھر بھی تیار', // ⚠️ 03b v1.0.32 KQ17-1/2 (QA17-3)
