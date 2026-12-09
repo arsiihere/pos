@@ -13,6 +13,8 @@ import { printDocument } from '../api.js';
 import { slipPrinterRow } from '../bill-routes.js';
 import { clock12 } from '../render/jobs.js';
 import { tokenReadyOf } from '../render/ready-at.js';
+import { slipDue, type SlipDue } from '../slip-due.js';
+export { slipDue };
 import { buildTakeawaySlipDoc, customerFirstName, printableBranchName } from '../render/takeaway-slip.js';
 
 // 03c v1.0.16 §3.11 (Takeaway token slip, P15), §6.14 `PrintTakeawaySlip`, §3.10 (task 31; 02b-TK R6; hostile runs 1–2).
@@ -44,10 +46,12 @@ export interface TokenOrderSlipPart {
   total_minor: number;
   /** ⚠️ 03c v1.0.18 RT-2 (05 v1.0.56 L1): the order's ready time stored at accept */
   ready_at_ms: number | null;
+  /** ⚠️ 03c v1.0.29 PQ17-3: the order's bill key (the token's bill: its amount to pay) */
+  bill_key?: string | null;
 }
 
 /** SL-7: SQL columns over an `orders t` row (embedded in the token reads, 0 extra statements). */
-export const TOKEN_SLIP_COLUMNS = `t.customer_name, t.ready_at_ms,
+export const TOKEN_SLIP_COLUMNS = `t.customer_name, t.ready_at_ms, t.bill_key,
        (SELECT COUNT(*) FROM order_lines l WHERE l.order_id = t.order_id AND l.line_kind IN ('item', 'deal')
            AND l.units - l.removed_units - l.voided_units > 0) AS item_count,
        (SELECT COALESCE(SUM(CASE WHEN l.units = 0 THEN 0
@@ -95,6 +99,8 @@ export interface SlipBuild {
   ready_at: number | null;
   /** SL-7: the token's live (non-cancelled) orders' slip parts, root first */
   parts: readonly TokenOrderSlipPart[];
+  /** ⚠️ 03c v1.0.29 PQ17-3 (QA17-15): the token's bill totals by method (`slipDue`); absent = the items' sum */
+  due?: SlipDue;
 }
 
 /**
@@ -108,7 +114,11 @@ export function slipDoc(config: HubConfig, clock: CommandCtx['clock'], b: SlipBu
   void statusLink(b.root.order_id); // Tier 1: always null, so the builder gets no status_url
   const branch = branchConfig();
   const exponent = branch === null ? 0 : currencyExponent(branch.currency_code);
-  const total = b.parts.reduce((n, p) => n + p.total_minor, 0);
+  // ⚠️ 03c v1.0.29 PQ17-3 (QA17-15): the amount to pay (the bill's cash total), and each other total when it differs
+  const cash = b.due?.find((m) => m.class === 'cash' && m.total_minor !== null)?.total_minor ?? null;
+  const total = cash ?? b.parts.reduce((n, p) => n + p.total_minor, 0);
+  const money = (minor: number) => `${currencyText(branch?.currency_code ?? '')} ${formatMoney(minor, exponent)}`.trim();
+  const others = cash === null ? [] : [...new Set((b.due ?? []).filter((m) => m.class !== 'cash' && m.total_minor !== null && m.total_minor !== cash).map((m) => m.total_minor!))];
   return buildTakeawaySlipDoc(
     {
       reprint: b.reprint,
@@ -119,7 +129,8 @@ export function slipDoc(config: HubConfig, clock: CommandCtx['clock'], b: SlipBu
       token: b.token,
       ready_at_text: b.ready_at === null ? null : clock12(b.ready_at, utc_offset_ms),
       item_count: b.parts.reduce((n, p) => n + p.item_count, 0),
-      total_text: `${currencyText(branch?.currency_code ?? '')} ${formatMoney(total, exponent)}`.trim(),
+      total_text: money(total),
+      other_totals: others.map((minor) => `Card / digital ${money(minor)}`),
       placed_at_text: clock12(b.root.placed_at, utc_offset_ms),
       bill_code: billCodeOf({ order_id: b.root.order_id }), // 05 DB-14: K + the bill key's root order
       paid: null, // §6.14: a billed token is refused, so a printed slip is always pay at the counter
@@ -132,7 +143,7 @@ export function slipDoc(config: HubConfig, clock: CommandCtx['clock'], b: SlipBu
 export function slipParts(orders: ReadonlyArray<TokenOrder & TokenOrderSlipPart>, root_order_id: string): TokenOrderSlipPart[] {
   return [...orders]
     .sort((a, b) => (a.order_id === root_order_id ? -1 : b.order_id === root_order_id ? 1 : 0))
-    .map((o) => ({ customer_name: o.customer_name, item_count: o.item_count, total_minor: o.total_minor, ready_at_ms: o.ready_at_ms }));
+    .map((o) => ({ customer_name: o.customer_name, item_count: o.item_count, total_minor: o.total_minor, ready_at_ms: o.ready_at_ms, bill_key: o.bill_key ?? null }));
 }
 
 /** §3.11 Job: `printDocument(tx, printer_id, doc, { kind_label: 'Token slip', order_id: root })` (2 statements). */
@@ -206,7 +217,8 @@ function handle(ctx: CommandCtx, payload: z.infer<typeof Payload>, log: FastifyI
   // engine (a reprint after a kitchen delay prints the time the customer was given)
   const ready_at = tokenReadyOf(liveRows);
   const parts = slipParts(liveRows, root.order_id);
-  const doc = slipDoc(ctx.config, ctx.clock, { reprint: !pay_later, token: named.token!, root, ready_at, parts }, printer.paper_width_mm, log);
+  const due = slipDue(db, liveRows.find((o) => o.order_id === root.order_id)?.bill_key ?? liveRows[0]?.bill_key); // ⚠️ PQ17-3
+  const doc = slipDoc(ctx.config, ctx.clock, { reprint: !pay_later, token: named.token!, root, ready_at, parts, due }, printer.paper_width_mm, log);
   const { job_id } = queueSlipJob(ctx.tx, printer.printer_id, doc, root.order_id);
   return { printed: true, job_id, skipped: null };
 }

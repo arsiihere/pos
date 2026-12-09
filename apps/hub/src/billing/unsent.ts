@@ -34,14 +34,34 @@ export function unsentLines(state: Readonly<EngineState>, ids: Iterable<string>,
 }
 
 /**
- * The closing command's step: for a dine-in / parking split, every unsent line among `ids` is fired now — one
- * FireDispatched per station, `paid: true` (the ticket says PAID). Nothing unsent, or a paid-first bill → [].
+ * ⚠️ 02b v1.0.52 DN-B61 (QA17-39, lead ruling 9 Dec; changes 05 v1.0.50 S6): of the unsent lines among `ids`, only those
+ * of a round HELD waiting for payment (02b S6b: the order's `held`, or a line the engine holds with no planned fire) —
+ * a line planned to finish with its round keeps its fire time. Each such round goes WHOLE (every unsent line of the
+ * order, in this split or another): a bill split never splits a kitchen ticket (one ticket per round per station).
+ */
+export function paidHeldLines(state: Readonly<EngineState>, ids: Iterable<string>, now: number): string[] {
+  const rounds = new Set<string>();
+  for (const id of unsentLines(state, ids, now)) {
+    const l = state.lines[id]!;
+    if (state.orders?.[l.order_id]?.held === true || l.fire_ms === null) rounds.add(l.order_id);
+  }
+  if (rounds.size === 0) return [];
+  const all = Object.values(state.lines).filter((l) => rounds.has(l.order_id)).map((l) => l.order_item_id);
+  return unsentLines(state, all, now).filter((id) => {
+    const l = state.lines[id]!;
+    return state.orders?.[l.order_id]?.held === true || l.fire_ms === null;
+  });
+}
+
+/**
+ * The closing command's step: for a dine-in / parking split, the rounds held for payment among `ids` are fired now,
+ * whole — one FireDispatched per station, `paid: true` (the ticket says PAID). Nothing held, or a paid-first bill → [].
  */
 export function firePaidStep(ctx: CommandCtx, o: { order_type: string; ids: readonly string[] }): EventDraft[] {
   if (!unsentApplies(o.order_type)) return [];
   const now = ctx.clock.branchNow();
   const state = ctx.state as Readonly<EngineState>;
-  const unsent = unsentLines(state, o.ids, now);
+  const unsent = paidHeldLines(state, o.ids, now);
   if (unsent.length === 0) return [];
   const env = { occurred_at: now, actor_id: ctx.actor.staffId, device_id: ctx.actor.deviceId };
   const byStation = new Map<string, string[]>();
