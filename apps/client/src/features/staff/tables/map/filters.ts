@@ -68,8 +68,13 @@ export type LegendKey = TableState | 'LATE' | 'READY';
  * then ready, then its state word (Bill asked by its ask, never on a table to clean; "Eating · Held" as Eating).
  */
 export function legendKey(tile: MapTile): LegendKey {
+  return legendKeyAt(tile, null);
+}
+
+/** ⚠️ 02a v1.1.24 DN-76 (QA17-12 MINOR): with `nowMs`, late by the tile's own live rule (`tileLateMin`, as its face) */
+export function legendKeyAt(tile: MapTile, nowMs: number | null): LegendKey {
   if (tile.state === 'FREE') return 'FREE';
-  if ((tile.late_min ?? null) !== null) return 'LATE';
+  if ((nowMs === null ? (tile.late_min ?? null) : tileLateMin(tile, nowMs)) !== null) return 'LATE';
   // ⚠️ 02a v1.1.20 DN-57 (QA14-13): as the tile's face — food at the Pass; ⚠️ 02a v1.1.22 DN-69 (QA16-2): counter items
   // alone never count under Food ready
   if ((tile.ready_units ?? tile.ready_lines ?? 0) > 0) return 'READY';
@@ -90,10 +95,10 @@ export const billAsked = (t: MapTile): boolean => t.state !== 'NEEDS_CLEANING' &
 /** A seating's key: a joined table's tiles count once (as Needs you's rows, 02b QA7-23). */
 const seatingKey = (t: MapTile): string => (t.seating_id !== null ? `s:${t.seating_id}` : `t:${t.table_id}`);
 
-export function stateCounts(tiles: readonly MapTile[]): Record<LegendKey, number> {
+export function stateCounts(tiles: readonly MapTile[], nowMs: number | null = null): Record<LegendKey, number> {
   const counts: Record<LegendKey, number> = { FREE: 0, SEATED: 0, ORDERED: 0, LATE: 0, READY: 0, FOOD_ON_TABLE: 0, BILL_REQUESTED: 0, NEEDS_CLEANING: 0 };
   for (const t of tiles) {
-    const k = legendKey(t);
+    const k = legendKeyAt(t, nowMs);
     if (k !== 'BILL_REQUESTED') counts[k] += 1;
   }
   // ⚠️ 02a v1.1.20 DN-60 (QA14-22): the Bill asked chip = Needs you's Bill asked rows — every asked seating once, also
@@ -423,7 +428,7 @@ export const mineOrFree = (tile: MapTile, staffId: string | null, onMyFloor = tr
  * order (heading "Ground · Cabins"), then its tables without a zone (heading = the floor name alone), then the archived
  * group last. One tile per seating; Mine keeps my tables and the free ones; the legend's state filter keeps one state.
  */
-export function floorSections(map: TableMapBody | null, o: { floor_id: string | null; filter: MapFilter; staffId: string | null; state: StateFilter }): FloorSection[] {
+export function floorSections(map: TableMapBody | null, o: { floor_id: string | null; filter: MapFilter; staffId: string | null; state: StateFilter; nowMs?: number }): FloorSection[] {
   if (map === null) return [];
   const one = oneTilePerSeating(map);
   const mineFloors = o.filter === 'mine' ? myFloors(map, o.staffId) : null;
@@ -432,7 +437,7 @@ export function floorSections(map: TableMapBody | null, o: { floor_id: string | 
       (t) =>
         one.has(t.table_id) &&
         (o.filter !== 'mine' || mineOrFree(t, o.staffId, mineFloors === null || (floor_id !== null && mineFloors.has(floor_id)))) &&
-        (o.state === null || legendKey(t) === o.state || (o.state === 'BILL_REQUESTED' && billAsked(t))), // ⚠️ DN-60
+        (o.state === null || legendKeyAt(t, o.nowMs ?? null) === o.state || (o.state === 'BILL_REQUESTED' && billAsked(t))), // ⚠️ DN-60
     );
   const out: FloorSection[] = [];
   const archived: MapTile[] = [];

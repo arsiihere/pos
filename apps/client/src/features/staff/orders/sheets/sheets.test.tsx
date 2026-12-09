@@ -111,6 +111,27 @@ describe('[02b §8 Ordering screen] sheets', () => {
     m2.unmount();
   });
 
+  // ⚠️ 02b v1.0.52 DN-B62 (QA17-6 MINOR): the tablet's item dialog takes Enter as the desk's (05 v1.0.74 QA16-3): Enter =
+  // Add to order with what is picked; a focused chip never takes the key (QA: Hot ticked, Enter unticked it, nothing added)
+  it('[02b v1.0.52 DN-B62] the tablet item dialog: tap As ready, press Enter on it → added once with As ready; the chip keeps its state', () => {
+    const config = cfg();
+    const added: CartLine[] = [];
+    const m = mount();
+    m.render(<OptionsSheet config={config} unitOf={configUnits(config)} inputs={inputs(config)} item_ids={['I4']} initial={null} capOf={() => null} sheet={false} newKey={newKey} onAdd={(l) => added.push(l)} onClose={() => {}} />);
+    const chip = m.button('As ready', m.container.querySelector('.serve')!);
+    m.click(chip);
+    chip.focus();
+    const e = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    act(() => {
+      chip.dispatchEvent(e);
+    });
+    expect(e.defaultPrevented, 'the browser never clicks the focused chip').toBe(true);
+    expect(added).toHaveLength(1);
+    expect(added[0]!.serve_mode).toBe('immediate');
+    expect(chip.getAttribute('aria-pressed')).toBe('true');
+    m.unmount();
+  });
+
   it('[02b §8 Ordering screen] options: defaults visible; a required group blocks Add and says what is missing (checkOptionChoices)', () => {
     const config = cfg();
     const added: CartLine[] = [];

@@ -12,7 +12,7 @@ import { KITCHEN_NOTE_MAX, NoteSheet, SavedKitchenNote, kitchenNoteButton } from
 import { OptionStepper, stepOption, stepsOption } from './OptionStepper';
 import { defaultOptions, groupsOf } from './preselect';
 import { WeightChoice, gramsOf, typed, type WeightMode } from './WeightChoice';
-import { TkAddon, TkNote, TkQty, TkSecHead, TkSheetFoot, TkSheetHead, minutesOf, readyLine, TkSheet } from './TkSheetParts';
+import { TkAddon, TkNote, TkQty, TkSecHead, TkSheetFoot, TkSheetHead, minutesOf, readyLine, TkSheet, useEnterPrimary } from './TkSheetParts';
 import { TkIco } from '../takeaway/icons';
 
 // 02-D04 options sheet (handoff Options, OptionsUnmet, OptionsWeight, OptionsWeighLater; 02b §8 Ordering screen, §3.6;
@@ -166,6 +166,8 @@ export function OptionsSheet(p: OptionsSheetProps) {
     added.current = true;
     p.onAdd({ ...line, key: p.initial?.key ?? p.newKey() });
   };
+  // ⚠️ 02b v1.0.52 DN-B62 (QA17-6 MINOR): the tablet's dialog takes Enter as the desk's sheet (05 v1.0.74 QA16-3)
+  useEnterPrimary(add, p.look !== 'tk' && !noteOpen);
   if (p.look === 'tk') {
     const vgTitle = item.variant_group_id === null ? item.name : (p.config.variant_groups.find((v) => v.variant_group_id === item.variant_group_id)?.name ?? item.name);
     const label = canAdd || violations.length === 0 ? t(editing ? 'is.save' : 'opt.add') : missingText(violations, groups);

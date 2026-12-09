@@ -141,6 +141,19 @@ describe('[02a §8 Table map] filters', () => {
     expect(stateCounts(tiles)).toMatchObject({ ORDERED: 1, NEEDS_CLEANING: 1, READY: 1, LATE: 1 });
   });
 
+  // ⚠️ 02a v1.1.24 DN-76 (QA17-12 MINOR): the Late / Cooking chips count from the tiles' own live late rule
+  // (tileLateMin: now − late_promise_ms), never the map's older late_min — three tiles late = Late 3, at once
+  it('[02a v1.1.24 DN-76] a tile turning late since the map was read: its face reads Late and the chips count it Late, not Cooking', () => {
+    const now = 1_000_000;
+    const tiles = [
+      tile('L1', { state: 'ORDERED', seating_id: 'S1', late_min: 4, late_promise_ms: now - 4 * 60_000 }),
+      tile('L2', { state: 'ORDERED', seating_id: 'S2', late_min: null, late_promise_ms: now - 2 * 60_000 }),
+      tile('L3', { state: 'ORDERED', seating_id: 'S3', late_min: null, late_promise_ms: now + 5 * 60_000 }),
+    ];
+    expect(tiles.map((x) => tileFace(x, now).kind)).toEqual(['late', 'late', expect.not.stringMatching(/^late$/)]);
+    expect(stateCounts(tiles, now)).toMatchObject({ LATE: 2, ORDERED: 1 });
+  });
+
   it('[02a v1.1.20 DN-60] (QA14-22) the Bill asked chip = Needs you\'s Bill asked rows: an asked table whose face reads Ready / Late first still counts; a joined table once; the chip\'s filter keeps it', () => {
     const tiles = [
       tile('T4', { state: 'BILL_REQUESTED', seating_id: 'S4', bill_requested_at: 5, ready_units: 2 }),
