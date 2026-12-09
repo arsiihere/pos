@@ -284,6 +284,19 @@ describe('[08d #15] GET /queries/inventory-day (Part D §6.6)', () => {
     expect(beef.todays_cost).toBeNull();
   });
 
+  it('[08d #15] G-7 / G-10: a unit change mid-day — the day view shows only the current unit\'s rows, never a g + piece sum', async () => {
+    const k = await start();
+    ok(await receive(k.storeKeeper, [{ stock_item_id: SX.beef, unit_name: 'kg', qty_num: 2 }]));
+    ok(await waste(k.storeKeeper, { stage: 'raw', stock_item_id: SX.beef, unit_name: 'g', qty_num: 100, reason: 'spoiled' }));
+    ok(await count(k.storeKeeper, [{ stock_item_id: SX.beef, qty: { unit_name: 'g', qty_num: 1_500 } }]));
+    useInventory(inventoryWith({ patch: (i) => (i.stock_item_id === SX.beef ? { ...i, stock_unit: 'piece' } : i) }));
+    ok(await receive(k.storeKeeper, [{ stock_item_id: SX.beef, unit_name: 'piece', qty_num: 3 }]));
+    const beef = aItem(await view(k.storeKeeper), SX.beef);
+    expect(beef.stock_unit).toBe('piece');
+    // only the piece receipt; the g receipt, g waste and g count are left out
+    expect(beef).toMatchObject({ received: 3, received_pieces: 0, transfer_in: 0, user_waste_raw: 0, count: null, moves_after_count: false });
+  });
+
   it('[08d #15] no engine read: the handler never touches the engine state', async () => {
     const k = await start();
     await storeKeeperDay(k);
