@@ -219,3 +219,20 @@ describe('[05 v1.0.79 QA18-3] "Still taking payment?" at 3 min by wall clock', (
   });
 });
 
+// QA18-11 (MINOR): Enter acts on the list as it is when pressed — a bill that reached the hub in the same moment (its
+// frame not read yet; the rail still empty) opens, never a dropped Enter
+describe('[05 v1.0.79 QA18-11] Enter with nothing open, a bill arriving in the same moment', () => {
+  it('the rail read empty, T1 asked a moment ago (the hub has it, the desk has not read it yet): the first Enter opens it', async () => {
+    const data = createFixtureDesk({ now: NOW });
+    const real = data.openBills.bind(data);
+    let arrived = false;
+    data.openBills = () => (arrived ? real() : real().then((r) => (r.ok ? { ...r, data: { ...r.data, bills: [] } } : r)));
+    m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
+    await flush(8);
+    expect($$('.dk-row'), 'the rail is empty').toHaveLength(0);
+    arrived = true; // the bills reach the hub; no frame read yet
+    await press('Enter');
+    await flush(8);
+    expect($('.dk-bh .dk-id'), 'the first Enter opened the bill waiting longest').not.toBeNull();
+  });
+});

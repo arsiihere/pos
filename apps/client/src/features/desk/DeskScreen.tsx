@@ -1857,8 +1857,20 @@ export function DeskScreen(p: DeskScreenProps) {
     // (the list may not have heard of a hold taken a moment ago); none free → say so, nothing opens
     const skip = new Set<string>();
     const all = waitingRows();
+    // ⚠️ 05 v1.0.79 QA18-11: nothing free on the list as read → the hub's list now, once (a bill asked a moment ago, its
+    // frame not read yet, opens on this Enter — never a dropped Enter)
+    let fresh = false;
+    const fromHub = async (): Promise<DeskRow | null> => {
+      fresh = true;
+      const r = await data.openBills();
+      if (!r.ok) return null;
+      void loadRows();
+      const g = groupRows(r.data.bills);
+      return [...g.asked, ...g.manager, ...g.yesterday].find((x) => !skip.has(rowKey(x)) && !heldElsewhere(x.hold)) ?? null;
+    };
     const pick = async (): Promise<void> => {
-      const n = nextRow(skip);
+      let n = nextRow(skip);
+      if (n === null && !fresh) n = await fromHub();
       if (n === null) {
         if (skip.size > 0) {
           setBill(null);
