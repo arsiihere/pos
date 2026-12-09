@@ -11,7 +11,8 @@
 // Statements: 6, fixed (§6.6): 1 the day row, 2 the moves of the day, 3 the counts of the day, 4 the day set, 5 the
 // item costs of the listed A-items (`IN`), 6 the sheet row (with "a later day has a sheet", S14 / S19). 0 when refused
 // before the day row; 1 for an unknown day. The engine state is never read (C3, test 21); names come from the
-// directory (in memory); `reversible` from the S19 rules without a read.
+// directory (in memory); `reversible` from the S19 rules without a read. G-15 (a): a `close-daily-sheet` holder's
+// `my_entries` lists every entry of the day (the recorder's name from the directory), anyone else's only their own.
 import { DomainError, INVENTORY_PERMISSIONS } from '@pos/domain';
 import { InventoryDayQuery, type InventoryCountWire, type InventoryDayResponse } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
@@ -221,28 +222,44 @@ export function inventoryDay(ctx: QueryCtx, q: { business_day_id?: string | unde
     };
   });
 
-  // S19 without a read: GoodsReceived / StockTransferReceived / WasteRecorded only (counts are recounted), not reversed
-  // (reversed lines are absent), own entry (every entry here is), the pipeline's `reverse-inventory-entry`, and (Dp-7)
-  // the day has no sheet and no later day has one.
+  // G-15 (a): `my_entries` = the caller's entries; for a `close-daily-sheet` holder (through `ctx.directory`, as
+  // ReverseInventoryEntry's "own entry, else close-daily-sheet"), every entry of that day. Another person's entry names
+  // its recorder from the directory (in memory, no read). S19 without a read: GoodsReceived / StockTransferReceived /
+  // WasteRecorded only (counts are recounted), not reversed (reversed lines are absent), the pipeline's
+  // `reverse-inventory-entry`, own entry or `close-daily-sheet`, and (Dp-7) the day has no sheet and no later day has one.
+  const allEntries = ctx.directory.resolve(me, 'close-daily-sheet').grant === 'allowed';
   const dayReversible = sheet.event_id === null && sheet.later_sheet === 0 && ctx.directory.resolve(me, 'reverse-inventory-entry').grant === 'allowed';
   const itemName = (id: string): string => inv.inputs.items.get(id)?.name ?? id;
-  const mine = new Map<string, { seq: number; type: EntryType; parts: string[] }>();
+  const shown = (by: string): boolean => by === me || allEntries;
+  const entries = new Map<string, { seq: number; type: EntryType; by: string; parts: string[] }>();
   for (const m of moves) {
-    if (m.actor_id !== me) continue;
-    let e = mine.get(m.event_id);
+    if (!shown(m.actor_id)) continue;
+    let e = entries.get(m.event_id);
     if (e === undefined) {
-      e = { seq: m.seq, type: MOVE_EVENT[m.move], parts: [] };
-      mine.set(m.event_id, e);
+      e = { seq: m.seq, type: MOVE_EVENT[m.move], by: m.actor_id, parts: [] };
+      entries.set(m.event_id, e);
     }
     e.parts.push(`${itemName(m.stock_item_id)} ${m.qty_stock_units} ${m.stock_unit}`);
   }
   for (const c of counts) {
-    if (c.counted_by !== me) continue;
-    mine.set(c.event_id, { seq: c.seq, type: 'CountRecorded', parts: [c.qty_stock_units === null ? `${itemName(c.stock_item_id)} –` : `${itemName(c.stock_item_id)} ${c.qty_stock_units} ${c.stock_unit ?? ''}`.trimEnd()] });
+    if (!shown(c.counted_by)) continue;
+    entries.set(c.event_id, {
+      seq: c.seq,
+      type: 'CountRecorded',
+      by: c.counted_by,
+      parts: [c.qty_stock_units === null ? `${itemName(c.stock_item_id)} –` : `${itemName(c.stock_item_id)} ${c.qty_stock_units} ${c.stock_unit ?? ''}`.trimEnd()],
+    });
   }
-  const my_entries = [...mine.entries()]
+  const summaryOf = (e: { by: string; parts: string[] }): string => {
+    const text = e.parts.join(', ');
+    if (e.by === me) return text;
+    const name = nameOf(e.by);
+    return name === null ? text : `${name}: ${text}`;
+  };
+  // every listed entry is the caller's own or the caller holds close-daily-sheet, so the S19 "who" rule holds for each
+  const my_entries = [...entries.entries()]
     .sort((a, b) => a[1].seq - b[1].seq)
-    .map(([event_id, e]) => ({ event_id, type: e.type, summary: e.parts.join(', '), reversible: e.type !== 'CountRecorded' && dayReversible }));
+    .map(([event_id, e]) => ({ event_id, type: e.type, summary: summaryOf(e), reversible: e.type !== 'CountRecorded' && dayReversible }));
 
   const frozen: RequiredSet | null =
     setRow === undefined ? null : { a_item_ids: JSON.parse(setRow.a_item_ids) as string[], cooked_item_ids: JSON.parse(setRow.cooked_item_ids) as string[] };
