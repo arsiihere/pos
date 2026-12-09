@@ -38,6 +38,7 @@ import { startPrintWorker } from '../print/boot.js';
 import { registerTablesProjection } from '../tables/index.js';
 import { warmCostInputsAtBoot } from '../inventory/inputs.js';
 import { registerSaleCostProjection } from '../inventory/sale-cost/projection.js';
+import { registerInventoryProjection } from '../inventory/projections/inventory.js';
 import { publisherFor } from '../ws/server.js';
 import { httpCloudClient, type CloudClient } from '../setup/cloud-client.js';
 import { startConfirmTask } from '../setup/confirm-task.js';
@@ -337,6 +338,7 @@ export function registerHubProjections(projections: ProjectionRegistry): void {
   registerBillingProjections(projections); // 05 §5, G-20: after orders, tables and audit
   projections.register(deviceProfilesProjection()); // 05a §5.1: after 03b device_roles (its point_id wins a catch-up)
   registerSaleCostProjection(projections); // 08c §5.1: OrderCosted only, reads no other projection (order free)
+  registerInventoryProjection(projections); // 08 D§5.2 (Dp-13): the six inventory tables, one projection; inventory stream only
 }
 
 function createDeps(
