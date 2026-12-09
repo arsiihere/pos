@@ -26,10 +26,11 @@ const MAX_STOCK_UNITS = 1_000_000_000;
 const MAX_SEQ = '9223372036854775807';
 
 /**
- * Dp-11 day row (the Part C §6.5 pattern), 1 statement: the day's `BusinessDayOpened` by `event_id` (no id → the latest
- * opened day: the open day, else the latest closed one — §6.4's default; a closed latest day with a sheet then answers
- * `has_sheet`), `closed` = an EXISTS `BusinessDayClosed` before the next open, `latest` = no later open, its sheet
- * (LEFT JOIN daily_sheets).
+ * Dp-11 day row (the Part C §6.5 pattern), 1 statement: the day's `BusinessDayOpened` by `event_id` (no id → §6.4's
+ * default "the open day, else the latest closed day without sheet" = the latest opened day with no sheet: an open day
+ * never has one; with a later sheeted day it then answers `later_sheet`), `closed` = an EXISTS `BusinessDayClosed`
+ * before the next open, `latest` = no later open, its sheet (LEFT JOIN daily_sheets). No day at all (or every day
+ * sheeted) and no id → `404 BUSINESS_DAY_NOT_FOUND { business_day_id: null }` (Part D names no answer; as built).
  */
 const DAY_ROW = `
 WITH d AS (
@@ -40,7 +41,9 @@ WITH d AS (
     FROM events o
    WHERE o.stream_type = 'hub' AND o.event_type = 'BusinessDayOpened'
      AND o.event_id = COALESCE(:business_day_id,
-           (SELECT l.event_id FROM events l WHERE l.stream_type = 'hub' AND l.event_type = 'BusinessDayOpened' ORDER BY l.seq DESC LIMIT 1)))
+           (SELECT l.event_id FROM events l LEFT JOIN daily_sheets ls ON ls.business_day_id = l.event_id
+             WHERE l.stream_type = 'hub' AND l.event_type = 'BusinessDayOpened' AND ls.business_day_id IS NULL
+             ORDER BY l.seq DESC LIMIT 1)))
 SELECT d.event_id AS business_day_id, d.business_date, d.seq AS day_seq, d.next_seq IS NULL AS latest,
        EXISTS (SELECT 1 FROM events c
                 WHERE c.stream_type = 'hub' AND c.stream_id = d.stream_id AND c.event_type = 'BusinessDayClosed'
