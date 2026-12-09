@@ -20,14 +20,25 @@ const ICON = {
  * second tap may bring no click (the double-tap gesture eats it) — and on a click with no pointer (keyboard, `detail`
  * 0); a pointer's own trailing click does not act again.
  */
-export function tapHandlers(act: () => void): { onPointerUp: (e: React.PointerEvent) => void; onClick: (e: React.MouseEvent) => void } {
+/**
+ * ⚠️ 03b v1.0.33 KQ18-6 (QA18-6, lead 10 Dec): the tap acts on what the button SHOWED when the finger went down — a
+ * "Done already? Tap again" on screen at the press is a confirm even if its 5 s line runs out before the finger lifts (a
+ * throttled tab paints it late). The window the confirm is shown in is the window a tap on it is accepted in.
+ */
+const shownAtDown = new WeakMap<Element, boolean>();
+export function tapHandlers(act: (confirmShown: boolean) => void): { onPointerDown: (e: React.PointerEvent) => void; onPointerUp: (e: React.PointerEvent) => void; onClick: (e: React.MouseEvent) => void } {
   return {
+    onPointerDown: (e) => {
+      shownAtDown.set(e.currentTarget, e.currentTarget.classList.contains('btn--confirm'));
+    },
     onPointerUp: (e) => {
       if (e.button !== 0 || (e.currentTarget as HTMLButtonElement).disabled) return;
-      act();
+      const shown = shownAtDown.get(e.currentTarget) ?? e.currentTarget.classList.contains('btn--confirm');
+      shownAtDown.delete(e.currentTarget);
+      act(shown);
     },
     onClick: (e) => {
-      if (e.detail === 0) act();
+      if (e.detail === 0) act(e.currentTarget.classList.contains('btn--confirm'));
     },
   };
 }
@@ -100,7 +111,8 @@ export function RowActions({
       className={`btn btn--${which}${startFirst ? ' hot' : ''}${busy}`}
       disabled={which === 'done' && state.busy === 'done' ? !up : disabled}
       aria-busy={busy !== ''}
-      {...tapHandlers(() => onTap(which))}
+      // ⚠️ 03b v1.0.33 KQ18-6: a Done pressed while it still showed "Tap again" is that confirm
+      {...tapHandlers((shown) => (which === 'done' && shown ? onTap('done', true) : onTap(which)))}
     >
       <Icon d={ICON[which]} />
       {t(which === 'start' ? 'kds.start' : 'kds.done')}

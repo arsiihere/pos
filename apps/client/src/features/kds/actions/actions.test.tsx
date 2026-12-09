@@ -239,6 +239,36 @@ describe('[03b §3.2] KDS taps', () => {
     ]);
   });
 
+  // ⚠️ 03b v1.0.33 KQ18-6 (QA18-6, lead 10 Dec): the orange "Tap again" on screen when the finger goes down is the confirm,
+  // even if its 5 s line runs out before the finger lifts (QA18: a second tap ~6 s later "did nothing" while it showed)
+  it('[03b v1.0.33 KQ18-6] QA18-6: a press on the shown "Tap again" confirms even when its 5 s line ends before the finger lifts', async () => {
+    const calls: Calls = [];
+    const timers = fakeTimers();
+    const api = fakeApi({ doneItem: [apiErr('ITEM_DONE_CONFIRM_REQUIRED', { elapsed_ms: 8_000, cook_ms: 1_200_000 }, 422), { ok: true, data: { done: ['A'] } }] }, calls);
+    m = mount();
+    m.render(<Harness api={api} rows={[row('A', { stage: 'cooking', started_at: 0 })]} nowMs={8_000} mode="two_tap" timers={timers} />);
+    m.click(m.button('Done', card('A')));
+    await flush();
+    const btn = card('A').querySelector('.btn--confirm')!;
+    expect(btn).not.toBeNull();
+    timers.advance(4_900);
+    act(() => {
+      btn.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }));
+    });
+    // the line's 5 s run out while the finger is down: the button goes back to Done (the same element)
+    timers.advance(200);
+    await flush();
+    expect(card('A').querySelector('.btn--confirm')).toBeNull();
+    act(() => {
+      btn.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, button: 0 }));
+    });
+    await flush();
+    expect(calls).toEqual([
+      ['doneItem', { order_item_id: 'A' }],
+      ['doneItem', { order_item_id: 'A', confirm: true }],
+    ]);
+  });
+
   it('[03b v1.0.22 P4-2] the load notice shows only when another card changed: a grouped row naming its own parts shows none', async () => {
     const timers = fakeTimers();
     const api = fakeApi({ doneItem: [{ ok: true, data: { done: ['A1', 'A2'] } }] }, []);

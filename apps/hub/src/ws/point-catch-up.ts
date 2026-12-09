@@ -50,7 +50,8 @@ const UNIT_CHANGES: ReadonlySet<string> = new Set(['ItemRemoved', 'ItemVoided', 
 export type ServeFields = { group_id: string; serve_mode: 'sync' | 'immediate'; load_id: string | null; priority: LinePriority | null };
 // ⚠️ 03b v1.0.12 §6.15 (STAB-5 Q5): started_at = the engine line's (null while waiting), so a grouped Done on the Pass
 // sends the part that started last first
-export type PointLine = LineDetail & ServeFields & { stage: 'added' | 'cooking' | 'done'; handed_over: boolean; started_at: number | null };
+// ⚠️ 03b v1.0.33 KQ18-4: + `fired_at` (null = not fired yet: the Pass offers "Due 1:38 · Start now?", never the print guard)
+export type PointLine = LineDetail & ServeFields & { stage: 'added' | 'cooking' | 'done'; handed_over: boolean; started_at: number | null; fired_at: number | null };
 export interface PointViewBody {
   point_id: string;
   stations: PointStation[];
@@ -278,7 +279,7 @@ export function pointViewBody(db: Database.Database, state: EngineState, point_i
     const lines = order.line_ids.flatMap((id): PointLine[] => {
       const d = details.get(id);
       if (!lineSet.has(id) || d === undefined) return [];
-      return [{ ...d, ...serveOf(state, id, now, memo), stage: state.lines[id]!.stage as PointLine['stage'], handed_over: handed.has(id), started_at: state.lines[id]!.started_at }];
+      return [{ ...d, ...serveOf(state, id, now, memo), stage: state.lines[id]!.stage as PointLine['stage'], handed_over: handed.has(id), started_at: state.lines[id]!.started_at, fired_at: state.lines[id]!.fired_at }];
     });
     if (lines.length === 0) continue;
     const { order_id: _id, ...m } = meta.get(order_id)!;

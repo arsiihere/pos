@@ -73,7 +73,10 @@ export function buildKitchenTicketDoc(t: KitchenTicketInput, cols: 32 | 48): Doc
   // ("1 x CHICKEN KARAHI FULL" wraps at a word under itself); the quantity is never alone on a line
   for (const item of t.items) {
     const name = item.name.toUpperCase() + (item.part === undefined ? '' : ` (${item.part})`); // ⚠️ 03c v1.0.24 PQ2-2
-    blocks.push({ text: `${item.units} x ${name}`, bold: true, ...big });
+    // ⚠️ 03c v1.0.30 PQ18-26 (QA18-26; QA17 NIT 30): on 80 mm a line too long for double width (24) prints in double
+    // height only (48 per line) — "1 x CHICKEN KARAHI - HALF" stays whole, never "1 x CHICKEN" / "KARAHI - HALF"
+    const line = `${item.units} x ${name}`;
+    blocks.push({ text: line, bold: true, ...(cols === 48 && line.length > cols / 2 ? { h: 2 as const } : big) });
     // ⚠️ 03c v1.0.19 PQ1-1 (D1-27): "- " (ASCII), never "»" (some code pages print "?")
     for (const m of item.mods) blocks.push({ text: `- ${m}`, bold: true });
     if (item.done_at_pass === true) blocks.push({ text: DONE_AT_PASS, bold: true, inverse: true }); // ⚠️ 03c v1.0.29 PQ17-1

@@ -25,6 +25,7 @@ import { TakeoverSection } from './takeover/TakeoverSection';
 import { StationStrip } from './cards/StationStrip';
 import { registerPrintSlots, type PrintTransport } from '../print/register';
 import { passLiveOf } from './live';
+import { useTapHold } from './tap-hold';
 import { glowOnArrival } from '../alerts/deeplink-tap';
 import { identifierText } from '../kds/station/Identifier';
 import { matchStaffRoute } from '../staff/shell/routes';
@@ -34,7 +35,7 @@ import { createTakeawayPromises } from './takeaway-promises';
 import { counterTimeOf } from '../staff/orders/takeaway/queue-model';
 import { createBillEligibility, createCustomerHandover, customerButton, customerIdent, eligibilityOf, type Eligibility } from './actions/customer';
 import { AskChip, AskSheet, type AskItem } from './actions/AskSheet';
-import { bagLate, bagPending, bagPickupOk, bagState, bagsOf, type PassBag } from './bags';
+import { bagLate, bagPending, bagPickupOk, bagLinesState, bagState, bagsOf, type PassBag } from './bags';
 import { doneCount, partReady } from './cards/readiness';
 import { money } from '../staff/orders/money';
 import { createHandovers } from '../staff/orders/takeaway/handover';
@@ -143,7 +144,9 @@ export function PassScreen() {
   const ready = useMemo(() => createReadyActions({ api: passApi, store: pass.store, names: pass.names, me: () => me.current }), [passApi, pass]);
   const doneAt = useRef(new Map<string, number>()).current;
   const [nowMs, setNow] = useState(() => shell.clock.nowMs());
-  const [msgs, setMsgs] = useState<ReadonlyMap<string, CardMessage>>(new Map());
+  // ⚠️ 03b v1.0.33 KQ18-5 (QA18-5): a card's message keeps the state of its lines when it was set (`at`)
+  const [msgs, setMsgs] = useState<ReadonlyMap<string, { msg: CardMessage; at: string }>>(new Map());
+  const shownNow = useRef<PassBag[]>([]);
   const [handed, setHanded] = useState<ReadonlyMap<string, Handed>>(new Map());
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
   const [sheet, setSheet] = useState<string | null>(null);
@@ -326,6 +329,8 @@ export function PassScreen() {
   }, [bar, filter, countKey]);
   useEffect(() => (bar === undefined ? undefined : () => bar.set(null)), [bar]);
 
+  // ⚠️ 03b v1.0.33 KQ18-6 (QA18-6): no reflow under the finger — the grid holds its places for 1 s after a tap
+  const tapHold = useTapHold();
   const view = snap.view;
   // ⚠️ 03b v1.0.16 §6.16 (R3-M-1), D7: point_view_refresh { view: null } — this tablet's point was retired
   if (view === null) return snap.retired ? <PointRetired /> : <Loading />;
@@ -337,14 +342,18 @@ export function PassScreen() {
   // ⚠️ 03b v1.0.17 §3.4 (owner ruling 2026-11-28 "Pass bag = token"): one card per token, in the filter's order
   const shown = bagsOf(ordersFor(orders, filter, promises));
   const onToast = (text: string, tone: 'ok' | 'warn' = 'ok') => shell.toasts.show({ text, tone });
+  shownNow.current = shown;
   /** a card's messages are kept by its bag key (the order id of a one-order card) */
-  const setMsg = (key: string, msg: CardMessage | null | undefined) =>
+  const setMsg = (key: string, msg: CardMessage | null | undefined) => {
+    const bag = shownNow.current.find((b) => b.key === key);
+    const at = bag === undefined ? '' : bagLinesState(bag);
     setMsgs((m) => {
       const next = new Map(m);
       if (msg == null) next.delete(key);
-      else next.set(key, msg);
+      else next.set(key, { msg, at });
       return next;
     });
+  };
   const flag = (key: string, on: boolean) =>
     setBusy((b) => {
       const next = new Set(b);
@@ -393,7 +402,11 @@ export function PassScreen() {
     }
     flag(`c:${bag.key}`, true);
     // ⚠️ 03b v1.0.17 §3.4: one tap hands over every order of the token (each checked, one Undo, one MarkServed each)
-    const r = await customer.tap(bag.orders, type, customerIdent(o), part);
+    // ⚠️ 03b v1.0.33 KQ18-21 (QA18-21): a part hand-over's toast names the part — "Token 5 · 1 of 2 handed to customer",
+    // never "Token 5 handed to customer" while the Beef Nihari stays on the Pass
+    const cnt = bag.orders.map(doneCount).reduce((a, x) => ({ n: a.n + x.n, all: a.all + x.all }), { n: 0, all: 0 });
+    const ident = part && cnt.n < cnt.all ? fill(t('pass.ident_part'), { identifier: customerIdent(o), n: String(cnt.n), all: String(cnt.all) }) : customerIdent(o);
+    const r = await customer.tap(bag.orders, type, ident, part);
     flag(`c:${bag.key}`, false);
     if (r.kind === 'refused') setMsg(bag.key, { text: r.text, tone: 'warn' });
     else if (r.kind === 'offline') setMsg(bag.key, { text: t('pass.offline_counter'), tone: 'warn' });
@@ -464,8 +477,12 @@ export function PassScreen() {
             <span>{t('pass.empty_sub')}</span>
           </div>
         ) : (
-          <div className={shell.portrait ? 'pcards pcards--1' : 'pcards'}>
-            {shown.map((bag, i) => {
+          <div className={shell.portrait ? 'pcards pcards--1' : 'pcards'} ref={tapHold.grid} onPointerDownCapture={tapHold.onPointerDownCapture}>
+            {tapHold.arrange(shown.map((b) => b.key)).map((slot) => {
+              const i = shown.findIndex((b) => b.key === slot.key);
+              // ⚠️ 03b v1.0.33 KQ18-6: a card that left within 1 s of a tap leaves its gap (its height, invisible, untouchable)
+              if (slot.gap || i < 0) return <div key={`gap:${slot.key}`} className="pc pc--gap" data-gap="" aria-hidden="true" ref={(el) => { const h = tapHold.gapHeight(slot.key); if (el !== null && h !== undefined) el.style.height = `${h}px`; }} />;
+              const bag = shown[i]!;
               const o = bag.card;
               const key = bag.key;
               const state = bagState(bag, nowMs).state;
@@ -590,7 +607,10 @@ export function PassScreen() {
               const band = whole === null || part === null ? whole : { ...whole, text: partText(whole.text, part) };
               const undoable = readies.filter((x) => readyBand(x.ready!, nowMs, shell.clock.utcOffsetMs, pass.names).undoLeft !== null && !x.lines.some((l) => l.handed_over));
               const h = bag.orders.map((x) => ({ x, h: handed.get(x.order_id) })).find((y) => y.h !== undefined);
-              const msg = msgs.get(key) ?? (h === undefined ? null : handedLine(h.h!, h.x));
+              // ⚠️ 03b v1.0.33 KQ18-5 (QA18-5): a card's error / notice clears when its lines' state changes ("Not due
+              // yet" stayed on T6 after every line printed, started and was done)
+              const kept = msgs.get(key);
+              const msg = (kept !== undefined && kept.at === bagLinesState(bag) ? kept.msg : null) ?? (h === undefined ? null : handedLine(h.h!, h.x));
               const promise = filter === 'takeaway' ? bag.orders.reduce<number | null>((n, x) => { const p = promises.get(x.order_id) ?? null; return p === null ? n : n === null ? p : Math.max(n, p); }, null) : null;
               const boostedBag = bag.orders.some((x) => x.boosted === true);
               const timeRows = filter === 'takeaway' || boostedBag ? bag.orders.flatMap((x) => { const r = times.get(x.order_id); return r === undefined ? [] : [r]; }) : [];
@@ -620,7 +640,7 @@ export function PassScreen() {
                   lineActions={
                     canRun
                       ? // ⚠️ 03b v1.0.10 §3.4 (STAB-3): Start / Done / Undo on every station's lines (a tandoor's distributor)
-                        (l, parts) => <ScreenlessActions line={l} parts={parts} api={kds} up={up} nowMs={nowMs} clock={() => shell.clock.nowMs()} doneAt={doneAt} onMessage={(m) => setMsg(key, m)} notOnPaper={notOnPaper} />
+                        (l, parts) => <ScreenlessActions line={l} parts={parts} api={kds} up={up} nowMs={nowMs} clock={() => shell.clock.nowMs()} doneAt={doneAt} onMessage={(m) => setMsg(key, m)} notOnPaper={notOnPaper} utcOffsetMs={shell.clock.utcOffsetMs} />
                       : undefined
                   }
                   band={
@@ -719,9 +739,10 @@ export function PassScreen() {
       )}
       {lastCustomer !== null && (
         <div className="tk-toast tk-toast--ok pass-undo" role="status">
-          <span>{fill(t('pass.handed_undo'), { identifier: lastCustomer.ident }).split(' · ')[0]}</span>
+          {/* ⚠️ 03b v1.0.33 KQ18-21: the text before the last " · " (a part's identifier has its own " · "), then the Undo */}
+          <span>{undoParts(fill(t('pass.handed_undo'), { identifier: lastCustomer.ident }))[0]}</span>
           <button type="button" className="tk-btn" onClick={() => handovers.undo(lastCustomer.id)}>
-            {fill(t('pass.handed_undo'), { identifier: lastCustomer.ident }).split(' · ')[1] ?? t('t.undo')}
+            {undoParts(fill(t('pass.handed_undo'), { identifier: lastCustomer.ident }))[1] ?? t('t.undo')}
           </button>
         </div>
       )}
@@ -750,6 +771,12 @@ export function PassScreen() {
 }
 
 /** ⚠️ 03b v1.0.30 KQ15-2: "Ready · 5:28 PM · Kashif" → "1 of 5 ready · 5:28 PM · Kashif" */
+/** "{identifier} handed to customer · Undo" → [the toast's words, the Undo word]: split at the LAST " · " */
+function undoParts(text: string): [string, string | undefined] {
+  const i = text.lastIndexOf(' · ');
+  return i < 0 ? [text, undefined] : [text.slice(0, i), text.slice(i + 3)];
+}
+
 function partText(text: string, part: { n: number; all: number }): string {
   const head = fill(t('pass.part_ready'), { n: String(part.n), all: String(part.all) });
   const [, ...rest] = text.split(' · ');
