@@ -1195,6 +1195,12 @@ export const en = {
   'perm.close-without-buyer-id': 'Close a bill without buyer ID',
   'perm.manage-fiscal-settings': 'Change fiscal settings',
   'perm.hand-over-unpaid': 'Approve handing over an unpaid order', // 01b v1.12 B-5 (R3-M-3)
+  // [08d P0.5] 08d row B-1 (08 Part D S15): the five inventory permissions' labels (owner ruling G-2)
+  'perm.receive-stock': 'Receive stock',
+  'perm.record-waste': 'Record waste',
+  'perm.count-inventory': 'Count inventory',
+  'perm.close-daily-sheet': 'Close daily sheet',
+  'perm.reverse-inventory-entry': 'Undo own entries',
   'errors.ROLE_NOT_FOUND': 'This role no longer exists. The page is refreshed.',
   'errors.STAFF_NAME_TAKEN': 'Someone working at this branch already has this name. Add a surname or an initial.',
   'errors.LAST_ADMIN_REQUIRED': 'Each branch needs someone who can sign in to the hub admin. Give that to someone else first.',
@@ -1743,6 +1749,7 @@ export const en = {
   'alerts.screen.cashier': 'Cash desk',
   'alerts.screen.pass': 'Pass',
   'alerts.screen.manager': 'Manager tools',
+  'alerts.screen.inventory': 'Inventory', // [08d P0.5] 05a v1.0.6 D-1: the 7th screen key (owner ruling G-2)
   // 05a §8 (D-2): no "Approve here"; an everyone device cannot answer a money card; the downgraded request's text
   'answer.approve_on_listed': 'Approve on a listed device',
   // ⚠️ 01d v1.3.12 (owner 2026-11-29 DESK-QA, DN-1): an `answer_elsewhere` kind on the device it was raised on
