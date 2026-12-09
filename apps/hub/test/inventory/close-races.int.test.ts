@@ -1,7 +1,7 @@
 // 08 v1.4 Part D §10.3 races (08d-2 cases: #24, #26, #27), S14, S20, §6.4, §6.7, with the v1.0.1 patch (Dp-5: one-day
 // period, a previous day without a sheet → baseline; Dp-7: a sheeted day refuses counts and reversals for everyone, no
 // re-close — races 24 / 26 lose their sheeted-day manager branches). 08d plan t2, written by a session that wrote none
-// of the hub code (lane H c1). Real hub through the 08d sheet kit (fixtures/sheet.ts, P0.6): real commands over HTTP
+// of the hub code (lane H c1, h5). Real hub through the 08d sheet kit (fixtures/sheet.ts, P0.6): real commands over HTTP
 // (POST /commands/*), the boot's projections; nothing mocked.
 //
 // How a race is run (as t1's races.int.test.ts and 08c's sale-cost-races.int.test.ts): better-sqlite3 is synchronous and
@@ -165,10 +165,71 @@ describe('[08d #24, D§10.3] CloseDailySheet ∥ a late RecordCount on the same 
 // ================================================================================================================ #26
 
 describe('[08d #26, D§10.3] ReverseInventoryEntry ∥ CloseDailySheet', () => {
-  // Needs ReverseInventoryEntry (lane H, task h5: `lane-H/h5-08d`), which is not on this base (lane-H/c1-08d). Dp-7: in
-  // the pilot only the store keeper branch stays (a reversal after the sheet → 409 has_sheet for everyone; no
-  // sheeted-day manager reversal). Write it once h5 and c1 are both on module-08d-2.
-  it.todo('[08d #26] a reversal of a receipt on D and the close of D in flight together, both orders: one wins; a reversal after the sheet by a store keeper → 409 has_sheet, nothing appended (needs h5, lane H)');
+  // Dp-7: in the pilot only the store keeper branch stays — a reversal after the sheet → 409 has_sheet for everyone (no
+  // sheeted-day manager reversal, no out_of_date sheet).
+  it('[08d #26] the store keeper reverses his beef receipt of D while the manager closes D, 8 rounds, both orders: one wins; reversal first → the sheet is closed without the receipt; sheet first → the reversal 409 has_sheet, nothing appended, the receipt stays in the sheet', { timeout: 120_000 }, async () => {
+    const outcomes: string[] = [];
+    for (let round = 0; round < ROUNDS; round += 1) {
+      kit = await startSheetKit();
+      const mode = MODES[round % MODES.length]!;
+      // day D: the store keeper receives 2 kg beef, every required item counted (beef 1 500 g), the business day closed
+      // (D+1 not opened): closable, and the receipt reversible (no sheet yet)
+      ok(await send(kit.storeKeeper, 'receive-goods', 'ReceiveGoods', { lines: [{ stock_item_id: SX.beef, unit_name: 'kg', qty_num: 2 }] }), 'ReceiveGoods');
+      const receipts = db().prepare(`SELECT event_id FROM events WHERE event_type = 'GoodsReceived'`).pluck().all() as string[];
+      expect(receipts, 'one receipt').toHaveLength(1);
+      const receipt = receipts[0]!;
+      ok(await countAll(kit.storeKeeper, kit, { [SX.beef]: 1_500 }), 'RecordCount (all)');
+      const day = await closeSheetDay(kit);
+      const since = maxSeq();
+      const reverse = (who: Who) => send(who, 'reverse-inventory-entry', 'ReverseInventoryEntry', { event_id: receipt, note: 'wrong delivery' });
+      // a = the manager closes D; b = the store keeper reverses his own receipt of D
+      const [close, rev] = await race(mode, () => closeSheet(kit!.manager, day), 'DailySheetClosed', () => reverse(kit!.storeKeeper), 'InventoryEntryReversed');
+      ok(close, `round ${round} (${mode}): CloseDailySheet`);
+
+      const all = sheets();
+      expect(all, `round ${round}: one sheet`).toHaveLength(1);
+      const sheet = all[0]!;
+      expect(sheet.stream_id).toBe(`sheet:${day.business_day_id}`);
+      expect((close.result as { event_id: string }).event_id).toBe(sheet.event_id);
+      const reversals = db().prepare(`SELECT seq, actor_id, stream_id FROM events WHERE event_type = 'InventoryEntryReversed' AND seq > ?`).all(since) as Array<{
+        seq: number;
+        actor_id: string;
+        stream_id: string;
+      }>;
+      // never a reversal of D committed after D's sheet
+      expect(reversals.filter((r) => r.seq > sheet.seq), `round ${round}: no InventoryEntryReversed after the sheet`).toEqual([]);
+      const reversedLines = () => scalar('SELECT COUNT(*) FROM inventory_moves WHERE event_id = ? AND reversed = 1', receipt);
+      expect(beefOf(sheet).closing_raw).toBe(1_500);
+
+      if (rev.status === 200) {
+        // the reversal committed first: the sheet is closed without the receipt
+        expect(reversals, `round ${round}`).toHaveLength(1);
+        expect(reversals[0]!.actor_id).toBe(kit.storeKeeper.staffId);
+        expect(reversals[0]!.seq).toBeLessThan(sheet.seq);
+        expect(rev.result).toMatchObject({ reversed_event_id: receipt });
+        expect(reversedLines(), `round ${round}: the receipt's line is reversed`).toBe(1);
+        expect(beefOf(sheet).received, `round ${round}: the sheet saw the reversal`).toBe(0);
+        outcomes.push(`${mode}:reversal-first`);
+      } else {
+        // the sheet committed first: the reversal is refused (Dp-7) and nothing of it lands
+        expect([rev.status, rev.error], `round ${round} (${mode})`).toEqual([409, { code: 'INVENTORY_DAY_NOT_ALLOWED', details: { business_day_id: day.business_day_id, reason: 'has_sheet' } }]);
+        expect(reversals).toEqual([]);
+        expect(reversedLines()).toBe(0);
+        expect(beefOf(sheet).received, `round ${round}: the sheet kept the receipt`).toBe(2_000);
+        // Dp-7: the manager (close-daily-sheet, listed device) is refused too on the sheeted day
+        const mgr = await reverse(kit.manager);
+        expect([mgr.status, mgr.error], `round ${round}: manager after the sheet`).toEqual([409, { code: 'INVENTORY_DAY_NOT_ALLOWED', details: { business_day_id: day.business_day_id, reason: 'has_sheet' } }]);
+        outcomes.push(`${mode}:sheet-first`);
+      }
+      expect(scalar(`SELECT COUNT(*) FROM events WHERE event_type = 'InventoryEntryReversed' AND seq > ?`, sheet.seq)).toBe(0);
+      expect(scalar('SELECT COUNT(*) FROM daily_sheets')).toBe(1);
+      await kit.hub.close();
+      kit = undefined;
+    }
+    // the forced-order modes pin each commit order
+    expect(outcomes).toContain('a_built_first:sheet-first');
+    expect(outcomes).toContain('b_built_first:reversal-first');
+  });
 });
 
 // ================================================================================================================ #27
