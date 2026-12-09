@@ -7,9 +7,11 @@ import {
   divRound,
   effectiveMenuPrice,
   exceedsLargeQuantity,
+  initialFoldState,
   MICRO_PER_MINOR,
   normaliseUnitName,
   pricePerStockUnit,
+  stateForUnit,
   type CostInputs,
   type CostItem,
   type ItemUnitRow,
@@ -53,16 +55,32 @@ export interface CostAt {
   now_ms: number;
 }
 
-/** The part of an `inventory_item_cost` row today's cost needs (absent row = no average yet). */
-export interface ItemCostAvg {
+/** The part of an `inventory_item_cost` row today's cost and the S19 guard read (absent row = no history yet).
+ * `stock_unit` = the fold's unit (G-7 b): the unit of `avg_micro` and `max_seen`. */
+export interface ItemCostRow {
   avg_micro: string | null;
+  max_seen: number | null;
+  stock_unit: string | null;
+}
+
+/**
+ * G-10 (owner ruling a, G-7): the row's history as read in the item's current unit (the config applied now). A unit
+ * change is the one seen in the steps (the fold); every read compares the fold's `stock_unit` with the current unit
+ * through domain `stateForUnit`: on a mismatch (a config change with no step in the new unit yet, or a row with no
+ * unit) the item has no history — no average, no `max_seen`. g → piece → g with nothing recorded reads the g run again;
+ * after a piece step the fold is the piece run alone (never mixed with g). 0 statements.
+ */
+export function historyInUnit(row: ItemCostRow | null | undefined, currentUnit: Unit): { avg_micro: string | null; max_seen: number | null } {
+  if (row === null || row === undefined) return { avg_micro: null, max_seen: null };
+  const state = stateForUnit({ ...initialFoldState(), avg_micro: row.avg_micro, max_seen: row.max_seen, stock_unit: narrowStockUnit(row.stock_unit ?? '') }, currentUnit);
+  return { avg_micro: state.avg_micro, max_seen: state.max_seen };
 }
 
 const AVG_RE = /^\d+$/;
 
 /**
  * S6 (v0.3 M-7) on an already-read cost row (0 statements; the commands read their lines' rows once, `IN`):
- * an `ingredient` with an `avg_micro` → that, source `'mwa'`; else (and always for a `packet`, m-3) the 08a menu cost
+ * an `ingredient` with an `avg_micro` in its current stock unit (G-10: `historyInUnit`) → that, source `'mwa'`; else (and always for a `packet`, m-3) the 08a menu cost
  * `pricePerStockUnit(effectiveMenuPrice(rows, branch_id, now, stock_unit))` → `divRound(num × 10⁶, den)`, source
  * `'menu'`; else `null`. A prepared item, an unknown item or an unreadable stock unit → `null`.
  *
@@ -74,12 +92,12 @@ const AVG_RE = /^\d+$/;
  * to 0 when a priced line costs below ½ µ-minor per stock unit (e.g. Rs 0.01 for 3 000 000 g). It is returned as
  * `0n` with source `'mwa'`; never replaced by the menu cost, and `null` stays the only "no cost".
  */
-export function todaysCostFromRow(inputs: CostInputs, stockItemId: string, row: ItemCostAvg | null | undefined, at: CostAt): TodaysCost | null {
+export function todaysCostFromRow(inputs: CostInputs, stockItemId: string, row: ItemCostRow | null | undefined, at: CostAt): TodaysCost | null {
   const item = inputs.items.get(stockItemId);
   if (item === undefined || (item.kind !== 'ingredient' && item.kind !== 'packet')) return null;
   const stockUnit = narrowStockUnit(item.stock_unit);
   if (stockUnit === null) return null;
-  const avg = row?.avg_micro ?? null;
+  const avg = historyInUnit(row, stockUnit).avg_micro;
   if (item.kind === 'ingredient' && avg !== null && AVG_RE.test(avg)) return { unit_cost_micro: BigInt(avg), source: 'mwa' };
   const price = effectiveMenuPrice(inputs.prices.get(stockItemId) ?? [], at.branch_id, at.now_ms, stockUnit);
   if (price === null) return null;
@@ -87,11 +105,11 @@ export function todaysCostFromRow(inputs: CostInputs, stockItemId: string, row: 
   return { unit_cost_micro: divRound(per.num * MICRO_PER_MINOR, per.den), source: 'menu' };
 }
 
-const COST_ROW = 'SELECT avg_micro FROM inventory_item_cost WHERE stock_item_id = ?';
+const COST_ROW = 'SELECT avg_micro, max_seen, stock_unit FROM inventory_item_cost WHERE stock_item_id = ?';
 
 /** §4.2 `todaysCost(db, inputs, stockItemId)` (+ the lookup moment): 1 statement (the item's cost row), then S6. */
 export function todaysCost(db: Database.Database, inputs: CostInputs, stockItemId: string, at: CostAt): TodaysCost | null {
-  const row = db.prepare(COST_ROW).get(stockItemId) as ItemCostAvg | undefined;
+  const row = db.prepare(COST_ROW).get(stockItemId) as ItemCostRow | undefined;
   return todaysCostFromRow(inputs, stockItemId, row, at);
 }
 
@@ -110,9 +128,15 @@ export function toTodaysCostWire(cost: TodaysCost | null, stockUnit: Unit): Toda
 /**
  * S19: a receive / transfer / raw-waste / raw-count line (cooked lines: against the cooked item's largest count)
  * whose `qty_stock_units` exceeds 5 × `max_seen` (the fold's, from the item's cost row) needs `confirm_large`, else
- * `422 INVENTORY_LARGE_QUANTITY`. Nothing seen yet (`null`) → no guard.
+ * `422 INVENTORY_LARGE_QUANTITY`. Nothing seen yet (`null`) → no guard. G-10: `max_seen` is read only when the row's
+ * unit is the item's current unit (`historyInUnit`); otherwise the item has no guard history.
  */
-export function guardLargeQuantity(line: { stock_item_id: string; qty_stock_units: number; confirm_large?: boolean | undefined }, maxSeen: number | null): void {
+export function guardLargeQuantity(
+  line: { stock_item_id: string; qty_stock_units: number; confirm_large?: boolean | undefined },
+  row: ItemCostRow | null | undefined,
+  currentUnit: Unit,
+): void {
+  const maxSeen = historyInUnit(row, currentUnit).max_seen;
   if (line.confirm_large === true || !exceedsLargeQuantity(line.qty_stock_units, maxSeen)) return;
   throw new DomainError('INVENTORY_LARGE_QUANTITY', { stock_item_id: line.stock_item_id, qty_stock_units: line.qty_stock_units, max_seen: maxSeen });
 }
