@@ -30,6 +30,7 @@ import { registerRecordWaste } from './inventory/commands/record-waste.js';
 import { registerRecordCount } from './inventory/commands/record-count.js';
 import { registerCloseDailySheet } from './inventory/commands/close-daily-sheet.js';
 import { registerInventoryDayQuery } from './inventory/queries/inventory-day.js';
+import { registerDailySheetQueries } from './inventory/queries/daily-sheets.js';
 import { registerAppUpdateRoutes } from './app-update/routes.js';
 import { registerAdminBootstrapRoutes } from './auth/admin-bootstrap.js';
 import { registerAdminRoutes } from './auth/admin-session.js';
@@ -256,6 +257,7 @@ export function buildHubServer(deps: HubDeps, options: BuildHubOptions = {}): Fa
   registerRecordCount(app); // 08 Part D §6.4 RecordCount (08d h4)
   registerCloseDailySheet(app); // 08 Part D §6.7 CloseDailySheet (08d c1)
   registerInventoryDayQuery(app); // 08 Part D §6.6 GET /queries/inventory-day (08d h6)
+  registerDailySheetQueries(app); // 08 Part D §6.8, §6.9 GET /queries/daily-sheets, daily-sheet (08d c2)
   registerUiAssets(app);
   // §7.1: the built /admin/stock page; no credentials, like 00's admin pages (M79).
   registerClientDist(app, { prefix: '/admin/stock/', dir: CLIENT_DIST_DIR, routeConfig: { group: 'admin-page' } });
