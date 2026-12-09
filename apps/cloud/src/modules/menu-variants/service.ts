@@ -365,6 +365,20 @@ function assertCarriesOverKind(row: Pick<StockItemRecord, 'carries_over' | 'kind
   }
 }
 
+// 08d C-1 (01c §3.3; 08 Part D S4, S17) on a stock item (POST body or §6.8 merged row): the 0029 CHECKs answered as a
+// 400 before the write (as R6): must_weigh_on_receipt ⇒ stock_unit g; track_piece_count ⇒ stock_unit g / ml and not a
+// packet. On a PATCH the stored flag counts too, so a stock_unit / kind change that the stored flag forbids is refused.
+function assertReceivingFields(row: Pick<StockItemRecord, 'stock_unit' | 'kind' | 'must_weigh_on_receipt' | 'track_piece_count'>): void {
+  if (row.must_weigh_on_receipt && row.stock_unit !== 'g') {
+    throw new DomainError('VALIDATION_FAILED', { issues: [{ path: 'must_weigh_on_receipt', message: 'must_weigh_on_receipt needs stock_unit g' }] });
+  }
+  if (row.track_piece_count && (row.stock_unit === 'piece' || row.kind === 'packet')) {
+    throw new DomainError('VALIDATION_FAILED', {
+      issues: [{ path: 'track_piece_count', message: 'track_piece_count needs stock_unit g or ml and a kind other than packet' }],
+    });
+  }
+}
+
 // 08a §3.3 / R5: a packet is stocked in g (422 packet_unit).
 function assertPacketUnit(row: Pick<StockItemRecord, 'kind' | 'stock_unit'>): void {
   if (row.kind === 'packet' && row.stock_unit !== 'g') {
@@ -389,8 +403,8 @@ async function codeTaken<T>(code: string | null, write: () => Promise<T>): Promi
   }
 }
 
-// §6.7 / 08a §6.2 (lock order 10 only: insert, no lock): R6 on the body (400, before the transaction, with the
-// body checks) → idempotency key → tenant-wide check (403) → packet unit (422) → code read when a code is sent (409
+// §6.7 / 08a §6.2 (lock order 10 only: insert, no lock): R6 and 08d C-1 on the body (400, before the transaction,
+// with the body checks) → idempotency key → tenant-wide check (403) → packet unit (422) → code read when a code is sent (409
 // stock_item_code; before the insert's name index, m-13) → insert (name index → 409 stock_item; code index → 409
 // stock_item_code) → audit → bump every branch. 8 statements, 9 with a code.
 export async function createStockItem(
@@ -403,8 +417,11 @@ export async function createStockItem(
     code: body.code ?? null,
     cost_category: body.cost_category ?? 'food',
     is_a_item: body.is_a_item ?? false,
+    must_weigh_on_receipt: body.must_weigh_on_receipt ?? false,
+    track_piece_count: body.track_piece_count ?? false,
   } as const;
   assertCarriesOverKind({ carries_over: body.carries_over, kind: fields.kind });
+  assertReceivingFields({ stock_unit: body.stock_unit, ...fields });
   return withIdempotency(
     { pool: deps.pool, clock: deps.clock, tenant: req.tenant, log: req.log, ...hooks(deps) },
     { key: req.idempotencyKey, method: req.method, path: req.path, body },
@@ -448,7 +465,7 @@ export async function createStockItem(
 // (kind away from prepared: branch rows of any branch first, then an active drawer; an archived drawer does not
 // block), then 08b C-11 / P-2 (a non-archived recipe: archive while a draft or published line uses the item;
 // stock_unit while a published line freezes it or the item owns one; any kind change while it owns one) →
-// 422 R1 (a stock_unit change re-runs V4 on every active drawer), R5 (packet ⇒ g) → R7 code (one read, only when code is sent, differs and is not null (null clears, AD-8); 409 stock_item_code) → R3 name (index → 409;
+// 08d C-2 (422 a_item_unit: stock_unit while an A-item before or after; no read) → 422 R1 (a stock_unit change re-runs V4 on every active drawer), R5 (packet ⇒ g) → R7 code (one read, only when code is sent, differs and is not null (null clears, AD-8); 409 stock_item_code) → R3 name (index → 409;
 // the code index → 409 stock_item_code on a restore, N-7) → write → audit → bump every branch (2, the last lock): every
 // field the PATCH changes is in a snapshot (name / stock_unit / carries_over / archived in 01c's stock, and with
 // kind / code / cost_category / is_a_item in `inventory.items[]`; 08b B16, P-1 replaces I11). One plain
@@ -480,10 +497,13 @@ export async function patchStockItem(
       ...(body.code !== undefined ? { code: body.code } : {}),
       ...(body.cost_category !== undefined ? { cost_category: body.cost_category } : {}),
       ...(body.is_a_item !== undefined ? { is_a_item: body.is_a_item } : {}),
+      ...(body.must_weigh_on_receipt !== undefined ? { must_weigh_on_receipt: body.must_weigh_on_receipt } : {}),
+      ...(body.track_piece_count !== undefined ? { track_piece_count: body.track_piece_count } : {}),
     };
     if (canonicalJson(before) === canonicalJson(merged)) return { stock_item: toStockItemWire(before) };
-    // 400: R6
+    // 400: R6; 08d C-1 (the merged row, so a stored flag counts)
     assertCarriesOverKind(merged);
+    assertReceivingFields(merged);
     const unitChanged = merged.stock_unit !== before.stock_unit;
     const archiving = before.archived_at === null && merged.archived_at !== null;
     const kindAway = before.kind === 'prepared' && merged.kind !== 'prepared';
@@ -512,6 +532,12 @@ export async function patchStockItem(
       lineStatuses.length > 0 || ownedChecked ? await stockItemRecipeIds(level, stockItemId, lineStatuses, ownedChecked) : [];
     if (recipeIds.length > 0) {
       throw new DomainError('CONFIG_IN_USE', { entity: 'stock_item', id: stockItemId, used_by: { entity: 'recipe', ids: recipeIds } });
+    }
+    // 08d Dp-20 / 01c C-2, beside C-11 and after the 409s: an A-item's stock_unit is locked (its MWA and counts are in
+    // it); an A-item before OR after this PATCH (owner ruling G-7: a tick and a unit change in one PATCH are refused
+    // too). +0 statements.
+    if (unitChanged && (before.is_a_item || merged.is_a_item)) {
+      throw new DomainError('CONFIG_REFERENCE_INVALID', { field: 'stock_unit', reason: 'a_item_unit' });
     }
     // 422: R1 (V4): equal units → quantity 1; different units → the drawer sells by the piece; then R5
     if (unitChanged && drawers.some((d) => !(d.sale_unit === merged.stock_unit ? d.quantity_per_sale_unit === 1 : d.sale_unit === 'piece'))) {
