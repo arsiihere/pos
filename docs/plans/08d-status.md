@@ -19,6 +19,7 @@ Plan: `08d-plan.md` (Plan v1.1 box wins). Spec: `docs/specs/08_Inventory_Costing
 | Spec numbers taken | 02b v1.0.49 / v1.0.50 / v1.0.51, 05 v1.0.74 / v1.0.75, 00 v1.17, 01a v2.16, 01b v1.18, 01c v1.6, Foundation v1.18. Part D §4.5 rows applied at approval are not re-applied |
 | Shared from 08c (imported, not copied) | `partial_items` + `CostItem` flags (costing.ts), memo `inventory/inputs.ts`, `divRound` (sale-cost.ts), `BUSINESS_DAY_NOT_FOUND`, `theoreticalUsage` (usage.ts) |
 | Known pre-existing e2e flakes | G-4 QA6-33, G-5 CR-3/CR-8, G-6 `02b-tk-qa4.spec.ts:128` (08c board): one fresh run (real commit), red again → stop + report |
+| New flake **F-1** (2026-12-09, t1 PR #674) | `test client + packages (2/2)`: all 282 files / 2967 tests passed, then vitest exit 1 on an unhandled `ReferenceError: window is not defined` (react-dom scheduler) from `apps/client/src/features/staff/orders/order-screen/held-round.test.tsx` (owner 02b / 01d; untouched by 08d). Plain `module-08d-2` @ `73ce0b7d`: that file alone 15/15 green, no error → load-dependent teardown race (a render scheduled after the jsdom env is torn down). Owner: log + one fresh run (real commit); red again → stop + report. No test change |
 
 ## P0.0 gap sweep
 
