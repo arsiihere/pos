@@ -1,0 +1,151 @@
+import type { InventoryDayResponse } from '@pos/events';
+import { act } from 'react';
+import type { HubResult } from '../../api/hub-admin';
+import type { Resolution } from '../staff/api';
+import type { Shell } from '../staff/shell/hooks';
+import { createPermissions } from '../staff/shell/permissions';
+import type { InventoryApi } from './api';
+
+// 08d u1 test fixtures (no test runner imports): a §6.6 day view as the hub sends it (Part D §6.1 / §6.4 edges: paye
+// 18.5 kg · 92 pcs, beef, packet TP-1, PAYE-COOKED in pieces), a fake hub for the six calls, a staff shell.
+
+export const OFFSET = 5 * 3_600_000; // PKT
+export const NOW = Date.UTC(2026, 11, 9, 17, 10); // 10:10 PM hub time
+export const DAY_ID = '01JDAY0000000000000000000D';
+
+export const ALLOW: Resolution = { grant: 'allowed', scope: 'branch' };
+/** a store keeper: the three recording keys and Undo (S15, OQ-4 / OQ-11) */
+export const KEEPER: Record<string, Resolution> = { 'receive-stock': ALLOW, 'record-waste': ALLOW, 'count-inventory': ALLOW, 'reverse-inventory-entry': ALLOW };
+
+export function dayView(over: Partial<InventoryDayResponse> = {}): InventoryDayResponse {
+  return {
+    business_day_id: DAY_ID,
+    business_date: '2026-12-09',
+    day_state: 'open',
+    sheet: null,
+    required_frozen: false,
+    no_longer_tracked: [],
+    a_items: [
+      {
+        stock_item_id: 'PAYE',
+        name: 'Paye',
+        code: null,
+        stock_unit: 'g',
+        units: [
+          { unit_name: 'g', num: '1', den: '1' },
+          { unit_name: 'kg', num: '1000', den: '1' },
+        ],
+        must_weigh_on_receipt: true,
+        track_piece_count: true,
+        todays_cost: { unit_cost_micro: '180000000', source: 'mwa', display_per: { unit: 'kg', minor: '180000' } },
+        received: 18_500,
+        received_pieces: 92,
+        transfer_in: 0,
+        user_waste_raw: 0,
+        count: null,
+        moves_after_count: false,
+      },
+      {
+        stock_item_id: 'BEEF',
+        name: 'Beef',
+        code: null,
+        stock_unit: 'g',
+        units: [
+          { unit_name: 'g', num: '1', den: '1' },
+          { unit_name: 'kg', num: '1000', den: '1' },
+        ],
+        must_weigh_on_receipt: false,
+        track_piece_count: false,
+        todays_cost: null,
+        received: 0,
+        received_pieces: 0,
+        transfer_in: 0,
+        user_waste_raw: 500,
+        count: { qty_stock_units: 1_200, is_estimated: true, counted_by_name: 'Bilal', counted_at: NOW - 60 * 60_000 },
+        moves_after_count: true,
+      },
+      {
+        stock_item_id: 'TP1',
+        name: 'TP-1',
+        code: 'TP-1',
+        stock_unit: 'g',
+        units: [{ unit_name: 'g', num: '1', den: '1' }],
+        must_weigh_on_receipt: false,
+        track_piece_count: false,
+        todays_cost: { unit_cost_micro: '300000000', source: 'menu', display_per: { unit: 'kg', minor: '300000' } },
+        received: 0,
+        received_pieces: 0,
+        transfer_in: 2_400,
+        user_waste_raw: 0,
+        count: null,
+        moves_after_count: false,
+      },
+    ],
+    cooked_items: [
+      {
+        stock_item_id: 'PAYE-COOKED',
+        name: 'PAYE-COOKED',
+        stock_unit: 'piece',
+        user_waste: 0,
+        count: { qty_stock_units: 14, is_estimated: false, counted_by_name: 'Bilal', counted_at: NOW - 30 * 60_000 },
+        moves_after_count: false,
+      },
+    ],
+    ignored_ticked: [{ stock_item_id: 'RAITA', name: 'Raita', reason: 'uses_no_a_item' }],
+    dropped: 0,
+    my_entries: [
+      { event_id: 'EV-GRN', type: 'GoodsReceived', summary: 'Paye 18500 g', reversible: true },
+      { event_id: 'EV-CNT', type: 'CountRecorded', summary: 'PAYE-COOKED 14 piece', reversible: false },
+    ],
+    ...over,
+  };
+}
+
+export type Call = { m: keyof InventoryApi; arg: unknown };
+type Reply = HubResult<unknown>;
+export const ok = <T,>(data: T): HubResult<T> => ({ ok: true, data });
+export const refused = (status: number, code: string, details: Record<string, unknown> = {}): Reply => ({ ok: false, error: { kind: 'api', status, code, details } });
+
+/** A fake hub: each method answers from its queue (the last answer repeats); every call is recorded in order. */
+export function fakeHub(replies: Partial<Record<keyof InventoryApi, Reply[]>> = {}) {
+  const calls: Call[] = [];
+  const answer = (m: keyof InventoryApi, arg: unknown, fallback: Reply): Promise<never> => {
+    calls.push({ m, arg });
+    const q = replies[m];
+    const r = q === undefined || q.length === 0 ? fallback : q.length === 1 ? q[0]! : q.shift()!;
+    return Promise.resolve(r as never);
+  };
+  const api: InventoryApi = {
+    day: (id) => answer('day', id, ok(dayView())),
+    receive: (p) => answer('receive', p, ok({ grn_id: 'G1', lines: [] })),
+    transfer: (p) => answer('transfer', p, ok({ transfer_id: 'X1', lines: [] })),
+    waste: (p) => answer('waste', p, ok({ waste_id: 'W1', qty_stock_units: 1, unit_cost: null })),
+    count: (p) => answer('count', p, ok({ business_day_id: DAY_ID, counts: [] })),
+    reverse: (p) => answer('reverse', p, ok({ reversed_event_id: 'EV-GRN', items: [] })),
+  };
+  return { api, calls, sent: (m: keyof InventoryApi) => calls.filter((c) => c.m === m).map((c) => c.arg) };
+}
+
+export function shellFor(perms: Record<string, Resolution> = KEEPER, staffId = 'S-BILAL'): Shell {
+  return {
+    device: { token: 'DEV', id: 'D-TAB', type: 'tablet' },
+    meta: { tenantId: 'T', branchId: 'B1', branchName: 'Gulberg', hubNowMs: NOW, utcOffsetMs: OFFSET },
+    permissions: createPermissions(perms),
+    clock: { nowMs: () => NOW, utcOffsetMs: OFFSET },
+    me: { staff_id: staffId, name: staffId === 'S-BILAL' ? 'Bilal' : 'Imran' },
+    online: true,
+    phone: false,
+    portrait: false,
+  } as unknown as Shell;
+}
+
+/** types into an input or picks a select option as a person does (React reads the native value setter) */
+export function setValue(el: Element | null, value: string): void {
+  if (el === null) throw new Error('no field');
+  const proto = el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+  act(() => {
+    Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(el, value);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+}
