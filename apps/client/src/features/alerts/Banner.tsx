@@ -346,7 +346,7 @@ export function Banners({
       {drawn.map((i) => (i.row !== undefined ? rowNode(i.row) : <Fragment key={i.key}>{i.node}</Fragment>))}
       {/* ⚠️ 01d v1.3.29 #134: on a phone the bar's room stays while a card shows (invisible, untouchable when empty) */}
       {more === 0 && single && drawn.length > 0 && (
-        <div className="abn__more abn__more--room" aria-hidden="true" style={{ visibility: 'hidden', pointerEvents: 'none' }}>
+        <div className="abn__more abn__more--room" aria-hidden="true">
           {fill(t('alerts.more_new'), { n: '0' })}
           <button type="button" className="btn" tabIndex={-1}>
             <Ico name="tray" />

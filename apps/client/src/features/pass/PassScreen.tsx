@@ -477,7 +477,7 @@ export function PassScreen() {
             {tapHold.arrange(shown.map((b) => b.key)).map((slot) => {
               const i = shown.findIndex((b) => b.key === slot.key);
               // ⚠️ 03b v1.0.33 KQ18-6: a card that left within 1 s of a tap leaves its gap (its height, invisible, untouchable)
-              if (slot.gap || i < 0) return <div key={`gap:${slot.key}`} className="pc pc--gap" data-gap="" aria-hidden="true" style={{ visibility: 'hidden', pointerEvents: 'none', height: tapHold.gapHeight(slot.key) }} />;
+              if (slot.gap || i < 0) return <div key={`gap:${slot.key}`} className="pc pc--gap" data-gap="" aria-hidden="true" ref={(el) => { const h = tapHold.gapHeight(slot.key); if (el !== null && h !== undefined) el.style.height = `${h}px`; }} />;
               const bag = shown[i]!;
               const o = bag.card;
               const key = bag.key;

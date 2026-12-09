@@ -8,6 +8,12 @@ import { forceMoveNotice } from '../staff/tables/cards/ResultBanner';
 import { ShellContext, type Shell } from '../staff/shell/hooks';
 import { createLiveBus } from '../staff/shell/live';
 import { flush } from '../../../test/dom';
+// the ui-kit CSS read from disk (vitest serves `.css?raw` empty), as css-qa2.test.ts does
+/* eslint-disable no-restricted-imports */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+/* eslint-enable no-restricted-imports */
+const staffCss = readFileSync(join(__dirname, '../../../../../packages/ui-kit/components/pulse-staff.css'), 'utf8');
 
 // 01d §8.1 (B01), DQ3: at most 2 banners, newest on top, then "{n} more new · Open inbox"; Open is the tinted
 // button; no close and no snooze; lock text only on an always-on screen with nobody signed in.
@@ -71,7 +77,8 @@ describe('[01d v1.3.29 #134; QA18-1] Banners on a phone (single)', () => {
     m = mount();
     m.render(<Banners banners={[urg('A1', NOW)]} nowMs={NOW} lockOnly={false} single onOpen={() => {}} onOpenInbox={() => {}} />);
     const room = m.container.querySelector<HTMLElement>('.abn__more--room')!;
-    expect(room.style.visibility).toBe('hidden');
+    expect(room.classList.contains('abn__more--room')).toBe(true);
+    expect(staffCss).toMatch(/\.abn__more\.abn__more--room \{ visibility: hidden; pointer-events: none; \}/);
     expect(room.getAttribute('aria-hidden')).toBe('true');
     expect(m.container.querySelector('[data-more-new]')).toBeNull();
   });
