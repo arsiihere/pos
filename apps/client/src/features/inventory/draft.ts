@@ -21,7 +21,7 @@ export interface CountDraft {
 export type MoveForm =
   | { kind: 'receive'; supplier: string; lines: Line[] }
   | { kind: 'transfer'; from: string; lines: Line[] }
-  | { kind: 'waste'; stage: 'raw' | 'cooked'; line: Line; reason: WasteReason | null; note: string; recount: string };
+  | { kind: 'waste'; stage: 'raw' | 'cooked'; line: Line; reason: WasteReason | null; note: string };
 
 /** §8.1 Undo entry: a note, and the optional "Enter the correct amount" form that becomes the replacement. */
 export type UndoForm = { kind: 'undo'; event_id: string; entry_type: string; summary: string; note: string; correct: MoveForm | null };
@@ -58,6 +58,41 @@ export function saveDraft(key: string, d: Draft): void {
     else window.localStorage.setItem(key, JSON.stringify(d));
   } catch {
     /* private window or a full store: the typed values stay on screen only */
+  }
+}
+
+/**
+ * §6 command_id idempotency (§6.1 "retransmit → stored result"): the command_id of each sent payload whose answer was
+ * lost, by `<command>:<payload JSON>`, beside the draft (same key + ".pending"), so a retry — after a remount or an
+ * app restart too — re-sends the same id. Cleared on a definite answer (2xx or a refusal).
+ */
+export type Pending = Record<string, string>;
+
+const pendingKey = (key: string): string => `${key}.pending`;
+/** the page's own copy, used only when the store failed (a private window or a full store): kept as long as the page */
+const pendingInMemory = new Map<string, Pending>();
+
+export function loadPending(key: string): Pending {
+  const kept = pendingInMemory.get(key);
+  if (kept !== undefined) return kept;
+  try {
+    const raw = window.localStorage.getItem(pendingKey(key));
+    const v = raw === null ? null : (JSON.parse(raw) as unknown);
+    return v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Pending) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function savePending(key: string, p: Pending): void {
+  const empty = Object.keys(p).length === 0;
+  try {
+    if (empty) window.localStorage.removeItem(pendingKey(key));
+    else window.localStorage.setItem(pendingKey(key), JSON.stringify(p));
+    pendingInMemory.delete(key);
+  } catch {
+    if (empty) pendingInMemory.delete(key);
+    else pendingInMemory.set(key, p);
   }
 }
 

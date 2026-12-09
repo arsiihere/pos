@@ -1,4 +1,4 @@
-import type { InventoryDayResponse, InventoryReplacement, ReceiveGoodsRequest, RecordCountRequest, RecordWasteRequest } from '@pos/events';
+import type { BranchConfig, InventoryDayResponse, InventoryReplacement, ReceiveGoodsRequest, RecordCountRequest, RecordWasteRequest } from '@pos/events';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { HubError, HubResult } from '../../api/hub-admin';
 import { Chip } from '../../components/Chip';
@@ -7,16 +7,19 @@ import { Segmented } from '../../components/Segmented';
 import { Switch } from '../../components/Switch';
 import { t, type MessageKey } from '../../i18n';
 import { fill } from '../../i18n/en';
+import { newUlid } from '../../app/ulid';
 import { timeText } from '../alerts/labels';
 import { parseRupees } from '../owner/money';
 import { useShell } from '../staff/shell/hooks';
 import { inventoryApi, type InventoryApi } from './api';
-import { draftKey, EMPTY_DRAFT, lastUnit, loadDraft, rememberUnit, saveDraft, type Draft, type Line, type MoveForm, type OpenForm, type UndoForm } from './draft';
+import { draftKey, EMPTY_DRAFT, lastUnit, loadDraft, loadPending, rememberUnit, saveDraft, savePending, type Draft, type Line, type MoveForm, type OpenForm, type UndoForm } from './draft';
 import { costLabel, costValue, errorText, parseQty, qtyText, WASTE_REASONS } from './qty';
 
 // 08 v1.4 Part D §8.1 (device screen "Inventory", 05a screen key `inventory`, D-1; works in the 05b staff tablet), S9,
-// S10, S11, S14, S18, S19, §6.1–§6.6 with the v1.0.1 patch: Dp-4 (a cooked waste after its count = waste + recount on
-// that day, one action), Dp-6 / Dp-21 (count help texts), Dp-12 (the screen always sends `business_day_id`). Owner
+// S10, S11, S14, S18, S19, §6.1–§6.6 with the v1.0.1 patch: Dp-4 / §6.3 (only the Close screen sends `business_day_id`
+// on a cooked waste and pairs it with a recount; here a waste is one RecordWaste on the open day), Dp-6 / Dp-21 (count
+// help texts), Dp-12 (a count always sends `business_day_id`). §6 command_id idempotency: one command_id per sent
+// payload, kept on the device until a definite answer, so a retry after a lost reply is the same command. Owner
 // rulings G-6 / G-7 / G-10: every number and cost is the hub's (§6.6), never summed or converted here; the screen
 // refuses nothing the hub allows — actions are only hidden per permission (S15), and the hub answers the rest.
 // Commands are not queueable (§6): typed, unsent values stay in a local draft per (branch, business_day_id, staff).
@@ -32,7 +35,25 @@ const CHUNK = 20; // §3.3: 1 … 20 entries per command
 function newMove(kind: MoveForm['kind']): MoveForm {
   if (kind === 'receive') return { kind, supplier: '', lines: [EMPTY_LINE] };
   if (kind === 'transfer') return { kind, from: '', lines: [EMPTY_LINE] };
-  return { kind, stage: 'raw', line: EMPTY_LINE, reason: null, note: '', recount: '' };
+  return { kind, stage: 'raw', line: EMPTY_LINE, reason: null, note: '' };
+}
+
+/**
+ * S8 (packets only come by transfer): the items the branch config snapshot the shell already holds names as not a
+ * packet (01a A-3 `inventory.items[].kind`). No kinds in the snapshot (none read yet, an older cloud) → an empty set:
+ * every A-item is listed and the hub answers `not_packet`.
+ */
+function notPackets(snapshot: BranchConfig | null): ReadonlySet<string> {
+  const inv = snapshot?.inventory;
+  const items = inv !== null && typeof inv === 'object' ? (inv as { items?: unknown }).items : undefined;
+  const out = new Set<string>();
+  if (!Array.isArray(items)) return out;
+  for (const x of items as unknown[]) {
+    if (x === null || typeof x !== 'object') continue;
+    const { stock_item_id: id, kind } = x as { stock_item_id?: unknown; kind?: unknown };
+    if (typeof id === 'string' && typeof kind === 'string' && kind !== 'packet') out.add(id);
+  }
+  return out;
 }
 
 const MOVE_OF_ENTRY: Record<string, MoveForm['kind']> = { GoodsReceived: 'receive', StockTransferReceived: 'transfer', WasteRecorded: 'waste' };
@@ -55,9 +76,11 @@ function buildLines(lines: readonly Line[], view: InventoryDayResponse, withRece
     const line: ReceiveGoodsRequest['lines'][number] = { stock_item_id: l.stock_item_id, unit_name: l.unit, qty_num: q.qty_num, qty_den: q.qty_den };
     if (withReceiveFields) {
       const item = view.a_items.find((a) => a.stock_item_id === l.stock_item_id);
-      if (item?.track_piece_count === true && l.pieces.trim() !== '') {
+      if (item?.track_piece_count === true) {
+        // S4: `piece_count` 1 … 100 000 required on a piece-tracked line
+        if (l.pieces.trim() === '') return { ok: false, error: t('inventory.err.pieces_required') };
         const pieces = parseQty(l.pieces);
-        if (pieces === null || pieces.qty_den !== 1) return { ok: false, error: t('inventory.qty_invalid') };
+        if (pieces === null || pieces.qty_den !== 1 || pieces.qty_num < 1 || pieces.qty_num > 100_000) return { ok: false, error: t('inventory.qty_invalid') };
         line.piece_count = pieces.qty_num;
       }
       if (l.price.trim() !== '') {
@@ -155,12 +178,23 @@ function LineFields({
   );
 }
 
-function MoveFields({ form, view, onChange, defaultUnit }: { form: MoveForm; view: InventoryDayResponse; onChange: (f: MoveForm) => void; defaultUnit: (id: string) => string }) {
+function MoveFields({
+  form,
+  view,
+  notPacket,
+  onChange,
+  defaultUnit,
+}: {
+  form: MoveForm;
+  view: InventoryDayResponse;
+  notPacket: ReadonlySet<string>;
+  onChange: (f: MoveForm) => void;
+  defaultUnit: (id: string) => string;
+}) {
   const aItems = view.a_items.map((a) => ({ stock_item_id: a.stock_item_id, name: a.name, units: a.units.map((u) => u.unit_name), track_piece_count: a.track_piece_count }));
   if (form.kind === 'waste') {
     const cooked = form.stage === 'cooked';
     const items = cooked ? view.cooked_items.map((c) => ({ stock_item_id: c.stock_item_id, name: c.name, units: [c.stock_unit], track_piece_count: false })) : aItems;
-    const counted = cooked ? view.cooked_items.find((c) => c.stock_item_id === form.line.stock_item_id && c.count !== null && c.count.qty_stock_units !== null) : undefined;
     return (
       <>
         <Segmented
@@ -170,7 +204,7 @@ function MoveFields({ form, view, onChange, defaultUnit }: { form: MoveForm; vie
             { value: 'cooked', label: t('inventory.stage.cooked') },
           ]}
           value={form.stage}
-          onChange={(stage) => onChange({ ...form, stage, line: EMPTY_LINE, recount: '' })}
+          onChange={(stage) => onChange({ ...form, stage, line: EMPTY_LINE })}
         />
         {cooked && <p className="pos-hint">{t('inventory.waste.cooked_hint')}</p>}
         <LineFields i={0} line={form.line} items={items} pieces={false} price={false} defaultUnit={defaultUnit} onChange={(line) => onChange({ ...form, line })} />
@@ -185,23 +219,17 @@ function MoveFields({ form, view, onChange, defaultUnit }: { form: MoveForm; vie
           <span className="pos-field__label">{t('inventory.f.note')}</span>
           <input className="pos-input" name="note" maxLength={200} value={form.note} onChange={(e) => onChange({ ...form, note: e.target.value })} />
         </label>
-        {counted?.count != null && counted.count.qty_stock_units !== null && (
-          <label className="pos-field">
-            <span className="pos-field__label">{t('inventory.waste.recount')}</span>
-            <span className="pos-field__help">{fill(t('inventory.waste.recount_help'), { qty: qtyText(counted.count.qty_stock_units, counted.stock_unit) })}</span>
-            <input className="pos-input" name="recount" inputMode="decimal" value={form.recount} onChange={(e) => onChange({ ...form, recount: e.target.value })} />
-          </label>
-        )}
       </>
     );
   }
   const receive = form.kind === 'receive';
+  const lineItems = receive ? aItems : aItems.filter((a) => !notPacket.has(a.stock_item_id));
   const setLine = (i: number, l: Line) => onChange({ ...form, lines: form.lines.map((x, j) => (j === i ? l : x)) });
   return (
     <>
       {form.lines.map((l, i) => (
         <div key={i} className="inv__lineblock">
-          <LineFields i={i} line={l} items={aItems} pieces={receive} price={receive} defaultUnit={defaultUnit} onChange={(x) => setLine(i, x)} />
+          <LineFields i={i} line={l} items={lineItems} pieces={receive} price={receive} defaultUnit={defaultUnit} onChange={(x) => setLine(i, x)} />
           {form.lines.length > 1 && (
             <button type="button" className="pos-btn pos-btn--quiet" onClick={() => onChange({ ...form, lines: form.lines.filter((_, j) => j !== i) })}>
               {t('inventory.f.remove_line')}
@@ -312,13 +340,40 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
     if (a.must_weigh_on_receipt && names.includes('kg')) return 'kg';
     return a.stock_unit;
   };
+  const notPacket = notPackets(shell.config.snapshot());
   const unitOf = (id: string): string => v.a_items.find((x) => x.stock_item_id === id)?.stock_unit ?? v.cooked_items.find((x) => x.stock_item_id === id)?.stock_unit ?? '';
 
-  /** One hub call; S19 large quantity → "sure?" then `again` with that item confirmed. */
-  async function send<T>(call: () => Promise<HubResult<T>>, again: (id: string) => void, onError: (text: string) => void = setFormMsg): Promise<T | null> {
+  const pendingAt = draftKey(shell.meta.branchId, dayIdNow, staffId);
+  const forget = (pk: string) => {
+    const p = loadPending(pendingAt);
+    if (p[pk] === undefined) return;
+    savePending(pendingAt, Object.fromEntries(Object.entries(p).filter(([k]) => k !== pk)));
+  };
+
+  /**
+   * One hub call; S19 large quantity → "sure?" then `again` with that item confirmed (a new payload: a new command).
+   * §6 / §6.1: the command_id is the one kept for this exact payload when its answer was lost, else a new one; kept on
+   * the device until a definite answer (2xx or a refusal), so the retry is the same command (the hub returns the
+   * stored result).
+   */
+  async function send<T>(
+    cmd: 'receive' | 'transfer' | 'waste' | 'count' | 'reverse',
+    payload: object,
+    call: (commandId: string) => Promise<HubResult<T>>,
+    again: (id: string) => void,
+    onError: (text: string) => void = setFormMsg,
+  ): Promise<T | null> {
+    const pk = `${cmd}:${JSON.stringify(payload)}`;
+    const pending = loadPending(pendingAt);
+    let commandId = pending[pk];
+    if (commandId === undefined) {
+      commandId = newUlid();
+      savePending(pendingAt, { ...pending, [pk]: commandId });
+    }
     setBusy(true);
-    const r = await call();
+    const r = await call(commandId);
     setBusy(false);
+    if (r.ok || r.error.kind !== 'network') forget(pk);
     if (r.ok) return r.data;
     if (r.error.kind === 'api' && r.error.code === 'INVENTORY_LARGE_QUANTITY') {
       const d = r.error.details;
@@ -332,10 +387,23 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
     setFormMsg(null);
     setDraft((d) => ({ ...d, form: null }));
   };
-  const done = (text: string = t('inventory.saved'), error = false) => {
+  /** after a saved command: read the day again (§6: no WS message) */
+  const done = () => {
     setFormMsg(null);
     setDraft((d) => ({ ...d, form: null }));
-    setMsg({ text, error });
+    setMsg({ text: t('inventory.saved'), error: false });
+    void read();
+  };
+  /**
+   * S14: a move (receive, transfer, waste) always lands on the open day. Shown the open day → read it again; shown a
+   * closed day → read the hub's default day (the open day) so the entry shows in "My entries", and say so.
+   */
+  const moved = () => {
+    if (v.day_state === 'open') return done();
+    setFormMsg(null);
+    setDraft((d) => ({ ...d, form: null }));
+    setMsg({ text: t('inventory.saved_open_day'), error: false });
+    dayId.current = null;
     void read();
   };
 
@@ -343,38 +411,28 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
     setFormMsg(null);
     const again = (id: string) => void submitMove(f, new Set([...confirm, id]));
     if (f.kind === 'waste') {
+      // §6.3 / Dp-4: no `business_day_id` here (only the Close screen sends it): the open day, raw or cooked
       const w = buildWaste(f, confirm);
       if (!w.ok) return setFormMsg(w.error);
-      const cooked = f.stage === 'cooked';
-      const c = cooked ? v.cooked_items.find((x) => x.stock_item_id === f.line.stock_item_id) : undefined;
-      const needsRecount = c?.count != null && c.count.qty_stock_units !== null;
-      const recount = needsRecount ? parseQty(f.recount) : null;
-      if (needsRecount && recount === null) return setFormMsg(t('inventory.qty_invalid'));
-      // Dp-4: a cooked waste names the day the screen shows (the count's day), so waste and recount land together
-      const payload: RecordWasteRequest = cooked ? { ...w.payload, business_day_id: dayIdNow } : w.payload;
-      const res = await send(() => api.waste(payload), again);
+      const payload: RecordWasteRequest = w.payload;
+      const res = await send('waste', payload, (id) => api.waste(payload, id), again);
       if (res === null) return;
       if (f.stage === 'raw') rememberUnit(shell.device.id, f.line.stock_item_id, f.line.unit);
-      if (c !== undefined && recount !== null) {
-        const entry = { stock_item_id: c.stock_item_id, qty: { unit_name: c.stock_unit, ...recount }, is_estimated: false };
-        const r = await api.count({ business_day_id: dayIdNow, entries: [entry] });
-        if (!r.ok) {
-          // the waste is in; the recount stays typed in the count list (Save counts sends it, with its own "sure?")
-          setDraft((d) => ({ ...d, counts: { ...d.counts, [c.stock_item_id]: { text: f.recount, unit: c.stock_unit, estimated: false } } }));
-          return done(errorText(r.error), true);
-        }
-      }
-      return done();
+      return moved();
     }
     const lines = buildLines(f.lines, v, f.kind === 'receive', confirm);
     if (!lines.ok) return setFormMsg(lines.error);
-    const res =
-      f.kind === 'receive'
-        ? await send(() => api.receive(f.supplier.trim() === '' ? { lines: lines.payload } : { supplier_name_freetext: f.supplier, lines: lines.payload }), again)
-        : await send(() => api.transfer({ from_label: f.from, lines: lines.payload }), again);
+    let res: unknown;
+    if (f.kind === 'receive') {
+      const p: ReceiveGoodsRequest = f.supplier.trim() === '' ? { lines: lines.payload } : { supplier_name_freetext: f.supplier, lines: lines.payload };
+      res = await send('receive', p, (id) => api.receive(p, id), again);
+    } else {
+      const p = { from_label: f.from, lines: lines.payload };
+      res = await send('transfer', p, (id) => api.transfer(p, id), again);
+    }
     if (res === null) return;
     for (const l of f.lines) rememberUnit(shell.device.id, l.stock_item_id, l.unit);
-    done();
+    moved();
   }
 
   async function submitUndo(f: UndoForm, confirm: Set<string>): Promise<void> {
@@ -387,15 +445,13 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
       if (!b.ok) return setFormMsg(b.error);
       replacement = b.payload;
     }
-    const res = await send(
-      () => api.reverse(replacement === undefined ? { event_id: f.event_id, note: f.note } : { event_id: f.event_id, note: f.note, replacement }),
-      (id) => void submitUndo(f, new Set([...confirm, id])),
-    );
+    const p = replacement === undefined ? { event_id: f.event_id, note: f.note } : { event_id: f.event_id, note: f.note, replacement };
+    const res = await send('reverse', p, (id) => api.reverse(p, id), (id) => void submitUndo(f, new Set([...confirm, id])));
     if (res !== null) done();
   }
 
   // S9 / Dp-12: the typed counts (blank = not sent), in the screen's order, always with the day the screen shows
-  async function saveCounts(confirm: Set<string>): Promise<void> {
+  async function saveCounts(): Promise<void> {
     setMsg(null);
     const rows: { id: string; unit: string }[] = [...v.a_items.map((a) => ({ id: a.stock_item_id, unit: a.stock_unit })), ...v.cooked_items.map((c) => ({ id: c.stock_item_id, unit: c.stock_unit }))];
     const entries: RecordCountRequest['entries'] = [];
@@ -404,16 +460,23 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
       if (c === undefined || c.text.trim() === '') continue;
       const q = parseQty(c.text);
       if (q === null) return setMsg({ text: t('inventory.qty_invalid'), error: true });
-      const e: RecordCountRequest['entries'][number] = { stock_item_id: r.id, qty: { unit_name: c.unit || r.unit, ...q }, is_estimated: c.estimated };
-      if (confirm.has(r.id)) e.confirm_large = true;
-      entries.push(e);
+      entries.push({ stock_item_id: r.id, qty: { unit_name: c.unit || r.unit, ...q }, is_estimated: c.estimated });
     }
     if (entries.length === 0) return;
+    await sendCounts(entries, new Set());
+  }
+
+  /** §3.3: 1 … 20 entries per command; "sure?" (S19) re-sends from the refused chunk on, never a saved chunk */
+  async function sendCounts(entries: RecordCountRequest['entries'], confirm: ReadonlySet<string>): Promise<void> {
     for (let i = 0; i < entries.length; i += CHUNK) {
-      const chunk = entries.slice(i, i + CHUNK);
+      const chunk = entries.slice(i, i + CHUNK).map((e) => (confirm.has(e.stock_item_id) ? { ...e, confirm_large: true as const } : e));
+      const rest = entries.slice(i);
+      const payload: RecordCountRequest = { business_day_id: dayIdNow, entries: chunk };
       const res = await send(
-        () => api.count({ business_day_id: dayIdNow, entries: chunk }),
-        (id) => void saveCounts(new Set([...confirm, id])),
+        'count',
+        payload,
+        (id) => api.count(payload, id),
+        (id) => void sendCounts(rest, new Set([...confirm, id])),
         (text) => setMsg({ text, error: true }),
       );
       if (res === null) return void read();
@@ -502,27 +565,29 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
       )}
 
       <h2>{t('inventory.a_items')}</h2>
-      <ul className="pos-list inv__items">
+      <ul className="dv__list inv__items">
         {v.a_items.map((a) => (
-          <li key={a.stock_item_id} className="inv__row" data-item={a.stock_item_id}>
-            <span className="inv__name">{a.name}</span>
-            <span className="inv__cost">
-              <span>{costLabel(a.todays_cost)}</span>
+          <li key={a.stock_item_id} className="dv__row inv__row" data-item={a.stock_item_id}>
+            <span className="dv__main inv__name">
+              <strong>{a.name}</strong>
+            </span>
+            <span className="dv__main inv__cost">
+              <small>{costLabel(a.todays_cost)}</small>
               <b dir="ltr">{costValue(a.todays_cost)}</b>
             </span>
-            <span className="inv__received">
-              <span>{t('inventory.received')}</span>
+            <span className="dv__main inv__received">
+              <small>{t('inventory.received')}</small>
               <b>{a.received_pieces > 0 ? `${qtyText(a.received, a.stock_unit)} · ${fill(t('inventory.pieces'), { n: a.received_pieces.toLocaleString('en-US') })}` : qtyText(a.received, a.stock_unit)}</b>
             </span>
-            <span className="inv__transfer">
-              <span>{t('inventory.transfer_in')}</span>
+            <span className="dv__main inv__transfer">
+              <small>{t('inventory.transfer_in')}</small>
               <b>{qtyText(a.transfer_in, a.stock_unit)}</b>
             </span>
-            <span className="inv__waste">
-              <span>{t('inventory.waste')}</span>
+            <span className="dv__main inv__waste">
+              <small>{t('inventory.waste')}</small>
               <b>{qtyText(a.user_waste_raw, a.stock_unit)}</b>
             </span>
-            <span className="inv__counted">{countText(a.count, a.stock_unit, offset)}</span>
+            <span className="dv__main inv__counted">{countText(a.count, a.stock_unit, offset)}</span>
             {a.moves_after_count && <span className="pos-chip pos-chip--warn inv__after">{t('inventory.after_count')}</span>}
             {canCount && countEditor(a.stock_item_id, a.stock_unit, a.units.map((u) => u.unit_name))}
           </li>
@@ -530,15 +595,17 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
       </ul>
 
       {(v.cooked_items.length > 0 || v.ignored_ticked.length > 0) && <h2>{t('inventory.cooked_items')}</h2>}
-      <ul className="pos-list inv__items">
+      <ul className="dv__list inv__items">
         {v.cooked_items.map((c: CookedItem) => (
-          <li key={c.stock_item_id} className="inv__row" data-item={c.stock_item_id}>
-            <span className="inv__name">{fill(t('inventory.cooked_name'), { name: c.name, unit: t(`inventory.unit.${c.stock_unit}`) })}</span>
-            <span className="inv__waste">
-              <span>{t('inventory.waste')}</span>
+          <li key={c.stock_item_id} className="dv__row inv__row" data-item={c.stock_item_id}>
+            <span className="dv__main inv__name">
+              <strong>{fill(t('inventory.cooked_name'), { name: c.name, unit: t(`inventory.unit.${c.stock_unit}`) })}</strong>
+            </span>
+            <span className="dv__main inv__waste">
+              <small>{t('inventory.waste')}</small>
               <b>{qtyText(c.user_waste, c.stock_unit)}</b>
             </span>
-            <span className="inv__counted">{countText(c.count, c.stock_unit, offset)}</span>
+            <span className="dv__main inv__counted">{countText(c.count, c.stock_unit, offset)}</span>
             {c.moves_after_count && <span className="pos-chip pos-chip--warn inv__after">{t('inventory.after_count')}</span>}
             {canCount && countEditor(c.stock_item_id, c.stock_unit, null)}
           </li>
@@ -550,7 +617,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
         </p>
       ))}
       {canCount && (
-        <button type="button" className="pos-btn pos-btn--primary" disabled={busy} onClick={() => void saveCounts(new Set())}>
+        <button type="button" className="pos-btn pos-btn--primary" disabled={busy} onClick={() => void saveCounts()}>
           {t('inventory.count.save')}
         </button>
       )}
@@ -558,10 +625,10 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
       {v.my_entries.length > 0 && (
         <section className="inv__mine">
           <h2>{t('inventory.my_entries')}</h2>
-          <ul className="pos-list">
+          <ul className="dv__list">
             {v.my_entries.map((e) => (
-              <li key={e.event_id} className="inv__entry">
-                <span className="inv__summary">{e.summary}</span>
+              <li key={e.event_id} className="dv__row inv__entry">
+                <span className="dv__main inv__summary">{e.summary}</span>
                 {e.reversible && (
                   <button type="button" className="pos-btn pos-btn--quiet" onClick={() => setForm({ kind: 'undo', event_id: e.event_id, entry_type: e.type, summary: e.summary, note: '', correct: null })}>
                     {t('inventory.action.undo')}
@@ -602,11 +669,11 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
                   </button>
                 )
               ) : (
-                <MoveFields form={form.correct} view={v} defaultUnit={defaultUnit} onChange={(correct) => setForm({ ...form, correct })} />
+                <MoveFields form={form.correct} view={v} notPacket={notPacket} defaultUnit={defaultUnit} onChange={(correct) => setForm({ ...form, correct })} />
               )}
             </>
           ) : (
-            <MoveFields form={form} view={v} defaultUnit={defaultUnit} onChange={setForm} />
+            <MoveFields form={form} view={v} notPacket={notPacket} defaultUnit={defaultUnit} onChange={setForm} />
           )}
           {formMsg !== null && (
             <div className="pos-banner pos-banner--danger inv__msg" role="alert">

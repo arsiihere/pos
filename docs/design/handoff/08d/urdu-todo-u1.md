@@ -62,8 +62,6 @@ Every 08d device Inventory screen string (08 v1.4 Part D §8.1, S18; Dp-4, Dp-6,
 | `inventory.reason.quality_reject` | Quality reject | کوالٹی میں رد |
 | `inventory.reason.other` | Other | دیگر |
 | `inventory.waste.cooked_hint` | Voided plates are counted automatically — do not enter them here | منسوخ پلیٹیں خود گنی جاتی ہیں — انہیں یہاں درج نہ کریں |
-| `inventory.waste.recount` | New count after this waste | اس ضیاع کے بعد نئی گنتی |
-| `inventory.waste.recount_help` | Already counted: {qty}. Waste after the count needs a recount. | پہلے گنا جا چکا: {qty}۔ گنتی کے بعد ضیاع پر دوبارہ گنتی ضروری ہے۔ |
 | `inventory.count.help_total` | Count everything, everywhere — one total | سب جگہ کا ملا کر ٹوٹل لکھیں |
 | `inventory.count.help_last_night` | Enter last night's count | کل رات کی گنتی درج کریں |
 | `inventory.count.help_morning` | Counted this morning? Tick Estimated | آج صبح گنا؟ اندازہ پر نشان لگائیں |
@@ -72,6 +70,7 @@ Every 08d device Inventory screen string (08 v1.4 Part D §8.1, S18; Dp-4, Dp-6,
 | `inventory.count.save` | Save counts | گنتی محفوظ کریں |
 | `inventory.save` | Save | محفوظ کریں |
 | `inventory.saved` | Saved | محفوظ ہو گیا |
+| `inventory.saved_open_day` | Saved on the open day | کھلے دن پر محفوظ ہو گیا |
 | `inventory.my_entries` | My entries | میرے اندراج |
 | `inventory.undo.note` | Why (required) | کیوں (ضروری) |
 | `inventory.undo.correct` | Enter the correct amount | درست مقدار درج کریں |
@@ -80,7 +79,7 @@ Every 08d device Inventory screen string (08 v1.4 Part D §8.1, S18; Dp-4, Dp-6,
 | `inventory.large.body` | {qty} is more than 5 × the largest seen so far ({max}). | {qty} اب تک کی سب سے بڑی مقدار ({max}) کے 5 گنا سے زیادہ ہے۔ |
 | `inventory.large.confirm` | Yes, save it | ہاں، محفوظ کریں |
 | `inventory.qty_invalid` | Enter a number | عدد درج کریں |
-| `inventory.err.network` | Not saved — check the connection and try again | محفوظ نہیں ہوا — کنکشن دیکھ کر دوبارہ کوشش کریں |
+| `inventory.err.network` | The save may not have gone through — check the connection and try again (trying again is safe) | شاید محفوظ نہیں ہوا — کنکشن دیکھ کر دوبارہ کوشش کریں (دوبارہ کوشش محفوظ ہے) |
 | `inventory.err.generic` | Not saved ({code}) | محفوظ نہیں ہوا ({code}) |
 | `inventory.err.not_tracked` | This item is not counted daily here | یہ آئٹم یہاں روزانہ نہیں گنا جاتا |
 | `inventory.err.item_not_found` | This item is no longer in stock settings | یہ آئٹم اب اسٹاک سیٹنگز میں نہیں |
@@ -92,3 +91,6 @@ Every 08d device Inventory screen string (08 v1.4 Part D §8.1, S18; Dp-4, Dp-6,
 | `inventory.err.not_own` | You can undo only your own entries | آپ صرف اپنے اندراج واپس لے سکتے ہیں |
 | `inventory.err.permission` | Not allowed for you | آپ کے لیے اجازت نہیں |
 | `inventory.err.validation` | Check the values and try again | قدریں دیکھ کر دوبارہ کوشش کریں |
+| `inventory.err.not_packet` | Only packets come by transfer | ٹرانسفر سے صرف پیکٹ آتے ہیں |
+| `inventory.err.pieces_required` | Enter the number of pieces too | عدد کی تعداد بھی درج کریں |
+| `inventory.err.signed_out` | You were signed out — sign in again, then save | آپ سائن آؤٹ ہو گئے — دوبارہ سائن ان کریں، پھر محفوظ کریں |

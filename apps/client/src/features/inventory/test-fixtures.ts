@@ -119,7 +119,7 @@ export function managerDayView(): InventoryDayResponse {
   });
 }
 
-export type Call = { m: keyof InventoryApi; arg: unknown };
+export type Call = { m: keyof InventoryApi; arg: unknown; id?: string };
 type Reply = HubResult<unknown>;
 export const ok = <T,>(data: T): HubResult<T> => ({ ok: true, data });
 export const refused = (status: number, code: string, details: Record<string, unknown> = {}): Reply => ({ ok: false, error: { kind: 'api', status, code, details } });
@@ -127,25 +127,50 @@ export const refused = (status: number, code: string, details: Record<string, un
 /** A fake hub: each method answers from its queue (the last answer repeats); every call is recorded in order. */
 export function fakeHub(replies: Partial<Record<keyof InventoryApi, Reply[]>> = {}) {
   const calls: Call[] = [];
-  const answer = (m: keyof InventoryApi, arg: unknown, fallback: Reply): Promise<never> => {
-    calls.push({ m, arg });
+  const answer = (m: keyof InventoryApi, arg: unknown, fallback: Reply, id?: string): Promise<never> => {
+    calls.push(id === undefined ? { m, arg } : { m, arg, id });
     const q = replies[m];
     const r = q === undefined || q.length === 0 ? fallback : q.length === 1 ? q[0]! : q.shift()!;
     return Promise.resolve(r as never);
   };
   const api: InventoryApi = {
     day: (id) => answer('day', id, ok(dayView())),
-    receive: (p) => answer('receive', p, ok({ grn_id: 'G1', lines: [] })),
-    transfer: (p) => answer('transfer', p, ok({ transfer_id: 'X1', lines: [] })),
-    waste: (p) => answer('waste', p, ok({ waste_id: 'W1', qty_stock_units: 1, unit_cost: null })),
-    count: (p) => answer('count', p, ok({ business_day_id: DAY_ID, counts: [] })),
-    reverse: (p) => answer('reverse', p, ok({ reversed_event_id: 'EV-GRN', items: [] })),
+    receive: (p, id) => answer('receive', p, ok({ grn_id: 'G1', lines: [] }), id),
+    transfer: (p, id) => answer('transfer', p, ok({ transfer_id: 'X1', lines: [] }), id),
+    waste: (p, id) => answer('waste', p, ok({ waste_id: 'W1', qty_stock_units: 1, unit_cost: null }), id),
+    count: (p, id) => answer('count', p, ok({ business_day_id: DAY_ID, counts: [] }), id),
+    reverse: (p, id) => answer('reverse', p, ok({ reversed_event_id: 'EV-GRN', items: [] }), id),
   };
-  return { api, calls, sent: (m: keyof InventoryApi) => calls.filter((c) => c.m === m).map((c) => c.arg) };
+  return {
+    api,
+    calls,
+    sent: (m: keyof InventoryApi) => calls.filter((c) => c.m === m).map((c) => c.arg),
+    /** the command_id of each call to `m`, in order */
+    ids: (m: keyof InventoryApi) => calls.filter((c) => c.m === m).map((c) => c.id),
+  };
 }
 
-export function shellFor(perms: Record<string, Resolution> = KEEPER, staffId = 'S-BILAL'): Shell {
+/**
+ * The branch config snapshot the staff shell holds (`GET /queries/branch-config`, 01a A-3 `inventory` key): the item
+ * kinds the Transfer in list reads (S8: packets only). Only the fields the screen reads.
+ */
+export const CONFIG_WITH_KINDS = {
+  inventory: {
+    items: [
+      { stock_item_id: 'PAYE', kind: 'ingredient' },
+      { stock_item_id: 'BEEF', kind: 'ingredient' },
+      { stock_item_id: 'TP1', kind: 'packet' },
+      { stock_item_id: 'PAYE-COOKED', kind: 'prepared' },
+    ],
+  },
+};
+
+/** a command whose reply was lost (the hub may or may not have stored it) */
+export const lost: Reply = { ok: false, error: { kind: 'network' } };
+
+export function shellFor(perms: Record<string, Resolution> = KEEPER, staffId = 'S-BILAL', snapshot: unknown = CONFIG_WITH_KINDS): Shell {
   return {
+    config: { snapshot: () => snapshot },
     device: { token: 'DEV', id: 'D-TAB', type: 'tablet' },
     meta: { tenantId: 'T', branchId: 'B1', branchName: 'Gulberg', hubNowMs: NOW, utcOffsetMs: OFFSET },
     permissions: createPermissions(perms),
