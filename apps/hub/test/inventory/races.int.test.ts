@@ -5,10 +5,10 @@
 // mocked.
 //
 // How a race is run (as 08c's sale-cost-races.int.test.ts, test #30): better-sqlite3 is synchronous and the hub has one
-// writer, so "parallel" = both commands in flight at once (app.inject, Promise.all). Each case runs rounds of four modes:
-// same tick with either command issued first (the winner is observed), and by construction (the second command is issued
-// only once the first has committed its event, its request still in flight), so both commit orders are certain. Each
-// round starts on a fresh kit. No timing asserts.
+// writer. Each case runs rounds of four modes. The two same-tick modes are the true race: both commands are issued in
+// one tick (either first), both requests in flight together before either commits (asserted), the winner observed. The
+// two forced-order modes are sequential, not a race: the second command is issued only once the first has committed
+// its event, so each commit order is pinned and certainly covered. Each round starts on a fresh kit. No timing asserts.
 import { foldItemCost, onHand, type ItemStep, type Unit } from '@pos/domain';
 import type { CountRecordedPayload, GoodsReceivedPayload, InventoryEntryReversedPayload } from '@pos/events';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -59,14 +59,25 @@ type Mode = (typeof MODES)[number];
 const ROUNDS = MODES.length * 2;
 
 /**
- * Runs `a` and `b` in flight together as `mode` says. Built modes: issue the first, wait (setImmediate turns, no clock)
- * until it has committed `marker` after `since`, then issue the second while the first's request is still in flight.
+ * Runs `a` and `b` as `mode` says. Same-tick modes (the race): both issued in one tick, and no event committed by the
+ * time both are issued, so both requests are in flight together. Forced-order modes (sequential, pin the commit order):
+ * issue the first, wait (setImmediate turns, no clock) until it has committed `marker` after `since`, then issue the
+ * second.
  */
 async function race(mode: Mode, a: () => Promise<Reply>, aMarker: string, b: () => Promise<Reply>, bMarker: string): Promise<[Reply, Reply]> {
-  if (mode === 'same_tick_a_first') return Promise.all([a(), b()]);
-  if (mode === 'same_tick_b_first') {
-    const [rb, ra] = await Promise.all([b(), a()]);
-    return [ra, rb];
+  if (mode === 'same_tick_a_first' || mode === 'same_tick_b_first') {
+    const since = maxSeq();
+    let pa: Promise<Reply>;
+    let pb: Promise<Reply>;
+    if (mode === 'same_tick_a_first') {
+      pa = a();
+      pb = b();
+    } else {
+      pb = b();
+      pa = a();
+    }
+    expect(maxSeq(), `${mode}: nothing committed while both requests are issued`).toBe(since);
+    return Promise.all([pa, pb]);
   }
   const built = async (first: () => Promise<Reply>, marker: string, second: () => Promise<Reply>): Promise<[Reply, Reply]> => {
     const since = maxSeq();
