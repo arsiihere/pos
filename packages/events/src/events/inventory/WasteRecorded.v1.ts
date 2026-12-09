@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { defineEvent } from '../../registry.js';
-import { costPairIssue, DecimalString, EnteredQty, InventoryBusinessDate, InventoryId, MoveStockUnits, UnitCostSource } from './parts.js';
+import { costPairIssue, DecimalString, EnteredQty, InventoryBusinessDate, InventoryId, MoveStockUnits, UnitCostSource, StockUnit } from './parts.js';
 
 export const WASTE_REASONS = ['spoiled', 'expired', 'dropped', 'burnt', 'quality_reject', 'other'] as const;
 
@@ -14,6 +14,7 @@ export const WasteRecordedPayload = z
     stage: z.enum(['raw', 'cooked']),
     replaces_event_id: InventoryId.optional(),
     stock_item_id: InventoryId,
+    stock_unit: StockUnit, // G-7 (b): frozen at record time
     ...EnteredQty,
     qty_stock_units: MoveStockUnits,
     reason: z.enum(WASTE_REASONS),

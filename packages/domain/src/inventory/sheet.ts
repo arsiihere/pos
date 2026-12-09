@@ -7,6 +7,7 @@
 import type { Explosion } from './costing.js';
 import type { Fraction } from './conversions.js';
 import { divRound, UNRELIABLE_BELOW_BP } from './sale-cost.js';
+import type { Unit } from '../units.js';
 
 /** 08c `theoreticalUsage` figures of one stock item (Part C R-c; exact fractions in the stock unit). */
 export interface UsageFigures {
@@ -39,9 +40,13 @@ export interface SheetSettings {
   value_minor: string;
 }
 
-/** One A-item of the day's required set still tracked at close. */
+/** One A-item of the day's required set still tracked at close. G-7 (b): every figure is in `stock_unit` (the item's
+ * current unit); the caller passes only same-unit figures and sets `unit_changed` when the unit changed in the period
+ * (figures in the old unit left out) → the item closes as baseline. */
 export interface SheetItemInput {
   stock_item_id: string;
+  stock_unit: Unit;
+  unit_changed?: boolean;
   /** Σ non-reversed moves of the day, stock units */
   received: number;
   transfer_in: number;
@@ -57,7 +62,8 @@ export interface SheetItemInput {
 
 export interface PreviousSheet {
   business_day_id: string;
-  items: readonly { stock_item_id: string; closing: number }[];
+  /** `stock_unit` = the unit the previous sheet's row was in (G-7 b) */
+  items: readonly { stock_item_id: string; stock_unit: Unit; closing: number }[];
 }
 
 export interface SheetInputs {
@@ -83,6 +89,8 @@ export interface SheetInputs {
 
 export interface SheetItem {
   stock_item_id: string;
+  /** G-7 (b): the unit of every figure of the row (= the event item's `stock_unit`) */
+  stock_unit: Unit;
   opening: number | null;
   received: number;
   transfer_in: number;
@@ -226,7 +234,8 @@ const sumFor = (m: Map<string, Sum>, id: string): Sum => {
 
 /**
  * S10 / S12 / S13 (Dp-3, Dp-5, v1.0 n-e): the sheet of one business day. Per A-item: opening = the previous business
- * day's sheet `closing` (no sheet on that day, or the item not on it → baseline); `user_waste` = raw waste + the raw
+ * day's sheet `closing` (no sheet on that day, the item not on it, its row in another unit, or `unit_changed` → baseline,
+ * G-7 b); `user_waste` = raw waste + the raw
  * equivalent of the cooked waste; `closing` = raw count + the raw equivalent of the cooked counts (each equivalent
  * sum rounded once per item); `actual_usage = opening + received + transfer_in − user_waste − closing`;
  * `theoretical_usage = divRound(sold + comp + void_waste + staff_meal)` (08c fractions, one rounding; the four columns
@@ -283,8 +292,8 @@ export function computeSheet(input: SheetInputs): Sheet {
   for (const c of input.cooked_counts) if (!excluded.has(c.stock_item_id)) explodeInto(c.stock_item_id, c.qty, closingEquiv, c.is_estimated === true);
   for (const w of input.cooked_waste) if (!excluded.has(w.stock_item_id)) explodeInto(w.stock_item_id, w.qty, wasteEquiv, false);
 
-  const previous = new Map<string, number>();
-  if (!period.baseline && input.previous_sheet !== null) for (const p of input.previous_sheet.items) previous.set(p.stock_item_id, p.closing);
+  const previous = new Map<string, { stock_unit: Unit; closing: number }>();
+  if (!period.baseline && input.previous_sheet !== null) for (const p of input.previous_sheet.items) previous.set(p.stock_item_id, p);
 
   const items = input.a_items.map((a): SheetItem => {
     const u = input.usage.get(a.stock_item_id);
@@ -298,7 +307,9 @@ export function computeSheet(input: SheetInputs): Sheet {
     const closing_cooked_equiv = closingEquiv.get(a.stock_item_id)?.round() ?? 0;
     const closing = closing_raw + closing_cooked_equiv;
     const user_waste = a.user_waste_raw + (wasteEquiv.get(a.stock_item_id)?.round() ?? 0);
-    const opening = previous.get(a.stock_item_id) ?? null;
+    // G-7 (b): an opening only in the same unit and with no unit change in the period; else baseline
+    const prev = previous.get(a.stock_item_id);
+    const opening = prev === undefined || prev.stock_unit !== a.stock_unit || a.unit_changed === true ? null : prev.closing;
     const actual_usage = opening === null ? null : opening + a.received + a.transfer_in - user_waste - closing;
     const variance_qty = actual_usage === null ? null : actual_usage - theoretical_usage;
     const variance_bp = variance_qty === null || theoretical_usage === 0 ? null : Number(divRound(BigInt(variance_qty) * 10_000n, BigInt(theoretical_usage)));
@@ -320,6 +331,7 @@ export function computeSheet(input: SheetInputs): Sheet {
 
     return {
       stock_item_id: a.stock_item_id,
+      stock_unit: a.stock_unit,
       opening,
       received: a.received,
       transfer_in: a.transfer_in,

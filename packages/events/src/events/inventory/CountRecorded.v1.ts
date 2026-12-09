@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { defineEvent } from '../../registry.js';
-import { InventoryBusinessDate, InventoryId, MAX_QTY, QTY_DEN_MAX, RequiredSet } from './parts.js';
+import { InventoryBusinessDate, InventoryId, MAX_QTY, QTY_DEN_MAX, RequiredSet, StockUnit } from './parts.js';
 
 // 08 v1.4 Part D §5.3, S9: stream 'inventory', stream_id "sheet:<business_day_id>". One closing count per
 // (business day, item); a later one supersedes (by seq). null = not counted; an explicit 0 is zero. One total from
@@ -10,6 +10,7 @@ export const CountRecordedPayload = z
     business_day_id: InventoryId,
     business_date: InventoryBusinessDate,
     stock_item_id: InventoryId,
+    stock_unit: StockUnit, // G-7 (b): frozen at record time
     kind: z.enum(['closing']),
     entered: z
       .object({

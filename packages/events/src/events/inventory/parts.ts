@@ -1,3 +1,4 @@
+import type { Unit } from '@pos/domain';
 import { z } from 'zod';
 
 // 08 v1.4 Part D §5.3: pieces shared by the six inventory event schemas (stream 'inventory', S1). Frozen v1 shapes:
@@ -30,6 +31,10 @@ export const EnteredQty = {
   conv_num: z.number().int().positive(),
   conv_den: z.number().int().positive(),
 };
+/** G-7 (b): the item's stock unit, frozen on every inventory event line (the hub fills it from the snapshot at record
+ * time; command wires never carry it). A unit change restarts the MWA / on_hand fold (domain `mwa.ts`). */
+export const StockUnit = z.enum(['g', 'ml', 'piece'] as const satisfies readonly Unit[]);
+
 /** S3: ≥ 1 for receipts / transfers / waste. */
 export const MoveStockUnits = z.number().int().min(1).max(MAX_QTY);
 /** §3.3: 1 … 20 lines per command; line_no is the line's place. */
