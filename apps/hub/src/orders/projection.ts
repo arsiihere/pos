@@ -56,10 +56,12 @@ export const ORDERS_EVENT_TYPES: readonly string[] = [
   // and its clear (OrdersBilled / OrdersUnbilled clear it too)
   'UnpaidHandoverApproved',
   'OpenOrderBillChanged',
-  // ⚠️ 02b v1.0.38 S6b: a held round (orders.held, 0038) — set by OrderHeld, cleared by HeldOrderSent; a round fired by
-  // its bill's Paid (05 S6) keeps the flag, read as not held once the order is billed (bill view, SendHeldOrder)
+  // ⚠️ 02b v1.0.38 S6b: a held round (orders.held, 0038) — set by OrderHeld, cleared by HeldOrderSent
   'OrderHeld',
   'HeldOrderSent',
+  // ⚠️ 05 v1.0.77 QA17-F1: ... and by a paid fire (FireDispatched `paid: true`, 05 S6 / DN-B61): a
+  // round fired by a payment — the split holding it paid while the bill stays open, or the whole bill — is held nowhere
+  'FireDispatched',
 ];
 
 /** §5: the `orders` projection. */
@@ -94,6 +96,17 @@ function applyOrders(tx: Database.Database, event: PosEvent): void {
       const p = event.payload as { order_id: string; promise_ms?: number };
       if (p.promise_ms === undefined) tx.prepare('UPDATE orders SET held = 0 WHERE order_id = ?').run(p.order_id);
       else tx.prepare('UPDATE orders SET held = 0, ready_at_ms = ? WHERE order_id = ?').run(p.promise_ms, p.order_id);
+      return;
+    }
+    case 'FireDispatched': {
+      // ⚠️ 05 v1.0.77 QA17-F1: once fired by any path, a round is not held anywhere (the engine clears its
+      // `held` on the same paid fire, 03a EQ1-3). An engine fire (no `paid`) never touches a held round. 1 statement.
+      const p = event.payload as { order_item_ids: string[]; paid?: boolean };
+      if (p.paid !== true) return;
+      tx.prepare(
+        `UPDATE orders SET held = 0 WHERE held = 1
+            AND order_id IN (SELECT l.order_id FROM order_lines l JOIN json_each(?) j ON j.value = l.order_item_id)`,
+      ).run(JSON.stringify(p.order_item_ids));
       return;
     }
 

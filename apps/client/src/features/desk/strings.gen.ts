@@ -4,6 +4,7 @@
 // space (bill.table, bill.token, bill.car), by hand.
 // ⚠️ 05 v1.0.70 QA12-5: "desk.keys.open" reworded by hand to R11-1's rule ("Enter opens an exact match").
 // ⚠️ 05 v1.0.74 QA16-22: "desk.g.tk_not_ready" added by hand (a takeaway token not asked is never "Still eating").
+// ⚠️ 05 v1.0.77 QA17-F4: "split.left_by" added by hand (the split footer names the picked method).
 // every 05-DESK key, en + ur. Do not edit by hand: regenerate when the hand-off strings change. Numbers, money, times,
 // tokens, plates and bill numbers are never inside a string: they fill {slots} and render LTR (05 v1.0.43 DU-29).
 export const DESK_STRINGS = {
@@ -169,6 +170,7 @@ export const DESK_STRINGS = {
   "split.now": ["paying now", "ابھی ادا کر رہا ہے"],
   "split.waiting": ["waiting", "انتظار"],
   "split.left": ["{n} people left · {m}", "{n} افراد باقی · {m}"],
+  "split.left_by": ["{n} people left · {m} by {method}", "{n} افراد باقی · {method} سے {m}"], // ⚠️ 05 v1.0.77 QA17-F4: added by hand
   "split.undo": ["Change split", "تقسیم بدلیں"],
   "split.drag": ["Tap items to put them on a person", "آئٹم پر ٹیپ کر کے کسی فرد کو دیں"],
   "split.unplaced": ["{n} items not placed yet", "{n} آئٹم ابھی کسی کو نہیں دیے"],

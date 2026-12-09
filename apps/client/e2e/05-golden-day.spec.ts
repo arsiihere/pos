@@ -2746,6 +2746,53 @@ test('[05 v1.0.72 golden day 38 · QA14-12 MAJOR (owner ruling A, lead Q1)] held
   await imran.ok(request, 'CleanTable', { table_id: tableId('T3'), seating_id: s3, unserved_ok: true });
 });
 
+// ⚠️ 05 v1.0.77 QA17-F1 (lead 9 Dec, desk bug): a held round fired by a PART payment read held = 1 until the whole bill
+// was paid — the desk asked "N items held, not sent yet · Send now" for food already in the kitchen and the day close
+// listed it as held. Once fired by any path it is held nowhere.
+test('[05 v1.0.77 golden day 38b · QA17-F1] T3 split by item: Owais\'s HELD 2 Naan alone on Person 1, the Tikka on Person 2; Ali takes Person 1 in cash → the Naan fire (PAID); the round is held nowhere — the seating\'s orders, the day close\'s held list, and Counter 2 asks nothing at Cash for Person 2 (never "Send now" for food in the kitchen)', async ({ request, browser }) => {
+  await owais.signIn(request);
+  await imran.signIn(request);
+  await ali.signIn(request);
+  const t3 = await dineIn(request, 'T3 (QA17-F1)', ['T3'], [['Chicken Tikka', 1]], 500, 2);
+  const s3 = (t3.ref as { seating_id: string }).seating_id;
+  const h = oid('T3 QA17-F1 held');
+  await owais.ok(request, 'SubmitOrder', { order_id: h, order_type: 'dine_in', table_id: tableId('T3'), seating_id: s3, hold: true, lines: lineIds(h, [['Naan', 2]]) });
+  t3.lines = [...t3.lines, ['Naan', 2]];
+  t3.order_ids.push(h);
+  const v = await billOf(request, t3, ali);
+  const ids = (n: string) => v.lines.filter((l) => l.name === n).map((l) => ({ order_item_id: l.order_item_id, units: l.units }));
+  await ali.ok(request, 'SetSplits', { bill_ref: t3.ref, mode: 'items', splits: [{ split_no: 1, lines: ids('Naan') }, { split_no: 2, lines: ids('Chicken Tikka') }] });
+  // Person 1 in cash (the hub's own path: the payment completing the split fires the held round, DN-B61)
+  const p1 = await take(request, ali, t3, 'cash', { split_no: 1 });
+  await closeSplit(request, ali, t3, 1);
+  ledger.invoices.push({ bill: t3.label, by: 'ali', minor: p1, at: now(), mode: 'cash' });
+  const seatingOrders = await owais.query<{ orders: Array<{ order_id: string; held: boolean; held_paid?: string | null }> }>(request, `seating-orders?seating_id=${encodeURIComponent(s3)}`);
+  const round = seatingOrders.orders.find((o) => o.order_id === h);
+  expect.soft(round?.held, 'QA17-F1: the fired round is not held (the bill is still open)').toBe(false);
+  expect.soft(round?.held_paid, 'DN-B49: it reads as sent at pay, never silently').toBe('plain');
+  const x = await imran.query<{ held_orders?: Array<{ order_id: string }> }>(request, 'x-report');
+  expect.soft((x.held_orders ?? []).map((o) => o.order_id), 'QA17-F1: the day close does not list it as held').not.toContain(h);
+  const c2 = await deviceScreen(browser, g.counter2);
+  try {
+    const page = c2.page;
+    await signInScreen(page, ali);
+    await openOnDesk(page, 'T3');
+    await expect.soft(page.locator('.dk-ln').filter({ hasText: 'Naan' }).filter({ hasText: /Held/ }), 'QA17-F1: no "Held" on the fired Naan').toHaveCount(0);
+    await page.locator('[data-method="cash"]').click();
+    await expect.soft(page.locator('.tk-notes button').first(), 'QA17-F1: Cash opens the pay panel').toBeVisible({ timeout: 10_000 });
+    await expect(page.locator('[data-held-dlg]'), 'QA17-F1: never "Send now" for food already in the kitchen').toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+  } finally {
+    await c2.context.close();
+  }
+  // Person 2 paid; T3 cleared again (day 2 seats T3)
+  const p2 = await take(request, ali, t3, 'cash', { split_no: 2 });
+  await closeSplit(request, ali, t3, 2);
+  ledger.invoices.push({ bill: t3.label, by: 'ali', minor: p2, at: now(), mode: 'cash' });
+  await imran.ok(request, 'CleanTable', { table_id: tableId('T3'), seating_id: s3, unserved_ok: true });
+});
+
 // ⚠️ 05 v1.0.74 (QA round 16, the desk rows): the MAJOR rows played on the golden day. GD_QA16_FAIL_FIRST=1 marks them
 // test.fail (run on the lane's base they fail without stopping the serial day; the plain run is the gate).
 /** the desk's name of an open-bills identifier ("#12" is "Token 12" on the rail) */

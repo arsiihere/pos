@@ -134,8 +134,12 @@ describe('[05 v1.0.43 DU-15] split (SplitSheet, SplitItems, SplitPay, SplitUrdu)
     m.click($('[data-split-go]'));
     await flush(10);
     expect($$('.dk-pay .dk-person').map((p) => p.querySelector('small')!.textContent)).toEqual(['paying now', 'waiting', 'waiting']);
+    // ⚠️ 05 v1.0.77 QA17-F4 (NIT 38 label): no method picked → the cash figure, no method named
+    expect(txt('.dk-pay__f .dk-u2-between > span')).toMatch(/^3 people left · Rs [0-9,]+$/);
     await press('/');
     await tap('Exact', '.tk-notes');
+    // a method picked (cash) → named
+    expect(txt('.dk-pay__f .dk-u2-between > span')).toMatch(/^3 people left · Rs [0-9,]+ by cash$/);
     expect(txt('.dk-paid')).toBe('Paid · print receipt · Person 1 Enter');
     await press('Enter');
     await flush(10);
@@ -146,7 +150,8 @@ describe('[05 v1.0.43 DU-15] split (SplitSheet, SplitItems, SplitPay, SplitUrdu)
     expect($('.dk-pay .dk-person.is-sel .money')!.textContent).toBe('Rs 1,998');
     // ⚠️ 05 v1.0.55 QA5-33 (R5-33): one method's figures; ⚠️ 05 v1.0.57 P3 (R6-26): the footer's method — the card is
     // picked, so the people left read the card figure, the same as the footer's "Left: card"
-    expect(txt('.dk-pay__f .dk-u2-between')).toBe('2 people left · Rs 3,998');
+    // ⚠️ 05 v1.0.77 QA17-F4 (NIT 38 label): a method picked → the footer names it
+    expect(txt('.dk-pay__f .dk-u2-between')).toBe('2 people left · Rs 3,998 by card');
     // ⚠️ 05 v1.0.76 QA17 NIT 38: the people still to pay read the same method's figure, so their amounts add up to
     // "2 people left" (was: the waiting person at cash — "2 people left · Rs 3,341" read as wrong beside 2,878 + 512)
     const stillOpen = $$('.dk-pay .dk-person:not(.dk-person--done) .money').map((x) => Number(x.textContent!.replace(/\D/g, '')));
@@ -200,6 +205,10 @@ describe('[05 v1.0.43 DU-15] split (SplitSheet, SplitItems, SplitPay, SplitUrdu)
     await flush(10);
     expect(txt('.dk-pay .dk-person.is-sel small')).toBe('ابھی ادا کر رہا ہے');
     expect($('.dk-pay .dk-person .money')!.getAttribute('dir')).toBe('ltr');
+    // ⚠️ 05 v1.0.77 QA17-F4: the picked method named in Urdu too
+    expect(txt('.dk-pay__f .dk-u2-between > span')).not.toContain('سے');
+    await press('*');
+    expect(txt('.dk-pay__f .dk-u2-between > span')).toMatch(/^2 افراد باقی · کارڈ سے Rs [0-9,]+$/);
   });
 });
 

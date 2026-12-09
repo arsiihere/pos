@@ -24,7 +24,7 @@ import { JoinPick } from '../dialogs/JoinPick';
 import { MovePick } from '../dialogs/MovePick';
 import { MoveOtherOwner, otherOwnerOf, type OtherOwner } from '../dialogs/MoveOtherOwner';
 import { Split } from '../dialogs/Split';
-import { TableBusy, TableBusyOwn } from '../dialogs/TableBusy';
+import { SeatAnyway, TableBusy, TableBusyOwn } from '../dialogs/TableBusy';
 import { TakeOver } from '../dialogs/TakeOver';
 import { tableErrorKey } from '../errors';
 import { routeFloor } from '../map/filters';
@@ -223,6 +223,8 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
   useEffect(() => (typeof enqueueBus?.subscribe === 'function' ? enqueueBus.subscribe(bump) : undefined), [enqueueBus]);
   const hash = useHashRoute();
   const [dialog, setDialog] = useState<Dialog>(null);
+  // ⚠️ 02a v1.1.25 DN-78 (QA17-7): "Seat anyway" answered for this sheet
+  const [seatAnyway, setSeatAnyway] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   // 04 v1.0.5 §8 Cancel table (row S-1, owner Q-VU1-1 (a)): the live rounds the orders part read, and the sheet
   const [rounds, setRounds] = useState<SeatingRound[]>([]);
@@ -795,6 +797,10 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
   // ⚠️ 02b v1.0.42 §8 DN-2 / 02a v1.1.14 DN-G2 (frame SeatParty): a FREE table a taker may order at opens the seat sheet
   // — the party size, then the order screen with nothing booked (no OpenTable on the tap: no ghost seating)
   if (tile.seating_id === null && primary !== null && primary.id === 'take_order' && primary.off === null) {
+    // ⚠️ 02a v1.1.25 DN-78 (QA17-7): someone else's order screen is open here — asked first, Cancel the default
+    const ordering = tile.ordering ?? null;
+    if (ordering !== null && !ordering.mine && ordering.staff_id !== me?.staff_id && !seatAnyway)
+      return <SeatAnyway code={code} name={ordering.name ?? ''} onClose={close} onSeat={() => setSeatAnyway(true)} />;
     return (
       <div className={scrim}>
         <section className="tv dn-sh" role="dialog" aria-modal="true" data-route-sheet="" aria-label={fill(t('dn.seat.title'), { c: code })}>

@@ -129,6 +129,8 @@ for (const which of ['Counter 1', 'Counter 2'] as const) {
     const lang: Lang = 'en';
     const run = t1Run('bag', info, lang);
     const { c1, c2 } = await twoCounters(browser, info, lang);
+    // eslint-disable-next-line no-restricted-syntax -- diagnostics only: wall time since the sign-in, never asserted
+    const signedInAt = Date.now();
     try {
       // a token waiting to pay: its check bill printed (a key bill is "asked" from its check bill, DB-13)
       const { order_id } = await payLater(c1.page, lang, run.items.main.name);
@@ -141,7 +143,30 @@ for (const which of ['Counter 1', 'Counter 2'] as const) {
       }
       const page = which === 'Counter 1' ? c1.page : c2.page;
       await toDesk(page);
-      await expect(page.locator('.dk-seg button:first-child .tk-chip').first(), 'a bill waits to pay').not.toHaveText('0', { timeout: 15_000 });
+      const chip = page.locator('.dk-seg button:first-child .tk-chip').first();
+      try {
+        await expect(chip, 'a bill waits to pay').not.toHaveText('0', { timeout: 15_000 });
+      } catch (e) {
+        // ⚠️ QA17 follow-up item 6 diagnostics (CI run 48306178905, kiosk 2/6; no local repro in 12 ordered QA17-1 →
+        // Counter 1 pairs and 20 runs alone, under load, tracing on): what the counter showed, what the hub holds for the
+        // order, the hub clock and the time since the sign-in. No behaviour change, nothing asserted.
+        const safe = async (f: () => Promise<unknown>) => f().then((v) => JSON.stringify(v), (x: unknown) => `(read failed: ${String(x)})`);
+        // eslint-disable-next-line no-restricted-syntax -- diagnostics only: wall time, never asserted
+        const sinceMs = Date.now() - signedInAt;
+        const diag = await apiSession(request, 'S_OWNER').catch(() => null);
+        console.log(
+          [
+            `[QA17-2 diag] ${which}: the "waiting to pay" chip stayed 0 for order ${order_id}, ${sinceMs} ms since sign-in`,
+            `  chip: ${await safe(() => chip.innerText({ timeout: 2_000 }))}; rail rows: ${await safe(() => page.locator('.dk-row .dk-id').allInnerTexts())}`,
+            // eslint-disable-next-line no-restricted-syntax -- diagnostics only: the page's own clock
+            `  page clock: ${await safe(() => page.evaluate(() => Date.now()))}; hub clock: ${await safe(() => hubAdvance(0))}`,
+            `  hub bill: ${diag === null ? '(no session)' : await safe(() => diag.query(`bill?order_id=${encodeURIComponent(order_id)}`))}`,
+            `  hub open bills: ${diag === null ? '(no session)' : await safe(() => diag.query('open-bills'))}`,
+          ].join('\n'),
+        );
+        await diag?.close();
+        throw e;
+      }
       const top = page.locator('.dk-rail .dk-row .dk-id').first();
       await expect(top).toBeVisible({ timeout: 15_000 });
       await expect(page.locator('.dk-bh .dk-id'), 'nothing open').toHaveCount(0);
