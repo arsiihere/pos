@@ -5,6 +5,7 @@ import { fill } from '../../../../i18n/en';
 import { timeText } from '../../../alerts/labels';
 import { useShell } from '../../shell/hooks';
 import { tableHref } from '../../shell/routes';
+import type { KeptUnsent } from '../../orders/kept-unsent';
 import type { MapTile, TableMapBody } from '../contracts';
 import {
   approvalsOf,
@@ -50,6 +51,20 @@ export interface DineFloorProps {
 }
 
 const SECOND = 1_000;
+
+/** ⚠️ 02a v1.1.23 DN-74: a restored unsent order the sign-in did not open (the person had already acted) —
+ *  "<table>'s order isn't sent · Open"; Open goes to that order's screen (the cart is never lost) */
+export function KeptNotice({ kept, onOpen }: { kept: KeptUnsent; onOpen(): void }) {
+  return (
+    <div className="dn-banner" role="status" data-kept-unsent={kept.table_id}>
+      <DnIco name="send" />
+      <span>{fill(t('dn.kept.notice'), { t: kept.table_name })}</span>
+      <button type="button" className="btn" onClick={onOpen}>
+        {t('dn.kept.open')}
+      </button>
+    </div>
+  );
+}
 
 // Owner ruling 1 (U1a report): Mine by default on an order taker's one-screen Dine in tablet; Everyone on the kiosk and
 // for a manager (branch-wide force release, as Open orders reads it). The device then keeps its last choice (local,
@@ -234,6 +249,7 @@ export function DineFloor({ alertRows, onNewOrder, map, selected }: DineFloorPro
                   utcOffsetMs={shell.clock.utcOffsetMs}
                   waiting={shell.enqueue.pendingFor(tile.table_id) > 0}
                   notSent={shell.enqueue.notSentFor?.(tile.table_id) ?? 0}
+                  unsent={shell.keptUnsent?.table_id === tile.table_id}
                   callSentAt={shell.localFlags.callSentAt(tile.table_id)}
                   zoneAssignee={section.kind === 'floor' ? assignee : undefined}
                   onTap={openTile}
@@ -285,6 +301,7 @@ export function DineFloor({ alertRows, onNewOrder, map, selected }: DineFloorPro
   return (
     <main className={`dn-floor${portrait ? ' dn-floor--p' : ''}${kiosk ? ' dn-floor--k' : ''}`} aria-busy={map === null}>
       <div className="dn-bannerrow">
+        {shell.keptUnsent != null && <KeptNotice kept={shell.keptUnsent} onOpen={() => navigate(shell.keptUnsent!.href)} />}
         {!online && (
           <div className="dn-banner" role="status">
             <DnIco name="wifioff" />
