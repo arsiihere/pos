@@ -245,6 +245,11 @@ export const InventoryDayResponse = z.object({
   business_date: InventoryBusinessDate,
   day_state: z.enum(['open', 'closed']),
   sheet: z.object({ event_id: z.string(), flag_summary: FlagSummary, out_of_date: z.boolean() }).nullable(),
+  /**
+   * G-18 (a): only when the shown day is open, the latest closed business day with no sheet and no later sheet (the
+   * day a Close daily sheet would still be taken for); else null.
+   */
+  closable_day: z.object({ business_day_id: z.string(), business_date: InventoryBusinessDate }).nullable(),
   required_frozen: z.boolean(),
   no_longer_tracked: z.array(z.string()),
   a_items: z.array(

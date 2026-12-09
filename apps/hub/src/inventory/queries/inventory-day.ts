@@ -8,7 +8,7 @@
 // inventory configured (409, 0 reads) → the day row (404) → the five other reads → the response from the in-memory
 // snapshot (`branchConfig()`, the module-08 CostInputs memo, h2's tracked sets).
 //
-// Statements: 6, fixed (§6.6): 1 the day row, 2 the moves of the day, 3 the counts of the day, 4 the day set, 5 the
+// Statements: 6, fixed (§6.6): 1 the day row (with G-18 (a) `closable_day`), 2 the moves of the day, 3 the counts of the day, 4 the day set, 5 the
 // item costs of the listed A-items (`IN`), 6 the sheet row (with "a later day has a sheet", S14 / S19). 0 when refused
 // before the day row; 1 for an unknown day. The engine state is never read (C3, test 21); names come from the
 // directory (in memory); `reversible` from the S19 rules without a read. G-15 (a): a `close-daily-sheet` holder's
@@ -26,6 +26,9 @@ const MAX_SEQ = '9223372036854775807';
  * 1. Dp-11 day row (the Part C §6.5 pattern): the day's `BusinessDayOpened` by `event_id`; without an id §6.6's
  * default "the open day, else the latest closed day without sheet" = the latest opened day with no `daily_sheets` row
  * (an open day never has one). `latest` = no later open; `closed` = an EXISTS `BusinessDayClosed` before the next open.
+ * G-18 (a), in the same statement: `p` = the previous opened day (before `d`; when `d` is open it is the latest closed
+ * day), kept only when it was closed before `d` opened and no sheet is at or after its `day_seq` (its own, or a later
+ * day's) → `closable_id` / `closable_date`; the handler shows it only when `d` is open.
  */
 const DAY_ROW = `
 WITH d AS (
@@ -38,12 +41,22 @@ WITH d AS (
      AND o.event_id = COALESCE(:business_day_id,
            (SELECT l.event_id FROM events l LEFT JOIN daily_sheets ls ON ls.business_day_id = l.event_id
              WHERE l.stream_type = 'hub' AND l.event_type = 'BusinessDayOpened' AND ls.business_day_id IS NULL
-             ORDER BY l.seq DESC LIMIT 1)))
+             ORDER BY l.seq DESC LIMIT 1))),
+p AS (
+  SELECT o.event_id, json_extract(o.payload, '$.business_date') AS business_date, o.seq
+    FROM events o, d
+   WHERE o.stream_type = 'hub' AND o.stream_id = d.stream_id AND o.event_type = 'BusinessDayOpened' AND o.seq < d.seq
+   ORDER BY o.seq DESC LIMIT 1)
 SELECT d.event_id AS business_day_id, d.business_date, d.seq AS day_seq, d.next_seq IS NULL AS latest,
        EXISTS (SELECT 1 FROM events c
                 WHERE c.stream_type = 'hub' AND c.stream_id = d.stream_id AND c.event_type = 'BusinessDayClosed'
-                  AND c.seq > d.seq AND c.seq < COALESCE(d.next_seq, ${MAX_SEQ})) AS closed
-  FROM d`;
+                  AND c.seq > d.seq AND c.seq < COALESCE(d.next_seq, ${MAX_SEQ})) AS closed,
+       p.event_id AS closable_id, p.business_date AS closable_date
+  FROM d LEFT JOIN p
+    ON EXISTS (SELECT 1 FROM events c
+                WHERE c.stream_type = 'hub' AND c.stream_id = d.stream_id AND c.event_type = 'BusinessDayClosed'
+                  AND c.seq > p.seq AND c.seq < d.seq)
+   AND NOT EXISTS (SELECT 1 FROM daily_sheets s WHERE s.day_seq >= p.seq)`;
 
 /** 2. The day's moves; reversed lines are absent (S19), a replacement's lines are on the reversed event's day. */
 const MOVES = `SELECT event_id, stock_item_id, move, stock_unit, qty_stock_units, piece_count, actor_id, seq, order_seq
@@ -72,6 +85,8 @@ interface DayRow {
   day_seq: number;
   latest: number;
   closed: number;
+  closable_id: string | null;
+  closable_date: string | null;
 }
 
 interface MoveRow {
@@ -261,17 +276,20 @@ export function inventoryDay(ctx: QueryCtx, q: { business_day_id?: string | unde
     .sort((a, b) => a[1].seq - b[1].seq)
     .map(([event_id, e]) => ({ event_id, type: e.type, summary: summaryOf(e), reversible: e.type !== 'CountRecorded' && dayReversible }));
 
+  const dayOpen = day.latest === 1 && day.closed === 0;
   const frozen: RequiredSet | null =
     setRow === undefined ? null : { a_item_ids: JSON.parse(setRow.a_item_ids) as string[], cooked_item_ids: JSON.parse(setRow.cooked_item_ids) as string[] };
 
   return {
     business_day_id: day.business_day_id,
     business_date: day.business_date,
-    day_state: day.latest === 1 && day.closed === 0 ? 'open' : 'closed',
+    day_state: dayOpen ? 'open' : 'closed',
     sheet:
       sheet.event_id === null
         ? null
         : { event_id: sheet.event_id, flag_summary: JSON.parse(sheet.flag_summary ?? '{}') as NonNullable<InventoryDayResponse['sheet']>['flag_summary'], out_of_date: sheet.out_of_date === 1 },
+    // G-18 (a): only on an open day (from the day row, statement 1)
+    closable_day: dayOpen && day.closable_id !== null && day.closable_date !== null ? { business_day_id: day.closable_id, business_date: day.closable_date } : null,
     required_frozen: frozen !== null,
     no_longer_tracked: frozen === null ? [] : noLongerTracked(frozen, inv.sets),
     a_items,
