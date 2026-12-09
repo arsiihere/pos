@@ -1,0 +1,89 @@
+# 08d A-item daily sheet — build board
+
+Plan: `08d-plan.md` (Plan v1.1 box wins). Spec: `docs/specs/08_Inventory_Costing_Spec_v1.4.md` **Part D** (= 08d v1.0 + v1.0.1 patch Dp-1 – Dp-23; unchanged in 08 v1.4.1, PR #662), Part C §4.2–§4.4 (R-c `theoreticalUsage`), Part B P-5. Integration branch: **`module-08d-2`** (see Gates). Only the integrator (orchestrator session) edits this file.
+
+> **Status (owner summary, newest first):**
+> - 2026-12-09: Phase 0 PR opened (P0.2–P0.6 + G-1/G-2 out-of-row + G-6/G-7 amends). cl1, h1, h2 built and reviewed, stacked on it; cl2 in progress. Owner rulings G-1 – G-9 below.
+> - 2026-12-09: `module-08d-2` created at `origin/module-08c` @ `2b6c2281` (08c + module-02b-tk @ `7002cb18`). `origin/module-08d` (@ `48e67696`) sits on an older `module-02b-tk` base, so per the owner's instruction a new name was taken (no force push). Phase 0 started.
+
+## Gates
+
+| Check | State |
+|---|---|
+| Base | `origin/module-08c` @ `2b6c2281` → `module-08d-2` (owner 2026-12-09); main, module-02b-tk, module-08c, module-08d untouched |
+| **08d-2 plan gate** ("08c merged", box item 12) | **met by this base** (08c built on it, `theoreticalUsage`, `partial_items`); 08d-2 is BUILT here. **Pilot switch-on:** 08d-2 goes on at the pilot only after the **Z2 perf** row passes: `theoreticalUsage` ≤ 50 ms on the owner's laptop (Part C C19, Dp-5) |
+| Hub migration number | last `0042_sale_cost.sql` → **0043** (re-check at PR time) |
+| Cloud migration number | last `0028_comp_chips_meal_people.sql` → **0029** (re-check at PR time) |
+| Spec numbers taken | 02b v1.0.49 / v1.0.50 / v1.0.51, 05 v1.0.74 / v1.0.75, 00 v1.17, 01a v2.16, 01b v1.18, 01c v1.6, Foundation v1.18. Part D §4.5 rows applied at approval are not re-applied |
+| Shared from 08c (imported, not copied) | `partial_items` + `CostItem` flags (costing.ts), memo `inventory/inputs.ts`, `divRound` (sale-cost.ts), `BUSINESS_DAY_NOT_FOUND`, `theoreticalUsage` (usage.ts) |
+| Known pre-existing e2e flakes | G-4 QA6-33, G-5 CR-3/CR-8, G-6 `02b-tk-qa4.spec.ts:128` (08c board): one fresh run (real commit), red again → stop + report |
+
+## P0.0 gap sweep
+
+29 items ✓ (match Part D / 08c as built: `theoreticalUsage` R-c 3 statements, `partial_items`, `CostItem` flags, `divRound`, `BUSINESS_DAY_NOT_FOUND`, memo `inputs.ts`, registry, meters, 08c test kit), 7 AD (AD-1 – AD-7 below), 1 STOP (→ G-1). Base spec versions are newer than Dp-1 lists (Foundation v1.18, 00 v1.17, 01a v2.16, 01b v1.18, 01c v1.6, 02b v1.0.51, 05 v1.0.75, 05a v1.0.12); registry `HANDLER_CHECKED_COMMANDS` at :37 not :36.
+
+## Gaps that need the owner (G)
+
+| # | Gap | Options | Ruling |
+|---|---|---|---|
+| G-1 | 05a caps a device at 6 screens; `inventory` is the 7th key | (a) keep 6 / (b) cap = `SCREEN_KEYS.length` | **(b)**, + one repo sweep; error code / shape unchanged, message "1–7". No spec states 6 as a rule (grep) → AD-9 |
+| G-2 | P0.5's 5 permissions + screen key break client compile and pinned lists outside the rows | allow forced edits in Phase 0 / stop | **Allow** (1-line forced edits, `[08d P0.5]` comments) → AD-10 |
+| G-3 | cl1 migration shifts 13 older migration pins; builder lacks 2 engine_settings keys | allow + move builder keys into cl1 / … | **Allow + move fixes into cl1** → AD-11 |
+| G-4 | h1 breaks 21 hub pins (+1 checkpoint UPDATE, rewind, wiring) | allow in h1 / stop | **Allow**: every pin exactly +1 with comment; rewinds only 0043 + user_version 43; wiring only the new projection → AD-12 |
+| G-5 | §6.4 statement line gives no cost upsert to cooked counts; S19/§5.2 need cooked `max_seen` | (a) upsert like raw / (b) guard reads history | **(a)**, same pattern as raw; live = recompute = rebuild pinned → AD-13 |
+| G-6 | the projection read item kind from the current config (boot catch-up runs before config) | (a) fold ignores kind / (b) kind on event / (c) refuse priced packets | **(a)**; cooked from the day's frozen set → AD-14 |
+| G-7 | `stock_unit` can change (untick → change → retick, or kind change) and mix units in the fold | (b) freeze `stock_unit` on event lines / (a) / (c) | **(b)**: required on every inventory event line; fold restarts on a unit change; sheet → `baseline` (existing state, no new UI); Dp-20 widened to before OR after → AD-15 |
+| G-8 | cl2: 08a's own `STOCK_ITEM_COLUMNS` (cloud `inventory/repository.ts:40`) lacks the 2 new columns → detail GET 500 | allow 1 line / stop | **Allow** → AD-16 |
+| G-9 | Dp-20 / 01c C-2 breaks 08a #29, 08a #13, 08b #22 (change an A-item's unit on purpose) | (a) untick first / (b) expect 422 | **(a)** → AD-16 |
+
+## As-built decisions (AD)
+
+| # | Gap | Ruling applied | Task |
+|---|---|---|---|
+| AD-1 | domain `Unit` vs string | narrowed at the boundary; Dp-16 adapter `unit_row_id = name`, `base_unit = item.stock_unit`, `created_at = 0` | h2 |
+| AD-2 | pg returns BIGINT as string | `Number()` / `::int` on `inventory_variance_value_minor` reads | cl1 |
+| AD-3 | `QueryDef` has no permission field | the handler checks `close-daily-sheet` OR `view-reports` via `ctx.directory` (`requireViewReports` pattern) | c2 |
+| AD-4 | `EngineState.business_day` has no id | one read for the open day id | h3–h6 |
+| AD-5 | client `screenHeld` / `SCREEN_ROUTE` need `inventory` | case added; `/inventory` falls to Inbox until u1 | P0.5 (G-2) |
+| AD-6 | V4 `engine_settings` strips unknown keys | keys added at `config.ts:339` | P0.5 |
+| AD-7 | file-name collisions (cloud `migration.int.test.ts`, `fixtures.ts`, hub `fixtures/`) | `receiving-migration.int.test.ts`; `test/inventory/fixtures/sheet.ts` | cl1, P0.6 |
+| AD-8 | `chain_broken` in §5.3 vs Dp-5 "goes" | dropped from `DailySheetClosed` reasons (Dp-5 wins); 08d-3 would need v2 | P0.3 |
+| AD-9 | G-1 | `set-device-profile.ts` (zod + `validate()` cap/message), `approve-pairing-request.ts` → `SCREEN_KEYS.length`; test `[08d G-1]`. Cross-spec: 00 / 01d / 05a "1–6 screens" → 1–7 | P0.5 oor |
+| AD-10 | G-2 | en/ur `perm.*` + `alerts.screen.inventory`; screens.ts route/held/fallback; DeviceList group; Forms.test; hub `counter.int.test` LISTED_ONLY; events `alert-raised-v6.test` slice; `approve-pairing-request-v2.int.test.ts:458`. AlertRaised v6 screen enum widened by the key; `COUNTER_SCREEN_KEYS` includes inventory | P0.5 oor |
+| AD-11 | G-3 | 13 older cloud migration pins (config_version / directory_version +1, 5 grants, last file 0029); staff-roles `repository.ts` `Number()`; builder `selectEngineSettings` + item fields moved into cl1 (builder 29 statements); B-2 settings keys moved from P0.5 to cl1 (08c AD-20 pattern) | cl1 |
+| AD-12 | G-4 | +1 checkpoint UPDATE (Dp-13, 08c AD-35) in alerts/deeplink-copy, deeplink-counts, downgraded-raise, auth/device-waiting, tables/call-waiter, inventory/z1-gaps-submit; 11 rewind tests (0043 undo, user_version 43); kds/wiring. Cross-spec: 01d alerts, 00 auth, 02a tables statement pins +1 | h1 |
+| AD-13 | G-5 | §6.4 statement line correction: a cooked count also upserts the cooked item's cost row (`max_seen`), same as raw (count 4 statements) | h1 |
+| AD-14 | G-6 | fold reads no kind (`FoldOptions` removed); a packet's priced receipt moves avg; "a packet's cost is always menu" decided at read time (todaysCost / sheet / screen) from the applied config. **Edge:** a packet re-kinded to raw → the old receipts' avg is used from then on. Cooked vs raw count from the day's frozen `inventory_day_sets`. Test 1 renamed | P0.4, h1, h2 |
+| AD-15 | G-7 | §5.3: `stock_unit` REQUIRED on GoodsReceived / StockTransferReceived lines, WasteRecorded, CountRecorded, DailySheetClosed items; fold `unitRun`: only steps from the last unit change on (live resets on mismatch); sheet → `baseline` on a unit change. §5.2 rows carry the unit (h1). Cross-spec: 01c C-2 widened to `before.is_a_item OR merged.is_a_item` | P0.3, P0.4, h1, cl2 |
+| AD-16 | G-8 / G-9 | cloud `inventory/repository.ts:40` column list + 2 columns; 08a #29, 08a #13, 08b #22 untick `is_a_item` first. Cross-spec 08a | cl2 |
+| AD-17 | P0.4 choices | cooked waste is a cost no-op (S19 over §5.2); a null recount does not un-anchor; `max_seen` from a typo count is an accepted risk; negative qty → 0n only where the spec says ≥ 0 | P0.4 |
+| AD-18 | event checks not in the spec | proposed, NOT applied: unit_cost ≥ 0; entered null ⇔ qty null; waste note min 1; excluded ⊆ required | P0.3 |
+| AD-19 | P0.6 | no re-sign-in after a day change in fixtures (token limit repeats) | P0.6 |
+
+## Tasks
+
+| Task | Lane | Branch | PR | State |
+|---|---|---|---|---|
+| P0.0 gap sweep | 0 | — | — | done |
+| P0.1 cut + board | 0 | `module-08d-2` | — | done |
+| P0.2 stream type + errors | 0 | `lane-p0/phase0-08d-pr` | (Phase 0 PR) | PR open |
+| P0.3 events + wires | 0 | `lane-p0/phase0-08d-pr` | (Phase 0 PR) | PR open |
+| P0.4 pure mwa / sheet | 0 | `lane-p0/phase0-08d-pr` | (Phase 0 PR) | PR open |
+| P0.5 permissions / screens / settings / snapshot | 0 | `lane-p0/phase0-08d-pr` | (Phase 0 PR) | PR open |
+| P0.6 fixtures | 0 | `lane-p0/phase0-08d-pr` | (Phase 0 PR) | PR open |
+| cl1 cloud migration | C | `lane-C/cl1-08d-r2` | | built, 2 reviews done |
+| cl2 cloud fields + settings + snapshot | C | `lane-C/cl2-08d` | | building |
+| h1 hub migration + projection | H | `lane-H/h1-08d-r2` | | built, reviewed; G-7 (-r3) next |
+| h2 items + cost | H | `lane-H/h2-08d-r2` | | built, reviewed; G-7 next |
+| h3 moves | H | | | |
+| h4 counts | H | | | |
+| h5 reversal | H | | | |
+| h6 day view | H | | | |
+| t1 races (08d-1) | T | | | |
+| u0 owner app | U | | | |
+| u1 Inventory screen | U | | | |
+| c1 close | H | | | |
+| c2 sheet queries | H | | | |
+| c3 permissions sweep | H | | | |
+| t2 races (08d-2) | T | | | |
+| u2 close screen + sheet list | U | | | |
