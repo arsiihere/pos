@@ -194,7 +194,7 @@ export const DESK_STRINGS = {
   "disc.sent": ["Sent to Imran (manager) · {n} min", "عمران (مینیجر) کو بھیجا · {n} منٹ"],
   "disc.withdraw": ["Take back", "واپس لیں"],
   "disc.moved": ["{n} moved to “Waiting for a manager”. Next bill opened.", "{n} “مینیجر کا انتظار” میں چلا گیا۔ اگلا بل کھل گیا۔"],
-  "disc.approved": ["Imran approved {n} off on {b} — it’s back at the top", "عمران نے {b} پر {n} کی رعایت منظور کی — بل واپس سب سے اوپر"],
+  "disc.approved": ["Discount {n} off on {b} approved — it is back, in its place", "{b} پر {n} کی رعایت منظور — بل اپنی جگہ واپس"], // ⚠️ 05 v1.0.76 QA17-9: by hand (no jump; never a fixed name)
   "disc.open": ["Open", "کھولیں"],
   "paid.col.bill": ["Bill no.", "بل نمبر"],
   "paid.col.who": ["Table / token", "میز / ٹوکن"],

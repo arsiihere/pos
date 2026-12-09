@@ -59,6 +59,7 @@ function whatText(r: TrailRow): string {
   if (r.kind === 'take_over') return t('audit.action.bill_taken_over'); // ⚠️ 05 v1.0.50 S2
   if (r.kind === 'drop') return t('billing.shift.cash_to_safe'); // ⚠️ 05 v1.0.54 QA5-16 (R5-16)
   if (r.kind === 'service' && r.on === true) return t('desk.trail.sc_on');
+  if (r.kind === 'free' && r.on === false) return t('desk.trail.comp_removed'); // ⚠️ 05 v1.0.76 QA17-14
   return dt(KIND_KEY[r.kind]);
 }
 
@@ -97,7 +98,8 @@ export function MoneyTrail(p: ReportProps) {
     for (const r of rows ?? []) {
       const x = m.get(r.asked.name) ?? { n: 0, kinds: new Map<TrailRow['kind'], number>() };
       // ⚠️ 05 v1.0.50 QD-13 (R3-21): a service charge taken off counts against its add (on + off + on = one charge)
-      const amount = (r.amount_minor ?? 0) * (r.kind === 'service' && r.on === false ? -1 : 1);
+      // ⚠️ 05 v1.0.76 QA17-14: and a comp undone counts against the comp (Comp removed)
+      const amount = (r.amount_minor ?? 0) * ((r.kind === 'service' || r.kind === 'free') && r.on === false ? -1 : 1);
       x.kinds.set(r.kind, (x.kinds.get(r.kind) ?? 0) + amount);
       m.set(r.asked.name, { n: x.n + 1, kinds: x.kinds });
     }
@@ -155,7 +157,8 @@ export function MoneyTrail(p: ReportProps) {
                     </td>
                     {/* ⚠️ 05 v1.0.50 QD-13 (R3-21): an advance names who got it ("To Arsalan"), never "—" */}
                     <td dir={r.kind === 'advance' && r.to != null ? 'auto' : 'ltr'}>{r.kind === 'advance' && r.to != null ? fill(t('desk.trail.advance_to'), { name: r.to }) : (billLabel(r.bill) ?? '—')}</td>
-                    <td>{r.amount_minor === null ? '—' : <Money m={r.amount_minor} />}</td>
+                    {/* ⚠️ 05 v1.0.76 QA17-14: Comp removed takes the money back (−) */}
+                    <td>{r.amount_minor === null ? '—' : <Money m={r.kind === 'free' && r.on === false ? -r.amount_minor : r.amount_minor} />}</td>
                     <td>{isKey(r.reason) ? dt(r.reason) : Object.hasOwn(en, r.reason) ? t(r.reason as MessageKey) : r.reason}</td>
                     <td>
                       <span className="who">

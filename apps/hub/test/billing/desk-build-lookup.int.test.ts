@@ -141,7 +141,7 @@ describe('[05 v1.0.41 DB-13, #65ae] the bill-request queue: asked_at, oldest ask
       [tNever, null],
       [tNever2, null],
     ]);
-    expect(await handlerStatements(cashier, 'open-bills', {})).toBe(4); // ⚠️ 05 v1.0.70 QA12-3: + the give-backs
+    expect(await handlerStatements(cashier, 'open-bills', {})).toBe(5); // ⚠️ 05 v1.0.70 QA12-3: + the give-backs; ⚠️ 05 v1.0.76 QA17-8: + the day DR
   });
 
   it('[05 #65ae, 02a BR-1] a dine-in bill row keeps the seating request as asked-at even after a later check bill', async () => {
@@ -175,7 +175,7 @@ describe('[05 v1.0.41 DB-13, #65af] the pre-check: block_reasons from the bill v
     expect(reasons(t.order_id)).toEqual(await viewReasons(t.order_id));
     expect(reasons(t.order_id)).toContain('void_pending');
     expect(reasons(plain)).toEqual([]);
-    expect(await handlerStatements(cashier, 'open-bills', {})).toBe(4); // ⚠️ 05 v1.0.70 QA12-3: + the give-backs
+    expect(await handlerStatements(cashier, 'open-bills', {})).toBe(5); // ⚠️ 05 v1.0.70 QA12-3: + the give-backs; ⚠️ 05 v1.0.76 QA17-8: + the day DR
   });
 
   it('[05 #65af] deskReadiness: mode_tax_not_set until an active cash mode has a rate; fiscal_not_ready while the pos_id lacks a credential', async () => {
@@ -222,7 +222,7 @@ describe('[05 v1.0.41 DB-11, #65w] open-bills: phone_last4 and the desk search q
     }
     expect((await openBills({ q: '03004449876' })).map((r) => r.order_id)).toEqual([]);
     expect((await openBills({ q: 'zzz' }))).toEqual([]);
-    expect(await handlerStatements(cashier, 'open-bills', { q: '9876' })).toBe(4); // ⚠️ 05 v1.0.70 QA12-3
+    expect(await handlerStatements(cashier, 'open-bills', { q: '9876' })).toBe(5); // ⚠️ 05 v1.0.70 QA12-3; ⚠️ 05 v1.0.76 QA17-8: + the day DR
   });
 });
 
