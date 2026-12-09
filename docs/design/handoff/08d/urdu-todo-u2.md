@@ -24,6 +24,13 @@ Every 08d Close-section string (08 v1.4 Part D §8.2, S13, S14, S18; Dp-4 leftov
 | `inventory.leftover.recount` | Count becomes {qty} | گنتی ہو جائے گی {qty} |
 | `inventory.leftover.more_than_count` | More than the count ({qty}) | گنتی ({qty}) سے زیادہ |
 | `inventory.leftover.save` | Save waste and recount | ضائع اور دوبارہ گنتی محفوظ کریں |
+| `inventory.close.last_night` | Close last night's sheet ({date}) | گزشتہ رات کی شیٹ بند کریں ({date}) |
+| `inventory.close.reopened` | If the day was reopened, count again before closing | اگر دن دوبارہ کھولا گیا تھا تو بند کرنے سے پہلے دوبارہ گنیں |
+| `inventory.leftover.whole_only` | Enter whole {unit} only | صرف پورے {unit} لکھیں |
+| `inventory.leftover.saved_title` | The waste is saved | ضائع محفوظ ہو گیا |
+| `inventory.leftover.saved_body` | The count still needs the recount — retry it now, or close and recount this item | گنتی کو ابھی دوبارہ گنتی چاہیے — ابھی دوبارہ کوشش کریں، یا بند کر کے یہ چیز دوبارہ گنیں |
+| `inventory.leftover.retry` | Retry the recount | دوبارہ گنتی پھر بھیجیں |
+| `inventory.leftover.close_anyway` | Close anyway | پھر بھی بند کریں |
 | `inventory.sheet.opening` | Opening | شروع |
 | `inventory.sheet.closing` | Closing | آخر |
 | `inventory.sheet.actual` | Used | استعمال |

@@ -29,11 +29,11 @@ afterEach(() => {
 const IMRAN = () => shellFor(MANAGER, 'S-IMRAN');
 const closedDay = (over: Partial<InventoryDayResponse> = {}) => dayView({ day_state: 'closed', ...over });
 
-async function render(view: InventoryDayResponse, close: CloseApi, inventory: InventoryApi = fakeHub().api, shell: Shell = IMRAN(), onChanged: () => void = () => {}) {
+async function render(view: InventoryDayResponse, close: CloseApi, inventory: InventoryApi = fakeHub().api, shell: Shell = IMRAN(), onChanged: () => void = () => {}, onOpenDay: (id: string) => void = () => {}) {
   m = mount();
   m.render(
     <ShellContext.Provider value={shell}>
-      <CloseSection view={view} inventory={inventory} onChanged={onChanged} api={close} />
+      <CloseSection view={view} inventory={inventory} onChanged={onChanged} onOpenDay={onOpenDay} api={close} />
     </ShellContext.Provider>,
   );
   await flush();
@@ -223,6 +223,96 @@ describe('[08d #35] Close (D§8.2, same screen as Inventory)', () => {
   });
 });
 
+describe('[08d #35] review fixes: last night\'s sheet (G-18 (a)), a reopened day (G-19 (a)), refusals', () => {
+  const LAST = { business_day_id: 'DAY-PREV', business_date: '2026-12-08' };
+
+  it('[08d #35; G-18 (a)] an open day with closable_day: "Close last night\'s sheet (<date>)" reads that day by id and its Close closes it', async () => {
+    const s = staffApi();
+    const hub = fakeHub({ day: [ok(dayView({ closable_day: LAST })), ok(closedDay({ business_day_id: 'DAY-PREV', business_date: '2026-12-08' }))] });
+    m = mount();
+    m.render(
+      <ShellContext.Provider value={{ ...IMRAN(), api: s.api } as Shell}>
+        <InventoryScreen api={hub.api} />
+      </ShellContext.Provider>,
+    );
+    await flush();
+    expect(has('Close sheet')).toBe(false); // the open day itself is not closable
+    press("Close last night's sheet (2026-12-08)");
+    await flush();
+    expect(hub.sent('day')).toEqual([null, 'DAY-PREV']);
+    expect(textOf('.inv__day')).toBe('Business day 2026-12-08 · closed');
+    expect(has("Close last night's sheet (2026-12-08)")).toBe(false);
+    press('Close sheet');
+    await flush();
+    expect(s.paths).toEqual(['CloseDailySheet']);
+  });
+
+  it('[08d #35; G-18 (a)] "Close last night\'s sheet" only for close-daily-sheet holders, only on an open day with closable_day', async () => {
+    const opened: string[] = [];
+    await render(dayView({ closable_day: LAST }), fakeCloseHub().api, fakeHub().api, IMRAN(), () => {}, (id) => opened.push(id));
+    press("Close last night's sheet (2026-12-08)");
+    expect(opened).toEqual(['DAY-PREV']);
+    m!.unmount();
+    await render(dayView({ closable_day: LAST }), fakeCloseHub().api, fakeHub().api, shellFor({ 'count-inventory': ALLOW, 'view-reports': ALLOW }, 'S-IMRAN'));
+    expect(m!.text()).not.toContain("Close last night's sheet");
+    m!.unmount();
+    await render(dayView(), fakeCloseHub().api);
+    expect(m!.text()).not.toContain("Close last night's sheet");
+    m!.unmount();
+    await render(closedDay({ closable_day: LAST }), fakeCloseHub().api);
+    expect(m!.text()).not.toContain("Close last night's sheet");
+  });
+
+  it('[08d #35; G-19 (a); Dp-5] the static line "If the day was reopened, count again before closing" for close-daily-sheet holders', async () => {
+    const line = 'If the day was reopened, count again before closing';
+    await render(closedDay(), fakeCloseHub().api);
+    expect(m!.text()).toContain(line);
+    m!.unmount();
+    await render(dayView(), fakeCloseHub().api);
+    expect(m!.text()).toContain(line);
+    m!.unmount();
+    await render(closedDay(), fakeCloseHub().api, fakeHub().api, shellFor({ 'count-inventory': ALLOW, 'view-reports': ALLOW }, 'S-IMRAN'));
+    expect(m!.text()).not.toContain(line);
+  });
+
+  it('[08d #35; Dp-7] a has_sheet or later_sheet refusal reads the day again; other refusals do not', async () => {
+    let changed = 0;
+    const close = fakeCloseHub({
+      close: [
+        refused(409, 'INVENTORY_COUNT_MISSING', { stock_item_ids: ['PAYE'] }),
+        refused(409, 'INVENTORY_DAY_NOT_ALLOWED', { business_day_id: DAY_ID, reason: 'has_sheet' }),
+        refused(409, 'INVENTORY_DAY_NOT_ALLOWED', { business_day_id: DAY_ID, reason: 'later_sheet' }),
+      ],
+    });
+    await render(closedDay(), close.api, fakeHub().api, IMRAN(), () => (changed += 1));
+    const seen: number[] = [];
+    for (let i = 0; i < 3; i += 1) {
+      press('Close sheet');
+      await flush();
+      seen.push(changed);
+    }
+    expect(seen).toEqual([0, 1, 2]);
+  });
+
+  it('[08d #35; Dp-4; S14] "Close without a recount" is not offered when only cooked items were entered after the count; kept for a raw one', async () => {
+    const onlyCooked = closedDay({
+      a_items: dayView().a_items.map((a) => ({ ...a, moves_after_count: false })),
+      cooked_items: [{ ...dayView().cooked_items[0]!, moves_after_count: true }],
+    });
+    const close = fakeCloseHub({ close: [refused(409, 'INVENTORY_MOVES_AFTER_COUNT', { stock_item_ids: ['PAYE-COOKED'] })] });
+    await render(onlyCooked, close.api);
+    expect($$('.inv__afterrow').map((e) => e.textContent)).toEqual(['PAYE-COOKED — pieces — entered after the count — recount?']);
+    expect(m!.text()).not.toContain('Close without a recount');
+    press('Close sheet');
+    await flush();
+    expect(textOf('.inv__closemsg')).toContain('PAYE-COOKED');
+    expect(m!.text()).not.toContain('Close without a recount (');
+    m!.unmount();
+    await render(closedDay(), fakeCloseHub().api); // BEEF (raw) after the count
+    expect(m!.text()).toContain('Close without a recount (');
+  });
+});
+
 describe('[08d #35; Dp-4] the cooked-leftover prompt: waste + recount on D, one action', () => {
   it('[08d #35; Dp-4] recount = count − wasted (computed, never typed)', () => {
     expect(recountQty(14, { qty_num: 4, qty_den: 1 })).toEqual({ qty_num: 10, qty_den: 1 });
@@ -299,6 +389,95 @@ describe('[08d #35; Dp-4] the cooked-leftover prompt: waste + recount on D, one 
     await flush();
     expect(textOf('.inv__leftovermsg')).toBe('More than the count (14 pieces)');
     expect(inv.calls.filter((c) => c.m !== 'day')).toEqual([]);
+  });
+});
+
+describe('[08d #35; Dp-4] the cooked-leftover prompt: review fixes', () => {
+  it('[08d #35; Dp-4] whole stock units only: a fraction is refused with a clear line, nothing sent; "4.0" is 4', async () => {
+    const inv = fakeHub();
+    await render(closedDay(), fakeCloseHub().api, inv.api);
+    press('Leftover thrown away', $('[data-leftover="PAYE-COOKED"]'));
+    setValue(field('leftover-qty'), '2.5');
+    expect(textOf('.inv__recount')).toBeNull();
+    press('Spoiled');
+    press('Save waste and recount');
+    await flush();
+    expect(textOf('.inv__leftovermsg')).toBe('Enter whole pieces only');
+    expect(inv.calls.filter((c) => c.m !== 'day')).toEqual([]);
+    setValue(field('leftover-qty'), '4.0');
+    expect(textOf('.inv__recount')).toBe('Count becomes 10 pieces');
+    press('Save waste and recount');
+    await flush();
+    expect(inv.sent('waste')).toMatchObject([{ qty_num: 4, qty_den: 1 }]);
+    expect(inv.sent('count')).toMatchObject([{ entries: [{ qty: { qty_num: 10, qty_den: 1 } }] }]);
+  });
+
+  it('[08d #35; Dp-4] the recount keeps the count\'s is_estimated', async () => {
+    const inv = fakeHub();
+    const est = closedDay({ cooked_items: [{ ...dayView().cooked_items[0]!, count: { qty_stock_units: 14, is_estimated: true, counted_by_name: 'Bilal', counted_at: 0 } }] });
+    await render(est, fakeCloseHub().api, inv.api);
+    press('Leftover thrown away', $('[data-leftover="PAYE-COOKED"]'));
+    setValue(field('leftover-qty'), '3');
+    press('Spoiled');
+    press('Save waste and recount');
+    await flush();
+    expect(inv.sent('count')).toEqual([{ business_day_id: DAY_ID, entries: [{ stock_item_id: 'PAYE-COOKED', qty: { unit_name: 'piece', qty_num: 11, qty_den: 1 }, is_estimated: true }] }]);
+  });
+
+  it('[08d #35; Dp-4] the leftover needs close-daily-sheet, record-waste and count-inventory', async () => {
+    const C = { 'close-daily-sheet': ALLOW };
+    const shown = async (perms: Parameters<typeof shellFor>[0]) => {
+      await render(closedDay(), fakeCloseHub().api, fakeHub().api, shellFor(perms, 'S-IMRAN'));
+      const out = $('[data-leftover="PAYE-COOKED"]') !== null;
+      m!.unmount();
+      m = null;
+      return out;
+    };
+    expect(await shown({ ...C, 'record-waste': ALLOW })).toBe(false);
+    expect(await shown({ ...C, 'count-inventory': ALLOW })).toBe(false);
+    expect(await shown({ 'record-waste': ALLOW, 'count-inventory': ALLOW, 'view-reports': ALLOW })).toBe(false);
+    expect(await shown({ ...C, 'record-waste': ALLOW, 'count-inventory': ALLOW })).toBe(true);
+  });
+
+  it('[08d #35; Dp-4] Cancel after the waste was stored: warns the waste is saved and a recount is needed; "Retry the recount" re-sends it (same ids)', async () => {
+    const inv = fakeHub({ count: [lost, ok({ business_day_id: DAY_ID, counts: [] })] });
+    let changed = 0;
+    await render(closedDay(), fakeCloseHub().api, inv.api, IMRAN(), () => (changed += 1));
+    press('Leftover thrown away', $('[data-leftover="PAYE-COOKED"]'));
+    setValue(field('leftover-qty'), '4');
+    press('Spoiled');
+    press('Save waste and recount');
+    await flush();
+    press('Cancel', $('[role="dialog"]'));
+    expect(m!.text()).toContain('The waste is saved');
+    expect(m!.text()).toContain('The count still needs the recount');
+    press('Retry the recount');
+    await flush();
+    expect(inv.ids('count')).toHaveLength(2);
+    expect(inv.ids('count')[1]).toBe(inv.ids('count')[0]);
+    expect(inv.sent('count')[1]).toEqual(inv.sent('count')[0]);
+    expect(changed).toBe(1);
+    expect(m!.text()).not.toContain('The waste is saved');
+    expect(field('leftover-qty')).toBeNull();
+  });
+
+  it('[08d #35; Dp-4] Cancel after the waste was stored, then "Close anyway": the prompt closes; a waste never stored closes at once', async () => {
+    const inv = fakeHub({ count: [lost] });
+    await render(closedDay(), fakeCloseHub().api, inv.api);
+    press('Leftover thrown away', $('[data-leftover="PAYE-COOKED"]'));
+    setValue(field('leftover-qty'), '4');
+    press('Spoiled');
+    press('Save waste and recount');
+    await flush();
+    press('Cancel', $('[role="dialog"]'));
+    press('Close anyway');
+    expect(field('leftover-qty')).toBeNull();
+    expect(m!.text()).not.toContain('The waste is saved');
+    // nothing sent yet: Cancel closes without a warning
+    press('Leftover thrown away', $('[data-leftover="PAYE-COOKED"]'));
+    press('Cancel', $('[role="dialog"]'));
+    expect(field('leftover-qty')).toBeNull();
+    expect(m!.text()).not.toContain('The waste is saved');
   });
 });
 
