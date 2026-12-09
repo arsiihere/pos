@@ -101,6 +101,24 @@ export function dayView(over: Partial<InventoryDayResponse> = {}): InventoryDayR
   };
 }
 
+/** a manager: the store keeper's keys plus `close-daily-sheet` (G-15 (a): the day view lists every entry of the day) */
+export const MANAGER: Record<string, Resolution> = { ...KEEPER, 'close-daily-sheet': ALLOW };
+
+/**
+ * G-15 (a): the §6.6 view a `close-daily-sheet` holder (Imran) gets: every entry of the day, another person's named by
+ * the hub ("<name>: …"), each `reversible` per S19 + close-daily-sheet; a count never.
+ */
+export function managerDayView(): InventoryDayResponse {
+  return dayView({
+    my_entries: [
+      { event_id: 'EV-GRN', type: 'GoodsReceived', summary: 'Bilal: Paye 18500 g', reversible: true },
+      { event_id: 'EV-WST', type: 'WasteRecorded', summary: 'Bilal: Beef 500 g', reversible: true },
+      { event_id: 'EV-CNT', type: 'CountRecorded', summary: 'Bilal: PAYE-COOKED 14 piece', reversible: false },
+      { event_id: 'EV-TRF', type: 'StockTransferReceived', summary: 'TP-1 2400 g', reversible: true },
+    ],
+  });
+}
+
 export type Call = { m: keyof InventoryApi; arg: unknown };
 type Reply = HubResult<unknown>;
 export const ok = <T,>(data: T): HubResult<T> => ({ ok: true, data });

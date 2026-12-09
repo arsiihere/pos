@@ -6,7 +6,7 @@ import { ShellContext, type Shell } from '../staff/shell/hooks';
 import { screenOfPath, SCREEN_ROUTE } from '../staff/shell/screens';
 import type { InventoryApi } from './api';
 import { InventoryScreen } from './InventoryScreen';
-import { ALLOW, DAY_ID, dayView, fakeHub, KEEPER, ok, refused, setValue, shellFor } from './test-fixtures';
+import { ALLOW, DAY_ID, dayView, fakeHub, KEEPER, MANAGER, managerDayView, ok, refused, setValue, shellFor } from './test-fixtures';
 
 // 08 v1.4 Part D §8.1, S18, test #34 (with the v1.0.1 patch Dp-4, Dp-6, Dp-12, Dp-21): the device Inventory screen.
 // A component test over the shared wires (packages/events inventory/wire.ts) with a fake hub; the hub's numbers are
@@ -272,6 +272,32 @@ describe('[08d #34] Inventory screen (D§8.1)', () => {
     expect(hub.sent('reverse')).toEqual([
       { event_id: 'EV-GRN', note: 'typed kg for g', replacement: { lines: [{ stock_item_id: 'PAYE', unit_name: 'kg', qty_num: 185, qty_den: 10, piece_count: 92 }] } },
     ]);
+  });
+
+  it('[08d #34; S19; G-15 (a)] a store keeper: the hub lists only his own entries, Undo only on those', async () => {
+    await render(fakeHub().api, shellFor(KEEPER, 'S-BILAL'));
+    const entries = [...m!.container.querySelectorAll('.inv__entry')];
+    // no other recorder's entry (no "<name>: " prefix the hub puts on another person's entry)
+    expect(entries.map((e) => e.querySelector('.inv__summary')!.textContent)).toEqual(['Paye 18500 g', 'PAYE-COOKED 14 piece']);
+    expect(entries.map((e) => e.querySelector('button')?.textContent ?? null)).toEqual(['Undo entry', null]);
+  });
+
+  it('[08d #34; S19; G-15 (a)] a manager (close-daily-sheet): every entry of the day, Undo on other people\'s reversible entries too', async () => {
+    const hub = fakeHub({ day: [ok(managerDayView())] });
+    await render(hub.api, shellFor(MANAGER, 'S-IMRAN'));
+    const entries = [...m!.container.querySelectorAll('.inv__entry')];
+    expect(entries.map((e) => [e.querySelector('.inv__summary')!.textContent, e.querySelector('button')?.textContent ?? null])).toEqual([
+      ['Bilal: Paye 18500 g', 'Undo entry'],
+      ['Bilal: Beef 500 g', 'Undo entry'],
+      ['Bilal: PAYE-COOKED 14 piece', null], // a count is recounted, never undone
+      ['TP-1 2400 g', 'Undo entry'],
+    ]);
+    // Undo on Bilal's waste sends that event
+    m!.click(entries[1]!.querySelector('button'));
+    setValue(field('undo-note'), 'wrong item');
+    m!.click(m!.button('Undo', $('[role="dialog"]')!.querySelector('.pos-dialog__footer')!));
+    await flush();
+    expect(hub.sent('reverse')).toEqual([{ event_id: 'EV-WST', note: 'wrong item' }]);
   });
 
   it('[08d #34; S19] no Undo without reverse-inventory-entry (the hub marks nothing reversible)', async () => {
