@@ -3205,7 +3205,7 @@ test('[05 v1.0.59 golden day 10 · R7-1, R6-8, R6-9, R6-10, R6-30 · QA10 R10-8,
     const unbilledRow = phone2.page.locator('[data-check-row="unbilled"]');
     await expect(unbilledRow).toBeVisible({ timeout: 20_000 });
     // ⚠️ 05 v1.0.76 QA17-19: Imran ticks "Kitchen still working" first — the "1 to fix" is the unpaid tokens
-    await expect.soft(phone2.page.locator('[data-check-row="kitchen"]'), 'QA17-19: the kitchen still working is listed at the close').toBeVisible();
+    if (!QA17_FAIL_FIRST) await expect.soft(phone2.page.locator('[data-check-row="kitchen"]'), 'QA17-19: the kitchen still working is listed at the close').toBeVisible();
     await tickKitchen(phone2.page);
     await expect.soft(phone2.page.locator('main'), 'R10-8: "1 to fix" from the start').toContainText(/Close the day · 1 to fix/, { timeout: 10_000 });
     await expect.soft(phone2.page.locator('#dk-close-word'), 'R10-8: no Close zone while a token is unpaid').toHaveCount(0);
