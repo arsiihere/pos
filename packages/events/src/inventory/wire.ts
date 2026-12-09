@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { DailySheetClosedPayload, DailySheetItem } from '../events/inventory/DailySheetClosed.v1.js';
 import { WASTE_REASONS } from '../events/inventory/WasteRecorded.v1.js';
-import { DecimalString, InventoryBusinessDate, InventoryId, MAX_QTY, PriceTotalMinor, QTY_DEN_MAX } from '../events/inventory/parts.js';
+import { DecimalString, InventoryBusinessDate, InventoryId, MAX_QTY, PriceTotalMinor, Qty, QTY_DEN_MAX } from '../events/inventory/parts.js';
 
 // 08 v1.4 Part D §4.2, §6 (with the v1.0.1 patch Dp-2, Dp-4, Dp-7, Dp-9, Dp-12): TodaysCostWire, the six command
 // payloads / results and the device query wires, shared by the hub and apps/client (browser-safe: zod only).
@@ -14,9 +14,9 @@ const Unit = z.enum(['piece', 'g', 'ml']);
 
 /** §4.2: `todaysCost` on the wire; `source: 'menu'` is labelled "Menu cost" (S18). */
 export const TodaysCostWire = z.object({
-  unit_cost_micro: z.string().regex(/^\d+$/), // µ-minor per stock unit
+  unit_cost_micro: DecimalString, // µ-minor per stock unit; §5.3 `z.string().regex(/^-?\d+$/)`
   source: z.enum(['mwa', 'menu']),
-  display_per: z.object({ unit: z.enum(['kg', 'l', 'piece']), minor: z.string().regex(/^\d+$/) }),
+  display_per: z.object({ unit: z.enum(['kg', 'l', 'piece']), minor: DecimalString }),
 });
 export type TodaysCostWire = z.infer<typeof TodaysCostWire>;
 
@@ -62,7 +62,7 @@ export type ReceiveGoodsRequest = z.input<typeof ReceiveGoodsPayload>;
 
 export const InventoryMoveResultLine = z.object({
   stock_item_id: z.string(),
-  qty_stock_units: z.number().int(),
+  qty_stock_units: Qty,
   todays_cost: TodaysCostWire.nullable(),
 });
 
@@ -83,7 +83,7 @@ export const ReceiveTransferLine = z
 
 export const ReceiveTransferPayload = z
   .object({
-    from_label: z.string().min(1).max(40),
+    from_label: z.string().max(40), // S8: ≤ 40
     lines: z.array(ReceiveTransferLine).min(1).max(20),
   })
   .strict()
@@ -108,7 +108,8 @@ const WasteFields = {
 };
 
 function otherNeedsNote(p: { reason: string; note?: string | undefined }, ctx: z.RefinementCtx): void {
-  if (p.reason === 'other' && (p.note === undefined || p.note.trim() === '')) {
+  // §3.3: "Waste `reason = 'other'` without `note`" → 400; "any `note` ≤ 200" (no minimum, no trim)
+  if (p.reason === 'other' && p.note === undefined) {
     ctx.addIssue({ code: 'custom', path: ['note'], message: "reason 'other' needs a note" });
   }
 }
@@ -128,7 +129,7 @@ export type RecordWasteRequest = z.input<typeof RecordWastePayload>;
 
 export const RecordWasteResult = z.object({
   waste_id: z.string(),
-  qty_stock_units: z.number().int(),
+  qty_stock_units: Qty,
   unit_cost: TodaysCostWire.nullable(),
 });
 export type RecordWasteResult = z.infer<typeof RecordWasteResult>;
@@ -161,7 +162,7 @@ export type RecordCountRequest = z.input<typeof RecordCountPayload>;
 /** ⚠️ Changed by 08d v1.0.1 (Dp-7): no `sheet_out_of_date`; `superseded` = S9 same-day recount. */
 export const RecordCountResult = z.object({
   business_day_id: z.string(),
-  counts: z.array(z.object({ stock_item_id: z.string(), qty_stock_units: z.number().int().nullable(), superseded: z.boolean() })),
+  counts: z.array(z.object({ stock_item_id: z.string(), qty_stock_units: Qty.nullable(), superseded: z.boolean() })),
 });
 export type RecordCountResult = z.infer<typeof RecordCountResult>;
 
@@ -229,7 +230,7 @@ export type CloseDailySheetResult = z.infer<typeof CloseDailySheetResult>;
 export const InventoryDayQuery = z.object({ business_day_id: InventoryId.optional() });
 
 export const InventoryCountWire = z.object({
-  qty_stock_units: z.number().int().nullable(),
+  qty_stock_units: Qty.nullable(),
   is_estimated: z.boolean(),
   counted_by_name: z.string().nullable(),
   counted_at: z.number().int(),
@@ -322,7 +323,7 @@ export const DailySheetResponse = z.object({
       event_type: z.enum(['GoodsReceived', 'StockTransferReceived', 'WasteRecorded']),
       stage: z.enum(['raw', 'cooked']).nullable(),
       stock_item_id: z.string(),
-      qty_stock_units: z.number().int(),
+      qty_stock_units: Qty,
       piece_count: z.number().int().nullable(),
       unit_cost_micro: DecimalString.nullable(),
       unit_cost_source: z.enum(['mwa', 'menu']).nullable(),
@@ -335,7 +336,7 @@ export const DailySheetResponse = z.object({
   counts: z.array(
     z.object({
       stock_item_id: z.string(),
-      qty_stock_units: z.number().int().nullable(),
+      qty_stock_units: Qty.nullable(),
       is_estimated: z.boolean(),
       counted_by_name: z.string().nullable(),
       counted_at: z.number().int(),

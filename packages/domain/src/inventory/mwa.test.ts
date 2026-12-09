@@ -4,12 +4,14 @@ import type { Unit } from '../units';
 import { BUILTIN_UNITS } from './conversions';
 import { divRound as saleCostDivRound } from './sale-cost';
 import {
+  compareSteps,
   divRound,
   exceedsLargeQuantity,
   foldItemCost,
   initialFoldState,
   onHand,
   qtyStockUnits,
+  stateForUnit,
   stepItemCost,
   type ItemFoldState,
   type ItemStep,
@@ -22,12 +24,13 @@ const move = (seq: number, day_seq: number, qty_signed: number, price_total_mino
   kind: 'move',
   order_seq,
   seq,
+  line_no: 0,
   day_seq,
   stock_unit,
   qty_signed,
   ...(price_total_minor === undefined ? {} : { price_total_minor }),
 });
-const count = (seq: number, day_seq: number, qty: number | null, stock_unit: Unit = 'g'): ItemStep => ({ kind: 'raw_count', order_seq: seq, seq, day_seq, stock_unit, qty });
+const count = (seq: number, day_seq: number, qty: number | null, stock_unit: Unit = 'g'): ItemStep => ({ kind: 'raw_count', order_seq: seq, seq, line_no: 0, day_seq, stock_unit, qty });
 const steps = (list: readonly ItemStep[], from: ItemFoldState = initialFoldState()): ItemFoldState => list.reduce((s, st) => stepItemCost(s, st), from);
 const view = (s: ItemFoldState) => ({ avg_micro: s.avg_micro, on_hand: onHand(s), max_seen: s.max_seen });
 
@@ -224,6 +227,57 @@ describe('[08d §10.1] MWA fold (packages/domain/src/inventory/mwa.ts)', () => {
     expect([onHand(gOnly), onHand(afterP4), onHand(afterP5), onHand(live), onHand(noP4)]).toEqual([1_300, 20, 18, 300, 18]);
   });
 
+  it('[08d P0.4] two lines of one item in one event fold in line_no order, whatever the input order', () => {
+    const waste = move(1, 10, -10); // on_hand −10: each priced line below lands (S6 on_hand ≤ 0)
+    const l0: ItemStep = { ...move(2, 10, 3, '300'), line_no: 0 }; // 100 000 000 µ/g
+    const l1: ItemStep = { ...move(2, 10, 7, '1400'), line_no: 1 }; // 200 000 000 µ/g
+    const inOrder = steps([waste, l0, l1]);
+    expect(view(inOrder)).toEqual({ avg_micro: '200000000', on_hand: 0, max_seen: 7 });
+    for (const shuffled of [[l1, l0, waste], [l1, waste, l0], [waste, l1, l0], [l0, waste, l1]]) {
+      expect(foldItemCost(shuffled)).toEqual(inOrder);
+      expect(foldItemCost(shuffled)).toEqual(foldItemCost([waste, l0, l1]));
+    }
+    expect(compareSteps(l1, l0)).toBeGreaterThan(0);
+    expect(compareSteps(l0, l1)).toBeLessThan(0);
+  });
+
+  it('[08d P0.4] a §5.3 decimal price with a leading zero is the same price (the event schema accepts "0200000")', () => {
+    expect(foldItemCost([move(1, 10, 1_000, '0200000')]).avg_micro).toBe(foldItemCost([move(1, 10, 1_000, '200000')]).avg_micro);
+    expect(foldItemCost([move(1, 10, 1_000, '0200000')]).avg_micro).toBe('200000000');
+    for (const p of ['0', '-0', '-5', '1.5', '']) expect(foldItemCost([move(1, 10, 1_000, p)]).avg_micro, p).toBeNull();
+  });
+
+  it('[08d G-7] the unit boundary is by seq, not order_seq: a Dp-2 replacement with an older order_seq, seq after the change, is in the run', () => {
+    const g1 = move(1, 10, 1_000, '200000');
+    // seq 2: a g receipt, later reversed (left out); seq 3: g; seq 4: the change to piece; seq 5: reversal of seq 2;
+    // seq 6: its replacement, written in the item's current unit (piece) at the reversed event's order_seq 2
+    const g3 = move(3, 10, 500);
+    const p4 = move(4, 20, 20, '100000', 4, 'piece');
+    const r6 = move(6, 20, 4, '30000', 2, 'piece');
+    const run = unitRun([g1, g3, p4, r6]);
+    expect(run).toEqual({ stock_unit: 'piece', unit_from_seq: 4, steps: [p4, r6] });
+    expect(unitRun([r6, p4, g3, g1])).toEqual(run);
+    // the fold: the piece run in (order_seq, seq) order — r6 (order_seq 2) before p4 — with nothing from g
+    const folded = foldItemCost([g3, r6, g1, p4]);
+    expect(folded).toEqual(steps([r6, p4], { ...initialFoldState(), stock_unit: 'piece', unit_from_seq: 4 }));
+    expect(view(folded)).toEqual({ avg_micro: '5416666667', on_hand: 24, max_seen: 20 }); // r6 lands 7 500 000 000, p4 weighs in on 4
+  });
+
+  it('[08d G-10] stateForUnit: a config unit change with no step in the new unit reads as no history; a flip back with nothing recorded keeps it', () => {
+    const gState = foldItemCost([move(1, 10, 1_000, '200000'), count(2, 10, 800)]);
+    expect(gState.stock_unit).toBe('g');
+    // g → piece in the config, no piece step yet: no history (S6 menu cost / none; on_hand 0; no guard)
+    expect(stateForUnit(gState, 'piece')).toEqual({ ...initialFoldState(), stock_unit: 'piece' });
+    expect(view(stateForUnit(gState, 'piece'))).toEqual({ avg_micro: null, on_hand: 0, max_seen: null });
+    // g → piece → g with nothing recorded: the fold never saw a change, the g history stands
+    expect(stateForUnit(gState, 'g')).toBe(gState);
+    expect(view(stateForUnit(gState, 'g'))).toEqual({ avg_micro: '200000000', on_hand: 800, max_seen: 1_000 });
+    // no step at all: the initial state in the current unit
+    expect(stateForUnit(initialFoldState(), 'ml')).toEqual({ ...initialFoldState(), stock_unit: 'ml' });
+    // pure: the input is not changed
+    expect(gState.stock_unit).toBe('g');
+  });
+
   it('[08d #3] S3 conversion: 18.5 kg → 18 500 g; 1.5 darjan → 18 pieces; 1/3 kg → 333 g; count 0 → 0', () => {
     const kg = { num: BUILTIN_UNITS.kg.num, den: BUILTIN_UNITS.kg.den };
     const darjan = { num: BUILTIN_UNITS.darjan.num, den: BUILTIN_UNITS.darjan.den };
@@ -261,9 +315,9 @@ describe('[08d §10.1] MWA fold (packages/domain/src/inventory/mwa.ts)', () => {
     expect(foldItemCost([move(1, 10, 300), count(2, 10, 900), move(3, 20, 400)]).max_seen).toBe(900);
     // cooked count raises the cooked item's own max_seen; cooked waste and a null cooked count do not; no on_hand
     const cooked = foldItemCost([
-      { kind: 'cooked_count', order_seq: 1, seq: 1, day_seq: 10, stock_unit: 'piece', qty: 14 },
-      { kind: 'cooked_waste', order_seq: 2, seq: 2, day_seq: 20, stock_unit: 'piece', qty: 40 },
-      { kind: 'cooked_count', order_seq: 3, seq: 3, day_seq: 20, stock_unit: 'piece', qty: null },
+      { kind: 'cooked_count', order_seq: 1, seq: 1, line_no: 0, day_seq: 10, stock_unit: 'piece', qty: 14 },
+      { kind: 'cooked_waste', order_seq: 2, seq: 2, line_no: 0, day_seq: 20, stock_unit: 'piece', qty: 40 },
+      { kind: 'cooked_count', order_seq: 3, seq: 3, line_no: 0, day_seq: 20, stock_unit: 'piece', qty: null },
     ]);
     expect(view(cooked)).toEqual({ avg_micro: null, on_hand: 0, max_seen: 14 });
     // exported from the package root

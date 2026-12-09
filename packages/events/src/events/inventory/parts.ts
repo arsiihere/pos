@@ -8,19 +8,22 @@ export const InventoryId = z.string().min(1);
 /** `YYYY-MM-DD` (01a business date, the day's label; C1). */
 export const InventoryBusinessDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 /** §5.3: µ-minor and _minor values, `z.string().regex(/^-?\d+$/)`. */
-export const DecimalString = z.string().regex(/^-?\d+$/);
-/** S5, §3.3: `price_total_minor` 1 … 10¹⁰ (a decimal string, no leading zero). */
-export const PriceTotalMinor = z
-  .string()
-  .regex(/^[1-9]\d{0,10}$/)
-  .refine((s) => BigInt(s) <= 10_000_000_000n, { message: 'price_total_minor ≤ 10^10' });
-/** S16: `inventory_variance_value_minor` 0 … 10⁸, frozen by the close (a decimal string). */
-export const SettingsValueMinor = z
-  .string()
-  .regex(/^(0|[1-9]\d{0,8})$/)
-  .refine((s) => BigInt(s) <= 100_000_000n, { message: 'value_minor ≤ 10^8' });
-/** §3.3: quantities ≤ 10⁹. */
+const DECIMAL = /^-?\d+$/;
+export const DecimalString = z.string().regex(DECIMAL);
+/** A §5.3 decimal string whose value is in [min, max] (zod 4 runs a refine even after the regex failed: guard it). */
+const decimalIn = (min: bigint, max: bigint) => (s: string) => DECIMAL.test(s) && BigInt(s) >= min && BigInt(s) <= max;
+/** S5, §3.3: `price_total_minor` 1 … 10¹⁰, a §5.3 decimal string (any string of that regex in range, "01" included). */
+export const PriceTotalMinor = DecimalString.refine(decimalIn(1n, 10_000_000_000n), {
+  message: 'price_total_minor 1 … 10^10',
+});
+/** S16: `inventory_variance_value_minor` 0 … 10⁸, frozen by the close (a §5.3 decimal string in range). */
+export const SettingsValueMinor = DecimalString.refine(decimalIn(0n, 100_000_000n), {
+  message: 'value_minor 0 … 10^8',
+});
+/** §5.3: "quantities are `number` (≤ 10⁹)"; §5.2: "quantities stay `INTEGER` (≤ 10⁹)". */
 export const MAX_QTY = 1_000_000_000;
+/** §5.3 / §5.2: a quantity with no lower bound stated (sheet figures, result wires). */
+export const Qty = z.number().int().max(MAX_QTY);
 export const QTY_DEN_MAX = 1_000_000;
 
 /** S3: the entered quantity and the conversion used (frozen), as the command received and resolved them. */
@@ -37,8 +40,8 @@ export const StockUnit = z.enum(['g', 'ml', 'piece'] as const satisfies readonly
 
 /** S3: ≥ 1 for receipts / transfers / waste. */
 export const MoveStockUnits = z.number().int().min(1).max(MAX_QTY);
-/** §3.3: 1 … 20 lines per command; line_no is the line's place. */
-export const LineNo = z.number().int().min(1).max(20);
+/** §5.3: `line_no`, the line's place. Part D states no range for it (§3.3's 1 … 20 is the lines array's length). */
+export const LineNo = z.number().int();
 
 /** S2 / v0.3 M-5: a day's frozen required set. */
 export const RequiredSet = z

@@ -12,9 +12,15 @@ import {
   latestVersion,
   parseEvent,
   payloadSchema,
+  InventoryCountWire,
   ReceiveGoodsPayload,
+  ReceiveGoodsResult,
+  ReceiveTransferPayload,
+  ReceiveTransferResult,
   RecordCountPayload,
+  RecordCountResult,
   RecordWastePayload,
+  RecordWasteResult,
   ReverseInventoryEntryPayload,
   ReverseInventoryEntryResult,
   StockTransferReceivedPayload,
@@ -148,7 +154,9 @@ describe('[08d §5.3] inventory events v1', () => {
     const price = (v: unknown) => ok(GoodsReceivedPayload, { ...grn, lines: [{ ...grn.lines[0], price_total_minor: v }] });
     expect(price('1')).toBe(true);
     expect(price('10000000000')).toBe(true);
-    for (const v of ['0', '-1', '-3330000', '01', '10000000001']) expect(price(v), v).toBe(false);
+    // §5.3: `_minor` values are `z.string().regex(/^-?\d+$/)`; S5 / §3.3 give the range 1 … 10¹⁰ — a leading zero is in both
+    for (const v of ['01', '0010000000000']) expect(price(v), v).toBe(true);
+    for (const v of ['0', '-0', '-1', '-3330000', '10000000001', '1.5', '', ' 1']) expect(price(v), v).toBe(false);
 
     const xfer = fixture('StockTransferReceived').payload as { lines: Record<string, unknown>[] };
     expect(ok(StockTransferReceivedPayload, { ...xfer, lines: [{ ...xfer.lines[0], unit_cost_micro: '0' }] })).toBe(true);
@@ -157,6 +165,39 @@ describe('[08d §5.3] inventory events v1', () => {
     expect(ok(DailySheetClosedPayload, { ...sheet, settings: { ...sheet.settings, value_minor: '0' } })).toBe(true);
     expect(ok(DailySheetClosedPayload, { ...sheet, settings: { ...sheet.settings, value_minor: '100000000' } })).toBe(true);
     for (const v of ['-50000', '100000001']) expect(ok(DailySheetClosedPayload, { ...sheet, settings: { ...sheet.settings, value_minor: v } }), v).toBe(false);
+    for (const v of ['00', '050000', '-0']) expect(ok(DailySheetClosedPayload, { ...sheet, settings: { ...sheet.settings, value_minor: v } }), v).toBe(true);
+  });
+
+  it('[08d P0.3] DailySheetClosed quantities: §5.3 "quantities are `number` (≤ 10⁹)", §5.2 INTEGER; no lower bound; null only where S13 says', () => {
+    const sheet = fixture('DailySheetClosed').payload as { items: Record<string, unknown>[] };
+    const item = sheet.items[0] as Record<string, unknown>;
+    const QTYS = ['opening', 'received', 'transfer_in', 'user_waste', 'closing', 'closing_raw', 'closing_cooked_equiv', 'sold', 'comp', 'void_waste', 'staff_meal', 'theoretical_usage', 'sold_after_count_qty'];
+    for (const f of QTYS) {
+      expect(ok(DailySheetItem, { ...item, [f]: 1_000_000_000 }), `${f} 10^9`).toBe(true);
+      expect(ok(DailySheetItem, { ...item, [f]: -1 }), `${f} -1`).toBe(true); // the spec states no lower bound
+      expect(ok(DailySheetItem, { ...item, [f]: 1_000_000_001 }), `${f} 10^9+1`).toBe(false);
+      expect(ok(DailySheetItem, { ...item, [f]: 1.5 }), `${f} 1.5`).toBe(false);
+      expect(ok(DailySheetItem, { ...item, [f]: null }), `${f} null`).toBe(f === 'opening'); // S13: opening may be null
+    }
+  });
+
+  it('[08d P0.3] no range the spec does not state: line_no, from_label, coverage_bp', () => {
+    const grn = fixture('GoodsReceived').payload as { lines: Record<string, unknown>[] };
+    const xfer = fixture('StockTransferReceived').payload as { lines: Record<string, unknown>[] };
+    for (const n of [0, 21, 1000]) {
+      expect(ok(GoodsReceivedPayload, { ...grn, lines: [{ ...grn.lines[0], line_no: n }] }), `grn line_no ${n}`).toBe(true);
+      expect(ok(StockTransferReceivedPayload, { ...xfer, lines: [{ ...xfer.lines[0], line_no: n }] }), `xfer line_no ${n}`).toBe(true);
+    }
+    // §3.3 "Lines per command: 1 … 20" is the array length, kept
+    expect(ok(GoodsReceivedPayload, { ...grn, lines: Array.from({ length: 21 }, (_, i) => ({ ...grn.lines[0], line_no: i + 1, stock_item_id: `I${i}` })) })).toBe(false);
+    // S8: from_label ≤ 40, no minimum
+    expect(ok(StockTransferReceivedPayload, { ...xfer, from_label: '' })).toBe(true);
+    expect(ok(StockTransferReceivedPayload, { ...xfer, from_label: 'x'.repeat(41) })).toBe(false);
+    expect(ok(ReceiveTransferPayload, { from_label: '', lines: [{ stock_item_id: 'TP-1', unit_name: 'g', qty_num: 1 }] })).toBe(true);
+    expect(ok(ReceiveTransferPayload, { from_label: 'x'.repeat(41), lines: [{ stock_item_id: 'TP-1', unit_name: 'g', qty_num: 1 }] })).toBe(false);
+    const sheet = fixture('DailySheetClosed').payload;
+    for (const bp of [-1, 10_001]) expect(ok(DailySheetClosedPayload, { ...sheet, coverage_bp: bp }), `coverage_bp ${bp}`).toBe(true);
+    expect(ok(DailySheetClosedPayload, { ...sheet, coverage_bp: 9_500.5 })).toBe(false);
   });
 
   it('[08d #33] cross-field: cooked waste freezes no cost (S11, §5.3 "raw only"); unit_cost_micro null ⇔ unit_cost_source null (S6 todaysCost, S8 "null / null", S13)', () => {
@@ -232,6 +273,12 @@ describe('[08d P0.3] inventory wires (§4.2, §6)', () => {
     expect(ok(TodaysCostWire, { ...cost, unit_cost_micro: 180000000 })).toBe(false);
     expect(ok(TodaysCostWire, { ...cost, source: 'grn' })).toBe(false);
     expect(ok(TodaysCostWire, { ...cost, display_per: { unit: 'g', minor: '180' } })).toBe(false);
+    // §5.3: µ-minor and _minor values are `z.string().regex(/^-?\d+$/)`
+    expect(ok(TodaysCostWire, { ...cost, unit_cost_micro: '-5', display_per: { unit: 'kg', minor: '-5' } })).toBe(true);
+    for (const v of ['1.5', '', '1e6']) {
+      expect(ok(TodaysCostWire, { ...cost, unit_cost_micro: v }), v).toBe(false);
+      expect(ok(TodaysCostWire, { ...cost, display_per: { unit: 'kg', minor: v } }), v).toBe(false);
+    }
   });
 
   it('[08d P0.3] ReceiveGoods: qty_den defaults to 1; 1 … 20 lines, one per item; price 1 … 10¹⁰ as a string', () => {
@@ -258,6 +305,30 @@ describe('[08d P0.3] inventory wires (§4.2, §6)', () => {
     expect(ok(RecordWastePayload, { ...waste, stage: 'raw', stock_item_id: 'GHEE', unit_name: 'g' })).toBe(true);
     expect(ok(RecordWastePayload, { ...waste, reason: 'other' })).toBe(false);
     expect(ok(RecordWastePayload, { ...waste, reason: 'other', note: 'rats' })).toBe(true);
+    // §3.3: "Waste `reason = 'other'` without `note`" → 400; "any `note` ≤ 200" — a note present is a note (no trim)
+    for (const note of ['', '  ']) {
+      expect(ok(RecordWastePayload, { ...waste, reason: 'other', note }), JSON.stringify(note)).toBe(true);
+      expect(ok(ReverseInventoryEntryPayload, { event_id: 'E1', note: 'typo', replacement: { ...waste, reason: 'other', note } }), JSON.stringify(note)).toBe(true);
+    }
+    expect(ok(ReverseInventoryEntryPayload, { event_id: 'E1', note: 'typo', replacement: { ...waste, reason: 'other' } })).toBe(false);
+    expect(ok(RecordWastePayload, { ...waste, reason: 'other', note: 'x'.repeat(201) })).toBe(false);
+  });
+
+  it('[08d P0.3] result wires: qty_stock_units ≤ 10⁹ (§5.3, §3.3)', () => {
+    const big = 1_000_000_001;
+    const line = { stock_item_id: 'PAYE', qty_stock_units: 1_000_000_000, todays_cost: null };
+    expect(ok(ReceiveGoodsResult, { grn_id: 'G1', lines: [line] })).toBe(true);
+    expect(ok(ReceiveGoodsResult, { grn_id: 'G1', lines: [{ ...line, qty_stock_units: big }] })).toBe(false);
+    expect(ok(ReceiveTransferResult, { transfer_id: 'T1', lines: [{ ...line, qty_stock_units: big }] })).toBe(false);
+    expect(ok(RecordWasteResult, { waste_id: 'W1', qty_stock_units: 1_000_000_000, unit_cost: null })).toBe(true);
+    expect(ok(RecordWasteResult, { waste_id: 'W1', qty_stock_units: big, unit_cost: null })).toBe(false);
+    const counted = { stock_item_id: 'BEEF', qty_stock_units: 1_000_000_000, superseded: false };
+    expect(ok(RecordCountResult, { business_day_id: 'BD1', counts: [counted] })).toBe(true);
+    expect(ok(RecordCountResult, { business_day_id: 'BD1', counts: [{ ...counted, qty_stock_units: null }] })).toBe(true);
+    expect(ok(RecordCountResult, { business_day_id: 'BD1', counts: [{ ...counted, qty_stock_units: big }] })).toBe(false);
+    const cw = { qty_stock_units: 1_000_000_000, is_estimated: false, counted_by_name: null, counted_at: 1 };
+    expect(ok(InventoryCountWire, cw)).toBe(true);
+    expect(ok(InventoryCountWire, { ...cw, qty_stock_units: big })).toBe(false);
   });
 
   it('[08d P0.3] RecordCount: business_day_id optional on the wire (Dp-12: the screen always sends it); qty null = not counted, 0 allowed', () => {

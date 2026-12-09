@@ -16,12 +16,14 @@ export { divRound };
 
 /** §5.2 (v0.4 n-6): one line of one item, built from `inventory_moves` / `inventory_count_history` rows (live: from
  * the event's lines). `order_seq` = the line's own `seq`, or the reversed event's `order_seq` for a replacement.
- * `stock_unit` = the unit frozen on the event line (G-7 b). */
+ * `stock_unit` = the unit frozen on the event line (G-7 b). `line_no` = the line's index in its event (0 for a
+ * single-item event): the last tiebreak of `compareSteps`, so two lines of one item in one event fold in a fixed order. */
 export type ItemStep =
   | {
       kind: 'move';
       order_seq: number;
       seq: number;
+      line_no: number;
       day_seq: number;
       stock_unit: Unit;
       /** + received / transfer_in, − raw waste (stock units) */
@@ -29,9 +31,9 @@ export type ItemStep =
       /** a priced receipt line (S5): `_minor` as a decimal string; absent / null = unpriced */
       price_total_minor?: string | null;
     }
-  | { kind: 'raw_count'; order_seq: number; seq: number; day_seq: number; stock_unit: Unit; qty: number | null }
-  | { kind: 'cooked_count'; order_seq: number; seq: number; day_seq: number; stock_unit: Unit; qty: number | null }
-  | { kind: 'cooked_waste'; order_seq: number; seq: number; day_seq: number; stock_unit: Unit; qty: number };
+  | { kind: 'raw_count'; order_seq: number; seq: number; line_no: number; day_seq: number; stock_unit: Unit; qty: number | null }
+  | { kind: 'cooked_count'; order_seq: number; seq: number; line_no: number; day_seq: number; stock_unit: Unit; qty: number | null }
+  | { kind: 'cooked_waste'; order_seq: number; seq: number; line_no: number; day_seq: number; stock_unit: Unit; qty: number };
 
 export interface FoldAnchor {
   day_seq: number;
@@ -97,8 +99,11 @@ function seen(max: number | null, qty: number): number | null {
   return qty > 0 && (max === null || qty > max) ? qty : max;
 }
 
+// §5.3: a `_minor` value is any `/^-?\d+$/` string ("0200000" included); S5: a price is ≥ 1
 function priceOf(p: string | null | undefined): bigint | null {
-  return typeof p === 'string' && /^[1-9]\d*$/.test(p) ? BigInt(p) : null;
+  if (typeof p !== 'string' || !/^-?\d+$/.test(p)) return null;
+  const v = BigInt(p);
+  return v >= 1n ? v : null;
 }
 
 /**
@@ -177,9 +182,17 @@ function applyStep(state: ItemFoldState, step: ItemStep): ItemFoldState {
   }
 }
 
-/** (order_seq, seq) order — the one order of the fold (S7, v0.4 N-1). */
-export function compareSteps(a: Pick<ItemStep, 'order_seq' | 'seq'>, b: Pick<ItemStep, 'order_seq' | 'seq'>): number {
-  return a.order_seq - b.order_seq || a.seq - b.seq;
+/** (order_seq, seq) order — the one order of the fold (S7, v0.4 N-1); `line_no` last, so lines of one event never
+ * depend on the input order. */
+export function compareSteps(a: Pick<ItemStep, 'order_seq' | 'seq' | 'line_no'>, b: Pick<ItemStep, 'order_seq' | 'seq' | 'line_no'>): number {
+  return a.order_seq - b.order_seq || a.seq - b.seq || a.line_no - b.line_no;
+}
+
+/** G-10 (owner ruling a): a read in the item's current unit. A unit change is a change seen in the steps (the fold
+ * stays pure); a config change with no step yet in the new unit means the item has no history in it. Returns `state`
+ * when it is in `currentUnit`, else the initial state in `currentUnit`. Pure. */
+export function stateForUnit(state: ItemFoldState, currentUnit: Unit): ItemFoldState {
+  return state.stock_unit === currentUnit ? state : { ...initialFoldState(), stock_unit: currentUnit };
 }
 
 /**
@@ -188,7 +201,7 @@ export function compareSteps(a: Pick<ItemStep, 'order_seq' | 'seq'>, b: Pick<Ite
  * the run = the steps with `seq` ≥ the boundary, all in one unit. Pure; order of the input does not matter.
  */
 export function unitRun(steps: readonly ItemStep[]): { stock_unit: Unit | null; unit_from_seq: number | null; steps: ItemStep[] } {
-  const bySeq = steps.filter((st) => isUnit(st.stock_unit)).sort((a, b) => a.seq - b.seq);
+  const bySeq = steps.filter((st) => isUnit(st.stock_unit)).sort((a, b) => a.seq - b.seq || a.line_no - b.line_no);
   if (bySeq.length === 0) return { stock_unit: null, unit_from_seq: null, steps: [] };
   let from = 0;
   for (let i = 1; i < bySeq.length; i += 1) if (bySeq[i]?.stock_unit !== bySeq[i - 1]?.stock_unit) from = i;
