@@ -139,3 +139,50 @@ test('[QA17 G-6; 01d v1.3.28 #133] an alert banner over a table\'s sheet on the 
     await signOut(page, info, lang);
   }
 });
+
+// ⚠️ 01d v1.3.28 #133 (5), lead 9 Dec: the stack moved over the dimmed screen under a table's sheet takes its own taps —
+// a tap on the card's body does nothing and a tap on its Open runs the banner's action (a test alert has no place:
+// its answer sheet, §3.13.2 rule 1); neither falls through to the scrim under it, so the table's sheet stays open.
+test('[QA17 G-6; 01d v1.3.28 #133] a tap on the banner over a table\'s sheet acts on the banner only; the sheet stays open', async ({ page }, info) => {
+  runsHere(info);
+  const lang: Lang = 'en';
+  await page.route('**/commands/mark-table-ordering', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, data: { ordering: false } }) }));
+  await signInOn(page, hub().device, lang, 'Owner');
+  const h = hub();
+  const dev = { Authorization: `Bearer ${h.device2.token}` };
+  const login = await page.request.post(`${h.baseURL}/auth/pin`, { headers: dev, data: { staff_id: 'S_MGR', pin: PIN_MANAGER, takeover: true } });
+  expect(login.status(), await login.text()).toBe(200);
+  const headers = { ...dev, 'X-Session-Token': ((await login.json()) as { data: { session_token: string } }).data.session_token };
+  try {
+    await page.evaluate(() => (window.location.hash = '#/tables?floor=FL-R'));
+    await page.getByRole('button', { name: new RegExp(`^${TABLE}(,|$)`) }).first().click();
+    const sheet = page.locator('section.tv[role="dialog"][data-route-sheet]');
+    await expect(sheet).toBeVisible();
+    const hash = await page.evaluate(() => window.location.hash);
+    const sent = await page.request.post(`${h.baseURL}/commands/send-test-alert`, {
+      headers,
+      // eslint-disable-next-line no-restricted-syntax -- the e2e client has no Clock; the hub stamps its own time
+      data: { command_id: `e2e-qa17-room-tap-${info.project.name}-${process.pid}-${info.repeatEachIndex}-${info.retry}`, tenant_id: h.tenant_id, branch_id: h.branch_id, command_type: 'SendTestAlert', payload: { target: { kind: 'device', device_id: h.device.device_id } }, occurred_at: Date.now(), actor_id: 'S_MGR', device_id: h.device2.device_id },
+    });
+    expect(sent.status(), await sent.text()).toBe(200);
+    const card = page.locator('.abns .abn').first();
+    await expect(card).toBeVisible();
+    // the card's body (its title line, not a button): nothing happens, the sheet stays
+    const box = (await card.boundingBox())!;
+    await page.mouse.click(box.x + 24, box.y + box.height / 2);
+    await expect(sheet, '#133 (5): a tap on the banner never reaches the scrim under it').toBeVisible();
+    expect(await page.evaluate(() => window.location.hash)).toBe(hash);
+    // its Open: the banner's action (the answer sheet), on top; the table's sheet is still there under it
+    await card.locator('.btn--tone').click();
+    const answer = page.locator('.dlg[role="dialog"]');
+    await expect(answer, '#133 (5): the banner\'s action ran').toBeVisible();
+    await expect(sheet).toHaveCount(1);
+    expect(await page.evaluate(() => window.location.hash)).toBe(hash);
+    await answer.getByRole('button', { name: 'Close' }).first().click();
+    await expect(answer).toHaveCount(0);
+    await expect(sheet, '#133 (5): the table\'s sheet stays open').toBeVisible();
+  } finally {
+    await page.request.post(`${h.baseURL}/auth/logout`, { headers, data: {} });
+    await signOut(page, info, lang);
+  }
+});
