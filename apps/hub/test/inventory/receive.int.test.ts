@@ -154,6 +154,92 @@ describe('[08d #8] ReceiveGoods happy path', () => {
       expect(meter.fold, `fold, ${n} lines`).toBe(1 + 2 * n); // h1: 1 day_seq + per line 1 move insert + 1 cost upsert
     }
   });
+
+  it('[08d #8] statements: the writer\'s append = 1 seq read + 1 event row (D§6 "1 event") + the fold + 1 checkpoint UPDATE per projection (Dp-13: inventory\'s +1)', async () => {
+    kit = await startSheetKit();
+    const hub = kit.hub;
+    const meter = meterMoves(hub, 'receive-goods');
+    // every statement run inside the append of the command's inventory event, by its SQL
+    const runs: string[] = [];
+    let recording = false;
+    const prepare = hub.deps.db.prepare.bind(hub.deps.db);
+    hub.deps.db.prepare = ((sql: string) => {
+      const st = prepare(sql);
+      for (const m of ['get', 'all', 'run'] as const) {
+        const orig = st[m].bind(st) as (...a: unknown[]) => unknown;
+        (st as unknown as Record<string, unknown>)[m] = (...a: unknown[]) => {
+          if (recording) runs.push(sql);
+          return orig(...a);
+        };
+      }
+      return st;
+    }) as typeof hub.deps.db.prepare;
+    const writer = hub.deps.writer;
+    const run = writer.run.bind(writer);
+    writer.run = ((fn: Parameters<typeof run>[0]) =>
+      run((tx) =>
+        fn(
+          new Proxy(tx, {
+            get: (t, k) =>
+              k === 'append'
+                ? (drafts: Parameters<typeof t.append>[0]) => {
+                    const inv = drafts.some((d) => d.stream_type === 'inventory');
+                    recording = inv;
+                    try {
+                      return t.append(drafts);
+                    } finally {
+                      recording = false;
+                    }
+                  }
+                : Reflect.get(t, k),
+          }),
+        ),
+      )) as typeof writer.run;
+    const r = await receive(kit.storeKeeper, { lines: [kg(SX.beef, 1), kg(SX.ghee, 1)] });
+    expect(r.status, JSON.stringify(r.error)).toBe(200);
+    const projections = db().prepare("SELECT COUNT(*) FROM projection_checkpoints WHERE branch_id = 'branch-1'").pluck().get() as number;
+    const count = (re: RegExp) => runs.filter((q) => re.test(q)).length;
+    expect(count(/^\s*INSERT INTO events\b/)).toBe(1);
+    expect(count(/UPDATE projection_checkpoints/)).toBe(projections);
+    expect(meter.fold).toBe(1 + 2 * 2);
+    expect(runs).toHaveLength(1 + 1 + meter.fold! + projections);
+    const seq = db().prepare("SELECT seq FROM events WHERE event_type = 'GoodsReceived'").pluck().get() as number;
+    expect(db().prepare("SELECT last_seq FROM projection_checkpoints WHERE projection = 'inventory'").pluck().get()).toBe(seq);
+  });
+
+  it('[08d #8] price_total_minor stored canonically: "000160000" → "160000"', async () => {
+    kit = await startSheetKit();
+    const r = await receive(kit.storeKeeper, { lines: [kg(SX.beef, 1, { price_total_minor: '000160000' })] });
+    expect(r.status, JSON.stringify(r.error)).toBe(200);
+    expect(r.events).toHaveLength(1);
+    expect((r.events[0]!.payload['lines'] as unknown[])[0]).toMatchObject({ price_total_minor: '160000' });
+    expect(costRow(SX.beef)).toMatchObject({ avg_micro: '160000000' });
+  });
+
+  it('[08d #8] result after a G-10 unit change: the new unit\'s run only (g history not mixed in); unpriced in the new unit → null', async () => {
+    kit = await startSheetKit();
+    expect((await receive(kit.storeKeeper, { lines: [kg(SX.beef, 10, { price_total_minor: '1500000' })] })).status).toBe(200);
+    const inv = sheetInventory() as { items: Array<Record<string, unknown>>; prices: Array<Record<string, unknown>> };
+    inv.items = inv.items.map((i) => (i['stock_item_id'] === SX.beef ? { ...i, stock_unit: 'piece' } : i));
+    inv.prices = inv.prices.filter((p) => p['stock_item_id'] !== SX.beef);
+    useInventory(inv);
+    const unpriced = await receive(kit.storeKeeper, { lines: [{ stock_item_id: SX.beef, unit_name: 'piece', qty_num: 2 }] });
+    expect(unpriced.status, JSON.stringify(unpriced.error)).toBe(200);
+    expect(unpriced.result).toMatchObject({ lines: [{ stock_item_id: SX.beef, qty_stock_units: 2, todays_cost: null }] });
+    const priced = await receive(kit.storeKeeper, { lines: [{ stock_item_id: SX.beef, unit_name: 'piece', qty_num: 4, price_total_minor: '400000' }] });
+    expect(priced.status, JSON.stringify(priced.error)).toBe(200);
+    // piece run: 2 unpriced then 4 for Rs 4 000 → divRound(400 000 × 10⁶, 4) (on_hand 2 + the avg null → landed)
+    expect(priced.result).toMatchObject({ lines: [{ todays_cost: { unit_cost_micro: '100000000000', source: 'mwa' } }] });
+    expect(costRow(SX.beef)).toMatchObject({ avg_micro: '100000000000', on_hand_stock_units: 6, stock_unit: 'piece' });
+  });
+
+  it('[08d #8] a priced packet receipt: the fold keeps an average, the result shows the menu cost (G-6)', async () => {
+    kit = await startSheetKit();
+    const r = await receive(kit.storeKeeper, { lines: [{ stock_item_id: SX.packet, unit_name: 'pkt', qty_num: 1, price_total_minor: '99900' }] });
+    expect(r.status, JSON.stringify(r.error)).toBe(200);
+    expect(r.result).toMatchObject({ lines: [{ stock_item_id: SX.packet, todays_cost: { unit_cost_micro: '150000000', source: 'menu' } }] });
+    expect(costRow(SX.packet)).toMatchObject({ avg_micro: '99900000' });
+  });
 });
 
 const STORE_STAFF = 'S_STORE';
@@ -191,6 +277,8 @@ describe('[08d #9] ReceiveGoods errors', () => {
     expect(requireInventory(branchConfig()).inputs.dropped).toBe(2);
     const r = await receive(kit.storeKeeper, { lines: [kg(SX.beef, 1), kg(SX.ghee, 1)] });
     expect(r.status, JSON.stringify(r.error)).toBe(200);
+    expect(r.events).toHaveLength(1);
+    expect(r.result).toMatchObject({ lines: [{ stock_item_id: SX.beef }, { stock_item_id: SX.ghee }] });
     const lines = (r.result as { lines: Array<{ todays_cost: unknown }> }).lines;
     expect(lines[0]!.todays_cost).toBeNull();
     expect(lines[1]!.todays_cost).toMatchObject({ unit_cost_micro: '100000000', source: 'menu' });

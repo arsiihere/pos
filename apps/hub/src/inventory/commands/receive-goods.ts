@@ -177,7 +177,8 @@ export function registerReceiveGoods(app: FastifyInstance): void {
             stock_unit: tracked[i]!.stock_unit,
             ...qtys[i]!,
             ...(l.piece_count === undefined ? {} : { piece_count: l.piece_count }),
-            ...(l.price_total_minor === undefined ? {} : { price_total_minor: l.price_total_minor }),
+            // §5.3 decimal string, stored canonically ("000160000" → "160000"; 1 … 10¹⁰ checked by the wire)
+            ...(l.price_total_minor === undefined ? {} : { price_total_minor: BigInt(l.price_total_minor).toString() }),
             ...(l.confirm_large === undefined ? {} : { confirm_large: l.confirm_large }),
           })),
         };
