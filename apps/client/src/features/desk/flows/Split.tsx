@@ -3,6 +3,7 @@ import type { BillRef, SetSplitsPayload, Totals } from '../../billing/contracts'
 import { dt, DtText } from '../i18n';
 import { Ico, Kbd, Money, Num, Rs } from '../parts';
 import { RowTitle } from '../Rail';
+import { methodName } from '../PayCol';
 import type { DeskMethod } from '../keymap';
 import type { DeskBill, DeskSplit, PaymentModeRow } from '../data/types';
 import { SegLocal, Sheet } from './parts';
@@ -280,7 +281,7 @@ export function SplitPeople({ bill, method, dueNow }: { bill: DeskBill; method: 
         const done = s.state === 'closed';
         const now = s === open;
         const paid = s.payments.reduce((a, x) => a + (x.direction === 'in' ? x.amount_minor : -x.amount_minor), 0);
-        const how = [...new Set(s.payments.map((x) => (x.mode_id === 'cash' ? dt('pay.cash') : x.mode_name === 'Card' ? dt('pay.card') : x.mode_name)))].join(' + ');
+        const how = [...new Set(s.payments.map((x) => methodName({ mode_id: x.mode_id, name: x.mode_name }) /* ⚠️ 05 v1.0.76 QA17-20 */))].join(' + ');
         const amount = done ? paid : now && method !== null && dueNow !== null ? dueNow : (s.dues?.cash_due_minor ?? s.totals.cash.total_minor);
         return (
           <div key={s.split_no} className={`dk-person${done ? ' dk-person--done' : ''}${now ? ' is-sel' : ''}`} data-person={s.split_no}>

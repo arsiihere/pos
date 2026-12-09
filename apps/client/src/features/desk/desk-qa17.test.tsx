@@ -213,3 +213,16 @@ describe('[05 v1.0.76 QA17-16] the done panel\'s Next bill is live', () => {
     expect($('.dk-done')!.textContent).not.toMatch(/opens in|press Enter/i);
   });
 });
+
+describe('[05 v1.0.76 QA17-20] the "Card" word is translated where the kind is not known', () => {
+  afterEach(() => setLanguage('en'));
+  it('a mode named "Card · HBL" read without its kind (split people, Paid list, Today so far) → "کارڈ · HBL"', async () => {
+    const { methodName } = await import('./PayCol');
+    setLanguage('ur');
+    expect(methodName({ mode_id: 'card_hbl', name: 'Card · HBL' })).toBe('کارڈ · HBL');
+    expect(methodName({ mode_id: 'card_hbl', name: 'Card · HBL', kind: 'card' })).toBe('کارڈ · HBL');
+    expect(methodName({ mode_id: 'ep', name: 'Easypaisa' })).toBe('Easypaisa');
+    setLanguage('en');
+    expect(methodName({ mode_id: 'card_hbl', name: 'Card · HBL' })).toBe('Card · HBL');
+  });
+});

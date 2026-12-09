@@ -173,3 +173,45 @@ for (const which of ['Counter 1', 'Counter 2'] as const) {
     }
   });
 }
+
+// ⚠️ 05 v1.0.76 QA17-20 (counter part): the Urdu (Nastaliq) words draw well above a Latin line box: a desk line set at the
+// Latin 1.35 put تقسیم a line above its S key, ran "چیک کرنا باقی" into the money above it and the Enter chip into
+// "ادا ہو گیا · رسید پرنٹ". Every such Urdu text gets a Nastaliq line (≥ 1.8 × its size) and the chip its own room.
+test('[05 v1.0.76 QA17-20] Urdu counter: the key hints, the takings stats and the paid button give the Nastaliq words their line; the Enter chip never on the words', async ({ browser }, info: TestInfo) => {
+  t1RunsHere(info, 240_000);
+  test.skip(info.project.name !== 'kiosk', 'the counter (Windows kiosk) layout');
+  const lang: Lang = 'ur';
+  const run = t1Run('bag', info, lang);
+  const c = await screen(browser, { width: 1366, height: 768 });
+  try {
+    await rushOff(c.page);
+    await signInOn(c.page, hub().kiosk2, lang, 'Manager', '0123');
+    await shiftOpen(c.page, lang);
+    const { token } = await payLater(c.page, lang, run.items.main.name);
+    await toDesk(c.page);
+    const ratio = (sel: string) =>
+      c.page.locator(sel).first().evaluate((e) => { const cs = getComputedStyle(e); return parseFloat(cs.lineHeight) / parseFloat(cs.fontSize); });
+    expect.soft(await ratio('.dk-keys .dk-x-contents > span:last-child'), 'تقسیم and the other key hints: a Nastaliq line').toBeGreaterThanOrEqual(1.8);
+    expect.soft(await ratio('.dk-take small'), 'the takings labels (and "چیک کرنا باقی"): a Nastaliq line').toBeGreaterThanOrEqual(1.8);
+    await openOnDesk(c.page, token);
+    await c.page.keyboard.press('/');
+    const paid = c.page.locator('[data-paid]');
+    await expect(paid).toBeVisible();
+    expect.soft(await ratio('[data-paid]'), 'the paid button: a Nastaliq line').toBeGreaterThanOrEqual(1.8);
+    const clash = await paid.evaluate((b) => {
+      const kbd = b.querySelector('.tk-kbd')!.getBoundingClientRect();
+      const out: number[] = [];
+      for (const n of b.childNodes) {
+        if (n.nodeType !== Node.TEXT_NODE || n.textContent!.trim() === '') continue;
+        const r = document.createRange();
+        r.selectNodeContents(n);
+        for (const x of r.getClientRects()) if (x.left < kbd.right - 1 && kbd.left < x.right - 1 && x.top < kbd.bottom - 1 && kbd.top < x.bottom - 1) out.push(Math.round(x.width));
+      }
+      return out;
+    });
+    expect.soft(clash, 'the Enter chip never on "ادا ہو گیا · رسید پرنٹ"').toEqual([]);
+    expect(test.info().errors).toEqual([]);
+  } finally {
+    await closeAll(info, lang, c);
+  }
+});

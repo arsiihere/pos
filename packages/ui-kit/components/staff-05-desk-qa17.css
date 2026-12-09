@@ -1,0 +1,9 @@
+/* ⚠️ 05 v1.0.76 QA17-20 (counter part): the Nastaliq words draw well above a Latin 1.35 line box. On an Urdu desk the key
+   hints, the takings labels (with "چیک کرنا باقی") and the paid button get a Nastaliq line, and the Enter chip its own
+   room, so تقسیم sits beside its S key, the money never runs into the label under it and the chip never on the words. */
+[lang="ur"] .dk-keys { row-gap: 4px; align-items: baseline; }
+[lang="ur"] .dk-keys .dk-x-contents > span:last-child { line-height: 1.9; }
+[lang="ur"] .dk-take small { line-height: 1.9; }
+[lang="ur"] .dk-take > div { gap: 2px; }
+[lang="ur"] .dk-paid { line-height: 1.9; flex-wrap: wrap; row-gap: 0; }
+[lang="ur"] .dk-paid .tk-kbd { flex: none; margin-inline-start: 8px; }

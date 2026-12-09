@@ -564,7 +564,8 @@ export const walletName = (m: Pick<PaymentModeRow, 'wallet' | 'name'>) => (m.wal
  * from the built-in ids (`cash`, `card`).
  */
 export function methodName(m: { mode_id: string; name: string; kind?: string | null; wallet?: string | null }): string {
-  const kind = m.kind ?? (m.mode_id === 'cash' ? 'cash' : m.mode_id === 'card' ? 'card' : null);
+  // ⚠️ 05 v1.0.76 QA17-20: a mode named "Card …" read without its kind is a card too ("Card · HBL" → "کارڈ · HBL")
+  const kind = m.kind ?? (m.mode_id === 'cash' ? 'cash' : m.mode_id === 'card' || /^card\b/i.test(m.name) ? 'card' : null);
   if (kind === 'cash') return dt('pay.cash');
   if (kind === 'card') {
     const card = dt('pay.card');
