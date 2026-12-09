@@ -57,12 +57,12 @@ describe('[05 v1.0.41 DB-12, DB-22] return / refund contract layer', () => {
 
   it('a label per RETURN_REASONS code, in the hub\'s order', () => {
     expect(RETURN_REASON_CODES).toEqual(['cold', 'wrong_item', 'quality', 'late', 'other']);
-    expect(RETURN_REASONS.map((r) => EN[returnReasonKey(r)])).toEqual(['Cold', 'Wrong item', 'Quality', 'Late', 'Other']);
+    expect(RETURN_REASONS.map((r) => EN[returnReasonKey(r)])).toEqual(['Cold / not fresh', 'Wrong item served', 'Taste / quality', 'Took too long', 'Other'] // ⚠️ 05 v1.0.76 QA17 NIT 36: the return sheet's words);
   });
 
   it('the return_items request card reads the reason label, not the code', () => {
-    expect(reasonText('cold', { kind_label_key: 'alert.return_items.card' })).toBe('Cold');
-    expect(reasonText('wrong_item', { kind_label_key: 'alert.return_items.lock' })).toBe('Wrong item');
+    expect(reasonText('cold', { kind_label_key: 'alert.return_items.card' })).toBe('Cold / not fresh');
+    expect(reasonText('wrong_item', { kind_label_key: 'alert.return_items.lock' })).toBe('Wrong item served');
   });
 
   it('every key is in en and has an Urdu draft with the same placeholders', () => {

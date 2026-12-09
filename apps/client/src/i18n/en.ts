@@ -4205,10 +4205,11 @@ export const en = {
   'billing.report.credit_reason.price_error': 'Price error',
   'billing.report.credit_reason.other': 'Other',
   // ⚠️ 05 v1.0.41 DB-12, DB-22 (lane D2: return / refund from a closed bill)
-  'billing.return_reason.cold': 'Cold',
-  'billing.return_reason.wrong_item': 'Wrong item',
-  'billing.return_reason.quality': 'Quality',
-  'billing.return_reason.late': 'Late',
+  // ⚠️ 05 v1.0.76 QA17 NIT 36: the words the return sheet showed when picked (ret.r.*), everywhere
+  'billing.return_reason.cold': 'Cold / not fresh',
+  'billing.return_reason.wrong_item': 'Wrong item served',
+  'billing.return_reason.quality': 'Taste / quality',
+  'billing.return_reason.late': 'Took too long',
   'billing.return_reason.other': 'Other',
   'billing.report.full_refunds': 'Full refunds · {count}',
   'billing.report.payments': 'Payments by mode',

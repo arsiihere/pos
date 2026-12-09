@@ -710,6 +710,14 @@ describe('X / Z report', () => {
     expect(lineWith(doc, 'no disposition')).toMatch(/ 50$/);
   });
 
+  it('[05 v1.0.76 QA17 NIT 36] a return reason prints the words the cashier picked ("Took too long", never "Late")', () => {
+    const by_reason = [{ reason_code: 'late', count: 1, value_minor: 10_000 }, { reason_code: 'cold', count: 1, value_minor: 5_000 }];
+    const r = buildReportDoc(report({ credits: { count: 2, value_minor: 15_000, by_reason } }), names, ctx(48));
+    expect(lineWith(r, '  Took too long (1)')).toMatch(/ 100$/);
+    expect(lineWith(r, '  Cold / not fresh (1)')).toMatch(/ 50$/);
+    expect(texts(r).some((x) => /^ {2}Late \(/.test(x))).toBe(false);
+  });
+
   it('[05 v1.0.76 QA17 NIT 29] the 5% on wallets and card is "digital", never "card"', () => {
     const r = buildReportDoc(report({ sales: { ...report().sales, taxes: [{ tax_code: 'PST', label: 'PST', tax_profile_id: 'tp1', payment_class: 'digital', rate_bp: 500, tax_minor: 5_000 }] } }), names, ctx(48));
     expect(lineWith(r, 'PST 5% digital')).toMatch(/ 50$/);
