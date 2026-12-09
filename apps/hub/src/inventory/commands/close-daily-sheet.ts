@@ -96,8 +96,9 @@ interface ItemDay {
   transfer_in: number;
   waste_raw: number;
   waste_cooked: number;
+  /** the largest `order_seq` among ALL the item's rows of the day, any unit (S14: "after count" is by order, not unit) */
   last_order_seq: number;
-  /** a row of the day in another unit than the item's current one (G-7 b) */
+  /** a row of the day in another unit than the item's current one (G-7 b): left out of the sums */
   other_unit: boolean;
 }
 
@@ -147,7 +148,7 @@ function sheetSettings(): SheetSettings {
   };
 }
 
-/** Per item: the day's sums of its moves in its current unit, the largest `order_seq` among them, other-unit rows. */
+/** Per item: the day's sums of its moves in its current unit, the largest `order_seq` of any row, other-unit rows. */
 function sumMoves(moves: readonly MoveRow[], unitOf: (id: string) => Unit | undefined): Map<string, ItemDay> {
   const out = new Map<string, ItemDay>();
   for (const m of moves) {
@@ -156,6 +157,8 @@ function sumMoves(moves: readonly MoveRow[], unitOf: (id: string) => Unit | unde
       s = { received: 0, transfer_in: 0, waste_raw: 0, waste_cooked: 0, last_order_seq: 0, other_unit: false };
       out.set(m.stock_item_id, s);
     }
+    // S14 / Dp-4: a row in another unit still counts as a move after the count (never hidden); it only stays out of the sums
+    s.last_order_seq = Math.max(s.last_order_seq, m.order_seq);
     if (m.stock_unit !== unitOf(m.stock_item_id)) {
       s.other_unit = true;
       continue;
@@ -164,7 +167,6 @@ function sumMoves(moves: readonly MoveRow[], unitOf: (id: string) => Unit | unde
     else if (m.move === 'transfer_in') s.transfer_in += m.qty_stock_units;
     else if (m.move === 'waste_raw') s.waste_raw += m.qty_stock_units;
     else s.waste_cooked += m.qty_stock_units;
-    s.last_order_seq = Math.max(s.last_order_seq, m.order_seq);
   }
   return out;
 }
@@ -207,14 +209,23 @@ function closeDailySheet(ctx: CommandCtx, p: CloseDailySheetPayload): { events: 
   const afterCount = [...aIds.filter((id) => !confirm && after(id)), ...cookedIds.filter(after)].sort(byCodePoint);
   if (afterCount.length > 0) throw new DomainError('INVENTORY_MOVES_AFTER_COUNT', { stock_item_ids: afterCount });
 
-  // S12 (O-11): per A-item the earliest seq among its raw count and the counts of the cooked items whose explosion uses it
+  // S12 (O-11): per A-item the earliest seq among its raw count and the counts of the cooked items whose explosion uses it.
+  // G-7 (b) / AD-15: a cooked item with a row of the day in another unit (its waste left out of the sums) → every A-item
+  // of its explosion is `unit_changed` (baseline); the A-items in usage ∪ partial_items, every A-item when the explosion
+  // is partial with an empty partial_items (Dp-3 / v1.0 n-e's rule). Same explosion, in memory: no statement.
   const explode = (id: string, qty: bigint) => explodeStockItem(inv.inputs, id, qty);
   const countSeq = new Map(aIds.map((id) => [id, counts.get(id)!.seq]));
+  const cookedUnitChanged = new Set<string>();
   for (const c of cookedIds) {
     const seq = counts.get(c)!.seq;
-    for (const id of explode(c, 1n).usage.keys()) {
+    const ex = explode(c, 1n);
+    for (const id of ex.usage.keys()) {
       const cur = countSeq.get(id);
       if (cur !== undefined && seq < cur) countSeq.set(id, seq);
+    }
+    if (sums.get(c)?.other_unit === true) {
+      if (ex.status === 'partial' && ex.partial_items.size === 0) for (const id of aIds) cookedUnitChanged.add(id);
+      else for (const id of [...ex.usage.keys(), ...ex.partial_items]) cookedUnitChanged.add(id);
     }
   }
   const usage = theoreticalUsage(db, { business_day_id: p.business_day_id, count_seq_by_item: countSeq }); // 3 statements, once (Dp-5)
@@ -231,8 +242,9 @@ function closeDailySheet(ctx: CommandCtx, p: CloseDailySheetPayload): { events: 
     return {
       stock_item_id: id,
       stock_unit,
-      // G-7 (b) / G-10: a row of the day in another unit, or a fold in another unit → baseline
-      unit_changed: s?.other_unit === true || (row !== undefined && row.stock_unit !== stock_unit),
+      // G-7 (b) / G-10: a row of the day in another unit (its own, or a cooked item's it explodes into), or a fold in
+      // another unit → baseline
+      unit_changed: s?.other_unit === true || cookedUnitChanged.has(id) || (row !== undefined && row.stock_unit !== stock_unit),
       received: s?.received ?? 0,
       transfer_in: s?.transfer_in ?? 0,
       user_waste_raw: s?.waste_raw ?? 0,
