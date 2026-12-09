@@ -169,9 +169,12 @@ describe('[08d #11] RecordWaste', () => {
     kit = await startSheetKit();
     const r = await waste(kit.storeKeeper, raw(SX.beef, 'kg', 1, { reason: 'other', note: 'rat' }));
     expect(r.status, JSON.stringify(r.error)).toBe(200);
+    expect(r.events).toHaveLength(1);
     expect(r.events[0]!.payload).toMatchObject({ qty_stock_units: 1_000, reason: 'other', note: 'rat', unit_cost_micro: '160000000', unit_cost_source: 'menu' });
     const noNote = await waste(kit.storeKeeper, raw(SX.beef, 'kg', 1, { reason: 'other' }));
     expect([noNote.status, noNote.error?.code]).toEqual([400, 'VALIDATION_FAILED']);
+    const long = await waste(kit.storeKeeper, raw(SX.beef, 'kg', 1, { note: 'x'.repeat(201) }));
+    expect([long.status, long.error?.code]).toEqual([400, 'VALIDATION_FAILED']);
     expect(wastes()).toBe(1);
   });
 
@@ -179,6 +182,7 @@ describe('[08d #11] RecordWaste', () => {
     kit = await startSheetKit();
     const r = await waste(kit.storeKeeper, cooked(SX.payeCooked, 6));
     expect(r.status, JSON.stringify(r.error)).toBe(200);
+    expect(r.events).toHaveLength(1);
     expect(r.events[0]!.payload).toMatchObject({
       business_day_id: kit.business_day_id,
       stage: 'cooked',
@@ -273,6 +277,7 @@ describe('[08d #10] RecordWaste cooked with business_day_id (Dp-4: the count\'s 
     const { closed, opened } = await nextSheetDay(kit);
     const today = await waste(kit.storeKeeper, cooked(SX.payeCooked, 1, { business_day_id: opened.business_day_id }));
     expect(today.status, JSON.stringify(today.error)).toBe(200);
+    expect(today.events).toHaveLength(1);
     expect(today.events[0]!.payload).toMatchObject({ business_day_id: opened.business_day_id, business_date: opened.business_date });
     const r = await waste(kit.storeKeeper, cooked(SX.payeCooked, 1, { business_day_id: closed.business_day_id }));
     expect([r.status, r.error?.code, r.error?.details['permission']]).toEqual([403, 'PERMISSION_DENIED', 'close-daily-sheet']);
@@ -295,6 +300,29 @@ describe('[08d #10] RecordWaste cooked with business_day_id (Dp-4: the count\'s 
     expect([unknown.status, unknown.error]).toEqual([404, { code: 'BUSINESS_DAY_NOT_FOUND', details: { business_day_id: 'NO-SUCH-DAY' } }]);
     const rawDay = await waste(kit.manager, raw(SX.ghee, 'g', 1, { business_day_id: d1.closed.business_day_id }));
     expect([rawDay.status, rawDay.error?.code]).toEqual([400, 'VALIDATION_FAILED']);
+    expect(wastes()).toBe(0);
+  });
+
+  it('[08d #10] a day neither open nor closed (a later day opened over it) → 409 not_closed', async () => {
+    kit = await startSheetKit();
+    const earlier = kit.business_day_id;
+    // an odd store: a second BusinessDayOpened appended without a close of the first (the engine holds the new day)
+    kit.hub.deps.writer.run((tx) =>
+      tx.append([
+        {
+          stream_type: 'hub',
+          stream_id: 'branch-1',
+          event_type: 'BusinessDayOpened',
+          schema_version: 2,
+          payload: { business_date: '2099-01-01', stock_units: {}, draws: {} },
+          occurred_at: kit!.hub.clock.branchNow(),
+          actor_id: 'S_MGR',
+          device_id: 'hub',
+        },
+      ]),
+    );
+    const r = await waste(kit.manager, cooked(SX.payeCooked, 1, { business_day_id: earlier }));
+    expect([r.status, r.error]).toEqual([409, { code: 'INVENTORY_DAY_NOT_ALLOWED', details: { business_day_id: earlier, reason: 'not_closed' } }]);
     expect(wastes()).toBe(0);
   });
 });

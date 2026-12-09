@@ -133,6 +133,8 @@ describe('[08d #10] ReceiveTransfer', () => {
     useInventory(inv);
     const r = await transfer(kit.storeKeeper, { from_label: CK, lines: [{ stock_item_id: SX.packet, unit_name: 'g', qty_num: 500 }] });
     expect(r.status, JSON.stringify(r.error)).toBe(200);
+    expect(r.events).toHaveLength(1);
+    expect(r.result).toMatchObject({ lines: [{ stock_item_id: SX.packet, qty_stock_units: 500 }] });
     expect((r.events[0]!.payload['lines'] as unknown[])[0]).toMatchObject({ qty_stock_units: 500, unit_cost_micro: null, unit_cost_source: null });
     expect((r.result as { lines: Array<{ todays_cost: unknown }> }).lines[0]!.todays_cost).toBeNull();
   });
@@ -188,6 +190,22 @@ describe('[08d #10] ReceiveTransfer', () => {
     expect(meter.fold).toBe(1 + 2 * 1);
     const again = await transfer(kit.storeKeeper, payload, 'xfer-same');
     expect(again.result).toEqual(first.result);
+    expect(transfers()).toBe(1);
+  });
+
+  it('[08d #10] the S4 weigh rule on a packet with must_weigh_on_receipt (AD-b, script as §6.1): pkt → weigh_required; qty_stock_units outside 1 … 10⁹ → 400', async () => {
+    kit = await startSheetKit();
+    expect((await transfer(kit.storeKeeper, { from_label: CK, lines: [{ stock_item_id: SX.packet, unit_name: 'g', qty_num: 1, qty_den: 3 }] })).error?.code).toBe('VALIDATION_FAILED');
+    const big = await transfer(kit.storeKeeper, { from_label: CK, lines: [pkt(2_000_000)] }); // 2·10⁹ g
+    expect([big.status, big.error?.code]).toEqual([400, 'VALIDATION_FAILED']);
+    const inv = sheetInventory() as { items: Array<Record<string, unknown>> };
+    inv.items = inv.items.map((i) => (i['stock_item_id'] === SX.packet ? { ...i, must_weigh_on_receipt: true } : i));
+    useInventory(inv);
+    expect(await transfer(kit.storeKeeper, { from_label: CK, lines: [pkt(1)] }).then((r) => [r.status, r.error])).toEqual([
+      422,
+      { code: 'CONFIG_REFERENCE_INVALID', details: { field: 'lines.0.unit_name', reason: 'weigh_required' } },
+    ]);
+    expect((await transfer(kit.storeKeeper, { from_label: CK, lines: [{ stock_item_id: SX.packet, unit_name: 'kg', qty_num: 1 }] })).status).toBe(200);
     expect(transfers()).toBe(1);
   });
 });

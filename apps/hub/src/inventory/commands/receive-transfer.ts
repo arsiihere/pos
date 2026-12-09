@@ -45,8 +45,8 @@ export function registerReceiveTransfer(app: FastifyInstance): void {
             stock_item_id: l.stock_item_id,
             stock_unit: tracked[i]!.stock_unit,
             ...qtys[i]!,
-            unit_cost_micro: costs[i] === null ? null : costs[i]!.unit_cost_micro.toString(),
-            unit_cost_source: costs[i] === null ? null : ('menu' as const),
+            unit_cost_micro: costs[i]?.unit_cost_micro.toString() ?? null,
+            unit_cost_source: (costs[i] ?? null) === null ? null : ('menu' as const),
             ...(l.confirm_large === undefined ? {} : { confirm_large: l.confirm_large }),
           })),
         };
@@ -55,7 +55,7 @@ export function registerReceiveTransfer(app: FastifyInstance): void {
           lines: payload.lines.map((l, i) => ({
             stock_item_id: l.stock_item_id,
             qty_stock_units: qtys[i]!.qty_stock_units,
-            todays_cost: toTodaysCostWire(costs[i]!, tracked[i]!.stock_unit),
+            todays_cost: toTodaysCostWire(costs[i] ?? null, tracked[i]!.stock_unit),
           })),
         };
         return {
