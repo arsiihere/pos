@@ -293,6 +293,18 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
     };
   }, [read]);
 
+  /**
+   * G-18 (a) / Dp-21: open another day by its id (the hub's `closable_day`: last night's day, still without a sheet);
+   * the screen then shows that day, so its counts carry that `business_day_id` (Dp-12).
+   */
+  const openDay = useCallback(
+    (id: string) => {
+      dayId.current = id;
+      void read();
+    },
+    [read],
+  );
+
   const view = load.status === 'ready' ? load.view : null;
   const key = view === null ? null : draftKey(shell.meta.branchId, view.business_day_id, staffId);
   const [draftState, setDraftState] = useState<{ key: string | null; d: Draft }>({ key: null, d: EMPTY_DRAFT });
@@ -331,6 +343,8 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
   }
   const v = load.view;
   const dayIdNow = v.business_day_id;
+  // G-18 (a): on the open day, the latest closed day still without a sheet (the hub's; null when none)
+  const lastNight = v.day_state === 'open' ? v.closable_day : null;
 
   const defaultUnit = (id: string): string => {
     const a = v.a_items.find((x) => x.stock_item_id === id);
@@ -562,6 +576,11 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
           <p className="pos-hint">{t('inventory.count.help_keep')}</p>
           {v.day_state === 'closed' && <p className="pos-hint">{t('inventory.count.help_last_night')}</p>}
           {v.day_state === 'closed' && <p className="pos-hint">{t('inventory.count.help_morning')}</p>}
+          {lastNight !== null && (
+            <button type="button" className="pos-btn inv__lastnight" onClick={() => openDay(lastNight.business_day_id)}>
+              {fill(t('inventory.count.last_night_day'), { date: lastNight.business_date })}
+            </button>
+          )}
         </div>
       )}
 

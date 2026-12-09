@@ -5612,6 +5612,7 @@ export const en = {
   'inventory.count.help_total': 'Count everything, everywhere — one total',
   'inventory.count.help_last_night': 'Enter last night\'s count',
   'inventory.count.help_morning': 'Counted this morning? Tick Estimated',
+  'inventory.count.last_night_day': 'Count last night\'s day ({date})',
   'inventory.count.help_keep': 'Count only what you keep',
   'inventory.count.zero': '0',
   'inventory.count.save': 'Save counts',

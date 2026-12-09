@@ -65,6 +65,7 @@ Every 08d device Inventory screen string (08 v1.4 Part D §8.1, S18; Dp-4, Dp-6,
 | `inventory.count.help_total` | Count everything, everywhere — one total | سب جگہ کا ملا کر ٹوٹل لکھیں |
 | `inventory.count.help_last_night` | Enter last night's count | کل رات کی گنتی درج کریں |
 | `inventory.count.help_morning` | Counted this morning? Tick Estimated | آج صبح گنا؟ اندازہ پر نشان لگائیں |
+| `inventory.count.last_night_day` | Count last night's day ({date}) | گزشتہ رات کا دن گنیں ({date}) |
 | `inventory.count.help_keep` | Count only what you keep | صرف وہ گنیں جو آپ رکھ رہے ہیں |
 | `inventory.count.zero` | 0 | — |
 | `inventory.count.save` | Save counts | گنتی محفوظ کریں |
