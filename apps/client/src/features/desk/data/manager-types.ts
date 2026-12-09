@@ -1,5 +1,5 @@
 import type { HubResult } from '../../../api/hub-admin';
-import type { CashNotes, CloseBusinessDayResult, CloseShiftResult, CountShiftResult, HandoverCountResult, NotReceivedReason, RecordCardSettlementResult, ZPrintView } from '../../billing/contracts';
+import type { CashNotes, CloseBusinessDayResult, CloseShiftResult, CountShiftResult, HandoverCountResult, KitchenOrderRow, NotReceivedReason, RecordCardSettlementResult, ZPrintView } from '../../billing/contracts';
 import type { CardSettlementRow, DeskShift, MoneyFlagRow, ToVerifyRow } from './types';
 
 // 05 v1.0.43 DU-20 – DU-24 (shift + Manager tools): what My shift and Manager tools read and write — desk-build's
@@ -143,6 +143,8 @@ export interface DayCheck {
   unbilled: Array<{ order_ids: string[]; identifier: string; due_minor: number; open_minutes: number; confirmed: boolean }>;
   /** ⚠️ 05 v1.0.74 QA16-17: the held rounds (the X's `held_orders`) — named in the unpaid row up front; absent = none */
   held?: Array<{ identifier: string; lines: Array<{ name: string; units: number }> }>;
+  /** ⚠️ 05 v1.0.76 QA17-19: the kitchen still working (the X's `kitchen_open`); absent = none / an older hub */
+  kitchen?: { unfired_paid: KitchenOrderRow[]; cooking: KitchenOrderRow[]; waiting: KitchenOrderRow[]; late: KitchenOrderRow[] };
   /** ⚠️ 05 v1.0.50 S1 (DB-28): one row per card METHOD (a blocker until typed, while the branch's card check is on) */
   card: CardSettlementRow[];
   /** DB-4: unverified + flagged wallet payments (warn, never block) */
@@ -154,6 +156,8 @@ export interface DayCheck {
    *  `from_business_date`) — listed "To verify · from <day>", counted in the row (never green while one is open) */
   /** ⚠️ 05 v1.0.68 QA11-8: + `z_no`, the DR that closed that day session (absent from an older hub) */
   verify_from?: Array<{ business_date: string; z_no?: number; mode_name: string; name: string; amount_minor: number }>;
+  /** ⚠️ 05 v1.0.76 QA17-13: today's wallet payments still to verify (already in `verify.count`), each named */
+  verify_today?: Array<{ mode_name: string; name: string; amount_minor: number }>;
   fiscal_pending: number;
   /** ⚠️ 05 v1.0.47 QA-13 (F42): every invoice of the day is `not_required` (none sent, waiting or refused): "Not needed" */
   fiscal_not_needed?: boolean;

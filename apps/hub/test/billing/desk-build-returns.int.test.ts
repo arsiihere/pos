@@ -722,8 +722,8 @@ describe('[05 v1.0.70 QA12-3] an approved return\'s give-back is on the counter\
     expect(table).toMatch(/^T\d+$/);
     for (const q of [table, sale, 'C000001']) expect((await openBills(q)).give_backs?.map((x) => x.return_id), `q=${q}`).toEqual([return_id]);
     expect((await openBills('Token 99')).give_backs).toEqual([]);
-    // a fixed number of statements: open-bills' 3 + the give-backs' 1
-    expect(await handlerStatementsOf('open-bills')).toBe(4);
+    // a fixed number of statements: open-bills' 3 + the give-backs' 1 + the day DR's 1 (⚠️ 05 v1.0.76 QA17-8)
+    expect(await handlerStatementsOf('open-bills')).toBe(5);
     ok(await post(hub, cashier, 'record-return-refund', 'RecordReturnRefund', { return_id }));
     expect((await openBills()).give_backs).toEqual([]);
   });

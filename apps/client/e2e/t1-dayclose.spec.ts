@@ -121,7 +121,16 @@ for (const lang of LANGS) {
       await settleCards(api);
       // ⚠️ 05 v1.0.43 DU-24 (owner 2026-11-29 DESK-UI): Close the day is a checklist; all green → type CLOSE → Close day
       await page.evaluate(() => (window.location.hash = '#/day-close'));
+      // ⚠️ 05 v1.0.76 QA17-19: the paid pickup is not fired yet (it fires near its time) — "Kitchen still working" holds
+      // the close until the manager carries it to the next day, with a confirm that names it (T1 #26: it stays open)
+      await expect(page.locator('[data-check-row="kitchen_unfired"]')).toContainText(token, { timeout: 20_000 });
       const word = page.locator('#dk-close-word');
+      await expect(word, 'QA17-19: no Close zone while paid food is not fired').toHaveCount(0);
+      await page.locator('[data-kitchen-carry]').click();
+      await expect(page.locator('[data-kitchen-carry-dlg]')).toContainText(token);
+      await page.locator('[data-kitchen-carry-dlg] [data-kitchen-carry-yes]').click();
+      const tick = page.locator('[data-kitchen-tick] input');
+      if ((await tick.count()) > 0) await tick.check();
       await expect(word).toBeVisible({ timeout: 20_000 });
       await word.fill('CLOSE');
       await page.locator('.dk-zone .tk-btn--danger').click();

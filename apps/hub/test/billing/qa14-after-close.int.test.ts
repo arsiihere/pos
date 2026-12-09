@@ -184,4 +184,23 @@ describe('[05 v1.0.72 QA14-21] same-date days: the previous day by its DR', () =
     const row = open.bills.find((b) => b.seating_id === t.seating_id)!;
     expect(row).toMatchObject({ from_earlier_day: true, from_dr: 'DR-0001' });
   });
+
+  // ⚠️ 05 v1.0.76 QA17-8 (MINOR, lead ruling): the counter header shows the day ("Day 9 Dec · DR-0002"); a cashier's
+  // open-bills read names the open day and its day report (additive `day`, R29)
+  it('[05 v1.0.76 QA17-8] open-bills names the open day: Day 1 → DR-0001; a same-date Day 2 → DR-0002 (a cashier reads it)', async () => {
+    await start();
+    const entry = currentConfigEntry()!;
+    swapBranchConfig({ ...entry, config: { ...entry.config, day_min_gap_hours: 0 } });
+    const a = await drawer(STAFF.cashier, 'Counter 1');
+    const m = signIn(hub, STAFF.manager);
+    const day1 = await read<{ day?: { business_date: string; dr: string } | null }>(a.who, '/queries/open-bills');
+    expect(day1.day).toEqual({ business_date: expect.any(String), dr: 'DR-0001' });
+    ok(await post(hub, a.who, 'count-shift', 'CountShift', { shift_id: a.shift_id, counted_minor: 0 }));
+    ok(await post(hub, m, 'record-card-settlement', 'RecordCardSettlement', { mode_id: 'card', typed_total_minor: 0 }));
+    ok(await post(hub, m, 'close-business-day', 'CloseBusinessDay', {}));
+    hub.clock.advance(60_000);
+    openDay(hub, { menu: menu(billingDoc()), stock: { [FX.stock]: 1_000_000, [VX.naanStock]: 1_000 } });
+    const day2 = await read<{ day?: { business_date: string; dr: string } | null }>(m, '/queries/open-bills');
+    expect(day2.day).toEqual({ business_date: day1.day!.business_date, dr: 'DR-0002' });
+  });
 });

@@ -61,6 +61,8 @@ export interface OpenBillsDesk {
   read_at: number;
   /** ⚠️ 05 v1.0.70 QA12-3: approved returns still to give back (To pay's "Give back" rows) */
   give_backs?: GiveBackView[];
+  /** ⚠️ 05 v1.0.76 QA17-8: the open day and its day report (the counter header); null: none open or an older hub */
+  day?: { business_date: string; dr: string } | null;
 }
 
 /** §6.1 payment; `reference` = the code / reference text when the hub gives it (U-8: it gives `has_reference` only),
