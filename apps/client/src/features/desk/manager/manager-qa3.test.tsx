@@ -5,6 +5,7 @@ import { setLanguage } from '../../../i18n';
 import { createManagerFixture } from '../testing/manager-fake';
 import type { DayCheck, ManagerData, TrailRow } from '../data/manager-types';
 import { MoneyTrail } from './MoneyTrail';
+import { trailRow } from '../data/manager-live';
 import { DayClose, type DayCloseProps } from './DayClose';
 
 // 05 v1.0.50 (DESK QA round 3, docs/reviews/05-desk-qa3.md): the manager phone and Manager tools — each test replays
@@ -165,6 +166,34 @@ describe('[05 v1.0.50 QD-13, R3-21] Money trail: the advance row names its recip
     const by = $$('.dk-side .dk-kv').map((k) => k.textContent);
     // ⚠️ 05 v1.0.65 QA10-18 (R10-18): per kind under the name; the service charge still nets on + off + on
     expect(by).toEqual(['Sana· 3', 'Service chargeRs 530', 'Imran· 1', 'AdvancesRs 2,000']);
+  });
+});
+
+// ⚠️ 05 v1.0.76 QA17-14 (MINOR, lead ruling): a comp and its undo are a pair — the undo reads "Comp removed" and takes
+// the money back (−Rs 120), on the row and in By person (QA: two "Free item T2 Rs 120" rows, Nadia "Free item Rs 120")
+describe('[05 v1.0.76 QA17-14] Money trail: the comp and its undo (Comp removed) net out', () => {
+  it('Bilal comps a Raita Rs 120 on T2, Nadia charges it again → "Free item Rs 120" + "Comp removed −Rs 120"; By person signed', async () => {
+    const data = createManagerFixture();
+    const base = { at: NOW, bill_id: 'B2', bill: 'T2', amount_minor: 12_000, approved: null };
+    data.moneyTrail = async () =>
+      ok([
+        { ...base, id: 'C1', kind: 'free', reason: '', asked: { name: 'Bilal', device: 'Tablet 2' } },
+        { ...base, id: 'C2', kind: 'free', on: false, reason: '', asked: { name: 'Nadia', device: 'Counter 1' } },
+      ]);
+    data.moneyFlags = async () => ok([]);
+    m.render(<MoneyTrail data={data} online now={() => NOW} utcOffsetMs={PKT} onNavigate={() => undefined} toast={() => undefined} />);
+    await flush(8);
+    const cells = $$('.dk-tbl tbody tr').map((tr) => [...tr.querySelectorAll('td')].slice(1, 4).map((td) => td.textContent));
+    expect(cells).toEqual([
+      ['Free item', 'T2', 'Rs 120'],
+      ['Comp removed', 'T2', '−Rs 120'],
+    ]);
+    expect($$('.dk-side .dk-kv').map((k) => k.textContent)).toEqual(['Bilal· 1', 'Free itemRs 120', 'Nadia· 1', 'Free item−Rs 120']);
+  });
+
+  it('the hub\'s comp_removed audit row is that undo (on: false)', () => {
+    const r = trailRow({ event_id: 'E1', action: 'comp_removed', recorded_at: NOW, subject_type: 'bill', subject_id: 'B2', amount_minor: 12_000, reason: 'comped_by_mistake', actor_name: 'Nadia', actor_staff_id: 'S-N', approver_staff_id: null, detail_json: '{}', bill_identifier: 'T2' } as unknown as Parameters<typeof trailRow>[0]);
+    expect(r).toMatchObject({ kind: 'free', on: false, amount_minor: 12_000 });
   });
 });
 

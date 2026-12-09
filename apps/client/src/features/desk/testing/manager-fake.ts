@@ -33,7 +33,7 @@ export interface ShiftFixture extends ShiftData {
 }
 
 /** ⚠️ 05 v1.0.54 R5-39: `expected` (the drawer's cash) and `notReceived` (wallet money marked Not received) for QA's replay */
-export function createShiftFixture(o: { none?: boolean; expected?: number; notReceived?: number } = {}): ShiftFixture {
+export function createShiftFixture(o: { none?: boolean; expected?: number; notReceived?: number; pettyIn?: number; toSafe?: number } = {}): ShiftFixture {
   const EXPECTED = o.expected ?? EXPECTED_MINOR;
   const calls: ShiftFixture['calls'] = [];
   let closed = false;
@@ -52,13 +52,17 @@ export function createShiftFixture(o: { none?: boolean; expected?: number; notRe
         : { mode_id: 'cash', mode_name: 'Cash', mode_kind: 'cash', payment_class: 'cash', in_minor: null, out_minor: null, change_minor: null, payments_count: 96, by: [] },
       { mode_id: 'card', mode_name: 'Card', mode_kind: 'card', payment_class: 'digital', in_minor: 4_820_000, out_minor: 0, change_minor: 0, payments_count: 36, by: [] },
     ],
-    petty: [{ entry_id: 'P-1', kind: 'out', amount_minor: 40_000, category_name: 'Supplies', paid_to: null, advance_staff_name: null, settled: false }],
+    petty: [
+      { entry_id: 'P-1', kind: 'out', amount_minor: 40_000, category_name: 'Supplies', paid_to: null, advance_staff_name: null, settled: false },
+      // ⚠️ 05 v1.0.76 QA17-4: petty cash in (a test's option)
+      ...(o.pettyIn === undefined ? [] : [{ entry_id: 'P-2', kind: 'in' as const, amount_minor: o.pettyIn, category_name: 'Supplies', paid_to: null, advance_staff_name: null, settled: false }]),
+    ],
     open_advances_minor: 100_000,
     handovers: [],
     counted_minor: null,
     expected_minor: null,
     variance_minor: null,
-    cash_to_safe: { count: 0, amount_minor: 0, entries: [] }, // DB-9
+    cash_to_safe: o.toSafe === undefined ? { count: 0, amount_minor: 0, entries: [] } : { count: 1, amount_minor: o.toSafe, entries: [] }, // DB-9; ⚠️ 05 v1.0.76 QA17-4
     drawer_name: 'Counter 1', // ⚠️ 05 v1.0.48 QB-11 (R2-28): the shift view names the drawer's device
     drawer_held_by: null, // DB-20
     limits: { petty_cash_limit_minor: 500_000, advance_daily_cap_minor: 500_000, drawer_drop_limit_minor: 10_000_000 }, // DB-20

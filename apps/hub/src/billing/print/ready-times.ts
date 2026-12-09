@@ -49,6 +49,14 @@ export function tokenReadyAt(orders: readonly ReceiptOrder[]): number | null {
   return tokenReadyOf(orders.map((o) => ({ cancelled_at: null, ready_at_ms: o.ready_at_ms })));
 }
 
+/**
+ * ⚠️ 05 v1.0.76 QA17 NIT 40: the receipt's "Ready ~" text — the stored time (L1) while it is still ahead of the print;
+ * a time already past (Token 4 printed 4:37, "Ready ~4:24") is not printed: the slip says "Show this at pickup".
+ */
+export function receiptReadyText(ready: number | null, now: number, utc_offset_ms: number): string | null {
+  return ready === null || ready < now ? null : clock12(ready, utc_offset_ms);
+}
+
 export interface ReceiptOrder {
   order_type: 'dine_in' | 'takeaway' | 'parking';
   placed_by: string;
@@ -78,6 +86,6 @@ export function receiptLabels(
   return {
     type_label: id === null ? null : customerLabel(kitchenBarText(id)), // ⚠️ 05 v1.0.54 QA5-18 guard
     waiter_name: o.head.seating !== null && first !== undefined ? nameOf(first.placed_by) : null,
-    token_block: token === null ? null : { token, ready_text: ready === null ? null : clock12(ready, o.utc_offset_ms) },
+    token_block: token === null ? null : { token, ready_text: receiptReadyText(ready, o.now, o.utc_offset_ms) },
   };
 }

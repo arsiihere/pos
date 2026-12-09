@@ -4205,10 +4205,11 @@ export const en = {
   'billing.report.credit_reason.price_error': 'Price error',
   'billing.report.credit_reason.other': 'Other',
   // ⚠️ 05 v1.0.41 DB-12, DB-22 (lane D2: return / refund from a closed bill)
-  'billing.return_reason.cold': 'Cold',
-  'billing.return_reason.wrong_item': 'Wrong item',
-  'billing.return_reason.quality': 'Quality',
-  'billing.return_reason.late': 'Late',
+  // ⚠️ 05 v1.0.76 QA17 NIT 36: the words the return sheet showed when picked (ret.r.*), everywhere
+  'billing.return_reason.cold': 'Cold / not fresh',
+  'billing.return_reason.wrong_item': 'Wrong item served',
+  'billing.return_reason.quality': 'Taste / quality',
+  'billing.return_reason.late': 'Took too long',
   'billing.return_reason.other': 'Other',
   'billing.report.full_refunds': 'Full refunds · {count}',
   'billing.report.payments': 'Payments by mode',
@@ -4600,6 +4601,7 @@ export const en = {
   'shell.back': 'Back',
   'shell.me.switch': 'Switch user',
   'shell.me.switch_sub': 'Hand the counter to someone else',
+  'shell.me.switch_sub_tablet': 'Hand the tablet to someone else', // ⚠️ 05 v1.0.76 QA17-17
   'shell.me.lock': 'Lock screen',
   'shell.me.lock_sub': 'Your orders stay as they are',
   'shell.me.shift': 'My shift',
@@ -4851,6 +4853,23 @@ export const en = {
   'billing.day_close.requests_waiting': 'Requests waiting for a manager', // ⚠️ 05 v1.0.57 P6 (R6-8): voids, discounts, reopens, …
   'billing.day_close.carried': 'Carried from an earlier day · {mode} · {name}', // ⚠️ 05 v1.0.62 QA9-11 (R9-11)
   'billing.day_close.verify_from': 'To verify · from {day} · {mode} · {name}', // ⚠️ 05 v1.0.65 QA10-6 (R10-6)
+  'billing.day_close.verify_today': 'To verify · today · {mode} · {name}', // ⚠️ 05 v1.0.76 QA17-13
+  'billing.day_close.kitchen_unfired': 'Paid food the kitchen never got', // ⚠️ 05 v1.0.76 QA17-19
+  'billing.day_close.kitchen_unfired_bad': '{n} paid · not sent to the kitchen. Fire it on the Pass, give it back with a refund on the Cash desk, or carry it.',
+  'billing.day_close.kitchen_unfired_carried': 'Carried by the manager · the kitchen still makes it',
+  'billing.day_close.kitchen': 'Kitchen still working',
+  'billing.day_close.kitchen_ok': 'Nothing cooking, waiting or late',
+  'billing.day_close.kitchen_warn': '{n} still cooking, not handed over or late · tick when you have checked',
+  'billing.day_close.kitchen_ticked': 'Checked with the kitchen',
+  'billing.day_close.kitchen_tick': 'I checked with the kitchen',
+  'billing.day_close.kitchen_carry': 'Carry · the kitchen still makes it',
+  'billing.day_close.kitchen_carry_q': 'Close the day with paid food not made?',
+  'billing.day_close.kitchen_carry_p': '{list}. The customer has paid. Make sure the kitchen makes it after the close.',
+  'billing.day_close.kitchen_carry_yes': 'Yes, carry it',
+  'billing.day_close.k.cooking': 'Cooking',
+  'billing.day_close.k.waiting_tk': 'Not handed over',
+  'billing.day_close.k.waiting_dine': 'Not served',
+  'billing.day_close.k.late': 'Late {n} min',
   'desk.today.petty_in': 'Petty cash in', // ⚠️ 05 v1.0.57 P13 (R6-30)
   'billing.desk.left': 'Left:', // ⚠️ 05 v1.0.49 QC-1 (R2-15): a part-paid bill, per method
   'billing.desk.left_or': 'or',
@@ -4867,6 +4886,8 @@ export const en = {
   'billing.desk.check_printing_on': 'Check bill printing on {printer}',
   'billing.desk.check_reprint': 'Print the new check bill',
   'billing.desk.ctx_shift': 'Shift since {t} · {drawer} drawer',
+  'billing.desk.ctx_day': 'Day {d} · {dr}', // ⚠️ 05 v1.0.76 QA17-8
+  'billing.desk.badge_back': 'Back · approved', // ⚠️ 05 v1.0.76 QA17-9
   'billing.desk.shift_since': 'Since {t} · {drawer} drawer · started with {n}',
   'billing.desk.shift_since_anon': 'Since {t} · started with {n}',
   'billing.desk.receipt_on': 'Receipt printing on {printer}',
@@ -4946,6 +4967,7 @@ export const en = {
   'alerts.amount_over': 'Extra {amount}', // ⚠️ 05 v1.0.61 QA8-3 (R8-3): "Extra Rs 62" / "Short Rs …" (the ruling's words)
   // ---- 05 v1.0.48 QA2 (client manager tools, phone, activity log) ----
   'desk.trail.sc_on': 'Service charge on', // QB-10 (R2-13): the trail row of an add ("Service charge off" is trail.k.service)
+  'desk.trail.comp_removed': 'Comp removed', // ⚠️ 05 v1.0.76 QA17-14
   'desk.today.advances': 'Staff advances', // QB-7 (R2-8): Today so far, the day's approved advances
   'desk.today.given_back': 'Given back (returns)', // ⚠️ 05 v1.0.61 QA8-25
   'billing.desk.disc_pct_sub': '{pct} of the subtotal', // ⚠️ 05 v1.0.61 QA8-24
@@ -5030,7 +5052,14 @@ export const en = {
   'billing.desk.next_all_held': 'All waiting bills are open at another counter', // ⚠️ 05 v1.0.74 QA16-6: the automatic pick found only bills another counter is paying
   'billing.desk.draft_taken': '{name} is paying this · if you charged a card, cancel that charge', // ⚠️ 05 v1.0.74 QA6-33: the hold lapsed in an outage and another counter has the bill now
   'billing.desk.draft_card': 'if you charged a card, cancel that charge', // ⚠️ 05 v1.0.74 QA6-33: after the paid-elsewhere text
+  'billing.desk.still_paying': 'Still taking payment?', // ⚠️ 05 v1.0.76 QA17-1: 3 min with no input in the pay panel
+  'billing.desk.still_yes': 'Yes',
+  'billing.desk.still_letgo': 'Let go',
+  'billing.desk.let_go': 'Payment let go · nothing was charged here', // ⚠️ 05 v1.0.76 QA17-1: no answer in 30 s
   'billing.desk.credit_reprint': 'Print credit note {ref} again · DUPLICATE', // ⚠️ 05 v1.0.74 QA16-27
+  'billing.desk.credit_reprinted': 'Credit note {ref} sent to the printer · DUPLICATE', // ⚠️ 05 v1.0.76 QA17 NIT 33
+  'billing.desk.petty_done_out': 'Petty cash out · {amount} written', // ⚠️ 05 v1.0.76 QA17 NIT 34
+  'billing.desk.petty_done_in': 'Petty cash in · {amount} written', // ⚠️ 05 v1.0.76 QA17 NIT 34
   'billing.desk.comp_undo': 'Charge it again', // ⚠️ 05 v1.0.74 QA16-10: Undo a free item's button
   'billing.desk.comp_undone': '{item} is charged again', // ⚠️ 05 v1.0.74 QA16-10
   'billing.desk.comp_paid': 'The bill is paid — a free item is undone only on an open bill', // ⚠️ 05 v1.0.74 QA16-10: why not
@@ -5075,8 +5104,9 @@ export const en = {
   'billing.desk.rm.note': "Your own payment on this open bill is removed at once. Anyone else's needs a manager.", // S3: replaces the 2-minute undo note
   // ---- end 05 v1.0.50 S2 / S3 ----
   // ⚠️ 05 v1.0.51 QE-1 (R3-16): the cashier desk's alert strip at the top of the rail
-  'alerts.strip.n': '{n} requests',
-  'alerts.strip.one': '1 request',
+  // ⚠️ 05 v1.0.76 QA17 NIT 27: the requests to ANSWER here, never read as "Your requests waiting"
+  'alerts.strip.n': '{n} requests to answer',
+  'alerts.strip.one': '1 request to answer',
   'alerts.strip.none': 'No new requests',
   'alerts.strip.n_title': '{n} requests',
   'alerts.strip.one_title': '1 request',
@@ -5449,6 +5479,9 @@ export const en = {
   'desk.sm4.net_cash': "Net cash", // ⚠️ 05 v1.0.70
   'billing.sm1.scope_help_every': "Every bill: dine-in, takeaway, parking and pay-later bills all get the service charge.", // ⚠️ 05 v1.0.70
   'desk.sm4.advances_returned': "Advances returned", // ⚠️ 05 v1.0.71
+  'desk.sm4.petty_in': 'Petty cash in', // ⚠️ 05 v1.0.76 QA17-4
+  'desk.sm4.petty_out': 'Petty cash out', // ⚠️ 05 v1.0.76 QA17-4
+  'desk.sm4.to_safe': 'Cash to safe ({n})', // ⚠️ 05 v1.0.76 QA17-4
   'billing.desk.disc_rejected_by': 'Discount rejected · {id} · by {name}', // ⚠️ 05 v1.0.73 QA15-14: a no names its bill
   'billing.desk.disc_rejected': 'Discount rejected · {id}', // ⚠️ 05 v1.0.73 QA15-14
   'billing.desk.open_failed': "Could not open {id} · check the connection and press Enter again", // ⚠️ 05 v1.0.71

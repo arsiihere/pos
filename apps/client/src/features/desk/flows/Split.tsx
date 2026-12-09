@@ -1,8 +1,9 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import type { BillRef, SetSplitsPayload, Totals } from '../../billing/contracts';
+import { modeDueOf, type BillRef, type SetSplitsPayload, type Totals } from '../../billing/contracts';
 import { dt, DtText } from '../i18n';
 import { Ico, Kbd, Money, Num, Rs } from '../parts';
 import { RowTitle } from '../Rail';
+import { methodName } from '../PayCol';
 import type { DeskMethod } from '../keymap';
 import type { DeskBill, DeskSplit, PaymentModeRow } from '../data/types';
 import { SegLocal, Sheet } from './parts';
@@ -272,7 +273,7 @@ export function SplitSheet({ bill, billRef, onCancel, onSplit, busy }: { bill: D
 }
 
 /** frames_flows.py `split_people`: done (paid · method) · paying now · waiting */
-export function SplitPeople({ bill, method, dueNow }: { bill: DeskBill; method: DeskMethod | null; dueNow: number | null }) {
+export function SplitPeople({ bill, method, dueNow, modeId = null }: { bill: DeskBill; method: DeskMethod | null; dueNow: number | null; /** ⚠️ 05 v1.0.76 QA17 NIT 38: the picked method's mode */ modeId?: string | null }) {
   const open = bill.splits.find((s) => s.state === 'open');
   return (
     <div className="dk-people">
@@ -280,8 +281,10 @@ export function SplitPeople({ bill, method, dueNow }: { bill: DeskBill; method: 
         const done = s.state === 'closed';
         const now = s === open;
         const paid = s.payments.reduce((a, x) => a + (x.direction === 'in' ? x.amount_minor : -x.amount_minor), 0);
-        const how = [...new Set(s.payments.map((x) => (x.mode_id === 'cash' ? dt('pay.cash') : x.mode_name === 'Card' ? dt('pay.card') : x.mode_name)))].join(' + ');
-        const amount = done ? paid : now && method !== null && dueNow !== null ? dueNow : (s.dues?.cash_due_minor ?? s.totals.cash.total_minor);
+        const how = [...new Set(s.payments.map((x) => methodName({ mode_id: x.mode_id, name: x.mode_name }) /* ⚠️ 05 v1.0.76 QA17-20 */))].join(' + ');
+        // ⚠️ 05 v1.0.76 QA17 NIT 38: a person waiting reads the picked method's figure too (one method, as "N people left")
+        const waitDue = method === null || modeId === null ? null : modeDueOf(s, modeId, 'in');
+        const amount = done ? paid : now && method !== null && dueNow !== null ? dueNow : (waitDue ?? s.dues?.cash_due_minor ?? s.totals.cash.total_minor);
         return (
           <div key={s.split_no} className={`dk-person${done ? ' dk-person--done' : ''}${now ? ' is-sel' : ''}`} data-person={s.split_no}>
             <span className="dk-person__n">{done ? <Ico n="check" /> : <Num>{s.split_no}</Num>}</span>
