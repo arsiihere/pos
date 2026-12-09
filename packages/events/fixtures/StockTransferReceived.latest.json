@@ -20,6 +20,7 @@
       {
         "line_no": 1,
         "stock_item_id": "TP-1",
+        "stock_unit": "g",
         "unit_name": "g",
         "qty_num": 2400,
         "qty_den": 1,
@@ -32,6 +33,7 @@
       {
         "line_no": 2,
         "stock_item_id": "TP-2",
+        "stock_unit": "g",
         "unit_name": "g",
         "qty_num": 500,
         "qty_den": 1,

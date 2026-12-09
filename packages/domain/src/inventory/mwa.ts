@@ -4,29 +4,34 @@
 // left out by the caller), so all three give the same `avg_micro`, `on_hand` and `max_seen`.
 // Integers: quantities in stock units (number, ≤ 10⁹ per line); money in µ-minor per stock unit (bigint inside,
 // decimal string in the state); one `divRound` (08c AD-8, re-exported, never reimplemented) per update.
+// G-7 (b): every step carries the item's frozen `stock_unit`; a unit change restarts the fold (`unitRun`), so g and
+// piece quantities never meet in one sum.
 
 import type { Fraction } from './conversions.js';
 import { toStockUnits } from './conversions.js';
 import { divRound } from './sale-cost.js';
+import type { Unit } from '../units.js';
 
 export { divRound };
 
 /** §5.2 (v0.4 n-6): one line of one item, built from `inventory_moves` / `inventory_count_history` rows (live: from
- * the event's lines). `order_seq` = the line's own `seq`, or the reversed event's `order_seq` for a replacement. */
+ * the event's lines). `order_seq` = the line's own `seq`, or the reversed event's `order_seq` for a replacement.
+ * `stock_unit` = the unit frozen on the event line (G-7 b). */
 export type ItemStep =
   | {
       kind: 'move';
       order_seq: number;
       seq: number;
       day_seq: number;
+      stock_unit: Unit;
       /** + received / transfer_in, − raw waste (stock units) */
       qty_signed: number;
       /** a priced receipt line (S5): `_minor` as a decimal string; absent / null = unpriced */
       price_total_minor?: string | null;
     }
-  | { kind: 'raw_count'; order_seq: number; seq: number; day_seq: number; qty: number | null }
-  | { kind: 'cooked_count'; order_seq: number; seq: number; day_seq: number; qty: number | null }
-  | { kind: 'cooked_waste'; order_seq: number; seq: number; day_seq: number; qty: number };
+  | { kind: 'raw_count'; order_seq: number; seq: number; day_seq: number; stock_unit: Unit; qty: number | null }
+  | { kind: 'cooked_count'; order_seq: number; seq: number; day_seq: number; stock_unit: Unit; qty: number | null }
+  | { kind: 'cooked_waste'; order_seq: number; seq: number; day_seq: number; stock_unit: Unit; qty: number };
 
 export interface FoldAnchor {
   day_seq: number;
@@ -46,9 +51,20 @@ export interface ItemFoldState {
   anchor: FoldAnchor | null;
   pending: FoldPending[];
   max_seen: number | null;
+  /** G-7 (b): the unit of every figure above; null before the first step */
+  stock_unit: Unit | null;
+  /** G-7 (b): the `seq` of the first step (by `seq`) of the current unit run; null before the first step */
+  unit_from_seq: number | null;
 }
 
-export const INITIAL_FOLD_STATE: Readonly<ItemFoldState> = Object.freeze({ avg_micro: null, anchor: null, pending: [], max_seen: null });
+export const INITIAL_FOLD_STATE: Readonly<ItemFoldState> = Object.freeze({
+  avg_micro: null,
+  anchor: null,
+  pending: [],
+  max_seen: null,
+  stock_unit: null,
+  unit_from_seq: null,
+});
 
 export const MICRO_PER_MINOR = 1_000_000n;
 
@@ -56,7 +72,7 @@ export const MICRO_PER_MINOR = 1_000_000n;
 export const LARGE_QTY_FACTOR = 5;
 
 export function initialFoldState(): ItemFoldState {
-  return { avg_micro: null, anchor: null, pending: [], max_seen: null };
+  return { avg_micro: null, anchor: null, pending: [], max_seen: null, stock_unit: null, unit_from_seq: null };
 }
 
 // §5.2: on_hand = anchor.qty + Σ pending after the anchor (later business day, or the anchor day ordered after it).
@@ -92,9 +108,30 @@ function priceOf(p: string | null | undefined): bigint | null {
  * a cooked waste changes nothing (S19: the cooked guard is against the largest cooked count). G-6: a pure function of
  * the events — it reads no item kind (a packet's priced line updates `avg_micro` too; the packet rule "cost is always
  * menu" is applied at read time; cooked steps are told apart by the caller-built step `kind`). `max_seen` = the largest
- * positive receipt line or count (raw waste never). Pure: returns a new state. Never throws (the state unchanged).
+ * positive receipt line or count (raw waste never). G-7 (b): a step whose `stock_unit` differs from the state's first
+ * resets the state to the initial one in the new unit (`unit_from_seq` = the step's `seq`; nothing older counts), then
+ * applies; the first step of an empty state only sets the unit. Pure: returns a new state. Never throws (the state
+ * unchanged).
  */
 export function stepItemCost(state: ItemFoldState, step: ItemStep): ItemFoldState {
+  try {
+    if (state.stock_unit !== step.stock_unit) {
+      if (!isUnit(step.stock_unit)) return state;
+      state =
+        state.stock_unit === null
+          ? { ...state, stock_unit: step.stock_unit, unit_from_seq: step.seq }
+          : { ...initialFoldState(), stock_unit: step.stock_unit, unit_from_seq: step.seq };
+    }
+    return applyStep(state, step);
+  } catch {
+    return state;
+  }
+}
+
+const UNITS: readonly Unit[] = ['g', 'ml', 'piece'];
+const isUnit = (u: unknown): u is Unit => (UNITS as readonly unknown[]).includes(u);
+
+function applyStep(state: ItemFoldState, step: ItemStep): ItemFoldState {
   try {
     switch (step.kind) {
       case 'move': {
@@ -110,8 +147,8 @@ export function stepItemCost(state: ItemFoldState, step: ItemStep): ItemFoldStat
               : divRound(oh * BigInt(avg) + price * MICRO_PER_MINOR, oh + qty).toString();
         }
         return {
+          ...state,
           avg_micro: avg,
-          anchor: state.anchor,
           pending: [...state.pending, { day_seq: step.day_seq, order_seq: step.order_seq, qty_signed: step.qty_signed }],
           max_seen: step.qty_signed > 0 ? seen(state.max_seen, step.qty_signed) : state.max_seen,
         };
@@ -123,7 +160,7 @@ export function stepItemCost(state: ItemFoldState, step: ItemStep): ItemFoldStat
         // non-null count (as-built AD)
         if (state.anchor !== null && step.day_seq < state.anchor.day_seq) return { ...state, max_seen };
         const anchor: FoldAnchor = { day_seq: step.day_seq, order_seq: step.order_seq, qty: step.qty };
-        return { avg_micro: state.avg_micro, anchor, pending: state.pending.filter((p) => after(p, anchor)), max_seen };
+        return { ...state, anchor, pending: state.pending.filter((p) => after(p, anchor)), max_seen };
       }
       case 'cooked_count':
         if (step.qty === null || !isInt(step.qty) || step.qty < 0) return state;
@@ -145,11 +182,28 @@ export function compareSteps(a: Pick<ItemStep, 'order_seq' | 'seq'>, b: Pick<Ite
   return a.order_seq - b.order_seq || a.seq - b.seq;
 }
 
-/** S7 / S19 recompute and rebuild: `steps.reduce(stepItemCost, init)` in `(order_seq, seq)` order (sorted here, a copy);
- * the caller leaves the reversed events out. */
+/**
+ * G-7 (b): the current unit run of the steps given (reversed steps already left out by the caller). In `seq` order, the
+ * boundary is the `seq` of the last step whose `stock_unit` differs from the step before it (none → the first step);
+ * the run = the steps with `seq` ≥ the boundary, all in one unit. Pure; order of the input does not matter.
+ */
+export function unitRun(steps: readonly ItemStep[]): { stock_unit: Unit | null; unit_from_seq: number | null; steps: ItemStep[] } {
+  const bySeq = steps.filter((st) => isUnit(st.stock_unit)).sort((a, b) => a.seq - b.seq);
+  if (bySeq.length === 0) return { stock_unit: null, unit_from_seq: null, steps: [] };
+  let from = 0;
+  for (let i = 1; i < bySeq.length; i += 1) if (bySeq[i]?.stock_unit !== bySeq[i - 1]?.stock_unit) from = i;
+  const first = bySeq[from] as ItemStep;
+  return { stock_unit: first.stock_unit, unit_from_seq: first.seq, steps: bySeq.slice(from) };
+}
+
+/** S7 / S19 recompute and rebuild: the current unit run (`unitRun`, G-7 b) folded with `stepItemCost` in
+ * `(order_seq, seq)` order (sorted here, a copy) from the initial state in that unit — the same state live stepping
+ * reaches; the caller leaves the reversed events out. */
 export function foldItemCost(steps: readonly ItemStep[]): ItemFoldState {
   try {
-    return [...steps].sort(compareSteps).reduce<ItemFoldState>((s, st) => stepItemCost(s, st), initialFoldState());
+    const run = unitRun(steps);
+    const init: ItemFoldState = { ...initialFoldState(), stock_unit: run.stock_unit, unit_from_seq: run.unit_from_seq };
+    return run.steps.sort(compareSteps).reduce<ItemFoldState>((s, st) => stepItemCost(s, st), init);
   } catch {
     return initialFoldState();
   }

@@ -17,6 +17,7 @@
     "business_date": "2025-10-20",
     "stage": "raw",
     "stock_item_id": "GHEE",
+    "stock_unit": "g",
     "unit_name": "g",
     "qty_num": 500,
     "qty_den": 1,
