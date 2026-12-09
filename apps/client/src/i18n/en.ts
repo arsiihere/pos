@@ -5626,8 +5626,6 @@ export const en = {
   'inventory.reason.quality_reject': 'Quality reject',
   'inventory.reason.other': 'Other',
   'inventory.waste.cooked_hint': 'Voided plates are counted automatically — do not enter them here',
-  'inventory.waste.recount': 'New count after this waste',
-  'inventory.waste.recount_help': 'Already counted: {qty}. Waste after the count needs a recount.',
   'inventory.count.help_total': 'Count everything, everywhere — one total',
   'inventory.count.help_last_night': 'Enter last night\'s count',
   'inventory.count.help_morning': 'Counted this morning? Tick Estimated',
@@ -5636,6 +5634,7 @@ export const en = {
   'inventory.count.save': 'Save counts',
   'inventory.save': 'Save',
   'inventory.saved': 'Saved',
+  'inventory.saved_open_day': 'Saved on the open day',
   'inventory.my_entries': 'My entries',
   'inventory.undo.note': 'Why (required)',
   'inventory.undo.correct': 'Enter the correct amount',
@@ -5644,7 +5643,7 @@ export const en = {
   'inventory.large.body': '{qty} is more than 5 × the largest seen so far ({max}).',
   'inventory.large.confirm': 'Yes, save it',
   'inventory.qty_invalid': 'Enter a number',
-  'inventory.err.network': 'Not saved — check the connection and try again',
+  'inventory.err.network': 'The save may not have gone through — check the connection and try again (trying again is safe)',
   'inventory.err.generic': 'Not saved ({code})',
   'inventory.err.not_tracked': 'This item is not counted daily here',
   'inventory.err.item_not_found': 'This item is no longer in stock settings',
@@ -5656,6 +5655,9 @@ export const en = {
   'inventory.err.not_own': 'You can undo only your own entries',
   'inventory.err.permission': 'Not allowed for you',
   'inventory.err.validation': 'Check the values and try again',
+  'inventory.err.not_packet': 'Only packets come by transfer',
+  'inventory.err.pieces_required': 'Enter the number of pieces too',
+  'inventory.err.signed_out': 'You were signed out — sign in again, then save',
 } as const;
 
 export type MessageKey = keyof typeof en;

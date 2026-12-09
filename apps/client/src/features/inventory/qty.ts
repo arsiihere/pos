@@ -44,7 +44,9 @@ export function costValue(c: TodaysCostWire | null): string {
 
 /** §9 and the shared codes: the line a refused command shows (BUSINESS_DAY_NOT_OPEN: "Start the day first", S14). */
 export function errorText(e: HubError): string {
-  if (e.kind !== 'api') return t('inventory.err.network');
+  // a lost reply: the hub may have stored it (the retry re-sends the same command_id, §6.1); never "Not saved"
+  if (e.kind === 'network') return t('inventory.err.network');
+  if (e.kind === 'signed_out') return t('inventory.err.signed_out');
   const reason = typeof e.details['reason'] === 'string' ? e.details['reason'] : null;
   switch (e.code) {
     case 'BUSINESS_DAY_NOT_OPEN':
@@ -52,7 +54,7 @@ export function errorText(e: HubError): string {
     case 'INVENTORY_NOT_CONFIGURED':
       return t('inventory.not_set_up');
     case 'INVENTORY_ITEM_NOT_TRACKED':
-      return t('inventory.err.not_tracked');
+      return reason === 'not_packet' ? t('inventory.err.not_packet') : t('inventory.err.not_tracked');
     case 'STOCK_ITEM_NOT_FOUND':
       return t('inventory.err.item_not_found');
     case 'CONFIG_REFERENCE_INVALID':
