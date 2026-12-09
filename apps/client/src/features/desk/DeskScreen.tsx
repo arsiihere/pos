@@ -984,7 +984,7 @@ export function DeskScreen(p: DeskScreenProps) {
             <Money m={partChangeNow.change} />
           </div>
         )}
-        <SplitPeople bill={bill} method={method} dueNow={method === null ? null : due} />
+        <SplitPeople bill={bill} method={method} dueNow={method === null ? null : due} modeId={methodMode?.mode_id ?? null} />
       </>
     ) : p.flows !== undefined && paidIn.length > 0 && paidRow === null ? (
       <PaymentsList

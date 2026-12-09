@@ -147,6 +147,10 @@ describe('[05 v1.0.43 DU-15] split (SplitSheet, SplitItems, SplitPay, SplitUrdu)
     // ⚠️ 05 v1.0.55 QA5-33 (R5-33): one method's figures; ⚠️ 05 v1.0.57 P3 (R6-26): the footer's method — the card is
     // picked, so the people left read the card figure, the same as the footer's "Left: card"
     expect(txt('.dk-pay__f .dk-u2-between')).toBe('2 people left · Rs 3,998');
+    // ⚠️ 05 v1.0.76 QA17 NIT 38: the people still to pay read the same method's figure, so their amounts add up to
+    // "2 people left" (was: the waiting person at cash — "2 people left · Rs 3,341" read as wrong beside 2,878 + 512)
+    const stillOpen = $$('.dk-pay .dk-person:not(.dk-person--done) .money').map((x) => Number(x.textContent!.replace(/\D/g, '')));
+    expect(stillOpen.reduce((a, x) => a + x, 0)).toBe(3_998);
     expect($$('.dk-tot__r').map((r) => r.textContent ?? '').at(-1)).toBe('Left: cardRs 3,998');
     // ⚠️ 05 v1.0.54 QA5-3 (R5-3): the footer is the hub's summary of the WHOLE bill — Person 1's cash part taxed at cash,
     // the rest at card; "Total" (mixed), Already paid, Left by card; its rows add up (never a desk-summed "Total by card")
