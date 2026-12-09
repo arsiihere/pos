@@ -392,3 +392,64 @@ describe('[01b §8] role editor', () => {
   });
 });
 
+
+// 08 Part D S15, 01b row B-1, n-1 (owner ruling G-14): "Undo own entries" (reverse-inventory-entry) sits directly under
+// the three recording keys in Menu and stock and is ticked together with the first of them; the owner may untick it,
+// and it is never unticked for them.
+describe('[08d #19 UI] roles editor: Undo own entries with the recording keys', () => {
+  const RECORDING = ['receive-stock', 'record-waste', 'count-inventory'] as const;
+  const label = (p: Permission) => t(`perm.${p}`);
+  const allowed = (p: Permission) => button(grantRow(label(p)), t('roles.grant.allowed')).getAttribute('aria-pressed');
+  const tick = (p: Permission) => click(button(grantRow(label(p)), t('roles.grant.allowed')));
+  const untick = (p: Permission) => click(button(grantRow(label(p)), t('roles.grant.not_granted')));
+  const saved = async (calls: Call[]) => {
+    await click(button(m.container, t('roles.save')));
+    const body = calls.filter((c) => c.method === 'PATCH').at(-1)?.body as { grants: { permission: string }[] };
+    return body.grants.map((g) => g.permission).filter((p) => p.includes('inventory') || p.includes('stock') || p.includes('waste') || p.includes('sheet'));
+  };
+  const answer = (call: Call) => ok({ role: { ...ROLES[2], ...(call.body as object) }, changed_versions: { staff: [], roles: [], responsibilities: [] } });
+
+  it('[08d #19 UI] Undo own entries is listed directly under the three recording keys, before Close daily sheet', async () => {
+    const { api } = fakeApi(handler(answer));
+    await render(api, 'R_LEAD');
+    await openGroup('menu_stock');
+    const labels = [...m.container.querySelectorAll<HTMLElement>('.pos-grant__label')].map((l) => l.firstChild?.textContent);
+    const at = labels.indexOf(label('receive-stock'));
+    expect(labels.slice(at, at + 5)).toEqual([...RECORDING, 'reverse-inventory-entry', 'close-daily-sheet'].map((p) => label(p as Permission)));
+    expect(label('reverse-inventory-entry')).toBe('Undo own entries');
+  });
+
+  it('[08d #19 UI] ticking the first recording key ticks Undo own entries too; the save sends both', async () => {
+    const { api, calls } = fakeApi(handler(answer));
+    await render(api, 'R_LEAD');
+    await openGroup('menu_stock');
+    expect(allowed('reverse-inventory-entry')).toBe('false');
+    await tick('record-waste');
+    expect(allowed('reverse-inventory-entry')).toBe('true');
+    expect(await saved(calls)).toEqual(['record-waste', 'reverse-inventory-entry']);
+  });
+
+  it('[08d #19 UI] the owner can untick Undo; ticking a second recording key does not tick it again', async () => {
+    const { api, calls } = fakeApi(handler(answer));
+    await render(api, 'R_LEAD');
+    await openGroup('menu_stock');
+    await tick('receive-stock');
+    await untick('reverse-inventory-entry');
+    expect(allowed('reverse-inventory-entry')).toBe('false');
+    await tick('count-inventory');
+    await tick('record-waste');
+    expect(allowed('reverse-inventory-entry')).toBe('false');
+    expect(await saved(calls)).toEqual(['receive-stock', 'record-waste', 'count-inventory']);
+  });
+
+  it('[08d #19 UI] unticking the recording keys never unticks Undo', async () => {
+    const { api, calls } = fakeApi(handler(answer));
+    await render(api, 'R_LEAD');
+    await openGroup('menu_stock');
+    await tick('count-inventory');
+    expect(allowed('reverse-inventory-entry')).toBe('true');
+    await untick('count-inventory');
+    expect(allowed('reverse-inventory-entry')).toBe('true');
+    expect(await saved(calls)).toEqual(['reverse-inventory-entry']);
+  });
+});

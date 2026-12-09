@@ -79,6 +79,8 @@ describe('[08b §5.3] InventorySnapshotSchema, InventoryElementsLenient, V4 inve
       ['items', 'item', { ...item, kind: 'semi_prepared', extra: 1 }],
       ['items', 'item', { ...item, code: 5 }],
       ['items', 'item', { ...item, is_a_item: 'no' }],
+      ['items', 'item', { ...item, must_weigh_on_receipt: true, track_piece_count: false }], // 08d Dp-15: both keep
+      ['items', 'item', { ...item, must_weigh_on_receipt: 'yes', track_piece_count: 1 }], // 08d Dp-15: flags ignored, both keep
       ['items', 'item', { ...item, name: undefined }],
       ['units', 'unit', unit],
       ['units', 'unit', { ...unit, factor_num: 20000 }],
@@ -119,6 +121,40 @@ describe('[08b §5.3] InventorySnapshotSchema, InventoryElementsLenient, V4 inve
       const accepted = InventoryElementsLenient.line.safeParse(l).success;
       const inputs = buildCostInputs({ items: [], units: [], prices: [], yields: [], recipes: [{ ...recipe, lines: [l] }] });
       expect({ l, kept: inputs.dropped === 0 }).toEqual({ l, kept: accepted });
+    }
+  });
+});
+
+// ⚠️ 08d v1.0 (Part B row R-b, 01a row A-1; 08 Part D S16, S17): the two optional item fields and the two optional
+// engine_settings keys, lenient (no .strict(), no version bump, R29).
+describe('[08d P0.5] snapshot V4: inventory.items[] receiving flags, engine_settings variance thresholds', () => {
+  it('[08d P0.5] inventory.items[] takes optional must_weigh_on_receipt / track_piece_count; absent stays absent; a non-boolean is refused by the typed schema', () => {
+    const flagged = { ...key, items: [{ ...item, must_weigh_on_receipt: true, track_piece_count: false }] };
+    expect(InventorySnapshotSchema.parse(flagged).items[0]).toMatchObject({ must_weigh_on_receipt: true, track_piece_count: false });
+    const plain = InventorySnapshotSchema.parse(key).items[0];
+    expect(plain).not.toHaveProperty('must_weigh_on_receipt');
+    expect(plain).not.toHaveProperty('track_piece_count');
+    expect(InventorySnapshotSchema.safeParse({ ...key, items: [{ ...item, must_weigh_on_receipt: 'yes' }] }).success).toBe(false);
+    expect(InventorySnapshotSchema.safeParse({ ...key, items: [{ ...item, track_piece_count: 1 }] }).success).toBe(false);
+  });
+
+  it('[08d P0.5] the lenient item keeps the element and drops a non-boolean flag (parseItem parity, Dp-15)', () => {
+    const r = InventoryElementsLenient.item.safeParse({ ...item, must_weigh_on_receipt: 'yes', track_piece_count: true });
+    expect(r.success).toBe(true);
+    expect(r.data?.must_weigh_on_receipt).toBeUndefined();
+    expect(r.data?.track_piece_count).toBe(true);
+  });
+
+  it('[08d P0.5] engine_settings takes optional integer inventory_variance_pct_bp / inventory_variance_value_minor; absent → undefined (hub defaults apply)', () => {
+    const base = aBranchConfig();
+    const absent = BranchConfigSnapshotSchemaV4.parse(base);
+    expect(absent.engine_settings.inventory_variance_pct_bp).toBeUndefined();
+    expect(absent.engine_settings.inventory_variance_value_minor).toBeUndefined();
+    const sent = BranchConfigSnapshotSchemaV4.parse({ ...base, engine_settings: { ...base.engine_settings, inventory_variance_pct_bp: 300, inventory_variance_value_minor: 50_000 } });
+    expect(sent.engine_settings.inventory_variance_pct_bp).toBe(300);
+    expect(sent.engine_settings.inventory_variance_value_minor).toBe(50_000);
+    for (const bad of [{ inventory_variance_pct_bp: '300' }, { inventory_variance_value_minor: 1.5 }]) {
+      expect(BranchConfigSnapshotSchemaV4.safeParse({ ...base, engine_settings: { ...base.engine_settings, ...bad } }).success).toBe(false);
     }
   });
 });

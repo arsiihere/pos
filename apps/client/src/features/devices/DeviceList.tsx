@@ -24,6 +24,7 @@ const BY_FIRST_SCREEN: Record<ScreenKey, Exclude<GroupKey, 'waiting'>> = {
   dine_in: 'floor',
   pass: 'pass',
   manager: 'back_office',
+  inventory: 'back_office', // [08d P0.5] 05a v1.0.6 D-1: no group of its own in §6.8 m-15; listed with the manager tools
 };
 
 /**

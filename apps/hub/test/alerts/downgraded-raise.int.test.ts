@@ -370,7 +370,8 @@ describe('[05a §3.9 rule 1, 01d §4.2] no statement added', () => {
     expect(types).toEqual([['AlertRaised', 'AttemptSent'], ['AlertRaised', 'AttemptSent'], ['AlertRaised', 'AttemptSent']]);
     // [08c k1] +1: the `sale_cost` checkpoint UPDATE (08 Part C §5.1, C19 / OQ-11 (a); 00 M48, one per registered projection per append)
     // ⚠️ +1 since 02a v1.1.25 DN-78, the `table_ordering` checkpoint (one per registered projection per append, 00 M48)
-    expect([approval, holders, named]).toEqual([53, 53, 53]);
+    // [08d sync] +1 inventory checkpoint UPDATE on top of 08c's table_ordering +1 (Dp-13, 08c AD-35 pattern; AD-12, AD-40)
+    expect([approval, holders, named]).toEqual([54, 54, 54]);
   });
 });
 

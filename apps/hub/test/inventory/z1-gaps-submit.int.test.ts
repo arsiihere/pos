@@ -43,7 +43,7 @@ vi.mock('../../src/inventory/sale-cost/projection', async (importOriginal) => {
 // If another module later changes the SubmitOrder append, update this pin with a comment naming its spec row.
 // ⚠️ + 1 since 02a v1.1.25 DN-78 (module-02b-tk, tk sync 2): the `table_ordering` checkpoint UPDATE on every append (00 M48);
 // was { 1: 25, 3: 29 }. 08c's own claim below (with sale_cost = this + 1) is unchanged.
-const PRE_08C_APPEND = { 1: 26, 3: 30 } as const;
+const PRE_08C_APPEND = { 1: 27, 3: 31 } as const; // [08d sync] +1 inventory checkpoint UPDATE on top of 08c's table_ordering +1 (Dp-13, 08c AD-35 pattern; AD-12, AD-40)
 /** 02b §3.2: a takeaway's SubmitOrder handler (measured the same way at the base; unchanged by 08c). */
 const PRE_08C_HANDLER = 3;
 
