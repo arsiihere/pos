@@ -4,11 +4,11 @@
 // runs on the real 0043 table and is metered.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { buildCostInputs, DomainError, initialFoldState, stepItemCost, type CostInputs } from '@pos/domain';
+import { buildCostInputs, DomainError, initialFoldState, stepItemCost, type CostInputs, type ItemFoldState, type ItemStep } from '@pos/domain';
 import { TodaysCostWire } from '@pos/events';
 import Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { guardLargeQuantity, itemUnitRows, narrowStockUnit, todaysCost, todaysCostFromRow, toTodaysCostWire } from '../../src/inventory/cost';
+import { guardLargeQuantity, itemUnitRows, narrowStockUnit, todaysCost, todaysCostFromRow, toTodaysCostWire, type ItemCostRow } from '../../src/inventory/cost';
 import { statementCounter } from '../helpers/statement-counter';
 
 const MIGRATION = fileURLToPath(new URL('../../src/db/migrations/0043_inventory.sql', import.meta.url));
@@ -37,9 +37,9 @@ const price = (price_id: string, stock_item_id: string, o: { branch_id?: string 
  * price · PAYE_COOKED (prepared piece) · ODD (ingredient, stock unit "kg"): priced but unreadable. `tp1Kind` re-kinds
  * TP1 (G-6: the kind is read from the config applied at read time).
  */
-function inputs(tp1Kind = 'packet'): CostInputs {
+function inputs(tp1Kind = 'packet', o: { beefUnit?: 'g' | 'piece'; tp1Unit?: 'g' | 'piece'; piecePrices?: boolean } = {}): CostInputs {
   return buildCostInputs({
-    items: [item('beef', 'ingredient'), item('TP1', tp1Kind), item('ghee', 'ingredient', 'ml'), item('fish', 'ingredient'), item('PAYE_COOKED', 'prepared', 'piece'), item('ODD', 'ingredient', 'kg')],
+    items: [item('beef', 'ingredient', o.beefUnit ?? 'g'), item('TP1', tp1Kind, o.tp1Unit ?? 'g'), item('ghee', 'ingredient', 'ml'), item('fish', 'ingredient'), item('PAYE_COOKED', 'prepared', 'piece'), item('ODD', 'ingredient', 'kg')],
     units: [
       { stock_item_id: 'beef', unit_name: 'Pcs', factor_num: '200', factor_den: '1' },
       { stock_item_id: 'beef', unit_name: 'half', factor_num: '1', factor_den: '2' },
@@ -51,6 +51,11 @@ function inputs(tp1Kind = 'packet'): CostInputs {
       price('P3', 'TP1', { minor: '150000', qty: '1000' }),
       price('P4', 'fish', { minor: '90000', qty: '1000', valid_until_at: NOW }),
       price('P5', 'ODD', { minor: '1000', qty: '1', stock_unit: 'kg' }),
+      // [08d G-10] menu prices in piece (read only when the config has the item in piece): beef Rs 250 per piece (25 000 minor),
+      // TP1 Rs 40 per piece
+      ...(o.piecePrices === true
+        ? [price('P6', 'beef', { minor: '25000', qty: '1', stock_unit: 'piece' }), price('P7', 'TP1', { minor: '4000', qty: '1', stock_unit: 'piece' })]
+        : []),
     ],
     yields: [],
     recipes: [],
@@ -64,11 +69,19 @@ beforeEach(() => {
 });
 afterEach(() => db.close());
 
-function costRow(stock_item_id: string, avg_micro: string | null): void {
+/** An `inventory_item_cost` row as the projection writes it: the fold's figures in its unit (G-7 b; default g). */
+function costRow(stock_item_id: string, avg_micro: string | null, o: { unit?: 'g' | 'piece' | null; max_seen?: number | null } = {}): void {
   db.prepare(
-    `INSERT INTO inventory_item_cost (stock_item_id, fold_state, avg_micro, on_hand_stock_units, max_seen, updated_seq) VALUES (?, '{}', ?, 0, NULL, 1)`,
-  ).run(stock_item_id, avg_micro);
+    `INSERT OR REPLACE INTO inventory_item_cost (stock_item_id, fold_state, avg_micro, on_hand_stock_units, max_seen, stock_unit, unit_from_seq, updated_seq) VALUES (?, '{}', ?, 0, ?, ?, 1, 1)`,
+  ).run(stock_item_id, avg_micro, o.max_seen ?? null, o.unit === undefined ? 'g' : o.unit);
 }
+
+/** A cost row from a fold state (the projection's upsert columns). */
+function costRowOf(stock_item_id: string, s: ItemFoldState): void {
+  costRow(stock_item_id, s.avg_micro, { unit: s.stock_unit === 'ml' ? null : s.stock_unit, max_seen: s.max_seen });
+}
+
+const receipt = (seq: number, qty: number, price_total_minor: string, stock_unit: 'g' | 'piece'): ItemStep => ({ kind: 'move', order_seq: seq, seq, line_no: 0, day_seq: 1, stock_unit, qty_signed: qty, price_total_minor });
 
 describe('[08d h2] Dp-16 unit adapter', () => {
   it('[08d h2] ItemUnitRow from CostUnit: unit_row_id = name, base_unit = the item stock unit, created_at 0', () => {
@@ -92,7 +105,7 @@ describe('[08d h2] S6 todaysCost', () => {
     const inp = inputs();
     costRow('beef', '125500000');
     const meter = statementCounter(db);
-    expect(todaysCostFromRow(inp, 'beef', { avg_micro: '125500000' }, AT)).toEqual({ unit_cost_micro: 125_500_000n, source: 'mwa' });
+    expect(todaysCostFromRow(inp, 'beef', { avg_micro: '125500000', max_seen: null, stock_unit: 'g' }, AT)).toEqual({ unit_cost_micro: 125_500_000n, source: 'mwa' });
     expect(meter.count).toBe(0);
     expect(todaysCost(db, inp, 'beef', AT)).toEqual({ unit_cost_micro: 125_500_000n, source: 'mwa' });
     expect(meter.count).toBe(1);
@@ -101,7 +114,7 @@ describe('[08d h2] S6 todaysCost', () => {
   it('[08d h2] an ingredient without an average → the 08a menu cost (branch row first), divRound(num × 10⁶, den), source menu', () => {
     const inp = inputs();
     expect(todaysCostFromRow(inp, 'beef', null, AT)).toEqual({ unit_cost_micro: 130_000_000n, source: 'menu' });
-    expect(todaysCostFromRow(inp, 'beef', { avg_micro: null }, { branch_id: 'B2', now_ms: NOW })).toEqual({ unit_cost_micro: 120_000_000n, source: 'menu' });
+    expect(todaysCostFromRow(inp, 'beef', { avg_micro: null, max_seen: null, stock_unit: 'g' }, { branch_id: 'B2', now_ms: NOW })).toEqual({ unit_cost_micro: 120_000_000n, source: 'menu' });
     costRow('beef', null);
     const meter = statementCounter(db);
     expect(todaysCost(db, inp, 'beef', AT)).toEqual({ unit_cost_micro: 130_000_000n, source: 'menu' });
@@ -109,17 +122,23 @@ describe('[08d h2] S6 todaysCost', () => {
     expect(meter.count).toBe(2);
   });
 
-  it("[08d h2] a packet's cost is always menu (m-3; G-6: its fold may hold an avg, todaysCost never reads it)", () => {
+  it("[08d #1] a packet's cost is always menu (m-3; G-6: its fold may hold an avg in its current unit, todaysCost never reads it)", () => {
     const inp = inputs();
     // Rs 1 500 per pkt of 1 000 g = 150 minor per g = 150 000 000 µ-minor
-    expect(todaysCostFromRow(inp, 'TP1', { avg_micro: '999' }, AT)).toEqual({ unit_cost_micro: 150_000_000n, source: 'menu' });
+    expect(todaysCostFromRow(inp, 'TP1', { avg_micro: '999', max_seen: 10, stock_unit: 'g' }, AT)).toEqual({ unit_cost_micro: 150_000_000n, source: 'menu' });
+    // its priced receipt folded (G-6: like any item), in the packet's current unit: still menu
+    costRowOf('TP1', stepItemCost(initialFoldState(), receipt(3, 1_200, '360000', 'g')));
+    expect(todaysCost(db, inp, 'TP1', AT)).toEqual({ unit_cost_micro: 150_000_000n, source: 'menu' });
+    // [08d G-10] a packet re-united to piece with a piece receipt: menu in piece (Rs 40 = 4 000 minor), never the piece average
+    costRowOf('TP1', stepItemCost(initialFoldState(), receipt(4, 10, '50000', 'piece')));
+    expect(todaysCost(db, inputs('packet', { tp1Unit: 'piece', piecePrices: true }), 'TP1', AT)).toEqual({ unit_cost_micro: 4_000_000_000n, source: 'menu' });
   });
 
   it("[08d G-6] kind changes packet → raw: older receipts' avg is now used", () => {
     // a priced receipt of TP1 while it is a packet: the projection folds it like any item (G-6: no kind at apply time)
-    const s = stepItemCost(initialFoldState(), { kind: 'move', order_seq: 7, seq: 7, day_seq: 1, qty_signed: 2_000, price_total_minor: '250000' });
+    const s = stepItemCost(initialFoldState(), receipt(7, 2_000, '250000', 'g'));
     expect(s.avg_micro).toBe('125000000'); // Rs 2 500 / 2 000 g = 125 minor per g
-    costRow('TP1', s.avg_micro);
+    costRowOf('TP1', s);
     expect(todaysCost(db, inputs('packet'), 'TP1', AT)).toEqual({ unit_cost_micro: 150_000_000n, source: 'menu' });
     // the owner re-kinds TP1 as a raw ingredient (same stock unit g); the next read uses the older receipts' average
     expect(todaysCost(db, inputs('ingredient'), 'TP1', AT)).toEqual({ unit_cost_micro: 125_000_000n, source: 'mwa' });
@@ -131,9 +150,57 @@ describe('[08d h2] S6 todaysCost', () => {
     const inp = inputs();
     expect(todaysCostFromRow(inp, 'ghee', null, AT)).toBeNull();
     expect(todaysCostFromRow(inp, 'fish', null, AT)).toBeNull();
-    expect(todaysCostFromRow(inp, 'PAYE_COOKED', { avg_micro: '5' }, AT)).toBeNull();
+    expect(todaysCostFromRow(inp, 'PAYE_COOKED', { avg_micro: '5', max_seen: null, stock_unit: 'piece' }, AT)).toBeNull();
     expect(todaysCostFromRow(inp, 'nope', null, AT)).toBeNull();
     expect(todaysCostFromRow(inp, 'ODD', null, AT)).toBeNull();
+  });
+});
+
+describe('[08d G-10] today\'s cost and the S19 guard read only the current unit\'s history (owner ruling a: stateForUnit)', () => {
+  // beef's g history: Rs 1 440 for 12 000 g (120 minor per g), max_seen 12 000
+  const gHistory = () => stepItemCost(initialFoldState(), receipt(5, 12_000, '1440000', 'g'));
+
+  it('[08d G-10] the config changes g → piece with no piece step: today\'s cost is menu (or null), never the g average', () => {
+    costRowOf('beef', gHistory());
+    expect(todaysCost(db, inputs(), 'beef', AT)).toEqual({ unit_cost_micro: 120_000_000n, source: 'mwa' });
+    // beef is now in piece: the stored row is a g row — no history in piece
+    expect(todaysCost(db, inputs('packet', { beefUnit: 'piece', piecePrices: true }), 'beef', AT)).toEqual({ unit_cost_micro: 25_000_000_000n, source: 'menu' });
+    expect(todaysCost(db, inputs('packet', { beefUnit: 'piece' }), 'beef', AT)).toBeNull(); // no piece price: none, never the g avg
+    // a row with no unit yet (no step) is no history either
+    costRow('beef', '777', { unit: null });
+    expect(todaysCost(db, inputs(), 'beef', AT)).toEqual({ unit_cost_micro: 130_000_000n, source: 'menu' });
+  });
+
+  it('[08d G-10] g → piece → g with nothing recorded: the g history is used again', () => {
+    costRowOf('beef', gHistory());
+    expect(todaysCost(db, inputs('packet', { beefUnit: 'piece', piecePrices: true }), 'beef', AT)).toEqual({ unit_cost_micro: 25_000_000_000n, source: 'menu' });
+    // back to g, no step in piece was ever recorded: the fold is still the g run
+    expect(todaysCost(db, inputs(), 'beef', AT)).toEqual({ unit_cost_micro: 120_000_000n, source: 'mwa' });
+  });
+
+  it('[08d G-10] after a piece receipt the piece average is used, never mixed with g', () => {
+    // 40 pieces for Rs 2 000 = 50 minor per piece: the fold restarts in piece (G-7 b)
+    const s = stepItemCost(gHistory(), receipt(9, 40, '200000', 'piece'));
+    expect(s).toMatchObject({ avg_micro: '5000000000', max_seen: 40, stock_unit: 'piece' });
+    costRowOf('beef', s);
+    expect(todaysCost(db, inputs('packet', { beefUnit: 'piece', piecePrices: true }), 'beef', AT)).toEqual({ unit_cost_micro: 5_000_000_000n, source: 'mwa' });
+    // a read in g now (config back to g, no g step since): no g history — menu, not the piece average nor the old g one
+    expect(todaysCost(db, inputs(), 'beef', AT)).toEqual({ unit_cost_micro: 130_000_000n, source: 'menu' });
+  });
+
+  it('[08d G-10] S19: the large-quantity guard reads max_seen only when the units match; otherwise no guard history', () => {
+    costRowOf('beef', gHistory()); // max_seen 12 000 g
+    const row = db.prepare('SELECT avg_micro, max_seen, stock_unit FROM inventory_item_cost WHERE stock_item_id = ?').get('beef') as ItemCostRow;
+    const line = { stock_item_id: 'beef', qty_stock_units: 60_001 };
+    expect(() => guardLargeQuantity(line, row, 'g')).toThrow(DomainError);
+    expect(() => guardLargeQuantity({ ...line, qty_stock_units: 60_000 }, row, 'g')).not.toThrow();
+    // the item is now in piece: the g max_seen is not a piece figure — no guard history
+    expect(() => guardLargeQuantity(line, row, 'piece')).not.toThrow();
+    // after a piece receipt (max_seen 40 pieces): the guard is on the piece figure
+    const s = stepItemCost(gHistory(), receipt(9, 40, '200000', 'piece'));
+    const piece = { avg_micro: s.avg_micro, max_seen: s.max_seen, stock_unit: s.stock_unit };
+    expect(() => guardLargeQuantity({ stock_item_id: 'beef', qty_stock_units: 201 }, piece, 'piece')).toThrow(DomainError);
+    expect(() => guardLargeQuantity({ stock_item_id: 'beef', qty_stock_units: 60_001 }, piece, 'g')).not.toThrow();
   });
 });
 
@@ -160,12 +227,14 @@ describe('[08d h2] S19 large-quantity guard', () => {
   };
 
   it('[08d h2] above 5 × max_seen without confirm_large → 422 INVENTORY_LARGE_QUANTITY; at 5 ×, confirmed, or nothing seen → passes', () => {
-    expect(err(() => guardLargeQuantity({ stock_item_id: 'beef', qty_stock_units: 100_001 }, 20_000))).toEqual([
+    const seen = { avg_micro: null, max_seen: 20_000, stock_unit: 'g' };
+    expect(err(() => guardLargeQuantity({ stock_item_id: 'beef', qty_stock_units: 100_001 }, seen, 'g'))).toEqual([
       'INVENTORY_LARGE_QUANTITY',
       { stock_item_id: 'beef', qty_stock_units: 100_001, max_seen: 20_000 },
     ]);
-    expect(err(() => guardLargeQuantity({ stock_item_id: 'beef', qty_stock_units: 100_000 }, 20_000))).toBeNull();
-    expect(err(() => guardLargeQuantity({ stock_item_id: 'beef', qty_stock_units: 185_000, confirm_large: true }, 20_000))).toBeNull();
-    expect(err(() => guardLargeQuantity({ stock_item_id: 'beef', qty_stock_units: 185_000_000 }, null))).toBeNull();
+    expect(err(() => guardLargeQuantity({ stock_item_id: 'beef', qty_stock_units: 100_000 }, seen, 'g'))).toBeNull();
+    expect(err(() => guardLargeQuantity({ stock_item_id: 'beef', qty_stock_units: 185_000, confirm_large: true }, seen, 'g'))).toBeNull();
+    expect(err(() => guardLargeQuantity({ stock_item_id: 'beef', qty_stock_units: 185_000_000 }, null, 'g'))).toBeNull();
+    expect(err(() => guardLargeQuantity({ stock_item_id: 'beef', qty_stock_units: 185_000_000 }, { ...seen, max_seen: null }, 'g'))).toBeNull();
   });
 });
