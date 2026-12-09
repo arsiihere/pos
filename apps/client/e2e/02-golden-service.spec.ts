@@ -1542,6 +1542,51 @@ async function closeTheDay(request: APIRequestContext, by: Person): Promise<void
   throw new Error('the day did not close');
 }
 
+// ⚠️ 02b v1.0.52 DN-B61 (QA17-39, lead ruling 9 Dec): only Send now in the desk's pay prompt (`at_pay: true`) fires a held
+// round at once, marked PAID; a held round sent from the tablet is planned like any round and the payment leaves it be
+test('[golden service 29 · QA17-39] a held Roghni Naan round sent from the tablet keeps its planned fire time through Paid; a held Garlic Naan sent by the pay prompt\'s Send now fires at once — its Tandoor ticket PAID', async ({ request }) => {
+  const { table, page: t } = await freeTable(request, anyFrom(['T6', 'T1', 'T3', 'T4', 'T5', 'T9', 'T10', 'T11']));
+  await openFree(t, table);
+  await ui.startRound(t);
+  await ui.addItem(t, 'Chicken Karahi — Half', 1);
+  await ui.send(t);
+  await expect.poll(async () => (await tileOf(request, bilal, table)).state, { timeout: 15_000 }).not.toBe('FREE');
+  const linesOf = (name: string) => Object.values(g.state().lines).filter((l) => g.state().orders?.[l.order_id]?.table_id === tableId(table) && g.hub.deps.db.prepare('SELECT name FROM order_lines WHERE order_item_id = ?').pluck().get(l.order_item_id) === name);
+  const holdRound = async (item: string, n: number) => {
+    await ui.openTable(t, table, floorOf(table));
+    await expect(ui.sheet(t).locator('[data-seat-sheet]'), 'the sheet reads the seated table').toHaveCount(0, { timeout: 15_000 });
+    await ui.startRound(t);
+    await ui.addItem(t, item, n);
+    await ui.hold(t);
+    await ui.dismiss(t);
+    await expect.poll(() => linesOf(item).length, { timeout: 15_000 }).toBeGreaterThan(0);
+  };
+  // the tablet's Send now: planned like any round
+  await holdRound('Roghni Naan', 2);
+  await ui.openTable(t, table, floorOf(table));
+  const sent = t.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/commands/send-held-order'), { timeout: 20_000 });
+  await ui.sheet(t).locator('[data-send-held]').first().click();
+  expect((await sent).status(), 'SendHeldOrder').toBe(200);
+  await ui.dismiss(t);
+  const planned = linesOf('Roghni Naan').filter((l) => l.fired_at === null).map((l) => [l.order_item_id, l.fire_ms] as const);
+  expect(planned.length, 'the tablet-sent round is planned ahead (not fired at the send)').toBeGreaterThan(0);
+  // the pay prompt's Send now on the next held round (as the desk sends it): fired at once, PAID on its Tandoor ticket
+  await holdRound('Garlic Naan', 1);
+  const mark = g.mark();
+  const garlic = linesOf('Garlic Naan');
+  const atPay = await sana.command(request, 'SendHeldOrder', { order_id: garlic[0]!.order_id, at_pay: true });
+  expect(atPay.status, JSON.stringify(atPay.body.error)).toBe(200);
+  expect.soft(linesOf('Garlic Naan').every((l) => l.fired_at !== null), 'DN-B61: the pay prompt\'s Send now fires at once').toBe(true);
+  await expect.poll(() => tickets(mark, 'tandoor').filter((x) => /GARLIC NAAN/.test(x.text) && x.text.includes(EXPECT.paid)).length, { timeout: 15_000, message: 'DN-B61: its Tandoor ticket says PAID' }).toBe(1);
+  // Paid: the tablet-sent Roghni Naan keeps its planned fire time (no Tandoor ticket for it at pay)
+  await payAtHub(request, sana, table);
+  for (const [id, fire_ms] of planned) {
+    expect.soft(g.state().lines[id]?.fired_at ?? null, `QA17-39: ${id} not fired by Paid`).toBeNull();
+    expect.soft(g.state().lines[id]?.fire_ms, `QA17-39: ${id} keeps its fire time`).toBe(fire_ms);
+  }
+  expect.soft(tickets(mark, 'tandoor').some((x) => /ROGHNI NAAN/.test(x.text)), 'QA17-39: no Roghni Naan ticket at pay').toBe(false);
+});
+
 // ⚠️ QA17-19 (MAJOR, lead ruling 9 Dec: no change to the queue maths — prove the carry): a paid takeaway whose fire time
 // falls after the day close stays in the kitchen's plan across the close and fires at its due time; its ticket prints.
 // LAST: it closes the business day.

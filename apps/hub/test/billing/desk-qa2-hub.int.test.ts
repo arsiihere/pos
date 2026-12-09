@@ -442,6 +442,47 @@ describe('[05 v1.0.50 S6] food before money: Paid on a dine-in bill fires every 
     ok(await closeAll(paid.result!['bill_id'] as string, total));
   });
 
+  it('[02b v1.0.52 DN-B61 (QA17-39, lead ruling 9 Dec)] Send now in the pay prompt (`at_pay: true`) fires the held round at once — one FireDispatched paid: true per station with the HeldOrderSent, its ticket says PAID; a held round sent any other way (no `at_pay`, the tablet) is planned and a later Paid does NOT fire it early', async () => {
+    await start();
+    const b = order('dine_in');
+    const heldRound = (): { order_id: string; ids: string[] } => {
+      seatNo += 1;
+      const ids = [`HP_${seatNo}a`, `HP_${seatNo}b`];
+      const r = appendOrder(hub, { order_type: 'dine_in', seating_id: b.seating_id!, placed_by: STAFF.orderTaker, held: true, lines: [{ order_item_id: ids[0]!, item_id: FX.naan, quantity: 2 }, { order_item_id: ids[1]!, item_id: FX.naan, quantity: 1 }] });
+      return { order_id: r.order_id, ids };
+    };
+    // the tablet's Send: planned like any round, nothing fired by the send
+    const tablet = heldRound();
+    const sent = ok(await voidsPost(hub, c1, 'send-held-order', 'SendHeldOrder', { order_id: tablet.order_id }));
+    expect(sent.events.map((e) => e.event_type)).toEqual(['HeldOrderSent']);
+    const planned = tablet.ids.map((id) => [id, engineLine(id).fire_ms] as const);
+    for (const [id, fire_ms] of planned) {
+      expect(engineLine(id).fired_at, id).toBeNull();
+      expect(fire_ms, `${id} planned ahead`).toBeGreaterThan(hub.clock.branchNow());
+    }
+    // the pay prompt's Send now: sent and fired in the same transaction, PAID on its ticket
+    const prompt = heldRound();
+    const now = ok(await voidsPost(hub, c1, 'send-held-order', 'SendHeldOrder', { order_id: prompt.order_id, at_pay: true }));
+    expect(now.events.map((e) => e.event_type)).toEqual(['HeldOrderSent', 'FireDispatched']);
+    const fire = now.events[1]!.payload as { order_item_ids: string[]; reason: string; paid?: boolean };
+    expect([...fire.order_item_ids].sort()).toEqual([...prompt.ids].sort());
+    expect(fire.reason === 'pulled' && fire.paid === true).toBe(true);
+    for (const id of prompt.ids) expect(engineLine(id).fired_at, id).not.toBeNull();
+    expect(ticketText(prompt.order_id)).toContain('PAID');
+    // a retry is harmless: sent before → { sent: false }, nothing fired again
+    const again = ok(await voidsPost(hub, c1, 'send-held-order', 'SendHeldOrder', { order_id: prompt.order_id, at_pay: true }));
+    expect(again.events).toEqual([]);
+    // Paid: the tablet-sent round keeps its fire time (QA17-39)
+    const total = await cashTotal(`seating_id=${b.seating_id}`);
+    const paid = ok(await payAll({ seating_id: b.seating_id }, total));
+    expect(paid.events.filter((e) => e.event_type === 'FireDispatched'), 'QA17-39: nothing held for payment is left').toEqual([]);
+    for (const [id, fire_ms] of planned) {
+      expect(engineLine(id).fired_at, `QA17-39: ${id} not fired by Paid`).toBeNull();
+      expect(engineLine(id).fire_ms, id).toBe(fire_ms);
+    }
+    ok(await closeAll(paid.result!['bill_id'] as string, total));
+  });
+
   it('[02b v1.0.52 DN-B61 (QA17-39)] a bill split by item never splits a kitchen ticket: the held round whose lines (and a line\'s units) sit in two splits fires whole, once, when the first of them is paid — one FireDispatched, one ticket at its station', async () => {
     await start();
     const b = order('dine_in');
