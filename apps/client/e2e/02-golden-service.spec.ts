@@ -1518,6 +1518,12 @@ async function closeTheDay(request: APIRequestContext, by: Person): Promise<void
       const ids = (d['orders'] as Array<{ order_id: string }>).map((o) => o.order_id);
       const c = await by.command(request, 'CarryOverOrders', { order_ids: ids, reason_code: 'customer_will_pay_later' });
       expect(c.status, `CarryOverOrders: ${JSON.stringify(c.body.error)}`).toBe(200);
+    } else if (reason === 'held_items') {
+      // ⚠️ 05 v1.0.72 QA14-12: a held round left on an open bill (golden 5's T8) — the desk chooses Send now
+      for (const o of d['orders'] as Array<{ order_id: string }>) {
+        const c = await by.command(request, 'SendHeldOrder', { order_id: o.order_id });
+        expect(c.status, `SendHeldOrder: ${JSON.stringify(c.body.error)}`).toBe(200);
+      }
     } else if (reason === 'shift_open') {
       const s = await sana.query<{ shift: { shift_id: string } | null } & { shift_id?: string }>(request, 'shift');
       const shift_id = s.shift?.shift_id ?? s.shift_id;
@@ -1545,7 +1551,8 @@ test('[golden service 27 · QA17-19] a paid takeaway Mutton Karahi due after the
   const lines = [{ key: 'M', item_id: itemId('Mutton Karahi — Half'), quantity: 1 }];
   const preview = await sana.query<{ pickup_bounds: { earliest_ms: number; latest_ms: number } | null }>(request, `eta-preview?draft=${encodeURIComponent(JSON.stringify({ order_type: 'takeaway', lines }))}`);
   const bounds = preview.pickup_bounds!;
-  const pickup_at_ms = Math.min(Math.max(g.now() + 90 * 60_000, bounds.earliest_ms), bounds.latest_ms);
+  // 3 h out: past the Karahi's early fill (max_early_ms 60 min + its 28 min cook), so an idle Karahi can't take it at once
+  const pickup_at_ms = Math.min(Math.max(g.now() + 180 * 60_000, bounds.earliest_ms), bounds.latest_ms);
   const placed = await sana.command(request, 'SubmitOrder', { order_id, order_type: 'takeaway', takeaway: { customer_name: 'Walk-in' }, pickup_at_ms, lines: [{ order_item_id: `${order_id}-M`, item_id: itemId('Mutton Karahi — Half'), quantity: 1 }] });
   expect(placed.status, JSON.stringify(placed.body)).toBe(200);
   const ref = `order_id=${encodeURIComponent(order_id)}`;
@@ -1578,5 +1585,6 @@ test('[golden service 27 · QA17-19] a paid takeaway Mutton Karahi due after the
   await expect.poll(() => line()?.fired_at ?? null, { timeout: 15_000, message: 'QA17-19: it fires at its due time' }).not.toBeNull();
   // by its due time: an idle Karahi may take it earlier (03a early fill, up to max_early_ms), never later
   expect.soft((line()?.fired_at ?? Infinity) - planned, 'QA17-19: fired by its due time (within the tick)').toBeLessThanOrEqual(60_000);
-  await expect.poll(() => tickets(mark, 'karahi').filter((s) => /MUTTON KARAHI/.test(s.text)).length, { timeout: 15_000, message: 'QA17-19: its Karahi ticket prints' }).toBe(1);
+  // this takeaway's own ticket (golden 5's T8 Mutton Karahi, sent at the close, prints its table ticket too)
+  await expect.poll(() => tickets(mark, 'karahi').filter((s) => /MUTTON KARAHI/.test(s.text) && !/^\s*TABLE /m.test(s.text)).length, { timeout: 15_000, message: 'QA17-19: its Karahi ticket prints' }).toBe(1);
 });
