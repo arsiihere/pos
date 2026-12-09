@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { escapeRe, menuTile, plain, rushOff, sentToken, shiftOpen, signInOn, takeawayTab } from './02b-support';
-import { apiSession, capture, hubPlan, planEta, queueEntry, runId, closeAll, cookLine, deviceFor, hubFire, hubNow, printMark, LANGS, passCard, passTablet, printedJob, screen, t1Key, t1Run, t1RunsHere, tokenName, tr } from './t1-support';
+import { apiSession, capture, hubPlan, t1Hub, planEta, queueEntry, runId, closeAll, cookLine, deviceFor, hubFire, hubNow, printMark, LANGS, passCard, passTablet, printedJob, screen, t1Key, t1Run, t1RunsHere, tokenName, tr } from './t1-support';
 import { t1Station } from './t1-fixture';
 
 // L-E2E-T1 group A — the owner's dry-run checklist ("Takeaway Tier 1 — Restaurant Dry Run Checklist"), the takeaway
@@ -337,6 +337,10 @@ test('[BUG-4; 01b v1.13 Q7; 02b §6.6, §8] the cashier gets Customer is here on
   const cash = await screen(browser, info.project.use.viewport!);
   const api = await apiSession(request, 'S_OWNER');
   try {
+    // an earlier spec on the shared e2e hub can leave Usman a shift without the drawer (05-desk-qa5-leftovers opens one
+    // through the API): he starts with no open shift (05-desk-guard pattern), so his counter opens his own drawer shift
+    // (lane-05/ci-speed-2: a new shard order ran that spec first, and the cash was refused `drawer_of_other`)
+    await t1Hub({ kind: 'closeShifts', staff_id: 'S_USMAN' });
     await counter(cash.page, lang, info, 'Usman');
     const page = cash.page;
     // the paid pickup through the counter: +15 min, Send & pay, cash
