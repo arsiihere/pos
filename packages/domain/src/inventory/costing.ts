@@ -84,6 +84,9 @@ export interface CostItem {
   stock_unit: string; // 'piece' | 'g' | 'ml'; any other string = unknown
   cost_category: string;
   is_a_item: boolean;
+  // 08d v1.0.1 Dp-15 (additive): read from the snapshot item when present as a boolean, else absent (ignored)
+  must_weigh_on_receipt?: boolean;
+  track_piece_count?: boolean;
 }
 
 export interface CostUnit {
@@ -160,7 +163,10 @@ function parseItem(e: unknown): CostItem | null {
   const { stock_item_id, kind, name, code, stock_unit, cost_category, is_a_item } = e;
   if (!isStr(stock_item_id) || !isStr(kind) || !isStr(name) || !isStrOrNull(code) || !isStr(stock_unit) || !isStr(cost_category)) return null;
   if (typeof is_a_item !== 'boolean') return null;
-  return { stock_item_id, kind, name, code, stock_unit, cost_category, is_a_item };
+  const out: CostItem = { stock_item_id, kind, name, code, stock_unit, cost_category, is_a_item };
+  if (typeof e.must_weigh_on_receipt === 'boolean') out.must_weigh_on_receipt = e.must_weigh_on_receipt; // Dp-15
+  if (typeof e.track_piece_count === 'boolean') out.track_piece_count = e.track_piece_count; // Dp-15
+  return out;
 }
 
 function parseUnit(e: unknown): CostUnit | null {
@@ -650,7 +656,25 @@ function dealSum(parts: readonly PartResult[]): PartResult {
 interface Usage {
   usage: Map<string, Fraction>;
   partial: boolean;
+  partial_items: Set<string>; // 08c P-5: stock items left out (missing yield, unresolvable unit, depth / cycle, no recipe)
 }
+
+// P-5: this stock item's usage was dropped at a line level (unknown item, missing yield, unit, capped removal); the
+// explosion is partial and names it. [08 G-1 / Dp-3] a prepared item that cannot be exploded (no usable batch
+// version, batch-unit mismatch, cycle, depth > 3) only sets partial.
+function leaveOut(u: Usage, stockItemId: string): void {
+  u.partial = true;
+  u.partial_items.add(stockItemId);
+}
+
+export type ExplosionStatus = 'costed' | 'partial';
+export interface Explosion {
+  usage: Map<string, Fraction>;
+  status: ExplosionStatus;
+  partial_items: Set<string>; // 08c P-5 (additive)
+}
+
+const emptyPartial = (): Explosion => ({ usage: new Map(), status: 'partial', partial_items: new Set() });
 
 function bump(u: Usage, id: string, qty: Fraction): void {
   const cur = u.usage.get(id);
@@ -662,7 +686,7 @@ function bump(u: Usage, id: string, qty: Fraction): void {
 function explodeAp(ctx: Ctx, u: Usage, stockItemId: string, qty: Fraction, level: number, stack: readonly string[]): void {
   const item = ctx.inputs.items.get(stockItemId);
   if (item === undefined || (item.kind !== 'prepared' && item.kind !== 'ingredient' && item.kind !== 'packet')) {
-    u.partial = true;
+    leaveOut(u, stockItemId);
     return;
   }
   if (item.kind !== 'prepared') {
@@ -670,13 +694,13 @@ function explodeAp(ctx: Ctx, u: Usage, stockItemId: string, qty: Fraction, level
     return;
   }
   if (stack.includes(stockItemId) || level > MAX_DEPTH) {
-    u.partial = true; // cycle / depth > 3: that branch dropped
+    u.partial = true; // cycle / depth > 3: that branch dropped; [08 G-1 / Dp-3] a prepared item is not named
     return;
   }
   const vid = ctx.inputs.publishedByOwner.get(ownerKey('stock_item', stockItemId));
   const version = vid === undefined ? undefined : ctx.inputs.versions.get(vid);
   if (version === undefined || version.basis !== 'per_batch' || version.batch_yield_qty === null || version.batch_stock_unit !== item.stock_unit) {
-    u.partial = true; // no published recipe (N-6), or the frozen batch unit no longer fits (N-1)
+    u.partial = true; // no published recipe (N-6), or the frozen batch unit no longer fits (N-1); [08 G-1 / Dp-3] not named
     return;
   }
   if (version.lines_dropped > 0) u.partial = true;
@@ -689,7 +713,7 @@ function explodeLine(ctx: Ctx, u: Usage, line: CostLine, factor: Fraction, level
   const item = lineItem(ctx, line);
   const ap = item === null ? null : apQty(ctx, line, item);
   if (item === null || ap === null) {
-    u.partial = true; // unknown yield → that item left out
+    leaveOut(u, line.stock_item_id); // unknown yield / unresolvable unit → that item left out
     return;
   }
   explodeAp(ctx, u, item.stock_item_id, mul(ap, factor), level + 1, stack);
@@ -701,14 +725,14 @@ function explodeVersion(ctx: Ctx, u: Usage, version: CostVersion, factor: Fracti
   for (const line of version.lines) explodeLine(ctx, u, line, factor, level, stack);
 }
 
-function settle(u: Usage): { usage: Map<string, Fraction>; status: Status } {
+function settle(u: Usage): Explosion {
   for (const [id, q] of u.usage) if (q.num === 0n) u.usage.delete(id);
-  return { usage: u.usage, status: u.partial ? 'partial' : 'costed' };
+  return { usage: u.usage, status: u.partial ? 'partial' : 'costed', partial_items: u.partial_items };
 }
 
 // §4.2 / B11 explodeUsage: a sale line with the recipe version ids recorded for it (item and each option).
-export function explodeUsage(inputs: CostInputs, line: SaleLineUsage): { usage: Map<string, Fraction>; status: Status } {
-  const u: Usage = { usage: new Map(), partial: false };
+export function explodeUsage(inputs: CostInputs, line: SaleLineUsage): Explosion {
+  const u: Usage = { usage: new Map(), partial: false, partial_items: new Set() };
   try {
     const ctx: Ctx = { inputs, branchId: null, nowMs: 0 };
     const vid = line.recipe_version_ids.item;
@@ -743,7 +767,7 @@ export function explodeUsage(inputs: CostInputs, line: SaleLineUsage): { usage: 
         }
         const removed = cappedRemoval(ctx, l, mult, parent, factor, remaining);
         if (removed === null) {
-          u.partial = true;
+          leaveOut(u, l.stock_item_id);
           continue;
         }
         if (removed.num !== 0n) explodeAp(ctx, u, l.stock_item_id, removed, 1, []);
@@ -751,7 +775,7 @@ export function explodeUsage(inputs: CostInputs, line: SaleLineUsage): { usage: 
     }
     return settle(u);
   } catch {
-    return { usage: new Map(), status: 'partial' };
+    return emptyPartial();
   }
 }
 
@@ -762,15 +786,15 @@ export function explodeStockItem(
   inputs: CostInputs,
   preparedStockItemId: string,
   qty: bigint,
-): { usage: Map<string, { num: bigint; den: bigint }>; status: Status } {
+): Explosion {
   try {
     const item = inputs.items.get(preparedStockItemId);
-    if (item === undefined || item.kind !== 'prepared') return { usage: new Map(), status: 'partial' };
-    const u: Usage = { usage: new Map(), partial: false };
+    if (item === undefined || item.kind !== 'prepared') return emptyPartial();
+    const u: Usage = { usage: new Map(), partial: false, partial_items: new Set() };
     explodeAp({ inputs, branchId: null, nowMs: 0 }, u, preparedStockItemId, frac(qty), 1, []);
     return settle(u);
   } catch {
-    return { usage: new Map(), status: 'partial' };
+    return emptyPartial();
   }
 }
 

@@ -12,6 +12,7 @@ const V21_CONFIG_ONLY_200 = 23;
 const V21_WITH_DIRECTORY_200 = V21_CONFIG_ONLY_200 + 9;
 // ⚠️ 08b A-4 (08 Part B §5.3, B15): the inventory key's 5 builder reads, on every 200 that builds a snapshot.
 const INVENTORY_READS = 5;
+const MEAL_PEOPLE_READ = 1; // [08c A-2] (01a v2.16): the builder reads meal_people, names only
 
 // 01a v2.2 A-1, v2.3 A-1 (02p §11 #4): snapshot schema 4 from the cloud.
 describe('GET /v1/sync/config: snapshot V4', () => {
@@ -74,7 +75,7 @@ describe('GET /v1/sync/config: snapshot V4', () => {
     });
     await patchTable(menu.tableIds[0], { zone_id: zoneId });
     const { config, snapshot } = await pollConfig();
-    expect(counter.count).toBe(V21_CONFIG_ONLY_200 + 2 + INVENTORY_READS); // + zones; + billing (05 row A-1 (5)); ⚠️ 08b A-4
+    expect(counter.count).toBe(V21_CONFIG_ONLY_200 + 2 + INVENTORY_READS + MEAL_PEOPLE_READ); // + zones; + billing (05 row A-1 (5)); ⚠️ 08b A-4; [08c A-2]
     expect(SNAPSHOT_SCHEMA_VERSION).toBe(4);
     expect(config.snapshot.snapshot_schema_version).toBe(4);
     expect(config.snapshot_hash).toBe(sha256hex(canonicalJson(config.snapshot)));
@@ -89,7 +90,7 @@ describe('GET /v1/sync/config: snapshot V4', () => {
     await cloud.pool.query(`DELETE FROM zone_stock_items`);
     await cloud.pool.query(`DELETE FROM zones`);
     const empty = await pollConfig();
-    expect(counter.count).toBe(V21_CONFIG_ONLY_200 + 2 + INVENTORY_READS); // + zones; + billing (05 row A-1 (5)); ⚠️ 08b A-4
+    expect(counter.count).toBe(V21_CONFIG_ONLY_200 + 2 + INVENTORY_READS + MEAL_PEOPLE_READ); // + zones; + billing (05 row A-1 (5)); ⚠️ 08b A-4; [08c A-2]
     expect(ground(empty.snapshot).zones).toEqual([]);
     // with the directory (directory_version 0 is always behind): + the zones read and the assignments read
     const both = await cloud.app.inject({
@@ -99,7 +100,7 @@ describe('GET /v1/sync/config: snapshot V4', () => {
     });
     expect(both.statusCode, both.body).toBe(200);
     expect(both.json().data.directory).not.toBeNull();
-    expect(counter.count).toBe(V21_WITH_DIRECTORY_200 + 3 + INVENTORY_READS); // + billing (05 row A-1 (5)); ⚠️ 08b A-4
+    expect(counter.count).toBe(V21_WITH_DIRECTORY_200 + 3 + INVENTORY_READS + MEAL_PEOPLE_READ); // + billing (05 row A-1 (5)); ⚠️ 08b A-4; [08c A-2]
   });
 
   it('[01a #192] Snapshot V4 carries `zones[].routes[]`, `zones[].stock_items[]`, `items[].is_ready_item`', async () => {
@@ -137,12 +138,13 @@ describe('GET /v1/sync/config: snapshot V4', () => {
       zone_undo_ms: 300_000,
       slow_item_threshold_ms: 900_000,
       served_estimate_ms: null,
-      comp_reason_chips: ['Late', 'Wrong item', 'Quality', 'Guest', 'Other'],
+      comp_reason_chips: ['Late', 'Wrong item', 'Quality', 'Guest'], // [08c A-0] 0028: the default without "Other"
     });
     expect(snapshot).not.toHaveProperty('settings'); // AD-10: beside the A-12 fields, no new key
     // stored values are what is delivered (no default in the builder)
     await cloud.pool.query(
-      `UPDATE branch_engine_settings SET zone_undo_ms = 60000, served_estimate_ms = 1200000, comp_reason_chips = ARRAY['Late','Other']
+      `UPDATE branch_engine_settings SET zone_undo_ms = 60000, served_estimate_ms = 1200000, comp_reason_chips = ARRAY['Late','Other'],
+              comp_reason_chip_kinds = ARRAY['guest_comp','other'] -- [08c B-1] 0028 CHECK: kinds index-aligned with chips
         WHERE branch_id = $1`,
       [A()],
     );
@@ -150,6 +152,7 @@ describe('GET /v1/sync/config: snapshot V4', () => {
       zone_undo_ms: 60_000,
       served_estimate_ms: 1_200_000,
       comp_reason_chips: ['Late', 'Other'],
+      comp_reason_chip_kinds: ['guest_comp', 'other'], // [08c #32 delivery half; A-1, B-1 n-10] 2 kinds delivered with the 2 chips
     });
   });
 

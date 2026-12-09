@@ -212,6 +212,8 @@ export const EN = {
   'admin.nav_printers': 'Printers',
   // 05 row H-2: the fiscal admin entry (shell; the page is task 31a's)
   'admin.nav_fiscal': 'Fiscal',
+  // 08c (00 row H-1): the Food cost admin entry
+  'admin.nav_food_cost': 'Food cost',
   'admin.tile_kitchen': 'screens · {pass} Pass tablets',
   'admin.tile_kitchen_one': 'screens · 1 Pass tablet',
   'admin.kitchen_offline': '{n} screens offline',
@@ -453,6 +455,8 @@ export const UR: Partial<Record<StringKey, string>> = {
   'admin.nav_printers': 'پرنٹر',
   // Urdu draft — needs native review (05 row H-2).
   'admin.nav_fiscal': 'مالیاتی',
+  // Urdu draft — needs native review (08c, 00 row H-1; docs/design/handoff/08c/urdu-todo.md).
+  'admin.nav_food_cost': 'کھانے کی لاگت',
   'admin.tile_kitchen': 'اسکرینیں · {pass} پاس ٹیبلٹ',
   'admin.tile_kitchen_one': 'اسکرینیں · 1 پاس ٹیبلٹ',
   'admin.kitchen_offline': '{n} اسکرینیں آف لائن',

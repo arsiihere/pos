@@ -1,0 +1,70 @@
+{
+  "event_id": "01J00000000000000000000001",
+  "tenant_id": "01J00000000000000000000002",
+  "branch_id": "01J00000000000000000000003",
+  "schema_version": 1,
+  "occurred_at": 1761000000000,
+  "recorded_at": 1761000000000,
+  "actor_id": null,
+  "device_id": "hub",
+  "seq": 1,
+  "stream_type": "order",
+  "stream_id": "O1",
+  "event_type": "OrderCosted",
+  "payload": {
+    "order_id": "O1",
+    "trigger": "bill_close",
+    "bill_id": "BL1",
+    "cost_basis": "menu",
+    "config_version": 7,
+    "snapshot_hash": "h7",
+    "lines": [
+      {
+        "order_item_id": "L1",
+        "line_kind": "item",
+        "parent_order_item_id": null,
+        "item_id": "KARAHI",
+        "deal_id": null,
+        "sale_unit": "piece",
+        "units": 2,
+        "return_of": null,
+        "business_day_id": "BD1",
+        "added_seq": 10,
+        "quantity": 2,
+        "recipe_version_ids": {
+          "item": "RV-K",
+          "options": [
+            {
+              "option_id": "RAITA",
+              "recipe_version_id": "RV-R",
+              "quantity": 1
+            }
+          ],
+          "linked": []
+        },
+        "line_cost_minor": 84000,
+        "cost_status": "costed"
+      },
+      {
+        "order_item_id": "L2",
+        "line_kind": "item",
+        "parent_order_item_id": null,
+        "item_id": "NAAN",
+        "deal_id": null,
+        "sale_unit": "piece",
+        "units": 2,
+        "return_of": null,
+        "business_day_id": "BD1",
+        "added_seq": 11,
+        "quantity": 2,
+        "recipe_version_ids": {
+          "item": null,
+          "options": [],
+          "linked": []
+        },
+        "line_cost_minor": 0,
+        "cost_status": "no_recipe"
+      }
+    ]
+  }
+}

@@ -103,7 +103,8 @@ describe('[05a §3.3a] StaffDirectory.forSession', () => {
     expect(dir.hasAdmin(S_ALL)).toBe(true);
     expect(view.hasAdmin(S_ALL)).toBe(false);
     expect(view.hasAdmin(S_ALL2)).toBe(true);
-    expect(view.adminPermissions(S_ALL)).toEqual({ 'manage-devices': false, 'manage-staff': false, 'manage-fiscal-settings': false, 'close-business-day': true });
+    // ⚠️ 08c v1.1 (00 row H-1): + view-reports, through the same mask (not listed-only: kept)
+    expect(view.adminPermissions(S_ALL)).toEqual({ 'manage-devices': false, 'manage-staff': false, 'manage-fiscal-settings': false, 'close-business-day': true, 'view-reports': true });
     const map = view.permissionsOf(S_ALL);
     for (const p of PERMISSIONS) expect(map[p], p).toEqual(view.resolve(S_ALL, p));
     expect(view.version).toBe(7);

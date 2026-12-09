@@ -636,7 +636,8 @@ export interface ZReportView extends XReportView {
   closed_by_name: string | null;
 }
 
-function requireViewReports(directory: StaffDirectory, staffId: string | null): void {
+// ⚠️ Changed by 08c v1.1 (00 row H-1): exported for the hub admin Food cost reads (08 Part C §6.5, §6.6).
+export function requireViewReports(directory: StaffDirectory, staffId: string | null): void {
   const grant = staffId === null ? 'not_granted' : directory.resolve(staffId, 'view-reports').grant;
   if (grant !== 'allowed' && grant !== 'requires_approval') throw new DomainError('PERMISSION_DENIED', { permission: 'view-reports', grant });
 }
