@@ -11,6 +11,7 @@ import type { DayCheck, DiffReason, TodayView } from '../data/manager-types';
 import type { ZPrintView } from '../../billing/contracts';
 import { followDocument } from '../../print/follow';
 import { checkRows, type CheckRow } from './day-check';
+import type { KitchenOrderRow } from '../../billing/contracts';
 import { dayLabel, errText, LoadFailed, MgrRoot, followReport, reportLabel, loadFailed } from './parts';
 import { useLiveReload, type ReportProps } from './TodaySoFar';
 import { idName } from '../Rail';
@@ -70,6 +71,8 @@ export function heldText(orders: ReadonlyArray<{ identifier?: string; lines?: Re
   return fill(t('held.dayclose'), { list });
 }
 const ICON = { ok: 'check', bad: 'x', warn: 'clock' } as const;
+/** ⚠️ 05 v1.0.76 QA17-19: "2 × Mutton Karahi Full, 1 × Naan" */
+const kitchenLines = (o: KitchenOrderRow): string => o.lines.map((l) => `${l.units} × ${l.name}`).join(', ');
 
 export function DayClose(p: DayCloseProps) {
   const { data } = p;
@@ -82,6 +85,10 @@ export function DayClose(p: DayCloseProps) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [carry, setCarry] = useState(false);
+  // ⚠️ 05 v1.0.76 QA17-19: the paid-not-fired orders the manager carried (after the confirm), the confirm open, the tick
+  const [kCarried, setKCarried] = useState<ReadonlySet<string>>(new Set());
+  const [kAsk, setKAsk] = useState(false);
+  const [kTicked, setKTicked] = useState(false);
   const [done, setDone] = useState<{ date: string; z: number | null; print?: ZPrintView | null } | null>(null);
   // ⚠️ 05 v1.0.70 QA12-2 (R11-2 / R10-2): the day report's line follows its print job (THE document follow) — "is
   // printing" until the printer's ack ("printed on X") or a failed send ("Not printed · X"), never left standing
@@ -121,9 +128,10 @@ export function DayClose(p: DayCloseProps) {
   useLiveReload(p.live, reload);
 
   const check: DayCheck | null = read === null ? null : { ...read, ...hub };
-  const rows = check === null ? [] : checkRows(check);
+  const rows = check === null ? [] : checkRows(check, { carried: kCarried, ticked: kTicked });
   // ⚠️ 05 v1.0.65 QA10-8 (R10-8): every red row blocks — the Close button never looks ready before the hub says no
-  const bad = rows.filter((r) => r.state === 'bad').length;
+  // ⚠️ 05 v1.0.76 QA17-19: and the kitchen warning until it is ticked
+  const bad = rows.filter((r) => r.state === 'bad' || r.mustTick === true).length;
   const d = today === null ? '' : dayLabel(today.business_date);
 
   const closeDay = async () => {
@@ -232,6 +240,47 @@ export function DayClose(p: DayCloseProps) {
           </div>
         </div>
       );
+    // ⚠️ 05 v1.0.76 QA17-19: the kitchen rows list their orders (and the carry / the tick) while there is something to say
+    if (check !== null && check.kitchen !== undefined && r.id === 'kitchen_unfired') {
+      const left = check.kitchen.unfired_paid.filter((o) => !kCarried.has(o.order_id));
+      return (
+        <div className="dk-sub" data-kitchen-unfired>
+          <div className="dk-sub__inline">
+            {check.kitchen.unfired_paid.map((o) => (
+              <span key={o.order_id} className="dk-x-contents">
+                <b dir="ltr">{idName(o.identifier)}</b> {kitchenLines(o)}
+              </span>
+            ))}
+            {left.length > 0 && (
+              <button type="button" className="tk-btn dk-u3-auto" data-kitchen-carry onClick={() => setKAsk(true)}>
+                <Ico n="cal" />
+                {t('billing.day_close.kitchen_carry')}
+              </button>
+            )}
+          </div>
+        </div>
+      );
+    }
+    if (check !== null && check.kitchen !== undefined && r.id === 'kitchen' && r.n > 0) {
+      const k = check.kitchen;
+      const item = (o: KitchenOrderRow, what: string) => (
+        <span key={`${what}-${o.order_id}`} className="dk-x-contents" data-kitchen-item={what}>
+          <b dir="ltr">{idName(o.identifier)}</b> {what} · {kitchenLines(o)}
+        </span>
+      );
+      return (
+        <div className="dk-sub" data-kitchen-working>
+          <div className="dk-sub__inline">
+            {k.late.map((o) => item(o, fill(t('billing.day_close.k.late'), { n: String(o.late_min ?? 0) })))}
+            {k.cooking.map((o) => item(o, t('billing.day_close.k.cooking')))}
+            {k.waiting.map((o) => item(o, t(o.order_type === 'dine_in' ? 'billing.day_close.k.waiting_dine' : 'billing.day_close.k.waiting_tk')))}
+            <label className="dk-u3-auto" data-kitchen-tick>
+              <input type="checkbox" checked={kTicked} onChange={(e) => setKTicked(e.currentTarget.checked)} /> {t('billing.day_close.kitchen_tick')}
+            </label>
+          </div>
+        </div>
+      );
+    }
     if (check === null || (r.state !== 'bad' && !(r.id === 'unbilled' && r.state === 'warn') && r.id !== 'card')) return null;
     if (r.id === 'voids')
       return (
@@ -394,8 +443,8 @@ export function DayClose(p: DayCloseProps) {
         ) : (
           <button type="button" className="tk-btn tk-btn--xl tk-btn--block tk-btn--danger" aria-disabled="true">
             <Ico n="lock" />
-            {/* ⚠️ 05 v1.0.54 QA5-9 (R5-9): "N to fix" = every red row */}
-            <DtText k="close.btn_off" v={{ n: <Num>{rows.filter((r) => r.state === 'bad').length}</Num> }} />
+            {/* ⚠️ 05 v1.0.54 QA5-9 (R5-9): "N to fix" = every red row (⚠️ 05 v1.0.76 QA17-19: and the kitchen tick) */}
+            <DtText k="close.btn_off" v={{ n: <Num>{bad}</Num> }} />
           </button>
         ))}
     </>
@@ -432,6 +481,28 @@ export function DayClose(p: DayCloseProps) {
         <div className="dk-main">{main}</div>
         {side}
       </main>
+      {kAsk && check?.kitchen !== undefined && (
+        <div className="tk-dlg dk-dlg--700" role="dialog" aria-modal="true" data-kitchen-carry-dlg>
+          <h2>{t('billing.day_close.kitchen_carry_q')}</h2>
+          <p>{fill(t('billing.day_close.kitchen_carry_p'), { list: check.kitchen.unfired_paid.filter((o) => !kCarried.has(o.order_id)).map((o) => `${idName(o.identifier)} · ${kitchenLines(o)}`).join('; ') })}</p>
+          <div className="tk-dlg__acts">
+            <button type="button" className="tk-btn tk-btn--lg" data-safe onClick={() => setKAsk(false)}>
+              {t('common.cancel')}
+            </button>
+            <button
+              type="button"
+              className="tk-btn tk-btn--lg tk-btn--danger"
+              data-kitchen-carry-yes
+              onClick={() => {
+                setKCarried(new Set([...kCarried, ...check.kitchen!.unfired_paid.map((o) => o.order_id)]));
+                setKAsk(false);
+              }}
+            >
+              {t('billing.day_close.kitchen_carry_yes')}
+            </button>
+          </div>
+        </div>
+      )}
       {carry && check !== null && (
         <CarryDialog
           n={check.unbilled.filter((o) => o.confirmed).length}
@@ -469,7 +540,7 @@ function CheckLine({ r, children }: { r: CheckRow; children: ReactNode }) {
               <DtText k={r.sub} v={{ n: <Num>{r.n}</Num> }} />
             </small>
           ) : (
-            r.text !== undefined && <small>{t(r.text)}</small>
+            r.text !== undefined && <small>{fill(t(r.text), { n: String(r.n) })}</small>
           )}
         </div>
       </div>

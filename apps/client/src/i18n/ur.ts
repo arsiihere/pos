@@ -2360,6 +2360,22 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.day_close.requests_waiting': 'مینیجر کی منتظر درخواستیں', // ⚠️ 05 v1.0.57 P6: draft
   'billing.day_close.carried': 'پچھلے دن سے · {mode} · {name}',
   'billing.day_close.verify_from': 'تصدیق باقی · {day} سے · {mode} · {name}',
+  'billing.day_close.kitchen_unfired': 'کچن تک نہ پہنچا ادا شدہ کھانا',
+  'billing.day_close.kitchen_unfired_bad': '{n} ادا شدہ · کچن کو نہیں بھیجا گیا۔ پاس پر بھیجیں، کیش ڈیسک پر رقم واپس کر کے ہٹائیں، یا آگے لے جائیں۔',
+  'billing.day_close.kitchen_unfired_carried': 'مینیجر نے آگے لے جایا · کچن ابھی بنائے گا',
+  'billing.day_close.kitchen': 'کچن ابھی کام کر رہا ہے',
+  'billing.day_close.kitchen_ok': 'کچھ پک نہیں رہا، انتظار یا دیر نہیں',
+  'billing.day_close.kitchen_warn': '{n} ابھی پک رہے ہیں، حوالے نہیں ہوئے یا دیر سے ہیں · چیک کر کے نشان لگائیں',
+  'billing.day_close.kitchen_ticked': 'کچن سے چیک کر لیا',
+  'billing.day_close.kitchen_tick': 'میں نے کچن سے چیک کر لیا',
+  'billing.day_close.kitchen_carry': 'آگے لے جائیں · کچن ابھی بنائے گا',
+  'billing.day_close.kitchen_carry_q': 'ادا شدہ کھانا بنے بغیر دن بند کریں؟',
+  'billing.day_close.kitchen_carry_p': '{list}۔ گاہک ادائیگی کر چکا ہے۔ یقینی بنائیں کہ بندش کے بعد کچن یہ بنائے۔',
+  'billing.day_close.kitchen_carry_yes': 'ہاں، آگے لے جائیں',
+  'billing.day_close.k.cooking': 'پک رہا ہے',
+  'billing.day_close.k.waiting_tk': 'حوالے نہیں ہوا',
+  'billing.day_close.k.waiting_dine': 'پیش نہیں ہوا',
+  'billing.day_close.k.late': '{n} منٹ دیر',
   'desk.today.petty_in': 'پیٹی کیش اندر', // ⚠️ 05 v1.0.57 P13: draft
   'billing.desk.left': 'باقی:', // ⚠️ 05 v1.0.49 QC-1: draft, docs/plans/05-urdu-todo.md
   'billing.desk.left_or': 'یا',

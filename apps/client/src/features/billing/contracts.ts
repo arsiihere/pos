@@ -632,6 +632,9 @@ export interface XReportView {
   prev_day?: { business_date: string; z_no: number } | null;
   /** ⚠️ 05 v1.0.74 QA16-17: the held (unsent) rounds the day close refuses over (the guard's list); absent on an older hub */
   held_orders?: Array<{ order_id: string; identifier: string; lines: Array<{ name: string; units: number }> }>;
+  /** ⚠️ 05 v1.0.76 QA17-19: the kitchen still working — paid lines not fired, cooking, not served / handed over, late
+   *  (absent on an older hub) */
+  kitchen_open?: { unfired_paid: KitchenOrderRow[]; cooking: KitchenOrderRow[]; waiting: KitchenOrderRow[]; late: KitchenOrderRow[] };
   /** ⚠️ 05 v1.0.65 QA10-8 (R10-8): the day close's own unpaid list, every order id (absent from an older hub) */
   unbilled_orders?: Array<{ order_id: string; order_ids: string[]; identifier: string; due_minor: number; open_minutes: number }>;
   /** ⚠️ 05 v1.0.54 QA5-9 (R5-9): every waiting void and money request (absent from an older hub) */
@@ -829,4 +832,13 @@ export interface RecordCardSettlementResult {
   typed_total_minor: number;
   difference_minor: number;
   flagged: boolean;
+}
+
+/** ⚠️ 05 v1.0.76 QA17-19: one order of the X's `kitchen_open` (its lines by name; `late_min` on the late list) */
+export interface KitchenOrderRow {
+  order_id: string;
+  identifier: string;
+  order_type: string;
+  lines: Array<{ name: string; units: number }>;
+  late_min?: number;
 }

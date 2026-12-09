@@ -1,5 +1,5 @@
 import type { HubResult } from '../../../api/hub-admin';
-import type { CashNotes, CloseBusinessDayResult, CloseShiftResult, CountShiftResult, HandoverCountResult, NotReceivedReason, RecordCardSettlementResult, ZPrintView } from '../../billing/contracts';
+import type { CashNotes, CloseBusinessDayResult, CloseShiftResult, CountShiftResult, HandoverCountResult, KitchenOrderRow, NotReceivedReason, RecordCardSettlementResult, ZPrintView } from '../../billing/contracts';
 import type { CardSettlementRow, DeskShift, MoneyFlagRow, ToVerifyRow } from './types';
 
 // 05 v1.0.43 DU-20 – DU-24 (shift + Manager tools): what My shift and Manager tools read and write — desk-build's
@@ -143,6 +143,8 @@ export interface DayCheck {
   unbilled: Array<{ order_ids: string[]; identifier: string; due_minor: number; open_minutes: number; confirmed: boolean }>;
   /** ⚠️ 05 v1.0.74 QA16-17: the held rounds (the X's `held_orders`) — named in the unpaid row up front; absent = none */
   held?: Array<{ identifier: string; lines: Array<{ name: string; units: number }> }>;
+  /** ⚠️ 05 v1.0.76 QA17-19: the kitchen still working (the X's `kitchen_open`); absent = none / an older hub */
+  kitchen?: { unfired_paid: KitchenOrderRow[]; cooking: KitchenOrderRow[]; waiting: KitchenOrderRow[]; late: KitchenOrderRow[] };
   /** ⚠️ 05 v1.0.50 S1 (DB-28): one row per card METHOD (a blocker until typed, while the branch's card check is on) */
   card: CardSettlementRow[];
   /** DB-4: unverified + flagged wallet payments (warn, never block) */

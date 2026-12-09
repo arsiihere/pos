@@ -4851,6 +4851,22 @@ export const en = {
   'billing.day_close.requests_waiting': 'Requests waiting for a manager', // ⚠️ 05 v1.0.57 P6 (R6-8): voids, discounts, reopens, …
   'billing.day_close.carried': 'Carried from an earlier day · {mode} · {name}', // ⚠️ 05 v1.0.62 QA9-11 (R9-11)
   'billing.day_close.verify_from': 'To verify · from {day} · {mode} · {name}', // ⚠️ 05 v1.0.65 QA10-6 (R10-6)
+  'billing.day_close.kitchen_unfired': 'Paid food the kitchen never got', // ⚠️ 05 v1.0.76 QA17-19
+  'billing.day_close.kitchen_unfired_bad': '{n} paid · not sent to the kitchen. Fire it on the Pass, give it back with a refund on the Cash desk, or carry it.',
+  'billing.day_close.kitchen_unfired_carried': 'Carried by the manager · the kitchen still makes it',
+  'billing.day_close.kitchen': 'Kitchen still working',
+  'billing.day_close.kitchen_ok': 'Nothing cooking, waiting or late',
+  'billing.day_close.kitchen_warn': '{n} still cooking, not handed over or late · tick when you have checked',
+  'billing.day_close.kitchen_ticked': 'Checked with the kitchen',
+  'billing.day_close.kitchen_tick': 'I checked with the kitchen',
+  'billing.day_close.kitchen_carry': 'Carry · the kitchen still makes it',
+  'billing.day_close.kitchen_carry_q': 'Close the day with paid food not made?',
+  'billing.day_close.kitchen_carry_p': '{list}. The customer has paid. Make sure the kitchen makes it after the close.',
+  'billing.day_close.kitchen_carry_yes': 'Yes, carry it',
+  'billing.day_close.k.cooking': 'Cooking',
+  'billing.day_close.k.waiting_tk': 'Not handed over',
+  'billing.day_close.k.waiting_dine': 'Not served',
+  'billing.day_close.k.late': 'Late {n} min',
   'desk.today.petty_in': 'Petty cash in', // ⚠️ 05 v1.0.57 P13 (R6-30)
   'billing.desk.left': 'Left:', // ⚠️ 05 v1.0.49 QC-1 (R2-15): a part-paid bill, per method
   'billing.desk.left_or': 'or',

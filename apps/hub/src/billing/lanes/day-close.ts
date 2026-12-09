@@ -22,7 +22,7 @@
 // buildReport's facts through 26b's loadReportInput (6, its Z statements 1–6), the Z's unverified and card
 // settlement (1). Bound ≤ 14: 6 + 8.
 import { MANAGER_REQUEST_FILTER } from '../manager-requests.js';
-import { buildReport, type ReportWarning } from '@pos/domain';
+import { buildReport, waiterLate, type ReportWarning } from '@pos/domain';
 import type { EngineState } from '@pos/engine';
 import { CARD_CHECK_AT_DAY_CLOSE_DEFAULT, draftOf, ZReportIssued, ZReportIssuedPayload, type EventDraft } from '@pos/events';
 import type Database from 'better-sqlite3';
@@ -30,6 +30,7 @@ import type { DayCloseAppender, DayCloseGuard } from '../../commands/close-busin
 import type { CommandCtx } from '../../commands/registry.js';
 import type { Clock } from '../../lib/clock.js';
 import type { ReadOrderHead } from '../../orders/exports.js';
+import { roundInFlight, roundPromise } from '../../orders/round-promise.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { voidIdentifier } from '../../voids/identifier.js';
 import { hubBilling } from '../defaults.js';
@@ -241,6 +242,84 @@ export function heldItems(db: Database.Database, state: Readonly<EngineState>, o
   const orders = rows.map((r) => ({ order_id: r.order_id, identifier: identifierOf(state, r), lines: byName(JSON.parse(r.lines_json) as HeldBill['lines']) })).filter((o) => o.lines.length > 0);
   if (orders.length === 0) return null;
   return { code: 'DAY_CLOSE_BLOCKED', details: { reason: 'held_items', orders, count: Math.max(orders.length, rows[0]!.count - (rows.length - orders.length)) } };
+}
+
+/** ⚠️ 05 v1.0.76 QA17-19: one order of the kitchen's open work, its lines grouped by name; `late_min` on the late list */
+export interface KitchenOrder {
+  order_id: string;
+  identifier: string;
+  order_type: string;
+  lines: Array<{ name: string; units: number }>;
+  late_min?: number;
+}
+/** ⚠️ 05 v1.0.76 QA17-19 (additive X field `kitchen_open`, R29): the kitchen still working at the day close */
+export interface KitchenOpen {
+  /** paid (billed) lines the kitchen never got (not fired; a held round not sent is `held_orders`, not here) */
+  unfired_paid: KitchenOrder[];
+  /** fired, not done (cooking) */
+  cooking: KitchenOrder[];
+  /** done, not served (dine-in) / not handed over (takeaway, parking) */
+  waiting: KitchenOrder[];
+  /** rounds past their promise with food in flight (the tile's own late rule, 02a DN-35) */
+  late: KitchenOrder[];
+}
+
+const KITCHEN = `SELECT o.order_id, o.order_type, o.business_date, o.token, o.car_number, o.car_type, o.placed_at, o.bill_key,
+       o.held, o.billed_at, o.ready_at_ms, so.seating_id, 0 AS count, '[]' AS order_ids_json, s.primary_table_id,
+       (SELECT json_group_array(st.table_id ORDER BY st.joined_at, st.table_id)
+          FROM seating_tables st WHERE st.seating_id = so.seating_id) AS table_ids_json,
+       0 AS gross_minor,
+       (SELECT json_group_object(l.order_item_id, l.name) FROM order_lines l WHERE l.order_id = o.order_id) AS names_json
+  FROM orders o
+  LEFT JOIN seating_orders so ON so.order_id = o.order_id
+  LEFT JOIN seatings s ON s.seating_id = so.seating_id
+ WHERE o.order_id IN (SELECT value FROM json_each(?)) AND o.cancelled_at IS NULL
+ ORDER BY o.placed_at, o.order_id`;
+
+/**
+ * ⚠️ 05 v1.0.76 QA17-19 (MAJOR, lead ruling): the day-close checklist's "Kitchen still working" — from engine memory
+ * (the live food lines: not fired, fired, done) and 1 statement (the orders' heads and line names). A held round not
+ * sent is left out (`held_orders` names it). At most DAY_CLOSE_LISTED orders per list.
+ */
+export function kitchenOpen(db: Database.Database, state: Readonly<EngineState>, now: number): KitchenOpen {
+  type Bucket = 'unfired' | 'cooking' | 'waiting';
+  const byOrder = new Map<string, Array<{ id: string; units: number; bucket: Bucket }>>();
+  for (const l of Object.values(state.lines ?? {})) {
+    if (l.units <= 0 || (l.stage !== 'added' && l.stage !== 'cooking' && l.stage !== 'done')) continue;
+    const bucket: Bucket = l.stage === 'done' ? 'waiting' : l.fired_at === null && l.stage === 'added' ? 'unfired' : 'cooking';
+    byOrder.set(l.order_id, [...(byOrder.get(l.order_id) ?? []), { id: l.order_item_id, units: l.units, bucket }]);
+  }
+  const out: KitchenOpen = { unfired_paid: [], cooking: [], waiting: [], late: [] };
+  if (byOrder.size === 0) return out;
+  const rows = db.prepare(KITCHEN).all(JSON.stringify([...byOrder.keys()])) as Array<UnbilledRow & { held: number; billed_at: number | null; ready_at_ms: number | null; names_json: string | null }>; // 1
+  const push = (list: KitchenOrder[], o: KitchenOrder) => void (list.length < DAY_CLOSE_LISTED && list.push(o));
+  for (const r of rows) {
+    const billed = r.billed_at !== null;
+    if (r.held === 1 && !billed) continue; // QA14-12: the held round's own list
+    const names = r.names_json === null ? {} : (JSON.parse(r.names_json) as Record<string, string>);
+    const identifier = identifierOf(state, r);
+    const grouped = (b: Bucket): KitchenOrder['lines'] => {
+      const lines: KitchenOrder['lines'] = [];
+      for (const l of byOrder.get(r.order_id)!.filter((x) => x.bucket === b)) {
+        const name = names[l.id] ?? '';
+        const had = lines.find((x) => x.name === name);
+        if (had === undefined) lines.push({ name, units: l.units });
+        else had.units += l.units;
+      }
+      return lines;
+    };
+    const head = { order_id: r.order_id, identifier, order_type: r.order_type };
+    const unfired = grouped('unfired');
+    if (billed && unfired.length > 0) push(out.unfired_paid, { ...head, lines: unfired });
+    const cooking = grouped('cooking');
+    if (cooking.length > 0) push(out.cooking, { ...head, lines: cooking });
+    const waiting = grouped('waiting');
+    if (waiting.length > 0) push(out.waiting, { ...head, lines: waiting });
+    const promise = roundPromise(state, { order_id: r.order_id, held: r.held === 1 && !billed, ready_at_ms: r.ready_at_ms }, now);
+    const late_min = waiterLate({ in_flight: promise !== null && roundInFlight(state, r.order_id, now), promise_ms: promise, now_ms: now });
+    if (late_min !== null) push(out.late, { ...head, lines: [...cooking, ...unfired], late_min });
+  }
+  return out;
 }
 
 /**

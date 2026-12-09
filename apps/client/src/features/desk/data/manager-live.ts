@@ -353,6 +353,8 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
               : [],
         // ⚠️ 05 v1.0.74 QA16-17: the held rounds, named before Carry or Close is tried
         ...((x.data.held_orders ?? []).length === 0 ? {} : { held: x.data.held_orders!.map((o) => ({ identifier: o.identifier, lines: o.lines })) }),
+        // ⚠️ 05 v1.0.76 QA17-19: the kitchen still working (paid not fired blocks; the rest is a warning to tick)
+        ...(x.data.kitchen_open === undefined ? {} : { kitchen: x.data.kitchen_open }),
         card: card.ok ? card.data : (r.card_methods ?? []).map((c) => ({ ...c })), // ⚠️ 05 v1.0.50 S1: per card method
         verify,
         // ⚠️ 05 v1.0.62 QA9-11 (R9-11): Day 2's checklist names the wallet money carried from Day 1 (the X's brought_forward)
