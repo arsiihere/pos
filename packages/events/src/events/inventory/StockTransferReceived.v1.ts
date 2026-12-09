@@ -23,7 +23,7 @@ export const StockTransferReceivedPayload = z
     transfer_id: InventoryId,
     business_day_id: InventoryId,
     business_date: InventoryBusinessDate,
-    from_label: z.string().min(1).max(40),
+    from_label: z.string().max(40), // S8: ≤ 40
     replaces_event_id: InventoryId.optional(),
     lines: z.array(StockTransferReceivedLine).min(1).max(20),
   })

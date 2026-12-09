@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { defineEvent } from '../../registry.js';
-import { costPairIssue, DecimalString, InventoryBusinessDate, InventoryId, RequiredSet, SettingsValueMinor, UnitCostSource, StockUnit } from './parts.js';
+import { costPairIssue, DecimalString, InventoryBusinessDate, InventoryId, Qty, RequiredSet, SettingsValueMinor, UnitCostSource, StockUnit } from './parts.js';
 
 // 08 v1.4 Part D §5.3, S13: stream 'inventory', stream_id "sheet:<business_day_id>"; immutable, per A-item.
 // ⚠️ Changed by 08d v1.0.1 (Dp-5): the period is one business day — period_business_day_ids always holds exactly one
@@ -19,30 +19,31 @@ export const UNRELIABLE_REASONS = [
   'sales_after_count',
 ] as const;
 
-const Qty = z.number().int();
-const NonNegQty = z.number().int().nonnegative();
+// §5.3: "quantities are `number` (≤ 10⁹)"; §5.2: INTEGER. No lower bound is stated. S13: only opening, actual_usage,
+// variance_*, unit_cost_* may be null. actual_usage / variance_qty are differences: no cap of their own (Diff).
+const Diff = z.number().int();
 const VarianceFlag = z.enum(['ok', 'over', 'under']);
 
 export const DailySheetItem = z
   .object({
     stock_item_id: InventoryId,
     stock_unit: StockUnit, // G-7 (b): the item's unit for every figure of this row
-    opening: NonNegQty.nullable(), // null: baseline (S13)
-    received: NonNegQty,
-    transfer_in: NonNegQty,
-    user_waste: NonNegQty,
-    closing: NonNegQty,
-    closing_raw: NonNegQty,
-    closing_cooked_equiv: NonNegQty,
-    actual_usage: Qty.nullable(),
-    sold: NonNegQty,
-    comp: NonNegQty,
-    void_waste: NonNegQty,
-    staff_meal: NonNegQty, // "Staff meal (voided)" (Dp-17)
-    theoretical_usage: NonNegQty,
-    sold_after_count_qty: NonNegQty,
-    variance_qty: Qty.nullable(),
-    variance_bp: Qty.nullable(),
+    opening: Qty.nullable(), // null: baseline (S13)
+    received: Qty,
+    transfer_in: Qty,
+    user_waste: Qty,
+    closing: Qty,
+    closing_raw: Qty,
+    closing_cooked_equiv: Qty,
+    actual_usage: Diff.nullable(),
+    sold: Qty,
+    comp: Qty,
+    void_waste: Qty,
+    staff_meal: Qty, // "Staff meal (voided)" (Dp-17)
+    theoretical_usage: Qty,
+    sold_after_count_qty: Qty,
+    variance_qty: Diff.nullable(),
+    variance_bp: Diff.nullable(),
     variance_value_minor: DecimalString.nullable(),
     unit_cost_micro: DecimalString.nullable(),
     unit_cost_source: UnitCostSource.nullable(),
@@ -66,7 +67,7 @@ export const DailySheetClosedPayload = z
     required: RequiredSet, // the day's frozen set (v0.3 M-5)
     excluded: z.array(z.object({ stock_item_id: InventoryId, reason: z.enum(['no_longer_tracked']) }).strict()).optional(), // v0.4 n-3
     settings: z.object({ pct_bp: z.number().int().min(1).max(10_000), value_minor: SettingsValueMinor }).strict(), // S16 (0 … 10⁸), frozen
-    coverage_bp: z.number().int().min(0).max(10_000),
+    coverage_bp: z.number().int(), // S12 / S13 state no range
     items: z.array(DailySheetItem),
   })
   .strict();
