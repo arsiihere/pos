@@ -12,6 +12,10 @@ import { post, STAFF, type Reply, type Who } from '../billing/fixtures';
 import { openDay } from '../voids/fixtures';
 import { KIT_STOCK } from './fixtures/bills';
 import { statementCounter } from '../helpers/statement-counter';
+import { createTestHub, openSession, seedDirectory } from '../helpers/test-hub';
+import { registerFiscalAdapter } from '../../src/billing/fiscal/port';
+import { noneAdapter } from '../../src/billing/fiscal/none';
+import { signIn } from '../billing/fixtures';
 import type { CommandDef } from '../../src/commands/registry';
 import { commandRegistry } from '../../src/commands/route';
 import { useInventory } from './fixtures/peak-day';
@@ -23,7 +27,9 @@ import {
   nextSheetDay,
   SHEET_A_ITEMS,
   sheetInventory,
+  sheetDirectory,
   sheetMenu,
+  STORE,
   startSheetKit,
   SX,
   type SheetKit,
@@ -114,15 +120,41 @@ function tickBiryani(): void {
  * the pipeline's `tx.append` of the handler's drafts (event rows + every projection fold + checkpoints), metered apart
  * (fixtures/meters' meterCommand only sees an append made inside `handle`; this command returns its drafts).
  */
-function meterRecordCount(): { handler: number; append: number } {
+function meterRecordCount(): { handler: number; append: number; handlerSql: string[] } {
   const def = commandRegistry(kit!.hub.app).byPath('record-count') as CommandDef;
   const counter = statementCounter(db());
-  const last = { handler: -1, append: -1 };
+  // the SQL of every statement run while the handler runs, in order (layered over the counter's wrap)
+  const log: string[] = [];
+  let logging = false;
+  const dbx = db();
+  const prepare = dbx.prepare.bind(dbx);
+  dbx.prepare = ((sql: string) => {
+    const st = prepare(sql);
+    const logged =
+      <A extends unknown[], R>(original: (...args: A) => R) =>
+      (...args: A): R => {
+        if (logging) log.push(sql.replace(/\s+/g, ' ').trim());
+        return original(...args);
+      };
+    st.get = logged(st.get.bind(st));
+    st.all = logged(st.all.bind(st));
+    st.run = logged(st.run.bind(st));
+    return st;
+  }) as typeof dbx.prepare;
+  const last = { handler: -1, append: -1, handlerSql: [] as string[] };
   const original = def.handle;
   def.handle = (ctx, payload, cmd) => {
     counter.reset();
-    const handled = original.call(def, ctx, payload, cmd);
+    log.length = 0;
+    logging = true;
+    let handled: ReturnType<typeof original>;
+    try {
+      handled = original.call(def, ctx, payload, cmd);
+    } finally {
+      logging = false;
+    }
     last.handler = counter.count;
+    last.handlerSql = [...log];
     const tx = ctx.tx;
     const real = tx.append.bind(tx);
     tx.append = (drafts) => {
@@ -388,11 +420,50 @@ describe('[08d #12] RecordCount', () => {
     expect(countEventCount()).toBe(1);
   });
 
+  it('[08d #12] an admin session is refused (sessionKind device): /admin/commands/record-count → 404 ROUTE_NOT_FOUND, nothing appended', async () => {
+    kit = await startSheetKit();
+    const admin = openSession(kit.hub, { kind: 'admin', staffId: 'S_OWNER', deviceId: kit.owner.deviceId });
+    const res = await kit.hub.app.inject({
+      method: 'POST',
+      url: '/admin/commands/record-count',
+      headers: { authorization: `Bearer ${kit.owner.token}`, 'x-admin-session': admin.token },
+      payload: {
+        command_id: 'h4-admin-1',
+        tenant_id: 'tenant-a',
+        branch_id: 'branch-1',
+        command_type: 'RecordCount',
+        payload: { business_day_id: kit.business_day_id, entries: [{ stock_item_id: SX.beef, qty: qty('g', 1) }] },
+        occurred_at: kit.hub.clock.branchNow(),
+        actor_id: 'S_OWNER',
+        device_id: kit.owner.deviceId,
+      },
+    });
+    expect(res.statusCode).toBe(404);
+    expect((res.json() as { error: { code: string } }).error.code).toBe('ROUTE_NOT_FOUND');
+    expect(countEventCount()).toBe(0);
+  });
+
+  it('[08d #12] atomic: a command refused on its last entry appends nothing for its earlier valid entries', async () => {
+    kit = await startSheetKit();
+    receive(today(), SX.beef, 20_000, 1);
+    const r = await count(kit.storeKeeper, [
+      { stock_item_id: SX.ghee, qty: qty('g', 500) },
+      { stock_item_id: SX.payeCooked, qty: qty('piece', 4) },
+      { stock_item_id: SX.beef, qty: qty('g', 185_000) }, // > 5 × 20 000 without confirm_large
+    ]);
+    expect(r.status).toBe(422);
+    expect(r.error?.code).toBe('INVENTORY_LARGE_QUANTITY');
+    expect(countEventCount()).toBe(0);
+    expect(db().prepare('SELECT COUNT(*) FROM inventory_counts').pluck().get()).toBe(0);
+    expect(daySet(kit.business_day_id)).toBeUndefined();
+  });
+
   it('[08d #12] statements (meter): handler 5 fixed (day row, later sheets, cost rows, day set, superseded); the append = 1 seq read + N event rows + the inventory fold (h1: 4 per count, +1 day-set insert on the day\'s first) + 1 checkpoint UPDATE per projection', async () => {
     kit = await startSheetKit();
     const meter = meterRecordCount();
     ok(await count(kit.storeKeeper, [{ stock_item_id: SX.beef, qty: qty('kg', 2) }]));
-    const first = { ...meter };
+    const first = { handler: meter.handler, append: meter.append };
+    const firstSql = [...meter.handlerSql];
     ok(
       await count(kit.storeKeeper, [
         { stock_item_id: SX.beef, qty: qty('kg', 1) },
@@ -400,7 +471,13 @@ describe('[08d #12] RecordCount', () => {
         { stock_item_id: SX.ghee, qty: null },
       ]),
     );
-    const three = { ...meter };
+    const three = { handler: meter.handler, append: meter.append };
+    // the handler's statements in order, by shape: day row (Dp-11), later sheets, cost rows (IN), day set, superseded
+    const shape = [/^WITH d AS \(.*FROM events o .*BusinessDayOpened.*LEFT JOIN daily_sheets s/, /^SELECT 1 FROM daily_sheets WHERE day_seq > \?/, /^SELECT stock_item_id, avg_micro, max_seen, stock_unit FROM inventory_item_cost WHERE stock_item_id IN/, /^SELECT 1 FROM inventory_day_sets WHERE business_day_id = \?/, /^SELECT stock_item_id FROM inventory_counts WHERE business_day_id = \? AND stock_item_id IN/];
+    for (const sql of [firstSql, meter.handlerSql]) {
+      expect(sql).toHaveLength(shape.length);
+      sql.forEach((q, i) => expect(q).toMatch(shape[i]!));
+    }
     // the writer's per-append part (append-events.ts: 1 MAX(seq) read; registry.ts: 1 checkpoint UPDATE per projection)
     const checkpoints = db().prepare('SELECT COUNT(*) FROM projection_checkpoints').pluck().get() as number;
     expect(checkpoints).toBe(21);
@@ -469,5 +546,42 @@ describe('[08d #13] RecordCount — days', () => {
     }
     expect(db().prepare('SELECT out_of_date FROM daily_sheets WHERE business_day_id = ?').pluck().get(closed.business_day_id)).toBe(0);
     expect(countEventCount()).toBe(0);
+  });
+  it('[08d #13] the default day is the open day, else the latest closed day WITHOUT a sheet: D−1 unsheeted, D closed and sheeted → D−1, refused later_sheet', async () => {
+    kit = await startSheetKit();
+    const { closed: dMinus1 } = await nextSheetDay(kit);
+    const d = await closeSheetDay(kit);
+    appendSheet(kit.hub, d);
+    const r = await count(kit.storeKeeper, [{ stock_item_id: SX.beef, qty: qty('g', 1) }], { business_day_id: undefined });
+    expect(r.status).toBe(409);
+    expect(r.error).toEqual({ code: 'INVENTORY_DAY_NOT_ALLOWED', details: { business_day_id: dMinus1.business_day_id, reason: 'later_sheet' } });
+    expect(countEventCount()).toBe(0);
+  });
+
+  it('[08d #13] no business day yet and no day sent → 404 BUSINESS_DAY_NOT_FOUND { business_day_id: null } (Part D names no answer for "no day yet"; pinned as built)', async () => {
+    registerFiscalAdapter(noneAdapter);
+    const hub = await createTestHub();
+    try {
+      await seedDirectory(hub, await sheetDirectory());
+      const menu = sheetMenu();
+      swapBranchConfig({ config: menu, snapshotHash: 'f'.repeat(64), configVersion: menu.config_version, snapshotSchemaVersion: 4, appliedAt: hub.clock.branchNow() });
+      expect(hub.deps.db.prepare(`SELECT COUNT(*) FROM events WHERE event_type = 'BusinessDayOpened'`).pluck().get()).toBe(0);
+      const store = signIn(hub, STORE.staff);
+      const r = await post(hub, store, 'record-count', 'RecordCount', { entries: [{ stock_item_id: SX.beef, qty: qty('g', 1) }] });
+      expect(r.status).toBe(404);
+      expect(r.error).toEqual({ code: 'BUSINESS_DAY_NOT_FOUND', details: { business_day_id: null } });
+      expect(hub.deps.db.prepare(`SELECT COUNT(*) FROM events WHERE event_type = 'CountRecorded'`).pluck().get()).toBe(0);
+    } finally {
+      await hub.close();
+    }
+  });
+
+  it('[08d #13] anchor by day_seq: D receives 3 000 g, then a count for D−1 of 12 kg → on_hand 15 000', async () => {
+    kit = await startSheetKit();
+    const { closed: dMinus1 } = await nextSheetDay(kit);
+    receive(today(), SX.beef, 3_000, 1);
+    expect(costRow(SX.beef)!.on_hand_stock_units).toBe(3_000);
+    ok(await count(kit.storeKeeper, [{ stock_item_id: SX.beef, qty: qty('kg', 12) }], { business_day_id: dMinus1.business_day_id }));
+    expect(costRow(SX.beef)!.on_hand_stock_units).toBe(15_000);
   });
 });
