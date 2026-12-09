@@ -204,7 +204,7 @@ describe('[05 §8 Reports, §6] Today so far (frame XReport)', () => {
   it('[05 v1.0.41 DB-31, DB-12] a return\'s credit reads its return reason by its label (Urdu draft too), never the code', async () => {
     const credits = { count: 3, value_minor: 300_000, by_reason: [{ reason_code: 'cold', count: 1, value_minor: 100_000 }, { reason_code: 'wrong_item', count: 1, value_minor: 100_000 }, { reason_code: 'late', count: 1, value_minor: 100_000 }] };
     const v = await show(setup({ x: { ok: true, data: { report: report({ credits }), staff_names: NAMES } } }));
-    expect(rowText(v, 'Sales').slice(10, 14)).toEqual(['Credits · 3−3,000', 'Cold / not fresh · 1−1,000', 'Wrong item served · 1−1,000', 'Took too long · 1−1,000'] // ⚠️ 05 v1.0.76 QA17 NIT 36);
+    expect(rowText(v, 'Sales').slice(10, 14)).toEqual(['Credits · 3−3,000', 'Cold / not fresh · 1−1,000', 'Wrong item served · 1−1,000', 'Took too long · 1−1,000']); // ⚠️ 05 v1.0.76 QA17 NIT 36
     v.unmount();
     m = null;
     setLanguage('ur');

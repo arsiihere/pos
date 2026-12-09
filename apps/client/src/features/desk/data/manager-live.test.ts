@@ -240,8 +240,8 @@ describe('[05 v1.0.43 DU-24; 05 v1.0.41 DB-5, DB-28; GAPS G-5] the day-close che
   // Rs 860) too, never only the earlier days'
   it('[05 v1.0.76 QA17-13] today\'s wallet payments to verify are listed (verify_today), the earlier day\'s as verify_from', async () => {
     const entries = [
-      { payment_id: 'P1', mode_name: 'JazzCash', amount_minor: 86_000, taken_by_staff_id: 'S-ALI', state: 'unverified' },
-      { payment_id: 'P0', mode_name: 'Easypaisa', amount_minor: 50_000, taken_by_staff_id: 'S-ALI', state: 'unverified', from_business_date: '2026-12-08', from_z_no: 1 },
+      { payment_id: 'P1', mode_name: 'JazzCash', amount_minor: 86_000, taken_by_staff_id: 'S-ALI', state: 'unverified' as const },
+      { payment_id: 'P0', mode_name: 'Easypaisa', amount_minor: 50_000, taken_by_staff_id: 'S-ALI', state: 'unverified' as const, from_business_date: '2026-12-08', from_z_no: 1 },
     ];
     const { t } = transport(reads({ '/queries/x-report': X({ unverified: { count: 2, amount_minor: 136_000, entries } }) }));
     const r = await liveManager({ transport: t, modes }).dayCheck();

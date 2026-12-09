@@ -57,7 +57,7 @@ describe('[05 v1.0.41 DB-12, DB-22] return / refund contract layer', () => {
 
   it('a label per RETURN_REASONS code, in the hub\'s order', () => {
     expect(RETURN_REASON_CODES).toEqual(['cold', 'wrong_item', 'quality', 'late', 'other']);
-    expect(RETURN_REASONS.map((r) => EN[returnReasonKey(r)])).toEqual(['Cold / not fresh', 'Wrong item served', 'Taste / quality', 'Took too long', 'Other'] // ⚠️ 05 v1.0.76 QA17 NIT 36: the return sheet's words);
+    expect(RETURN_REASONS.map((r) => EN[returnReasonKey(r)])).toEqual(['Cold / not fresh', 'Wrong item served', 'Taste / quality', 'Took too long', 'Other']); // ⚠️ 05 v1.0.76 QA17 NIT 36: the return sheet's words
   });
 
   it('the return_items request card reads the reason label, not the code', () => {

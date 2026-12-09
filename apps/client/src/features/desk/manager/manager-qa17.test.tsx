@@ -15,7 +15,7 @@ describe('[05 v1.0.76 QA17 NIT 23] a request names its bill', () => {
 
 describe('[05 v1.0.76 QA17 NIT 24] the reason once', () => {
   it('the facts line drops the reason where the row already names it', () => {
-    const f = { reason: 'Regular customer', note: null, paid_by: null, payment_of: null };
+    const f = { reason: 'Regular customer', note: null, paid_by: null, payment_of: null, discount: null };
     expect(factsLine('discount_approval', null, f)).toBe('Regular customer');
     expect(factsLine('discount_approval', null, f, undefined, true)).toBeNull();
     expect(factsLine('discount_approval', null, { ...f, note: 'family' }, undefined, true)).toBe('“family”');
