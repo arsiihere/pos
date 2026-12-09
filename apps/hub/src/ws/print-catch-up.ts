@@ -1,5 +1,5 @@
 import { stationView, type EngineState } from '@pos/engine';
-import type { WsNotPrintedLines, WsPrintedLines, WsPrintJob } from '@pos/events';
+import type { WsNoTicketLines, WsNotPrintedLines, WsPrintedLines, WsPrintJob } from '@pos/events';
 import { stationPrintModes } from '../print/api.js';
 import { onPrintJobSettled } from '../print/settled.js';
 import { KITCHEN_NOT_PRINTED, NOT_PRINTED_WHEN } from '../print/not-printed.js';
@@ -112,6 +112,23 @@ function notPrintedOf(db: Database.Database, ids: readonly string[]): Array<{ pr
   return byPrinter(db.prepare(NOT_PRINTED_OF_LINES).all(JSON.stringify(ids)) as Array<{ order_item_id: string; printer_name: string }>);
 }
 
+// ⚠️ 03c v1.0.30 PQ18-15 (QA18-15): of the given lines, those whose ticket ended with no paper because its lines were
+// finished on a screen — a kitchen / reprint job cancelled `empty`, with no fold skip (not "Not printed") and no later
+// job of the ticket printed or waiting. 1 statement.
+const NO_TICKET_SQL = `
+SELECT DISTINCT tl.order_item_id FROM json_each(?) j
+  JOIN ticket_lines tl ON tl.order_item_id = j.value
+  JOIN print_jobs pj ON pj.ticket_id = tl.ticket_id
+ WHERE pj.kind IN ('kitchen', 'reprint') AND pj.cancelled_at IS NOT NULL AND pj.last_error = 'empty'
+   AND NOT EXISTS (SELECT 1 FROM print_fold_skips nk WHERE nk.event_id = pj.job_id)
+   AND NOT EXISTS (SELECT 1 FROM print_jobs o WHERE o.ticket_id = pj.ticket_id AND o.kind IN ('kitchen', 'reprint') AND o.cancelled_at IS NULL)
+ ORDER BY tl.order_item_id`;
+
+function noTicketOf(db: Database.Database, ids: readonly string[]): string[] {
+  if (ids.length === 0) return [];
+  return db.prepare(NO_TICKET_SQL).pluck().all(JSON.stringify(ids)) as string[];
+}
+
 export function printedPart(deps: Pick<HubDeps, 'clock'>): CatchUpPart {
   return {
     part: 'kds_printed',
@@ -131,7 +148,8 @@ export function printedPart(deps: Pick<HubDeps, 'clock'>): CatchUpPart {
       // ⚠️ 03b v1.0.32 KQ17-2 (QA17-3, lead ruling 9 Dec): + `printer_only` — the printing stations with no screen output
       // (mode 'printer': paper is the cook's only notice), where the Pass asks "Not printed yet" (same statement)
       const modes = stationPrintModes(db, stations);
-      return { ...body, printing: [...modes.keys()].sort(), printer_only: [...modes].filter(([, m]) => m === 'printer').map(([id]) => id).sort() };
+      // ⚠️ 03c v1.0.30 PQ18-15 (QA18-15): + `no_ticket` — the lines whose ticket will never print (done on a screen)
+      return { ...body, printing: [...modes.keys()].sort(), printer_only: [...modes].filter(([, m]) => m === 'printer').map(([id]) => id).sort(), no_ticket: noTicketOf(db, ids) };
     },
   };
 }
@@ -182,6 +200,36 @@ function sendNotPrinted(host: PrintedHost, job: Pick<SentJob, 'kind' | 'printer_
       ws.sendToSessions(sessions, frame);
     }
   }
+}
+
+/** ⚠️ 03c v1.0.30 PQ18-15: after a job cancelled `empty` (done on a screen), `no_ticket_lines` to the station and its point */
+function sendNoTicket(host: PrintedHost, job: Pick<SentJob, 'kind' | 'ticket_id'>): void {
+  if ((job.kind !== 'kitchen' && job.kind !== 'reprint') || job.ticket_id === null) return;
+  const rows = host.db.prepare(TICKET_LINES_SQL).all(job.ticket_id) as Array<{ station_id: string; order_item_id: string }>;
+  if (rows.length === 0) return;
+  const station_id = rows[0]!.station_id;
+  const point_id = pointOfStation(station_id);
+  const ws = host.ws();
+  const sessions = ws
+    .connectedSessions()
+    .filter((s) => (s.kind === 'station' && s.stationId === station_id) || (point_id !== null && passPoint(s) === point_id))
+    .map((s) => s.sessionId);
+  if (sessions.length === 0) return;
+  const frame: WsNoTicketLines = { type: 'no_ticket_lines', station_id, order_item_ids: rows.map((r) => r.order_item_id) };
+  ws.sendToSessions(sessions, frame);
+}
+
+/** ⚠️ 03c v1.0.30 PQ18-15: the print worker's `noTicket` hook for this hub db (no-op when c21 is not registered). */
+export function noTicketLinesCancelled(db: Database.Database): (job: SentJob, at: number) => void {
+  return (job) => {
+    const host = hosts.get(db);
+    if (host === undefined) return;
+    try {
+      sendNoTicket(host, job);
+    } catch (err) {
+      host.log?.error({ job_id: (job as Partial<SentJob>).job_id ?? null, err: (err as Error).message }, 'print.no_ticket_lines_failed');
+    }
+  };
 }
 
 /** The print worker's `failed` hook for this hub db (no-op when the server did not register c21). */

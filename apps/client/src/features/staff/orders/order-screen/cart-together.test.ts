@@ -41,6 +41,12 @@ describe('[02b v1.0.49 DN-B57] the cart group of drinks served with the food', (
     const groups = [g(1, ['CHAI']), g(1, ['CHAI']), g(2, ['KARAHI'])];
     expect(groupHeads(config, groups, false, false)).toEqual(['From the counter', 'skip', 'Food together']);
     expect(groupHeads(config, [g(1, ['CHAI', 'KARAHI'])], false, false)).toEqual(['All together']);
-    expect(groupHeads(config, groups, true, false)).toEqual(groups.map(() => groupWords(true, true, false)).map((w, i) => (i === 2 ? groupWords(true, false, false) : w)));
+  });
+
+  // ⚠️ 02b v1.0.54 DN-B65 (QA18-18): the counter's takeaway cart headed Chai (Counter station) "From the kitchen"; the
+  // tablet said "From the counter". A takeaway group of counter lines only heads "From the counter" too (once for a run).
+  it('[02b v1.0.54 DN-B65] QA18-18: a takeaway\'s Chai group heads "From the counter", never "From the kitchen"; the food keeps "From the kitchen"', () => {
+    const g = (promise_ms: number, ids: string[]) => ({ group: { kind: 'promise', promise_ms, lines: [] } as CartGroup, lines: ids.map(view) });
+    expect(groupHeads(config, [g(1, ['CHAI']), g(1, ['CHAI']), g(2, ['KARAHI'])], true, false)).toEqual(['From the counter', 'skip', 'From the kitchen']);
   });
 });

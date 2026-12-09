@@ -29,6 +29,11 @@ export interface ItemRef {
   order_item_id: string;
 }
 
+/** ⚠️ 03b v1.0.33 KQ18-4: `early: true` = the Pass's confirmed "Due 1:38 · Start now?" (fires the line with its ticket) */
+export interface StartItemPayload extends ItemRef {
+  early?: boolean;
+}
+
 /** §6.2 DoneItem: `confirm: true` after `422 ITEM_DONE_CONFIRM_REQUIRED` (the inline "Done early?"). */
 export interface DoneItemPayload extends ItemRef {
   confirm?: boolean;
@@ -58,7 +63,7 @@ export interface SetLaneStateResult {
  * rows (P3, P4), so one shape serves both transports. A batch line (one `load_id`) answers every member id.
  */
 export interface KdsApi {
-  startItem(p: ItemRef): Promise<HubResult<{ started: string[] }>>;
+  startItem(p: StartItemPayload): Promise<HubResult<{ started: string[] }>>;
   doneItem(p: DoneItemPayload): Promise<HubResult<{ done: string[] }>>;
   undoDone(p: ItemRef): Promise<HubResult<{ undone: string[]; ready_undone: Array<{ order_id: string; point_id: string }> }>>;
   /** `pulled: null` → "Nothing to pull right now" */

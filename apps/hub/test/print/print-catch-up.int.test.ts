@@ -1,10 +1,10 @@
 import type { EngineState } from '@pos/engine';
-import { WsPrintedLines } from '@pos/events';
+import { WsNoTicketLines, WsPrintedLines } from '@pos/events';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { SendResult } from '../../src/print/transport/lan';
 import { createPrintWorker, type PrintWorker, type PrinterTransport } from '../../src/print/worker';
 import { swapBranchConfig } from '../../src/sync/branch-config-holder';
-import { printedLinesAcked, printedNowIds } from '../../src/ws/print-catch-up';
+import { noTicketLinesCancelled, printedLinesAcked, printedNowIds } from '../../src/ws/print-catch-up';
 import { statementCounter } from '../helpers/statement-counter';
 import { createTestHub, openSession, type TestHub } from '../helpers/test-hub';
 import { connectWs, type WsClient } from '../helpers/ws-client';
@@ -114,9 +114,33 @@ describe('[03c §3.8] kds_printed catch-up + printed_lines frame (c21)', () => {
     for (const id of ['A1', 'A2']) kdsAppend(hub, [{ stream_type: 'order', stream_id: a, event_type: 'ItemDone', payload: { order_item_id: id, done_at: hub.clock.branchNow(), source: 'tap' } }]);
     expect(printedNowIds(hub.deps.db, engine(), [FX.station], hub.clock.branchNow())).toEqual([]);
     const pass = await connect(cook.token, cook.sessionToken);
-    expect(stateOf(pass).kds_printed).toEqual({ order_item_ids: ['A1', 'A2'], not_printed: [], printing: [FX.station], printer_only: [] }); // ⚠️ 03c v1.0.28 PQ16-1: + printing
+    expect(stateOf(pass).kds_printed).toEqual({ order_item_ids: ['A1', 'A2'], not_printed: [], printing: [FX.station], printer_only: [], no_ticket: [] }); // ⚠️ 03c v1.0.28 PQ16-1: + printing
     const kds = await kdsSocket();
     expect(stateOf(kds).kds_printed).toEqual({ order_item_ids: [], not_printed: [] });
+  });
+
+  // ⚠️ 03c v1.0.30 PQ18-15 (QA18-15): Token 2's karahi fired with the printer off, was done on the Karahi KDS, its job
+  // cancelled empty → the Pass gets `no_ticket_lines` and, on a reconnect, `no_ticket` ("No ticket · done on screen")
+  it('[03c v1.0.30 PQ18-15] QA18-15: a job cancelled empty because its line was done on the screen → no_ticket_lines to the KDS and the Pass; the Pass catch-up lists it in no_ticket, never not_printed', async () => {
+    const cook = await signInCook(hub, { pointId: 'P1' });
+    openDay(hub);
+    bothStation();
+    const kds = await kdsSocket();
+    const pass = await connect(cook.token, cook.sessionToken);
+    const a = fired(['A1']);
+    kdsAppend(hub, [{ stream_type: 'order', stream_id: a, event_type: 'ItemDone', payload: { order_item_id: 'A1', done_at: hub.clock.branchNow() + 1_000, source: 'tap' } }]);
+    const t: PrinterTransport = { send: () => Promise.resolve<SendResult>({ ok: true }), close: () => undefined };
+    const w = createPrintWorker({ db: hub.deps.db, state: hub.deps.state, clock: hub.clock, timers: fakeClock(), transportFor: () => t, hooks: { acked: printedLinesAcked(hub.deps.db), noTicket: noTicketLinesCancelled(hub.deps.db) } });
+    stops.push(() => w.stop());
+    w.pass();
+    await settle();
+    const frames = (ws: WsClient) => ws.messages.filter((m) => (m as { type?: string }).type === 'no_ticket_lines').map((m) => WsNoTicketLines.parse(m));
+    const expected = { type: 'no_ticket_lines', station_id: FX.station, order_item_ids: ['A1'] };
+    expect(frames(kds)).toEqual([expected]);
+    expect(frames(pass)).toEqual([expected]);
+    expect(printedFrames(pass)).toEqual([]);
+    const again = await connect(cook.token, cook.sessionToken);
+    expect(stateOf(again).kds_printed).toEqual({ order_item_ids: [], not_printed: [], printing: [FX.station], printer_only: [], no_ticket: ['A1'] });
   });
 
   // ⚠️ 03b v1.0.32 KQ17-2 (QA17-3): the Pass's "Not printed yet" ask is for a printer-only station (mode 'printer')
@@ -126,10 +150,10 @@ describe('[03c §3.8] kds_printed catch-up + printed_lines frame (c21)', () => {
     hubEvent('PrinterSaved', { printer_id: 'PR1', name: 'Kitchen', connection: 'lan', address: '127.0.0.1:9', paper_width_mm: 80, archived: false });
     hubEvent('StationOutputSet', { station_id: FX.station, mode: 'printer', printer_id: 'PR1', show_taker: true, show_order_id: true });
     const pass = await connect(cook.token, cook.sessionToken);
-    expect(stateOf(pass).kds_printed).toEqual({ order_item_ids: [], not_printed: [], printing: [FX.station], printer_only: [FX.station] });
+    expect(stateOf(pass).kds_printed).toEqual({ order_item_ids: [], not_printed: [], printing: [FX.station], printer_only: [FX.station], no_ticket: [] });
     bothStation();
     const again = await connect(cook.token, cook.sessionToken);
-    expect(stateOf(again).kds_printed).toEqual({ order_item_ids: [], not_printed: [], printing: [FX.station], printer_only: [] });
+    expect(stateOf(again).kds_printed).toEqual({ order_item_ids: [], not_printed: [], printing: [FX.station], printer_only: [], no_ticket: [] });
   });
 
   // ⚠️ 03c v1.0.28 PQ16-1 (QA16-26): a Pass socket learns its point's printing stations; a station socket never gets the list
@@ -137,10 +161,10 @@ describe('[03c §3.8] kds_printed catch-up + printed_lines frame (c21)', () => {
     const cook = await signInCook(hub, { pointId: 'P1' });
     openDay(hub);
     const before = await connect(cook.token, cook.sessionToken);
-    expect(stateOf(before).kds_printed).toEqual({ order_item_ids: [], not_printed: [], printing: [], printer_only: [] });
+    expect(stateOf(before).kds_printed).toEqual({ order_item_ids: [], not_printed: [], printing: [], printer_only: [], no_ticket: [] });
     bothStation();
     const pass = await connect(cook.token, cook.sessionToken);
-    expect(stateOf(pass).kds_printed).toEqual({ order_item_ids: [], not_printed: [], printing: [FX.station], printer_only: [] });
+    expect(stateOf(pass).kds_printed).toEqual({ order_item_ids: [], not_printed: [], printing: [FX.station], printer_only: [], no_ticket: [] });
     const kds = await kdsSocket();
     expect(stateOf(kds).kds_printed).toEqual({ order_item_ids: [], not_printed: [] });
   });
@@ -156,7 +180,7 @@ describe('[03c §3.8] kds_printed catch-up + printed_lines frame (c21)', () => {
     w.stop();
     kdsAppend(hub, [{ stream_type: 'order', stream_id: a, event_type: 'ItemDone', payload: { order_item_id: 'A2', done_at: hub.clock.branchNow(), source: 'tap' } }]);
     const pass = await connect(cook.token, cook.sessionToken);
-    expect(stateOf(pass).kds_printed).toEqual({ order_item_ids: ['A1', 'A2'], not_printed: [], printing: [FX.station], printer_only: [] }); // ⚠️ 03c v1.0.22 PQ10-2: + not_printed; v1.0.28 PQ16-1: + printing
+    expect(stateOf(pass).kds_printed).toEqual({ order_item_ids: ['A1', 'A2'], not_printed: [], printing: [FX.station], printer_only: [], no_ticket: [] }); // ⚠️ 03c v1.0.22 PQ10-2: + not_printed; v1.0.28 PQ16-1: + printing
     const counter = statementCounter(hub.deps.db);
     expect(printedNowIds(hub.deps.db, engine(), [FX.station], hub.clock.branchNow())).toEqual(['A1', 'A2']);
     expect(counter.count).toBe(1);
@@ -177,7 +201,7 @@ describe('[03c §3.8] kds_printed catch-up + printed_lines frame (c21)', () => {
     const pass = await connect(cook.token, cook.sessionToken);
     // ⚠️ 03c v1.0.22 PQ10-2: B waits unsent (never failed): queued, not "Not printed"
     expect(stateOf(kds).kds_printed).toEqual({ order_item_ids: ['A1'], not_printed: [] });
-    expect(stateOf(pass).kds_printed).toEqual({ order_item_ids: ['A1'], not_printed: [], printing: [FX.station], printer_only: [] });
+    expect(stateOf(pass).kds_printed).toEqual({ order_item_ids: ['A1'], not_printed: [], printing: [FX.station], printer_only: [], no_ticket: [] });
     const other = pairDevice(hub, { type: 'tablet' });
     const plain = await connect(other.token, openSession(hub, { kind: 'staff', staffId: 'S_MGR', deviceId: other.deviceId }).token);
     expect(stateOf(plain).kds_printed).toBeUndefined();
