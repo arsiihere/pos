@@ -1,8 +1,8 @@
 // 08 v1.4 Part D §10.2 test 19 (the cloud half), S15, §4.5 B-1; 08d plan c3. The five 08d keys through the real roles
 // API (01b §6.6): all five allowed-only (`requires_approval` → 422 `grants.N.grant_type`, nothing written), scope
 // `branch` only; the defaults (B-1): Owner + Manager hold all five, `allowed`, in DEFAULT_ROLES and in a seeded tenant;
-// no other default role holds any; "Undo own entries" (n-1): a default role holding a recording key also holds
-// `reverse-inventory-entry`. The hub half (static checks, the key map, listed-only) is apps/hub/test/inventory/
+// no other default role holds any; DEFAULT_ROLES pairs every recording key with `reverse-inventory-entry` (the default
+// behind n-1 "Undo own entries"; the reversal itself is h5, the 0029 grant to an existing tenant cl1). The hub half (static checks, the key map, listed-only) is apps/hub/test/inventory/
 // permissions.int.test.ts.
 import { INVENTORY_PERMISSIONS, type DefaultKey } from '@pos/domain';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -129,7 +129,7 @@ describe('[08d #19] the five 08d keys in the roles API and the defaults (S15, B-
     expect(seeded.rows).toEqual(expected);
   });
 
-  it('[08d #19] "Undo own entries" (n-1): every default role holding a recording key also holds reverse-inventory-entry', () => {
+  it('[08d #19] DEFAULT_ROLES (n-1 default): every default role holding a recording key also holds reverse-inventory-entry', () => {
     const recorders = DEFAULT_ROLES.filter((r) => r.grants.some((g) => (RECORDING as readonly string[]).includes(g.permission)));
     expect(recorders.map((r) => r.default_key)).toEqual(['owner', 'manager']);
     for (const r of recorders) expect(r.grants.map((g) => g.permission), r.default_key).toContain('reverse-inventory-entry');
