@@ -558,6 +558,33 @@ describe('[05 §6.12] CloseSplit — one transaction: invoice, folds, outbox row
     expect(db().prepare('SELECT state FROM bills WHERE bill_id = ?').pluck().get(bill_id)).toBe('closed');
   });
 
+  // ⚠️ 05 v1.0.79 QA18-25: T6's 2 Paye were one line in two parts (part_of); each half-share part printed "1/2 of 1" and the
+  // grouped row summed the money — "1/2 of 1 Paye 650" read as half of one Paye costing 650
+  it('[05 v1.0.79 QA18-25] an equal split of a line in parts prints the share of the whole line: "1/2 of 2 Lassi 250"', async () => {
+    await start();
+    seatNo += 1;
+    const seating_id = `SEAT_C${seatNo}`;
+    openSeating(hub, { table_id: VX.tables.T4, seating_id });
+    appendOrder(hub, {
+      order_type: 'dine_in',
+      seating_id,
+      placed_by: STAFF.orderTaker,
+      lines: [
+        { order_item_id: 'Q25_L', item_id: VX.drink, item: { part_of: 'Q25_L' } },
+        { order_item_id: 'Q25_L-p2', item_id: VX.drink, item: { part_of: 'Q25_L' } },
+        { order_item_id: 'Q25_N', item_id: FX.naan, quantity: 2 },
+      ],
+    });
+    const ref = { seating_id };
+    expect((await post(hub, cashier.who, 'set-splits', 'SetSplits', { bill_ref: ref, mode: 'equal', n: 2 })).status).toBe(200);
+    const due = (await view(cashier.who, ref)).splits[0]!.totals.as_paid.total_minor;
+    await pay(cashier.who, ref, 1, 'cash', due);
+    const r = await close(cashier.who, { bill_ref: ref, split_no: 1, expected_total_minor: due });
+    expect(r.status, JSON.stringify(r.error)).toBe(200);
+    const text = docText(jobDoc((r.result!['receipt'] as { job_id: string }).job_id)).split('\n');
+    expect(text.filter((l) => /Lassi|Naan/.test(l))).toEqual([row48('1/2 of 2 Lassi', '250'), row48(' 1 Naan', '30')]);
+  });
+
   it('[05 §3.8 owner ruling 2026-11-28, QA BUG-1] equal in 2 under rounding down: 730 / 731, both close, Rs 1,461 collected = the bill', async () => {
     await start({ rounding_mode: 'down' });
     const t = dineInTwoRounds(hub, { prefix: 'RD' });
