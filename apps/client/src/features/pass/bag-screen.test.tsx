@@ -325,6 +325,10 @@ describe('[03b v1.0.31 KQ16-1] QA16-2: part ready is never Ready', () => {
       expect(s.enqueued).toHaveLength(0);
       const dlg = m.container.querySelector<HTMLElement>('[role="dialog"]')!;
       expect(dlg.textContent).toContain('Paye');
+      // ⚠️ 03b v1.0.32 KQ17-3 (QA17-10): the staff page's own styled dialog (.dlg in a .scrim), Cancel first and focused
+      expect(dlg.classList.contains('dlg')).toBe(true);
+      expect(dlg.parentElement?.classList.contains('scrim')).toBe(true);
+      expect(document.activeElement?.textContent).toBe('Cancel');
       m.click(m.button('Hand over 1 of 2', dlg));
       await vi.advanceTimersByTimeAsync(0);
       await flush();

@@ -1361,6 +1361,12 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'print.reprinting_one': '1 ٹکٹ دوبارہ پرنٹ ہو رہا ہے',
   'print.tag.printed': 'پرنٹ ہوا',
   'print.tag.prints_later': 'شروع ہونے پر پرنٹ ہوگا',
+  'print.tag.not_printed_done': 'پرنٹ نہیں ہوا', // ⚠️ 03b v1.0.32 KQ17-1/2 (QA17-3)
+  'pass.unprinted.title': 'ابھی پرنٹ نہیں ہوا', // ⚠️ 03b v1.0.32 KQ17-1/2 (QA17-3)
+  'pass.unprinted.body_done': 'ہو سکتا ہے باورچی کو اس کا پتا نہ ہو۔ پھر بھی تیار کر دیں؟', // ⚠️ 03b v1.0.32 KQ17-1/2 (QA17-3)
+  'pass.unprinted.body_handover': 'ہو سکتا ہے باورچی کو اس کا پتا نہ ہو۔ پھر بھی حوالے کر دیں؟', // ⚠️ 03b v1.0.32 KQ17-1/2 (QA17-3)
+  'pass.unprinted.done': 'پھر بھی تیار', // ⚠️ 03b v1.0.32 KQ17-1/2 (QA17-3)
+  'pass.unprinted.handover': 'پھر بھی حوالے کریں', // ⚠️ 03b v1.0.32 KQ17-1/2 (QA17-3)
   'alert.ready_to_serve.dishes': '{identifier} · {n} ڈشیں', // ⚠️ 01d v1.3.25 DN-16a (DN-G26)
   'alert.ready_to_serve.card': 'پیش کرنے کو تیار · {identifier} · {point}',
   'alert.ready_to_serve.lock': 'پیش کرنے کو تیار · {table} · {point}',
