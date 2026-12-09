@@ -24,7 +24,8 @@ import { costAt, lineQty, moveEnvelope, openMoveDay, readCostRows, type MoveDay 
 const MAX_SEQ = '9223372036854775807';
 
 /** Dp-11: the day row in one statement — its BusinessDayOpened by id, `closed` = a BusinessDayClosed before the next
- * open, its sheet (LEFT JOIN daily_sheets). No row = unknown day. */
+ * open, its sheet (LEFT JOIN daily_sheets), and the latest opened day's id (the open day's, when one is open). No row =
+ * unknown day. */
 const DAY_ROW = `
 SELECT o.seq AS day_seq, json_extract(o.payload, '$.business_date') AS business_date,
        EXISTS (SELECT 1 FROM events c
@@ -33,7 +34,10 @@ SELECT o.seq AS day_seq, json_extract(o.payload, '$.business_date') AS business_
                                          WHERE n.stream_type = 'hub' AND n.stream_id = o.stream_id AND n.seq > o.seq
                                            AND n.event_type = 'BusinessDayOpened'
                                          ORDER BY n.seq LIMIT 1), ${MAX_SEQ})) AS closed,
-       s.event_id AS sheet_event_id
+       s.event_id AS sheet_event_id,
+       (SELECT l.event_id FROM events l
+         WHERE l.branch_id = o.branch_id AND l.stream_type = 'hub' AND l.event_type = 'BusinessDayOpened'
+         ORDER BY l.seq DESC LIMIT 1) AS latest_day_id
   FROM events o LEFT JOIN daily_sheets s ON s.business_day_id = o.event_id
  WHERE o.event_id = ? AND o.event_type = 'BusinessDayOpened' AND o.stream_type = 'hub'`;
 
@@ -47,13 +51,13 @@ function notAllowed(business_day_id: string, reason: 'not_closed' | 'has_sheet' 
 /** Dp-4: a cooked waste's named day under the S14 count day rule. 2 statements. */
 function namedDay(ctx: CommandCtx, business_day_id: string): MoveDay {
   const row = ctx.tx.db.prepare(DAY_ROW).get(business_day_id) as
-    | { day_seq: number; business_date: string; closed: number; sheet_event_id: string | null }
+    | { day_seq: number; business_date: string; closed: number; sheet_event_id: string | null; latest_day_id: string }
     | undefined;
   if (row === undefined) throw new DomainError('BUSINESS_DAY_NOT_FOUND', { business_day_id });
   const later = (ctx.tx.db.prepare(LATER_SHEET).get(row.day_seq) as { later: number }).later === 1;
   const state = ctx.state.business_day;
-  // a day not closed is the latest opened one: the open day when the engine holds an open day
-  const isOpenDay = row.closed === 0 && state !== null && state.closed_at === null;
+  // the open day = the latest BusinessDayOpened (read in the day row) while the engine holds an open day
+  const isOpenDay = row.latest_day_id === business_day_id && row.closed === 0 && state !== null && state.closed_at === null;
   if (row.closed === 0 && !isOpenDay) throw notAllowed(business_day_id, 'not_closed');
   if (row.sheet_event_id !== null) throw notAllowed(business_day_id, 'has_sheet');
   if (later) throw notAllowed(business_day_id, 'later_sheet');
