@@ -71,7 +71,11 @@ describe('[08a §5.3 display_per, I12] menu cost and yield texts', () => {
 describe('[08a §8.4] strings', () => {
   it('"Today\'s cost" is used only in the Menu cost help line (I12); every 08a key is on the 08a Urdu to-do list', () => {
     const today = Object.entries(en).filter(([, text]) => text.includes("Today's cost"));
-    expect(today.map(([key]) => key)).toEqual(['stock_inv.menu_cost_help']);
+    expect(today.map(([key]) => key)).toEqual([
+      'stock_inv.menu_cost_help',
+      // [08d u1] S18 "Today's cost" label (Part D S18, 08a I12; owner G-17)
+      'inventory.todays_cost',
+    ]);
     expect(en['stock_inv.menu_cost_help']).toBe("Price you set. Today's cost from deliveries is on the hub (coming)");
     const ours = Object.keys(en).filter(
       (k) =>
