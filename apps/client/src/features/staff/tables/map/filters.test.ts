@@ -154,6 +154,20 @@ describe('[02a §8 Table map] filters', () => {
     expect(stateCounts(tiles, now)).toMatchObject({ LATE: 2, ORDERED: 1 });
   });
 
+  // ⚠️ 02a v1.1.24 DN-77 (QA17 NIT 32): one row per table — a paid table whose food is late reads "Late 9 min" once,
+  // never also "Paid · 8 coming"
+  it('[02a v1.1.24 DN-77] NIT 32: T2 paid with its food late is one Needs-you row (Late); paid with food on time stays "Paid · n coming"', () => {
+    const tiles = [
+      tile('T2', { state: 'NEEDS_CLEANING', seating_id: 'S2', food_pending: true, unserved_count: 8, late_min: 9, late_promise_ms: 1 }),
+      tile('T3', { state: 'NEEDS_CLEANING', seating_id: 'S3', food_pending: true, unserved_count: 2 }),
+    ];
+    const rows = needsYou({ tiles, staffId: null, role: 'manager', nowMs: 10, late: new Map([['T2', 9]]), calls: [] });
+    expect(rows.map((r) => [r.table_id, r.kind, r.food ?? false])).toEqual([
+      ['T2', 'late', false],
+      ['T3', 'clean', true],
+    ]);
+  });
+
   it('[02a v1.1.20 DN-60] (QA14-22) the Bill asked chip = Needs you\'s Bill asked rows: an asked table whose face reads Ready / Late first still counts; a joined table once; the chip\'s filter keeps it', () => {
     const tiles = [
       tile('T4', { state: 'BILL_REQUESTED', seating_id: 'S4', bill_requested_at: 5, ready_units: 2 }),

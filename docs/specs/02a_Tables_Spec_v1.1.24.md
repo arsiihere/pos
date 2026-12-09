@@ -8,6 +8,7 @@
 |---|---|---|---|---|
 | DN-75 | QA17-11 (MINOR) | **Joined tables count the joined seats everywhere.** On the order screen of a seated, joined seating the seat count (the bar's "n guests · m seats" warning) is the sum of every joined table's seats (as the seat sheet and the tile already count), never the opened table's alone; all tables without a seat count → none. | client `staff/orders/order-screen/OrderScreen.tsx` | client dine-u2 "[02a v1.1.24 DN-75]" |
 | DN-76 | QA17-12 (MINOR) | **The Late and Cooking chips count live, from the tiles' own data.** The floor's state chips (counts) and their filter use the same late rule as the tiles (`tileLateMin` at the screen's ticking now), so a table turns Late on the chip the moment its tile does, never at the next map read. `legendKeyAt(tile, nowMs)`; `stateCounts(tiles, nowMs)`; `floorSections(…, { nowMs })`. | client `staff/tables/map/filters.ts`, `DineFloor.tsx` | client filters "[02a v1.1.24 DN-76]" |
+| DN-77 | QA17 NIT 32 | **One Needs-you row per table.** A paid seating whose food is late reads "Late n min" once, never also "Paid · n coming"; paid with the food on time keeps "Paid · n coming". | client `staff/tables/map/filters.ts` (`needsYou`) | client filters "[02a v1.1.24 DN-77]" |
 
 ## A restored unsent order never takes the waiter away — v1.1.23
 
