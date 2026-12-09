@@ -162,6 +162,9 @@ function Editor({
   const [code, setCode] = useState(item?.code ?? '');
   const [costCategory, setCostCategory] = useState<CostCategory>(item?.cost_category ?? 'food');
   const [aItem, setAItem] = useState(item?.is_a_item ?? false);
+  // 08d C-1 (S4, S17): the receiving flags as last ticked; what is sent is cut to what the cloud allows (below).
+  const [weigh, setWeigh] = useState(item?.must_weigh_on_receipt ?? false);
+  const [pieces, setPieces] = useState(item?.track_piece_count ?? false);
   // R4 (08a §6.3): a kind change refused while counted at a branch or drawn by an active dish.
   const [kindBlocked, setKindBlocked] = useState<string | null>(null);
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
@@ -186,6 +189,13 @@ function Editor({
   // §3.3 R6: carries_over only on Prepared; §3.2: a packet is counted in g.
   const sentKeeps = prepared && keeps;
   const sentUnit: StockUnit = kind === 'packet' ? 'g' : unit;
+  // 08d C-1 (01c §3.3; 08 Part D S4, S17): the cloud's merged-row rule (its 400): weigh ⇒ g; piece count ⇒ g / ml and
+  // not a packet. A switch the rule forbids is disabled and sent false, so a unit or kind change clears a stored flag
+  // in the same PATCH (as the cloud asks).
+  const weighAllowed = sentUnit === 'g';
+  const piecesAllowed = sentUnit !== 'piece' && kind !== 'packet';
+  const sentWeigh = weighAllowed && weigh;
+  const sentPieces = piecesAllowed && pieces;
   const patch: Omit<PatchStockItemRequest, 'expected_version'> = {};
   if (item !== null) {
     if (name.trim() !== item.name) patch.name = name.trim();
@@ -195,15 +205,19 @@ function Editor({
     if (codeValue(code) !== item.code) patch.code = codeValue(code);
     if (costCategory !== item.cost_category) patch.cost_category = costCategory;
     if (aItem !== item.is_a_item) patch.is_a_item = aItem;
+    if (sentWeigh !== item.must_weigh_on_receipt) patch.must_weigh_on_receipt = sentWeigh;
+    if (sentPieces !== item.track_piece_count) patch.track_piece_count = sentPieces;
   }
-  const labels: Record<Field | 'carries_over' | 'kind' | 'cost_category' | 'is_a_item', string> = {
+  const labels: Record<Field | 'carries_over' | 'kind' | 'cost_category' | 'is_a_item' | 'must_weigh_on_receipt' | 'track_piece_count', string> = {
     name: t('stock_item.name'),
     stock_unit: t('stock_item.unit'),
     carries_over: t('stock_item.keeps_short'),
     kind: t('stock_item.f08a_kind'),
     code: t('stock_item.f08a_code'),
     cost_category: t('stock_item.f08a_cost_category'),
-    is_a_item: t('stock_inv.a_item'),
+    is_a_item: prepared ? t('stock_item.f08d_count_daily') : t('stock_inv.a_item'),
+    must_weigh_on_receipt: t('stock_item.f08d_weigh'),
+    track_piece_count: t('stock_item.f08d_pieces'),
   };
   const changed = [
     ...(item === null ? (name.trim() !== '' ? [labels.name] : []) : Object.keys(patch).map((k) => labels[k as keyof typeof labels])),
@@ -294,6 +308,9 @@ function Editor({
           ...(sentCode === null ? {} : { code: sentCode }),
           cost_category: costCategory,
           is_a_item: aItem,
+          // 08d C-1: the cloud's default is false, so only a ticked flag is sent
+          ...(sentWeigh ? { must_weigh_on_receipt: true } : {}),
+          ...(sentPieces ? { track_piece_count: true } : {}),
         },
         key,
       );
@@ -520,8 +537,22 @@ function Editor({
               onChange={setKeeps}
             />
           )}
-          <div data-a-item="">
-            <Switch checked={aItem} disabled={readOnly} label={t('stock_item.f08a_a_item')} onChange={setAItem} />
+          {/* 08d C-1 (M-5, S2): on a prepared item is_a_item is "Count daily" (a tracked cooked item) */}
+          <div className="pos-field" data-a-item="">
+            <Switch checked={aItem} disabled={readOnly} label={t(prepared ? 'stock_item.f08d_count_daily' : 'stock_item.f08a_a_item')} onChange={setAItem} />
+            {prepared && <span className="pos-field__help">{t('stock_item.f08d_count_daily_help')}</span>}
+          </div>
+          {/* 08d C-1 (S4, S17): the receiving switches */}
+          <div className="pos-section__head pos-section__head--sub">
+            <h3>{t('stock_item.f08d_receiving')}</h3>
+          </div>
+          <div className="pos-field" data-weigh="">
+            <Switch checked={sentWeigh} disabled={readOnly || !weighAllowed} label={t('stock_item.f08d_weigh')} onChange={setWeigh} />
+            <span className="pos-field__help">{t(weighAllowed ? 'stock_item.f08d_weigh_help' : 'stock_item.f08d_weigh_g_only')}</span>
+          </div>
+          <div className="pos-field" data-pieces="">
+            <Switch checked={sentPieces} disabled={readOnly || !piecesAllowed} label={t('stock_item.f08d_pieces')} onChange={setPieces} />
+            <span className="pos-field__help">{t(piecesAllowed ? 'stock_item.f08d_pieces_help' : 'stock_item.f08d_pieces_not_here')}</span>
           </div>
           {item !== null && (
             <p className="pos-linkline">

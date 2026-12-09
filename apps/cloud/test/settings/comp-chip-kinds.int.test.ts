@@ -93,7 +93,8 @@ describe('[08c #31] cloud migration 0028: chips (A-0) and their kinds (A-1, C10)
 
   it('[08c #31] the release bump raises config_version of every branch (+1)', async () => {
     const { rows } = await q(`SELECT branch_id, config_version FROM branches ORDER BY branch_id`);
-    expect(Object.fromEntries(rows.map((r) => [r.branch_id, Number(r.config_version)]))).toEqual(Object.fromEntries(Object.entries(preVersions).map(([b, v]) => [b, v + 1])));
+    // The whole folder runs: 0029 (08d D§5.1) bumps every branch once more. [08d §5.1 release bump]
+    expect(Object.fromEntries(rows.map((r) => [r.branch_id, Number(r.config_version)]))).toEqual(Object.fromEntries(Object.entries(preVersions).map(([b, v]) => [b, v + 2])));
   });
 });
 
