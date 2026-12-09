@@ -278,7 +278,8 @@ export function PayMixed(p: MixedProps) {
 const Due = ({ due, off }: { due: number; off?: boolean | undefined }) =>
   off === true ? (
     <div className="dk-due" data-due-offline="">
-      <span>{dt('shell.offline')}</span>
+      {/* ⚠️ 05 v1.0.76 QA17 NIT 26: "To pay · ⌁ Hub offline", never "Hub offline ⌁ Hub offline" */}
+      <span>{dt('pay.to_pay')}</span>
       <span className="row dk-x-gap6">
         <Ico n="wifioff" />
         {dt('shell.offline')}
