@@ -132,6 +132,11 @@ export const BranchEngineSettings = z.object({
   // The settings PATCH takes three shapes (chips + kinds, chips alone, kinds alone; cloud staff-roles service); the
   // PATCH body is BranchEngineSettings.partial(), so the key is required only on the branch wire (B-1 as written).
   comp_reason_chip_kinds: z.array(z.enum(COMP_CATEGORIES)),
+  // ⚠️ Changed by 08d v1.0 (01b row B-2; 08 Part D S16): the daily sheet's variance thresholds, ranges = the CHECKs of
+  // 01a A-1's branch_engine_settings columns (as 01b v1.10.2 added max_delay_default_ms). Hub defaults 300 / 50 000
+  // (the cloud column defaults); the engine never reads them. Integers on the wire (01a A-1).
+  inventory_variance_pct_bp: z.number().int().min(1).max(10_000),
+  inventory_variance_value_minor: z.number().int().min(0).max(100_000_000),
 });
 export type BranchEngineSettings = z.infer<typeof BranchEngineSettings>;
 // The columns the generic settings PATCH writes and the branch wire reads (08c B-1: comp_reason_chip_kinds included,
