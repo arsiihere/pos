@@ -116,7 +116,7 @@ jobs:
 
   # Owner ruling 2026-11-24 #4, widened by owner 2026-12-07 (CI speed + the lane set on PRs): on a PR, a module /
   # main push and a manual run, the browser e2e is the SAME set a lane runs (lane-e2e.yml: 02b-, t1-, 03b-, 05-,
-  # 02-golden) plus the smoke and dine-in map specs, on the kiosk and the landscape tablet, 5 kiosk + 3 tablet shards (a runner
+  # 02-golden) plus the smoke and dine-in map specs, on the kiosk and the landscape tablet, 6 kiosk + 5 tablet shards (a runner
   # and a test hub per shard). On a lane-05/** push it is skipped: lane-e2e.yml runs that exact set on the same push.
   e2e:
     name: e2e (${{ matrix.project }} ${{ matrix.i }}/${{ matrix.n }})
@@ -127,7 +127,9 @@ jobs:
       fail-fast: false
       matrix:
         # owner 2026-12-08 (CI speed): shards are cut by MEASURED time per spec file (tools/ci/e2e-shard.mjs +
-        # tools/ci/e2e-timings.json), not by file order — order-based shards ran 6 to 17 min. Kiosk 6, tablet 4.
+        # tools/ci/e2e-timings.json), not by file order — order-based shards ran 6 to 17 min. Owner 2026-12-09 (CI speed 2):
+        # the golden service is split into ~2-min chunk files, so no single file sets the wall time; kiosk 6, tablet 5
+        # (the 11th shard is the slot the day close freed: one job for both languages).
         include:
           - { project: kiosk, n: 6, i: 1 }
           - { project: kiosk, n: 6, i: 2 }
@@ -135,10 +137,11 @@ jobs:
           - { project: kiosk, n: 6, i: 4 }
           - { project: kiosk, n: 6, i: 5 }
           - { project: kiosk, n: 6, i: 6 }
-          - { project: tablet-landscape, n: 4, i: 1 }
-          - { project: tablet-landscape, n: 4, i: 2 }
-          - { project: tablet-landscape, n: 4, i: 3 }
-          - { project: tablet-landscape, n: 4, i: 4 }
+          - { project: tablet-landscape, n: 5, i: 1 }
+          - { project: tablet-landscape, n: 5, i: 2 }
+          - { project: tablet-landscape, n: 5, i: 3 }
+          - { project: tablet-landscape, n: 5, i: 4 }
+          - { project: tablet-landscape, n: 5, i: 5 }
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -164,14 +167,13 @@ jobs:
   # L-E2E-T1 rows #26 / #27: the day close journey closes the business day, so it runs on a hub of its own — a fresh
   # one per language, its clock pinned 10 h and then 30 min before the business-day end (no runner clock or zone in it).
   # Its own job on every run, lane pushes included (was a step of the kiosk e2e job).
+  # Owner 2026-12-08 split it per language (then a 15-min job); each language now runs ~1 min, so owner 2026-12-09
+  # (CI speed 2) takes both into one job again, still a fresh hub per language and time, and gives its slot to an 11th
+  # e2e shard (≤ 18 jobs at once).
   e2e-dayclose:
-    name: e2e day close (kiosk, ${{ matrix.lang }})
+    name: e2e day close (kiosk, en + ur)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        lang: [en, ur]   # owner 2026-12-08 (CI speed): one job per language (was one 15-min job)
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -186,14 +188,16 @@ jobs:
       - name: Day close journey (own hub per language and time)
         working-directory: apps/client
         run: |
-          for at in 600 30; do
-            POS_E2E_DAYCLOSE_BEFORE_END_MIN=$at POS_E2E_DAYCLOSE_LANG=${{ matrix.lang }} pnpm exec playwright test -c playwright.dayclose.config.ts --trace off
+          for lang in en ur; do
+            for at in 600 30; do
+              POS_E2E_DAYCLOSE_BEFORE_END_MIN=$at POS_E2E_DAYCLOSE_LANG=$lang pnpm exec playwright test -c playwright.dayclose.config.ts --trace off
+            done
           done
       - name: Playwright report on failure
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-dayclose-${{ matrix.lang }}
+          name: playwright-dayclose
           path: /dev/shm/pos-client-e2e-dayclose-results
           retention-days: 7
 
