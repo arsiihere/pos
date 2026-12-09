@@ -2855,6 +2855,7 @@ export const en = {
   'pass.part_ready': '{n} of {all} ready', // ⚠️ 03b v1.0.30 KQ15-2 (QA15-3): a part Ready — never "Ready" while a line still cooks
   'pass.part_handover': 'Hand over {n} of {all} · {missing} missing', // ⚠️ 03b v1.0.31 KQ16-1 (QA16-2): the customer takes part of the bag
   'pass.part_handover_title': 'Hand over {n} of {all}',
+  'pass.ident_part': '{identifier} · {n} of {all}', // ⚠️ 03b v1.0.33 KQ18-21 (QA18-21): "Token 5 · 1 of 2 handed to customer"
   'pass.part_handover_body': '{missing} is not ready. It stays on the Pass for this token.',
   'pass.undo_ready': 'Undo {time}',
   'pass.undo_closed': 'Too late to undo',

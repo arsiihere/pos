@@ -1393,6 +1393,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'pass.part_ready': '{all} میں سے {n} تیار',
   'pass.part_handover': '{all} میں سے {n} حوالے کریں · {missing} باقی',
   'pass.part_handover_title': '{all} میں سے {n} حوالے کریں',
+  'pass.ident_part': '{identifier} · {all} میں سے {n}', // ⚠️ 03b v1.0.33 KQ18-21
   'pass.part_handover_body': '{missing} ابھی تیار نہیں۔ یہ اسی ٹوکن کے لیے پاس پر رہے گا۔',
   'pass.undo_ready': 'واپس {time}',
   'pass.hand_over': 'حوالے کریں',

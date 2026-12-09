@@ -402,7 +402,11 @@ export function PassScreen() {
     }
     flag(`c:${bag.key}`, true);
     // ⚠️ 03b v1.0.17 §3.4: one tap hands over every order of the token (each checked, one Undo, one MarkServed each)
-    const r = await customer.tap(bag.orders, type, customerIdent(o), part);
+    // ⚠️ 03b v1.0.33 KQ18-21 (QA18-21): a part hand-over's toast names the part — "Token 5 · 1 of 2 handed to customer",
+    // never "Token 5 handed to customer" while the Beef Nihari stays on the Pass
+    const cnt = bag.orders.map(doneCount).reduce((a, x) => ({ n: a.n + x.n, all: a.all + x.all }), { n: 0, all: 0 });
+    const ident = part && cnt.n < cnt.all ? fill(t('pass.ident_part'), { identifier: customerIdent(o), n: String(cnt.n), all: String(cnt.all) }) : customerIdent(o);
+    const r = await customer.tap(bag.orders, type, ident, part);
     flag(`c:${bag.key}`, false);
     if (r.kind === 'refused') setMsg(bag.key, { text: r.text, tone: 'warn' });
     else if (r.kind === 'offline') setMsg(bag.key, { text: t('pass.offline_counter'), tone: 'warn' });
@@ -735,9 +739,10 @@ export function PassScreen() {
       )}
       {lastCustomer !== null && (
         <div className="tk-toast tk-toast--ok pass-undo" role="status">
-          <span>{fill(t('pass.handed_undo'), { identifier: lastCustomer.ident }).split(' · ')[0]}</span>
+          {/* ⚠️ 03b v1.0.33 KQ18-21: the text before the last " · " (a part's identifier has its own " · "), then the Undo */}
+          <span>{undoParts(fill(t('pass.handed_undo'), { identifier: lastCustomer.ident }))[0]}</span>
           <button type="button" className="tk-btn" onClick={() => handovers.undo(lastCustomer.id)}>
-            {fill(t('pass.handed_undo'), { identifier: lastCustomer.ident }).split(' · ')[1] ?? t('t.undo')}
+            {undoParts(fill(t('pass.handed_undo'), { identifier: lastCustomer.ident }))[1] ?? t('t.undo')}
           </button>
         </div>
       )}
@@ -766,6 +771,12 @@ export function PassScreen() {
 }
 
 /** ⚠️ 03b v1.0.30 KQ15-2: "Ready · 5:28 PM · Kashif" → "1 of 5 ready · 5:28 PM · Kashif" */
+/** "{identifier} handed to customer · Undo" → [the toast's words, the Undo word]: split at the LAST " · " */
+function undoParts(text: string): [string, string | undefined] {
+  const i = text.lastIndexOf(' · ');
+  return i < 0 ? [text, undefined] : [text.slice(0, i), text.slice(i + 3)];
+}
+
 function partText(text: string, part: { n: number; all: number }): string {
   const head = fill(t('pass.part_ready'), { n: String(part.n), all: String(part.all) });
   const [, ...rest] = text.split(' · ');
