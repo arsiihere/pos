@@ -144,3 +144,18 @@ describe('[05 v1.0.72 QA14-17] "Read only" only when the hub says the person can
     expect(m.container.querySelector('[data-alert="V2"]')!.textContent).toContain('Read only');
   });
 });
+
+describe('[05 v1.0.76 QA17 NIT 28] a closed request shows when it was answered', () => {
+  it('"Approved by Sana" with the answer time (inbox closed_at), never the request time', () => {
+    const at = (r: { raised_at: number; closed_at?: number | null }) => {
+      m?.unmount();
+      m = mount();
+      m.render(<Inbox rows={[row({ alert_id: 'C1', state: 'closed', close_reason: 'answered', decision: 'approve', by_name: 'Sana', ...r })]} loading={false} offlineAt={null} nowMs={NOW} utcOffsetMs={0} onOpen={() => {}} />);
+      return m.container.querySelector('[data-alert="C1"] .ar__e')!.textContent;
+    };
+    const raised = at({ raised_at: NOW - 40 * MIN });
+    const answered = at({ raised_at: NOW - 40 * MIN, closed_at: NOW - 17 * MIN });
+    expect(answered).not.toBe(raised);
+    expect(answered).toBe(at({ raised_at: NOW - 17 * MIN }));
+  });
+});

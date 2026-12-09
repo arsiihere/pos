@@ -270,6 +270,8 @@ export interface RowLike extends Tagged {
   lock: AlertLock;
   card?: AlertCard | undefined;
   raised_at: number;
+  /** ⚠️ 05 v1.0.76 QA17 NIT 28 */
+  closed_at?: number | null | undefined;
   answers?: readonly string[] | null | undefined;
   state?: 'open' | 'closed' | undefined;
   close_reason?: AlertRow['close_reason'] | undefined;
@@ -575,7 +577,8 @@ export function RowCard({ row, utcOffsetMs, onOpen, className }: { row: RowLike;
         </span>
       </span>
       <span className="ar__e">
-        <span className="num">{timeText(row.raised_at, utcOffsetMs)}</span>
+        {/* ⚠️ 05 v1.0.76 QA17 NIT 28: a closed request reads its answer's time ("Approved by Imran 3:56"), not the ask's */}
+        <span className="num">{timeText(closed && row.closed_at != null ? row.closed_at : row.raised_at, utcOffsetMs)}</span>
         <Ico name="chev" />
       </span>
     </button>
