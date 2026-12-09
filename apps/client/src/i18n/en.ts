@@ -5030,6 +5030,10 @@ export const en = {
   'billing.desk.next_all_held': 'All waiting bills are open at another counter', // ⚠️ 05 v1.0.74 QA16-6: the automatic pick found only bills another counter is paying
   'billing.desk.draft_taken': '{name} is paying this · if you charged a card, cancel that charge', // ⚠️ 05 v1.0.74 QA6-33: the hold lapsed in an outage and another counter has the bill now
   'billing.desk.draft_card': 'if you charged a card, cancel that charge', // ⚠️ 05 v1.0.74 QA6-33: after the paid-elsewhere text
+  'billing.desk.still_paying': 'Still taking payment?', // ⚠️ 05 v1.0.76 QA17-1: 3 min with no input in the pay panel
+  'billing.desk.still_yes': 'Yes',
+  'billing.desk.still_letgo': 'Let go',
+  'billing.desk.let_go': 'Payment let go · nothing was charged here', // ⚠️ 05 v1.0.76 QA17-1: no answer in 30 s
   'billing.desk.credit_reprint': 'Print credit note {ref} again · DUPLICATE', // ⚠️ 05 v1.0.74 QA16-27
   'billing.desk.comp_undo': 'Charge it again', // ⚠️ 05 v1.0.74 QA16-10: Undo a free item's button
   'billing.desk.comp_undone': '{item} is charged again', // ⚠️ 05 v1.0.74 QA16-10

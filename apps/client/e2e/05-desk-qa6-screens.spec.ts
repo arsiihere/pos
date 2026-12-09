@@ -569,6 +569,7 @@ test('[05 v1.0.58 QA6-32 R6-32] signing into hub admin in another tab of a count
 // hub clock are both driven by the test (Playwright's page.clock paused, then run on in 1 s steps; the hub clock moved
 // by the same amount) — the old test passed only when the reconnect re-read the e2e hub's frozen clock before the
 // desk's 1 s tick, and looked for a text the desk never shows ('Type the code again').
+// ⚠️ 05 v1.0.76 QA17-1: the hold TTL is 30 s (was 10 s) — the thresholds below are 30 s.
 // - under 10 s: the pay panel and the code stay (the heartbeat renews the hold);
 // - 10 s or more, the bill still free: the panel closes (the hold lapsed), then comes back with the code and its "check
 //   it" notice, the hold taken again;
@@ -604,7 +605,7 @@ async function cardTyped(page: Page, lang: Lang, item: string): Promise<string> 
 }
 const cardOpen = (page: Page) => page.locator('.dk-method.is-sel[data-method="card"]');
 
-test('[05 v1.0.74 QA6-33] a hub outage under 10 s with the card code typed: the pay panel and the code stay', async ({ browser }, info: TestInfo) => {
+test('[05 v1.0.74 QA6-33 · ⚠️ v1.0.76 QA17-1 TTL 30 s] a hub outage under 30 s with the card code typed: the pay panel and the code stay', async ({ browser }, info: TestInfo) => {
   t1RunsHere(info);
   test.skip(info.project.name !== 'kiosk', 'the cashier kiosk');
   const lang: Lang = 'en';
@@ -615,7 +616,7 @@ test('[05 v1.0.74 QA6-33] a hub outage under 10 s with the card code typed: the 
     await cardTyped(page, lang, run.items.main.name);
     await cash.context.setOffline(true);
     await runOn(page, 7_000);
-    await expect(cardOpen(page), 'under 10 s: the panel stays').toBeVisible();
+    await expect(cardOpen(page), 'under 30 s: the panel stays').toBeVisible();
     await cash.context.setOffline(false);
     await runOn(page, 4_000);
     await expect(cardOpen(page), 'back: the panel is still open').toBeVisible();
@@ -625,7 +626,7 @@ test('[05 v1.0.74 QA6-33] a hub outage under 10 s with the card code typed: the 
   }
 });
 
-test('[05 v1.0.74 QA6-33] a hub outage of 10 s or more, the bill still free: the panel closes; back → the hold is taken again and the panel returns with the code ("check it")', async ({ browser }, info: TestInfo) => {
+test('[05 v1.0.74 QA6-33 · ⚠️ v1.0.76 QA17-1 TTL 30 s] a hub outage of 30 s or more, the bill still free: the panel closes; back → the hold is taken again and the panel returns with the code ("check it")', async ({ browser }, info: TestInfo) => {
   t1RunsHere(info);
   test.skip(info.project.name !== 'kiosk', 'the cashier kiosk');
   const lang: Lang = 'en';
@@ -635,12 +636,15 @@ test('[05 v1.0.74 QA6-33] a hub outage of 10 s or more, the bill still free: the
     const page = cash.page;
     await cardTyped(page, lang, run.items.main.name);
     await cash.context.setOffline(true);
-    await runOn(page, 12_000);
-    await expect(cardOpen(page), '10 s with no heartbeat: the hold lapsed, the panel is closed').toHaveCount(0);
+    await runOn(page, 32_000);
+    await expect(cardOpen(page), '30 s with no heartbeat (⚠️ 05 v1.0.76 QA17-1): the hold lapsed, the panel is closed').toHaveCount(0);
     await cash.context.setOffline(false);
     const retaken = page.waitForResponse((r) => r.url().endsWith('/commands/start-paying') && r.status() === 200, { timeout: 30_000 });
     await runOn(page, 3_000);
     await retaken;
+    // ⚠️ 05 v1.0.76 QA17-1: after a 30 s outage the reconnect backoff is longer — the page clock runs on until the
+    // desk is online again (the "check it" notice shows once the offline banner is gone)
+    for (let i = 0; i < 15 && (await page.locator('.dk-pay').textContent())?.includes('Hub offline'); i += 1) await runOn(page, 2_000);
     await expect(cardOpen(page), 'back, the bill still free: the card panel is back').toBeVisible();
     await expect(page.locator('[data-code]'), 'the code typed is back').toHaveText('QA1234');
     await expect(page.locator('.dk-pay'), 'and says to check it').toContainText(CODE_BACK);
@@ -649,7 +653,7 @@ test('[05 v1.0.74 QA6-33] a hub outage of 10 s or more, the bill still free: the
   }
 });
 
-test('[05 v1.0.74 QA6-33] a hub outage of 10 s or more while the other counter takes the bill: nothing comes back — "Manager is paying this · if you charged a card, cancel that charge"', async ({ browser }, info: TestInfo) => {
+test('[05 v1.0.74 QA6-33 · ⚠️ v1.0.76 QA17-1 TTL 30 s] a hub outage of 30 s or more while the other counter takes the bill: nothing comes back — "Manager is paying this · if you charged a card, cancel that charge"', async ({ browser }, info: TestInfo) => {
   t1RunsHere(info);
   test.skip(info.project.name !== 'kiosk', 'two counters: the kiosk viewport');
   const lang: Lang = 'en';
@@ -663,7 +667,7 @@ test('[05 v1.0.74 QA6-33] a hub outage of 10 s or more while the other counter t
     await shiftOpen(other.page, lang);
     const token = await cardTyped(page, lang, run.items.main.name);
     await cash.context.setOffline(true);
-    await runOn(page, 12_000);
+    await runOn(page, 32_000);
     await expect(cardOpen(page), 'the hold lapsed: the panel is closed').toHaveCount(0);
     // the other counter takes the bill (the hub let the lapsed hold go)
     await openOnDesk(other.page, token);
