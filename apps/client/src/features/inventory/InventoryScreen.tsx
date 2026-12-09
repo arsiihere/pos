@@ -14,6 +14,7 @@ import { useShell } from '../staff/shell/hooks';
 import { inventoryApi, type InventoryApi } from './api';
 import { draftKey, EMPTY_DRAFT, lastUnit, loadDraft, loadPending, rememberUnit, saveDraft, savePending, type Draft, type Line, type MoveForm, type OpenForm, type UndoForm } from './draft';
 import { costLabel, costValue, errorText, parseQty, qtyText, WASTE_REASONS } from './qty';
+import { CloseSection } from './close/CloseSection';
 
 // 08 v1.4 Part D §8.1 (device screen "Inventory", 05a screen key `inventory`, D-1; works in the 05b staff tablet), S9,
 // S10, S11, S14, S18, S19, §6.1–§6.6 with the v1.0.1 patch: Dp-4 / §6.3 (only the Close screen sends `business_day_id`
@@ -658,6 +659,8 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
           </ul>
         </section>
       )}
+
+      <CloseSection view={v} inventory={api} onChanged={() => void read()} />
 
       {form !== null && (
         <Dialog
