@@ -336,6 +336,16 @@ describe('[05 v1.0.76 QA17-19] the day-close checklist: Kitchen still working', 
     expect(m.button('Close the day · 2 to fix').getAttribute('aria-disabled')).toBe('true');
   });
 
+  it('a late order is listed once (never again under Cooking); a long kitchen (the golden day: 52) shows 8 and "+N more"', async () => {
+    const o = (i: number): K => ({ order_id: `c${i}`, identifier: `#${i + 10}`, order_type: 'takeaway', lines: [{ name: 'Naan', units: 1 }] });
+    const lateAsCooking: K = { ...kitchen.late[0]!, late_min: 0 };
+    await withKitchen({ ...kitchen, cooking: [lateAsCooking, ...kitchen.cooking] });
+    expect($$('[data-kitchen-item]').map((x) => x.textContent)).toEqual(['T2 Late 17 min · 1 × Paye', 'Token 1 Cooking · 1 × Chicken Karahi Half', 'Token 2 Not handed over · 1 × Malai Boti']);
+    await withKitchen({ ...kitchen, cooking: Array.from({ length: 12 }, (_, i) => o(i)) });
+    expect($$('[data-kitchen-item]')).toHaveLength(8);
+    expect($('[data-kitchen-more]')!.textContent).toBe('+6 more');
+  });
+
   it('Carry → the confirm names the food → Yes, carry: the row is green ("carried"); ticking the kitchen → the End of day zone; nothing sent to the hub', async () => {
     await withKitchen(kitchen);
     m.click($('[data-kitchen-carry]'));

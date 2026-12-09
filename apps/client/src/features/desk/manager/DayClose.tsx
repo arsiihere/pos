@@ -72,6 +72,8 @@ export function heldText(orders: ReadonlyArray<{ identifier?: string; lines?: Re
 }
 const ICON = { ok: 'check', bad: 'x', warn: 'clock' } as const;
 /** ⚠️ 05 v1.0.76 QA17-19: "2 × Mutton Karahi Full, 1 × Naan" */
+/** ⚠️ 05 v1.0.76 QA17-19: the "Kitchen still working" entries shown before "+N more" (a phone screen) */
+const KITCHEN_SHOWN = 8;
 const kitchenLines = (o: KitchenOrderRow): string => o.lines.map((l) => `${l.units} × ${l.name}`).join(', ');
 
 export function DayClose(p: DayCloseProps) {
@@ -268,12 +270,22 @@ export function DayClose(p: DayCloseProps) {
           <b dir="ltr">{idName(o.identifier)}</b> {what} · {kitchenLines(o)}
         </span>
       );
+      // a late order is listed once (its cooking food is the lateness); at most KITCHEN_SHOWN entries, then "+N more"
+      const late = new Set(k.late.map((o) => o.order_id));
+      const items = [
+        ...k.late.map((o) => item(o, fill(t('billing.day_close.k.late'), { n: String(o.late_min ?? 0) }))),
+        ...k.cooking.filter((o) => !late.has(o.order_id)).map((o) => item(o, t('billing.day_close.k.cooking'))),
+        ...k.waiting.map((o) => item(o, t(o.order_type === 'dine_in' ? 'billing.day_close.k.waiting_dine' : 'billing.day_close.k.waiting_tk'))),
+      ];
       return (
         <div className="dk-sub" data-kitchen-working>
           <div className="dk-sub__inline">
-            {k.late.map((o) => item(o, fill(t('billing.day_close.k.late'), { n: String(o.late_min ?? 0) })))}
-            {k.cooking.map((o) => item(o, t('billing.day_close.k.cooking')))}
-            {k.waiting.map((o) => item(o, t(o.order_type === 'dine_in' ? 'billing.day_close.k.waiting_dine' : 'billing.day_close.k.waiting_tk')))}
+            {items.slice(0, KITCHEN_SHOWN)}
+            {items.length > KITCHEN_SHOWN && (
+              <span className="dk-x-contents" data-kitchen-more>
+                {fill(t('item.more_n'), { n: String(items.length - KITCHEN_SHOWN) })}
+              </span>
+            )}
             <label className="dk-u3-auto" data-kitchen-tick>
               <input type="checkbox" checked={kTicked} onChange={(e) => setKTicked(e.currentTarget.checked)} /> {t('billing.day_close.kitchen_tick')}
             </label>

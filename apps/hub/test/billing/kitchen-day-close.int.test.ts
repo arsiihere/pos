@@ -5,7 +5,7 @@
 import type { EngineState } from '@pos/engine';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { TestHub } from '../helpers/test-hub';
-import { append } from '../voids/fixtures';
+import { append, closedSeating } from '../voids/fixtures';
 import { appendOrder, FX, openSeating, sendToKitchen, signIn, startBilling, STAFF, takeawayOrder, VX, type Who } from './fixtures';
 
 let hub: TestHub;
@@ -64,6 +64,21 @@ describe('[05 v1.0.76 QA17-19] the X lists the kitchen still working', () => {
     const late = k.late.find((o) => o.order_id === order_id);
     expect(late?.late_min).toBeGreaterThanOrEqual(17);
     expect(late?.order_type).toBe('dine_in');
+  });
+
+  it('a cleared table (its seating closed): its food leaves cooking / not served / late; paid food never fired stays listed', async () => {
+    await start();
+    const gone = closedSeating(hub, { prefix: 'GONE' });
+    const paid = closedSeating(hub, { prefix: 'PAID' });
+    billed([paid.order_id]);
+    let k = await kitchen();
+    expect(ids(k.unfired_paid), 'paid, never fired: listed even with the table cleared').toEqual([paid.order_id]);
+    sendToKitchen(hub);
+    hub.clock.advance(3 * 3_600_000);
+    manager = signIn(hub, STAFF.manager);
+    k = await kitchen();
+    for (const list of [k.cooking, k.waiting, k.late]) expect(ids(list)).not.toContain(gone.order_id);
+    expect(k).toEqual({ unfired_paid: [], cooking: [], waiting: [], late: [] });
   });
 
   it('nothing in the kitchen → four empty lists', async () => {

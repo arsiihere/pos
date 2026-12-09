@@ -265,7 +265,7 @@ export interface KitchenOpen {
 }
 
 const KITCHEN = `SELECT o.order_id, o.order_type, o.business_date, o.token, o.car_number, o.car_type, o.placed_at, o.bill_key,
-       o.held, o.billed_at, o.ready_at_ms, so.seating_id, 0 AS count, '[]' AS order_ids_json, s.primary_table_id,
+       o.held, o.billed_at, o.ready_at_ms, s.closed_at AS seat_closed_at, so.seating_id, 0 AS count, '[]' AS order_ids_json, s.primary_table_id,
        (SELECT json_group_array(st.table_id ORDER BY st.joined_at, st.table_id)
           FROM seating_tables st WHERE st.seating_id = so.seating_id) AS table_ids_json,
        0 AS gross_minor,
@@ -279,7 +279,8 @@ const KITCHEN = `SELECT o.order_id, o.order_type, o.business_date, o.token, o.ca
 /**
  * ⚠️ 05 v1.0.76 QA17-19 (MAJOR, lead ruling): the day-close checklist's "Kitchen still working" — from engine memory
  * (the live food lines: not fired, fired, done) and 1 statement (the orders' heads and line names). A held round not
- * sent is left out (`held_orders` names it). At most DAY_CLOSE_LISTED orders per list.
+ * sent is left out (`held_orders` names it). A cleared table (its seating closed) lists only its paid food never fired.
+ * At most DAY_CLOSE_LISTED orders per list.
  */
 export function kitchenOpen(db: Database.Database, state: Readonly<EngineState>, now: number): KitchenOpen {
   type Bucket = 'unfired' | 'cooking' | 'waiting';
@@ -291,7 +292,7 @@ export function kitchenOpen(db: Database.Database, state: Readonly<EngineState>,
   }
   const out: KitchenOpen = { unfired_paid: [], cooking: [], waiting: [], late: [] };
   if (byOrder.size === 0) return out;
-  const rows = db.prepare(KITCHEN).all(JSON.stringify([...byOrder.keys()])) as Array<UnbilledRow & { held: number; billed_at: number | null; ready_at_ms: number | null; names_json: string | null }>; // 1
+  const rows = db.prepare(KITCHEN).all(JSON.stringify([...byOrder.keys()])) as Array<UnbilledRow & { held: number; billed_at: number | null; ready_at_ms: number | null; seat_closed_at: number | null; names_json: string | null }>; // 1
   const push = (list: KitchenOrder[], o: KitchenOrder) => void (list.length < DAY_CLOSE_LISTED && list.push(o));
   for (const r of rows) {
     const billed = r.billed_at !== null;
@@ -311,6 +312,7 @@ export function kitchenOpen(db: Database.Database, state: Readonly<EngineState>,
     const head = { order_id: r.order_id, identifier, order_type: r.order_type };
     const unfired = grouped('unfired');
     if (billed && unfired.length > 0) push(out.unfired_paid, { ...head, lines: unfired });
+    if (r.seat_closed_at !== null) continue; // a cleared table: nobody waits for its food (paid food never fired stays)
     const cooking = grouped('cooking');
     if (cooking.length > 0) push(out.cooking, { ...head, lines: cooking });
     const waiting = grouped('waiting');
