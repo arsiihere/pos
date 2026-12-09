@@ -48,11 +48,6 @@ export interface ItemFoldState {
   max_seen: number | null;
 }
 
-/** S6 (v0.3 m-3): packets have no MWA — a priced line of a packet changes `on_hand` only. */
-export interface FoldOptions {
-  packet?: boolean;
-}
-
 export const INITIAL_FOLD_STATE: Readonly<ItemFoldState> = Object.freeze({ avg_micro: null, anchor: null, pending: [], max_seen: null });
 
 export const MICRO_PER_MINOR = 1_000_000n;
@@ -92,19 +87,21 @@ function priceOf(p: string | null | undefined): bigint | null {
 
 /**
  * §5.2 / S6 / S7 / S19: one step of one item. A move adds to `pending` (a priced receipt first updates `avg_micro`
- * with S6 on the current `on_hand`, one divRound; packets never); a non-null raw count with `day_seq ≥ anchor.day_seq`
+ * with S6 on the current `on_hand`, one divRound); a non-null raw count with `day_seq ≥ anchor.day_seq`
  * re-anchors and prunes `pending` not after the new anchor; a cooked count only raises the cooked item's `max_seen`;
- * a cooked waste changes nothing (S19: the cooked guard is against the largest cooked count). `max_seen` = the largest
+ * a cooked waste changes nothing (S19: the cooked guard is against the largest cooked count). G-6: a pure function of
+ * the events — it reads no item kind (a packet's priced line updates `avg_micro` too; the packet rule "cost is always
+ * menu" is applied at read time; cooked steps are told apart by the caller-built step `kind`). `max_seen` = the largest
  * positive receipt line or count (raw waste never). Pure: returns a new state. Never throws (the state unchanged).
  */
-export function stepItemCost(state: ItemFoldState, step: ItemStep, opts?: FoldOptions): ItemFoldState {
+export function stepItemCost(state: ItemFoldState, step: ItemStep): ItemFoldState {
   try {
     switch (step.kind) {
       case 'move': {
         if (!isInt(step.qty_signed) || !isInt(step.day_seq) || !isInt(step.order_seq)) return state;
         let avg = state.avg_micro;
         const price = priceOf(step.price_total_minor);
-        if (price !== null && step.qty_signed > 0 && opts?.packet !== true) {
+        if (price !== null && step.qty_signed > 0) {
           const qty = BigInt(step.qty_signed);
           const oh = BigInt(onHand(state));
           avg =
@@ -150,9 +147,9 @@ export function compareSteps(a: Pick<ItemStep, 'order_seq' | 'seq'>, b: Pick<Ite
 
 /** S7 / S19 recompute and rebuild: `steps.reduce(stepItemCost, init)` in `(order_seq, seq)` order (sorted here, a copy);
  * the caller leaves the reversed events out. */
-export function foldItemCost(steps: readonly ItemStep[], opts?: FoldOptions): ItemFoldState {
+export function foldItemCost(steps: readonly ItemStep[]): ItemFoldState {
   try {
-    return [...steps].sort(compareSteps).reduce<ItemFoldState>((s, st) => stepItemCost(s, st, opts), initialFoldState());
+    return [...steps].sort(compareSteps).reduce<ItemFoldState>((s, st) => stepItemCost(s, st), initialFoldState());
   } catch {
     return initialFoldState();
   }
