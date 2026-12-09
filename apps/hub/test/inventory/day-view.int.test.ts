@@ -14,6 +14,7 @@ import { post, type Reply, type Who } from '../billing/fixtures';
 import { statementCounter } from '../helpers/statement-counter';
 import { useInventory } from './fixtures/peak-day';
 import { seedDirectory } from '../helpers/test-hub';
+import { STAFF } from '../voids/fixtures';
 import { appendSheet, closeSheetDay, nextSheetDay, sheetDirectory, sheetInventory, startSheetKit, STORE, SX, type SheetKit } from './fixtures/sheet';
 
 let kit: SheetKit | undefined;
@@ -182,9 +183,61 @@ describe('[08d #15] GET /queries/inventory-day (Part D §6.6)', () => {
       `${SX.ghee} –`,
     ]);
 
-    // the Manager sees his own three receipts and the transfer only
+    // G-15 (a): the Manager holds close-daily-sheet → every entry of the day (by seq), the others' named from the directory
     const m = await view(k.manager);
-    expect(m.my_entries.map((e) => e.type)).toEqual(['GoodsReceived', 'StockTransferReceived', 'GoodsReceived', 'GoodsReceived']);
+    expect(m.my_entries.map((e) => e.type)).toEqual([
+      'GoodsReceived',
+      'GoodsReceived',
+      'StockTransferReceived',
+      'WasteRecorded',
+      'WasteRecorded',
+      'CountRecorded',
+      'CountRecorded',
+      'CountRecorded',
+      'GoodsReceived',
+      'GoodsReceived',
+    ]);
+  });
+
+  it('[08d #15] G-15 (a) my_entries: a close-daily-sheet holder sees every entry of the day, anyone else only their own', async () => {
+    const k = await start();
+    ok(await receive(k.storeKeeper, [{ stock_item_id: SX.beef, unit_name: 'kg', qty_num: 2 }]));
+    ok(await receive(k.manager, [{ stock_item_id: SX.ghee, unit_name: 'kg', qty_num: 1 }]));
+    ok(await count(k.storeKeeper, [{ stock_item_id: SX.beef, qty: { unit_name: 'g', qty_num: 1_500 } }]));
+    const mine = (d: Day) => d.my_entries.map((e) => [e.type, e.summary, e.reversible]);
+
+    // the Manager (close-daily-sheet): his own entry plus the Store keeper's, named from the in-memory directory;
+    // another person's move is reversible (S19 + close-daily-sheet), a count never; still 6 statements (view())
+    expect(mine(await view(k.manager))).toEqual([
+      ['GoodsReceived', `Store keeper: ${SX.beef} 2000 g`, true],
+      ['GoodsReceived', `${SX.ghee} 1000 g`, true],
+      ['CountRecorded', `Store keeper: ${SX.beef} 1500 g`, false],
+    ]);
+    // the Owner holds it too
+    expect((await view(k.owner)).my_entries).toHaveLength(3);
+    // the Store keeper (no close-daily-sheet): only his own, the Manager's receipt is absent
+    expect(mine(await view(k.storeKeeper))).toEqual([
+      ['GoodsReceived', `${SX.beef} 2000 g`, true],
+      ['CountRecorded', `${SX.beef} 1500 g`, false],
+    ]);
+
+    // the Manager with close-daily-sheet denied → back to his own entry only
+    const dir = await sheetDirectory();
+    await seedDirectory(k.hub, {
+      ...dir,
+      directory_version: dir.directory_version + 1,
+      staff: dir.staff.map((s) => (s.staff_id === STAFF.manager ? { ...s, denied_permissions: ['close-daily-sheet'] } : s)),
+    });
+    expect(mine(await view(k.manager))).toEqual([['GoodsReceived', `${SX.ghee} 1000 g`, true]]);
+  });
+
+  it('[08d #15] G-15 (a) a sheeted day: the holder still sees every entry, none reversible (Dp-7)', async () => {
+    const k = await start();
+    ok(await receive(k.storeKeeper, [{ stock_item_id: SX.beef, unit_name: 'kg', qty_num: 2 }]));
+    const d1 = await closeSheetDay(k);
+    appendSheet(k.hub, d1);
+    const d = await view(k.manager, d1.business_day_id);
+    expect(d.my_entries.map((e) => [e.type, e.summary, e.reversible])).toEqual([['GoodsReceived', `Store keeper: ${SX.beef} 2000 g`, false]]);
   });
 
   it('[08d #15] the default when no day is open = the latest closed day without a sheet; reversible false after a later sheet', async () => {
