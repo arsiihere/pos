@@ -25,6 +25,7 @@ import { TakeoverSection } from './takeover/TakeoverSection';
 import { StationStrip } from './cards/StationStrip';
 import { registerPrintSlots, type PrintTransport } from '../print/register';
 import { passLiveOf } from './live';
+import { useTapHold } from './tap-hold';
 import { glowOnArrival } from '../alerts/deeplink-tap';
 import { identifierText } from '../kds/station/Identifier';
 import { matchStaffRoute } from '../staff/shell/routes';
@@ -326,6 +327,8 @@ export function PassScreen() {
   }, [bar, filter, countKey]);
   useEffect(() => (bar === undefined ? undefined : () => bar.set(null)), [bar]);
 
+  // ⚠️ 03b v1.0.33 KQ18-6 (QA18-6): no reflow under the finger — the grid holds its places for 1 s after a tap
+  const tapHold = useTapHold();
   const view = snap.view;
   // ⚠️ 03b v1.0.16 §6.16 (R3-M-1), D7: point_view_refresh { view: null } — this tablet's point was retired
   if (view === null) return snap.retired ? <PointRetired /> : <Loading />;
@@ -464,8 +467,12 @@ export function PassScreen() {
             <span>{t('pass.empty_sub')}</span>
           </div>
         ) : (
-          <div className={shell.portrait ? 'pcards pcards--1' : 'pcards'}>
-            {shown.map((bag, i) => {
+          <div className={shell.portrait ? 'pcards pcards--1' : 'pcards'} ref={tapHold.grid} onPointerDownCapture={tapHold.onPointerDownCapture}>
+            {tapHold.arrange(shown.map((b) => b.key)).map((slot) => {
+              const i = shown.findIndex((b) => b.key === slot.key);
+              // ⚠️ 03b v1.0.33 KQ18-6: a card that left within 1 s of a tap leaves its gap (its height, invisible, untouchable)
+              if (slot.gap || i < 0) return <div key={`gap:${slot.key}`} className="pc pc--gap" data-gap="" aria-hidden="true" style={{ visibility: 'hidden', pointerEvents: 'none', height: tapHold.gapHeight(slot.key) }} />;
+              const bag = shown[i]!;
               const o = bag.card;
               const key = bag.key;
               const state = bagState(bag, nowMs).state;
