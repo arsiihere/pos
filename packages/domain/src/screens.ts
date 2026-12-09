@@ -1,7 +1,9 @@
 import type { DeviceType } from './enums.js';
 
 // 05a §3.6: the staff-shell screens a device profile may carry.
-export const SCREEN_KEYS = ['dine_in', 'takeaway', 'parking', 'cashier', 'pass', 'manager'] as const;
+// ⚠️ Changed by 05a v1.0.6 (08d row D-1): + `inventory`, after `manager` (05a §3.6 table order; 05a v1.0.7's `board`,
+// not built, goes after `inventory`). Offered on every staff device type; no existing profile gets it automatically.
+export const SCREEN_KEYS = ['dine_in', 'takeaway', 'parking', 'cashier', 'pass', 'manager', 'inventory'] as const;
 export type ScreenKey = (typeof SCREEN_KEYS)[number];
 
 // 05a §3.3a: why a permission is masked on an `everyone` device.
