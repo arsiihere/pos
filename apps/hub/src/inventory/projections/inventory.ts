@@ -39,7 +39,9 @@ import type { Projection, ProjectionRegistry } from '../../projections/registry.
 // only while no trigger exists on these tables and no statement upserts `inventory_item_cost` together with the insert:
 // the subquery must see the row as the previous event's apply left it.
 // A recompute = 1 moves read (not reversed) + 1 count-history read, in `(order_seq, seq, line_no)` order, `foldItemCost`,
-// 1 upsert.
+// 1 upsert. Every step carries `line_no` (the stored `inventory_moves.line_no`; 0 for a single-item event: a waste row
+// is stored at line 0, a count has none), the last tiebreak of `compareSteps`; live steps one event's lines in line_no
+// order too, so two lines of one item in one event fold the same live, on recompute and on rebuild.
 //
 // G-7 (b): each `inventory_moves` / `inventory_count_history` row keeps its event line's frozen `stock_unit`; every step
 // carries it. Live: `stepItemCost` restarts the fold when the step's unit differs from the stored state's
@@ -177,7 +179,7 @@ function moveStep(
   m: MoveKind,
   qty: number,
   price: string | null,
-  at: { day_seq: number; order_seq: number; seq: number; stock_unit: Unit },
+  at: { day_seq: number; order_seq: number; seq: number; line_no: number; stock_unit: Unit },
 ): ItemStep {
   if (m === 'waste_cooked') return { kind: 'cooked_waste', ...at, qty };
   return { kind: 'move', ...at, qty_signed: m === 'waste_raw' ? -qty : qty, price_total_minor: price };
@@ -229,7 +231,7 @@ function movesOf(e: PosEvent): { lines: MoveLine[]; replaces: string | undefined
         replaces: p.replaces_event_id,
         lines: [
           {
-            line_no: 1,
+            line_no: 0, // a single-item event's one line (`ItemStep.line_no`)
             stock_item_id: p.stock_item_id,
             move: p.stage === 'raw' ? 'waste_raw' : 'waste_cooked',
             stock_unit: p.stock_unit,
@@ -295,6 +297,7 @@ export function inventoryProjection(o: { warn?: InventoryWarn } = {}): Projectio
           day_seq: m.day_seq,
           order_seq: m.order_seq,
           seq: m.seq,
+          line_no: m.line_no,
           stock_unit: m.stock_unit,
         }),
       ),
@@ -304,6 +307,7 @@ export function inventoryProjection(o: { warn?: InventoryWarn } = {}): Projectio
           day_seq: c.day_seq,
           order_seq: c.seq,
           seq: c.seq,
+          line_no: 0, // a count is a single-item event
           stock_unit: c.stock_unit,
           qty: c.qty_stock_units,
         }),
@@ -342,9 +346,10 @@ export function inventoryProjection(o: { warn?: InventoryWarn } = {}): Projectio
       for (const id of [...new Set(lines.map((l) => l.stock_item_id))].sort()) recompute(tx, id, e.seq);
       return;
     }
-    for (const l of lines) {
+    // live steps in fold order (`compareSteps`: one event's lines by line_no), whatever the payload's array order
+    for (const l of [...lines].sort((a, b) => a.line_no - b.line_no)) {
       const row = tx.prepare(INSERT_MOVE).get(bind(l)) as { fold_state: string | null };
-      const step = moveStep(l.move, l.qty, l.price_total_minor, { day_seq, order_seq: e.seq, seq: e.seq, stock_unit: l.stock_unit });
+      const step = moveStep(l.move, l.qty, l.price_total_minor, { day_seq, order_seq: e.seq, seq: e.seq, line_no: l.line_no, stock_unit: l.stock_unit });
       upsertCost(tx, l.stock_item_id, stepItemCost(parseState(row.fold_state), step), e.seq);
     }
   }
@@ -373,7 +378,7 @@ export function inventoryProjection(o: { warn?: InventoryWarn } = {}): Projectio
     // max_seen (§5.2, S19 guard; owner G-5 2026-12-09) — always 1 upsert per entry, a null count included (the fold
     // leaves the state as it was). Cooked = in the day's frozen cooked set, read in the history insert's RETURNING (G-6).
     const kind = row.cooked === 1 ? 'cooked_count' : 'raw_count';
-    const step: ItemStep = { kind, day_seq, order_seq: e.seq, seq: e.seq, stock_unit: p.stock_unit, qty: p.qty_stock_units };
+    const step: ItemStep = { kind, day_seq, order_seq: e.seq, seq: e.seq, line_no: 0, stock_unit: p.stock_unit, qty: p.qty_stock_units };
     upsertCost(tx, p.stock_item_id, stepItemCost(parseState(row.fold_state), step), e.seq);
   }
 
