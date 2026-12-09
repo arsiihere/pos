@@ -3131,6 +3131,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'inventory.count.help_total': 'سب جگہ کا ملا کر ٹوٹل لکھیں', // not in strings-table.md; Urdu to confirm
   'inventory.count.help_last_night': 'کل رات کی گنتی درج کریں', // not in strings-table.md; Urdu to confirm
   'inventory.count.help_morning': 'آج صبح گنا؟ اندازہ پر نشان لگائیں', // not in strings-table.md; Urdu to confirm
+  'inventory.count.last_night_day': 'گزشتہ رات کا دن گنیں ({date})', // not in strings-table.md; Urdu to confirm
   'inventory.count.help_keep': 'صرف وہ گنیں جو آپ رکھ رہے ہیں', // not in strings-table.md; Urdu to confirm
   'inventory.count.save': 'گنتی محفوظ کریں', // not in strings-table.md; Urdu to confirm
   'inventory.save': 'محفوظ کریں', // not in strings-table.md; Urdu to confirm

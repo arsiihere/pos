@@ -130,6 +130,34 @@ describe('[08d #34] Inventory screen (D§8.1)', () => {
     ]);
   });
 
+  it('[08d #34; Dp-21; Dp-12; G-18 (a)] an open day with closable_day: "Count last night\'s day" loads that day by id; its counts carry that business_day_id', async () => {
+    const last = { business_day_id: 'DAY-PREV', business_date: '2026-12-08' };
+    const hub = fakeHub({ day: [ok(dayView({ closable_day: last })), ok(dayView({ business_day_id: 'DAY-PREV', business_date: '2026-12-08', day_state: 'closed', closable_day: null }))] });
+    await render(hub.api);
+    m!.click(m!.button("Count last night's day (2026-12-08)"));
+    await flush();
+    expect(hub.sent('day')).toEqual([null, 'DAY-PREV']);
+    expect($('.inv__day')?.textContent).toBe('Business day 2026-12-08 · closed');
+    expect(m!.text()).toContain("Enter last night's count");
+    expect(has("Count last night's day (2026-12-08)")).toBe(false);
+    setValue(field('count.BEEF'), '900');
+    m!.click(m!.button('Save counts'));
+    await flush();
+    expect(hub.sent('count')).toEqual([{ business_day_id: 'DAY-PREV', entries: [{ stock_item_id: 'BEEF', qty: { unit_name: 'g', qty_num: 900, qty_den: 1 }, is_estimated: false }] }]);
+  });
+
+  it('[08d #34; G-18 (a)] no "Count last night\'s day" without count-inventory, without closable_day, or on a closed day', async () => {
+    const last = { business_day_id: 'DAY-PREV', business_date: '2026-12-08' };
+    await render(fakeHub({ day: [ok(dayView({ closable_day: last }))] }).api, shellFor({ 'receive-stock': ALLOW }));
+    expect(m!.text()).not.toContain("Count last night's day");
+    m!.unmount();
+    await render(fakeHub().api);
+    expect(m!.text()).not.toContain("Count last night's day");
+    m!.unmount();
+    await render(fakeHub({ day: [ok(dayView({ day_state: 'closed', closable_day: last }))] }).api);
+    expect(m!.text()).not.toContain("Count last night's day");
+  });
+
   it('[08d #34; §6] a local draft per (branch, business_day_id, staff) survives a sign-out; another person does not see it', async () => {
     await render(fakeHub().api);
     setValue(field('count.BEEF'), '1200');
