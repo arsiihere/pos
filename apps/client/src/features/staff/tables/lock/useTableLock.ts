@@ -11,7 +11,8 @@ import { NOT_HELD_CODES, canSendOf, foldCatchUp, foldLockEvent, initialLock, typ
 // again: frames in the gap are gone. `ref` null: the map's listener — only "a manager gave you F2" (force move to
 // me), nothing sent.
 
-export const TOUCH_EVERY_MS = 60_000;
+export { TOUCH_EVERY_MS } from './touch';
+import { TOUCH_EVERY_MS } from './touch';
 
 /**
  * A Release scheduled by an unmount waits one microtask: React's StrictMode (dev) unmounts and mounts an effect

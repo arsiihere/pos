@@ -93,6 +93,8 @@ export interface Tile {
   refunded?: true;
   held_orders?: number;
   lock?: unknown;
+  /** ⚠️ 02a v1.1.25 DN-78: a FREE table's "ordering" presence */
+  ordering?: { staff_id: string; name: string | null; mine: boolean } | null;
 }
 export async function tileOf(request: APIRequestContext, p: Person, table: string): Promise<Tile> {
   const body = await p.query<{ floors: Array<{ zones: Array<{ tables: Tile[] }> }> }>(request, 'table-map');

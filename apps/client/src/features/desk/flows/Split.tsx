@@ -305,13 +305,16 @@ export function SplitPeople({ bill, method, dueNow, modeId = null }: { bill: Des
 /** "2 people left · Rs 4,206" + Change split. ⚠️ 05 v1.0.55 QA5-33 (R5-33): ONE method's figures — every person left
  *  at the cash figure (was the person paying now at the picked method + the others in cash: a card share + a cash
  *  share, "Rs 777" on T9) */
-export function SplitLeft({ bill, onChange, leftMinor }: { bill: DeskBill; dueNow?: number | null; onChange: () => void; /** ⚠️ 05 v1.0.57 P3 (R6-26): the footer's Left (the hub summary's, its method) */ leftMinor?: number }) {
+export function SplitLeft({ bill, onChange, leftMinor, method = null }: { bill: DeskBill; dueNow?: number | null; onChange: () => void; /** ⚠️ 05 v1.0.57 P3 (R6-26): the footer's Left (the hub summary's, its method) */ leftMinor?: number; /** ⚠️ 05 v1.0.77 QA17-F4: the picked method, named after the figure */ method?: DeskMethod | null }) {
   const open = bill.splits.filter((s) => s.state === 'open');
   const left = leftMinor ?? open.reduce((a, s) => a + (s.dues?.cash_due_minor ?? s.totals.cash.total_minor), 0);
+  // ⚠️ 05 v1.0.77 QA17-F4 (QA17 NIT 38 label): a method picked → "2 people left · Rs 3,998 by card"; none → the cash
+  // figure, no method named
+  const by = method === null ? null : method === 'qr' ? dt('pay.qr') : dt(method === 'cash' ? 'pay.cash' : 'pay.card').toLowerCase();
   return (
     <div className="row dk-u2-between">
       <span>
-        <DtText k="split.left" v={{ n: <Num>{open.length}</Num>, m: <Rs m={left} /> }} />
+        {by === null ? <DtText k="split.left" v={{ n: <Num>{open.length}</Num>, m: <Rs m={left} /> }} /> : <DtText k="split.left_by" v={{ n: <Num>{open.length}</Num>, m: <Rs m={left} />, method: by }} />}
       </span>
       {bill.splits.every((s) => s.state === 'open') && (
         <button type="button" className="tk-btn" onClick={onChange}>

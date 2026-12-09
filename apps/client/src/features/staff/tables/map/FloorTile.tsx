@@ -237,6 +237,9 @@ export function tileNumber(tile: MapTile, nowMs: number, utcOffsetMs = 0): { lab
 export function tileWho(tile: MapTile, staffId: string | null): { text: string; me: boolean; lock: boolean } | null {
   // ⚠️ 05 v1.0.68 QA11 NIT: nobody is "ordering" on a paid table (a lock left open from before the payment says nothing)
   if (tile.lock !== null && tile.state !== 'NEEDS_CLEANING' && !tile.lock.mine && tile.lock.staff_id !== staffId) return { text: fill(t('dn.t.ordering'), { name: tile.lock.name ?? '' }), me: false, lock: true };
+  // ⚠️ 02a v1.1.25 DN-78 (QA17-7): a free table someone else has the order screen open on (before the first send)
+  const o = tile.ordering ?? null;
+  if (tile.state === 'FREE' && o !== null && !o.mine && o.staff_id !== staffId) return { text: fill(t('dn.t.ordering'), { name: o.name ?? '' }), me: false, lock: true };
   if (tile.holder === null) return null;
   if (tile.holder.staff_id === staffId) return { text: t('dn.t.you'), me: true, lock: false };
   return { text: tile.holder.name ?? '', me: false, lock: false };

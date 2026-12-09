@@ -1,8 +1,9 @@
 # 08c Sale cost — build board
 
-Plan: `08c-plan.md`. Spec: `docs/specs/08_Inventory_Costing_Spec_v1.4.md` **Part C** (= 08c v1.1, APPROVED 2026-12-08), with 05 v1.0.75 (Q-1, Q-2), 02b v1.0.50 (O-1 – O-3) (both renumbered at the tk sync, AD-46), 01a v2.16 (A-0 – A-3), 01b v1.18 (B-1), 00 v1.17 (H-1), Foundation v1.18 §6.2 (F-1), Part B P-5. Integration branch: `module-08c`. Only the integrator (orchestrator session) edits this file.
+Plan: `08c-plan.md`. Spec: `docs/specs/08_Inventory_Costing_Spec_v1.4.md` **Part C** (= 08c v1.1, APPROVED 2026-12-08), with 05 v1.0.78 (Q-1, Q-2), 02b v1.0.53 (O-1 – O-3) (final numbers, AD-47; interim v1.0.75 / v1.0.50, AD-46), 01a v2.16 (A-0 – A-3), 01b v1.18 (B-1), 00 v1.17 (H-1), Foundation v1.18 §6.2 (F-1), Part B P-5. Integration branch: `module-08c`. Only the integrator (orchestrator session) edits this file.
 
 > **Status (owner summary, newest first):**
+> - 2026-12-09 (final tk sync): module-02b-tk @ `5bd65b6d` (new CI, QA17, QA17 follow-ups) merged into module-08c by PR #684 (two syncs, merge commit). Final spec numbers (AD-47): 05 v1.0.78, 02b v1.0.53, 01a v2.16, 01b v1.18, 00 v1.17, with 08 v1.4.1 as built. G-7, G-8 (05-owned, pre-existing). Lead flattens module-08c into module-02b-tk.
 > - 2026-12-08 (tk sync): module-02b-tk @ `7002cb18` (QA15, CI shards, QA16 dine + desk incl. QA6-33, NET CR-3/CR-8 fix #657) merged into module-08c by PR #659 (merge commit), replacing #633. 08c spec files renumbered: 02b v1.0.49 → v1.0.50, 05 v1.0.74 → v1.0.75 (AD-46). G-4 / G-5 closed by the 02b/05 fixes.
 > - 2026-12-08 (Z1): **all tasks merged** — b1 #646, t1 #649 (all green, no G-row), q2 #648, z1-gaps #652, q2-fix #653 (AD-44), z2-perf #654, u3 #655. G-4 / G-5 ruled pre-existing (02b/05); #633 parked. AD-42 – AD-45. **Z1 done:** acceptance map 1–39 all covered (#35 UI #655, perf half Z2); AD list for 08 v1.4.1; Z2 perf list and Z3 hand-check list below. **Stopped here:** Z2 runs on the owner machine; Z4 only on the owner's word.
 > - 2026-12-08 (wave 2): k1, q1, w1, u1, u2, g3, b2 merged; b1 re-cut on b2 (#646); q2 reviewed (2) clear → PR. **G-4** (#633 / QA6-33) ruled (a): pre-existing 02b/05 desk race, #633 parked, blocked on 02b/05. AD-37 – AD-41.
@@ -139,6 +140,7 @@ Plan: `08c-plan.md`. Spec: `docs/specs/08_Inventory_Costing_Spec_v1.4.md` **Part
 | AD-44 | naan verdict, `recipe_not_in_config`, retention | rows costed, no return/credit; coverage strict per AD-36 (covered = costed AND explodes fully under the applied config; 08 v1.4.1 C17 wording). New reason `recipe_not_in_config` (before partial_cost in §6.6 order; UI "recipe changed or missing in the current config, usage not counted") via lane-Q/q2-fix; the food-cost-day query logs `sale_cost.recipe_not_in_config` once per request that finds such lines ({business_day_id, count, capped recipe_version_ids}, no names, 0 new statements, never throws) — not at day close (owner ruled (b): at a day's own close the version is always present). **08 v1.4.1:** §6.6 / C17 list the 5th reason `recipe_not_in_config` (before partial_cost) and the log. Retention accepted for the pilot: snapshot keeps published + 3 superseded versions per recipe → an old day's coverage can drop after a dish's 4th republish; money stays correct; 08d sheets frozen, unaffected. **Deferred (08 v1.4.1):** after the pilot the snapshot keeps every recipe version referenced by sale_line_costs of the last 35 days (08b change). | q2-fix (#653), u3 (#655) |
 | AD-45 | plan gap: Z1 gap tests, Z2 perf files | no task row owned Z1 gap tests (#15 both cases, #24 SubmitOrder, #9 via theoreticalUsage, #14 real bill close) → test-only task z1-gaps; and the 08c perf files → test-only task z2-perf (typecheck only, never run here/CI). #32 stays under AD-27. | z1-gaps (#652), z2-perf (#654) |
 | AD-46 | tk sync: spec renumber (lead 2026-12-08) | module-02b-tk @ `7002cb18` merged into module-08c by PR #659 (merge commit; replaces #633). The module took **02b v1.0.49** (QA15), **v1.0.51** (QA16) and **05 v1.0.74** (desk QA16), so 08c's files were renumbered, never the module's: `02b_Ordering_Spec_v1.0.49.md` (08c) → **`02b_Ordering_Spec_v1.0.50.md`** = the module's v1.0.49 + 08c's delta (rows O-1 – O-3 and their markers); `05_Billing_Spec_v1.0.74.md` (08c) → **`05_Billing_Spec_v1.0.75.md`** = the module's v1.0.74 + 08c's delta (rows Q-1, Q-2 and markers). The module's v1.0.49, v1.0.51 and 05 v1.0.74 are kept byte for byte. README lists 02b 1.0.49 → 1.0.50 (08c) → 1.0.51 (QA16; built on v1.0.49, so it does **not** carry O-1 – O-3: lead to rule) and 05 1.0.74 → 1.0.75 (08c). 00 Hub v1.17, 01a v2.16, 01b v1.18, 01c v1.6, Foundation v1.18 not taken on the module (unchanged). References updated in 08 v1.4 header, 08c-plan, this board, README, and 12 08c-authored code comments / test titles (comment text only). Migrations stay hub 0042 / cloud 0028 (the module added none). | — |
+| AD-47 | final spec numbers (lead + owner 2026-12-09) | Lead cancelled the 02b v1.0.50 / 05 v1.0.75 reservation (the module moved past them). Final sync PR #684 (sync 1: module-02b-tk @ `1edf9c27`; sync 2: @ `5bd65b6d`, QA17 follow-ups), merge commit: each 08c spec = the module's newest (all its text and markers) + 08c's delta + the 08 v1.4.1 §B – §F as-built rows as "⚠️ Changed by 08 v1.4.1 (AD-n)". **05 v1.0.75 → v1.0.78** (on v1.0.77), **02b v1.0.50 → v1.0.53** (on v1.0.52), 01a v2.16 (on v2.15), 01b v1.18 (on v1.17), 00 v1.17 (on v1.16) — the last three still free. v1.0.75 / v1.0.50 kept as history. 08 v1.4 / v1.4.1 headers, v1.4.1 §B – §F headers (§C carry-forward: superseded), AD-46, README, 08c-plan, this board, 12 08c code comments updated. Sync-2 merge fix: 5 hub statement-pin files where 08c's `sale_cost` +1 and 02a v1.1.25 DN-78's `table_ordering` +1 met (both comments kept, pins +2 over the base). Migrations hub 0042 / cloud 0028 (still next free; the module's last 0041 / 0027; 08d-2 holds 0043 / 0029). | — |
 | AD-19 | the C4a flag reads `ctx.state.business_day?.closed_at === null` (a null `business_day` → no re-cost) | as C4a | b1, b2 |
 
 ## Tasks
@@ -254,7 +256,7 @@ Merged PRs: #629 P0 (P0.2–P0.4), #631 k2, #632 w2, #634 c1, #636 g3, #638 k1, 
 
 Source: `docs/plans/08c-status.md` on `origin/module-08c` @ `8b25cd99` (AD-1 – AD-45, with G-4, G-5 and the G-5 rule amendment; no AD-19 gap: AD-19 sits at the end of the table) and G-1 – G-5 (all ruled). Wording marked **(board)** is the board's own "08 v1.4.1:" text; everything else is a drafted one-liner.
 
-Version targets (plan header, AD-32, AD-46): **05 v1.0.75** (renumbered from v1.0.74, AD-46), **02b v1.0.50** (renumbered from v1.0.49, AD-32, AD-46), 01a v2.16, 01b v1.18, 00 v1.17, Foundation v1.18. The as-built notes below go on the **next** free number of each target at approval (Part C §4.5 rule).
+Version targets (final, AD-47): **05 v1.0.78** (on v1.0.77), **02b v1.0.53** (on v1.0.52), 01a v2.16, 01b v1.18, 00 v1.17, Foundation v1.18 (no bump); each as built per §B – §F below. *History (AD-32, AD-46):* **05 v1.0.75** (renumbered from v1.0.74, AD-46), **02b v1.0.50** (renumbered from v1.0.49, AD-32, AD-46), 01a v2.16, 01b v1.18, 00 v1.17, Foundation v1.18. The as-built notes below go on the **next** free number of each target at approval (Part C §4.5 rule).
 
 Legend: **text** = spec text changes; **cite** = path / line correction only; **none** = process only, no spec text (listed for completeness).
 
@@ -297,7 +299,7 @@ Legend: **text** = spec text changes; **cite** = path / line correction only; **
 | AD-18 | §2 | cite | `close-business-day.ts:45–56` / `:106–121` (spec `:43–55` / `:101–121`). |
 | AD-33 | **Part B** test 28 | text | "Part B test 28's guard ('no hub projection reads the key') exempts `apps/hub/src/inventory/` and its importers (Part B M-5: used lazily by 08c)." |
 
-### B. 05 Billing (→ next after v1.0.75)
+### B. 05 Billing (applied as **v1.0.78** on the module's v1.0.77, AD-47)
 
 | AD | Section | Kind | Proposed text |
 |---|---|---|---|
@@ -307,7 +309,7 @@ Legend: **text** = spec text changes; **cite** = path / line correction only; **
 | G-5 (ruled a) | — (not 08c) | follow-up | **#646 (b1) gate red on 05-net-flows CR-3/CR-8 (d)** (`05-net-flows.spec.ts:171`, kiosk: "Try again" not seen in 15 s): pre-existing timing flake, 02b/05-owned — the dropped close-split reply leaves "Try again" on screen only ~90–200 ms (the close's live frames → CR-8 finishPay resend clears it); Playwright polling (0/20/70/170/270 ms, then every 500 ms) can miss it. CI 1/56 without b1; local 18/18 both trees; b1 adds no frame / reply change / latency. Side note: three close frames → 3 idempotent close-split resends in 2 ms (both trees). **Ruled 2026-12-08 (a):** one re-run of #646 (module-08c merged in after q2); red again → report and hold; test untouched. Fix belongs to 02b/05 (hold the frames / the re-read until the error is asserted, or an observer). **Rule amendment (owner 2026-12-08):** a fresh run = a small real task commit (e.g. its board line) or a re-cut onto current `module-08c` as a new branch / PR; **never merge `module-08c` into a task branch**; only #633 uses a merge commit. No 08 text. |
 | G-4 (ruled a) | — (not 08c) | follow-up | **#633 (module-02b-tk → module-08c sync) gate red on QA6-33** (`05-desk-qa6-screens.spec.ts:568`, kiosk): pre-existing desk race on module-02b-tk (hold TTL 10 s vs WS silence 10 s + reconnect; passes only via the frozen test-hub clock re-read); fails on e6de10f2 too (trace on 2/4; CI 5/77 without 08c vs 3/17 with, p≈0.15); no 08c code on the path. Test also expects 'Type the code again' (real text lowercase, shown only after `*`). **Ruled 2026-12-08 (a):** #633 parked (open, no CI retry, test untouched). Blocked on 02b/05: when their QA6-33 fix lands on module-02b-tk → merge it into #633 again, merge #633 as a merge commit on green. 08c lanes continue on module-08c; any lane that needs a tk change → stop and ask. No 08 text. |
 
-### C. 02b Ordering (→ v1.0.50 as renumbered, AD-32, AD-46; as-built on the next free number, v1.0.52 or later — v1.0.51 is the module's QA16)
+### C. 02b Ordering (applied as **v1.0.53** on the module's v1.0.52, AD-47; the carry-forward rule is superseded: the file was built on the module's newest)
 
 | AD | Section | Kind | Proposed text |
 |---|---|---|---|
@@ -316,7 +318,7 @@ Legend: **text** = spec text changes; **cite** = path / line correction only; **
 | AD-31 | O-1 (2), (3) | text | "`CompMeta`'s three fields are required (ledger, remove-items, set-line-weight tests set them); `sale_cost.consumer_dropped` logged after the line guard." |
 | AD-29 | O-2, §8 | text | "The staff-meal picker = `staff-roster` PIN staff + `no_pin_staff` (00 §6.19 as built)." |
 
-### D. 01a Restaurant setup (→ next after v2.16)
+### D. 01a Restaurant setup (applied in **v2.16** on the module's v2.15, AD-47)
 
 | AD | Section | Kind | Proposed text |
 |---|---|---|---|
@@ -325,7 +327,7 @@ Legend: **text** = spec text changes; **cite** = path / line correction only; **
 | AD-6 | A-1 | cite | default branch insert at `apps/cloud/src/cli/issue-registration-code.ts:93`. |
 | AD-2 / AD-18 | A-3 | cite | 05's registration `billing/index.ts:186`; `close-business-day.ts:45–56`, `:106–121`. |
 
-### E. 01b Staff roles (→ next after v1.18)
+### E. 01b Staff roles (applied in **v1.18** on the module's v1.17, AD-47)
 
 | AD | Section | Kind | Proposed text |
 |---|---|---|---|
@@ -335,7 +337,7 @@ Legend: **text** = spec text changes; **cite** = path / line correction only; **
 | AD-29 | B-1 as-built (board) | text | cross-reference to 00 §6.19 `no_pin_staff`. |
 | AD-9 | §6.8 / `AuditEntity` | text (note) | "`AuditEntity` gains `'meal_person'`; it still lacks `recipe` / `recipe_version` (pre-existing, not 08c's)." |
 
-### F. 00 Hub platform access (→ next after v1.17) and Foundation
+### F. 00 Hub platform access (applied in **v1.17** on the module's v1.16, AD-47) and Foundation (v1.18, no bump)
 
 | AD | Section | Kind | Proposed text |
 |---|---|---|---|

@@ -5245,6 +5245,9 @@ export const en = {
   'dn.t.late': 'Late',
   'dn.t.min': '{n} min',
   'dn.t.no_order_s': 'No order',
+  // ⚠️ 02a v1.1.25 DN-78 (QA17-7): a free table someone else has the order screen open on
+  'seat.anyway.title': '{name} is ordering at {table} · Seat anyway?',
+  'seat.anyway.go': 'Seat anyway',
   'dn.t.ordering': '{name} ordering',
   'dn.t.seats': '{n} seats',
   'dn.t.you': 'You',

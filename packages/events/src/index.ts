@@ -106,6 +106,8 @@ export * from './events/table/TableOpened.v1.js';
 export * from './events/table/TableLocked.v1.js';
 export * from './events/table/TableLockTouched.v1.js';
 export * from './events/table/TableLockReleased.v1.js';
+export * from './events/table/TableOrderingStarted.v1.js'; // ⚠️ 02a v1.1.25 DN-78
+export * from './events/table/TableOrderingEnded.v1.js'; // ⚠️ 02a v1.1.25 DN-78
 export * from './events/table/TableHolderChanged.v1.js';
 export * from './events/table/TableMoved.v1.js';
 export * from './events/table/TablesMerged.v1.js';

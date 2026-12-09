@@ -129,6 +129,7 @@ type OrderRow = LineRow & {
   billed_at: number | null;
   held: number;
   held_after: string | null;
+  fired_at_pay: number; // ⚠️ 05 v1.0.77 QA17-F1
   held_removed: number | null;
   day_closed_at: number | null;
   sent_after_reconnect: number;
@@ -137,10 +138,19 @@ type OrderRow = LineRow & {
 };
 
 /**
+ * ⚠️ 05 v1.0.77 QA17-F1: a round fired by a payment (the paid fire clears `held`, orders
+ * projection) — it was held (OrderHeld) and never sent by hand (no HeldOrderSent), and reads `held = 0`. Read from the
+ * order's own events (events_stream; no column, no migration), inside the same statement.
+ */
+export const HELD_FIRED_AT_PAY_SQL = `(o.held = 0
+   AND EXISTS (SELECT 1 FROM events e WHERE e.stream_type = 'order' AND e.stream_id = o.order_id AND e.event_type = 'OrderHeld')
+   AND NOT EXISTS (SELECT 1 FROM events e WHERE e.stream_type = 'order' AND e.stream_id = o.order_id AND e.event_type = 'HeldOrderSent'))`;
+
+/**
  * ⚠️ 02b v1.0.45 DN-B38 (QA2 D2-7): a held order's OrderHeld `after` ('karahi' for the chained naan round), read from the
  * event itself (events_stream; no column, no migration), only for a held order; inside the same statement.
  */
-export const HELD_AFTER_SQL = `(CASE WHEN o.held = 1 THEN (SELECT json_extract(e.payload, '$.after') FROM events e
+export const HELD_AFTER_SQL = `(CASE WHEN o.held = 1 OR ${HELD_FIRED_AT_PAY_SQL} THEN (SELECT json_extract(e.payload, '$.after') FROM events e
    WHERE e.stream_type = 'order' AND e.stream_id = o.order_id AND e.event_type = 'OrderHeld' ORDER BY e.seq DESC LIMIT 1) END)`;
 
 /**
@@ -148,7 +158,7 @@ export const HELD_AFTER_SQL = `(CASE WHEN o.held = 1 THEN (SELECT json_extract(e
  * audit-only `HeldLinesRemoved` on the seating's bill streams; its top-level lines only), only for a held order; inside
  * the same statement (events_stream index per bill; no column, no migration).
  */
-export const HELD_REMOVED_SQL = `(CASE WHEN o.held = 1 THEN (SELECT SUM(json_extract(j.value, '$.units'))
+export const HELD_REMOVED_SQL = `(CASE WHEN o.held = 1 OR ${HELD_FIRED_AT_PAY_SQL} THEN (SELECT SUM(json_extract(j.value, '$.units'))
    FROM bills b JOIN events e ON e.stream_type = 'bill' AND e.stream_id = b.bill_id AND e.event_type = 'HeldLinesRemoved'
    JOIN json_each(e.payload, '$.lines') j
    JOIN order_lines hl ON hl.order_item_id = json_extract(j.value, '$.order_item_id') AND hl.parent_order_item_id IS NULL
@@ -164,7 +174,7 @@ export const ordersOf: OrdersOf = (db: Database.Database, seating_id: string) =>
       `SELECT o.order_id, o.order_type, o.table_key, o.business_date, o.token, o.car_number, o.car_type, o.order_note,
               o.placed_by, o.placed_at, o.follow_up, o.cancelled_at, o.billed_at, o.held, o.day_closed_at,
               o.sent_after_reconnect, o.phone IS NOT NULL AS has_phone, o.ready_at_ms,
-              ${HELD_AFTER_SQL} AS held_after, ${HELD_REMOVED_SQL} AS held_removed,
+              ${HELD_AFTER_SQL} AS held_after, ${HELD_FIRED_AT_PAY_SQL} AS fired_at_pay, ${HELD_REMOVED_SQL} AS held_removed,
               ${LINE_COLUMNS}
          FROM seating_orders so
          JOIN orders o ON o.order_id = so.order_id
@@ -210,10 +220,11 @@ export const ordersOf: OrdersOf = (db: Database.Database, seating_id: string) =>
   return out;
 };
 
-/** ⚠️ 02b v1.0.46 DN-B49 (QA12-6): the one rule — a held round (orders.held = 1) whose bill closed was fired by Paid
- *  (a round sent by hand has held = 0, HeldOrderSent); its naan-after-karahi mark is the OrderHeld.after already read */
-export function heldPaid(r: { held: number; billed_at: number | null; held_after: string | null }): 'after_karahi' | 'plain' | null {
-  if (r.held !== 1 || r.billed_at === null) return null;
+/** ⚠️ 02b v1.0.46 DN-B49 (QA12-6): the one rule — a held round fired by a payment (⚠️ 05 v1.0.77 QA17-F1: the paid
+ *  fire clears `held`, `fired_at_pay` = HELD_FIRED_AT_PAY_SQL; a projection folded before it keeps held = 1 and billed);
+ *  a round sent by hand has HeldOrderSent; its naan-after-karahi mark is the OrderHeld.after already read */
+export function heldPaid(r: { held: number; billed_at: number | null; held_after: string | null; fired_at_pay: number }): 'after_karahi' | 'plain' | null {
+  if (r.fired_at_pay !== 1 && (r.held !== 1 || r.billed_at === null)) return null;
   return r.held_after === 'karahi' ? 'after_karahi' : 'plain';
 }
 

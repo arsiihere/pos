@@ -1002,7 +1002,7 @@ export function DeskScreen(p: DeskScreenProps) {
       />
     ) : undefined;
   // ⚠️ 05 v1.0.57 P3 (R6-26): "n people left" at the same method as the footer's Left (the summary's)
-  const splitFoot = split && bill !== null ? <SplitLeft bill={bill} dueNow={method === null ? null : due} leftMinor={summaryOf(bill, modes, methodMode?.mode_id ?? null).left_minor} onChange={() => setFlow({ kind: 'split' })} /> : undefined;
+  const splitFoot = split && bill !== null ? <SplitLeft bill={bill} dueNow={method === null ? null : due} method={method} leftMinor={summaryOf(bill, modes, methodMode?.mode_id ?? null).left_minor} onChange={() => setFlow({ kind: 'split' })} /> : undefined;
   // QA-26: the first part of a mixed payment says what comes next
   const partPaid =
     part !== null && due < fullDue ? <TText k="billing.desk.mixed_part_paid" v={{ amount: <Rs m={due} />, method: dt(part.then === 'cash' ? 'pay.cash' : part.then === 'card' ? 'pay.card' : 'pay.qr').toLowerCase() }} /> : undefined;

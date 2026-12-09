@@ -2769,6 +2769,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.t.late': 'دیر',
   'dn.t.min': '{n} منٹ',
   'dn.t.no_order_s': 'آرڈر نہیں',
+  'seat.anyway.title': '{name} {table} پر آرڈر لے رہے ہیں · پھر بھی بٹھائیں؟',
+  'seat.anyway.go': 'پھر بھی بٹھائیں',
   'dn.t.ordering': '{name} آرڈر لے رہے ہیں',
   'dn.t.seats': '{n} نشستیں',
   'dn.t.you': 'آپ',
