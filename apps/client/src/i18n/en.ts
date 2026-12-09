@@ -4884,6 +4884,7 @@ export const en = {
   'billing.desk.check_reprint': 'Print the new check bill',
   'billing.desk.ctx_shift': 'Shift since {t} · {drawer} drawer',
   'billing.desk.ctx_day': 'Day {d} · {dr}', // ⚠️ 05 v1.0.76 QA17-8
+  'billing.desk.badge_back': 'Back · approved', // ⚠️ 05 v1.0.76 QA17-9
   'billing.desk.shift_since': 'Since {t} · {drawer} drawer · started with {n}',
   'billing.desk.shift_since_anon': 'Since {t} · started with {n}',
   'billing.desk.receipt_on': 'Receipt printing on {printer}',

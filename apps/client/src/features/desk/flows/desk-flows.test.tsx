@@ -257,18 +257,22 @@ describe('[05 v1.0.43 DU-16] discount + approval (DiscountSheet, DiscountWaiting
     expect(txt('.tk-toast')).toContain('Discount rejected');
   });
 
-  it('approved on the manager’s phone: back on top with "Approved", the new total and a toast (DiscountApproved)', async () => {
+  // ⚠️ 05 v1.0.76 QA17-9: an approved bill keeps its place (was: back on top) — one order on every counter
+  it('approved on the manager’s phone: in its place with "Back · approved", the new total and a toast (DiscountApproved)', async () => {
     const fx = await desk();
     await open('T7');
+    const order = () => $$('.dk-row .dk-id').map((x) => x.textContent);
+    const before = order();
     await ask10();
     m.click($('[data-disc-ask]'));
     await flush(12);
     fx.approve();
     await frame();
-    expect($$('.dk-row .dk-id')[0]!.textContent).toBe('T7');
-    expect($$('.dk-row')[0]!.textContent).toContain('Approved');
-    expect($$('.dk-row')[0]!.querySelector('.dk-row__r .money')!.textContent).toBe('Rs 5,961');
-    expect(txt('.tk-toast')).toBe(' Imran approved Rs 571 off on T7 — it’s back at the top');
+    expect(order(), 'QA17-9: no jump').toEqual(before);
+    const t7 = $$('.dk-row').find((r) => r.querySelector('.dk-id')!.textContent === 'T7')!;
+    expect(t7.textContent).toContain('Back · approved');
+    expect(t7.querySelector('.dk-row__r .money')!.textContent).toBe('Rs 5,961');
+    expect(txt('.tk-toast')).toBe(' Discount Rs 571 off on T7 approved — it is back, in its place');
     await open('T7');
     expect(txt('.dk-bh__m')).toContain('Approved');
     expect(txt('.dk-tot__r--minus')).toBe('Discount · Regular customer−Rs 571');
@@ -282,15 +286,17 @@ describe('[05 v1.0.43 DU-16] discount + approval (DiscountSheet, DiscountWaiting
     m.render(<DeskScreen data={hubRows} flows={hubRows} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" subscribeLive={(cb) => ((live = cb), () => undefined)} />);
     await flush(8);
     await open('T7');
+    const order = () => $$('.dk-row .dk-id').map((x) => x.textContent);
+    const before = order();
     await ask10();
     m.click($('[data-disc-ask]'));
     await flush(12);
     fx.approve();
     await frame();
     await flush(10);
-    expect($$('.dk-row .dk-id')[0]!.textContent).toBe('T7');
-    expect($$('.dk-row')[0]!.textContent).toContain('Approved');
-    expect(txt('.tk-toast')).toBe(' Imran approved Rs 571 off on T7 — it’s back at the top');
+    expect(order(), 'QA17-9: no jump').toEqual(before);
+    expect($$('.dk-row').find((r) => r.querySelector('.dk-id')!.textContent === 'T7')!.textContent).toContain('Back · approved');
+    expect(txt('.tk-toast')).toBe(' Discount Rs 571 off on T7 approved — it is back, in its place');
     await open('T7');
     expect(txt('.dk-bh__m')).toContain('Approved');
   });
