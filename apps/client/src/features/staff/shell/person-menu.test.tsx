@@ -79,6 +79,14 @@ describe('[02b-TK TK-SH02] the person chip menu', () => {
     expect(out).toHaveBeenCalledTimes(1);
   });
 
+  // ⚠️ 05 v1.0.76 QA17-17: on a tablet Switch user reads "Hand the tablet to someone else"
+  it('[05 v1.0.76 QA17-17] a tablet: "Switch user · Hand the tablet to someone else"', () => {
+    m = mount();
+    m.render(<TopBar {...props({ menu: { onSwitch: () => {}, switchSub: 'Hand the tablet to someone else' } })} />);
+    m.click(chip(m.container));
+    expect(items()[0]!.textContent).toBe('Switch userHand the tablet to someone else');
+  });
+
   it('Escape or a tap outside closes it; no shift grant → no My shift; the old one-tap shift button is gone from the bar', () => {
     m = mount();
     m.render(<TopBar {...props({ menu: { onSwitch: () => {}, onLock: () => {}, shiftSub: null } })} />);

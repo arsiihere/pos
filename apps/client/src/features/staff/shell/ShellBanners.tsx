@@ -26,6 +26,11 @@ export function asksForShift(takePayment: Resolution | undefined): boolean {
  * ⚠️ 05 v1.0.50 QD-13 (R3-31): the "No shift open — cash can't be taken / Open my shift" banner is the cashier's — never
  * on a phone (the manager's phone takes no cash; QA saw it there always).
  */
+/** ⚠️ 05 v1.0.76 QA17-17: a device without a drawer (a tablet, a phone, or any phone layout) never shows shift / drawer prompts */
+export function drawerless(deviceType: string, phoneLayout: boolean): boolean {
+  return phoneLayout || deviceType === 'phone' || deviceType === 'tablet';
+}
+
 export function showsShiftBanner(takePayment: Resolution | undefined, phone: boolean): boolean {
   return !phone && asksForShift(takePayment);
 }

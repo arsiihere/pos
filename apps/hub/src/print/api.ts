@@ -40,6 +40,15 @@ export function stationHasPrinter(db: Database.Database, station_ids: readonly s
   return new Set(ids);
 }
 
+/** ⚠️ 03b v1.0.32 KQ17-2: the stations of `station_ids` that print, with their output mode (1 statement; none → 0). */
+export function stationPrintModes(db: Database.Database, station_ids: readonly string[]): Map<string, 'both' | 'printer'> {
+  if (station_ids.length === 0) return new Map();
+  const rows = db
+    .prepare(`${HAS_PRINTER_SQL.replace('SELECT so.station_id', 'SELECT so.station_id, so.mode')} AND so.station_id IN (SELECT value FROM json_each(?))`)
+    .all(JSON.stringify(station_ids)) as Array<{ station_id: string; mode: 'both' | 'printer' }>;
+  return new Map(rows.map((r) => [r.station_id, r.mode]));
+}
+
 /** Every station that prints (1 statement): the before / after sets of the `station_notice { kind: 'output' }` diff. */
 export function stationsWithPrinter(db: Database.Database): Set<string> {
   return new Set(db.prepare(HAS_PRINTER_SQL).pluck().all() as string[]);

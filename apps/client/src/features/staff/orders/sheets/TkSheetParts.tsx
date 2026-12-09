@@ -202,9 +202,23 @@ export function TkQty({ value, min = 1, max, onChange }: { value: number; min?: 
  * unless a text field or a button has the focus (a button's own Enter stays that button's).
  */
 export function TkSheet({ onEnter, sheet, onClose, labelledBy = 'opt-t', children }: { onEnter(): void; sheet: boolean; onClose(): void; labelledBy?: string; children: ReactNode }) {
+  useEnterPrimary(onEnter, true);
+  return (
+    <Dialog sheet={sheet} labelledBy={labelledBy} onClose={onClose} className="dlg--w tk-sheet">
+      {children}
+    </Dialog>
+  );
+}
+
+/**
+ * Enter = the sheet's primary while `on` (the desk's TkSheet; ⚠️ 02b v1.0.52 DN-B62 (QA17-6): the tablet's item dialog
+ * too) — unless a text field has the focus.
+ */
+export function useEnterPrimary(onEnter: () => void, on: boolean): void {
   const enter = useRef(onEnter);
   enter.current = onEnter;
   useEffect(() => {
+    if (!on) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Enter' || e.defaultPrevented) return;
       const at = document.activeElement;
@@ -217,10 +231,5 @@ export function TkSheet({ onEnter, sheet, onClose, labelledBy = 'opt-t', childre
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, []);
-  return (
-    <Dialog sheet={sheet} labelledBy={labelledBy} onClose={onClose} className="dlg--w tk-sheet">
-      {children}
-    </Dialog>
-  );
+  }, [on]);
 }

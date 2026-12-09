@@ -90,6 +90,41 @@ const salad = () => m.container.querySelector('.pl[data-id="SALAD"]')!;
 const actsOf = (id: string) => [...(m.container.querySelector(`.pl[data-id="${id}"] .pl__ia`)?.querySelectorAll('button') ?? [])].map((b) => b.querySelector('.sr')?.textContent ?? b.textContent); // v1.0.17: icon buttons, their words for screen readers
 
 describe('[03b Q-45] screenless lines on the Pass', () => {
+  // ⚠️ 03b v1.0.32 KQ17-2 (QA17-3, lead ruling 9 Dec): Done on a line whose ticket is not on paper at a printing station
+  // asks "Not printed yet · the cook may not know about this · Mark done anyway?" — Cancel (the default) sends nothing
+  it('[03b v1.0.32 KQ17-2] QA17-3: Done on a not-printed line of a printing station asks first; Cancel sends nothing; "Mark done anyway" sends DoneItem; a printed line never asks', async () => {
+    const view: PointViewBody = {
+      point_id: 'PT',
+      stations: [st('BBQ', true)],
+      takeovers: [],
+      orders: [{ order_id: 'O1', identifier: { kind: 'table', label: 'T3' }, placed_at: 0, ready: null, lines: [line('TIKKA', 'BBQ', 'cooking'), line('SEEKH', 'BBQ', 'cooking')] }],
+    };
+    const s = shellWith(view, { DoneItem: [{ ok: true, data: { done: ['TIKKA'] } }, { ok: true, data: { done: ['SEEKH'] } }] });
+    s.live.frame({ type: 'catch_up', as_of_seq: 1, state: { point_view: view, kds_printed: { order_item_ids: ['SEEKH'], printing: ['BBQ'], printer_only: ['BBQ'] } } });
+    show(s);
+    const tikka = () => m.container.querySelector('.pl[data-id="TIKKA"]')!;
+    m.click(m.button('Done', tikka()));
+    await flush();
+    const dlg = () => document.querySelector('.dlg.pass-confirm');
+    expect(dlg()?.textContent).toContain('Not printed yet');
+    expect(dlg()?.textContent).toContain('The cook may not know about this. Mark done anyway?');
+    expect(document.activeElement?.getAttribute('data-confirm')).toBe('cancel'); // Cancel is the default
+    m.click(dlg()!.querySelector<HTMLButtonElement>('[data-confirm="cancel"]')!);
+    await flush();
+    expect(dlg()).toBeNull();
+    expect(s.sent).toEqual([]);
+    m.click(m.button('Done', tikka()));
+    await flush();
+    m.click(dlg()!.querySelector<HTMLButtonElement>('[data-confirm="ok"]')!);
+    await flush();
+    expect(s.sent.map((c) => [c.type, c.payload])).toEqual([['DoneItem', { order_item_id: 'TIKKA' }]]);
+    // its ticket printed: Done at once
+    m.click(m.button('Done', m.container.querySelector('.pl[data-id="SEEKH"]')!));
+    await flush();
+    expect(dlg()).toBeNull();
+    expect(s.sent.map((c) => [c.type, c.payload])).toEqual([['DoneItem', { order_item_id: 'TIKKA' }], ['DoneItem', { order_item_id: 'SEEKH' }]]);
+  });
+
   // ⚠️ 03b v1.0.10 (STAB-3, #81): Start / Done on every station's lines, not only screenless ones
   it('[03b Q-45, #81] Start / Done (and Undo) on lines of every station; "Not due yet" for a line not fired', async () => {
     const view: PointViewBody = {

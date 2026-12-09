@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { RequestView } from '../../alerts/RequestsToAnswer';
-import { alertText, reasonText } from '../../alerts/labels';
+import { alertText, billChip, reasonText } from '../../alerts/labels';
 import { activeModes } from '../../billing/BillScreen';
 import { billingApi, type BillingTransport } from '../../billing/api';
 import { BILL_LIST_FRAMES, SHIFT_FRAMES } from '../../billing/frames';
@@ -40,10 +40,13 @@ export interface ManagerRouteProps {
 }
 
 /** a 01d request as Manager home lists it (the alert's own texts; the amount from its details) */
-function requestOf(v: RequestView): ManagerRequest {
+export function requestOf(v: RequestView): ManagerRequest {
+  // ⚠️ 05 v1.0.76 QA17 NIT 23: the bill leads when the alert's own words do not name it ("T12 · Void request")
+  const text = alertText(v);
+  const bill = billChip(v.card ?? v.lock);
   return {
     alert_id: v.alert_id,
-    title: alertText(v),
+    title: bill !== null && !text.includes(bill) ? `${bill} · ${text}` : text,
     reason: reasonText(v.card?.details?.reason ?? null, v.card ?? null),
     pct: null, // 01d v1.3.13 card total / % is not on today's request row
     who: v.card?.requester_name ?? v.lock.requester_name ?? null,

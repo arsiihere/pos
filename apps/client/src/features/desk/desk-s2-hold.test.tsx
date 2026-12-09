@@ -4,6 +4,7 @@ import { flush, mount, type Mounted } from '../../../test/dom';
 import { setLanguage } from '../../i18n';
 import { DeskScreen, type DeskScreenProps } from './DeskScreen';
 import { createFixtureDesk } from './testing/desk-fake';
+import { burstOver } from './testing/live-burst';
 
 // ⚠️ 05 v1.0.50 S2 (owner 2026-11-30, DESK simplify: one bill, one counter) and S3 on the desk's test fakes: the
 // hold starts when the cashier starts paying (never on a view), beats every 20 s, ends on leaving; another counter's
@@ -89,7 +90,8 @@ describe('[05 v1.0.61 QA8-11] a cashier counting cash without touching keeps the
       await flush(3);
     }
   };
-  it('30 s with no key or tap: the heartbeat keeps going every 3 s, the pay panel stays open, no StopPaying; at 60 s idle it closes', async () => {
+  // ⚠️ 05 v1.0.76 QA17-1: no idle close at 60 s — the panel asks at 3 min (desk-qa17.test.tsx)
+  it('[⚠️ 05 v1.0.76 QA17-1] 30 s with no key or tap: the heartbeat keeps going every 3 s, the pay panel stays open, no StopPaying; still open at 61 s', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'setTimeout', 'clearInterval', 'clearTimeout'] });
     const data = await desk();
     await open('T7');
@@ -100,21 +102,21 @@ describe('[05 v1.0.61 QA8-11] a cashier counting cash without touching keeps the
     expect(types(data)).not.toContain('StopPaying');
     expect(types(data).filter((x) => x === 'StartPaying').length, 'a heartbeat every 3 s').toBeGreaterThanOrEqual(10);
     await tickFor(31_000);
-    expect($('.dk-method.is-sel'), 'the 60 s idle close').toBeNull();
-    expect(types(data)).toContain('StopPaying');
+    expect($('.dk-method.is-sel'), 'no silent idle close at 60 s').not.toBeNull();
+    expect(types(data)).not.toContain('StopPaying');
   });
 
-  it('no heartbeat answered for 10 s (network gone): the panel closes here, long before the idle minute', async () => {
+  it('[⚠️ 05 v1.0.76 QA17-1] no heartbeat answered for 30 s (network gone): the panel closes here', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'setTimeout', 'clearInterval', 'clearTimeout'] });
     const data = await desk();
     await open('T7');
     await press('/');
     const real = data.startPaying.bind(data);
     data.startPaying = () => new Promise(() => {}); // the network is gone: no heartbeat comes back
-    await tickFor(9_000);
+    await tickFor(29_000);
     expect($('.dk-method.is-sel'), 'within the TTL: still open').not.toBeNull();
     await tickFor(2_000);
-    expect($('.dk-method.is-sel'), '10 s with no heartbeat: closed').toBeNull();
+    expect($('.dk-method.is-sel'), '30 s with no heartbeat: closed').toBeNull();
     data.startPaying = real;
   });
 });
@@ -143,9 +145,9 @@ describe('[05 v1.0.50 S2] another counter is taking payment', () => {
     expect($('.dk-method')).not.toBeNull();
   });
 
-  it('[05 v1.0.50 S2 · ⚠️ 05 v1.0.61 QA8-11] the hold expires 10 s after its last heartbeat (was 60 s): the bill unfreezes', async () => {
+  it('[05 v1.0.50 S2 · ⚠️ 05 v1.0.76 QA17-1] the hold expires 30 s after its last heartbeat (QA8-11 had 10 s): the bill unfreezes', async () => {
     const data = await desk();
-    data.setHold(T7, ali(NOW - 30_000, NOW - 5_000));
+    data.setHold(T7, ali(NOW - 30_000, NOW - 25_000));
     await open('T7');
     expect($('[data-hold]')).not.toBeNull();
     clock = NOW + 5_001;
@@ -165,6 +167,7 @@ describe('[05 v1.0.50 S2] another counter is taking payment', () => {
     expect(data.lastShown()).toMatchObject({ kind: 'pay' });
     data.setHold(T7, ali(NOW + 700));
     act(() => live?.());
+    await burstOver();
     await flush(10);
     expect($('[data-hold="taken"]')!.textContent).toContain("Taken over by Ali at 2:04 PM. Don't take money for this bill.");
     expect($('.tk-notes')).toBeNull();
@@ -209,6 +212,7 @@ describe('[05 v1.0.50 S2 (6)] a paid or changed bill follows the hub live; Esc k
     clock += 5_000;
     data.internals().find({ seating_id: 'seat-T7' })!.closed = true;
     act(() => live?.());
+    await burstOver();
     await flush(10);
     expect($('[data-paid-elsewhere]')).not.toBeNull();
     expect($('.dk-method')).toBeNull();

@@ -1361,6 +1361,12 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'print.reprinting_one': '1 ٹکٹ دوبارہ پرنٹ ہو رہا ہے',
   'print.tag.printed': 'پرنٹ ہوا',
   'print.tag.prints_later': 'شروع ہونے پر پرنٹ ہوگا',
+  'print.tag.not_printed_done': 'پرنٹ نہیں ہوا', // ⚠️ 03b v1.0.32 KQ17-1/2 (QA17-3)
+  'pass.unprinted.title': 'ابھی پرنٹ نہیں ہوا', // ⚠️ 03b v1.0.32 KQ17-1/2 (QA17-3)
+  'pass.unprinted.body_done': 'ہو سکتا ہے باورچی کو اس کا پتا نہ ہو۔ پھر بھی تیار کر دیں؟', // ⚠️ 03b v1.0.32 KQ17-1/2 (QA17-3)
+  'pass.unprinted.body_handover': 'ہو سکتا ہے باورچی کو اس کا پتا نہ ہو۔ پھر بھی حوالے کر دیں؟', // ⚠️ 03b v1.0.32 KQ17-1/2 (QA17-3)
+  'pass.unprinted.done': 'پھر بھی تیار', // ⚠️ 03b v1.0.32 KQ17-1/2 (QA17-3)
+  'pass.unprinted.handover': 'پھر بھی حوالے کریں', // ⚠️ 03b v1.0.32 KQ17-1/2 (QA17-3)
   'alert.ready_to_serve.dishes': '{identifier} · {n} ڈشیں', // ⚠️ 01d v1.3.25 DN-16a (DN-G26)
   'alert.ready_to_serve.card': 'پیش کرنے کو تیار · {identifier} · {point}',
   'alert.ready_to_serve.lock': 'پیش کرنے کو تیار · {table} · {point}',
@@ -1798,6 +1804,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'shell.not_allowed.home': 'میری اسکرین پر جائیں',
   'shell.me.switch': 'یوزر بدلیں',
   'shell.me.switch_sub': 'کاؤنٹر کسی اور کو دیں',
+  'shell.me.switch_sub_tablet': 'ٹیبلٹ کسی اور کو دیں', // ⚠️ 05 v1.0.76 QA17-17
   'shell.me.lock': 'اسکرین لاک کریں',
   'shell.me.lock_sub': 'آپ کے آرڈر ویسے ہی رہیں گے',
   'shell.me.shift': 'میری شفٹ',
@@ -2360,6 +2367,23 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.day_close.requests_waiting': 'مینیجر کی منتظر درخواستیں', // ⚠️ 05 v1.0.57 P6: draft
   'billing.day_close.carried': 'پچھلے دن سے · {mode} · {name}',
   'billing.day_close.verify_from': 'تصدیق باقی · {day} سے · {mode} · {name}',
+  'billing.day_close.verify_today': 'تصدیق باقی · آج · {mode} · {name}', // ⚠️ 05 v1.0.76 QA17-13
+  'billing.day_close.kitchen_unfired': 'کچن تک نہ پہنچا ادا شدہ کھانا',
+  'billing.day_close.kitchen_unfired_bad': '{n} ادا شدہ · کچن کو نہیں بھیجا گیا۔ پاس پر بھیجیں، کیش ڈیسک پر رقم واپس کر کے ہٹائیں، یا آگے لے جائیں۔',
+  'billing.day_close.kitchen_unfired_carried': 'مینیجر نے آگے لے جایا · کچن ابھی بنائے گا',
+  'billing.day_close.kitchen': 'کچن ابھی کام کر رہا ہے',
+  'billing.day_close.kitchen_ok': 'کچھ پک نہیں رہا، انتظار یا دیر نہیں',
+  'billing.day_close.kitchen_warn': '{n} ابھی پک رہے ہیں، حوالے نہیں ہوئے یا دیر سے ہیں · چیک کر کے نشان لگائیں',
+  'billing.day_close.kitchen_ticked': 'کچن سے چیک کر لیا',
+  'billing.day_close.kitchen_tick': 'میں نے کچن سے چیک کر لیا',
+  'billing.day_close.kitchen_carry': 'آگے لے جائیں · کچن ابھی بنائے گا',
+  'billing.day_close.kitchen_carry_q': 'ادا شدہ کھانا بنے بغیر دن بند کریں؟',
+  'billing.day_close.kitchen_carry_p': '{list}۔ گاہک ادائیگی کر چکا ہے۔ یقینی بنائیں کہ بندش کے بعد کچن یہ بنائے۔',
+  'billing.day_close.kitchen_carry_yes': 'ہاں، آگے لے جائیں',
+  'billing.day_close.k.cooking': 'پک رہا ہے',
+  'billing.day_close.k.waiting_tk': 'حوالے نہیں ہوا',
+  'billing.day_close.k.waiting_dine': 'پیش نہیں ہوا',
+  'billing.day_close.k.late': '{n} منٹ دیر',
   'desk.today.petty_in': 'پیٹی کیش اندر', // ⚠️ 05 v1.0.57 P13: draft
   'billing.desk.left': 'باقی:', // ⚠️ 05 v1.0.49 QC-1: draft, docs/plans/05-urdu-todo.md
   'billing.desk.left_or': 'یا',
@@ -2376,6 +2400,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.desk.check_printing_on': 'چیک بل {printer} پر پرنٹ ہو رہا ہے',
   'billing.desk.check_reprint': 'نیا چیک بل پرنٹ کریں',
   'billing.desk.ctx_shift': 'شفٹ {t} سے · {drawer} دراز',
+  'billing.desk.ctx_day': 'دن {d} · {dr}', // ⚠️ 05 v1.0.76 QA17-8
+  'billing.desk.badge_back': 'واپس · منظور', // ⚠️ 05 v1.0.76 QA17-9
   'billing.desk.shift_since': '{t} سے · {drawer} دراز · {n} سے شروع',
   'billing.desk.shift_since_anon': '{t} سے · {n} سے شروع',
   'billing.desk.receipt_on': 'رسید {printer} پر پرنٹ ہو رہی ہے',
@@ -2444,10 +2470,10 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'alert.return_items.name': 'اشیاء واپسی',
   'alert.return_items.card': 'واپسی · {identifier} · {amount} واپس · {reason}',
   'alert.return_items.lock': '{table} · اشیاء واپسی · {requester}',
-  'billing.return_reason.cold': 'ٹھنڈا',
-  'billing.return_reason.wrong_item': 'غلط آئٹم',
-  'billing.return_reason.quality': 'معیار',
-  'billing.return_reason.late': 'دیر سے',
+  'billing.return_reason.cold': 'ٹھنڈا / تازہ نہیں',
+  'billing.return_reason.wrong_item': 'غلط آئٹم دیا',
+  'billing.return_reason.quality': 'ذائقہ / معیار',
+  'billing.return_reason.late': 'بہت دیر ہو گئی',
   'billing.return_reason.other': 'دیگر',
   // ---- 05 v1.0.41 DESK-BUILD lane B (DB-11, DB-13, DB-14): draft, see docs/plans/05-urdu-todo.md ----
   'errors.BILL_CODE_NOT_FOUND': 'اس کوڈ کا کوئی بل نہیں ملا — دوبارہ اسکین کریں یا تلاش کریں',
@@ -2479,6 +2505,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'alerts.amount_over': 'زیادہ {amount}',
   // ---- 05 v1.0.48 QA2 (client manager tools, phone, activity log) ----
   'desk.trail.sc_on': 'سروس چارج لگایا',
+  'desk.trail.comp_removed': 'مفت آئٹم واپس', // ⚠️ 05 v1.0.76 QA17-14
   'desk.today.advances': 'عملے کے ایڈوانس',
   'desk.today.given_back': 'واپس دیے (واپسی)', // ⚠️ 05 v1.0.61 QA8-25: draft
   'billing.desk.disc_pct_sub': 'سب ٹوٹل کا {pct}', // ⚠️ 05 v1.0.61 QA8-24: draft
@@ -2573,7 +2600,14 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.desk.next_all_held': 'انتظار کے سب بل کسی اور کاؤنٹر پر کھلے ہیں',
   'billing.desk.draft_taken': '{name} یہ بل لے رہے ہیں · اگر آپ نے کارڈ چارج کیا ہے تو وہ چارج منسوخ کریں',
   'billing.desk.draft_card': 'اگر آپ نے کارڈ چارج کیا ہے تو وہ چارج منسوخ کریں',
+  'billing.desk.still_paying': 'کیا ابھی ادائیگی لے رہے ہیں؟',
+  'billing.desk.still_yes': 'ہاں',
+  'billing.desk.still_letgo': 'چھوڑ دیں',
+  'billing.desk.let_go': 'ادائیگی چھوڑ دی گئی · یہاں کچھ چارج نہیں ہوا',
   'billing.desk.credit_reprint': 'کریڈٹ نوٹ {ref} دوبارہ پرنٹ کریں · DUPLICATE',
+  'billing.desk.credit_reprinted': 'کریڈٹ نوٹ {ref} پرنٹر کو بھیج دیا · DUPLICATE',
+  'billing.desk.petty_done_out': 'چھوٹا خرچ باہر · {amount} درج ہو گیا',
+  'billing.desk.petty_done_in': 'چھوٹا خرچ اندر · {amount} درج ہو گیا',
   'billing.desk.comp_undo': 'دوبارہ چارج کریں',
   'billing.desk.comp_undone': '{item} دوبارہ چارج ہو گیا',
   'billing.desk.comp_paid': 'بل ادا ہو چکا — مفت آئٹم صرف کھلے بل پر واپس ہوتا ہے',
@@ -2644,8 +2678,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.desk.rm.note': 'اس کھلے بل پر آپ کی اپنی ادائیگی فوراً ہٹ جاتی ہے۔ کسی اور کی ادائیگی کے لیے مینیجر۔',
   // ---- end 05 v1.0.50 S2 / S3 ----
   // ⚠️ 05 v1.0.51 QE-1: drafts, docs/plans/05-urdu-todo.md
-  'alerts.strip.n': '{n} درخواستیں',
-  'alerts.strip.one': '1 درخواست',
+  'alerts.strip.n': 'جواب کے لیے {n} درخواستیں',
+  'alerts.strip.one': 'جواب کے لیے 1 درخواست',
   'alerts.strip.none': 'کوئی نئی درخواست نہیں',
   'alerts.strip.n_title': '{n} درخواستیں',
   'alerts.strip.one_title': '1 درخواست',
@@ -2690,6 +2724,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.t.late': 'دیر',
   'dn.t.min': '{n} منٹ',
   'dn.t.no_order_s': 'آرڈر نہیں',
+  'seat.anyway.title': '{name} {table} پر آرڈر لے رہے ہیں · پھر بھی بٹھائیں؟',
+  'seat.anyway.go': 'پھر بھی بٹھائیں',
   'dn.t.ordering': '{name} آرڈر لے رہے ہیں',
   'dn.t.seats': '{n} نشستیں',
   'dn.t.you': 'آپ',
@@ -2882,6 +2918,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.send.needs_hub': '{c} پر بٹھانے کے لیے ہب چاہیے',
   'dn.send.needs_hub_p': 'میز ابھی بُک نہیں۔ آپ کا آرڈر یہیں محفوظ ہے — ہب واپس آئے تو دوبارہ بھیجیں۔',
   'dn.send.unsent_back': '1 آرڈر نہیں بھیجا گیا',
+  'dn.kept.notice': '{t} کا آرڈر نہیں بھیجا گیا', // ⚠️ 02a v1.1.23 DN-74; Urdu to confirm
+  'dn.kept.open': 'کھولیں',
   'dn.send.unsent_send': 'بھیجیں',
   'dn.send.unsent_checking': '1 آرڈر چیک ہو رہا ہے…',
   'dn.send.unsent_unsure': 'پتا نہیں 1 آرڈر بھیجا گیا یا نہیں',
@@ -3008,6 +3046,9 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'desk.sm4.net_cash': "خالص کیش", // ⚠️ 05 v1.0.70
   'billing.sm1.scope_help_every': "ہر بل: ڈائن اِن، ٹیک اوے، پارکنگ اور بعد میں ادائیگی والے سب بلوں پر سروس چارج لگتا ہے۔", // ⚠️ 05 v1.0.70
   'desk.sm4.advances_returned': "واپس آئے ایڈوانس", // ⚠️ 05 v1.0.71
+  'desk.sm4.petty_in': 'پیٹی کیش اندر', // ⚠️ 05 v1.0.76 QA17-4
+  'desk.sm4.petty_out': 'پیٹی کیش باہر', // ⚠️ 05 v1.0.76 QA17-4
+  'desk.sm4.to_safe': 'سیف میں کیش ({n})', // ⚠️ 05 v1.0.76 QA17-4
   'billing.desk.disc_rejected_by': 'رعایت نامنظور · {id} · {name} نے', // ⚠️ 05 v1.0.73 QA15-14
   'billing.desk.disc_rejected': 'رعایت نامنظور · {id}', // ⚠️ 05 v1.0.73 QA15-14
   'billing.desk.open_failed': "{id} نہیں کھلا · کنکشن دیکھیں اور دوبارہ Enter دبائیں", // ⚠️ 05 v1.0.71

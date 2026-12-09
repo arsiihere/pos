@@ -753,7 +753,10 @@ export function registerOpenBillsQuery(app: FastifyInstance): void {
         sameDateDr(ctx.db, ctx.state.business_day?.business_date ?? null, bills); // ⚠️ 05 v1.0.72 QA14-21: +1 only with a carried bill
         // ⚠️ 05 v1.0.70 QA12-3: + the approved returns still to give back (1 statement; additive)
         const give_backs = giveBacks({ db: ctx.db, config, directory: ctx.directory, openDay: ctx.state.business_day?.business_date ?? null, q: query, exponent });
-        return { data: { bills: bills.map((b) => b.row), as_of_seq: r.as_of_seq, give_backs } };
+        // ⚠️ 05 v1.0.76 QA17-8: the open day and its day report (the next Z), for the counter header (1 statement; additive)
+        const open = ctx.state.business_day;
+        const day = open === null || open === undefined || open.closed_at != null ? null : { business_date: open.business_date, dr: dayReportNo((ctx.db.prepare('SELECT COALESCE(MAX(z_no), 0) + 1 FROM z_reports').pluck().get() as number)) };
+        return { data: { bills: bills.map((b) => b.row), as_of_seq: r.as_of_seq, give_backs, day } };
       },
     }),
   );

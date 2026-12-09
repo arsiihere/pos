@@ -9,6 +9,8 @@ import type { PassApi } from './contracts';
 import { notifySlots } from '../kds/slots';
 import { useShell, type Shell } from '../staff/shell/hooks';
 import { HandOverSheet } from './actions/HandOverSheet';
+import { PassConfirm } from './actions/PassConfirm';
+import { notOnPaper } from '../print/register';
 import { doneToHand, handedLine, type Handed } from './actions/handover';
 import { createPassApi, createReadyActions, readyBand, retrying, type CardMessage } from './actions/ready';
 import { ReadySheet } from './actions/ReadySheet';
@@ -34,7 +36,6 @@ import { createBillEligibility, createCustomerHandover, customerButton, customer
 import { AskChip, AskSheet, type AskItem } from './actions/AskSheet';
 import { bagLate, bagPending, bagPickupOk, bagState, bagsOf, type PassBag } from './bags';
 import { doneCount, partReady } from './cards/readiness';
-import { ConfirmDialog } from '../../components/Dialog';
 import { money } from '../staff/orders/money';
 import { createHandovers } from '../staff/orders/takeaway/handover';
 import { idleHoldOf } from '../staff/orders/lock/idle-hold';
@@ -150,6 +151,8 @@ export function PassScreen() {
   const [picking, setPicking] = useState<string | null>(null);
   // ⚠️ 03b v1.0.31 KQ16-1: the part hand-over waits for its confirm
   const [partAsk, setPartAsk] = useState<{ key: string; n: number; all: number; missing: string } | null>(null);
+  // ⚠️ 03b v1.0.32 KQ17-2 (QA17-3): a hand over with a line whose ticket is not on paper at a printing station asks first
+  const [printAsk, setPrintAsk] = useState<{ key: string; part: boolean } | null>(null);
   // ⚠️ 03b v1.0.17 §8: the bag whose Ask a manager sheet is open (its per-order breakdown)
   const [asking, setAsking] = useState<string | null>(null);
   // 02b-tk C3-4: the filter chip and, while Takeaway is on, the takeaway promises
@@ -380,10 +383,14 @@ export function PassScreen() {
   const openBag = sheet === null ? undefined : shown.find((b) => b.key === sheet);
   const askBag = asking === null ? undefined : shown.find((b) => b.key === asking);
   const pickBag = picking === null ? undefined : shown.find((b) => b.key === picking);
-  const tapCustomer = async (bag: PassBag, part = false) => {
+  const tapCustomer = async (bag: PassBag, part = false, anyway = false) => {
     const o = bag.card;
     const type = orderTypeOf(o);
     if (type === 'dine_in' || busy.has(`c:${bag.key}`)) return;
+    if (!anyway && o.lines.some((l) => !l.handed_over && l.stage === 'done' && notOnPaper(l))) {
+      setPrintAsk({ key: bag.key, part });
+      return;
+    }
     flag(`c:${bag.key}`, true);
     // ⚠️ 03b v1.0.17 §3.4: one tap hands over every order of the token (each checked, one Undo, one MarkServed each)
     const r = await customer.tap(bag.orders, type, customerIdent(o), part);
@@ -522,7 +529,10 @@ export function PassScreen() {
                   : null;
               // ⚠️ 03b v1.0.31 KQ16-1: the customer takes part of the bag — "Hand over 1 of 2 · Paye missing", confirmed
               if (cust !== null && !allDone && cnt.n > 0) {
-                const missing = bag.orders.flatMap((x) => x.lines.filter((l) => !l.handed_over && l.stage !== 'done').map((l) => l.item_name)).join(', ');
+                // ⚠️ 03b v1.0.32 KQ17-4 (QA17 NIT 31): one name per item, counted — "2 × Halwa Puri", never the name twice
+                const names = new Map<string, number>();
+                for (const x of bag.orders) for (const l of x.lines) if (!l.handed_over && l.stage !== 'done') names.set(l.item_name, (names.get(l.item_name) ?? 0) + 1);
+                const missing = [...names].map(([name, n]) => (n > 1 ? `${n} × ${name}` : name)).join(', ');
                 const partOk = cust.enabled || (up && (merged.state === 'paid' || (merged.state === 'due' && merged.approved)) && !bag.orders.some((x) => pendingCustomer.has(x.order_id)) && !busy.has(`c:${key}`));
                 buttons.push(
                   <button key="part" type="button" className="btn btn--part btn--quiet" data-part-handover="" disabled={!partOk} onClick={() => setPartAsk({ key, n: cnt.n, all: cnt.all, missing })}>
@@ -610,7 +620,7 @@ export function PassScreen() {
                   lineActions={
                     canRun
                       ? // ⚠️ 03b v1.0.10 §3.4 (STAB-3): Start / Done / Undo on every station's lines (a tandoor's distributor)
-                        (l, parts) => <ScreenlessActions line={l} parts={parts} api={kds} up={up} nowMs={nowMs} clock={() => shell.clock.nowMs()} doneAt={doneAt} onMessage={(m) => setMsg(key, m)} />
+                        (l, parts) => <ScreenlessActions line={l} parts={parts} api={kds} up={up} nowMs={nowMs} clock={() => shell.clock.nowMs()} doneAt={doneAt} onMessage={(m) => setMsg(key, m)} notOnPaper={notOnPaper} />
                       : undefined
                   }
                   band={
@@ -662,8 +672,23 @@ export function PassScreen() {
           </div>
         )}
       </div>
+      {printAsk !== null && (
+        <PassConfirm
+          title={t('pass.unprinted.title')}
+          body={t('pass.unprinted.body_handover')}
+          confirmLabel={t('pass.unprinted.handover')}
+          tone="plain"
+          onCancel={() => setPrintAsk(null)}
+          onConfirm={() => {
+            const bag = shown.find((b) => b.key === printAsk.key);
+            setPrintAsk(null);
+            if (bag !== undefined) void tapCustomer(bag, printAsk.part, true);
+          }}
+        />
+      )}
+      {/* ⚠️ 03b v1.0.32 KQ17-3 (QA17-10): the staff page's own dialog (the kit's .pos-dialog is not loaded on /staff/) */}
       {partAsk !== null && (
-        <ConfirmDialog
+        <PassConfirm
           title={fill(t('pass.part_handover_title'), { n: String(partAsk.n), all: String(partAsk.all) })}
           body={fill(t('pass.part_handover_body'), { missing: partAsk.missing })}
           confirmLabel={fill(t('pass.part_handover_title'), { n: String(partAsk.n), all: String(partAsk.all) })}
