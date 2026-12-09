@@ -592,6 +592,10 @@ function ShiftResult(p: ShiftCloseProps & { shift: DeskShift; result: Result; co
                 ['desk.sm4.cash_taken', lines.cash_taken_minor],
                 ['desk.sm4.cash_back', -lines.cash_back_minor],
                 ['desk.sm4.net_cash', lines.net_cash_minor],
+                // ⚠️ 05 v1.0.76 QA17-4: every line the paper prints, so the screen adds up to Expected
+                ...(pettyIn !== 0 ? ([['desk.sm4.petty_in', pettyIn]] as const) : []),
+                ...(pettyOut !== 0 ? ([['desk.sm4.petty_out', -pettyOut]] as const) : []),
+                ...(sh.cash_to_safe.amount_minor !== 0 ? ([['desk.sm4.to_safe', -sh.cash_to_safe.amount_minor]] as const) : []),
                 ...(lines.advances_returned_minor !== 0 ? ([['desk.sm4.advances_returned', lines.advances_returned_minor]] as const) : []),
                 ['desk.sm4.expected', r.expected_minor],
                 ['desk.sm4.counted', counted],
@@ -599,7 +603,7 @@ function ShiftResult(p: ShiftCloseProps & { shift: DeskShift; result: Result; co
               ] as const
             ).map(([k, m]) => (
               <div key={k} className="dk-kv">
-                {t(k)}
+                {k === 'desk.sm4.to_safe' ? fill(t(k), { n: String(sh.cash_to_safe.count) }) : t(k)}
                 <Money m={m} />
               </div>
             ))}

@@ -5466,6 +5466,9 @@ export const en = {
   'desk.sm4.net_cash': "Net cash", // ⚠️ 05 v1.0.70
   'billing.sm1.scope_help_every': "Every bill: dine-in, takeaway, parking and pay-later bills all get the service charge.", // ⚠️ 05 v1.0.70
   'desk.sm4.advances_returned': "Advances returned", // ⚠️ 05 v1.0.71
+  'desk.sm4.petty_in': 'Petty cash in', // ⚠️ 05 v1.0.76 QA17-4
+  'desk.sm4.petty_out': 'Petty cash out', // ⚠️ 05 v1.0.76 QA17-4
+  'desk.sm4.to_safe': 'Cash to safe ({n})', // ⚠️ 05 v1.0.76 QA17-4
   'billing.desk.disc_rejected_by': 'Discount rejected · {id} · by {name}', // ⚠️ 05 v1.0.73 QA15-14: a no names its bill
   'billing.desk.disc_rejected': 'Discount rejected · {id}', // ⚠️ 05 v1.0.73 QA15-14
   'billing.desk.open_failed': "Could not open {id} · check the connection and press Enter again", // ⚠️ 05 v1.0.71

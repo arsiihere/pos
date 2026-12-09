@@ -215,6 +215,29 @@ describe('[05 v1.0.71 QA13-11] the shift report on screen = the slip: Cash taken
     expect(rows).toContain('Net cashRs 50,450');
     expect(rows).toContain('Expected cashRs 55,050');
   });
+
+  // ⚠️ 05 v1.0.76 QA17-4 (lead ruling): every line the paper prints — Opening + Net cash + Petty in − Petty out − Cash to
+  // safe = Expected (Ali's petty in Rs 1,000 and Sana's Rs 15,000 to the safe were missing on screen)
+  it('[05 v1.0.76 QA17-4] petty cash in and out and the cash to the safe are lines: 5,000 + 50,450 + 1,000 − 400 − 15,000 = 41,050', async () => {
+    await screen({}, { pettyIn: 100_000, toSafe: 1_500_000, expected: 4_105_000 });
+    await countFrame();
+    await press('Enter');
+    await flush(6);
+    m.click(m.button('Wrong change given'));
+    m.click(m.button('Yes, close shift'));
+    await flush(10);
+    const rows = $$('[data-shift-report] .dk-kv').map((d) => d.textContent);
+    expect(rows.slice(1, 9)).toEqual([
+      'Opening cashRs 5,000',
+      'Cash takenRs 51,450',
+      'Cash back (returns)−Rs 1,000',
+      'Net cashRs 50,450',
+      'Petty cash inRs 1,000',
+      'Petty cash out−Rs 400',
+      'Cash to safe (1)−Rs 15,000',
+      'Expected cashRs 41,050',
+    ]);
+  });
 });
 
 describe('[05 v1.0.40 DG-7; D-13] Hand over the drawer (frame ShiftHandover)', () => {
