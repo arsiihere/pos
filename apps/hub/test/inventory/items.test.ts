@@ -48,30 +48,33 @@ const batch = (id: string, owner: string, lines: unknown[]) => ({
 
 /**
  * beef (ingredient A, must weigh; item units "pcs" = 200 g, "tray" = 5 000 g), paye
- * (ingredient A, piece count), oil (ingredient, not A), TP1 (packet A, unit "box" = 12 piece), TP2 (packet, not A),
- * PAYE_COOKED (prepared ticked, batch of 10 = 2 000 g paye), RICE_COOKED (prepared ticked, uses oil only),
- * DAL_COOKED (prepared ticked, no recipe), NAAN (prepared, not ticked, uses beef), ODD (A-item with stock unit
- * "kg" — not g / ml / piece), and one malformed element (dropped).
+ * (ingredient A, piece count), oil (ingredient, not A), TP1 (packet A in g, unit "pkt" = 1 000 g — as the P0.6 sheet
+ * kit's TP-1), TP2 (packet, not A), PAYE_COOKED (prepared ticked, batch of 10 = 2 000 g paye), RICE_COOKED (prepared
+ * ticked, uses oil only), DAL_COOKED (prepared ticked, no recipe), NAAN (prepared, not ticked, uses beef), ODD (A-item
+ * with stock unit "kg" — not g / ml / piece), ODD_OFF (not ticked, stock unit "kg"), and one malformed element
+ * (dropped).
  */
-function inventoryKey(o: { payeTicked?: boolean } = {}): unknown {
+function inventoryKey(o: { payeTicked?: boolean; extraItems?: unknown[] } = {}): unknown {
   return {
     items: [
       item('beef', 'ingredient', true, 'g', { must_weigh_on_receipt: true }),
       item('paye', 'ingredient', o.payeTicked ?? true, 'g', { track_piece_count: true }),
       item('oil', 'ingredient', false, 'ml'),
-      item('TP1', 'packet', true, 'piece'),
-      item('TP2', 'packet', false, 'piece'),
+      item('TP1', 'packet', true, 'g'),
+      item('TP2', 'packet', false, 'g'),
       item('PAYE_COOKED', 'prepared', true, 'piece'),
       item('RICE_COOKED', 'prepared', true, 'piece'),
       item('DAL_COOKED', 'prepared', true, 'piece'),
       item('NAAN', 'prepared', false, 'piece'),
       item('ODD', 'ingredient', true, 'kg'),
+      item('ODD_OFF', 'ingredient', false, 'kg'),
+      ...(o.extraItems ?? []),
       { bad: true },
     ],
     units: [
       { stock_item_id: 'beef', unit_name: 'pcs', factor_num: '200', factor_den: '1' },
       { stock_item_id: 'beef', unit_name: 'tray', factor_num: '5000', factor_den: '1' },
-      { stock_item_id: 'TP1', unit_name: 'box', factor_num: '12', factor_den: '1' },
+      { stock_item_id: 'TP1', unit_name: 'pkt', factor_num: '1000', factor_den: '1' },
     ],
     prices: [],
     yields: [],
@@ -105,8 +108,9 @@ describe('[08d h2] S2 tracked sets', () => {
       { stock_item_id: 'DAL_COOKED', name: 'N DAL_COOKED', reason: 'no_recipe' },
       { stock_item_id: 'RICE_COOKED', name: 'N RICE_COOKED', reason: 'uses_no_a_item' },
     ]);
-    // the malformed element (08b's parse) + ODD (a stock unit not g / ml / piece: unreadable here, as-built AD)
-    expect(sets.dropped).toBe(2);
+    // the malformed element (08b's parse) + ODD and ODD_OFF (a stock unit not g / ml / piece: unreadable here, as-built
+    // AD) — every unreadable item counts, ticked or not (pinned in its own test below)
+    expect(sets.dropped).toBe(3);
     expect(sets.a_items.get('beef')!.stock_unit).toBe('g');
   });
 
@@ -122,6 +126,20 @@ describe('[08d h2] S2 tracked sets', () => {
     const sets = ctxOf().sets;
     expect(requiredSetNow(sets)).toEqual({ a_item_ids: ['TP1', 'beef', 'paye'], cooked_item_ids: ['PAYE_COOKED'] });
     expect(noLongerTracked({ a_item_ids: ['beef', 'ghee'], cooked_item_ids: ['PAYE_COOKED', 'GONE_COOKED'] }, sets)).toEqual(['GONE_COOKED', 'ghee']);
+  });
+
+  it('[08d h2] S2 tracked = A-items (is_a_item ∧ ingredient / packet) ∪ tracked cooked: a ticked prepared or unticked item is not an A-item; noLongerTracked reads the union', () => {
+    const sets = trackedSets(costInputsFor(config(inventoryKey())));
+    // is_a_item alone does not make an A-item: ticked prepared items are cooked (or ignored), never A-items
+    for (const id of ['PAYE_COOKED', 'RICE_COOKED', 'DAL_COOKED']) expect(sets.a_items.has(id)).toBe(false);
+    // a frozen A-item that is now a tracked cooked item (re-kinded) is still tracked; a frozen id now unticked is not
+    expect(noLongerTracked({ a_item_ids: ['PAYE_COOKED', 'TP1', 'TP2'], cooked_item_ids: ['beef', 'RICE_COOKED'] }, sets)).toEqual(['RICE_COOKED', 'TP2']);
+  });
+
+  it('[08d h2] S2 / §6.6 dropped counts every unreadable item, ticked or not (like 08b\'s element parse), never only A-items', () => {
+    const base = trackedSets(costInputsFor(config(inventoryKey()))).dropped;
+    const more = trackedSets(costInputsFor(config(inventoryKey({ extraItems: [item('ODD_PREP', 'prepared', true, 'plate'), item('ODD_PKT', 'packet', false, 'box')] })))).dropped;
+    expect(more - base).toBe(2);
   });
 });
 
@@ -170,6 +188,9 @@ describe('[08d h2] S2 / S8 item checks per line kind', () => {
     expect(reason('NAAN', 'cooked')).toEqual(['INVENTORY_ITEM_NOT_TRACKED', { stock_item_id: 'NAAN', reason: 'not_cooked_item' }]);
     expect(reason('beef', 'transfer')).toEqual(['INVENTORY_ITEM_NOT_TRACKED', { stock_item_id: 'beef', reason: 'not_packet' }]);
     expect(reason('TP2', 'transfer')).toEqual(['INVENTORY_ITEM_NOT_TRACKED', { stock_item_id: 'TP2', reason: 'not_a_item' }]);
+    // S8 (v0.3 m-19): packets only — any non-packet on a transfer is not_packet, A-item or not
+    expect(reason('oil', 'transfer')).toEqual(['INVENTORY_ITEM_NOT_TRACKED', { stock_item_id: 'oil', reason: 'not_packet' }]);
+    expect(reason('PAYE_COOKED', 'transfer')).toEqual(['INVENTORY_ITEM_NOT_TRACKED', { stock_item_id: 'PAYE_COOKED', reason: 'not_packet' }]);
     expect(reason('oil', 'count')).toEqual(['INVENTORY_ITEM_NOT_TRACKED', { stock_item_id: 'oil', reason: 'not_a_item' }]);
     expect(reason('DAL_COOKED', 'count')).toEqual(['INVENTORY_ITEM_NOT_TRACKED', { stock_item_id: 'DAL_COOKED', reason: 'not_cooked_item' }]);
   });
@@ -180,6 +201,7 @@ describe('[08d h2] S3 / S4 / Dp-14 / Dp-16 units', () => {
   const beef = checkLineItem(ctx, 'beef', 'raw').tracked;
   const paye = checkLineItem(ctx, 'paye', 'raw').tracked;
   const tp1 = checkLineItem(ctx, 'TP1', 'raw').tracked;
+  const cooked = checkLineItem(ctx, 'PAYE_COOKED', 'cooked').tracked;
   const unitErr = (t: typeof beef, name: string, weigh: boolean) => {
     const e = thrown(() => resolveLineUnit(ctx, t, name, { field: 'lines.0.unit_name', weigh }));
     return [e.code, e.details];
@@ -191,12 +213,13 @@ describe('[08d h2] S3 / S4 / Dp-14 / Dp-16 units', () => {
     expect(resolveLineUnit(ctx, beef, 'lb', { field: 'f' })).toEqual({ num: 45_359_237n, den: 100_000n });
     expect(resolveLineUnit(ctx, beef, 'oz', { field: 'f' })).toEqual({ num: 45_359_237n, den: 1_600_000n });
     expect(resolveLineUnit(ctx, beef, 'Pcs', { field: 'f' })).toEqual({ num: 200n, den: 1n }); // waste / count: allowed
-    expect(resolveLineUnit(ctx, tp1, 'box', { field: 'f' })).toEqual({ num: 12n, den: 1n });
-    expect(resolveLineUnit(ctx, tp1, 'darjan', { field: 'f' })).toEqual({ num: 12n, den: 1n });
+    expect(resolveLineUnit(ctx, tp1, 'PKT', { field: 'f' })).toEqual({ num: 1000n, den: 1n });
+    expect(resolveLineUnit(ctx, tp1, 'kg', { field: 'f' })).toEqual({ num: 1000n, den: 1n });
+    expect(resolveLineUnit(ctx, cooked, 'darjan', { field: 'f' })).toEqual({ num: 12n, den: 1n });
   });
 
   it('[08d h2] a unit that does not resolve → 422 CONFIG_REFERENCE_INVALID not_convertible (field echoed)', () => {
-    expect(unitErr(tp1, 'kg', false)).toEqual(['CONFIG_REFERENCE_INVALID', { field: 'lines.0.unit_name', reason: 'not_convertible' }]);
+    expect(unitErr(tp1, 'piece', false)).toEqual(['CONFIG_REFERENCE_INVALID', { field: 'lines.0.unit_name', reason: 'not_convertible' }]);
     expect(unitErr(paye, 'box', false)).toEqual(['CONFIG_REFERENCE_INVALID', { field: 'lines.0.unit_name', reason: 'not_convertible' }]);
   });
 
@@ -206,7 +229,36 @@ describe('[08d h2] S3 / S4 / Dp-14 / Dp-16 units', () => {
     expect(unitErr(beef, 'tray', true)).toEqual(['CONFIG_REFERENCE_INVALID', { field: 'lines.0.unit_name', reason: 'weigh_required' }]);
     // the flag binds receipts only (S4), and only must-weigh items
     expect(resolveLineUnit(ctx, beef, 'tray', { field: 'f', weigh: false })).toEqual({ num: 5000n, den: 1n });
-    expect(resolveLineUnit(ctx, tp1, 'box', { field: 'f', weigh: true })).toEqual({ num: 12n, den: 1n });
+    expect(resolveLineUnit(ctx, tp1, 'pkt', { field: 'f', weigh: true })).toEqual({ num: 1000n, den: 1n });
+  });
+
+  it('[08d h2] S4: a must-weigh receipt in a unit that is not a weight → weigh_required (spec edge "Paye in piece"); an unknown name stays not_convertible', () => {
+    // never piece (S4): 'piece', 'darjan', 'ml', 'l' do not resolve for a g item, yet the S4 reason is weigh_required
+    for (const name of ['piece', 'Darjan', 'ml', 'l']) expect(unitErr(beef, name, true)).toEqual(['CONFIG_REFERENCE_INVALID', { field: 'lines.0.unit_name', reason: 'weigh_required' }]);
+    expect(unitErr(beef, 'bori', true)).toEqual(['CONFIG_REFERENCE_INVALID', { field: 'lines.0.unit_name', reason: 'not_convertible' }]);
+    // off a receipt the 08a I5 reason stands
+    expect(unitErr(beef, 'piece', false)).toEqual(['CONFIG_REFERENCE_INVALID', { field: 'lines.0.unit_name', reason: 'not_convertible' }]);
+  });
+
+  it('[08d h2] S4: must_weigh_on_receipt on a piece or ml item (cloud refuses it; the hub still reads it) → every receipt unit weigh_required, nothing resolves through g', () => {
+    const key = inventoryKey({
+      extraItems: [item('EGG', 'ingredient', true, 'piece', { must_weigh_on_receipt: true }), item('MILK', 'ingredient', true, 'ml', { must_weigh_on_receipt: true })],
+    });
+    const c = ctxOf(key);
+    for (const [id, names] of [['EGG', ['piece', 'darjan', 'kg', 'g']], ['MILK', ['ml', 'l', 'g']]] as const) {
+      const t = checkLineItem(c, id, 'raw').tracked;
+      for (const name of names) {
+        let got: unknown = 'resolved';
+        try {
+          resolveLineUnit(c, t, name, { field: 'lines.0.unit_name', weigh: true });
+        } catch (e) {
+          got = e instanceof DomainError ? [e.code, e.details] : e;
+        }
+        expect([id, name, got]).toEqual([id, name, ['CONFIG_REFERENCE_INVALID', { field: 'lines.0.unit_name', reason: 'weigh_required' }]]);
+      }
+      // waste / count lines (no weigh) resolve as usual
+      expect(resolveLineUnit(c, t, id === 'EGG' ? 'darjan' : 'l', { field: 'f' })).toEqual({ num: id === 'EGG' ? 12n : 1000n, den: 1n });
+    }
   });
 
   it('[08d h2] Dp-14: an item unit that shadows a built-in name (kg) on a must-weigh item → weigh_required', () => {
@@ -230,8 +282,16 @@ describe('[08d h2] S3 / S4 / Dp-14 / Dp-16 units', () => {
       { unit_name: 'oz', num: '45359237', den: '1600000' },
     ]);
     expect(resolvableUnits(ctx, tp1)).toEqual([
+      { unit_name: 'g', num: '1', den: '1' },
+      { unit_name: 'pkt', num: '1000', den: '1' },
+      { unit_name: 'kg', num: '1000', den: '1' },
+      { unit_name: 'pao', num: '250', den: '1' },
+      { unit_name: 'maund', num: '40000', den: '1' },
+      { unit_name: 'lb', num: '45359237', den: '100000' },
+      { unit_name: 'oz', num: '45359237', den: '1600000' },
+    ]);
+    expect(resolvableUnits(ctx, cooked)).toEqual([
       { unit_name: 'piece', num: '1', den: '1' },
-      { unit_name: 'box', num: '12', den: '1' },
       { unit_name: 'darjan', num: '12', den: '1' },
     ]);
   });
