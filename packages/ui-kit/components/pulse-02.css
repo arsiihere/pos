@@ -284,8 +284,6 @@
 .slines { display: flex; flex-direction: column; border-radius: var(--r-lg); background: var(--surface-2); overflow: hidden; }
 .sl { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 10px; align-items: center; min-height: 48px; padding: 6px 16px; }
 .sl + .sl { box-shadow: 0 -1px 0 var(--line); }
-/* ⚠️ 02b v1.0.54 DN-B66 (QA18-17): a head row ("From the counter") spans the row — in the 40 px first column it wrapped one word per line */
-.sl.sl--h > b { grid-column: 1 / -1; white-space: nowrap; }
 .sl .q { font: 800 16px/1 var(--font-num); color: var(--accent-text); }
 .sl b { font-weight: 700; }
 .sl .eta { font-size: 15px; }

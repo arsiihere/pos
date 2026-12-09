@@ -7,7 +7,7 @@
 | Row | QA18 | Rule | Where | Tests |
 |---|---|---|---|---|
 | DN-B65 | QA18-18 (NIT) | A **takeaway** cart's group of counter-station lines only (Chai) heads **"From the counter"** (once for a run of them), as the tablet does; never "From the kitchen". A group with a kitchen line keeps "From the kitchen". Extends DN-B64 to takeaway. | client `orders/order-screen/Cart.tsx` (`groupHeads`) | client "[02b v1.0.54 DN-B65]" |
-| DN-B66 | QA18-17 (NIT) | The Sent dialog's **"From the counter"** head spans its row on one line (it sat in the 40 px first column of `.sl` and wrapped one word per line). | ui-kit `pulse-02.css` (`.sl.sl--h > b`) | client "[02b v1.0.54 DN-B66]" (+ a Chromium check: the head 54 px → 18 px tall) |
+| DN-B66 | QA18-17 (NIT) | The Sent dialog's **"From the counter"** head spans its row on one line (it sat in the 40 px first column of `.sl` and wrapped one word per line). | ui-kit `staff-02-additions.css` (`.sl.sl--h > b`; pulse-02.css stays the handoff byte copy) | client "[02b v1.0.54 DN-B66]" (+ a Chromium check: the head 54 px → 18 px tall) |
 
 ## 08c comp category, who ate, `order_lines.added_seq` (owner 2026-12-08) — v1.0.53
 
