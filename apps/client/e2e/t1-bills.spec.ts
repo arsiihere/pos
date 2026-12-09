@@ -1,5 +1,6 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { escapeRe, menuTile, rushOff, sentToken, shiftOpen, signInOn, takeawayTab } from './02b-support';
+import { DESK_STRINGS } from '../src/features/desk/strings.gen';
 import { T1_CARD } from './t1-fixture';
 import { apiSession, capture, closeAll, deviceFor, LANGS, printedJob, printMark, queueEntry, screen, t1Run, t1RunsHere, tr, type ApiSession, type Lang } from './t1-support';
 
@@ -55,7 +56,8 @@ for (const lang of LANGS) {
       await (await queueEntry(page, token)).click();
       await drawer(page).getByRole('button', { name: new RegExp(`^${escapeRe(tr(lang, 'v.pay'))}`) }).click();
       const panel = page.locator('.cart .tk-paypanel');
-      await panel.locator('.tk-mode', { hasText: T1_CARD.name }).click();
+      // ⚠️ 05 v1.0.79 QA18-7: the panel names the card in the screen's language ("کارڈ" on the Urdu counter)
+      await panel.locator('.tk-mode', { hasText: T1_CARD.name === 'Card' ? DESK_STRINGS['pay.card'][lang === 'ur' ? 1 : 0] : T1_CARD.name }).click();
       // ⚠️ 05 v1.0.41 DB-3 (R2-10): the card approval code is exactly 6 characters, A–Z 0–9
       await panel.locator('input.tk-input').fill('RF8821');
       const mark = await printMark();
