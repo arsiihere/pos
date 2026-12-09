@@ -15,6 +15,7 @@
     "business_day_id": "01J00000000000000000000030",
     "business_date": "2025-10-20",
     "stock_item_id": "PAYE-COOKED",
+    "stock_unit": "piece",
     "kind": "closing",
     "entered": {
       "unit_name": "piece",

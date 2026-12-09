@@ -182,6 +182,41 @@ describe('[08d §5.3] inventory events v1', () => {
     expect(ok(DailySheetItem, { ...sheet.items[0], extra: 1 })).toBe(false); // still .strict()
   });
 
+  it('[08d #33] stock_unit (G-7 b) is required on every inventory event line, g | ml | piece; reversals and command wires carry none', () => {
+    const grn = fixture('GoodsReceived').payload as { lines: Record<string, unknown>[] };
+    const xfer = fixture('StockTransferReceived').payload as { lines: Record<string, unknown>[] };
+    const sheet = fixture('DailySheetClosed').payload as { items: Record<string, unknown>[] };
+    const waste = fixture('WasteRecorded').payload;
+    const count = fixture('CountRecorded').payload;
+    expect(grn.lines.map((l) => l.stock_unit)).toEqual(['g', 'g']);
+    expect(xfer.lines.map((l) => l.stock_unit)).toEqual(['g', 'g']);
+    expect(sheet.items.map((i) => i.stock_unit)).toEqual(['g', 'g', 'g']);
+    expect(waste.stock_unit).toBe('g');
+    expect(count.stock_unit).toBe('piece');
+    const without = (o: Record<string, unknown>): Record<string, unknown> => {
+      const c = { ...o };
+      delete c.stock_unit;
+      return c;
+    };
+    const cases: [string, (u: unknown) => boolean][] = [
+      ['GoodsReceived', (u) => ok(GoodsReceivedPayload, { ...grn, lines: [u === undefined ? without(grn.lines[0]) : { ...grn.lines[0], stock_unit: u }] })],
+      ['StockTransferReceived', (u) => ok(StockTransferReceivedPayload, { ...xfer, lines: [u === undefined ? without(xfer.lines[0]) : { ...xfer.lines[0], stock_unit: u }] })],
+      ['WasteRecorded', (u) => ok(WasteRecordedPayload, u === undefined ? without(waste) : { ...waste, stock_unit: u })],
+      ['CountRecorded', (u) => ok(CountRecordedPayload, u === undefined ? without(count) : { ...count, stock_unit: u })],
+      ['DailySheetClosed', (u) => ok(DailySheetClosedPayload, { ...sheet, items: [u === undefined ? without(sheet.items[0]) : { ...sheet.items[0], stock_unit: u }] })],
+    ];
+    for (const [type, parses] of cases) {
+      for (const u of ['g', 'ml', 'piece']) expect(parses(u), `${type} ${u}`).toBe(true);
+      for (const u of [undefined, null, 'kg', '', 'G']) expect(parses(u), `${type} ${String(u)}`).toBe(false);
+    }
+    // InventoryEntryReversed has no lines: it gets nothing (.strict() refuses one)
+    expect(ok(InventoryEntryReversedPayload, { ...fixture('InventoryEntryReversed').payload, stock_unit: 'g' })).toBe(false);
+    // command wires never carry it: the hub fills it from the snapshot at record time
+    const line = { stock_item_id: 'PAYE', unit_name: 'kg', qty_num: 1, qty_den: 1 };
+    expect(ok(ReceiveGoodsPayload, { lines: [line] })).toBe(true);
+    expect(ok(ReceiveGoodsPayload, { lines: [{ ...line, stock_unit: 'g' }] })).toBe(false);
+  });
+
   it('[08d #33] no engine replay list holds an inventory event (C3: the engine never reads the stream)', () => {
     for (const list of Object.values(ENGINE_REPLAY_EVENTS)) for (const type of TYPES) expect(list as readonly string[]).not.toContain(type);
   });

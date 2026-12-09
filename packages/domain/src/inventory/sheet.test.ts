@@ -30,17 +30,17 @@ const base = (over: Partial<SheetInputs> = {}): SheetInputs => ({
   previous_sheet: {
     business_day_id: 'bd-1',
     items: [
-      { stock_item_id: 'paye', closing: 500 },
-      { stock_item_id: 'ghee', closing: 2_000 },
-      { stock_item_id: 'rice', closing: 10_000 },
+      { stock_item_id: 'paye', stock_unit: 'g', closing: 500 },
+      { stock_item_id: 'ghee', stock_unit: 'g', closing: 2_000 },
+      { stock_item_id: 'rice', stock_unit: 'g', closing: 10_000 },
     ],
   },
   settings: { pct_bp: 300, value_minor: '50000' },
   coverage_bp: 10_000,
   a_items: [
-    { stock_item_id: 'paye', received: 18_500, transfer_in: 0, user_waste_raw: 0, raw_count: { qty: 200, is_estimated: false }, unit_cost_micro: '180000000', unit_cost_source: 'mwa', moves_after_count: false },
-    { stock_item_id: 'ghee', received: 0, transfer_in: 0, user_waste_raw: 0, raw_count: { qty: 1_500, is_estimated: false }, unit_cost_micro: '120000000', unit_cost_source: 'mwa', moves_after_count: false },
-    { stock_item_id: 'rice', received: 5_000, transfer_in: 0, user_waste_raw: 100, raw_count: { qty: 8_000, is_estimated: false }, unit_cost_micro: '300000', unit_cost_source: 'menu', moves_after_count: false },
+    { stock_item_id: 'paye', stock_unit: 'g', received: 18_500, transfer_in: 0, user_waste_raw: 0, raw_count: { qty: 200, is_estimated: false }, unit_cost_micro: '180000000', unit_cost_source: 'mwa', moves_after_count: false },
+    { stock_item_id: 'ghee', stock_unit: 'g', received: 0, transfer_in: 0, user_waste_raw: 0, raw_count: { qty: 1_500, is_estimated: false }, unit_cost_micro: '120000000', unit_cost_source: 'mwa', moves_after_count: false },
+    { stock_item_id: 'rice', stock_unit: 'g', received: 5_000, transfer_in: 0, user_waste_raw: 100, raw_count: { qty: 8_000, is_estimated: false }, unit_cost_micro: '300000', unit_cost_source: 'menu', moves_after_count: false },
   ],
   cooked_counts: [
     { stock_item_id: 'paye-cooked', qty: 14, is_estimated: false },
@@ -66,8 +66,8 @@ const reasonsOf = (inp: SheetInputs) => Object.fromEntries(computeSheet(inp).ite
 // one A-item "beef" with a 400 g loss on 10 000 g sold: +4 %, × 155 000 000 µ/g = +62 000 minor (Rs 620)
 const beef = (over: Partial<SheetInputs> = {}, item: Partial<SheetInputs['a_items'][number]> = {}): SheetInputs =>
   base({
-    previous_sheet: { business_day_id: 'bd-1', items: [{ stock_item_id: 'beef', closing: 5_000 }] },
-    a_items: [{ stock_item_id: 'beef', received: 10_000, transfer_in: 0, user_waste_raw: 0, raw_count: { qty: 4_600, is_estimated: false }, unit_cost_micro: '155000000', unit_cost_source: 'mwa', moves_after_count: false, ...item }],
+    previous_sheet: { business_day_id: 'bd-1', items: [{ stock_item_id: 'beef', stock_unit: 'g', closing: 5_000 }] },
+    a_items: [{ stock_item_id: 'beef', stock_unit: 'g', received: 10_000, transfer_in: 0, user_waste_raw: 0, raw_count: { qty: 4_600, is_estimated: false }, unit_cost_micro: '155000000', unit_cost_source: 'mwa', moves_after_count: false, ...item }],
     cooked_counts: [],
     cooked_waste: [],
     usage: new Map([['beef', usage({ sold: fr(10_000n) })]]),
@@ -82,6 +82,7 @@ describe('[08d §10.1] daily sheet formulas (packages/domain/src/inventory/sheet
     // paye: closing = 200 raw + 14 PAYE-COOKED × 125 g; theoretical = divRound(17 000⅓ + ⅓ + ⅓) = 17 001 (not 17 000 + 0 + 0)
     expect(item(sheet.items, 'paye')).toEqual({
       stock_item_id: 'paye',
+      stock_unit: 'g',
       opening: 500,
       received: 18_500,
       transfer_in: 0,
@@ -160,7 +161,7 @@ describe('[08d §10.1] daily sheet formulas (packages/domain/src/inventory/sheet
     });
     expect(b.flag_summary).toEqual({ over: 0, under: 0, unreliable: 3, ok: 0 });
     // an item missing from the previous sheet (its first sheet) is baseline on its own
-    const noRice = base({ previous_sheet: { business_day_id: 'bd-1', items: [{ stock_item_id: 'paye', closing: 500 }, { stock_item_id: 'ghee', closing: 2_000 }] } });
+    const noRice = base({ previous_sheet: { business_day_id: 'bd-1', items: [{ stock_item_id: 'paye', stock_unit: 'g', closing: 500 }, { stock_item_id: 'ghee', stock_unit: 'g', closing: 2_000 }] } });
     const firstOfRice = computeSheet(noRice);
     expect(reasonsOf(noRice)).toEqual({ paye: [], ghee: [], rice: ['baseline'] });
     expect(item(firstOfRice.items, 'rice').opening).toBeNull();
@@ -324,7 +325,7 @@ describe('[08d §10.1] daily sheet formulas (packages/domain/src/inventory/sheet
     // through the sheet: a skipped day → every item baseline (never chain_broken), opening null; the period's coverage
     // is the day's own (one day: no revenue weighting left)
     const skipped = computeSheet(
-      base({ coverage_bp: 9_700, previous_sheet: { business_day_id: 'bd-0', items: [{ stock_item_id: 'paye', closing: 500 }, { stock_item_id: 'ghee', closing: 2_000 }, { stock_item_id: 'rice', closing: 10_000 }] } }),
+      base({ coverage_bp: 9_700, previous_sheet: { business_day_id: 'bd-0', items: [{ stock_item_id: 'paye', stock_unit: 'g', closing: 500 }, { stock_item_id: 'ghee', stock_unit: 'g', closing: 2_000 }, { stock_item_id: 'rice', stock_unit: 'g', closing: 10_000 }] } }),
     );
     expect(skipped.period_business_day_ids).toEqual(['bd-2']);
     expect(skipped.baseline).toBe(true);
@@ -334,5 +335,19 @@ describe('[08d §10.1] daily sheet formulas (packages/domain/src/inventory/sheet
       expect(i.unreliable_reasons).toEqual(['baseline']);
     }
     expect(skipped.settings).toEqual({ pct_bp: 300, value_minor: '50000' });
+
+    // G-7 (b): one unit per row. The previous sheet's row in another unit, or a unit change in the period
+    // (`unit_changed`), closes the item as baseline (opening null, reason baseline); the other items keep their opening
+    const prevPiece = computeSheet(
+      base({ previous_sheet: { business_day_id: 'bd-1', items: [{ stock_item_id: 'paye', stock_unit: 'piece', closing: 40 }, { stock_item_id: 'ghee', stock_unit: 'g', closing: 2_000 }, { stock_item_id: 'rice', stock_unit: 'g', closing: 10_000 }] } }),
+    );
+    expect(prevPiece.baseline).toBe(false);
+    expect(item(prevPiece.items, 'paye')).toMatchObject({ stock_unit: 'g', opening: null, actual_usage: null, variance_qty: null, flag: 'unreliable', unreliable_reasons: ['baseline'] });
+    expect(item(prevPiece.items, 'ghee')).toMatchObject({ stock_unit: 'g', opening: 2_000 });
+    const changed = base();
+    const flagged = computeSheet({ ...changed, a_items: changed.a_items.map((a) => (a.stock_item_id === 'rice' ? { ...a, unit_changed: true } : a)) });
+    expect(item(flagged.items, 'rice')).toMatchObject({ opening: null, actual_usage: null, unreliable_reasons: ['baseline'] });
+    expect(item(flagged.items, 'paye').opening).toBe(500);
+    expect(computeSheet(base()).items.map((i) => i.stock_unit)).toEqual(['g', 'g', 'g']);
   });
 });

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { defineEvent } from '../../registry.js';
-import { costPairIssue, DecimalString, InventoryBusinessDate, InventoryId, RequiredSet, SettingsValueMinor, UnitCostSource } from './parts.js';
+import { costPairIssue, DecimalString, InventoryBusinessDate, InventoryId, RequiredSet, SettingsValueMinor, UnitCostSource, StockUnit } from './parts.js';
 
 // 08 v1.4 Part D §5.3, S13: stream 'inventory', stream_id "sheet:<business_day_id>"; immutable, per A-item.
 // ⚠️ Changed by 08d v1.0.1 (Dp-5): the period is one business day — period_business_day_ids always holds exactly one
@@ -26,6 +26,7 @@ const VarianceFlag = z.enum(['ok', 'over', 'under']);
 export const DailySheetItem = z
   .object({
     stock_item_id: InventoryId,
+    stock_unit: StockUnit, // G-7 (b): the item's unit for every figure of this row
     opening: NonNegQty.nullable(), // null: baseline (S13)
     received: NonNegQty,
     transfer_in: NonNegQty,

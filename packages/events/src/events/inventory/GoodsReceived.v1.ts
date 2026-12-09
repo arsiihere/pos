@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { defineEvent } from '../../registry.js';
-import { EnteredQty, InventoryBusinessDate, InventoryId, LineNo, MoveStockUnits, PriceTotalMinor } from './parts.js';
+import { EnteredQty, InventoryBusinessDate, InventoryId, LineNo, MoveStockUnits, PriceTotalMinor, StockUnit } from './parts.js';
 
 // 08 v1.4 Part D §5.3, S3–S5: stream 'inventory', stream_id "grn:<grn_id>". The only receiving event; mode
 // 'quick_receive' is the only v1 value (a later mode is a v2 with an identity upcaster, D46).
@@ -8,6 +8,7 @@ export const GoodsReceivedLine = z
   .object({
     line_no: LineNo,
     stock_item_id: InventoryId,
+    stock_unit: StockUnit, // G-7 (b): frozen at record time
     ...EnteredQty,
     qty_stock_units: MoveStockUnits,
     piece_count: z.number().int().min(1).max(100_000).optional(), // S4: track_piece_count items only

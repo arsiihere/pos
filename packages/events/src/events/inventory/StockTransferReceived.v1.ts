@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { defineEvent } from '../../registry.js';
-import { costPairIssue, DecimalString, EnteredQty, InventoryBusinessDate, InventoryId, LineNo, MoveStockUnits } from './parts.js';
+import { costPairIssue, DecimalString, EnteredQty, InventoryBusinessDate, InventoryId, LineNo, MoveStockUnits, StockUnit } from './parts.js';
 
 // 08 v1.4 Part D §5.3, S8: stream 'inventory', stream_id "xfer:<transfer_id>". Branch side, packets only; each line
 // freezes the packet's menu cost at receipt (null / null when it has no price). Kept in 08d-1 (Dp-8).
@@ -8,6 +8,7 @@ export const StockTransferReceivedLine = z
   .object({
     line_no: LineNo,
     stock_item_id: InventoryId,
+    stock_unit: StockUnit, // G-7 (b): frozen at record time
     ...EnteredQty,
     qty_stock_units: MoveStockUnits,
     unit_cost_micro: DecimalString.nullable(),

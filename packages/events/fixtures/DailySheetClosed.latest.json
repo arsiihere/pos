@@ -42,6 +42,7 @@
     "items": [
       {
         "stock_item_id": "BEEF",
+        "stock_unit": "g",
         "opening": 5000,
         "received": 12000,
         "transfer_in": 0,
@@ -68,6 +69,7 @@
       },
       {
         "stock_item_id": "GHEE",
+        "stock_unit": "g",
         "opening": 2000,
         "received": 0,
         "transfer_in": 0,
@@ -94,6 +96,7 @@
       },
       {
         "stock_item_id": "PAYE",
+        "stock_unit": "g",
         "opening": null,
         "received": 18500,
         "transfer_in": 0,
