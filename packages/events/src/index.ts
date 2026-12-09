@@ -192,3 +192,13 @@ export * from './events/shift/PettyCashDropped.v1.js';
 export * from './events/shift/DrawerOpened.v1.js';
 export * from './events/hub/ZReportIssued.v1.js';
 export * from './events/hub/FiscalTokenSet.v1.js';
+
+// 08 v1.4 Part D §5.3 (S1): the inventory stream; in no engine replay list (C3)
+export * from './events/inventory/GoodsReceived.v1.js';
+export * from './events/inventory/StockTransferReceived.v1.js';
+export * from './events/inventory/WasteRecorded.v1.js';
+export * from './events/inventory/CountRecorded.v1.js';
+export * from './events/inventory/InventoryEntryReversed.v1.js';
+export * from './events/inventory/DailySheetClosed.v1.js';
+// 08 v1.4 Part D §4.2, §6: TodaysCostWire, the command payloads / results and the device query wires
+export * from './inventory/wire.js';

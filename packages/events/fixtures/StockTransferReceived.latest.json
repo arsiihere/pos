@@ -1,0 +1,46 @@
+{
+  "event_id": "01J00000000000000000000001",
+  "tenant_id": "01J00000000000000000000002",
+  "branch_id": "01J00000000000000000000003",
+  "schema_version": 1,
+  "occurred_at": 1761000000000,
+  "recorded_at": 1761000000000,
+  "actor_id": "01J00000000000000000000040",
+  "device_id": "01J00000000000000000000050",
+  "seq": 1,
+  "stream_type": "inventory",
+  "stream_id": "xfer:01J00000000000000000000061",
+  "event_type": "StockTransferReceived",
+  "payload": {
+    "transfer_id": "01J00000000000000000000061",
+    "business_day_id": "01J00000000000000000000030",
+    "business_date": "2025-10-20",
+    "from_label": "Central kitchen",
+    "lines": [
+      {
+        "line_no": 1,
+        "stock_item_id": "TP-1",
+        "unit_name": "g",
+        "qty_num": 2400,
+        "qty_den": 1,
+        "conv_num": 1,
+        "conv_den": 1,
+        "qty_stock_units": 2400,
+        "unit_cost_micro": "300000000",
+        "unit_cost_source": "menu"
+      },
+      {
+        "line_no": 2,
+        "stock_item_id": "TP-2",
+        "unit_name": "g",
+        "qty_num": 500,
+        "qty_den": 1,
+        "conv_num": 1,
+        "conv_den": 1,
+        "qty_stock_units": 500,
+        "unit_cost_micro": null,
+        "unit_cost_source": null
+      }
+    ]
+  }
+}
