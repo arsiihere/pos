@@ -5100,8 +5100,9 @@ export const en = {
   'billing.desk.rm.note': "Your own payment on this open bill is removed at once. Anyone else's needs a manager.", // S3: replaces the 2-minute undo note
   // ---- end 05 v1.0.50 S2 / S3 ----
   // ⚠️ 05 v1.0.51 QE-1 (R3-16): the cashier desk's alert strip at the top of the rail
-  'alerts.strip.n': '{n} requests',
-  'alerts.strip.one': '1 request',
+  // ⚠️ 05 v1.0.76 QA17 NIT 27: the requests to ANSWER here, never read as "Your requests waiting"
+  'alerts.strip.n': '{n} requests to answer',
+  'alerts.strip.one': '1 request to answer',
   'alerts.strip.none': 'No new requests',
   'alerts.strip.n_title': '{n} requests',
   'alerts.strip.one_title': '1 request',

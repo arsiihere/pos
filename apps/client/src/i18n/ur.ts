@@ -2669,8 +2669,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.desk.rm.note': 'اس کھلے بل پر آپ کی اپنی ادائیگی فوراً ہٹ جاتی ہے۔ کسی اور کی ادائیگی کے لیے مینیجر۔',
   // ---- end 05 v1.0.50 S2 / S3 ----
   // ⚠️ 05 v1.0.51 QE-1: drafts, docs/plans/05-urdu-todo.md
-  'alerts.strip.n': '{n} درخواستیں',
-  'alerts.strip.one': '1 درخواست',
+  'alerts.strip.n': 'جواب کے لیے {n} درخواستیں',
+  'alerts.strip.one': 'جواب کے لیے 1 درخواست',
   'alerts.strip.none': 'کوئی نئی درخواست نہیں',
   'alerts.strip.n_title': '{n} درخواستیں',
   'alerts.strip.one_title': '1 درخواست',
