@@ -459,7 +459,9 @@ export function OpenCard({
   // ⚠️ 05 v1.0.50 QD-13 (R3-20): every request card names its bill — the table, else the bill's identifier when the
   // title does not already say it (a void on "Token 6" read only "Void request")
   const bill = billChip(row.card ?? row.lock);
-  const table = readyTitle03b(row) !== null ? null : (tableOf(row) ?? (bill !== null && !title.includes(bill) ? bill : null));
+  // ⚠️ 05 v1.0.76 QA17 NIT 25: a token's card has its chip like every other card ("Token 8"), its title then without it
+  const table = readyTitle03b(row) !== null ? null : (tableOf(row) ?? bill);
+  const shown = table !== null && table === bill && tableOf(row) === null ? title.split(' · ').filter((part) => part !== bill).join(' · ') || title : title;
   const amount = row.card?.details?.amount;
   const det = detailLine(row.card, false);
   return (
@@ -479,7 +481,7 @@ export function OpenCard({
         <Tags row={row} readOnly={readOnly} />
         <div className="ac__title">
           {table !== null && <span className="tcode tcode--sm">{table}</span>}
-          <b>{title}</b>
+          <b>{shown}</b>
         </div>
         <FromLine row={row} utcOffsetMs={utcOffsetMs} />
         {det !== null && <div className="ac__det">{det}</div>}
