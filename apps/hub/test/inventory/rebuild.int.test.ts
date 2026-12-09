@@ -68,7 +68,7 @@ function write(drafts: Draft[], actor = 'S_MGR'): PosEvent[] {
 }
 
 const entered = { unit_name: 'g', qty_den: 1, conv_num: 1, conv_den: 1 };
-type GrnLine = { stock_item_id: string; qty: number; price?: string; pieces?: number; unit?: 'g' | 'piece' };
+type GrnLine = { stock_item_id: string; qty: number; price?: string; pieces?: number; unit?: 'g' | 'piece'; line_no?: number };
 
 function grnDraft(grn_id: string, day: Day, lines: GrnLine[], replaces?: string): Draft {
   const payload = GoodsReceived.payload.parse({
@@ -78,7 +78,7 @@ function grnDraft(grn_id: string, day: Day, lines: GrnLine[], replaces?: string)
     mode: 'quick_receive',
     ...(replaces === undefined ? {} : { replaces_event_id: replaces }),
     lines: lines.map((l, i) => ({
-      line_no: i + 1,
+      line_no: l.line_no ?? i + 1,
       stock_item_id: l.stock_item_id,
       stock_unit: l.unit ?? unitOf(l.stock_item_id),
       ...entered,
@@ -572,8 +572,37 @@ describe('[08d h1] projection `inventory` (D§5.2, Dp-13)', () => {
     expect(state.anchor).toEqual({ day_seq: h.d1.seq, order_seq: c.seq, qty: 9 });
     // a cooked fold of the same count: max_seen and avg_micro equal; only on_hand / anchor differ, and nothing reads
     // on_hand for a cooked item (the cooked guard reads max_seen; a cooked item is valued at close, S11)
-    const asCooked = stepItemCost({ ...state, anchor: null, max_seen: null }, { kind: 'cooked_count', day_seq: h.d1.seq, order_seq: c.seq, seq: c.seq, stock_unit: 'g', qty: 9 });
+    const asCooked = stepItemCost({ ...state, anchor: null, max_seen: null }, { kind: 'cooked_count', day_seq: h.d1.seq, order_seq: c.seq, seq: c.seq, line_no: 0, stock_unit: 'g', qty: 9 });
     expect({ max_seen: asCooked.max_seen, avg_micro: asCooked.avg_micro }).toEqual({ max_seen: row.max_seen, avg_micro: row.avg_micro });
+  });
+
+  it('[08d h1] one item on two lines of one receipt, the lines shuffled in the payload: steps carry line_no, so live = recompute = rebuild (fold order order_seq, seq, line_no)', async () => {
+    const h = await history();
+    // G9: BEEF twice, line 2 listed before line 1 (the payload's array order is not the fold order)
+    const g9 = grn('G9', h.d2, [
+      { stock_item_id: BEEF, qty: 300, price: '45000', line_no: 2 },
+      { stock_item_id: BEEF, qty: 700, line_no: 1 },
+    ]);
+    const live = costRow(BEEF);
+    const state = JSON.parse(live.fold_state) as ItemFoldState;
+    // the two lines folded in line_no order: line 1 (700) then line 2 (300)
+    expect(state.pending.filter((p) => p.order_seq === g9.seq).map((p) => p.qty_signed)).toEqual([700, 300]);
+    // a recompute of BEEF (GX added then reversed): the stored rows folded again give the live state byte-for-byte
+    const gx = grn('GX', h.d2, [{ stock_item_id: BEEF, qty: 1 }]);
+    reverse(gx, h.d2);
+    expect(costRow(BEEF).fold_state).toBe(live.fold_state);
+    // a shuffled replay: reset, then the events applied again (catch-up) give the same tables
+    const before = snapshot();
+    rebuild();
+    expect(snapshot()).toEqual(before);
+    expect(db().prepare('SELECT line_no, qty_stock_units FROM inventory_moves WHERE event_id = ? ORDER BY line_no').raw().all(g9.event_id)).toEqual([[1, 700], [2, 300]]);
+    // statements unchanged (meter): the receipt 1 + 2 × lines; the reversal 1 + 1 + 3 × 1
+    const projection = inventoryProjection();
+    projection.reset!(db());
+    const byId = new Map(inventoryEvents().map((e) => [e.event_id, meterRead(db(), () => projection.apply(db(), e, 'catchup')).statements] as const));
+    const rev = inventoryEvents().find((e) => e.event_type === 'InventoryEntryReversed' && (e.payload as { reversed_event_id: string }).reversed_event_id === gx.event_id)!;
+    expect([byId.get(g9.event_id), byId.get(rev.event_id)]).toEqual([1 + 2 * 2, 1 + 1 + 3 * 1]);
+    expect(snapshot()).toEqual(before);
   });
 
   it('[08d G-7] a unit change restarts the fold: rows carry the line unit; old history ignored; a flip back does not revive it; live = recompute = rebuild byte-for-byte; same statements', async () => {
