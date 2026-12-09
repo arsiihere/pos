@@ -40,6 +40,26 @@ describe('errors', () => {
     expect(ErrorCatalogue).toHaveProperty('MEAL_PERSON_NOT_FOUND', { status: 404 });
   });
 
+  it('[08d P0.2] registers the 08 D§9 inventory codes (F-3); BUSINESS_DAY_NOT_FOUND stays 08c\'s one entry (Dp-10); INVENTORY_SHEET_CLOSED appended though reserved (Dp-7)', () => {
+    const expected: Record<string, number> = {
+      INVENTORY_NOT_CONFIGURED: 409,
+      INVENTORY_ITEM_NOT_TRACKED: 422,
+      INVENTORY_LARGE_QUANTITY: 422,
+      INVENTORY_DAY_NOT_ALLOWED: 409,
+      INVENTORY_COUNT_MISSING: 409,
+      INVENTORY_MOVES_AFTER_COUNT: 409,
+      INVENTORY_SHEET_CLOSED: 409,
+      INVENTORY_SHEET_NOT_FOUND: 404,
+      INVENTORY_ENTRY_NOT_FOUND: 404,
+      INVENTORY_ENTRY_REVERSED: 409,
+    };
+    for (const [code, status] of Object.entries(expected)) expect(ErrorCatalogue, code).toHaveProperty(code, { status });
+    expect(Object.keys(ErrorCatalogue).filter((c) => c.startsWith('INVENTORY_')).sort()).toEqual(Object.keys(expected).sort());
+    expect(ErrorCatalogue).toHaveProperty('BUSINESS_DAY_NOT_FOUND', { status: 404 });
+    const source = readFileSync(fileURLToPath(new URL('./errors.ts', import.meta.url)), 'utf8');
+    expect(source.match(/^\s*BUSINESS_DAY_NOT_FOUND:/gm)).toHaveLength(1);
+  });
+
   it('[F §6.2] every DomainError code used in source is in the catalogue', () => {
     const root = fileURLToPath(new URL('../../..', import.meta.url));
     const files = [...walk(join(root, 'apps')), ...walk(join(root, 'packages'))].filter((path) =>

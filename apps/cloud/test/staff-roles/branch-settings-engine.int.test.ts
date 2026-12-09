@@ -38,6 +38,9 @@ const DEFAULTS = {
   takeaway_slip_on_send: true,
   show_part_times_to_customers: true, // ⚠️ 01a v2.7.3 §5.2a PT-1 (STAB-5)
   max_delay_default_ms: 300_000, // ⚠️ 01a v2.7.5 §5.2a MD-2 (STAB-7)
+  // ⚠️ 08d v1.0 (01b row B-2, 01a row A-1; 08 Part D S16, §5.1): the variance thresholds, cloud column defaults.
+  inventory_variance_pct_bp: 300,
+  inventory_variance_value_minor: 50_000,
 };
 const RANGES: Array<[string, number, number]> = [
   ['weight_dine_in_pct', 10, 1000],
@@ -64,6 +67,9 @@ const RANGES: Array<[string, number, number]> = [
   ['served_estimate_ms', 60_000, 1_800_000],
   // ⚠️ 01a v2.7.5 MD-2 / 01b v1.10.3 §6.10 (STAB-7; re-review F-1): the 0017 CHECK.
   ['max_delay_default_ms', 60_000, 1_800_000],
+  // ⚠️ 08d v1.0 (01b row B-2; 08 Part D §5.1): the 0029 CHECKs.
+  ['inventory_variance_pct_bp', 1, 10_000],
+  ['inventory_variance_value_minor', 0, 100_000_000],
 ];
 const BRANCH_SETTINGS = { tax_enabled: false, day_stale_after_hours: 16, day_min_gap_hours: 4, business_day_end_local_ms: 14_400_000 };
 describe('GET / PATCH /v1/admin/branches/:branch_id/settings: engine fields (01b v1.5 §6.10, B-6; 01a v2.1 A-12)', () => {
@@ -104,8 +110,11 @@ describe('GET / PATCH /v1/admin/branches/:branch_id/settings: engine fields (01b
         [f.tenantId],
       )
     ).rows;
-  const engineRow = async (branchId = f.branches[0]) =>
-    (await cloud.pool.query(`SELECT * FROM branch_engine_settings WHERE branch_id = $1`, [branchId])).rows[0] as Record<string, unknown>;
+  // ⚠️ 08d B-2: inventory_variance_value_minor is a BIGINT (pg returns a string); compared as the wire's number.
+  const engineRow = async (branchId = f.branches[0]): Promise<Record<string, unknown>> => {
+    const row = (await cloud.pool.query(`SELECT * FROM branch_engine_settings WHERE branch_id = $1`, [branchId])).rows[0] as Record<string, unknown>;
+    return row === undefined ? row : { ...row, inventory_variance_value_minor: Number(row.inventory_variance_value_minor) };
+  };
 
   it('[01b B-6] GET returns every A-12 field with its default and a version, in 1 statement', async () => {
     const response = await getSettings();

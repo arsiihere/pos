@@ -28,7 +28,8 @@ const Payload = z
     station_id: z.string().min(1).optional(),
     access: z.enum(['everyone', 'listed']).optional(),
     staff_ids: z.array(z.string().min(1)).min(1).max(20).optional(),
-    screens: z.array(z.enum(SCREEN_KEYS)).min(1).max(6).optional(),
+    // [08d G-1] 05a v1.0.6 D-1: the cap is the key count (7 with the 08d screen key), not a fixed 6
+    screens: z.array(z.enum(SCREEN_KEYS)).min(1).max(SCREEN_KEYS.length).optional(),
     point_id: z.string().min(1).optional(),
   })
   .superRefine((p, issue) => {

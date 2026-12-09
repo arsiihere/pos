@@ -44,6 +44,14 @@ type Grants = Record<Permission, GrantDraft>;
 
 const GROUPS: PermissionGroup[] = ['orders', 'kitchen', 'bills', 'menu_stock', 'people', 'reports'];
 const ADMIN: Permission[] = ['access-hub-admin', 'manage-devices'];
+// ⚠️ 08d (08 Part D S15, 01b row B-1, n-1; owner ruling G-14): "Undo own entries" (reverse-inventory-entry) is shown
+// directly under the three recording keys and is ticked together with the first of them (none held before); the owner
+// may untick it, and the editor never unticks it.
+const RECORDING: readonly Permission[] = ['receive-stock', 'record-waste', 'count-inventory'];
+const UNDO: Permission = 'reverse-inventory-entry';
+const CATALOGUE = PERMISSION_CATALOGUE.filter((entry) => entry.key !== UNDO).flatMap((entry) =>
+  entry.key === 'count-inventory' ? [entry, ...PERMISSION_CATALOGUE.filter((e) => e.key === UNDO)] : [entry],
+);
 
 // `stored: true` keeps the grants exactly as stored (the save diff), so a normalised stale grant is sent.
 function grantsOf(role: Role | null, stored = false): Grants {
@@ -228,7 +236,14 @@ function Editor({
   useDirtyForm(changed.length === 0 ? null : { name: name.trim() || title, fields: changed });
 
   function setGrant(permission: Permission, next: Partial<GrantDraft>) {
-    setGrants((prev) => ({ ...prev, [permission]: { ...prev[permission], ...next } }));
+    setGrants((prev) => {
+      const after = { ...prev, [permission]: { ...prev[permission], ...next } };
+      const held = (g: Grants) => RECORDING.some((p) => g[p].grant_type !== 'not_granted');
+      if (RECORDING.includes(permission) && !held(prev) && held(after) && after[UNDO].grant_type === 'not_granted') {
+        after[UNDO] = { ...after[UNDO], grant_type: 'allowed' };
+      }
+      return after;
+    });
     setErrors((prev) => {
       if (prev.grants?.[permission] === undefined) return prev;
       const rest = { ...prev.grants };
@@ -422,7 +437,7 @@ function Editor({
           }
         >
           <ul className="pos-grants">
-            {PERMISSION_CATALOGUE.filter((entry) => entry.group === group).map((entry) => (
+            {CATALOGUE.filter((entry) => entry.group === group).map((entry) => (
               <GrantControl
                 key={entry.key}
                 permission={entry.key}

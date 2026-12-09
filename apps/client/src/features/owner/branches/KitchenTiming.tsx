@@ -16,7 +16,8 @@ import { formatMinutes, parseMinutes } from '../minutes';
 // (10–300 s) are typed in whole seconds (10 s is not two-decimal minutes); the served estimate stays in minutes.
 // 01a v2.7.3 §8.1 PT-4 (STAB-5): show_part_times_to_customers is a switch, like returns_boost
 // ⚠️ 08c (01b row B-1): comp_reason_chip_kinds is not a number either (type only; the chips editor is 08c u1's)
-type NumericKey = Exclude<keyof BranchEngineSettings, 'returns_boost' | 'comp_reason_chips' | 'comp_reason_chip_kinds' | 'served_estimate_ms' | 'show_part_times_to_customers' | 'max_delay_default_ms' | 'takeaway_slip_on_send'>;
+type NumericKey = Exclude<keyof BranchEngineSettings, 'returns_boost' | 'comp_reason_chips' | 'comp_reason_chip_kinds' | 'served_estimate_ms' | 'show_part_times_to_customers' | 'max_delay_default_ms' | 'takeaway_slip_on_send'
+  | 'inventory_variance_pct_bp' | 'inventory_variance_value_minor'>; // [08d cl1] variance thresholds: the branch settings page's (u0), not kitchen timing
 const storedOf = (base: BranchEngineSettings, key: NumericKey): number => base[key];
 interface Spec {
   key: NumericKey;
