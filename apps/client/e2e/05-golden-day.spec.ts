@@ -13,6 +13,21 @@ import { bootGoldenHub, itemId, KITCHEN_PRINTER, NADIA, optionOf, PEOPLE, priceO
 // rupees (⚠️ 05 v1.0.63 SC-1, owner 2026-12-05: Rs 1,730 × 5 % = 86.50 → Rs 87); tax on items + that charged amount at
 // the method's rate (cash 16 %, every other method 5 %); every method's total is whole rupees, to the nearest (R-Q1). A bill keeps the service charge % it was OPENED with (R6-1).
 
+// ⚠️ owner 2026-12-09 (CI speed, lane-05/ci-speed-2): the golden SERVICE is split into chunks of ~2–3 min that run in
+// parallel CI shards (02-golden-service-a … -f); the golden DAY stays ONE file. It is one serial money day: its ledger, the
+// shift closes, the day close (step 10, DR-0001), Day 2, Day 3 and the guards (16, 37) read every Day-1 step, so a chunk on a
+// hub of its own would close a smaller day. It runs ~4 min on CI and takes a shard of its own (tools/ci/e2e-timings.json).
+// HOW TO ADD A GOLDEN STEP:
+// - a step that takes money, opens / pays / closes a bill or a shift, or prints a money paper feeds the day: add it HERE,
+//   before step 10 (the day close);
+// - a step that only checks a screen and leaves no money behind goes into 05-golden-day-b.spec.ts (start it with the first
+//   such step): its own fresh hub (bootGoldenHub in its beforeAll), the helpers it needs moved from here into
+//   05-golden-day-shared.ts (exported; the ledger and every other module-level state reset in each chunk's beforeAll), the
+//   same fail-first flags; keep every chunk under ~3 min on CI (start -c when -b is full) and add it to
+//   tools/ci/e2e-timings.json after its first CI run (05- is in the lane set of tools/ci/e2e-shard.mjs).
+// - fail first (QA10 process below): the round's flag next to the others (`const QA18_FAIL_FIRST =
+//   process.env['GD_QA18_FAIL_FIRST'] === '1';`) and `test.fail(QA18_FAIL_FIRST, '<ids>: fails on the base (fail first)')`
+//   as the step's first line; run once with GD_QA18_FAIL_FIRST=1 on the lane's base, then plain (the gate).
 test.describe.configure({ mode: 'serial' });
 // ⚠️ 05 v1.0.65 QA10 process ("fail first, then pass plain", binding): GD_FAIL_FIRST=1 marks every step of the CURRENT
 // QA round test.fail (⚠️ 05 v1.0.68: QA11, its R11 ids) — run on the lane's base it shows each one failing without stopping the serial day; the plain run
