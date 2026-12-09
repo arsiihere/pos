@@ -2,7 +2,7 @@ import { buildCostInputs } from '@pos/domain';
 import { describe, expect, it } from 'vitest';
 import { aBranchConfig } from '../testing/index';
 import * as root from './index';
-import { BranchConfigSnapshotSchemaV4, InventoryElementsLenient, InventorySnapshotSchema } from './config';
+import { BranchConfigSnapshotSchemaV4, HUB_ENGINE_SETTING_DEFAULTS, InventoryElementsLenient, InventorySnapshotSchema } from './config';
 
 // 08 v1.1 Part B §5.3, B15 (c), rows A-3; tests 24 / 27 / 27b at the schema level (the builder and hub halves are
 // s1's). AD-12: buildCostInputs (@pos/domain, no zod) and InventoryElementsLenient decide every element alike.
@@ -145,16 +145,11 @@ describe('[08d P0.5] snapshot V4: inventory.items[] receiving flags, engine_sett
     expect(r.data?.track_piece_count).toBe(true);
   });
 
-  it('[08d P0.5] engine_settings takes optional integer inventory_variance_pct_bp / inventory_variance_value_minor; absent → undefined (hub defaults apply)', () => {
-    const base = aBranchConfig();
-    const absent = BranchConfigSnapshotSchemaV4.parse(base);
-    expect(absent.engine_settings.inventory_variance_pct_bp).toBeUndefined();
-    expect(absent.engine_settings.inventory_variance_value_minor).toBeUndefined();
-    const sent = BranchConfigSnapshotSchemaV4.parse({ ...base, engine_settings: { ...base.engine_settings, inventory_variance_pct_bp: 300, inventory_variance_value_minor: 50_000 } });
-    expect(sent.engine_settings.inventory_variance_pct_bp).toBe(300);
-    expect(sent.engine_settings.inventory_variance_value_minor).toBe(50_000);
-    for (const bad of [{ inventory_variance_pct_bp: '300' }, { inventory_variance_value_minor: 1.5 }]) {
-      expect(BranchConfigSnapshotSchemaV4.safeParse({ ...base, engine_settings: { ...base.engine_settings, ...bad } }).success).toBe(false);
-    }
+  it('[08d P0.5] engine_settings does not declare the inventory variance keys yet (cl1 adds them with staff.ts, AD-11); the hub defaults are 300 / 50 000', () => {
+    const declared = Object.keys(BranchConfigSnapshotSchemaV4.shape.engine_settings.shape);
+    expect(declared).not.toContain('inventory_variance_pct_bp');
+    expect(declared).not.toContain('inventory_variance_value_minor');
+    expect(HUB_ENGINE_SETTING_DEFAULTS.inventory_variance_pct_bp).toBe(300);
+    expect(HUB_ENGINE_SETTING_DEFAULTS.inventory_variance_value_minor).toBe(50_000);
   });
 });

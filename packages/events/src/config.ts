@@ -357,10 +357,8 @@ const BranchConfigSnapshotSchemaV4Base = BranchConfigSnapshotSchemaV3Shape.exten
     // comp_reason_chips; optional, no version bump (R29). Loose on the hub (strings): an unknown category from a newer
     // cloud reads as 'other' (resolveCompCategory, run 4 m-1); absent → every chip 'other'.
     comp_reason_chip_kinds: z.array(z.string()).optional(),
-    // ⚠️ Changed by 08d v1.0 (01a row A-1; 08 Part D S16): the daily sheet's variance thresholds; optional, no version
-    // bump (R29); the builder always sends them; absent → HUB_ENGINE_SETTING_DEFAULTS (300 / 50 000). Engine ignores them.
-    inventory_variance_pct_bp: int.optional(),
-    inventory_variance_value_minor: int.optional(),
+    // 08d (01a row A-1; 08 Part D S16): inventory_variance_pct_bp / inventory_variance_value_minor are added here by
+    // cl1 together with the cloud staff.ts DEFAULTS (AD-11, G-3); until then the hub reads HUB_ENGINE_SETTING_DEFAULTS.
   }),
 });
 

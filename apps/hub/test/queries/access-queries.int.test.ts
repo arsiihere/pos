@@ -54,7 +54,13 @@ describe('access queries', () => {
       point_id: null,
       access: 'listed',
       people: [{ staff_id: 'S_CASH', display_name: 'Cashier' }],
-      screens: ['dine_in', 'takeaway', 'parking', 'manager'],
+      screens: [
+        'dine_in',
+        'takeaway',
+        'parking',
+        'manager',
+        'inventory', // [08d P0.5] seventh screen key (G-1/G-2)
+      ],
       profile_version: 0,
       needs_review: false,
       paired_at: hub.clock.branchNow(),
