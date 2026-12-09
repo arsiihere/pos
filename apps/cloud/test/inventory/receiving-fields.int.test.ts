@@ -189,6 +189,38 @@ describe('[08d cl2] stock-item receiving fields, A-item unit lock, variance sett
     expect(await stored(fx.ids.ghee)).toMatchObject({ stock_unit: 'g', is_a_item: true, must_weigh_on_receipt: true });
   });
 
+  it('[08d #29] an A-item with a published recipe line and a stock_unit change → 08b C-11 409 recipe, not 422 (C-11 runs before Dp-20)', async () => {
+    const recipeId = 'RCP08DCL2000000000000000A1';
+    const versionId = `${recipeId}V1`;
+    const q = (sql: string, params: unknown[]) => cloud.pool.query(sql, [fx.f.tenantId, ...params]);
+    await q(`INSERT INTO recipes (tenant_id, recipe_id, owner_type, owner_id, created_at, updated_at) VALUES ($1, $2, 'menu_item', $3, 1, 1)`, [
+      recipeId,
+      fx.payeHalfItemId,
+    ]);
+    await q(
+      `INSERT INTO recipe_versions (tenant_id, recipe_version_id, recipe_id, version_no, status, basis, base_qty, batch_yield_qty,
+         batch_stock_unit, measure_unit, created_by, created_at, updated_at, published_by, published_at)
+       VALUES ($1, $2, $3, 1, 'published', 'per_unit', NULL, NULL, NULL, NULL, $4, 1, 1, $4, 1000)`,
+      [versionId, recipeId, fx.f.userId],
+    );
+    await q(
+      `INSERT INTO recipe_lines (tenant_id, recipe_version_id, line_no, stock_item_id, unit_name, entered_num, entered_den,
+         stock_qty_num, stock_qty_den, stock_unit, qty_basis)
+       VALUES ($1, $2, 1, $3, 'g', 100, 1, 100, 1, 'g', 'AP')`,
+      [versionId, fx.ids.ghee],
+    );
+    expect(await stored(fx.ids.ghee)).toMatchObject({ stock_unit: 'g', is_a_item: true });
+    const ghee = await stockItem(cloud, fx.f, fx.ids.ghee);
+    const response = await patch(fx.ids.ghee, { expected_version: ghee.version, stock_unit: 'ml' });
+    expect(counter.count).toBe(4); // tenant-wide, lock, drawers, recipes: the 409 comes from the recipes read
+    expect(response.statusCode, response.body).toBe(409);
+    expect(response.json().error).toMatchObject({ code: 'CONFIG_IN_USE', details: { used_by: { entity: 'recipe', ids: [recipeId] } } });
+    expect(await refused(async () => patchCurrent(fx.ids.ghee, { stock_unit: 'piece' }), 409)).toMatchObject({
+      code: 'CONFIG_IN_USE',
+      details: { used_by: { entity: 'recipe', ids: [recipeId] } },
+    });
+  });
+
   // ------------------------------------------------------------------------------------------------- test 30
 
   it('[08d #30] branch settings via the 01b §6.10 wire: ranges 400; GET returns them; the snapshot engine_settings carries them; hub default when absent', async () => {
