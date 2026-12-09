@@ -4,7 +4,7 @@
 // runs on the real 0043 table and is metered.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { buildCostInputs, DomainError, type CostInputs } from '@pos/domain';
+import { buildCostInputs, DomainError, initialFoldState, stepItemCost, type CostInputs } from '@pos/domain';
 import { TodaysCostWire } from '@pos/events';
 import Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -32,21 +32,23 @@ const price = (price_id: string, stock_item_id: string, o: { branch_id?: string 
 });
 
 /**
- * beef (ingredient g): every-branch Rs 1 200 / kg, B1 Rs 1 300 / kg · TP1 (packet piece): Rs 7 per 3 pieces ·
- * ghee (ingredient ml): no price · fish (ingredient g): only an expired price · PAYE_COOKED (prepared piece) ·
- * ODD (ingredient, stock unit "kg"): priced but unreadable.
+ * beef (ingredient g): every-branch Rs 1 200 / kg, B1 Rs 1 300 / kg · TP1 (packet in g, item unit "pkt" = 1 000 g, as
+ * the P0.6 sheet kit's TP-1): Rs 1 500 per pkt · ghee (ingredient ml): no price · fish (ingredient g): only an expired
+ * price · PAYE_COOKED (prepared piece) · ODD (ingredient, stock unit "kg"): priced but unreadable. `tp1Kind` re-kinds
+ * TP1 (G-6: the kind is read from the config applied at read time).
  */
-function inputs(): CostInputs {
+function inputs(tp1Kind = 'packet'): CostInputs {
   return buildCostInputs({
-    items: [item('beef', 'ingredient'), item('TP1', 'packet', 'piece'), item('ghee', 'ingredient', 'ml'), item('fish', 'ingredient'), item('PAYE_COOKED', 'prepared', 'piece'), item('ODD', 'ingredient', 'kg')],
+    items: [item('beef', 'ingredient'), item('TP1', tp1Kind), item('ghee', 'ingredient', 'ml'), item('fish', 'ingredient'), item('PAYE_COOKED', 'prepared', 'piece'), item('ODD', 'ingredient', 'kg')],
     units: [
       { stock_item_id: 'beef', unit_name: 'Pcs', factor_num: '200', factor_den: '1' },
       { stock_item_id: 'beef', unit_name: 'half', factor_num: '1', factor_den: '2' },
+      { stock_item_id: 'TP1', unit_name: 'pkt', factor_num: '1000', factor_den: '1' },
     ],
     prices: [
       price('P1', 'beef', { minor: '120000', qty: '1000' }),
       price('P2', 'beef', { branch_id: BRANCH, minor: '130000', qty: '1000' }),
-      price('P3', 'TP1', { minor: '700', qty: '3', stock_unit: 'piece' }),
+      price('P3', 'TP1', { minor: '150000', qty: '1000' }),
       price('P4', 'fish', { minor: '90000', qty: '1000', valid_until_at: NOW }),
       price('P5', 'ODD', { minor: '1000', qty: '1', stock_unit: 'kg' }),
     ],
@@ -75,7 +77,8 @@ describe('[08d h2] Dp-16 unit adapter', () => {
       { unit_row_id: 'pcs', unit_name: 'pcs', base_unit: 'g', factor_num: 200n, factor_den: 1n, created_at: 0 },
       { unit_row_id: 'half', unit_name: 'half', base_unit: 'g', factor_num: 1n, factor_den: 2n, created_at: 0 },
     ]);
-    expect(itemUnitRows(inp, inp.items.get('TP1')!)).toEqual([]);
+    expect(itemUnitRows(inp, inp.items.get('TP1')!)).toEqual([{ unit_row_id: 'pkt', unit_name: 'pkt', base_unit: 'g', factor_num: 1000n, factor_den: 1n, created_at: 0 }]);
+    expect(itemUnitRows(inp, inp.items.get('ghee')!)).toEqual([]);
     expect(itemUnitRows(inp, inp.items.get('ODD')!)).toEqual([]);
   });
 
@@ -106,10 +109,22 @@ describe('[08d h2] S6 todaysCost', () => {
     expect(meter.count).toBe(2);
   });
 
-  it('[08d h2] a packet is always menu cost (no MWA, m-3), rounded once half away from zero', () => {
+  it("[08d h2] a packet's cost is always menu (m-3; G-6: its fold may hold an avg, todaysCost never reads it)", () => {
     const inp = inputs();
-    // 700 / 3 minor per piece = 233 333 333.33… µ-minor
-    expect(todaysCostFromRow(inp, 'TP1', { avg_micro: '999' }, AT)).toEqual({ unit_cost_micro: 233_333_333n, source: 'menu' });
+    // Rs 1 500 per pkt of 1 000 g = 150 minor per g = 150 000 000 µ-minor
+    expect(todaysCostFromRow(inp, 'TP1', { avg_micro: '999' }, AT)).toEqual({ unit_cost_micro: 150_000_000n, source: 'menu' });
+  });
+
+  it("[08d G-6] kind changes packet → raw: older receipts' avg is now used", () => {
+    // a priced receipt of TP1 while it is a packet: the projection folds it like any item (G-6: no kind at apply time)
+    const s = stepItemCost(initialFoldState(), { kind: 'move', order_seq: 7, seq: 7, day_seq: 1, qty_signed: 2_000, price_total_minor: '250000' });
+    expect(s.avg_micro).toBe('125000000'); // Rs 2 500 / 2 000 g = 125 minor per g
+    costRow('TP1', s.avg_micro);
+    expect(todaysCost(db, inputs('packet'), 'TP1', AT)).toEqual({ unit_cost_micro: 150_000_000n, source: 'menu' });
+    // the owner re-kinds TP1 as a raw ingredient (same stock unit g); the next read uses the older receipts' average
+    expect(todaysCost(db, inputs('ingredient'), 'TP1', AT)).toEqual({ unit_cost_micro: 125_000_000n, source: 'mwa' });
+    // and back to a packet: menu again, the stored average untouched
+    expect(todaysCost(db, inputs('packet'), 'TP1', AT)).toEqual({ unit_cost_micro: 150_000_000n, source: 'menu' });
   });
 
   it('[08d h2] none (null, never 0): no price, an expired price, a prepared item, an unknown item, an unreadable stock unit', () => {
