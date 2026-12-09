@@ -1,0 +1,73 @@
+import { z } from 'zod';
+import { defineEvent } from '../../registry.js';
+import { DecimalString, InventoryBusinessDate, InventoryId, RequiredSet, UnitCostSource } from './parts.js';
+
+// 08 v1.4 Part D §5.3, S13: stream 'inventory', stream_id "sheet:<business_day_id>"; immutable, per A-item.
+// ⚠️ Changed by 08d v1.0.1 (Dp-5): the period is one business day — period_business_day_ids always holds exactly one
+// id (field kept, frozen shape); 'chain_broken' is gone from the reasons. (Dp-7): supersedes / note / cost_from
+// 'superseded' are kept in the frozen v1 shape for 08d-3's corrections; the pilot never writes them (CloseDailySheet
+// takes neither, wire.ts).
+export const UNRELIABLE_REASONS = [
+  'baseline',
+  'coverage',
+  'estimated',
+  'no_cost',
+  'cooked_excluded', // v1.0 n-e
+  'cooked_partial',
+  'usage_partial',
+  'moves_after_count',
+  'sales_after_count',
+] as const;
+
+const Qty = z.number().int();
+const NonNegQty = z.number().int().nonnegative();
+const VarianceFlag = z.enum(['ok', 'over', 'under']);
+
+export const DailySheetItem = z
+  .object({
+    stock_item_id: InventoryId,
+    opening: NonNegQty.nullable(), // null: baseline (S13)
+    received: NonNegQty,
+    transfer_in: NonNegQty,
+    user_waste: NonNegQty,
+    closing: NonNegQty,
+    closing_raw: NonNegQty,
+    closing_cooked_equiv: NonNegQty,
+    actual_usage: Qty.nullable(),
+    sold: NonNegQty,
+    comp: NonNegQty,
+    void_waste: NonNegQty,
+    staff_meal: NonNegQty, // "Staff meal (voided)" (Dp-17)
+    theoretical_usage: NonNegQty,
+    sold_after_count_qty: NonNegQty,
+    variance_qty: Qty.nullable(),
+    variance_bp: Qty.nullable(),
+    variance_value_minor: DecimalString.nullable(),
+    unit_cost_micro: DecimalString.nullable(),
+    unit_cost_source: UnitCostSource.nullable(),
+    cost_from: z.enum(['close', 'superseded']), // 'superseded': 08d-3 (S20, Dp-7)
+    variance_flag: VarianceFlag.nullable(),
+    flag: z.enum(['ok', 'over', 'under', 'unreliable']),
+    unreliable_reasons: z.array(z.enum(UNRELIABLE_REASONS)),
+  })
+  .strict();
+export type DailySheetItem = z.infer<typeof DailySheetItem>;
+
+export const DailySheetClosedPayload = z
+  .object({
+    business_day_id: InventoryId,
+    business_date: InventoryBusinessDate,
+    period_business_day_ids: z.array(InventoryId).length(1), // Dp-5
+    supersedes: InventoryId.optional(), // 08d-3 (Dp-7): never written in the pilot
+    note: z.string().min(1).max(200).optional(), // 08d-3 (Dp-7): never written in the pilot
+    confirm_moves_after_count: z.boolean().optional(),
+    required: RequiredSet, // the day's frozen set (v0.3 M-5)
+    excluded: z.array(z.object({ stock_item_id: InventoryId, reason: z.enum(['no_longer_tracked']) }).strict()).optional(), // v0.4 n-3
+    settings: z.object({ pct_bp: z.number().int().min(1).max(10_000), value_minor: DecimalString }).strict(), // S16, frozen
+    coverage_bp: z.number().int().min(0).max(10_000),
+    items: z.array(DailySheetItem),
+  })
+  .strict();
+export type DailySheetClosedPayload = z.infer<typeof DailySheetClosedPayload>;
+
+export const DailySheetClosed = defineEvent({ eventType: 'DailySheetClosed', version: 1, payload: DailySheetClosedPayload });
