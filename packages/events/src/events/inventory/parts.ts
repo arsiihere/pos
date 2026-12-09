@@ -1,0 +1,51 @@
+import { z } from 'zod';
+
+// 08 v1.4 Part D §5.3: pieces shared by the six inventory event schemas (stream 'inventory', S1). Frozen v1 shapes:
+// any field change is a new version (D46). µ-minor and _minor values are decimal strings; quantities are integers.
+
+export const InventoryId = z.string().min(1);
+/** `YYYY-MM-DD` (01a business date, the day's label; C1). */
+export const InventoryBusinessDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+/** §5.3: µ-minor and _minor values, `z.string().regex(/^-?\d+$/)`. */
+export const DecimalString = z.string().regex(/^-?\d+$/);
+/** S5, §3.3: `price_total_minor` 1 … 10¹⁰ (a decimal string, no leading zero). */
+export const PriceTotalMinor = z
+  .string()
+  .regex(/^[1-9]\d{0,10}$/)
+  .refine((s) => BigInt(s) <= 10_000_000_000n, { message: 'price_total_minor ≤ 10^10' });
+/** S16: `inventory_variance_value_minor` 0 … 10⁸, frozen by the close (a decimal string). */
+export const SettingsValueMinor = z
+  .string()
+  .regex(/^(0|[1-9]\d{0,8})$/)
+  .refine((s) => BigInt(s) <= 100_000_000n, { message: 'value_minor ≤ 10^8' });
+/** §3.3: quantities ≤ 10⁹. */
+export const MAX_QTY = 1_000_000_000;
+export const QTY_DEN_MAX = 1_000_000;
+
+/** S3: the entered quantity and the conversion used (frozen), as the command received and resolved them. */
+export const EnteredQty = {
+  unit_name: z.string().min(1),
+  qty_num: z.number().int().min(1).max(MAX_QTY),
+  qty_den: z.number().int().min(1).max(QTY_DEN_MAX),
+  conv_num: z.number().int().positive(),
+  conv_den: z.number().int().positive(),
+};
+/** S3: ≥ 1 for receipts / transfers / waste. */
+export const MoveStockUnits = z.number().int().min(1).max(MAX_QTY);
+/** §3.3: 1 … 20 lines per command; line_no is the line's place. */
+export const LineNo = z.number().int().min(1).max(20);
+
+/** S2 / v0.3 M-5: a day's frozen required set. */
+export const RequiredSet = z
+  .object({ a_item_ids: z.array(InventoryId), cooked_item_ids: z.array(InventoryId) })
+  .strict();
+
+/** S6, S8, S11: who priced a frozen cost. */
+export const UnitCostSource = z.enum(['mwa', 'menu']);
+
+/** S6 `todaysCost` is one value — `{ unit_cost_micro, source }` or none — so a frozen cost is both fields or neither
+ * (S8 "null / null", S11, S13). For a `.strict()` object's `.superRefine`. */
+export function costPairIssue(v: { unit_cost_micro: string | null; unit_cost_source: string | null }, ctx: z.RefinementCtx): void {
+  if ((v.unit_cost_micro === null) !== (v.unit_cost_source === null))
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['unit_cost_source'], message: 'unit_cost_micro and unit_cost_source are both null or both set' });
+}

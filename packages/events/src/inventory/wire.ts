@@ -1,0 +1,345 @@
+import { z } from 'zod';
+import { DailySheetClosedPayload, DailySheetItem } from '../events/inventory/DailySheetClosed.v1.js';
+import { WASTE_REASONS } from '../events/inventory/WasteRecorded.v1.js';
+import { DecimalString, InventoryBusinessDate, InventoryId, MAX_QTY, PriceTotalMinor, QTY_DEN_MAX } from '../events/inventory/parts.js';
+
+// 08 v1.4 Part D §4.2, §6 (with the v1.0.1 patch Dp-2, Dp-4, Dp-7, Dp-9, Dp-12): TodaysCostWire, the six command
+// payloads / results and the device query wires, shared by the hub and apps/client (browser-safe: zod only).
+// Command payloads are .strict() (hub precedent); results and responses are plain objects. µ-minor and _minor values
+// are decimal strings; quantities are integers.
+
+const Unit = z.enum(['piece', 'g', 'ml']);
+
+// -------------------------------------------------------------------------------------------------- §4.2
+
+/** §4.2: `todaysCost` on the wire; `source: 'menu'` is labelled "Menu cost" (S18). */
+export const TodaysCostWire = z.object({
+  unit_cost_micro: z.string().regex(/^\d+$/), // µ-minor per stock unit
+  source: z.enum(['mwa', 'menu']),
+  display_per: z.object({ unit: z.enum(['kg', 'l', 'piece']), minor: z.string().regex(/^\d+$/) }),
+});
+export type TodaysCostWire = z.infer<typeof TodaysCostWire>;
+
+// ------------------------------------------------------------------------------------------- pieces (§3.3)
+
+const QtyNum = z.number().int().min(1).max(MAX_QTY);
+const QtyDen = z.number().int().min(1).max(QTY_DEN_MAX).default(1);
+const UnitName = z.string().min(1);
+const Note = z.string().max(200);
+const ReversalNote = z.string().min(1).max(200);
+
+function onePerItem(rows: readonly { stock_item_id: string }[], ctx: z.RefinementCtx, field: string): void {
+  const seen = new Set<string>();
+  rows.forEach((row, i) => {
+    if (seen.has(row.stock_item_id)) ctx.addIssue({ code: 'custom', path: [field, i, 'stock_item_id'], message: 'one line per item' });
+    seen.add(row.stock_item_id);
+  });
+}
+
+// ------------------------------------------------------------------------------------------- §6.1 ReceiveGoods
+
+export const ReceiveGoodsLine = z
+  .object({
+    stock_item_id: InventoryId,
+    unit_name: UnitName,
+    qty_num: QtyNum,
+    qty_den: QtyDen,
+    piece_count: z.number().int().min(1).max(100_000).optional(),
+    price_total_minor: PriceTotalMinor.optional(),
+    confirm_large: z.boolean().optional(),
+  })
+  .strict();
+
+export const ReceiveGoodsPayload = z
+  .object({
+    supplier_name_freetext: z.string().max(60).optional(),
+    lines: z.array(ReceiveGoodsLine).min(1).max(20),
+  })
+  .strict()
+  .superRefine((p, ctx) => onePerItem(p.lines, ctx, 'lines'));
+export type ReceiveGoodsPayload = z.infer<typeof ReceiveGoodsPayload>;
+export type ReceiveGoodsRequest = z.input<typeof ReceiveGoodsPayload>;
+
+export const InventoryMoveResultLine = z.object({
+  stock_item_id: z.string(),
+  qty_stock_units: z.number().int(),
+  todays_cost: TodaysCostWire.nullable(),
+});
+
+export const ReceiveGoodsResult = z.object({ grn_id: z.string(), lines: z.array(InventoryMoveResultLine) });
+export type ReceiveGoodsResult = z.infer<typeof ReceiveGoodsResult>;
+
+// ---------------------------------------------------------------------------------------- §6.2 ReceiveTransfer
+
+export const ReceiveTransferLine = z
+  .object({
+    stock_item_id: InventoryId,
+    unit_name: UnitName,
+    qty_num: QtyNum,
+    qty_den: QtyDen,
+    confirm_large: z.boolean().optional(),
+  })
+  .strict();
+
+export const ReceiveTransferPayload = z
+  .object({
+    from_label: z.string().min(1).max(40),
+    lines: z.array(ReceiveTransferLine).min(1).max(20),
+  })
+  .strict()
+  .superRefine((p, ctx) => onePerItem(p.lines, ctx, 'lines'));
+export type ReceiveTransferPayload = z.infer<typeof ReceiveTransferPayload>;
+export type ReceiveTransferRequest = z.input<typeof ReceiveTransferPayload>;
+
+export const ReceiveTransferResult = z.object({ transfer_id: z.string(), lines: z.array(InventoryMoveResultLine) });
+export type ReceiveTransferResult = z.infer<typeof ReceiveTransferResult>;
+
+// --------------------------------------------------------------------------------------------- §6.3 RecordWaste
+
+const WasteFields = {
+  stage: z.enum(['raw', 'cooked']),
+  stock_item_id: InventoryId,
+  unit_name: UnitName,
+  qty_num: QtyNum,
+  qty_den: QtyDen,
+  reason: z.enum(WASTE_REASONS),
+  note: Note.optional(),
+  confirm_large: z.boolean().optional(),
+};
+
+function otherNeedsNote(p: { reason: string; note?: string | undefined }, ctx: z.RefinementCtx): void {
+  if (p.reason === 'other' && (p.note === undefined || p.note.trim() === '')) {
+    ctx.addIssue({ code: 'custom', path: ['note'], message: "reason 'other' needs a note" });
+  }
+}
+
+/** ⚠️ Changed by 08d v1.0.1 (Dp-4): `business_day_id` only with `stage: 'cooked'` (raw → 400). */
+export const RecordWastePayload = z
+  .object({ ...WasteFields, business_day_id: InventoryId.optional() })
+  .strict()
+  .superRefine((p, ctx) => {
+    otherNeedsNote(p, ctx);
+    if (p.business_day_id !== undefined && p.stage !== 'cooked') {
+      ctx.addIssue({ code: 'custom', path: ['business_day_id'], message: 'business_day_id only with stage cooked' });
+    }
+  });
+export type RecordWastePayload = z.infer<typeof RecordWastePayload>;
+export type RecordWasteRequest = z.input<typeof RecordWastePayload>;
+
+export const RecordWasteResult = z.object({
+  waste_id: z.string(),
+  qty_stock_units: z.number().int(),
+  unit_cost: TodaysCostWire.nullable(),
+});
+export type RecordWasteResult = z.infer<typeof RecordWasteResult>;
+
+// --------------------------------------------------------------------------------------------- §6.4 RecordCount
+
+export const RecordCountEntry = z
+  .object({
+    stock_item_id: InventoryId,
+    qty: z
+      .object({ unit_name: UnitName, qty_num: z.number().int().min(0).max(MAX_QTY), qty_den: QtyDen })
+      .strict()
+      .nullable(), // null = not counted (S9)
+    is_estimated: z.boolean().default(false),
+    confirm_large: z.boolean().optional(),
+  })
+  .strict();
+
+/** Dp-12: the screen always sends `business_day_id`; optional on the wire (default for tests / admin, §6.4). */
+export const RecordCountPayload = z
+  .object({
+    business_day_id: InventoryId.optional(),
+    entries: z.array(RecordCountEntry).min(1).max(20),
+  })
+  .strict()
+  .superRefine((p, ctx) => onePerItem(p.entries, ctx, 'entries'));
+export type RecordCountPayload = z.infer<typeof RecordCountPayload>;
+export type RecordCountRequest = z.input<typeof RecordCountPayload>;
+
+/** ⚠️ Changed by 08d v1.0.1 (Dp-7): no `sheet_out_of_date`; `superseded` = S9 same-day recount. */
+export const RecordCountResult = z.object({
+  business_day_id: z.string(),
+  counts: z.array(z.object({ stock_item_id: z.string(), qty_stock_units: z.number().int().nullable(), superseded: z.boolean() })),
+});
+export type RecordCountResult = z.infer<typeof RecordCountResult>;
+
+// ---------------------------------------------------------------------------------- §6.5 ReverseInventoryEntry
+
+/** A replacement waste takes the reversed event's day: no `business_day_id` of its own (S19). */
+export const WasteReplacement = z.object(WasteFields).strict().superRefine(otherNeedsNote);
+
+/** The reversed command's payload without command fields; matched to the reversed type by the handler (else 400). */
+export const InventoryReplacement = z.union([ReceiveGoodsPayload, ReceiveTransferPayload, WasteReplacement]);
+export type InventoryReplacement = z.infer<typeof InventoryReplacement>;
+
+export const ReverseInventoryEntryPayload = z
+  .object({
+    event_id: InventoryId,
+    note: ReversalNote,
+    replacement: InventoryReplacement.optional(),
+  })
+  .strict();
+export type ReverseInventoryEntryPayload = z.infer<typeof ReverseInventoryEntryPayload>;
+export type ReverseInventoryEntryRequest = z.input<typeof ReverseInventoryEntryPayload>;
+
+/** ⚠️ Changed by 08d v1.0.1 (Dp-2, Dp-7): the replacement's handler-minted id, no `replacement_event_id`, no `sheet_out_of_date`. */
+export const ReplacementRef = z.union([
+  z.object({ grn_id: z.string() }).strict(),
+  z.object({ transfer_id: z.string() }).strict(),
+  z.object({ waste_id: z.string() }).strict(),
+]);
+export const ReverseInventoryEntryResult = z.object({
+  reversed_event_id: z.string(),
+  replacement_ref: ReplacementRef.optional(),
+  items: z.array(z.object({ stock_item_id: z.string(), todays_cost: TodaysCostWire.nullable() })),
+});
+export type ReverseInventoryEntryResult = z.infer<typeof ReverseInventoryEntryResult>;
+
+// ----------------------------------------------------------------------------------------- §6.7 CloseDailySheet
+
+/** ⚠️ Changed by 08d v1.0.1 (Dp-7): no `supersedes` / `note` (08d-3); `.strict()` refuses them. */
+export const CloseDailySheetPayload = z
+  .object({
+    business_day_id: InventoryId,
+    confirm_moves_after_count: z.boolean().optional(),
+  })
+  .strict();
+export type CloseDailySheetPayload = z.infer<typeof CloseDailySheetPayload>;
+
+export const FlagSummary = z.object({
+  over: z.number().int().nonnegative(),
+  under: z.number().int().nonnegative(),
+  unreliable: z.number().int().nonnegative(),
+  ok: z.number().int().nonnegative(),
+});
+export type FlagSummary = z.infer<typeof FlagSummary>;
+
+export const CloseDailySheetResult = z.object({
+  event_id: z.string(),
+  business_day_id: z.string(),
+  items: z.array(DailySheetItem),
+  flag_summary: FlagSummary,
+});
+export type CloseDailySheetResult = z.infer<typeof CloseDailySheetResult>;
+
+// ------------------------------------------------------------------- §6.6 GET /queries/inventory-day (device)
+
+export const InventoryDayQuery = z.object({ business_day_id: InventoryId.optional() });
+
+export const InventoryCountWire = z.object({
+  qty_stock_units: z.number().int().nullable(),
+  is_estimated: z.boolean(),
+  counted_by_name: z.string().nullable(),
+  counted_at: z.number().int(),
+});
+export type InventoryCountWire = z.infer<typeof InventoryCountWire>;
+
+/** A unit the item can be entered in (08a resolveUnit): num / den stock units per unit, decimal strings (BIGINT). */
+export const InventoryUnitWire = z.object({ unit_name: z.string(), num: DecimalString, den: DecimalString });
+
+export const InventoryDayResponse = z.object({
+  business_day_id: z.string(),
+  business_date: InventoryBusinessDate,
+  day_state: z.enum(['open', 'closed']),
+  sheet: z.object({ event_id: z.string(), flag_summary: FlagSummary, out_of_date: z.boolean() }).nullable(),
+  required_frozen: z.boolean(),
+  no_longer_tracked: z.array(z.string()),
+  a_items: z.array(
+    z.object({
+      stock_item_id: z.string(),
+      name: z.string(),
+      code: z.string().nullable(),
+      stock_unit: Unit,
+      units: z.array(InventoryUnitWire),
+      must_weigh_on_receipt: z.boolean(),
+      track_piece_count: z.boolean(),
+      todays_cost: TodaysCostWire.nullable(),
+      received: z.number().int(),
+      received_pieces: z.number().int(),
+      transfer_in: z.number().int(),
+      user_waste_raw: z.number().int(),
+      count: InventoryCountWire.nullable(),
+      moves_after_count: z.boolean(),
+    }),
+  ),
+  cooked_items: z.array(
+    z.object({
+      stock_item_id: z.string(),
+      name: z.string(),
+      stock_unit: Unit,
+      user_waste: z.number().int(),
+      count: InventoryCountWire.nullable(),
+      moves_after_count: z.boolean(),
+    }),
+  ),
+  ignored_ticked: z.array(z.object({ stock_item_id: z.string(), name: z.string(), reason: z.enum(['uses_no_a_item', 'no_recipe']) })),
+  dropped: z.number().int().nonnegative(),
+  my_entries: z.array(
+    z.object({
+      event_id: z.string(),
+      type: z.enum(['GoodsReceived', 'StockTransferReceived', 'WasteRecorded', 'CountRecorded']),
+      summary: z.string(),
+      reversible: z.boolean(),
+    }),
+  ),
+});
+export type InventoryDayResponse = z.infer<typeof InventoryDayResponse>;
+
+// ------------------------------------------- §6.8 GET /queries/daily-sheets?from=&to= (device; Dp-9: last 14 default)
+
+export const DailySheetsQuery = z.object({ from: InventoryBusinessDate.optional(), to: InventoryBusinessDate.optional() });
+
+export const DailySheetsResponse = z.object({
+  sheets: z.array(
+    z.object({
+      business_day_id: z.string(),
+      business_date: InventoryBusinessDate,
+      flag_summary: FlagSummary,
+      out_of_date: z.boolean(),
+      closed_by: z.string().nullable(),
+      closed_at: z.number().int(),
+    }),
+  ),
+});
+export type DailySheetsResponse = z.infer<typeof DailySheetsResponse>;
+
+// ------------------------------------------- §6.9 GET /queries/daily-sheet?business_day_id= (device; Dp-9, Dp-10)
+
+export const DailySheetQuery = z.object({ business_day_id: InventoryId });
+
+/** The current sheet + the period's moves (piece_count, reversed lines and replacements marked) + counts with
+ *  "counted by". No supersedes history in the pilot (Dp-7). */
+export const DailySheetResponse = z.object({
+  event_id: z.string(),
+  sheet: DailySheetClosedPayload,
+  closed_by: z.string().nullable(),
+  closed_at: z.number().int(),
+  moves: z.array(
+    z.object({
+      event_id: z.string(),
+      event_type: z.enum(['GoodsReceived', 'StockTransferReceived', 'WasteRecorded']),
+      stage: z.enum(['raw', 'cooked']).nullable(),
+      stock_item_id: z.string(),
+      qty_stock_units: z.number().int(),
+      piece_count: z.number().int().nullable(),
+      unit_cost_micro: DecimalString.nullable(),
+      unit_cost_source: z.enum(['mwa', 'menu']).nullable(),
+      reversed: z.boolean(),
+      replaces_event_id: z.string().nullable(),
+      recorded_by_name: z.string().nullable(),
+      recorded_at: z.number().int(),
+    }),
+  ),
+  counts: z.array(
+    z.object({
+      stock_item_id: z.string(),
+      qty_stock_units: z.number().int().nullable(),
+      is_estimated: z.boolean(),
+      counted_by_name: z.string().nullable(),
+      counted_at: z.number().int(),
+    }),
+  ),
+});
+export type DailySheetResponse = z.infer<typeof DailySheetResponse>;

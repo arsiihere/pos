@@ -1,0 +1,126 @@
+{
+  "event_id": "01J00000000000000000000001",
+  "tenant_id": "01J00000000000000000000002",
+  "branch_id": "01J00000000000000000000003",
+  "schema_version": 1,
+  "occurred_at": 1761000000000,
+  "recorded_at": 1761000000000,
+  "actor_id": "01J00000000000000000000040",
+  "device_id": "01J00000000000000000000050",
+  "seq": 1,
+  "stream_type": "inventory",
+  "stream_id": "sheet:01J00000000000000000000030",
+  "event_type": "DailySheetClosed",
+  "payload": {
+    "business_day_id": "01J00000000000000000000030",
+    "business_date": "2025-10-20",
+    "period_business_day_ids": [
+      "01J00000000000000000000030"
+    ],
+    "required": {
+      "a_item_ids": [
+        "BEEF",
+        "GHEE",
+        "PAYE",
+        "TP-1"
+      ],
+      "cooked_item_ids": [
+        "PAYE-COOKED"
+      ]
+    },
+    "excluded": [
+      {
+        "stock_item_id": "TP-1",
+        "reason": "no_longer_tracked"
+      }
+    ],
+    "settings": {
+      "pct_bp": 300,
+      "value_minor": "50000"
+    },
+    "coverage_bp": 10000,
+    "items": [
+      {
+        "stock_item_id": "BEEF",
+        "opening": 5000,
+        "received": 12000,
+        "transfer_in": 0,
+        "user_waste": 0,
+        "closing": 6000,
+        "closing_raw": 6000,
+        "closing_cooked_equiv": 0,
+        "actual_usage": 11000,
+        "sold": 10400,
+        "comp": 0,
+        "void_waste": 200,
+        "staff_meal": 0,
+        "theoretical_usage": 10600,
+        "sold_after_count_qty": 0,
+        "variance_qty": 400,
+        "variance_bp": 377,
+        "variance_value_minor": "62000",
+        "unit_cost_micro": "155000000",
+        "unit_cost_source": "mwa",
+        "cost_from": "close",
+        "variance_flag": "over",
+        "flag": "over",
+        "unreliable_reasons": []
+      },
+      {
+        "stock_item_id": "GHEE",
+        "opening": 2000,
+        "received": 0,
+        "transfer_in": 0,
+        "user_waste": 500,
+        "closing": 1450,
+        "closing_raw": 1400,
+        "closing_cooked_equiv": 50,
+        "actual_usage": 50,
+        "sold": 47,
+        "comp": 0,
+        "void_waste": 0,
+        "staff_meal": 0,
+        "theoretical_usage": 47,
+        "sold_after_count_qty": 0,
+        "variance_qty": 3,
+        "variance_bp": 638,
+        "variance_value_minor": "360",
+        "unit_cost_micro": "120000000",
+        "unit_cost_source": "mwa",
+        "cost_from": "close",
+        "variance_flag": "ok",
+        "flag": "ok",
+        "unreliable_reasons": []
+      },
+      {
+        "stock_item_id": "PAYE",
+        "opening": null,
+        "received": 18500,
+        "transfer_in": 0,
+        "user_waste": 0,
+        "closing": 2800,
+        "closing_raw": 0,
+        "closing_cooked_equiv": 2800,
+        "actual_usage": null,
+        "sold": 15200,
+        "comp": 0,
+        "void_waste": 0,
+        "staff_meal": 0,
+        "theoretical_usage": 15200,
+        "sold_after_count_qty": 1200,
+        "variance_qty": null,
+        "variance_bp": null,
+        "variance_value_minor": null,
+        "unit_cost_micro": "180000000",
+        "unit_cost_source": "mwa",
+        "cost_from": "close",
+        "variance_flag": null,
+        "flag": "unreliable",
+        "unreliable_reasons": [
+          "baseline",
+          "sales_after_count"
+        ]
+      }
+    ]
+  }
+}
