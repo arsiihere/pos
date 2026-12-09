@@ -13,7 +13,8 @@ import { currentDirectory } from '../../src/auth/guards';
 import { post, type Reply, type Who } from '../billing/fixtures';
 import { statementCounter } from '../helpers/statement-counter';
 import { useInventory } from './fixtures/peak-day';
-import { appendSheet, closeSheetDay, nextSheetDay, sheetInventory, startSheetKit, STORE, SX, type SheetKit } from './fixtures/sheet';
+import { seedDirectory } from '../helpers/test-hub';
+import { appendSheet, closeSheetDay, nextSheetDay, sheetDirectory, sheetInventory, startSheetKit, STORE, SX, type SheetKit } from './fixtures/sheet';
 
 let kit: SheetKit | undefined;
 let counter: ReturnType<typeof statementCounter> | undefined;
@@ -172,7 +173,14 @@ describe('[08d #15] GET /queries/inventory-day (Part D §6.6)', () => {
       ['CountRecorded', false],
       ['CountRecorded', false],
     ]);
-    expect(d.my_entries.every((e) => e.summary.length > 0)).toBe(true);
+    expect(d.my_entries.map((e) => e.summary)).toEqual([
+      `${SX.beef} 10000 g, ${SX.paye} 18500 g`,
+      `${SX.beef} 500 g`,
+      `${SX.payeCooked} 2 piece`,
+      `${SX.beef} 9000 g`,
+      `${SX.payeCooked} 14 piece`,
+      `${SX.ghee} –`,
+    ]);
 
     // the Manager sees his own three receipts and the transfer only
     const m = await view(k.manager);
@@ -224,6 +232,7 @@ describe('[08d #15] GET /queries/inventory-day (Part D §6.6)', () => {
     const cashier = await dayView(k.cashier);
     expect(cashier.status).toBe(403);
     expect(cashier.error?.code).toBe('PERMISSION_DENIED');
+    expect(cashier.error?.details).toEqual({ permission: 'receive-stock', grant: 'not_granted' });
     expect(cashier.statements).toBe(0);
     const entry = currentConfigEntry()!;
     swapBranchConfig({ ...entry, config: { ...entry.config, inventory: undefined } as BranchConfig }); // S2: no `inventory` key
@@ -295,6 +304,28 @@ describe('[08d #15] GET /queries/inventory-day (Part D §6.6)', () => {
     expect(beef.stock_unit).toBe('piece');
     // only the piece receipt; the g receipt, g waste and g count are left out
     expect(beef).toMatchObject({ received: 3, received_pieces: 0, transfer_in: 0, user_waste_raw: 0, count: null, moves_after_count: false });
+  });
+
+  it('[08d #15] a cooked waste after the cooked count → moves_after_count true', async () => {
+    const k = await start();
+    ok(await count(k.storeKeeper, [{ stock_item_id: SX.payeCooked, qty: { unit_name: 'piece', qty_num: 14 } }]));
+    ok(await waste(k.storeKeeper, { stage: 'cooked', stock_item_id: SX.payeCooked, unit_name: 'piece', qty_num: 3, reason: 'burnt' }));
+    const cooked = cookedItem(await view(k.storeKeeper), SX.payeCooked);
+    expect(cooked).toMatchObject({ user_waste: 3, moves_after_count: true });
+    expect(cooked.count?.qty_stock_units).toBe(14);
+  });
+
+  it('[08d #15] my_entries.reversible false when the actor lacks reverse-inventory-entry (S19)', async () => {
+    const k = await start();
+    const dir = await sheetDirectory();
+    await seedDirectory(k.hub, {
+      ...dir,
+      directory_version: dir.directory_version + 1,
+      staff: dir.staff.map((s) => (s.staff_id === STORE.staff ? { ...s, denied_permissions: ['reverse-inventory-entry'] } : s)),
+    });
+    ok(await receive(k.storeKeeper, [{ stock_item_id: SX.beef, unit_name: 'kg', qty_num: 2 }]));
+    const d = await view(k.storeKeeper);
+    expect(d.my_entries.map((e) => [e.type, e.reversible])).toEqual([['GoodsReceived', false]]);
   });
 
   it('[08d #15] no engine read: the handler never touches the engine state', async () => {

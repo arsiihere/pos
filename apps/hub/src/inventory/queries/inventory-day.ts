@@ -116,7 +116,9 @@ const MOVE_EVENT: Record<MoveRow['move'], EntryType> = {
 function requireAnyInventoryPermission(ctx: QueryCtx): string {
   const staffId = ctx.session?.staff_id ?? null;
   if (staffId === null || !INVENTORY_PERMISSIONS.some((p) => ctx.directory.resolve(staffId, p).grant === 'allowed')) {
-    throw new DomainError('PERMISSION_DENIED', { permissions: [...INVENTORY_PERMISSIONS] });
+    // hub any-of convention (billing/queries/bill.ts, fiscal/status.ts): the first key and its grant
+    const permission = INVENTORY_PERMISSIONS[0];
+    throw new DomainError('PERMISSION_DENIED', { permission, grant: staffId === null ? 'not_granted' : ctx.directory.resolve(staffId, permission).grant });
   }
   return staffId;
 }
@@ -232,11 +234,11 @@ export function inventoryDay(ctx: QueryCtx, q: { business_day_id?: string | unde
       e = { seq: m.seq, type: MOVE_EVENT[m.move], parts: [] };
       mine.set(m.event_id, e);
     }
-    e.parts.push(`${itemName(m.stock_item_id)} ${m.qty_stock_units}`);
+    e.parts.push(`${itemName(m.stock_item_id)} ${m.qty_stock_units} ${m.stock_unit}`);
   }
   for (const c of counts) {
     if (c.counted_by !== me) continue;
-    mine.set(c.event_id, { seq: c.seq, type: 'CountRecorded', parts: [`${itemName(c.stock_item_id)} ${c.qty_stock_units ?? '–'}`] });
+    mine.set(c.event_id, { seq: c.seq, type: 'CountRecorded', parts: [c.qty_stock_units === null ? `${itemName(c.stock_item_id)} –` : `${itemName(c.stock_item_id)} ${c.qty_stock_units} ${c.stock_unit ?? ''}`.trimEnd()] });
   }
   const my_entries = [...mine.entries()]
     .sort((a, b) => a[1].seq - b[1].seq)
