@@ -1,0 +1,405 @@
+import {
+  foldItemCost,
+  onHand,
+  stepItemCost,
+  initialFoldState,
+  type ItemFoldState,
+  type ItemStep,
+  type Unit,
+} from '@pos/domain';
+import type {
+  CountRecordedPayload,
+  DailySheetClosedPayload,
+  GoodsReceivedPayload,
+  InventoryEntryReversedPayload,
+  PosEvent,
+  StockTransferReceivedPayload,
+  WasteRecordedPayload,
+} from '@pos/events';
+import type Database from 'better-sqlite3';
+import type { Projection, ProjectionRegistry } from '../../projections/registry.js';
+
+// 08 v1.4 Part D §5.2 "Projection group", Dp-13, Dp-2, S7, S9, S19, §6.1–§6.5 "apply" (D§11 step 6; 08d plan h1). ONE
+// projection `inventory` (one name, one checkpoint, one `reset`, one catch-up) over the six inventory event types into
+// the six tables of 0043. Apply order per event: moves / count history / counts / day set → item cost → sheets. Every
+// event's apply first reads its own `day_seq` (`events.seq` by PK, 1 statement, v0.3 m-1). Live and catch-up (and so a
+// rebuild: `reset` + catch-up) run this same code, so the tables are a pure function of the events (test #22).
+//
+// Per-event statements (metered by rebuild.int.test.ts):
+//   GoodsReceived / StockTransferReceived / WasteRecorded   1 + 2 × lines   (move insert + cost upsert, `stepItemCost`)
+//   … as a replacement (`replaces_event_id`, Dp-2)            1 + lines + 3 × items (insert with the reversed event's
+//                                                             `order_seq`; recompute each item; never a tail step)
+//   CountRecorded                                            1 + 2 + 1 cost upsert (raw or cooked, G-5) (+1 day-set
+//                                                             INSERT OR IGNORE when it carries `required_set`)
+//   InventoryEntryReversed                                   1 + 1 (mark reversed) + 3 × reversed items
+//   DailySheetClosed                                         1 + 1 (`daily_sheets` upsert, out_of_date = 0)
+// A live step needs the item's current fold state: the move / count-history INSERT returns it (`RETURNING` a scalar
+// subquery on `inventory_item_cost`), so the read is part of the insert statement (no extra statement). This holds
+// only while no trigger exists on these tables and no statement upserts `inventory_item_cost` together with the insert:
+// the subquery must see the row as the previous event's apply left it.
+// A recompute = 1 moves read (not reversed) + 1 count-history read, in `(order_seq, seq)` order, `foldItemCost`, 1 upsert.
+//
+// No snapshot read (owner G-6): the tables are a pure function of the events, whatever config is applied (or none, as
+// in boot catch-up before step 5). Packets fold like any item (a priced line moves the average; "a packet's cost is
+// always its menu cost" is `todaysCost`'s rule, h2). Raw vs cooked count = the day's frozen set
+// (`required_set` of the day's first CountRecorded → `inventory_day_sets.cooked_item_ids`); cooked waste = `stage`.
+// µ-minor values TEXT (decimal strings); `price_total_minor` INTEGER as §5.2 (≤ 10¹⁰); quantities INTEGER.
+
+export const INVENTORY_PROJECTION = 'inventory';
+
+export const INVENTORY_EVENT_TYPES = [
+  'GoodsReceived',
+  'StockTransferReceived',
+  'WasteRecorded',
+  'CountRecorded',
+  'InventoryEntryReversed',
+  'DailySheetClosed',
+] as const;
+
+export const INVENTORY_TABLES = [
+  'inventory_moves',
+  'inventory_count_history',
+  'inventory_counts',
+  'inventory_day_sets',
+  'inventory_item_cost',
+  'daily_sheets',
+] as const;
+
+/** Warnings (ids only, §7): a fallback taken. console.warn as JSON (the apply-directory.ts pattern; no logger binding). */
+export type InventoryWarn = (fields: Record<string, string | number>, msg: string) => void;
+
+const consoleWarn: InventoryWarn = (fields, msg) => console.warn(JSON.stringify({ msg, ...fields }));
+
+type MoveKind = 'received' | 'transfer_in' | 'waste_raw' | 'waste_cooked';
+
+interface MoveLine {
+  line_no: number;
+  stock_item_id: string;
+  move: MoveKind;
+  qty: number;
+  piece_count: number | null;
+  price_total_minor: string | null;
+  unit_cost_micro: string | null;
+  unit_cost_source: string | null;
+}
+
+const DAY_SEQ = `SELECT seq FROM events WHERE event_id = ? AND event_type = 'BusinessDayOpened'`;
+
+const MOVE_COLUMNS = `(event_id, line_no, business_day_id, day_seq, stock_item_id, move, qty_stock_units, piece_count,
+  price_total_minor, unit_cost_micro, unit_cost_source, actor_id, seq, order_seq)`;
+const MOVE_VALUES = `@event_id, @line_no, @business_day_id, @day_seq, @stock_item_id, @move, @qty, @piece_count,
+  @price_total_minor, @unit_cost_micro, @unit_cost_source, @actor_id, @seq`;
+
+/** A live move: its own seq is its order_seq; returns the item's fold state as it stood before this line. */
+const INSERT_MOVE = `INSERT INTO inventory_moves ${MOVE_COLUMNS} VALUES (${MOVE_VALUES}, @seq)
+  RETURNING (SELECT fold_state FROM inventory_item_cost WHERE stock_item_id = @stock_item_id) AS fold_state`;
+
+/** v0.4 N-1 / Dp-2: a replacement line takes the reversed event's order_seq, read from its inventory_moves rows. */
+const INSERT_REPLACEMENT_MOVE = `INSERT INTO inventory_moves ${MOVE_COLUMNS} VALUES (${MOVE_VALUES},
+  COALESCE((SELECT MIN(order_seq) FROM inventory_moves WHERE event_id = @replaces_event_id), @seq))
+  RETURNING (SELECT MIN(order_seq) FROM inventory_moves WHERE event_id = @replaces_event_id) IS NULL AS fell_back`;
+
+/** 1 when the item is in that day's frozen cooked set (S2 / v0.4 N-2): the same rule live and on recompute. */
+const IN_COOKED_SET = (day: string, item: string) =>
+  `EXISTS (SELECT 1 FROM inventory_day_sets d, json_each(d.cooked_item_ids) j WHERE d.business_day_id = ${day} AND j.value = ${item})`;
+
+const INSERT_COUNT_HISTORY = `INSERT INTO inventory_count_history (event_id, business_day_id, day_seq, stock_item_id, qty_stock_units, seq)
+  VALUES (@event_id, @business_day_id, @day_seq, @stock_item_id, @qty, @seq)
+  RETURNING (SELECT fold_state FROM inventory_item_cost WHERE stock_item_id = @stock_item_id) AS fold_state,
+    ${IN_COOKED_SET('@business_day_id', '@stock_item_id')} AS cooked`;
+
+const UPSERT_COUNT = `INSERT INTO inventory_counts
+  (business_day_id, day_seq, stock_item_id, qty_stock_units, is_estimated, counted_by, counted_at, event_id, seq)
+  VALUES (@business_day_id, @day_seq, @stock_item_id, @qty, @is_estimated, @actor_id, @at, @event_id, @seq)
+  ON CONFLICT (business_day_id, stock_item_id) DO UPDATE SET
+    day_seq = excluded.day_seq, qty_stock_units = excluded.qty_stock_units, is_estimated = excluded.is_estimated,
+    counted_by = excluded.counted_by, counted_at = excluded.counted_at, event_id = excluded.event_id, seq = excluded.seq`;
+
+const INSERT_DAY_SET = `INSERT OR IGNORE INTO inventory_day_sets (business_day_id, a_item_ids, cooked_item_ids, frozen_seq)
+  VALUES (?, ?, ?, ?)`;
+
+const UPSERT_COST = `INSERT INTO inventory_item_cost (stock_item_id, fold_state, avg_micro, on_hand_stock_units, max_seen, updated_seq)
+  VALUES (@stock_item_id, @fold_state, @avg_micro, @on_hand, @max_seen, @seq)
+  ON CONFLICT (stock_item_id) DO UPDATE SET
+    fold_state = excluded.fold_state, avg_micro = excluded.avg_micro, on_hand_stock_units = excluded.on_hand_stock_units,
+    max_seen = excluded.max_seen, updated_seq = excluded.updated_seq`;
+
+const MARK_REVERSED = 'UPDATE inventory_moves SET reversed = 1 WHERE event_id = ? RETURNING stock_item_id';
+
+const ITEM_MOVES = `SELECT move, qty_stock_units, price_total_minor, day_seq, order_seq, seq FROM inventory_moves
+  WHERE stock_item_id = ? AND reversed = 0 ORDER BY order_seq, seq`;
+
+const ITEM_COUNTS = `SELECT h.day_seq, h.qty_stock_units, h.seq, ${IN_COOKED_SET('h.business_day_id', 'h.stock_item_id')} AS cooked
+  FROM inventory_count_history h WHERE h.stock_item_id = ? ORDER BY h.seq`;
+
+const UPSERT_SHEET = `INSERT INTO daily_sheets
+  (business_day_id, day_seq, business_date, event_id, supersedes, flag_summary, out_of_date, closed_by, closed_at, payload_json, seq)
+  VALUES (@business_day_id, @day_seq, @business_date, @event_id, @supersedes, @flag_summary, 0, @actor_id, @at, @payload_json, @seq)
+  ON CONFLICT (business_day_id) DO UPDATE SET
+    day_seq = excluded.day_seq, business_date = excluded.business_date, event_id = excluded.event_id,
+    supersedes = excluded.supersedes, flag_summary = excluded.flag_summary, out_of_date = 0,
+    closed_by = excluded.closed_by, closed_at = excluded.closed_at, payload_json = excluded.payload_json, seq = excluded.seq`;
+
+/** The fold state as stored: fixed key order, so equal states are equal strings (live = recompute = rebuild). */
+function stateJson(s: ItemFoldState): string {
+  return JSON.stringify({
+    avg_micro: s.avg_micro,
+    anchor: s.anchor === null ? null : { day_seq: s.anchor.day_seq, order_seq: s.anchor.order_seq, qty: s.anchor.qty },
+    pending: s.pending.map((p) => ({ day_seq: p.day_seq, order_seq: p.order_seq, qty_signed: p.qty_signed })),
+    max_seen: s.max_seen,
+  });
+}
+
+function parseState(json: string | null | undefined): ItemFoldState {
+  if (typeof json !== 'string') return initialFoldState();
+  return { ...initialFoldState(), ...(JSON.parse(json) as Partial<ItemFoldState>) };
+}
+
+/** Phase 0 G-7 made `stock_unit` required on ItemStep; until the rows store the line's unit, every step carries one
+ * fixed unit (the fold stays unit-blind, as before G-7). */
+const UNIT_BLIND: Unit = 'g';
+
+function moveStep(
+  m: MoveKind,
+  qty: number,
+  price: string | null,
+  at: { day_seq: number; order_seq: number; seq: number; stock_unit: Unit },
+): ItemStep {
+  if (m === 'waste_cooked') return { kind: 'cooked_waste', ...at, qty };
+  return { kind: 'move', ...at, qty_signed: m === 'waste_raw' ? -qty : qty, price_total_minor: price };
+}
+
+function priceBind(p: string | null): bigint | null {
+  return p === null ? null : BigInt(p);
+}
+
+function movesOf(e: PosEvent): { lines: MoveLine[]; replaces: string | undefined } {
+  switch (e.event_type) {
+    case 'GoodsReceived': {
+      const p = e.payload as GoodsReceivedPayload;
+      return {
+        replaces: p.replaces_event_id,
+        lines: p.lines.map((l) => ({
+          line_no: l.line_no,
+          stock_item_id: l.stock_item_id,
+          move: 'received',
+          qty: l.qty_stock_units,
+          piece_count: l.piece_count ?? null,
+          price_total_minor: l.price_total_minor ?? null,
+          unit_cost_micro: null,
+          unit_cost_source: null,
+        })),
+      };
+    }
+    case 'StockTransferReceived': {
+      const p = e.payload as StockTransferReceivedPayload;
+      return {
+        replaces: p.replaces_event_id,
+        lines: p.lines.map((l) => ({
+          line_no: l.line_no,
+          stock_item_id: l.stock_item_id,
+          move: 'transfer_in',
+          qty: l.qty_stock_units,
+          piece_count: null,
+          price_total_minor: null,
+          unit_cost_micro: l.unit_cost_micro,
+          unit_cost_source: l.unit_cost_source,
+        })),
+      };
+    }
+    default: {
+      const p = e.payload as WasteRecordedPayload;
+      return {
+        replaces: p.replaces_event_id,
+        lines: [
+          {
+            line_no: 1,
+            stock_item_id: p.stock_item_id,
+            move: p.stage === 'raw' ? 'waste_raw' : 'waste_cooked',
+            qty: p.qty_stock_units,
+            piece_count: null,
+            price_total_minor: null,
+            unit_cost_micro: p.unit_cost_micro,
+            unit_cost_source: p.unit_cost_source,
+          },
+        ],
+      };
+    }
+  }
+}
+
+export function inventoryProjection(o: { warn?: InventoryWarn } = {}): Projection {
+  const warn = o.warn ?? consoleWarn;
+
+  function daySeq(tx: Database.Database, e: PosEvent, business_day_id: string): number {
+    const seq = tx.prepare(DAY_SEQ).pluck().get(business_day_id) as number | undefined;
+    // the commands check the day before append; an id that is no BusinessDayOpened folds at the event's own seq (never
+    // throws), with a warning
+    if (seq === undefined) warn({ event_id: e.event_id, business_day_id, seq: e.seq }, 'inventory.day_seq_fallback');
+    return seq ?? e.seq;
+  }
+
+  function upsertCost(tx: Database.Database, stock_item_id: string, s: ItemFoldState, seq: number): void {
+    tx.prepare(UPSERT_COST).run({
+      stock_item_id,
+      fold_state: stateJson(s),
+      avg_micro: s.avg_micro,
+      on_hand: onHand(s),
+      max_seen: s.max_seen,
+      seq,
+    });
+  }
+
+  /** S19 / Dp-2: the item's steps from the tables (reversed lines left out), folded from the start. 3 statements. */
+  function recompute(tx: Database.Database, stock_item_id: string, seq: number): void {
+    const moves = tx.prepare(ITEM_MOVES).all(stock_item_id) as Array<{
+      move: MoveKind;
+      qty_stock_units: number;
+      price_total_minor: number | bigint | null;
+      day_seq: number;
+      order_seq: number;
+      seq: number;
+    }>;
+    const counts = tx.prepare(ITEM_COUNTS).all(stock_item_id) as Array<{ day_seq: number; qty_stock_units: number | null; seq: number; cooked: number }>;
+    const steps: ItemStep[] = [
+      ...moves.map((m) =>
+        moveStep(m.move, m.qty_stock_units, m.price_total_minor === null ? null : String(m.price_total_minor), {
+          day_seq: m.day_seq,
+          order_seq: m.order_seq,
+          seq: m.seq,
+          stock_unit: UNIT_BLIND,
+        }),
+      ),
+      ...counts.map(
+        (c): ItemStep => ({
+          kind: c.cooked === 1 ? 'cooked_count' : 'raw_count',
+          day_seq: c.day_seq,
+          order_seq: c.seq,
+          seq: c.seq,
+          stock_unit: UNIT_BLIND,
+          qty: c.qty_stock_units,
+        }),
+      ),
+    ];
+    upsertCost(tx, stock_item_id, foldItemCost(steps), seq);
+  }
+
+  function applyMoves(tx: Database.Database, e: PosEvent): void {
+    const p = e.payload as { business_day_id: string };
+    const day_seq = daySeq(tx, e, p.business_day_id);
+    const { lines, replaces } = movesOf(e);
+    const base = { event_id: e.event_id, business_day_id: p.business_day_id, day_seq, actor_id: e.actor_id ?? '', seq: e.seq };
+    const bind = (l: MoveLine) => ({
+      ...base,
+      line_no: l.line_no,
+      stock_item_id: l.stock_item_id,
+      move: l.move,
+      qty: l.qty,
+      piece_count: l.piece_count,
+      price_total_minor: priceBind(l.price_total_minor),
+      unit_cost_micro: l.unit_cost_micro,
+      unit_cost_source: l.unit_cost_source,
+    });
+    if (replaces !== undefined) {
+      // Dp-2 / S19: a replacement keeps the reversed entry's place in the fold; its items are recomputed, never stepped
+      const insert = tx.prepare(INSERT_REPLACEMENT_MOVE);
+      for (const l of lines) {
+        const row = insert.get({ ...bind(l), replaces_event_id: replaces }) as { fell_back: number };
+        if (row.fell_back === 1) warn({ event_id: e.event_id, replaces_event_id: replaces, seq: e.seq }, 'inventory.replacement_order_seq_fallback');
+      }
+      for (const id of [...new Set(lines.map((l) => l.stock_item_id))].sort()) recompute(tx, id, e.seq);
+      return;
+    }
+    for (const l of lines) {
+      const row = tx.prepare(INSERT_MOVE).get(bind(l)) as { fold_state: string | null };
+      const step = moveStep(l.move, l.qty, l.price_total_minor, { day_seq, order_seq: e.seq, seq: e.seq, stock_unit: UNIT_BLIND });
+      upsertCost(tx, l.stock_item_id, stepItemCost(parseState(row.fold_state), step), e.seq);
+    }
+  }
+
+  function applyCount(tx: Database.Database, e: PosEvent): void {
+    const p = e.payload as CountRecordedPayload;
+    const day_seq = daySeq(tx, e, p.business_day_id);
+    const bind = {
+      event_id: e.event_id,
+      business_day_id: p.business_day_id,
+      day_seq,
+      stock_item_id: p.stock_item_id,
+      qty: p.qty_stock_units,
+      seq: e.seq,
+    };
+    const row = tx.prepare(INSERT_COUNT_HISTORY).get(bind) as { fold_state: string | null; cooked: number };
+    tx.prepare(UPSERT_COUNT).run({ ...bind, is_estimated: p.is_estimated ? 1 : 0, actor_id: e.actor_id ?? '', at: e.recorded_at });
+    if (p.required_set !== undefined) {
+      tx.prepare(INSERT_DAY_SET).run(p.business_day_id, JSON.stringify(p.required_set.a_item_ids), JSON.stringify(p.required_set.cooked_item_ids), e.seq);
+    }
+    // §6.4: a raw (A-item) count re-anchors the item's MWA on_hand (S7); a cooked count raises the cooked item's own
+    // max_seen (§5.2, S19 guard; owner G-5 2026-12-09) — always 1 upsert per entry, a null count included (the fold
+    // leaves the state as it was). Cooked = in the day's frozen cooked set: the day's first count carries it in its
+    // payload (its day-set row is written just above); later counts read it in the history insert's RETURNING (G-6).
+    const cooked = p.required_set !== undefined ? p.required_set.cooked_item_ids.includes(p.stock_item_id) : row.cooked === 1;
+    const kind = cooked ? 'cooked_count' : 'raw_count';
+    const step: ItemStep = { kind, day_seq, order_seq: e.seq, seq: e.seq, stock_unit: UNIT_BLIND, qty: p.qty_stock_units };
+    upsertCost(tx, p.stock_item_id, stepItemCost(parseState(row.fold_state), step), e.seq);
+  }
+
+  function applyReversal(tx: Database.Database, e: PosEvent): void {
+    const p = e.payload as InventoryEntryReversedPayload;
+    daySeq(tx, e, p.business_day_id); // (read, unused) Dp-2 / Dp-13: each event's apply reads its own day_seq
+    const rows = tx.prepare(MARK_REVERSED).all(p.reversed_event_id) as Array<{ stock_item_id: string }>;
+    for (const id of [...new Set(rows.map((r) => r.stock_item_id))].sort()) recompute(tx, id, e.seq);
+  }
+
+  function applySheet(tx: Database.Database, e: PosEvent): void {
+    const p = e.payload as DailySheetClosedPayload;
+    const day_seq = daySeq(tx, e, p.business_day_id);
+    const summary = { over: 0, under: 0, unreliable: 0, ok: 0 };
+    for (const item of p.items) summary[item.flag] += 1;
+    tx.prepare(UPSERT_SHEET).run({
+      business_day_id: p.business_day_id,
+      day_seq,
+      business_date: p.business_date,
+      event_id: e.event_id,
+      supersedes: p.supersedes ?? null,
+      flag_summary: JSON.stringify(summary),
+      actor_id: e.actor_id ?? '',
+      at: e.recorded_at,
+      payload_json: JSON.stringify(p),
+      seq: e.seq,
+    });
+  }
+
+  return {
+    name: INVENTORY_PROJECTION,
+    eventTypes: [...INVENTORY_EVENT_TYPES],
+    apply(tx, e) {
+      switch (e.event_type) {
+        case 'GoodsReceived':
+        case 'StockTransferReceived':
+        case 'WasteRecorded':
+          applyMoves(tx, e);
+          return;
+        case 'CountRecorded':
+          applyCount(tx, e);
+          return;
+        case 'InventoryEntryReversed':
+          applyReversal(tx, e);
+          return;
+        case 'DailySheetClosed':
+          applySheet(tx, e);
+          return;
+        default:
+          return;
+      }
+    },
+    reset(tx) {
+      for (const t of INVENTORY_TABLES) tx.prepare(`DELETE FROM ${t}`).run();
+    },
+  };
+}
+
+/** D§5.2: inside registerHubProjections (boot, the test hub, the big fixture); reads only its own tables and `events`
+ * (no config, no other projection, G-6). */
+export function registerInventoryProjection(projections: ProjectionRegistry): void {
+  projections.register(inventoryProjection());
+}
