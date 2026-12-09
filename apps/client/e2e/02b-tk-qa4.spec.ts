@@ -138,40 +138,55 @@ test('[QA-R4 UX-8; 01d v1.3.11 #130] an alert banner on the takeaway screen cove
     expect(login.status(), await login.text()).toBe(200);
     const session = ((await login.json()) as { data: { session_token: string } }).data.session_token;
     const headers = { ...dev, 'X-Session-Token': session };
-    // the test alert closes 10 hub-minutes after its raise (01d A14) and this hub is shared: a parallel spec moving its
-    // clock can expire it mid-check (flake, lead 9 Dec) — the check below sends it again whenever the banner is gone
-    let sends = 0;
-    const sendTest = async (): Promise<void> => {
-      sends += 1;
-      const sent = await page.request.post(`${h.baseURL}/commands/send-test-alert`, {
-        headers,
-        // eslint-disable-next-line no-restricted-syntax -- the e2e client has no Clock; the hub stamps its own time
-        data: { command_id: `e2e-qa4-tiles-${info.project.name}-${process.pid}-${sends}`, tenant_id: h.tenant_id, branch_id: h.branch_id, command_type: 'SendTestAlert', payload: { target: { kind: 'device', device_id: device.device_id } }, occurred_at: Date.now(), actor_id: 'S_MGR', device_id: h.device2.device_id },
-      });
-      expect(sent.status(), await sent.text()).toBe(200);
-    };
-    await sendTest();
-    await expect(page.locator('.abns .abn').first()).toBeVisible({ timeout: 15_000 });
-    await expect(async () => {
-      if ((await page.locator('.abns .abn').count()) === 0) {
-        await sendTest();
-        await expect(page.locator('.abns .abn').first()).toBeVisible({ timeout: 5_000 });
-      }
-      const hit = await page.evaluate(() => {
+    // ⚠️ 01d v1.3.27 #132 (board G-6, lead 9 Dec): checked on EVERY animation frame the banner is on screen, from its
+    // first — never by a poll that can outlive it (the banner hides itself after 4–6 s). A recorder in the page reads,
+    // each frame (rAF: before the frame paints, after React's commit), which visible menu tiles the stack overlaps.
+    await page.evaluate(() => {
+      const w = window as unknown as { __abnRec: { frames: number; first: string[] | null; hits: Array<{ frame: number; names: string[] }>; stop: boolean } };
+      w.__abnRec = { frames: 0, first: null, hits: [], stop: false };
+      const tick = () => {
+        const rec = w.__abnRec;
+        if (rec.stop) return;
         const banner = document.querySelector('.abns');
-        if (banner === null) return ['(no banner)'];
-        const stack = banner.getBoundingClientRect();
-        const area = document.querySelector('.osc--tk .menu > .items')?.getBoundingClientRect();
-        if (area === undefined) return [];
-        return [...document.querySelectorAll('.osc--tk .menu .mi')]
-          .map((e) => ({ name: e.getAttribute('aria-label'), r: e.getBoundingClientRect() }))
-          // only what shows: inside the scrolling tile area
-          .map(({ name, r }) => ({ name, top: Math.max(r.top, area.top), bottom: Math.min(r.bottom, area.bottom), left: r.left, right: r.right }))
-          .filter((r) => r.bottom > r.top && r.left < stack.right && r.right > stack.left && r.top < stack.bottom && r.bottom > stack.top)
-          .map((r) => r.name);
-      });
-      expect(hit, 'tiles under the banner').toEqual([]);
-    }).toPass({ timeout: 10_000 });
+        if (banner !== null && banner.querySelector('.abn') !== null) {
+          rec.frames += 1;
+          const stack = banner.getBoundingClientRect();
+          const area = document.querySelector('.osc--tk .menu > .items')?.getBoundingClientRect();
+          const names =
+            area === undefined
+              ? ['(no tile area)']
+              : [...document.querySelectorAll('.osc--tk .menu .mi')]
+                  .map((el) => ({ name: el.getAttribute('aria-label') ?? '?', r: el.getBoundingClientRect() }))
+                  // only what shows: inside the scrolling tile area
+                  .map(({ name, r }) => ({ name, top: Math.max(r.top, area.top), bottom: Math.min(r.bottom, area.bottom), left: r.left, right: r.right }))
+                  .filter((r) => r.bottom > r.top && r.left < stack.right && r.right > stack.left && r.top < stack.bottom && r.bottom > stack.top)
+                  .map((r) => r.name);
+          if (rec.first === null) rec.first = names;
+          if (names.length > 0) rec.hits.push({ frame: rec.frames, names });
+        }
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    const sent = await page.request.post(`${h.baseURL}/commands/send-test-alert`, {
+      headers,
+      // eslint-disable-next-line no-restricted-syntax -- the e2e client has no Clock; the hub stamps its own time
+      data: { command_id: `e2e-qa4-tiles-${info.project.name}-${process.pid}-${info.repeatEachIndex}`, tenant_id: h.tenant_id, branch_id: h.branch_id, command_type: 'SendTestAlert', payload: { target: { kind: 'device', device_id: device.device_id } }, occurred_at: Date.now(), actor_id: 'S_MGR', device_id: h.device2.device_id },
+    });
+    expect(sent.status(), await sent.text()).toBe(200);
+    // the banner shows, then a few frames of it are recorded (never longer than it stays: 4–6 s)
+    const rec = () => page.evaluate(() => (window as unknown as { __abnRec: { frames: number; first: string[] | null; hits: Array<{ frame: number; names: string[] }> } }).__abnRec);
+    await expect.poll(async () => (await rec()).frames, { timeout: 15_000, message: 'UX-8: the alert banner never drew a frame on the takeaway screen' }).toBeGreaterThan(0);
+    // then while it shows: up to 10 frames, or until it hides itself (a loaded machine draws only a few frames in 4–6 s)
+    await expect
+      .poll(async () => (await rec()).frames >= 10 || (await page.locator('.abns .abn').count()) === 0, { timeout: 15_000 })
+      .toBe(true);
+    const r = await rec();
+    await page.evaluate(() => {
+      (window as unknown as { __abnRec: { stop: boolean } }).__abnRec.stop = true;
+    });
+    expect(r.first, 'UX-8: tiles under the banner on its FIRST frame').toEqual([]);
+    expect(r.hits.slice(0, 5), `UX-8: tiles under the banner on ${r.hits.length} of ${r.frames} frames`).toEqual([]);
     await page.request.post(`${h.baseURL}/auth/logout`, { headers, data: {} });
   } finally {
     await signOut(page, info, lang);
