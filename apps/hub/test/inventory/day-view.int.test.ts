@@ -15,7 +15,7 @@ import { statementCounter } from '../helpers/statement-counter';
 import { useInventory } from './fixtures/peak-day';
 import { seedDirectory } from '../helpers/test-hub';
 import { STAFF } from '../voids/fixtures';
-import { appendSheet, closeSheetDay, nextSheetDay, sheetDirectory, sheetInventory, startSheetKit, STORE, SX, type SheetKit } from './fixtures/sheet';
+import { appendSheet, closeSheetDay, nextSheetDay, openNextSheetDay, sheetDirectory, sheetInventory, startSheetKit, STORE, SX, type SheetKit } from './fixtures/sheet';
 
 let kit: SheetKit | undefined;
 let counter: ReturnType<typeof statementCounter> | undefined;
@@ -405,5 +405,56 @@ describe('[08d #15] GET /queries/inventory-day (Part D §6.6)', () => {
     expect(out.data.business_day_id).toBe(k.business_day_id);
     expect(out.data.my_entries.length).toBe(6);
     expect(touched).toEqual([]);
+  });
+});
+
+describe('[08d #15] G-18 (a) closable_day (Part D §6.6, additive; folded into the Dp-11 day row, 6 statements)', () => {
+  /** view() + the field is on the wire (the schema parses it back unchanged). */
+  async function closable(who: Who, business_day_id?: string): Promise<Day['closable_day']> {
+    const d = await view(who, business_day_id);
+    expect(d, 'closable_day is on the wire').toHaveProperty('closable_day');
+    expect(InventoryDayResponse.parse(d).closable_day).toEqual(d.closable_day);
+    return d.closable_day;
+  }
+
+  it('[08d #15] G-18 (a) open D+1, D closed without a sheet → closable_day = D (6 statements)', async () => {
+    const k = await start();
+    // the first day, open, nothing before it → null
+    expect(await closable(k.storeKeeper)).toBeNull();
+    const { closed: d1 } = await nextSheetDay(k);
+    expect(await closable(k.storeKeeper)).toEqual({ business_day_id: d1.business_day_id, business_date: d1.business_date });
+    // the open day asked by id: the same
+    expect(await closable(k.storeKeeper, k.business_day_id)).toEqual({ business_day_id: d1.business_day_id, business_date: d1.business_date });
+  });
+
+  it('[08d #15] G-18 (a) D has a sheet → closable_day null (6 statements)', async () => {
+    const k = await start();
+    const d1 = await closeSheetDay(k);
+    appendSheet(k.hub, d1);
+    await openNextSheetDay(k);
+    expect(await closable(k.storeKeeper)).toBeNull();
+  });
+
+  it('[08d #15] G-18 (a) a later day has a sheet → closable_day null (6 statements)', async () => {
+    const k = await start();
+    // D closed without a sheet, D+1 closed with a sheet, D+2 open: D is before a sheet, D+1 has one
+    await nextSheetDay(k);
+    const d2 = await closeSheetDay(k);
+    appendSheet(k.hub, d2);
+    await openNextSheetDay(k);
+    expect(await closable(k.storeKeeper)).toBeNull();
+  });
+
+  it('[08d #15] G-18 (a) the shown day is closed → closable_day null (6 statements)', async () => {
+    const k = await start();
+    const { closed: d1 } = await nextSheetDay(k);
+    // a closed day asked by id while D+1 is open
+    expect(await closable(k.storeKeeper, d1.business_day_id)).toBeNull();
+    // no open day: the default is the latest closed day without a sheet (D+1), itself closed
+    const d2 = await closeSheetDay(k);
+    const dflt = await view(k.storeKeeper);
+    expect(dflt.business_day_id).toBe(d2.business_day_id);
+    expect(dflt.day_state).toBe('closed');
+    expect(dflt.closable_day).toBeNull();
   });
 });
