@@ -9,9 +9,11 @@
 //  - `close-daily-sheet` is listed-only (05a D-1): on an `everyone` device it is masked (Dp-4's named-day waste → 403;
 //    a person holding only it no longer opens the day view), the four other keys are not;
 //  - Owner / Manager defaults (B-1): both pass every 08d command's static check and open the day view.
-// ReverseInventoryEntry (h5), CloseDailySheet (c1), the sheet queries (c2) and the cloud 0029 grant (cl1) are not on this
-// base: the `it.todo` entries at the end name them. The cloud half of #19 (roles API 422 on `requires_approval`, the
-// default role list) is apps/cloud/test/inventory/permissions.int.test.ts.
+// 08d-2 (h5, c1, c2 below in the stack): ReverseInventoryEntry's own-entry narrowing (S19: own entry, else
+// `close-daily-sheet` through ctx.directory, masked on an `everyone` device), CloseDailySheet (store keeper refused before
+// any read; listed-only; the admin route, 'both' per §6), the sheet queries (Dp-9: `close-daily-sheet` on a listed device
+// or `view-reports` allowed / requires_approval). The cloud half of #19 (roles API 422 on `requires_approval`, the
+// default role list, the 0029 grant to an existing tenant, cl1) is apps/cloud/test/inventory/permissions.int.test.ts.
 import type { Permission } from '@pos/domain';
 import type { BranchConfig, DirectoryInput } from '@pos/events';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -21,7 +23,20 @@ import { post, signInOn, STAFF, type Reply, type Who } from '../billing/fixtures
 import { pinHash } from '../helpers/fixtures';
 import { endSessionNow, openSession, pairDevice, seedDirectory } from '../helpers/test-hub';
 import { meterCommand } from './fixtures/meters';
-import { nextSheetDay, SHEET_KEYS, sheetDirectory, startSheetKit, SX, type SheetKit } from './fixtures/sheet';
+import {
+  appendSheet,
+  closeSheetDay,
+  nextSheetDay,
+  SHEET_A_ITEMS,
+  SHEET_KEYS,
+  SHEET_STOCK_UNITS,
+  sheetDirectory,
+  startSheetKit,
+  STORE,
+  STORE_KEEPER_KEYS,
+  SX,
+  type SheetKit,
+} from './fixtures/sheet';
 
 let kit: SheetKit | undefined;
 
@@ -302,10 +317,226 @@ describe('[08d #19] permissions sweep (S15, §3.2, B-1, D-1)', () => {
       details: { permission: 'receive-stock', grant: 'not_granted' },
     });
   });
+});
 
-  // Not on this base (the re-cut onto module-08d-2 brings them in):
-  it.todo('[08d #19] ReverseInventoryEntry (h5): reverse-inventory-entry reverses one\'s own entry and another\'s through ctx.directory; refused on an everyone device');
-  it.todo('[08d #19] CloseDailySheet (c1): a store keeper (no close-daily-sheet) cannot close; CloseDailySheet is refused on an everyone device');
-  it.todo('[08d #19] daily-sheet / daily-sheets (c2): each needs close-daily-sheet or view-reports');
-  it.todo('[08d #19] cloud 0029 (cl1, B-1 §5.1): an existing tenant\'s Owner and Manager (by default_key) are granted the five 08d keys');
+// ================================================================================================ 08d-2 (h5, c1, c2)
+
+const lastEventId = (type: string): string =>
+  db().prepare('SELECT event_id FROM events WHERE event_type = ? ORDER BY seq DESC LIMIT 1').pluck().get(type) as string;
+const eventCount = (type: string): number => db().prepare('SELECT COUNT(*) FROM events WHERE event_type = ?').pluck().get(type) as number;
+const kg = (stock_item_id: string, qty_num: number) => ({ stock_item_id, unit_name: 'kg', qty_num });
+
+function receive(who: Who, lines: unknown[]): Promise<Reply> {
+  cmdSeq += 1;
+  return post(kit!.hub, who, 'receive-goods', 'ReceiveGoods', { lines }, `perm-rcv-${cmdSeq}`);
+}
+function reverse(who: Who, event_id: string): Promise<Reply> {
+  cmdSeq += 1;
+  return post(kit!.hub, who, 'reverse-inventory-entry', 'ReverseInventoryEntry', { event_id, note: 'typo' }, `perm-rev-${cmdSeq}`);
+}
+function closeSheet(who: Who, business_day_id: string): Promise<Reply> {
+  cmdSeq += 1;
+  return post(kit!.hub, who, 'close-daily-sheet', 'CloseDailySheet', { business_day_id }, `perm-close-${cmdSeq}`);
+}
+
+/** The open day counted (every A-item and PAYE-COOKED, 0 in its stock unit) by the store keeper, then closed (no sheet). */
+async function countedClosedDay(k: SheetKit): Promise<{ business_day_id: string; business_date: string }> {
+  const entries = [...SHEET_A_ITEMS, SX.payeCooked].map((id) => ({ stock_item_id: id, qty: { unit_name: SHEET_STOCK_UNITS[id]!, qty_num: 0 } }));
+  cmdSeq += 1;
+  const r = await post(k.hub, k.storeKeeper, 'record-count', 'RecordCount', { business_day_id: k.business_day_id, entries }, `perm-count-${cmdSeq}`);
+  expect(r.status, JSON.stringify(r.error)).toBe(200);
+  return closeSheetDay(k);
+}
+
+/** POST /admin/commands/close-daily-sheet on an admin session of `staffId` (the session opened on `on`'s listed device). */
+async function adminClose(k: SheetKit, staffId: string, on: Who, business_day_id: string): Promise<{ status: number; code: string | undefined; details: unknown }> {
+  const admin = openSession(k.hub, { kind: 'admin', staffId, deviceId: on.deviceId });
+  cmdSeq += 1;
+  const res = await k.hub.app.inject({
+    method: 'POST',
+    url: '/admin/commands/close-daily-sheet',
+    headers: { authorization: `Bearer ${on.token}`, 'x-admin-session': admin.token },
+    payload: {
+      command_id: `perm-admin-close-${cmdSeq}`,
+      tenant_id: 'tenant-a',
+      branch_id: 'branch-1',
+      command_type: 'CloseDailySheet',
+      payload: { business_day_id },
+      occurred_at: k.hub.clock.branchNow(),
+      actor_id: staffId,
+      device_id: on.deviceId,
+    },
+  });
+  const body = res.json() as { error?: { code: string; details: unknown } };
+  return { status: res.statusCode, code: body.error?.code, details: body.error?.details };
+}
+
+/** sheetDirectory() + a hub admin (access-hub-admin) holding no 08d key (S_ADMIN_ONLY). */
+async function adminOnlyDirectory(): Promise<DirectoryInput> {
+  const dir = await sheetDirectory();
+  const ttl = dir.roles[0]!.session_idle_ttl_ms;
+  return {
+    ...dir,
+    directory_version: dir.directory_version + 1,
+    roles: [
+      ...dir.roles,
+      {
+        role_id: 'R_ADMIN_ONLY',
+        name: 'Hub admin',
+        session_idle_ttl_ms: ttl,
+        permissions: [{ permission: 'access-hub-admin', grant_type: 'allowed', approver_role_id: null, approver_role_ids: [], scope: 'branch' }],
+      },
+    ],
+    staff: [
+      ...dir.staff,
+      { staff_id: 'S_ADMIN_ONLY', display_name: 'Hub admin', pin_hash: await pinHash('7777'), role_ids: ['R_ADMIN_ONLY'], denied_permissions: [], lead_staff_id: null, floor_ids: [] },
+    ],
+  };
+}
+
+/** singleKeyDirectory() + a person holding only `view-reports` allowed (S_REPORTS) and one holding it as requires_approval (S_REPORTS_APPROVAL). */
+async function readerDirectory(): Promise<DirectoryInput> {
+  const dir = await singleKeyDirectory();
+  const hash = await pinHash('6666');
+  const ttl = dir.roles[0]!.session_idle_ttl_ms;
+  const role = (role_id: string, approval: boolean) => ({
+    role_id,
+    name: role_id,
+    session_idle_ttl_ms: ttl,
+    permissions: [
+      approval
+        ? { permission: 'view-reports' as const, grant_type: 'requires_approval' as const, approver_role_id: 'R_MGR', approver_role_ids: ['R_MGR'], scope: 'branch' as const }
+        : { permission: 'view-reports' as const, grant_type: 'allowed' as const, approver_role_id: null, approver_role_ids: [], scope: 'branch' as const },
+    ],
+  });
+  const person = (staff_id: string, role_id: string) => ({ staff_id, display_name: staff_id, pin_hash: hash, role_ids: [role_id], denied_permissions: [], lead_staff_id: null, floor_ids: [] });
+  return {
+    ...dir,
+    directory_version: dir.directory_version + 1,
+    roles: [...dir.roles, role('R_REPORTS', false), role('R_REPORTS_APPROVAL', true)],
+    staff: [...dir.staff, person('S_REPORTS', 'R_REPORTS'), person('S_REPORTS_APPROVAL', 'R_REPORTS_APPROVAL')],
+  };
+}
+
+/** GET /queries/<resource> as `who` (device session). */
+async function sheetQuery(who: Who, path: string): Promise<{ status: number; code: string | undefined; details: Record<string, unknown> | undefined }> {
+  const res = await kit!.hub.app.inject({ method: 'GET', url: `/queries/${path}`, headers: { authorization: `Bearer ${who.token}`, 'x-session-token': who.sessionToken } });
+  const body = res.json() as { error?: { code: string; details: Record<string, unknown> } };
+  return { status: res.statusCode, code: body.error?.code, details: body.error?.details };
+}
+
+/** Signs people in one at a time on `device` (a device holds one staff session): ends the previous person's session. */
+function signedInOne(device: { deviceId: string; token: string }, listedProfile: boolean): (staffId: string) => Who {
+  let current: Who | undefined;
+  return (staffId) => {
+    if (current !== undefined) endSessionNow(kit!.hub, current.sessionId);
+    if (listedProfile) {
+      current = signInOn(kit!.hub, staffId, device);
+    } else {
+      const session = openSession(kit!.hub, { kind: 'staff', staffId, deviceId: device.deviceId, legacyProfile: false });
+      current = { staffId, deviceId: device.deviceId, token: device.token, sessionId: session.sessionId, sessionToken: session.token };
+    }
+    return current;
+  };
+}
+
+describe('[08d #19] permissions sweep, 08d-2: ReverseInventoryEntry, CloseDailySheet, the sheet queries (S15, S19, D-1, Dp-9)', () => {
+  it('[08d #19] ReverseInventoryEntry (S19): the store keeper reverses his own entry; another person\'s → 403 not_own_entry (the handler\'s narrowing); a close-daily-sheet holder reverses it on a listed device, not on an everyone device (masked)', async () => {
+    kit = await startSheetKit();
+    const meter = meterCommand(kit.hub, 'reverse-inventory-entry');
+    // own entry: reverse-inventory-entry alone is enough
+    expect((await receive(kit.storeKeeper, [kg(SX.beef, 2)])).status).toBe(200);
+    const own = await reverse(kit.storeKeeper, lastEventId('GoodsReceived'));
+    expect(own.status, JSON.stringify(own.error)).toBe(200);
+    expect(eventCount('InventoryEntryReversed')).toBe(1);
+    // another person's entry: the store keeper passes the static check, the handler refuses
+    expect((await receive(kit.manager, [kg(SX.ghee, 2)])).status).toBe(200);
+    const theirs = lastEventId('GoodsReceived');
+    const calls = meter.calls;
+    const denied = await reverse(kit.storeKeeper, theirs);
+    expect([denied.status, denied.error]).toEqual([403, { code: 'PERMISSION_DENIED', details: { reason: 'not_own_entry' } }]);
+    expect(meter.calls, 'past the static check: the handler ran').toBe(calls + 1);
+    // the Manager holds close-daily-sheet: on an everyone device it is masked (listed-only), so another's entry is refused
+    expect((await receive(kit.storeKeeper, [kg(SX.beef, 3)])).status).toBe(200);
+    const keepers = lastEventId('GoodsReceived');
+    const everyone = onEveryoneDevice(kit, STAFF.manager);
+    const masked = await reverse(everyone, keepers);
+    expect([masked.status, masked.error]).toEqual([403, { code: 'PERMISSION_DENIED', details: { reason: 'not_own_entry' } }]);
+    expect(eventCount('InventoryEntryReversed')).toBe(1);
+    // ... while his own entry needs no close-daily-sheet: accepted on the everyone device
+    const ownThere = await reverse(everyone, theirs);
+    expect(ownThere.status, JSON.stringify(ownThere.error)).toBe(200);
+    // on his listed device the store keeper's entry is accepted
+    const listed = await reverse(kit.manager, keepers);
+    expect(listed.status, JSON.stringify(listed.error)).toBe(200);
+    expect(listed.events.map((e) => [e.event_type, e.actor_id])).toEqual([['InventoryEntryReversed', STAFF.manager]]);
+    expect(eventCount('InventoryEntryReversed')).toBe(3);
+  });
+
+  it('[08d #19] ReverseInventoryEntry: a person holding only close-daily-sheet (no reverse-inventory-entry) → 403 { permission: reverse-inventory-entry } before any read', async () => {
+    kit = await startSheetKit();
+    expect((await receive(kit.storeKeeper, [kg(SX.beef, 2)])).status).toBe(200);
+    const entry = lastEventId('GoodsReceived');
+    const people = await singleKeyPeople(kit);
+    const meter = meterCommand(kit.hub, 'reverse-inventory-entry');
+    const r = await reverse(people('close-daily-sheet'), entry);
+    expect([r.status, r.error]).toEqual([403, { code: 'PERMISSION_DENIED', details: { permission: 'reverse-inventory-entry', grant: 'not_granted' } }]);
+    expect(meter.calls).toBe(0);
+    expect(eventCount('InventoryEntryReversed')).toBe(0);
+  });
+
+  it('[08d #19] CloseDailySheet: the store keeper (four keys) → 403 before any read; a close-daily-sheet holder on an everyone device → 403 listed_device_only (D-1); the admin route (\'both\'): a hub admin without the key refused, the Owner closes; the Manager on his listed device passes the static check', async () => {
+    kit = await startSheetKit();
+    const day = await countedClosedDay(kit);
+    const meter = meterCommand(kit.hub, 'close-daily-sheet');
+    const sk = await closeSheet(kit.storeKeeper, day.business_day_id);
+    expect([sk.status, sk.error]).toEqual([403, { code: 'PERMISSION_DENIED', details: { permission: 'close-daily-sheet', grant: 'not_granted' } }]);
+    const everyone = onEveryoneDevice(kit, STAFF.manager);
+    const masked = await closeSheet(everyone, day.business_day_id);
+    expect([masked.status, masked.error]).toEqual([
+      403,
+      { code: 'PERMISSION_DENIED', details: { permission: 'close-daily-sheet', grant: 'not_granted', reason: 'listed_device_only' } },
+    ]);
+    // the admin route: the store keeper has no admin session at all (access-hub-admin); a hub admin without
+    // close-daily-sheet meets the command's own static check
+    const skAdmin = await adminClose(kit, STORE.staff, kit.storeKeeper, day.business_day_id);
+    expect(skAdmin).toEqual({ status: 403, code: 'PERMISSION_DENIED', details: { permission: 'access-hub-admin' } });
+    await seedDirectory(kit.hub, await adminOnlyDirectory());
+    const adminOnly = await adminClose(kit, 'S_ADMIN_ONLY', kit.owner, day.business_day_id);
+    expect(adminOnly).toEqual({ status: 403, code: 'PERMISSION_DENIED', details: { permission: 'close-daily-sheet', grant: 'not_granted' } });
+    expect(meter.calls, 'every refusal came before the handler').toBe(0);
+    expect(eventCount('DailySheetClosed')).toBe(0);
+    // the admin route reaches the handler for the Owner ('both', §6 Batch 2/3 note), and the sheet is closed
+    const ownerAdmin = await adminClose(kit, 'S_OWNER', kit.owner, day.business_day_id);
+    expect(ownerAdmin, JSON.stringify(ownerAdmin)).toEqual({ status: 200, code: undefined, details: undefined });
+    expect(meter.calls).toBe(1);
+    expect(eventCount('DailySheetClosed')).toBe(1);
+    // the Manager on his listed device passes the static check: the handler answers the day rule (Dp-7)
+    const listed = await closeSheet(kit.manager, day.business_day_id);
+    expect([listed.status, listed.error]).toEqual([409, { code: 'INVENTORY_DAY_NOT_ALLOWED', details: { business_day_id: day.business_day_id, reason: 'has_sheet' } }]);
+    expect(meter.calls).toBe(2);
+  });
+
+  it('[08d #19] GET /queries/daily-sheets and /queries/daily-sheet (Dp-9): close-daily-sheet on a listed device or view-reports (allowed or requires_approval) → 200; else 403 { permission: close-daily-sheet, grant }', async () => {
+    kit = await startSheetKit();
+    const closed = await closeSheetDay(kit);
+    appendSheet(kit.hub, closed);
+    await seedDirectory(kit.hub, await readerDirectory());
+    // one listed and one everyone tablet, people signed in one at a time (few pairings: AD-19)
+    const listed = signedInOne(pairDevice(kit.hub, { type: 'tablet', name: 'Reader tablet' }), true);
+    const everyone = signedInOne(pairDevice(kit.hub, { type: 'tablet', name: 'Store tablet', profile: { access: 'everyone', screens: ['inventory'] } }), false);
+    const paths = ['daily-sheets', `daily-sheet?business_day_id=${closed.business_day_id}`];
+    const both = async (who: Who) => Promise.all(paths.map((p) => sheetQuery(who, p)));
+    const OK = { status: 200, code: undefined, details: undefined };
+    const refused = { status: 403, code: 'PERMISSION_DENIED', details: { permission: 'close-daily-sheet', grant: 'not_granted' } };
+
+    for (const staffId of ['S_K_close-daily-sheet', 'S_REPORTS', 'S_REPORTS_APPROVAL', STAFF.manager]) expect(await both(listed(staffId)), staffId).toEqual([OK, OK]);
+    for (const key of STORE_KEEPER_KEYS) expect(await both(listed(`S_K_${key}`)), key).toEqual([refused, refused]);
+    expect(await both(kit.storeKeeper), 'store keeper').toEqual([refused, refused]);
+    expect(await both(kit.cashier), 'cashier').toEqual([refused, refused]);
+    // close-daily-sheet is listed-only: masked on an everyone device; view-reports is not
+    expect(await both(everyone('S_K_close-daily-sheet')), 'close key, everyone device').toEqual([refused, refused]);
+    expect(await both(everyone('S_REPORTS')), 'view-reports, everyone device').toEqual([OK, OK]);
+    expect(await both(everyone('S_REPORTS_APPROVAL')), 'view-reports approval, everyone device').toEqual([OK, OK]);
+  });
 });
