@@ -410,3 +410,9 @@
 .pu.staff:has(main.dn-floor:not(.dn-floor--p)) .abns:not(.abns--phone):not(.abns--wide),
 .pu.staff:has(.osc:not(.osc--tk) > .cart) .abns:not(.abns--phone):not(.abns--wide) { inset-inline-end: 12px; width: 376px; }
 .pu.staff:has(main.dn-floor--k) .abns:not(.abns--phone):not(.abns--wide) { width: 456px; }
+/* ⚠️ 01d v1.3.28 #133 (golden service 7, D1-8): a table's sheet over the floor or the order screen (a route sheet,
+   under the alert layer, 01d §3.13.6a) moves the stack off the sheet: the column's room never pushes
+   it onto the sheet's rows. The sheet takes the inline end, so the stack goes to the inline start, over the floor
+   under the scrim (nothing there can be tapped while the sheet is open). !important over the room hook's inline top. */
+.pu.staff:has(main.dn-floor:not(.dn-floor--p)):has(.scrim--route) .abns:not(.abns--phone):not(.abns--wide),
+.pu.staff:has(.osc:not(.osc--tk) > .cart):has(.scrim--route) .abns:not(.abns--phone):not(.abns--wide) { top: 92px !important; inset-inline-start: 20px; inset-inline-end: auto; width: 470px; }

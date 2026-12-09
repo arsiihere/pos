@@ -13,8 +13,8 @@ import { hub, signInOn, signOut, type Lang } from './02b-support';
 const TABLE = 'R120';
 const runsHere = (info: TestInfo) => test.skip(info.project.name !== 'tablet-landscape', 'the tablet floor and its dine order screen');
 
-async function record(page: Page): Promise<void> {
-  await page.evaluate(() => {
+async function record(page: Page, within: string | null): Promise<void> {
+  await page.evaluate((within) => {
     type Rec = { frames: number; first: string[] | null; hits: Array<{ frame: number; names: string[] }>; stop: boolean };
     const w = window as unknown as { __abnRec: Rec };
     w.__abnRec = { frames: 0, first: null, hits: [], stop: false };
@@ -43,7 +43,8 @@ async function record(page: Page): Promise<void> {
       if (stackEl !== null && stackEl.querySelector('.abn') !== null) {
         rec.frames += 1;
         const s = stackEl.getBoundingClientRect();
-        const names = [...document.querySelectorAll('button, [role="button"], a[href], input, select, textarea')]
+        // with a sheet open, only its own buttons can be tapped (the screen under it sits behind its scrim)
+        const names = [...(within === null ? document : (document.querySelector(within) ?? document)).querySelectorAll('button, [role="button"], a[href], input, select, textarea')]
           .filter((el) => !stackEl.contains(el) && el.closest('[aria-hidden="true"], [inert]') === null)
           .filter((el) => getComputedStyle(el).visibility !== 'hidden')
           .map((el) => ({ el, r: clipOf(el) }))
@@ -56,11 +57,11 @@ async function record(page: Page): Promise<void> {
       requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
-  });
+  }, within);
 }
 
-async function bannerCoversNothing(page: Page, info: TestInfo, where: string): Promise<void> {
-  await record(page);
+async function bannerCoversNothing(page: Page, info: TestInfo, where: string, within: string | null = null): Promise<void> {
+  await record(page, within);
   const h = hub();
   const dev = { Authorization: `Bearer ${h.device2.token}` };
   const login = await page.request.post(`${h.baseURL}/auth/pin`, { headers: dev, data: { staff_id: 'S_MGR', pin: PIN_MANAGER, takeover: true } });
@@ -115,6 +116,25 @@ test('[QA17 G-6; 01d v1.3.28 #133] an alert banner on the dine order screen cove
     await page.evaluate((t) => (window.location.hash = `#/order/dine_in/${t}?free=1&guests=2&floor=FL-R`), TABLE);
     await expect(page.locator('.osc .menu .mi').first()).toBeVisible();
     await bannerCoversNothing(page, info, 'dine order screen');
+  } finally {
+    await signOut(page, info, lang);
+  }
+});
+
+// ⚠️ 01d v1.3.28 #133 (golden service 7, D1-8): a table's sheet over the floor (a route sheet, under the alert layer by
+// 01d §3.13.6a) keeps the stack where it was before #133 — the room on the floor's column never pushes it onto the sheet's
+// rows (Owais's tap on Bilal's greyed "Guests left" landed on the banner)
+test('[QA17 G-6; 01d v1.3.28 #133] an alert banner over a table\'s sheet on the tablet floor covers none of its buttons', async ({ page }, info) => {
+  runsHere(info);
+  const lang: Lang = 'en';
+  await page.route('**/commands/mark-table-ordering', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, data: { ordering: false } }) }));
+  await signInOn(page, hub().device, lang, 'Owner');
+  try {
+    await page.evaluate(() => (window.location.hash = '#/tables?floor=FL-R'));
+    await page.getByRole('button', { name: new RegExp(`^${TABLE}(,|$)`) }).first().click();
+    const sheet = page.locator('section.tv[role="dialog"]');
+    await expect(sheet).toBeVisible();
+    await bannerCoversNothing(page, info, 'table sheet', 'section.tv[role="dialog"]');
   } finally {
     await signOut(page, info, lang);
   }
