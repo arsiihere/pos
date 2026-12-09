@@ -276,24 +276,30 @@ test('[golden service 29 · QA17-39] a held Roghni Naan round sent from the tabl
   await ui.send(t);
   await expect.poll(async () => (await tileOf(request, bilal, table)).state, { timeout: 15_000 }).not.toBe('FREE');
   const linesOf = (name: string) => Object.values(g.state().lines).filter((l) => g.state().orders?.[l.order_id]?.table_id === tableId(table) && g.hub.deps.db.prepare('SELECT name FROM order_lines WHERE order_item_id = ?').pluck().get(l.order_item_id) === name);
-  const holdRound = async (item: string, n: number) => {
+  const holdRound = async (item: string, n: number, also: Array<[string, number]> = []) => {
     await ui.openTable(t, table, floorOf(table));
     await expect(ui.sheet(t).locator('[data-seat-sheet]'), 'the sheet reads the seated table').toHaveCount(0, { timeout: 15_000 });
     await ui.startRound(t);
+    for (const [name, q] of also) await ui.addItem(t, name, q);
     await ui.addItem(t, item, n);
     await ui.hold(t);
     await ui.dismiss(t);
     await expect.poll(() => linesOf(item).length, { timeout: 15_000 }).toBeGreaterThan(0);
   };
-  // the tablet's Send now: planned like any round
-  await holdRound('Roghni Naan', 2);
+  // the tablet's Send now: planned like any round. ⚠️ owner 2026-12-09 (chunks on a fresh hub): the case QA17-39 is about
+  // is built HERE — the held round is a Mutton Karahi (28 min) with the Roghni Naan, so the naan is planned to finish
+  // WITH the karahi ("food together", 02b DN-B61): its fire time is ahead because of its own round, never because other
+  // steps left the Tandoor busy (a lone naan round on an idle Tandoor fires at its send)
+  await holdRound('Roghni Naan', 2, [['Mutton Karahi — Half', 1]]);
   await ui.openTable(t, table, floorOf(table));
   const sent = t.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/commands/send-held-order'), { timeout: 20_000 });
   await ui.sheet(t).locator('[data-send-held]').first().click();
   expect((await sent).status(), 'SendHeldOrder').toBe(200);
   await ui.dismiss(t);
-  const planned = linesOf('Roghni Naan').filter((l) => l.fired_at === null).map((l) => [l.order_item_id, l.fire_ms] as const);
+  let planned = linesOf('Roghni Naan').filter((l) => l.fired_at === null).map((l) => [l.order_item_id, l.fire_ms] as const);
   expect(planned.length, 'the tablet-sent round is planned ahead (not fired at the send)').toBeGreaterThan(0);
+  const sentAt = g.now();
+  expect(planned.every(([, fire_ms]) => fire_ms > sentAt), `QA17-39: the naan's planned fire is in the future: ${JSON.stringify({ now: sentAt, planned })}`).toBe(true);
   // the pay prompt's Send now on the next held round (as the desk sends it): fired at once, PAID on its Tandoor ticket
   await holdRound('Garlic Naan', 1);
   const mark = g.mark();
@@ -302,6 +308,11 @@ test('[golden service 29 · QA17-39] a held Roghni Naan round sent from the tabl
   expect(atPay.status, JSON.stringify(atPay.body.error)).toBe(200);
   expect.soft(linesOf('Garlic Naan').every((l) => l.fired_at !== null), 'DN-B61: the pay prompt\'s Send now fires at once').toBe(true);
   await expect.poll(() => tickets(mark, 'tandoor').filter((x) => /GARLIC NAAN/.test(x.text) && x.text.includes(EXPECT.paid)).length, { timeout: 15_000, message: 'DN-B61: its Tandoor ticket says PAID' }).toBe(1);
+  // ⚠️ owner 2026-12-09: the garlic pay-prompt Send now re-plans the waiting Roghni Naan 60 s EARLIER (T+24 → T+23) on the
+  // same Tandoor program (seen on a fresh hub; the engine owner is asked). It never fires it; the fire time compared through
+  // Paid is the one right before Paid
+  for (const [id] of planned) expect.soft(g.state().lines[id]?.fired_at ?? null, `QA17-39: ${id} not fired by the garlic Send now`).toBeNull();
+  planned = planned.map(([id]) => [id, g.state().lines[id]!.fire_ms] as const);
   // Paid: the tablet-sent Roghni Naan keeps its planned fire time (no Tandoor ticket for it at pay)
   await payAtHub(request, sana, table);
   for (const [id, fire_ms] of planned) {
@@ -309,4 +320,11 @@ test('[golden service 29 · QA17-39] a held Roghni Naan round sent from the tabl
     expect.soft(g.state().lines[id]?.fire_ms, `QA17-39: ${id} keeps its fire time`).toBe(fire_ms);
   }
   expect.soft(tickets(mark, 'tandoor').some((x) => /ROGHNI NAAN/.test(x.text)), 'QA17-39: no Roghni Naan ticket at pay').toBe(false);
+  // its fire time comes: it fires with its round's tick (by its planned time, within the tick) and its Tandoor ticket prints
+  const dueAt = Math.max(...planned.map(([, fire_ms]) => fire_ms));
+  const unfired = () => planned.filter(([id]) => (g.state().lines[id]?.fired_at ?? null) === null);
+  while (unfired().length > 0 && g.now() < dueAt + 2 * 60_000) await minutes(1);
+  await expect.poll(() => unfired().length, { timeout: 15_000, message: 'QA17-39: the Roghni Naan fires at its planned time' }).toBe(0);
+  for (const [id, fire_ms] of planned) expect.soft((g.state().lines[id]?.fired_at ?? Infinity) - fire_ms, `QA17-39: ${id} fired by its planned time (within the tick)`).toBeLessThanOrEqual(60_000);
+  await expect.poll(() => tickets(mark, 'tandoor').filter((x) => /ROGHNI NAAN/.test(x.text)).length, { timeout: 15_000, message: 'QA17-39: its Tandoor ticket prints once it fires' }).toBe(1);
 });
