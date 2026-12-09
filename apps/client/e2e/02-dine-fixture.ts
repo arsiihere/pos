@@ -222,6 +222,8 @@ export interface DineHub {
   kds: Record<Exclude<StationKey, 'counter' | 'handi'>, DineDevice>;
   /** the hub's print jobs after `mark`, rendered as the paper reads (kitchen tickets and slips: `station_id` set) */
   slips(mark: number): Array<{ kind: string; station_id: string | null; text: string }>;
+  /** ⚠️ 03c v1.0.29 PQ17-1 (QA17-3): a ticket's kitchen paper rendered NOW, as the worker reads it when it sends the job */
+  paperAtSend(ticket_id: string): string;
   mark(): number;
   minutes(n: number): void;
   state(): EngineState;
@@ -347,6 +349,10 @@ export async function bootDineHub(): Promise<DineHub> {
     slips: (mark) => {
       capture();
       return printed.filter((r) => r.rowid > mark).map(({ kind, station_id, text }) => ({ kind, station_id, text }));
+    },
+    paperAtSend: (ticket_id) => {
+      const doc = renderJob({ db: hub.deps.db, state: hub.deps.state.get() as EngineState, now: hub.clock.branchNow(), utc_offset_ms: hubTime(hub.clock).utc_offset_ms, width_cols: 48 }, { kind: 'kitchen', ticket_id, is_reprint: false });
+      return doc === null ? '' : renderText(doc, 48);
     },
     minutes: (n) => hub.clock.advance(n * MIN),
     state: () => hub.deps.state.get() as EngineState,

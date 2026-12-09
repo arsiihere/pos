@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Browser, type Page, type Route } from '@playwright/test';
-import { openSession } from '../../hub/test/helpers/test-hub';
+import { openSession, pairDevice } from '../../hub/test/helpers/test-hub';
 import { bootDineHub, floorOf, itemId, PEOPLE, STATIONS, tableId, type DineDevice, type DineHub, type StationKey, type Who } from './02-dine-fixture';
 import * as ui from './helpers/dine-ui';
 import { notPrintedLinesFailed, printedLinesAcked } from '../../hub/src/ws/print-catch-up';
@@ -1129,7 +1129,10 @@ test('[golden service 18 · QA15-4] the counter removes the held Roghni Naan rou
   await ui.startRound(t);
   await ui.addItem(t, 'Chicken Tikka', 1);
   await ui.send(t);
+  // the sheet opened again must read the seated table, never its free seat sheet of a moment ago
+  await expect.poll(async () => (await tileOf(request, bilal, table)).state, { timeout: 15_000 }).not.toBe('FREE');
   await ui.openTable(t, table, floorOf(table));
+  await expect(ui.sheet(t).locator('[data-seat-sheet]'), 'the sheet reads the seated table').toHaveCount(0, { timeout: 15_000 });
   await ui.startRound(t);
   await ui.addItem(t, 'Roghni Naan', 2);
   await ui.hold(t);
@@ -1342,4 +1345,222 @@ test('[golden service 24 · QA16-26] T-n Karahi + Naan + Handi: the unfired Tand
   await pass.reload();
   kashif.token = await ui.signIn(pass, PEOPLE.kashif.name, PEOPLE.kashif.pin);
   await expect.soft(newestCard(pass, table).locator('.pl', { hasText: 'Naan' }).locator('[data-tag]'), 'QA16-26: after a reload too').toHaveText('Prints when started', { timeout: 15_000 });
+});
+
+// ⚠️ 03c v1.0.29 PQ17-1 · 03b v1.0.32 KQ17-1/2 (QA17-3 MAJOR, lead rulings 9 Dec): at a printer-only station (Handi: no
+// screen) a line marked done before its ticket printed still prints, marked "DONE AT PASS - CHECK BEFORE MAKING"; the
+// Pass asks first ("Not printed yet", Cancel the default) and then shows "Not printed" (warning), never "Prints when started"
+test('[golden service 25 · QA17-3] a Handi line done at the Pass before its ticket printed: "Not printed yet" asks (Cancel sends nothing), Mark done anyway → "Not printed"; the paper still prints it marked DONE AT PASS', async ({ request }) => {
+  const pass = screens['pass']!.page;
+  const { table, page: t } = await freeTable(request, anyFrom(['T3', 'T4', 'T5', 'T6', 'T1', 'T9', 'T10', 'T11']));
+  await openFree(t, table);
+  await ui.startRound(t);
+  await ui.addItem(t, 'Chicken Handi', 1);
+  await ui.send(t);
+  const card = newestCard(pass, table);
+  await expect(card, 'the Handi is on the Pass').toHaveCount(1, { timeout: 15_000 });
+  const order_id = (await card.getAttribute('data-order'))!;
+  await expect.poll(() => g.hub.deps.db.prepare(`SELECT COUNT(*) FROM print_jobs WHERE kind = 'kitchen' AND order_id = ? AND station_id = ?`).pluck().get(order_id, STATIONS.handi.station_id), { timeout: 15_000 }).toBe(1);
+  const line = card.locator('.pl', { hasText: 'Chicken Handi' });
+  const ask = pass.getByRole('dialog', { name: 'Not printed yet' });
+  let doneSent = 0;
+  const count = (r: { request(): { method(): string }; url(): string }) => {
+    if (r.request().method() === 'POST' && r.url().endsWith('/commands/done-item')) doneSent += 1;
+  };
+  // the Handi has no screen: the Pass starts it (the ticket is still not on paper)
+  await line.locator('.btn--start').click();
+  await expect.poll(() => Object.values(g.state().lines).find((l) => l.order_id === order_id && l.station_id === STATIONS.handi.station_id)?.stage, { timeout: 15_000 }).toBe('cooking');
+  await minutes(2);
+  pass.on('response', count);
+  try {
+    await line.locator('.btn--done').click();
+    await expect(ask, 'QA17-3: Done on an unprinted line asks first').toBeVisible({ timeout: 15_000 });
+    await expect.soft(ask).toContainText('The cook may not know about this. Mark done anyway?');
+    await expect.soft(ask.locator('[data-confirm="cancel"]'), 'QA17-3: Cancel is the default').toBeFocused();
+    await ask.locator('[data-confirm="cancel"]').click();
+    await expect(ask).toHaveCount(0);
+    await pass.waitForTimeout(1_000);
+    expect.soft(doneSent, 'QA17-3: Cancel sends nothing').toBe(0);
+    await line.locator('.btn--done').click();
+    await ask.locator('[data-confirm="ok"]').click();
+    // a Done far ahead of the cook time asks the hub's own confirm (KQ2-3): the second tap carries it
+    const confirm = line.locator('.btn--confirm');
+    if (await confirm.waitFor({ state: 'visible', timeout: 3_000 }).then(() => true, () => false)) await confirm.click();
+  } finally {
+    pass.off('response', count);
+  }
+  await expect.poll(() => Object.values(g.state().lines).find((l) => l.order_id === order_id && l.station_id === STATIONS.handi.station_id)?.stage, { timeout: 15_000 }).toBe('done');
+  const chip = line.locator('[data-tag]');
+  await expect.soft(chip, 'QA17-3: a done unprinted line reads Not printed').toHaveText('Not printed', { timeout: 15_000 });
+  await expect.soft(chip, 'QA17-3: in the warning style').toHaveClass(/ptag--warn/);
+  await expect.soft(card, 'QA17-3: never "Prints when started"').not.toContainText('Prints when started');
+  // the worker sends the job now: the paper still carries the line, marked
+  const ticket_id = g.hub.deps.db.prepare(`SELECT ticket_id FROM print_jobs WHERE kind = 'kitchen' AND order_id = ? AND station_id = ?`).pluck().get(order_id, STATIONS.handi.station_id) as string;
+  const paper = g.paperAtSend(ticket_id);
+  expect.soft(paper, 'QA17-3: the done line still prints').toMatch(/1 x CHICKEN HANDI/);
+  expect.soft(paper, 'QA17-3: marked for the cook').toContain('DONE AT PASS - CHECK BEFORE MAKING');
+});
+
+// QA17-3 (retest, lead 9 Dec): a held Roghni Naan round sent with "Send to kitchen" fires and its Tandoor ticket prints
+test('[golden service 26 · QA17-3] a held Roghni Naan round: Send now fires it, the Tandoor screen shows it and its ticket prints', async ({ request }) => {
+  const { table, page: t } = await freeTable(request, anyFrom(['T4', 'T5', 'T6', 'T1', 'T3', 'T9', 'T10', 'T11']));
+  await openFree(t, table);
+  await ui.startRound(t);
+  await ui.addItem(t, 'Chicken Tikka', 1);
+  await ui.send(t);
+  await expect.poll(async () => (await tileOf(request, bilal, table)).state, { timeout: 15_000 }).not.toBe('FREE');
+  await ui.openTable(t, table, floorOf(table));
+  await expect(ui.sheet(t).locator('[data-seat-sheet]'), 'the sheet reads the seated table').toHaveCount(0, { timeout: 15_000 });
+  await ui.startRound(t);
+  await ui.addItem(t, 'Roghni Naan', 2);
+  await ui.hold(t);
+  await ui.dismiss(t);
+  const mark = g.mark();
+  await ui.openTable(t, table, floorOf(table));
+  const send = ui.sheet(t).locator('[data-send-held]');
+  await expect(send, 'the held round offers Send now').toHaveCount(1, { timeout: 15_000 });
+  const sent = t.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/commands/send-held-order'), { timeout: 20_000 });
+  await send.click();
+  expect((await sent).status(), 'SendHeldOrder').toBe(200);
+  await ui.dismiss(t);
+  await minutes(1);
+  await ui.cook(screens['kds:tandoor']!.page, table, 'Roghni Naan');
+  await expect.poll(() => tickets(mark, 'tandoor').filter((s) => /ROGHNI NAAN/.test(s.text)).length, { timeout: 15_000, message: 'QA17-3: the held round prints at Tandoor' }).toBeGreaterThan(0);
+});
+
+// ⚠️ 02b v1.0.52 DN-B61 (QA17-39 MAJOR, lead ruling 9 Dec; changes 05 v1.0.50 S6): paying does NOT fire lines planned to
+// finish together (they keep their fire time); it fires only a round held for payment, and that round goes whole — a bill
+// split by item never splits a kitchen ticket (one ticket per round per station)
+test('[golden service 28 · QA17-39] T-n Karahi + Naan paid early: the Naan keeps its fire time (no Tandoor ticket at pay); a held Roghni Naan ×3 split 2 + 1 across two bills fires whole with the first payment — one FireDispatched, one Tandoor ticket', async ({ request }) => {
+  const { table, page: t } = await freeTable(request, anyFrom(['T5', 'T6', 'T1', 'T3', 'T4', 'T9', 'T10', 'T11']));
+  await openFree(t, table);
+  await ui.startRound(t);
+  await ui.addItem(t, 'Chicken Karahi — Half', 1);
+  await ui.addItem(t, 'Naan', 2);
+  await ui.send(t);
+  await expect.poll(async () => (await tileOf(request, bilal, table)).state, { timeout: 15_000 }).not.toBe('FREE');
+  await ui.openTable(t, table, floorOf(table));
+  await expect(ui.sheet(t).locator('[data-seat-sheet]'), 'the sheet reads the seated table').toHaveCount(0, { timeout: 15_000 });
+  await ui.startRound(t);
+  await ui.addItem(t, 'Roghni Naan', 3);
+  await ui.hold(t);
+  await ui.dismiss(t);
+  const orders = () => Object.values(g.state().orders).filter((o) => o.table_id === tableId(table));
+  const linesOf = (name: string) => Object.values(g.state().lines).filter((l) => orders().some((o) => o.order_id === l.order_id) && l.station_id === STATIONS.tandoor.station_id && g.hub.deps.db.prepare('SELECT name FROM order_lines WHERE order_item_id = ?').pluck().get(l.order_item_id) === name);
+  await expect.poll(() => linesOf('Roghni Naan').length, { timeout: 15_000 }).toBeGreaterThan(0);
+  const naan = linesOf('Naan');
+  expect(naan.length).toBeGreaterThan(0);
+  const planned = naan.map((l) => [l.order_item_id, l.fire_ms] as const);
+  expect(naan.every((l) => l.fired_at === null && (l.fire_ms ?? 0) > g.now()), 'the Naan is planned to finish with the Karahi').toBe(true);
+  // split by item: the held Roghni Naan 2 + 1 across two bills, the rest on bill 2
+  const seating_id = (await tileOf(request, bilal, table)).seating_id!;
+  const bill = await sana.query<{ lines: Array<{ order_item_id: string; units: number; closed_units: number }> }>(request, `bill?seating_id=${seating_id}`);
+  const all = bill.lines.map((l) => ({ order_item_id: l.order_item_id, units: l.units - l.closed_units })).filter((l) => l.units > 0);
+  // the ×3 is three one-unit lines (the round's parts): two on bill 1, the third on bill 2
+  const roghni = linesOf('Roghni Naan').map((l) => l.order_item_id).sort();
+  expect(roghni).toHaveLength(3);
+  const one = new Set(roghni.slice(0, 2));
+  const split = await sana.command(request, 'SetSplits', {
+    bill_ref: { seating_id },
+    mode: 'items',
+    splits: [
+      { split_no: 1, lines: all.filter((l) => one.has(l.order_item_id)) },
+      { split_no: 2, lines: all.filter((l) => !one.has(l.order_item_id)) },
+    ],
+  });
+  expect(split.status, JSON.stringify(split.body.error)).toBe(200);
+  const mark = g.mark();
+  const before = g.hub.deps.db.prepare(`SELECT COUNT(*) FROM events WHERE event_type = 'FireDispatched'`).pluck().get() as number;
+  const v = await sana.query<{ splits: Array<{ split_no: number; totals: { as_paid: { total_minor: number } }; dues?: { cash_due_minor: number } }> }>(request, `bill?seating_id=${seating_id}`);
+  const s1 = v.splits.find((x) => x.split_no === 1)!;
+  const due = s1.dues?.cash_due_minor ?? s1.totals.as_paid.total_minor;
+  const paid = await sana.command(request, 'AddPayment', { bill_ref: { seating_id }, split_no: 1, mode_id: 'cash', direction: 'in', amount_minor: due, expected_due_minor: due, tendered_minor: due });
+  expect(paid.status, JSON.stringify(paid.body.error)).toBe(200);
+  const fires = g.hub.deps.db.prepare(`SELECT payload FROM events WHERE event_type = 'FireDispatched' ORDER BY rowid`).pluck().all().slice(before).map((x) => JSON.parse(x as string) as { order_item_ids: string[]; paid?: boolean });
+  expect.soft(fires.filter((f) => f.paid === true).length, 'QA17-39: one paid fire, the held round whole').toBe(1);
+  expect.soft([...(fires.find((f) => f.paid === true)?.order_item_ids ?? [])].sort(), 'QA17-39: every Roghni Naan unit in it').toEqual(roghni);
+  // the Naan planned with the Karahi keeps its fire time: nothing of it fired or printed by the payment
+  for (const [id, fire_ms] of planned) {
+    expect.soft(g.state().lines[id]?.fired_at ?? null, `QA17-39: ${id} not fired by the payment`).toBeNull();
+    expect.soft(g.state().lines[id]?.fire_ms, `QA17-39: ${id} keeps its fire time`).toBe(fire_ms);
+  }
+  await minutes(1);
+  await ui.cook(screens['kds:tandoor']!.page, table, 'Roghni Naan');
+  await expect.poll(() => tickets(mark, 'tandoor').filter((s) => /ROGHNI NAAN/.test(s.text)).length, { timeout: 15_000, message: 'QA17-39: one Tandoor ticket for the round' }).toBe(1);
+  expect.soft(tickets(mark, 'tandoor').filter((s) => /ROGHNI NAAN/.test(s.text))[0]!.text, 'QA17-39: all three on it').toMatch(/3 x ROGHNI NAAN/);
+  expect.soft(tickets(mark, 'tandoor').some((s) => /^\d+ x NAAN/m.test(s.text)), 'QA17-39: no Naan ticket at pay').toBe(false);
+});
+
+/** the day closed as the desk does at night: unbilled orders carried, open shifts closed (count skipped), cards settled */
+async function closeTheDay(request: APIRequestContext, by: Person): Promise<void> {
+  for (let i = 0; i < 10; i += 1) {
+    const r = await by.command(request, 'CloseBusinessDay', {});
+    if (r.status === 200) return;
+    const d = r.body.error?.details ?? {};
+    const reason = d['reason'];
+    if (reason === 'unbilled_orders') {
+      const ids = (d['orders'] as Array<{ order_id: string }>).map((o) => o.order_id);
+      const c = await by.command(request, 'CarryOverOrders', { order_ids: ids, reason_code: 'customer_will_pay_later' });
+      expect(c.status, `CarryOverOrders: ${JSON.stringify(c.body.error)}`).toBe(200);
+    } else if (reason === 'shift_open') {
+      const s = await sana.query<{ shift: { shift_id: string } | null } & { shift_id?: string }>(request, 'shift');
+      const shift_id = s.shift?.shift_id ?? s.shift_id;
+      expect(shift_id, `an open shift: ${JSON.stringify(d)}`).toBeDefined();
+      const c = await by.command(request, 'CloseShift', { shift_id, skip_count: true, note: 'golden service: count skipped' });
+      expect(c.status, `CloseShift: ${JSON.stringify(c.body.error)}`).toBe(200);
+    } else if (reason === 'card_settlement_missing') {
+      for (const mode_id of d['mode_ids'] as string[]) {
+        const rows = await by.query<Array<{ mode_id: string; pos_total_minor: number }>>(request, 'card-settlement');
+        const row = rows.find((x) => x.mode_id === mode_id);
+        const c = await by.command(request, 'RecordCardSettlement', { mode_id, typed_total_minor: Math.max(0, row?.pos_total_minor ?? 0) });
+        expect(c.status, `RecordCardSettlement: ${JSON.stringify(c.body.error)}`).toBe(200);
+      }
+    } else throw new Error(`the day close is blocked: ${JSON.stringify(r.body.error)}`);
+  }
+  throw new Error('the day did not close');
+}
+
+// ⚠️ QA17-19 (MAJOR, lead ruling 9 Dec: no change to the queue maths — prove the carry): a paid takeaway whose fire time
+// falls after the day close stays in the kitchen's plan across the close and fires at its due time; its ticket prints.
+// LAST: it closes the business day.
+test('[golden service 27 · QA17-19] a paid takeaway Mutton Karahi due after the day close: the day closes, the clock moves on, it fires at its due time and its Karahi ticket prints', async ({ request }) => {
+  seq += 1;
+  const order_id = `GS-TK19-${process.pid}-${seq}`;
+  const lines = [{ key: 'M', item_id: itemId('Mutton Karahi — Half'), quantity: 1 }];
+  const preview = await sana.query<{ pickup_bounds: { earliest_ms: number; latest_ms: number } | null }>(request, `eta-preview?draft=${encodeURIComponent(JSON.stringify({ order_type: 'takeaway', lines }))}`);
+  const bounds = preview.pickup_bounds!;
+  const pickup_at_ms = Math.min(Math.max(g.now() + 90 * 60_000, bounds.earliest_ms), bounds.latest_ms);
+  const placed = await sana.command(request, 'SubmitOrder', { order_id, order_type: 'takeaway', takeaway: { customer_name: 'Walk-in' }, pickup_at_ms, lines: [{ order_item_id: `${order_id}-M`, item_id: itemId('Mutton Karahi — Half'), quantity: 1 }] });
+  expect(placed.status, JSON.stringify(placed.body)).toBe(200);
+  const ref = `order_id=${encodeURIComponent(order_id)}`;
+  const v = await sana.query<{ splits: Array<{ split_no: number; state: string }>; totals_by_mode: Array<{ mode_id: string; total_minor: number }> }>(request, `bill?${ref}`);
+  const due = v.totals_by_mode.find((x) => x.mode_id === 'cash')!.total_minor;
+  const split_no = v.splits.find((x) => x.state === 'open')!.split_no;
+  const paid = await sana.command(request, 'AddPayment', { bill_ref: { order_id }, split_no, mode_id: 'cash', direction: 'in', amount_minor: due, expected_due_minor: due, tendered_minor: due });
+  expect(paid.status, JSON.stringify(paid.body)).toBe(200);
+  const after = await sana.query<{ splits: Array<{ split_no: number; totals: { as_paid: { total_minor: number } } }> }>(request, `bill?${ref}`);
+  const closed = await sana.command(request, 'CloseSplit', { bill_ref: { order_id }, split_no, expected_total_minor: after.splits.find((x) => x.split_no === split_no)!.totals.as_paid.total_minor });
+  expect(closed.status, JSON.stringify(closed.body)).toBe(200);
+  const line = () => g.state().lines[`${order_id}-M`];
+  const fire_ms = line()?.fire_ms ?? 0;
+  expect(fire_ms - g.now(), `its fire time is well ahead: ${JSON.stringify({ now: g.now(), bounds, pickup_at_ms, line: line() })}`).toBeGreaterThan(20 * 60_000);
+  expect.soft(line()?.fired_at ?? null, 'not fired yet').toBeNull();
+
+  // the owner closes the night (a skipped count is the owner's: skip-blind-count)
+  const phone = pairDevice(g.hub, { type: 'phone', ownerStaffId: PEOPLE.arsalan.staff_id, name: 'Arsalan phone' });
+  const arsalan = new Person('arsalan', { token: phone.token, device_id: phone.deviceId, device_type: 'phone' });
+  arsalan.token = openSession(g.hub, { kind: 'staff', staffId: PEOPLE.arsalan.staff_id, deviceId: phone.deviceId }).token;
+  await closeTheDay(request, arsalan);
+  expect(line(), 'QA17-19: the paid takeaway is kept across the close').toBeDefined();
+  expect.soft(line()?.fired_at ?? null, 'still not fired at the close').toBeNull();
+  // the close re-plans the kept order (03a Q13): its due time is the plan's after the close, never later than the pickup needs
+  const planned = line()?.fire_ms ?? 0;
+  expect.soft(planned, 'QA17-19: still planned after the close').toBeGreaterThan(g.now());
+  expect.soft(planned, 'QA17-19: never later than before the close').toBeLessThanOrEqual(fire_ms);
+  const mark = g.mark();
+  while (line()?.fired_at == null && g.now() < planned + 2 * 60_000) await minutes(1);
+  await expect.poll(() => line()?.fired_at ?? null, { timeout: 15_000, message: 'QA17-19: it fires at its due time' }).not.toBeNull();
+  // by its due time: an idle Karahi may take it earlier (03a early fill, up to max_early_ms), never later
+  expect.soft((line()?.fired_at ?? Infinity) - planned, 'QA17-19: fired by its due time (within the tick)').toBeLessThanOrEqual(60_000);
+  await expect.poll(() => tickets(mark, 'karahi').filter((s) => /MUTTON KARAHI/.test(s.text)).length, { timeout: 15_000, message: 'QA17-19: its Karahi ticket prints' }).toBe(1);
 });
