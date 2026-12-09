@@ -45,12 +45,13 @@ SELECT d.event_id AS business_day_id, d.business_date, d.seq AS day_seq, d.next_
   FROM d`;
 
 /** 2. The day's moves; reversed lines are absent (S19), a replacement's lines are on the reversed event's day. */
-const MOVES = `SELECT event_id, stock_item_id, move, qty_stock_units, piece_count, actor_id, seq, order_seq
+const MOVES = `SELECT event_id, stock_item_id, move, stock_unit, qty_stock_units, piece_count, actor_id, seq, order_seq
   FROM inventory_moves WHERE business_day_id = ? AND reversed = 0 ORDER BY seq, line_no`;
 
-/** 3. The day's current counts (S9: the latest per item). */
-const COUNTS = `SELECT event_id, stock_item_id, qty_stock_units, is_estimated, counted_by, counted_at, seq
-  FROM inventory_counts WHERE business_day_id = ? ORDER BY seq`;
+/** 3. The day's current counts (S9: the latest per item), with the count's frozen unit (G-7: its history row). */
+const COUNTS = `SELECT c.event_id, c.stock_item_id, c.qty_stock_units, c.is_estimated, c.counted_by, c.counted_at, c.seq, h.stock_unit
+  FROM inventory_counts c LEFT JOIN inventory_count_history h ON h.event_id = c.event_id
+  WHERE c.business_day_id = ? ORDER BY c.seq`;
 
 /** 4. The day's frozen required set (v0.4 N-2). */
 const DAY_SET = 'SELECT a_item_ids, cooked_item_ids FROM inventory_day_sets WHERE business_day_id = ?';
@@ -76,6 +77,7 @@ interface MoveRow {
   event_id: string;
   stock_item_id: string;
   move: 'received' | 'transfer_in' | 'waste_raw' | 'waste_cooked';
+  stock_unit: string;
   qty_stock_units: number;
   piece_count: number | null;
   actor_id: string;
@@ -91,6 +93,7 @@ interface CountRow {
   counted_by: string;
   counted_at: number;
   seq: number;
+  stock_unit: string | null;
 }
 
 interface SheetRow {
@@ -128,9 +131,14 @@ interface ItemMoves {
   last_order_seq: number;
 }
 
-function sumMoves(moves: readonly MoveRow[]): Map<string, ItemMoves> {
+/**
+ * G-7 (condition 4: g and piece never in one sum) / G-10 (every read compares a row's unit with the item's current
+ * unit): only the rows in the item's current stock unit are summed; rows in another unit are left out (0 statements).
+ */
+function sumMoves(moves: readonly MoveRow[], unitOf: (id: string) => string | undefined): Map<string, ItemMoves> {
   const out = new Map<string, ItemMoves>();
   for (const m of moves) {
+    if (m.stock_unit !== unitOf(m.stock_item_id)) continue;
     let s = out.get(m.stock_item_id);
     if (s === undefined) {
       s = { received: 0, received_pieces: 0, transfer_in: 0, waste_raw: 0, waste_cooked: 0, last_order_seq: 0 };
@@ -163,8 +171,10 @@ export function inventoryDay(ctx: QueryCtx, q: { business_day_id?: string | unde
   ); // 5
   const sheet = db.prepare(SHEET).get({ business_day_id: day.business_day_id, day_seq: day.day_seq }) as SheetRow; // 6
 
-  const sums = sumMoves(moves);
-  const countOf = new Map(counts.map((c) => [c.stock_item_id, c]));
+  const unitOf = (id: string): string | undefined => (inv.sets.a_items.get(id) ?? inv.sets.cooked.get(id))?.stock_unit;
+  const sums = sumMoves(moves, unitOf);
+  // G-7 / G-10: a count in another unit than the item's current one is not shown
+  const countOf = new Map(counts.filter((c) => c.stock_unit === unitOf(c.stock_item_id)).map((c) => [c.stock_item_id, c]));
   const nameOf = (staffId: string): string | null => ctx.directory.get(staffId)?.display_name ?? null;
   const countWire = (c: CountRow | undefined): InventoryCountWire | null =>
     c === undefined ? null : { qty_stock_units: c.qty_stock_units, is_estimated: c.is_estimated === 1, counted_by_name: nameOf(c.counted_by), counted_at: c.counted_at };
