@@ -22,15 +22,15 @@ test.describe.configure({ mode: 'default' });
 test.setTimeout(240_000);
 
 let g: DineHub;
-test.beforeAll(async ({}, info) => {
-  if (info.project.name !== 'tablet-landscape') return;
+test.beforeAll(async () => {
+  if (test.info().project.name !== 'tablet-landscape') return;
   g = await bootDineHub();
 });
 test.afterAll(async () => {
   await g?.close();
 });
-test.beforeEach(({}, info) => {
-  test.skip(info.project.name !== 'tablet-landscape', 'its own dine hub; the viewports are set per test');
+test.beforeEach(() => {
+  test.skip(test.info().project.name !== 'tablet-landscape', 'its own dine hub; the viewports are set per test');
 });
 
 let seq = 0;
@@ -131,6 +131,7 @@ async function record(page: Page, tileName: string): Promise<void> {
   await page.evaluate((tileName) => {
     const w = window as unknown as { __rec: Rec };
     w.__rec = { frames: [], taps: [], upHit: null, stop: false };
+    // eslint-disable-next-line no-restricted-syntax -- the page's own frame clock (the frames are stamped with it)
     document.addEventListener('pointerdown', () => w.__rec.taps.push(performance.now()), true);
     document.addEventListener(
       'pointerup',
@@ -177,6 +178,7 @@ async function record(page: Page, tileName: string): Promise<void> {
         const tileEl = [...document.querySelectorAll('[role="button"], button')].find((el) => new RegExp(`^${tileName}(,|$)`).test(el.getAttribute('aria-label') ?? '')) ?? null;
         const tb = tileEl?.getBoundingClientRect() ?? null;
         rec.frames.push({
+          // eslint-disable-next-line no-restricted-syntax -- the page's own frame clock (taps are stamped with it)
           t: performance.now(),
           cards: cardEls.map((c) => {
             const b = c.getBoundingClientRect();
