@@ -17,6 +17,8 @@ export interface Leftover {
   reason: WasteReason | null;
   note: string;
   sent: { waste: RecordWasteRequest; count: RecordCountRequest } | null;
+  /** the hub answered the waste (stored): Cancel warns that the recount is still needed */
+  waste_saved?: true;
 }
 
 export interface CloseDraft {

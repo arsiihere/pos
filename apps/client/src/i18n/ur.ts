@@ -3174,6 +3174,13 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'inventory.leftover.recount': 'گنتی ہو جائے گی {qty}', // not in strings-table.md; Urdu to confirm
   'inventory.leftover.more_than_count': 'گنتی ({qty}) سے زیادہ', // not in strings-table.md; Urdu to confirm
   'inventory.leftover.save': 'ضائع اور دوبارہ گنتی محفوظ کریں', // not in strings-table.md; Urdu to confirm
+  'inventory.close.last_night': 'گزشتہ رات کی شیٹ بند کریں ({date})', // not in strings-table.md; Urdu to confirm
+  'inventory.close.reopened': 'اگر دن دوبارہ کھولا گیا تھا تو بند کرنے سے پہلے دوبارہ گنیں', // not in strings-table.md; Urdu to confirm
+  'inventory.leftover.whole_only': 'صرف پورے {unit} لکھیں', // not in strings-table.md; Urdu to confirm
+  'inventory.leftover.saved_title': 'ضائع محفوظ ہو گیا', // not in strings-table.md; Urdu to confirm
+  'inventory.leftover.saved_body': 'گنتی کو ابھی دوبارہ گنتی چاہیے — ابھی دوبارہ کوشش کریں، یا بند کر کے یہ چیز دوبارہ گنیں', // not in strings-table.md; Urdu to confirm
+  'inventory.leftover.retry': 'دوبارہ گنتی پھر بھیجیں', // not in strings-table.md; Urdu to confirm
+  'inventory.leftover.close_anyway': 'پھر بھی بند کریں', // not in strings-table.md; Urdu to confirm
   'inventory.sheet.opening': 'شروع', // not in strings-table.md; Urdu to confirm
   'inventory.sheet.closing': 'آخر', // not in strings-table.md; Urdu to confirm
   'inventory.sheet.actual': 'استعمال', // not in strings-table.md; Urdu to confirm

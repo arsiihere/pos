@@ -514,6 +514,8 @@ describe('[08b §8.4, §8.5] labels and the B17 refusal text', () => {
       'stock_inv.menu_cost_help',
       // [08d u1] S18 "Today's cost" label (Part D S18, 08a I12; owner G-17)
       'inventory.todays_cost',
+      // [08d u2] S18 "at today's cost" label (Part D S18; owner G-17)
+      'inventory.sheet.at_todays_cost',
     ]);
     const ours = Object.keys(en).filter((k) => k.startsWith('recipes.') || k.startsWith('recipe.') || k.startsWith('recipe_in_use.') || ['owner.nav.recipes', 'menu.no_recipe'].includes(k));
     expect(ours.length).toBeGreaterThan(40);
