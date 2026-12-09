@@ -35,6 +35,8 @@ import { unpaidRequestsOf } from './orders/unpaid/requests';
 import { LateAlertsContext, type LateAlertRow } from './orders/late/late-groups';
 import { IdleLock } from './orders/lock/IdleLock';
 import { letLeavePass } from './orders/order-screen/leave-pass';
+import { useDrafts } from './orders/order-screen/OrderScreen';
+import { afterSignIn, keptUnsentOf, type KeptUnsent } from './orders/kept-unsent';
 import { NewOrderSheet } from './orders/new-order/NewOrderSheet';
 import { QueuedSentCard } from './orders/queue/QueuedSentCard';
 import { QueuedPaidNotice } from './orders/queue/QueuedPaidNotice';
@@ -313,6 +315,22 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   // ⚠️ 05 v1.0.50 QD-13 (R3-35): a phone keeps its sign-in for this tab; the kept one is checked before it is shown
   const keepSession = device.type === 'phone';
   const lastSignIn = useRef<SignedIn | null>(null);
+  // ⚠️ 02a v1.1.23 DN-74: a restored unsent order opens by itself after sign-in only if the person has not acted since
+  // the sign-in finished (a tap, a key, a navigation); else they stay where they are and the floor says so
+  const drafts = useDrafts();
+  const actedRef = useRef(false);
+  const [keptUnsent, setKeptUnsent] = useState<KeptUnsent | null>(null);
+  useEffect(() => {
+    const acted = () => void (actedRef.current = true);
+    window.addEventListener('pointerdown', acted, true);
+    window.addEventListener('keydown', acted, true);
+    window.addEventListener('hashchange', acted);
+    return () => {
+      window.removeEventListener('pointerdown', acted, true);
+      window.removeEventListener('keydown', acted, true);
+      window.removeEventListener('hashchange', acted);
+    };
+  }, []);
   const [restoring, setRestoring] = useState(() => keepSession && keptSession() !== null);
   const restoreStarted = useRef(false);
   // 02 shell services (W0.6)
@@ -701,13 +719,28 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     const landing = matchStaffRoute(window.location.hash.replace(/^#/, ''));
     const keepFocus = landing.name === 'inbox' && landing.focus?.kind === 'alert';
     landOnPass.current = false;
+    // DN-74: the sign-in finished — what the person does from here counts as acting
+    actedRef.current = false;
+    setKeptUnsent(null);
+    const keptRead = drafts
+      .list(device.id, who.staff_id)
+      .then(keptUnsentOf)
+      .catch(() => null);
     const [info, time] = await Promise.all([api.session(), api.hubTime(), shellConfig.refresh()]);
     if (gen !== sessionGen.current) return;
     // S47: re-sync the hub clock from branch-config hub_time (the page's clock is from when it loaded)
     if (time.ok && time.data !== null) setClock(createHubClock(time.data));
     if (info.ok) {
       applySession(who.staff_id, info.data);
-      if (!keepFocus) {
+      // DN-74: a restored unsent order — opened only if the person has not acted; else never moved (the floor notice)
+      const step = keepFocus ? null : afterSignIn(await keptRead, actedRef.current);
+      if (gen !== sessionGen.current) return;
+      if (step?.kind === 'open') {
+        const now = matchStaffRoute(window.location.hash.replace(/^#/, ''), device.type);
+        if (!(now.name === 'order' && now.order_type === 'dine_in' && now.id === step.kept.table_id)) navigate(step.kept.href);
+      } else if (step?.kind === 'stay') {
+        setKeptUnsent(step.kept);
+      } else if (!keepFocus) {
         const profile = info.data.device;
         if (profile === undefined || profile === null) {
           // a hub with no profile: today's landing (the Pass on a point tablet, once the catch-up says so)
@@ -736,6 +769,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
       dropHandover(); // dl cp6: a held tap read never outlives the session
       consumeFocus(); // §3.13.4 (#264 review): no focus of this person's carries into the next sign-in
       setOpened(null);
+      setKeptUnsent(null); // DN-74: the notice is this person's
       setNewOrder(false);
       setSwitching(false);
       setCloses(new Map());
@@ -1358,6 +1392,11 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   const shiftQueryId = path === '/shift' ? new URLSearchParams(route.split('?')[1] ?? '').get('shift_id') || null : null;
   const receiptsMatch = /^\/receipts\/([^/]+)$/.exec(path);
   const staffRoute = matchStaffRoute(route, device.type);
+  // DN-74: the floor's "<table>'s order isn't sent · Open" ends once its order screen is open (Open, or the tile)
+  const onKeptOrder = keptUnsent !== null && staffRoute.name === 'order' && staffRoute.order_type === 'dine_in' && staffRoute.id === keptUnsent.table_id;
+  useEffect(() => {
+    if (onKeptOrder) setKeptUnsent(null);
+  }, [onKeptOrder]);
   // C-1: the tab the route belongs to; a route shared by two screens (the order view, zones, held) keeps the last tab
   const orderTypeOf = staffRoute.name === 'order' ? staffRoute.order_type : undefined;
   // ⚠️ 02b v1.0.45 DN-B46 (QA2 D2-19): the open orders list's `?type=dine_in` belongs to Dine in
@@ -1897,6 +1936,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     bar: barSlot,
     // BUG-5 (02b v1.0.30 §8): a fresh catch-up when contact the hub sends this device is missing
     resync: () => conn.resync(),
+    keptUnsent, // ⚠️ 02a v1.1.23 DN-74
   };
   voidShell.current = shell;
   // IR-11: the late cards read every alert row the page holds, open and closed (a slip closed without ItemsReleased)

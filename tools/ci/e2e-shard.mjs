@@ -13,7 +13,7 @@ const [project, nArg, iArg] = process.argv.slice(2);
 const n = Number(nArg), i = Number(iArg);
 if (!project || !(n >= 1) || !(i >= 1 && i <= n)) { console.error('usage: e2e-shard.mjs <project> <n> <i>'); process.exit(2); }
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const SET = ['02b-', 't1-', '03b-', '05-', '02-golden', 'smoke', '02a-map']; // the lane pre-push set (CLAUDE.md)
+const SET = ['02b-', 't1-', '03b-', '05-', '02-golden', 'smoke', '02a-map', '02a-offline']; // the lane pre-push set (CLAUDE.md; 02a-offline: lead ruling 2026-12-08, green 10× fresh hub)
 const files = readdirSync(join(root, 'apps/client/e2e'))
   .filter((f) => f.endsWith('.spec.ts') && SET.some((p) => f.startsWith(p)))
   .sort();
