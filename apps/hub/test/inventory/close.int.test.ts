@@ -11,6 +11,8 @@ import { DailySheetClosedPayload, type BranchConfig } from '@pos/events';
 import type { Fraction } from '@pos/domain';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetFiscalAdapters } from '../../src/billing/fiscal/port';
+import type { CommandDef } from '../../src/commands/registry';
+import { commandRegistry } from '../../src/commands/route';
 import type { TheoreticalUsage, UsageItem } from '../../src/inventory/usage';
 import { currentConfigEntry, swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { post, type Reply, type Who } from '../billing/fixtures';
@@ -164,6 +166,40 @@ function editItems(edit: (items: Array<Record<string, unknown>>) => Array<Record
 }
 const tick = (id: string, on: boolean) => editItems((items) => items.map((i) => (i['stock_item_id'] === id ? { ...i, is_a_item: on } : i)));
 
+/** The SQL (whitespace-collapsed) of every statement run while the command at `path` handles, in order, the append and
+ * its folds included (layered over the meters' wraps, as count.int.test's meterRecordCount does). */
+function logCommandSql(path: string): { sql: string[] } {
+  const def = commandRegistry(kit!.hub.app).byPath(path) as CommandDef;
+  const last = { sql: [] as string[] };
+  let logging = false;
+  const dbx = db();
+  const prepare = dbx.prepare.bind(dbx);
+  dbx.prepare = ((sql: string) => {
+    const st = prepare(sql);
+    const logged =
+      <A extends unknown[], R>(original: (...args: A) => R) =>
+      (...args: A): R => {
+        if (logging) last.sql.push(sql.replace(/\s+/g, ' ').trim());
+        return original(...args);
+      };
+    st.get = logged(st.get.bind(st));
+    st.all = logged(st.all.bind(st));
+    st.run = logged(st.run.bind(st));
+    return st;
+  }) as typeof dbx.prepare;
+  const original = def.handle;
+  def.handle = (ctx, payload, cmd) => {
+    last.sql = [];
+    logging = true;
+    try {
+      return original.call(def, ctx, payload, cmd);
+    } finally {
+      logging = false;
+    }
+  };
+  return last;
+}
+
 /** A closed day with every required item counted (0 unless given). */
 async function countedClosedDay(qty: Partial<Record<string, number | null>> = {}): Promise<Day> {
   ok(await countAll({ business_day_id: kit!.business_day_id, business_date: kit!.business_date }, qty));
@@ -228,8 +264,10 @@ describe('[08d #16] CloseDailySheet — day rule (S14, Dp-7, Dp-10)', () => {
   it('[08d #16] each shared error: store keeper (no close-daily-sheet) → 403 before any read; not configured → 409; supersedes → 400', async () => {
     kit = await startSheetKit();
     const day = await countedClosedDay();
+    const handler = meterCommand(kit.hub, 'close-daily-sheet');
     const sk = await close(kit.storeKeeper, { business_day_id: day.business_day_id });
     expect([sk.status, sk.error?.code]).toEqual([403, 'PERMISSION_DENIED']);
+    expect([handler.calls, handler.handler]).toEqual([0, undefined]); // refused by the pipeline: the handler never ran, 0 reads
     const bad = await close(kit.manager, { business_day_id: day.business_day_id, supersedes: 'E1', note: 'n' });
     expect([bad.status, bad.error?.code]).toEqual([400, 'VALIDATION_FAILED']);
     const entry = currentConfigEntry()!;
@@ -509,6 +547,101 @@ describe('[08d #16] CloseDailySheet — G-7 / G-10: one unit per sheet row', () 
     expect(itemOf(r, SX.beef).unreliable_reasons).toContain('baseline');
     expect(itemOf(r, SX.ghee)).toMatchObject({ opening: 0 });
   });
+
+  /** A cooked WasteRecorded of PAYE-COOKED on the open day in `unit` (fixture: the hub would freeze the current unit). */
+  const cookedWasteIn = (unit: 'g' | 'piece', qty: number, waste_id: string) =>
+    appendFixtureEvent(kit!.hub, {
+      event_type: 'WasteRecorded',
+      stream_id: `waste:${waste_id}`,
+      payload: {
+        waste_id,
+        business_day_id: kit!.business_day_id,
+        business_date: kit!.business_date,
+        stage: 'cooked',
+        stock_item_id: SX.payeCooked,
+        stock_unit: unit,
+        unit_name: unit,
+        qty_num: qty,
+        qty_den: 1,
+        conv_num: 1,
+        conv_den: 1,
+        qty_stock_units: qty,
+        reason: 'burnt',
+        unit_cost_micro: null,
+        unit_cost_source: null,
+      },
+    });
+
+  it('[08d #16] G-7 / AD-15: a cooked waste of the day in another unit (PAYE-COOKED waste in g, PAYE-COOKED now piece) → every A-item of its explosion closes baseline with its reason; the others open', async () => {
+    kit = await startSheetKit();
+    const d1 = await countedClosedDay();
+    ok(await close(kit.manager, { business_day_id: d1.business_day_id }));
+    await openNextSheetDay(kit);
+    cookedWasteIn('g', 4, 'W-G');
+    const d2 = await countedClosedDay({ [SX.payeCooked]: 10 });
+    const r = ok(await close(kit.manager, { business_day_id: d2.business_day_id }));
+    for (const id of [SX.paye, SX.ghee]) {
+      expect(itemOf(r, id), id).toMatchObject({ stock_unit: 'g', opening: null, actual_usage: null, user_waste: 0, flag: 'unreliable' });
+      expect(itemOf(r, id).unreliable_reasons, id).toContain('baseline');
+    }
+    expect(itemOf(r, SX.paye)).toMatchObject({ closing_cooked_equiv: 2_000 }); // the piece count still enters (10 × 200 g)
+    for (const id of [SX.beef, SX.anday, SX.packet]) expect(itemOf(r, id), id).toMatchObject({ opening: 0, unreliable_reasons: [] });
+  });
+
+  it('[08d #16] S14 / Dp-4: a cooked waste in another unit ordered after the count is not hidden → 409 INVENTORY_MOVES_AFTER_COUNT even with confirm; the recount closes (baseline)', async () => {
+    kit = await startSheetKit();
+    const d1 = await countedClosedDay();
+    ok(await close(kit.manager, { business_day_id: d1.business_day_id }));
+    await openNextSheetDay(kit);
+    ok(await countAll(kit, { [SX.payeCooked]: 10 }));
+    cookedWasteIn('g', 4, 'W-G-AFTER');
+    const d2 = await closeSheetDay(kit);
+    for (const confirm of [false, true]) {
+      const r = await close(kit.manager, { business_day_id: d2.business_day_id, confirm_moves_after_count: confirm });
+      expect([r.status, r.error], `confirm ${confirm}`).toEqual([409, { code: 'INVENTORY_MOVES_AFTER_COUNT', details: { stock_item_ids: [SX.payeCooked] } }]);
+    }
+    ok(await countAll(d2, { [SX.payeCooked]: 10 }, { only: [SX.payeCooked] }));
+    const r = ok(await close(kit.manager, { business_day_id: d2.business_day_id }));
+    expect(itemOf(r, SX.paye).unreliable_reasons).toContain('baseline');
+  });
+
+  it('[08d #16] G-7 / G-10: only a count in the item\'s current unit counts — the latest beef count in piece (beef is g) → 409 INVENTORY_COUNT_MISSING { BEEF }', async () => {
+    kit = await startSheetKit();
+    ok(await countAll(kit));
+    appendFixtureEvent(kit.hub, {
+      event_type: 'CountRecorded',
+      stream_id: `sheet:${kit.business_day_id}`,
+      payload: {
+        business_day_id: kit.business_day_id,
+        business_date: kit.business_date,
+        stock_item_id: SX.beef,
+        stock_unit: 'piece',
+        kind: 'closing',
+        entered: { unit_name: 'piece', qty_num: 3, qty_den: 1, conv_num: 1, conv_den: 1 },
+        qty_stock_units: 3,
+        is_estimated: false,
+      },
+    });
+    const day = await closeSheetDay(kit);
+    const r = await close(kit.manager, { business_day_id: day.business_day_id });
+    expect([r.status, r.error]).toEqual([409, { code: 'INVENTORY_COUNT_MISSING', details: { stock_item_ids: [SX.beef] } }]);
+    expect(sheetEvents()).toHaveLength(0);
+  });
+
+  it('[08d #16] G-10: the item\'s cost row (the fold) in another unit → that item baseline, the others open', async () => {
+    kit = await startSheetKit();
+    ok(await receiveG(SX.beef, 1_000, '200000'));
+    const d1 = await countedClosedDay();
+    ok(await close(kit.manager, { business_day_id: d1.business_day_id }));
+    await openNextSheetDay(kit);
+    const d2 = await countedClosedDay();
+    // the fold restarted in another unit (AD-15 `unitRun`): the row's unit is not beef's current g
+    expect(db().prepare("UPDATE inventory_item_cost SET stock_unit = 'piece' WHERE stock_item_id = ?").run(SX.beef).changes).toBe(1);
+    const r = ok(await close(kit.manager, { business_day_id: d2.business_day_id }));
+    expect(itemOf(r, SX.beef)).toMatchObject({ stock_unit: 'g', opening: null, actual_usage: null, flag: 'unreliable' });
+    expect(itemOf(r, SX.beef).unreliable_reasons).toContain('baseline');
+    expect(itemOf(r, SX.ghee)).toMatchObject({ opening: 0 });
+  });
 });
 
 describe('[08d #16] CloseDailySheet — statements (D§6.7: 8 reads + 3 per business day + 1 event + 2)', () => {
@@ -516,14 +649,39 @@ describe('[08d #16] CloseDailySheet — statements (D§6.7: 8 reads + 3 per busi
     kit = await startSheetKit();
     const day = await countedClosedDay();
     const handler = meterCommand(kit.hub, 'close-daily-sheet');
+    const log = logCommandSql('close-daily-sheet');
     const counter = statementCounter(db());
     spy.count = () => counter.count;
+    spy.fold = undefined;
     ok(await close(kit.manager, { business_day_id: day.business_day_id }));
     const projections = db().prepare("SELECT COUNT(*) FROM projection_checkpoints WHERE branch_id = 'branch-1'").pluck().get() as number;
     expect(spy.usageCalls.map((c) => c.statements)).toEqual([3]);
     expect(handler.handler).toBe(8 + 3);
     expect(spy.fold).toBe(2);
     expect(handler.folds! - spy.fold!).toBe(1 + 1 + projections); // the writer's own: seq read, event row, checkpoints
+
+    // by SQL shape, in order: the 8 handler reads (6 before theoreticalUsage, its 3, then the cost rows), the writer's seq
+    // read and event row, h1's fold (day_seq, daily_sheets upsert), then 1 checkpoint UPDATE per projection
+    const shape = [
+      /^SELECT o\.seq AS day_seq, .*FROM events o LEFT JOIN daily_sheets s ON s\.business_day_id = o\.event_id/,
+      /^SELECT EXISTS \(SELECT 1 FROM daily_sheets WHERE day_seq > \?\) AS later$/,
+      /^SELECT business_day_id, payload_json FROM daily_sheets WHERE day_seq < \? ORDER BY day_seq DESC LIMIT 1$/,
+      /^SELECT event_id FROM events WHERE stream_type = 'hub' AND event_type = 'BusinessDayOpened' AND seq < \?/,
+      /^SELECT a_item_ids, cooked_item_ids FROM inventory_day_sets WHERE business_day_id = \?$/,
+      /^SELECT c\.stock_item_id, c\.qty_stock_units, c\.is_estimated, c\.seq, h\.stock_unit FROM inventory_counts c LEFT JOIN inventory_count_history h/,
+      /^SELECT stock_item_id, move, stock_unit, qty_stock_units, order_seq FROM inventory_moves WHERE business_day_id = \? AND reversed = 0$/,
+      /^WITH RECURSIVE d AS MATERIALIZED/, // theoreticalUsage: day lines
+      /^SELECT i\.invoice_id, i\.bill_id/, // theoreticalUsage: invoice lines
+      /^SELECT seq, stream_id, event_type, payload FROM events WHERE stream_type = 'order'/, // theoreticalUsage: order events
+      /^SELECT stock_item_id, avg_micro, max_seen, stock_unit FROM inventory_item_cost WHERE stock_item_id IN/,
+      /^SELECT COALESCE\(MAX\(seq\), 0\) AS seq FROM events/,
+      /^INSERT INTO events /,
+      /^SELECT seq FROM events WHERE event_id = \? AND event_type = 'BusinessDayOpened'$/,
+      /^INSERT INTO daily_sheets /,
+      ...Array.from({ length: projections }, () => /^UPDATE projection_checkpoints SET last_seq = \?/),
+    ];
+    expect(log.sql).toHaveLength(shape.length);
+    log.sql.forEach((q, i) => expect(q, `statement ${i}`).toMatch(shape[i]!));
   });
 
   it('[08d #16] refused at the counts → 6 reads, no theoreticalUsage, no append', async () => {
@@ -531,7 +689,7 @@ describe('[08d #16] CloseDailySheet — statements (D§6.7: 8 reads + 3 per busi
     const day = await closeSheetDay(kit);
     const handler = meterCommand(kit.hub, 'close-daily-sheet');
     const r = await close(kit.manager, { business_day_id: day.business_day_id });
-    expect(r.status).toBe(409);
+    expect([r.status, r.error]).toEqual([409, { code: 'INVENTORY_COUNT_MISSING', details: { stock_item_ids: [...SHEET_A_ITEMS, SX.payeCooked].sort(byCodePoint) } }]);
     expect(handler.handler).toBe(6);
     expect(handler.folds).toBe(0);
     expect(spy.usageCalls).toHaveLength(0);
