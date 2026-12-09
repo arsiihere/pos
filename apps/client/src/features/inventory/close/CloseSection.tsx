@@ -44,6 +44,14 @@ export function recountQty(count: number, wasted: Frac): Frac | null {
   return { qty_num: Number(num), qty_den: wasted.qty_den };
 }
 
+/**
+ * Dp-4 (never count a leftover twice): a cooked leftover is thrown away in whole stock units only, so the recount
+ * (count − wasted) is exact. "4" or "4.0" → 4; "2.5" (or anything not a whole number) → null.
+ */
+export function wholeUnits(q: Frac): number | null {
+  return q.qty_num % q.qty_den === 0 ? q.qty_num / q.qty_den : null;
+}
+
 /** a typed quantity back as text: 115 / 10 pieces → "11.5 pieces" (the den is a power of ten, ../qty.ts parseQty) */
 function fracText(q: Frac, unit: string): string {
   if (q.qty_den === 1) return qtyText(q.qty_num, unit);
@@ -144,7 +152,23 @@ function SheetItems({ items, nameOf }: { items: readonly DailySheetItem[]; nameO
   );
 }
 
-export function CloseSection({ view: v, inventory, onChanged, api: given }: { view: InventoryDayResponse; inventory: Pick<InventoryApi, 'waste' | 'count'>; onChanged: () => void; api?: CloseApi }) {
+/**
+ * `onOpenDay`: the Inventory screen shows another day by its id (G-18 (a): last night's day, `closable_day`), so the
+ * Close section is that day's.
+ */
+export function CloseSection({
+  view: v,
+  inventory,
+  onChanged,
+  onOpenDay = () => {},
+  api: given,
+}: {
+  view: InventoryDayResponse;
+  inventory: Pick<InventoryApi, 'waste' | 'count'>;
+  onChanged: () => void;
+  onOpenDay?: (businessDayId: string) => void;
+  api?: CloseApi;
+}) {
   const shell = useShell();
   const api = useMemo(() => given ?? closeApi(shell.api), [given, shell.api]);
   const perm = shell.permissions;
@@ -173,8 +197,9 @@ export function CloseSection({ view: v, inventory, onChanged, api: given }: { vi
 
   const [result, setResult] = useState<CloseDailySheetResult | null>(null);
   const [closeMsg, setCloseMsg] = useState<string | null>(null);
-  const [afterRefused, setAfterRefused] = useState(false);
   const [leftoverMsg, setLeftoverMsg] = useState<string | null>(null);
+  const [cancelWarn, setCancelWarn] = useState(false);
+  const [refused, setRefused] = useState<{ day: string; ids: readonly string[] }>({ day: '', ids: [] });
   const [large, setLarge] = useState<Large | null>(null);
   const [busy, setBusy] = useState(false);
   const [list, setList] = useState<ListState>({ status: 'hidden' });
@@ -247,11 +272,15 @@ export function CloseSection({ view: v, inventory, onChanged, api: given }: { vi
   const everyItem = [...v.a_items, ...v.cooked_items];
   const missing = everyItem.filter((x) => x.count === null || x.count.qty_stock_units === null).map((x) => x.stock_item_id);
   const after = everyItem.filter((x) => x.moves_after_count).map((x) => x.stock_item_id);
+  // Dp-4: a cooked item cannot be confirmed — "Close without a recount" only when a raw (A-) item is among them
+  const isRaw = (id: string) => v.a_items.some((a) => a.stock_item_id === id);
+  const refusedAfter = refused.day === dayId ? refused.ids : [];
+  const offerConfirm = after.some(isRaw) || refusedAfter.some(isRaw);
 
   async function submitClose(): Promise<void> {
     setCloseMsg(null);
     // Dp-7: the day and the S14 confirm only — no `supersedes`, no `note`
-    const p: CloseDailySheetPayload = draft.confirmAfter ? { business_day_id: dayId, confirm_moves_after_count: true } : { business_day_id: dayId };
+    const p: CloseDailySheetPayload = offerConfirm && draft.confirmAfter ? { business_day_id: dayId, confirm_moves_after_count: true } : { business_day_id: dayId };
     const r = await send(`close:${JSON.stringify(p)}`, (id) => api.close(p, id));
     if (r.ok) {
       setResult(r.data);
@@ -260,8 +289,13 @@ export function CloseSection({ view: v, inventory, onChanged, api: given }: { vi
       onChanged();
       return;
     }
-    if (r.error.kind === 'api' && r.error.code === 'INVENTORY_MOVES_AFTER_COUNT') setAfterRefused(true);
+    if (r.error.kind === 'api' && r.error.code === 'INVENTORY_MOVES_AFTER_COUNT') {
+      const ids = r.error.details['stock_item_ids'];
+      setRefused({ day: dayId, ids: Array.isArray(ids) ? ids.map(String) : [] });
+    }
     if (!aborted(r.error)) setCloseMsg(closeErrorText(r.error));
+    // Dp-7: the day has a sheet now (or a later day has one): read the day again, so Close goes away
+    if (r.error.kind === 'api' && r.error.code === 'INVENTORY_DAY_NOT_ALLOWED' && (r.error.details['reason'] === 'has_sheet' || r.error.details['reason'] === 'later_sheet')) onChanged();
   }
 
   // --------------------------------------------------------------------------------------- Dp-4 leftover prompt
@@ -274,8 +308,9 @@ export function CloseSection({ view: v, inventory, onChanged, api: given }: { vi
     }
     const c = cookedOf(f.stock_item_id);
     const q = parseQty(f.qty);
-    if (c === undefined || c.count === null || c.count.qty_stock_units === null || q === null) return null;
-    const rc = recountQty(c.count.qty_stock_units, q);
+    const whole = q === null ? null : wholeUnits(q);
+    if (c === undefined || c.count === null || c.count.qty_stock_units === null || whole === null) return null;
+    const rc = recountQty(c.count.qty_stock_units, { qty_num: whole, qty_den: 1 });
     return rc === null ? null : fracText(rc, c.stock_unit);
   };
 
@@ -285,8 +320,11 @@ export function CloseSection({ view: v, inventory, onChanged, api: given }: { vi
     if (sent === null) {
       const c = cookedOf(f.stock_item_id);
       if (c === undefined || c.count === null || c.count.qty_stock_units === null) return setLeftoverMsg(t('inventory.err.validation'));
-      const q = parseQty(f.qty);
-      if (q === null || q.qty_num === 0) return setLeftoverMsg(t('inventory.qty_invalid'));
+      const typed = parseQty(f.qty);
+      if (typed === null || typed.qty_num === 0) return setLeftoverMsg(t('inventory.qty_invalid'));
+      const whole = wholeUnits(typed);
+      if (whole === null) return setLeftoverMsg(fill(t('inventory.leftover.whole_only'), { unit: t(`inventory.unit.${c.stock_unit}`) }));
+      const q: Frac = { qty_num: whole, qty_den: 1 };
       if (f.reason === null) return setLeftoverMsg(t('inventory.err.validation'));
       const rc = recountQty(c.count.qty_stock_units, q);
       if (rc === null) return setLeftoverMsg(fill(t('inventory.leftover.more_than_count'), { qty: qtyText(c.count.qty_stock_units, c.stock_unit) }));
@@ -305,7 +343,7 @@ export function CloseSection({ view: v, inventory, onChanged, api: given }: { vi
     const wk = `waste:${JSON.stringify(sent.waste)}`;
     const ck = `count:${JSON.stringify(sent.count)}`;
     const again = (next: Sent) => () => {
-      setDraft((d) => ({ ...d, leftover: { ...f, sent: next } }));
+      setDraft((d) => ({ ...d, leftover: { ...(d.leftover ?? f), sent: next } }));
       void runLeftover(f, next);
     };
     const w = await send(wk, (id) => inventory.waste(sent.waste, id), true);
@@ -320,6 +358,8 @@ export function CloseSection({ view: v, inventory, onChanged, api: given }: { vi
       setDraft((d) => ({ ...d, leftover: d.leftover === null ? null : { ...d.leftover, sent: null } }));
       return setLeftoverMsg(errorText(w.error));
     }
+    // the waste is stored: from here a Cancel warns that the recount is still needed
+    setDraft((d) => ({ ...d, leftover: d.leftover === null ? null : { ...d.leftover, sent, waste_saved: true } }));
     const c = await send(ck, (id) => inventory.count(sent.count, id), true);
     if (!c.ok) {
       if (c.error.kind === 'network') {
@@ -336,6 +376,7 @@ export function CloseSection({ view: v, inventory, onChanged, api: given }: { vi
     forget(wk);
     forget(ck);
     setLeftoverMsg(null);
+    setCancelWarn(false);
     setLeftover(null);
     onChanged();
   }
@@ -344,7 +385,17 @@ export function CloseSection({ view: v, inventory, onChanged, api: given }: { vi
     setLarge({ stock_item_id: String(d['stock_item_id']), qty_stock_units: Number(d['qty_stock_units']), max_seen: Number(d['max_seen']), retry });
   }
 
+  /** Cancel: once the waste is stored, warn first (the recount is still needed; "Retry the recount" stays offered) */
   function cancelLeftover(): void {
+    if (leftover !== null && leftover.sent !== null && leftover.waste_saved === true && !cancelWarn) return setCancelWarn(true);
+    closeLeftover();
+  }
+  function retryRecount(): void {
+    setCancelWarn(false);
+    if (leftover !== null && leftover.sent !== null) void runLeftover(leftover, leftover.sent);
+  }
+  function closeLeftover(): void {
+    setCancelWarn(false);
     if (leftover !== null && leftover.sent !== null) {
       forget(`waste:${JSON.stringify(leftover.sent.waste)}`);
       forget(`count:${JSON.stringify(leftover.sent.count)}`);
@@ -379,11 +430,18 @@ export function CloseSection({ view: v, inventory, onChanged, api: given }: { vi
   }
 
   const leftoverItem = leftover === null ? undefined : cookedOf(leftover.stock_item_id);
+  const lastNight = canClose && v.day_state === 'open' ? v.closable_day : null;
   const preview = leftover === null ? null : leftoverPreview(leftover);
   const unitOf = (id: string) => cookedOf(id)?.stock_unit ?? v.a_items.find((a) => a.stock_item_id === id)?.stock_unit ?? '';
 
   return (
     <section className="inv__close">
+      {canClose && <p className="pos-hint inv__reopened">{t('inventory.close.reopened')}</p>}
+      {lastNight !== null && (
+        <button type="button" className="pos-btn inv__closelast" onClick={() => onOpenDay(lastNight.business_day_id)}>
+          {fill(t('inventory.close.last_night'), { date: lastNight.business_date })}
+        </button>
+      )}
       {closable && (
         <div className="inv__closepart">
           <h2>{t('inventory.close.title')}</h2>
@@ -411,7 +469,7 @@ export function CloseSection({ view: v, inventory, onChanged, api: given }: { vi
                 ))}
             </ul>
           )}
-          {(after.length > 0 || afterRefused) && (
+          {offerConfirm && (
             <Switch checked={draft.confirmAfter} label={t('inventory.close.confirm_after')} onChange={(confirmAfter) => setDraft((d) => ({ ...d, confirmAfter }))} />
           )}
           {closeMsg !== null && (
@@ -516,6 +574,24 @@ export function CloseSection({ view: v, inventory, onChanged, api: given }: { vi
               <p>{leftoverMsg}</p>
             </div>
           )}
+        </Dialog>
+      )}
+      {cancelWarn && leftover !== null && (
+        <Dialog
+          title={t('inventory.leftover.saved_title')}
+          onClose={() => setCancelWarn(false)}
+          footer={
+            <>
+              <button type="button" className="pos-btn" onClick={closeLeftover}>
+                {t('inventory.leftover.close_anyway')}
+              </button>
+              <button type="button" className="pos-btn pos-btn--primary" disabled={busy} onClick={retryRecount}>
+                {t('inventory.leftover.retry')}
+              </button>
+            </>
+          }
+        >
+          <p className="inv__cancelwarn">{t('inventory.leftover.saved_body')}</p>
         </Dialog>
       )}
       {large !== null && (

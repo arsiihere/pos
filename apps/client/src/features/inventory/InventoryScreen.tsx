@@ -660,7 +660,7 @@ export function InventoryScreen({ api: given }: { api?: InventoryApi }) {
         </section>
       )}
 
-      <CloseSection view={v} inventory={api} onChanged={() => void read()} />
+      <CloseSection view={v} inventory={api} onChanged={() => void read()} onOpenDay={openDay} />
 
       {form !== null && (
         <Dialog
