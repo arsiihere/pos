@@ -369,7 +369,8 @@ describe('[05a §3.9 rule 1, 01d §4.2] no statement added', () => {
     // and the profile map are memory. Each VoidItems request command costs the same, statement for statement.
     expect(types).toEqual([['AlertRaised', 'AttemptSent'], ['AlertRaised', 'AttemptSent'], ['AlertRaised', 'AttemptSent']]);
     // [08c k1] +1: the `sale_cost` checkpoint UPDATE (08 Part C §5.1, C19 / OQ-11 (a); 00 M48, one per registered projection per append)
-    expect([approval, holders, named]).toEqual([52, 52, 52]);
+    // [08d h1] +1 inventory checkpoint UPDATE (Dp-13, 08c AD-35 pattern)
+    expect([approval, holders, named]).toEqual([53, 53, 53]);
   });
 });
 
