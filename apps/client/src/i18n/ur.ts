@@ -3121,8 +3121,6 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'inventory.reason.quality_reject': 'کوالٹی میں رد', // not in strings-table.md; Urdu to confirm
   'inventory.reason.other': 'دیگر', // not in strings-table.md; Urdu to confirm
   'inventory.waste.cooked_hint': 'منسوخ پلیٹیں خود گنی جاتی ہیں — انہیں یہاں درج نہ کریں', // not in strings-table.md; Urdu to confirm
-  'inventory.waste.recount': 'اس ضیاع کے بعد نئی گنتی', // not in strings-table.md; Urdu to confirm
-  'inventory.waste.recount_help': 'پہلے گنا جا چکا: {qty}۔ گنتی کے بعد ضیاع پر دوبارہ گنتی ضروری ہے۔', // not in strings-table.md; Urdu to confirm
   'inventory.count.help_total': 'سب جگہ کا ملا کر ٹوٹل لکھیں', // not in strings-table.md; Urdu to confirm
   'inventory.count.help_last_night': 'کل رات کی گنتی درج کریں', // not in strings-table.md; Urdu to confirm
   'inventory.count.help_morning': 'آج صبح گنا؟ اندازہ پر نشان لگائیں', // not in strings-table.md; Urdu to confirm
@@ -3130,6 +3128,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'inventory.count.save': 'گنتی محفوظ کریں', // not in strings-table.md; Urdu to confirm
   'inventory.save': 'محفوظ کریں', // not in strings-table.md; Urdu to confirm
   'inventory.saved': 'محفوظ ہو گیا', // not in strings-table.md; Urdu to confirm
+  'inventory.saved_open_day': 'کھلے دن پر محفوظ ہو گیا', // not in strings-table.md; Urdu to confirm
   'inventory.my_entries': 'میرے اندراج', // not in strings-table.md; Urdu to confirm
   'inventory.undo.note': 'کیوں (ضروری)', // not in strings-table.md; Urdu to confirm
   'inventory.undo.correct': 'درست مقدار درج کریں', // not in strings-table.md; Urdu to confirm
@@ -3138,7 +3137,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'inventory.large.body': '{qty} اب تک کی سب سے بڑی مقدار ({max}) کے 5 گنا سے زیادہ ہے۔', // not in strings-table.md; Urdu to confirm
   'inventory.large.confirm': 'ہاں، محفوظ کریں', // not in strings-table.md; Urdu to confirm
   'inventory.qty_invalid': 'عدد درج کریں', // not in strings-table.md; Urdu to confirm
-  'inventory.err.network': 'محفوظ نہیں ہوا — کنکشن دیکھ کر دوبارہ کوشش کریں', // not in strings-table.md; Urdu to confirm
+  'inventory.err.network': 'شاید محفوظ نہیں ہوا — کنکشن دیکھ کر دوبارہ کوشش کریں (دوبارہ کوشش محفوظ ہے)', // not in strings-table.md; Urdu to confirm
   'inventory.err.generic': 'محفوظ نہیں ہوا ({code})', // not in strings-table.md; Urdu to confirm
   'inventory.err.not_tracked': 'یہ آئٹم یہاں روزانہ نہیں گنا جاتا', // not in strings-table.md; Urdu to confirm
   'inventory.err.item_not_found': 'یہ آئٹم اب اسٹاک سیٹنگز میں نہیں', // not in strings-table.md; Urdu to confirm
@@ -3150,4 +3149,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'inventory.err.not_own': 'آپ صرف اپنے اندراج واپس لے سکتے ہیں', // not in strings-table.md; Urdu to confirm
   'inventory.err.permission': 'آپ کے لیے اجازت نہیں', // not in strings-table.md; Urdu to confirm
   'inventory.err.validation': 'قدریں دیکھ کر دوبارہ کوشش کریں', // not in strings-table.md; Urdu to confirm
+  'inventory.err.not_packet': 'ٹرانسفر سے صرف پیکٹ آتے ہیں', // not in strings-table.md; Urdu to confirm
+  'inventory.err.pieces_required': 'عدد کی تعداد بھی درج کریں', // not in strings-table.md; Urdu to confirm
+  'inventory.err.signed_out': 'آپ سائن آؤٹ ہو گئے — دوبارہ سائن ان کریں، پھر محفوظ کریں', // not in strings-table.md; Urdu to confirm
 };
