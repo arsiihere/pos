@@ -179,3 +179,37 @@ describe('[05 v1.0.76 QA17-2] Enter with nothing open opens the longest-waiting 
     expect($('.dk-bh .dk-id')!.textContent).not.toBe(ids[0]);
   });
 });
+
+// ⚠️ 05 v1.0.76 QA17-16 (MINOR, lead ruling): the done panel's Next bill is computed live with the QA16-6 rule — after
+// Token 7 was paid it said "Next bill: T2" while Counter 2 held T2 (taken while T7 was being paid); and "All waiting bills
+// are open at another counter" never sits next to "opens in 2 s"
+describe('[05 v1.0.76 QA17-16] the done panel\'s Next bill is live', () => {
+  const ali = (at: number) => ({ device_id: 'dev-counter2', device_name: 'Counter 2', staff_name: 'Ali', since: at, last_seen: at });
+  const billsOf = (data: ReturnType<typeof createFixtureDesk>) => [...data.internals().bills.values()].map((b) => ({ bill_id: b.bill_id, id: data.internals().rowOf(b).identifier }));
+  async function payT7(during: () => void) {
+    await open('T7');
+    await press('/');
+    during();
+    for (const k of '10000') await press(k);
+    await press('Enter');
+    await flush(10);
+    expect($('.dk-done__hero')).not.toBeNull();
+  }
+  it('Counter 2 takes the next bill while T7 is being paid → Next bill names another bill (never the held one)', async () => {
+    const data = await desk();
+    const first = $$('.dk-rail .dk-row .dk-id').map((x) => x.textContent!).filter((id) => id !== 'T7')[0]!;
+    await payT7(() => data.setHold(billsOf(data).find((r) => r.id === first)!.bill_id, ali(clock)));
+    await flush(10);
+    expect($('[data-next]')!.textContent).not.toContain(first);
+  });
+
+  it('nothing free → "All waiting bills are open at another counter" and no "opens in …"', async () => {
+    const data = await desk();
+    await payT7(() => {
+      for (const r of billsOf(data)) if (r.id !== 'T7') data.setHold(r.bill_id, ali(clock));
+    });
+    await flush(10);
+    expect($('[data-next-none]')!.textContent).toBe('All waiting bills are open at another counter');
+    expect($('.dk-done')!.textContent).not.toMatch(/opens in|press Enter/i);
+  });
+});
