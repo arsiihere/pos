@@ -11,3 +11,8 @@
 [lang="ur"] .dk-paid .tk-kbd { flex: none; margin-inline-start: 8px; }
 /* ⚠️ 05 v1.0.76 QA17 NIT 37: the own-PIN input's selection (after a select or a tap) drew a bar beside the desk's dots */
 .dk-in input.dk-pin-in::selection { background: transparent; color: transparent; }
+/* ⚠️ 05 v1.0.79 QA18-20 (NIT 37 failed in use): the input still drew a bar beside the desk's dots — its own caret (the
+   dots are the only mark: one per digit), and on the kiosk's Edge its reveal button and an autofill fill. None is drawn. */
+.dk-in input.dk-pin-in { caret-color: transparent; }
+.dk-in input.dk-pin-in::-ms-reveal, .dk-in input.dk-pin-in::-ms-clear { display: none; }
+.dk-in input.dk-pin-in:-webkit-autofill { -webkit-text-fill-color: transparent; box-shadow: 0 0 0 1000px var(--surface-raised) inset; transition: background-color 9999s; }

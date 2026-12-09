@@ -2036,6 +2036,32 @@ test('[05 v1.0.63 golden day 25 · R9-18 SC-1] the service charge is charged ONC
 
 // ------------------------------------------------------------------------------------------------ ⚠️ 05 v1.0.67 system map r1 (desk lane)
 
+/**
+ * ⚠️ 05 v1.0.79 QA18-20 (QA17 NIT 37 failed in use): the own-PIN field showed the desk's dots plus a grey bar. Focused,
+ * with its digits selected, the input itself draws nothing: no caret (the dots are the mark), no text, no selection —
+ * the field beside the dots is the same picture with the input hidden.
+ */
+async function ownPinFieldDrawsDotsOnly(page: Page): Promise<void> {
+  const input = page.locator('[data-disc-pin]');
+  await input.focus();
+  await input.evaluate((el: HTMLInputElement) => el.select());
+  const style = await input.evaluate((el) => {
+    const s = getComputedStyle(el);
+    const sel = getComputedStyle(el, '::selection');
+    return { caret: s.caretColor, color: s.color, selection: sel.backgroundColor };
+  });
+  expect.soft(style, 'QA18-20: the own-PIN input draws no caret, text or selection').toEqual({ caret: 'rgba(0, 0, 0, 0)', color: 'rgba(0, 0, 0, 0)', selection: 'rgba(0, 0, 0, 0)' });
+  await input.evaluate((el: HTMLInputElement) => el.setSelectionRange(el.value.length, el.value.length)); // the caret's place
+  const box = await input.boundingBox();
+  if (box === null) throw new Error('QA18-20: no own-PIN input');
+  const shot = () => page.screenshot({ clip: box, caret: 'initial', animations: 'disabled' });
+  const drawn = await shot();
+  await input.evaluate((el) => (el.style.visibility = 'hidden'));
+  const bare = await shot();
+  await input.evaluate((el) => (el.style.visibility = ''));
+  expect.soft(drawn.equals(bare), 'QA18-20: beside the dots the field is empty (no bar)').toBe(true);
+}
+
 /** ⚠️ 05 v1.0.67 SM-5: Nadia on the SHARED Counter 3 — a Person whose staff and PIN are NADIA's ('owais' only types the
  *  base: she is never one of the ledger's two drawers; her own drawer is `sm.nadiaDrawer`) */
 class SharedPerson extends Person {
@@ -2139,6 +2165,7 @@ test('[05 v1.0.67 golden day 27 · SM-5 (lead B5.2)] Nadia — the custom role "
     await page.locator('input[aria-label="Percent"]').fill('25');
     await page.getByRole('button', { name: 'Regular customer' }).click();
     await page.locator('[data-disc-pin]').fill(NADIA.pin);
+    await ownPinFieldDrawsDotsOnly(page); // ⚠️ 05 v1.0.79 QA18-20
     // ⚠️ 05 v1.0.73 QA15-15: the cap is checked as you type — the max shows before any Give, and Give stays off
     await expect.soft(page.locator('.dk-why--danger'), 'SM-5 / QA15-15: over the cap → the max, as you type').toContainText(`The most you can give is ${rs(items / 5)}`, { timeout: 10_000 });
     await expect.soft(give, 'QA15-15: over the cap Give stays off').toHaveAttribute('aria-disabled', 'true');
