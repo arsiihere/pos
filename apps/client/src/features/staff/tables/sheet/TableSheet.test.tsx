@@ -188,6 +188,26 @@ describe('[02a §8 Table sheet] table sheet', () => {
     expect(window.location.hash).toBe('#/order/dine_in/TB4?free=1&guests=6&floor=FL1');
   });
 
+  it('[02a v1.1.25 DN-78 · QA17-7] Bilal has the free table\'s order screen open: "Bilal is ordering at F4 · Seat anyway?" — Cancel is the default and goes back; Seat anyway → the seat sheet', async () => {
+    const free = tile({ state: 'FREE', seating_id: null, holder: null, live_order_count: 0, opened_at: null, joined_table_names: ['F4'], party_size: null, ordering: { staff_id: 'ST-BILAL', name: 'Bilal', mine: false } });
+    window.location.hash = '/tables/TB4?floor=FL1';
+    const { shell, calls } = fakeShell({ maps: [mapOf([free])] });
+    await render(shell, null);
+    expect(m.text()).toContain('Bilal is ordering at F4 · Seat anyway?');
+    expect(m.text()).not.toContain('How many guests?');
+    expect(document.activeElement?.textContent).toBe('Cancel');
+    m.click(m.button('Seat anyway'));
+    await flush();
+    expect(m.text()).toContain('How many guests?');
+    expect(calls.some((c) => c.name === 'openTable')).toBe(false);
+    m.unmount();
+    window.location.hash = '/tables/TB4?floor=FL1';
+    await render(fakeShell({ maps: [mapOf([free])] }).shell, null);
+    m.click(m.button('Cancel'));
+    await flush();
+    expect(window.location.hash).toBe('#/tables'); // the sheet's own close (as its X)
+  });
+
   it('[02a v1.1.14 DN-6] "Seat now, order later" → OpenTable { table_id, party_size }, back to the floor', async () => {
     const free = tile({ state: 'FREE', seating_id: null, holder: null, live_order_count: 0, opened_at: null, joined_table_names: ['F4'], party_size: null });
     window.location.hash = '/tables/TB4?floor=FL1';

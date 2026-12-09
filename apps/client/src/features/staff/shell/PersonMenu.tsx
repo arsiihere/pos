@@ -12,6 +12,8 @@ export interface PersonMenuActions {
   onLock?: () => void;
   /** My shift's sub-line ("Opened 7:02 AM · float Rs 5,000" / "No shift open …"), or null */
   shiftSub?: string | null;
+  /** ⚠️ 05 v1.0.76 QA17-17: Switch user's sub-line on this device ("Hand the tablet to someone else"); absent = the counter's */
+  switchSub?: string;
   /** ⚠️ 02b v1.0.30 QK-3 (BUG-16): Language — English / اردو (kept on the device) */
   language?: { current: Language; onPick(lang: Language): void };
 }
@@ -93,7 +95,7 @@ export function PersonMenu(p: PersonMenuProps) {
               <span className="muted">{p.where}</span>
             </span>
           </div>
-          {p.onSwitch !== undefined && <Item icon="user" label={t('shell.me.switch')} sub={t('shell.me.switch_sub')} onPick={pick(p.onSwitch)} />}
+          {p.onSwitch !== undefined && <Item icon="user" label={t('shell.me.switch')} sub={p.switchSub ?? t('shell.me.switch_sub')} onPick={pick(p.onSwitch)} />}
           {p.onLock !== undefined && <Item icon="lock" label={t('shell.me.lock')} sub={t('shell.me.lock_sub')} onPick={pick(p.onLock)} />}
           {p.shift && <Item icon="cash" label={t('shell.me.shift')} sub={p.shiftSub ?? null} onPick={pick(p.onShift)} />}
           {p.language !== undefined && (

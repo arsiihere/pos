@@ -211,4 +211,5 @@ const CLOSE_COST = 8; // closeMany's row read + the AlertClosed append and its a
 // the whole /admin/commands round trip before 05a task 26 (guards, session, idempotency, request read, INSERT, UPDATE,
 // the DevicePaired + DeviceProfileSet appends and their projections); task 26 adds the one pending read
 // [08c k1] +1: the `sale_cost` checkpoint UPDATE (08 Part C §5.1, C19 / OQ-11 (a); 00 M48, one per registered projection per append)
-const TODAY_APPROVE = 44; // [08d h1] +1 inventory checkpoint UPDATE (Dp-13, 08c AD-35 pattern)
+// ⚠️ +1 since 02a v1.1.25 DN-78, the `table_ordering` checkpoint (one per registered projection per append, 00 M48)
+const TODAY_APPROVE = 45; // [08d sync] +1 inventory checkpoint UPDATE on top of 08c's table_ordering +1 (Dp-13, 08c AD-35 pattern; AD-12, AD-40)

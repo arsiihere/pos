@@ -201,7 +201,7 @@ describe('hub admin Food cost on the real hub (08 C§6.5, §6.6, §8 item 4; H-1
     expect(cell('staff_meals_voided')).toContain('Rs 1');
     expect(cell('staff_meals_comped')).toContain('Staff meals — comped');
     expect(section('returned')?.textContent).toContain('Returned after the bill');
-    expect(section('returned')?.textContent).toContain('Cold'); // billing.return_reason.cold
+    expect(section('returned')?.textContent).toContain('Cold / not fresh'); // billing.return_reason.cold
     expect(section('items')?.textContent).toContain('Partial'); // the karahi
     expect(reads.filter((u) => u.includes('food-cost'))).toEqual(['/admin/queries/food-cost-days', `/admin/queries/food-cost-day?business_day_id=${d1}`, `/admin/queries/food-cost-day?business_day_id=${d1}`]);
   });

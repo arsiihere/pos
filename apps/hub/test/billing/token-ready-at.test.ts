@@ -22,3 +22,16 @@ describe('[05 v1.0.56 L1 R5-54] a token\'s one ready time', () => {
     expect(tokenReadyOf([{ cancelled_at: null, ready_at_ms: T0 + 10 * MIN }, { cancelled_at: T0, ready_at_ms: T0 + 50 * MIN }])).toBe(T0 + 10 * MIN);
   });
 });
+
+// ⚠️ 05 v1.0.76 QA17 NIT 40: Token 4's receipt printed at 4:37 said "Ready ~4:24 AM - show this at pickup" — a time
+// already past is a promise kept, not one to print: the stored time stays (L1), the receipt then just says to show it
+describe('[05 v1.0.76 QA17 NIT 40] a receipt printed after the ready time prints no past time', () => {
+  it('ready 4:24, printed 4:37 → no time; printed 4:10 → 4:24', async () => {
+    const { receiptReadyText } = await import('../../src/billing/print/ready-times');
+    const off = 5 * 3_600_000;
+    const at424 = Date.UTC(2026, 11, 1, 23, 24); // 4:24 AM PKT
+    expect(receiptReadyText(at424, at424 + 13 * MIN, off)).toBeNull();
+    expect(receiptReadyText(at424, at424 - 14 * MIN, off)).toBe('4:24 AM');
+    expect(receiptReadyText(null, at424, off)).toBeNull();
+  });
+});

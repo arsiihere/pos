@@ -1,4 +1,5 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import { withLiveClock } from './03b-support';
 import { escapeRe, hub, menuTile, rushOff, sentToken, shiftOpen, signInOn, takeawayTab } from './02b-support';
 import { t1Hub } from './hub-driver';
 import { apiSession, closeAll, hubAdvance, managerPhone, runId, screen, t1Run, t1RunsHere, tr, type Lang } from './t1-support';
@@ -225,47 +226,52 @@ test('[05 v1.0.58 QA6-21 R6-21] Esc leaves the pay screen and ends the hold — 
   const lang: Lang = 'en';
   const run = t1Run('bag', info, lang);
   const api = await apiSession(request, 'S_OWNER');
-  const { c1, c2 } = await twoCounters(browser, info, lang);
-  try {
-    const { order_id, token } = await payLater(c1.page, lang, run.items.main.name);
-    await openOnDesk(c2.page, token);
-    await openOnDesk(c1.page, token);
-    const other = c2.page.locator('[data-hold="other"]');
-    // card, then Esc at once (before StartPaying's answer)
-    for (const k of ['*', '/', '-']) {
-      await c1.page.keyboard.press(k);
+  // ⚠️ lane-05 net-flake (lead ruling): the hub clock runs at wall speed, as in production — the e2e hub's clock is
+  // fixed, so a hold's last_seen never moved while counter 2's page clock ran: past 10 s from its sign-in every hold read
+  // as lapsed (HOLD_TTL_MS) and "is taking payment" never showed on a slow runner
+  return withLiveClock(async () => {
+    const { c1, c2 } = await twoCounters(browser, info, lang);
+    try {
+      const { order_id, token } = await payLater(c1.page, lang, run.items.main.name);
+      await openOnDesk(c2.page, token);
+      await openOnDesk(c1.page, token);
+      const other = c2.page.locator('[data-hold="other"]');
+      // card, then Esc at once (before StartPaying's answer)
+      for (const k of ['*', '/', '-']) {
+        await c1.page.keyboard.press(k);
+        await c1.page.keyboard.press('Escape');
+        await expect(c1.page.locator('.dk-method.is-sel')).toHaveCount(0);
+        await expect(other).toHaveCount(0, { timeout: 2_500 });
+      }
+      // Esc with the focus in the search box
+      await c1.page.keyboard.press('*');
+      await expect(other).toBeVisible({ timeout: 2_500 });
+      await c1.page.locator('.dk-rail input').first().focus();
       await c1.page.keyboard.press('Escape');
       await expect(c1.page.locator('.dk-method.is-sel')).toHaveCount(0);
       await expect(other).toHaveCount(0, { timeout: 2_500 });
+      // a split's people (no method picked): Esc ends the split's one hold
+      const split = await api.command('SetSplits', { bill_ref: { order_id }, mode: 'equal', n: 2 });
+      expect(split.status, JSON.stringify(split.body)).toBe(200);
+      await openOnDesk(c1.page, token);
+      await c1.page.keyboard.press('/');
+      await expect(other).toBeVisible({ timeout: 2_500 });
+      await c1.page.locator('.tk-notes button').first().click();
+      const closed = c1.page.waitForResponse((r) => r.url().endsWith('/commands/close-split') && r.status() === 200);
+      await c1.page.keyboard.press('Enter');
+      await closed;
+      await c1.page.waitForTimeout(1_500);
+      await expect(other).toBeVisible(); // QA5-6: one hold between the people
+      await c1.page.keyboard.press('Escape');
+      await expect(other).toHaveCount(0, { timeout: 2_500 });
+    } finally {
+      await api.close();
+      await closeAll(info, lang, c1, c2);
     }
-    // Esc with the focus in the search box
-    await c1.page.keyboard.press('*');
-    await expect(other).toBeVisible({ timeout: 2_500 });
-    await c1.page.locator('.dk-rail input').first().focus();
-    await c1.page.keyboard.press('Escape');
-    await expect(c1.page.locator('.dk-method.is-sel')).toHaveCount(0);
-    await expect(other).toHaveCount(0, { timeout: 2_500 });
-    // a split's people (no method picked): Esc ends the split's one hold
-    const split = await api.command('SetSplits', { bill_ref: { order_id }, mode: 'equal', n: 2 });
-    expect(split.status, JSON.stringify(split.body)).toBe(200);
-    await openOnDesk(c1.page, token);
-    await c1.page.keyboard.press('/');
-    await expect(other).toBeVisible({ timeout: 2_500 });
-    await c1.page.locator('.tk-notes button').first().click();
-    const closed = c1.page.waitForResponse((r) => r.url().endsWith('/commands/close-split') && r.status() === 200);
-    await c1.page.keyboard.press('Enter');
-    await closed;
-    await c1.page.waitForTimeout(1_500);
-    await expect(other).toBeVisible(); // QA5-6: one hold between the people
-    await c1.page.keyboard.press('Escape');
-    await expect(other).toHaveCount(0, { timeout: 2_500 });
-  } finally {
-    await api.close();
-    await closeAll(info, lang, c1, c2);
-  }
+  });
 });
 
-test('[05 v1.0.58 QA6-22 R6-22] a hold that idles out (the holder\'s tab asleep past 60 s) closes the pay panel on BOTH counters', async ({ browser }, info: TestInfo) => {
+test('[05 v1.0.58 QA6-22 R6-22 · ⚠️ v1.0.76 QA17-1] the holder\'s tab asleep past the 30 s TTL frees the bill; the other counter takes it; the holder wakes to no live panel and takes no hold back', async ({ browser }, info: TestInfo) => {
   t1RunsHere(info, 240_000);
   test.skip(info.project.name !== 'kiosk', 'two counters: the kiosk viewport');
   const lang: Lang = 'en';
@@ -291,17 +297,29 @@ test('[05 v1.0.58 QA6-22 R6-22] a hold that idles out (the holder\'s tab asleep 
     await expect(c1.page.locator('[data-hold="other"]')).toBeVisible({ timeout: 2_500 });
     // eslint-disable-next-line no-restricted-syntax -- the page's own (faked) clock, read to pause it a second later
     await c2.page.clock.pauseAt((await c2.page.evaluate(() => Date.now())) + 1_000);
-    // the hub drops the hold after 60 s with no heartbeat: Counter 1 is free again (no frozen banner, its methods)
-    await expect(c1.page.locator('[data-hold]')).toHaveCount(0, { timeout: 85_000 });
-    await expect(c1.page.locator('.dk-pay .dk-method').first()).toBeVisible();
-    // Counter 2 wakes up: its pay panel closes at once and it takes no hold back (no heartbeat on a lost hold)
-    let starts = 0;
-    c2.page.on('request', (r) => r.url().endsWith('/commands/start-paying') && (starts += 1));
+    // ⚠️ 05 v1.0.76 QA17-1: the hub drops the hold 30 s after the last heartbeat (was 60 s idle): Counter 1 is free
+    // again (no frozen banner, its methods) and takes the bill
+    // (the hub's clock runs at wall speed meanwhile — withLiveClock — so its 30 s TTL really passes there)
+    await withLiveClock(async () => {
+      await expect(c1.page.locator('[data-hold]')).toHaveCount(0, { timeout: 55_000 });
+      await expect(c1.page.locator('.dk-pay .dk-method').first()).toBeVisible();
+      await expect(async () => {
+        await c1.page.locator('.dk-pay .dk-method[data-method="cash"]').click();
+        await expect(c1.page.locator('.dk-method.is-sel[data-method="cash"]')).toBeVisible({ timeout: 2_000 });
+      }).toPass({ timeout: 45_000 });
+    });
+    // Counter 2 wakes up: its pay panel closes at once; its one try to take the hold back (05 v1.0.76 QA6-33, the
+    // lapsed hold's draft) is refused — no heartbeat revives a dropped hold, never a live panel beside Counter 1's
+    const taken: number[] = [];
+    c2.page.on('response', (r) => r.url().endsWith('/commands/start-paying') && taken.push(r.status()));
     await c2.page.clock.fastForward(70_000);
     await c2.page.clock.resume();
     await expect(c2.page.locator('.dk-method.is-sel')).toHaveCount(0, { timeout: 3_000 });
+    await expect(c2.page.locator('.dk-pay')).toContainText('is paying this', { timeout: 5_000 });
     await c2.page.waitForTimeout(2_000);
-    expect(starts).toBe(0);
+    expect(taken.filter((st) => st === 200)).toEqual([]);
+    await expect(c2.page.locator('.dk-method.is-sel')).toHaveCount(0);
+    await expect(c1.page.locator('.dk-method.is-sel[data-method="cash"]')).toBeVisible();
     await expect(c1.page.locator('[data-hold]')).toHaveCount(0);
   } finally {
     await closeAll(info, lang, c1, c2);
@@ -569,6 +587,7 @@ test('[05 v1.0.58 QA6-32 R6-32] signing into hub admin in another tab of a count
 // hub clock are both driven by the test (Playwright's page.clock paused, then run on in 1 s steps; the hub clock moved
 // by the same amount) — the old test passed only when the reconnect re-read the e2e hub's frozen clock before the
 // desk's 1 s tick, and looked for a text the desk never shows ('Type the code again').
+// ⚠️ 05 v1.0.76 QA17-1: the hold TTL is 30 s (was 10 s) — the thresholds below are 30 s.
 // - under 10 s: the pay panel and the code stay (the heartbeat renews the hold);
 // - 10 s or more, the bill still free: the panel closes (the hold lapsed), then comes back with the code and its "check
 //   it" notice, the hold taken again;
@@ -604,7 +623,7 @@ async function cardTyped(page: Page, lang: Lang, item: string): Promise<string> 
 }
 const cardOpen = (page: Page) => page.locator('.dk-method.is-sel[data-method="card"]');
 
-test('[05 v1.0.74 QA6-33] a hub outage under 10 s with the card code typed: the pay panel and the code stay', async ({ browser }, info: TestInfo) => {
+test('[05 v1.0.74 QA6-33 · ⚠️ v1.0.76 QA17-1 TTL 30 s] a hub outage under 30 s with the card code typed: the pay panel and the code stay', async ({ browser }, info: TestInfo) => {
   t1RunsHere(info);
   test.skip(info.project.name !== 'kiosk', 'the cashier kiosk');
   const lang: Lang = 'en';
@@ -615,7 +634,7 @@ test('[05 v1.0.74 QA6-33] a hub outage under 10 s with the card code typed: the 
     await cardTyped(page, lang, run.items.main.name);
     await cash.context.setOffline(true);
     await runOn(page, 7_000);
-    await expect(cardOpen(page), 'under 10 s: the panel stays').toBeVisible();
+    await expect(cardOpen(page), 'under 30 s: the panel stays').toBeVisible();
     await cash.context.setOffline(false);
     await runOn(page, 4_000);
     await expect(cardOpen(page), 'back: the panel is still open').toBeVisible();
@@ -625,7 +644,7 @@ test('[05 v1.0.74 QA6-33] a hub outage under 10 s with the card code typed: the 
   }
 });
 
-test('[05 v1.0.74 QA6-33] a hub outage of 10 s or more, the bill still free: the panel closes; back → the hold is taken again and the panel returns with the code ("check it")', async ({ browser }, info: TestInfo) => {
+test('[05 v1.0.74 QA6-33 · ⚠️ v1.0.76 QA17-1 TTL 30 s] a hub outage of 30 s or more, the bill still free: the panel closes; back → the hold is taken again and the panel returns with the code ("check it")', async ({ browser }, info: TestInfo) => {
   t1RunsHere(info);
   test.skip(info.project.name !== 'kiosk', 'the cashier kiosk');
   const lang: Lang = 'en';
@@ -635,12 +654,15 @@ test('[05 v1.0.74 QA6-33] a hub outage of 10 s or more, the bill still free: the
     const page = cash.page;
     await cardTyped(page, lang, run.items.main.name);
     await cash.context.setOffline(true);
-    await runOn(page, 12_000);
-    await expect(cardOpen(page), '10 s with no heartbeat: the hold lapsed, the panel is closed').toHaveCount(0);
+    await runOn(page, 32_000);
+    await expect(cardOpen(page), '30 s with no heartbeat (⚠️ 05 v1.0.76 QA17-1): the hold lapsed, the panel is closed').toHaveCount(0);
     await cash.context.setOffline(false);
     const retaken = page.waitForResponse((r) => r.url().endsWith('/commands/start-paying') && r.status() === 200, { timeout: 30_000 });
     await runOn(page, 3_000);
     await retaken;
+    // ⚠️ 05 v1.0.76 QA17-1: after a 30 s outage the reconnect backoff is longer — the page clock runs on until the
+    // desk is online again (the "check it" notice shows once the offline banner is gone)
+    for (let i = 0; i < 15 && (await page.locator('.dk-pay').textContent())?.includes('Hub offline'); i += 1) await runOn(page, 2_000);
     await expect(cardOpen(page), 'back, the bill still free: the card panel is back').toBeVisible();
     await expect(page.locator('[data-code]'), 'the code typed is back').toHaveText('QA1234');
     await expect(page.locator('.dk-pay'), 'and says to check it').toContainText(CODE_BACK);
@@ -649,7 +671,7 @@ test('[05 v1.0.74 QA6-33] a hub outage of 10 s or more, the bill still free: the
   }
 });
 
-test('[05 v1.0.74 QA6-33] a hub outage of 10 s or more while the other counter takes the bill: nothing comes back — "Manager is paying this · if you charged a card, cancel that charge"', async ({ browser }, info: TestInfo) => {
+test('[05 v1.0.74 QA6-33 · ⚠️ v1.0.76 QA17-1 TTL 30 s] a hub outage of 30 s or more while the other counter takes the bill: nothing comes back — "Manager is paying this · if you charged a card, cancel that charge"', async ({ browser }, info: TestInfo) => {
   t1RunsHere(info);
   test.skip(info.project.name !== 'kiosk', 'two counters: the kiosk viewport');
   const lang: Lang = 'en';
@@ -663,7 +685,7 @@ test('[05 v1.0.74 QA6-33] a hub outage of 10 s or more while the other counter t
     await shiftOpen(other.page, lang);
     const token = await cardTyped(page, lang, run.items.main.name);
     await cash.context.setOffline(true);
-    await runOn(page, 12_000);
+    await runOn(page, 32_000);
     await expect(cardOpen(page), 'the hold lapsed: the panel is closed').toHaveCount(0);
     // the other counter takes the bill (the hub let the lapsed hold go)
     await openOnDesk(other.page, token);

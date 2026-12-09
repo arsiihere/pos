@@ -137,7 +137,18 @@ export function SendDialog(p: SendDialogProps) {
     );
 
   const { result, cart, updated, zone_empty, held } = p.view;
-  const promise = result === undefined || result.groups.length === 0 ? null : Math.max(...result.groups.map((g) => g.promise_ms));
+  // ⚠️ 02b v1.0.52 DN-B64 (QA17-21): a group made only of counter-station lines (served as ready: the kit's drinks,
+  // sweets) is not the food's — its lines are listed under "From the counter" with their own time, and the header's
+  // "Food together at" is the latest promise of the groups holding food (all groups' when there is none)
+  const counterItem = (key: string) => {
+    const line = cart.lines.find((l) => l.key === key.replace(/-p\d+$/, ''));
+    const item = line === undefined ? undefined : p.config.items.find((i) => i.item_id === line.item_id);
+    return item !== undefined && p.config.stations.some((s) => s.station_id === item.station_id && (s as { is_counter?: boolean }).is_counter === true);
+  };
+  const counterGroup = (g: { order_item_ids: string[] }) => g.order_item_ids.length > 0 && g.order_item_ids.every(counterItem);
+  const foodGroups = result?.groups.filter((g) => !counterGroup(g)) ?? [];
+  const promise = result === undefined || result.groups.length === 0 ? null : Math.max(...(foodGroups.length > 0 ? foodGroups : result.groups).map((g) => g.promise_ms));
+  const atCounter = (id: string) => foodGroups.length > 0 && result?.groups.some((g) => counterGroup(g) && g.order_item_ids.includes(id)) === true;
   // ⚠️ 02b v1.0.51 DN-B59 (QA16-18 MINOR): a line of a served-together group shows its group's promise — the time in the
   // header ("Food together at 11:38 PM"), never the kitchen's own ready time (11:35 PM) beside it
   const lineAt = (l: { order_item_id: string; eta_ms: number | null }): number => result?.groups.find((g) => g.order_item_ids.includes(l.order_item_id))?.promise_ms ?? (l.eta_ms as number);
@@ -211,9 +222,9 @@ export function SendDialog(p: SendDialogProps) {
       )}
       {result !== undefined && (
         <div className="slines">
-          {result.lines
-            .filter((l) => cart.lines.some((c) => c.key === l.order_item_id))
-            .map((l) => {
+          {(() => {
+            const shown = result.lines.filter((l) => cart.lines.some((c) => c.key === l.order_item_id));
+            const row = (l: (typeof shown)[number]) => {
               const n = nameOf(p.config, cart, l.order_item_id);
               const moved = updated !== null && n.name === updated.name;
               return (
@@ -226,7 +237,20 @@ export function SendDialog(p: SendDialogProps) {
                   </span>
                 </div>
               );
-            })}
+            };
+            const counter = shown.filter((l) => atCounter(l.order_item_id));
+            return [
+              ...shown.filter((l) => !atCounter(l.order_item_id)).map(row),
+              ...(counter.length === 0
+                ? []
+                : [
+                    <div key="counter-h" className="sl sl--h" data-counter-head="">
+                      <b>{t('cart.from_counter')}</b>
+                    </div>,
+                    ...counter.map(row),
+                  ]),
+            ];
+          })()}
         </div>
       )}
       {/* ⚠️ 02b v1.0.45 DN-B48 (QA2 D2-32): what this Send held on the bill — "4 Naan held · after karahi" / "2 Kheer held" */}

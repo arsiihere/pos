@@ -254,11 +254,12 @@ function invariant(r: ReportDocInput): { takings: number; rhs: number } {
 /**
  * ⚠️ 05 v1.0.65 QA10-8 (R10-8): X = 13 statements + the day-close guard's own unbilled-orders read (day-close.ts
  * `unbilledOrders`: 1, + ≤ 2 key balances and ≤ 2 seating balances only while there are unbilled orders) — bounded,
- * whatever the day's size (14 – 18).
+ * whatever the day's size (14 – 18). ⚠️ 05 v1.0.76 QA17-19: + the kitchen still working (`kitchenOpen`: 1 while any food
+ * line is live, else 0) → 14 – 19.
  */
 function expectXStatements(n: number | undefined): void {
   expect(n).toBeGreaterThanOrEqual(14);
-  expect(n).toBeLessThanOrEqual(18);
+  expect(n).toBeLessThanOrEqual(19);
 }
 
 describe('[05 §6.26] GET /queries/x-report', () => {

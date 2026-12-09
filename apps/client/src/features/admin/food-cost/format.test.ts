@@ -33,8 +33,8 @@ describe('food cost texts (08 C§6.6, C18)', () => {
   });
 
   it('[08c #35] returned reasons use the billing return labels, a code without one shows as it is', () => {
-    expect(returnReasonLabel('cold')).toBe('Cold');
-    expect(returnReasonLabel('wrong_item')).toBe('Wrong item');
+    expect(returnReasonLabel('cold')).toBe('Cold / not fresh');
+    expect(returnReasonLabel('wrong_item')).toBe('Wrong item served');
     expect(returnReasonLabel('Too salty')).toBe('Too salty');
   });
 

@@ -1,7 +1,7 @@
 import { t as i18n } from '../../../i18n';
 import { fill } from '../../../i18n/en';
 import { money } from '../format';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Totals } from '../../billing/contracts';
 import { dt, type DeskKey } from '../i18n';
 import { Ico, Money, Rs } from '../parts';
@@ -56,6 +56,8 @@ export type DiscountPreviewed = { total_minor: number } | { max_minor: number } 
 
 export function DiscountSheet({ bill, reasons, busy, err, onCancel, onAsk, preview, right = 'ask' }: { bill: DeskBill; reasons: ReadonlyArray<{ code: string; label: string }>; busy: boolean; err: ReactNode | null; onCancel: () => void; onAsk: (a: DiscountAsk) => void; /** ⚠️ 05 v1.0.57 P9 (R6-11): the hub's real new total */ preview?: (d: { kind: 'amount' | 'percent'; value: number }) => Promise<DiscountPreviewed>; /** ⚠️ 05 v1.0.67 SM-5: give it here, with the own PIN, or ask a manager (discountRight) */ right?: DiscountRight }) {
   const [kind, setKind] = useState<'amount' | 'percent'>('amount');
+  // ⚠️ 05 v1.0.76 QA17-18: Amount / Percent tapped → the number field has the focus again (the first typing counts)
+  const numRef = useRef<HTMLInputElement | null>(null);
   const [text, setText] = useState('');
   const [reason, setReason] = useState<string | null>(null);
   const [note, setNote] = useState('');
@@ -144,11 +146,12 @@ export function DiscountSheet({ bill, reasons, busy, err, onCancel, onAsk, previ
         onSel={(k) => {
           setKind(k);
           setText('');
+          numRef.current?.focus();
         }}
       />
       <div className="dk-in is-focus dk-u2-h72">
         <span>{dt(kind === 'percent' ? 'disc.percent' : 'disc.amount')}</span>
-        <input className="money dk-u2-big" dir="ltr" inputMode="numeric" autoFocus aria-label={dt(kind === 'percent' ? 'disc.percent' : 'disc.amount')} placeholder={kind === 'percent' ? '0 %' : 'Rs 0'} value={text} onChange={(e) => setText(e.currentTarget.value.replace(/[^\d.]/g, '').slice(0, 7))} />
+        <input ref={numRef} className="money dk-u2-big" dir="ltr" inputMode="numeric" autoFocus aria-label={dt(kind === 'percent' ? 'disc.percent' : 'disc.amount')} placeholder={kind === 'percent' ? '0 %' : 'Rs 0'} value={text} onChange={(e) => setText(e.currentTarget.value.replace(/[^\d.]/g, '').slice(0, 7))} />
         {off > 0 && (
           <span className="muted dk-u2-w700" dir="ltr">
             {'− '}

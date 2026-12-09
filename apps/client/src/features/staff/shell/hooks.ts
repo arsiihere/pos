@@ -10,6 +10,7 @@ import type { BarSlotStore } from './bar-slot';
 import type { LiveBus } from './live';
 import type { Permissions } from './permissions';
 import type { ToastBus } from './toast';
+import type { KeptUnsent } from '../orders/kept-unsent';
 
 // 02a §8, 02b §8 (W0.6, Q-3): what the staff shell hands every 02 screen. A lane reads it with `useShell()` and
 // never builds its own api, socket, clock or queue.
@@ -64,6 +65,11 @@ export interface Shell {
    * catch-up (a session the hub ended closes 4401: "You were signed out"). Absent outside StaffApp.
    */
   resync?: () => void;
+  /**
+   * ⚠️ 02a v1.1.23 DN-74: a restored unsent order the sign-in did not open (the person had already acted) — the floor's
+   * "<table>'s order isn't sent · Open" and the tile's "1 order not sent"; null / absent = none
+   */
+  keptUnsent?: KeptUnsent | null;
 }
 
 /**
