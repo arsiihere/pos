@@ -15,7 +15,7 @@ export const SCREEN_ROUTE: Record<ScreenKey, string> = {
   cashier: '/bills',
   pass: '/pass',
   manager: '/manager',
-  // [08d P0.5] 05a v1.0.6 D-1: the Inventory screen is u1's; until it is built the route falls through to the inbox
+  // 05a v1.0.6 D-1: the Inventory screen (08 Part D §8.1; 08d u1, features/inventory)
   inventory: '/inventory',
 };
 
@@ -99,6 +99,7 @@ export function screenOfPath(path: string, orderType?: string, listType?: string
   if (path.startsWith('/order/')) return orderType === 'dine_in' ? 'dine_in' : orderType === 'takeaway' ? 'takeaway' : orderType === 'parking' ? 'parking' : null;
   if (path === '/bills' || path === '/bill') return 'cashier';
   if (path === '/pass') return 'pass';
+  if (path === '/inventory') return 'inventory'; // 08d u1
   if (['/manager', '/reports', '/day-close', '/audit', '/test-alert', '/devices'].includes(path) || path.startsWith('/receipts/')) return 'manager';
   return null;
 }
