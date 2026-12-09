@@ -138,13 +138,19 @@ function unwrapped(schema: unknown): unknown {
   return current;
 }
 
-/** 05 row H-4: every segment is a key of a (wrapped) `z.object` shape. */
+/**
+ * 05 row H-4: every segment is a key of a (wrapped) `z.object` shape. ⚠️ 08d G-13 (a) (owner): at a (wrapped)
+ * `z.union` the rest of the path may resolve in ANY member (a replacement payload's free text, 08 Part D §6.5).
+ */
 function resolvesToField(schema: z.ZodType, segments: readonly string[]): boolean {
-  let current: unknown = schema;
-  for (const segment of segments) {
-    const object = unwrapped(current);
-    if (segment.length === 0 || !(object instanceof z.ZodObject) || !Object.hasOwn(object.shape, segment)) return false;
-    current = (object.shape as Record<string, unknown>)[segment];
-  }
-  return segments.length > 0;
+  return segments.length > 0 && resolvesFrom(schema, segments);
+}
+
+function resolvesFrom(current: unknown, segments: readonly string[]): boolean {
+  const [segment, ...rest] = segments;
+  if (segment === undefined) return true;
+  const node = unwrapped(current);
+  if (node instanceof z.ZodUnion) return (node.options as readonly unknown[]).some((member) => resolvesFrom(member, segments));
+  if (segment.length === 0 || !(node instanceof z.ZodObject) || !Object.hasOwn(node.shape, segment)) return false;
+  return resolvesFrom((node.shape as Record<string, unknown>)[segment], rest);
 }

@@ -438,4 +438,19 @@ describe('[08d #14] ReverseInventoryEntry — types, errors, retransmit', () => 
     expect(eventCount('InventoryEntryReversed')).toBe(1);
     expect(eventCount('GoodsReceived')).toBe(2);
   });
+
+  it('[08d #14] retransmit changing only the replacement\'s free text (supplier) replays the stored result, one event each (G-13, 00 H-4: replacement.supplier_name_freetext / from_label / note are never hashed)', async () => {
+    kit = await startSheetKit();
+    ok(await receive(kit.storeKeeper, [kg(SX.beef, 2)]));
+    const event_id = lastEventId('GoodsReceived');
+    const first = ok(await reverse(kit.storeKeeper, { event_id, note: 'x', replacement: { supplier_name_freetext: 'Ali meat shop', lines: [kg(SX.beef, 3)] } }, 'rev-text'));
+    const again = ok(await reverse(kit.storeKeeper, { event_id, note: 'y', replacement: { supplier_name_freetext: 'Ali Meat Shop (typo fixed)', lines: [kg(SX.beef, 3)] } }, 'rev-text'));
+    expect(again.result).toEqual(first.result);
+    expect(eventCount('InventoryEntryReversed')).toBe(1);
+    expect(eventCount('GoodsReceived')).toBe(2);
+    // the replacement's quantity stays in the hash: a changed line is another command
+    const changed = await reverse(kit.storeKeeper, { event_id, note: 'x', replacement: { supplier_name_freetext: 'Ali meat shop', lines: [kg(SX.beef, 4)] } }, 'rev-text');
+    expect([changed.status, changed.error?.code]).toEqual([400, 'VALIDATION_FAILED']);
+    expect(eventCount('GoodsReceived')).toBe(2);
+  });
 });
