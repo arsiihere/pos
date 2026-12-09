@@ -637,7 +637,9 @@ async function selectEngineSettings(scoped: TenantScopedRepository, branchId: st
             show_part_times_to_customers, -- 01a v2.7.3 PT-3 (STAB-5)
             takeaway_slip_on_send, -- 01a v2.11 TS-3
             max_delay_default_ms, -- 01a v2.7.5 MD-5 (STAB-7): always sent, null kept
-            comp_reason_chip_kinds -- 08c A-1 (C9): index-aligned with comp_reason_chips (0028 CHECK)
+            comp_reason_chip_kinds, -- 08c A-1 (C9): index-aligned with comp_reason_chips (0028 CHECK)
+            -- 08d A-1 / S16 (D§5.1): the variance thresholds; the BIGINT (≤ 100 000 000, 0029 CHECK) as an int on the wire
+            inventory_variance_pct_bp, inventory_variance_value_minor::int AS inventory_variance_value_minor
        FROM branch_engine_settings
       WHERE tenant_id = $1 AND branch_id = ANY($2) AND branch_id = $3`,
     [branchId],
