@@ -1,4 +1,5 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import { withLiveClock } from './03b-support';
 import { escapeRe, hub, menuTile, rushOff, sentToken, shiftOpen, signInOn, takeawayTab } from './02b-support';
 import { t1Hub } from './hub-driver';
 import { apiSession, closeAll, hubAdvance, managerPhone, runId, screen, t1Run, t1RunsHere, tr, type Lang } from './t1-support';
@@ -265,7 +266,7 @@ test('[05 v1.0.58 QA6-21 R6-21] Esc leaves the pay screen and ends the hold — 
   }
 });
 
-test('[05 v1.0.58 QA6-22 R6-22] a hold that idles out (the holder\'s tab asleep past 60 s) closes the pay panel on BOTH counters', async ({ browser }, info: TestInfo) => {
+test('[05 v1.0.58 QA6-22 R6-22 · ⚠️ v1.0.76 QA17-1] the holder\'s tab asleep past the 30 s TTL frees the bill; the other counter takes it; the holder wakes to no live panel and takes no hold back', async ({ browser }, info: TestInfo) => {
   t1RunsHere(info, 240_000);
   test.skip(info.project.name !== 'kiosk', 'two counters: the kiosk viewport');
   const lang: Lang = 'en';
@@ -291,17 +292,29 @@ test('[05 v1.0.58 QA6-22 R6-22] a hold that idles out (the holder\'s tab asleep 
     await expect(c1.page.locator('[data-hold="other"]')).toBeVisible({ timeout: 2_500 });
     // eslint-disable-next-line no-restricted-syntax -- the page's own (faked) clock, read to pause it a second later
     await c2.page.clock.pauseAt((await c2.page.evaluate(() => Date.now())) + 1_000);
-    // the hub drops the hold after 60 s with no heartbeat: Counter 1 is free again (no frozen banner, its methods)
-    await expect(c1.page.locator('[data-hold]')).toHaveCount(0, { timeout: 85_000 });
-    await expect(c1.page.locator('.dk-pay .dk-method').first()).toBeVisible();
-    // Counter 2 wakes up: its pay panel closes at once and it takes no hold back (no heartbeat on a lost hold)
-    let starts = 0;
-    c2.page.on('request', (r) => r.url().endsWith('/commands/start-paying') && (starts += 1));
+    // ⚠️ 05 v1.0.76 QA17-1: the hub drops the hold 30 s after the last heartbeat (was 60 s idle): Counter 1 is free
+    // again (no frozen banner, its methods) and takes the bill
+    // (the hub's clock runs at wall speed meanwhile — withLiveClock — so its 30 s TTL really passes there)
+    await withLiveClock(async () => {
+      await expect(c1.page.locator('[data-hold]')).toHaveCount(0, { timeout: 55_000 });
+      await expect(c1.page.locator('.dk-pay .dk-method').first()).toBeVisible();
+      await expect(async () => {
+        await c1.page.locator('.dk-pay .dk-method[data-method="cash"]').click();
+        await expect(c1.page.locator('.dk-method.is-sel[data-method="cash"]')).toBeVisible({ timeout: 2_000 });
+      }).toPass({ timeout: 45_000 });
+    });
+    // Counter 2 wakes up: its pay panel closes at once; its one try to take the hold back (05 v1.0.76 QA6-33, the
+    // lapsed hold's draft) is refused — no heartbeat revives a dropped hold, never a live panel beside Counter 1's
+    const taken: number[] = [];
+    c2.page.on('response', (r) => r.url().endsWith('/commands/start-paying') && taken.push(r.status()));
     await c2.page.clock.fastForward(70_000);
     await c2.page.clock.resume();
     await expect(c2.page.locator('.dk-method.is-sel')).toHaveCount(0, { timeout: 3_000 });
+    await expect(c2.page.locator('.dk-pay')).toContainText('is paying this', { timeout: 5_000 });
     await c2.page.waitForTimeout(2_000);
-    expect(starts).toBe(0);
+    expect(taken.filter((st) => st === 200)).toEqual([]);
+    await expect(c2.page.locator('.dk-method.is-sel')).toHaveCount(0);
+    await expect(c1.page.locator('.dk-method.is-sel[data-method="cash"]')).toBeVisible();
     await expect(c1.page.locator('[data-hold]')).toHaveCount(0);
   } finally {
     await closeAll(info, lang, c1, c2);
