@@ -12,7 +12,8 @@ import { commandRegistry } from '../../src/commands/route';
 import { currentConfigEntry, swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { post, type Reply, type Who } from '../billing/fixtures';
 import { statementCounter } from '../helpers/statement-counter';
-import { appendSheet, closeSheetDay, nextSheetDay, startSheetKit, SX, type SheetKit } from './fixtures/sheet';
+import { useInventory } from './fixtures/peak-day';
+import { appendSheet, closeSheetDay, nextSheetDay, sheetInventory, startSheetKit, SX, type SheetKit } from './fixtures/sheet';
 
 // The inventory projection (h1) registered as built, its `apply` wrapped by a pass-through statement meter (a spy: the
 // real apply runs): one entry per applied event, so the reversal's apply and the replacement's apply are pinned apart.
@@ -145,7 +146,7 @@ describe('[08d #14] ReverseInventoryEntry — the typo fixed on its own day', ()
     return { receipt, closed, opened };
   }
 
-  it('[08d #14] own 18 500 kg receipt reversed with replacement 18.5 kg after today\'s open → lands on yesterday with the original\'s order_seq; avg / on_hand / max_seen / fold equal a history without the typo; today unaffected; no "after count"', async () => {
+  it('[08d #14] own 18 500 kg receipt reversed with replacement 18.5 kg after today\'s open → lands on yesterday with the original\'s order_seq; avg / on_hand / max_seen / fold equal a history without the typo; today unaffected; proxy for "no after-count row": the replacement order_seq is before the night count (the close / day view that show the row are c1 and h6 of 08d-2, not in this base)', async () => {
     const control = await startSheetKit();
     kits.push(control);
     await history(control, false);
@@ -177,7 +178,8 @@ describe('[08d #14] ReverseInventoryEntry — the typo fixed on its own day', ()
     expect(replacement).toHaveLength(1);
     expect(replacement[0]).toMatchObject({ stock_item_id: SX.beef, qty_stock_units: 18_500, business_day_id: closed.business_day_id, reversed: 0, order_seq: original[0]!.order_seq });
     expect(db().prepare('SELECT SUM(qty_stock_units) FROM inventory_moves WHERE business_day_id = ? AND reversed = 0').pluck().get(closed.business_day_id)).toBe(38_500);
-    // no "after count — recount?" row on yesterday: the replacement is ordered before the night count (v0.4 N-1)
+    // PROXY for "no after count — recount? row on yesterday" (until c1's close / h6's day view are in the base): the
+    // replacement is ordered before the night count (v0.4 N-1), which is what those reads compare
     const countSeq = db().prepare('SELECT seq FROM inventory_counts WHERE business_day_id = ? AND stock_item_id = ?').pluck().get(closed.business_day_id, SX.beef) as number;
     expect(replacement[0]!.order_seq).toBeLessThan(countSeq);
     // today unaffected
@@ -452,5 +454,45 @@ describe('[08d #14] ReverseInventoryEntry — types, errors, retransmit', () => 
     const changed = await reverse(kit.storeKeeper, { event_id, note: 'x', replacement: { supplier_name_freetext: 'Ali meat shop', lines: [kg(SX.beef, 4)] } }, 'rev-text');
     expect([changed.status, changed.error?.code]).toEqual([400, 'VALIDATION_FAILED']);
     expect(eventCount('GoodsReceived')).toBe(2);
+  });
+
+  it('[08d #14] one item on two replacement lines → 400 (§3.3 one line per item per command); nothing appended', async () => {
+    kit = await startSheetKit();
+    ok(await receive(kit.storeKeeper, [kg(SX.beef, 2)]));
+    const receipt = lastEventId('GoodsReceived');
+    const goods = await reverse(kit.storeKeeper, { event_id: receipt, note: 'x', replacement: { lines: [kg(SX.beef, 1), kg(SX.beef, 2)] } });
+    expect([goods.status, goods.error?.code]).toEqual([400, 'VALIDATION_FAILED']);
+    ok(await send(kit, kit.storeKeeper, 'receive-transfer', 'ReceiveTransfer', { from_label: 'CK', lines: [{ stock_item_id: SX.packet, unit_name: 'pkt', qty_num: 2 }] }));
+    const pkt = { stock_item_id: SX.packet, unit_name: 'pkt', qty_num: 1 };
+    const transfer = await reverse(kit.storeKeeper, { event_id: lastEventId('StockTransferReceived'), note: 'x', replacement: { from_label: 'CK', lines: [pkt, pkt] } });
+    expect([transfer.status, transfer.error?.code]).toEqual([400, 'VALIDATION_FAILED']);
+    expect(eventCount('InventoryEntryReversed')).toBe(0);
+    expect(movesOf(receipt)).toMatchObject([{ reversed: 0 }]);
+  });
+
+  it('[08d #14] a replacement after the item\'s unit changed (G-7, G-10): the line carries the new stock_unit; the guard reads no history in the old unit; the fold is the new unit\'s run alone; the result = the stored row', async () => {
+    kit = await startSheetKit();
+    ok(await receive(kit.storeKeeper, [kg(SX.ghee, 2, { price_total_minor: '180000' })]));
+    ok(await receive(kit.storeKeeper, [kg(SX.ghee, 3, { price_total_minor: '270000' })]));
+    const receipt = lastEventId('GoodsReceived');
+    expect(costRow(SX.ghee)).toMatchObject({ stock_unit: 'g', on_hand_stock_units: 5_000, max_seen: 3_000 });
+    // the owner unticks, changes GHEE's stock unit to ml and reticks (G-9); the hub applies the new snapshot
+    const inv = sheetInventory() as { items: Array<{ stock_item_id: string; stock_unit: string }> };
+    useInventory({ ...inv, items: inv.items.map((i) => (i.stock_item_id === SX.ghee ? { ...i, stock_unit: 'ml' } : i)) });
+    // 50 000 ml > 5 × 3 000: no guard, the g history is not the item's history in ml (G-10)
+    const r = ok(await reverse(kit.storeKeeper, { event_id: receipt, note: 'measured in ml', replacement: { lines: [{ stock_item_id: SX.ghee, unit_name: 'ml', qty_num: 50_000, price_total_minor: '4500000' }] } }));
+    expect(r.events).toHaveLength(2);
+    expect((r.events[1]!.payload['lines'] as unknown[])[0]).toMatchObject({ stock_item_id: SX.ghee, stock_unit: 'ml', qty_stock_units: 50_000 });
+    const replacement = movesOf(lastEventId('GoodsReceived'));
+    expect(replacement).toHaveLength(1);
+    expect(replacement[0]!.order_seq).toBe(movesOf(receipt)[0]!.order_seq);
+    // the ml line is the newest seq → the fold's run is ml alone (never mixed with the 2 kg in g): 4 500 000 × 10⁶ / 50 000
+    const row = costRow(SX.ghee)!;
+    expect(row).toMatchObject({ stock_unit: 'ml', on_hand_stock_units: 50_000, max_seen: 50_000, avg_micro: '90000000' });
+    expect(r.result).toEqual({
+      reversed_event_id: receipt,
+      replacement_ref: { grn_id: (r.result as { replacement_ref: { grn_id: string } }).replacement_ref.grn_id },
+      items: [{ stock_item_id: SX.ghee, todays_cost: { unit_cost_micro: row.avg_micro, source: 'mwa', display_per: { unit: 'l', minor: '90000' } } }],
+    });
   });
 });

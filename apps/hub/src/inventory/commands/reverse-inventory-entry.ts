@@ -61,6 +61,12 @@ const ENTRY = `SELECT m.line_no, m.stock_item_id, m.actor_id, m.reversed, m.busi
 /** S19 day rule: a sheet on that day (`own`) or on a later one (by `day_seq`). One row. */
 const SHEETS = `SELECT COALESCE(MAX(business_day_id = ?), 0) AS own, COUNT(*) AS n FROM daily_sheets WHERE day_seq >= ?`;
 
+// AD (h5 review): the two step reads below and `storedSteps` MIRROR h1's recompute reader in
+// apps/hub/src/inventory/projections/inventory.ts — ITEM_MOVES (:147), ITEM_COUNTS with IN_COOKED_SET (:118, :150),
+// moveStep (:178) and recompute's row → step mapping (:275–316). h1 keeps them inside its module (not exported) and
+// h5 may not edit that file, so they are not shared; the one difference is `event_id <> ?` (the lines about to be
+// reversed are not marked yet). A change to h1's reader must be made here too.
+
 /** v0.4 n-6: an item's moves as the fold reads them, the lines being reversed left out (they are not marked yet). */
 const ITEM_MOVES = `SELECT move, stock_unit, qty_stock_units, price_total_minor, day_seq, order_seq, seq, line_no
   FROM inventory_moves WHERE stock_item_id = ? AND reversed = 0 AND event_id <> ?`;
@@ -185,6 +191,8 @@ function replacementOf(
 
   if (type === 'WasteRecorded') {
     if (!('stage' in r)) throw wrongShape(type);
+    // AD (h5 review): S19 asks only for the reversed type's shape, so a waste replacement may switch stage (raw ↔
+    // cooked) and item; S2 then checks the new stage's item. No rule outside Part D / Dp is added.
     const { tracked } = checkLineItem(inv, r.stock_item_id, r.stage);
     const q = lineQty(inv, tracked, r, { prefix: 'replacement.', weigh: false });
     const row = guard(r.stock_item_id, q, tracked, r.confirm_large);
