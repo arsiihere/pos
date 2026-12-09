@@ -118,7 +118,8 @@ describe('[01a §5.2a] cloud migration 0007_engine_config.sql', () => {
     // ⚠️ 08b v1.0 A-6: 0019_recipes.sql bumps every branch once more → 5.
     // 0021 (01a v2.11 MG-1) bumps every branch once more → 6.
     // 0027 (01a v2.15 CS-2) bumps every branch once more → 7.
-    expect(rows).toEqual([{ v: 7 }]);
+    // 0028 (08c C§5.2) bumps every branch once more → 8. [08c §5.2 release bump]
+    expect(rows).toEqual([{ v: 8 }]);
     const { rows: stations } = await pool.query(
       `SELECT DISTINCT updated_at::text AS u FROM stations WHERE tenant_id = $1 AND station_id = 'fryer-b1'`,
       [TN],

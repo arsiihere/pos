@@ -28,7 +28,8 @@ const DEFAULTS = {
   queue_auto_send_max_ms: 14_400_000,
   zone_undo_ms: 300_000,
   slow_item_threshold_ms: 900_000,
-  comp_reason_chips: ['Late', 'Wrong item', 'Quality', 'Guest', 'Other'],
+  comp_reason_chips: ['Late', 'Wrong item', 'Quality', 'Guest'], // [08c A-0] 0028: the default without "Other"
+  comp_reason_chip_kinds: ['guest_comp', 'remake_quality', 'remake_quality', 'guest_comp'], // [08c B-1] 0028's default, on the settings wire (AD-20)
   // 03b v1.0.2 §4.5 A-1 / B-2 (01b v1.8, owner ruling (a) 2026-11-11): on the owner wire, writable. A row written after
   // 0012 takes served_estimate_ms null (Off).
   served_estimate_ms: null,
@@ -167,7 +168,7 @@ describe('GET / PATCH /v1/admin/branches/:branch_id/settings: engine fields (01b
       headers: { authorization: `Bearer ${f.branchKey}` },
     });
     expect(synced.statusCode, synced.body).toBe(200);
-    expect(counter.count).toBeLessThanOrEqual(33);
+    expect(counter.count).toBeLessThanOrEqual(34); // [08c A-2] config-only sync bound + 1 (meal_people)
     expect(BranchConfigSnapshotSchemaV4.parse(synced.json().data.config.snapshot).engine_settings.takeaway_slip_on_send).toBe(false);
   });
 
@@ -229,7 +230,9 @@ describe('GET / PATCH /v1/admin/branches/:branch_id/settings: engine fields (01b
   });
 
   it('[01b B-6; 03b §4.5 B-2] the fields are exactly engine_settings of BranchConfigSnapshotSchemaV4 (served_estimate_ms, ready_window_ms, kds_offline_ms included)', () => {
-    expect(Object.keys(DEFAULTS).sort()).toEqual(Object.keys(BranchConfigSnapshotSchemaV4.shape.engine_settings.shape).sort());
+    // [08c B-1] (AD-20): comp_reason_chip_kinds is on both the snapshot schema and the settings wire
+    const snapshotKeys = Object.keys(BranchConfigSnapshotSchemaV4.shape.engine_settings.shape);
+    expect(Object.keys(DEFAULTS).sort()).toEqual(snapshotKeys.sort());
   });
 
   it('[01b B-6] a missing settings row on read is an error, not a default', async () => {
@@ -501,6 +504,7 @@ describe('GET / PATCH /v1/admin/branches/:branch_id/settings: engine fields (01b
     expect(next.statusCode, next.body).toBe(200);
     const snapshot = BranchConfigSnapshotSchemaV4.parse(next.json().data.config.snapshot);
     expect(snapshot.config_version).toBe(held + 1);
+    // [08c A-1] the snapshot's engine_settings carries comp_reason_chip_kinds, as the settings wire does
     expect(snapshot.engine_settings).toEqual({
       ...DEFAULTS,
       served_estimate_ms: null,

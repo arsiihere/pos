@@ -353,6 +353,10 @@ const BranchConfigSnapshotSchemaV4Base = BranchConfigSnapshotSchemaV3Shape.exten
     // 01a v2.7.5 §4.3 MD-5 (STAB-7): optional; a MISSING key → 300 000, an explicit null (no limit) stays null
     // (maxDelayDefaultMs; review M-8).
     max_delay_default_ms: int.nullable().optional(),
+    // ⚠️ Changed by 08c (01a row A-1; 08 C9, C10; AD-5): one comp category per chip, index-aligned with
+    // comp_reason_chips; optional, no version bump (R29). Loose on the hub (strings): an unknown category from a newer
+    // cloud reads as 'other' (resolveCompCategory, run 4 m-1); absent → every chip 'other'.
+    comp_reason_chip_kinds: z.array(z.string()).optional(),
   }),
 });
 
@@ -532,6 +536,9 @@ export const BranchConfigSnapshotSchemaV4 = BranchConfigSnapshotSchemaV4Base.ext
   billing: SnapshotBillingSchema.optional(),
   // ⚠️ Changed by 08b v1.0 (01a A-3, B15 c): stored and hashed raw; nothing on the hub reads it until 08c (M-5)
   inventory: z.unknown().optional(),
+  // ⚠️ Changed by 08c (01a row A-2; 08 C11a; AD-5): the tenant's Meal people, names only (the phone never leaves the
+  // cloud); archived people kept with active: false. Optional, elements .passthrough(); absent → an empty list.
+  meal_people: z.array(z.object({ meal_person_id: z.string(), name: z.string(), active: z.boolean() }).passthrough()).optional(),
 });
 
 export { BUSINESS_DAY_END_LOCAL_MS_DEFAULT } from '@pos/domain';

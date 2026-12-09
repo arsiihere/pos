@@ -296,6 +296,10 @@ describe('CompLine (02b §6.8, §3.9)', () => {
       requester_staff_id: 'S_ALI',
       alert_id: null,
       approver_staff_id: null,
+      // ⚠️ 08c v1.1 (02b row O-1; 08 C9, C11): stamped on every LineComped; 'quality' is no applied chip here → 'other'
+      comp_category: 'other',
+      consumed_by: null,
+      consumed_by_kind: null,
     });
     expect(lastStatements).toBe(2); // §6.8: line + children, open comp requests of the order
 
@@ -418,7 +422,8 @@ describe('CompLine (02b §6.8, §3.9)', () => {
     expect(a.status).toBe(200);
     const comped = ofType(a, 'LineComped');
     expect(comped).toEqual([
-      { order_item_id: 'N1', units: 1, value_minor: 3_335, reason_code: 'quality', note: null, requester_staff_id: 'S_OMAR', alert_id, approver_staff_id: 'S_MGR' },
+      // ⚠️ 08c v1.1 (02b row O-1; 08 C9, C11): + comp_category / consumed_by / consumed_by_kind on every LineComped
+      { order_item_id: 'N1', units: 1, value_minor: 3_335, reason_code: 'quality', note: null, requester_staff_id: 'S_OMAR', alert_id, approver_staff_id: 'S_MGR', comp_category: 'other', consumed_by: null, consumed_by_kind: null },
     ]);
     expect(a.events.find((e) => e.event_type === 'LineComped')).toMatchObject({ stream_type: 'order', stream_id: order_id });
     expect(alertRow(alert_id)).toMatchObject({ state: 'closed', close_reason: 'answered' });

@@ -55,7 +55,7 @@ describe('GET /v1/sync/config', () => {
     const response = await poll(v.config - 1, v.directory);
     expect(response.statusCode).toBe(200);
     // 01a §6.1: ≤ 13 config-only; + 9 builder statements (01c §4.5, AD-16); + 5 (01b v1.5 B-8); + 1 zones (01a v2.2 A-1)
-    expect(counter.count).toBeLessThanOrEqual(33); // ⚠️ 08b A-4: + 5 inventory key reads
+    expect(counter.count).toBeLessThanOrEqual(34); // ⚠️ 08b A-4: + 5 inventory key reads; [08c A-2] + 1 meal_people
     const data = response.json().data;
     expect(data.directory).toBeNull();
     const snapshot = BranchConfigSnapshotSchemaV4.parse(data.config.snapshot);
@@ -74,7 +74,7 @@ describe('GET /v1/sync/config', () => {
     const readSnapshot = async () => {
       const response = await poll(v.config - 1, v.directory);
       expect(response.statusCode).toBe(200);
-      expect(counter.count).toBeLessThanOrEqual(33);
+      expect(counter.count).toBeLessThanOrEqual(34); // [08c A-2] + 1 meal_people
       const { snapshot, snapshot_hash } = response.json().data.config;
       expect(snapshot_hash).toBe(sha256hex(canonicalJson(snapshot)));
       return BranchConfigSnapshotSchemaV4.parse(snapshot);

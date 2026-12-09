@@ -204,6 +204,10 @@ export const ErrorCatalogue = {
   BILL_HELD_ELSEWHERE: { status: 409 },
   // 05 v1.0.52 QA4-2 (R4-2): cash to the safe above the drawer's expected cash (record and approval)
   DROP_OVER_DRAWER: { status: 409 },
+  // 08 v1.4 Part C §9 (row F-1; foundation v1.18 §6.2 append): an unknown business day (08c reports, 08d), an unknown
+  // or archived meal person (CompLine C11, cloud §6.8)
+  BUSINESS_DAY_NOT_FOUND: { status: 404 },
+  MEAL_PERSON_NOT_FOUND: { status: 404 },
 } as const;
 
 export type ErrorCode = keyof typeof ErrorCatalogue;

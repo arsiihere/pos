@@ -1,4 +1,4 @@
-import { DomainError } from '@pos/domain';
+import { CONSUMER_KINDS, DomainError, resolveCompCategory, type CompCategory } from '@pos/domain';
 import type { AlertDetails, AlertDisplay, EventDraft, LineCompedPayload } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -17,7 +17,10 @@ import { lineGuardEntries, requireLineGuard, type LineGuardEntry } from '../line
 // cascades capped; one LineComped per line), §3.14 (scope `branch`). `approvable: true` (00 :470); online only (§3.12).
 // Order of checks: payload (Zod; 'other' needs a note) → line (404) → billed → COMP_NOT_ALLOWED → pending weight →
 // units ≤ live − comped → the pure plan (compDrafts / planComp, 0 statements) → line guard with the plan's touched ids,
-// every grant (⚠️ 04 row Q-3; G-12: 409 VOID_PENDING) → scope last (C8). Then: grant `allowed` → LineComped per line +
+// every grant (⚠️ 04 row Q-3; G-12: 409 VOID_PENDING) → scope last (C8).
+// ⚠️ Changed by 08c v1.1 (02b row O-1 (2); 08 C§6.3, C9, C11): after the line checks and before the plan / line guard,
+// the comp category (C9, from the applied chips) and who ate (C11: 400 path `consumed_by`, 404 STAFF_NOT_FOUND,
+// 404 MEAL_PERSON_NOT_FOUND); 0 statements (directory and snapshot in memory). Then: grant `allowed` → LineComped per line +
 // stale request closes; `requires_approval` → alerts.raise of kind `comp` (deduped → 409 COMP_PENDING).
 // Statements: 1 (the line, its order, its current table, its children) + 1 open comp requests of the order
 // (alerts.listOpen, on the `allowed` path, where the comp is written), +1 per registered line guard (G-23; 05 Q-3); 01d's own
@@ -33,11 +36,18 @@ export const CompLinePayload = z
     units: z.number().int().min(1),
     reason_code: z.string().min(1),
     note: z.string().max(120).optional(),
+    // ⚠️ Changed by 08c v1.1 (02b row O-1 (2); 08 C11): who ate, an id and its kind (never free text)
+    consumed_by: z.string().min(1).optional(),
+    consumed_by_kind: z.enum(CONSUMER_KINDS).optional(),
   })
   .superRefine((p, rc) => {
     // §3.9 / E0 AC3: a reason is required; reason_code 'other' carries it in the note.
     if (p.reason_code === 'other' && (p.note === undefined || p.note.trim() === '')) {
       rc.addIssue({ code: 'custom', path: ['note'], message: "note is required when reason_code is 'other'" });
+    }
+    // 08 C11: the id and its kind come together
+    if ((p.consumed_by === undefined) !== (p.consumed_by_kind === undefined)) {
+      rc.addIssue({ code: 'custom', path: ['consumed_by'], message: 'consumed_by and consumed_by_kind come together' });
     }
   });
 type Payload = z.infer<typeof CompLinePayload>;
@@ -49,8 +59,52 @@ export const CompValues = z.object({
   units: z.number().int().min(1),
   reason_code: z.string().min(1),
   note: z.string().max(120).nullable(),
+  // ⚠️ Changed by 08c v1.1 (02b row O-1 (3); 08 C11): who ate; a request raised before the upgrade parses as null
+  consumed_by: z.string().nullable().default(null),
+  consumed_by_kind: z.enum(CONSUMER_KINDS).nullable().default(null),
 });
 export type CompValues = z.infer<typeof CompValues>;
+
+type Consumer = Pick<CompValues, 'consumed_by' | 'consumed_by_kind'>;
+type Warn = (fields: Record<string, unknown>, msg: string) => void;
+let warnLog: Warn = () => {};
+
+/** 08 C9: the category of `reason_code` against the chips of the config applied now (memory, 0 statements). */
+function compCategory(reason_code: string): CompCategory {
+  const s = branchConfig()?.engine_settings;
+  return resolveCompCategory(s?.comp_reason_chips ?? [], s?.comp_reason_chip_kinds, reason_code);
+}
+
+/** 08 C11: the kind of eater a meal category takes (none for any other category). */
+const EATER: Partial<Record<CompCategory, Consumer['consumed_by_kind']>> = { owner_meal: 'meal_person', staff_meal: 'staff' };
+
+/**
+ * 08 C11 / C11a (0 statements): owner meal → an active person of the applied snapshot's `meal_people` (required);
+ * staff meal → optional, any staff member with or without a PIN; any other category → neither. The pair rule (both or
+ * neither) is the payload's.
+ */
+function checkConsumer(ctx: CommandCtx, category: CompCategory, p: Payload): Consumer {
+  const invalid = (message: string): DomainError => new DomainError('VALIDATION_FAILED', { issues: [{ path: 'consumed_by', message }] });
+  const id = p.consumed_by ?? null;
+  const kind = p.consumed_by_kind ?? null;
+  const want = EATER[category];
+  if (want === undefined) {
+    if (id !== null || kind !== null) throw invalid(`a ${category} comp names no eater`);
+    return { consumed_by: null, consumed_by_kind: null };
+  }
+  if (id === null) {
+    if (category === 'owner_meal') throw invalid('an owner meal names who ate (a meal person)');
+    return { consumed_by: null, consumed_by_kind: null };
+  }
+  if (kind !== want) throw invalid(`a ${category} comp takes consumed_by_kind '${want}'`);
+  if (want === 'meal_person') {
+    const person = (branchConfig()?.meal_people ?? []).find((m) => m.meal_person_id === id);
+    if (person === undefined || !person.active) throw new DomainError('MEAL_PERSON_NOT_FOUND', { meal_person_id: id });
+  } else if (ctx.directory.get(id) === undefined && !ctx.directory.isNoPin(id)) {
+    throw new DomainError('STAFF_NOT_FOUND', { staff_id: id });
+  }
+  return { consumed_by: id, consumed_by_kind: kind };
+}
 
 type LineRow = Pick<
   LineView,
@@ -181,18 +235,21 @@ function tableCode(table_id: string | null, table_ids: string | null): string | 
 function compLine(ctx: CommandCtx, p: Payload): { events: EventDraft[]; result: unknown } {
   const r = readLine(ctx, p.order_item_id);
   check(ctx, r, p.units);
+  // ⚠️ 08c v1.1 (02b O-1 (2)): the category (C9) and who ate (C11), before the line guard; 0 statements
+  const comp_category = compCategory(p.reason_code);
+  const consumer = checkConsumer(ctx, comp_category, p);
   // ⚠️ 04 row Q-3 (G-12): the pure plan (0 statements) runs before scope, so the line guard is asked with the plan's
   // touched ids for every grant; a caller outside scope on a locked line gets VOID_PENDING (guard before scope, C8).
   const caller = ctx.actor.staffId!; // a staff session (checkScope below refuses any other before anything is written)
   const note = p.note ?? null;
-  const meta: CompMeta = { reason_code: p.reason_code, note, requester_staff_id: caller, alert_id: null, approver_staff_id: null };
+  const meta: CompMeta = { reason_code: p.reason_code, note, requester_staff_id: caller, alert_id: null, approver_staff_id: null, comp_category, ...consumer };
   const comp = compDrafts(ctx, r, p.units, meta);
   requireLineGuard(ctx.tx.db, r.line.order_id, comp.touched); // §3.4 line guard (⚠️ 04 row Q-3; ⚠️ 05 row Q-3: the list)
   checkScope(ctx, r.line.order_id);
 
   if (ctx.permission !== null && ctx.permission.grant === 'requires_approval') {
     // §3.9: the request; its amount is the value the comp would have now (the approve re-computes it).
-    const values: CompValues = { order_id: r.line.order_id, order_item_id: p.order_item_id, units: p.units, reason_code: p.reason_code, note };
+    const values: CompValues = { order_id: r.line.order_id, order_item_id: p.order_item_id, units: p.units, reason_code: p.reason_code, note, ...consumer };
     const reason = (note === null ? p.reason_code : `${p.reason_code}: ${note}`).slice(0, 200);
     const details: AlertDetails = { item: r.line.name, quantity: p.units, amount: comp.value_minor, reason };
     const display: AlertDisplay = {
@@ -232,17 +289,33 @@ function compLine(ctx: CommandCtx, p: Payload): { events: EventDraft[]; result: 
  * registered), then LineComped per line with `value_minor` recomputed now, the request's note and requester, this
  * alert's id and the answerer as approver (01d: never `actor_id`, which is the requester for an in-person answer).
  * Reject → []. A failed re-check throws its error code and the answer is refused.
+ * ⚠️ Changed by 08c v1.1 (02b row O-1 (3); 08 C11): the category is re-resolved from the config applied now (C9).
+ * Drop rule (as read): the request's eater is dropped when its kind no longer fits the category re-resolved at apply
+ * (owner_meal takes 'meal_person', staff_meal takes 'staff', any other category none), e.g. a chip re-categorised since
+ * the request; both fields are then written null. A request with no eater has nothing to drop and logs nothing. The
+ * person is not looked up again. Never a refusal; an owner meal without its person is applied.
+ * `sale_cost.consumer_dropped` (warn, ids only) is logged after the line guard passed, inside the writer transaction
+ * (AnswerRequest's read-only preRead runs outside it): once per approve attempt that reaches apply in a tx (a wrong PIN
+ * found after 01d's prepare can still have logged it).
  */
 export function applyComp(ctx: AlertApplyCtx<CompValues, AlertDetails>, answer: AnswerFacts): EventDraft[] {
   if (answer.decision !== 'approve') return [];
-  const v = ctx.alert.values;
+  const v = CompValues.parse(ctx.alert.values); // 08 C11: a request stored before the upgrade gets null eater fields
   const requester = ctx.alert.requester_staff_id;
   if (requester === null) throw new Error(`comp ${ctx.alert.alert_id}: a comp request always has a requester`);
   const r = readLine(ctx, v.order_item_id);
   check(ctx, r, v.units);
-  const meta: CompMeta = { reason_code: v.reason_code, note: v.note, requester_staff_id: requester, alert_id: ctx.alert.alert_id, approver_staff_id: answer.answerer_staff_id };
+  const comp_category = compCategory(v.reason_code);
+  const dropped = v.consumed_by !== null && EATER[comp_category] !== v.consumed_by_kind;
+  const consumer: Consumer = dropped ? { consumed_by: null, consumed_by_kind: null } : { consumed_by: v.consumed_by, consumed_by_kind: v.consumed_by_kind };
+  const meta: CompMeta = { reason_code: v.reason_code, note: v.note, requester_staff_id: requester, alert_id: ctx.alert.alert_id, approver_staff_id: answer.answerer_staff_id, comp_category, ...consumer };
   const comp = compDrafts(ctx, r, v.units, meta);
   requireLineGuard(ctx.tx.db, r.line.order_id, comp.touched); // §3.4 line guard (⚠️ 04 row Q-3; ⚠️ 05 row Q-3: the list)
+  // 08 C11 / §7: logged only once the guard passed, at the write (not AnswerRequest's preRead, outside the transaction)
+  if (dropped && ctx.tx.db.inTransaction) {
+    const fields = { alert_id: ctx.alert.alert_id, order_item_id: v.order_item_id, comp_category, consumed_by: v.consumed_by, consumed_by_kind: v.consumed_by_kind };
+    warnLog(fields, 'sale_cost.consumer_dropped');
+  }
   return comp.events;
 }
 
@@ -256,5 +329,6 @@ export const compLineCommand = defineCommand({
 });
 
 export function registerCompLine(app: FastifyInstance): void {
+  warnLog = (fields, msg) => app.log.warn(fields, msg); // 08 §7: sale_cost.consumer_dropped
   commandRegistry(app).register(compLineCommand);
 }

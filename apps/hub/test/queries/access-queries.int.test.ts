@@ -139,6 +139,8 @@ describe('access queries', () => {
     expect(oneRoster.json().data).toEqual({
       staff: [{ staff_id: 'S_ONLY', display_name: 'Only', locked_until: null, responsibilities: [] }],
       active_session: null,
+      // 08c G-3 (a): additive field, the no-PIN people (ids + names); none in this directory.
+      no_pin_staff: [],
     });
 
     const hub = await open(await manyStaff(30));

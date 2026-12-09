@@ -74,6 +74,7 @@ import {
   toRoleWire,
   toStaffWire,
   withVersion,
+  type BranchSettings,
   type RoleRow,
   type StaffRow,
 } from './versions.js';
@@ -561,6 +562,33 @@ export async function getTeamTree(
   return { branch_id: branchId, roots };
 }
 
+// ⚠️ Changed by 08c (01b v1.18 row B-1; 08 C9): the comp chips' kinds, index-aligned with the chips, in three shapes.
+// chips + kinds → as sent, lengths must match; chips alone → each label keeps the kind of the stored label it matches
+// (trim + lower case, first match), a new label takes 'other'; kinds alone → its length must be the stored chips'.
+// The stored row is the branch wire already read under the lock (it carries both arrays), so no extra statement.
+// A mismatch → 400 VALIDATION_FAILED at comp_reason_chip_kinds, before any write.
+function chipKindsOf(
+  before: BranchSettings,
+  changes: Partial<Pick<BranchSettings, 'comp_reason_chips' | 'comp_reason_chip_kinds'>>,
+): Pick<BranchSettings, 'comp_reason_chip_kinds'> | Record<string, never> {
+  const { comp_reason_chips: chips, comp_reason_chip_kinds: kinds } = changes;
+  const mismatch = (message: string) => new DomainError('VALIDATION_FAILED', { issues: [{ path: 'comp_reason_chip_kinds', message }] });
+  if (kinds !== undefined) {
+    const against = chips ?? before.comp_reason_chips;
+    if (kinds.length !== against.length) throw mismatch(`comp_reason_chip_kinds must have one kind per chip (${against.length})`);
+    return { comp_reason_chip_kinds: kinds };
+  }
+  if (chips === undefined) return {};
+  const norm = (label: string) => label.trim().toLowerCase();
+  const storedKinds = before.comp_reason_chip_kinds;
+  return {
+    comp_reason_chip_kinds: chips.map((label) => {
+      const i = before.comp_reason_chips.findIndex((c) => norm(c) === norm(label));
+      return i < 0 ? 'other' : (storedKinds[i] ?? 'other');
+    }),
+  };
+}
+
 // §6.10 PATCH: 01a's common write script plus B8: lock the branch row, then read it → expected_version (v1.5 B-6, B23) → merge →
 // stale > gap (B16, 01a S33) → no-op → update both rows → audit branch_settings / update → bumpConfigVersion for
 // this branch only. 7 statements on a write, 3 on a no-op or a stale version.
@@ -580,7 +608,7 @@ export async function patchBranchSettings(
     const { expected_version: expectedVersion, ...changes } = body;
     if (expectedVersion !== stored.version) throw new DomainError('CONFIG_STALE', { entity: 'branch_settings', id: branchId });
     const before = toBranchSettings(stored);
-    const after = toBranchSettings({ ...before, ...changes });
+    const after = toBranchSettings({ ...before, ...changes, ...chipKindsOf(before, changes) });
     if (after.day_stale_after_hours <= after.day_min_gap_hours) {
       throw new DomainError('VALIDATION_FAILED', {
         issues: [{ path: 'day_min_gap_hours', message: 'day_min_gap_hours must be less than day_stale_after_hours' }],
