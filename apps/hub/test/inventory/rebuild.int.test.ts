@@ -5,7 +5,7 @@
 // `inventory` projection's six tables are snapshotted; `reset` + catch-up gives them back byte-equal; a rebuild after a
 // tick change keeps each past day's required set (v0.4 N-2). The per-event apply statements are metered.
 import { BusinessDayClosed, CountRecorded, DailySheetClosed, GoodsReceived, InventoryEntryReversed, parseEvent, StockTransferReceived, WasteRecorded, type BranchConfig, type DailySheetItem, type PosEvent } from '@pos/events';
-import { divRound } from '@pos/domain';
+import { divRound, stepItemCost, type ItemFoldState } from '@pos/domain';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { INVENTORY_TABLES, inventoryProjection } from '../../src/inventory/projections/inventory';
 import { branchConfig, currentConfigEntry, swapBranchConfig } from '../../src/sync/branch-config-holder';
@@ -68,7 +68,7 @@ function write(drafts: Draft[], actor = 'S_MGR'): PosEvent[] {
 }
 
 const entered = { unit_name: 'g', qty_den: 1, conv_num: 1, conv_den: 1 };
-type GrnLine = { stock_item_id: string; qty: number; price?: string; pieces?: number };
+type GrnLine = { stock_item_id: string; qty: number; price?: string; pieces?: number; unit?: 'g' | 'piece' };
 
 function grnDraft(grn_id: string, day: Day, lines: GrnLine[], replaces?: string): Draft {
   const payload = GoodsReceived.payload.parse({
@@ -80,7 +80,7 @@ function grnDraft(grn_id: string, day: Day, lines: GrnLine[], replaces?: string)
     lines: lines.map((l, i) => ({
       line_no: i + 1,
       stock_item_id: l.stock_item_id,
-      stock_unit: unitOf(l.stock_item_id),
+      stock_unit: l.unit ?? unitOf(l.stock_item_id),
       ...entered,
       qty_num: l.qty,
       qty_stock_units: l.qty,
@@ -125,12 +125,17 @@ function waste(waste_id: string, day: Day, stage: 'raw' | 'cooked', stock_item_i
 
 type RequiredSet = { a_item_ids: string[]; cooked_item_ids: string[] };
 
-function count(day: Day, stock_item_id: string, qty: number | null, o: { required_set?: RequiredSet; estimated?: boolean; actor?: string } = {}): PosEvent {
+function count(
+  day: Day,
+  stock_item_id: string,
+  qty: number | null,
+  o: { required_set?: RequiredSet; estimated?: boolean; actor?: string; unit?: 'g' | 'piece' } = {},
+): PosEvent {
   const payload = CountRecorded.payload.parse({
     business_day_id: day.id,
     business_date: day.date,
     stock_item_id,
-    stock_unit: unitOf(stock_item_id),
+    stock_unit: o.unit ?? unitOf(stock_item_id),
     kind: 'closing',
     entered: qty === null ? null : { ...entered, qty_num: qty },
     qty_stock_units: qty,
@@ -138,6 +143,18 @@ function count(day: Day, stock_item_id: string, qty: number | null, o: { require
     ...(o.required_set === undefined ? {} : { required_set: o.required_set }),
   });
   return write([{ stream_id: `sheet:${day.id}`, event_type: 'CountRecorded', schema_version: 1, payload }], o.actor)[0]!;
+}
+
+/** S19: InventoryEntryReversed alone (no replacement), on the reversed event's stream. */
+function reverse(reversed: PosEvent, day: Day): PosEvent {
+  const payload = InventoryEntryReversed.payload.parse({
+    reversed_event_id: reversed.event_id,
+    reversed_event_type: reversed.event_type,
+    business_day_id: day.id,
+    business_date: day.date,
+    note: 'wrong entry',
+  });
+  return write([{ stream_id: reversed.stream_id, event_type: 'InventoryEntryReversed', schema_version: 1, payload }])[0]!;
 }
 
 /** S19 / Dp-2: InventoryEntryReversed on the reversed event's stream, then the replacement, in one append. */
@@ -433,7 +450,11 @@ describe('[08d h1] projection `inventory` (D§5.2, Dp-13)', () => {
     });
     const [rev] = write([{ stream_id: h.cookedWaste.stream_id, event_type: 'InventoryEntryReversed', schema_version: 1, payload }]);
     const recomputed = costRow(PAYE_COOKED);
-    expect(recomputed).toMatchObject({ fold_state: live.fold_state, max_seen: 14, avg_micro: null, updated_seq: rev!.seq });
+    expect(recomputed).toMatchObject({ max_seen: 14, avg_micro: null, updated_seq: rev!.seq });
+    // the same state, but its unit run now starts at the count (the reversed waste was its first step; G-7 unitRun)
+    expect((JSON.parse(live.fold_state) as ItemFoldState).unit_from_seq).toBe(h.cookedWaste.seq);
+    const firstLeft = db().prepare('SELECT MIN(seq) FROM inventory_count_history WHERE stock_item_id = ?').pluck().get(PAYE_COOKED) as number;
+    expect(JSON.parse(recomputed.fold_state)).toEqual({ ...(JSON.parse(live.fold_state) as ItemFoldState), unit_from_seq: firstLeft });
     const before = snapshot();
     rebuild();
     expect(costRow(PAYE_COOKED)).toEqual(recomputed);
@@ -470,8 +491,9 @@ describe('[08d h1] projection `inventory` (D§5.2, Dp-13)', () => {
       const notADay: Day = { id: h.reversal.event_id, date: h.d2.date, seq: 0 };
       const g = grn('GX', notADay, [{ stock_item_id: BEEF, qty: 100 }]);
       expect(db().prepare('SELECT day_seq FROM inventory_moves WHERE event_id = ?').pluck().get(g.event_id)).toBe(g.seq);
-      const [rep] = write([grnDraft('GY', h.d2, [{ stock_item_id: GHEE, qty: 50 }], 'NO_SUCH_EVENT')]);
-      expect(db().prepare('SELECT order_seq FROM inventory_moves WHERE event_id = ?').pluck().get(rep!.event_id)).toBe(rep!.seq);
+      // two lines, one warning: the fallback is warned once per event (the lines share the reversed id)
+      const [rep] = write([grnDraft('GY', h.d2, [{ stock_item_id: GHEE, qty: 50 }, { stock_item_id: GHEE, qty: 60 }], 'NO_SUCH_EVENT')]);
+      expect(db().prepare('SELECT order_seq FROM inventory_moves WHERE event_id = ?').pluck().all(rep!.event_id)).toEqual([rep!.seq, rep!.seq]);
       const lines = warn.mock.calls.map((c) => JSON.parse(c[0] as string) as Record<string, unknown>);
       expect(lines).toEqual([
         { msg: 'inventory.day_seq_fallback', event_id: g.event_id, business_day_id: h.reversal.event_id, seq: g.seq },
@@ -505,5 +527,99 @@ describe('[08d h1] projection `inventory` (D§5.2, Dp-13)', () => {
     expect(db().prepare(`SELECT COUNT(*) FROM projection_checkpoints WHERE projection = 'inventory'`).pluck().get()).toBe(1);
     inventoryProjection().reset!(db());
     for (const t of INVENTORY_TABLES) expect(db().prepare(`SELECT COUNT(*) FROM ${t}`).pluck().get(), t).toBe(0);
+  });
+
+  it('[08d h1] raw vs cooked count from the frozen day set: the cooked item\'s later count leaves on_hand 0 and no anchor; an item outside the day\'s set folds raw', async () => {
+    const h = await history();
+    // PAYE_COOKED is in set1's cooked ids; its count (after the day's first) read the set in the history insert
+    const cooked = costRow(PAYE_COOKED);
+    expect(cooked.on_hand_stock_units).toBe(0);
+    expect((JSON.parse(cooked.fold_state) as ItemFoldState).anchor).toBeNull();
+    // GHEE is in neither list of set1: its count folds as raw (anchor + on_hand)
+    const c = count(h.d1, GHEE, 300);
+    const ghee = costRow(GHEE);
+    expect(ghee).toMatchObject({ on_hand_stock_units: 300, max_seen: 300 });
+    expect((JSON.parse(ghee.fold_state) as ItemFoldState).anchor).toEqual({ day_seq: h.d1.seq, order_seq: c.seq, qty: 300 });
+    const live = snapshot();
+    rebuild();
+    expect(snapshot()).toEqual(live);
+  });
+
+  it('[08d h1] a later count that carries another required_set (odd data) folds by the frozen set: live = rebuild = recompute', async () => {
+    const h = await history();
+    // the day's set is frozen (INSERT OR IGNORE); this payload calls BEEF cooked, the frozen set does not: raw count
+    const odd = count(h.d1, BEEF, 15_100, { required_set: { a_item_ids: [PAYE], cooked_item_ids: [BEEF] } });
+    expect(db().prepare('SELECT cooked_item_ids FROM inventory_day_sets WHERE business_day_id = ?').pluck().get(h.d1.id)).toBe(JSON.stringify(h.set1.cooked_item_ids));
+    const live = costRow(BEEF);
+    expect(live).toMatchObject({ on_hand_stock_units: 15_100 + 10_000 });
+    expect((JSON.parse(live.fold_state) as ItemFoldState).anchor).toEqual({ day_seq: h.d1.seq, order_seq: odd.seq, qty: 15_100 });
+    // a recompute of BEEF (a reversal of an unrelated empty-effect line: GX added then reversed) reads the same set
+    const gx = grn('GX', h.d2, [{ stock_item_id: BEEF, qty: 1 }]);
+    reverse(gx, h.d2);
+    expect(costRow(BEEF).fold_state).toBe(live.fold_state);
+    const before = snapshot();
+    rebuild();
+    expect(snapshot()).toEqual(before);
+  });
+
+  it('[08d h1] a cooked item ticked after the day\'s first count folds raw; the one figure read for a cooked item (max_seen, S19) is the same either way', async () => {
+    const h = await history();
+    // SI_LATE_COOKED is not in set1 (ticked after the first count): its count folds as a raw count
+    const LATE = 'SI_LATE_COOKED';
+    const c = count(h.d1, LATE, 9);
+    const row = costRow(LATE);
+    const state = JSON.parse(row.fold_state) as ItemFoldState;
+    expect(state.anchor).toEqual({ day_seq: h.d1.seq, order_seq: c.seq, qty: 9 });
+    // a cooked fold of the same count: max_seen and avg_micro equal; only on_hand / anchor differ, and nothing reads
+    // on_hand for a cooked item (the cooked guard reads max_seen; a cooked item is valued at close, S11)
+    const asCooked = stepItemCost({ ...state, anchor: null, max_seen: null }, { kind: 'cooked_count', day_seq: h.d1.seq, order_seq: c.seq, seq: c.seq, stock_unit: 'g', qty: 9 });
+    expect({ max_seen: asCooked.max_seen, avg_micro: asCooked.avg_micro }).toEqual({ max_seen: row.max_seen, avg_micro: row.avg_micro });
+  });
+
+  it('[08d G-7] a unit change restarts the fold: rows carry the line unit; old history ignored; a flip back does not revive it; live = recompute = rebuild byte-for-byte; same statements', async () => {
+    const h = await history();
+    const beefG = costRow(BEEF);
+    expect(beefG).toMatchObject({ on_hand_stock_units: 25_200, max_seen: 18_500, stock_unit: 'g' });
+    // the owner re-units beef to pieces: 40 pieces for Rs 2 000
+    const g7 = grn('G7', h.d2, [{ stock_item_id: BEEF, qty: 40, price: '200000', unit: 'piece' }]);
+    expect(db().prepare('SELECT stock_unit FROM inventory_moves WHERE event_id = ?').pluck().get(g7.event_id)).toBe('piece');
+    // g and piece never in one sum: on_hand 40 (not 25 240), avg from the piece line alone, max_seen 40 (not 18 500)
+    const piece = { avg_micro: '5000000000', on_hand_stock_units: 40, max_seen: 40, stock_unit: 'piece', unit_from_seq: g7.seq };
+    expect(costRow(BEEF)).toMatchObject(piece);
+    const c = count(h.d2, BEEF, 38, { unit: 'piece' });
+    expect(db().prepare('SELECT stock_unit FROM inventory_count_history WHERE event_id = ?').pluck().get(c.event_id)).toBe('piece');
+    expect(costRow(BEEF)).toMatchObject({ ...piece, on_hand_stock_units: 38 });
+    const pieceState = costRow(BEEF).fold_state;
+    expect(JSON.parse(pieceState)).toEqual({
+      avg_micro: '5000000000',
+      anchor: { day_seq: h.d2.seq, order_seq: c.seq, qty: 38 },
+      pending: [],
+      max_seen: 40,
+      stock_unit: 'piece',
+      unit_from_seq: g7.seq,
+    });
+    // a reversal of an old g receipt (G4, before the change): the recompute folds the piece run only
+    const g4 = h.events.find((e) => e.event_type === 'GoodsReceived' && (e.payload as { grn_id: string }).grn_id === 'G4')!;
+    reverse(g4, h.d2);
+    expect(costRow(BEEF)).toMatchObject({ ...piece, on_hand_stock_units: 38, fold_state: pieceState });
+    // a flip back to g starts a fresh run: the old g history (avg, 25 200 on hand, max_seen 18 500) stays out
+    const g8 = grn('G8', h.d2, [{ stock_item_id: BEEF, qty: 1_000, price: '150000' }]);
+    expect(costRow(BEEF)).toMatchObject({ avg_micro: '150000000', on_hand_stock_units: 1_000, max_seen: 1_000, stock_unit: 'g', unit_from_seq: g8.seq });
+    expect((JSON.parse(costRow(BEEF).fold_state) as ItemFoldState).anchor).toBeNull();
+    const live = snapshot();
+    rebuild();
+    expect(snapshot()).toEqual(live);
+    // the flip back reversed: the recompute (unitRun) is back on the piece run, equal to the live state before it
+    reverse(g8, h.d2);
+    expect(costRow(BEEF)).toMatchObject({ ...piece, on_hand_stock_units: 38, fold_state: pieceState });
+    const afterRev = snapshot();
+    rebuild();
+    expect(snapshot()).toEqual(afterRev);
+    // statements per event are those of the same event in one unit
+    const projection = inventoryProjection();
+    projection.reset!(db());
+    const byId = new Map(inventoryEvents().map((e) => [e.event_id, meterRead(db(), () => projection.apply(db(), e, 'catchup')).statements] as const));
+    expect([g7, c, g8].map((e) => byId.get(e.event_id))).toEqual([1 + 2 * 1, 1 + 2 + 1, 1 + 2 * 1]);
+    expect(snapshot()).toEqual(afterRev);
   });
 });
