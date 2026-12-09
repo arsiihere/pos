@@ -1798,6 +1798,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'shell.not_allowed.home': 'میری اسکرین پر جائیں',
   'shell.me.switch': 'یوزر بدلیں',
   'shell.me.switch_sub': 'کاؤنٹر کسی اور کو دیں',
+  'shell.me.switch_sub_tablet': 'ٹیبلٹ کسی اور کو دیں', // ⚠️ 05 v1.0.76 QA17-17
   'shell.me.lock': 'اسکرین لاک کریں',
   'shell.me.lock_sub': 'آپ کے آرڈر ویسے ہی رہیں گے',
   'shell.me.shift': 'میری شفٹ',

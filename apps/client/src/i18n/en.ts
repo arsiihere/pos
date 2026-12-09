@@ -4600,6 +4600,7 @@ export const en = {
   'shell.back': 'Back',
   'shell.me.switch': 'Switch user',
   'shell.me.switch_sub': 'Hand the counter to someone else',
+  'shell.me.switch_sub_tablet': 'Hand the tablet to someone else', // ⚠️ 05 v1.0.76 QA17-17
   'shell.me.lock': 'Lock screen',
   'shell.me.lock_sub': 'Your orders stay as they are',
   'shell.me.shift': 'My shift',

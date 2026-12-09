@@ -46,7 +46,7 @@ import { createRushSlot } from './shell/rush-slot';
 import { createBarSlot } from './shell/bar-slot';
 import { createInputActivity } from './shell/input-activity';
 import { readOwnShift, shiftEvent, type OwnShift } from './shell/own-shift';
-import { asksForShift, ShellBanners, showsShiftBanner } from './shell/ShellBanners';
+import { asksForShift, drawerless, ShellBanners, showsShiftBanner } from './shell/ShellBanners';
 import { createDayWatch } from './orders/order-screen/day-open';
 import { startDayMode } from './orders/order-screen/DayNotStarted';
 import { money } from './orders/money';
@@ -1406,7 +1406,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   } else if (switching) {
     // 02b-TK TK-SH02 Switch user: the route's screen goes (its unsent takeaway is held, C1-5); the PIN takes over
     page = (
-      <SignIn api={api} phone={phone} lockPanel={null} hooks={shellHooks} hubNowMs={() => clockRef.current.nowMs()} onUnpaired={onUnpaired} onSignedIn={(who) => void signedIn(who)}
+      <SignIn api={api} phone={phone} lockPanel={null} hooks={shellHooks} {...(device.type === 'tablet' ? { switchSub: t('shell.me.switch_sub_tablet') } : {})} hubNowMs={() => clockRef.current.nowMs()} onUnpaired={onUnpaired} onSignedIn={(who) => void signedIn(who)}
         onBack={() => {
           // ⚠️ 05 v1.0.50 R3-35: Switch user cancelled — the same person goes on, kept again
           if (keepSession && lastSignIn.current !== null) storageSet('session', KEPT_SESSION_KEY, JSON.stringify(lastSignIn.current));
@@ -1638,7 +1638,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   const shiftSub =
     ownShift?.kind === 'open'
       ? fill(t('shell.me.shift_open'), { time: timeText(ownShift.opened_at, offset), money: money(ownShift.float_minor) })
-      : ownShift?.kind === 'none' && asksForShift(me?.permissions?.['take-payment']) // ⚠️ 05 v1.0.48 QB-11 (R2-31)
+      : ownShift?.kind === 'none' && asksForShift(me?.permissions?.['take-payment']) && !drawerless(device.type, phone) // ⚠️ 05 v1.0.48 QB-11 (R2-31); ⚠️ 05 v1.0.76 QA17-17
         ? t('shell.shift.closed')
         : null;
   const phoneTitle = currentTab === 'me' ? t('tabs.me') : currentTab !== null ? t(`alerts.screen.${currentTab}`) : path === '/ready' && device.type === 'phone' ? t('ph.title') : path === '/requests' && showRequests ? t('alerts.nav.requests') : t('alerts.nav.inbox');
@@ -1696,6 +1696,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
           },
           onLock: () => setLockTick((n) => n + 1),
           shiftSub,
+          ...(device.type === 'tablet' ? { switchSub: t('shell.me.switch_sub_tablet') } : {}), // ⚠️ 05 v1.0.76 QA17-17
           // ⚠️ 02b v1.0.30 QK-3 (BUG-16): EN / اردو, kept on the device; the page re-renders now (no sign-out)
           language: {
             current: lang,
@@ -1748,7 +1749,8 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
           startDay={startDayMode(permissions)}
           place={`${meta.branchName} · ${timeText(nowMs, offset)}`}
           // ⚠️ 05 v1.0.52 QA4-19 (R4-19, R3-31): never on a phone DEVICE, whatever its width (the manager's phone)
-          shift={showsShiftBanner(me.permissions?.['take-payment'], phone || device.type === 'phone') ? ownShift : null}
+          // ⚠️ 05 v1.0.76 QA17-17: nor on a tablet (no drawer)
+          shift={showsShiftBanner(me.permissions?.['take-payment'], drawerless(device.type, phone)) ? ownShift : null}
           onOpenShift={showShift ? () => navigate(`/shift?back=${encodeURIComponent(path)}`) : null}
         />
       )}
