@@ -100,7 +100,7 @@ describe('[03b Q-45] screenless lines on the Pass', () => {
       orders: [{ order_id: 'O1', identifier: { kind: 'table', label: 'T3' }, placed_at: 0, ready: null, lines: [line('TIKKA', 'BBQ', 'cooking'), line('SEEKH', 'BBQ', 'cooking')] }],
     };
     const s = shellWith(view, { DoneItem: [{ ok: true, data: { done: ['TIKKA'] } }, { ok: true, data: { done: ['SEEKH'] } }] });
-    s.live.frame({ type: 'catch_up', as_of_seq: 1, state: { point_view: view, kds_printed: { order_item_ids: ['SEEKH'], printing: ['BBQ'] } } });
+    s.live.frame({ type: 'catch_up', as_of_seq: 1, state: { point_view: view, kds_printed: { order_item_ids: ['SEEKH'], printing: ['BBQ'], printer_only: ['BBQ'] } } });
     show(s);
     const tikka = () => m.container.querySelector('.pl[data-id="TIKKA"]')!;
     m.click(m.button('Done', tikka()));

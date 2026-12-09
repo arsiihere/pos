@@ -43,7 +43,7 @@ describe('printed tag (03c-C01)', () => {
   // paper reads "Not printed" (warning), never "Prints when started"; notOnPaper is the Pass guard's rule
   it('[03b v1.0.32 KQ17-1] QA17-3: a done line at a printing station with no paper reads "Not printed", never "Prints when started"; notOnPaper', () => {
     stop = registerPrintSlots();
-    publishFrame(catchUp({ kds_printed: { order_item_ids: ['L1'], printing: ['S-T'] } }));
+    publishFrame(catchUp({ kds_printed: { order_item_ids: ['L1'], printing: ['S-T'], printer_only: ['S-T'] } }));
     expect(lineTags({ ...line('L2'), stage: 'done', handed_over: false } as never)).toEqual([{ key: 'not_printed', label: 'Not printed' }]);
     expect(lineTags({ ...line('L3'), stage: 'cooking', handed_over: true } as never)).toEqual([{ key: 'not_printed', label: 'Not printed' }]);
     expect(lineTags({ ...line('L4'), stage: 'cooking', handed_over: false } as never)).toEqual([{ key: 'prints_later', label: 'Prints when started' }]);
@@ -51,6 +51,10 @@ describe('printed tag (03c-C01)', () => {
     expect(notOnPaper(line('L2'))).toBe(true);
     expect(notOnPaper(line('L1'))).toBe(false);
     expect(notOnPaper({ ...line('L2'), station_id: 'S-OTHER' })).toBe(false);
+    // a both-mode station (printing, with a screen) keeps today's taps: the chip still warns, the guard never asks
+    publishFrame(catchUp({ kds_printed: { order_item_ids: ['L1'], printing: ['S-T'] } }));
+    expect(lineTags({ ...line('L2'), stage: 'done', handed_over: false } as never)).toEqual([{ key: 'not_printed', label: 'Not printed' }]);
+    expect(notOnPaper(line('L2'))).toBe(false);
   });
 
   it('[03c §3.8] printed tag from catch-up kds_printed + printed_lines frames (subscribeFrames); notifySlots after each change', () => {

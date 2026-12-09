@@ -1,6 +1,6 @@
 import { stationView, type EngineState } from '@pos/engine';
 import type { WsNotPrintedLines, WsPrintedLines, WsPrintJob } from '@pos/events';
-import { stationHasPrinter } from '../print/api.js';
+import { stationPrintModes } from '../print/api.js';
 import { onPrintJobSettled } from '../print/settled.js';
 import { KITCHEN_NOT_PRINTED, NOT_PRINTED_WHEN } from '../print/not-printed.js';
 import type Database from 'better-sqlite3';
@@ -128,7 +128,10 @@ export function printedPart(deps: Pick<HubDeps, 'clock'>): CatchUpPart {
       // a line there with no ticket on paper yet (a batch line before its load starts, a line still in Next) shows
       // "Prints when started" (neutral) — never no chip at all
       if (passPoint(socket) === null) return body;
-      return { ...body, printing: [...stationHasPrinter(db, stations)].sort() };
+      // ⚠️ 03b v1.0.32 KQ17-2 (QA17-3, lead ruling 9 Dec): + `printer_only` — the printing stations with no screen output
+      // (mode 'printer': paper is the cook's only notice), where the Pass asks "Not printed yet" (same statement)
+      const modes = stationPrintModes(db, stations);
+      return { ...body, printing: [...modes.keys()].sort(), printer_only: [...modes].filter(([, m]) => m === 'printer').map(([id]) => id).sort() };
     },
   };
 }

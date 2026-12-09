@@ -54,13 +54,13 @@ function isFinished(line: object): boolean {
 }
 
 /**
- * ⚠️ 03b v1.0.32 KQ17-2 (QA17-3, lead ruling 9 Dec): the line is at a station this Pass knows prints (the catch-up's
- * `printing`) and its ticket is not on paper yet — Done / hand over asks "Not printed yet" first. False with no
- * registration (nothing known: never ask).
+ * ⚠️ 03b v1.0.32 KQ17-2 (QA17-3, lead ruling 9 Dec): the line is at a printer-only station (the catch-up's
+ * `printer_only`: no screen output, paper is the cook's only notice) and its ticket is not on paper yet — Done / hand
+ * over asks "Not printed yet" first. A both-mode station keeps today's taps. False with no registration (never ask).
  */
 export function notOnPaper(line: { order_item_id: string; station_id: string }): boolean {
   if (state === null) return false;
-  return state.printed.prints(line.station_id) && !state.printed.has(line.order_item_id);
+  return state.printed.printerOnly(line.station_id) && !state.printed.has(line.order_item_id);
 }
 
 export function registerPrintSlots(transport?: PrintTransport): () => void {
