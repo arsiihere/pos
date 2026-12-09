@@ -58,39 +58,74 @@ export function slipFacts(row: AlertRow, book: Pick<TokenBook, 'get'> | null): {
  * from a menu of fixed height, so each write fed back through the resize observer: room on, room off, every other frame
  * (tiles under the banner ~half the time until the banner hid itself).
  */
-function useMenuRoom(stack: { current: HTMLDivElement | null }, on: boolean, count: number): void {
+/**
+ * ⚠️ 01d v1.3.28 #133 (QA17 G-6 follow-up): the same room on the dine floor and the dine order screen — the stack sits in
+ * the right-hand column (CSS, pulse-dine.css) and that column's content starts below it (room at its top).
+ */
+const ROOMS: ReadonlyArray<{ sel: string; edge: 'top' | 'bottom' }> = [
+  { sel: '.osc--tk .menu', edge: 'bottom' },
+  { sel: 'main.dn-floor:not(.dn-floor--p) .dn-side', edge: 'top' },
+  { sel: '.osc:not(.osc--tk) > .cart', edge: 'top' },
+];
+
+function useMenuRoom(stack: { current: HTMLDivElement | null }, on: boolean, shown: string): void {
+  // the screen under the stack (floor → order screen while a banner shows): its targets are found again
+  const route = typeof window === 'undefined' ? '' : window.location.hash.split('?')[0];
+  const refit = useRef<() => void>(() => undefined);
+  // ⚠️ 01d v1.3.28 #133: a strip above the screen (the shell's warning row) in or out moves the column under the stack in
+  // the same commit as this one — measured again on every commit (a few rects), never a frame later by the observer
+  useLayoutEffect(() => refit.current());
   useLayoutEffect(() => {
-    const menu = document.querySelector<HTMLElement>('.osc--tk .menu');
-    if (menu === null) return;
+    const rooms = ROOMS.flatMap(({ sel, edge }) => {
+      const el = document.querySelector<HTMLElement>(sel);
+      return el === null ? [] : [{ el, prop: edge === 'bottom' ? ('paddingBottom' as const) : ('paddingTop' as const), edge }];
+    });
+    if (rooms.length === 0) return;
     const fit = () => {
       const el = stack.current;
-      let want = 0;
-      if (on && el !== null && el.childElementCount > 0) {
-        // measured with no room (restored below before anything paints), so the answer never depends on the last one
-        menu.style.paddingBottom = '';
-        const a = el.getBoundingClientRect();
-        const b = menu.getBoundingClientRect();
-        const across = a.left < b.right && a.right > b.left;
-        const into = b.bottom - a.top;
-        if (across && into > 0 && a.top > b.top) want = Math.ceil(into) + 8;
+      const shows = on && el !== null && el.childElementCount > 0;
+      // measured with no room (restored below before anything paints), so the answer never depends on the last one
+      for (const r of rooms) r.el.style[r.prop] = '';
+      if (el !== null) el.style.top = '';
+      for (const r of rooms) {
+        let want = 0;
+        if (shows) {
+          const b = r.el.getBoundingClientRect();
+          let a = el.getBoundingClientRect();
+          const across = a.left < b.right && a.right > b.left;
+          if (r.edge === 'bottom') {
+            const into = b.bottom - a.top;
+            if (across && into > 0 && a.top > b.top) want = Math.ceil(into) + 8;
+          } else if (across && a.top < b.bottom) {
+            // ⚠️ 01d v1.3.28 #133: the column's top, under whatever bar sits above it (the floor bar wraps on a tablet)
+            const parent = (el.offsetParent ?? document.body).getBoundingClientRect();
+            el.style.top = `${Math.round(b.top - parent.top + 12)}px`;
+            a = el.getBoundingClientRect();
+            const into = a.bottom - b.top;
+            if (into > 0) want = Math.ceil(into) + 8;
+          }
+        }
+        const next = want === 0 ? '' : `${want}px`;
+        if (r.el.style[r.prop] !== next) r.el.style[r.prop] = next;
       }
-      const next = want === 0 ? '' : `${want}px`;
-      if (menu.style.paddingBottom !== next) menu.style.paddingBottom = next;
     };
     fit();
-    // follows the stack's and the menu's sizes (a banner in or out, a resize); not every render (the clock ticks)
+    refit.current = fit;
+    // follows the stack's and the targets' sizes (a banner in or out, a resize); not every render (the clock ticks)
     const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit);
     if (ro !== null) {
       if (stack.current !== null) ro.observe(stack.current);
-      ro.observe(menu);
+      for (const r of rooms) ro.observe(r.el);
     }
     window.addEventListener('resize', fit);
     return () => {
+      refit.current = () => undefined;
       ro?.disconnect();
       window.removeEventListener('resize', fit);
-      menu.style.paddingBottom = '';
+      for (const r of rooms) r.el.style[r.prop] = '';
+      if (stack.current !== null) stack.current.style.top = '';
     };
-  }, [on, stack, count]);
+  }, [on, stack, shown, route]);
 }
 
 export function Banners({
@@ -114,7 +149,6 @@ export function Banners({
   onOpenInbox: () => void;
 }) {
   const stackRef = useRef<HTMLDivElement | null>(null);
-  useMenuRoom(stackRef, variant !== 'phone' && variant !== 'sheet' && !lockOnly, banners.length);
   useSyncExternalStore(pendingHandovers.subscribe, pendingHandovers.version);
   useSyncExternalStore(forceMoveNotice.subscribe, forceMoveNotice.get);
   const shell = useContext(ShellContext);
@@ -139,6 +173,9 @@ export function Banners({
   const listed = variant === 'sheet' ? shown : shown.filter((b) => b.kind !== SLIP_KIND || b === firstSlip);
   const slipsHidden = shown.length - listed.length;
   const cards = staffShell && !lockOnly ? handoverCards() : [];
+  // ⚠️ 01d v1.3.28 #133: the room follows what the stack SHOWS (a banner in, out, or replaced), measured in the commit
+  // that draws it — never only by the observer (it runs after the frame's first rAF)
+  useMenuRoom(stackRef, variant !== 'phone' && variant !== 'sheet' && !lockOnly, `${listed.map((b) => b.alert_id).join(',')}|${cards.length}`);
   if (listed.length === 0 && cards.length === 0) return null;
   // 01d §8.1 B01 (DQ3): the store's order is the banner order (newest on top; a reminder or escalation moves a row
   // back up) and is kept exactly. A handover card (newest first) takes a free slot, or the slot of an older
