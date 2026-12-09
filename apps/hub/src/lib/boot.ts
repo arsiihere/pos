@@ -338,7 +338,7 @@ export function registerHubProjections(projections: ProjectionRegistry): void {
   registerBillingProjections(projections); // 05 §5, G-20: after orders, tables and audit
   projections.register(deviceProfilesProjection()); // 05a §5.1: after 03b device_roles (its point_id wins a catch-up)
   registerSaleCostProjection(projections); // 08c §5.1: OrderCosted only, reads no other projection (order free)
-  registerInventoryProjection(projections); // 08 D§5.2 (Dp-13): the six inventory tables, one projection; inventory stream only
+  registerInventoryProjection(projections); // 08 D§5.2 (Dp-13): the six D§5.2 tables, one projection; its own stream only
 }
 
 function createDeps(
