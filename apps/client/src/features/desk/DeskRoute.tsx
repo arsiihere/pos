@@ -17,7 +17,7 @@ import type { FlowsData } from './data/flows-types';
 import { groupRows, toPayCount } from './model';
 import { publishToPay, setDeskToPay } from '../alerts/DeskStrip';
 import { dt } from './i18n';
-import { shiftSubOf } from './shell-ctx';
+import { deskSubOf, shiftSubOf } from './shell-ctx';
 import { VoidSheet } from '../voids/VoidSheet';
 import type { SeatingLine } from '../staff/orders/contracts';
 import type { LineOrder } from '../staff/orders/view/LineActions';
@@ -102,12 +102,15 @@ export function DeskRoute({ dayOpen, openRef, onTool }: { dayOpen: boolean | nul
     return () => void (live = false);
   }, [data, offset]);
   const onShiftRead = useCallback((r: Parameters<typeof shiftSubOf>[1]) => setShiftSub((prev) => shiftSubOf(prev, r, offset)), [offset]);
+  // ⚠️ 05 v1.0.76 QA17-8: the day and its DR before the shift line ("Day 9 Dec · DR-0002 · Shift since …")
+  const [day, setDay] = useState<{ business_date: string; dr: string } | null>(null);
+  const onDay = useCallback((d: { business_date: string; dr: string } | null) => setDay((prev) => (prev?.dr === d?.dr && prev?.business_date === d?.business_date ? prev : d)), []);
   useEffect(() => {
     const slot = shell.contextSlot;
     if (slot === undefined) return;
-    slot.set({ label: dt('shell.ctx.desk'), token: null, name: null, sub: shiftSub, screen: 'cashier' });
+    slot.set({ label: dt('shell.ctx.desk'), token: null, name: null, sub: deskSubOf(day, shiftSub), screen: 'cashier' });
     return () => slot.set(null);
-  }, [shell.contextSlot, shiftSub]);
+  }, [shell.contextSlot, shiftSub, day]);
 
   // ⚠️ 05 v1.0.48 QB-13 (R2-34): "Void them (manager)" — the existing void request sheet for a line not sent yet (read
   // from the order view, as the order screens open it)
@@ -164,6 +167,7 @@ export function DeskRoute({ dayOpen, openRef, onTool }: { dayOpen: boolean | nul
         subscribeLive={subscribe}
         // ⚠️ 05 v1.0.73 QA15-8: the header's shift line follows the desk's own shift reads (Open shift, a PIN switch)
         onShiftRead={onShiftRead}
+        onDay={onDay}
         tablet={shell.device.type === 'tablet'}
         // ⚠️ 05 v1.0.67 SM-5: the one discount rule (desk = phone)
         discountRight={discountRight(shell.permissions)}

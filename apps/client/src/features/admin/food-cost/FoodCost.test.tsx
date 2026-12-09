@@ -250,7 +250,7 @@ describe('hub admin Food cost (08 C§6.5, §6.6, §8 item 4; test #35 UI half)',
     expect(comps.textContent).toContain('Remake / quality');
     expect(comps.textContent).toContain('Rs 450');
     expect(comps.textContent).not.toContain('None');
-    expect(section('returned').textContent).toContain('Cold');
+    expect(section('returned').textContent).toContain('Cold / not fresh');
     expect(section('returned').textContent).not.toContain('cold');
   });
 

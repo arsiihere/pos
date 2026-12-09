@@ -321,6 +321,34 @@ export function createPrintWorker(o: PrintWorkerOptions): PrintWorker {
     }
   };
 
+  /**
+   * ⚠️ 03c v1.0.29 PQ17-1 (QA17-3, lead ruling 9 Dec): a kitchen / reprint job never ends without paper silently. A
+   * render failure, or an `empty` job of a printer-only station whose ticket still has a live line, writes a
+   * print_fold_skips row (event_id = the job id: the printer_problem alert, the print-config page) and runs the `failed`
+   * hook (the `not_printed_lines` frame, the Pass's "Not printed"; not-printed.ts counts it until a later print). An
+   * `empty` job whose lines are all gone (voided / removed) or done at a screen station keeps the old rule. 1 statement.
+   */
+  const noPaper = (row: HeadRow, reason: string, at: number): void => {
+    try {
+      const wrote = o.db
+        .prepare(
+          `INSERT OR IGNORE INTO print_fold_skips (event_id, station_id, order_ids, reason, at)
+           SELECT @job_id, t.station_id, json_array(t.order_id), @reason, @at FROM tickets t
+            WHERE t.ticket_id = @ticket_id
+              AND (@reason = 'render_failed'
+                   OR (EXISTS (SELECT 1 FROM station_outputs so WHERE so.station_id = t.station_id AND so.mode = 'printer')
+                       AND EXISTS (SELECT 1 FROM ticket_lines tl JOIN order_lines l ON l.order_item_id = tl.order_item_id
+                                    WHERE tl.ticket_id = t.ticket_id AND l.units - l.removed_units - l.voided_units > 0)))`,
+        )
+        .run({ job_id: row.job_id, reason, at, ticket_id: row.ticket_id }).changes;
+      if (wrote === 0) return;
+      const sent: SentJob = { job_id: row.job_id, kind: row.kind, printer_id: row.printer_id, station_id: row.station_id, ticket_id: row.ticket_id };
+      hook('failed', () => o.hooks?.failed?.(sent, { ok: false, error: 'write_failed', detail: reason, wrote: false }, at));
+    } catch (error) {
+      logError({ job_id: row.job_id, err: (error as Error).message }, 'print.no_paper_failed');
+    }
+  };
+
   /** §3.7 send: render + encode + sent_at + sent_printer_id, synchronously; then the transport. false = cancelled. */
   const start = (row: HeadRow, st: PrinterState, at: number): boolean => {
     const width_cols = row.paper_width_mm === 58 ? 32 : 48;
@@ -342,6 +370,7 @@ export function createPrintWorker(o: PrintWorkerOptions): PrintWorker {
     if (bytes === null) {
       const reason = failed ? 'render_failed' : STALE_KINDS.has(row.kind) ? 'stale' : 'empty';
       o.db.prepare('UPDATE print_jobs SET cancelled_at = ?, sent_at = NULL, last_error = ? WHERE job_id = ?').run(at, reason, row.job_id);
+      if ((row.kind === 'kitchen' || row.kind === 'reprint') && row.ticket_id !== null && reason !== 'stale') noPaper(row, reason, at);
       return false;
     }
     o.db

@@ -4,7 +4,7 @@
 
 **Goal:** build 08c v1.1 on the **hub** (`OrderCosted` at the last split close and the day close, same-day weight re-cost, `sale_line_costs`, `theoreticalUsage`, Food cost queries), the **cloud** (chip kinds, Meal people), and the **clients** (chips Kind, Meal people page, "Who ate?", hub admin Food cost page).
 
-**Spec:** `docs/specs/08_Inventory_Costing_Spec_v1.4.md` **Part C** (APPROVED 2026-12-08; same text as `08c_Sale_Cost_Part_v0.6.md`), with its §4.5 rows as applied in **05 v1.0.75** (Q-1, Q-2), **02b v1.0.50** (O-1 – O-3), **01a v2.16** (A-0 – A-3), **01b v1.18** (B-1), **00 v1.17** (H-1), **Foundation v1.18** §6.2 (F-1), and Part B's additive **P-5** (`partial_items`). Cite as `C§x` (Part C section), `C<n>` (decision row), `#n` (Part C test).
+**Spec:** `docs/specs/08_Inventory_Costing_Spec_v1.4.md` **Part C** (APPROVED 2026-12-08; same text as `08c_Sale_Cost_Part_v0.6.md`), with its §4.5 rows as applied in **05 v1.0.78** (Q-1, Q-2), **02b v1.0.53** (O-1 – O-3), **01a v2.16** (A-0 – A-3), **01b v1.18** (B-1), **00 v1.17** (H-1), **Foundation v1.18** §6.2 (F-1), and Part B's additive **P-5** (`partial_items`). Cite as `C§x` (Part C section), `C<n>` (decision row), `#n` (Part C test).
 
 **Starting point:** `module-02b-tk`. If `origin/spec/08c-sale-cost` is not yet in `module-02b-tk`, `module-08c` is cut from `module-02b-tk` and the spec branch is merged into it first (docs only). Builds after **08b** (on the base). **08d-1** may run in parallel in its own module branch; the shared pieces are listed under "Shared with 08d".
 
@@ -105,7 +105,7 @@ Before P0.2 / k1, `git fetch` and check `origin/module-08d` (and `module-02b-tk`
 ## Orchestrator prompt (owner pastes into a fresh Claude Code web session)
 
 ```
-Repo: arsiihere/pos. Tum 08c build ke ORCHESTRATOR ho. Pehle yeh parho: CLAUDE.md, docs/plans/08c-plan.md (POORA), docs/specs/08_Inventory_Costing_Spec_v1.4.md Part C POORA (+ Part B ka P-5 marker, Part D ke Dp-15 / Dp-22 rows), aur in specs ke "Changed by 08c v1.1" markers: 05_Billing_Spec_v1.0.75.md, 02b_Ordering_Spec_v1.0.50.md, 01_Restaurant_Setup_Spec_v2.16.md, 01b_Staff_Roles_Spec_v1.18.md, 00_Hub_Platform_Access_Spec_v1.17.md, 00_Foundation_Spec_v1.18.md §6.2. (Agar ye files module-02b-tk par nahi hain to origin/spec/08c-sale-cost se parho.)
+Repo: arsiihere/pos. Tum 08c build ke ORCHESTRATOR ho. Pehle yeh parho: CLAUDE.md, docs/plans/08c-plan.md (POORA), docs/specs/08_Inventory_Costing_Spec_v1.4.md Part C POORA (+ Part B ka P-5 marker, Part D ke Dp-15 / Dp-22 rows), aur in specs ke "Changed by 08c v1.1" markers: 05_Billing_Spec_v1.0.78.md, 02b_Ordering_Spec_v1.0.53.md, 01_Restaurant_Setup_Spec_v2.16.md, 01b_Staff_Roles_Spec_v1.18.md, 00_Hub_Platform_Access_Spec_v1.17.md, 00_Foundation_Spec_v1.18.md §6.2. (Agar ye files module-02b-tk par nahi hain to origin/spec/08c-sale-cost se parho.)
 
 GOAL: 08c ko plan ke mutabiq POORA build karo — Phase 0 → lanes K, B, Q, C, W, U, T → close Z1 — FULL SPEED, MAXIMUM PARALLEL SUBAGENTS.
 

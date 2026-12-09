@@ -724,11 +724,13 @@ function shareUnits(l: { units: number; unit_price_minor: number; base_minor: nu
   const full = l.units * l.unit_price_minor;
   if (l.unit_price_minor <= 0 || l.base_minor === full || l.base_minor <= 0) return { units: l.units };
   if (l.base_minor % l.unit_price_minor === 0) return { units: l.base_minor / l.unit_price_minor };
+  // ⚠️ 05 v1.0.76 QA17 NIT 41: the share of the WHOLE line, named with it ("1/2 of 2 Paye"): "1/2 Paye 650" read as half
+  // a Paye for 650
   const gcd = (a: number, b: number): number => (b === 0 ? a : gcd(b, a % b));
-  const g = gcd(l.base_minor, l.unit_price_minor);
+  const g = gcd(l.base_minor, full);
   const num = l.base_minor / g;
-  const den = l.unit_price_minor / g;
-  return den <= 12 ? { units: l.units, units_text: `${num}/${den}` } : { units: l.units };
+  const den = full / g;
+  return den <= 12 ? { units: l.units, units_text: `${num}/${den} of ${l.units}` } : { units: l.units };
 }
 
 const invoiceLines = (invoice: FiscalInvoiceFields, options: LineOptions = {}): DocLine[] =>
@@ -1027,6 +1029,9 @@ export function reportRoundingShown(
   return w(s.total_minor) - w(s.net_minor) - w(s.service_charge_minor) - s.taxes.reduce((a, t) => a + w(t.tax_minor), 0);
 }
 
+/** ⚠️ 05 v1.0.76 QA17 NIT 36: the return reasons as the desk's return sheet names them (05 DB-12 codes) */
+const RETURN_REASON_TEXT: Readonly<Record<string, string>> = { cold: 'Cold / not fresh', wrong_item: 'Wrong item served', quality: 'Taste / quality', late: 'Took too long' };
+
 /** ⚠️ 05 v1.0.54 R5-53: a reason / disposition code as a label ("regular_customer" → "Regular customer"); never a raw key. */
 export function codeLabel(code: string | null, none = 'No disposition'): string {
   if (code === null || code === '') return none;
@@ -1085,21 +1090,24 @@ export function buildReportDoc(
     ...row(`Discounts (${s.discounts.count})`, m(-s.discounts.value_minor)),
     // ⚠️ 05 v1.0.54 R5-53: labels, never raw keys
     ...s.discounts.by_reason.flatMap((r) => row(`  ${codeLabel(r.reason_code)} (${r.count})`, m(r.value_minor))),
+    // ⚠️ 05 v1.0.76 QA17 NIT 42: a discount nobody had to approve reads "Zain · direct", never "Zain / - Direct"
     ...s.discounts.entries.flatMap((e) =>
-      row(`  ${name(e.requester_staff_id)} / ${name(e.approver_staff_id)} ${codeLabel(e.method)}`, m(e.value_minor)),
+      row(e.approver_staff_id === null ? `  ${name(e.requester_staff_id)} · ${codeLabel(e.method).toLowerCase()}` : `  ${name(e.requester_staff_id)} / ${name(e.approver_staff_id)} ${codeLabel(e.method)}`, m(e.value_minor)),
     ),
     // ⚠️ 05 v1.0.70 QA12-10: Net is the items after discount — named so, and before the service charge (labels and
     // order only; every figure as v1.0.69)
     ...row('Net sales (items)', m(s.net_minor)),
     ...row('Service charge', m(s.service_charge_minor)),
     // ⚠️ 05 v1.0.54 R5-53: "Sales tax 16% cash" — never the tax profile's id
-    ...s.taxes.flatMap((t) => row(`${t.label} ${formatRateBp(t.rate_bp)} ${CLASS_LABEL[t.payment_class]}`, m(t.tax_minor))),
+    // ⚠️ 05 v1.0.76 QA17 NIT 29: the non-cash rate covers wallets and card alike: "digital", as the screen says
+    ...s.taxes.flatMap((t) => row(`${t.label} ${formatRateBp(t.rate_bp)} ${t.payment_class === 'digital' ? 'digital' : CLASS_LABEL[t.payment_class]}`, m(t.tax_minor))),
     // ⚠️ 05 v1.0.74 QA16-9: the rounding the printed lines leave to the Total (never the paise rounding rounded again)
     ...row('Rounding', m(reportRoundingShown(s, ctx.currency_exponent))),
     ...spread('Total', m(s.total_minor), cols, true),
     ...section('CREDITS'),
     ...row(`Credits (${report.credits.count})`, m(report.credits.value_minor)),
-    ...report.credits.by_reason.flatMap((r) => row(`  ${codeLabel(r.reason_code)} (${r.count})`, m(r.value_minor))),
+    // ⚠️ 05 v1.0.76 QA17 NIT 36: a return reason in the words the cashier picked ("Took too long", never "Late")
+    ...report.credits.by_reason.flatMap((r) => row(`  ${RETURN_REASON_TEXT[r.reason_code] ?? codeLabel(r.reason_code)} (${r.count})`, m(r.value_minor))),
     ...row(`Full refunds (${report.full_refunds.count})`, m(report.full_refunds.value_minor)),
     ...spread('Net (sales - credits)', m(report.net_after_credits_minor), cols, true),
     ...section('PAYMENTS BY MODE'),
@@ -1136,10 +1144,15 @@ export function buildReportDoc(
     // ⚠️ 05 v1.0.50 S5: the day's wallet money marked Not received (shortages on their shifts; the bills stay paid)
     ...(report.not_received === undefined || report.not_received.count === 0 ? [] : row(`Wallet not received (${report.not_received.count})${markedBy(report.not_received.marked_by, name)}`, m(report.not_received.amount_minor))),
     // ⚠️ 05 v1.0.65 QA10-6 (R10-6): a wallet payment still to verify from an earlier day stays on every report until it is
-    // verified or marked Not received — "To verify · from <day>"
-    ...(report.unverified?.entries ?? [])
-      .filter((e) => e.from_business_date !== undefined)
-      .flatMap((e) => row(`To verify ${slipMethodName(e.mode_name)} ${name(e.taken_by_staff_id)} from ${verifyFrom(e, report.business_date)}`, m(e.amount_minor))),
+    // verified or marked Not received — "To verify · from <day>"; ⚠️ 05 v1.0.76 QA17-13: under its own heading, with the
+    // day's own (today's first), never under COMPS, VOIDS, REOPENS
+    ...((list) =>
+      list.length === 0
+        ? []
+        : [
+            ...section('WALLETS TO VERIFY'),
+            ...list.flatMap((e) => row(`To verify ${slipMethodName(e.mode_name)} ${name(e.taken_by_staff_id)}${e.from_business_date === undefined ? '' : ` from ${verifyFrom(e, report.business_date)}`}`, m(e.amount_minor))),
+          ])([...(report.unverified?.entries ?? []).filter((e) => e.from_business_date === undefined), ...(report.unverified?.entries ?? []).filter((e) => e.from_business_date !== undefined)]),
     ...section('PETTY CASH'),
     ...report.petty_cash.flatMap((p) => row(`${p.category_name} ${p.kind}`, m(p.amount_minor))),
     ...report.open_advances.flatMap((a) => row(`Advance ${name(a.staff_id)} ${a.age_minutes} min`, m(a.amount_minor))),

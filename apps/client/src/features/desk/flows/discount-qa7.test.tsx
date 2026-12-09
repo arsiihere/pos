@@ -70,6 +70,26 @@ const type = async (el: HTMLInputElement | null, value: string) => {
   await flush(4);
 };
 
+// ⚠️ 05 v1.0.76 QA17-18 (MINOR, lead ruling): the Percent field takes the first typing — Zain tapped Percent and typed 10,
+// it stayed 0 % (the tap left the focus on the Percent button; only a click in the number made it take keys)
+describe('[05 v1.0.76 QA17-18] the discount number takes the first typing after Amount / Percent', () => {
+  it('Percent tapped (the tap focuses the button) → the number field has the focus again', async () => {
+    await desk();
+    await open('T7');
+    await tap('Discount', '.tk-sheet, .dk-acts');
+    const pct = btn('Percent', '.tk-sheet .dk-seg');
+    pct.focus();
+    m.click(pct);
+    await flush(8);
+    expect(document.activeElement).toBe($('.tk-sheet .dk-in input'));
+    const amt = btn('Amount', '.tk-sheet .dk-seg');
+    amt.focus();
+    m.click(amt);
+    await flush(8);
+    expect(document.activeElement).toBe($('.tk-sheet .dk-in input'));
+  });
+});
+
 describe('[05 v1.0.59 QA7-17 (R7-17)] a discount with reason "Other" needs a note; a refusal is in discount words', () => {
   const pick = async (reason: string) => {
     await tap('Discount', '.dk-acts');

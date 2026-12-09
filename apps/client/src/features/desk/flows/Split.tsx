@@ -1,8 +1,9 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import type { BillRef, SetSplitsPayload, Totals } from '../../billing/contracts';
+import { modeDueOf, type BillRef, type SetSplitsPayload, type Totals } from '../../billing/contracts';
 import { dt, DtText } from '../i18n';
 import { Ico, Kbd, Money, Num, Rs } from '../parts';
 import { RowTitle } from '../Rail';
+import { methodName } from '../PayCol';
 import type { DeskMethod } from '../keymap';
 import type { DeskBill, DeskSplit, PaymentModeRow } from '../data/types';
 import { SegLocal, Sheet } from './parts';
@@ -272,7 +273,7 @@ export function SplitSheet({ bill, billRef, onCancel, onSplit, busy }: { bill: D
 }
 
 /** frames_flows.py `split_people`: done (paid · method) · paying now · waiting */
-export function SplitPeople({ bill, method, dueNow }: { bill: DeskBill; method: DeskMethod | null; dueNow: number | null }) {
+export function SplitPeople({ bill, method, dueNow, modeId = null }: { bill: DeskBill; method: DeskMethod | null; dueNow: number | null; /** ⚠️ 05 v1.0.76 QA17 NIT 38: the picked method's mode */ modeId?: string | null }) {
   const open = bill.splits.find((s) => s.state === 'open');
   return (
     <div className="dk-people">
@@ -280,8 +281,10 @@ export function SplitPeople({ bill, method, dueNow }: { bill: DeskBill; method: 
         const done = s.state === 'closed';
         const now = s === open;
         const paid = s.payments.reduce((a, x) => a + (x.direction === 'in' ? x.amount_minor : -x.amount_minor), 0);
-        const how = [...new Set(s.payments.map((x) => (x.mode_id === 'cash' ? dt('pay.cash') : x.mode_name === 'Card' ? dt('pay.card') : x.mode_name)))].join(' + ');
-        const amount = done ? paid : now && method !== null && dueNow !== null ? dueNow : (s.dues?.cash_due_minor ?? s.totals.cash.total_minor);
+        const how = [...new Set(s.payments.map((x) => methodName({ mode_id: x.mode_id, name: x.mode_name }) /* ⚠️ 05 v1.0.76 QA17-20 */))].join(' + ');
+        // ⚠️ 05 v1.0.76 QA17 NIT 38: a person waiting reads the picked method's figure too (one method, as "N people left")
+        const waitDue = method === null || modeId === null ? null : modeDueOf(s, modeId, 'in');
+        const amount = done ? paid : now && method !== null && dueNow !== null ? dueNow : (waitDue ?? s.dues?.cash_due_minor ?? s.totals.cash.total_minor);
         return (
           <div key={s.split_no} className={`dk-person${done ? ' dk-person--done' : ''}${now ? ' is-sel' : ''}`} data-person={s.split_no}>
             <span className="dk-person__n">{done ? <Ico n="check" /> : <Num>{s.split_no}</Num>}</span>
@@ -302,13 +305,16 @@ export function SplitPeople({ bill, method, dueNow }: { bill: DeskBill; method: 
 /** "2 people left · Rs 4,206" + Change split. ⚠️ 05 v1.0.55 QA5-33 (R5-33): ONE method's figures — every person left
  *  at the cash figure (was the person paying now at the picked method + the others in cash: a card share + a cash
  *  share, "Rs 777" on T9) */
-export function SplitLeft({ bill, onChange, leftMinor }: { bill: DeskBill; dueNow?: number | null; onChange: () => void; /** ⚠️ 05 v1.0.57 P3 (R6-26): the footer's Left (the hub summary's, its method) */ leftMinor?: number }) {
+export function SplitLeft({ bill, onChange, leftMinor, method = null }: { bill: DeskBill; dueNow?: number | null; onChange: () => void; /** ⚠️ 05 v1.0.57 P3 (R6-26): the footer's Left (the hub summary's, its method) */ leftMinor?: number; /** ⚠️ 05 v1.0.77 QA17-F4: the picked method, named after the figure */ method?: DeskMethod | null }) {
   const open = bill.splits.filter((s) => s.state === 'open');
   const left = leftMinor ?? open.reduce((a, s) => a + (s.dues?.cash_due_minor ?? s.totals.cash.total_minor), 0);
+  // ⚠️ 05 v1.0.77 QA17-F4 (QA17 NIT 38 label): a method picked → "2 people left · Rs 3,998 by card"; none → the cash
+  // figure, no method named
+  const by = method === null ? null : method === 'qr' ? dt('pay.qr') : dt(method === 'cash' ? 'pay.cash' : 'pay.card').toLowerCase();
   return (
     <div className="row dk-u2-between">
       <span>
-        <DtText k="split.left" v={{ n: <Num>{open.length}</Num>, m: <Rs m={left} /> }} />
+        {by === null ? <DtText k="split.left" v={{ n: <Num>{open.length}</Num>, m: <Rs m={left} /> }} /> : <DtText k="split.left_by" v={{ n: <Num>{open.length}</Num>, m: <Rs m={left} />, method: by }} />}
       </span>
       {bill.splits.every((s) => s.state === 'open') && (
         <button type="button" className="tk-btn" onClick={onChange}>

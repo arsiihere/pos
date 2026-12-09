@@ -52,7 +52,7 @@ describe('[05 v1.0.72 QA14-12] paying a bill with held lines asks first', () => 
     await flush(4);
     m.click(q('[data-held-send]'));
     await flush(10);
-    expect(data.sent().filter((x) => x.type === 'SendHeldOrder').map((x) => x.payload)).toEqual([{ order_id: 'bill-seat-T7-held' }]);
+    expect(data.sent().filter((x) => x.type === 'SendHeldOrder').map((x) => x.payload)).toEqual([{ order_id: 'bill-seat-T7-held', at_pay: true }]); // ⚠️ 02b v1.0.52 DN-B61: the pay prompt's Send now fires at once
     expect(q('[data-held-dlg]')).toBeNull();
     expect(m.container.textContent).toContain('Held items sent to the kitchen (4)');
     m.click(q('[data-method="cash"]'));

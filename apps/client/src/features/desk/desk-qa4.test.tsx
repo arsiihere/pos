@@ -193,14 +193,15 @@ describe('[05 v1.0.54 QA5-7 R5-7, QA5-26 R5-26] removing a payment asks why; som
 });
 
 describe('[05 v1.0.52 QA4-1 R4-1, S2] no counter is left on a ready-to-pay screen', () => {
-  it('60 s with no key or tap on the holding counter: its pay screen closes and StopPaying ends the hold', async () => {
+  // ⚠️ 05 v1.0.76 QA17-1: no longer at 60 s — 3 min untouched asks "Still taking payment?", no answer in 30 s lets go
+  it('[⚠️ 05 v1.0.76 QA17-1] 3 min with no key or tap and no answer to the ask in 30 s: its pay screen closes and StopPaying ends the hold', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'setTimeout', 'clearInterval', 'clearTimeout'] });
     try {
       const fx = await desk();
       await open('T7');
       await press('/');
       expect($('.tk-notes')).not.toBeNull();
-      for (let i = 0; i < 61; i += 1) {
+      for (let i = 0; i < 212; i += 1) {
         clock += 1_000;
         await act(async () => void vi.advanceTimersByTime(1_000));
       }

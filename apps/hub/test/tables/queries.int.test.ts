@@ -450,6 +450,7 @@ describe('table-map (§6.17)', () => {
       holder: null,
       assignee: { staff_id: ALI, name: 'Ali' }, // table assignment wins over the zone's (§3.6)
       lock: null,
+      ordering: null, // ⚠️ 02a v1.1.25 DN-78
       opened_at: null,
       bill_requested_at: null,
       live_order_count: 0,
@@ -496,6 +497,7 @@ describe('table-map (§6.17)', () => {
       held_orders: 0,
       held_only: false, // ⚠️ 02a v1.1.17 DN-32
       naan_held_orders: 0,
+      ordering: null, // ⚠️ 02a v1.1.25 DN-78: only a free table
     };
     expect(all.get('T2')).toEqual({ table_id: 'T2', name: 'Table 2', ...seated });
     expect(all.get('T3')).toEqual({ table_id: 'T3', name: 'Table 3', ...seated });

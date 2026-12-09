@@ -278,7 +278,8 @@ export function PayMixed(p: MixedProps) {
 const Due = ({ due, off }: { due: number; off?: boolean | undefined }) =>
   off === true ? (
     <div className="dk-due" data-due-offline="">
-      <span>{dt('shell.offline')}</span>
+      {/* ⚠️ 05 v1.0.76 QA17 NIT 26: "To pay · ⌁ Hub offline", never "Hub offline ⌁ Hub offline" */}
+      <span>{dt('pay.to_pay')}</span>
       <span className="row dk-x-gap6">
         <Ico n="wifioff" />
         {dt('shell.offline')}
@@ -564,7 +565,8 @@ export const walletName = (m: Pick<PaymentModeRow, 'wallet' | 'name'>) => (m.wal
  * from the built-in ids (`cash`, `card`).
  */
 export function methodName(m: { mode_id: string; name: string; kind?: string | null; wallet?: string | null }): string {
-  const kind = m.kind ?? (m.mode_id === 'cash' ? 'cash' : m.mode_id === 'card' ? 'card' : null);
+  // ⚠️ 05 v1.0.76 QA17-20: a mode named "Card …" read without its kind is a card too ("Card · HBL" → "کارڈ · HBL")
+  const kind = m.kind ?? (m.mode_id === 'cash' ? 'cash' : m.mode_id === 'card' || /^card\b/i.test(m.name) ? 'card' : null);
   if (kind === 'cash') return dt('pay.cash');
   if (kind === 'card') {
     const card = dt('pay.card');
@@ -841,7 +843,8 @@ export function PayDone(p: DoneProps) {
         <span className="grow" />
         <div className="dk-next">
           <Ico n="info" />
-          <span className="grow">{p.change > 0 && p.waitChange ? dt('done.next_change') : p.nextIn === null ? t('billing.desk.done_stay') : <DtText k="done.next_sub" v={{ n: <Num>{p.nextIn}</Num> }} />}</span>
+          {/* ⚠️ 05 v1.0.76 QA17-16: no free bill to go to → no "opens in 2 s" / "press Enter" beside "All waiting bills are open…" */}
+          <span className="grow">{p.next === null && p.nextNone != null ? null : p.change > 0 && p.waitChange ? dt('done.next_change') : p.nextIn === null ? t('billing.desk.done_stay') : <DtText k="done.next_sub" v={{ n: <Num>{p.nextIn}</Num> }} />}</span>
           <button type="button" className="tk-btn" onClick={p.onReprint}>
             <Ico n="print" />
             {dt('done.reprint')}

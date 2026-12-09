@@ -14,6 +14,7 @@ import { tileMarksOf } from './tile-marks.js';
 import { counterReady, NO_TIMES, parseOrderFacts, tileTimes } from './tile-times.js';
 import type { EngineState } from '@pos/engine';
 import type { Clock } from '../lib/clock.js';
+import { orderingOf } from './ordering.js';
 
 // 02a v1.1.3 §6.17 table-map, §6.18 handover-candidates, catch-up part `tables` (the §6.17 builder for the
 // socket's (staff, device)). Both queries are polled: countsAsActivity false (00 M59).
@@ -38,6 +39,8 @@ export interface MapTile {
   holder: Person | null;
   assignee: Person | null;
   lock: (Person & { mine: boolean }) | null;
+  /** ⚠️ 02a v1.1.25 DN-78 (QA17-7; additive, R29): a FREE table's "ordering" presence (a waiter on its order screen before the first send); null otherwise */
+  ordering: (Person & { mine: boolean }) | null;
   opened_at: number | null;
   bill_requested_at: number | null;
   live_order_count: number;
@@ -171,6 +174,7 @@ export function tableMapBody(
   // ⚠️ 02a v1.1.9 (05 row T-4): one ask for every open seating of the answer (0 statements with no reader; 1 per reader)
   const marks = tileMarksOf(db, [...bySeating.keys()]);
   const lockBySeating = new Map(locks.map((l) => [l.seating_id, l]));
+  const ordering = orderingOf(db); // ⚠️ 02a v1.1.25 DN-78 (QA17-7): the free tables' "ordering" presences (memory)
   const countBySeating = new Map(counts.map((c) => [c.seating_id, c.n]));
   const unservedBySeating = new Map(counts.map((c) => [c.seating_id, c.unserved]));
   const heldBySeating = new Map(counts.map((c) => [c.seating_id, c.held]));
@@ -187,6 +191,7 @@ export function tableMapBody(
   const tile = (table_id: string, name: string, seats: number | null, archived: boolean): MapTile => {
     const seated = seatedByTable.get(table_id);
     if (seated === undefined) {
+      const presence = ordering.get(table_id); // ⚠️ 02a v1.1.25 DN-78 (memory, 0 statements)
       return {
         table_id,
         name,
@@ -200,6 +205,7 @@ export function tableMapBody(
         holder: null,
         assignee: person(directory.assignedOrderTaker(table_id) ?? null),
         lock: null,
+        ordering: presence === undefined ? null : { ...person(presence.staff_id)!, mine: who.staffId !== null && presence.staff_id === who.staffId && presence.device_id === who.deviceId },
         opened_at: null,
         bill_requested_at: null,
         live_order_count: 0,
@@ -220,6 +226,7 @@ export function tableMapBody(
     }
     const lock = lockBySeating.get(seated.seating_id);
     return {
+      ordering: null, // ⚠️ 02a v1.1.25 DN-78: only a free table
       table_id,
       name,
       seats,

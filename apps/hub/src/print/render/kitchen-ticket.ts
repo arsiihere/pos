@@ -25,7 +25,8 @@ export interface KitchenTicketInput {
   returns: readonly string[];
   /** `name` printed upper case after the units: `4 x NAAN`, `3 x NAAN - FOR CHICKEN KARAHI` */
   /** ⚠️ 03c v1.0.24 PQ2-2 (QA2 D2-40): `part` = "1 of 2", printed as is after the name: `1 x FRESH LIME (1 of 2)` */
-  items: ReadonlyArray<{ units: number; name: string; mods: readonly string[]; part?: string }>;
+  /** ⚠️ 03c v1.0.29 PQ17-1: `done_at_pass` → the bold DONE_AT_PASS line under the item (and its mods) */
+  items: ReadonlyArray<{ units: number; name: string; mods: readonly string[]; part?: string; done_at_pass?: boolean }>;
   note: string | null;
   /** ⚠️ 03c v1.0.24 PQ2-1 (lead H-15): a header text (table label, station, staff / customer name) lost characters → the bold NOTE_URDU line once, under the header */
   header_urdu?: boolean;
@@ -43,6 +44,12 @@ export const PAID = 'PAID';
 
 /** ⚠️ 03c v1.0.25 PQ12-1 (QA12-8): a "Ready at once" (counter) station's ticket, in place of READY BY <time>. */
 export const READY_NOW = 'READY NOW';
+
+/**
+ * ⚠️ 03c v1.0.29 PQ17-1 (QA17-3, lead ruling 9 Dec): under a printer-only station's line that was done / served at the
+ * Pass before its ticket printed. The lead's "DONE AT PASS · CHECK BEFORE MAKING": "·" is " - " on paper (PQ1-1, ASCII).
+ */
+export const DONE_AT_PASS = 'DONE AT PASS - CHECK BEFORE MAKING';
 
 export function buildKitchenTicketDoc(t: KitchenTicketInput, cols: 32 | 48): Doc {
   const big = cols === 48 ? { w: 2 as const, h: 2 as const } : { h: 2 as const };
@@ -69,6 +76,7 @@ export function buildKitchenTicketDoc(t: KitchenTicketInput, cols: 32 | 48): Doc
     blocks.push({ text: `${item.units} x ${name}`, bold: true, ...big });
     // ⚠️ 03c v1.0.19 PQ1-1 (D1-27): "- " (ASCII), never "»" (some code pages print "?")
     for (const m of item.mods) blocks.push({ text: `- ${m}`, bold: true });
+    if (item.done_at_pass === true) blocks.push({ text: DONE_AT_PASS, bold: true, inverse: true }); // ⚠️ 03c v1.0.29 PQ17-1
   }
   const hasNote = t.note !== null && t.note !== '';
   if (hasNote || t.note_urdu === true) blocks.push({ rule: true });

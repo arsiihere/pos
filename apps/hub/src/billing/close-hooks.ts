@@ -1,7 +1,7 @@
 import type { EventDraft } from '@pos/events';
 import type { CommandCtx } from '../commands/registry.js';
 
-// 05 v1.0.75 §6.12 step 6, §4.2 (08c row Q-1): the bill-close appenders, an ordered list in registration order (the
+// 05 v1.0.78 §6.12 step 6, §4.2 (08c row Q-1): the bill-close appenders, an ordered list in registration order (the
 // registerDayCloseAppender pattern, commands/close-business-day.ts). CloseSplit calls them only at the last open split,
 // right after the OrdersBilled / BillClosed drafts, and appends their drafts in its one transaction. Not called by
 // BillClosedEmpty, ReopenBill, ReturnItems or an earlier split close. Unregistered → today's behaviour. A repeat

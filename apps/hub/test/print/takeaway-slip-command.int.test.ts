@@ -309,10 +309,10 @@ describe('[03c #64] statements (§6.14)', () => {
     expect(await count({ order_id: root, reason: 'pay_later' })).toBe(3); // no_printer (pay_later)
     printer('PR_DEF');
     route('default', '', 'PR_DEF');
-    expect(await count({ order_id: root, reason: 'pay_later' })).toBe(5);
+    expect(await count({ order_id: root, reason: 'pay_later' })).toBe(6); // ⚠️ 03c v1.0.29 PQ17-3: + the bill's amount to pay (keyBalances, 1 statement)
     expect(await count({ order_id: root, reason: 'pay_later' })).toBe(2); // already_printed
-    expect(await count({ order_id: root, reason: 'reprint' })).toBe(4);
-    expect(await count({ order_id: root, reason: 'reprint', printer_id: 'PR_DEF' })).toBe(4);
+    expect(await count({ order_id: root, reason: 'reprint' })).toBe(5); // ⚠️ 03c v1.0.29 PQ17-3: + the amount to pay
+    expect(await count({ order_id: root, reason: 'reprint', printer_id: 'PR_DEF' })).toBe(5);
     expect(await count({ order_id: add, reason: 'pay_later' })).toBe(1); // slip_held
     const config = branchConfig()!;
     swapBranchConfig({ config: { ...config, engine_settings: { ...config.engine_settings, takeaway_slip_on_send: false } }, snapshotHash: 'q'.repeat(64), configVersion: config.config_version, snapshotSchemaVersion: 4, appliedAt: 0 });
@@ -382,7 +382,7 @@ describe('[03c v1.0.17 SL-7, 02b v1.0.36 DO-5] token slip data', () => {
     const who = signIn(CASH);
     const r = await slip(who, { order_id: root, reason: 'reprint' }, { counted: true });
     expect(r.result).toMatchObject({ printed: true });
-    expect(lastStatements, 'the token read carries the slip part (+0)').toBeLessThanOrEqual(4);
+    expect(lastStatements, 'the token read carries the slip part (+0); ⚠️ 03c v1.0.29 PQ17-3: + the amount to pay (+1)').toBeLessThanOrEqual(5);
     const payload = jobs()[0]!.payload;
     expect(payload).not.toContain('0300');
     expect(payload).not.toContain('1234567');

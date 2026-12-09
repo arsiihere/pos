@@ -101,7 +101,7 @@ describe('[05 v1.0.50 S2] one bill, one counter — the bill hold', () => {
   it('[05 v1.0.50 S2] the holder\'s StartPaying is the heartbeat: last_seen moves, since stays, no event; StopPaying ends it', async () => {
     await start();
     const { bill_id, since } = await heldByC1();
-    hub.clock.advance(5_000); // ⚠️ QA8-11: inside the 10 s TTL
+    hub.clock.advance(5_000); // ⚠️ QA8-11: inside the TTL (30 s, QA17-1)
     const seq = lastSeq();
     const beat = ok(await startPaying(c1, { bill_id }));
     expect(beat.events).toEqual([]);
@@ -174,11 +174,14 @@ describe('[05 v1.0.50 S2] one bill, one counter — the bill hold', () => {
 
   // ⚠️ 05 v1.0.61 QA8-11 (R8-11): a closed tab stops beating — the hold ends within ~10 s (was 60 s); the desk beats
   // every 3 s, so an open panel never lapses
-  it('[05 v1.0.61 QA8-11 R8-11] the hold TTL is 10 s: a closed tab (no heartbeat) frees the bill 10 s later, never 60 s', async () => {
-    expect(HOLD_TTL_MS).toBe(10_000);
+  // ⚠️ 05 v1.0.76 QA17-1 (lead ruling 9 Dec 2026): the holding device silent (no heartbeat) for 30 s → released (was 10 s)
+  it('[05 v1.0.76 QA17-1 · was QA8-11] the hold TTL is 30 s: a silent device (no heartbeat) still holds at 29 s and frees the bill 30 s later', async () => {
+    expect(HOLD_TTL_MS).toBe(30_000);
     await start();
     const { bill_id } = await heldByC1();
-    hub.clock.advance(10_001);
+    hub.clock.advance(29_000);
+    expect((await view(c2, bill_id)).hold).toMatchObject({ device_name: 'Counter 1' });
+    hub.clock.advance(1_001);
     expect((await view(c2, bill_id)).hold).toBeNull();
     ok(await pay(c2, bill_id, 'cash', 10_000));
   });

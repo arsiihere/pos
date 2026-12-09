@@ -8,6 +8,7 @@ import type { ManagerData, TodayView } from '../data/manager-types';
 import { Back, dayHeader, followReport, LoadFailed, MgrRoot, type Toast, loadFailed } from './parts';
 import type { LiveBus } from '../../staff/shell/live';
 import { idName } from '../Rail';
+import { methodName } from '../PayCol';
 
 // 05 v1.0.43 DU-22 (frame TodaySoFar, "was X report"; gen/frames_mgr.py `today`): the day so far in plain words
 // (DU-28) — four KPIs, money by how it was paid (change given on cash), discounts · free items · voids · reopens with
@@ -100,7 +101,8 @@ export function TodaySoFar(p: ReportProps) {
               <div key={x.mode_name} className="dk-kv">
                 {/* ⚠️ 05 v1.0.50 S1 / QD-4: a wallet is its own line; ⚠️ 05 v1.0.74 QA16 NIT: a card always by its bank ("Card ·
                     Meezan"), one card method or several — Day 2 read "Card" where Day 1 split by bank */}
-                {x.kind === 'cash' ? dt('pay.cash') : x.mode_name}
+                {/* ⚠️ 05 v1.0.76 QA17-20: the "Card" word translated, the bank as named */}
+                {x.kind === 'cash' ? dt('pay.cash') : x.kind === 'card' ? methodName({ mode_id: '', name: x.mode_name, kind: 'card' }) : x.mode_name}
                 {x.to_verify !== undefined && (
                   <small className="dk-take__verify" data-unverified="">
                     {' · '}

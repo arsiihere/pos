@@ -31,9 +31,30 @@ async function toDesk(page: Page) {
   await expect(page.locator('.dk-root .dk-rail')).toBeVisible({ timeout: 15_000 });
 }
 const deskRow = (page: Page, token: string) => page.locator('.dk-row').filter({ has: page.locator('.dk-id', { hasText: new RegExp(`^(#|Token )?${escapeRe(token)}$`) }) });
-async function openOnDesk(page: Page, token: string) {
+/** QA7-2 diagnostics (no CI repro in 90 local runs): when the token's row is not found, the job log says what the customer
+ *  display showed, what the hub holds for that bill and token, and how long since the sign-in. No behaviour change. */
+type RowWhy = { display: Page; owner: ApiSession; order_id: string; signedInAt: number };
+async function openOnDesk(page: Page, token: string, why?: RowWhy) {
   await toDesk(page);
-  await expect(deskRow(page, token)).toBeVisible({ timeout: 15_000 });
+  try {
+    await expect(deskRow(page, token)).toBeVisible({ timeout: 15_000 });
+  } catch (e) {
+    if (why !== undefined) {
+      const safe = async (f: () => Promise<unknown>) => f().then((v) => JSON.stringify(v), (x: unknown) => `(read failed: ${String(x)})`);
+      // eslint-disable-next-line no-restricted-syntax -- diagnostics only: wall time since the sign-in, never asserted
+      const sinceMs = Date.now() - why.signedInAt;
+      console.log(
+        [
+          `[QA7-2 diag] no desk row for token ${token} (order ${why.order_id}), ${sinceMs} ms since sign-in`,
+          `  customer display: ${await safe(() => why.display.locator('.cd').innerText({ timeout: 2_000 }))}`,
+          `  desk rows: ${await safe(() => page.locator('.dk-row .dk-id').allInnerTexts())}`,
+          `  hub bill: ${await safe(() => why.owner.query(`bill?order_id=${encodeURIComponent(why.order_id)}`))}`,
+          `  hub open bills: ${await safe(() => why.owner.query('open-bills'))}`,
+        ].join('\n'),
+      );
+    }
+    throw e;
+  }
   await deskRow(page, token).click();
   await expect(page.locator('.dk-bh .dk-id')).toHaveText(new RegExp(`^(#|Token )?${escapeRe(token)}$`), { timeout: 15_000 });
   await page.waitForTimeout(700); // DU-14: keys are ignored for 600 ms after a bill opens
@@ -74,6 +95,8 @@ test('[05 v1.0.60 QA7-2 R7-2] the customer display shows only the bill being pai
   const lang: Lang = 'en';
   const run = t1Run('bag', info, lang);
   const c = await cashier(browser, info, lang);
+  // eslint-disable-next-line no-restricted-syntax -- QA7-2 diagnostics only: wall time of the sign-in, never asserted
+  const signedInAt = Date.now();
   const owner = await apiSession(request, 'S_OWNER');
   try {
     const page = c.page;
@@ -87,7 +110,7 @@ test('[05 v1.0.60 QA7-2 R7-2] the customer display shows only the bill being pai
     await expect(cd).toContainText('Welcome');
 
     // the first bill, cash: the display shows its total at cash, then "Thank you · Rs X", then idle
-    await openOnDesk(page, first.token);
+    await openOnDesk(page, first.token, { display, owner, order_id: first.order_id, signedInAt });
     await page.keyboard.press('/');
     const firstBill = await owner.query<{ totals_by_mode: Array<{ mode_id: string; total_minor: number }> }>(`bill?order_id=${encodeURIComponent(first.order_id)}`);
     const firstCash = firstBill.totals_by_mode.find((t) => t.mode_id === 'cash')?.total_minor ?? firstBill.totals_by_mode[0]!.total_minor;
@@ -103,7 +126,7 @@ test('[05 v1.0.60 QA7-2 R7-2] the customer display shows only the bill being pai
     await expect(cd).toContainText('Welcome');
 
     // the next bill ("Token 7"): its own amount at once — never the previous bill's "Paid · Rs 1,255"
-    await openOnDesk(page, second.token);
+    await openOnDesk(page, second.token, { display, owner, order_id: second.order_id, signedInAt });
     await expect(cd).toContainText('Welcome');
     await page.keyboard.press('/');
     const secondBill = await owner.query<{ totals_by_mode: Array<{ mode_id: string; total_minor: number }> }>(`bill?order_id=${encodeURIComponent(second.order_id)}`);
@@ -138,7 +161,7 @@ test('[05 v1.0.60 QA7-2 R7-2] the customer display shows only the bill being pai
     // a sign-out while a method is picked: idle (the rail search still holds the first token: cleared first)
     await page.locator('.dk-rail input').first().fill('');
     await page.locator('.dk-rail input').first().press('Escape');
-    await openOnDesk(page, second.token);
+    await openOnDesk(page, second.token, { display, owner, order_id: second.order_id, signedInAt });
     await page.keyboard.press('/');
     await expect(display.locator('.cd-u4-big')).toHaveText(rs(secondCash), { timeout: 5_000 });
     await signOut(page, info, lang);
