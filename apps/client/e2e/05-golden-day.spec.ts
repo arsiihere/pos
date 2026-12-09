@@ -2026,7 +2026,8 @@ test('[05 v1.0.63 golden day 25 · R9-18 SC-1] the service charge is charged ONC
     ledger.invoices.push({ bill: 'T8', by: 'ali', minor: amount, at: now(), mode: 'cash' });
     await ali.ok(request, 'PrintBillDocument', { doc: 'receipt', ref_id: inv.invoice_id });
     const paper = g.jobs(mark8).filter((j) => j.kind_label !== 'Credit note').at(-1)!.text;
-    const sc = paperLine(paper, /Service charge/);
+    // ⚠️ 05 v1.0.79 QA18-24: a split part's paper names its charge a share ("Service charge (share)  61")
+    const sc = paperLine(paper, /Service charge \(share\)/);
     expect.soft(sc !== null && sc % RS === 0, `R9-18: half ${split_no}'s service charge is whole rupees:\n${paper}`).toBe(true);
     shares.push(sc ?? 0);
   }
@@ -2359,7 +2360,7 @@ function optionsUnder(text: string, item: RegExp): string[] {
   return out;
 }
 /** the lines of a check bill / receipt add up: Items + service charge + tax + rounding = the method's total (SC-2) */
-const linesSum = (text: string) => (paperLine(text, /Items/) ?? 0) + (paperLine(text, /Service charge/) ?? 0) + (paperLine(text, /Sales tax 16% \(cash\)/) ?? 0) + (paperLine(text, /Rounding/) ?? 0);
+const linesSum = (text: string) => (paperLine(text, /Items/) ?? 0) + (paperLine(text, /Service charge(?: \(share\))?/) ?? 0) + (paperLine(text, /Sales tax 16% \(cash\)/) ?? 0) + (paperLine(text, /Rounding/) ?? 0);
 
 test('[05 v1.0.69 golden day 32 · DQ2-1 (D2-18, D1-7), DQ2-2, DQ2-3 (D2-42, D1-36)] modifiers on every paper and the desk, name only: T3 has 4 Roghni Naan + Add butter (priced, Rs 20) and a Chicken Karahi Half Hot (free); Owais asks for the bill on his tablet; Ali opens T3 on Counter 2 (the options under their lines), prints the check bill, takes cash → the receipt and its DUPLICATE; a takeaway with the same options paid on the desk; 1 buttered naan returned → the credit note. Whole rupees everywhere (paise only on the tax / rounding lines, D2-42 by design); every paper adds up; no amount changes', async ({ request, browser }) => {
   test.fail(DQ2_FAIL_FIRST, 'DQ2-1: fails on the base (fail first)');
