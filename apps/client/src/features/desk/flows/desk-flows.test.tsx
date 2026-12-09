@@ -184,7 +184,9 @@ describe('[05 v1.0.43 DU-15] split (SplitSheet, SplitItems, SplitPay, SplitUrdu)
     for (const k of '2500') await press(k);
     await press('Enter');
     await flush(10);
-    clock += 10_000;
+    // ⚠️ 05 v1.0.79 QA18-2: 9 s (was 10 s) — no 1 s tick runs here, so 10 s by the clock with no heartbeat is an outage
+    // that closes the pay panel (the wall-clock rule); the change line must still stay
+    clock += 9_000;
     await flush(4);
     expect(txt('[data-part-change]')).toBe('Person 1 · Give changeRs 292');
     await press('*');

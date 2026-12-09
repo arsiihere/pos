@@ -32,7 +32,14 @@ export interface ReportInvoice {
   taxes: readonly ReportInvoiceTax[];
   fiscal_state: (typeof FISCAL_ROW_STATES)[number];
   /** Sale invoices with `discount_minor > 0`: the bill's discount (reason, requester, approver from the audit fold). */
-  discount: { reason_code: string; requester_staff_id: string; approver_staff_id: string | null } | null;
+  discount: {
+    reason_code: string;
+    requester_staff_id: string;
+    approver_staff_id: string | null;
+    /** ⚠️ 05 v1.0.79 QA18-8: the decision (its DiscountApplied event) — the parts of a split bill share it, so the
+     *  discount counts once; absent → one decision per invoice */
+    decision_id?: string | null;
+  } | null;
   /** Credit invoices: the reopen's `reason_code` (BillReopened). */
   credit_reason_code: string | null;
   /**
@@ -219,34 +226,39 @@ export function buildReport(input: ReportInput, opts?: BuildReportOptions): Repo
   const gross = sum(sales.map((i) => i.subtotal_minor), 'subtotal_minor');
   const salesTotal = sum(sales.map((i) => i.total_minor), 'total_minor');
 
-  // 05 v1.0.22 R-83 (3): discounts from the sale invoices' `discount_minor`; one count per invoice;
-  // method `approval` when the discount has an approver, else `direct`.
+  // 05 v1.0.22 R-83 (3): discounts from the sale invoices' `discount_minor`; method `approval` when the discount has an
+  // approver, else `direct`. ⚠️ 05 v1.0.79 QA18-8: counted once per DECISION (the bill's DiscountApplied), never per
+  // split part — one 10 % on T6 split in two is one discount of Rs 272 (count, by reason, By person), not 2 × Rs 136.
   const discounted = sales.filter((i) => int(i.discount_minor, 'discount_minor') > 0);
   const discountValue = sum(discounted.map((i) => i.discount_minor), 'discount_minor');
   const discountOf = (i: ReportInvoice) => {
     if (i.discount === null) throw new Error(`buildReport: sale invoice ${i.invoice_id} has a discount but no discount record`);
     return i.discount;
   };
+  const decisions = new Map<string, { first: string; d: NonNullable<ReportInvoice['discount']>; value_minor: number }>();
+  for (const i of [...discounted].sort((a, b) => cmp([a.invoice_id], [b.invoice_id]))) {
+    const d = discountOf(i);
+    const k = d.decision_id != null ? `${i.bill_id}\u0000${d.decision_id}` : `\u0001${i.invoice_id}`;
+    const x = decisions.get(k);
+    if (x === undefined) decisions.set(k, { first: i.invoice_id, d, value_minor: i.discount_minor });
+    else x.value_minor += i.discount_minor;
+  }
+  const oneEach = [...decisions.values()];
   const discountByReason = groupBy(
-    discounted,
-    (i) => [discountOf(i).reason_code],
+    oneEach,
+    (x) => [x.d.reason_code],
     () => ({ count: 0, value_minor: 0 }),
-    (a, i) => {
+    (a, x) => {
       a.count += 1;
-      a.value_minor += i.discount_minor;
+      a.value_minor += x.value_minor;
     },
   ).map((g) => ({ reason_code: String(g.key[0]), count: g.acc.count, value_minor: g.acc.value_minor }));
-  const discountEntries = [...discounted]
-    .sort((a, b) => cmp([a.invoice_id], [b.invoice_id]))
-    .map((i) => {
-      const d = discountOf(i);
-      return {
-        requester_staff_id: d.requester_staff_id,
-        approver_staff_id: d.approver_staff_id,
-        method: d.approver_staff_id !== null ? 'approval' : 'direct', // 05 v1.0.22 R-83 (3)
-        value_minor: i.discount_minor,
-      };
-    });
+  const discountEntries = oneEach.map(({ d, value_minor }) => ({
+    requester_staff_id: d.requester_staff_id,
+    approver_staff_id: d.approver_staff_id,
+    method: d.approver_staff_id !== null ? 'approval' : 'direct', // 05 v1.0.22 R-83 (3)
+    value_minor,
+  }));
 
   // §6.26 (J-2): one line per `invoice_taxes` key (tax code, profile, class). 05 v1.0.22 R-83 (2): a key that
   // carries two rate_bp or label values in the day is split into one row per (key, rate, label), never merged.
@@ -414,7 +426,7 @@ export function buildReport(input: ReportInput, opts?: BuildReportOptions): Repo
     sales: {
       invoice_count: sales.length,
       gross_minor: gross,
-      discounts: { count: discounted.length, value_minor: discountValue, by_reason: discountByReason, entries: discountEntries },
+      discounts: { count: oneEach.length, value_minor: discountValue, by_reason: discountByReason, entries: discountEntries },
       service_charge_minor: sum(sales.map((i) => i.service_charge_minor), 'service_charge_minor'),
       net_minor: int(gross - discountValue, 'net'), // §3.1: Net = Σ line bases − discount
       taxes,

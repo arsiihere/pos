@@ -138,7 +138,8 @@ function Facts({ row }: { row: SheetRow }) {
         </div>
       )}
       {/* ⚠️ 05 v1.0.65 QA10-3 / QA10-4 (R10-3, R10-4): the request's facts (reason, note, paid by), the line every surface shows */}
-      <RequestFactsLine alert_id={row.alert_id} kind={row.kind} amount_minor={d.amount} className="fact" />
+      {/* ⚠️ 05 v1.0.79 QA18-19: the Reason row below names the reason — the facts line never repeats it */}
+      <RequestFactsLine alert_id={row.alert_id} kind={row.kind} amount_minor={d.amount} className="fact" noReason={reasonText(d.reason, row.card) !== null} />
       {reasonText(d.reason, row.card) !== null && (
         <div className="fact">
           <span>{t('answer.reason')}</span>

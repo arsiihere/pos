@@ -486,7 +486,8 @@ export function OpenCard({
         <FromLine row={row} utcOffsetMs={utcOffsetMs} />
         {det !== null && <div className="ac__det">{det}</div>}
         {/* ⚠️ 05 v1.0.65 QA10-3 / QA10-4 (R10-3, R10-4): the request's facts, the one line the phone and the desk show */}
-        {row.state !== 'closed' && <RequestFactsLine alert_id={row.alert_id} kind={row.kind} amount_minor={amount} className="ac__det" />}
+        {/* ⚠️ 05 v1.0.79 QA18-19: the detail line already quotes the reason — the facts line never repeats it */}
+        {row.state !== 'closed' && <RequestFactsLine alert_id={row.alert_id} kind={row.kind} amount_minor={amount} className="ac__det" noReason={reasonText(row.card?.details?.reason, row.card) !== null} />}
         <Card03b row={row} />
       </div>
       <div className="ac__end">

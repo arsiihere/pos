@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { DESK_STRINGS } from '../src/features/desk/strings.gen';
 import { escapeRe, hub, LANGS, menuTile, shiftOpen, signInOn, signOut, takeawayTab, tr } from './02b-support';
 
 for (const lang of LANGS) {
@@ -48,7 +49,8 @@ for (const lang of LANGS) {
         // ⚠️ 05 v1.0.61 QA8-15 (R8-15): nothing until a method is picked; then the bill being paid: the method and its amount
         await page.waitForTimeout(500);
         await expect(screen.locator('[data-cd-pay]')).toHaveCount(0);
-        await panel.locator('.tk-modes').getByRole('button', { name: /^Cash/ }).click();
+        // ⚠️ 05 v1.0.79 QA18-7: the panel names Cash in the screen's language ("کیش" on the Urdu counter)
+        await panel.locator('.tk-modes').getByRole('button', { name: new RegExp(`^${DESK_STRINGS['pay.cash'][lang === 'ur' ? 1 : 0]}`) }).click();
         await expect(screen.locator('[data-cd-pay]')).toContainText('Cash', { timeout: 10_000 });
         await expect(screen.locator('.cd-u4-big')).toHaveText(/^Rs [1-9]/);
         const amount = (await screen.locator('.cd-u4-big').textContent())!;

@@ -527,6 +527,7 @@ function closeSplitCommand(log: Log) {
         buyer: buyerId === null ? null : { type_label: buyerId.label, last4: buyerId.value.slice(-4) },
         staff_id,
         line_options: lineOptionsOf(lines), // ⚠️ 05 v1.0.69 DQ2-1: the lines already read (0 statements)
+        split_part: splits.length > 1, // ⚠️ 05 v1.0.79 QA18-24: "Service charge (share)" (the splits already read)
       });
 
       const result: CloseSplitResult = {
@@ -646,6 +647,8 @@ function printReceipt(
     staff_id: string;
     /** ⚠️ 05 v1.0.69 DQ2-1: each line's plain options, printed under it */
     line_options: LineOptions;
+    /** ⚠️ 05 v1.0.79 QA18-24: the bill has more than one split */
+    split_part: boolean;
   },
 ): CloseSplitResult['receipt'] {
   const ids = { bill_id: o.bill_id, invoice_id: o.invoice.invoice_id };
@@ -674,6 +677,7 @@ function printReceipt(
         buyer: o.buyer,
         duplicate: null,
         line_options: o.line_options,
+        split_part: o.split_part,
       },
       {
         width_cols: o.paper_width_mm === 58 ? 32 : 48,

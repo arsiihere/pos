@@ -629,10 +629,35 @@ export function ReportBody({ report: r, names, offset, retry }: { report: Report
               />
             )}
           </Card>
+          {/* ⚠️ 05 v1.0.79 QA18-9: the paper's WALLETS TO VERIFY on the screen too (desk Reports, the phone's Closed days):
+              the day's own first, then those still open from an earlier day ("from 18 Nov", or its DR number) */}
+          {(r.unverified?.entries ?? []).length > 0 && (
+            <Card title={t('billing.report.wallets_to_verify')} icon="wallet">
+              {[...(r.unverified?.entries ?? []).filter((e) => e.from_business_date === undefined), ...(r.unverified?.entries ?? []).filter((e) => e.from_business_date !== undefined)].map((e) => (
+                <Row
+                  key={e.payment_id}
+                  k={
+                    e.from_business_date === undefined
+                      ? fill(t('billing.report.verify_row'), { mode: e.mode_name, name: name(e.taken_by_staff_id) })
+                      : fill(t('billing.day_close.verify_from'), { day: e.from_z_no !== undefined && e.from_business_date === r.business_date ? `DR-${String(e.from_z_no).padStart(4, '0')}` : shortDate(e.from_business_date), mode: e.mode_name, name: name(e.taken_by_staff_id) })
+                  }
+                  v={amt(e.amount_minor)}
+                />
+              ))}
+            </Card>
+          )}
         </div>
       </div>
     </>
   );
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** '2026-11-18' → '18 Nov' (the day close's label) */
+function shortDate(date: string): string {
+  const [, mm, dd] = date.split('-');
+  const mi = Number(mm) - 1;
+  return mm === undefined || dd === undefined || MONTHS[mi] === undefined ? date : `${Number(dd)} ${MONTHS[mi]}`;
 }
 
 /** R-93: a Z row's print line (tone class on the kit's colour scale). */
