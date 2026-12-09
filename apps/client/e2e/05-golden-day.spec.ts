@@ -39,6 +39,8 @@ const SM_FAIL_FIRST = process.env['GD_SM_FAIL_FIRST'] === '1';
 const QA16_FAIL_FIRST = process.env['GD_QA16_FAIL_FIRST'] === '1';
 // ⚠️ 05 v1.0.76 (QA round 17, desk lane, same process): GD_QA17_FAIL_FIRST=1 marks this lane's QA17 steps test.fail
 const QA17_FAIL_FIRST = process.env['GD_QA17_FAIL_FIRST'] === '1';
+// ⚠️ 05 v1.0.79 (QA round 18, desk lane, same process): GD_QA18_FAIL_FIRST=1 marks this lane's QA18 steps test.fail
+const QA18_FAIL_FIRST = process.env['GD_QA18_FAIL_FIRST'] === '1';
 test.use({ actionTimeout: 15_000 });
 
 const RS = 100;
@@ -3155,6 +3157,95 @@ test('[05 v1.0.76 golden day 44 · QA17-19 MAJOR] Token QA17-19 (Beef Nihari, 2 
     await phone.context.close();
     // the kitchen makes it (the close in step 10 sees it done, not handed over)
     g.cook(order_id, lineIds(order_id, lines).map((l) => l.order_item_id));
+  }
+});
+
+/** ⚠️ 05 v1.0.79 QA18-2: a page hidden (a background tab) or shown again — the desk reads its hold when it is shown */
+async function setHidden(page: Page, hidden: boolean): Promise<void> {
+  await page.evaluate((h) => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (h ? 'hidden' : 'visible') });
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => h });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, hidden);
+}
+/** ⚠️ 05 v1.0.79 QA18-2 / QA18-3: a hidden, throttled tab — the page clock (and the hub's) jumps `step` at a time and
+ *  the desk's timers fire at most once per jump (Playwright's fastForward), as a background tab's do */
+async function throttledOn(page: Page, ms: number, step: number): Promise<void> {
+  for (let t = 0; t < ms; t += step) {
+    await page.clock.fastForward(step);
+    g.hub.clock.advance(step);
+    await page.waitForTimeout(200);
+  }
+}
+
+test('[05 v1.0.79 golden day 45 · QA18-2 MAJOR, QA18-3] Ali types a Card · HBL code for Token QA18-2 on Counter 2, then the network goes: (visible page) 12 s → the pay panel closes by 10 s, back → the hold is taken again and the panel returns with the code, "check it"; (hidden, throttled tab: no timer runs through the outage) 25 s → shown again with the hub back → never the old live panel: the hold is taken again first, back with "check it"; 3 min with no input on a hidden, throttled tab → "Still taking payment?" when shown, not 5½ min later', async ({ request, browser }) => {
+  test.fail(QA18_FAIL_FIRST, 'QA18-2, QA18-3: fail on the base (fail first, QA18 process)');
+  await sana.signIn(request);
+  await ali.signIn(request);
+  const q = await key(request, 'Token QA18-2', [['Chai', 1]], 500);
+  await sana.ok(request, 'PrintCheckBill', { bill_ref: q.ref });
+  const c2 = await deviceScreen(browser, g.counter2);
+  try {
+    const page = c2.page;
+    await page.clock.install();
+    await signInScreen(page, ali);
+    await openOnDesk(page, tokenId(q));
+    await page.keyboard.press('*');
+    await page.locator('[data-card-methods] [data-card-method="card"]').click();
+    await page.keyboard.type('HB4501');
+    const cardOn = page.locator('.dk-method.is-sel[data-method="card"]');
+    const code = page.locator('[data-code]');
+    await expect(code).toHaveText('HB4501');
+    const checkIt = 'The code typed before the hub came back is shown — check it, or type the code again.';
+    // eslint-disable-next-line no-restricted-syntax -- the page's own (fake) clock, read to pause it
+    const at = await page.evaluate(() => Date.now());
+    await page.clock.pauseAt(at + 1_000);
+    await runPagesOn([page], 3_000); // a heartbeat taken
+    // ---- QA18-2 (visible page): 12 s with no hub → closed by 10 s; back → taken again, "check it"
+    await c2.context.setOffline(true);
+    await runPagesOn([page], 6_000);
+    await expect.soft(cardOn, 'QA18-2: under 10 s the panel stays').toBeVisible();
+    await runPagesOn([page], 6_000);
+    await expect.soft(cardOn, 'QA18-2: 10 s or more with no hub → the panel is closed (visible page)').toHaveCount(0);
+    await c2.context.setOffline(false);
+    for (let i = 0; i < 15 && !(await page.locator('.dk-pay').textContent())?.includes(checkIt); i += 1) await runPagesOn([page], 3_000);
+    await expect.soft(cardOn, 'QA18-2: back, the bill still free → the panel returns').toBeVisible();
+    await expect.soft(code, 'QA18-2: with the code typed').toHaveText('HB4501');
+    await expect.soft(page.locator('.dk-pay'), 'QA18-2: and "check it"').toContainText(checkIt);
+    // ---- QA18-2 (hidden, throttled tab): 25 s with no hub and no timer in between; shown again with the hub back
+    await page.keyboard.press('Backspace'); // the code checked and typed again: the notice goes, the 3 min count starts again
+    await page.keyboard.type('1');
+    await expect(code).toHaveText('HB4501');
+    await runPagesOn([page], 3_000);
+    await expect(page.locator('.dk-pay')).not.toContainText(checkIt);
+    await setHidden(page, true);
+    await c2.context.setOffline(true);
+    await page.clock.fastForward(25_000);
+    g.hub.clock.advance(25_000);
+    await page.waitForTimeout(300);
+    await c2.context.setOffline(false);
+    await setHidden(page, false);
+    for (let i = 0; i < 15 && !(await page.locator('.dk-pay').textContent())?.includes(checkIt); i += 1) await runPagesOn([page], 3_000);
+    await expect.soft(page.locator('.dk-pay'), 'QA18-2: after 25 s in a hidden tab the old panel never goes live again — the hold is taken again, "check it"').toContainText(checkIt);
+    await expect.soft(cardOn, 'QA18-2: the bill still free → back').toBeVisible();
+    await expect.soft(code).toHaveText('HB4501');
+    // ---- QA18-3: 3 min with no input on a hidden, throttled tab (its timers fire every 5 s) → asked when shown
+    const ask = page.locator('[data-still-paying]');
+    await setHidden(page, true);
+    await throttledOn(page, 170_000, 5_000);
+    await expect.soft(ask, 'QA18-3: not asked before 3 min').toHaveCount(0);
+    await expect.soft(cardOn, 'QA18-3: the heartbeat (every throttled tick) keeps the hold').toBeVisible();
+    await throttledOn(page, 15_000, 5_000);
+    await setHidden(page, false);
+    await expect.soft(ask, 'QA18-3: 3 min with no input → "Still taking payment?" (asked at 3 min by wall clock)').toContainText('Still taking payment?', { timeout: 3_000 });
+    await page.locator('[data-still-letgo]').click();
+    await expect.soft(cardOn, 'Let go: the panel closes').toHaveCount(0);
+  } finally {
+    await c2.context.close();
+    minutes(1);
+    const paid = await take(request, ali, q, 'cash');
+    await closeSplit(request, ali, q);
+    ledger.invoices.push({ bill: q.label, by: 'ali', minor: paid, at: now(), mode: 'cash' });
   }
 });
 
