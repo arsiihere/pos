@@ -23,6 +23,7 @@ export function dayView(over: Partial<InventoryDayResponse> = {}): InventoryDayR
     business_date: '2026-12-09',
     day_state: 'open',
     sheet: null,
+    closable_day: null,
     required_frozen: false,
     no_longer_tracked: [],
     a_items: [
