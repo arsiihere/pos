@@ -5327,7 +5327,8 @@ export const en = {
   'stage.served_by': 'Served · {name}',
   'dn.sl.group': 'Table actions',
   'dn.sl.add': 'Add',
-  'dn.sl.add_sub': 'aur 4 naan…',
+  // ⚠️ 02a v1.1.26 DN-79 (QA18-16): English mode reads English (was the Roman Urdu "aur 4 naan…"; Urdu keeps "اور 4 نان…")
+  'dn.sl.add_sub': 'Quick add…',
   'dn.sl.add_locked': '{name} is ordering',
   'dn.sl.add_view': 'view only',
   'dn.sl.serve': 'Serve',
