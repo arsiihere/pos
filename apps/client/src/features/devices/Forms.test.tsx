@@ -79,7 +79,7 @@ describe('[05a §6.3] form defaults by hint', () => {
     m.render(<ApproveForm api={api} people={STAFF} request={req('phone')} onDone={() => {}} onCancel={() => {}} />);
     await flush();
     const offered = [...m.container.querySelectorAll('[data-field="screens"] label')].map((l) => l.textContent);
-    expect(offered).toEqual(screensOffered('phone').map((s) => ({ dine_in: 'Dine in', takeaway: 'Takeaway', parking: 'Parking', cashier: 'Cash desk', pass: 'Pass', manager: 'Manager tools' })[s]));
+    expect(offered).toEqual(screensOffered('phone').map((s) => ({ dine_in: 'Dine in', takeaway: 'Takeaway', parking: 'Parking', cashier: 'Cash desk', pass: 'Pass', manager: 'Manager tools', inventory: 'Inventory' })[s]));
     expect(offered).not.toContain('Cash desk');
     m.render(<ApproveForm key="k" api={api} people={STAFF} request={req('cashier_kiosk')} onDone={() => {}} onCancel={() => {}} />);
     await flush();
