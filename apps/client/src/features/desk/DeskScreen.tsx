@@ -1120,9 +1120,12 @@ export function DeskScreen(p: DeskScreenProps) {
   const reprintCredit = async (credit_invoice_id: string) => {
     const r = await data.printBillDocument({ doc: 'credit_note', ref_id: credit_invoice_id });
     if (!r.ok) return setErr(errText(r.error));
+    // ⚠️ 05 v1.0.76 QA17 NIT 33: the reprint says so (it printed with no word on the screen)
+    const ref = bill?.returns?.find((x) => x.credit_invoice_id === credit_invoice_id)?.credit_invoice_ref ?? '';
+    showToast({ node: (<><Ico n="print" /> {fill(t('billing.desk.credit_reprinted'), { ref })}</>), tone: 'ok' });
     await refreshPaid();
   };
-  const raised = (kind: 'reopen' | 'return' | 'petty' | 'settle' | 'drop', alert_id: string, sent_to?: string[]) => {
+  const raised =(kind: 'reopen' | 'return' | 'petty' | 'settle' | 'drop', alert_id: string, sent_to?: string[]) => {
     // ⚠️ 05 v1.0.61 QA8-5 (R8-5): a bill request (reopen, return) keeps its bill — the wait shows on that bill only, and
     // the waiting list names it ("Token 7 · Reopen bill · Ali")
     const onBill = (kind === 'reopen' || kind === 'return') && paidRow !== null ? paidRow.bill_id : undefined;
@@ -1156,6 +1159,8 @@ export function DeskScreen(p: DeskScreenProps) {
     // ⚠️ 05 v1.0.55 QA5-35 (R5-35): this desk's drop request is "Cash to safe · Rs 16,791" in its rail, never "Petty cash"
     if (r.data.pending !== undefined && x.kind === 'drop') reqLabel.current.set(r.data.pending.alert_id, `${t('alert.petty_cash.reason.drop')} · ${money(x.amount_minor)}`);
     if (r.data.pending !== undefined) return raised(x.kind === 'drop' ? 'drop' : 'petty', r.data.pending.alert_id, r.data.pending.sent_to);
+    // ⚠️ 05 v1.0.76 QA17 NIT 34: petty cash out / in say they were written
+    if (x.kind === 'out' || x.kind === 'in') showToast({ node: (<><Ico n="check" /> {fill(t(x.kind === 'out' ? 'billing.desk.petty_done_out' : 'billing.desk.petty_done_in'), { amount: money(x.amount_minor) })}</>), tone: 'ok' });
     setFlow(null);
     void loadShift();
   };

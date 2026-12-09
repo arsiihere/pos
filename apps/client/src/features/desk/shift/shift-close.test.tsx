@@ -68,6 +68,13 @@ describe('[05 v1.0.43 DU-20; DB-10, B23] Count the drawer (frame ShiftClose)', (
     expect(m.button('Hand over to next cashier')).toBeTruthy();
   });
 
+  // ⚠️ 05 v1.0.76 QA17 NIT 34: the side panel showed only "Petty cash out −Rs 350", never the +1,000 in
+  it('[05 v1.0.76 QA17 NIT 34] this shift lists petty cash in next to petty cash out', async () => {
+    await screen({}, { pettyIn: 100_000 });
+    const side = [...$$('.dk-side .dk-card')[0]!.querySelectorAll('.dk-kv')].map((k) => k.textContent);
+    expect(side.slice(2, 4)).toEqual(['Petty cash out−Rs 400', 'Petty cash inRs 1,000']);
+  });
+
   it('typing into the picked row, + and −, the counted sum; no expected figure anywhere before the count (B23)', async () => {
     await screen();
     await countFrame();

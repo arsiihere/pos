@@ -660,6 +660,25 @@ describe('[05 v1.0.43 DU-19] petty cash, advance, drawer, cash drop (PettySheet,
     expect(fx.openRequests()).toEqual([]);
   });
 
+  // ⚠️ 05 v1.0.76 QA17 NIT 34: petty cash out and in say they were written (a toast), as other desk actions do
+  it('[05 v1.0.76 QA17 NIT 34] Cash out Rs 400 → "Petty cash out · Rs 400 written"; Cash in → "Petty cash in · …"', async () => {
+    await desk();
+    await petty();
+    await tap('Ice', '.tk-sheet .dk-reasons');
+    await type(amount(), '400');
+    await tap('Take out', '.tk-sheet__f');
+    await flush(6);
+    expect(txt('.dk-x-toast').trim()).toBe('Petty cash out · Rs 400 written');
+    await petty();
+    await tap('Cash in', '.tk-sheet .dk-seg');
+    await flush(2);
+    m.click($$('.tk-sheet .dk-reasons button')[0]!);
+    await type(amount(), '1000');
+    m.click($$('.tk-sheet__f button').at(-1)!);
+    await flush(6);
+    expect(txt('.dk-x-toast').trim()).toBe('Petty cash in · Rs 1,000 written');
+  });
+
   it('over the limit a manager approves; the waiting card (PettyWaiting)', async () => {
     const fx = await desk();
     await petty();

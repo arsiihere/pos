@@ -5056,6 +5056,9 @@ export const en = {
   'billing.desk.still_letgo': 'Let go',
   'billing.desk.let_go': 'Payment let go · nothing was charged here', // ⚠️ 05 v1.0.76 QA17-1: no answer in 30 s
   'billing.desk.credit_reprint': 'Print credit note {ref} again · DUPLICATE', // ⚠️ 05 v1.0.74 QA16-27
+  'billing.desk.credit_reprinted': 'Credit note {ref} sent to the printer · DUPLICATE', // ⚠️ 05 v1.0.76 QA17 NIT 33
+  'billing.desk.petty_done_out': 'Petty cash out · {amount} written', // ⚠️ 05 v1.0.76 QA17 NIT 34
+  'billing.desk.petty_done_in': 'Petty cash in · {amount} written', // ⚠️ 05 v1.0.76 QA17 NIT 34
   'billing.desk.comp_undo': 'Charge it again', // ⚠️ 05 v1.0.74 QA16-10: Undo a free item's button
   'billing.desk.comp_undone': '{item} is charged again', // ⚠️ 05 v1.0.74 QA16-10
   'billing.desk.comp_paid': 'The bill is paid — a free item is undone only on an open bill', // ⚠️ 05 v1.0.74 QA16-10: why not
