@@ -617,6 +617,15 @@ describe('[08d C-1 UI] stock item form: receiving fields, Count daily', () => {
     expect(calls.filter((c) => c.method === 'PATCH').at(-1)?.body).toEqual({ expected_version: 'v1', kind: 'packet', track_piece_count: false });
   });
 
+  it('[08d C-1 UI] a rename of a g item stored with Weigh on receipt sends only the name (stored flags are not re-sent)', async () => {
+    const { api, calls } = fakeApi(handler((call) => (call.method === 'PATCH' ? ok({ stock_item: WEIGHED }) : undefined), true, items));
+    await form(api, 'SI-W');
+    expect(sw('weigh')?.getAttribute('aria-checked')).toBe('true');
+    setValue(m.container.querySelector<HTMLInputElement>('input[name="name"]'), 'Chicken (whole)');
+    await save();
+    expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ expected_version: 'v1', name: 'Chicken (whole)' });
+  });
+
   it('[08d C-1 UI] new: both receiving fields are sent on the POST when ticked', async () => {
     const { api, calls } = fakeApi(handler((call) => (call.method === 'POST' ? ok({ stock_item: { ...BEEF, stock_item_id: 'SI9' } }) : undefined), true, items));
     await form(api, 'new');
