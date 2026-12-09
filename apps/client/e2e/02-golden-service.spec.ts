@@ -1423,7 +1423,12 @@ test('[golden service 26 · QA17-3] a held Roghni Naan round: Send now fires it,
   await send.click();
   expect((await sent).status(), 'SendHeldOrder').toBe(200);
   await ui.dismiss(t);
-  await minutes(1);
+  // the sent round is planned as any round (it may fire later, to finish with its table's food): the clock moves on
+  // until its Roghni Naan fired, then the Tandoor cooks it
+  const roghni = () => Object.values(g.state().lines).filter((l) => l.station_id === STATIONS.tandoor.station_id && g.state().orders?.[l.order_id]?.table_id === tableId(table) && g.hub.deps.db.prepare('SELECT name FROM order_lines WHERE order_item_id = ?').pluck().get(l.order_item_id) === 'Roghni Naan');
+  await expect.poll(() => roghni().length, { timeout: 15_000 }).toBeGreaterThan(0);
+  for (let i = 0; i < 60 && roghni().some((l) => l.fired_at === null); i += 1) await minutes(1);
+  expect(roghni().every((l) => l.fired_at !== null), 'QA17-3: the sent round fired').toBe(true);
   await ui.cook(screens['kds:tandoor']!.page, table, 'Roghni Naan');
   await expect.poll(() => tickets(mark, 'tandoor').filter((s) => /ROGHNI NAAN/.test(s.text)).length, { timeout: 15_000, message: 'QA17-3: the held round prints at Tandoor' }).toBeGreaterThan(0);
 });
@@ -1489,6 +1494,17 @@ test('[golden service 28 · QA17-39] T-n Karahi + Naan paid early: the Naan keep
   await expect.poll(() => tickets(mark, 'tandoor').filter((s) => /ROGHNI NAAN/.test(s.text)).length, { timeout: 15_000, message: 'QA17-39: one Tandoor ticket for the round' }).toBe(1);
   expect.soft(tickets(mark, 'tandoor').filter((s) => /ROGHNI NAAN/.test(s.text))[0]!.text, 'QA17-39: all three on it').toMatch(/3 x ROGHNI NAAN/);
   expect.soft(tickets(mark, 'tandoor').some((s) => /^\d+ x NAAN/m.test(s.text)), 'QA17-39: no Naan ticket at pay').toBe(false);
+  // the table pays bill 2 too and both close, so the business day (golden 27) closes over no half-paid held round
+  const v2 = await sana.query<{ splits: Array<{ split_no: number; totals: { as_paid: { total_minor: number } }; dues?: { cash_due_minor: number } }> }>(request, `bill?seating_id=${seating_id}`);
+  const s2 = v2.splits.find((x) => x.split_no === 2)!;
+  const due2 = s2.dues?.cash_due_minor ?? s2.totals.as_paid.total_minor;
+  const paid2 = await sana.command(request, 'AddPayment', { bill_ref: { seating_id }, split_no: 2, mode_id: 'cash', direction: 'in', amount_minor: due2, expected_due_minor: due2, tendered_minor: due2 });
+  expect(paid2.status, JSON.stringify(paid2.body.error)).toBe(200);
+  const v3 = await sana.query<{ splits: Array<{ split_no: number; totals: { as_paid: { total_minor: number } } }> }>(request, `bill?seating_id=${seating_id}`);
+  for (const split_no of [1, 2]) {
+    const closed = await sana.command(request, 'CloseSplit', { bill_ref: { seating_id }, split_no, expected_total_minor: v3.splits.find((x) => x.split_no === split_no)!.totals.as_paid.total_minor });
+    expect(closed.status, `CloseSplit ${split_no}: ${JSON.stringify(closed.body.error)}`).toBe(200);
+  }
 });
 
 /** the day closed as the desk does at night: unbilled orders carried, open shifts closed (count skipped), cards settled */
