@@ -1982,6 +1982,12 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'errors.TAKEAWAY_SLIP_NOT_ALLOWED': 'اس آرڈر کی پرچی نہیں — ادائیگی ہو چکی، منسوخ ہے یا ٹیک اوے نہیں', // not in strings-table.md; Urdu to confirm
   // ---- 02b-TK L-CLIENT-3 01b test 119 R3-M-3 (01b v1.12 B-5, §5.1c): the hand-over-unpaid label and the role editor's out-of-date banner ----
   'perm.hand-over-unpaid': 'بغیر ادائیگی آرڈر حوالے کرنے کی اجازت دینا', // not in strings-table.md; Urdu to confirm
+  // [08d P0.5] 08d row B-1: the five inventory permissions (owner ruling G-2); draft, no Urdu frame for 08d
+  'perm.receive-stock': 'اسٹاک وصول کرنا', // not in strings-table.md; Urdu to confirm
+  'perm.record-waste': 'ضائع شدہ مال درج کرنا', // not in strings-table.md; Urdu to confirm
+  'perm.count-inventory': 'انوینٹری گننا', // not in strings-table.md; Urdu to confirm
+  'perm.close-daily-sheet': 'روزانہ شیٹ بند کرنا', // not in strings-table.md; Urdu to confirm
+  'perm.reverse-inventory-entry': 'اپنے اندراج واپس لینا', // not in strings-table.md; Urdu to confirm
   'roles.out_of_date': 'یہ ایپ پرانی ہے — رولز بدلنے کے لیے دوبارہ لوڈ کریں', // not in strings-table.md; Urdu to confirm
   'roles.out_of_date_body': 'اس رول میں ایسی اجازت ہے جو ایپ کا یہ ورژن نہیں جانتا۔ ابھی محفوظ کرنے سے وہ ہٹ سکتی ہے۔', // not in strings-table.md; Urdu to confirm
   // ---- 02b-TK L-CLIENT-4 item 3 (02b v1.0.25 §8; 05 v1.0.35 §6.3a, §8): the takeaway cart footer's own line sum is labelled "Items" ----
@@ -2112,6 +2118,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'alerts.screen.cashier': 'کیش ڈیسک',
   'alerts.screen.pass': 'پاس',
   'alerts.screen.manager': 'مینیجر ٹولز',
+  'alerts.screen.inventory': 'انوینٹری', // [08d P0.5] 05a v1.0.6 D-1 (owner ruling G-2); not in strings-table.md; Urdu to confirm
   'alerts.device.tablet': 'ٹیبلٹ',
   'alerts.device.cashier_kiosk': 'کیشیئر کیوسک',
   'alerts.device.phone': 'فون',
