@@ -4,6 +4,7 @@ import { en, fill } from '../../../i18n/en';
 import { setLanguage, t } from '../../../i18n';
 import { ur } from '../../../i18n/ur';
 import todo08c from '../../../../../../docs/design/handoff/08c/urdu-todo.md?raw';
+import todo08d from '../../../../../../docs/design/handoff/08d/urdu-todo.md?raw';
 import { GuardProvider } from '../guard';
 import { button, click, fail, fakeApi, mount, ok, setValue, type Call, type Mounted } from '../test-api';
 import { BranchSettings } from './BranchSettings';
@@ -62,6 +63,9 @@ const STORED = {
   kds_offline_ms: 30_000,
   show_part_times_to_customers: true, // ⚠️ 01a v2.7.3 §8.1 PT-4 (STAB-5): a switch, not a box
   max_delay_default_ms: 300_000, // ⚠️ 01a v2.7.5 §8.1 MD-6 (STAB-7): a box in minutes and a "No limit" switch
+  // [08d C-1 UI] (01a A-1, 01b B-2): the daily sheet's variance limits, the cloud defaults 300 bp / 50 000 minor
+  inventory_variance_pct_bp: 300,
+  inventory_variance_value_minor: 50_000,
   version: 'v1',
 };
 
@@ -514,5 +518,68 @@ describe('[08c #34] comp reason kinds (owner half)', () => {
     setLanguage('ur');
     await render();
     expect([...selects()[0]!.options].map((o) => o.textContent)).toEqual(keys.map((k) => ur[k]));
+  });
+});
+
+// 08d §8.4 (01a row A-1, 01b row B-2; 08 Part D S16): the daily sheet's two variance limits. The percent is typed with up
+// to 2 decimals and sent in basis points (1 … 10 000 = 0.01 … 100 %); the value is typed in rupees and sent in minor
+// units (0 … 100 000 000). Every value the cloud takes can be typed; only what it would refuse is stopped here.
+describe('[08d C-1 UI] branch settings: variance limits', () => {
+  const pctBox = () => field('inventory_variance_pct_bp');
+  const valueBox = () => field('inventory_variance_value_minor');
+  const save = () => click(button(m.container, t('branches.save_settings')));
+  const patches = (calls: Call[]) => calls.filter((c) => c.method === 'PATCH');
+
+  it('[08d C-1 UI] shows the stored limits (300 bp → 3 %, 50 000 → Rs 500) and PATCHes only what changed, in bp and minor', async () => {
+    const calls = await render();
+    const group = m.container.querySelector<HTMLElement>('[data-group="inventory-variance"]');
+    expect(group).not.toBeNull();
+    expect(group!.textContent).toContain(t('branches.variance'));
+    expect(pctBox()?.value).toBe('3');
+    expect(valueBox()?.value).toBe('500');
+    setValue(pctBox(), '2.5');
+    await save();
+    expect(patches(calls).at(-1)?.body).toEqual({ expected_version: 'v1', inventory_variance_pct_bp: 250 });
+    setValue(valueBox(), '1,250.50');
+    await save();
+    expect(patches(calls).at(-1)?.body).toEqual({ expected_version: 'v2', inventory_variance_value_minor: 125_050 });
+  });
+
+  it('[08d C-1 UI] the cloud ranges: 0.01 … 100 % and Rs 0 … Rs 1,000,000 are sent; outside them the range text shows and nothing is sent', async () => {
+    const calls = await render();
+    setValue(pctBox(), '0.01');
+    setValue(valueBox(), '0');
+    await save();
+    expect(patches(calls).at(-1)?.body).toEqual({ expected_version: 'v1', inventory_variance_pct_bp: 1, inventory_variance_value_minor: 0 });
+    setValue(pctBox(), '100');
+    setValue(valueBox(), '1000000');
+    await save();
+    expect(patches(calls).at(-1)?.body).toEqual({ expected_version: 'v2', inventory_variance_pct_bp: 10_000, inventory_variance_value_minor: 100_000_000 });
+    const sent = patches(calls).length;
+    for (const [pct, value] of [['0', '500'], ['100.01', '500'], ['3.333', '500'], ['abc', '500'], ['3', '1000000.01'], ['3', '-1'], ['3', '']]) {
+      setValue(pctBox(), pct!);
+      setValue(valueBox(), value!);
+      await save();
+      const text = m.container.querySelector('[data-group="inventory-variance"]')!.textContent;
+      const pctBad = !['3'].includes(pct!);
+      expect(text.includes(t('branches.variance.pct_range')), `${pct} / ${value}`).toBe(pctBad);
+      expect(text.includes(t('branches.variance.value_range')), `${pct} / ${value}`).toBe(!pctBad);
+    }
+    expect(patches(calls).length).toBe(sent);
+  });
+
+  it('[08d C-1 UI] every branches.variance* key has a draft Urdu text and is listed in 08d/urdu-todo.md', async () => {
+    const keys = ['branches.variance', 'branches.variance_help', 'branches.variance.pct', 'branches.variance.pct_range', 'branches.variance.value', 'branches.variance.value_range'] as const;
+    for (const key of keys) {
+      expect(ur[key], key).toBeTruthy();
+      expect(todo08d.includes(`| \`${key}\` |`), key).toBe(true);
+    }
+    setLanguage('ur');
+    try {
+      await render();
+      expect(m.container.querySelector('[data-group="inventory-variance"]')?.textContent).toContain(ur['branches.variance']);
+    } finally {
+      setLanguage('en');
+    }
   });
 });

@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { CloudAdmin } from '../../../api/cloud-admin';
+import todo08d from '../../../../../../docs/design/handoff/08d/urdu-todo.md?raw';
+import { en } from '../../../i18n/en';
 import { BranchNames } from '../branch';
 import { GuardProvider } from '../guard';
 import { button, click, fail, fakeApi, flush, mount, ok, setValue, type Call, type Mounted } from '../test-api';
@@ -46,7 +48,8 @@ const STATIONS: Record<string, unknown[]> = {
   [B2]: [station('S3', 'Karahi counter')],
   [B3]: [station('S4', 'Karahi counter')],
 };
-const INVENTORY = { kind: 'prepared', code: null, cost_category: 'food', is_a_item: false };
+// [08d C-1 UI] the wire carries the two receiving fields (01c C-1; cl2)
+const INVENTORY = { kind: 'prepared', code: null, cost_category: 'food', is_a_item: false, must_weigh_on_receipt: false, track_piece_count: false };
 const POT = {
   stock_item_id: 'SI1',
   name: 'Karahi pot',
@@ -532,5 +535,128 @@ describe('[08a §8.2] stock item form: kind, code, cost category, A-item', () =>
     setValue(m.container.querySelector<HTMLSelectElement>('select[name="kind"]'), 'packet');
     await click(button(m.container.querySelector('.pos-appbar')!, 'Save'));
     expect(m.container.querySelector('#si-unit .pos-field__error')?.textContent).toBe('A packet is counted in g. Change Counted in to g.');
+  });
+});
+
+// 08d §8.4 (01c row C-1; 08 Part D S2, S4, S17): "Weigh on receipt" (g only), "Count pieces on receipt" (g / ml, not a
+// packet), and is_a_item shown on a prepared item as "Count daily". A switch the cloud would refuse (its 400) is
+// disabled and sent false, so a unit or kind change clears a stored flag in the same PATCH.
+describe('[08d C-1 UI] stock item form: receiving fields, Count daily', () => {
+  const MILK = { ...BEEF, stock_item_id: 'SI-MILK', name: 'Milk', stock_unit: 'ml', code: null, is_a_item: false, menu_cost: null };
+  const WEIGHED = { ...ONION, stock_item_id: 'SI-W', name: 'Chicken', must_weigh_on_receipt: true, track_piece_count: true };
+  const items = [POT, BEEF, ANDAY, TP1, MILK, WEIGHED];
+  const sw = (attr: string) => m.container.querySelector<HTMLButtonElement>(`[data-${attr}] button[role="switch"]`);
+  const help = (attr: string) => m.container.querySelector(`[data-${attr}] .pos-field__help`)?.textContent;
+  const save = () => click(button(m.container.querySelector('.pos-appbar')!, 'Save'));
+
+  it('[08d C-1 UI] Weigh on receipt: a g item ticks it and the PATCH sends must_weigh_on_receipt; a piece or ml item cannot', async () => {
+    const { api, calls } = fakeApi(handler((call) => (call.method === 'PATCH' ? ok({ stock_item: BEEF }) : undefined), true, items));
+    await form(api, 'SI-BEEF');
+    expect(sw('weigh')).not.toBeNull();
+    expect(sw('weigh')?.textContent).toBe(en['stock_item.f08d_weigh']);
+    expect(sw('weigh')?.disabled).toBe(false);
+    expect(sw('weigh')?.getAttribute('aria-checked')).toBe('false');
+    expect(help('weigh')).toBe(en['stock_item.f08d_weigh_help']);
+    await click(sw('weigh')!);
+    await save();
+    expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ expected_version: 'v1', must_weigh_on_receipt: true });
+
+    for (const id of ['SI-EGG', 'SI-MILK']) {
+      m.unmount();
+      m = mount();
+      await form(api, id);
+      expect(sw('weigh')?.disabled, id).toBe(true);
+      expect(help('weigh'), id).toBe(en['stock_item.f08d_weigh_g_only']);
+    }
+  });
+
+  it('[08d C-1 UI] Count pieces on receipt: g and ml items tick it (PATCH track_piece_count); a piece item and a packet cannot', async () => {
+    const { api, calls } = fakeApi(handler((call) => (call.method === 'PATCH' ? ok({ stock_item: MILK }) : undefined), true, items));
+    await form(api, 'SI-MILK');
+    expect(sw('pieces')?.textContent).toBe(en['stock_item.f08d_pieces']);
+    expect(sw('pieces')?.disabled).toBe(false);
+    expect(help('pieces')).toBe(en['stock_item.f08d_pieces_help']);
+    await click(sw('pieces')!);
+    await save();
+    expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ expected_version: 'v1', track_piece_count: true });
+
+    for (const id of ['SI-BEEF', 'SI1']) {
+      m.unmount();
+      m = mount();
+      await form(api, id);
+      expect(sw('pieces')?.disabled, id).toBe(false);
+    }
+    for (const id of ['SI-EGG', 'SI-TP1']) {
+      m.unmount();
+      m = mount();
+      await form(api, id);
+      expect(sw('pieces')?.disabled, id).toBe(true);
+      expect(help('pieces'), id).toBe(en['stock_item.f08d_pieces_not_here']);
+    }
+  });
+
+  it('[08d C-1 UI] stored flags show ticked; a unit change away from g clears Weigh, a change to packet clears Count pieces, in the same PATCH', async () => {
+    const { api, calls } = fakeApi(handler((call) => (call.method === 'PATCH' ? ok({ stock_item: WEIGHED }) : undefined), true, items));
+    await form(api, 'SI-W');
+    expect(sw('weigh')?.getAttribute('aria-checked')).toBe('true');
+    expect(sw('pieces')?.getAttribute('aria-checked')).toBe('true');
+    await click(button(m.container, 'ml'));
+    expect(sw('weigh')?.getAttribute('aria-checked')).toBe('false');
+    expect(sw('weigh')?.disabled).toBe(true);
+    expect(sw('pieces')?.getAttribute('aria-checked')).toBe('true');
+    await save();
+    expect(calls.filter((c) => c.method === 'PATCH').at(-1)?.body).toEqual({ expected_version: 'v1', stock_unit: 'ml', must_weigh_on_receipt: false });
+
+    m.unmount();
+    m = mount();
+    await form(api, 'SI-W');
+    setValue(m.container.querySelector<HTMLSelectElement>('select[name="kind"]'), 'packet');
+    expect(sw('pieces')?.getAttribute('aria-checked')).toBe('false');
+    expect(sw('weigh')?.getAttribute('aria-checked')).toBe('true');
+    await save();
+    expect(calls.filter((c) => c.method === 'PATCH').at(-1)?.body).toEqual({ expected_version: 'v1', kind: 'packet', track_piece_count: false });
+  });
+
+  it('[08d C-1 UI] new: both receiving fields are sent on the POST when ticked', async () => {
+    const { api, calls } = fakeApi(handler((call) => (call.method === 'POST' ? ok({ stock_item: { ...BEEF, stock_item_id: 'SI9' } }) : undefined), true, items));
+    await form(api, 'new');
+    setValue(m.container.querySelector<HTMLSelectElement>('select[name="kind"]'), 'ingredient');
+    setValue(m.container.querySelector<HTMLInputElement>('input[name="name"]'), 'Chicken');
+    await click(button(m.container, 'g'));
+    await click(sw('weigh')!);
+    await click(sw('pieces')!);
+    await click(button(m.container, 'Create stock item'));
+    expect(calls.find((c) => c.method === 'POST')?.body).toEqual({
+      name: 'Chicken',
+      stock_unit: 'g',
+      carries_over: false,
+      kind: 'ingredient',
+      cost_category: 'food',
+      is_a_item: false,
+      must_weigh_on_receipt: true,
+      track_piece_count: true,
+    });
+  });
+
+  it('[08d C-1 UI] on a prepared item is_a_item reads "Count daily" (M-5) and is sent as is_a_item; an ingredient keeps "A-item"', async () => {
+    const { api, calls } = fakeApi(handler((call) => (call.method === 'PATCH' ? ok({ stock_item: POT }) : undefined), true, items));
+    await form(api, 'SI1');
+    expect(sw('a-item')?.textContent).toBe(en['stock_item.f08d_count_daily']);
+    expect(help('a-item')).toBe(en['stock_item.f08d_count_daily_help']);
+    await click(sw('a-item')!);
+    await save();
+    expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ expected_version: 'v1', is_a_item: true });
+
+    m.unmount();
+    m = mount();
+    await form(api, 'SI-BEEF');
+    expect(sw('a-item')?.textContent).toBe(en['stock_item.f08a_a_item']);
+    expect(sw('a-item')?.getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('[08d C-1 UI] every stock_item.f08d_* key has English and is listed in 08d/urdu-todo.md', () => {
+    const ours = Object.keys(en).filter((k) => k.startsWith('stock_item.f08d_'));
+    expect(ours.length).toBe(9);
+    for (const key of ours) expect(todo08d.includes(`| \`${key}\` |`), key).toBe(true);
   });
 });

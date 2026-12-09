@@ -996,6 +996,13 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'branches.chips.kind.staff_meal': 'اسٹاف کا کھانا',
   'branches.chips.kind.owner_meal': 'مالک کا کھانا',
   'branches.chips.kind.other': 'دیگر',
+  // 08d (08 Part D §8.4, S16; 01a row A-1): the daily sheet's variance limits. Urdu: draft, native read in docs/design/handoff/08d/urdu-todo.md
+  'branches.variance': 'روزانہ اسٹاک شیٹ',
+  'branches.variance_help': 'روزانہ شیٹ پر کوئی چیز کم یا زیادہ تب ہی لکھی جاتی ہے جب اس کا فرق دونوں حدوں سے اوپر ہو۔',
+  'branches.variance.pct': 'فرق اس سے زیادہ',
+  'branches.variance.pct_range': '0.01 سے 100 % لکھیں۔',
+  'branches.variance.value': 'اور قیمت اس سے زیادہ',
+  'branches.variance.value_range': 'Rs 0 سے Rs 1,000,000 لکھیں۔',
   'owner.nav.meal_people': 'کھانے والے لوگ',
   'meal_people.title': 'کھانے والے لوگ',
   'meal_people.intro': 'وہ لوگ جو مالک کا کھانا کھاتے ہیں۔ جب کوئی لائن مالک کے کھانے کے طور پر کامپ ہو، اسٹاف اس فہرست سے چنتا ہے کہ کس نے کھایا۔',

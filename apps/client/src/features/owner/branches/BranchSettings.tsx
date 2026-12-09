@@ -14,6 +14,7 @@ import { fill } from '../../../i18n/en';
 import { t } from '../../../i18n';
 import { useCloudDown } from '../cloud';
 import { errorText, useReveal } from '../form';
+import { formatRupees, parseRupees } from '../money';
 import { useDirtyForm, useLeave } from '../guard';
 import { Page } from '../Shell';
 import { chipRows, chipsPatch, CompChips, type ChipRow } from './CompChips';
@@ -25,6 +26,16 @@ import { engineFieldLabel, engineState, enginePatch, KitchenTiming, type EngineS
 // Pulse (hand-off 01b-S07): no tabs; sections 820 wide, hour fields 240. Phone: icon-only back, Save
 // settings full width in the bottom action bar (BranchSettingsPhone).
 const whole = (text: string) => (/^\d+$/.test(text.trim()) ? Number(text.trim()) : NaN);
+// 08d (08 Part D S16; 01a row A-1, 01b row B-2): the daily sheet's variance limits, the ranges of the cloud wire
+// (staff.ts BranchEngineSettings). The percent is typed with up to 2 decimals and sent in basis points (1 bp = 0.01 %,
+// so every bp the cloud takes can be typed); the value is typed in rupees and sent in minor units. Both are hundredths,
+// so money.ts's parse / format serve both.
+const VARIANCE_PCT_BP = { min: 1, max: 10_000 } as const;
+const VARIANCE_VALUE_MINOR = { min: 0, max: 100_000_000 } as const;
+const inRange = (text: string, range: { min: number; max: number }): number => {
+  const parsed = parseRupees(text);
+  return parsed.ok && parsed.value >= range.min && parsed.value <= range.max ? parsed.value : NaN;
+};
 
 // The back link (the only exit on a phone, where Cancel is not shown) goes through the unsaved-changes
 // guard (S50 c) like Cancel does.
@@ -101,7 +112,9 @@ function SettingsForm({
   const [tax, setTax] = useState(stored.tax_enabled);
   const [stale, setStale] = useState(String(stored.day_stale_after_hours));
   const [gap, setGap] = useState(String(stored.day_min_gap_hours));
-  const [errors, setErrors] = useState<{ stale?: string; gap?: string }>({});
+  const [variancePct, setVariancePct] = useState(formatRupees(stored.inventory_variance_pct_bp));
+  const [varianceValue, setVarianceValue] = useState(formatRupees(stored.inventory_variance_value_minor));
+  const [errors, setErrors] = useState<{ stale?: string; gap?: string; pct?: string; value?: string }>({});
   const [banner, setBanner] = useState<{ tone: 'ok' | 'danger'; text: string } | null>(null);
   const [engine, setEngine] = useState<EngineState>(() => engineState(stored));
   const [engineErrors, setEngineErrors] = useState<Record<string, string>>({});
@@ -123,6 +136,10 @@ function SettingsForm({
   if (tax !== stored.tax_enabled) patch.tax_enabled = tax;
   if (staleValue !== stored.day_stale_after_hours) patch.day_stale_after_hours = staleValue;
   if (gapValue !== stored.day_min_gap_hours) patch.day_min_gap_hours = gapValue;
+  const pctBp = inRange(variancePct, VARIANCE_PCT_BP);
+  const valueMinor = inRange(varianceValue, VARIANCE_VALUE_MINOR);
+  if (pctBp !== stored.inventory_variance_pct_bp) patch.inventory_variance_pct_bp = pctBp;
+  if (valueMinor !== stored.inventory_variance_value_minor) patch.inventory_variance_value_minor = valueMinor;
   const checked = enginePatch(engine, stored);
   Object.assign(patch, checked.patch);
   const checkedChips = chipsPatch(chips, storedChips);
@@ -133,6 +150,8 @@ function SettingsForm({
     day_stale_after_hours: t('branches.stale'),
     day_min_gap_hours: t('branches.gap'),
     comp_reason_chips: t('branches.chips'),
+    inventory_variance_pct_bp: t('branches.variance.pct'),
+    inventory_variance_value_minor: t('branches.variance.value'),
   };
   // the kinds travel with the chips and are named once, as "Comp reasons"
   const changed = Object.keys(patch)
@@ -145,6 +164,8 @@ function SettingsForm({
     if (!(staleValue >= 1 && staleValue <= 48)) found.stale = t('branches.stale_range');
     if (!(gapValue >= 0 && gapValue <= 12)) found.gap = t('branches.gap_range');
     else if (found.stale === undefined && !(staleValue > gapValue)) found.gap = fill(t('branches.gap_not_less'), { n: String(staleValue) });
+    if (Number.isNaN(pctBp)) found.pct = t('branches.variance.pct_range');
+    if (Number.isNaN(valueMinor)) found.value = t('branches.variance.value_range');
     setErrors(found);
     setEngineErrors(checked.errors);
     setChipsError(checkedChips.error ?? undefined);
@@ -233,6 +254,28 @@ function SettingsForm({
         </label>
       </section>
       <KitchenTiming state={engine} onChange={setEngine} errors={engineErrors} />
+      <section className="pos-section pos-settings" data-group="inventory-variance">
+        <div className="pos-section__head">
+          <h2>{t('branches.variance')}</h2>
+          <p>{t('branches.variance_help')}</p>
+        </div>
+        <label className={`pos-field${errors.pct !== undefined ? ' pos-field--error' : ''}`}>
+          <span className="pos-field__label">{t('branches.variance.pct')}</span>
+          <span className="pos-input-affix pos-settings__hours">
+            <input className="pos-input pos-input--mono" name="inventory_variance_pct_bp" inputMode="decimal" value={variancePct} onChange={(e) => setVariancePct(e.target.value)} />
+            <span>{t('branches.timing.unit_pct')}</span>
+          </span>
+          {errors.pct !== undefined && <span className="pos-field__error">{errors.pct}</span>}
+        </label>
+        <label className={`pos-field${errors.value !== undefined ? ' pos-field--error' : ''}`}>
+          <span className="pos-field__label">{t('branches.variance.value')}</span>
+          <span className="pos-input-affix pos-ltr pos-settings__hours">
+            <span>{t('owner.menu.rupees')}</span>
+            <input className="pos-input pos-input--mono" name="inventory_variance_value_minor" inputMode="decimal" value={varianceValue} onChange={(e) => setVarianceValue(e.target.value)} />
+          </span>
+          {errors.value !== undefined && <span className="pos-field__error">{errors.value}</span>}
+        </label>
+      </section>
       <CompChips chips={chips} onChange={setChips} error={chipsError} />
       {phone && (
         <div className="pos-pagebar">
