@@ -727,7 +727,7 @@ describe('X / Z report', () => {
   it('[05 v1.0.76 QA17 NIT 42] a discount nobody had to approve reads "Zain · direct", never "Zain / - Direct"', () => {
     const entries = [{ requester_staff_id: 's1', approver_staff_id: null, method: 'direct', value_minor: 20_100 }];
     const r = buildReportDoc(report({ sales: { ...report().sales, discounts: { ...report().sales.discounts, entries } } }), names, ctx(48));
-    expect(texts(r).some((x) => /^  Bilal \/ - Direct/.test(x))).toBe(false);
+    expect(texts(r).some((x) => /^ {2}Bilal \/ - Direct/.test(x))).toBe(false);
     expect(lineWith(r, '  Bilal · direct')).toMatch(/ 201$/);
     expect(lineWith(buildReportDoc(report(), names, ctx(48)), '  Bilal / Arslan')).toMatch(/ 100$/);
   });
