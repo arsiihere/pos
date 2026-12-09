@@ -2,6 +2,7 @@
 import { systemClock } from '../../apps/cloud/src/lib/clock';
 import { ulidGen } from '../../apps/cloud/src/lib/ids';
 import { PORTS, wallNow } from './env';
+import { hubSqlite } from './hubdb';
 
 // QA-only: thin clients for the two real APIs the kit drives — the cloud owner API (what the owner app calls) and the
 // hub's command / query / admin routes (what the staff app and hub admin call), with the 00 §6.3 envelope.
@@ -191,9 +192,46 @@ export class Staff {
  * the way a cook does it: the KDS's "Give me more" (GiveMeMore, n 10) on each station. A held order (not sent) is
  * skipped. Throws when the kitchen hasn't finished within `timeoutMs`.
  */
-export async function cookOrders(who: Staff, order_ids: readonly string[], station_ids: readonly string[], timeoutMs = 120_000): Promise<void> {
+/**
+ * QA18 (QA17-3): has the hub SENT this line's kitchen ticket? The worker renders a ticket when it sends it and leaves
+ * out lines already served / handed over (03c D1-1), so a line the seed finished within the same second printed an empty
+ * ticket, cancelled 'empty' (no slip). Read-only. `none` = the line's ticket has no kitchen print job (a station with no
+ * printer) once the ticket exists.
+ */
+function kitchenTicket(order_item_id: string): 'sent' | 'waiting' | 'none' {
+  const db = hubSqlite();
+  try {
+    const rows = db
+      .prepare(
+        `SELECT j.job_id, j.sent_at, j.acked_at FROM ticket_lines tl
+           LEFT JOIN print_jobs j ON j.ticket_id = tl.ticket_id AND j.kind = 'kitchen'
+          WHERE tl.order_item_id = ?`,
+      )
+      .all(order_item_id) as Array<{ job_id: string | null; sent_at: number | null; acked_at: number | null }>;
+    if (rows.length === 0) return 'waiting'; // no ticket yet
+    if (rows.some((r) => r.sent_at !== null || r.acked_at !== null)) return 'sent';
+    return rows.some((r) => r.job_id !== null) ? 'waiting' : 'none';
+  } finally {
+    db.close();
+  }
+}
+
+/**
+ * The kitchen cooks the orders as the screens do: fired lines Start, then Done (the KDS's early-Done confirm); lines not
+ * fired yet are pulled forward with Give me more. QA18: a line is marked Done only after its kitchen ticket was sent to
+ * the printer (or after `ticketWaitMs` without one: a station with no printer), so every seeded round prints.
+ */
+export async function cookOrders(who: Staff, order_ids: readonly string[], station_ids: readonly string[], timeoutMs = 120_000, ticketWaitMs = 15_000): Promise<void> {
   type View = { held?: boolean; lines: Array<{ order_item_id: string; line_kind: string; stage: string | null; fired: boolean }> };
   const until = Date.now() + timeoutMs;
+  const firstSeen = new Map<string, number>();
+  const printed = (id: string): boolean => {
+    const t = kitchenTicket(id);
+    if (t !== 'waiting') return true;
+    const since = firstSeen.get(id) ?? Date.now();
+    firstSeen.set(id, since);
+    return Date.now() - since > ticketWaitMs; // never stall the seed on a ticket that never comes
+  };
   for (;;) {
     const waiting: string[] = [];
     let unfired = false;
@@ -203,12 +241,11 @@ export async function cookOrders(who: Staff, order_ids: readonly string[], stati
       for (const l of v.lines) {
         if (l.line_kind === 'deal' || l.line_kind === 'option_child') continue;
         if (l.stage === 'added' && l.fired) {
-          const r = await who.command('StartItem', { order_item_id: l.order_item_id });
-          // single_tap: a fired line is already cooking (its Start is inferred) → Done below on the next read
-          if (r.status < 300 || r.body.error?.code === 'ITEM_WRONG_STAGE') await who.command('DoneItem', { order_item_id: l.order_item_id, confirm: true }); // done before its cook time: the KDS's confirm
+          // single_tap: a fired line is already cooking (its Start is inferred) → Done below once its ticket is out
+          await who.command('StartItem', { order_item_id: l.order_item_id });
           waiting.push(l.order_item_id);
         } else if (l.stage === 'cooking') {
-          await who.command('DoneItem', { order_item_id: l.order_item_id, confirm: true }); // done before its cook time: the KDS's confirm
+          if (printed(l.order_item_id)) await who.command('DoneItem', { order_item_id: l.order_item_id, confirm: true }); // done before its cook time: the KDS's confirm
           waiting.push(l.order_item_id);
         } else if (l.stage === 'added') {
           waiting.push(l.order_item_id);

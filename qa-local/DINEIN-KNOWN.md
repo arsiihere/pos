@@ -20,6 +20,13 @@ Hand this list to every dine-in QA round. Anything here is NOT a new finding: lo
 | Short outage on the pay panel (QA6-33) | An outage under 10 s keeps the pay panel and the typed card code. 10 s or more closes the panel, keeps a local draft and restores it on reconnect if the bill is still free; else "<name> is paying this · if you charged a card, cancel that charge" | A blip must not lose a payment; a long outage must not let two people take the same bill | QA6-33 |
 | Seat now, order later (QA16-14) | "Seat now, order later" holds no table lock | Nobody is editing an order yet, so others can open the table | QA16-14 |
 | Credit notes | One credit note per return; a reprint says DUPLICATE. Refunds are cash only for the pilot | One document per return; a copy is marked so it can't be used twice | QA16 (lead); QA12-7 |
+| Pay hold (QA17) | The pay hold lasts while the pay panel is open; after 3 min with no input it asks "Still taking payment?" | Nobody else can take the bill mid-payment, and a forgotten panel doesn't hold it forever | QA17 (lead) |
+| Day close: kitchen still working (QA17) | Day close is blocked while paid food hasn't been fired yet ("Kitchen still working") | A day can't close with food the customer paid for still to be made | QA17 (lead) |
+| Paying doesn't fire food (QA17) | Paying never fires food, except the pay prompt's "Send now" | Sending to the kitchen is a deliberate choice, not a side effect of paying | QA17 (lead) |
+| One ticket per round per station (QA17) | One kitchen ticket per round per station | Each round prints once at each station | QA17 (lead); 03c P1 |
+| DONE AT PASS (QA17) | A line already done at a printer-only station prints "DONE AT PASS · CHECK BEFORE MAKING" | The cook sees it was finished at the Pass and checks before cooking it again | QA17 (lead) |
+| Alert banner (QA17) | The banner shows the urgent alert first; "{n} more new" opens the Inbox | One banner line at a time, the rest are one tap away | QA17 (lead) |
+| Owner app sales view (QA17-5) | The owner app has no sales view yet | A later module | QA17-5 |
 
 ## Known, being fixed (don't re-log; check it on its fix)
 
