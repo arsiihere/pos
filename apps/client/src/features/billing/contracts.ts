@@ -63,6 +63,8 @@ export interface OpenBillsBody {
   as_of_seq: number;
   /** ⚠️ 05 v1.0.70 QA12-3 (additive; absent from an older hub): approved returns still to give back */
   give_backs?: GiveBackView[];
+  /** ⚠️ 05 v1.0.76 QA17-8 (additive): the open day and its day report (the counter header); null: no day open */
+  day?: { business_date: string; dr: string } | null;
 }
 
 /** ⚠️ 05 v1.0.70 QA12-3: §6.2 `give_backs[]` — one approved return whose money is not given back yet */

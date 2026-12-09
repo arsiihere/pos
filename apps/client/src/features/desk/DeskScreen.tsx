@@ -47,6 +47,8 @@ export interface DeskScreenProps {
   data: DeskData;
   /** ⚠️ 05 v1.0.73 QA15-8: every read of this desk's own shift (a shift opened now, a PIN switch) — the header follows it */
   onShiftRead?: (r: HubResult<DeskShift>) => void;
+  /** ⚠️ 05 v1.0.76 QA17-8: every open-bills read's day (the header names the day and its DR) */
+  onDay?: (day: { business_date: string; dr: string } | null) => void;
   /** lane U2: the desk flows (split, discount, paid today, reopen, return, petty, drawer, drop); absent = those actions off */
   flows?: FlowsData;
   online: boolean;
@@ -431,6 +433,8 @@ export function DeskScreen(p: DeskScreenProps) {
   const sortMemo = useRef(new Map<string, { asked_at: number | null; opened_at: number; seq?: number }>());
   // ⚠️ 05 v1.0.61 QA8-13: the list is NOT cleared when the desk unmounts — the Cash desk tab's read (useDeskCount) keeps
   // it on every tab, so the counter's inbox knows which Ready cards are still to pay (was QA7-14: cleared here)
+  const onDayRef = useRef(p.onDay);
+  onDayRef.current = p.onDay;
   const loadRows = useCallback(async () => {
     const r = await data.openBills();
     if (r.ok) {
@@ -441,6 +445,7 @@ export function DeskScreen(p: DeskScreenProps) {
       setRead('ok');
       setReadAt(r.data.read_at);
       setGiveBacks(r.data.give_backs ?? []);
+      if (r.data.day !== undefined) onDayRef.current?.(r.data.day); // ⚠️ 05 v1.0.76 QA17-8
     } else setRead(r.error.kind === 'network' ? 'offline' : 'error');
   }, [data]);
   const onShiftReadRef = useRef(p.onShiftRead);
