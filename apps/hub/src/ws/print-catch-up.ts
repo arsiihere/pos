@@ -1,8 +1,8 @@
 import { stationView, type EngineState } from '@pos/engine';
 import type { WsNotPrintedLines, WsPrintedLines, WsPrintJob } from '@pos/events';
-import { stationHasPrinter } from '../print/api.js';
+import { stationPrintModes } from '../print/api.js';
 import { onPrintJobSettled } from '../print/settled.js';
-import { NOT_PRINTED_WHEN } from '../print/not-printed.js';
+import { KITCHEN_NOT_PRINTED, NOT_PRINTED_WHEN } from '../print/not-printed.js';
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
 import { devicePoint } from '../kds/contracts.js';
@@ -88,8 +88,8 @@ SELECT tl.station_id, tl.order_item_id, p.name AS printer_name
   LEFT JOIN station_outputs so ON so.station_id = pj.station_id
   JOIN printers p ON p.printer_id = COALESCE(pj.printer_id, so.printer_id)
   LEFT JOIN printer_runtime pr ON pr.printer_id = p.printer_id
- WHERE pj.kind IN ('kitchen', 'reprint') AND pj.acked_at IS NULL AND pj.cancelled_at IS NULL
-   AND ${NOT_PRINTED_WHEN('pj', 'pr')} AND ${where}
+ WHERE pj.kind IN ('kitchen', 'reprint')
+   AND ${KITCHEN_NOT_PRINTED('pj', NOT_PRINTED_WHEN('pj', 'pr'))} AND ${where}
    AND NOT EXISTS (SELECT 1 FROM print_jobs ok WHERE ok.ticket_id = pj.ticket_id AND ok.kind IN ('kitchen', 'reprint')
                      AND ok.acked_at IS NOT NULL AND ok.cancelled_at IS NULL AND ok.created_at >= pj.created_at)
  ORDER BY p.name, tl.order_item_id`;
@@ -128,7 +128,10 @@ export function printedPart(deps: Pick<HubDeps, 'clock'>): CatchUpPart {
       // a line there with no ticket on paper yet (a batch line before its load starts, a line still in Next) shows
       // "Prints when started" (neutral) — never no chip at all
       if (passPoint(socket) === null) return body;
-      return { ...body, printing: [...stationHasPrinter(db, stations)].sort() };
+      // ⚠️ 03b v1.0.32 KQ17-2 (QA17-3, lead ruling 9 Dec): + `printer_only` — the printing stations with no screen output
+      // (mode 'printer': paper is the cook's only notice), where the Pass asks "Not printed yet" (same statement)
+      const modes = stationPrintModes(db, stations);
+      return { ...body, printing: [...modes.keys()].sort(), printer_only: [...modes].filter(([, m]) => m === 'printer').map(([id]) => id).sort() };
     },
   };
 }

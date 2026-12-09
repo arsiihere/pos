@@ -117,7 +117,7 @@ describe('[02b-TK L-CLIENT-6b item 3] takeaway sheets', () => {
     expect(m.container.querySelector('.tk-sheet__t h2')?.textContent).toBe('Chicken Karahi');
     expect(m.container.querySelector('.tk-sheet__t small')?.textContent).toMatch(/^Ready by/);
     expect([...m.container.querySelectorAll('.tk-var')].map((b) => b.textContent)).toEqual(['HalfRs 1,200 · 20 min', 'FullRs 1,200 · 20 min']);
-    expect([...m.container.querySelectorAll('.tk-sec-h')].map((h) => h.textContent)).toEqual(['SizePick 1', 'GravyPick 1', 'Add-onsAny amount']);
+    expect([...m.container.querySelectorAll('.tk-sec-h')].map((h) => h.textContent)).toEqual(['SizePick 1', 'GravyPick 1', 'Add-onsPick up to 3']); // ⚠️ 02b v1.0.52 DN-B63 (QA17-35): the data's cap, as the tablet
     // the add-on with max_quantity 2 has a card with a stepper; Raita (once) too, in a group of steppers
     m.click(m.button('One more Extra naan'));
     m.click(m.button('One more Extra naan'));

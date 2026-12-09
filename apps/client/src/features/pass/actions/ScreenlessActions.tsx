@@ -5,7 +5,9 @@ import { t } from '../../../i18n';
 import { errorKey, fill } from '../../../i18n/en';
 import { DoneEarlyText } from '../../kds/actions/DoneEarly';
 import type { KdsApi } from '../../kds/contracts';
+import { notOnPaper as onPaperRule } from '../../print/register';
 import type { PointLine } from '../contracts';
+import { PassConfirm } from './PassConfirm';
 import { clockText, type CardMessage } from './ready';
 
 // 03b v1.0.8 §3.2, §3.4 (Q-45; P3; frames 03b-C10–C13 / B13 in PassCards, Pass): Start / Done / Undo for a line of a
@@ -37,6 +39,8 @@ export interface ScreenlessActionsProps {
   doneAt: Map<string, number>;
   /** the card's line; null clears it */
   onMessage(message: CardMessage | null): void;
+  /** ⚠️ 03b v1.0.32 KQ17-2: the line's ticket is not on paper at a printing station (default: 03c's printed set) */
+  notOnPaper?: (line: PointLine) => boolean;
 }
 
 type Refused = Exclude<HubResult<unknown>, { ok: true }>;
@@ -60,8 +64,11 @@ const ICON = {
   undo: 'M9 14.5L4 9.5l5-5',
 };
 
-export function ScreenlessActions({ line, parts = [line], api, up, nowMs, clock, doneAt, onMessage }: ScreenlessActionsProps) {
+export function ScreenlessActions({ line, parts = [line], api, up, nowMs, clock, doneAt, onMessage, notOnPaper = onPaperRule }: ScreenlessActionsProps) {
   const busy = useRef(false);
+  // ⚠️ 03b v1.0.32 KQ17-2 (QA17-3, lead ruling 9 Dec): Done on a line whose ticket is not on paper at a printing station
+  // (Tandoor, BBQ, Handi) asks "Not printed yet" first, Cancel the default — a plain mistake never kills the ticket
+  const [printAsk, setPrintAsk] = useState(false);
   // ⚠️ 03b v1.0.26 KQ2-3: the confirm's times, shown in the Done button itself; null = no confirm asked
   const [confirm, setConfirm] = useState<{ elapsed_ms: number; cook_ms: number } | null>(null);
   const ids = parts.map((p) => p.order_item_id);
@@ -74,8 +81,12 @@ export function ScreenlessActions({ line, parts = [line], api, up, nowMs, clock,
   const send = (action: 'start' | 'done' | 'undo', id: string) =>
     action === 'start' ? api.startItem({ order_item_id: id }) : action === 'done' ? api.doneItem({ order_item_id: id, ...(confirm !== null ? { confirm: true } : {}) }) : api.undoDone({ order_item_id: id });
 
-  const run = async (action: 'start' | 'done' | 'undo') => {
+  const run = async (action: 'start' | 'done' | 'undo', anyway = false) => {
     if (busy.current) return;
+    if (action === 'done' && !anyway && confirm === null && parts.some((p) => notOnPaper(p))) {
+      setPrintAsk(true);
+      return;
+    }
     busy.current = true;
     try {
       // ⚠️ 03b v1.0.12 §3.4 (STAB-5 Q5): Done by started_at, latest first (unknown last, then the later part first)
@@ -130,9 +141,34 @@ export function ScreenlessActions({ line, parts = [line], api, up, nowMs, clock,
     </button>
   );
 
+  const ask = printAsk && (
+    <PassConfirm
+      title={t('pass.unprinted.title')}
+      body={t('pass.unprinted.body_done')}
+      confirmLabel={t('pass.unprinted.done')}
+      tone="plain"
+      onCancel={() => setPrintAsk(false)}
+      onConfirm={() => {
+        setPrintAsk(false);
+        void run('done', true);
+      }}
+    />
+  );
   if (line.handed_over) return null;
-  if (line.stage === 'added') return <span className="pl__ia">{[btn('start', t('kds.start')), btn('done', t('kds.done'))]}</span>;
-  if (line.stage === 'cooking') return <span className="pl__ia">{btn('done', t('kds.done'))}</span>;
+  if (line.stage === 'added')
+    return (
+      <>
+        <span className="pl__ia">{[btn('start', t('kds.start')), btn('done', t('kds.done'))]}</span>
+        {ask}
+      </>
+    );
+  if (line.stage === 'cooking')
+    return (
+      <>
+        <span className="pl__ia">{btn('done', t('kds.done'))}</span>
+        {ask}
+      </>
+    );
   if (undoable.length === 0) return null;
   const latest = Math.max(...undoable.map((id) => doneAt.get(id) ?? 0));
   const left = clockText(UNDO_DONE_MS - (nowMs - latest));

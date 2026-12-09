@@ -49,6 +49,8 @@ interface Rig {
   seatOrders?: string[];
   /** hostile H-4: the seating-orders read has no answer */
   ordersDown?: boolean;
+  /** ⚠️ 02a v1.1.24 DN-75 (QA17-11): T5 joined to T6 (4 seats each), the party */
+  joined?: { party: number };
 }
 
 function shellWith(r: Rig) {
@@ -60,7 +62,8 @@ function shellWith(r: Rig) {
     },
     { pendingFor: () => 0, pendingCount: () => 0, subscribe: () => () => {} },
   );
-  const tile = () => ({ table_id: 'T5', seats: 4, seating_id: r.tile.seating_id, primary_table_id: null, name: 'T5', joined_table_names: [], holder: r.tile.holder, party_size: null });
+  const tile = () => ({ table_id: 'T5', seats: 4, seating_id: r.tile.seating_id, primary_table_id: r.joined === undefined ? null : 'T5', name: 'T5', joined_table_names: r.joined === undefined ? [] : ['T6'], holder: r.tile.holder, party_size: r.joined?.party ?? null });
+  const tiles = () => (r.joined === undefined ? [tile()] : [tile(), { ...tile(), table_id: 'T6', name: 'T6', joined_table_names: ['T5'] }]);
   return {
     device: { token: 'tok', id: 'DV1', type: 'tablet' },
     live: createLiveBus(),
@@ -73,7 +76,7 @@ function shellWith(r: Rig) {
         return r.answers.shift() ?? { ok: false, error: { kind: 'network' } };
       },
     },
-    tables: { tableMap: async () => ({ ok: true, data: { as_of_seq: 1, floors: [{ floor_id: 'F1', name: 'Ground', zones: [{ zone_id: 'Z1', tables: [tile()] }] }] } }) },
+    tables: { tableMap: async () => ({ ok: true, data: { as_of_seq: 1, floors: [{ floor_id: 'F1', name: 'Ground', zones: [{ zone_id: 'Z1', tables: tiles() }] }] } }) },
     toasts: { show: (x: { text: string }) => void r.toasts.push(x.text) },
     api: { command: async () => ({ ok: true, data: {} }) },
     permissions: { allowed: () => true, requiresApproval: () => false, resolution: () => ({ grant: 'allowed', scope: 'branch' }), scope: () => 'branch' },
@@ -284,6 +287,16 @@ describe('[02a v1.1.14 §8 DN-7, DN-9] the dine-in order screen: Back, leave gua
     await screen(r);
     // ⚠️ 02a v1.1.21 DN-66 (QA15 NIT): 6 guests at the 4-seat T5 warns in the bar too
     expect(r.slot.get()).toMatchObject({ label: 'Table T5', code: 'T5', sub: 'Ground · ⚠ 6 guests · 4 seats · Bilal', screen: 'dine_in', back_to: { route: '/tables?floor=F1', label: 'Floor' } });
+  });
+
+  // ⚠️ 02a v1.1.24 DN-75 (QA17-11 MINOR): joined tables count the joined seats everywhere — T5 + T6 (4 + 4) for 8
+  it('[02a v1.1.24 DN-75] T5 joined to T6, 8 guests: the bar never warns "8 guests · 4 seats"', async () => {
+    const r = rig({ tile: { seating_id: 'SEAT5', holder: { staff_id: 'ST1', name: 'Bilal' } }, joined: { party: 8 } });
+    await screen(r, { id: 'SEAT5', free: null });
+    const sub = (r.slot.get() as { sub?: string } | null)?.sub ?? '';
+    expect(sub).toContain('8 guests');
+    expect(sub).not.toContain('⚠');
+    expect(sub).not.toContain('4 seats');
   });
 
   it('a seated table: Send is "Send to T5"; the cart has ×2 ×4 ×6 ×8 on the open line', async () => {

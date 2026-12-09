@@ -140,7 +140,7 @@ export function DineFloor({ alertRows, onNewOrder, map, selected }: DineFloorPro
   const needsOf = (tiles: readonly MapTile[]) =>
     needsYou({ tiles, staffId, role, everyone: filter === 'all', nowMs, late: lateOf(tiles), calls: callsOf(alertRows, tiles), approvals: role === 'manager' ? approvalsOf(alertRows, tiles) : [] });
   const items = needsOf(scope);
-  const sections = floorSections(map, { floor_id: selected, filter, staffId, state });
+  const sections = floorSections(map, { floor_id: selected, filter, staffId, state, nowMs });
   // ⚠️ 02a v1.1.17 DN-41 (QA2 D2-31): the header counts the tables I hold (not the ones only assigned to me)
   const mine = staffId === null ? 0 : scope.filter((x) => x.holder?.staff_id === staffId).length;
   const seated = scope.filter((x) => x.state !== 'FREE').length;
@@ -294,7 +294,7 @@ export function DineFloor({ alertRows, onNewOrder, map, selected }: DineFloorPro
   );
   const needsProps = { items, floorNow: kiosk || floorNow, asOf, utcOffsetMs: shell.clock.utcOffsetMs, onOpen: openItem };
   // ⚠️ 02a v1.1.22 DN-72 (QA16-13): the Bill asked chip = the Bill asked rows of the list beside it (Mine or Everyone)
-  const counts = stateCounts(scope);
+  const counts = stateCounts(scope, nowMs); // ⚠️ 02a v1.1.24 DN-76 (QA17-12): live, as the tiles
   if (role !== 'waiter') counts.BILL_REQUESTED = items.filter((x) => x.kind === 'bill').length;
   const legend = <FloorLegend counts={counts} state={state} onState={setState} />;
 

@@ -390,10 +390,12 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
         ofSeating.find((x) => x.tile.primary_table_id === null || x.tile.primary_table_id === x.tile.table_id) ?? ofSeating.find((x) => x.tile.table_id === table) ?? ofSeating[0];
       if (found !== undefined) {
         const { fl, zone, tile } = found;
+        // ⚠️ 02a v1.1.24 DN-75 (QA17-11 MINOR): a joined seating's seats are every joined table's (as the sheet's)
+        const seatsOf = (all: Array<{ seats: number | null }>) => (all.every((x) => x.seats === null) ? null : all.reduce((n, x) => n + (x.seats ?? 0), 0));
         // ⚠️ 02b v1.0.38 S6b: the table's bill was paid (every live order billed) — a restored round is never added to it
         const live = orders.ok ? orders.data.orders.filter((o) => !o.cancelled) : [];
         const open = live.find((o) => !o.billed);
-        setSeat({ ref: { table_id: tile.table_id, seating_id: id }, zone_id: zone.zone_id, round: (orders.ok ? orders.data.orders.length : tile.live_order_count) + 1, name: tableCode(tile), floor_name: fl.name, guests: tile.party_size, seats: tile.seats, paid: live.length > 0 && live.every((o) => o.billed), ...(open === undefined ? {} : { bill_order_id: open.order_id }) });
+        setSeat({ ref: { table_id: tile.table_id, seating_id: id }, zone_id: zone.zone_id, round: (orders.ok ? orders.data.orders.length : tile.live_order_count) + 1, name: tableCode(tile), floor_name: fl.name, guests: tile.party_size, seats: seatsOf(ofSeating.map((x) => x.tile)), paid: live.length > 0 && live.every((o) => o.billed), ...(open === undefined ? {} : { bill_order_id: open.order_id }) });
         return true;
       }
       // ⚠️ 02b v1.0.51 DN-B58: offline, a seating not on the last known map is not known to have changed

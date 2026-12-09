@@ -98,6 +98,7 @@ interface Row {
   order_id: string;
   fired_at: number;
   show_taker: number | null;
+  output_mode: string | null; // ⚠️ 03c v1.0.29 PQ17-1
   show_order_id: number | null;
   order_item_id: string;
   done_at: number | null;
@@ -154,7 +155,7 @@ interface OrderPart {
 }
 
 const TICKET_SQL = `
-SELECT t.ticket_id, t.station_id, t.order_id, t.fired_at, so.show_taker, so.show_order_id,
+SELECT t.ticket_id, t.station_id, t.order_id, t.fired_at, so.show_taker, so.show_order_id, so.mode AS output_mode,
        tl.order_item_id, tl.done_at,
        l.line_kind, l.name, l.sale_unit, l.units, l.units - l.removed_units - l.voided_units AS live_units, l.kitchen_note,
        l.options_json, l.part_of, (l.line_total_minor IS NULL) AS weight_pending, l.served_at, l.quantity,
@@ -213,6 +214,8 @@ SELECT t.ticket_id, t.station_id, t.order_id, t.fired_at, so.show_taker, so.show
 interface TicketLine {
   order_item_id: string;
   done: boolean;
+  /** ⚠️ 03c v1.0.29 PQ17-1: a printer-only station's line done / served before its ticket was sent */
+  done_at_pass?: boolean;
   live_units: number;
   units: number;
   earlier_cancelled: number;
@@ -250,6 +253,8 @@ interface Ticket {
   party_size: number | null;
   customer_name: string | null;
   show_taker: boolean;
+  /** ⚠️ 03c v1.0.29 PQ17-1: the station's output is `printer` (no screen) */
+  printer_only: boolean;
   show_order_id: boolean;
   order_note: string | null;
   /** ⚠️ 03c v1.0.18 RT-2 (05 v1.0.56 L1): the takeaway token's one stored ready time; null on any other ticket */
@@ -312,6 +317,7 @@ function readTicket(db: Database.Database, state: EngineState, ticket_id: string
     party_size: first.party_size,
     customer_name: first.customer_name,
     show_taker: first.show_taker !== 0,
+    printer_only: first.output_mode === 'printer',
     show_order_id: first.show_order_id !== 0,
     order_note: first.order_note,
     token_ready_at_ms: first.token_ready_at_ms ?? null,
@@ -476,6 +482,7 @@ function itemOnPaper(l: TicketLine): KitchenTicketInput['items'][number] {
       ...(name.lost || note.lost || options.some((o) => o.lost) ? [NOTE_URDU] : []),
       ...(l.weight_pending ? [WEIGH_FIRST] : []), // ⚠️ PQ1-4
     ],
+    ...(l.done_at_pass === true ? { done_at_pass: true } : {}), // ⚠️ 03c v1.0.29 PQ17-1
   };
 }
 
@@ -623,6 +630,13 @@ export function renderJob(ctx: RenderCtx, job: RenderJob): Doc | null {
   const ident = identifierText(t.identifier);
   if (job.kind === 'kitchen' || job.kind === 'reprint') {
     const every = job.kind === 'reprint';
+    // ⚠️ 03c v1.0.29 PQ17-1 (QA17-3, lead ruling 9 Dec): a printer-only station (no screen: Tandoor, BBQ, Handi) hears of a
+    // line only on paper, so its kitchen job prints every live line; one done or served before the send prints with
+    // DONE AT PASS - CHECK BEFORE MAKING under it (never cancelled `empty`). A screen / both station keeps the rule below.
+    if (job.kind === 'kitchen' && t.printer_only) {
+      const lines = groupParts(t.lines.filter((l) => l.live_units > 0)).map((l) => (l.done || l.served ? { ...l, done_at_pass: true } : l));
+      return lines.length === 0 ? null : ticketDoc(t, lines, ctx, job.is_reprint);
+    }
     // ⚠️ 03c v1.0.19 PQ1-5 (D1-1 guard): a served line never prints again
     const lines = groupParts(t.lines.filter((l) => l.live_units > 0 && !l.served && (every || !l.done)));
     return lines.length === 0 ? null : ticketDoc(t, lines, ctx, every || job.is_reprint);
