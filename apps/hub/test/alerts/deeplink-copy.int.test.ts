@@ -332,13 +332,14 @@ describe('[01d #72] (b) (c), [01d #71] copy kinds when the request kind has no l
     // Absolute totals, so a statement added for every variant fails here too (review h3 #252, reviewer B's mutation).
     // Measured with this same flow on module-deeplinks @ 4d596bed (before h1, = v1.2.5 alerts code): identical numbers.
     // Each total is the whole HTTP command / query (auth, pipeline, after-commit frames), writer db + read db:
-    // - raise 46: RequestTableHandover (the owning raise; `link` is not run there; +1 since 05 task 7, the `billing` checkpoint;
-    //   +1 since 05 task 8, the `shifts` checkpoint; +1 since 05 task 11, the `billing_prints` checkpoint; +1 since 05a task 6, the `device_profiles` checkpoint)
+    // - raise 47: RequestTableHandover (the owning raise; `link` is not run there; +1 since 05 task 7, the `billing` checkpoint;
+    //   +1 since 05 task 8, the `shifts` checkpoint; +1 since 05 task 11, the `billing_prints` checkpoint; +1 since 05a task 6, the `device_profiles` checkpoint; +1 since 02a v1.1.25 DN-78, the `table_ordering` checkpoint)
     // - inbox 4 = 2 query statements (§3.13.1 "Statement counts": 2 → 2; 01d #42 pin) + 2 auth
     // - requests-to-answer 4 = 2 query statements (2 → 2; 01d §6.9 pin) + 2 auth
-    // - answer 56 (+1, 05 task 7; +1, 05 task 8; +1, 05 task 11; +1, 05a task 6): AnswerRequest accept with the request_result raise (values.link from the RequestRow, no read added)
+    // - answer 57 (+1, 05 task 7; +1, 05 task 8; +1, 05 task 11; +1, 05a task 6; +1, 02a v1.1.25 DN-78 `table_ordering`): AnswerRequest accept with the request_result raise (values.link from the RequestRow, no read added)
     // - closeMany 43 (+1, 05 task 7; +1, 05 task 8; +1, 05 task 11; +1, 05a task 6): one close obsolete with its request_result raise (values_json in the same alert SELECT, 1 → 1)
     // ⚠️ closeMany 44: + 1, 03b v1.0.16 §5 (R3-M-9): the pass fold of AlertClosed also clears a counter alert's pass_bag_ready link
-    expect(real).toEqual({ raise: 46, inbox: 4, inboxQuery: 2, requestsToAnswer: 4, requestsToAnswerQuery: 2, answer: 56, closeMany: 44 });
+    // ⚠️ closeMany 45: + 1, 02a v1.1.25 DN-78: the `table_ordering` checkpoint
+    expect(real).toEqual({ raise: 47, inbox: 4, inboxQuery: 2, requestsToAnswer: 4, requestsToAnswerQuery: 2, answer: 57, closeMany: 45 });
   });
 });
