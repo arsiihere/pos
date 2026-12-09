@@ -13,7 +13,7 @@ import { currentDirectory } from '../../src/auth/guards';
 import { post, type Reply, type Who } from '../billing/fixtures';
 import { statementCounter } from '../helpers/statement-counter';
 import { useInventory } from './fixtures/peak-day';
-import { seedDirectory } from '../helpers/test-hub';
+import { appendDeviceProfile, seedDirectory } from '../helpers/test-hub';
 import { STAFF } from '../voids/fixtures';
 import { appendSheet, closeSheetDay, nextSheetDay, sheetDirectory, sheetInventory, startSheetKit, STORE, SX, type SheetKit } from './fixtures/sheet';
 
@@ -229,6 +229,17 @@ describe('[08d #15] GET /queries/inventory-day (Part D §6.6)', () => {
       staff: dir.staff.map((s) => (s.staff_id === STAFF.manager ? { ...s, denied_permissions: ['close-daily-sheet'] } : s)),
     });
     expect(mine(await view(k.manager))).toEqual([['GoodsReceived', `${SX.ghee} 1000 g`, true]]);
+  });
+
+  it('[08d #15] G-15 (a) a close-daily-sheet holder on an everyone device sees only their own entries', async () => {
+    const k = await start();
+    ok(await receive(k.storeKeeper, [{ stock_item_id: SX.beef, unit_name: 'kg', qty_num: 2 }]));
+    ok(await receive(k.manager, [{ stock_item_id: SX.ghee, unit_name: 'kg', qty_num: 1 }]));
+    ok(await count(k.storeKeeper, [{ stock_item_id: SX.beef, qty: { unit_name: 'g', qty_num: 1_500 } }]));
+    // 05a L-1 / 08d D-1: close-daily-sheet is listed-only, so on an `everyone` device the session directory masks it
+    // and the Manager falls back to his own entries (the Store keeper's receipt and count are absent); 6 statements (view())
+    appendDeviceProfile(k.hub, k.manager.deviceId, { access: 'everyone', screens: ['dine_in', 'manager'] });
+    expect((await view(k.manager)).my_entries.map((e) => [e.type, e.summary, e.reversible])).toEqual([['GoodsReceived', `${SX.ghee} 1000 g`, true]]);
   });
 
   it('[08d #15] G-15 (a) a sheeted day: the holder still sees every entry, none reversible (Dp-7)', async () => {
