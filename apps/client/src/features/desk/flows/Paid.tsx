@@ -170,7 +170,7 @@ const Approver = ({ a, clock }: { a: ApprovalFacts; clock: (ms: number) => strin
 );
 
 /** frames_flows.py `paid_panel`: the paid bill's facts and its actions */
-export function PaidPanel({ bill, row, clock, onReprint, onReturn, onReopen, onScreen, offline, verify }: { bill: DeskBill; row: DeskTodayRow; clock: (ms: number) => string; onReprint: () => void; onReturn: () => void; onReopen: () => void; onScreen: (() => void) | null; offline: boolean; verify?: Readonly<Record<string, { reference: string | null; state: VerifyState }>> }) {
+export function PaidPanel({ bill, row, clock, onReprint, onReprintCredit, onReturn, onReopen, onScreen, offline, verify }: { bill: DeskBill; row: DeskTodayRow; clock: (ms: number) => string; onReprint: () => void; /** ⚠️ 05 v1.0.74 QA16-27 */ onReprintCredit?: (credit_invoice_id: string) => void; onReturn: () => void; onReopen: () => void; onScreen: (() => void) | null; offline: boolean; verify?: Readonly<Record<string, { reference: string | null; state: VerifyState }>> }) {
   const ins = bill.splits.flatMap((s) => s.payments).filter((p) => p.direction === 'in');
   const receipt = receiptStateOf(bill.prints);
   const inv = row.invoices[0];
@@ -264,6 +264,19 @@ export function PaidPanel({ bill, row, clock, onReprint, onReturn, onReopen, onS
                 count (an older hub, a cross-tab search row) is a first reprint */}
             <DtText k="paid.duplicate" v={{ n: <Num>{(Number.isFinite(row.reprint_count) ? row.reprint_count : 0) + 1}</Num> }} /> <Kbd k="P" />
           </button>
+          {/* ⚠️ 05 v1.0.74 QA16-27 (MINOR): each credit note can be printed again (the hub marks it DUPLICATE #n); the
+              receipt's Print again never reprints it */}
+          {onReprintCredit !== undefined &&
+            (bill.returns ?? []).flatMap((x) =>
+              x.credit_invoice_id === undefined
+                ? []
+                : [
+                    <button key={x.return_id} type="button" className="tk-btn tk-btn--lg tk-btn--block" data-credit-reprint={x.credit_invoice_ref} onClick={() => onReprintCredit(x.credit_invoice_id!)}>
+                      <Ico n="print" />
+                      {fill(t('billing.desk.credit_reprint'), { ref: x.credit_invoice_ref })}
+                    </button>,
+                  ],
+            )}
           {!refunded && (
             <button type="button" className="tk-btn tk-btn--lg tk-btn--block" {...offAttr} onClick={() => !offline && onReturn()}>
               <Ico n="undo" />

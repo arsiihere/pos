@@ -15,6 +15,7 @@ import {
 import type { FiscalSaleInvoiceFields, FiscalSnapshot } from './fiscal-snapshot.js';
 import { paperKindOf, paperProblems, type PaperKind } from './paper-check.js';
 import { shiftCashLines } from './shift-cash.js';
+import { reportRoundingShown } from './docs.js';
 import { renderText } from '../print-render.js';
 
 // ⚠️ 05 v1.0.71 QA13-11 (lead 2026-12-08, binding): THE PAPER GUARD — every printed money document (receipt, check
@@ -276,5 +277,70 @@ describe('[05 v1.0.71 QA13-20] takings by taker and the credit note name who pai
     expect(both).not.toContain('Given back in cash');
     const waiting = renderText(buildCreditNoteDoc({ invoice: credit, buyer_id: null, fiscal: { state: 'not_required' }, duplicate: null, cashier_name: 'Sana' }, ctx(48)), 48);
     expect(waiting).toContain('Given back in cash');
+  });
+});
+
+// ⚠️ 05 v1.0.74 QA16-9 (MAJOR): DR-0002 printed tax lines rounded (354.56 → 355, 42.55 → 43) and "Rounding +1" worked
+// out from paise (+0.89), so the paper read 2,920 + 147 + 355 + 43 + 1 = 3,466 against a Total of 3,465. The rounding
+// row is now what the PRINTED lines leave to the Total; the guard holds that sum exactly (no half-rupee slack).
+describe('[05 v1.0.74 QA16-9] every report adds up from its printed lines (DR-0002: cash + card + wallet + carried bills)', () => {
+  const dr2 = (kind: 'x' | 'z'): ReportDocInput => ({
+    ...report(kind),
+    z_no: kind === 'z' ? 2 : null,
+    sales: {
+      invoice_count: 3,
+      gross_minor: 292_000,
+      discounts: { count: 0, value_minor: 0, by_reason: [], entries: [] },
+      service_charge_minor: 14_700,
+      net_minor: 292_000,
+      taxes: [
+        { tax_code: 'PST', label: 'Sales tax', tax_profile_id: 'tp', payment_class: 'cash', rate_bp: 1600, tax_minor: 35_456 },
+        { tax_code: 'PST', label: 'Sales tax', tax_profile_id: 'tp', payment_class: 'digital', rate_bp: 500, tax_minor: 4_255 },
+      ],
+      rounding_minor: 89,
+      total_minor: 346_500,
+    },
+    credits: { count: 0, value_minor: 0, by_reason: [] },
+    full_refunds: { count: 0, value_minor: 0 },
+    net_after_credits_minor: 346_500,
+    // Token 8 cash 1,827 (2,000 given, 173 change) · T13 Meezan 894 · Token 9 Easypaisa 744 — all three carried
+    payments_by_mode: [
+      { mode_name: 'Cash', in_minor: 182_700, out_minor: 0, change_minor: 17_300 },
+      { mode_name: 'Card · Meezan', in_minor: 89_400, out_minor: 0, change_minor: 0 },
+      { mode_name: 'Easypaisa', in_minor: 74_400, out_minor: 0, change_minor: 0 },
+    ],
+    brought_bills: { count: 3, amount_minor: 355_800 },
+    takings_by_taker: [
+      { staff_id: 'sana', amount_minor: 182_700 + 74_400 },
+      { staff_id: 'ali', amount_minor: 89_400 },
+    ],
+    bills: { count: 3, average_minor: 115_500 },
+  });
+  const lines = (doc: Doc) => renderText(doc, 48).split('\n');
+
+  for (const kind of ['z', 'x'] as const) {
+    for (const cols of [48, 32] as const) {
+      it(`${kind === 'z' ? 'DR-0002' : 'Today so far'} · ${cols} cols: 2,920 + 147 + 355 + 43 + 0 = 3,465, and the guard is clean`, () => {
+        const doc = buildReportDoc(dr2(kind), { sana: 'Sana', ali: 'Ali' }, ctx(cols));
+        expect(paperProblems('day_report', doc)).toEqual([]);
+        const text = renderText(doc, cols);
+        expect(text).toMatch(/Sales tax 16% cash\s+355\n/);
+        expect(text).toMatch(/Sales tax 5% (card|digital)[^\n]*\s+43\n/);
+        expect(text).toMatch(/Rounding\s+0\n/);
+        expect(text).toMatch(/Total\s+3,465/);
+      });
+    }
+  }
+
+  it('the guard now fails DR-0002 as it printed (Rounding +1 from paise: 3,466 ≠ 3,465)', () => {
+    const doc = buildReportDoc(dr2('z'), { sana: 'Sana', ali: 'Ali' }, ctx(48));
+    const asPrinted: Doc = { ...doc, blocks: doc.blocks.map((b) => ('text' in b && /^Rounding\s+0$/.test(b.text) ? { ...b, text: b.text.replace(/0$/, '1') } : b)) };
+    expect(lines(asPrinted).some((l) => /^Rounding\s+1$/.test(l))).toBe(true);
+    expect(paperProblems('day_report', asPrinted).map((p) => p.rule)).toContain('"Net sales (items)" + service charge + tax + rounding = "Total"');
+  });
+
+  it('reportRoundingShown: the rounding a whole-rupee report shows = Total − (net + service charge + each tax), as printed', () => {
+    expect(reportRoundingShown(dr2('z').sales, 2)).toBe(0);
+    expect(reportRoundingShown(report('z').sales, 2)).toBe(-100);
   });
 });

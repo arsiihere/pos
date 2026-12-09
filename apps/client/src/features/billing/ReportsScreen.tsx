@@ -1,6 +1,6 @@
 import type { ReportDocInput } from '@pos/domain';
 import { defaultBillingSettings } from '@pos/events';
-import { BILL_REOPEN_REASONS_READ, currencyExponent } from '@pos/domain';
+import { BILL_REOPEN_REASONS_READ, currencyExponent, reportRoundingShown } from '@pos/domain';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { HubError } from '../../api/hub-admin';
 import { t } from '../../i18n';
@@ -430,7 +430,8 @@ export function ReportBody({ report: r, names, offset, retry }: { report: Report
             {r.sales.taxes.map((x) => (
               <Row key={`${x.tax_code}|${x.tax_profile_id}|${x.payment_class}|${x.rate_bp}|${x.label}`} k={`${x.label} · ${rateText(x.rate_bp)} · ${t(x.payment_class === 'cash' ? 'billing.report.class_cash' : 'billing.report.class_digital')}`} v={amt(x.tax_minor)} />
             ))}
-            <Row cls="rnd" k={t('billing.report.rounding')} v={wholeSigned(r.sales.rounding_minor, code)} />
+            {/* ⚠️ 05 v1.0.74 QA16-9: what the rows shown leave to the Total (DR-0002 showed +1 and read 3,466 ≠ 3,465) */}
+            <Row cls="rnd" k={t('billing.report.rounding')} v={wholeSigned(reportRoundingShown(r.sales, currencyExponent(code)), code)} />
             <Row cls="b" k={t('billing.report.total')} v={amt(r.sales.total_minor)} />
             <Row k={fill(t('billing.report.credits'), { count: String(r.credits.count) })} v={neg(r.credits.value_minor)} />
             {r.credits.by_reason.map((c) => (

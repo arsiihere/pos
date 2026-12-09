@@ -197,7 +197,8 @@ export function PassCard({ order, stations, pointId, utcOffsetMs, up, band, butt
               </b>
             )}
             {/* ⚠️ 03b v1.0.23 KQ1-3 (D1-3): a round the guest already paid for shows PAID */}
-            {order.lines.some((l) => l.paid === true) && <b className="pc__next pc__paid">{t('pass.paid')}</b>}
+            {/* ⚠️ 03b v1.0.31 KQ16-2 (QA16-21): and every card whose order is billed (paid), not only paid-first rounds */}
+            {(order.paid === true || order.lines.some((l) => l.paid === true)) && <b className="pc__next pc__paid">{t('pass.paid')}</b>}
             <span className="pc__ms">
               {readyBy !== null && (
                 <span className="pc__m" {...(readyPlanned ? { 'data-planned': '' } : {})}>

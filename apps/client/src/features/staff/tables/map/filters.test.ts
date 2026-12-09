@@ -123,6 +123,13 @@ describe('[02a §8 Table map] filters', () => {
     }
   });
 
+  // ⚠️ 02a v1.1.22 DN-69 (QA16-2 MAJOR): counter items alone never count under Food ready (T1, T4, T5, T8, T13)
+  it('[02a v1.1.22 DN-69] QA16-2: a tile with only counter items ready counts under its state, never READY', () => {
+    expect(legendKey(tile('C1', { state: 'ORDERED', seating_id: 'S1', counter_ready_units: 2 }))).toBe('ORDERED');
+    expect(legendKey(tile('C2', { state: 'BILL_REQUESTED', seating_id: 'S2', bill_requested_at: 5, counter_ready_units: 1 }))).toBe('BILL_REQUESTED');
+    expect(stateCounts([tile('C1', { state: 'ORDERED', seating_id: 'S1', counter_ready_units: 2 })]).READY).toBe(0);
+  });
+
   it('[02a v1.1.18 DN-47] (QA12-1) the counter\'s counts read paidState: "Paid · N coming" counts under Cooking, never To clean; "Paid" under To clean; late / ready still first', () => {
     const tiles = [
       tile('P1', { state: 'NEEDS_CLEANING', seating_id: 'S1', food_pending: true, unserved_count: 1 }),
@@ -372,5 +379,20 @@ describe('[02a-DINE U1a] floor rules', () => {
     ];
     const items = needsYou({ tiles, staffId: ME, role: 'taker', nowMs: NOW, late: new Map(), calls: [] });
     expect(items.map((i) => `${i.name}:${i.minutes}`)).toEqual(['G4:9', 'F1 + F2:2']);
+  });
+
+  // ⚠️ 02a v1.1.22 DN-72 (QA16-13 MINOR): Everyone shows everyone — a taker's Needs you on Everyone lists every seating's
+  // Food ready / late / Bill asked / To clean rows (with the holder's name); Mine keeps their own
+  it('[02a v1.1.22 DN-72] QA16-13: a taker on Everyone sees every asked bill; on Mine only theirs', () => {
+    const NOW = 10_000_000;
+    const other = { staff_id: 'ST-OWAIS', name: 'Owais' };
+    const tiles = [
+      tile('G4', { state: 'BILL_REQUESTED', seating_id: 'S4', holder: ALI, bill_requested_at: NOW - 9 * 60_000 }),
+      tile('G5', { state: 'BILL_REQUESTED', seating_id: 'S5', holder: other, bill_requested_at: NOW - 3 * 60_000 }),
+    ];
+    const mine = needsYou({ tiles, staffId: ME, role: 'taker', nowMs: NOW, late: new Map(), calls: [] });
+    expect(mine.filter((i) => i.kind === 'bill').map((i) => i.name)).toEqual(['G4']);
+    const all = needsYou({ tiles, staffId: ME, role: 'taker', everyone: true, nowMs: NOW, late: new Map(), calls: [] });
+    expect(all.filter((i) => i.kind === 'bill').map((i) => `${i.name}:${i.who ?? ''}`)).toEqual(['G4:', 'G5:Owais']);
   });
 });

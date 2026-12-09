@@ -39,11 +39,13 @@ function report(over: Partial<ReportDocInput> = {}): ReportDocInput {
         { tax_code: 'PST', label: 'Punjab sales tax on services', tax_profile_id: 'svc', payment_class: 'cash', rate_bp: 1_600, tax_minor: 3_784_000 },
         { tax_code: 'PST', label: 'Punjab sales tax on services', tax_profile_id: 'svc', payment_class: 'digital', rate_bp: 500, tax_minor: 871_350 },
       ],
-      rounding_minor: 3_850,
-      total_minor: 45_736_200,
+      // ⚠️ 05 v1.0.74 QA16-9 (owner OK): the fixture's lines add up to its Total (was rounding 3,850 / Total 457,362, which
+      // its own lines never reached); the rounding row is what the shown lines leave to the Total
+      rounding_minor: 3_950,
+      total_minor: 45_971_300,
     },
     credits: { count: 1, value_minor: 599_600, by_reason: [{ reason_code: 'wrong_payment_mode', count: 1, value_minor: 599_600 }] },
-    net_after_credits_minor: 45_136_600,
+    net_after_credits_minor: 45_371_700,
     payments_by_mode: [
       { mode_name: 'Cash', in_minor: 26_474_900, out_minor: 32_500, change_minor: 4_188_000 },
       { mode_name: 'Card', in_minor: 16_521_000, out_minor: 0, change_minor: 0 },
@@ -160,7 +162,7 @@ describe('[05 §8 Reports, §6] Today so far (frame XReport)', () => {
     expect(v.container.querySelector('.b5-rep-line .b5-note')?.textContent).toBe('Today so far · Thu 19 Nov · issued 4:15 PM · PKR');
     const kpis = [...v.container.querySelectorAll('.b5-kpi')].map((k) => [k.querySelector('span')?.textContent, k.querySelector('b')?.textContent, k.querySelector('small')?.textContent]);
     expect(kpis).toEqual([
-      ['Net after credits', 'Rs 451,366', 'so far today'],
+      ['Net after credits', 'Rs 453,717', 'so far today'],
       // ⚠️ 05 v1.0.37 §6 (6) (BUG-20): Bills (customer bills) with the invoices named under it
       ['Bills', '86', '86 invoices · 1 credit note'],
       ['Average bill', 'Rs 5,248', 'net sales ÷ bills (a bill refunded in full is left out; a split bill counts once)'],
@@ -191,10 +193,10 @@ describe('[05 §8 Reports, §6] Today so far (frame XReport)', () => {
       'Punjab sales tax on services · 16 % · cash37,840',
       'Punjab sales tax on services · 5 % · digital8,714',
       'Rounding+39',
-      'Total457,362',
+      'Total459,713',
       'Credits · 1−5,996',
       'Wrong payment type · 1−5,996',
-      'Net after credits451,366',
+      'Net after credits453,717',
     ]);
     expect(rows(v, 'Sales')[8]!.className).toContain('rnd');
   });
@@ -697,5 +699,28 @@ describe('[05 v1.0.73 QA15-17] held items removed at pay are listed under Comps,
     const x = report({ held_removed: { count: 2, value_minor: 40_000 } });
     const v = await show(setup({ x: { ok: true, data: { report: x, staff_names: NAMES } } }));
     expect(rowText(v, 'Comps, voids, reopens')).toEqual(['Comps2,900', 'Comp removals1 · 1,450', 'Voids · Wastage3 · 900', 'Held items removed at pay2 · 400', 'Reopens1 · 5,996', 'asked Sana, approved Imran']);
+  });
+});
+
+// ⚠️ 05 v1.0.74 QA16-9 (MAJOR): DR-0002 on screen read 2,920 + 147 + 355 + 43 + "+1" = 3,466 against a Total of 3,465
+describe('[05 v1.0.74 QA16-9] the Sales card adds up from its rows', () => {
+  it('DR-0002: taxes 354.56 / 42.55 shown 355 / 43 → Rounding 0, Total 3,465', async () => {
+    const sales = {
+      invoice_count: 3,
+      gross_minor: 292_000,
+      discounts: { count: 0, value_minor: 0, by_reason: [], entries: [] },
+      service_charge_minor: 14_700,
+      net_minor: 292_000,
+      taxes: [
+        { tax_code: 'PST', label: 'Sales tax', tax_profile_id: 'tp', payment_class: 'cash' as const, rate_bp: 1_600, tax_minor: 35_456 },
+        { tax_code: 'PST', label: 'Sales tax', tax_profile_id: 'tp', payment_class: 'digital' as const, rate_bp: 500, tax_minor: 4_255 },
+      ],
+      rounding_minor: 89,
+      total_minor: 346_500,
+    };
+    const x = report({ sales, credits: { count: 0, value_minor: 0, by_reason: [] }, net_after_credits_minor: 346_500 });
+    const v = await show(setup({ x: { ok: true, data: { report: x, staff_names: NAMES } } }));
+    expect(rowText(v, 'Sales').slice(0, 7)).toEqual(['Gross2,920', 'Discounts · 00', 'Net sales (items)2,920', 'Service charge147', 'Sales tax · 16 % · cash355', 'Sales tax · 5 % · digital43', 'Rounding0']);
+    expect(rowText(v, 'Sales')[7]).toBe('Total3,465');
   });
 });

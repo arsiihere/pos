@@ -87,6 +87,16 @@ describe('[02a #114] the promise box: one number, Late → Ready → Bill asked 
     expect(promiseBox([food, naan], tile(), NOW)).toEqual({ kind: 'together', at_ms: NOW + 12 * MIN, minutes: 12, karahi: true, held: false });
   });
 
+  // ⚠️ 02a v1.1.22 DN-70 (QA16-2 MAJOR, owner ruling 9 Dec): T1 Karahi done + Naan waiting — the Karahi is servable on
+  // its own, the box reads "1 of 2 ready" (`of`), never the whole table ready
+  it('[02a v1.1.22 DN-70] QA16-2: Karahi done + Naan waiting → ready 1 of 2 (the Karahi servable); both done → no `of`', () => {
+    const t1 = round('O1', [line('karahi', { stage: 'done' }), line('naan', { stage: 'added' })], { promise_ms: NOW + 5 * MIN });
+    expect(promiseBox([t1], tile(), NOW)).toEqual({ kind: 'ready', dishes: 1, of: 2 });
+    expect(readyServe([t1]).lines).toEqual([{ order_id: 'O1', order_item_ids: ['karahi'] }]);
+    const both = round('O1', [line('karahi', { stage: 'done' }), line('naan', { stage: 'done' })], { promise_ms: NOW + 5 * MIN });
+    expect(promiseBox([both], tile(), NOW)).toEqual({ kind: 'ready', dishes: 2 });
+  });
+
   it('Late wins over everything: a fired food line not at the pass past its promise; minutes since the earliest late promise', () => {
     const late = round('O1', [line('mutton', { stage: 'cooking' }), line('salad', { stage: 'done' })], { promise_ms: NOW - 6 * MIN });
     expect(promiseBox([late], tile({ bill_requested_at: NOW - 2 * MIN }), NOW)).toEqual({ kind: 'late', due_ms: NOW - 6 * MIN, minutes: 6 });

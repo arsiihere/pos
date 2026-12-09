@@ -155,6 +155,16 @@ describe('[03b §3.4] Pass store', () => {
     expect(store.snapshot().refunded).toBeUndefined();
   });
 
+  // ⚠️ 03b v1.0.31 KQ16-2 (QA16-21): a billed order is PAID live (OrdersBilled), and no longer after OrdersUnbilled
+  it('[03b v1.0.31 KQ16-2] QA16-21: OrdersBilled marks the named orders paid; OrdersUnbilled clears it; others untouched', () => {
+    const { store } = setup();
+    store.apply(catchUp(view({ orders: [order('O1', [line('A')]), order('O2', [line('B', { order_id: 'O2' })])] })));
+    store.apply(ev('OrdersBilled', { order_ids: ['O1', 'NOT-HERE'], bill_id: 'BL1' }));
+    expect(store.snapshot().view!.orders.map((o) => o.paid)).toEqual([true, undefined]);
+    store.apply(ev('OrdersUnbilled', { order_ids: ['O1'], bill_id: 'BL1' }));
+    expect(store.snapshot().view!.orders.map((o) => o.paid)).toEqual([undefined, undefined]);
+  });
+
   it('[03b v1.0.29 KQ14-1] a plain serve names nothing', () => {
     const { store } = setup();
     store.apply(catchUp(view({ orders: [order('O1', [line('A')])] })));

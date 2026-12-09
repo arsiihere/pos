@@ -46,6 +46,9 @@ export function SeatSheet({ tile, map, floor, onClose }: SeatSheetProps) {
       shell.toasts.show({ text: fill(t(tableErrorKey(r.error)), { name: '', table: tile.name }), tone: 'warn' });
       return;
     }
+    // ⚠️ 02a v1.1.22 DN-71 (QA16-14): seated, nobody ordering — give back the lock OpenTable took, so the tile never says
+    // "<name> ordering" until that waiter opens the order screen
+    void shell.tables.releaseTableLock({ table_id: tile.table_id, seating_id: r.data.seating_id });
     navigate(floorHref(floor));
   };
   const useOther = () => {

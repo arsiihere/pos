@@ -53,3 +53,18 @@ describe('[05 v1.0.72 QA14-19] a fully refunded bill on the Paid list', () => {
     expect(labels().some((l) => l.includes('Reopen'))).toBe(true);
   });
 });
+
+// ⚠️ 05 v1.0.74 QA16-27 (MINOR): "Print again" on the refunded Token 1 reprinted the receipt; QAC000001 had no reprint
+describe('[05 v1.0.74 QA16-27] a credit note can be printed again from the paid bill', () => {
+  it('one button per credit note ("Print credit note QAC000001 again · DUPLICATE") → its credit invoice id; Print again stays the receipt', () => {
+    const asked: string[] = [];
+    let receipt = 0;
+    const withCredit = { ...bill, returns: [{ return_id: 'R1', credit_invoice_ref: 'QAC000001', credit_invoice_id: 'C1', credit_minor: 115_800, refunds: [], refunded: true, at: 1_500 }] } as unknown as DeskBill;
+    m.render(<PaidPanel bill={withCredit} row={row()} clock={clock} onReprint={() => (receipt += 1)} onReprintCredit={(id) => asked.push(id)} onReturn={() => undefined} onReopen={() => undefined} onScreen={null} offline={false} />);
+    const btn = m.container.querySelector<HTMLButtonElement>('[data-credit-reprint="QAC000001"]')!;
+    expect(btn.textContent).toBe('Print credit note QAC000001 again · DUPLICATE');
+    btn.click();
+    expect(asked).toEqual(['C1']);
+    expect(receipt).toBe(0);
+  });
+});

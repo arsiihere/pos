@@ -96,6 +96,8 @@ interface RenderOptions {
   strict?: boolean;
   /** ⚠️ 02b v1.0.45 DN-B42: the route's `?table=` */
   table?: string;
+  /** ⚠️ 02b v1.0.51 DN-B58 (QA16-7): the hub cannot be reached — every read fails (network) */
+  down?: boolean;
 }
 
 interface Harness {
@@ -158,10 +160,10 @@ function harness(): Harness {
               const body = reply.current(d);
               return body === null ? { ok: false, error: { kind: 'network' } } : { ok: true, data: body };
             },
-            seatingOrders: async () => ({ ok: true, data: { orders: [{}], total_minor: 0 } }),
+            seatingOrders: async () => (o.down === true ? { ok: false, error: { kind: 'network' } } : { ok: true, data: { orders: [{}], total_minor: 0 } }),
           },
           tables: {
-            tableMap: async () => ({ ok: true, data: o.map ?? MAP }),
+            tableMap: async () => (o.down === true ? { ok: false, error: { kind: 'network' } } : { ok: true, data: o.map ?? MAP }),
             openTable: async (p: { table_id: string; seating_id?: string }) => (opened.push(p), { ok: true, data: { seating_id: p.seating_id ?? 'NEW' } }),
           },
           contextSlot: { set: (v: unknown) => void slots.push(v) },
@@ -474,6 +476,23 @@ describe('[02b §8 Ordering screen] order screen', () => {
     expect(m.text()).not.toContain('Ready by · Tell the customer');
     expect(m.text()).toContain('Times show when the hub is back');
     expect(m.container.querySelector('.ln .eta.none')?.textContent).toBe('—');
+    m.unmount();
+  });
+
+  // ⚠️ 02b v1.0.51 DN-B58 (QA16-7 MAJOR): offline, Add from the floor on a seated table opens its order screen from the map
+  // the page last had — never "This table changed" (nothing changed); the round sends through the queue
+  it('[02b v1.0.51 DN-B58] QA16-7: offline, a seated table on the last known map opens for a new round — no "This table changed", Send queues', async () => {
+    const h = harness();
+    h.live.frame({ type: 'catch_up', as_of_seq: 1, state: { tables: MAP } } as never);
+    const m = h.render({ online: false, down: true });
+    await flush();
+    await tick(1_000);
+    expect(h.toasts).not.toContain('This table changed — refreshed');
+    expect(m.text()).not.toContain('This table changed');
+    pick(m, 'Sides');
+    m.click(tile(m, 'Naan'));
+    await tick();
+    expect(m.button('Send to F4').hasAttribute('disabled')).toBe(false);
     m.unmount();
   });
 

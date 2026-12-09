@@ -45,6 +45,8 @@ function merged(orders: PointOrder[]): PointOrder {
     pickup_at_ms: latest(pickups),
     boosted: orders.every((o) => o.pickup_at_ms == null || o.boosted === true),
     no_station_lines: counter,
+    // ⚠️ 03b v1.0.31 KQ16-2 (QA16-21): PAID only when every order of the bag is billed
+    paid: orders.every((o) => o.paid === true) ? true : undefined,
   };
 }
 

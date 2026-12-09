@@ -1,4 +1,4 @@
-// 08 v1.4 Part C §6.1, C2, C2a, C4, C4a, C6, C8, §6.7; 05 v1.0.74 §4.5 rows Q-1, Q-2; C§11 task 6 (08c plan b1): the
+// 08 v1.4 Part C §6.1, C2, C2a, C4, C4a, C6, C8, §6.7; 05 v1.0.75 §4.5 rows Q-1, Q-2; C§11 task 6 (08c plan b1): the
 // bill-close appender `costOnBillClose` (apps/hub/src/inventory/sale-cost/bill-close.ts), registered by the hub boot
 // after registerBilling (the test hub too, Q-2). Real commands over HTTP through the 08c kit (fixtures/bills.ts);
 // statement counts with meterCommand (handler and folds apart, Q-2). Tests #7, #8, #9 (hook half), #24 (close half),

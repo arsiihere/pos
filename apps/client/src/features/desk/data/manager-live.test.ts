@@ -747,6 +747,21 @@ describe('[05 v1.0.50 QD-4, R3-9 F10] Today so far: "Card" = card methods only; 
   });
 });
 
+// ⚠️ 05 v1.0.74 QA16-8 (MAJOR): Today so far read "Voids · 0 / Rs 0" while the DR and the Money trail had T2's Rs 160
+describe('[05 v1.0.74 QA16-8] Today so far counts a held round removed at pay under Voids', () => {
+  it('voids 1 · Rs 300 + held removed 1 · Rs 160 → Voids 2 · Rs 460; none removed → the voids alone', async () => {
+    const read = async (over: Partial<ReportDocInput>) => {
+      const r = await liveManager({ transport: transport({ '/queries/x-report': X(over), '/queries/open-bills': { bills: [], as_of_seq: 1 } }).t, modes }).today();
+      if (!r.ok) throw new Error('read');
+      return r.data.voids;
+    };
+    const voids = [{ disposition: 'wastage', count: 1, value_minor: 30_000 }];
+    expect(await read({ voids, held_removed: { count: 1, value_minor: 16_000 } })).toEqual({ count: 2, value_minor: 46_000 });
+    expect(await read({ voids: [], held_removed: { count: 1, value_minor: 16_000 } })).toEqual({ count: 1, value_minor: 16_000 });
+    expect(await read({ voids })).toEqual({ count: 1, value_minor: 30_000 });
+  });
+});
+
 describe('[05 v1.0.68 QA11 NIT] a request card never says its reason twice', () => {
   it('"Return · Token 7 · give back Rs 300 · Cold" titles the card "Return · Token 7 · give back Rs 300" (the Reason row says Cold)', async () => {
     const { withoutReason } = await import('./devices-live');

@@ -1,12 +1,13 @@
 # 02b Ordering — Module Spec
 
-## 08c comp category, who ate, `order_lines.added_seq` (owner 2026-12-08) — v1.0.49
+## QA round 15 fixes — v1.0.49
 
-**v1.0.49 — APPROVED (owner 2026-12-08 04:56 PKT, "approve"; with module 08 v1.4 (08c v1.1 = Part C, 08d v1.0.1 = Part D)).** Applies the module-08 §4.5 rows below (08 v1.4 Part C §4.5 / Part D §4.5; reviews `docs/reviews/08c_*`, `08d_v1.0_hostile_recheck.md`, `08_v1.4_*`). Markers "⚠️ Changed by 08c v1.1 (row X)" / "⚠️ Changed by 08d v1.0.1 (row X)" sit in every section a row names. v1.0.48 is kept as history.
+⚠️ Changed by v1.0.49 (lead rulings 2026-12-08, `docs/reviews/00-qa15.md` "Lead rulings (binding)", DINE rows; lane `lane-05/dine-qa15-fix`). On v1.0.48. With 02a v1.1.21, 03b v1.0.30, 03c v1.0.27. **No new command, no new event, no new error code, no migration.** Client only.
 
-- **Row O-1** (**02b v1.0.46 → next**, §3.9, §6.19, `LineComped.v1.ts`, `orders/commands/comp-line.ts`, `orders/ledger.ts` (`CompMeta`)): (1) `LineComped` gains **`comp_category?: CompCategory`**, **`consumed_by?: string \| null`** and **`consumed_by_kind?: 'staff' \| 'meal_person' \| null`**, optional and additive (R29), no version bump; absent reads as `'other'` / `null`. (2) `CompLine { …, consumed_by?, consumed_by_kind? }`: rule C11 (`400 VALIDATION_FAILED` path `consumed_by`; `404 STAFF_NOT_FOUND`; `404 MEAL_PERSON_NOT_FOUND`), after the existing payload checks and before the line guard; 0 new statements (directory and snapshot in memory). (3) `CompValues.consumed_by` / `consumed_by_kind`: `.nullable().default(null)`. `apply` re-resolves the category (C9) and drops both fields when they no longer fit (C11). (4) `CompMeta` (a `Pick` of `LineCompedPayload`, `ledger.ts:233`) carries the three fields, so every cascaded `LineComped` gets them. (5) `planCompRemoval` / `LineCompRemoved` unchanged. (6) §5: hub index `orders_not_day_closed` on `orders` (in 08c's hub migration; 02b's table, no column change) (why: C9, C11, §6.2)
-- **Row O-2** (02b §8 (client), `features/staff/orders/` comp dialog): After a chip whose category is **`owner_meal`**: a **required** "Who ate?" picker of the active **Meal people** (from the applied snapshot; Send stays disabled until one is chosen). After **`staff_meal`**: an optional "Who ate?" picker of every staff member, **with and without a PIN** (the lists the client already has). Other chips: no change. The approval card is **unchanged** (no 01d change) (why: C11; run 1 M-5, run 4 m-3)
-- **Row O-3** (**02b v1.0.46 → next**, §5 `order_lines`, `orders/projection.ts` `applyAdded`, hub migration (08c's, §5.1)): New column **`order_lines.added_seq INTEGER`** = the seq of the `ItemAdded` copy that `order_lines` keeps (the first by seq; the existing `ON CONFLICT DO NOTHING`). Filled by the **existing** `INSERT` of `applyAdded`, (`applyAdded(tx, p, at)`, `orders/projection.ts:279`), which takes `event.seq` as a 4th argument: no new statement. Index `order_lines_added_seq (added_seq)`. Refold by deleting the `orders` checkpoint (the `0021` pattern), so every stored line gets it. Readers other than 08c: none (why: C17, §6.4; run 2 N-2, N-4, n-5)
+| Row | QA15 | Rule | Where | Tests |
+|---|---|---|---|---|
+| DN-B56 | QA15-4 (MAJOR) | **A held round the counter removed shows removed.** An order with `held_removed` > 0 (05 QA14-12, Remove from bill at pay) and no live unit left reads **"Removed at the counter"** in the table view: no "Held" mark, no Send now, its lines not held. | client `orders/table-view/Round.tsx` (`removedHeld`) | client Round "[02b v1.0.49 DN-B56]"; golden service 18 |
+| DN-B57 | QA15 NIT | **Drinks are not listed under "Food together".** A dine-in kitchen group that holds a counter-station line (`is_counter`) is headed **"All together"**; a group of food only keeps "Food together"; takeaway keeps its heading. | client `order-screen/Cart.tsx` (`togetherKey`, `counterLine`) | client cart-together "[02b v1.0.49 DN-B57]" |
 
 ## QA round 14 fixes — v1.0.48
 
@@ -695,9 +696,6 @@ A line with `requires_weighing` and `quantity null` is pending. `SetLineWeight {
 
 ### 3.9 Comps (`CompLine`, kind `comp`)
 
-> ⚠️ Changed by 08c v1.1 (row O-1): `LineComped` gains optional `comp_category` (stamped when written, `trim(lower())` first chip match, on every cascaded line via `CompMeta`), `consumed_by` and `consumed_by_kind` (`'staff'` \| `'meal_person'`). `CompLine` takes optional `consumed_by` / `consumed_by_kind`: an **owner meal** requires an active meal person from the snapshot's `meal_people`; a **staff meal** may name any staff member with or without a PIN; other categories send neither (`400 VALIDATION_FAILED` path `consumed_by`, `404 STAFF_NOT_FOUND`, `404 MEAL_PERSON_NOT_FOUND`). `CompValues` gains both fields `.nullable().default(null)`; `apply` re-resolves the category and drops them when they no longer fit. 0 new statements (08 v1.4 Part C C9, C11, C11a).
-
-
 - `CompLine { order_item_id, units, reason_code, note? }` on a submitted live line (O13), remade lines included (O20); not a return line, not a `deal_part` (comp the deal unit, §3.4), not zone-served pending undo → `409 COMP_NOT_ALLOWED { reason }`. `note` is required when `reason_code = 'other'` (E0 AC3: reason required) → else `400 VALIDATION_FAILED`. `units ≤ live_units − comped_units` else 400 (⚠️ Changed by v1.0.4 (AD-17, owner 2026-11-11): 400, the foundation §6.2 status; was: `422`). Pending weight → `409 LINE_WEIGHT_PENDING`. Billed → `ORDER_BILLED`. ⚠️ Changed by 04 (row Q-3; G-12): after these `404` / `409` / `400` checks, `CompLine` runs its pure `compDrafts` / `planComp` (0 statements) **before** `checkScope`, then asks the line guard (§3.4) with the **plan's** touched ids (0-unit cascade lines dropped), for every grant → `409 VOID_PENDING`; then scope (C8).
 - ⚠️ Changed by v1.0.11 (owner ruling 2026-11-12, Q-19): the client sends each config chip (`comp_reason_chips`, owner-edited labels) as `reason_code` = its label, and adds **one fixed "Other" chip** that sends `'other'` with the required note; the cloud default list has no "Other" (01a v2.4.4). The approver sees `details.reason` as sent. Was: chips and `'other'` not tied.
 - `value_minor` (the request's `details.amount` and the command result) = Σ over **every line the comp touches** (the line, its option children, a deal's parts) of that line's next free shares; each `LineComped` carries only its own line's value (§3.4). A deal comp therefore shows the deal's value, never Rs 0.
@@ -859,9 +857,6 @@ Each row must be carried by its target's draft before v1.0.25 is approved; each 
 ---
 
 ## §5. Data model (hub SQLite)
-
-> ⚠️ Changed by 08c v1.1 (rows O-3, O-1 (6)): `order_lines.added_seq INTEGER` = the seq of the `ItemAdded` copy `order_lines` keeps, filled by `applyAdded`'s existing `INSERT` (`event.seq` as a 4th argument; no new statement), index `order_lines_added_seq`, refold by deleting the `orders` checkpoint; index `orders_not_day_closed ON orders (order_id) WHERE day_closed_at IS NULL`. Both in 08c's hub migration (08 v1.4 Part C §5.1).
-
 
 Migration `apps/hub/src/db/migrations/NNNN_orders.sql`, next free number at build time.
 
@@ -1236,9 +1231,6 @@ Privacy: owner Q1 (§12.3, 2026-11-07) kept the full phone in history and allowe
 | Audiences | none |
 
 ### 6.19 Events (`schema_version` 1)
-
-> ⚠️ Changed by 08c v1.1 (row O-1): `LineComped` additive optional fields `comp_category: z.enum(COMP_CATEGORIES)`, `consumed_by: z.string().nullable()`, `consumed_by_kind: z.enum(['staff','meal_person']).nullable()`; absent = `other` / null.
-
 ⚠️ Changed by run 3 verify (R3-M-8) On BusinessDayClosed, for each takeaway group whose order acquires day_closed_at in this fold, update its root cutoff in the same transaction using the event’s recorded_at. Set cutoff to recorded_at + 7,200,000 ms only if (a) the prior cutoff is null or later than recorded_at and (b) recorded_at precedes the 36-hour business-date ceiling. Skip carried orders that do not close. OrdersUnbilled may clear day_closed_at but preserves this cutoff. Additions share the original root and cannot reset it. Replay uses event order and recorded time, including across reopen and subsequent closes.
 
 ⚠️ Changed by run 3 (R3-M-2) ⚠️ Changed by run 3 (R3-M-5) ⚠️ Changed by run 3 (R3-M-8): **`UnpaidHandoverApproved`** (order stream, stream ID = `order_id`, strict v1 `{ order_id, alert_id, approved_by_staff_id, due_minor }`; positive integer due). Define and register `packages/events/src/events/order/UnpaidHandoverApproved.v1.ts`. Fold only the named order: `unpaid_handover_approved_at = recorded_at` and `unpaid_handover_approved_due_minor = due_minor`. Cloud ingest stores the event; hub folds it and audit maps `unpaid_handover_approved` (TK-16). Audience = staff sockets and cashier kiosks, with `ORDER_EVENT_TYPES` and client `ORDER_FRAMES` (§8). Test 28 covers replay.
@@ -1291,9 +1283,6 @@ Privacy: owner Q1 (§12.3, 2026-11-07) kept the full phone in history and allowe
 ---
 
 ## §8. Client contract (`apps/client`, 01d's `/staff/` entry, ui-kit only)
-
-> ⚠️ Changed by 08c v1.1 (row O-2): comp dialog — after an **Owner meal** chip a **required** "Who ate?" picker of the active Meal people (snapshot); after a **Staff meal** chip an optional picker of every staff member, with and without a PIN. The approval card is unchanged.
-
 > ⚠️ Changed by v1.0.34 (owner 2026-11-29 QA-R4): rows **QR4-1 – QR4-7, QR4-10** (section "Owner rulings 2026-11-29 QA-R4 (QA round 4, lane r4-polish) — v1.0.34") are part of this section and win over anything here they contradict.
 >
 > ⚠️ Changed by v1.0.33 (owner 2026-11-28 QA-R3): rows **QR3-1 – QR3-5** (section "Owner rulings 2026-11-28 QA-R3 (QA round 3, lane r3-ui) — v1.0.33") are part of this section and win over anything here they contradict.

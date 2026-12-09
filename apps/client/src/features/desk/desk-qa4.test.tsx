@@ -8,6 +8,7 @@ import type { FixtureScenario } from './testing/desk-fake';
 import { createFlowsFixture, type FlowsFixtureDesk, type FlowsScenario } from './testing/flows-fake';
 import { NotReceivedDialog } from './manager/parts';
 import { methodName } from './PayCol';
+import { burstOver } from './testing/live-burst';
 
 // ⚠️ 05 v1.0.52 QA4 (docs/reviews/05-desk-qa4.md; lead triage binding): the desk side of QA round 4 on the flows
 // fixture, each test replaying QA's steps (and Rs amounts where the fixture carries them). Each failed before its fix.
@@ -231,10 +232,12 @@ describe('[05 v1.0.52 QA4-1 R4-1, S2] no counter is left on a ready-to-pay scree
     await press('/');
     fx.setHold('bill-seat-T7', { device_id: 'dev-counter2', device_name: 'Counter 2', staff_name: 'Ali', since: clock, last_seen: clock });
     act(() => live?.());
+    await burstOver();
     await flush(10);
     expect($('[data-hold="taken"]')).not.toBeNull();
     fx.setHold('bill-seat-T7', null);
     act(() => live?.());
+    await burstOver();
     await flush(10);
     expect($('[data-hold]')).toBeNull();
     expect($('.dk-bill[data-frozen]')).toBeNull();

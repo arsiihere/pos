@@ -16,7 +16,9 @@ import { answerWithin, SEND_ANSWER_MS } from '../send/no-answer';
 import { LockBanner } from '../../tables/lock/LockBanner';
 import { useTableLock } from '../../tables/lock/useTableLock';
 import { OfflineBar } from '../../tables/offline/OfflineBar';
-import type { SeatingRef } from '../../tables/contracts';
+import type { SeatingRef, TableMapBody } from '../../tables/contracts';
+import { pageMapStore } from '../../tables/map/map-store';
+import type { LiveBus } from '../../shell/live';
 import { storedReadyOf, type Draft, type DraftStore, type EtaDraft, type EtaPreviewBody, type OrderType, type OrdersCatchUp, type ServeMode, type ZoneStockBody } from '../contracts';
 import { createAvailability, dealAvailability, itemAvailability, type ItemAvailability } from '../live/availability';
 import { createStockMirror } from '../live/stock-mirror';
@@ -53,6 +55,7 @@ import {
   type DraftTarget,
 } from './cart';
 import { Cart, CartList, SendBar } from './Cart';
+import { hasKitchenLine } from './kitchen-line';
 import { notSentWhy, type LineView } from './CartLine';
 import { MenuPills, MenuRail, type RailCategory } from './MenuRail';
 import { MenuTiles, TilePlaceholder, itemSub, offToast, variantsSub, type TakeawayTileActions, type TileModel } from './MenuTiles';
@@ -336,7 +339,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
   // ------------------------------------------------------------------------------------ the seating
   // ⚠️ 02b v1.0.39 S6b-5 (05 v1.0.54 R5-1): `bill_order_id` = an order of the open bill on this screen (the bill the round is for)
   // ⚠️ 02a v1.1.14 §8 (DN-7): `floor_name` / `guests` for the bar's sub-line
-  const [seat, setSeat] = useState<{ ref: SeatingRef; zone_id: string | null; round: number; name: string; paid?: boolean; bill_order_id?: string; floor_name?: string | null; guests?: number | null } | null>(null);
+  const [seat, setSeat] = useState<{ ref: SeatingRef; zone_id: string | null; round: number; name: string; paid?: boolean; bill_order_id?: string; floor_name?: string | null; guests?: number | null; seats?: number | null } | null>(null);
   // dine-in: the seating on the current map; not found (moved, closed) → "This table changed — refreshed", one more
   // read, then Send stays off with a message (Global constraints, TABLE_SEATING_CHANGED rule)
   const [seatMissing, setSeatMissing] = useState(false);
@@ -358,7 +361,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
         for (const zone of fl.zones)
           for (const tile of zone.tables) {
             if (tile.table_id !== id) continue;
-            setSeat({ ref: { table_id: id, seating_id: '' }, zone_id: zone.zone_id, round: 1, name: tile.name, floor_name: fl.name, guests: free!.guests });
+            setSeat({ ref: { table_id: id, seating_id: '' }, zone_id: zone.zone_id, round: 1, name: tile.name, floor_name: fl.name, guests: free!.guests, seats: tile.seats });
             setFreeInfo({ floor_name: fl.name, taken: tile.seating_id === null ? null : { who: tile.holder?.name ?? null } });
             return;
           }
@@ -373,8 +376,12 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
     let live = true;
     const find = async (): Promise<boolean> => {
       const [map, orders] = await Promise.all([shellRef.current.tables.tableMap(), shellRef.current.orders.seatingOrders(id)]);
-      if (!live || !map.ok) return false;
-      const tiles = map.data.floors.flatMap((fl) => fl.zones.flatMap((zone) => zone.tables.map((tile) => ({ fl, zone, tile }))));
+      if (!live) return false;
+      // ⚠️ 02b v1.0.51 DN-B58 (QA16-7 MAJOR): the hub cannot be reached — the map the page last had (the shared map store,
+      // else the socket's catch-up) says where the seating is; a failed read is never "This table changed"
+      const known = map.ok ? map.data : (pageMapStore(shellRef.current.live)?.current() ?? lastMap(shellRef.current.live));
+      if (known === null) return !map.ok;
+      const tiles = known.floors.flatMap((fl) => fl.zones.flatMap((zone) => zone.tables.map((tile) => ({ fl, zone, tile }))));
       const ofSeating = tiles.filter((x) => x.tile.seating_id === id);
       // ⚠️ 02b v1.0.45 DN-B42 (hostile H-9): the seating's primary tile; else the route's table; else any of its tables —
       // a split can take the seating's primary table away (its primary_table_id then names a table no longer in it), and
@@ -386,9 +393,11 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
         // ⚠️ 02b v1.0.38 S6b: the table's bill was paid (every live order billed) — a restored round is never added to it
         const live = orders.ok ? orders.data.orders.filter((o) => !o.cancelled) : [];
         const open = live.find((o) => !o.billed);
-        setSeat({ ref: { table_id: tile.table_id, seating_id: id }, zone_id: zone.zone_id, round: (orders.ok ? orders.data.orders.length : 0) + 1, name: tableCode(tile), floor_name: fl.name, guests: tile.party_size, paid: live.length > 0 && live.every((o) => o.billed), ...(open === undefined ? {} : { bill_order_id: open.order_id }) });
+        setSeat({ ref: { table_id: tile.table_id, seating_id: id }, zone_id: zone.zone_id, round: (orders.ok ? orders.data.orders.length : tile.live_order_count) + 1, name: tableCode(tile), floor_name: fl.name, guests: tile.party_size, seats: tile.seats, paid: live.length > 0 && live.every((o) => o.billed), ...(open === undefined ? {} : { bill_order_id: open.order_id }) });
         return true;
       }
+      // ⚠️ 02b v1.0.51 DN-B58: offline, a seating not on the last known map is not known to have changed
+      if (!map.ok) return true;
       // ⚠️ 02b v1.0.45 DN-B42: the route's table now — named in the message; its open seating offered ("Open T1's order")
       const at = table === undefined ? undefined : tiles.find((x) => x.tile.table_id === table)?.tile;
       setChangedAt(at === undefined ? null : { table_id: at.table_id, name: tableCode(at), open: at.seating_id !== null && at.seating_id !== id && at.state !== 'NEEDS_CLEANING' ? at.seating_id : null });
@@ -976,7 +985,8 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
           label: fill(t('dn.ctx.table'), { c: seat.name }),
           token: null,
           name: null,
-          sub: [dineFloorName, guests === null ? null : fill(t('dn.seat.guests'), { g: String(guests) }), shell.me?.name ?? null].filter((x) => x !== null).join(' · ') || null,
+          // ⚠️ 02a v1.1.21 DN-66 (QA15 NIT): more guests than seats warns here too ("11 guests · 10 seats"), never silent
+          sub: [dineFloorName, guests === null ? null : seat.seats != null && guests > seat.seats ? `⚠ ${fill(t('dn.seat.big_none'), { g: String(guests), n: String(seat.seats) })}` : fill(t('dn.seat.guests'), { g: String(guests) }), shell.me?.name ?? null].filter((x) => x !== null).join(' · ') || null,
           screen: 'dine_in',
           code: seat.name,
           back_to: { route: backTo, label: t('dn.back.floor') },
@@ -1313,7 +1323,9 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
         }
         // ⚠️ 05 v1.0.68 QA11-2 (R11-2, a regression of R10-2): the token's KITCHEN ticket ends the toast too — "Not
         // printed · <printer>" while it waits (the KDS card's rule, order-view's not_printed_on), "Printed" once on paper
-        if (r?.token != null) {
+        // ⚠️ 05 v1.0.74 QA16-24 (MINOR): a token of counter items only (Kheer, Chai: a "Ready at once" station) has no kitchen
+        // ticket to follow — never "Not printed · Kitchen printer" for it
+        if (r?.token != null && hasKitchenLine(config, payload.lines)) {
           const kitchenOf = payload.order_id;
           followKitchen(shellRef.current, kitchenOf, tokenLabel(r.token), async () => {
             const v = await shellRef.current.orders.orderView(kitchenOf);
@@ -2340,7 +2352,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
           ) : (
             <>
               {customer}
-              <CartList config={config} unitOf={unitOf} utcOffsetMs={utcOffsetMs} groups={groups} actions={actions} qchips={order_type !== 'parking'} phoneTakeaway={book !== null} notSent={notSent} />
+              <CartList config={config} unitOf={unitOf} utcOffsetMs={utcOffsetMs} groups={groups} actions={actions} qchips={order_type !== 'parking'} phoneTakeaway={book !== null} notSent={notSent} asked={order_type === 'dine_in' && cartProps.serveChoice != null} />
               {/* ⚠️ 02a v1.1.14 §8 (DN-7, frame OrderCart P): the dine-in cart sheet asks "Drinks first?" and shows its note (D1-18) */}
               {order_type === 'dine_in' && cart.lines.length > 0 && cartProps.serveChoice}
               {order_type === 'dine_in' && cart.order_note !== undefined && (
@@ -2398,3 +2410,8 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
   );
 }
 
+/** ⚠️ 02b v1.0.51 DN-B58 (QA16-7): the socket's last `tables` catch-up part, when it is a map */
+function lastMap(live: LiveBus): TableMapBody | null {
+  const part = live.part('tables') as Partial<TableMapBody> | undefined;
+  return part !== undefined && part !== null && Array.isArray(part.floors) ? (part as TableMapBody) : null;
+}
