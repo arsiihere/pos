@@ -55,6 +55,52 @@ describe('[01d §8.1 B01] Banners', () => {
   });
 });
 
+describe('[01d v1.3.29 #134; QA18-1] Banners on a phone (single)', () => {
+  const act = (id: string, at: number) => row({ alert_id: id, family: 'action', raised_at: at });
+  const urg = (id: string, at: number) => row({ alert_id: id, family: 'urgent', raised_at: at });
+
+  it('one card, the most urgent (urgent > action, newest first) even when the action is newer; the rest in "{n} more new"', () => {
+    m = mount();
+    m.render(<Banners banners={[act('PRINTER', NOW), urg('RETURN', NOW - MIN), urg('OLD', NOW - 3 * MIN)]} nowMs={NOW} lockOnly={false} single onOpen={() => {}} onOpenInbox={() => {}} />);
+    const shown = [...m.container.querySelectorAll('.abn[data-alert]')].map((e) => [e.getAttribute('data-alert'), e.getAttribute('data-family')]);
+    expect(shown).toEqual([['RETURN', 'urgent']]);
+    expect(m.container.querySelector('[data-more-new]')?.textContent).toContain('2 more new');
+  });
+
+  it('keeps the room of the "more" bar (invisible) while its one card shows, so a first "1 more new" moves nothing', () => {
+    m = mount();
+    m.render(<Banners banners={[urg('A1', NOW)]} nowMs={NOW} lockOnly={false} single onOpen={() => {}} onOpenInbox={() => {}} />);
+    const room = m.container.querySelector<HTMLElement>('.abn__more--room')!;
+    expect(room.style.visibility).toBe('hidden');
+    expect(room.getAttribute('aria-hidden')).toBe('true');
+    expect(m.container.querySelector('[data-more-new]')).toBeNull();
+  });
+
+  it('for 1 s after a tap the card shown at the tap stays; a newer urgent one counts into "{n} more new", then takes the slot', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    try {
+      m = mount();
+      const first = act('LATE', NOW - MIN);
+      m.render(<Banners banners={[first]} nowMs={NOW} lockOnly={false} single onOpen={() => {}} onOpenInbox={() => {}} />);
+      document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+      m.render(<Banners banners={[urg('SAFE', NOW), first]} nowMs={NOW} lockOnly={false} single onOpen={() => {}} onOpenInbox={() => {}} />);
+      expect([...m.container.querySelectorAll('.abn[data-alert]')].map((e) => e.getAttribute('data-alert'))).toEqual(['LATE']);
+      expect(m.container.querySelector('[data-more-new]')?.textContent).toContain('1 more new');
+      vi.advanceTimersByTime(1_000);
+      m.render(<Banners banners={[urg('SAFE', NOW), first]} nowMs={NOW} lockOnly={false} single onOpen={() => {}} onOpenInbox={() => {}} />);
+      expect([...m.container.querySelectorAll('.abn[data-alert]')].map((e) => e.getAttribute('data-alert'))).toEqual(['SAFE']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('not single (a tablet): two cards as before', () => {
+    m = mount();
+    m.render(<Banners banners={[act('P', NOW), urg('R', NOW - MIN)]} nowMs={NOW} lockOnly={false} onOpen={() => {}} onOpenInbox={() => {}} />);
+    expect(m.container.querySelectorAll('.abn[data-alert]').length).toBe(2);
+  });
+});
+
 describe('[02a §8, 02b §3.9] Banners for the 02 kinds (23b)', () => {
   afterEach(() => {
     window.location.hash = '';
