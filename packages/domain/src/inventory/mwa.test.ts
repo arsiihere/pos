@@ -29,7 +29,7 @@ const steps = (list: readonly ItemStep[], from: ItemFoldState = initialFoldState
 const view = (s: ItemFoldState) => ({ avg_micro: s.avg_micro, on_hand: onHand(s), max_seen: s.max_seen });
 
 describe('[08d §10.1] MWA fold (packages/domain/src/inventory/mwa.ts)', () => {
-  it('[08d #1] MWA: first priced receipt; weighted second; on_hand ≤ 0 → landed; unpriced; one divRound; max values exact; packets never get an avg', () => {
+  it('[08d #1] MWA: first priced receipt; weighted second; on_hand ≤ 0 → landed; unpriced; one divRound; max values exact', () => {
     // paye 18 500 g for Rs 33 300 (3 330 000 minor) → 3 330 000 × 10⁶ / 18 500 = 180 000 000 µ-minor per g
     const s1 = stepItemCost(initialFoldState(), move(1, 10, 18_500, '3330000'));
     expect(view(s1)).toEqual({ avg_micro: '180000000', on_hand: 18_500, max_seen: 18_500 });
@@ -63,9 +63,8 @@ describe('[08d §10.1] MWA fold (packages/domain/src/inventory/mwa.ts)', () => {
     expect(big2.avg_micro).toBe('20000000');
     expect(onHand(big2)).toBe(1_000_000_001);
 
-    // packets never get an avg (S6 m-3): a priced line changes on_hand only
-    const pk = foldItemCost([move(1, 10, 24, '4800'), move(2, 10, 12, '2400')], { packet: true });
-    expect(view(pk)).toEqual({ avg_micro: null, on_hand: 36, max_seen: 24 });
+    // G-6: the fold reads no item kind — a packet's priced lines update avg like any item. The packet rule now lives
+    // at read time: see the hub `todaysCost` test "[08d #1] a packet's cost is always menu".
   });
 
   it('[08d #2] S7 via stepItemCost: anchor by business day; later moves; null never anchors; late count and recount re-anchor; no anchor → all moves; pending pruned', () => {
