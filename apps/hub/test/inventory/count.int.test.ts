@@ -480,14 +480,15 @@ describe('[08d #12] RecordCount', () => {
     }
     // the writer's per-append part (append-events.ts: 1 MAX(seq) read; registry.ts: 1 checkpoint UPDATE per projection)
     const checkpoints = db().prepare('SELECT COUNT(*) FROM projection_checkpoints').pluck().get() as number;
-    expect(checkpoints).toBe(21);
+    // [08d sync] 22 since 08c's final sync: + the `table_ordering` projection (02a v1.1.25 DN-78), one more checkpoint UPDATE per append (AD-40)
+    expect(checkpoints).toBe(22);
     const writer = (events: number) => 1 + events + checkpoints;
     const fold = { first: 5, three: 3 * 4 }; // h1's per-event inventory apply, metered in rebuild.int.test.ts
     expect({ first, three }).toEqual({
       first: { handler: 5, append: writer(1) + fold.first },
       three: { handler: 5, append: writer(3) + fold.three },
     });
-    expect({ first: first.append, three: three.append }).toEqual({ first: 28, three: 37 });
+    expect({ first: first.append, three: three.append }).toEqual({ first: 29, three: 38 }); // [08d sync] +1 each: table_ordering checkpoint (AD-40)
   });
 });
 

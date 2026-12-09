@@ -3,6 +3,7 @@
 Plan: `08d-plan.md` (Plan v1.1 box wins). Spec: `docs/specs/08_Inventory_Costing_Spec_v1.4.md` **Part D** (= 08d v1.0 + v1.0.1 patch Dp-1 – Dp-23; unchanged in 08 v1.4.1, PR #662), Part C §4.2–§4.4 (R-c `theoreticalUsage`), Part B P-5. Integration branch: **`module-08d-2`** (see Gates). Only the integrator (orchestrator session) edits this file.
 
 > **Status (owner summary, newest first):**
+> - 2026-12-09: **08c final sync merged in** (`origin/module-08c` @ `baf5ede3` = 08c + module-02b-tk @ `5bd65b6d`; merge commit, no rebase, no force push). New CI (golden service six chunks, kiosk 6 + tablet 5 shards). Statement pins = 08c base + 2 (AD-40, accounting below). hub 0043 / cloud 0029 still free; no spec renumber. **08d-2 pilot switch = roles editor** (G-20).
 > - 2026-12-09: **08d-1 and 08d-2 BUILT.** Merged (rebase, gate green): Phase 0 #663, cl1 #665, h1 #666, cl2 #667, u0 #668, h2 #669, h3 #670, h4 #671, h5 #672, h6 #673, t1 #674, h6b #675, u1 #676, c1 #677, c2 #678, c3 #680, t2 #681, u2 (last PR, carries this board). Owner rulings G-1 – G-19; as-built AD-1 – AD-39; new flake F-1 logged. **08d-2 goes on at the pilot only after Z2 perf passes** (`theoreticalUsage` ≤ 50 ms on the owner's laptop). Acceptance map, 08 v1.4.2 as-built list, Z2 and Z3 lists at the end of this board. 08d-3 (Dp-7 corrections) not built.
 > - 2026-12-09: **merged** cl1 #665, cl2 #667, h1 #666, h2 #669, u0 #668, h3 #670 (all rebase, gate green). h4 PR next. h5, h6, t1, u1, c1, c2, c3, t2 built and reviewed (fixes in); u2 waits for u1 (close sits on the same screen). Owner rulings G-12 – G-16.
 > - 2026-12-09: **Phase 0 merged (PR #663, rebase, gate green).** cl1 PR next; h3 / h4 built and reviewed. Owner rulings G-10, G-11.
@@ -14,12 +15,14 @@ Plan: `08d-plan.md` (Plan v1.1 box wins). Spec: `docs/specs/08_Inventory_Costing
 | Check | State |
 |---|---|
 | Base | `origin/module-08c` @ `2b6c2281` → `module-08d-2` (owner 2026-12-09); main, module-02b-tk, module-08c, module-08d untouched |
+| Final 08c sync | `origin/module-08c` @ `baf5ede3` (final; module-02b-tk @ `5bd65b6d`) merged into `module-08d-2` (merge commit, owner 2026-12-09). New CI read (CLAUDE.md "Cloud sessions and CI"): golden service = `02-golden-service-a` … `-f` on fresh hubs, golden day one file, kiosk 6 + tablet-landscape 5 shards. 08d added no e2e / golden step (diff of `apps/client/e2e` empty), so nothing moves into a chunk |
+| **08d-2 pilot switch (G-20)** | **08d-2 pilot switch = roles editor.** Pilot setup par owner Owner aur Manager dono roles par 'Close daily sheet' untick karega, jab tak Z2 pass na ho. Z2 pass → wapas tick. Koi code switch nahi. (Cloud 0029 and the default roles grant `close-daily-sheet` to Owner and Manager, so without the untick close is ON. Unticked: the Close section is hidden and `CloseDailySheet` answers 403.) If Z2 passes before pilot setup, skip this step |
 | **08d-2 plan gate** ("08c merged", box item 12) | **met by this base** (08c built on it, `theoreticalUsage`, `partial_items`); 08d-2 is BUILT here. **Pilot switch-on:** 08d-2 goes on at the pilot only after the **Z2 perf** row passes: `theoreticalUsage` ≤ 50 ms on the owner's laptop (Part C C19, Dp-5) |
-| Hub migration number | last `0042_sale_cost.sql` → **0043** (re-check at PR time) |
-| Cloud migration number | last `0028_comp_chips_meal_people.sql` → **0029** (re-check at PR time) |
-| Spec numbers taken | 02b v1.0.49 / v1.0.50 / v1.0.51, 05 v1.0.74 / v1.0.75, 00 v1.17, 01a v2.16, 01b v1.18, 01c v1.6, Foundation v1.18. Part D §4.5 rows applied at approval are not re-applied |
+| Hub migration number | last `0042_sale_cost.sql` → **0043**. Re-checked at the final sync: module-08c newest 0042, module-02b-tk newest 0041 → 0043 still free |
+| Cloud migration number | last `0028_comp_chips_meal_people.sql` → **0029**. Re-checked at the final sync: module-08c newest 0028, module-02b-tk below 0028 → 0029 still free |
+| Spec numbers taken | 02b v1.0.49 / v1.0.50 / v1.0.51, 05 v1.0.74 / v1.0.75, 00 v1.17, 01a v2.16, 01b v1.18, 01c v1.6, Foundation v1.18. Part D §4.5 rows applied at approval are not re-applied. **Final sync:** 08d changed no spec file; 01c v1.6 (C-2, from the 08c base) is not taken on module-02b-tk (newest 01c v1.5) → no renumber; the Dp-20 widening (G-7) goes in 08 v1.4.2 |
 | Shared from 08c (imported, not copied) | `partial_items` + `CostItem` flags (costing.ts), memo `inventory/inputs.ts`, `divRound` (sale-cost.ts), `BUSINESS_DAY_NOT_FOUND`, `theoreticalUsage` (usage.ts) |
-| Known pre-existing e2e flakes | G-4 QA6-33, G-5 CR-3/CR-8, G-6 `02b-tk-qa4.spec.ts:128` (08c board): one fresh run (real commit), red again → stop + report |
+| Known pre-existing e2e flakes | G-4 QA6-33, G-5 CR-3/CR-8, G-6 `02b-tk-qa4.spec.ts:128`, G-7 reopen-bill CNIC (05) (08c board), F-1 held-round (below): one fresh run (real commit), red again → stop + report |
 | New flake **F-1** (2026-12-09, t1 PR #674) | `test client + packages (2/2)`: all 282 files / 2967 tests passed, then vitest exit 1 on an unhandled `ReferenceError: window is not defined` (react-dom scheduler) from `apps/client/src/features/staff/orders/order-screen/held-round.test.tsx` (owner 02b / 01d; untouched by 08d). Plain `module-08d-2` @ `73ce0b7d`: that file alone 15/15 green, no error → load-dependent teardown race (a render scheduled after the jsdom env is torn down). Owner: log + one fresh run (real commit); red again → stop + report. No test change |
 
 ## P0.0 gap sweep
@@ -51,6 +54,7 @@ Plan: `08d-plan.md` (Plan v1.1 box wins). Spec: `docs/specs/08_Inventory_Costing
 | G-17 | the 08a and 08b "today's cost" guards pin the i18n keys containing that text; S18 requires the 08d labels | allow / rename | **allow**: append only the S18 08d keys (u1 `inventory.todays_cost`; u2 `inventory.sheet.at_todays_cost`) with an [08d] S18 comment; later S18 keys go in AD-34 without asking → AD-34 |
 | G-18 | once today is opened, a previous day without a sheet was unreachable from the screen (S14 "closable next morning", §6.7 edge) | (a) `closable_day` on §6.6 / (b) hint only | **(a)**: additive `closable_day { business_day_id, business_date } \| null`, +0 statements (Dp-11 day row) → AD-35 |
 | G-19 | Dp-5's "Count again for the reopened day" has no wire signal | (a) static hint / (b) additive flag | **(a)**: static line on the Close section for close-daily-sheet holders → AD-36 |
+| G-20 | no built-in switch keeps 08d-2 off at the pilot (0029 + default roles grant `close-daily-sheet` to Owner / Manager) | roles untick / default-off code / decide later | **roles untick**: no code; pilot setup unticks 'Close daily sheet' on Owner and Manager until Z2 passes (Gates row, Z3 #12) |
 
 ## As-built decisions (AD)
 
@@ -94,7 +98,24 @@ Plan: `08d-plan.md` (Plan v1.1 box wins). Spec: `docs/specs/08_Inventory_Costing
 | AD-37 | u2 review (b) | a person holding only `view-reports` cannot open the Inventory screen (05a D-1: the five S15 keys), so cannot reach the sheet list in the pilot; Owner and Manager hold the keys by default; a reports-only path waits for the admin report (Dp-9, after the pilot) | u2 |
 | AD-38 | u2 | Close section + last-14 list on the Inventory screen (`features/inventory/close/`); list loads when opened; client also caps at 14 newest first; `view-reports` requires_approval shows the list (as c2); leftover = RecordWaste{cooked, business_day_id: D} + RecordCount{business_day_id: D, qty = count − wasted} computed, whole stock units only (never counted twice), payloads and ids kept until both answer, Cancel after a stored waste warns; "Close without a recount" only for raw after-count rows (Dp-4); "Difference" label (05 R5-49 bans "variance" in UI text); per-unit cost not shown, each value labelled by `unit_cost_source` (S18); has_sheet / later_sheet refusal refreshes; no admin pages (Dp-9), no re-close (Dp-7) | u2 |
 | AD-39 | F-1 | new flake (held-round teardown `window is not defined`, owner 02b / 01d) logged under Gates; one fresh run green (owner ruling); no test change | t1 |
+| AD-40 | final 08c sync | the six AD-12 files conflicted: 08c (02a v1.1.25 DN-78, `table_ordering` checkpoint) and 08d (Dp-13, `inventory` checkpoint) each moved the same 08c-base pin by +1; git kept one. Resolved to 08c base + 2 = pre-08c + 3 (sale_cost, table_ordering, inventory), both comments kept. One more pin outside AD-12: `inventory/count.int.test.ts` [08d #12] counts the registered projections (21 → 22) and the append totals (+1 each). Accounting table under the AD list | sync |
 | AD-19 | P0.6 | no re-sign-in after a day change in fixtures (token limit repeats) | P0.6 |
+
+### Statement-pin accounting at the final 08c sync (AD-40)
+
+pre-08c = before 08c k1; each step is one checkpoint UPDATE per append (00 M48): `sale_cost` (08c k1), `table_ordering` (02a v1.1.25 DN-78, via 08c sync 2), `inventory` (08d h1, Dp-13). Merged = pre-08c + 3. No pin moved by anything but these three.
+
+| File | Pin | pre-08c | 08c base `2b6c2281` (+sale_cost) | module-08c `baf5ede3` (+table_ordering) | module-08d-2 before sync (+inventory) | merged |
+|---|---|---|---|---|---|---|
+| alerts/deeplink-copy | raise / answer / closeMany | 46 / 56 / 44 | 47 / 57 / 45 | 48 / 58 / 46 | 48 / 58 / 46 | **49 / 59 / 47** |
+| alerts/deeplink-counts | rejectWithout / rejectWithAlso / rejectWithAlsoDropped | 66 / 76 / 68 | 67 / 77 / 69 | 68 / 78 / 70 | 68 / 78 / 70 | **69 / 79 / 71** |
+| alerts/downgraded-raise | approval, holders, named | 51 ×3 | 52 ×3 | 53 ×3 | 53 ×3 | **54 ×3** |
+| auth/device-waiting | `TODAY_APPROVE` | 42 | 43 | 44 | 44 | **45** |
+| inventory/z1-gaps-submit | `PRE_08C_APPEND` {1, 3} (the pre-08c append; sale_cost is its own `+1` below it) | 25 / 29 | 25 / 29 | 26 / 30 | 26 / 30 | **27 / 31** |
+| tables/call-waiter | `counter.count` | 46 | 47 | 48 | 48 | **49** |
+| inventory/count [08d #12] (08d's own) | checkpoints / append first / three | — | — | — | 21 / 28 / 37 | **22 / 29 / 38** |
+
+z1-gaps-submit's `PRE_08C_APPEND` excludes sale_cost by name, so it is pre-08c's own figure + table_ordering + inventory; its sale_cost claim (`+ 1`) is unchanged.
 
 ## Tasks
 
@@ -210,4 +231,5 @@ All other AD rows above (AD-1 – AD-39) are as-built choices inside the spec's 
 9. Lost reply → retry: one entry on the hub (same `command_id`), also after closing and reopening the app.
 10. Owner app: "Weigh on receipt", "Count pieces on receipt", "Count daily", the two thresholds, roles editor "Undo own entries" placement.
 11. A device with 7 screens (G-1).
+12. Pilot switch (G-20): with 'Close daily sheet' unticked on Owner and Manager, the Close section is hidden on the Inventory screen and `CloseDailySheet` answers 403. Skip if Z2 passed before pilot setup.
 
