@@ -455,7 +455,8 @@ describe('/admin/approve form (05a §6.3, §8, D-3; plan task 33)', () => {
     const sent: Array<Record<string, unknown>> = [];
     const page = await runPage(html, { session, fetch: realFetch(hub, sent) });
     await page.click(page.find('device_type')!.children[1]!);
-    expect(page.find('screens')!.children.map((el) => el.value)).toEqual(['dine_in', 'takeaway', 'parking', 'cashier', 'pass', 'manager']);
+    // [08d P0.5] seventh screen key (G-2)
+    expect(page.find('screens')!.children.map((el) => el.value)).toEqual(['dine_in', 'takeaway', 'parking', 'cashier', 'pass', 'manager', 'inventory']);
     page.find('display_code')!.value = req.display_code;
     await page.click(tile(page, 'screens', 'pass'));
     expect(page.find('point_id')!.children.map((el) => el.value)).toEqual(['P1']); // P_OLD is archived
