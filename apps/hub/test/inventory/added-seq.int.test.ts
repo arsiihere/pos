@@ -9,6 +9,7 @@ import { runMigrations } from '../../src/db/migrate';
 import { registerHubProjections } from '../../src/lib/boot';
 import { fixedClock, T } from '../../src/lib/clock';
 import { createProjectionRegistry } from '../../src/projections/registry';
+import { INVENTORY_MIGRATION, undoInventory0043 } from '../db/inventory-0043';
 import { SALE_COST_MIGRATION, undoSaleCost0042 } from '../db/sale-cost-0042';
 import { freshDb } from '../helpers/db';
 import { createTestHub, type TestHub } from '../helpers/test-hub';
@@ -84,12 +85,13 @@ describe('[08c #36] order_lines.added_seq (02b O-3)', () => {
     hub.deps.db.prepare('VACUUM INTO ?').run(file);
     const copy = openDb(file);
     cleanups.push(() => { copy.close(); });
+    undoInventory0043(copy); // 08d §5.2: 0043 runs after it (undone first)
     undoSaleCost0042(copy);
     copy.prepare('DELETE FROM migration_checksums WHERE version >= 42').run();
     copy.pragma('user_version = 41');
     const others = copy.prepare("SELECT * FROM projection_checkpoints WHERE projection <> 'orders' ORDER BY projection").all();
 
-    expect(await runMigrations(copy, { dir: migrations, clock: fixedClock(T) })).toEqual({ from: 41, to: 42, applied: [SALE_COST_MIGRATION] });
+    expect(await runMigrations(copy, { dir: migrations, clock: fixedClock(T) })).toEqual({ from: 41, to: 43, applied: [SALE_COST_MIGRATION, INVENTORY_MIGRATION] });
     expect(copy.prepare("SELECT COUNT(*) FROM projection_checkpoints WHERE projection = 'orders'").pluck().get()).toBe(0);
     expect(copy.prepare("SELECT * FROM projection_checkpoints WHERE projection <> 'orders' ORDER BY projection").all()).toEqual(others);
     expect([...storedSeqs(copy).values()].every((v) => v === null)).toBe(true); // no data UPDATE: the refold fills it

@@ -38,6 +38,9 @@ export interface StockItemRow {
   code: string | null;
   cost_category: StockItemWire['cost_category'];
   is_a_item: boolean;
+  // 08d C-1
+  must_weigh_on_receipt: boolean;
+  track_piece_count: boolean;
 }
 
 export interface StockItemBranchRow {
@@ -145,6 +148,9 @@ export function toStockItemWire(row: StockItemRow): StockItemWire {
     code: row.code,
     cost_category: row.cost_category,
     is_a_item: row.is_a_item,
+    // 08d C-1: the receiving fields are in the version input
+    must_weigh_on_receipt: row.must_weigh_on_receipt,
+    track_piece_count: row.track_piece_count,
   };
   return {
     stock_item_id: input.stock_item_id,
@@ -156,6 +162,8 @@ export function toStockItemWire(row: StockItemRow): StockItemWire {
     code: input.code,
     cost_category: input.cost_category,
     is_a_item: input.is_a_item,
+    must_weigh_on_receipt: input.must_weigh_on_receipt,
+    track_piece_count: input.track_piece_count,
     version: hash(input),
   };
 }

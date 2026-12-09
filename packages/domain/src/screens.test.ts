@@ -13,6 +13,7 @@ describe('device screens and permission lists', () => {
       'approve-void',
       'view-audit-log',
       'hand-over-unpaid', // 05a v1.0.7 L-1 (OR-7): approved on the manager's own listed device
+      'close-daily-sheet', // 05a v1.0.6 (08d D-1): the daily sheet's close, on a listed person's session
     ]);
   });
 
@@ -25,8 +26,13 @@ describe('device screens and permission lists', () => {
     expect(LISTED_ONLY_PERMISSIONS.filter((p) => (MONEY_PERMISSIONS as readonly string[]).includes(p))).toEqual([]);
   });
 
-  it('[05a §3.6] SCREEN_KEYS are the six keys in order', () => {
-    expect([...SCREEN_KEYS]).toEqual(['dine_in', 'takeaway', 'parking', 'cashier', 'pass', 'manager']);
+  it('[05a §3.6] SCREEN_KEYS are the seven keys in order (08d D-1: + inventory after manager)', () => {
+    expect([...SCREEN_KEYS]).toEqual(['dine_in', 'takeaway', 'parking', 'cashier', 'pass', 'manager', 'inventory']);
+  });
+
+  it('[08d P0.5] inventory is offered on every staff device type, never on kds (05a v1.0.6 D-1)', () => {
+    for (const t of ['phone', 'tablet', 'cashier_kiosk'] as const) expect(screensOffered(t), t).toContain('inventory');
+    expect(screensOffered('kds')).not.toContain('inventory');
   });
 
   it('[05a §3.6] cashier is offered on cashier_kiosk and tablet only', () => {
@@ -37,7 +43,7 @@ describe('device screens and permission lists', () => {
 
   it('[05a §3.6] kds has no screens; others offer the rest', () => {
     expect(screensOffered('kds')).toEqual([]);
-    expect(screensOffered('phone')).toEqual(['dine_in', 'takeaway', 'parking', 'pass', 'manager']);
+    expect(screensOffered('phone')).toEqual(['dine_in', 'takeaway', 'parking', 'pass', 'manager', 'inventory']);
     expect(screensOffered('tablet')).toEqual([...SCREEN_KEYS]);
   });
 });

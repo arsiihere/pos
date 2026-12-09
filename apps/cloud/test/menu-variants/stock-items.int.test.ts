@@ -96,6 +96,8 @@ describe('01c stock items (§6.6, §6.7, §6.8)', () => {
       code: null,
       cost_category: 'food',
       is_a_item: false,
+      must_weigh_on_receipt: false, // [08d cl2] C-1: the two receiving fields, defaults
+      track_piece_count: false, // [08d cl2]
       version: expect.stringMatching(/^[0-9a-f]{64}$/),
     });
     expect(await versions()).toEqual(before.map((v) => v + 1));

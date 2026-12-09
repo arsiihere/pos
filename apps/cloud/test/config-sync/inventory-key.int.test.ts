@@ -327,7 +327,7 @@ describe('[08b §5.3, B15] snapshot inventory key', () => {
 
     // (b) active items, every kind, by stock_item_id in code-point order
     const active = (
-      await sql(`SELECT stock_item_id, kind, name, code, stock_unit, cost_category, is_a_item FROM stock_items WHERE tenant_id = $1 AND archived_at IS NULL`)
+      await sql(`SELECT stock_item_id, kind, name, code, stock_unit, cost_category, is_a_item, must_weigh_on_receipt, track_piece_count FROM stock_items WHERE tenant_id = $1 AND archived_at IS NULL`) // [08d cl1] + 0029's two fields
     ).rows.sort((a, b) => byCodePoint(a.stock_item_id, b.stock_item_id));
     expect(key.items).toEqual(active);
     expect(key.items.map((i) => i.stock_item_id)).not.toContain(gone);
@@ -339,6 +339,8 @@ describe('[08b §5.3, B15] snapshot inventory key', () => {
       stock_unit: 'g',
       cost_category: 'food',
       is_a_item: true,
+      must_weigh_on_receipt: false, // [08d cl1] 0029 defaults
+      track_piece_count: false,
     });
 
     // (d) units: the latest per name in the item's current base; factors as strings (m-16)
@@ -619,9 +621,11 @@ describe('[08b #33, A-6] release: the pre-migration version gets the inventory k
     const snapshot = result.data.config!.snapshot as { config_version: number; inventory: InventorySnapshot };
     // The full migration folder includes the every-branch bumps from 0019, 0021 and 0027 (01a v2.15 CS-2).
     // 0028 (08c C§5.2) bumps every branch once more. [08c §5.2 release bump]
-    expect(snapshot.config_version).toBe(pre + 4);
+    // 0029 (08d D§5.1) bumps every branch once more. [08d §5.1 release bump]
+    expect(snapshot.config_version).toBe(pre + 5);
     expect(InventorySnapshotSchema.parse(snapshot.inventory)).toEqual({
-      items: [{ stock_item_id: 's2', kind: 'ingredient', name: 'Beef', code: null, stock_unit: 'g', cost_category: 'food', is_a_item: false }],
+      // [08d #32] after 0029 the hub receives the new body: items carry the two receiving fields (0029 defaults)
+      items: [{ stock_item_id: 's2', kind: 'ingredient', name: 'Beef', code: null, stock_unit: 'g', cost_category: 'food', is_a_item: false, must_weigh_on_receipt: false, track_piece_count: false }],
       units: [],
       prices: [],
       yields: [],

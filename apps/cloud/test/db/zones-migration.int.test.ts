@@ -83,7 +83,8 @@ describe('[01a §5.2] cloud migration 0009_zones.sql', () => {
     // ⚠️ 01a v2.7.5 MD-3 (STAB-7): 0017_max_delay.sql bumps every branch once more → 4.
     // 0019 (08b A-6), 0021 (01a v2.11 MG-1) and 0027 (01a v2.15 CS-2) each bump every branch.
     // 0028 (08c C§5.2) bumps every branch once more → 8. [08c §5.2 release bump]
-    expect((await q(`SELECT DISTINCT config_version::int AS v FROM branches`)).rows).toEqual([{ v: 8 }]);
+    // 0029 (08d D§5.1) bumps every branch once more → 9. [08d §5.1 release bump]
+    expect((await q(`SELECT DISTINCT config_version::int AS v FROM branches`)).rows).toEqual([{ v: 9 }]);
   });
 
   it('[01a A-1] zones: name 1–40 characters, a same-branch floor, unique active name per floor (case-insensitive)', async () => {

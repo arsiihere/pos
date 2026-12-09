@@ -35,6 +35,9 @@ const ENGINE_DEFAULTS = {
   takeaway_slip_on_send: true,
   show_part_times_to_customers: true, // ⚠️ 01a v2.7.3 §5.2a PT-1 (STAB-5)
   max_delay_default_ms: 300_000, // ⚠️ 01a v2.7.5 §5.2a MD-2 (STAB-7)
+  // ⚠️ 08d v1.0 (01b row B-2, 01a row A-1; 08 Part D S16, §5.1): the variance thresholds, cloud column defaults.
+  inventory_variance_pct_bp: 300,
+  inventory_variance_value_minor: 50_000,
 };
 
 describe('GET / PATCH /v1/admin/branches/:branch_id/settings (01b §6.10, B16)', () => {
