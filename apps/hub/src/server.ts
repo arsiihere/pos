@@ -28,6 +28,7 @@ import { registerReceiveGoods } from './inventory/commands/receive-goods.js';
 import { registerReceiveTransfer } from './inventory/commands/receive-transfer.js';
 import { registerRecordWaste } from './inventory/commands/record-waste.js';
 import { registerRecordCount } from './inventory/commands/record-count.js';
+import { registerCloseDailySheet } from './inventory/commands/close-daily-sheet.js';
 import { registerInventoryDayQuery } from './inventory/queries/inventory-day.js';
 import { registerAppUpdateRoutes } from './app-update/routes.js';
 import { registerAdminBootstrapRoutes } from './auth/admin-bootstrap.js';
@@ -253,6 +254,7 @@ export function buildHubServer(deps: HubDeps, options: BuildHubOptions = {}): Fa
   registerFoodCostQueries(app); // 08 Part C §6.5, §6.6 (00 H-1): GET /admin/queries/food-cost-days, food-cost-day
   registerReceiveGoods(app); registerReceiveTransfer(app); registerRecordWaste(app); // 08 Part D §6.1–§6.3 (08d h3): the moves
   registerRecordCount(app); // 08 Part D §6.4 RecordCount (08d h4)
+  registerCloseDailySheet(app); // 08 Part D §6.7 CloseDailySheet (08d c1)
   registerInventoryDayQuery(app); // 08 Part D §6.6 GET /queries/inventory-day (08d h6)
   registerUiAssets(app);
   // §7.1: the built /admin/stock page; no credentials, like 00's admin pages (M79).
