@@ -16,7 +16,7 @@ import { MONEY_DIR, money } from '../money';
 import './styles';
 import { CARD_CODE_MAX, REFERENCE_MAX, cardCodeOk, referenceLength, typedCardCode, typedReference } from '../../../billing/reference';
 import { dt } from '../../../desk/i18n';
-import { followReceipt, receiptStateOf, receiptText, type ReceiptState } from '../../../desk/PayCol';
+import { followReceipt, methodName, receiptStateOf, receiptText, type ReceiptState } from '../../../desk/PayCol';
 import { TkIco } from './icons';
 
 // 02b-TK C3-1 (05 v1.0.34 §6.1, §6.9, §6.12, B12, B16; frames PayCash, PayCashShort, PayCard, PayDone, PayError,
@@ -532,7 +532,8 @@ export function PayPanel({ target, onLater, onDone, onClosed, fixed, onPaying }:
             <button key={m.mode_id} type="button" className={m.mode_id === mode.mode_id ? 'tk-mode is-sel' : 'tk-mode'} aria-pressed={m.mode_id === mode.mode_id} onClick={() => pickMode(m)}>
               {/* frame PayCash: an icon on each way to pay */}
               <TkIco name={m.payment_class === 'cash' ? 'cash' : m.kind === 'wallet' || /qr|raast/i.test(m.name) ? 'qr' : 'card'} />
-              <bdi>{m.name}</bdi>
+              {/* ⚠️ 05 v1.0.79 QA18-7: the cash desk's method name — Cash / Card / Bank in the reader's language, the bank as named */}
+              <bdi>{methodName(m as Mode & { wallet?: string | null })}</bdi>
             </button>
           ))}
         </div>
