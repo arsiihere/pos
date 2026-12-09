@@ -709,6 +709,20 @@ describe('X / Z report', () => {
     expect(lineWith(doc, 'wastage')).toMatch(/ 191$/);
     expect(lineWith(doc, 'no disposition')).toMatch(/ 50$/);
   });
+
+  it('[05 v1.0.76 QA17 NIT 29] the 5% on wallets and card is "digital", never "card"', () => {
+    const r = buildReportDoc(report({ sales: { ...report().sales, taxes: [{ tax_code: 'PST', label: 'PST', tax_profile_id: 'tp1', payment_class: 'digital', rate_bp: 500, tax_minor: 5_000 }] } }), names, ctx(48));
+    expect(lineWith(r, 'PST 5% digital')).toMatch(/ 50$/);
+    expect(texts(r).some((x) => /% card\b/.test(x))).toBe(false);
+  });
+
+  it('[05 v1.0.76 QA17 NIT 42] a discount nobody had to approve reads "Zain · direct", never "Zain / - Direct"', () => {
+    const entries = [{ requester_staff_id: 's1', approver_staff_id: null, method: 'direct', value_minor: 20_100 }];
+    const r = buildReportDoc(report({ sales: { ...report().sales, discounts: { ...report().sales.discounts, entries } } }), names, ctx(48));
+    expect(texts(r).some((x) => /^  Bilal \/ - Direct/.test(x))).toBe(false);
+    expect(lineWith(r, '  Bilal · direct')).toMatch(/ 201$/);
+    expect(lineWith(buildReportDoc(report(), names, ctx(48)), '  Bilal / Arslan')).toMatch(/ 100$/);
+  });
 });
 
 describe('[05 v1.0.54 QA5] the day report slip: its number, cash-only expected, spec words, labels, whole rupees', () => {
