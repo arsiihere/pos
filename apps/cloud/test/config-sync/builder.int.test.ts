@@ -208,6 +208,8 @@ describe('buildSnapshot', () => {
         takeaway_slip_on_send: true,
         max_delay_default_ms: 300_000, // ⚠️ 01a v2.7.5 §5.2a MD-2, MD-5 (STAB-7): always sent
         comp_reason_chip_kinds: ['guest_comp', 'remake_quality', 'remake_quality', 'guest_comp'], // [08c A-1] 0028's default
+        inventory_variance_pct_bp: 300, // [08d cl1] A-1 / S16: 0029's defaults, an int on the wire
+        inventory_variance_value_minor: 50_000,
       },
       goes_with: [],
       meal_people: [], // [08c A-2] always sent; none in this tenant

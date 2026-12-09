@@ -619,7 +619,8 @@ describe('[08b #33, A-6] release: the pre-migration version gets the inventory k
     const snapshot = result.data.config!.snapshot as { config_version: number; inventory: InventorySnapshot };
     // The full migration folder includes the every-branch bumps from 0019, 0021 and 0027 (01a v2.15 CS-2).
     // 0028 (08c C§5.2) bumps every branch once more. [08c §5.2 release bump]
-    expect(snapshot.config_version).toBe(pre + 4);
+    // 0029 (08d D§5.1) bumps every branch once more. [08d §5.1 release bump]
+    expect(snapshot.config_version).toBe(pre + 5);
     expect(InventorySnapshotSchema.parse(snapshot.inventory)).toEqual({
       items: [{ stock_item_id: 's2', kind: 'ingredient', name: 'Beef', code: null, stock_unit: 'g', cost_category: 'food', is_a_item: false }],
       units: [],
