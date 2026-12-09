@@ -293,7 +293,7 @@ test('[05 v1.0.56 L6 R5-52] QA QAS000015 (slip 038): a bill split between two pe
     const lines = receipt!.split('\n');
     const lineOf = (name: string) => lines.find((l) => l.includes(name)) ?? '';
     for (const name of [run.items.main.name, run.items.drink.name]) {
-      expect(lineOf(name), name).toMatch(new RegExp(`^1/2 ${name}`));
+      expect(lineOf(name), name).toMatch(new RegExp(`^1/2 of 1 ${name}`)); // ⚠️ 05 v1.0.76 QA17 NIT 41: "1/2 of 1 Paye"
       expect(receipt, name).not.toMatch(new RegExp(`^\\s*1 ${name}`, 'm'));
     }
   } finally {

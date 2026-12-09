@@ -53,25 +53,29 @@ export function slipFacts(row: AlertRow, book: Pick<TokenBook, 'get'> | null): {
  * ⚠️ 01d v1.3.11 §8.1 B01 (owner 2026-11-29 QA-R4, UX-8): on the takeaway screen the stack never covers the menu tiles —
  * while it shows, the menu leaves room under its tiles as deep as the stack reaches into it (its box measured on every
  * render and resize), so the tile area ends above the stack.
+ * ⚠️ 01d v1.3.27 #132 (board G-6, lead 9 Dec): the room is the same whatever room is set now — the menu is measured
+ * WITHOUT it, in the same synchronous pass that writes it (no paint in between). It used to subtract the room it had set
+ * from a menu of fixed height, so each write fed back through the resize observer: room on, room off, every other frame
+ * (tiles under the banner ~half the time until the banner hid itself).
  */
 function useMenuRoom(stack: { current: HTMLDivElement | null }, on: boolean, count: number): void {
   useLayoutEffect(() => {
     const menu = document.querySelector<HTMLElement>('.osc--tk .menu');
     if (menu === null) return;
-    // measured without the room it set itself (a menu that grows with its padding would otherwise feed back), and
-    // written only when the room changes, so it never re-lays the screen out on its own
     const fit = () => {
       const el = stack.current;
-      const set = parseFloat(menu.style.paddingBottom || '0') || 0;
       let want = 0;
       if (on && el !== null && el.childElementCount > 0) {
+        // measured with no room (restored below before anything paints), so the answer never depends on the last one
+        menu.style.paddingBottom = '';
         const a = el.getBoundingClientRect();
         const b = menu.getBoundingClientRect();
         const across = a.left < b.right && a.right > b.left;
-        const into = b.bottom - set - a.top;
+        const into = b.bottom - a.top;
         if (across && into > 0 && a.top > b.top) want = Math.ceil(into) + 8;
       }
-      if (Math.abs(want - set) > 1) menu.style.paddingBottom = want === 0 ? '' : `${want}px`;
+      const next = want === 0 ? '' : `${want}px`;
+      if (menu.style.paddingBottom !== next) menu.style.paddingBottom = next;
     };
     fit();
     // follows the stack's and the menu's sizes (a banner in or out, a resize); not every render (the clock ticks)

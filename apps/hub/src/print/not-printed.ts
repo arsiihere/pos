@@ -15,15 +15,24 @@ import type Database from 'better-sqlite3';
 export const NOT_PRINTED_WHEN = (j: string, pr: string): string =>
   `(${j}.attempts > 0 OR ${pr}.last_error IS NOT NULL OR EXISTS (SELECT 1 FROM alerts pa WHERE pa.alert_id = ${pr}.problem_alert_id AND pa.state = 'open'))`;
 
+// ⚠️ 03c v1.0.29 PQ17-1 (QA17-3): a kitchen / reprint job that ended without paper (cancelled with a print_fold_skips row
+// named by its job id: a render failure, or a printer-only station's job with a live line left empty) is NOT PRINTED too,
+// until a later kitchen / reprint job of its ticket is acked (a Reprint). `j` = the job, `alive` = the other rule.
+export const KITCHEN_NOT_PRINTED = (j: string, alive: string): string =>
+  `((${j}.acked_at IS NULL AND ${j}.cancelled_at IS NULL AND ${alive})
+    OR (${j}.cancelled_at IS NOT NULL AND EXISTS (SELECT 1 FROM print_fold_skips nk WHERE nk.event_id = ${j}.job_id)
+        AND NOT EXISTS (SELECT 1 FROM print_jobs later WHERE later.ticket_id = ${j}.ticket_id AND later.kind IN ('kitchen', 'reprint')
+                          AND later.acked_at IS NOT NULL AND later.cancelled_at IS NULL AND later.created_at >= ${j}.created_at)))`;
+
 const NOT_PRINTED = `SELECT tl.order_item_id, p.name AS printer_name
   FROM print_jobs pj
   JOIN ticket_lines tl ON tl.ticket_id = pj.ticket_id
   LEFT JOIN station_outputs so ON so.station_id = pj.station_id
   JOIN printers p ON p.printer_id = COALESCE(pj.printer_id, so.printer_id)
   LEFT JOIN printer_runtime pr ON pr.printer_id = p.printer_id
- WHERE pj.kind = 'kitchen' AND pj.acked_at IS NULL AND pj.cancelled_at IS NULL
+ WHERE pj.kind = 'kitchen'
    AND pj.order_id IN (SELECT value FROM json_each(@orders))
-   AND ${NOT_PRINTED_WHEN('pj', 'pr')}
+   AND ${KITCHEN_NOT_PRINTED('pj', NOT_PRINTED_WHEN('pj', 'pr'))}
  ORDER BY p.name, tl.order_item_id`;
 
 export interface NotPrinted {

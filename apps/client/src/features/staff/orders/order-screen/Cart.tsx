@@ -123,13 +123,23 @@ export const groupWords = (takeaway: boolean, withCounter: boolean, asked: boole
   return asked && key === 'cart.all_together' ? null : t(key);
 };
 
+/**
+ * ⚠️ 02b v1.0.52 DN-B64 (QA17-21): each group head's words, or 'skip' — a dine-in group of counter lines only (served as
+ * ready: the kit's drinks and sweets, each its own group) heads "From the counter", once for the run of them; a
+ * takeaway and every other group keep `groupWords`.
+ */
+export function groupHeads(config: BranchConfig, groups: ReadonlyArray<{ group: CartGroup; lines: readonly LineView[] }>, takeaway: boolean, asked: boolean): Array<string | null> {
+  const counterOnly = (x: { group: CartGroup; lines: readonly LineView[] }) => !takeaway && x.group.kind === 'promise' && x.lines.length > 0 && x.lines.every((v) => counterLine(config, v));
+  return groups.map((x, i) => (counterOnly(x) ? (i > 0 && counterOnly(groups[i - 1]!) ? 'skip' : t('cart.from_counter')) : groupWords(takeaway, x.lines.some((v) => counterLine(config, v)), asked)));
+}
+
 /** a cart line of an item made at the counter station (Ready at once: drinks, sweets) */
 export function counterLine(config: BranchConfig, v: LineView): boolean {
   const item = config.items.find((i) => i.item_id === v.line.item_id);
   return item !== undefined && config.stations.some((s) => s.station_id === item.station_id && (s as { is_counter?: boolean }).is_counter === true);
 }
 
-function GroupHead({ group, utcOffsetMs, takeaway, withCounter = false, asked = false }: { group: CartGroup; utcOffsetMs: number; takeaway: boolean; withCounter?: boolean; asked?: boolean }) {
+function GroupHead({ group, utcOffsetMs, takeaway, words }: { group: CartGroup; utcOffsetMs: number; takeaway: boolean; words: string | null }) {
   // ⚠️ 02b v1.0.42 DN-G7 (frame OrderNaanAfter): "After karahi · hot" — no promise of its own (you send it)
   if (group.kind === 'after')
     return (
@@ -153,7 +163,7 @@ function GroupHead({ group, utcOffsetMs, takeaway, withCounter = false, asked = 
     return (
       <li className="grp">
         <Ico name={takeaway ? 'pot' : 'clock'} />
-        {groupWords(takeaway, withCounter, asked)}
+        {words}
         <span className="end" dir="ltr">
           <b className="num">{timeText(group.promise_ms, utcOffsetMs)}</b>
         </span>
@@ -162,7 +172,7 @@ function GroupHead({ group, utcOffsetMs, takeaway, withCounter = false, asked = 
   return (
     <li className="grp">
       <Ico name={takeaway ? 'pot' : 'clock'} />
-      {groupWords(takeaway, withCounter, asked)}
+      {words}
     </li>
   );
 }
@@ -174,6 +184,7 @@ export function sendLabel(p: { problems: number; primary?: string | undefined })
 export function CartList(p: Pick<CartProps, 'config' | 'unitOf' | 'utcOffsetMs' | 'groups' | 'actions' | 'qchips' | 'notSent'> & { phoneTakeaway?: boolean; takeaway?: boolean; asked?: boolean }) {
   // L-CLIENT-6a item 5 (frames HomeKiosk, CartTimeDelta): every takeaway line carries its − n + stepper
   const takeaway = p.takeaway === true || p.phoneTakeaway === true;
+  const heads = groupHeads(p.config, p.groups, takeaway, p.asked === true); // ⚠️ 02b v1.0.52 DN-B64
   return (
     <ul className="lines">
       {p.groups.length === 0 && (
@@ -185,7 +196,7 @@ export function CartList(p: Pick<CartProps, 'config' | 'unitOf' | 'utcOffsetMs' 
         </li>
       )}
       {p.groups.map(({ group, lines }, i) => [
-        <GroupHead key={`g${i}`} group={group} utcOffsetMs={p.utcOffsetMs} takeaway={takeaway} withCounter={lines.some((v) => counterLine(p.config, v))} asked={p.asked === true} />,
+        heads[i] === 'skip' ? null : <GroupHead key={`g${i}`} group={group} utcOffsetMs={p.utcOffsetMs} takeaway={takeaway} words={heads[i] ?? null} />,
         ...lines.map((v) => <CartLineRow key={v.line.key} view={v} config={p.config} unitOf={p.unitOf} utcOffsetMs={p.utcOffsetMs} actions={p.actions} qchips={p.qchips === true} alwaysStepper={takeaway} />),
         ...(group.kind === 'after' && p.notSent !== undefined && lines.some((v) => v.line.not_sent !== undefined) ? [<NotSentBar key="ns" a={p.notSent} />] : []),
       ])}

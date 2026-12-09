@@ -3,6 +3,9 @@
 // engine plans them, 03a v1.2.14 §3.3; the `orders` projection clears `held`). Order: the order (404 ORDER_NOT_FOUND;
 // cancelled → 404 too) → its bill paid (billed) → 409 BILL_NOT_OPEN `{ bill_id: null, state: 'closed' }` (05 S6's Paid
 // fired it already) → not held (sent before) → `{ sent: false }`, no event (a retry is harmless). 1 statement.
+// ⚠️ 02b v1.0.52 DN-B61 (QA17-39, lead ruling 9 Dec): `at_pay: true` = Send now in the desk's pay prompt (05 QA14-12
+// ruling A): the round also fires now, whole, one FireDispatched `paid: true` per station (PAID on its ticket), in this
+// transaction. Without it (the tablet, the desk outside the prompt) the engine plans it and a later Paid leaves it be.
 import { DomainError } from '@pos/domain';
 import { planHeldSend, type EngineState } from '@pos/engine';
 import type { EventDraft, HeldOrderSentPayload } from '@pos/events';
@@ -10,9 +13,10 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { defineCommand, type CommandCtx } from '../../commands/registry.js';
 import { commandRegistry } from '../../commands/route.js';
+import { fireHeldAtPay } from '../../billing/unsent.js';
 import { readyAtAccept } from '../ready-at-accept.js';
 
-export const SendHeldOrderPayload = z.object({ order_id: z.string().min(1) }).strict();
+export const SendHeldOrderPayload = z.object({ order_id: z.string().min(1), at_pay: z.literal(true).optional() }).strict(); // ⚠️ DN-B61: + at_pay
 type SendPayload = z.infer<typeof SendHeldOrderPayload>;
 
 function sendHeldOrder(ctx: CommandCtx, p: SendPayload): { events: EventDraft[]; result: { order_id: string; sent: boolean } } {
@@ -43,7 +47,8 @@ function sendHeldOrder(ctx: CommandCtx, p: SendPayload): { events: EventDraft[];
     actor_id: ctx.actor.staffId,
     device_id: ctx.actor.deviceId,
   };
-  return { events: [event], result: { order_id: p.order_id, sent: true } };
+  const fires = p.at_pay === true && order !== undefined ? fireHeldAtPay(ctx, { order_type: order.order_type, order_id: p.order_id }) : [];
+  return { events: [event, ...fires], result: { order_id: p.order_id, sent: true } };
 }
 
 export const sendHeldOrderCommand = defineCommand({

@@ -300,3 +300,25 @@ describe('[05 v1.0.68 QA11 NIT] no "ordering" on a paid table', () => {
     expect(tileWho(tile({ lock, state: 'NEEDS_CLEANING' }), ME.staff_id)?.text).not.toMatch(/ordering/);
   });
 });
+
+describe('[02a v1.1.23 DN-74] a restored unsent order the sign-in did not open: "1 order not sent" on its tile', () => {
+  let m: Mounted;
+  afterEach(() => m.unmount());
+  const render = (unsent?: boolean) => {
+    m = mount();
+    m.render(<FloorTile tile={tile({ state: 'FREE', seating_id: null, holder: null, party_size: null, opened_at: null })} staffId={ME.staff_id} nowMs={NOW} onTap={() => {}} {...(unsent === undefined ? {} : { unsent })} />);
+    return m.container.querySelector<HTMLElement>('.dn-t')!;
+  };
+
+  it('the mark and the accessible name say "1 order not sent"; none without one', () => {
+    const el = render(true);
+    const mark = el.querySelector('[data-unsent-tile]');
+    expect(mark?.textContent).toBe(en['dn.send.unsent_back']);
+    expect(mark?.textContent).toBe('1 order not sent');
+    expect(el.getAttribute('aria-label')).toContain('1 order not sent');
+    m.unmount();
+    expect(render(false).querySelector('[data-unsent-tile]')).toBeNull();
+    m.unmount();
+    expect(render().querySelector('[data-unsent-tile]')).toBeNull();
+  });
+});

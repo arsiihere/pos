@@ -73,7 +73,8 @@ export function BillRow({ r, now, sel, quiet, dense, extras, onPick }: { r: Desk
         {dt('desk.badge.waiting')} · <Num>{`${extras?.waitedMin ?? age.min}′`}</Num>
       </Chip>,
     );
-  if (r.approved) chips.push(<Chip key="a" tone="ok" icon="check">{dt('desk.badge.approved')}</Chip>);
+  // ⚠️ 05 v1.0.76 QA17-9: the row says it is back (it keeps its place, no jump)
+  if (r.approved) chips.push(<Chip key="a" tone="ok" icon="check">{t('billing.desk.badge_back')}</Chip>);
   if (r.block_reasons.includes('void_pending')) chips.push(<Chip key="v" tone="warn" icon="warn">{dt('desk.badge.void')}</Chip>);
   else if (r.block_reasons.length > 0) chips.push(<Chip key="b" tone="warn" icon="warn">{dt('desk.badge.blocked')}</Chip>);
   if (r.ready) chips.push(<Chip key="r" tone="ok" icon="check">{dt('desk.badge.ready')}</Chip>);
@@ -162,8 +163,8 @@ export interface RailProps {
 
 export function Rail(p: RailProps) {
   const groups = groupRows(p.rows);
-  // D-2: a bill whose discount was just approved is back at the top of Waiting to pay
-  groups.asked = [...groups.asked.filter((r) => r.approved), ...groups.asked.filter((r) => !r.approved)];
+  // ⚠️ 05 v1.0.76 QA17-9 (was D-2 "back at the top"): an approved bill keeps its place — one order on every counter
+  // (oldest asked first by its original time); its "Back · approved" badge says it is back
   const ex = (r: DeskRow): RowExtras => ({
     ...(p.waitedMin?.[rowKey(r)] !== undefined ? { waitedMin: p.waitedMin[rowKey(r)] } : {}),
     ...(p.selAmount != null && p.selKey === rowKey(r) ? { amount: p.selAmount } : {}),
