@@ -346,7 +346,8 @@ export const reverseInventoryEntryCommand = defineCommand({
   payloadSchema: ReverseInventoryEntryPayload,
   sessionKind: 'both', // §6: the Inventory screen and the hub admin
   permission: 'reverse-inventory-entry', // static (pipeline, 403 before any read); the handler narrows it (S19)
-  hashOmit: ['note'], // 00 H-4: free text never reaches payload_hash
+  // 00 H-4: free text never reaches payload_hash; the replacement's through its union (G-13 a, registry resolvesToField)
+  hashOmit: ['note', 'replacement.supplier_name_freetext', 'replacement.from_label', 'replacement.note'],
   handle: (ctx, payload) => reverseEntry(ctx, payload),
 });
 
