@@ -3,6 +3,7 @@
 Plan: `08d-plan.md` (Plan v1.1 box wins). Spec: `docs/specs/08_Inventory_Costing_Spec_v1.4.md` **Part D** (= 08d v1.0 + v1.0.1 patch Dp-1 – Dp-23; unchanged in 08 v1.4.1, PR #662), Part C §4.2–§4.4 (R-c `theoreticalUsage`), Part B P-5. Integration branch: **`module-08d-2`** (see Gates). Only the integrator (orchestrator session) edits this file.
 
 > **Status (owner summary, newest first):**
+> - 2026-12-09: **Phase 0 merged (PR #663, rebase, gate green).** cl1 PR next; h3 / h4 built and reviewed. Owner rulings G-10, G-11.
 > - 2026-12-09: Phase 0 PR opened (P0.2–P0.6 + G-1/G-2 out-of-row + G-6/G-7 amends). cl1, h1, h2 built and reviewed, stacked on it; cl2 in progress. Owner rulings G-1 – G-9 below.
 > - 2026-12-09: `module-08d-2` created at `origin/module-08c` @ `2b6c2281` (08c + module-02b-tk @ `7002cb18`). `origin/module-08d` (@ `48e67696`) sits on an older `module-02b-tk` base, so per the owner's instruction a new name was taken (no force push). Phase 0 started.
 
@@ -34,6 +35,8 @@ Plan: `08d-plan.md` (Plan v1.1 box wins). Spec: `docs/specs/08_Inventory_Costing
 | G-6 | the projection read item kind from the current config (boot catch-up runs before config) | (a) fold ignores kind / (b) kind on event / (c) refuse priced packets | **(a)**; cooked from the day's frozen set → AD-14 |
 | G-7 | `stock_unit` can change (untick → change → retick, or kind change) and mix units in the fold | (b) freeze `stock_unit` on event lines / (a) / (c) | **(b)**: required on every inventory event line; fold restarts on a unit change; sheet → `baseline` (existing state, no new UI); Dp-20 widened to before OR after → AD-15 |
 | G-8 | cl2: 08a's own `STOCK_ITEM_COLUMNS` (cloud `inventory/repository.ts:40`) lacks the 2 new columns → detail GET 500 | allow 1 line / stop | **Allow** → AD-16 |
+| G-10 | the fold sees a unit change only when a step arrives in the new unit (config change is not an event) | (a) step-seen + read guard / (b) config-change floor | **(a)**: every read compares the fold's `stock_unit` with the item's current unit; mismatch → no history (menu cost, sheet baseline); `stateForUnit` → AD-20 |
+| G-11 | a count with no `business_day_id` when no day exists (or every day has a sheet): spec silent | keep 404 `{business_day_id: null}` / `BUSINESS_DAY_NOT_OPEN` | **keep 404 `{null}`**: Dp-10 also covers "no day to count on" → AD-21 |
 | G-9 | Dp-20 / 01c C-2 breaks 08a #29, 08a #13, 08b #22 (change an A-item's unit on purpose) | (a) untick first / (b) expect 422 | **(a)** → AD-16 |
 
 ## As-built decisions (AD)
@@ -58,6 +61,13 @@ Plan: `08d-plan.md` (Plan v1.1 box wins). Spec: `docs/specs/08_Inventory_Costing
 | AD-16 | G-8 / G-9 | cloud `inventory/repository.ts:40` column list + 2 columns; 08a #29, 08a #13, 08b #22 untick `is_a_item` first. Cross-spec 08a | cl2 |
 | AD-17 | P0.4 choices | cooked waste is a cost no-op (S19 over §5.2); a null recount does not un-anchor; `max_seen` from a typo count is an accepted risk; negative qty → 0n only where the spec says ≥ 0 | P0.4 |
 | AD-18 | event checks not in the spec | proposed, NOT applied: unit_cost ≥ 0; entered null ⇔ qty null; waste note min 1; excluded ⊆ required | P0.3 |
+| AD-20 | G-10 | `stateForUnit` (domain); h2 `historyInUnit` in `todaysCost` and `guardLargeQuantity(line, row, currentUnit)`; c1 sheet baseline on mismatch | P0.4, h2, c1 |
+| AD-21 | G-11 | h4 answers 404 `BUSINESS_DAY_NOT_FOUND {business_day_id: null}` with no countable day | h4 |
+| AD-22 | Phase 0 review | event ranges spec-exact: sheet quantities only ≤ 10⁹ (no ≥ 0); `TodaysCostWire` `-?\d+`; leading-zero money strings accepted; `LineNo` / `from_label` min / `coverage_bp` ranges removed; 'other' waste needs a note present (§3.3, blank allowed); `actual_usage` / `variance_qty` uncapped (differences of capped values); `compareSteps` tiebreak `line_no`; V4 `engine_settings` variance keys moved to cl1 (gate); P0.5 commit message still names `staff.ts` (B-2 moved to cl1, AD-11) | P0.3, P0.4, P0.5 |
+| AD-23 | h1 | `stock_unit` + `line_no` on projection rows; cost row `stock_unit`, `unit_from_seq`; day set inserted before the history row; replacement fallback warns once per event; waste row `line_no` 0; reversal recompute sets `unit_from_seq` to the first remaining step | h1 |
+| AD-24 | cl2 | receiving-field 400s at the stored flag's path; version hash gains the 2 fields (one 409 CONFIG_STALE per item after deploy); `ItemSections.test.tsx` fixture (u0-row file) completed | cl2 |
+| AD-25 | h4 | Dp-7 replaces the plan row's "sheeted-day manager rule" (409 `has_sheet` for everyone); default day = latest opened day without sheet (§6.4); `entered.unit_name` as typed; `confirm_large` as sent; local meter (08c `meterCommand` sees only appends inside `handle`) | h4 |
+| AD-26 | h3 | `hashOmit` on free-text fields (00 H-4); transfers apply the S4 weigh rule (§6.2 "script as 6.1"); result `todays_cost` from `stepItemCost` on the state read (no extra read); Dp-4 error order 404 → 409 → 403; `price_total_minor` stored canonical; `from_label` "" accepted (spec ≤ 40 only) | h3 |
 | AD-19 | P0.6 | no re-sign-in after a day change in fixtures (token limit repeats) | P0.6 |
 
 ## Tasks
@@ -66,17 +76,17 @@ Plan: `08d-plan.md` (Plan v1.1 box wins). Spec: `docs/specs/08_Inventory_Costing
 |---|---|---|---|---|
 | P0.0 gap sweep | 0 | — | — | done |
 | P0.1 cut + board | 0 | `module-08d-2` | — | done |
-| P0.2 stream type + errors | 0 | `lane-p0/phase0-08d-pr` | (Phase 0 PR) | PR open |
-| P0.3 events + wires | 0 | `lane-p0/phase0-08d-pr` | (Phase 0 PR) | PR open |
-| P0.4 pure mwa / sheet | 0 | `lane-p0/phase0-08d-pr` | (Phase 0 PR) | PR open |
-| P0.5 permissions / screens / settings / snapshot | 0 | `lane-p0/phase0-08d-pr` | (Phase 0 PR) | PR open |
-| P0.6 fixtures | 0 | `lane-p0/phase0-08d-pr` | (Phase 0 PR) | PR open |
-| cl1 cloud migration | C | `lane-C/cl1-08d-r2` | | built, 2 reviews done |
-| cl2 cloud fields + settings + snapshot | C | `lane-C/cl2-08d` | | building |
-| h1 hub migration + projection | H | `lane-H/h1-08d-r2` | | built, reviewed; G-7 (-r3) next |
-| h2 items + cost | H | `lane-H/h2-08d-r2` | | built, reviewed; G-7 next |
-| h3 moves | H | | | |
-| h4 counts | H | | | |
+| P0.2 stream type + errors | 0 | `lane-p0/phase0-08d-pr` | #663 | merged |
+| P0.3 events + wires | 0 | `lane-p0/phase0-08d-pr` | #663 | merged |
+| P0.4 pure mwa / sheet | 0 | `lane-p0/phase0-08d-pr` | #663 | merged |
+| P0.5 permissions / screens / settings / snapshot | 0 | `lane-p0/phase0-08d-pr` | #663 | merged |
+| P0.6 fixtures | 0 | `lane-p0/phase0-08d-pr` | #663 | merged |
+| cl1 cloud migration | C | `lane-C/cl1-08d-pr` | (cl1 PR) | PR open |
+| cl2 cloud fields + settings + snapshot | C | `lane-C/cl2-08d-r2` | | built, 2 reviews done |
+| h1 hub migration + projection | H | `lane-H/h1-08d-r4` | | built, reviewed (G-6, G-7, line_no) |
+| h2 items + cost | H | `lane-H/h2-08d-r3` | | built, reviewed (G-10) |
+| h3 moves | H | `lane-H/h3-08d` | | built, 2 reviews; fixes |
+| h4 counts | H | `lane-H/h4-08d` | | built, 2 reviews, fixed |
 | h5 reversal | H | | | |
 | h6 day view | H | | | |
 | t1 races (08d-1) | T | | | |
