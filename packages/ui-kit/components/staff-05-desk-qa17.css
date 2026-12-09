@@ -7,3 +7,5 @@
 [lang="ur"] .dk-take > div { gap: 2px; }
 [lang="ur"] .dk-paid { line-height: 1.9; flex-wrap: wrap; row-gap: 0; }
 [lang="ur"] .dk-paid .tk-kbd { flex: none; margin-inline-start: 8px; }
+/* ⚠️ 05 v1.0.76 QA17 NIT 37: the own-PIN input's selection (after a select or a tap) drew a bar beside the desk's dots */
+.dk-in input.dk-pin-in::selection { background: transparent; color: transparent; }
