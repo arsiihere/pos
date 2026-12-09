@@ -368,6 +368,8 @@ function assertCarriesOverKind(row: Pick<StockItemRecord, 'carries_over' | 'kind
 // 08d C-1 (01c §3.3; 08 Part D S4, S17) on a stock item (POST body or §6.8 merged row): the 0029 CHECKs answered as a
 // 400 before the write (as R6): must_weigh_on_receipt ⇒ stock_unit g; track_piece_count ⇒ stock_unit g / ml and not a
 // packet. On a PATCH the stored flag counts too, so a stock_unit / kind change that the stored flag forbids is refused.
+// The 400 then names the stored flag (issues[0].path = 'must_weigh_on_receipt' / 'track_piece_count') even when the
+// PATCH only changed stock_unit / kind and did not send the flag: the owner clears the flag in the same PATCH.
 function assertReceivingFields(row: Pick<StockItemRecord, 'stock_unit' | 'kind' | 'must_weigh_on_receipt' | 'track_piece_count'>): void {
   if (row.must_weigh_on_receipt && row.stock_unit !== 'g') {
     throw new DomainError('VALIDATION_FAILED', { issues: [{ path: 'must_weigh_on_receipt', message: 'must_weigh_on_receipt needs stock_unit g' }] });
