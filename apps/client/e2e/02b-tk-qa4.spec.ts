@@ -138,17 +138,29 @@ test('[QA-R4 UX-8; 01d v1.3.11 #130] an alert banner on the takeaway screen cove
     expect(login.status(), await login.text()).toBe(200);
     const session = ((await login.json()) as { data: { session_token: string } }).data.session_token;
     const headers = { ...dev, 'X-Session-Token': session };
-    const sent = await page.request.post(`${h.baseURL}/commands/send-test-alert`, {
-      headers,
-      // eslint-disable-next-line no-restricted-syntax -- the e2e client has no Clock; the hub stamps its own time
-      data: { command_id: `e2e-qa4-tiles-${info.project.name}-${process.pid}`, tenant_id: h.tenant_id, branch_id: h.branch_id, command_type: 'SendTestAlert', payload: { target: { kind: 'device', device_id: device.device_id } }, occurred_at: Date.now(), actor_id: 'S_MGR', device_id: h.device2.device_id },
-    });
-    expect(sent.status(), await sent.text()).toBe(200);
-    await page.request.post(`${h.baseURL}/auth/logout`, { headers, data: {} });
+    // the test alert closes 10 hub-minutes after its raise (01d A14) and this hub is shared: a parallel spec moving its
+    // clock can expire it mid-check (flake, lead 9 Dec) — the check below sends it again whenever the banner is gone
+    let sends = 0;
+    const sendTest = async (): Promise<void> => {
+      sends += 1;
+      const sent = await page.request.post(`${h.baseURL}/commands/send-test-alert`, {
+        headers,
+        // eslint-disable-next-line no-restricted-syntax -- the e2e client has no Clock; the hub stamps its own time
+        data: { command_id: `e2e-qa4-tiles-${info.project.name}-${process.pid}-${sends}`, tenant_id: h.tenant_id, branch_id: h.branch_id, command_type: 'SendTestAlert', payload: { target: { kind: 'device', device_id: device.device_id } }, occurred_at: Date.now(), actor_id: 'S_MGR', device_id: h.device2.device_id },
+      });
+      expect(sent.status(), await sent.text()).toBe(200);
+    };
+    await sendTest();
     await expect(page.locator('.abns .abn').first()).toBeVisible({ timeout: 15_000 });
     await expect(async () => {
+      if ((await page.locator('.abns .abn').count()) === 0) {
+        await sendTest();
+        await expect(page.locator('.abns .abn').first()).toBeVisible({ timeout: 5_000 });
+      }
       const hit = await page.evaluate(() => {
-        const stack = document.querySelector('.abns')!.getBoundingClientRect();
+        const banner = document.querySelector('.abns');
+        if (banner === null) return ['(no banner)'];
+        const stack = banner.getBoundingClientRect();
         const area = document.querySelector('.osc--tk .menu > .items')?.getBoundingClientRect();
         if (area === undefined) return [];
         return [...document.querySelectorAll('.osc--tk .menu .mi')]
@@ -160,6 +172,7 @@ test('[QA-R4 UX-8; 01d v1.3.11 #130] an alert banner on the takeaway screen cove
       });
       expect(hit, 'tiles under the banner').toEqual([]);
     }).toPass({ timeout: 10_000 });
+    await page.request.post(`${h.baseURL}/auth/logout`, { headers, data: {} });
   } finally {
     await signOut(page, info, lang);
   }
