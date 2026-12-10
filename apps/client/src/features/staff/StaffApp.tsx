@@ -1700,9 +1700,12 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     // ⚠️ 05 v1.0.55 QA5-13 (R5-13, R4-19): no floating card over ANY phone screen of the manager's / money side — day
     // close, the trail, Today so far, the lists, My shift, the bills — those screens list or count every alert
     // themselves (it still sounds, the badge counts it); a waiter's call cards on the table / order screens stay (01d)
-    me !== null && opened === null && !switching && !((phone || device.type === 'phone') && PHONE_NO_FLOAT.has(path)) ? (
+    // ⚠️ 01d v1.3.31 (QA19-11): on a tablet or a phone no card floats over an open table sheet / order view (it sat over
+    // the floor chips and tiles beside the sheet); it still sounds and counts in the Inbox, and shows once the sheet closes
+    me !== null && opened === null && !switching && !((phone || device.type === 'phone') && PHONE_NO_FLOAT.has(path)) && !((phone || device.type === 'phone' || device.type === 'tablet') && (staffRoute.name === 'table' || staffRoute.name === 'order_view')) ? (
       // ⚠️ 01d v1.3.29 #134 (QA18-1): a phone — by its size or its device (Imran's phone in a wide window) — shows one card
-      <Banners banners={freshBanners} nowMs={nowMs} lockOnly={false} variant={phone ? 'phone' : portrait ? 'wide' : 'side'} single={phone || device.type === 'phone'} counterScreens={profileScreens} onOpen={(r) => tap(r, 'banner')} onOpenInbox={() => navigate('/inbox')} />
+      // ⚠️ 01d v1.3.31 (QA19-11): a tablet too (waiters' tablets and the Pass): one card, the rest in "{n} more new"
+      <Banners banners={freshBanners} nowMs={nowMs} lockOnly={false} variant={phone ? 'phone' : portrait ? 'wide' : 'side'} single={phone || device.type === 'phone' || device.type === 'tablet'} counterScreens={profileScreens} onOpen={(r) => tap(r, 'banner')} onOpenInbox={() => navigate('/inbox')} />
     ) : null;
   const body = (
     <div key={lang} className={`pu v-brand staff${phone ? ' phone' : ''}`} lang={lang} dir={lang === 'ur' ? 'rtl' : 'ltr'} data-theme="light">
