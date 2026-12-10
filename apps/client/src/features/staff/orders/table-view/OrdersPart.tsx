@@ -165,6 +165,8 @@ export const OrdersPart = ({ seating_id, table_ids, primary_table_id, mine, onRo
   const names = table_ids.map((id) => tiles.find((x) => x.table_id === id)?.name ?? null).filter((x): x is string => x !== null);
   const primaryTile = tiles.find((x) => x.table_id === primary_table_id);
   const paidHere = primaryTile !== undefined && primaryTile.seating_id === seating_id && paidState(primaryTile) !== null;
+  // ⚠️ 02b v1.0.56 DN-B77 (QA21-30): the seating's bills were returned in full (02a DN-58's `refunded`)
+  const refundedHere = paidHere && primaryTile !== undefined && primaryTile.refunded === true;
   const ident = names.length > 0 ? names.join(' + ') : (tiles.find((x) => x.table_id === primary_table_id)?.name ?? '—');
   const caught = shell.live.part('orders') as OrdersCatchUp | undefined;
   const slips = caught?.open_slips === undefined && liveSlips === null ? undefined : [...(caught?.open_slips ?? []).filter((s) => !(liveSlips ?? []).some((x) => x.alert_id === s.alert_id)), ...(liveSlips ?? [])];
@@ -332,6 +334,7 @@ export const OrdersPart = ({ seating_id, table_ids, primary_table_id, mine, onRo
           below={below}
           forceOpen={forced === o.order_id}
           paidEarlier={paidEarlier.has(o.order_id)}
+          refunded={refundedHere}
           // ⚠️ 02b v1.0.38 S6b: Send on a held round (queued like any command; the frame re-reads the rounds)
           onSendHeld={(order_id) => void shell.enqueue('SendHeldOrder', { order_id }, { label: `${t(o.held_after === 'karahi' ? 'dn.held.send_naan' : 'dn.held.send_now')} · ${fill(t('order.round'), { n: String(numberOf.get(order_id) ?? 0) })}` }).then(() => reread())}
         />

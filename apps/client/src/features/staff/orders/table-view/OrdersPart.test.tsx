@@ -275,6 +275,28 @@ describe('[02b §8 Table view] orders part', () => {
     expect([...s.m.container.querySelectorAll('.rnd')].map((r) => r.getAttribute('data-order'))).toEqual(['HALWA']);
   });
 
+  // ⚠️ 02b v1.0.56 DN-B77 (QA21-30): a bill returned in full closes its unserved food (ItemServed estimated, reason
+  // refunded, 03b KQ14-1): that round, never cooked, read "Served"
+  it('[02b v1.0.56 DN-B77, QA21-30] a refunded seating: the round its return closed reads "Refunded"; a round tapped served before it stays "Served"', async () => {
+    const tapped = sorder('TAP', at(19, 40), [sline('Tea', { stage: 'served', served_at: at(19, 50), served_source: 'tap' })], { billed: true, billed_at: at(20, 0) });
+    const closed = sorder('GONE', at(19, 45), [sline('Paye', { stage: 'served', served_at: at(20, 5), served_source: 'estimated' })], { billed: true, billed_at: at(20, 0) });
+    const s = part({ body: { orders: [tapped, closed], total_minor: 0 }, u3: true, tiles: [tile('F4', { state: 'NEEDS_CLEANING', live_order_count: 0, refunded: true })] });
+    await flush();
+    const head = (id: string) => s.m.container.querySelector(`.rnd[data-order="${id}"] .rnd__h`)!;
+    expect(head('GONE').querySelector('[data-round-refunded]')?.textContent).toBe('Refunded');
+    expect(head('GONE').textContent).not.toContain('Served');
+    expect(head('TAP').querySelector('[data-round-refunded]')).toBeNull();
+    expect(head('TAP').textContent).toContain('Served');
+  });
+
+  it('[02b v1.0.56 DN-B77] not refunded: a system-closed round still reads "Served"', async () => {
+    const closed = sorder('GONE', at(19, 45), [sline('Paye', { stage: 'served', served_at: at(20, 5), served_source: 'estimated' })], { billed: true, billed_at: at(20, 0) });
+    const s = part({ body: { orders: [closed], total_minor: 0 }, u3: true, tiles: [tile('F4', { state: 'NEEDS_CLEANING', live_order_count: 0 })] });
+    await flush();
+    expect(s.m.container.querySelector('[data-round-refunded]')).toBeNull();
+    expect(s.m.container.querySelector('.rnd[data-order="GONE"] .rnd__h')?.textContent).toContain('Served');
+  });
+
   it('[02b §8 Table view] waiter: only Mark served', async () => {
     const s = part({ body: BODY, perms: { 'mark-served': { grant: 'allowed', scope: 'branch' } } });
     await flush();
