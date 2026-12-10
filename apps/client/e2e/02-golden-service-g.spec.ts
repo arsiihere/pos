@@ -1,7 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
-import { floorOf, tableId } from './02-dine-fixture';
+import { floorOf, PEOPLE, tableId } from './02-dine-fixture';
+import { netOf, type Net } from './helpers/net';
 import * as ui from './helpers/dine-ui';
-import { goldenService, g, tileOf, bilal, screens, minutes, openFree } from './02-golden-service-shared';
+import { goldenService, g, bilal, owais, sana, screens, minutes, openFree, payAtHub, ordersOn } from './02-golden-service-shared';
 // THE GOLDEN SERVICE · chunk g: the QA19 steps (lane-05/orders-qa19-fix). The story, the rules and every helper are
 // 02-golden-service-shared.ts's; this chunk boots its OWN fresh dine-in hub (goldenService()).
 // FAIL FIRST: `GD_QA19_FAIL_FIRST=1` marks each QA19 step `test.fail` (they fail on the base); the plain run is the gate.
@@ -58,4 +59,64 @@ test('[golden service 31 · QA19-4] after a Pass hand-over the tile and the shee
     await expect.poll(() => tileText(t, table), `QA19-4: ${table}'s tile after the hand-over`).not.toContain('Food ready');
     await sheetSays(t, table, { want: 'Food together at', not: ['Food ready at the pass', 'Take it now'] });
   }
+});
+
+/** Owais's tablet again, this time behind the network helper (the golden tablet 2 closed first: one page per device) */
+async function owaisOnNet(browser: import('@playwright/test').Browser): Promise<{ page: Page; net: Net }> {
+  await screens['tablet2']?.context.close();
+  let net: Net | null = null;
+  const s = await ui.screenOn(browser, g.baseURL, g.tablet2, { beforeLoad: async (c) => void (net = await netOf(c)) });
+  owais.token = await ui.signIn(s.page, PEOPLE.owais.name, PEOPLE.owais.pin);
+  screens['tablet2'] = s;
+  return { page: s.page, net: net! };
+}
+
+// ⚠️ QA19-33 (MAJOR, owner ruling; lead ruling 10 Dec): a round queued offline is never lost. T5 (here T9) has an open
+// bill; the tablet is cut; T9 › Add › Halwa Puri (here Kheer) › Send ("Not sent yet · It will send when the hub is back",
+// OK; the tile "Waiting to send"); the counter takes T9's payment; the tablet comes back. The hub refuses the round (the
+// bill was paid): the tablet keeps it and says so — "T9's bill was paid before this round reached the kitchen · 1 × Kheer
+// not sent · Start a new bill / Discard"; the tile "1 order not sent"; it sits in Held until the waiter decides; an
+// Activity row records the refusal. The hub never opens the new bill by itself.
+test('[golden service 32 · QA19-33] a round queued offline, its bill paid meanwhile: refused on reconnect, kept with a card, the tile and Held; never dropped', async ({ browser, request }) => {
+  test.fail(QA19_FAIL_FIRST, 'QA19-33: fails on the base (fail first)');
+  const { page: t, net } = await owaisOnNet(browser);
+  await openFree(t, 'T9');
+  await ui.startRound(t, 2);
+  await ui.addItem(t, 'Naan', 1);
+  await ui.send(t);
+  await expect.poll(() => ordersOn('T9').length, 'T9 has its first round').toBe(1);
+  // 1. the tablet off the network
+  await net.cut();
+  await ui.openTable(t, 'T9', floorOf('T9'));
+  await ui.startRound(t);
+  await ui.addItem(t, 'Kheer', 1);
+  await t.getByRole('button', { name: /^(Send to kitchen|Send)/ }).first().click();
+  const d = t.locator('.dlg[role="dialog"]');
+  await expect(d).toContainText('Not sent yet');
+  await d.getByRole('button', { name: /^(OK|Done)$/ }).first().click();
+  // 2. the counter takes T9's payment
+  await payAtHub(request, sana, 'T9');
+  // 3. back on the network
+  await net.restore();
+  const card = t.getByText("T9's bill was paid before this round reached the kitchen");
+  await expect(card, 'QA19-33: the refusal card').toBeVisible({ timeout: 20_000 });
+  await expect(t.getByText('1 × Kheer not sent')).toBeVisible();
+  await expect(t.getByRole('button', { name: 'Start a new bill on T9' })).toBeVisible();
+  await expect(t.getByRole('button', { name: 'Discard' })).toBeVisible();
+  // the hub never opened a new bill by itself
+  expect(ordersOn('T9').length).toBe(1);
+  await t.evaluate((id) => (window.location.hash = `#/tables?floor=${id}`), floorOf('T9'));
+  const tile = t.locator(`button[data-table="${tableId('T9')}"]`).filter({ visible: true }).first();
+  await expect(tile, 'QA19-33: the tile').toContainText('1 order not sent');
+  // 4. Held lists it until the waiter decides
+  await t.evaluate(() => (window.location.hash = '#/held'));
+  const held = t.locator('.lcard');
+  await expect(held.locator('.lcard__h .cnt'), 'QA19-33: Held counts it').toHaveText('1');
+  await expect(held, 'QA19-33: Held lists it').toContainText('1 × Kheer not sent');
+  // 5. the waiter decides: a new bill on T9 (the hub opens it only now)
+  await held.getByRole('button', { name: 'Start a new bill on T9' }).click();
+  await expect.poll(() => ordersOn('T9').length, 'the new bill on T9, by the waiter').toBe(2);
+  await expect(held.locator('.lcard__h .cnt')).toHaveText('0');
+  await t.evaluate((id) => (window.location.hash = `#/tables?floor=${id}`), floorOf('T9'));
+  await expect(tile, 'nothing waits any more').not.toContainText('order not sent');
 });

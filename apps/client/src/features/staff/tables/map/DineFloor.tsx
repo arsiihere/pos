@@ -250,6 +250,7 @@ export function DineFloor({ alertRows, onNewOrder, map, selected }: DineFloorPro
                   waiting={shell.enqueue.pendingFor(tile.table_id) > 0}
                   notSent={shell.enqueue.notSentFor?.(tile.table_id) ?? 0}
                   unsent={shell.keptUnsent?.table_id === tile.table_id}
+                  ordersNotSent={shell.enqueue.ordersNotSentFor?.(tile.table_id) ?? 0}
                   callSentAt={shell.localFlags.callSentAt(tile.table_id)}
                   zoneAssignee={section.kind === 'floor' ? assignee : undefined}
                   onTap={openTile}

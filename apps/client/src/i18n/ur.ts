@@ -1275,6 +1275,13 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'held.dayclose': 'ابھی نہیں بھیجا: {list}۔ پہلے کیش ڈیسک پر ابھی بھیجیں یا بل سے ہٹائیں۔',
   'held.already_sent': 'پہلے ہی کچن کو بھیج دیا گیا — بل پر رہے گا۔', // ⚠️ 05 v1.0.72 QA14-12: Remove refused, the waiter sent it meanwhile
   'held.queued': 'روکا ہوا · ابھی ہب کو نہیں گیا',
+  // ⚠️ 02b QA19-33
+  'held.r.paid': '{table} کا بل اس راؤنڈ کے کچن پہنچنے سے پہلے ادا ہو گیا',
+  'held.r.cleared': '{table} اس راؤنڈ کے کچن پہنچنے سے پہلے خالی ہو گئی',
+  'held.r.not_sent': '{lines} نہیں بھیجا گیا',
+  'held.r.new_bill': '{table} پر نیا بل شروع کریں',
+  'held.r.seat_again': '{table} پر دوبارہ بٹھائیں',
+  'dn.t.orders_not_sent': '{n} آرڈر نہیں بھیجے گئے',
   'held.bill_paid': 'یہ بل ادا ہو چکا — راؤنڈ شامل نہیں ہوا',
   'held.send': 'کچن کو بھیجیں',
   'held.new_bill': 'نیا بل شروع کریں',

@@ -2683,6 +2683,13 @@ export const en = {
   'held.dayclose': 'Not sent yet: {list}. Send now or Remove from bill on the Cash desk first.',
   'held.already_sent': 'Already sent to the kitchen — it stays on the bill.', // ⚠️ 05 v1.0.72 QA14-12: Remove refused, the waiter sent it meanwhile
   'held.queued': 'Held · not sent to hub yet',
+  // ⚠️ 02b QA19-33: a refused queued round's card (the table as it is now)
+  'held.r.paid': "{table}'s bill was paid before this round reached the kitchen",
+  'held.r.cleared': '{table} was cleared before this round reached the kitchen',
+  'held.r.not_sent': '{lines} not sent',
+  'held.r.new_bill': 'Start a new bill on {table}',
+  'held.r.seat_again': 'Seat {table} again',
+  'dn.t.orders_not_sent': '{n} orders not sent',
   'held.bill_paid': 'This bill was paid — round not added',
   'held.send': 'Send to kitchen',
   'held.new_bill': 'Start a new bill',

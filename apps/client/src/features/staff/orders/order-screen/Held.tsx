@@ -20,6 +20,7 @@ import { TakeawayHome } from '../takeaway/TakeawayHome';
 import { TkIco } from '../takeaway/icons';
 import { Ico } from '../../../alerts/ui';
 import type { Cart } from './cart';
+import { RefusedRound, useRefusedRounds } from '../queue/QueuedPaidNotice';
 
 // 02-S08 Held (02b §8 Ordering screen "Hold (device draft)"; CHANGES Q11): the orders held on this screen, newest
 // first; Resume opens it again (no longer held), Discard drops it. A held draft does not keep the table locked (the
@@ -164,6 +165,8 @@ export function Held({ drawer = false, onClose, from }: { drawer?: boolean; onCl
     setList((l) => (l ?? []).filter((x) => x.draft_id !== d.draft_id));
   };
   const rows = list ?? [];
+  // ⚠️ 02b QA19-33: a refused queued round waits here too (its card: Start a new bill / Seat again / Discard)
+  const refused = useRefusedRounds();
   const tableName = (table_id: string | undefined): string | null => {
     const map = shell.live.part('tables') as { floors?: Array<{ zones: Array<{ tables: Array<{ table_id: string; name: string }> }> }> } | undefined;
     for (const f of map?.floors ?? []) for (const z of f.zones) for (const tb of z.tables) if (tb.table_id === table_id) return tb.name;
@@ -247,10 +250,13 @@ export function Held({ drawer = false, onClose, from }: { drawer?: boolean; onCl
           {t('shell.back')}
         </button>
         <h2>{t('held.title')}</h2>
-        <span className="cnt num">{rows.length}</span>
+        <span className="cnt num">{rows.length + refused.length}</span>
         <span className="end muted">{t(shared ? 'h.shared' : 'held.on_device')}</span>
       </div>
       <div className="lcard__b">
+        {refused.map((r) => (
+          <RefusedRound key={r.e.entry_id} e={r.e} kind={r.kind} tile={r.tile} drafts={drafts} />
+        ))}
         {rows.map((d) => {
           const cart = config === null ? null : toCart(d.cart, newUlid);
           const total = cart === null || config === null ? null : cartTotal(config, cart, units);

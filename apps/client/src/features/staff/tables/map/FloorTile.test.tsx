@@ -335,3 +335,21 @@ describe('[02a v1.1.23 DN-74] a restored unsent order the sign-in did not open: 
     expect(render().querySelector('[data-unsent-tile]')).toBeNull();
   });
 });
+
+describe('[02b QA19-33] a refused queued round waiting for the waiter: "1 order not sent" on its tile', () => {
+  let m: Mounted;
+  afterEach(() => m.unmount());
+  const render = (props: { unsent?: boolean; ordersNotSent?: number }) => {
+    m = mount();
+    m.render(<FloorTile tile={tile({ state: 'NEEDS_CLEANING' })} staffId={ME.staff_id} nowMs={NOW} onTap={() => {}} {...props} />);
+    return m.container.querySelector<HTMLElement>('.dn-t')!;
+  };
+  it('one refused round: "1 order not sent"; two (or one with a restored unsent order): "2 orders not sent", one mark', () => {
+    expect(render({ ordersNotSent: 1 }).querySelector('[data-unsent-tile]')?.textContent).toBe('1 order not sent');
+    m.unmount();
+    const el = render({ ordersNotSent: 1, unsent: true });
+    expect([...el.querySelectorAll('[data-unsent-tile]')].map((x) => x.textContent)).toEqual(['2 orders not sent']);
+    m.unmount();
+    expect(render({ ordersNotSent: 0 }).querySelector('[data-unsent-tile]')).toBeNull();
+  });
+});
