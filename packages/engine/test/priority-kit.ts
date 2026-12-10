@@ -36,9 +36,10 @@ export const stamp = (e: PosEvent, t: number): PosEvent => {
   return { ...e, recorded_at: t, occurred_at: t, seq: s, event_id: `01P${String(s).padStart(23, '0')}` };
 };
 
-export function configEvent(stations: Array<Partial<StationCfg> & { station_id: string }>, settings: Partial<Settings> = {}, t = T0 - 3_600_000): PosEvent {
+// extra (03d step 0): payload keys beyond 03a's (e.g. smart_priority); absent = the 03a payload exactly.
+export function configEvent(stations: Array<Partial<StationCfg> & { station_id: string }>, settings: Partial<Settings> = {}, t = T0 - 3_600_000, extra: Record<string, unknown> = {}): PosEvent {
   const list = [...stations].sort((a, b) => (a.station_id < b.station_id ? -1 : 1)).map((s) => ({ ...BASE.stations[0]!, name: s.station_id, ...s }));
-  return stamp(anEngineConfigApplied({ payload: { stations: list, settings: { ...BASE.settings, ...settings } } }), t);
+  return stamp(anEngineConfigApplied({ payload: { stations: list, settings: { ...BASE.settings, ...settings }, ...extra } as never }), t);
 }
 
 export function checkUpkeep(s: EngineState): void {
@@ -58,13 +59,14 @@ export function fold(state: EngineState, events: PosEvent[], log?: PosEvent[]): 
   return s;
 }
 
-export function kitchen(stations: Array<Partial<StationCfg> & { station_id: string }>, settings: Partial<Settings> = {}, log?: PosEvent[]): EngineState {
-  return fold(initialEngineState(), [configEvent(stations, settings)], log);
+export function kitchen(stations: Array<Partial<StationCfg> & { station_id: string }>, settings: Partial<Settings> = {}, log?: PosEvent[], extra: Record<string, unknown> = {}): EngineState {
+  return fold(initialEngineState(), [configEvent(stations, settings, T0 - 3_600_000, extra)], log);
 }
 
 // maxDelay: the ItemAdded.max_delay_ms copy (undefined = the field absent on the event).
 // batch: a line on a batch station with program P1 (its copied cook time, §3.2).
-export type Item = { id: string; station?: string; cook: number; prep?: number; mode?: 'sync' | 'immediate'; units?: number; carry?: number; early?: number; maxDelay?: number | null; weight?: number; batch?: boolean };
+// hold (03d step 0): the ItemAdded.hold_ms copy (undefined = the field absent on the event, as 03a).
+export type Item = { id: string; station?: string; cook: number; prep?: number; mode?: 'sync' | 'immediate'; units?: number; carry?: number; early?: number; maxDelay?: number | null; weight?: number; batch?: boolean; hold?: number };
 export type OrderOpts = { key?: string; order_type?: 'dine_in' | 'takeaway' | 'delivery' | 'parking'; follow_up?: boolean; pickup_at_ms?: number | null };
 
 function itemFields(i: Item): Record<string, unknown> {
@@ -75,6 +77,7 @@ function itemFields(i: Item): Record<string, unknown> {
     serve_mode: i.mode ?? 'sync',
     quantity: i.units ?? 1,
     ...(i.maxDelay === undefined ? {} : { max_delay_ms: i.maxDelay }),
+    ...(i.hold === undefined ? {} : { hold_ms: i.hold }),
     ...(i.batch === true ? { program_id: 'P1', program_cook_time_ms: i.cook, stock_program_id: null, stock_program_cook_time_ms: null, cook_time_ms: 999_999 } : {}),
   };
 }

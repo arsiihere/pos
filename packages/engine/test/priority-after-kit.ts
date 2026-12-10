@@ -1,0 +1,52 @@
+// 03d v1.0 §10.2, §10.3 (lane-05/priority-build STEP 0): the AFTER side of the BEFORE harness — the same driver
+// (priority-before-kit runScenario), the switch ON with the §3.12 default policies, hold times per line, and the
+// §3.12 measures (honesty gap = average P − real ready). No timing asserts (AD-32): pass timings are printed only.
+import { M } from './priority-kit';
+import { runScenario, summarize, type Scenario, type SimRun, type Summary } from './priority-before-kit';
+
+// Hold times of the rush's stations (03d §3.8 H-1: per dish; the prototype sets them per station) and of S1 – S4.
+export const RUSH_HOLD: Record<string, number> = { K: 8 * M, H: 8 * M, B: 5 * M, N: 3 * M, F: 5 * M };
+export type BatchPolicy = { policy: 'fire_now' | 'wait_to_fill' | 'full_only'; wait_ms?: number };
+
+// The switch ON (§3.1 S-3), reserve `reserve` (§2.4), Tandoor dine-in Higher (§3.12), every item's hold from RUSH_HOLD
+// unless it has its own, and the Tandoor's "When to fire a batch" (§3.3a; absent = Fire now).
+export function smart(sc: Scenario, o: { reserve?: number; batch?: BatchPolicy; levels?: boolean; on?: boolean } = {}): Scenario {
+  const sp: Record<string, unknown> = { enabled: o.on ?? true };
+  if (o.reserve !== undefined) sp.padding_reserve_ms = o.reserve;
+  return {
+    ...sc,
+    config: { ...(sc.config ?? {}), smart_priority: sp },
+    stations: sc.stations.map((s) => {
+      if (s.station_id !== 'N') return s;
+      return { ...s, ...(o.levels === false ? {} : { levels: { dine_in: 'higher' } }), ...(o.batch === undefined ? {} : { batch_fire: o.batch }) } as typeof s;
+    }),
+    orders: sc.orders.map((x) => ({ ...x, items: x.items.map((i) => ({ ...i, hold: i.hold ?? RUSH_HOLD[i.station ?? ''] })) })),
+  };
+}
+
+// The same scenario with only the batch policy set (switch absent = OFF).
+export function withBatch(sc: Scenario, batch: BatchPolicy): Scenario {
+  return { ...sc, stations: sc.stations.map((s) => (s.station_id === 'N' ? ({ ...s, batch_fire: batch } as typeof s) : s)) };
+}
+
+const r1 = (ms: number): number => Math.round(ms / M * 10) / 10;
+export type Row = Summary & { honesty_gap_min: number };
+export function rowOf(run: SimRun, focus: readonly string[]): Row {
+  const gap = run.orders.reduce((a, x) => a + (x.P - x.ready), 0) / Math.max(1, run.orders.length);
+  return { ...summarize(run, focus), honesty_gap_min: Math.round(gap / M * 100) / 100 };
+}
+
+export function pct(xs: readonly number[], p: number): number {
+  if (xs.length === 0) return 0;
+  const s = [...xs].sort((a, b) => a - b);
+  return s[Math.min(s.length - 1, Math.ceil((p / 100) * s.length) - 1)]!;
+}
+
+export type Measured = { run: SimRun; row: Row; timing: { pass: number[]; plan: number[] } };
+export function measure(sc: Scenario, focus: readonly string[]): Measured {
+  const timing = { pass: [] as number[], plan: [] as number[] };
+  const run = runScenario({ ...sc, timing });
+  return { run, row: rowOf(run, focus), timing };
+}
+
+export const minsOf = r1;

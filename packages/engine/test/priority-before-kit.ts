@@ -11,7 +11,7 @@
 // At one instant: Done taps, then the pass and its Start taps, then the submits. No wall clock (AD-32).
 import type { PosEvent } from '@pos/events';
 import { getTickIntents, isQueued, nextDueAt, type EngineLine, type EngineOrder, type EngineState, type TickDraft } from '../src/index';
-import { at, batchStation, doneEv, fold, kitchen, M, orderEv, stamp, startEv, submit, type Item, type OrderOpts, type StationCfg, type Settings } from './priority-kit';
+import { at, batchStation, configEvent, doneEv, fold, kitchen, M, orderEv, stamp, startEv, submit, type Item, type OrderOpts, type StationCfg, type Settings } from './priority-kit';
 
 export type SimOrderSpec = { id: string; at: number; items: Item[]; opts?: OrderOpts };
 export type Scenario = {
@@ -26,6 +26,16 @@ export type Scenario = {
   busy?: Array<{ id: string; station: string; at: number; cook: number }>;
   // called after each submit's fold (debugging only)
   trace?: (state: EngineState, order_id: string, t: number) => void;
+  // 03d step 0: EngineConfigApplied payload keys beyond 03a's (smart_priority); absent = the BEFORE config exactly
+  config?: Record<string, unknown>;
+  // 03d step 0: config events folded at given instants (before the Done taps there), e.g. a mid-day toggle (P-6, P-7)
+  toggles?: Array<{ at: number; config: Record<string, unknown> }>;
+  // 03d step 0: every folded event, in order (replay = live, P-6)
+  log?: PosEvent[];
+  // 03d step 0: per-pass timing (ms) of the engine work (getTickIntents + nextDueAt, and each submit's plan + fold)
+  timing?: { pass: number[]; plan: number[] };
+  // 03d step 0: called after every pass with the drafts it folded (property checks)
+  onPass?: (before: EngineState, after: EngineState, drafts: readonly TickDraft[], t: number) => void;
 };
 
 export type LineResult = {
@@ -60,8 +70,13 @@ function asEvents(drafts: readonly TickDraft[], now: number): PosEvent[] {
   );
 }
 
+const clock = (): number => globalThis.performance.now();
+
 export function runScenario(sc: Scenario): SimRun {
-  let s = kitchen(sc.stations, sc.settings ?? {});
+  const log = sc.log;
+  let s = kitchen(sc.stations, sc.settings ?? {}, log, sc.config ?? {});
+  const foldL = (st: EngineState, evs: PosEvent[]): EngineState => fold(st, evs, log);
+  const toggles = [...(sc.toggles ?? [])].sort((a, b) => a.at - b.at);
   const orders = [...sc.orders].sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1));
   const plannedFire = new Map<string, number>();
   const reasons = new Map<string, string>();
@@ -90,29 +105,35 @@ export function runScenario(sc: Scenario): SimRun {
   };
   const startAt = (id: string, t: number): void => {
     const l = s.lines[id]!;
-    s = fold(s, [startEv(l.order_id, id, t)]);
+    s = foldL(s, [startEv(l.order_id, id, t)]);
     scheduleDone(id, sc.doneAt?.[id] ?? t + l.prep_ms + l.cook_ms + (sc.doneDelta?.[id] ?? 0));
   };
 
   for (const b of sc.busy ?? []) {
-    s = submit(s, `Z-${b.id}`, [{ id: b.id, station: b.station, cook: b.cook }], b.at).state;
+    s = submit(s, `Z-${b.id}`, [{ id: b.id, station: b.station, cook: b.cook }], b.at, {}, log).state;
     remaining.set(`Z-${b.id}`, 1);
     busyIds.add(b.id);
   }
 
   let i = 0;
   let t = Math.min(...[...(sc.busy ?? []).map((b) => b.at), orders[0]?.at ?? Number.POSITIVE_INFINITY]);
+  let ti = 0;
   for (let guard = 0; guard < 100_000; guard++) {
+    // 0. config changes at this instant (03d: a mid-day toggle)
+    while (ti < toggles.length && toggles[ti]!.at <= t) {
+      s = foldL(s, [configEvent(sc.stations, sc.settings ?? {}, t, toggles[ti]!.config)]);
+      ti++;
+    }
     // 1. Done taps
     for (const id of doneQ.get(t) ?? []) {
       const l = s.lines[id]!;
-      s = fold(s, [doneEv(l.order_id, id, t)]);
+      s = foldL(s, [doneEv(l.order_id, id, t)]);
       doneLines.set(id, s.lines[id]!);
       const left = remaining.get(l.order_id)! - 1;
       remaining.set(l.order_id, left);
       if (left === 0) {
         servedOrders.set(l.order_id, s.orders[l.order_id]!);
-        s = fold(s, [orderEv('ItemServed', l.order_id, { order_item_ids: s.orders[l.order_id]!.line_ids, source: 'tap', served_at: t }, t)]);
+        s = foldL(s, [orderEv('ItemServed', l.order_id, { order_item_ids: s.orders[l.order_id]!.line_ids, source: 'tap', served_at: t }, t)]);
       }
     }
     doneQ.delete(t);
@@ -123,7 +144,9 @@ export function runScenario(sc: Scenario): SimRun {
     let submitted = false;
     while (i < orders.length && orders[i]!.at === t) {
       const o = orders[i++]!;
-      s = submit(s, o.id, o.items, t, o.opts ?? {}).state;
+      const c0 = clock();
+      s = submit(s, o.id, o.items, t, o.opts ?? {}, log).state;
+      sc.timing?.plan.push(clock() - c0);
       remaining.set(o.id, o.items.length);
       for (const it of o.items) plannedFire.set(it.id, s.lines[it.id]!.fire_ms!);
       T.set(o.id, Math.max(...Object.values(s.orders[o.id]!.groups).map((g) => g.target_land_ms)));
@@ -137,15 +160,20 @@ export function runScenario(sc: Scenario): SimRun {
     const nextOrder = orders[i]?.at ?? Number.POSITIVE_INFINITY;
     const nd = nextDueAt(s, t);
     const nextPass = nd === null ? Number.POSITIVE_INFINITY : Math.max(nd, t + 1);
-    const next = Math.min(nextDone, nextOrder, nextPass);
+    const nextToggle = toggles[ti]?.at ?? Number.POSITIVE_INFINITY;
+    const next = Math.min(nextDone, nextOrder, nextPass, nextToggle);
     if (next === Number.POSITIVE_INFINITY) break;
     t = next;
   }
   function passAt(t: number): void {
+    const c0 = clock();
     const due = nextDueAt(s, t);
     if (due !== null && t >= due) {
       const drafts = getTickIntents(s, t);
-      s = fold(s, asEvents(drafts, t));
+      sc.timing?.pass.push(clock() - c0);
+      const before = s;
+      s = foldL(s, asEvents(drafts, t));
+      sc.onPass?.(before, s, drafts, t);
       for (const d of drafts) {
         if (d.event_type !== 'FireDispatched') continue;
         const p = d.payload as { order_item_ids: string[]; reason: string };
