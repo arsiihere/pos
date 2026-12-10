@@ -17,6 +17,25 @@ The kitchen engine (03d, `lane-05/priority-build`) runs beside all of it.
 ## Rules for every lane
 Spec first (next free number on top of the module's newest at your final merge), failing test first, CLAUDE.md. Only your rows. A new event, permission, endpoint or table beyond the one migration named here: stop, ask the lead. English and Urdu, screenshots of each changed screen. Dates: business day, never calendar day. Merge `origin/module-02b-tk`, push once, both workflows green, report rows done / not done and the commit. No PR.
 
+## Design and names (lead proposal, 11 Dec 2026; owner reviews on the canvas "Back office seedha")
+
+Frames: `docs/design/back-office/*.dc.html` (open in a browser as plain markup; layout, order and words count, the app's own Pulse parts and tokens draw them). They rearrange what exists. Sample numbers are demo data; a figure in a frame that has no read today is left out, not built.
+
+| App | New name (was) |
+|---|---|
+| Staff app | Manager (Manager tools) · Raw stock (Inventory) · Zone stock |
+| Branch setup (Hub admin) | Ready dishes (Stock) · Devices (Screens and phones) · Tax reporting (Fiscal) · the rest unchanged. Menu groups: Stock and cost · Screens and printers · Sign-ins · Tax |
+| Owner app | Menu items (Items) · Sizes (Size groups) · Choices (Choice groups) · Pick-up points (Points) · Owner meals (Meal people) · Branch settings (Branches and settings) · Billing and tax (Billing). Menu groups: Menu · Stock and recipes · Place · People · Money and rules |
+
+Labels only: routes, keys, permissions and event names stay. Wherever this plan says Manager tools or Hub admin, the screen's label is the new one. Urdu labels go to the owner before merge.
+
+| Frame | Lane |
+|---|---|
+| `ZoneStock`, `RawStock` | Stock |
+| `BranchSetup` | Hub admin |
+| `Manager` | Manager |
+| `OwnerItem` and the owner menu groups | Owner app |
+
 ## Stock — `lane-05/stock-qa20-fix`
 Files: staff `features/inventory`, `orders/zones`, hub admin `food-cost`, hub `inventory/`. Migration: cloud 0030 (S-3).
 
