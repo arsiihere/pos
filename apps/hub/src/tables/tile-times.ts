@@ -1,6 +1,6 @@
 import { foodTogetherAt, waiterLate, type PromisedRound } from '@pos/domain';
 import type { EngineState } from '@pos/engine';
-import { roundInFlight, roundPromise } from '../orders/round-promise.js';
+import { roundCooking, roundInFlight, roundPromise } from '../orders/round-promise.js';
 import { branchConfig } from '../sync/branch-config-holder.js';
 
 // ⚠️ 02a v1.1.14 §6.17 (owner 2026-11-30 DINE, DN-3 / DN-G3): the tile numbers read from engine memory (0 statements),
@@ -31,20 +31,24 @@ export interface TileTimes {
   /** ⚠️ 02a v1.1.17 DN-35 (additive, R29) */
   late_promise_ms: number | null;
   late_min: number | null;
+  /** ⚠️ 02a v1.1.29 DN-86 (QA21-4; additive, R29): live, not held rounds (any bill) with food still to cook */
+  cooking_rounds: number;
 }
 
-export const NO_TIMES: TileTimes = { next_promise_ms: null, late_promise_ms: null, late_min: null };
+export const NO_TIMES: TileTimes = { next_promise_ms: null, late_promise_ms: null, late_min: null, cooking_rounds: 0 };
 
 /** The tile times of one seating from its live orders at `now`. */
 export function tileTimes(state: Readonly<EngineState>, orders: readonly TileOrderFacts[], now: number): TileTimes {
   let late: number | null = null;
+  let cooking = 0;
   const rounds: PromisedRound[] = [];
   for (const o of orders) {
+    if (!o.held && o.unserved_food && roundCooking(state, o.order_id, now)) cooking += 1;
     const promise_ms = roundPromise(state, o, now);
     if (promise_ms !== null && roundInFlight(state, o.order_id, now) && (late === null || promise_ms < late)) late = promise_ms;
     rounds.push({ promise_ms, held: o.held, billed: o.billed, cancelled: false, unserved_food: o.unserved_food });
   }
-  return { next_promise_ms: foodTogetherAt(rounds), late_promise_ms: late, late_min: waiterLate({ in_flight: late !== null, promise_ms: late, now_ms: now }) };
+  return { next_promise_ms: foodTogetherAt(rounds), late_promise_ms: late, late_min: waiterLate({ in_flight: late !== null, promise_ms: late, now_ms: now }), cooking_rounds: cooking };
 }
 
 /** Statement 3's `order_facts` column: `order_id|ready_at_ms|held|billed|unserved_food` per live order, comma-joined. */

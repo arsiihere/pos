@@ -29,7 +29,8 @@ import { TakeOver } from '../dialogs/TakeOver';
 import { tableErrorKey } from '../errors';
 import { routeFloor } from '../map/filters';
 import { pageMapStore } from '../map/map-store';
-import { paidState, paidWordKey } from '../paid-state';
+import { paidState } from '../paid-state';
+import { tileFace, type TileFaceKind } from '../map/FloorTile';
 import { billHold } from './bill-hold';
 import { moreRows, type MoreRow } from './more-model';
 import { MoreSheet, offText, seatingLine } from './MoreSheet';
@@ -37,7 +38,10 @@ import { QuickAdd } from './QuickAdd';
 import { SeatSheet } from './SeatSheet';
 import { ApprovalCard, askForBill, BillPart, LockCard, LostAsk, PromiseView, ServeBar, SlotsRow, undoAsk, useHeldAsk, useLostAsk, useServe } from './U3Parts';
 import { promiseBox, readyNames, readyServe, slotsOf, type Slot } from './u3-model';
-import { STATE_WORD, sheetModel, stateKey, type ActionId, type SheetAction } from './actions';
+import { STATE_WORD, sheetModel, type ActionId, type SheetAction } from './actions';
+
+/** ⚠️ 02a v1.1.29 DN-86: the header chip's tone for a face that is not a plain state word (else the state's tone) */
+const FACE_TONE: Partial<Record<TileFaceKind, string>> = { late: 'danger', ready: 'ok', with_you: 'ok' };
 
 // 02a §8 Open, Table sheet, Offline, Rules (02-S06 TableSheet*): one table's actions for the seating it shows,
 // over the dimmed map (a side panel; a bottom sheet on portrait / phone). Every command sends the shown
@@ -580,6 +584,7 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
   const askedAt = tile.bill_requested_at ?? (heldAsk ? now : null);
   const ready = readyServe(orders);
   const box = u3 ? promiseBox(orders, tile, now, heldAsk ? now : null) : null;
+  const face = tileFace(tile, now, clock.utcOffsetMs); // ⚠️ 02a v1.1.29 DN-86: the header chip = the tile's face
   // ⚠️ 02a v1.1.16 DN-23: More's rows (Cancel: 04 §8 S-1, a void-item grant and a live round)
   const more = u3 ? moreRows({ tile, me: me?.staff_id ?? null, perms: permissions, online, canCancel: cancelTable !== null }) : [];
   // ⚠️ 02a v1.1.16 DN-29 (frame SheetOffline): Bill "queued" once a RequestBill for this seating is in the queue
@@ -833,10 +838,16 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
               <div className="tv__t">
                 <h2>{title}</h2>
                 <div className="tv__m">
-                  {/* ⚠️ 02a v1.1.18 DN-47: "Paid · N coming" / "Paid" (paidState, the one rule) */}
-                  <span className={`st c-${paid?.kind === 'coming' ? 'ordered' : word}`}>
-                    {paid === null ? t(stateKey(tile.state)) : paid.kind === 'coming' ? fill(t('dn.st.paid_n'), { n: String(paid.n) }) : t(paidWordKey(paid))}
+                  {/* ⚠️ 02a v1.1.29 DN-86 (QA21-4 MAJOR): the tile's face word — one state with the tile (tileFace, the one
+                      function; "Paid · N coming" / "Paid" through DN-47's paidState inside it), + the Paid chip as the tile's */}
+                  <span className={`st c-${FACE_TONE[face.kind] ?? (paid?.kind === 'coming' ? 'ordered' : word)}`} data-sheet-state={face.kind}>
+                    {face.vars === undefined ? t(face.word) : fill(t(face.word), face.vars)}
                   </span>
+                  {face.paid === true && (
+                    <span className="tk-chip tk-chip--ok" data-paid-mark="">
+                      {t('dn.st.paid')}
+                    </span>
+                  )}
                   {/* ⚠️ 02a v1.1.20 DN-59 (QA14-20): a paid / refunded sheet never reads "Open N min" (the bill is closed) */}
                   {paid === null && minutes !== null && tile.opened_at !== null && (
                     <span className="i">

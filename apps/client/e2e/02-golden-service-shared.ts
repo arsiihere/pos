@@ -90,6 +90,9 @@ export interface Tile {
   bill_requested_at?: number | null;
   ready_units?: number;
   counter_ready_units?: number;
+  /** ⚠️ 02a v1.1.29 DN-86 (QA21-4) */
+  handed_units?: number;
+  cooking_rounds?: number;
   refunded?: true;
   held_orders?: number;
   lock?: unknown;

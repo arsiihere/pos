@@ -5311,6 +5311,11 @@ export const en = {
   'dn.st.drinks_ready': 'Counter ready', // ⚠️ 02a v1.1.21 DN-64 (QA15-11): the counter's ready items (a Raita too) — never called drinks
   'dn.st.refunded': 'Refunded',
   'dn.st.ready': 'Food ready',
+  'dn.st.with_you': 'With you', // ⚠️ 02a v1.1.29 DN-86 (QA21-4): food the Pass handed over, not served yet
+  'dn.t.serve_now': 'serve now',
+  'dn.t.round_cooking': '1 round cooking',
+  'dn.t.rounds_cooking': '{n} rounds cooking',
+  'dn.prom.with_you_s': 'The Pass handed them to you. Serve them now.',
   'dn.st.food': 'Paid · food coming',
   // ⚠️ 02a v1.1.18 DN-47 – DN-50 / 02b v1.0.46 DN-B49 / 03b v1.0.27 KQ12-1 (QA12-1, QA12-6): the bill and the table are separate
   'dn.st.paid': 'Paid',

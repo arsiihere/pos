@@ -8,8 +8,8 @@ import { tableMapBody, tablesCatchUpPart, type MapTile } from '../../src/tables/
 import { lateMinutes } from '@pos/domain';
 import { registerTileMarks, resetTileMarks } from '../../src/tables/tile-marks';
 import { statementCounter } from '../helpers/statement-counter';
-import { createTestHub, type TestHub } from '../helpers/test-hub';
-import { FX, append, appendOrder, fireLines, openDay, openSeating, pairKds, removeLine, serveLines, signInCook, voidLine } from '../kds/fixtures';
+import { createTestHub, openSession, type TestHub } from '../helpers/test-hub';
+import { COOK, FX, append, appendOrder, fireLines, openDay, openSeating, pairDevice, pairKds, removeLine, serveLines, signInCook, voidLine } from '../kds/fixtures';
 
 // ⚠️ 02a v1.1.14 §6.17 (owner 2026-11-30 DINE, DN-3 / DN-G3): the tile's four numbers — `next_promise_ms` and `late_min`
 // from engine memory, `held_orders` in statement 3, `ready_lines` through 03b v1.0.24's tile-mark reader (DN-K). Tests
@@ -74,6 +74,28 @@ async function ready(order_id: string): Promise<number> {
     },
   });
   return res.statusCode;
+}
+
+/** 03b §3.5 Handover through the real route: the Pass hands the order's done lines to S_OWNER (signed in, B4-3). */
+async function handover(order_id: string): Promise<void> {
+  const c = await signInCook(hub, { pointId: POINT });
+  openSession(hub, { kind: 'staff', staffId: 'S_OWNER', deviceId: pairDevice(hub, { type: 'tablet' }).deviceId });
+  const res = await hub.app.inject({
+    method: 'POST',
+    url: '/commands/handover',
+    headers: { authorization: `Bearer ${c.token}`, 'x-session-token': c.sessionToken },
+    payload: {
+      command_id: `cmd-h-${order_id}-${hub.clock.branchNow()}`,
+      tenant_id: 'tenant-a',
+      branch_id: 'branch-1',
+      command_type: 'Handover',
+      payload: { order_id, point_id: POINT, receiver_staff_id: 'S_OWNER' },
+      occurred_at: hub.clock.branchNow(),
+      actor_id: COOK.staff,
+      device_id: c.deviceId,
+    },
+  });
+  expect(res.statusCode, res.body).toBe(200);
 }
 
 describe('[02a v1.1.14 §6.17 DN-3] tile numbers', () => {
@@ -245,5 +267,27 @@ describe('[02a v1.1.14 §6.17 DN-3] tile numbers', () => {
     expect(fromPart).toEqual(nums(tileOf(FX.table)));
     expect(fromPart).toMatchObject({ next_promise_ms: promiseOf(o), late_min: lateOf(o), late_promise_ms: promiseOf(o), held_orders: 1, ready_lines: 0 });
     expect(fromPart.late_min).toBe(3);
+  });
+
+  // ⚠️ 02a v1.1.29 DN-86 (QA21-4 MAJOR): food the Pass handed over is "With you", never Food ready, never cooking
+  it('[02a v1.1.29 DN-86, QA21-4] handed_units = units handed over at the Pass and not served (out of ready_units); cooking_rounds = rounds with food still to cook; served → 0', async () => {
+    registerTileMarks(readyTileMarks);
+    openSeating(hub, { table_id: FX.table, seating_id: 'SEAT1' });
+    const first = appendOrder(hub, { order_type: 'dine_in', seating_id: 'SEAT1', lines: [{ order_item_id: 'A1', item_id: FX.naan, quantity: 2 }, { order_item_id: 'A2', item_id: FX.naan }] }).order_id;
+    hub.clock.advance(5 * MIN);
+    order('SEAT1', ['B1']);
+    fireLines(hub, FX.station, ['A1', 'A2']);
+    expect(tileOf(FX.table)).toMatchObject({ handed_units: 0, cooking_rounds: 2 });
+    startAndDone(first, ['A1', 'A2']);
+    expect(await ready(first)).toBe(200);
+    expect(tileOf(FX.table)).toMatchObject({ ready_units: 3, handed_units: 0, cooking_rounds: 1 });
+    await handover(first);
+    // T1: the first round left the Pass while the second still cooks
+    expect(tileOf(FX.table)).toMatchObject({ ready_lines: 0, ready_units: 0, handed_units: 3, cooking_rounds: 1 });
+    expect(readyTileMarks(hub.deps.db, ['SEAT1']).get('SEAT1')).toMatchObject({ ready_units: 0, handed_units: 3 });
+    serveLines(hub, first, ['A1', 'A2']);
+    expect(tileOf(FX.table)).toMatchObject({ handed_units: 0, cooking_rounds: 1 });
+    // a free tile
+    expect(tileOf(FX.zoneTable)).toMatchObject({ handed_units: 0, cooking_rounds: 0 });
   });
 });

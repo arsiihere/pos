@@ -150,7 +150,7 @@ describe('[02a §8 Table sheet] table sheet', () => {
     const text = m.text();
     expect(text).toContain('F4 + F5');
     expect(text).toContain('Your table');
-    expect(text).toContain('Ordered');
+    expect(text).toContain('Cooking'); // ⚠️ 02a v1.1.29 DN-86 (QA21-4): the tile's face word (was the state word "Ordered")
     expect(text).toContain('Open 32 min');
     expect(text).toContain('9 guests · 12 seats');
     // ⚠️ 02a v1.1.15 DN-22 (#113): the four slots in their fixed order; Add opens the order screen

@@ -2829,6 +2829,11 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.st.drinks_ready': 'کاؤنٹر پر تیار',
   'dn.st.refunded': 'رقم واپس',
   'dn.st.ready': 'کھانا تیار',
+  'dn.st.with_you': 'آپ کے پاس', // ⚠️ 02a v1.1.29 DN-86 (QA21-4)
+  'dn.t.serve_now': 'ابھی پیش کریں',
+  'dn.t.round_cooking': '1 راؤنڈ پک رہا ہے',
+  'dn.t.rounds_cooking': '{n} راؤنڈ پک رہے ہیں',
+  'dn.prom.with_you_s': 'پاس نے آپ کو دے دیا۔ ابھی پیش کریں۔',
   'dn.st.food': 'ادا · کھانا آ رہا ہے',
   // ⚠️ 02a v1.1.18 DN-47 – DN-50 / 02b v1.0.46 DN-B49 / 03b v1.0.27 KQ12-1 (QA12-1, QA12-6)
   'dn.st.paid': 'ادا',
