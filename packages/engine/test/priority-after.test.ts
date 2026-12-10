@@ -1,6 +1,6 @@
-// 03d v1.0 §10.2, §3.12, §12.5 (lane-05/priority-build STEP 0 / 0.5): the AFTER scenarios — the BEFORE file's scenarios
-// on the same driver with the switch ON (step-0.5 defaults, owner ruling: reserve 2 min, ε 1 min, R3 balanced; Tandoor
-// dine-in Higher, every batch station on Fire now), and the gate table. S1 / S2 / S4 are also run with the policies
+// 03d v1.0 §10.2, §3.12, §12.5 (lane-05/priority-build STEP 0 / 0.5 / 0.6): the AFTER scenarios — the BEFORE file's
+// scenarios on the same driver with the switch ON (defaults: reserve 2 min, ε 1 min (step 0.5); R3 quality, picked by
+// the owner's step-0.6 decision rule; Tandoor dine-in Higher, every batch station on Fire now), and the gate table. S1 / S2 / S4 are also run with the policies
 // §12.5 was hand-worked with (STEP0: reserve 1, ε 2, strict R3): S1 / S2 equal §12.5 cell for cell, S4 differs in one
 // place the owner accepted (fish 9 → 39). The values pinned here are measurements. A missed gate is pinned as
 // missed with its numbers (CLAUDE.md: nothing is loosened to pass). With PRIORITY_SIM_OUT set, the order tables, the
@@ -8,8 +8,8 @@
 import { appendFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { at, batchStation, M, T0, type Item } from './priority-kit';
-import { fridayRush, mins, orderTable, type Scenario, type SimOrderSpec, type SimRun } from './priority-before-kit';
-import { measure, pct, smart, STEP0, type BatchPolicy, type R3Tolerance, type Row } from './priority-after-kit';
+import { fridayRush, mins, orderTable, runScenario, type Scenario, type SimOrderSpec, type SimRun } from './priority-before-kit';
+import { measure, pct, qualityOf, smart, STEP0, type BatchPolicy, type Quality, type R3Tolerance, type Row } from './priority-after-kit';
 
 const OUT = process.env.PRIORITY_SIM_OUT;
 const out = (s: string): void => {
@@ -142,12 +142,12 @@ describe('[03d AFTER] S3 — Tandoor batch, Fire now and the §3.3a policies (re
         expect(row.broken).toBe(0);
         if (pol === undefined) {
           // Fire now with the switch ON and strict R3 (STEP0) fires every naan when the switch OFF does (the BEFORE
-          // run); under the defaults (R3 balanced) a naan may fire early within its hold (3e: D's naan 14 → 12)
+          // run); the defaults (R3 quality) are pinned (balanced let 3e's D naan fire early within its hold, 14 → 12)
           const strict = measure(smart(sc, STEP0), focus).run;
           const off = measure(sc, focus).run;
           expect(fires(strict, FIRE_NOW[name]![0])).toEqual(FIRE_NOW[name]![1]);
           expect(fires(strict, FIRE_NOW[name]![0])).toEqual(fires(off, FIRE_NOW[name]![0]));
-          expect(fires(r, FIRE_NOW[name]![0])).toEqual(FIRE_NOW_DEFAULTS[name]);
+          pin(`fire now defaults ${name}`, fires(r, FIRE_NOW[name]![0]));
         }
         if (name === 'S3e') expect(m('D-n', r).done).toBeLessThanOrEqual(o('D', r).P - 1);
       });
@@ -155,7 +155,7 @@ describe('[03d AFTER] S3 — Tandoor batch, Fire now and the §3.3a policies (re
   }
 });
 
-// S1, S2, S4 under the step-0.5 defaults (reserve 2, ε 1, R3 balanced): measured, reported beside §12.5.
+// S1, S2, S4 under the defaults (reserve 2, ε 1, R3 quality since step 0.6): measured, reported beside §12.5.
 const SMALL: Record<string, Scenario> = {};
 for (const off of [2, 10, 15, 17, 19]) {
   SMALL[`S1 +${off}`] = { stations: [{ station_id: 'K', capacity: 1 }, { station_id: 'F', capacity: 4 }], orders: [{ id: 'A', at: T0, items: [fish('A-fish'), karahi('A-kar')] }, { id: 'B', at: at(off), items: [karahi('B-kar')] }] };
@@ -168,7 +168,7 @@ for (const early of [false, true]) {
     ...(early ? { doneAt: { 'X-kar': at(15) } } : {}),
   };
 }
-describe('[03d AFTER] S1, S2, S4 under the step-0.5 defaults (report rows)', () => {
+describe('[03d AFTER] S1, S2, S4 under the defaults (report rows)', () => {
   it('no promise broken; rows as measured', () => {
     const got: Record<string, unknown> = {};
     for (const [name, sc] of Object.entries(SMALL)) {
@@ -178,62 +178,145 @@ describe('[03d AFTER] S1, S2, S4 under the step-0.5 defaults (report rows)', () 
       got[name] = { ...brief(row), fires };
     }
     expect(Object.values(got).map((g) => (g as { broken: number }).broken)).toEqual(Object.keys(SMALL).map(() => 0));
-    expect(got).toEqual(SMALL_DEFAULTS);
+    pin('small defaults', got);
   });
 });
 
-// §3.12: the gate table (owner ruling step 0.5 (5): the average quote of 5a, 5b and 5c no worse than BEFORE).
-// BEFORE = priority-before.test.ts (03a v1.2.20, measured); AFTER = the switch ON with the defaults.
-type Gate = { measure: keyof ReturnType<typeof brief>; before: number; gate: (after: number) => boolean; text: string };
-const GATES: Record<string, Gate[]> = {
-  S5a: [
-    { measure: 'broken', before: 0, gate: (a) => a === 0, text: '0' },
-    { measure: 'avg_quote', before: 42, gate: (a) => a <= 42, text: '≤ 42' },
-    { measure: 'gap', before: 4.28, gate: (a) => a < 4.28, text: '< 4.28' },
-    { measure: 'idle_queued', before: 23.3, gate: (a) => a < 23.3, text: '< 23.3' },
-    { measure: 'food_wait', before: 202, gate: (a) => a <= 100, text: '≤ 100' },
-  ],
-  S5b: [
-    { measure: 'broken', before: 3, gate: (a) => a <= 3, text: '≤ 3' },
-    { measure: 'avg_quote', before: 42, gate: (a) => a <= 42, text: '≤ 42' },
-    { measure: 'gap', before: 3.74, gate: (a) => a < 3.74, text: '< 3.74' },
-  ],
-  S5c: [
-    { measure: 'broken', before: 0, gate: (a) => a === 0, text: '0' },
-    { measure: 'avg_quote', before: 26.1, gate: (a) => a <= 26.1, text: '≤ 26.1' },
-    { measure: 'worst_quote', before: 54, gate: (a) => a <= 43, text: '≤ 43' },
-    { measure: 'food_wait', before: 141, gate: (a) => a < 141, text: '< 141' },
-    { measure: 'idle_queued', before: 3, gate: (a) => a < 3, text: '< 3.0' },
-  ],
-};
+// §3.12 gates as ruled at step 0.6. Measures (owner ruling 1): food past hold (a ready dish's wait beyond its own hold;
+// waiting within hold is by design) and the honesty split (minutes ready after the promise, minutes ready before it).
+// Total food wait and the old honesty gap are info only. Decision rule (ruling 2): the default stays balanced if food
+// past hold = 0 and late minutes ≤ BEFORE on 5a, 5b and 5c; else it is quality, whose quote gate is ≤ BEFORE + 5 %.
 const RUSHES: Record<string, Scenario> = { S5a: fridayRush(), S5b: fridayRush(2026, 8 * M), S5c: fridayRush(2026, 3 * M, 2) };
 const TOLS: R3Tolerance[] = ['quality', 'balanced', 'speed'];
+type Measures = ReturnType<typeof brief> & Quality & { levels: number };
+const measures = (sc: Scenario, tag: string): Measures => {
+  let levels = 0;
+  const x = measure({
+    ...sc,
+    onPass: (_b, _a, drafts) => {
+      for (const d of drafts) if (d.event_type === 'FireDispatched' && (d.payload as { why?: { rule: string } }).why?.rule === 'level') levels++;
+    },
+  }, RUSH);
+  out(`\n### AFTER ${tag}\n\n${orderTable(x.run, T0)}\n`);
+  out(`${tag} pass timing (ms): getTickIntents + nextDueAt p50 ${pct(x.timing.pass, 50).toFixed(3)} p95 ${pct(x.timing.pass, 95).toFixed(3)} (n ${x.timing.pass.length}); submit plan + fold p50 ${pct(x.timing.plan, 50).toFixed(3)} p95 ${pct(x.timing.plan, 95).toFixed(3)} (n ${x.timing.plan.length})\n`);
+  return { ...brief(x.row), ...qualityOf(x.run, sc), levels };
+};
+const ALL: Record<string, Measures> = {};
+const all = (key: string, sc: Scenario): Measures => (ALL[key] ??= measures(sc, key));
 
-describe('[03d AFTER] 5a / 5b / 5c — the §3.12 release gates under each R3 tolerance (default: balanced)', () => {
-  for (const tol of TOLS) {
-    for (const [name, sc] of Object.entries(RUSHES)) {
-      it(`${name} ${tol}: gates`, () => {
-        let levels = 0;
-        const x = measure({
-          ...smart(sc, { tol }),
-          onPass: (_b, _a, drafts) => {
-            for (const d of drafts) if (d.event_type === 'FireDispatched' && (d.payload as { why?: { rule: string } }).why?.rule === 'level') levels++;
-          },
-        }, RUSH);
-        out(`\n### AFTER ${name} ${tol}\n\n${orderTable(x.run, T0)}\n`);
-        const b = brief(x.row);
-        const verdicts = GATES[name]!.map((g) => ({ ...g, after: b[g.measure], met: g.gate(b[g.measure]) }));
-        out(`\n#### ${name} ${tol} gates (level choices ${levels})\n\n| Measure | BEFORE | AFTER | Gate | Verdict |\n|---|---|---|---|---|\n${verdicts.map((v) => `| ${v.measure} | ${v.before} | ${v.after} | ${v.text} | ${v.met ? 'met' : 'MISSED'} |`).join('\n')}\n\n${JSON.stringify(b)}\n`);
-        out(`${name} ${tol} pass timing (ms): getTickIntents + nextDueAt p50 ${pct(x.timing.pass, 50).toFixed(3)} p95 ${pct(x.timing.pass, 95).toFixed(3)} (n ${x.timing.pass.length}); submit plan + fold p50 ${pct(x.timing.plan, 50).toFixed(3)} p95 ${pct(x.timing.plan, 95).toFixed(3)} (n ${x.timing.plan.length})\n`);
-        expect({ ...b, levels }).toEqual(AFTER[`${name} ${tol}`]);
-        expect(verdicts.filter((v) => !v.met).map((v) => v.measure)).toEqual(MISSED[`${name} ${tol}`]);
-      });
-    }
+describe('[03d AFTER] 5a / 5b / 5c — measures under BEFORE and each R3 tolerance', () => {
+  for (const [name, sc] of Object.entries(RUSHES)) {
+    it(`${name} BEFORE`, () => pin(`${name} BEFORE`, all(`${name} BEFORE`, sc)));
+    for (const tol of TOLS) it(`${name} ${tol}`, () => pin(`${name} ${tol}`, all(`${name} ${tol}`, smart(sc, { tol }))));
   }
-  // Level choices (owner ruling step 0.5 (3)). In the §3.12 kitchen only the Tandoor has a level (dine-in Higher) and
-  // its loads rarely compete (oven ≈ 26 %): 0 above. Counted here with dine-in Higher on every station too, at ε 1 min
-  // (= padding 3 − reserve 2: every on-plan line has σ = ε and ranks "near zero" first) and at ε 30 s.
-  it('level choices on 5a / 5c with dine-in Higher on every station, ε 1 min and 30 s (report)', () => {
+});
+
+describe('[03d AFTER] the step-0.6 decision rule and the final gate table', () => {
+  it('the rule picks quality (balanced lets ready dishes wait past their hold on 5a, 5b and 5c)', () => {
+    const names = Object.keys(RUSHES);
+    const m = (k: string) => all(k, k.endsWith('BEFORE') ? RUSHES[k.split(' ')[0]!]! : smart(RUSHES[k.split(' ')[0]!]!, { tol: k.split(' ')[1] as R3Tolerance }));
+    const reasons = names.flatMap((n) => {
+      const b = m(`${n} balanced`);
+      const before = m(`${n} BEFORE`);
+      return [...(b.past_hold_sum > 0 ? [`${n} food past hold ${b.past_hold_sum}`] : []), ...(b.late_sum > before.late_sum ? [`${n} late ${b.late_sum} > ${before.late_sum}`] : [])];
+    });
+    const pick = reasons.length === 0 ? 'balanced' : 'quality';
+    out(`\ndecision: ${pick} (${reasons.join('; ')})\n`);
+    expect(pick).toBe('quality');
+    pin('decision reasons', reasons);
+  });
+  // The gates on the default (quality): broken as before (5b's 8-min overruns are past the padding: P-1 exceptions),
+  // average quote ≤ BEFORE + 5 %, 5c worst quote ≤ 43, late minutes ≤ BEFORE, food past hold ≤ BEFORE (0 the target),
+  // queued idle as before.
+  it('final gate table on the default (quality)', () => {
+    type G = [string, keyof Measures, number, (a: number, b: number) => boolean, string];
+    const G: G[] = [];
+    for (const n of Object.keys(RUSHES)) {
+      const b = all(`${n} BEFORE`, RUSHES[n]!);
+      G.push([n, 'broken', b.broken, (a, x) => (n === 'S5b' ? a <= x : a === 0), n === 'S5b' ? '≤ BEFORE' : '0']);
+      G.push([n, 'avg_quote', b.avg_quote, (a, x) => a <= Math.round(x * 1.05 * 10) / 10, '≤ BEFORE + 5 %']);
+      if (n === 'S5c') G.push([n, 'worst_quote', b.worst_quote, (a) => a <= 43, '≤ 43']);
+      G.push([n, 'late_sum', b.late_sum, (a, x) => a <= x, '≤ BEFORE']);
+      G.push([n, 'past_hold_sum', b.past_hold_sum, (a, x) => a <= x, '≤ BEFORE (target 0)']);
+      if (n !== 'S5b') G.push([n, 'idle_queued', b.idle_queued, (a, x) => a < x, '< BEFORE']);
+    }
+    const rows = G.map(([n, k, before, ok, text]) => {
+      const a = all(`${n} quality`, smart(RUSHES[n]!, { tol: 'quality' }))[k];
+      return { scenario: n, measure: k, before, after: a, gate: text, verdict: ok(a, before) ? 'met' : 'missed' };
+    });
+    out(`\n#### Final gates (default quality)\n\n| Scenario | Measure | BEFORE | AFTER | Gate | Verdict |\n|---|---|---|---|---|---|\n${rows.map((r) => `| ${r.scenario} | ${r.measure} | ${r.before} | ${r.after} | ${r.gate} | ${r.verdict} |`).join('\n')}\n`);
+    pin('final gates', rows);
+  });
+  it('5c on Wait to fill N = 3 and Full loads only N = 3 (report rows; BF-5: no broken promise)', () => {
+    const got: Record<string, ReturnType<typeof brief>> = {};
+    for (const [pname, pol] of POLICIES.slice(1)) {
+      const x = run(`S5c ${pname}`, smart(RUSHES.S5c!, { batch: pol }), RUSH);
+      got[pname] = brief(x.row);
+    }
+    expect(Object.values(got).map((b) => b.broken)).toEqual([0, 0]);
+    pin('5c batch policies', got);
+  });
+});
+
+// Owner ruling step 0.6 (4): S5 — one Karahi slot, busy, freed early, takeaways and dine-in tables waiting for it
+// (dine-in Higher): the level decides who takes the freed pan while every promise stays safe, and gives way when it
+// would not; no promise breaks.
+describe('[03d AFTER] S5 — levels decide on a small kitchen', () => {
+  for (const free of [6, 10]) {
+    it(`freed at +${free}`, () => {
+      const orders: SimOrderSpec[] = [];
+      for (let k = 0; k < 3; k++) orders.push({ id: `Q${k}`, at: T0 + k * 30_000, items: [{ id: `Q${k}-kar`, station: 'K', cook: (8 + k) * M, hold: 8 * M }], ...(k % 2 === 0 ? { opts: { order_type: 'takeaway' as const } } : {}) });
+      const whys: string[] = [];
+      const r = runScenario({
+        stations: [{ station_id: 'K', capacity: 1, levels: { dine_in: 'higher' } } as Scenario['stations'][number]],
+        config: { smart_priority: { enabled: true } },
+        busy: [{ id: 'Z-kar', station: 'K', at: T0 - 5 * M, cook: 20 * M }],
+        doneAt: { 'Z-kar': T0 + free * M },
+        orders,
+        onPass: (_b, _a, drafts, t) => {
+          for (const d of drafts) {
+            const p = d.payload as { order_item_ids?: string[]; why?: { rule: string } };
+            if (d.event_type === 'FireDispatched' && p.order_item_ids?.[0] !== 'Z-kar') whys.push(`${mins(t, T0)} ${p.order_item_ids!.join(',')} ${p.why?.rule}`);
+          }
+        },
+      });
+      out(`S5 freed +${free}: ${whys.join(' | ')}\n`);
+      expect(r.orders.filter((x) => x.late_ms > 0)).toEqual([]);
+      // +6: the dine-in Q1 (arrived second) takes the freed pan ahead of the takeaway Q0 (level, Q0 still safe);
+      // +10: Q1 first would land Q0 past P − reserve, so the level gives way (Q-4 "only while safe") and Q0 goes first
+      expect(whys[0]).toMatch(free === 6 ? / Q1-kar level$/ : / Q0-kar queued$/);
+      pin(`S5 +${free}`, { whys, orders: r.orders.map((x) => [x.id, mins(x.P, T0), mins(x.ready, T0)]) });
+    });
+  }
+});
+
+// Owner ruling step 0.6 (5): no batch-partner re-plan. A dish whose batch partner's load is planned later waits (does
+// not fire early past its tolerance), and the load keeps its time: seed 42 O12 / O13 (step 0: fired early, waited 7
+// and 8.5 min against a 5-min hold), on the default and on balanced.
+describe('[03d AFTER] a batch partner is not re-planned: the dish waits', () => {
+  for (const tol of ['quality', 'balanced'] as const) {
+    it(`seed 42 O12 / O13 (${tol})`, () => {
+      const sc = smart(fridayRush(42, 0, 1), { tol });
+      const r = runScenario(sc);
+      const got: Record<string, unknown> = {};
+      for (const o of ['O12', 'O13']) {
+        const bbq = r.lines[`${o}-bbq0`]!;
+        const naan = r.lines[`${o}-naan`]!;
+        expect(naan.done_at - bbq.done_at, `${o} BBQ waits within its 5-min hold`).toBeLessThanOrEqual(5 * M);
+        got[o] = { bbq: [mins(bbq.planned_fire, T0), mins(bbq.fired_at, T0), mins(bbq.done_at, T0)], naan: [mins(naan.planned_fire, T0), mins(naan.fired_at, T0), mins(naan.done_at, T0)] };
+      }
+      pin(`batch partner ${tol}`, got);
+    });
+  }
+});
+
+function runScenarioCount(sc: Scenario, onLevel: () => void): ReturnType<typeof brief> {
+  return brief(measure({ ...sc, onPass: (_b, _a, drafts) => {
+    for (const d of drafts) if (d.event_type === 'FireDispatched' && (d.payload as { why?: { rule: string } }).why?.rule === 'level') onLevel();
+  } }, RUSH).row);
+}
+describe('[03d AFTER] level choices on the rush (accepted: none)', () => {
+  it('5a / 5c with dine-in Higher on every station, ε 1 min and 30 s', () => {
     const got: Record<string, { levels: number; broken: number; avg_quote: number }> = {};
     for (const name of ['S5a', 'S5c']) {
       for (const eps of [60_000, 30_000]) {
@@ -243,70 +326,40 @@ describe('[03d AFTER] 5a / 5b / 5c — the §3.12 release gates under each R3 to
         got[`${name} ε ${eps / 1000} s`] = { levels, broken: b.broken, avg_quote: b.avg_quote };
       }
     }
-    out(`level choices, dine-in Higher everywhere: ${JSON.stringify(got)}\n`);
-    expect(got).toEqual(LEVELS_ALL);
-  });
-  it('5c on Wait to fill N = 3 and Full loads only N = 3 (report rows; BF-5: no broken promise)', () => {
-    const got: Record<string, ReturnType<typeof brief>> = {};
-    for (const [pname, pol] of POLICIES.slice(1)) {
-      const x = run(`S5c ${pname}`, smart(RUSHES.S5c!, { batch: pol }), RUSH);
-      out(`S5c ${pname} | ${JSON.stringify(brief(x.row))}\n`);
-      got[pname] = brief(x.row);
-    }
-    expect(Object.values(got).map((b) => b.broken)).toEqual([0, 0]);
-    expect(got).toEqual(AFTER_BATCH);
+    pin('levels on the rush', got);
   });
 });
-function runScenarioCount(sc: Scenario, onLevel: () => void): ReturnType<typeof brief> {
-  return brief(measure({ ...sc, onPass: (_b, _a, drafts) => {
-    for (const d of drafts) if (d.event_type === 'FireDispatched' && (d.payload as { why?: { rule: string } }).why?.rule === 'level') onLevel();
-  } }, RUSH).row);
-}
 
-const AFTER: Record<string, ReturnType<typeof brief> & { levels: number }> = {
-  'S5a quality': {broken: 0, avg_quote: 43.8, worst_quote: 85, gap: 3.04, idle: 645, idle_waiting: 293, idle_queued: 2, food_wait: 76.5, levels: 0},
-  'S5b quality': {broken: 4, avg_quote: 43.8, worst_quote: 85, gap: 2.49, idle: 630, idle_waiting: 283.5, idle_queued: 2, food_wait: 106.5, levels: 0},
-  'S5c quality': {broken: 0, avg_quote: 26.6, worst_quote: 44, gap: 2.89, idle: 1072, idle_waiting: 228, idle_queued: 0, food_wait: 76, levels: 0},
-  'S5a balanced': {broken: 0, avg_quote: 40.3, worst_quote: 77, gap: 4.96, idle: 601.3, idle_waiting: 178.3, idle_queued: 10, food_wait: 152.5, levels: 0},
-  'S5b balanced': {broken: 3, avg_quote: 40.3, worst_quote: 77, gap: 4.46, idle: 588.3, idle_waiting: 170.8, idle_queued: 10, food_wait: 176.5, levels: 0},
-  'S5c balanced': {broken: 0, avg_quote: 25.6, worst_quote: 41, gap: 3.86, idle: 1028, idle_waiting: 138, idle_queued: 7, food_wait: 149, levels: 0},
-  'S5a speed': {broken: 0, avg_quote: 39.8, worst_quote: 77.5, gap: 3.64, idle: 579.8, idle_waiting: 185.8, idle_queued: 11, food_wait: 177, levels: 0},
-  'S5b speed': {broken: 4, avg_quote: 39.8, worst_quote: 77.5, gap: 3.08, idle: 564.8, idle_waiting: 177.3, idle_queued: 10, food_wait: 207, levels: 0},
-  'S5c speed': {broken: 0, avg_quote: 25.5, worst_quote: 41, gap: 3, idle: 988, idle_waiting: 154, idle_queued: 2, food_wait: 125, levels: 0},
-};
-const MISSED: Record<string, string[]> = {
-  'S5a quality': ['avg_quote'],
-  'S5b quality': ['broken', 'avg_quote'],
-  'S5c quality': ['avg_quote', 'worst_quote'],
-  'S5a balanced': ['gap', 'food_wait'],
-  'S5b balanced': ['gap'],
-  'S5c balanced': ['food_wait', 'idle_queued'],
-  'S5a speed': ['food_wait'],
-  'S5b speed': ['broken'],
-  'S5c speed': [],
-};
-const LEVELS_ALL: Record<string, unknown> = {
-  'S5a ε 60 s': {levels: 0, broken: 0, avg_quote: 40.3},
-  'S5a ε 30 s': {levels: 0, broken: 0, avg_quote: 40.3},
-  'S5c ε 60 s': {levels: 0, broken: 0, avg_quote: 25.6},
-  'S5c ε 30 s': {levels: 0, broken: 0, avg_quote: 25.6},
-};
-const FIRE_NOW_DEFAULTS: Record<string, number[]> = {S3a: [0, 5], S3b: [0, 5], S3c: [0, 5, 5, 10, 15, 15], S3d: [0, 5, 5, 10, 10, 15], S3e: [12, 17, 17, 22, 22, 27, 27]};
-const AFTER_BATCH: Record<string, ReturnType<typeof brief>> = {
-  'Wait to fill N=3': {broken: 0, avg_quote: 26.5, worst_quote: 41, gap: 3.19, idle: 1036, idle_waiting: 173, idle_queued: 43, food_wait: 162},
-  'Full loads only N=3': {broken: 0, avg_quote: 26.5, worst_quote: 41, gap: 2.31, idle: 1041, idle_waiting: 180, idle_queued: 55, food_wait: 193},
-};
-const SMALL_DEFAULTS: Record<string, unknown> = {
-  'S1 +2': {broken: 0, avg_quote: 48, worst_quote: 53, gap: 3, idle: 12, idle_waiting: 12, idle_queued: 10, food_wait: 8, fires: {"A-kar": "12→32", "B-kar": "32→52"}},
-  'S2 +2': {broken: 0, avg_quote: 33, worst_quote: 43, gap: 3, idle: 20, idle_waiting: 2, idle_queued: 0, food_wait: 0, fires: {"B-kar": "2→22", "A-kar": "20→40"}},
-  'S1 +10': {broken: 0, avg_quote: 44, worst_quote: 45, gap: 3, idle: 12, idle_waiting: 12, idle_queued: 2, food_wait: 8, fires: {"A-kar": "12→32", "B-kar": "32→52"}},
-  'S2 +10': {broken: 0, avg_quote: 33, worst_quote: 43, gap: 3, idle: 20, idle_waiting: 10, idle_queued: 0, food_wait: 0, fires: {"B-kar": "10→30", "A-kar": "20→40"}},
-  'S1 +15': {broken: 0, avg_quote: 41.5, worst_quote: 43, gap: 3, idle: 12, idle_waiting: 12, idle_queued: 0, food_wait: 8, fires: {"A-kar": "12→32", "B-kar": "32→52"}},
-  'S2 +15': {broken: 0, avg_quote: 35.5, worst_quote: 43, gap: 3, idle: 20, idle_waiting: 12, idle_queued: 0, food_wait: 8, fires: {"A-kar": "12→32", "B-kar": "20→40"}},
-  'S1 +17': {broken: 0, avg_quote: 40.5, worst_quote: 43, gap: 3, idle: 12, idle_waiting: 12, idle_queued: 0, food_wait: 8, fires: {"A-kar": "12→32", "B-kar": "32→52"}},
-  'S2 +17': {broken: 0, avg_quote: 34.5, worst_quote: 43, gap: 3, idle: 20, idle_waiting: 12, idle_queued: 0, food_wait: 8, fires: {"A-kar": "12→32", "B-kar": "20→40"}},
-  'S1 +19': {broken: 0, avg_quote: 39.5, worst_quote: 43, gap: 3, idle: 12, idle_waiting: 12, idle_queued: 0, food_wait: 8, fires: {"A-kar": "12→32", "B-kar": "32→52"}},
-  'S2 +19': {broken: 0, avg_quote: 33.5, worst_quote: 43, gap: 3, idle: 20, idle_waiting: 12, idle_queued: 0, food_wait: 8, fires: {"A-kar": "12→32", "B-kar": "20→40"}},
-  'S4a': {broken: 0, avg_quote: 42, worst_quote: 61, gap: 3, idle: 0, idle_waiting: 0, idle_queued: 0, food_wait: 5, fires: {"X-kar": "0→20", "S-kar": "20→40", "Q-kar": "40→60"}},
-  'S4b': {broken: 0, avg_quote: 42, worst_quote: 61, gap: 8, idle: 0, idle_waiting: 0, idle_queued: 0, food_wait: 0, fires: {"X-kar": "0→15", "S-kar": "15→35", "Q-kar": "35→55"}},
+// Pinned measurements (PIN lines in PRIORITY_SIM_OUT; regenerate with the scratch script, never by hand).
+function pin(key: string, value: unknown): void {
+  out(`PIN ${key}\t${JSON.stringify(value)}\n`);
+  expect(value, key).toEqual(PINS[key]);
+}
+const PINS: Record<string, unknown> = {
+  "fire now defaults S3a": [0, 5],
+  "fire now defaults S3b": [0, 5],
+  "fire now defaults S3c": [0, 5, 5, 10, 15, 15],
+  "fire now defaults S3d": [0, 5, 5, 10, 10, 15],
+  "fire now defaults S3e": [14, 19, 19, 24, 24, 29, 29],
+  "small defaults": {"S1 +2": {"broken": 0, "avg_quote": 48, "worst_quote": 53, "gap": 3, "idle": 12, "idle_waiting": 12, "idle_queued": 10, "food_wait": 8, "fires": {"A-kar": "12→32", "B-kar": "32→52"}}, "S2 +2": {"broken": 0, "avg_quote": 33, "worst_quote": 43, "gap": 3, "idle": 20, "idle_waiting": 2, "idle_queued": 0, "food_wait": 0, "fires": {"B-kar": "2→22", "A-kar": "20→40"}}, "S1 +10": {"broken": 0, "avg_quote": 44, "worst_quote": 45, "gap": 3, "idle": 12, "idle_waiting": 12, "idle_queued": 2, "food_wait": 8, "fires": {"A-kar": "12→32", "B-kar": "32→52"}}, "S2 +10": {"broken": 0, "avg_quote": 33, "worst_quote": 43, "gap": 3, "idle": 20, "idle_waiting": 10, "idle_queued": 0, "food_wait": 0, "fires": {"B-kar": "10→30", "A-kar": "20→40"}}, "S1 +15": {"broken": 0, "avg_quote": 43, "worst_quote": 43, "gap": 3, "idle": 15, "idle_waiting": 15, "idle_queued": 0, "food_wait": 5, "fires": {"A-kar": "15→35", "B-kar": "35→55"}}, "S2 +15": {"broken": 0, "avg_quote": 33, "worst_quote": 43, "gap": 3, "idle": 20, "idle_waiting": 15, "idle_queued": 0, "food_wait": 0, "fires": {"B-kar": "15→35", "A-kar": "20→40"}}, "S1 +17": {"broken": 0, "avg_quote": 44, "worst_quote": 45, "gap": 4, "idle": 17, "idle_waiting": 17, "idle_queued": 0, "food_wait": 3, "fires": {"A-kar": "17→37", "B-kar": "37→57"}}, "S2 +17": {"broken": 0, "avg_quote": 34.5, "worst_quote": 43, "gap": 3, "idle": 20, "idle_waiting": 19, "idle_queued": 2, "food_wait": 1, "fires": {"A-kar": "19→39", "B-kar": "20→40"}}, "S1 +19": {"broken": 0, "avg_quote": 43, "worst_quote": 43, "gap": 3, "idle": 19, "idle_waiting": 19, "idle_queued": 0, "food_wait": 1, "fires": {"A-kar": "19→39", "B-kar": "39→59"}}, "S2 +19": {"broken": 0, "avg_quote": 33.5, "worst_quote": 43, "gap": 3, "idle": 20, "idle_waiting": 19, "idle_queued": 0, "food_wait": 1, "fires": {"A-kar": "19→39", "B-kar": "20→40"}}, "S4a": {"broken": 0, "avg_quote": 42, "worst_quote": 61, "gap": 3, "idle": 0, "idle_waiting": 0, "idle_queued": 0, "food_wait": 1, "fires": {"X-kar": "0→20", "S-kar": "20→40", "Q-kar": "40→60"}}, "S4b": {"broken": 0, "avg_quote": 42, "worst_quote": 61, "gap": 6.67, "idle": 0, "idle_waiting": 0, "idle_queued": 0, "food_wait": 4, "fires": {"X-kar": "0→15", "S-kar": "15→35", "Q-kar": "35→55"}}},
+  "S5a BEFORE": {"broken": 0, "avg_quote": 42, "worst_quote": 81, "gap": 4.28, "idle": 612.3, "idle_waiting": 200.5, "idle_queued": 23.3, "food_wait": 202, "past_hold_sum": 57, "past_hold_max": 25, "late_avg": 0, "late_p90": 0, "late_sum": 0, "early_avg": 4.28, "early_p90": 7.5, "levels": 0},
+  "S5a quality": {"broken": 0, "avg_quote": 43.8, "worst_quote": 85, "gap": 3.04, "idle": 645, "idle_waiting": 293, "idle_queued": 2, "food_wait": 76.5, "past_hold_sum": 1, "past_hold_max": 1, "late_avg": 0, "late_p90": 0, "late_sum": 0, "early_avg": 3.04, "early_p90": 4, "levels": 0},
+  "S5a balanced": {"broken": 0, "avg_quote": 40.3, "worst_quote": 77, "gap": 4.96, "idle": 601.3, "idle_waiting": 178.3, "idle_queued": 10, "food_wait": 152.5, "past_hold_sum": 8.5, "past_hold_max": 3, "late_avg": 0, "late_p90": 0, "late_sum": 0, "early_avg": 4.96, "early_p90": 7, "levels": 0},
+  "S5a speed": {"broken": 0, "avg_quote": 39.8, "worst_quote": 77.5, "gap": 3.64, "idle": 579.8, "idle_waiting": 185.8, "idle_queued": 11, "food_wait": 177, "past_hold_sum": 35.5, "past_hold_max": 22, "late_avg": 0, "late_p90": 0, "late_sum": 0, "early_avg": 3.64, "early_p90": 5.5, "levels": 0},
+  "S5b BEFORE": {"broken": 3, "avg_quote": 42, "worst_quote": 81, "gap": 3.74, "idle": 597.3, "idle_waiting": 192, "idle_queued": 23.3, "food_wait": 231, "past_hold_sum": 74, "past_hold_max": 25, "late_avg": 0.32, "late_p90": 0, "late_sum": 11.5, "early_avg": 4.06, "early_p90": 7.5, "levels": 0},
+  "S5b quality": {"broken": 4, "avg_quote": 43.8, "worst_quote": 85, "gap": 2.49, "idle": 630, "idle_waiting": 283.5, "idle_queued": 2, "food_wait": 106.5, "past_hold_sum": 23, "past_hold_max": 6, "late_avg": 0.47, "late_p90": 4, "late_sum": 17, "early_avg": 2.96, "early_p90": 4, "levels": 0},
+  "S5b balanced": {"broken": 3, "avg_quote": 40.3, "worst_quote": 77, "gap": 4.46, "idle": 588.3, "idle_waiting": 170.8, "idle_queued": 10, "food_wait": 176.5, "past_hold_sum": 31, "past_hold_max": 8, "late_avg": 0.26, "late_p90": 0, "late_sum": 9.5, "early_avg": 4.72, "early_p90": 7, "levels": 0},
+  "S5b speed": {"broken": 4, "avg_quote": 39.8, "worst_quote": 77.5, "gap": 3.08, "idle": 564.8, "idle_waiting": 177.3, "idle_queued": 10, "food_wait": 207, "past_hold_sum": 54.5, "past_hold_max": 22, "late_avg": 0.38, "late_p90": 2, "late_sum": 13.5, "early_avg": 3.46, "early_p90": 5.5, "levels": 0},
+  "S5c BEFORE": {"broken": 0, "avg_quote": 26.1, "worst_quote": 54, "gap": 3.39, "idle": 1022, "idle_waiting": 161, "idle_queued": 3, "food_wait": 141, "past_hold_sum": 23, "past_hold_max": 14, "late_avg": 0, "late_p90": 0, "late_sum": 0, "early_avg": 3.39, "early_p90": 6, "levels": 0},
+  "S5c quality": {"broken": 0, "avg_quote": 26.6, "worst_quote": 44, "gap": 2.89, "idle": 1072, "idle_waiting": 228, "idle_queued": 0, "food_wait": 76, "past_hold_sum": 1, "past_hold_max": 1, "late_avg": 0, "late_p90": 0, "late_sum": 0, "early_avg": 2.89, "early_p90": 4, "levels": 0},
+  "S5c balanced": {"broken": 0, "avg_quote": 25.6, "worst_quote": 41, "gap": 3.86, "idle": 1028, "idle_waiting": 138, "idle_queued": 7, "food_wait": 149, "past_hold_sum": 13, "past_hold_max": 3, "late_avg": 0, "late_p90": 0, "late_sum": 0, "early_avg": 3.86, "early_p90": 6, "levels": 0},
+  "S5c speed": {"broken": 0, "avg_quote": 25.5, "worst_quote": 41, "gap": 3, "idle": 988, "idle_waiting": 154, "idle_queued": 2, "food_wait": 125, "past_hold_sum": 17, "past_hold_max": 14, "late_avg": 0, "late_p90": 0, "late_sum": 0, "early_avg": 3, "early_p90": 4, "levels": 0},
+  "decision reasons": ["S5a food past hold 8.5", "S5b food past hold 31", "S5c food past hold 13"],
+  "final gates": [{"scenario": "S5a", "measure": "broken", "before": 0, "after": 0, "gate": "0", "verdict": "met"}, {"scenario": "S5a", "measure": "avg_quote", "before": 42, "after": 43.8, "gate": "≤ BEFORE + 5 %", "verdict": "met"}, {"scenario": "S5a", "measure": "late_sum", "before": 0, "after": 0, "gate": "≤ BEFORE", "verdict": "met"}, {"scenario": "S5a", "measure": "past_hold_sum", "before": 57, "after": 1, "gate": "≤ BEFORE (target 0)", "verdict": "met"}, {"scenario": "S5a", "measure": "idle_queued", "before": 23.3, "after": 2, "gate": "< BEFORE", "verdict": "met"}, {"scenario": "S5b", "measure": "broken", "before": 3, "after": 4, "gate": "≤ BEFORE", "verdict": "missed"}, {"scenario": "S5b", "measure": "avg_quote", "before": 42, "after": 43.8, "gate": "≤ BEFORE + 5 %", "verdict": "met"}, {"scenario": "S5b", "measure": "late_sum", "before": 11.5, "after": 17, "gate": "≤ BEFORE", "verdict": "missed"}, {"scenario": "S5b", "measure": "past_hold_sum", "before": 74, "after": 23, "gate": "≤ BEFORE (target 0)", "verdict": "met"}, {"scenario": "S5c", "measure": "broken", "before": 0, "after": 0, "gate": "0", "verdict": "met"}, {"scenario": "S5c", "measure": "avg_quote", "before": 26.1, "after": 26.6, "gate": "≤ BEFORE + 5 %", "verdict": "met"}, {"scenario": "S5c", "measure": "worst_quote", "before": 54, "after": 44, "gate": "≤ 43", "verdict": "missed"}, {"scenario": "S5c", "measure": "late_sum", "before": 0, "after": 0, "gate": "≤ BEFORE", "verdict": "met"}, {"scenario": "S5c", "measure": "past_hold_sum", "before": 23, "after": 1, "gate": "≤ BEFORE (target 0)", "verdict": "met"}, {"scenario": "S5c", "measure": "idle_queued", "before": 3, "after": 0, "gate": "< BEFORE", "verdict": "met"}],
+  "5c batch policies": {"Wait to fill N=3": {"broken": 0, "avg_quote": 26.8, "worst_quote": 44, "gap": 2.94, "idle": 1072, "idle_waiting": 233, "idle_queued": 0, "food_wait": 75}, "Full loads only N=3": {"broken": 0, "avg_quote": 27.2, "worst_quote": 45, "gap": 1.97, "idle": 1118, "idle_waiting": 257, "idle_queued": 17, "food_wait": 110}},
+  "S5 +6": {"whys": ["6 Q1-kar level", "15 Q0-kar planned", "23 Q2-kar queued"], "orders": [["Q0", 26, 23], ["Q1", 35, 15], ["Q2", 45, 33]]},
+  "S5 +10": {"whys": ["10 Q0-kar queued", "18 Q1-kar queued", "27 Q2-kar queued"], "orders": [["Q0", 26, 18], ["Q1", 35, 27], ["Q2", 45, 37]]},
+  "batch partner quality": {"O12": {"bbq": [53.5, 52.5, 64.5], "naan": [61.5, 61.5, 65.5]}, "O13": {"bbq": [56.5, 55.5, 68.5], "naan": [65.5, 65.5, 69.5]}},
+  "batch partner balanced": {"O12": {"bbq": [53.5, 48.5, 60.5], "naan": [61.5, 59.5, 63.5]}, "O13": {"bbq": [56.5, 51.5, 64.5], "naan": [65.5, 63.5, 67.5]}},
+  "levels on the rush": {"S5a ε 60 s": {"levels": 0, "broken": 0, "avg_quote": 43.8}, "S5a ε 30 s": {"levels": 0, "broken": 0, "avg_quote": 43.8}, "S5c ε 60 s": {"levels": 0, "broken": 0, "avg_quote": 26.6}, "S5c ε 30 s": {"levels": 0, "broken": 0, "avg_quote": 26.6}},
 };

@@ -1,7 +1,120 @@
-# 03d Smart kitchen priority — build step 0 and 0.5: prototype numbers (BEFORE vs AFTER)
+# 03d Smart kitchen priority — build steps 0, 0.5 and 0.6: prototype numbers (BEFORE vs AFTER)
 
-**Step 0.5 (owner rulings, 2026-12-10) is section 0 below and supersedes the step-0 numbers in sections 2 – 6, which
-are kept as the record of step 0 (policies: reserve 1, ε 2, strict R3).**
+**Step 0.6 (owner rulings on step 0.5, 2026-12-10: measurement and gate changes only, no new engine rules) is section
+00 below. Step 0.5 (section 0) and step 0 (sections 1 – 6) are kept as the record.** Engine rules are the step-0.5
+rules; the one code change is the default R3 tolerance, `quality`, picked by the owner's decision rule (00.2).
+All numbers: reserve 2 min, ε 1 min, Tandoor dine-in Higher, Fire now; minutes. Pinned in
+`packages/engine/test/priority-after.test.ts` (`PINS`) and `priority-properties.test.ts`.
+
+## 00. Step 0.6
+
+### 00.1 New metrics under the three R3 tolerances (ruling 1)
+
+Food past hold = Σ / max over every dish of max(0, ready − its Done − its own hold). Honesty split: late = ready after
+the promise P (per order), early = ready before P; average over all 36 orders and p90.
+Total food wait and the old honesty gap are info only (not gates).
+
+| Day | Run | past hold Σ / max | late avg / p90 / Σ | early avg / p90 | broken | avg / worst quote | info: food wait / gap |
+|---|---|---|---|---|---|---|---|
+| 5a | BEFORE | 57 / 25 | 0 / 0 / 0 | 4.28 / 7.5 | 0 | 42 / 81 | 202 / 4.28 |
+| 5a | quality | **1 / 1** | 0 / 0 / 0 | 3.04 / 4 | 0 | 43.8 / 85 | 76.5 / 3.04 |
+| 5a | balanced | 8.5 / 3 | 0 / 0 / 0 | 4.96 / 7 | 0 | 40.3 / 77 | 152.5 / 4.96 |
+| 5a | speed | 35.5 / 22 | 0 / 0 / 0 | 3.64 / 5.5 | 0 | 39.8 / 77.5 | 177 / 3.64 |
+| 5b | BEFORE | 74 / 25 | 0.32 / 0 / 11.5 | 4.06 / 7.5 | 3 | 42 / 81 | 231 / 3.74 |
+| 5b | quality | **23 / 6** | 0.47 / 4 / 17 | 2.96 / 4 | 4 | 43.8 / 85 | 106.5 / 2.49 |
+| 5b | balanced | 31 / 8 | 0.26 / 0 / 9.5 | 4.72 / 7 | 3 | 40.3 / 77 | 176.5 / 4.46 |
+| 5b | speed | 54.5 / 22 | 0.38 / 2 / 13.5 | 3.46 / 5.5 | 4 | 39.8 / 77.5 | 207 / 3.08 |
+| 5c | BEFORE | 23 / 14 | 0 / 0 / 0 | 3.39 / 6 | 0 | 26.1 / 54 | 141 / 3.39 |
+| 5c | quality | **1 / 1** | 0 / 0 / 0 | 2.89 / 4 | 0 | 26.6 / 44 | 76 / 2.89 |
+| 5c | balanced | 13 / 3 | 0 / 0 / 0 | 3.86 / 6 | 0 | 25.6 / 41 | 149 / 3.86 |
+| 5c | speed | 17 / 14 | 0 / 0 / 0 | 3.0 / 4 | 0 | 25.5 / 41 | 125 / 3.0 |
+
+Where the remaining past-hold minutes come from: quality's 1 min on 5a / 5c is one dish whose partner was Done late
+inside the harness script; 5b's 23 are the 8-min overruns (a finished partner waits for the overrunning dish).
+Balanced's are early fires whose partner then lands later than planned (the every-6th line Done 3 min early moves
+the partner's real land, not its plan), plus 5b's overruns.
+
+### 00.2 The decision rule (ruling 2): the default is QUALITY
+
+Balanced stays default only if food past hold = 0 **and** late minutes ≤ BEFORE on 5a, 5b and 5c. Balanced's late
+minutes pass (0 / 9.5 ≤ 11.5 / 0), but its food past hold is 8.5 (5a), 31 (5b) and 13 (5c), not 0. So the default
+becomes **quality** (`SMART_DEFAULTS.r3_tolerance = 'quality'`), with its quote gate "≤ BEFORE + 5 %". Pinned as a test
+(`decision reasons`).
+
+### 00.3 P-1 reworded (ruling 3)
+
+- **Overruns up to the padding (0 and 3 min; six seeded days × three tolerances = 36 runs): no case.** Asserted empty.
+- **Overruns beyond the padding (8 min): exceptions, pinned with their numbers** (minutes from open):
+
+| Day | Tolerance | Order | P OFF | ready OFF | P ON | ready ON | late ON |
+|---|---|---|---|---|---|---|---|
+| seed 2026 ×1 +8 (5b) | balanced | O20 | 126.5 | 126 | 122.5 | 124.5 | 2 |
+| seed 2026 ×1 +8 (5b) | **quality** | O20 | 126.5 | 126 | 125.5 | 129.5 | 4 |
+| seed 2026 ×1 +8 (5b) | speed | O20 | 126.5 | 126 | 123 | 125 | 2 |
+| seed 42 ×1 +8 | **quality** | O13 | 72.5 | 69.5 | 72.5 | 76.5 | 4 |
+| seed 7 ×1 +8 | **quality** | O23 | 130.5 | 125 | 121 | 125 | 4 |
+
+5b O20 is the accepted one. Under the new default (quality) there are two more, both +8 days: seed 42 O13 (same P as
+OFF; strict R3 holds its BBQ for the naan load, then the 8-min overrun lands on it) and seed 7 O23 (quoted 9.5 min
+tighter than OFF, ready at the same minute). **For the owner:** accept these two as overrun exceptions like O20, or not.
+
+### 00.4 S5 — small kitchen, levels decide (ruling 4)
+
+One Karahi station, one slot, levels dine-in Higher / takeaway Normal (switch ON, platform defaults). A line Z holds
+the pan; three lines wait: Q0 takeaway (cook 8), Q1 dine-in (cook 9), Q2 takeaway (cook 10), hold 8.
+
+| Pan freed at | Fires (minute, line, why) | Orders (P, ready) | Late |
+|---|---|---|---|
+| +6 | 6 Q1 **level**; 15 Q0 planned; 23 Q2 queued | Q0 26 / 23, Q1 35 / 15, Q2 45 / 33 | none |
+| +10 | 10 Q0 queued; 18 Q1 queued; 27 Q2 queued | Q0 26 / 18, Q1 35 / 27, Q2 45 / 37 | none |
+
+At +6 the level decides: dine-in Q1 goes first and Q0 still lands 3 min before P. At +10 the level is refused (Q1
+first would put Q0 past P − reserve), so least slack decides: the safety condition working. Pinned. On 5a / 5c levels
+still make 0 choices (accepted).
+
+### 00.5 Batch partner not re-planned (ruling 5)
+
+Kept and pinned: seed 42 (overrun 0) O12 / O13, the BBQ waits for its naan load and the load keeps its time.
+Quality: O12 BBQ fires 52.5, naan 61.5; O13 BBQ 55.5, naan 65.5 (food wait ≤ 5 = the naan hold). Balanced: BBQ 48.5 /
+51.5, naan 59.5 / 63.5.
+
+### 00.6 Final gate table for the spec bump (default quality, reserve 2, ε 1, Fire now)
+
+| Day | Gate | BEFORE | AFTER | Bound | |
+|---|---|---|---|---|---|
+| 5a | promises broken | 0 | 0 | 0 | met |
+| 5a | average quote | 42 | 43.8 | ≤ BEFORE + 5 % (44.1) | met |
+| 5a | late minutes Σ | 0 | 0 | ≤ BEFORE | met |
+| 5a | food past hold Σ | 57 | 1 | ≤ BEFORE (target 0) | met |
+| 5a | queued idle | 23.3 | 2 | < BEFORE | met |
+| 5b | promises broken | 3 | 4 | ≤ BEFORE | **missed** (O20, the accepted exception) |
+| 5b | average quote | 42 | 43.8 | ≤ BEFORE + 5 % (44.1) | met |
+| 5b | late minutes Σ | 11.5 | 17 | ≤ BEFORE | **missed** (+5.5: O20 late 4, new; O04 late 4 vs 2.5 OFF) |
+| 5b | food past hold Σ | 74 | 23 | ≤ BEFORE (target 0) | met |
+| 5c | promises broken | 0 | 0 | 0 | met |
+| 5c | average quote | 26.1 | 26.6 | ≤ BEFORE + 5 % (27.4) | met |
+| 5c | worst quote | 54 | 44 | ≤ 43 | **missed by 1 min** (balanced / speed: 41) |
+| 5c | late minutes Σ | 0 | 0 | ≤ BEFORE | met |
+| 5c | food past hold Σ | 23 | 1 | ≤ BEFORE (target 0) | met |
+| 5c | queued idle | 3 | 0 | < BEFORE | met |
+
+Batch rows on 5c (not gates; no broken promise): Wait to fill N = 3 broken 0, avg / worst quote 26.8 / 44; Full loads
+only N = 3 broken 0, 27.2 / 45. S1 / S2 / S4 under the defaults: no broken promise (pinned `small defaults`); under
+the §12.5 policies they equal §12.5 (S4 fish 9 → 39, accepted). OFF: every existing engine test and every BEFORE test
+unchanged (engine suite 869 passed).
+
+Pass timings (this cloud VM, not a perf run), getTickIntents + nextDueAt p50 / p95 ms: 5a quality 0.22 / 0.49,
+5c quality 0.09 / 0.17; submit plan + fold 5a 1.30 / 2.87, 5c 0.49 / 1.00.
+
+### 00.7 Left for the owner before the spec bump
+
+1. 5b under quality: broken 4 > 3 (O20, the accepted exception) and late Σ 17 > 11.5 (O20 4 new; O04, late OFF too,
+   4 vs 2.5), all on the 8-min-overrun day (beyond the padding). Accept as the overrun exception, or scope those two
+   gates to overruns ≤ padding (5a and 5c meet them).
+2. 5c worst quote 44 vs ≤ 43 under quality (1 min). Keep the bound or set it for quality (e.g. ≤ 44).
+3. Accept seed 42 O13 and seed 7 O23 as P-1 overrun exceptions (00.3).
+4. Then the 03d bump: `r3_tolerance` policy (default quality), reserve 2, ε 1, the overrun guard, the gate set above,
+   P-1 as reworded, S5, the batch-partner rule (dish waits), the S4 row.
 
 ## 0. Step 0.5
 

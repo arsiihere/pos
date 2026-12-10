@@ -13,12 +13,13 @@ export type SmartPolicies = {
   padding_reserve_ms: number; // padding always left (§2.4, default 1 min)
   keep_spendable: boolean; // B-3 (default true, OQ-2)
   early_pull: boolean; // R1 E-2 (default true)
-  // owner ruling step 0.5 (1): R3 tolerance — 'quality' strict R3 (wait 0), 'balanced' a dish may fire before its
-  // partner can start if its expected wait stays within its own hold (default), 'speed' today's early fire (03a EF-1)
+  // owner ruling step 0.5 (1): R3 tolerance — 'quality' strict R3 (wait 0; the default, step 0.6), 'balanced' a dish may fire before its
+  // partner can start if its expected wait stays within its own hold, 'speed' today's early fire (03a EF-1)
   r3_tolerance: 'quality' | 'balanced' | 'speed';
 };
-// owner ruling step 0.5: reserve 2 min (2), ε 1 min (3), R3 balanced (1)
-export const SMART_DEFAULTS: SmartPolicies = { enabled: false, shadow: false, epsilon_ms: 60_000, padding_reserve_ms: 120_000, keep_spendable: true, early_pull: true, r3_tolerance: 'balanced' };
+// owner ruling step 0.5: reserve 2 min (2), ε 1 min (3); step 0.6 (2): R3 'quality' — the decision rule picked it
+// (balanced lets ready dishes wait past their hold on 5a, 5b and 5c)
+export const SMART_DEFAULTS: SmartPolicies = { enabled: false, shadow: false, epsilon_ms: 60_000, padding_reserve_ms: 120_000, keep_spendable: true, early_pull: true, r3_tolerance: 'quality' };
 
 export type Level = 'higher' | 'normal' | 'lower';
 export type OrderType = 'dine_in' | 'takeaway' | 'delivery' | 'parking';

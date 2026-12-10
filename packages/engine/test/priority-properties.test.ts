@@ -1,4 +1,4 @@
-// 03d v1.0 §10.3 property tests P-1 – P-13 and §10.1 AC-S.2 (lane-05/priority-build STEP 0), on the BEFORE harness
+// 03d v1.0 §10.3 property tests P-1 – P-13 and §10.1 AC-S.2 (lane-05/priority-build STEP 0 – 0.6), on the BEFORE harness
 // (priority-before-kit) over seeded Friday rushes (the §3.12 generator with other seeds, stretches and overruns).
 // Small in the normal gate; no timing asserts (AD-32). A property that does not hold is pinned with the exact cases
 // that break it (so the report reads them), never loosened.
@@ -60,9 +60,9 @@ describe('[03d §10.1] OFF is today', () => {
 });
 
 describe('[03d §10.3] properties', () => {
-  it('P-1 no promise broken that today\'s engine keeps (OFF vs ON, same script)', () => {
+  it('P-1 no promise broken that today\'s engine keeps, for overruns up to the padding (0 and 3 min; OFF vs ON, same script)', () => {
     const broken: Record<string, string[]> = {};
-    for (const overrun of [3 * M, 8 * M]) {
+    for (const overrun of [0, 3 * M]) {
       for (const [name, sc] of DAYS(overrun)) {
         const off = late(runScenario(sc));
         for (const tol of ['quality', 'balanced', 'speed'] as const) {
@@ -72,8 +72,25 @@ describe('[03d §10.3] properties', () => {
         }
       }
     }
-    // Pinned: only with overruns past the padding (8 min > 3), where an overrun is a disturbance (P-5); see the report.
-    expect(broken).toEqual(P1_KNOWN);
+    expect(broken).toEqual({});
+  });
+
+  it('P-1 exceptions: overruns beyond the padding (8 min > 3) — every case reported with its numbers (owner 2026-12-10: 5b O20 accepted)', () => {
+    const cases: Record<string, Record<string, { P_off: number; ready_off: number; P_on: number; ready_on: number; late_on: number }>> = {};
+    for (const [name, sc] of DAYS(8 * M)) {
+      const offRun = runScenario(sc);
+      const off = new Map(offRun.orders.map((o) => [o.id, o]));
+      for (const tol of ['quality', 'balanced', 'speed'] as const) {
+        for (const o of runScenario(smart(sc, { tol })).orders) {
+          const b = off.get(o.id)!;
+          if (o.late_ms <= 0 || b.late_ms > 0) continue;
+          (cases[`${name} ${tol}`] ??= {})[o.id] = {
+            P_off: mins(b.P, T0), ready_off: mins(b.ready, T0), P_on: mins(o.P, T0), ready_on: mins(o.ready, T0), late_on: o.late_ms / M,
+          };
+        }
+      }
+    }
+    expect(cases).toEqual(P1_EXCEPTIONS);
   });
 
   it('P-2 no starvation: a queued line with σ ≤ ε never waits while its station has a free unit; every order is ready by P on days OFF keeps them all', () => {
@@ -390,19 +407,17 @@ function lcg(seed: number): () => number {
   return () => ((x = (Math.imul(x, 1_664_525) + 1_013_904_223) >>> 0) / 4_294_967_296);
 }
 
-// P-1 as measured: with overruns past the padding (+8 > 3, a disturbance) the smart quote, up to 1 min tighter,
-// leaves less room (2026 O20, seed 7 O23; reserve 2 does not change them); with +3 (= the padding) seed 42's O25 is
-// late with reserve 1 (a backfill moved its BBQ 1 min later inside the reserve) and kept with reserve 2 (OQ-21).
-// P-1 as measured (step 0.5: reserve 2, ε 1, overrun guard, batch partner rule), six seeded days × overruns 3 and 8 ×
-// the three R3 tolerances. Balanced (the default) and speed: one case, 5b O20 — an 8-min Handi overrun (5 past the
-// padding) on an order the smart plan quoted 4 min tighter than OFF (P 122.5 vs 126.5) and fired 1.5 min sooner; OFF
-// kept it with 0.5 min to spare. Quality: two more, both with 8-min overruns.
-const P1_KNOWN: Record<string, string[]> = {
-  'seed 2026 ×1 +8 balanced': ['O20'],
-  'seed 2026 ×1 +8 quality': ['O20'],
-  'seed 2026 ×1 +8 speed': ['O20'],
-  'seed 42 ×1 +8 quality': ['O13'],
-  'seed 7 ×1 +8 quality': ['O23'],
+// P-1 exceptions (owner 2026-12-10): overruns beyond the padding (+8 > 3) are a disturbance; each case is reported
+// with its numbers (minutes from open). 5b O20 (seed 2026 ×1 +8) is the accepted one, under every tolerance: an
+// 8-min Handi overrun (5 past the padding) on an order the smart plan quoted tighter than OFF. Quality adds two, both
+// +8 days: seed 42 O13 (same P; its BBQ waits for the naan load, R3 strict, then the overrun lands on it) and seed 7
+// O23 (P 9.5 min tighter, ready at the same minute as OFF).
+const P1_EXCEPTIONS: Record<string, Record<string, { P_off: number; ready_off: number; P_on: number; ready_on: number; late_on: number }>> = {
+  'seed 2026 ×1 +8 balanced': { O20: { P_off: 126.5, ready_off: 126, P_on: 122.5, ready_on: 124.5, late_on: 2 } },
+  'seed 2026 ×1 +8 quality': { O20: { P_off: 126.5, ready_off: 126, P_on: 125.5, ready_on: 129.5, late_on: 4 } },
+  'seed 2026 ×1 +8 speed': { O20: { P_off: 126.5, ready_off: 126, P_on: 123, ready_on: 125, late_on: 2 } },
+  'seed 42 ×1 +8 quality': { O13: { P_off: 72.5, ready_off: 69.5, P_on: 72.5, ready_on: 76.5, late_on: 4 } },
+  'seed 7 ×1 +8 quality': { O23: { P_off: 130.5, ready_off: 125, P_on: 121, ready_on: 125, late_on: 4 } },
 };
 const P5_KNOWN: string[] = [];
 const P7_KNOWN: string[] = [];

@@ -57,3 +57,38 @@ export function measure(sc: Scenario, focus: readonly string[]): Measured {
 }
 
 export const minsOf = r1;
+
+// Owner ruling step 0.6 (1): the measures that replace food wait and the honesty gap as gates.
+// Food past hold: per sync dish, the minutes it waits for its group beyond its own hold (dish hold from the scenario,
+// else RUSH_HOLD by station — the same holds BEFORE and AFTER); sum and max. Honesty split: per order, minutes ready
+// after its promise (late) and before it (early), average and p90.
+export type Quality = { past_hold_sum: number; past_hold_max: number; late_avg: number; late_p90: number; late_sum: number; early_avg: number; early_p90: number };
+export function qualityOf(run: SimRun, sc: Scenario): Quality {
+  const hold = new Map<string, number>();
+  for (const o of sc.orders) for (const i of o.items) hold.set(i.id, i.hold ?? RUSH_HOLD[i.station ?? ''] ?? 0);
+  const byOrder = new Map<string, Array<{ id: string; done: number }>>();
+  for (const l of Object.values(run.lines)) {
+    const line = run.state.lines[l.id];
+    if (line !== undefined && line.serve_mode !== 'sync') continue;
+    byOrder.set(l.order_id, [...(byOrder.get(l.order_id) ?? []), { id: l.id, done: l.done_at }]);
+  }
+  const past: number[] = [];
+  for (const ls of byOrder.values()) {
+    if (ls.length < 2) continue;
+    const ready = Math.max(...ls.map((x) => x.done));
+    for (const x of ls) past.push(Math.max(0, ready - x.done - (hold.get(x.id) ?? 0)));
+  }
+  const late = run.orders.map((o) => Math.max(0, o.ready - o.P));
+  const early = run.orders.map((o) => Math.max(0, o.P - o.ready));
+  const avg = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length);
+  const r = (ms: number) => Math.round((ms / M) * 100) / 100;
+  return {
+    past_hold_sum: r(past.reduce((a, b) => a + b, 0)),
+    past_hold_max: r(Math.max(0, ...past)),
+    late_avg: r(avg(late)),
+    late_p90: r(pct(late, 90)),
+    late_sum: r(late.reduce((a, b) => a + b, 0)),
+    early_avg: r(avg(early)),
+    early_p90: r(pct(early, 90)),
+  };
+}
