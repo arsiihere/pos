@@ -3147,6 +3147,11 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.report.printed_ack': "پرنٹ ہو گیا · {printer}", // ⚠️ 05 v1.0.71
   'billing.desk.refunded_net': "پوری رقم واپس · خالص {n}", // ⚠️ 05 v1.0.71
   'billing.desk.refunded_chip': 'رقم واپس', // ⚠️ 05 v1.0.72 QA14-19: a Paid row returned in full
+  'billing.desk.ret_err_title': 'واپسی نہیں مانگی گئی', // ⚠️ 05 v1.0.81 QA21-1: a refused return, never payment wording; Urdu to confirm
+  'billing.desk.ret_share': 'اس کا کچھ حصہ {refs} پر ادا ہوا · سب واپس دینے کے لیے وہاں سے بھی واپس کریں', // ⚠️ 05 v1.0.81 QA21-1: an equal / amount split's share; Urdu to confirm
+  'billing.desk.ret_all': 'پورا بل · ہر رسید: {refs}', // ⚠️ 05 v1.0.81 QA21-1: Whole bill on a split bill; Urdu to confirm
+  'billing.desk.share_left': '{item} · {ref} پر حصہ ابھی ادا شدہ ہے', // ⚠️ 05 v1.0.81 QA21-1: the rest of a returned line; Urdu to confirm
+  'billing.desk.share_return': '{ref} سے واپس کریں', // ⚠️ 05 v1.0.81 QA21-1; Urdu to confirm
   'billing.report.taker_cash_back': "{name} · نقد واپسی", // ⚠️ 05 v1.0.71
   // ---- 08d u1: the device Inventory screen; draft, no Urdu frame for 08d (docs/design/handoff/08d/urdu-todo-u1.md) ----
   'inventory.loading': 'انوینٹری لوڈ ہو رہی ہے…', // not in strings-table.md; Urdu to confirm

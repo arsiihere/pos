@@ -5639,6 +5639,11 @@ export const en = {
   'billing.report.printed_ack': "Printed · {printer}", // ⚠️ 05 v1.0.71
   'billing.desk.refunded_net': "Refunded · net {n}", // ⚠️ 05 v1.0.71
   'billing.desk.refunded_chip': 'Refunded', // ⚠️ 05 v1.0.72 QA14-19: a Paid row returned in full
+  'billing.desk.ret_err_title': 'Return not asked', // ⚠️ 05 v1.0.81 QA21-1: a refused return, never payment wording
+  'billing.desk.ret_share': 'Part of this was paid on {refs} · return it there too to give it all back', // ⚠️ 05 v1.0.81 QA21-1: an equal / amount split's share
+  'billing.desk.ret_all': 'Whole bill · every receipt: {refs}', // ⚠️ 05 v1.0.81 QA21-1: Whole bill on a split bill
+  'billing.desk.share_left': '{item} · the share on {ref} is still paid', // ⚠️ 05 v1.0.81 QA21-1: the rest of a returned line
+  'billing.desk.share_return': 'Return it from {ref}', // ⚠️ 05 v1.0.81 QA21-1
   'billing.report.taker_cash_back': "{name} · cash back", // ⚠️ 05 v1.0.71
   // ---- 08d u1 (08 v1.4 Part D §8.1, S18, Dp-4, Dp-6, Dp-21): the device Inventory screen. Urdu: draft, docs/design/handoff/08d/urdu-todo-u1.md ----
   'inventory.loading': 'Loading inventory…',

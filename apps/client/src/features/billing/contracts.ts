@@ -193,7 +193,8 @@ export interface BillViewSplit {
   /** ⚠️ 05 v1.0.41 DB-2 (4): per active mode with a rate (the hub computes them; pro rata on a mixed split); absent on an older hub */
   dues_by_mode?: ModeDue[];
   /** 05 v1.0.29 (R-90): `invoice_id` is the `ref_id` of PrintBillDocument { doc: 'receipt' } (§6.22). */
-  invoice: { invoice_id: string; invoice_ref: string; fiscal_number: string | null; fiscal_state: string | null } | null;
+  /** ⚠️ 05 v1.0.81 QA21-1: `lines` — this receipt's own lines and the units returned from it; absent = an older hub */
+  invoice: { invoice_id: string; invoice_ref: string; fiscal_number: string | null; fiscal_state: string | null; lines?: Array<{ order_item_id: string; units: number; returned_units: number }> } | null;
 }
 
 export interface BillViewLine {
@@ -238,6 +239,8 @@ export interface BillViewReturn {
   approver_device_name?: string | null;
   /** ⚠️ 05 v1.0.61 QA8-NIT: the lines this return took back (every return); absent = an older hub */
   lines?: Array<{ order_item_id: string; units: number }>;
+  /** ⚠️ 05 v1.0.81 QA21-1: the receipt (sale invoice) it was returned from; absent = an older hub */
+  invoice_id?: string;
 }
 
 /** §6.1 `discount`: the whole bill's (B7). */

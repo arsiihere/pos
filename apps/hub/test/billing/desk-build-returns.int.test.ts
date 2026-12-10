@@ -326,7 +326,7 @@ describe('[05 v1.0.41 DB-12 #65z] T7 cash: return 1 Paye → credit Rs 1,682 →
       [b.lines.karahi, 0],
       [b.lines.roti, 0],
     ]);
-    expect(v.returns).toEqual([{ return_id, credit_invoice_ref: 'C000001', credit_invoice_id: expect.any(String), credit_minor: 168_200, refunds: [{ mode_id: 'cash', amount_minor: 168_200 }], refunded: false, at: expect.any(Number), reason_code: 'cold', approved_by_name: expect.any(String), approved_at: expect.any(Number), approver_device_name: expect.any(String), lines: [{ order_item_id: expect.stringMatching(/_PAYE$/), units: 1 }] }]); // + 05 v1.0.46 DB-45; ⚠️ 05 v1.0.50 QD-7: + credit_invoice_id (additive); ⚠️ 05 v1.0.61 QA8-NIT: + lines (additive)
+    expect(v.returns).toEqual([{ return_id, credit_invoice_ref: 'C000001', credit_invoice_id: expect.any(String), credit_minor: 168_200, refunds: [{ mode_id: 'cash', amount_minor: 168_200 }], refunded: false, at: expect.any(Number), reason_code: 'cold', approved_by_name: expect.any(String), approved_at: expect.any(Number), approver_device_name: expect.any(String), lines: [{ order_item_id: expect.stringMatching(/_PAYE$/), units: 1 }], invoice_id: b.invoice_id }]); // + 05 v1.0.46 DB-45; ⚠️ 05 v1.0.50 QD-7: + credit_invoice_id (additive); ⚠️ 05 v1.0.61 QA8-NIT: + lines (additive); ⚠️ 05 v1.0.81 QA21-1: + invoice_id (additive)
 
     // the money out: one PaymentAdded out (cash, the cashier's own drawer shift); ≤ 5 statements
     const drawer = expectedCash();
@@ -779,6 +779,70 @@ describe('[05 v1.0.70 QA12-3] an approved return\'s give-back is on the counter\
     expect(await found('C000001')).toEqual([b.bill_id]);
     expect(await found('c000001')).toEqual([b.bill_id]);
     expect(await found('C000009')).toEqual([]);
+  });
+});
+
+// ⚠️ 05 v1.0.81 QA21-1 (BLOCKER): a split bill is many receipts — the bill view names each closed split's receipt lines
+// (`splits[].invoice.lines`, what is left of each on THAT receipt) and each return its receipt (`returns[].invoice_id`),
+// so the desk returns from the receipt the cashier tapped; an equal split's line stays returnable on the other receipt.
+describe('[05 v1.0.81 QA21-1] split bill: each receipt has its own lines and returns', () => {
+  async function splitT7(mode: 'equal' | 'items'): Promise<{ bill_id: string; ref: { seating_id: string }; lines: ReturnType<typeof t7>; inv: [string, string] }> {
+    const lines = t7();
+    const ref = { seating_id: lines.seating_id };
+    if (mode === 'equal') ok(await post(hub, cashier, 'set-splits', 'SetSplits', { bill_ref: ref, mode: 'equal', n: 2 }));
+    else
+      ok(
+        await post(hub, cashier, 'set-splits', 'SetSplits', {
+          bill_ref: ref,
+          mode: 'items',
+          splits: [
+            { split_no: 1, lines: [{ order_item_id: lines.paye, units: 1 }, { order_item_id: lines.roti, units: 4 }] },
+            { split_no: 2, lines: [{ order_item_id: lines.karahi, units: 1 }] },
+          ],
+        }),
+      );
+    const inv: string[] = [];
+    for (const split_no of [1, 2]) {
+      const due = (await view(ref)).splits.find((s) => s.split_no === split_no)!.totals.cash.total_minor;
+      ok(await post(hub, cashier, 'add-payment', 'AddPayment', { bill_ref: ref, split_no, mode_id: 'cash', direction: 'in', amount_minor: due }));
+      inv.push((ok(await post(hub, cashier, 'close-split', 'CloseSplit', { bill_ref: ref, split_no, expected_total_minor: due })).result!['invoice_id'] as string));
+    }
+    return { bill_id: one('SELECT bill_id FROM bills WHERE seating_id = ?', lines.seating_id) as string, ref, lines, inv: inv as [string, string] };
+  }
+  const linesOf = (v: BillView, split_no: number) => v.splits.find((s) => s.split_no === split_no)!.invoice!.lines!.map((l) => [l.order_item_id, l.units, l.returned_units]);
+
+  it('[05 v1.0.81 QA21-1] by items: receipt 2 lists only its Karahi; its return is refunded from receipt 2 (never "nothing was taken")', async () => {
+    await start();
+    const b = await splitT7('items');
+    const v = await view(b.ref);
+    expect(linesOf(v, 1)).toEqual([[b.lines.paye, 1, 0], [b.lines.roti, 4, 0]]);
+    expect(linesOf(v, 2)).toEqual([[b.lines.karahi, 1, 0]]);
+    const r = await approvedReturn(b.inv[1], [{ order_item_id: b.lines.karahi, units: 1 }]);
+    expect(ofType(r.approve, 'ItemsReturned')[0]!.payload['credit_minor']).toBeGreaterThan(0);
+    const after = await view(b.ref);
+    expect(after.returns.map((x) => x.invoice_id)).toEqual([b.inv[1]]);
+    expect(linesOf(after, 2)).toEqual([[b.lines.karahi, 1, 1]]);
+    expect(linesOf(after, 1)).toEqual([[b.lines.paye, 1, 0], [b.lines.roti, 4, 0]]);
+  });
+
+  it('[05 v1.0.81 QA21-1] equal split: 1 Paye back from receipt 1 is its half; receipt 2 still has its 1 Paye to return, and both halves add up to the line', async () => {
+    await start();
+    const b = await splitT7('equal');
+    const v = await view(b.ref);
+    expect(linesOf(v, 1)).toEqual(linesOf(v, 2));
+    const first = await approvedReturn(b.inv[0], [{ order_item_id: b.lines.paye, units: 1 }]);
+    const half1 = ofType(first.approve, 'ItemsReturned')[0]!.payload['credit_minor'] as number;
+    const mid = await view(b.ref);
+    expect(mid.returns.map((x) => x.invoice_id)).toEqual([b.inv[0]]);
+    expect(linesOf(mid, 1).find((l) => l[0] === b.lines.paye)).toEqual([b.lines.paye, 1, 1]);
+    expect(linesOf(mid, 2).find((l) => l[0] === b.lines.paye)).toEqual([b.lines.paye, 1, 0]);
+    const second = await approvedReturn(b.inv[1], [{ order_item_id: b.lines.paye, units: 1 }]);
+    const half2 = ofType(second.approve, 'ItemsReturned')[0]!.payload['credit_minor'] as number;
+    // Paye Rs 1,450 + 16 % = Rs 1,682 in all (the unsplit bill's credit above), give or take the rupee rounding of each half
+    expect(Math.abs(half1 + half2 - 168_200)).toBeLessThanOrEqual(100);
+    const end = await view(b.ref);
+    expect(end.returns.map((x) => x.invoice_id)).toEqual([b.inv[0], b.inv[1]]);
+    expect(linesOf(end, 2).find((l) => l[0] === b.lines.paye)).toEqual([b.lines.paye, 1, 1]);
   });
 });
 

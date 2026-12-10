@@ -270,3 +270,40 @@ export function referenceOk(mode: PaymentModeRow, ref: string): boolean {
     return true; // the owner page refuses a pattern that does not compile (DB-3); never block on our side
   }
 }
+
+// ⚠️ 05 v1.0.81 QA21-1 (BLOCKER): a split bill is many receipts — every per-receipt action (the paid panel, Return an
+// item and its preview, Whole bill, Print again, the done screen) takes the receipt the cashier tapped, never the first.
+export type DeskSplit = DeskBill['splits'][number];
+
+/** The bill's receipts (closed splits with their sale invoice), in split order. */
+export const receiptsOf = (bill: Pick<DeskBill, 'splits'>): DeskSplit[] => bill.splits.filter((s) => s.invoice !== null);
+
+/** The receipt `invoice_id` names; the first receipt when it names none (an unsplit bill, an older caller). */
+export function receiptSplit(bill: Pick<DeskBill, 'splits'>, invoice_id: string | null | undefined): DeskSplit | null {
+  const all = receiptsOf(bill);
+  return all.find((s) => s.invoice!.invoice_id === invoice_id) ?? all[0] ?? null;
+}
+
+/** Units of a line left to return on a receipt (its units less those returned from it); null = the hub names no
+ *  receipt lines (an older hub: the bill's lines stand for its one receipt). */
+export function receiptLeft(s: DeskSplit | null, order_item_id: string): number | null {
+  const lines = s?.invoice?.lines;
+  if (lines === undefined) return null;
+  const l = lines.find((x) => x.order_item_id === order_item_id);
+  return l === undefined ? 0 : Math.max(0, l.units - l.returned_units);
+}
+
+/** Units of a line returned from a receipt (0 when the hub names no receipt lines). */
+export const receiptReturned = (s: DeskSplit | null, order_item_id: string): number => s?.invoice?.lines?.find((x) => x.order_item_id === order_item_id)?.returned_units ?? 0;
+
+/** The OTHER receipts where a line still has units left — an equal or amount split bills the whole line on every
+ *  receipt, each its share: returning it on one receipt gives back that receipt's share only. */
+export function sharesElsewhere(bill: Pick<DeskBill, 'splits'>, invoice_id: string, order_item_id: string): Array<{ invoice_id: string; invoice_ref: string; left: number }> {
+  return receiptsOf(bill)
+    .filter((s) => s.invoice!.invoice_id !== invoice_id)
+    .map((s) => ({ invoice_id: s.invoice!.invoice_id, invoice_ref: s.invoice!.invoice_ref, left: receiptLeft(s, order_item_id) ?? 0 }))
+    .filter((x) => x.left > 0);
+}
+
+/** The receipts with anything left to return (Whole bill on a split bill covers every one of them). */
+export const receiptsWithLeft = (bill: Pick<DeskBill, 'splits'>): DeskSplit[] => receiptsOf(bill).filter((s) => (s.invoice!.lines ?? []).some((l) => l.units - l.returned_units > 0));
