@@ -33,6 +33,12 @@ Hand this list to every dine-in QA round. Anything here is NOT a new finding: lo
 | Join a table (QA18) | "Join a table" lists the free tables and your own seated tables | Joining parties: you can join a table you're already serving | QA18 (lead) |
 | Desserts on the Counter station (QA18) | Desserts (Kheer, Gulab Jamun) sit on the Counter station | Menu data (the restaurant's choice), not a bug | QA18 (lead) |
 | Kitchen timing (QA18) | A fire never passes the promise. A freed slot fills at once with queued food (finish-together, pickups and held rounds keep their time). "Not started" notice 2 min after the fire to the station's KDS / Pass; a manager notice per station after the cook time; "cooking long". Start is never assumed: a Tandoor / BBQ / Handi line waits for its Pass tap | The timing engine's rules (03a) | QA18 (lead) |
+| Removing a printed line (QA19) | Removing a line after its kitchen ticket printed (or after Start) is a void: it needs a manager's approval and shows in Money trail / reports. Before the ticket printed, removing it is free | Food the kitchen may have made is accounted for | QA19 (lead) |
+| Offline round refused, bill paid (QA19) | A round queued offline and refused because its bill was paid meanwhile is kept: card "bill was paid · not sent · Start a new bill / Discard", tile "1 order not sent", Held until someone decides | An order is never dropped silently | QA19 (lead) |
+| Pass grid and banner (QA19) | The Pass grid never changes columns for a banner: the banner docks at the bottom over the cards, and the list scrolls so no card stays hidden | The cards don't jump while the cook reads them | QA19 (lead) |
+| Tablet banner (QA19) | On tablets one banner card shows (the most urgent); "{n} more new" opens the Inbox. With a table sheet open the card sits at the bottom of the dimmed floor | Same as the manager phone: one card, the rest one tap away | QA19 (lead) |
+| Day close card totals (QA19) | Day close doesn't ask for card totals of a card type with no sales | Nothing to count | QA19 (lead) |
+| Takeaway tile time (QA19) | The takeaway tile's time comes from the same plan as the cart | Tile and cart always agree | QA19 (lead) |
 | Owner app sales view (QA17-5) | The owner app has no sales view yet | A later module | QA17-5 |
 
 ## Known, being fixed (don't re-log; check it on its fix)

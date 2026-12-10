@@ -71,6 +71,7 @@ function runState(): RunState {
 
 /** a run started by this process and not yet written to kit-run.json by the wrapper (closes the double-click gap) */
 let starting = false;
+let lastRefused: string | null = null;
 
 function startRun(id: string, n: number): { ok: true; command: string } | { ok: false; status: number; error: string } {
   const b = BUTTONS[id];
@@ -80,8 +81,11 @@ function startRun(id: string, n: number): { ok: true; command: string } | { ok: 
   starting = true;
   // setsid: the wrapper gets its own session, so the kit stopping this process's group (restart / fresh / setup) doesn't
   // stop the run; execFile, never a shell: every argument is fixed above
-  const child = execFile('setsid', [KIT_RUN, ...args], { cwd: ROOT, shell: false }, () => {
+  lastRefused = null;
+  const child = execFile('setsid', [KIT_RUN, ...args], { cwd: ROOT, shell: false }, (err) => {
     starting = false;
+    // exit 75 = the wrapper found the lock held: show it on the page instead of the last finished run
+    if (err !== null && (err as { code?: unknown }).code === 75) lastRefused = `busy: qa.sh ${args.join(' ')} did not run (the kit lock is held)`;
   });
   child.unref();
   // the wrapper writes kit-run.json at once; until then `starting` keeps a second click out
@@ -198,6 +202,7 @@ async function poll() {
       : 'done: qa.sh ' + s.command + ' · exit ' + s.exit + ' · ' + s.seconds + ' s (started ' + s.started + ')';
     const out = $('#out'); const atEnd = out.scrollTop + out.clientHeight >= out.scrollHeight - 20;
     out.textContent = j.output; if (atEnd) out.scrollTop = out.scrollHeight;
+    if (j.refused) $('#status').textContent = j.refused;
     if (j.starting) $('#status').textContent = 'starting…';
     if (s.state === 'running' || j.starting) setTimeout(poll, 1000);
   } catch { $('#status').textContent = 'the control page is restarting (restart / fresh / setup): retrying…'; setTimeout(poll, 2000); }
@@ -271,7 +276,7 @@ async function route(req: http.IncomingMessage, res: http.ServerResponse, url: U
   if (req.method === 'GET' && (p === '/kit' || p === '/kit/')) return send(res, 200, 'text/html; charset=utf-8', kitPage());
   if (req.method === 'GET' && p === '/kit/run') {
     const out = existsSync(RUN_OUT) ? readFileSync(RUN_OUT, 'utf8') : '';
-    return json(res, 200, { run: runState(), starting, output: out.length > 200_000 ? out.slice(-200_000) : out });
+    return json(res, 200, { run: runState(), starting, refused: lastRefused, output: out.length > 200_000 ? out.slice(-200_000) : out });
   }
   if (req.method === 'POST' && p === '/kit/run') {
     const body = await readBody(req);

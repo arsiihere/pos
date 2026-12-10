@@ -25,7 +25,9 @@ printf '{"state":"running","command":"%s","started":"%s","pid":%d}\n' "$CMD" "$S
 : >"$OUT"
 echo "$START_ISO  start  qa.sh $CMD" >>"$LOG"
 
-"$QA/qa.sh" "$@" >>"$OUT" 2>&1
+# 9>&-: qa.sh must not inherit the lock fd, or the hub / cloud / forwarder it starts (restart, fresh, setup, rush…)
+# keep the lock forever and every later Kit run is "busy" (QA20)
+"$QA/qa.sh" "$@" >>"$OUT" 2>&1 9>&-
 CODE=$?
 
 DUR=$(echo "$(date +%s.%N) - $START" | bc)
