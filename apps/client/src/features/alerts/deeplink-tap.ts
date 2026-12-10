@@ -6,7 +6,7 @@ import { orderErrorKey } from '../staff/orders/view/LineActions';
 import { handOver } from '../staff/orders/preload';
 import { consumeFocus, inboxHref, matchStaffRoute, type StaffFocus } from '../staff/shell/routes';
 import { checkTarget, REQUEST_KINDS, type CheckDeps, type CheckResult } from './deeplink-check';
-import { passOpenedText, passPlace } from '../pass/pass-place';
+import { passLineOf, passOpenedText, passPlace } from '../pass/pass-place';
 import { tablePlace } from '../staff/tables/map/table-place';
 import { focusPlace } from './glow';
 import { tableOf } from './ui';
@@ -273,6 +273,46 @@ function screenOf(result: Extract<CheckResult, { kind: 'open' }>): string | null
   return null;
 }
 
+/** ⚠️ 03b v1.0.34 KQ19-6: the kitchen notices of 03a EF-2 whose place is a line on the Pass. */
+export const KITCHEN_LINE_KINDS: ReadonlySet<string> = new Set(['line_not_started', 'line_cooking_long']);
+
+const hasPass = (deps: TapDeps): boolean => deps.screens?.()?.includes('pass') === true;
+
+function focusOnPass(target: AlertLinkTarget, card: HTMLElement): void {
+  focusPlace(card, passOpenedText(target.type === 'order' || target.type === 'order_line' ? target.order_id : ''));
+  // the line itself in view inside a tall card (the card glows)
+  passLineOf(target, card)?.scrollIntoView({ block: 'nearest' });
+}
+
+/** KQ19-6: #/pass, then the target's card once the Pass renders it (≤ ARRIVAL_MS; none → no glow, no toast). */
+function goToPass(target: AlertLinkTarget, deps: TapDeps): void {
+  const here = passPlace(target);
+  if (here !== null) {
+    focusOnPass(target, here);
+    deps.settled?.();
+    return;
+  }
+  if (matchStaffRoute(window.location.hash.replace(/^#/, ''), 'tablet').name !== 'pass') deps.navigate('/pass');
+  deps.settled?.();
+  let done = false;
+  const end = () => {
+    done = true;
+    observer.disconnect();
+    clearTimeout(timer);
+  };
+  const look = () => {
+    if (done || deps.isCurrent?.() === false) return;
+    const card = passPlace(target);
+    if (card === null) return;
+    end();
+    focusOnPass(target, card);
+  };
+  const observer = new MutationObserver(look);
+  observer.observe(document.body, { childList: true, subtree: true });
+  const timer = setTimeout(end, ARRIVAL_MS);
+  nextFrame(look);
+}
+
 /** §3.13.2: a tap on an alert row, from any surface. */
 export async function tapAlert(row: TapRow, deps: TapDeps): Promise<TapOutcome> {
   deps.seen(); // rule 3: seen in every case, before any read (rule 7: the banner hides)
@@ -295,8 +335,16 @@ export async function tapAlert(row: TapRow, deps: TapDeps): Promise<TapOutcome> 
   const onPass = passPlace(target);
   if (onPass !== null) {
     if (deps.isCurrent?.() === false) return 'stale';
-    focusPlace(onPass, passOpenedText(target.type === 'order' ? target.order_id : ''));
+    focusOnPass(target, onPass);
     if (canAnswer(row)) deps.openSheet();
+    return 'navigated';
+  }
+  // ⚠️ 03b v1.0.34 KQ19-6 (QA19-6 MAJOR): a kitchen notice (03a EF-2, an `order_line` target) on a device with the Pass
+  // opens that line's Pass card (scrolled to, glowing) where Start / Done are — never the order-view check ("no longer
+  // open" for a waiting line) nor "Open this on a device with Dine in" on the only device that can start it.
+  if (KITCHEN_LINE_KINDS.has(row.kind) && hasPass(deps) && (target.type === 'order_line' || target.type === 'order')) {
+    if (deps.isCurrent?.() === false) return 'stale';
+    goToPass(target, deps);
     return 'navigated';
   }
   const answerable = canAnswer(row);
@@ -340,6 +388,12 @@ export async function tapAlert(row: TapRow, deps: TapDeps): Promise<TapOutcome> 
       // and a toast; a request this person answers (or a notice) still gets its sheet there
       const needs = screenOf(result);
       const has = deps.screens?.();
+      // ⚠️ 03b v1.0.34 KQ19-6: a Pass device without that screen opens the order's Pass card instead
+      if (needs !== null && has !== undefined && !has.includes(needs) && has.includes('pass') && (target.type === 'order' || target.type === 'order_line')) {
+        goToPass(target, deps);
+        if (answerable || notice) deps.openSheet();
+        return 'navigated';
+      }
       if (needs !== null && has !== undefined && !has.includes(needs)) {
         deps.navigate(inboxHref({ kind: 'alert', alert_id: row.alert_id }));
         deps.toast(fill(t('alerts.open_elsewhere'), { screen: t(`alerts.screen.${needs}` as MessageKey) }));
