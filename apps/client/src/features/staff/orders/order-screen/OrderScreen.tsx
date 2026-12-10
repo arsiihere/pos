@@ -1,6 +1,6 @@
 import { inAvailabilityWindows, localTimeOfDayMs, PICKUP_MIN_LEAD_MS, type Unit } from '@pos/domain';
 import type { BranchConfig, ConfigItem } from '@pos/events';
-import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { navigate } from '../../../../app/router';
 import { language, t } from '../../../../i18n';
 import { tokenLabel } from '../../../../i18n/token-label';
@@ -20,10 +20,9 @@ import { OfflineBar } from '../../tables/offline/OfflineBar';
 import type { SeatingRef, TableMapBody } from '../../tables/contracts';
 import { pageMapStore } from '../../tables/map/map-store';
 import type { LiveBus } from '../../shell/live';
-import { storedReadyOf, type Draft, type DraftStore, type EtaDraft, type EtaPreviewBody, type OrderType, type OrdersCatchUp, type ServeMode, type SubmitResult, type ZoneStockBody } from '../contracts';
+import { storedReadyOf, type Draft, type EtaDraft, type EtaPreviewBody, type OrderType, type OrdersCatchUp, type ServeMode, type SubmitResult, type ZoneStockBody } from '../contracts';
 import { createAvailability, dealAvailability, itemAvailability, type ItemAvailability } from '../live/availability';
 import { createStockMirror } from '../live/stock-mirror';
-import { createIdbDraftStore } from '../drafts/idb-drafts';
 import { newUlid } from '../../../../app/ulid';
 import {
   EMPTY_CART,
@@ -81,11 +80,13 @@ import { onOpenSeating, withLines } from '../send/depends-refused';
 import { announceCompIt, chainedHeldPayload, freezeSubmit, heldPayload, refusalText, sendHeldLines, sendOrder, sentToastText, timeUpdated, toCart, zoneEmpty } from '../send/send';
 import { tokenBookOf } from '../takeaway/book';
 import { setCurrentTakeawayDraft } from '../takeaway/current-draft';
-import { heldOnDevice } from './held-list';
+import { heldForTable, heldOnDevice } from './held-list';
 import { QueueRail, type RailVariant } from '../takeaway/QueueRail';
 import { billsOf, type QueueToken } from '../takeaway/queue-model';
 import { queueOf } from '../queue/enqueue';
 import { paidRefusals, refusedRounds, seatingOf } from '../queue/QueuedPaidNotice';
+import { DraftStoreContext, useDrafts } from '../drafts/drafts-context';
+export { DraftStoreContext, useDrafts };
 import { createHandovers } from '../takeaway/handover';
 import { allLiveReady, liveLines, TokenView } from '../takeaway/TokenView';
 import { candidatesOf, checkHandover, gateOf, lineIds, type Gate } from '../unpaid/candidate';
@@ -138,30 +139,15 @@ export type SheetRequest =
   | { kind: 'edit'; key: string }
   | { kind: 'order_note' };
 
-/** The device's draft store: 25a's IndexedDB store unless a provider (a test, 01d 9b's SQLite store) gives another. */
-export const DraftStoreContext = createContext<DraftStore | null>(null);
-
-let deviceDrafts: DraftStore | null = null;
-/** 25a's IndexedDB store (`pos-queue`), opened on first use. */
-function idbDrafts(): DraftStore {
-  deviceDrafts ??= createIdbDraftStore();
-  return deviceDrafts;
-}
-
 function useVersion(subscribe: (l: () => void) => () => void): number {
   const [v, setV] = useState(0);
   useEffect(() => subscribe(() => setV((x) => x + 1)), [subscribe]);
   return v;
 }
 
-/** The device draft store (the context's, else 25a's IndexedDB store). */
 /** 02a §6 table-map: `joined_table_names` holds every table of the seating, itself included ("F4 + F5"); one table → its name. */
 function tableCode(tile: { name: string; joined_table_names: readonly string[] }): string {
   return tile.joined_table_names.length > 1 ? tile.joined_table_names.join(' + ') : tile.name;
-}
-
-export function useDrafts(): DraftStore {
-  return useContext(DraftStoreContext) ?? idbDrafts();
 }
 
 /** A cart with nothing to keep: no lines, no takeaway / parking details, not a queue-log copy. */
@@ -1243,6 +1229,34 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
     // a refusal on the re-check: the queue log has it ("In the log"), Send again would never send it
     setSend(now === 'sent' ? { kind: 'sent', result: undefined, cart: was.cart, updated: null, zone_empty: [] } : { kind: 'queued', logged: true });
   };
+  // ⚠️ 02b QA19-34 (MAJOR): an order this person kept for this table ("Keep it for T8", a held dine-in draft) is offered
+  // when the table is opened again — "1 order not sent · Resume / Discard" — never an empty order with no hint
+  const [heldHere, setHeldHere] = useState<Draft | null>(null);
+  const hereTable = order_type !== 'dine_in' ? null : freeT ? id : (seat?.ref.table_id ?? null);
+  useEffect(() => {
+    if (hereTable === null || staffId === null) return;
+    let live = true;
+    void heldOnDevice(drafts, deviceId, staffId)
+      .then((list) => live && setHeldHere(heldForTable(list, staffId, hereTable)))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [hereTable, staffId, deviceId, drafts]);
+  const resumeHeld = async () => {
+    const d = heldHere;
+    if (d === null || cartFrozen()) return;
+    const back = toCart(d.cart, newUlid);
+    setHeldHere(null);
+    if (back !== null) setCart((c) => ({ ...c, lines: [...c.lines, ...back.lines] }));
+    await drafts.remove(d.draft_id).catch(() => undefined);
+  };
+  const discardHeld = async () => {
+    const d = heldHere;
+    if (d === null) return;
+    setHeldHere(null);
+    await drafts.remove(d.draft_id).catch(() => undefined);
+  };
   // ⚠️ 02b QA19-5 (MAJOR): "Not sent yet" follows the queued send's real result while it is open — the replay accepted
   // on reconnect → "Sent" (the hub's times); refused → the queue log ("In the log"), or for a paid / cleared table the
   // refused round's card (QA19-33: it comes back into this cart, or the shell's card) — never a stale "Not sent yet"
@@ -2154,6 +2168,18 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
               {t('dn.send.unsent_send')}
             </button>
           )}
+        </div>
+      )}
+      {heldHere !== null && (
+        <div className="tk-banner tk-banner--warn" role="alert" data-held-here={heldHere.draft_id}>
+          <Ico name="warn" />
+          <span className="grow">{t('dn.send.unsent_back')}</span>
+          <button type="button" className="btn btn--lg" onClick={() => void discardHeld()}>
+            {t('held.discard')}
+          </button>
+          <button type="button" className="btn btn--lg btn--pri" onClick={() => void resumeHeld()}>
+            {t('held.resume')}
+          </button>
         </div>
       )}
       {paidNotice && (

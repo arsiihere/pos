@@ -148,3 +148,35 @@ test('[golden service 33 · QA19-5] a queued round sent on reconnect: the dialog
   await expect(t.getByText('kept as a draft')).toHaveCount(0);
   expect(ordersOn('T7').length, 'one round, never two').toBe(2);
 });
+
+// ⚠️ QA19-34 (MAJOR; QA14-7 half fixed): T8 › 2 guests › Paye (here Kheer) › Floor › "T8's order isn't sent" › Keep it for
+// T8. The T8 tile said plain "Free", the Held button had no count, and T8 opened with an empty order. Now: the tile
+// "1 order not sent", Held counts it, and opening T8 offers "1 order not sent · Resume / Discard" before an empty order.
+test('[golden service 34 · QA19-34] "Keep it for T8": the tile, the Held count, and reopening T8 offers Resume / Discard', async ({ request }) => {
+  test.fail(QA19_FAIL_FIRST, 'QA19-34: fails on the base (fail first)');
+  const t = screens['tablet1']!.page;
+  expect((await tileOf(request, bilal, 'T8')).state, 'T8 is free').toBe('FREE');
+  await openFree(t, 'T8');
+  await ui.startRound(t, 2);
+  await ui.addItem(t, 'Kheer', 1);
+  await t.locator('.top .tk-back').click();
+  const guard = t.locator('.dlg[role="dialog"]');
+  await expect(guard).toContainText('T8’s order isn’t sent');
+  await guard.getByRole('button', { name: 'Keep it for T8' }).click();
+  await expect(t).toHaveURL(/#\/tables/);
+  const tile = t.getByRole('button', { name: /^T8(,|$)/ }).filter({ visible: true }).first();
+  await expect(tile.locator('[data-unsent-tile]'), 'QA19-34: the tile').toHaveText('1 order not sent');
+  await expect(t.getByRole('button', { name: /^Held/ }).filter({ visible: true }).first(), 'QA19-34: Held counts it').toContainText('1');
+  // reopening T8 offers the kept order before an empty one
+  await openFree(t, 'T8');
+  await ui.startRound(t, 2);
+  const kept = t.locator('[data-held-here]');
+  await expect(kept, 'QA19-34: reopening offers it').toContainText('1 order not sent');
+  await kept.getByRole('button', { name: 'Resume' }).click();
+  await expect(kept).toHaveCount(0);
+  await expect(t.locator('.cart')).toContainText('Kheer');
+  await ui.send(t);
+  await expect.poll(() => ordersOn('T8').length, 'sent once, by the tap').toBe(1);
+  await t.evaluate((id) => (window.location.hash = `#/tables?floor=${id}`), floorOf('T8'));
+  await expect(tile.locator('[data-unsent-tile]'), 'nothing waits any more').toHaveCount(0);
+});

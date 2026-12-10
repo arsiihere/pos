@@ -6,6 +6,10 @@ import { timeText } from '../../../alerts/labels';
 import { useShell } from '../../shell/hooks';
 import { tableHref } from '../../shell/routes';
 import type { KeptUnsent } from '../../orders/kept-unsent';
+import { useDrafts } from '../../orders/drafts/drafts-context';
+import { heldByTable, heldOnDevice } from '../../orders/order-screen/held-list';
+import { queueOf } from '../../orders/queue/enqueue';
+import { ROUND_REFUSED } from '../../orders/queue/queue';
 import type { MapTile, TableMapBody } from '../contracts';
 import {
   approvalsOf,
@@ -105,6 +109,22 @@ export function DineFloor({ alertRows, onNewOrder, map, selected }: DineFloorPro
   const [dense, setDense] = useState(false);
   const [seating, setSeating] = useState(false);
   const pending = useSyncExternalStore(shell.enqueue.subscribe, () => shell.enqueue.pendingCount());
+  // ⚠️ 02b QA19-34 (MAJOR): this person's held orders on this device — a kept dine-in order is "1 order not sent" on its
+  // tile, and Held counts every held order and every refused round (QA19-33) waiting for a decision
+  const drafts = useDrafts();
+  const [heldMine, setHeld] = useState<{ count: number; tables: ReadonlyMap<string, number> }>({ count: 0, tables: new Map() });
+  const me = shell.me?.staff_id ?? null;
+  useEffect(() => {
+    if (me === null) return;
+    let live = true;
+    void heldOnDevice(drafts, shell.device.id, me)
+      .then((list) => live && setHeld({ count: list.length, tables: heldByTable(list.filter((d) => d.staff_id === me)) }))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [drafts, shell.device.id, me]);
+  const refusedN = queueOf(shell.enqueue)?.log().filter((e) => e.state === 'log' && e.command_type === 'SubmitOrder' && ROUND_REFUSED.has(e.log_reason ?? '')).length ?? 0;
   // minutes on tiles move with the clock; this repaints only, it never reads (Q-5: no polling timer)
   const [, repaint] = useReducer((n: number) => n + 1, 0);
   useEffect(() => {
@@ -250,7 +270,7 @@ export function DineFloor({ alertRows, onNewOrder, map, selected }: DineFloorPro
                   waiting={shell.enqueue.pendingFor(tile.table_id) > 0}
                   notSent={shell.enqueue.notSentFor?.(tile.table_id) ?? 0}
                   unsent={shell.keptUnsent?.table_id === tile.table_id}
-                  ordersNotSent={shell.enqueue.ordersNotSentFor?.(tile.table_id) ?? 0}
+                  ordersNotSent={(shell.enqueue.ordersNotSentFor?.(tile.table_id) ?? 0) + (heldMine.tables.get(tile.table_id) ?? 0)}
                   callSentAt={shell.localFlags.callSentAt(tile.table_id)}
                   zoneAssignee={section.kind === 'floor' ? assignee : undefined}
                   onTap={openTile}
@@ -267,6 +287,7 @@ export function DineFloor({ alertRows, onNewOrder, map, selected }: DineFloorPro
     <button type="button" className="tk-btn tk-btn--lg" onClick={() => navigate('/held')}>
       <DnIco name="late" />
       {t('dn.f.held')}
+      {heldMine.count + refusedN > 0 && <span className="tk-chip tk-chip--brand num">{heldMine.count + refusedN}</span>}
     </button>
   ) : (
     <button type="button" className="tk-btn tk-btn--lg" onClick={() => navigate('/queue')}>
