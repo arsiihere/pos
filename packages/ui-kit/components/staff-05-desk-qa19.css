@@ -5,3 +5,12 @@
    the top bar (flex 1, min-height 0, staff-05-desk.css) and scrolls on its own; a touch drag ends there (no bounce of
    the shell). */
 .dk-root.dk-mgr > .dk-page { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+
+/* ⚠️ 05 v1.0.80 QA19-16: the counter's screen tabs (Takeaway, Dine in, Parking, Cash desk, Manager) stand in the same
+   place on every desk screen. They followed the width of the slot before them — the screen's context (Takeaway, Cash
+   desk, Manager tools) or the brand — so Takeaway sat ~50 px further along on Cash desk than on Dine in. On a counter
+   (its tabs have Cash desk) at a wide window that slot has one width; longer words end in "…" (the slot's own rules). */
+@media (min-width: 1200px) {
+  .pu.staff .top:has(> .tabs-top a[href="#/bills"]) > :is(.tk-ctx, .brand) { flex: none; width: 372px; box-sizing: border-box; }
+  .pu.staff[dir="rtl"] .top:has(> .tabs-top a[href="#/bills"]) > :is(.tk-ctx, .brand) { width: 458px; }
+}

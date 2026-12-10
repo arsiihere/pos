@@ -101,6 +101,14 @@ describe('[05 v1.0.80 QA19-2] the phone\'s Manager tools pages scroll to their e
 });
 
 // ⚠️ 05 v1.0.80 QA19-18 (MINOR): "Every money change today" left out Ali's Rs 350 out and Rs 1,000 in
+describe('[05 v1.0.80 QA19-16] the counter\'s screen tabs stand in one place on every desk screen', () => {
+  it('the slot before the tabs (context or brand) has one width on a counter at a wide window, Urdu its own', () => {
+    const wide = /@media \(min-width: 1200px\) \{([\s\S]*?)\n\}/.exec(css)?.[1] ?? '';
+    expect(wide).toMatch(/\.pu\.staff \.top:has\(> \.tabs-top a\[href="#\/bills"\]\) > :is\(\.tk-ctx, \.brand\) \{ flex: none; width: 372px;/);
+    expect(wide).toMatch(/\.pu\.staff\[dir="rtl"\] \.top:has\(> \.tabs-top a\[href="#\/bills"\]\) > :is\(\.tk-ctx, \.brand\) \{ width: 458px; \}/);
+  });
+});
+
 describe('[05 v1.0.80 QA19-18] the Money trail lists petty cash out and in', () => {
   const row = (id: string, kind: 'petty_out' | 'petty_in' | 'drop', amount_minor: number) => ({ id, kind, at: Date.UTC(2026, 11, 10, 12, 0), bill_id: null, bill: null, amount_minor, reason: '', asked: { name: 'Ali', device: 'Counter 2' }, approved: null });
   for (const [lang, out, inn, safe] of [
