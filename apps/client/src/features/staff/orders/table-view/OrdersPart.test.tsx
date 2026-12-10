@@ -253,6 +253,28 @@ describe('[02b §8 Table view] orders part', () => {
     expect(s.m.container.textContent).not.toContain('before service charge and tax');
   });
 
+  // ⚠️ 02b v1.0.56 DN-B74 (QA21-13): T8 — Paye paid and still cooking, Start a new bill, Halwa Puri sent: both rounds
+  // listed, the paid one marked Paid; the order count and Bill so far are the new bill's only
+  it('[02b v1.0.56 DN-B74, QA21-13] a paid round still cooking stays listed beside the new bill, marked Paid, never counted', async () => {
+    const paye = sorder('PAYE', at(19, 50), [sline('Paye', { stage: 'cooking', billed_minor: 120_000 })], { billed: true, billed_at: at(20, 0) });
+    const halwa = sorder('HALWA', at(20, 10), [sline('Halwa', { name: 'Halwa Puri', stage: 'added', billed_minor: 40_000 })]);
+    const s = part({ body: { orders: [halwa, paye], total_minor: 160_000 }, u3: true });
+    await flush();
+    expect([...s.m.container.querySelectorAll('.rnd')].map((r) => r.getAttribute('data-order'))).toEqual(['PAYE', 'HALWA']);
+    expect(s.m.container.querySelector('.rnd[data-order="PAYE"] [data-round-paid]')?.textContent).toBe('Paid');
+    expect(s.m.container.querySelector('.rnd[data-order="HALWA"] [data-round-paid]')).toBeNull();
+    expect(s.m.container.querySelector('.tv__sec')!.textContent).toContain('1 order');
+    expect(s.m.container.querySelector('[data-bill-so-far] b')?.textContent).toBe('Rs 400');
+  });
+
+  it('[02b v1.0.56 DN-B74, QA21-13] once served, the paid round leaves the new bill\'s list (QA7-7)', async () => {
+    const paye = sorder('PAYE', at(19, 50), [sline('Paye', { stage: 'served', served_at: at(20, 5), billed_minor: 120_000 })], { billed: true, billed_at: at(20, 0) });
+    const halwa = sorder('HALWA', at(20, 10), [sline('Halwa', { name: 'Halwa Puri', stage: 'added', billed_minor: 40_000 })]);
+    const s = part({ body: { orders: [halwa, paye], total_minor: 160_000 }, u3: true });
+    await flush();
+    expect([...s.m.container.querySelectorAll('.rnd')].map((r) => r.getAttribute('data-order'))).toEqual(['HALWA']);
+  });
+
   it('[02b §8 Table view] waiter: only Mark served', async () => {
     const s = part({ body: BODY, perms: { 'mark-served': { grant: 'allowed', scope: 'branch' } } });
     await flush();
