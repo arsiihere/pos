@@ -254,3 +254,20 @@
 /* ⚠️ 01d v1.3.31 (QA19-11): a table's sheet open over the tablet floor — the stack at the dimmed floor's bottom, off the
    floor chips and the first tiles (it sat over them), never on the sheet (QA17 G-6); was top 92px (pulse-dine.css, 01d v1.3.28 rule 133) */
 .pu.staff:has(main.dn-floor:not(.dn-floor--p)):has(.scrim--route):has(section.tv[data-route-sheet]) .abns:not(.abns--phone):not(.abns--wide) { top: auto !important; bottom: 16px; }
+
+/* ⚠️ 03b v1.0.35 KQ21-15 (QA21-15): buttons never move under the finger. The Pass card's Ready band and notes sit in a
+   slot under its buttons, reserved (the Ready band's height) on a card with buttons; the kitchen screen's hint / note
+   line likewise under the row's buttons, one line reserved; Now cards keep their own height (no stretch to the row). */
+.pc__slot { display: flex; flex-direction: column; }
+.pc__slot--rsv { min-height: 58px; padding-top: 6px; }
+.pc__slot > .pc__rdy, .pc__slot > .pc__msg { margin-top: 0; }
+.kcards { align-items: start; }
+.kl__slot { display: flex; flex-direction: column; justify-content: center; min-height: 36px; }
+.kl__slot:empty::before { content: ''; }
+.kl__slot > .kl__band { margin: 0; border-radius: 10px; padding: 6px 12px; font-size: 16px; }
+.kl.kl--gap { visibility: hidden; pointer-events: none; }
+/* ⚠️ 03b v1.0.35 KQ21-15 (QA21-15): the line's row is right-aligned, so a stage chip that changes width ("waiting" →
+   "cooking" → "done") slid Start / Done sideways under the finger. The chip keeps one width for those stages. */
+.pc .pl .stg { min-width: 86px; justify-content: center; }
+/* ⚠️ 03b v1.0.35 KQ21-15: Start's empty slot once the line is cooking (Done keeps its place) */
+.pc .pl__ib--gap { display: inline-block; flex: none; visibility: hidden; pointer-events: none; }
