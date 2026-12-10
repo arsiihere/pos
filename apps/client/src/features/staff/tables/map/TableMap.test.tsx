@@ -375,7 +375,8 @@ describe('[02a-DINE U1a] the Dine in floor (tablet, kiosk)', () => {
     expect(empty.textContent).toContain('Ask the owner to add floors and tables.');
     m.unmount();
     const off = show(setup({ online: false, pending: { F6: 2 }, map: LATE_MAP }));
-    expect(off.querySelector('.dn-bannerrow')?.textContent).toMatch(/^Hub offline — orders wait here and go when it’s back\. Floor as of \d+:\d\d [AP]M\.$/);
+    // ⚠️ 02a QA19-15: it says what can wait (a round on an open bill) and what can't (a new table)
+    expect(off.querySelector('.dn-bannerrow')?.textContent).toMatch(/^Hub offline — a round on an open bill waits here and goes when it’s back; a new table needs the hub\. Floor as of \d+:\d\d [AP]M\.$/);
     expect(off.querySelector('.dn-map')?.classList.contains('is-stale')).toBe(true);
     expect(off.querySelector('.dn-nyr small')?.textContent).toMatch(/^as of \d+:\d\d [AP]M — may have changed$/);
     expect([...off.querySelectorAll('.dn-dock .tk-btn')].map((b) => b.textContent)).toEqual(['Open orders', 'Waiting to send2']);

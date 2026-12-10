@@ -5350,7 +5350,7 @@ export const en = {
   'dn.ny.empty_t': 'All your tables are fine',
   'dn.ny.empty_p': 'Food ready, late food, bills and payments show here the moment they happen.',
   'dn.ny.as_of': 'as of {t} — may have changed',
-  'dn.ban.offline': 'Hub offline — orders wait here and go when it’s back. Floor as of {t}.',
+  'dn.ban.offline': 'Hub offline — a round on an open bill waits here and goes when it’s back; a new table needs the hub. Floor as of {t}.', // ⚠️ 02a QA19-15
   'dn.seat.pick': 'Pick a free table',
   'dn.seat.none': 'No free table right now',
   'dn.seat.guests': '{g} guests',
