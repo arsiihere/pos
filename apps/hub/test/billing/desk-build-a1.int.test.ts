@@ -465,10 +465,8 @@ describe('[05 v1.0.50 S1] RecordCardSettlement per card method and the card-sett
     expect(handled['record-card-settlement']).toBeLessThanOrEqual(2); // the POS total (1), the note (1)
 
     const list = await read<Array<Record<string, unknown>>>(m, '/queries/card-settlement');
-    expect(list.data).toEqual([
-      { mode_id: 'card', name: 'Card', pos_total_minor: 150_000, typed_total_minor: 149_000, difference_minor: -1_000, flagged: true },
-      { mode_id: 'card_hbl', name: 'Card · HBL', pos_total_minor: 0, typed_total_minor: null, difference_minor: null, flagged: false },
-    ]);
+    // ⚠️ 05 v1.0.80 QA19-31: Card · HBL took no card money today — the day close does not ask it (the Z still lists it)
+    expect(list.data).toEqual([{ mode_id: 'card', name: 'Card', pos_total_minor: 150_000, typed_total_minor: 149_000, difference_minor: -1_000, flagged: true }]);
     expect(handled['card-settlement']).toBeLessThanOrEqual(2);
     expect((await read(a.who, '/queries/card-settlement')).status).toBe(403);
 
@@ -479,7 +477,7 @@ describe('[05 v1.0.50 S1] RecordCardSettlement per card method and the card-sett
     expect(db().prepare('SELECT COUNT(*) FROM card_method_settlements').pluck().get()).toBe(1);
 
     const z = zOf();
-    expect(z['card_methods']).toEqual(again.data);
+    expect(z['card_methods']).toEqual([...again.data, { mode_id: 'card_hbl', name: 'Card · HBL', pos_total_minor: 0, typed_total_minor: null, difference_minor: null, flagged: false }]);
     expect(z).not.toHaveProperty('card_settlement');
     const audit = db().prepare("SELECT action, subject_type, amount_minor FROM audit_entries WHERE action = 'card_settlement_recorded' ORDER BY seq").all();
     expect(audit).toEqual([
@@ -526,15 +524,16 @@ describe('[05 v1.0.41 DB-28, #65ar – #65at] card settlement blocks the day clo
     const card_methods = [{ mode_id: 'card_hbl', name: 'Card · HBL' }, { mode_id: 'card_old', name: 'Card · Old', is_active: false }];
     const { m } = await closedQrAndCard({ card_methods });
     const g = guardNow();
-    expect(g.value).toEqual({ code: 'DAY_CLOSE_BLOCKED', details: { reason: 'card_settlement_missing', mode_ids: ['card', 'card_hbl'], count: 2 } });
+    // ⚠️ 05 v1.0.80 QA19-31: Card · HBL took no card money — never asked (was: every active method, Rs 0 typed)
+    expect(g.value).toEqual({ code: 'DAY_CLOSE_BLOCKED', details: { reason: 'card_settlement_missing', mode_ids: ['card'], count: 1 } });
     // ⚠️ 05 v1.0.59 QA7-1 (R7-1): + the open requests check (4 → 5)
     expect(g.statements).toBe(6); // shifts, sign-offs, open requests, ⚠️ 05 v1.0.72 QA14-12: held rounds, unbilled, the typed totals
     const r1 = await closeDay(m);
-    expect([r1.status, r1.error]).toEqual([409, { code: 'DAY_CLOSE_BLOCKED', details: { reason: 'card_settlement_missing', mode_ids: ['card', 'card_hbl'], count: 2 } }]);
+    expect([r1.status, r1.error]).toEqual([409, { code: 'DAY_CLOSE_BLOCKED', details: { reason: 'card_settlement_missing', mode_ids: ['card'], count: 1 } }]);
 
     ok(await settle(m, { mode_id: 'card', typed_total_minor: 304_000 }));
-    expect((await closeDay(m)).error).toEqual({ code: 'DAY_CLOSE_BLOCKED', details: { reason: 'card_settlement_missing', mode_ids: ['card_hbl'], count: 1 } });
-    // a method with no card payment is entered as 0; a difference need not be zero, only explained
+    expect(guardNow().value).toBeNull();
+    // a method with no card payment may still be typed; a difference need not be zero, only explained
     ok(await settle(m, { mode_id: 'card_hbl', typed_total_minor: 1_000, note: 'test swipe' }));
     expect(guardNow().value).toBeNull();
 
@@ -553,7 +552,8 @@ describe('[05 v1.0.41 DB-28, #65ar – #65at] card settlement blocks the day clo
     const m = signIn(hub, STAFF.manager);
     expect((await closeDay(m)).error?.details['reason']).toBe('shift_open');
     ok(await post(hub, a.who, 'count-shift', 'CountShift', { shift_id: a.shift_id, counted_minor: 0 }));
-    expect(guardNow().value).toEqual({ code: 'DAY_CLOSE_BLOCKED', details: { reason: 'card_settlement_missing', mode_ids: ['card'], count: 1 } });
+    // ⚠️ 05 v1.0.80 QA19-31: no card sales today → no card total to save (was: card_settlement_missing ['card'])
+    expect(guardNow()).toEqual({ value: null, statements: 6 });
 
     // the card mode switched off: nothing to settle (the Z lists no card method either)
     const entry = currentConfigEntry()!;
@@ -562,6 +562,27 @@ describe('[05 v1.0.41 DB-28, #65ar – #65at] card settlement blocks the day clo
     swapBranchConfig({ ...entry, config: { ...entry.config, billing: off } });
     expect(guardNow()).toEqual({ value: null, statements: 5 }); // ⚠️ 05 v1.0.72 QA14-12: + the held rounds check (4 → 5); ⚠️ 05 v1.0.59 QA7-1 (R7-1): + the open requests check (3 → 4)
     ok(await closeDay(m));
+  });
+
+  // ⚠️ 05 v1.0.80 QA19-31 (NIT): Day close asked to save card totals of Rs 0 on a day with no card sales. A card method
+  // with no card money in this day session asks nothing (no checklist row, never blocks); one with card money still does.
+  it('[05 v1.0.80 QA19-31] no card sales today → no card total to save: the read lists none, the close is not blocked; a method with card money still is', async () => {
+    await start({ card_methods: [{ mode_id: 'card_hbl', name: 'Card · HBL' }] });
+    noGap();
+    const a = await drawer(STAFF.cashier, 'Kiosk A');
+    const m = signIn(hub, STAFF.manager);
+    ok(await post(hub, a.who, 'count-shift', 'CountShift', { shift_id: a.shift_id, counted_minor: 0 }));
+    expect((await read<unknown[]>(m, '/queries/card-settlement')).data, 'nothing to type').toEqual([]);
+    expect(guardNow()).toEqual({ value: null, statements: 6 });
+    ok(await closeDay(m));
+  });
+
+  it('[05 v1.0.80 QA19-31] card money on one method only: that method alone is asked (the Rs 0 one never)', async () => {
+    const { m } = await closedQrAndCard({ card_methods: [{ mode_id: 'card_hbl', name: 'Card · HBL' }] });
+    expect((await read<Array<{ mode_id: string }>>(m, '/queries/card-settlement')).data.map((r) => r.mode_id)).toEqual(['card']);
+    expect(guardNow().value).toEqual({ code: 'DAY_CLOSE_BLOCKED', details: { reason: 'card_settlement_missing', mode_ids: ['card'], count: 1 } });
+    ok(await settle(m, { mode_id: 'card', typed_total_minor: 304_000 }));
+    expect(guardNow().value).toBeNull();
   });
 
   it('[05 v1.0.50 S1] card_check_at_day_close off: the card methods never block the close (0 statements for the check); the Z still lists them', async () => {

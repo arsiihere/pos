@@ -359,7 +359,9 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
         ...((x.data.held_orders ?? []).length === 0 ? {} : { held: x.data.held_orders!.map((o) => ({ identifier: o.identifier, lines: o.lines })) }),
         // ⚠️ 05 v1.0.76 QA17-19: the kitchen still working (paid not fired blocks; the rest is a warning to tick)
         ...(x.data.kitchen_open === undefined ? {} : { kitchen: x.data.kitchen_open }),
-        card: card.ok ? card.data : (r.card_methods ?? []).map((c) => ({ ...c })), // ⚠️ 05 v1.0.50 S1: per card method
+        // ⚠️ 05 v1.0.50 S1: per card method; ⚠️ 05 v1.0.80 QA19-31: the X's list read as the hub's card-settlement read
+        // (a method with no card money today and nothing typed is not asked — no Rs 0 total to save)
+        card: card.ok ? card.data : (r.card_methods ?? []).filter((c) => c.pos_total_minor !== 0 || c.typed_total_minor !== null).map((c) => ({ ...c })),
         verify,
         // ⚠️ 05 v1.0.62 QA9-11 (R9-11): Day 2's checklist names the wallet money carried from Day 1 (the X's brought_forward)
         ...((r.brought_forward ?? []).length === 0 ? {} : { carried: r.brought_forward.map((b) => ({ mode_name: b.mode_name, name: x.data.staff_names[b.staff_id] ?? '—', amount_minor: b.amount_minor })) }),
