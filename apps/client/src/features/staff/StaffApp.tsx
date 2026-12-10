@@ -252,9 +252,26 @@ const PHONE_REQUEST_LISTS: ReadonlySet<string> = new Set(['/requests', '/approve
  * Rs 914 refund request only changed the badges) — except the lists that show the request itself. Other cards stay off
  * the R5-13 screens. Rows as given elsewhere.
  */
-export function phoneBannerRows<T extends { family: string }>(rows: readonly T[], path: string, phoneLike: boolean): readonly T[] {
+export function phoneBannerRows<T extends { family: string; answers?: readonly unknown[] | null | undefined }>(rows: readonly T[], path: string, phoneLike: boolean): readonly T[] {
   if (!phoneLike || !PHONE_NO_FLOAT.has(path)) return rows;
-  return PHONE_REQUEST_LISTS.has(path) ? [] : rows.filter((r) => r.family === 'urgent');
+  return PHONE_REQUEST_LISTS.has(path) ? [] : rows.filter(isPhoneRequestCard);
+}
+
+/**
+ * ⚠️ 01d v1.3.32 (QA21-23): a free item (02b `comp`, family `action`) is a request a manager answers too, yet only the
+ * badges changed on Manager tools. A row that carries answers is a request: it gets the card like the urgent ones.
+ */
+function isPhoneRequestCard(r: { family: string; answers?: readonly unknown[] | null | undefined }): boolean {
+  return r.family === 'urgent' || (r.answers?.length ?? 0) > 0;
+}
+
+/**
+ * ⚠️ 01d v1.3.32 (QA21-32): a phone's card sits in the page flow (it pushes the screen down) on the Manager tools pages
+ * also when the phone's window is wide (a phone by its device, not its size): there a floating card covered the
+ * Requests row and Export CSV. Elsewhere a phone device in a wide window keeps the floating card (01d v1.3.29 #134).
+ */
+export function phoneCardInFlow(phoneSize: boolean, deviceType: string, path: string): boolean {
+  return phoneSize || (deviceType === 'phone' && PHONE_NO_FLOAT.has(path));
 }
 
 export function StaffApp(props: StaffAppProps | { device?: undefined; utcOffsetMs?: number }) {
@@ -1707,6 +1724,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   // ⚠️ 05 v1.0.59 QA7-14 (R7-14): every open request (seen or not) — the number is this list's; a Ready card only while
   // its bill is still to pay on the desk
   const stripRows = deskStrip ? deskStripRows(snap.rows, deskPay) : [];
+  const cardInFlow = !deskStrip && phoneCardInFlow(phone, device.type, path);
   const banners = deskStrip ? (
     <DeskAlertStrip rows={stripRows} nowMs={nowMs} noApprover={noApprover} onOpen={(r) => tap(r, 'banner')} />
   ) : // ⚠️ 01d v1.3.11 §8.1 B01 (QA-R4 UX-8): none while the Switch user name tiles are open (never over the names)
@@ -1718,7 +1736,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     me !== null && opened === null && !switching && !((phone || device.type === 'phone') && PHONE_NO_FLOAT.has(path) && phoneBannerRows(freshBanners, path, true).length === 0) ? (
       // ⚠️ 01d v1.3.29 #134 (QA18-1): a phone — by its size or its device (Imran's phone in a wide window) — shows one card
       // ⚠️ 01d v1.3.31 (QA19-11): a tablet too (waiters' tablets and the Pass): one card, the rest in "{n} more new"
-      <Banners banners={phoneBannerRows(freshBanners, path, phone || device.type === 'phone')} nowMs={nowMs} lockOnly={false} variant={phone ? 'phone' : portrait ? 'wide' : 'side'} single={phone || device.type === 'phone' || device.type === 'tablet'} counterScreens={profileScreens} onOpen={(r) => tap(r, 'banner')} onOpenInbox={() => navigate('/inbox')} />
+      <Banners banners={phoneBannerRows(freshBanners, path, phone || device.type === 'phone')} nowMs={nowMs} lockOnly={false} variant={cardInFlow ? 'phone' : portrait ? 'wide' : 'side'} single={phone || device.type === 'phone' || device.type === 'tablet'} counterScreens={profileScreens} onOpen={(r) => tap(r, 'banner')} onOpenInbox={() => navigate('/inbox')} />
     ) : null;
   const body = (
     <div key={lang} className={`pu v-brand staff${phone ? ' phone' : ''}`} lang={lang} dir={lang === 'ur' ? 'rtl' : 'ltr'} data-theme="light">
@@ -1881,7 +1899,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
       {/* ⚠️ 01d v1.3.10 §8.1 B01 (owner 2026-11-28 QA-R3, UX): on a phone the banners sit in the page flow above the
           screen — an urgent one (it stays until opened) pushes the screen down and never covers Close shift or a row's
           actions; elsewhere they float as before */}
-      {phone && banners}
+      {cardInFlow && banners}
       {/* ⚠️ 01d v1.3.11 §8.1 (owner 2026-11-29 QA-R4, UX-9): on a phone the toast and the queued-sent card sit in the
           page flow too, never over Close this shift / Carry over N or a row's actions */}
       {phone && (
@@ -1894,7 +1912,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
       )}
       {page}
       {phone && me !== null && <PhoneTabs tabs={tabs} current={currentTab} />}
-      {!phone && banners}
+      {!cardInFlow && banners}
       {me !== null && sheetRow !== null &&
         (isRequest(sheetRow) ? (
           <AnswerSheet

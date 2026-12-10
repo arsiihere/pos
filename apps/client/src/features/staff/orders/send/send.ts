@@ -178,7 +178,10 @@ export function refusalText(config: BranchConfig, outcome: Extract<SendOutcome, 
  * 02b-TK C1-3 (frame SentToast; 02b §6.1 result): the background Send's toast — "57 · Usman · sent · ready 1:42 PM"
  * (the token, the name if typed, the latest group promise); a 2xx without a result (the hub had it already) → "Sent".
  */
-export function sentToastText(result: SubmitResult | undefined, customer_name: string | undefined, utcOffsetMs: number): string {
+export function sentToastText(result: SubmitResult | undefined, customer_name: string | undefined, utcOffsetMs: number, readyNow = false): string {
+  // ⚠️ 05 v1.0.81 QA21-11: a token of counter-station lines only (Chai: "ready at once") is ready now — as its kitchen
+  // ticket (READY NOW), the cart ("Now") and the receipt ("Ready now"), never the stored padded time
+  if (result !== undefined && readyNow) return [result.token === null ? null : String(result.token), customer_name ?? null, t('send.ready_now')].filter((x) => x !== null).join(' · ');
   // ⚠️ 05 v1.0.56 L1 (R5-54): the time the hub stored at accept — the same as the token slip and the receipt
   const ready = result === undefined ? null : storedReadyOf(result);
   if (result === undefined || ready === null) return t('send.sent');

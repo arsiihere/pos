@@ -6,7 +6,7 @@ import { liveManager, trailRow, type TrailSource } from './data/manager-live';
 
 // ⚠️ 05 v1.0.72 (lead Q2, DESK's two mapping-only lines in data/manager-live.ts):
 // - QA14-12: a held round removed at pay is a Money-trail row (audit `held_removed`: who, the amount taken off);
-// - QA14-10: the Day-2 Money trail starts at the PREVIOUS day's close (the X's `prev_closed_at`), so a Not received
+// - QA14-10: the Day-2 Money trail starts at the PREVIOUS day's close (`prev_closed_at`; ⚠️ 05 v1.0.81 QA21-6: of the business day read), so a Not received
 //   marked between days ("After close · reason · note") is on Day 2's trail — and the home badge, the same read, counts it.
 
 const ok = <T>(data: T): HubResult<T> => ({ ok: true, data });
@@ -40,8 +40,11 @@ function source(pages: AuditPage[]) {
   const trail: TrailSource = { log, allowed: () => true, now: () => NOW, utcOffsetMs: () => PKT };
   return { trail, log };
 }
-function transport(x: Record<string, unknown>): BillingTransport {
-  const query = vi.fn(async (path: string) => (path.startsWith('/queries/x-report') ? ok({ report: {}, staff_names: {}, ...x }) : { ok: false, error: { kind: 'api', status: 404, code: 'NOT_SCRIPTED', details: {} } }));
+// ⚠️ 05 v1.0.81 QA21-6: the trail's window is the business day's (`/queries/business-day`), no longer the X's — the
+// same facts (opened, the previous close) scripted there
+function transport(x: { day_opened_at: number; prev_closed_at?: number | null }): BillingTransport {
+  const day = { business_date: '2026-12-09', opened_at: x.day_opened_at, closed_at: null, prev_closed_at: x.prev_closed_at ?? null, z_no: null };
+  const query = vi.fn(async (path: string) => (path.startsWith('/queries/business-day') ? ok({ day }) : { ok: false, error: { kind: 'api', status: 404, code: 'NOT_SCRIPTED', details: {} } }));
   return { query, page: query, command: vi.fn() } as unknown as BillingTransport;
 }
 const modes = () => [{ name: 'Cash', kind: 'cash' }];

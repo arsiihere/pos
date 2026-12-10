@@ -14,6 +14,7 @@ import {
   text03b,
   title03b,
 } from './labels-03b';
+import { chipOf } from './ui';
 
 // 03b §6.21, 03c §6.10 / §6.12 (task A5). The W0.6 hook in labels.ts (Q-66) calls these functions for the four
 // 03b / 03c kinds; until it lands these tests call them directly (the hook's stand-in is `text03b` itself).
@@ -72,7 +73,14 @@ describe('03b / 03c alert labels (A5)', () => {
     const served = row('served_card', { table_code: '4' }, { details: { identifier: 'T4' } });
     expect(text03b(served, 'card')).toBe("Food handed to you · T4 — tap Served when it's on the table");
     expect(text03b(served, 'lock')).toBe('Food handed over · T4');
-    expect(title03b(served)).toBe('Food handed to you');
+    // ⚠️ 03b v1.0.35 KQ21-27 (QA21-27): the title names the table ("Food handed to you" named none); no chip beside it
+    expect(title03b(served)).toBe('Food handed to you · T4');
+    expect(chipOf(served)).toBeNull();
+    expect(title03b(row('served_card', { table_code: null }, { details: { identifier: 'T5 + T6' } }))).toBe('Food handed to you · T5 + T6');
+    // no identifier (an older hub) → the kind's title and the table chip
+    const bare = row('served_card', { table_code: '4' }, { details: {} });
+    expect(title03b(bare)).toBe('Food handed to you');
+    expect(chipOf(bare)).toBe('T4');
     // frame AlertCards: the served card's help line
     expect(helpText03b(served)).toBe("Tap Served when it's on the table");
 

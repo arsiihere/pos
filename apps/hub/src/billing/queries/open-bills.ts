@@ -122,6 +122,8 @@ SELECT k.bill_key,
   (SELECT json_group_array(DISTINCT r.placed_by) FROM ko r WHERE r.bill_key = k.bill_key) AS placed_by,
   (SELECT CASE WHEN COUNT(*) = COUNT(pb.order_id) THEN MAX(pb.bag_ready_since) END
      FROM ko r LEFT JOIN pass_bag_ready pb ON pb.order_id = r.order_id WHERE r.bill_key = k.bill_key) AS ready_at,
+  -- ⚠️ 05 v1.0.81 QA21-3: the key's approved unpaid hand-over (the food left; the money is owed)
+  (SELECT MAX(r.unpaid_handover_approved_at) FROM ko r WHERE r.bill_key = k.bill_key) AS handover_at,
   ${lineRows(`ko o JOIN order_lines l ON l.order_id = o.order_id WHERE o.bill_key = k.bill_key`, true)} AS sums,
   ${PRICING_HASH_SQL('NULL', 'NULL', 'k.bill_key')} AS pricing_hash
 FROM (SELECT DISTINCT bill_key FROM ko) k`;
@@ -209,6 +211,8 @@ interface KeyRow {
   root: string;
   placed_by: string;
   ready_at: number | null;
+  /** ⚠️ 05 v1.0.81 QA21-3 */
+  handover_at: number | null;
   sums: string;
 }
 interface BillRow {
@@ -307,6 +311,9 @@ export interface OpenBillRow {
   /** ⚠️ 05 v1.0.68 QA11-9 (R11-9, additive): the printed check bill shows an old amount — "Old amount — print again"
    *  (check-printed.ts CHECK_OLD_AMOUNT); false with no printed check bill */
   check_old: boolean;
+  /** ⚠️ 05 v1.0.81 QA21-3 (additive, R29): handed over unpaid with a manager's approval — the food left and the money
+   *  is owed: asked (`asked_at` = the approval, when no bag is ready) and listed first; absent otherwise */
+  unpaid_handover?: true;
 }
 
 /** ⚠️ 05 v1.0.41 DB-11: what a desk search matches on besides the row; hub memory only (the full phone never leaves). */
@@ -325,6 +332,8 @@ interface Candidate {
   pricing_hash: string | null;
   row: Omit<OpenBillRow, 'identifier' | 'total_default_minor' | 'due_minor' | 'open_total_minor' | 'open_paid_minor' | 'open_minutes' | 'flagged' | 'phone_last4' | 'customer_name' | 'asked_at' | 'block_reasons' | 'hold' | 'from_earlier_day' | 'new_items'>;
   asked: number | null;
+  /** ⚠️ 05 v1.0.81 QA21-3: the approved unpaid hand-over time (null: none) */
+  handover?: number | null;
   /** ⚠️ 05 v1.0.64 D2 */
   new_items: boolean;
   sums: Sum[];
@@ -399,6 +408,7 @@ export function openBillsDetail(c: OpenBillsCtx): { bills: Array<{ row: OpenBill
     let since = b.opened_at;
     // ⚠️ 05 v1.0.41 DB-13: asked-at — dine-in the seating's request, else the check bill; a key the check bill, else ready
     let asked = b.scope === 'seating' ? (b.bill_requested_at ?? b.check_printed_at) : b.check_printed_at;
+    let handover: number | null = null; // ⚠️ 05 v1.0.81 QA21-3
     // ⚠️ 05 v1.0.48 QB-6 (R2-14): a reopened bill (a corrections reopen; ⚠️ 05 v1.0.50 S5: never a "Not received") was asked for and paid once —
     // it keeps its asked state (Waiting to pay, counted in To pay), from when the bill opened, when nothing newer says so
     if (b.reopen_count > 0) asked ??= b.opened_at;
@@ -426,7 +436,8 @@ export function openBillsDetail(c: OpenBillsCtx): { bills: Array<{ row: OpenBill
         placed_by = JSON.parse(row.placed_by) as string[];
         usedKeys.add(b.table_key);
         if (root !== null) since = Math.min(since, root.placed_at);
-        asked ??= row.ready_at;
+        asked ??= row.ready_at ?? row.handover_at; // ⚠️ 05 v1.0.81 QA21-3
+        handover = row.handover_at;
       }
     }
     out.push({
@@ -445,6 +456,7 @@ export function openBillsDetail(c: OpenBillsCtx): { bills: Array<{ row: OpenBill
         has_open_request: b.has_open_request === 1,
       },
       asked,
+      handover,
       new_items,
       sums: s,
       closed: JSON.parse(b.closed) as Candidate['closed'],
@@ -475,7 +487,8 @@ export function openBillsDetail(c: OpenBillsCtx): { bills: Array<{ row: OpenBill
     const root = JSON.parse(k.root) as Root;
     out.push({
       row: { bill_id: null, seating_id: null, order_id: root.order_id, order_type: root.order_type, state: 'projected', paid_minor: 0, check_printed_at: null, check_old: false, opened_at: root.placed_at, partly_paid: false, has_open_request: false },
-      asked: k.ready_at,
+      asked: k.ready_at ?? k.handover_at, // ⚠️ 05 v1.0.81 QA21-3: handed over unpaid = asked
+      handover: k.handover_at,
       new_items: false,
       sums: JSON.parse(k.sums) as Sum[],
       closed: [],
@@ -527,6 +540,7 @@ export function openBillsDetail(c: OpenBillsCtx): { bills: Array<{ row: OpenBill
       hold: holdView(parseHold(x.bill?.hold_json ?? null), c.now, directory ?? { get: () => undefined }),
       from_earlier_day: c.dayOpenedAt != null && x.row.opened_at < c.dayOpenedAt,
       new_items: x.new_items,
+      ...(x.handover != null ? { unpaid_handover: true as const } : {}), // ⚠️ 05 v1.0.81 QA21-3
     };
     const contact: OpenBillContact = {
       table_id: x.seating?.primary_table_id ?? null,
@@ -541,7 +555,9 @@ export function openBillsDetail(c: OpenBillsCtx): { bills: Array<{ row: OpenBill
   });
   // ⚠️ 05 v1.0.41 DB-13 (replaces "newest check bill first"): rows asked for first, oldest asked first; then the others
   // by opened_at, oldest first
+  // ⚠️ 05 v1.0.81 QA21-3: an approved unpaid hand-over first (the customer has the food and owes the money)
   rows.sort(({ row: a }, { row: b }) => {
+    if ((a.unpaid_handover === true) !== (b.unpaid_handover === true)) return a.unpaid_handover === true ? -1 : 1;
     if (a.asked_at !== b.asked_at) {
       if (a.asked_at === null) return 1;
       if (b.asked_at === null) return -1;

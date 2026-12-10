@@ -146,6 +146,13 @@ function notReceivedText(e: AuditEntryView, key: string | null): string {
   return [e.after_close === true ? t('desk.trail.after_close') : null, reason, e.note_text ?? null].filter((x): x is string => x !== null && x !== '').join(' · ');
 }
 
+/** ⚠️ 05 v1.0.81 QA21-9: a void row's bill text with its item and units ("T4 · 1 × Malai Boti"); any other row as given */
+function voidItem(e: AuditEntryView, d: Record<string, unknown>, bill: string | null): string | null {
+  if (e.action !== 'item_voided' || e.item_name == null) return bill;
+  const what = typeof d['units'] === 'number' ? `${d['units']} × ${e.item_name}` : e.item_name;
+  return bill === null ? what : `${bill} · ${what}`;
+}
+
 export function trailRow(e: AuditEntryView): TrailRow | null {
   const kind = TRAIL_ACTIONS[e.action];
   if (kind === undefined) return null;
@@ -173,11 +180,13 @@ export function trailRow(e: AuditEntryView): TrailRow | null {
     kind: pk === 'drop' ? 'drop' : pk === 'out' ? 'petty_out' : pk === 'in' ? 'petty_in' : kind,
     bill_id: isBill ? e.subject_id : null,
     // ⚠️ 05 v1.0.47 QA-12 (F17): the bill's own identifier (DB-40 form), else the table
-    bill: e.bill_identifier ?? e.table_name ?? e.table_code ?? null,
+    // ⚠️ 05 v1.0.81 QA21-9 (QA19-7): a void names what was voided — "T4 · 1 × Malai Boti" (the amount in its column)
+    bill: voidItem(e, d, e.bill_identifier ?? e.table_name ?? e.table_code ?? null),
     // ⚠️ 05 v1.0.62 QA9-3 (R9-3): a sign-off row — the signed difference, "Extra Rs 62 · Don’t know · <note>"
     amount_minor: kind === 'diff' && e.difference != null ? e.difference.variance_minor : e.amount_minor,
     // ⚠️ 05 v1.0.56 L4 (S3 restored): one's own one-tap removal reads "Removed by Sana (own payment)", never a reason
-    reason: e.action === 'held_removed' ? t('audit.action.held_removed') : kind === 'diff' && e.difference != null ? differenceText(e.difference) : kind === 'not_received' && (e.after_close === true || (e.note_text ?? '') !== '') ? notReceivedText(e, shared) : e.action === 'payment_removed' && e.reason === 'own_payment' ? fill(t('billing.pay_remove.own_row'), { name: e.actor_name ?? '—' }) : key !== null && Object.hasOwn(DESK_STRINGS, key) ? key : alias !== null ? alias : shared !== null && Object.hasOwn(en, shared) ? shared : (e.reason ?? ''),
+    // ⚠️ 05 v1.0.81 QA21-31: petty cash out / in read their category ("Supplies"; the reason was blank)
+    reason: (pk === 'out' || pk === 'in') && (e.category_name ?? '') !== '' ? [e.category_name, e.note_text ?? null].filter((x) => x != null && x !== '').join(' · ') : e.action === 'held_removed' ? t('audit.action.held_removed') : kind === 'diff' && e.difference != null ? differenceText(e.difference) : kind === 'not_received' && (e.after_close === true || (e.note_text ?? '') !== '') ? notReceivedText(e, shared) : e.action === 'payment_removed' && e.reason === 'own_payment' ? fill(t('billing.pay_remove.own_row'), { name: e.actor_name ?? '—' }) : key !== null && Object.hasOwn(DESK_STRINGS, key) ? key : alias !== null ? alias : shared !== null && Object.hasOwn(en, shared) ? shared : (e.reason ?? ''),
     asked: { name: e.actor_name ?? '—', device: e.device_name ?? null },
     approved: e.approver_staff_id === null || e.approver_staff_id === e.actor_staff_id ? null : { name: e.approver_name ?? '—', device: null },
     ...(on === undefined ? {} : { on }),
@@ -290,14 +299,17 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
       // G-4 (no 05 row): today's money acts from the 04 audit log; without `view-audit-log` the trail stays empty
       const t = d.trail;
       if (t === undefined || !t.allowed()) return ok([]);
-      const off = t.utcOffsetMs();
-      // ⚠️ 05 v1.0.62 QA9-11 (R9-11): "today" is the business day — from its opening (the X's `day_opened_at`), never
-      // the calendar day (Day 2 listed Day 1's entries); no X (no day open, an older hub) → the hub day as before
-      const x = await api.xReport();
-      const opened = x.ok ? x.data.day_opened_at : undefined;
-      // ⚠️ 05 v1.0.72 QA14-10 (lead Q2): from the PREVIOUS day's close — a mark made between days is on this day's trail
-      const from = (x.ok ? x.data.prev_closed_at ?? undefined : undefined) ?? opened ?? Math.floor((t.now() + off) / DAY) * DAY - off;
-      const q = { from, to: opened === undefined ? from + DAY : Math.max(from, t.now()) + DAY, staff_id: null, actions: Object.keys(TRAIL_ACTIONS) };
+      // ⚠️ 05 v1.0.62 QA9-11 (R9-11): "today" is the business day, never the calendar day. ⚠️ 05 v1.0.81 QA21-6 (MAJOR):
+      // the hub's business day — the open one, else the last closed one — so right after the close (and until the next
+      // Start day) the trail is still that whole day, before and after midnight (it fell back to the calendar day and
+      // lost the 23:xx void and discounts). ⚠️ 05 v1.0.72 QA14-10 (lead Q2): from the PREVIOUS day's close — a mark made
+      // between days is on this day's trail; a closed day's trail runs on to now (a mark made after its close shows).
+      const b = await api.businessDay();
+      if (!b.ok) return b;
+      const day = b.data.day;
+      if (day === null) return ok([]); // no business day yet: nothing happened
+      const from = day.prev_closed_at ?? day.opened_at;
+      const q = { from, to: Math.min(Math.max(from, day.closed_at ?? 0, t.now()) + DAY, from + 31 * DAY), staff_id: null, actions: Object.keys(TRAIL_ACTIONS) };
       const rows: TrailRow[] = [];
       let cursor: string | null = null;
       for (let i = 0; i < TRAIL_PAGES; i++) {

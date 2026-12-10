@@ -36,8 +36,10 @@ describe('[04 §8 Rules] audit strings', () => {
     expect(en['audit.action.z_report_issued']).toBe('Day report issued'); // ⚠️ 05 v1.0.50 R3-Q5: was 'Z report issued'
     expect(en['audit.reason.walk_out']).toBe('Walked out without paying');
     expect(en['void.reason.walk_out']).toBe('Walked out without paying');
-    // void.reason.walk_out is a VU1 key: apps/client/test/voids-i18n.test.ts requires it in the VU1 section.
-    expect(todoText.split(/^## /m).find((x) => x.startsWith('VU1')) ?? '').toContain('| `void.reason.walk_out` |');
+    // void.reason.walk_out is a VU1 key: apps/client/test/voids-i18n.test.ts requires it in ur or the VU1 section (not
+    // both). ⚠️ 02a v1.1.29 DN-88 (QA21-23): the void sheet's keys have draft Urdu now, so it left the VU1 list.
+    const vu1 = todoText.split(/^## /m).find((x) => x.startsWith('VU1')) ?? '';
+    expect(ur['void.reason.walk_out'] !== undefined || vu1.includes('| `void.reason.walk_out` |')).toBe(true);
     const section = todoText.split(/^## /m).find((x) => x.startsWith('05 P0.15')) ?? '';
     for (const k of [...bills, ...shifts].map((a) => `audit.action.${a}`).concat(['audit.actions.group.bills_payments', 'audit.actions.group.shifts_cash', 'audit.reason.walk_out'])) {
       expect(section, k).toContain(`| \`${k}\` |`);

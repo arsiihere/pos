@@ -42,3 +42,15 @@ describe('[03a TU-1, QA19-14] the cart, the sent toast and "Time updated" show o
     expect(timeUpdated(config, two, pv, result)).toEqual({ name: 'Chicken Karahi', eta_ms: T + 20 * M });
   });
 });
+
+// ⚠️ 05 v1.0.81 QA21-11: a takeaway Chai (counter station, "ready at once") — the toast said 12:31 while its ticket said
+// READY NOW; counter items only → "Ready now", never the stored padded time
+describe('[05 v1.0.81 QA21-11] the Send toast of counter items only', () => {
+  it('[05 v1.0.81 QA21-11] "4 · Usman · Ready now", no clock time; with a kitchen line the stored time as before', () => {
+    const result: SubmitResult = { order_id: 'O', token: 4, groups: [{ group_id: 'g', promise_ms: T + 15 * M, order_item_ids: ['L1'] }], lines: [{ order_item_id: 'L1', eta_ms: T, from_stock: false, zone_served: false }], ready_at_ms: T + 15 * M };
+    const now = sentToastText(result, 'Usman', 5 * 3_600_000, true);
+    expect(now).toBe('4 · Usman · Ready now');
+    expect(now).not.toMatch(/\d:\d\d/);
+    expect(sentToastText(result, 'Usman', 5 * 3_600_000)).toContain('4:31');
+  });
+});

@@ -6,6 +6,8 @@ import { defineAlertKind } from '../alerts/kinds.js';
 import { alerts, type CloseItem, type RaiseInput } from '../alerts/raise.js';
 import type { TickDef } from '../alerts/tick.js';
 import { tableLabel } from '../kds/details.js';
+import { readOnlyDb } from './read-only-tx.js';
+import { slipReaders } from './slip-readers.js';
 import { screenStations } from '../kds/device-roles.js';
 import { branchConfig } from '../sync/branch-config-holder.js';
 import { readSlipFacts } from './kinds.js';
@@ -30,8 +32,8 @@ import { readSlipFacts } from './kinds.js';
 // - due (in memory, 0 statements): the wanted set (the three rules on the engine state at now) differs from the host's
 //   open set. The open set is read at the first pass with work after a start or a day close (something wanted, or a
 //   commit that moved a line on).
-// - intents: listOpen per kind (3) + the wanted lines' ItemAdded facts (1, only with a line to raise) + closeMany +
-//   raiseMany.
+// - intents: listOpen per kind (3) + the wanted lines' ItemAdded facts (1, only with a line to raise) + ⚠️ 03a v1.2.22
+//   NS-2: the dine-in lines' current seating (1, only with a dine-in line to raise) + closeMany + raiseMany.
 
 export const LINE_NOT_STARTED_KIND = 'line_not_started';
 export const STATION_NOT_STARTED_KIND = 'station_not_started';
@@ -59,7 +61,11 @@ export const StationNotStartedValues = z.object({
   order_item_ids: z.array(z.string().min(1)).min(1),
 });
 export type StationNotStartedValues = z.infer<typeof StationNotStartedValues>;
-export const StationNotStartedDetails = AlertDetailsBase.pick({ station_name: true, quantity: true, minutes_late: true });
+// ⚠️ 03a v1.2.22 (QA21-8): + lines — each cart line still not started, "T5 · Garlic Naan" × its units (the manager's
+// Answer lists which tables and items, never only the time); absent on a card raised before v1.2.22
+export const StationNotStartedDetails = AlertDetailsBase.pick({ station_name: true, quantity: true, minutes_late: true, lines: true });
+/** ⚠️ 03a v1.2.22 (QA21-8): at most this many lines on the card (the oldest first); `quantity` keeps the whole count */
+export const STATION_NOTICE_MAX_LINES = 12;
 export type StationNotStartedDetails = z.infer<typeof StationNotStartedDetails>;
 
 function lineKind(kind: string) {
@@ -209,12 +215,57 @@ function stale(notice: OpenNotice, want: Wanted | undefined, key: string): boole
 
 // The card's table: a dine-in order's table name (the client shows "T12"), a takeaway token ("#7") or a car number —
 // as the slip's table_code (fires-alerts-tick tableCodeOf). Memory.
-function tableCodeOf(state: EngineState, order_id: string, idents: ReadonlyMap<string, string>): string | null {
+// ⚠️ 03a v1.2.22 NS-2 (QA21-7): a dine-in order seated at joined tables names them all, primary first ("T5 + T6", 02a
+// currentTableOf as the slip's table_label reads it); one table stays its name ("12", shown "T12").
+type Seats = ReadonlyMap<string, { primary_table_id: string; table_ids: readonly string[] }>;
+function tableCodeOf(state: EngineState, order_id: string, idents: ReadonlyMap<string, string>, seats: Seats): string | null {
   const order = state.orders[order_id];
   if (order?.order_type !== 'dine_in') return idents.get(order_id) ?? null;
-  const table_id = order.table_id;
+  const names = new Map((branchConfig()?.floors ?? []).flatMap((f) => f.tables.map((t) => [t.table_id, t.name] as const)));
+  const current = seats.get(order_id);
+  if (current !== undefined && current.table_ids.length > 1) {
+    const ids = [current.primary_table_id, ...current.table_ids.filter((t) => t !== current.primary_table_id)];
+    return ids.map((t) => tableLabel(names.get(t) ?? t)).join(' + ');
+  }
+  const table_id = current?.primary_table_id ?? order.table_id;
   if (table_id === null) return null;
-  return (branchConfig()?.floors ?? []).flatMap((f) => f.tables).find((t) => t.table_id === table_id)?.name ?? table_id;
+  return names.get(table_id) ?? table_id;
+}
+
+/** ⚠️ 03a v1.2.22 NS-2: the current seating of the dine-in orders among `order_ids` — 1 statement, none without one
+ *  (or with the 02a readers not registered, §4.4 stub). */
+function seatsOf(db: Database.Database, state: EngineState, order_ids: readonly string[]): Seats {
+  const readers = slipReaders();
+  const ids = [...new Set(order_ids.filter((id) => state.orders[id]?.order_type === 'dine_in'))];
+  if (readers === null || ids.length === 0) return new Map();
+  return readers.currentTableOf(readOnlyDb(db), ids);
+}
+
+/**
+ * ⚠️ 03a v1.2.22 (QA21-8): the station notice's lines — one per cart line (a line's one-unit parts `<id>-p<k>` together),
+ * "<table> · <item>" × its units, oldest fire first, at most STATION_NOTICE_MAX_LINES. 0 statements (the tick's read).
+ */
+function stationLines(state: EngineState, ids: readonly string[], read: ReturnType<typeof readSlipFacts>, seats: Seats): Array<{ name: string; quantity: number; state: string }> {
+  const byCart = new Map<string, { name: string; quantity: number; state: string; fired: number }>();
+  for (const id of ids) {
+    const line = state.lines[id];
+    if (line === undefined) continue;
+    const base = id.replace(/-p\d+$/, '');
+    const item = read.facts.get(id)?.name || read.facts.get(base)?.name || id;
+    const code = tableCodeOf(state, line.order_id, read.idents, seats); // lead merge QA21: joined tables (NS-2) on station lines too
+    const where = code === null ? null : state.orders[line.order_id]?.order_type === 'dine_in' ? tableLabel(code) : code;
+    const key = `${line.order_id}:${base}`;
+    const had = byCart.get(key);
+    const units = Math.max(1, line.units);
+    if (had !== undefined) {
+      had.quantity += units;
+      had.fired = Math.min(had.fired, line.fired_at ?? had.fired);
+    } else byCart.set(key, { name: (where === null ? item : `${where} · ${item}`).slice(0, 60), quantity: units, state: line.stage, fired: line.fired_at ?? 0 });
+  }
+  return [...byCart.values()]
+    .sort((a, b) => a.fired - b.fired || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+    .slice(0, STATION_NOTICE_MAX_LINES)
+    .map(({ name, quantity, state }) => ({ name, quantity, state }));
 }
 
 /** The station's KDS when it has one (its first paired device), else the Pass point itself. */
@@ -258,14 +309,21 @@ export const notStartedTick: TickDef = {
     const failed: string[] = [];
     const inputs: RaiseInput[] = [];
     const raisedKeys: Array<{ key: string; ids: string[] }> = [];
-    const lineIds = toRaise.flatMap(([, w]) => (w.kind === STATION_NOT_STARTED_KIND ? [] : [w.id]));
+    // ⚠️ 03a v1.2.22 (QA21-8): a station notice names its lines too — their facts in the same one read
+    const lineIds = toRaise.flatMap(([, w]) => (w.kind === STATION_NOT_STARTED_KIND ? w.ids : [w.id]));
     const read = lineIds.length > 0 ? readSlipFacts(tx.db as Database.Database, state, lineIds.map((id) => state.lines[id]!.order_id)) : null;
+    const seats = lineIds.length > 0 ? seatsOf(tx.db as Database.Database, state, lineIds.map((id) => state.lines[id]!.order_id)) : new Map();
     for (const [key, w] of toRaise) {
       if (w.kind === STATION_NOT_STARTED_KIND) {
         const cfg = stationCfg(state, w.id);
         const oldest = Math.min(...w.ids.map((id) => state.lines[id]!.fired_at!));
         const values: StationNotStartedValues = { station_id: w.id, order_item_ids: w.ids };
-        const details: StationNotStartedDetails = { station_name: (cfg?.name ?? w.id).slice(0, 40), quantity: w.ids.length, minutes_late: Math.max(0, Math.floor((now - oldest) / 60_000)) };
+        const details: StationNotStartedDetails = {
+          station_name: (cfg?.name ?? w.id).slice(0, 40),
+          quantity: w.ids.length,
+          minutes_late: Math.max(0, Math.floor((now - oldest) / 60_000)),
+          lines: stationLines(state, w.ids, read!, seats),
+        };
         if (!STATION_NOT_STARTED.values_schema.safeParse(values).success || !STATION_NOT_STARTED.details_schema!.safeParse(details).success) {
           failed.push(key);
           continue;
@@ -286,8 +344,8 @@ export const notStartedTick: TickDef = {
       const cfg = stationCfg(state, line.station_id)!;
       const point_id = cfg.point_id!;
       const values: KitchenLineValues = { order_id: line.order_id, order_item_id: w.id, station_id: line.station_id, point_id, order_item_ids: w.ids };
-      const table_code = tableCodeOf(state, line.order_id, read!.idents);
-      const identifier = table_code === null ? null : state.orders[line.order_id]?.order_type === 'dine_in' ? tableLabel(table_code) : table_code;
+      const table_code = tableCodeOf(state, line.order_id, read!.idents, seats);
+      const identifier = table_code === null ? null : state.orders[line.order_id]?.order_type === 'dine_in' ? table_code.split(' + ').map(tableLabel).join(' + ') : table_code;
       // ⚠️ 03a v1.2.21 NS-1 (QA19-8): the pieces of the cart line in this state ("3 × Garlic Naan") and the station
       const quantity = w.ids.reduce((n, id) => n + Math.max(1, state.lines[id]!.units), 0);
       const details: KitchenLineDetails = {

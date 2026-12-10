@@ -48,6 +48,10 @@ SELECT b.bill_id, b.scope, b.seating_id, b.order_type, b.state, b.opened_at, b.c
        (SELECT json_group_array(json_object('invoice_id', i.invoice_id, 'invoice_ref', i.invoice_ref, 'fiscal_number', i.fiscal_number, 'split_no', i.split_no,
                  'total_minor', i.total_minor, 'issued_at', i.issued_at, 'closed_by', i.closed_by,
                  'mode_ids', json((SELECT json_group_array(x.mode_id) FROM (SELECT DISTINCT p.mode_id FROM bill_payments p WHERE p.invoice_id = i.invoice_id AND p.direction = 'in') x)),
+                 -- ⚠️ 05 v1.0.81 QA21-5: its receipt queued and no copy of it on paper yet (0); printed or never queued → 1
+                 'receipt_printed', CASE WHEN EXISTS (SELECT 1 FROM bill_print_jobs bj WHERE bj.bill_id = i.bill_id AND bj.doc_kind = 'receipt' AND bj.ref_id = i.invoice_id)
+                   THEN EXISTS (SELECT 1 FROM bill_print_jobs bj JOIN print_jobs pj ON pj.job_id = bj.job_id
+                                 WHERE bj.bill_id = i.bill_id AND bj.doc_kind = 'receipt' AND bj.ref_id = i.invoice_id AND pj.acked_at IS NOT NULL) ELSE 1 END,
                  'mine', EXISTS (SELECT 1 FROM bill_payments p JOIN shifts sh ON sh.shift_id = p.shift_id
                                   WHERE p.invoice_id = i.invoice_id AND p.direction = 'in' AND sh.staff_id = @me AND sh.state = 'open'),
                  -- ⚠️ 05 v1.0.57 P2 (R6-3): who took the invoice's money, each with their own amount, in the order they took it
@@ -57,7 +61,7 @@ SELECT b.bill_id, b.scope, b.seating_id, b.order_type, b.state, b.opened_at, b.c
                     FROM bill_payments p LEFT JOIN shifts sh ON sh.shift_id = p.shift_id
                     WHERE p.invoice_id = i.invoice_id AND p.removed_at IS NULL
                     GROUP BY p.taken_by_staff_id ORDER BY first_at, p.taken_by_staff_id) y)))) FROM (
-          SELECT invoice_id, invoice_ref, fiscal_number, split_no, total_minor, issued_at, closed_by FROM invoices
+          SELECT invoice_id, bill_id, invoice_ref, fiscal_number, split_no, total_minor, issued_at, closed_by FROM invoices
           WHERE bill_id = b.bill_id AND series = 'sale' AND credited_by IS NULL ORDER BY split_no, issued_at) i) AS invoices,
        (SELECT p.taken_by_staff_id FROM bill_payments p WHERE p.bill_id = b.bill_id AND p.removed_at IS NULL AND p.direction = 'in'
           ORDER BY p.added_at DESC, p.payment_id DESC LIMIT 1) AS taken_by,
@@ -137,6 +141,9 @@ export interface BillsTodayInvoice {
   methods: Array<{ mode_id: string; name: string }>;
   /** ⚠️ 05 v1.0.54 QA5-27 (R5-27): its money is in the caller's open shift ("Paid · my shift" counts it there only) */
   mine: boolean;
+  /** ⚠️ 05 v1.0.81 QA21-5 (additive, R29): its receipt was queued and no copy reached paper yet — the Paid row's "Not
+   *  printed" mark; absent once a copy printed (or with no receipt job: no printer) */
+  receipt_not_printed?: true;
 }
 
 /** §6.2b one row; `bill_id` null for a projected bill (no `bills` row yet), opened by `seating_id` / `order_id`. */
@@ -240,7 +247,7 @@ export function billsToday(ctx: QueryCtx, q: z.infer<typeof BillsTodayQuery>): {
   const myFloors = staffId === null ? [] : ctx.directory.floorsOf(staffId);
   const methodsOf = (d: DetailRow | undefined) =>
     d === undefined ? [] : (JSON.parse(d.methods) as Array<{ mode_id: string; amount_minor: number }>).map((m) => ({ mode_id: m.mode_id, name: modeName.get(m.mode_id) ?? m.mode_id, amount_minor: m.amount_minor }));
-  type RawInvoice = { invoice_id: string; invoice_ref: string; fiscal_number: string | null; split_no: number; total_minor: number; issued_at: number; closed_by: string; mode_ids: string[]; mine: number; payers: Array<{ staff_id: string; amount: number; mine: number }> };
+  type RawInvoice = { invoice_id: string; invoice_ref: string; fiscal_number: string | null; split_no: number; total_minor: number; issued_at: number; closed_by: string; mode_ids: string[]; mine: number; receipt_printed: number; payers: Array<{ staff_id: string; amount: number; mine: number }> };
   const nameOfStaff = (id: string) => ctx.directory.get(id)?.display_name ?? null;
   const invoicesOf = (d: DetailRow | undefined): BillsTodayInvoice[] =>
     d === undefined
@@ -257,6 +264,7 @@ export function billsToday(ctx: QueryCtx, q: z.infer<typeof BillsTodayQuery>): {
           payers: i.payers.map((x) => ({ staff_id: x.staff_id, name: nameOfStaff(x.staff_id), amount_minor: x.amount, mine: x.mine === 1 })),
           methods: i.mode_ids.map((mode_id) => ({ mode_id, name: modeName.get(mode_id) ?? mode_id })),
           mine: i.mine === 1,
+          ...(i.receipt_printed === 0 ? { receipt_not_printed: true as const } : {}), // ⚠️ 05 v1.0.81 QA21-5
         }));
   const takerOf = (d: DetailRow | undefined) => (d?.taken_by == null ? null : (ctx.directory.get(d.taken_by)?.display_name ?? null));
   const refsOf = (invoices: readonly BillsTodayInvoice[]) => invoices.flatMap((i) => [i.invoice_ref, ...(i.fiscal_number === null ? [] : [i.fiscal_number])]);

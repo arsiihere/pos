@@ -61,6 +61,8 @@ export interface FlowReturn {
   refunded: boolean;
   at: number;
   lines?: Array<{ order_item_id: string; units: number }>;
+  /** ⚠️ 05 v1.0.81 QA21-1: the receipt it was returned from */
+  invoice_id?: string;
   reason_code?: string;
   approved?: ApprovalFacts | null;
 }
