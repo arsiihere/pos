@@ -34,6 +34,9 @@ import { deadlineFor, memberOrder } from './priority.js';
 import { byArrival, combine, stationPolicy, weightOf } from './replan.js';
 import type { EngineLine, EngineOrder, EngineState, Load, Profile, StationRuntime } from './state.js';
 import { lineReleases, stockEffects, type StockConsumedDraft, type StockReleasedDraft } from './stock.js';
+import { batchFireOf, levelOf, levelRank, smartOn, smartStation } from './priority/config.js';
+import { earlyPullCandidates, smartFillStation, type Why } from './priority/tick.js';
+import { reserveOf, slackAt } from './priority/slack.js';
 
 // Engine drafts (as StockReservedDraft, task 12): the event-specific part only, no ids or times in the envelope; the
 // host stamps event_id, seq, occurred_at / recorded_at (the pass's now), actor and device. Proposed (implementer,
@@ -82,7 +85,8 @@ export function loadReady(state: EngineState, load: Load): boolean {
 
 // ---- step 1: scheduled fires -------------------------------------------------------------------------------------
 
-type Fire = { station_id: string; ids: string[]; load_id: string | null; due_at: number; reason: 'scheduled' | 'early_fill' };
+// 03d RC-2 (step 0): `why` is written only with the switch ON (or for a §3.3a promise_guard fire), never otherwise.
+type Fire = { station_id: string; ids: string[]; load_id: string | null; due_at: number; reason: 'scheduled' | 'early_fill'; why?: Why };
 
 function fireDraft(f: Fire): FireDispatchedDraft {
   return {
@@ -90,8 +94,52 @@ function fireDraft(f: Fire): FireDispatchedDraft {
     stream_id: f.station_id,
     event_type: 'FireDispatched',
     schema_version: 1,
-    payload: { station_id: f.station_id, order_item_ids: f.ids, load_id: f.load_id, due_at: f.due_at, reason: f.reason },
+    payload: { station_id: f.station_id, order_item_ids: f.ids, load_id: f.load_id, due_at: f.due_at, reason: f.reason, ...(f.why === undefined ? {} : { why: f.why }) } as FireDispatchedPayload,
   };
+}
+
+const PLANNED: Why = { rule: 'planned', slack_ms: null, partner_order_item_id: null, displaced: [] };
+
+// ---- 03d §3.3a "When to fire a batch" (step 0) -----------------------------------------------------------------
+
+// A load is full when its members fill the station (Σ units ≥ effective capacity).
+function loadFull(state: EngineState, station: StationRuntime, load: Load): boolean {
+  let n = 0;
+  for (const id of load.order_item_ids) n += state.lines[id]?.units ?? 0;
+  return n >= effectiveCapacity(station);
+}
+
+// BF-5: the promise guard — the latest fire at which every member still lands by its group's P − reserve.
+function guardOf(state: EngineState, load: Load): number {
+  let g = Number.POSITIVE_INFINITY;
+  const len = load.booked.end - load.booked.start;
+  const prep = load.booked.start - load.fire_ms;
+  for (const id of load.order_item_ids) {
+    const l = state.lines[id];
+    const o = l === undefined ? undefined : state.orders[l.order_id];
+    const gr = l === undefined ? undefined : o?.groups[l.group_id];
+    if (l === undefined || o === undefined || gr === undefined) continue;
+    const P = gr.promise_ms === undefined ? o.promise_ms : gr.promise_ms;
+    if (P === null) continue;
+    g = Math.min(g, P - reserveOf(state, l) - l.carry_ms - len - prep);
+  }
+  return g;
+}
+
+// When a stored load is due under its station's policy: Fire now / Wait to fill = its planned fire (Wait to fill's fire
+// already holds the wait, BF-3), never later than the guard; Full loads only = its fire once full, else the guard (BF-4).
+function loadDue(state: EngineState, station: StationRuntime, load: Load): { at: number; guard: boolean } {
+  const bf = batchFireOf(state, station.station_id);
+  if (bf.policy === 'fire_now') return { at: load.fire_ms, guard: false };
+  const guard = guardOf(state, load);
+  if (bf.policy === 'full_only' && !loadFull(state, station, load)) return { at: guard, guard: true };
+  return load.fire_ms <= guard ? { at: load.fire_ms, guard: false } : { at: guard, guard: true };
+}
+
+function guardWhy(state: EngineState, station: StationRuntime, load: Load, ids: readonly string[]): Why {
+  let n = 0;
+  for (const id of ids) n += state.lines[id]?.units ?? 0;
+  return { rule: 'promise_guard', slack_ms: null, partner_order_item_id: null, displaced: [], policy: batchFireOf(state, station.station_id).policy, members: n, missing: Math.max(0, effectiveCapacity(station) - n) };
 }
 
 // A firing load pulls in compatible unfired lines of its station whose target lies within the freshness window
@@ -151,23 +199,35 @@ function scheduledFires(state: EngineState, now: number): Fire[] {
     const loads = new Map<string, Load>();
     for (const id of station.unfired) {
       const line = state.lines[id];
-      if (!ready(state, line) || line.fire_ms! > now) continue;
+      if (!ready(state, line)) continue;
       const load = loadOf(station, line);
+      // 03d §3.3a BF-4 / BF-5: under Wait to fill / Full loads only a load is due at its policy time, which the
+      // promise guard can put before its members' fire_ms; Fire now keeps today's rule (a member due and the load due)
+      if (load !== undefined && batchFireOf(state, sid).policy !== 'fire_now') {
+        if (loadDue(state, station, load).at <= now) loads.set(load.load_id, load);
+        continue;
+      }
+      if (line.fire_ms! > now) continue;
       if (load !== undefined) {
-        if (load.fire_ms <= now) loads.set(load.load_id, load);
+        if (loadDue(state, station, load).at <= now) loads.set(load.load_id, load);
         continue;
       }
       const list = slot.get(line.fire_ms!);
       if (list === undefined) slot.set(line.fire_ms!, [id]);
       else list.push(id);
     }
-    const fires: Fire[] = [...slot].map(([due_at, ids]) => ({ station_id: sid, ids: [...ids].sort(byId), load_id: null, due_at, reason: 'scheduled' }));
+    const on = smartOn(state);
+    const fires: Fire[] = [...slot].map(([due_at, ids]) => ({ station_id: sid, ids: [...ids].sort(byId), load_id: null, due_at, reason: 'scheduled', ...(on ? { why: PLANNED } : {}) }));
     const due = [...loads.values()].filter((l) => loadReady(state, l)).sort((a, b) => a.fire_ms - b.fire_ms || byId(a.load_id, b.load_id));
     const taken = new Set<string>([...fires.flatMap((f) => f.ids), ...due.flatMap((l) => l.order_item_ids)]);
     for (const load of due) {
       const pulled = pullIns(state, station, load, taken, now);
       for (const id of pulled) taken.add(id);
-      fires.push({ station_id: sid, ids: [...load.order_item_ids, ...pulled].sort(byId), load_id: load.load_id, due_at: load.fire_ms, reason: 'scheduled' });
+      const ids = [...load.order_item_ids, ...pulled].sort(byId);
+      // 03d §3.3a BF-5: a load fired by the promise guard says so (never silent)
+      const guarded = loadDue(state, station, load).guard;
+      const why = guarded ? guardWhy(state, station, load, ids) : on ? PLANNED : undefined;
+      fires.push({ station_id: sid, ids, load_id: load.load_id, due_at: load.fire_ms, reason: 'scheduled', ...(why === undefined ? {} : { why }) });
     }
     fires.sort((a, b) => a.due_at - b.due_at || byId(a.ids[0]!, b.ids[0]!));
     out.push(...fires);
@@ -383,10 +443,20 @@ function fillOrder(state: EngineState, lines: EngineLine[], now: number, pol: Re
 // early fill never takes a unit a frozen or hidden line is booked on (no over-booking; the line keeps its own
 // booking's capacity only).
 function fillStation(c: Ctx, station: StationRuntime, now: number): EngineLine[] {
+  return fillStationWhy(c, station, now).map((f) => f.line);
+}
+
+// 03d step 0: on a smart slot station (switch ON) the auto-fill is R1 / R2 / R5 (priority/tick.ts), each fire with its why.
+function fillStationWhy(c: Ctx, station: StationRuntime, now: number): Array<{ line: EngineLine; why?: Why }> {
   if (!fills(c.state, station)) return [];
+  const cap = effectiveCapacity(station);
+  if (smartStation(c.state, station.station_id)) {
+    const W = liveAt(c, now)[station.station_id]!;
+    if (unitsAt(W, now) >= cap) return [];
+    return smartFillStation(c.state, station, W, fillCandidates(c.state, station, now), now);
+  }
   const cands = fillCandidates(c.state, station, now);
   if (cands.length === 0) return [];
-  const cap = effectiveCapacity(station);
   let W = liveAt(c, now)[station.station_id]!;
   if (unitsAt(W, now) >= cap) return [];
   const out: EngineLine[] = [];
@@ -399,7 +469,7 @@ function fillStation(c: Ctx, station: StationRuntime, now: number): EngineLine[]
     W = addInterval(without, b, b.units);
     out.push(line);
   }
-  return out;
+  return out.map((line) => ({ line }));
 }
 
 // ⚠️ 03a v1.2.20 EF-1: a batch station free at now (nothing in flight) fires its first waiting load, in queue order
@@ -411,17 +481,62 @@ function fillLoad(c: Ctx, station: StationRuntime, now: number): Fire | null {
   if (!(cap >= 1)) return null;
   const W = liveAt(c, now)[station.station_id]!;
   if (unitsAt(W, now) > 0) return null;
+  // 03d §3.3a (step 0): under Wait to fill / Full loads only a load fires early only when full (BF-3: "it fires at once
+  // when it becomes full"); Fire now is today's EF-1 exactly
+  const policy = batchFireOf(c.state, station.station_id).policy;
+  const smart = smartStation(c.state, station.station_id);
   const loads = Object.values(station.loads)
-    .filter((l) => l.fire_ms > now && loadReady(c.state, l))
+    .filter((l) => l.fire_ms > now && loadReady(c.state, l) && (policy === 'fire_now' || loadFull(c.state, station, l)))
     .sort((a, b) => a.fire_ms - b.fire_ms || byId(a.load_id, b.load_id));
+  const ok: Load[] = [];
   for (const load of loads) {
     if (!load.order_item_ids.every((id) => { const l = c.state.lines[id]; return l !== undefined && isQueued(c.state, l, now); })) continue;
     const without = removeInterval(W, load.booked, load.booked.units, () => {});
     if (earliestFit(without, now, 0, load.booked.end - load.booked.start, load.booked.units, cap) !== now) continue;
-    const pulled = pullIns(c.state, station, load, new Set(load.order_item_ids), now);
-    return { station_id: station.station_id, ids: [...load.order_item_ids, ...pulled].sort(byId), load_id: load.load_id, due_at: load.fire_ms, reason: 'early_fill' };
+    ok.push(load);
+    if (!smart) break;
   }
-  return null;
+  if (ok.length === 0) return null;
+  // 03d R5 Q-5 (switch ON): loads ranked by their binding member (least σ); σ ≤ ε first; a higher level first only when
+  // every other candidate load keeps σ ≥ 0 after it (the station is held for the chosen load's bake)
+  let load = ok[0]!;
+  let why: Why | undefined;
+  if (smart) {
+    const r = rankLoads(c.state, station, ok, now);
+    load = r.load;
+    why = r.why;
+  }
+  const pulled = pullIns(c.state, station, load, new Set(load.order_item_ids), now);
+  return { station_id: station.station_id, ids: [...load.order_item_ids, ...pulled].sort(byId), load_id: load.load_id, due_at: load.fire_ms, reason: 'early_fill', ...(why === undefined ? {} : { why }) };
+}
+
+function rankLoads(state: EngineState, station: StationRuntime, loads: readonly Load[], now: number): { load: Load; why: Why } {
+  const eps = (state.config as unknown as { smart_priority?: { epsilon_ms?: number } }).smart_priority?.epsilon_ms ?? 120_000;
+  const sig = (load: Load, at: number): { slack: number; partner: string | null; level: number } => {
+    let best = { slack: Number.POSITIVE_INFINITY, partner: null as string | null };
+    let level = 2;
+    const land0 = at + (load.booked.end - load.fire_ms);
+    for (const id of load.order_item_ids) {
+      const l = state.lines[id];
+      if (l === undefined) continue;
+      const s = slackAt(state, l, land0 + l.carry_ms, at);
+      if (s.slack < best.slack) best = s;
+      level = Math.min(level, levelRank(levelOf(state, station.station_id, state.orders[l.order_id]?.order_type ?? 'dine_in')));
+    }
+    return { ...best, level };
+  };
+  const rows = loads.map((load) => ({ load, ...sig(load, now) }));
+  const tie = (a: (typeof rows)[number], b: (typeof rows)[number]): number => a.slack - b.slack || a.load.fire_ms - b.load.fire_ms || byId(a.load.load_id, b.load.load_id);
+  const why = (r: (typeof rows)[number], rule: Why['rule']): Why => ({ rule, slack_ms: r.slack === Number.POSITIVE_INFINITY ? null : r.slack, partner_order_item_id: r.partner, displaced: [] });
+  const near = rows.filter((r) => r.slack <= eps).sort(tie);
+  if (near.length > 0) return { load: near[0]!.load, why: why(near[0]!, 'near_zero') };
+  const sorted = [...rows].sort(tie);
+  const y = sorted[0]!;
+  for (const x of sorted.filter((r) => r.level < y.level).sort((a, b) => a.level - b.level || tie(a, b))) {
+    const next = now + (x.load.booked.end - x.load.fire_ms);
+    if (rows.every((z) => z === x || sig(z.load, next).slack >= 0)) return { load: x.load, why: why(x, 'level') };
+  }
+  return { load: y.load, why: why(y, 'queued') };
 }
 
 function autoFill(c: Ctx, now: number): Fire[] {
@@ -430,7 +545,13 @@ function autoFill(c: Ctx, now: number): Fire[] {
     const load = fillLoad(c, c.state.stations[sid]!, now);
     if (load !== null) out.push(load);
     const byDue = new Map<number, string[]>();
-    for (const l of fillStation(c, c.state.stations[sid]!, now)) byDue.set(l.fire_ms!, [...(byDue.get(l.fire_ms!) ?? []), l.order_item_id]);
+    const fs = fillStationWhy(c, c.state.stations[sid]!, now);
+    if (fs.some((f) => f.why !== undefined)) {
+      // 03d RC-2 (switch ON): one fire per line, each with its own why
+      for (const f of fs) out.push({ station_id: sid, ids: [f.line.order_item_id], load_id: null, due_at: f.line.fire_ms!, reason: 'early_fill', why: f.why! });
+      continue;
+    }
+    for (const { line: l } of fs) byDue.set(l.fire_ms!, [...(byDue.get(l.fire_ms!) ?? []), l.order_item_id]);
     for (const due_at of [...byDue.keys()].sort((a, b) => a - b)) out.push({ station_id: sid, ids: byDue.get(due_at)!.sort(byId), load_id: null, due_at, reason: 'early_fill' });
   }
   return out;
@@ -663,12 +784,14 @@ function exactBound(c: Ctx, t: number): number {
     const station = state.stations[sid]!;
     for (const id of station.unfired) {
       const line = state.lines[id];
-      if (!ready(state, line) || line.fire_ms! >= bound) continue;
+      if (!ready(state, line)) continue;
       const load = loadOf(station, line);
+      if (line.fire_ms! >= bound && (load === undefined || batchFireOf(state, sid).policy === 'fire_now')) continue;
       if (load !== undefined && !loadReady(state, load)) continue;
       // A load is due as scheduledFires fires it: a member's fire_ms ≤ t and the load's fire_ms ≤ t, so at
       // max(load fire, its earliest member fire) (task 14 review); every term only ever lowers the bound.
-      bound = Math.min(bound, load === undefined ? line.fire_ms! : Math.max(load.fire_ms, line.fire_ms!));
+      // 03d §3.3a: the load's due under its station's policy (Fire now: its fire_ms, today's term).
+      bound = Math.min(bound, load === undefined ? line.fire_ms! : batchFireOf(state, sid).policy !== 'fire_now' ? loadDue(state, station, load).at : Math.max(loadDue(state, station, load).at, line.fire_ms!));
     }
   }
   for (const list of c.cooking.values()) {
@@ -713,6 +836,8 @@ function softCandidates(c: Ctx, station: StationRuntime, t: number, before: numb
       for (const r of reservations) if (r.key !== id && r.booked.end - line.prep_ms > from) add(r.booked.end - line.prep_ms);
     }
   }
+  // 03d R1 E-2 (switch ON): the instants an early pull may become allowed
+  if (smartStation(state, station.station_id) && station.type === 'slot') for (const x of earlyPullCandidates(state, station, t)) add(x);
   // ⚠️ 03a v1.2.20 EF-1: a batch station's queued loads (fillLoad): the instants a member may become queued
   if (station.type === 'batch') {
     for (const load of Object.values(station.loads)) {
