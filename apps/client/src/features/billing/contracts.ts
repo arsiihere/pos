@@ -654,6 +654,11 @@ export interface ZPrintView {
   printer_name: string | null;
 }
 
+/** ⚠️ 05 v1.0.81 QA21-6 / -19 `GET /queries/business-day`: the open business day, else the last closed one; null = none yet */
+export interface BusinessDayView {
+  day: { business_date: string; opened_at: number; closed_at: number | null; prev_closed_at: number | null; z_no: number | null } | null;
+}
+
 /** §6.26 `GET /queries/z-reports` row (R-85: keyed by `z_no`; a date can have several) */
 export interface ZReportView {
   business_date: string;
@@ -792,6 +797,8 @@ export interface ToVerifyRow {
   state: VerifyState;
   by_name: string | null;
   at: number | null;
+  /** ⚠️ 05 v1.0.81 QA21-2 (additive): an earlier business day's payment still to verify — that day's date; absent = this day */
+  from_business_date?: string;
 }
 
 /** ⚠️ 05 v1.0.47 R-Q4 (QA-6, F27 / F28): why a wallet payment was not received (the confirm's reason chips) */

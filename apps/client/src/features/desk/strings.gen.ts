@@ -5,6 +5,7 @@
 // ⚠️ 05 v1.0.70 QA12-5: "desk.keys.open" reworded by hand to R11-1's rule ("Enter opens an exact match").
 // ⚠️ 05 v1.0.74 QA16-22: "desk.g.tk_not_ready" added by hand (a takeaway token not asked is never "Still eating").
 // ⚠️ 05 v1.0.77 QA17-F4: "split.left_by" added by hand (the split footer names the picked method).
+// ⚠️ 05 v1.0.81 QA21-2: "ver.from" added by hand (an earlier business day's payment on To verify names its day).
 // every 05-DESK key, en + ur. Do not edit by hand: regenerate when the hand-off strings change. Numbers, money, times,
 // tokens, plates and bill numbers are never inside a string: they fill {slots} and render LTR (05 v1.0.43 DU-29).
 export const DESK_STRINGS = {
@@ -434,6 +435,7 @@ export const DESK_STRINGS = {
   "ver.tick": ["Matched", "مل گیا"],
   "ver.not_btn": ["Not received", "نہیں ملا"],
   "ver.total": ["{n} to verify · {m}", "{n} باقی · {m}"],
+  "ver.from": ["from {day}", "{day} سے"],
   "ver.carry": ["Not ticked by day close → carried to tomorrow’s list, never dropped.", "دن بند ہونے تک ٹک نہ ہو → کل کی فہرست میں، کبھی ختم نہیں۔"],
   "ver.shift": ["Wallet payments to verify", "تصدیق باقی والیٹ ادائیگیاں"],
   "scan.opened": ["Scanned · {n} opened", "اسکین ہوا · {n} کھل گیا"],

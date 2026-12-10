@@ -48,6 +48,7 @@ import type {
   VerifyPaymentResult,
   VerifyState,
   XReportView,
+  BusinessDayView,
   ZReportView,
 } from './contracts';
 
@@ -155,6 +156,8 @@ export interface BillingApi {
   moneyFlags(business_date?: string): Promise<HubResult<MoneyFlagRow[]>>;
   /** §6.26: the open day's X (staff ids only; names in `staff_names`). */
   xReport(): Promise<HubResult<XReportView>>;
+  /** ⚠️ 05 v1.0.81 QA21-6 / -19: the business day's window (open, else the last closed one) — every "today" range */
+  businessDay(): Promise<HubResult<BusinessDayView>>;
   /** §6.26 (R-85): the Z list, newest `z_no` first, 20 a page; `cursor` from the previous page. */
   zReports(cursor: string | null): Promise<HubResult<{ data: { reports: ZReportView[] }; next_cursor: string | null }>>;
   /** §6.26 (R-85): the Z of one date, newest `z_no` first (a date closed twice has two). */
@@ -267,6 +270,7 @@ export function billingApi(staff: BillingTransport, newCommandId: () => string =
     moneyFlags: (business_date) =>
       staff.query<MoneyFlagRow[]>(business_date === undefined ? '/queries/money-flags' : `/queries/money-flags?business_date=${encodeURIComponent(business_date)}`),
     xReport: () => staff.query<XReportView>('/queries/x-report'),
+    businessDay: () => staff.query<BusinessDayView>('/queries/business-day'),
     zReports: (cursor) => staff.page<{ reports: ZReportView[] }>(`/queries/z-reports?limit=20${cursor === null ? '' : `&cursor=${encodeURIComponent(cursor)}`}`),
     zReportOf: (business_date) => staff.page<{ reports: ZReportView[] }>(`/queries/z-reports?business_date=${encodeURIComponent(business_date)}&limit=1`),
     zReportByNo: async (business_date, z_no) => {
