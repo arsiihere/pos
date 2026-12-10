@@ -171,4 +171,40 @@ describe('03a v1.2.20 EF-2: a fired line not started on a screen station', () =>
     await pass(started + 20 * MIN + 2 * TICK_MS);
     expect(rows(LINE_COOKING_LONG_KIND)).toMatchObject([{ state: 'closed', close_reason: 'done' }]);
   });
+
+  // ⚠️ 03a v1.2.21 NS-1 (QA19-8): a cart line of 3 Garlic Naan is sent as three one-unit parts (02b §3.2 step 4a: N,
+  // N-p2, N-p3); its notice is ONE per cart line, not per piece, naming the count, the item and the station:
+  // "Token 1 · 3 × Garlic Naan · Tandoor · not started" (and "… cooking long"). The manager's station notice is unchanged.
+  it('[03a NS-1, QA19-8] the parts of one cart line raise ONE notice naming the count, the item and the station', async () => {
+    append([anEngineConfigApplied({ payload: config() as unknown as Record<string, unknown> }), aBusinessDayOpened()]);
+    const t0 = hub.clock.branchNow();
+    const naan = (id: string) => ({ order_item_id: id, station_id: 'Q', item: { cook_time_ms: 10 * MIN, name: 'Garlic Naan' } });
+    fakeSubmit(hub.deps, { order_id: 'O1', lines: [naan('N'), naan('N-p2'), naan('N-p3'), { order_item_id: 'A', station_id: 'K', item: { cook_time_ms: 10 * MIN, name: 'Chicken Karahi' } }] });
+    await pass(t0 + TICK_MS);
+    const fired = (hub.deps.state.get() as EngineState).lines.N!.fired_at!;
+    for (const id of ['N-p2', 'N-p3', 'A']) expect((hub.deps.state.get() as EngineState).lines[id]!.fired_at, id).toBe(fired);
+    await pass(fired + NOT_STARTED_AFTER_MS);
+    await pass(fired + NOT_STARTED_AFTER_MS + TICK_MS);
+    const raised = rows();
+    expect(raised.map((r) => r.dedupe_key)).toEqual(['line_not_started:A', 'line_not_started:N']);
+    expect(JSON.parse(raised[1]!.values_json)).toMatchObject({ order_id: 'O1', order_item_id: 'N', station_id: 'Q', order_item_ids: ['N', 'N-p2', 'N-p3'] });
+    expect(JSON.parse(raised[1]!.details_json!)).toMatchObject({ station_name: 'Tandoor', lines: [{ name: 'Garlic Naan', quantity: 3, state: 'added' }] });
+    expect(JSON.parse(raised[0]!.details_json!)).toMatchObject({ station_name: 'Karahi', lines: [{ name: 'Chicken Karahi', quantity: 1 }] });
+    // the station's manager notice still counts the pieces (unchanged)
+    await pass(fired + 10 * MIN);
+    await pass(fired + 10 * MIN + TICK_MS);
+    expect(rows(STATION_NOT_STARTED_KIND).map((r) => JSON.parse(r.values_json) as unknown)).toContainEqual({ station_id: 'Q', order_item_ids: ['N', 'N-p2', 'N-p3'] });
+
+    // cooking long: started together, one notice for the three
+    for (const id of ['N', 'N-p2', 'N-p3']) fakeTap(hub.deps, 'start', id);
+    const started = (hub.deps.state.get() as EngineState).lines.N!.started_at!;
+    await pass(started + 20 * MIN + TICK_MS);
+    await pass(started + 20 * MIN + 2 * TICK_MS);
+    const long = rows(LINE_COOKING_LONG_KIND);
+    expect(long.map((r) => [r.dedupe_key, r.state])).toEqual([['line_cooking_long:N', 'open']]);
+    expect(JSON.parse(long[0]!.details_json!)).toMatchObject({ station_name: 'Tandoor', lines: [{ name: 'Garlic Naan', quantity: 3, state: 'cooking' }] });
+    for (const id of ['N', 'N-p2', 'N-p3']) fakeTap(hub.deps, 'done', id);
+    await pass(started + 20 * MIN + 3 * TICK_MS);
+    expect(rows(LINE_COOKING_LONG_KIND).map((r) => [r.state, r.close_reason])).toEqual([['closed', 'done']]);
+  });
 });

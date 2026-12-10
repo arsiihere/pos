@@ -68,6 +68,8 @@ function withAddition(identifier: string | null, disposition: string | null | un
   return identifier !== null && disposition === 'alert.hand_over_unpaid.addition' ? `${identifier} ${t('pass.addition_tag')}` : identifier;
 }
 
+const itemWithCount = (l: { name: string; quantity: number }): string => (l.quantity > 1 ? `${l.quantity} × ${l.name}` : l.name);
+
 function params(d: AlertLock | AlertCard): Record<string, string | null> {
   return {
     table: tableLabel(d.table_code),
@@ -77,8 +79,9 @@ function params(d: AlertLock | AlertCard): Record<string, string | null> {
     // 02b-TK L-CLIENT-2 item 4 (02b v1.0.25 §6.12a, R3-m-4): "Hand over unpaid {identifier}" — card details only
     // ⚠️ 02b v1.0.27 §6.12a (owner 2026-11-28 Q10): a request for an addition-only bill reads "#14 (addition)"
     identifier: 'details' in d ? withAddition(billLabel(d.details?.identifier ?? null), d.details?.disposition) : null, // ⚠️ 05 v1.0.55 QA5-18: "Token 14"
-    // ⚠️ 03a v1.2.20 EF-2: `{item}` — a card listing exactly one line names it ("T12 · Chicken Karahi not started")
-    item: 'details' in d && d.details?.lines?.length === 1 ? d.details.lines[0]!.name : null,
+    // ⚠️ 03a v1.2.20 EF-2: `{item}` — a card listing exactly one line names it ("T12 · Chicken Karahi not started");
+    // ⚠️ 03a v1.2.21 NS-1 (QA19-8): with its count when more than one piece ("3 × Garlic Naan")
+    item: 'details' in d && d.details?.lines?.length === 1 ? itemWithCount(d.details.lines[0]!) : null,
     // ⚠️ 03a v1.2.20 EF-2: "Tandoor: 3 lines not started · 6 min" (station_not_started, card details only)
     station: 'details' in d ? (d.details?.station_name ?? null) : null,
     count: 'details' in d && d.details?.quantity !== undefined ? String(d.details.quantity) : null,

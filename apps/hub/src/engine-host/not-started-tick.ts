@@ -42,12 +42,16 @@ const KINDS = [LINE_NOT_STARTED_KIND, STATION_NOT_STARTED_KIND, LINE_COOKING_LON
 
 export const KitchenLineValues = z.object({
   order_id: z.string().min(1),
+  /** ⚠️ 03a v1.2.21 NS-1: the cart line (part 1's id when 02b §3.2 step 4a split it into one-unit parts) */
   order_item_id: z.string().min(1),
   station_id: z.string().min(1),
   point_id: z.string().min(1),
+  /** ⚠️ 03a v1.2.21 NS-1 (QA19-8): the cart line's parts on the card at its raise (absent on a card raised before v1.2.21) */
+  order_item_ids: z.array(z.string().min(1)).min(1).optional(),
 });
 export type KitchenLineValues = z.infer<typeof KitchenLineValues>;
-export const KitchenLineDetails = AlertDetailsBase.pick({ identifier: true, lines: true });
+// ⚠️ 03a v1.2.21 NS-1 (QA19-8): + station_name — "Token 1 · 3 × Garlic Naan · Tandoor · not started"
+export const KitchenLineDetails = AlertDetailsBase.pick({ identifier: true, lines: true, station_name: true });
 export type KitchenLineDetails = z.infer<typeof KitchenLineDetails>;
 
 export const StationNotStartedValues = z.object({
@@ -150,34 +154,57 @@ function cookingLong(state: EngineState, line: EngineLine, now: number): boolean
 
 interface Wanted {
   kind: (typeof KINDS)[number];
-  /** a line notice: its line; a station notice: its station. */
+  /** a line notice: its cart line (part 1's id); a station notice: its station. */
   id: string;
-  /** station_not_started: its lines, sorted; [] for a line notice. */
+  /** its engine lines, sorted: the station's (station_not_started), the cart line's parts in this state (a line notice). */
   ids: string[];
+}
+
+// ⚠️ 03a v1.2.21 NS-1 (QA19-8): 02b §3.2 step 4a sends a cart line of quantity n as n one-unit parts, part k = `<id>-p<k>`
+// (expand-parts.ts partId); a notice is per cart line, not per piece. A line is a part of `<id>` when `<id>` is a line of
+// the same order on the same station. Memory.
+const PART = /^(.+)-p([2-9]|[1-9][0-9]+)$/;
+function cartLineOf(state: EngineState, line: EngineLine): string {
+  const m = PART.exec(line.order_item_id);
+  const first = m === null ? undefined : state.lines[m[1]!];
+  return first !== undefined && first.order_id === line.order_id && first.station_id === line.station_id ? first.order_item_id : line.order_item_id;
 }
 
 /** The notices the state wants at now, by dedupe_key. Memory, one read of the lines. */
 function wanted(state: EngineState, now: number): Map<string, Wanted> {
   const out = new Map<string, Wanted>();
   const byStation = new Map<string, string[]>();
+  const add = (kind: typeof LINE_NOT_STARTED_KIND | typeof LINE_COOKING_LONG_KIND, line: EngineLine): void => {
+    const root = cartLineOf(state, line);
+    const key = `${kind}:${root}`;
+    const w = out.get(key);
+    if (w === undefined) out.set(key, { kind, id: root, ids: [line.order_item_id] });
+    else w.ids.push(line.order_item_id);
+  };
   for (const id of Object.keys(state.lines).sort()) {
     const line = state.lines[id]!;
     if (waitingStart(state, line, now)) {
-      if (now >= line.fired_at! + NOT_STARTED_AFTER_MS) out.set(`${LINE_NOT_STARTED_KIND}:${id}`, { kind: LINE_NOT_STARTED_KIND, id, ids: [] });
+      if (now >= line.fired_at! + NOT_STARTED_AFTER_MS) add(LINE_NOT_STARTED_KIND, line);
       if (now >= line.fired_at! + Math.max(line.cook_ms, NOT_STARTED_AFTER_MS)) {
         const list = byStation.get(line.station_id) ?? [];
         list.push(id);
         byStation.set(line.station_id, list);
       }
-    } else if (cookingLong(state, line, now)) out.set(`${LINE_COOKING_LONG_KIND}:${id}`, { kind: LINE_COOKING_LONG_KIND, id, ids: [] });
+    } else if (cookingLong(state, line, now)) add(LINE_COOKING_LONG_KIND, line);
   }
   for (const [station_id, ids] of byStation) out.set(`${STATION_NOT_STARTED_KIND}:${station_id}`, { kind: STATION_NOT_STARTED_KIND, id: station_id, ids });
   return out;
 }
 
-/** An open notice the wanted set no longer keeps as is: gone, or a station card missing a line now in its group. */
-function stale(notice: OpenNotice, want: Wanted | undefined): boolean {
-  return want === undefined || want.ids.some((id) => !notice.ids.includes(id));
+/**
+ * An open notice the wanted set no longer keeps as is: gone, or a card missing a line now in its group (a station card;
+ * ⚠️ 03a v1.2.21 NS-1: a cart line's card missing a part — a card raised before v1.2.21 lists none, so it counts as the
+ * line itself).
+ */
+function stale(notice: OpenNotice, want: Wanted | undefined, key: string): boolean {
+  if (want === undefined) return true;
+  const has = notice.ids.length === 0 && !key.startsWith(`${STATION_NOT_STARTED_KIND}:`) ? [want.id] : notice.ids;
+  return want.ids.some((id) => !has.includes(id));
 }
 
 // The card's table: a dine-in order's table name (the client shows "T12"), a takeaway token ("#7") or a car number —
@@ -204,7 +231,7 @@ export const notStartedTick: TickDef = {
     // Not loaded (a start, a day close): read it only when there is work — something wanted, or a line that moved on
     // (01d idle rule: an idle pass opens no transaction).
     if (open === null) return touched || [...want.keys()].some((key) => !skipped.has(key));
-    for (const [key, notice] of open) if (stale(notice, want.get(key))) return true;
+    for (const [key, notice] of open) if (stale(notice, want.get(key), key)) return true;
     for (const key of want.keys()) if (!open.has(key) && !skipped.has(key)) return true;
     return false;
   },
@@ -223,7 +250,7 @@ export const notStartedTick: TickDef = {
     const closedKeys = new Set<string>();
     for (const [key, notice] of current) {
       const w = want.get(key);
-      if (!stale(notice, w)) continue;
+      if (!stale(notice, w, key)) continue;
       closes.push({ alert_id: notice.alert_id, reason: w === undefined ? 'done' : 'obsolete' });
       closedKeys.add(key);
     }
@@ -256,11 +283,18 @@ export const notStartedTick: TickDef = {
         continue;
       }
       const line = state.lines[w.id]!;
-      const point_id = stationCfg(state, line.station_id)!.point_id!;
-      const values: KitchenLineValues = { order_id: line.order_id, order_item_id: w.id, station_id: line.station_id, point_id };
+      const cfg = stationCfg(state, line.station_id)!;
+      const point_id = cfg.point_id!;
+      const values: KitchenLineValues = { order_id: line.order_id, order_item_id: w.id, station_id: line.station_id, point_id, order_item_ids: w.ids };
       const table_code = tableCodeOf(state, line.order_id, read!.idents);
       const identifier = table_code === null ? null : state.orders[line.order_id]?.order_type === 'dine_in' ? tableLabel(table_code) : table_code;
-      const details: KitchenLineDetails = { ...(identifier === null ? {} : { identifier }), lines: [{ name: read!.facts.get(w.id)?.name || w.id, quantity: Math.max(1, line.units), state: line.stage }] };
+      // ⚠️ 03a v1.2.21 NS-1 (QA19-8): the pieces of the cart line in this state ("3 × Garlic Naan") and the station
+      const quantity = w.ids.reduce((n, id) => n + Math.max(1, state.lines[id]!.units), 0);
+      const details: KitchenLineDetails = {
+        ...(identifier === null ? {} : { identifier }),
+        lines: [{ name: read!.facts.get(w.id)?.name || w.id, quantity, state: line.stage }],
+        station_name: (cfg.name ?? line.station_id).slice(0, 40),
+      };
       const kind = w.kind === LINE_NOT_STARTED_KIND ? LINE_NOT_STARTED : LINE_COOKING_LONG;
       if (!kind.values_schema.safeParse(values).success || !kind.details_schema!.safeParse(details).success) {
         failed.push(key);
@@ -275,7 +309,7 @@ export const notStartedTick: TickDef = {
         details,
         dedupe_key: key,
       });
-      raisedKeys.push({ key, ids: [] });
+      raisedKeys.push({ key, ids: w.ids });
     }
     const drafts = closes.length > 0 ? alerts.closeMany(ctx, closes) : [];
     if (drafts.length > 0 && inputs.length > 0) {
