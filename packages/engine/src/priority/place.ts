@@ -19,7 +19,8 @@ import { batchFloors, batchWindows, r4Stations, trySyncAt, type Loads, type Plan
 import { routeCtx } from '../route.js';
 import type { NewLine } from '../replan.js';
 import { holdOf, smartOf, smartStation } from './config.js';
-import { landCap, landOf, partnersOf, promiseOf } from './slack.js';
+import { landCap, landOf, partnersOf, probe, promiseOf } from './slack.js';
+import { adaptiveAllowsAll } from './adaptive.js';
 
 const GRID = 30_000;
 
@@ -50,7 +51,7 @@ function planLands(state: EngineState, moves: ReadonlyMap<string, Move>, t: numb
 }
 
 // The window of a movable booking: [lo, hi] fires (03d B-2 (b)–(d), B-3, E-2, E-4).
-function windowOf(state: EngineState, line: EngineLine, fire: number, booked: Flex['booked'], t: number, land: (l: EngineLine) => number | null): { lo: number; hi: number } {
+function windowOf(state: EngineState, line: EngineLine, fire: number, booked: Flex['booked'], t: number, land: (l: EngineLine) => number | null, gain = Number.POSITIVE_INFINITY): { lo: number; hi: number } {
   const pol = smartOf(state);
   const len = booked.end - booked.start;
   const toFire = (l: number): number => l - line.carry_ms - len - line.prep_ms;
@@ -71,7 +72,7 @@ function windowOf(state: EngineState, line: EngineLine, fire: number, booked: Fl
   const pt = promiseOf(state, line);
   let hiLand = Number.NEGATIVE_INFINITY;
   if (pt !== null) {
-    const cap = landCap(state, line, t);
+    const cap = landCap(state, line, t, gain);
     hiLand = others === Number.NEGATIVE_INFINITY ? cap : Math.min(cap, Math.max(others, holdCap));
     if (!pol.keep_spendable) hiLand -= stationPolicy(state, line.station_id).keep_ms;
   }
@@ -98,6 +99,7 @@ export function smartGroup(
     if (fifo.has(o.station_id) || isFifo(state, o.station_id)) return null;
     sids.add(o.station_id);
   }
+  const pol = smartOf(state);
   const land = planLands(state, moves, t);
   const flex: Flex[] = [];
   const free: Record<string, Profile> = { ...profiles };
@@ -141,7 +143,10 @@ export function smartGroup(
   for (const T of [...cands].sort((a, b) => a - b)) {
     const r = trySyncAt(free, order, options, fifo, T, t, loads, windows, false, r4, bf);
     if (!r.ok) continue;
-    const put = reinsert(state, flex, r.profiles, t, land);
+    // EXPERIMENT: the adaptive reserve depends on the gain (today's T − this candidate), so each candidate has its own window
+    const gain = T0 - T;
+    const fx = pol.adaptive === undefined ? flex : flex.map((f) => ({ ...f, ...windowOf(state, f.line, f.fire, f.booked, t, land, gain) }));
+    const put = reinsert(state, fx, r.profiles, t, land, gain, lines[0]!.order_item_id);
     if (put === null) continue;
     return { T, placements: r.placements, profiles: put.profiles, loads: r.loads, moves: put.moves };
   }
@@ -154,6 +159,8 @@ function reinsert(
   base: Record<string, Profile>,
   t: number,
   land0: (l: EngineLine) => number | null,
+  gain: number,
+  mover: string,
 ): { profiles: Record<string, Profile>; moves: Map<string, Move> } | null {
   const cur: Record<string, Profile> = { ...base };
   const moves = new Map<string, Move>();
@@ -169,6 +176,7 @@ function reinsert(
       const earlier = latestFit(p, f.lo + prep, f.fire + prep, 0, len, f.booked.units, f.cap);
       const e = earlier === null ? null : earlier - prep;
       const okLater = later <= f.hi;
+      if (!okLater && probe.sink !== null) probeRefused(state, f, later, t, land0, gain, mover);
       if (okLater && (e === null || later - f.fire <= f.fire - e)) fire = later;
       else if (e !== null) fire = e;
     }
@@ -184,6 +192,8 @@ function reinsert(
     return mv !== undefined ? mv.booked.end + l.carry_ms : land0(l);
   };
   const seen = new Set<string>();
+  const ad = smartOf(state).adaptive;
+  const pushed: Array<{ s_ms: number; station_id: string }> = [];
   for (const id of moves.keys()) {
     const l = state.lines[id]!;
     const key = `${l.order_id}|${l.group_id}`;
@@ -195,7 +205,12 @@ function reinsert(
     const gb = Math.max(...before.map((x) => x ?? Number.NEGATIVE_INFINITY));
     const ga = Math.max(...after.map((x) => x ?? Number.NEGATIVE_INFINITY));
     const pt = promiseOf(state, l);
-    if (pt !== null && ga > landCap(state, l, t) && ga > gb) return null;
+    if (pt !== null && ga > gb) {
+      const ok = ga <= landCap(state, l, t, gain);
+      probe.sink?.({ where: 'placement', t, mover, pushed: id, station_id: l.station_id, s_ms: pt.P - ga, g_ms: gain, allowed: ok });
+      if (!ok) return null;
+      pushed.push({ s_ms: pt.P - ga, station_id: l.station_id });
+    }
     for (let i = 0; i < group.length; i++) {
       if (group[i]!.serve_mode !== 'sync' || after[i] === null) continue;
       const wa = ga - after[i]!;
@@ -203,6 +218,19 @@ function reinsert(
       if (wa > holdOf(group[i]!) && wa > wb) return null;
     }
   }
-  void t;
+  if (ad?.sum_groups === true && !adaptiveAllowsAll(ad, pushed, gain)) return null;
   return { profiles: cur, moves };
+}
+
+// EXPERIMENT (log only, never read by a decision): a push the reserve (and not the hold) refused at placement.
+function probeRefused(state: EngineState, f: Flex, later: number, t: number, land: (l: EngineLine) => number | null, gain: number, mover: string): void {
+  const l = f.line;
+  const pt = promiseOf(state, l);
+  if (pt === null) return;
+  const own = later + l.prep_ms + (f.booked.end - f.booked.start) + l.carry_ms;
+  const ps = partnersOf(state, l).map((x) => ({ land: land(x), hold: holdOf(x) })).filter((x): x is { land: number; hold: number } => x.land !== null);
+  const ga = Math.max(own, ...ps.map((x) => x.land));
+  const gb = Math.max(land(l) ?? Number.NEGATIVE_INFINITY, ...ps.map((x) => x.land));
+  if (ps.some((x) => ga - x.land > x.hold) || ga <= gb || ga <= landCap(state, l, t, gain)) return;
+  probe.sink?.({ where: 'placement', t, mover, pushed: l.order_item_id, station_id: l.station_id, s_ms: pt.P - ga, g_ms: gain, allowed: false });
 }

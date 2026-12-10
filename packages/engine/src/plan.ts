@@ -18,6 +18,7 @@ import type { Pass1Result } from './replan.js';
 import { paddingOf, pickupGroupLand, pickupLand } from './pickup.js';
 import { batchFireOf, smartOn, smartStation } from './priority/config.js';
 import { smartGroup } from './priority/place.js';
+import { countPush } from './priority/slack.js';
 
 export function futurePickup(pickup: number | null, at: number): number | null {
   return pickup !== null && pickup > at ? pickup : null;
@@ -1122,6 +1123,8 @@ export function planNewLines(state: EngineState, order_id: string, t: number, ev
     const lines = { ...moved.lines };
     for (const [id, d] of placed.smart) lines[id] = { ...lines[id]!, deadline_ms: d };
     moved = { ...moved, lines };
+    // EXPERIMENT (F5): no-op unless adaptive.max_moves is set (a line the placement moved later)
+    for (const id of placed.smart.keys()) if ((moved.lines[id]!.fire_ms ?? 0) > (state.lines[id]?.fire_ms ?? 0)) moved = countPush(moved, id);
   }
   const booked = bookNew(moved, pending, placed.placements, deadlines, event_id);
   return markFrozen(storeLands(fallbackDiagnostics(storeAllLoads(booked, placed.loads, event_id, o.strict), placed.fallbacks, event_id), placed.lands), placed.frozen);

@@ -55,7 +55,7 @@ import type { DayDraws, Diagnostic, EngineLine, EngineOrder, EngineOrderGroup, E
 import { initialEngineState } from './state.js';
 import { priorityTerms, upkeepSlips } from './slip.js';
 import { isHiddenUnfired, stockOf } from './stock.js';
-import { smartAnchor } from './priority/slack.js';
+import { countPush, smartAnchor } from './priority/slack.js';
 
 // Payloads as validated by the @pos/events schemas (§4.2).
 // StockSet / StockAdded v2 (01c V5): keyed by stock_item_id; parseEvent upcasts v1.
@@ -703,6 +703,7 @@ function shiftDisplaced(state: EngineState, p: FireDispatchedPayload, event: Pos
     next = shiftSlot(next, station, line, line.booked, by_ms, event, o);
     const moved = next.lines[id]!;
     next = setLine(next, { ...moved, deadline_ms: smartAnchor(next, moved) }, o);
+    next = countPush(next, id); // EXPERIMENT (F5): no-op unless adaptive.max_moves is set
   }
   const station = next.stations[p.station_id]!;
   return { ...next, stations: { ...next.stations, [p.station_id]: { ...station, unfired: sortUnfired(station.unfired, next.lines) } } };

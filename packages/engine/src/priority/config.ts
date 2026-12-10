@@ -5,6 +5,7 @@
 // absent = OFF / Fire now / Normal / hold 0, so a state without them is 03a v1.2.20 exactly (03d §2.1).
 // STEP 0 reads them through these accessors; the @pos/events schemas (K-1, K-3) are not changed in step 0.
 import type { EngineLine, EngineState } from '../state.js';
+import type { AdaptivePolicy } from './adaptive.js';
 
 export type SmartPolicies = {
   enabled: boolean;
@@ -16,6 +17,8 @@ export type SmartPolicies = {
   // owner ruling step 0.5 (1): R3 tolerance — 'quality' strict R3 (wait 0; the default, step 0.6), 'balanced' a dish may fire before its
   // partner can start if its expected wait stays within its own hold, 'speed' today's early fire (03a EF-1)
   r3_tolerance: 'quality' | 'balanced' | 'speed';
+  // EXPERIMENT (formula red team): present = the adaptive reserve replaces padding_reserve_ms for every push (R2)
+  adaptive?: AdaptivePolicy;
 };
 // owner ruling step 0.5: reserve 2 min (2), ε 1 min (3); step 0.6 (2): R3 'quality' — the decision rule picked it
 // (balanced lets ready dishes wait past their hold on 5a, 5b and 5c)

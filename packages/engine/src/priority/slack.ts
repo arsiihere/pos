@@ -4,6 +4,7 @@ import { liveInterval } from '../live.js';
 import { stationPolicy } from '../replan.js';
 import type { EngineLine, EngineState } from '../state.js';
 import { holdOf, smartOf } from './config.js';
+import { requiredSlack } from './adaptive.js';
 
 // land(L): a done line's Done + carry; a cooking or fired line's live end + carry; an unfired placed line's planned
 // booking end (its load's for a batch member) + carry; null for anything else (ended, or not placed yet).
@@ -97,8 +98,37 @@ export function overrunOn(state: EngineState, station_id: string, t: number): bo
 
 // The latest a moved booking's group may land (B-2 (c)): P − reserve; on a station with an overrun in progress no
 // padding is spent at all (owner ruling step 0.5 (2)): T, or the land it had (the callers keep "no worse than before").
-export function landCap(state: EngineState, line: EngineLine, t: number): number {
+// EXPERIMENT: `gain_ms` = what the move saves the moved group; read only by the adaptive reserve (P − the least slack
+// it accepts for that gain; the overrun guard stays on top). Absent policy: the fixed reserve exactly.
+export function landCap(state: EngineState, line: EngineLine, t: number, gain_ms = 0): number {
   const pt = promiseOf(state, line);
   if (pt === null) return Number.POSITIVE_INFINITY;
+  const ad = smartOf(state).adaptive;
+  if (ad !== undefined) {
+    const max = ad.max_moves;
+    if (max !== undefined && pushesOf(state, line) >= max) return Number.NEGATIVE_INFINITY;
+    const cap = pt.P - requiredSlack(ad, gain_ms, line.station_id);
+    return overrunOn(state, line.station_id, t) ? Math.min(pt.T, cap) : cap;
+  }
   return overrunOn(state, line.station_id, t) ? Math.min(pt.T, pt.P - reserveOf(state, line)) : pt.P - reserveOf(state, line);
 }
+
+// EXPERIMENT (F5): how often a smart move pushed this group later (written only when adaptive.max_moves is set).
+export function pushesOf(state: EngineState, line: Pick<EngineLine, 'order_id' | 'group_id'>): number {
+  const g = state.orders[line.order_id]?.groups[line.group_id] as { smart_pushes?: number } | undefined;
+  return g?.smart_pushes ?? 0;
+}
+export function countPush(state: EngineState, order_item_id: string): EngineState {
+  if (smartOf(state).adaptive?.max_moves === undefined) return state;
+  const l = state.lines[order_item_id];
+  const o = l === undefined ? undefined : state.orders[l.order_id];
+  const g = l === undefined ? undefined : o?.groups[l.group_id];
+  if (l === undefined || o === undefined || g === undefined) return state;
+  const next = { ...g, smart_pushes: pushesOf(state, l) + 1 } as typeof g;
+  return { ...state, orders: { ...state.orders, [o.order_id]: { ...o, groups: { ...o.groups, [l.group_id]: next } } } };
+}
+
+// EXPERIMENT: the red team's decision log. Null in every host and every test but the red-team harness; it never feeds
+// back into a decision.
+export type Decision = { where: 'tick' | 'placement'; t: number; mover: string; pushed: string; station_id: string; s_ms: number; g_ms: number; allowed: boolean };
+export const probe: { sink: ((d: Decision) => void) | null } = { sink: null };

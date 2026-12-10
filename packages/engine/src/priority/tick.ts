@@ -15,7 +15,8 @@ import { bookingAt, byArrival, stationPolicy } from '../replan.js';
 import { memberOrder } from '../priority.js';
 import type { EngineLine, EngineState, Profile, StationRuntime } from '../state.js';
 import { holdOf, levelOf, levelRank, smartOf } from './config.js';
-import { landCap, landOf, partnersOf, promiseOf, slackAt } from './slack.js';
+import { landCap, landOf, partnersOf, probe, promiseOf, slackAt } from './slack.js';
+import { adaptiveAllowsAll } from './adaptive.js';
 
 export type Why = {
   rule: 'planned' | 'queued' | 'early_pull' | 'backfill' | 'near_zero' | 'least_slack' | 'level' | 'priority' | 'promise_guard';
@@ -58,6 +59,10 @@ function backfill(state: EngineState, W: Profile, line: EngineLine, now: number,
   if (earliestFit(w, now, line.prep_ms, line.cook_ms, line.units, cap) !== now) return null;
   w = addInterval(w, own, own.units);
   const displaced: Why['displaced'] = [];
+  // EXPERIMENT: g = the minutes this fire saves the moved line (its planned fire − now)
+  const gain = (line.fire_ms ?? now) - now;
+  const ad = smartOf(state).adaptive;
+  const pushed: Array<{ s_ms: number; station_id: string }> = [];
   for (const b of hit) {
     const bk = b.booked!;
     const len = bk.end - bk.start;
@@ -79,8 +84,13 @@ function backfill(state: EngineState, W: Profile, line: EngineLine, now: number,
     const pt = promiseOf(state, b);
     const g = Math.max(others, newLand);
     const g0 = Math.max(others, bk.end + b.carry_ms);
-    if (pt !== null && g > landCap(state, b, now) && g > g0) return null;
-    if (!smartOf(state).keep_spendable && pt !== null && g > landCap(state, b, now) - stationPolicy(state, b.station_id).keep_ms && g > g0) return null;
+    if (pt !== null && g > g0) {
+      const ok = g <= landCap(state, b, now, gain);
+      probe.sink?.({ where: 'tick', t: now, mover: line.order_item_id, pushed: b.order_item_id, station_id: b.station_id, s_ms: pt.P - g, g_ms: gain, allowed: ok });
+      if (!ok) return null;
+      pushed.push({ s_ms: pt.P - g, station_id: b.station_id });
+    }
+    if (!smartOf(state).keep_spendable && pt !== null && g > landCap(state, b, now, gain) - stationPolicy(state, b.station_id).keep_ms && g > g0) return null;
     for (let i = 0; i < partners.length; i++) {
       if (lands[i] === null) continue;
       const wait = g - lands[i]!;
@@ -89,6 +99,7 @@ function backfill(state: EngineState, W: Profile, line: EngineLine, now: number,
     w = addInterval(w, { start: bk.start + by, end: bk.end + by }, bk.units);
     displaced.push({ order_item_id: b.order_item_id, by_ms: by });
   }
+  if (ad?.sum_groups === true && !adaptiveAllowsAll(ad, pushed, gain)) return null;
   return { W: w, displaced };
 }
 
