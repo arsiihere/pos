@@ -1415,6 +1415,21 @@ describe('[05 v1.0.57 P14 R6-31] receipts: paise only on the tax and rounding li
   });
 });
 
+// ⚠️ 05 v1.0.79 QA18-24: #035 credited a split part's charge (5 of 110) as "Service charge 5" — it is the part's share
+describe('[05 v1.0.79 QA18-24] a split part\'s papers name the charge a share', () => {
+  const service_charge = { amount_minor: 500, tax_profile_id: null, taxes: [] };
+  const charge = (doc: ReturnType<typeof buildReceiptDoc>) => texts(doc).filter((x) => x.startsWith('Service charge')).map((x) => x.replace(/ +[0-9.,]+$/, ''));
+  it('the credit note of a split part prints "Service charge (share)"; of a whole bill "Service charge"', () => {
+    const invoice = { ...sale({ service_charge }), series: 'credit', invoice_id: 'cr1', invoice_ref: 'C000007', ref_invoice_id: 'inv1', ref_invoice_ref: 'S000029' } as never;
+    const note = (split_part?: boolean) => buildCreditNoteDoc({ invoice, buyer_id: null, fiscal: NOT_REQUIRED, duplicate: null, cashier_name: null, ...(split_part === undefined ? {} : { split_part }) }, ctx());
+    expect(charge(note(true))).toEqual(['Service charge (share)']);
+    expect(charge(note())).toEqual(['Service charge']);
+  });
+  it('the receipt of a split part prints "Service charge (share)"', () => {
+    expect(charge(buildReceiptDoc({ ...receiptInput({ invoice: sale({ service_charge }) }), split_part: true }, ctx()))).toEqual(['Service charge (share)']);
+  });
+});
+
 describe('[05 v1.0.67 SM-10 (system map B10.5)] a wallet receipt names its own method on the tax row', () => {
   const wallet = { mode_name: 'Easypaisa', payment_class: 'digital' as const, direction: 'in' as const, amount_minor: 599_600, mode_kind: 'static_qr' };
   it('Easypaisa paid the digital part → "PST 5% (Easypaisa)", never "(card)"; the amount is unchanged', () => {

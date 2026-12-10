@@ -125,15 +125,17 @@ describe('[05 v1.0.76 QA17-1] the pay hold lives while the pay panel is open', (
     expect(cashOpen()).not.toBeNull();
   });
 
-  it('no heartbeat answered for 30 s (the device went silent): the panel closes here; at 20 s it is still open', async () => {
+  // ⚠️ 05 v1.0.79 QA18-2 (lead ruling): this counter's panel closes 10 s after its last heartbeat the hub took (QA6-33's
+  // line, measured by wall clock); the hub still lets the hold go only after 30 s silent (QA17-1, the test below)
+  it('[⚠️ 05 v1.0.79 QA18-2: 10 s] no heartbeat answered for 10 s (the device went silent): the panel closes here; at 8 s it is still open', async () => {
     const data = await desk();
     await open('T7');
     await press('/');
     data.startPaying = () => new Promise(() => {});
-    await tickFor(20_000);
-    expect(cashOpen(), 'within 30 s: still open').not.toBeNull();
-    await tickFor(11_000);
-    expect(cashOpen(), '30 s with no heartbeat: closed').toBeNull();
+    await tickFor(8_000);
+    expect(cashOpen(), 'within 10 s: still open').not.toBeNull();
+    await tickFor(3_000);
+    expect(cashOpen(), '10 s with no heartbeat: closed').toBeNull();
   });
 
   it('the other counter sees "taking payment" while the holder beats — a last heartbeat 25 s ago still holds (30 s TTL)', async () => {

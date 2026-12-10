@@ -8,6 +8,12 @@ import { forceMoveNotice } from '../staff/tables/cards/ResultBanner';
 import { ShellContext, type Shell } from '../staff/shell/hooks';
 import { createLiveBus } from '../staff/shell/live';
 import { flush } from '../../../test/dom';
+// the ui-kit CSS read from disk (vitest serves `.css?raw` empty), as css-qa2.test.ts does
+/* eslint-disable no-restricted-imports */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+/* eslint-enable no-restricted-imports */
+const staffCss = readFileSync(join(__dirname, '../../../../../packages/ui-kit/components/pulse-staff.css'), 'utf8');
 
 // 01d §8.1 (B01), DQ3: at most 2 banners, newest on top, then "{n} more new · Open inbox"; Open is the tinted
 // button; no close and no snooze; lock text only on an always-on screen with nobody signed in.
@@ -52,6 +58,53 @@ describe('[01d §8.1 B01] Banners', () => {
     m = mount();
     m.render(<Banners banners={[]} nowMs={NOW} lockOnly={false} onOpen={() => {}} onOpenInbox={() => {}} />);
     expect(m.container.querySelector('.abns')).toBeNull();
+  });
+});
+
+describe('[01d v1.3.29 #134; QA18-1] Banners on a phone (single)', () => {
+  const act = (id: string, at: number) => row({ alert_id: id, family: 'action', raised_at: at });
+  const urg = (id: string, at: number) => row({ alert_id: id, family: 'urgent', raised_at: at });
+
+  it('one card, the most urgent (urgent > action, newest first) even when the action is newer; the rest in "{n} more new"', () => {
+    m = mount();
+    m.render(<Banners banners={[act('PRINTER', NOW), urg('RETURN', NOW - MIN), urg('OLD', NOW - 3 * MIN)]} nowMs={NOW} lockOnly={false} single onOpen={() => {}} onOpenInbox={() => {}} />);
+    const shown = [...m.container.querySelectorAll('.abn[data-alert]')].map((e) => [e.getAttribute('data-alert'), e.getAttribute('data-family')]);
+    expect(shown).toEqual([['RETURN', 'urgent']]);
+    expect(m.container.querySelector('[data-more-new]')?.textContent).toContain('2 more new');
+  });
+
+  it('keeps the room of the "more" bar (invisible) while its one card shows, so a first "1 more new" moves nothing', () => {
+    m = mount();
+    m.render(<Banners banners={[urg('A1', NOW)]} nowMs={NOW} lockOnly={false} single onOpen={() => {}} onOpenInbox={() => {}} />);
+    const room = m.container.querySelector<HTMLElement>('.abn__more--room')!;
+    expect(room.classList.contains('abn__more--room')).toBe(true);
+    expect(staffCss).toMatch(/\.abn__more\.abn__more--room \{ visibility: hidden; pointer-events: none; \}/);
+    expect(room.getAttribute('aria-hidden')).toBe('true');
+    expect(m.container.querySelector('[data-more-new]')).toBeNull();
+  });
+
+  it('for 1 s after a tap the card shown at the tap stays; a newer urgent one counts into "{n} more new", then takes the slot', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    try {
+      m = mount();
+      const first = act('LATE', NOW - MIN);
+      m.render(<Banners banners={[first]} nowMs={NOW} lockOnly={false} single onOpen={() => {}} onOpenInbox={() => {}} />);
+      document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+      m.render(<Banners banners={[urg('SAFE', NOW), first]} nowMs={NOW} lockOnly={false} single onOpen={() => {}} onOpenInbox={() => {}} />);
+      expect([...m.container.querySelectorAll('.abn[data-alert]')].map((e) => e.getAttribute('data-alert'))).toEqual(['LATE']);
+      expect(m.container.querySelector('[data-more-new]')?.textContent).toContain('1 more new');
+      vi.advanceTimersByTime(1_000);
+      m.render(<Banners banners={[urg('SAFE', NOW), first]} nowMs={NOW} lockOnly={false} single onOpen={() => {}} onOpenInbox={() => {}} />);
+      expect([...m.container.querySelectorAll('.abn[data-alert]')].map((e) => e.getAttribute('data-alert'))).toEqual(['SAFE']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('not single (a tablet): two cards as before', () => {
+    m = mount();
+    m.render(<Banners banners={[act('P', NOW), urg('R', NOW - MIN)]} nowMs={NOW} lockOnly={false} onOpen={() => {}} onOpenInbox={() => {}} />);
+    expect(m.container.querySelectorAll('.abn[data-alert]').length).toBe(2);
   });
 });
 

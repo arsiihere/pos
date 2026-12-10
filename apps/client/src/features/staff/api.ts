@@ -328,8 +328,8 @@ export function createStaffApi(o: StaffApiOptions) {
     /** ⚠️ 00 v1.16 CR-6: do the hub's reads answer (the header's Live) */
     health,
 
-    /** 00 staff-roster: people with a PIN (01b B3), no session; countsAsActivity false. */
-    roster: () => send<{ staff: RosterPerson[]; active_session: { staff_id: string; display_name: string } | null }>('GET', '/queries/staff-roster', undefined, false),
+    /** 00 staff-roster: people with a PIN (01b B3), no session; countsAsActivity false. 08c G-3 (a): + no_pin_staff (ids, names). */
+    roster: () => send<{ staff: RosterPerson[]; active_session: { staff_id: string; display_name: string } | null; no_pin_staff?: { staff_id: string; name: string }[] }>('GET', '/queries/staff-roster', undefined, false),
 
     async signIn(staffId: string, pin: string, takeover: boolean): Promise<HubResult<SignedIn>> {
       const answer = await send<SignedIn>('POST', '/auth/pin', { staff_id: staffId, pin, takeover }, false);

@@ -13,7 +13,10 @@ import { AskCard, Dlg, minorOfText, Reasons, SegLocal, Sheet, Waiting, WaitingFo
 // confirms (DB-9). Every limit comes from the shift view, never a constant.
 
 /** settings `petty_categories` ids → the hand-off keys (any other shows its own name, owner data) */
-const CAT_KEY: Record<string, DeskKey> = { ice: 'petty.c.ice', supplies: 'petty.c.supplies', gas: 'petty.c.gas', transport: 'petty.c.transport', utilities: 'petty.c.utilities', other: 'petty.c.other' };
+// ⚠️ 05 v1.0.79 QA18-7: + the built-in "Staff advance" category (Urdu: عملے کو ایڈوانس, never the English data name)
+const CAT_KEY: Record<string, DeskKey> = { ice: 'petty.c.ice', supplies: 'petty.c.supplies', gas: 'petty.c.gas', transport: 'petty.c.transport', utilities: 'petty.c.utilities', staff_advance: 'petty.adv', other: 'petty.c.other' };
+/** a petty-cash category's label: a built-in one in the reader's language, the owner's own as named */
+export const categoryLabel = (c: { category_id: string; name: string }): string => (CAT_KEY[c.category_id] ? dt(CAT_KEY[c.category_id]!) : c.name);
 
 /** ⚠️ 05 v1.0.58 QA6 NIT ("Cash-in shows cash-out reasons"): the spending reasons of the hand-off (ice, supplies, gas,
  *  transport, utilities) are cash OUT only — Cash in lists the owner's other categories and "Other" (all of them when
@@ -176,7 +179,7 @@ export function PettySheet(p: PettyProps) {
       <>
         <div className="dk-fld">
           <label>{dt('petty.what')}</label>
-          <Reasons items={categoriesFor(tab, p.categories).map((c) => [c.category_id, CAT_KEY[c.category_id] ? dt(CAT_KEY[c.category_id]!) : c.name] as [string, ReactNode])} sel={cat} onSel={(c) => !waiting && setCat(c)} />
+          <Reasons items={categoriesFor(tab, p.categories).map((c) => [c.category_id, categoryLabel(c)] as [string, ReactNode])} sel={cat} onSel={(c) => !waiting && setCat(c)} />
         </div>
         <AmountIn label="petty.amount" value={amt} onChange={(v) => !waiting && setAmt(v)} />
         {tab === 'out' && <TextIn label="petty.to" value={to} onChange={setTo} />}

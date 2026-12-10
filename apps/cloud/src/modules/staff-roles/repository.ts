@@ -771,6 +771,7 @@ export async function selectBranchWire(db: TenantSql, branchId: string): Promise
     hub_synced_at: row.hub_synced_at === null ? null : Number(row.hub_synced_at),
     day_stale_after_hours: Number(row.day_stale_after_hours),
     day_min_gap_hours: Number(row.day_min_gap_hours),
+    inventory_variance_value_minor: Number(row.inventory_variance_value_minor), // 08d B-2: BIGINT column (D§5.1)
   });
 }
 

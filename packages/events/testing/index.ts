@@ -1,6 +1,9 @@
 import type { BranchConfig, ConfigItem } from '../src/config.js';
 import type { PosEvent } from '../src/envelope.js';
 import type { StockReservedPayload } from '../src/events/stock/StockReserved.v1.js';
+import { ORDER_COSTED_FIXTURES } from './order-costed.js';
+
+export { ORDER_COSTED_FIXTURES } from './order-costed.js';
 
 const T = 1_761_000_000_000;
 
@@ -627,6 +630,12 @@ export function anOrderPlaced(overrides?: Overrides): PosEvent {
 // ⚠️ 02b v1.0.25 §6.19 (R3-M-8): a bill change touching O1 and O2 that ended O2's effective approval.
 export function anOpenOrderBillChanged(overrides?: Overrides): PosEvent {
   return build(order('OpenOrderBillChanged', ORDER_ID, { order_ids: [ORDER_ID, 'O2'], approval_cleared_order_ids: ['O2'] }), overrides);
+}
+
+// 08 v1.4 Part C §6.7: OrderCosted v1 (the dine-in bill close fixture by default; order stream, id = order_id).
+export function anOrderCosted(overrides?: Overrides): PosEvent {
+  const payload = ORDER_COSTED_FIXTURES.dineInBillClose;
+  return build(order('OrderCosted', payload.order_id, payload), overrides);
 }
 
 export function anItemAdded(overrides?: Overrides): PosEvent {

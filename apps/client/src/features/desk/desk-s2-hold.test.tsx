@@ -106,17 +106,18 @@ describe('[05 v1.0.61 QA8-11] a cashier counting cash without touching keeps the
     expect(types(data)).not.toContain('StopPaying');
   });
 
-  it('[⚠️ 05 v1.0.76 QA17-1] no heartbeat answered for 30 s (network gone): the panel closes here', async () => {
+  // ⚠️ 05 v1.0.79 QA18-2: the panel closes 10 s after the last heartbeat the hub took (the hub's TTL stays 30 s)
+  it('[⚠️ 05 v1.0.79 QA18-2: 10 s] no heartbeat answered for 10 s (network gone): the panel closes here', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'setTimeout', 'clearInterval', 'clearTimeout'] });
     const data = await desk();
     await open('T7');
     await press('/');
     const real = data.startPaying.bind(data);
     data.startPaying = () => new Promise(() => {}); // the network is gone: no heartbeat comes back
-    await tickFor(29_000);
-    expect($('.dk-method.is-sel'), 'within the TTL: still open').not.toBeNull();
-    await tickFor(2_000);
-    expect($('.dk-method.is-sel'), '30 s with no heartbeat: closed').toBeNull();
+    await tickFor(8_000);
+    expect($('.dk-method.is-sel'), 'under 10 s: still open').not.toBeNull();
+    await tickFor(3_000);
+    expect($('.dk-method.is-sel'), '10 s with no heartbeat: closed').toBeNull();
     data.startPaying = real;
   });
 });

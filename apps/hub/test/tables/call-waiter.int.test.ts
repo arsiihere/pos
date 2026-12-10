@@ -596,8 +596,9 @@ describe('[02a #63] caller name on the call-waiter display (02a v1.1.6 §6.14, Q
     // 04 merge (Z3): the `audit` projection's checkpoint UPDATE (00 M48, one per registered projection per append; 04 §6.6);
     // +1 since 05 task 7: the `billing` projection's checkpoint UPDATE (05 §5, G-20); +1 since 05 task 8: the `shifts` one;
     // +1 since 05 task 11: the `billing_prints` one (the live-only print folds, §6.30); +1 since 05a task 6: the
-    // `device_profiles` one (05a §5.1); +1 since 02a v1.1.25 DN-78: the `table_ordering` one (QA17-7)
-    expect(counter.count).toBe(47);
+    // `device_profiles` one (05a §5.1); [08c k1] +1: the `sale_cost` checkpoint UPDATE (08 Part C §5.1, C19 / OQ-11 (a); 00 M48, one per registered projection per append)
+    // +1 since 02a v1.1.25 DN-78: the `table_ordering` one (QA17-7)
+    expect(counter.count).toBe(49); // [08d sync] +1 inventory checkpoint UPDATE on top of 08c's table_ordering +1 (Dp-13, 08c AD-35 pattern; AD-12, AD-40)
     expect(r.status).toBe(200);
     const alertId = r.result?.alert_id as string;
     const display = { kind_label_key: 'alert.call_waiter.lock', table_code: 'Table 1', requester_name: 'Ali' };

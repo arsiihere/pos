@@ -354,6 +354,29 @@ describe('[03b v1.0.31 KQ16-1] QA16-2: part ready is never Ready', () => {
     expect(part.textContent).toBe('Hand over 1 of 3 · 2 × Halwa Puri missing');
   });
 
+  // ⚠️ 03b v1.0.33 KQ18-21 (QA18-21): the part hand-over's toast said "Token 5 handed to customer" — it was 1 of 2
+  it('[03b v1.0.33 KQ18-21] QA18-21: "Hand over 1 of 2" → the toast reads "Token 3 · 1 of 2 handed to customer" with its Undo', async () => {
+    vi.useFakeTimers();
+    try {
+      const views = { O3: ov('O3', [sline('O3-CHAI', 'O3'), sline('O3-PAYE', 'O3', { stage: 'added' })]) };
+      const s = shellWith({ grants: PASS, views, bills: () => openOrders([hubRow('O3', { state: 'paid', due_minor: 0 }, { token: 3 })]) });
+      s.raw({ type: 'catch_up', as_of_seq: 1, state: { point_view: view([token3()]) } });
+      show(s.shell);
+      await vi.advanceTimersByTimeAsync(0);
+      await flush();
+      m.click(cards()[0]!.querySelector<HTMLButtonElement>('[data-part-handover]')!);
+      await flush();
+      m.click(m.button('Hand over 1 of 2', m.container.querySelector<HTMLElement>('[role="dialog"]')!));
+      await vi.advanceTimersByTimeAsync(0);
+      await flush();
+      const toast = m.container.querySelector<HTMLElement>('.pass-undo')!;
+      expect(toast.querySelector('span')?.textContent).toBe('Token 3 · 1 of 2 handed to customer');
+      expect(toast.querySelector('button')?.textContent).toBe('Undo');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('T1: Karahi done + Naan waiting (one serve group) → Ready to serve off, "1 of 2 ready", HOLD AT PASS kept; both done → Ready to serve', async () => {
     const t1 = { kind: 'table' as const, label: 'T1' };
     const sync = { group_id: 'G1', serve_mode: 'sync' as const };

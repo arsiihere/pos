@@ -204,6 +204,25 @@ export const ErrorCatalogue = {
   BILL_HELD_ELSEWHERE: { status: 409 },
   // 05 v1.0.52 QA4-2 (R4-2): cash to the safe above the drawer's expected cash (record and approval)
   DROP_OVER_DRAWER: { status: 409 },
+  // 08 v1.4 Part C §9 (row F-1; foundation v1.18 §6.2 append): an unknown business day (08c reports, 08d), an unknown
+  // or archived meal person (CompLine C11, cloud §6.8)
+  BUSINESS_DAY_NOT_FOUND: { status: 404 },
+  MEAL_PERSON_NOT_FOUND: { status: 404 },
+  // 08 v1.4 Part D §9 (row F-3; foundation v1.18 §6.2 append; Dp-10, Dp-23). An unknown business_day_id is 08c's
+  // BUSINESS_DAY_NOT_FOUND above (Dp-10). Reasons (details.reason, untyped here): INVENTORY_ITEM_NOT_TRACKED
+  // 'not_a_item' | 'not_cooked_item' | 'not_packet'; INVENTORY_DAY_NOT_ALLOWED 'not_closed' | 'has_sheet' | 'later_sheet'
+  // (no 'unknown', Dp-10); new reasons 'weigh_required' on CONFIG_REFERENCE_INVALID (S4) and 'not_own_entry' on
+  // PERMISSION_DENIED (S19).
+  INVENTORY_NOT_CONFIGURED: { status: 409 },
+  INVENTORY_ITEM_NOT_TRACKED: { status: 422 },
+  INVENTORY_LARGE_QUANTITY: { status: 422 },
+  INVENTORY_DAY_NOT_ALLOWED: { status: 409 },
+  INVENTORY_COUNT_MISSING: { status: 409 },
+  INVENTORY_MOVES_AFTER_COUNT: { status: 409 },
+  INVENTORY_SHEET_CLOSED: { status: 409 }, // S20, reserved: appended, unused until 08d-3 (Dp-7)
+  INVENTORY_SHEET_NOT_FOUND: { status: 404 },
+  INVENTORY_ENTRY_NOT_FOUND: { status: 404 },
+  INVENTORY_ENTRY_REVERSED: { status: 409 },
 } as const;
 
 export type ErrorCode = keyof typeof ErrorCatalogue;

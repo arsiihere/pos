@@ -19,7 +19,8 @@ const Payload = z.object({
   device_name: z.string().min(1).max(40).optional(),
   access: z.enum(['everyone', 'listed']).optional(),
   staff_ids: z.array(z.string().min(1)).max(20).optional(),
-  screens: z.array(z.enum(SCREEN_KEYS)).max(6).optional(),
+  // [08d G-1] 05a v1.0.6 D-1: the cap is the key count (7 with the 08d screen key), not a fixed 6
+  screens: z.array(z.enum(SCREEN_KEYS)).max(SCREEN_KEYS.length).optional(),
   point_id: z.string().min(1).optional(),
 });
 type Payload = z.infer<typeof Payload>;
@@ -206,8 +207,9 @@ function validate(ctx: CommandCtx, deviceType: DeviceType, p: Merged): void {
     }
   }
   const offered = screensOffered(deviceType);
-  if (p.screens.length < 1 || p.screens.length > 6 || new Set(p.screens).size !== p.screens.length || p.screens.some((k) => !offered.includes(k))) {
-    throw invalid('screens', 'screens must be 1–6 unique screens offered for the hardware');
+  // [08d G-1] 05a v1.0.6 D-1: at most one of each key (7 with the 08d screen key), not a fixed 6
+  if (p.screens.length < 1 || p.screens.length > SCREEN_KEYS.length || new Set(p.screens).size !== p.screens.length || p.screens.some((k) => !offered.includes(k))) {
+    throw invalid('screens', `screens must be 1–${SCREEN_KEYS.length} unique screens offered for the hardware`);
   }
   if (p.screens.includes('pass') !== (p.point_id !== null)) throw invalid('point_id', 'pass needs a point');
   if (p.point_id !== null) {

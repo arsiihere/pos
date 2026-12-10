@@ -10,6 +10,8 @@ export interface StaffSettings {
   zone_undo_ms: number;
   slow_item_threshold_ms: number;
   comp_reason_chips: string[];
+  /** 08c C9: the category per chip, index-aligned with the chips; absent on an older snapshot (every chip 'other') */
+  comp_reason_chip_kinds?: string[];
   queue_auto_send_max_ms: number;
   table_lock_ttl_ms: number;
   order_abandon_ms: number;
@@ -41,10 +43,12 @@ function settingsOf(snapshot: BranchConfig | null): StaffSettings | null {
   const chips = s['comp_reason_chips'];
   if (!Array.isArray(chips) || !chips.every((c) => typeof c === 'string')) return null;
   const n = (k: (typeof NUMBERS)[number]) => s[k] as number;
+  const kinds = s['comp_reason_chip_kinds'];
   return {
     zone_undo_ms: n('zone_undo_ms'),
     slow_item_threshold_ms: n('slow_item_threshold_ms'),
     comp_reason_chips: [...(chips as string[])],
+    ...(Array.isArray(kinds) ? { comp_reason_chip_kinds: kinds.map((k) => (typeof k === 'string' ? k : 'other')) } : {}),
     queue_auto_send_max_ms: n('queue_auto_send_max_ms'),
     table_lock_ttl_ms: n('table_lock_ttl_ms'),
     order_abandon_ms: n('order_abandon_ms'),

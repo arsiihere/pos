@@ -52,9 +52,11 @@ describe('[01a v2.7.3 §5.2a, #201] cloud migration 0016_part_times.sql (STAB-5)
     expect(rows.map((r) => [r.branch_id, Number(r.config_version)])).toEqual([
       // ⚠️ 01a v2.7.5 MD-3 (STAB-7): the whole folder runs, so 0017_max_delay.sql bumps every branch once more
       // 0019 (08b A-6), 0021 (01a v2.11 MG-1) and 0027 (01a v2.15 CS-2) each bump every branch.
-      ['b0', preVersions.b0! + 4],
-      ['b1', preVersions.b1! + 5],
-      ['b2', preVersions.b2! + 5],
+      // 0028 (08c C§5.2) bumps every branch once more. [08c §5.2 release bump]
+      // 0029 (08d D§5.1) bumps every branch once more. [08d §5.1 release bump]
+      ['b0', preVersions.b0! + 6],
+      ['b1', preVersions.b1! + 7],
+      ['b2', preVersions.b2! + 7],
     ]);
   });
 });

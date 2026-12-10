@@ -129,8 +129,10 @@ export const groupWords = (takeaway: boolean, withCounter: boolean, asked: boole
  * takeaway and every other group keep `groupWords`.
  */
 export function groupHeads(config: BranchConfig, groups: ReadonlyArray<{ group: CartGroup; lines: readonly LineView[] }>, takeaway: boolean, asked: boolean): Array<string | null> {
-  const counterOnly = (x: { group: CartGroup; lines: readonly LineView[] }) => !takeaway && x.group.kind === 'promise' && x.lines.length > 0 && x.lines.every((v) => counterLine(config, v));
-  return groups.map((x, i) => (counterOnly(x) ? (i > 0 && counterOnly(groups[i - 1]!) ? 'skip' : t('cart.from_counter')) : groupWords(takeaway, x.lines.some((v) => counterLine(config, v)), asked)));
+  // ⚠️ 02b v1.0.54 DN-B65 (QA18-18): a takeaway too — the counter's takeaway cart headed Chai (Counter station) "From the
+  // kitchen" while the tablet said "From the counter"
+  const counterOnly = (x: { group: CartGroup; lines: readonly LineView[] }) => x.group.kind === 'promise' && x.lines.length > 0 && x.lines.every((v) => counterLine(config, v));
+  return groups.map((x, i) => (counterOnly(x) ? (i > 0 && counterOnly(groups[i - 1]!) ? 'skip' : t(takeaway ? 'c.counter' : 'cart.from_counter')) : groupWords(takeaway, x.lines.some((v) => counterLine(config, v)), asked)));
 }
 
 /** a cart line of an item made at the counter station (Ready at once: drinks, sweets) */

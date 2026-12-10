@@ -1,7 +1,10 @@
 import { BRANCH_ENGINE_SETTING_KEYS } from '@pos/events';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fill } from '../../../i18n/en';
-import { t } from '../../../i18n';
+import { en, fill } from '../../../i18n/en';
+import { setLanguage, t } from '../../../i18n';
+import { ur } from '../../../i18n/ur';
+import todo08c from '../../../../../../docs/design/handoff/08c/urdu-todo.md?raw';
+import todo08d from '../../../../../../docs/design/handoff/08d/urdu-todo.md?raw';
 import { GuardProvider } from '../guard';
 import { button, click, fail, fakeApi, mount, ok, setValue, type Call, type Mounted } from '../test-api';
 import { BranchSettings } from './BranchSettings';
@@ -52,12 +55,17 @@ const STORED = {
   zone_undo_ms: 300_000,
   slow_item_threshold_ms: 900_000,
   comp_reason_chips: ['Late', 'Wrong item', 'Quality', 'Guest', 'Other'],
+  // ⚠️ 08c (01a row A-1, 01b B-1): one kind per chip, index-aligned; the cloud wire always carries it.
+  comp_reason_chip_kinds: ['guest_comp', 'remake_quality', 'remake_quality', 'guest_comp', 'other'],
   // 03b v1.0.2 §4.5 A-1 / B-2 (01a v2.4.2): writable on the owner page; 180 000 on rows existing at 0012.
   served_estimate_ms: 180_000,
   ready_window_ms: 60_000,
   kds_offline_ms: 30_000,
   show_part_times_to_customers: true, // ⚠️ 01a v2.7.3 §8.1 PT-4 (STAB-5): a switch, not a box
   max_delay_default_ms: 300_000, // ⚠️ 01a v2.7.5 §8.1 MD-6 (STAB-7): a box in minutes and a "No limit" switch
+  // [08d C-1 UI] (01a A-1, 01b B-2): the daily sheet's variance limits, the cloud defaults 300 bp / 50 000 minor
+  inventory_variance_pct_bp: 300,
+  inventory_variance_value_minor: 50_000,
   version: 'v1',
 };
 
@@ -138,7 +146,9 @@ describe('[01b §8] branch settings', () => {
     const ordering = ['queue_auto_send_max_ms', 'zone_undo_ms', 'slow_item_threshold_ms'];
     expect(names.sort()).toEqual(
       // ⚠️ 01a v2.7.3 §8.1 PT-4 (STAB-5): show_part_times_to_customers is a switch, like returns_boost
-      [...new Set([...BRANCH_ENGINE_SETTING_KEYS, ...ordering])].filter((k) => k !== 'returns_boost' && k !== 'comp_reason_chips' && k !== 'show_part_times_to_customers' && k !== 'takeaway_slip_on_send').sort(),
+      // [08c B-1] (AD-20): comp_reason_chip_kinds is on the settings wire; its "Kind" select per chip is u1's (01a A-1), not a number input
+      // [08d cl1] (B-2): the two variance thresholds are on the settings wire; shown on the branch settings page (u0), not here
+      [...new Set([...BRANCH_ENGINE_SETTING_KEYS, ...ordering])].filter((k) => k !== 'returns_boost' && k !== 'comp_reason_chips' && k !== 'comp_reason_chip_kinds' && k !== 'show_part_times_to_customers' && k !== 'takeaway_slip_on_send' && k !== 'inventory_variance_pct_bp' && k !== 'inventory_variance_value_minor').sort(),
     );
     const value = (name: string) => group.querySelector<HTMLInputElement>(`input[name="${name}"]`)!.value;
     expect(value('weight_follow_up_pct')).toBe('300');
@@ -396,6 +406,8 @@ describe('[01b §8] branch settings', () => {
       zone_undo_ms: 120_000,
       slow_item_threshold_ms: 1_500_000,
       comp_reason_chips: ['Slow', 'Wrong item', 'Quality', 'Other', 'Spilled'],
+      // ⚠️ 08c (01a row A-1, 01b B-1): the kinds go with the chips; the removed chip's kind goes with it, a new chip is 'other'
+      comp_reason_chip_kinds: ['guest_comp', 'remake_quality', 'remake_quality', 'other', 'other'],
     });
   });
 
@@ -436,3 +448,138 @@ describe('[01b §8] branch settings', () => {
   });
 });
 
+
+// 08 v1.4 Part C §8 item 1, row A-1 (01a v2.16 §8.1), 01b B-1: a "Kind" select per chip, saved with the chips.
+describe('[08c #34] comp reason kinds (owner half)', () => {
+  const KINDS = ['guest_comp', 'remake_quality', 'staff_meal', 'owner_meal', 'other'];
+  const LABELS = ['Guest (free)', 'Remake / quality', 'Staff meal', 'Owner meal', 'Other'];
+  const selects = () => [...m.container.querySelectorAll<HTMLSelectElement>('[data-group="comp-chips"] select[name="comp_reason_chip_kinds"]')];
+  const chipBox = (i: number) => m.container.querySelectorAll<HTMLInputElement>('[data-group="comp-chips"] input[name="comp_reason_chips"]')[i];
+
+  afterEach(() => setLanguage('en'));
+
+  it('[08c #34] every chip row has a Kind select with the five A-1 labels, showing the stored kind', async () => {
+    await render();
+    expect(selects()).toHaveLength(5);
+    for (const select of selects()) {
+      expect([...select.options].map((o) => o.value)).toEqual(KINDS);
+      expect([...select.options].map((o) => o.textContent)).toEqual(LABELS);
+    }
+    expect(selects().map((s) => s.value)).toEqual(['guest_comp', 'remake_quality', 'remake_quality', 'guest_comp', 'other']);
+    expect(selects()[2]!.getAttribute('aria-label')).toBe(fill(t('branches.chips.kind_n'), { n: '3' }));
+  });
+
+  it('[08c #34] a kind change alone sends the chips and the kinds together, of equal length', async () => {
+    const calls = await render();
+    setValue(selects()[3], 'owner_meal');
+    await click(button(m.container, t('branches.save_settings')));
+    const body = calls.find((c) => c.method === 'PATCH')!.body as Record<string, string[]>;
+    expect(body).toEqual({
+      expected_version: 'v1',
+      comp_reason_chips: ['Late', 'Wrong item', 'Quality', 'Guest', 'Other'],
+      comp_reason_chip_kinds: ['guest_comp', 'remake_quality', 'remake_quality', 'owner_meal', 'other'],
+    });
+    expect(body['comp_reason_chip_kinds']).toHaveLength(body['comp_reason_chips']!.length);
+  });
+
+  it('[08c #34] an added chip defaults to Other; removing a chip removes its kind; both arrays saved together', async () => {
+    const calls = await render();
+    await click(m.container.querySelectorAll<HTMLButtonElement>('[data-group="comp-chips"] [data-chip-remove]')[0]!);
+    expect(selects().map((s) => s.value)).toEqual(['remake_quality', 'remake_quality', 'guest_comp', 'other']);
+    await click(button(m.container, t('branches.chips.add')));
+    expect(selects()[4]!.value).toBe('other');
+    setValue(chipBox(4), 'Family');
+    setValue(selects()[4], 'staff_meal');
+    await click(button(m.container, t('branches.save_settings')));
+    const body = calls.find((c) => c.method === 'PATCH')!.body as Record<string, string[]>;
+    expect(body['comp_reason_chips']).toEqual(['Wrong item', 'Quality', 'Guest', 'Other', 'Family']);
+    expect(body['comp_reason_chip_kinds']).toEqual(['remake_quality', 'remake_quality', 'guest_comp', 'other', 'staff_meal']);
+  });
+
+  it('[08c #34] nothing changed: neither array is sent', async () => {
+    const calls = await render();
+    setValue(field('min_gain_ms'), '2');
+    await click(button(m.container, t('branches.save_settings')));
+    expect(Object.keys(calls.find((c) => c.method === 'PATCH')!.body as object).sort()).toEqual(['expected_version', 'min_gain_ms']);
+  });
+
+  it('[08c A-1] an unknown stored kind (added later in the cloud) reads as Other', async () => {
+    await render(undefined, { ...STORED, comp_reason_chip_kinds: ['guest_comp', 'remake_quality', 'later_kind', 'guest_comp', 'other'] });
+    expect(selects().map((s) => s.value)).toEqual(['guest_comp', 'remake_quality', 'other', 'guest_comp', 'other']);
+  });
+
+  it('[08c #34] Urdu labels present: every kind label is in ur.ts and on the 08c Urdu to-do list', async () => {
+    const keys = KINDS.map((k) => `branches.chips.kind.${k}` as keyof typeof en);
+    expect(keys.map((k) => en[k])).toEqual(LABELS);
+    for (const key of [...keys, 'branches.chips.kind_n' as const]) {
+      expect(ur[key], key).toBeTruthy();
+      expect(todo08c.includes(`| \`${key}\` |`), key).toBe(true);
+    }
+    setLanguage('ur');
+    await render();
+    expect([...selects()[0]!.options].map((o) => o.textContent)).toEqual(keys.map((k) => ur[k]));
+  });
+});
+
+// 08d §8.4 (01a row A-1, 01b row B-2; 08 Part D S16): the daily sheet's two variance limits. The percent is typed with up
+// to 2 decimals and sent in basis points (1 … 10 000 = 0.01 … 100 %); the value is typed in rupees and sent in minor
+// units (0 … 100 000 000). Every value the cloud takes can be typed; only what it would refuse is stopped here.
+describe('[08d C-1 UI] branch settings: variance limits', () => {
+  const pctBox = () => field('inventory_variance_pct_bp');
+  const valueBox = () => field('inventory_variance_value_minor');
+  const save = () => click(button(m.container, t('branches.save_settings')));
+  const patches = (calls: Call[]) => calls.filter((c) => c.method === 'PATCH');
+
+  it('[08d C-1 UI] shows the stored limits (300 bp → 3 %, 50 000 → Rs 500) and PATCHes only what changed, in bp and minor', async () => {
+    const calls = await render();
+    const group = m.container.querySelector<HTMLElement>('[data-group="inventory-variance"]');
+    expect(group).not.toBeNull();
+    expect(group!.textContent).toContain(t('branches.variance'));
+    expect(pctBox()?.value).toBe('3');
+    expect(valueBox()?.value).toBe('500');
+    setValue(pctBox(), '2.5');
+    await save();
+    expect(patches(calls).at(-1)?.body).toEqual({ expected_version: 'v1', inventory_variance_pct_bp: 250 });
+    setValue(valueBox(), '1,250.50');
+    await save();
+    expect(patches(calls).at(-1)?.body).toEqual({ expected_version: 'v2', inventory_variance_value_minor: 125_050 });
+  });
+
+  it('[08d C-1 UI] the cloud ranges: 0.01 … 100 % and Rs 0 … Rs 1,000,000 are sent; outside them the range text shows and nothing is sent', async () => {
+    const calls = await render();
+    setValue(pctBox(), '0.01');
+    setValue(valueBox(), '0');
+    await save();
+    expect(patches(calls).at(-1)?.body).toEqual({ expected_version: 'v1', inventory_variance_pct_bp: 1, inventory_variance_value_minor: 0 });
+    setValue(pctBox(), '100');
+    setValue(valueBox(), '1000000');
+    await save();
+    expect(patches(calls).at(-1)?.body).toEqual({ expected_version: 'v2', inventory_variance_pct_bp: 10_000, inventory_variance_value_minor: 100_000_000 });
+    const sent = patches(calls).length;
+    for (const [pct, value] of [['0', '500'], ['100.01', '500'], ['3.333', '500'], ['abc', '500'], ['3', '1000000.01'], ['3', '-1'], ['3', '']]) {
+      setValue(pctBox(), pct!);
+      setValue(valueBox(), value!);
+      await save();
+      const text = m.container.querySelector('[data-group="inventory-variance"]')!.textContent;
+      const pctBad = !['3'].includes(pct!);
+      expect(text.includes(t('branches.variance.pct_range')), `${pct} / ${value}`).toBe(pctBad);
+      expect(text.includes(t('branches.variance.value_range')), `${pct} / ${value}`).toBe(!pctBad);
+    }
+    expect(patches(calls).length).toBe(sent);
+  });
+
+  it('[08d C-1 UI] every branches.variance* key has a draft Urdu text and is listed in 08d/urdu-todo.md', async () => {
+    const keys = ['branches.variance', 'branches.variance_help', 'branches.variance.pct', 'branches.variance.pct_range', 'branches.variance.value', 'branches.variance.value_range'] as const;
+    for (const key of keys) {
+      expect(ur[key], key).toBeTruthy();
+      expect(todo08d.includes(`| \`${key}\` |`), key).toBe(true);
+    }
+    setLanguage('ur');
+    try {
+      await render();
+      expect(m.container.querySelector('[data-group="inventory-variance"]')?.textContent).toContain(ur['branches.variance']);
+    } finally {
+      setLanguage('en');
+    }
+  });
+});

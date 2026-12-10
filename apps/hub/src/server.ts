@@ -20,6 +20,18 @@ import { registerPrint } from './print/index.js';
 import { registerVoids } from './voids/index.js';
 import { registerAudit } from './audit/index.js';
 import { registerBilling } from './billing/index.js';
+import { registerCostInputs } from './inventory/inputs.js';
+import { registerCostOnBillClose } from './inventory/sale-cost/bill-close.js';
+import { registerCostOnDayClose } from './inventory/sale-cost/day-close.js';
+import { registerFoodCostQueries } from './inventory/queries/food-cost.js';
+import { registerReceiveGoods } from './inventory/commands/receive-goods.js';
+import { registerReceiveTransfer } from './inventory/commands/receive-transfer.js';
+import { registerRecordWaste } from './inventory/commands/record-waste.js';
+import { registerRecordCount } from './inventory/commands/record-count.js';
+import { registerReverseInventoryEntry } from './inventory/commands/reverse-inventory-entry.js';
+import { registerCloseDailySheet } from './inventory/commands/close-daily-sheet.js';
+import { registerInventoryDayQuery } from './inventory/queries/inventory-day.js';
+import { registerDailySheetQueries } from './inventory/queries/daily-sheets.js';
 import { registerAppUpdateRoutes } from './app-update/routes.js';
 import { registerAdminBootstrapRoutes } from './auth/admin-bootstrap.js';
 import { registerAdminRoutes } from './auth/admin-session.js';
@@ -46,6 +58,7 @@ import { hubTime } from './lib/hub-time.js';
 import {
   ADMIN_KITCHEN_SCREENS_DIST_DIR,
   ADMIN_FISCAL_DIST_DIR,
+  ADMIN_FOOD_COST_DIST_DIR,
   ADMIN_PRINTERS_DIST_DIR,
   CLIENT_DIST_DIR,
   KDS_DIST_DIR,
@@ -237,6 +250,16 @@ export function buildHubServer(deps: HubDeps, options: BuildHubOptions = {}): Fa
   registerVoids(app, deps); // 04 §6.6
   registerAudit(app, deps); // 04 §6.6
   registerBilling(app, deps); // 05 §6.30
+  registerCostInputs(app, deps); // 08 Part C C8: the module-08 CostInputs memo, warmed after each config apply
+  registerCostOnBillClose(app); // 08 Part C §6.1 (05 Q-1, Q-2): the bill-close appender, after registerBilling; logger bound here (AD-17)
+  registerCostOnDayClose(app); // 08 Part C §6.2, C3 (01a A-3, 08c AD-2): the day-close appender, after 05's (registerBilling)
+  registerFoodCostQueries(app); // 08 Part C §6.5, §6.6 (00 H-1): GET /admin/queries/food-cost-days, food-cost-day
+  registerReceiveGoods(app); registerReceiveTransfer(app); registerRecordWaste(app); // 08 Part D §6.1–§6.3 (08d h3): the moves
+  registerRecordCount(app); // 08 Part D §6.4 RecordCount (08d h4)
+  registerReverseInventoryEntry(app); // 08 Part D §6.5 ReverseInventoryEntry (08d h5)
+  registerCloseDailySheet(app); // 08 Part D §6.7 CloseDailySheet (08d c1)
+  registerInventoryDayQuery(app); // 08 Part D §6.6 day view (08d h6)
+  registerDailySheetQueries(app); // 08 Part D §6.8, §6.9 GET /queries/daily-sheets, daily-sheet (08d c2)
   registerUiAssets(app);
   // §7.1: the built /admin/stock page; no credentials, like 00's admin pages (M79).
   registerClientDist(app, { prefix: '/admin/stock/', dir: CLIENT_DIST_DIR, routeConfig: { group: 'admin-page' } });
@@ -269,6 +292,8 @@ export function buildHubServer(deps: HubDeps, options: BuildHubOptions = {}): Fa
   registerClientDist(app, { prefix: '/admin/kitchen-screens/', dir: ADMIN_KITCHEN_SCREENS_DIST_DIR, routeConfig: { group: 'admin-page' } });
   registerClientDist(app, { prefix: '/admin/printers/', dir: ADMIN_PRINTERS_DIST_DIR, routeConfig: { group: 'admin-page' } });
   registerClientDist(app, { prefix: '/admin/fiscal/', dir: ADMIN_FISCAL_DIST_DIR, routeConfig: { group: 'admin-page' } });
+  // 08c (00 row H-1): the Food cost page
+  registerClientDist(app, { prefix: '/admin/food-cost/', dir: ADMIN_FOOD_COST_DIST_DIR, routeConfig: { group: 'admin-page' } });
   installCors(app, deps.config.cors_origins);
   bindConfigPoller(
     app,

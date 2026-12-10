@@ -401,6 +401,8 @@ describe('[05 §6.12] CloseSplit — one transaction: invoice, folds, outbox row
       ['DiscountFrozen', 'bill', bill_id],
       ['OrdersBilled', 'order', t.rounds[0].order_id],
       ['BillClosed', 'table', t.table_id],
+      // ⚠️ 08c §4.5 Q-2 (05 v1.0.78 §6.12): the last split close appends + one OrderCosted per order (the test hub registers 08c's bill-close appender, as the boot does)
+      ...[t.rounds[0].order_id, t.rounds[1].order_id].sort().map((order_id) => ['OrderCosted', 'order', order_id]),
     ]);
     expect(r.events[1]!.payload).toEqual({ bill_id, frozen_minor: 0, line_ids: [...t.rounds[0].lines, ...t.rounds[1].lines] });
     expect(r.events[2]!.payload).toEqual({ order_ids: [t.rounds[0].order_id, t.rounds[1].order_id], bill_id });
@@ -516,7 +518,8 @@ describe('[05 §6.12] CloseSplit — one transaction: invoice, folds, outbox row
     const r2 = await close(cashier.who, { bill_ref: ref, split_no: 2, expected_total_minor: t2 });
     expect(r2.status, JSON.stringify(r2.error)).toBe(200);
     expect(r2.result).toMatchObject({ bill_state: 'closed', invoice_ref: 'S000002', total_minor: 76_300 });
-    expect(r2.events.map((e) => e.event_type)).toEqual(['InvoiceIssued', 'OrdersBilled', 'BillClosed']);
+    // ⚠️ 08c §4.5 Q-2 (05 v1.0.78 §6.12): the last split close appends + one OrderCosted per order (the test hub registers 08c's bill-close appender, as the boot does)
+    expect(r2.events.map((e) => e.event_type)).toEqual(['InvoiceIssued', 'OrdersBilled', 'BillClosed', 'OrderCosted']);
     expect(invoiceOf(r2)).toMatchObject({ subtotal_minor: 80_000, discount_minor: 8_000, rounding_minor: -20, discount_line_ids: null });
     expect(invoiceOf(r2).lines.map((l) => [l['order_item_id'], l['units'], l['base_minor'], l['discount_minor'], l['tax_profile_id']])).toEqual([
       ['D_L', 2, 50_000, 5_000, null],
@@ -553,6 +556,70 @@ describe('[05 §6.12] CloseSplit — one transaction: invoice, folds, outbox row
       { order_item_id: 'EQ2_N', units: 2, share: 3_000 },
     ]);
     expect(db().prepare('SELECT state FROM bills WHERE bill_id = ?').pluck().get(bill_id)).toBe('closed');
+  });
+
+  // ⚠️ 05 v1.0.79 QA18-25: T6's 2 Paye were one line in two parts (part_of); each half-share part printed "1/2 of 1" and the
+  // grouped row summed the money — "1/2 of 1 Paye 650" read as half of one Paye costing 650
+  it('[05 v1.0.79 QA18-25] an equal split of a line in parts prints the share of the whole line: "1/2 of 2 Lassi 250"', async () => {
+    await start();
+    seatNo += 1;
+    const seating_id = `SEAT_C${seatNo}`;
+    openSeating(hub, { table_id: VX.tables.T4, seating_id });
+    appendOrder(hub, {
+      order_type: 'dine_in',
+      seating_id,
+      placed_by: STAFF.orderTaker,
+      lines: [
+        { order_item_id: 'Q25_L', item_id: VX.drink, item: { part_of: 'Q25_L' } },
+        { order_item_id: 'Q25_L-p2', item_id: VX.drink, item: { part_of: 'Q25_L' } },
+        { order_item_id: 'Q25_N', item_id: FX.naan, quantity: 2 },
+      ],
+    });
+    const ref = { seating_id };
+    expect((await post(hub, cashier.who, 'set-splits', 'SetSplits', { bill_ref: ref, mode: 'equal', n: 2 })).status).toBe(200);
+    const due = (await view(cashier.who, ref)).splits[0]!.totals.as_paid.total_minor;
+    await pay(cashier.who, ref, 1, 'cash', due);
+    const r = await close(cashier.who, { bill_ref: ref, split_no: 1, expected_total_minor: due });
+    expect(r.status, JSON.stringify(r.error)).toBe(200);
+    const text = docText(jobDoc((r.result!['receipt'] as { job_id: string }).job_id)).split('\n');
+    expect(text.filter((l) => /Lassi|Naan/.test(l))).toEqual([row48('1/2 of 2 Lassi', '250'), row48(' 1 Naan', '30')]);
+  });
+
+  // ⚠️ 05 v1.0.79 QA18-24: a split part takes the remainder of the bill's one charge (parts sum to the bill), so "Service
+  // charge 25" on Items 510 read as a wrong 5 % — the part's paper says it is a share; an unsplit bill's says as before
+  it('[05 v1.0.79 QA18-24] a split part\'s receipt and its reprint print "Service charge (share)"; an unsplit bill "Service charge"', async () => {
+    await start({ sc_bp: 500 });
+    const s = seated([
+      { order_item_id: 'Q24_K', item_id: FX.piece },
+      { order_item_id: 'Q24_N', item_id: FX.naan, quantity: 10 },
+    ]);
+    const ref = { seating_id: s.seating_id };
+    const sp = await post(hub, cashier.who, 'set-splits', 'SetSplits', {
+      bill_ref: ref,
+      mode: 'items',
+      splits: [
+        { split_no: 1, lines: [{ order_item_id: 'Q24_K', units: 1 }] },
+        { split_no: 2, lines: [{ order_item_id: 'Q24_N', units: 10 }] },
+      ],
+    });
+    expect(sp.status, JSON.stringify(sp.error)).toBe(200);
+    const due = (await view(cashier.who, ref)).splits[0]!.totals.as_paid.total_minor;
+    await pay(cashier.who, ref, 1, 'cash', due);
+    const r = await close(cashier.who, { bill_ref: ref, split_no: 1, expected_total_minor: due });
+    expect(r.status, JSON.stringify(r.error)).toBe(200);
+    const charge = (doc: Doc) => docText(doc).split('\n').filter((l) => l.startsWith('Service charge')).map((l) => l.replace(/ +[0-9.,]+$/, ''));
+    expect(charge(jobDoc((r.result!['receipt'] as { job_id: string }).job_id))).toEqual(['Service charge (share)']);
+    const again = await post(hub, cashier.who, 'print-bill-document', 'PrintBillDocument', { doc: 'receipt', ref_id: r.result!['invoice_id'] as string });
+    expect(again.status, JSON.stringify(again.error)).toBe(200);
+    expect(charge(jobDoc(again.result!['job_id'] as string))).toEqual(['Service charge (share)']);
+
+    const whole = seated([{ order_item_id: 'Q24_W', item_id: FX.piece }], VX.tables.T5);
+    const wref = { seating_id: whole.seating_id };
+    const wdue = (await view(cashier.who, wref)).splits[0]!.totals.as_paid.total_minor;
+    await pay(cashier.who, wref, 1, 'cash', wdue);
+    const w = await close(cashier.who, { bill_ref: wref, split_no: 1, expected_total_minor: wdue });
+    expect(w.status, JSON.stringify(w.error)).toBe(200);
+    expect(charge(jobDoc((w.result!['receipt'] as { job_id: string }).job_id))).toEqual(['Service charge']);
   });
 
   it('[05 §3.8 owner ruling 2026-11-28, QA BUG-1] equal in 2 under rounding down: 730 / 731, both close, Rs 1,461 collected = the bill', async () => {
@@ -606,7 +673,8 @@ describe('[05 §6.12] CloseSplit — one transaction: invoice, folds, outbox row
     await pay(cashier.who, { order_id: o.order_id }, 1, 'card', 6_300); // 60.00 + 5 % 3.00 = 63.00
     const r = await close(cashier.who, { bill_ref: { order_id: o.order_id }, split_no: 1, expected_total_minor: 6_300 });
     expect(r.status, JSON.stringify(r.error)).toBe(200);
-    expect(r.events.map((e) => e.event_type)).toEqual(['InvoiceIssued', 'DiscountFrozen', 'OrdersBilled']);
+    // ⚠️ 08c §4.5 Q-2 (05 v1.0.78 §6.12): the last split close appends + one OrderCosted per order (the test hub registers 08c's bill-close appender, as the boot does)
+    expect(r.events.map((e) => e.event_type)).toEqual(['InvoiceIssued', 'DiscountFrozen', 'OrdersBilled', 'OrderCosted']);
     expect(invoiceOf(r)).toMatchObject({ order_type: 'takeaway', payment_class: 'digital', total_minor: 6_300, change_minor: 0 });
     expect(jobDoc((r.result!['receipt'] as { job_id: string }).job_id).blocks).not.toContainEqual({ drawer: true });
   });
@@ -1021,7 +1089,8 @@ describe('[05 #30, #41, H1-23, H6-2] CloseSplit — open comp / remove_comp requ
     // each obsolete close tells its requester (01d request_result: AlertRaised + AttemptSent)
     const tell = ['AlertClosed', 'AlertRaised', 'AttemptSent'];
     expect(r1.events.map((e) => e.event_type)).toEqual(['InvoiceIssued', 'DiscountFrozen', ...tell, ...tell]);
-    expect(r2.events.map((e) => e.event_type)).toEqual(['InvoiceIssued', 'OrdersBilled', 'BillClosed', ...tell, ...tell]);
+    // ⚠️ 08c §4.5 Q-2 (05 v1.0.78 §6.12): the last split close appends + one OrderCosted per order (the test hub registers 08c's bill-close appender, as the boot does)
+    expect(r2.events.map((e) => e.event_type)).toEqual(['InvoiceIssued', 'OrdersBilled', 'BillClosed', 'OrderCosted', ...tell, ...tell]);
     expect(r2.events.filter((e) => e.event_type === 'AlertClosed').map((e) => e.payload['alert_id']).sort()).toEqual([compNId, waiver].sort());
   });
 });
@@ -1195,7 +1264,9 @@ describe('[05 #35, §6.12 Statements] CloseSplit — no printer; statements fixe
     }
     // ensure bill, splits, orders, orderLines, pendingVoids, listOpen, number, the seating's other bills,
     // billPrinterFor, the post-fold read, printDocument (2), bill_print_jobs = 13 (§6.12: ≤ 18, fixed)
-    expect(counts).toEqual([13, 13]);
+    // ⚠️ 08c §4.5 Q-2 (05 v1.0.78 §6.12 Statements): + 1 handler read of 08c's bill-close appender (registered by the test
+    // hub as by the boot) at the last split → 14; an earlier split stays 13. Its folds are outside this count.
+    expect(counts).toEqual([14, 14]);
   });
 });
 

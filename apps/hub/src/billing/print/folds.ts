@@ -121,7 +121,9 @@ const CREDIT = `
 SELECT i.invoice_id, f.state AS fiscal_state, i.fiscal_number, i.qr_payload,
        b.id_type AS buyer_type, substr(b.id_value, -4) AS buyer_last4, n.display_name AS cashier_name,
        -- ⚠️ 05 v1.0.69 DQ2-1: the options of the credited lines (the first ?: the event's lines, as JSON)
-       ${lineOptionsSql('?')} AS line_options_json
+       ${lineOptionsSql('?')} AS line_options_json,
+       -- ⚠️ 05 v1.0.79 QA18-24: one part of a split bill (its service charge is a share)
+       (SELECT COUNT(*) FROM bill_splits s WHERE s.bill_id = i.bill_id) > 1 AS split_part
 FROM invoices i
 LEFT JOIN fiscal_outbox f ON f.invoice_id = i.invoice_id
 LEFT JOIN invoice_buyers b ON b.invoice_id = i.ref_invoice_id
@@ -136,6 +138,7 @@ interface CreditRow {
   buyer_last4: string | null;
   cashier_name: string | null;
   line_options_json: string | null; // ⚠️ 05 v1.0.69 DQ2-1
+  split_part: 0 | 1; // ⚠️ 05 v1.0.79 QA18-24
 }
 
 /** §3.16, §6.13: `InvoiceCredited` → the credit note (a reopen's), by {@link printCreditDoc}. */
@@ -202,7 +205,7 @@ function printCreditDoc(
       ? null
       : { type_label: types.find((t) => t.type === row.buyer_type)?.label ?? row.buyer_type, last4: row.buyer_last4.slice(-4) };
   const doc = buildCreditNoteDoc(
-    { invoice, buyer_id: buyer, fiscal: docFiscalState(row), duplicate: null, cashier_name: row.cashier_name, cause: creditCause(invoice), line_options: parseLineOptions(row.line_options_json), ...(o.give_back === undefined ? {} : { give_back: o.give_back }) }, // Q-3: the last 4; ⚠️ 05 v1.0.69 DQ2-1; ⚠️ 05 v1.0.73 QA15-19
+    { invoice, buyer_id: buyer, fiscal: docFiscalState(row), duplicate: null, cashier_name: row.cashier_name, cause: creditCause(invoice), line_options: parseLineOptions(row.line_options_json), split_part: row.split_part === 1, ...(o.give_back === undefined ? {} : { give_back: o.give_back }) }, // Q-3: the last 4; ⚠️ 05 v1.0.69 DQ2-1; ⚠️ 05 v1.0.73 QA15-19
     {
       width_cols: printer.paper_width_mm === 58 ? 32 : 48,
       currency_exponent: currencyExponent(invoice.currency_code),

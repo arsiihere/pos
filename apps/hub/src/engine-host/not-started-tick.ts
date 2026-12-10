@@ -1,0 +1,299 @@
+import { isOrderInEngine, type EngineLine, type EngineState } from '@pos/engine';
+import { AlertDetailsBase, type AlertTarget, type PosEvent } from '@pos/events';
+import type Database from 'better-sqlite3';
+import { z } from 'zod';
+import { defineAlertKind } from '../alerts/kinds.js';
+import { alerts, type CloseItem, type RaiseInput } from '../alerts/raise.js';
+import type { TickDef } from '../alerts/tick.js';
+import { tableLabel } from '../kds/details.js';
+import { screenStations } from '../kds/device-roles.js';
+import { branchConfig } from '../sync/branch-config-holder.js';
+import { readSlipFacts } from './kinds.js';
+
+// ⚠️ 03a v1.2.20 EF-2 (owner rulings 10 Dec 2026: record the truth, never fill data with an assumption, make problems
+// visible). §3.3 and F §4.7 D33 stay (planning only, no event is invented): a fired line nobody has started counts from
+// now, and a cooking line past its cook time occupies until now. A person is told instead, on the existing alert path
+// (AlertRaised / AlertClosed, no new event):
+// - `line_not_started`: a fired line of a two_tap station (a person taps Start: the cook on its KDS, or the Pass for a
+//   printer-only station) still not started NOT_STARTED_AFTER_MS after its fire → "<table> · <item> not started" to whoever
+//   operates the station: its KDS (a `device` target, the station's first paired KDS) when it has one, and the Pass point
+//   that owns the station (step `point` from values.point_id).
+// - `station_not_started`: once such a line is still not started its own cook time after its fire (never before
+//   NOT_STARTED_AFTER_MS) → ONE manager notice per station grouping its lines, "Tandoor: 3 lines not started · 6 min"
+//   (the oldest line's minutes since its fire, at the raise). A line joining the group raises it again (the old card
+//   closes `obsolete`); it closes `done` once none is left.
+// - `line_cooking_long`: a started line on any station cooking longer than twice its own cook time (past its cook time by
+//   more than its cook time) → "<table> · <item> cooking long" to the station's KDS and Pass point, as above.
+// Each closes `done` once its condition no longer holds (started, done, served, removed, voided, out of the engine); a
+// day close expires the rest (expires_at_day_close). One tick, `line_not_started`, registered right after fires_alerts
+// (boot-steps.ts), in a transaction of its own:
+// - due (in memory, 0 statements): the wanted set (the three rules on the engine state at now) differs from the host's
+//   open set. The open set is read at the first pass with work after a start or a day close (something wanted, or a
+//   commit that moved a line on).
+// - intents: listOpen per kind (3) + the wanted lines' ItemAdded facts (1, only with a line to raise) + closeMany +
+//   raiseMany.
+
+export const LINE_NOT_STARTED_KIND = 'line_not_started';
+export const STATION_NOT_STARTED_KIND = 'station_not_started';
+export const LINE_COOKING_LONG_KIND = 'line_cooking_long';
+export const NOT_STARTED_AFTER_MS = 2 * 60_000;
+
+const KINDS = [LINE_NOT_STARTED_KIND, STATION_NOT_STARTED_KIND, LINE_COOKING_LONG_KIND] as const;
+
+export const KitchenLineValues = z.object({
+  order_id: z.string().min(1),
+  order_item_id: z.string().min(1),
+  station_id: z.string().min(1),
+  point_id: z.string().min(1),
+});
+export type KitchenLineValues = z.infer<typeof KitchenLineValues>;
+export const KitchenLineDetails = AlertDetailsBase.pick({ identifier: true, lines: true });
+export type KitchenLineDetails = z.infer<typeof KitchenLineDetails>;
+
+export const StationNotStartedValues = z.object({
+  station_id: z.string().min(1),
+  order_item_ids: z.array(z.string().min(1)).min(1),
+});
+export type StationNotStartedValues = z.infer<typeof StationNotStartedValues>;
+export const StationNotStartedDetails = AlertDetailsBase.pick({ station_name: true, quantity: true, minutes_late: true });
+export type StationNotStartedDetails = z.infer<typeof StationNotStartedDetails>;
+
+function lineKind(kind: string) {
+  return defineAlertKind<KitchenLineValues, KitchenLineDetails>({
+    kind,
+    family: 'action',
+    subject: 'order',
+    // The station's KDS (raised target) and the Pass point that owns it (values.point_id); a station with no KDS raises
+    // at the point itself, so its second recipient is the same Pass.
+    steps: [{ at: { ms: 0 }, to: [{ target: 'raised_target', set: 'recipient' }, { target: { kind: 'point', from_value: 'point_id' }, set: 'recipient' }] }],
+    closes_on: 'owner',
+    values_schema: KitchenLineValues,
+    details_schema: KitchenLineDetails,
+    lead_fallback: false,
+    expires_at_day_close: true,
+    silent: false,
+    labels: { card: `alert.${kind}.card`, lock: `alert.${kind}.lock` },
+    link: (v) => ({ type: 'order_line', order_id: v.order_id, order_item_id: v.order_item_id }),
+    request: null,
+  });
+}
+
+export const LINE_NOT_STARTED = lineKind(LINE_NOT_STARTED_KIND);
+export const LINE_COOKING_LONG = lineKind(LINE_COOKING_LONG_KIND);
+
+export const STATION_NOT_STARTED = defineAlertKind<StationNotStartedValues, StationNotStartedDetails>({
+  kind: STATION_NOT_STARTED_KIND,
+  family: 'action',
+  subject: 'station',
+  steps: [{ at: { ms: 0 }, to: [{ target: 'raised_target', set: 'recipient' }] }],
+  closes_on: 'owner',
+  values_schema: StationNotStartedValues,
+  details_schema: StationNotStartedDetails,
+  lead_fallback: false,
+  expires_at_day_close: true,
+  silent: false,
+  labels: { card: 'alert.station_not_started.card', lock: 'alert.station_not_started.lock' },
+  link: () => null,
+  request: null,
+});
+
+interface OpenNotice {
+  alert_id: string;
+  /** station_not_started: the lines on the card at its raise; [] for a line notice. */
+  ids: readonly string[];
+}
+
+// The host's open notices, dedupe_key → notice; null = not loaded (a start, or after a day close).
+let open: Map<string, OpenNotice> | null = null;
+// Keys whose notice could not be built (values / details failing the schema): not tried again until a restart, so they
+// never keep the tick due every pass.
+let skipped = new Set<string>();
+// While the open set is not loaded: a commit moved a line on, so a notice raised before a restart may need closing.
+let touched = false;
+
+export function resetNotStarted(): void {
+  open = null;
+  skipped = new Set();
+  touched = false;
+}
+
+const MOVES_ON: ReadonlySet<string> = new Set(['ItemStarted', 'ItemDone', 'ItemServed', 'ItemRemoved', 'ItemVoided']);
+
+/** The writer's after-commit hook: a day close expires the notices (the open set is read again); a line moving on. */
+export function noteNotStartedFacts(appended: readonly PosEvent[]): void {
+  if (appended.some((e) => e.event_type === 'BusinessDayClosed')) {
+    open = null;
+    touched = false;
+  }
+  if (open === null && appended.some((e) => MOVES_ON.has(e.event_type))) touched = true;
+}
+
+const isEngineState = (s: unknown): s is EngineState =>
+  typeof s === 'object' && s !== null && typeof (s as Partial<EngineState>).stations === 'object' && typeof (s as Partial<EngineState>).lines === 'object';
+
+function stationCfg(state: EngineState, station_id: string) {
+  return state.config?.stations.find((s) => s.station_id === station_id);
+}
+
+/** A fired line nobody has started, of a two_tap station with a point, in the engine at now. Memory. */
+function waitingStart(state: EngineState, line: EngineLine, now: number): boolean {
+  if (line.stage !== 'added' || line.fired_at === null) return false;
+  const cfg = stationCfg(state, line.station_id);
+  return (cfg?.completion_mode ?? 'two_tap') === 'two_tap' && (cfg?.point_id ?? null) !== null && isOrderInEngine(state, line.order_id, now);
+}
+
+/** A started line cooking longer than twice its own cook time, on a station with a point, in the engine at now. */
+function cookingLong(state: EngineState, line: EngineLine, now: number): boolean {
+  if (line.stage !== 'cooking' || line.started_at === null || !(line.cook_ms > 0) || now <= line.started_at + 2 * line.cook_ms) return false;
+  return (stationCfg(state, line.station_id)?.point_id ?? null) !== null && isOrderInEngine(state, line.order_id, now);
+}
+
+interface Wanted {
+  kind: (typeof KINDS)[number];
+  /** a line notice: its line; a station notice: its station. */
+  id: string;
+  /** station_not_started: its lines, sorted; [] for a line notice. */
+  ids: string[];
+}
+
+/** The notices the state wants at now, by dedupe_key. Memory, one read of the lines. */
+function wanted(state: EngineState, now: number): Map<string, Wanted> {
+  const out = new Map<string, Wanted>();
+  const byStation = new Map<string, string[]>();
+  for (const id of Object.keys(state.lines).sort()) {
+    const line = state.lines[id]!;
+    if (waitingStart(state, line, now)) {
+      if (now >= line.fired_at! + NOT_STARTED_AFTER_MS) out.set(`${LINE_NOT_STARTED_KIND}:${id}`, { kind: LINE_NOT_STARTED_KIND, id, ids: [] });
+      if (now >= line.fired_at! + Math.max(line.cook_ms, NOT_STARTED_AFTER_MS)) {
+        const list = byStation.get(line.station_id) ?? [];
+        list.push(id);
+        byStation.set(line.station_id, list);
+      }
+    } else if (cookingLong(state, line, now)) out.set(`${LINE_COOKING_LONG_KIND}:${id}`, { kind: LINE_COOKING_LONG_KIND, id, ids: [] });
+  }
+  for (const [station_id, ids] of byStation) out.set(`${STATION_NOT_STARTED_KIND}:${station_id}`, { kind: STATION_NOT_STARTED_KIND, id: station_id, ids });
+  return out;
+}
+
+/** An open notice the wanted set no longer keeps as is: gone, or a station card missing a line now in its group. */
+function stale(notice: OpenNotice, want: Wanted | undefined): boolean {
+  return want === undefined || want.ids.some((id) => !notice.ids.includes(id));
+}
+
+// The card's table: a dine-in order's table name (the client shows "T12"), a takeaway token ("#7") or a car number —
+// as the slip's table_code (fires-alerts-tick tableCodeOf). Memory.
+function tableCodeOf(state: EngineState, order_id: string, idents: ReadonlyMap<string, string>): string | null {
+  const order = state.orders[order_id];
+  if (order?.order_type !== 'dine_in') return idents.get(order_id) ?? null;
+  const table_id = order.table_id;
+  if (table_id === null) return null;
+  return (branchConfig()?.floors ?? []).flatMap((f) => f.tables).find((t) => t.table_id === table_id)?.name ?? table_id;
+}
+
+/** The station's KDS when it has one (its first paired device), else the Pass point itself. */
+function operatorTarget(station_id: string, point_id: string): AlertTarget {
+  const kds = [...(screenStations().get(station_id) ?? [])].sort()[0];
+  return kds === undefined ? { kind: 'point', point_id } : { kind: 'device', device_id: kds };
+}
+
+export const notStartedTick: TickDef = {
+  name: 'line_not_started',
+  due(_db, state, now) {
+    if (!isEngineState(state)) return false;
+    const want = wanted(state, now);
+    // Not loaded (a start, a day close): read it only when there is work — something wanted, or a line that moved on
+    // (01d idle rule: an idle pass opens no transaction).
+    if (open === null) return touched || [...want.keys()].some((key) => !skipped.has(key));
+    for (const [key, notice] of open) if (stale(notice, want.get(key))) return true;
+    for (const key of want.keys()) if (!open.has(key) && !skipped.has(key)) return true;
+    return false;
+  },
+  intents(tx, state, now) {
+    if (!isEngineState(state)) return [];
+    const ctx = alerts.tickCtx(tx, now);
+    const current = new Map<string, OpenNotice>();
+    for (const kind of KINDS) {
+      for (const a of alerts.listOpen(tx.db, { kind })) {
+        const ids = (a.values as { order_item_ids?: unknown }).order_item_ids;
+        current.set(a.dedupe_key ?? a.alert_id, { alert_id: a.alert_id, ids: Array.isArray(ids) ? ids.filter((x): x is string => typeof x === 'string') : [] });
+      }
+    }
+    const want = wanted(state, now);
+    const closes: CloseItem[] = [];
+    const closedKeys = new Set<string>();
+    for (const [key, notice] of current) {
+      const w = want.get(key);
+      if (!stale(notice, w)) continue;
+      closes.push({ alert_id: notice.alert_id, reason: w === undefined ? 'done' : 'obsolete' });
+      closedKeys.add(key);
+    }
+    const toRaise = [...want].filter(([key]) => (!current.has(key) || closedKeys.has(key)) && !skipped.has(key));
+    const failed: string[] = [];
+    const inputs: RaiseInput[] = [];
+    const raisedKeys: Array<{ key: string; ids: string[] }> = [];
+    const lineIds = toRaise.flatMap(([, w]) => (w.kind === STATION_NOT_STARTED_KIND ? [] : [w.id]));
+    const read = lineIds.length > 0 ? readSlipFacts(tx.db as Database.Database, state, lineIds.map((id) => state.lines[id]!.order_id)) : null;
+    for (const [key, w] of toRaise) {
+      if (w.kind === STATION_NOT_STARTED_KIND) {
+        const cfg = stationCfg(state, w.id);
+        const oldest = Math.min(...w.ids.map((id) => state.lines[id]!.fired_at!));
+        const values: StationNotStartedValues = { station_id: w.id, order_item_ids: w.ids };
+        const details: StationNotStartedDetails = { station_name: (cfg?.name ?? w.id).slice(0, 40), quantity: w.ids.length, minutes_late: Math.max(0, Math.floor((now - oldest) / 60_000)) };
+        if (!STATION_NOT_STARTED.values_schema.safeParse(values).success || !STATION_NOT_STARTED.details_schema!.safeParse(details).success) {
+          failed.push(key);
+          continue;
+        }
+        inputs.push({
+          kind: STATION_NOT_STARTED_KIND,
+          subject: { stream_type: 'station', stream_id: w.id },
+          target: { kind: 'managers' },
+          values,
+          display: { kind_label_key: STATION_NOT_STARTED.labels.lock },
+          details,
+          dedupe_key: key,
+        });
+        raisedKeys.push({ key, ids: w.ids });
+        continue;
+      }
+      const line = state.lines[w.id]!;
+      const point_id = stationCfg(state, line.station_id)!.point_id!;
+      const values: KitchenLineValues = { order_id: line.order_id, order_item_id: w.id, station_id: line.station_id, point_id };
+      const table_code = tableCodeOf(state, line.order_id, read!.idents);
+      const identifier = table_code === null ? null : state.orders[line.order_id]?.order_type === 'dine_in' ? tableLabel(table_code) : table_code;
+      const details: KitchenLineDetails = { ...(identifier === null ? {} : { identifier }), lines: [{ name: read!.facts.get(w.id)?.name || w.id, quantity: Math.max(1, line.units), state: line.stage }] };
+      const kind = w.kind === LINE_NOT_STARTED_KIND ? LINE_NOT_STARTED : LINE_COOKING_LONG;
+      if (!kind.values_schema.safeParse(values).success || !kind.details_schema!.safeParse(details).success) {
+        failed.push(key);
+        continue;
+      }
+      inputs.push({
+        kind: w.kind,
+        subject: { stream_type: 'order', stream_id: line.order_id },
+        target: operatorTarget(line.station_id, point_id),
+        values,
+        display: { kind_label_key: kind.labels.lock, table_code },
+        details,
+        dedupe_key: key,
+      });
+      raisedKeys.push({ key, ids: [] });
+    }
+    const drafts = closes.length > 0 ? alerts.closeMany(ctx, closes) : [];
+    if (drafts.length > 0 && inputs.length > 0) {
+      tx.append(drafts);
+      drafts.length = 0;
+    }
+    const results = inputs.length > 0 ? alerts.raiseMany(ctx, inputs) : [];
+    const next = new Map(current);
+    for (const key of closedKeys) next.delete(key);
+    results.forEach((r, i) => {
+      drafts.push(...r.events);
+      next.set(raisedKeys[i]!.key, { alert_id: r.alert_id, ids: raisedKeys[i]!.ids });
+    });
+    tx.onCommit(() => {
+      open = next;
+      touched = false;
+      for (const key of failed) skipped.add(key);
+    });
+    return drafts;
+  },
+};

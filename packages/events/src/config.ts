@@ -353,6 +353,14 @@ const BranchConfigSnapshotSchemaV4Base = BranchConfigSnapshotSchemaV3Shape.exten
     // 01a v2.7.5 §4.3 MD-5 (STAB-7): optional; a MISSING key → 300 000, an explicit null (no limit) stays null
     // (maxDelayDefaultMs; review M-8).
     max_delay_default_ms: int.nullable().optional(),
+    // ⚠️ Changed by 08c (01a row A-1; 08 C9, C10; AD-5): one comp category per chip, index-aligned with
+    // comp_reason_chips; optional, no version bump (R29). Loose on the hub (strings): an unknown category from a newer
+    // cloud reads as 'other' (resolveCompCategory, run 4 m-1); absent → every chip 'other'.
+    comp_reason_chip_kinds: z.array(z.string()).optional(),
+    // ⚠️ Changed by 08d v1.0 (01a row A-1; 08 Part D S16): the daily sheet's variance thresholds; optional, no version
+    // bump (R29); the builder always sends them; absent → HUB_ENGINE_SETTING_DEFAULTS (300 / 50 000). Engine ignores them.
+    inventory_variance_pct_bp: int.optional(),
+    inventory_variance_value_minor: int.optional(),
   }),
 });
 
@@ -450,6 +458,10 @@ const InventoryItemSchema = z.object({
   stock_unit: unit,
   cost_category: z.string(),
   is_a_item: z.boolean(),
+  // ⚠️ Changed by 08d v1.0 (Part B row R-b, 01c row C-1; 08 Part D S17): two optional item fields, read by the hub's
+  // Inventory screen (08b's parseItem / CostItem carry them, Dp-15); absent on an older cloud → false.
+  must_weigh_on_receipt: z.boolean().optional(),
+  track_piece_count: z.boolean().optional(),
 });
 const InventoryUnitSchema = z.object({ stock_item_id: z.string(), unit_name: z.string(), factor_num: decimal, factor_den: decimal });
 const InventoryPriceSchema = z.object({
@@ -511,7 +523,13 @@ const lenientUnit = z.string();
 const positive = decimal.refine((v) => /^[0-9]+$/.test(v) && BigInt(v) > 0n);
 const nonZero = signedDecimal.refine((v) => /^-?[0-9]+$/.test(v) && BigInt(v) !== 0n);
 export const InventoryElementsLenient = {
-  item: InventoryItemSchema.extend({ kind: z.string(), stock_unit: lenientUnit }),
+  // 08d Dp-15 (AD-12 parity with parseItem): a non-boolean flag is ignored (read as absent), the item kept
+  item: InventoryItemSchema.extend({
+    kind: z.string(),
+    stock_unit: lenientUnit,
+    must_weigh_on_receipt: z.boolean().optional().catch(undefined),
+    track_piece_count: z.boolean().optional().catch(undefined),
+  }),
   unit: InventoryUnitSchema.extend({ factor_num: positive, factor_den: positive }),
   price: InventoryPriceSchema.extend({ kind: z.string(), stock_unit: lenientUnit, stock_qty_num: positive, stock_qty_den: positive }),
   yield: InventoryYieldSchema.extend({ yield_bp: int.min(1).max(50_000) }), // 08a I8 range
@@ -532,6 +550,9 @@ export const BranchConfigSnapshotSchemaV4 = BranchConfigSnapshotSchemaV4Base.ext
   billing: SnapshotBillingSchema.optional(),
   // ⚠️ Changed by 08b v1.0 (01a A-3, B15 c): stored and hashed raw; nothing on the hub reads it until 08c (M-5)
   inventory: z.unknown().optional(),
+  // ⚠️ Changed by 08c (01a row A-2; 08 C11a; AD-5): the tenant's Meal people, names only (the phone never leaves the
+  // cloud); archived people kept with active: false. Optional, elements .passthrough(); absent → an empty list.
+  meal_people: z.array(z.object({ meal_person_id: z.string(), name: z.string(), active: z.boolean() }).passthrough()).optional(),
 });
 
 export { BUSINESS_DAY_END_LOCAL_MS_DEFAULT } from '@pos/domain';
@@ -541,6 +562,9 @@ export const HUB_ENGINE_SETTING_DEFAULTS = Object.freeze({
   ready_window_ms: 60_000,
   kds_offline_ms: 30_000,
   takeaway_slip_on_send: true,
+  // ⚠️ Changed by 08d v1.0 (01a row A-1; 08 Part D S16): the daily sheet's variance thresholds when the key is absent
+  inventory_variance_pct_bp: 300,
+  inventory_variance_value_minor: 50_000,
 } as const);
 
 export type BranchConfigSnapshotV4 = z.infer<typeof BranchConfigSnapshotSchemaV4>;

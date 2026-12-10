@@ -20,6 +20,7 @@ export interface BIds {
   modifierGroupId: string;
   dealId: string;
   recipeId: string; // 08b AD-2
+  mealPersonId: string; // 08c §6.8
   roleId: string;
   staffId: string;
   refreshToken: string;
@@ -159,6 +160,10 @@ export const ROUTE_CASES: Record<string, (ids: BIds) => { url: string; payload?:
   'GET /v1/admin/recipes/:recipe_id': (ids) => ({ url: `/v1/admin/recipes/${ids.recipeId}` }),
   'POST /v1/admin/recipes/:recipe_id/publish': (ids) => ({ url: `/v1/admin/recipes/${ids.recipeId}/publish`, payload: { expected_version: 'stale' } }), // 08b §6.5 (AD-2)
   'PATCH /v1/admin/recipes/:recipe_id': (ids) => ({ url: `/v1/admin/recipes/${ids.recipeId}`, payload: { expected_version: 'stale', archived: true } }), // 08b §6.6 (AD-2)
+  // 08c §6.8 (C11a)
+  'GET /v1/admin/meal-people': () => ({ url: '/v1/admin/meal-people' }),
+  'POST /v1/admin/meal-people': () => ({ url: '/v1/admin/meal-people', payload: { name: 'Abbu', phone: '+923001234567' } }),
+  'PATCH /v1/admin/meal-people/:meal_person_id': (ids) => ({ url: `/v1/admin/meal-people/${ids.mealPersonId}`, payload: { archived: true } }),
   'GET /v1/admin/modifier-groups': () => ({ url: '/v1/admin/modifier-groups' }),
   'POST /v1/admin/modifier-groups': (ids) => ({
     url: '/v1/admin/modifier-groups',

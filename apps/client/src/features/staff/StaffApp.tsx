@@ -13,6 +13,7 @@ import { BindingHeader } from '../alerts/BindingHeader';
 import { BillScreen, billRefOfSearch } from '../billing/BillScreen';
 import { ShiftRoute } from '../desk/shift/ShiftRoute';
 import { ManagerRoute } from '../desk/manager/ManagerRoute';
+import { InventoryScreen } from '../inventory/InventoryScreen';
 import { PhoneRoute } from '../desk/devices/PhoneRoute';
 import { Inbox, inboxUnseen } from '../alerts/Inbox';
 import { DeskAlertStrip, deskStripRows, deskToPay, InStrip, requestCount, subscribeDeskToPay } from '../alerts/DeskStrip';
@@ -1481,6 +1482,8 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
         answerPath={phone ? '/approve' : '/requests'}
       />
     );
+  } else if (path === '/inventory' && has('inventory')) {
+    page = <InventoryScreen />; // 08 Part D §8.1 (08d u1): 05a screen key `inventory`
   } else if (path === '/audit' && showAudit) {
     page = <AuditLog />;
   } else if (path === '/devices' && showDevices) {
@@ -1698,7 +1701,8 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     // close, the trail, Today so far, the lists, My shift, the bills — those screens list or count every alert
     // themselves (it still sounds, the badge counts it); a waiter's call cards on the table / order screens stay (01d)
     me !== null && opened === null && !switching && !((phone || device.type === 'phone') && PHONE_NO_FLOAT.has(path)) ? (
-      <Banners banners={freshBanners} nowMs={nowMs} lockOnly={false} variant={phone ? 'phone' : portrait ? 'wide' : 'side'} counterScreens={profileScreens} onOpen={(r) => tap(r, 'banner')} onOpenInbox={() => navigate('/inbox')} />
+      // ⚠️ 01d v1.3.29 #134 (QA18-1): a phone — by its size or its device (Imran's phone in a wide window) — shows one card
+      <Banners banners={freshBanners} nowMs={nowMs} lockOnly={false} variant={phone ? 'phone' : portrait ? 'wide' : 'side'} single={phone || device.type === 'phone'} counterScreens={profileScreens} onOpen={(r) => tap(r, 'banner')} onOpenInbox={() => navigate('/inbox')} />
     ) : null;
   const body = (
     <div key={lang} className={`pu v-brand staff${phone ? ' phone' : ''}`} lang={lang} dir={lang === 'ur' ? 'rtl' : 'ltr'} data-theme="light">

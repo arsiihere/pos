@@ -124,6 +124,8 @@ export interface TrailRow {
   on?: boolean;
   /** ⚠️ 05 v1.0.50 QD-13 (R3-21): an advance row's recipient by name (null: not known) */
   to?: string | null;
+  /** ⚠️ 05 v1.0.79 QA18-10: a free-item row's line (`order_item_id`) — a Comp removed nets against that line's comp */
+  item?: string;
 }
 
 /** G-5: every day-close guard at once (read-only) */

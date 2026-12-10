@@ -256,6 +256,11 @@ export type WsPrintedLines = z.infer<typeof WsPrintedLines>;
 export const WsNotPrintedLines = z.object({ type: z.literal('not_printed_lines'), station_id: Id, order_item_ids: z.array(Id), printer_name: z.string() });
 export type WsNotPrintedLines = z.infer<typeof WsNotPrintedLines>;
 
+// ⚠️ 03c v1.0.30 PQ18-15 (QA18-15): a kitchen / reprint job cancelled as empty because its lines were finished on a kitchen
+// screen — no paper will ever come; the Pass says "No ticket · done on screen" (never "Not printed · <printer>")
+export const WsNoTicketLines = z.object({ type: z.literal('no_ticket_lines'), station_id: Id, order_item_ids: z.array(Id) });
+export type WsNoTicketLines = z.infer<typeof WsNoTicketLines>;
+
 // ⚠️ 03c v1.0.22 PQ10-4 (05 v1.0.65 QA10-9, QA10-10): a print job's final state (a slip, a check bill, a receipt, a kitchen ticket) —
 // its ack ('printed') or a failed send ('not_printed', 03c's one rule) — to the staff sockets, so the screen that queued
 // it ends its "printing" toast / line with the final state, live. Ids and the printer's name only.
@@ -324,6 +329,7 @@ export const WsServerMessage = z.discriminatedUnion('type', [
   WsStationNotice,
   WsPrintedLines,
   WsNotPrintedLines,
+  WsNoTicketLines,
   WsPrintJob,
   WsDeviceProfile,
   WsBillHold,

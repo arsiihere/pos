@@ -108,6 +108,12 @@ describe('cross-tenant', () => {
       `INSERT INTO recipes (tenant_id, recipe_id, owner_type, owner_id, created_at, updated_at) VALUES ($1, $2, 'menu_item', $3, 0, 0)`,
       [f.other.tenantId, recipeId, itemId],
     );
+    const mealPersonId = 'B-MEAL-PERSON-0000000000001'; // 08c §6.8
+    await cloud.pool.query(
+      `INSERT INTO meal_people (tenant_id, meal_person_id, name, phone, created_by, created_at, updated_at)
+       VALUES ($1, $2, 'B person', '+923009999999', $3, 0, 0)`,
+      [f.other.tenantId, mealPersonId, f.other.userId],
+    );
     const staff = await cloud.pool.query<{ staff_id: string }>(`SELECT staff_id FROM staff WHERE tenant_id = $1 ORDER BY staff_id`, [
       f.other.tenantId,
     ]);
@@ -133,6 +139,7 @@ describe('cross-tenant', () => {
       modifierGroupId,
       dealId,
       recipeId,
+      mealPersonId,
       roleId: roles.rows[0]!.role_id,
       staffId: staff.rows[0]!.staff_id,
       refreshToken: loginB.json().data.refresh_token as string,
@@ -156,6 +163,8 @@ describe('cross-tenant', () => {
       ids.modifierGroupId,
       ids.dealId,
       ids.recipeId,
+      ids.mealPersonId,
+      '+923009999999', // 08c C11a: B's phone never reaches A
       ...staff.rows.map((row) => row.staff_id),
       ...roles.rows.map((row) => row.role_id),
     ];
@@ -285,6 +294,19 @@ describe('cross-tenant', () => {
     expect(foreignPoint.statusCode).toBe(404);
     expect(foreignPoint.json().error).toMatchObject({ code: 'POINT_NOT_FOUND', details: { point_id: ids.pointId } });
     expect(stringsIn(foreignPoint.json()).filter((s) => bIds.includes(s))).toEqual([ids.pointId]);
+
+    // 08c §6.8: the sweep sends no Idempotency-Key (400 first); with one, B's meal person answers 404 at the
+    // tenant-level row lock, echoing only the id sent (never B's name or phone), nothing written.
+    const foreignPerson = await cloud.app.inject({
+      method: 'PATCH',
+      url: `/v1/admin/meal-people/${ids.mealPersonId}`,
+      ...owner(f),
+      payload: { archived: true },
+    });
+    expect(foreignPerson.statusCode).toBe(404);
+    expect(foreignPerson.json().error).toMatchObject({ code: 'MEAL_PERSON_NOT_FOUND', details: { meal_person_id: ids.mealPersonId } });
+    expect(stringsIn(foreignPerson.json()).filter((s) => bIds.includes(s))).toEqual([ids.mealPersonId]);
+    expect((await cloud.pool.query(`SELECT archived_at FROM meal_people WHERE meal_person_id = $1`, [ids.mealPersonId])).rows[0].archived_at).toBeNull();
 
     // 01a §6.16: B's item on A's own branch stops at the tenant-level item lock; B's station at the scoped read.
     const foreignItem = await cloud.app.inject({

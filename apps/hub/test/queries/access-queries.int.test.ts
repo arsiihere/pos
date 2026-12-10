@@ -54,7 +54,13 @@ describe('access queries', () => {
       point_id: null,
       access: 'listed',
       people: [{ staff_id: 'S_CASH', display_name: 'Cashier' }],
-      screens: ['dine_in', 'takeaway', 'parking', 'manager'],
+      screens: [
+        'dine_in',
+        'takeaway',
+        'parking',
+        'manager',
+        'inventory', // [08d P0.5] seventh screen key (G-1/G-2)
+      ],
       profile_version: 0,
       needs_review: false,
       paired_at: hub.clock.branchNow(),
@@ -139,6 +145,8 @@ describe('access queries', () => {
     expect(oneRoster.json().data).toEqual({
       staff: [{ staff_id: 'S_ONLY', display_name: 'Only', locked_until: null, responsibilities: [] }],
       active_session: null,
+      // 08c G-3 (a): additive field, the no-PIN people (ids + names); none in this directory.
+      no_pin_staff: [],
     });
 
     const hub = await open(await manyStaff(30));

@@ -111,7 +111,7 @@ function applyOrders(tx: Database.Database, event: PosEvent): void {
     }
 
     case 'ItemAdded':
-      return applyAdded(tx, event.payload as ItemAddedPayload, at);
+      return applyAdded(tx, event.payload as ItemAddedPayload, at, event.seq); // ⚠️ 08c (02b row O-3): + added_seq
     case 'ItemRemoved':
       return applyRemoved(tx, event.payload as ItemRemovedPayload);
     case 'ItemVoided':
@@ -289,7 +289,8 @@ function billKey(tx: Database.Database, p: OrderPlacedPayload): string | null {
 }
 
 // §5 `order_lines` row from the ItemAdded copy (01c §4.3 + C-1); zone-served line → zone count − (§3.10).
-function applyAdded(tx: Database.Database, p: ItemAddedPayload, at: number): void {
+// ⚠️ Changed by 08c (02b row O-3): `seq` = this ItemAdded's seq, kept as added_seq by the same INSERT (the first copy wins).
+function applyAdded(tx: Database.Database, p: ItemAddedPayload, at: number, seq: number): void {
   const units = lineUnits(tx, p);
   const zoneServed = p.served_from_zone_id !== null;
   // §3.3 food line: engine line (station, not a deal; 03a isEngineLine) ∧ not zone-served ∧ ¬is_ready_item.
@@ -299,8 +300,8 @@ function applyAdded(tx: Database.Database, p: ItemAddedPayload, at: number): voi
     `INSERT INTO order_lines (order_item_id, order_id, parent_order_item_id, line_kind, item_id, deal_id, name, sale_unit,
                               quantity, units, line_total_minor, refundable_minor, return_of, served_from_zone_id, added_at,
                               is_food, kitchen_note, options_json, station_id, option_quantity, tax_profile_id, unit_price_minor, part_of,
-                              option_id, deal_part_id, option_refs_json)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                              option_id, deal_part_id, option_refs_json, added_seq)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (order_item_id) DO NOTHING`,
   ).run(
     p.order_item_id,
@@ -336,6 +337,8 @@ function applyAdded(tx: Database.Database, p: ItemAddedPayload, at: number): voi
     p.option_id,
     p.deal_part_id,
     p.options.length === 0 ? null : JSON.stringify(p.options.map((o) => ({ option_id: o.option_id, quantity: o.quantity }))),
+    // ⚠️ Changed by 08c (02b row O-3, 08 C17): the seq of the ItemAdded copy this row keeps
+    seq,
   );
   if (inserted.changes === 1 && zoneServed && p.item_id !== null) {
     tx.prepare('UPDATE zone_stock SET on_hand = on_hand - ? WHERE zone_id = ? AND item_id = ?').run(units, p.served_from_zone_id, p.item_id);

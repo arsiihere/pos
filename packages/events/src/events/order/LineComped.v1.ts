@@ -1,3 +1,4 @@
+import { COMP_CATEGORIES, CONSUMER_KINDS } from '@pos/domain';
 import { z } from 'zod';
 import { defineEvent } from '../../registry.js';
 
@@ -12,6 +13,11 @@ export const LineCompedPayload = z
     requester_staff_id: z.string(),
     alert_id: z.string().nullable(),
     approver_staff_id: z.string().nullable(),
+    // ⚠️ Changed by 08c (02b row O-1 (1), 08 C§6.7, C9, C11): additive at v1, no version bump (R29); absent on an older
+    // event reads as 'other' / no eater.
+    comp_category: z.enum(COMP_CATEGORIES).optional(),
+    consumed_by: z.string().nullable().optional(),
+    consumed_by_kind: z.enum(CONSUMER_KINDS).nullable().optional(),
   })
   .strict();
 export type LineCompedPayload = z.infer<typeof LineCompedPayload>;

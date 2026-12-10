@@ -111,3 +111,21 @@ describe('[03c v1.0.22 PQ10-2] not printed, live', () => {
     expect(p.has('C')).toBe(true);
   });
 });
+
+// ⚠️ 03c v1.0.30 PQ18-15 (QA18-15): Token 2's karahi fired with the kitchen printer off ("Not printed · Kitchen printer"),
+// the Karahi cook marked it Done on the KDS and its job was cancelled — the Pass kept "Not printed · Kitchen printer".
+describe('[03c v1.0.30 PQ18-15] QA18-15: no ticket, done on screen', () => {
+  it('not_printed_lines → no_ticket_lines reads "No ticket · done on screen", never "Not printed"; the catch-up no_ticket the same', () => {
+    stop = registerPrintSlots();
+    publishFrame(catchUp({ kds_printed: { order_item_ids: [], not_printed: [], printing: ['S-T'] } }));
+    publishFrame({ type: 'not_printed_lines', station_id: 'S-T', order_item_ids: ['K2'], printer_name: 'Kitchen printer' });
+    expect(lineTags(line('K2'))).toEqual([{ key: 'not_printed', label: 'Not printed · Kitchen printer' }]);
+    const seen = changes();
+    publishFrame({ type: 'no_ticket_lines', station_id: 'S-T', order_item_ids: ['K2'] });
+    expect(seen.count()).toBe(1);
+    expect(lineTags(line('K2'))).toEqual([{ key: 'no_ticket', label: 'No ticket · done on screen' }]);
+    seen.off();
+    publishFrame(catchUp({ kds_printed: { order_item_ids: [], not_printed: [{ printer_name: 'Kitchen printer', order_item_ids: ['K3'] }], printing: ['S-T'], no_ticket: ['K3'] } }));
+    expect(lineTags(line('K3'))).toEqual([{ key: 'no_ticket', label: 'No ticket · done on screen' }]);
+  });
+});
