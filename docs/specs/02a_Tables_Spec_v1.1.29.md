@@ -2,7 +2,7 @@
 
 ## QA round 21 fixes (one table state, the earliest promise, tablet text) — v1.1.29
 
-⚠️ Changed by v1.1.29 (lead rulings on QA21, 2026-12-11, `docs/reviews/00-qa21.md`, K rows; lane `lane-05/dine-qa21`). On v1.1.28. With 02b v1.0.56. **No new command, event, error code or migration.** Additive `table-map` tile fields only (R29): `handed_units`, `cooking_rounds`; `next_promise_ms` changes meaning (DN-87).
+⚠️ Changed by v1.1.29 (lead rulings on QA21, 2026-12-11, `docs/reviews/00-qa21.md`, K rows; lane `lane-05/dine-qa21`). On v1.1.28. With 02b v1.0.56, 03b v1.0.35. **No new command, event, error code or migration.** Additive `table-map` tile fields only (R29): `handed_units`, `cooking_rounds`; `next_promise_ms` changes meaning (DN-87).
 
 | Row | QA21 | Rule | Where | Tests |
 |---|---|---|---|---|

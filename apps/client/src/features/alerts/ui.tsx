@@ -7,7 +7,7 @@ import { fill } from '../../i18n/en';
 import type { Resolution } from '../staff/api';
 import { ShellContext } from '../staff/shell/hooks';
 import { amountText, billChip, cardAmountText, closedText, discountOfTotalText, escalationDueAt, familyText, fromDayText, reasonText, stepTag, tableLabel, timeText, titleText } from './labels';
-import { helpText03b, is03bKind, printSkipAction, readyTitle03b, type PrintSkipDismiss } from './labels-03b';
+import { helpText03b, is03bKind, printSkipAction, readyTitle03b, servedTitle03b, type PrintSkipDismiss } from './labels-03b';
 import { isSilent } from './sounds';
 import type { AlertRow } from './store';
 import { RequestFactsLine } from './request-facts';
@@ -305,7 +305,8 @@ export function tableOf(row: { lock: AlertLock; card?: AlertCard | undefined }):
  * already reads "G2 · 3 dishes" (labels-03b `readyTitle03b`) shows none, so the table is never named twice.
  */
 export function chipOf(row: { kind: string; lock: AlertLock; card?: AlertCard | undefined }): string | null {
-  return readyTitle03b(row) !== null ? null : tableOf(row);
+  // ⚠️ 03b v1.0.35 KQ21-27: a served card's title "Food handed to you · T8" names it too
+  return readyTitle03b(row) !== null || servedTitle03b(row) !== null ? null : tableOf(row);
 }
 
 function requesterOf(row: { kind?: string; lock: AlertLock; card?: AlertCard | undefined }): string | null {
@@ -460,7 +461,7 @@ export function OpenCard({
   // title does not already say it (a void on "Token 6" read only "Void request")
   const bill = billChip(row.card ?? row.lock);
   // ⚠️ 05 v1.0.76 QA17 NIT 25: a token's card has its chip like every other card ("Token 8"), its title then without it
-  const table = readyTitle03b(row) !== null ? null : (tableOf(row) ?? bill);
+  const table = readyTitle03b(row) !== null || servedTitle03b(row) !== null ? null : (tableOf(row) ?? bill);
   const shown = table !== null && table === bill && tableOf(row) === null ? title.split(' · ').filter((part) => part !== bill).join(' · ') || title : title;
   const amount = row.card?.details?.amount;
   const det = detailLine(row.card, false);

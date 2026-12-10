@@ -2,7 +2,7 @@
 
 ## QA round 21 fixes (tablet order panel, dialogs) — v1.0.56
 
-⚠️ Changed by v1.0.56 (QA21 K rows, `docs/reviews/00-qa21.md`; lane `lane-05/dine-qa21`). On v1.0.55. With 02a v1.1.29. **No new command, event, error code or migration; client only.**
+⚠️ Changed by v1.0.56 (QA21 K rows, `docs/reviews/00-qa21.md`; lane `lane-05/dine-qa21`). On v1.0.55. With 02a v1.1.29, 03b v1.0.35. **No new command, event, error code or migration; client only.**
 
 | Row | QA21 | Rule | Where | Tests |
 |---|---|---|---|---|

@@ -1449,6 +1449,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'alert.ready_to_serve.lock': 'پیش کرنے کو تیار · {table} · {point}',
   'alert.served_card.card': 'کھانا آپ کے حوالے · {identifier} — میز پر رکھ کر ”پیش“ ٹیپ کریں',
   'alert.served_card.lock': 'کھانا حوالے ہو گیا · {table}',
+  'alert.served_card.title': 'کھانا آپ کے حوالے · {identifier}', // ⚠️ 03b v1.0.35 KQ21-27 (QA21-27)
   'alert.kds_offline.card': '{station} اسکرین بند',
   'alert.kds_offline.lock': 'کچن اسکرین بند',
   'alert.kds_offline.help': 'اس کے ٹکٹ پاس ٹیبلٹ پر ہیں۔ اسکرین کی تار اور بجلی چیک کریں۔',

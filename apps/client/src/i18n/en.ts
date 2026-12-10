@@ -2947,6 +2947,7 @@ export const en = {
   'alert.ready_to_serve.lock': 'Ready to serve · {table} · {point}',
   'alert.served_card.card': "Food handed to you · {identifier} — tap Served when it's on the table",
   'alert.served_card.lock': 'Food handed over · {table}',
+  'alert.served_card.title': 'Food handed to you · {identifier}', // ⚠️ 03b v1.0.35 KQ21-27 (QA21-27): the toast / inbox title names the table
   'alert.kds_offline.card': '{station} screen offline',
   'alert.kds_offline.lock': 'Kitchen screen offline',
   'alert.kds_offline.help': "Its tickets are on the Pass tablet. Check the screen's cable and power.",
