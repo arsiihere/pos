@@ -301,7 +301,7 @@ function goToPass(target: AlertLinkTarget, deps: TapDeps): void {
     clearTimeout(timer);
   };
   const look = () => {
-    if (done || deps.isCurrent?.() === false) return;
+    if (done) return; // (no isCurrent here: this tap's own navigation is a route change, as for glowOnArrival)
     const card = passPlace(target);
     if (card === null) return;
     end();
