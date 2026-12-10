@@ -190,6 +190,10 @@ const HOLD_BEAT_MS = 3_000;
 export const OUTAGE_CLOSE_MS = 10_000;
 /** ⚠️ 00 v1.16 CR-3 / CR-8: the frames of one commit arrive within a few ms — one re-read of the open bill per burst */
 export const LIVE_BURST_MS = 50;
+/** ⚠️ 05 v1.0.81 QA21-5 (MAJOR): a receipt the printer has not confirmed within this long is "Not printed" on the done
+ *  screen, which then stays (no jump to the next bill) until the cashier moves on — a printer gone from the network
+ *  takes the hub about a minute to give up; the cashier must know while the customer is still there */
+export const RECEIPT_CONFIRM_MS = 5_000;
 
 /** ⚠️ 05 v1.0.48 QB-12 (R2-2): a refused refund — the credit note is issued (written), only the money is not given back;
  *  never "Not paid — nothing was taken" */
@@ -1084,6 +1088,15 @@ export function DeskScreen(p: DeskScreenProps) {
   useEffect(() => {
     if (seg === 'paid') void refreshPaid();
   }, [seg, q, refreshPaid]);
+  // ⚠️ 05 v1.0.81 QA21-5: while a Paid row says Not printed the list is read again (DOC_CHECK_MS), so a late print clears it
+  const paidUnprinted = seg === 'paid' && (paidRows ?? []).some((r) => r.invoices.some((iv) => iv.receipt_not_printed === true));
+  const refreshPaidRef = useRef(refreshPaid);
+  refreshPaidRef.current = refreshPaid;
+  useEffect(() => {
+    if (!paidUnprinted) return;
+    const id = setInterval(() => void refreshPaidRef.current(), DOC_CHECK_MS);
+    return () => clearInterval(id);
+  }, [paidUnprinted]);
   // ⚠️ 05 v1.0.50 QD-13 (R3-19): a paid bill's wallet payments — their reference and to-verify state (one read)
   const [paidVerify, setPaidVerify] = useState<Record<string, { reference: string | null; state: VerifyState }>>({});
   const openPaid = async (r: DeskTodayRow, invoice_id?: string): Promise<boolean> => {
@@ -1880,6 +1893,19 @@ export function DeskScreen(p: DeskScreenProps) {
       (st) => setDone((d) => (d !== null && d.ref === doneRef && st.state !== 'ok' ? { ...d, printed: st } : d)),
     );
   }, [receiptOpen, doneRef, data]);
+  // ⚠️ 05 v1.0.81 QA21-5: no printer's word within RECEIPT_CONFIRM_MS of Paid → "Not printed · <printer>" (the follow goes
+  // on: a late print still turns it "Printed on <printer>")
+  const donePrinting = done !== null && done.printed.state === 'ok' ? done.at : null;
+  useEffect(() => {
+    if (donePrinting === null) return;
+    const id = setTimeout(
+      () => setDone((d) => (d !== null && d.at === donePrinting && d.printed.state === 'ok' ? { ...d, printed: { state: 'failed', error: 'unconfirmed', printer: d.printed.printer ?? null } } : d)),
+      Math.max(0, RECEIPT_CONFIRM_MS - (p.now() - donePrinting)),
+    );
+    return () => clearTimeout(id);
+  }, [donePrinting]);
+  const printedRef = useRef<ReceiptState['state'] | null>(null);
+  printedRef.current = done?.printed.state ?? null;
 
   const checkReceiptRef = useRef(checkReceipt);
   checkReceiptRef.current = checkReceipt;
@@ -1940,6 +1966,12 @@ export function DeskScreen(p: DeskScreenProps) {
     const due = () => Math.max(0, 3000 - (p.now() - doneAt), JUMP_STILL_MS - (p.now() - pointerAtRef.current));
     const tick = () => {
       if (stayRef.current) return;
+      // ⚠️ 05 v1.0.81 QA21-5: never on to the next bill while the receipt is unconfirmed; Not printed stays
+      if (printedRef.current === 'failed') return;
+      if (printedRef.current === 'ok' && due() === 0) {
+        id = setTimeout(tick, 250);
+        return;
+      }
       const wait = due();
       if (wait > 0) id = setTimeout(tick, wait);
       else goNextRef.current();
@@ -2462,7 +2494,7 @@ export function DeskScreen(p: DeskScreenProps) {
         next={n === null ? null : idName(n.identifier)} // ⚠️ 05 v1.0.74 QA16 NIT: "Next bill: Token 9", never "#9"
         nextNone={n === null && allHeldElsewhere() ? t('billing.desk.next_all_held') : null} // ⚠️ 05 v1.0.74 QA16-6
         waitChange
-        nextIn={stayOnPaid ? null : Math.max(1, 3 - Math.floor((now - done.at) / 1000))}
+        nextIn={stayOnPaid || done.printed.state === 'failed' ? null : Math.max(1, 3 - Math.floor((now - done.at) / 1000))}
         onPrintTo={() => undefined}
         onReprint={() => act.current({ kind: 'print_again' })}
         onNext={goNext}

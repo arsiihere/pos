@@ -846,6 +846,25 @@ describe('[05 v1.0.81 QA21-1] split bill: each receipt has its own lines and ret
   });
 });
 
+// ⚠️ 05 v1.0.81 QA21-5 (MAJOR): a receipt that did not print looked printed on the Paid list — each receipt row carries
+// `receipt_not_printed` while its receipt is queued and no copy reached paper; once a copy prints it is gone
+describe('[05 v1.0.81 QA21-5] the Paid list marks a receipt not printed until a copy prints', () => {
+  it('queued, not acked → receipt_not_printed; acked → absent', async () => {
+    await start();
+    const b = await closedT7();
+    const inv = async () => {
+      const res = await hub.app.inject({ method: 'GET', url: '/queries/bills-today?state=paid', headers: { authorization: `Bearer ${cashier.token}`, 'x-session-token': cashier.sessionToken } });
+      expect(res.statusCode, res.body).toBe(200);
+      return (res.json() as { data: { bills: Array<{ bill_id: string | null; invoices: Array<Record<string, unknown>> }> } }).data.bills.find((x) => x.bill_id === b.bill_id)!.invoices[0]!;
+    };
+    expect(one(`SELECT COUNT(*) FROM bill_print_jobs WHERE doc_kind = 'receipt' AND ref_id = ?`, b.invoice_id)).toBe(1);
+    expect((await inv())['receipt_not_printed']).toBe(true);
+    const job = one(`SELECT job_id FROM bill_print_jobs WHERE doc_kind = 'receipt' AND ref_id = ?`, b.invoice_id) as string;
+    db().prepare('UPDATE print_jobs SET sent_at = ?, acked_at = ? WHERE job_id = ?').run(hub.clock.branchNow(), hub.clock.branchNow(), job);
+    expect((await inv())['receipt_not_printed']).toBeUndefined();
+  });
+});
+
 async function handlerStatementsOf(resource: string): Promise<number> {
   const counter = statementCounter(hub.deps.readDb);
   const headers = { authorization: `Bearer ${cashier.token}`, 'x-session-token': cashier.sessionToken };

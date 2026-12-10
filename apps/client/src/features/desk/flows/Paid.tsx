@@ -96,6 +96,12 @@ export function PaidRow({ r, sel, reopened, clock, onPick, invoice }: { r: DeskT
               {t('billing.desk.not_received_chip')}
             </Chip>
           )}
+          {/* ⚠️ 05 v1.0.81 QA21-5: a receipt no printer confirmed keeps "Not printed" on its row until a copy prints */}
+          {inv.receipt_not_printed === true && (
+            <Chip tone="warn" icon="warn">
+              <span data-not-printed={inv.invoice_ref}>{t('billing.desk.not_printed_chip')}</span>
+            </Chip>
+          )}
           {reopened && (
             <Chip tone="warn" icon="undo">
               {dt('paid.reopened')}
