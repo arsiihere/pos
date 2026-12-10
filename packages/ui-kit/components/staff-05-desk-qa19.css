@@ -1,0 +1,7 @@
+/* ⚠️ 05 v1.0.80 QA19-2 BLOCKER: a Manager tools page scrolls to its end by touch and by the wheel. The staff shell is a
+   fixed 100dvh box with overflow hidden (only list regions scroll, pulse-staff.css 4/4); the page itself had no scrolling
+   region, so Close the day's CLOSE box and button, and Closed days › DR's Shifts and Wallets to verify, sat below the
+   fold out of reach (only a focus jump moved the hidden overflow). The page is now that region: it fills the shell under
+   the top bar (flex 1, min-height 0, staff-05-desk.css) and scrolls on its own; a touch drag ends there (no bounce of
+   the shell). */
+.dk-root.dk-mgr > .dk-page { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }

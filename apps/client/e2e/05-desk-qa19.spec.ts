@@ -1,0 +1,183 @@
+import { expect, test, type Browser, type Page, type Route, type TestInfo } from '@playwright/test';
+import { closeAll, hub, LANGS, pairAs, t1RunsHere, type Lang } from './t1-support';
+
+// ⚠️ 05 v1.0.80 QA19-2 BLOCKER: the manager's phone — Close the day and Closed days › DR — scroll to their end by TOUCH
+// (and by the wheel), never by a focus jump. The shell is a fixed 100dvh box with overflow hidden ("only the list regions
+// scroll"); the Manager tools page had no scrolling region of its own, so the CLOSE box, its button and the report's
+// Shifts / Wallets to verify sat below the fold with nothing to scroll. Checked at the phone (390 × 844) and at QA19's
+// window (1568 × 711), with the day close all green and two card rows + the wallet row showing (the hub's reads are
+// shaped here: the shared e2e hub's day is never closed or settled by this file).
+
+const SIZES = [
+  { name: 'phone', width: 390, height: 844, touch: true },
+  { name: 'qa19-window', width: 1568, height: 711, touch: false },
+] as const;
+
+const RS = 100;
+const STAFF = { 'S-SANA': 'Sana', 'S-ALI': 'Ali', 'S-IMRAN': 'Imran' };
+
+/** the X report as a long day: two card methods, three wallets, eight shifts, petty cash, one wallet still to verify */
+function longDay(report: Record<string, unknown>): Record<string, unknown> {
+  const pay = (mode_name: string, rs: number) => ({ mode_name, in_minor: rs * RS, out_minor: 0, change_minor: 0 });
+  const shift = (staff_id: string, opened_at: number) => ({ staff_id, opened_at, closed_at: opened_at + 3_600_000, float_minor: 5_000 * RS, expected_minor: 9_468 * RS, counted_minor: 9_468 * RS, variance_minor: 0, signoff_state: null, skipped: false, not_received_minor: 0 });
+  const at = Number(report['issued_at'] ?? Date.now()) - 4 * 3_600_000;
+  return {
+    ...report,
+    open_bills: [],
+    pending_signoffs: [],
+    payments_by_mode: [pay('Cash', 13_566), pay('Card · HBL', 7_485), pay('Card · Meezan', 4_818), pay('Easypaisa', 397), pay('JazzCash', 1_290), pay('Raast', 754)],
+    takings_by_taker: [{ staff_id: 'S-SANA', amount_minor: 12_762 * RS }, { staff_id: 'S-ALI', amount_minor: 15_548 * RS }],
+    shifts: [0, 1, 2, 3, 4, 5, 6, 7].map((i) => shift(i % 2 === 0 ? 'S-SANA' : 'S-ALI', at + i * 1_800_000)),
+    unverified: { count: 1, amount_minor: 1_290 * RS, entries: [{ payment_id: 'P-QA19', mode_name: 'JazzCash', taken_by_staff_id: 'S-ALI', amount_minor: 1_290 * RS }] },
+  };
+}
+
+/** the hub's day-close reads, shaped: every row green, both card totals saved, one wallet to verify, one closed day */
+async function shapeReads(page: Page): Promise<void> {
+  let x: Record<string, unknown> | null = null;
+  await page.route('**/queries/x-report', async (route: Route) => {
+    const res = await route.fetch();
+    const body = (await res.json()) as { data: Record<string, unknown> };
+    const report = longDay(body.data['report'] as Record<string, unknown>);
+    x = report;
+    const data = { ...body.data, report, staff_names: { ...(body.data['staff_names'] as object), ...STAFF }, waiting: [], open_shifts: [], unbilled_orders: [], held_orders: [] };
+    delete (data as Record<string, unknown>)['kitchen_open'];
+    await route.fulfill({ response: res, json: { ...body, data } });
+  });
+  await page.route('**/queries/open-bills*', (route) => route.fulfill({ json: { data: { bills: [], as_of_seq: 1 } } }));
+  await page.route('**/queries/card-settlement*', (route) =>
+    route.fulfill({
+      json: {
+        data: [
+          { mode_id: 'card', name: 'Card · HBL', pos_total_minor: 7_485 * RS, typed_total_minor: 7_485 * RS, difference_minor: 0, flagged: false },
+          { mode_id: 'card_meezan', name: 'Card · Meezan', pos_total_minor: 4_818 * RS, typed_total_minor: 4_818 * RS, difference_minor: 0, flagged: false },
+        ],
+      },
+    }),
+  );
+  await page.route('**/queries/z-reports*', async (route) => {
+    const report = { ...(x ?? longDay({ issued_at: Date.now() })), kind: 'z', z_no: 1 };
+    const z = { business_date: String(report['business_date'] ?? '2026-12-10'), z_no: 1, report, staff_names: STAFF, print: null, closed_by_name: 'Imran' };
+    await route.fulfill({ json: { data: { reports: [z] }, meta: { next_cursor: null } } });
+  });
+}
+
+/** a fresh phone / window context: the phone one with touch, as a phone is */
+async function device(browser: Browser, size: (typeof SIZES)[number]) {
+  const context = await browser.newContext({ viewport: { width: size.width, height: size.height }, deviceScaleFactor: 1, hasTouch: size.touch, isMobile: size.touch });
+  return { context, page: await context.newPage() };
+}
+
+/** the Manager's own phone, signed in (t1-support's managerPhone; at a wide window the name is tapped first) */
+async function managerSignIn(page: Page, lang: Lang): Promise<void> {
+  const d = hub().devicesT1['managerPhone']!;
+  await pairAs(page, { ...d, device_type: 'phone' }, lang);
+  const pad = page.locator('.pin__keys');
+  await expect(async () => {
+    if (!(await pad.isVisible())) await page.locator('.who__t, [class*="who"] button, button').filter({ hasText: /Manager|مینیجر/ }).first().click({ timeout: 1_000 });
+    await expect(pad).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 20_000 });
+  for (const digit of '0123') await pad.locator('.btn', { hasText: new RegExp(`^${digit}$`) }).click();
+  await pad.locator('.btn--primary').click();
+  await expect(pad).toHaveCount(0);
+}
+
+/** a scroll by touch: a finger drag (CDP touch events; headless Chromium ignores a synthesized scroll gesture) */
+async function touchScroll(page: Page, dy: number): Promise<void> {
+  const cdp = await page.context().newCDPSession(page);
+  const vp = page.viewportSize()!;
+  const x = Math.round(vp.width / 2);
+  const y0 = Math.round(dy > 0 ? vp.height * 0.85 : vp.height * 0.25);
+  const step = Math.round(Math.min(Math.abs(dy), vp.height * 0.5) / 10) * Math.sign(dy);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: y0 }] });
+  for (let i = 1; i <= 10; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y0 - i * step }] });
+  // the finger rests before it lifts: no fling, the page moves by the drag
+  await page.waitForTimeout(250);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y0 - 10 * step }] });
+  await page.waitForTimeout(250);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await page.waitForTimeout(200);
+  await cdp.detach();
+}
+
+/** the report's scrolling region is at its end (nothing left below the fold) */
+async function atEnd(page: Page, from = '[data-day-report-no="1"]'): Promise<boolean> {
+  return page.evaluate((sel) => {
+    // the nearest region that scrolls (overflow auto / scroll) above the report, else the page
+    let m: Element | null = document.querySelector(sel)?.parentElement ?? null;
+    while (m !== null && !/auto|scroll/.test(getComputedStyle(m).overflowY)) m = m.parentElement;
+    m ??= document.querySelector('.dk-mgr > .dk-page');
+    return m !== null && m.scrollTop + m.clientHeight >= m.scrollHeight - 1;
+  }, from);
+}
+
+/** the route, once the shell has taken its first route (a hash set before it is overridden) */
+async function go(page: Page, hash: string): Promise<void> {
+  await expect(async () => {
+    await page.evaluate((h) => (window.location.hash = h), hash);
+    await expect(page.locator('.dk-mgr')).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 20_000 });
+}
+
+/** wholly inside the viewport and on top at its centre (nothing over it) */
+async function reachable(page: Page, what: string | { sel: string; title: string }): Promise<string> {
+  return page.evaluate((w) => {
+    const el = typeof w === 'string' ? document.querySelector(w) : ([...document.querySelectorAll(w.sel)].filter((e) => (e.querySelector('h3')?.textContent ?? '').includes(w.title)).pop() ?? null);
+    if (el === null) return 'missing';
+    const r = el.getBoundingClientRect();
+    if (r.top < 0 || r.bottom > window.innerHeight + 0.5 || r.left < 0 || r.right > window.innerWidth + 0.5) return `outside ${Math.round(r.top)}–${Math.round(r.bottom)} of ${window.innerHeight}`;
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return hit !== null && (hit === el || el.contains(hit)) ? 'ok' : `covered by ${hit?.className ?? 'nothing'}`;
+  }, what);
+}
+
+for (const lang of LANGS)
+  for (const size of SIZES) {
+    test(`[05 v1.0.80 QA19-2] Close the day and Closed days › DR scroll to their end by touch and wheel at ${size.width} × ${size.height} (${lang})`, async ({ browser }, info: TestInfo) => {
+      t1RunsHere(info, 120_000);
+      test.skip(info.project.name !== 'kiosk', 'one run: the viewports are set here');
+      const d = await device(browser, size);
+      try {
+        const page = d.page;
+        await shapeReads(page);
+        await managerSignIn(page, lang);
+        // Close the day: two card rows + the wallet row, every row green → the CLOSE zone below the fold
+        await go(page, '#/day-close');
+        await expect(page.locator('[data-card-method]')).toHaveCount(2, { timeout: 15_000 });
+        await expect(page.locator('[data-check-row="verify"], [data-verify-today]').first()).toBeAttached();
+        await expect(page.locator('#dk-close-word')).toBeAttached({ timeout: 15_000 });
+        const head = '.dk-mgr .dk-h h1';
+        expect.soft(await reachable(page, head), 'the page opens at its top').toBe('ok');
+        // the finger drags the page up: the CLOSE box and its button come into reach (no Tab, no focus jump)
+        for (let i = 0; i < 6 && (await reachable(page, '.dk-zone .tk-btn--danger')) !== 'ok'; i++) await touchScroll(page, 600);
+        expect.soft(await reachable(page, '#dk-close-word'), 'QA19-2: the CLOSE box by touch scroll').toBe('ok');
+        expect.soft(await reachable(page, '.dk-zone .tk-btn--danger'), 'QA19-2: the Close button by touch scroll').toBe('ok');
+        // and back to the top by touch (the header never stuck off screen)
+        for (let i = 0; i < 6 && (await reachable(page, head)) !== 'ok'; i++) await touchScroll(page, -600);
+        expect.soft(await reachable(page, head), 'QA19-2: back to the header by touch').toBe('ok');
+        // the wheel too (a kiosk / laptop)
+        await page.mouse.move(size.width / 2, size.height * 0.6);
+        for (let i = 0; i < 6 && (await reachable(page, '.dk-zone .tk-btn--danger')) !== 'ok'; i++) {
+          await page.mouse.wheel(0, 600);
+          await page.waitForTimeout(150);
+        }
+        expect.soft(await reachable(page, '.dk-zone .tk-btn--danger'), 'QA19-2: the Close button by the wheel').toBe('ok');
+
+        // Closed days › DR-0001: the report's last cards (Shifts, Wallets to verify) by touch scroll
+        await go(page, '#/days');
+        const report = page.locator('[data-day-report-no="1"]');
+        await expect(report).toBeVisible({ timeout: 15_000 });
+        await expect(report).toContainText(lang === 'ur' ? /JazzCash/ : /Wallets to verify[\s\S]*JazzCash/);
+        // the report's last card (Wallets to verify, QA18-9) comes into reach, and the page scrolls to its very end
+        const last = { sel: '[data-day-report-no="1"] section.b5-rc', title: lang === 'ur' ? 'تصدیق باقی والٹ' : 'Wallets to verify' };
+        await expect(page.locator(last.sel).filter({ hasText: last.title })).toHaveCount(1);
+        expect(await atEnd(page), 'the DR is longer than the screen (else this proves nothing)').toBe(false);
+        for (let i = 0; i < 12 && (await reachable(page, last)) !== 'ok'; i++) await touchScroll(page, 400);
+        expect.soft(await reachable(page, last), "QA19-2: the DR's Wallets to verify by touch scroll").toBe('ok');
+        for (let i = 0; i < 12 && !(await atEnd(page)); i++) await touchScroll(page, 400);
+        expect.soft(await atEnd(page), 'QA19-2: the DR scrolls to its end by touch').toBe(true);
+      } finally {
+        await closeAll(info, lang, d);
+      }
+    });
+  }

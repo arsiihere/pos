@@ -1,0 +1,96 @@
+// S35 f keeps node:* out of the browser code; this test reads the ui-kit CSS source from disk (vitest serves a
+// `.css?raw` import empty), as css-qa3.test.ts does
+/* eslint-disable no-restricted-imports */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+/* eslint-enable no-restricted-imports */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ReportDocInput } from '@pos/domain';
+import { flush, mount, type Mounted } from '../../../../test/dom';
+import { ShellContext } from '../../staff/shell/hooks';
+import { createManagerFixture, type ManagerFixture } from '../testing/manager-fake';
+import { ClosedDays } from './ClosedDays';
+
+// ⚠️ 05 v1.0.80 QA19-2 BLOCKER: the manager's phone — Close the day and Closed days › DR — scroll to their end.
+// (1) The page is the scrolling region (the shell is a fixed 100dvh box with overflow hidden): staff-05-desk-qa19.css.
+// (2) Closed days › DR: the open report stays mounted while the shell re-renders — it was read again and drawn empty
+//     on every new shell value (alerts, clock, online), so its list collapsed and the scroll jumped back to the top
+//     every few seconds; Shifts and Wallets to verify were never reached. The e2e proof: e2e/05-desk-qa19.spec.ts.
+
+const KIT = join(__dirname, '../../../../../../packages/ui-kit/components');
+const css = readFileSync(join(KIT, 'staff-05-desk-qa19.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+const STYLES = readFileSync(join(__dirname, '../styles.ts'), 'utf8');
+
+const report = (z_no: number): ReportDocInput => ({
+  kind: 'z',
+  z_no,
+  business_date: '2026-12-10',
+  issued_at: Date.UTC(2026, 11, 10, 12, 0),
+  currency_code: 'PKR',
+  sales: { invoice_count: 1, gross_minor: 0, discounts: { count: 0, value_minor: 0, by_reason: [], entries: [] }, service_charge_minor: 0, net_minor: 0, taxes: [], rounding_minor: 0, total_minor: 0 },
+  credits: { count: 0, value_minor: 0, by_reason: [] },
+  net_after_credits_minor: 2_817_800,
+  payments_by_mode: [],
+  comps: { value_minor: 0, voided_minor: 0, removals: { count: 0, value_minor: 0 } },
+  voids: [],
+  reopens: { count: 0, value_minor: 0, entries: [] },
+  petty_cash: [],
+  open_advances: [],
+  shifts: [],
+  variance_signoffs: [],
+  pending_signoffs: [],
+  takings_by_taker: [],
+  full_refunds: { count: 0, value_minor: 0 },
+  fiscal: { pending: 0, acked: 0, rejected: 0, not_required: 0 },
+  bills: { count: 1, average_minor: 0 },
+  open_bills: [],
+  carried_over: [],
+  brought_forward: [],
+  carried_forward: [],
+});
+
+let m: Mounted;
+let data: ManagerFixture;
+beforeEach(() => {
+  m = mount();
+  data = createManagerFixture();
+});
+afterEach(() => m.unmount());
+
+describe('[05 v1.0.80 QA19-2] the phone\'s Manager tools pages scroll to their end', () => {
+  it('the page under the top bar is the scrolling region (the shell itself never scrolls)', () => {
+    const rule = /\.dk-root\.dk-mgr > \.dk-page \{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(rule).toContain('overflow-y: auto');
+    expect(rule).toContain('overscroll-behavior: contain');
+    expect(STYLES).toMatch(/^import '\.\.\/\.\.\/\.\.\/\.\.\/\.\.\/packages\/ui-kit\/components\/staff-05-desk-qa19\.css';$/m);
+  });
+
+  it('Closed days › DR: a new shell value (alerts, clock, online) keeps the open report — never read again, never drawn empty', async () => {
+    data.closedDays = async () => ({ ok: true, data: { rows: [{ business_date: '2026-12-10', z_no: 1, net_minor: 2_817_800, cash_minor: 0, card_minor: 0, diff_minor: 0, closed_by: 'Imran', print: 'printed' as const, latest: true }], next_cursor: null } }) as never;
+    const asked: string[] = [];
+    const api = {
+      page: async (path: string) => {
+        asked.push(path);
+        return { ok: true, data: { data: { reports: [{ business_date: '2026-12-10', z_no: 1, staff_names: {}, print: null, report: report(1) }] }, next_cursor: null } };
+      },
+    };
+    const config = { config: () => null, snapshot: () => ({ currency_code: 'PKR' }), subscribe: () => () => {} };
+    const page = (shell: object) => (
+      <ShellContext.Provider value={shell as never}>
+        <ClosedDays data={data} online now={() => 0} utcOffsetMs={5 * 3_600_000} onNavigate={vi.fn()} toast={vi.fn()} />
+      </ShellContext.Provider>
+    );
+    m.render(page({ config, api }));
+    await flush(8);
+    const shown = m.container.querySelector('[data-day-report-no="1"]');
+    expect(shown).not.toBeNull();
+    expect(asked).toHaveLength(1);
+    // the shell re-renders: a new context value with the same transport
+    for (let i = 0; i < 3; i++) {
+      m.render(page({ config, api, online: i % 2 === 0 }));
+      expect(m.container.querySelector('[data-day-report-no="1"]'), 'QA19-2: the report is never drawn empty (its list would collapse to the top)').toBe(shown);
+      await flush(8);
+    }
+    expect(asked, 'QA19-2: read once').toHaveLength(1);
+  });
+});
