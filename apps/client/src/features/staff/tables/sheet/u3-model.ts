@@ -51,6 +51,16 @@ export function readyServe(orders: readonly SeatingOrder[], queued: ReadonlySet<
   return { lines, dishes };
 }
 
+/** ⚠️ 02a QA19-35: the ready dishes by name, as readyServe takes them ("1 × Lassi, 2 × Tikka"); '' when none */
+export function readyNames(orders: readonly SeatingOrder[]): string {
+  const out: string[] = [];
+  for (const o of seatingRounds(orders)) {
+    if (isHeld(o)) continue;
+    for (const l of o.lines) if (unservedFood(l) && l.stage === 'done' && !isWeightPending(l)) out.push(`${l.live_units} × ${l.name}`);
+  }
+  return out.join(', ');
+}
+
 export type PromiseBox =
   | { kind: 'late'; minutes: number; due_ms: number }
   /** ⚠️ 02a v1.1.20 DN-57 (QA14-13): `drinks` = the tile reads "Drinks ready" (only the counter's Ready-at-once lines) */

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SeatingLine, SeatingOrder } from '../../orders/contracts';
 import type { SheetAction, SheetModel } from './actions';
-import { promiseBox, readyServe, slotsOf } from './u3-model';
+import { readyNames, promiseBox, readyServe, slotsOf } from './u3-model';
 
 // 02a v1.1.15 §8 DN-22 (#113 – #115): the U3 sheet's promise box, ready lines and four fixed slots.
 
@@ -106,6 +106,13 @@ describe('[02a #114] the promise box: one number, Late → Ready → Bill asked 
     expect(promiseBox([t2], tile({ ready_units: 0, counter_ready_units: 0 }), NOW)).toEqual({ kind: 'together', at_ms: NOW + 4 * MIN, minutes: 4, karahi: false, held: false });
     // one of the two handed over, the other still at the Pass: 1 of 2
     expect(promiseBox([t2], tile({ ready_units: 1, counter_ready_units: 0 }), NOW)).toEqual({ kind: 'ready', dishes: 1, of: 2 });
+  });
+
+  // ⚠️ QA19-35: "2 dishes ready, take now" did not say which — the box names the ready dishes
+  it('[QA19-35] the ready dishes by name ("1 × lassi, 2 × tikka"), the ones the waiter takes now', () => {
+    const r = round('O1', [line('lassi', { stage: 'done' }), line('tikka', { stage: 'done', live_units: 2, units: 2, quantity: 2 }), line('karahi', { stage: 'cooking' })], { promise_ms: NOW + 4 * MIN });
+    expect(readyNames([r])).toBe('1 × lassi, 2 × tikka');
+    expect(readyNames([round('O2', [line('karahi', { stage: 'cooking' })])])).toBe('');
   });
 
   it('Late wins over everything: a fired food line not at the pass past its promise; minutes since the earliest late promise', () => {
