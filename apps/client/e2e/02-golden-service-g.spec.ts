@@ -17,6 +17,12 @@ async function tileText(page: Page, table: string): Promise<string> {
   await expect(tile).toBeVisible();
   return (await tile.innerText()).replace(/\s+/g, ' ');
 }
+/** the tablet's own floor reads `table` seated (before a network cut: under CI load its map read can trail the hub) */
+async function seatedOnTablet(page: Page, table: string): Promise<void> {
+  await expect.poll(() => tileText(page, table), `the tablet sees ${table} seated`).not.toMatch(/\bFree\b/);
+}
+/** the open sheet's Add slot (a seated table) */
+const addSlot = (page: Page) => ui.sheet(page).locator('[data-slot="add"] .dn-slot__main, button[data-slot="add"]').first();
 /** the table sheet reads `want` (or never `not`), then closes back to the floor */
 async function sheetSays(page: Page, table: string, o: { want: string; not?: string[] }): Promise<void> {
   await ui.openTable(page, table, floorOf(table));
@@ -85,9 +91,11 @@ test('[golden service 32 · QA19-33] a round queued offline, its bill paid meanw
   await ui.addItem(t, 'Naan', 1);
   await ui.send(t);
   await expect.poll(() => ordersOn('T9').length, 'T9 has its first round').toBe(1);
+  await seatedOnTablet(t, 'T9');
   // 1. the tablet off the network
   await net.cut();
   await ui.openTable(t, 'T9', floorOf('T9'));
+  await expect(addSlot(t), 'T9\'s Add slot').toBeVisible({ timeout: 15_000 });
   await ui.startRound(t);
   await ui.addItem(t, 'Kheer', 1);
   await t.getByRole('button', { name: /^(Send to kitchen|Send)/ }).first().click();
@@ -133,11 +141,10 @@ test('[golden service 33 · QA19-5] a queued round sent on reconnect: the dialog
   await ui.addItem(t, 'Naan', 1);
   await ui.send(t);
   await expect.poll(() => ordersOn('T7').length, 'T7 has its first round').toBe(1);
-  // the tablet's own floor reads T7 seated before the cut (under load its map read can trail the hub)
-  await expect.poll(() => tileText(t, 'T7'), 'the tablet sees T7 seated').not.toMatch(/\bFree\b/);
+  await seatedOnTablet(t, 'T7');
   await net.cut();
   await ui.openTable(t, 'T7', floorOf('T7'));
-  await expect(ui.sheet(t).locator('[data-slot="add"] .dn-slot__main, button[data-slot="add"]').first(), 'T7\'s Add slot').toBeVisible({ timeout: 15_000 });
+  await expect(addSlot(t), 'T7\'s Add slot').toBeVisible({ timeout: 15_000 });
   await ui.startRound(t);
   await ui.addItem(t, 'Kheer', 1);
   await t.getByRole('button', { name: /^(Send to kitchen|Send)/ }).first().click();
