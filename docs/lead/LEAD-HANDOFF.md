@@ -1,4 +1,4 @@
-# Lead handoff — restaurant POS (arsiihere/pos) — 10 Dec 2026, 19:45 PKT
+# Lead handoff — restaurant POS (arsiihere/pos) — updated 10 Dec 2026, 22:45 PKT
 
 Read this whole file before answering the owner. It replaces a very long chat.
 
@@ -25,10 +25,10 @@ gh api -X PUT repos/arsiihere/pos/pulls/N/merge -f merge_method=rebase   # main:
 - Never: bypass hooks, change CI unless the owner asks, edit a merged migration (new additive migration = next free number), run `pnpm test:perf` in the cloud, commit secrets.
 
 ## 3. State now
-- `module-02b-tk` = **7b6a2586** (contains: QA17 + QA18 fixes, CI golden split, 08c food cost, 08d inventory part 1, 08 v1.4.3 docs, 08 cross-spec rows, QA18 kitchen timing 03a v1.2.20).
+- `module-02b-tk` = **6ac25bd0** (QA19 fixes merged as #696: desk, orders, Pass, engine; golden chunks g (engine) + h (orders)). Before that 7b6a2586 (contains: QA17 + QA18 fixes, CI golden split, 08c food cost, 08d inventory part 1, 08 v1.4.3 docs, 08 cross-spec rows, QA18 kitchen timing 03a v1.2.20).
 - `main` = **8d38d7ae** (old checkpoint; next checkpoint after a clean QA round).
 - Next free migrations: **hub 0044, cloud 0030**.
-- Spec newest versions on module: 00 Foundation v1.18, 00 HPA v1.18, 01 Setup v2.16, 01b v1.18, 01c v1.7, 01d v1.3.30, 02a v1.1.27, 02b v1.0.54, 03a v1.2.20, 03b v1.0.33, 03c v1.0.30, 04 v1.0.9, 05 v1.0.79, 05a v1.0.13, 05b v1.0.1, 05c v0.2, 08 v1.4.3. Rule for lanes: **next free number on top of the module's newest at their final merge**; whoever merges second renumbers.
+- Spec newest versions on module: 00 Foundation v1.18, 00 HPA v1.18, 01 Setup v2.16, 01b v1.18, 01c v1.7, 01d v1.3.31, 02a v1.1.28, 02b v1.0.55, 03a v1.2.21, 03b v1.0.34, 03c v1.0.31, 04 v1.0.9, 05 v1.0.80, 05a v1.0.13, 05b v1.0.1, 05c v0.2, 08 v1.4.3. Rule for lanes: **next free number on top of the module's newest at their final merge**; whoever merges second renumbers.
 - CLAUDE.md conventions: statement pins = pre-08c + 3; use `SCREEN_KEYS.length` (7, `inventory` is 7th), never hardcode.
 - CI: gate.yml (PRs / pushes) + lane-e2e.yml (lane pushes); kiosk 6 + tablet 5 e2e shards, golden service in chunks a–f (fresh hub each), golden day one file (`05-golden-day.spec.ts`; start `-b` past ~5 min), ≤ 18 jobs; ~7–12 min when not queued. Lanes: "rerun only failing specs locally (TZ=Asia/Karachi), fix all, push once".
 
@@ -41,6 +41,12 @@ gh api -X PUT repos/arsiihere/pos/pulls/N/merge -f merge_method=rebase   # main:
 | Priority BEFORE sim | `lane-05/engine-priority` (tests + docs/reviews/03a-priority-sim.md) | **don't merge** (pins today's numbers; becomes the before/after harness for the build lane) |
 | Plugins spec | `lane-05/plugins-spec` | **stopped by owner**: build everything first, split into paid plugins later |
 | Laptop QA kit | `lane-05/qa-local-setup` (97b31217) | Kit tab http://localhost:3399/kit (allowlisted buttons, slips viewer, "Ask the kit operator" inbox → terminal session answers with `qa.sh inbox` / `qa.sh answer`) |
+
+## 4b. Update 22:45
+- **QA19 fixes merged (#696).** Next: **QA21** = retest QA19 (report `docs/reviews/00-qa19.md` on `lane-05/qa19-report`) + regression, same kit / Chrome prompt shape as QA19 (Kit tab, inbox).
+- QA19 leftovers for a later lane: Activity rows for QA19-33 (needs a new hub event) and QA19-7 (item + amount on ItemRemoved or a 04 lookup); 04 spec "Changed by 02b v1.0.55" marker (voids/plan.ts V1); merged-table payment rows still show the main table (QA19-30 partial); phone "Tandoor: n not started" can't name orders (not-started-tick has no order detail); 05 R5-13 vs 01d QA19-20 phone urgent card (record in 05); 4 `dl-deeplinks` tests red on base (not in the lane set); run `pnpm test:perf` on the laptop for stations-live (now runs pass 1 per station, budget ≤ 5 ms); golden day steps 17–18 fail locally in a cloud container on base (clock?), green in CI.
+- **03d spec final** at `lane-05/priority-spec` 5d610a1a (gate table §3.12, "What the customer is told" §3.10c). Open: **OQ-17 Tandoor** (owner asking: naan one by one vs batches); **OQ-25 customer display** (lead recommends (a) a "Ready" strip below the bill being paid; needed only before the display build step). **Next: `lane-05/priority-build` STEP 0** (prototype in the engine behind `smart_priority`, 5c added to BEFORE, BEFORE/AFTER table vs the gates, Tandoor both ways, reserve 1 → 2 min if 5a breaks). The prompt was given to the owner.
+- QA20 (back office / access / 08 / UX) report: the owner will paste it in the new chat.
 
 ## 5. Owner rulings to remember (newest first)
 - **Pilot = kitchen engine.** It goes to pilot only when Smart kitchen priority is "perfect": three gates — simulation gates + property tests; a kitchen QA round on the laptop; a **shadow week** at the restaurant (engine runs on real orders, only shows what it would do).
