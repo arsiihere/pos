@@ -24,3 +24,7 @@
 
 /* ⚠️ 05 v1.0.80 QA19-16: the Cash desk tab's waiting count keeps its room on its own screen, unseen (the tabs never move) */
 .top .tabs-top .tk-count--held { visibility: hidden; }
+
+/* ⚠️ 05 v1.0.80 QA19-16: the Live pill is a button on Takeaway and a plain pill elsewhere — on a counter both take one box
+   (the button's own font and border made it 2 px wider, and the tabs moved by 2 px) */
+.pu.staff .top:has(> .tabs-top a[href="#/bills"]) .end > button.live { font: inherit; font-size: 14px; font-weight: 650; border: 0; margin: 0; }
