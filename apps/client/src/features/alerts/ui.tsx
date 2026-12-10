@@ -1,7 +1,8 @@
 import { itemQty } from './labels';
 import { createContext, useContext, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import type { AlertFamily } from '@pos/domain';
-import type { AlertCard, AlertLock, RequestOutcome } from '@pos/events';
+import type { AlertCard, AlertLinkTarget, AlertLock, RequestOutcome } from '@pos/events';
+import { withKitchenCard } from './kitchen-line';
 import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
 import type { Resolution } from '../staff/api';
@@ -288,7 +289,9 @@ export function isRequest(row: { family: AlertFamily; answers?: readonly string[
 }
 
 /** The table chip "T12" (or the table name, 01d v1.2.1 P-1) from the lock-safe display (empty for test alerts and warnings). */
-export function tableOf(row: { lock: AlertLock; card?: AlertCard | undefined }): string | null {
+export function tableOf(input: { kind?: string; lock: AlertLock; card?: AlertCard | undefined; target?: AlertLinkTarget | null | undefined }): string | null {
+  // ⚠️ 03b v1.0.35 KQ21-7 (QA21-7): a kitchen notice's chip names every joined table, from this screen's own line
+  const row = input.kind === undefined ? input : withKitchenCard({ ...input, kind: input.kind });
   // ⚠️ 05 v1.0.58 QA6-29 (R6-29): a parking order's card names its car — the lock-safe code is only "PARKING"; the card's
   // identifier ("PARKING LEA 4471 SEDAN") gives the plate ("LEA 4471"). A lock view keeps "PARKING".
   const code = (row.card ?? row.lock).table_code;

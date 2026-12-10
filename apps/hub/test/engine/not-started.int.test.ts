@@ -13,11 +13,11 @@ import { startTickLoop, TICK_MS, unregisterTick } from '../../src/alerts/tick';
 import { registerEngineBootSteps } from '../../src/engine-host/boot-steps';
 import { resetHostFlags } from '../../src/engine-host/host-flags';
 import { LINE_COOKING_LONG_KIND, LINE_NOT_STARTED_KIND, NOT_STARTED_AFTER_MS, STATION_NOT_STARTED_KIND } from '../../src/engine-host/not-started-tick';
-import { resetSlipReaders } from '../../src/engine-host/slip-readers';
+import { registerSlipReaders, resetSlipReaders } from '../../src/engine-host/slip-readers';
 import { loadDeviceMaps } from '../../src/kds/device-roles';
 import { registerRestaurantBootSteps } from '../../src/sync/boot-steps';
 import { createTestHub, pairDevice, seedDirectory, type TestHub } from '../helpers/test-hub';
-import { draftOf, fakeSubmit, fakeTap } from './fakes';
+import { draftOf, fakeSlipReaders, fakeSubmit, fakeTap } from './fakes';
 
 registerEngineBootSteps(() => performance.now());
 registerRestaurantBootSteps();
@@ -206,5 +206,25 @@ describe('03a v1.2.20 EF-2: a fired line not started on a screen station', () =>
     for (const id of ['N', 'N-p2', 'N-p3']) fakeTap(hub.deps, 'done', id);
     await pass(started + 20 * MIN + 3 * TICK_MS);
     expect(rows(LINE_COOKING_LONG_KIND).map((r) => [r.state, r.close_reason])).toEqual([['closed', 'done']]);
+  });
+
+  // ⚠️ 03a v1.2.22 NS-2 (QA21-7): T5 + T6 joined — the notice names both tables, primary first ("T5 + T6 · Halwa Puri
+  // · Handi · not started"; the lock line "T5 + T6 · Not started"), with one seating read for the dine-in lines raised
+  it('[03a NS-2, QA21-7] a line of joined tables names all of them, primary first; one table keeps its name', async () => {
+    append([anEngineConfigApplied({ payload: config() as unknown as Record<string, unknown> }), aBusinessDayOpened()]);
+    const fake = fakeSlipReaders({ tables: { O1: { seating_id: 'S1', primary_table_id: '5', table_ids: ['6', '5'] } } });
+    registerSlipReaders(fake.readers);
+    const t0 = hub.clock.branchNow();
+    fakeSubmit(hub.deps, { order_id: 'O1', order: { table_id: '5', table_key: 'dine_in:5' }, lines: [{ order_item_id: 'H', station_id: 'K', item: { cook_time_ms: 10 * MIN, name: 'Halwa Puri' } }] });
+    fakeSubmit(hub.deps, { order_id: 'O2', lines: [{ order_item_id: 'P', station_id: 'K', item: { cook_time_ms: 10 * MIN, name: 'Paye' } }] });
+    await pass(t0 + TICK_MS);
+    const fired = (hub.deps.state.get() as EngineState).lines.H!.fired_at!;
+    await pass(fired + NOT_STARTED_AFTER_MS);
+    await pass(fired + NOT_STARTED_AFTER_MS + TICK_MS);
+    const raised = rows();
+    expect(raised.map((r) => r.dedupe_key)).toEqual(['line_not_started:H', 'line_not_started:P']);
+    expect(JSON.parse(raised[0]!.details_json!)).toMatchObject({ identifier: 'T5 + T6', station_name: 'Karahi', lines: [{ name: 'Halwa Puri', quantity: 1 }] });
+    expect(JSON.parse(raised[1]!.details_json!)).toMatchObject({ identifier: 'T12', lines: [{ name: 'Paye' }] });
+    expect(fake.calls.currentTableOf).toEqual([['O1', 'O2']]);
   });
 });

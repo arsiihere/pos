@@ -1,6 +1,7 @@
 import { ALERT_CONSTANTS, BILL_REOPEN_REASONS_READ, CHARGE_REMOVE_REASONS, MANAGER_REQUEST_KINDS as DOMAIN_MANAGER_REQUEST_KINDS, COMP_REMOVE_REASONS, RETURN_REASONS, VOID_REASON_CODES, type AlertFamily, type VoidReasonCode } from '@pos/domain';
+import { withKitchenCard } from './kitchen-line';
 import { defaultBillingSettings } from '@pos/events';
-import type { AlertCard, AlertDetails, AlertLock, RequestOutcome, WsAlertClosed } from '@pos/events';
+import type { AlertCard, AlertDetails, AlertLinkTarget, AlertLock, RequestOutcome, WsAlertClosed } from '@pos/events';
 import { t, type MessageKey } from '../../i18n';
 import { billLabel } from '../../i18n/token-label';
 import { en, fill } from '../../i18n/en';
@@ -29,6 +30,8 @@ interface Labelled {
   family: AlertFamily;
   lock: AlertLock;
   card?: AlertCard | undefined;
+  /** ⚠️ 03b v1.0.35 KQ21-7: the alert's place (01d §3.13.1), on every view */
+  target?: AlertLinkTarget | null | undefined;
   outcome?: RequestOutcome | null | undefined;
   /** ⚠️ 05 v1.0.62 QA9-8: a request_result's answerer (01d v1.3.15 `by_name`) and its request's label key (01d v1.3.24) */
   by_name?: string | null | undefined;
@@ -192,7 +195,11 @@ export function replacesText(a: Pick<Labelled, 'kind' | 'money'>): string | null
   return fill(t('alert.discount.replaces'), { what: r.kind === 'percent' ? `${Number((r.value / 100).toFixed(2))}%` : amountText(r.value) });
 }
 
-function textOf(a: Labelled, level: 'card' | 'lock'): string {
+function textOf(row: Labelled, level: 'card' | 'lock'): string {
+  // ⚠️ 03b v1.0.35 KQ21-7 (QA21-7): a kitchen notice on the screen that operates its station reads its card text, from
+  // that screen's own line (kitchen-line.ts); a phone keeps the hub's view
+  const a = withKitchenCard(row);
+  if (a !== row) level = 'card';
   if (is03bKind(a.kind)) return text03b(a, level);
   const display: AlertLock = level === 'card' && a.card !== undefined ? a.card : a.lock;
   if (compTakeaway(a, display)) return t('comp.takeaway_card');
@@ -248,7 +255,8 @@ export function alertText(a: Labelled): string {
  * C01 / D01 title (task 41): the alert's text without the parts the card shows on their own (the table chip and
  * "from <name>"), e.g. "Void request", "Test alert". Card text when the row has a card, else lock text.
  */
-export function titleText(a: Labelled): string {
+export function titleText(row: Labelled): string {
+  const a = withKitchenCard(row); // ⚠️ 03b v1.0.35 KQ21-7
   if (is03bKind(a.kind)) return title03b(a);
   const level = a.card !== undefined ? 'card' : 'lock';
   const display: AlertLock = level === 'card' && a.card !== undefined ? a.card : a.lock;

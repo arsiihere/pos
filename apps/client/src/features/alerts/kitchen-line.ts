@@ -1,0 +1,87 @@
+import type { Identifier, LineDetail } from '@pos/domain';
+import type { AlertCard, AlertLinkTarget, AlertLock } from '@pos/events';
+
+// ⚠️ 03b v1.0.35 KQ21-7 (QA21-7, lead 11 Dec): a kitchen notice (03a EF-2 `line_not_started` / `line_cooking_long`)
+// reaches the station's KDS and the Pass point as a device target, so the hub sends them the lock view only (01d §3.12,
+// AD-23: "T7 · Not started"). The screens that operate the station already show that line: they name it from their own
+// line data with the card text `alert.<kind>.card` — "T5 + T6 · Halwa Puri · Handi · not started" (every joined table,
+// the item with its count, the station). A screen registers its lines while it lives (the Pass live, the KDS app); a
+// phone registers none, so its lock text never names an item. A card the hub sent (a signed-in person's view) is kept.
+
+export const KITCHEN_LINE_KINDS: ReadonlySet<string> = new Set(['line_not_started', 'line_cooking_long']);
+
+/** What a screen knows of one cart line: its parts' details, and its station's name. */
+export interface KitchenLineFacts {
+  details: readonly LineDetail[];
+  station_name: string | null;
+  stage: string;
+}
+
+export type KitchenLineLookup = (order_id: string, order_item_id: string) => KitchenLineFacts | null;
+
+const lookups = new Set<KitchenLineLookup>();
+
+/** A screen's lines, while it lives; returns the unregister. */
+export function registerKitchenLines(lookup: KitchenLineLookup): () => void {
+  lookups.add(lookup);
+  return () => {
+    lookups.delete(lookup);
+  };
+}
+
+/** The details of a cart line and its one-unit parts (02b §3.2 step 4a: part k's `part_of` = the line). Memory. */
+export function partsOf(all: Iterable<LineDetail>, order_item_id: string): LineDetail[] {
+  return [...all].filter((d) => d.order_item_id === order_item_id || d.part_of === order_item_id);
+}
+
+/** "T5 + T6", "#7" (shown "Token 7"), a car number: the lock-safe code of the line's bill. */
+function codeOf(id: Identifier): string {
+  switch (id.kind) {
+    case 'table':
+      return id.label;
+    case 'token':
+      return `#${id.token}`;
+    case 'parking':
+      return id.car_number;
+  }
+}
+
+interface KitchenRow {
+  kind: string;
+  lock: AlertLock;
+  card?: AlertCard | undefined;
+  target?: AlertLinkTarget | null | undefined;
+}
+
+/** The card a kitchen notice reads on this screen: the hub's when sent, else built from a registered screen's line. */
+export function kitchenCard(row: KitchenRow): AlertCard | null {
+  if (row.card !== undefined || !KITCHEN_LINE_KINDS.has(row.kind)) return null;
+  const target = row.target;
+  if (target === null || target === undefined || target.type !== 'order_line') return null;
+  for (const lookup of lookups) {
+    const facts = lookup(target.order_id, target.order_item_id);
+    const first = facts?.details[0];
+    if (facts === null || first === undefined) continue;
+    const code = codeOf(first.identifier);
+    const quantity = facts.details.reduce((n, d) => n + Math.max(1, d.units), 0);
+    return {
+      kind_label_key: `alert.${row.kind}.card`,
+      table_code: code,
+      point_code: row.lock.point_code,
+      requester_name: null,
+      device_name: null,
+      details: {
+        identifier: code,
+        lines: [{ name: first.item_name, quantity, state: facts.stage }],
+        ...(facts.station_name === null || facts.station_name === '' ? {} : { station_name: facts.station_name }),
+      },
+    };
+  }
+  return null;
+}
+
+/** The row with its kitchen card when this screen can name the line; else the row as it is. */
+export function withKitchenCard<T extends KitchenRow>(row: T): T {
+  const card = kitchenCard(row);
+  return card === null ? row : { ...row, card };
+}
