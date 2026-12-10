@@ -97,6 +97,17 @@ describe('[02a #114] the promise box: one number, Late → Ready → Bill asked 
     expect(promiseBox([both], tile(), NOW)).toEqual({ kind: 'ready', dishes: 2 });
   });
 
+  // ⚠️ QA19-4 (MAJOR, regression of QA13-1 / QA14-13): the Pass handed T2's two dishes to Bilal (the Ready closed, the
+  // tile's ready_units 0, "Cooking · Food 5:19"): the sheet read "2 dishes ready, take now". One state: the box counts
+  // only food really waiting (the tile's Pass Ready dishes, + the counter's), never food already handed to someone
+  it('[QA19-4] after a Pass hand-over the box follows the tile: no ready food → Food together at, never "take now"', () => {
+    const t2 = round('O1', [line('karahi', { stage: 'done' }), line('tikka', { stage: 'done' })], { promise_ms: NOW + 4 * MIN });
+    expect(promiseBox([t2], tile({ ready_units: 2, counter_ready_units: 0 }), NOW)).toEqual({ kind: 'ready', dishes: 2 });
+    expect(promiseBox([t2], tile({ ready_units: 0, counter_ready_units: 0 }), NOW)).toEqual({ kind: 'together', at_ms: NOW + 4 * MIN, minutes: 4, karahi: false, held: false });
+    // one of the two handed over, the other still at the Pass: 1 of 2
+    expect(promiseBox([t2], tile({ ready_units: 1, counter_ready_units: 0 }), NOW)).toEqual({ kind: 'ready', dishes: 1, of: 2 });
+  });
+
   it('Late wins over everything: a fired food line not at the pass past its promise; minutes since the earliest late promise', () => {
     const late = round('O1', [line('mutton', { stage: 'cooking' }), line('salad', { stage: 'done' })], { promise_ms: NOW - 6 * MIN });
     expect(promiseBox([late], tile({ bill_requested_at: NOW - 2 * MIN }), NOW)).toEqual({ kind: 'late', due_ms: NOW - 6 * MIN, minutes: 6 });

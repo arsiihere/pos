@@ -93,8 +93,11 @@ export function promiseBox(
   // ⚠️ 02a v1.1.22 DN-70 (QA16-2, owner ruling 9 Dec): the ready dishes serve on their own; the box says "{n} of {all} ready"
   // while food of the same fired rounds still cooks (never the whole table ready)
   const all = ready.dishes + rounds.reduce((n, o) => n + o.lines.filter((l) => unservedFood(l) && l.stage !== 'done').reduce((k, l) => k + l.live_units, 0), 0);
-  const of = all > ready.dishes ? { of: all } : {};
-  if (ready.dishes > 0) return drinks ? { kind: 'ready', dishes: ready.dishes, drinks: true, ...of } : { kind: 'ready', dishes: ready.dishes, ...of };
+  // ⚠️ QA19-4 (regression of QA13-1 / QA14-13): one state with the tile — only food really waiting: the tile's Pass Ready
+  // dishes + the counter's, never a dish the Pass already handed to someone (its Ready closed); an older hub: every done line
+  const atPass = tile.ready_units === undefined ? ready.dishes : Math.min(ready.dishes, tile.ready_units + (tile.counter_ready_units ?? 0));
+  const of = all > atPass ? { of: all } : {};
+  if (atPass > 0) return drinks ? { kind: 'ready', dishes: atPass, drinks: true, ...of } : { kind: 'ready', dishes: atPass, ...of };
   // ⚠️ 02a v1.1.17 DN-33 (QA2 D2-15): "Bill asked {t} · the counter has it" only once bill_requested_at is set; the
   // 5 s hold this tablet holds is its own kind ("Asking… · Undo")
   const asked = tile.bill_requested_at;

@@ -68,7 +68,7 @@ import { createToastBus, ToastView } from './shell/toast';
 import { createTablesApi } from './tables/api';
 import { HandoverLayer } from './tables/cards/HandoverLayer';
 import { floorHref, floorOf, routeFloor } from './tables/map/filters';
-import { sharedMapStore } from './tables/map/map-store';
+import { followReadyAlerts, sharedMapStore } from './tables/map/map-store';
 import { PairAgain } from './tables/PairAgain';
 import { createLocalFlags } from './tables/local-flags';
 import { MeTab, PhoneTabs, type PhoneTab } from './tables/PhoneTabs';
@@ -1614,6 +1614,8 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   // query #/tables?floor=<id> (absent = all). Shown on the map and its sheet (phone: the map draws floor chips itself).
   const mapStore = useMemo(() => sharedMapStore(tablesApi, liveBus), [tablesApi, liveBus]);
   const mapNow = useSyncExternalStore(mapStore.subscribe, mapStore.current);
+  // ⚠️ QA19-4: the floor follows the Pass's Ready / Hand over (their alerts), live
+  useEffect(() => followReadyAlerts(store, () => mapStore.refresh()), [store, mapStore]);
   const lastFloor = useRef<string | null>(null);
   if (route.startsWith('/tables') && !route.startsWith('/tables/')) lastFloor.current = floorOf(route);
   // ⚠️ 02a-DINE DN-1 (lane U1a): the Dine in floor draws its own floor bar (All floors + the floors) under the top
