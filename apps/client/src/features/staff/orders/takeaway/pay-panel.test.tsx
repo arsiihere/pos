@@ -6,7 +6,7 @@ import { ShellContext, type Shell } from '../../shell/hooks';
 import { createLiveBus } from '../../shell/live';
 import { createPermissions } from '../../shell/permissions';
 import { createToastBus } from '../../shell/toast';
-import { PayPanel, shiftBackRoute, type PayTarget } from './PayPanel';
+import { PayPanel, RESUME_PAY_MS, keepPayForShift, shiftBackRoute, takeResumePay, type PayTarget } from './PayPanel';
 import { at } from './test-fixtures';
 import { setLanguage } from '../../../../i18n';
 
@@ -346,6 +346,26 @@ describe('[02b-TK C3-1] pay panel — refusals (frame PayError)', () => {
     m.click(m.button('My shift'));
     // ⚠️ 02b v1.0.31 QK-9a (QA-R3): Open shift returns to the screen the panel was on
     expect(nav.to).toEqual(['/shift?back=%2Ftakeaway']);
+  });
+
+  it('[05 v1.0.81 QA21-16] "My shift" from the pay panel keeps the token: back on the same screen, its payment opens again (once), never an empty new takeaway', async () => {
+    const s = setup({ answers: [refused(409, 'SHIFT_NOT_OPEN', { reason: 'no_shift' })], grants: { 'manage-own-shift': { grant: 'allowed', scope: 'branch' } } });
+    const m = await pay(s);
+    window.location.hash = '#/takeaway';
+    m.click(m.button('My shift'));
+    expect(nav.to).toEqual(['/shift?back=%2Ftakeaway']);
+    // another screen in between (My shift) takes nothing
+    window.location.hash = '#/shift?back=%2Ftakeaway';
+    expect(takeResumePay()).toBeNull();
+    window.location.hash = '#/takeaway';
+    expect(takeResumePay()).toEqual(TARGET);
+    expect(takeResumePay()).toBeNull(); // once
+  });
+
+  it('[05 v1.0.81 QA21-16] a kept payment older than RESUME_PAY_MS is dropped', () => {
+    window.location.hash = '#/takeaway';
+    keepPayForShift(TARGET, 1_000);
+    expect(takeResumePay(1_000 + RESUME_PAY_MS + 1)).toBeNull();
   });
 
   it('[02b v1.0.31 QK-9a] shiftBackRoute: the hash path without its query; no usable path → plain /shift', () => {

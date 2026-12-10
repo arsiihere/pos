@@ -121,6 +121,24 @@ export function shiftBackRoute(hash: string = window.location.hash): string {
   return /^\/[a-z0-9/_-]+$/i.test(path) && path !== '/shift' ? `/shift?back=${encodeURIComponent(path)}` : '/shift';
 }
 
+/**
+ * ⚠️ 05 v1.0.81 QA21-16: "Open my shift" from the pay panel returns to THAT token's payment, never an empty new
+ * takeaway: the panel's target is kept here (memory, this tab; the hash route change keeps it) when its shift button
+ * is tapped, and the order screen it returns to (the same path, within RESUME_PAY_MS) takes it once and opens the panel.
+ */
+export const RESUME_PAY_MS = 15 * 60_000;
+let resumePay: { target: PayTarget; path: string; at: number } | null = null;
+const hashPath = (hash: string = window.location.hash): string => hash.replace(/^#/, '').split('?')[0] ?? '';
+export function keepPayForShift(target: PayTarget, now: number = Date.now()): void {
+  resumePay = target.order_id === null ? null : { target, path: hashPath(), at: now };
+}
+export function takeResumePay(now: number = Date.now()): PayTarget | null {
+  const r = resumePay;
+  if (r === null || r.path !== hashPath()) return null;
+  resumePay = null;
+  return now - r.at <= RESUME_PAY_MS ? r.target : null;
+}
+
 export function PayPanel({ target, onLater, onDone, onClosed, fixed, onPaying }: PayPanelProps) {
   const shell = useShell();
   const api = useMemo(() => billingApi(shell.api), [shell.api]);
@@ -479,7 +497,14 @@ export function PayPanel({ target, onLater, onDone, onClosed, fixed, onPaying }:
         <p>{paid ? t('p.close_err_sub') : phase.offline ? null : `${t('p.err_sub')} ${t('p.err_kitchen')}`}</p>
         <p className="tk-pay__why">{phase.text}</p>
         {phase.kind === 'not_paid' && phase.shift && (
-          <button type="button" className="tk-btn" onClick={() => navigate(shiftBackRoute())}>
+          <button
+            type="button"
+            className="tk-btn"
+            onClick={() => {
+              keepPayForShift({ ...target, order_id: orderId }); // ⚠️ 05 v1.0.81 QA21-16
+              navigate(shiftBackRoute());
+            }}
+          >
             {t('billing.shift.nav')}
           </button>
         )}

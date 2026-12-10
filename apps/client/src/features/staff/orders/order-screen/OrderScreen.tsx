@@ -91,7 +91,7 @@ import { createHandovers } from '../takeaway/handover';
 import { allLiveReady, liveLines, TokenView } from '../takeaway/TokenView';
 import { candidatesOf, checkHandover, gateOf, lineIds, type Gate } from '../unpaid/candidate';
 import { unpaidRequestsOf } from '../unpaid/requests';
-import { PayPanel, type PayTarget } from '../takeaway/PayPanel';
+import { PayPanel, takeResumePay, type PayTarget } from '../takeaway/PayPanel';
 import { CartCheckBill, SentTokenPrint } from '../takeaway/CheckBill';
 import { followSlip, printPayLaterSlip, slipMissed, slipMissesOf } from '../takeaway/slips';
 import { followKitchen } from '../../../print/follow';
@@ -748,7 +748,8 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
   const [openToken, setOpenToken] = useState<QueueToken | null>(null);
   // 02b-TK C3-1: the pay panel over the cart (Send & pay, or Take payment of a token)
   // ⚠️ 02b-TK L-CLIENT-4 item 2 (03c v1.0.16 §8): `send_and_pay` = the panel Send & pay opened (closed unpaid → the slip)
-  const [pay, setPay] = useState<(PayTarget & { send_and_pay?: true }) | null>(null);
+  // ⚠️ 05 v1.0.81 QA21-16: back from "Open my shift" on the pay panel → that token's payment again
+  const [pay, setPay] = useState<(PayTarget & { send_and_pay?: true }) | null>(() => (order_type === 'takeaway' ? takeResumePay() : null));
   const mirrorCart = order_type === 'takeaway' && shell.device.type === 'cashier_kiosk';
   const total = config === null ? null : cartTotal(config, cart, unitOf);
   const ready = readyBy(body);
