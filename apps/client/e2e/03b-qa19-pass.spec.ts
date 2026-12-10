@@ -89,7 +89,11 @@ test('[03b v1.0.34 KQ19-10] a double tap on Done never undoes it', async () => {
   page.on('request', (r) => {
     if (r.method() === 'POST' && /UndoDone/.test(r.postData() ?? '')) undos.push(r.url());
   });
-  await row.locator('.btn--done').dblclick();
+  // the QA's double tap: the second tap lands where Done was, on the Undo that has just appeared there
+  const at = (await row.locator('.btn--done').boundingBox())!;
+  await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
+  await expect(row.locator('.btn--undo')).toBeVisible({ timeout: 10_000 });
+  await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
   const notPrinted = page.locator('.dlg[role="dialog"]', { hasText: /printed/i });
   if (await notPrinted.isVisible().catch(() => false)) throw new Error('unexpected "Not printed yet" ask');
   await expect(row.locator('.btn--undo')).toBeVisible({ timeout: 10_000 });
@@ -122,8 +126,13 @@ test('[03b v1.0.34 KQ19-9] an alert never re-flows the Pass grid; a card served 
   const four = await boxes();
   expect(four.slice(0, before.length)).toEqual(before);
   const since = g.now();
-  for (let i = 0; i < 4; i += 1) g.minutes(3);
-  await expect.poll(() => g.alerts(since).filter((a) => a.kind === 'line_not_started').length, { timeout: 15_000 }).toBeGreaterThan(0);
+  // T6 fires when its plan says (a free Handi later), then nobody starts it for 2 min
+  const raised = () => g.alerts(since).filter((a) => a.kind === 'line_not_started').length > 0;
+  for (let i = 0; i < 40 && !raised(); i += 1) {
+    g.minutes(1);
+    await page.waitForTimeout(250);
+  }
+  expect(raised()).toBe(true);
   await expect(page.locator('.abns > *').first()).toBeVisible({ timeout: 15_000 });
   expect(await cols()).toBe(3);
   expect(await boxes()).toEqual(four);
