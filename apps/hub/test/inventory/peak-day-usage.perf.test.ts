@@ -1,6 +1,6 @@
 // 08 v1.4 Part C C19 (run 2 N-4, run 3 m-2), §6.4, §6.6, §10 test 35's `test:perf` half (08c plan Z2 rows R2 and R4;
 // board AD-38): on the 03a peak day,
-//  - R2: `theoreticalUsage` ≤ 50 ms on the pilot box, recorded as read 1 / read 2 / read 3 / the in-memory step, so a
+//  - R2: `theoreticalUsage` ≤ 500 ms on the pilot box (08 v1.4.3; was 50 ms), recorded as read 1 / read 2 / read 3 / the in-memory step, so a
 //    miss names its lever (read 3 → a `sale_cost` fold of ItemVoided into a per-line disposition table; the in-memory
 //    step → a per-day memo of explosions; the owner rules the C19 fallback before 08d-2 ships, DoD);
 //  - R4 (AD-38, no spec budget, recorded for the board): the `food-cost-day` breakdown — its 5 statements and its
@@ -31,7 +31,7 @@ import { readDayInvoiceLines, readDayLines, readDayOrderEvents, theoreticalUsage
 import { branchConfig, currentConfigEntry, swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { loadPeakDay, type PeakDay } from './fixtures/peak-day';
 
-const USAGE_MS = 50; // C19: theoreticalUsage ≤ 50 ms on the pilot box at the 03a peak day
+const USAGE_MS = 500; // C19 (08 v1.4.3, owner 2026-12-10): theoreticalUsage ≤ 500 ms (p95) on the pilot box at the 03a peak day
 const WARM_UP = 3; // untimed calls after the first
 const SAMPLES = 31;
 const HOOK_MS = 3_600_000; // a watchdog for the day's load (2 000 orders, every bill closed), not a bound
