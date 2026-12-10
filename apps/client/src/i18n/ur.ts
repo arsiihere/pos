@@ -2760,6 +2760,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'alerts.strip.n': 'جواب کے لیے {n} درخواستیں',
   'alerts.strip.one': 'جواب کے لیے 1 درخواست',
   'alerts.strip.none': 'کوئی نئی درخواست نہیں',
+  'alerts.strip.other_one': '1 نیا الرٹ', // ⚠️ 05 v1.0.80 QA19-25
+  'alerts.strip.other_n': '{n} نئے الرٹ', // ⚠️ 05 v1.0.80 QA19-25
   'alerts.strip.n_title': '{n} درخواستیں',
   'alerts.strip.one_title': '1 درخواست',
   'alerts.strip.close': 'بند کریں',

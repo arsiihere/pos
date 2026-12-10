@@ -5242,6 +5242,8 @@ export const en = {
   'alerts.strip.n': '{n} requests to answer',
   'alerts.strip.one': '1 request to answer',
   'alerts.strip.none': 'No new requests',
+  'alerts.strip.other_one': '1 new alert', // ⚠️ 05 v1.0.80 QA19-25: no request open, another alert is (a Ready card, a notice)
+  'alerts.strip.other_n': '{n} new alerts', // ⚠️ 05 v1.0.80 QA19-25
   'alerts.strip.n_title': '{n} requests',
   'alerts.strip.one_title': '1 request',
   'alerts.strip.close': 'Close',
