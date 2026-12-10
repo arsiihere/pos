@@ -37,6 +37,11 @@ function fromStock(part: unknown): DayOpen {
 
 export function createDayWatch(live: LiveBus): DayWatch {
   let state: DayOpen = fromStock(live.part('stock'));
+  // ⚠️ QA19-1: and the day frames since that catch-up (a panel mounted after Start day)
+  for (const m of live.since?.() ?? []) {
+    if (m.event.event_type === 'BusinessDayOpened') state = 'open';
+    if (m.event.event_type === 'BusinessDayClosed') state = 'closed';
+  }
   const listeners = new Set<() => void>();
   const set = (next: DayOpen) => {
     if (next === state) return;
