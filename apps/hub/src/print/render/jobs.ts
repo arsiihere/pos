@@ -428,6 +428,13 @@ export function kitchenBarText(id: Identifier): string {
  * ⚠️ 03c v1.0.17 SL-8: the station's ready-by — the latest booked cook end (land − carry) of the ticket's lines in the
  * engine (03c §4.2 `customerReadyAt`'s land), null when none is known. Memory only.
  */
+/** ⚠️ 03c v1.0.31 PQ19-12: the fire + the longest cook time of the ticket's lines in the engine; else the station's
+ *  ready-by; null (no READY BY line) when neither is known — never the fire time alone. Memory only. */
+function fireAndCook(state: EngineState, lines: readonly TicketLine[], fired_at: number): number | null {
+  const cooks = lines.map((l) => state.lines[l.order_item_id]?.cook_ms ?? 0).filter((ms) => ms > 0);
+  return cooks.length > 0 ? fired_at + Math.max(...cooks) : readyByOf(state, lines);
+}
+
 function readyByOf(state: EngineState, lines: readonly TicketLine[]): number | null {
   let at: number | null = null;
   for (const l of lines) {
@@ -511,8 +518,10 @@ function ticketDoc(t: Ticket, lines: TicketLine[], ctx: RenderCtx, is_reprint: b
   // past at the fire; a remake / return ticket (a line with return_of) keeps its station's own ready-by (the promise
   // when the engine knows none); PAID keeps the fire time (PQ11-2); takeaway / parking unchanged
   const remake = lines.some((l) => l.return_of !== null);
+  // ⚠️ Changed by 03c v1.0.31 PQ19-12 (QA19-12, lead ruling): a PAID ticket's READY BY = its fire + the cook time of
+  // its lines (the longest), never the fire / print time itself (T1: "TANDOOR 4:57 PM · READY BY 4:57 PM", Late from 5:05)
   const ready = paid
-    ? t.fired_at
+    ? fireAndCook(ctx.state, lines, t.fired_at)
     : remake
       ? (readyByOf(ctx.state, lines) ?? stored)
       : t.order_type === 'dine_in' && stored !== null
