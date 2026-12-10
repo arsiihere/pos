@@ -1,0 +1,65 @@
+# Lead handoff — restaurant POS (arsiihere/pos) — 10 Dec 2026, 19:45 PKT
+
+Read this whole file before answering the owner. It replaces a very long chat.
+
+## 1. Who you are, who the owner is
+- You are the **reviewer / lead and the ONLY merger** into `module-02b-tk` (and `module-02b-tk` → `main` as checkpoints). Lanes (separate Claude Code sessions) write code on `lane-05/<name>` branches; you verify, flatten, open a PR, wait for CI, merge **only with the owner's clear "yes / kardo"** for that merge (the auto-mode classifier blocks merges without it).
+- Owner: **Arslan** (engineer, builds this POS for his father's restaurant **Arif Chatkhara**, Lahore; pilot target **28 Feb 2027**; later sold as a product to many restaurants). Talk in **Hinglish, direct and honest**, explain with restaurant examples, give **copy-paste prompts** for lanes / the laptop kit session / Claude-in-Chrome QA. Never decide product questions silently: give a recommendation, let him rule. He often asks "ye kia msla ha" → explain plainly with a story.
+
+## 2. Merge flow (exact)
+```
+git fetch origin
+# lane contains module?  git merge-base --is-ancestor origin/module-02b-tk origin/lane-05/X
+# check: no .github / migration surprises / PNGs / settings.json changes unless intended
+T=$(git rev-parse origin/lane-05/X^{tree})            # if lane contains module tip
+# or T=$(git merge-tree --write-tree origin/module-02b-tk origin/lane-05/X)  # if module moved
+C=$(git commit-tree $T -p origin/module-02b-tk -F msg)   # end message with the Co-Authored-By / Claude-Session lines
+git push origin $C:refs/heads/pr/X
+gh api repos/arsiihere/pos/pulls -f title=... -f head=pr/X -f base=module-02b-tk -f body=...
+# wait for 20 checks:  gh api repos/arsiihere/pos/commits/$C/check-runs?per_page=100
+gh api -X PUT repos/arsiihere/pos/pulls/N/merge -f merge_method=rebase   # main: merge_method=merge
+```
+- Re-run CI = push an empty child commit (`git commit-tree $C^{tree} -p $C`) to the same pr branch (you can't re-run jobs: 403).
+- Two lanes touching the same file can merge "cleanly" but break (duplicate import happened once): after a merge-tree of two lanes, grep for duplicate imports / i18n keys; CI catches the rest.
+- When two lanes are ready together, stack them in one PR (two commits) and close the older PR.
+- Never: bypass hooks, change CI unless the owner asks, edit a merged migration (new additive migration = next free number), run `pnpm test:perf` in the cloud, commit secrets.
+
+## 3. State now
+- `module-02b-tk` = **7b6a2586** (contains: QA17 + QA18 fixes, CI golden split, 08c food cost, 08d inventory part 1, 08 v1.4.3 docs, 08 cross-spec rows, QA18 kitchen timing 03a v1.2.20).
+- `main` = **8d38d7ae** (old checkpoint; next checkpoint after a clean QA round).
+- Next free migrations: **hub 0044, cloud 0030**.
+- Spec newest versions on module: 00 Foundation v1.18, 00 HPA v1.18, 01 Setup v2.16, 01b v1.18, 01c v1.7, 01d v1.3.30, 02a v1.1.27, 02b v1.0.54, 03a v1.2.20, 03b v1.0.33, 03c v1.0.30, 04 v1.0.9, 05 v1.0.79, 05a v1.0.13, 05b v1.0.1, 05c v0.2, 08 v1.4.3. Rule for lanes: **next free number on top of the module's newest at their final merge**; whoever merges second renumbers.
+- CLAUDE.md conventions: statement pins = pre-08c + 3; use `SCREEN_KEYS.length` (7, `inventory` is 7th), never hardcode.
+- CI: gate.yml (PRs / pushes) + lane-e2e.yml (lane pushes); kiosk 6 + tablet 5 e2e shards, golden service in chunks a–f (fresh hub each), golden day one file (`05-golden-day.spec.ts`; start `-b` past ~5 min), ≤ 18 jobs; ~7–12 min when not queued. Lanes: "rerun only failing specs locally (TZ=Asia/Karachi), fix all, push once".
+
+## 4. In flight (check each before acting)
+| Item | Where | Status |
+|---|---|---|
+| QA19 fixes ×4 | lanes `orders-qa19-fix`, `desk-qa19-fix`, `pass-qa19-fix`, `engine-qa19-fix` | prompts given; owner may or may not have started them. Rulings: `docs/reviews/00-qa19.md` on `lane-05/qa19-report` (owner later made **QA19-33 MAJOR**, not BLOCKER; BLOCKERs = QA19-1 day-start stale order panels, QA19-2 phone Close-the-day won't scroll) |
+| QA20 back-office QA + UX (hub admin, owner app, manager tools, 08c, 08d, access / permissions) | Chrome on the laptop | **report has arrived — the owner will paste it in the new chat**. Owner suspects: (1) a permission only works if the matching screen is attached, and hub admin isn't a screen, so people can't get back into the hub; (2) Manager holds every power and can't be split; side menu items disappear when switching tabs. Expect an access-model design + UX fix lanes. |
+| Smart kitchen priority spec **03d** | `lane-05/priority-spec` (03d v1.0 at 5a46a007) | a rulings message (OQ-1 no plugin system: per-branch platform-admin setting; OQ-16 gates incl. a new carry-able rush 5c; OQ-18 yes; OQ-19 off by default; OQ-20 shadow mode spec; OQ-21 never break a promise → reserve 2 min) was given to send; **OQ-17 open: how the pilot Tandoor works** (naan one by one = 12-slot station, or batches) — ask the owner. Then: prototype (step 0) → build → kitchen QA round → shadow week. |
+| Priority BEFORE sim | `lane-05/engine-priority` (tests + docs/reviews/03a-priority-sim.md) | **don't merge** (pins today's numbers; becomes the before/after harness for the build lane) |
+| Plugins spec | `lane-05/plugins-spec` | **stopped by owner**: build everything first, split into paid plugins later |
+| Laptop QA kit | `lane-05/qa-local-setup` (97b31217) | Kit tab http://localhost:3399/kit (allowlisted buttons, slips viewer, "Ask the kit operator" inbox → terminal session answers with `qa.sh inbox` / `qa.sh answer`) |
+
+## 5. Owner rulings to remember (newest first)
+- **Pilot = kitchen engine.** It goes to pilot only when Smart kitchen priority is "perfect": three gates — simulation gates + property tests; a kitchen QA round on the laptop; a **shadow week** at the restaurant (engine runs on real orders, only shows what it would do).
+- **Smart kitchen priority model** (03d): scheduled vs queued lines; backfill may push a booking past its target by up to its partner's **hold time**, may use the promise padding but always keeps ≥ 1 min (promise never broken); no early fire while the partner can't start; same-order same-station dishes in parallel; freed slot → least slack first, then per-station order-type weight (Higher/Normal/Lower) only while all promises stay safe; hold-time presets naan 3 · BBQ/tikka 5 · fish 5 · karahi/handi 8 · daal/nihari/paye 10 · chai/drinks 2 (min). The sim rush is ~1.5–1.7× over capacity, so "average quote ≤ 30" was impossible; gates were revised (OQ-16).
+- **Record the truth, never invent data**: Start not tapped = not started (no inferred Start on two_tap stations; the Pass taps for screenless Tandoor/BBQ/Handi). Make problems visible instead: "not started" after 2 min to the station's KDS + Pass point; manager notice per station after the cook time; "cooking long". KDS taps record the device, not a person (per-cook attribution = future "who's on this station").
+- Kitchen timing (03a v1.2.20): a fire never passes the promise; Done/served re-plans the station (fires only move earlier); early fill per free slot for queued lines (`isQueued`).
+- **QA19-7**: removing a line after its ticket printed (or Start) = a void with manager approval, in Money trail / reports with item + amount; before print free, with an Activity row.
+- QA19-33 (offline round refused because the bill was paid meanwhile): never drop it; card "bill was paid · 1 × item not sent · Start a new bill / Discard", tile "1 order not sent", Held until decided.
+- Paying never fires food except the pay prompt's "Send now"; one kitchen ticket per round per station; a done line at a printer-only station prints "DONE AT PASS · CHECK BEFORE MAKING".
+- 08: CloseDailySheet budget ≤ 500 ms on the pilot box; laptop Z2 passed (154/172 ms) → **ON at pilot**; Z3 check on the pilot box.
+- Rust engine port: **not now**; record engine decision time p95 during the pilot and decide with data.
+- Faster CI: done by splitting golden files (no test skipped). Self-hosted runner later if needed.
+- Earlier cumulative rulings live in `docs/reviews/00-qa12.md … 00-qa19.md` (each on `lane-05/qaN-report`) and in the specs' "Changed by" markers.
+
+## 6. Pilot checklist (not done yet)
+QA19 fixes → QA21 (retest) · QA20 findings → access model (hub admin areas as permissions, split manager powers, stable side menu) + UX lanes · Smart kitchen priority (spec → prototype → build → kitchen QA → shadow week) · real hardware (mini PC, thermal printer, tablet APK, Wi-Fi, UPS) · Stress Day (5 counters) · backup / restore · PRA (tax) decision · owner app sales / day view · **repo is public** (decide private) · next `main` checkpoint after a clean round.
+
+## 7. QA laptop (owner's, /home/arslan/pos)
+Ports: counters 3301/3302, tablets 3303/3304, Imran phone 3305, KDS 3306, Pass 3311, Control 3399 (/kit), owner app 4300/owner, hub 3300. Demo PINs: Arsalan Owner 1111, Imran Mgr 2222, Nadia Mgr 3333, Sana 4444, Ali 5555, Zain Senior cashier 6666, Bilal 7777, Owais 8888, Kashif Pass 9999. Owner app owner@qa-desi.test / qa-desi-demo-1. Printer roll is out: slips are text in qa-local/slips/ (Kit tab shows them). Only one tester at a time.
+
+## 8. Flake method
+Every red that isn't the PR's fault: re-run once via empty commit, then give it to a lane to root-cause (reproduce under load with tracing, ≥ 30 runs; test race → fix without loosening; app bug → stop and report). ~2 of 10 flakes so far hid real bugs (banner covering tiles, seat sheet).
