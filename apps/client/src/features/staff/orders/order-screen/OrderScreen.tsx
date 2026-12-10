@@ -2060,7 +2060,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
     <section className="menu">
       <div className="tk-ksearch">
         <label className="search" role="search">
-          <Ico name={order_type === 'takeaway' ? 'search' : 'eye'} />
+          <Ico name="search" /> {/* ⚠️ 02b QA19-27: never an eye */}
           <input
             ref={searchRef}
             type="search"
