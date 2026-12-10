@@ -2345,7 +2345,8 @@ export function DeskScreen(p: DeskScreenProps) {
     card_minor: takenBy('card'),
     wallet_minor: wallets.length === 0 ? null : takenBy('static_qr'),
     unverified: shift !== null && shift !== 'none' && shift.unverified.count > 0 ? shift.unverified : null,
-    bills: shift !== null && shift !== 'none' ? shift.bills_count : null,
+    // ⚠️ 05 v1.0.81 QA21-35: bills, one each (a bill split in 2 is 1, as the day report); the Paid tab keeps its rows
+    bills: shift !== null && shift !== 'none' ? (shift.paid_bills_count ?? shift.bills_count) : null,
     // ⚠️ 00 v1.16 CR-9 (QA14-16): not read yet → "—", never "Rs 0"
     due_minor: read === 'loading' ? null : rows.reduce((a, r) => a + r.due_minor, 0),
   };

@@ -226,8 +226,15 @@ function resultText(a: Labelled, display: AlertLock): string | null {
   if (a.kind !== 'request_result' || a.outcome == null) return null;
   const key = a.request_label_key ?? display.kind_label_key;
   if (!isKey(key) || key.startsWith('alert.request_result.')) return null;
-  const head = (t(key).split(' · ')[0] ?? '').trim();
-  if (head === '' || head.includes('{')) return null;
+  // ⚠️ 05 v1.0.81 QA21-34: a bill request's lock text starts with its table ("{table} · Discount · {requester}"): the
+  // request is its first plain part ("Discount"), never a bare "Request approved"; then the bill it was about and, on the
+  // signed-in card, its amount (01d v1.3.32: the result's card carries the request's `identifier` and `amount`) —
+  // "Discount · Token 4 · Rs 500 · Approved by Imran"
+  const head = (t(key).split(' · ').find((p) => p.trim() !== '' && !p.includes('{')) ?? '').trim();
+  if (head === '') return null;
+  const d = a.card?.details ?? null;
+  const bill = (d?.identifier !== undefined ? billLabel(d.identifier) : null) ?? tableLabel(display.table_code);
+  const amount = bill !== null && d?.amount !== undefined ? amountText(d.amount) : null;
   const by = a.by_name ?? null;
   const decided = a.outcome === 'approved' || a.outcome === 'rejected';
   const verdict =
@@ -236,7 +243,7 @@ function resultText(a: Labelled, display: AlertLock): string | null {
       : decided
         ? t(a.outcome === 'approved' ? 'alerts.result.approved' : 'alerts.result.rejected')
         : (t(`alert.request_result.${a.outcome}` as MessageKey).split(' · ')[0] ?? '');
-  return `${head} · ${verdict}`;
+  return [head, bill, amount, verdict].filter((x): x is string => x !== null && x !== '').join(' · ');
 }
 
 /** The signed-in text when the row has a card, else the lock text (AD-162/163: lock-only rows). */

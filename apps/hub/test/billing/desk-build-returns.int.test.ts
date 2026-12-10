@@ -844,6 +844,15 @@ describe('[05 v1.0.81 QA21-1] split bill: each receipt has its own lines and ret
     expect(end.returns.map((x) => x.invoice_id)).toEqual([b.inv[0], b.inv[1]]);
     expect(linesOf(end, 2).find((l) => l[0] === b.lines.paye)).toEqual([b.lines.paye, 1, 1]);
   });
+
+  // ⚠️ 05 v1.0.81 QA21-35 (NIT): "Bills · my shift" counted a bill split in 2 as 2 bills; the day report counts 1
+  it('[05 v1.0.81 QA21-35] a bill split in 2: the Paid tab has 2 rows (bills_count), "Bills · my shift" 1 bill (paid_bills_count)', async () => {
+    await start();
+    await splitT7('equal');
+    const res = await hub.app.inject({ method: 'GET', url: '/queries/shift', headers: { authorization: `Bearer ${cashier.token}`, 'x-session-token': cashier.sessionToken } });
+    expect(res.statusCode, res.body).toBe(200);
+    expect((res.json() as { data: unknown }).data).toMatchObject({ bills_count: 2, paid_bills_count: 1 });
+  });
 });
 
 // ⚠️ 05 v1.0.81 QA21-5 (MAJOR): a receipt that did not print looked printed on the Paid list — each receipt row carries
