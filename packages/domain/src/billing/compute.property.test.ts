@@ -499,8 +499,8 @@ function modelSplit(ctx: Ctx, lines: readonly MLine[], payments: readonly Comput
 
 /**
  * §3.8 owner ruling 2026-11-28 (QA BUG-1): the open remainder rounded once, W = rnd(G_whole − Σ R_closed) (a class
- * the rule does not round: W = G_whole); equal → floor(W / n) in whole steps, the last the rest; items / amount →
- * W in whole steps by largest remainder over the exact G_s (all 0 → the last takes W).
+ * the rule does not round: W = G_whole); ⚠️ Changed by 05 v1.0.81 QA21-20: every split but the last takes its own G_s
+ * in whole steps by the rounding mode (nearest: a half down) (equal, items and amount alike), the last the rest (was floor(W / n) / largest remainder).
  */
 function modelTargets(ctx: Ctx, cls: Cls, mode: ComputePlan['mode'], gWhole: bigint, closedR: bigint, gs: readonly bigint[]): { W: bigint; shares: bigint[] } {
   const { step_minor, mode: rmode } = ctx.rules.rounding;
@@ -510,9 +510,22 @@ function modelTargets(ctx: Ctx, cls: Cls, mode: ComputePlan['mode'], gWhole: big
   const W = rounds ? max0(rnd(max0(gWhole - closedR), step, rmode)) : gWhole;
   const n = gs.length;
   if (n === 1) return { W, shares: [W] };
+  // ⚠️ 05 v1.0.81 QA21-20: every split but the last takes its own exact G_s in whole steps by the mode, a half down (a quoted share
+  // never moves when another person pays), the last the rest
+  // (a bill with no step keeps the exact allocation: equal floor(W / n), items / amount largest remainder)
   const gsum = sumB(gs);
-  const shares =
-    mode === 'equal' ? gs.map(() => ((W / BigInt(n)) / step) * step) : gsum === 0n ? gs.map(() => 0n) : largestRemainder(W / step, gs).map((x) => x * step);
+  const shares = rounds
+    ? gs.map((g) => {
+        if (g <= 0n) return 0n;
+        const rem = g % step;
+        if (rem === 0n) return g;
+        return rmode === 'up' || (rmode === 'nearest' && 2n * rem > step) ? g - rem + step : g - rem;
+      })
+    : mode === 'equal'
+      ? gs.map(() => W / BigInt(n))
+      : gsum === 0n
+        ? gs.map(() => 0n)
+        : largestRemainder(W, gs);
   let last = W - sumB(shares.slice(0, -1));
   for (let i = n - 2; i >= 0 && last < 0n; i--) {
     const take = minB(shares[i], -last);
@@ -1048,7 +1061,7 @@ function targetProblem(rules: ComputeRules, t: ComputeTotals, target: number, nE
   // part, so its G is off its part of the total by < 1 currency unit of charge plus that unit's tax (every row, compound
   // or not, at most × (1 + rate)); R absorbs it
   const scDrift = t.service_charge_minor > 0 ? Math.ceil(10 ** rules.currency_exponent * t.taxes.reduce((a, r) => a * (1 + r.rate_bp / 10_000), 1)) : 0;
-  // equal: the last split takes the remainder of n − 1 whole-step shares, so up to n steps
+  // the last split takes the remainder of n − 1 whole-step shares, so up to n steps (⚠️ 05 v1.0.81 QA21-20: every plan)
   const bound = (rules.rounding.step_minor === null ? 100 : Math.max(2, nEqual) * rules.rounding.step_minor + 100) + scDrift; // + per-split tax rounding drift
   if (Math.abs(t.rounding_minor) >= bound) return `|R| ${t.rounding_minor} ≥ ${bound}`;
   return null;
@@ -1100,7 +1113,7 @@ describe('05 §10.1 #10 property: random bills (compute half)', () => {
               if (q !== null) failures.push(fmt(seed, `split ${s.split_no} ${cls}: ${q}`));
               continue;
             }
-            const p = totalsProblem(t) ?? (res.splits.length === 1 && (input.closed_rounding_minor ?? 0) === 0 ? roundingProblem(input.rules, t, k) : targetProblem(input.rules, t, s.total_targets[k], input.plan.mode === 'equal' ? res.splits.length : 0));
+            const p = totalsProblem(t) ?? (res.splits.length === 1 && (input.closed_rounding_minor ?? 0) === 0 ? roundingProblem(input.rules, t, k) : targetProblem(input.rules, t, s.total_targets[k], res.splits.length) /* ⚠️ 05 v1.0.81 QA21-20: the last split absorbs, every plan */);
             if (p !== null) failures.push(fmt(seed, `split ${s.split_no} ${cls}: ${p}`));
           }
           if (s.rounding_minor !== s.totals.as_paid.rounding_minor) failures.push(fmt(seed, `split ${s.split_no}: rounding_minor ≠ as_paid R`));
