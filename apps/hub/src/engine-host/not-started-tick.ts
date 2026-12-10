@@ -59,7 +59,11 @@ export const StationNotStartedValues = z.object({
   order_item_ids: z.array(z.string().min(1)).min(1),
 });
 export type StationNotStartedValues = z.infer<typeof StationNotStartedValues>;
-export const StationNotStartedDetails = AlertDetailsBase.pick({ station_name: true, quantity: true, minutes_late: true });
+// ⚠️ 03a v1.2.22 (QA21-8): + lines — each cart line still not started, "T5 · Garlic Naan" × its units (the manager's
+// Answer lists which tables and items, never only the time); absent on a card raised before v1.2.22
+export const StationNotStartedDetails = AlertDetailsBase.pick({ station_name: true, quantity: true, minutes_late: true, lines: true });
+/** ⚠️ 03a v1.2.22 (QA21-8): at most this many lines on the card (the oldest first); `quantity` keeps the whole count */
+export const STATION_NOTICE_MAX_LINES = 12;
 export type StationNotStartedDetails = z.infer<typeof StationNotStartedDetails>;
 
 function lineKind(kind: string) {
@@ -217,6 +221,33 @@ function tableCodeOf(state: EngineState, order_id: string, idents: ReadonlyMap<s
   return (branchConfig()?.floors ?? []).flatMap((f) => f.tables).find((t) => t.table_id === table_id)?.name ?? table_id;
 }
 
+/**
+ * ⚠️ 03a v1.2.22 (QA21-8): the station notice's lines — one per cart line (a line's one-unit parts `<id>-p<k>` together),
+ * "<table> · <item>" × its units, oldest fire first, at most STATION_NOTICE_MAX_LINES. 0 statements (the tick's read).
+ */
+function stationLines(state: EngineState, ids: readonly string[], read: ReturnType<typeof readSlipFacts>): Array<{ name: string; quantity: number; state: string }> {
+  const byCart = new Map<string, { name: string; quantity: number; state: string; fired: number }>();
+  for (const id of ids) {
+    const line = state.lines[id];
+    if (line === undefined) continue;
+    const base = id.replace(/-p\d+$/, '');
+    const item = read.facts.get(id)?.name || read.facts.get(base)?.name || id;
+    const code = tableCodeOf(state, line.order_id, read.idents);
+    const where = code === null ? null : state.orders[line.order_id]?.order_type === 'dine_in' ? tableLabel(code) : code;
+    const key = `${line.order_id}:${base}`;
+    const had = byCart.get(key);
+    const units = Math.max(1, line.units);
+    if (had !== undefined) {
+      had.quantity += units;
+      had.fired = Math.min(had.fired, line.fired_at ?? had.fired);
+    } else byCart.set(key, { name: (where === null ? item : `${where} · ${item}`).slice(0, 60), quantity: units, state: line.stage, fired: line.fired_at ?? 0 });
+  }
+  return [...byCart.values()]
+    .sort((a, b) => a.fired - b.fired || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+    .slice(0, STATION_NOTICE_MAX_LINES)
+    .map(({ name, quantity, state }) => ({ name, quantity, state }));
+}
+
 /** The station's KDS when it has one (its first paired device), else the Pass point itself. */
 function operatorTarget(station_id: string, point_id: string): AlertTarget {
   const kds = [...(screenStations().get(station_id) ?? [])].sort()[0];
@@ -258,14 +289,20 @@ export const notStartedTick: TickDef = {
     const failed: string[] = [];
     const inputs: RaiseInput[] = [];
     const raisedKeys: Array<{ key: string; ids: string[] }> = [];
-    const lineIds = toRaise.flatMap(([, w]) => (w.kind === STATION_NOT_STARTED_KIND ? [] : [w.id]));
+    // ⚠️ 03a v1.2.22 (QA21-8): a station notice names its lines too — their facts in the same one read
+    const lineIds = toRaise.flatMap(([, w]) => (w.kind === STATION_NOT_STARTED_KIND ? w.ids : [w.id]));
     const read = lineIds.length > 0 ? readSlipFacts(tx.db as Database.Database, state, lineIds.map((id) => state.lines[id]!.order_id)) : null;
     for (const [key, w] of toRaise) {
       if (w.kind === STATION_NOT_STARTED_KIND) {
         const cfg = stationCfg(state, w.id);
         const oldest = Math.min(...w.ids.map((id) => state.lines[id]!.fired_at!));
         const values: StationNotStartedValues = { station_id: w.id, order_item_ids: w.ids };
-        const details: StationNotStartedDetails = { station_name: (cfg?.name ?? w.id).slice(0, 40), quantity: w.ids.length, minutes_late: Math.max(0, Math.floor((now - oldest) / 60_000)) };
+        const details: StationNotStartedDetails = {
+          station_name: (cfg?.name ?? w.id).slice(0, 40),
+          quantity: w.ids.length,
+          minutes_late: Math.max(0, Math.floor((now - oldest) / 60_000)),
+          lines: stationLines(state, w.ids, read!),
+        };
         if (!STATION_NOT_STARTED.values_schema.safeParse(values).success || !STATION_NOT_STARTED.details_schema!.safeParse(details).success) {
           failed.push(key);
           continue;
