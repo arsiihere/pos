@@ -194,14 +194,14 @@ const fires = (drafts: readonly TickDraft[]) => drafts.filter((d) => d.event_typ
 
 // ---- a synthetic placed state (D16 ordering fixtures need exact deadlines, slacks and waits) ----------------------
 
-function withOrder(s: EngineState, o: { order_id: string; placed_at: number; order_type?: EngineOrder['order_type'] }): EngineState {
+function withOrder(s: EngineState, o: { order_id: string; placed_at: number; order_type?: EngineOrder['order_type']; pickup_at_ms?: number }): EngineState {
   const order: EngineOrder = {
     order_id: o.order_id,
     order_type: o.order_type ?? 'dine_in',
     table_key: `dine_in:${o.order_id}`,
     table_id: null,
     follow_up: false,
-    pickup_at_ms: null,
+    pickup_at_ms: o.pickup_at_ms ?? null,
     placed_at: o.placed_at,
     placed_by: null,
     target_land_ms: o.placed_at + 3_600_000,
@@ -447,7 +447,9 @@ describe('@pos/engine getTickIntents — auto-fill (§3.6.1 item 2, D16)', () =>
 
   it('[03a §3.6.1] the whole cook interval from now must fit (planned bookings and in-flight lines); capacity 2 fills both units', () => {
     // G is booked at now + 2 min (frozen, not eligible); L (5 min) would overlap it from now → not fired.
-    let s = withOrder(k(), { order_id: 'O1', placed_at: now });
+    // ⚠️ 03a v1.2.20 EF-1 (fixture only, no expected time changed): with nothing ahead of it on an idle station, G would
+    // count as queued (queued.ts) and fill now; its order's pickup makes it scheduled, so the case still tests the fit.
+    let s = withOrder(k(), { order_id: 'O1', placed_at: now, pickup_at_ms: now + 3_600_000 });
     s = withLine(s, { id: 'G', order: 'O1', fire: now + 2 * M, deadline: now + 10 * M, cook: 5 * M, early: 60 * S });
     s = withLine(s, { id: 'L', order: 'O1', fire: now + 7 * M, deadline: now + 7 * M, cook: 5 * M, early: 10 * M });
     s = deepFreeze(s);
@@ -481,8 +483,10 @@ describe('@pos/engine getTickIntents — auto-fill (§3.6.1 item 2, D16)', () =>
     expect(getTickIntents(s2, at(8))).toEqual([]);
     expect(nextDueAt(s2, at(8))).toBe(at(11));
     // A done at 12:07 frees it: B fills the idle unit at 12:08.
+    // ⚠️ 03a v1.2.20 FB-2 (expected time changed): the Done re-plans S1 (pass 1), which re-places hidden B with its
+    // 60 s keep margin, so B's planned fire (the early fill's due_at) is 12:10, not 12:11. It still fills at 12:08.
     const s3 = fold(s2, [done('O1', 'A', at(7))]);
-    expect(fires(getTickIntents(s3, at(8)))).toEqual([{ station_id: 'S1', order_item_ids: ['B'], load_id: null, due_at: at(11), reason: 'early_fill' }]);
+    expect(fires(getTickIntents(s3, at(8)))).toEqual([{ station_id: 'S1', order_item_ids: ['B'], load_id: null, due_at: at(10), reason: 'early_fill' }]);
     expect(nextDueAt(s3, at(8))).toBe(at(8));
   });
 });
