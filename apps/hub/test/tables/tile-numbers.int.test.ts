@@ -99,23 +99,35 @@ async function handover(order_id: string): Promise<void> {
 }
 
 describe('[02a v1.1.14 §6.17 DN-3] tile numbers', () => {
-  it('[02a #76; 02a v1.1.17 DN-34] next_promise_ms = foodTogetherAt: the LATEST promise of the live, not-held, not-billed rounds with unserved food; a held round is ignored; a free tile null', () => {
+  // ⚠️ 02a v1.1.29 DN-87 (QA21-14 MINOR): the earliest promise still owed (was DN-34's latest: T1's second round moved the tile to 12:07)
+  it('[02a #76; 02a v1.1.29 DN-87, QA21-14] next_promise_ms = nextFoodAt: the EARLIEST promise of the live, not-held rounds with food still to cook; a done round is no longer owed; a held round is ignored; a free tile null', () => {
     openSeating(hub, { table_id: FX.table, seating_id: 'SEAT1' });
     const first = order('SEAT1', ['A1']);
     hub.clock.advance(5 * MIN);
     const second = order('SEAT1', ['B1']);
     order('SEAT1', ['H1'], { held: true });
     expect(promiseOf(first)).toBeLessThan(promiseOf(second));
-    // ⚠️ 02a v1.1.17 DN-34 (QA2 D2-9): "Food together at" = the latest round promise (was the earliest)
-    expect(tileOf(FX.table).next_promise_ms).toBe(promiseOf(second));
-    // the second round served → the first is still to come
-    serveLines(hub, second, ['B1']);
+    // QA21-14: a second round never moves the time later while the first is still owed
     expect(tileOf(FX.table).next_promise_ms).toBe(promiseOf(first));
-    // only the held round left → null
+    // the first round cooked (done, at the Pass): no longer owed → the second's promise
+    fireLines(hub, FX.station, ['A1']);
+    startAndDone(first, ['A1']);
+    expect(tileOf(FX.table).next_promise_ms).toBe(promiseOf(second));
     serveLines(hub, first, ['A1']);
+    serveLines(hub, second, ['B1']);
+    // only the held round left → null
     expect(tileOf(FX.table).next_promise_ms).toBeNull();
     // a free tile
     expect(nums(tileOf(FX.zoneTable))).toEqual({ next_promise_ms: null, ready_lines: 0, late_min: null, late_promise_ms: null, held_orders: 0 });
+  });
+
+  it('[02a v1.1.29 DN-87, QA21-14] a paid round still cooking is still owed after "Start a new bill" (the earliest of both bills)', () => {
+    openSeating(hub, { table_id: FX.table, seating_id: 'SEAT1' });
+    const paid = order('SEAT1', ['A1']);
+    hub.deps.db.prepare('UPDATE orders SET billed_at = ? WHERE order_id = ?').run(hub.clock.branchNow(), paid);
+    hub.clock.advance(5 * MIN);
+    const second = order('SEAT1', ['B1']);
+    expect(tileOf(FX.table).next_promise_ms).toBe(Math.min(promiseOf(paid), promiseOf(second)));
   });
 
   it('[02a #77] [03b DN-K1] ready_lines counts unserved lines in an open Ready; after MarkServed → 0; a card not Ready → not counted; KQ2-2 a done line goes while another cooks', async () => {

@@ -5417,7 +5417,7 @@ export const en = {
   'dn.prom.bill': 'waiting {n} min',
   'dn.prom.bill_s': 'Nothing printed. Ask: cash or card? The totals differ.',
   'dn.prom.bill_s_printed': 'Check bill printed.',
-  'dn.prom.together_k': 'Food together at',
+  'dn.prom.together_k': 'Next food at', // ⚠️ 02a v1.1.29 DN-87 (QA21-14): the earliest promise still owed
   'dn.prom.karahi_k': 'Karahi lands',
   'dn.prom.in': 'in {n} min',
   'dn.prom.karahi_s': 'Naan waits — send it when the karahi is close.',

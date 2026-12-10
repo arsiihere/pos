@@ -2936,7 +2936,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.prom.bill': '{n} منٹ سے انتظار',
   'dn.prom.bill_s': 'کچھ پرنٹ نہیں ہوا۔ پوچھیں: کیش یا کارڈ؟ کیش اور کارڈ کی رقم الگ ہے۔',
   'dn.prom.bill_s_printed': 'چیک بل پرنٹ ہو گیا۔',
-  'dn.prom.together_k': 'کھانا اکٹھا',
+  'dn.prom.together_k': 'اگلا کھانا', // ⚠️ 02a v1.1.29 DN-87 (QA21-14)
   'dn.prom.karahi_k': 'کڑاہی آئے گی',
   'dn.prom.in': '{n} منٹ میں',
   'dn.prom.karahi_s': 'نان رُکا ہے — کڑاہی قریب ہو تو بھیجیں۔',

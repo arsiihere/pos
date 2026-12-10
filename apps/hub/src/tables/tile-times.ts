@@ -1,4 +1,4 @@
-import { foodTogetherAt, waiterLate, type PromisedRound } from '@pos/domain';
+import { nextFoodAt, waiterLate, type PromisedRound } from '@pos/domain';
 import type { EngineState } from '@pos/engine';
 import { roundCooking, roundInFlight, roundPromise } from '../orders/round-promise.js';
 import { branchConfig } from '../sync/branch-config-holder.js';
@@ -8,8 +8,8 @@ import { branchConfig } from '../sync/branch-config-holder.js';
 //
 // ⚠️ 02a v1.1.17 DN-34 / DN-35, 03a v1.2.18 LN-1 / LN-6 (QA2 D2-1, D2-9, D2-13, D2-14): one promise and one late rule
 // for the tile, the sheet and the alert. The projected land is no longer read (it lives only in kitchen priority, LN-4).
-// - `next_promise_ms` = `@pos/domain` foodTogetherAt over the seating's rounds: the latest round promise over the
-//   live, not held, not billed rounds with unserved food. Each round's promise is the one the sheet reads
+// - `next_promise_ms` = `@pos/domain` nextFoodAt over the seating's rounds (⚠️ 02a v1.1.29 DN-87, QA21-14: the EARLIEST
+//   round promise still owed — live, not held rounds of any bill with food still to cook; was the latest, not billed). Each round's promise is the one the sheet reads
 //   (`roundPromise`, seating-orders' own helper), so the tile equals the sheet's "Food together at".
 // - `late_promise_ms` = the smallest round promise P among the rounds with a line in flight (`roundInFlight`: EQ1-1 /
 //   EQ1-8; a counter line is done at its fire), null when none; `late_min` = `waiterLate` at the read (now − P when
@@ -43,12 +43,14 @@ export function tileTimes(state: Readonly<EngineState>, orders: readonly TileOrd
   let cooking = 0;
   const rounds: PromisedRound[] = [];
   for (const o of orders) {
-    if (!o.held && o.unserved_food && roundCooking(state, o.order_id, now)) cooking += 1;
+    const owed = !o.held && o.unserved_food && roundCooking(state, o.order_id, now);
+    if (owed) cooking += 1;
     const promise_ms = roundPromise(state, o, now);
     if (promise_ms !== null && roundInFlight(state, o.order_id, now) && (late === null || promise_ms < late)) late = promise_ms;
-    rounds.push({ promise_ms, held: o.held, billed: o.billed, cancelled: false, unserved_food: o.unserved_food });
+    // ⚠️ 02a v1.1.29 DN-87 (QA21-14): any bill — a paid round still cooking is still owed
+    rounds.push({ promise_ms, held: o.held, cancelled: false, cooking: owed });
   }
-  return { next_promise_ms: foodTogetherAt(rounds), late_promise_ms: late, late_min: waiterLate({ in_flight: late !== null, promise_ms: late, now_ms: now }), cooking_rounds: cooking };
+  return { next_promise_ms: nextFoodAt(rounds), late_promise_ms: late, late_min: waiterLate({ in_flight: late !== null, promise_ms: late, now_ms: now }), cooking_rounds: cooking };
 }
 
 /** Statement 3's `order_facts` column: `order_id|ready_at_ms|held|billed|unserved_food` per live order, comma-joined. */

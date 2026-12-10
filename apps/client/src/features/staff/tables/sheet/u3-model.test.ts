@@ -168,6 +168,16 @@ describe('[QA21-4] tile and sheet: one state from one function', () => {
   });
 });
 
+// ⚠️ 02a v1.1.29 DN-87 (QA21-14 MINOR): T1 promised 11:57, then a second round (12:07): the box keeps the earliest promise
+// still owed — the tile's next_promise_ms (the hub's nextFoodAt) — and says "Next food at"
+describe('[QA21-14] the earliest promise still owed', () => {
+  it('the box reads the tile\'s next_promise_ms ("Next food at"), the same time as the tile, never the newer round\'s', () => {
+    const r = [round('O1', [line('a')], { promise_ms: NOW + 2 * MIN }), round('O2', [line('b')], { promise_ms: NOW + 12 * MIN })];
+    expect(promiseBox(r, tile({ next_promise_ms: NOW + 2 * MIN, cooking_rounds: 2 }), NOW)).toMatchObject({ kind: 'together', at_ms: NOW + 2 * MIN, minutes: 2 });
+    expect(t('dn.prom.together_k')).toBe('Next food at');
+  });
+});
+
 const TILE: MapTile = {
   table_id: 'T1',
   name: 'T1',
