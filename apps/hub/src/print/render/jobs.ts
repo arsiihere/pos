@@ -191,9 +191,11 @@ SELECT t.ticket_id, t.station_id, t.order_id, t.fired_at, so.show_taker, so.show
            AND (j.created_at < @before_at OR (j.created_at = @before_at AND j.job_id < @before_id))) AS earlier_cancelled,
        -- ⚠️ 05 v1.0.50 S6: a dine-in / parking line fired by its bill's closing payment (FireDispatched.paid) — or, still
        -- readable, an old QB-13 "pack" (05 UnsentLinesPacked on its bill's stream): the ticket says PAID
-       -- ⚠️ 03c v1.0.32 PQ21-10 (03b KQ21-10, QA21-10): never a fire by the pay prompt's Send now (at_pay): no money yet
+       -- ⚠️ 03c v1.0.32 PQ21-10 (03b KQ21-10, QA21-10): a fire by the pay prompt's Send now (at_pay) only once the money
+       -- is taken: its order billed when the ticket renders (a ticket queued behind an offline printer, printed after Paid)
        (COALESCE((SELECT json_extract(fe.payload, '$.paid') FROM events fe WHERE fe.event_id = t.fire_event_id), 0) = 1
-        AND COALESCE((SELECT json_extract(fe.payload, '$.at_pay') FROM events fe WHERE fe.event_id = t.fire_event_id), 0) = 0
+        AND (COALESCE((SELECT json_extract(fe.payload, '$.at_pay') FROM events fe WHERE fe.event_id = t.fire_event_id), 0) = 0
+             OR (SELECT o.billed_at FROM orders o WHERE o.order_id = l.order_id) IS NOT NULL)
         OR EXISTS (SELECT 1 FROM bill_orders bo
                  JOIN events pe ON pe.stream_type = 'bill' AND pe.stream_id = bo.bill_id AND pe.event_type = 'UnsentLinesPacked'
                  JOIN json_each(pe.payload, '$.order_item_ids') pj ON pj.value = tl.order_item_id

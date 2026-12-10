@@ -6,7 +6,7 @@
 
 | Row | QA21 | Rule | Where | Tests |
 |---|---|---|---|---|
-| PQ21-10 | QA21-10 (MINOR) | ⚠️ Changes 05 v1.0.50 S6 for the pay prompt. **A kitchen ticket says PAID only when a payment fired it.** A ticket fired by the pay prompt's Send now (`FireDispatched` `paid: true, at_pay: true`, 03b KQ21-10) prints no PAID bar: the money is not taken yet. Its READY BY stays fire + cook time (PQ19-12), as for a PAID ticket. | hub `print/render/jobs.ts` (`fired_now`) | hub `desk-qa2-hub.int.test.ts` DN-B61 ("KQ21-10") |
+| PQ21-10 | QA21-10 (MINOR) | ⚠️ Changes 05 v1.0.50 S6 for the pay prompt. **A kitchen ticket says PAID only when a payment fired it.** A ticket fired by the pay prompt's Send now (`FireDispatched` `paid: true, at_pay: true`, 03b KQ21-10) prints no PAID bar while the money is not taken; once its order is billed (`orders.billed_at`), the ticket rendered then (one queued behind an offline printer, printed after Paid; a reprint) says PAID — golden day 14, R8-9. Its READY BY stays fire + cook time (PQ19-12), as for a PAID ticket. | hub `print/render/jobs.ts` (`fired_now`) | hub `desk-qa2-hub.int.test.ts` DN-B61 ("KQ21-10", "PQ21-10" after Paid); e2e golden service 29, golden day 14 |
 
 ## QA round 19 fixes — v1.0.31
 

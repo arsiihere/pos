@@ -514,6 +514,9 @@ describe('[05 v1.0.50 S6] food before money: Paid on a dine-in bill fires every 
       expect(engineLine(id).fire_ms, id).toBe(fire_ms);
     }
     ok(await closeAll(paid.result!['bill_id'] as string, total));
+    // ⚠️ 03c v1.0.32 PQ21-10: once the money is taken (the order billed), that ticket rendered again — a ticket queued
+    // behind an offline printer prints now — says PAID (golden day 14, R8-9)
+    expect(ticketText(prompt.order_id)).toContain('PAID');
   });
 
   it('[02b v1.0.52 DN-B61 (QA17-39)] a bill split by item never splits a kitchen ticket: the held round whose lines (and a line\'s units) sit in two splits fires whole, once, when the first of them is paid — one FireDispatched, one ticket at its station', async () => {
