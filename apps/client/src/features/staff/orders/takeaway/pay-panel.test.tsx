@@ -187,6 +187,20 @@ describe('[02b-TK C3-1] pay panel — cash (frames PayCash, PayCashShort, PayDon
     expect(m.container.querySelector('[data-receipt-state]')?.textContent).toBe('Printed on Counter');
   });
 
+  it('[05 v1.0.81 QA21-17] Send & pay › Cash: "Customer gave" has the focus at once (typing goes in, no tap); again after Card → Cash', async () => {
+    const s = setup();
+    const m = await show(s);
+    const given = m.container.querySelector<HTMLInputElement>('[data-given]');
+    expect(given).not.toBeNull();
+    expect(document.activeElement).toBe(given);
+    m.click(m.button('Card'));
+    await flush();
+    (document.activeElement as HTMLElement | null)?.blur();
+    m.click(m.button('Cash'));
+    await flush();
+    expect(document.activeElement).toBe(m.container.querySelector('[data-given]'));
+  });
+
   it('[frame PayCash] Exact sends tendered = the due; no change row', async () => {
     const s = setup({ answers: [PAID({ change_due_minor: 0 }), CLOSED({ change_minor: 0 })] });
     const m = await show(s);

@@ -217,6 +217,13 @@ export function PayPanel({ target, onLater, onDone, onClosed, fixed, onPaying }:
   const short = cash && due !== null && tenderedMinor !== null && tenderedMinor < due ? due - tenderedMinor : null;
   const change = cash && due !== null && tenderedMinor !== null && tenderedMinor > due ? tenderedMinor - due : null;
   const online = shell.online;
+  // ⚠️ 05 v1.0.81 QA21-17: Send & pay › Cash opens with "Customer gave" ready for typing (as on the cash desk), never
+  // waiting for a tap; again on a switch back to Cash — whatever the tab was doing before (a background tab included)
+  const givenRef = useRef<HTMLInputElement | null>(null);
+  const givenOpen = phase.kind === 'form' && online && cash && due !== null && due > 0;
+  useEffect(() => {
+    if (givenOpen) givenRef.current?.focus({ preventScroll: true });
+  }, [givenOpen, mode?.mode_id]);
   const ready =
     phase.kind === 'form' &&
     online &&
@@ -561,7 +568,7 @@ export function PayPanel({ target, onLater, onDone, onClosed, fixed, onPaying }:
                 <span>{t('p.given')}</span>
                 <span className="tk-tendered__v" dir={MONEY_DIR}>
                   <span aria-hidden="true">Rs</span>
-                  <input className="money" inputMode="decimal" dir={MONEY_DIR} autoComplete="off" value={groupedTyped(tendered)} onChange={(e) => setTendered(e.currentTarget.value.replace(/,/g, ''))} />
+                  <input ref={givenRef} data-given className="money" inputMode="decimal" dir={MONEY_DIR} autoComplete="off" value={groupedTyped(tendered)} onChange={(e) => setTendered(e.currentTarget.value.replace(/,/g, ''))} />
                 </span>
               </label>
               {short !== null && (
