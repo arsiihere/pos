@@ -1809,6 +1809,7 @@ export const en = {
   'answer.pin_title_approve': '{name}, enter your PIN to approve',
   'answer.pin_title_reject': '{name}, enter your PIN to reject',
   'answer.pin_not_kept': 'Your PIN is not kept.',
+  'answer.not_saved': 'Not saved · try again', // ⚠️ 01d v1.3.32 QA21-22
   'answer.done_approved': 'Approved',
   'answer.done_rejected': 'Rejected',
   'answer.waiting_for': 'Waiting for {name} or a manager.',
@@ -2408,7 +2409,8 @@ export const en = {
   'served.sub': "Ready lines are ticked. Lines the kitchen hasn't got yet can't be served.",
   'served.mark_n': 'Mark {n} served',
   'remove.title': 'Remove items',
-  'remove.sub': 'Only before the kitchen starts. Free, no approval.',
+  // ⚠️ 05 v1.0.81 QA21-9: never promises "free" on a printed line (its removal is a void, 02b QA19-7)
+  'remove.sub': 'Free, no approval, only before the kitchen starts and before its ticket prints. After that it is a void.',
   'remove.of': 'Remove {n} of {m} · not cooking yet',
   'remove.printed': 'Its kitchen ticket printed — this is a void now', // ⚠️ 02b QA19-7
   'remove.use_void': 'Already cooking — use Void',
@@ -3301,6 +3303,8 @@ export const en = {
   'audit.f.staff': 'Staff',
   'audit.f.actions': 'Actions',
   'audit.f.today': 'Today · {date}',
+  'audit.f.business': 'Business day · {date}',
+  'audit.f.business_in': 'the business day of {date}',
   'audit.f.yesterday': 'Yesterday · {date}',
   'audit.f.range': '{from} – {to}',
   'audit.f.everyone': 'Everyone',

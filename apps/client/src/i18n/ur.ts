@@ -1544,6 +1544,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'audit.f.staff': 'اسٹاف',
   'audit.f.actions': 'کام',
   'audit.f.today': 'آج · {date}',
+  'audit.f.business': 'کاروباری دن · {date}',
+  'audit.f.business_in': '{date} کے کاروباری دن',
   'audit.f.everyone': 'سب',
   'audit.f.all_actions': 'سب کام',
   'audit.caption': 'نیا پہلے · ہب کا وقت',
@@ -2185,6 +2187,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'alerts.sign_out_short': 'سائن آؤٹ',
   'answer.back': 'واپس',
   'answer.pin_not_kept': 'آپ کا PIN محفوظ نہیں رکھا جاتا۔',
+  'answer.not_saved': 'محفوظ نہیں ہوا · دوبارہ کوشش کریں', // ⚠️ 01d v1.3.32 QA21-22
   'answer.error.offline': 'ہب سے رابطہ نہیں — دوبارہ کوشش کریں۔',
   'answer.error.failed': 'کچھ غلط ہو گیا۔ دوبارہ کوشش کریں۔',
   'answer.error.internal': 'یہ جواب لاگو نہیں ہو سکا — ہب میں خرابی آئی۔ درخواست ابھی انتظار میں ہے؛ کچھ نہیں بدلا۔',
