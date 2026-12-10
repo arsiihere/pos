@@ -3,8 +3,10 @@ import { expect, type Browser, type BrowserContext, type Page } from '@playwrigh
 export interface Screen { context: BrowserContext; page: Page }
 
 /** a browser screen on a paired device (the pairing keys the hub's pair page writes), the app in English */
-export async function screenOn(browser: Browser, baseURL: string, device: { token: string; device_id: string; device_type: string }, o: { viewport?: { width: number; height: number }; path?: string } = {}): Promise<Screen> {
+export async function screenOn(browser: Browser, baseURL: string, device: { token: string; device_id: string; device_type: string }, o: { viewport?: { width: number; height: number }; path?: string; beforeLoad?: (context: BrowserContext) => Promise<void> } = {}): Promise<Screen> {
   const context = await browser.newContext({ viewport: o.viewport ?? { width: 1280, height: 800 } });
+  // ⚠️ QA19-33: a network helper (helpers/net.ts) is installed before the first page loads
+  await o.beforeLoad?.(context);
   const page = await context.newPage();
   await page.goto(`${baseURL}/staff/?lang=en`);
   await page.evaluate(

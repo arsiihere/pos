@@ -54,7 +54,8 @@
 [dir="rtl"] .dn-t { direction: rtl; padding: 10px 16px 10px 12px; }
 .dn-t__top { display: flex; align-items: center; gap: 8px; min-width: 0; }
 /* ⚠️ 02a v1.1.17 DN-43 (QA2 D2-21): a long name ("Family 1") wraps to two lines, never "Fam…" */
-.dn-t__code { font: 800 26px/1.05 var(--font-display); color: var(--ink); direction: ltr; unicode-bidi: isolate; min-width: 0; white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+/* ⚠️ 02a QA19-26: a name breaks between words only ("Family / 1", never "Famil / y 1") */
+.dn-t__code { font: 800 26px/1.05 var(--font-display); color: var(--ink); direction: ltr; unicode-bidi: isolate; min-width: 0; white-space: normal; overflow-wrap: normal; word-break: normal; hyphens: none; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .dn-t__g { margin-inline-start: auto; display: inline-flex; align-items: center; gap: 4px; font: 800 16px/1 var(--font-sans); color: var(--ink-muted); }
 .dn-t__g .ico { width: 18px; height: 18px; }
 .dn-t__st { display: flex; align-items: center; gap: 6px; font-weight: 800; font-size: 15px; color: var(--st); }

@@ -113,7 +113,8 @@ export interface ReportInput {
    * event's id (the caller supplies it; it is only echoed in a warning).
    */
   reopens: ReadonlyArray<{ reopen_id: string; requester_staff_id: string; approver_staff_id: string | null; credit_invoice_ids: readonly string[] }>;
-  /** `BillClosedEmpty` of the day with the totals of its credit invoices. */
+  /** `BillClosedEmpty` of the day with the totals of its credit invoices; ⚠️ 05 v1.0.80 QA19-21: and the return that
+   * leaves its bill returned in full, with the bill's return credits (once per bill). */
   full_refunds: ReadonlyArray<{ bill_id: string; credit_totals_minor: readonly number[] }>;
   /** Petty-cash entries on the day's shifts, with the category name joined (⚠️ 05 v1.0.41 DB-9: drops too, kind `drop`). */
   petty: ReadonlyArray<{ category_name: string; kind: string; amount_minor: number }>;

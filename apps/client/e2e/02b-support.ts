@@ -117,7 +117,10 @@ export async function shiftOpen(page: Page, lang: Lang): Promise<void> {
   // chip — before deciding (a check while it still loads skipped opening, and the payment later got SHIFT_NOT_OPEN)
   // ⚠️ 05 v1.0.43 DU-20: my open shift is counted on the redrawn screen (data-shift-state=open); the classic screen's chip on a phone / portrait
   const isOpen = page.locator('.b5-bh .st.c-ok, [data-shift-state="open"]');
-  await expect(title.or(isOpen).first()).toBeVisible({ timeout: 15_000 });
+  // ⚠️ 05 v1.0.80 QA19-28: on the counter's wide screens no open shift shows the Cash desk's open card (one design)
+  const card = page.locator('[data-shift-state="none"] .dk-pay');
+  await expect(title.or(isOpen).or(card).first()).toBeVisible({ timeout: 15_000 });
+  if (await card.isVisible()) return openOnCard(page, lang, card);
   if (await title.isVisible()) {
     await page.locator('.b5-card input').first().fill('0');
     await open.click();
@@ -135,6 +138,35 @@ export async function shiftOpen(page: Page, lang: Lang): Promise<void> {
     }
     await expect(title).toHaveCount(0);
   }
+}
+
+/** ⚠️ 05 v1.0.80 QA19-28: the open card (OpenShiftCard): "Drawer is empty" (Starting cash 0), then Open shift. Another
+ *  person's shift on this drawer (said on load, or as the refusal) is closed by the test hub first, as shiftOpen does. */
+async function openOnCard(page: Page, lang: Lang, card: ReturnType<Page['locator']>): Promise<void> {
+  const [before, after] = tr(lang, 'billing.desk.shift_already_open').split('{name}') as [string, string];
+  const go = card.locator('[data-open-shift-go]');
+  const held = card.locator('[role="alert"]', { hasText: after.trim() });
+  await expect(go.or(held).first()).toBeVisible({ timeout: 15_000 });
+  const free = async () => {
+    const text = ((await held.first().textContent()) ?? '').replace(/[\u2066-\u2069]/g, '');
+    const from = before.trim() === '' ? 0 : text.indexOf(before.trim()) + before.trim().length;
+    await t1Hub({ kind: 'freeDrawer', name: text.slice(from, text.indexOf(after.trim(), from)).trim() });
+  };
+  if (await held.count() > 0 && (await go.count()) === 0) {
+    await free();
+    await page.evaluate(() => (window.location.hash = '#/takeaway'));
+    await page.evaluate(() => (window.location.hash = '#/shift'));
+    await expect(go).toBeVisible({ timeout: 15_000 });
+  }
+  await card.locator('.dk-chips button', { hasText: lang === 'ur' ? 'دراز خالی ہے' : 'Drawer is empty' }).click();
+  await go.click();
+  await expect.poll(async () => (await card.count()) === 0 || (await held.count()) > 0, { timeout: 15_000 }).toBe(true);
+  if ((await held.count()) > 0) {
+    await free();
+    await card.locator('.dk-chips button', { hasText: lang === 'ur' ? 'دراز خالی ہے' : 'Drawer is empty' }).click();
+    await go.click();
+  }
+  await expect(card).toHaveCount(0, { timeout: 15_000 });
 }
 
 /** The token the sent toast names ("57 · sent · ready 1:42 PM"). */

@@ -334,6 +334,34 @@ describe('[05 v1.0.48 QB-10, R2-13] trail rows: the requesting device, one row p
   });
 });
 
+// ⚠️ 05 v1.0.80 QA19-30 (NIT): the Money trail showed T4 + T5's discount as "T4" — once the seating is cleaned its
+// tables are gone (seating_tables holds open seatings only), so the bill's identifier fell back to the primary table.
+// A closed seating's bill row names the tables the act recorded (the discount's "T4 + T5", taken at the request).
+describe('[05 v1.0.80 QA19-30] the trail names a joined table in full after it is cleaned', () => {
+  type Entry = { action: string; bill_identifier: string | null };
+  const log = async (from: number) => (await read<{ entries: Entry[] }>(mgrPhone, `/queries/audit-log?from=${from}&to=${hub.clock.branchNow() + 1}`)).entries;
+  it('[05 v1.0.80 QA19-30] T4 + T5 discount, paid, cleaned → the discount row reads "T4 + T5", never "T4"', async () => {
+    await start();
+    const from = hub.clock.branchNow() - 1;
+    const t = fourKarahi(VX.tables.T4);
+    db().prepare('INSERT INTO seating_tables (table_id, seating_id, joined_at) VALUES (?, ?, ?)').run(VX.tables.T5, t.seating_id, hub.clock.branchNow() + 1);
+    const asked = ok(await post(hub, c1, 'apply-discount', 'ApplyDiscount', { bill_ref: { seating_id: t.seating_id }, kind: 'amount', value: 20_000, reason_code: 'regular_customer' }));
+    ok(await answer(hub, mgrPhone, (asked.result!['pending'] as { alert_id: string }).alert_id, 'approve'));
+    hub.clock.advance(1_000);
+    expect((await log(from)).find((e) => e.action === 'discount_applied')!.bill_identifier, 'open: the seating\'s tables').toBe('T4 + T5');
+    const bill_id = db().prepare('SELECT bill_id FROM bills').pluck().get() as string;
+    const view = await read<{ totals_by_mode: Array<{ mode_id: string; total_minor: number }> }>(c1, `/queries/bill?bill_id=${bill_id}`);
+    const due = view.totals_by_mode.find((m) => m.mode_id === 'cash')!.total_minor;
+    ok(await pay(c1, { bill_ref: { bill_id }, mode_id: 'cash', amount_minor: due, expected_due_minor: due, tendered_minor: due }));
+    ok(await post(hub, c1, 'close-split', 'CloseSplit', { bill_ref: { bill_id }, split_no: 1, expected_total_minor: due }));
+    ok(await post(hub, mgrPhone, 'clean-table', 'CleanTable', { table_id: VX.tables.T4, seating_id: t.seating_id, unserved_ok: true }));
+    expect(db().prepare('SELECT COUNT(*) FROM seating_tables WHERE seating_id = ?').pluck().get(t.seating_id), 'cleaned: no tables listed').toBe(0);
+    hub.clock.advance(1_000);
+    const rows = await log(from);
+    expect(rows.find((e) => e.action === 'discount_applied')!.bill_identifier, 'cleaned: still both tables').toBe('T4 + T5');
+  });
+});
+
 // ================================================================================================= R2-18, R2-19
 
 describe('[05 v1.0.48 QB-11, R2-18, R2-19] the hub minors: a held drawer known before the panel; Paid · my shift', () => {

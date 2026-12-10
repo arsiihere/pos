@@ -163,11 +163,28 @@ interface SignoffRow {
 // 5. The day's audit rows (audit_entries_action) for voids, comps, comp removals, reopens, credits and full refunds,
 // with the events they map (by event_id), after the day's BusinessDayOpened seq; a BillClosedEmpty with the totals of
 // its credit invoices.
+// ⚠️ 05 v1.0.80 QA19-21: a return's credit (InvoiceCredited with `return_id`) that leaves every live sale invoice of its
+// bill returned in full (by units, its own and the earlier returns' lines) is a full refund too, with the totals of the
+// bill's return credits up to it (`credit_totals`) and whether one of them has not been given back yet (`unrefunded`:
+// the X counts a return's credit once its money went back, R2-Q2). Statement 5 stays one statement.
+const RETURN_CREDITS = `FROM bill_returns br JOIN invoices c ON c.invoice_id = br.credit_invoice_id
+          WHERE br.bill_id = json_extract(e.payload, '$.bill_id') AND c.number <= json_extract(e.payload, '$.number')`;
 const DAY_EVENTS = `
 SELECT e.seq, e.event_id, e.event_type, e.payload,
        CASE WHEN e.event_type = 'BillClosedEmpty' THEN (
          SELECT json_group_array(c.total_minor) FROM invoices c
-          WHERE c.invoice_id IN (SELECT value FROM json_each(e.payload, '$.credit_invoice_ids'))) END AS credit_totals
+          WHERE c.invoice_id IN (SELECT value FROM json_each(e.payload, '$.credit_invoice_ids')))
+            WHEN e.event_type = 'InvoiceCredited' AND json_extract(e.payload, '$.return_id') IS NOT NULL AND NOT EXISTS (
+         SELECT 1 FROM invoices s, json_each(s.doc_json, '$.lines') l
+          WHERE s.bill_id = json_extract(e.payload, '$.bill_id') AND s.series = 'sale' AND s.credited_by IS NULL
+            AND json_extract(l.value, '$.units') > (
+              SELECT COALESCE(SUM(rl.units), 0) FROM bill_returns br JOIN bill_return_lines rl ON rl.return_id = br.return_id
+                JOIN invoices c ON c.invoice_id = br.credit_invoice_id
+               WHERE br.invoice_id = s.invoice_id AND rl.order_item_id = json_extract(l.value, '$.order_item_id')
+                 AND c.number <= json_extract(e.payload, '$.number'))) THEN (
+         SELECT json_group_array(c.total_minor) ${RETURN_CREDITS}) END AS credit_totals,
+       CASE WHEN e.event_type = 'InvoiceCredited' AND json_extract(e.payload, '$.return_id') IS NOT NULL THEN EXISTS (
+         SELECT 1 ${RETURN_CREDITS} AND br.refunded_at IS NULL) ELSE 0 END AS unrefunded
 FROM audit_entries a JOIN events e ON e.event_id = a.event_id
 WHERE a.action IN ('item_voided', 'line_comped', 'comp_removed', 'bill_reopened', 'invoice_credited', 'bill_closed_empty', 'held_removed')
   AND a.recorded_at >= @opened_at
@@ -179,6 +196,7 @@ interface DayEventRow {
   event_type: string;
   payload: string;
   credit_totals: string | null;
+  unrefunded: number;
 }
 
 // 6. Carried forward: live payments on the open splits of the open bills (bills_open, bill_payments_split), with the
@@ -444,6 +462,9 @@ export function loadReportInput(db: Database.Database, config: BranchConfig, day
       case 'InvoiceCredited':
         // ⚠️ 05 v1.0.41 DB-12: a return's partial credit (`return_id`) belongs to no reopen
         if (pl['return_id'] === undefined) lastReopen.get(pl['bill_id'] as string)?.credit_invoice_ids.push(pl['invoice_id'] as string);
+        // ⚠️ 05 v1.0.80 QA19-21: the return that leaves the bill returned in full ("Whole bill", or the last of several)
+        else if (e.credit_totals !== null && !(day.kind === 'x' && e.unrefunded === 1))
+          full_refunds.push({ bill_id: pl['bill_id'] as string, credit_totals_minor: JSON.parse(e.credit_totals) as number[] });
         break;
       case 'HeldLinesRemoved':
         held_removed.push({ amount_minor: pl['amount_minor'] as number });

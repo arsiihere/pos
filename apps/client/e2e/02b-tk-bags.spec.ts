@@ -110,7 +110,11 @@ test('[03b v1.0.17 §8] every station has a screen: status chips only, no strip;
     mkdirSync(SHOTS, { recursive: true });
     await page.screenshot({ path: `${SHOTS}/PackerPass-normal-1280x800.png` });
 
-    // an alert banner (the Manager's test alert to this tablet) and a toast (Reprint): neither covers a card
+    // an alert banner (the Manager's test alert to this tablet) and a toast (Reprint): the toast covers no card.
+    // ⚠️ Changed by 03b v1.0.34 KQ19-9 (QA19-9, owner ruling 2026-12-10 "dock over cards"; was: the banner covers no card,
+    // by re-flowing the grid to 2 columns): the grid never moves for a banner — the cards keep their boxes — and the list
+    // leaves scroll room under the docked banner, so scrolled to its end no card is under it
+    const columns = await cards.evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().x)));
     // manage-devices is listed-device only (05a H-2): the Manager signs in on tablet 2, which lists him
     const h = hub();
     const dev = { Authorization: `Bearer ${h.device2.token}` };
@@ -133,11 +137,13 @@ test('[03b v1.0.17 §8] every station has a screen: status chips only, no strip;
     await page.waitForTimeout(400);
     const boxes = await cards.evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; }));
     const t = (await toast.boundingBox())!;
+    for (const c of boxes) expect(overlaps(t, c), 'the toast covers a card').toBe(false);
+    expect(boxes.map((c) => Math.round(c.x)), 'KQ19-9: the banner re-flowed the grid').toEqual(columns);
+    await page.locator('.pscroll').evaluate((el) => el.scrollTo({ top: el.scrollHeight, behavior: 'instant' }));
+    await page.waitForTimeout(100);
+    const scrolled = await cards.evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; }));
     const b = (await banner.boundingBox())!;
-    for (const c of boxes) {
-      expect(overlaps(t, c), 'the toast covers a card').toBe(false);
-      expect(overlaps(b, c), 'the alert banner covers a card').toBe(false);
-    }
+    for (const c of scrolled) expect(overlaps(b, c), 'KQ19-9: scrolled to its end, the alert banner still covers a card').toBe(false);
     await page.screenshot({ path: `${SHOTS}/PackerPass-alert-toast-1280x800.png` });
   } finally {
     await signOut(page, info, lang);

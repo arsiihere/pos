@@ -188,12 +188,27 @@ export function sentToastText(result: SubmitResult | undefined, customer_name: s
 const nameOf = (config: BranchConfig, line: CartLine): string =>
   line.deal_id !== undefined ? (config.deals.find((d) => d.deal_id === line.deal_id)?.name ?? '') : (config.items.find((i) => i.item_id === line.item_id)?.name ?? '');
 
-/** 02-B07 "Time updated: Karahi 8:29 PM": the first line whose final time moved ≥ 60 s from the last preview. */
+/**
+ * 02-B07 "Time updated: Karahi 8:29 PM": the first line whose final time moved ≥ 60 s from the last preview.
+ * ⚠️ 03a v1.2.21 TU-1 (QA19-14): the line's customer time, as the cart's Ready by and the sent toast show it (land +
+ * the padding the preview added, eta-preview `ready_ms` − `eta_ms`), the latest of its parts (02b §3.2 step 4a) — was
+ * part 1's bare land (eta_ms), 3 min before the toast's time. A re-plan between the cart and the send shows only the
+ * latest time.
+ */
 export function timeUpdated(config: BranchConfig, cart: Cart, preview: EtaPreviewBody | null, result: SubmitResult): { name: string; eta_ms: number } | null {
   if (preview === null) return null;
+  const latest = (xs: Array<number | null | undefined>): number | null => {
+    const ok = xs.filter((x): x is number => typeof x === 'number');
+    return ok.length === 0 ? null : Math.max(...ok);
+  };
   for (const line of cart.lines) {
-    const before = preview.lines.find((l) => l.key === line.key)?.eta_ms ?? null;
-    const after = result.lines.find((l) => l.order_item_id === line.key)?.eta_ms ?? null;
+    const shown = preview.lines.filter((l) => l.key === line.key);
+    const before = latest(shown.map((l) => (l.ready_ms !== undefined ? l.ready_ms : l.eta_ms)));
+    const withPad = shown.find((l) => typeof l.ready_ms === 'number' && typeof l.eta_ms === 'number');
+    const padding = withPad === undefined ? 0 : withPad.ready_ms! - withPad.eta_ms!;
+    const part = new RegExp(`^${line.key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(-p[0-9]+)?$`);
+    const land = latest(result.lines.filter((l) => part.test(l.order_item_id)).map((l) => l.eta_ms));
+    const after = land === null ? null : land + padding;
     if (before !== null && after !== null && Math.abs(after - before) >= 60_000) return { name: nameOf(config, line), eta_ms: after };
   }
   return null;

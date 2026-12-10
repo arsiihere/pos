@@ -49,3 +49,33 @@ describe('[03b v1.0.33 KQ18-6] Pass grid tap hold', () => {
     expect(order()).toEqual(['T3', 'T4']);
   });
 });
+
+describe('[03b v1.0.34 KQ19-9] a card that leaves with no tap keeps its gap 1 s', () => {
+  let m: Mounted;
+  afterEach(() => {
+    m?.unmount();
+    vi.useRealTimers();
+  });
+  function Grid({ keys }: { keys: string[] }) {
+    const h = useTapHold();
+    return <div className="pcards" ref={h.grid}>{h.arrange(keys).map((s) => (s.gap ? <div key={`gap:${s.key}`} data-gap="" data-k={s.key} /> : <button key={s.key} type="button" data-k={s.key}>{s.key}</button>))}</div>;
+  }
+  it('served on a tablet (no tap on the Pass): its gap stays, a new card goes last; after 1 s the grid closes up once', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    m = mount();
+    m.render(<Grid keys={['T1', 'T3', 'T4']} />);
+    const order = () => [...m.container.querySelectorAll('[data-k]')].map((e) => `${e.getAttribute('data-k')}${e.hasAttribute('data-gap') ? '(gap)' : ''}`);
+    m.render(<Grid keys={['T3', 'T4']} />);
+    expect(order()).toEqual(['T1(gap)', 'T3', 'T4']);
+    m.render(<Grid keys={['T0', 'T3', 'T4']} />);
+    expect(order()).toEqual(['T1(gap)', 'T3', 'T4', 'T0']);
+    act(() => {
+      vi.advanceTimersByTime(PASS_TAP_HOLD_MS);
+    });
+    expect(order()).toEqual(['T0', 'T3', 'T4']);
+    act(() => {
+      vi.advanceTimersByTime(5 * PASS_TAP_HOLD_MS);
+    });
+    expect(order()).toEqual(['T0', 'T3', 'T4']);
+  });
+});

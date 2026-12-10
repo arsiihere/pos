@@ -35,7 +35,7 @@ import { branchConfig } from '../../sync/branch-config-holder.js';
 import { voidIdentifier } from '../../voids/identifier.js';
 import { hubBilling } from '../defaults.js';
 import { keyBalances, seatingBalances } from '../queries/key-balances.js';
-import { deskReport } from '../queries/desk-money.js';
+import { cardMethodsToType, deskReport } from '../queries/desk-money.js';
 import { loadReportInput } from '../queries/reports.js';
 
 /** §3.13: at most this many rows listed per reason; `count` is all of them. */
@@ -339,8 +339,9 @@ function cardSettlementMissing(db: Database.Database, state: Readonly<EngineStat
   const active = settings.payment_modes.filter((m) => m.kind === 'card' && m.is_active);
   if (active.length === 0) return null;
   // ⚠️ 05 v1.0.59 QA7-8 (R7-8): typed in THIS day session (a second session on the same date never inherits them)
-  const typed = new Set(db.prepare(`SELECT mode_id FROM card_method_settlements WHERE business_date = ? AND at >= ?`).pluck().all(day.business_date, day.opened_at) as string[]); // 1
-  const mode_ids = active.map((m) => m.mode_id).filter((id) => !typed.has(id));
+  // ⚠️ 05 v1.0.80 QA19-31: only a method with card money this day session (no Rs 0 total to save)
+  const toType = cardMethodsToType(db, settings, { day: day.business_date, opened_at: day.opened_at }); // 1
+  const mode_ids = active.map((m) => m.mode_id).filter((id) => toType.has(id));
   if (mode_ids.length === 0) return null;
   return { code: 'DAY_CLOSE_BLOCKED', details: { reason: 'card_settlement_missing', mode_ids, count: mode_ids.length } };
 }

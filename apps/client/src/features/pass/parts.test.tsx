@@ -47,12 +47,14 @@ const order = (lines: PointLine[]): PointViewBody => ({
   orders: [{ order_id: 'O1', identifier: { kind: 'table', label: 'T3' }, placed_at: 0, ready: null, lines }],
 });
 
+let clockNow = 1_000_000;
 function shellWith(answers: Record<string, Array<HubResult<unknown>>>) {
+  clockNow = 1_000_000;
   const live = createLiveBus();
   const sent: Array<{ type: string; payload: unknown }> = [];
   const shell = {
     live,
-    clock: { nowMs: () => 1_000_000, utcOffsetMs: 0 },
+    clock: { nowMs: () => clockNow, utcOffsetMs: 0 },
     api: {
       roster: () => new Promise(() => undefined),
       command: (type: string, payload: unknown) => {
@@ -120,6 +122,7 @@ describe('[03b v1.0.11 §3.4] Pass split-line parts (STAB-5)', () => {
     await flush();
     expect(rows()).toEqual([['N', '3\u00a0×Naan', 'done']]);
     s.sent.length = 0;
+    clockNow += 1_000; // ⚠️ 03b v1.0.34 KQ19-10: past the 1 s guard on a just-appeared Undo
     m.click(m.button('Undo', row('N')));
     await flush();
     expect(ids(s.sent, 'UndoDone').sort()).toEqual(['N-p2', 'N-p3']);

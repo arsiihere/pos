@@ -1062,7 +1062,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'busy.title': '{name} آرڈر لے رہے ہیں',
   // not on a frame (needs native review, 02a/urdu-todo.md): the lock / alert keys (01d labels test) and the Q-18 reasons
   'lock.released_by': 'آپ کی میز {table} {name} نے چھوڑ دی',
-  'lock.released_ttl': 'آپ کی میز {table} {n} منٹ کچھ نہ کرنے پر چھوٹ گئی',
+  'lock.released_ttl': 'آپ کی میز {table} · ⁨{n}⁩ منٹ کچھ نہ کرنے پر چھوٹ گئی', // ⚠️ 05 v1.0.80 QA19-17: the count apart from the table ("T2 5" read "T25")
   'lock.holder_changed': 'اب یہ میز {name} کے پاس ہے',
   'lock.other_device': 'دوسرے آلے پر کھل گئی',
   'lock.keep_draft': 'ڈرافٹ رکھیں',
@@ -1131,11 +1131,11 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'alert.slip_warning.card': '{table} · دیر ہو رہی ہے',
   'alert.slip_warning.lock': '{table} · دیر ہو رہی ہے',
   // ⚠️ 03a v1.2.20 EF-2: a screen station's fired line nobody started 2 min after its fire (lock: never the item)
-  'alert.line_not_started.card': '{table} · {item} شروع نہیں ہوا',
+  'alert.line_not_started.card': '{table} · {item} · {station} · شروع نہیں ہوا',
   'alert.line_not_started.lock': '{table} · شروع نہیں ہوا',
   'alert.station_not_started.card': '{station}: {count} آئٹم شروع نہیں ہوئے · {minutes} منٹ',
   'alert.station_not_started.lock': 'آئٹم شروع نہیں ہوئے',
-  'alert.line_cooking_long.card': '{table} · {item} دیر سے پک رہا ہے',
+  'alert.line_cooking_long.card': '{table} · {item} · {station} · دیر سے پک رہا ہے',
   'alert.line_cooking_long.lock': '{table} · دیر سے پک رہا ہے',
   'alert.zone_stock_low.card': 'زون کا ایک آئٹم کم ہو رہا ہے',
   'alert.zone_stock_low.lock': 'زون کا ایک آئٹم کم ہو رہا ہے',
@@ -1199,6 +1199,10 @@ export const ur: Partial<Record<MessageKey, string>> = {
   // 22c: needs native review
   'bill.asked': 'بل مانگ لیا',
   'clean.label': 'صفائی',
+  // ⚠️ 05 v1.0.80 QA19-17: the clean dialog was English on the Urdu screens
+  'clean.title': '{table} صاف کر دیں؟',
+  'clean.body': 'میز خالی ہو جائے گی۔',
+  'clean.anyway_body': 'پھر بھی صاف کریں؟ اس کا آرڈر اس کی سکرین پر ڈرافٹ رہے گا۔ {table} خالی ہو جائے گی۔',
   'clean.open_orders': '{table} پر ابھی {n} آرڈر ہیں۔ پہلے بل ادا ہونا چاہیے۔',
   'tables.retry': 'دوبارہ کوشش کریں',
   // ---- lane D (02a client) ----
@@ -1275,6 +1279,13 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'held.dayclose': 'ابھی نہیں بھیجا: {list}۔ پہلے کیش ڈیسک پر ابھی بھیجیں یا بل سے ہٹائیں۔',
   'held.already_sent': 'پہلے ہی کچن کو بھیج دیا گیا — بل پر رہے گا۔', // ⚠️ 05 v1.0.72 QA14-12: Remove refused, the waiter sent it meanwhile
   'held.queued': 'روکا ہوا · ابھی ہب کو نہیں گیا',
+  // ⚠️ 02b QA19-33
+  'held.r.paid': '{table} کا بل اس راؤنڈ کے کچن پہنچنے سے پہلے ادا ہو گیا',
+  'held.r.cleared': '{table} اس راؤنڈ کے کچن پہنچنے سے پہلے خالی ہو گئی',
+  'held.r.not_sent': '{lines} نہیں بھیجا گیا',
+  'held.r.new_bill': '{table} پر نیا بل شروع کریں',
+  'held.r.seat_again': '{table} پر دوبارہ بٹھائیں',
+  'dn.t.orders_not_sent': '{n} آرڈر نہیں بھیجے گئے',
   'held.bill_paid': 'یہ بل ادا ہو چکا — راؤنڈ شامل نہیں ہوا',
   'held.send': 'کچن کو بھیجیں',
   'held.new_bill': 'نیا بل شروع کریں',
@@ -1314,6 +1325,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'line.err.lost': 'ہب سے جواب نہیں آیا — دوبارہ کوشش کریں',
   'line.unit_l': 'لیٹر',
   'weight.saved': 'وزن محفوظ · {amount}',
+  'remove.printed': 'اس کا کچن ٹکٹ چھپ چکا — اب یہ ووئڈ ہے', // ⚠️ 02b QA19-7
   'remove.n': '{n} ہٹائیں',
   'remove.parts_follow': '{stage} · اس کے حصے بھی',
   'weight.title': 'وزن لکھیں · {item}',
@@ -1953,6 +1965,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'pass.pickup_at': '{time} پر لینا ہے — کاؤنٹر پر \'گاہک آ گیا\' استعمال کریں', // not in strings-table.md; Urdu to confirm
   'pass.due': 'باقی — گاہک کاؤنٹر پر ادا کرے گا', // not in strings-table.md; Urdu to confirm
   'pass.due_amount': 'باقی {amount} — گاہک کاؤنٹر پر ادا کرے گا', // 03b v1.0.17; Urdu to confirm
+  'pass.due_approved_by': 'باقی {amount} · {name} نے منظوری دی', // ⚠️ 03b v1.0.34 KQ19-19; Urdu to confirm
+  'pass.due_approved': 'باقی {amount} · منظور شدہ', // ⚠️ 03b v1.0.34 KQ19-19; Urdu to confirm
   'pass.addition_tag': '(اضافہ)', // 03b v1.0.17; Urdu to confirm
   'pass.ready_pick_sub_bag': 'نشان والی چیزیں تیار ہو کر بیگ میں جائیں گی۔', // 03b v1.0.17; Urdu to confirm
   'pass.waiting_counter': 'کاؤنٹر پر انتظار', // 03b v1.0.17; Urdu to confirm
@@ -2002,6 +2016,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'v.print': 'ٹوکن پرنٹ',
   'takeaway.slip.printing': 'پرچی پرنٹ ہو رہی ہے', // not in strings-table.md; Urdu to confirm
   'takeaway.slip.printed': 'سلپ پرنٹ ہو گئی',
+  'billing.print.printed': '{printer} پر پرنٹ ہو گیا', // ⚠️ 05 v1.0.80 QA19-17: "Printed on Counter printer" was English
   'takeaway.slip.not_printed_on': 'سلپ پرنٹ نہیں ہوئی · {printer} — سلپ پرنٹ کریں',
   'takeaway.slip.not_printed': 'پرچی پرنٹ نہیں ہوئی — پرچی پرنٹ کریں', // not in strings-table.md; Urdu to confirm
   'takeaway.slip.no_printer': 'پرچی کا پرنٹر نہیں لگا — ٹوکن اسکرین پر ہے', // not in strings-table.md; Urdu to confirm
@@ -2755,6 +2770,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'alerts.strip.n': 'جواب کے لیے {n} درخواستیں',
   'alerts.strip.one': 'جواب کے لیے 1 درخواست',
   'alerts.strip.none': 'کوئی نئی درخواست نہیں',
+  'alerts.strip.other_one': '1 نیا الرٹ', // ⚠️ 05 v1.0.80 QA19-25
+  'alerts.strip.other_n': '{n} نئے الرٹ', // ⚠️ 05 v1.0.80 QA19-25
   'alerts.strip.n_title': '{n} درخواستیں',
   'alerts.strip.one_title': '1 درخواست',
   'alerts.strip.close': 'بند کریں',
@@ -2857,7 +2874,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.ny.empty_t': 'آپ کی سب میزیں ٹھیک ہیں',
   'dn.ny.empty_p': 'تیار کھانا، دیر، بل اور ادائیگی یہاں فوراً دکھیں گے۔',
   'dn.ny.as_of': '{t} تک — بدل چکا ہو سکتا ہے',
-  'dn.ban.offline': 'ہب بند ہے — آرڈر یہیں رُکیں گے اور واپسی پر جائیں گے۔ فلور {t} تک کا ہے۔',
+  'dn.ban.offline': 'ہب بند ہے — کھلے بل کا راؤنڈ یہیں رُکے گا اور واپسی پر جائے گا؛ نئی میز کے لیے ہب چاہیے۔ فلور {t} تک کا ہے۔', // ⚠️ 02a QA19-15
   'dn.seat.pick': 'خالی میز چنیں',
   'dn.seat.none': 'ابھی کوئی میز خالی نہیں',
   'dn.seat.guests': '{g} مہمان',
@@ -2920,8 +2937,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.prom.karahi_s': 'نان رُکا ہے — کڑاہی قریب ہو تو بھیجیں۔',
   // ⚠️ 02b v1.0.45 DN-B38 (QA2 D2-7 / D2-8): a plain held round waits (not a naan round)
   'dn.prom.held_s': '{n} منٹ میں · ایک راؤنڈ رُکا ہے',
-  'dn.sv.all': 'سب {n} {c} کو دے دیے',
-  'dn.sv.done': '{n} {c} کو دے دیے',
+  'dn.sv.all': '{c} · سب ⁨{n}⁩ دے دیے', // ⚠️ 05 v1.0.80 QA19-17: "Family 1 · 3", never "Family 13"
+  'dn.sv.done': '{c} · ⁨{n}⁩ دے دیے', // ⚠️ 05 v1.0.80 QA19-17: "Family 1 · 3", never "Family 13"
   'dn.sv.weigh': 'پہلے وزن کریں — پھر سرو کریں',
   'dn.bl.ask': 'بل مانگیں',
   'dn.bl.asked_toast': '{c} کا بل مانگا',

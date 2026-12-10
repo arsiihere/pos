@@ -61,6 +61,9 @@ import { answerWithin, SEND_ANSWER_MS } from '../send/no-answer';
 //   table-map read (one per drain pass, only when such an entry is due), stored before the send; the seating absent or
 //   no answer → the payload is kept (the hub answers).
 
+/** ⚠️ 02b QA19-33: the replay refusals that leave a dine-in round waiting for the waiter (paid, or the table cleaned) */
+export const ROUND_REFUSED: ReadonlySet<string> = new Set(['BILL_NOT_OPEN', 'TABLE_NEEDS_CLEANING', 'TABLE_SEATING_CHANGED']);
+
 export const QUEUEABLE: ReadonlySet<string> = new Set<QueueableCommand>(['SubmitOrder', 'MarkServed', 'RequestBill', 'CleanTable', 'SendHeldOrder']); // ⚠️ 02b v1.0.38 S6b: + SendHeldOrder
 
 /** 01a default of `queue_auto_send_max_ms` (the hub's own fallback, auth/session-sweeper.ts) until a config is known. */
@@ -138,6 +141,9 @@ export interface CommandQueue {
   pendingFor(table_id: string): number;
   /** ⚠️ 02a v1.1.16 §8 (#91): log entries for this table dropped as TABLE_SEATING_CHANGED (the tile's "n not sent") */
   notSentFor(table_id: string): number;
+  /** ⚠️ 02b QA19-33: dine-in rounds of this table the hub refused on replay (its bill paid, its table cleaned) — the
+   *  tile's "1 order not sent", until the waiter decides (Start a new bill / Seat again / Discard) */
+  ordersNotSentFor(table_id: string): number;
   /** every queued entry (not the log) */
   pendingCount(): number;
   /** queued entries, in send order */
@@ -648,7 +654,8 @@ export function createCommandQueue(d: CommandQueueDeps): CommandQueue {
   return {
     enqueue,
     pendingFor: (table_id) => entries.filter((e) => e.state === 'queued' && e.table_id === table_id).length,
-    notSentFor: (table_id) => entries.filter((e) => e.state === 'log' && e.log_reason === 'TABLE_SEATING_CHANGED' && e.table_id === table_id).length,
+    notSentFor: (table_id) => entries.filter((e) => e.state === 'log' && e.log_reason === 'TABLE_SEATING_CHANGED' && e.table_id === table_id && e.command_type !== 'SubmitOrder').length,
+    ordersNotSentFor: (table_id) => entries.filter((e) => e.state === 'log' && e.command_type === 'SubmitOrder' && ROUND_REFUSED.has(e.log_reason ?? '') && e.table_id === table_id).length,
     pendingCount: () => entries.filter((e) => e.state === 'queued').length,
     queued: () => entries.filter((e) => e.state === 'queued').map(entryRecord),
     waitingDay: (entry_id) => waitingDay.has(entry_id) && entries.some((e) => e.entry_id === entry_id && e.state === 'queued'),

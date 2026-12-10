@@ -329,7 +329,8 @@ export function needsYou(o: {
   // (merge of desk QA7-23 + 02a-DINE DN-4: both de-dupe joined tables; this second pass also keeps one call row per alert)
   const seenRow = new Set<string>();
   // ⚠️ 02a v1.1.24 DN-77 (QA17 NIT 32): a paid seating whose food is late is one row, Late — never also "Paid · n coming"
-  const lateRow = new Set(items.filter((i) => i.kind === 'late').map((i) => o.tiles.find((x) => x.table_id === i.table_id)?.seating_id ?? i.table_id));
+  // ⚠️ 02a QA19-22: and one with food ready is one row, Food ready (the same rule: one row per table)
+  const lateRow = new Set(items.filter((i) => i.kind === 'late' || i.kind === 'ready').map((i) => o.tiles.find((x) => x.table_id === i.table_id)?.seating_id ?? i.table_id));
   const once = items.filter((item) => {
     const tile = o.tiles.find((x) => x.table_id === item.table_id);
     if (item.kind === 'clean' && item.food === true && lateRow.has(tile?.seating_id ?? item.table_id)) return false;

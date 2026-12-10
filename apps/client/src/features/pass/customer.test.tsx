@@ -349,6 +349,8 @@ describe('[02b-TK L-CLIENT-2 item 4; 03b §3.4 OR-7, D2] Ask a manager on a Due 
       await flush();
       expect(customerBtn('O48')!.disabled).toBe(false);
       expect(askOf('O48')).toBeNull();
+      // ⚠️ 03b v1.0.34 KQ19-19 (QA19-19): the approved Due says so (the roster never answers here: no name)
+      expect(pc('O48').querySelector('.pc__due')!.textContent).toBe('Due Rs 1,190 · approved');
       m.click(customerBtn('O48'));
       await vi.advanceTimersByTimeAsync(0);
       await flush();
