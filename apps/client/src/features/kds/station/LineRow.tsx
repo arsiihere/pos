@@ -39,7 +39,9 @@ export interface LineRowProps {
 const TICK_ICON = 'M7 9V3.5h10V9';
 
 export function LineRow({ row, nowMs, utcOffsetMs, up, compact, stationId, hasPrinter, actions, message, highlight, round }: LineRowProps) {
-  const [toast, setToast] = useState<{ text: string; tone: 'mute' | 'danger' } | null>(null);
+  // ⚠️ 03b v1.0.34 KQ19-23 (QA19-23): the note keeps the row's print tags at the tap and shows only while they are the
+  // same — the reprinted ticket's ack ("Printed", or one more print of a printed line) clears it
+  const [toast, setToast] = useState<{ text: string; tone: 'mute' | 'danger'; tags: string } | null>(null);
   const d = row.detail;
   if (d === null) return <Placeholder off={!up} compact={compact} />;
 
@@ -58,6 +60,7 @@ export function LineRow({ row, nowMs, utcOffsetMs, up, compact, stationId, hasPr
   if (highlight === true) classes.push('s-hl');
 
   const tags = lineTags(d);
+  const tagSig = tags.map((tag) => `${tag.key}:${tag.ack ?? ''}`).join();
   const slotActions = lineActions(d, { station_id: stationId, has_printer: hasPrinter, surface: 'kds' });
   const why = ret ? returnWhy(d) : null;
   const sub = d.for_parent !== null ? fill(t('kds.for_parent'), { item: d.for_parent }) : d.deal_name !== null ? fill(t('kds.deal'), { deal: d.deal_name }) : null;
@@ -129,7 +132,7 @@ export function LineRow({ row, nowMs, utcOffsetMs, up, compact, stationId, hasPr
         </div>
       )}
       {message}
-      {toast !== null && <div className={`kl__msg c-${toast.tone}`}>{toast.text}</div>}
+      {toast !== null && toast.tags === tagSig && <div className={`kl__msg c-${toast.tone}`}>{toast.text}</div>}
       {(actions !== undefined || slotActions.length > 0) && (
         <div className="kl__acts">
           {actions}
@@ -139,12 +142,13 @@ export function LineRow({ row, nowMs, utcOffsetMs, up, compact, stationId, hasPr
               type="button"
               className="btn"
               disabled={!up}
-              onClick={() =>
+              onClick={() => {
+                const at = tagSig;
                 runSlotAction(a).then(
-                  (r) => setToast(r.toast === undefined ? null : { text: r.toast, tone: 'mute' }),
-                  () => setToast({ text: t('errors.UNKNOWN'), tone: 'danger' }),
-                )
-              }
+                  (r) => setToast(r.toast === undefined ? null : { text: r.toast, tone: 'mute', tags: at }),
+                  () => setToast({ text: t('errors.UNKNOWN'), tone: 'danger', tags: at }),
+                );
+              }}
             >
               {a.label}
             </button>
