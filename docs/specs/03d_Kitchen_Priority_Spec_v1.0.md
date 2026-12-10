@@ -1,14 +1,22 @@
-# 03d Smart Kitchen Priority — Spec v1.0 (FINAL, owner rulings 2026-12-10)
+# 03d Smart Kitchen Priority — Spec v1.0 (FINAL, owner rulings 2026-12-10, rounds 1–2)
 
-> **Status: v1.0 FINAL** (owner rulings 2026-12-10 applied; lane `lane-05/priority-spec`). Next: hostile review in a fresh session (pipeline step 4), then the plan. Built from the owner-approved model of 2026-12-10 (§3.0), the owner's revision of rules 1–2 and answers OQ-1 – OQ-15 of the v1.0 draft (commit `3881220b`, kept in git history; §12.3 records each answer), and the BEFORE report `docs/reviews/03a-priority-sim.md` (branch `lane-05/engine-priority` @ `ca385648`, tests `packages/engine/test/priority-before.test.ts`, driver `priority-before-kit.ts`). Base: `module-02b-tk`, **03a v1.2.20**, 01a v2.16, 01b v1.18, 01c v1.7, 02b v1.0.54, 03b v1.0.33, Foundation v1.18. Docs only; nothing is built. §12.5 is the hand-calculated reachability check of the release gates; it raises three new questions (§12.4) for the owner before the build lane starts.
+> **Status: v1.0 FINAL** (owner rulings 2026-12-10, rounds 1 and 2; lane `lane-05/priority-spec`). Next: hostile review in a fresh session (pipeline step 4), then the plan. Built from the owner-approved model of 2026-12-10 (§3.0), the owner's revision of rules 1–2, the answers to OQ-1 – OQ-21 (§12.3), and the BEFORE report `docs/reviews/03a-priority-sim.md` (branch `lane-05/engine-priority` @ `ca385648`, tests `packages/engine/test/priority-before.test.ts`, driver `priority-before-kit.ts`). Base: `module-02b-tk`, **03a v1.2.20**, 01a v2.16, 01b v1.18, 01c v1.7, 02b v1.0.54, 03b v1.0.33, Foundation v1.18. Docs only; nothing is built. §12.5 holds the measured BEFORE of the new scenario 5c and the reachability check of every gate; it raises **OQ-22** (5c's 20 % quote cut cannot be reached) and **OQ-23**. OQ-17 stays open (how the pilot's Tandoor works).
+
+**Packaging as a paid plugin is decided later.**
 
 ### Changes from the v1.0 draft (owner, 2026-12-10)
 
 | Ruling | Where |
 |---|---|
-| **Revision of rules 1–2:** a backfill may push a booking past its `T` by up to its partner dish's hold time and may use the promise padding, always leaving 1 min of padding: `P` is never broken by a plan. A booking with no partner moves only within its padding minus 1 min. Was (draft): never past `T`, padding protected. | §2.4, §3.3 B-2, §12.5 S1 |
-| OQ-1 — the switch is a paid **plugin** (`smart-kitchen-priority`, depends on the Kitchen engine plugin; catalog spec from lane plugins-spec); per-branch setting under it; numeric choices are **platform policies** (admin-editable per branch, not shown to the owner); owner-facing settings are only hold time and station weights | §3.1, §3.1a |
-| OQ-2 keep margin may be spent · OQ-3 hold time and `max_early_ms` both stay · OQ-4 scheduled lines may be pulled early within their own hold · OQ-5 ε = 2 min · OQ-6 slack includes the partner's hold · OQ-7 back to back within hold, else a later `T` · OQ-8 Higher / Normal / Lower, default Normal, pilot data Tandoor dine-in Higher · OQ-9 Waada Guard only · OQ-10 item → category preset → 0; pilot categories pre-filled · OQ-11 "why" on KDS too · OQ-12 5b gates only broken promises · OQ-13 gate on the queued-only idle · OQ-14 03d stays separate · OQ-15 confirmed with the revision · Foundation v1.19 packing note approved | §3, §12.3 |
+| **Revision of rules 1–2:** a backfill may push a booking past its `T` by up to its partner dish's hold time and may use the promise padding, always leaving 1 min: `P` is never broken by a plan. A booking with no partner moves only within its padding minus 1 min. Was (draft): never past `T`, padding protected. | §2.4, §3.3 B-2 |
+| Round 1: OQ-2 keep margin may be spent · OQ-3 hold time and `max_early_ms` both stay · OQ-4 early pull within the line's own hold · OQ-5 ε = 2 min · OQ-6 slack includes the partner's hold · OQ-7 back to back within hold, else a later `T` · OQ-8 Higher / Normal / Lower, default Normal, pilot Tandoor dine-in Higher · OQ-9 Waada Guard only · OQ-10 item → category preset → 0, pilot categories pre-filled · OQ-11 "why" on KDS too · OQ-13 gate on queued-only idle · OQ-14 03d stays separate · OQ-15 confirmed · Foundation v1.19 packing note approved | §3, §12.3 |
+| **Round 2, OQ-1 changed:** no plugin / entitlement system for now. The switch is a **per-branch setting only a platform admin can turn on**; ε, padding reserve, keep-margin use and early pull are platform-admin per-branch settings with defaults. Plugin dependency removed. | §3.1, §3.1a, §4, §5, §6 |
+| **OQ-16:** on the overloaded rush (5a / 5b) the average quote must be no worse than BEFORE and the honesty gap (`P − real ready`) must shrink; S1 / S2 targets as calculated; **new scenario 5c** at ~85 % load: average quote −20 %, 0 broken, food wait and queued idle below BEFORE (5c BEFORE measured, §12.5) | §3.12, §12.5 |
+| OQ-17 still open: both Tandoor options written | §3.3 B-6, §12.4 |
+| **OQ-18:** the early pull may use a pan that was already idle and works at placement too, within the line's hold | §3.2 |
+| **OQ-19:** the switch is off by default; turned on after the shadow week | §3.1 |
+| **OQ-20:** shadow mode specified | §3.14 |
+| **OQ-21:** never accept a broken promise: if the prototype breaks one on 5a, raise the padding reserve to 2 min and re-run | §3.12, §11 |
 | Pilot readiness: three gates before the pilot runs with the switch on | §3.13 |
 
 ---
@@ -17,16 +25,16 @@
 
 | | |
 |---|---|
-| Module | 03d Smart Kitchen Priority: the paid plugin `smart-kitchen-priority` that changes how `@pos/engine` (03a) places and fires waiting lines on Waada Guard stations |
+| Module | 03d Smart Kitchen Priority: a per-branch setting, turned on only by a platform admin, that changes how `@pos/engine` (03a) places and fires waiting lines on Waada Guard stations; plus a shadow mode that computes the same plan without acting on it |
 | Version | **v1.0 FINAL** |
-| Depends on | Plugin catalog / entitlement spec (lane plugins-spec, coming separately) and its **Kitchen engine** plugin; 03a v1.2.20 (engine, `isQueued`, EF-1, FB-1, FB-2, STAB-7); 01a v2.16 (stations, categories, menu items, snapshot V4); 01c v1.7 (§4.3 `ItemAdded`); 02b v1.0.54 (writes `ItemAdded`); 03b v1.0.33 (Pass, KDS) |
+| Depends on | 03a v1.2.20 (engine, `isQueued`, EF-1, FB-1, FB-2, STAB-7); 01a v2.16 (stations, categories, menu items, `branch_engine_settings`, snapshot V4, the cloud CLI `set-branch-settings` pattern, S26 config audit); 01b v1.18 (§6.10 owner branch settings wire: unchanged, the new switch is not on it); 01c v1.7 (§4.3 `ItemAdded`); 02b v1.0.54 (writes `ItemAdded`); 03b v1.0.33 (Pass, KDS) |
 | Inherits | Shared Standards from Foundation v1.18 §6, not redefined |
-| Stories | Owner model "Smart kitchen priority" (2026-12-10), kitchen stories K0–K11 below; E4 "Hold-and-fire dispatch" (P1) as the base it changes |
-| Rigor | T2 (CLAUDE.md). Concurrency is unchanged (one writer, pure engine). The risk is a scheduling bug that breaks a promise today's engine keeps; the property tests (§10.3) and the three pilot gates (§3.13) are the guard. |
+| Stories | Owner model "Smart kitchen priority" (2026-12-10), kitchen stories K0–K12 below; E4 "Hold-and-fire dispatch" (P1) as the base it changes |
+| Rigor | T2 (CLAUDE.md). Concurrency is unchanged (one writer, pure engine). The risk is a scheduling bug that breaks a promise today's engine keeps; the property tests (§10.3), shadow mode (§3.14) and the three pilot gates (§3.13) are the guard. |
 
-**In scope:** the plugin switch and its platform policies; R1–R6 when ON; the per-station order-type level; the hold time per dish; the "why this first" line on the Pass and KDS; what is recorded; the switch changed mid-day; the release gate (R7); pilot readiness; tests.
+**In scope:** the per-branch switch and its platform-admin policies; R1–R6 when ON; the per-station order-type level; the hold time per dish; the "why this first" line on the Pass and KDS; what is recorded; the switch changed mid-day; shadow mode and its daily report; the release gate (R7); pilot readiness; tests.
 
-**Out of scope (v1.0):** the plugin catalog, entitlement, billing and the platform-admin screens (plugins spec); per-cook attribution at KDS screens ("who's on this station" at shift start); learned cook / hold times (E4 P2); EDF and FIFO stations (OQ-9: unchanged); reports that read the new data (07).
+**Out of scope (v1.0):** packaging as a paid plugin (decided later); a platform-admin web screen (the CLI is the path, §3.1); per-cook attribution at KDS screens ("who's on this station" at shift start); learned cook / hold times (E4 P2); EDF and FIFO stations (OQ-9: unchanged); owner-facing reports that read the new data (07).
 
 **Global product rule (owner).** Every rule reads a station's **kind and settings** (`station_type`, `policy`, capacity, `completion_mode`, `is_counter`, the new levels) and an item's settings (serve mode, cook time, hold time). No rule reads a station's, category's or item's **name**. "Tandoor", "Karahi", "naan" here are examples only; pilot values are data (§3.7, §3.8).
 
@@ -34,14 +42,14 @@
 
 ## §2. Existing architecture that must not change
 
-1. **OFF = 03a exactly.** With the switch OFF (plugin not held, or the branch setting off, or the snapshot key absent) every placement, fire, event and number is 03a v1.2.20's. `priority-before.test.ts` and every existing 03a test pass unchanged.
+1. **OFF = 03a exactly.** With the switch OFF (the default; the branch setting off, or the snapshot key absent) every placement, fire, event and number is 03a v1.2.20's. `priority-before.test.ts` and every existing 03a test pass unchanged.
 2. **Pure engine, events only** (03a §2.1, D44, D45). The switch and policies are read from `state.config` (set by `EngineConfigApplied`), never from a clock or a host flag; replay rebuilds the same state.
 3. **A promise shown never moves** (03a P-2, D13). `T` and `P` are written into `OrderPlaced` and never recomputed.
-4. **`P` is never broken by a plan** (owner revision 2026-12-10). A backfill may use a booking's promise padding (`P − T`) but always leaves at least the **padding reserve** (platform policy `padding_reserve_ms`, default 1 min): no planning decision of this spec lands a group later than `P − reserve`. Overruns, late Starts and boosts can still make an order late, as today (FB-1 caps shifts at `P`). This replaces, with the switch ON, 03a D6's "padding is never consumed by other orders" and "the last keep of an older line is never given to a newer order" (OQ-2); Foundation v1.19 note K-7.
+4. **`P` is never broken by a plan** (owner revision 2026-12-10). A backfill may use a booking's promise padding (`P − T`) but always leaves at least the **padding reserve** (platform-admin setting `smart_padding_reserve_ms`, default 1 min; 2 min if the 5a prototype needs it, OQ-21): no planning decision of this spec lands a group later than `P − reserve`. Overruns, late Starts and boosts can still make an order late, as today (FB-1 caps shifts at `P`). This replaces, with the switch ON, 03a D6's "padding is never consumed by other orders" and "the last keep of an older line is never given to a newer order" (OQ-2); Foundation v1.19 note K-7.
 5. **No booking exceeds capacity** (03a test 97). **No re-plan writes an event** (D13). **The freeze window holds** (D15: only boost and a capacity change move a frozen line; R2 never moves one).
 6. **Real times stay the truth** (03a EF-2). `ItemStarted.started_at`, `ItemDone.done_at`, `source`, `actor_id`, `device_id` are what happened; nothing here infers or invents a Start or a Done.
 7. **Manual overrides win and are recorded:** boost (`OrderBoosted`), Give me more (`FireDispatched { reason: 'pulled' }`), the Pass's Start now (03b KQ18-4), expedite.
-8. **One writer, one tick loop, one reducer** (03a §2.2, §2.3, §2.6). No new tick.
+8. **One writer, one tick loop, one reducer** (03a §2.2, §2.3, §2.6). No new tick. Shadow mode (§3.14) reads the same state after commit and never writes an event.
 
 ---
 
@@ -49,7 +57,7 @@
 
 ### 3.0 The model (owner, 2026-12-10, as revised) and words
 
-1. *Scheduled vs queued:* SCHEDULED lines (finish together with other lines, or timed to a promise) fire at their planned time; QUEUED lines (`isQueued`: waiting only for capacity) fire as soon as capacity frees. A scheduled line may be pulled into a freed slot early when it then waits no longer than its own hold time (OQ-4).
+1. *Scheduled vs queued:* SCHEDULED lines (finish together with other lines, or timed to a promise) fire at their planned time; QUEUED lines (`isQueued`: waiting only for capacity) fire as soon as capacity frees. A scheduled line may be pulled early into a free pan (freed or already idle, at a tick or at placement) when it then waits no longer than its own hold time (OQ-4, OQ-18).
 2. *Backfilling (revised):* a new line may take a slot now if it finishes before the next reserved booking on that slot, or pushes that booking later by no more than the hold time of the booking's partner dish, using the promise padding if needed but always leaving 1 min of it: `P` is never broken. A booking with no partner moves only within its padding minus 1 min. The keep margin may be spent (OQ-2).
 3. *A dish never fires early while its finish-together partner can't start:* fire it when the partner can actually start.
 4. *Two dishes of one order on the same station cook in parallel* when slots are free; back to back only when the first dish's wait stays within its hold time; otherwise `T` moves later (OQ-7).
@@ -71,51 +79,57 @@
 | **Near zero** | `σ ≤ ε`, ε = platform policy `epsilon_ms`, default **2 min** (OQ-5) |
 | **Level** `lv(S, type)` | the station's order-type level: Higher / Normal / Lower (§3.7) |
 | **Smart station** | a `waada_guard` station of a branch with the switch ON (OQ-9) |
+| **Platform admin** | the operator of the platform (us), acting through the cloud CLI with `SystemContext` (01a `set-branch-settings` pattern); never an owner or staff role |
 
 ### 3.1 The switch (S-1 – S-5)
 
-**Story K0.** *A restaurant pays for "Smart kitchen priority" for one branch. The kitchen should think harder about who goes next, and it must be possible to turn it off for that branch the same evening without anyone losing an order or a promise.*
+**Story K0.** *The platform team wants to try "Smart kitchen priority" at one branch. It stays off until a week of shadow running has shown what it would have done; then a platform admin turns it on, and can turn it off the same evening without anyone losing an order or a promise. The restaurant owner never sees the switch; they only set how long each dish can wait and who goes first at each station.*
 
-- **S-1 Plugin.** Smart kitchen priority is the paid plugin **`smart-kitchen-priority`** in the plugin / entitlement catalog (plugins spec, coming separately). It **depends on the Kitchen engine plugin**: a branch can hold it only while it holds Kitchen engine. The catalog, how a branch comes to hold a plugin, billing and the platform-admin screens are the plugins spec's.
-- **S-2 Effective switch.** `ON ⇔ the branch holds smart-kitchen-priority ∧ its per-branch setting enabled = true`. The per-branch setting lives **under the plugin** (stored with the branch's plugin record, plugins spec), default `true` once the plugin is granted (**OQ-19**, §12.4 if the plugins spec prefers `false`). It is **not** on the owner's settings pages in v1.0: owner-facing settings are only hold time and station levels (OQ-1). Whoever edits plugin settings (platform admin) turns it on or off per branch.
-- **S-3 To the hub.** The cloud snapshot builder writes the effective value and the policies as the optional key `engine_settings.smart_priority: { enabled: boolean, epsilon_ms, padding_reserve_ms, keep_spendable, early_pull }` (absent = OFF, R29). `EngineConfigApplied` folds it into `state.config.smart_priority`. A plugin grant, revoke or setting change bumps that branch's `config_version` (plugins spec, S8 pattern).
+- **S-1 Setting.** `branch_engine_settings.smart_priority BOOLEAN NOT NULL DEFAULT false` (OQ-19: off by default; turned on after the shadow week, §3.13). Packaging as a paid plugin is decided later.
+- **S-2 Who.** Only a **platform admin** changes it, through the cloud CLI `set-kitchen-priority` (new, beside `set-branch-settings`; `SystemContext`; lock the branch's settings row → validate → update → one `config_audit` row with actor `cli` → bump this branch's `config_version`; any failure writes nothing; an unchanged value writes no audit row and no bump, S26). It is **not** on the owner branch settings wire (01b §6.10 neither returns nor accepts it) nor on any owner or staff page.
+- **S-3 To the hub.** The snapshot builder adds the optional key `engine_settings.smart_priority: { enabled, shadow, epsilon_ms, padding_reserve_ms, keep_spendable, early_pull }` (absent = OFF and no shadow, R29; the builder always sends it, +0 queries: the columns are in the existing `branch_engine_settings` statement). `EngineConfigApplied` folds it into `state.config.smart_priority`.
 - **S-4** OFF: §2.1. ON: R1–R6 on every smart station; every other 03a rule stays as §3.10 lists.
 - **S-5** The switch never changes a recorded fact (`OrderPlaced.T / P`, `FireDispatched`, `ItemStarted`, `ItemDone`); mid-day changes: §3.11.
 
 **AC-S.1** Given a snapshot with no `smart_priority` key, when BEFORE scenarios S1–S5 run, then every number and fire / done time equals the BEFORE table.
-**AC-S.2** Given the same seeded rush with the key absent and with `enabled: false`, then the event streams are identical after the envelope ids.
-**AC-S.3** Given a branch that holds the plugin with `enabled: true` but no longer holds Kitchen engine, then the snapshot's effective `enabled` is `false`.
-**AC-S.4** Given the owner app, then no page shows the switch or a policy; the station levels and hold times show only when the branch holds the plugin.
+**AC-S.2** Given the same seeded rush with the key absent and with `enabled: false, shadow: false`, then the event streams are identical after the envelope ids.
+**AC-S.3** Given a new branch, then `smart_priority` is `false` and the snapshot carries `enabled: false`.
+**AC-S.4** Given an owner session, then no owner route returns or accepts `smart_priority` or a policy, and no page shows them; `set-kitchen-priority --branch B --on` by the CLI writes one audit row (actor `cli`) and one bump; running it again writes nothing.
 
-### 3.1a Platform policies (PL-1 – PL-3)
+### 3.1a Platform-admin policies (PL-1 – PL-3)
 
-- **PL-1** Numeric choices of this spec are **policies with defaults**, platform-admin editable **per branch**, never shown to the owner (OQ-1):
+- **PL-1** The numeric choices of this spec are per-branch settings with defaults, changed only by a platform admin (same CLI, flags per policy), never shown to the owner:
 
-  | Policy | Default | Range | Used by |
+  | Column (`branch_engine_settings`) | Default | Range | Used by |
   |---|---|---|---|
-  | `epsilon_ms` (ε, "slack near zero") | 120 000 (2 min, OQ-5) | 0 – 600 000 | R5 Q-3 |
-  | `padding_reserve_ms` (padding always left) | 60 000 (1 min) | 0 – the smallest padding of the branch | §2.4, R2 |
-  | `keep_spendable` | `true` (OQ-2) | boolean | R2 B-3 |
-  | `early_pull` | `true` (OQ-4) | boolean | R1, R5 |
+  | `smart_epsilon_ms` (ε, "slack near zero") | 120 000 (2 min, OQ-5) | 0 – 600 000 | R5 Q-3 |
+  | `smart_padding_reserve_ms` (padding always left) | 60 000 (1 min); **120 000** if the 5a prototype breaks a promise (OQ-21, §3.12) | 0 – 600 000; the engine uses `min(reserve, padding)` of each group | §2.4, R2 |
+  | `smart_keep_spendable` | `true` (OQ-2) | boolean | R2 B-3 |
+  | `smart_early_pull` | `true` (OQ-4, OQ-18) | boolean | R1 |
+  | `smart_shadow` | `false` (OQ-23) | boolean | §3.14 |
 
-- **PL-2** Stored with the branch's plugin record (plugins spec); validated there; delivered by S-3. An absent policy key on the hub reads the default.
-- **PL-3** Changing a policy is a config change like the switch (§3.11 applies).
+- **PL-2** Delivered by S-3; an absent policy key on the hub reads the default.
+- **PL-3** Changing a policy is a config change like the switch (§3.11).
 
-### 3.2 R1 — Scheduled vs queued, and the early pull (Q-R1)
+### 3.2 R1 — Scheduled vs queued, and the early pull (E-1 – E-4)
 
-**Story K1.** *A table orders a fish (40 min) and a karahi (20 min) "to come together": the karahi should not go on at the start. A takeaway karahi waits for nothing but a free pan, so it goes on the moment one frees. And when a pan frees five minutes early, the table's karahi may go on early, if it will then sit no longer than a karahi can sit.*
+**Story K1.** *A table orders a fish (40 min) and a karahi (20 min) "to come together": the karahi should not go on at the start. A takeaway karahi waits for nothing but a free pan, so it goes on the moment one frees. And when a pan is free and a takeaway is waiting behind the table's karahi, the table's karahi may go on a little early — if it will then sit no longer than a karahi can sit — so the takeaway's turn comes sooner.*
 
-**Rule.** 03a v1.2.20 EF-1 is the base: a waiting line is **queued** at t when it is late only because of its station's queue (`isQueued`), else **scheduled**. A scheduled line fires at its planned fire; a queued line is a candidate for freed capacity at any now. With the switch ON:
+**Rule.** 03a v1.2.20 EF-1 is the base: a waiting line is **queued** at t when it is late only because of its station's queue (`isQueued`), else **scheduled**. A scheduled line fires at its planned fire; a queued line is a candidate for free capacity at any now. With the switch ON:
 
-- R3 changes the partner test (a partner's land is read from when it can actually start).
-- **Early pull (OQ-4, policy `early_pull`).** When a unit **frees** (a line leaves the station: Done, served, void, removed, moved to stock), a scheduled line of that station is a candidate for it when, fired now, its finished dish waits for its group no longer than its own hold time: `group land − land(L fired now) ≤ h(L)`. "Frees" is literal: a unit idle since before the line was planned is not "freed" (§12.4 OQ-18 asks whether to widen it).
-- Which candidate takes the unit is R5's.
+- **E-1** R3 changes the partner test (a partner's land is read from when it can actually start).
+- **E-2 Early pull (OQ-4, OQ-18; policy `smart_early_pull`).** A scheduled line L may be moved **earlier** onto a free unit of its station — a unit that just freed or one already idle, **at a tick or at placement** — when, after the move, its finished dish waits for its group no longer than its own hold time: `group land − land(L) ≤ h(L)`. It is moved only as far as needed, and **only when the move lets another line start earlier** (a queued line at a tick, or the new order's line at placement); with nothing to gain no line is pulled (no needless food wait).
+- **E-3 Frozen lines.** At **placement** (a re-plan) a frozen line is fixed and is never pulled (D15). At a **tick** an early pull may fire a frozen line, as 03a's auto-fill already fires frozen lines early (§3.6.1 item 2); a fired line is never moved.
+- **E-4** Never pulled: a line with `h = 0`; a held pickup line (03a §3.5.8: the pickup is not a partner dish); a priority or boosted line (they already go first).
+
+Which candidate takes a unit is R5's; at placement the option that gives the new line the earliest land wins (backfill B-2 or early pull), ties to the option with less added food wait.
 
 **AC-1.1** Given a takeaway karahi Q waiting behind a busy single slot, when the slot frees and no other candidate has less slack, then Q fires at that instant.
-**AC-1.2** Given the fish + karahi table with the karahi planned at 20 and no unit freeing, then the karahi fires at 20 (`why.rule = 'planned'`).
-**AC-1.3** Given scenario 4b (one Karahi slot frees at 15; S's karahi planned 20 for its fish landing 40, hold 8), then S's karahi is pulled to 15 (waits 5 ≤ 8, `why.rule = 'early_pull'`).
-**AC-1.4** Given a line with `h = 0`, then it is never pulled early.
-**AC-1.5** Given a pickup order held to its pickup (03a §3.5.8), then its lines are scheduled and none fires early because a slot freed: the pickup is not a partner dish, so a held pickup line is **never** early-pulled.
+**AC-1.2** Given the fish + karahi table with the karahi planned at 20 and nothing waiting behind it, then the karahi fires at 20 (`why.rule = 'planned'`), even with the pan idle.
+**AC-1.3 (S4b)** One Karahi slot frees at 15; S's karahi planned 20 for its fish landing 40, hold 8; Q waits behind it: S's karahi is pulled to 15 (waits 5 ≤ 8, `why.rule = 'early_pull'`), Q 35 → 55.
+**AC-1.4 (S1, B at +10)** One Karahi slot idle from 0; A's karahi booked 19 → 39 for its fish landing 40 (hold 8); B (karahi 20) at +10: at placement A's karahi is pulled to 12 → 32 (waits 8 = its hold) and B is planned 32 → 52 (`T_B` 52, `P_B` 55; BEFORE 59 / 62).
+**AC-1.5 (frozen at placement)** S1 with B at +17: at placement A's karahi (fire 19) is frozen and not moved, B is planned 39 → 59; at the tick at 17 A's karahi is early-pulled 17 → 37 (waits 3) and B fires 37 → 57 (its promise, set at placement, unchanged).
+**AC-1.6** A line with `h = 0`, or a held pickup line, is never pulled early.
 
 ### 3.3 R2 — Backfilling (B-1 – B-7)
 
@@ -133,14 +147,16 @@
 - **B-3 Keep margin.** With `keep_spendable` (default true, OQ-2) the keep cushion of an older line may be spent by B-2 within (b)–(d). Pass 1 still places older lines at `d − keep` (owner, 10 Dec 2026, golden 29).
 - **B-4 Events.** A backfill at **placement** (`planOrder`) is a re-plan: no event for the moved bookings (D13); they keep their `T`, `P` and deadline. A backfill at a **tick** fires X with `FireDispatched { reason: 'early_fill', why: { rule: 'backfill', displaced: [{ order_item_id, by_ms }] } }` and moves the displaced bookings in the same fold.
 - **B-5** Which line backfills when several could is R5's order.
-- **B-6 Batch.** A booking is a whole load; moving it moves every member, so (b)–(d) are checked for every member's group. Whether a batch backfill may run a **part load** (fewer units than fit) is **OQ-17** (§12.4: on BEFORE 3e it costs later orders throughput).
+- **B-6 Batch (OQ-17, open: the owner is confirming how the pilot's Tandoor works).** On a batch station a booking is a whole load; moving it moves every member, so (b)–(d) are checked for every member's group. Two options are written; the owner picks one and the AFTER tests assert it:
+  - **Option T1 — naan go in one by one (the pilot's Tandoor is set up as a 12-unit *slot* station).** Each naan line holds its own units; B-1 / B-2 apply per unit exactly as on any slot station; the batch rules (BQ-1, BQ-2, freshness join) do not apply to it. No part-load question arises. Setup: `station_type = 'slot'`, capacity 12, naan routed to it (pilot data; no product change).
+  - **Option T2 — naan collected into batches (a *batch* station, today's harness).** A backfill on a batch station fires a whole load. Sub-options for a **part load** (fewer pieces than fit): **(a)** allowed: on BEFORE 3e a 4-naan takeaway fires alone at 12 and pushes D's naan load 14 → 17, and the next takeaways come out 3–5 min later than today because the oven ran half full; **(b)** a batch backfill only when its load is full, or only when it delays no later load.
 - **B-7** The partner's hold `h(p)` is the D25 copy on the line (§3.8); `h = 0` means p's group cannot be pushed past p's land.
 
 **AC-2.1 (gap)** Given one slot with a booking at 30 and a queued 10-min line at 5, then it fires at 5 and the booking stays at 30.
 **AC-2.2 (S1, owner case)** BEFORE scenario 1 (one Karahi slot; A: fish 40 + karahi 20 together, `T_A` 40, `P_A` 43, A's karahi booked 19 → 39; fish hold 5; B: karahi 20):
 - **B at +2:** B fires on arrival, 2 → 22; A's karahi moves to 22 → 42: 2 min past `T_A`, the fish waits 2 ≤ 5, A lands 42 ≤ `P_A − 1` = 42. B: `T` 22, `P` 25.
-- **B at +10, +15, +17, +19:** B waits (A's karahi would land 50 / 55 / 57 / 59: the fish would wait 10 / 15 / 17 / 19 > 5, and past `P_A − 1`): B 39 → 59 as BEFORE.
-**AC-2.3 (S2, keep spent)** BEFORE scenario 2 (two Karahi slots, Z busy to +20; A's karahi 19 → 39 by the keep cushion): for B at +2, +10, +15 A's karahi moves 19 → 20 (lands 40 = `T_A`, keep spent) and B fires on arrival (done 22 / 30 / 35). For B at **+17 and +19** A's karahi is **frozen** (fire 19 ≤ now + 2 min), so B fires at 20, done 40, as BEFORE.
+- **B at +10, +15, +17, +19:** B cannot backfill (A's karahi would land 50 / 55 / 57 / 59: the fish would wait 10 / 15 / 17 / 19 > 5, and past `P_A − 1`). The early pull (R1 E-2) helps instead at +10, +15, +17 (§12.5); at +19 B fires at 39 as BEFORE.
+**AC-2.3 (S2, keep spent)** BEFORE scenario 2 (two Karahi slots, Z busy to +20; A's karahi 19 → 39 by the keep cushion): for B at +2, +10, +15 A's karahi moves 19 → 20 (lands 40 = `T_A`, keep spent) and B fires on arrival (done 22 / 30 / 35). For B at **+17 and +19** A's karahi is **frozen** (fire 19 ≤ now + 2 min), so B fires at 20, done 40, as BEFORE (an early pull of A's karahi onto the free unit would not let B start sooner: E-2 does nothing).
 **AC-2.4 (frozen)** No backfill moves a booking within `freeze_ms` of its fire.
 **AC-2.5 (hold)** Given a booking whose cooking partner has `h` 2 min and would wait 3, then the backfill is refused.
 **AC-2.6 (reserve)** Given a booking whose group would land at `P − 30 s` with reserve 1 min, then the backfill is refused; with the policy at 0 it is allowed to `P`.
@@ -198,9 +214,9 @@ At each tick, for each smart station with a free unit (slot) or free station (ba
 **Story K6.** *On the tandoor this restaurant serves tables first; on the grill, takeaways first because riders wait at the door. The owner says this per station.*
 
 - **W-1 Where.** Cloud `stations` gains `level_dine_in`, `level_takeaway`, `level_delivery`, `level_parking`, each `TEXT NOT NULL DEFAULT 'normal' CHECK (IN ('higher','normal','lower'))` (OQ-8). Branch-level data (01a S8). Snapshot `stations[]` gains the optional `levels: { dine_in?, takeaway?, delivery?, parking? }` (absent = all `normal`, R29).
-- **W-2 Read** only by R5 (Q-4, Q-5) on smart stations.
+- **W-2 Read** only by R5 (Q-4, Q-5) on smart stations, and by shadow mode.
 - **W-3 Defaults:** Normal for every order type on every station. **Pilot data** (not product code): the pilot's Tandoor station is set to dine-in = Higher by the pilot setup data, entered by the owner or support through the station form (never inferred from the name).
-- **W-4 UI (owner app, `#/stations`, station form).** Shown only when the branch holds the plugin: section **"Who goes first when this station frees up"**, one row per order type the branch uses, a select **Higher / Normal / Lower**. Help line: "Only decides between orders that will all still be on time. An order close to its promise always goes first." English and Urdu (01a S49).
+- **W-4 UI (owner app, `#/stations`, station form).** Always shown (it also feeds shadow mode, §3.14): section **"Who goes first when this station frees up"**, one row per order type the branch uses, a select **Higher / Normal / Lower**. Help line: "Only decides between orders that will all still be on time. An order close to its promise always goes first. Used when Smart kitchen priority is on for this branch." English and Urdu (01a S49).
 - **W-5** An unknown value → `400 VALIDATION_FAILED` (no new code).
 
 **AC-W.1** No levels set → snapshot omits `levels`; R5 reads all Normal.
@@ -211,7 +227,7 @@ At each tick, for each smart station with a free unit (slot) or free station (ba
 
 **Story K7.** *Naan goes leathery in three minutes; a karahi is fine for eight; daal and nihari for ten; fried fish five; chai two. The screen should know, so it never parks a naan, but does not panic about a daal.*
 
-- **H-1 Meaning.** `hold_ms`: how long a finished dish may wait for its partners without losing quality. Read by R1 (early pull), R2 (B-2 b), R4 (L-2) and `σH`. Never a promise, never a cook time; `max_early_ms` stays as it is (OQ-3).
+- **H-1 Meaning.** `hold_ms`: how long a finished dish may wait for its partners without losing quality. Read by R1 (early pull), R2 (B-2 b), R4 (L-2), `σH` and shadow mode. Never a promise, never a cook time; `max_early_ms` stays as it is (OQ-3).
 - **H-2 Where.** Tenant-level menu data in the cloud (01a S8, every branch bumps):
   - `categories.hold_ms INT NULL CHECK (BETWEEN 0 AND 3600000)`: the category preset;
   - `menu_items.hold_ms INT NULL` (same check): the item's own value;
@@ -219,8 +235,8 @@ At each tick, for each smart station with a free unit (slot) or free station (ba
   - The snapshot item carries the effective `hold_ms: number` (optional key, absent = 0, R29), built in the existing items statement (+0 queries; the build confirms the count against 01a §6.1).
   - 02b copies it onto `ItemAdded.hold_ms` (D25 copy, like `max_delay_ms`); the engine reads `EngineLine.hold_ms`.
 - **H-3 Presets (owner list).** The category form offers "Hold time" with preset chips **Bread 3 · Grill / tikka 5 · Fish 5 · Curry (karahi / handi) 8 · Slow-cooked (daal / nihari / paye) 10 · Tea / drinks 2 · Custom** and a minutes field. A preset is a value the owner picks; nothing matches category names. **Pilot data:** the pilot's categories ship pre-filled with these presets in its setup data (OQ-10), reviewed by the owner.
-- **H-4 Item override.** Item form, Kitchen section: "Hold time: from category (n min)" with an override field (minutes, stored as ms). Shown only when the branch holds the plugin (tenant data: shown when any branch of the tenant holds it).
-- **H-5 Migration.** One cloud migration `NNNN_kitchen_priority.sql` (number at merge, README "Migration numbers"; next free today 0030): the four `stations.level_*`, `categories.hold_ms`, `menu_items.hold_ms`; release bump `UPDATE branches SET config_version = config_version + 1;` (0017 pattern). The plugin record, its per-branch setting and policies are the plugins spec's migration. **No hub migration** (the hub reads the snapshot in memory; the new event fields are optional payload fields).
+- **H-4 Item override.** Item form, Kitchen section: "Hold time: from category (n min)" with an override field (minutes, stored as ms). Always shown, like the category preset (they also feed shadow mode).
+- **H-5 Migration.** One cloud migration `NNNN_kitchen_priority.sql` (number at merge, README "Migration numbers"; next free today 0030): the four `stations.level_*`, `categories.hold_ms`, `menu_items.hold_ms`; release bump `UPDATE branches SET config_version = config_version + 1;` (0017 pattern). The same migration adds the switch and the platform-admin policies to `branch_engine_settings` (§5.1). **No hub migration** (the hub reads the snapshot in memory; the new event fields are optional payload fields).
 - **H-6 Engine state.** `EngineLine.hold_ms: number` (absent on an old event = 0), `state.config.smart_priority` (switch + policies), `state.config.station_levels`: `ENGINE_STATE_VERSION` 6 → **7** (a v6 snapshot is skipped and the log replayed, 03a §3.12).
 
 **AC-H.1** Category 8, item empty → snapshot `hold_ms: 480000`, copied onto `ItemAdded`.
@@ -237,7 +253,7 @@ At each tick, for each smart station with a free unit (slot) or free station (ba
   `why: { rule: 'planned' | 'queued' | 'early_pull' | 'backfill' | 'near_zero' | 'least_slack' | 'level' | 'priority', slack_ms: number | null, partner_order_item_id: string | null, displaced: { order_item_id: string, by_ms: number }[] }`.
   Computed at the fire from recorded state, never typed by a person. Manual fires keep their existing records.
 - **RC-3** Placement moves write no event (D13); a report derives them from `OrderPlaced` targets and `FireDispatched` times.
-- **RC-4** The switch and policy values in force are in `EngineConfigApplied` (with `config_version`); who changed them is the plugins spec's audit.
+- **RC-4** The switch and policy values in force are in `EngineConfigApplied` (with `config_version`); who changed them is the cloud `config_audit` row of the CLI (actor `cli`).
 - **RC-5** Available to a later report (07): quote, real ready, late vs `P`, food wait from real Dones, `why.rule`, displaced minutes, overrides by actor. Per-cook attribution at KDS screens is future.
 
 **AC-RC.1** A backfill at a tick → `why.rule = 'backfill'` with `displaced`; the displaced fires match `by_ms`.
@@ -250,7 +266,7 @@ At each tick, for each smart station with a free unit (slot) or free station (ba
 |---|---|---|
 | Promise padding (D6, first half) | **Replaced:** usable by R2 down to `padding_reserve_ms` (1 min) | §2.4; Foundation note K-7. |
 | Keep margin `min_slack_keep_ms` (D6, second half) | **Spendable** by R2 (policy `keep_spendable`, default yes) | Pass 1 still places at `d − keep`. |
-| Freeze `freeze_ms` (D15) | **Keep** | R2 never moves a frozen line. |
+| Freeze `freeze_ms` (D15) | **Keep** | R2 never moves a frozen line; an early pull fires one only at a tick, as auto-fill does (E-3). |
 | Max delay / priority (STAB-7) | **Keep** | Q-2. |
 | Branch weights `weight_*_pct`, item `weight_pct` | **Keep** in §3.5.6 overload and pass 1 ties; **not read** by R5 (levels instead) | Follow-up / expedite unchanged. |
 | Boost, Give me more, Start now, expedite | **Keep** | §2.7. |
@@ -298,31 +314,42 @@ At each tick, for each smart station with a free unit (slot) or free station (ba
 
 ### 3.11 Switch or policy changed mid-day (M-1 – M-5)
 
-**Story K10.** *At 8 pm the switch is turned on for the branch. Nothing already on a pan moves; no promise changes; the next decisions get smarter. At 9 pm it is turned off: the same.*
+**Story K10.** *At 8 pm a platform admin turns the switch on for the branch. Nothing already on a pan moves; no promise changes; the next decisions get smarter. At 9 pm it is turned off: the same.*
 
 - **M-1** The new value reaches the hub through config sync, folded by `EngineConfigApplied` (03a §3.11): replay-safe, applies from that event's `recorded_at`.
 - **M-2** Fired, cooking, done and frozen lines never move because of the switch. Hidden bookings keep their fires until the next re-plan or tick of their station; the switch triggers no re-plan by itself and writes no event besides `EngineConfigApplied`.
 - **M-3 ON → OFF.** Lines fired by R1 / R2 / R5 stay fired. A booking pushed by a backfill may be planned past its `T` (never past `P − reserve`): today's pass 1 then treats it as a late line and §3.5.6 places it (as after an overrun); FB-1 keeps it within `P`. Parallel siblings stay. No line is planned past `P − reserve` because of the toggle (P-7).
 - **M-4 OFF → ON.** Existing bookings become R2 targets from the next pass, each with its own bounds; `why` starts on the next fire.
 - **M-5** A promise shown before the change keeps its value.
+- **M-6** Turning the switch ON stops shadow mode for that branch (the real engine now does what the shadow computed); OFF with `smart_shadow` on starts it again (§3.14).
 
 **AC-M.1** Random toggles on a rush day → replay equals live at every event (P-6).
 **AC-M.2** ON → OFF at t → no line fired before t changes; no group's planned land passes `P − reserve` after t because of the toggle.
 
-### 3.12 R7 — Release gate (owner, OQ-12, OQ-13)
+### 3.12 R7 — Release gate (owner, OQ-12, OQ-13, OQ-16, OQ-21)
 
-**Story K11.** *The owner will not sell a switch that breaks promises. On the same simulated Friday rush it must keep every promise today's engine keeps, quote shorter waits, use idle pans for waiting orders, and stop food waiting on the pass.*
+**Story K11.** *The owner will not sell a switch that breaks promises. On an overloaded Friday it must quote no worse than today and promise more honestly; on a busy night the kitchen can carry it must quote clearly shorter waits; everywhere it must use idle pans for waiting orders and stop food waiting on the pass.*
 
-On the **same harness** as BEFORE (`priority-before-kit.ts`, seed 2026, 36 orders, the same early / overrun pattern), switch ON, default policies, Tandoor dine-in Higher:
+On the **same harness** as BEFORE (`priority-before-kit.ts`, seed 2026, the same 36 orders, early / overrun pattern), switch ON, default policies, Tandoor dine-in Higher (per OQ-17 option). **Honesty gap** = average over orders of `P − real ready` (minutes).
 
-| Measure (BEFORE report §1) | BEFORE | Gate |
-|---|---|---|
-| Promises broken, 5a (+3 min overruns) | 0 | **≤ 0** |
-| Promises broken, 5b (+8 min overruns) | 3 | **≤ 3** (5b's other numbers are reported only, OQ-12) |
-| Average quote `P − placed`, 5a | 42 | **≤ 30** — see §12.5 and **OQ-16**: not reachable on this rush |
-| Idle unit-minutes while a **queued** line waited, 5a | 23.3 | **< 23.3** (OQ-13) |
-| Food wait (Σ partner waits), 5a | 202 | **≤ 100** |
-| Idle while any line waited (broad), 5a | 200.5 | reported only (OQ-13) |
+| Scenario | Measure | BEFORE | Gate |
+|---|---|---|---|
+| **5a** overloaded rush, +3 min overruns | Promises broken | 0 | **0** (OQ-21: if broken > 0 with reserve 1 min, set the reserve to 2 min and re-run; a promise broken with 2 min is a missed gate, never accepted) |
+| | Average quote `P − placed` | 42 | **≤ 42** (OQ-16) |
+| | Honesty gap | 4.28 | **< 4.28** (OQ-16) |
+| | Idle while a **queued** line waited | 23.3 | **< 23.3** (OQ-13) |
+| | Food wait (Σ partner waits) | 202 | **≤ 100** |
+| | Worst quote, idle while any line waited, late minutes | 81, 200.5, 0 | reported |
+| **5b** overloaded rush, +8 min overruns | Promises broken | 3 | **≤ 3** |
+| | Average quote | 42 | **≤ 42** |
+| | Honesty gap | 3.74 | **< 3.74** |
+| | Others | — | reported |
+| **5c** a rush the kitchen can carry (new, §12.5: the same 36 orders, arrivals spread ×2) | Promises broken | 0 | **0** |
+| | Average quote | 26.1 | **≤ 20.9 (−20 %)** — **not reachable, OQ-22** (§12.5) |
+| | Food wait | 141 | **< 141** |
+| | Idle while a queued line waited | 3.0 | **< 3.0** |
+| | Honesty gap, worst quote | 3.39, 54 | reported |
+| **S1, S2, S4** | the §12.5 AFTER tables | §12.5 | **equal** (they are exact small cases) |
 
 plus every property of §10.3 and AC-S.1 / AC-S.2. A missed gate is reported with the numbers; nothing in the rules is loosened to pass (CLAUDE.md).
 
@@ -332,7 +359,25 @@ The pilot runs with the switch ON only after **three gates**, in order:
 
 1. **Simulation:** the §3.12 release gates and every §10.3 property test green on the build.
 2. **Kitchen QA round on the laptop** (hub + KDS + Pass on one machine, scripted like 03a QA rounds): the fish / karahi together case (S1 shapes), the Tandoor dine-in vs takeaway case (levels, starvation), overruns (FB-1 with padding spent by R2), and a short rush; findings in `docs/reviews/03d-qa1.md`.
-3. **Shadow week at the pilot restaurant:** the switch's engine runs on the real orders **in shadow** — it only shows what it would do (a separate read-only view: its planned fires, its "why" lines) — while the kitchen runs on today's engine; afterwards its choices are compared with what the kitchen did (real Start / Done). Shadow mode is a hub capability this spec needs but does not yet define: its shape (a second pure engine state folded from the same log with the switch ON, never writing events; where it is shown; how the comparison is reported) is **OQ-20**, to be specified before gate 3.
+3. **Shadow week at the pilot restaurant** (§3.14): the switch stays OFF, `smart_shadow` ON; the kitchen runs on today's engine for a week; each day's comparison report is read by the owner and the lead. Then a platform admin turns the switch ON (OQ-19) and `smart_shadow` off.
+
+### 3.14 Shadow mode (OQ-20; SH-1 – SH-8)
+
+**Story K12.** *Before the restaurant trusts the smart plan, it runs beside the real one for a week. Nobody in the kitchen sees it. Each morning the owner reads: "Yesterday the smart plan would have started 14 dishes sooner, quoted 3 minutes shorter on average, and kept naan off the pass 40 minutes less — and here is every dish where it would have done something different."*
+
+- **SH-1 When.** On a branch with the switch **OFF** and the platform-admin setting `smart_shadow` ON (default off, OQ-23). With the switch ON shadow stops (M-6).
+- **SH-2 What it computes.** After every committed write that the engine folds (a submit batch, a tick pass, a Start / Done / void / served), the hub host takes the **real** live state, overrides `config.smart_priority.enabled = true` in a copy of its config (no other change), and asks the pure engine what the smart rules would do **at that instant**: at a submit, the smart `planOrder` for the same proposed order (its would-be `T`, `P` and per-line plan); at a tick pass, the smart `getTickIntents(state', now)` (which lines it would fire now, with `why`). Every decision is made from the real state at that moment: shadow measures the decisions, not a whole alternative evening (a line it would have fired at 12 but the kitchen fired at 19 is compared line by line; what would have followed from the earlier fire is not simulated).
+- **SH-3 What it records.** Only per line: `would_fire_at` (the first instant the smart rules would fire it, and `why.rule`), `would_ready_at` (its land in the smart plan at that first fire, else at submit), and per order `would_promise` (the smart `P` at submit). Nothing else.
+- **SH-4 Where.** A separate append-only log, **not** the event store and not a projection: one JSON-lines file per business day, `<hub data dir>/shadow/<business_day>.jsonl` (`{ at, kind: 'would_promise' | 'would_fire' | 'would_ready', order_id, order_item_id?, value_ms, rule? }`), written after the commit (`setImmediate`), never inside a writer transaction, never read by the engine, the commands or the screens. Kept 30 days; included in no backup and no sync (it is a trial log). No hub migration.
+- **SH-5 No effect.** Shadow writes no event, changes no fire, quote, promise, alert or screen, and adds no statement to any transaction. A throw in shadow is logged (`warn`) and that shadow step is skipped; the real path never sees it. If a shadow step takes longer than 50 ms it is skipped and counted (the 03a §7.1 budgets are for the real path; shadow must not take the tick's time).
+- **SH-6 Daily comparison report.** At the business day close (after `BusinessDayClosed`, outside its transaction) the hub writes `<hub data dir>/shadow/<business_day>-report.md` and a CSV, built from the shadow log and the day's real events, per order and summed: real quote vs would-be quote; real fire vs would-fire and real ready (last Done) vs would-ready per line; food wait real (from real Dones) vs would-be (from would-ready); idle unit-minutes beside a waiting queued line, real vs would-be (from would-fire intervals); promises broken real vs would-be; the count of lines by `why.rule`; and the list of lines where the smart plan differed by ≥ 3 min, with its "why" line. A cloud CLI or a USB copy brings the report to the owner and the lead (no owner screen in v1.0; 07 may show it later). The report says plainly that would-be numbers are decisions on the real state, not a replayed evening (SH-2).
+- **SH-7 Truth.** Real Start / Done stay the only "what happened"; the report never mixes would-be numbers into real ones (separate columns).
+- **SH-8 Same rules.** Shadow uses the same engine code, levels, hold times and policies as the switch ON; a change of any of them applies to shadow from the next step, like the switch (§3.11).
+
+**AC-SH.1** With `smart_shadow` ON and the switch OFF, a rush day's event stream is identical to the same day with shadow OFF (SH-5).
+**AC-SH.2** A shadow step that throws leaves the real tick's events and state unchanged and logs one warning.
+**AC-SH.3** On S1 with B at +2 run with shadow, the log holds `would_fire` for B at 2 (rule `backfill`) and `would_promise` 25 for B, while the real fire is 39 and the real promise 62.
+**AC-SH.4** At day close the report lists B with real ready 59 vs would-ready 22 and sums the day's quotes, food wait and idle in real and would-be columns.
 
 ---
 
@@ -340,31 +385,31 @@ The pilot runs with the switch ON only after **three gates**, in order:
 
 ### 4.1 Consumes
 
-03a: `EngineState`, `applyEvent`, `planOrder`, `getTickIntents`, `isQueued`, `earliestFit` / `latestFit`, FB-1 / FB-2, STAB-7. Plugins spec: "branch holds plugin X", the per-branch setting and policies, the grant / revoke bump. 01a snapshot V4. 02b `ItemAdded` writer. 03b Pass and KDS.
+03a: `EngineState`, `applyEvent`, `planOrder`, `getTickIntents`, `isQueued`, `earliestFit` / `latestFit`, FB-1 / FB-2, STAB-7. 01a: snapshot V4, `branch_engine_settings`, the CLI / `SystemContext` / `config_audit` pattern. 02b `ItemAdded` writer. 03b Pass and KDS.
 
 ### 4.2 Exposes
 
-- `@pos/engine`: same API; behaviour switched by `state.config.smart_priority.enabled`. One new pure helper: `slackOf(state, line, t)`. The "why" is computed in the tick and stored on the event.
-- Events: `FireDispatched.why?`, `ItemAdded.hold_ms?`. No new event type, command, endpoint or error code.
+- `@pos/engine`: same API; behaviour switched by `state.config.smart_priority.enabled`. One new pure helper: `slackOf(state, line, t)`. The "why" is computed in the tick and stored on the event. Shadow mode uses the same functions on a config-overridden copy.
+- Events: `FireDispatched.why?`, `ItemAdded.hold_ms?`. No new event type, HTTP endpoint, command or error code; one new cloud CLI (`set-kitchen-priority`).
 
 ### 4.3 Requirements carried
 
 | To | Requirement |
 |---|---|
-| Plugins spec | Plugin `smart-kitchen-priority` depends on Kitchen engine; per-branch `enabled` and the four policies of §3.1a with their defaults and ranges; platform-admin editing; audit; a grant / revoke / edit bumps the branch's `config_version`; the snapshot builder writes `engine_settings.smart_priority` (S-3). |
-| 07 | RC-5 fields; nothing to build now. |
+| Later packaging | Packaging as a paid plugin is decided later; when it is, the switch moves under it without changing the engine contract (`engine_settings.smart_priority`). |
+| 07 | RC-5 fields and the shadow report; nothing to build now. |
 
 ### 4.4 Changes to other specs (R26, R34; applied by version bump)
 
 | Row | Spec | Change |
 |---|---|---|
-| K-1 | **03a v1.2.20 → v1.3.0** | D65 "Smart kitchen priority: 03d"; `ENGINE_STATE_VERSION` 7, `EngineLine.hold_ms`, `config.smart_priority`, `config.station_levels`; pointers in §3.5.1, §3.5.3, §3.6.1 item 2 ("ON: 03d R1–R5"); EF-1 partner test per R3 when ON; §3.11 the new config parts; `ItemAdded.hold_ms?` (03a owns the schema); `FireDispatched.why?`; D6 note (ON: §2.4, B-3). OFF text unchanged. |
-| K-2 | **01a v2.16 → next** | Migration (H-5); `stations.level_*`, `categories.hold_ms`, `menu_items.hold_ms`; snapshot keys `stations[].levels`, `items[].hold_ms`, `engine_settings.smart_priority` (written from the plugins spec's data); owner pages: `#/stations` levels (W-4), `#/menu` category presets and item override (H-3, H-4), each shown only with the plugin; i18n keys. |
+| K-1 | **03a v1.2.20 → v1.3.0** | D65 "Smart kitchen priority: 03d"; `ENGINE_STATE_VERSION` 7, `EngineLine.hold_ms`, `config.smart_priority`, `config.station_levels`; pointers in §3.5.1, §3.5.3, §3.6.1 item 2 ("ON: 03d R1–R5"); EF-1 partner test per R3 when ON; §3.11 the new config parts; `ItemAdded.hold_ms?` (03a owns the schema); `FireDispatched.why?`; D6 note (ON: §2.4, B-3); the hub host's shadow step (§3.14) beside the `fires` tick, after commit. OFF text unchanged. |
+| K-2 | **01a v2.16 → next** | Migration (§5.1); `branch_engine_settings.smart_priority` + the five `smart_*` policy columns (platform-admin only; **not** on the owner wire); `stations.level_*`, `categories.hold_ms`, `menu_items.hold_ms`; snapshot keys `engine_settings.smart_priority`, `stations[].levels`, `items[].hold_ms`; CLI `set-kitchen-priority`; owner pages `#/stations` levels (W-4), `#/menu` category presets and item override (H-3, H-4); i18n keys. |
 | K-3 | **01c v1.7 → next** | §4.3 `ItemAddedV1.hold_ms: number` (optional; D25 copy). |
 | K-4 | **02b v1.0.54 → next** | Copies the snapshot item's `hold_ms` onto `ItemAdded`. |
 | K-5 | **03b v1.0.33 → next** | "Why" line on the Pass card and the KDS ticket (Y-1 – Y-4). |
-| K-6 | Plugins spec (new) | §4.3 row above. |
-| K-7 | **Foundation v1.18 → v1.19** (packing note **approved by the owner 2026-12-10**) | §4.7 D36: "With Smart kitchen priority ON (03d R4) same-station siblings cook in parallel; back to back only within the first one's hold time, else `T` moves later." D6 / promise note per the owner's revision of rules 1–2: "With Smart kitchen priority ON a backfill may use a booking's padding down to a 1-min reserve (platform policy) and the keep margin; `P` is never broken by a plan (03d §2.4)." |
+| K-6 | **01b v1.18** | No change: the owner branch settings wire does not carry the switch or the policies (stated in 01b's next bump as a note). |
+| K-7 | **Foundation v1.18 → v1.19** (packing note **approved by the owner 2026-12-10**) | §4.7 D36: "With Smart kitchen priority ON (03d R4) same-station siblings cook in parallel; back to back only within the first one's hold time, else `T` moves later." D6 / promise note per the owner's revision of rules 1–2: "With Smart kitchen priority ON a backfill may use a booking's padding down to a reserve (platform-admin setting, default 1 min) and the keep margin; `P` is never broken by a plan (03d §2.4)." |
 | K-8 | README | Module map row 03d; migration name at merge. |
 
 ---
@@ -374,6 +419,13 @@ The pilot runs with the switch ON only after **three gates**, in order:
 ### 5.1 Cloud — `NNNN_kitchen_priority.sql` (forward-only; number at merge)
 
 ```sql
+ALTER TABLE branch_engine_settings
+  ADD COLUMN smart_priority           BOOLEAN NOT NULL DEFAULT false,
+  ADD COLUMN smart_shadow             BOOLEAN NOT NULL DEFAULT false,
+  ADD COLUMN smart_epsilon_ms         INT     NOT NULL DEFAULT 120000 CHECK (smart_epsilon_ms BETWEEN 0 AND 600000),
+  ADD COLUMN smart_padding_reserve_ms INT     NOT NULL DEFAULT 60000  CHECK (smart_padding_reserve_ms BETWEEN 0 AND 600000),
+  ADD COLUMN smart_keep_spendable     BOOLEAN NOT NULL DEFAULT true,
+  ADD COLUMN smart_early_pull         BOOLEAN NOT NULL DEFAULT true;
 ALTER TABLE stations
   ADD COLUMN level_dine_in  TEXT NOT NULL DEFAULT 'normal' CHECK (level_dine_in  IN ('higher','normal','lower')),
   ADD COLUMN level_takeaway TEXT NOT NULL DEFAULT 'normal' CHECK (level_takeaway IN ('higher','normal','lower')),
@@ -384,11 +436,11 @@ ALTER TABLE menu_items ADD COLUMN hold_ms INT NULL CHECK (hold_ms BETWEEN 0 AND 
 UPDATE branches SET config_version = config_version + 1;   -- release delivery (0017 pattern)
 ```
 
-Pilot data (Tandoor dine-in Higher, category presets) is entered through the owner pages or a reviewed setup-data script for the pilot tenant, never inferred from names. The plugin record, `enabled` and the policies: plugins spec.
+The branch row insert with every default (`issue-registration-code.ts`) passes all checks. Pilot data (Tandoor dine-in Higher, category presets, the OQ-17 Tandoor setup) is entered through the owner pages or a reviewed setup-data script for the pilot tenant, never inferred from names.
 
 ### 5.2 Hub
 
-No migration. `ENGINE_STATE_VERSION` 7; fixtures `engine-log.v7.json` / `engine-state.v7.json`; v6 fixtures stay.
+No migration. `ENGINE_STATE_VERSION` 7; fixtures `engine-log.v7.json` / `engine-state.v7.json`; v6 fixtures stay. Shadow log files under `<hub data dir>/shadow/` (SH-4), not a database.
 
 ### 5.3 Upcasters
 
@@ -398,7 +450,7 @@ None: `ItemAdded.hold_ms` (absent = 0) and `FireDispatched.why` are optional.
 
 ## §6. Endpoints, commands and events
 
-No new endpoint or command. Existing routes gain fields (Zod bodies, existing error codes):
+No new HTTP endpoint or command. Existing owner routes gain fields (Zod bodies, existing error codes):
 
 | Route | Owner | New field |
 |---|---|---|
@@ -406,23 +458,25 @@ No new endpoint or command. Existing routes gain fields (Zod bodies, existing er
 | `POST` / `PATCH /v1/admin/categories` (01a §6.13) | 01a | `hold_ms: number \| null` |
 | `POST /v1/admin/menu-items`, `PATCH …/:item_id` (01a §6.14, §6.15) | 01a | `hold_ms: number \| null` |
 
-Plugin and policy routes: plugins spec. Events: `FireDispatched.why?`, `ItemAdded.hold_ms?`; `EngineConfigApplied` carries the new config parts. 03d stays a separate spec despite the README size budget (owner, OQ-14).
+**Cloud CLI `set-kitchen-priority`** (platform admin; `apps/cloud/src/cli/`, `SystemContext`): `--branch <id>` and any of `--on | --off`, `--shadow on|off`, `--epsilon-min <n>`, `--padding-reserve-min <n>`, `--keep-spendable on|off`, `--early-pull on|off`; validates the ranges of §3.1a; one `config_audit` row (actor `cli`, before / after) and one bump of that branch per changing run; an unchanged run writes nothing (S26).
+
+Events: `FireDispatched.why?`, `ItemAdded.hold_ms?`; `EngineConfigApplied` carries the new config parts. 03d stays a separate spec despite the README size budget (owner, OQ-14).
 
 ---
 
 ## §7. Cross-cutting
 
-- **7.1 Performance.** 03a §7.1 budgets stand (p99 ≤ 50 ms per submit). R2's search is bounded per free unit by the bookings its interval overlaps on that station; R5 by one station's candidates. Measured only by `pnpm test:perf` on the owner's machine / pilot hardware; no timing assert in the normal gate (AD-32).
+- **7.1 Performance.** 03a §7.1 budgets stand (p99 ≤ 50 ms per submit). R2's search is bounded per free unit by the bookings its interval overlaps on that station; R5 by one station's candidates. Measured only by `pnpm test:perf` on the owner's machine / pilot hardware; no timing assert in the normal gate (AD-32). Shadow (§3.14) runs after commit, skips any step over 50 ms (SH-5), and is measured in the same `test:perf` run with `smart_shadow` on.
 - **7.2 Logging.** Backfill, early pull and level decisions log at `debug` with `order_item_id`, `why.rule`, `slack_ms` (no PII).
-- **7.3 Folder placement.** `packages/engine/src/priority/` (smart rules); the switch read in `tick.ts` / `plan.ts` / `queued.ts`; tests beside the BEFORE files.
+- **7.3 Folder placement.** `packages/engine/src/priority/` (smart rules); the switch read in `tick.ts` / `plan.ts` / `queued.ts`; tests beside the BEFORE files; shadow in `apps/hub/src/engine-host/shadow/` (step, log writer, day-close report); CLI `apps/cloud/src/cli/set-kitchen-priority.ts`.
 
 ## §8. Client contract
 
-Owner app: W-4 (`#/stations`), H-3 / H-4 (`#/menu`), shown only with the plugin. Hub Pass and KDS: Y-1. Strings `owner.kitchenPriority.*`, `pass.why.*`, `kds.why.*`, English and Urdu. No owner page shows the switch or a policy.
+Owner app: W-4 (`#/stations`), H-3 / H-4 (`#/menu`), always shown. Hub Pass and KDS: Y-1. Strings `owner.kitchenPriority.*`, `pass.why.*`, `kds.why.*`, English and Urdu. No owner page shows the switch or a policy.
 
 ## §9. Error catalogue additions
 
-None (validation reuses `400 VALIDATION_FAILED`). Plugin refusals are the plugins spec's.
+None (validation reuses `400 VALIDATION_FAILED`). CLI range errors are messages, as `set-branch-settings`.
 
 ---
 
@@ -436,19 +490,19 @@ None (validation reuses `400 VALIDATION_FAILED`). Plugin refusals are the plugin
 
 ### 10.2 Before / after scenarios (`packages/engine/test/priority-after.test.ts`, same driver)
 
-Expected AFTER values are the hand calculation of §12.5 (S1, S2, S4) and the rule-derived outcomes below; a test that disagrees is investigated, not edited to pass.
+Expected AFTER values are the hand calculation of §12.5 (S1, S2, S4) and the rule-derived outcomes below; a test that disagrees is investigated, not edited to pass. **Scenario 5c is added to the BEFORE file first** (`fridayRush(2026, 3 * M, stretch 2)`: the same generator with every arrival time × 2), asserting the §12.5 BEFORE numbers.
 
 | Scenario | AFTER assertion |
 |---|---|
-| S1 | AC-2.2 (B at +2 backfills; +10 … +19 as BEFORE); §12.5 table |
-| S2 | AC-2.3 (+2, +10, +15 backfill; +17, +19 frozen, as BEFORE); §12.5 table |
+| S1 | AC-2.2, AC-1.4, AC-1.5; §12.5 table |
+| S2 | AC-2.3; §12.5 table |
 | S3a, 3b, 3d | Fire order as BEFORE |
 | S3c | AC-5.1 |
-| S3e | Per OQ-17 (part-load backfill): asserts whichever the owner picks; D's naan never past `P_D − 1` |
+| S3e | Per OQ-17: option T1 (slot) or T2 (a) / (b); D's naan never past `P_D − 1` |
 | New S3f / S3g | AC-5.2 / AC-5.3 |
-| S4a / S4b | AC-3.1 / AC-3.2; §12.5 table |
+| S4a / S4b | AC-3.1 / AC-3.2 / AC-1.3; §12.5 table |
 | New S6 (O06 shape) | AC-4.1, AC-4.2 |
-| S5a, S5b | §3.12 gate table; full order tables to `PRIORITY_SIM_OUT` |
+| S5a, S5b, S5c | §3.12 gate table; full order tables to `PRIORITY_SIM_OUT` |
 
 ### 10.3 Property tests (the same harness and the 03a §10.6 simulator days, seeded; small in the normal gate, AD-32)
 
@@ -461,104 +515,122 @@ Expected AFTER values are the hand calculation of §12.5 (S1, S2, S4) and the ru
 - **P-7 Toggle safety:** a toggle never makes a planned land pass `P − reserve`.
 - **P-8 Partner can start** (R3).
 - **P-9 Level is safe:** every `why.rule = 'level'` fire leaves every other candidate's `σ ≥ 0`.
-- **P-10 Early pull within hold:** every `early_pull` fire's dish waits ≤ its hold (planned).
+- **P-10 Early pull within hold:** every `early_pull` fire's dish waits ≤ its hold (planned), and each pull let another line start earlier (E-2).
+- **P-11 Shadow has no effect:** with `smart_shadow` on and the switch off, the event stream equals the same day with shadow off (AC-SH.1).
 
 ### 10.4 Hub, cloud, client
 
-Cloud: migration, routes, S26 no-op writes, snapshot keys (levels branch bump, hold times tenant bump, `smart_priority` from the plugin record). Hub: `EngineConfigApplied` with the switch, policies and levels; `why` stored and replayed; Pass and KDS lines. Client: levels and hold-time fields shown only with the plugin; no switch or policy on owner pages; English and Urdu. E2E: one Pass card and one KDS ticket with a "why" line on a seeded ON branch.
+Cloud: migration, routes, S26 no-op writes, snapshot keys (levels branch bump, hold times tenant bump); the owner settings wire neither returns nor accepts `smart_*`; CLI `set-kitchen-priority` (ranges, audit, bump, no-op). Hub: `EngineConfigApplied` with the switch, policies and levels; `why` stored and replayed; Pass and KDS lines; shadow step, log file, a throwing step, the day-close report (AC-SH.1 – AC-SH.4). Client: levels and hold-time fields always shown; no switch or policy on owner pages; English and Urdu. E2E: one Pass card and one KDS ticket with a "why" line on a seeded ON branch.
 
 ---
 
 ## §11. Build order (for the plan)
 
-0. **Rush prototype first** (owner's request, §12.5): R1–R5 behind the switch in the engine only, run on the S5 harness, numbers to the owner; the rest of the build starts after the owner rules on OQ-16 – OQ-18.
-1. Data: migration, wire schemas, snapshot keys, 02b copy. 2. Engine state v7, the switch read, OFF proofs. 3. R3 + R4. 4. R2 at placement, then at the tick. 5. R1 early pull + R5 + levels. 6. `why` + Pass / KDS line. 7. AFTER scenarios, properties, gate run, report. Then pilot gates 2 and 3 (§3.13).
+0. **Measure and prototype first** (owner, 2026-12-10): add 5c to the BEFORE tests; then R1–R5 behind the switch in the engine only, run on S1, S2, S4, 5a, 5b, 5c; numbers to the owner. If 5a breaks a promise with reserve 1 min, re-run with 2 min (OQ-21). The rest of the build starts after the owner rules on OQ-17, OQ-22 and the prototype's numbers.
+1. Data: migration, CLI, wire schemas, snapshot keys, 02b copy. 2. Engine state v7, the switch read, OFF proofs. 3. R3 + R4. 4. R2 at placement, then at the tick. 5. R1 early pull + R5 + levels. 6. `why` + Pass / KDS line. 7. Shadow mode and its report. 8. AFTER scenarios, properties, gate run, report. Then pilot gates 2 and 3 (§3.13).
 
 ---
 
-## §12. Definition of Done, answered questions, new questions, reachability
+## §12. Definition of Done, answered questions, open questions, reachability
 
 ### 12.1 Definition of Done
 
-§10.1 green on every commit; all §3 ACs and §10.3 properties green; §3.12 gates met (or the owner's OQ-16 ruling applied) and reported; normal gate and CI green; pilot gates 2 and 3 passed before the pilot runs ON.
+§10.1 green on every commit; all §3 ACs and §10.3 properties green; §3.12 gates met (with the owner's OQ-22 ruling) and reported; normal gate and CI green; pilot gates 2 and 3 passed before a platform admin turns the switch on for the pilot.
 
 ### 12.2 Checklist
 
-- [ ] OFF identical · [ ] R1–R6 ACs · [ ] S-, PL-, W-, H-, RC-, Y-, QP-, M- ACs · [ ] P-1 – P-10 · [ ] gate table · [ ] K-1 – K-8 applied by version bump · [ ] pilot gates 1–3
+- [ ] OFF identical · [ ] R1–R6 ACs · [ ] S-, PL-, W-, H-, RC-, Y-, QP-, M-, SH- ACs · [ ] P-1 – P-11 · [ ] gate table (5a, 5b, 5c, S1, S2, S4) · [ ] K-1 – K-8 applied by version bump · [ ] pilot gates 1–3
 
 ### 12.3 Answered (owner, 2026-12-10)
 
 | # | Answer | Applied in |
 |---|---|---|
-| OQ-1 | Paid plugin `smart-kitchen-priority` (depends on Kitchen engine); per-branch setting under it; numeric choices are platform policies, admin-editable per branch, not shown to the owner; owner-facing: hold time and station levels only | §3.1, §3.1a |
-| OQ-2 | A backfill may spend the keep margin | B-3, PL-1 |
+| OQ-1 | **(round 2, replaces round 1)** No plugin / entitlement system for now: a per-branch setting only a platform admin turns on; ε, padding reserve, keep-margin use and early pull are platform-admin per-branch settings with defaults; owner-facing settings are hold time and station levels only. Packaging as a paid plugin is decided later. | §3.1, §3.1a |
+| OQ-2 | A backfill may spend the keep margin | B-3 |
 | OQ-3 | Hold time and `max_early_ms` both stay in v1.0; revisit after the pilot | P-2, H-1 |
-| OQ-4 | A scheduled line may be pulled into a freed slot early if it then waits ≤ its own hold | R1, PL-1 |
-| OQ-5 | ε = 2 min, a platform policy | §3.0, PL-1 |
+| OQ-4 | A scheduled line may be pulled early if it then waits ≤ its own hold | R1 E-2 |
+| OQ-5 | ε = 2 min, a platform-admin setting | §3.1a |
 | OQ-6 | Slack includes the cooking partner's hold | §3.0 `σ` |
 | OQ-7 | Back to back within the first dish's hold, else `T` later | R4 |
 | OQ-8 | Higher / Normal / Lower; default Normal; pilot Tandoor dine-in Higher in its data | §3.7 |
 | OQ-9 | Waada Guard only | §3.0, §3.10 |
 | OQ-10 | Item → category preset → 0 (never pushed); pilot categories pre-filled | §3.8 |
 | OQ-11 | "Why" on KDS too | §3.10a |
-| OQ-12 | 5b: only broken promises ≤ BEFORE; the rest reported | §3.12 |
-| OQ-13 | Gate on queued-only idle (< 23.3); the broad 200.5 reported | §3.12 |
+| OQ-12 | 5b: broken promises ≤ BEFORE; (round 2) plus average quote ≤ BEFORE and a smaller honesty gap | §3.12 |
+| OQ-13 | Gate on queued-only idle; the broad measure reported | §3.12 |
 | OQ-14 | 03d stays separate | §6 |
 | OQ-15 | Confirmed with the revision of rules 1–2 | B-2 |
+| OQ-16 | Overloaded rush (5a / 5b): average quote ≤ BEFORE and honesty gap shrinks; S1 / S2 targets as calculated; new scenario 5c at ~85 % load: quote −20 %, 0 broken, food wait and queued idle below BEFORE; 5c's BEFORE measured first | §3.12, §12.5 |
+| OQ-18 | Early pull may use a pan already idle and works at placement too, within the line's hold | R1 E-2, E-3 |
+| OQ-19 | Off by default; turned on after the shadow week | S-1, §3.13 |
+| OQ-20 | Shadow mode: with the setting off, compute the smart plan for the same orders, record only would-fire / would-ready per line in a separate log, no effect; a daily comparison report | §3.14 |
+| OQ-21 | Never accept a broken promise: if 5a breaks one, raise the padding reserve to 2 min and re-run | §3.1a, §3.12, §11 |
 | — | Foundation v1.19 packing note approved | K-7 |
 
-### 12.4 New questions for the owner (from the reachability check and the rulings)
+### 12.4 Open questions for the owner
 
 | # | Question | Why |
 |---|---|---|
-| **OQ-16** | **The "average quote ≤ 30" gate cannot be met on this rush by any ordering rule** (§12.5). What should the quote gate be? Options: (a) "≤ BEFORE" plus a stated target per scenario S1 / S2 (where the switch cuts quotes 42 → 33); (b) quote honesty: average `P − ready` (BEFORE 4.3 min, worst 8.5) must drop, so promises match reality; (c) keep ≤ 30 but on a rush the kitchen can carry (e.g. the same orders with one more Karahi and Handi unit); (d) a fixed cut, e.g. ≤ 38. | The rush asks for ~1.5× the Karahi and ~1.7× the Handi capacity; quotes there are set by the queue, not by the order. |
-| **OQ-17** | On a batch station, may a backfill fire a **part load** (fewer pieces than fit)? On BEFORE 3e a 4-naan takeaway fired alone at 12 (allowed by the revised rule) pushes D's naan 14 → 17 and makes the next four takeaways 3–5 min later than today, because the oven ran half empty. Options: (a) part loads allowed; (b) a batch backfill only as a full load, or only when it delays no later load. | Throughput vs one customer. |
-| **OQ-18** | Early pull (OQ-4) only when a unit **frees** (literal, this spec), or also on a unit that has been idle, and at placement? Wider: S1 B at +10 would be ready at 52 instead of 59 (A's karahi pulled to 12, waiting 8 = its hold). | More food wait within hold vs shorter waits. |
-| **OQ-19** | When a branch is granted the plugin, is its per-branch setting `enabled` on (this spec's default) or off until someone turns it on? | Plugins spec convention. |
-| **OQ-20** | Shadow mode for pilot gate 3 (§3.13): a second engine state with the switch ON folded from the same log, writing nothing; where shown; how compared. Needs its own short spec (or a 03d v1.1 section) before gate 3. | Not defined anywhere yet. |
-| **OQ-21** | **Overrun risk on 5a:** a backfill may leave a group only 1 min of padding; an overrun of +3 min (every 8th line in 5a) on such a group breaks its promise by up to 2 min, where BEFORE absorbed it. The 5a gate is "broken ≤ 0". If the prototype breaks promises this way: raise the reserve for 5a-like days (policy), or accept? | The gate may fail for this reason alone. |
+| **OQ-17** (open, owner confirming) | How does the pilot's Tandoor work? **T1:** naan go in one by one as orders come (set it up as a 12-unit slot station; the batch questions disappear). **T2:** naan are collected into batches (batch station): then may a backfill fire a **part load** — (a) yes, (b) only a full load / only when no later load is delayed? | On BEFORE 3e, T2 (a) makes the next four takeaways 3–5 min later than today (the oven runs half full). |
+| **OQ-22** | **5c's "average quote −20 %" cannot be reached** (§12.5): even an empty kitchen gives an average quote of 21.5 min on 5c's orders (each order's own longest dish 18.5 min + the 3-min padding), above the 20.9 target; an ideal kitchen at 5c's load gives ≈ 24.4, a cut of ≈ 6–7 %. Options: (a) average quote −5 % (≤ 24.8); (b) **worst quote −20 %** (54 → ≤ 43; the ideal kitchen's worst wait is 39 + 3 = 42, so it is reachable in principle); (c) both (a) and (b); (d) cut the padding for 5c (not the switch's gain; not recommended as a gate). | The quote includes the fixed 3-min padding and each order's own cook time, which no ordering can shorten. |
+| **OQ-23** | Shadow mode costs CPU on every pass; this spec makes it a platform-admin per-branch setting `smart_shadow`, default **off** (on for the pilot's shadow week). Confirm, or should it run on every branch with the switch off? | The owner's text says "with the setting off, the engine also computes…". |
+| **OQ-24** | 5c was built as "the same 36 orders with every arrival time × 2". That puts the busiest station (Handi) at ~84 % of its capacity over the arrival window and Karahi at ~76 %; the Tandoor's oven time is far lower (~26 % if every load were full). With the same mix and today's capacities, only one station can sit at 85 %. Accept, or change capacities for 5c? | The owner asked for ~85 % on Karahi, Handi and Tandoor with the same mix. |
 
-### 12.5 Reachability of the release gates (hand calculation, 2026-12-10)
+### 12.5 Measured BEFORE of 5c, and reachability of every gate (2026-12-10)
 
-Method: the final rules applied by hand to BEFORE scenarios S1, S2, S4 (cook times, capacities, arrivals and policies as the BEFORE harness: padding 3, keep 1, freeze 2, reserve 1, fish hold 5, karahi hold 8); measures as BEFORE report §1 (idle on the studied station K, window first order → last Done). For S5, a capacity bound computed from the BEFORE rush table (`PRIORITY_SIM_OUT` of `priority-before.test.ts`, re-run 2026-12-10, 19 / 19 green) with a small list-scheduling script (scratch, not committed). **These are expectations, not measurements;** build step 0 (§11) measures them.
+Method: the final rules (rounds 1 and 2) applied by hand to S1, S2, S4 (cook times, capacities, arrivals and policies as the BEFORE harness: padding 3, keep 1, freeze 2, reserve 1, fish hold 5, karahi hold 8); measures as BEFORE report §1; **honesty gap** = average `P − real ready`. 5c's BEFORE was **measured** with the existing harness (03a v1.2.20, `priority-before-kit.ts`, `fridayRush` with every arrival time × 2, run in a scratch copy on 2026-12-10; the probe is not committed: build step 0 adds it to `priority-before.test.ts`). Capacity bounds come from a small list-scheduling script over the BEFORE order tables (scratch). **The S1 / S2 / S4 AFTER numbers are calculations, not measurements;** build step 0 measures them.
 
-**S1 — one Karahi slot** (A: fish 0 → 40, karahi booked 19 → 39, `T` 40, `P` 43; B karahi 20)
+**S1 — one Karahi slot** (A: fish 0 → 40, karahi booked 19 → 39, `T` 40, `P` 43; B karahi 20). Changed from round 1 by OQ-18 (early pull on an idle pan, at placement):
 
-| B at | B fires → done | A karahi | Broken | Avg / worst quote | Idle K | Idle while a line waited | … a queued line | Food wait |
-|---|---|---|---|---|---|---|---|---|
-| +2 | **2 → 22** (`P_B` 25) | **22 → 42** (fish waits 2 ≤ 5; 42 = `P_A − 1`) | 0 | **33** / 43 (BEFORE 51.5 / 60) | **2** (19) | **2** (19) | 0 (17) | **2** (1) |
-| +10 | 39 → 59 | 19 → 39 | 0 | 47.5 / 52 (=) | 19 | 19 | 9 | 1 |
-| +15 | 39 → 59 | 19 → 39 | 0 | 45 / 47 (=) | 19 | 19 | 4 | 1 |
-| +17 | 39 → 59 | 19 → 39 (frozen) | 0 | 44 / 45 (=) | 19 | 19 | 2 | 1 |
-| +19 | 39 → 59 | 19 → 39 | 0 | 43 / 43 (=) | 19 | 19 | 0 | 1 |
+| B at | How | B fires → done (`P_B`) | A karahi | Broken | Avg / worst quote | Honesty gap | Idle K | … while a line waited | … a queued line | Food wait |
+|---|---|---|---|---|---|---|---|---|---|---|
+| +2 | backfill | **2 → 22** (25) | 22 → 42 (fish waits 2 ≤ 5; 42 = `P_A − 1`) | 0 | **33** / 43 (51.5 / 60) | **2** (3) | **2** (19) | **2** (19) | 0 (17) | 2 (1) |
+| +10 | early pull at placement | **32 → 52** (55) | **12 → 32** (waits 8 = hold) | 0 | **44** / 45 (47.5 / 52) | 3 (3) | **12** (19) | **12** (19) | **2** (9) | 8 (1) |
+| +15 | early pull at placement | **35 → 55** (58) | **15 → 35** (waits 5) | 0 | **43** / 43 (45 / 47) | 3 (3) | **15** (19) | **15** (19) | **0** (4) | 5 (1) |
+| +17 | early pull at the tick (A frozen at placement, E-3) | **37 → 57** (62, set at placement) | **17 → 37** (waits 3) | 0 | 44 / 45 (=) | **4** (3) | **17** (19) | **17** (19) | **0** (2) | 3 (1) |
+| +19 | — | 39 → 59 (62) | 19 → 39 | 0 | 43 / 43 (=) | 3 (=) | 19 | 19 | 0 | 1 |
 
-At +10 / +15 the push would make the fish wait 10 / 15 > 5 and pass `P_A − 1`; at +17 A's karahi is also frozen. (OQ-18 "wider early pull" would give B at +10 ready 52.)
+(BEFORE in brackets.) The early pull trades food wait within the karahi's hold (up to 8 min) for B's shorter wait; at +17 B is ready 2 min sooner than its promise said, so the honesty gap grows there.
 
 **S2 — two Karahi slots, Z busy to +20**
 
-| B at | B fires → done | A karahi | Broken | Avg / worst quote | Idle K (total) | Idle while a line waited | … a queued line | Food wait |
-|---|---|---|---|---|---|---|---|---|
-| +2 | **2 → 22** | 20 → 40 (keep spent) | 0 | **33** / 43 (42) | 20 (=) | **2** (19) | **0** (17) | **0** (1) |
-| +10 | **10 → 30** | 20 → 40 | 0 | **33** / 43 (38) | 20 | **10** (19) | **0** (9) | **0** (1) |
-| +15 | **15 → 35** | 20 → 40 | 0 | **33** / 43 (35.5) | 20 | **15** (19) | **0** (4) | **0** (1) |
-| +17 | 20 → 40 | 19 → 39 (frozen) | 0 | 34.5 / 43 (=) | 20 | 19 | 2 | 1 |
-| +19 | 20 → 40 | 19 → 39 (frozen) | 0 | 33.5 / 43 (=) | 20 | 19 | 0 | 1 |
+| B at | B fires → done | A karahi | Broken | Avg / worst quote | Honesty gap | Idle K | … while a line waited | … a queued line | Food wait |
+|---|---|---|---|---|---|---|---|---|---|
+| +2 | **2 → 22** | 20 → 40 (keep spent) | 0 | **33** / 43 (42) | 3 (3) | 20 (=) | **2** (19) | **0** (17) | **0** (1) |
+| +10 | **10 → 30** | 20 → 40 | 0 | **33** / 43 (38) | 3 | 20 | **10** (19) | **0** (9) | **0** (1) |
+| +15 | **15 → 35** | 20 → 40 | 0 | **33** / 43 (35.5) | 3 | 20 | **15** (19) | **0** (4) | **0** (1) |
+| +17 | 20 → 40 | 19 → 39 (frozen) | 0 | 34.5 / 43 (=) | 3 | 20 | 19 | 2 | 1 |
+| +19 | 20 → 40 | 19 → 39 (frozen) | 0 | 33.5 / 43 (=) | 3 | 20 | 19 | 0 | 1 |
 
 **S4 — one Karahi slot; X 0 → 20; S fish 30 + karahi 20 at +1; Q karahi at +2**
 
-| Case | S fish | S karahi | Q | Broken | Avg / worst quote | Idle | Food wait |
-|---|---|---|---|---|---|---|---|
-| 4a X on time | **10 → 40** (BEFORE 1 → 31) | 20 → 40 | 40 → 60 | 0 | 42 / 61 (=) | 0 | **0** (9) |
-| 4b X done 15 | **10 → 40** | **15 → 35** (early pull, waits 5 ≤ 8) | 35 → 55 (=) | 0 | 42 / 61 (=) | 0 | **5** (4) |
+| Case | S fish | S karahi | S ready | Q | Broken | Avg / worst quote | Honesty gap | Idle | Food wait |
+|---|---|---|---|---|---|---|---|---|---|
+| 4a X on time | **10 → 40** (1 → 31) | 20 → 40 | 40 (=) | 40 → 60 | 0 | 42 / 61 (=) | 3 (=) | 0 | **0** (9) |
+| 4b X done 15 | **10 → 40** (1 → 31) | 15 → 35 (early pull, waits 5 ≤ 8) | **40** (35) | 35 → 55 (=) | 0 | 42 / 61 (=) | **6.3** (8) | 0 | 5 (4) |
 
-**What this says about the gates (S5a):**
+In 4b the smart plan is ready 5 min **later** for S than today (still 3 min inside its promise) because R3 no longer fires the fish early; food wait is 5 instead of 4. This is the cost of R3 when a station frees earlier than planned.
+
+**5c BEFORE (measured, 03a v1.2.20):** the same 36 orders (seed 2026, same mix, same cook times, every 6th slot line 3 min early, every 8th +3 min), arrivals at twice the times (≈ 4 → 187 min). Load over the arrival window: Handi ≈ 84 %, Karahi ≈ 76 %, BBQ ≈ 30 %, Tandoor oven ≈ 26 % if every load were full (OQ-24).
+
+| Orders | Broken | Avg / worst late | Avg / worst quote | Honesty gap | Idle (studied) | Idle while a line waited | … a queued line | Food wait |
+|---|---|---|---|---|---|---|---|---|
+| 36 | 0 | 0 / 0 | **26.1** / 54 | 3.39 | 1022 | 161 | **3.0** (Tandoor 3.0) | **141** |
+
+(Also measured for reference: arrivals × 1.8: quote 27.6, food wait 148.5, queued idle 7.8; × 2.2: 25.3, 141.3, 5.5. 5a / 5b honesty gaps: 4.28 / 3.74.)
+
+**Reachability:**
 
 | Gate | Expectation | Basis |
 |---|---|---|
-| Broken 5a ≤ 0 | **At risk** (OQ-21) | Backfills leave some groups 1 min of padding; 5a overruns +3 on every 8th line. Not computable by hand; the prototype measures it. |
-| Broken 5b ≤ 3 | Probably met, not certain | Same risk, against a looser gate. |
-| Average quote ≤ 30 | **Not reachable** (OQ-16) | The rush asks for 415 Karahi cook-minutes on 3 units and 308 Handi minutes on 2, arriving over 91.5 min (≈ 1.5× and 1.7× capacity). An idealised kitchen with no sync, no padding and every unit busy whenever work waits gives an average real wait (ready − placed) of **37.8 min** in arrival order — exactly today's 37.8 — and **36.3** at best (smallest order first; shortest line first 40.4, longest first 43.5). A quote cannot be below the real wait without breaking promises, so the switch can at best take the average quote from 42 to about **38–40** (it removes part of today's 4.3-min average gap between `P` and the real ready, worst 8.5). Gains in S1 / S2 (51.5 → 33, 42 → 33) come from capacity that is idle; the rush has little. |
-| Queued-only idle < 23.3 | **Plausible** | BEFORE: BBQ 5, Handi 5, Tandoor 13.3 with a queued line waiting; R2 lets queued lines into those gaps. The Tandoor part depends on OQ-17. |
-| Food wait ≤ 100 | **Plausible, tight** | BEFORE 202; the five largest (O21 38, O13 29, O35 18.5, O31 18, O06 17 = 120.5) come from EF-1's early fires (R3 removes them) and D36 packing (R4 caps O06 at 8). That leaves ≈ 80–90, before the waits R2 and early pull add back (each ≤ the dish's hold). Estimate 80–110. |
-
-So before the build lane starts, the owner rules on OQ-16 (the quote gate) and OQ-21 (overrun risk), and build step 0 measures the rest.
+| 5a broken = 0 | **At risk**; reserve 2 min is the fallback (OQ-21) | Backfills leave some groups 1 min of padding; every 8th line overruns 3 min. Measured in step 0. |
+| 5a / 5b average quote ≤ 42 | **Reachable** | Placement can only find earlier or equal `T` except where R4 must advance `T` (L-3); the ideal kitchen bound is ≈ 36–38 + 3. |
+| 5a / 5b honesty gap shrinks (4.28 / 3.74) | **Plausible, not certain** | R3 stops early fires that made orders ready well before `P` (O23, O25, O31, O33, O36: 7.5–8.5 min early); but early pulls at the tick after a promise was set (S1 +17) widen it. |
+| 5a queued idle < 23.3 | **Plausible** | BBQ 5, Handi 5, Tandoor 13.3 BEFORE; R2 / E-2 let queued lines into those gaps; the Tandoor part depends on OQ-17. |
+| 5a food wait ≤ 100 | **Plausible, tight** (estimate 80–110) | The five largest BEFORE waits (O21 38, O13 29, O35 18.5, O31 18, O06 17) come from EF-1 early fires (R3 removes them) and D36 packing (R4 caps O06 at 8); R2 and the early pull add back up to each dish's hold. |
+| 5b broken ≤ 3 | Probably met | |
+| **5c average quote ≤ 20.9** | **Not reachable (OQ-22)** | Quote = `T − placed` + 3 padding; `T − placed` ≥ each order's own longest dish, average **18.5** on these orders, so even an empty kitchen quotes **21.5**. At 5c's load an ideal kitchen's average real wait is **21.4** (arrival order; 21.4 smallest order first, 22.0 longest line first, 21.5 shortest line first), so the smart plan's average quote cannot go below ≈ **24.4**: a cut of at most ≈ 6–7 %. The worst quote has room: 54 BEFORE vs an ideal worst wait of 39 (+ 3 = 42). |
+| 5c broken 0 | Probably met | 5c has more padding room than 5a. |
+| 5c food wait < 141 | **Plausible** | Same sources as 5a. |
+| 5c queued idle < 3.0 | **Plausible, small margin** | 3.0 min, all on the Tandoor (OQ-17). |
+| S1 / S2 / S4 | Equal to the tables above | Exact small cases. |
