@@ -27,6 +27,10 @@ for (const lang of LANGS)
         const seen: Record<string, number[]> = {};
         const lefts = () => tabs.evaluateAll((as) => as.map((a) => Math.round(a.getBoundingClientRect().left)));
         for (const h of hrefs) {
+          // a toast (the sign-in summary of other tests' alerts, "Open inbox") can sit over the tabs on the dine floor and
+          // holds while a pointer is on it: wait for it to go, as a cashier does, before tapping a tab
+          await c.page.mouse.move(0, 700);
+          await expect(c.page.locator('.toast')).toHaveCount(0, { timeout: 30_000 });
           await c.page.locator(`header.top nav.tabs-top a[href="${h}"]`).click();
           await expect(c.page.locator(`header.top nav.tabs-top a[href="${h}"][aria-current="page"]`)).toBeVisible({ timeout: 15_000 });
           await expect(c.page.locator('header.top > :is(.tk-ctx, .brand)')).toBeVisible();
