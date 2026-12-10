@@ -16,6 +16,8 @@ import { asLoad, compatible, currentProgram, earliestJoinEnd, formed, freshnessO
 import type { Diagnostic, EngineLine, EngineState, Load, Profile, StationRuntime } from './state.js';
 import type { Pass1Result } from './replan.js';
 import { paddingOf, pickupGroupLand, pickupLand } from './pickup.js';
+import { batchFireOf, smartOn, smartStation } from './priority/config.js';
+import { smartGroup } from './priority/place.js';
 
 export function futurePickup(pickup: number | null, at: number): number | null {
   return pickup !== null && pickup > at ? pickup : null;
@@ -115,10 +117,10 @@ export function checkProgram(line: Pick<EngineLine, 'order_item_id' | 'from_stoc
 
 // What the placement reads of a line (an EngineLine, or a line built from a ProposedOrder). The program fields are
 // read on a batch station only (task 13: currentProgram, BF-1).
-type PlanLine = Pick<
+export type PlanLine = Pick<
   EngineLine,
   'order_item_id' | 'station_id' | 'units' | 'prep_ms' | 'cook_ms' | 'carry_ms' | 'max_early_ms' | 'from_stock' | 'program_id' | 'stock_program_id'
-> & { return_of?: EngineLine['return_of'] };
+> & { return_of?: EngineLine['return_of']; hold_ms?: number };
 
 // PK-2: prefer the freshness window, then an earlier on-time fit, then the earliest late fit.
 function pickupFit(profile: Profile, line: PlanLine, cap: number, t: number, deadline: number) {
@@ -137,7 +139,7 @@ function pickupFit(profile: Profile, line: PlanLine, cap: number, t: number, dea
 export type Routed = Placement & { station_id: string; carry_ms: number; fallback?: 'reserve' };
 
 // Task 13: the unfired loads of each batch station during one placement (from pass 1, then the new lines').
-type Loads = Record<string, WorkLoad[]>;
+export type Loads = Record<string, WorkLoad[]>;
 
 // The line's booking fits on p when fired at `fire` (latestFit over the one-point window [fire, fire]).
 function fitsAt(p: Profile, line: PlanLine, cap: number, fire: number): boolean {
@@ -173,7 +175,11 @@ function stationOf(stations: Readonly<Record<string, StationRuntime>>, line: Pic
 // load — the whole station, so it never overlaps another load — ends at T − carry (prep done by then); same-order
 // loads of other programs chain as D36 siblings. Otherwise T advances by the smallest advance to the next time (a)
 // or (b) holds. Loads formed in the trial are joinable by the lines after them (the trial's own copy of `loads`).
-function trySyncAt(
+// 03d v1.0 §3.5 R4 (step 0; `r4` = the smart slot stations, null with the switch OFF): on those stations same-station
+// siblings are placed in parallel when units for all are free together (the first branch); D36 packing (back to back)
+// only when the packed line's partner wait (T − its land) is within its own hold time (L-2); otherwise T advances to
+// the next instant this line fits beside its siblings (L-3: an honest, longer quote, never food past its hold).
+export function trySyncAt(
   profiles: Readonly<Record<string, Profile>>,
   order: readonly PlanLine[],
   options: ReadonlyMap<string, readonly RouteOption[]>,
@@ -183,6 +189,8 @@ function trySyncAt(
   loads: Readonly<Loads>,
   windows: ReadonlyMap<string, number>,
   pickupHold: boolean,
+  r4: ReadonlySet<string> | null = null,
+  bf: BatchFloors | null = null,
 ): { ok: true; placements: Map<string, Routed>; profiles: Record<string, Profile>; loads: Loads } | { ok: false; advance: number } {
   const cur: Record<string, Profile> = { ...profiles };
   const curLoads: Loads = { ...loads };
@@ -238,7 +246,10 @@ function trySyncAt(
       } else if (cs !== undefined && f0 >= t && fitsAt(base, line, cap, f0)) {
         // D36: the conflict is with this order's own siblings only: end where they start.
         const f = fireEndingAt(line, cap, Math.min(T - o.carry_ms, cs));
-        if (f >= t && fitsAt(here, line, cap, f)) {
+        if (r4 !== null && r4.has(sid) && T - o.carry_ms - Math.min(T - o.carry_ms, cs) > (plan.hold_ms ?? 0)) {
+          // 03d R4 L-3: packing would park this dish past its hold — T advances (the siblings move with it)
+          a = earliestFit(here, f0, line.prep_ms, line.cook_ms, line.units, cap) - f0;
+        } else if (f >= t && fitsAt(here, line, cap, f)) {
           fire = f;
         } else {
           // The siblings move with T, so the advance is measured against the profile without them.
@@ -247,6 +258,16 @@ function trySyncAt(
         }
       } else {
         a = earliestFit(base, Math.max(f0, t), line.prep_ms, line.cook_ms, line.units, cap) - f0;
+      }
+      // 03d §3.3a BF-3 / BF-4 (step 0): under Wait to fill / Full loads only a new load that is not full is planned to
+      // fire no earlier than its earliest fire + N, so T and P include the wait (an honest quote for the policy).
+      const wait = batch === undefined ? undefined : bf?.get(sid);
+      if (fire !== null && wait !== undefined && plan.units < cap) {
+        const floor = earliestFit(here, t, line.prep_ms, line.cook_ms, line.units, cap) + wait;
+        if (fire < floor) {
+          a = floor - fire;
+          fire = null;
+        }
       }
       if (fire !== null) {
         const booked = bookingAt(line, cap, fire);
@@ -268,8 +289,28 @@ function trySyncAt(
   return { ok: true, placements, profiles: cur, loads: curLoads };
 }
 
+// 03d §3.3a (step 0): the planned wait N of every Waada Guard batch station on Wait to fill / Full loads only (absent =
+// Fire now: no entry, today's placement).
+export type BatchFloors = ReadonlyMap<string, number>;
+export function batchFloors(state: EngineState): BatchFloors | null {
+  let out: Map<string, number> | null = null;
+  for (const s of Object.values(state.stations)) {
+    if (s.type !== 'batch') continue;
+    const bf = batchFireOf(state, s.station_id);
+    if (bf.policy === 'fire_now' || bf.wait_ms === null) continue;
+    (out ??= new Map()).set(s.station_id, bf.wait_ms);
+  }
+  return out;
+}
+
+// 03d R4 (step 0): the smart slot stations (null with the switch OFF).
+export function r4Stations(state: EngineState): ReadonlySet<string> | null {
+  if (!smartOn(state)) return null;
+  return new Set(Object.values(state.stations).filter((s) => s.type === 'slot' && smartStation(state, s.station_id)).map((s) => s.station_id));
+}
+
 // Task 13: the freshness window of every batch station (its presence marks the station as batch).
-function batchWindows(state: EngineState): Map<string, number> {
+export function batchWindows(state: EngineState): Map<string, number> {
   const out = new Map<string, number>();
   for (const s of Object.values(state.stations)) if (s.type === 'batch') out.set(s.station_id, freshnessOf(state, s.station_id));
   return out;
@@ -286,11 +327,14 @@ function placeBatchImmediate(
   t: number,
   targetEnd: number | null,
   window: number,
+  wait: number | undefined = undefined,
 ): { fire: number; booked: { start: number; end: number; units: number }; loads: WorkLoad[]; formed: boolean } {
   const W = asLoad(line, cap);
   const jl = joinLine(line);
   const held = targetEnd === null ? null : heldBatchFit(profile, list, jl, cap, targetEnd, window, t);
-  const fire = held?.fire ?? earliestFit(profile, t, W.prep_ms, W.cook_ms, W.units, cap);
+  const e = earliestFit(profile, t, W.prep_ms, W.cook_ms, W.units, cap);
+  // 03d §3.3a BF-3 / BF-4 (step 0): a new load that is not full waits up to N from its earliest fire
+  const fire = held?.fire ?? (wait !== undefined && line.units < cap ? earliestFit(profile, e + wait, W.prep_ms, W.cook_ms, W.units, cap) : e);
   const booked = bookingAt(W, cap, fire);
   const b = held === null ? immediateJoin(list, jl, cap, booked.end, t) : held.load;
   if (b !== undefined) {
@@ -319,7 +363,7 @@ function placeImmediate(
   if (only !== undefined && state.stations[only.station_id]!.type === 'batch') {
     const sid = only.station_id;
     const k = kp(sid);
-    const r = placeBatchImmediate(profiles[sid]!, loads[sid] ?? [], line, only.cap, t, k === null ? null : k - only.carry_ms, freshnessOf(state, sid));
+    const r = placeBatchImmediate(profiles[sid]!, loads[sid] ?? [], line, only.cap, t, k === null ? null : k - only.carry_ms, freshnessOf(state, sid), batchFloors(state)?.get(sid));
     return {
       placement: { fire: r.fire, booked: r.booked, station_id: sid, carry_ms: only.carry_ms, ...(only.fallback === 'reserve' ? { fallback: 'reserve' as const } : {}) },
       profiles: r.formed ? { ...profiles, [sid]: addInterval(profiles[sid]!, r.booked, r.booked.units) } : profiles,
@@ -381,8 +425,10 @@ function holdAndFire(
   // F §4.7 D36: longest cook first (ties by order_item_id), the first one earliest in time; by home station.
   const order = syncOrder(state, lines);
   const fifo = routeCtx(state).fifo;
+  const r4 = r4Stations(state);
+  const bf = batchFloors(state);
   for (;;) {
-    const r = trySyncAt(profiles, order, options, fifo, T, t, loads, windows, pickupHold);
+    const r = trySyncAt(profiles, order, options, fifo, T, t, loads, windows, pickupHold, r4, bf);
     if (r.ok) return { T, placements: r.placements, profiles: r.profiles, loads: r.loads };
     // Unreachable: capacity < 1 is already refused by stationOf / capacityFor before any loop runs (and route.ts
     // never offers a station where the line's capacity is < 1), and with capacity ≥ 1 every advance comes from a
@@ -426,7 +472,7 @@ function placeSequence(
   o: SequenceOptions,
   event_id = '',
   order_type: OrderType = 'dine_in',
-): { placements: Map<string, Routed>; targets: number[]; fifo: Set<string>; moves: Map<string, Move>; loads: Loads; fallbacks: Pass1Result['fallbacks']; lands: Pass1Result['lands']; base: EngineState; frozen: FrozenStep | null; observed: PlanObserved } {
+): { placements: Map<string, Routed>; targets: number[]; fifo: Set<string>; moves: Map<string, Move>; smart: Map<string, number>; loads: Loads; fallbacks: Pass1Result['fallbacks']; lands: Pass1Result['lands']; base: EngineState; frozen: FrozenStep | null; observed: PlanObserved } {
   const stations = state.stations;
   const ctx = routeCtx(state);
   const all = [...immediates, ...syncGroups.flat()];
@@ -439,6 +485,9 @@ function placeSequence(
   const rest = boosted === null ? all : all.filter((l) => !boosted.has(l.order_item_id));
   const p1 = pass1P(placed?.work ?? state, uses, rest, t, { prune: o.prune, strict: o.strict, ...(placed === null ? {} : { late: placed.frozen.late, held: heldAfterFrozen(placed.frozen) }) });
   let profiles: Record<string, Profile> = p1.profiles;
+  // 03d step 0: pass 1's moves, then the smart placement's (the older bookings it moved, with their smart anchor)
+  const moves = new Map(p1.moves);
+  const smart = new Map<string, number>();
   // Task 13: the batch stations' loads after pass 1; the new lines join or form loads in them.
   let loads: Loads = { ...p1.loads };
   const placements = new Map<string, Routed>(placed?.placements ?? []);
@@ -476,7 +525,19 @@ function placeSequence(
       targets.push(g);
       continue;
     }
-    const r = holdAndFire(state, profiles, held, options, t, g === Number.NEGATIVE_INFINITY ? null : g, loads, floor !== null);
+    let r = holdAndFire(state, profiles, held, options, t, g === Number.NEGATIVE_INFINITY ? null : g, loads, floor !== null);
+    // 03d v1.0 R1 E-2 / R2 at placement (step 0): with the switch ON, an earlier T by moving older hidden bookings
+    // within their bounds (no pickup or FIFO floor: CT-3, AD-14 keep today's placement)
+    if (smartOn(state) && floor === null && g === Number.NEGATIVE_INFINITY) {
+      const sm = smartGroup(state, t, held, options, syncOrder(state, held), profiles, loads, r.T, moves);
+      if (sm !== null) {
+        r = sm;
+        for (const [id, mv] of sm.moves) {
+          moves.set(id, mv);
+          smart.set(id, mv.fire + stationPolicy(state, state.lines[id]!.station_id).keep_ms);
+        }
+      }
+    }
     profiles = r.profiles;
     loads = r.loads;
     for (const [id, pl] of r.placements) {
@@ -487,7 +548,7 @@ function placeSequence(
     targets.push(r.T);
   }
   for (const line of afterSync) placeListed(line);
-  return { placements, targets, fifo, moves: p1.moves, loads, fallbacks: p1.fallbacks, lands: p1.lands, base, frozen: placed?.frozen ?? null, observed: { replaced: p1.replaced, probes: p1.probes } };
+  return { placements, targets, fifo, moves, smart, loads, fallbacks: p1.fallbacks, lands: p1.lands, base, frozen: placed?.frozen ?? null, observed: { replaced: p1.replaced, probes: p1.probes } };
 }
 
 // §3.8a returns_boost: the return lines of a batch placed as a boost, each with its allowed stations. AD-29 Q11 P8, owner
@@ -1055,7 +1116,13 @@ export function planNewLines(state: EngineState, order_id: string, t: number, ev
     const own = state.stations[pl.station_id]!.type === 'batch' ? pl.booked.start - l.prep_ms : pl.fire;
     deadlines.set(l.order_item_id, queuedDeadline(own, lt, T));
   }
-  const moved = applyMoves(placed.base, placed.moves, event_id, o.strict);
+  let moved = applyMoves(placed.base, placed.moves, event_id, o.strict);
+  // 03d step 0: a booking the smart placement moved keeps T and P; its deadline becomes the smart anchor (slack.ts)
+  if (placed.smart.size > 0) {
+    const lines = { ...moved.lines };
+    for (const [id, d] of placed.smart) lines[id] = { ...lines[id]!, deadline_ms: d };
+    moved = { ...moved, lines };
+  }
   const booked = bookNew(moved, pending, placed.placements, deadlines, event_id);
   return markFrozen(storeLands(fallbackDiagnostics(storeAllLoads(booked, placed.loads, event_id, o.strict), placed.fallbacks, event_id), placed.lands), placed.frozen);
 }
@@ -1410,6 +1477,8 @@ export function planOrderObserved(
       program_id: l.program_id,
       stock_program_id: l.stock_program_id,
       return_of: l.return_of,
+      // 03d §3.8 H-2 (step 0): the hold time copy (absent = 0)
+      ...(typeof (l as { hold_ms?: unknown }).hold_ms === 'number' ? { hold_ms: (l as unknown as { hold_ms: number }).hold_ms } : {}),
     };
     checkProgram(line, station);
     return line;
