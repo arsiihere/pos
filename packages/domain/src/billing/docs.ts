@@ -601,6 +601,8 @@ export interface DocTokenBlock {
   token: number;
   /** "2:16 PM": the one ready time (no per-item times); null = none */
   ready_text: string | null;
+  /** ⚠️ 05 v1.0.81 QA21-11: every line of it is made at a counter station ("ready at once"): "Ready now", as its ticket */
+  ready_now?: true;
 }
 
 export interface ReceiptDocInput {
@@ -683,7 +685,7 @@ function headerBlocks(
       ? []
       : [
           bar(cols === 48 ? `TOKEN ${tb.token} - PAID` : `#${tb.token} PAID`),
-          center(tb.ready_text === null ? 'Show this at pickup' : `Ready ~${tb.ready_text} - show this at pickup`, true),
+          center(tb.ready_now === true ? 'Ready now - show this at pickup' : tb.ready_text === null ? 'Show this at pickup' : `Ready ~${tb.ready_text} - show this at pickup`, true),
         ]),
     { rule: true },
     ...typeLine,

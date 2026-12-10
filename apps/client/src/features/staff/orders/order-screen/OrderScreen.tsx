@@ -1352,10 +1352,12 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
       if (outcome.kind === 'sent') {
         announceCompIt(payload, frozen);
         const r = outcome.result;
+        const counterOnly = config !== null && !hasKitchenLine(config, payload.lines); // ⚠️ 05 v1.0.81 QA21-11
         if (andPay) {
           // ⚠️ 05 v1.0.56 L1 (R5-54): the pay panel and the customer display show the ready time the hub stored at
           // accept (the token slip's), never the preview's estimate frozen at Send
-          const ready = r === undefined ? null : storedReadyOf(r);
+          // ⚠️ 05 v1.0.81 QA21-11: counter items only (ready at once) → no promised time on the panel
+          const ready = r === undefined || counterOnly ? null : storedReadyOf(r);
           setPay({ order_id: payload.order_id, ident: r?.token == null ? null : String(r.token), name: shownName ?? null, promise_ms: ready, send_and_pay: true });
         }
         const moved = r === undefined ? null : timeUpdated(config, frozen, before, r);
@@ -1386,7 +1388,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
         const sentId = payload.order_id;
         const reprint = !andPay && r?.token != null && slip !== null && (slip.printed || slipMissed(slip));
         shellRef.current.toasts.show({
-          text: sentToastText(r, shownName, shellRef.current.clock.utcOffsetMs),
+          text: sentToastText(r, shownName, shellRef.current.clock.utcOffsetMs, counterOnly),
           ...(sub === '' ? {} : { sub }),
           tone: 'ok',
           ...(r?.token == null ? {} : { token: String(r.token) }),
