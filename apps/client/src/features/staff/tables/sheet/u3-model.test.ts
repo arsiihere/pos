@@ -111,6 +111,13 @@ describe('[02a #114; v1.1.29 DN-86] the promise box = the tile\'s face: Late →
     expect(readyNames([round('O2', [line('karahi', { stage: 'cooking' })])])).toBe('');
   });
 
+  // ⚠️ 02a v1.1.29 DN-90 (QA21-26): two lines of one dish (two rounds, or sent one by one) read "2 × Soft drink"
+  it('[02a v1.1.29 DN-90, QA21-26] the same dish on two lines is one name with the units added: "2 × Soft drink"', () => {
+    const a = round('O1', [line('sd1', { name: 'Soft drink', stage: 'done' }), line('t1', { name: 'Tikka', stage: 'done' })]);
+    const b = round('O2', [line('sd2', { name: 'Soft drink', stage: 'done' }), line('sd3', { name: 'Soft drink', stage: 'cooking' })]);
+    expect(readyNames([a, b])).toBe('2 × Soft drink, 1 × Tikka');
+  });
+
   it('Bill asked (n min, printed when a check bill came after the ask); the 5 s hold is "asking" (DN-33)', () => {
     const served = [round('O1', [line('tikka', { stage: 'served', served_at: NOW - MIN })])];
     expect(promiseBox(served, tile({ bill_requested_at: NOW - 6 * MIN }), NOW)).toEqual({ kind: 'bill', asked_at: NOW - 6 * MIN, minutes: 6, printed: false });

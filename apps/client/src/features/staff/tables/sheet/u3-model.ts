@@ -54,12 +54,13 @@ export function readyServe(orders: readonly SeatingOrder[], queued: ReadonlySet<
 
 /** ⚠️ 02a QA19-35: the ready dishes by name, as readyServe takes them ("1 × Lassi, 2 × Tikka"); '' when none */
 export function readyNames(orders: readonly SeatingOrder[]): string {
-  const out: string[] = [];
+  // ⚠️ 02a v1.1.29 DN-90 (QA21-26): one entry per dish, its units added ("2 × Soft drink", never "1 × …, 1 × …")
+  const units = new Map<string, number>();
   for (const o of seatingRounds(orders)) {
     if (isHeld(o)) continue;
-    for (const l of o.lines) if (unservedFood(l) && l.stage === 'done' && !isWeightPending(l)) out.push(`${l.live_units} × ${l.name}`);
+    for (const l of o.lines) if (unservedFood(l) && l.stage === 'done' && !isWeightPending(l)) units.set(l.name, (units.get(l.name) ?? 0) + l.live_units);
   }
-  return out.join(', ');
+  return [...units].map(([name, n]) => `${n} × ${name}`).join(', ');
 }
 
 export type PromiseBox =
