@@ -86,3 +86,19 @@ export function slackOf(state: EngineState, line: EngineLine, t: number): number
 export function smartAnchor(state: EngineState, line: EngineLine): number {
   return line.fire_ms! + stationPolicy(state, line.station_id).keep_ms;
 }
+
+// Owner ruling step 0.5 (2): a station with an overrun in progress (a cooking line past its start + prep + cook at t).
+export function overrunOn(state: EngineState, station_id: string, t: number): boolean {
+  for (const l of Object.values(state.lines)) {
+    if (l.station_id === station_id && l.stage === 'cooking' && l.started_at !== null && t > l.started_at + l.prep_ms + l.cook_ms) return true;
+  }
+  return false;
+}
+
+// The latest a moved booking's group may land (B-2 (c)): P − reserve; on a station with an overrun in progress no
+// padding is spent at all (owner ruling step 0.5 (2)): T, or the land it had (the callers keep "no worse than before").
+export function landCap(state: EngineState, line: EngineLine, t: number): number {
+  const pt = promiseOf(state, line);
+  if (pt === null) return Number.POSITIVE_INFINITY;
+  return overrunOn(state, line.station_id, t) ? Math.min(pt.T, pt.P - reserveOf(state, line)) : pt.P - reserveOf(state, line);
+}

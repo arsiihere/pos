@@ -12,7 +12,7 @@ import { liveInterval } from './live.js';
 import { addInterval, earliestFit, occupancy, removeInterval } from './profile.js';
 import { liveProfile } from './live.js';
 import type { EngineLine, EngineState } from './state.js';
-import { smartStation } from './priority/config.js';
+import { holdOf, smartOf, smartStation } from './priority/config.js';
 
 // The earliest the line lands if it fires at t (prep + cook at its station's occupancy + carry); a cooking or fired
 // line: its live end + carry. null: the line occupies nothing (ended).
@@ -38,6 +38,12 @@ function partnerLand(state: EngineState, line: EngineLine, t: number, firing: En
   if (line.stage !== 'added' || line.fired_at !== null || line.fire_ms === null) return earliestLand(state, line, t);
   const station = state.stations[line.station_id];
   if (station === undefined || line.units <= 0) return earliestLand(state, line, t);
+  // owner ruling step 0.5 (4): a batch partner lands when its load is planned to; the prototype does not re-plan the
+  // load to start sooner, so a dish whose wait for that load is past its tolerance does not fire
+  if (station.type === 'batch') {
+    const load = line.load_id === null ? undefined : station.loads[line.load_id];
+    if (load !== undefined) return load.booked.end + line.carry_ms;
+  }
   const cap = Math.max(1, effectiveCapacity(station));
   const ownLoad = line.load_id === null ? undefined : station.loads[line.load_id];
   const key = ownLoad === undefined ? ([line.fire_ms, line.order_item_id] as const) : ([ownLoad.fire_ms, ownLoad.load_id] as const);
@@ -59,6 +65,25 @@ function partnerLand(state: EngineState, line: EngineLine, t: number, firing: En
   return fire + line.prep_ms + occupancy(units, cap, line.cook_ms).cook_ms + line.carry_ms;
 }
 
+// 03d R3 with the owner's tolerance (step 0.5 (1)): null = today's rule (switch OFF, or 'speed'); else the wait for a
+// partner the line may take on when it fires early: 0 ('quality') or its own hold ('balanced').
+function r3Tolerance(state: EngineState, line: EngineLine): number | null {
+  if (!smartStation(state, line.station_id)) return null;
+  const tol = smartOf(state).r3_tolerance;
+  return tol === 'speed' ? null : tol === 'quality' ? 0 : holdOf(line as EngineLine & { hold_ms?: number });
+}
+
+// The partner land R3 compares with: strict ('quality', tolerance 0) — when it can start (partnerLand); 'balanced' —
+// the wait the dish is expected to take on, so the later of that and the partner's planned land (its booking is not
+// re-planned when the dish fires, owner ruling step 0.5 (1) / (4)).
+function expectedLand(state: EngineState, other: EngineLine, t: number, line: EngineLine, tol: number): number | null {
+  const can = partnerLand(state, other, t, line);
+  if (tol === 0 || can === null || other.stage !== 'added' || other.fired_at !== null || other.fire_ms === null) return can;
+  const load = other.load_id === null ? undefined : state.stations[other.station_id]?.loads[other.load_id];
+  const planned = other.booked !== null ? other.booked.end + other.carry_ms : load !== undefined ? load.booked.end + other.carry_ms : can;
+  return Math.max(can, planned);
+}
+
 export function isQueued(state: EngineState, line: EngineLine, t: number): boolean {
   if (line.stage !== 'added' || line.fired_at !== null || line.fire_ms === null) return false;
   // placed: its own booking, or a batch member's load (Load.booked)
@@ -71,13 +96,13 @@ export function isQueued(state: EngineState, line: EngineLine, t: number): boole
   if (order.pickup_at_ms !== null && !order.boosted && group.target_land_ms <= order.pickup_at_ms) return false;
   if (line.serve_mode !== 'sync') return true;
   const own = earliestLand(state, line, t)!;
-  const smart = smartStation(state, line.station_id);
+  const tol = r3Tolerance(state, line);
   for (const id of group.line_ids) {
     if (id === line.order_item_id) continue;
     const other = state.lines[id];
     if (other === undefined) continue;
-    const land = smart ? partnerLand(state, other, t, line) : earliestLand(state, other, t);
-    if (land !== null && land > own) return false;
+    const land = tol !== null ? expectedLand(state, other, t, line, tol) : earliestLand(state, other, t);
+    if (land !== null && land > own + (tol ?? 0)) return false;
   }
   return true;
 }
@@ -93,12 +118,12 @@ export function queuedCandidates(state: EngineState, line: EngineLine, t: number
   if (line.serve_mode !== 'sync' || group === undefined) return out;
   const own = earliestLand(state, line, t);
   if (own === null) return out;
-  const smart = smartStation(state, line.station_id);
+  const tol = r3Tolerance(state, line);
   for (const id of group.line_ids) {
     const other = state.lines[id];
     if (id === line.order_item_id || other === undefined) continue;
-    const land = smart ? partnerLand(state, other, t, line) : earliestLand(state, other, t);
-    if (land !== null && land > own) out.push(t + (land - own));
+    const land = tol !== null ? expectedLand(state, other, t, line, tol) : earliestLand(state, other, t);
+    if (land !== null && land > own + (tol ?? 0)) out.push(t + (land - own - (tol ?? 0)));
   }
   return out;
 }

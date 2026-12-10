@@ -19,7 +19,7 @@ import { batchFloors, batchWindows, r4Stations, trySyncAt, type Loads, type Plan
 import { routeCtx } from '../route.js';
 import type { NewLine } from '../replan.js';
 import { holdOf, smartOf, smartStation } from './config.js';
-import { landOf, partnersOf, promiseOf, reserveOf } from './slack.js';
+import { landCap, landOf, partnersOf, promiseOf } from './slack.js';
 
 const GRID = 30_000;
 
@@ -71,7 +71,7 @@ function windowOf(state: EngineState, line: EngineLine, fire: number, booked: Fl
   const pt = promiseOf(state, line);
   let hiLand = Number.NEGATIVE_INFINITY;
   if (pt !== null) {
-    const cap = pt.P - reserveOf(state, line);
+    const cap = landCap(state, line, t);
     hiLand = others === Number.NEGATIVE_INFINITY ? cap : Math.min(cap, Math.max(others, holdCap));
     if (!pol.keep_spendable) hiLand -= stationPolicy(state, line.station_id).keep_ms;
   }
@@ -195,7 +195,7 @@ function reinsert(
     const gb = Math.max(...before.map((x) => x ?? Number.NEGATIVE_INFINITY));
     const ga = Math.max(...after.map((x) => x ?? Number.NEGATIVE_INFINITY));
     const pt = promiseOf(state, l);
-    if (pt !== null && ga > pt.P - reserveOf(state, l) && ga > gb) return null;
+    if (pt !== null && ga > landCap(state, l, t) && ga > gb) return null;
     for (let i = 0; i < group.length; i++) {
       if (group[i]!.serve_mode !== 'sync' || after[i] === null) continue;
       const wa = ga - after[i]!;

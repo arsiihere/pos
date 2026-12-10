@@ -15,7 +15,7 @@ import { bookingAt, byArrival, stationPolicy } from '../replan.js';
 import { memberOrder } from '../priority.js';
 import type { EngineLine, EngineState, Profile, StationRuntime } from '../state.js';
 import { holdOf, levelOf, levelRank, smartOf } from './config.js';
-import { landOf, partnersOf, promiseOf, reserveOf, slackAt } from './slack.js';
+import { landCap, landOf, partnersOf, promiseOf, slackAt } from './slack.js';
 
 export type Why = {
   rule: 'planned' | 'queued' | 'early_pull' | 'backfill' | 'near_zero' | 'least_slack' | 'level' | 'priority' | 'promise_guard';
@@ -79,8 +79,8 @@ function backfill(state: EngineState, W: Profile, line: EngineLine, now: number,
     const pt = promiseOf(state, b);
     const g = Math.max(others, newLand);
     const g0 = Math.max(others, bk.end + b.carry_ms);
-    if (pt !== null && g > pt.P - reserveOf(state, b) && g > g0) return null;
-    if (!smartOf(state).keep_spendable && pt !== null && g > pt.P - reserveOf(state, b) - stationPolicy(state, b.station_id).keep_ms && g > g0) return null;
+    if (pt !== null && g > landCap(state, b, now) && g > g0) return null;
+    if (!smartOf(state).keep_spendable && pt !== null && g > landCap(state, b, now) - stationPolicy(state, b.station_id).keep_ms && g > g0) return null;
     for (let i = 0; i < partners.length; i++) {
       if (lands[i] === null) continue;
       const wait = g - lands[i]!;
