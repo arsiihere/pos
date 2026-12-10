@@ -376,6 +376,18 @@ describe('[02b §8 Ordering screen] order screen', () => {
     m.unmount();
   });
 
+  it('[02b QA19-29] "Your unsent order is back" goes once that order is sent (never over the sent dialog)', async () => {
+    const h = harness();
+    const draft: Draft = { draft_id: 'DR1', device_id: 'DV1', staff_id: 'ST1', order_type: 'dine_in', table_id: 'TB4', seating_id: 'SE1', cart: { lines: [{ key: 'L1', item_id: 'I5', quantity: 6, options: [] }] }, updated_at: T, held: false };
+    const m = h.render({ drafts: [draft] });
+    await flush();
+    expect(m.text()).toContain('Your unsent order is back');
+    m.click(m.button('Send to F4'));
+    await flush();
+    expect(m.text()).not.toContain('Your unsent order is back');
+    m.unmount();
+  });
+
   it('[02b §8 Rules] phone Menu / Cart tabs + sticky Send; Urdu rail on the right, prices and times LTR', async () => {
     const h = harness();
     const phone = h.render({ order_type: 'takeaway', id: 'D1', phone: true });

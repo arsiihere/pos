@@ -1283,6 +1283,8 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
   }, [sendKind]);
   // 26d: Send freezes the cart (#35), enqueues it first (stored before the first send, 25b), then the queue submits
   const onSend = async (opts: { pay?: boolean; newBill?: boolean; cart?: CartModel } = {}) => {
+    // ⚠️ 02b QA19-29: "Your unsent order is back" goes once that order is sent (Send tapped)
+    setBack(null);
     if (freeT) return sendFree();
     const whole = opts.cart ?? cart;
     // the button's state is not the only guard: lock, line problems and the day are checked here too
@@ -1519,6 +1521,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
     );
   };
   const sendFree = async () => {
+    setBack(null); // ⚠️ 02b QA19-29
     const kept = inflightRef.current;
     if (sending.current || target === null || seat === null || (kept === null && (roundNow.lines.length === 0 || !canSend || problems.size > 0)) || dayNotOpen) return;
     sending.current = true;
