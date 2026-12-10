@@ -9,8 +9,10 @@
 // An immediate line is its own group. Pure; read at the caller's t.
 import { effectiveCapacity } from './capacity.js';
 import { liveInterval } from './live.js';
-import { occupancy } from './profile.js';
+import { addInterval, earliestFit, occupancy, removeInterval } from './profile.js';
+import { liveProfile } from './live.js';
 import type { EngineLine, EngineState } from './state.js';
+import { smartStation } from './priority/config.js';
 
 // The earliest the line lands if it fires at t (prep + cook at its station's occupancy + carry); a cooking or fired
 // line: its live end + carry. null: the line occupies nothing (ended).
@@ -26,6 +28,37 @@ function earliestLand(state: EngineState, line: EngineLine, t: number): number |
   return t + line.prep_ms + occupancy(units, cap, line.cook_ms).cook_ms + line.carry_ms;
 }
 
+// 03d v1.0 §3.4 R3 P-1 (step 0): with the switch ON, an unfired partner's land from t is read from when it can actually
+// start: its earliest fit on its station against the fixed lines (in flight, live) and every booking ahead of it in that
+// station's queue (fire, then id; a batch partner: the loads ahead of its own), not t. Its own booking and every
+// booking behind it are taken off the live profile. `firing` (the line asking, as if it fired at t) on the same slot
+// station takes its unit from t (its booking moved to start at t): a same-station partner cannot start in the unit
+// the asking line would take (R4 L-1).
+function partnerLand(state: EngineState, line: EngineLine, t: number, firing: EngineLine): number | null {
+  if (line.stage !== 'added' || line.fired_at !== null || line.fire_ms === null) return earliestLand(state, line, t);
+  const station = state.stations[line.station_id];
+  if (station === undefined || line.units <= 0) return earliestLand(state, line, t);
+  const cap = Math.max(1, effectiveCapacity(station));
+  const ownLoad = line.load_id === null ? undefined : station.loads[line.load_id];
+  const key = ownLoad === undefined ? ([line.fire_ms, line.order_item_id] as const) : ([ownLoad.fire_ms, ownLoad.load_id] as const);
+  const behind = (fire: number, id: string): boolean => fire > key[0] || (fire === key[0] && id >= key[1]);
+  let p = liveProfile(state, line.station_id, t);
+  for (const id of station.unfired) {
+    const l = state.lines[id];
+    if (l === undefined || l.booked === null || l.fire_ms === null) continue;
+    if (behind(l.fire_ms, id)) p = removeInterval(p, l.booked, l.booked.units, () => undefined);
+  }
+  for (const load of Object.values(station.loads)) if (behind(load.fire_ms, load.load_id)) p = removeInterval(p, load.booked, load.booked.units, () => undefined);
+  if (firing.station_id === line.station_id && station.type === 'slot' && firing.fired_at === null && firing.booked !== null && firing.fire_ms !== null) {
+    if (!behind(firing.fire_ms, firing.order_item_id)) p = removeInterval(p, firing.booked, firing.booked.units, () => undefined);
+    const start = t + firing.prep_ms;
+    p = addInterval(p, { start, end: start + (firing.booked.end - firing.booked.start) }, firing.booked.units);
+  }
+  const units = station.type === 'batch' ? Math.max(line.units, cap) : line.units;
+  const fire = earliestFit(p, t, line.prep_ms, line.cook_ms, units, cap);
+  return fire + line.prep_ms + occupancy(units, cap, line.cook_ms).cook_ms + line.carry_ms;
+}
+
 export function isQueued(state: EngineState, line: EngineLine, t: number): boolean {
   if (line.stage !== 'added' || line.fired_at !== null || line.fire_ms === null) return false;
   // placed: its own booking, or a batch member's load (Load.booked)
@@ -38,11 +71,12 @@ export function isQueued(state: EngineState, line: EngineLine, t: number): boole
   if (order.pickup_at_ms !== null && !order.boosted && group.target_land_ms <= order.pickup_at_ms) return false;
   if (line.serve_mode !== 'sync') return true;
   const own = earliestLand(state, line, t)!;
+  const smart = smartStation(state, line.station_id);
   for (const id of group.line_ids) {
     if (id === line.order_item_id) continue;
     const other = state.lines[id];
     if (other === undefined) continue;
-    const land = earliestLand(state, other, t);
+    const land = smart ? partnerLand(state, other, t, line) : earliestLand(state, other, t);
     if (land !== null && land > own) return false;
   }
   return true;
@@ -59,10 +93,11 @@ export function queuedCandidates(state: EngineState, line: EngineLine, t: number
   if (line.serve_mode !== 'sync' || group === undefined) return out;
   const own = earliestLand(state, line, t);
   if (own === null) return out;
+  const smart = smartStation(state, line.station_id);
   for (const id of group.line_ids) {
     const other = state.lines[id];
     if (id === line.order_item_id || other === undefined) continue;
-    const land = earliestLand(state, other, t);
+    const land = smart ? partnerLand(state, other, t, line) : earliestLand(state, other, t);
     if (land !== null && land > own) out.push(t + (land - own));
   }
   return out;

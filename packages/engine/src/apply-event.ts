@@ -55,6 +55,7 @@ import type { DayDraws, Diagnostic, EngineLine, EngineOrder, EngineOrderGroup, E
 import { initialEngineState } from './state.js';
 import { priorityTerms, upkeepSlips } from './slip.js';
 import { isHiddenUnfired, stockOf } from './stock.js';
+import { smartAnchor } from './priority/slack.js';
 
 // Payloads as validated by the @pos/events schemas (§4.2).
 // StockSet / StockAdded v2 (01c V5): keyed by stock_item_id; parseEvent upcasts v1.
@@ -473,6 +474,8 @@ function fillLine(state: EngineState, order: EngineOrder, listed: EngineLine, p:
       max_delay_ms: p.max_delay_ms ?? null, // 03a v1.2.10 §3.5.7 PR-1: the D25 copy; absent = null (no limit)
       // ⚠️ 03a v1.2.16 EQ1-8 (D1-9): a weighed line with no weight yet
       ...(p.sale_unit !== 'piece' && p.quantity === null ? { weight_pending: true as const } : {}),
+      // 03d v1.0 §3.8 H-2 (step 0): the hold time copy, only when the event carries it (absent = 0, §2.1)
+      ...(typeof (p as { hold_ms?: unknown }).hold_ms === 'number' ? { hold_ms: (p as unknown as { hold_ms: number }).hold_ms } : {}),
     };
     checkProgram(filled, station);
     // The unqueued deadline (AD-4 occupancy); the placement at awaiting = 0 replaces it with the queued one (AD-12).
@@ -657,6 +660,8 @@ function foldFireDispatched(state: EngineState, event: PosEvent, o: FoldOptions)
     return l !== undefined && l.stage === 'added' && l.fired_at === null && l.station_id === p.station_id && (state.orders[l.order_id]?.awaiting ?? 0) === 0;
   });
   const rounds = p.load_id === null ? null : loadRounds(state, p.station_id, load, firing);
+  // 03d v1.0 §3.3 B-4 (step 0): a backfill at a tick moves the displaced bookings in the same fold, before the fire
+  next = shiftDisplaced(next, p, event, o);
   for (const id of ids) {
     const line = activeLine(next, id, event.recorded_at);
     if (line === undefined || line.stage !== 'added' || line.fired_at !== null) continue;
@@ -681,6 +686,26 @@ function foldFireDispatched(state: EngineState, event: PosEvent, o: FoldOptions)
     next = touchOrder(next, line.order_id, event.recorded_at, o.scope);
   }
   return next;
+}
+
+// 03d v1.0 §3.3 B-4 (lane-05 step 0): FireDispatched.why.displaced (optional; written only with the switch ON) — each
+// listed hidden slot booking of the station moves later by by_ms, as ReservationsShifted moves one (AD-7: exactly its
+// old booking removed, the moved one added). Its deadline becomes its new fire + the station's keep (the smart anchor:
+// 03a pass 1 then keeps it where the backfill put it, smartAnchor). Anything else listed is skipped. Absent = unchanged.
+function shiftDisplaced(state: EngineState, p: FireDispatchedPayload, event: PosEvent, o: FoldOptions): EngineState {
+  const displaced = (p as { why?: { displaced?: Array<{ order_item_id: string; by_ms: number }> } }).why?.displaced;
+  if (displaced === undefined || displaced.length === 0) return state;
+  let next = state;
+  for (const { order_item_id: id, by_ms } of displaced) {
+    const line = activeLine(next, id, event.recorded_at);
+    const station = line === undefined ? undefined : next.stations[line.station_id];
+    if (line === undefined || station === undefined || line.station_id !== p.station_id || line.stage !== 'added' || line.fired_at !== null || line.booked === null || by_ms === 0) continue;
+    next = shiftSlot(next, station, line, line.booked, by_ms, event, o);
+    const moved = next.lines[id]!;
+    next = setLine(next, { ...moved, deadline_ms: smartAnchor(next, moved) }, o);
+  }
+  const station = next.stations[p.station_id]!;
+  return { ...next, stations: { ...next.stations, [p.station_id]: { ...station, unfired: sortUnfired(station.unfired, next.lines) } } };
 }
 
 // §3.10 (D21): the flag only. Open lines continue: nothing is re-placed, the tick still fires them and hidden lines
