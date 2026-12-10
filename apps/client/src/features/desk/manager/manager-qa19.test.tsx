@@ -10,6 +10,8 @@ import { flush, mount, type Mounted } from '../../../../test/dom';
 import { ShellContext } from '../../staff/shell/hooks';
 import { createManagerFixture, type ManagerFixture } from '../testing/manager-fake';
 import { ClosedDays } from './ClosedDays';
+import { MoneyTrail } from './MoneyTrail';
+import { setLanguage } from '../../../i18n';
 
 // ⚠️ 05 v1.0.80 QA19-2 BLOCKER: the manager's phone — Close the day and Closed days › DR — scroll to their end.
 // (1) The page is the scrolling region (the shell is a fixed 100dvh box with overflow hidden): staff-05-desk-qa19.css.
@@ -55,7 +57,10 @@ beforeEach(() => {
   m = mount();
   data = createManagerFixture();
 });
-afterEach(() => m.unmount());
+afterEach(() => {
+  m.unmount();
+  setLanguage('en');
+});
 
 describe('[05 v1.0.80 QA19-2] the phone\'s Manager tools pages scroll to their end', () => {
   it('the page under the top bar is the scrolling region (the shell itself never scrolls)', () => {
@@ -93,4 +98,32 @@ describe('[05 v1.0.80 QA19-2] the phone\'s Manager tools pages scroll to their e
     }
     expect(asked, 'QA19-2: read once').toHaveLength(1);
   });
+});
+
+// ⚠️ 05 v1.0.80 QA19-18 (MINOR): "Every money change today" left out Ali's Rs 350 out and Rs 1,000 in
+describe('[05 v1.0.80 QA19-18] the Money trail lists petty cash out and in', () => {
+  const row = (id: string, kind: 'petty_out' | 'petty_in' | 'drop', amount_minor: number) => ({ id, kind, at: Date.UTC(2026, 11, 10, 12, 0), bill_id: null, bill: null, amount_minor, reason: '', asked: { name: 'Ali', device: 'Counter 2' }, approved: null });
+  for (const [lang, out, inn, safe] of [
+    ['en', 'Petty cash out', 'Petty cash in', 'Cash to safe'],
+    ['ur', 'پیٹی کیش باہر', 'پیٹی کیش اندر', null],
+  ] as const) {
+    it(`each a row with its amount; By person names them (never the code) (${lang})`, async () => {
+      setLanguage(lang);
+      data.moneyTrail = async () => ({ ok: true as const, data: [row('PO', 'petty_out', 35_000), row('PI', 'petty_in', 100_000), row('D1', 'drop', 500_000)] });
+      data.moneyFlags = async () => ({ ok: true as const, data: [] });
+      m.render(<MoneyTrail data={data} online now={() => 0} utcOffsetMs={5 * 3_600_000} onNavigate={vi.fn()} toast={vi.fn()} />);
+      await flush(8);
+      const rows = [...m.container.querySelectorAll('.dk-main tbody tr')].map((r) => r.textContent ?? '');
+      expect(rows).toHaveLength(3);
+      expect(rows[0]).toContain(out);
+      expect(rows[0]).toMatch(/350/);
+      expect(rows[1]).toContain(inn);
+      expect(rows[1]).toMatch(/1,000/);
+      const side = [...m.container.querySelectorAll('.dk-side .dk-kv')].map((k) => k.textContent ?? '');
+      expect(side.some((k) => k.startsWith(out) && /350/.test(k))).toBe(true);
+      expect(side.some((k) => k.startsWith(inn) && /1,000/.test(k))).toBe(true);
+      expect(side.join(' ')).not.toMatch(/petty_(out|in)/);
+      if (safe !== null) expect(side.some((k) => k.startsWith(safe))).toBe(true);
+    });
+  }
 });

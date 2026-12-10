@@ -455,6 +455,8 @@ describe('[05 v1.0.43 DU-23; GAPS G-4] Money trail from the 04 audit log', () =>
       data: [
         { id: 'E2', at: NOW - 30_000, kind: 'payment', bill_id: 'B-T7', bill: 'T7', amount_minor: 273_000, reason: 'reopen.r.wrong_mode', asked: { name: 'Sana', device: null }, approved: null },
         { id: 'E1', at: NOW - 60_000, kind: 'discount', bill_id: 'B-T7', bill: 'T7', amount_minor: 57_100, reason: 'disc.r.regular', asked: { name: 'Sana', device: null }, approved: { name: 'Imran', device: null } },
+        // ⚠️ 05 v1.0.80 QA19-18: "Every money change today" — petty cash out (and in) are rows
+        { id: 'E3', at: NOW - 60_000, kind: 'petty_out', bill_id: null, bill: null, amount_minor: 57_100, reason: '', asked: { name: 'Sana', device: null }, approved: null },
         { id: 'E4', at: NOW - 90_000, kind: 'advance', bill_id: null, bill: null, amount_minor: 100_000, reason: '', asked: { name: 'Sana', device: null }, approved: { name: 'Imran', device: null } },
         { id: 'E5', at: NOW - 120_000, kind: 'reopen', bill_id: 'B-T7', bill: 'T7', amount_minor: 57_100, reason: 'customer_left', asked: { name: 'Sana', device: null }, approved: null },
       ],
@@ -476,6 +478,18 @@ describe('[05 v1.0.43 DU-23; GAPS G-4] Money trail from the 04 audit log', () =>
     expect(staff).toHaveBeenCalledTimes(1);
   });
 
+  // ⚠️ 05 v1.0.80 QA19-18 (MINOR): the Money trail says "Every money change today" but Rs 350 out and Rs 1,000 in were missing
+  it('[05 v1.0.80 QA19-18] petty cash out and in are trail rows (their amounts, who); the drop and the advance as before', async () => {
+    const rows = [
+      entry({ event_id: 'PO', action: 'petty_cash', subject_type: 'shift', subject_id: 'SH1', table_code: null, table_name: null, reason: null, approver_staff_id: null, approver_name: null, amount_minor: 35_000, detail_json: JSON.stringify({ kind: 'out' }) }),
+      entry({ event_id: 'PI', action: 'petty_cash', subject_type: 'shift', subject_id: 'SH1', table_code: null, table_name: null, reason: null, approver_staff_id: null, approver_name: null, amount_minor: 100_000, detail_json: JSON.stringify({ kind: 'in' }) }),
+      entry({ event_id: 'D1', action: 'petty_cash', amount_minor: 500_000, detail_json: JSON.stringify({ kind: 'drop' }) }),
+    ];
+    const { trail } = source([{ entries: rows, next_cursor: null }]);
+    const r = await liveManager({ transport: transport({}).t, modes, trail }).moneyTrail();
+    expect(r.ok && r.data.map((x) => [x.id, x.kind, x.amount_minor, x.bill])).toEqual([['PO', 'petty_out', 35_000, null], ['PI', 'petty_in', 100_000, null], ['D1', 'drop', 500_000, 'T7']]);
+  });
+
   // ⚠️ 05 v1.0.54 QA5-16 (R5-16, R5-36): QA's Money trail had neither cash drop (Rs 16,791, Rs 20,000) nor the T14 return
   it('[05 v1.0.54 QA5-16 R5-16 R5-36] a cash drop is its own trail row ("drop", its amount); a return is a row', async () => {
     const rows = [
@@ -486,7 +500,8 @@ describe('[05 v1.0.43 DU-23; GAPS G-4] Money trail from the 04 audit log', () =>
     const { trail } = source([{ entries: rows, next_cursor: null }]);
     const r = await liveManager({ transport: transport({}).t, modes, trail }).moneyTrail();
     expect(r.ok && r.data.map((x) => [x.id, x.kind, x.amount_minor])).toEqual(expect.arrayContaining([['D1', 'drop', 1_679_100], ['R1', 'return', 54_800]]));
-    expect(r.ok && r.data.some((x) => x.id === 'O1')).toBe(false);
+    // ⚠️ 05 v1.0.80 QA19-18: petty cash out is a trail row too (was "the drawer's own line", left out)
+    expect(r.ok && r.data.find((x) => x.id === 'O1')?.kind).toBe('petty_out');
   });
 
   it('05 v1.0.46 DU-43 (R2-1): the hub’s reason codes are i18n label keys (desk key, else the shared billing / audit label), never the raw code', async () => {

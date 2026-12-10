@@ -149,10 +149,10 @@ function notReceivedText(e: AuditEntryView, key: string | null): string {
 export function trailRow(e: AuditEntryView): TrailRow | null {
   const kind = TRAIL_ACTIONS[e.action];
   if (kind === undefined) return null;
-  // petty cash: an advance (or its settle) and ⚠️ 05 v1.0.54 QA5-16 (R5-16) a cash drop to the safe are trail rows; cash
-  // out / in are the drawer's own lines
+  // petty cash: an advance (or its settle) and ⚠️ 05 v1.0.54 QA5-16 (R5-16) a cash drop to the safe are trail rows;
+  // ⚠️ 05 v1.0.80 QA19-18: cash out / in too ("Every money change today"; they were left to the drawer's own lines)
   const pk = e.action === 'petty_cash' ? detailOf(e)['kind'] : undefined;
-  if (e.action === 'petty_cash' && pk !== 'advance' && pk !== 'drop') return null;
+  if (e.action === 'petty_cash' && pk !== 'advance' && pk !== 'drop' && pk !== 'out' && pk !== 'in') return null;
   // ⚠️ 05 v1.0.48 QB-10 (R2-13; was 05 v1.0.47 QA-11 F16: the add hidden): one tap = one row each way — the one-tap
   // service charge on (true) / off (false), an approved removal off, a manual re-add on; the rule charge a bill opens
   // with is nobody's tap (no row)
@@ -170,7 +170,7 @@ export function trailRow(e: AuditEntryView): TrailRow | null {
     id: e.event_id,
     // ⚠️ 05 v1.0.65 QA10-18 (R10-18): a cash difference is stamped at its COUNT, never at the sign-off
     at: kind === 'diff' && e.difference?.counted_at != null ? e.difference.counted_at : e.recorded_at,
-    kind: pk === 'drop' ? 'drop' : kind,
+    kind: pk === 'drop' ? 'drop' : pk === 'out' ? 'petty_out' : pk === 'in' ? 'petty_in' : kind,
     bill_id: isBill ? e.subject_id : null,
     // ⚠️ 05 v1.0.47 QA-12 (F17): the bill's own identifier (DB-40 form), else the table
     bill: e.bill_identifier ?? e.table_name ?? e.table_code ?? null,
