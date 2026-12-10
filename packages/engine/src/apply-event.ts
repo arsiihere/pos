@@ -42,6 +42,7 @@ import {
   placeExpedites,
   replanCapacity,
   replanEnded,
+  replanFreed,
   requeueGroup,
   storeLoads,
   type SequenceOptions,
@@ -807,12 +808,20 @@ function foldItemStarted(state: EngineState, event: PosEvent, o: FoldOptions): E
 
 // §3.4 ItemDone: COOKING (or a line never started) → DONE, done_at = min(done_at, recorded_at) (§4.2). A done
 // line occupies nothing (F §4.7 test 4: Done early frees capacity).
+// ⚠️ 03a v1.2.20 FB-2: the re-plan of a freed station; when it moves any line the fold is a re-plan (§7.1 scope.whole:
+// the upkeep compares the whole maps).
+function freed(state: EngineState, station_id: string, event: PosEvent, o: FoldOptions): EngineState {
+  const next = replanFreed(state, station_id, event.recorded_at, event.event_id, o);
+  if (next !== state) o.scope.whole = true;
+  return next;
+}
 function foldItemDone(state: EngineState, event: PosEvent, o: FoldOptions): EngineState {
   const p = event.payload as unknown as ItemDonePayload;
   const line = stageLine(state, event, p.order_item_id);
   if (line === undefined || (line.stage !== 'added' && line.stage !== 'cooking')) return state;
   const next = moveLine(state, line, event, o, { stage: 'done', done_at: Math.min(p.done_at, event.recorded_at), ...leavingRounds(state, line) });
-  return touchOrder(next, line.order_id, event.recorded_at, o.scope);
+  // ⚠️ 03a v1.2.20 FB-2: the freed station pulls its shifted bookings back
+  return touchOrder(freed(next, line.station_id, event, o), line.order_id, event.recorded_at, o.scope);
 }
 
 // §3.4, D16 ItemDoneUndone: DONE → COOKING; done_at cleared, so liveInterval gives it its COOKING occupancy
@@ -861,7 +870,10 @@ function foldItemServed(state: EngineState, event: PosEvent, o: FoldOptions): En
     const line = stageLine(next, event, id);
     if (line === undefined || !isOpen(line)) continue;
     const wasServed = next.orders[line.order_id]?.last_served_at ?? null;
+    const fromStation = line.stage === 'added' || line.stage === 'cooking';
     next = touchOrder(moveLine(next, line, event, o, { stage: 'served' }), line.order_id, t, o.scope);
+    // ⚠️ 03a v1.2.20 FB-2: a line served / handed over straight from its station frees it
+    if (fromStation) next = freed(next, line.station_id, event, o);
     const order = next.orders[line.order_id];
     if (servedAt < t && wasServed === null && order !== undefined && order.last_served_at === t) {
       const orders = o.scope.writableOrders(next);
