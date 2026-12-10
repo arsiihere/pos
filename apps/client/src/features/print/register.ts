@@ -77,6 +77,9 @@ export function registerPrintSlots(transport?: PrintTransport): () => void {
   s.offs.push(
     registerLineTag((line) => {
       if (s.printed.has(line.order_item_id)) return { key: 'printed', label: t('print.tag.printed') };
+      // ⚠️ 03c v1.0.30 PQ18-15 (QA18-15): its ticket was cancelled because the line was done on a kitchen screen — no
+      // paper will come; never "Not printed · <printer>" (a Pass lead would wait for, or chase, a ticket that does not exist)
+      if (s.printed.noTicket(line.order_item_id)) return { key: 'no_ticket', label: t('print.tag.no_ticket') };
       const on = s.printed.notPrintedOn(line.order_item_id);
       if (on !== null) return { key: 'not_printed', label: fill(t('stage.not_printed'), { printer: on }) };
       if (!s.printed.prints(line.station_id)) return null;

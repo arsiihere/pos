@@ -8,6 +8,7 @@ import { createPermissions } from '../../shell/permissions';
 import { createToastBus } from '../../shell/toast';
 import { PayPanel, shiftBackRoute, type PayTarget } from './PayPanel';
 import { at } from './test-fixtures';
+import { setLanguage } from '../../../../i18n';
 
 // 02b-TK C3-1 (05 v1.0.34 §6.1, §6.9, §6.12, B12, B16; frames PayCash, PayCashShort, PayCard, PayDone, PayError): the
 // takeaway pay panel over the cart — cash notes and change, card with its reference, AddPayment then CloseSplit (the
@@ -415,5 +416,23 @@ describe('[05 v1.0.61 QA8-15 R8-15] the pay panel publishes a method only once o
     m.click(m.button('Cash', m.container.querySelector('.tk-modes')!));
     await flush();
     expect(seen.at(-1)).toBe('Cash 365000');
+  });
+});
+
+// ⚠️ 05 v1.0.79 QA18-7 (lead ruling): Counter 2 in Urdu — the takeaway pay panel's methods read the Cash / Card / Bank
+// words in Urdu like the cash desk's ("کارڈ · HBL"); the bank and wallet names stay as the owner named them
+describe('[05 v1.0.79 QA18-7] pay panel — the methods in Urdu', () => {
+  afterEach(() => setLanguage('en'));
+  it('QA\'s modes: کیش · کارڈ · HBL · کارڈ · Meezan · بینک / راست · ایزی پیسہ as on the cash desk (never "Cash", "Card · HBL", "Bank / Raast")', async () => {
+    setLanguage('ur');
+    const modes = [
+      { mode_id: 'cash', name: 'Cash', kind: 'cash', payment_class: 'cash', reference_required: false, is_active: true, sort_order: 1, authority_codes: [] },
+      { mode_id: 'card', name: 'Card · HBL', kind: 'card', payment_class: 'digital', reference_required: true, is_active: true, sort_order: 2, authority_codes: [] },
+      { mode_id: 'card_mz', name: 'Card · Meezan', kind: 'card', payment_class: 'digital', reference_required: true, is_active: true, sort_order: 3, authority_codes: [] },
+      { mode_id: 'raast', name: 'Bank / Raast', kind: 'static_qr', wallet: 'bank_raast', payment_class: 'digital', reference_required: true, is_active: true, sort_order: 4, authority_codes: [] },
+      { mode_id: 'ep', name: 'Easypaisa', kind: 'static_qr', wallet: 'easypaisa', payment_class: 'digital', reference_required: true, is_active: true, sort_order: 5, authority_codes: [] },
+    ];
+    const m = await show(setup({ modes }));
+    expect([...m.container.querySelectorAll('.tk-modes .tk-mode')].map((b) => b.textContent)).toEqual(['کیش', 'کارڈ · HBL', 'کارڈ · Meezan', 'بینک / راست', 'ایزی پیسہ']);
   });
 });

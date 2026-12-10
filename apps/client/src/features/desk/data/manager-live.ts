@@ -183,6 +183,8 @@ export function trailRow(e: AuditEntryView): TrailRow | null {
     ...(on === undefined ? {} : { on }),
     // ⚠️ 05 v1.0.50 QD-13 (R3-21): the advance's recipient (its id here; the name is filled from the staff list)
     ...(kind === 'advance' && typeof d['advance_staff_id'] === 'string' ? { to: d['advance_staff_id'] } : {}),
+    // ⚠️ 05 v1.0.79 QA18-10: the comped line, so its removal nets against the comp in By person
+    ...(kind === 'free' && typeof d['order_item_id'] === 'string' ? { item: d['order_item_id'] } : {}),
   };
 }
 

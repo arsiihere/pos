@@ -6,6 +6,7 @@ import { errorKey, fill } from '../../../i18n/en';
 import { DoneEarlyText } from '../../kds/actions/DoneEarly';
 import type { KdsApi } from '../../kds/contracts';
 import { notOnPaper as onPaperRule } from '../../print/register';
+import { timeText } from '../../alerts/labels';
 import type { PointLine } from '../contracts';
 import { PassConfirm } from './PassConfirm';
 import { clockText, type CardMessage } from './ready';
@@ -41,6 +42,24 @@ export interface ScreenlessActionsProps {
   onMessage(message: CardMessage | null): void;
   /** ⚠️ 03b v1.0.32 KQ17-2: the line's ticket is not on paper at a printing station (default: 03c's printed set) */
   notOnPaper?: (line: PointLine) => boolean;
+  /** ⚠️ 03b v1.0.33 KQ18-4: the branch's UTC offset, for "Due 1:38" */
+  utcOffsetMs?: number;
+}
+
+/**
+ * ⚠️ 03b v1.0.33 KQ18-4 (QA18-4, lead 10 Dec): a line not fired yet (the hub's point view says `fired_at: null`; absent =
+ * an older hub, unknown). Its Done never asks "Not printed yet · Mark done anyway?" (nothing is on paper because nothing
+ * fired); its Start / Done refusal `{ fired: false, due_at }` becomes "Due 1:38 · Start now?" (confirm) — never an
+ * action offered and then refused.
+ */
+const unfired = (l: PointLine): boolean => l.stage === 'added' && l.fired_at === null;
+
+/** the hub's "not fired yet" refusal of a Start / Done (03b v1.0.33 KQ18-4): its planned fire, or null */
+function notFired(answer: Refused): { due_at: number | null } | null {
+  if (answer.error.kind !== 'api' || answer.error.code !== 'ITEM_WRONG_STAGE') return null;
+  const d = answer.error.details;
+  if (d['stage'] !== 'added' || d['fired'] !== false) return null;
+  return { due_at: typeof d['due_at'] === 'number' ? d['due_at'] : null };
 }
 
 type Refused = Exclude<HubResult<unknown>, { ok: true }>;
@@ -64,13 +83,15 @@ const ICON = {
   undo: 'M9 14.5L4 9.5l5-5',
 };
 
-export function ScreenlessActions({ line, parts = [line], api, up, nowMs, clock, doneAt, onMessage, notOnPaper = onPaperRule }: ScreenlessActionsProps) {
+export function ScreenlessActions({ line, parts = [line], api, up, nowMs, clock, doneAt, onMessage, notOnPaper = onPaperRule, utcOffsetMs = 0 }: ScreenlessActionsProps) {
   const busy = useRef(false);
   // ⚠️ 03b v1.0.32 KQ17-2 (QA17-3, lead ruling 9 Dec): Done on a line whose ticket is not on paper at a printing station
   // (Tandoor, BBQ, Handi) asks "Not printed yet" first, Cancel the default — a plain mistake never kills the ticket
   const [printAsk, setPrintAsk] = useState(false);
   // ⚠️ 03b v1.0.26 KQ2-3: the confirm's times, shown in the Done button itself; null = no confirm asked
   const [confirm, setConfirm] = useState<{ elapsed_ms: number; cook_ms: number } | null>(null);
+  // ⚠️ 03b v1.0.33 KQ18-4: "Due 1:38 · Start now?" open (its planned fire), null = closed
+  const [dueAsk, setDueAsk] = useState<{ due_at: number | null } | null>(null);
   const ids = parts.map((p) => p.order_item_id);
   /** the parts this tablet marked Done whose Undo window is still open */
   const undoable = ids.filter((id) => {
@@ -78,12 +99,13 @@ export function ScreenlessActions({ line, parts = [line], api, up, nowMs, clock,
     return at !== undefined && nowMs - at <= UNDO_DONE_MS;
   });
 
-  const send = (action: 'start' | 'done' | 'undo', id: string) =>
-    action === 'start' ? api.startItem({ order_item_id: id }) : action === 'done' ? api.doneItem({ order_item_id: id, ...(confirm !== null ? { confirm: true } : {}) }) : api.undoDone({ order_item_id: id });
+  const send = (action: 'start' | 'done' | 'undo', id: string, early = false) =>
+    action === 'start' ? api.startItem(early ? { order_item_id: id, early: true } : { order_item_id: id }) : action === 'done' ? api.doneItem({ order_item_id: id, ...(confirm !== null ? { confirm: true } : {}) }) : api.undoDone({ order_item_id: id });
 
-  const run = async (action: 'start' | 'done' | 'undo', anyway = false) => {
+  const run = async (action: 'start' | 'done' | 'undo', anyway = false, early = false) => {
     if (busy.current) return;
-    if (action === 'done' && !anyway && confirm === null && parts.some((p) => notOnPaper(p))) {
+    // ⚠️ 03b v1.0.33 KQ18-4: the print guard only on a line that fired (an unfired one is asked "Start now?" instead)
+    if (action === 'done' && !anyway && confirm === null && parts.some((p) => notOnPaper(p) && !unfired(p))) {
       setPrintAsk(true);
       return;
     }
@@ -94,11 +116,12 @@ export function ScreenlessActions({ line, parts = [line], api, up, nowMs, clock,
         .map((p, i) => ({ id: p.order_item_id, at: p.started_at ?? Number.NEGATIVE_INFINITY, i }))
         .sort((a, b) => b.at - a.at || b.i - a.i)
         .map((p) => p.id);
+      // ⚠️ KQ18-4: Start now? fires and starts the parts not fired yet (a fired one is a plain Start)
       const targets = action === 'done' ? byStart : action === 'undo' ? undoable : ids;
       let message: CardMessage | null = null;
       let failed = false;
       for (const id of targets) {
-        const answer = await send(action, id);
+        const answer = await send(action, id, early);
         if (answer.ok) {
           if (action === 'done') doneAt.set(id, clock());
           if (action === 'undo') doneAt.delete(id);
@@ -112,6 +135,13 @@ export function ScreenlessActions({ line, parts = [line], api, up, nowMs, clock,
           return;
         }
         failed = true;
+        // ⚠️ 03b v1.0.33 KQ18-4: not fired yet → "Due 1:38 · Start now?" (no "Not due yet" / "Tap Start first")
+        const due = action === 'undo' || early ? null : notFired(answer);
+        if (due !== null) {
+          setDueAsk(due);
+          onMessage(null);
+          return;
+        }
         message ??= refusal(answer, action);
       }
       // a lost reply keeps the confirm, so the retap re-sends the same command (same id)
@@ -154,12 +184,25 @@ export function ScreenlessActions({ line, parts = [line], api, up, nowMs, clock,
       }}
     />
   );
+  const startAsk = dueAsk !== null && (
+    <PassConfirm
+      title={dueAsk.due_at === null ? t('pass.due_start.title_now') : fill(t('pass.due_start.title'), { time: timeText(dueAsk.due_at, utcOffsetMs) })}
+      body={t('pass.due_start.body')}
+      confirmLabel={t('pass.due_start.ok')}
+      onCancel={() => setDueAsk(null)}
+      onConfirm={() => {
+        setDueAsk(null);
+        void run('start', false, true);
+      }}
+    />
+  );
   if (line.handed_over) return null;
   if (line.stage === 'added')
     return (
       <>
         <span className="pl__ia">{[btn('start', t('kds.start')), btn('done', t('kds.done'))]}</span>
         {ask}
+        {startAsk}
       </>
     );
   if (line.stage === 'cooking')

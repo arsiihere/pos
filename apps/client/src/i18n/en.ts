@@ -2886,6 +2886,7 @@ export const en = {
   'pass.part_ready': '{n} of {all} ready', // ⚠️ 03b v1.0.30 KQ15-2 (QA15-3): a part Ready — never "Ready" while a line still cooks
   'pass.part_handover': 'Hand over {n} of {all} · {missing} missing', // ⚠️ 03b v1.0.31 KQ16-1 (QA16-2): the customer takes part of the bag
   'pass.part_handover_title': 'Hand over {n} of {all}',
+  'pass.ident_part': '{identifier} · {n} of {all}', // ⚠️ 03b v1.0.33 KQ18-21 (QA18-21): "Token 5 · 1 of 2 handed to customer"
   'pass.part_handover_body': '{missing} is not ready. It stays on the Pass for this token.',
   'pass.undo_ready': 'Undo {time}',
   'pass.undo_closed': 'Too late to undo',
@@ -2915,8 +2916,13 @@ export const en = {
   // ⚠️ 03c v1.0.28 PQ16-1 (QA16-26, lead ruling): a printing station's line whose ticket is not out yet — neutral, never
   // the failure warning
   'print.tag.prints_later': 'Prints when started',
-  'print.tag.not_printed_done': 'Not printed', // ⚠️ 03b v1.0.32 KQ17-1/2 (QA17-3)
+  'print.tag.not_printed_done': 'Not printed',
+  'print.tag.no_ticket': 'No ticket · done on screen', // ⚠️ 03c v1.0.30 PQ18-15 (QA18-15) // ⚠️ 03b v1.0.32 KQ17-1/2 (QA17-3)
   'pass.unprinted.title': 'Not printed yet', // ⚠️ 03b v1.0.32 KQ17-1/2 (QA17-3)
+  'pass.due_start.title': 'Due {time} · Start now?', // ⚠️ 03b v1.0.33 KQ18-4 (QA18-4)
+  'pass.due_start.title_now': 'Not due yet · Start now?', // ⚠️ 03b v1.0.33 KQ18-4
+  'pass.due_start.body': 'It fires now: its ticket prints and the cook starts it.', // ⚠️ 03b v1.0.33 KQ18-4
+  'pass.due_start.ok': 'Start now', // ⚠️ 03b v1.0.33 KQ18-4
   'pass.unprinted.body_done': 'The cook may not know about this. Mark done anyway?', // ⚠️ 03b v1.0.32 KQ17-1/2 (QA17-3)
   'pass.unprinted.body_handover': 'The cook may not know about this. Hand over anyway?', // ⚠️ 03b v1.0.32 KQ17-1/2 (QA17-3)
   'pass.unprinted.done': 'Mark done anyway', // ⚠️ 03b v1.0.32 KQ17-1/2 (QA17-3)
@@ -5133,6 +5139,8 @@ export const en = {
   // ---- 05 v1.0.50 S5 – S9 (lane-05/simplify-s5) ----
   'billing.report.after_close': 'After close · {name} · {mode} · marked by {by}',
   'billing.report.marked_by': 'marked by {by}', // ⚠️ 05 v1.0.68 QA11-5 (R11-5)
+  'billing.report.wallets_to_verify': 'Wallets to verify', // ⚠️ 05 v1.0.79 QA18-9 (the paper's WALLETS TO VERIFY)
+  'billing.report.verify_row': 'To verify · {mode} · {name}', // ⚠️ 05 v1.0.79 QA18-9
   'billing.dayclose.step_requests': 'Requests waiting',
   'billing.dayclose.requests_one': '1 request is still waiting for an answer — answer it first',
   'billing.dayclose.requests': '{count} requests are still waiting for an answer — answer them first',
@@ -5353,7 +5361,8 @@ export const en = {
   'stage.served_by': 'Served · {name}',
   'dn.sl.group': 'Table actions',
   'dn.sl.add': 'Add',
-  'dn.sl.add_sub': 'aur 4 naan…',
+  // ⚠️ 02a v1.1.26 DN-79 (QA18-16): English mode reads English (was the Roman Urdu "aur 4 naan…"; Urdu keeps "اور 4 نان…")
+  'dn.sl.add_sub': 'Quick add…',
   'dn.sl.add_locked': '{name} is ordering',
   'dn.sl.add_view': 'view only',
   'dn.sl.serve': 'Serve',

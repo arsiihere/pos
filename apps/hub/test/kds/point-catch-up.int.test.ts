@@ -94,7 +94,7 @@ describe('[03b §6.15] point_view catch-up part (b21)', () => {
     const pass = await connect(cook.token, cook.sessionToken);
     const view = catchUpState(pass).point_view as PointViewBody;
     const details = buildLineDetails(hub.deps.db, engine(), ['A1', 'A2', 'B1']);
-    // ⚠️ 03b v1.0.12 §6.15 (STAB-5 Q5): every line carries started_at (null while waiting)
+    // ⚠️ 03b v1.0.12 §6.15 (STAB-5 Q5): every line carries started_at (null while waiting); ⚠️ 03b v1.0.33 KQ18-4: + fired_at
     expect(view).toEqual({
       point_id: 'P1',
       stations: [
@@ -107,13 +107,13 @@ describe('[03b §6.15] point_view catch-up part (b21)', () => {
           identifier: details.get('A1')!.identifier,
           placed_at: engine().orders[a]!.placed_at,
           lines: [
-            { ...details.get('A1')!, ...serve('A1'), stage: 'added', handed_over: false, started_at: null },
-            { ...details.get('A2')!, ...serve('A2'), stage: 'added', handed_over: false, started_at: null },
+            { ...details.get('A1')!, ...serve('A1'), stage: 'added', handed_over: false, started_at: null, fired_at: engine().lines.A1!.fired_at },
+            { ...details.get('A2')!, ...serve('A2'), stage: 'added', handed_over: false, started_at: null, fired_at: engine().lines.A2!.fired_at },
           ],
           ready: null,
           ...NO_PICKUP, // ⚠️ 03b v1.0.16 §6.15 (run 3 R3-B-1, R3-M-5)
         },
-        { order_id: b, identifier: details.get('B1')!.identifier, placed_at: engine().orders[b]!.placed_at, lines: [{ ...details.get('B1')!, ...serve('B1'), stage: 'added', handed_over: false, started_at: null }], ready: null, ...NO_PICKUP },
+        { order_id: b, identifier: details.get('B1')!.identifier, placed_at: engine().orders[b]!.placed_at, lines: [{ ...details.get('B1')!, ...serve('B1'), stage: 'added', handed_over: false, started_at: null, fired_at: engine().lines.B1!.fired_at }], ready: null, ...NO_PICKUP },
       ],
       takeovers: [],
     });

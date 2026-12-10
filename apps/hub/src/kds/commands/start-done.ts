@@ -7,6 +7,7 @@ import type { EventDraft, PosEvent } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { CommandCtx } from '../../commands/registry.js';
+import { guardFires } from '../../engine-host/fire-guard.js';
 import { defineCommand } from '../../commands/registry.js';
 import { commandRegistry } from '../../commands/route.js';
 
@@ -60,6 +61,16 @@ export function loadMembers(state: Readonly<EngineState>, line: EngineLine, pick
 
 const fired = (l: EngineLine): boolean => l.stage === 'added' && l.fired_at !== null;
 
+/**
+ * ⚠️ 03b v1.0.33 KQ18-4 (QA18-4, lead 10 Dec): an `added` line refused as not started says whether it has fired — an
+ * unfired one adds `fired: false` and `due_at` (its planned fire, hub ms; null when it has none), so the Pass offers
+ * "Due 1:38 · Start now?" instead of a refused action; a fired one adds `fired: true`.
+ */
+function wrongStage(line: EngineLine): DomainError {
+  const extra = line.stage !== 'added' ? {} : line.fired_at === null ? { fired: false, due_at: line.fire_ms } : { fired: true };
+  return new DomainError('ITEM_WRONG_STAGE', { order_item_id: line.order_item_id, stage: line.stage, ...extra });
+}
+
 /** The command envelope: station sessions carry actor_id null (staffId is null) and the KDS device_id (§3.2). */
 export function envelopeOf(ctx: CommandCtx, now: number): Pick<EventDraft, 'occurred_at' | 'actor_id' | 'device_id'> {
   return { occurred_at: now, actor_id: ctx.actor.staffId, device_id: ctx.actor.deviceId };
@@ -67,7 +78,8 @@ export function envelopeOf(ctx: CommandCtx, now: number): Pick<EventDraft, 'occu
 
 // ------------------------------------------------------------------------------------------- §6.1 StartItem
 
-export const StartItemPayload = z.object({ order_item_id: z.string().min(1) });
+// ⚠️ 03b v1.0.33 KQ18-4: `early: true` = the Pass's confirmed "Start now?" on a line not due yet
+export const StartItemPayload = z.object({ order_item_id: z.string().min(1), early: z.boolean().optional() });
 
 /**
  * §3.2 StartItem steps 3–6. Stage `added` and fired, else ITEM_WRONG_STAGE { stage }; `single_tap` → { stage: 'cooking' }
@@ -78,7 +90,10 @@ export const StartItemPayload = z.object({ order_item_id: z.string().min(1) });
 function startItem(ctx: CommandCtx, payload: z.infer<typeof StartItemPayload>): { events: EventDraft[]; result: { started: string[] } } {
   const now = ctx.clock.branchNow();
   const line = stationLine(ctx, payload.order_item_id, now);
-  if (!fired(line)) throw new DomainError('ITEM_WRONG_STAGE', { order_item_id: line.order_item_id, stage: line.stage });
+  if (!fired(line)) {
+    if (payload.early === true && line.stage === 'added' && line.fired_at === null && line.fire_ms !== null) return startEarly(ctx, line, now);
+    throw wrongStage(line);
+  }
   if (completionMode(ctx.state, line.station_id) === 'single_tap') throw new DomainError('ITEM_WRONG_STAGE', { order_item_id: line.order_item_id, stage: 'cooking' });
 
   const members = loadMembers(ctx.state, line, fired, now);
@@ -99,6 +114,45 @@ function startItem(ctx: CommandCtx, payload: z.infer<typeof StartItemPayload>): 
   const shift = lateStartShift(scratch(ctx.state as EngineState, others, now), line.order_item_id, now);
   if (shift !== null) events.push({ ...shift, payload: shift.payload as unknown as Record<string, unknown>, ...envelope });
   return { events, result: { started: members.map((l) => l.order_item_id) } };
+}
+
+/**
+ * ⚠️ 03b v1.0.33 KQ18-4 (QA18-4, lead 10 Dec): the Pass starts a line before its planned fire — "Due 1:38 · Start now?",
+ * confirmed. The line fires NOW with its ticket: one FireDispatched { reason: 'pulled' } (as Give me more) for it and the
+ * other unfired lines of its order at its station (one ticket per round per station, the ticket the cook would have got),
+ * through the fires guard; then the tapped line's ItemStarted (every pulled line's at a `single_tap` station, as Give me
+ * more infers it) with its stockEffects. Result { started, fired }. 0 statements + the guard's 1.
+ */
+function startEarly(ctx: CommandCtx, line: EngineLine, now: number): { events: EventDraft[]; result: { started: string[]; fired: string[] } } {
+  const state = ctx.state as EngineState;
+  const ids: string[] = [];
+  for (const id in state.lines) {
+    const l = state.lines[id]!;
+    if (l === line || (l.order_id === line.order_id && l.station_id === line.station_id && l.stage === 'added' && l.fired_at === null && l.fire_ms !== null && l.units > 0)) ids.push(id);
+  }
+  ids.sort();
+  const envelope = envelopeOf(ctx, now);
+  const fire: EventDraft = {
+    stream_type: 'station',
+    stream_id: line.station_id,
+    event_type: 'FireDispatched',
+    schema_version: 1,
+    payload: { station_id: line.station_id, order_item_ids: ids, load_id: null, due_at: now, reason: 'pulled' },
+    ...envelope,
+  };
+  const startIds = completionMode(state, line.station_id) === 'single_tap' ? ids : [line.order_item_id];
+  const starts = startIds.map(
+    (id): EventDraft => ({
+      stream_type: 'order',
+      stream_id: state.lines[id]!.order_id,
+      event_type: 'ItemStarted',
+      schema_version: 1,
+      payload: { order_item_id: id, started_at: now, source: 'tap' },
+      ...envelope,
+    }),
+  );
+  const events = [fire, ...stockEffects(state, starts).map((d): EventDraft => ({ ...envelope, ...d }) as EventDraft)];
+  return { events: guardFires(ctx.tx.db, state, events, now), result: { started: startIds, fired: ids } };
 }
 
 function scratch(state: EngineState, drafts: readonly EventDraft[], now: number): EngineState {
@@ -134,7 +188,7 @@ function doneItem(ctx: CommandCtx, payload: z.infer<typeof DoneItemPayload>): { 
   const line = stationLine(ctx, payload.order_item_id, now);
   const autoDone = completionMode(ctx.state, line.station_id) === 'auto_done';
   const doneable = (l: EngineLine): boolean => l.stage === 'cooking' || (fired(l) && (l.from_stock || autoDone));
-  if (!doneable(line)) throw new DomainError('ITEM_WRONG_STAGE', { order_item_id: line.order_item_id, stage: line.stage });
+  if (!doneable(line)) throw wrongStage(line);
   if (line.started_at !== null && payload.confirm !== true) {
     const elapsed_ms = now - line.started_at;
     if (elapsed_ms < 0.5 * line.cook_ms) {

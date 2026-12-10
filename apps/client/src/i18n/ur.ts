@@ -1407,6 +1407,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'pass.part_ready': '{all} میں سے {n} تیار',
   'pass.part_handover': '{all} میں سے {n} حوالے کریں · {missing} باقی',
   'pass.part_handover_title': '{all} میں سے {n} حوالے کریں',
+  'pass.ident_part': '{identifier} · {all} میں سے {n}', // ⚠️ 03b v1.0.33 KQ18-21
   'pass.part_handover_body': '{missing} ابھی تیار نہیں۔ یہ اسی ٹوکن کے لیے پاس پر رہے گا۔',
   'pass.undo_ready': 'واپس {time}',
   'pass.hand_over': 'حوالے کریں',
@@ -1421,7 +1422,12 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'print.tag.printed': 'پرنٹ ہوا',
   'print.tag.prints_later': 'شروع ہونے پر پرنٹ ہوگا',
   'print.tag.not_printed_done': 'پرنٹ نہیں ہوا', // ⚠️ 03b v1.0.32 KQ17-1/2 (QA17-3)
+  'print.tag.no_ticket': 'پرچی نہیں · اسکرین پر مکمل', // ⚠️ 03c v1.0.30 PQ18-15 (QA18-15); Urdu to confirm
   'pass.unprinted.title': 'ابھی پرنٹ نہیں ہوا', // ⚠️ 03b v1.0.32 KQ17-1/2 (QA17-3)
+  'pass.due_start.title': 'وقت {time} · ابھی شروع کریں؟', // ⚠️ 03b v1.0.33 KQ18-4 (QA18-4); Urdu to confirm
+  'pass.due_start.title_now': 'ابھی وقت نہیں ہوا · ابھی شروع کریں؟', // ⚠️ 03b v1.0.33 KQ18-4; Urdu to confirm
+  'pass.due_start.body': 'یہ ابھی بھیجا جائے گا: اس کی پرچی پرنٹ ہوگی اور باورچی اسے شروع کرے گا۔', // ⚠️ 03b v1.0.33 KQ18-4; Urdu to confirm
+  'pass.due_start.ok': 'ابھی شروع کریں', // ⚠️ 03b v1.0.33 KQ18-4; Urdu to confirm
   'pass.unprinted.body_done': 'ہو سکتا ہے باورچی کو اس کا پتا نہ ہو۔ پھر بھی تیار کر دیں؟', // ⚠️ 03b v1.0.32 KQ17-1/2 (QA17-3)
   'pass.unprinted.body_handover': 'ہو سکتا ہے باورچی کو اس کا پتا نہ ہو۔ پھر بھی حوالے کر دیں؟', // ⚠️ 03b v1.0.32 KQ17-1/2 (QA17-3)
   'pass.unprinted.done': 'پھر بھی تیار', // ⚠️ 03b v1.0.32 KQ17-1/2 (QA17-3)
@@ -2615,6 +2621,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   // ---- 05 v1.0.50 S5 – S9 (lane-05/simplify-s5) ----
   'billing.report.after_close': 'بند ہونے کے بعد · {name} · {mode} · نشان لگایا: {by}',
   'billing.report.marked_by': 'نشان لگایا: {by}', // ⚠️ 05 v1.0.68 QA11-5
+  'billing.report.wallets_to_verify': 'تصدیق باقی والٹ', // ⚠️ 05 v1.0.79 QA18-9
+  'billing.report.verify_row': 'تصدیق باقی · {mode} · {name}', // ⚠️ 05 v1.0.79 QA18-9
   'billing.dayclose.step_requests': 'جواب کی منتظر درخواستیں',
   'billing.dayclose.requests_one': '1 درخواست ابھی جواب کی منتظر ہے — پہلے اس کا جواب دیں',
   'billing.dayclose.requests': '{count} درخواستیں ابھی جواب کی منتظر ہیں — پہلے ان کا جواب دیں',

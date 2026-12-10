@@ -95,13 +95,17 @@ export function MoneyTrail(p: ReportProps) {
   // money and are never netted into one figure ("Payment removed Rs 500 · Cash difference −Rs 33", was "Rs 467")
   const byPerson = useMemo(() => {
     const m = new Map<string, { n: number; kinds: Map<TrailRow['kind'], number> }>();
+    // ⚠️ 05 v1.0.79 QA18-10 (lead ruling): a Comp removed counts under the person who gave that comp (its line), so the
+    // pair nets in By person ("Zain · Free item Rs 0"), never "Zain Rs 110 · Sana −Rs 110"
+    const compBy = new Map((rows ?? []).filter((r) => r.kind === 'free' && r.on !== false && r.item !== undefined).map((r) => [r.item!, r.asked.name] as const));
     for (const r of rows ?? []) {
-      const x = m.get(r.asked.name) ?? { n: 0, kinds: new Map<TrailRow['kind'], number>() };
+      const who = r.kind === 'free' && r.on === false && r.item !== undefined ? (compBy.get(r.item) ?? r.asked.name) : r.asked.name;
+      const x = m.get(who) ?? { n: 0, kinds: new Map<TrailRow['kind'], number>() };
       // ⚠️ 05 v1.0.50 QD-13 (R3-21): a service charge taken off counts against its add (on + off + on = one charge)
       // ⚠️ 05 v1.0.76 QA17-14: and a comp undone counts against the comp (Comp removed)
       const amount = (r.amount_minor ?? 0) * ((r.kind === 'service' || r.kind === 'free') && r.on === false ? -1 : 1);
       x.kinds.set(r.kind, (x.kinds.get(r.kind) ?? 0) + amount);
-      m.set(r.asked.name, { n: x.n + 1, kinds: x.kinds });
+      m.set(who, { n: x.n + 1, kinds: x.kinds });
     }
     // most entries first (the frame's order), then the day's order
     return [...m.entries()].sort((a, b) => b[1].n - a[1].n);

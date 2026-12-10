@@ -3,6 +3,7 @@
 Plan: `08d-plan.md` (Plan v1.1 box wins). Spec: `docs/specs/08_Inventory_Costing_Spec_v1.4.md` **Part D** (= 08d v1.0 + v1.0.1 patch Dp-1 – Dp-23; unchanged in 08 v1.4.1, PR #662), Part C §4.2–§4.4 (R-c `theoreticalUsage`), Part B P-5. Integration branch: **`module-08d-2`** (see Gates). Only the integrator (orchestrator session) edits this file.
 
 > **Status (owner summary, newest first):**
+> - 2026-12-10: **Z2 measured** on the owner's laptop: `theoreticalUsage` p95 154 ms (read 1 42 / read 2 55 / read 3 24 / in-memory 44), whole `CloseDailySheet` 172 ms; 08c R3 day close with / without 08c 41 / 36–40 ms; R1 bill close +2 ms. **G-21 (owner): budget 500 ms** for `theoreticalUsage` and the whole close on the pilot box (08 v1.4.3); perf limits 50 → 500 ms. 08d-2 ON at the pilot once the Z3 pilot-box check passes; roles untick (G-20) only if it fails.
 > - 2026-12-09: **08c final sync merged in** (`origin/module-08c` @ `baf5ede3` = 08c + module-02b-tk @ `5bd65b6d`; merge commit, no rebase, no force push). New CI (golden service six chunks, kiosk 6 + tablet 5 shards). Statement pins = 08c base + 2 (AD-40, accounting below). hub 0043 / cloud 0029 still free; no spec renumber. **08d-2 pilot switch = roles editor** (G-20).
 > - 2026-12-09: **08d-1 and 08d-2 BUILT.** Merged (rebase, gate green): Phase 0 #663, cl1 #665, h1 #666, cl2 #667, u0 #668, h2 #669, h3 #670, h4 #671, h5 #672, h6 #673, t1 #674, h6b #675, u1 #676, c1 #677, c2 #678, c3 #680, t2 #681, u2 (last PR, carries this board). Owner rulings G-1 – G-19; as-built AD-1 – AD-39; new flake F-1 logged. **08d-2 goes on at the pilot only after Z2 perf passes** (`theoreticalUsage` ≤ 50 ms on the owner's laptop). Acceptance map, 08 v1.4.2 as-built list, Z2 and Z3 lists at the end of this board. 08d-3 (Dp-7 corrections) not built.
 > - 2026-12-09: **merged** cl1 #665, cl2 #667, h1 #666, h2 #669, u0 #668, h3 #670 (all rebase, gate green). h4 PR next. h5, h6, t1, u1, c1, c2, c3, t2 built and reviewed (fixes in); u2 waits for u1 (close sits on the same screen). Owner rulings G-12 – G-16.
@@ -56,6 +57,7 @@ Plan: `08d-plan.md` (Plan v1.1 box wins). Spec: `docs/specs/08_Inventory_Costing
 | G-18 | once today is opened, a previous day without a sheet was unreachable from the screen (S14 "closable next morning", §6.7 edge) | (a) `closable_day` on §6.6 / (b) hint only | **(a)**: additive `closable_day { business_day_id, business_date } \| null`, +0 statements (Dp-11 day row) → AD-35 |
 | G-19 | Dp-5's "Count again for the reopened day" has no wire signal | (a) static hint / (b) additive flag | **(a)**: static line on the Close section for close-daily-sheet holders → AD-36 |
 | G-20 | no built-in switch keeps 08d-2 off at the pilot (0029 + default roles grant `close-daily-sheet` to Owner / Manager) | roles untick / default-off code / decide later | **roles untick**: no code; pilot setup unticks 'Close daily sheet' on Owner and Manager until Z2 passes (Gates row, Z3 #12) |
+| G-21 | Z2: `theoreticalUsage` p95 154 ms on the laptop vs the C19 50 ms budget | optimize / change budget / keep 08d-2 off | **budget 500 ms** (pilot box; `theoreticalUsage` p95 and the whole close), 08 v1.4.3; no optimization lane |
 
 ## As-built decisions (AD)
 
@@ -186,8 +188,8 @@ Every Part D test is mapped to the PR that pins it. Dp-7 moved **#17** and the s
 | 32 | Snapshot carries the two fields; builder count unchanged | `receiving-migration.int.test.ts`, `receiving-fields.int.test.ts`, `config-sync/inventory-key.int.test.ts` | #665, #667 |
 | 33 | One fixture per event v1 parses; strictness | `packages/events/src/events/inventory/inventory-events.test.ts` | #663 |
 | 34 | Inventory screen | `apps/client/src/features/inventory/InventoryScreen.test.tsx` | #676 |
-| 35 | Close section: missing counts, after-count rows, leftover = waste + recount (count − wasted) | `apps/client/src/features/inventory/close/CloseSection.test.tsx` | u2 PR (this board commit) |
-| 36 | G-16 (a): Close screen last-14 list (15th not listed) + detail values = sheet, labelled by `unit_cost_source` | `CloseSection.test.tsx` | u2 PR (this board commit) |
+| 35 | Close section: missing counts, after-count rows, leftover = waste + recount (count − wasted) | `apps/client/src/features/inventory/close/CloseSection.test.tsx` | #683 |
+| 36 | G-16 (a): Close screen last-14 list (15th not listed) + detail values = sheet, labelled by `unit_cost_source` | `CloseSection.test.tsx` | #683 |
 
 **08d-3 (not built, Dp-7):** #17 (corrections: out of date, `supersedes` + note, superseded costs, "costs from the first close"); the sheeted-day halves of #13, #14, #24, #26; S20.
 

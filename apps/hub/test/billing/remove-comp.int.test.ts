@@ -417,6 +417,20 @@ describe('[05 §3.14, §6.14] RemoveComp — approval path (grant requires_appro
     expect(openRemoveComp()).toEqual([]);
   });
 
+  it('[⚠️ 05 v1.0.79 QA18-10] the money trail\'s Comp removed row names the REQUESTING device (where it was asked), never the approver\'s phone that answered', async () => {
+    await start();
+    const { line } = compedLine(hub);
+    const { alert_id } = await asked({ order_item_id: line, reason_code: 'wrong_line' });
+    expect((await answer(hub, manager, alert_id, 'approve')).status).toBe(200);
+    const now = hub.clock.branchNow();
+    const res = await hub.app.inject({ method: 'GET', url: `/queries/audit-log?from=${now - 3_600_000}&to=${now + 1_000}&action=comp_removed`, headers: { authorization: `Bearer ${manager.token}`, 'x-session-token': manager.sessionToken } });
+    expect(res.statusCode, res.body).toBe(200);
+    const rows = (res.json() as { data: { entries: Array<{ action: string; device_id: string; approver_staff_id: string | null }> } }).data.entries;
+    expect(rows).toHaveLength(1);
+    expect(cashier.deviceId).not.toBe(manager.deviceId);
+    expect(rows[0]).toMatchObject({ action: 'comp_removed', approver_staff_id: STAFF.manager, device_id: cashier.deviceId });
+  });
+
   it('[05 §3.14, H7-5] reject → no event, the request closes, the comp stays', async () => {
     await start();
     const { order_id, line } = compedLine(hub);

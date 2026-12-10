@@ -30,6 +30,8 @@ export type PointLine = LineDetail &
     stage: 'added' | 'cooking' | 'done';
     handed_over: boolean;
     started_at?: number | null;
+    /** ⚠️ 03b v1.0.33 KQ18-4: when the line fired (null = not yet; absent from an older hub = unknown) */
+    fired_at?: number | null;
     load_id?: string | null;
     priority?: { since_ms?: number; minutes_late: number | null } | null;
   };

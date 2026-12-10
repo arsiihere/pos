@@ -1104,8 +1104,14 @@ describe('[05 §3.16, §6.13, B19, R-75; E2E E-4] InvoiceCredited live-only prin
     expect(line).toBeDefined();
     const parsed = JSON.parse(line!) as Record<string, unknown>;
     expect(parsed).toMatchObject({ event_id: credit!.event_id, event_type: 'InvoiceCredited', seating_id: null, reason: 'no_printer' });
-    expect(line).not.toContain('5431');
-    expect(line).not.toContain('Buyer CS');
+    // ⚠️ 05 v1.0.79 G-7: the parsed fields, not the raw line — the line's own `time` (or a ULID) can hold the digits
+    // 5431 (~1 in 1,000 runs); a masked or bare last 4 stands on its own ("****5431", "5431"), never inside a number or id
+    for (const [key, value] of Object.entries(parsed)) {
+      const text = typeof value === 'string' ? value : JSON.stringify(value);
+      expect(text, key).not.toMatch(/(^|[^0-9A-Z])5431([^0-9A-Z]|$)/);
+      expect(text, key).not.toContain(cnic);
+      expect(text, key).not.toContain('Buyer CS');
+    }
   });
 
   it('[05 §3.16] the credit-note fold is 6 statements with 1 line and with 40 lines', async () => {

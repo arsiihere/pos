@@ -417,6 +417,16 @@ describe('[02a v1.1.15 DN-22] the U3 table sheet', () => {
     act(() => m.button('Close', m.container.querySelector('[data-quick-add]')!).click());
     expect(m.container.querySelector('.dn-slots')).not.toBeNull();
   });
+
+  // ⚠️ 02a v1.1.26 DN-79 (QA18-16): in English the sub-line read "aur 4 naan…" (Roman Urdu), even on a table with no order
+  it('[02a v1.1.26 DN-79] QA18-16: in English the Add slot\'s sub-line reads "Quick add…", never Roman Urdu', async () => {
+    rounds = [];
+    const { shell } = fakeShell();
+    await render(shell);
+    const sub = m.container.querySelector('[data-quick-add-open]')?.textContent ?? '';
+    expect(sub).toBe('Quick add…');
+    expect(sub).not.toMatch(/\baur\b|naan/i);
+  });
 });
 
 // ⚠️ 02a v1.1.15 §3.13 DN-19d (desk lead 2026-12-05; tests #121 – #123): a lost hold. The pending ask is on the tablet's

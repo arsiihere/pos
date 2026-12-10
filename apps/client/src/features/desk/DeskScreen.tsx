@@ -181,6 +181,11 @@ export const ASK_ANSWER_MS = 30_000;
 export const JUMP_STILL_MS = 1_000;
 const HOLD_OFFLINE_MS = 8_000;
 const HOLD_BEAT_MS = 3_000;
+/** ⚠️ 05 v1.0.79 QA18-2 (lead ruling; restores QA6-33's 10 s over v1.0.76's 30 s): this counter's pay panel closes (its
+ *  draft kept, the hold taken again before Paid) once its last heartbeat the hub took is this old — measured by wall
+ *  clock whenever the desk looks (a tick, the page shown again, the hub back, Paid, a late heartbeat answer), never by
+ *  counting timers that fire during the outage (a background tab throttles them) */
+export const OUTAGE_CLOSE_MS = 10_000;
 /** ⚠️ 00 v1.16 CR-3 / CR-8: the frames of one commit arrive within a few ms — one re-read of the open bill per burst */
 export const LIVE_BURST_MS = 50;
 
@@ -754,7 +759,8 @@ export function DeskScreen(p: DeskScreenProps) {
    *  bill to another counter) — its method, card and code kept on this device until the hub answers again: the bill
    *  still free → the hold is taken again and the panel comes back as it was; taken or paid elsewhere → nothing comes back
    *  and the cashier is told to cancel a card charge they may have made */
-  const draftRef = useRef<{ key: string; method: DeskMethod; cardSel: string | null; code: string } | null>(null);
+  // ⚠️ 05 v1.0.79 QA18-2: the wallet and its reference are kept too (QA's Easypaisa EP000401)
+  const draftRef = useRef<{ key: string; method: DeskMethod; cardSel: string | null; code: string; wallet: string | null; reference: string } | null>(null);
   /** ⚠️ 05 v1.0.76 QA17-1: the page time the "Still taking payment?" ask showed (null: not asking); the bill whose hold
    *  was let go for want of an answer ("Payment let go · nothing was charged here", until a method is picked again) */
   const [stillAsk, setStillAsk] = useState<number | null>(null);
@@ -841,6 +847,42 @@ export function DeskScreen(p: DeskScreenProps) {
     setFlow((f) => (f?.kind === 'split' ? null : f));
     if (unanswered) setLetGo(selKey);
   };
+  /** ⚠️ 05 v1.0.79 QA18-2 / QA18-3 (lead rulings): this counter's hold, read by wall clock (the page clock), never by
+   *  counting ticks — a hidden tab's timers are throttled. In this order: the "Still taking payment?" ask unanswered for
+   *  30 s → let go; the last heartbeat the hub took 10 s old or more (an outage) → the panel closes and keeps its draft,
+   *  which takes the hold again before Paid is possible (the bill still free → back with "check it"; else "<name> is
+   *  paying this · if you charged a card, cancel that charge"); 3 min with no input → ask. True when the panel closed. */
+  const holdCheck = useRef<() => boolean>(() => false);
+  holdCheck.current = () => {
+    if (!holdingNowRef.current || holdingRef.current === null) return false;
+    const at = p.now();
+    const asking = stillAsk !== null && lastActRef.current <= stillAsk ? stillAsk : null;
+    if (stillAsk !== null && asking === null) setStillAsk(null);
+    if (asking !== null && at - asking >= ASK_ANSWER_MS) {
+      letGoNow(true);
+      return true;
+    }
+    if (!sending && at - lastBeatRef.current >= OUTAGE_CLOSE_MS) {
+      // ⚠️ 05 v1.0.74 QA6-33: the hold lapsed — the panel closes, its draft stays on this device
+      if (selKey !== null && method !== null && mixed === null) draftRef.current = { key: selKey, method, cardSel, code, wallet, reference };
+      holdingNowRef.current = false;
+      resetPay();
+      setSplitHold(null);
+      setFlow((f) => (f?.kind === 'split' ? null : f));
+      return true;
+    }
+    if (asking === null && at - lastActRef.current >= IDLE_ASK_MS) setStillAsk(at);
+    return false;
+  };
+  // ⚠️ 05 v1.0.79 QA18-2 / QA18-3: read at once when the page is shown again and when the hub is back
+  useEffect(() => {
+    const look = () => void (document.visibilityState === 'visible' && holdCheck.current());
+    document.addEventListener('visibilitychange', look);
+    return () => document.removeEventListener('visibilitychange', look);
+  }, []);
+  useEffect(() => {
+    if (!offline) holdCheck.current();
+  }, [offline]);
 
   // ⚠️ 05 v1.0.50 S2 (1): this counter starts paying — StartPaying (the hub's hold; a projected bill opens); another
   // counter's live hold → the bill freezes here (re-read: the hub's `hold`)
@@ -1358,23 +1400,18 @@ export function DeskScreen(p: DeskScreenProps) {
     // may already be paying) — closes the pay panel here; no heartbeat revives a dropped hold.
     // ⚠️ 05 v1.0.76 QA17-1: idle never closes it silently — 3 min with no key or tap asks "Still taking payment?" (the
     // heartbeat goes on); any input answers it; no answer in 30 s lets the hold go, with the notice
-    const asking = stillAsk !== null && lastActRef.current <= stillAsk ? stillAsk : null;
-    if (stillAsk !== null && asking === null) setStillAsk(null);
-    if (holdingNow && held !== null && at - lastBeatRef.current >= HOLD_TTL_MS) {
-      // ⚠️ 05 v1.0.74 QA6-33: the hold lapsed — the panel closes, its draft stays on this device
-      if (selKey !== null && method !== null && mixed === null) draftRef.current = { key: selKey, method, cardSel, code };
-      resetPay();
-      setSplitHold(null);
-      setFlow((f) => (f?.kind === 'split' ? null : f));
-    } else if (holdingNow && held !== null && asking !== null && at - asking >= ASK_ANSWER_MS) {
-      letGoNow(true);
+    // ⚠️ 05 v1.0.79 QA18-2 / QA18-3: the outage and the 3 min ask are read by wall clock (holdCheck), here and whenever
+    // the page is shown again or the hub is back
+    if (holdCheck.current()) {
+      // the panel closed (outage) or was let go
     } else if (holdingNow && held !== null && at - lastBeatRef.current >= HOLD_BEAT_MS && !beatBusy.current) {
-      if (asking === null && at - lastActRef.current >= IDLE_ASK_MS) setStillAsk(at);
       beatBusy.current = true;
       void data.startPaying({ bill_ref: { bill_id: held } }).then((r) => {
         beatBusy.current = false;
-        if (r.ok) lastBeatRef.current = p.now();
-        else if (r.error.kind === 'api' && r.error.code === 'BILL_HELD_ELSEWHERE') void reread({ live: true });
+        // ⚠️ 05 v1.0.79 QA18-2: a heartbeat the hub answers only after a 10 s+ outage never makes the old panel live
+        // again (QA: the panel "simply became live again") — it closes and the hold is taken again ("check it")
+        if (r.ok && !holdCheck.current()) lastBeatRef.current = p.now();
+        else if (!r.ok && r.error.kind === 'api' && r.error.code === 'BILL_HELD_ELSEWHERE') void reread({ live: true });
       });
     }
     // ⚠️ 05 v1.0.74 QA6-33: a lapsed hold's draft — StartPaying again each second until the hub answers: taken → the
@@ -1403,7 +1440,9 @@ export function DeskScreen(p: DeskScreenProps) {
         setMethod(draft.method);
         setCardSel(draft.cardSel);
         setCode(draft.code);
-        setCodeBack(draft.code !== '');
+        setWallet(draft.wallet);
+        setReference(draft.reference);
+        setCodeBack(draft.code !== '' || draft.reference !== '');
       });
     }
     if (frozen && tick > 0 && tick % 2 === 0) void reread(); // QA6-28: the holder's heartbeat, read every 2 s
@@ -1586,6 +1625,8 @@ export function DeskScreen(p: DeskScreenProps) {
     const left = unsent.current !== null && unsent.current.key === selKey ? unsent.current : null;
     if (left !== null) return sendPay(o, left, bill.splits.find((x) => x.split_no === left.split_no) ?? null);
     if (methodMode === null && o.settled !== true) return;
+    // ⚠️ 05 v1.0.79 QA18-2: never on a hold an outage may have lost — the panel closes and the hold is taken again first
+    if (holdCheck.current()) return;
     // ⚠️ 05 v1.0.50 S2: never on a bill another counter is taking payment for
     if (frozenRef.current) return;
     if (whyKey !== null) return setErr(dt(whyKey));
@@ -1816,8 +1857,20 @@ export function DeskScreen(p: DeskScreenProps) {
     // (the list may not have heard of a hold taken a moment ago); none free → say so, nothing opens
     const skip = new Set<string>();
     const all = waitingRows();
+    // ⚠️ 05 v1.0.79 QA18-11: nothing free on the list as read → the hub's list now, once (a bill asked a moment ago, its
+    // frame not read yet, opens on this Enter — never a dropped Enter)
+    let fresh = false;
+    const fromHub = async (): Promise<DeskRow | null> => {
+      fresh = true;
+      const r = await data.openBills();
+      if (!r.ok) return null;
+      void loadRows();
+      const g = groupRows(r.data.bills);
+      return [...g.asked, ...g.manager, ...g.yesterday].find((x) => !skip.has(rowKey(x)) && !heldElsewhere(x.hold)) ?? null;
+    };
     const pick = async (): Promise<void> => {
-      const n = nextRow(skip);
+      let n = nextRow(skip);
+      if (n === null && !fresh) n = await fromHub();
       if (n === null) {
         if (skip.size > 0) {
           setBill(null);
@@ -2514,7 +2567,7 @@ export function DeskScreen(p: DeskScreenProps) {
         wallet={wallet}
         reference={reference}
         qrImage={qrMode !== null ? (p.qrImage?.(qrMode) ?? null) : null}
-        err={err ?? (whyKey !== null ? dt(whyKey) : junk ? t('billing.desk.only_alnum') : null)}
+        err={err ?? (whyKey !== null ? dt(whyKey) : junk ? t('billing.desk.only_alnum') : codeBack ? t('billing.desk.code_back') : null)}
         locked={whyKey !== null || junk}
         sending={sending}
         onMethod={pickMethod}

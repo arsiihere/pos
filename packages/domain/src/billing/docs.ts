@@ -182,7 +182,13 @@ export function groupDocLines(lines: readonly DocLine[]): DocLine[] {
   return groupByPartOf(lines, keyOf).map((g) => {
     const first = g[0]!;
     if (g.length === 1) return first;
-    return { ...first, units: g.reduce((n, l) => n + l.units, 0), amount_minor: g.reduce((n, l) => n + l.amount_minor, 0) };
+    const units = g.reduce((n, l) => n + l.units, 0);
+    const amount_minor = g.reduce((n, l) => n + l.amount_minor, 0);
+    // ⚠️ 05 v1.0.79 QA18-25: parts with a share ("1/2 of 1") name the share of the WHOLE line ("1/2 of 2 Paye 650"),
+    // never the first part's text over the summed money ("1/2 of 1 Paye 650")
+    if (first.units_text === undefined) return { ...first, units, amount_minor };
+    const share = shareText(units, first.unit_price_minor, amount_minor);
+    return { name: first.name, unit_price_minor: first.unit_price_minor, part_of: first.part_of, ...(first.options === undefined ? {} : { options: first.options }), ...share, amount_minor };
   });
 }
 
@@ -363,7 +369,7 @@ function linesSum(t: Totals): number {
   return t.subtotal_minor - t.discount_minor + t.service_charge_minor + added.reduce((a, x) => a + x.tax_minor, 0);
 }
 
-function totalBlocks(t: Totals, money: Money, o: { rounding: boolean } = { rounding: true }): DocBlock[] {
+function totalBlocks(t: Totals, money: Money, o: { rounding: boolean; share?: boolean } = { rounding: true }): DocBlock[] {
   const { cols, m } = money;
   const added = t.inclusive === null ? t.taxes : taxRows(t.inclusive.service_charge_taxes);
   const suffix = t.inclusive === null ? '' : ' on service charge';
@@ -376,7 +382,7 @@ function totalBlocks(t: Totals, money: Money, o: { rounding: boolean } = { round
   const shownRounding = t.rounding_minor - (svc - t.service_charge_minor) + (disc - t.discount_minor);
   const between: DocBlock[] = [
     ...(t.discount_minor !== 0 ? kv('Discount', m(-disc), cols) : []),
-    ...(t.service_charge_minor !== 0 ? kv('Service charge', m(svc), cols) : []),
+    ...(t.service_charge_minor !== 0 ? kv(o.share === true ? 'Service charge (share)' : 'Service charge', m(svc), cols) : []), // ⚠️ 05 v1.0.79 QA18-24
     ...added.flatMap((x) => kv(rowLabel(x) + suffix, m(x.tax_minor), cols)),
     ...(o.rounding && shownRounding !== 0 ? kv('Rounding', m(shownRounding, { signed: true }), cols) : []),
   ];
@@ -626,6 +632,9 @@ export interface ReceiptDocInput {
   credits?: ReadonlyArray<{ ref: string; amount_minor: number }>;
   /** ⚠️ 05 v1.0.69 DQ2-1: each invoice line's plain options by `order_item_id` (read from the order lines; the invoice
    *  event carries none); absent = none */
+  /** ⚠️ 05 v1.0.79 QA18-24: the invoice is one part of a split bill — its service charge is its share of the bill's one
+   *  charge (the remainder method, so the parts sum to the bill), printed "Service charge (share)"; absent = not split */
+  split_part?: boolean;
   line_options?: LineOptions;
 }
 
@@ -724,13 +733,19 @@ function shareUnits(l: { units: number; unit_price_minor: number; base_minor: nu
   const full = l.units * l.unit_price_minor;
   if (l.unit_price_minor <= 0 || l.base_minor === full || l.base_minor <= 0) return { units: l.units };
   if (l.base_minor % l.unit_price_minor === 0) return { units: l.base_minor / l.unit_price_minor };
-  // ⚠️ 05 v1.0.76 QA17 NIT 41: the share of the WHOLE line, named with it ("1/2 of 2 Paye"): "1/2 Paye 650" read as half
-  // a Paye for 650
+  return shareText(l.units, l.unit_price_minor, l.base_minor);
+}
+
+/** ⚠️ 05 v1.0.76 QA17 NIT 41: the share of the WHOLE line, named with it ("1/2 of 2 Paye"): "1/2 Paye 650" read as half
+ *  a Paye for 650; ⚠️ 05 v1.0.79 QA18-25: also a grouped line in parts */
+function shareText(units: number, unit_price_minor: number, amount_minor: number): { units: number; units_text?: string } {
+  const full = units * unit_price_minor;
+  if (unit_price_minor <= 0 || amount_minor <= 0 || amount_minor === full) return { units };
   const gcd = (a: number, b: number): number => (b === 0 ? a : gcd(b, a % b));
-  const g = gcd(l.base_minor, full);
-  const num = l.base_minor / g;
+  const g = gcd(amount_minor, full);
+  const num = amount_minor / g;
   const den = full / g;
-  return den <= 12 ? { units: l.units, units_text: `${num}/${den} of ${l.units}` } : { units: l.units };
+  return den <= 12 ? { units, units_text: `${num}/${den} of ${units}` } : { units };
 }
 
 const invoiceLines = (invoice: FiscalInvoiceFields, options: LineOptions = {}): DocLine[] =>
@@ -799,7 +814,7 @@ export function buildReceiptDoc(input: ReceiptDocInput, ctx: DocContext): Doc {
     { rule: true },
     ...lineBlocks(invoiceLines(invoice, input.line_options), money),
     { rule: true },
-    ...totalBlocks(totals, money),
+    ...totalBlocks(totals, money, { rounding: true, share: input.split_part === true }),
     ...kv('TOTAL', money.total(invoice.total_minor), cols, { bold: true, w: 2, h: 2 }),
     ...memoBlocks(totals, money),
     // ⚠️ 05 v1.0.54 QA5-56 (R5-56): the credit notes issued against this invoice (a reprint after a return)
@@ -832,6 +847,9 @@ export interface CreditNoteDocInput {
    *  the bill was reopened, no money moved ("Bill reopened"). Absent = `return`. */
   cause?: 'return' | 'reopen';
   /** ⚠️ 05 v1.0.69 DQ2-1: as {@link ReceiptDocInput.line_options} */
+  /** ⚠️ 05 v1.0.79 QA18-24: the invoice is one part of a split bill — its service charge is its share of the bill's one
+   *  charge (the remainder method, so the parts sum to the bill), printed "Service charge (share)"; absent = not split */
+  split_part?: boolean;
   line_options?: LineOptions;
   /** ⚠️ 05 v1.0.71 QA13-20: a return's give-back once paid out — who asked for the return and who paid the cash out
    *  ("Return by Sana, paid out by Ali" — ASCII on paper); absent = not paid out yet (the first print, at the credit) */
@@ -861,7 +879,7 @@ export function buildCreditNoteDoc(input: CreditNoteDocInput, ctx: DocContext): 
     { rule: true },
     ...lineBlocks(invoiceLines(invoice, input.line_options), money),
     { rule: true },
-    ...totalBlocks(totals, money),
+    ...totalBlocks(totals, money, { rounding: true, share: input.split_part === true }),
     ...kv('TOTAL CREDIT', money.total(invoice.total_minor), cols, { bold: true, w: 2, h: 2 }),
     ...memoBlocks(totals, money),
     // ⚠️ 05 v1.0.54 QA5-56 (R5-56; S8): a return's money goes back as cash from the drawer; ⚠️ 05 v1.0.57 P5 (R6-18): a
