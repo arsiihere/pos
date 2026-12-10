@@ -1,6 +1,6 @@
-// 08 v1.4 Part D §6.7 CloseDailySheet with Dp-5 ("one day is ≈ 50 ms on the pilot box (C19 budget), so a morning close
-// no longer freezes the till"), Part C C19 (`theoreticalUsage` ≤ 50 ms); 08d board Gates "Z2 perf": 08d-2 goes on at the
-// pilot only after this row passes on the owner's laptop. 08d plan c1.
+// 08 v1.4 Part D §6.7 CloseDailySheet with Dp-5, Part C C19. ⚠️ 08 v1.4.3 (owner 2026-12-10): budget 500 ms on the pilot
+// box for `theoreticalUsage` (p95) and for the whole CloseDailySheet (was 50 ms; Z2 on the owner's laptop measured 154 ms /
+// 172 ms). 08d board Gates "Z2 perf". 08d plan c1.
 //
 // 03a AD-32: wall-clock bounds, so this file runs only in the clean measurement (`pnpm test:perf`, project perf-hub, real
 // disk), never in the normal gate (apps/hub/vitest.config.ts excludes test/**/*.perf.test.ts); never in CI or the cloud.
@@ -9,9 +9,8 @@
 // Fixture: fixtures/peak-day.ts loadPeakDay (the 03a peak day of seed 7, every bill closed) with the peak inventory's
 // eleven ingredients ticked as A-items, the day closed (CloseBusinessDay), every A-item counted on it (one RecordCount,
 // the day's frozen set). Recorded:
-//  - Z2-a: `theoreticalUsage` as the close calls it (the day, `count_seq_by_item` of every A-item) — p95 ≤ 50 ms;
-//  - Z2-b: the whole CloseDailySheet through the hub pipeline (one sample: a day closes once) — recorded for the board,
-//    no spec budget beyond the C19 share.
+//  - Z2-a: `theoreticalUsage` as the close calls it (the day, `count_seq_by_item` of every A-item) — p95 ≤ 500 ms;
+//  - Z2-b: the whole CloseDailySheet through the hub pipeline (one sample: a day closes once) — ≤ 500 ms (08 v1.4.3).
 import { tmpdir } from 'node:os';
 import { performance } from 'node:perf_hooks';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -21,7 +20,8 @@ import { branchConfig, swapBranchConfig } from '../../src/sync/branch-config-hol
 import { post } from '../billing/fixtures';
 import { loadPeakDay, peakInventory, readyToCloseDay, useInventory, type PeakDay } from './fixtures/peak-day';
 
-const USAGE_MS = 50; // C19 / Dp-5: theoreticalUsage ≤ 50 ms on the pilot box at the 03a peak day
+const USAGE_MS = 500; // C19 / Dp-5 (08 v1.4.3): theoreticalUsage ≤ 500 ms (p95) on the pilot box at the 03a peak day
+const CLOSE_MS = 500; // 08 v1.4.3: the whole CloseDailySheet ≤ 500 ms on the pilot box (one sample)
 const WARM_UP = 3;
 const SAMPLES = 31;
 const HOOK_MS = 3_600_000; // a watchdog for the day's load, not a bound
@@ -61,7 +61,7 @@ describe('[08d #16 perf, Z2] CloseDailySheet on the 03a peak day', () => {
     await peak?.kit.hub.close();
   });
 
-  it(`[08d #16 perf Z2-a, C19] theoreticalUsage as the close calls it ≤ ${USAGE_MS} ms (p95); then the whole close recorded`, async () => {
+  it(`[08d #16 perf Z2-a, C19] theoreticalUsage as the close calls it ≤ ${USAGE_MS} ms (p95); then the whole close ≤ ${CLOSE_MS} ms`, async () => {
     expect(branchConfig()).not.toBeNull();
     const seqs = new Map(
       (db().prepare('SELECT stock_item_id, seq FROM inventory_counts WHERE business_day_id = ?').all(peak.business_day_id) as Array<{ stock_item_id: string; seq: number }>).map((r) => [r.stock_item_id, r.seq]),
@@ -92,5 +92,6 @@ describe('[08d #16 perf, Z2] CloseDailySheet on the 03a peak day', () => {
         `${SAMPLES} samples (ms) ${row(totals)}; CloseDailySheet (HTTP, one sample) ${closeMs.toFixed(2)} ms\n`,
     );
     expect(pctl(totals, 0.95)).toBeLessThanOrEqual(USAGE_MS);
+    expect(closeMs).toBeLessThanOrEqual(CLOSE_MS);
   }, HOOK_MS);
 });
