@@ -243,6 +243,19 @@ export interface StaffAppProps {
 
 /** ⚠️ 05 v1.0.55 QA5-13 (R5-13): the phone screens no floating alert card ever covers */
 export const PHONE_NO_FLOAT: ReadonlySet<string> = new Set(['/requests', '/approve', '/to-verify', '/inbox', '/day-close', '/trail', '/days', '/reports', '/manager', '/shift', '/bills', '/bill', '/audit', '/devices', '/test-alert']);
+/** ⚠️ 01d v1.3.31 (QA19-20): the phone screens that list the open requests themselves (the request is on screen) */
+const PHONE_REQUEST_LISTS: ReadonlySet<string> = new Set(['/requests', '/approve', '/inbox']);
+
+/**
+ * ⚠️ Changed by 01d v1.3.31 (QA19-20, lead ruling; was R5-13: none on those screens): on a phone an URGENT request (every
+ * request kind is urgent, 05 R-49 / 04) shows its card on every screen, the Manager tools pages too ("To verify": a
+ * Rs 914 refund request only changed the badges) — except the lists that show the request itself. Other cards stay off
+ * the R5-13 screens. Rows as given elsewhere.
+ */
+export function phoneBannerRows<T extends { family: string }>(rows: readonly T[], path: string, phoneLike: boolean): readonly T[] {
+  if (!phoneLike || !PHONE_NO_FLOAT.has(path)) return rows;
+  return PHONE_REQUEST_LISTS.has(path) ? [] : rows.filter((r) => r.family === 'urgent');
+}
 
 export function StaffApp(props: StaffAppProps | { device?: undefined; utcOffsetMs?: number }) {
   const route = useHashRoute();
@@ -1702,10 +1715,10 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     // themselves (it still sounds, the badge counts it); a waiter's call cards on the table / order screens stay (01d)
     // ⚠️ 01d v1.3.31 (QA19-11): on a tablet or a phone no card floats over an open table sheet / order view (it sat over
     // the floor chips and tiles beside the sheet); it still sounds and counts in the Inbox, and shows once the sheet closes
-    me !== null && opened === null && !switching && !((phone || device.type === 'phone') && PHONE_NO_FLOAT.has(path)) && !((phone || device.type === 'phone' || device.type === 'tablet') && (staffRoute.name === 'table' || staffRoute.name === 'order_view')) ? (
+    me !== null && opened === null && !switching && !((phone || device.type === 'phone') && PHONE_NO_FLOAT.has(path) && phoneBannerRows(freshBanners, path, true).length === 0) && !((phone || device.type === 'phone' || device.type === 'tablet') && (staffRoute.name === 'table' || staffRoute.name === 'order_view')) ? (
       // ⚠️ 01d v1.3.29 #134 (QA18-1): a phone — by its size or its device (Imran's phone in a wide window) — shows one card
       // ⚠️ 01d v1.3.31 (QA19-11): a tablet too (waiters' tablets and the Pass): one card, the rest in "{n} more new"
-      <Banners banners={freshBanners} nowMs={nowMs} lockOnly={false} variant={phone ? 'phone' : portrait ? 'wide' : 'side'} single={phone || device.type === 'phone' || device.type === 'tablet'} counterScreens={profileScreens} onOpen={(r) => tap(r, 'banner')} onOpenInbox={() => navigate('/inbox')} />
+      <Banners banners={phoneBannerRows(freshBanners, path, phone || device.type === 'phone')} nowMs={nowMs} lockOnly={false} variant={phone ? 'phone' : portrait ? 'wide' : 'side'} single={phone || device.type === 'phone' || device.type === 'tablet'} counterScreens={profileScreens} onOpen={(r) => tap(r, 'banner')} onOpenInbox={() => navigate('/inbox')} />
     ) : null;
   const body = (
     <div key={lang} className={`pu v-brand staff${phone ? ' phone' : ''}`} lang={lang} dir={lang === 'ur' ? 'rtl' : 'ltr'} data-theme="light">

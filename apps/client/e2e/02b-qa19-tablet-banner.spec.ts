@@ -219,3 +219,46 @@ for (const view of [
     });
   }
 }
+
+// ⚠️ 01d v1.3.31 (QA19-20): an urgent request reached Imran's phone while he was on "To verify" — only the badges changed.
+// On a phone an urgent request shows its card on every screen, the Manager tools pages too.
+for (const view of [
+  { name: 'the QA window 1568×711', viewport: { width: 1568, height: 711 } },
+  { name: 'a 390×844 phone', viewport: { width: 390, height: 844 } },
+]) {
+  test(`[QA19-20; 01d v1.3.31] Imran's phone on To verify (${view.name}): an urgent request shows its card`, async ({ browser }) => {
+    const s = await ui.screenOn(browser, g.baseURL, g.imranPhone, { viewport: view.viewport });
+    const open: string[] = [];
+    try {
+      await ui.signIn(s.page, PEOPLE.imran.name, PEOPLE.imran.pin, view.viewport.width <= 760);
+      for (const path of ['/to-verify', '/day-close']) {
+        await s.page.evaluate((p) => (window.location.hash = `#${p}`), path);
+        await s.page.waitForTimeout(500);
+        const ask = raise({
+          kind: 'petty_cash',
+          subject: { stream_type: 'shift', stream_id: id('SH') },
+          target: { kind: 'answerers' },
+          values: { entry_id: id('PE'), kind: 'drop', shift_id: id('SH'), amount_minor: 914_00, category_id: null, has_paid_to: false, advance_staff_id: null, has_note: false, bag_no: 'BAG-9' },
+          details: { amount: 914_00, reason: 'drop', identifier: 'BAG-9', expected_minor: 914_00 } as AlertDetails,
+          display: { kind_label_key: 'alert.cash_drop.lock', table_code: null, point_code: null, requester_name: PEOPLE.sana.name, device_name: null },
+          dedupe_key: `petty:${id('cmd')}`,
+          requester_staff_id: PEOPLE.sana.staff_id,
+          request: {},
+        });
+        open.push(ask);
+        await expect(s.page.locator(`.abns [data-alert="${ask}"]`), `${path}: the urgent card`).toBeVisible({ timeout: 15_000 });
+        closeAlert(ask);
+        await expect(s.page.locator(`.abns [data-alert="${ask}"]`)).toHaveCount(0, { timeout: 15_000 });
+      }
+    } finally {
+      for (const a of open) {
+        try {
+          closeAlert(a);
+        } catch {
+          /* already closed */
+        }
+      }
+      await s.context.close();
+    }
+  });
+}
