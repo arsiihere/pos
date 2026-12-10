@@ -26,6 +26,13 @@ describe('[02a v1.1.17 DN-43] nothing on the dine floor is clipped', () => {
     expect(code).toMatch(/-webkit-line-clamp: 2/);
   });
 
+  it('[02a QA19-26] a tile name breaks between words only ("Family / 1", never "Famil / y 1")', () => {
+    const code = blocks('.dn-t__code').join(';');
+    expect(code).not.toMatch(/overflow-wrap: anywhere/);
+    expect(code).not.toMatch(/word-break: break-all/);
+    expect(code).toMatch(/overflow-wrap: normal/);
+  });
+
   it('[02a v1.1.17 DN-43] the tile number and its label wrap ("No order 15 min", never "15 mi")', () => {
     const n = blocks('.dn-t__n').join(';');
     expect(n).not.toMatch(/white-space: nowrap/);
