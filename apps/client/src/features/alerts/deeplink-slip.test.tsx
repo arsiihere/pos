@@ -129,7 +129,7 @@ const slipRow = (over: Record<string, unknown> = {}) =>
     answers: ['accept', 'decline'],
     needs_pin: 'never',
     lock: { kind_label_key: 'alert.slip_warning.lock', table_code: '4', point_code: null, requester_name: null },
-    card: { kind_label_key: 'alert.slip_warning.card', table_code: '4', point_code: null, requester_name: null, device_name: null, details: { minutes_late: 6, lines: [{ name: 'Naan', quantity: 1, state: 'done' }] } }, // 01d v1.3.31 PQ19-13: a ready line, so Send / Wait show
+    card: { kind_label_key: 'alert.slip_warning.card', table_code: '4', point_code: null, requester_name: null, device_name: null, details: { minutes_late: 6, lines: [{ name: 'Naan', quantity: 1, state: 'done' }] } }, // 01d v1.3.31 QA19-13: a ready line, so Send / Wait show
     target: SLIP_T,
     ...over,
   });
@@ -335,7 +335,7 @@ describe('[01d v1.3.2 §3.13.2 rule 4 slip_warning (M3)] in the staff shell', ()
     await flush(4);
     expect(window.location.hash).toMatch(/^#\/tables\/T4\?seating_id=S4/);
     expect(m.container.querySelector('[aria-modal="true"]:not([data-route-sheet])')).not.toBeNull();
-    expect(m.button("Send what's ready")).toBeTruthy(); // 01d v1.3.31 PQ19-13: was Accept
+    expect(m.button("Send what's ready")).toBeTruthy(); // 01d v1.3.31 QA19-13: was Accept
   });
 
   it('[01d #85] (c) the order never shows on the screen: AnswerSheet opens after the arrival wait', async () => {
@@ -364,7 +364,7 @@ describe('[01d v1.3.2 §3.13.2 rule 4 slip_warning (M3)] in the staff shell', ()
     expect(m.container.querySelector('[aria-modal="true"]:not([data-route-sheet])')).toBeNull();
   }, 10_000);
 
-  it('[01d #85] (b) takeaway: #/orders/<id>, the order block glows, AnswerSheet (Wait / Send ready, 01d v1.3.31 PQ19-13) on top, and the answer is sent', async () => {
+  it('[01d #85] (b) takeaway: #/orders/<id>, the order block glows, AnswerSheet (Wait / Send ready, 01d v1.3.31 QA19-13) on top, and the answer is sent', async () => {
     const { h, m } = await shell([slipRow()], () => reply(200, { data: body({ order_type: 'takeaway', seating_id: null }) }));
     m.click(m.container.querySelector('[data-alert="A-SLIP"]'));
     await flush(8);

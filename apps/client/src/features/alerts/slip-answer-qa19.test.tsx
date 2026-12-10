@@ -4,7 +4,7 @@ import { flush, mount, reply, type Mounted } from '../../../test/dom';
 import { createAnswerSender, type HubLink } from './answer';
 import { AnswerSheet } from './AnswerSheet';
 
-// 01d v1.3.31 PQ19-13 (QA19-13): a "Running late" notice offers only what does something. Accept releases the slip's
+// 01d v1.3.31 QA19-13 (QA19-13): a "Running late" notice offers only what does something. Accept releases the slip's
 // ready (`done`) lines (03a planRelease); with nothing ready it did nothing ("Accept just removes it"). So: with a ready
 // line, "Wait" / "Send what's ready" (the late card's words); with none, only Close.
 
@@ -34,7 +34,7 @@ function sheet(states: Array<'added' | 'cooking' | 'done'>) {
   return { fetch, labels };
 }
 
-describe('[01d v1.3.31 PQ19-13] the slip notice offers only actions that do something', () => {
+describe('[01d v1.3.31 QA19-13] the slip notice offers only actions that do something', () => {
   it('nothing ready: no Accept / Decline, only Close', () => {
     const s = sheet(['added', 'cooking']);
     expect(s.labels()).not.toContain('Accept');

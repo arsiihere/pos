@@ -66,7 +66,7 @@ const LABEL: Record<Decision, string> = {
 };
 
 /**
- * ⚠️ 01d v1.3.31 PQ19-13 (QA19-13): a slip ("Running late") offers only what does something. Accept releases the
+ * ⚠️ 01d v1.3.31 QA19-13 (QA19-13): a slip ("Running late") offers only what does something. Accept releases the
  * slip's ready (`done`) lines (03a planRelease), so it shows as "Send what's ready" / "Wait" (the late card's words)
  * only while a line is ready; with none, the sheet shows the facts and Close.
  */
