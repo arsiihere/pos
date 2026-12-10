@@ -334,7 +334,8 @@ test('[02b v1.0.41 QA7-13 R7-13] a round refused offline shows its notice while 
     await tab.context.setOffline(false);
     const notice = tab.page.locator('[data-queued-paid]');
     await expect(notice).toContainText(table, { timeout: 30_000 });
-    await expect(notice).toContainText('This bill was paid');
+    // ⚠️ 02b v1.0.55 DN-B68 (QA19-33, owner copy): "<table>'s bill was paid before this round reached the kitchen · … not sent"
+    await expect(notice).toContainText(`${table}'s bill was paid before this round reached the kitchen`);
 
     // the table gets a new bill elsewhere (the desk / another waiter): money is due again — the notice is gone
     const other = runId('QA7-R3');
