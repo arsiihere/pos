@@ -1062,7 +1062,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'busy.title': '{name} آرڈر لے رہے ہیں',
   // not on a frame (needs native review, 02a/urdu-todo.md): the lock / alert keys (01d labels test) and the Q-18 reasons
   'lock.released_by': 'آپ کی میز {table} {name} نے چھوڑ دی',
-  'lock.released_ttl': 'آپ کی میز {table} {n} منٹ کچھ نہ کرنے پر چھوٹ گئی',
+  'lock.released_ttl': 'آپ کی میز {table} · ⁨{n}⁩ منٹ کچھ نہ کرنے پر چھوٹ گئی', // ⚠️ 05 v1.0.80 QA19-17: the count apart from the table ("T2 5" read "T25")
   'lock.holder_changed': 'اب یہ میز {name} کے پاس ہے',
   'lock.other_device': 'دوسرے آلے پر کھل گئی',
   'lock.keep_draft': 'ڈرافٹ رکھیں',
@@ -1199,6 +1199,10 @@ export const ur: Partial<Record<MessageKey, string>> = {
   // 22c: needs native review
   'bill.asked': 'بل مانگ لیا',
   'clean.label': 'صفائی',
+  // ⚠️ 05 v1.0.80 QA19-17: the clean dialog was English on the Urdu screens
+  'clean.title': '{table} صاف کر دیں؟',
+  'clean.body': 'میز خالی ہو جائے گی۔',
+  'clean.anyway_body': 'پھر بھی صاف کریں؟ اس کا آرڈر اس کی سکرین پر ڈرافٹ رہے گا۔ {table} خالی ہو جائے گی۔',
   'clean.open_orders': '{table} پر ابھی {n} آرڈر ہیں۔ پہلے بل ادا ہونا چاہیے۔',
   'tables.retry': 'دوبارہ کوشش کریں',
   // ---- lane D (02a client) ----
@@ -2002,6 +2006,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'v.print': 'ٹوکن پرنٹ',
   'takeaway.slip.printing': 'پرچی پرنٹ ہو رہی ہے', // not in strings-table.md; Urdu to confirm
   'takeaway.slip.printed': 'سلپ پرنٹ ہو گئی',
+  'billing.print.printed': '{printer} پر پرنٹ ہو گیا', // ⚠️ 05 v1.0.80 QA19-17: "Printed on Counter printer" was English
   'takeaway.slip.not_printed_on': 'سلپ پرنٹ نہیں ہوئی · {printer} — سلپ پرنٹ کریں',
   'takeaway.slip.not_printed': 'پرچی پرنٹ نہیں ہوئی — پرچی پرنٹ کریں', // not in strings-table.md; Urdu to confirm
   'takeaway.slip.no_printer': 'پرچی کا پرنٹر نہیں لگا — ٹوکن اسکرین پر ہے', // not in strings-table.md; Urdu to confirm
@@ -2920,8 +2925,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.prom.karahi_s': 'نان رُکا ہے — کڑاہی قریب ہو تو بھیجیں۔',
   // ⚠️ 02b v1.0.45 DN-B38 (QA2 D2-7 / D2-8): a plain held round waits (not a naan round)
   'dn.prom.held_s': '{n} منٹ میں · ایک راؤنڈ رُکا ہے',
-  'dn.sv.all': 'سب {n} {c} کو دے دیے',
-  'dn.sv.done': '{n} {c} کو دے دیے',
+  'dn.sv.all': '{c} · سب ⁨{n}⁩ دے دیے', // ⚠️ 05 v1.0.80 QA19-17: "Family 1 · 3", never "Family 13"
+  'dn.sv.done': '{c} · ⁨{n}⁩ دے دیے', // ⚠️ 05 v1.0.80 QA19-17: "Family 1 · 3", never "Family 13"
   'dn.sv.weigh': 'پہلے وزن کریں — پھر سرو کریں',
   'dn.bl.ask': 'بل مانگیں',
   'dn.bl.asked_toast': '{c} کا بل مانگا',
