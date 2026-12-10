@@ -168,7 +168,7 @@ for (const view of [
   { name: 'a 1280×800 tablet', viewport: { width: 1280, height: 800 } },
 ]) {
   for (const lang of ['en', 'ur'] as const) {
-    test(`[QA19-11; 01d v1.3.31] Bilal's tablet (${view.name}, ${lang}): one card, never over floor chips, tiles or an open sheet`, async ({ browser }) => {
+    test(`[QA19-11; 01d v1.3.31] Bilal's tablet (${view.name}, ${lang}): one card, never over floor chips, tiles or an open sheet's buttons`, async ({ browser }) => {
       const s = await ui.screenOn(browser, g.baseURL, g.tablet1, { viewport: view.viewport });
       const open: string[] = [];
       try {
@@ -196,16 +196,11 @@ for (const view of [
         await ui.openTable(s.page, 'T1', floorOf('T1'));
         const fresh = foodReady('T6');
         open.push(fresh);
-        // nothing floats over the sheet or beside it (over the floor's chips and tiles) …
-        await s.page.waitForTimeout(1_500);
-        await expect(s.page.locator('.abns .abn[data-alert]')).toHaveCount(0);
-        // … it shows once the sheet closes, on the floor, alone and over nothing
-        await s.page.evaluate((f) => (window.location.hash = `#/tables?floor=${f}`), floorOf('T1'));
-        await expect(ui.sheet(s.page)).toHaveCount(0);
-        await record(s.page, 'T1');
-        await expect(s.page.locator(`.abns [data-alert="${fresh}"]`)).toBeVisible({ timeout: 5_000 });
+        // one card, over none of the sheet's buttons and none of the floor's chips or tiles beside it
+        await record(s.page, 'T2');
+        await expect(s.page.locator(`.abns [data-alert="${fresh}"]`)).toBeVisible({ timeout: 15_000 });
         await expect.poll(async () => (await rec(s.page)).frames.length, { timeout: 20_000 }).toBeGreaterThan(20);
-        checkFrames((await rec(s.page)).frames, `${view.name} ${lang} · after the sheet`);
+        checkFrames((await rec(s.page)).frames, `${view.name} ${lang} · a table's sheet open`);
       } finally {
         for (const a of open) {
           try {

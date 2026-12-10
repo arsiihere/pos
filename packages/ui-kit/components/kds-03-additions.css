@@ -251,3 +251,6 @@
 
 /* ⚠️ 03b v1.0.33 KQ18-6 (QA18-6): a Pass card that left within 1 s of a tap leaves its gap (height set from the card) */
 .pc.pc--gap { visibility: hidden; pointer-events: none; }
+/* ⚠️ 01d v1.3.31 (QA19-11): a table's sheet open over the tablet floor — the stack at the dimmed floor's bottom, off the
+   floor chips and the first tiles (it sat over them), never on the sheet (QA17 G-6); was top 92px (pulse-dine.css #133) */
+.pu.staff:has(main.dn-floor:not(.dn-floor--p)):has(.scrim--route):has(section.tv[data-route-sheet]) .abns:not(.abns--phone):not(.abns--wide) { top: auto !important; bottom: 16px; }
