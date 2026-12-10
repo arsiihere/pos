@@ -143,15 +143,17 @@ test('[03b v1.0.34 KQ19-9] an alert never re-flows the Pass grid; a card served 
   await page.evaluate(() => {
     const w = window as unknown as { __rec: Array<{ t: number; t3: boolean; x: number; y: number }> };
     w.__rec = [];
-    const t0 = performance.now();
+    // the frames' own timestamps (requestAnimationFrame's argument; the page has no Clock)
+    let t0: number | null = null;
     const named = (n: string) => [...document.querySelectorAll<HTMLElement>('.pcards > article.pc')].find((a) => a.querySelector('.pc__n')?.textContent?.trim() === n);
-    const loop = () => {
+    const loop = (ts: number) => {
+      t0 ??= ts;
       const t4 = named('T4');
       if (t4) {
         const b = t4.getBoundingClientRect();
-        w.__rec.push({ t: performance.now() - t0, t3: named('T3') !== undefined, x: Math.round(b.left), y: Math.round(b.top) });
+        w.__rec.push({ t: ts - t0, t3: named('T3') !== undefined, x: Math.round(b.left), y: Math.round(b.top) });
       }
-      if (performance.now() - t0 < 15_000) requestAnimationFrame(loop);
+      if (ts - t0 < 15_000) requestAnimationFrame(loop);
     };
     requestAnimationFrame(loop);
   });
