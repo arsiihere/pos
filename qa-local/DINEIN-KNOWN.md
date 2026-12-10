@@ -26,6 +26,13 @@ Hand this list to every dine-in QA round. Anything here is NOT a new finding: lo
 | One ticket per round per station (QA17) | One kitchen ticket per round per station | Each round prints once at each station | QA17 (lead); 03c P1 |
 | DONE AT PASS (QA17) | A line already done at a printer-only station prints "DONE AT PASS · CHECK BEFORE MAKING" | The cook sees it was finished at the Pass and checks before cooking it again | QA17 (lead) |
 | Alert banner (QA17) | The banner shows the urgent alert first; "{n} more new" opens the Inbox | One banner line at a time, the rest are one tap away | QA17 (lead) |
+| Manager phone banner (QA18) | The manager's phone shows one banner card: the most urgent; the rest are in "{n} more new" → Inbox | A phone screen holds one card; nothing is lost, the rest are one tap away | QA18 (lead) |
+| Pass: start early (QA18) | The Pass can start a line that isn't due yet: "Due <time> · Start now?" | Starting early is a deliberate, confirmed choice | QA18 (lead) |
+| "No ticket · done on screen" (QA18) | A kitchen job cancelled because the line was done on a screen shows "No ticket · done on screen" | Nothing is left to cook, so no paper; not a print failure | QA18 (lead) |
+| Split receipt service charge (QA18) | A split part's receipt says "Service charge (share)" | Each part carries its share of the bill's service charge | QA18 (lead) |
+| Join a table (QA18) | "Join a table" lists the free tables and your own seated tables | Joining parties: you can join a table you're already serving | QA18 (lead) |
+| Desserts on the Counter station (QA18) | Desserts (Kheer, Gulab Jamun) sit on the Counter station | Menu data (the restaurant's choice), not a bug | QA18 (lead) |
+| Kitchen timing (QA18) | A fire never passes the promise. A freed slot fills at once with queued food (finish-together, pickups and held rounds keep their time). "Not started" notice 2 min after the fire to the station's KDS / Pass; a manager notice per station after the cook time; "cooking long". Start is never assumed: a Tandoor / BBQ / Handi line waits for its Pass tap | The timing engine's rules (03a) | QA18 (lead) |
 | Owner app sales view (QA17-5) | The owner app has no sales view yet | A later module | QA17-5 |
 
 ## Known, being fixed (don't re-log; check it on its fix)

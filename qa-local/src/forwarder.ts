@@ -2,6 +2,7 @@
 import http from 'node:http';
 import net from 'node:net';
 import { BLANK_PORTS, DEVICES, KIT, lanIp, PORTS, setupState } from './env';
+import { handleKit, KIT_LINE } from './kit';
 
 // QA-only device forwarder. Each device gets its own port, so each is its own browser origin with its own IndexedDB
 // (its own paired device) in ONE Chrome profile. Every request goes to the hub with Host rewritten to localhost:3300
@@ -136,6 +137,8 @@ for (const d of ENTRIES) {
 
 http
   .createServer((req, res) => {
+    // QA19: the Kit tab (/kit: fixed kit buttons, slips, questions; localhost:3399 only)
+    if (handleKit(req, res)) return;
     const m = /^\/(offline|online)\/(\d+)$/.exec(req.url ?? '');
     if (m !== null && sockets.has(Number(m[2]))) {
       const port = Number(m[2]);
@@ -155,7 +158,8 @@ http
       return `<tr><td>${d.name}</td>${BLANK ? `<td>${d.use}</td>` : ''}<td><a href="${link}">${link}</a></td><td>${off ? '<b style="color:#b00">OFFLINE</b>' : 'online'}</td><td><a href="/${off ? 'online' : 'offline'}/${d.port}">${off ? 'bring online' : 'cut network'}</a></td></tr>`;
     }).join('');
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-    res.end(`<!doctype html><meta charset="utf-8"><title>QA devices</title><body style="font:16px system-ui;padding:24px"><h2>QA devices (demo)</h2><table cellpadding="6">${rows}</table>
+    res.end(`<!doctype html><meta charset="utf-8"><title>QA devices</title><body style="font:16px system-ui;padding:24px"><h2>QA devices (demo) · <a href="/kit">Kit tab</a></h2><p style="font-size:14px">${KIT_LINE}</p><table cellpadding="6">${rows}</table>
 <p>Customer display: open <code>${origin(host, ENTRIES[0]!.port)}/staff/#/customer-display</code> in a second window of the Counter 1 origin.</p>`);
   })
-  .listen(PORTS.control, '0.0.0.0', () => console.log(`control: http://${st.lan_ip}:${PORTS.control}/`));
+  // QA19: the Control page (and its Kit tab) on 127.0.0.1 only: open it on this laptop as http://localhost:3399/
+  .listen(PORTS.control, '127.0.0.1', () => console.log(`control: http://localhost:${PORTS.control}/ (Kit tab: /kit)`));

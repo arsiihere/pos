@@ -25,7 +25,8 @@ export function buildSheet(host?: string): string {
   p(`  ${'Customer display'.padEnd(15)} ${deviceOrigin(ip, DEVICES[0]!)}/staff/#/customer-display   — 2nd window of the Counter 1 origin`);
   p(`  ${'Owner app'.padEnd(15)} http://${ip}:${PORTS.cloud}/owner/   — ${OWNER.email} / ${OWNER.password}`);
   p(`  ${'Hub admin'.padEnd(15)} ${deviceOrigin(ip, DEVICES[1]!)}/admin   — on Counter 2 (listed), Arsalan or Nadia`);
-  p(`  ${'Control'.padEnd(15)} http://${ip}:${PORTS.control}/   — cut / restore one device's network`);
+  p(`  ${'Control'.padEnd(15)} http://localhost:${PORTS.control}/   — cut / restore one device's network (this laptop only)`);
+  p(`  ${'Kit tab'.padEnd(15)} http://localhost:${PORTS.control}/kit   — kit buttons (health, slips, rush …), slips, questions to the kit operator`);
   p();
   p('PEOPLE (name — role — PIN)');
   p(`  ${OWNER.name.padEnd(8)} Owner        ${OWNER.pin}`);

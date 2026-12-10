@@ -15,6 +15,9 @@
 #                                     (default all: the USB printer if one was set up, the Counter and the Kitchen printer)
 #   qa-local/qa.sh slips [n]          the newest n slips (default 20) as <number> <time> <file>, then the hub's print jobs
 #                                     against the slip files (a job with no text slip shows up); full text: dump-slips
+#   qa-local/qa.sh inbox [all | remove <n>]   the Kit tab's open questions (all: answered too; remove: drop one)
+#   qa-local/qa.sh answer <n> "<text>"        answer question Q<n> (the Kit tab shows it within 10 s)
+#   Kit tab: http://localhost:3399/kit (this laptop only): fixed kit buttons, slips, questions (qa-local/src/kit.ts)
 #   qa-local/qa.sh hub-stop | hub-start   stop / start ONLY the hub, data kept (QA ATTACK 22: hub down mid-payment)
 #   qa-local/qa.sh dinein             DINE-IN: reset to the dine-in baseline (built once from the desk baseline: zones, teams,
 #                                     a KDS per station, the Pass tablet, modifiers, weighed fish), seed mid-service, print the sheet
@@ -470,6 +473,8 @@ case "${1:-}" in
   printer | printers) cmd_printer "${2:-}" "${3:-}" ;;
   dump-slips) "$QA/dump-slips.sh" ;;
   slips) tsx_ "$QA/src/slips-list.ts" "${2:-20}" ;;
+  inbox) tsx_ "$QA/src/inbox.ts" "${2:-open}" "${3:-}" ;;
+  answer) tsx_ "$QA/src/inbox.ts" answer "${2:?usage: qa.sh answer <n> \"<text>\"}" "${3:?usage: qa.sh answer <n> \"<text>\"}" ;;
   smoke) if [ "$(kit)" = blank ]; then echo "smoke checks the seeded desk data: the blank kit has none (run qa-local/qa.sh rush, then smoke)" >&2; exit 1; fi; tsx_ "$QA/src/smoke.ts" ;;
   prompt) [ "$(kit)" != blank ] || { echo "the running data is the blank kit: use qa-local/qa.sh prompt-blank" >&2; exit 1; }; tsx_ "$QA/src/prompt.ts" >/dev/null && cat "$QA/QA-SHEET.md" ;;
   logs) tail -n 40 "$LOGS"/*.log ;;

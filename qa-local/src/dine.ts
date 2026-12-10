@@ -536,7 +536,8 @@ export function buildDineSheet(host?: string): string {
     ['Pass tablet', url('passTablet'), 'the Pass (assembler): Kashif; listed: Kashif, Imran, Arsalan'],
     ['Counter 2', url('counter2'), 'listed kiosk: Nadia, Ali, Zain, Sana, Arsalan; hub admin: ' + `${deviceOrigin(ip, DESK_DEVICES[1]!)}/admin`],
     ['Owner app', `http://${ip}:${PORTS.cloud}/owner/`, `${OWNER.email} / ${OWNER.password}`],
-    ['Control', `http://${ip}:${PORTS.control}/`, 'cut / restore one device\'s network (offline tests)'],
+    ['Control', `http://localhost:${PORTS.control}/`, 'cut / restore one device\'s network (offline tests; this laptop only)'],
+    ['Kit tab', `http://localhost:${PORTS.control}/kit`, 'kit buttons (health, slips, rush …), slips, questions to the kit operator'],
   ];
   for (const [n, u, w] of dv) p(`  ${n.padEnd(16)} ${u.padEnd(42)} ${w}`);
   p('  Counter items (Raita, Salad, soft drinks, chai, lassi, desserts) are served from the counter at once: no kitchen screen.');

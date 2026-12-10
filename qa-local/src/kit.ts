@@ -1,0 +1,307 @@
+/// <reference types="node" />
+import { execFile } from 'node:child_process';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import type http from 'node:http';
+import { join } from 'node:path';
+import { PORTS, QA, ROOT, SLIPS } from './env';
+import { hubSqlite } from './hubdb';
+import { ask, readInbox } from './inbox';
+
+// QA-only (QA19): the Control page's Kit tab, http://localhost:3399/kit, so the browser QA tester runs kit tasks and
+// reads slips without the kit operator.
+// - Commands: a FIXED allowlist of buttons. A button maps to a fixed qa.sh argument list (only `slips` takes a number,
+//   checked 1–200), started with child_process.execFile (no shell) through qa-local/kit-run.sh, in its own session (so
+//   fresh / setup / restart, which restart this process, don't kill the run). One run at a time (the page says "busy").
+//   fresh and setup reset data: the page must send the typed confirm "RESET". Every run is logged to kit-runs.log.
+// - Slips: /kit/slips (newest, text inline, jobs printed vs cancelled), /kit/slips/<file> (one slip). Read-only, only
+//   plain file names inside qa-local/slips/.
+// - Questions: "Ask the kit operator" → qa-local/inbox.md; `qa.sh inbox` / `qa.sh answer <n> "<text>"` on the laptop.
+// Guard: the Control server listens on 127.0.0.1 only; every /kit request must have Host localhost:3399, and every POST
+// an Origin of http://localhost:3399 (another site open in the browser can't press a button). DEMO DATA only.
+
+const HOST = `localhost:${PORTS.control}`;
+const ORIGIN = `http://${HOST}`;
+const STATE = join(QA, '.state');
+const RUN_JSON = join(STATE, 'kit-run.json');
+const RUN_OUT = join(STATE, 'kit-run.out');
+const KIT_RUN = join(QA, 'kit-run.sh');
+
+interface Button {
+  label: string;
+  args: (n: number) => string[];
+  reset?: true;
+  number?: true;
+}
+/** the ONLY commands the page can run (id → fixed qa.sh arguments) */
+const BUTTONS: Record<string, Button> = {
+  health: { label: 'health', args: () => ['health'] },
+  slips: { label: 'slips', args: (n) => ['slips', String(n)], number: true },
+  'dump-slips': { label: 'dump-slips', args: () => ['dump-slips'] },
+  rush: { label: 'rush (reseeds a busy day)', args: () => ['rush'] },
+  dinein: { label: 'dinein (reseeds mid-service)', args: () => ['dinein'] },
+  'printer-off-kitchen': { label: 'printer off kitchen', args: () => ['printer', 'off', 'kitchen'] },
+  'printer-on-kitchen': { label: 'printer on kitchen', args: () => ['printer', 'on', 'kitchen'] },
+  'printer-off-counter': { label: 'printer off counter', args: () => ['printer', 'off', 'counter'] },
+  'printer-on-counter': { label: 'printer on counter', args: () => ['printer', 'on', 'counter'] },
+  'drawerlimit-low': { label: 'drawerlimit low (Rs 20,000)', args: () => ['drawerlimit', 'low'] },
+  'drawerlimit-high': { label: 'drawerlimit high (Rs 100,000)', args: () => ['drawerlimit', 'high'] },
+  restart: { label: 'restart (same data)', args: () => ['restart'] },
+  fresh: { label: 'fresh (RESETS the data)', args: () => ['fresh'], reset: true },
+  setup: { label: 'setup (REBUILDS everything)', args: () => ['setup'], reset: true },
+};
+
+type RunState = { state: 'idle' } | { state: 'running'; command: string; started: string; pid: number } | { state: 'done'; command: string; started: string; exit: number; seconds: number };
+
+function runState(): RunState {
+  if (!existsSync(RUN_JSON)) return { state: 'idle' };
+  try {
+    const s = JSON.parse(readFileSync(RUN_JSON, 'utf8')) as RunState;
+    if (s.state === 'running') {
+      try {
+        process.kill(s.pid, 0);
+      } catch {
+        return { state: 'done', command: s.command, started: s.started, exit: -1, seconds: 0 }; // the runner died
+      }
+    }
+    return s;
+  } catch {
+    return { state: 'idle' };
+  }
+}
+
+/** a run started by this process and not yet written to kit-run.json by the wrapper (closes the double-click gap) */
+let starting = false;
+
+function startRun(id: string, n: number): { ok: true; command: string } | { ok: false; status: number; error: string } {
+  const b = BUTTONS[id];
+  if (b === undefined) return { ok: false, status: 400, error: 'unknown command' };
+  if (starting || runState().state === 'running') return { ok: false, status: 409, error: 'busy: another kit run is still going' };
+  const args = b.args(n);
+  starting = true;
+  // setsid: the wrapper gets its own session, so the kit stopping this process's group (restart / fresh / setup) doesn't
+  // stop the run; execFile, never a shell: every argument is fixed above
+  const child = execFile('setsid', [KIT_RUN, ...args], { cwd: ROOT, shell: false }, () => {
+    starting = false;
+  });
+  child.unref();
+  // the wrapper writes kit-run.json at once; until then `starting` keeps a second click out
+  setTimeout(() => {
+    starting = false;
+  }, 3_000).unref();
+  return { ok: true, command: args.join(' ') };
+}
+
+// ------------------------------------------------------------------ slips (read-only)
+const SLIP_FILE = /^\d{6}-\d{3,}-[A-Za-z0-9.+_-]+\.txt$/;
+const SLIP_PARTS = /^(\d{2})(\d{2})(\d{2})-(\d{3,})-(.+?)(?:-((?:TABLE|TOKEN|token|PARKING|table|DR)-.+?))?(-USB)?(-not-printed|-printed-late)?\.txt$/;
+
+function slipFiles(): string[] {
+  if (!existsSync(SLIPS)) return [];
+  return readdirSync(SLIPS)
+    .filter((f) => SLIP_FILE.test(f))
+    .sort((a, b) => Number(b.split('-')[1]) - Number(a.split('-')[1]));
+}
+
+function jobsCheck(files: string[]): string {
+  try {
+    const db = hubSqlite();
+    try {
+      const r = db
+        .prepare(`SELECT COUNT(*) AS jobs, SUM(acked_at IS NOT NULL) AS printed, SUM(acked_at IS NULL AND cancelled_at IS NULL) AS waiting FROM print_jobs`)
+        .get() as { jobs: number; printed: number | null; waiting: number | null };
+      const why = db.prepare(`SELECT last_error AS reason, COUNT(*) AS n FROM print_jobs WHERE cancelled_at IS NOT NULL GROUP BY last_error`).all() as Array<{ reason: string | null; n: number }>;
+      const printed = r.printed ?? 0;
+      const cancelled = why.reduce((s, x) => s + x.n, 0);
+      const notPrinted = files.filter((f) => f.endsWith('-not-printed.txt')).length;
+      const ok = files.length === printed + notPrinted;
+      return `hub print jobs ${r.jobs}: printed ${printed} · not printed yet ${r.waiting ?? 0} · cancelled ${cancelled}${cancelled > 0 ? ` (${why.map((x) => `${x.reason ?? '?'} ${x.n}`).join(', ')})` : ''} · slip files ${files.length} — ${ok ? 'ok: every printed or tried job is a slip file' : 'CHECK: a slip may be missing'}`;
+    } finally {
+      db.close();
+    }
+  } catch (e) {
+    return `hub print jobs: not readable (${(e as Error).message})`;
+  }
+}
+
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+
+function slipsPage(n: number): string {
+  const files = slipFiles();
+  const rows = files.slice(0, n).map((f) => {
+    const m = SLIP_PARTS.exec(f);
+    const time = m === null ? '' : `${m[1]}:${m[2]}:${m[3]}`;
+    const num = m?.[4] ?? '';
+    const type = (m?.[5] ?? f).replace(/-/g, ' ');
+    const bill = (m?.[6] ?? '').replace(/-/g, ' ');
+    const flag = m?.[8] === '-not-printed' ? ' <b style="color:#b00">NOT PRINTED</b>' : m?.[8] === '-printed-late' ? ' <i>printed late</i>' : '';
+    const text = readFileSync(join(SLIPS, f), 'utf8');
+    return `<tr><td>#${esc(num)}</td><td>${time}</td><td>${esc(type)}${flag}</td><td>${esc(bill)}</td><td><a href="/kit/slips/${encodeURIComponent(f)}">open</a></td></tr><tr><td></td><td colspan="4"><pre>${esc(text)}</pre></td></tr>`;
+  });
+  return page(
+    'Kit · slips',
+    `<p><a href="/kit">← Kit</a> · newest ${Math.min(n, files.length)} of ${files.length} slips · <a href="/kit/slips?n=200">show 200</a></p>
+<p><b>${esc(jobsCheck(files))}</b></p>
+<table cellpadding="4">${rows.join('')}</table>`,
+  );
+}
+
+function page(title: string, body: string): string {
+  return `<!doctype html><meta charset="utf-8"><title>${esc(title)}</title><style>body{font:15px system-ui;padding:20px;max-width:1100px}pre{background:#f6f6f6;padding:8px;font:13px ui-monospace,monospace;white-space:pre-wrap;margin:0}button{margin:3px;padding:6px 10px}td{vertical-align:top}</style><body><h2>${esc(title)} (demo)</h2>${body}`;
+}
+
+function kitPage(): string {
+  const buttons = Object.entries(BUTTONS)
+    .filter(([, b]) => b.reset !== true)
+    .map(([id, b]) => (b.number === true ? `<span><button data-id="${id}">${esc(b.label)}</button> n <input id="n" type="number" min="1" max="200" value="20" style="width:5em"></span>` : `<button data-id="${id}">${esc(b.label)}</button>`))
+    .join('');
+  const resets = Object.entries(BUTTONS)
+    .filter(([, b]) => b.reset === true)
+    .map(([id, b]) => `<button data-id="${id}" data-reset="1">${esc(b.label)}</button>`)
+    .join('');
+  return page(
+    'Kit',
+    `<p><a href="/">← devices</a> · <a href="/kit/slips">slips</a></p>
+<p>${KIT_LINE}</p>
+<h3>Run</h3><div>${buttons}</div>
+<div style="margin-top:8px">Reset data: type <code>RESET</code> <input id="confirm" style="width:7em"> then ${resets}</div>
+<p id="status">…</p><pre id="out" style="max-height:420px;overflow:auto"></pre>
+<h3>Ask the kit operator</h3>
+<textarea id="q" rows="3" style="width:100%" maxlength="2000"></textarea><br><button id="ask">Save question</button> <span id="askmsg"></span>
+<div id="qs"></div>
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => s.replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+async function post(url, body) {
+  const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  return { status: r.status, json: await r.json().catch(() => ({})) };
+}
+document.querySelectorAll('button[data-id]').forEach((b) => b.onclick = async () => {
+  const body = { id: b.dataset.id, n: Number($('#n').value), confirm: $('#confirm').value };
+  const r = await post('/kit/run', body);
+  $('#status').textContent = r.status === 200 ? 'started: qa.sh ' + r.json.command : (r.json.error || ('refused ' + r.status));
+  if (r.status === 200) $('#confirm').value = '';
+  poll();
+});
+$('#ask').onclick = async () => {
+  const r = await post('/kit/ask', { text: $('#q').value });
+  $('#askmsg').textContent = r.status === 200 ? 'saved as Q' + r.json.n : (r.json.error || ('refused ' + r.status));
+  if (r.status === 200) $('#q').value = '';
+  questions();
+};
+async function poll() {
+  try {
+    const r = await fetch('/kit/run');
+    const j = await r.json();
+    const s = j.run;
+    $('#status').textContent = s.state === 'idle' ? 'no run yet' : s.state === 'running'
+      ? 'running: qa.sh ' + s.command + ' (since ' + s.started + ')'
+      : 'done: qa.sh ' + s.command + ' · exit ' + s.exit + ' · ' + s.seconds + ' s (started ' + s.started + ')';
+    const out = $('#out'); const atEnd = out.scrollTop + out.clientHeight >= out.scrollHeight - 20;
+    out.textContent = j.output; if (atEnd) out.scrollTop = out.scrollHeight;
+    if (j.starting) $('#status').textContent = 'starting…';
+    if (s.state === 'running' || j.starting) setTimeout(poll, 1000);
+  } catch { $('#status').textContent = 'the control page is restarting (restart / fresh / setup): retrying…'; setTimeout(poll, 2000); }
+}
+async function questions() {
+  try {
+    const j = await (await fetch('/kit/questions')).json();
+    $('#qs').innerHTML = j.questions.length === 0 ? '<p>No questions yet.</p>' : j.questions.slice().reverse().map((q) =>
+      '<div style="border-top:1px solid #ddd;padding:6px 0"><b>Q' + q.n + '</b> · ' + esc(q.time) + '<pre>' + esc(q.text) + '</pre>' +
+      (q.answer === null ? '<i>(waiting)</i>' : '<b>A:</b> <pre>' + esc(q.answer) + '</pre>') + '</div>').join('');
+  } catch {}
+}
+poll(); questions(); setInterval(questions, 10000);
+</script>`,
+  );
+}
+
+/** one line on what the Kit tab can and can't do (the Control page header and the README say the same) */
+export const KIT_LINE =
+  'Kit tab: fixed buttons only (health, slips, dump-slips, rush, dinein, printer off / on, drawer limit, restart; fresh / setup need a typed RESET), one run at a time; read-only slips; questions to the kit operator. It can\'t run any other command, change app code, push, or reach anything but this laptop (localhost:3399 only).';
+
+// ------------------------------------------------------------------ routing
+function send(res: http.ServerResponse, status: number, type: string, body: string): void {
+  res.writeHead(status, { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY' });
+  res.end(body);
+}
+const json = (res: http.ServerResponse, status: number, body: unknown) => send(res, status, 'application/json; charset=utf-8', JSON.stringify(body));
+
+function readBody(req: http.IncomingMessage): Promise<Record<string, unknown>> {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks: Buffer[] = [];
+    req.on('data', (c: Buffer) => {
+      size += c.length;
+      if (size > 16_384) {
+        reject(new Error('too large'));
+        req.destroy();
+      } else chunks.push(c);
+    });
+    req.on('end', () => {
+      try {
+        const v = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}') as unknown;
+        resolve(typeof v === 'object' && v !== null ? (v as Record<string, unknown>) : {});
+      } catch {
+        reject(new Error('bad json'));
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+/** handles /kit and /kit/*; false = not a kit path (the caller serves the devices page) */
+export function handleKit(req: http.IncomingMessage, res: http.ServerResponse): boolean {
+  const url = new URL(req.url ?? '/', ORIGIN);
+  if (url.pathname !== '/kit' && !url.pathname.startsWith('/kit/')) return false;
+  // DNS-rebinding / cross-site guard: Host must be localhost:3399; a POST must come from this page's origin
+  if (req.headers.host !== HOST) {
+    json(res, 403, { error: `refused: open the Kit tab as ${ORIGIN}/kit` });
+    return true;
+  }
+  if (req.method === 'POST' && req.headers.origin !== ORIGIN) {
+    json(res, 403, { error: 'refused: cross-origin request' });
+    return true;
+  }
+  void route(req, res, url).catch((e: Error) => json(res, 400, { error: e.message }));
+  return true;
+}
+
+async function route(req: http.IncomingMessage, res: http.ServerResponse, url: URL): Promise<void> {
+  const p = url.pathname;
+  if (req.method === 'GET' && (p === '/kit' || p === '/kit/')) return send(res, 200, 'text/html; charset=utf-8', kitPage());
+  if (req.method === 'GET' && p === '/kit/run') {
+    const out = existsSync(RUN_OUT) ? readFileSync(RUN_OUT, 'utf8') : '';
+    return json(res, 200, { run: runState(), starting, output: out.length > 200_000 ? out.slice(-200_000) : out });
+  }
+  if (req.method === 'POST' && p === '/kit/run') {
+    const body = await readBody(req);
+    const id = typeof body['id'] === 'string' ? body['id'] : '';
+    const b = BUTTONS[id];
+    if (b === undefined) return json(res, 400, { error: 'unknown command' });
+    let n = 20;
+    if (b.number === true) {
+      n = Number(body['n']);
+      if (!Number.isInteger(n) || n < 1 || n > 200) return json(res, 400, { error: 'n must be a whole number 1–200' });
+    }
+    if (b.reset === true && body['confirm'] !== 'RESET') return json(res, 400, { error: `type RESET in the box to run ${id}: it resets the data` });
+    const r = startRun(id, n);
+    return r.ok ? json(res, 200, { command: r.command }) : json(res, r.status, { error: r.error });
+  }
+  if (req.method === 'GET' && p === '/kit/questions') return json(res, 200, { questions: readInbox() });
+  if (req.method === 'POST' && p === '/kit/ask') {
+    const body = await readBody(req);
+    const text = typeof body['text'] === 'string' ? body['text'] : '';
+    const q = ask(text);
+    return json(res, 200, { n: q.n });
+  }
+  if (req.method === 'GET' && p === '/kit/slips') {
+    const n = Math.min(200, Math.max(1, Number(url.searchParams.get('n') ?? 30) || 30));
+    return send(res, 200, 'text/html; charset=utf-8', slipsPage(n));
+  }
+  if (req.method === 'GET' && p.startsWith('/kit/slips/')) {
+    const name = decodeURIComponent(p.slice('/kit/slips/'.length));
+    if (name.includes('..') || name.includes('/') || name.includes('\\') || !SLIP_FILE.test(name) || !slipFiles().includes(name)) return json(res, 404, { error: 'no such slip' });
+    return send(res, 200, 'text/html; charset=utf-8', page(`Slip ${name}`, `<p><a href="/kit/slips">← slips</a></p><pre>${esc(readFileSync(join(SLIPS, name), 'utf8'))}</pre>`));
+  }
+  json(res, 404, { error: 'not found' });
+}

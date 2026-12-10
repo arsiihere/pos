@@ -171,7 +171,8 @@ export async function buildBlankSheet(host = 'localhost'): Promise<string> {
   p('DEVICE PORTS (each port = its own browser origin = its own device; pair each at /pair on its port, approve in hub admin)');
   for (const d of BLANK_PORTS) p(`  Device port ${d.port}  http://${host}:${d.port}/pair   — suggested: ${d.use}`);
   p(`  Customer display = a second window of the Counter origin at http://${host}:3301/staff/#/customer-display`);
-  p(`  Control page     http://${host}:${PORTS.control}/   — cut / restore one port's network (offline tests)`);
+  p(`  Control page     http://localhost:${PORTS.control}/   — cut / restore one port's network (offline tests; this laptop only)`);
+  p(`  Kit tab          http://localhost:${PORTS.control}/kit   — kit buttons, slips, questions to the kit operator`);
   p();
   p('PRINTERS (fake ESC/POS LAN printers on this laptop; NOT added to the hub: add them in hub admin → Printers)');
   p(`  Counter printer  ${lan}:${PORTS.counterPrinter}   (LAN, 80 mm)`);

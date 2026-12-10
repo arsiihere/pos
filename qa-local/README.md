@@ -53,7 +53,8 @@ pre-paired token in that origin, then opens the app. After that, the plain `/sta
 | Pass tablet | `http://<LAN_IP>:3311/qa/device` | the Pass: listed Kashif, Imran, Arsalan (since QA13 in every kit) |
 | Owner app | `http://<LAN_IP>:4300/owner/` | `owner@qa-desi.test` / `qa-desi-demo-1` |
 | Hub admin | `http://<LAN_IP>:3302/admin` | on Counter 2 (listed): Arsalan or Nadia |
-| Control page | `http://<LAN_IP>:3399/` | cuts / restores one device's network (offline tests, no DevTools); its links use the address you opened it on |
+| Control page | `http://localhost:3399/` (this laptop only, QA19) | cuts / restores one device's network (offline tests, no DevTools); its links use the address you opened it on |
+| Kit tab | `http://localhost:3399/kit` | **Can:** run fixed kit buttons one at a time (health, slips n, dump-slips, rush, dinein, printer off / on kitchen / counter, drawer limit low / high, restart; fresh / setup only after typing RESET), stream the output with exit code and time, read the slips (`/kit/slips`, text inline, jobs printed vs cancelled), ask the kit operator a question (`qa-local/inbox.md`; answered with `qa.sh answer <n> "<text>"`). **Can't:** run any other command or free text, change app code, push, or be reached from another machine or another site (127.0.0.1 only; Host / Origin must be `localhost:3399`). Every run is logged to `qa-local/kit-runs.log`. |
 
 The hub itself is on `:3300` and the cloud on `:4300`. If the phone can't reach the laptop: `sudo ufw allow 3300:3399/tcp`
 (a system change: do it yourself), or the Wi-Fi isolates its clients (use a phone hotspot, then `qa.sh setup`).
