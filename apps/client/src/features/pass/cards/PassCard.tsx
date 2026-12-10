@@ -295,9 +295,9 @@ export function PassCard({ order, stations, pointId, utcOffsetMs, up, band, butt
           ))}
         </div>
       )}
-      {/* ⚠️ 03b v1.0.35 KQ21-15 (QA21-15): the Ready band and the card's notes in a reserved slot UNDER the buttons — a
-          line that appears never moves a button, its own card's or another's */}
-      <div className={footer ? 'pc__slot pc__slot--rsv' : 'pc__slot'}>{band}</div>
+      {/* ⚠️ 03b v1.0.35 KQ21-15 (QA21-15): the Ready band and the card's notes in a slot UNDER the buttons — a line that
+          appears never moves its card's buttons (another card's: the tap hold) */}
+      <div className="pc__slot">{band}</div>
     </article>
   );
 }

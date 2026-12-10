@@ -8,9 +8,9 @@ import { hub, LANGS, pairAs, runKey, signInOn, signInPass, signOut, tr } from '.
 //           run-pass + mark-served) sees it greyed: the order is unpaid, so since B2-1 (open-orders `bill`) the card
 //           reads "Due — customer pays at counter" and "Take payment first".
 //   item 2: Pervez cooks the three lines and taps Bag ready → the hub's order-level counter alert reaches Ali at the
-//           kiosk as the counter card ("Bag ready — hand over at the counter", #token); past the R8 window (the page's
-//           clock fast-forwarded; the hub's ready_window_ms is 60 s) the Pass card is amber "Ready {n} min ago — not
-//           collected".
+//           kiosk as the counter card ("Bag ready — hand over at the counter", #token); ⚠️ 03b v1.0.35 KQ21-21: the bag
+//           was ready before its pickup, so past the plain R8 window (the hub's ready_window_ms 60 s) it is still not
+//           amber "not collected" (the window runs to pickup + 60 s).
 
 const RUNS_ON = ['kiosk', 'tablet-landscape'];
 const runsHere = (info: TestInfo) => {
@@ -66,7 +66,7 @@ for (const lang of LANGS) {
 }
 
 for (const lang of LANGS) {
-  test(`[03b v1.0.16 §3.4 R3-M-9, §3.5 R8] Bag ready → the counter card at the kiosk; amber "not collected" after the window (${lang})`, async ({ browser }, info) => {
+  test(`[03b v1.0.16 §3.4 R3-M-9, §3.5 R8] Bag ready → the counter card at the kiosk; no amber "not collected" before the pickup (${lang})`, async ({ browser }, info) => {
     runsHere(info);
     const key = runKey('tkpass', info, lang);
     const h = hub();
@@ -107,12 +107,15 @@ for (const lang of LANGS) {
       await expect(banner.locator('.ac__title b')).toHaveText(tr(lang, 'alert.ready_to_serve.counter'));
       if (info.project.name === 'kiosk') await capture(kiosk, info, `CounterReady-${lang}`);
 
-      // past the R8 window on the page's (hub) clock: amber on the card
+      // ⚠️ 03b v1.0.35 KQ21-21 (QA21-21): this bag was ready before its pickup (TK_PICKUP_AFTER_MS = 30 min), so "not
+      // collected" counts from the pickup: past the plain R8 window (60 s) on the page's clock, still no amber. (This
+      // fixture's hub clock is fixed, so the amber past pickup + window is not reached here: the hub's window is
+      // "[03b v1.0.35 KQ21-21]" in bag-ready.int.test.ts, the amber itself t1-pass.spec.ts on a bag with no pickup.)
       await page.clock.fastForward('02:30');
-      await expect(card).toHaveClass(/pc--late/, { timeout: 10_000 });
-      const [before] = tr(lang, 'pass.not_collected').split('{n}');
-      await expect(card.locator('.pc__late')).toContainText(lang === 'en' ? before!.trim() : tr(lang, 'pass.not_collected').split('{n}')[1]!.trim());
-      await capture(page, info, `PassNotCollected-${info.project.name}-${lang}`, card);
+      await page.waitForTimeout(1_500);
+      await expect(card).toHaveClass(/\bsent\b/);
+      await expect(card).not.toHaveClass(/pc--late/);
+      await expect(card.locator('.pc__late')).toHaveCount(0);
     } finally {
       await signOut(kiosk, info, lang);
       await counterContext.close();
