@@ -1321,6 +1321,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'line.err.lost': 'ہب سے جواب نہیں آیا — دوبارہ کوشش کریں',
   'line.unit_l': 'لیٹر',
   'weight.saved': 'وزن محفوظ · {amount}',
+  'remove.printed': 'اس کا کچن ٹکٹ چھپ چکا — اب یہ ووئڈ ہے', // ⚠️ 02b QA19-7
   'remove.n': '{n} ہٹائیں',
   'remove.parts_follow': '{stage} · اس کے حصے بھی',
   'weight.title': 'وزن لکھیں · {item}',

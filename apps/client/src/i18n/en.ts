@@ -2410,6 +2410,7 @@ export const en = {
   'remove.title': 'Remove items',
   'remove.sub': 'Only before the kitchen starts. Free, no approval.',
   'remove.of': 'Remove {n} of {m} · not cooking yet',
+  'remove.printed': 'Its kitchen ticket printed — this is a void now', // ⚠️ 02b QA19-7
   'remove.use_void': 'Already cooking — use Void',
   'return.title': 'Send back {item}?',
   'return.sub': 'No reason, no charge. A remade dish stays on the bill unless comped.',

@@ -204,6 +204,18 @@ describe('[02b §8 Table view] line actions', () => {
     expect(s.onChanged).toHaveBeenCalled();
   });
 
+  it('[02b QA19-7] Remove refused because its kitchen ticket printed: it says so and opens the Void sheet (the void request path)', async () => {
+    const order = dineIn([sline('Seekh', { stage: 'added', quantity: 4, units: 4, live_units: 4 })]);
+    const s = setup(order, { command: async () => ({ ok: false, error: { kind: 'api', status: 409, code: 'ITEM_WRONG_STAGE', message: 'x', details: { order_item_id: 'Seekh', stage: 'printed' } } }) });
+    s.select('Seekh');
+    s.m.click(s.m.button('Remove', s.ctrl()!));
+    s.m.click(s.m.button('Remove 1'));
+    await flush();
+    expect(s.shell.toasts.current()?.text).toBe('Its kitchen ticket printed — this is a void now');
+    expect(s.m.container.querySelector('.dlg')?.textContent).toContain('Void');
+    expect(s.m.container.querySelector('.dlg')?.textContent).not.toContain('Remove 1');
+  });
+
   it('[02b §6.2] Remove: a lost reply is sent again with the same command_id; one removal', async () => {
     let calls = 0;
     const order = dineIn([sline('Seekh', { stage: 'added', quantity: 4, units: 4, live_units: 4 })]);
