@@ -14,13 +14,15 @@ const SIZES = [
 ] as const;
 
 const RS = 100;
+/** a fallback time (the X always carries its own `issued_at`) */
+const NOON = Date.UTC(2026, 11, 10, 7);
 const STAFF = { 'S-SANA': 'Sana', 'S-ALI': 'Ali', 'S-IMRAN': 'Imran' };
 
 /** the X report as a long day: two card methods, three wallets, eight shifts, petty cash, one wallet still to verify */
 function longDay(report: Record<string, unknown>): Record<string, unknown> {
   const pay = (mode_name: string, rs: number) => ({ mode_name, in_minor: rs * RS, out_minor: 0, change_minor: 0 });
   const shift = (staff_id: string, opened_at: number) => ({ staff_id, opened_at, closed_at: opened_at + 3_600_000, float_minor: 5_000 * RS, expected_minor: 9_468 * RS, counted_minor: 9_468 * RS, variance_minor: 0, signoff_state: null, skipped: false, not_received_minor: 0 });
-  const at = Number(report['issued_at'] ?? Date.now()) - 4 * 3_600_000;
+  const at = Number(report['issued_at'] ?? NOON) - 4 * 3_600_000;
   return {
     ...report,
     open_bills: [],
@@ -56,7 +58,7 @@ async function shapeReads(page: Page): Promise<void> {
     }),
   );
   await page.route('**/queries/z-reports*', async (route) => {
-    const report = { ...(x ?? longDay({ issued_at: Date.now() })), kind: 'z', z_no: 1 };
+    const report = { ...(x ?? longDay({ issued_at: NOON })), kind: 'z', z_no: 1 };
     const z = { business_date: String(report['business_date'] ?? '2026-12-10'), z_no: 1, report, staff_names: STAFF, print: null, closed_by_name: 'Imran' };
     await route.fulfill({ json: { data: { reports: [z] }, meta: { next_cursor: null } } });
   });

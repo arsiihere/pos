@@ -28,7 +28,7 @@ vi.mock('../../staff/shell/hooks', () => ({
 const SHELL = {
   api: { roster: async () => ({ ok: true, data: { staff: [] } }) },
   config: { subscribe: noop, snapshot: () => null },
-  clock: { utcOffsetMs: 5 * 3_600_000 },
+  clock: { utcOffsetMs: 5 * 3_600_000, nowMs: () => 0 },
   live: { subscribe: noop },
   contextSlot: { set: () => undefined },
   toasts: { show: () => undefined },

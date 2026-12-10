@@ -51,7 +51,7 @@ export function ShiftRoute({ shiftId, back }: { shiftId?: string; back?: string 
   // ⚠️ 05 v1.0.50 QD-9: the modes' kinds (Card = card-kind only, wallets their own lines)
   const modes = useSyncExternalStore(shell.config.subscribe, () => activeModes(shell.config.snapshot()));
   const redrawn = shiftId === undefined && !shell.phone && !shell.portrait;
-  const desk = useMemo(() => liveDesk({ transport: shell.api as unknown as BillingTransport, now: () => Date.now() }), [shell.api]);
+  const desk = useMemo(() => liveDesk({ transport: shell.api as unknown as BillingTransport, now: () => shell.clock.nowMs() }), [shell.api, shell.clock]);
 
   // SH-3: the context slot reads my shift
   const [sub, setSub] = useState<string | null>(null);
