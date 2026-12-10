@@ -21,7 +21,7 @@ import { createUsbTransport } from './transport/usb.js';
 // - Failure before a full write: attempts + 1, last_error, is_reprint once a byte went out, sent_at NULL; that
 //   printer retries after 2 s, 5 s, then every 10 s, no limit (in-memory backoff on the injected timers).
 // - A head row with sent_at set and not in this process's in-flight set (a process that died before the ack) is resent with
-//   REPRINT; c16's boot step does the same reset at boot.
+//   REPRINT (⚠️ 03c v1.0.32 PQ21-12: printed as PRINTED LATE, never acked); c16's boot step does the same reset at boot.
 // Idle loop: 1 statement. Status reads, suspects and printer_problem are c15's, through the hooks below.
 // ⚠️ 03c v1.0.11 §3.6, §3.7 (05 row P-5): document fillers. A block `{ fill: block_kind, ref, last4 }` is replaced at
 // send by the filler registered for its kind, `fn(db, ref)`; the filled text is encoded and sent only, never written
@@ -158,14 +158,27 @@ function fillDoc(db: Database.Database, doc: Doc, onError: () => void): Doc {
 }
 
 /** The job as renderJob takes it; `document` jobs carry their Doc (§3.9 payload `{ doc, kind_label? }`, c18). */
+/**
+ * ⚠️ 03c v1.0.32 PQ21-12 (QA21-12, lead ruling 11 Dec): a re-send of a job no printer ever acked (a retry after a
+ * partial write, a re-send after a restart) is the first copy known to reach paper: "** PRINTED LATE **", never
+ * "** REPRINT **" (a cook threw T5 + T6's only Naan ticket away as a copy). REPRINT stays for a person's reprint (a
+ * `reprint` job) and for the suspect recovery (`:recover:`, a copy of a job that was acked).
+ */
+export const PRINTED_LATE = '** PRINTED LATE **';
+const printedLate = (row: Pick<HeadRow, 'is_reprint' | 'kind' | 'job_id'>): boolean => row.is_reprint === 1 && row.kind !== 'reprint' && !row.job_id.includes(':recover:');
+
 function docOf(row: HeadRow, render: (job: RenderJob) => Doc | null): Doc | null {
+  if (printedLate(row)) {
+    const doc = docOf({ ...row, is_reprint: 0 }, render);
+    return doc === null ? null : { ...doc, blocks: [{ text: PRINTED_LATE, bold: true, align: 'center' }, ...doc.blocks] };
+  }
   const p = JSON.parse(row.payload) as Record<string, unknown>;
   const is_reprint = row.is_reprint === 1;
   switch (row.kind) {
     case 'document': {
       const doc = p.doc as Doc | undefined;
       if (doc === undefined || doc === null) return null;
-      // §3.5: the REPRINT header goes on every re-send, documents too
+      // §3.5: the REPRINT header goes on every re-send, documents too (⚠️ 03c v1.0.32 PQ21-12: an unacked one is PRINTED LATE)
       return is_reprint ? { ...doc, blocks: [{ text: '** REPRINT **', bold: true, align: 'center' }, ...doc.blocks] } : doc;
     }
     case 'kitchen':
