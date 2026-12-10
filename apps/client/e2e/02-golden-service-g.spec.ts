@@ -133,8 +133,11 @@ test('[golden service 33 · QA19-5] a queued round sent on reconnect: the dialog
   await ui.addItem(t, 'Naan', 1);
   await ui.send(t);
   await expect.poll(() => ordersOn('T7').length, 'T7 has its first round').toBe(1);
+  // the tablet's own floor reads T7 seated before the cut (under load its map read can trail the hub)
+  await expect.poll(() => tileText(t, 'T7'), 'the tablet sees T7 seated').not.toMatch(/\bFree\b/);
   await net.cut();
   await ui.openTable(t, 'T7', floorOf('T7'));
+  await expect(ui.sheet(t).locator('[data-slot="add"] .dn-slot__main, button[data-slot="add"]').first(), 'T7\'s Add slot').toBeVisible({ timeout: 15_000 });
   await ui.startRound(t);
   await ui.addItem(t, 'Kheer', 1);
   await t.getByRole('button', { name: /^(Send to kitchen|Send)/ }).first().click();
