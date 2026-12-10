@@ -5372,6 +5372,7 @@ export const en = {
   'dn.seat.note': 'Nothing is booked until you send or tap Seat now — leave and the table stays free.',
   'dn.seat.start': 'Start order · {g} guests',
   'dn.seat.start_pick': 'Start order',
+  'dn.seat.pick_first': 'Pick how many guests first', // ⚠️ 02a v1.1.29 DN-89 (QA21-24)
   'dn.seat.only': 'Seat now, order later',
   'dn.seat.use': 'Use {t} instead',
   // ⚠️ 02a v1.1.15 DN-22 / DN-19c (U3 table sheet; strings-table.md sl.*, bl.*, sh.*, lk.*, ap.*)

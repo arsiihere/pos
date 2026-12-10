@@ -2892,6 +2892,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.seat.note': 'بھیجنے یا ‘ابھی بٹھائیں’ تک کچھ بُک نہیں ہوتا — واپس جائیں تو میز خالی رہے گی۔',
   'dn.seat.start': 'آرڈر شروع · {g} مہمان',
   'dn.seat.start_pick': 'آرڈر شروع',
+  'dn.seat.pick_first': 'پہلے مہمانوں کی تعداد چنیں', // ⚠️ 02a v1.1.29 DN-89 (QA21-24)
   'dn.seat.only': 'ابھی بٹھائیں، آرڈر بعد میں',
   'dn.seat.use': '{t} استعمال کریں',
   // ⚠️ 02a v1.1.15 DN-22 / DN-19c (U3 table sheet; strings-table.md sl.*, bl.*, sh.*, lk.*, ap.*)
