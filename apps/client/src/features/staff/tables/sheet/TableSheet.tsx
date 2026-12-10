@@ -36,7 +36,7 @@ import { MoreSheet, offText, seatingLine } from './MoreSheet';
 import { QuickAdd } from './QuickAdd';
 import { SeatSheet } from './SeatSheet';
 import { ApprovalCard, askForBill, BillPart, LockCard, LostAsk, PromiseView, ServeBar, SlotsRow, undoAsk, useHeldAsk, useLostAsk, useServe } from './U3Parts';
-import { promiseBox, readyServe, slotsOf, type Slot } from './u3-model';
+import { promiseBox, readyNames, readyServe, slotsOf, type Slot } from './u3-model';
 import { STATE_WORD, sheetModel, stateKey, type ActionId, type SheetAction } from './actions';
 
 // 02a §8 Open, Table sheet, Offline, Rules (02-S06 TableSheet*): one table's actions for the seating it shows,
@@ -916,7 +916,7 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
                 </div>
               )}
               {u3 && model.lockedBy !== null && <LockCard name={model.lockedBy.name} />}
-              {u3 && box !== null && <PromiseView box={box} offset={clock.utcOffsetMs} onUndoAsk={() => void (shownSeating !== null && undoAsk(shownSeating))} />}
+              {u3 && box !== null && <PromiseView box={box} names={readyNames(orders)} offset={clock.utcOffsetMs} onUndoAsk={() => void (shownSeating !== null && undoAsk(shownSeating))} />}
               {u3 && paidSent !== null && (
                 <div className="tk-hint" role="status" data-paid-sent="">
                   {t(paidSent)}

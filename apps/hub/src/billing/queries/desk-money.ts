@@ -309,6 +309,19 @@ function cardParams(settings: BillingSettings, d: CardDay) {
   return { day: d.day, opened_at: d.opened_at, card_modes: JSON.stringify(settings.payment_modes.filter((m) => m.kind === 'card').map((m) => m.mode_id)) };
 }
 
+/**
+ * ⚠️ 05 v1.0.80 QA19-31: the card methods the day close asks a typed total for — card money in this day session (a
+ * non-zero POS total), none typed yet; a method with no card sales asks nothing (no Rs 0 total to save). 1 statement.
+ */
+export function cardMethodsToType(db: Database.Database, settings: BillingSettings, d: CardDay): Set<string> {
+  const rows = db
+    .prepare(`SELECT 'pos' AS src, mode_id, pos_total_minor AS n FROM (${CARD_TOTALS})
+              UNION ALL SELECT 'set', mode_id, 0 FROM card_method_settlements WHERE business_date = @day AND (@opened_at IS NULL OR at >= @opened_at)`)
+    .all(cardParams(settings, d)) as Array<{ src: 'pos' | 'set'; mode_id: string; n: number }>;
+  const typed = new Set(rows.filter((r) => r.src === 'set').map((r) => r.mode_id));
+  return new Set(rows.filter((r) => r.src === 'pos' && r.n !== 0 && !typed.has(r.mode_id)).map((r) => r.mode_id));
+}
+
 /** ⚠️ 05 v1.0.50 S1: Σ net payments of the day on one card method. 1 statement. */
 export function posCardTotal(db: Database.Database, settings: BillingSettings, d: CardDay, mode_id: string): number {
   const rows = db.prepare(CARD_TOTALS).all(cardParams(settings, d)) as Array<{ mode_id: string; pos_total_minor: number }>;
@@ -412,7 +425,8 @@ export function cardSettlement(ctx: QueryCtx, q: z.infer<typeof CardSettlementQu
   // the day close asks for the typed totals only while the branch setting is on (absent = on); the X / Z still list them
   if (!(hubBilling(ctx.branchConfig).settings.card_check_at_day_close ?? CARD_CHECK_AT_DAY_CLOSE_DEFAULT)) return [];
   const opened_at = open !== null && open.business_date === day ? open.opened_at : null;
-  return deskReport(ctx.db, ctx.branchConfig, { day, opened_at }).card_methods;
+  // ⚠️ 05 v1.0.80 QA19-31: a method with no card money today (Rs 0) and nothing typed is not asked
+  return deskReport(ctx.db, ctx.branchConfig, { day, opened_at }).card_methods.filter((r) => r.pos_total_minor !== 0 || r.typed_total_minor !== null);
 }
 
 // ------------------------------------------------------------------------------------------------ registration

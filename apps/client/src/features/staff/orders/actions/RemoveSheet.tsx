@@ -76,6 +76,16 @@ export function RemoveSheet({ order, from, onClose, onDone, onChanged, onVoid }:
     }
     setPending(null);
     setUnits(new Map());
+    // ⚠️ 02b QA19-7 (lead ruling): its kitchen ticket printed — past stage 1, so a void (04's request path: approval,
+    // Money trail, Voids, the cancel slip). The sheet says so and opens the Void sheet for that line.
+    const e = answer.error;
+    if (e.kind === 'api' && e.code === 'ITEM_WRONG_STAGE' && e.details['stage'] === 'printed') {
+      const printed = order.lines.find((l) => l.order_item_id === e.details['order_item_id']);
+      shell.toasts.show({ text: t('remove.printed'), tone: 'warn' });
+      onChanged();
+      if (printed !== undefined && onVoid !== undefined && voidOffered(shell, printed, order)) onVoid(printed);
+      return;
+    }
     showOrderError(shell, answer.error, onChanged);
   };
   return (

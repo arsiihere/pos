@@ -135,19 +135,21 @@ export function ClosedDays(p: ReportProps) {
 /** ⚠️ 05 v1.0.65 QA10-17: the selected closed day's report (the stored Z, `GET /queries/z-reports?business_date`);
  *  ⚠️ 05 v1.0.74 QA16-1: the one with this DR number (`z_no`) */
 function DayReport({ business_date, z_no, utcOffsetMs }: { business_date: string; z_no: number; utcOffsetMs: number }) {
-  const shell = useContext(ShellContext);
+  // ⚠️ 05 v1.0.80 QA19-2: keyed on the shell's transport, never on the shell value — a new value (alerts, clock,
+  // online) read the report again and drew it empty, so the list collapsed and the scroll jumped back to the top
+  const api = useContext(ShellContext)?.api ?? null;
   const [z, setZ] = useState<ZReportView | null>(null);
   useEffect(() => {
-    if (shell === null) return;
+    if (api === null) return;
     let live = true;
     setZ(null);
-    void billingApi(shell.api as unknown as BillingTransport)
+    void billingApi(api as unknown as BillingTransport)
       .zReportByNo(business_date, z_no)
       .then((r) => live && r.ok && setZ(r.data));
     return () => {
       live = false;
     };
-  }, [shell, business_date, z_no]);
+  }, [api, business_date, z_no]);
   if (z === null) return null;
   return (
     <section className="dk-card" data-day-report={business_date} data-day-report-no={z_no}>

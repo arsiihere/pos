@@ -163,6 +163,8 @@ export interface FloorTileProps {
   notSent?: number;
   /** ⚠️ 02a v1.1.23 DN-74: a restored unsent order of this table the sign-in did not open ("1 order not sent") */
   unsent?: boolean;
+  /** ⚠️ 02b QA19-33: refused queued rounds of this table waiting for the waiter (with `unsent`: one "n orders not sent") */
+  ordersNotSent?: number;
   /** Q-16: when this device sent a call (hub clock ms) */
   callSentAt?: number | null | undefined;
   /** Q-25: the zone heading's assignee (null = the heading names none); undefined = not in a zone section */
@@ -283,7 +285,7 @@ function NumText({ text }: { text: string }) {
   );
 }
 
-export function FloorTile({ tile, staffId, nowMs, utcOffsetMs = 0, waiting = false, notSent = 0, unsent = false, callSentAt = null, zoneAssignee, onTap }: FloorTileProps) {
+export function FloorTile({ tile, staffId, nowMs, utcOffsetMs = 0, waiting = false, notSent = 0, unsent = false, ordersNotSent = 0, callSentAt = null, zoneAssignee, onTap }: FloorTileProps) {
   const tone = DN_TONE[tile.state];
   const f = tileFace(tile, nowMs, utcOffsetMs);
   const isLate = f.kind === 'late';
@@ -303,7 +305,8 @@ export function FloorTile({ tile, staffId, nowMs, utcOffsetMs = 0, waiting = fal
     .join(' ');
   const callMin = callSentAt === null ? null : Math.max(0, Math.floor((nowMs - callSentAt) / 60_000));
   const marks: Array<{ key: string; icon: DnIconName; text: string; tone: string }> = [];
-  if (unsent) marks.push({ key: 'unsent', icon: 'send', text: t('dn.send.unsent_back'), tone: 'dn-t__mark--ns' });
+  const unsentN = (unsent ? 1 : 0) + ordersNotSent;
+  if (unsentN > 0) marks.push({ key: 'unsent', icon: 'send', text: unsentN === 1 ? t('dn.send.unsent_back') : fill(t('dn.t.orders_not_sent'), { n: String(unsentN) }), tone: 'dn-t__mark--ns' });
   if (waiting) marks.push({ key: 'q', icon: 'send', text: t('tables.flag.waiting_to_send'), tone: 'dn-t__mark--q' });
   if (notSent > 0) marks.push({ key: 'ns', icon: 'send', text: fill(t('dn.t.not_sent'), { n: String(notSent) }), tone: 'dn-t__mark--ns' });
   if (callMin !== null) marks.push({ key: 'call', icon: 'call', text: fill(t('tables.flag.call_sent'), { n: String(callMin) }), tone: '' });

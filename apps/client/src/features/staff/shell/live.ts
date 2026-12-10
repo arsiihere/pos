@@ -31,6 +31,11 @@ export interface LiveBus {
   part(name: string): unknown;
   lastSeq(): number;
   /**
+   * ⚠️ QA19-1: the day and stock frames (KEPT) after the last catch-up, in seq order — a reader that seeds from `part`
+   * on mount folds them too, so a screen mounted after Start day never reads the sign-in catch-up's day
+   */
+  since?(): ReadonlyArray<Extract<LiveMessage, { kind: 'event' }>>;
+  /**
    * BUG-12: the session ended — the catch-up parts and the seq kept for it are dropped, so a screen mounted for the
    * next person never seeds from the last person's catch-up; their own catch-up fills them again
    */
@@ -49,11 +54,15 @@ export interface LiveBus {
   liveAt?(): number | null;
 }
 
+/** ⚠️ QA19-1: the frames that change a catch-up part a later mount seeds from (`stock`: its day and counts). */
+const KEPT = new Set(['BusinessDayOpened', 'BusinessDayClosed', 'StockSet', 'StockAdded', 'StockTransferredOut', 'StockReserved', 'StockReleased', 'StockConsumed']);
+
 export function createLiveBus(perfNow: () => number = () => performance.now()): LiveBus {
   const listeners = new Set<(message: LiveMessage) => void>();
   let liveAt: number | null = null;
   let lastSeq = -1;
   let parts: Record<string, unknown> = {};
+  let kept: Array<Extract<LiveMessage, { kind: 'event' }>> = [];
   let wasUp = false;
   let wentDown = false;
   const publish = (message: LiveMessage) => {
@@ -65,11 +74,14 @@ export function createLiveBus(perfNow: () => number = () => performance.now()): 
       if (frame.type === 'catch_up') {
         lastSeq = frame.as_of_seq;
         parts = { ...frame.state };
+        kept = [];
         publish({ kind: 'catch_up', as_of_seq: frame.as_of_seq, state: frame.state });
       } else if (frame.type === 'event') {
         if (frame.seq <= lastSeq) return;
         lastSeq = frame.seq;
-        publish({ kind: 'event', seq: frame.seq, event: frame.event });
+        const message = { kind: 'event' as const, seq: frame.seq, event: frame.event };
+        if (KEPT.has(frame.event.event_type)) kept.push(message);
+        publish(message);
       } else if (frame.type === 'bill_hold') publish({ kind: 'bill_hold', bill_id: frame.bill_id });
       else if (frame.type === 'print_job') publish({ kind: 'print_job', job_id: frame.job_id, state: frame.state, printer_name: frame.printer_name, order_id: frame.order_id ?? null });
     },
@@ -91,12 +103,14 @@ export function createLiveBus(perfNow: () => number = () => performance.now()): 
     },
     part: (name) => parts[name],
     lastSeq: () => lastSeq,
+    since: () => kept,
     liveAt: () => liveAt,
     reread() {
       publish({ kind: 'reconnect' });
     },
     forget() {
       parts = {};
+      kept = [];
       lastSeq = -1;
       publish({ kind: 'forget' });
     },

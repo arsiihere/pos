@@ -150,8 +150,10 @@
    middle, and while an alert banner is up the cards reflow into the space beside it */
 .pu:has(main.pass) .toast { bottom: auto; top: 8px; inset-inline-end: auto; inset-inline-start: 50%; transform: translateX(-50%); }
 [dir="rtl"].pu:has(main.pass) .toast { transform: translateX(50%); }
-.pu:has(main.pass):has(.abns:not(.abns--phone):not(.abns--wide) > *) main.pass { padding-inline-end: 504px; }
-.pu:has(main.pass):has(.abns:not(.abns--phone):not(.abns--wide) > *) .pcards:not(.pcards--1) { --pcols: 2; }
+/* ⚠️ 03b v1.0.34 KQ19-9 (QA19-9): an alert never re-flows the grid (it went 3 → 2 columns and back under the finger).
+   The stack docks at the bottom end; the card list leaves room under its last row as deep as the stack reaches into it
+   (Banner.tsx ROOMS: scroll room only, no card moves), so every card can still be scrolled clear of it. */
+.pu:has(main.pass) .abns:not(.abns--phone):not(.abns--wide) { top: auto; bottom: 16px; }
 
 /* ---------- 03b v1.0.17 Pass, QA design review round 2: 6 bag cards (3 × 2) at 1280 × 800 ---------- */
 /* the brand block shrinks before the tabs: its "Alerts: name — pauses at" line ends in an ellipsis, never under a tab */
@@ -249,3 +251,6 @@
 
 /* ⚠️ 03b v1.0.33 KQ18-6 (QA18-6): a Pass card that left within 1 s of a tap leaves its gap (height set from the card) */
 .pc.pc--gap { visibility: hidden; pointer-events: none; }
+/* ⚠️ 01d v1.3.31 (QA19-11): a table's sheet open over the tablet floor — the stack at the dimmed floor's bottom, off the
+   floor chips and the first tiles (it sat over them), never on the sheet (QA17 G-6); was top 92px (pulse-dine.css, 01d v1.3.28 rule 133) */
+.pu.staff:has(main.dn-floor:not(.dn-floor--p)):has(.scrim--route):has(section.tv[data-route-sheet]) .abns:not(.abns--phone):not(.abns--wide) { top: auto !important; bottom: 16px; }

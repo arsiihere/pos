@@ -65,6 +65,17 @@ const LABEL: Record<Decision, string> = {
   decline: 'answer.decline',
 };
 
+/**
+ * ⚠️ 01d v1.3.31 QA19-13 (QA19-13): a slip ("Running late") offers only what does something. Accept releases the
+ * slip's ready (`done`) lines (03a planRelease), so it shows as "Send what's ready" / "Wait" (the late card's words)
+ * only while a line is ready; with none, the sheet shows the facts and Close.
+ */
+function slipLabels(row: SheetRow): { send: boolean } | null {
+  if (row.kind !== 'slip_warning') return null;
+  const lines = (row.card?.details as { lines?: Array<{ state?: string }> } | null | undefined)?.lines ?? [];
+  return { send: lines.some((l) => l.state === 'done') };
+}
+
 /** "Void request · T12 · Rs 2,200" (the PIN step's request line and the done line). */
 function requestLine(row: SheetRow): ReactNode {
   const table = tableOf(row);
@@ -320,7 +331,9 @@ export function AnswerSheet({
     const roText =
       row.set === 'informed' ? fill(t('answer.ro_informed'), { name: t('answer.an_approver') }) : fill(t('answer.ro_team'), { name: t('answer.an_approver') });
     // 05a §8: on an `everyone` device a money card cannot be answered: no Approve / Reject, only the line and Close
-    const answerHere = canAnswer && !sharedMoney && !raisedHere;
+    const slip = slipLabels(row);
+    const answerHere = canAnswer && !sharedMoney && !raisedHere && (slip === null || slip.send);
+    const label = (d: Decision): string => (slip === null ? t(LABEL[d] as 'answer.approve') : t(d === 'accept' ? 'late.send_ready' : 'late.wait'));
     const off = !up || busy || stale;
     body = (
       <>
@@ -374,7 +387,7 @@ export function AnswerSheet({
           <div className="acts">
             <button type="button" className={`btn btn--tone c-${yes === 'accept' ? 'mute' : 'danger'}`} disabled={off || closed} onClick={() => choose(no)}>
               <Ico name="x" />
-              {t(LABEL[no] as 'answer.reject')}
+              {label(no)}
             </button>
             <button
               type="button"
@@ -384,7 +397,7 @@ export function AnswerSheet({
               onClick={() => (served ? undefined : choose(yes))}
             >
               <Ico name="check" />
-              {t(LABEL[yes] as 'answer.approve')}
+              {label(yes)}
             </button>
           </div>
         ) : (

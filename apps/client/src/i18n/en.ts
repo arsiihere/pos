@@ -2410,6 +2410,7 @@ export const en = {
   'remove.title': 'Remove items',
   'remove.sub': 'Only before the kitchen starts. Free, no approval.',
   'remove.of': 'Remove {n} of {m} · not cooking yet',
+  'remove.printed': 'Its kitchen ticket printed — this is a void now', // ⚠️ 02b QA19-7
   'remove.use_void': 'Already cooking — use Void',
   'return.title': 'Send back {item}?',
   'return.sub': 'No reason, no charge. A remade dish stays on the bill unless comped.',
@@ -2488,11 +2489,11 @@ export const en = {
   'alert.slip_warning.card': '{table} · Running late',
   'alert.slip_warning.lock': '{table} · Running late',
   // ⚠️ 03a v1.2.20 EF-2: a screen station's fired line nobody started 2 min after its fire (lock: never the item)
-  'alert.line_not_started.card': '{table} · {item} not started',
+  'alert.line_not_started.card': '{table} · {item} · {station} · not started',
   'alert.line_not_started.lock': '{table} · Not started',
   'alert.station_not_started.card': '{station}: {count} lines not started · {minutes} min',
   'alert.station_not_started.lock': 'Lines not started',
-  'alert.line_cooking_long.card': '{table} · {item} cooking long',
+  'alert.line_cooking_long.card': '{table} · {item} · {station} · cooking long',
   'alert.line_cooking_long.lock': '{table} · Cooking long',
   'alert.zone_stock_low.card': 'A zone item is running low',
   'alert.zone_stock_low.lock': 'A zone item is running low',
@@ -2683,6 +2684,13 @@ export const en = {
   'held.dayclose': 'Not sent yet: {list}. Send now or Remove from bill on the Cash desk first.',
   'held.already_sent': 'Already sent to the kitchen — it stays on the bill.', // ⚠️ 05 v1.0.72 QA14-12: Remove refused, the waiter sent it meanwhile
   'held.queued': 'Held · not sent to hub yet',
+  // ⚠️ 02b QA19-33: a refused queued round's card (the table as it is now)
+  'held.r.paid': "{table}'s bill was paid before this round reached the kitchen",
+  'held.r.cleared': '{table} was cleared before this round reached the kitchen',
+  'held.r.not_sent': '{lines} not sent',
+  'held.r.new_bill': 'Start a new bill on {table}',
+  'held.r.seat_again': 'Seat {table} again',
+  'dn.t.orders_not_sent': '{n} orders not sent',
   'held.bill_paid': 'This bill was paid — round not added',
   'held.send': 'Send to kitchen',
   'held.new_bill': 'Start a new bill',
@@ -4816,6 +4824,8 @@ export const en = {
   // ⚠️ 03b v1.0.17 §3.4, §8 (owner ruling 2026-11-28 "Pass bag = token"; QA design audit): the one Due pill with the
   // token's unpaid total; an addition's row in Ask a manager; the pick sheet of a bag; a bag marked ready
   'pass.due_amount': 'Due {amount} — customer pays at counter',
+  'pass.due_approved_by': 'Due {amount} · approved by {name}', // ⚠️ 03b v1.0.34 KQ19-19 (QA19-19)
+  'pass.due_approved': 'Due {amount} · approved', // ⚠️ 03b v1.0.34 KQ19-19: the approver not known on this tablet
   'pass.addition_tag': '(addition)',
   'pass.ready_pick_sub_bag': 'Ticked items go into the bag as ready.',
   'pass.waiting_counter': 'Waiting at counter',
@@ -5242,6 +5252,8 @@ export const en = {
   'alerts.strip.n': '{n} requests to answer',
   'alerts.strip.one': '1 request to answer',
   'alerts.strip.none': 'No new requests',
+  'alerts.strip.other_one': '1 new alert', // ⚠️ 05 v1.0.80 QA19-25: no request open, another alert is (a Ready card, a notice)
+  'alerts.strip.other_n': '{n} new alerts', // ⚠️ 05 v1.0.80 QA19-25
   'alerts.strip.n_title': '{n} requests',
   'alerts.strip.one_title': '1 request',
   'alerts.strip.close': 'Close',
@@ -5342,7 +5354,7 @@ export const en = {
   'dn.ny.empty_t': 'All your tables are fine',
   'dn.ny.empty_p': 'Food ready, late food, bills and payments show here the moment they happen.',
   'dn.ny.as_of': 'as of {t} — may have changed',
-  'dn.ban.offline': 'Hub offline — orders wait here and go when it’s back. Floor as of {t}.',
+  'dn.ban.offline': 'Hub offline — a round on an open bill waits here and goes when it’s back; a new table needs the hub. Floor as of {t}.', // ⚠️ 02a QA19-15
   'dn.seat.pick': 'Pick a free table',
   'dn.seat.none': 'No free table right now',
   'dn.seat.guests': '{g} guests',

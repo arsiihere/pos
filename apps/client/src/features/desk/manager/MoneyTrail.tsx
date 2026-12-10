@@ -32,7 +32,7 @@ const FILTERS: Array<[Filter, DeskKey]> = [
   ['diff', 'trail.k.diff'],
   ['drawer', 'trail.k.drawer'],
 ];
-const KIND_KEY: Record<Exclude<TrailKind, 'take_over' | 'drop'>, DeskKey> = {
+const KIND_KEY: Record<Exclude<TrailKind, 'take_over' | 'drop' | 'petty_out' | 'petty_in'>, DeskKey> = {
   discount: 'trail.k.discount',
   free: 'trail.k.free',
   void: 'trail.k.void',
@@ -54,10 +54,14 @@ const FLAG_KEY: Record<MoneyFlagRow['flag'], DeskKey> = {
 };
 const isKey = (s: string): s is DeskKey => Object.hasOwn(DESK_STRINGS, s);
 
+/** ⚠️ 05 v1.0.80 QA19-18: "Petty cash out" / "Petty cash in" */
+const pettyText = (k: 'petty_out' | 'petty_in'): string => t(k === 'petty_out' ? 'desk.sm4.petty_out' : 'desk.sm4.petty_in');
+
 /** ⚠️ 05 v1.0.48 QB-10 (R2-13): "Service charge on" / "Service charge off" by the row */
 function whatText(r: TrailRow): string {
   if (r.kind === 'take_over') return t('audit.action.bill_taken_over'); // ⚠️ 05 v1.0.50 S2
   if (r.kind === 'drop') return t('billing.shift.cash_to_safe'); // ⚠️ 05 v1.0.54 QA5-16 (R5-16)
+  if (r.kind === 'petty_out' || r.kind === 'petty_in') return pettyText(r.kind); // ⚠️ 05 v1.0.80 QA19-18
   if (r.kind === 'service' && r.on === true) return t('desk.trail.sc_on');
   if (r.kind === 'free' && r.on === false) return t('desk.trail.comp_removed'); // ⚠️ 05 v1.0.76 QA17-14
   return dt(KIND_KEY[r.kind]);
@@ -112,6 +116,7 @@ export function MoneyTrail(p: ReportProps) {
   }, [rows]);
   const kindLabel = (k: TrailRow['kind']): string => {
     if (k === 'drop') return t('billing.shift.cash_to_safe'); // ⚠️ 05 v1.0.68 QA11 NIT: "Cash to safe", never the code "drop"
+    if (k === 'petty_out' || k === 'petty_in') return pettyText(k); // ⚠️ 05 v1.0.80 QA19-18: never the code
     const f = FILTERS.find(([x]) => x === k || (k === 'not_received' && x === 'payment'));
     return f === undefined ? k : dt(f[1]);
   };

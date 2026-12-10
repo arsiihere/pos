@@ -9,16 +9,34 @@ import { matchStaffRoute } from '../staff/shell/routes';
 
 const cssId = (s: string) => (typeof CSS !== 'undefined' && typeof CSS.escape === 'function' ? CSS.escape(s) : s.replace(/["\\]/g, '\\$&'));
 
-/** The rendered, shown Pass card of an `order` target while the route is #/pass; null in every other case. */
+/** The rendered, shown Pass card of an `order` target while the route is #/pass; null in every other case.
+ *  ⚠️ 03b v1.0.34 KQ19-6 (QA19-6): an `order_line` target (a kitchen notice, 03a EF-2) is its line's card — the card
+ *  that shows the line (`.pl[data-id]`), else its order's card. */
 export function passPlace(target: AlertLinkTarget, root: ParentNode = document): HTMLElement | null {
-  if (target.type !== 'order') return null;
   if (matchStaffRoute(window.location.hash.replace(/^#/, ''), 'tablet').name !== 'pass') return null;
+  return passCardOf(target, root);
+}
+
+/** The shown Pass card of an `order` / `order_line` target on whatever route renders the Pass; null if none. */
+export function passCardOf(target: AlertLinkTarget, root: ParentNode = document): HTMLElement | null {
+  if (target.type !== 'order' && target.type !== 'order_line') return null;
+  const shown = (card: HTMLElement | null): HTMLElement | null => {
+    if (card === null || card.closest('[hidden]') !== null) return null;
+    for (let el: Element | null = card; el !== null; el = el.parentElement) if (getComputedStyle(el).display === 'none') return null;
+    return card;
+  };
+  if (target.type === 'order_line') {
+    const byLine = shown(root.querySelector<HTMLElement>(`article.pc .pl[data-id="${cssId(target.order_item_id)}"]`)?.closest<HTMLElement>('article.pc') ?? null);
+    if (byLine !== null) return byLine;
+  }
   // ⚠️ 03b v1.0.17 §3.4: an addition's order is on its token's card (`data-orders`)
   const id = cssId(target.order_id);
-  const card = root.querySelector<HTMLElement>(`article.pc[data-order="${id}"], article.pc[data-orders~="${id}"]`);
-  if (card === null || card.closest('[hidden]') !== null) return null;
-  for (let el: Element | null = card; el !== null; el = el.parentElement) if (getComputedStyle(el).display === 'none') return null;
-  return card;
+  return shown(root.querySelector<HTMLElement>(`article.pc[data-order="${id}"], article.pc[data-orders~="${id}"]`));
+}
+
+/** ⚠️ 03b v1.0.34 KQ19-6: the line row of an `order_line` target inside its card, if shown (scrolled to on arrival). */
+export function passLineOf(target: AlertLinkTarget, card: HTMLElement): HTMLElement | null {
+  return target.type === 'order_line' ? card.querySelector<HTMLElement>(`.pl[data-id="${cssId(target.order_item_id)}"]`) : null;
 }
 
 /** §3.13.6 n4: "Opened Pass card <name>", the one label of both paths (the tap in place, and #/pass?focus=). The name

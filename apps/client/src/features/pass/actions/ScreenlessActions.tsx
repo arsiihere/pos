@@ -83,6 +83,9 @@ const ICON = {
   undo: 'M9 14.5L4 9.5l5-5',
 };
 
+/** ⚠️ 03b v1.0.34 KQ19-10: taps on a just-appeared Undo are ignored this long. */
+export const UNDO_TAP_GUARD_MS = 1_000;
+
 export function ScreenlessActions({ line, parts = [line], api, up, nowMs, clock, doneAt, onMessage, notOnPaper = onPaperRule, utcOffsetMs = 0 }: ScreenlessActionsProps) {
   const busy = useRef(false);
   // ⚠️ 03b v1.0.32 KQ17-2 (QA17-3, lead ruling 9 Dec): Done on a line whose ticket is not on paper at a printing station
@@ -99,11 +102,19 @@ export function ScreenlessActions({ line, parts = [line], api, up, nowMs, clock,
     return at !== undefined && nowMs - at <= UNDO_DONE_MS;
   });
 
+  // ⚠️ 03b v1.0.34 KQ19-10 (QA19-10): Undo appears where Done was; a tap on it within UNDO_TAP_GUARD_MS of its appearing
+  // is the second tap of a double tap on Done — ignored, so a double tap never undoes Done
+  const undoSince = useRef<number | null>(null);
+  const undoShown = !line.handed_over && line.stage !== 'added' && line.stage !== 'cooking' && undoable.length > 0;
+  if (!undoShown) undoSince.current = null;
+  else if (undoSince.current === null) undoSince.current = clock();
+
   const send = (action: 'start' | 'done' | 'undo', id: string, early = false) =>
     action === 'start' ? api.startItem(early ? { order_item_id: id, early: true } : { order_item_id: id }) : action === 'done' ? api.doneItem({ order_item_id: id, ...(confirm !== null ? { confirm: true } : {}) }) : api.undoDone({ order_item_id: id });
 
   const run = async (action: 'start' | 'done' | 'undo', anyway = false, early = false) => {
     if (busy.current) return;
+    if (action === 'undo' && undoSince.current !== null && clock() - undoSince.current < UNDO_TAP_GUARD_MS) return;
     // ⚠️ 03b v1.0.33 KQ18-4: the print guard only on a line that fired (an unfired one is asked "Start now?" instead)
     if (action === 'done' && !anyway && confirm === null && parts.some((p) => notOnPaper(p) && !unfired(p))) {
       setPrintAsk(true);

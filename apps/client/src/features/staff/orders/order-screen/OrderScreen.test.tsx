@@ -315,6 +315,20 @@ describe('[02b §8 Ordering screen] order screen', () => {
     online.unmount();
   });
 
+  it('[02b QA19-5] "Your table was released · kept as a draft" never shows with nothing in the cart to keep', async () => {
+    const h = harness();
+    lockFake.banner = { kind: 'released_by', table: 'F4', by_name: null, reason: null } as LockBannerState;
+    const m = h.render();
+    await flush();
+    expect(m.container.querySelector('[data-fake="lock-banner"]')).toBeNull();
+    pick(m, 'Sides');
+    m.click(tile(m, 'Naan'));
+    await tick();
+    expect(m.container.querySelector('[data-fake="lock-banner"]')?.textContent).toBe('released_by');
+    m.unmount();
+    lockFake.banner = null;
+  });
+
   it('[02b §8 Ordering screen] dine-in mounts useTableLock + LockBanner for the seating; Send follows canSend', async () => {
     const h = harness();
     lockFake.canSend = false;
@@ -359,6 +373,34 @@ describe('[02b §8 Ordering screen] order screen', () => {
     expect(m.text()).toContain('Rs 240');
     m.click(m.button('OK'));
     expect(m.text()).not.toContain('Your unsent order is back');
+    m.unmount();
+  });
+
+  it('[02b QA19-29] "Your unsent order is back" goes once that order is sent (never over the sent dialog)', async () => {
+    const h = harness();
+    const draft: Draft = { draft_id: 'DR1', device_id: 'DV1', staff_id: 'ST1', order_type: 'dine_in', table_id: 'TB4', seating_id: 'SE1', cart: { lines: [{ key: 'L1', item_id: 'I5', quantity: 6, options: [] }] }, updated_at: T, held: false };
+    const m = h.render({ drafts: [draft] });
+    await flush();
+    expect(m.text()).toContain('Your unsent order is back');
+    m.click(m.button('Send to F4'));
+    await flush();
+    expect(m.text()).not.toContain('Your unsent order is back');
+    m.unmount();
+  });
+
+  // ⚠️ QA19-34 / QA19-5: a tablet reloaded opens the order screen before the menu config is read — "Loading…", then the
+  // menu; the screen's hooks are the same on both renders (it crashed with React #310: hooks after the loading return)
+  it('[02b QA19-34, QA19-5] the screen opens while the config loads, then shows the menu (no hook-order crash)', async () => {
+    const h = harness();
+    const loaded = cfg();
+    h.setConfig(null as unknown as BranchConfig);
+    const m = h.render();
+    await flush();
+    expect(m.text()).toContain('Loading');
+    h.setConfig(loaded);
+    await flush();
+    expect(m.text()).not.toContain('Loading');
+    expect(m.container.querySelector('.cats, .pills')).not.toBeNull();
     m.unmount();
   });
 

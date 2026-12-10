@@ -168,6 +168,12 @@ describe('[02a §8 Table map] filters', () => {
     ]);
   });
 
+  it('[02a QA19-22] a paid table with food ready is one Needs-you row (Food ready), never also "Paid · n coming"', () => {
+    const tiles = [tile('Family 1', { state: 'NEEDS_CLEANING', seating_id: 'SF', food_pending: true, unserved_count: 3, ready_lines: 2 })];
+    const rows = needsYou({ tiles, staffId: null, role: 'manager', nowMs: 10, late: new Map(), calls: [] });
+    expect(rows.map((r) => [r.table_id, r.kind])).toEqual([['Family 1', 'ready']]);
+  });
+
   it('[02a v1.1.20 DN-60] (QA14-22) the Bill asked chip = Needs you\'s Bill asked rows: an asked table whose face reads Ready / Late first still counts; a joined table once; the chip\'s filter keeps it', () => {
     const tiles = [
       tile('T4', { state: 'BILL_REQUESTED', seating_id: 'S4', bill_requested_at: 5, ready_units: 2 }),

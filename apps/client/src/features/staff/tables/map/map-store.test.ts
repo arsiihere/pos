@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { fakeTimers } from '../../../alerts/test-fakes';
 import { createLiveBus } from '../../shell/live';
 import type { TableMapBody, TablesApi } from '../contracts';
-import { createMapStore } from './map-store';
+import { createMapStore, followReadyAlerts } from './map-store';
 
 // 02a v1.1.6 §8 Table map (Q-5, Q-35): the map from catch-up and frame-driven `table-map` reads; no timer.
 
@@ -247,5 +247,31 @@ describe('[00 v1.16 CR-6; QA14-3] map store never backwards', () => {
     answers[1]!({ ok: true, data: body(12, 'T7') });
     await settle();
     expect(store.current()?.as_of_seq).toBe(12);
+  });
+});
+
+// ⚠️ QA19-4: the Pass's Ready / Hand over reach a waiter's tablet only as alerts — the floor re-reads on them, live
+describe('[QA19-4] the floor follows the Pass', () => {
+  it('an open ready_to_serve / served_card alert arriving or closing re-reads the map; another kind does not', () => {
+    let rows: Array<{ alert_id: string; kind: string; state: string }> = [];
+    const listeners = new Set<() => void>();
+    const alerts = { subscribe: (l: () => void) => (listeners.add(l), () => void listeners.delete(l)), snapshot: () => ({ rows }) };
+    const set = (next: typeof rows) => {
+      rows = next;
+      for (const l of listeners) l();
+    };
+    let reads = 0;
+    const off = followReadyAlerts(alerts, () => (reads += 1));
+    set([{ alert_id: 'C1', kind: 'call_waiter', state: 'open' }]);
+    expect(reads).toBe(0);
+    set([...rows, { alert_id: 'R1', kind: 'ready_to_serve', state: 'open' }]);
+    expect(reads).toBe(1);
+    set(rows.map((r) => (r.alert_id === 'R1' ? { ...r, state: 'closed' } : r)));
+    expect(reads).toBe(2);
+    set([...rows, { alert_id: 'S1', kind: 'served_card', state: 'open' }]);
+    expect(reads).toBe(3);
+    set([...rows]);
+    expect(reads).toBe(3);
+    off();
   });
 });

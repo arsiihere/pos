@@ -26,13 +26,13 @@ describe('printed tag (03c-C01)', () => {
     const seen = changes();
     publishFrame(catchUp({ kds_printed: { order_item_ids: ['L1'], not_printed: [{ printer_name: 'Kitchen printer', order_item_ids: ['L2'] }], printing: ['S-T'] } }));
     expect(seen.count()).toBe(1);
-    expect(lineTags(line('L1'))).toEqual([{ key: 'printed', label: 'Printed' }]);
+    expect(lineTags(line('L1'))).toEqual([{ key: 'printed', label: 'Printed', ack: 0 }]);
     expect(lineTags(line('L2'))).toEqual([{ key: 'not_printed', label: 'Not printed · Kitchen printer' }]);
     expect(lineTags(line('L3'))).toEqual([{ key: 'prints_later', label: 'Prints when started' }]);
     expect(lineTags({ ...line('L4'), station_id: 'S-OTHER' })).toEqual([]);
     // its ticket printed: Printed, live
     publishFrame({ type: 'printed_lines', station_id: 'S-T', order_item_ids: ['L3'] });
-    expect(lineTags(line('L3'))).toEqual([{ key: 'printed', label: 'Printed' }]);
+    expect(lineTags(line('L3'))).toEqual([{ key: 'printed', label: 'Printed', ack: 1 }]);
     // a catch-up without the list (an older hub): no station prints
     publishFrame(catchUp({ kds_printed: { order_item_ids: [] } }));
     expect(lineTags(line('L5'))).toEqual([]);
@@ -47,7 +47,7 @@ describe('printed tag (03c-C01)', () => {
     expect(lineTags({ ...line('L2'), stage: 'done', handed_over: false } as never)).toEqual([{ key: 'not_printed', label: 'Not printed' }]);
     expect(lineTags({ ...line('L3'), stage: 'cooking', handed_over: true } as never)).toEqual([{ key: 'not_printed', label: 'Not printed' }]);
     expect(lineTags({ ...line('L4'), stage: 'cooking', handed_over: false } as never)).toEqual([{ key: 'prints_later', label: 'Prints when started' }]);
-    expect(lineTags({ ...line('L1'), stage: 'done', handed_over: false } as never)).toEqual([{ key: 'printed', label: 'Printed' }]);
+    expect(lineTags({ ...line('L1'), stage: 'done', handed_over: false } as never)).toEqual([{ key: 'printed', label: 'Printed', ack: 0 }]);
     expect(notOnPaper(line('L2'))).toBe(true);
     expect(notOnPaper(line('L1'))).toBe(false);
     expect(notOnPaper({ ...line('L2'), station_id: 'S-OTHER' })).toBe(false);
@@ -63,25 +63,27 @@ describe('printed tag (03c-C01)', () => {
     expect(lineTags(line('L1'))).toEqual([]);
     publishFrame(catchUp({ kds_printed: { order_item_ids: ['L1', 'L2'] } }));
     expect(seen.count()).toBe(1);
-    expect(lineTags(line('L1'))).toEqual([{ key: 'printed', label: 'Printed' }]);
-    expect(lineTags(line('L2'))).toEqual([{ key: 'printed', label: 'Printed' }]);
+    expect(lineTags(line('L1'))).toEqual([{ key: 'printed', label: 'Printed', ack: 0 }]);
+    expect(lineTags(line('L2'))).toEqual([{ key: 'printed', label: 'Printed', ack: 0 }]);
     expect(lineTags(line('L3'))).toEqual([]);
     publishFrame({ type: 'printed_lines', station_id: 'S-T', order_item_ids: ['L3'] });
     expect(seen.count()).toBe(2);
-    expect(lineTags(line('L3'))).toEqual([{ key: 'printed', label: 'Printed' }]);
-    // the same ids again change nothing: no re-render
+    expect(lineTags(line('L3'))).toEqual([{ key: 'printed', label: 'Printed', ack: 1 }]);
+    // ⚠️ 03b v1.0.34 KQ19-23 (was: the same ids again change nothing): the same ids again are a reprint's paper — the
+    // tag's ack counts it and the rows re-render (the row's "Reprinting" note clears)
     publishFrame({ type: 'printed_lines', station_id: 'S-T', order_item_ids: ['L3'] });
-    expect(seen.count()).toBe(2);
+    expect(seen.count()).toBe(3);
+    expect(lineTags(line('L3'))).toEqual([{ key: 'printed', label: 'Printed', ack: 2 }]);
     // a catch-up replaces the set (reconnect)
     publishFrame(catchUp({ kds_printed: { order_item_ids: ['L2'] } }));
-    expect(seen.count()).toBe(3);
+    expect(seen.count()).toBe(4);
     expect(lineTags(line('L1'))).toEqual([]);
     expect(lineTags(line('L2'))).toHaveLength(1);
     // a catch-up without the part (not a printing socket) empties it; other frames are ignored
     publishFrame(catchUp({}));
     expect(lineTags(line('L2'))).toEqual([]);
     publishFrame({ type: 'kds_lines', station_id: 'S-T', lines: [line('L9')] });
-    expect(seen.count()).toBe(4);
+    expect(seen.count()).toBe(5);
     seen.off();
   });
 
