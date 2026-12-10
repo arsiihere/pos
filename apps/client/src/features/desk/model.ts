@@ -27,7 +27,9 @@ export function groupRows(rows: readonly DeskRow[]): RailGroups {
   const manager = rows.filter((r) => r.has_open_request);
   const yesterday = rows.filter((r) => !r.has_open_request && r.from_earlier_day === true).sort((a, b) => a.opened_at - b.opened_at);
   const rest = rows.filter((r) => !r.has_open_request && r.from_earlier_day !== true);
-  const asked = rest.filter((r) => r.asked_at !== null).sort((a, b) => a.asked_at! - b.asked_at! || a.opened_at - b.opened_at);
+  // ⚠️ 05 v1.0.81 QA21-3: an approved unpaid hand-over (the customer has the food and owes the money) leads Waiting to pay
+  const handed = (r: DeskRow) => (r.unpaid_handover === true ? 0 : 1);
+  const asked = rest.filter((r) => r.asked_at !== null).sort((a, b) => handed(a) - handed(b) || a.asked_at! - b.asked_at! || a.opened_at - b.opened_at);
   const eating = rest.filter((r) => r.asked_at === null).sort((a, b) => a.opened_at - b.opened_at);
   return { asked, manager, eating, yesterday };
 }
@@ -132,7 +134,9 @@ export function searchRows(rows: readonly DeskRow[], q: string): { hits: DeskRow
   const norm = (s: string) => s.toLowerCase().replace(/\s+/g, '');
   const byId = rows.filter((r) => {
     const id = norm(r.identifier);
-    return id === query || id.includes(query) || norm(placeNumber(r.identifier)).startsWith(query) || id.replace(/^t/, '') === query || (r.place_name !== null && norm(r.place_name).startsWith(query));
+    // ⚠️ 05 v1.0.81 QA21-3: the customer name the row shows ("Hamza" finds Token 4 · Hamza); a name is letters only
+    const named = /\p{L}/u.test(query) && r.who_name != null && r.who_name.toLowerCase().split(/\s+/).some((w) => w.startsWith(query) || norm(r.who_name!).startsWith(query));
+    return id === query || id.includes(query) || norm(placeNumber(r.identifier)).startsWith(query) || id.replace(/^t/, '') === query || (r.place_name !== null && norm(r.place_name).startsWith(query)) || named;
   });
   // exact identifier first, then the rest in rail order
   byId.sort((a, b) => Number(norm(b.identifier).replace(/^t/, '') === query || norm(b.identifier) === query) - Number(norm(a.identifier).replace(/^t/, '') === query || norm(a.identifier) === query));
