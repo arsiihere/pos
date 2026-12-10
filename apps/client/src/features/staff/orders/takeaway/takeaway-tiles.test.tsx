@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act } from 'react';
 import { flush, type Mounted } from '../../../../../test/dom';
 import { offChip, offToast, placeholderOf } from '../order-screen/MenuTiles';
 import { forgetTakeawayDrafts } from './current-draft';
@@ -43,6 +44,40 @@ describe('[02b-TK TK-C01] takeaway menu tiles', () => {
     m.click(tile(m, 'Chicken Karahi').querySelectorAll('.tk-split button')[1]!);
     expect(cartLines(m)).toHaveLength(1);
     expect(cartLines(m)[0]!.querySelector('.step output')!.textContent).toBe('2');
+    m.unmount();
+  });
+
+  it('[05 v1.0.81 QA21-33] a TAPPED variant button keeps no focus, so a later Enter never adds it again; Tab + Enter keeps it', async () => {
+    const h = screenHarness();
+    const m = h.render();
+    await flush();
+    const full = () => tile(m, 'Chicken Karahi').querySelectorAll<HTMLButtonElement>('.tk-split button')[1]!;
+    full().focus(); // a tap focuses the button first
+    act(() => void full().dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })));
+    expect(cartLines(m)).toHaveLength(1);
+    expect(document.activeElement).not.toBe(full());
+    // a keyboard press (detail 0) keeps the focus where the keyboard put it
+    full().focus();
+    act(() => void full().dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 0 })));
+    expect(document.activeElement).toBe(full());
+    m.unmount();
+  });
+
+  it('[05 v1.0.81 QA21-33] Ctrl+A on the screen selects the search\'s text, never the page', async () => {
+    const h = screenHarness();
+    const m = h.render();
+    await flush();
+    const search = m.container.querySelector<HTMLInputElement>('label.search input')!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, 'kara');
+      search.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    search.blur();
+    const e = new KeyboardEvent('keydown', { key: 'a', ctrlKey: true, bubbles: true, cancelable: true });
+    act(() => void document.body.dispatchEvent(e));
+    expect(e.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(search);
+    expect([search.selectionStart, search.selectionEnd]).toEqual([0, search.value.length]);
     m.unmount();
   });
 

@@ -2001,6 +2001,16 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
     searchRef.current?.focus();
   };
   keysRef.current = (e: KeyboardEvent) => {
+    // ⚠️ 05 v1.0.81 QA21-33: Ctrl+A on the screen (no field, no layer over it) selects the search's text, never the page
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.defaultPrevented && e.key.toLowerCase() === 'a' && order_type === 'takeaway') {
+      const at = e.target instanceof Element ? e.target : null;
+      if (!editable(at) && !overlay && searchRef.current !== null && (at === null || at === document.body || (rootRef.current?.contains(at) ?? false))) {
+        e.preventDefault();
+        searchRef.current.focus();
+        searchRef.current.select();
+      }
+      return;
+    }
     if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
     const target = e.target instanceof Element ? e.target : null;
     // another layer (a dialog, a menu, the lock) or another part of the page owns this key

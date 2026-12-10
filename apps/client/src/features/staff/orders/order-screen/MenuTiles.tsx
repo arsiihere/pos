@@ -5,6 +5,15 @@ import { fill } from '../../../../i18n/en';
 import { Ico, type IconName, type Tone } from '../../../alerts/ui';
 import type { ItemAvailability, TileState } from '../live/availability';
 import { MONEY_DIR, money } from '../money';
+import type { MouseEvent } from 'react';
+
+/**
+ * ⚠️ 05 v1.0.81 QA21-33: a tile (or a variant button) TAPPED keeps no focus, so a later Enter (the search's pick, a
+ * keyboard Send) never adds it again; a tile reached with Tab and pressed with Enter / Space (`detail` 0) keeps it.
+ */
+const tapped = (e: MouseEvent<HTMLButtonElement>): void => {
+  if (e.detail > 0) e.currentTarget.blur();
+};
 
 // 02b-C01 / 02-B06 tile (handoff MenuTiles.dc.html, CHANGES §3 02b-C01): photo or monogram, name, sub, price, one
 // chip, the in-cart count. Off tiles are greyed with the price struck (not on takeaway: 02b-TK A2 item 3 below). A zone item shows its count ("6 here", or
@@ -201,7 +210,11 @@ function SplitTile({ tile, tk, wait }: { tile: TileModel; tk: TakeawayTileAction
               type="button"
               aria-label={`${tile.name} · ${v.name}`}
               aria-disabled={!v.availability.orderable}
-              onClick={() => (v.availability.orderable ? tk.onVariant(tile, v.item_id) : tk.onOff(`${tile.name} · ${v.name}`, v.availability.state, tile.station_name ?? null))}
+              onClick={(e) => {
+                tapped(e);
+                if (v.availability.orderable) tk.onVariant(tile, v.item_id);
+                else tk.onOff(`${tile.name} · ${v.name}`, v.availability.state, tile.station_name ?? null);
+              }}
             >
               {v.name}
               <small className="money" dir={MONEY_DIR}>
@@ -233,7 +246,8 @@ export function Tile({ tile, onTap, tk, wait }: { tile: TileModel; onTap(tile: T
   const off = !tile.availability.orderable;
   const chip = timeOnPhone(tile.zone !== null ? null : tk !== undefined ? (offChip(tile.availability.state, tile.station_name ?? null) ?? chipOf(tile.availability.state)) : chipOf(tile.availability.state), tile.availability.state, wait);
   const classes = ['mi', 'mi--h', tk !== undefined ? 'mi--tk' : null, off ? 'off' : null, tile.in_cart > 0 ? 'picked' : null].filter((c) => c !== null).join(' ');
-  const tap = () => {
+  const tap = (e: MouseEvent<HTMLButtonElement>) => {
+    tapped(e);
     if (!off) return onTap(tile);
     tk?.onOff(tile.name, tile.availability.state, tile.station_name ?? null);
   };
