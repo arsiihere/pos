@@ -146,7 +146,7 @@ SELECT bp.payment_id, bp.bill_id, bp.mode_id, bp.amount_minor, bp.taken_by_staff
  WHERE bp.verify_state IS NOT NULL AND bp.removed_at IS NULL
    AND (${DAY_SHIFT} OR (${TO_VERIFY_SCOPE}))
    AND (@own IS NULL OR s.staff_id = @own)
-   AND (@state = 'all' OR (@state = 'unverified' AND (pv.outcome IS NULL OR pv.outcome = 'flagged')) OR pv.outcome = @state)
+   AND (@state = 'all' OR (@state = 'unverified' AND pv.outcome IS NULL) OR pv.outcome = @state)
    AND (@after_at IS NULL OR bp.added_at > @after_at OR (bp.added_at = @after_at AND bp.payment_id > @after_id))
  ORDER BY bp.added_at, bp.payment_id
  LIMIT @limit`;
