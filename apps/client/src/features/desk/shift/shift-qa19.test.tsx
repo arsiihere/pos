@@ -37,6 +37,7 @@ const SHELL = {
   online: true,
   phone: false,
   portrait: false,
+  device: { type: 'cashier_kiosk', id: 'D-K1' },
 };
 
 const { ShiftRoute } = await import('./ShiftRoute');
@@ -68,6 +69,18 @@ describe('[05 v1.0.80 QA19-28] one "Open my shift" design', () => {
       expect(hub.opened).toEqual([{ float_minor: 1_250_000, as_drawer: true }]);
       expect(nav.to).toEqual(['/takeaway']);
     });
+
+  it('a tablet (no drawer, QA17-17) keeps its own open form', async () => {
+    SHELL.device = { type: 'tablet', id: 'D-T1' };
+    try {
+      m.render(<ShiftRoute back="/takeaway" />);
+      await flush(10);
+      expect($('[data-probe="old-shift-page"]')).not.toBeNull();
+      expect($('[data-open-shift-go]')).toBeNull();
+    } finally {
+      SHELL.device = { type: 'cashier_kiosk', id: 'D-K1' };
+    }
+  });
 
   it('another person\'s shift on this drawer: says whose, stays', async () => {
     hub.openErr = { code: 'DRAWER_IN_USE', details: { staff_name: 'Ali' } };

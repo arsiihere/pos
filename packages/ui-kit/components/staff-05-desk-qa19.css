@@ -11,11 +11,16 @@
    desk, Manager tools) or the brand — so Takeaway sat ~50 px further along on Cash desk than on Dine in. On a counter
    (its tabs have Cash desk) at a wide window that slot has one width; longer words end in "…" (the slot's own rules). */
 @media (min-width: 1200px) {
-  .pu.staff .top:has(> .tabs-top a[href="#/bills"]) > :is(.tk-ctx, .brand) { flex: none; width: 372px; box-sizing: border-box; }
-  .pu.staff[dir="rtl"] .top:has(> .tabs-top a[href="#/bills"]) > :is(.tk-ctx, .brand) { width: 458px; }
+  /* it gives way (never pushes the clock / person group off the bar) when that group is wider — the same on every
+     screen of one person, so the tabs still stand still */
+  .pu.staff .top:has(> .tabs-top a[href="#/bills"]) > :is(.tk-ctx, .brand) { flex: 0 1 372px; min-width: 0; box-sizing: border-box; }
+  .pu.staff[dir="rtl"] .top:has(> .tabs-top a[href="#/bills"]) > :is(.tk-ctx, .brand) { flex-basis: 458px; }
 }
 
 /* ⚠️ 05 v1.0.80 QA19-28: #/shift with no open shift shows the Cash desk's own open card (one "Open my shift" design),
    at the middle of the page */
 .dk-root.dk-shiftopen > .dk-body { justify-content: center; }
 .dk-root.dk-shiftopen .dk-pay { border-inline-end: 1px solid var(--line); }
+
+/* ⚠️ 05 v1.0.80 QA19-16: the Cash desk tab's waiting count keeps its room on its own screen, unseen (the tabs never move) */
+.top .tabs-top .tk-count--held { visibility: hidden; }

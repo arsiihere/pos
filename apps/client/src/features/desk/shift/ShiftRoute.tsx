@@ -90,7 +90,9 @@ export function ShiftRoute({ shiftId, back }: { shiftId?: string; back?: string 
     [shell.live],
   );
 
-  if (redrawn && none) return <ShiftOpen data={desk} onOpened={onOpened} />;
+  // the counter kiosk's drawer card (a tablet has no drawer, QA17-17: it keeps its own form)
+  if (redrawn && none && shell.device.type === 'cashier_kiosk') return <ShiftOpen data={desk} onOpened={onOpened} />;
+  if (redrawn && none) return <ShiftScreen {...(back === undefined ? {} : { back })} />;
   if (!redrawn) return <ShiftScreen {...(shiftId === undefined ? {} : { shiftId })} {...(back === undefined ? {} : { back })} />;
   return (
     <ShiftClose

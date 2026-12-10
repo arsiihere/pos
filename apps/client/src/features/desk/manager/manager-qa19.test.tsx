@@ -104,8 +104,8 @@ describe('[05 v1.0.80 QA19-2] the phone\'s Manager tools pages scroll to their e
 describe('[05 v1.0.80 QA19-16] the counter\'s screen tabs stand in one place on every desk screen', () => {
   it('the slot before the tabs (context or brand) has one width on a counter at a wide window, Urdu its own', () => {
     const wide = /@media \(min-width: 1200px\) \{([\s\S]*?)\n\}/.exec(css)?.[1] ?? '';
-    expect(wide).toMatch(/\.pu\.staff \.top:has\(> \.tabs-top a\[href="#\/bills"\]\) > :is\(\.tk-ctx, \.brand\) \{ flex: none; width: 372px;/);
-    expect(wide).toMatch(/\.pu\.staff\[dir="rtl"\] \.top:has\(> \.tabs-top a\[href="#\/bills"\]\) > :is\(\.tk-ctx, \.brand\) \{ width: 458px; \}/);
+    expect(wide).toMatch(/\.pu\.staff \.top:has\(> \.tabs-top a\[href="#\/bills"\]\) > :is\(\.tk-ctx, \.brand\) \{ flex: 0 1 372px; min-width: 0;/);
+    expect(wide).toMatch(/\.pu\.staff\[dir="rtl"\] \.top:has\(> \.tabs-top a\[href="#\/bills"\]\) > :is\(\.tk-ctx, \.brand\) \{ flex-basis: 458px; \}/);
   });
 });
 
