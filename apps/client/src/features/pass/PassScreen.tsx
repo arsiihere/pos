@@ -341,6 +341,8 @@ export function PassScreen() {
   const rounds = passRounds(orders); // ⚠️ 03b v1.0.13 §3.4 (STAB-6): the point's round tags, oldest card first
   // ⚠️ 03b v1.0.17 §3.4 (owner ruling 2026-11-28 "Pass bag = token"): one card per token, in the filter's order
   const shown = bagsOf(ordersFor(orders, filter, promises));
+  // ⚠️ 03b v1.0.34 KQ19-9: the cards that exist under any filter (a card a chip hides has not left)
+  const liveKeys = filter === 'all' ? shown.map((b) => b.key) : bagsOf(ordersFor(orders, 'all', promises)).map((b) => b.key);
   const onToast = (text: string, tone: 'ok' | 'warn' = 'ok') => shell.toasts.show({ text, tone });
   shownNow.current = shown;
   /** a card's messages are kept by its bag key (the order id of a one-order card) */
@@ -478,7 +480,7 @@ export function PassScreen() {
           </div>
         ) : (
           <div className={shell.portrait ? 'pcards pcards--1' : 'pcards'} ref={tapHold.grid} onPointerDownCapture={tapHold.onPointerDownCapture}>
-            {tapHold.arrange(shown.map((b) => b.key)).map((slot) => {
+            {tapHold.arrange(shown.map((b) => b.key), liveKeys).map((slot) => {
               const i = shown.findIndex((b) => b.key === slot.key);
               // ⚠️ 03b v1.0.33 KQ18-6: a card that left within 1 s of a tap leaves its gap (its height, invisible, untouchable)
               if (slot.gap || i < 0) return <div key={`gap:${slot.key}`} className="pc pc--gap" data-gap="" aria-hidden="true" ref={(el) => { const h = tapHold.gapHeight(slot.key); if (el !== null && h !== undefined) el.style.height = `${h}px`; }} />;
