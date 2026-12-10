@@ -144,6 +144,17 @@ describe('[04 §3.2 rule 4, V1] past stage 1 (plan half)', () => {
     expect(refusal(order_id, { entries: [{ order_item_id: 'A1', disposition: 'wastage' }] })).toEqual({ code: 'ITEM_WRONG_STAGE', details: { order_item_id: 'A1', stage: 'added' } });
   });
 
+  it('[02b QA19-7] an engine line at added whose kitchen ticket printed is past stage 1: voidable (the removal is refused)', async () => {
+    hub = await startVoids();
+    const { order_id } = appendOrder(hub, { order_type: 'takeaway', placed_by: STAFF.orderTaker, lines: [{ order_item_id: 'A1', item_id: FX.naan }] });
+    const db = hub.deps.db;
+    const tk = (db.prepare('SELECT ticket_id FROM ticket_lines WHERE order_item_id = ?').pluck().get('A1') as string | undefined) ?? null;
+    if (tk === null) db.prepare(`INSERT INTO ticket_lines (order_item_id, ticket_id, station_id) VALUES ('A1', 'TK_A1', ?)`).run(FX.station);
+    db.prepare(`DELETE FROM print_jobs WHERE ticket_id = ? AND kind = 'kitchen'`).run(tk ?? 'TK_A1');
+    db.prepare(`INSERT INTO print_jobs (job_id, kind, station_id, ticket_id, order_id, payload, created_at, acked_at) VALUES ('J_A1', 'kitchen', ?, ?, ?, '{}', 1, 2)`).run(FX.station, tk ?? 'TK_A1', order_id);
+    expect(voidedOf(run(order_id, { entries: [{ order_item_id: 'A1', disposition: 'wastage' }] })).map(([id]) => id)).toEqual(['A1']);
+  });
+
   it('[04 #4b] non-engine served drink: voidable, money only, moved refused not_movable_stage, wastage → ItemVoided{drink, wastage}; unserved → added', async () => {
     hub = await startVoids();
     const d = servedColdDrink(hub);

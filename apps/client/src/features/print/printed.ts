@@ -15,6 +15,8 @@ export interface PrintedSet {
   printerOnly(station_id: string): boolean;
   /** ⚠️ 03c v1.0.30 PQ18-15 (QA18-15): the line's ticket will never print — its job was cancelled, done on a screen */
   noTicket(order_item_id: string): boolean;
+  /** ⚠️ 03b v1.0.34 KQ19-23 (QA19-23): how many `printed_lines` acks named the line (a reprint's paper counts too) */
+  acks(order_item_id: string): number;
   apply(frame: WsServerMessage): boolean;
 }
 
@@ -50,11 +52,13 @@ export function createPrintedSet(): PrintedSet {
   let printing = new Set<string>();
   let printerOnly = new Set<string>(); // ⚠️ 03b v1.0.32 KQ17-2
   let none = new Set<string>(); // ⚠️ 03c v1.0.30 PQ18-15
+  const acks = new Map<string, number>(); // ⚠️ 03b v1.0.34 KQ19-23
   return {
     prints: (station_id) => printing.has(station_id),
     printerOnly: (station_id) => printerOnly.has(station_id),
     noTicket: (id) => !printed.has(id) && none.has(id),
     has: (id) => printed.has(id),
+    acks: (id) => acks.get(id) ?? 0,
     notPrintedOn: (id) => (printed.has(id) ? null : (waiting.get(id) ?? null)),
     apply(frame) {
       if (frame.type === 'catch_up') {
@@ -80,8 +84,10 @@ export function createPrintedSet(): PrintedSet {
         for (const id of frame.order_item_ids) {
           printed.add(id);
           waiting.delete(id);
+          acks.set(id, (acks.get(id) ?? 0) + 1);
         }
-        return added.length > 0;
+        // ⚠️ 03b v1.0.34 KQ19-23: every ack changes the line's tag (a reprint of a printed line too)
+        return added.length > 0 || frame.order_item_ids.length > 0;
       }
       // ⚠️ 03c v1.0.30 PQ18-15: the job was cancelled because the lines were done on a screen — no "Not printed · <printer>"
       if (frame.type === 'no_ticket_lines') {

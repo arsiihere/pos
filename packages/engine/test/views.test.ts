@@ -8,6 +8,7 @@ import {
   applyEvent,
   buildEngineState,
   capacityForLanes,
+  calculateETA,
   checkOrderable,
   getTickIntents,
   groupReadiness,
@@ -488,10 +489,13 @@ describe('@pos/engine stationsLive (§6.5, §6.1j)', () => {
     expect(stationsLive(k.state, at(3)).stations[0]!.wait_ms).toBe(5 * M); // packed [12:03, 12:08)
     k.apply([startEv('O1', 'A', T0)]);
     expect(stationsLive(k.state, at(3)).stations[0]!.wait_ms).toBe(2 * M); // COOKING until 12:05
-    // A planned line at 12:08: the 3 min gap from 12:05 does not hold a 5 min cook, so the wait runs to 12:13.
+    // A planned line at 12:08: the 3 min gap from 12:05 does not hold a 5 min cook (on the stored bookings the wait ran to 12:13).
     k.submit('O2', [{ id: 'B', cook: 5 * M }], at(3), { pickup: at(13) });
     expect(k.state.lines.B!.booked).toMatchObject({ start: at(8), end: at(13) });
-    expect(stationsLive(k.state, at(3)).stations[0]!.wait_ms).toBe(10 * M);
+    // ⚠️ 03a v1.2.21 WT-1 (QA19-3): read after pass 1 re-places B within its slack, as the cart's eta-preview does — a
+    // 5 min line starts 12:12 (was 12:13 on the stored booking): the tile wait is the cart wait
+    expect(stationsLive(k.state, at(3)).stations[0]!.wait_ms).toBe(9 * M);
+    expect(calculateETA(k.state, proposed('Q', [{ id: 'Q1', cook: 5 * M }]), at(3), {}).lines[0]!.eta_ms).toBe(at(3) + 9 * M + 5 * M);
     // reference_cook_ms 0 (no routed items): nothing has to fit.
     const z = new Kitchen([SLOT(1, { reference_cook_ms: 0 })]);
     z.submit('O1', [{ id: 'A', cook: 5 * M }], T0);

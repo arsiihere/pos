@@ -26,6 +26,47 @@ const STATE_KINDS: ReadonlySet<string> = new Set(['no_approver', 'slip_warning']
 const newestFirst = (a: AlertRow, b: AlertRow) => b.raised_at - a.raised_at || (a.alert_id < b.alert_id ? 1 : -1);
 
 /** §6.7 order: open action alerts first, then newest first. Open requests sit with them in the Open card. */
+/** ⚠️ 01d v1.3.31 (QA19-6, the QA18-1 hold): for INBOX_HOLD_MS after a tap on the Inbox its open list keeps the
+ *  order it had at the tap: a notice that arrives meanwhile goes after the held cards (never in at the top), so Answer
+ *  hits the card the finger aimed at; then the list takes its own order again. */
+export const INBOX_HOLD_MS = 1_000;
+
+export function heldOrder<T extends { alert_id: string }>(rows: readonly T[], held: readonly string[] | null): T[] {
+  if (held === null) return [...rows];
+  const byId = new Map(rows.map((r) => [r.alert_id, r]));
+  const kept = new Set(held);
+  return [...held.flatMap((id) => (byId.has(id) ? [byId.get(id)!] : [])), ...rows.filter((r) => !kept.has(r.alert_id))];
+}
+
+function useInboxHold() {
+  const last = useRef<string[]>([]);
+  const hold = useRef<{ until: number; keys: string[] } | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [, setTick] = useState(0);
+  useEffect(
+    () => () => {
+      if (timer.current !== null) clearTimeout(timer.current);
+    },
+    [],
+  );
+  const startHold = () => {
+    hold.current = { until: performance.now() + INBOX_HOLD_MS, keys: last.current };
+    if (timer.current !== null) clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      timer.current = null;
+      hold.current = null;
+      setTick((n) => n + 1);
+    }, INBOX_HOLD_MS);
+  };
+  const holdOrder = <T extends { alert_id: string }>(rows: readonly T[]): T[] => {
+    const h = hold.current;
+    const out = heldOrder(rows, h !== null && performance.now() < h.until ? h.keys : null);
+    last.current = out.map((r) => r.alert_id);
+    return out;
+  };
+  return { holdOrder, startHold };
+}
+
 export function inboxSections(all: readonly AlertRow[], toPay?: ReadonlySet<string> | null): InboxSections {
   // ⚠️ 05 v1.0.61 QA8-13 (R8-13): on a cash desk device the Ready cards follow the desk's one rule (`toPay` given);
   // a tablet / phone (undefined) lists every one, as before
@@ -127,6 +168,7 @@ export function Inbox({
   // (integrator ruling (a): the one glow path; it drops `focus`), and opens nothing. No card here → nothing glows.
   const rowsRef = useRef(rows);
   rowsRef.current = rows;
+  const { holdOrder, startHold } = useInboxHold();
   useEffect(() => {
     const ask = () => {
       const hash = window.location.hash.replace(/^#/, '');
@@ -168,9 +210,10 @@ export function Inbox({
   }
 
   const s = inboxSections(rows, toPay);
+  const openRows = holdOrder(s.open);
   const todayCount = s.today.length + s.groups.reduce((n, g) => n + g.rows.length, 0);
   return (
-    <main className={`body body--two${offline === null ? '' : ' body--msg'}`}>
+    <main className={`body body--two${offline === null ? '' : ' body--msg'}`} onPointerDownCapture={startHold}>
       {offline}
       <section className="lcard">
         <div className="lcard__h">
@@ -179,7 +222,7 @@ export function Inbox({
           <div className="end" />
         </div>
         <div className="lcard__b">
-          {loading ? <SkeletonRows /> : s.open.map((r) => <OpenCard key={r.alert_id} row={r} nowMs={nowMs} utcOffsetMs={utcOffsetMs} readOnly={readOnly !== undefined && isRequest(r) && readOnly.has(r.alert_id)} onOpen={() => onOpen(r)} />)}
+          {loading ? <SkeletonRows /> : openRows.map((r) => <OpenCard key={r.alert_id} row={r} nowMs={nowMs} utcOffsetMs={utcOffsetMs} readOnly={readOnly !== undefined && isRequest(r) && readOnly.has(r.alert_id)} onOpen={() => onOpen(r)} />)}
         </div>
       </section>
       <section className="lcard">

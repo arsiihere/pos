@@ -293,10 +293,8 @@ describe('[05 v1.0.47 QA-4, F53, F40; 05 v1.0.50 S1] card settlement: whole rupe
       ok(await close({ seating_id: s.seating_id }, total));
     }
     const rows = await get<Array<Record<string, unknown>>>(manager, '/queries/card-settlement');
-    expect(rows.map((r) => [r['mode_id'], r['name'], r['pos_total_minor']])).toEqual([
-      ['card', 'Card', 284_600],
-      ['card_meezan', 'Card · Meezan', 0],
-    ]);
+    // ⚠️ 05 v1.0.80 QA19-31: Card · Meezan took no card money — the day close does not ask it (no Rs 0 row)
+    expect(rows.map((r) => [r['mode_id'], r['name'], r['pos_total_minor']])).toEqual([['card', 'Card', 284_600]]);
     const typed = ok(await post(hub, manager, 'record-card-settlement', 'RecordCardSettlement', { mode_id: 'card', typed_total_minor: 284_600 }));
     expect(typed.result).toMatchObject({ pos_total_minor: 284_600, typed_total_minor: 284_600, difference_minor: 0, flagged: false });
   });

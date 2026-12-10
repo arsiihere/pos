@@ -34,6 +34,17 @@ export function billIdentifierOf(json: string | null, nameOf: ReadonlyMap<string
   return deskIdentifier({ order_type: f.order_type, table_ids, root }, nameOf, today);
 }
 
+/**
+ * ⚠️ 05 v1.0.80 QA19-30: the bill's seating is closed (cleaned): its tables are no longer listed (seating_tables holds
+ * open seatings only), so the identifier names its primary table alone. A row that recorded the act's tables ("T4 + T5")
+ * names those instead. Pure.
+ */
+export function seatingTablesGone(json: string | null): boolean {
+  if (json === null) return false;
+  const f = JSON.parse(json) as Facts;
+  return f.primary_table_id !== null && (f.table_ids === null || f.table_ids.length === 0);
+}
+
 /** The config's table names by id (the open-bills `nameOf`). */
 export function tableNamesOf(config: { floors: ReadonlyArray<{ tables: ReadonlyArray<{ table_id: string; name: string }> }> } | null): Map<string, string> {
   return new Map((config?.floors ?? []).flatMap((f) => f.tables.map((t) => [t.table_id, t.name] as const)));

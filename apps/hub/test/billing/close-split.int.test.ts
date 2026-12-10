@@ -622,6 +622,64 @@ describe('[05 §6.12] CloseSplit — one transaction: invoice, folds, outbox row
     expect(charge(jobDoc((w.result!['receipt'] as { job_id: string }).job_id))).toEqual(['Service charge']);
   });
 
+  // ⚠️ 05 v1.0.80 QA19-32: the credit notes of a split bill still printed "Service charge" (#030, #056; QA18-24 fixed the
+  // receipts only) — a return's credit note and a reopen's, printed and reprinted, say "(share)" when the bill was split
+  it('[05 v1.0.80 QA19-32] a split bill\'s credit notes (a return\'s, its reprint, a reopen\'s) print "Service charge (share)"', async () => {
+    await start({ sc_bp: 500 });
+    const s = seated([
+      { order_item_id: 'Q32_K', item_id: FX.piece },
+      { order_item_id: 'Q32_N', item_id: FX.naan, quantity: 10 },
+    ]);
+    const ref = { seating_id: s.seating_id };
+    const sp = await post(hub, cashier.who, 'set-splits', 'SetSplits', {
+      bill_ref: ref,
+      mode: 'items',
+      splits: [
+        { split_no: 1, lines: [{ order_item_id: 'Q32_K', units: 1 }] },
+        { split_no: 2, lines: [{ order_item_id: 'Q32_N', units: 10 }] },
+      ],
+    });
+    expect(sp.status, JSON.stringify(sp.error)).toBe(200);
+    const invoices: string[] = [];
+    for (const split_no of [1, 2]) {
+      const due = (await view(cashier.who, ref)).splits.find((x) => x.split_no === split_no)!.totals.as_paid.total_minor;
+      await pay(cashier.who, ref, split_no, 'cash', due);
+      const r = await close(cashier.who, { bill_ref: ref, split_no, expected_total_minor: due });
+      expect(r.status, JSON.stringify(r.error)).toBe(200);
+      invoices.push(r.result!['invoice_id'] as string);
+    }
+    const manager = signIn(hub, STAFF.manager);
+    const charge = (doc: Doc) => docText(doc).split('\n').filter((l) => l.startsWith('Service charge')).map((l) => l.replace(/ +[0-9.,]+$/, ''));
+    const creditJobs = () => db().prepare(`SELECT job_id FROM print_jobs WHERE job_id LIKE '%:credit' ORDER BY rowid`).pluck().all() as string[];
+    // a return of split 2's naan (the request, approved with the PIN): its credit note
+    const asked = await post(hub, cashier.who, 'return-from-invoice', 'ReturnFromInvoice', { invoice_id: invoices[1], lines: [{ order_item_id: 'Q32_N', units: 2 }], reason_code: 'cold' });
+    expect(asked.status, JSON.stringify(asked.error)).toBe(200);
+    expect((await answer(hub, manager, (asked.result!['pending'] as { alert_id: string }).alert_id, 'approve')).status).toBe(200);
+    const credit = db().prepare(`SELECT invoice_id FROM invoices WHERE series = 'credit' ORDER BY number DESC LIMIT 1`).pluck().get() as string;
+    // the note prints at the give-back (QA15-19: one return = one credit note)
+    const back = await post(hub, cashier.who, 'record-return-refund', 'RecordReturnRefund', { return_id: asked.result!['return_id'] });
+    expect(back.status, JSON.stringify(back.error)).toBe(200);
+    expect(creditJobs().length, 'the return\'s credit note printed').toBeGreaterThan(0);
+    expect(charge(jobDoc(creditJobs().at(-1)!))).toEqual(['Service charge (share)']);
+    const again = await post(hub, cashier.who, 'print-bill-document', 'PrintBillDocument', { doc: 'credit_note', ref_id: credit });
+    expect(again.status, JSON.stringify(again.error)).toBe(200);
+    expect(charge(jobDoc(again.result!['job_id'] as string)), 'its reprint').toEqual(['Service charge (share)']);
+    // a reopen of the split bill (the manager's own, no request): a credit note per part, each "(share)" (printed from
+    // the counter: the manager's sign-in has no printer route)
+    const bill_id = db().prepare('SELECT bill_id FROM invoices WHERE invoice_id = ?').pluck().get(invoices[0]) as string;
+    const reopened = await post(hub, manager, 'reopen-bill', 'ReopenBill', { bill_id, reason_code: 'wrong_item_billed' });
+    expect(reopened.status, JSON.stringify(reopened.error)).toBe(200);
+    const reopenCredits = db().prepare(`SELECT invoice_id FROM invoices WHERE series = 'credit' AND invoice_id <> ? ORDER BY number`).pluck().all(credit) as string[];
+    expect(reopenCredits).toHaveLength(2);
+    const papers: string[][] = [];
+    for (const ref_id of reopenCredits) {
+      const pr = await post(hub, cashier.who, 'print-bill-document', 'PrintBillDocument', { doc: 'credit_note', ref_id });
+      expect(pr.status, JSON.stringify(pr.error)).toBe(200);
+      papers.push(charge(jobDoc(pr.result!['job_id'] as string)));
+    }
+    expect(papers, 'the reopen\'s credit notes').toEqual([['Service charge (share)'], ['Service charge (share)']]);
+  });
+
   it('[05 §3.8 owner ruling 2026-11-28, QA BUG-1] equal in 2 under rounding down: 730 / 731, both close, Rs 1,461 collected = the bill', async () => {
     await start({ rounding_mode: 'down' });
     const t = dineInTwoRounds(hub, { prefix: 'RD' });

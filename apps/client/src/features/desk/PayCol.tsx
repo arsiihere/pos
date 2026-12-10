@@ -844,7 +844,9 @@ export function PayDone(p: DoneProps) {
         <div className="dk-next">
           <Ico n="info" />
           {/* ⚠️ 05 v1.0.76 QA17-16: no free bill to go to → no "opens in 2 s" / "press Enter" beside "All waiting bills are open…" */}
-          <span className="grow">{p.next === null && p.nextNone != null ? null : p.change > 0 && p.waitChange ? dt('done.next_change') : p.nextIn === null ? t('billing.desk.done_stay') : <DtText k="done.next_sub" v={{ n: <Num>{p.nextIn}</Num> }} />}</span>
+          {/* ⚠️ 05 v1.0.80 QA19-24: the last bill paid (no next bill) → no "opens in 1 s, or press Enter" / "Enter for the next
+              one" with nothing to open (the change line stays: it is about the change in their hand) */}
+          <span className="grow">{p.next === null && p.nextNone != null ? null : p.change > 0 && p.waitChange ? dt('done.next_change') : p.next === null ? null : p.nextIn === null ? t('billing.desk.done_stay') : <DtText k="done.next_sub" v={{ n: <Num>{p.nextIn}</Num> }} />}</span>
           <button type="button" className="tk-btn" onClick={p.onReprint}>
             <Ico n="print" />
             {dt('done.reprint')}

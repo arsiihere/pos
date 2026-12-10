@@ -255,7 +255,13 @@ export interface ReadOrderHead {
  * (⚠️ Changed by v1.0.13, 04 Q-19) the line's `option_quantity` (§5), so each line is a §3.4 `LedgerRef`. ⚠️ Changed by
  * 05 (row Q-1; R-7, R-17): `tax_profile_id` and `unit_price_minor` come with `LineView` (§5), still 1 statement.
  */
-export type ReadOrderLine = LineView & { zone_on_hand: number | null; station_id: string | null; option_quantity: number | null };
+export type ReadOrderLine = LineView & {
+  zone_on_hand: number | null;
+  station_id: string | null;
+  option_quantity: number | null;
+  /** ⚠️ 02b QA19-7: the line's kitchen ticket printed (an acked, uncancelled kitchen / reprint job of its ticket), same statement */
+  ticket_printed: boolean;
+};
 
 // One statement: the order, its seating (02a, P-1c) with its tables (aggregate ORDER BY inside, SQLite ≥ 3.44), and its
 // lines with the zone count of each zone line.
@@ -267,7 +273,10 @@ const READ_ORDER = `SELECT o.order_id, o.order_type, o.placed_by, o.billed_at, o
        l.units, l.comped_units, l.removed_units, l.voided_units, l.returned_units, l.refundable_minor, l.comp_minor,
        l.comp_voided_minor, l.removed_minor, l.refund_minor, l.line_total_minor, l.return_of, l.served_from_zone_id,
        l.added_at, l.served_at, l.served_source, l.is_food, l.kitchen_note, l.options_json, l.station_id, l.option_quantity, l.tax_profile_id,
-       l.unit_price_minor, l.part_of, zs.on_hand AS zone_on_hand
+       l.unit_price_minor, l.part_of, zs.on_hand AS zone_on_hand,
+       EXISTS (SELECT 1 FROM ticket_lines tl JOIN print_jobs pj ON pj.ticket_id = tl.ticket_id
+                WHERE tl.order_item_id = l.order_item_id AND pj.kind IN ('kitchen', 'reprint')
+                  AND pj.acked_at IS NOT NULL AND pj.cancelled_at IS NULL) AS ticket_printed
   FROM orders o
   LEFT JOIN seating_orders so ON so.order_id = o.order_id
   LEFT JOIN seatings s ON s.seating_id = so.seating_id
@@ -278,8 +287,8 @@ const READ_ORDER = `SELECT o.order_id, o.order_type, o.placed_by, o.billed_at, o
 
 type ReadOrderRow = Omit<ReadOrderHead, 'table_ids'> & { table_ids_json: string | null } & Omit<
     ReadOrderLine,
-    'order_id' | 'live_units' | 'billed_minor' | 'zone_served' | 'is_food' | 'order_item_id' | 'options'
-  > & { order_item_id: string | null; is_food: number; options_json: string | null };
+    'order_id' | 'live_units' | 'billed_minor' | 'zone_served' | 'is_food' | 'order_item_id' | 'options' | 'ticket_printed'
+  > & { order_item_id: string | null; is_food: number; options_json: string | null; ticket_printed: number };
 
 /**
  * 02b §4.2 (04 row Q-2; G-14, G-16): the order head and its lines, 1 statement, through `ctx.tx.db`; throws
@@ -332,6 +341,7 @@ export function readOrder(ctx: CommandCtx, order_id: string): { order: ReadOrder
       zone_on_hand: r.zone_on_hand,
       station_id: r.station_id,
       option_quantity: r.option_quantity,
+      ticket_printed: r.ticket_printed === 1,
     }));
   // §3.4 billed_minor (the ledger's rule; a deal from its parts)
   for (const l of lines) l.billed_minor = billedMinor(l, l.line_kind === 'deal' ? lines.filter((p) => p.parent_order_item_id === l.order_item_id && p.line_kind === 'deal_part') : []);

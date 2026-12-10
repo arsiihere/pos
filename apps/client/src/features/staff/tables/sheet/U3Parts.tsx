@@ -27,7 +27,7 @@ const MIN = 60_000;
 
 // ------------------------------------------------------------------------------------------- the promise box (#114)
 
-export function PromiseView({ box, offset, onUndoAsk }: { box: PromiseBox; offset: number; onUndoAsk?: () => void }) {
+export function PromiseView({ box, offset, onUndoAsk, names = '' }: { box: PromiseBox; offset: number; onUndoAsk?: () => void; names?: string }) {
   const at = (ms: number) => timeText(ms, offset);
   const { tone, icon, k, b, s } = ((): { tone: string; icon: IconName; k: string; b: string; s: string | null } => {
     switch (box.kind) {
@@ -69,6 +69,12 @@ export function PromiseView({ box, offset, onUndoAsk }: { box: PromiseBox; offse
         <b className="num" dir={box.kind === 'together' ? 'ltr' : undefined}>
           {b}
         </b>
+        {/* ⚠️ 02a QA19-35: which dishes are ready ("1 × Lassi, 1 × Soft drink"), not only how many */}
+        {box.kind === 'ready' && names !== '' && (
+          <span className="sub" data-ready-names="">
+            {names}
+          </span>
+        )}
         {s !== null && <span className="sub">{s}</span>}
       </div>
       {box.kind === 'asking' && onUndoAsk !== undefined && (

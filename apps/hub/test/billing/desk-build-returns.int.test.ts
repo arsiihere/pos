@@ -383,6 +383,42 @@ describe('[05 v1.0.41 DB-12 #65z] T7 cash: return 1 Paye → credit Rs 1,682 →
   });
 });
 
+// ⚠️ 05 v1.0.80 QA19-21 (MINOR): Token 8 refunded with "Whole bill" read "Credits (1) 914" but "Full refunds (0) 0".
+// A return that leaves every live sale invoice of its bill returned in full (by units) is a full refund: once per bill,
+// valued at the bill's return credits (as BillClosedEmpty's credits are); a partial return never is.
+describe('[05 v1.0.80 QA19-21] a whole-bill return counts under Full refunds', () => {
+  const xOf = async () => {
+    const xr = await hub.app.inject({ method: 'GET', url: '/queries/x-report', headers: { authorization: `Bearer ${manager.token}`, 'x-session-token': manager.sessionToken } });
+    expect(xr.statusCode, xr.body).toBe(200);
+    return (xr.json() as { data: { report: { credits: { count: number; value_minor: number }; full_refunds: { count: number; value_minor: number } } } }).data.report;
+  };
+
+  it('"Whole bill" (\'all\') at once: Full refunds (1) = its credit; a partial return elsewhere is not counted', async () => {
+    await start();
+    const whole = await closedT7();
+    const all = await approvedReturn(whole.invoice_id, 'all', 'quality');
+    const credit = ofType(all.approve, 'ItemsReturned')[0]!.payload['credit_minor'] as number;
+    // the X counts a return's credit once its money has gone back (R2-Q2): not yet → neither line counts it
+    expect((await xOf()).full_refunds).toEqual({ count: 0, value_minor: 0 });
+    ok(await refund({ return_id: all.return_id }));
+    const part = await closedT7();
+    ok(await refund({ return_id: (await approvedReturn(part.invoice_id, [{ order_item_id: part.lines.paye, units: 1 }])).return_id }));
+    const x = await xOf();
+    expect(x.credits.count, JSON.stringify(x.credits)).toBe(2);
+    expect(x.full_refunds).toEqual({ count: 1, value_minor: credit });
+  });
+
+  it('a bill returned in three steps: counted once, when the last unit comes back, at the three credits', async () => {
+    await start();
+    const b = await closedT7();
+    ok(await refund({ return_id: (await approvedReturn(b.invoice_id, [{ order_item_id: b.lines.roti, units: 1 }])).return_id }));
+    ok(await refund({ return_id: (await approvedReturn(b.invoice_id, [{ order_item_id: b.lines.paye, units: 1 }, { order_item_id: b.lines.roti, units: 1 }])).return_id }));
+    expect((await xOf()).full_refunds).toEqual({ count: 0, value_minor: 0 });
+    ok(await refund({ return_id: (await approvedReturn(b.invoice_id, 'all', 'quality')).return_id }));
+    expect((await xOf()).full_refunds).toEqual({ count: 1, value_minor: 30_700 + 198_900 + 432_700 });
+  });
+});
+
 // ================================================================================================= refusals
 
 describe('[05 v1.0.41 DB-12 #65aa] raise / apply checks', () => {

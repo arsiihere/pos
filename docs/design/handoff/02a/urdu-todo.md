@@ -75,9 +75,6 @@ Needs native review as well: the 02a entries of `ur.ts` that are not on a frame 
 | `call.nobody_sub` | Go yourself or ask a manager |  |
 | `bill.confirm` | Ask for the bill for {table}? |  |
 | `bill.ask` | Ask |  |
-| `clean.title` | Mark {table} clean? |  |
-| `clean.body` | The table becomes free. |  |
-| `clean.anyway_body` | Clean anyway? His order stays on his screen as a draft. {table} becomes free. |  |
 | `offline.bar` | Reconnecting… showing the last known tables |  |
 | `offline.bar_queue` | Reconnecting… {n} waiting to send |  |
 | `offline.bar_hint` | Ask for bill, Clean and Mark served still work |  |

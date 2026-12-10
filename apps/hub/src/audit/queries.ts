@@ -2,7 +2,7 @@ import { AUDIT_ACTIONS, DomainError, type AuditMethod } from '@pos/domain';
 import type { BranchConfig } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { BILL_IDENTIFIER_JSON, billIdentifierOf, tableNamesOf } from '../billing/bill-identifier.js';
+import { BILL_IDENTIFIER_JSON, billIdentifierOf, seatingTablesGone, tableNamesOf } from '../billing/bill-identifier.js';
 import { hubBilling } from '../billing/defaults.js';
 import { defineQuery, queryRegistry, type QueryCtx } from '../queries/registry.js';
 
@@ -286,7 +286,13 @@ function auditLog(ctx: QueryCtx, q: AuditLogQuery): { data: unknown; meta: unkno
     ...row,
     ...requestingDevice(row, raisedOn),
     table_name: tableName(ctx.branchConfig, row),
-    bill_identifier: row.subject_type === 'bill' ? billIdentifierOf(facts.get(row.subject_id) ?? null, nameOf, today) : null,
+    // ⚠️ 05 v1.0.80 QA19-30: a cleaned seating's bill → the tables the act recorded (the discount's "T4 + T5"), never "T4"
+    bill_identifier:
+      row.subject_type !== 'bill'
+        ? null
+        : row.table_code !== null && seatingTablesGone(facts.get(row.subject_id) ?? null)
+          ? row.table_code
+          : billIdentifierOf(facts.get(row.subject_id) ?? null, nameOf, today),
     payment_mode_name: modeOf(row), // ⚠️ 05 v1.0.50 QD-13 (R3-29): additive
     advance_staff_name: advanceOf(row), // ⚠️ 05 v1.0.50 QD-13 (R3-21): additive
     note_text: ((id) => (id === null ? null : (noteTexts.get(id) ?? null)))(noteIdOf(row)), // ⚠️ 05 v1.0.61 QA8-3: additive

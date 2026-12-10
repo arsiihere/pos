@@ -213,6 +213,8 @@ export function createStockMirror(o: StockMirrorOptions): DeviceStockMirror {
   // A mirror created after the socket's catch-up starts from the last one the bus kept.
   const kept = o.live.part('stock');
   if (isStockCatchUp(kept)) state = seed(kept);
+  // ⚠️ QA19-1: and the day / stock frames since it (a panel mounted after Start day or a count)
+  for (const m of o.live.since?.() ?? []) if (STOCK_FRAMES.has(m.event.event_type) || DAY_FRAMES.has(m.event.event_type)) fold(m.seq, m.event);
   const off = o.live.subscribe(onMessage);
 
   const tracked = (item_id: string): { config: BranchConfig; item: ConfigItem; s: EngineState } | null => {

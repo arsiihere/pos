@@ -170,7 +170,8 @@ export function TopBar(p: TopBarProps) {
                 {tab.label}
                 {tab.hint !== null && <small className="hint">{tab.hint}</small>}
                 {/* ⚠️ 02b v1.0.37 SH-1: the Cash desk tab's waiting count, shown on the other tabs */}
-                {tab.count != null && tab.count > 0 && p.currentTab !== tab.key && <span className="tk-count num">{tab.count}</span>}
+                {/* ⚠️ 05 v1.0.80 QA19-16: on its own tab the count keeps its room, hidden — the tabs never move */}
+                {tab.count != null && tab.count > 0 && (p.currentTab !== tab.key ? <span className="tk-count num">{tab.count}</span> : <span className="tk-count num tk-count--held" aria-hidden="true">{tab.count}</span>)}
               </a>
             ))}
           </nav>

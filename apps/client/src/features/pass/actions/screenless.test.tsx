@@ -7,6 +7,7 @@ import { createLiveBus } from '../../staff/shell/live';
 import type { PointLine, PointStation, PointViewBody } from '../contracts';
 import { passLiveOf } from '../live';
 import { PassScreen } from '../PassScreen';
+import { UNDO_TAP_GUARD_MS } from './ScreenlessActions';
 
 // 03b v1.0.8 §3.2, §3.4 (Q-45; P3, frame 03b-C10–C13 / B13 PassCards): a station without a kitchen screen
 // (`stations[].screenless`, HK2) is run from the Pass: Start / Done on its waiting lines, Done on its cooking lines,
@@ -236,6 +237,12 @@ describe('[03b Q-45] screenless lines on the Pass', () => {
     s.live.frame({ type: 'event', seq: 3, event: { event_id: 'E3', event_type: 'ItemDone', schema_version: 1, payload: { order_item_id: 'SALAD' } } });
     await flush();
     expect(actsOf('SALAD')).toEqual(['Undo 0:30']);
+    // ⚠️ 03b v1.0.34 KQ19-10 (QA19-10): a tap on the Undo that just appeared in Done's place (the second tap of a
+    // double tap) is ignored for 1 s — Done stays done
+    m.click(m.button('Undo', salad()));
+    await flush();
+    expect(s.sent.map((c) => c.type)).toEqual(['StartItem', 'StartItem', 'DoneItem']);
+    s.at(1_000_000 + UNDO_TAP_GUARD_MS);
     m.click(m.button('Undo', salad()));
     await flush();
     expect(s.sent.map((c) => c.type)).toEqual(['StartItem', 'StartItem', 'DoneItem', 'UndoDone']);
