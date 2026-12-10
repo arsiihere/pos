@@ -1,4 +1,111 @@
-# 03d Smart kitchen priority — build step 0: prototype numbers (BEFORE vs AFTER)
+# 03d Smart kitchen priority — build step 0 and 0.5: prototype numbers (BEFORE vs AFTER)
+
+**Step 0.5 (owner rulings, 2026-12-10) is section 0 below and supersedes the step-0 numbers in sections 2 – 6, which
+are kept as the record of step 0 (policies: reserve 1, ε 2, strict R3).**
+
+## 0. Step 0.5
+
+### 0.1 What changed (owner rulings 1 – 5)
+
+1. **R3 tolerance**, platform policy `smart_priority.r3_tolerance`: `quality` (strict R3, wait 0), `balanced` (DEFAULT:
+   a dish may fire before its partner can start if its expected wait stays within its own hold; the expected wait is
+   read against the partner's *planned* land, since the partner is not re-planned), `speed` (today's early fire, 03a
+   EF-1). `src/queued.ts`.
+2. **Promise safety:** `padding_reserve_ms` default 2 min; a backfill (placement or tick) on a station with an overrun in
+   progress (a cooking line past start + prep + cook) spends no padding: the moved group's land is capped at T
+   (`landCap`, `src/priority/slack.ts`).
+3. **ε = 1 min** default (`epsilon_ms`).
+4. **R3 and batch partners:** a batch partner lands when its load is planned to land; the prototype does not re-plan the
+   load, so the dish fires early only if its wait for that load is within tolerance ("or the dish doesn't fire").
+   Seed 42 O12 / O13 no longer wait past their hold.
+5. **Gates:** average quote on 5a / 5b / 5c no worse than BEFORE (5c ≤ 26.1); P-2 with "fits"; S4 fish 9 → 39 accepted.
+   §12.5 lives on `lane-05/priority-spec`; this lane does not edit the spec (the S4 row to record there: fish 9 → 39,
+   S ready 39 in 4b, food wait 1 / 4).
+
+S1 / S2 / S4 still equal §12.5 (S4 as accepted) when run with the policies §12.5 was worked with (reserve 1, ε 2,
+strict R3); under the new defaults they are pinned as measured (below). OFF is unchanged: engine suite 859 passed.
+
+### 0.2 BEFORE vs AFTER under "balanced" (the default; reserve 2, ε 1, Fire now)
+
+| Scenario | Measure | BEFORE | AFTER | Gate | Verdict |
+|---|---|---|---|---|---|
+| 5a | Promises broken | 0 | 0 | 0 | met |
+| | Average quote | 42 | 40.3 | ≤ 42 | met |
+| | Honesty gap | 4.28 | 4.96 | < 4.28 | **missed** |
+| | Idle while a queued line waited | 23.3 | 10 | < 23.3 | met |
+| | Food wait | 202 | 152.5 | ≤ 100 | **missed** |
+| | Worst quote (reported) | 81 | 77 | — | — |
+| 5b | Promises broken | 3 | 3 (O04 2.5, O20 2, O26 5) | ≤ 3 | met |
+| | Average quote | 42 | 40.3 | ≤ 42 | met |
+| | Honesty gap | 3.74 | 4.46 | < 3.74 | **missed** |
+| 5c | Promises broken | 0 | 0 | 0 | met |
+| | Average quote | 26.1 | 25.6 | ≤ 26.1 | met |
+| | Worst quote | 54 | 41 | ≤ 43 | met |
+| | Food wait | 141 | 149 | < 141 | **missed** |
+| | Idle while a queued line waited | 3.0 | 7 | < 3.0 | **missed** |
+
+### 0.3 The three R3 tolerances (reserve 2, ε 1, Fire now)
+
+| | quality | **balanced** | speed |
+|---|---|---|---|
+| 5a broken / avg quote / worst | 0 / 43.8 / 85 | 0 / 40.3 / 77 | 0 / 39.8 / 77.5 |
+| 5a honesty gap / food wait / queued idle | 3.04 / 76.5 / 2 | 4.96 / 152.5 / 10 | 3.64 / 177 / 11 |
+| 5a gates missed | avg quote | gap, food wait | food wait |
+| 5b broken / avg quote / gap | 4 / 43.8 / 2.49 | 3 / 40.3 / 4.46 | 4 / 39.8 / 3.08 |
+| 5b gates missed | broken, avg quote | gap | broken |
+| 5c avg / worst quote | 26.6 / 44 | 25.6 / 41 | 25.5 / 41 |
+| 5c food wait / queued idle / gap | 76 / 0 / 2.89 | 149 / 7 / 3.86 | 125 / 2 / 3.0 |
+| 5c gates missed | avg quote, worst quote | food wait, queued idle | none |
+
+No tolerance meets every gate. Quality wins food wait and honesty, loses quotes; speed wins quotes and meets every 5c
+gate, but breaks 4 on 5b and doubles 5a's food-wait limit. Balanced meets the quote and promise gates but misses
+honesty gap (it fires earlier than the quote assumed: orders are ready further before P) and food wait.
+
+### 0.4 P-1 (no promise broken that today's engine keeps)
+
+Six seeded days (seeds 2026 / 7 / 42, arrivals × 1 and × 2) × overruns +3 and +8 × three tolerances:
+
+- **balanced (default) and speed: one case — 5b O20** (seed 2026 × 1, +8): an 8-min Handi overrun (5 past the padding)
+  on an order the smart plan quoted 4 min tighter than OFF (P 122.5 vs 126.5) and fired 1.5 min sooner (99.5 vs 101);
+  ready 124.5, 2 min late. OFF kept it with 0.5 min to spare (P 126.5, ready 126). Only a looser quote would keep it.
+- quality: also seed 42 × 1 +8 O13 and seed 7 × 1 +8 O23 (8-min overruns).
+- With +3 overruns (= the padding) no case is left: step 0's seed 42 O25 is kept by reserve 2 + the overrun guard.
+
+### 0.5 Level choices
+
+0 on 5a and 0 on 5c under every tolerance — and still 0 with dine-in Higher on every station, at ε 1 min and 30 s.
+Cause: on the rush the free-unit choice almost never has two candidates of different levels (5a: of ~160 choices,
+158 had one candidate, 2 had two of the same level). ε also matters: with padding 3 and reserve 2, every on-plan line
+has σ = 1 min = ε, so it is ranked "near zero" before any level step. Levels act where several lines wait for one freed
+unit (P-9's small kitchen: 1 level choice at ε 1 min and 30 s, every other line kept σ ≥ 0).
+
+### 0.6 S1, S2, S4 under the defaults (measured; no broken promise)
+
+S1 (all five arrivals): B never backfills (A's karahi would land at P_A − 1, past P − 2); A's karahi is early-pulled
+12 → 32 (fish waits 8 = hold), B 32 → 52; average quote 48 / 44 / 41.5 / 40.5 / 39.5 for +2 / 10 / 15 / 17 / 19;
+food wait 8. S2: +2 and +10 as §12.5 (B 2 → 22, 10 → 30); +15 / 17 / 19 B 20 → 40 with A early-pulled 12 → 32.
+S4a: S fish waits 5; S4b: as §12.5 with food wait 0 and gap 8.
+
+### 0.7 Batch rows and timings
+
+S3 on Fire now (defaults): 3a – 3d fire as BEFORE; 3e D's naan fires 12 instead of 14 (balanced R3: 2 min early within
+its 3-min hold), average quote 16.6 (18.3), every takeaway 2 min sooner. Wait to fill / Full loads only: 0 broken;
+quotes as step 0. 5c Wait to fill N = 3: 0 broken, avg / worst quote 26.5 / 41, food wait 162, queued idle 43; Full
+loads only: 0 broken, 26.5 / 41, food wait 193, queued idle 55.
+
+Per pass (balanced, cloud VM, Vitest, not a perf run): 5a 0.31 / 0.73 ms p50 / p95, plan + fold 1.04 / 1.85 ms;
+5c 0.13 / 0.24 ms, plan + fold 0.58 / 0.88 ms.
+
+### 0.8 Left before the full build
+
+- **Owner decision on the gates the default misses** (honesty gap 5a / 5b, food wait 5a / 5c, queued idle 5c) — or on
+  the default tolerance (speed meets every 5c gate; quality meets food wait and honesty).
+- **P-1 for 5b O20**: no rule here keeps it short of quoting looser than OFF when an overrun beats the padding by 5.
+- **Levels** have no effect on the §3.12 rush; a decision whether that is acceptable or the gate set needs a level case.
+- **Batch partner re-plan** (ruling 4's first option) is not built: the dish waits instead.
+- 03d text: R3 tolerance policy, reserve 2, ε 1, overrun guard, batch-partner rule, gates, S4 row (spec bump).
+- Build steps 1 – 2 work: `@pos/events` schemas for `hold_ms` / `why` / policies, `ENGINE_STATE_VERSION` v7.
+
 
 Lane `lane-05/priority-build`, base `origin/module-02b-tk` + `origin/lane-05/engine-priority` (merged). Spec: `docs/specs/03d_Kitchen_Priority_Spec_v1.0.md` (branch `lane-05/priority-spec`, e8f5f0c6), §11 step 0. **Engine package only** (no hub, client, cloud, migration or UI work). The owner decides on the full build from these numbers.
 

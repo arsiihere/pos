@@ -10,9 +10,16 @@ export type BatchPolicy = { policy: 'fire_now' | 'wait_to_fill' | 'full_only'; w
 
 // The switch ON (§3.1 S-3), reserve `reserve` (§2.4), Tandoor dine-in Higher (§3.12), every item's hold from RUSH_HOLD
 // unless it has its own, and the Tandoor's "When to fire a batch" (§3.3a; absent = Fire now).
-export function smart(sc: Scenario, o: { reserve?: number; batch?: BatchPolicy; levels?: boolean; on?: boolean } = {}): Scenario {
+export type R3Tolerance = 'quality' | 'balanced' | 'speed';
+export type SmartOpts = { reserve?: number; eps?: number; tol?: R3Tolerance; batch?: BatchPolicy; levels?: boolean; on?: boolean };
+// The policies §12.5 was hand-worked with (step 0): reserve 1 min, ε 2 min, strict R3. The step-0.5 defaults (owner
+// ruling): reserve 2 min, ε 1 min, R3 balanced — what smart() gives with no options.
+export const STEP0: SmartOpts = { reserve: 60_000, eps: 120_000, tol: 'quality' };
+export function smart(sc: Scenario, o: SmartOpts = {}): Scenario {
   const sp: Record<string, unknown> = { enabled: o.on ?? true };
   if (o.reserve !== undefined) sp.padding_reserve_ms = o.reserve;
+  if (o.eps !== undefined) sp.epsilon_ms = o.eps;
+  if (o.tol !== undefined) sp.r3_tolerance = o.tol;
   return {
     ...sc,
     config: { ...(sc.config ?? {}), smart_priority: sp },

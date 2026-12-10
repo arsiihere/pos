@@ -13,7 +13,7 @@ import { landOf, partnersOf, promiseOf, reserveOf, slackOf } from '../src/priori
 import type { Why } from '../src/priority/tick';
 import { M, T0 } from './priority-kit';
 import { fridayRush, mins, runScenario, type Scenario, type SimRun } from './priority-before-kit';
-import { smart, withBatch, type BatchPolicy } from './priority-after-kit';
+import { smart, STEP0, withBatch, type BatchPolicy } from './priority-after-kit';
 
 type FireP = { station_id: string; order_item_ids: string[]; load_id: string | null; reason: string; why?: Why };
 const firesOf = (drafts: readonly TickDraft[]): FireP[] => drafts.filter((d) => d.event_type === 'FireDispatched').map((d) => d.payload as unknown as FireP);
@@ -65,10 +65,10 @@ describe('[03d §10.3] properties', () => {
     for (const overrun of [3 * M, 8 * M]) {
       for (const [name, sc] of DAYS(overrun)) {
         const off = late(runScenario(sc));
-        for (const reserve of [M, 2 * M]) {
-          const on = late(runScenario(smart(sc, { reserve })));
+        for (const tol of ['quality', 'balanced', 'speed'] as const) {
+          const on = late(runScenario(smart(sc, { tol })));
           const extra = [...on].filter((id) => !off.has(id));
-          if (extra.length > 0) broken[`${name} reserve ${reserve / M}`] = extra;
+          if (extra.length > 0) broken[`${name} ${tol}`] = extra;
         }
       }
     }
@@ -102,8 +102,8 @@ describe('[03d §10.3] properties', () => {
       if (off.size === 0) for (const id of late(run)) lateOn.push(`${name} ${id}`);
     }
     expect(waits).toEqual([]);
-    // the P-1 case below (seed 42: a backfill spent 2 of the 3 padding minutes, then a 3-min overrun)
-    expect(lateOn).toEqual(['seed 42 ×1 +3 O25']);
+    // (step 0: seed 42 O25 was late here with reserve 1; with reserve 2 and the overrun guard no order is)
+    expect(lateOn).toEqual([]);
   });
 
   // With overruns the BEFORE engine (switch OFF) also starts a dish in a unit an overdue dish still holds (03a: an
@@ -201,9 +201,10 @@ describe('[03d §10.3] properties', () => {
     const pull: string[] = [];
     const over: string[] = [];
     let pulls = 0;
-    for (const [name, sc] of DAYS(0)) {
+    for (const tol of ['quality', 'balanced'] as const) for (const [day, sc] of DAYS(0)) {
+      const name = `${day} ${tol}`;
       runScenario({
-        ...smart(sc),
+        ...smart(sc, { tol }),
         onPass: (before, after, drafts, t) => {
           for (const f of firesOf(drafts)) {
             if (f.load_id !== null || !smartStation(before, f.station_id)) continue;
@@ -225,11 +226,33 @@ describe('[03d §10.3] properties', () => {
         },
       });
     }
+    // On the rush days the early-fire dishes are R3-queued fills (balanced: within hold), so no tick fire is labelled
+    // early_pull there; P-10 is exercised on S1 +17 (§12.5: the early pull at the tick), step-0 policies and defaults.
+    for (const o of [STEP0, {}]) {
+      runScenario({
+        ...smart({
+          stations: [{ station_id: 'K', capacity: 1 }, { station_id: 'F', capacity: 4 }],
+          orders: [{ id: 'A', at: T0, items: [{ id: 'A-fish', station: 'F', cook: 40 * M, hold: 5 * M }, { id: 'A-kar', station: 'K', cook: 20 * M, hold: 8 * M }] }, { id: 'B', at: T0 + 17 * M, items: [{ id: 'B-kar', station: 'K', cook: 20 * M, hold: 8 * M }] }],
+        }, o),
+        onPass: (_b, after, drafts, t) => {
+          for (const f of firesOf(drafts)) {
+            if (f.why?.rule !== 'early_pull') continue;
+            pulls++;
+            for (const id of f.order_item_ids) {
+              const l = after.lines[id]!;
+              const own = landOf(after, l, t)!;
+              const wait = Math.max(0, ...partnersOf(after, l).map((p) => (landOf(after, p, t) ?? own) - own));
+              if (wait > holdOf(l as EngineLine & { hold_ms?: number })) pull.push(`S1 +17 ${mins(t, T0)} ${id} waits ${wait / M}`);
+            }
+          }
+        },
+      });
+    }
     expect(r3).toEqual([]);
     expect(pull).toEqual([]);
     expect(pulls).toBeGreaterThan(0);
-    // Reported (03d does not cover it): an R3-queued fill whose partner could start now but is not moved (a batch
-    // partner keeps its load) waits past its hold.
+    // Step 0: an R3-queued fill whose batch partner could start but kept its load waited past its hold (seed 42 O12,
+    // O13). Step 0.5 (owner ruling 4): R3 reads a batch partner's planned load, so none is left.
     expect(over).toEqual(P8_KNOWN);
   });
 
@@ -287,7 +310,7 @@ describe('[03d §10.3] properties', () => {
       }
     }
     expect(bad).toEqual([]);
-    expect(count).toEqual({ 'small 120000': 2, 'small 30000': 2 });
+    expect(count).toEqual({ 'small 120000': 1, 'small 30000': 1 });
     expect(levels).toBeGreaterThan(0);
   });
 
@@ -370,15 +393,19 @@ function lcg(seed: number): () => number {
 // P-1 as measured: with overruns past the padding (+8 > 3, a disturbance) the smart quote, up to 1 min tighter,
 // leaves less room (2026 O20, seed 7 O23; reserve 2 does not change them); with +3 (= the padding) seed 42's O25 is
 // late with reserve 1 (a backfill moved its BBQ 1 min later inside the reserve) and kept with reserve 2 (OQ-21).
+// P-1 as measured (step 0.5: reserve 2, ε 1, overrun guard, batch partner rule), six seeded days × overruns 3 and 8 ×
+// the three R3 tolerances. Balanced (the default) and speed: one case, 5b O20 — an 8-min Handi overrun (5 past the
+// padding) on an order the smart plan quoted 4 min tighter than OFF (P 122.5 vs 126.5) and fired 1.5 min sooner; OFF
+// kept it with 0.5 min to spare. Quality: two more, both with 8-min overruns.
 const P1_KNOWN: Record<string, string[]> = {
-  'seed 2026 ×1 +8 reserve 1': ['O20'],
-  'seed 2026 ×1 +8 reserve 2': ['O20'],
-  'seed 42 ×1 +3 reserve 1': ['O25'],
-  'seed 7 ×1 +8 reserve 1': ['O23'],
-  'seed 7 ×1 +8 reserve 2': ['O23'],
+  'seed 2026 ×1 +8 balanced': ['O20'],
+  'seed 2026 ×1 +8 quality': ['O20'],
+  'seed 2026 ×1 +8 speed': ['O20'],
+  'seed 42 ×1 +8 quality': ['O13'],
+  'seed 7 ×1 +8 quality': ['O23'],
 };
 const P5_KNOWN: string[] = [];
 const P7_KNOWN: string[] = [];
 // Reported: an R3-queued fill (its batch partner could start now, so R3 allows it) whose partner load is not moved
 // earlier, so the dish waits past its hold (03d does not move a batch partner with it).
-const P8_KNOWN: string[] = ['seed 42 ×1 +0 46.5 O12-bbq0 near_zero waits 7 > hold 5', 'seed 42 ×1 +0 48 O13-bbq0 near_zero waits 8.5 > hold 5'];
+const P8_KNOWN: string[] = [];
