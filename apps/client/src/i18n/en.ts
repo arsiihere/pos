@@ -2487,6 +2487,13 @@ export const en = {
   'alert.comp.lock': '{table} · Comp · {requester}',
   'alert.slip_warning.card': '{table} · Running late',
   'alert.slip_warning.lock': '{table} · Running late',
+  // ⚠️ 03a v1.2.20 EF-2: a screen station's fired line nobody started 2 min after its fire (lock: never the item)
+  'alert.line_not_started.card': '{table} · {item} not started',
+  'alert.line_not_started.lock': '{table} · Not started',
+  'alert.station_not_started.card': '{station}: {count} lines not started · {minutes} min',
+  'alert.station_not_started.lock': 'Lines not started',
+  'alert.line_cooking_long.card': '{table} · {item} cooking long',
+  'alert.line_cooking_long.lock': '{table} · Cooking long',
   'alert.zone_stock_low.card': 'A zone item is running low',
   'alert.zone_stock_low.lock': 'A zone item is running low',
   'alert.zone_stock_out.card': 'A zone item ran out',

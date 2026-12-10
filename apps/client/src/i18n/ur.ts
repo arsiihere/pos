@@ -1130,6 +1130,13 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'alert.comp.lock': '{table} · مفت · {requester}',
   'alert.slip_warning.card': '{table} · دیر ہو رہی ہے',
   'alert.slip_warning.lock': '{table} · دیر ہو رہی ہے',
+  // ⚠️ 03a v1.2.20 EF-2: a screen station's fired line nobody started 2 min after its fire (lock: never the item)
+  'alert.line_not_started.card': '{table} · {item} شروع نہیں ہوا',
+  'alert.line_not_started.lock': '{table} · شروع نہیں ہوا',
+  'alert.station_not_started.card': '{station}: {count} آئٹم شروع نہیں ہوئے · {minutes} منٹ',
+  'alert.station_not_started.lock': 'آئٹم شروع نہیں ہوئے',
+  'alert.line_cooking_long.card': '{table} · {item} دیر سے پک رہا ہے',
+  'alert.line_cooking_long.lock': '{table} · دیر سے پک رہا ہے',
   'alert.zone_stock_low.card': 'زون کا ایک آئٹم کم ہو رہا ہے',
   'alert.zone_stock_low.lock': 'زون کا ایک آئٹم کم ہو رہا ہے',
   'alert.zone_stock_out.card': 'زون کا ایک آئٹم ختم ہو گیا',

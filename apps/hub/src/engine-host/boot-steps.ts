@@ -3,6 +3,7 @@ import { registerTick } from '../alerts/tick.js';
 import { registerBootStep, type BootContext } from '../lib/boot.js';
 import { setStockVersion } from '../sync/stock-version.js';
 import { droppedLineOf, firesAlertsPriorityTick, firesAlertsTick } from './fires-alerts-tick.js';
+import { notStartedTick } from './not-started-tick.js';
 import { configStaleFor, firesTick } from './fires-tick.js';
 import { hostFlags, resetHostFlags } from './host-flags.js';
 import { applyUntrackedOp, logDiagnostics, noteUntrackedId } from './reducer.js';
@@ -124,4 +125,6 @@ export function registerEngineBootSteps(mono?: () => number): void {
   registerTick(firesAlertsTick);
   // ⚠️ 03a v1.2.10 §6.2a step 7: the priority drafts in a transaction of their own, the pass's last of fires_alerts.
   registerTick(firesAlertsPriorityTick);
+  // ⚠️ 03a v1.2.20 EF-2: the "not started" notices of screen stations, in a transaction of their own.
+  registerTick(notStartedTick);
 }

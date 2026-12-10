@@ -1,0 +1,174 @@
+// ⚠️ 03a v1.2.20 EF-2 (owner rulings 10 Dec 2026: record the truth, make problems visible). §3.3 and D33 stay; a person
+// is told instead. A fired line of a two_tap station nobody has started: 2 min after its fire "<table> · <item> not
+// started" reaches whoever operates the station (its KDS when it has one, and the Pass point that owns it — so a
+// printer-only station's line reaches the Pass); once its own cook time has passed since the fire, ONE manager notice
+// per station groups its lines ("Tandoor: 2 lines not started · 20 min"). A cooking line past twice its cook time:
+// "<item> cooking long" to the same people. A single_tap station gets no "not started" (its Start is the fire).
+import { performance } from 'node:perf_hooks';
+import type { EngineState } from '@pos/engine';
+import type { EngineConfig, PosEvent } from '@pos/events';
+import { aBusinessDayOpened, anEngineConfigApplied } from '@pos/events/testing';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { startTickLoop, TICK_MS, unregisterTick } from '../../src/alerts/tick';
+import { registerEngineBootSteps } from '../../src/engine-host/boot-steps';
+import { resetHostFlags } from '../../src/engine-host/host-flags';
+import { LINE_COOKING_LONG_KIND, LINE_NOT_STARTED_KIND, NOT_STARTED_AFTER_MS, STATION_NOT_STARTED_KIND } from '../../src/engine-host/not-started-tick';
+import { resetSlipReaders } from '../../src/engine-host/slip-readers';
+import { loadDeviceMaps } from '../../src/kds/device-roles';
+import { registerRestaurantBootSteps } from '../../src/sync/boot-steps';
+import { createTestHub, pairDevice, seedDirectory, type TestHub } from '../helpers/test-hub';
+import { draftOf, fakeSubmit, fakeTap } from './fakes';
+
+registerEngineBootSteps(() => performance.now());
+registerRestaurantBootSteps();
+
+const MIN = 60_000;
+
+function config(): EngineConfig {
+  const base = anEngineConfigApplied().payload as unknown as EngineConfig;
+  const s1 = base.stations[0]!;
+  return {
+    ...base,
+    stations: [
+      { ...s1, station_id: 'C', name: 'Grill', capacity: 4, completion_mode: 'single_tap', point_id: 'P1' },
+      { ...s1, station_id: 'K', name: 'Karahi', capacity: 4, completion_mode: 'two_tap', point_id: 'P1' },
+      { ...s1, station_id: 'Q', name: 'Tandoor', capacity: 4, completion_mode: 'two_tap', point_id: 'P1' },
+    ],
+  };
+}
+
+interface Row {
+  state: string;
+  close_reason: string | null;
+  dedupe_key: string;
+  values_json: string;
+  target_json: string;
+  details_json: string | null;
+}
+
+describe('03a v1.2.20 EF-2: a fired line not started on a screen station', () => {
+  let hub: TestHub;
+  let stop: () => void = () => undefined;
+
+  beforeEach(async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    hub = await createTestHub();
+    resetSlipReaders();
+    for (const name of ['table_locks', 'pass_closures', 'ready_retarget', 'served_estimate', 'kds_presence', 'bag_ready_deadline', 'fiscal_outbox_stuck']) unregisterTick(name);
+    await seedDirectory(hub);
+    stop = startTickLoop(hub.deps, { error: () => undefined });
+  });
+
+  afterEach(async () => {
+    stop();
+    vi.useRealTimers();
+    resetHostFlags();
+    resetSlipReaders();
+    await hub.close();
+  });
+
+  const append = (events: readonly PosEvent[]): void => {
+    hub.deps.writer.run((tx) => tx.append(events.map((e) => draftOf(e, hub.clock.branchNow()))));
+  };
+  const pass = async (at: number): Promise<void> => {
+    hub.clock.set(at);
+    await vi.advanceTimersByTimeAsync(TICK_MS);
+  };
+  const rows = (kind = LINE_NOT_STARTED_KIND): Row[] =>
+    hub.deps.db.prepare('SELECT state, close_reason, dedupe_key, values_json, target_json, details_json FROM alerts WHERE kind = ? ORDER BY raised_seq').all(kind) as Row[];
+
+  it('[03a EF-2] 2 min after its fire an unstarted two_tap line raises one notice to whoever operates its station: the KDS + Pass of a screen station, the Pass of a printer-only one; a Start closes it; single_tap gets none', async () => {
+    append([anEngineConfigApplied({ payload: config() as unknown as Record<string, unknown> }), aBusinessDayOpened()]);
+    const kds = pairDevice(hub, { type: 'kds', stationId: 'K' }); // K has a screen; Q (Tandoor) is printer-only, worked from the Pass
+    const passTablet = pairDevice(hub, { type: 'tablet', name: 'Pass', profile: { access: 'everyone', screens: ['pass'], point_id: 'P1' } });
+    loadDeviceMaps(hub.deps.db);
+    const t0 = hub.clock.branchNow();
+    fakeSubmit(hub.deps, {
+      order_id: 'O1',
+      lines: [
+        { order_item_id: 'A', station_id: 'K', item: { cook_time_ms: 20 * MIN, name: 'Chicken Karahi' } },
+        { order_item_id: 'B', station_id: 'Q', item: { cook_time_ms: 20 * MIN, name: 'Garlic Naan' } },
+        { order_item_id: 'G', station_id: 'C', item: { cook_time_ms: 20 * MIN, name: 'Seekh Kabab' } },
+      ],
+    });
+    await pass(t0 + TICK_MS);
+    const s = hub.deps.state.get() as EngineState;
+    for (const id of ['A', 'B', 'G']) expect(s.lines[id]!.fired_at, id).not.toBeNull();
+    expect(s.lines.G!.stage).toBe('cooking'); // single_tap: Start at the fire
+    const fired = Math.max(s.lines.A!.fired_at!, s.lines.B!.fired_at!);
+
+    await pass(fired + NOT_STARTED_AFTER_MS - TICK_MS);
+    expect(rows()).toEqual([]);
+    await pass(fired + NOT_STARTED_AFTER_MS);
+    await pass(fired + NOT_STARTED_AFTER_MS + TICK_MS);
+    const raised = rows();
+    expect(raised.map((r) => r.dedupe_key)).toEqual(['line_not_started:A', 'line_not_started:B']);
+    expect(JSON.parse(raised[0]!.target_json)).toEqual({ kind: 'device', device_id: kds.deviceId });
+    expect(JSON.parse(raised[0]!.values_json)).toMatchObject({ order_id: 'O1', order_item_id: 'A', station_id: 'K', point_id: 'P1' });
+    expect(JSON.parse(raised[0]!.details_json!)).toMatchObject({ identifier: 'T12', lines: [{ name: 'Chicken Karahi', quantity: 1, state: 'added' }] });
+    expect(JSON.parse(raised[1]!.target_json)).toEqual({ kind: 'point', point_id: 'P1' });
+    expect(JSON.parse(raised[1]!.details_json!)).toMatchObject({ lines: [{ name: 'Garlic Naan' }] });
+    // the people who operate the station: the Karahi's KDS and the Pass tablet; the Tandoor's line, the Pass tablet
+    const devices = (key: string) =>
+      (hub.deps.db.prepare('SELECT DISTINCT r.device_id FROM alert_recipients r JOIN alerts a ON a.alert_id = r.alert_id WHERE a.dedupe_key = ? AND r.device_id IS NOT NULL ORDER BY r.device_id').all(key) as Array<{ device_id: string }>).map((r) => r.device_id);
+    expect(devices('line_not_started:A')).toEqual([kds.deviceId, passTablet.deviceId].sort());
+    expect(devices('line_not_started:B')).toEqual([passTablet.deviceId]);
+
+    fakeTap(hub.deps, 'start', 'A');
+    await pass(fired + NOT_STARTED_AFTER_MS + 2 * TICK_MS);
+    expect(rows()).toMatchObject([{ state: 'closed', close_reason: 'done' }, { state: 'open' }]);
+    expect(rows(STATION_NOT_STARTED_KIND)).toEqual([]);
+  });
+
+  it('[03a EF-2] still not started once its cook time has passed since the fire: ONE manager notice per station, its lines grouped, raised again when a line joins', async () => {
+    append([anEngineConfigApplied({ payload: config() as unknown as Record<string, unknown> }), aBusinessDayOpened()]);
+    const t0 = hub.clock.branchNow();
+    fakeSubmit(hub.deps, { order_id: 'O1', lines: [{ order_item_id: 'B1', station_id: 'Q', item: { cook_time_ms: 4 * MIN, name: 'Garlic Naan' } }, { order_item_id: 'B2', station_id: 'Q', item: { cook_time_ms: 4 * MIN, name: 'Roghni Naan' } }] });
+    await pass(t0 + TICK_MS);
+    const fired = (hub.deps.state.get() as EngineState).lines.B1!.fired_at!;
+    await pass(fired + 4 * MIN - TICK_MS);
+    expect(rows(STATION_NOT_STARTED_KIND)).toEqual([]);
+    await pass(fired + 4 * MIN);
+    await pass(fired + 4 * MIN + TICK_MS);
+    const first = rows(STATION_NOT_STARTED_KIND);
+    expect(first).toHaveLength(1);
+    expect(first[0]).toMatchObject({ state: 'open', dedupe_key: 'station_not_started:Q' });
+    expect(JSON.parse(first[0]!.target_json)).toEqual({ kind: 'managers' });
+    expect(JSON.parse(first[0]!.values_json)).toEqual({ station_id: 'Q', order_item_ids: ['B1', 'B2'] });
+    expect(JSON.parse(first[0]!.details_json!)).toMatchObject({ station_name: 'Tandoor', quantity: 2, minutes_late: 4 });
+
+    fakeSubmit(hub.deps, { order_id: 'O2', lines: [{ order_item_id: 'B3', station_id: 'Q', item: { cook_time_ms: 4 * MIN, name: 'Garlic Naan' } }] });
+    await pass(fired + 5 * MIN);
+    const fired3 = (hub.deps.state.get() as EngineState).lines.B3!.fired_at!;
+    expect(fired3).not.toBeNull();
+    await pass(fired3 + 4 * MIN);
+    await pass(fired3 + 4 * MIN + TICK_MS);
+    const second = rows(STATION_NOT_STARTED_KIND);
+    expect(second).toMatchObject([{ state: 'closed', close_reason: 'obsolete' }, { state: 'open' }]);
+    expect(JSON.parse(second[1]!.details_json!)).toMatchObject({ quantity: 3 });
+
+    for (const id of ['B1', 'B2', 'B3']) fakeTap(hub.deps, 'start', id);
+    await pass(fired3 + 4 * MIN + 2 * TICK_MS);
+    expect(rows(STATION_NOT_STARTED_KIND).map((r) => [r.state, r.close_reason])).toEqual([['closed', 'obsolete'], ['closed', 'done']]);
+  });
+
+  it('[03a EF-2] a cooking line past twice its cook time: "<item> cooking long" to its station; Done closes it', async () => {
+    append([anEngineConfigApplied({ payload: config() as unknown as Record<string, unknown> }), aBusinessDayOpened()]);
+    const t0 = hub.clock.branchNow();
+    fakeSubmit(hub.deps, { order_id: 'O1', lines: [{ order_item_id: 'A', station_id: 'K', item: { cook_time_ms: 10 * MIN, name: 'Chicken Karahi' } }] });
+    await pass(t0 + TICK_MS);
+    fakeTap(hub.deps, 'start', 'A');
+    const started = (hub.deps.state.get() as EngineState).lines.A!.started_at!;
+    await pass(started + 20 * MIN);
+    expect(rows(LINE_COOKING_LONG_KIND)).toEqual([]);
+    await pass(started + 20 * MIN + TICK_MS);
+    const raised = rows(LINE_COOKING_LONG_KIND);
+    expect(raised).toHaveLength(1);
+    expect(raised[0]).toMatchObject({ state: 'open', dedupe_key: 'line_cooking_long:A' });
+    expect(JSON.parse(raised[0]!.target_json)).toEqual({ kind: 'point', point_id: 'P1' }); // K has no KDS in this test
+    expect(JSON.parse(raised[0]!.details_json!)).toMatchObject({ lines: [{ name: 'Chicken Karahi', state: 'cooking' }] });
+    fakeTap(hub.deps, 'done', 'A');
+    await pass(started + 20 * MIN + 2 * TICK_MS);
+    expect(rows(LINE_COOKING_LONG_KIND)).toMatchObject([{ state: 'closed', close_reason: 'done' }]);
+  });
+});
