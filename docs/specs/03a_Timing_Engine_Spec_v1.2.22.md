@@ -1,12 +1,13 @@
-# 03a Timing Engine (package + hub host) — Spec v1.2.22 (QA round 21; v1.2.21 + kitchen notices name every joined table)
+# 03a Timing Engine (package + hub host) — Spec v1.2.22 (QA round 21; v1.2.21 + kitchen notices name every joined table, a pay-prompt fire is not marked paid)
 
-## QA round 21 — kitchen notices — v1.2.22
+## QA round 21 — kitchen notices, pay-prompt fire — v1.2.22
 
-⚠️ Changed by v1.2.22 (lead rulings 11 Dec 2026, `docs/reviews/00-qa21.md`, P rows; lane `lane-05/pass-qa21`). On v1.2.21. With 03b v1.0.35. **No migration, no new command, no new event, no new alert kind, no new error code; `ENGINE_STATE_VERSION` stays 6.**
+⚠️ Changed by v1.2.22 (lead rulings 11 Dec 2026, `docs/reviews/00-qa21.md`, P rows; lane `lane-05/pass-qa21`). On v1.2.21. With 03b v1.0.35. **No migration, no new command, no new event, no new alert kind, no new error code; `ENGINE_STATE_VERSION` stays 6.** `FireDispatched` gains an optional `at_pay: true` (R29 additive).
 
 | Row | Rule | Where | Tests |
 |---|---|---|---|
 | NS-2 | **A kitchen notice of joined tables names all of them (QA21-7).** EF-2's `line_not_started` / `line_cooking_long` card identifier and `display.table_code` of a dine-in line read the order's current seating (02a `currentTableOf`, the §4.4 slip reader): two or more tables → their labels, primary first, joined by " + " ("T5 + T6"); one table → its name as before ("12", shown "T12"); no seating row → the engine's table. +1 statement in the tick's intents, only with a dine-in line to raise and the readers registered. The Pass and the KDS name the item and the station from their own lines (03b v1.0.35 KQ21-7). | hub `engine-host/not-started-tick.ts` | hub "[03a NS-2, QA21-7]" (`not-started.int.test.ts`) |
+| EQ21-10 | ⚠️ Changes v1.2.16 EQ1-3. **A fire by the pay prompt is not marked paid (QA21-10).** A `FireDispatched` with `paid: true` and `at_pay: true` (02b DN-B61 Send now, before the money) fires its lines as any paid fire and clears the order's `held`, but marks them `pulled`, not `paid`; `paid: true` alone (the closing payment, 05 S6) still marks `paid`. | engine `apply-event.ts` | engine "[03a v1.2.22 EQ21-10]" (`disturbances.test.ts`) |
 
 ## QA round 19 — kitchen timing follow-ups — v1.2.21
 

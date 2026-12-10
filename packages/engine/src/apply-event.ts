@@ -675,7 +675,10 @@ function foldFireDispatched(state: EngineState, event: PosEvent, o: FoldOptions)
     // ⚠️ 03a v1.2.16 EQ1-3 (D1-3): a fire by the bill's closing payment (05 S6, `paid: true`) is marked `paid`, and
     // it is the held round's send: the order's `held` clears (the KDS / Pass list it live, 03b KQ1-3).
     const paid = (p as { paid?: boolean }).paid === true;
-    const mark = line.return_of !== null ? {} : paid ? { mark: 'paid' as const } : p.reason === 'pulled' ? { mark: 'pulled' as const } : {};
+    // ⚠️ 03a v1.2.22 EQ21-10 (03b KQ21-10, QA21-10): the pay prompt's Send now (`at_pay`) fires before the money is
+    // taken — marked `pulled` (sent now), never `paid`; its `held` still clears
+    const atPay = (p as { at_pay?: boolean }).at_pay === true;
+    const mark = line.return_of !== null ? {} : paid && !atPay ? { mark: 'paid' as const } : p.reason === 'pulled' ? { mark: 'pulled' as const } : {};
     next = moveLine(next, line, event, o, { fired_at: event.recorded_at, load_id: p.load_id, fire_ms, rounds, ...mark });
     if (paid && next.orders[line.order_id]?.held === true) next = setOrder(next, { ...next.orders[line.order_id]!, held: false }, o);
     next = touchOrder(next, line.order_id, event.recorded_at, o.scope);

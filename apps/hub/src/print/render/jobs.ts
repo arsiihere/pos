@@ -137,6 +137,7 @@ interface Row {
   r_tables: string;
   earlier_cancelled: number; // Σ units of the cancel jobs of this line before the one rendered (0 for other kinds)
   paid: number; // ⚠️ 05 v1.0.50 S6: 1 = fired by the bill's closing payment (or an old QB-13 "pack")
+  fired_now: number; // ⚠️ 03c v1.0.32 PQ21-10: 1 = a paid fire, the pay prompt's Send now included
   token_ready_at_ms: number | null; // ⚠️ 03c v1.0.18 RT-2 (05 v1.0.56 L1): a takeaway token's stored ready time
   order_ready_at_ms: number | null; // ⚠️ 03c v1.0.19 PQ1-2 (D1-17): the order's stored ready time (03a RT-1)
   weight_pending: number; // ⚠️ 03c v1.0.19 PQ1-4 (D1-9): 1 = a weighed line waiting for its weight
@@ -190,11 +191,15 @@ SELECT t.ticket_id, t.station_id, t.order_id, t.fired_at, so.show_taker, so.show
            AND (j.created_at < @before_at OR (j.created_at = @before_at AND j.job_id < @before_id))) AS earlier_cancelled,
        -- ⚠️ 05 v1.0.50 S6: a dine-in / parking line fired by its bill's closing payment (FireDispatched.paid) — or, still
        -- readable, an old QB-13 "pack" (05 UnsentLinesPacked on its bill's stream): the ticket says PAID
+       -- ⚠️ 03c v1.0.32 PQ21-10 (03b KQ21-10, QA21-10): never a fire by the pay prompt's Send now (at_pay): no money yet
        (COALESCE((SELECT json_extract(fe.payload, '$.paid') FROM events fe WHERE fe.event_id = t.fire_event_id), 0) = 1
+        AND COALESCE((SELECT json_extract(fe.payload, '$.at_pay') FROM events fe WHERE fe.event_id = t.fire_event_id), 0) = 0
         OR EXISTS (SELECT 1 FROM bill_orders bo
                  JOIN events pe ON pe.stream_type = 'bill' AND pe.stream_id = bo.bill_id AND pe.event_type = 'UnsentLinesPacked'
                  JOIN json_each(pe.payload, '$.order_item_ids') pj ON pj.value = tl.order_item_id
                 WHERE bo.order_id = l.order_id)) AS paid
+       -- ⚠️ 03c v1.0.32 PQ21-10: fired by a payment or by the pay prompt (paid, with or without at_pay): READY BY = fire + cook
+       , COALESCE((SELECT json_extract(fe.payload, '$.paid') FROM events fe WHERE fe.event_id = t.fire_event_id), 0) AS fired_now
   FROM tickets t
   JOIN ticket_lines tl ON tl.ticket_id = t.ticket_id
   JOIN order_lines l ON l.order_item_id = tl.order_item_id
@@ -227,6 +232,8 @@ interface TicketLine {
   first: boolean; // engine mark boost / expedite
   /** ⚠️ 05 v1.0.50 S6: fired by the closing payment (the ticket says PAID) */
   paid: boolean;
+  /** ⚠️ 03c v1.0.32 PQ21-10: fired now by a payment or the pay prompt's Send now (READY BY = fire + cook) */
+  fired_now: boolean;
   part_of: string | null; // v1.0.15 (STAB-5)
   /** ⚠️ 03c v1.0.24 PQ2-2 (QA2 D2-40): the group's size and this part's 1-based index (count 0: not split) */
   part_count: number;
@@ -349,6 +356,7 @@ function readTicket(db: Database.Database, state: EngineState, ticket_id: string
         return_of: d !== undefined ? d.return_of : fallbackReturn(r, state),
         first: mark === 'boost' || mark === 'expedite',
         paid: r.paid === 1,
+        fired_now: r.fired_now === 1,
         part_of: r.part_of,
         part_count: r.part_count,
         part_index: r.part_index,
@@ -520,7 +528,8 @@ function ticketDoc(t: Ticket, lines: TicketLine[], ctx: RenderCtx, is_reprint: b
   const remake = lines.some((l) => l.return_of !== null);
   // ⚠️ Changed by 03c v1.0.31 PQ19-12 (QA19-12, lead ruling): a PAID ticket's READY BY = its fire + the cook time of
   // its lines (the longest), never the fire / print time itself (T1: "TANDOOR 4:57 PM · READY BY 4:57 PM", Late from 5:05)
-  const ready = paid
+  // ⚠️ 03c v1.0.32 PQ21-10 (QA21-10): the pay prompt's Send now keeps that READY BY with no PAID bar
+  const ready = paid || lines.some((l) => l.fired_now)
     ? fireAndCook(ctx.state, lines, t.fired_at)
     : remake
       ? (readyByOf(ctx.state, lines) ?? stored)

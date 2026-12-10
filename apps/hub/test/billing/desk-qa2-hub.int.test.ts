@@ -470,7 +470,7 @@ describe('[05 v1.0.50 S6] food before money: Paid on a dine-in bill fires every 
     ok(await closeAll(paid.result!['bill_id'] as string, total));
   });
 
-  it('[02b v1.0.52 DN-B61 (QA17-39, lead ruling 9 Dec)] Send now in the pay prompt (`at_pay: true`) fires the held round at once — one FireDispatched paid: true per station with the HeldOrderSent, its ticket says PAID; a held round sent any other way (no `at_pay`, the tablet) is planned and a later Paid does NOT fire it early', async () => {
+  it('[02b v1.0.52 DN-B61 (QA17-39, lead ruling 9 Dec)] Send now in the pay prompt (`at_pay: true`) fires the held round at once — one FireDispatched paid: true per station with the HeldOrderSent (⚠️ 03b v1.0.35 KQ21-10: `at_pay`, no PAID before the money); a held round sent any other way (no `at_pay`, the tablet) is planned and a later Paid does NOT fire it early', async () => {
     await start();
     const b = order('dine_in');
     const heldRound = (): { order_id: string; ids: string[] } => {
@@ -492,11 +492,16 @@ describe('[05 v1.0.50 S6] food before money: Paid on a dine-in bill fires every 
     const prompt = heldRound();
     const now = ok(await voidsPost(hub, c1, 'send-held-order', 'SendHeldOrder', { order_id: prompt.order_id, at_pay: true }));
     expect(now.events.map((e) => e.event_type)).toEqual(['HeldOrderSent', 'FireDispatched']);
-    const fire = now.events[1]!.payload as { order_item_ids: string[]; reason: string; paid?: boolean };
+    const fire = now.events[1]!.payload as { order_item_ids: string[]; reason: string; paid?: boolean; at_pay?: boolean };
     expect([...fire.order_item_ids].sort()).toEqual([...prompt.ids].sort());
     expect(fire.reason === 'pulled' && fire.paid === true).toBe(true);
+    // ⚠️ Changed by 03b v1.0.35 KQ21-10 (QA21-10): sent before the money is taken — `at_pay`, the lines marked `pulled`
+    // (never `paid`) and no PAID bar on the ticket; its READY BY is still fire + cook (03c PQ21-10)
+    expect(fire.at_pay).toBe(true);
     for (const id of prompt.ids) expect(engineLine(id).fired_at, id).not.toBeNull();
-    expect(ticketText(prompt.order_id)).toContain('PAID');
+    for (const id of prompt.ids) expect(engineLine(id).mark, id).toBe('pulled');
+    expect(ticketText(prompt.order_id)).not.toContain('PAID');
+    expect(ticketText(prompt.order_id)).toContain('READY BY');
     // a retry is harmless: sent before → { sent: false }, nothing fired again
     const again = ok(await voidsPost(hub, c1, 'send-held-order', 'SendHeldOrder', { order_id: prompt.order_id, at_pay: true }));
     expect(again.events).toEqual([]);
