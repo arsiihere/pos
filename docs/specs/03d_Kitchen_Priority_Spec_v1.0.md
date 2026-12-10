@@ -1,6 +1,6 @@
-# 03d Smart Kitchen Priority — Spec v1.0 (FINAL, owner rulings 2026-12-10, rounds 1–2)
+# 03d Smart Kitchen Priority — Spec v1.0 (FINAL, owner rulings 2026-12-10, rounds 1–3)
 
-> **Status: v1.0 FINAL** (owner rulings 2026-12-10, rounds 1 and 2; lane `lane-05/priority-spec`). Next: hostile review in a fresh session (pipeline step 4), then the plan. Built from the owner-approved model of 2026-12-10 (§3.0), the owner's revision of rules 1–2, the answers to OQ-1 – OQ-21 (§12.3), and the BEFORE report `docs/reviews/03a-priority-sim.md` (branch `lane-05/engine-priority` @ `ca385648`, tests `packages/engine/test/priority-before.test.ts`, driver `priority-before-kit.ts`). Base: `module-02b-tk`, **03a v1.2.20**, 01a v2.16, 01b v1.18, 01c v1.7, 02b v1.0.54, 03b v1.0.33, Foundation v1.18. Docs only; nothing is built. §12.5 holds the measured BEFORE of the new scenario 5c and the reachability check of every gate; it raises **OQ-22** (5c's 20 % quote cut cannot be reached) and **OQ-23**. OQ-17 stays open (how the pilot's Tandoor works).
+> **Status: v1.0 FINAL** (owner rulings 2026-12-10, rounds 1, 2 and 3; lane `lane-05/priority-spec`). **Ready for the build lane's step 0** (§11: measure 5c in the BEFORE tests and prototype the rules on S1, S2, S4, 5a, 5b, 5c); the hostile review in a fresh session (pipeline step 4) and the plan follow. Built from the owner-approved model of 2026-12-10 (§3.0), the owner's revision of rules 1–2, the answers to OQ-1 – OQ-24 (§12.3), the owner's "What the customer is told" ruling (§3.10c), and the BEFORE report `docs/reviews/03a-priority-sim.md` (branch `lane-05/engine-priority` @ `ca385648`, tests `packages/engine/test/priority-before.test.ts`, driver `priority-before-kit.ts`). Base: `module-02b-tk`, **03a v1.2.20**, 01a v2.16, 01b v1.18, 01c v1.7, 02b v1.0.54, 03b v1.0.33, Foundation v1.18. Docs only; nothing is built. §12.5 holds the measured BEFORE of scenario 5c and the reachability check of every gate. Open for the owner: **OQ-17** (how the pilot's Tandoor works: both options T1 / T2 written) and **OQ-25** (how "Token n · Ready" shares the customer display with the bill being paid).
 
 **Packaging as a paid plugin is decided later.**
 
@@ -18,6 +18,11 @@
 | **OQ-20:** shadow mode specified | §3.14 |
 | **OQ-21:** never accept a broken promise: if the prototype breaks one on 5a, raise the padding reserve to 2 min and re-run | §3.12, §11 |
 | Pilot readiness: three gates before the pilot runs with the switch on | §3.13 |
+| **Round 3, OQ-22:** 5c's quote gate is **both** average quote −5 % (26.1 → ≤ 24.8) **and** worst quote −20 % (54 → ≤ 43), with 0 broken promises and food wait / queued idle below BEFORE; no padding change for the gate | §3.12, §12.5 |
+| **OQ-23:** shadow mode is a platform-admin per-branch setting, off by default, turned on for the pilot's shadow week (as written) | §3.1a, §3.14 |
+| **OQ-24:** 5c = the same 36 orders with arrival times doubled (Handi ≈ 84 %, Karahi ≈ 76 %), stated in the gate table | §3.12 |
+| S4b's later ready (inside the promise, the food stays hot) is accepted as an **intended trade-off** of R3 | §3.4 AC-3.2, §12.5 |
+| **New section "What the customer is told"** (owner ruling): one "Ready by {time}" (the promise `P`), never a range; `P` is the hard cap for every order type, levels only reorder lines whose promises all stay safe; a takeaway with a stated pickup is timed to the pickup, not cooked early; "Token {n} · Ready" on the customer display when a takeaway is ready (layout with the bill being paid: OQ-25); SMS / WhatsApp later | §3.10c, §4.4 K-9, K-10 |
 
 ---
 
@@ -29,12 +34,12 @@
 | Version | **v1.0 FINAL** |
 | Depends on | 03a v1.2.20 (engine, `isQueued`, EF-1, FB-1, FB-2, STAB-7); 01a v2.16 (stations, categories, menu items, `branch_engine_settings`, snapshot V4, the cloud CLI `set-branch-settings` pattern, S26 config audit); 01b v1.18 (§6.10 owner branch settings wire: unchanged, the new switch is not on it); 01c v1.7 (§4.3 `ItemAdded`); 02b v1.0.54 (writes `ItemAdded`); 03b v1.0.33 (Pass, KDS) |
 | Inherits | Shared Standards from Foundation v1.18 §6, not redefined |
-| Stories | Owner model "Smart kitchen priority" (2026-12-10), kitchen stories K0–K12 below; E4 "Hold-and-fire dispatch" (P1) as the base it changes |
+| Stories | Owner model "Smart kitchen priority" (2026-12-10), kitchen stories K0–K13 below; E4 "Hold-and-fire dispatch" (P1) as the base it changes |
 | Rigor | T2 (CLAUDE.md). Concurrency is unchanged (one writer, pure engine). The risk is a scheduling bug that breaks a promise today's engine keeps; the property tests (§10.3), shadow mode (§3.14) and the three pilot gates (§3.13) are the guard. |
 
-**In scope:** the per-branch switch and its platform-admin policies; R1–R6 when ON; the per-station order-type level; the hold time per dish; the "why this first" line on the Pass and KDS; what is recorded; the switch changed mid-day; shadow mode and its daily report; the release gate (R7); pilot readiness; tests.
+**In scope:** the per-branch switch and its platform-admin policies; R1–R6 when ON; the per-station order-type level; the hold time per dish; the "why this first" line on the Pass and KDS; what is recorded; the switch changed mid-day; shadow mode and its daily report; the release gate (R7); pilot readiness; what the customer is told (§3.10c); tests.
 
-**Out of scope (v1.0):** packaging as a paid plugin (decided later); a platform-admin web screen (the CLI is the path, §3.1); per-cook attribution at KDS screens ("who's on this station" at shift start); learned cook / hold times (E4 P2); EDF and FIFO stations (OQ-9: unchanged); owner-facing reports that read the new data (07).
+**Out of scope (v1.0):** packaging as a paid plugin (decided later); a platform-admin web screen (the CLI is the path, §3.1); per-cook attribution at KDS screens ("who's on this station" at shift start); learned cook / hold times (E4 P2); EDF and FIFO stations (OQ-9: unchanged); owner-facing reports that read the new data (07); telling the customer by SMS / WhatsApp that a takeaway is ready (future, §3.10c CT-6).
 
 **Global product rule (owner).** Every rule reads a station's **kind and settings** (`station_type`, `policy`, capacity, `completion_mode`, `is_counter`, the new levels) and an item's settings (serve mode, cook time, hold time). No rule reads a station's, category's or item's **name**. "Tandoor", "Karahi", "naan" here are examples only; pilot values are data (§3.7, §3.8).
 
@@ -172,7 +177,7 @@ Which candidate takes a unit is R5's; at placement the option that gives the new
 - **P-3** When the partner's station frees earlier (Done, void), FB-2 pulls the partner and the line follows at the next pass.
 
 **AC-3.1 (S4a)** One Karahi slot; X karahi 0 → 20; S at +1: fish 30 + karahi 20 together; Q karahi at +2. Then S's fish fires at **10** (BEFORE 1), done 40; S's karahi 20 → 40; food wait 0 (BEFORE 9).
-**AC-3.2 (S4b)** X done at 15: S's fish still fired at 10; S's karahi early-pulled 15 → 35 (R1, waits 5 ≤ 8); Q 35 → 55; food wait 5 (BEFORE 4). Q cannot backfill at 15: it would push S's karahi to 35 → 55 (the fish would wait 15 > 5, past `P_S − 1`).
+**AC-3.2 (S4b)** X done at 15: S's fish still fired at 10; S's karahi early-pulled 15 → 35 (R1, waits 5 ≤ 8); Q 35 → 55; food wait 5 (BEFORE 4). Q cannot backfill at 15: it would push S's karahi to 35 → 55 (the fish would wait 15 > 5, past `P_S − 1`). S is ready at 40 (BEFORE 35): **an intended trade-off, accepted by the owner (2026-12-10)**: still 3 min inside S's promise, and the karahi does not sit on the pass for the fish; R3 is not loosened when a station frees earlier than planned.
 **AC-3.3** In the rush, no sync line fires while a partner's real earliest land is later than its own land + `max_early_ms` (property P-8).
 
 ### 3.5 R4 — Same station, same order (L-1 – L-3)
@@ -312,6 +317,24 @@ At each tick, for each smart station with a free unit (slot) or free station (ba
 - **QP-3** Older orders' `T` and `P` never move. A backfill may make an older group's planned land later than its `T` but never later than `P − reserve` (§2.4).
 - **QP-4** OFF: today's quote.
 
+### 3.10c What the customer is told (owner ruling, 2026-12-10; CT-1 – CT-6)
+
+**Story K13.** *A takeaway customer is told "about 25 to 35 minutes". They hear 25, come back at 25 and stand at the counter for ten minutes. Tell them one time, the latest one, and keep it. If the food is ready sooner, tell them it is ready. A customer who says "I'll come at 8:40" wants hot food at 8:40, not food that has sat since 8:20.*
+
+These rules hold with the switch ON or OFF; the switch only makes early-ready orders more common.
+
+- **CT-1 One time, the latest.** What the customer is told — by the cashier, on the token slip, on the receipt and on the customer display — is the order's one promised ready time, shown as **"Ready by {time}"**: the promise `P` as stored once at accept (05 L1 `orders.ready_at_ms`, 03a RT-1 `readyAtAccept`). Never a range, never an earlier figure ("customers anchor on the earlier number, come early and wait"). Customer-facing text that today reads "Ready ~{time}" reads "Ready by {time}" (K-9). Staff screens keep their clocks (the counter rail's and the Pass's "Ready ~{planned}", 02b `counterTimeOf`; the cart's per-part rows): they are not what the customer is told; the cashier reads the cart's "All ready by".
+- **CT-2 The promise is the hard cap for every order type.** No plan places an order's ready time after its `P` (§2.4, B-2; properties P-1, P-5). Order-type levels (§3.7; e.g. dine-in Higher on the Tandoor) only reorder lines whose promises all stay safe (Q-4), and a line whose slack nears zero goes first whatever its type (Q-3, Q-6): a takeaway is **never pushed past its promise** to serve a table first.
+- **CT-3 A stated pickup is timed to the pickup.** A takeaway whose customer says when they will come ("I'll come at 8:40") carries `pickup_at_ms` (02b §3.2 step 2b; takeaway only). The cashier asks for it on the **takeaway counter's cart**: the **pickup chips** ("+15", …; 02b QR3-3) or **"Time…"** for a typed time (02b QK-4); a time the day cannot hold is refused with `422 PICKUP_TIME_INVALID` (nothing appended), and the cart warns before Send when the kitchen cannot make it (02b CT-1). The kitchen targets the pickup (03a §3.5.8, PK2-1: kitchen target = pickup − padding; `P` = the pickup when the kitchen makes it). With the switch ON its lines are **scheduled** lines that land for the pickup: never queued, never early-pulled (E-4), never moved by a backfill (B-1 (a)); R5 never gives them a freed slot ahead of their plan. They are not cooked early.
+- **CT-4 Ready before the promise.** When a takeaway token is ready (every live line done; 03b Pass), at whatever time — usually before its `P` — the **customer display** shows **"Token {n} · Ready"** (the token label from the one helper, 05 QA5-18) until the token is handed over. This is new: 05 QA7-2 makes the display show only the bill being paid (K-9). How the ready line shares the screen with a bill being paid is **OQ-25**.
+- **CT-5** Dine-in is served at the table and parking at the car: no "Ready" line on the customer display for them in v1.0.
+- **CT-6 Future (out of scope v1.0):** telling the customer by SMS / WhatsApp that the takeaway is ready (needs the customer's phone and a messaging provider; a later spec).
+
+**AC-CT.1** A takeaway accepted with `P` 20:15 → the token slip, the receipt and the customer display all read "Ready by 8:15 PM" (Urdu in the same form); no customer-facing text shows a range or an earlier time.
+**AC-CT.2** Switch ON, Tandoor dine-in Higher, a takeaway on the Tandoor with rising dine-in rounds → the takeaway is ready by its `P` (properties P-2, P-9).
+**AC-CT.3** Switch ON, a takeaway with pickup 20:40 and an idle pan at 20:00 → its lines fire at their planned fire for 20:40 (`why.rule = 'planned'`), not earlier; no early pull or backfill moves them.
+**AC-CT.4** A takeaway token ready at 20:05 with `P` 20:15 → the customer display shows "Token 12 · Ready" from 20:05 until the handover.
+
 ### 3.11 Switch or policy changed mid-day (M-1 – M-5)
 
 **Story K10.** *At 8 pm a platform admin turns the switch on for the branch. Nothing already on a pan moves; no promise changes; the next decisions get smarter. At 9 pm it is turned off: the same.*
@@ -328,9 +351,9 @@ At each tick, for each smart station with a free unit (slot) or free station (ba
 
 ### 3.12 R7 — Release gate (owner, OQ-12, OQ-13, OQ-16, OQ-21)
 
-**Story K11.** *The owner will not sell a switch that breaks promises. On an overloaded Friday it must quote no worse than today and promise more honestly; on a busy night the kitchen can carry it must quote clearly shorter waits; everywhere it must use idle pans for waiting orders and stop food waiting on the pass.*
+**Story K11.** *The owner will not sell a switch that breaks promises. On an overloaded Friday it must quote no worse than today and promise more honestly; on a busy night the kitchen can carry it must quote shorter waits and cut the longest wait clearly; everywhere it must use idle pans for waiting orders and stop food waiting on the pass.*
 
-On the **same harness** as BEFORE (`priority-before-kit.ts`, seed 2026, the same 36 orders, early / overrun pattern), switch ON, default policies, Tandoor dine-in Higher (per OQ-17 option). **Honesty gap** = average over orders of `P − real ready` (minutes).
+On the **same harness** as BEFORE (`priority-before-kit.ts`, seed 2026, the same 36 orders, early / overrun pattern), switch ON, default policies (reserve 1 min; 2 min only by the OQ-21 rule on 5a), Tandoor dine-in Higher, the Tandoor set up per the owner's OQ-17 answer. **No padding change for any gate** (OQ-22). **Honesty gap** = average over orders of `P − real ready` (minutes).
 
 | Scenario | Measure | BEFORE | Gate |
 |---|---|---|---|
@@ -344,11 +367,12 @@ On the **same harness** as BEFORE (`priority-before-kit.ts`, seed 2026, the same
 | | Average quote | 42 | **≤ 42** |
 | | Honesty gap | 3.74 | **< 3.74** |
 | | Others | — | reported |
-| **5c** a rush the kitchen can carry (new, §12.5: the same 36 orders, arrivals spread ×2) | Promises broken | 0 | **0** |
-| | Average quote | 26.1 | **≤ 20.9 (−20 %)** — **not reachable, OQ-22** (§12.5) |
+| **5c** a rush the kitchen can carry (OQ-24: the same 36 orders, every arrival time × 2; load over the arrival window **Handi ≈ 84 %, Karahi ≈ 76 %**, BBQ ≈ 30 %, Tandoor oven ≈ 26 %; §12.5) | Promises broken | 0 | **0** |
+| | Average quote | 26.1 | **≤ 24.8 (−5 %)** (OQ-22) |
+| | Worst quote | 54 | **≤ 43 (−20 %)** (OQ-22) |
 | | Food wait | 141 | **< 141** |
 | | Idle while a queued line waited | 3.0 | **< 3.0** |
-| | Honesty gap, worst quote | 3.39, 54 | reported |
+| | Honesty gap, late minutes | 3.39, 0 | reported |
 | **S1, S2, S4** | the §12.5 AFTER tables | §12.5 | **equal** (they are exact small cases) |
 
 plus every property of §10.3 and AC-S.1 / AC-S.2. A missed gate is reported with the numbers; nothing in the rules is loosened to pass (CLAUDE.md).
@@ -398,6 +422,7 @@ The pilot runs with the switch ON only after **three gates**, in order:
 |---|---|
 | Later packaging | Packaging as a paid plugin is decided later; when it is, the switch moves under it without changing the engine contract (`engine_settings.smart_priority`). |
 | 07 | RC-5 fields and the shadow report; nothing to build now. |
+| Later messaging spec | Telling a takeaway customer by SMS / WhatsApp that the order is ready (CT-6); future, out of scope v1.0. |
 
 ### 4.4 Changes to other specs (R26, R34; applied by version bump)
 
@@ -411,6 +436,8 @@ The pilot runs with the switch ON only after **three gates**, in order:
 | K-6 | **01b v1.18** | No change: the owner branch settings wire does not carry the switch or the policies (stated in 01b's next bump as a note). |
 | K-7 | **Foundation v1.18 → v1.19** (packing note **approved by the owner 2026-12-10**) | §4.7 D36: "With Smart kitchen priority ON (03d R4) same-station siblings cook in parallel; back to back only within the first one's hold time, else `T` moves later." D6 / promise note per the owner's revision of rules 1–2: "With Smart kitchen priority ON a backfill may use a booking's padding down to a reserve (platform-admin setting, default 1 min) and the keep margin; `P` is never broken by a plan (03d §2.4)." |
 | K-8 | README | Module map row 03d; migration name at merge. |
+| K-9 | **05 v1.0.79 → next** (owner ruling 2026-12-10, §3.10c) | Customer-facing ready time reads **"Ready by {time}"** (the stored `orders.ready_at_ms`, L1) on the token slip, the receipt (QB-16 keeps "never in the past, slip and receipt agree") and the customer display; no range. The customer display gains **"Token {n} · Ready"** for a ready takeaway token until its handover (CT-4), amending QA7-2's one-thing rule per the owner's OQ-25 answer. Switch-independent. |
+| K-10 | **02b v1.0.54 → next** | Note only: the counter's customer-facing words follow CT-1 ("Ready by"; the cashier reads the cart's "All ready by"); staff clocks (`counterTimeOf`, part rows) unchanged; pickup capture unchanged (§3.2 step 2b). |
 
 ---
 
@@ -517,17 +544,20 @@ Expected AFTER values are the hand calculation of §12.5 (S1, S2, S4) and the ru
 - **P-9 Level is safe:** every `why.rule = 'level'` fire leaves every other candidate's `σ ≥ 0`.
 - **P-10 Early pull within hold:** every `early_pull` fire's dish waits ≤ its hold (planned), and each pull let another line start earlier (E-2).
 - **P-11 Shadow has no effect:** with `smart_shadow` on and the switch off, the event stream equals the same day with shadow off (AC-SH.1).
+- **P-12 Pickup not cooked early (CT-3):** no line of a takeaway with `pickup_at_ms` fires before its planned fire for the pickup.
 
 ### 10.4 Hub, cloud, client
 
 Cloud: migration, routes, S26 no-op writes, snapshot keys (levels branch bump, hold times tenant bump); the owner settings wire neither returns nor accepts `smart_*`; CLI `set-kitchen-priority` (ranges, audit, bump, no-op). Hub: `EngineConfigApplied` with the switch, policies and levels; `why` stored and replayed; Pass and KDS lines; shadow step, log file, a throwing step, the day-close report (AC-SH.1 – AC-SH.4). Client: levels and hold-time fields always shown; no switch or policy on owner pages; English and Urdu. E2E: one Pass card and one KDS ticket with a "why" line on a seeded ON branch.
 
+Customer-facing (§3.10c, after K-9 / OQ-25): AC-CT.1 ("Ready by" on slip, receipt and display, English and Urdu), AC-CT.4 ("Token {n} · Ready" until handover) in the 05 display tests; AC-CT.2 and AC-CT.3 in the engine scenarios.
+
 ---
 
 ## §11. Build order (for the plan)
 
-0. **Measure and prototype first** (owner, 2026-12-10): add 5c to the BEFORE tests; then R1–R5 behind the switch in the engine only, run on S1, S2, S4, 5a, 5b, 5c; numbers to the owner. If 5a breaks a promise with reserve 1 min, re-run with 2 min (OQ-21). The rest of the build starts after the owner rules on OQ-17, OQ-22 and the prototype's numbers.
-1. Data: migration, CLI, wire schemas, snapshot keys, 02b copy. 2. Engine state v7, the switch read, OFF proofs. 3. R3 + R4. 4. R2 at placement, then at the tick. 5. R1 early pull + R5 + levels. 6. `why` + Pass / KDS line. 7. Shadow mode and its report. 8. AFTER scenarios, properties, gate run, report. Then pilot gates 2 and 3 (§3.13).
+0. **Measure and prototype first** (owner, 2026-12-10): add 5c to the BEFORE tests; then R1–R5 behind the switch in the engine only, run on S1, S2, S4, 5a, 5b, 5c; numbers to the owner. If 5a breaks a promise with reserve 1 min, re-run with 2 min (OQ-21). The rest of the build starts after the owner has the prototype's numbers and has answered OQ-17 (the Tandoor's setup changes 3e and the Tandoor part of the queued-idle gates); OQ-25 is needed only before the customer display step.
+1. Data: migration, CLI, wire schemas, snapshot keys, 02b copy. 2. Engine state v7, the switch read, OFF proofs. 3. R3 + R4. 4. R2 at placement, then at the tick. 5. R1 early pull + R5 + levels. 6. `why` + Pass / KDS line; customer-facing "Ready by" and "Token n · Ready" (§3.10c, K-9, after OQ-25). 7. Shadow mode and its report. 8. AFTER scenarios, properties, gate run, report. Then pilot gates 2 and 3 (§3.13).
 
 ---
 
@@ -535,11 +565,11 @@ Cloud: migration, routes, S26 no-op writes, snapshot keys (levels branch bump, h
 
 ### 12.1 Definition of Done
 
-§10.1 green on every commit; all §3 ACs and §10.3 properties green; §3.12 gates met (with the owner's OQ-22 ruling) and reported; normal gate and CI green; pilot gates 2 and 3 passed before a platform admin turns the switch on for the pilot.
+§10.1 green on every commit; all §3 ACs and §10.3 properties green; §3.12 gates met and reported; §3.10c ACs green; normal gate and CI green; pilot gates 2 and 3 passed before a platform admin turns the switch on for the pilot.
 
 ### 12.2 Checklist
 
-- [ ] OFF identical · [ ] R1–R6 ACs · [ ] S-, PL-, W-, H-, RC-, Y-, QP-, M-, SH- ACs · [ ] P-1 – P-11 · [ ] gate table (5a, 5b, 5c, S1, S2, S4) · [ ] K-1 – K-8 applied by version bump · [ ] pilot gates 1–3
+- [ ] OFF identical · [ ] R1–R6 ACs · [ ] S-, PL-, W-, H-, RC-, Y-, QP-, CT-, M-, SH- ACs · [ ] P-1 – P-12 · [ ] gate table (5a, 5b, 5c, S1, S2, S4) · [ ] K-1 – K-10 applied by version bump · [ ] pilot gates 1–3
 
 ### 12.3 Answered (owner, 2026-12-10)
 
@@ -565,6 +595,11 @@ Cloud: migration, routes, S26 no-op writes, snapshot keys (levels branch bump, h
 | OQ-19 | Off by default; turned on after the shadow week | S-1, §3.13 |
 | OQ-20 | Shadow mode: with the setting off, compute the smart plan for the same orders, record only would-fire / would-ready per line in a separate log, no effect; a daily comparison report | §3.14 |
 | OQ-21 | Never accept a broken promise: if 5a breaks one, raise the padding reserve to 2 min and re-run | §3.1a, §3.12, §11 |
+| OQ-22 | (c) both: on 5c the average quote drops ≥ 5 % (≤ 24.8) **and** the worst quote ≥ 20 % (≤ 43), with 0 broken promises and food wait / queued idle below BEFORE; no padding change for the gate | §3.12 |
+| OQ-23 | Shadow mode is a platform-admin per-branch setting, off by default, turned on for the pilot's shadow week | §3.1a, §3.14 |
+| OQ-24 | 5c = doubled arrivals (Handi ≈ 84 %, Karahi ≈ 76 %), stated in the gate table | §3.12 |
+| — | S4b's later ready (inside the promise, food stays hot) is an intended trade-off | AC-3.2, §12.5 |
+| — | "What the customer is told": one "Ready by {time}" (the latest), never a range; `P` the hard cap for every order type; a stated pickup is timed to the pickup; "Token {n} · Ready" on the customer display; SMS / WhatsApp later | §3.10c |
 | — | Foundation v1.19 packing note approved | K-7 |
 
 ### 12.4 Open questions for the owner
@@ -572,13 +607,11 @@ Cloud: migration, routes, S26 no-op writes, snapshot keys (levels branch bump, h
 | # | Question | Why |
 |---|---|---|
 | **OQ-17** (open, owner confirming) | How does the pilot's Tandoor work? **T1:** naan go in one by one as orders come (set it up as a 12-unit slot station; the batch questions disappear). **T2:** naan are collected into batches (batch station): then may a backfill fire a **part load** — (a) yes, (b) only a full load / only when no later load is delayed? | On BEFORE 3e, T2 (a) makes the next four takeaways 3–5 min later than today (the oven runs half full). |
-| **OQ-22** | **5c's "average quote −20 %" cannot be reached** (§12.5): even an empty kitchen gives an average quote of 21.5 min on 5c's orders (each order's own longest dish 18.5 min + the 3-min padding), above the 20.9 target; an ideal kitchen at 5c's load gives ≈ 24.4, a cut of ≈ 6–7 %. Options: (a) average quote −5 % (≤ 24.8); (b) **worst quote −20 %** (54 → ≤ 43; the ideal kitchen's worst wait is 39 + 3 = 42, so it is reachable in principle); (c) both (a) and (b); (d) cut the padding for 5c (not the switch's gain; not recommended as a gate). | The quote includes the fixed 3-min padding and each order's own cook time, which no ordering can shorten. |
-| **OQ-23** | Shadow mode costs CPU on every pass; this spec makes it a platform-admin per-branch setting `smart_shadow`, default **off** (on for the pilot's shadow week). Confirm, or should it run on every branch with the switch off? | The owner's text says "with the setting off, the engine also computes…". |
-| **OQ-24** | 5c was built as "the same 36 orders with every arrival time × 2". That puts the busiest station (Handi) at ~84 % of its capacity over the arrival window and Karahi at ~76 %; the Tandoor's oven time is far lower (~26 % if every load were full). With the same mix and today's capacities, only one station can sit at 85 %. Accept, or change capacities for 5c? | The owner asked for ~85 % on Karahi, Handi and Tandoor with the same mix. |
+| **OQ-25** | **"Token {n} · Ready" and the bill being paid** (§3.10c CT-4). 05 QA7-2 makes the customer display show ONE thing, the bill being paid. When a takeaway is ready while a bill is on the display: (a) a ready strip below the bill ("Ready: Token 12 · Token 15"), the bill stays the main thing; (b) the ready line only when no bill is being paid (idle), so a customer may wait unseen during a busy minute; (c) another layout. | The owner ruled the ready line; the display's one-thing rule (05 QA7-2) predates it. 05 owns the display. |
 
 ### 12.5 Measured BEFORE of 5c, and reachability of every gate (2026-12-10)
 
-Method: the final rules (rounds 1 and 2) applied by hand to S1, S2, S4 (cook times, capacities, arrivals and policies as the BEFORE harness: padding 3, keep 1, freeze 2, reserve 1, fish hold 5, karahi hold 8); measures as BEFORE report §1; **honesty gap** = average `P − real ready`. 5c's BEFORE was **measured** with the existing harness (03a v1.2.20, `priority-before-kit.ts`, `fridayRush` with every arrival time × 2, run in a scratch copy on 2026-12-10; the probe is not committed: build step 0 adds it to `priority-before.test.ts`). Capacity bounds come from a small list-scheduling script over the BEFORE order tables (scratch). **The S1 / S2 / S4 AFTER numbers are calculations, not measurements;** build step 0 measures them.
+Method: the final rules (rounds 1–3) applied by hand to S1, S2, S4 (cook times, capacities, arrivals and policies as the BEFORE harness: padding 3, keep 1, freeze 2, reserve 1, fish hold 5, karahi hold 8); measures as BEFORE report §1; **honesty gap** = average `P − real ready`. 5c's BEFORE was **measured** with the existing harness (03a v1.2.20, `priority-before-kit.ts`, `fridayRush` with every arrival time × 2, run in a scratch copy on 2026-12-10; the probe is not committed: build step 0 adds it to `priority-before.test.ts`). Capacity bounds come from a small list-scheduling script over the BEFORE order tables (scratch). **The S1 / S2 / S4 AFTER numbers are calculations, not measurements;** build step 0 measures them.
 
 **S1 — one Karahi slot** (A: fish 0 → 40, karahi booked 19 → 39, `T` 40, `P` 43; B karahi 20). Changed from round 1 by OQ-18 (early pull on an idle pan, at placement):
 
@@ -609,9 +642,9 @@ Method: the final rules (rounds 1 and 2) applied by hand to S1, S2, S4 (cook tim
 | 4a X on time | **10 → 40** (1 → 31) | 20 → 40 | 40 (=) | 40 → 60 | 0 | 42 / 61 (=) | 3 (=) | 0 | **0** (9) |
 | 4b X done 15 | **10 → 40** (1 → 31) | 15 → 35 (early pull, waits 5 ≤ 8) | **40** (35) | 35 → 55 (=) | 0 | 42 / 61 (=) | **6.3** (8) | 0 | 5 (4) |
 
-In 4b the smart plan is ready 5 min **later** for S than today (still 3 min inside its promise) because R3 no longer fires the fish early; food wait is 5 instead of 4. This is the cost of R3 when a station frees earlier than planned.
+In 4b the smart plan is ready 5 min **later** for S than today (still 3 min inside its promise) because R3 no longer fires the fish early; food wait is 5 instead of 4. This is the cost of R3 when a station frees earlier than planned: **an intended trade-off, accepted by the owner** (round 3).
 
-**5c BEFORE (measured, 03a v1.2.20):** the same 36 orders (seed 2026, same mix, same cook times, every 6th slot line 3 min early, every 8th +3 min), arrivals at twice the times (≈ 4 → 187 min). Load over the arrival window: Handi ≈ 84 %, Karahi ≈ 76 %, BBQ ≈ 30 %, Tandoor oven ≈ 26 % if every load were full (OQ-24).
+**5c BEFORE (measured, 03a v1.2.20):** the same 36 orders (seed 2026, same mix, same cook times, every 6th slot line 3 min early, every 8th +3 min), arrivals at twice the times (≈ 4 → 187 min). Load over the arrival window: Handi ≈ 84 %, Karahi ≈ 76 %, BBQ ≈ 30 %, Tandoor oven ≈ 26 % if every load were full (OQ-24: accepted as 5c).
 
 | Orders | Broken | Avg / worst late | Avg / worst quote | Honesty gap | Idle (studied) | Idle while a line waited | … a queued line | Food wait |
 |---|---|---|---|---|---|---|---|---|
@@ -629,7 +662,8 @@ In 4b the smart plan is ready 5 min **later** for S than today (still 3 min insi
 | 5a queued idle < 23.3 | **Plausible** | BBQ 5, Handi 5, Tandoor 13.3 BEFORE; R2 / E-2 let queued lines into those gaps; the Tandoor part depends on OQ-17. |
 | 5a food wait ≤ 100 | **Plausible, tight** (estimate 80–110) | The five largest BEFORE waits (O21 38, O13 29, O35 18.5, O31 18, O06 17) come from EF-1 early fires (R3 removes them) and D36 packing (R4 caps O06 at 8); R2 and the early pull add back up to each dish's hold. |
 | 5b broken ≤ 3 | Probably met | |
-| **5c average quote ≤ 20.9** | **Not reachable (OQ-22)** | Quote = `T − placed` + 3 padding; `T − placed` ≥ each order's own longest dish, average **18.5** on these orders, so even an empty kitchen quotes **21.5**. At 5c's load an ideal kitchen's average real wait is **21.4** (arrival order; 21.4 smallest order first, 22.0 longest line first, 21.5 shortest line first), so the smart plan's average quote cannot go below ≈ **24.4**: a cut of at most ≈ 6–7 %. The worst quote has room: 54 BEFORE vs an ideal worst wait of 39 (+ 3 = 42). |
+| **5c average quote ≤ 24.8 (−5 %)** | **Reachable but tight** | Quote = `T − placed` + 3 padding; `T − placed` ≥ each order's own longest dish, average **18.5** on these orders, so even an empty kitchen quotes **21.5**. At 5c's load an ideal kitchen's average real wait is **21.4** (arrival order; 21.4 smallest order first, 22.0 longest line first, 21.5 shortest line first), so the smart plan's average quote cannot go below ≈ **24.4**: the gate leaves ≈ 0.4 min. Expected from R2 / E-2 (S1, S2: −9 to −18 min on the orders that backfill) and R4; a miss is reported with the numbers. |
+| **5c worst quote ≤ 43 (−20 %)** | **Reachable in principle** | BEFORE 54; the ideal kitchen's worst wait is 39, + 3 padding = 42. The worst BEFORE quotes come from long Handi queues where R2 / early pull can fill idle gaps; R4 may move a `T` later (L-3), which can raise a worst quote. |
 | 5c broken 0 | Probably met | 5c has more padding room than 5a. |
 | 5c food wait < 141 | **Plausible** | Same sources as 5a. |
 | 5c queued idle < 3.0 | **Plausible, small margin** | 3.0 min, all on the Tandoor (OQ-17). |
