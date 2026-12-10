@@ -186,8 +186,8 @@ Every Part D test is mapped to the PR that pins it. Dp-7 moved **#17** and the s
 | 32 | Snapshot carries the two fields; builder count unchanged | `receiving-migration.int.test.ts`, `receiving-fields.int.test.ts`, `config-sync/inventory-key.int.test.ts` | #665, #667 |
 | 33 | One fixture per event v1 parses; strictness | `packages/events/src/events/inventory/inventory-events.test.ts` | #663 |
 | 34 | Inventory screen | `apps/client/src/features/inventory/InventoryScreen.test.tsx` | #676 |
-| 35 | Close section: missing counts, after-count rows, leftover = waste + recount (count − wasted) | `apps/client/src/features/inventory/close/CloseSection.test.tsx` | u2 PR (this board commit) |
-| 36 | G-16 (a): Close screen last-14 list (15th not listed) + detail values = sheet, labelled by `unit_cost_source` | `CloseSection.test.tsx` | u2 PR (this board commit) |
+| 35 | Close section: missing counts, after-count rows, leftover = waste + recount (count − wasted) | `apps/client/src/features/inventory/close/CloseSection.test.tsx` | #683 |
+| 36 | G-16 (a): Close screen last-14 list (15th not listed) + detail values = sheet, labelled by `unit_cost_source` | `CloseSection.test.tsx` | #683 |
 
 **08d-3 (not built, Dp-7):** #17 (corrections: out of date, `supersedes` + note, superseded costs, "costs from the first close"); the sheeted-day halves of #13, #14, #24, #26; S20.
 
