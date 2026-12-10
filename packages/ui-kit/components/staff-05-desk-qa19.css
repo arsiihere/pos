@@ -14,3 +14,8 @@
   .pu.staff .top:has(> .tabs-top a[href="#/bills"]) > :is(.tk-ctx, .brand) { flex: none; width: 372px; box-sizing: border-box; }
   .pu.staff[dir="rtl"] .top:has(> .tabs-top a[href="#/bills"]) > :is(.tk-ctx, .brand) { width: 458px; }
 }
+
+/* ⚠️ 05 v1.0.80 QA19-28: #/shift with no open shift shows the Cash desk's own open card (one "Open my shift" design),
+   at the middle of the page */
+.dk-root.dk-shiftopen > .dk-body { justify-content: center; }
+.dk-root.dk-shiftopen .dk-pay { border-inline-end: 1px solid var(--line); }

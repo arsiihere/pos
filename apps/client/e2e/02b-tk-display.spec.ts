@@ -8,7 +8,7 @@ for (const lang of LANGS) {
     await signInOn(page, hub().kiosk, lang, 'Owner');
     try {
       await page.evaluate(() => { window.location.hash = '#/shift'; });
-      await expect(page.locator('main.b5-page :is(.b5-card, .b5-bh), [data-shift-state="open"]').first()).toBeVisible();
+      await expect(page.locator('main.b5-page :is(.b5-card, .b5-bh), [data-shift-state="open"], [data-shift-state="none"] .dk-pay').first()).toBeVisible(); // ⚠️ 05 v1.0.80 QA19-28: the open card
       await shiftOpen(page, lang);
       await takeawayTab(page);
       const [display] = await Promise.all([
