@@ -1953,6 +1953,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'pass.pickup_at': '{time} پر لینا ہے — کاؤنٹر پر \'گاہک آ گیا\' استعمال کریں', // not in strings-table.md; Urdu to confirm
   'pass.due': 'باقی — گاہک کاؤنٹر پر ادا کرے گا', // not in strings-table.md; Urdu to confirm
   'pass.due_amount': 'باقی {amount} — گاہک کاؤنٹر پر ادا کرے گا', // 03b v1.0.17; Urdu to confirm
+  'pass.due_approved_by': 'باقی {amount} · {name} نے منظوری دی', // ⚠️ 03b v1.0.34 KQ19-19; Urdu to confirm
+  'pass.due_approved': 'باقی {amount} · منظور شدہ', // ⚠️ 03b v1.0.34 KQ19-19; Urdu to confirm
   'pass.addition_tag': '(اضافہ)', // 03b v1.0.17; Urdu to confirm
   'pass.ready_pick_sub_bag': 'نشان والی چیزیں تیار ہو کر بیگ میں جائیں گی۔', // 03b v1.0.17; Urdu to confirm
   'pass.waiting_counter': 'کاؤنٹر پر انتظار', // 03b v1.0.17; Urdu to confirm

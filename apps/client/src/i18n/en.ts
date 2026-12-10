@@ -4816,6 +4816,8 @@ export const en = {
   // ⚠️ 03b v1.0.17 §3.4, §8 (owner ruling 2026-11-28 "Pass bag = token"; QA design audit): the one Due pill with the
   // token's unpaid total; an addition's row in Ask a manager; the pick sheet of a bag; a bag marked ready
   'pass.due_amount': 'Due {amount} — customer pays at counter',
+  'pass.due_approved_by': 'Due {amount} · approved by {name}', // ⚠️ 03b v1.0.34 KQ19-19 (QA19-19)
+  'pass.due_approved': 'Due {amount} · approved', // ⚠️ 03b v1.0.34 KQ19-19: the approver not known on this tablet
   'pass.addition_tag': '(addition)',
   'pass.ready_pick_sub_bag': 'Ticked items go into the bag as ready.',
   'pass.waiting_counter': 'Waiting at counter',

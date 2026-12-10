@@ -127,6 +127,15 @@ const TICK_MS = 1_000;
 /** K3's inline row lines and Give me more's line fade on these (display only) */
 const BROWSER_TIMERS = { setTimeout: (fn: () => void, ms: number): unknown => setTimeout(fn, ms), clearTimeout: (h: unknown) => clearTimeout(h as ReturnType<typeof setTimeout>) };
 
+/** ⚠️ 03b v1.0.34 KQ19-19 (QA19-19): an approved unpaid hand-over reads "Due Rs 2,923 · approved by Imran" (the name
+ *  when this tablet knows it, else "· approved"), never only "customer pays at counter". */
+export function dueText(due_minor: number, approved: boolean, by: string | undefined, names: { name(id: string | null): string | null }): string {
+  const amount = money(due_minor);
+  if (!approved) return fill(t('pass.due_amount'), { amount });
+  const name = names.name(by ?? null);
+  return name === null ? fill(t('pass.due_approved'), { amount }) : fill(t('pass.due_approved_by'), { amount, name });
+}
+
 export function PassScreen() {
   const shell = useShell();
   const pass = passLiveOf(shell);
@@ -683,7 +692,7 @@ export function PassScreen() {
                     // ⚠️ 03b v1.0.17 §3.4: ONE Due pill with the token's unpaid total
                     cust?.due === true && merged.state === 'due' ? (
                       <>
-                        <span className="pc__due">{fill(t('pass.due_amount'), { amount: money(merged.due_minor) })}</span>
+                        <span className="pc__due">{dueText(merged.due_minor, merged.approved, bag.orders.map((x) => unpaid.approvedBy(x.order_id)).find((id) => id !== undefined), pass.names)}</span>
                         {asks.length > 0 && <AskChip items={asks} onOpen={() => setAsking(key)} onChanged={() => bills.schedule()} />}
                       </>
                     ) : null
