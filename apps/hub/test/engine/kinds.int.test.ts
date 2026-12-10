@@ -81,6 +81,7 @@ describe('03a task 23: the engine alert kinds', () => {
     unregisterTick('bag_ready_deadline'); // 03b v1.0.16 §3.5 (R8, D8): lane B6 adds it to every test hub too
     // 05 §3.15 (task 31): registerBilling adds the fiscal_outbox_stuck tick (1 indexed SELECT per pass) to every test hub too; this file counts the ticks
     unregisterTick('fiscal_outbox_stuck');
+    unregisterTick('line_not_started'); // ⚠️ 03a v1.2.20 EF-2: its kitchen notices are not this file's; this file counts the ticks, alerts and events
     await seedDirectory(hub);
     clean();
     log.error.mockClear();
@@ -226,7 +227,7 @@ describe('03a task 23: the engine alert kinds', () => {
 
   // ------------------------------------------------------------------------------------------------ registration
   it('[03a §6.4] the three kinds are registered at module load with the §3.8 / §3.10 / AD-8 definitions', () => {
-    expect(registeredTicks().map((t) => t.name)).toEqual(['alerts', 'fires', 'fires_alerts', 'fires_alerts_priority', 'line_not_started']); // ⚠️ 03a v1.2.20 EF-2: + line_not_started
+    expect(registeredTicks().map((t) => t.name)).toEqual(['alerts', 'fires', 'fires_alerts', 'fires_alerts_priority']);
     const slip = kindOf(ENGINE_ALERT_KINDS.slip)!;
     expect(slip).toBe(SLIP_WARNING);
     expect(slip).toMatchObject({

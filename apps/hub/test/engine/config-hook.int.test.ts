@@ -10,6 +10,7 @@ import { startTickLoop, TICK_MS } from '../../src/alerts/tick';
 import { engineStep6, registerEngineBootSteps } from '../../src/engine-host/boot-steps';
 import { engineConfigHook, engineConfigOf } from '../../src/engine-host/config-hook';
 import { firesAlertsPriorityTick, firesAlertsTick } from '../../src/engine-host/fires-alerts-tick';
+import { notStartedTick } from '../../src/engine-host/not-started-tick';
 import { configStaleFor, setEngineConfigOf } from '../../src/engine-host/fires-tick';
 import { hostFlags } from '../../src/engine-host/host-flags';
 import type { WriterTx } from '../../src/engine-host/writer';
@@ -59,6 +60,7 @@ describe('03a task 24: the config hook (§3.11)', () => {
     hub.deps.db.prepare('UPDATE alert_flags SET dirty = 0').run();
     vi.spyOn(firesAlertsTick, 'due').mockReturnValue(false);
     vi.spyOn(firesAlertsPriorityTick, 'due').mockReturnValue(false); // 03a v1.2.10 §6.2a step 7: quiet like fires_alerts
+    vi.spyOn(notStartedTick, 'due').mockReturnValue(false); // ⚠️ 03a v1.2.20 EF-2: the kitchen notices, quiet like fires_alerts
     const log = { error: vi.fn<(obj: Record<string, unknown>, msg?: string) => void>() };
     cleanups.push(startTickLoop(hub.deps, log));
     return log;
