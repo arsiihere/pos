@@ -219,7 +219,9 @@ describe('[03a AD-28] applyEvents = the per-event fold', () => {
     // re-placed whole (no re-form, no §3.5.6 search), so its fires and the events moved (was 18f0dd7a…).
     // ⚠️ 03a v1.2.12 (owner 2026-11-28, QA BUG-5): the day's takeaway pickups now target pickup − padding, so their
     // held lines fire earlier and the events and both state hashes moved (were ee2bb7ad…, 08d2a118…, c74e3b6f…).
-    expect(sha(run.events)).toBe('8ab31b6a9953eae39520257963e3f051142754fd0374cff127a614caab146e7c');
+    // ⚠️ 03a v1.2.20 FB-1 / FB-2 / EF-1 (QA18-23): a shift is capped at the promise, a Done / served re-plans its station
+    // and a queued line fills a freed unit, so the day's fires and the events moved (was 8ab31b6a…).
+    expect(sha(run.events)).toBe('c5d1fb84e145cb7448149bd8f9511ac42b64785debd6a8a63af0cee4b2584e65');
     // Task 18d: the events are the same; the state hash moved only for the two new line fields (with `expedited` and `rounds`
     // stripped it is the old 3a7ed3c2…). 03a v1.2.2 (B2-2): moved again only for `done_undone` (false on every line, the
     // run has no Undo); with it stripped it is the old ad0ddb7f…. ⚠️ 03a v1.2.10 §3.3 (STAB-6/7): v5 moved it for the new

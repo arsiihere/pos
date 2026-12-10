@@ -27,6 +27,7 @@ import { compatible, currentProgram, freshnessOf, joinLine, withMember, workOf, 
 import { effectiveCapacity } from './capacity.js';
 import { orderInEngine } from './lifecycle.js';
 import { liveProfiles } from './live.js';
+import { isQueued, queuedCandidates } from './queued.js';
 import { bookingAt, type Booking } from './overload.js';
 import { addInterval, earliestFit, occupancy, occupiedCook, removeInterval } from './profile.js';
 import { deadlineFor, memberOrder } from './priority.js';
@@ -268,7 +269,24 @@ function cookingAt(c: Ctx, station_id: string, t: number): EngineLine[] {
 }
 
 // A planned (unfired) reservation of the station: a slot line's booking or a load's, in start order.
-type Reservation = { key: string; ids: string[]; booked: Booking };
+// ⚠️ 03a v1.2.20 FB-1: `bound` = the latest fire the reservation may take (fireBound).
+type Reservation = { key: string; ids: string[]; booked: Booking; fire: number; bound: number; deadline: number };
+
+// ⚠️ 03a v1.2.20 FB-1 (QA18-23, owner 10 Dec 2026): the latest fire of a waiting line — its group's T − carry − cook −
+// prep (the occupancy cook at the station's capacity; a batch line holds the whole station); a load's is its members'
+// smallest. +∞ for a line with no group (nothing to keep).
+function fireBound(state: EngineState, station: StationRuntime, ids: readonly string[]): number {
+  const cap = Math.max(1, effectiveCapacity(station));
+  let bound = Number.POSITIVE_INFINITY;
+  for (const id of ids) {
+    const line = state.lines[id];
+    const T = line === undefined ? undefined : (state.orders[line.order_id]?.promise_ms ?? state.orders[line.order_id]?.groups[line.group_id]?.target_land_ms);
+    if (line === undefined || T === undefined) continue;
+    const units = station.type === 'batch' ? Math.max(line.units, cap) : line.units;
+    bound = Math.min(bound, T - line.carry_ms - occupancy(units, cap, line.cook_ms).cook_ms - line.prep_ms);
+  }
+  return bound;
+}
 
 function reservationsOf(c: Ctx, station: StationRuntime): Reservation[] {
   const cached = c.reservations.get(station.station_id);
@@ -276,10 +294,13 @@ function reservationsOf(c: Ctx, station: StationRuntime): Reservation[] {
   const out: Reservation[] = [];
   for (const id of station.unfired) {
     const line = c.state.lines[id];
-    if (line !== undefined && line.booked !== null && loadOf(station, line) === undefined) out.push({ key: id, ids: [id], booked: line.booked });
+    if (line !== undefined && line.booked !== null && loadOf(station, line) === undefined) out.push({ key: id, ids: [id], booked: line.booked, fire: line.fire_ms!, bound: fireBound(c.state, station, [id]), deadline: line.deadline_ms ?? line.fire_ms! });
   }
-  for (const load of Object.values(station.loads)) out.push({ key: load.load_id, ids: [...load.order_item_ids].sort(byId), booked: load.booked });
-  out.sort((a, b) => a.booked.start - b.booked.start || a.booked.end - b.booked.end || byId(a.key, b.key));
+  for (const load of Object.values(station.loads)) {
+    const ids = [...load.order_item_ids].sort(byId);
+    out.push({ key: load.load_id, ids, booked: load.booked, fire: load.fire_ms, bound: fireBound(c.state, station, ids), deadline: Math.min(...ids.map((id) => c.state.lines[id]?.deadline_ms ?? load.fire_ms)) });
+  }
+  out.sort((a, b) => a.deadline - b.deadline || byId(a.key, b.key));
   c.reservations.set(station.station_id, out);
   return out;
 }
@@ -314,7 +335,8 @@ function fillCandidates(state: EngineState, station: StationRuntime, now: number
   for (const id of station.unfired) {
     const line = state.lines[id];
     if (!ready(state, line) || line.booked === null || line.fire_ms! <= now) continue;
-    if (now >= deadlineFor(state, line, cap) - line.max_early_ms) out.push(line);
+    // ⚠️ 03a v1.2.20 EF-1: a queued line (late only because of the queue, queued.ts) is a candidate at any now
+    if (now >= deadlineFor(state, line, cap) - line.max_early_ms || isQueued(state, line, now)) out.push(line);
   }
   return out;
 }
@@ -332,6 +354,10 @@ function fillOrder(state: EngineState, lines: EngineLine[], now: number, pol: Re
     const waited = now - (state.orders[l.order_id]?.placed_at ?? now);
     return { frozen, urgent, d: urgent === 0 ? l.deadline_ms : 0, w: urgent === 0 ? 0 : -weightOf(state, l) * waited };
   };
+  // ⚠️ 03a v1.2.20 EF-1: a line eligible only as queued (not yet within d − max_early_ms) comes after every eligible one,
+  // in queue order (fire_ms, then id).
+  const cap = (l: EngineLine) => Math.max(1, effectiveCapacity(state.stations[l.station_id]!));
+  const queuedOnly = (l: EngineLine) => (now >= deadlineFor(state, l, cap(l)) - l.max_early_ms ? 0 : 1);
   const keys = new Map(lines.map((l) => [l.order_item_id, key(l)]));
   // ⚠️ 03a v1.2.10 §3.6.1 item 2 (review B-2, M-10): eligible priority lines first, in the priority order (earliest onset).
   const prio = memberOrder(state);
@@ -339,6 +365,10 @@ function fillOrder(state: EngineState, lines: EngineLine[], now: number, pol: Re
     const pa = a.priority_at !== null;
     const pb = b.priority_at !== null;
     if (pa || pb) return pa && pb ? prio(a, b) : pa ? -1 : 1;
+    const qa = queuedOnly(a);
+    const qb = queuedOnly(b);
+    if (qa !== qb) return qa - qb;
+    if (qa === 1) return a.fire_ms! - b.fire_ms! || byId(a.order_item_id, b.order_item_id);
     const x = keys.get(a.order_item_id)!;
     const y = keys.get(b.order_item_id)!;
     return x.frozen - y.frozen || x.urgent - y.urgent || x.d - y.d || x.w - y.w || byId(a.order_item_id, b.order_item_id);
@@ -372,9 +402,33 @@ function fillStation(c: Ctx, station: StationRuntime, now: number): EngineLine[]
   return out;
 }
 
+// ⚠️ 03a v1.2.20 EF-1: a batch station free at now (nothing in flight) fires its first waiting load, in queue order
+// (fire_ms, then load_id), whose members are all queued (queued.ts) and whose whole cook from now fits beside the
+// other planned loads (A1); with the lines it pulls in, as a scheduled load fire. One load: a load holds the station.
+function fillLoad(c: Ctx, station: StationRuntime, now: number): Fire | null {
+  if (station.type !== 'batch' || stationPolicy(c.state, station.station_id).policy === 'fifo') return null;
+  const cap = effectiveCapacity(station);
+  if (!(cap >= 1)) return null;
+  const W = liveAt(c, now)[station.station_id]!;
+  if (unitsAt(W, now) > 0) return null;
+  const loads = Object.values(station.loads)
+    .filter((l) => l.fire_ms > now && loadReady(c.state, l))
+    .sort((a, b) => a.fire_ms - b.fire_ms || byId(a.load_id, b.load_id));
+  for (const load of loads) {
+    if (!load.order_item_ids.every((id) => { const l = c.state.lines[id]; return l !== undefined && isQueued(c.state, l, now); })) continue;
+    const without = removeInterval(W, load.booked, load.booked.units, () => {});
+    if (earliestFit(without, now, 0, load.booked.end - load.booked.start, load.booked.units, cap) !== now) continue;
+    const pulled = pullIns(c.state, station, load, new Set(load.order_item_ids), now);
+    return { station_id: station.station_id, ids: [...load.order_item_ids, ...pulled].sort(byId), load_id: load.load_id, due_at: load.fire_ms, reason: 'early_fill' };
+  }
+  return null;
+}
+
 function autoFill(c: Ctx, now: number): Fire[] {
   const out: Fire[] = [];
   for (const sid of c.ids) {
+    const load = fillLoad(c, c.state.stations[sid]!, now);
+    if (load !== null) out.push(load);
     const byDue = new Map<number, string[]>();
     for (const l of fillStation(c, c.state.stations[sid]!, now)) byDue.set(l.fire_ms!, [...(byDue.get(l.fire_ms!) ?? []), l.order_item_id]);
     for (const due_at of [...byDue.keys()].sort((a, b) => a - b)) out.push({ station_id: sid, ids: byDue.get(due_at)!.sort(byId), load_id: null, due_at, reason: 'early_fill' });
@@ -474,6 +528,12 @@ function cascadeAt(c: Ctx, station: StationRuntime, t: number): ReservationsShif
 // F §4.7 D42's loop at t, shared with the late Start (view.ts lateStartShift, step 1: 03a §3.3 moves a line only by how
 // far the Start came late): each planned reservation in start order, delayed by the smallest delay that fits, rounded
 // up to whole steps.
+function fixedFit(work: Profile, from: number, len: number, units: number, cap: number): number {
+  let at = from;
+  for (let f = earliestFit(work, at, 0, len, units, cap); f !== at; f = earliestFit(work, at, 0, len, units, cap)) at = f;
+  return at;
+}
+
 export function pushDown(c: Ctx, station: StationRuntime, t: number, step: number): ReservationsShiftedPayload['shifts'] {
   const cap = effectiveCapacity(station);
   if (!(cap >= 1)) return [];
@@ -489,8 +549,15 @@ export function pushDown(c: Ctx, station: StationRuntime, t: number, step: numbe
       if (f === r.booked.start + by) break;
       by = Math.ceil((f - r.booked.start) / step) * step;
     }
-    work = addInterval(work, { start: r.booked.start + by, end: r.booked.end + by }, r.booked.units);
-    if (by > 0) for (const id of r.ids) shifts.push({ order_item_id: id, by_ms: by });
+    // It occupies the station where it fits (a capped line fired early still cooks behind the blocker: the reservations
+    // after it move past that, so the next pass at the same now finds nothing more to shift, test 62)…
+    // ⚠️ 03a v1.2.20 FB-1: …but its fire never moves past the bound (a reservation already at or past it does not move)
+    const moved = Math.max(0, Math.min(by, r.bound - r.fire));
+    // A capped one sits at its exact fit, not rounded from its own (moved) start, and never before now (a fired line
+    // packs from max(fire, now), live.ts): the same at every pass.
+    const at = moved === by ? r.booked.start + by : fixedFit(work, Math.max(r.booked.start + moved, t + r.booked.start - r.fire), len, r.booked.units, cap);
+    work = addInterval(work, { start: at, end: at + len }, r.booked.units);
+    if (moved > 0) for (const id of r.ids) shifts.push({ order_item_id: id, by_ms: moved });
   }
   return shifts;
 }
@@ -637,9 +704,23 @@ function softCandidates(c: Ctx, station: StationRuntime, t: number, before: numb
       const line = state.lines[id];
       if (!ready(state, line) || line.booked === null) continue;
       const e = deadlineFor(state, line, Math.max(1, effectiveCapacity(station))) - line.max_early_ms; // 03a v1.2.10: d_p for a priority line
-      if (e >= line.fire_ms! || line.fire_ms! <= t) continue; // eligible only before its own fire
-      add(e);
-      for (const r of reservations) if (r.key !== id && r.booked.end - line.prep_ms > e) add(r.booked.end - line.prep_ms);
+      if (line.fire_ms! <= t) continue;
+      // ⚠️ 03a v1.2.20 EF-1: a queued line is eligible before d − max_early_ms too: the instants it may become queued,
+      // and every window that opens from t
+      for (const q of queuedCandidates(state, line, t)) add(q);
+      const from = Math.min(e, t);
+      if (e < line.fire_ms!) add(e); // eligible only before its own fire
+      for (const r of reservations) if (r.key !== id && r.booked.end - line.prep_ms > from) add(r.booked.end - line.prep_ms);
+    }
+  }
+  // ⚠️ 03a v1.2.20 EF-1: a batch station's queued loads (fillLoad): the instants a member may become queued
+  if (station.type === 'batch') {
+    for (const load of Object.values(station.loads)) {
+      if (load.fire_ms <= t) continue;
+      for (const id of load.order_item_ids) {
+        const line = state.lines[id];
+        if (line !== undefined) for (const q of queuedCandidates(state, line, t)) add(q);
+      }
     }
   }
   if (c.step !== null && reservations.length > 0) {
@@ -675,7 +756,7 @@ export function nextDueAt(state: EngineState, t: number): number | null {
     const station = state.stations[sid]!;
     for (const at of softCandidates(c, station, t, best)) {
       if (at >= best) break;
-      if (fillStation(c, station, at).length > 0 || cascadeAt(c, station, at).length > 0) {
+      if (fillStation(c, station, at).length > 0 || fillLoad(c, station, at) !== null || cascadeAt(c, station, at).length > 0) {
         best = at;
         break;
       }
