@@ -982,6 +982,40 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
           code: seat.name,
           back_to: { route: backTo, label: t('dn.back.floor') },
         });
+  // ⚠️ QA19-34 / QA19-5: these hooks run before the `config === null` early return (React: the same hooks every render)
+  const [heldHere, setHeldHere] = useState<Draft | null>(null);
+  const hereTable = order_type !== 'dine_in' ? null : freeT ? id : (seat?.ref.table_id ?? null);
+  useEffect(() => {
+    if (hereTable === null || staffId === null) return;
+    let live = true;
+    void heldOnDevice(drafts, deviceId, staffId)
+      .then((list) => live && setHeldHere(heldForTable(list, staffId, hereTable)))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [hereTable, staffId, deviceId, drafts]);
+  const sendKind = send?.kind === 'queued' && send.logged !== true ? 'queued' : null;
+  useEffect(() => {
+    const q = queueOf(shellRef.current.enqueue);
+    const was = queuedSend.current;
+    if (sendKind === null || q === null || was === null) return;
+    const offSent = q.onSent((n) => {
+      if (n.entry.entry_id !== was.entry_id || queuedSend.current !== was) return;
+      queuedSend.current = null;
+      setSend({ kind: 'sent', result: n.result as SubmitResult | undefined, cart: was.cart, updated: null, zone_empty: [] });
+    });
+    const offLog = q.subscribe(() => {
+      const e = q.log().find((x) => x.entry_id === was.entry_id);
+      if (e === undefined || queuedSend.current !== was) return;
+      queuedSend.current = null;
+      setSend(refusedRounds([e]).length > 0 ? null : { kind: 'queued', logged: true });
+    });
+    return () => {
+      offSent();
+      offLog();
+    };
+  }, [sendKind]);
   useEffect(() => {
     if (dineSlotJson !== null) shellRef.current.contextSlot?.set(JSON.parse(dineSlotJson) as ContextSlotValue);
   }, [dineSlotJson]);
@@ -1231,18 +1265,6 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
   };
   // ⚠️ 02b QA19-34 (MAJOR): an order this person kept for this table ("Keep it for T8", a held dine-in draft) is offered
   // when the table is opened again — "1 order not sent · Resume / Discard" — never an empty order with no hint
-  const [heldHere, setHeldHere] = useState<Draft | null>(null);
-  const hereTable = order_type !== 'dine_in' ? null : freeT ? id : (seat?.ref.table_id ?? null);
-  useEffect(() => {
-    if (hereTable === null || staffId === null) return;
-    let live = true;
-    void heldOnDevice(drafts, deviceId, staffId)
-      .then((list) => live && setHeldHere(heldForTable(list, staffId, hereTable)))
-      .catch(() => undefined);
-    return () => {
-      live = false;
-    };
-  }, [hereTable, staffId, deviceId, drafts]);
   const resumeHeld = async () => {
     const d = heldHere;
     if (d === null || cartFrozen()) return;
@@ -1260,27 +1282,6 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
   // ⚠️ 02b QA19-5 (MAJOR): "Not sent yet" follows the queued send's real result while it is open — the replay accepted
   // on reconnect → "Sent" (the hub's times); refused → the queue log ("In the log"), or for a paid / cleared table the
   // refused round's card (QA19-33: it comes back into this cart, or the shell's card) — never a stale "Not sent yet"
-  const sendKind = send?.kind === 'queued' && send.logged !== true ? 'queued' : null;
-  useEffect(() => {
-    const q = queueOf(shellRef.current.enqueue);
-    const was = queuedSend.current;
-    if (sendKind === null || q === null || was === null) return;
-    const offSent = q.onSent((n) => {
-      if (n.entry.entry_id !== was.entry_id || queuedSend.current !== was) return;
-      queuedSend.current = null;
-      setSend({ kind: 'sent', result: n.result as SubmitResult | undefined, cart: was.cart, updated: null, zone_empty: [] });
-    });
-    const offLog = q.subscribe(() => {
-      const e = q.log().find((x) => x.entry_id === was.entry_id);
-      if (e === undefined || queuedSend.current !== was) return;
-      queuedSend.current = null;
-      setSend(refusedRounds([e]).length > 0 ? null : { kind: 'queued', logged: true });
-    });
-    return () => {
-      offSent();
-      offLog();
-    };
-  }, [sendKind]);
   // 26d: Send freezes the cart (#35), enqueues it first (stored before the first send, 25b), then the queue submits
   const onSend = async (opts: { pay?: boolean; newBill?: boolean; cart?: CartModel } = {}) => {
     // ⚠️ 02b QA19-29: "Your unsent order is back" goes once that order is sent (Send tapped)

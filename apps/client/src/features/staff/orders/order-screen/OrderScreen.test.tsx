@@ -388,6 +388,22 @@ describe('[02b §8 Ordering screen] order screen', () => {
     m.unmount();
   });
 
+  // ⚠️ QA19-34 / QA19-5: a tablet reloaded opens the order screen before the menu config is read — "Loading…", then the
+  // menu; the screen's hooks are the same on both renders (it crashed with React #310: hooks after the loading return)
+  it('[02b QA19-34, QA19-5] the screen opens while the config loads, then shows the menu (no hook-order crash)', async () => {
+    const h = harness();
+    const loaded = cfg();
+    h.setConfig(null as unknown as BranchConfig);
+    const m = h.render();
+    await flush();
+    expect(m.text()).toContain('Loading');
+    h.setConfig(loaded);
+    await flush();
+    expect(m.text()).not.toContain('Loading');
+    expect(m.container.querySelector('.cats, .pills')).not.toBeNull();
+    m.unmount();
+  });
+
   it('[02b §8 Rules] phone Menu / Cart tabs + sticky Send; Urdu rail on the right, prices and times LTR', async () => {
     const h = harness();
     const phone = h.render({ order_type: 'takeaway', id: 'D1', phone: true });
