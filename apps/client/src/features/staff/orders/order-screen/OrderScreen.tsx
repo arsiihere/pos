@@ -20,7 +20,7 @@ import { OfflineBar } from '../../tables/offline/OfflineBar';
 import type { SeatingRef, TableMapBody } from '../../tables/contracts';
 import { pageMapStore } from '../../tables/map/map-store';
 import type { LiveBus } from '../../shell/live';
-import { storedReadyOf, type Draft, type DraftStore, type EtaDraft, type EtaPreviewBody, type OrderType, type OrdersCatchUp, type ServeMode, type ZoneStockBody } from '../contracts';
+import { storedReadyOf, type Draft, type DraftStore, type EtaDraft, type EtaPreviewBody, type OrderType, type OrdersCatchUp, type ServeMode, type SubmitResult, type ZoneStockBody } from '../contracts';
 import { createAvailability, dealAvailability, itemAvailability, type ItemAvailability } from '../live/availability';
 import { createStockMirror } from '../live/stock-mirror';
 import { createIdbDraftStore } from '../drafts/idb-drafts';
@@ -85,7 +85,7 @@ import { heldOnDevice } from './held-list';
 import { QueueRail, type RailVariant } from '../takeaway/QueueRail';
 import { billsOf, type QueueToken } from '../takeaway/queue-model';
 import { queueOf } from '../queue/enqueue';
-import { paidRefusals, seatingOf } from '../queue/QueuedPaidNotice';
+import { paidRefusals, refusedRounds, seatingOf } from '../queue/QueuedPaidNotice';
 import { createHandovers } from '../takeaway/handover';
 import { allLiveReady, liveLines, TokenView } from '../takeaway/TokenView';
 import { candidatesOf, checkHandover, gateOf, lineIds, type Gate } from '../unpaid/candidate';
@@ -1243,6 +1243,30 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
     // a refusal on the re-check: the queue log has it ("In the log"), Send again would never send it
     setSend(now === 'sent' ? { kind: 'sent', result: undefined, cart: was.cart, updated: null, zone_empty: [] } : { kind: 'queued', logged: true });
   };
+  // ⚠️ 02b QA19-5 (MAJOR): "Not sent yet" follows the queued send's real result while it is open — the replay accepted
+  // on reconnect → "Sent" (the hub's times); refused → the queue log ("In the log"), or for a paid / cleared table the
+  // refused round's card (QA19-33: it comes back into this cart, or the shell's card) — never a stale "Not sent yet"
+  const sendKind = send?.kind === 'queued' && send.logged !== true ? 'queued' : null;
+  useEffect(() => {
+    const q = queueOf(shellRef.current.enqueue);
+    const was = queuedSend.current;
+    if (sendKind === null || q === null || was === null) return;
+    const offSent = q.onSent((n) => {
+      if (n.entry.entry_id !== was.entry_id || queuedSend.current !== was) return;
+      queuedSend.current = null;
+      setSend({ kind: 'sent', result: n.result as SubmitResult | undefined, cart: was.cart, updated: null, zone_empty: [] });
+    });
+    const offLog = q.subscribe(() => {
+      const e = q.log().find((x) => x.entry_id === was.entry_id);
+      if (e === undefined || queuedSend.current !== was) return;
+      queuedSend.current = null;
+      setSend(refusedRounds([e]).length > 0 ? null : { kind: 'queued', logged: true });
+    });
+    return () => {
+      offSent();
+      offLog();
+    };
+  }, [sendKind]);
   // 26d: Send freezes the cart (#35), enqueues it first (stored before the first send, 25b), then the queue submits
   const onSend = async (opts: { pay?: boolean; newBill?: boolean; cart?: CartModel } = {}) => {
     if (freeT) return sendFree();
@@ -2157,8 +2181,9 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
         </div>
       )}
       {/* ⚠️ 05 v1.0.54 R5-1 (QA5-1): the hub releases the lock on Paid; while "This bill was paid" shows, its floating
-          release banner ("Keep as draft") is not drawn over the notice's Discard / Start a new bill */}
-      {order_type === 'dine_in' && !refusedOpen && !(paidNotice && lock.banner !== null && RELEASED.has(lock.banner.kind)) && <LockBanner state={lock.banner} onKeepDraft={keepDraft} />}
+          release banner ("Keep as draft") is not drawn over the notice's Discard / Start a new bill.
+          ⚠️ 02b QA19-5: nor with nothing in the cart (a queued round sent on reconnect): "kept as a draft" would be false */}
+      {order_type === 'dine_in' && !refusedOpen && !(paidNotice && lock.banner !== null && RELEASED.has(lock.banner.kind)) && !(cart.lines.length === 0 && lock.banner !== null && (lock.banner.kind === 'released_by' || lock.banner.kind === 'released_ttl')) && <LockBanner state={lock.banner} onKeepDraft={keepDraft} />}
       {addingTo !== null && (
         <div className="tk-banner tk-banner--adding" role="status">
           <Ico name="repeat" />

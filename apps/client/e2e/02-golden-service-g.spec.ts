@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { floorOf, PEOPLE, tableId } from './02-dine-fixture';
 import { netOf, type Net } from './helpers/net';
 import * as ui from './helpers/dine-ui';
-import { goldenService, g, bilal, owais, sana, screens, minutes, openFree, payAtHub, ordersOn } from './02-golden-service-shared';
+import { goldenService, g, tileOf, bilal, owais, sana, screens, minutes, openFree, payAtHub, ordersOn } from './02-golden-service-shared';
 // THE GOLDEN SERVICE · chunk g: the QA19 steps (lane-05/orders-qa19-fix). The story, the rules and every helper are
 // 02-golden-service-shared.ts's; this chunk boots its OWN fresh dine-in hub (goldenService()).
 // FAIL FIRST: `GD_QA19_FAIL_FIRST=1` marks each QA19 step `test.fail` (they fail on the base); the plain run is the gate.
@@ -119,4 +119,32 @@ test('[golden service 32 · QA19-33] a round queued offline, its bill paid meanw
   await expect(held.locator('.lcard__h .cnt')).toHaveText('0');
   await t.evaluate((id) => (window.location.hash = `#/tables?floor=${id}`), floorOf('T9'));
   await expect(tile, 'nothing waits any more').not.toContainText('order not sent');
+});
+
+// ⚠️ QA19-5 (MAJOR): T7 › Add › Halwa Puri (here Kheer) › Send with the tablet cut: "Not sent yet · It will send when the
+// hub is back"; the tablet back online — the round went at once (one ticket), yet the dialog still said "Not sent yet ·
+// Send again" and a card "Your table T7 was released. Your order is kept as a draft" (both false). The dialog follows
+// the queued send's real result ("Sent" with its time); no released / draft card when nothing was kept.
+test('[golden service 33 · QA19-5] a queued round sent on reconnect: the dialog turns to Sent; no "released · kept as a draft" card', async ({ browser }) => {
+  test.fail(QA19_FAIL_FIRST, 'QA19-5: fails on the base (fail first)');
+  const { page: t, net } = await owaisOnNet(browser);
+  await openFree(t, 'T7');
+  await ui.startRound(t, 2);
+  await ui.addItem(t, 'Naan', 1);
+  await ui.send(t);
+  await expect.poll(() => ordersOn('T7').length, 'T7 has its first round').toBe(1);
+  await net.cut();
+  await ui.openTable(t, 'T7', floorOf('T7'));
+  await ui.startRound(t);
+  await ui.addItem(t, 'Kheer', 1);
+  await t.getByRole('button', { name: /^(Send to kitchen|Send)/ }).first().click();
+  const d = t.locator('.dlg[role="dialog"]');
+  await expect(d).toContainText('Not sent yet');
+  await net.restore();
+  await expect.poll(() => ordersOn('T7').length, 'the round went once').toBe(2);
+  await expect(d, 'QA19-5: the dialog says Sent').not.toContainText('Not sent yet', { timeout: 10_000 });
+  await expect(d.locator('#send-t')).toHaveText(/Sent/);
+  await expect(t.getByText('was released'), 'QA19-5: no released card').toHaveCount(0);
+  await expect(t.getByText('kept as a draft')).toHaveCount(0);
+  expect(ordersOn('T7').length, 'one round, never two').toBe(2);
 });

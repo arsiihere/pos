@@ -315,6 +315,20 @@ describe('[02b §8 Ordering screen] order screen', () => {
     online.unmount();
   });
 
+  it('[02b QA19-5] "Your table was released · kept as a draft" never shows with nothing in the cart to keep', async () => {
+    const h = harness();
+    lockFake.banner = { kind: 'released_by', table: 'F4', by_name: null, reason: null } as LockBannerState;
+    const m = h.render();
+    await flush();
+    expect(m.container.querySelector('[data-fake="lock-banner"]')).toBeNull();
+    pick(m, 'Sides');
+    m.click(tile(m, 'Naan'));
+    await tick();
+    expect(m.container.querySelector('[data-fake="lock-banner"]')?.textContent).toBe('released_by');
+    m.unmount();
+    lockFake.banner = null;
+  });
+
   it('[02b §8 Ordering screen] dine-in mounts useTableLock + LockBanner for the seating; Send follows canSend', async () => {
     const h = harness();
     lockFake.canSend = false;
