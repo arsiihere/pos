@@ -92,6 +92,8 @@ describe('[02a #114] the promise box: one number, Late → Ready → Bill asked 
   it('[02a v1.1.22 DN-70] QA16-2: Karahi done + Naan waiting → ready 1 of 2 (the Karahi servable); both done → no `of`', () => {
     const t1 = round('O1', [line('karahi', { stage: 'done' }), line('naan', { stage: 'added' })], { promise_ms: NOW + 5 * MIN });
     expect(promiseBox([t1], tile(), NOW)).toEqual({ kind: 'ready', dishes: 1, of: 2 });
+    // the hub's tile: no Pass Ready while the Naan cooks (03b KQ1-1), ready_units 0 — the Karahi stays servable (QA19-4 kept it)
+    expect(promiseBox([t1], tile({ ready_units: 0, counter_ready_units: 0 }), NOW)).toEqual({ kind: 'ready', dishes: 1, of: 2 });
     expect(readyServe([t1]).lines).toEqual([{ order_id: 'O1', order_item_ids: ['karahi'] }]);
     const both = round('O1', [line('karahi', { stage: 'done' }), line('naan', { stage: 'done' })], { promise_ms: NOW + 5 * MIN });
     expect(promiseBox([both], tile(), NOW)).toEqual({ kind: 'ready', dishes: 2 });
