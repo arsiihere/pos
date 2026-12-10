@@ -7,7 +7,7 @@
 import { appendFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { at, batchStation, M, T0, type Item } from './priority-kit';
-import { mins, orderTable, runScenario, summarize, type Scenario, type SimRun, type SimOrderSpec, type Summary } from './priority-before-kit';
+import { fridayRush, mins, orderTable, runScenario, summarize, type Scenario, type SimRun, type SimOrderSpec, type Summary } from './priority-before-kit';
 
 // The BEFORE numbers (03a v1.2.20), per scenario: minutes, one decimal. See the report for how each is measured.
 const EXPECTED: Record<string, Summary> = {
@@ -30,6 +30,8 @@ const EXPECTED: Record<string, Summary> = {
   'S4b — X done 5 min early': { orders: 3, broken: 0, avg_late_min: 0, worst_late_min: 0, avg_quote_min: 42, worst_quote_min: 61, idle_slot_min: 0, idle_while_waiting_min: 0, idle_while_queued_min: 0, food_wait_min: 4 },
   'S5a — Friday rush (36 orders), overruns +3 min': { orders: 36, broken: 0, avg_late_min: 0, worst_late_min: 0, avg_quote_min: 42, worst_quote_min: 81, idle_slot_min: 612.3, idle_while_waiting_min: 200.5, idle_while_queued_min: 23.3, food_wait_min: 202 },
   'S5b — Friday rush (36 orders), overruns +8 min': { orders: 36, broken: 3, avg_late_min: 0.3, worst_late_min: 5, avg_quote_min: 42, worst_quote_min: 81, idle_slot_min: 597.3, idle_while_waiting_min: 192, idle_while_queued_min: 23.3, food_wait_min: 231 },
+  // 03d v1.0 §12.5: the measured BEFORE of scenario 5c (the same 36 orders, arrivals × 2)
+  'S5c — Friday rush (36 orders), arrivals × 2, overruns +3 min': { orders: 36, broken: 0, avg_late_min: 0, worst_late_min: 0, avg_quote_min: 26.1, worst_quote_min: 54, idle_slot_min: 1022, idle_while_waiting_min: 161, idle_while_queued_min: 3, food_wait_min: 141 },
 };
 
 const OUT = process.env.PRIORITY_SIM_OUT;
@@ -162,55 +164,6 @@ describe('[03a v1.2.20 BEFORE] 4. a slot frees early (Karahi Done 5 min early) w
   });
 });
 
-// A seeded Friday rush: 36 orders in ~95 min, mixed dine-in / takeaway, Karahi (3 slots), Handi (2), BBQ (4), Tandoor
-// (batch 12 naan, 4 min). Every 6th slot line is done 3 min early, every 8th `overrun` late (default 3 min = the padding).
-function lcg(seed: number): () => number {
-  let x = seed >>> 0;
-  return () => ((x = (Math.imul(x, 1_664_525) + 1_013_904_223) >>> 0) / 4_294_967_296);
-}
-function fridayRush(seed = 2026, overrun = 3 * M): Scenario {
-  const r = lcg(seed);
-  const mains = [
-    { st: 'K', name: 'kar', cook: [18, 25] },
-    { st: 'H', name: 'han', cook: [15, 18] },
-    { st: 'B', name: 'bbq', cook: [10, 15] },
-  ] as const;
-  const orders: SimOrderSpec[] = [];
-  let t = 0;
-  const doneDelta: Record<string, number> = {};
-  let slotLines = 0;
-  for (let n = 1; n <= 36; n++) {
-    // busier in the middle hour: gaps 2–6 min at the edges, 1–3 min in the peak
-    const peak = t > 40 && t < 100;
-    t += Math.round((peak ? 1 + r() * 2 : 2 + r() * 4) * 2) / 2;
-    const type = r() < 0.6 ? 'dine_in' : 'takeaway';
-    const id = `O${String(n).padStart(2, '0')}`;
-    const items: Item[] = [];
-    const nm = 1 + (r() < 0.45 ? 1 : 0);
-    for (let j = 0; j < nm; j++) {
-      const mm = mains[Math.floor(r() * mains.length)]!;
-      const cook = Math.round(mm.cook[0] + r() * (mm.cook[1] - mm.cook[0])) * M;
-      const lid = `${id}-${mm.name}${j}`;
-      items.push({ id: lid, station: mm.st, cook });
-      slotLines++;
-      if (slotLines % 6 === 0) doneDelta[lid] = -3 * M;
-      else if (slotLines % 8 === 0) doneDelta[lid] = overrun;
-    }
-    items.push(naan(`${id}-naan`, 2 + Math.floor(r() * 5), 4 * M));
-    orders.push({ id, at: at(t), items, ...(type === 'takeaway' ? { opts: { order_type: 'takeaway' as const } } : {}) });
-  }
-  return {
-    stations: [
-      { station_id: 'K', capacity: 3 },
-      { station_id: 'H', capacity: 2 },
-      { station_id: 'B', capacity: 4 },
-      batchStation('N', { capacity: 12 }),
-    ],
-    orders,
-    doneDelta,
-  };
-}
-
 describe('[03a v1.2.20 BEFORE] 5. one simulated Friday rush (36 orders, seed 2026)', () => {
   it('5a overruns of 3 min (= the padding)', () => {
     const { run } = show('S5a — Friday rush (36 orders), overruns +3 min', fridayRush(), ['K', 'H', 'B', 'N']);
@@ -225,6 +178,10 @@ describe('[03a v1.2.20 BEFORE] 5. one simulated Friday rush (36 orders, seed 202
   it('5b overruns of 8 min (past the padding)', () => {
     const { run } = show('S5b — Friday rush (36 orders), overruns +8 min', fridayRush(2026, 8 * M), ['K', 'H', 'B', 'N']);
     expect(run.orders.filter((x) => x.late_ms > 0).map((x) => [x.id, o(x.id, run).late])).toEqual([['O04', 2.5], ['O09', 4], ['O26', 5]]);
+  });
+  // 03d v1.0 §3.12, §12.5 (OQ-24): a rush the kitchen can carry — the same 36 orders, every arrival time × 2.
+  it('5c the same 36 orders, arrival times doubled (overruns of 3 min)', () => {
+    show('S5c — Friday rush (36 orders), arrivals × 2, overruns +3 min', fridayRush(2026, 3 * M, 2), ['K', 'H', 'B', 'N']);
   });
 });
 

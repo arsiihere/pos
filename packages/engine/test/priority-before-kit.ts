@@ -11,7 +11,7 @@
 // At one instant: Done taps, then the pass and its Start taps, then the submits. No wall clock (AD-32).
 import type { PosEvent } from '@pos/events';
 import { getTickIntents, isQueued, nextDueAt, type EngineLine, type EngineOrder, type EngineState, type TickDraft } from '../src/index';
-import { doneEv, fold, kitchen, M, orderEv, stamp, startEv, submit, type Item, type OrderOpts, type StationCfg, type Settings } from './priority-kit';
+import { at, batchStation, doneEv, fold, kitchen, M, orderEv, stamp, startEv, submit, type Item, type OrderOpts, type StationCfg, type Settings } from './priority-kit';
 
 export type SimOrderSpec = { id: string; at: number; items: Item[]; opts?: OrderOpts };
 export type Scenario = {
@@ -257,3 +257,54 @@ export function orderTable(run: SimRun, t0: number): string {
 function s(run: SimRun, order_id: string): LineResult[] {
   return Object.values(run.lines).filter((l) => l.order_id === order_id);
 }
+
+// A seeded Friday rush: 36 orders in ~95 min, mixed dine-in / takeaway, Karahi (3 slots), Handi (2), BBQ (4), Tandoor
+// (batch 12 naan, 4 min). Every 6th slot line is done 3 min early, every 8th `overrun` late (default 3 min = the padding).
+function lcg(seed: number): () => number {
+  let x = seed >>> 0;
+  return () => ((x = (Math.imul(x, 1_664_525) + 1_013_904_223) >>> 0) / 4_294_967_296);
+}
+// stretch: every arrival time × stretch (03d §3.12 OQ-24: scenario 5c = the same 36 orders, arrivals × 2).
+export function fridayRush(seed = 2026, overrun = 3 * M, stretch = 1): Scenario {
+  const r = lcg(seed);
+  const mains = [
+    { st: 'K', name: 'kar', cook: [18, 25] },
+    { st: 'H', name: 'han', cook: [15, 18] },
+    { st: 'B', name: 'bbq', cook: [10, 15] },
+  ] as const;
+  const orders: SimOrderSpec[] = [];
+  let t = 0;
+  const doneDelta: Record<string, number> = {};
+  let slotLines = 0;
+  for (let n = 1; n <= 36; n++) {
+    // busier in the middle hour: gaps 2–6 min at the edges, 1–3 min in the peak
+    const peak = t > 40 && t < 100;
+    t += Math.round((peak ? 1 + r() * 2 : 2 + r() * 4) * 2) / 2;
+    const type = r() < 0.6 ? 'dine_in' : 'takeaway';
+    const id = `O${String(n).padStart(2, '0')}`;
+    const items: Item[] = [];
+    const nm = 1 + (r() < 0.45 ? 1 : 0);
+    for (let j = 0; j < nm; j++) {
+      const mm = mains[Math.floor(r() * mains.length)]!;
+      const cook = Math.round(mm.cook[0] + r() * (mm.cook[1] - mm.cook[0])) * M;
+      const lid = `${id}-${mm.name}${j}`;
+      items.push({ id: lid, station: mm.st, cook });
+      slotLines++;
+      if (slotLines % 6 === 0) doneDelta[lid] = -3 * M;
+      else if (slotLines % 8 === 0) doneDelta[lid] = overrun;
+    }
+    items.push({ id: `${id}-naan`, station: 'N', cook: 4 * M, units: 2 + Math.floor(r() * 5), batch: true });
+    orders.push({ id, at: at(t * stretch), items, ...(type === 'takeaway' ? { opts: { order_type: 'takeaway' as const } } : {}) });
+  }
+  return {
+    stations: [
+      { station_id: 'K', capacity: 3 },
+      { station_id: 'H', capacity: 2 },
+      { station_id: 'B', capacity: 4 },
+      batchStation('N', { capacity: 12 }),
+    ],
+    orders,
+    doneDelta,
+  };
+}
+
