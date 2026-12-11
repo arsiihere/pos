@@ -41,10 +41,22 @@ export function fixedCardHeight(area: number, spec: GridSpec): number {
   return Math.max(spec.floor, Number.isFinite(h) ? h : spec.floor);
 }
 
-/** the height the cards fill: the element's inner height (its padding out) */
+/**
+ * the height the cards fill: the element's box less its borders and padding. Not `clientHeight`: a scroll bar that comes
+ * and goes (a wide ask overlay, more cards) would change it, and so every card's height — an event moving the cards.
+ */
 export function innerHeight(el: HTMLElement): number {
+  // the stylesheet's padding only: the alert stack's room under the cards (an inline padding, alerts/Banner.tsx ROOMS,
+  // KQ19-9) adds scroll room and moves no card — it must not change their height either
+  const inline = [el.style.paddingTop, el.style.paddingBottom] as const;
+  el.style.paddingTop = '';
+  el.style.paddingBottom = '';
   const cs = getComputedStyle(el);
-  return el.clientHeight - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0);
+  const px = (v: string) => parseFloat(v) || 0;
+  const h = el.offsetHeight - px(cs.borderTopWidth) - px(cs.borderBottomWidth) - px(cs.paddingTop) - px(cs.paddingBottom);
+  el.style.paddingTop = inline[0];
+  el.style.paddingBottom = inline[1];
+  return h;
 }
 
 /**
@@ -66,7 +78,9 @@ export function useFixedGrid(spec: GridSpec, area: (grid: HTMLElement) => HTMLEl
     el.dataset['cardH'] = String(h);
   }, []);
   const observer = useRef<ResizeObserver | null>(null);
-  useLayoutEffect(apply);
+  // only when the rule changes (rotation) or the area is resized (the observer below): never on a render of service, where a
+  // one-frame layout (a sheet, a band) would otherwise leave every card at another height
+  useLayoutEffect(apply, [apply, spec.rows, spec.gap, spec.floor]);
   useEffect(
     () => () => {
       observer.current?.disconnect();

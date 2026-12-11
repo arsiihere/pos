@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import { mount, type Mounted } from '../../../test/dom';
-import { arrangeSlots, fixedCardHeight, KDS_GRID, PASS_GRID, slotsPending, TIDY_IDLE_MS, useStableSlots, type StableSlots } from './fixed-grid';
+import { arrangeSlots, fixedCardHeight, innerHeight, KDS_GRID, PASS_GRID, slotsPending, TIDY_IDLE_MS, useStableSlots, type StableSlots } from './fixed-grid';
 
 // ⚠️ 03b v1.0.40 KQ23-15 (QA21-15 failed a third time in QA23: 4 of 13 timed taps missed, 2 on another order). The lead's
 // rule: one fixed card height per screen; a card that leaves keeps its slot until 8 s with no tap and no change, or Tidy.
@@ -126,5 +126,21 @@ describe('[03b v1.0.40 KQ23-15] useStableSlots', () => {
     wait(TIDY_IDLE_MS);
     m.render(<Grid keys={['A']} strip={false} />);
     expect(m.container.querySelector('[data-strip]')).toBeNull();
+  });
+  it('[03b v1.0.40 KQ23-15] the area ignores an inline padding (the alert stack\'s room under the Pass cards): the cards keep their height', () => {
+    const css = document.createElement('style');
+    css.textContent = '.fgx { padding: 2px 0 6px; }';
+    document.head.append(css);
+    const el = document.createElement('div');
+    el.className = 'fgx';
+    Object.defineProperty(el, 'offsetHeight', { value: 551 });
+    document.body.append(el);
+    const before = innerHeight(el);
+    expect(before).toBe(543);
+    el.style.paddingBottom = '140px';
+    expect(innerHeight(el)).toBe(before);
+    expect(el.style.paddingBottom).toBe('140px');
+    el.remove();
+    css.remove();
   });
 });

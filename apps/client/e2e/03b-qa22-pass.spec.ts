@@ -94,6 +94,8 @@ test('[03b v1.0.38 KQ22-15] a card leaves: the next card\'s buttons, tapped righ
   await cookOnPass(t3.locator('.pl').first());
   await expect(page.locator('.pcards > .pc--gap'), 'nobody taps: the grid settles (8 s, KQ23-15)').toHaveCount(0, { timeout: 15_000 });
   const t6Start = t6.locator('.pl', { hasText: 'Chicken Handi' }).locator('.btn--start');
+  // ⚠️ 03b v1.0.40 KQ23-15: at 711 px a card's lines scroll inside it; the cook brings the line into view before tapping
+  await t6Start.scrollIntoViewIfNeeded();
   const startAt = await center(t6Start);
   const t6Top = (await t6.boundingBox())!.y;
 
