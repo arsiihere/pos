@@ -15,6 +15,7 @@ import type { BillOrderType } from '../commands/ensure-bill.js';
 import { hubBilling } from '../defaults.js';
 import { modeNames } from './bill.js';
 import { seatingTableIds, SEATING_TABLES_JSON } from '../identifier.js';
+import { CLEANED_TABLES_JSON } from '../bill-identifier.js';
 import { DESK_QUERY_MAX, deskQueryMatches } from './desk-search.js';
 import { deskFieldsOf, deskIdentifier, deskScope, deskVisible, openBillsDetail, phoneLast4 } from './open-bills.js';
 
@@ -36,7 +37,7 @@ const NET_MINOR_SQL = `(COALESCE((SELECT SUM(i.total_minor) FROM invoices i WHER
 
 const DETAILS = `
 SELECT b.bill_id, b.scope, b.seating_id, b.order_type, b.state, b.opened_at, b.closed_at, b.reopen_count,
-       s.primary_table_id, s.holder_staff_id, ${SEATING_TABLES_JSON('b.seating_id')} AS table_ids,
+       s.primary_table_id, s.holder_staff_id, ${SEATING_TABLES_JSON('b.seating_id')} AS table_ids, ${CLEANED_TABLES_JSON('s')} AS cleaned_table_ids,
        COALESCE((SELECT SUM(CASE p.direction WHEN 'in' THEN p.amount_minor ELSE -p.amount_minor END) FROM bill_payments p
                  WHERE p.bill_id = b.bill_id AND p.removed_at IS NULL), 0) AS paid_minor,
        COALESCE((SELECT SUM(i.total_minor) FROM invoices i WHERE i.bill_id = b.bill_id AND i.series = 'sale' AND i.credited_by IS NULL), 0) AS invoiced_minor,
@@ -48,6 +49,10 @@ SELECT b.bill_id, b.scope, b.seating_id, b.order_type, b.state, b.opened_at, b.c
        (SELECT json_group_array(json_object('invoice_id', i.invoice_id, 'invoice_ref', i.invoice_ref, 'fiscal_number', i.fiscal_number, 'split_no', i.split_no,
                  'total_minor', i.total_minor, 'issued_at', i.issued_at, 'closed_by', i.closed_by,
                  'mode_ids', json((SELECT json_group_array(x.mode_id) FROM (SELECT DISTINCT p.mode_id FROM bill_payments p WHERE p.invoice_id = i.invoice_id AND p.direction = 'in') x)),
+                 -- ⚠️ 05 v1.0.81 QA21-5: its receipt queued and no copy of it on paper yet (0); printed or never queued → 1
+                 'receipt_printed', CASE WHEN EXISTS (SELECT 1 FROM bill_print_jobs bj WHERE bj.bill_id = i.bill_id AND bj.doc_kind = 'receipt' AND bj.ref_id = i.invoice_id)
+                   THEN EXISTS (SELECT 1 FROM bill_print_jobs bj JOIN print_jobs pj ON pj.job_id = bj.job_id
+                                 WHERE bj.bill_id = i.bill_id AND bj.doc_kind = 'receipt' AND bj.ref_id = i.invoice_id AND pj.acked_at IS NOT NULL) ELSE 1 END,
                  'mine', EXISTS (SELECT 1 FROM bill_payments p JOIN shifts sh ON sh.shift_id = p.shift_id
                                   WHERE p.invoice_id = i.invoice_id AND p.direction = 'in' AND sh.staff_id = @me AND sh.state = 'open'),
                  -- ⚠️ 05 v1.0.57 P2 (R6-3): who took the invoice's money, each with their own amount, in the order they took it
@@ -57,7 +62,7 @@ SELECT b.bill_id, b.scope, b.seating_id, b.order_type, b.state, b.opened_at, b.c
                     FROM bill_payments p LEFT JOIN shifts sh ON sh.shift_id = p.shift_id
                     WHERE p.invoice_id = i.invoice_id AND p.removed_at IS NULL
                     GROUP BY p.taken_by_staff_id ORDER BY first_at, p.taken_by_staff_id) y)))) FROM (
-          SELECT invoice_id, invoice_ref, fiscal_number, split_no, total_minor, issued_at, closed_by FROM invoices
+          SELECT invoice_id, bill_id, invoice_ref, fiscal_number, split_no, total_minor, issued_at, closed_by FROM invoices
           WHERE bill_id = b.bill_id AND series = 'sale' AND credited_by IS NULL ORDER BY split_no, issued_at) i) AS invoices,
        (SELECT p.taken_by_staff_id FROM bill_payments p WHERE p.bill_id = b.bill_id AND p.removed_at IS NULL AND p.direction = 'in'
           ORDER BY p.added_at DESC, p.payment_id DESC LIMIT 1) AS taken_by,
@@ -82,10 +87,11 @@ SELECT b.bill_id, b.scope, b.seating_id, b.order_type, b.state, b.opened_at, b.c
                 WHERE p.bill_id = b.bill_id AND p.removed_at IS NULL AND p.direction = 'in' AND sh.staff_id = @me AND sh.state = 'open') AS in_my_shift
 FROM bills b LEFT JOIN seatings s ON s.seating_id = b.seating_id
 WHERE b.absorbed_into IS NULL
-  AND ((@closed = 1 AND b.state = 'closed' AND b.bill_id IN (SELECT bill_id FROM invoices WHERE business_date = @day AND series = 'sale'))
+  -- ⚠️ 05 v1.0.83 QA21-F2c: this business day's invoices — its date AND issued since its opening (two days can share a date)
+  AND ((@closed = 1 AND b.state = 'closed' AND b.bill_id IN (SELECT bill_id FROM invoices WHERE business_date = @day AND issued_at >= @day_opened_at AND series = 'sale'))
        -- ⚠️ 05 v1.0.47 QA-16 (F52): state=paid also lists a bill still open whose closed split has a live sale invoice today
        OR (@paid_only = 1 AND b.state <> 'closed'
-           AND b.bill_id IN (SELECT bill_id FROM invoices WHERE business_date = @day AND series = 'sale' AND credited_by IS NULL))
+           AND b.bill_id IN (SELECT bill_id FROM invoices WHERE business_date = @day AND issued_at >= @day_opened_at AND series = 'sale' AND credited_by IS NULL))
        OR b.bill_id IN (SELECT value FROM json_each(@open_ids)))`;
 
 interface DetailRow {
@@ -101,6 +107,8 @@ interface DetailRow {
   holder_staff_id: string | null;
   /** ⚠️ 05 v1.0.44 DB-40: SEATING_TABLES_JSON */
   table_ids: string | null;
+  /** ⚠️ 05 v1.0.83 QA19-30: a cleaned seating's tables (CLEANED_TABLES_JSON) — the Paid row of a merged table after the clean */
+  cleaned_table_ids: string | null;
   paid_minor: number;
   invoiced_minor: number;
   methods: string;
@@ -137,6 +145,9 @@ export interface BillsTodayInvoice {
   methods: Array<{ mode_id: string; name: string }>;
   /** ⚠️ 05 v1.0.54 QA5-27 (R5-27): its money is in the caller's open shift ("Paid · my shift" counts it there only) */
   mine: boolean;
+  /** ⚠️ 05 v1.0.81 QA21-5 (additive, R29): its receipt was queued and no copy reached paper yet — the Paid row's "Not
+   *  printed" mark; absent once a copy printed (or with no receipt job: no printer) */
+  receipt_not_printed?: true;
 }
 
 /** §6.2b one row; `bill_id` null for a projected bill (no `bills` row yet), opened by `seating_id` / `order_id`. */
@@ -231,7 +242,7 @@ export function billsToday(ctx: QueryCtx, q: z.infer<typeof BillsTodayQuery>): {
   const open = q.state === 'paid' ? [] : openBillsDetail({ db: ctx.db, config, directory: ctx.directory, staffId, openDay: day, now: ctx.now, floorId: undefined, deviceId: ctx.device?.device_id ?? null }).bills; // 1–3
   const openIds = open.map((b) => b.row.bill_id).filter((id): id is string => id !== null);
   const paidOnly = q.state === 'paid';
-  const details = ctx.db.prepare(DETAILS).all({ closed: q.state === 'open' ? 0 : 1, paid_only: paidOnly ? 1 : 0, day, open_ids: JSON.stringify(openIds), me: staffId }) as DetailRow[]; // 4
+  const details = ctx.db.prepare(DETAILS).all({ closed: q.state === 'open' ? 0 : 1, paid_only: paidOnly ? 1 : 0, day, day_opened_at: ctx.state.business_day?.opened_at ?? 0, open_ids: JSON.stringify(openIds), me: staffId }) as DetailRow[]; // 4
   const byId = new Map(details.map((d) => [d.bill_id, d]));
 
   const modeName = modeNames(billing);
@@ -240,7 +251,7 @@ export function billsToday(ctx: QueryCtx, q: z.infer<typeof BillsTodayQuery>): {
   const myFloors = staffId === null ? [] : ctx.directory.floorsOf(staffId);
   const methodsOf = (d: DetailRow | undefined) =>
     d === undefined ? [] : (JSON.parse(d.methods) as Array<{ mode_id: string; amount_minor: number }>).map((m) => ({ mode_id: m.mode_id, name: modeName.get(m.mode_id) ?? m.mode_id, amount_minor: m.amount_minor }));
-  type RawInvoice = { invoice_id: string; invoice_ref: string; fiscal_number: string | null; split_no: number; total_minor: number; issued_at: number; closed_by: string; mode_ids: string[]; mine: number; payers: Array<{ staff_id: string; amount: number; mine: number }> };
+  type RawInvoice = { invoice_id: string; invoice_ref: string; fiscal_number: string | null; split_no: number; total_minor: number; issued_at: number; closed_by: string; mode_ids: string[]; mine: number; receipt_printed: number; payers: Array<{ staff_id: string; amount: number; mine: number }> };
   const nameOfStaff = (id: string) => ctx.directory.get(id)?.display_name ?? null;
   const invoicesOf = (d: DetailRow | undefined): BillsTodayInvoice[] =>
     d === undefined
@@ -257,6 +268,7 @@ export function billsToday(ctx: QueryCtx, q: z.infer<typeof BillsTodayQuery>): {
           payers: i.payers.map((x) => ({ staff_id: x.staff_id, name: nameOfStaff(x.staff_id), amount_minor: x.amount, mine: x.mine === 1 })),
           methods: i.mode_ids.map((mode_id) => ({ mode_id, name: modeName.get(mode_id) ?? mode_id })),
           mine: i.mine === 1,
+          ...(i.receipt_printed === 0 ? { receipt_not_printed: true as const } : {}), // ⚠️ 05 v1.0.81 QA21-5
         }));
   const takerOf = (d: DetailRow | undefined) => (d?.taken_by == null ? null : (ctx.directory.get(d.taken_by)?.display_name ?? null));
   const refsOf = (invoices: readonly BillsTodayInvoice[]) => invoices.flatMap((i) => [i.invoice_ref, ...(i.fiscal_number === null ? [] : [i.fiscal_number])]);
@@ -327,7 +339,7 @@ export function billsToday(ctx: QueryCtx, q: z.infer<typeof BillsTodayQuery>): {
       seating_id: d.seating_id,
       order_id,
       state: d.state === 'closed' ? 'paid' : 'open',
-      identifier: deskIdentifier({ order_type: d.order_type, table_ids: d.primary_table_id === null ? [] : seatingTableIds(d.table_ids, d.primary_table_id), root }, nameOf, day),
+      identifier: deskIdentifier({ order_type: d.order_type, table_ids: d.primary_table_id === null ? [] : seatingTableIds(JSON.parse(d.table_ids ?? '[]').length > 0 ? d.table_ids : d.cleaned_table_ids, d.primary_table_id), root }, nameOf, day),
       order_type: d.order_type,
       table_name,
       token: fields.token,

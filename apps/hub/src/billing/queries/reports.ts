@@ -738,6 +738,49 @@ export function zReports(ctx: QueryCtx, q: z.infer<typeof ZReportsQuery>): { dat
   };
 }
 
+// ⚠️ 05 v1.0.81 QA21-6, QA21-19 (MAJOR / MINOR; lead rule "business day, never calendar day"): the business day's window
+// — the open day, else the last closed one (the state keeps it, `closed_at` set) — for every "today" range a screen
+// builds (the Money trail, the Activity log's default date). A day opened 23:31 and closed 00:14 is one window, before
+// and after midnight, also right after the close and until the next Start day. No money in it: any device session reads it.
+export const BusinessDayQuery = z.object({}).strict();
+
+export interface BusinessDayView {
+  /** null = no business day was ever opened */
+  day: {
+    business_date: string;
+    opened_at: number;
+    /** null = open */
+    closed_at: number | null;
+    /** the previous business day's close (its Z `issued_at`); null = none. The Money trail starts here (QA14-10) */
+    prev_closed_at: number | null;
+    /** this day's report number once closed; null while open */
+    z_no: number | null;
+    /**
+     * ⚠️ 05 v1.0.83 QA21-F2b: the previous business day's opening and date (its BusinessDayOpened) — the Activity log's
+     * "Previous business day" is [prev_opened_at, prev_closed_at]; null = none (absent = an older hub)
+     */
+    prev_opened_at?: number | null;
+    prev_business_date?: string | null;
+  } | null;
+}
+
+/** ⚠️ 05 v1.0.81: 1 statement (0 with no business day). */
+export function businessDay(ctx: QueryCtx): BusinessDayView {
+  const day = ctx.state.business_day;
+  if (day === null) return { day: null };
+  const r = ctx.db
+    .prepare(
+      `SELECT (SELECT issued_at FROM z_reports WHERE issued_at <= @opened_at ORDER BY issued_at DESC LIMIT 1) AS prev_closed_at,
+              (SELECT MIN(z_no) FROM z_reports WHERE @closed_at IS NOT NULL AND issued_at >= @opened_at) AS z_no,
+              p.recorded_at AS prev_opened_at, json_extract(p.payload, '$.business_date') AS prev_business_date
+         FROM (SELECT 1) LEFT JOIN (SELECT recorded_at, payload FROM events
+                                     WHERE stream_type = 'hub' AND event_type = 'BusinessDayOpened' AND recorded_at < @opened_at
+                                     ORDER BY seq DESC LIMIT 1) p`,
+    )
+    .get({ opened_at: day.opened_at, closed_at: day.closed_at }) as { prev_closed_at: number | null; z_no: number | null; prev_opened_at: number | null; prev_business_date: string | null };
+  return { day: { business_date: day.business_date, opened_at: day.opened_at, closed_at: day.closed_at, prev_closed_at: r.prev_closed_at, z_no: r.z_no, prev_opened_at: r.prev_opened_at, prev_business_date: r.prev_business_date } };
+}
+
 export function registerReportQueries(app: FastifyInstance): void {
   // R-84 (2): ids only, never a name or an amount
   const warn: Warn = (w) => app.log.warn({ code: w.code, reopen_id: w.reopen_id, credit_invoice_id: w.credit_invoice_id }, 'billing.report_warning');
@@ -748,6 +791,15 @@ export function registerReportQueries(app: FastifyInstance): void {
       session: 'required',
       querySchema: XReportQuery,
       handle: (ctx) => ({ data: xReport(ctx, warn) }),
+    }),
+  );
+  queryRegistry(app).register(
+    defineQuery({
+      resource: 'business-day',
+      sessionKind: 'device',
+      session: 'required',
+      querySchema: BusinessDayQuery,
+      handle: (ctx) => ({ data: businessDay(ctx) }),
     }),
   );
   queryRegistry(app).register(

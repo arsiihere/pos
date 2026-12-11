@@ -509,6 +509,9 @@
 .dk-x-p17 { margin: 0; font-size: 17px; }
 .dk-x-chk { font-weight: 700; font-size: 17px; min-height: 56px; }
 .dk-root .row.dk-x-gap6 { gap: 6px; }
+/* ⚠️ 02a v1.1.29 DN-91 (QA21-28): a bill row's chips wrap inside the rail — on the tablet's 430 px rail "Back · approved"
+   and its neighbours ran past the rail into the pay column, over "Already paid" */
+.dk-row__m > .row.dk-x-gap6 { flex-wrap: wrap; row-gap: 4px; min-width: 0; }
 .tk-empty.dk-x-pt110 { padding-top: 110px; }
 .tk-empty.dk-x-pt120 { padding-top: 120px; }
 .dk-x-icdanger { background: var(--danger-tint); color: var(--danger); }

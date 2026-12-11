@@ -89,7 +89,7 @@ describe('[02b-TK L-CLIENT-6b item 3] takeaway sheets', () => {
   afterEach(() => {
     document.body.innerHTML = '';
   });
-  const sheetOf = (config: BranchConfig, o: { item_ids: string[]; initial?: CartLine | null; onAdd?: (l: CartLine) => void; onRemove?: () => void; inputs?: AvailabilityInputs }) => {
+  const sheetOf = (config: BranchConfig, o: { item_ids: string[]; initial?: CartLine | null; onAdd?: (l: CartLine) => void; onRemove?: () => void; inputs?: AvailabilityInputs; dayOpen?: boolean }) => {
     const m = mount();
     m.render(
       <OptionsSheet
@@ -102,6 +102,7 @@ describe('[02b-TK L-CLIENT-6b item 3] takeaway sheets', () => {
         capOf={() => null}
         sheet={false}
         newKey={newKey}
+        {...(o.dayOpen === undefined ? {} : { dayOpen: o.dayOpen })}
         onAdd={o.onAdd ?? (() => {})}
         {...(o.onRemove === undefined ? {} : { onRemove: o.onRemove })}
         onClose={() => {}}
@@ -109,6 +110,19 @@ describe('[02b-TK L-CLIENT-6b item 3] takeaway sheets', () => {
     );
     return m;
   };
+
+  // ⚠️ 02b v1.0.56 DN-B76 (QA21-25): before Start day nothing can be sent, so no "Ready by" clock time in the dialog
+  it('[02b v1.0.56 DN-B76, QA21-25] before Start day the item dialog shows no ready time; with the day open it does', () => {
+    const config = cfg();
+    const closed = sheetOf(config, { item_ids: ['I1', 'I3'], inputs: { ...inputs(config), stationWaitMs: () => 0 }, dayOpen: false });
+    expect(closed.container.querySelector('.tk-sheet__t h2')?.textContent).toBe('Chicken Karahi');
+    expect(closed.container.querySelector('.tk-sheet__t small')).toBeNull();
+    expect(closed.text()).not.toMatch(/Ready by|Ready now/);
+    closed.unmount();
+    const open = sheetOf(config, { item_ids: ['I1', 'I3'], inputs: { ...inputs(config), stationWaitMs: () => 0 }, dayOpen: true });
+    expect(open.container.querySelector('.tk-sheet__t small')?.textContent).toMatch(/^Ready by/);
+    open.unmount();
+  });
 
   it('[frame ItemSheet] header, sizes with price and time, rule chips, add-on steppers; the primary shows the price and adds on Enter', () => {
     const config = cfg();

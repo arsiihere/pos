@@ -65,13 +65,20 @@ export function LineRow({ row, nowMs, utcOffsetMs, up, compact, stationId, hasPr
   const why = ret ? returnWhy(d) : null;
   const sub = d.for_parent !== null ? fill(t('kds.for_parent'), { item: d.for_parent }) : d.deal_name !== null ? fill(t('kds.deal'), { deal: d.deal_name }) : null;
 
-  return (
-    <article className={classes.join(' ')} data-id={row.order_item_id}>
+  const hasActs = actions !== undefined || slotActions.length > 0;
+  const notes = (
+    <>
       {cue && (
         <div className="kl__band c-warn" role="status">
           {t('kds.tap_done')}
         </div>
       )}
+      {message}
+      {toast !== null && toast.tags === tagSig && <div className={`kl__msg c-${toast.tone}`}>{toast.text}</div>}
+    </>
+  );
+  return (
+    <article className={classes.join(' ')} data-id={row.order_item_id}>
       <div className="kl__top">
         <div className="kl__id">
           <Identifier id={d.identifier} />
@@ -131,9 +138,8 @@ export function LineRow({ row, nowMs, utcOffsetMs, up, compact, stationId, hasPr
           <span>{fill(t('kds.order_note'), { note: d.order_note })}</span>
         </div>
       )}
-      {message}
-      {toast !== null && toast.tags === tagSig && <div className={`kl__msg c-${toast.tone}`}>{toast.text}</div>}
-      {(actions !== undefined || slotActions.length > 0) && (
+      {!hasActs && notes}
+      {hasActs && (
         <div className="kl__acts">
           {actions}
           {slotActions.map((a) => (
@@ -155,6 +161,9 @@ export function LineRow({ row, nowMs, utcOffsetMs, up, compact, stationId, hasPr
           ))}
         </div>
       )}
+      {/* ⚠️ 03b v1.0.35 KQ21-15 (QA21-15): the hint ("Tap Done when ready"), a refusal and the reprint note in one reserved
+          slot UNDER the buttons — a line that appears never pushes Done down (it moved ~25 px under the finger) */}
+      {hasActs && <div className="kl__slot">{notes}</div>}
     </article>
   );
 }

@@ -267,7 +267,8 @@ export function createKdsStore(deps: { stationId: string; now: () => number }): 
         const ids = (p['order_item_ids'] as unknown[]).flatMap((v) => (typeof v === 'string' && (isPaid || planned(v) !== undefined) && rowOf(v) === undefined ? [v] : []));
         // ⚠️ 03b v1.0.13 §3.3 (STAB-6): the fired load's name (FireDispatched.load_id fixes it, 03a §3.3)
         const load = str(p['load_id']);
-        const paid = isPaid ? { mark: 'paid' as const } : {};
+        // ⚠️ 03b v1.0.35 KQ21-10 (QA21-10): the pay prompt's Send now (`at_pay`) is sent now, not paid yet
+        const paid = isPaid ? { mark: p['at_pay'] === true ? ('pulled' as const) : ('paid' as const) } : {};
         for (const fired of ids) enter(fired, at, { ...(load === null ? {} : { load_id: load }), ...paid });
         return ids.length > 0;
       }

@@ -620,7 +620,8 @@ describe('[05 v1.0.50 S7, R2-20] removing the service charge from one bill is a 
 
 describe('[05 v1.0.48 QB-11, R2-22] the receipt line names this counter’s printer (the close’s receipt.printer_name)', () => {
   it('Counter 2’s close names "Counter 2 printer" — never a hard-coded "Counter 1"', async () => {
-    const data = createFixtureDesk({ now: NOW });
+    // ⚠️ 05 v1.0.81 QA21-5: the printer has not answered yet (the fake's normal printer now prints at once)
+    const data = createFixtureDesk({ now: NOW, scenario: 'print_silent' });
     const close = data.closeSplit.bind(data);
     data.closeSplit = async (x) => {
       const r = await close(x);

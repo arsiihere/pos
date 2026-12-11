@@ -123,7 +123,8 @@ describe('[04 §6.5] audit-log', () => {
     const counter = statementCounter(hub!.deps.readDb);
     const r = await auditLog(day.manager, { from: day.from, to: day.to });
     // ⚠️ 05 v1.0.50 QD-12 (F17): + 1 — the page holds the approved void, whose requesting device is read (1 → 2)
-    expect(counter.count).toBe(2);
+    // ⚠️ 05 v1.0.81 QA21-9: + 1 — the page's void lines name their item (ITEM_FACTS, 1 statement a page; 2 → 3)
+    expect(counter.count).toBe(3);
     expect(r.status, JSON.stringify(r.error)).toBe(200);
     const want = allRows().filter((x) => x.recorded_at >= day.from && x.recorded_at < day.to);
     expect(want.length).toBeGreaterThan(8);
@@ -152,7 +153,9 @@ describe('[04 §6.5] audit-log', () => {
     // not the answering one stored on the event (was: the stored device_id and its name)
     const raisedOn = hub!.deps.db.prepare('SELECT raised_device_id FROM alerts WHERE alert_id = ?').pluck().get(day.approved) as string;
     const deviceName = (hub!.deps.db.prepare('SELECT device_name FROM devices WHERE device_id = ?').pluck().get(raisedOn) as string | undefined) ?? null;
-    expect(voided[0]).toStrictEqual({ ...stored, device_id: raisedOn, actor_name: 'Cashier', approver_name: 'Manager', table_name: TABLE_NAME, device_name: deviceName, bill_identifier: null, payment_mode_name: null, advance_staff_name: null, note_text: null, after_close: null, difference: null }); // ⚠️ 05 v1.0.50 QD-13 (R3-29): + payment_mode_name (additive; null off a payment row); ⚠️ 05 v1.0.61 QA8-3: + note_text (additive; null without a note); ⚠️ 05 v1.0.62 QA9-3: + difference (null off a sign-off) ⚠️ 05 v1.0.68 QA11-4: + after_close (null off a Not received row)
+    const lineName = hub!.deps.db.prepare('SELECT name FROM order_lines WHERE order_item_id = ?').pluck().get((JSON.parse(voided[0]!.detail_json) as { order_item_id: string }).order_item_id) as string;
+    expect(lineName).toEqual(expect.any(String));
+    expect(voided[0]).toStrictEqual({ ...stored, device_id: raisedOn, actor_name: 'Cashier', approver_name: 'Manager', table_name: TABLE_NAME, device_name: deviceName, bill_identifier: null, payment_mode_name: null, advance_staff_name: null, note_text: null, after_close: null, difference: null, item_name: lineName, category_name: null }); // ⚠️ 05 v1.0.81 QA21-9 / -31: + item_name (the voided line's item), category_name (null off a petty cash row); ⚠️ 05 v1.0.50 QD-13 (R3-29): + payment_mode_name (additive; null off a payment row); ⚠️ 05 v1.0.61 QA8-3: + note_text (additive; null without a note); ⚠️ 05 v1.0.62 QA9-3: + difference (null off a sign-off) ⚠️ 05 v1.0.68 QA11-4: + after_close (null off a Not received row)
     expect(JSON.parse(voided[0]!.detail_json)).toMatchObject({ alert_id: day.approved, envelope_actor_id: STAFF.manager });
     expect(of(manager, 'item_voided').map((e) => e.seq)).toEqual([voided[0]!.seq]);
     // under the requester: the answers (approved and rejected), the withdrawal, the obsolete close
@@ -172,11 +175,11 @@ describe('[04 §6.5] audit-log', () => {
     const day = await auditDay();
     const counter = statementCounter(hub!.deps.readDb);
     const r = await auditLog(day.manager, { from: day.from, to: day.to, action: 'item_voided,void_answered,request_closed' });
-    expect(counter.count).toBe(2); // ⚠️ 05 v1.0.50 QD-12 (F17): + the approved void's requesting device (1 → 2)
+    expect(counter.count).toBe(3); // ⚠️ 05 v1.0.50 QD-12 (F17): + the approved void's requesting device (1 → 2); ⚠️ 05 v1.0.81 QA21-9: + the void line's item (2 → 3)
     expect(r.entries.map((e) => e.seq)).toEqual(allRows().filter((x) => x.recorded_at >= day.from && ['item_voided', 'void_answered', 'request_closed'].includes(x.action)).map((x) => x.seq));
     counter.reset();
     const both = await auditLog(day.manager, { from: day.from, to: day.to, staff_id: STAFF.manager, action: 'item_voided,void_answered,request_closed' });
-    expect(counter.count).toBe(2); // ⚠️ 05 v1.0.50 QD-12 (F17): + the approved void's requesting device (1 → 2)
+    expect(counter.count).toBe(3); // ⚠️ 05 v1.0.50 QD-12 (F17): + the approved void's requesting device (1 → 2); ⚠️ 05 v1.0.81 QA21-9: + the void line's item (2 → 3)
     // newest first: the rejected answer, then the approve's ItemVoided (folded after its RequestAnswered), then that answer
     expect(both.entries.map((e) => [e.action, e.approver_staff_id, e.outcome])).toEqual([
       ['void_answered', STAFF.manager, 'rejected'],
@@ -196,7 +199,9 @@ describe('[04 §6.5] audit-log', () => {
       counter.reset();
       const r = await auditLog(day.manager, { from: day.from, to: day.to, limit: 3, cursor });
       // ⚠️ 05 v1.0.50 QD-12 (F17): a page holding the approved void reads its requesting device (+1; was 1 every page)
-      expect(counter.count).toBe(r.entries.some((e) => e.action === 'item_voided' && e.approver_staff_id !== null) ? 2 : 1);
+      // ⚠️ 05 v1.0.81 QA21-9: a page holding a line's row (void, removal, comp) reads the lines' items (+1)
+      const lineRow = r.entries.some((e) => ['item_voided', 'item_removed', 'item_moved_to_stock', 'line_comped', 'comp_removed'].includes(e.action) && typeof (JSON.parse(e.detail_json) as { order_item_id?: unknown }).order_item_id === 'string');
+      expect(counter.count).toBe(1 + (r.entries.some((e) => e.action === 'item_voided' && e.approver_staff_id !== null) ? 1 : 0) + (lineRow ? 1 : 0));
       expect(r.entries.length).toBeLessThanOrEqual(3);
       seen.push(...r.entries.map((e) => e.seq));
       pages += 1;

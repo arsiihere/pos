@@ -121,6 +121,24 @@ export function shiftBackRoute(hash: string = window.location.hash): string {
   return /^\/[a-z0-9/_-]+$/i.test(path) && path !== '/shift' ? `/shift?back=${encodeURIComponent(path)}` : '/shift';
 }
 
+/**
+ * ⚠️ 05 v1.0.81 QA21-16: "Open my shift" from the pay panel returns to THAT token's payment, never an empty new
+ * takeaway: the panel's target is kept here (memory, this tab; the hash route change keeps it) when its shift button
+ * is tapped, and the order screen it returns to (the same path, within RESUME_PAY_MS) takes it once and opens the panel.
+ */
+export const RESUME_PAY_MS = 15 * 60_000;
+let resumePay: { target: PayTarget; path: string; at: number } | null = null;
+const hashPath = (hash: string = window.location.hash): string => hash.replace(/^#/, '').split('?')[0] ?? '';
+export function keepPayForShift(target: PayTarget, now: number = Date.now()): void {
+  resumePay = target.order_id === null ? null : { target, path: hashPath(), at: now };
+}
+export function takeResumePay(now: number = Date.now()): PayTarget | null {
+  const r = resumePay;
+  if (r === null || r.path !== hashPath()) return null;
+  resumePay = null;
+  return now - r.at <= RESUME_PAY_MS ? r.target : null;
+}
+
 export function PayPanel({ target, onLater, onDone, onClosed, fixed, onPaying }: PayPanelProps) {
   const shell = useShell();
   const api = useMemo(() => billingApi(shell.api), [shell.api]);
@@ -217,6 +235,13 @@ export function PayPanel({ target, onLater, onDone, onClosed, fixed, onPaying }:
   const short = cash && due !== null && tenderedMinor !== null && tenderedMinor < due ? due - tenderedMinor : null;
   const change = cash && due !== null && tenderedMinor !== null && tenderedMinor > due ? tenderedMinor - due : null;
   const online = shell.online;
+  // ⚠️ 05 v1.0.81 QA21-17: Send & pay › Cash opens with "Customer gave" ready for typing (as on the cash desk), never
+  // waiting for a tap; again on a switch back to Cash — whatever the tab was doing before (a background tab included)
+  const givenRef = useRef<HTMLInputElement | null>(null);
+  const givenOpen = phase.kind === 'form' && online && cash && due !== null && due > 0;
+  useEffect(() => {
+    if (givenOpen) givenRef.current?.focus({ preventScroll: true });
+  }, [givenOpen, mode?.mode_id]);
   const ready =
     phase.kind === 'form' &&
     online &&
@@ -472,7 +497,14 @@ export function PayPanel({ target, onLater, onDone, onClosed, fixed, onPaying }:
         <p>{paid ? t('p.close_err_sub') : phase.offline ? null : `${t('p.err_sub')} ${t('p.err_kitchen')}`}</p>
         <p className="tk-pay__why">{phase.text}</p>
         {phase.kind === 'not_paid' && phase.shift && (
-          <button type="button" className="tk-btn" onClick={() => navigate(shiftBackRoute())}>
+          <button
+            type="button"
+            className="tk-btn"
+            onClick={() => {
+              keepPayForShift({ ...target, order_id: orderId }); // ⚠️ 05 v1.0.81 QA21-16
+              navigate(shiftBackRoute());
+            }}
+          >
             {t('billing.shift.nav')}
           </button>
         )}
@@ -561,7 +593,7 @@ export function PayPanel({ target, onLater, onDone, onClosed, fixed, onPaying }:
                 <span>{t('p.given')}</span>
                 <span className="tk-tendered__v" dir={MONEY_DIR}>
                   <span aria-hidden="true">Rs</span>
-                  <input className="money" inputMode="decimal" dir={MONEY_DIR} autoComplete="off" value={groupedTyped(tendered)} onChange={(e) => setTendered(e.currentTarget.value.replace(/,/g, ''))} />
+                  <input ref={givenRef} data-given className="money" inputMode="decimal" dir={MONEY_DIR} autoComplete="off" value={groupedTyped(tendered)} onChange={(e) => setTendered(e.currentTarget.value.replace(/,/g, ''))} />
                 </span>
               </label>
               {short !== null && (

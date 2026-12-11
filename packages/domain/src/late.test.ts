@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as domain from './index';
-import { SLIP_THRESHOLD_DEFAULT_MS, foodTogetherAt, isRunningLate, lateLevel, lateMinutes, waiterLate, type PromisedRound } from './late';
+import { SLIP_THRESHOLD_DEFAULT_MS, isRunningLate, nextFoodAt, lateLevel, lateMinutes, waiterLate, type PromisedRound } from './late';
 
 // 03a v1.2.17 L-6, L-7, L-8; ⚠️ 03a v1.2.18 LN-1 / LN-2: the one "running late" rule — NOW past the promise P.
 const M = 60_000;
@@ -12,7 +12,7 @@ describe('[03a v1.2.18 LN-1] isRunningLate / lateLevel (now, not the projection)
     expect(domain.SLIP_THRESHOLD_DEFAULT_MS).toBe(120_000);
     expect(domain.isRunningLate).toBe(isRunningLate);
     expect(domain.waiterLate).toBe(waiterLate);
-    expect(domain.foodTogetherAt).toBe(foodTogetherAt);
+    expect(domain.nextFoodAt).toBe(nextFoodAt);
   });
 
   it('[03a v1.2.18 LN-1] late only when now passes P + threshold (strict)', () => {
@@ -48,21 +48,26 @@ describe('[03a v1.2.18 LN-2] lateMinutes / waiterLate', () => {
   });
 });
 
-describe('[02b v1.0.45 DN-B39] foodTogetherAt', () => {
-  const r = (over: Partial<PromisedRound>): PromisedRound => ({ promise_ms: P, held: false, billed: false, cancelled: false, unserved_food: true, ...over });
+// ⚠️ 02a v1.1.29 DN-87 (QA21-14): the earliest promise still owed (was DN-B39's foodTogetherAt, the latest)
+describe('[02a v1.1.29 DN-87] nextFoodAt', () => {
+  const r = (over: Partial<PromisedRound>): PromisedRound => ({ promise_ms: P, held: false, cancelled: false, cooking: true, ...over });
 
-  it('[02b v1.0.45 DN-B39] the latest promise over the live, not held, not billed rounds with unserved food', () => {
-    expect(foodTogetherAt([r({ promise_ms: P }), r({ promise_ms: P + 5 * M }), r({ promise_ms: P + 2 * M })])).toBe(P + 5 * M);
+  it('[QA21-14] the EARLIEST promise over the live, not held rounds with food still to cook: a second round never moves it later', () => {
+    expect(nextFoodAt([r({ promise_ms: P }), r({ promise_ms: P + 10 * M })])).toBe(P);
+    expect(nextFoodAt([r({ promise_ms: P + 5 * M }), r({ promise_ms: P + 2 * M })])).toBe(P + 2 * M);
   });
 
-  it('[02b v1.0.45 DN-B39] held, billed, cancelled, served-out and unpromised rounds do not count; none → null', () => {
-    const late = P + 30 * M;
-    expect(foodTogetherAt([r({}), r({ promise_ms: late, held: true })])).toBe(P);
-    expect(foodTogetherAt([r({}), r({ promise_ms: late, billed: true })])).toBe(P);
-    expect(foodTogetherAt([r({}), r({ promise_ms: late, cancelled: true })])).toBe(P);
-    expect(foodTogetherAt([r({}), r({ promise_ms: late, unserved_food: false })])).toBe(P);
-    expect(foodTogetherAt([r({}), r({ promise_ms: null })])).toBe(P);
-    expect(foodTogetherAt([])).toBeNull();
-    expect(foodTogetherAt([r({ held: true })])).toBeNull();
+  it('a round with nothing left to cook (at the Pass, handed over, served) is no longer owed; a paid round still cooking is', () => {
+    expect(nextFoodAt([r({ cooking: false }), r({ promise_ms: P + 10 * M })])).toBe(P + 10 * M);
+    expect(nextFoodAt([r({ promise_ms: P + 3 * M })])).toBe(P + 3 * M);
+  });
+
+  it('held, cancelled and unpromised rounds do not count; none → null', () => {
+    const early = P - 30 * M;
+    expect(nextFoodAt([r({}), r({ promise_ms: early, held: true })])).toBe(P);
+    expect(nextFoodAt([r({}), r({ promise_ms: early, cancelled: true })])).toBe(P);
+    expect(nextFoodAt([r({}), r({ promise_ms: null })])).toBe(P);
+    expect(nextFoodAt([])).toBeNull();
+    expect(nextFoodAt([r({ cooking: false })])).toBeNull();
   });
 });

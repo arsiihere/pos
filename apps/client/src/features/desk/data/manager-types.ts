@@ -85,6 +85,11 @@ export interface TodayView {
   shifts: Array<{ name: string; opened_at: number | null; closed_at: number | null; open: boolean; variance_minor: number | null; /** ⚠️ 05 v1.0.54 R5-39: its own line */ not_received_minor?: number }>;
   /** ⚠️ 05 v1.0.47 QA-13 (F42): `not_required` = invoices PRA does not need ("Not needed", never "sending…") */
   fiscal: { acked: number; pending: number; rejected: number; not_required: number };
+  /**
+   * ⚠️ 05 v1.0.83 QA21-F2a: between a close and the next Start day, the LAST CLOSED business day from its day report —
+   * read-only, labelled "Closed · 10 Dec" (its DR number); absent = the open day (the X)
+   */
+  closed?: { business_date: string; z_no: number };
 }
 
 /** §6.26 Z list row as Closed days shows it */

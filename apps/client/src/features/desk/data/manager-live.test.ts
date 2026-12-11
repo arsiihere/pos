@@ -17,7 +17,8 @@ const NOTES = { n5000: 4, n1000: 23, n500: 11, n100: 47, n50: 18, n20: 12, n10: 
 /** a scripted transport: reads answer by path (exact, else by the path before `?`), commands by type */
 function transport(reads: Record<string, unknown>, commands: Record<string, HubResult<unknown>> = {}) {
   const answer = (path: string): HubResult<never> => {
-    const v = Object.hasOwn(reads, path) ? reads[path] : reads[path.split('?')[0]!];
+    // ⚠️ 05 v1.0.81 QA21-6: the business day defaults to one opened at the hub midnight of 28 Nov (PKT), still open
+    const v = Object.hasOwn(reads, path) ? reads[path] : path === '/queries/business-day' && !Object.hasOwn(reads, path) ? { day: { business_date: '2026-11-28', opened_at: Date.UTC(2026, 10, 28) - 5 * 3_600_000, closed_at: null, prev_closed_at: null, z_no: null } } : reads[path.split('?')[0]!];
     if (v === undefined) return { ok: false, error: { kind: 'api', status: 404, code: 'NOT_SCRIPTED', details: { path } } };
     return (typeof v === 'object' && v !== null && 'ok' in v ? v : ok(v)) as HubResult<never>;
   };
@@ -446,8 +447,8 @@ describe('[05 v1.0.43 DU-23; GAPS G-4] Money trail from the 04 audit log', () =>
     const r = await liveManager({ transport: transport({}).t, modes, trail }).moneyTrail();
     const from = Date.UTC(2026, 10, 28) - PKT;
     expect(log.mock.calls.map((c) => [c[0].from, c[0].to, c[0].staff_id, c[1]])).toEqual([
-      [from, from + 86_400_000, null, null],
-      [from, from + 86_400_000, null, 'C2'],
+      [from, NOW + 86_400_000, null, null],
+      [from, NOW + 86_400_000, null, 'C2'],
     ]);
     expect(log.mock.calls[0]![0].actions).toContain('discount_applied');
     expect(r).toEqual({
@@ -463,11 +464,34 @@ describe('[05 v1.0.43 DU-23; GAPS G-4] Money trail from the 04 audit log', () =>
     });
   });
 
-  it('[05 v1.0.62 QA9-11, R9-11] "today" is the business day: the trail reads from the X\'s day_opened_at (Day 2 never lists Day 1)', async () => {
+  it('[05 v1.0.62 QA9-11, R9-11; 05 v1.0.81 QA21-6] "today" is the business day: the trail reads from its opening (Day 2 never lists Day 1)', async () => {
     const { trail, log } = source([{ entries: [], next_cursor: null }]);
     const opened = NOW - 3_600_000;
-    await liveManager({ transport: transport({ '/queries/x-report': { ...X({}), day_opened_at: opened } }).t, modes, trail }).moneyTrail();
+    await liveManager({ transport: transport({ '/queries/business-day': { day: { business_date: '2026-11-28', opened_at: opened, closed_at: null, prev_closed_at: null, z_no: null } } }).t, modes, trail }).moneyTrail();
     expect(log.mock.calls.map((c) => c[0].from)).toEqual([opened]);
+  });
+
+  // ⚠️ 05 v1.0.81 QA21-6 (MAJOR): cross-midnight — Day 1 opened 23:31 (27 Nov), closed 00:14 (28 Nov). Right after the
+  // close (no day open, the X refused) the trail is still the whole Day 1, never the calendar day from 00:00; the next
+  // morning before Start day too.
+  it('[05 v1.0.81 QA21-6] right after a close past midnight: the closed day from its opening (23:31), never the calendar day; no X read', async () => {
+    const opened = Date.UTC(2026, 10, 27, 18, 31); // 27 Nov 23:31 PKT
+    const closed = Date.UTC(2026, 10, 27, 19, 14); // 28 Nov 00:14 PKT
+    for (const now of [closed + 60_000, Date.UTC(2026, 10, 28, 4, 0)]) {
+      const { trail, log } = source([{ entries: [], next_cursor: null }]);
+      const tr = transport({ '/queries/x-report': { ok: false, error: { kind: 'api', status: 409, code: 'BUSINESS_DAY_NOT_OPEN', details: {} } }, '/queries/business-day': { day: { business_date: '2026-11-27', opened_at: opened, closed_at: closed, prev_closed_at: null, z_no: 1 } } });
+      const r = await liveManager({ transport: tr.t, modes, trail: { ...trail, now: () => now } }).moneyTrail();
+      expect(r.ok).toBe(true);
+      expect(log.mock.calls.map((c) => [c[0].from, c[0].to])).toEqual([[opened, now + 86_400_000]]);
+      expect(tr.query.mock.calls.map((c) => c[0])).not.toContain('/queries/x-report');
+    }
+  });
+
+  it('[05 v1.0.81 QA21-6] no business day ever: an empty trail, no audit read (never a made-up calendar day)', async () => {
+    const { trail, log } = source([{ entries: [entry({})], next_cursor: null }]);
+    const r = await liveManager({ transport: transport({ '/queries/business-day': { day: null } }).t, modes, trail }).moneyTrail();
+    expect(r).toEqual({ ok: true, data: [] });
+    expect(log).not.toHaveBeenCalled();
   });
 
   it('[05 v1.0.50 QD-13, R3-21] an advance row names its recipient (detail advance_staff_id → the audit staff list, one read)', async () => {
@@ -807,5 +831,43 @@ describe('[05 v1.0.68 QA11 NIT] a request card never says its reason twice', () 
     expect(withoutReason('Return · Token 7 · give back Rs 300 · Cold', 'Cold')).toBe('Return · Token 7 · give back Rs 300');
     expect(withoutReason('Return · Token 7 · give back Rs 300', 'Cold')).toBe('Return · Token 7 · give back Rs 300');
     expect(withoutReason('Remove service charge', null)).toBe('Remove service charge');
+  });
+});
+
+// ⚠️ 05 v1.0.83 QA21-F2a (QA21 follow-up 2a): between a close and the next Start day the X is refused; Today so far,
+// the Manager tools figures and the day close read the LAST CLOSED business day from its day report, read-only
+describe('[05 v1.0.83 QA21-F2a] between days: the last closed business day, never empty', () => {
+  const NOT_OPEN = { ok: false, error: { kind: 'api', status: 409, code: 'BUSINESS_DAY_NOT_OPEN', details: {} } };
+  const closedDay = { day: { business_date: '2026-12-10', opened_at: 1, closed_at: 2, prev_closed_at: null, z_no: 4 } };
+  const zOf = (z_no: number, net: number): ZReportView => ({ business_date: '2026-12-10', z_no, report: report({ kind: 'z', z_no, business_date: '2026-12-10', net_after_credits_minor: net }), staff_names: {}, print: null });
+
+  it('the closed day\'s figures from its day report, marked closed (date + DR number), no open bills', async () => {
+    const tr = transport({ '/queries/x-report': NOT_OPEN, '/queries/open-bills': { bills: [], as_of_seq: 1 }, '/queries/business-day': closedDay, '/queries/z-reports': { data: { reports: [zOf(4, 77_000)] }, next_cursor: null } });
+    const r = await liveManager({ transport: tr.t, modes }).today();
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.data.closed).toEqual({ business_date: '2026-12-10', z_no: 4 });
+    expect(r.data.business_date).toBe('2026-12-10');
+    expect(r.data.bills).toBe(2);
+    expect(r.data.open).toEqual({ due_minor: 0, rows: [] });
+  });
+
+  it('two days on one date: the report of the day this business day closed (its DR number)', async () => {
+    const tr = transport({ '/queries/x-report': NOT_OPEN, '/queries/open-bills': { bills: [], as_of_seq: 1 }, '/queries/business-day': closedDay, '/queries/z-reports': { data: { reports: [zOf(3, 1), zOf(4, 2)] }, next_cursor: null } });
+    const r = await liveManager({ transport: tr.t, modes }).today();
+    expect(r.ok && r.data.closed?.z_no).toBe(4);
+  });
+
+  it('no business day ever: the refusal stays (the screens show their "Start day" state)', async () => {
+    const tr = transport({ '/queries/x-report': NOT_OPEN, '/queries/open-bills': { bills: [], as_of_seq: 1 }, '/queries/business-day': { day: null } });
+    const r = await liveManager({ transport: tr.t, modes }).today();
+    expect(r.ok).toBe(false);
+  });
+
+  it('an open day: the X as before, no closed mark and no business-day read', async () => {
+    const tr = transport({ '/queries/x-report': { report: report(), staff_names: {} }, '/queries/open-bills': { bills: [], as_of_seq: 1 } });
+    const r = await liveManager({ transport: tr.t, modes }).today();
+    expect(r.ok && r.data.closed).toBeUndefined();
+    expect(tr.query.mock.calls.map((c) => c[0])).not.toContain('/queries/business-day');
   });
 });

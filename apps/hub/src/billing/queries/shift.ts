@@ -115,6 +115,11 @@ export interface ShiftView {
    */
   bills_count: number;
   /**
+   * ⚠️ 05 v1.0.81 QA21-35: "Bills · my shift" (the rail's takings) — the BILLS of `bills_count`'s rows, one per bill: a
+   * bill split in 2 is 1 bill, as the day report counts it (`bills_count` stays the Paid tab's rows, one per receipt).
+   */
+  paid_bills_count: number;
+  /**
    * ⚠️ 05 v1.0.50 S5: this shift's wallet money marked "Not received" — a shortage on this shift ("Wallet not received
    * Rs 1,680"); its count's expected and difference include it. Shown before the count too (wallet money, not cash).
    */
@@ -141,6 +146,8 @@ interface ShiftRow {
   drawer_name: string | null;
   /** ⚠️ 05 v1.0.48 QB-6 */
   bills_count: number;
+  /** ⚠️ 05 v1.0.81 QA21-35 */
+  paid_bills_count: number;
   /** ⚠️ 05 v1.0.50 S5 */
   not_received_minor: number;
   /** ⚠️ 05 v1.0.57 P8 */
@@ -174,6 +181,11 @@ const SHIFT = `SELECT shifts.shift_id, shifts.staff_id, shifts.drawer_device_id,
         WHERE b.absorbed_into IS NULL
           AND EXISTS (SELECT 1 FROM bill_payments bp WHERE bp.bill_id = b.bill_id AND bp.shift_id = shifts.shift_id AND bp.direction = 'in' AND bp.removed_at IS NULL)
           AND (b.state = 'closed' OR EXISTS (SELECT 1 FROM invoices i2 WHERE i2.bill_id = b.bill_id AND i2.series = 'sale' AND i2.credited_by IS NULL))) pb) AS bills_count,
+    -- ⚠️ 05 v1.0.81 QA21-35: "Bills · my shift" — the same bills, one each (a bill split in 2 is 1 bill, as the day report)
+    (SELECT COUNT(*) FROM bills b
+      WHERE b.absorbed_into IS NULL
+        AND EXISTS (SELECT 1 FROM bill_payments bp WHERE bp.bill_id = b.bill_id AND bp.shift_id = shifts.shift_id AND bp.direction = 'in' AND bp.removed_at IS NULL)
+        AND (b.state = 'closed' OR EXISTS (SELECT 1 FROM invoices i2 WHERE i2.bill_id = b.bill_id AND i2.series = 'sale' AND i2.credited_by IS NULL))) AS paid_bills_count,
     ${notReceivedOfShift('shifts.shift_id')} AS not_received_minor,
     ${afterCloseOfShift('shifts.shift_id')} AS after_close
   FROM (SELECT 1) one LEFT JOIN shifts
@@ -357,6 +369,7 @@ export function shiftView(c: ShiftViewCtx, shift_id: string | null): ShiftView {
       .filter((s) => s.staff_id !== shift.staff_id && !c.directory.isNoPin(s.staff_id) && c.directory.resolve(s.staff_id, 'take-payment').grant === 'allowed' && c.directory.resolve(s.staff_id, 'manage-own-shift').grant === 'allowed' && c.directory.resolve(s.staff_id, 'open-cash-drawer').grant === 'allowed')
       .map((s) => ({ staff_id: s.staff_id, display_name: s.display_name })),
     bills_count: shift.bills_count,
+    paid_bills_count: shift.paid_bills_count, // ⚠️ 05 v1.0.81 QA21-35
     not_received_minor: shift.not_received_minor ?? 0,
     // ⚠️ 05 v1.0.57 P8 (R6-10): Not received marked after the shift closed — its own lines, its figures untouched;
     // ⚠️ 05 v1.0.59 QA7-1 (R7-1): each names the manager who marked it (the sign-off; no request)

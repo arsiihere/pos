@@ -1,4 +1,5 @@
 import type { AlertCard, AlertLinkTarget, AlertLock } from '@pos/events';
+import { KITCHEN_LINE_KINDS } from './kitchen-line';
 import type { HubError } from '../../api/hub-admin';
 import { t, type MessageKey } from '../../i18n';
 import { fill } from '../../i18n/en';
@@ -274,7 +275,7 @@ function screenOf(result: Extract<CheckResult, { kind: 'open' }>): string | null
 }
 
 /** ⚠️ 03b v1.0.34 KQ19-6: the kitchen notices of 03a EF-2 whose place is a line on the Pass. */
-export const KITCHEN_LINE_KINDS: ReadonlySet<string> = new Set(['line_not_started', 'line_cooking_long']);
+export { KITCHEN_LINE_KINDS };
 
 const hasPass = (deps: TapDeps): boolean => deps.screens?.()?.includes('pass') === true;
 

@@ -11,6 +11,10 @@ export const FireDispatchedPayload = z.object({
   reason: z.enum(['scheduled', 'early_fill', 'pulled']),
   // ⚠️ 05 v1.0.50 S6 (R29 additive): fired by the closing payment of a dine-in / parking bill — the ticket says PAID
   paid: z.literal(true).optional(),
+  // ⚠️ 03b v1.0.35 KQ21-10 (QA21-10, R29 additive): with `paid`, fired by the pay prompt's Send now (02b DN-B61
+  // `SendHeldOrder { at_pay: true }`) BEFORE the money is taken — a paid fire in every other way (the held round goes
+  // now, held clears, the KDS lists it), but neither the line nor its ticket says PAID
+  at_pay: z.literal(true).optional(),
 });
 export type FireDispatchedPayload = z.infer<typeof FireDispatchedPayload>;
 

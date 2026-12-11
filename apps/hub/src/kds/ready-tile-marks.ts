@@ -9,21 +9,35 @@ import type { TileMarks, TileMarksReader } from '../tables/contracts.js';
 // (KQ1-1 / KQ1-2: every fired line of the card done; a held order is never on the Pass). 1 statement for the list.
 // ⚠️ 03b v1.0.26 KQ2-5 (owner list): + `ready_units`, the live units of those lines (`order_lines` units − removed −
 // voided), in the same statement (the floor tile shows dishes, not lines).
-const READY_LINES = `SELECT so.seating_id AS seating_id, COUNT(*) AS n,
-       COALESCE(SUM(MAX(0, ol.units - ol.removed_units - ol.voided_units)), 0) AS units
-  FROM pass_ready_lines prl
-  JOIN pass_orders po ON po.order_id = prl.order_id AND po.point_id = prl.point_id
-  JOIN seating_orders so ON so.order_id = prl.order_id
-  LEFT JOIN order_lines ol ON ol.order_item_id = prl.order_item_id
-  JOIN (SELECT DISTINCT value AS seating_id FROM json_each(?)) j ON j.seating_id = so.seating_id
- WHERE prl.settled_at IS NULL AND po.ready_alert_id IS NOT NULL AND so.cancelled = 0
- GROUP BY so.seating_id`;
+// ⚠️ 02a v1.1.29 DN-86 (QA21-4 MAJOR): + `handed_units`, the live units of the seating's lines the Pass handed over
+// (`handover_lines` unsettled: settled on ItemServed, a removal / void to 0 units and OrderCancelled) — "With you"; a
+// handed line no longer counts as Food ready (still 1 statement: the two halves are one UNION ALL).
+const LIVE_UNITS = 'MAX(0, ol.units - ol.removed_units - ol.voided_units)';
+const READY_LINES = `SELECT seating_id, SUM(n) AS n, COALESCE(SUM(units), 0) AS units, COALESCE(SUM(handed), 0) AS handed FROM (
+  SELECT so.seating_id AS seating_id, 1 AS n, ${LIVE_UNITS} AS units, 0 AS handed
+    FROM pass_ready_lines prl
+    JOIN pass_orders po ON po.order_id = prl.order_id AND po.point_id = prl.point_id
+    JOIN seating_orders so ON so.order_id = prl.order_id
+    LEFT JOIN order_lines ol ON ol.order_item_id = prl.order_item_id
+   WHERE prl.settled_at IS NULL AND po.ready_alert_id IS NOT NULL AND so.cancelled = 0
+     AND so.seating_id IN (SELECT value FROM json_each(?))
+     AND NOT EXISTS (SELECT 1 FROM handover_lines hx WHERE hx.order_item_id = prl.order_item_id AND hx.settled_at IS NULL)
+  UNION ALL
+  SELECT so.seating_id, 0, 0, ${LIVE_UNITS}
+    FROM handover_lines hl
+    JOIN handovers h ON h.handover_id = hl.handover_id
+    JOIN seating_orders so ON so.order_id = h.order_id
+    JOIN order_lines ol ON ol.order_item_id = hl.order_item_id
+   WHERE hl.settled_at IS NULL AND so.cancelled = 0 AND ol.served_at IS NULL
+     AND so.seating_id IN (SELECT value FROM json_each(?))
+) GROUP BY seating_id`;
 
-/** Per asked seating with ready lines: `{ ready_lines, ready_units }` (no other mark); a seating with none is left out (02a: 0). */
+/** Per asked seating with ready or handed lines: `{ ready_lines, ready_units, handed_units }` (no other mark); a seating with none is left out (02a: 0). */
 export const readyTileMarks: TileMarksReader = (db: Database.Database, seating_ids: string[]): Map<string, TileMarks> => {
   const out = new Map<string, TileMarks>();
   if (seating_ids.length === 0) return out;
-  const rows = db.prepare(READY_LINES).all(JSON.stringify(seating_ids)) as Array<{ seating_id: string; n: number; units: number }>;
-  for (const r of rows) if (r.n > 0) out.set(r.seating_id, { reopened: false, check_printed_at: null, ready_lines: r.n, ready_units: r.units });
+  const ids = JSON.stringify(seating_ids);
+  const rows = db.prepare(READY_LINES).all(ids, ids) as Array<{ seating_id: string; n: number; units: number; handed: number }>;
+  for (const r of rows) if (r.n > 0 || r.handed > 0) out.set(r.seating_id, { reopened: false, check_printed_at: null, ready_lines: r.n, ready_units: r.units, handed_units: r.handed });
   return out;
 };

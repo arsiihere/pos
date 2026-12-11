@@ -35,3 +35,21 @@ describe('[05 v1.0.76 QA17 NIT 40] a receipt printed after the ready time prints
     expect(receiptReadyText(null, at424, off)).toBeNull();
   });
 });
+
+// ⚠️ 05 v1.0.81 QA21-11: Chai on a counter station (01a `is_counter`, "ready at once"): the ticket said READY NOW and
+// the list "Ready — hand over", but the receipt said "Ready ~12:31". The receipt's token block says Ready now when
+// every invoice line is a counter line; a kitchen line (or a line the engine no longer holds) keeps the stored time.
+describe('[05 v1.0.81 QA21-11] counterOnlyInvoice', () => {
+  it('[05 v1.0.81 QA21-11] all lines on a counter station → true; one kitchen line, an unknown line or no counter → false', async () => {
+    const { counterOnlyInvoice } = await import('../../src/billing/print/ready-times');
+    const config = { stations: [{ station_id: 'K', is_counter: false }, { station_id: 'C', is_counter: true }] } as unknown as Parameters<typeof counterOnlyInvoice>[1];
+    const state = { lines: { chai: { station_id: 'C' }, chai2: { station_id: 'C' }, karahi: { station_id: 'K' } } } as unknown as Parameters<typeof counterOnlyInvoice>[0];
+    const inv = (...ids: string[]) => ({ lines: ids.map((order_item_id) => ({ order_item_id })) }) as unknown as Parameters<typeof counterOnlyInvoice>[2];
+    expect(counterOnlyInvoice(state, config, inv('chai', 'chai2'))).toBe(true);
+    expect(counterOnlyInvoice(state, config, inv('chai', 'karahi'))).toBe(false);
+    expect(counterOnlyInvoice(state, config, inv('chai', 'gone'))).toBe(false);
+    expect(counterOnlyInvoice(state, config, inv())).toBe(false);
+    const noCounter = { stations: [{ station_id: 'C', is_counter: false }] } as unknown as Parameters<typeof counterOnlyInvoice>[1];
+    expect(counterOnlyInvoice(state, noCounter, inv('chai'))).toBe(false);
+  });
+});

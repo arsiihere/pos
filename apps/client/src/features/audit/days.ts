@@ -9,10 +9,36 @@ export const DAY_MS = 86_400_000;
 export const MAX_DAYS = 31;
 
 export interface DayRange {
-  /** hub midnight, inclusive */
+  /** hub midnight, inclusive (a business-day range: the day's opening) */
   from: number;
-  /** hub midnight after the last day, exclusive */
+  /** hub midnight after the last day, exclusive (a business-day range: just after its close, or a day after now) */
   to: number;
+  /**
+   * ⚠️ 05 v1.0.81 QA21-19: the default range is the BUSINESS day, never the calendar day — from its opening to its
+   * close (open: on past now), so a day opened 23:31 and closed 00:14 is one range; absent = whole calendar days
+   */
+  business?: { business_date: string; open: boolean };
+}
+
+/** ⚠️ 05 v1.0.81 QA21-19: the business day as a range (open, else the last closed one; capped at the hub's 31 days). */
+export function businessRange(d: { business_date: string; opened_at: number; closed_at: number | null }, nowMs: number): DayRange {
+  const to = d.closed_at === null ? Math.max(nowMs, d.opened_at) + DAY_MS : d.closed_at + 1;
+  return { from: d.opened_at, to: Math.min(to, d.opened_at + MAX_DAYS * DAY_MS), business: { business_date: d.business_date, open: d.closed_at === null } };
+}
+
+/**
+ * ⚠️ 05 v1.0.83 QA21-F2b: the previous business day as a range — from its opening to its close — when the hub names it
+ * (null = none, or an older hub that does not).
+ */
+export function prevBusinessRange(d: { prev_opened_at?: number | null; prev_closed_at?: number | null; prev_business_date?: string | null }): DayRange | null {
+  if (d.prev_opened_at == null || d.prev_closed_at == null || d.prev_business_date == null) return null;
+  return { from: d.prev_opened_at, to: Math.min(d.prev_closed_at + 1, d.prev_opened_at + MAX_DAYS * DAY_MS), business: { business_date: d.prev_business_date, open: false } };
+}
+
+/** "Thu 10 Dec" of a business date ("2026-12-10"). */
+function businessDateText(date: string, utcOffsetMs: number): string {
+  const [y, m, d] = date.split('-').map(Number) as [number, number, number];
+  return dayText(hubMidnight(y, m - 1, d, utcOffsetMs), utcOffsetMs);
 }
 
 /** The hub midnight that starts the day holding `ms`. */
@@ -94,6 +120,7 @@ export function presetRange(p: Preset, nowMs: number, utcOffsetMs: number): DayR
 }
 
 export function presetOf(r: DayRange, nowMs: number, utcOffsetMs: number): Preset | null {
+  if (r.business !== undefined) return null;
   for (const p of ['today', 'yesterday', 'last7', 'month'] as const) {
     const q = presetRange(p, nowMs, utcOffsetMs);
     if (q.from === r.from && q.to === r.to) return p;
@@ -103,6 +130,7 @@ export function presetOf(r: DayRange, nowMs: number, utcOffsetMs: number): Prese
 
 /** The Date filter's value: "Today · Tue 17 Nov", "Last 7 days", "Mon 16 Nov", "11 Nov – 17 Nov". */
 export function rangeText(r: DayRange, nowMs: number, utcOffsetMs: number): string {
+  if (r.business !== undefined) return fill(t('audit.f.business'), { date: businessDateText(r.business.business_date, utcOffsetMs) });
   const p = presetOf(r, nowMs, utcOffsetMs);
   if (p === 'today') return fill(t('audit.f.today'), { date: dayText(r.from, utcOffsetMs) });
   if (p === 'yesterday') return fill(t('audit.f.yesterday'), { date: dayText(r.from, utcOffsetMs) });
@@ -114,6 +142,7 @@ export function rangeText(r: DayRange, nowMs: number, utcOffsetMs: number): stri
 
 /** The range named inside a sentence (empty state): "Tue 17 Nov" or "11 Nov – 17 Nov". */
 export function rangeInSentence(r: DayRange, utcOffsetMs: number): string {
+  if (r.business !== undefined) return fill(t('audit.f.business_in'), { date: businessDateText(r.business.business_date, utcOffsetMs) });
   if (dayCount(r) === 1) return dayText(r.from, utcOffsetMs);
   return fill(t('audit.f.range'), { from: shortDayText(r.from, utcOffsetMs), to: shortDayText(r.to - DAY_MS, utcOffsetMs) });
 }

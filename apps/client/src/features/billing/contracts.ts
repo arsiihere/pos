@@ -42,6 +42,8 @@ export interface OpenBillRow {
   hold?: BillHold | null;
   /** ⚠️ 05 v1.0.64 D2: a round was sent after the ask (and after the last check bill) — "+ new items"; absent = an older hub */
   new_items?: boolean;
+  /** ⚠️ 05 v1.0.81 QA21-3: handed over unpaid with a manager's approval — asked, first in Waiting to pay; absent = no */
+  unpaid_handover?: true;
 }
 
 /** ⚠️ 05 v1.0.50 S2 (one bill, one counter): the bill view's / open-bills row's `hold` — the device taking payment. */
@@ -105,7 +107,7 @@ export interface BillsTodayRow {
   paid_minor: number;
   methods: Array<{ mode_id: string; name: string; amount_minor: number }>;
   /** ⚠️ 05 v1.0.54 QA5-4 (R5-4, R5-43): each invoice as paid (absent fields from an older hub) */
-  invoices: Array<{ invoice_id: string; invoice_ref: string; fiscal_number: string | null; split_no: number; total_minor?: number; paid_at?: number; paid_by_name?: string | null; /** ⚠️ 05 v1.0.57 P2 (R6-3): who took its money, each their own amount */ payers?: Array<{ staff_id: string; name: string | null; amount_minor: number; mine: boolean }>; methods?: Array<{ mode_id: string; name: string }>; mine?: boolean }>;
+  invoices: Array<{ invoice_id: string; invoice_ref: string; fiscal_number: string | null; split_no: number; total_minor?: number; paid_at?: number; paid_by_name?: string | null; /** ⚠️ 05 v1.0.57 P2 (R6-3): who took its money, each their own amount */ payers?: Array<{ staff_id: string; name: string | null; amount_minor: number; mine: boolean }>; methods?: Array<{ mode_id: string; name: string }>; mine?: boolean; /** ⚠️ 05 v1.0.81 QA21-5: no copy of its receipt has reached paper yet */ receipt_not_printed?: true }>;
   taken_by_name: string | null;
   reopen_count: number;
   reprint_count: number;
@@ -193,7 +195,8 @@ export interface BillViewSplit {
   /** ⚠️ 05 v1.0.41 DB-2 (4): per active mode with a rate (the hub computes them; pro rata on a mixed split); absent on an older hub */
   dues_by_mode?: ModeDue[];
   /** 05 v1.0.29 (R-90): `invoice_id` is the `ref_id` of PrintBillDocument { doc: 'receipt' } (§6.22). */
-  invoice: { invoice_id: string; invoice_ref: string; fiscal_number: string | null; fiscal_state: string | null } | null;
+  /** ⚠️ 05 v1.0.81 QA21-1: `lines` — this receipt's own lines and the units returned from it; absent = an older hub */
+  invoice: { invoice_id: string; invoice_ref: string; fiscal_number: string | null; fiscal_state: string | null; lines?: Array<{ order_item_id: string; units: number; returned_units: number }> } | null;
 }
 
 export interface BillViewLine {
@@ -238,6 +241,8 @@ export interface BillViewReturn {
   approver_device_name?: string | null;
   /** ⚠️ 05 v1.0.61 QA8-NIT: the lines this return took back (every return); absent = an older hub */
   lines?: Array<{ order_item_id: string; units: number }>;
+  /** ⚠️ 05 v1.0.81 QA21-1: the receipt (sale invoice) it was returned from; absent = an older hub */
+  invoice_id?: string;
 }
 
 /** §6.1 `discount`: the whole bill's (B7). */
@@ -654,6 +659,11 @@ export interface ZPrintView {
   printer_name: string | null;
 }
 
+/** ⚠️ 05 v1.0.81 QA21-6 / -19 `GET /queries/business-day`: the open business day, else the last closed one; null = none yet */
+export interface BusinessDayView {
+  day: { business_date: string; opened_at: number; closed_at: number | null; prev_closed_at: number | null; z_no: number | null } | null;
+}
+
 /** §6.26 `GET /queries/z-reports` row (R-85: keyed by `z_no`; a date can have several) */
 export interface ZReportView {
   business_date: string;
@@ -792,6 +802,8 @@ export interface ToVerifyRow {
   state: VerifyState;
   by_name: string | null;
   at: number | null;
+  /** ⚠️ 05 v1.0.81 QA21-2 (additive): an earlier business day's payment still to verify — that day's date; absent = this day */
+  from_business_date?: string;
 }
 
 /** ⚠️ 05 v1.0.47 R-Q4 (QA-6, F27 / F28): why a wallet payment was not received (the confirm's reason chips) */

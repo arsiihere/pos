@@ -9,12 +9,14 @@
 import { tokenReadyOf } from '../../print/render/ready-at.js';
 import { returnCarry } from '../return-carry.js';
 import {
+  allocateCappedMinor,
   computeBill,
   summarizeView,
   DomainError,
   type BillSummary,
   type ComputeBillInput,
   type ComputeBillResult,
+  type ComputeClosedSplit,
   type ComputeDiscount,
   type ComputeLine,
   type ComputeMode,
@@ -106,8 +108,17 @@ export interface BillViewSplit {
   dues: SplitDues;
   /** ⚠️ 05 v1.0.41 DB-2 (4): per active mode with a rate, its due and refund due (`AddPayment.expected_due_minor`). */
   dues_by_mode: Array<{ mode_id: string; due_minor: number; refund_due_minor: number }>;
-  /** ⚠️ 05 v1.0.29 (R-90): `invoice_id` is the `ref_id` of PrintBillDocument { doc: 'receipt' } (§6.22). */
-  invoice: { invoice_id: string; invoice_ref: string; fiscal_number: string | null; fiscal_state: string | null } | null;
+  /** ⚠️ 05 v1.0.29 (R-90): `invoice_id` is the `ref_id` of PrintBillDocument { doc: 'receipt' } (§6.22).
+   *  ⚠️ 05 v1.0.81 QA21-1 (additive, R29): `lines` — the receipt's own lines (its frozen units) and the units returned
+   *  from THAT receipt; a split bill is many receipts and every per-receipt action reads its own (0 statements). */
+  invoice: { invoice_id: string; invoice_ref: string; fiscal_number: string | null; fiscal_state: string | null; lines?: ReceiptLine[] } | null;
+}
+
+/** ⚠️ 05 v1.0.81 QA21-1: one line of a closed split's receipt — its units on that receipt and the units returned from it. */
+export interface ReceiptLine {
+  order_item_id: string;
+  units: number;
+  returned_units: number;
 }
 
 export interface BillView {
@@ -204,6 +215,8 @@ export interface BillViewReturn {
   approver_device_name: string | null;
   /** ⚠️ 05 v1.0.61 QA8-NIT (additive, R29): the lines this return took back — every return names its own ("Why?") */
   lines: Array<{ order_item_id: string; units: number }>;
+  /** ⚠️ 05 v1.0.81 QA21-1 (additive, R29): the sale invoice (receipt) it was returned from */
+  invoice_id: string;
 }
 
 // ------------------------------------------------------------------------------------------------ reads
@@ -211,7 +224,7 @@ export interface BillViewReturn {
 // ⚠️ 05 v1.0.41 DB-12: a closed bill's returns with their credit's ref. 1 statement. (The returned units per line come
 // with SPLITS_OF_BILL's `returned_json`, DB-25.)
 const RETURNS_OF_BILL = `
-SELECT r.return_id, c.invoice_ref AS credit_invoice_ref, r.credit_invoice_id, r.credit_minor, r.refunds_json, r.refunded_at, r.returned_at,
+SELECT r.return_id, r.invoice_id, c.invoice_ref AS credit_invoice_ref, r.credit_invoice_id, r.credit_minor, r.refunds_json, r.refunded_at, r.returned_at,
   r.reason_code, r.approver_staff_id,
   -- ⚠️ 05 v1.0.57 P4 (R6-6): the return's sale invoice was credited since (a reopen): the new invoice already leaves it out
   (SELECT o.credited_by IS NOT NULL FROM invoices o WHERE o.invoice_id = r.invoice_id) AS on_credited,
@@ -229,6 +242,8 @@ interface ReturnRow {
   /** ⚠️ 05 v1.0.57 P4 */
   on_credited: number | null;
   return_id: string;
+  /** ⚠️ 05 v1.0.81 QA21-1 */
+  invoice_id: string;
   credit_invoice_ref: string;
   credit_invoice_id: string;
   credit_minor: number;
@@ -597,6 +612,37 @@ export function closedUnitsOf(splits: ReadonlyArray<Pick<SplitRow, 'closed_json'
   return out;
 }
 
+/**
+ * ⚠️ 05 v1.0.83 QA21-F3 (QA21 follow-up 3): the closed splits as compute's `closed_splits` — per closed split its lines
+ * from `closed_split_units` (units, base share; the line's kind, tax profile and unit price from the bill's lines), the
+ * invoice's discount spread over them by base (largest remainder, as compute spreads it), its charged service charge
+ * and realized rounding. A closed split with no line here (none frozen) is left out. Pure.
+ */
+export function closedComputeSplits(
+  closed: ReadonlyArray<{ split_no: number; order_item_id: string; units: number; share_minor: number }>,
+  invoices: ReadonlyArray<{ split_no: number; discount_minor: number; service_charge_minor: number; rounding_minor: number }>,
+  lineOf: (id: string) => { line_kind: ComputeLine['line_kind']; tax_profile_id: string | null; unit_price_minor: number | null } | undefined,
+): ComputeClosedSplit[] {
+  return invoices.flatMap((inv) => {
+    const rows = closed.filter((c) => c.split_no === inv.split_no && lineOf(c.order_item_id) !== undefined);
+    if (rows.length === 0) return [];
+    const bases = rows.map((r) => Math.max(0, r.share_minor));
+    const total = bases.reduce((a, b) => a + b, 0);
+    const discounts = total === 0 ? bases.map(() => 0) : allocateCappedMinor(Math.min(Math.max(0, inv.discount_minor), total), bases);
+    return [
+      {
+        split_no: inv.split_no,
+        lines: rows.map((r, i) => {
+          const l = lineOf(r.order_item_id)!;
+          return { order_item_id: r.order_item_id, line_kind: l.line_kind, units: r.units, unit_price_minor: l.unit_price_minor ?? 0, base_minor: bases[i]!, discount_minor: discounts[i]!, tax_profile_id: l.tax_profile_id };
+        }),
+        service_charge_minor: Math.max(0, inv.service_charge_minor),
+        rounding_minor: inv.rounding_minor,
+      },
+    ];
+  });
+}
+
 /** ⚠️ 05 v1.0.63 SC-1: one closed split's invoice as the service charge rule reads it. */
 export interface ClosedScInvoice {
   subtotal_minor: number;
@@ -699,6 +745,12 @@ export function billComputeBase(o: {
       modes: computeModes(billing),
       // ⚠️ 05 v1.0.63 SC-1: the bill's one service charge less what its closed splits charged
       closed_service_charge: closedServiceCharge(o.splits.filter((s) => s.state === 'closed').map(closedScOfRow), billRules(o.rules, head).prices_include_tax),
+      // ⚠️ 05 v1.0.83 QA21-F3: the closed splits' own quotes at every rate; compute picks the absorbing (largest) share
+      closed_splits: closedComputeSplits(
+        o.splits.flatMap((x) => (x.state !== 'closed' ? [] : (JSON.parse(x.closed_json) as Array<{ order_item_id: string; units: number; share_minor: number }>).map((c) => ({ ...c, split_no: x.split_no })))),
+        o.splits.flatMap((x) => (x.state !== 'closed' || x.inv_rounding_minor === null ? [] : [{ split_no: x.split_no, discount_minor: x.inv_discount_minor ?? 0, service_charge_minor: x.inv_service_charge_minor ?? 0, rounding_minor: x.inv_rounding_minor }])),
+        (id) => o.lines.find((l) => l.order_item_id === id),
+      ),
       // §3.8 (owner ruling 2026-11-28, QA BUG-1): the open remainder is rounded with the closed splits' rounding
       // ⚠️ 05 v1.0.56 L5: − the per-credit rounding a return + reopen left (≤ Rs 1), so the re-close owes nothing extra
       closed_rounding_minor:
@@ -754,7 +806,8 @@ export function paymentView(p: PaymentRow, o: { modeName: ReadonlyMap<string, st
 }
 
 /** A closed split's view entry: totals from its current invoice (zero without one), balance 0, its own plan (§3.8). */
-export function closedSplitView(s: SplitRow, splitMode: BillHead['split_mode'], payments: BillViewPayment[]): BillViewSplit {
+export function closedSplitView(s: SplitRow, splitMode: BillHead['split_mode'], payments: BillViewPayment[], returnedByInvoice?: ReadonlyMap<string, ReadonlyMap<string, number>>): BillViewSplit {
+  const returned = s.invoice_id === null ? undefined : returnedByInvoice?.get(s.invoice_id);
   const t = invoiceTotals(s);
   return {
     split_no: s.split_no,
@@ -766,8 +819,17 @@ export function closedSplitView(s: SplitRow, splitMode: BillHead['split_mode'], 
     dues: NO_DUES,
     dues_by_mode: [],
     // the joined invoice row matched `s.invoice_id` (SPLITS_OF_BILL), so it is set whenever `invoice_ref` is (R-90)
-    invoice: s.invoice_ref === null || s.invoice_id === null ? null : { invoice_id: s.invoice_id, invoice_ref: s.invoice_ref, fiscal_number: s.fiscal_number, fiscal_state: s.fiscal_state },
+    invoice: s.invoice_ref === null || s.invoice_id === null ? null : { invoice_id: s.invoice_id, invoice_ref: s.invoice_ref, fiscal_number: s.fiscal_number, fiscal_state: s.fiscal_state, lines: receiptLinesOf(s, returned) },
   };
+}
+
+/** ⚠️ 05 v1.0.81 QA21-1: a closed split's receipt lines from its invoice's frozen doc (units summed per line), less
+ *  nothing — `returned` (the returns of THIS invoice, per line) beside them. 0 statements. */
+function receiptLinesOf(s: Pick<SplitRow, 'doc_json'>, returned: ReadonlyMap<string, number> | undefined): ReceiptLine[] {
+  if (s.doc_json === null) return [];
+  const units = new Map<string, number>();
+  for (const l of (JSON.parse(s.doc_json) as { lines?: Array<{ order_item_id: string; units: number }> }).lines ?? []) units.set(l.order_item_id, (units.get(l.order_item_id) ?? 0) + l.units);
+  return [...units].map(([order_item_id, u]) => ({ order_item_id, units: u, returned_units: returned?.get(order_item_id) ?? 0 }));
 }
 
 /** ⚠️ 05 v1.0.44 DB-40: a seating bill's tables label ("T7", "T4 + T5"), `tablesIdentifier` over the head's tables. Pure. */
@@ -847,7 +909,15 @@ export function billView(c: BillViewCtx, ref: BillRef): BillView {
     approved_at: r.returned_at,
     approver_device_name: r.approver_device_name,
     lines: JSON.parse(r.lines_json) as BillViewReturn['lines'], // ⚠️ 05 v1.0.61 QA8-NIT
+    invoice_id: r.invoice_id, // ⚠️ 05 v1.0.81 QA21-1
   }));
+  // ⚠️ 05 v1.0.81 QA21-1: the units returned per receipt (invoice) and line — each receipt's own (0 statements)
+  const returnedByInvoice = new Map<string, Map<string, number>>();
+  for (const r of returns) {
+    const m = returnedByInvoice.get(r.invoice_id) ?? new Map<string, number>();
+    for (const l of r.lines) m.set(l.order_item_id, (m.get(l.order_item_id) ?? 0) + l.units);
+    returnedByInvoice.set(r.invoice_id, m);
+  }
 
   const { billing, rules: atDay } = billingForBill(db, config, head); // ⚠️ 05 v1.0.57 P1 (R6-1): as the bill was opened
   const lines = billLines(order_ids, byOrder);
@@ -879,7 +949,7 @@ export function billView(c: BillViewCtx, ref: BillRef): BillView {
   const pv = { modeName: modeNames(billing), directory: c.directory, full: access === 'full' };
   const viewSplits: BillViewSplit[] = splits.map((s) => {
     const payments = (paymentsOf.get(s.split_no) ?? []).map((p) => paymentView(p, pv));
-    if (s.state === 'closed') return closedSplitView(s, head.split_mode, payments);
+    if (s.state === 'closed') return closedSplitView(s, head.split_mode, payments, returnedByInvoice);
     const r = result!.splits.find((x) => x.split_no === s.split_no)!;
     return {
       split_no: s.split_no,

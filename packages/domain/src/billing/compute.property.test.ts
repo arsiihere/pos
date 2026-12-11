@@ -219,14 +219,44 @@ function scModel(ctx: Ctx, N: bigint): bigint {
   return rhu(N * BigInt(sc.rate_bp), U * unit) * unit;
 }
 
-/** ⚠️ 05 v1.0.63 SC-1: the open splits' shares of the open part's charge — whole units by largest remainder over their
- *  nets (ties to the earlier), the rest (a part of a unit, or all of it when no split has a net) to the last split. */
-function scSharesModel(total: bigint, nets: readonly bigint[], unit: bigint): bigint[] {
-  if (nets.length === 1) return [total];
-  const ws = nets.map(max0);
-  const shares = sumB(ws) === 0n ? ws.map(() => 0n) : largestRemainder(total / unit, ws).map((x) => x * unit);
-  shares[shares.length - 1] = total - sumB(shares.slice(0, -1));
+/** ⚠️ 05 v1.0.63 SC-1: the open splits' shares of the open part's charge. ⚠️ 05 v1.0.83 QA21-F3 (lead ruling 11 Dec):
+ *  every split but the absorbing one (`a`, the largest share) takes the charge on its own net (scModel: half up to whole
+ *  units), the absorbing split the rest; a rest below 0 takes back from the others, latest first. */
+function scSharesModel(ctx: Ctx, total: bigint, nets: readonly bigint[], a: number): bigint[] {
+  const shares = nets.map((n) => (ctx.sc === null || ctx.sc.removed ? 0n : scModel(ctx, n)));
+  let rest = total - sumB(shares.filter((_, i) => i !== a));
+  for (let i = nets.length - 1; i >= 0 && rest < 0n; i--) {
+    if (i === a) continue;
+    const take = shares[i]! < -rest ? shares[i]! : -rest;
+    shares[i]! -= take;
+    rest += take;
+  }
+  shares[a] = rest;
   return shares;
+}
+
+/** ⚠️ 05 v1.0.83 QA21-F3 (lead ruling 11 Dec): the absorbing share's index at a class — the largest own exact total
+ *  there (its lines, the charge on its own net), ties the highest split number (`splits` sorted by split number). */
+function absorberModel(ctx: Ctx, splits: ReadonlyArray<{ lines: readonly ComputeSplitLine[] }>, cls: Cls): number {
+  let a = 0;
+  let best = -1n;
+  splits.forEach((x, i) => {
+    const ml = toMLines(x.lines);
+    const sc = ctx.sc === null || ctx.sc.removed ? 0n : scModel(ctx, modelTotals(ctx, ml, cls, null, 0n).net);
+    const g = modelTotals(ctx, ml, cls, null, sc).G;
+    if (g >= best) {
+      best = g;
+      a = i;
+    }
+  });
+  return a;
+}
+
+/** ⚠️ 05 v1.0.83 QA21-F3: an equal split's base parts — floor each, the left-over one each to the LAST splits. */
+function equalAlloc(total: bigint, n: number): bigint[] {
+  const q = total / BigInt(n);
+  const r = total % BigInt(n);
+  return Array.from({ length: n }, (_, i) => q + (BigInt(i) >= BigInt(n) - r ? 1n : 0n));
 }
 
 /** §3.5 (1)–(7) totals of one split at class `cls`. */
@@ -499,27 +529,34 @@ function modelSplit(ctx: Ctx, lines: readonly MLine[], payments: readonly Comput
 
 /**
  * §3.8 owner ruling 2026-11-28 (QA BUG-1): the open remainder rounded once, W = rnd(G_whole − Σ R_closed) (a class
- * the rule does not round: W = G_whole); equal → floor(W / n) in whole steps, the last the rest; items / amount →
- * W in whole steps by largest remainder over the exact G_s (all 0 → the last takes W).
+ * the rule does not round: W = G_whole); ⚠️ Changed by 05 v1.0.81 QA21-20: every split but the last takes its own G_s
+ * in whole steps by the rounding mode (nearest: a half down) (equal, items and amount alike), the last the rest (was floor(W / n) / largest remainder).
  */
-function modelTargets(ctx: Ctx, cls: Cls, mode: ComputePlan['mode'], gWhole: bigint, closedR: bigint, gs: readonly bigint[]): { W: bigint; shares: bigint[] } {
+function modelTargets(ctx: Ctx, cls: Cls, gWhole: bigint, closedR: bigint, gs: readonly bigint[], a = 0): { W: bigint; shares: bigint[] } {
   const { step_minor, mode: rmode } = ctx.rules.rounding;
   void cls;
   const rounds = step_minor !== null; // ⚠️ 05 v1.0.47 R-Q1: every class
   const step = rounds ? BigInt(step_minor as number) : 1n;
   const W = rounds ? max0(rnd(max0(gWhole - closedR), step, rmode)) : gWhole;
-  const n = gs.length;
-  if (n === 1) return { W, shares: [W] };
-  const gsum = sumB(gs);
-  const shares =
-    mode === 'equal' ? gs.map(() => ((W / BigInt(n)) / step) * step) : gsum === 0n ? gs.map(() => 0n) : largestRemainder(W / step, gs).map((x) => x * step);
-  let last = W - sumB(shares.slice(0, -1));
-  for (let i = n - 2; i >= 0 && last < 0n; i--) {
-    const take = minB(shares[i], -last);
+  // ⚠️ 05 v1.0.83 QA21-F3 (lead ruling 11 Dec): every split but the absorbing one (`a`, the largest share) takes its own
+  // exact G_s rounded by the bill's mode (nearest: a half down; no step: G_s itself), the absorbing split the rest
+  const shares = gs.map((g) => {
+    if (g <= 0n) return 0n;
+    if (!rounds) return g;
+    const rem = g % step;
+    if (rem === 0n) return g;
+    return rmode === 'up' || (rmode === 'nearest' && 2n * rem > step) ? g - rem + step : g - rem;
+  });
+  // no step: every share its own G, the split bill's total Σ them (each split its own invoice)
+  if (!rounds && gs.length > 1) return { W: sumB(shares), shares };
+  let rest = W - sumB(shares.filter((_, i) => i !== a));
+  for (let i = gs.length - 1; i >= 0 && rest < 0n; i--) {
+    if (i === a) continue;
+    const take = minB(shares[i], -rest);
     shares[i] -= take;
-    last += take;
+    rest += take;
   }
-  shares[n - 1] = last;
+  shares[a] = rest;
   return { W, shares };
 }
 
@@ -564,7 +601,7 @@ function modelBill(input: ComputeBillInput): MBill {
     return max0(v);
   };
   const gWhole = (cls: Cls) => modelTotals(ctx, mlines, cls, null, scWhole(cls)).G;
-  const totalsDefault = modelTotals(ctx, mlines, 'cash', modelTargets(ctx, 'cash', 'none', gWhole('cash'), closedR, [gWhole('cash')]).W, scWhole('cash'));
+  let totalsDefault = modelTotals(ctx, mlines, 'cash', modelTargets(ctx, 'cash', gWhole('cash'), closedR, [gWhole('cash')]).W, scWhole('cash'));
   const splitLine = (l: ComputeLine, units: number, base: bigint, disc: bigint): ComputeSplitLine => ({
     order_item_id: l.order_item_id,
     line_kind: l.line_kind,
@@ -607,7 +644,7 @@ function modelBill(input: ComputeBillInput): MBill {
     if (!sharesBlock) {
       const out = plan.splits.map((s) => ({ split_no: s.split_no, lines: [] as ComputeSplitLine[] }));
       lines.forEach((l, i) => {
-        const baseParts = dealAlloc(bases[i], weights);
+        const baseParts = plan.mode === 'equal' ? equalAlloc(bases[i], weights.length) : dealAlloc(bases[i], weights);
         const discParts = largestRemainder(shares[i], baseParts);
         out.forEach((o, k) => o.lines.push(splitLine(l, l.units, baseParts[k], discParts[k])));
       });
@@ -615,14 +652,16 @@ function modelBill(input: ComputeBillInput): MBill {
     }
   }
   const sorted = [...splits].sort((a, b) => a.split_no - b.split_no);
-  const unit = 10n ** BigInt(input.rules.currency_exponent);
-  const scs = (cls: Cls) => scSharesModel(scWhole(cls), sorted.map((x) => modelTotals(ctx, toMLines(x.lines), cls, null, 0n).net), unit);
+  const aOf = (cls: Cls) => absorberModel(ctx, sorted, cls);
+  const scs = (cls: Cls) => scSharesModel(ctx, scWhole(cls), sorted.map((x) => modelTotals(ctx, toMLines(x.lines), cls, null, 0n).net), aOf(cls));
   const scC = scs('cash');
   const scD = scs('digital');
   const tg = (cls: Cls, sc: readonly bigint[]) =>
-    modelTargets(ctx, cls, plan.mode, gWhole(cls), closedR, sorted.map((x, i) => modelTotals(ctx, toMLines(x.lines), cls, null, sc[i]).G)).shares;
+    modelTargets(ctx, cls, gWhole(cls), closedR, sorted.map((x, i) => modelTotals(ctx, toMLines(x.lines), cls, null, sc[i]).G), aOf(cls)).shares;
   const tc = tg('cash', scC);
   const td = tg('digital', scD);
+  // ⚠️ 05 v1.0.83 QA21-F3: no step, two or more splits → the open part's total is Σ its shares
+  if (ctx.rules.rounding.step_minor === null && sorted.length > 1) totalsDefault = modelTotals(ctx, mlines, 'cash', sumB(tc), scWhole('cash'));
   const withTargets = sorted.map((x, i) => ({ ...x, targets: { cash: Number(tc[i]), digital: Number(td[i]) }, scShare: { 'cash:row': Number(scC[i]), 'digital:row': Number(scD[i]) } }));
   return { shares, discount: sumB(shares), sharesBlock, splits: withTargets, totalsDefault };
 }
@@ -1040,21 +1079,58 @@ function totalsProblem(t: ComputeTotals): string | null {
   return null;
 }
 
-/** §3.8 (owner ruling 2026-11-28): T = the allocated target, R = T − G, |R| < 2 steps (equal: n steps; null: a few units). */
-function targetProblem(rules: ComputeRules, t: ComputeTotals, target: number, nEqual = 0): string | null {
+/** §3.8 (owner ruling 2026-11-28): T = the allocated target and T = G + R. ⚠️ 05 v1.0.83 QA21-F3 (lead ruling 11 Dec):
+ *  exact, no allowance — a share that does not absorb is its own G rounded by the bill's mode (no step: G, R = 0) and its
+ *  charge the charge on its own net; the absorbing share's charge is within n − 1 currency units of its exact charge
+ *  (net × rate, unrounded) — the spec's bound (05 §3.8 QA21-F3) — and with no step its R is 0 too. */
+function targetProblem(input: ComputeBillInput, t: ComputeTotals, target: number, n: number, absorber: boolean, absorbing: ComputeTotals | null = null): string | null {
+  const rules = input.rules;
   if (t.total_minor !== target) return `T ${t.total_minor} ≠ target ${target}`;
   if (t.total_minor !== t.exact_total_minor + t.rounding_minor) return `T ${t.total_minor} ≠ G + R`;
-  // ⚠️ 05 v1.0.63 SC-3: a split's charge is its whole-unit share of the bill's one charge (61 + 60), not its exact
-  // part, so its G is off its part of the total by < 1 currency unit of charge plus that unit's tax (every row, compound
-  // or not, at most × (1 + rate)); R absorbs it
-  const scDrift = t.service_charge_minor > 0 ? Math.ceil(10 ** rules.currency_exponent * t.taxes.reduce((a, r) => a * (1 + r.rate_bp / 10_000), 1)) : 0;
-  // equal: the last split takes the remainder of n − 1 whole-step shares, so up to n steps
-  const bound = (rules.rounding.step_minor === null ? 100 : Math.max(2, nEqual) * rules.rounding.step_minor + 100) + scDrift; // + per-split tax rounding drift
-  if (Math.abs(t.rounding_minor) >= bound) return `|R| ${t.rounding_minor} ≥ ${bound}`;
+  const sc = input.service_charge;
+  const rate = sc === null || sc.removed ? 0 : sc.rate_bp;
+  const unit = 10 ** rules.currency_exponent;
+  if (rules.rounding.step_minor === null && t.rounding_minor !== 0) return `R ${t.rounding_minor} with no rounding step${absorber ? ' (absorbing share)' : ''}`;
+  if (!absorber) {
+    // the one exception (05 §3.8 QA21-F3, lead 11 Dec): the other shares' own amounts exceed the bill's total — the
+    // absorbing share is 0 and the others give the excess back, latest first: a share then sits BELOW its own amount
+    const own = ownStepOf(t.exact_total_minor, rules);
+    if (t.total_minor !== own && !(absorbing !== null && absorbing.total_minor === 0 && t.total_minor < own)) return `T ${t.total_minor} ≠ its own G ${t.exact_total_minor} rounded (${own})`;
+    const ownSc = scOwn(t.pre_tax_net_minor, rate, unit);
+    if (t.service_charge_minor !== ownSc && !(absorbing !== null && absorbing.service_charge_minor === 0 && t.service_charge_minor < ownSc)) return `charge ${t.service_charge_minor} ≠ the charge on its own net (${ownSc})`;
+    return null;
+  }
+  // |sc − net × rate / 10 000| ≤ (n − 1) units  ⇔  |sc × 10 000 − net × rate| ≤ (n − 1) × unit × 10 000
+  const off = Math.abs(t.service_charge_minor * 10_000 - t.pre_tax_net_minor * rate);
+  if (off > (n - 1) * unit * 10_000) return `absorbing share's charge ${t.service_charge_minor} more than ${n - 1} units off its exact ${(t.pre_tax_net_minor * rate) / 10_000}`;
   return null;
 }
 
+/** a share's own exact total rounded by the bill's mode (nearest: a half down); ≤ 0 → 0; no step: itself */
+function ownStepOf(g: number, rules: ComputeRules): number {
+  if (g <= 0) return 0;
+  const step = rules.rounding.step_minor;
+  if (step === null) return g;
+  const rem = g % step;
+  if (rem === 0) return g;
+  const m = rules.rounding.mode;
+  return m === 'up' || (m === 'nearest' && 2 * rem > step) ? g - rem + step : g - rem;
+}
+
+/** the charge on a net, half up to whole currency units (SC-1) */
+function scOwn(net: number, rate_bp: number, unit: number): number {
+  if (net <= 0 || rate_bp === 0) return 0;
+  return Number(rhu(BigInt(net) * BigInt(rate_bp), U * BigInt(unit))) * unit;
+}
+
 const fmt = (seed: number, what: string): string => `bill(${seed}): ${what}`;
+
+/** ⚠️ 05 v1.0.83 QA21-F3 (lead ruling 11 Dec): the absorbing share at class `k` — the model's pick (the largest own
+ *  exact total there, ties the highest number) over the splits' lines as compute dealt them. */
+function absorberNo(input: ComputeBillInput, splits: readonly ComputeSplitResult[], k: 'cash' | 'digital'): number {
+  const sorted = [...splits].sort((x, y) => x.split_no - y.split_no);
+  return sorted[absorberModel(ctxOf(input), sorted, k)]!.split_no;
+}
 
 function report(failures: string[], label: string): void {
   expect(failures.length, `${label}: ${failures.length} failure(s); first:\n${failures.slice(0, 12).join('\n')}`).toBe(0);
@@ -1064,10 +1140,14 @@ function report(failures: string[], label: string): void {
 // #10 — compute half
 // ---------------------------------------------------------------------------------------------------------------
 
+/** ⚠️ 05 v1.0.83 QA21-F3: the largest gap seen between another share and the absorbing one, against its bound */
+const gapSeen = { ratio: 0, gap: 0, bound: 0, at: '' };
+
 describe('05 §10.1 #10 property: random bills (compute half)', () => {
   for (const master of [0x0510_0001, 0x0510_0002]) {
     it(`[05 #10] Σ split S = Σ line bases; Σ printed tax = Σ tax rows; one rounding per split (or the bill's allocated total, §3.8 2026-11-28); no negative figure; = model (seed ${master})`, () => {
       const failures: string[] = [];
+      Object.assign(gapSeen, { ratio: 0, gap: 0, bound: 0, at: '' });
       for (let i = 0; i < 2_500; i++) {
         const seed = billSeed(master, i);
         const input = genBill(seed);
@@ -1087,6 +1167,51 @@ describe('05 §10.1 #10 property: random bills (compute half)', () => {
         const printed = res.splits.reduce((a, s) => a + s.totals.as_paid.exact_total_minor - s.totals.as_paid.pre_tax_net_minor - s.totals.as_paid.service_charge_minor, 0);
         const rowsSum = res.splits.reduce((a, s) => a + s.totals.as_paid.taxes.reduce((b, r) => b + r.tax_minor, 0), 0);
         if (printed !== rowsSum) failures.push(fmt(seed, `Σ printed tax ${printed} ≠ Σ tax rows ${rowsSum}`));
+        // ⚠️ 05 v1.0.83 QA21-F3 (lead ruling 11 Dec): Σ shares = the bill's total, exactly, at both classes; a share with
+        // no goods takes no charge and no tax; the absorbing share is never smaller than any other
+        for (const [k, whole] of [['cash', res.totals_default.total_minor], ['digital', res.totals_default_digital.total_minor]] as const) {
+          const sum = res.splits.reduce((x, sp) => x + sp.total_targets[k], 0);
+          if (sum !== whole) failures.push(fmt(seed, `${k}: Σ shares ${sum} ≠ bill total ${whole}`));
+        }
+        for (const sp of res.splits) {
+          for (const k of ['cash', 'digital'] as const) {
+            const t = sp.totals[k];
+            if (t.subtotal_minor - t.discount_minor === 0 && (t.service_charge_minor !== 0 || t.taxes.some((r) => r.tax_minor !== 0)))
+              failures.push(fmt(seed, `split ${sp.split_no} ${k}: no goods, charge ${t.service_charge_minor}, tax ${t.taxes.map((r) => r.tax_minor).join('+')}`));
+          }
+        }
+        // the absorbing share (lead 11 Dec): the largest OWN exact amount at that rate (its lines, the charge on its own
+        // net), ties the highest number; its share is below another share by at most Σ over the other shares of (the
+        // rounding step + a half unit of charge) — 05 §3.8 QA21-F3, asserted exactly; the largest gap is reported
+        if (res.splits.length > 1) {
+          const ctxB = ctxOf(input);
+          const sortedB = [...res.splits].sort((x, y) => x.split_no - y.split_no);
+          const step = input.rules.rounding.step_minor ?? 0;
+          const half = input.service_charge === null || input.service_charge.removed || input.service_charge.rate_bp === 0 ? 0 : 10 ** input.rules.currency_exponent / 2;
+          const n = sortedB.length;
+          for (const k of ['cash', 'digital'] as const) {
+            // 05 §3.8 QA21-F3 (3), at this rate: (n + 1) × step + n × ⌈half a unit × Π(1 + each tax rate on the share)⌉ +
+            // n × (tax rows) — the product and the rows the most any share has at this rate
+            const rowsMax = Math.max(...sortedB.map((x) => x.totals[k].taxes.length));
+            const mult = Math.max(...sortedB.map((x) => x.totals[k].taxes.reduce((m, r) => m * (1 + r.rate_bp / 10_000), 1)));
+            const bound = (n + 1) * step + n * Math.ceil(half * mult) + n * rowsMax;
+            const own = sortedB.map((x) => {
+              const ml = toMLines(x.lines);
+              const c = ctxB.sc === null || ctxB.sc.removed ? 0n : scModel(ctxB, modelTotals(ctxB, ml, k, null, 0n).net);
+              return modelTotals(ctxB, ml, k, null, c).G;
+            });
+            const ai = sortedB.findIndex((x) => x.split_no === absorberNo(input, res.splits, k));
+            const a = sortedB[ai]!;
+            own.forEach((g, i) => {
+              if (g > own[ai]! || (g === own[ai]! && i > ai)) failures.push(fmt(seed, `${k}: absorbing split ${a.split_no} (own ${own[ai]}) is not the largest — split ${sortedB[i]!.split_no} own ${g}`));
+            });
+            for (const o of sortedB) {
+              const gap = o.total_targets[k] - a.total_targets[k];
+              if (gap > bound) failures.push(fmt(seed, `${k}: absorbing split ${a.split_no} ${a.total_targets[k]} is ${gap} below split ${o.split_no} ${o.total_targets[k]} (bound ${bound})`));
+              if (bound > 0 && gap / bound > gapSeen.ratio) Object.assign(gapSeen, { ratio: gap / bound, gap, bound, at: `bill(${seed}) ${k}` });
+            }
+          }
+        }
         for (const s of res.splits) {
           for (const [cls, t] of [['cash', s.totals.cash], ['digital', s.totals.digital], ['as_paid', s.totals.as_paid]] as const) {
             // one rounding per split alone, or (§3.8 owner ruling 2026-11-28) R = the bill's allocated target − G
@@ -1100,7 +1225,7 @@ describe('05 §10.1 #10 property: random bills (compute half)', () => {
               if (q !== null) failures.push(fmt(seed, `split ${s.split_no} ${cls}: ${q}`));
               continue;
             }
-            const p = totalsProblem(t) ?? (res.splits.length === 1 && (input.closed_rounding_minor ?? 0) === 0 ? roundingProblem(input.rules, t, k) : targetProblem(input.rules, t, s.total_targets[k], input.plan.mode === 'equal' ? res.splits.length : 0));
+            const p = totalsProblem(t) ?? (res.splits.length === 1 && (input.closed_rounding_minor ?? 0) === 0 ? roundingProblem(input.rules, t, k) : targetProblem(input, t, s.total_targets[k], res.splits.length, res.splits.length > 1 && s.split_no === absorberNo(input, res.splits, k), res.splits.length < 2 ? null : res.splits.find((x) => x.split_no === absorberNo(input, res.splits, k))!.totals[k]) /* ⚠️ 05 v1.0.83 QA21-F3: exact */);
             if (p !== null) failures.push(fmt(seed, `split ${s.split_no} ${cls}: ${p}`));
           }
           if (s.rounding_minor !== s.totals.as_paid.rounding_minor) failures.push(fmt(seed, `split ${s.split_no}: rounding_minor ≠ as_paid R`));
@@ -1128,6 +1253,7 @@ describe('05 §10.1 #10 property: random bills (compute half)', () => {
           if (d !== null) failures.push(fmt(seed, d));
         }
       }
+      console.log(`[05 #10 QA21-F3] seed ${master}: largest gap of the absorbing share below another: ${gapSeen.gap} of bound ${gapSeen.bound} (${(gapSeen.ratio * 100).toFixed(1)} %) at ${gapSeen.at}`);
       report(failures, `#10 seed ${master}`);
     }, LONG);
   }
@@ -1886,7 +2012,9 @@ function simulateBill(seed: number, input: ComputeBillInput, failures: string[],
     // the splits keep their payments). When the new total cannot give every split ≥ 1 (e.g. a full refund, T = 0),
     // the pad still runs on the splits compute returns, so the refunds of amount splits are exercised.
     const splitNos = bill.plan.splits.map((x) => x.split_no);
-    const total = reopened.totals_default.total_minor;
+    // ⚠️ 05 v1.0.83 QA21-F3: the total SetSplits checks an amount plan against (set-splits.ts: the open remainder as
+    // ONE split, no payments) — with no rounding step a split bill's own total is Σ its shares, a few minor units off it
+    const total = computeBill({ ...bill, plan: { mode: 'none', split_no: splitNos[0]! }, payments: [] }).totals_default.total_minor;
     if (total >= splitNos.length) {
       const shares: number[] = [];
       let left = total;
@@ -1935,6 +2063,21 @@ function simulateBill(seed: number, input: ComputeBillInput, failures: string[],
   const settled = computeBill({ ...bill, payments: finalPays });
   for (const s of settled.splits) if (s.balance_minor !== 0) stuck(`refund: bill view split ${s.split_no} B ${s.balance_minor}`);
 }
+
+// ⚠️ 05 v1.0.83 QA21-F3 (lead 11 Dec): the reopen that re-planned against the split view's total (Σ shares with no
+// step) and left its last amount share below 1 — pinned
+describe('[05 v1.0.83 QA21-F3] #20c none (step null), seed 85986306, bill 1493425233: the amount re-plan after a reopen is never blocked', () => {
+  it('sales, refunds and the no-change reopen reach B = 0 with no block', () => {
+    const failures: string[] = [];
+    const stuckList: string[] = [];
+    const stats: SimStats = { bills: 0, splits: 0, stuck: 0, payments: 0, refundBills: 0, fullRefunds: 0, amountReplanned: 0, amountPaddedBlocked: 0, amountSkipped: 0, zeroTotalSplits: 0 };
+    const input = genBill(1493425233, { rounding: { step_minor: null, mode: 'nearest', applies_to: 'all' }, punjab: true, maxLines: 8, discount: 'percent_or_none', exactBase: true });
+    expect(input.plan.mode).toBe('amount');
+    simulateBill(1493425233, input, failures, stats, stuckList);
+    expect(failures).toEqual([]);
+    expect(stuckList).toEqual([]);
+  });
+});
 
 const SETUPS: Array<{ name: string; rounding: Rounding; randomMode: boolean }> = [
   { name: "all, step 100 minor (Rs 1 at exponent 2), nearest", rounding: { step_minor: 100, mode: 'nearest', applies_to: 'all' }, randomMode: false },
@@ -1990,3 +2133,6 @@ describe('05 §10.2 #23 property: payments at every close', () => {
     }, LONG);
   }
 });
+
+
+

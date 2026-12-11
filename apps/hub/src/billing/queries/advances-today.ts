@@ -40,7 +40,7 @@ export function advancesToday(ctx: QueryCtx, staff_id: string): AdvancesToday {
   const person = ctx.directory.get(staff_id);
   if (person === undefined) throw new DomainError('CONFIG_REFERENCE_INVALID', { field: 'staff_id', reason: 'not_found' });
 
-  const row = ctx.db.prepare(USED).get({ recipient: staff_id, today: ctx.state.business_day?.business_date ?? null }) as { used_minor: number; open_requests: number }; // 1
+  const row = ctx.db.prepare(USED).get({ recipient: staff_id, today: ctx.state.business_day?.business_date ?? null, today_opened_at: ctx.state.business_day?.opened_at ?? 0 }) as { used_minor: number; open_requests: number }; // 1
   const open = ctx.db.prepare(OPEN_ADVANCES).all(staff_id) as Array<{ entry_id: string; amount_minor: number; at: number }>; // 2
 
   const config = ctx.branchConfig;
