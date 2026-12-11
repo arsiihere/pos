@@ -1,8 +1,9 @@
 # 07 Owner View — build board
 
-Plan: `07-owner-view-plan.md`. Spec: `docs/specs/07_Owner_View_Spec_v0.9.1.md` (§0 rulings final). Branch: **`build/07-owner-view`** (from `review/07-owner-view` @ `f10356d`, base `main` @ `a5a2334`). Foundation **v1.19** (owner 2026-12-12: rows F-1 hub reset 503, F-2 `PAYLOAD_TOO_LARGE` 413).
+Plan: `07-owner-view-plan.md`. Spec: `docs/specs/07_Owner_View_Spec_v0.9.2.md` (§16 maps v0.9.2 to batches; v0.9.1 kept). Branch: **`build/07-owner-view`** (from `review/07-owner-view` @ `f10356d`, base `main` @ `a5a2334`). Foundation **v1.19** (owner 2026-12-12: rows F-1 hub reset 503, F-2 `PAYLOAD_TOO_LARGE` 413).
 
 > **Status (newest first):**
+> - 2026-12-12: spec **v0.9.2** (`81dc0be5`) merged in with the design hand-off (`f461a4fa`). Batch 1 amended in place: 0044 `last_ok_at`; OwnerDay `utc_offset_ms`, void `after_print*`, open-bill `ref` / `due_minor`, `fiscal.acked`, `seating:` refs. Plan updated (v0.9.2 table).
 > - 2026-12-11: batch 1b (tasks 1.6–1.10) built: Foundation v1.19 + `PAYLOAD_TOO_LARGE`, hub migration 0044 + `ownerReadDb`, `OwnerDaySchemaV1` + hash, `OwnerSyncReset` + audit action, README row 07 + this board.
 > - 2026-12-11: batch 1a (tasks 1.1–1.5) built and pushed: 05 patch (§4.3 all rows, ZReportIssued schema rows, T27), 08 `foodCostDayFrom`.
 > - 2026-12-11: plan approved by owner (G-1 – G-4 answered).
@@ -24,6 +25,7 @@ Plan: `07-owner-view-plan.md`. Spec: `docs/specs/07_Owner_View_Spec_v0.9.1.md` (
 | Cloud migration | `0030` (batch 5) |
 | Foundation | v1.19 |
 | Event | `OwnerSyncReset` v1 (fixtures 101 → 102) |
+| Client audit filter | 80 → 81 actions (`owner_sync_reset`) |
 | Audit action | `owner_sync_reset` |
 
 ## Batch log

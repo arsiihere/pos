@@ -1,8 +1,8 @@
-# 07 Owner View — Implementation Plan (spec 07 v0.9.1)
+# 07 Owner View — Implementation Plan (spec 07 v0.9.2)
 
 > **For the builder:** every task is TDD. Write the failing test first and record its failure line in the commit body. Then implement and run the gate. One task = one commit: `feat(07): <title> [07 §x]`. For a 05 or 08 file it is `feat(05): … [07 §4.3; 05 R29]` or `refactor(08): … [07 §3.3]`. Every commit ends with the repo's Co-Authored-By line. Push only with the gate green.
 
-**Spec:** `docs/specs/07_Owner_View_Spec_v0.9.1.md` (READY FOR PLAN; §0 rulings final). **Reviews:** `docs/reviews/07_*.md` (the last is `07_v0.9_targeted_check.md`). **Inherits:** Foundation v1.18, 00 HPA v1.18, 01a v2.16, 05 v1.0.35+, 08 v1.4.3. The spec is not edited. If code and spec disagree: stop, add a G-row to `docs/plans/07-status.md`, and ask the owner.
+**Spec:** `docs/specs/07_Owner_View_Spec_v0.9.2.md` (owner design round 2026-12-12; §16 maps every change to its batch; batch 1 was planned on v0.9.1 and amended in place, batches 2–6 follow v0.9.2). Screens in batch 6 come from `docs/design/handoff/07-owner-view/`. **Reviews:** `docs/reviews/07_*.md` (the last is `07_v0.9_targeted_check.md`). **Inherits:** Foundation v1.18, 00 HPA v1.18, 01a v2.16, 05 v1.0.35+, 08 v1.4.3. The spec is not edited. If code and spec disagree: stop, add a G-row to `docs/plans/07-status.md`, and ask the owner.
 
 **Branch:** `build/07-owner-view`, cut from `review/07-owner-view` @ `f10356d`. That holds `main` @ `a5a2334`, the spec's own base. `gate.yml` runs on `build/**`.
 
@@ -56,6 +56,23 @@
 **Test names cite the spec:** `it('[07 T7] E6 fires on print → void → reprint')`.
 
 **Not built (spec §12.3, §1.3):** anything in "Deferred until needed", 07k, 06, 07c, 07d, CSV export. A tempting extra goes to `yagni-review`, not into the code.
+
+**Spec v0.9.2 (§16) changes to this plan.** Where a task row below says less, this table wins.
+
+| Item | Batch / task | What changes | Test |
+|---|---|---|---|
+| A1 | 1.7 (done, in place); 4.1, 4.3, 4.4 | `owner_sync_state.last_ok_at`; `status_at` = last change; the push status update sets `status_at` only on a change and `last_ok_at` on every `ok` (still 1 statement); new hub read `owner-sync-status` (**2 statements**; `{ status: 'starting' }` with no row); the `MODULE_PAGES` row's `query` is that read | T28 |
+| A2 | 1.8 (done); 2.x fold; 3.x rules | void evidence `after_print`; `leaks.void.after_print_count` / `_minor` over all voids; E6 reads the count; every rule row gets `target: { tab, kind, ref }` | T7 |
+| A3 | 1.8 (`meta.utc_offset_ms`, done); 2.x fold; 3.x merge / baseline | clock-hour buckets from `day0` (`hubTime(clock).utc_offset_ms`); merge by index; usual by clock time, label rounded down to :00 / :30 | T29 |
+| A4, G-13, G-14 | 6.x client | owner-app Dashboard nav + landing; hub page back link; Reset disabled with a reason when offline / key refused | T23 |
+| A5 | 2.x fold | comp = report comps − removals | T30 |
+| A6 | 1.8 (done); 2.x fold | `live.open_bills[]` `ref` (`bill:` / `order:` / `seating:`) + `due_minor` from `OpenBillRow` | T30 |
+| A7, G-10 | 3.x compose | `baseline: { weekday, dates, n }`; per-kind whole-day usual | T30 |
+| G-8 | 3.x compose; 4.x hub read; 6.x | `yesterday` on `.home` (the previous closed doc joins the doc statement; no new statement) | T30 |
+| G-9 | 6.x cloud `days` | rows carry `sales_minor`, `bills`, `z_no`, `closed` | T30 |
+| G-11 | 1.8 (done); 2.x fold | `live.fiscal.acked` | T30 |
+
+Unchanged by v0.9.2: build pins closed 12 / open 21, the 05 patch, the 08 refactor, error codes, push / ingest pins, the cloud tables.
 
 **Reporting:** after each batch, the lead reports four things:
 - the tasks done;
