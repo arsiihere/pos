@@ -173,6 +173,14 @@ test('[05 v1.0.76 QA17-1 · was QA4-1 R4-1] Cash picked and untouched for 70 s (
       await expect(c1.page.locator('.dk-done__hero')).toBeVisible({ timeout: 15_000 });
       const nextText = (await c1.page.locator('[data-next]').first().textContent({ timeout: 2_000 }).catch(() => null)) ?? '';
       expect(new RegExp(`(#|Token )${escapeRe(held.token)}(?!\\d)`).test(nextText), `Next bill never names the held bill: "${nextText}"`).toBe(false);
+      // ⚠️ Changed by 05 v1.0.81 QA21-5: the e2e hub runs no print worker (global-setup starts none; only the golden hubs
+      // do), so this receipt is never confirmed: after RECEIPT_CONFIRM_MS the done screen says "Not printed" and stays
+      // (no jump on its own). The cashier moves on as at the counter — Enter (Next bill) — and the jump still skips the
+      // held bill (QA16-6), which is this test's point
+      await expect(c1.page.locator('.dk-done'), 'an unconfirmed receipt says Not printed (QA21-5)').toContainText(tr(lang, 'billing.desk.not_printed_chip'), { timeout: 15_000 });
+      await c1.page.waitForTimeout(4_000);
+      await expect(c1.page.locator('.dk-done__hero'), 'Not printed stays: no jump on its own (QA21-5)').toBeVisible();
+      await c1.page.keyboard.press('Enter');
       await expect(c1.page.locator('.dk-done__hero')).toHaveCount(0, { timeout: 15_000 });
       const opened = (await c1.page.locator('.dk-bh .dk-id').count()) > 0 ? ((await c1.page.locator('.dk-bh .dk-id').first().textContent()) ?? '') : '';
       expect(new RegExp(`^(#|Token )?${escapeRe(held.token)}$`).test(opened.trim()), `the jump never opens the held bill (opened "${opened}")`).toBe(false);
