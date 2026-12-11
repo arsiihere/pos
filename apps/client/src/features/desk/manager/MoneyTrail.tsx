@@ -71,6 +71,13 @@ function whatText(r: TrailRow): string {
  * ⚠️ 05 v1.0.84 QA22-14: the subtitle names the day the trail shows — "Every money change · today: …" on the open day,
  * "· 11 Dec, closed: …" between a close and the next Start day ("· 12 Dec · DR-0003, closed" when two days share it)
  */
+/** ⚠️ 05 v1.0.86 QA23-8: THE reason cell of a trail row — the reason in words, then the request's typed note
+ *  ("Other · Guest left"); was the reason alone */
+export function trailReason(r: Pick<TrailRow, 'reason' | 'note'>): string {
+  const words = isKey(r.reason) ? dt(r.reason) : Object.hasOwn(en, r.reason) ? t(r.reason as MessageKey) : r.reason;
+  return [words, r.note ?? null].filter((x): x is string => x !== null && x !== '').join(' · ');
+}
+
 export function trailSub(day: TrailDay | null): string {
   const d = day === null || !day.closed ? dt('trail.day_today') : fill(dt('trail.day_closed'), { d: day.z_no === undefined ? dayLabel(day.business_date) : `${dayLabel(day.business_date)} · ${reportLabel(day.z_no)}` });
   return fill(dt('trail.sub'), { day: d });
@@ -179,7 +186,7 @@ export function MoneyTrail(p: ReportProps) {
                     <td dir={r.kind === 'advance' && r.to != null ? 'auto' : 'ltr'}>{r.kind === 'advance' && r.to != null ? fill(t('desk.trail.advance_to'), { name: r.to }) : (billLabel(r.bill) ?? '—')}</td>
                     {/* ⚠️ 05 v1.0.76 QA17-14: Comp removed takes the money back (−) */}
                     <td>{r.amount_minor === null ? '—' : <Money m={r.kind === 'free' && r.on === false ? -r.amount_minor : r.amount_minor} />}</td>
-                    <td>{isKey(r.reason) ? dt(r.reason) : Object.hasOwn(en, r.reason) ? t(r.reason as MessageKey) : r.reason}</td>
+                    <td>{trailReason(r)}</td>
                     <td>
                       <span className="who">
                         <b>{r.asked.name}</b>

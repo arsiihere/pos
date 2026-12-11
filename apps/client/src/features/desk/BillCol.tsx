@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { dt, DtText, type DeskKey } from './i18n';
 import { Chip, Ico, Kbd, Money, Num, off, Tm } from './parts';
 import { IdBadge, RowTitle, TYPE_ICON } from './Rail';
-import { itemCount, receiptLeft, receiptsOf, summaryOf, type DeskSplit } from './model';
+import { itemCount, receiptsOf, summaryOf, unitsLeft, type DeskSplit } from './model';
 import { optionLines, type BillSummary } from '@pos/domain';
 import { money } from './format';
 import { groupBillLines } from '../billing/parts';
@@ -156,7 +156,7 @@ export function BillCol(p: BillColProps) {
         <div className="dk-lines__h">
           <span>{dt('bill.on_bill')}</span>
           <span>
-            <DtText k="bill.items" v={{ n: <Num>{itemCount(b)}</Num> }} />
+            <DtText k="bill.items" v={{ n: <Num>{itemCount(b, rcs)}</Num> }} />
           </span>
         </div>
         {groupBillLines(b.lines).map(({ line: l, parts }) => {
@@ -165,8 +165,8 @@ export function BillCol(p: BillColProps) {
           // ⚠️ 05 v1.0.47 QA-29 (F43): struck only when every unit came back; a part return keeps the line, "1 returned"
           // ⚠️ 05 v1.0.81 QA21-1: an equal / amount split bills the line on every receipt — struck only when every
           // receipt's share is back (one share back leaves it standing, returnable on the other receipt)
-          const shared = parts.some((x) => rcs.filter((s) => (s.invoice?.lines ?? []).some((y) => y.order_item_id === x.order_item_id)).length > 1);
-          const allBack = returned && (shared ? parts.every((x) => rcs.every((s) => (receiptLeft(s, x.order_item_id) ?? 0) === 0)) : parts.reduce((a, x) => a + (x.returned_units ?? 0), 0) >= l.units);
+          // ⚠️ 05 v1.0.86 QA23-6: by `unitsLeft`, the one rule the header's "n items" reads too
+          const allBack = returned && parts.every((x) => unitsLeft(rcs, x) === 0);
           return (
             <div key={l.order_item_id} className={`dk-ln${allBack ? ' dk-ln--off' : ''}`}>
               <span className="q" dir="ltr">

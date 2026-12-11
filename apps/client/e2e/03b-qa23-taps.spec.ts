@@ -1,0 +1,305 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { bootDineHub, PEOPLE, type DineHub } from './02-dine-fixture';
+import * as ui from './helpers/dine-ui';
+import { aim, Api, dineOrder, hitAt, paidToken, refundToken, tapAfter, type Target } from './03b-qa23-support';
+
+// ⚠️ 03b v1.0.40 KQ23-15 / KQ23-5 (QA21-15 failed a third time in QA23: 4 of 13 timed taps missed, 2 on another order;
+// lead ruling 12 Dec, the pilot gate). Every row of QA23 Part B's tap table is replayed — a hand-over, a Done, a serve, a
+// card growing (Ready · Undo, the hand-over row, "Tap Start first" appearing and vanishing), a card leaving (served on a
+// tablet, handed to the customer), the Refunded banner appearing and dismissed — each followed by a tap on ANOTHER card's
+// button at the point that button had BEFORE the action. The point is probed at +0, +2.5 s and +5 s after the action's
+// moment (after the card is gone, for a card leaving: QA23's reflow came ~2 s later) and then tapped: 100 % must hit.
+// The same on the kitchen screen with 9 cards at 1920 × 1080. On v1.0.39's code this fails (rows 2, 11, 12, the leaving
+// cards and the banner). The drawn card height equals fixedCardHeight of its area (the one function, KQ23-15 (1)).
+
+test.describe.configure({ mode: 'default' });
+test.setTimeout(300_000);
+test.use({ actionTimeout: 8_000 });
+
+test.beforeEach(() => {
+  test.skip(test.info().project.name !== 'tablet-landscape', 'its own dine hubs; each screen sets its own window');
+});
+
+let g: DineHub;
+test.afterEach(async () => {
+  await g?.close();
+});
+
+const misses: string[] = [];
+async function row(page: Page, label: string, action: () => Promise<void>, targets: Target[], moment?: () => Promise<void>): Promise<void> {
+  const shot = async (when: string) => {
+    if (process.env['QA23_SHOTS'] !== undefined) await page.screenshot({ path: `${process.env['QA23_SHOTS']}/${label.split(' ')[0]}-${when}.png` });
+  };
+  try {
+    await shot('a');
+    await action();
+    if (moment !== undefined) await moment();
+    await shot('b');
+  } catch (e) {
+    // an earlier miss changed what is on the screen (fail-first on old code): the row is counted as missed
+    const why = `${label}: could not run (${String(e).split('\n')[0]})`;
+    await shot('x');
+    if (process.env['QA23_SHOTS'] !== undefined) console.log(String(e).split('\n').slice(0, 8).join('\n'));
+    console.log(`MISS ${why}`);
+    misses.push(why);
+    await page.keyboard.press('Escape');
+    return;
+  }
+  for (const tg of targets) {
+    const m = await tapAfter(page, tg);
+    if (m.length > 0) console.log(`MISS ${label}: ${m.join('; ')}`);
+    else console.log(`HIT ${label} · ${tg.name}`);
+    misses.push(...m.map((x) => `${label}: ${x}`));
+  }
+}
+/** aim, or record the row as missed when its target is not there (an earlier miss changed the state) */
+async function aimOr(page: Page, label: string, button: Locator, actOn?: Locator): Promise<Target> {
+  try {
+    // the cook sees both cards before the two taps: the one acted on and the target (the screen is not scrolled between)
+    if (actOn !== undefined) await both(page, actOn, button);
+    return await aim(page, label, button, actOn === undefined);
+  } catch (e) {
+    misses.push(`${label}: its button is not there (an earlier miss changed the state)`);
+    console.log(`MISS ${label}: not there (${String(e).split('\n')[0]})`);
+    return { name: label, card: '-', kind: '-', x: 1, y: 1 };
+  }
+}
+/** scroll so that both buttons are wholly on the screen (and not under the dock); a row whose two cards cannot be seen
+ * together is a mistake in this test, not a miss */
+async function both(page: Page, a: Locator, b: Locator): Promise<void> {
+  const shown = async (l: Locator) => {
+    const r = await l.boundingBox();
+    const h = await page.evaluate(() => (document.querySelector('.pdock')?.getBoundingClientRect().top ?? window.innerHeight));
+    const top = await page.evaluate(() => document.querySelector('.pscroll')?.getBoundingClientRect().top ?? 0);
+    return r !== null && r.y >= top && r.y + r.height <= h;
+  };
+  await a.scrollIntoViewIfNeeded();
+  if (await shown(b)) return;
+  await b.scrollIntoViewIfNeeded();
+  if (!(await shown(a))) throw new Error('the acted card and the target are not on one screen');
+}
+/** the card's drawn height = --card-h, the value fixedCardHeight gave for its area (data-card-h on the grid) */
+async function heightsAreTheFunction(page: Page, grid: string, card: string): Promise<void> {
+  const r = await page.evaluate(
+    ([gs, cs]) => {
+      const el = document.querySelector<HTMLElement>(gs!);
+      return { want: Number(el?.dataset['cardH'] ?? NaN), got: [...document.querySelectorAll<HTMLElement>(cs!)].map((c) => Math.round(c.getBoundingClientRect().height)) };
+    },
+    [grid, card],
+  );
+  expect.soft(Number.isFinite(r.want), 'the grid carries the computed card height').toBe(true);
+  expect.soft(new Set(r.got), 'every card is drawn at the computed height').toEqual(new Set([r.want]));
+}
+
+test('[03b v1.0.40 KQ23-15, KQ23-5] the Pass at 1280 × 800: every row of QA23 Part B, then a tap on another card — 100 % hit', async ({ browser, request }) => {
+  g = await bootDineHub();
+  misses.length = 0;
+  const bilal = new Api(g, 'bilal', g.tablet1);
+  const sana = new Api(g, 'sana', g.counter1);
+  const imran = new Api(g, 'imran', g.imranPhone);
+  await sana.command(request, 'OpenShift', { float_minor: 5_000_00, as_drawer: true });
+  // the QA's cards: two tokens, five tables, two tokens more (the last one's Kheer is done at fire: refunded later)
+  const tk1 = await paidToken(request, sana, ['Daal Mash']);
+  const tk2 = await paidToken(request, sana, ['Fresh Lime']);
+  const t7 = await dineOrder(request, bilal, 'T7', ['Chicken Handi']);
+  const t1 = await dineOrder(request, bilal, 'T1', ['Daal Mash']);
+  const t3 = await dineOrder(request, bilal, 'T3', ['Daal Mash', 'Garlic Naan']);
+  const t2 = await dineOrder(request, bilal, 'T2', ['Mint Margarita', 'Fresh Lime', 'Chicken Handi']);
+  const t4 = await dineOrder(request, bilal, 'T4', ['Fresh Lime', 'Daal Mash']);
+  const tk4 = await paidToken(request, sana, ['Mint Margarita']);
+  const tk5 = await paidToken(request, sana, ['Kheer']);
+  // everything fires (the stations have room), TK1's and T7's lines cook from the start
+  for (let i = 0; i < 4; i += 1) {
+    g.minutes(1);
+    await new Promise((r) => setTimeout(r, 400));
+  }
+  await imran.command(request, 'StartItem', { order_item_id: tk1.ids[0] });
+  await imran.command(request, 'StartItem', { order_item_id: t7.ids[0] });
+  g.minutes(20);
+
+  const s = await ui.screenOn(browser, g.baseURL, g.pass, { viewport: { width: 1280, height: 800 } });
+  const page = s.page;
+  await ui.signIn(page, PEOPLE.kashif.name, PEOPLE.kashif.pin);
+  await expect(page.locator('article.pc')).toHaveCount(9, { timeout: 20_000 });
+  await page.waitForTimeout(2_000);
+  const card = (o: { order_id: string }) => page.locator(`article.pc[data-order="${o.order_id}"]`);
+  const line = (o: { order_id: string }, item: string) => card(o).locator('.pl', { hasText: item });
+  const btn = (o: { order_id: string }, item: string, kind: 'start' | 'done' | 'undo') => line(o, item).locator(`.btn--${kind}`);
+  const foot = (o: { order_id: string }, cls: string): Locator => card(o).locator(`.pc__f .${cls}`);
+  // KQ23-15 (1): 6 cards fit at 1280 × 800, all at the one computed height
+  await heightsAreTheFunction(page, '.pcards', '.pcards > article.pc');
+  const visible = await page.evaluate(() => [...document.querySelectorAll('.pcards > article.pc')].filter((c) => c.getBoundingClientRect().bottom <= window.innerHeight).length);
+  expect.soft(visible, '6 cards fully on the screen at 1280 × 800').toBeGreaterThanOrEqual(6);
+
+  /** a Done tap: the early ask ("Done already? Tap again") answered on the same spot */
+  const done = async (b: Locator) => {
+    const at = await b.boundingBox();
+    await b.click();
+    const ask = page.locator('.pc .btn--confirm');
+    if (await ask.first().waitFor({ state: 'visible', timeout: 1_500 }).then(() => true, () => false)) await page.mouse.click(at!.x + at!.width / 2, at!.y + at!.height / 2);
+  };
+  const handTo = async (o: { order_id: string }) => {
+    const dlg = page.locator('.dlg[role="dialog"]');
+    // a tap on Hand over right after Ready (KQ21-F1, UNDO_TAP_GUARD_MS) is the double tap's second: the cook taps again
+    await foot(o, 'btn--hand').click();
+    if (!(await dlg.waitFor({ state: 'visible', timeout: 1_500 }).then(() => true, () => false))) await foot(o, 'btn--hand').click();
+    await dlg.locator('.rcv', { hasText: PEOPLE.bilal.name }).click();
+    await expect(dlg).toHaveCount(0, { timeout: 10_000 });
+  };
+  const gone = (o: { order_id: string }) => async () => {
+    await expect(card(o)).toHaveCount(0, { timeout: 20_000 });
+  };
+
+  // 1 · Token 1 Done, then Start on Token 2
+  await row(page, '1 TK1 Done → TK2 Start', () => done(btn(tk1, 'Daal Mash', 'done')), [await aimOr(page, 'TK2 Start', btn(tk2, 'Fresh Lime', 'start'), btn(tk1, 'Daal Mash', 'done'))]);
+  // 2 · Token 1 handed over (Bag ready: the Ready · Undo row), then Done on Token 2
+  await row(page, '2 TK1 Bag ready → TK2 Done', () => foot(tk1, 'btn--ready').click(), [await aimOr(page, 'TK2 Done', btn(tk2, 'Fresh Lime', 'done'), foot(tk1, 'btn--ready'))]);
+  // 3 · Token 2 Done, then Start on the card the QA tapped next. Token 2 is on the third row at 1280 × 800, T3 and T2 on
+  // the first: the cook sees two rows at a time, so the next tap goes to a card on Token 2's screen (Token 3, T4)
+  await row(page, '3 TK2 Done → TK4 Start', () => done(line(tk2, 'Fresh Lime').locator('.btn--done, .btn--confirm').first()), [await aimOr(page, 'TK4 Start', btn(tk4, 'Mint Margarita', 'start'), line(tk2, 'Fresh Lime').locator('.btn--done, .btn--confirm').first())]);
+  // 4 · Token 2 handed over (Bag ready), then Start on T4
+  await row(page, '4 TK2 Bag ready → T4 Start', () => foot(tk2, 'btn--ready').click(), [await aimOr(page, 'T4 Lime Start', btn(t4, 'Fresh Lime', 'start'), foot(tk2, 'btn--ready'))]);
+  // 5 · T7 Done, then Start on T1
+  await row(page, '5 T7 Done → T1 Start', () => done(btn(t7, 'Chicken Handi', 'done')), [await aimOr(page, 'T1 Start', btn(t1, 'Daal Mash', 'start'), btn(t7, 'Chicken Handi', 'done'))]);
+  // 6 · T7 Ready to serve, then Done on T1
+  await row(page, '6 T7 Ready → T1 Done', () => foot(t7, 'btn--ready').click(), [await aimOr(page, 'T1 Done', btn(t1, 'Daal Mash', 'done'), foot(t7, 'btn--ready'))]);
+  // 7 · T1 Done, then Hand over on T7
+  await row(page, '7 T1 Done → T7 Hand over', () => done(line(t1, 'Daal Mash').locator('.btn--done, .btn--confirm').first()), [await aimOr(page, 'T7 Hand over', foot(t7, 'btn--hand'), line(t1, 'Daal Mash').locator('.btn--done, .btn--confirm').first())]);
+  // 8 · T7 handed to Bilal (the sheet T7's Hand over opened), then Ready to serve on T1
+  const t1Ready = await aimOr(page, 'T1 Ready', foot(t1, 'btn--ready'), foot(t7, 'btn--hand'));
+  await row(
+    page,
+    '8 T7 handed to Bilal → T1 Ready',
+    async () => {
+      const dlg = page.locator('.dlg[role="dialog"]');
+      await dlg.locator('.rcv', { hasText: PEOPLE.bilal.name }).click();
+      await expect(dlg).toHaveCount(0, { timeout: 10_000 });
+    },
+    [t1Ready],
+  );
+  // 9 · T1 handed to Bilal, then Start on T2's Fresh Lime
+  const t2Lime = await aimOr(page, 'T2 Lime Start', btn(t2, 'Fresh Lime', 'start'), foot(t1, 'btn--hand'));
+  await row(page, '9 T1 handed to Bilal → T2 Start', () => handTo(t1), [t2Lime]);
+  // 10 · T7 marked served on the tablet (its card leaves), then Start on T3's Naan
+  const t3Naan = await aimOr(page, 'T3 Naan Start', btn(t3, 'Garlic Naan', 'start'));
+  await row(page, '10 T7 served on the tablet → T3 Naan Start', () => bilal.command(request, 'MarkServed', { lines: [{ order_id: t7.order_id, order_item_ids: t7.ids }] }).then(() => undefined), [t3Naan], gone(t7));
+  // — · Token 1 handed to the customer (its card leaves after the undo bar), then Done on T2's Margarita
+  const t2Marg = await aimOr(page, 'T2 Margarita Done', btn(t2, 'Mint Margarita', 'done'), foot(tk1, 'btn--customer'));
+  await row(page, '— TK1 handed to customer, left → T2 Done', () => foot(tk1, 'btn--customer').click(), [t2Marg], gone(tk1));
+  // 11 · T1 marked served, then Start on T2's Handi
+  const t2Handi = await aimOr(page, 'T2 Handi Start', btn(t2, 'Chicken Handi', 'start'));
+  await row(page, '11 T1 served → T2 Start', () => bilal.command(request, 'MarkServed', { lines: [{ order_id: t1.order_id, order_item_ids: t1.ids }] }).then(() => undefined), [t2Handi], gone(t1));
+  // 12 · "Tap Start first" on T4 appears (Done before Start), then vanishes (T4 started); Done on T3 and Start on T4 / Token 4
+  const t3Done = await aimOr(page, 'T3 Done', btn(t3, 'Daal Mash', 'done'), btn(t4, 'Daal Mash', 'done'));
+  await row(
+    page,
+    '12a T4 "Tap Start first" appears → T3 Done',
+    async () => {
+      await btn(t4, 'Daal Mash', 'done').click();
+      await expect(card(t4).locator('.pc__msg')).toContainText('Tap Start first', { timeout: 10_000 });
+    },
+    [t3Done],
+  );
+  // (Token 3 and T4's Lime were started in rows 3 and 4: the taps after the note are their Done)
+  const tk4Start = await aimOr(page, 'TK4 Done', btn(tk4, 'Mint Margarita', 'done'), btn(t4, 'Daal Mash', 'start'));
+  const t4Lime = await aimOr(page, 'T4 Lime Done', btn(t4, 'Fresh Lime', 'done'), btn(t4, 'Daal Mash', 'start'));
+  await row(
+    page,
+    '12b T4 note vanishes → TK4 Done, T4 Done',
+    async () => {
+      await btn(t4, 'Daal Mash', 'start').click();
+      await expect(card(t4).locator('.pc__msg', { hasText: 'Tap Start first' })).toHaveCount(0, { timeout: 10_000 });
+    },
+    [tk4Start, t4Lime],
+  );
+  // 13 · the Refunded banner appears (Token 5's Kheer, done at the Pass, returned in full), then dismissed
+  const t2LimeDone = await aimOr(page, 'T2 Lime Done', btn(t2, 'Fresh Lime', 'done'));
+  const note = page.locator('[data-refunded]');
+  await row(
+    page,
+    '13a Refunded banner appears → T2 Done',
+    async () => {
+      await refundToken(request, sana, imran, tk5.order_id);
+      await expect(note).toBeVisible({ timeout: 20_000 });
+    },
+    [t2LimeDone],
+    gone(tk5),
+  );
+  // KQ23-5: a dish already done reads "don't serve · set aside", never "don't cook"
+  await expect.soft(note, 'QA23-5: a done dish is set aside').toContainText("Refunded · don't serve · set aside");
+  await expect.soft(note).not.toContainText("don't cook");
+  const t3NaanDone = await aimOr(page, 'T3 Naan Done', btn(t3, 'Garlic Naan', 'done'));
+  await row(page, '13b Refunded banner dismissed → T3 Naan Done', () => note.getByRole('button', { name: 'OK' }).click(), [t3NaanDone]);
+
+  // KQ23-15 (4): the slots left empty stay until the grid compacts — Tidy now
+  await heightsAreTheFunction(page, '.pcards', '.pcards > article.pc');
+  const tidy = page.getByRole('button', { name: /^Tidy/ });
+  await expect(tidy).toBeEnabled();
+  await tidy.click();
+  await expect(page.locator('.pcards > .pc--gap')).toHaveCount(0);
+  expect(misses, `every tap hit (${misses.length} missed)`).toEqual([]);
+  await s.context.close();
+});
+
+test('[03b v1.0.40 KQ23-15] the kitchen screen with 9 cards at 1920 × 1080: Start, Done, a note, a Reprint, Give me more, a card leaving, the sound row — 100 % hit', async ({ browser, request }) => {
+  g = await bootDineHub();
+  misses.length = 0;
+  const bilal = new Api(g, 'bilal', g.tablet1);
+  const ids: string[] = [];
+  for (const t of ['T1', 'T2', 'T3']) ids.push(...(await dineOrder(request, bilal, t, ['Malai Boti', 'Chicken Tikka', 'Seekh Kabab ×6'])).ids);
+  g.minutes(1);
+  const s = await ui.screenOn(browser, g.baseURL, g.kds.bbq, { path: '/kds/', viewport: { width: 1920, height: 1080 } });
+  const page = s.page;
+  const rows = page.locator('.kcards > article.kl');
+  await expect(rows).toHaveCount(6, { timeout: 20_000 });
+  for (let i = 0; i < 6 && (await rows.count()) < 9; i += 1) {
+    await page.getByRole('button', { name: /Give me more/ }).click();
+    await page.waitForTimeout(1_500);
+  }
+  await expect(rows).toHaveCount(9, { timeout: 10_000 });
+  await page.waitForTimeout(2_000);
+  await heightsAreTheFunction(page, '.kcards', '.kcards > article.kl');
+  // the cards by their place when the 9 were laid out (a card that leaves takes no index with it)
+  const ids9 = await rows.evaluateAll((els) => els.map((e) => e.getAttribute('data-id')!));
+  const byId = (x: string) => page.locator(`.kcards > article.kl[data-id="${x}"]`);
+  const nth = (i: number) => byId(ids9[i]!);
+  const k = (i: number, cls: string) => nth(i).locator(`.kl__acts .${cls}`).first();
+  const id = async (i: number) => ids9[i]!;
+
+  // the sound row (above the grid on v1.0.39) goes when tapped
+  const sound = page.getByText('Tap to turn on sound');
+  const a0 = await aimOr(page, 'card 1 Start', k(0, 'btn--start'));
+  if (await sound.isVisible()) await row(page, 'K0 sound row tapped → card 1 Start', () => sound.click(), [a0]);
+  else await page.mouse.click(a0.x, a0.y);
+  // K1 · Start, then Start on another card
+  await row(page, 'K1 card 2 Start → card 3 Start', () => k(1, 'btn--start').click(), [await aimOr(page, 'card 3 Start', k(2, 'btn--start'))]);
+  // K2 · Done before its time (the ask grows in the button), then Start on another card
+  const c2 = await id(1);
+  await row(page, 'K2 card 2 Done (ask) → card 4 Start', () => byId(c2).locator('.kl__acts .btn--done').click(), [await aimOr(page, 'card 4 Start', k(3, 'btn--start'))]);
+  // K3 · (the ask ran out during K2's probes, nobody tapped it) Done, then the ask confirmed: Undo shows; Start on card 5
+  await row(page, 'K3 card 2 Done confirmed → card 5 Start', async () => {
+    await byId(c2).locator('.kl__acts .btn--done').click();
+    await byId(c2).locator('.kl__acts .btn--confirm').click();
+    await expect(byId(c2).locator('.kl__acts .btn--undo')).toBeVisible({ timeout: 10_000 });
+  }, [await aimOr(page, 'card 5 Start', k(4, 'btn--start'))]);
+  // K8 · a card leaves (card 2's Done passes its undo window; nobody taps), then a tap on the card after it: its slot
+  // stays empty, the grid compacts 8 s after the leave — the probes at 0, 2.5 and 5 s find card 4 where it was
+  const after = await aimOr(page, 'card 4 Done', byId(await id(3)).locator('.kl__acts .btn--done'));
+  await row(page, 'K8 card 2 leaves → card 4 Done', async () => undefined, [after], async () => {
+    await expect(byId(c2)).toHaveCount(0, { timeout: 45_000 });
+  });
+  // K4 · card 6 Start (its row turns cooking, Done takes Start's place), then Start on card 7.
+  // ("Tap Start first" needs a Done on a row not started: a KDS row shows no Done before Start, so that note is the
+  // Pass's, row 12 above)
+  const c6 = await id(5);
+  await row(page, 'K4 card 6 Start → card 7 Start', () => byId(c6).locator('.kl__acts .btn--start').click(), [await aimOr(page, 'card 7 Start', k(6, 'btn--start'))]);
+  // K5 · card 6 Done before its time (the ask in the button), then Start on card 8
+  await row(page, 'K5 card 6 Done (ask) → card 8 Start', () => byId(c6).locator('.kl__acts .btn--done').click(), [await aimOr(page, 'card 8 Start', k(7, 'btn--start'))]);
+  // K6 · Reprint (its note in the card), then Start on another card
+  await row(page, 'K6 card 9 Reprint → card 9 Start', () => nth(8).locator('.kl__acts .btn', { hasText: 'Reprint' }).click(), [await aimOr(page, 'card 9 Start', k(8, 'btn--start'))]);
+  // K7 · Give me more (the "pulled" notice above the grid on v1.0.39), then Done on another card
+  await row(page, 'K7 Give me more → card 3 Done', () => page.getByRole('button', { name: /Give me more/ }).click(), [await aimOr(page, 'card 3 Done', k(2, 'btn--done'))]);
+  expect(misses, `every tap hit (${misses.length} missed)`).toEqual([]);
+  void hitAt;
+  await s.context.close();
+});

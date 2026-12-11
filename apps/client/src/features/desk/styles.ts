@@ -25,3 +25,5 @@ import '../../../../../packages/ui-kit/components/staff-05-desk-qa17.css';
 import '../../../../../packages/ui-kit/components/staff-05-desk-qa19.css';
 // ⚠️ 05 v1.0.84 QA22-8: on a phone Close the day's side figures stack under the checklist (they covered its rows)
 import '../../../../../packages/ui-kit/components/staff-05-desk-qa22.css';
+// ⚠️ 05 v1.0.86 QA23-12: To verify — an answered row keeps its height; Not received away from Matched
+import '../../../../../packages/ui-kit/components/staff-05-desk-qa23.css';

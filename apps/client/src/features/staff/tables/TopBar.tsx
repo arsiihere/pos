@@ -53,6 +53,17 @@ export interface TopBarProps {
   onSignOut: () => void;
 }
 
+/** the context slot's box; a link (`<a className="tk-ctx">`) when the slot names a home route */
+function CtxBox({ home, children }: { home: string | undefined; children: ReactNode }) {
+  return home === undefined ? (
+    <div className="tk-ctx">{children}</div>
+  ) : (
+    <a className="tk-ctx tk-ctx--link" href={`#${home}`} data-ctx-home={home}>
+      {children}
+    </a>
+  );
+}
+
 function IconButton({ icon, label, count, onClick }: { icon: IconName; label: string; count: number | null; onClick: () => void }) {
   const badge = count === null ? null : badgeText(count);
   return (
@@ -130,7 +141,8 @@ export function TopBar(p: TopBarProps) {
           </button>
         )}
         {p.context != null ? (
-          <div className="tk-ctx">
+          // ⚠️ 05 v1.0.86 QA23-11: on a Manager tools sub-page the slot ("Manager tools · Day … · open") goes home
+          <CtxBox home={p.context.home}>
             {p.context.code !== undefined ? (
               <span className="tcode tk-ctx__code" dir="ltr">
                 {p.context.code}
@@ -147,7 +159,7 @@ export function TopBar(p: TopBarProps) {
               {p.context.sub !== null && <small>{p.context.sub}</small>}
               {p.bind}
             </div>
-          </div>
+          </CtxBox>
         ) : (
           <div className="brand">
             <div className="mark" aria-hidden="true">

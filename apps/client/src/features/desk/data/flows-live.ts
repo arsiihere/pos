@@ -121,6 +121,7 @@ export function liveFlows(d: FlowsLiveDeps): FlowsData {
       return (list as Array<{ category_id: string; name: string; is_active?: boolean }>).filter((c) => c.is_active !== false).map((c) => ({ category_id: c.category_id, name: c.name }));
     },
     discountPreview: (ref, d) => api.discountPreview(ref, d),
+    splitPreview: (ref, n) => api.splitPreview(ref, n), // ⚠️ 05 v1.0.86 QA23-2
     discountReasons() {
       const list = d.settings()?.discount_reasons;
       return Array.isArray(list) ? (list as Array<{ code: string; label: string }>) : DEFAULT_REASONS;

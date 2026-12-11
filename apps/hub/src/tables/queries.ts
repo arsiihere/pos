@@ -69,6 +69,10 @@ export interface MapTile {
   /** ⚠️ 02a v1.1.20 DN-57 (QA14-13; additive, R29): live units of the seating's "Ready at once" counter lines done and
    *  unserved (drinks: never at the Pass, 03b KQ13-1) — the tile's "Drinks ready", never "Food ready"; 0 when none */
   counter_ready_units: number;
+  /** ⚠️ 02a v1.1.31 DN-94 (QA23-1 MAJOR; additive, R29): the ids of the lines behind `handed_units` (03b's reader) and
+   *  `counter_ready_units` (memory) — the sheet's "With you" / "Served all" / "Ready at the Pass" sort lines by them; [] on a free tile */
+  handed_item_ids: string[];
+  counter_item_ids: string[];
   /** ⚠️ 02a v1.1.14 DN-3: whole minutes the most-late in-flight line is past its promise (03a EQ1-1; memory); null when not late
    *  ⚠️ 02a v1.1.17 DN-35 / 03a v1.2.18 LN-6 (QA2 D2-1): `waiterLate(late_promise_ms)` at the read (now − P, never a projection) */
   late_min: number | null;
@@ -225,6 +229,8 @@ export function tableMapBody(
         handed_units: 0,
         cooking_rounds: 0,
         counter_ready_units: 0,
+        handed_item_ids: [],
+        counter_item_ids: [],
         late_min: null,
         late_promise_ms: null, // ⚠️ 02a v1.1.17 DN-35 (QA2 D2-1)
         held_orders: 0,
@@ -269,6 +275,8 @@ export function tableMapBody(
       ready_units: marks.get(seated.seating_id)?.ready_units ?? 0, // ⚠️ 03b v1.0.26 KQ2-5
       handed_units: marks.get(seated.seating_id)?.handed_units ?? 0, // ⚠️ 02a v1.1.29 DN-86 (QA21-4)
       counter_ready_units: counterBySeating.get(seated.seating_id)?.units ?? 0,
+      handed_item_ids: marks.get(seated.seating_id)?.handed_item_ids ?? [], // ⚠️ 02a v1.1.31 DN-94 (QA23-1)
+      counter_item_ids: counterBySeating.get(seated.seating_id)?.ids ?? [],
       held_orders: heldBySeating.get(seated.seating_id) ?? 0,
       // ⚠️ 02a v1.1.17 DN-32 (QA2 D2-8): every live not-held food order served while a held round waits → "Eating · Held"
       held_only:

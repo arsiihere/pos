@@ -43,11 +43,14 @@ export function LineRow({ line, actions, round, of }: { line: PointLine; actions
   // ⚠️ 03b v1.0.26 KQ2-6 (QA2 D2-26): the note is an isolated run (<bdi>) with the quotes outside
   const extra: ReactNode[] = [...line.options, ...(line.kitchen_note === null ? [] : [<Fragment key="note">“<bdi>{line.kitchen_note}</bdi>”</Fragment>])];
   return (
-    <div className={line.handed_over ? 'pl ho' : 'pl'} data-id={line.order_item_id}>
+    <div className={[line.handed_over ? 'pl ho' : 'pl', actions !== undefined ? 'pl--acts' : null].filter((c) => c !== null).join(' ')} data-id={line.order_item_id}>
       <span className="pl__t">
         <span className="q">{qtyText(line.units)}</span>
         {line.item_name}
       </span>
+      {/* ⚠️ 03b v1.0.40 KQ23-15 (QA21-15): the line's Start / Done / Undo in ONE fixed box beside the name (its ask is an
+          overlay), and the chips on their own non-wrapping row under it — a line's height never changes with its stage */}
+      {actions !== undefined && <span className="pl__acts">{actions}</span>}
       <span className="row">
         {tags.map((tag) => (
           <span key={tag.key} className={tag.key === "not_printed" ? "ptag ptag--warn" : "ptag"} data-tag={tag.key}>
@@ -72,8 +75,6 @@ export function LineRow({ line, actions, round, of }: { line: PointLine; actions
             {fill(t('pass.of_done'), { done: String(of.done), all: String(of.all) })}
           </span>
         )}
-        {/* ⚠️ 03b v1.0.17 §8: the line's Start / Done / Undo in the same row as the item and its chip */}
-        {actions}
         <span className={`stg ${TONE[stage]}`}>
           <svg className="ico" viewBox="0 0 24 24" aria-hidden="true">
             {ICON[stage]}

@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { floorOf, itemId, PEOPLE, STATIONS, tableId } from './02-dine-fixture';
 import * as ui from './helpers/dine-ui';
-import { goldenService, g, tileOf, bilal, sana, kashif, screens, minutes, anyFrom, freeTable, openFree, printerAnswers, newestCard } from './02-golden-service-shared';
+import { goldenService, g, tileOf, bilal, sana, kashif, screens, minutes, anyFrom, freeTable, openFree, printerAnswers, newestCard, ordersOn } from './02-golden-service-shared';
 // THE GOLDEN SERVICE · chunk d: golden 15 – 21. The story, the rules and every helper are 02-golden-service-shared.ts's.
 // ⚠️ owner 2026-12-09 (CI speed): the one long golden service file is split into chunks (02-golden-service-a … -f) that run
 // in parallel CI shards. Each chunk boots its OWN fresh dine-in hub (goldenService()): no chunk reads another's state or
@@ -189,7 +189,21 @@ test('[golden service 20 · QA16-2, QA21-4] T-n Karahi done, Naan waiting: the P
   await ui.openTable(t, table, floorOf(table));
   const s = ui.sheet(t);
   await expect.soft(s.locator('[data-promise]'), 'QA21-4: the sheet reads the tile\'s state').toHaveAttribute('data-promise', 'together', { timeout: 15_000 });
-  await expect.soft(s.locator('button[data-slot="serve"]'), 'QA16-2: the Karahi can be served').toBeEnabled();
+  // ⚠️ 02a v1.1.31 DN-96 (QA23-1 with QA16-2: bulk vs deliberate): the Karahi is done but not handed over — it is
+  // never in Served all; its own row "Ready at the Pass · 1 × Chicken Karahi — Half" serves it with "Served (I took it)"
+  const dish = s.locator('[data-at-pass-dish="Chicken Karahi — Half"]');
+  await expect.soft(dish, 'QA23-1: the Karahi reads Ready at the Pass').toContainText('1 × Chicken Karahi — Half');
+  const took = dish.locator('[data-served-took]');
+  await expect.soft(took, 'QA16-2: the Karahi can be served').toBeEnabled();
+  await took.click();
+  // shown = sent: exactly the Karahi's 1 unit is served; the Naan keeps cooking
+  const lines = () =>
+    g.hub.deps.db
+      .prepare('SELECT item_id, served_at FROM order_lines WHERE order_id IN (SELECT value FROM json_each(?)) -- this round (the newest order)')
+      .all(JSON.stringify([ordersOn(table).at(-1)!.order_id])) as Array<{ item_id: string; served_at: number | null }>;
+  await expect.poll(() => lines().find((l) => l.item_id === itemId('Chicken Karahi — Half'))?.served_at ?? null, 'QA16-2: the Karahi served').not.toBeNull();
+  expect.soft(lines().find((l) => l.item_id === itemId('Naan'))?.served_at, 'the Naan is not served').toBeNull();
+  await expect.soft(card, 'QA16-2: the Karahi left the Pass card').not.toContainText('Chicken Karahi', { timeout: 10_000 });
   await ui.dismiss(t);
 });
 

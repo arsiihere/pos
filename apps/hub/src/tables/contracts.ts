@@ -90,6 +90,8 @@ export interface TileMarks {
   ready_units?: number;
   /** ⚠️ 02a v1.1.29 DN-86 (QA21-4): live units handed over at the Pass and not served ("With you"); a reader that leaves it out adds 0 */
   handed_units?: number;
+  /** ⚠️ 02a v1.1.31 DN-94 (QA23-1): the ids of those handed lines (03b's reader); a reader that leaves it out adds none */
+  handed_item_ids?: string[];
   /** ⚠️ 02a v1.1.20 DN-58 (QA14-14): the seating's bill was returned in full (05's reader); a reader that leaves it out adds false */
   refunded?: boolean;
   /** ⚠️ 02a v1.1.30 DN-93 (QA22-5): live units of the seating's unserved food lines that were returned (refunded) — not

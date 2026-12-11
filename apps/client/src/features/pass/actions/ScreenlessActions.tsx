@@ -207,7 +207,8 @@ export function ScreenlessActions({ line, parts = [line], api, up, nowMs, clock,
       }}
     />
   );
-  if (line.handed_over) return null;
+  // ⚠️ 03b v1.0.40 KQ23-15: the box is always there (empty when nothing can be tapped), so the line never changes shape
+  if (line.handed_over) return <span className="pl__ia" />;
   if (line.stage === 'added')
     return (
       <>
@@ -226,7 +227,7 @@ export function ScreenlessActions({ line, parts = [line], api, up, nowMs, clock,
         {ask}
       </>
     );
-  if (undoable.length === 0) return null;
+  if (undoable.length === 0) return <span className="pl__ia" />;
   const latest = Math.max(...undoable.map((id) => doneAt.get(id) ?? 0));
   const left = clockText(UNDO_DONE_MS - (nowMs - latest));
   return <span className="pl__ia">{btn('undo', fill(t('kds.undo'), { time: left }), left)}</span>;

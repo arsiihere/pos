@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { modeDueOf, type BillRef, type SetSplitsPayload, type Totals } from '../../billing/contracts';
 import { dt, DtText } from '../i18n';
 import { Ico, Kbd, Money, Num, Rs } from '../parts';
@@ -14,10 +14,15 @@ import { groupBillLines } from '../../billing/parts';
 // people in turn, each with their own method and Paid. Amounts on the person cards are the hub's split totals; the
 // sheet's preview before "Split into n" shares the hub's bill totals by the v1.0.36 rule (whole rupees, the last
 // person takes the remainder) — the hub's SetSplits answer replaces it.
+// ⚠️ 05 v1.0.86 QA23-2 (QA21-20 back): with the hub's read (`preview`, GET /queries/split-preview — SetSplits' own
+// quote) the people's figures ARE the hub's: the absorber rule is applied when the quote is shown, so "Card Rs 607"
+// shown is the Rs 607 charged (T7 read 606 here, then charged 607). While it is read: no figure (never a guess). The
+// v1.0.36 division below stays only for a shell with no such read.
 
 export type SplitMode = 'eq' | 'items' | 'amt';
 
-/** the v1.0.36 share of a minor total: whole rupees each, the last takes the remainder */
+/** the v1.0.36 share of a minor total: whole rupees each, the last takes the remainder (⚠️ 05 v1.0.86 QA23-2: only
+ *  without the hub's quote) */
 export function shares(total: number, n: number): number[] {
   const each = Math.floor(total / n / 100) * 100;
   return Array.from({ length: n }, (_, i) => (i < n - 1 ? each : total - each * (n - 1)));
@@ -73,14 +78,36 @@ export function itemRows(b: DeskBill, people: number): ItemRow[] {
   return out;
 }
 
-export function SplitSheet({ bill, billRef, onCancel, onSplit, busy }: { bill: DeskBill; billRef?: BillRef; onCancel: () => void; onSplit: (p: SetSplitsPayload) => void; busy: boolean }) {
+/** ⚠️ 05 v1.0.86 QA23-2: the hub's quote of an equal split of n — each share by cash and by card; null = not read */
+export type SplitPreviewFn = (n: number) => Promise<Array<{ cash_minor: number; digital_minor: number }> | null>;
+
+/** ⚠️ 05 v1.0.86 QA23-2: THE people's figures of the Equal sheet — the hub's quote when there is a read (null while it
+ *  is out), else the v1.0.36 division */
+export function equalFigures(t: { cash: Totals; digital: Totals }, n: number, hub: { n: number; shares: Array<{ cash_minor: number; digital_minor: number }> | null } | null, hasPreview: boolean): { cash: number[]; card: number[] } | null {
+  if (!hasPreview) return { cash: shares(t.cash.total_minor, n), card: shares(t.digital.total_minor, n) };
+  if (hub === null || hub.n !== n || hub.shares === null || hub.shares.length !== n) return null;
+  return { cash: hub.shares.map((x) => x.cash_minor), card: hub.shares.map((x) => x.digital_minor) };
+}
+
+export function SplitSheet({ bill, billRef, onCancel, onSplit, busy, preview }: { bill: DeskBill; billRef?: BillRef; onCancel: () => void; onSplit: (p: SetSplitsPayload) => void; busy: boolean; /** ⚠️ 05 v1.0.86 QA23-2 */ preview?: SplitPreviewFn }) {
   const [mode, setMode] = useState<SplitMode>('eq');
   const [n, setN] = useState(2);
   const [placed, setPlaced] = useState<Record<string, number>>({});
   const [amts, setAmts] = useState<string[]>([]);
   const t = billTotals(bill);
-  const cash = shares(t.cash.total_minor, n);
-  const card = shares(t.digital.total_minor, n);
+  const [hub, setHub] = useState<{ n: number; shares: Array<{ cash_minor: number; digital_minor: number }> | null } | null>(null);
+  // the quote is re-read when the count or the bill's totals change (a round added while the sheet is open)
+  const quoteKey = `${n}:${t.cash.total_minor}:${t.digital.total_minor}`;
+  useEffect(() => {
+    if (preview === undefined) return;
+    let live = true;
+    setHub(null);
+    void preview(n).then((r) => live && setHub({ n, shares: r }));
+    return () => {
+      live = false;
+    };
+  }, [quoteKey]); // n and the totals are in the key
+  const figs = equalFigures(t, n, hub, preview !== undefined);
   const rows = useMemo(() => itemRows(bill, n), [bill, n]);
   const unplaced = rows.filter((r) => placed[r.key] === undefined || placed[r.key]! > n).length;
   // ⚠️ 05 v1.0.50 QD-3 (R3-3): a merged seating with no bill row yet (T4 + T5) splits by the ref it was opened with —
@@ -135,8 +162,8 @@ export function SplitSheet({ bill, billRef, onCancel, onSplit, busy }: { bill: D
       <>
         {chips}
         <div className="dk-people">
-          {cash.map((c, i) => (
-            <div key={i} className="dk-person">
+          {Array.from({ length: n }, (_, i) => (
+            <div key={i} className="dk-person" {...(figs === null ? { 'data-split-quoting': '' } : {})}>
               <span className="dk-person__n" dir="ltr">
                 {i + 1}
               </span>
@@ -144,11 +171,13 @@ export function SplitSheet({ bill, billRef, onCancel, onSplit, busy }: { bill: D
                 <b>
                   <DtText k="split.person" v={{ n: <Num>{i + 1}</Num> }} />
                 </b>
-                <small>
-                  {dt('pay.cash')} <Rs m={c} /> · {dt('pay.card')} <Rs m={card[i]!} />
-                </small>
+                {figs !== null && (
+                  <small>
+                    {dt('pay.cash')} <Rs m={figs.cash[i]!} /> · {dt('pay.card')} <Rs m={figs.card[i]!} />
+                  </small>
+                )}
               </div>
-              <Money m={c} />
+              {figs !== null && <Money m={figs.cash[i]!} />}
             </div>
           ))}
         </div>

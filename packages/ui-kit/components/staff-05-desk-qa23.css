@@ -1,0 +1,11 @@
+/* ⚠️ 05 v1.0.86 QA23-12: To verify — a row's buttons never move under the finger. Every row keeps its action cell at
+   the size of the two buttons: an answered row keeps them (hidden, inert) with its result on top, so the next row stays
+   where it was. "Not received" sits well away from "Matched" (the tester's next tap landed on it). */
+.dk-ver-acts { position: relative; display: inline-flex; align-items: center; gap: 32px; min-height: 48px; }
+.dk-ver-acts.is-done > .tk-btn { visibility: hidden; }
+.dk-ver-acts > .dk-ver-done { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+.dk-ver-state { min-width: 9.5rem; white-space: nowrap; }
+/* the phone's card: the same rule (the card stays in its place with its result after Matched / Not received) */
+.ph-acts.dk-ver-acts { display: grid; gap: 32px; }
+/* ⚠️ 05 v1.0.86 QA23-11: on a Manager tools sub-page the bar's "Manager tools · Day … · open" is a link home */
+a.tk-ctx.tk-ctx--link { color: inherit; text-decoration: none; cursor: pointer; }

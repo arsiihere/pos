@@ -170,6 +170,8 @@ export const ReturnItemsValues = z.object({
   has_note: z.boolean(),
   note_id: NoteId,
   credit_minor: z.number().int().min(0),
+  /** ⚠️ 05 v1.0.86 QA23-7 (additive): a Whole bill ask (`wholeBillAsk`); absent = an item return (and every older ask) */
+  whole_bill: z.literal(true).optional(),
 });
 export type ReturnItemsValues = z.infer<typeof ReturnItemsValues>;
 

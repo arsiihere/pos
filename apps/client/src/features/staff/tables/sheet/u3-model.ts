@@ -35,32 +35,103 @@ export interface ReadyServe {
   dishes: number;
 }
 
-/**
- * DN-22 / 02b DN-4 (#115): the food lines at the pass — stage `done`, unserved, live, weighed (a line still waiting for
- * its weight is never offered, 02b DN-9), of a round not held; `queued` = line ids already in a queued MarkServed.
- */
-export function readyServe(orders: readonly SeatingOrder[], queued: ReadonlySet<string> = new Set()): ReadyServe {
-  const lines: MarkServedPayload['lines'] = [];
-  let dishes = 0;
-  for (const o of seatingRounds(orders)) {
-    if (isHeld(o)) continue;
-    const ids = o.lines.filter((l) => unservedFood(l) && l.stage === 'done' && !isWeightPending(l) && !queued.has(l.order_item_id));
-    if (ids.length === 0) continue;
-    lines.push({ order_id: o.order_id, order_item_ids: ids.map((l) => l.order_item_id) });
-    dishes += ids.reduce((n, l) => n + l.live_units, 0);
-  }
-  return { lines, dishes };
+/** ⚠️ 02a v1.1.31 DN-94: one group of dishes — its names ("1 × Paye, 2 × Naan", units added per name, DN-90), their
+ *  units (the heading's number) and the line ids */
+export interface DishGroup {
+  names: string;
+  dishes: number;
+  ids: string[];
+  /** ⚠️ 02a v1.1.31 DN-96: one entry per dish name (first-seen order) — its units and the MarkServed lines that serve
+   *  exactly those units (the at-the-Pass row's per-dish "Served (I took it)") */
+  entries: DishEntry[];
 }
 
-/** ⚠️ 02a QA19-35: the ready dishes by name, as readyServe takes them ("1 × Lassi, 2 × Tikka"); '' when none */
-export function readyNames(orders: readonly SeatingOrder[]): string {
-  // ⚠️ 02a v1.1.29 DN-90 (QA21-26): one entry per dish, its units added ("2 × Soft drink", never "1 × …, 1 × …")
-  const units = new Map<string, number>();
+export interface DishEntry {
+  name: string;
+  units: number;
+  lines: MarkServedPayload['lines'];
+}
+
+/**
+ * ⚠️ 02a v1.1.31 DN-94 (QA23-1 MAJOR, QA23-9): where each ready dish of the seating is — THE one function behind the
+ * box's heading and names, the Serve slot, "Served all n" and its MarkServed (so the number shown is the number sent):
+ * - `with_you`: the lines the Pass handed over (the tile's `handed_item_ids`, 03b `handover_lines`), not served;
+ * - `counter`: the counter's done lines (the tile's `counter_item_ids`: "Ready at once", never on the Pass);
+ * - `at_pass`: every other done line — still at the Pass ("Ready at the Pass"), Ready tapped or not; never served from
+ *   the sheet: the Pass hands it over first.
+ * `serve` = with_you + counter. Lines: food, live, unserved, weighed, of a round not held, not in a queued MarkServed.
+ * An older hub without the two id lists: every done line is `with_you` (the pre-v1.1.31 "every done dish").
+ */
+export interface ServeGroups {
+  with_you: DishGroup;
+  counter: DishGroup;
+  at_pass: DishGroup;
+  serve: ReadyServe;
+  /** an older hub (no id lists on the tile): every done line is in `with_you`, nothing is told apart */
+  legacy: boolean;
+}
+
+export type ServeTile = Partial<Pick<MapTile, 'handed_item_ids' | 'counter_item_ids'>> | null;
+
+export type ServeWhere = 'with_you' | 'counter' | 'at_pass' | null;
+
+/** ⚠️ 02a v1.1.31 DN-94: one line's place (null = not ready: cooking, served, held, unweighed, no food) */
+export function serveWhere(line: SeatingLine, tile: ServeTile): ServeWhere {
+  if (!unservedFood(line) || isWeightPending(line)) return null;
+  const handed = tile?.handed_item_ids;
+  if (handed === undefined) return line.stage === 'done' ? 'with_you' : null;
+  if (handed.includes(line.order_item_id)) return 'with_you';
+  if (line.stage !== 'done') return null;
+  return (tile?.counter_item_ids ?? []).includes(line.order_item_id) ? 'counter' : 'at_pass';
+}
+
+/** ⚠️ 02a v1.1.31 DN-96 (3): the per-line Mark served sheet pre-ticks only what the waiter has (handed over, or the
+ *  counter's); a dish done at the Pass is listed unticked and can be ticked on purpose */
+export const preTicked = (line: SeatingLine, tile: ServeTile): boolean => {
+  const where = serveWhere(line, tile);
+  return where === 'with_you' || where === 'counter';
+};
+
+export function serveGroups(orders: readonly SeatingOrder[], tile: ServeTile, queued: ReadonlySet<string> = new Set()): ServeGroups {
+  const acc = { with_you: new Map<string, number>(), counter: new Map<string, number>(), at_pass: new Map<string, number>() };
+  const byName = { with_you: new Map<string, MarkServedPayload['lines']>(), counter: new Map<string, MarkServedPayload['lines']>(), at_pass: new Map<string, MarkServedPayload['lines']>() };
+  const ids = { with_you: [] as string[], counter: [] as string[], at_pass: [] as string[] };
+  const lines: MarkServedPayload['lines'] = [];
   for (const o of seatingRounds(orders)) {
     if (isHeld(o)) continue;
-    for (const l of o.lines) if (unservedFood(l) && l.stage === 'done' && !isWeightPending(l)) units.set(l.name, (units.get(l.name) ?? 0) + l.live_units);
+    const take: string[] = [];
+    for (const l of o.lines) {
+      if (queued.has(l.order_item_id)) continue;
+      const where = serveWhere(l, tile);
+      if (where === null) continue;
+      acc[where].set(l.name, (acc[where].get(l.name) ?? 0) + l.live_units);
+      ids[where].push(l.order_item_id);
+      const per = byName[where].get(l.name) ?? [];
+      const entry = per.find((x) => x.order_id === o.order_id);
+      if (entry === undefined) per.push({ order_id: o.order_id, order_item_ids: [l.order_item_id] });
+      else entry.order_item_ids.push(l.order_item_id);
+      byName[where].set(l.name, per);
+      if (where !== 'at_pass') take.push(l.order_item_id);
+    }
+    if (take.length > 0) lines.push({ order_id: o.order_id, order_item_ids: take });
   }
-  return [...units].map(([name, n]) => `${n} × ${name}`).join(', ');
+  const group = (k: keyof typeof acc): DishGroup => ({
+    names: [...acc[k]].map(([name, n]) => `${n} × ${name}`).join(', '),
+    dishes: [...acc[k].values()].reduce((a, b) => a + b, 0),
+    ids: ids[k],
+    entries: [...acc[k]].map(([name, units]) => ({ name, units, lines: byName[k].get(name) ?? [] })),
+  });
+  const with_you = group('with_you');
+  const counter = group('counter');
+  return { with_you, counter, at_pass: group('at_pass'), serve: { lines, dishes: with_you.dishes + counter.dishes }, legacy: tile?.handed_item_ids === undefined };
+}
+
+/**
+ * DN-22 / 02b DN-4 (#115): what "Served all n" sends. ⚠️ 02a v1.1.31 DN-94 (QA23-1): only the lines the waiter has —
+ * handed over by the Pass or the counter's — never a dish still at the Pass (`serveGroups`).
+ */
+export function readyServe(orders: readonly SeatingOrder[], queued: ReadonlySet<string> = new Set(), tile: ServeTile = null): ReadyServe {
+  return serveGroups(orders, tile, queued).serve;
 }
 
 export type PromiseBox =
@@ -89,6 +160,9 @@ export type BoxTile = Pick<MapTile, 'state' | 'bill_requested_at'> & Partial<Map
  */
 export function promiseBox(orders: readonly SeatingOrder[], tile: BoxTile, now: number, heldAsk: number | null = null): PromiseBox | null {
   const face = tileFace({ ...FACE_BASE, ...tile } as MapTile, now);
+  // ⚠️ 02a v1.1.31 DN-94 (QA23-9): the heading counts the dishes the box lists (serveGroups), when the tile names its lines
+  const g = tile.handed_item_ids === undefined ? null : serveGroups(orders, tile);
+  const listed = (group: DishGroup | undefined, fallback: number): number => (group === undefined || group.dishes === 0 ? fallback : group.dishes);
   if (face.kind === 'late') {
     const due = tile.late_promise_ms ?? null;
     const minutes = tileLateMin({ ...FACE_BASE, ...tile } as MapTile, now) ?? 0;
@@ -96,10 +170,10 @@ export function promiseBox(orders: readonly SeatingOrder[], tile: BoxTile, now: 
   }
   const cooking = tile.cooking_rounds ?? 0;
   if (face.kind === 'ready') {
-    const dishes = tile.ready_units ?? tile.ready_lines ?? 0;
+    const dishes = listed(g?.at_pass, tile.ready_units ?? tile.ready_lines ?? 0);
     return cooking > 0 ? { kind: 'ready', dishes, cooking } : { kind: 'ready', dishes };
   }
-  if (face.kind === 'with_you') return { kind: 'with_you', dishes: tile.handed_units ?? 0, cooking };
+  if (face.kind === 'with_you') return { kind: 'with_you', dishes: listed(g?.with_you, tile.handed_units ?? 0), cooking };
   // ⚠️ 02a v1.1.17 DN-33 (QA2 D2-15): "Bill asked {t} · the counter has it" only once bill_requested_at is set; the
   // 5 s hold this tablet holds is its own kind ("Asking… · Undo")
   const asked = tile.bill_requested_at;
@@ -110,7 +184,7 @@ export function promiseBox(orders: readonly SeatingOrder[], tile: BoxTile, now: 
   }
   // ⚠️ 02a v1.1.20 DN-57 / DN-69: the counter's ready items alone — the tile's "Counter ready", the box's "Ready at the counter"
   const counter = tile.counter_ready_units ?? 0;
-  if (counter > 0 && face.word === 'dn.st.drinks_ready') return { kind: 'ready', dishes: counter, drinks: true };
+  if (counter > 0 && face.word === 'dn.st.drinks_ready') return { kind: 'ready', dishes: listed(g?.counter, counter), drinks: true };
   const at = tile.next_promise_ms ?? null;
   if (at === null || (face.kind !== 'promise' && face.kind !== 'food')) return null;
   // ⚠️ 02b v1.0.45 DN-B38 (QA2 D2-7 / D2-8): only a naan round (the hub's held_after = karahi) is "Karahi lands"

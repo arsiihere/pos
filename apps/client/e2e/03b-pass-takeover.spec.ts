@@ -73,11 +73,12 @@ for (const lang of ["en", "ur"] as Lang[]) {
         );
         await signInPass(page, "Cook");
         await expect(page.locator("article.pc")).toHaveCount(1);
-        await expect(page.locator(".tko")).toHaveCount(0);
+        // ⚠️ 03b v1.0.40 KQ23-15 (6): a section that ended keeps its empty place (.tko--gone) until the tidy
+        await expect(page.locator(".tko:not(.tko--gone)")).toHaveCount(0);
 
         // the screen's window closes: the hub sees it drop
         await context.close();
-        const section = page.locator(".tko");
+        const section = page.locator(".tko:not(.tko--gone)");
         await expect(section).toBeVisible({ timeout: 30_000 });
         await expect(section).toContainText(
           tr(lang, "pass.takeover", { station }),

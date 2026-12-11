@@ -131,8 +131,8 @@ describe('[03b §3.6] Pass takeover sections', () => {
     expect(sec.querySelector('.tko__h small')?.textContent).toBe('Its Now and Next are here. Tap for the cooks until the screen is back.');
     expect([...sec.querySelectorAll('.kcards article.kl')].map((a) => a.getAttribute('data-id'))).toEqual(['A', 'B']);
     expect([...sec.querySelectorAll('.knx .knr')].map((r) => r.getAttribute('data-id'))).toEqual(['N1']);
-    // the section sits above the cards, the strip shows the station dark
-    expect(m.container.querySelector('.pscroll')?.firstElementChild?.className).toBe('tko');
+    // ⚠️ 03b v1.0.40 KQ23-15 (6): the section sits under the cards (it moves no card), the strip shows the station dark
+    expect(m.container.querySelector('.pscroll')?.lastElementChild?.className).toBe('tko');
     expect(m.container.querySelector('.pst.dark b')?.textContent).toBe('Tandoor');
 
     // Start on a row (the staff session, the KDS command shape); the ItemStarted frame moves it
@@ -244,7 +244,9 @@ describe('[03b §3.6] Pass takeover sections', () => {
     await flush();
     s.raw({ type: 'station_takeover', station_id: ST, active: false });
     await flush();
-    expect(m.container.querySelector('section.tko')).toBeNull();
+    // ⚠️ 03b v1.0.40 KQ23-15 (6): its place stays empty (nothing to tap) until the tidy
+    expect(m.container.querySelector('section.tko:not(.tko--gone)')).toBeNull();
+    expect(m.container.querySelector('section.tko--gone')?.getAttribute('aria-hidden')).toBe('true');
     expect(s.toasts).toEqual(['Tandoor screen is back']);
 
     // again, but every line got done and left before the end (Now / Next empty): it ends quietly

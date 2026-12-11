@@ -411,7 +411,7 @@ function Live({
   // S47: the hub clock from the page meta, re-synced from branch-config `hub_time` (K4)
   const clock = useRef<HubClock>(page.clock);
   const store = useMemo(() => createKdsStore({ stationId: session.station_id, now: () => clock.current.nowMs() }), [session.station_id]);
-  const alerts = useMemo(() => createAlertStore({ sink, timers, alwaysOn: true }), [sink, timers]);
+  const alerts = useMemo(() => createAlertStore({ sink, timers, alwaysOn: true, now: () => clock.current.nowMs() }), [sink, timers]); // ⚠️ 05 v1.0.86 QA23-4
   useEffect(() => () => alerts.dispose(), [alerts]);
   const [conn, setConn] = useState<AlertConnection | null>(null);
   useEffect(() => {
@@ -532,7 +532,8 @@ function Live({
   return (
     <Ctx.Provider value={ctx}>
       <Header name={cfg.station?.name ?? ''} lanes={station.lanes} stationId={session.station_id} api={api} up={up} showLanes={station.day_open} />
-      {(locks || blocked) && (
+      {/* ⚠️ 03b v1.0.40 KQ23-15 (6): with the day open, the lock lines and Tap for sound are docked over the Next column */}
+      {(locks || blocked) && !station.day_open && (
         <div className="krow">
           <LockLines rows={alertSnap.rows} utcOffsetMs={clock.current.utcOffsetMs} />
           {blocked && <TapForSound audio={audio} onTurnedOn={() => setBlocked(false)} />}
@@ -542,8 +543,6 @@ function Live({
         <DayNotStarted />
       ) : (
         <>
-          {/* ⚠️ 03b v1.0.29 KQ14-1 (QA14-14 MAJOR): lines a full refund closed — "Refunded · don't cook" until OK */}
-          {view.refunded !== undefined && view.refunded.length > 0 && <RefundedNotes notes={view.refunded} onOk={() => store.dismissRefunded()} />}
           <ComingUp view={view} />
           {/* K2: the station view (Now / Next / Later) */}
           <StationView
@@ -553,7 +552,16 @@ function Live({
             up={up}
             batch={cfg.station?.station_type === 'batch'}
             banner={
-              !up ? (
+              <>
+                {/* ⚠️ 03b v1.0.29 KQ14-1, v1.0.40 KQ23-5: lines a return closed — "don't cook" / "set aside" until OK */}
+                {view.refunded !== undefined && view.refunded.length > 0 && <RefundedNotes notes={view.refunded} onOk={() => store.dismissRefunded()} />}
+                {(locks || blocked) && (
+                  <div className="krow krow--dock">
+                    <LockLines rows={alertSnap.rows} utcOffsetMs={clock.current.utcOffsetMs} />
+                    {blocked && <TapForSound audio={audio} onTurnedOn={() => setBlocked(false)} />}
+                  </div>
+                )}
+                {!up ? (
                 <div className="kbn c-danger" role="status">
                   {t('kds.reconnecting_banner')}
                   <small>{t('kds.reconnecting_note')}</small>
@@ -564,7 +572,8 @@ function Live({
                 <div className="kbn c-info" role="status">
                   {load.text}
                 </div>
-              ) : undefined
+              ) : null}
+              </>
             }
             {...(load === null ? {} : { highlight: load.ids })}
             actionsFor={(row) => (

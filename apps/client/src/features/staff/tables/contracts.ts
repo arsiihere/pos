@@ -56,6 +56,9 @@ export interface MapTile {
   counter_ready_units?: number;
   /** ⚠️ 02a v1.1.29 DN-86 (QA21-4): live units the Pass handed over and not served ("With you"); optional: older hubs */
   handed_units?: number;
+  /** ⚠️ 02a v1.1.31 DN-94 (QA23-1): the ids of the lines behind `handed_units` / `counter_ready_units`; optional: older hubs */
+  handed_item_ids?: string[];
+  counter_item_ids?: string[];
   /** ⚠️ 02a v1.1.29 DN-86 (QA21-4): live, not held rounds (any bill) with food still to cook; optional: older hubs */
   cooking_rounds?: number;
   /** ⚠️ 02a v1.1.20 DN-58 (QA14-14): paid and its bill returned in full — "Refunded"; absent otherwise */

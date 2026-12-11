@@ -135,8 +135,14 @@ describe('[05 v1.0.43 DU-23; DB-4, D-22] To verify (frame ToVerify)', () => {
     expect(rows).toHaveLength(6);
     expect(cells(rows[0]!)).toEqual(['2:06 PM', 'T7', 'Easypaisa', 'TID 7041 3392 18', 'Rs 5,996', 'Sana', 'To verify', 'MatchedNot received']);
     expect(rows[0]!.classList.contains('is-sel')).toBe(true);
-    expect(cells(rows[3]!).slice(6)).toEqual(['Matched', '']);
-    expect(cells(rows[5]!).slice(6)).toEqual(['Not received', '']);
+    // ⚠️ 05 v1.0.86 QA23-12: an answered row keeps the buttons' room — hidden and inert — so no row moves
+    expect(cells(rows[3]!).slice(6)).toEqual(['Matched', 'MatchedNot received']);
+    expect(cells(rows[5]!).slice(6)).toEqual(['Not received', 'MatchedNot received']);
+    for (const r of [rows[3]!, rows[5]!]) {
+      expect(r.querySelector('.dk-ver-acts.is-done')!.getAttribute('aria-hidden')).toBe('true');
+      expect([...r.querySelectorAll('button')].every((b) => b.getAttribute('aria-disabled') === 'true')).toBe(true);
+    }
+    expect(rows[0]!.querySelector('.dk-ver-acts.is-done')).toBeNull();
     expect($('.dk-side .dk-card')!.textContent).toBe('To verifyEasypaisa· 1Rs 5,996JazzCash· 1Rs 1,270Bank / Raast· 1Rs 1,1543 to verify · Rs 8,420Not ticked by day close → carried to tomorrow’s list, never dropped.');
   });
 
@@ -145,7 +151,8 @@ describe('[05 v1.0.43 DU-23; DB-4, D-22] To verify (frame ToVerify)', () => {
     m.click(m.button('Matched', $$('.dk-tbl tbody tr')[0]!));
     await flush(6);
     expect(data.calls).toEqual([{ kind: 'VerifyPayment', payload: { payment_id: 'P-1', outcome: 'verified' } }]);
-    expect(cells($$('.dk-tbl tbody tr')[0]!).slice(6)).toEqual(['Matched', '']);
+    expect(cells($$('.dk-tbl tbody tr')[0]!).slice(6)).toEqual(['Matched', 'MatchedNot received']); // ⚠️ 05 v1.0.86 QA23-12: room kept
+    expect($$('.dk-tbl tbody tr')[0]!.querySelector('.dk-ver-acts.is-done')).not.toBeNull();
   });
 
   it('[05 v1.0.47 QA-25, F28] Not received never applies on one tap: a confirm with the reason chips and a note; Cancel sends nothing', async () => {
@@ -182,7 +189,9 @@ describe('[05 v1.0.43 DU-23; DB-4, D-22] To verify (frame ToVerify)', () => {
     const rows = $$('.dk-tbl tbody tr');
     expect(rows.map((r) => cells(r)[1])).toEqual(['T7', 'Token 55', 'T12', 'T3', 'Token 41', 'LEA 220']);
     expect(rows[1]!.textContent).toContain('Not received');
-    expect(rows[1]!.querySelector('button')).toBeNull();
+    // ⚠️ 05 v1.0.86 QA23-12: its buttons stay (hidden, inert) so the row keeps its height
+    expect(rows[1]!.querySelector('.dk-ver-acts.is-done')).not.toBeNull();
+    expect([...rows[1]!.querySelectorAll('button')].every((b) => b.getAttribute('aria-disabled') === 'true')).toBe(true);
     expect($('.dk-side .dk-kv--b')!.textContent).toBe('2 to verify · Rs 7,150');
   });
 

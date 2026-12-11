@@ -10,11 +10,15 @@ import type { AlertRow } from './store';
 import { Ico, OpenCard, Ring, RowCard, initial, isRequest, tableOf } from './ui';
 import { dayText, hubMidnight, isoDay } from '../audit/days';
 
-/** ⚠️ 05 v1.0.83 QA21-F2b: the inbox's day header follows the business day, never the calendar day. */
-export function todayHeader(businessDate: string | null, nowMs: number, utcOffsetMs: number): string {
-  if (businessDate === null || businessDate === isoDay(nowMs, utcOffsetMs)) return t('alerts.today');
+/**
+ * ⚠️ 05 v1.0.83 QA21-F2b: the inbox's day header follows the business day, never the calendar day.
+ * ⚠️ 05 v1.0.86 QA23-4: a closed business day (no day open since) is labelled as such — "Business day · Sat 12 Dec ·
+ * closed" — even on its own calendar date; never "Today".
+ */
+export function todayHeader(businessDate: string | null, nowMs: number, utcOffsetMs: number, closed = false): string {
+  if (businessDate === null || (!closed && businessDate === isoDay(nowMs, utcOffsetMs))) return t('alerts.today');
   const [y, m, d] = businessDate.split('-').map(Number) as [number, number, number];
-  return fill(t('alerts.today_business'), { date: dayText(hubMidnight(y, m - 1, d, utcOffsetMs), utcOffsetMs) });
+  return fill(t(closed ? 'alerts.today_business_closed' : 'alerts.today_business'), { date: dayText(hubMidnight(y, m - 1, d, utcOffsetMs), utcOffsetMs) });
 }
 
 // 01d §8.1, §6.7 (S01, frames Inbox, InboxLead, InboxEmpty, InboxLoading, InboxOffline): two list cards, Open
@@ -75,10 +79,20 @@ function useInboxHold() {
   return { holdOrder, startHold };
 }
 
-export function inboxSections(all: readonly AlertRow[], toPay?: ReadonlySet<string> | null): InboxSections {
+/**
+ * ⚠️ 05 v1.0.86 QA23-13: THE rule — a request a cash desk person can neither answer nor withdraw: one that reached them
+ * only as a holder told of it (`set: 'informed'`, 01d's holders_informed step: "T1 · Comp from Bilal") and was not raised
+ * on this device. The list and the badge both read it (through `inboxSections`).
+ */
+export function notMineToAct(r: Pick<AlertRow, 'set' | 'raised_device_id'>, deviceId: string | null | undefined): boolean {
+  return r.set === 'informed' && (deviceId == null || r.raised_device_id !== deviceId);
+}
+
+export function inboxSections(all: readonly AlertRow[], toPay?: ReadonlySet<string> | null, deviceId?: string | null): InboxSections {
   // ⚠️ 05 v1.0.61 QA8-13 (R8-13): on a cash desk device the Ready cards follow the desk's one rule (`toPay` given);
   // a tablet / phone (undefined) lists every one, as before
-  const rows = toPay === undefined ? all : all.filter((r) => readyToServe(r, toPay));
+  // ⚠️ 05 v1.0.86 QA23-13: and a cash desk device lists no request it can't act on (`notMineToAct`)
+  const rows = toPay === undefined ? all : all.filter((r) => readyToServe(r, toPay) && !notMineToAct(r, deviceId));
   const open: AlertRow[] = [];
   const today: AlertRow[] = [];
   const groups = new Map<string, AlertRow[]>();
@@ -105,8 +119,8 @@ export function inboxSections(all: readonly AlertRow[], toPay?: ReadonlySet<stri
 
 /** ⚠️ 05 v1.0.70 QA12-12: the inbox badge — the unseen open rows the inbox LISTS (one "No one can approve", the desk's
  *  Ready rule), never every row the store holds (QA: a badge of 7 over 1 item) */
-export function inboxUnseen(all: readonly AlertRow[], toPay?: ReadonlySet<string> | null): number {
-  const s = inboxSections(all, toPay);
+export function inboxUnseen(all: readonly AlertRow[], toPay?: ReadonlySet<string> | null, deviceId?: string | null): number {
+  const s = inboxSections(all, toPay, deviceId);
   return [...s.open, ...s.today, ...s.groups.flatMap((g) => g.rows)].filter((r) => r.state === 'open' && !r.seen_by_me).length;
 }
 
@@ -155,6 +169,8 @@ export function Inbox({
   toPay,
   readOnly,
   businessDate = null,
+  deviceId,
+  businessDayClosed = false,
 }: {
   rows: readonly AlertRow[];
   /**
@@ -162,6 +178,8 @@ export function Inbox({
    * calendar date, else "Business day · Thu 10 Dec" (after midnight, between days). null = not known: "Today"
    */
   businessDate?: string | null;
+  /** ⚠️ 05 v1.0.86 QA23-4: that business day is closed (no day open since): the header says so */
+  businessDayClosed?: boolean;
   loading: boolean;
   /** B03: when the hub socket went down (the list is from then), or null while up */
   offlineAt: number | null;
@@ -176,6 +194,8 @@ export function Inbox({
    *  e.g. her own) are drawn read-only, never with "Answer". ⚠️ 05 v1.0.72 QA14-17: only those the hub said so — a
    *  request the read has not covered (yet) is never "Read only". Absent: as before */
   readOnly?: ReadonlySet<string>;
+  /** ⚠️ 05 v1.0.86 QA23-13: this device (a request raised here stays listed: its person can withdraw it) */
+  deviceId?: string | null;
 }) {
   // 01d v1.3 §3.13.5, §3.13.7 (dl cp7): `#/inbox?focus=alert:<id>` comes only through the URL, with no tap behind it (a
   // 9b notification, kept through the sign-in, §3.13.4). It glows that card through the tap's own arrival helper
@@ -223,7 +243,7 @@ export function Inbox({
     );
   }
 
-  const s = inboxSections(rows, toPay);
+  const s = inboxSections(rows, toPay, deviceId);
   const openRows = holdOrder(s.open);
   const todayCount = s.today.length + s.groups.reduce((n, g) => n + g.rows.length, 0);
   return (
@@ -241,7 +261,7 @@ export function Inbox({
       </section>
       <section className="lcard">
         <div className="lcard__h">
-          <h2 data-business-date={businessDate ?? undefined}>{todayHeader(businessDate, nowMs, utcOffsetMs)}</h2>
+          <h2 data-business-date={businessDate ?? undefined}>{todayHeader(businessDate, nowMs, utcOffsetMs, businessDayClosed)}</h2>
           {!loading && <span className="cnt num">{todayCount}</span>}
           <div className="end" />
         </div>

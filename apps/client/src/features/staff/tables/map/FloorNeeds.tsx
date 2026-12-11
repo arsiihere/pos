@@ -13,6 +13,8 @@ import { DN_TONE, DN_WORD, DnIco, withYouText, type DnIconName } from './FloorTi
 // ⚠️ U1b (02a v1.1.14 DN-G3, DN-G18): + Food ready · n dishes, Naan waiting, Paid · food coming from the hub's tile
 // fields, late from `late_min`; "Floor now" for a manager adds the waiting approvals, information only (no button:
 // they are answered on the manager's own device, ruling C-3).
+// ⚠️ 01d v1.3.36 QA23-3: on that own device (a phone or tablet, never the kiosk) the approval row says "Tap to answer"
+// and opens the table's sheet with the request's Approve / Reject on top (shell.answerHere).
 
 const ICON: Record<NeedsKind, DnIconName> = { ready: 'check', late: 'late', naan: 'late', bill: 'bill', call: 'call', ordering: 'lock', approval: 'lock', clean: 'clean' };
 
@@ -53,7 +55,8 @@ function sub(item: NeedsItem, asOf: string | null, utcOffsetMs: number): string 
     case 'naan':
       return at === null ? null : fill(t('dn.ny.naan_sub'), { t: at });
     case 'approval':
-      return t('dn.ny.approve_own');
+      // ⚠️ 01d v1.3.36 QA23-3: "Tap to answer" where this person answers it (their own device), else as before
+      return item.answerable === true ? t('dn.ny.approve_here') : t('dn.ny.approve_own');
     case 'bill':
       return item.mine === true ? t('dn.ny.bill_sub') : (item.who ?? null);
     case 'late':

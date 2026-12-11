@@ -28,6 +28,17 @@ export interface Badge {
 }
 
 export const isServed = (line: LineView & { stage?: SeatingLine['stage'] }): boolean => line.served_at !== null || line.stage === 'served';
+/** ⚠️ 02a v1.1.31 DN-95 (QA23-9): really served to the guest — closed by a return (`refunded`, 02b DN-B78) never counts
+ *  as served; the one predicate of every "Served" count, badge and chip */
+export const isServedToGuest = (line: LineView & { stage?: SeatingLine['stage'] }): boolean => isServed(line) && line.refunded !== true;
+
+/** ⚠️ 02a v1.1.31 DN-95 (QA23-9): a round's top-level live lines, served (to the guest) and refunded — the round
+ *  header's "Served · {served} items · {refunded} refunded" */
+export function roundServedCounts(lines: readonly LineView[]): { served: number; refunded: number } {
+  const top = lines.filter((l) => l.parent_order_item_id === null && l.live_units > 0 && l.line_kind !== 'deal_part');
+  const refunded = top.filter((l) => l.refunded === true).length;
+  return { served: top.length - refunded, refunded };
+}
 export const isWeightPending = (line: LineView): boolean => line.quantity === null;
 export const isReady = (line: SeatingLine): boolean => line.stage === 'done';
 

@@ -110,6 +110,8 @@ SELECT i.invoice_id, i.invoice_ref, i.bill_id, i.split_no, i.business_date, i.or
        b.state AS bill_state, b.sc_bp,
        (SELECT json_group_array(json_object('order_item_id', l.order_item_id, 'units', l.units))
           FROM bill_return_lines l JOIN bill_returns r ON r.return_id = l.return_id WHERE r.invoice_id = i.invoice_id) AS returned_json,
+       -- ⚠️ 05 v1.0.86 QA23-7: whether the bill had an approved return before this ask (Whole bill vs item returns)
+       EXISTS (SELECT 1 FROM bill_returns r WHERE r.bill_id = i.bill_id) AS bill_returned,
        (SELECT json_group_array(json_object('mode_id', p.mode_id, 'payment_class', p.payment_class, 'direction', p.direction, 'amount_minor', p.amount_minor))
           FROM (SELECT p.mode_id, p.payment_class, p.direction, p.amount_minor FROM json_each(json_extract(i.doc_json, '$.payment_ids')) j
                 JOIN bill_payments p ON p.payment_id = j.value ORDER BY j.key) p) AS payments_json
@@ -137,6 +139,8 @@ interface InvoiceRow {
   has_buyer_id: number;
   buyer_id_refused: number;
   credited_by: string | null;
+  /** ⚠️ 05 v1.0.86 QA23-7: 1 = the bill has an approved return already */
+  bill_returned: number;
   doc_json: string;
   outbox_state: string | null;
   bill_state: string;
@@ -221,6 +225,17 @@ function requireCreditable(l: Loaded): void {
   }
 }
 
+/**
+ * ⚠️ 05 v1.0.86 QA23-7: THE Whole bill rule — the ask returns every unit left on its receipt and the bill had no approved
+ * return before it (Whole bill on one receipt, or each receipt's ask of Whole bill on a split bill, asked together).
+ * A bill emptied by item returns, one after another, is not one. 0 statements.
+ */
+export function wholeBillAsk(l: Pick<Loaded, 'row' | 'doc' | 'prior'>, lines: ReadonlyArray<{ order_item_id: string; units: number }>): boolean {
+  if (l.row.bill_returned === 1) return false;
+  const asked = unitsMap(lines);
+  return l.doc.lines.every((x) => (asked.get(x.order_item_id) ?? 0) >= x.units - (l.prior.get(x.order_item_id) ?? 0));
+}
+
 const unitsMap = (lines: ReadonlyArray<{ order_item_id: string; units: number }>): Map<string, number> => new Map(lines.map((x) => [x.order_item_id, x.units]));
 
 /**
@@ -288,6 +303,8 @@ function returnFromInvoice(ctx: CommandCtx, p: ReturnPayload): { events: EventDr
     has_note,
     note_id,
     credit_minor,
+    // ⚠️ 05 v1.0.86 QA23-7: a Whole bill ask — everything left on its receipt, the bill untouched by any return before
+    ...(wholeBillAsk(l, lines) ? { whole_bill: true as const } : {}),
   };
   const table_code = tableCodeOf(head);
   // DB-12 details `{ amount, reason, identifier, total }`: `total` waits for 01d DN-4's AlertDetailsBase field (lane note)
