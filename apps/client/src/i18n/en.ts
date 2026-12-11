@@ -4332,7 +4332,7 @@ export const en = {
   'billing.report.invoices_n': '{count} invoices',
   'billing.report.invoices_one': '1 invoice',
   // ⚠️ 05 v1.0.73 QA15-16: the stated formula is the one the figure uses (report.ts: net of returns; a bill refunded in full leaves the divisor)
-  'billing.report.per_bill': 'net sales ÷ bills (a bill refunded in full is left out; a split bill counts once)',
+  'billing.report.per_bill': 'net sales ÷ bills (every paid bill, Rs 0 and refunded ones too; a split bill counts once)', // ⚠️ 05 v1.0.84 QA22-12
   'billing.report.fiscal': 'Fiscal',
   'billing.report.kpi_rejected': '{count} not accepted',
   'billing.report.kpi_waiting': '{count} waiting',
