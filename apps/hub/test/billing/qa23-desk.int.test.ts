@@ -90,7 +90,7 @@ type View = { bill_id: string; splits: Array<{ split_no: number; state: string; 
 type Preview = { shares: Array<{ split_no: number; cash_minor: number; digital_minor: number }> };
 
 /** T7: Paye + Halwa Puri on a seated table */
-function t7(seating_id = 'SEAT_T7', table_id = VX.tables.T7): { seating_id: string; paye: string; halwa: string } {
+function t7(seating_id = 'SEAT_T7', table_id: string = VX.tables.T7): { seating_id: string; paye: string; halwa: string } {
   openSeating(hub, { table_id, seating_id });
   appendOrder(hub, { order_type: 'dine_in', seating_id, placed_by: STAFF.orderTaker, lines: [{ order_item_id: `${seating_id}_P`, item_id: PAYE }, { order_item_id: `${seating_id}_H`, item_id: HALWA }] });
   return { seating_id, paye: `${seating_id}_P`, halwa: `${seating_id}_H` };
