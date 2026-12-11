@@ -51,6 +51,8 @@ describe('AUDIT_ACTIONS', () => {
         'bill_taken_over',
         // 05 v1.0.72 QA14-12
         'held_removed',
+        // 07 v0.9.1 §5.2
+        'owner_sync_reset',
       ].sort(),
     );
   });

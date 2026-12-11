@@ -183,6 +183,8 @@ export const AUDIT_ACTIONS = [
   // ⚠️ 05 v1.0.72 QA14-12: a bill's held (never sent) round removed at pay by the hold's cashier (HeldLinesRemoved,
   // billing's map)
   'held_removed',
+  // 07 v0.9.1 §5.2, §1.4 R1: the owner sync reset (OwnerSyncReset, owner-view's registerAuditAction; subject the hub device)
+  'owner_sync_reset',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 

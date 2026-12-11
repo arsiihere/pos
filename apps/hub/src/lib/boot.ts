@@ -34,6 +34,7 @@ import { registerKdsProjections } from '../kds/index.js';
 import { registerPrintProjections } from '../print/index.js';
 import { registerAuditProjections } from '../audit/index.js';
 import { registerBillingProjections, startBillingWorkers } from '../billing/index.js';
+import '../owner-view/audit-map.js'; // 07 §1.4 R1: registered before the audit projection seals
 import { startPrintWorker } from '../print/boot.js';
 import { registerTablesProjection } from '../tables/index.js';
 import { warmCostInputsAtBoot } from '../inventory/inputs.js';
