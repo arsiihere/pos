@@ -267,8 +267,9 @@ test('[golden service 28 · QA17-39] T-n Karahi + Naan paid early: the Naan keep
 });
 
 // ⚠️ 02b v1.0.52 DN-B61 (QA17-39, lead ruling 9 Dec): only Send now in the desk's pay prompt (`at_pay: true`) fires a held
-// round at once, marked PAID; a held round sent from the tablet is planned like any round and the payment leaves it be
-test('[golden service 29 · QA17-39] a held Roghni Naan round sent from the tablet keeps its planned fire time through Paid; a held Garlic Naan sent by the pay prompt\'s Send now fires at once — its Tandoor ticket PAID', async ({ request }) => {
+// round at once (⚠️ 03b v1.0.35 KQ21-10, 03c PQ21-10: its ticket has no PAID bar, the money is not taken yet); a held
+// round sent from the tablet is planned like any round and the payment leaves it be
+test('[golden service 29 · QA17-39] a held Roghni Naan round sent from the tablet keeps its planned fire time through Paid; a held Garlic Naan sent by the pay prompt\'s Send now fires at once — its Tandoor ticket prints, no PAID before the money (QA21-10)', async ({ request }) => {
   const { table, page: t } = await freeTable(request, anyFrom(['T6', 'T1', 'T3', 'T4', 'T5', 'T9', 'T10', 'T11']));
   await openFree(t, table);
   await ui.startRound(t);
@@ -300,14 +301,16 @@ test('[golden service 29 · QA17-39] a held Roghni Naan round sent from the tabl
   expect(planned.length, 'the tablet-sent round is planned ahead (not fired at the send)').toBeGreaterThan(0);
   const sentAt = g.now();
   expect(planned.every(([, fire_ms]) => fire_ms > sentAt), `QA17-39: the naan's planned fire is in the future: ${JSON.stringify({ now: sentAt, planned })}`).toBe(true);
-  // the pay prompt's Send now on the next held round (as the desk sends it): fired at once, PAID on its Tandoor ticket
+  // the pay prompt's Send now on the next held round (as the desk sends it): fired at once, its Tandoor ticket printed
+  // ⚠️ Changed by 03b v1.0.35 KQ21-10 / 03c v1.0.32 PQ21-10 (QA21-10): no PAID on it — nobody has paid yet
   await holdRound('Garlic Naan', 1);
   const mark = g.mark();
   const garlic = linesOf('Garlic Naan');
   const atPay = await sana.command(request, 'SendHeldOrder', { order_id: garlic[0]!.order_id, at_pay: true });
   expect(atPay.status, JSON.stringify(atPay.body.error)).toBe(200);
   expect.soft(linesOf('Garlic Naan').every((l) => l.fired_at !== null), 'DN-B61: the pay prompt\'s Send now fires at once').toBe(true);
-  await expect.poll(() => tickets(mark, 'tandoor').filter((x) => /GARLIC NAAN/.test(x.text) && x.text.includes(EXPECT.paid)).length, { timeout: 15_000, message: 'DN-B61: its Tandoor ticket says PAID' }).toBe(1);
+  await expect.poll(() => tickets(mark, 'tandoor').filter((x) => /GARLIC NAAN/.test(x.text)).length, { timeout: 15_000, message: 'DN-B61: its Tandoor ticket prints at once' }).toBe(1);
+  expect(tickets(mark, 'tandoor').filter((x) => /GARLIC NAAN/.test(x.text) && x.text.includes(EXPECT.paid)), 'QA21-10: no PAID before the money is taken').toEqual([]);
   // ⚠️ owner 2026-12-09: the garlic pay-prompt Send now re-plans the waiting Roghni Naan 60 s EARLIER (T+24 → T+23) on the
   // same Tandoor program (seen on a fresh hub; the engine owner is asked). It never fires it; the fire time compared through
   // Paid is the one right before Paid

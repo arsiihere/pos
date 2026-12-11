@@ -543,3 +543,29 @@ describe('[02b #62] eta-preview with no open day (§6.14 step 1)', () => {
     expect(eventCount()).toBe(before);
   });
 });
+
+// ⚠️ 05 v1.0.81 QA21-11 (docs/reviews/00-qa21.md): a takeaway Chai on a counter station (01a `is_counter`, "ready at
+// once", done at its fire, 03a LN-5): its ticket said READY NOW and the list "Ready — hand over", but the cart's "All
+// ready by" said 12:31. One answer: a counter line is in no promise group (the cart shows it "Now").
+describe('[05 v1.0.81 QA21-11] eta-preview: a counter-station line is in no promise', () => {
+  function counterMenu(): BranchConfig {
+    const m = fixtureMenu();
+    return {
+      ...m,
+      stations: m.stations.map((s) => (s.station_id === FX.zoneStation ? { ...s, is_counter: true } : s)),
+      items: m.items.map((i) => (i.item_id === FX.naan ? { ...i, station_id: FX.zoneStation } : i)),
+    };
+  }
+
+  it('[05 v1.0.81 QA21-11] a cart of counter lines only has no group (no "All ready by" time); with a kitchen line the group names the kitchen line only', async () => {
+    await setUp({ menu: counterMenu() });
+    const who = signIn();
+    const only = await preview(who, takeaway([line('C1', FX.naan)]));
+    expect(only.status, JSON.stringify(only.error)).toBe(200);
+    expect(only.data!.groups).toEqual([]);
+    expect(only.data!.lines.map((l) => l.key)).toEqual(['C1']);
+    const mixed = await preview(who, takeaway([line('K1', FX.piece), line('C1', FX.naan)]));
+    expect(mixed.status, JSON.stringify(mixed.error)).toBe(200);
+    expect(mixed.data!.groups.flatMap((g) => g.keys)).toEqual(['K1']);
+  });
+});

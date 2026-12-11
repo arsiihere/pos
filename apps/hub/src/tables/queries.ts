@@ -62,6 +62,10 @@ export interface MapTile {
   ready_lines: number;
   /** ⚠️ 03b v1.0.26 KQ2-5: the live units (units − removed − voided) of those lines (03b's reader); 0 when none */
   ready_units: number;
+  /** ⚠️ 02a v1.1.29 DN-86 (QA21-4; additive, R29): live units the Pass handed over, not served ("With you", 03b's reader); 0 when none */
+  handed_units: number;
+  /** ⚠️ 02a v1.1.29 DN-86 (QA21-4; additive, R29): live, not held rounds (any bill) with food still to cook (memory); 0 when none */
+  cooking_rounds: number;
   /** ⚠️ 02a v1.1.20 DN-57 (QA14-13; additive, R29): live units of the seating's "Ready at once" counter lines done and
    *  unserved (drinks: never at the Pass, 03b KQ13-1) — the tile's "Drinks ready", never "Food ready"; 0 when none */
   counter_ready_units: number;
@@ -216,6 +220,8 @@ export function tableMapBody(
         next_promise_ms: null,
         ready_lines: 0,
         ready_units: 0,
+        handed_units: 0,
+        cooking_rounds: 0,
         counter_ready_units: 0,
         late_min: null,
         late_promise_ms: null, // ⚠️ 02a v1.1.17 DN-35 (QA2 D2-1)
@@ -259,6 +265,7 @@ export function tableMapBody(
       // counter's Ready-at-once lines are their own number, `counter_ready_units` ("Drinks ready") — was 02a v1.1.19 DN-52's sum
       ready_lines: marks.get(seated.seating_id)?.ready_lines ?? 0,
       ready_units: marks.get(seated.seating_id)?.ready_units ?? 0, // ⚠️ 03b v1.0.26 KQ2-5
+      handed_units: marks.get(seated.seating_id)?.handed_units ?? 0, // ⚠️ 02a v1.1.29 DN-86 (QA21-4)
       counter_ready_units: counterBySeating.get(seated.seating_id)?.units ?? 0,
       held_orders: heldBySeating.get(seated.seating_id) ?? 0,
       // ⚠️ 02a v1.1.17 DN-32 (QA2 D2-8): every live not-held food order served while a held round waits → "Eating · Held"

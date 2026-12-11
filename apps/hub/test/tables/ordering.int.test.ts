@@ -6,6 +6,7 @@ import { aDirectory } from '../helpers/fixtures';
 import { createTestHub, openSession, pairDevice, seedDirectory, type TestHub } from '../helpers/test-hub';
 import { readOnlyDb } from '../../src/engine-host/read-only-tx';
 import { tableLocksTick } from '../../src/tables/tick';
+import { ORDERING_SILENT_MS } from '../../src/tables/ordering';
 
 // ⚠️ 02a v1.1.25 DN-78 (QA17-7, lead ruling 9 Dec): "<name> ordering" before the first send — MarkTableOrdering, the
 // table-map's `ordering` on a FREE tile, its ends (left, a send / seat, silent through the table_locks tick), never a block.
@@ -250,18 +251,21 @@ describe('[02a v1.1.25 DN-78 (QA17-7)] "<name> ordering" before the first send',
     expect(t.state).not.toBe('FREE');
   });
 
-  it('silent: the table_locks tick (no new timer) ends a presence with no heartbeat within the lock TTL, or whose device\'s session ended — TableOrderingEnded { reason: silent }; due is false while every presence is fresh', async () => {
+  // ⚠️ 02a v1.1.29 DN-92 (QA21-29): T8 kept "Bilal ordering" ~18 min (until a hub restart forgot it): the presence lived
+  // a whole lock TTL (10 – 60 min, owner-set) after its last heartbeat. Now 3 missed heartbeats (180 s), whatever the TTL.
+  it('[02a v1.1.29 DN-92, QA21-29] silent: the table_locks tick (no new timer) ends a presence with no heartbeat for ORDERING_SILENT_MS (3 × 60 s), whatever the lock TTL, or whose device\'s session ended — TableOrderingEnded { reason: silent }; due is false while every presence is fresh', async () => {
     await setUp();
     const bilal = signIn('S_BILAL');
     const ali = signIn('S_ALI');
+    expect(ORDERING_SILENT_MS).toBe(180_000);
+    // a long lock TTL (30 min) no longer keeps a silent presence
+    const e = (await import('../../src/sync/branch-config-holder')).currentConfigEntry()!;
+    swapBranchConfig({ ...e, config: { ...e.config, engine_settings: { ...e.config.engine_settings, table_lock_ttl_ms: 1_800_000 } } });
     await mark(bilal, 'T1', true);
     await mark(ali, 'T3', true);
-    const ttl = 600_000;
-    const e = (await import('../../src/sync/branch-config-holder')).currentConfigEntry()!;
-    swapBranchConfig({ ...e, config: { ...e.config, engine_settings: { ...e.config.engine_settings, table_lock_ttl_ms: ttl } } });
-    hub.clock.advance(ttl);
+    hub.clock.advance(ORDERING_SILENT_MS);
     await mark(ali, 'T3', true); // Ali's heartbeat keeps T3
-    expect(tick(), 'at exactly the TTL: nothing').toEqual([]);
+    expect(tick(), 'at exactly 180 s: nothing').toEqual([]);
     hub.clock.advance(1);
     expect(tick()).toEqual(['TableOrderingEnded:silent']);
     expect((await tileOf(ali, 'T1')).ordering).toBeNull();
@@ -270,5 +274,15 @@ describe('[02a v1.1.25 DN-78 (QA17-7)] "<name> ordering" before the first send',
     hub.deps.db.prepare('UPDATE staff_sessions SET ended_at = ? WHERE staff_id = ?').run(hub.clock.branchNow(), 'S_ALI');
     expect(tick()).toEqual(['TableOrderingEnded:silent']);
     expect(tick(), 'nothing left').toEqual([]);
+  });
+
+  it('[02a v1.1.29 DN-92] a 60-min lock TTL: a silent presence still ends after ORDERING_SILENT_MS (the window is not the lock TTL)', async () => {
+    await setUp();
+    const bilal = signIn('S_BILAL');
+    await mark(bilal, 'T1', true);
+    const e = (await import('../../src/sync/branch-config-holder')).currentConfigEntry()!;
+    swapBranchConfig({ ...e, config: { ...e.config, engine_settings: { ...e.config.engine_settings, table_lock_ttl_ms: 3_600_000 } } });
+    hub.clock.advance(ORDERING_SILENT_MS + 1);
+    expect(tick()).toEqual(['TableOrderingEnded:silent']);
   });
 });

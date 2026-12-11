@@ -4,7 +4,7 @@ import type { HubError, HubResult } from '../../api/hub-admin';
 import { createReadHealth, JOIN_MAX_AGE_MS, REQUEST_TIMEOUT_MS, type ReadHealth } from '../../api/net';
 import { newUlid } from '../../app/ulid';
 import type { ReceiptsData } from '../alerts/Receipts';
-import { auditLogPath, AuditLogResponse, AuditStaffResponse, type AuditPage, type AuditQuery, type AuditStaffRow } from '../audit/api';
+import { auditLogPath, AuditLogResponse, AuditStaffResponse, type AuditPage, type AuditQuery, type AuditStaffRow, type BusinessDayWindow } from '../audit/api';
 import type { RequestRow } from '../alerts/RequestsToAnswer';
 
 // 01d task 41: the staff entry's hub client on the device routes (00 §6.3): the device token as
@@ -383,6 +383,8 @@ export function createStaffApi(o: StaffApiOptions) {
       return { ok: true, data: { entries: answer.data.data.entries, next_cursor: answer.data.meta.next_cursor } };
     },
     /** 04 v1.0.4 §6.5b (VU2): everyone in staff_names, leavers marked by in_directory false. */
+    /** ⚠️ 05 v1.0.81 QA21-19: the business day (open, else the last closed one) — the Activity log's default date */
+    businessDay: (): Promise<HubResult<{ day: BusinessDayWindow | null }>> => query<{ day: BusinessDayWindow | null }>('/queries/business-day'),
     async auditStaff(): Promise<HubResult<AuditStaffRow[]>> {
       const answer = await send('GET', '/queries/audit-staff', undefined, true, AuditStaffResponse);
       return answer.ok ? { ok: true, data: answer.data.data.staff } : answer;

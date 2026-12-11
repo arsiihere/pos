@@ -78,6 +78,7 @@ export function legendKeyAt(tile: MapTile, nowMs: number | null): LegendKey {
   // ⚠️ 02a v1.1.20 DN-57 (QA14-13): as the tile's face — food at the Pass; ⚠️ 02a v1.1.22 DN-69 (QA16-2): counter items
   // alone never count under Food ready
   if ((tile.ready_units ?? tile.ready_lines ?? 0) > 0) return 'READY';
+  if ((tile.handed_units ?? 0) > 0) return 'READY'; // ⚠️ 02a v1.1.29 DN-86 (QA21-4): With you counts under Ready, as its face
   // ⚠️ 02a v1.1.18 DN-47 (QA12-1): THE paid-state rule — "Paid · N coming" counts under Cooking, never To clean
   const paid = paidState(tile);
   if (paid !== null) return paid.kind === 'coming' ? 'ORDERED' : 'NEEDS_CLEANING';

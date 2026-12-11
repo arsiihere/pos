@@ -88,6 +88,8 @@ export interface TileMarks {
   ready_lines?: number;
   /** ⚠️ 03b v1.0.26 KQ2-5: the live units (units − removed − voided) of those lines; a reader that leaves it out adds 0 */
   ready_units?: number;
+  /** ⚠️ 02a v1.1.29 DN-86 (QA21-4): live units handed over at the Pass and not served ("With you"); a reader that leaves it out adds 0 */
+  handed_units?: number;
   /** ⚠️ 02a v1.1.20 DN-58 (QA14-14): the seating's bill was returned in full (05's reader); a reader that leaves it out adds false */
   refunded?: boolean;
 }

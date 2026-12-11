@@ -170,7 +170,7 @@ test('[golden service 19 · QA15-18] Ask for bill: within 2 s of the tablet\'s R
 
 // ⚠️ 03b v1.0.31 KQ16-1 · 02a v1.1.22 DN-70 (QA16-2 MAJOR, owner ruling 9 Dec): T1 Karahi done + Naan waiting — the Pass
 // card is "1 of 2 ready" (HOLD AT PASS kept, Ready to serve off); the tablet serves the Karahi on its own, "1 of 2 ready".
-test('[golden service 20 · QA16-2] T-n Karahi done, Naan waiting: the Pass card "1 of 2 ready" with Ready to serve off; the tablet sheet "1 of 2 ready" and the Karahi servable', async ({ request }) => {
+test('[golden service 20 · QA16-2, QA21-4] T-n Karahi done, Naan waiting: the Pass card "1 of 2 ready" with Ready to serve off; the tablet sheet reads the tile\'s state and the Karahi servable', async ({ request }) => {
   const pass = screens['pass']!.page;
   const { table, page: t } = await freeTable(request, anyFrom(['T1', 'T3', 'T4', 'T5', 'T6', 'T9', 'T10', 'T11']));
   await openFree(t, table);
@@ -184,10 +184,11 @@ test('[golden service 20 · QA16-2] T-n Karahi done, Naan waiting: the Pass card
   await expect.soft(btn, 'QA16-2: "1 of 2 ready"').toHaveText('1 of 2 ready', { timeout: 15_000 });
   await expect.soft(btn, 'QA16-2: Ready to serve off').toBeDisabled();
   await expect.soft(card.locator('.rd'), 'QA16-2: never Ready').not.toHaveText('Ready');
-  // the tablet: the Karahi alone is servable, the box says 1 of 2
+  // the tablet: the Karahi alone is servable. ⚠️ 02a v1.1.29 DN-86 (QA21-4): the box is the tile's face — no Pass Ready
+  // yet, so both read the food time (DN-70's sheet-only "1 of 2 ready" replaced: one state with the tile)
   await ui.openTable(t, table, floorOf(table));
   const s = ui.sheet(t);
-  await expect.soft(s.locator('[data-promise]'), 'QA16-2: the sheet reads 1 of 2 ready').toContainText('1 of 2 ready', { timeout: 15_000 });
+  await expect.soft(s.locator('[data-promise]'), 'QA21-4: the sheet reads the tile\'s state').toHaveAttribute('data-promise', 'together', { timeout: 15_000 });
   await expect.soft(s.locator('button[data-slot="serve"]'), 'QA16-2: the Karahi can be served').toBeEnabled();
   await ui.dismiss(t);
 });

@@ -34,6 +34,10 @@ export interface RoundProps {
   forceOpen?: boolean;
   /** ⚠️ 02b v1.0.38 S6b: Send on a held round (its lines go to the kitchen now) */
   onSendHeld?: (order_id: string) => void;
+  /** ⚠️ 02b v1.0.56 DN-B74 (QA21-13): an earlier paid round listed beside a new bill while its food is still to come */
+  paidEarlier?: boolean;
+  /** ⚠️ 02b v1.0.56 DN-B77 (QA21-30): the seating was refunded in full — a round its return closed reads "Refunded" */
+  refunded?: boolean;
 }
 
 /** Parents first, each followed by its option children / deal parts, in the hub's order. */
@@ -66,11 +70,14 @@ export const noEta = (order: SeatingOrder): boolean => {
 /** ⚠️ 02b v1.0.49 DN-B56 (QA15-4): a held round the counter removed at pay (05 QA14-12): nothing of it is left */
 export const removedHeld = (order: SeatingOrder): boolean => (order.held_removed ?? 0) > 0 && !order.lines.some((l) => l.live_units > 0);
 
-export function Round({ order, n, utcOffsetMs, selected, onSelect, controls, below, forceOpen = false, onSendHeld, nowMs }: RoundProps) {
+export function Round({ order, n, utcOffsetMs, selected, onSelect, controls, below, forceOpen = false, onSendHeld, nowMs, paidEarlier = false, refunded = false }: RoundProps) {
   // ⚠️ 02b v1.0.45 DN-B38 (QA2 D2-7 / D2-8): the hub's held_after says this held round is the naan chained after a karahi
   // round — "Held · after karahi" / Send naan; any other held round reads "Held" / Send now (the 60 s guess is gone)
   const afterKarahi = order.held_after === 'karahi';
   const done = allServed(order);
+  // ⚠️ 02b v1.0.56 DN-B77 (QA21-30): on a refunded seating a round whose every counted line the system closed (the
+  // return's ItemServed estimated, 03b KQ14-1; never tapped served) was never served: "Refunded", never "Served"
+  const refundClosed = refunded && done && order.lines.filter((l) => l.line_kind !== 'deal' && l.live_units > 0).every((l) => l.served_source === 'estimated');
   const [open, setOpen] = useState(forceOpen);
   useEffect(() => {
     if (forceOpen) setOpen(true);
@@ -98,6 +105,12 @@ export function Round({ order, n, utcOffsetMs, selected, onSelect, controls, bel
           </span>
         )}
         <span className="end">
+          {paidEarlier && (
+            <span className="stg c-ok" data-round-paid={order.order_id}>
+              <Ico name="check" />
+              {t('dn.st.paid')}
+            </span>
+          )}
           {/* ⚠️ 02b v1.0.38 S6b: a held round is on the bill, not in the kitchen — "Held" and Send */}
           {/* ⚠️ 02b v1.0.46 DN-B49 (QA12-6): Paid fired this held round — "Sent", never "Held", no Send */}
           {isPaidSent(order) && (
@@ -130,10 +143,17 @@ export function Round({ order, n, utcOffsetMs, selected, onSelect, controls, bel
           )}
           {done ? (
             <>
-              <span className="stg c-mute">
-                <Ico name="check" />
-                {t('orders.served')}
-              </span>
+              {refundClosed ? (
+                <span className="stg c-mute" data-round-refunded={order.order_id}>
+                  <Ico name="undo" />
+                  {t('dn.st.refunded')}
+                </span>
+              ) : (
+                <span className="stg c-mute">
+                  <Ico name="check" />
+                  {t('orders.served')}
+                </span>
+              )}
               <span className="m">{fill(t('cart.items'), { n: String(items) })}</span>
               <Ico name={open ? 'down' : 'chev'} />
             </>

@@ -216,10 +216,13 @@ export function ScreenlessActions({ line, parts = [line], api, up, nowMs, clock,
         {startAsk}
       </>
     );
+  // ⚠️ 03b v1.0.35 KQ21-15 (QA21-15): Start's slot stays (an empty box) once the line is cooking, and Undo takes it
+  // after Done, so Done never slides into the place the finger just tapped
+  const gap = <span key="gap" className="pl__ib pl__ib--gap" aria-hidden="true" />;
   if (line.stage === 'cooking')
     return (
       <>
-        <span className="pl__ia">{btn('done', t('kds.done'))}</span>
+        <span className="pl__ia">{[gap, btn('done', t('kds.done'))]}</span>
         {ask}
       </>
     );

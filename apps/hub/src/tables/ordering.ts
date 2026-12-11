@@ -7,7 +7,6 @@ import { defineCommand } from '../commands/registry.js';
 import { commandRegistry } from '../commands/route.js';
 import { rawDbOf } from '../engine-host/read-only-tx.js';
 import type { Projection } from '../projections/registry.js';
-import { branchConfig } from '../sync/branch-config-holder.js';
 
 // ⚠️ 02a v1.1.25 DN-78 (QA17-7, lead ruling 9 Dec): "<name> ordering" before the first send. A waiter who opens the
 // order screen on a FREE table takes a light "ordering" presence; every other tablet and the desk show "<name> ordering"
@@ -22,7 +21,8 @@ import { branchConfig } from '../sync/branch-config-holder.js';
 //   1 statement (the table's open seating).
 // - Ends: `left`; a send or a seat (`TableOpened` on the table clears it in the fold, no event of its own); `silent` —
 //   the existing `table_locks` tick (no new timer): no live staff session of (staff, device), or no heartbeat within
-//   the lock TTL (`engine_settings.table_lock_ttl_ms`), the lock tick's own rule over the presence's last heartbeat.
+//   ORDERING_SILENT_MS. ⚠️ 02a v1.1.29 DN-92 (QA21-29): was the lock TTL (`engine_settings.table_lock_ttl_ms`, 10 – 60
+//   min, owner-set) — a lost "off" (a tablet asleep, a reload) kept "<name> ordering" on a free table that long.
 // - Kept in memory, per hub (keyed by its database file), folded from the live events only: a light presence, not a
 //   record. A hub restart forgets it; the screen's next heartbeat takes it again. No table, no migration.
 
@@ -119,14 +119,19 @@ export function registerTableOrdering(app: FastifyInstance): void {
 
 // ---- silent: the table_locks tick's rule over the presence (tick.ts calls these)
 
+/**
+ * ⚠️ 02a v1.1.29 DN-92 (QA21-29): a presence with no heartbeat for 3 of the screen's 60 s heartbeats (the lock's Touch
+ * period, client TOUCH_EVERY_MS) is silent, whatever the lock TTL.
+ */
+export const ORDERING_SILENT_MS = 3 * 60_000;
+
 const LIVE = `SELECT 1 FROM staff_sessions s WHERE s.device_id = ? AND s.staff_id = ? AND s.kind IN ('staff','station') AND s.ended_at IS NULL LIMIT 1`;
 
 function silentOnes(db: Database.Database, now: number): Array<[string, OrderingPresence]> {
   const store = orderingOf(db);
   if (store.size === 0) return [];
-  const ttl = branchConfig()?.engine_settings.table_lock_ttl_ms ?? null;
   const live = db.prepare(LIVE);
-  return [...store].filter(([, o]) => (ttl !== null && now - o.seen_at > ttl) || live.get(o.device_id, o.staff_id) === undefined).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  return [...store].filter(([, o]) => now - o.seen_at > ORDERING_SILENT_MS || live.get(o.device_id, o.staff_id) === undefined).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
 }
 
 /** due: a presence gone silent (0 statements while nobody is ordering; ≤ 1 per presence) */

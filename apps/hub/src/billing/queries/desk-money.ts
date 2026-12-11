@@ -82,6 +82,16 @@ const isManager = (directory: StaffDirectory, staffId: string | null): boolean =
 
 // ------------------------------------------------------------------------------------------------ to-verify
 
+/** DB-5: the payments of the day session (R-85: a date may hold two; `opened_at` null = every shift of the date). */
+const DAY_SHIFT = `(s.business_date = @day AND (@opened_at IS NULL OR s.opened_at >= @opened_at))`;
+/** ⚠️ 05 v1.0.65 QA10-6: a shift of an EARLIER day session — an earlier date, or the same date's earlier session (a day
+ *  closed and started again on one date, R7-8) */
+const EARLIER_SHIFT = `(s.business_date < @day OR (s.business_date = @day AND @opened_at IS NOT NULL AND s.opened_at < @opened_at))`;
+const LIVE_UNVERIFIED = `bp.verify_state IS NOT NULL AND bp.removed_at IS NULL AND (pv.outcome IS NULL OR pv.outcome = 'flagged')`;
+/** ⚠️ 05 v1.0.81 QA21-2: still to verify, from this day session or any earlier one — To verify (its open rows), the
+ *  Manager tools tile badge and the X / Z `unverified` block (the day-close checklist) all read this one scope */
+const TO_VERIFY_SCOPE = `${LIVE_UNVERIFIED} AND (${DAY_SHIFT} OR ${EARLIER_SHIFT})`;
+
 // ⚠️ 05 v1.0.50 S5: + not_received (the payment stays, marked)
 export const TO_VERIFY_STATES = ['unverified', 'flagged', 'verified', 'not_received', 'all'] as const;
 const BusinessDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -111,22 +121,30 @@ export interface ToVerifyRow {
   at: number | null;
   /** ⚠️ 05 v1.0.59 QA7-11 (R7-22; additive, R29): the payment's shift is closed — a Not received now is an After close line */
   shift_closed: boolean;
+  /** ⚠️ 05 v1.0.81 QA21-2 (additive, R29): an earlier business day's payment still to verify — that day's date; absent = this day */
+  from_business_date?: string;
 }
 
-// 1. The page: the day's live static QR `in` payments in `state`, oldest first, after the cursor; the bill's scope,
-// its seating's table and its key; the reference; the answer.
+// 1. The page: the business day's live static QR `in` payments in `state`, oldest first, after the cursor; the bill's
+// scope, its seating's table and its key; the reference; the answer.
+// ⚠️ 05 v1.0.81 QA21-2 (MAJOR): the day is the business day SESSION (DAY_SHIFT, as the X / Z), never `business_date =`
+// alone, and a payment of ANY earlier day session still to verify (no answer, or flagged) stays on the list until it
+// is ticked (TO_VERIFY_SCOPE — the same scope the X / Z `unverified` block reads, so the tile badge, this list and the
+// day-close checklist name one set). A day closed at 00:14 and Day 2 started on the next date lost Day 1's Raast.
 const TO_VERIFY = `
 SELECT bp.payment_id, bp.bill_id, bp.mode_id, bp.amount_minor, bp.taken_by_staff_id, bp.added_at,
        r.reference, pv.outcome, pv.by_staff_id, pv.at,
        b.scope, b.table_key, st.primary_table_id, s.closed_at IS NOT NULL AS shift_closed,
-       ${SEATING_TABLES_JSON('b.seating_id')} AS table_ids
+       ${SEATING_TABLES_JSON('b.seating_id')} AS table_ids,
+       CASE WHEN ${DAY_SHIFT} THEN NULL ELSE s.business_date END AS from_business_date
   FROM bill_payments bp
   JOIN shifts s ON s.shift_id = bp.shift_id
   JOIN bills b ON b.bill_id = bp.bill_id
   LEFT JOIN seatings st ON st.seating_id = b.seating_id
   LEFT JOIN payment_references r ON r.payment_id = bp.payment_id
   LEFT JOIN payment_verifications pv ON pv.payment_id = bp.payment_id
- WHERE bp.verify_state IS NOT NULL AND bp.removed_at IS NULL AND s.business_date = @day
+ WHERE bp.verify_state IS NOT NULL AND bp.removed_at IS NULL
+   AND (${DAY_SHIFT} OR (${TO_VERIFY_SCOPE}))
    AND (@own IS NULL OR s.staff_id = @own)
    AND (@state = 'all' OR (@state = 'unverified' AND pv.outcome IS NULL) OR pv.outcome = @state)
    AND (@after_at IS NULL OR bp.added_at > @after_at OR (bp.added_at = @after_at AND bp.payment_id > @after_id))
@@ -149,6 +167,7 @@ interface ToVerifySqlRow {
   shift_closed: 0 | 1;
   /** ⚠️ 05 v1.0.74 QA16 NIT: the seating's tables (SEATING_TABLES_JSON) — a joined table reads "T11 + T10" */
   table_ids: string | null;
+  from_business_date: string | null;
 }
 
 // 2. The root order (earliest placed) of each key bill on the page: token / date / plate for the identifier (§6.2).
@@ -181,10 +200,14 @@ export function toVerify(ctx: QueryCtx, q: z.infer<typeof ToVerifyQuery>): { dat
   if (!manager) requireTakePayment(ctx.directory, staffId);
   if (ctx.page.limit > 100) throw new DomainError('VALIDATION_FAILED', { issues: [{ path: 'limit', message: 'limit must be at most 100' }] });
   const after = decodeCursor(ctx.page.cursor);
-  const day = q.business_date ?? ctx.state.business_day?.business_date ?? null;
+  // the business day: the open one, else the last closed one (state keeps it with `closed_at` set) — never the calendar day
+  const bd = ctx.state.business_day;
+  const day = q.business_date ?? bd?.business_date ?? null;
   if (day === null || ctx.branchConfig === null) return { data: { payments: [] }, meta: { next_cursor: null } };
   const rows = ctx.db.prepare(TO_VERIFY).all({
     day,
+    // ⚠️ 05 v1.0.81 QA21-2: the day SESSION (a second session on one date starts after the first one's payments)
+    opened_at: bd !== null && bd.business_date === day ? bd.opened_at : null,
     own: manager ? null : staffId,
     state: q.state ?? 'unverified',
     after_at: after?.a ?? null,
@@ -220,6 +243,7 @@ export function toVerify(ctx: QueryCtx, q: z.infer<typeof ToVerifyQuery>): { dat
       by_name: nameOf(r.by_staff_id),
       at: r.at,
       shift_closed: r.shift_closed === 1,
+      ...(r.from_business_date === null ? {} : { from_business_date: r.from_business_date }),
     };
   });
   const last = page.at(-1);
@@ -272,7 +296,6 @@ export const afterCloseOfShift = (shift: string): string =>
         AND acs.closed_at IS NOT NULL AND acv.at > acs.closed_at
       ORDER BY acv.at, acp.payment_id) y)`;
 
-const LIVE_UNVERIFIED = `bp.verify_state IS NOT NULL AND bp.removed_at IS NULL AND (pv.outcome IS NULL OR pv.outcome = 'flagged')`;
 
 const SHIFT_UNVERIFIED = `
 SELECT COUNT(*) AS count, COALESCE(SUM(bp.amount_minor), 0) AS amount_minor
@@ -286,11 +309,6 @@ export function unverifiedOfShift(db: Database.Database, shift_id: string): { co
 
 // ------------------------------------------------------------------------------------------------ card settlement
 
-/** DB-5: the payments of the day session (R-85: a date may hold two; `opened_at` null = every shift of the date). */
-const DAY_SHIFT = `s.business_date = @day AND (@opened_at IS NULL OR s.opened_at >= @opened_at)`;
-/** ⚠️ 05 v1.0.65 QA10-6: a shift of an EARLIER day session — an earlier date, or the same date's earlier session (a day
- *  closed and started again on one date, R7-8) */
-const EARLIER_SHIFT = `(s.business_date < @day OR (s.business_date = @day AND @opened_at IS NOT NULL AND s.opened_at < @opened_at))`;
 
 // ⚠️ 05 v1.0.50 S1 (replaces the per-machine totals and the stray-charge union of v1.0.48): Σ net live payments of the
 // day session per card METHOD (a `card`-kind mode). One statement.
@@ -339,7 +357,7 @@ SELECT 'unv' AS src, bp.payment_id AS a, bp.mode_id AS b, bp.taken_by_staff_id A
        -- one date are told apart by it)
        CASE WHEN ${DAY_SHIFT} THEN NULL ELSE (SELECT MIN(z.z_no) FROM z_reports z WHERE z.business_date = s.business_date AND z.issued_at >= s.opened_at) END AS f
   FROM bill_payments bp JOIN shifts s ON s.shift_id = bp.shift_id LEFT JOIN payment_verifications pv ON pv.payment_id = bp.payment_id
- WHERE ${LIVE_UNVERIFIED} AND (${DAY_SHIFT} OR ${EARLIER_SHIFT})
+ WHERE ${TO_VERIFY_SCOPE}
 UNION ALL
 SELECT 'pos', mode_id, NULL, NULL, pos_total_minor, NULL, NULL, NULL FROM (${CARD_TOTALS})
 UNION ALL

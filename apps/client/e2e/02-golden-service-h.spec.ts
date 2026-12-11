@@ -63,8 +63,40 @@ test('[golden service 31 · QA19-4] after a Pass hand-over the tile and the shee
     await expect.poll(async () => (await tileOf(request, bilal, table)).ready_units, `${table} handed: nothing waits at the Pass`).toBe(0);
     // one state: the tile is not Food ready, and the sheet never says "take it now"
     await expect.poll(() => tileText(t, table), `QA19-4: ${table}'s tile after the hand-over`).not.toContain('Food ready');
-    await sheetSays(t, table, { want: 'Food together at', not: ['Food ready at the pass', 'Take it now'] });
+    // ⚠️ 02a v1.1.29 DN-86 (QA21-4): handed over = "With you · serve now" on both (was "Cooking · Food 12:02")
+    await expect.poll(() => tileText(t, table), `QA21-4: ${table}'s tile reads With you`).toContain('With you serve now');
+    await sheetSays(t, table, { want: 'With you · serve now', not: ['Food ready at the pass', 'Take it now', 'Cooking'] });
   }
+});
+
+// ⚠️ 02a v1.1.29 DN-86 (QA21-4 MAJOR): T1 — round 1 handed over at the Pass while round 2 still cooks. The QA saw the tile
+// "Cooking · Food 12:07" and the sheet "3 of 4 ready · Take these now". Both now read "With you · 1 round cooking".
+test('[golden service 35 · QA21-4] round 1 handed over while round 2 cooks: tile and sheet both "With you · 1 round cooking"', async ({ request }) => {
+  const t = screens['tablet1']!.page;
+  const pass = screens['pass']!.page;
+  const bbq = screens['kds:bbq']!.page;
+  const table = 'T4';
+  await openFree(t, table);
+  await ui.startRound(t, 2);
+  await ui.addItem(t, 'Malai Boti', 2);
+  await ui.send(t);
+  await minutes(1);
+  await ui.cook(bbq, table, 'Malai Boti');
+  await ui.passReady(pass, table);
+  await expect.poll(async () => (await tileOf(request, bilal, table)).ready_units, `${table} ready at the Pass`).toBe(2);
+  // round 2, then the Pass hands round 1 over
+  await ui.openTable(t, table, floorOf(table));
+  await ui.startRound(t);
+  await ui.addItem(t, 'Malai Boti', 1);
+  await ui.send(t);
+  await expect.poll(async () => (await tileOf(request, bilal, table)).cooking_rounds, `${table}: round 2 cooks`).toBe(1);
+  const card = ui.passCard(pass, table).first();
+  await card.getByRole('button', { name: 'Hand over' }).click();
+  await pass.locator('.dlg[role="dialog"] .rcv', { hasText: 'Bilal' }).click();
+  await expect(pass.locator('.dlg[role="dialog"] .rcvs')).toHaveCount(0);
+  await expect.poll(async () => (await tileOf(request, bilal, table)).handed_units, `${table}: 2 handed`).toBe(2);
+  await expect.poll(() => tileText(t, table), `QA21-4: ${table}'s tile`).toContain('With you 1 round cooking');
+  await sheetSays(t, table, { want: 'With you · 1 round cooking', not: ['of 3 ready', 'Take these now'] });
 });
 
 /** Owais's tablet again, this time behind the network helper (the golden tablet 2 closed first: one page per device) */

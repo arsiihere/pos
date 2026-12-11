@@ -1,6 +1,6 @@
 // owned by lane T, task 27a3 (was the W0.6 stub)
 import { useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { currentBillOrders } from './current-bill';
+import { currentBillOrders, paidStillCooking } from './current-bill';
 import { t } from '../../../../i18n';
 import { fill } from '../../../../i18n/en';
 import { timeText } from '../../../alerts/labels';
@@ -165,13 +165,21 @@ export const OrdersPart = ({ seating_id, table_ids, primary_table_id, mine, onRo
   const names = table_ids.map((id) => tiles.find((x) => x.table_id === id)?.name ?? null).filter((x): x is string => x !== null);
   const primaryTile = tiles.find((x) => x.table_id === primary_table_id);
   const paidHere = primaryTile !== undefined && primaryTile.seating_id === seating_id && paidState(primaryTile) !== null;
+  // ⚠️ 02b v1.0.56 DN-B77 (QA21-30): the seating's bills were returned in full (02a DN-58's `refunded`)
+  const refundedHere = paidHere && primaryTile !== undefined && primaryTile.refunded === true;
   const ident = names.length > 0 ? names.join(' + ') : (tiles.find((x) => x.table_id === primary_table_id)?.name ?? '—');
   const caught = shell.live.part('orders') as OrdersCatchUp | undefined;
   const slips = caught?.open_slips === undefined && liveSlips === null ? undefined : [...(caught?.open_slips ?? []).filter((s) => !(liveSlips ?? []).some((x) => x.alert_id === s.alert_id)), ...(liveSlips ?? [])];
 
   // 02b v1.0.21 §8 (STAB-5): a split line's parts show as one row per stage (groupParts); the commands name the parts
   // ⚠️ 02b v1.0.41 QA7-7 (R7-7): only the CURRENT bill's orders — a paid bill's rounds never show beside the new bill's
-  const orders = useMemo(() => currentBillOrders(body?.orders ?? []).sort((a, b) => a.placed_at - b.placed_at).map((o) => ({ ...o, lines: groupParts(o.lines) })), [body]);
+  // ⚠️ 02b v1.0.56 DN-B74 (QA21-13): plus an earlier paid round whose food is still to come (marked Paid, never counted)
+  const orders = useMemo(
+    () => [...currentBillOrders(body?.orders ?? []), ...paidStillCooking(body?.orders ?? [])].sort((a, b) => a.placed_at - b.placed_at).map((o) => ({ ...o, lines: groupParts(o.lines) })),
+    [body],
+  );
+  const billCount = useMemo(() => currentBillOrders(body?.orders ?? []).length, [body]);
+  const paidEarlier = useMemo(() => new Set(paidStillCooking(body?.orders ?? []).map((o) => o.order_id)), [body]);
   // the hub's seating total while the seating has one bill (DB-41 and all); after a paid bill, the current bill's lines
   const shownTotal = useMemo(() => (body === null ? 0 : body.orders.every((x) => !x.billed) ? body.total_minor : billTotalOf(currentBillOrders(body.orders))), [body]);
   // 04 §8 Pending tag: pending-voids with every read of the seating's orders. ⚠️ 05 v1.0.47 QA-24 (F21, DB-41): the
@@ -285,7 +293,7 @@ export const OrdersPart = ({ seating_id, table_ids, primary_table_id, mine, onRo
             fill(t('tv.updated'), { time: timeText(readAt, offset) })
           ) : body !== null && orders.length > 0 ? (
             <>
-              {fill(t('tv.n_orders'), { n: String(orders.length) })}
+              {fill(t('tv.n_orders'), { n: String(billCount) })}
               {/* ⚠️ 02a v1.1.15 DN-22: the U3 sheet shows the total under the rounds ("Bill so far") */}
               {!u3 && (
                 <>
@@ -325,6 +333,8 @@ export const OrdersPart = ({ seating_id, table_ids, primary_table_id, mine, onRo
           controls={controls(o)}
           below={below}
           forceOpen={forced === o.order_id}
+          paidEarlier={paidEarlier.has(o.order_id)}
+          refunded={refundedHere}
           // ⚠️ 02b v1.0.38 S6b: Send on a held round (queued like any command; the frame re-reads the rounds)
           onSendHeld={(order_id) => void shell.enqueue('SendHeldOrder', { order_id }, { label: `${t(o.held_after === 'karahi' ? 'dn.held.send_naan' : 'dn.held.send_now')} · ${fill(t('order.round'), { n: String(numberOf.get(order_id) ?? 0) })}` }).then(() => reread())}
         />

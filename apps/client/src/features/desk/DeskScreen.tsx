@@ -3,7 +3,7 @@ import type { HubError } from '../../api/hub-admin';
 import { createLatest } from '../../api/net';
 import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
-import { billingErrorKey, CARD_CODE_PATTERN, refusalName } from '../billing/errors';
+import { billingErrorKey, CARD_CODE_PATTERN, refusalName, returnableUnits } from '../billing/errors';
 import { dt, DtText, TText, type DeskKey } from './i18n';
 import { Chip, Ico, Money, Num, off, Rs, Sec, Tm } from './parts';
 import { BillRow, idName, Rail, rowKey, shownId, type RailSeg } from './Rail';
@@ -12,7 +12,7 @@ import { DOC_CHECK_MS } from '../print/follow';
 import { methodName, OpenShiftCard, paidParts, PayCard, PayCash, PayDone, PayFrozen, PayMixed, PayPick, PayQr, PaySettled, PayShell, followReceipt, receiptStateOf, walletName, type MethodTotals, type ReceiptState } from './PayCol';
 import { createDeskKeys, KEY_LOCK_MS, SCAN_FLUSH_MS, type DeskKeyAction, type DeskMethod, type DeskPhase } from './keymap';
 import { clockText, majorOf, minorOf, mmss, money } from './format';
-import { searchGiveBacks, bestMatch, billPaidMinor, cardModes, refundedInFull, dueAt, groupRows, hubSearchQ, modeOf, openSplit, paidBillMinor, paidOn, referenceOk, searchRows, stableOrder, summaryOf, walletModes } from './model';
+import { searchGiveBacks, bestMatch, billPaidMinor, cardModes, refundedInFull, dueAt, groupRows, hubSearchQ, modeOf, openSplit, paidBillMinor, receiptSplit, receiptsOf, receiptsWithLeft, paidOn, referenceOk, searchRows, stableOrder, summaryOf, walletModes } from './model';
 import type { DeskBill, DeskData, DeskRow, DeskShift, DeskShow, PaymentModeRow } from './data/types';
 import type { HubResult } from '../../api/hub-admin';
 import { THANKS_MS } from '../staff/orders/customer-display/channel';
@@ -131,6 +131,8 @@ type FlowWait = {
   sent_to?: string[];
   /** ⚠️ 05 v1.0.61 QA8-5 (R8-5): the bill it was asked for — only that bill's sheet shows the wait */
   bill_id?: string;
+  /** ⚠️ 05 v1.0.81 QA21-1: Whole bill on a split bill — the other receipts' requests, waited on after this one */
+  more?: string[];
   /** ⚠️ 05 v1.0.61 QA8-4 (R8-4): how it ended without a yes ("Rejected by Imran"), kept until the sheet closes */
   end?: Exclude<WaitEnd, null>;
 } | null;
@@ -188,6 +190,10 @@ const HOLD_BEAT_MS = 3_000;
 export const OUTAGE_CLOSE_MS = 10_000;
 /** ⚠️ 00 v1.16 CR-3 / CR-8: the frames of one commit arrive within a few ms — one re-read of the open bill per burst */
 export const LIVE_BURST_MS = 50;
+/** ⚠️ 05 v1.0.81 QA21-5 (MAJOR): a receipt the printer has not confirmed within this long is "Not printed" on the done
+ *  screen, which then stays (no jump to the next bill) until the cashier moves on — a printer gone from the network
+ *  takes the hub about a minute to give up; the cashier must know while the customer is still there */
+export const RECEIPT_CONFIRM_MS = 5_000;
 
 /** ⚠️ 05 v1.0.48 QB-12 (R2-2): a refused refund — the credit note is issued (written), only the money is not given back;
  *  never "Not paid — nothing was taken" */
@@ -196,6 +202,17 @@ const refundErrText = (e: HubError): ReactNode => {
   if (e.kind === 'api') {
     const key = billingErrorKey(e.code, e.details, { direction: 'out' });
     if (key !== 'errors.UNKNOWN') return `${head} · ${fill(t(key), { name: refusalName(e.details) })}`;
+  }
+  return `${head} · ${dt('pay.err.retry')}`;
+};
+
+/** ⚠️ 05 v1.0.81 QA21-1: a refused return reads "Return not asked · Only 0 of this item can be returned" — the units
+ *  filled (never a raw "{units}"), never "Not paid — nothing was taken" */
+export const returnErrText = (e: HubError): ReactNode => {
+  const head = t('billing.desk.ret_err_title');
+  if (e.kind === 'api') {
+    const key = billingErrorKey(e.code, e.details, {});
+    if (key !== 'errors.UNKNOWN') return `${head} · ${fill(t(key), { name: refusalName(e.details), units: String(returnableUnits(e.details)) })}`;
   }
   return `${head} · ${dt('pay.err.retry')}`;
 };
@@ -380,6 +397,9 @@ export function DeskScreen(p: DeskScreenProps) {
   const approvedKeys = useRef<Set<string>>(new Set());
   const [paidRows, setPaidRows] = useState<DeskTodayRow[] | null>(null);
   const [paidRow, setPaidRow] = useState<DeskTodayRow | null>(null);
+  // ⚠️ 05 v1.0.81 QA21-1 (BLOCKER): the receipt tapped on a paid (split) bill — every per-receipt action takes it
+  const [paidInv, setPaidInv] = useState<string | null>(null);
+  const [retInit, setRetInit] = useState<Record<string, number> | undefined>(undefined);
   const [flowWait, setFlowWait] = useState<FlowWait>(null);
   // ⚠️ 05 v1.0.61 QA8-4: an ended wait ("Rejected by Imran") lives until its sheet closes
   useEffect(() => {
@@ -1068,9 +1088,18 @@ export function DeskScreen(p: DeskScreenProps) {
   useEffect(() => {
     if (seg === 'paid') void refreshPaid();
   }, [seg, q, refreshPaid]);
+  // ⚠️ 05 v1.0.81 QA21-5: while a Paid row says Not printed the list is read again (DOC_CHECK_MS), so a late print clears it
+  const paidUnprinted = seg === 'paid' && (paidRows ?? []).some((r) => r.invoices.some((iv) => iv.receipt_not_printed === true));
+  const refreshPaidRef = useRef(refreshPaid);
+  refreshPaidRef.current = refreshPaid;
+  useEffect(() => {
+    if (!paidUnprinted) return;
+    const id = setInterval(() => void refreshPaidRef.current(), DOC_CHECK_MS);
+    return () => clearInterval(id);
+  }, [paidUnprinted]);
   // ⚠️ 05 v1.0.50 QD-13 (R3-19): a paid bill's wallet payments — their reference and to-verify state (one read)
   const [paidVerify, setPaidVerify] = useState<Record<string, { reference: string | null; state: VerifyState }>>({});
-  const openPaid = async (r: DeskTodayRow): Promise<boolean> => {
+  const openPaid = async (r: DeskTodayRow, invoice_id?: string): Promise<boolean> => {
     const ticket = opening.current.next(); // CR-5
     selGen.current += 1;
     const b = await data.bill({ bill_id: r.bill_id }, { signal: ticket.signal });
@@ -1085,6 +1114,7 @@ export function DeskScreen(p: DeskScreenProps) {
     setBill(b.data);
     setSelKey(`paid:${r.bill_id}`);
     setPaidRow(r);
+    setPaidInv(invoice_id ?? null); // ⚠️ 05 v1.0.81 QA21-1
     setOpenedAt(p.now());
     setDone(null);
     resetPay();
@@ -1152,8 +1182,10 @@ export function DeskScreen(p: DeskScreenProps) {
     if (b.ok && gen === selGen.current) setBill(b.data); // CR-5
     await refreshPaid();
   };
+  // ⚠️ 05 v1.0.81 QA21-1: Print again prints THE RECEIPT TAPPED (QAS000019's row prints QAS000019, never QAS000018)
+  const paidInvoice = paidRow === null ? undefined : (paidRow.invoices.find((x) => x.invoice_id === paidInv) ?? paidRow.invoices[0]);
   const reprint = async () => {
-    const inv = paidRow?.invoices[0];
+    const inv = paidInvoice;
     if (inv === undefined) return;
     await data.printBillDocument({ doc: 'receipt', ref_id: inv.invoice_id });
     await refreshPaid();
@@ -1167,12 +1199,13 @@ export function DeskScreen(p: DeskScreenProps) {
     showToast({ node: (<><Ico n="print" /> {fill(t('billing.desk.credit_reprinted'), { ref })}</>), tone: 'ok' });
     await refreshPaid();
   };
-  const raised =(kind: 'reopen' | 'return' | 'petty' | 'settle' | 'drop', alert_id: string, sent_to?: string[]) => {
+  const raised =(kind: 'reopen' | 'return' | 'petty' | 'settle' | 'drop', alert_id: string, sent_to?: string[], more?: string[]) => {
     // ⚠️ 05 v1.0.61 QA8-5 (R8-5): a bill request (reopen, return) keeps its bill — the wait shows on that bill only, and
     // the waiting list names it ("Token 7 · Reopen bill · Ali")
     const onBill = (kind === 'reopen' || kind === 'return') && paidRow !== null ? paidRow.bill_id : undefined;
     if (onBill !== undefined && bill !== null) reqBill.current.set(alert_id, idName(bill.identifier));
-    setFlowWait({ kind, alert_id, at: p.now(), ...(sent_to !== undefined ? { sent_to } : {}), ...(onBill !== undefined ? { bill_id: onBill } : {}) });
+    if (onBill !== undefined && bill !== null) for (const m of more ?? []) reqBill.current.set(m, idName(bill.identifier));
+    setFlowWait({ kind, alert_id, at: p.now(), ...(sent_to !== undefined ? { sent_to } : {}), ...(onBill !== undefined ? { bill_id: onBill } : {}), ...(more !== undefined && more.length > 0 ? { more } : {}) });
     void loadMine();
   };
   // DU-19: the dock's Petty cash / Open drawer, the drop banner
@@ -1286,15 +1319,27 @@ export function DeskScreen(p: DeskScreenProps) {
     setFlow(null);
     await rereadPaid();
   };
+  // ⚠️ 05 v1.0.81 QA21-1 (BLOCKER): the return is asked of THE RECEIPT TAPPED; Whole bill on a split bill asks 'all' of
+  // every receipt with something left (one manager answer each; the give-backs follow one by one)
   const doReturn = async (a: ReturnAsk) => {
-    if (p.flows === undefined || paidRow === null) return;
-    const inv = paidRow.invoices[0];
+    if (p.flows === undefined || paidRow === null || bill === null) return;
+    const inv = paidInvoice;
     if (inv === undefined) return;
+    const { all_receipts, ...ask } = a;
+    const ids = all_receipts === true ? [inv.invoice_id, ...receiptsWithLeft(bill).map((x) => x.invoice!.invoice_id).filter((x) => x !== inv.invoice_id)] : [inv.invoice_id];
     setFlowBusy(true);
-    const r = await p.flows.returnFromInvoice({ invoice_id: inv.invoice_id, ...a });
+    const alerts: string[] = [];
+    for (const invoice_id of ids) {
+      const r = await p.flows.returnFromInvoice({ invoice_id, ...ask });
+      if (!r.ok) {
+        setFlowBusy(false);
+        if (alerts.length > 0) raised('return', alerts[0]!, undefined, alerts.slice(1));
+        return setFlowErr(returnErrText(r.error));
+      }
+      alerts.push(r.data.pending.alert_id);
+    }
     setFlowBusy(false);
-    if (!r.ok) return setFlowErr(errText(r.error));
-    raised('return', r.data.pending.alert_id);
+    raised('return', alerts[0]!, undefined, alerts.slice(1));
   };
   /** ⚠️ 05 v1.0.61 QA8-5 (R8-5): the minutes a sheet's request has waited — only for its own kind, and for a bill
    *  request only on its own bill (another bill's sheet is fresh) */
@@ -1312,6 +1357,7 @@ export function DeskScreen(p: DeskScreenProps) {
   const withdraw = async () => {
     if (p.flows === undefined || flowWait === null) return;
     const r = await p.flows.withdrawRequest(flowWait.alert_id);
+    for (const m of flowWait.more ?? []) await p.flows.withdrawRequest(m); // ⚠️ 05 v1.0.81 QA21-1: the whole ask
     if (r.ok) setFlowWait(null);
   };
   // the manager answered on their phone: re-read (a live frame, or every 5 s while a request waits)
@@ -1327,7 +1373,9 @@ export function DeskScreen(p: DeskScreenProps) {
       void loadMine();
       return;
     }
-    setFlowWait(null);
+    // ⚠️ 05 v1.0.81 QA21-1: Whole bill on a split bill — the next receipt's request is waited on (the give-back of this
+    // one shows now; the next follows when its answer comes)
+    setFlowWait(w.more !== undefined && w.more.length > 0 ? { ...w, alert_id: w.more[0]!, more: w.more.slice(1), at: p.now() } : null);
     if (w.kind === 'fixcode' && w.fix) return void refix(w.fix);
     setFlow(null);
     if (w.kind === 'petty' || w.kind === 'settle' || w.kind === 'drop') return void loadShift();
@@ -1490,6 +1538,8 @@ export function DeskScreen(p: DeskScreenProps) {
     await rereadPaid();
   };
   const fBill = bill === null ? null : asFlowBill(bill);
+  // ⚠️ 05 v1.0.81 QA21-1: the done screen's receipt — the split whose invoice the pay just issued (by its number)
+  const doneInvoice = done === null || bill === null ? null : (bill.splits.find((x) => x.invoice?.invoice_ref === done.invoiceRef)?.invoice ?? null);
   // ⚠️ 05 v1.0.50 S7: removing the service charge from this bill is a manager request like a discount — always asks why
   // (reason + note), before or after the check bill; the cashier never adds it (the branch's setting does)
   const [svcAsk, setSvcAsk] = useState<{ reason: string | null; note: string } | null>(null);
@@ -1843,6 +1893,19 @@ export function DeskScreen(p: DeskScreenProps) {
       (st) => setDone((d) => (d !== null && d.ref === doneRef && st.state !== 'ok' ? { ...d, printed: st } : d)),
     );
   }, [receiptOpen, doneRef, data]);
+  // ⚠️ 05 v1.0.81 QA21-5: no printer's word within RECEIPT_CONFIRM_MS of Paid → "Not printed · <printer>" (the follow goes
+  // on: a late print still turns it "Printed on <printer>")
+  const donePrinting = done !== null && done.printed.state === 'ok' ? done.at : null;
+  useEffect(() => {
+    if (donePrinting === null) return;
+    const id = setTimeout(
+      () => setDone((d) => (d !== null && d.at === donePrinting && d.printed.state === 'ok' ? { ...d, printed: { state: 'failed', error: 'unconfirmed', printer: d.printed.printer ?? null } } : d)),
+      Math.max(0, RECEIPT_CONFIRM_MS - (p.now() - donePrinting)),
+    );
+    return () => clearTimeout(id);
+  }, [donePrinting]);
+  const printedRef = useRef<ReceiptState['state'] | null>(null);
+  printedRef.current = done?.printed.state ?? null;
 
   const checkReceiptRef = useRef(checkReceipt);
   checkReceiptRef.current = checkReceipt;
@@ -1903,6 +1966,12 @@ export function DeskScreen(p: DeskScreenProps) {
     const due = () => Math.max(0, 3000 - (p.now() - doneAt), JUMP_STILL_MS - (p.now() - pointerAtRef.current));
     const tick = () => {
       if (stayRef.current) return;
+      // ⚠️ 05 v1.0.81 QA21-5: never on to the next bill while the receipt is unconfirmed; Not printed stays
+      if (printedRef.current === 'failed') return;
+      if (printedRef.current === 'ok' && due() === 0) {
+        id = setTimeout(tick, 250);
+        return;
+      }
       const wait = due();
       if (wait > 0) id = setTimeout(tick, wait);
       else goNextRef.current();
@@ -2061,7 +2130,11 @@ export function DeskScreen(p: DeskScreenProps) {
           if (best.tab === 'pay') {
             setSeg('pay');
             void openBill(refOf(best.row), rowKey(best.row)).then((b) => b === null && failed());
-          } else void openPaid(best.row).then((ok) => !ok && failed());
+          } else {
+            // ⚠️ 05 v1.0.81 QA21-1: a receipt number opens THAT receipt of a split bill
+            const inv = (best.row as DeskTodayRow).invoices?.find((x) => x.invoice_ref.toLowerCase() === q.trim().toLowerCase())?.invoice_id;
+            void openPaid(best.row as DeskTodayRow, inv).then((ok) => !ok && failed());
+          }
           return;
         }
         if (seg === 'paid' && p.flows !== undefined) {
@@ -2145,7 +2218,8 @@ export function DeskScreen(p: DeskScreenProps) {
         return;
       case 'print_again':
         if (paidRow !== null) return void reprint();
-        if (done !== null && bill?.splits[0]?.invoice) void data.printBillDocument({ doc: 'receipt', ref_id: bill.splits[0].invoice.invoice_id });
+        // ⚠️ 05 v1.0.81 QA21-1: the done screen's receipt is the one just paid (a split's own), never the first split's
+        if (done !== null && doneInvoice !== null) void data.printBillDocument({ doc: 'receipt', ref_id: doneInvoice.invoice_id });
         return;
       case 'scan':
         void data.billByCode(a.code).then(async (r) => {
@@ -2271,7 +2345,8 @@ export function DeskScreen(p: DeskScreenProps) {
     card_minor: takenBy('card'),
     wallet_minor: wallets.length === 0 ? null : takenBy('static_qr'),
     unverified: shift !== null && shift !== 'none' && shift.unverified.count > 0 ? shift.unverified : null,
-    bills: shift !== null && shift !== 'none' ? shift.bills_count : null,
+    // ⚠️ 05 v1.0.81 QA21-35: bills, one each (a bill split in 2 is 1, as the day report); the Paid tab keeps its rows
+    bills: shift !== null && shift !== 'none' ? (shift.paid_bills_count ?? shift.bills_count) : null,
     // ⚠️ 00 v1.16 CR-9 (QA14-16): not read yet → "—", never "Rs 0"
     due_minor: read === 'loading' ? null : rows.reduce((a, r) => a + r.due_minor, 0),
   };
@@ -2338,7 +2413,10 @@ export function DeskScreen(p: DeskScreenProps) {
         offline={offline}
         onReprint={() => void reprint()}
         onReprintCredit={(id) => void reprintCredit(id)}
-        onReturn={() => (setFlowErr(null), setFlow({ kind: 'return' }))}
+        onReturn={() => (setFlowErr(null), setRetInit(undefined), setFlow({ kind: 'return' }))}
+        invoiceId={paidInv}
+        // ⚠️ 05 v1.0.81 QA21-1: the rest of an equal split's line, on its own receipt
+        onReturnShare={(invoice_id, initial) => (setFlowErr(null), setPaidInv(invoice_id), setRetInit(initial), setFlow({ kind: 'return' }))}
         onReopen={() => (setFlowErr(null), setFlow({ kind: 'reopen' }))}
         onScreen={p.flows?.showBillOnScreen === undefined ? null : () => p.flows?.showBillOnScreen?.(paidRow.bill_id)}
         verify={paidVerify}
@@ -2409,15 +2487,15 @@ export function DeskScreen(p: DeskScreenProps) {
         gave={done.gave}
         change={done.change}
         invoiceRef={done.invoiceRef}
-        fiscalNumber={bill?.splits[0]?.invoice?.fiscal_number ?? done.fiscal}
-        fiscalNotNeeded={bill?.splits[0]?.invoice?.fiscal_state === 'not_required' || done.fiscalNotNeeded === true}
+        fiscalNumber={doneInvoice?.fiscal_number ?? done.fiscal}
+        fiscalNotNeeded={doneInvoice?.fiscal_state === 'not_required' || done.fiscalNotNeeded === true}
         code={done.code}
         printed={done.printed}
         kitchenNotPrinted={(bill?.not_printed ?? []).map((x) => x.printer_name)}
         next={n === null ? null : idName(n.identifier)} // ⚠️ 05 v1.0.74 QA16 NIT: "Next bill: Token 9", never "#9"
         nextNone={n === null && allHeldElsewhere() ? t('billing.desk.next_all_held') : null} // ⚠️ 05 v1.0.74 QA16-6
         waitChange
-        nextIn={stayOnPaid ? null : Math.max(1, 3 - Math.floor((now - done.at) / 1000))}
+        nextIn={stayOnPaid || done.printed.state === 'failed' ? null : Math.max(1, 3 - Math.floor((now - done.at) / 1000))}
         onPrintTo={() => undefined}
         onReprint={() => act.current({ kind: 'print_again' })}
         onNext={goNext}
@@ -2614,6 +2692,7 @@ export function DeskScreen(p: DeskScreenProps) {
       <IdleCol banner={pre} />
     ) : (
       <BillCol
+        receipts={receiptsOf(bill)}
         frozen={frozen}
         // ⚠️ 05 v1.0.55 QA5-23 (R5-23): no "Held" tag once the bill is paid (the done screen shows the bill as it was)
         bill={withoutHeld(colBill, done !== null || paidRow !== null || bill.state === 'closed')}
@@ -2772,10 +2851,11 @@ export function DeskScreen(p: DeskScreenProps) {
                       // ⚠️ 05 v1.0.52 QA4-17 (R4-17, F14): the header counts what the tab counts (this shift's bills)
                       count={shift !== null && shift !== 'none' ? shift.bills_count : null}
                       selId={paidRow?.bill_id ?? null}
+                      selInv={paidInv}
                       // ⚠️ 05 v1.0.52 QA4-17 (R4-17): "Reopened" only on a bill really reopened (never a part-paid split bill)
                       reopenedIds={new Set(reopenedOpen && paidRow && (fBill?.reopen_count ?? 0) > 0 ? [paidRow.bill_id] : [])}
                       clock={clock}
-                      onPick={(r) => void openPaid(r)}
+                      onPick={(r, inv) => void openPaid(r, inv)}
                       // ⚠️ 05 v1.0.58 QA6-23 (R6-23): "n found" counts the open bills listed under it too ("0 found" sat
                       // above 2 results)
                       openCount={search?.hits.length ?? 0}
@@ -2890,7 +2970,7 @@ export function DeskScreen(p: DeskScreenProps) {
       {flow?.kind === 'reopen' && bill !== null && paidRow !== null && (
         <ReopenSheet
           bill={bill}
-          invoiceRef={paidRow.invoices[0]?.invoice_ref ?? ''}
+          invoiceRef={paidInvoice?.invoice_ref ?? ''}
           waitingMin={waitMinFor('reopen', paidRow.bill_id)}
           busy={flowBusy}
           err={flowErr}
@@ -2902,8 +2982,31 @@ export function DeskScreen(p: DeskScreenProps) {
       {flow?.kind === 'return' && bill !== null && paidRow !== null && (
         <ReturnSheet
           bill={bill}
-          invoiceRef={paidRow.invoices[0]?.invoice_ref ?? ''}
+          invoiceRef={paidInvoice?.invoice_ref ?? ''}
           paidMethod={paidMethod}
+          // ⚠️ 05 v1.0.81 QA21-1 (BLOCKER): the receipt tapped, its lines and its preview; Whole bill covers every receipt
+          receipt={receiptSplit(bill, paidInvoice?.invoice_id)}
+          {...(retInit !== undefined ? { initial: retInit } : {})}
+          {...(receiptsWithLeft(bill).length > 1
+            ? {
+                wholeBill: {
+                  refs: receiptsWithLeft(bill).map((x) => x.invoice!.invoice_ref),
+                  ...(p.flows?.returnPreview !== undefined
+                    ? {
+                        preview: async () => {
+                          let sum = 0;
+                          for (const x of receiptsWithLeft(bill)) {
+                            const r = await p.flows!.returnPreview!(x.invoice!.invoice_id, 'all');
+                            if (!r.ok) return null;
+                            sum += r.data.credit_minor;
+                          }
+                          return { credit_minor: sum };
+                        },
+                      }
+                    : {}),
+                },
+              }
+            : {})}
           waitingMin={waitMinFor('return', paidRow.bill_id)}
           busy={flowBusy}
           err={flowErr}
@@ -2911,10 +3014,10 @@ export function DeskScreen(p: DeskScreenProps) {
           onAsk={(a) => void doReturn(a)}
           onWithdraw={() => void withdraw()}
           modeName={modeName}
-          {...(p.flows?.returnPreview !== undefined && paidRow.invoices[0] !== undefined
+          {...(p.flows?.returnPreview !== undefined && paidInvoice !== undefined
             ? {
                 preview: async (lines) => {
-                  const r = await p.flows!.returnPreview!(paidRow.invoices[0]!.invoice_id, lines);
+                  const r = await p.flows!.returnPreview!(paidInvoice.invoice_id, lines);
                   return r.ok ? r.data : null;
                 },
               }

@@ -260,6 +260,19 @@ describe('[02b §8 Ordering screen] sheets', () => {
     }
   });
 
+  // ⚠️ 02b v1.0.56 DN-B75 (QA21-18): the kitchen note dialog opened with the focus on ✕ — typing was lost and Space
+  // closed it; the cursor is in the note, after its text
+  it('[02b v1.0.56 DN-B75, QA21-18] the note dialog opens with the cursor in the note, at its end; Space never closes it', () => {
+    const closed: number[] = [];
+    const m = mount();
+    m.render(<NoteSheet title="Kitchen note" max={80} initial="less" sheet={false} onSave={() => {}} onClose={() => closed.push(1)} />);
+    const area = m.container.querySelector('textarea')!;
+    expect(document.activeElement).toBe(area);
+    expect(area.selectionStart).toBe(4);
+    m.unmount();
+    expect(closed).toEqual([]);
+  });
+
   it('[02b Q-7] preselect(options by name) ticks matching choices; unmatched names stay unticked', () => {
     const config = cfg();
     const item = config.items.find((i) => i.item_id === 'I3')!;

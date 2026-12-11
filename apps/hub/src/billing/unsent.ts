@@ -71,11 +71,12 @@ export function fireHeldAtPay(ctx: CommandCtx, o: { order_type: string; order_id
   if (!unsentApplies(o.order_type)) return [];
   const state = ctx.state as Readonly<EngineState>;
   const ids = Object.values(state.lines).filter((l) => l.order_id === o.order_id).map((l) => l.order_item_id);
-  return firePaidNow(ctx, paidHeldLines(state, ids, ctx.clock.branchNow()));
+  // ⚠️ 03b v1.0.35 KQ21-10 (QA21-10): sent before the money is taken — `at_pay: true`, no PAID on the line or ticket
+  return firePaidNow(ctx, paidHeldLines(state, ids, ctx.clock.branchNow()), true);
 }
 
-/** One FireDispatched per station for `unsent`, `paid: true`, through the fires guard. */
-function firePaidNow(ctx: CommandCtx, unsent: readonly string[]): EventDraft[] {
+/** One FireDispatched per station for `unsent`, `paid: true` (+ `at_pay: true` from the pay prompt), through the fires guard. */
+function firePaidNow(ctx: CommandCtx, unsent: readonly string[], atPay = false): EventDraft[] {
   if (unsent.length === 0) return [];
   const now = ctx.clock.branchNow();
   const state = ctx.state as Readonly<EngineState>;
@@ -90,7 +91,7 @@ function firePaidNow(ctx: CommandCtx, unsent: readonly string[]): EventDraft[] {
     stream_id: station_id,
     event_type: 'FireDispatched',
     schema_version: 1,
-    payload: { station_id, order_item_ids: [...order_item_ids].sort(), load_id: null, due_at: now, reason: 'pulled', paid: true },
+    payload: { station_id, order_item_ids: [...order_item_ids].sort(), load_id: null, due_at: now, reason: 'pulled', paid: true, ...(atPay ? { at_pay: true } : {}) },
     ...env,
   }));
   // ⚠️ 03a v1.2.18 LN-5 (lead H-2): the paid fire runs the fires guard like every fire (a counter station's line is

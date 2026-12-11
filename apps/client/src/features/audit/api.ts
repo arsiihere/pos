@@ -19,11 +19,15 @@ export type AuditEntryView = Omit<AuditEntry, 'detail'> & {
   payment_mode_name?: string | null;
   /** ⚠️ 05 v1.0.50 QD-13 (R3-21): a petty advance row's recipient (directory name); null elsewhere; absent = older hub */
   advance_staff_name?: string | null;
+  /** ⚠️ 05 v1.0.81 QA21-31: a petty cash row's category name (its reason); null elsewhere */
+  category_name?: string | null;
   /** ⚠️ 05 v1.0.61 QA8-3 (R8-3): an explained difference's typed note (hub audit-log, additive) */
   note_text?: string | null;
   /** ⚠️ 05 v1.0.68 QA11-4 (R11-4): a Not received mark made after its payment's shift closed (null elsewhere; absent = older hub) */
   after_close?: boolean | null;
   /** ⚠️ 05 v1.0.62 QA9-3 (R9-3): a sign-off row's difference — signed amount, reason code, note (null elsewhere; absent = older hub) */
+  /** ⚠️ 05 v1.0.81 QA21-9: a void / removal / comp row's item (the order line's name); null elsewhere; absent = older hub */
+  item_name?: string | null;
   difference?: { variance_minor: number | null; reason_code: string | null; note_text: string | null; /** ⚠️ 05 v1.0.65 QA10-18 */ counted_at?: number | null } | null;
 };
 
@@ -52,6 +56,15 @@ export interface AuditPage {
 export interface AuditApi {
   auditLog(q: AuditQuery, cursor: string | null, limit?: number): Promise<HubResult<AuditPage>>;
   auditStaff(): Promise<HubResult<AuditStaffRow[]>>;
+  /** ⚠️ 05 v1.0.81 QA21-19: `GET /queries/business-day` — the default date is the business day (absent = an older shell) */
+  businessDay?(): Promise<HubResult<{ day: BusinessDayWindow | null }>>;
+}
+
+/** ⚠️ 05 v1.0.81 QA21-19: the open business day, else the last closed one (05 `business-day`) */
+export interface BusinessDayWindow {
+  business_date: string;
+  opened_at: number;
+  closed_at: number | null;
 }
 
 /** The query string of §6.5 (the hub's Zod: digits only, a de-duplicated comma list). */

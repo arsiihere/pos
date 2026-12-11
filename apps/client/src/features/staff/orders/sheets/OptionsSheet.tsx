@@ -24,6 +24,8 @@ import { TkIco } from '../takeaway/icons';
 export interface OptionsSheetProps {
   config: BranchConfig;
   inputs: AvailabilityInputs | null;
+  /** ⚠️ 02b v1.0.56 DN-B76 (QA21-25): false before Start day — the head shows no ready time (nothing can be sent) */
+  dayOpen?: boolean;
   /** 01c V20: the day-frozen sale unit (the stock mirror's), as the hub bills and checks the line */
   unitOf: UnitOf;
   /** one item, or the variants of a group (in sort order) */
@@ -187,7 +189,7 @@ export function OptionsSheet(p: OptionsSheetProps) {
     const unitWord = unit === 'g' ? 'kg' : 'L';
     return (
       <TkSheet onEnter={add} sheet={p.sheet} onClose={p.onClose}>
-        <TkSheetHead id="opt-t" name={vgTitle} sub={readyLine(p.config, p.inputs, item.item_id)} onClose={p.onClose} />
+        <TkSheetHead id="opt-t" name={vgTitle} sub={p.dayOpen === false ? null : readyLine(p.config, p.inputs, item.item_id)} onClose={p.onClose} />
         <div className="tk-sheet__b">
           {items.length > 1 && (
             <section>

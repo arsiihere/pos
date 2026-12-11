@@ -115,6 +115,19 @@ describe('[01d §3.12] labels', () => {
     expect(titleText(petty)).toBe('Petty cash · Approved by Imran');
   });
 
+  it('[05 v1.0.81 QA21-34] a bill request\'s result names the request, the bill and (signed in) the amount — never a bare "Request approved"', () => {
+    const lock = { kind_label_key: 'alert.request_result.lock', table_code: null, requester_name: 'Sana' };
+    const base = { ...view({ alert_id: 'R', kind: 'request_result', family: 'info', outcome: 'approved', lock }), by_name: 'Imran', request_label_key: 'alert.discount.lock' };
+    // the counter's inbox row: the result's card carries the request's bill and amount (01d v1.3.32)
+    const card = { ...base, card: { kind_label_key: 'alert.request_result.card', table_code: null, details: { identifier: '#4', amount: 50_000 } } };
+    expect(titleText(card)).toBe('Discount · Token 4 · Rs 500 · Approved by Imran');
+    expect(alertText(card)).toBe('Discount · Token 4 · Rs 500 · Approved by Imran');
+    // lock-only (no card): the request and the bill by its table, never an amount
+    const t12 = { ...base, lock: { ...lock, table_code: '12' }, request_label_key: 'alert.return_items.lock' };
+    expect(lockText(t12)).toBe('Return items · T12 · Approved by Imran');
+    for (const x of [card, t12]) expect(alertText(x)).not.toMatch(/^Request approved/);
+  });
+
   it('[01d §3.12] request_result: one text per outcome (AD-82)', () => {
     const r = (outcome: 'approved' | 'rejected' | 'withdrawn' | 'obsolete' | 'overridden') =>
       alertText(view({ alert_id: 'R', kind: 'request_result', family: 'info', outcome, lock: { kind_label_key: 'alert.request_result.lock', table_code: '12' } }));

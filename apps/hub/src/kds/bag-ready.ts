@@ -283,7 +283,15 @@ export function reconcileOrders(tx: WriterTx, order_ids: readonly string[], o: {
       for (const a of alertIds) closes.set(a, 'obsolete');
       clears.push(...epochIds);
       const point_id = bagEscalationPoint(state, live, o.completing);
-      const window_ms = branchConfig()?.engine_settings.ready_window_ms ?? HUB_ENGINE_SETTING_DEFAULTS.ready_window_ms;
+      const base_ms = branchConfig()?.engine_settings.ready_window_ms ?? HUB_ENGINE_SETTING_DEFAULTS.ready_window_ms;
+      // ⚠️ 03b v1.0.35 KQ21-21 (QA21-21): a bag ready before its pickup time is not "not collected" before that time —
+      // its window runs from the pickup (the latest of the bag's not-boosted members): window = (pickup − now) + the
+      // ready window, so the amber / step 1 come at pickup + window; `bag_ready_since` stays the moment it was ready
+      const pickups = live.flatMap((m) => {
+        const o = state.orders[m.order_id];
+        return o === undefined || o.boosted || o.pickup_at_ms === null ? [] : [o.pickup_at_ms];
+      });
+      const window_ms = base_ms + Math.max(0, (pickups.length === 0 ? now : Math.max(...pickups)) - now);
       raises.push({ order_ids: live.map((m) => m.order_id), point_id, window_ms, input: counterInput(state, live, point_id, window_ms) });
     } else if (epochIds.length > 0) {
       for (const a of alertIds) closes.set(a, live.length > 0 ? 'obsolete' : 'done');

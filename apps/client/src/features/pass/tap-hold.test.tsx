@@ -79,3 +79,61 @@ describe('[03b v1.0.34 KQ19-9] a card that leaves with no tap keeps its gap 1 s'
     expect(order()).toEqual(['T0', 'T3', 'T4']);
   });
 });
+
+// ⚠️ 03b v1.0.35 KQ21-15 (QA21-15): Ready / Done moved under the finger when another card grew (a note line) or left.
+// For the hold every card keeps its height at the hold's start (the tapped one may grow); a KDS part that merged into
+// another shown card gives that card its place, never a gap.
+describe('[03b v1.0.35 KQ21-15] the tap hold also holds card heights', () => {
+  let m: Mounted;
+  const desc = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight');
+  afterEach(() => {
+    m?.unmount();
+    vi.useRealTimers();
+    if (desc !== undefined) Object.defineProperty(HTMLElement.prototype, 'offsetHeight', desc);
+  });
+  function Grid({ cards }: { cards: Array<[string, number]> }) {
+    const h = useTapHold();
+    const height = new Map(cards);
+    return (
+      <div className="pcards" ref={h.grid} onPointerDownCapture={h.onPointerDownCapture}>
+        {h.arrange(cards.map(([k]) => k)).map((s) => (s.gap ? <div key={`gap:${s.key}`} data-gap="" data-k={s.key} /> : <article key={s.key} data-k={s.key} data-h={height.get(s.key)}><button type="button">{s.key}</button></article>))}
+      </div>
+    );
+  }
+  it('another card that grows in the hold is held at its height; the tapped card only never shrinks; after 1 s no hold', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', { configurable: true, get(this: HTMLElement) { return Number(this.getAttribute('data-h') ?? 0); } });
+    m = mount();
+    m.render(<Grid cards={[['T1', 200], ['T3', 180], ['T4', 220]]} />);
+    const style = (k: string) => {
+      const s = m.container.querySelector<HTMLElement>(`[data-k="${k}"]`)!.style;
+      return [s.minHeight, s.maxHeight, s.overflow];
+    };
+    act(() => {
+      m.container.querySelector('[data-k="T1"] button')!.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+    });
+    // T3 gains a note line, T1 (tapped) gains its Ready band
+    m.render(<Grid cards={[['T1', 260], ['T3', 205], ['T4', 220]]} />);
+    expect(style('T3')).toEqual(['180px', '180px', 'hidden']);
+    expect(style('T1')).toEqual(['200px', '', '']);
+    expect(style('T4')).toEqual(['220px', '220px', 'hidden']);
+    act(() => {
+      vi.advanceTimersByTime(PASS_TAP_HOLD_MS);
+    });
+    expect(style('T3')).toEqual(['', '', '']);
+    expect(style('T1')).toEqual(['', '', '']);
+  });
+
+  it('arrangeSlots with an alias: a held part now shown in another card takes that card to its place, once', () => {
+    const alias = (k: string) => (k === 'N-p2' ? 'N' : undefined);
+    expect(arrangeSlots(['N', 'B'], ['A', 'N-p2', 'B'], alias)).toEqual([
+      { key: 'A', gap: true },
+      { key: 'N', gap: false },
+      { key: 'B', gap: false },
+    ]);
+    expect(arrangeSlots(['N'], ['N', 'N-p2'], alias)).toEqual([
+      { key: 'N', gap: false },
+      { key: 'N-p2', gap: true },
+    ]);
+  });
+});

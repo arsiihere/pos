@@ -97,6 +97,8 @@ export interface DeskShift extends ShiftView {
   after_close?: Array<{ payment_id: string; mode_name: string; amount_minor: number; at: number; by_staff_id: string; by_name: string | null }>;
   /** UI gap U-4: bills closed in this shift — no 05 row; the live adapter counts the shift's payments */
   bills_count: number;
+  /** ⚠️ 05 v1.0.81 QA21-35: "Bills · my shift" — one per bill (a bill split in 2 is 1); absent = an older hub */
+  paid_bills_count?: number;
 }
 
 export type AddPaymentPayload = {
