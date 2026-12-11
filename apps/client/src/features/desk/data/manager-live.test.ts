@@ -494,6 +494,16 @@ describe('[05 v1.0.43 DU-23; GAPS G-4] Money trail from the 04 audit log', () =>
     expect(log).not.toHaveBeenCalled();
   });
 
+  // ⚠️ 05 v1.0.84 QA22-14: the trail's day (the subtitle names it) — 1 business-day read
+  it('[05 v1.0.84 QA22-14] trailDay: the open day, the closed day, and the DR number when two days share a date', async () => {
+    const { trail } = source([]);
+    const dayOf = async (day: unknown) => liveManager({ transport: transport({ '/queries/business-day': { day } }).t, modes, trail }).trailDay!();
+    expect(await dayOf({ business_date: '2026-12-11', opened_at: 1, closed_at: null, prev_closed_at: null, z_no: null })).toEqual({ ok: true, data: { business_date: '2026-12-11', closed: false } });
+    expect(await dayOf({ business_date: '2026-12-11', opened_at: 1, closed_at: 2, prev_closed_at: null, z_no: 2, prev_business_date: '2026-12-10', prev_z_no: 1 })).toEqual({ ok: true, data: { business_date: '2026-12-11', closed: true } });
+    expect(await dayOf({ business_date: '2026-12-12', opened_at: 1, closed_at: 2, prev_closed_at: null, z_no: 3, prev_business_date: '2026-12-12', prev_z_no: 2 })).toEqual({ ok: true, data: { business_date: '2026-12-12', closed: true, z_no: 3 } });
+    expect(await dayOf(null)).toEqual({ ok: true, data: null });
+  });
+
   it('[05 v1.0.50 QD-13, R3-21] an advance row names its recipient (detail advance_staff_id → the audit staff list, one read)', async () => {
     const { trail } = source([{ entries: [entry({ event_id: 'E4', action: 'petty_cash', subject_type: 'shift', subject_id: 'SH1', table_code: null, table_name: null, reason: null, amount_minor: 200_000, detail_json: '{"kind":"advance","advance_staff_id":"S-ARS"}' })], next_cursor: null }]);
     const staff = vi.fn(async () => ok([{ staff_id: 'S-ARS', display_name: 'Arsalan', in_directory: true }]));

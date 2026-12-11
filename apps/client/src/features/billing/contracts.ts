@@ -661,7 +661,8 @@ export interface ZPrintView {
 
 /** ⚠️ 05 v1.0.81 QA21-6 / -19 `GET /queries/business-day`: the open business day, else the last closed one; null = none yet */
 export interface BusinessDayView {
-  day: { business_date: string; opened_at: number; closed_at: number | null; prev_closed_at: number | null; z_no: number | null } | null;
+  // ⚠️ 05 v1.0.84 QA22-8 / -14: + the previous business day's date and report number (absent = an older hub)
+  day: { business_date: string; opened_at: number; closed_at: number | null; prev_closed_at: number | null; z_no: number | null; prev_business_date?: string | null; prev_z_no?: number | null } | null;
 }
 
 /** §6.26 `GET /queries/z-reports` row (R-85: keyed by `z_no`; a date can have several) */
