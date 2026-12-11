@@ -14,7 +14,7 @@ import { notOnPaper } from '../print/register';
 import { doneToHand, handedLine, type Handed } from './actions/handover';
 import { createPassApi, createReadyActions, readyBand, retrying, type CardMessage } from './actions/ready';
 import { ReadySheet } from './actions/ReadySheet';
-import { ScreenlessActions } from './actions/ScreenlessActions';
+import { ScreenlessActions, UNDO_TAP_GUARD_MS } from './actions/ScreenlessActions';
 import { PassCard } from './cards/PassCard';
 import { passRounds } from './cards/parts';
 import { Loading, Offline } from './states/Offline';
@@ -159,6 +159,11 @@ export function PassScreen() {
   const [handed, setHanded] = useState<ReadonlyMap<string, Handed>>(new Map());
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
   const [sheet, setSheet] = useState<string | null>(null);
+  // ⚠️ 03b v1.0.37 KQ21-F1 (QA21 follow-up 1): the cards whose Ready to serve / Bag ready showed at the last render, and
+  // when Hand over took that place (by card key). A tap on Hand over within UNDO_TAP_GUARD_MS of its appearing where
+  // Ready was is the second tap of a double tap on Ready — ignored, as the Undo in Done's place (KQ19-10)
+  const readyShown = useRef(new Set<string>());
+  const handSince = useRef(new Map<string, number>());
   // 03b v1.0.10 §3.4: the order whose Ready pick sheet is open
   const [picking, setPicking] = useState<string | null>(null);
   // ⚠️ 03b v1.0.31 KQ16-1: the part hand-over waits for its confirm
@@ -594,9 +599,19 @@ export function PassScreen() {
               const handCls = handMain ? 'btn btn--hand' : counter ? 'btn btn--icon btn--hand btn--quiet pc__ib2 pc__ib2--sm' : 'btn btn--icon btn--hand pc__ib2';
               const bagDone = bag.orders.every((x) => x.lines.every((l) => l.handed_over || l.stage === 'done'));
               const handOff = !up || (counter && state !== 'sent' && !bagDone);
+              // ⚠️ 03b v1.0.37 KQ21-F1: Hand over just took Ready's place → its guard starts now; gone → cleared
+              if (!handMain) handSince.current.delete(key);
+              else if (readyShown.current.has(key) && !handSince.current.has(key)) handSince.current.set(key, shell.clock.nowMs());
+              if (bagging) readyShown.current.add(key);
+              else readyShown.current.delete(key);
+              const tapHand = () => {
+                const since = handSince.current.get(key);
+                if (since !== undefined && shell.clock.nowMs() - since < UNDO_TAP_GUARD_MS) return;
+                setSheet(key);
+              };
               if (toHand)
                 buttons.push(
-                  <button key="hand" type="button" className={handCls} title={t('pass.hand_over')} disabled={handOff} onClick={() => setSheet(key)}>
+                  <button key="hand" type="button" className={handCls} title={t('pass.hand_over')} disabled={handOff} onClick={tapHand}>
                     <svg className="ico" viewBox="0 0 24 24" aria-hidden="true">
                       <circle cx="8" cy="8" r="3.5" />
                       <path d="M2.5 20a5.5 5.5 0 0 1 11 0" />
