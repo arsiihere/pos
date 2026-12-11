@@ -55,6 +55,8 @@ export function lineStage(line: SeatingLine, held: HeldRound = null): Stage | nu
   if (isReturned(line)) return { key: 'stage.sent_back', tone: 'danger', icon: 'undo' };
   if (line.zone_served) return { key: 'stage.counter_served', tone: 'ok', icon: 'tray' };
   if (isServed(line)) {
+    // ⚠️ 02b v1.0.58 DN-B78 (05 v1.0.84 QA22-1): closed by its return — never "Served" (the dish was never handed over)
+    if (line.refunded === true) return { key: 'stage.refunded', tone: 'mute', icon: 'undo' };
     if (line.stage === 'out_of_engine') return { key: 'stage.served_closed', tone: 'mute', icon: 'lock' };
     const by = (line as { served_by_name?: string | null }).served_by_name;
     return { key: 'stage.served', tone: 'mute', icon: 'check', ...(line.served_at === null ? {} : { at: line.served_at }), ...(typeof by === 'string' && by !== '' ? { by } : {}) };

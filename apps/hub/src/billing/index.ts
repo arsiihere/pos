@@ -65,6 +65,8 @@ import { shiftsProjection } from './projections/shifts.js';
 import { covers, registerBillQuery } from './queries/bill.js';
 import { billTileMarks } from './tile-marks.js';
 import { refundedTileMarks } from './refunded-tile-marks.js'; // ⚠️ 02a v1.1.20 DN-58 (QA14-14)
+import { REFUND_SWEEP_TICK, refundSweepTick } from './refund-sweep.js'; // ⚠️ 05 v1.0.84 QA22-1
+import { registeredTicks, registerTick } from '../alerts/tick.js';
 import { registerBillPrintersQuery } from './queries/bill-printers.js'; // task 27
 import { registerOpenBillsQuery } from './queries/open-bills.js';
 import { registerBillByCodeQuery } from './queries/bill-by-code.js';
@@ -189,6 +191,9 @@ export function registerBilling(app: FastifyInstance, deps: HubDeps): void {
   // task 33 (§6.30, row T-4, R-30 / G-30): the table-tile marks reader, before listen (buildHubServer runs before it)
   registerTileMarks(billTileMarks);
   registerTileMarks(refundedTileMarks); // ⚠️ 02a v1.1.20 DN-58 (QA14-14): "Refunded" on the tablet
+  // ⚠️ 05 v1.0.84 QA22-1: the one-off sweep of lines a return left cooking (once per hub, the first tick pass); §4.2: the
+  // tick list is process-wide and registerTick throws on a second name
+  if (!registeredTicks().some((t) => t.name === REFUND_SWEEP_TICK)) registerTick(refundSweepTick);
   app.addHook('onClose', async () => {
     stopAudiences();
     bindHoldFrames(null);

@@ -61,6 +61,8 @@ export interface LineView {
   added_at: number;
   served_at: number | null;
   served_source: 'tap' | 'estimated' | 'zone' | null;
+  /** ⚠️ 02b v1.0.58 DN-B78 (05 v1.0.84 QA22-1): closed by a return (the hub's served_refunded) — "Refunded"; absent otherwise */
+  refunded?: true;
   is_food: boolean;
   kitchen_note: string | null;
   /** H2 (Q-7); absent until H2 lands → no options line */

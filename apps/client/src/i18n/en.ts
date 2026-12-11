@@ -2392,6 +2392,7 @@ export const en = {
   'stage.served': 'Served · {time}',
   'stage.sent_back': 'Sent back',
   'stage.served_closed': 'Served · closed',
+  'stage.refunded': 'Refunded', // ⚠️ 02b v1.0.58 DN-B78 (QA22-1)
   'stage.not_tracked': 'Not tracked',
   'stage.counter_served': 'From the counter · Served',
   'stage.no_kitchen': 'No kitchen — serve when ready',

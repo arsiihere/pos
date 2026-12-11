@@ -29,7 +29,8 @@ const LINE_COLUMNS = `l.order_item_id AS l_order_item_id, l.order_id AS l_order_
   l.item_id, l.deal_id, l.name, l.sale_unit, l.quantity, l.units, l.comped_units, l.removed_units, l.voided_units,
   l.returned_units, l.refundable_minor, l.comp_minor, l.comp_voided_minor, l.removed_minor, l.refund_minor,
   l.line_total_minor, ${BILLED} AS billed_minor, l.return_of, l.served_from_zone_id, l.added_at, l.served_at,
-  l.served_source, l.served_by, l.is_food, l.kitchen_note, l.options_json, l.tax_profile_id, l.unit_price_minor, l.part_of`;
+  l.served_source, l.served_by, l.is_food, l.kitchen_note, l.options_json, l.tax_profile_id, l.unit_price_minor, l.part_of,
+  l.served_refunded`;
 
 type LineRow = Omit<LineView, 'order_item_id' | 'order_id' | 'live_units' | 'zone_served' | 'is_food' | 'options'> & {
   l_order_item_id: string;
@@ -37,6 +38,8 @@ type LineRow = Omit<LineView, 'order_item_id' | 'order_id' | 'live_units' | 'zon
   is_food: number;
   /** migration 0016: `[{ name, quantity }]` in payload order, NULL = none */
   options_json: string | null;
+  /** ⚠️ 02b v1.0.58 DN-B78: migration 0044 */
+  served_refunded: number;
 };
 
 /** ⚠️ 02b v1.0.11 §4.2 (Q-7): `order_lines.options_json` → `LineView.options`, in memory (0 statements); NULL → []. */
@@ -81,6 +84,7 @@ function toLine(r: LineRow): LineView {
     options: lineOptions(r.options_json),
     tax_profile_id: r.tax_profile_id, // ⚠️ 02b v1.0.16 (05 row Q-1), same statement
     unit_price_minor: r.unit_price_minor, // ⚠️ 02b v1.0.16 (05 R-7, R-17), same statement
+    ...(r.served_refunded === 1 ? { refunded: true as const } : {}), // ⚠️ 02b v1.0.58 DN-B78, same statement
   };
 }
 

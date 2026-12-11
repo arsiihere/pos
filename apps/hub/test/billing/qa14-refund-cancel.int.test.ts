@@ -186,7 +186,9 @@ describe('[03b v1.0.29 KQ14-1; 02a v1.1.20 DN-58] QA14-14: a bill refunded in fu
   });
 
   // hostile H-2: an items split puts one line's units on two invoices — the line closes once both are returned
-  it('[hostile H-2] items split (Paye + 1 Roti | 1 Roti): invoice 1 back closes nothing; invoice 2 back closes Paye and Roti', async () => {
+  // ⚠️ 05 v1.0.84 QA22-1 / 03b v1.0.38 KQ22-1: per line — the Paye (only on invoice 1) closes with invoice 1; the Roti
+  // (on both) once invoice 2 is back too (was: invoice 1 back closed nothing)
+  it('[hostile H-2] items split (Paye + 1 Roti | 1 Roti): invoice 1 back closes the Paye; invoice 2 back closes the Roti', async () => {
     await start();
     const b = await splitT7({
       mode: 'items',
@@ -196,9 +198,9 @@ describe('[03b v1.0.29 KQ14-1; 02a v1.1.20 DN-58] QA14-14: a bill refunded in fu
       ],
     });
     const first = await approvedReturn(b.invoices[0]!, 'all');
-    expect(ofType(first, 'ItemServed')).toHaveLength(0);
+    expect(ofType(first, 'ItemServed').flatMap((e) => (e.payload as { order_item_ids: string[] }).order_item_ids)).toEqual([b.paye]);
     const second = await approvedReturn(b.invoices[1]!, 'all');
-    expect(ofType(second, 'ItemServed').flatMap((e) => (e.payload as { order_item_ids: string[] }).order_item_ids).sort()).toEqual([b.paye, b.roti]);
+    expect(ofType(second, 'ItemServed').flatMap((e) => (e.payload as { order_item_ids: string[] }).order_item_ids).sort()).toEqual([b.roti]);
   });
 
   it('[hostile H-11] partial, then the rest: the second return (the bill now empty) closes the food', async () => {

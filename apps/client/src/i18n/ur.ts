@@ -3440,6 +3440,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'void.cancel_order': 'آرڈر منسوخ کریں',
   'stage.counter_served': 'کاؤنٹر سے · پیش',
   'stage.served_closed': 'پیش · بند',
+  'stage.refunded': 'رقم واپس', // ⚠️ 02b v1.0.58 DN-B78 (QA22-1)
   'stage.served': 'پیش · {time}',
   'stage.not_tracked': 'ٹریک نہیں ہوتا',
   'stage.no_kitchen': 'کچن نہیں — تیار ہو تو پیش کریں',
