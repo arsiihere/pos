@@ -38,7 +38,7 @@ import { counterTimeOf } from '../staff/orders/takeaway/queue-model';
 import { createBillEligibility, createCustomerHandover, customerButton, customerIdent, eligibilityOf, type Eligibility } from './actions/customer';
 import { AskChip, AskSheet, type AskItem } from './actions/AskSheet';
 import { bagLate, bagPending, bagPickupOk, bagLinesState, bagState, bagsOf, type PassBag } from './bags';
-import { doneCount, partReady } from './cards/readiness';
+import { doneCount, openReady } from './cards/readiness';
 import { money } from '../staff/orders/money';
 import { createHandovers } from '../staff/orders/takeaway/handover';
 import { idleHoldOf } from '../staff/orders/lock/idle-hold';
@@ -634,10 +634,13 @@ export function PassScreen() {
               // the Ready band: only when every order of the bag is marked ready (the latest Ready); Undo undoes each
               // ⚠️ 03b v1.0.30 KQ15-2 (QA15-3): a part Ready (a line not in it still cooking) shows "{n} of {all} ready",
               // never "Ready"; its Undo stays for 30 s
-              const readies = state === 'sent' ? bag.orders.filter((x) => x.ready !== null) : bag.orders.filter((x) => x.ready !== null && partReady(x) !== null);
+              // ⚠️ 03b v1.0.42 KQ24-15 (QA24-15): only a Ready with a dish of it still here (openReady, the one rule) — never a
+              // hand-over time for dishes not ready
+              const opens = bag.orders.flatMap((x) => { const r = openReady(x); return r === null ? [] : [{ x, r }]; });
+              const readies = (state === 'sent' ? opens : opens.filter((y) => y.r !== 'whole')).map((y) => y.x);
               const last = readies.reduce<(typeof readies)[number] | null>((a, x) => (a === null || x.ready!.at > a.ready!.at ? x : a), null);
               const whole = last === null ? null : readyBand(last.ready!, nowMs, shell.clock.utcOffsetMs, pass.names);
-              const part = state === 'sent' ? null : readies.reduce((n, x) => ({ n: n.n + partReady(x)!.n, all: n.all + partReady(x)!.all }), { n: 0, all: 0 });
+              const part = state === 'sent' ? null : opens.reduce((n, y) => (y.r === 'whole' ? n : { n: n.n + y.r.n, all: n.all + y.r.all }), { n: 0, all: 0 });
               const band = whole === null || part === null ? whole : { ...whole, text: partText(whole.text, part) };
               const undoable = readies.filter((x) => readyBand(x.ready!, nowMs, shell.clock.utcOffsetMs, pass.names).undoLeft !== null && !x.lines.some((l) => l.handed_over));
               const h = bag.orders.map((x) => ({ x, h: handed.get(x.order_id) })).find((y) => y.h !== undefined);
