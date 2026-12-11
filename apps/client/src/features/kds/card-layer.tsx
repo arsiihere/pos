@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 
 // ⚠️ 03b v1.0.42 KQ24-2 (QA24-2 MAJOR): a confirm or popover opened from a Pass or KDS card never sits inside the card.
@@ -45,15 +45,21 @@ export function anchorBox(r: Rect, view: { width: number; height: number }, dir:
  */
 export function CardAsk({ anchor, order, className, label, onTap, children }: { anchor: RefObject<HTMLElement | null>; order: string; className: string; label: string; onTap: () => void; children: ReactNode }) {
   const me = useRef<HTMLButtonElement>(null);
-  const [box, setBox] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
+  // placed on the element itself (as fixed-grid's --card-h): measured and set before the paint, then on every scroll /
+  // resize; `.pl__ask` (ui-kit) is `position: fixed`, hidden until placed
   useLayoutEffect(() => {
     const place = () => {
       const a = anchor.current;
       const el = me.current;
       if (a === null || el === null) return;
       const dir = getComputedStyle(a).direction === 'rtl' ? 'rtl' : 'ltr';
-      const next = anchorBox(a.getBoundingClientRect(), { width: window.innerWidth, height: window.innerHeight }, dir, el.scrollWidth);
-      setBox((b) => (b !== null && b.left === next.left && b.top === next.top && b.width === next.width && b.height === next.height ? b : next));
+      el.style.width = '';
+      const b = anchorBox(a.getBoundingClientRect(), { width: window.innerWidth, height: window.innerHeight }, dir, el.scrollWidth);
+      el.style.left = `${b.left}px`;
+      el.style.top = `${b.top}px`;
+      el.style.width = `${b.width}px`;
+      el.style.height = `${b.height}px`;
+      el.dataset['placed'] = '';
     };
     place();
     window.addEventListener('scroll', place, true);
@@ -71,7 +77,6 @@ export function CardAsk({ anchor, order, className, label, onTap, children }: { 
         className={className}
         data-order={order}
         title={label}
-        style={{ position: 'fixed', ...(box === null ? { visibility: 'hidden' } : { left: box.left, top: box.top, width: box.width, height: box.height }) }}
         onClick={onTap}
       >
         {children}

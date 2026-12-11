@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { HubResult } from '../../api/hub-admin';
-import { flush, mount, type Mounted } from '../../../test/dom';
+import { mount, type Mounted } from '../../../test/dom';
 import { ShellContext, type Shell } from '../staff/shell/hooks';
 import { createLiveBus } from '../staff/shell/live';
 import type { PointLine, PointViewBody } from './contracts';

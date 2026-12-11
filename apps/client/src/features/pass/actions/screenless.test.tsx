@@ -341,15 +341,15 @@ describe('[03b Q-45] screenless lines on the Pass', () => {
     m.click(m.button('Done'));
     await flush();
     expect(shown()).not.toBeNull();
-    const nudge = async (_seq: number) => {
+    const nudge = async () => {
       redraw(s);
       await flush();
     };
     s.at(1_000_000 + CONFIRM_MS - 1);
-    await nudge(2);
+    await nudge();
     expect(shown()).not.toBeNull();
     s.at(1_000_000 + CONFIRM_MS);
-    await nudge(3);
+    await nudge();
     expect(shown()).toBeNull();
     m.click(m.button('Done'));
     await flush();

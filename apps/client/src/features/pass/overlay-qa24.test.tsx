@@ -108,7 +108,8 @@ describe('[03b v1.0.42 KQ24-2] a card\'s confirms and popovers are drawn outside
     expect(over.textContent).toContain('Done already? Tap again');
     expect(over.closest('article.pc')).toBeNull();
     expect(over.parentElement).toBe(root());
-    expect(over.style.position).toBe('fixed');
+    // placed over its Done box (fixed in the page layer: ui-kit `.pl__ask`)
+    expect(over.hasAttribute('data-placed')).toBe(true);
     // it names its card (the tap gate tells whose button it is)
     expect(over.getAttribute('data-order')).toBe('O1');
     m.click(over);
