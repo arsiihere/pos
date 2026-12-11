@@ -1411,9 +1411,9 @@ function roundsAt(k: PaymentClass, rules: ComputeRules): boolean {
 /**
  * §3.8 (owner ruling 2026-11-28, QA BUG-1): the open remainder's rounded total at class `k` and each open split's
  * share of it. The remainder is rounded once, `W = rnd(G_whole − Σ R_closed)` (a class the rule does not round: `W =
- * G_whole`). Equal: the first n − 1 splits take `floor(W / n)` in whole steps, the last the rest. Item / amount: `W`
- * in whole steps by largest remainder over the splits' exact totals `G_s` (`apportionMinor`; all `G_s` 0 → the last
- * takes `W`). Σ shares = `W` always; a share is never negative.
+ * G_whole`). ⚠️ 05 v1.0.81 QA21-20: the first n − 1 splits (equal, item or amount) take their own exact total `G_s` in
+ * whole steps by the bill's rounding mode (nearest: a half rounds down), the last the rest (a bill with no step: equal `floor(W / n)`, item / amount largest remainder
+ * over `G_s`, as before). Σ shares = `W` always; a share is never negative.
  */
 function allocateTargets(k: PaymentClass, rules: ComputeRules, mode: ComputePlan['mode'], whole: bigint, closedR: bigint, exacts: readonly bigint[]): { whole: bigint; shares: bigint[] } {
   const rounds = roundsAt(k, rules);
@@ -1425,13 +1425,29 @@ function allocateTargets(k: PaymentClass, rules: ComputeRules, mode: ComputePlan
   }
   const n = exacts.length;
   if (n === 1) return { whole: w, shares: [w] };
+  // ⚠️ 05 v1.0.81 QA21-20 (lead ruling 11 Dec): a quoted share never changes after it is quoted. Every open split but
+  // the last takes its OWN exact total rounded to a whole step by the bill's rounding mode (nearest: a half goes down,
+  // so the last split takes it — Rs 115 / 2 → 57 / 58, Rs 40 / 3 → 13 / 13 / 14 as before) — so it depends on its own
+  // lines only, never on another person paying first (by card or cash) or on how many are left (T4 person 2 quoted
+  // Rs 292 stayed 292 after person 1 paid by card; never the old largest remainder / floor(W / n) over the open
+  // splits, which moved a Re 1 between them). The last split absorbs the rest. A bill with no rounding step keeps the
+  // exact totals' allocation (a share is its exact total there; nothing to move).
+  const ownShare = (g: bigint): bigint => {
+    if (g <= 0n) return 0n;
+    const rem = g % unit;
+    const down = g - rem;
+    if (rem === 0n) return g;
+    const mode = rules.rounding.mode;
+    return mode === 'up' || (mode === 'nearest' && 2n * rem > unit) ? down + unit : down;
+  };
   const weightSum = exacts.reduce((x, y) => x + y, 0n);
-  const shares =
-    mode === 'equal'
-      ? exacts.map(() => (w / BigInt(n) / unit) * unit)
+  const shares = rounds
+    ? exacts.map(ownShare)
+    : mode === 'equal'
+      ? exacts.map(() => w / BigInt(n))
       : weightSum === 0n
         ? exacts.map(() => 0n)
-        : apportionBig(w / unit, exacts).map((x) => x * unit);
+        : apportionBig(w, exacts);
   let last = w - shares.slice(0, -1).reduce((a, b) => a + b, 0n);
   for (let i = n - 2; i >= 0 && last < 0n; i--) {
     const take = (shares[i] as bigint) < -last ? (shares[i] as bigint) : -last;

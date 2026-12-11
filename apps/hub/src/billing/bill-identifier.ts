@@ -13,6 +13,9 @@ import { deskIdentifier } from './queries/open-bills.js';
  */
 export const BILL_IDENTIFIER_JSON = (billIdExpr: string): string => `(SELECT json_object('order_type', bi.order_type,
      'primary_table_id', si.primary_table_id, 'table_ids', json(${SEATING_TABLES_JSON('bi.seating_id')}),
+     'cleaned_table_ids', json((SELECT json_extract(ev.payload, '$.table_ids') FROM events ev
+        WHERE si.state = 'CLOSED' AND ev.stream_type = 'table' AND ev.stream_id = si.primary_table_id AND ev.event_type = 'TableCleaned'
+          AND json_extract(ev.payload, '$.seating_id') = si.seating_id ORDER BY ev.seq DESC LIMIT 1)),
      'root', json((SELECT json_object('order_type', r.order_type, 'token', r.token, 'car_number', r.car_number, 'car_type', r.car_type,
                     'business_date', r.business_date)
                   FROM orders r WHERE bi.table_key IS NOT NULL AND r.bill_key = bi.table_key ORDER BY r.placed_at, r.order_id LIMIT 1)))
@@ -22,6 +25,8 @@ interface Facts {
   order_type: BillOrderType;
   primary_table_id: string | null;
   table_ids: string[] | null;
+  /** ⚠️ 05 v1.0.81 QA21-31: a cleaned seating's tables, from its TableCleaned event (absent on an open seating) */
+  cleaned_table_ids?: string[] | null;
   root: { order_type: string; token: number | null; car_number: string | null; car_type: string | null; business_date: string } | null;
 }
 
@@ -29,7 +34,9 @@ interface Facts {
 export function billIdentifierOf(json: string | null, nameOf: ReadonlyMap<string, string>, today: string | null): string | null {
   if (json === null) return null;
   const f = JSON.parse(json) as Facts;
-  const table_ids = f.primary_table_id === null ? [] : seatingTableIds(f.table_ids === null ? null : JSON.stringify(f.table_ids), f.primary_table_id);
+  // ⚠️ 05 v1.0.81 QA21-31: a cleaned seating names the tables it was cleaned with ("T9 + T10"), never its primary alone
+  const listed = f.table_ids !== null && f.table_ids.length > 0 ? f.table_ids : (f.cleaned_table_ids ?? null);
+  const table_ids = f.primary_table_id === null ? [] : seatingTableIds(listed === null ? null : JSON.stringify(listed), f.primary_table_id);
   const root = f.root === null ? null : { ...f.root, order_type: f.root.order_type as BillOrderType };
   return deskIdentifier({ order_type: f.order_type, table_ids, root }, nameOf, today);
 }
@@ -42,7 +49,7 @@ export function billIdentifierOf(json: string | null, nameOf: ReadonlyMap<string
 export function seatingTablesGone(json: string | null): boolean {
   if (json === null) return false;
   const f = JSON.parse(json) as Facts;
-  return f.primary_table_id !== null && (f.table_ids === null || f.table_ids.length === 0);
+  return f.primary_table_id !== null && (f.table_ids === null || f.table_ids.length === 0) && (f.cleaned_table_ids == null || f.cleaned_table_ids.length === 0);
 }
 
 /** The config's table names by id (the open-bills `nameOf`). */

@@ -217,7 +217,7 @@ describe('01d alerts.close / closeMany / listOpen / byDedupeKey / tickCtx, reque
       target: { kind: 'person', staff_id: ALI },
       values: { request_alert_id: req, request_kind: 't_approval', close_reason: 'obsolete', decision: null, by_staff_id: IMRAN, by_name: IMRAN, link: null }, // ⚠️ 01d v1.3 §3.10 note (dl h3): the request's place; the fake kind has no link; ⚠️ 01d v1.3.15 (05 F32): + by_name (this directory's display name = the id)
       display,
-      details: { reason: 'stale at day close' },
+      details: { reason: 'stale at day close', amount: 480_000 }, // ⚠️ 01d v1.3.32 (05 v1.0.81 QA21-34): + the request's amount (card only)
       hidden_from: null,
       request: null,
     });
@@ -430,7 +430,9 @@ describe('01d alerts.close / closeMany / listOpen / byDedupeKey / tickCtx, reque
       labels: { card: 'alert.request_result.card', lock: 'alert.request_result.lock' },
       request: null,
     });
-    expect(kind?.details_schema?.safeParse({ amount: 1 }).success).toBe(false);
+    // ⚠️ 01d v1.3.32 (05 v1.0.81 QA21-34): + the request's bill and amount; nothing else of its details
+    expect(kind?.details_schema?.safeParse({ amount: 1, identifier: '#4' }).success).toBe(true);
+    expect(kind?.details_schema?.safeParse({ item: 'Mutton platter' }).success).toBe(false);
     expect(kind?.details_schema?.safeParse({ reason: 'x' }).success).toBe(true);
   });
 

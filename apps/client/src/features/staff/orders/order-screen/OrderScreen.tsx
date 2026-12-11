@@ -91,7 +91,7 @@ import { createHandovers } from '../takeaway/handover';
 import { allLiveReady, liveLines, TokenView } from '../takeaway/TokenView';
 import { candidatesOf, checkHandover, gateOf, lineIds, type Gate } from '../unpaid/candidate';
 import { unpaidRequestsOf } from '../unpaid/requests';
-import { PayPanel, type PayTarget } from '../takeaway/PayPanel';
+import { PayPanel, takeResumePay, type PayTarget } from '../takeaway/PayPanel';
 import { CartCheckBill, SentTokenPrint } from '../takeaway/CheckBill';
 import { followSlip, printPayLaterSlip, slipMissed, slipMissesOf } from '../takeaway/slips';
 import { followKitchen } from '../../../print/follow';
@@ -748,7 +748,8 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
   const [openToken, setOpenToken] = useState<QueueToken | null>(null);
   // 02b-TK C3-1: the pay panel over the cart (Send & pay, or Take payment of a token)
   // ⚠️ 02b-TK L-CLIENT-4 item 2 (03c v1.0.16 §8): `send_and_pay` = the panel Send & pay opened (closed unpaid → the slip)
-  const [pay, setPay] = useState<(PayTarget & { send_and_pay?: true }) | null>(null);
+  // ⚠️ 05 v1.0.81 QA21-16: back from "Open my shift" on the pay panel → that token's payment again
+  const [pay, setPay] = useState<(PayTarget & { send_and_pay?: true }) | null>(() => (order_type === 'takeaway' ? takeResumePay() : null));
   const mirrorCart = order_type === 'takeaway' && shell.device.type === 'cashier_kiosk';
   const total = config === null ? null : cartTotal(config, cart, unitOf);
   const ready = readyBy(body);
@@ -1351,10 +1352,12 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
       if (outcome.kind === 'sent') {
         announceCompIt(payload, frozen);
         const r = outcome.result;
+        const counterOnly = config !== null && !hasKitchenLine(config, payload.lines); // ⚠️ 05 v1.0.81 QA21-11
         if (andPay) {
           // ⚠️ 05 v1.0.56 L1 (R5-54): the pay panel and the customer display show the ready time the hub stored at
           // accept (the token slip's), never the preview's estimate frozen at Send
-          const ready = r === undefined ? null : storedReadyOf(r);
+          // ⚠️ 05 v1.0.81 QA21-11: counter items only (ready at once) → no promised time on the panel
+          const ready = r === undefined || counterOnly ? null : storedReadyOf(r);
           setPay({ order_id: payload.order_id, ident: r?.token == null ? null : String(r.token), name: shownName ?? null, promise_ms: ready, send_and_pay: true });
         }
         const moved = r === undefined ? null : timeUpdated(config, frozen, before, r);
@@ -1385,7 +1388,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
         const sentId = payload.order_id;
         const reprint = !andPay && r?.token != null && slip !== null && (slip.printed || slipMissed(slip));
         shellRef.current.toasts.show({
-          text: sentToastText(r, shownName, shellRef.current.clock.utcOffsetMs),
+          text: sentToastText(r, shownName, shellRef.current.clock.utcOffsetMs, counterOnly),
           ...(sub === '' ? {} : { sub }),
           tone: 'ok',
           ...(r?.token == null ? {} : { token: String(r.token) }),
@@ -2000,6 +2003,16 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
     searchRef.current?.focus();
   };
   keysRef.current = (e: KeyboardEvent) => {
+    // ⚠️ 05 v1.0.81 QA21-33: Ctrl+A on the screen (no field, no layer over it) selects the search's text, never the page
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.defaultPrevented && e.key.toLowerCase() === 'a' && order_type === 'takeaway') {
+      const at = e.target instanceof Element ? e.target : null;
+      if (!editable(at) && !overlay && searchRef.current !== null && (at === null || at === document.body || (rootRef.current?.contains(at) ?? false))) {
+        e.preventDefault();
+        searchRef.current.focus();
+        searchRef.current.select();
+      }
+      return;
+    }
     if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
     const target = e.target instanceof Element ? e.target : null;
     // another layer (a dialog, a menu, the lock) or another part of the page owns this key
@@ -2279,7 +2292,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
     // 02b-TK C1-4: an edited line's sheet offers Remove (Save changes is the sheets' primary)
     const onRemove = editing === null ? {} : { onRemove: () => (setCart((c) => removeLine(c, editing.key)), setSheet(null)) };
     // ⚠️ 02b-TK L-CLIENT-6b item 3: the takeaway screen's sheets as the frames draw them (ItemSheet, DealSheet)
-    const common = { config, inputs, unitOf, sheet: sheetAsBottom, newKey, onAdd, onClose: closeSheet, ...onRemove, ...(order_type === 'takeaway' ? { look: 'tk' as const } : {}) };
+    const common = { config, inputs, dayOpen: !dayNotOpen, unitOf, sheet: sheetAsBottom, newKey, onAdd, onClose: closeSheet, ...onRemove, ...(order_type === 'takeaway' ? { look: 'tk' as const } : {}) };
     // O15: what is left for this line once the cart's other lines of the item are counted
     const sheetCap = (item_id: string) => {
       const cap = capOf(item_id);

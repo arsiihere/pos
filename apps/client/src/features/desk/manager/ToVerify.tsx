@@ -4,7 +4,7 @@ import { Chip, Ico, Money, Num, Tm, off } from '../parts';
 import { DtText, dt, type DeskKey } from '../i18n';
 import { clockText } from '../format';
 import type { ToVerifyRow } from '../data/types';
-import { Back, errText, LoadFailed, MgrRoot, NotReceivedDialog, loadFailed } from './parts';
+import { Back, dayLabel, errText, LoadFailed, MgrRoot, NotReceivedDialog, loadFailed } from './parts';
 import { useLiveReload, type ReportProps } from './TodaySoFar';
 import type { NotReceivedReason } from '../../billing/contracts';
 import { idName } from '../Rail';
@@ -48,6 +48,7 @@ export function ToVerify(p: ReportProps) {
     await load();
     setBusy(null);
   };
+  // ⚠️ 05 v1.0.81 QA21-2: an earlier business day's payment still to verify stays here, named by its day, until ticked
   const waiting = (rows ?? []).filter((r) => r.state === 'unverified');
   const first = waiting[0]?.payment_id ?? null;
   const groups = new Map<string, { n: number; sum: number }>();
@@ -102,6 +103,12 @@ export function ToVerify(p: ReportProps) {
                       </td>
                       <td dir="ltr">
                         <b>{idName(r.identifier)}</b>
+                        {r.from_business_date !== undefined && (
+                          <small className="dk-ver-from">
+                            {' · '}
+                            <DtText k="ver.from" v={{ day: <Tm>{dayLabel(r.from_business_date)}</Tm> }} />
+                          </small>
+                        )}
                       </td>
                       <td>{walletText(r)}</td>
                       <td className="mono" dir="ltr">

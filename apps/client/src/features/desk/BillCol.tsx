@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { dt, DtText, type DeskKey } from './i18n';
 import { Chip, Ico, Kbd, Money, Num, off, Tm } from './parts';
 import { IdBadge, RowTitle, TYPE_ICON } from './Rail';
-import { itemCount, summaryOf } from './model';
+import { itemCount, receiptLeft, receiptsOf, summaryOf, type DeskSplit } from './model';
 import { optionLines, type BillSummary } from '@pos/domain';
 import { money } from './format';
 import { groupBillLines } from '../billing/parts';
@@ -30,6 +30,8 @@ export const pct = (bp: number) => `${Number((bp / 100).toFixed(2))}%`;
 
 export interface BillColProps {
   bill: DeskBill;
+  /** ⚠️ 05 v1.0.81 QA21-1: the paid bill's receipts (the column's bill is the split bill folded into one) */
+  receipts?: DeskSplit[];
   /** ⚠️ 05 v1.0.50 S2: another counter is taking payment for this bill (or took it over from this one): dimmed, inert */
   frozen?: boolean;
   method: DeskMethod | null;
@@ -59,6 +61,7 @@ export interface BillColProps {
 
 export function BillCol(p: BillColProps) {
   const b = p.bill;
+  const rcs = p.receipts ?? receiptsOf(b);
   // ⚠️ 05 v1.0.54 QA5-3 (R5-3): the hub's summary for the picked method (or as the bill stands) — rendered, never recomputed
   const sum = p.summary ?? summaryOf(b, kindModes(p.kinds ?? {}), null);
   // ⚠️ 05 v1.0.57 P3 (R6-25): the tax row always shows its amount (the summary's method: cash when none is picked)
@@ -160,7 +163,10 @@ export function BillCol(p: BillColProps) {
           // 05 v1.0.33 STAB-5: a split line's parts are one row (billing/parts.ts, the bill screen's rule; build-shots A-3)
           const returned = parts.some((x) => (x.returned_units ?? 0) > 0);
           // ⚠️ 05 v1.0.47 QA-29 (F43): struck only when every unit came back; a part return keeps the line, "1 returned"
-          const allBack = returned && parts.reduce((a, x) => a + (x.returned_units ?? 0), 0) >= l.units;
+          // ⚠️ 05 v1.0.81 QA21-1: an equal / amount split bills the line on every receipt — struck only when every
+          // receipt's share is back (one share back leaves it standing, returnable on the other receipt)
+          const shared = parts.some((x) => rcs.filter((s) => (s.invoice?.lines ?? []).some((y) => y.order_item_id === x.order_item_id)).length > 1);
+          const allBack = returned && (shared ? parts.every((x) => rcs.every((s) => (receiptLeft(s, x.order_item_id) ?? 0) === 0)) : parts.reduce((a, x) => a + (x.returned_units ?? 0), 0) >= l.units);
           return (
             <div key={l.order_item_id} className={`dk-ln${allBack ? ' dk-ln--off' : ''}`}>
               <span className="q" dir="ltr">

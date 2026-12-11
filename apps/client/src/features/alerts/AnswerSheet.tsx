@@ -261,7 +261,13 @@ export function AnswerSheet({
         setPinError({ text: outcome.message, tone: 'warn', icon: 'sync' });
         return;
       case 'NETWORK':
-        return; // B03 shows from the socket state; the PIN is already cleared
+        // ⚠️ 01d v1.3.32 (QA21-22): an answer lost with the hub (a restart while the PIN was typed) says so — "Not saved ·
+        // try again" in the sheet, and as a toast so it is seen even when the sheet closes with the reconnect (it went
+        // back to Approve with no word). The PIN is already cleared; nothing is kept for later (H-10).
+        if (where === 'pin') setPinError({ text: t('answer.not_saved'), tone: 'warn', icon: 'sync' });
+        else setMessage(t('answer.not_saved'));
+        onToast({ text: t('answer.not_saved'), sub: subLine, tone: 'warn' });
+        return;
       case 'TABLE_HANDOVER_STALE':
         setStale(true);
         setMessage(outcome.message);
@@ -485,6 +491,16 @@ export function NoticeSheet({ row, utcOffsetMs, sheet, onClose }: { row: RowLike
               </b>
             </div>
           )}
+          {/* ⚠️ 03a v1.2.22 / 01d v1.3.32 (QA21-8): a notice naming its lines ("Handi: 4 lines not started") lists which
+              tables and items — "T5 · Garlic Naan ×2" — never only the time */}
+          {(d?.lines ?? []).map((l, i) => (
+            <div key={`l${i}`} className="fact fact--line">
+              <span>
+                <bdi>{l.name}</bdi>
+              </span>
+              <b className="num">×{l.quantity}</b>
+            </div>
+          ))}
           {/* 01d v1.3.1 §3.13.2 rule 5 (B3; #256 ruling): the closer's note on a rejected or closed result */}
           {reasonText(d?.reason, row.card) !== null && (
             <div className="fact">

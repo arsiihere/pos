@@ -200,7 +200,8 @@ describe('[03c §3.7] print worker', () => {
     expect(job(id)).toMatchObject({ attempts: 5, sent_at: null, is_reprint: 1 }); // a byte went out once: stays a reprint
     clock.advance(RETRY_DELAYS_MS[2]!);
     await turns();
-    expect(t.sends.at(-1)).toContain('REPRINT');
+    expect(t.sends.at(-1)).toContain('PRINTED LATE'); // ⚠️ 03c v1.0.32 PQ21-12 (QA21-12): an unacked re-send is PRINTED LATE, never REPRINT
+    expect(t.sends.at(-1)).not.toContain('REPRINT');
     t.settle(OK);
     await turns();
     expect(job(id)).toMatchObject({ acked_at: hub.clock.branchNow(), attempts: 5, last_error: null });
@@ -226,7 +227,7 @@ describe('[03c §3.7] print worker', () => {
     expect(stuck.pending()).toBe(1);
   });
 
-  it('[03c #24] restart: a sent-not-acked row (no send in flight in this process) is resent once with REPRINT', async () => {
+  it('[03c #24] restart: a sent-not-acked row (no send in flight in this process) is resent once with PRINTED LATE (03c v1.0.32 PQ21-12)', async () => {
     printer('PR1');
     output(FX.station, 'both', 'PR1');
     order('A', [{ n: 1 }]);
@@ -243,12 +244,14 @@ describe('[03c §3.7] print worker', () => {
     w.pass();
     w.pass(); // a second loop while A is in flight sends nothing more
     expect(t.sends).toHaveLength(1);
-    expect(t.sends[0]).toContain('REPRINT');
+    expect(t.sends[0]).toContain('PRINTED LATE'); // ⚠️ 03c v1.0.32 PQ21-12 (QA21-12): an unacked re-send is PRINTED LATE, never REPRINT
+    expect(t.sends[0]).not.toContain('REPRINT');
     expect(job(a)).toMatchObject({ is_reprint: 1, sent_at: hub.clock.branchNow() });
     t.settle(OK);
     await turns();
     expect(t.sends).toHaveLength(2);
-    expect(t.sends[1]).toContain('REPRINT');
+    expect(t.sends[1]).toContain('PRINTED LATE');
+    expect(t.sends[1]).not.toContain('REPRINT');
     t.settle(OK);
     await turns();
     expect([job(a).acked_at, job(b).acked_at].every((x) => x !== null)).toBe(true);
@@ -574,15 +577,44 @@ describe('[03c §3.7] print worker', () => {
     expect(clock.pending()).toBe(1); // the loop timer, re-armed
   });
 
-  it('[03c §3.5, review] a document job re-sent (is_reprint) carries the REPRINT header', () => {
+  it('[03c §3.5, review] a document job re-sent (is_reprint, never acked) carries the PRINTED LATE header (03c v1.0.32 PQ21-12)', () => {
     printer('PR1');
     hub.deps.db
       .prepare(`INSERT INTO print_jobs (job_id, kind, printer_id, station_id, payload, created_at, is_reprint) VALUES ('DOC', 'document', 'PR1', NULL, ?, 1, 1)`)
       .run(JSON.stringify({ doc: { blocks: [{ text: 'BILL 42' }] } }));
     const t = scripted();
     worker(() => t).pass();
-    expect(t.sends[0]).toContain('REPRINT');
-    expect(t.sends[0]!.indexOf('REPRINT')).toBeLessThan(t.sends[0]!.indexOf('BILL 42'));
+    expect(t.sends[0]).toContain('PRINTED LATE'); // ⚠️ 03c v1.0.32 PQ21-12 (QA21-12): an unacked re-send is PRINTED LATE, never REPRINT
+    expect(t.sends[0]).not.toContain('REPRINT');
+    expect(t.sends[0]!.indexOf('PRINTED LATE')).toBeLessThan(t.sends[0]!.indexOf('BILL 42'));
+  });
+
+  it('[03c v1.0.32 PQ21-12] QA21-12: a kitchen ticket first sent after the printer came back is PRINTED LATE; a person\'s reprint and a suspect recovery stay REPRINT', async () => {
+    printer('PR1');
+    output(FX.station, 'both', 'PR1');
+    order('A', [{ n: 1 }]);
+    fireLines(hub, FX.station, ['A1']);
+    const tk = ticketOf('A1');
+    const a = `${tk}:kitchen`;
+    // the printer was down: a byte went out once, never acked (attempts 1, is_reprint 1)
+    hub.deps.db.prepare(`UPDATE print_jobs SET is_reprint = 1, attempts = 1 WHERE job_id = ?`).run(a);
+    const ins = hub.deps.db.prepare(
+      `INSERT INTO print_jobs (job_id, kind, printer_id, station_id, ticket_id, payload, created_at, is_reprint) VALUES (?, 'reprint', NULL, ?, ?, ?, ?, 1)`,
+    );
+    ins.run(`${tk}:reprint:x`, FX.station, tk, JSON.stringify({ ticket_id: tk }), hub.clock.branchNow() + 1);
+    ins.run(`${tk}:recover:5`, FX.station, tk, JSON.stringify({ ticket_id: tk }), hub.clock.branchNow() + 2);
+    const t = scripted();
+    worker(() => t).pass();
+    expect(t.sends[0]).toContain('PRINTED LATE');
+    expect(t.sends[0]).not.toContain('REPRINT');
+    t.settle(OK);
+    await turns();
+    expect(t.sends[1]).toContain('REPRINT');
+    expect(t.sends[1]).not.toContain('PRINTED LATE');
+    t.settle(OK);
+    await turns();
+    expect(t.sends[2]).toContain('REPRINT');
+    expect(t.sends[2]).not.toContain('PRINTED LATE');
   });
 
   it('[03c §3.7, review] a send that settles after stop writes nothing (c16 re-sends it with REPRINT)', async () => {

@@ -3,6 +3,7 @@ import type { HubResult } from '../../api/hub-admin';
 import { publishFrame } from '../kds/slots';
 import type { RosterPerson } from '../staff/api';
 import type { LiveBus } from '../staff/shell/live';
+import { partsOf, registerKitchenLines } from '../alerts/kitchen-line';
 import { createPassNames, type PassNames } from './names';
 import { createPassStore, type PassStoreImpl } from './store';
 import { createTakeovers, type Takeovers } from './takeover/takeover';
@@ -40,6 +41,17 @@ export function createPassLive(deps: PassLiveDeps): PassLive {
   const names = createPassNames(deps.roster);
   const takeovers = createTakeovers({ now: deps.now });
   let alive = true;
+  // ⚠️ 03b v1.0.35 KQ21-7 (QA21-7): this Pass names its kitchen notices from its own lines (every joined table, the item
+  // with its count, the station), on every route of the page while the live lives
+  const offKitchen = registerKitchenLines((order_id, order_item_id) => {
+    const view = store.snapshot().view;
+    const order = view?.orders.find((o) => o.order_id === order_id);
+    if (view === null || view === undefined || order === undefined) return null;
+    const details = partsOf(order.lines, order_item_id);
+    const first = order.lines.find((l) => l.order_item_id === order_item_id) ?? order.lines.find((l) => l.part_of === order_item_id);
+    if (details.length === 0 || first === undefined) return null;
+    return { details, station_name: view.stations.find((s) => s.station_id === first.station_id)?.name ?? null, stage: first.stage };
+  });
 
   const feed = (frame: WsServerMessage) => {
     if (!alive) return;
@@ -65,6 +77,7 @@ export function createPassLive(deps: PassLiveDeps): PassLive {
     dispose() {
       alive = false;
       off();
+      offKitchen();
       if (lives.get(deps.live) === this) lives.delete(deps.live);
     },
   };

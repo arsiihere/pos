@@ -1809,6 +1809,7 @@ export const en = {
   'answer.pin_title_approve': '{name}, enter your PIN to approve',
   'answer.pin_title_reject': '{name}, enter your PIN to reject',
   'answer.pin_not_kept': 'Your PIN is not kept.',
+  'answer.not_saved': 'Not saved · try again', // ⚠️ 01d v1.3.32 QA21-22
   'answer.done_approved': 'Approved',
   'answer.done_rejected': 'Rejected',
   'answer.waiting_for': 'Waiting for {name} or a manager.',
@@ -2408,7 +2409,8 @@ export const en = {
   'served.sub': "Ready lines are ticked. Lines the kitchen hasn't got yet can't be served.",
   'served.mark_n': 'Mark {n} served',
   'remove.title': 'Remove items',
-  'remove.sub': 'Only before the kitchen starts. Free, no approval.',
+  // ⚠️ 05 v1.0.81 QA21-9: never promises "free" on a printed line (its removal is a void, 02b QA19-7)
+  'remove.sub': 'Free, no approval, only before the kitchen starts and before its ticket prints. After that it is a void.',
   'remove.of': 'Remove {n} of {m} · not cooking yet',
   'remove.printed': 'Its kitchen ticket printed — this is a void now', // ⚠️ 02b QA19-7
   'remove.use_void': 'Already cooking — use Void',
@@ -2947,6 +2949,7 @@ export const en = {
   'alert.ready_to_serve.lock': 'Ready to serve · {table} · {point}',
   'alert.served_card.card': "Food handed to you · {identifier} — tap Served when it's on the table",
   'alert.served_card.lock': 'Food handed over · {table}',
+  'alert.served_card.title': 'Food handed to you · {identifier}', // ⚠️ 03b v1.0.35 KQ21-27 (QA21-27): the toast / inbox title names the table
   'alert.kds_offline.card': '{station} screen offline',
   'alert.kds_offline.lock': 'Kitchen screen offline',
   'alert.kds_offline.help': "Its tickets are on the Pass tablet. Check the screen's cable and power.",
@@ -3301,6 +3304,8 @@ export const en = {
   'audit.f.staff': 'Staff',
   'audit.f.actions': 'Actions',
   'audit.f.today': 'Today · {date}',
+  'audit.f.business': 'Business day · {date}',
+  'audit.f.business_in': 'the business day of {date}',
   'audit.f.yesterday': 'Yesterday · {date}',
   'audit.f.range': '{from} – {to}',
   'audit.f.everyone': 'Everyone',
@@ -5311,6 +5316,11 @@ export const en = {
   'dn.st.drinks_ready': 'Counter ready', // ⚠️ 02a v1.1.21 DN-64 (QA15-11): the counter's ready items (a Raita too) — never called drinks
   'dn.st.refunded': 'Refunded',
   'dn.st.ready': 'Food ready',
+  'dn.st.with_you': 'With you', // ⚠️ 02a v1.1.29 DN-86 (QA21-4): food the Pass handed over, not served yet
+  'dn.t.serve_now': 'serve now',
+  'dn.t.round_cooking': '1 round cooking',
+  'dn.t.rounds_cooking': '{n} rounds cooking',
+  'dn.prom.with_you_s': 'The Pass handed them to you. Serve them now.',
   'dn.st.food': 'Paid · food coming',
   // ⚠️ 02a v1.1.18 DN-47 – DN-50 / 02b v1.0.46 DN-B49 / 03b v1.0.27 KQ12-1 (QA12-1, QA12-6): the bill and the table are separate
   'dn.st.paid': 'Paid',
@@ -5367,6 +5377,7 @@ export const en = {
   'dn.seat.note': 'Nothing is booked until you send or tap Seat now — leave and the table stays free.',
   'dn.seat.start': 'Start order · {g} guests',
   'dn.seat.start_pick': 'Start order',
+  'dn.seat.pick_first': 'Pick how many guests first', // ⚠️ 02a v1.1.29 DN-89 (QA21-24)
   'dn.seat.only': 'Seat now, order later',
   'dn.seat.use': 'Use {t} instead',
   // ⚠️ 02a v1.1.15 DN-22 / DN-19c (U3 table sheet; strings-table.md sl.*, bl.*, sh.*, lk.*, ap.*)
@@ -5412,7 +5423,7 @@ export const en = {
   'dn.prom.bill': 'waiting {n} min',
   'dn.prom.bill_s': 'Nothing printed. Ask: cash or card? The totals differ.',
   'dn.prom.bill_s_printed': 'Check bill printed.',
-  'dn.prom.together_k': 'Food together at',
+  'dn.prom.together_k': 'Next food at', // ⚠️ 02a v1.1.29 DN-87 (QA21-14): the earliest promise still owed
   'dn.prom.karahi_k': 'Karahi lands',
   'dn.prom.in': 'in {n} min',
   'dn.prom.karahi_s': 'Naan waits — send it when the karahi is close.',
@@ -5639,6 +5650,13 @@ export const en = {
   'billing.report.printed_ack': "Printed · {printer}", // ⚠️ 05 v1.0.71
   'billing.desk.refunded_net': "Refunded · net {n}", // ⚠️ 05 v1.0.71
   'billing.desk.refunded_chip': 'Refunded', // ⚠️ 05 v1.0.72 QA14-19: a Paid row returned in full
+  'send.ready_now': 'Ready now', // ⚠️ 05 v1.0.81 QA21-11
+  'billing.desk.not_printed_chip': 'Not printed', // ⚠️ 05 v1.0.81 QA21-5
+  'billing.desk.ret_err_title': 'Return not asked', // ⚠️ 05 v1.0.81 QA21-1: a refused return, never payment wording
+  'billing.desk.ret_share': 'Part of this was paid on {refs} · return it there too to give it all back', // ⚠️ 05 v1.0.81 QA21-1: an equal / amount split's share
+  'billing.desk.ret_all': 'Whole bill · every receipt: {refs}', // ⚠️ 05 v1.0.81 QA21-1: Whole bill on a split bill
+  'billing.desk.share_left': '{item} · the share on {ref} is still paid', // ⚠️ 05 v1.0.81 QA21-1: the rest of a returned line
+  'billing.desk.share_return': 'Return it from {ref}', // ⚠️ 05 v1.0.81 QA21-1
   'billing.report.taker_cash_back': "{name} · cash back", // ⚠️ 05 v1.0.71
   // ---- 08d u1 (08 v1.4 Part D §8.1, S18, Dp-4, Dp-6, Dp-21): the device Inventory screen. Urdu: draft, docs/design/handoff/08d/urdu-todo-u1.md ----
   'inventory.loading': 'Loading inventory…',

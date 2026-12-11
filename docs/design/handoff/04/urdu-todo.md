@@ -140,104 +140,19 @@ Needs native review as well: the `audit.*` entries of `ur.ts` (from AuditUrdu; t
 
 Keys in `apps/client/src/i18n/en.ts` added by lane VU1 (handoff 04 CHANGES §2.1–§2.8) with no entry in `ur.ts`. They show in English on an Urdu page until translated (01a S49 fallback). The Urdu that frames `VoidSheetUrdu`, `VoidPendingUrdu` and `AnswerVoidUrdu` show is in `ur.ts`. `apps/client/test/voids-i18n.test.ts` checks that every VU1 key is either in `ur.ts` or listed here.
 
-93 keys.
+11 keys. ⚠️ QA21-23 (02a v1.1.29 DN-88): the void sheets' keys left this list with draft Urdu in `ur.ts` (native review pending).
 
 | Key | English | Note |
 |---|---|---|
-| `void.can_void` | You can void this · comes off the bill now |  |
-| `void.deal_portions` | Deal portions |  |
-| `void.weighed_whole` | Weighed item — the whole line is voided. |  |
-| `void.disposition.other.placeholder` | What happens to it? (required) |  |
-| `void.disposition.moved_partly` | Cooked parts to stock, the rest released |  |
-| `void.disposition.moved_partly.hint` | Cooking or cooked parts go to ready stock; parts not started are let go |  |
-| `void.block.stock_not_tracked` | Stock not tracked for this item |  |
-| `void.block.not_movable_stage` | Not cooking or cooked |  |
-| `void.block.move_not_granted` | You can't move to stock |  |
-| `void.block.day_closed` | Business day closed |  |
-| `void.out.staff_meal` | Staff meal |  |
-| `void.out.other` | Other |  |
-| `void.out.parts_below` | Parts below |  |
-| `void.stage.cooked` | Cooked |  |
-| `void.note.label` | Why? |  |
-| `void.note.count` | {n}/200 |  |
-| `void.note.placeholder` | Write why |  |
-| `void.note.required` | Write why — needed for Other |  |
-| `void.amount.direct` | Leaves the bill and the kitchen at once. |  |
-| `void.amount.not_weighed` | Not weighed yet, so nothing is on the bill for it. |  |
-| `void.amount.still_answers` | A manager still answers. |  |
-| `void.do` | Void |  |
-| `void.write_why_first` | Write why first |  |
-| `void.comp_waiting` | Comp waiting |  |
-| `void.loading` | Reading what this void does… |  |
 | `void.err.VOID_PENDING` | A void is already waiting on this item |  |
 | `void.err.COMP_PENDING` | A comp is waiting on this item — decide it first |  |
 | `void.err.COMP_PENDING.hint` | Ask a manager to answer the comp, or withdraw it from the line. |  |
 | `void.err.ITEM_WRONG_STAGE` | Not started — use Remove |  |
 | `void.err.ITEM_WRONG_STAGE.hint` | Removing is free and needs no approval. |  |
 | `void.err.ORDER_BILLED` | Bill closed — refunds are at the counter |  |
-| `void.err.not_allowed.again` | Choose where it goes again. |  |
-| `void.err.offline.hint` | Voids need the hub; nothing was sent. |  |
-| `void.toast.asked` | Void asked — waiting for approval |  |
-| `void.toast.asked.sub` | {item} ×{n} |  |
-| `void.toast.voided` | Voided |  |
-| `void.toast.voided.sub` | {item} ×{n} · {amount} off the bill |  |
 | `void.err.VALIDATION_FAILED` | This line changed — check the units and try again. |  |
-| `void.pending.other` | Asked by {name} · {time} · waiting for a manager |  |
-| `void.pending.other_noname` | Asked at {time} · waiting for a manager |  |
-| `void.pending.blocked` | Can't be approved as stock any more — withdraw and ask again |  |
-| `void.pending.blocked_why` | It was served while the void waited. |  |
-| `void.toast.withdrawn` | Request withdrawn |  |
-| `void.toast.withdrawn.sub` | {item} is back on the bill |  |
-| `void.cancel_order` | Cancel order |  |
-| `void_all.title` | Cancel the order? |  |
-| `void_all.sub_one` | Removes what the kitchen hasn't started, voids the rest |  |
-| `void_all.remove_group` | Remove |  |
-| `void_all.remove_group.sub` | · not started · free, no approval |  |
-| `void_all.lines` | {n} line |  |
-| `void_all.lines_n` | {n} lines |  |
-| `void_all.void_group` | Void |  |
-| `void_all.void_group.sub` | · kitchen started · a manager answers each line |  |
-| `void_all.void_group.sub_direct` | · kitchen started · off the bill at once |  |
-| `void_all.waste_all` | Waste all |  |
-| `void_all.with_child` | · with {child} |  |
-| `void_all.dsel.moved` | To ready stock |  |
-| `void_all.dsel.moved_partly` | Cooked parts to stock |  |
-| `void_all.dsel.label` | Where {item} goes |  |
-| `void_all.reason_sub` | required · one for all lines |  |
-| `void_all.removed_now` | Removed lines go at once. |  |
-| `void_all.each_waits` | Each voided line waits for a manager. |  |
-| `void_all.keep` | Keep order |  |
-| `void_all.go.remove` | Remove {n} |  |
-| `void_all.go.ask` | ask to void {m} |  |
-| `void_all.go.ask_first` | Ask to void {m} |  |
-| `void_all.go.void` | void {m} |  |
-| `void_all.go.void_first` | Void {m} |  |
-| `void_all.nothing_cancelled` | {error} — nothing was cancelled |  |
-| `void_all.reloaded` | The list is reloaded. Try again when the table is free. |  |
-| `void_all.removed` | {item} ×{n} removed |  |
-| `void_all.voids_not_sent` | The voids were not sent: {error} |  |
-| `void_all.left_below` | What is left is below. Answer or withdraw the comp, then try again. |  |
-| `void_all.retry` | Try again · void {m} |  |
-| `void.toast.cancelled` | Order cancelled |  |
-| `void.toast.cancelled.sub` | {removed} removed · {voids} voids waiting for approval |  |
-| `void.toast.cancelled.sub_direct` | {removed} removed · {voids} voided |  |
-| `void_table.menu` | Cancel table |  |
-| `void_table.title` | Cancel the table? |  |
-| `void_table.round` | Round {n} |  |
-| `void_table.round_done` | Round {n} cancelled |  |
-| `void_table.toast.cancelled` | Table cancelled |  |
-| `void_table.toast.asked` | Voids asked |  |
-| `void_table.toast.sub` | {removed} removed · {voided} voided · {asked} waiting for approval |  |
-| `void_all.sub` | {rounds} · removes what the kitchen hasn't started, voids the rest |  |
-| `void_all.child` | + {name} ×{n} |  |
-| `void_all.disposition_note` | What happens to the Other lines? |  |
 | `void.answer.served_meanwhile` | Served meanwhile — ask the requester to withdraw and ask again as wastage; if they are not here, reject it and void it yourself (or anyone allowed to void) |  |
 | `void.answer.pin_both` | Approve and Reject ask for your PIN. |  |
-| `comp.needs_manager` | Needs a manager's approval · online only | Frame VoidSheetUrdu: مینیجر کی منظوری چاہیے · صرف آن لائن (02b key, listed in 02b/urdu-todo.md) |
-| `comp.units` | Units | Frame VoidSheetUrdu: تعداد (02b key, listed in 02b/urdu-todo.md) |
-| `comp.ask` | Ask for approval | Frame VoidSheetUrdu: منظوری مانگیں (02b key, listed in 02b/urdu-todo.md) |
-| `comp.withdraw` | Withdraw | Frame VoidPendingUrdu: واپس لیں (02b key, listed in 02b/urdu-todo.md) |
-| `void.reason.walk_out` | Walked out without paying | void sheet reason chip (04 §4.4 V12, 05 row V-2) |
 | `admin_stock.errors.DAY_CLOSE_BLOCKED_variance_pending` | {count} variance sign-offs are still pending — answer them first | 05 R-76 / G-77 day-close reason on /admin/stock (05 key under 04's prefix) |
 | `admin_stock.errors.DAY_CLOSE_BLOCKED_variance_pending_one` | 1 variance sign-off is still pending — answer it first | 05 R-76 / G-77 (singular) |
 

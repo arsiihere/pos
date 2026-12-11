@@ -4,80 +4,23 @@ Keys in `apps/client/src/i18n/en.ts` added for 02b by the client task W0.3 (hand
 
 Needs native review as well: the 02b entries of `ur.ts` that are not on a frame (below the table).
 
-153 keys.
+14 keys. ⚠️ QA21-23 (02a v1.1.29 DN-88): the dine screens' keys left this list with draft Urdu in `ur.ts` (native review pending); `i18n/dine-urdu.test.ts` fails on a dine-screen key with no Urdu.
 
 | Key | English | Note |
 |---|---|---|
-| `menu.here_kitchen` | 0 here · kitchen |  |
 | `tv.progress` | Kitchen progress updated {time} |  |
 | `tv.refresh` | Refresh |  |
-| `tv.updated` | Updated {time} |  |
-| `stage.served` | Served · {time} |  |
-| `stage.served_closed` | Served · closed |  |
-| `stage.not_tracked` | Not tracked |  |
-| `stage.counter_served` | From the counter · Served |  |
-| `stage.no_kitchen` | No kitchen — serve when ready |  |
-| `stage.badge.comped` | Comped ×{n} |  |
 | `stage.badge.sent_back` | Sent back |  |
-| `stage.badge.replacement` | Replacement |  |
 | `stage.badge.from_counter` | From the counter |  |
 | `stage.badge.billed` | Billed |  |
-| `late.title` | {table} — about {n} min late |  |
-| `late.wait` | Wait |  |
-| `late.send_ready` | Send what's ready |  |
-| `served.title` | Mark served |  |
-| `served.sub` | Ready lines are ticked. Lines the kitchen hasn't got yet can't be served. |  |
-| `served.mark_n` | Mark {n} served |  |
-| `remove.title` | Remove items |  |
-| `remove.sub` | Only before the kitchen starts. Free, no approval. |  |
-| `remove.of` | Remove {n} of {m} · not cooking yet |  |
-| `remove.use_void` | Already cooking — use Void |  |
-| `return.title` | Send back {item}? |  |
-| `return.sub` | No reason, no charge. A remade dish stays on the bill unless comped. |  |
-| `return.fix` | Fix |  |
-| `return.fix_sub` | Same plate · reheat, add salt |  |
-| `return.remake` | Remake |  |
-| `return.remake_sub` | New plate · full cook time |  |
-| `return.closed` | This order is closed |  |
-| `return.new_item` | Send it as a new item |  |
-| `comp.title` | Give {item} free? |  |
-| `comp.needs_manager` | Needs a manager's approval · online only |  |
-| `comp.units` | Units |  |
-| `comp.ask` | Ask for approval |  |
-| `comp.do` | Comp |  |
-| `comp.waiting` | Waiting for approval — {amount} comp |  |
-| `comp.withdraw` | Withdraw |  |
 | `comp.takeaway_card` | Comp · Takeaway order |  |
-| `comp.pick_reason` | Pick a reason |  |
-| `comp.other` | Other |  |
-| `comp.note` | Note |  |
-| `boost.confirm` | Ask the kitchen to hurry order {id}? |  |
 | `held.only_you` | Only {name} sees these. They don't keep the table locked. |  |
-| `zone.title` | Zone stock |  |
-| `zone.warn_at` | warn at {n} |  |
-| `zone.low` | Low |  |
-| `zone.empty` | Empty |  |
-| `zone.refill` | Refill |  |
-| `zone.count` | Count |  |
-| `zone.refill_title` | Add {item} to {zone} |  |
 | `zone.alert_low` | A zone item is running low |  |
 | `zone.empty_sent` | Zone empty — {item} sent to the {place} |  |
 | `zone.place.kitchen` | kitchen |  |
 | `zone.place.counter` | counter |  |
-| `zone.undo` | Undo · {time} |  |
-| `zone.undo_hint` | Puts {n} back in the {zone} count |  |
-| `zone.too_late` | Too late to undo here. Fix the count on the zone screen. |  |
 | `idle.title` | Signed out after {n} min idle |  |
 | `idle.sub` | Your order is kept. {n} waiting item was sent first. |  |
-| `compit.title` | Comp the new {item}? |  |
-| `compit.body` | Sent again for a dish the guest already had. It’s on the bill unless you comp it. |  |
-| `compit.yes_hint` | Yes opens Comp with the item and units filled in. You pick the reason. |  |
-| `compit.no` | No, keep on the bill |  |
-| `compit.yes` | Yes, comp it |  |
-| `compit.kept` | Kept on the bill |  |
-| `compit.kept_sub` | You can still comp it from the line. |  |
-| `compit.cart_info` | {item} is in a new round for {table}. After Send you’ll be asked to comp it. |  |
-| `compit.badge` | Sent again · asks to comp |  |
 | `idle.sub_none` | Your order is kept. |  |
 
 ## In `ur.ts` but not on a frame (needs native review)

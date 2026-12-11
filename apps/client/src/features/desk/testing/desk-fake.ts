@@ -29,6 +29,8 @@ export type FixtureScenario =
   | 'total_changed'
   | 'print_failed'
   | 'no_printer'
+  /** ⚠️ 05 v1.0.81 QA21-5: the receipt is queued and the printer never answers (gone from the network) */
+  | 'print_silent'
   | 'offline';
 
 export interface FixtureOptions {
@@ -312,7 +314,14 @@ export function createFixtureDesk(o: FixtureOptions = {}): FixtureDesk {
       discount: b.discount === null ? null : { kind: 'amount', value: b.discount.minor, reason_code: b.discount.reason, frozen_minor: null, discount_minor: b.discount.minor },
       totals_default: cash,
       open_requests: s.waiting ? [{ kind: 'discount', alert_id: `alert-${b.bill_id}` }] : [],
-      prints: scenario === 'print_failed' && b.closed ? [{ job_id: 'job-1', doc_kind: 'receipt', state: 'failed', printer_name: 'Counter printer', last_error: 'paper_out' }] : [],
+      // ⚠️ 05 v1.0.81 QA21-5: a closed bill's receipt prints on the counter printer (its ack is the done screen's word to
+      // move on); `print_failed` → not printed (paper out); `print_silent` → queued, no word from the printer
+      prints:
+        !b.closed || scenario === 'no_printer'
+          ? []
+          : scenario === 'print_failed'
+            ? [{ job_id: 'job-1', doc_kind: 'receipt', state: 'failed', printer_name: 'Counter printer', last_error: 'paper_out' }]
+            : [{ job_id: 'job-1', doc_kind: 'receipt', state: scenario === 'print_silent' ? 'waiting' : 'printed', printer_name: 'Counter printer', last_error: null }],
       blocks,
       reopen_count: 0,
       check_printed_at: b.asked_at,
