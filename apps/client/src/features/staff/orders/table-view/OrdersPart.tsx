@@ -28,6 +28,7 @@ import { allServed, QueuedRound, Round } from './Round';
 import { ZoneUndo } from './ZoneUndo';
 import { groupParts } from '../view/parts';
 import { paidState } from '../../tables/paid-state';
+import { preTicked } from '../../tables/sheet/u3-model';
 
 // 02b v1.0.11 §8 Table view, Zone items, Late cards (02-S06 TableView*, ZoneUndo*, 02b-C04): the orders part of 02a's
 // table sheet for one seating — late cards on top (O18 / Q-10), then "Orders · n orders · Rs total · + n to weigh",
@@ -222,7 +223,12 @@ export const OrdersPart = ({ seating_id, table_ids, primary_table_id, mine, onRo
     );
     // liveKey names every order's state; ident and the seating change with seating_id
   }, [liveKey, ident, seating_id, onRounds === undefined]);
-  const candidates = orders.flatMap((o, i) => servedCandidatesOf(o.lines).map((c) => ({ ...c, round: fill(t('order.round'), { n: String(i + 1) }) })));
+  // ⚠️ 02a v1.1.31 DN-96 (3) (QA23-1 with QA16-2): Mark served pre-ticks only what the Pass handed over (and the
+  // counter's) — the same serveWhere as the sheet; a dish done at the Pass is listed unticked, tickable on purpose
+  const serveTile = primaryTile !== undefined && primaryTile.seating_id === seating_id ? primaryTile : null;
+  const candidates = orders.flatMap((o, i) =>
+    servedCandidatesOf(o.lines).map((c) => ({ ...c, ready: preTicked(c.line as SeatingLine, serveTile), round: fill(t('order.round'), { n: String(i + 1) }) })),
+  );
   const cards = lateCards({
     orders,
     slips,

@@ -16,7 +16,7 @@ import { tableErrorKey } from '../errors';
 import { billHold } from './bill-hold';
 import type { MoreId } from './more-model';
 import { judgePendingAsk, PAGE_SESSION, pendingAsks, type PendingAsk } from './pending-ask';
-import type { DishGroup, PromiseBox, ReadyServe, ServeGroups, Slot } from './u3-model';
+import type { DishEntry, DishGroup, PromiseBox, ReadyServe, ServeGroups, Slot } from './u3-model';
 import { liveRounds } from './u3-model';
 import { withYouText } from '../map/FloorTile';
 
@@ -32,8 +32,9 @@ export function PromiseView({ box, offset, onUndoAsk, groups = null }: { box: Pr
   const at = (ms: number) => timeText(ms, offset);
   // ⚠️ 02a v1.1.31 DN-94 (QA23-1, QA23-9): the box lists exactly the dishes its heading counts (serveGroups): "With you"
   // = what the Pass handed over; "Food ready at the pass" = what is still there; the counter's alone = the counter's.
-  // The other places get a row of their own ("Ready at the Pass · 1 × Mutton Karahi"), so nothing is listed under the
-  // wrong heading and the Served all n button adds up from what is on screen.
+  // The other places get a row of their own ("Ready at the counter · …"); the dishes still at the Pass are their own
+  // section under the box (AtPassRow, DN-96), so nothing is listed under the wrong heading and Served all n adds up
+  // from what is on screen.
   const main: DishGroup | null = groups === null ? null : groups.legacy ? (box.kind === 'with_you' || box.kind === 'ready' ? groups.with_you : null) : box.kind === 'with_you' ? groups.with_you : box.kind === 'ready' ? (box.drinks === true ? groups.counter : groups.at_pass) : null;
   const names = main?.names ?? '';
   const rows: Array<{ key: string; k: MessageKey; g: DishGroup }> =
@@ -41,7 +42,6 @@ export function PromiseView({ box, offset, onUndoAsk, groups = null }: { box: Pr
       ? []
       : [
           { key: 'with_you', k: 'dn.prom.row_with_you' as MessageKey, g: groups.with_you },
-          { key: 'at_pass', k: 'dn.prom.row_at_pass' as MessageKey, g: groups.at_pass },
           { key: 'counter', k: 'dn.prom.row_counter' as MessageKey, g: groups.counter },
         ].filter((r) => r.g !== main && r.g.dishes > 0);
   const { tone, icon, k, b, s } = ((): { tone: string; icon: IconName; k: string; b: string; s: string | null } => {
@@ -297,15 +297,15 @@ export function SlotsRow({ slots, open, onTap, onQuick }: { slots: readonly Slot
 // ------------------------------------------------------------------------------------------- Served all n (#115)
 
 /** One `MarkServed` for exactly the ready lines (queueable, the one Enqueue); the toast names the table. One at a time. */
-export function useServe(): { busy: boolean; serve(code: string, ready: ReadyServe, onServed: () => void): Promise<void> } {
+export function useServe(): { busy: boolean; serve(code: string, ready: ReadyServe, onServed: () => void, label?: string): Promise<void> } {
   const { enqueue, toasts } = useShell();
   const inflight = useRef(false);
   const [busy, setBusy] = useState(false);
-  const serve = async (code: string, ready: ReadyServe, onServed: () => void) => {
+  const serve = async (code: string, ready: ReadyServe, onServed: () => void, label?: string) => {
     if (inflight.current || ready.dishes === 0) return;
     inflight.current = true;
     setBusy(true);
-    const r = await enqueue<MarkServedResult>('MarkServed', { lines: ready.lines }, { label: fill(t('dn.sv.all'), { n: String(ready.dishes), c: code }) });
+    const r = await enqueue<MarkServedResult>('MarkServed', { lines: ready.lines }, { label: label ?? fill(t('dn.sv.all'), { n: String(ready.dishes), c: code }) });
     inflight.current = false;
     setBusy(false);
     if (r.status === 'refused') {
@@ -327,6 +327,38 @@ export function ServeBar({ code, ready, busy, onServe }: { code: string; ready: 
       <Ico name="tray" />
       {fill(t('dn.sv.all'), { n: String(ready.dishes), c: code })}
     </button>
+  );
+}
+
+// ------------------------------------------------------------------------------------------- Ready at the Pass (DN-96)
+
+/**
+ * ⚠️ 02a v1.1.31 DN-96 (QA23-1 with QA16-2: bulk vs deliberate): the dishes done and still at the Pass (not handed over)
+ * are their own section, "Ready at the Pass · 1 × Mutton Karahi — Half", each with its own "Served (I took it)": the
+ * deliberate QA16-2 case (the waiter took the Karahi while the Naan cooks). The tap sends MarkServed for exactly that
+ * dish's lines (its `entry.lines`, `entry.units` = what it shows), which takes its card off the Pass. Never in Served all.
+ */
+export function AtPassRow({ group, canServe, busy, onServe }: { group: DishGroup; canServe: boolean; busy: boolean; onServe(entry: DishEntry): void }) {
+  if (group.entries.length === 0) return null;
+  return (
+    <div className="dn-prom dn-prom--info" role="group" data-at-pass="">
+      <span className="dn-prom__ic">
+        <Ico name="tray" />
+      </span>
+      <div className="dn-prom__t">
+        <small>{t('dn.prom.at_pass_k')}</small>
+        {group.entries.map((e) => (
+          <span key={e.name} className="sub row" data-at-pass-dish={e.name}>
+            <span>{fill(t('dn.prom.dish'), { n: String(e.units), name: e.name })}</span>
+            {canServe && (
+              <button type="button" className="btn" data-served-took="" aria-disabled={busy ? 'true' : undefined} onClick={() => onServe(e)}>
+                {t('dn.prom.took')}
+              </button>
+            )}
+          </span>
+        ))}
+      </div>
+    </div>
   );
 }
 

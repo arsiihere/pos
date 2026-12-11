@@ -36,7 +36,7 @@ import { moreRows, type MoreRow } from './more-model';
 import { MoreSheet, offText, seatingLine } from './MoreSheet';
 import { QuickAdd } from './QuickAdd';
 import { SeatSheet } from './SeatSheet';
-import { ApprovalCard, askForBill, BillPart, LockCard, LostAsk, PromiseView, ServeBar, SlotsRow, undoAsk, useHeldAsk, useLostAsk, useServe } from './U3Parts';
+import { ApprovalCard, AtPassRow, askForBill, BillPart, LockCard, LostAsk, PromiseView, ServeBar, SlotsRow, undoAsk, useHeldAsk, useLostAsk, useServe } from './U3Parts';
 import { promiseBox, serveGroups, slotsOf, type Slot } from './u3-model';
 import { STATE_WORD, sheetModel, type ActionId, type SheetAction } from './actions';
 
@@ -931,6 +931,15 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
               )}
               {u3 && model.lockedBy !== null && <LockCard name={model.lockedBy.name} />}
               {u3 && box !== null && <PromiseView box={box} groups={groups} offset={clock.utcOffsetMs} onUndoAsk={() => void (shownSeating !== null && undoAsk(shownSeating))} />}
+              {/* ⚠️ 02a v1.1.31 DN-96 (QA23-1 with QA16-2): the dishes still at the Pass, each with "Served (I took it)" */}
+              {u3 && !groups.legacy && (
+                <AtPassRow
+                  group={groups.at_pass}
+                  canServe={permissions.resolution('mark-served').grant !== 'denied'}
+                  busy={served.busy}
+                  onServe={(e) => void served.serve(code, { lines: e.lines, dishes: e.units }, () => void refresh(), fill(t('dn.prom.took_label'), { n: String(e.units), name: e.name, c: code }))}
+                />
+              )}
               {u3 && paidSent !== null && (
                 <div className="tk-hint" role="status" data-paid-sent="">
                   {t(paidSent)}

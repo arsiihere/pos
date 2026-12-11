@@ -6,7 +6,7 @@ import { fill } from '../../../../i18n/en';
 import type { MapTile } from '../contracts';
 import { tileFace, withYouText } from '../map/FloorTile';
 import { legendKey } from '../map/filters';
-import { promiseBox, readyServe, serveGroups, serveWhere, slotsOf, type BoxTile } from './u3-model';
+import { preTicked, promiseBox, readyServe, serveGroups, serveWhere, slotsOf, type BoxTile } from './u3-model';
 
 /** the pre-v1.1.31 names (an older hub: every done dish, DN-81 / DN-90) */
 const readyNames = (orders: SeatingOrder[]): string => serveGroups(orders, null).with_you.names;
@@ -332,8 +332,10 @@ describe('[02a v1.1.31 DN-94, QA23-1] With you / Served all from the hand-over s
 
   it('T2: "With you · 3 dishes" lists the 3 handed dishes; the karahi reads "Ready at the Pass"; Served all 3 sends round 1 only', () => {
     const g = serveGroups(t2, t2tile);
-    expect(g.with_you).toEqual({ names: '1 × Paye, 1 × Halwa Puri, 1 × Beef Nihari', dishes: 3, ids: ['paye', 'puri', 'nihari'] });
-    expect(g.at_pass).toEqual({ names: '1 × Mutton Karahi — Half', dishes: 1, ids: ['karahi'] });
+    expect(g.with_you).toMatchObject({ names: '1 × Paye, 1 × Halwa Puri, 1 × Beef Nihari', dishes: 3, ids: ['paye', 'puri', 'nihari'] });
+    expect(g.at_pass).toMatchObject({ names: '1 × Mutton Karahi — Half', dishes: 1, ids: ['karahi'] });
+    // ⚠️ DN-96: its own per-dish "Served (I took it)" serves exactly the karahi
+    expect(g.at_pass.entries).toEqual([{ name: 'Mutton Karahi — Half', units: 1, lines: [{ order_id: 'R2', order_item_ids: ['karahi'] }] }]);
     expect(g.serve).toEqual({ lines: [{ order_id: 'R1', order_item_ids: ['paye', 'puri', 'nihari'] }], dishes: 3 });
     expect(promiseBox(t2, t2tile, NOW)).toEqual({ kind: 'with_you', dishes: 3, cooking: 0 });
   });
@@ -398,5 +400,38 @@ describe('[02a v1.1.31 DN-94, QA23-1] With you / Served all from the hand-over s
     expect(serveWhere(line('k', { stage: 'cooking' }), tl)).toBeNull();
     expect(serveWhere(line('s', { stage: 'served', served_at: NOW }), tl)).toBeNull();
     expect(serveWhere(line('p', { stage: 'done' }), null)).toBe('with_you');
+  });
+
+});
+
+// ⚠️ 02a v1.1.31 DN-96 (QA23-1 with QA16-2: bulk vs deliberate): bulk = handed over (+ counter); a dish at the Pass has
+// its own deliberate button; Mark served pre-ticks only bulk; every button sends what it shows
+describe('[02a v1.1.31 DN-96] bulk vs deliberate', () => {
+  it('QA16-2: Karahi done, Naan cooking, nothing handed → Served all sends nothing; the Karahi\'s own button sends the Karahi', () => {
+    const r = [round('R1', [line('karahi', { name: 'Chicken Karahi — Half', stage: 'done' }), line('naan', { name: 'Naan', stage: 'cooking' })])];
+    const g = serveGroups(r, { handed_item_ids: [], counter_item_ids: [] });
+    expect(g.serve).toEqual({ lines: [], dishes: 0 });
+    expect(g.at_pass.entries).toEqual([{ name: 'Chicken Karahi — Half', units: 1, lines: [{ order_id: 'R1', order_item_ids: ['karahi'] }] }]);
+  });
+
+  it('shown = sent for every per-dish button: an entry\'s units = Σ live units of the lines it sends (two lines of one dish, two rounds)', () => {
+    const r = [
+      round('R1', [line('a', { name: 'Naan', stage: 'done', units: 2, live_units: 2 }), line('b', { name: 'Tikka', stage: 'done' })]),
+      round('R2', [line('c', { name: 'Naan', stage: 'done' })]),
+    ];
+    const g = serveGroups(r, { handed_item_ids: [], counter_item_ids: [] });
+    const units = new Map(r.flatMap((o) => o.lines).map((l) => [l.order_item_id, l.live_units]));
+    for (const e of g.at_pass.entries) expect(e.lines.flatMap((l) => l.order_item_ids).reduce((n, id) => n + (units.get(id) ?? 0), 0)).toBe(e.units);
+    expect(g.at_pass.entries.map((e) => [e.name, e.units])).toEqual([['Naan', 3], ['Tikka', 1]]);
+    expect(g.at_pass.entries.reduce((n, e) => n + e.units, 0)).toBe(g.at_pass.dishes);
+  });
+
+  it('(3) Mark served pre-ticks handed-over and counter dishes only; a dish done at the Pass is unticked; an older hub ticks every done dish', () => {
+    const tl = { handed_item_ids: ['h'], counter_item_ids: ['c'] };
+    expect(preTicked(line('h', { stage: 'done' }), tl)).toBe(true);
+    expect(preTicked(line('c', { stage: 'done' }), tl)).toBe(true);
+    expect(preTicked(line('p', { stage: 'done' }), tl)).toBe(false);
+    expect(preTicked(line('k', { stage: 'cooking' }), tl)).toBe(false);
+    expect(preTicked(line('p', { stage: 'done' }), null)).toBe(true);
   });
 });

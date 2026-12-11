@@ -141,7 +141,8 @@ test('[golden service 36 · QA23-1] round 1 handed over, round 2 done at the Pas
     const box = ui.sheet(t).locator('[data-promise="with_you"]');
     await expect(box, `QA23-1: ${c.table}'s box`).toContainText(`${c.n} dish`);
     await expect(box.locator('[data-ready-names]'), 'QA23-1: With you lists round 1 only').toHaveText(`${c.n} × ${c.first}`);
-    await expect(box.locator('[data-box-row="at_pass"]'), 'QA23-1: round 2 reads Ready at the Pass').toHaveText(`Ready at the Pass · 1 × ${c.second}`);
+    await expect(ui.sheet(t).locator(`[data-at-pass-dish="${c.second}"]`), 'QA23-1: round 2 reads Ready at the Pass').toContainText(`1 × ${c.second}`);
+    await expect(ui.sheet(t).locator('[data-at-pass]'), 'QA23-1: under "Ready at the Pass"').toContainText('Ready at the Pass');
     const serveAll = ui.sheet(t).locator('[data-serve-all]');
     await expect(serveAll, 'QA23-1: Served all covers only what was handed over').toHaveText(`Served all ${c.n} to ${c.table}`);
     await serveAll.click();

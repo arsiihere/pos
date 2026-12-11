@@ -227,9 +227,15 @@ export async function cook(page: Page, table: string, item: string): Promise<voi
 }
 
 /** the table's sheet: tap a line (the line actions), Mark served, the ticked lines served */
-export async function markServed(page: Page, item: string): Promise<void> {
+export async function markServed(page: Page, item: string, o: { allReady?: boolean } = {}): Promise<void> {
   await sheet(page).getByText(item, { exact: true }).first().click();
   await page.getByRole('button', { name: /^Mark served/ }).first().click();
+  // ⚠️ 02a v1.1.31 DN-96 (3): a dish done at the Pass, not handed over, is listed unticked — the waiter ticks it on purpose
+  const box = page.getByRole('checkbox').filter({ hasText: item }).first();
+  if ((await box.getAttribute('aria-checked')) !== 'true') await box.click();
+  // `allReady`: the waiter also ticks every other dish reading Ready (took the whole round from the Pass)
+  if (o.allReady === true)
+    for (const c of await page.getByRole('checkbox').filter({ hasText: /Ready/ }).all()) if ((await c.getAttribute('aria-checked')) !== 'true') await c.click();
   await page.getByRole('button', { name: /^Mark \d+ served/ }).click();
   await expect(page.getByRole('button', { name: /^Mark \d+ served/ })).toHaveCount(0);
 }

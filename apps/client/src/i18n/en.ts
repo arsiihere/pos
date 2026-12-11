@@ -5426,8 +5426,12 @@ export const en = {
   'dn.prom.ready': '{n} dishes',
   // ⚠️ 02a v1.1.31 DN-94 (QA23-1 / QA23-9): the box's other places, each with its own dishes
   'dn.rd.refunded_n': '{n} refunded', // ⚠️ 02a v1.1.31 DN-95 (QA23-9): a round header's refunded dishes
+  // ⚠️ 02a v1.1.31 DN-96 (QA23-1 with QA16-2): the dishes still at the Pass, each served on purpose
+  'dn.prom.at_pass_k': 'Ready at the Pass',
+  'dn.prom.dish': '{n} × {name}',
+  'dn.prom.took': 'Served (I took it)',
+  'dn.prom.took_label': 'Served {n} × {name} · {c}',
   'dn.prom.row_with_you': 'With you · {names}',
-  'dn.prom.row_at_pass': 'Ready at the Pass · {names}',
   'dn.prom.row_counter': 'Ready at the counter · {names}',
   'dn.prom.ready_s': 'Take it now.',
   'dn.prom.part_s': 'Take these now. The rest is still cooking.', // ⚠️ 02a v1.1.22 DN-70 (QA16-2)

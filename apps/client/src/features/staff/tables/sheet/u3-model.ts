@@ -41,6 +41,15 @@ export interface DishGroup {
   names: string;
   dishes: number;
   ids: string[];
+  /** ⚠️ 02a v1.1.31 DN-96: one entry per dish name (first-seen order) — its units and the MarkServed lines that serve
+   *  exactly those units (the at-the-Pass row's per-dish "Served (I took it)") */
+  entries: DishEntry[];
+}
+
+export interface DishEntry {
+  name: string;
+  units: number;
+  lines: MarkServedPayload['lines'];
 }
 
 /**
@@ -76,8 +85,16 @@ export function serveWhere(line: SeatingLine, tile: ServeTile): ServeWhere {
   return (tile?.counter_item_ids ?? []).includes(line.order_item_id) ? 'counter' : 'at_pass';
 }
 
+/** ⚠️ 02a v1.1.31 DN-96 (3): the per-line Mark served sheet pre-ticks only what the waiter has (handed over, or the
+ *  counter's); a dish done at the Pass is listed unticked and can be ticked on purpose */
+export const preTicked = (line: SeatingLine, tile: ServeTile): boolean => {
+  const where = serveWhere(line, tile);
+  return where === 'with_you' || where === 'counter';
+};
+
 export function serveGroups(orders: readonly SeatingOrder[], tile: ServeTile, queued: ReadonlySet<string> = new Set()): ServeGroups {
   const acc = { with_you: new Map<string, number>(), counter: new Map<string, number>(), at_pass: new Map<string, number>() };
+  const byName = { with_you: new Map<string, MarkServedPayload['lines']>(), counter: new Map<string, MarkServedPayload['lines']>(), at_pass: new Map<string, MarkServedPayload['lines']>() };
   const ids = { with_you: [] as string[], counter: [] as string[], at_pass: [] as string[] };
   const lines: MarkServedPayload['lines'] = [];
   for (const o of seatingRounds(orders)) {
@@ -89,6 +106,11 @@ export function serveGroups(orders: readonly SeatingOrder[], tile: ServeTile, qu
       if (where === null) continue;
       acc[where].set(l.name, (acc[where].get(l.name) ?? 0) + l.live_units);
       ids[where].push(l.order_item_id);
+      const per = byName[where].get(l.name) ?? [];
+      const entry = per.find((x) => x.order_id === o.order_id);
+      if (entry === undefined) per.push({ order_id: o.order_id, order_item_ids: [l.order_item_id] });
+      else entry.order_item_ids.push(l.order_item_id);
+      byName[where].set(l.name, per);
       if (where !== 'at_pass') take.push(l.order_item_id);
     }
     if (take.length > 0) lines.push({ order_id: o.order_id, order_item_ids: take });
@@ -97,6 +119,7 @@ export function serveGroups(orders: readonly SeatingOrder[], tile: ServeTile, qu
     names: [...acc[k]].map(([name, n]) => `${n} × ${name}`).join(', '),
     dishes: [...acc[k].values()].reduce((a, b) => a + b, 0),
     ids: ids[k],
+    entries: [...acc[k]].map(([name, units]) => ({ name, units, lines: byName[k].get(name) ?? [] })),
   });
   const with_you = group('with_you');
   const counter = group('counter');
