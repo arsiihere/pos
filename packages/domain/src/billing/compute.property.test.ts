@@ -1069,13 +1069,16 @@ function totalsProblem(t: ComputeTotals): string | null {
 }
 
 /** §3.8 (owner ruling 2026-11-28): T = the allocated target, R = T − G, |R| < 2 steps (equal: n steps; null: a few units). */
-function targetProblem(rules: ComputeRules, t: ComputeTotals, target: number, nEqual = 0): string | null {
+function targetProblem(rules: ComputeRules, t: ComputeTotals, target: number, nEqual = 0, absorber = false): string | null {
   if (t.total_minor !== target) return `T ${t.total_minor} ≠ target ${target}`;
   if (t.total_minor !== t.exact_total_minor + t.rounding_minor) return `T ${t.total_minor} ≠ G + R`;
   // ⚠️ 05 v1.0.63 SC-3: a split's charge is its whole-unit share of the bill's one charge (61 + 60), not its exact
   // part, so its G is off its part of the total by < 1 currency unit of charge plus that unit's tax (every row, compound
   // or not, at most × (1 + rate)); R absorbs it
-  const scDrift = t.service_charge_minor > 0 ? Math.ceil(10 ** rules.currency_exponent * t.taxes.reduce((a, r) => a * (1 + r.rate_bp / 10_000), 1)) : 0;
+  // ⚠️ 05 v1.0.83 QA21-F3: the ABSORBING split (the last with a net) takes every other split's half-unit of charge
+  // (each takes the charge on its own net, half up), so its charge is off its part by < n − 1 units, not < 1
+  const scUnits = absorber ? Math.max(1, nEqual - 1) : 1;
+  const scDrift = t.service_charge_minor > 0 ? scUnits * Math.ceil(10 ** rules.currency_exponent * t.taxes.reduce((a, r) => a * (1 + r.rate_bp / 10_000), 1)) : 0;
   // the last split takes the remainder of n − 1 whole-step shares, so up to n steps (⚠️ 05 v1.0.81 QA21-20: every plan)
   const bound = (rules.rounding.step_minor === null ? 100 : Math.max(2, nEqual) * rules.rounding.step_minor + 100) + scDrift; // + per-split tax rounding drift
   if (Math.abs(t.rounding_minor) >= bound) return `|R| ${t.rounding_minor} ≥ ${bound}`;
@@ -1083,6 +1086,12 @@ function targetProblem(rules: ComputeRules, t: ComputeTotals, target: number, nE
 }
 
 const fmt = (seed: number, what: string): string => `bill(${seed}): ${what}`;
+
+/** ⚠️ 05 v1.0.83 QA21-F3: the split that absorbs the charge and rounding differences — the last with a net above 0. */
+function absorberNo(splits: readonly ComputeSplitResult[]): number {
+  const withNet = splits.filter((x) => x.totals.cash.pre_tax_net_minor > 0 || x.totals.digital.pre_tax_net_minor > 0);
+  return (withNet.length > 0 ? withNet : splits).reduce((a, x) => (x.split_no > a ? x.split_no : a), 0);
+}
 
 function report(failures: string[], label: string): void {
   expect(failures.length, `${label}: ${failures.length} failure(s); first:\n${failures.slice(0, 12).join('\n')}`).toBe(0);
@@ -1128,7 +1137,7 @@ describe('05 §10.1 #10 property: random bills (compute half)', () => {
               if (q !== null) failures.push(fmt(seed, `split ${s.split_no} ${cls}: ${q}`));
               continue;
             }
-            const p = totalsProblem(t) ?? (res.splits.length === 1 && (input.closed_rounding_minor ?? 0) === 0 ? roundingProblem(input.rules, t, k) : targetProblem(input.rules, t, s.total_targets[k], res.splits.length) /* ⚠️ 05 v1.0.81 QA21-20: the last split absorbs, every plan */);
+            const p = totalsProblem(t) ?? (res.splits.length === 1 && (input.closed_rounding_minor ?? 0) === 0 ? roundingProblem(input.rules, t, k) : targetProblem(input.rules, t, s.total_targets[k], res.splits.length, s.split_no === absorberNo(res.splits)) /* ⚠️ 05 v1.0.81 QA21-20: the last split absorbs, every plan */);
             if (p !== null) failures.push(fmt(seed, `split ${s.split_no} ${cls}: ${p}`));
           }
           if (s.rounding_minor !== s.totals.as_paid.rounding_minor) failures.push(fmt(seed, `split ${s.split_no}: rounding_minor ≠ as_paid R`));
@@ -1880,7 +1889,10 @@ function simulateBill(seed: number, input: ComputeBillInput, failures: string[],
       failures.push(fmt(seed, `sale split ${s.split_no}: tax rows differ from the R = 0 bill`));
     }
     if (paidGroups(out.payments).length <= 1 && noR.totals.as_paid.exact_total_minor !== out.last.totals.as_paid.exact_total_minor) failures.push(fmt(seed, `sale split ${s.split_no}: G differs from the R = 0 bill`));
-    if (paidGroups(out.payments).length <= 1 && out.last.totals.as_paid.rounding_minor !== 0 && noR.totals.as_paid.rounding_minor !== 0) failures.push(fmt(seed, 'R not 0 with step null'));
+    // ⚠️ 05 v1.0.83 QA21-F3: the absorbing split of a multi-split bill is paid at the bill's remainder, which may sit up
+    // to a step off its own exact total (its R), so the step-null re-run closed at those payments keeps an R too
+    const absorbs = sale.splits.length > 1 && s.split_no === absorberNo(sale.splits);
+    if (!absorbs && paidGroups(out.payments).length <= 1 && out.last.totals.as_paid.rounding_minor !== 0 && noR.totals.as_paid.rounding_minor !== 0) failures.push(fmt(seed, 'R not 0 with step null'));
     closed.set(s.split_no, out.last);
     payments = [...payments, ...out.payments];
   }
