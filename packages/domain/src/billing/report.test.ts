@@ -271,6 +271,7 @@ describe('buildReport (05 §6.26, task 26a)', () => {
     expect(ret.bills).toEqual({ count: 2, average_minor: 175_000 });
     // ⚠️ 05 v1.0.72 QA14 NIT: a bill refunded in full (its returns = its sales, net Rs 0) leaves the average (its divisor
     // too); the count stays the day's bills. Day 1's average counted the fully refunded bill.
+    // ⚠️ 05 v1.0.84 QA22-12: superseded — the count and the average use one set: (300 + 100 − 100) ÷ 2
     const full = buildReport(
       input({
         invoices: [
@@ -281,7 +282,7 @@ describe('buildReport (05 §6.26, task 26a)', () => {
         ],
       }),
     );
-    expect(full.bills).toEqual({ count: 2, average_minor: 300_000 });
+    expect(full.bills).toEqual({ count: 2, average_minor: 150_000 });
     expect(r.open_advances).toEqual([
       { staff_id: 's2', amount_minor: 50_000, age_minutes: 300 },
       { staff_id: 's3', amount_minor: 10_000, age_minutes: 0 },

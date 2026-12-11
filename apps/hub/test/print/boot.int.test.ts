@@ -56,7 +56,7 @@ describe('[03c §3.7] resumePrintQueue (boot step 5)', () => {
 });
 
 describe('[03c §3.7, H-11] restart end to end', () => {
-  it('[03c #24] a hub that stopped mid-print boots, re-sends the job once with PRINTED LATE (03c v1.0.32 PQ21-12) through the worker it started after listen, and stops it', async () => {
+  it('[03c #24] a hub that stopped mid-print boots, re-sends the job once, never REPRINT (03c v1.0.32 PQ21-12; ⚠️ 03c v1.0.34 PQ22-3: within 60 s of its queue time, no header) through the worker it started after listen, and stops it', async () => {
     const p = await fakeLanPrinter();
     cleanups.push(() => p.close());
     const migrations = fileURLToPath(new URL('../../src/db/migrations', import.meta.url));
@@ -123,7 +123,9 @@ describe('[03c §3.7, H-11] restart end to end', () => {
     expect(row()).toMatchObject({ is_reprint: 1, sent_printer_id: 'PR1' });
     await until(() => p.received().toString('latin1').includes('BILL 42'));
     const text = p.received().toString('latin1');
-    expect(text).toContain('PRINTED LATE'); // ⚠️ 03c v1.0.32 PQ21-12 (QA21-12): an unacked re-send is PRINTED LATE, never REPRINT
+    // ⚠️ Changed by 03c v1.0.34 PQ22-3 (QA22-3): the hub came back 10 s after the job was queued — the wait decides, so
+    // no PRINTED LATE header (was PQ21-12: PRINTED LATE by is_reprint)
+    expect(text).not.toContain('PRINTED LATE');
     expect(text).not.toContain('REPRINT');
     expect(text.split('BILL 42')).toHaveLength(2); // once
     await booted.stop();

@@ -1,6 +1,7 @@
 import { t } from '../../../../i18n';
 import { fill } from '../../../../i18n/en';
 import type { TableState } from '@pos/domain';
+import { withYouText } from './FloorTile';
 import { Legend } from './Legend';
 import type { NeedsItem, NeedsKind } from './filters';
 import { MapIco, type MapIconName } from './Tile';
@@ -22,6 +23,8 @@ function title(item: NeedsItem): string {
       return t('tables.ny.call');
     case 'clean':
       // ⚠️ 02a v1.1.18 DN-47 (QA12-1): the one paid-state rule's words — "Paid · N coming", else "To clean"
+      // ⚠️ 02a v1.1.30 DN-93 (QA22-5): the tile's face — "With you · serve now" after a hand-over
+      if (item.with_you !== undefined) return `${t('dn.st.with_you')} · ${withYouText(item.with_you)}`;
       return item.food === true ? fill(t('dn.st.paid_n'), { n: String(item.count ?? 0) }) : t('tables.ny.clean');
     case 'ordering':
       return fill(t('tables.ny.ordering'), { name: item.who ?? '' });

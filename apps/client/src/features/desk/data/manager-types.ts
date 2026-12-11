@@ -89,7 +89,12 @@ export interface TodayView {
    * ⚠️ 05 v1.0.83 QA21-F2a: between a close and the next Start day, the LAST CLOSED business day from its day report —
    * read-only, labelled "Closed · 10 Dec" (its DR number); absent = the open day (the X)
    */
-  closed?: { business_date: string; z_no: number };
+  closed?: {
+    business_date: string;
+    z_no: number;
+    /** ⚠️ 05 v1.0.84 QA22-8: another business day closed on the same date (its labels name the DR number); absent = no */
+    shared?: boolean;
+  };
 }
 
 /** §6.26 Z list row as Closed days shows it */
@@ -112,6 +117,12 @@ export interface ClosedDayRow {
 /** ⚠️ 05 v1.0.47 R-Q4 (QA-6, F33): `not_received` = a wallet payment marked Not received (audit `payment_not_received`) */
 /** ⚠️ 05 v1.0.50 S1: `stray_card` (05 v1.0.48 QB-1) and `card_release` (05 v1.0.49 QC-3) removed with the card machines */
 export type TrailKind = 'discount' | 'free' | 'void' | 'reopen' | 'payment' | 'not_received' | 'service' | 'diff' | 'drawer' | 'return' | 'advance' | 'take_over' | 'drop' | 'petty_out' | 'petty_in'; // ⚠️ 05 v1.0.80 QA19-18: + petty cash out / in // ⚠️ 05 v1.0.54 QA5-16: + drop (cash to safe) // ⚠️ 05 v1.0.50 S2: + take_over (bill_taken_over)
+/** ⚠️ 05 v1.0.84 QA22-14: the Money trail's day — its date, closed or not, its DR number when it shares its date */
+export interface TrailDay {
+  business_date: string;
+  closed: boolean;
+  z_no?: number;
+}
 export interface TrailRow {
   id: string;
   at: number;
@@ -200,6 +211,8 @@ export interface ManagerData {
   verifyPayment(p: { payment_id: string; outcome: 'verified' } | { payment_id: string; outcome: 'not_received'; reason_code: NotReceivedReason; note?: string }): Promise<HubResult<{ changed: boolean }>>;
   /** G-4 */
   moneyTrail(): Promise<HubResult<TrailRow[]>>;
+  /** ⚠️ 05 v1.0.84 QA22-14: the business day the trail shows (open = today, else the last closed); absent = "today" */
+  trailDay?(): Promise<HubResult<TrailDay | null>>;
   /** DB-15 */
   moneyFlags(): Promise<HubResult<MoneyFlagRow[]>>;
   /** G-5 */

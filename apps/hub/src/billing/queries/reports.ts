@@ -761,6 +761,14 @@ export interface BusinessDayView {
      */
     prev_opened_at?: number | null;
     prev_business_date?: string | null;
+    /**
+     * ⚠️ 05 v1.0.84 QA22-9: the previous business day's close (its BusinessDayClosed `recorded_at`, as this day's
+     * `closed_at`) — the end of "Previous business day", so its own Day report issued and Day closed rows are in it
+     * (its Z `issued_at` is read before they are recorded); null = none (absent = an older hub)
+     */
+    prev_day_closed_at?: number | null;
+    /** ⚠️ 05 v1.0.84 QA22-8: the previous business day's report number (its Z); null = none (absent = an older hub) */
+    prev_z_no?: number | null;
   } | null;
 }
 
@@ -772,13 +780,35 @@ export function businessDay(ctx: QueryCtx): BusinessDayView {
     .prepare(
       `SELECT (SELECT issued_at FROM z_reports WHERE issued_at <= @opened_at ORDER BY issued_at DESC LIMIT 1) AS prev_closed_at,
               (SELECT MIN(z_no) FROM z_reports WHERE @closed_at IS NOT NULL AND issued_at >= @opened_at) AS z_no,
-              p.recorded_at AS prev_opened_at, json_extract(p.payload, '$.business_date') AS prev_business_date
+              p.recorded_at AS prev_opened_at, json_extract(p.payload, '$.business_date') AS prev_business_date,
+              (SELECT recorded_at FROM events WHERE stream_type = 'hub' AND event_type = 'BusinessDayClosed' AND recorded_at <= @opened_at
+                ORDER BY seq DESC LIMIT 1) AS prev_day_closed_at,
+              (SELECT MAX(z_no) FROM z_reports WHERE issued_at <= @opened_at) AS prev_z_no
          FROM (SELECT 1) LEFT JOIN (SELECT recorded_at, payload FROM events
                                      WHERE stream_type = 'hub' AND event_type = 'BusinessDayOpened' AND recorded_at < @opened_at
                                      ORDER BY seq DESC LIMIT 1) p`,
     )
-    .get({ opened_at: day.opened_at, closed_at: day.closed_at }) as { prev_closed_at: number | null; z_no: number | null; prev_opened_at: number | null; prev_business_date: string | null };
-  return { day: { business_date: day.business_date, opened_at: day.opened_at, closed_at: day.closed_at, prev_closed_at: r.prev_closed_at, z_no: r.z_no, prev_opened_at: r.prev_opened_at, prev_business_date: r.prev_business_date } };
+    .get({ opened_at: day.opened_at, closed_at: day.closed_at }) as {
+    prev_closed_at: number | null;
+    z_no: number | null;
+    prev_opened_at: number | null;
+    prev_business_date: string | null;
+    prev_day_closed_at: number | null;
+    prev_z_no: number | null;
+  };
+  return {
+    day: {
+      business_date: day.business_date,
+      opened_at: day.opened_at,
+      closed_at: day.closed_at,
+      prev_closed_at: r.prev_closed_at,
+      z_no: r.z_no,
+      prev_opened_at: r.prev_opened_at,
+      prev_business_date: r.prev_business_date,
+      prev_day_closed_at: r.prev_day_closed_at,
+      prev_z_no: r.prev_z_no,
+    },
+  };
 }
 
 export function registerReportQueries(app: FastifyInstance): void {

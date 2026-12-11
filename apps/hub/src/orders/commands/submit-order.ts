@@ -293,7 +293,7 @@ function handle(ctx: CommandCtx, payload: Payload, log: FastifyInstance['log']):
 
   // Step 9: token (O12), takeaway only. ⚠️ Changed by 05 (row Q-6): nextToken only for a root order; an addition keeps
   // the token of the order it adds to (§3.11).
-  const token = payload.order_type !== 'takeaway' ? null : addsTo !== null ? addsTo.token : nextToken(ctx, business_date);
+  const token = payload.order_type !== 'takeaway' ? null : addsTo !== null ? addsTo.token : nextToken(ctx, business_date, state.business_day.opened_at);
 
   // §3.14 scope (v1.0.5 AD-36): dine-in is 02a's rule, decided by requireLock at step 2 (holder, or take-order-anywhere
   // covering the floor); no extra take-order `my_floors` check. Takeaway / parking: none.
@@ -534,9 +534,13 @@ function additionTarget(db: Database.Database, order_id: string, business_date: 
   return { token: row.token };
 }
 
-// §3.2 step 9 (O12), §3.11: 1 + MAX(token) over the orders of the business date (a reopened date continues).
-function nextToken(ctx: CommandCtx, business_date: string): number {
-  const row = ctx.tx.db.prepare('SELECT COALESCE(MAX(token), 0) + 1 AS token FROM orders WHERE business_date = ?').get(business_date) as { token: number };
+// §3.2 step 9 (O12), §3.11: 1 + MAX(token) over the orders of the business day. ⚠️ Changed by 02b v1.0.58 O12-QA22
+// (QA22-7): only orders placed since this business day opened count, so a second business day on the same date starts
+// at Token 1, and a day across midnight (one business_date) never restarts.
+function nextToken(ctx: CommandCtx, business_date: string, opened_at: number): number {
+  const row = ctx.tx.db
+    .prepare('SELECT COALESCE(MAX(token), 0) + 1 AS token FROM orders WHERE business_date = ? AND placed_at >= ?')
+    .get(business_date, opened_at) as { token: number };
   return row.token;
 }
 

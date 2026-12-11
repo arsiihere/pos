@@ -3,7 +3,7 @@ import { codeWords } from '../audit/labels';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { HubError } from '../../api/hub-admin';
 import { t } from '../../i18n';
-import { billLabel } from '../../i18n/token-label';
+import { billLabel, withShortDate } from '../../i18n/token-label';
 import { en, fill, type MessageKey } from '../../i18n/en';
 import { timeText } from '../alerts/labels';
 import { Ico, initial } from '../alerts/ui';
@@ -514,7 +514,7 @@ function BlockedList(p: {
         <div className="b5-blk__b b5-scroll">
           {b.rows.map((v, i) => (
             <div key={i} className="b5-br">
-              <span className="tcode">{v.identifier}</span>
+              <span className="tcode">{withShortDate(v.identifier)}</span>
               <div>{fill(t('billing.dayclose.void_row'), { item: v.item, name: v.requester_name })}</div>
               <div className="end" />
             </div>
@@ -652,7 +652,7 @@ function CarrySheet({ rows, code, offset, onClose, onDone }: { rows: OrderRow[];
           {rows.map((o) => (
             <div key={o.order_id}>
               <span>
-                <span className="tcode tcode--sm">{o.identifier}</span> {fill(t('billing.dayclose.placed_short'), { time: timeText(o.placed_at, offset) })}
+                <span className="tcode tcode--sm">{withShortDate(o.identifier)}</span> {fill(t('billing.dayclose.placed_short'), { time: timeText(o.placed_at, offset) })}
               </span>
               <b className="num">{wholeMoney(o.total_minor, code)}</b>
             </div>

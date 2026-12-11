@@ -4,14 +4,16 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Pointer
  * ⚠️ 03b v1.0.33 KQ18-6 (QA18-6, lead 10 Dec): the Pass grid never reflows under the finger. For PASS_TAP_HOLD_MS after a
  * tap on the grid the cards keep the places they had at the tap: a card that left (handed to the customer) leaves its gap
  * (an invisible slot) and a new card goes after the last one; then the grid closes up.
- * ⚠️ 03b v1.0.34 KQ19-9 (QA19-9): a card that leaves without a tap keeps its gap for the same 1 s.
- * ⚠️ 03b v1.0.35 KQ21-15 (QA21-15): a card that grows or shrinks holds still too. For the hold every card keeps the
- * height it had when the hold started (no card under it moves); a card other than the tapped one is held at exactly that
- * height (what it gained shows when the hold ends), the tapped card may grow (its own hint / note line sits in its
- * reserved slot under its buttons). Each tap restarts the hold: the layout moves ~1 s after the LAST tap. The KDS Now
- * grid uses the same hold.
+ * ⚠️ 03b v1.0.34 KQ19-9 (QA19-9): a card that leaves without a tap keeps its gap for the same hold.
+ * ⚠️ 03b v1.0.35 KQ21-15 (QA21-15): a card that grows or shrinks holds still too. The KDS Now grid uses the same hold.
+ * ⚠️ 03b v1.0.38 KQ22-15 (QA21-15 not fixed in QA22, lead 11 Dec "no button may move under a finger"): the grid settles
+ * only once NOBODY HAS TAPPED for PASS_TAP_HOLD_MS (1.5 s): a tap anywhere on the screen (the grid, a sheet, the undo bar,
+ * the Next column) starts or extends the hold, and a card that leaves extends it too. In the hold every card keeps at
+ * least the height it had when the hold began and grows only up to its row's height then (the tallest card of its row):
+ * growing inside its row moves nothing; what more it gained shows when the hold ends. The tapped card is no exception
+ * (v1.0.35 let it grow: T2's Ready band pushed the row under it, QA22). A filter change (`scope`) lays out at once.
  */
-export const PASS_TAP_HOLD_MS = 1_000;
+export const PASS_TAP_HOLD_MS = 1_500;
 
 export interface Slot {
   key: string;
@@ -37,77 +39,108 @@ export function arrangeSlots(keys: readonly string[], held: readonly string[] | 
   return [...slots, ...keys.filter((k) => !placed.has(k)).map((key) => ({ key, gap: false }))];
 }
 
-export function useTapHold(): { arrange: (keys: readonly string[], live?: readonly string[], aliasOf?: (key: string) => string | undefined) => Slot[]; onPointerDownCapture: (e?: PointerEvent) => void; gapHeight: (key: string) => number | undefined; grid: (el: HTMLElement | null) => void } {
+interface Hold {
+  until: number;
+  keys: string[];
+  /** each card's height when the hold began (its floor) */
+  frozen: Map<string, number>;
+  /** ⚠️ KQ22-15: each card's row height when the hold began (its ceiling): growing up to it moves no other card */
+  room: Map<string, number>;
+}
+
+export interface TapHold {
+  /** `live`: every card that exists now, whatever a filter shows (default `keys`): only a card gone from it has left;
+   *  `scope`: what selects the shown cards (the Pass filter): when it changes the grid lays out at once */
+  arrange: (keys: readonly string[], live?: readonly string[], aliasOf?: (key: string) => string | undefined, scope?: string) => Slot[];
+  onPointerDownCapture: (e?: PointerEvent) => void;
+  gapHeight: (key: string) => number | undefined;
+  grid: (el: HTMLElement | null) => void;
+}
+
+export function useTapHold(): TapHold {
   const last = useRef<string[]>([]);
   // the cards (not gaps) at the last arrange: one missing now has left
   const prevKeys = useRef<string[]>([]);
-  // each card's height at the last commit (by key): a gap keeps it, so the row it sat in keeps its height
+  const prevScope = useRef<string | undefined>(undefined);
+  // each card's height and row height at the last settled commit (by key): a gap keeps its height
   const heights = useRef(new Map<string, number>());
+  const rooms = useRef(new Map<string, number>());
   const gridEl = useRef<HTMLElement | null>(null);
-  const hold = useRef<{ until: number; keys: string[]; frozen: Map<string, number>; tapped: string | null } | null>(null);
+  const hold = useRef<Hold | null>(null);
+  const isActive = (h: Hold | null): h is Hold => h !== null && performance.now() < h.until;
   useLayoutEffect(() => {
     const el = gridEl.current;
     if (el === null) return;
     const keys = last.current;
     const h = hold.current;
-    const active = h !== null && performance.now() < h.until;
+    const active = isActive(h);
+    const tops = new Map<string, number>();
     [...el.children].forEach((c, i) => {
       const k = keys[i];
       const card = c as HTMLElement;
       if (k === undefined || card.hasAttribute('data-gap')) return;
-      // ⚠️ KQ21-15: in a hold, the height at its start (a floor for the tapped card, exact for the others); else none
-      const held = active ? h.frozen.get(k) : undefined;
-      const exact = held !== undefined && k !== h?.tapped;
-      card.style.minHeight = held === undefined ? '' : `${held}px`;
-      card.style.maxHeight = exact ? `${held}px` : '';
-      card.style.overflow = exact ? 'hidden' : '';
-      if (held === undefined) heights.current.set(k, card.offsetHeight);
+      // ⚠️ KQ22-15: in a hold, the height at its start is the floor and its row's height then the ceiling; else none
+      const floor = active ? h.frozen.get(k) : undefined;
+      const ceiling = floor === undefined ? undefined : Math.max(floor, h!.room.get(k) ?? floor);
+      card.style.minHeight = floor === undefined ? '' : `${floor}px`;
+      card.style.maxHeight = ceiling === undefined ? '' : `${ceiling}px`;
+      card.style.overflow = floor === undefined ? '' : 'hidden';
+      if (!active) {
+        heights.current.set(k, card.offsetHeight);
+        tops.set(k, card.offsetTop);
+      }
     });
+    if (active) return;
+    // a row = the cards that start at the same top; its height is its tallest card's
+    const rowHeight = new Map<number, number>();
+    for (const [k, top] of tops) rowHeight.set(top, Math.max(rowHeight.get(top) ?? 0, heights.current.get(k) ?? 0));
+    for (const [k, top] of tops) rooms.current.set(k, rowHeight.get(top) ?? 0);
   });
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [, setTick] = useState(0);
-  useEffect(
-    () => () => {
-      if (timer.current !== null) clearTimeout(timer.current);
-    },
-    [],
-  );
-  const startHold = useCallback((keys: string[], tapped: string | null = null) => {
-    const prev = hold.current;
-    // a tap inside a hold keeps the heights it froze (nothing jumps); a card measured since joins
-    const frozen = prev !== null && performance.now() < prev.until ? new Map([...heights.current, ...prev.frozen]) : new Map(heights.current);
-    hold.current = { until: performance.now() + PASS_TAP_HOLD_MS, keys, frozen, tapped };
+  const settleAt = useCallback((until: number) => {
     if (timer.current !== null) clearTimeout(timer.current);
     timer.current = setTimeout(() => {
       timer.current = null;
       hold.current = null;
       setTick((n) => n + 1);
-    }, PASS_TAP_HOLD_MS);
+    }, Math.max(0, until - performance.now()));
   }, []);
-  const onPointerDownCapture = useCallback(
-    (e?: PointerEvent) => {
-      // ⚠️ KQ21-15: the card under the finger (the grid child holding the target) may grow in the hold
-      const el = gridEl.current;
-      const target = e?.target;
-      const i = el === null || !(target instanceof Node) ? -1 : [...el.children].findIndex((c) => c.contains(target));
-      startHold(last.current, i < 0 ? null : (last.current[i] ?? null));
-    },
-    [startHold],
-  );
-  /** `live`: every card that exists now, whatever the filter shows (default `keys`): only a card gone from it has left —
-   *  one a filter chip hides never leaves a gap */
-  const arrange = (keys: readonly string[], live: readonly string[] = keys, aliasOf?: (key: string) => string | undefined): Slot[] => {
-    let h = hold.current;
-    const active = h !== null && performance.now() < h.until;
+  /** a tap or a departure: start the hold (the places now), or push its end to PASS_TAP_HOLD_MS from now */
+  const touch = useCallback(() => {
+    const now = performance.now();
+    const h = hold.current;
+    if (isActive(h)) h.until = Math.max(h.until, now + PASS_TAP_HOLD_MS);
+    else hold.current = { until: now + PASS_TAP_HOLD_MS, keys: last.current, frozen: new Map(heights.current), room: new Map(rooms.current) };
+    settleAt(hold.current!.until);
+  }, [settleAt]);
+  const release = () => {
+    hold.current = null;
+    if (timer.current !== null) clearTimeout(timer.current);
+    timer.current = null;
+  };
+  // ⚠️ KQ22-15: a tap ANYWHERE on the screen counts (a Hand over sheet's button, the undo bar, a chip): the finger is busy
+  useEffect(() => {
+    document.addEventListener('pointerdown', touch, true);
+    return () => {
+      document.removeEventListener('pointerdown', touch, true);
+      if (timer.current !== null) clearTimeout(timer.current);
+    };
+  }, [touch]);
+  const onPointerDownCapture = useCallback(() => touch(), [touch]);
+  const arrange = (keys: readonly string[], live: readonly string[] = keys, aliasOf?: (key: string) => string | undefined, scope?: string): Slot[] => {
+    // ⚠️ KQ22-15: a filter change shows another set — laid out at once, never held, never a gap
+    const rescoped = scope !== prevScope.current;
+    if (rescoped) release();
+    prevScope.current = scope;
     // ⚠️ 03b v1.0.34 KQ19-9 (QA19-9 (b)): a card that leaves with no tap here (served on a tablet, handed over at the
-    // counter) keeps its gap for PASS_TAP_HOLD_MS too, so the cards after it never jump under a finger on its way
-    // (only while some card stays: a whole new set — another point, the retired state — has nothing to hold still)
-    if (!active && prevKeys.current.some((k) => !keys.includes(k) && !live.includes(k)) && prevKeys.current.some((k) => keys.includes(k))) {
-      startHold(last.current);
-      h = hold.current;
-    }
+    // counter) keeps its gap too, so the cards after it never jump under a finger on its way; ⚠️ KQ22-15: a departure
+    // also pushes an open hold's end (only while some card stays: a whole new set — another point, the retired state —
+    // has nothing to hold still)
+    if (!rescoped && prevKeys.current.some((k) => !keys.includes(k) && !live.includes(k)) && prevKeys.current.some((k) => keys.includes(k))) touch();
     prevKeys.current = [...keys];
-    const slots = arrangeSlots(keys, h !== null && performance.now() < h.until ? h.keys : null, aliasOf);
+    const h = hold.current;
+    const slots = arrangeSlots(keys, isActive(h) ? h.keys : null, aliasOf);
     last.current = slots.map((s) => s.key);
     return slots;
   };

@@ -158,6 +158,15 @@ interface ShiftRow {
   last_counted_minor: number | null;
 }
 
+/**
+ * ⚠️ 05 v1.0.84 QA22-12: sale invoice `alias` is a Rs 0 close with no payment in, closed by the shift row `shifts`'s staff
+ * while that shift was open — the shift the bill counts for (it has no payment to name one). A correlated condition.
+ */
+export const ZERO_CLOSE_OF_SHIFT = (alias: string, shift = 'shifts'): string =>
+  `(${alias}.total_minor = 0 AND ${alias}.closed_by = ${shift}.staff_id AND ${alias}.issued_at >= ${shift}.opened_at
+    AND (${shift}.closed_at IS NULL OR ${alias}.issued_at <= ${shift}.closed_at)
+    AND NOT EXISTS (SELECT 1 FROM bill_payments zp WHERE zp.invoice_id = ${alias}.invoice_id AND zp.direction = 'in' AND zp.removed_at IS NULL))`;
+
 // `expected_cash_minor` is never returned: the view's expected after the count is the count's own (⚠️ DB-9: it is read
 // for the drop_prompt flag only).
 // ⚠️ 05 v1.0.48 QB-11 (R2-18): one row always (a LEFT JOIN on the shift), with the reading device's facts — its drawer's
@@ -173,18 +182,23 @@ const SHIFT = `SELECT shifts.shift_id, shifts.staff_id, shifts.drawer_device_id,
     (SELECT v.device_name FROM devices v WHERE v.device_id = shifts.drawer_device_id) AS drawer_name,
     -- ⚠️ 05 v1.0.59 QA7-18 (R7-18): the ROWS "Paid · my shift" shows (bills-today state=paid shift=mine): each bill with a
     -- live payment in into this shift, not absorbed, closed or with a live sale invoice — one row per live sale invoice
-    -- paid into this shift (P2: one row per invoice), else one row. The tab's count = its rows, desk and phone alike
+    -- paid into this shift (P2: one row per invoice), else one row. The tab's count = its rows, desk and phone alike.
+    -- ⚠️ 05 v1.0.84 QA22-12: a Rs 0 sale invoice with no payment in, closed by this shift's staff while it was open,
+    -- counts for this shift too (QA22 T1 QAS000010: never in "Bills · my shift" before)
     (SELECT COALESCE(SUM(MAX(pb.n, 1)), 0) FROM (
        SELECT (SELECT COUNT(*) FROM invoices i WHERE i.bill_id = b.bill_id AND i.series = 'sale' AND i.credited_by IS NULL
-                 AND EXISTS (SELECT 1 FROM bill_payments ip WHERE ip.invoice_id = i.invoice_id AND ip.direction = 'in' AND ip.shift_id = shifts.shift_id)) AS n
+                 AND (EXISTS (SELECT 1 FROM bill_payments ip WHERE ip.invoice_id = i.invoice_id AND ip.direction = 'in' AND ip.shift_id = shifts.shift_id)
+                      OR ${ZERO_CLOSE_OF_SHIFT('i')})) AS n
          FROM bills b
         WHERE b.absorbed_into IS NULL
-          AND EXISTS (SELECT 1 FROM bill_payments bp WHERE bp.bill_id = b.bill_id AND bp.shift_id = shifts.shift_id AND bp.direction = 'in' AND bp.removed_at IS NULL)
+          AND (EXISTS (SELECT 1 FROM bill_payments bp WHERE bp.bill_id = b.bill_id AND bp.shift_id = shifts.shift_id AND bp.direction = 'in' AND bp.removed_at IS NULL)
+               OR EXISTS (SELECT 1 FROM invoices z WHERE z.bill_id = b.bill_id AND z.series = 'sale' AND z.credited_by IS NULL AND ${ZERO_CLOSE_OF_SHIFT('z')}))
           AND (b.state = 'closed' OR EXISTS (SELECT 1 FROM invoices i2 WHERE i2.bill_id = b.bill_id AND i2.series = 'sale' AND i2.credited_by IS NULL))) pb) AS bills_count,
     -- ⚠️ 05 v1.0.81 QA21-35: "Bills · my shift" — the same bills, one each (a bill split in 2 is 1 bill, as the day report)
     (SELECT COUNT(*) FROM bills b
       WHERE b.absorbed_into IS NULL
-        AND EXISTS (SELECT 1 FROM bill_payments bp WHERE bp.bill_id = b.bill_id AND bp.shift_id = shifts.shift_id AND bp.direction = 'in' AND bp.removed_at IS NULL)
+        AND (EXISTS (SELECT 1 FROM bill_payments bp WHERE bp.bill_id = b.bill_id AND bp.shift_id = shifts.shift_id AND bp.direction = 'in' AND bp.removed_at IS NULL)
+             OR EXISTS (SELECT 1 FROM invoices z WHERE z.bill_id = b.bill_id AND z.series = 'sale' AND z.credited_by IS NULL AND ${ZERO_CLOSE_OF_SHIFT('z')}))
         AND (b.state = 'closed' OR EXISTS (SELECT 1 FROM invoices i2 WHERE i2.bill_id = b.bill_id AND i2.series = 'sale' AND i2.credited_by IS NULL))) AS paid_bills_count,
     ${notReceivedOfShift('shifts.shift_id')} AS not_received_minor,
     ${afterCloseOfShift('shifts.shift_id')} AS after_close

@@ -168,6 +168,31 @@ describe('[02a §8 Table map] filters', () => {
     ]);
   });
 
+  // ⚠️ 02a v1.1.30 DN-93 (QA22-5): T7 handed over at the Pass read "with you · serve now" on the tile but "paid · 3
+  // coming" in Needs you. The row takes its words from the tile's face.
+  it('[02a v1.1.30 DN-93] QA22-5: a paid table the Pass handed food to reads "With you · serve now" in Needs you, as its tile', () => {
+    const tiles = [
+      tile('T7', { state: 'NEEDS_CLEANING', seating_id: 'S7', food_pending: true, unserved_count: 3, handed_units: 3 }),
+      tile('T9', { state: 'NEEDS_CLEANING', seating_id: 'S9', food_pending: true, unserved_count: 1, handed_units: 1, cooking_rounds: 1 }),
+      tile('T3', { state: 'NEEDS_CLEANING', seating_id: 'S3', food_pending: true, unserved_count: 2 }),
+    ];
+    for (const role of ['manager', 'cashier', 'taker'] as const) {
+      const rows = needsYou({ tiles, staffId: null, role, everyone: true, nowMs: 10, late: new Map(), calls: [] });
+      const byTable = new Map(rows.map((r) => [r.table_id, r]));
+      expect(tileFace(tiles[0]!, 10).kind, role).toBe('with_you');
+      expect(byTable.get('T7')?.with_you, role).toBe(0);
+      expect(byTable.get('T9')?.with_you).toBe(1);
+      expect(byTable.get('T3')?.with_you).toBeUndefined();
+      expect([byTable.get('T3')?.food, byTable.get('T3')?.count]).toEqual([true, 2]);
+    }
+  });
+
+  it('[02a v1.1.30 DN-93] QA22-5: a paid table whose face reads Late is its Late row for every role (the cashier too), never "Paid · n coming"', () => {
+    const tiles = [tile('T2', { state: 'NEEDS_CLEANING', seating_id: 'S2', food_pending: true, unserved_count: 2, late_promise_ms: 1 })];
+    const rows = needsYou({ tiles, staffId: null, role: 'cashier', nowMs: 10 * 60_000, late: new Map(), calls: [] });
+    expect(rows.map((r) => [r.table_id, r.kind])).toEqual([['T2', 'late']]);
+  });
+
   it('[02a QA19-22] a paid table with food ready is one Needs-you row (Food ready), never also "Paid · n coming"', () => {
     const tiles = [tile('Family 1', { state: 'NEEDS_CLEANING', seating_id: 'SF', food_pending: true, unserved_count: 3, ready_lines: 2 })];
     const rows = needsYou({ tiles, staffId: null, role: 'manager', nowMs: 10, late: new Map(), calls: [] });

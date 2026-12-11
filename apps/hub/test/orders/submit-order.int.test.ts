@@ -649,7 +649,7 @@ describe('02b SubmitOrder (§6.1, §3.2)', () => {
     expect(t.events[0]!.payload.follow_up).toBe(false);
   });
 
-  it('[02b #16] token 1, 2, 3 per business date (3 statements); dine-in / parking null; day close then reopen same date continues; next date restarts', async () => {
+  it('[02b #16] token 1, 2, 3 per business date (3 statements); dine-in / parking null; day close then reopen same date restarts at 1 (⚠️ 02b v1.0.58 O12-QA22); next date restarts', async () => {
     const day = await setUp();
     openSeating(hub, { table_id: FX.table, seating_id: 'SEAT1', holder_staff_id: 'S_ALI' });
     const cashier = signIn('S_CASHIER');
@@ -677,11 +677,13 @@ describe('02b SubmitOrder (§6.1, §3.2)', () => {
     closeDay();
     expect(orderRow('T1')!.day_closed_at).not.toBeNull();
     expect(orderRow('T2')).toMatchObject({ day_closed_at: null, business_date: day.business_date, token: 2 });
-    // Reopened the same date: the numbering continues (§3.11).
+    // Reopened the same date: the numbering continues (§3.11). ⚠️ 02b v1.0.58 O12-QA22 (QA22-7): a new business day on the
+    // same date starts again at 1 (Day 3 of QA22 read Token 2)
+    hub.clock.advance(60_000); // the reopen comes after the close (frozen clock: orders and opened_at would share a ms)
     const again = openDay(hub);
     expect(again.business_date).toBe(day.business_date);
     const r4 = await submit(cashier, takeaway('T4', [item('L4', FX.naan)]));
-    expect(r4.result!.token).toBe(4);
+    expect(r4.result!.token).toBe(1);
     // The next business date starts at 1.
     closeDay();
     hub.clock.advance(86_400_000);
@@ -690,6 +692,37 @@ describe('02b SubmitOrder (§6.1, §3.2)', () => {
     const r5 = await submit(signIn('S_CASHIER'), takeaway('T5', [item('L5', FX.naan)])); // a new day, a new login
     expect(r5.result!.token).toBe(1);
     expect(orderRow('T5')).toMatchObject({ business_date: next.business_date, token: 1 });
+  });
+
+  // ⚠️ 02b v1.0.58 O12-QA22 (QA22-7, lead ruling 11 Dec): token numbers follow the business day, never the calendar date
+  it('[02b v1.0.58 O12-QA22] a business day across midnight never restarts its tokens; two business days on one date each start at 1', async () => {
+    await setUp();
+    const cashier = signIn('S_CASHIER');
+    // Day 1 opened before midnight (its business_date stays the opening date); Token 1 and 2 before, Token 3 after midnight
+    const t1 = await submit(cashier, takeaway('M1', [item('M1L', FX.naan)]));
+    const t2 = await submit(cashier, takeaway('M2', [item('M2L', FX.naan)]));
+    const date1 = orderRow('M1')!.business_date;
+    const now = new Date(hub.clock.branchNow());
+    const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime();
+    hub.clock.advance(midnight - now.getTime() + 60_000); // past the calendar midnight, the same business day
+    const t3 = await submit(signIn('S_CASHIER'), takeaway('M3', [item('M3L', FX.naan)]));
+    expect(t3.error).toBeUndefined();
+    expect([t1.result!.token, t2.result!.token, t3.result!.token]).toEqual([1, 2, 3]);
+    expect(orderRow('M3')!.business_date).toBe(date1);
+    for (const id of ['M1', 'M2', 'M3']) serve(id, [`${id}L`]);
+    closeDay();
+    // Day 2 opens on the new calendar date: Token 1; Day 3 on the same date: Token 1 again (QA22 Day 3 read Token 2)
+    const d2 = openDay(hub);
+    expect(d2.business_date).not.toBe(date1);
+    expect((await submit(signIn('S_CASHIER'), takeaway('N1', [item('N1L', FX.naan)]))).result!.token).toBe(1);
+    serve('N1', ['N1L']);
+    closeDay();
+    hub.clock.advance(3 * 3_600_000);
+    const d3 = openDay(hub);
+    expect(d3.business_date).toBe(d2.business_date);
+    const n2 = await submit(signIn('S_CASHIER'), takeaway('N2', [item('N2L', FX.naan)]));
+    expect(n2.result!.token).toBe(1);
+    expect((await submit(signIn('S_CASHIER'), takeaway('N3', [item('N3L', FX.naan)]))).result!.token).toBe(2);
   });
 
   it('[02b §3.2 step 10] takeaway contact → OrderContactSet last (O17), digits only; OrderPlaced has has_phone, no contact; parking phone alone', async () => {

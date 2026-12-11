@@ -2392,6 +2392,7 @@ export const en = {
   'stage.served': 'Served · {time}',
   'stage.sent_back': 'Sent back',
   'stage.served_closed': 'Served · closed',
+  'stage.refunded': 'Refunded', // ⚠️ 02b v1.0.58 DN-B78 (QA22-1)
   'stage.not_tracked': 'Not tracked',
   'stage.counter_served': 'From the counter · Served',
   'stage.no_kitchen': 'No kitchen — serve when ready',
@@ -2434,6 +2435,12 @@ export const en = {
   'comp.pick_reason': 'Pick a reason',
   // 02b Q-19: the one fixed Other chip sends reason_code 'other' with a required note
   'comp.other': 'Other',
+  // ⚠️ 02b v1.0.58 DN-B73 (QA22-4): the built-in default reason chips (cloud 0028) are words of the app; a chip an owner
+  // typed is shown as typed
+  'comp.reason.late': 'Late',
+  'comp.reason.wrong_item': 'Wrong item',
+  'comp.reason.quality': 'Quality',
+  'comp.reason.guest': 'Guest',
   'comp.note': 'Note',
   'contact.title': 'Customer contact',
   'contact.logged': 'this look is logged',
@@ -4331,7 +4338,7 @@ export const en = {
   'billing.report.invoices_n': '{count} invoices',
   'billing.report.invoices_one': '1 invoice',
   // ⚠️ 05 v1.0.73 QA15-16: the stated formula is the one the figure uses (report.ts: net of returns; a bill refunded in full leaves the divisor)
-  'billing.report.per_bill': 'net sales ÷ bills (a bill refunded in full is left out; a split bill counts once)',
+  'billing.report.per_bill': 'net sales ÷ bills (every paid bill, Rs 0 and refunded ones too; a split bill counts once)', // ⚠️ 05 v1.0.84 QA22-12
   'billing.report.fiscal': 'Fiscal',
   'billing.report.kpi_rejected': '{count} not accepted',
   'billing.report.kpi_waiting': '{count} waiting',
