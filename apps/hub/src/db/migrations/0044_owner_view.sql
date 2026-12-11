@@ -1,4 +1,4 @@
--- 07 v0.9.1 §5.1 (Owner View): hub state, not projections (no registry entry, no checkpoint); the owner sync worker
+-- 07 v0.9.2 §5.1 (Owner View): hub state, not projections (no registry entry, no checkpoint); the owner sync worker
 -- (§7) writes them. No backfill.
 CREATE TABLE owner_days (                   -- hub state, not a projection
   business_day_id TEXT PRIMARY KEY,
@@ -20,6 +20,7 @@ CREATE TABLE owner_sync_state (             -- one row; created by the worker af
   k INTEGER PRIMARY KEY CHECK (k = 1),
   generation    INTEGER NOT NULL,
   status        TEXT NOT NULL CHECK (status IN ('ok','reset_required','unauthorized','offline')),   -- no hub_schema column (C-11)
-  status_at     INTEGER NOT NULL
+  status_at     INTEGER NOT NULL,          -- when `status` last CHANGED ("Offline since …")
+  last_ok_at    INTEGER                    -- every `ok` answer, heartbeats too ("up to date · 2 min ago"); A1
 );
 

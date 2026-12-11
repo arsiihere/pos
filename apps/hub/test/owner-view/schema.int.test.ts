@@ -1,4 +1,4 @@
-// 07 v0.9.1 §5.1 (hub migration 0044_owner_view: owner_days + owner_sync_state, hub state, not projections) and §7.1 /
+// 07 v0.9.2 §5.1 (hub migration 0044_owner_view: owner_days + owner_sync_state, hub state, not projections) and §7.1 /
 // R6 (`ownerReadDb`: one read-only connection opened at boot, closed at shutdown, used only by owner builds).
 import { afterEach, describe, expect, it } from 'vitest';
 import { createTestHub, type TestHub } from '../helpers/test-hub';
@@ -41,13 +41,14 @@ describe('[07 §5.1] migration 0044_owner_view', () => {
     expect(() => ins.run(row)).toThrow(/UNIQUE|PRIMARY/);
   });
 
-  it('owner_sync_state: one row (k = 1), generation, status ∈ ok / reset_required / unauthorized / offline, status_at; no hub_schema column (C-11)', async () => {
+  it('owner_sync_state: one row (k = 1), generation, status ∈ ok / reset_required / unauthorized / offline, status_at, last_ok_at (nullable, A1); no hub_schema column (C-11)', async () => {
     hub = await createTestHub();
     expect(cols(hub, 'owner_sync_state')).toEqual([
       ['k', 0, 1],
       ['generation', 1, 0],
       ['status', 1, 0],
       ['status_at', 1, 0],
+      ['last_ok_at', 0, 0],
     ]);
     const ins = hub.deps.db.prepare('INSERT INTO owner_sync_state (k, generation, status, status_at) VALUES (?, ?, ?, ?)');
     expect(hub.deps.db.prepare('SELECT COUNT(*) FROM owner_sync_state').pluck().get()).toBe(0); // the worker creates it after its first reset
