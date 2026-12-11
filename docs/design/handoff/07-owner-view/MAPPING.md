@@ -1,6 +1,8 @@
 # 07 · Owner View · Mapping: screen → frames → components → data → actions
 
-**Frames:** `design/<Screen>__<WxH>__<en|ur>.dc.html`, with a PNG of each in `design/screens/`. Sizes:
+**Look:** direction C, `design-c/` (approved 12 Dec). The components below keep their names; their look follows C's `--ov-*` tokens (`design-c/README.md`). C frame per screen: Home → CF-Home*; Sales → CF-Sales*; Leakage → CF-Leakage*; All branches → CF-AllBranches*; Hub home + reset → CF-HubAdmin, CF-HubResetConfirm, CF-HubSyncStates; Hub owner page → CF-HubOwnerPage.
+
+**Frames (v1, content reference):** `design/<Screen>__<WxH>__<en|ur>.dc.html`, with a PNG of each in `design/screens/`. Sizes:
 - Ph = 390×844 (phone);
 - P = 800×1280 (tablet portrait);
 - L = 1280×800 (tablet landscape);

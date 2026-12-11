@@ -2,6 +2,18 @@
 
 Tick each box, or write a change next to it. Open `INDEX.html` to see every frame; the PNGs are in `design/screens/`.
 
+## Look (direction C)
+- [x] Direction C (Soft cards) is the look. The owner picked it on 12 Dec. See `design-c/INDEX.html`.
+- [ ] The `--ov-*` tokens in `design-c/README.md` are accepted, and the fonts are added to `packages/ui-kit/fonts`:
+  - Plus Jakarta Sans;
+  - Noto Nastaliq Urdu.
+- [ ] Night and Urdu are drawn for Home, Sales and Leakage. They read well.
+- [ ] Hub admin at 1366 is right:
+  - the Owner view tile;
+  - the Owner sync row in all 6 statuses, plus view-reports-only;
+  - the Reset confirm, with "Keep as is" as the primary button;
+  - the hub owner page, with its "← Hub admin" link.
+
 ## Data and spec
 - [ ] **Spec 07 v0.9.2** carries A1–A7 as written in GAPS G-1 to G-7, plus G-8 to G-11, G-13 and G-14. This includes **G-3's clock rule** (approved 12 Dec): "usual by 2:30 PM" = whole hours + the current hour pro rata, with the label rounded down to :00 / :30.
 - [x] The **new rows G-8 to G-14** were decided by the owner on 12 Dec (GAPS.md, decisions table). G-8, G-9, G-10, G-11, G-13 and G-14 are taken; G-12 is deferred (the pilot keeps "PRA"). The rows were:

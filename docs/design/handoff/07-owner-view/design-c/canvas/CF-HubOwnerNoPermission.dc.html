@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hub · owner page, no permission</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#6E140E}a:hover{color:#4F0E0A}
+.n{font-variant-numeric:tabular-nums}
+</style>
+</helmet>
+<div style="width: 1366px; height: 768px; box-sizing: border-box; background: #F1EEEA; color: #1F1A17; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; display: flex; flex-direction: column; gap: 20px; padding: 24px 32px; position: relative; overflow: hidden">
+<header style="display: flex; align-items: center; gap: 14px; padding: 4px 4px 0">
+<span style="width: 44px; height: 44px; border-radius: 14px; background: #6E140E; color: #FFF4E8; display: grid; place-items: center; font: 800 16px 'Plus Jakarta Sans', sans-serif">AC</span>
+<div style="flex: 1; display: flex; flex-direction: column; gap: 1px"><span style="font: 500 13px 'Plus Jakarta Sans', sans-serif; color: #6F6862">Arif Chatkhara · Main Boulevard</span><b style="font: 800 22px 'Plus Jakarta Sans', sans-serif">Owner view</b></div><span style="display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 16px; border-radius: 999px; background: #FFFFFF; font: 600 14px 'Plus Jakarta Sans', sans-serif"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8.5" r="4"></circle><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0"></path></svg>Ali R. · Cashier</span></header><section style="align-self: center; margin-top: 60px; width: 520px; border-radius: 28px; background: #FFFFFF; padding: 32px; box-shadow: 0 1px 2px #1F1A170D; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px">
+<span style="width: 60px; height: 60px; border-radius: 20px; background: #F4F1ED; color: #4A433D; display: grid; place-items: center"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 11h12v10H6z"></path><path d="M8 11V8a4 4 0 0 1 8 0v3"></path></svg></span>
+<b style="font: 800 22px 'Plus Jakarta Sans', sans-serif">You can’t see the owner view</b><span style="font: 500 15px/1.6 'Plus Jakarta Sans', sans-serif; color: #4A433D">It needs the “View reports” permission. Ask the owner to add it to your role.</span>
+<a href="#" style="margin-top: 6px; min-height: 48px; padding: 0 22px; border-radius: 16px; background: #F4F1ED; display: flex; align-items: center; gap: 6px; font: 700 15px 'Plus Jakarta Sans', sans-serif; color: #1F1A17; text-decoration: none"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg>Hub admin</a></section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1366,"height":768}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

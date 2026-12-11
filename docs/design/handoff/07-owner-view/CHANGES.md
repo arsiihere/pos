@@ -140,3 +140,30 @@ Tap counts before and after are in `TAPS.md`: 9 / 16 → 6 / 13.
 - **Spec 07 v0.9.2** must carry A1–A7 plus the taken rows G-8, G-9, G-10, G-11, G-13 and G-14. G-3's clock rule is approved as proposed.
 - **G-12 is deferred:** the pilot keeps "PRA".
 - **Inline styles:** the frames' inline widths become CSS custom properties in code (MAPPING note).
+
+## 8. Look: direction C (owner, 12 Dec)
+
+- **The owner's feedback on v1:** the information was right, but the screens did not feel good to use ("design how it feels to someone isn't good").
+- **What was done:** three directions were drawn on a design canvas:
+  - A: Ledger;
+  - B: Night;
+  - C: Soft cards.
+- **The owner picked C.** C is now the look for every screen. The files are in `design-c/`:
+  - the token table and the frame list are in `design-c/README.md`;
+  - the 38 frames are in `design-c/INDEX.html`. Every v1 state is redrawn in C (empty, busy, 2nd day, error, > 31 days, white label, sources, reset failed, no permission included).
+- **What C changes:**
+  - cards, radii and shadows;
+  - a maroon hero for the big number, with a saffron line against a dashed usual line;
+  - pill tabs;
+  - neutral icon tiles for Needs your eye. Red is used only for urgent rows;
+  - a dark Leakage hero;
+  - Plus Jakarta Sans (Latin) and Noto Nastaliq Urdu (Urdu).
+- **What C keeps:** all the content, rules, wording, states, taps and data mapping in this folder.
+- **New in C:** about 11 `--ov-*` tokens; the font has to be added to `packages/ui-kit/fonts`.
+- **Checked on the C frames:**
+  - no "Z" anywhere and no bare "Voids";
+  - no lakh;
+  - money grouping;
+  - deltas recomputed (Rs 207,640 vs Rs 188,877 = ↑ 10%; not live Rs 468,200 vs Rs 499,360 = ↓ 6%; closed Rs 612,480 vs Rs 602,800 = ↑ 2%);
+  - no frame overflows its height (`gen/export_c.py` measures this);
+  - contrast is 5.5:1 or better.

@@ -1,0 +1,306 @@
+[
+ {
+  "file": "CF-AllBranches.html",
+  "png": "screens/CF-AllBranches.png",
+  "title": "All branches",
+  "w": 390,
+  "h": 900,
+  "content_bottom": 843
+ },
+ {
+  "file": "CF-AllBranches15.html",
+  "png": "screens/CF-AllBranches15.png",
+  "title": "All branches \u00b7 15",
+  "w": 390,
+  "h": 1420,
+  "content_bottom": 1347
+ },
+ {
+  "file": "CF-Home.html",
+  "png": "screens/CF-Home.png",
+  "title": "Home \u00b7 light",
+  "w": 390,
+  "h": 1560,
+  "content_bottom": 1513
+ },
+ {
+  "file": "CF-HomeBrand.html",
+  "png": "screens/CF-HomeBrand.png",
+  "title": "Home \u00b7 another restaurant\u2019s skin",
+  "w": 390,
+  "h": 1560,
+  "content_bottom": 1513
+ },
+ {
+  "file": "CF-HomeBuilding.html",
+  "png": "screens/CF-HomeBuilding.png",
+  "title": "Home \u00b7 preparing older days",
+  "w": 390,
+  "h": 560,
+  "content_bottom": 477
+ },
+ {
+  "file": "CF-HomeBusy.html",
+  "png": "screens/CF-HomeBusy.png",
+  "title": "Home \u00b7 busy branch",
+  "w": 390,
+  "h": 1400,
+  "content_bottom": 1364
+ },
+ {
+  "file": "CF-HomeClosedNight.html",
+  "png": "screens/CF-HomeClosedNight.png",
+  "title": "Home \u00b7 after day close \u00b7 night theme",
+  "w": 390,
+  "h": 1000,
+  "content_bottom": 915
+ },
+ {
+  "file": "CF-HomeDay2.html",
+  "png": "screens/CF-HomeDay2.png",
+  "title": "Home \u00b7 2nd day on the same date",
+  "w": 390,
+  "h": 740,
+  "content_bottom": 713
+ },
+ {
+  "file": "CF-HomeEarlierHub.html",
+  "png": "screens/CF-HomeEarlierHub.png",
+  "title": "Home \u00b7 day from an earlier hub",
+  "w": 390,
+  "h": 760,
+  "content_bottom": 703
+ },
+ {
+  "file": "CF-HomeEmpty.html",
+  "png": "screens/CF-HomeEmpty.png",
+  "title": "Home \u00b7 day started, no bills",
+  "w": 390,
+  "h": 640,
+  "content_bottom": 563
+ },
+ {
+  "file": "CF-HomeError.html",
+  "png": "screens/CF-HomeError.png",
+  "title": "Home \u00b7 could not load",
+  "w": 390,
+  "h": 520,
+  "content_bottom": 421
+ },
+ {
+  "file": "CF-HomeMorning.html",
+  "png": "screens/CF-HomeMorning.png",
+  "title": "Home \u00b7 morning, yesterday on top",
+  "w": 390,
+  "h": 760,
+  "content_bottom": 673
+ },
+ {
+  "file": "CF-HomeNewBranch.html",
+  "png": "screens/CF-HomeNewBranch.png",
+  "title": "Home \u00b7 new branch",
+  "w": 390,
+  "h": 800,
+  "content_bottom": 759
+ },
+ {
+  "file": "CF-HomeNight.html",
+  "png": "screens/CF-HomeNight.png",
+  "title": "Home \u00b7 night",
+  "w": 390,
+  "h": 1560,
+  "content_bottom": 1513
+ },
+ {
+  "file": "CF-HomeNotLive.html",
+  "png": "screens/CF-HomeNotLive.png",
+  "title": "Home \u00b7 not live",
+  "w": 390,
+  "h": 1060,
+  "content_bottom": 1018
+ },
+ {
+  "file": "CF-HomeSources.html",
+  "png": "screens/CF-HomeSources.png",
+  "title": "Home \u00b7 where each figure comes from",
+  "w": 390,
+  "h": 1400,
+  "content_bottom": 1311
+ },
+ {
+  "file": "CF-HomeTablet.html",
+  "png": "screens/CF-HomeTablet.png",
+  "title": "Home \u00b7 tablet landscape",
+  "w": 1280,
+  "h": 740,
+  "content_bottom": 740
+ },
+ {
+  "file": "CF-HomeUrdu.html",
+  "png": "screens/CF-HomeUrdu.png",
+  "title": "Home \u00b7 Urdu",
+  "w": 390,
+  "h": 2050,
+  "content_bottom": 1900
+ },
+ {
+  "file": "CF-HubAdmin.html",
+  "png": "screens/CF-HubAdmin.png",
+  "title": "Hub admin \u00b7 home",
+  "w": 1366,
+  "h": 768,
+  "content_bottom": 573
+ },
+ {
+  "file": "CF-HubOwnerNoPermission.html",
+  "png": "screens/CF-HubOwnerNoPermission.png",
+  "title": "Hub \u00b7 owner page, no permission",
+  "w": 1366,
+  "h": 768,
+  "content_bottom": 443
+ },
+ {
+  "file": "CF-HubOwnerPage.html",
+  "png": "screens/CF-HubOwnerPage.png",
+  "title": "Hub \u00b7 owner page at 1366",
+  "w": 1366,
+  "h": 820,
+  "content_bottom": 777
+ },
+ {
+  "file": "CF-HubResetConfirm.html",
+  "png": "screens/CF-HubResetConfirm.png",
+  "title": "Hub admin \u00b7 reset confirm",
+  "w": 1366,
+  "h": 768,
+  "content_bottom": 573
+ },
+ {
+  "file": "CF-HubResetFailed.html",
+  "png": "screens/CF-HubResetFailed.png",
+  "title": "Hub admin \u00b7 reset failed",
+  "w": 1366,
+  "h": 768,
+  "content_bottom": 573
+ },
+ {
+  "file": "CF-HubSyncStates.html",
+  "png": "screens/CF-HubSyncStates.png",
+  "title": "Hub admin \u00b7 owner sync states",
+  "w": 1366,
+  "h": 900,
+  "content_bottom": 796
+ },
+ {
+  "file": "CF-Leakage.html",
+  "png": "screens/CF-Leakage.png",
+  "title": "Leakage \u00b7 today",
+  "w": 390,
+  "h": 1460,
+  "content_bottom": 1363
+ },
+ {
+  "file": "CF-LeakageBusy.html",
+  "png": "screens/CF-LeakageBusy.png",
+  "title": "Leakage \u00b7 busy branch, every kind",
+  "w": 390,
+  "h": 960,
+  "content_bottom": 926
+ },
+ {
+  "file": "CF-LeakageCash.html",
+  "png": "screens/CF-LeakageCash.png",
+  "title": "Leakage \u00b7 cash per shift, landed from Needs your eye",
+  "w": 390,
+  "h": 700,
+  "content_bottom": 658
+ },
+ {
+  "file": "CF-LeakageDiscount.html",
+  "png": "screens/CF-LeakageDiscount.png",
+  "title": "Leakage \u00b7 discounts, landed from Needs your eye",
+  "w": 390,
+  "h": 1540,
+  "content_bottom": 1527
+ },
+ {
+  "file": "CF-LeakageNight.html",
+  "png": "screens/CF-LeakageNight.png",
+  "title": "Leakage \u00b7 night theme",
+  "w": 390,
+  "h": 1460,
+  "content_bottom": 1363
+ },
+ {
+  "file": "CF-LeakageUrdu.html",
+  "png": "screens/CF-LeakageUrdu.png",
+  "title": "Leakage \u00b7 Urdu",
+  "w": 390,
+  "h": 1940,
+  "content_bottom": 1788
+ },
+ {
+  "file": "CF-LeakageVoid.html",
+  "png": "screens/CF-LeakageVoid.png",
+  "title": "Leakage \u00b7 void value \u00b7 landed from Needs your eye",
+  "w": 390,
+  "h": 1200,
+  "content_bottom": 1127
+ },
+ {
+  "file": "CF-Sales.html",
+  "png": "screens/CF-Sales.png",
+  "title": "Sales \u00b7 today",
+  "w": 390,
+  "h": 2200,
+  "content_bottom": 2146
+ },
+ {
+  "file": "CF-SalesCustom.html",
+  "png": "screens/CF-SalesCustom.png",
+  "title": "Sales \u00b7 pick dates, too many days",
+  "w": 390,
+  "h": 844,
+  "content_bottom": 114
+ },
+ {
+  "file": "CF-SalesNight.html",
+  "png": "screens/CF-SalesNight.png",
+  "title": "Sales \u00b7 night theme",
+  "w": 390,
+  "h": 2200,
+  "content_bottom": 2146
+ },
+ {
+  "file": "CF-SalesUrdu.html",
+  "png": "screens/CF-SalesUrdu.png",
+  "title": "Sales \u00b7 Urdu",
+  "w": 390,
+  "h": 2800,
+  "content_bottom": 2731
+ },
+ {
+  "file": "CF-SalesWeek.html",
+  "png": "screens/CF-SalesWeek.png",
+  "title": "Sales \u00b7 7 days",
+  "w": 390,
+  "h": 1000,
+  "content_bottom": 899
+ },
+ {
+  "file": "CF-SessionPicker.html",
+  "png": "screens/CF-SessionPicker.png",
+  "title": "Pick a day",
+  "w": 390,
+  "h": 844,
+  "content_bottom": 399
+ },
+ {
+  "file": "DirC-SoftCards.html",
+  "png": "screens/DirC-SoftCards.png",
+  "title": "Direction C \u00b7 Soft cards \u00b7 Home",
+  "w": 390,
+  "h": 1520,
+  "content_bottom": 1427
+ }
+]

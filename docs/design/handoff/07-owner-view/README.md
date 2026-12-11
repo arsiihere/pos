@@ -6,9 +6,12 @@ These are the owner's dashboard screens for sales, leakage and cash. The same sc
 
 They are designed to spec 07 v0.9.1 plus the owner's v0.9.2 items (A1–A7, 12 Dec), for any restaurant from 1 to 15+ branches.
 
+## Look: direction C (12 Dec)
+The owner approved **direction C (Soft cards)** as the look. It is in **`design-c/`** (`design-c/INDEX.html`, 38 frames, PNGs, tokens). C supersedes the look of the v1 Pulse frames in `design/`. The v1 frames stay as the reference for content, states and sources; where a state exists only in v1, the content is binding and the look follows C.
+
 ## Start here
 1. **`SIGNOFF.md`**: the one-page checklist to approve before plan batch 6.
-2. **`INDEX.html`**: all 59 frames, grouped by screen. Each image links to its live HTML frame.
+2. **`design-c/INDEX.html`**: the approved look (C). **`INDEX.html`**: all 59 v1 frames (content and state reference), grouped by screen. Each image links to its live HTML frame.
 3. **`CHANGES.md`**: the decisions, the IA, the states table and the hostile review.
 4. **`MAPPING.md`**: screen → frames → components → data field → action → client file.
 5. **`GAPS.md`**: proposed spec rows. G-1–G-7 = v0.9.2 (owner-approved); G-8+ = new; D-* = deferred.
