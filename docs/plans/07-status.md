@@ -1,0 +1,34 @@
+# 07 Owner View — build board
+
+Plan: `07-owner-view-plan.md`. Spec: `docs/specs/07_Owner_View_Spec_v0.9.1.md` (§0 rulings final). Branch: **`build/07-owner-view`** (from `review/07-owner-view` @ `f10356d`, base `main` @ `a5a2334`). Foundation **v1.19** (owner 2026-12-12: rows F-1 hub reset 503, F-2 `PAYLOAD_TOO_LARGE` 413).
+
+> **Status (newest first):**
+> - 2026-12-11: batch 1b (tasks 1.6–1.10) built: Foundation v1.19 + `PAYLOAD_TOO_LARGE`, hub migration 0044 + `ownerReadDb`, `OwnerDaySchemaV1` + hash, `OwnerSyncReset` + audit action, README row 07 + this board.
+> - 2026-12-11: batch 1a (tasks 1.1–1.5) built and pushed: 05 patch (§4.3 all rows, ZReportIssued schema rows, T27), 08 `foodCostDayFrom`.
+> - 2026-12-11: plan approved by owner (G-1 – G-4 answered).
+
+## G-rows (owner answers 2026-12-11 / 12)
+
+| # | Question | Answer |
+|---|---|---|
+| G-1 | Foundation §6.2: 503 is cloud only; the 07 hub reset route returns 503 when the cloud is down | **Foundation v1.19** (owner ruling 2026-12-12): one "⚠️ Changed by 07 v0.9.1 §6.2" marker; `PAYLOAD_TOO_LARGE` (413) in v1.19 too. Task 1.6 |
+| G-2 | `CLAUDE.md` names foundation v1.15 | Not touched by 07; the owner updates its foundation line |
+| G-3 | Cloud migration number | **0030** now; renumbered at merge if another lands first |
+| G-4 | No restore runbook yet (06) | Task 4.5 creates `docs/runbooks/owner-sync.md` |
+
+## Numbers taken
+
+| What | Value |
+|---|---|
+| Hub migration | `0044_owner_view.sql` (newest on base `0043_inventory.sql`) |
+| Cloud migration | `0030` (batch 5) |
+| Foundation | v1.19 |
+| Event | `OwnerSyncReset` v1 (fixtures 101 → 102) |
+| Audit action | `owner_sync_reset` |
+
+## Batch log
+
+| Batch | Tasks | Commits | Gate | Pins |
+|---|---|---|---|---|
+| 1a | 1.1–1.5 | `49e8eb4f` … `6d55dbae` | green | X 9 (+ deskReport = 10) / Z 6 unchanged |
+| 1b | 1.6–1.10 | `a5cbdacb` … | — | `OwnerSyncReset` append 25 = single hub-stream append 24 + 1 audit row; whole-append unchanged |
