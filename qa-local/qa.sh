@@ -201,7 +201,7 @@ cmd_setup() {
   psql_ -c "DROP DATABASE IF EXISTS pos_qa WITH (FORCE)" -c "DROP DATABASE IF EXISTS pos_qa_base WITH (FORCE)" -c "CREATE DATABASE pos_qa"
   psql_ -c "DROP DATABASE IF EXISTS pos_qa_dine_base WITH (FORCE)"
   mkdir -p "$STATE"; echo desk >"$KIT_FILE"
-  rm -rf "$HUB_DIR" "$BASE_DIR" "$DINE_DIR" "$STATE/setup.json" "$STATE/setup-part.json" "$STATE/scenario.json" "$SLIPS" "$LOGS"
+  rm -rf "$HUB_DIR" "$BASE_DIR" "$DINE_DIR" "$STATE/setup.json" "$STATE/setup-part.json" "$STATE/scenario.json" "$STATE/hub-clock.json" "$SLIPS" "$LOGS"
   mkdir -p "$HUB_DIR/data" "$HUB_DIR/backup" "$STATE/qr" "$LOGS"
   say "QR images (demo)"
   demo_qr "$STATE/qr"
