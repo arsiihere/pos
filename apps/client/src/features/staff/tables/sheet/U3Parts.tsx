@@ -16,7 +16,7 @@ import { tableErrorKey } from '../errors';
 import { billHold } from './bill-hold';
 import type { MoreId } from './more-model';
 import { judgePendingAsk, PAGE_SESSION, pendingAsks, type PendingAsk } from './pending-ask';
-import type { PromiseBox, ReadyServe, Slot } from './u3-model';
+import type { DishGroup, PromiseBox, ReadyServe, ServeGroups, Slot } from './u3-model';
 import { liveRounds } from './u3-model';
 import { withYouText } from '../map/FloorTile';
 
@@ -28,8 +28,22 @@ const MIN = 60_000;
 
 // ------------------------------------------------------------------------------------------- the promise box (#114)
 
-export function PromiseView({ box, offset, onUndoAsk, names = '' }: { box: PromiseBox; offset: number; onUndoAsk?: () => void; names?: string }) {
+export function PromiseView({ box, offset, onUndoAsk, groups = null }: { box: PromiseBox; offset: number; onUndoAsk?: () => void; groups?: ServeGroups | null }) {
   const at = (ms: number) => timeText(ms, offset);
+  // ⚠️ 02a v1.1.31 DN-94 (QA23-1, QA23-9): the box lists exactly the dishes its heading counts (serveGroups): "With you"
+  // = what the Pass handed over; "Food ready at the pass" = what is still there; the counter's alone = the counter's.
+  // The other places get a row of their own ("Ready at the Pass · 1 × Mutton Karahi"), so nothing is listed under the
+  // wrong heading and the Served all n button adds up from what is on screen.
+  const main: DishGroup | null = groups === null ? null : groups.legacy ? (box.kind === 'with_you' || box.kind === 'ready' ? groups.with_you : null) : box.kind === 'with_you' ? groups.with_you : box.kind === 'ready' ? (box.drinks === true ? groups.counter : groups.at_pass) : null;
+  const names = main?.names ?? '';
+  const rows: Array<{ key: string; k: MessageKey; g: DishGroup }> =
+    groups === null || main === null || groups.legacy
+      ? []
+      : [
+          { key: 'with_you', k: 'dn.prom.row_with_you' as MessageKey, g: groups.with_you },
+          { key: 'at_pass', k: 'dn.prom.row_at_pass' as MessageKey, g: groups.at_pass },
+          { key: 'counter', k: 'dn.prom.row_counter' as MessageKey, g: groups.counter },
+        ].filter((r) => r.g !== main && r.g.dishes > 0);
   const { tone, icon, k, b, s } = ((): { tone: string; icon: IconName; k: string; b: string; s: string | null } => {
     switch (box.kind) {
       // ⚠️ 02a v1.1.17 DN-33 (QA2 D2-15): the 5 s hold — "Asking… · Undo", never "the counter has it"
@@ -80,6 +94,11 @@ export function PromiseView({ box, offset, onUndoAsk, names = '' }: { box: Promi
           </span>
         )}
         {s !== null && <span className="sub">{s}</span>}
+        {rows.map((r) => (
+          <span key={r.key} className="sub" data-box-row={r.key}>
+            {fill(t(r.k), { n: String(r.g.dishes), names: r.g.names })}
+          </span>
+        ))}
       </div>
       {box.kind === 'asking' && onUndoAsk !== undefined && (
         <button type="button" className="btn btn--tone c-bill" data-undo-ask="" onClick={onUndoAsk}>

@@ -37,7 +37,7 @@ import { MoreSheet, offText, seatingLine } from './MoreSheet';
 import { QuickAdd } from './QuickAdd';
 import { SeatSheet } from './SeatSheet';
 import { ApprovalCard, askForBill, BillPart, LockCard, LostAsk, PromiseView, ServeBar, SlotsRow, undoAsk, useHeldAsk, useLostAsk, useServe } from './U3Parts';
-import { promiseBox, readyNames, readyServe, slotsOf, type Slot } from './u3-model';
+import { promiseBox, serveGroups, slotsOf, type Slot } from './u3-model';
 import { STATE_WORD, sheetModel, type ActionId, type SheetAction } from './actions';
 
 /** ⚠️ 02a v1.1.29 DN-86: the header chip's tone for a face that is not a plain state word (else the state's tone) */
@@ -582,7 +582,10 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
   const removedHeld = removedAtCounter(orders); // ⚠️ 05 v1.0.72 QA14-12 (lead ruling (3)): never silent
   const now = clock.nowMs();
   const askedAt = tile.bill_requested_at ?? (heldAsk ? now : null);
-  const ready = readyServe(orders);
+  // ⚠️ 02a v1.1.31 DN-94 (QA23-1 MAJOR): ONE function for the box's lists, the Serve slot and "Served all n" — only the
+  // dishes the Pass handed over (and the counter's), never a dish still at the Pass
+  const groups = serveGroups(orders, tile);
+  const ready = groups.serve;
   const box = u3 ? promiseBox(orders, tile, now, heldAsk ? now : null) : null;
   const face = tileFace(tile, now, clock.utcOffsetMs); // ⚠️ 02a v1.1.29 DN-86: the header chip = the tile's face
   // ⚠️ 02a v1.1.16 DN-23: More's rows (Cancel: 04 §8 S-1, a void-item grant and a live round)
@@ -927,7 +930,7 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
                 </div>
               )}
               {u3 && model.lockedBy !== null && <LockCard name={model.lockedBy.name} />}
-              {u3 && box !== null && <PromiseView box={box} names={readyNames(orders)} offset={clock.utcOffsetMs} onUndoAsk={() => void (shownSeating !== null && undoAsk(shownSeating))} />}
+              {u3 && box !== null && <PromiseView box={box} groups={groups} offset={clock.utcOffsetMs} onUndoAsk={() => void (shownSeating !== null && undoAsk(shownSeating))} />}
               {u3 && paidSent !== null && (
                 <div className="tk-hint" role="status" data-paid-sent="">
                   {t(paidSent)}

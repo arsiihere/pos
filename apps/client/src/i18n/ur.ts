@@ -2935,6 +2935,11 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.prom.drinks_k': 'کاؤنٹر پر تیار',
   'dn.prom.ready_k': 'کھانا پاس پر تیار',
   'dn.prom.ready': '{n} ڈشیں',
+  // ⚠️ 02a v1.1.31 DN-94 (QA23-1 / QA23-9): the box's other places, each with its own dishes
+  'dn.rd.refunded_n': '{n} کی رقم واپس', // ⚠️ 02a v1.1.31 DN-95 (QA23-9): a round header's refunded dishes
+  'dn.prom.row_with_you': 'آپ کے پاس · {names}',
+  'dn.prom.row_at_pass': 'پاس پر تیار · {names}',
+  'dn.prom.row_counter': 'کاؤنٹر پر تیار · {names}',
   'dn.prom.ready_s': 'ابھی لے جائیں۔',
   'dn.prom.part_s': 'یہ ابھی لے جائیں۔ باقی ابھی پک رہا ہے۔',
   // ⚠️ 02a v1.1.17 DN-33 (QA2 D2-15): the 5 s hold — not yet the counter's

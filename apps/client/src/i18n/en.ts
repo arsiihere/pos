@@ -5424,6 +5424,11 @@ export const en = {
   'dn.prom.drinks_k': 'Ready at the counter', // ⚠️ 02a v1.1.21 DN-64 (QA15-11)
   'dn.prom.ready_k': 'Food ready at the pass',
   'dn.prom.ready': '{n} dishes',
+  // ⚠️ 02a v1.1.31 DN-94 (QA23-1 / QA23-9): the box's other places, each with its own dishes
+  'dn.rd.refunded_n': '{n} refunded', // ⚠️ 02a v1.1.31 DN-95 (QA23-9): a round header's refunded dishes
+  'dn.prom.row_with_you': 'With you · {names}',
+  'dn.prom.row_at_pass': 'Ready at the Pass · {names}',
+  'dn.prom.row_counter': 'Ready at the counter · {names}',
   'dn.prom.ready_s': 'Take it now.',
   'dn.prom.part_s': 'Take these now. The rest is still cooking.', // ⚠️ 02a v1.1.22 DN-70 (QA16-2)
   // ⚠️ 02a v1.1.17 DN-33 (QA2 D2-15): the 5 s hold — not yet the counter's
