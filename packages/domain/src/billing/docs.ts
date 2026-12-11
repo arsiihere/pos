@@ -931,8 +931,14 @@ export interface ReportDocInput {
   voids: ReadonlyArray<{ disposition: string | null; count: number; value_minor: number }>;
   /** ⚠️ 05 v1.0.73 QA15-17: the day's held rounds removed at pay (HeldLinesRemoved, audit `held_removed`, 05 v1.0.72 QA14-12) under Comps, voids, reopens; absent when none (R29 additive) */
   held_removed?: { count: number; value_minor: number } | undefined;
-  /** ⚠️ 07 v0.9.1 §4.3 (05 patch, Y-4; R29 additive): entries + `at` (absent on an older Z) */
-  reopens: { count: number; value_minor: number; entries: ReadonlyArray<{ requester_staff_id: string; approver_staff_id: string | null; at?: number }> };
+  /** ⚠️ 07 v0.9.1 §4.3 (05 patch, Y-4; R29 additive): entries + `at`, `reason_code`, `value_minor`, `bill_id` (absent on an older Z) */
+  reopens: {
+    count: number;
+    value_minor: number;
+    entries: ReadonlyArray<{ requester_staff_id: string; approver_staff_id: string | null; at?: number; reason_code?: string; value_minor?: number; bill_id?: string }>;
+  };
+  /** ⚠️ 07 v0.9.1 §4.3 row 5 (05 patch, Y-4; R29 additive): the day's return credits (not a reopen's) by reason; absent: none */
+  returns_by_reason?: Record<string, { count: number; value_minor: number }>;
   petty_cash: ReadonlyArray<{ category_name: string; kind: string; amount_minor: number }>;
   /** ⚠️ 05 v1.0.41 DB-9: the day's drops to the safe (not an expense); absent on a Z stored before v1.0.41 (R29). */
   cash_to_safe?: { count: number; amount_minor: number } | undefined;

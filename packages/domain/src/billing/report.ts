@@ -355,6 +355,28 @@ export function buildReport(input: ReportInput, opts?: BuildReportOptions): Repo
     reopens.flatMap((r) => r.credit_invoice_ids.map((id) => creditTotal.get(id)!)),
     'reopen value',
   );
+  // ⚠️ 07 v0.9.1 §4.3 rows 4, 5 (05 patch, owner Y-4; R29 additive): each counted reopen's bill, reason and value from its
+  // own credit invoices; the day's other credits (returns) by their ItemsReturned reason, so Σ returns_by_reason =
+  // credits − reopens and a reopen and a return are each counted once.
+  const creditById = new Map(credits.map((c) => [c.invoice_id, c]));
+  const reopenAttribution = (r: (typeof reopens)[number]) => {
+    const first = r.credit_invoice_ids.length === 0 ? undefined : creditById.get(r.credit_invoice_ids[0]!);
+    if (first === undefined) return {};
+    return {
+      ...(first.credit_reason_code == null ? {} : { reason_code: first.credit_reason_code }),
+      value_minor: sum(r.credit_invoice_ids.map((id) => creditTotal.get(id)!), 'reopen entry value'),
+      bill_id: first.bill_id,
+    };
+  };
+  const countedReopenCredits = new Set(reopens.flatMap((r) => r.credit_invoice_ids));
+  const returnsByReason: Record<string, { count: number; value_minor: number }> = Object.create(null) as Record<string, { count: number; value_minor: number }>;
+  for (const c of credits) {
+    if (countedReopenCredits.has(c.invoice_id)) continue;
+    const key = c.credit_reason_code ?? '';
+    const acc = (returnsByReason[key] ??= { count: 0, value_minor: 0 });
+    acc.count += 1;
+    acc.value_minor = int(acc.value_minor + c.total_minor, 'returns_by_reason');
+  }
 
   // 05 v1.0.22 R-83 (6): bills = distinct bills of the day's sale invoices; average = sales total / count,
   // rounded half up. 05 v1.0.22 R-83 (6), integrator call: a day with no bills has average 0 (no division by zero).
@@ -463,8 +485,11 @@ export function buildReport(input: ReportInput, opts?: BuildReportOptions): Repo
         requester_staff_id: r.requester_staff_id,
         approver_staff_id: r.approver_staff_id,
         ...(r.at === undefined ? {} : { at: r.at }), // ⚠️ 07 v0.9.1 §4.3 (05 patch, Y-4; R29 additive)
+        ...reopenAttribution(r), // ⚠️ 07 v0.9.1 §4.3 row 4
       })),
     },
+    // ⚠️ 07 v0.9.1 §4.3 row 5 (05 patch, Y-4; R29 additive): absent when the day has no return credit
+    ...(Object.keys(returnsByReason).length === 0 ? {} : { returns_by_reason: { ...returnsByReason } }),
     // ⚠️ 05 v1.0.41 DB-9 (owner R7): a drop to the safe is not an expense — its own "Cash to safe" line, never a petty row
     petty_cash: groupBy(
       input.petty.filter((p) => p.kind !== 'drop'),

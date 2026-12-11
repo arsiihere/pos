@@ -482,8 +482,17 @@ describe('[05 §6.26 invariant] brought / carried forward over closed days', () 
     expect(z2.sales.total_minor).toBe(250_000); // P 500 + W 2,000
     expect(z2.credits.value_minor).toBe(300_000); // Y 1,000 + W 2,000
     expect(z2.net_after_credits_minor).toBe(-50_000);
-    // 07 v0.9.1 §4.3 (05 patch): + at (added key only)
-    expect(z2.reopens).toEqual({ count: 2, value_minor: 300_000, entries: [{ requester_staff_id: STAFF.manager, approver_staff_id: null, at: expect.any(Number) }, { requester_staff_id: STAFF.manager, approver_staff_id: null, at: expect.any(Number) }] });
+    // 07 v0.9.1 §4.3 (05 patch): + at, reason_code, value_minor, bill_id (added keys only)
+    expect(z2.reopens).toEqual({
+      count: 2,
+      value_minor: 300_000,
+      entries: [
+        // entries keep 05's order (requester, approver, credit ids)
+        { requester_staff_id: STAFF.manager, approver_staff_id: null, at: expect.any(Number), reason_code: 'wrong_item_billed', value_minor: 200_000, bill_id: 'W' },
+        { requester_staff_id: STAFF.manager, approver_staff_id: null, at: expect.any(Number), reason_code: 'wrong_item_billed', value_minor: 100_000, bill_id: 'Y' },
+      ],
+    });
+    expect('returns_by_reason' in z2).toBe(false); // no return credit that day
     expect(z2.brought_forward).toEqual([{ mode_name: 'Cash', staff_id: STAFF.cashier, amount_minor: 20_000 }]);
     expect(z2.carried_forward).toEqual([{ mode_name: 'Cash', staff_id: STAFF.cashier, amount_minor: 100_000 }]); // Y's day-1 payment
     expect(invariant(z2)).toEqual({ takings: 30_000, rhs: 30_000 });

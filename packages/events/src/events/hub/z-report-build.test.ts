@@ -100,17 +100,23 @@ describe('buildReport → ZReportIssued (05 §6.25, §6.26)', () => {
 // 07 v0.9.1 §4.3 (05 patch, owner Y-4), N-1: every field the patch adds to `buildReport` is an optional key of the
 // strict Z schema, so Close day (which parses the Z, day-close.ts) still appends it.
 describe('[07 T27] the 05 patch fields pass the strict Z schema (07 §4.3, N-1)', () => {
-  it('a Z carrying discount at / reason / bill, reopen at, shift id / reason parses with ZReportIssuedPayload', () => {
+  it('a Z carrying every 05 patch field (discount at / reason / bill, reopen at / reason / value / bill, returns_by_reason, shift id / reason) parses with ZReportIssuedPayload', () => {
     const withPatch: ReportInput = {
       ...FULL,
-      invoices: FULL.invoices.map((i) => (i.discount === null ? i : { ...i, discount: { ...i.discount, at: ISSUED_AT - 30 * MIN } })),
       reopens: FULL.reopens.map((r) => ({ ...r, at: ISSUED_AT - 20 * MIN })),
       shifts: FULL.shifts.map((s) => ({ ...s, reason_code: 'counting_error' })),
+      // a return's credit (no reopen names it) → returns_by_reason (07 §4.3 row 5)
+      invoices: [
+        ...FULL.invoices.map((i) => (i.discount === null ? i : { ...i, discount: { ...i.discount, at: ISSUED_AT - 30 * MIN } })),
+        { ...FULL.invoices[2]!, invoice_id: 'inv-c2', bill_id: 'b2', total_minor: 15_000, credit_reason_code: 'cold_food', ref_invoice_id: 'inv-s2' },
+      ],
     };
     const report = buildReport(withPatch);
     expect(report.sales.discounts.entries[0]).toMatchObject({ reason_code: 'regular_customer', bill_id: 'b1', at: ISSUED_AT - 30 * MIN });
     expect(report.reopens.entries[0]).toMatchObject({ at: ISSUED_AT - 20 * MIN });
     expect(report.shifts[0]).toMatchObject({ shift_id: 'sh1', reason_code: 'counting_error' });
+    expect(report.reopens.entries[0]).toMatchObject({ reason_code: 'wrong_item_billed', value_minor: 662_300, bill_id: 'b0' });
+    expect(report.returns_by_reason).toEqual({ cold_food: { count: 1, value_minor: 15_000 } });
     expect(ZReportIssuedPayload.parse({ business_date: '2026-11-19', z_no: 41, report }).report).toEqual(report);
   });
 });

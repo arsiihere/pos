@@ -62,9 +62,20 @@ export const ZReportSchema = obj({
   reopens: obj({
     count: Count,
     value_minor: Minor,
-    // ⚠️ 07 v0.9.1 §4.3 (05 patch, owner Y-4; R29 additive): + `at`, when the bill was reopened
-    entries: z.array(obj({ requester_staff_id: z.string(), approver_staff_id: z.string().nullable(), at: z.number().int().optional() })),
+    // ⚠️ 07 v0.9.1 §4.3 rows 3, 4 (05 patch, owner Y-4; R29 additive): when, why, how much and which bill
+    entries: z.array(
+      obj({
+        requester_staff_id: z.string(),
+        approver_staff_id: z.string().nullable(),
+        at: z.number().int().optional(),
+        reason_code: z.string().optional(),
+        value_minor: Minor.optional(),
+        bill_id: z.string().optional(),
+      }),
+    ),
   }),
+  // ⚠️ 07 v0.9.1 §4.3 row 5 (05 patch, owner Y-4; R29 additive): the day's return credits (no reopen's) by reason
+  returns_by_reason: z.record(z.string(), obj({ count: Count, value_minor: Minor })).optional(),
   petty_cash: z.array(obj({ category_name: z.string(), kind: z.string(), amount_minor: Minor })),
   // ⚠️ 05 v1.0.41 DB-9 (owner R7): the day's drops to the safe (R29 additive: absent on a Z issued before v1.0.41)
   cash_to_safe: obj({ count: Count, amount_minor: Minor }).optional(),
