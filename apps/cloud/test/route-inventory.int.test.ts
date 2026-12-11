@@ -62,7 +62,8 @@ describe('tenant scope', () => {
     cloud.app.post('/v1/sample/register', { config: { tenantScope: 'registration-code' } }, async () => ({ data: {} }));
     await cloud.app.ready();
 
-    const declared = seen.filter((route) => route.method !== 'HEAD');
+    // 07 §7.3: the owner-days ingest has its own plugin scope, so its onRoute fires at ready, after this hook was added
+    const declared = seen.filter((route) => route.method !== 'HEAD' && route.url !== '/v1/sync/owner-days');
     expect(declared.map((route) => route.tenantScope)).toEqual(['jwt', 'branch-key', 'registration-code']);
     expect(
       listTenantScopes(cloud.app)

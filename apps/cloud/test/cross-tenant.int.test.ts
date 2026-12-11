@@ -180,7 +180,7 @@ describe('cross-tenant', () => {
       const response = await cloud.app.inject({
         method: route.method as 'POST',
         url: request.url,
-        headers: { authorization: `Bearer ${credential}` },
+        headers: { authorization: `Bearer ${credential}`, ...request.headers },
         ...(request.payload !== undefined ? { payload: request.payload as object } : {}),
       });
       expect(response.statusCode).toBeLessThan(500);
