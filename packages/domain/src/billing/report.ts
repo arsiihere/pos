@@ -39,6 +39,8 @@ export interface ReportInvoice {
     /** ⚠️ 05 v1.0.79 QA18-8: the decision (its DiscountApplied event) — the parts of a split bill share it, so the
      *  discount counts once; absent → one decision per invoice */
     decision_id?: string | null;
+    /** ⚠️ 07 v0.9.1 §4.3 (05 patch, Y-4; R29 additive): when the discount was decided (its DiscountApplied recorded_at) */
+    at?: number;
   } | null;
   /** Credit invoices: the reopen's `reason_code` (BillReopened). */
   credit_reason_code: string | null;
@@ -68,6 +70,8 @@ export interface ReportShiftRow {
    *  apart by them (absent on an older caller, R29) */
   opened_at?: number;
   closed_at?: number | null;
+  /** ⚠️ 07 v0.9.1 §4.3 (05 patch, Y-4; R29 additive): the counter's latest ShiftDifferenceExplained reason (null / absent: none) */
+  reason_code?: string | null;
 }
 
 /** ⚠️ 05 v1.0.68 QA11-6 (R11-6): the bills carried in / out — how many, and the money they still owe. */
@@ -112,7 +116,8 @@ export interface ReportInput {
    * `BillReopened` of the day with the credit invoices it issued (in `invoices`). `reopen_id` = the BillReopened
    * event's id (the caller supplies it; it is only echoed in a warning).
    */
-  reopens: ReadonlyArray<{ reopen_id: string; requester_staff_id: string; approver_staff_id: string | null; credit_invoice_ids: readonly string[] }>;
+  /** ⚠️ 07 v0.9.1 §4.3 (05 patch, Y-4; R29 additive): + `at`, the reopen's audit `recorded_at` (absent: an older caller) */
+  reopens: ReadonlyArray<{ reopen_id: string; requester_staff_id: string; approver_staff_id: string | null; credit_invoice_ids: readonly string[]; at?: number }>;
   /** `BillClosedEmpty` of the day with the totals of its credit invoices; ⚠️ 05 v1.0.80 QA19-21: and the return that
    * leaves its bill returned in full, with the bill's return credits (once per bill). */
   full_refunds: ReadonlyArray<{ bill_id: string; credit_totals_minor: readonly number[] }>;
@@ -236,12 +241,12 @@ export function buildReport(input: ReportInput, opts?: BuildReportOptions): Repo
     if (i.discount === null) throw new Error(`buildReport: sale invoice ${i.invoice_id} has a discount but no discount record`);
     return i.discount;
   };
-  const decisions = new Map<string, { first: string; d: NonNullable<ReportInvoice['discount']>; value_minor: number }>();
+  const decisions = new Map<string, { first: string; bill_id: string; d: NonNullable<ReportInvoice['discount']>; value_minor: number }>();
   for (const i of [...discounted].sort((a, b) => cmp([a.invoice_id], [b.invoice_id]))) {
     const d = discountOf(i);
     const k = d.decision_id != null ? `${i.bill_id}\u0000${d.decision_id}` : `\u0001${i.invoice_id}`;
     const x = decisions.get(k);
-    if (x === undefined) decisions.set(k, { first: i.invoice_id, d, value_minor: i.discount_minor });
+    if (x === undefined) decisions.set(k, { first: i.invoice_id, bill_id: i.bill_id, d, value_minor: i.discount_minor });
     else x.value_minor += i.discount_minor;
   }
   const oneEach = [...decisions.values()];
@@ -254,11 +259,15 @@ export function buildReport(input: ReportInput, opts?: BuildReportOptions): Repo
       a.value_minor += x.value_minor;
     },
   ).map((g) => ({ reason_code: String(g.key[0]), count: g.acc.count, value_minor: g.acc.value_minor }));
-  const discountEntries = oneEach.map(({ d, value_minor }) => ({
+  const discountEntries = oneEach.map(({ d, bill_id, value_minor }) => ({
     requester_staff_id: d.requester_staff_id,
     approver_staff_id: d.approver_staff_id,
     method: d.approver_staff_id !== null ? 'approval' : 'direct', // 05 v1.0.22 R-83 (3)
     value_minor,
+    // ⚠️ 07 v0.9.1 §4.3 (05 patch, Y-4; R29 additive): the reason, the bill and (when the caller has it) the time
+    reason_code: d.reason_code,
+    bill_id,
+    ...(d.at === undefined ? {} : { at: d.at }),
   }));
 
   // §6.26 (J-2): one line per `invoice_taxes` key (tax code, profile, class). 05 v1.0.22 R-83 (2): a key that
@@ -386,6 +395,7 @@ export function buildReport(input: ReportInput, opts?: BuildReportOptions): Repo
   const shifts = sortBy(input.shifts, (s) => [s.staff_id, s.shift_id]).map((s) => {
     const hide = input.kind === 'x' && s.counted_minor === null; // 05 v1.0.22 R-83 (8)
     return {
+      shift_id: s.shift_id, // ⚠️ 07 v0.9.1 §4.3 (05 patch, Y-4; R29 additive)
       staff_id: s.staff_id,
       float_minor: int(s.float_minor, 'float_minor'),
       expected_minor: hide ? null : int(s.expected_cash_minor, 'expected_cash_minor'),
@@ -401,6 +411,8 @@ export function buildReport(input: ReportInput, opts?: BuildReportOptions): Repo
       ...((s.after_close ?? []).length > 0
         ? { after_close: s.after_close!.map((a) => ({ mode_name: a.mode_name, amount_minor: int(a.amount_minor, 'after_close.amount_minor'), signoff_state: null, by_staff_id: a.by_staff_id })) }
         : {}),
+      // ⚠️ 07 v0.9.1 §4.3 (05 patch, Y-4; R29 additive): the counter's reason, only when there is one
+      ...(s.reason_code == null ? {} : { reason_code: s.reason_code }),
     };
   });
 
@@ -447,7 +459,11 @@ export function buildReport(input: ReportInput, opts?: BuildReportOptions): Repo
     reopens: {
       count: reopens.length,
       value_minor: reopenValue,
-      entries: reopens.map((r) => ({ requester_staff_id: r.requester_staff_id, approver_staff_id: r.approver_staff_id })),
+      entries: reopens.map((r) => ({
+        requester_staff_id: r.requester_staff_id,
+        approver_staff_id: r.approver_staff_id,
+        ...(r.at === undefined ? {} : { at: r.at }), // ⚠️ 07 v0.9.1 §4.3 (05 patch, Y-4; R29 additive)
+      })),
     },
     // ⚠️ 05 v1.0.41 DB-9 (owner R7): a drop to the safe is not an expense — its own "Cash to safe" line, never a petty row
     petty_cash: groupBy(

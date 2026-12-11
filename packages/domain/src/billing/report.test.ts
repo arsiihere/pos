@@ -151,9 +151,10 @@ describe('buildReport (05 §6.26, task 26a)', () => {
         { reason_code: 'staff', count: 2, value_minor: 15_000 },
       ],
       entries: [
-        { requester_staff_id: 's1', approver_staff_id: null, method: 'direct', value_minor: 10_000 },
-        { requester_staff_id: 's1', approver_staff_id: 's9', method: 'approval', value_minor: 5_000 },
-        { requester_staff_id: 's2', approver_staff_id: 's9', method: 'approval', value_minor: 2_500 },
+        // 07 v0.9.1 §4.3 (05 patch): + reason_code, bill_id (added keys only)
+        { requester_staff_id: 's1', approver_staff_id: null, method: 'direct', value_minor: 10_000, reason_code: 'staff', bill_id: 'b1' },
+        { requester_staff_id: 's1', approver_staff_id: 's9', method: 'approval', value_minor: 5_000, reason_code: 'staff', bill_id: 'b1' },
+        { requester_staff_id: 's2', approver_staff_id: 's9', method: 'approval', value_minor: 2_500, reason_code: 'complaint', bill_id: 'b1' },
       ],
     });
     expect(r.sales.net_minor).toBe(4 * 571_000 - 17_500);
@@ -178,8 +179,9 @@ describe('buildReport (05 §6.26, task 26a)', () => {
         { reason_code: 'regular_customer', count: 1, value_minor: 39_500 },
       ],
       entries: [
-        { requester_staff_id: 'zain', approver_staff_id: null, method: 'direct', value_minor: 27_200 },
-        { requester_staff_id: 'ali', approver_staff_id: 'imran', method: 'approval', value_minor: 39_500 },
+        // 07 v0.9.1 §4.3 (05 patch): + reason_code, bill_id (added keys only)
+        { requester_staff_id: 'zain', approver_staff_id: null, method: 'direct', value_minor: 27_200, reason_code: 'owner_guest', bill_id: 'T6' },
+        { requester_staff_id: 'ali', approver_staff_id: 'imran', method: 'approval', value_minor: 39_500, reason_code: 'regular_customer', bill_id: 'T4' },
       ],
     });
   });
@@ -326,11 +328,12 @@ describe('buildReport (05 §6.26, task 26a)', () => {
 
   it('[§6.26, R-83 (8)] Z shifts: float, expected (skipped too), counted, variance, skipped, sign-off state', () => {
     const r = buildReport(input({ shifts }));
+    // 07 v0.9.1 §4.3 (05 patch): + shift_id (added key only)
     expect(r.shifts).toEqual([
-      { staff_id: 's1', float_minor: 500_000, expected_minor: 1_150_700, counted_minor: 1_150_000, variance_minor: -700, skipped: false, signoff_state: 'pending sign-off' },
-      { staff_id: 's2', float_minor: 0, expected_minor: 200_000, counted_minor: null, variance_minor: null, skipped: true, signoff_state: null },
-      { staff_id: 's3', float_minor: 100_000, expected_minor: 400_000, counted_minor: 390_000, variance_minor: -10_000, skipped: false, signoff_state: 'disputed' },
-      { staff_id: 's4', float_minor: 100_000, expected_minor: 250_000, counted_minor: 250_000, variance_minor: 0, skipped: false, signoff_state: 'approved' },
+      { shift_id: 'sh1', staff_id: 's1', float_minor: 500_000, expected_minor: 1_150_700, counted_minor: 1_150_000, variance_minor: -700, skipped: false, signoff_state: 'pending sign-off' },
+      { shift_id: 'sh2', staff_id: 's2', float_minor: 0, expected_minor: 200_000, counted_minor: null, variance_minor: null, skipped: true, signoff_state: null },
+      { shift_id: 'sh3', staff_id: 's3', float_minor: 100_000, expected_minor: 400_000, counted_minor: 390_000, variance_minor: -10_000, skipped: false, signoff_state: 'disputed' },
+      { shift_id: 'sh4', staff_id: 's4', float_minor: 100_000, expected_minor: 250_000, counted_minor: 250_000, variance_minor: 0, skipped: false, signoff_state: 'approved' },
     ]);
   });
 
@@ -609,5 +612,52 @@ describe('[05 v1.0.71 QA13-20] a cash give-back counts against the person who pa
       { staff_id: 'ali', amount_minor: 39_400, out_minor: 201_000 },
       { staff_id: 'sana', amount_minor: 201_000 },
     ]);
+  });
+});
+
+// 07 v0.9.1 §4.3 (05 patch, owner Y-4; R29 additive): the report fields 07 reads instead of the audit log. Every key is
+// optional on the Z schema; `at` and a shift's `reason_code` appear only when the caller gives them (an older caller: none).
+describe('[07 T27] 05 patch: report attribution fields from existing statements (07 §4.3 rows 1–3, 6, 7)', () => {
+  it('discount entries carry at, reason_code and bill_id (07 §4.3 rows 1, 2)', () => {
+    const r = buildReport(
+      input({
+        invoices: [
+          sale({ invoice_id: 'i1', bill_id: 'T4', discount_minor: 39_500, discount: { reason_code: 'Eid-Offer', requester_staff_id: 'ali', approver_staff_id: 'imran', decision_id: 'ev-d1', at: ISSUED_AT - 30 * MIN } }),
+          sale({ invoice_id: 'i2', bill_id: 'T6', discount_minor: 5_000, discount: { reason_code: 'staff', requester_staff_id: 'zain', approver_staff_id: null } }),
+        ],
+      }),
+    );
+    expect(r.sales.discounts.entries).toEqual([
+      { requester_staff_id: 'ali', approver_staff_id: 'imran', method: 'approval', value_minor: 39_500, reason_code: 'Eid-Offer', bill_id: 'T4', at: ISSUED_AT - 30 * MIN },
+      { requester_staff_id: 'zain', approver_staff_id: null, method: 'direct', value_minor: 5_000, reason_code: 'staff', bill_id: 'T6' },
+    ]);
+  });
+
+  it('reopen entries carry at when the caller gives it (07 §4.3 row 3)', () => {
+    const r = buildReport(
+      input({
+        invoices: [sale({ invoice_id: 'c1', series: 'credit', total_minor: 100_000, credit_reason_code: 'price_error' })],
+        reopens: [{ reopen_id: 'ev-r1', requester_staff_id: 's1', approver_staff_id: 's9', credit_invoice_ids: ['c1'], at: ISSUED_AT - 5 * MIN }],
+      }),
+    );
+    expect(r.reopens.entries[0]).toMatchObject({ requester_staff_id: 's1', approver_staff_id: 's9', at: ISSUED_AT - 5 * MIN });
+    const older = buildReport(input({ invoices: [sale({ invoice_id: 'c1', series: 'credit', total_minor: 100_000 })], reopens: [{ reopen_id: 'ev-r1', requester_staff_id: 's1', approver_staff_id: null, credit_invoice_ids: ['c1'] }] }));
+    expect('at' in older.reopens.entries[0]!).toBe(false);
+  });
+
+  it('shifts carry shift_id, and reason_code when the counter gave one (07 §4.3 rows 6, 7)', () => {
+    const r = buildReport(
+      input({
+        shifts: [
+          { shift_id: 'sh1', staff_id: 's1', float_minor: 0, expected_cash_minor: 10_000, counted_minor: 9_000, variance_minor: -1_000, count_skipped: false, variance_state: 'pending', reason_code: 'counting_error' },
+          { shift_id: 'sh2', staff_id: 's2', float_minor: 0, expected_cash_minor: 10_000, counted_minor: 10_000, variance_minor: 0, count_skipped: false, variance_state: null },
+        ],
+      }),
+    );
+    expect(r.shifts.map((s) => [s.shift_id, s.reason_code])).toEqual([
+      ['sh1', 'counting_error'],
+      ['sh2', undefined],
+    ]);
+    expect('reason_code' in r.shifts[1]!).toBe(false);
   });
 });

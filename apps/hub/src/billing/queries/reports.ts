@@ -54,7 +54,9 @@ SELECT i.invoice_id, i.series, i.bill_id, i.ref_invoice_id, i.subtotal_minor, i.
                 'requester_staff_id', json_extract(e.payload, '$.requester_staff_id'),
                 'approver_staff_id', json_extract(e.payload, '$.approver_staff_id'),
                 -- ⚠️ 05 v1.0.79 QA18-8: the decision, so a split bill's parts count its discount once
-                'decision_id', e.event_id)
+                'decision_id', e.event_id,
+                -- ⚠️ 07 v0.9.1 §4.3 row 1 (05 patch, owner Y-4; R29 additive): when it was decided
+                'at', e.recorded_at)
            FROM events e WHERE e.stream_type = 'bill' AND e.stream_id = i.bill_id AND e.seq < f.ord AND e.event_type = 'DiscountApplied'
           ORDER BY e.seq DESC LIMIT 1) END AS discount,
        CASE WHEN i.series = 'credit' THEN COALESCE(
@@ -101,7 +103,9 @@ SELECT s.shift_id, s.staff_id, s.float_minor, s.counted_minor, s.variance_minor,
        s.variance_state,
        (SELECT json_group_array(json_object('mode_id', t.mode_id, 'taken_by_staff_id', t.taken_by_staff_id,
                'in_minor', t.in_minor, 'out_minor', t.out_minor, 'change_minor', t.change_minor))
-          FROM shift_takings t WHERE t.shift_id = s.shift_id) AS takings
+          FROM shift_takings t WHERE t.shift_id = s.shift_id) AS takings,
+       -- ⚠️ 07 v0.9.1 §4.3 row 7 (05 patch, owner Y-4; R29 additive): the counter's reason, statement 4's own subquery
+       (SELECT json_extract(e.payload, '$.reason_code') FROM events e WHERE e.stream_type = 'shift' AND e.stream_id = s.shift_id AND e.event_type = 'ShiftDifferenceExplained' ORDER BY e.seq DESC LIMIT 1) AS reason_code
 FROM shifts s WHERE s.business_date = @day AND s.opened_at >= @opened_at -- R-85: shifts of this session (no shift spans a close)
 ORDER BY s.shift_id`;
 interface ShiftRow {
@@ -121,6 +125,8 @@ interface ShiftRow {
   /** ⚠️ 05 v1.0.62 QA9-20 */
   opened_at: number;
   closed_at: number | null;
+  /** ⚠️ 07 v0.9.1 §4.3 row 7: the latest ShiftDifferenceExplained reason (null: none) */
+  reason_code: string | null;
 }
 
 // 3. Petty cash on the day's shifts (petty_cash_shift) + every advance not settled (petty_cash_open).
@@ -171,6 +177,7 @@ const RETURN_CREDITS = `FROM bill_returns br JOIN invoices c ON c.invoice_id = b
           WHERE br.bill_id = json_extract(e.payload, '$.bill_id') AND c.number <= json_extract(e.payload, '$.number')`;
 const DAY_EVENTS = `
 SELECT e.seq, e.event_id, e.event_type, e.payload,
+       a.recorded_at, -- ⚠️ 07 v0.9.1 §4.3 row 3 (05 patch, owner Y-4; R29 additive): a reopen's time
        CASE WHEN e.event_type = 'BillClosedEmpty' THEN (
          SELECT json_group_array(c.total_minor) FROM invoices c
           WHERE c.invoice_id IN (SELECT value FROM json_each(e.payload, '$.credit_invoice_ids')))
@@ -193,6 +200,8 @@ ORDER BY e.seq`;
 interface DayEventRow {
   seq: number;
   event_id: string;
+  /** ⚠️ 07 v0.9.1 §4.3 row 3: the audit row's recorded_at */
+  recorded_at: number;
   event_type: string;
   payload: string;
   credit_totals: string | null;
@@ -426,7 +435,7 @@ export function loadReportInput(db: Database.Database, config: BranchConfig, day
   const voids: Array<ReportInput['voids'][number]> = [];
   const comps: Array<{ value_minor: number }> = [];
   const comp_removals: Array<{ comp_minor: number }> = [];
-  const reopens: Array<{ reopen_id: string; requester_staff_id: string; approver_staff_id: string | null; credit_invoice_ids: string[] }> = [];
+  const reopens: Array<{ reopen_id: string; requester_staff_id: string; approver_staff_id: string | null; credit_invoice_ids: string[]; at: number }> = [];
   const lastReopen = new Map<string, (typeof reopens)[number]>();
   const full_refunds: Array<{ bill_id: string; credit_totals_minor: number[] }> = [];
   // ⚠️ 05 v1.0.73 QA15-17: the day's held rounds removed at pay (HeldLinesRemoved, audit `held_removed`, 05 v1.0.72 QA14-12) under Comps, voids, reopens; absent when none (R29 additive)
@@ -454,6 +463,7 @@ export function loadReportInput(db: Database.Database, config: BranchConfig, day
           requester_staff_id: pl['requester_staff_id'] as string,
           approver_staff_id: (pl['approver_staff_id'] as string | null | undefined) ?? null,
           credit_invoice_ids: [] as string[],
+          at: e.recorded_at, // ⚠️ 07 v0.9.1 §4.3 row 3
         };
         reopens.push(r);
         lastReopen.set(pl['bill_id'] as string, r);
@@ -551,6 +561,7 @@ export function loadReportInput(db: Database.Database, config: BranchConfig, day
       variance_state: s.variance_state,
       opened_at: s.opened_at, // ⚠️ 05 v1.0.62 QA9-20 (R9-20)
       closed_at: s.closed_at,
+      reason_code: s.reason_code, // ⚠️ 07 v0.9.1 §4.3 row 7
       // ⚠️ 05 v1.0.57 P8 (R6-10): the After close lines (Not received after the shift closed), names from the settings;
       // ⚠️ 05 v1.0.59 QA7-1 (R7-1): each with the manager who marked it (the sign-off; no request)
       after_close: (JSON.parse(s.after_close ?? '[]') as Array<{ mode_id: string; amount_minor: number; by_staff_id: string }>).map((a) => ({ mode_name: modeName.get(a.mode_id) ?? a.mode_id, amount_minor: a.amount_minor, by_staff_id: a.by_staff_id })),

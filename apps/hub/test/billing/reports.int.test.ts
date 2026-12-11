@@ -307,7 +307,8 @@ describe('[05 §6.26] GET /queries/x-report', () => {
       count: 1,
       value_minor: 57_100,
       by_reason: [{ reason_code: 'regular_customer', count: 1, value_minor: 57_100 }],
-      entries: [{ requester_staff_id: STAFF.cashier, approver_staff_id: STAFF.manager, method: 'approval', value_minor: 57_100 }],
+      // 07 v0.9.1 §4.3 (05 patch): + reason_code, bill_id, at (added keys only)
+      entries: [{ requester_staff_id: STAFF.cashier, approver_staff_id: STAFF.manager, method: 'approval', value_minor: 57_100, reason_code: 'regular_customer', bill_id: 'B1', at: expect.any(Number) }],
     });
     expect(r.payments_by_mode).toEqual([{ mode_name: 'Cash', in_minor: 638_400, out_minor: 0, change_minor: 0 }]);
     expect(r.voids).toEqual([{ disposition: null, count: 1, value_minor: 0 }]);
@@ -315,9 +316,10 @@ describe('[05 §6.26] GET /queries/x-report', () => {
     expect(r.bills).toEqual({ count: 1, average_minor: 638_400 });
     expect(r.shifts).toEqual([
       // ⚠️ 05 v1.0.62 QA9-20 (R9-20): each shift with its open / close times (null = still open)
-      { staff_id: STAFF.cashier, float_minor: 500_000, expected_minor: null, counted_minor: null, variance_minor: null, skipped: false, signoff_state: null, opened_at: expect.any(Number), closed_at: null },
-      { staff_id: STAFF.manager, float_minor: 200_000, expected_minor: 200_000, counted_minor: 200_000, variance_minor: 0, skipped: false, signoff_state: null, opened_at: expect.any(Number), closed_at: expect.any(Number) },
-      { staff_id: STAFF.orderTaker, float_minor: 100_000, expected_minor: null, counted_minor: null, variance_minor: null, skipped: true, signoff_state: null, opened_at: expect.any(Number), closed_at: expect.any(Number) },
+      // 07 v0.9.1 §4.3 (05 patch): + shift_id (added key only)
+      { shift_id: 'SH_CASH', staff_id: STAFF.cashier, float_minor: 500_000, expected_minor: null, counted_minor: null, variance_minor: null, skipped: false, signoff_state: null, opened_at: expect.any(Number), closed_at: null },
+      { shift_id: 'SH_MGR', staff_id: STAFF.manager, float_minor: 200_000, expected_minor: 200_000, counted_minor: 200_000, variance_minor: 0, skipped: false, signoff_state: null, opened_at: expect.any(Number), closed_at: expect.any(Number) },
+      { shift_id: 'SH_WAIT', staff_id: STAFF.orderTaker, float_minor: 100_000, expected_minor: null, counted_minor: null, variance_minor: null, skipped: true, signoff_state: null, opened_at: expect.any(Number), closed_at: expect.any(Number) },
     ]);
     const view = (await get<XView>(manager, '/queries/x-report')).body.data;
     expect(view.staff_names).toEqual({ [STAFF.cashier]: 'Cashier', [STAFF.manager]: 'Manager', [STAFF.orderTaker]: 'Order taker' });
@@ -325,7 +327,7 @@ describe('[05 §6.26] GET /queries/x-report', () => {
     // the Z of the same day (the appender's build) shows the skipped shift's expected (its float, no cash taken)
     closeDay();
     const z = zOf(r.business_date);
-    expect(z.shifts.find((s) => s.staff_id === STAFF.orderTaker)).toEqual({ staff_id: STAFF.orderTaker, float_minor: 100_000, expected_minor: 100_000, counted_minor: null, variance_minor: null, skipped: true, signoff_state: null, opened_at: expect.any(Number), closed_at: expect.any(Number) });
+    expect(z.shifts.find((s) => s.staff_id === STAFF.orderTaker)).toEqual({ shift_id: 'SH_WAIT', staff_id: STAFF.orderTaker, float_minor: 100_000, expected_minor: 100_000, counted_minor: null, variance_minor: null, skipped: true, signoff_state: null, opened_at: expect.any(Number), closed_at: expect.any(Number) });
     expect(z.shifts.find((s) => s.staff_id === STAFF.cashier)!.expected_minor).toBe(1_138_400); // Rs 5,000 + Rs 6,384
     expect(z.open_bills).toEqual([]);
   });
@@ -480,7 +482,8 @@ describe('[05 §6.26 invariant] brought / carried forward over closed days', () 
     expect(z2.sales.total_minor).toBe(250_000); // P 500 + W 2,000
     expect(z2.credits.value_minor).toBe(300_000); // Y 1,000 + W 2,000
     expect(z2.net_after_credits_minor).toBe(-50_000);
-    expect(z2.reopens).toEqual({ count: 2, value_minor: 300_000, entries: [{ requester_staff_id: STAFF.manager, approver_staff_id: null }, { requester_staff_id: STAFF.manager, approver_staff_id: null }] });
+    // 07 v0.9.1 §4.3 (05 patch): + at (added key only)
+    expect(z2.reopens).toEqual({ count: 2, value_minor: 300_000, entries: [{ requester_staff_id: STAFF.manager, approver_staff_id: null, at: expect.any(Number) }, { requester_staff_id: STAFF.manager, approver_staff_id: null, at: expect.any(Number) }] });
     expect(z2.brought_forward).toEqual([{ mode_name: 'Cash', staff_id: STAFF.cashier, amount_minor: 20_000 }]);
     expect(z2.carried_forward).toEqual([{ mode_name: 'Cash', staff_id: STAFF.cashier, amount_minor: 100_000 }]); // Y's day-1 payment
     expect(invariant(z2)).toEqual({ takings: 30_000, rhs: 30_000 });

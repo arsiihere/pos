@@ -25,7 +25,16 @@ export const ZReportSchema = obj({
       value_minor: Minor,
       by_reason: ByReason,
       entries: z.array(
-        obj({ requester_staff_id: z.string(), approver_staff_id: z.string().nullable(), method: z.string(), value_minor: Minor }),
+        obj({
+          requester_staff_id: z.string(),
+          approver_staff_id: z.string().nullable(),
+          method: z.string(),
+          value_minor: Minor,
+          // ⚠️ 07 v0.9.1 §4.3 (05 patch, owner Y-4; R29 additive): the reason, the bill, when it was decided
+          reason_code: z.string().optional(),
+          bill_id: z.string().optional(),
+          at: z.number().int().optional(),
+        }),
       ),
     }),
     service_charge_minor: Minor,
@@ -53,7 +62,8 @@ export const ZReportSchema = obj({
   reopens: obj({
     count: Count,
     value_minor: Minor,
-    entries: z.array(obj({ requester_staff_id: z.string(), approver_staff_id: z.string().nullable() })),
+    // ⚠️ 07 v0.9.1 §4.3 (05 patch, owner Y-4; R29 additive): + `at`, when the bill was reopened
+    entries: z.array(obj({ requester_staff_id: z.string(), approver_staff_id: z.string().nullable(), at: z.number().int().optional() })),
   }),
   petty_cash: z.array(obj({ category_name: z.string(), kind: z.string(), amount_minor: Minor })),
   // ⚠️ 05 v1.0.41 DB-9 (owner R7): the day's drops to the safe (R29 additive: absent on a Z issued before v1.0.41)
@@ -61,6 +71,7 @@ export const ZReportSchema = obj({
   open_advances: z.array(obj({ staff_id: z.string(), amount_minor: Minor, age_minutes: Count })),
   shifts: z.array(
     obj({
+      shift_id: z.string().optional(), // ⚠️ 07 v0.9.1 §4.3 (05 patch, owner Y-4; R29 additive)
       staff_id: z.string(),
       float_minor: NonNegativeMinor,
       expected_minor: Minor.nullable(),
@@ -76,6 +87,8 @@ export const ZReportSchema = obj({
       // ⚠️ 05 v1.0.62 QA9-20 (R9-20, R29 additive): the shift's open / close times (null = open)
       opened_at: z.number().int().optional(),
       closed_at: z.number().int().nullable().optional(),
+      // ⚠️ 07 v0.9.1 §4.3 (05 patch, owner Y-4; R29 additive): the counter's reason code; never the note's text
+      reason_code: z.string().optional(),
     }),
   ),
   variance_signoffs: z.array(

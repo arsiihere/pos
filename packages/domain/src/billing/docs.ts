@@ -914,7 +914,8 @@ export interface ReportDocInput {
       count: number;
       value_minor: number;
       by_reason: ReadonlyArray<{ reason_code: string; count: number; value_minor: number }>;
-      entries: ReadonlyArray<{ requester_staff_id: string; approver_staff_id: string | null; method: string; value_minor: number }>;
+      /** ⚠️ 07 v0.9.1 §4.3 (05 patch, Y-4; R29 additive): + reason, bill and decision time (absent on an older Z) */
+      entries: ReadonlyArray<{ requester_staff_id: string; approver_staff_id: string | null; method: string; value_minor: number; reason_code?: string; bill_id?: string; at?: number }>;
     };
     service_charge_minor: number;
     net_minor: number;
@@ -930,12 +931,15 @@ export interface ReportDocInput {
   voids: ReadonlyArray<{ disposition: string | null; count: number; value_minor: number }>;
   /** ⚠️ 05 v1.0.73 QA15-17: the day's held rounds removed at pay (HeldLinesRemoved, audit `held_removed`, 05 v1.0.72 QA14-12) under Comps, voids, reopens; absent when none (R29 additive) */
   held_removed?: { count: number; value_minor: number } | undefined;
-  reopens: { count: number; value_minor: number; entries: ReadonlyArray<{ requester_staff_id: string; approver_staff_id: string | null }> };
+  /** ⚠️ 07 v0.9.1 §4.3 (05 patch, Y-4; R29 additive): entries + `at` (absent on an older Z) */
+  reopens: { count: number; value_minor: number; entries: ReadonlyArray<{ requester_staff_id: string; approver_staff_id: string | null; at?: number }> };
   petty_cash: ReadonlyArray<{ category_name: string; kind: string; amount_minor: number }>;
   /** ⚠️ 05 v1.0.41 DB-9: the day's drops to the safe (not an expense); absent on a Z stored before v1.0.41 (R29). */
   cash_to_safe?: { count: number; amount_minor: number } | undefined;
   open_advances: ReadonlyArray<{ staff_id: string; amount_minor: number; age_minutes: number }>;
   shifts: ReadonlyArray<{
+    /** ⚠️ 07 v0.9.1 §4.3 (05 patch, Y-4; R29 additive): the shift's id (absent on an older Z) */
+    shift_id?: string;
     staff_id: string;
     float_minor: number;
     expected_minor: number | null;
@@ -951,6 +955,8 @@ export interface ReportDocInput {
     /** ⚠️ 05 v1.0.62 QA9-20 (R9-20): the shift's open / close times (null = open); absent on a Z issued before v1.0.62 */
     opened_at?: number;
     closed_at?: number | null;
+    /** ⚠️ 07 v0.9.1 §4.3 (05 patch, Y-4; R29 additive): the counter's reason code (absent: none, or an older Z) */
+    reason_code?: string;
   }>;
   /** ⚠️ 05 v1.0.62 QA9-3 (R9-3): + the counter's reason code (absent on a Z issued before v1.0.62, or none given) */
   variance_signoffs: ReadonlyArray<{ shift_date: string; staff_id: string; amount_minor: number; outcome: string; approver_staff_id: string | null; at: number; reason_code?: string }>;

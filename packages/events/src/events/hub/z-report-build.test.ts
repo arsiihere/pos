@@ -96,3 +96,21 @@ describe('buildReport → ZReportIssued (05 §6.25, §6.26)', () => {
     expect(ZReportSchema.safeParse(bad).success).toBe(false);
   });
 });
+
+// 07 v0.9.1 §4.3 (05 patch, owner Y-4), N-1: every field the patch adds to `buildReport` is an optional key of the
+// strict Z schema, so Close day (which parses the Z, day-close.ts) still appends it.
+describe('[07 T27] the 05 patch fields pass the strict Z schema (07 §4.3, N-1)', () => {
+  it('a Z carrying discount at / reason / bill, reopen at, shift id / reason parses with ZReportIssuedPayload', () => {
+    const withPatch: ReportInput = {
+      ...FULL,
+      invoices: FULL.invoices.map((i) => (i.discount === null ? i : { ...i, discount: { ...i.discount, at: ISSUED_AT - 30 * MIN } })),
+      reopens: FULL.reopens.map((r) => ({ ...r, at: ISSUED_AT - 20 * MIN })),
+      shifts: FULL.shifts.map((s) => ({ ...s, reason_code: 'counting_error' })),
+    };
+    const report = buildReport(withPatch);
+    expect(report.sales.discounts.entries[0]).toMatchObject({ reason_code: 'regular_customer', bill_id: 'b1', at: ISSUED_AT - 30 * MIN });
+    expect(report.reopens.entries[0]).toMatchObject({ at: ISSUED_AT - 20 * MIN });
+    expect(report.shifts[0]).toMatchObject({ shift_id: 'sh1', reason_code: 'counting_error' });
+    expect(ZReportIssuedPayload.parse({ business_date: '2026-11-19', z_no: 41, report }).report).toEqual(report);
+  });
+});
