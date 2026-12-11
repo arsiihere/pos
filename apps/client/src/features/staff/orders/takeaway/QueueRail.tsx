@@ -159,7 +159,15 @@ export function PickupLine({ q, utcOffsetMs }: { q: Pick<QueueToken, 'pickup_at_
  * promise as before. Nothing without a promise. `stack`: the struck promise on its own line (the token view's fact, so
  * a wrapped Urdu line never runs into it).
  */
-export function ReadyTime({ promise, planned, utcOffsetMs, stack = false }: { promise: number | null; planned: number | null | undefined; utcOffsetMs: number; stack?: boolean }) {
+export function ReadyTime({ promise, planned, utcOffsetMs, stack = false, now = false }: { promise: number | null; planned: number | null | undefined; utcOffsetMs: number; stack?: boolean; /** ⚠️ 05 v1.0.88 QA24-14: counter items only (open-orders `ready_now`) */ now?: boolean }) {
+  // ⚠️ 05 v1.0.88 QA24-14: a token of counter items only reads "Ready now" — its receipt's and slip's words — never the time
+  if (now) {
+    return (
+      <span className="time" data-ready-now="">
+        {t('send.ready_now')}
+      </span>
+    );
+  }
   if (promise === null) return null;
   if (planned == null || planned >= promise) {
     return (
@@ -301,7 +309,7 @@ function ReadyTile({ q, selected, owed, late, whole, onOpen, onHandOver, onPay }
     </>
   ) : q.part ? (
     <>
-      {t('q.part')} <ReadyTime promise={q.promise_ms} planned={q.planned_ready_at_ms} utcOffsetMs={shell.clock.utcOffsetMs} />
+      {t('q.part')} <ReadyTime promise={q.promise_ms} planned={q.planned_ready_at_ms} utcOffsetMs={shell.clock.utcOffsetMs} now={q.ready_now === true} />
     </>
   ) : (
     t(handable ? 'q.collect' : 'q.collect_pay')
@@ -382,7 +390,7 @@ function QueueRow({ q, selected, onOpen, later = false }: { q: QueueToken; selec
         )}
       </span>
       <span className="tk-qr__r">
-        <ReadyTime promise={q.promise_ms} planned={q.planned_ready_at_ms} utcOffsetMs={shell.clock.utcOffsetMs} />
+        <ReadyTime promise={q.promise_ms} planned={q.planned_ready_at_ms} utcOffsetMs={shell.clock.utcOffsetMs} now={q.ready_now === true} />
         <span className={`tk-chip ${q.paid ? 'tk-chip--ok' : 'tk-chip--danger'}`}>{t(q.paid ? 'q.paid' : 'q.due')}</span>
       </span>
     </button>

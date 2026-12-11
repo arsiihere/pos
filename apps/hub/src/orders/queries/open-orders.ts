@@ -8,7 +8,8 @@ import type { StaffDirectory } from '../../auth/staff-directory.js';
 import { defineQuery, queryRegistry } from '../../queries/registry.js';
 import { keyBalances } from '../../billing/queries/key-balances.js';
 import { passReadyTimesOf } from '../../kds/exports.js';
-import { customerReadyAt } from '../../print/render/ready-at.js';
+import { counterOnlyLines, customerReadyAt } from '../../print/render/ready-at.js';
+import { branchConfig } from '../../sync/branch-config-holder.js';
 import { currentTableOf } from '../../tables/reads.js';
 import type { CarType, LineView, OrderType, OrderView } from '../contracts.js';
 import { orderLines } from '../exports.js';
@@ -139,6 +140,9 @@ export interface OpenOrder {
   from_date: string | null;
   ready: { n: number; m: number };
   promise_ms: number | null;
+  /** ⚠️ 05 v1.0.88 QA24-14 (additive, R29): every live line is made at a counter station ("Ready at once") — the token
+   *  reads "Ready now", never `promise_ms`; the receipt's and the slip's rule (`counterOnlyLines`). False out of the engine */
+  ready_now: boolean;
   abandoned: boolean;
   /** §6.16 v1.0.25: takeaway / parking only (dine-in null); `paid` once billed, else 05 `keyBalances` due */
   bill: { state: 'due' | 'paid'; due_minor: number; key?: string | null } | null;
@@ -242,6 +246,7 @@ export function openOrdersBody(
   const openedAt = today === null ? null : day!.opened_at;
   const fromDate = (r: { business_date: string; placed_at: number }) => (r.business_date === today && r.placed_at >= openedAt! ? null : r.business_date);
   const out: OpenOrder[] = [];
+  const config = branchConfig(); // ⚠️ 05 v1.0.88 QA24-14: the stations (memory)
   const billOf = new Map<string, OpenOrderRow>(); // takeaway / parking rows listed
   for (const r of rows) {
     const own = lines.get(r.order_id)!;
@@ -271,6 +276,7 @@ export function openOrdersBody(
       // by a kitchen delay; null once out of the engine (as before)
       // ⚠️ 02b v1.0.44 DN-B33: a parking round that was held has no stored time; once sent, the plan made at the send
       promise_ms: inEngine ? (r.ready_at_ms ?? sentHeldReady(state, r.order_id) ?? state.orders[r.order_id]!.promise_ms) : null,
+      ready_now: inEngine && counterOnlyLines(state, config, live.map((l) => l.order_item_id)), // ⚠️ 05 v1.0.88 QA24-14
       abandoned,
       bill: null,
       unpaid_handover_approved: false,

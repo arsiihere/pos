@@ -5,7 +5,7 @@ import { activity } from '../../src/auth/session-store';
 import { defineCommand } from '../../src/commands/registry';
 import { commandRegistry } from '../../src/commands/route';
 import { printTakeawaySlipCommand } from '../../src/print/commands/print-takeaway-slip';
-import { branchConfig, swapBranchConfig } from '../../src/sync/branch-config-holder';
+import { branchConfig, currentConfigEntry, swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { aDirectory } from '../helpers/fixtures';
 import { statementCounter } from '../helpers/statement-counter';
 import { createTestHub, openSession, pairDevice, seedDirectory, type TestHub } from '../helpers/test-hub';
@@ -393,5 +393,24 @@ describe('[03c v1.0.17 SL-7, 02b v1.0.36 DO-5] token slip data', () => {
     expect(texts.some((t) => t !== undefined && /^1 item - Rs [0-9,]+ - \d{1,2}:\d\d [AP]M$/.test(t))).toBe(true);
     expect(doc.doc.blocks.filter((b) => b.qr !== undefined).map((b) => b.qr)).toEqual(['POSB:K7F3K21Q9']);
     expect(texts).toContain('TAKEAWAY - PAY AT COUNTER');
+  });
+});
+
+// ⚠️ 03c v1.0.35 PQ24-14 (05 v1.0.88 QA24-14): a token of counter items only (01a `is_counter`, "Ready at once") prints
+// "Ready now" on its slip — the receipt's Ready now and the ticket's READY NOW, by 05's one rule (`counterOnlyLines`)
+describe('[03c v1.0.35 PQ24-14] the slip of a counter-only token reads "Ready now"', () => {
+  it('Kheer on a counter station: reprint → "Ready now" (no "Ready ~"); the same token before the station is a counter → "Ready ~time"', async () => {
+    printer('PR_DEF');
+    route('default', '', 'PR_DEF');
+    const root = takeaway({ order_id: 'T24' });
+    const texts = () => (JSON.parse(jobs().at(-1)!.payload) as { doc: { blocks: Array<{ text?: string }> } }).doc.blocks.map((b) => b.text ?? '');
+    const who = signIn(CASH);
+    expect((await slip(who, { order_id: root, reason: 'reprint' })).result).toMatchObject({ printed: true });
+    expect(texts().some((t) => t.startsWith('Ready ~')), 'a kitchen station: the stored time').toBe(true);
+    const e = branchConfig()!;
+    swapBranchConfig({ ...currentConfigEntry()!, config: { ...e, stations: e.stations.map((s) => (s.station_id === FX.station ? { ...s, is_counter: true } : s)) } });
+    expect((await slip(who, { order_id: root, reason: 'reprint' })).result).toMatchObject({ printed: true });
+    expect(texts()).toContain('Ready now');
+    expect(texts().some((t) => t.startsWith('Ready ~'))).toBe(false);
   });
 });
