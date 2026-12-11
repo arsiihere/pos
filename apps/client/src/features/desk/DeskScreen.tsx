@@ -19,6 +19,7 @@ import { THANKS_MS } from '../staff/orders/customer-display/channel';
 import type { BillClosedBy, BillRef, FiscalStatusView, VerifyState } from '../billing/contracts';
 import type { FlowsData } from './data/flows-types';
 import { isSplit, SplitLeft, SplitPeople, SplitSheet, wholeAt, wholeBill } from './flows/Split';
+import { clearTypedBoxSelection, typedBoxSelectAll, typedBoxSelected } from './typed-box';
 import { DiscountSheet, reasonLabel, type DiscountAsk } from './flows/Discount';
 import type { DiscountRight } from '../billing/discount-right';
 import { GiveBackPanel, methodOf, paidAtOf, PaidList, PaidPanel, ReopenSheet, ReturnGivePanel, ReturnSheet, type ReturnAsk } from './flows/Paid';
@@ -2012,6 +2013,12 @@ export function DeskScreen(p: DeskScreenProps) {
   }, [doneAt, stayOnPaid]);
 
   // ---- pad / keys
+  /** ⚠️ 05 v1.0.86 QA21-33: the typed box `name` was selected whole (Ctrl+A) — the key starts it afresh */
+  const fresh = (name: string): boolean => {
+    if (!typedBoxSelected(name)) return false;
+    clearTypedBoxSelection();
+    return true;
+  };
   const typeGave = (ch: string) => {
     setNoteSel(null);
     setGave((g) => {
@@ -2062,6 +2069,8 @@ export function DeskScreen(p: DeskScreenProps) {
   act.current = (a) => {
     // R2-23: the mixed-pay panel is up — digits go to its amount (never the search), Backspace, Enter goes on
     if (mixed !== null && method === null) {
+      // ⚠️ 05 v1.0.86 QA21-33: the amount selected whole (Ctrl+A) starts afresh
+      if ((a.kind === 'search_type' && /^\d$/.test(a.ch)) || a.kind === 'search_back') if (fresh('mixed')) setMixed((x) => (x === null ? x : { ...x, amount: null }));
       if (a.kind === 'search_type' && /^\d$/.test(a.ch)) return mixedPad(a.ch);
       if (a.kind === 'search_back') return mixedPad('⌫');
       if (a.kind === 'search_open') return mixedNext();
@@ -2164,9 +2173,11 @@ export function DeskScreen(p: DeskScreenProps) {
         pickMethod(a.method);
         return;
       case 'gave_digit':
+        if (fresh('gave')) setGave(null); // ⚠️ 05 v1.0.86 QA21-33: a selected box starts afresh
         typeGave(a.ch);
         return;
       case 'gave_back':
+        if (fresh('gave')) return setGave(null);
         backGave();
         return;
       case 'code_char':
@@ -2175,10 +2186,12 @@ export function DeskScreen(p: DeskScreenProps) {
         if (junkBurst()) return;
         // ⚠️ 05 v1.0.61 QA8-7 (R8-12): the next keystroke clears the message and types ON — a refused key never wiped it
         if (junk) setJunk(false);
+        if (fresh('code')) setCode(''); // ⚠️ 05 v1.0.86 QA21-33
         typeCode(a.ch);
         return;
       case 'code_back':
         junkAtRef.current = null; // QA6-24: a Backspace is a person's key — the refused burst is over
+        if (fresh('code')) return (setJunk(false), setCode(''));
         setCode((c) => {
           if (c.length <= 1) setJunk(false);
           return c.slice(0, -1);
@@ -2192,10 +2205,12 @@ export function DeskScreen(p: DeskScreenProps) {
       case 'ref_char':
         if (junkBurst()) return; // QA6-24
         if (junk) setJunk(false); // ⚠️ 05 v1.0.61 QA8-7 (R8-12)
+        if (fresh('ref')) setReference(''); // ⚠️ 05 v1.0.86 QA21-33
         setReference((r) => (r.length >= 60 ? r : r + a.ch));
         return;
       case 'ref_back':
         junkAtRef.current = null; // QA6-24
+        if (fresh('ref')) return (setJunk(false), setReference(''));
         setReference((r) => {
           if (r.length <= 1) setJunk(false);
           return r.slice(0, -1);
@@ -2257,7 +2272,10 @@ export function DeskScreen(p: DeskScreenProps) {
   flowRef.current = flow;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) {
+        typedBoxSelectAll(e); // ⚠️ 05 v1.0.86 QA21-33: Ctrl+A selects the typed box only, never the page
+        return;
+      }
       // ⚠️ 05 v1.0.47 QA-27 (F35): a key typed into a real text field is that field's — never a desk hotkey or search
       const el = e.target instanceof Element ? e.target : null;
       // ⚠️ 05 v1.0.52 QA4-20 (R4-20, R3-3): in the split sheet Enter ALWAYS confirms "Split into n" — from the count field,
@@ -3120,7 +3138,8 @@ export function DeskScreen(p: DeskScreenProps) {
         </Dlg>
       )}
       {flow?.kind === 'drawer' && <DrawerDialog busy={flowBusy} err={flowErr} onClose={() => setFlow(null)} onOpen={(r) => void doDrawer(r)} />}
-      {flow?.kind === 'split' && bill !== null && <SplitSheet bill={bill} billRef={refNow(bill)} busy={flowBusy} onCancel={() => setFlow(null)} onSplit={(x) => void doSplit(x)} />}
+      {/* ⚠️ 05 v1.0.86 QA23-2: the people's figures are the hub's quote (SetSplits' own), never a desk division */}
+      {flow?.kind === 'split' && bill !== null && <SplitSheet bill={bill} billRef={refNow(bill)} busy={flowBusy} onCancel={() => setFlow(null)} onSplit={(x) => void doSplit(x)} {...(p.flows?.splitPreview !== undefined ? { preview: (n: number) => p.flows!.splitPreview!(refNow(bill), n).then((r) => (r.ok ? r.data.shares : null)) } : {})} />}
       {dialog !== null && <div className="tk-scrim" onClick={() => setDialog(null)} />}
       {dialog?.kind === 'cashok' && (
         <div className="tk-dlg dk-dlg--720" role="dialog" aria-modal="true" data-desk-dlg>
