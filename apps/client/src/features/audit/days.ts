@@ -26,6 +26,15 @@ export function businessRange(d: { business_date: string; opened_at: number; clo
   return { from: d.opened_at, to: Math.min(to, d.opened_at + MAX_DAYS * DAY_MS), business: { business_date: d.business_date, open: d.closed_at === null } };
 }
 
+/**
+ * ⚠️ 05 v1.0.83 QA21-F2b: the previous business day as a range — from its opening to its close — when the hub names it
+ * (null = none, or an older hub that does not).
+ */
+export function prevBusinessRange(d: { prev_opened_at?: number | null; prev_closed_at?: number | null; prev_business_date?: string | null }): DayRange | null {
+  if (d.prev_opened_at == null || d.prev_closed_at == null || d.prev_business_date == null) return null;
+  return { from: d.prev_opened_at, to: Math.min(d.prev_closed_at + 1, d.prev_opened_at + MAX_DAYS * DAY_MS), business: { business_date: d.prev_business_date, open: false } };
+}
+
 /** "Thu 10 Dec" of a business date ("2026-12-10"). */
 function businessDateText(date: string, utcOffsetMs: number): string {
   const [y, m, d] = date.split('-').map(Number) as [number, number, number];

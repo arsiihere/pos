@@ -87,10 +87,11 @@ SELECT b.bill_id, b.scope, b.seating_id, b.order_type, b.state, b.opened_at, b.c
                 WHERE p.bill_id = b.bill_id AND p.removed_at IS NULL AND p.direction = 'in' AND sh.staff_id = @me AND sh.state = 'open') AS in_my_shift
 FROM bills b LEFT JOIN seatings s ON s.seating_id = b.seating_id
 WHERE b.absorbed_into IS NULL
-  AND ((@closed = 1 AND b.state = 'closed' AND b.bill_id IN (SELECT bill_id FROM invoices WHERE business_date = @day AND series = 'sale'))
+  -- ⚠️ 05 v1.0.83 QA21-F2c: this business day's invoices — its date AND issued since its opening (two days can share a date)
+  AND ((@closed = 1 AND b.state = 'closed' AND b.bill_id IN (SELECT bill_id FROM invoices WHERE business_date = @day AND issued_at >= @day_opened_at AND series = 'sale'))
        -- ⚠️ 05 v1.0.47 QA-16 (F52): state=paid also lists a bill still open whose closed split has a live sale invoice today
        OR (@paid_only = 1 AND b.state <> 'closed'
-           AND b.bill_id IN (SELECT bill_id FROM invoices WHERE business_date = @day AND series = 'sale' AND credited_by IS NULL))
+           AND b.bill_id IN (SELECT bill_id FROM invoices WHERE business_date = @day AND issued_at >= @day_opened_at AND series = 'sale' AND credited_by IS NULL))
        OR b.bill_id IN (SELECT value FROM json_each(@open_ids)))`;
 
 interface DetailRow {
@@ -241,7 +242,7 @@ export function billsToday(ctx: QueryCtx, q: z.infer<typeof BillsTodayQuery>): {
   const open = q.state === 'paid' ? [] : openBillsDetail({ db: ctx.db, config, directory: ctx.directory, staffId, openDay: day, now: ctx.now, floorId: undefined, deviceId: ctx.device?.device_id ?? null }).bills; // 1–3
   const openIds = open.map((b) => b.row.bill_id).filter((id): id is string => id !== null);
   const paidOnly = q.state === 'paid';
-  const details = ctx.db.prepare(DETAILS).all({ closed: q.state === 'open' ? 0 : 1, paid_only: paidOnly ? 1 : 0, day, open_ids: JSON.stringify(openIds), me: staffId }) as DetailRow[]; // 4
+  const details = ctx.db.prepare(DETAILS).all({ closed: q.state === 'open' ? 0 : 1, paid_only: paidOnly ? 1 : 0, day, day_opened_at: ctx.state.business_day?.opened_at ?? 0, open_ids: JSON.stringify(openIds), me: staffId }) as DetailRow[]; // 4
   const byId = new Map(details.map((d) => [d.bill_id, d]));
 
   const modeName = modeNames(billing);

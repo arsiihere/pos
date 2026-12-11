@@ -555,6 +555,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'alerts.nav.requests': 'درخواستیں',
   'alerts.nav.test': 'ٹیسٹ الرٹ',
   'alerts.today': 'آج',
+  'alerts.today_business': 'کاروباری دن · {date}', // ⚠️ 05 v1.0.83 QA21-F2b
   'requests.can_answer': 'آپ جواب دے سکتے ہیں',
   'requests.fyi': 'آپ کی اطلاع کے لیے',
   'answer.item': 'آئٹم',
@@ -1546,6 +1547,9 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'audit.f.actions': 'کام',
   'audit.f.today': 'آج · {date}',
   'audit.f.business': 'کاروباری دن · {date}',
+  // ⚠️ 05 v1.0.83 QA21-F2b
+  'audit.range.business': 'یہ کاروباری دن',
+  'audit.range.prev_business': 'پچھلا کاروباری دن',
   'audit.f.business_in': '{date} کے کاروباری دن',
   'audit.f.everyone': 'سب',
   'audit.f.all_actions': 'سب کام',

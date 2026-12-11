@@ -4,7 +4,7 @@ import { en, fill } from '../../../i18n/en';
 import { REASON_KEY as DISCOUNT_REASON_KEY } from '../flows/Discount';
 import type { AuditApi, AuditEntryView } from '../../audit/api';
 import { billingApi, type BillingTransport } from '../../billing/api';
-import type { ZReportView } from '../../billing/contracts';
+import type { XReportView, ZReportView } from '../../billing/contracts';
 import { DESK_STRINGS } from '../strings.gen';
 import { majorOf, minorOf } from '../format';
 import { liveDesk } from './live';
@@ -213,12 +213,13 @@ export function todayLines(r: {
 
 export function liveManager(d: ManagerLiveDeps): ManagerData {
   const api = billingApi(d.transport);
-  const today = async (): Promise<HubResult<TodayView>> => {
-    // 2 reads: the X (§6.26) and §6.2's open bills (DG-12: the same rows and due as the Cash desk)
-    const [x, open] = await Promise.all([api.xReport(), api.openBills()]);
-    if (!x.ok) return x;
-    const r = x.data.report;
-    const names = x.data.staff_names;
+  /** the view of one day's report (the X, or a closed day's Z) — `open` = §6.2's open bills (null: the report's own) */
+  const viewOf = (
+    r: XReportView['report'],
+    names: Record<string, string>,
+    open: Awaited<ReturnType<typeof api.openBills>> | null,
+    prev_day: TodayView['prev_day'],
+  ): HubResult<TodayView> => {
     const modes = d.modes();
     // ⚠️ 05 v1.0.50 QD-4 (R3-9, F10): a wallet line carries its payments still to verify (the X's `unverified`, by mode)
     const toVerify = new Map<string, { count: number; amount_minor: number }>();
@@ -231,19 +232,19 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
       const v = kind === 'wallet' ? toVerify.get(p.mode_name) : undefined;
       return { mode_name: p.mode_name, kind, net_minor: p.in_minor - p.out_minor, change_minor: p.change_minor, count: null, ...(v === undefined ? {} : { to_verify: v }) };
     });
-    const rows = open.ok
+    const rows = open !== null && open.ok
       ? open.data.bills.map((b) => ({ identifier: b.identifier, opened_at: b.opened_at, flagged: b.flagged }))
       : r.open_bills.map((b) => ({ identifier: b.identifier, opened_at: r.issued_at - b.open_minutes * MIN, flagged: b.flagged }));
     return ok({
       business_date: r.business_date,
-      ...(x.data.prev_day === undefined ? {} : { prev_day: x.data.prev_day }), // ⚠️ 05 v1.0.74 QA16-15
+      ...(prev_day === undefined ? {} : { prev_day }), // ⚠️ 05 v1.0.74 QA16-15
       issued_at: r.issued_at,
       net_minor: r.net_after_credits_minor,
       bills: r.bills.count,
       // ⚠️ 05 v1.0.48 QB-6 (R2-6): the hub's count and average on every read (⚠️ 05 v1.0.50 S5: a Not received bill stays in them);
       // QB-11 (R2-17): the average in whole rupees
       average_minor: minorOf(majorOf(r.bills.average_minor)),
-      open: { due_minor: open.ok ? open.data.bills.reduce((a, b) => a + b.due_minor, 0) : 0, rows },
+      open: { due_minor: open !== null && open.ok ? open.data.bills.reduce((a, b) => a + b.due_minor, 0) : 0, rows },
       by_mode,
       card_minor: by_mode.filter((m) => m.kind === 'card').reduce((a, m) => a + m.net_minor, 0),
       discounts: { count: r.sales.discounts.count, value_minor: r.sales.discounts.value_minor },
@@ -263,6 +264,25 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
       shifts: r.shifts.map((s) => ({ name: names[s.staff_id] ?? s.staff_id, opened_at: s.opened_at ?? null, closed_at: s.closed_at ?? null, open: s.counted_minor === null && !s.skipped, variance_minor: s.variance_minor, ...((s.not_received_minor ?? 0) > 0 ? { not_received_minor: s.not_received_minor } : {}) })), // ⚠️ 05 v1.0.54 R5-39
       fiscal: { acked: r.fiscal.acked, pending: r.fiscal.pending, rejected: r.fiscal.rejected, not_required: r.fiscal.not_required },
     });
+  };
+  const today = async (): Promise<HubResult<TodayView>> => {
+    // 2 reads: the X (§6.26) and §6.2's open bills (DG-12: the same rows and due as the Cash desk)
+    const [x, open] = await Promise.all([api.xReport(), api.openBills()]);
+    if (x.ok) return viewOf(x.data.report, x.data.staff_names, open, x.data.prev_day);
+    // ⚠️ 05 v1.0.83 QA21-F2a (lead 11 Dec): between a close and the next Start day the X is refused (no open day); Today
+    // so far, the Manager tools figures and the day close show the LAST CLOSED business day from its day report —
+    // read-only, "Closed · 10 Dec" — never an empty page. +2 reads only then (the business day, its Z).
+    if (x.error.kind !== 'api' || x.error.code !== 'BUSINESS_DAY_NOT_OPEN') return x;
+    const b = await api.businessDay();
+    if (!b.ok || b.data.day === null || b.data.day.closed_at === null) return x;
+    const day = b.data.day;
+    const z = await api.zReportOf(day.business_date);
+    if (!z.ok) return z;
+    // two days on one date: the one this business day closed (its DR number), else the latest of the date
+    const zr = z.data.data.reports.find((y) => day.z_no === null || y.z_no === day.z_no) ?? z.data.data.reports[0];
+    if (zr === undefined) return x;
+    const v = viewOf(zr.report, zr.staff_names, null, null);
+    return v.ok ? ok({ ...v.data, open: { due_minor: 0, rows: [] }, closed: { business_date: zr.business_date, z_no: zr.z_no } }) : v;
   };
   return {
     today,

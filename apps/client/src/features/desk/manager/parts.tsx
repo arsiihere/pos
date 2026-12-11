@@ -8,6 +8,7 @@ import { Ico, Tm, off } from '../parts';
 import { DtText, dt } from '../i18n';
 import { clockText, money } from '../format';
 import type { HubResult } from '../data/types';
+import type { TodayView } from '../data/manager-types';
 import { followDocument } from '../../print/follow';
 import type { LiveBus } from '../../staff/shell/live';
 import './styles';
@@ -33,6 +34,23 @@ export const reportLabel = (z: number) => `DR-${String(z).padStart(4, '0')}`;
  *  report number ("8 Dec · DR-0002", the previous DR + 1); otherwise the plain "8 Dec" */
 export function dayHeader(date: string, prev: { business_date: string; z_no: number } | null | undefined): string {
   return prev != null && prev.business_date === date ? `${dayLabel(date)} · ${reportLabel(prev.z_no + 1)}` : dayLabel(date);
+}
+
+/**
+ * ⚠️ 05 v1.0.83 QA21-F2a: the day line under a Manager tools title — "Day 10 Dec · live · nothing is closed yet" on the
+ * open day, "Closed · 10 Dec · DR-0001 · nothing can change" between a close and the next Start day (the last closed day,
+ * read-only)
+ */
+export function DaySub({ v }: { v: Pick<TodayView, 'business_date' | 'prev_day' | 'closed'> }) {
+  return (
+    <p data-day-closed={v.closed === undefined ? undefined : ''}>
+      {v.closed === undefined ? (
+        <DtText k="today.sub" v={{ d: <Tm>{dayHeader(v.business_date, v.prev_day)}</Tm> }} />
+      ) : (
+        <DtText k="today.closed" v={{ d: <Tm>{dayLabel(v.closed.business_date)}</Tm>, n: <span className="mono" dir="ltr">{reportLabel(v.closed.z_no)}</span> }} />
+      )}
+    </p>
+  );
 }
 
 export function MgrRoot({ online, asOf, utcOffsetMs, children }: { online: boolean; asOf: number | null; utcOffsetMs: number; children: React.ReactNode }) {

@@ -6,6 +6,7 @@
 // ⚠️ 05 v1.0.74 QA16-22: "desk.g.tk_not_ready" added by hand (a takeaway token not asked is never "Still eating").
 // ⚠️ 05 v1.0.77 QA17-F4: "split.left_by" added by hand (the split footer names the picked method).
 // ⚠️ 05 v1.0.81 QA21-2: "ver.from" added by hand (an earlier business day's payment on To verify names its day).
+// ⚠️ 05 v1.0.83 QA21-F2a: "today.closed" added by hand (between days the last closed day reads "Closed · 10 Dec").
 // every 05-DESK key, en + ur. Do not edit by hand: regenerate when the hand-off strings change. Numbers, money, times,
 // tokens, plates and bill numbers are never inside a string: they fill {slots} and render LTR (05 v1.0.43 DU-29).
 export const DESK_STRINGS = {
@@ -318,6 +319,7 @@ export const DESK_STRINGS = {
   "mgr.blockers": ["{n} things to finish first", "پہلے {n} کام ختم کریں"],
   "today.title": ["Today so far", "آج اب تک"],
   "today.sub": ["Day {d} · live · nothing is closed yet", "دن {d} · لائیو · ابھی کچھ بند نہیں"],
+  "today.closed": ["Closed · {d} · {n} · nothing can change", "بند · {d} · {n} · اب کچھ نہیں بدلے گا"],
   "today.net": ["Sales after returns", "واپسی کے بعد فروخت"],
   "today.bills": ["Bills paid", "ادا شدہ بل"],
   "today.avg": ["Average bill", "اوسط بل"],

@@ -65,6 +65,10 @@ export interface BusinessDayWindow {
   business_date: string;
   opened_at: number;
   closed_at: number | null;
+  /** ⚠️ 05 v1.0.83 QA21-F2b: the previous business day's close, opening and date (absent / null = none or an older hub) */
+  prev_closed_at?: number | null;
+  prev_opened_at?: number | null;
+  prev_business_date?: string | null;
 }
 
 /** The query string of §6.5 (the hub's Zod: digits only, a de-duplicated comma list). */
