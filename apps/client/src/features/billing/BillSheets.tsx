@@ -1,4 +1,5 @@
 import { BILL_REOPEN_REASONS, CHARGE_REMOVE_REASONS } from '@pos/domain';
+import { withShortDate } from '../../i18n/token-label';
 import { defaultBillingSettings } from '@pos/events';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { HubError } from '../../api/hub-admin';
@@ -82,7 +83,7 @@ function Frame({ bill, title, sub, wide, onClose, children }: { bill: BillView; 
       <div className={wide === true ? 'dlg b5-dlg w9' : 'dlg b5-dlg'} role="dialog" aria-modal="true" aria-label={title}>
         {(shell.portrait || shell.phone) && <span className="dlg__grip" aria-hidden="true" />}
         <div className="dlg__h">
-          <span className="tcode">{bill.identifier}</span>
+          <span className="tcode">{withShortDate(bill.identifier)}</span>
           <div className="dlg__t">
             <h2>{title}</h2>
             {sub !== undefined && <div className="ac__who">{sub}</div>}

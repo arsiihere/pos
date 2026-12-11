@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { setLanguage } from './index';
-import { billLabel, tokenLabel, withTokenLabels } from './token-label';
+import { shownId } from '../features/desk/Rail';
+import { billLabel, tokenLabel, withShortDate, withTokenLabels } from './token-label';
 
 // ⚠️ 05 v1.0.55 QA5-18 (R5-18): "Token 7" everywhere, one helper
 describe('[05 v1.0.55 QA5-18 R5-18] token label helper', () => {
@@ -11,7 +12,8 @@ describe('[05 v1.0.55 QA5-18 R5-18] token label helper', () => {
   });
   it('the hub identifier "#7" (and an older day\'s) reads "Token 7"; tables, names and plates as they are', () => {
     expect(billLabel('#7')).toBe('Token 7');
-    expect(billLabel('#7 2026-11-30')).toBe('Token 7 2026-11-30');
+    // ⚠️ Changed by 05 v1.0.84 QA22-10: an earlier day's token names its day, never a raw ISO date
+    expect(billLabel('#7 2026-11-30')).toBe('Token 7 · 30 Nov');
     expect(billLabel('T4 + T5')).toBe('T4 + T5');
     expect(billLabel('Family 2')).toBe('Family 2');
     expect(billLabel('')).toBeNull();
@@ -22,8 +24,24 @@ describe('[05 v1.0.55 QA5-18 R5-18] token label helper', () => {
     expect(withTokenLabels('#14 (addition)')).toBe('Token 14 (addition)');
     expect(withTokenLabels('Order QAS#12 kept')).toBe('Order QAS#12 kept');
   });
+  it('[05 v1.0.84 QA22-10] no raw ISO date: "Token 2 · 11 Dec" in a label, a hub text and a plate; Urdu month names', () => {
+    expect(billLabel('#2 2026-12-11')).toBe('Token 2 · 11 Dec');
+    expect(billLabel('PARKING LEA-123 2026-12-01')).toBe('PARKING LEA-123 · 1 Dec');
+    expect(withTokenLabels('Wallet to verify · #2 2026-12-11 · Raast')).toBe('Wallet to verify · Token 2 · 11 Dec · Raast');
+    expect(withTokenLabels('#2 2026-12-11')).toBe('Token 2 · 11 Dec');
+    for (const s of [billLabel('#2 2026-12-11')!, withTokenLabels('Return · #2 2026-12-11')]) expect(s).not.toMatch(/\d{4}-\d{2}-\d{2}/);
+    setLanguage('ur');
+    expect(billLabel('#2 2026-12-11')).toBe('ٹوکن 2 · 11 دسمبر');
+  });
   it('Urdu: "ٹوکن 7"', () => {
     setLanguage('ur');
     expect(billLabel('#7')).toBe('ٹوکن 7');
+  });
+
+  it('[05 v1.0.84 QA22-10] the screens that show the identifier as it is: "#2 · 11 Dec" (bill, open bills, day close); the counter "2 · 11 Dec"', () => {
+    expect(withShortDate('#2 2026-12-11')).toBe('#2 · 11 Dec');
+    expect(withShortDate('T7')).toBe('T7');
+    expect(shownId('#2 2026-12-11')).toBe('2 · 11 Dec');
+    expect(shownId('#2')).toBe('2');
   });
 });
