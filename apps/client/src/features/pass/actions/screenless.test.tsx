@@ -285,10 +285,11 @@ describe('[03b Q-45] screenless lines on the Pass', () => {
     show(s);
     m.click(m.button('Done'));
     await flush();
-    // ⚠️ 03b v1.0.26 KQ2-3 (QA2 D2-28): the confirm is inside the Done button, not a new card block
+    // ⚠️ 03b v1.0.26 KQ2-3 (QA2 D2-28): the confirm is ~~inside the Done button~~, not a new card block
+    // ⚠️ 03b v1.0.42 KQ24-2 (QA24-2): over the Done box, a button of its own in the page layer (CardAsk)
     expect(m.container.querySelector('.pc__msg')).toBeNull();
-    expect(m.container.querySelector('.pl__ib.btn--done.btn--confirm .btn__ask')?.textContent).toBe('Done already? Tap again');
-    expect(m.container.querySelector('.pl__ib.btn--done.btn--confirm .btn__time')?.textContent).toBe('1:00 / 5:00');
+    expect(m.container.querySelector('.pl__ask.btn--done.btn--confirm .btn__ask')?.textContent).toBe('Done already? Tap again');
+    expect(m.container.querySelector('.pl__ask.btn--done.btn--confirm .btn__time')?.textContent).toBe('1:00 / 5:00');
     m.click(m.button('Done'));
     await flush();
     m.click(m.button('Done'));

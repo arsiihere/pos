@@ -4,6 +4,7 @@ import type { HubResult } from '../../../api/hub-admin';
 import { t } from '../../../i18n';
 import { errorKey, fill } from '../../../i18n/en';
 import { DoneEarlyText } from '../../kds/actions/DoneEarly';
+import { CardAsk } from '../../kds/card-layer';
 import type { KdsApi } from '../../kds/contracts';
 import { notOnPaper as onPaperRule } from '../../print/register';
 import { timeText } from '../../alerts/labels';
@@ -18,8 +19,9 @@ import { clockText, type CardMessage } from './ready';
 // UNDO_DONE_MS after this tablet's own Done (hub clock), then nothing.
 // Refusals (brief B13 / §3.2): Start on an unfired line → 409 ITEM_WRONG_STAGE { stage: 'added' } → "Not due yet"
 // (the Pass cannot tell fired from not, brief Q-12); Done before Start → "Tap Start first"; 422
-// ITEM_DONE_CONFIRM_REQUIRED → "Done already? Tap again · m:ss / m:ss" INSIDE the Done button (⚠️ 03b v1.0.26 KQ2-3, QA2
-// D2-28: was a new card block under the card), the next Done sends `confirm: true`;
+// ITEM_DONE_CONFIRM_REQUIRED → "Done already? Tap again · m:ss / m:ss" ~~INSIDE the Done button~~ (⚠️ 03b v1.0.26 KQ2-3, QA2
+// D2-28: was a new card block under the card) ⚠️ v1.0.42 KQ24-2: over the Done box in the page layer (CardAsk), the
+// next Done sends `confirm: true`;
 // ITEM_WRONG_STAGE cooking / done (another device was first, #72) → nothing; Undo after the window → "Too late to
 // undo". One tap at a time per line (ref guard); the KdsApi re-sends a lost reply with the same command_id.
 // 03b v1.0.11 §3.4 (STAB-5, owner Q1 = b): a grouped row (`parts`, a split line's parts in one stage) acts on all its
@@ -86,6 +88,7 @@ const ICON = {
 
 export function ScreenlessActions({ line, parts = [line], api, up, nowMs, clock, doneAt, onMessage, notOnPaper = onPaperRule, utcOffsetMs = 0 }: ScreenlessActionsProps) {
   const busy = useRef(false);
+  const doneBtn = useRef<HTMLButtonElement>(null);
   // ⚠️ 03b v1.0.32 KQ17-2 (QA17-3, lead ruling 9 Dec): Done on a line whose ticket is not on paper at a printing station
   // (Tandoor, BBQ, Handi) asks "Not printed yet" first, Cancel the default — a plain mistake never kills the ticket
   const [printAsk, setPrintAsk] = useState(false);
@@ -170,12 +173,12 @@ export function ScreenlessActions({ line, parts = [line], api, up, nowMs, clock,
 
   // ⚠️ 03b v1.0.17 §8 (QA design review): the actions are small icon buttons in the line's own row (44 px targets);
   // the word stays for screen readers (and for the Undo the time stays visible)
-  const asking = (action: 'start' | 'done' | 'undo') => action === 'done' && confirm !== null;
   const btn = (action: 'start' | 'done' | 'undo', label: string, shown?: string) => (
     <button
       key={action}
+      ref={action === 'done' ? doneBtn : undefined}
       type="button"
-      className={`btn btn--icon pl__ib btn--${action}${asking(action) ? ' btn--confirm' : ''}${action === 'undo' && undoGuarded ? ' btn--guard' : ''}`}
+      className={`btn btn--icon pl__ib btn--${action}${action === 'undo' && undoGuarded ? ' btn--guard' : ''}`}
       disabled={!up || (action === 'undo' && undoGuarded)}
       title={label}
       onClick={() => void run(action)}
@@ -185,7 +188,6 @@ export function ScreenlessActions({ line, parts = [line], api, up, nowMs, clock,
         {action === 'undo' && <path d="M4 9.5h10.5a5.5 5.5 0 0 1 0 11H11" />}
       </svg>
       <span className="sr">{label}</span>
-      {asking(action) && confirm !== null && <DoneEarlyText elapsed_ms={confirm.elapsed_ms} cook_ms={confirm.cook_ms} />}
       {shown !== undefined && (
         <span className="num" aria-hidden="true">
           {shown}
@@ -219,6 +221,13 @@ export function ScreenlessActions({ line, parts = [line], api, up, nowMs, clock,
       }}
     />
   );
+  // ⚠️ 03b v1.0.42 KQ24-2 (QA24-2): "Done already? Tap again · m:ss / m:ss" over the Done box in the page layer (it
+  // was text inside the 44 px button, cut by the card); its tap is the confirm, the same as Done's
+  const doneAsk = confirm !== null && (
+    <CardAsk anchor={doneBtn} order={line.order_id} className="btn pl__ask btn--done btn--confirm" label={t('kds.done')} onTap={() => void run('done')}>
+      <DoneEarlyText elapsed_ms={confirm.elapsed_ms} cook_ms={confirm.cook_ms} />
+    </CardAsk>
+  );
   // ⚠️ 03b v1.0.40 KQ23-15: the box is always there (empty when nothing can be tapped), so the line never changes shape
   if (line.handed_over) return <span className="pl__ia" />;
   if (line.stage === 'added')
@@ -227,6 +236,7 @@ export function ScreenlessActions({ line, parts = [line], api, up, nowMs, clock,
         <span className="pl__ia">{[btn('start', t('kds.start')), btn('done', t('kds.done'))]}</span>
         {ask}
         {startAsk}
+        {doneAsk}
       </>
     );
   // ⚠️ 03b v1.0.35 KQ21-15 (QA21-15): Start's slot stays (an empty box) once the line is cooking, and Undo takes it
@@ -237,6 +247,7 @@ export function ScreenlessActions({ line, parts = [line], api, up, nowMs, clock,
       <>
         <span className="pl__ia">{[gap, btn('done', t('kds.done'))]}</span>
         {ask}
+        {doneAsk}
       </>
     );
   if (undoable.length === 0) return <span className="pl__ia" />;

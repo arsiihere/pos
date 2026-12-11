@@ -9,6 +9,7 @@ import type { PassApi } from './contracts';
 import { notifySlots } from '../kds/slots';
 import { useShell, type Shell } from '../staff/shell/hooks';
 import { HandOverSheet } from './actions/HandOverSheet';
+import { CardLayer } from '../kds/card-layer';
 import { PassConfirm } from './actions/PassConfirm';
 import { notOnPaper } from '../print/register';
 import { doneToHand, handedLine, type Handed } from './actions/handover';
@@ -776,22 +777,25 @@ export function PassScreen() {
           }}
         />
       )}
+      {/* ⚠️ 03b v1.0.42 KQ24-2 (QA24-2): the bag's pickers / sheets in the page layer, never inside a card */}
       {pickBag !== undefined && (
-        <ReadySheet
-          order={pickBag.card}
-          pending={bagPending(pickBag).flatMap((p) => p.lines)}
-          bag={orderTypeOf(pickBag.card) !== 'dine_in'}
-          up={up}
-          onClose={() => setPicking(null)}
-          onConfirm={(ids) => {
-            setPicking(null);
-            // one MarkReadyToServe per order of the bag, with that order's ticked lines
-            for (const p of bagPending(pickBag)) {
-              const mine = p.lines.map((l) => l.order_item_id).filter((x) => ids.includes(x));
-              if (mine.length > 0) void markReady(pickBag.key, p.order.order_id, mine);
-            }
-          }}
-        />
+        <CardLayer>
+          <ReadySheet
+            order={pickBag.card}
+            pending={bagPending(pickBag).flatMap((p) => p.lines)}
+            bag={orderTypeOf(pickBag.card) !== 'dine_in'}
+            up={up}
+            onClose={() => setPicking(null)}
+            onConfirm={(ids) => {
+              setPicking(null);
+              // one MarkReadyToServe per order of the bag, with that order's ticked lines
+              for (const p of bagPending(pickBag)) {
+                const mine = p.lines.map((l) => l.order_item_id).filter((x) => ids.includes(x));
+                if (mine.length > 0) void markReady(pickBag.key, p.order.order_id, mine);
+              }
+            }}
+          />
+        </CardLayer>
       )}
       {/* ⚠️ 03b v1.0.40 KQ23-15 (6), KQ23-5: the bottom dock — reserved, fixed height, so nothing in it ever pushes or
           covers a card: Offline, the read-only / archived lines, the Refunded notice, the "handed to customer · Undo" bar,
@@ -817,24 +821,28 @@ export function PassScreen() {
         </button>
       </div>
       {openBag !== undefined && (
-        <HandOverSheet
-          order={openBag.card}
-          orders={openBag.orders}
-          pointId={view.point_id}
-          api={passApi}
-          up={up}
-          onClose={() => setSheet(null)}
-          onHanded={(h, order_id) => onHanded(openBag.key, order_id, h)}
-          onGone={(msg) => setMsg(openBag.key, msg)}
-        />
+        <CardLayer>
+          <HandOverSheet
+            order={openBag.card}
+            orders={openBag.orders}
+            pointId={view.point_id}
+            api={passApi}
+            up={up}
+            onClose={() => setSheet(null)}
+            onHanded={(h, order_id) => onHanded(openBag.key, order_id, h)}
+            onGone={(msg) => setMsg(openBag.key, msg)}
+          />
+        </CardLayer>
       )}
       {askBag !== undefined && (
-        <AskSheet
-          ident={customerIdent(askBag.card)}
-          items={unpaidBills(askBag.orders.map((x) => x.order_id), (id) => billRead?.rows.get(id), (id) => unpaid.approvedDue(id)).map((b) => ({ order_id: b.order_ids[0]!, due_minor: b.due_minor, ident: customerIdent(askBag.card), addition: b.addition }))}
-          onClose={() => setAsking(null)}
-          onChanged={() => bills.schedule()}
-        />
+        <CardLayer>
+          <AskSheet
+            ident={customerIdent(askBag.card)}
+            items={unpaidBills(askBag.orders.map((x) => x.order_id), (id) => billRead?.rows.get(id), (id) => unpaid.approvedDue(id)).map((b) => ({ order_id: b.order_ids[0]!, due_minor: b.due_minor, ident: customerIdent(askBag.card), addition: b.addition }))}
+            onClose={() => setAsking(null)}
+            onChanged={() => bills.schedule()}
+          />
+        </CardLayer>
       )}
     </main>
   );

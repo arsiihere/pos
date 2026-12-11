@@ -320,9 +320,8 @@
 .pc .pl > .row > :not(.stg) { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pc .pl__acts > .pl__ia { display: flex; gap: 4px; width: 100%; justify-content: flex-start; }
 .pc .pl__acts .pl__ib.btn--undo { width: 100%; justify-content: center; }
-/* the early ask ("Done already? Tap again") covers the box and the name beside it; it moves nothing */
-.pc .pl__acts .pl__ib.btn--confirm { position: absolute; top: 0; inset-inline-end: 0; z-index: 2; width: max-content; max-width: 240px; min-width: 92px; height: 44px; min-height: 44px; padding: 0 10px; white-space: nowrap; overflow: hidden; }
-.pc .pl__acts .pl__ib.btn--confirm .btn__ask { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* ~~the early ask ("Done already? Tap again") covers the box and the name beside it~~ ⚠️ 03b v1.0.42 KQ24-2: it is
+   `.pl__ask` in the page layer (below) */
 /* the gaps keep the slot of a card that left (untouchable) */
 .pcards--fixed > .pc--gap, .kcards--fixed > .kl--gap { height: auto; }
 /* the takeover section: one fixed height, its rows scroll; a section that ended keeps its place until the grid compacts */
@@ -387,3 +386,9 @@
 /* ⚠️ 03b v1.0.42 KQ24-7 (QA24-7): an Undo / Hand over in the place of the button just tapped is shown inert for the
    tap rule's UNDO_GUARD_MS (kds/actions/tap-rule.ts) — disabled, dimmed, its time still counting; it keeps its box */
 .btn.btn--guard[disabled] { opacity: 0.55; cursor: default; }
+
+/* ⚠️ 03b v1.0.42 KQ24-2 (QA24-2 MAJOR): "Done already? Tap again" is a button of its own in the page layer (`.pu`),
+   fixed over its line's Done box (kds/card-layer.tsx anchorBox sets left / top / width / height, wholly on the screen):
+   never clipped by the card, above the cards, under a dialog's scrim (30) */
+.pl__ask { z-index: 25; box-sizing: border-box; display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 240px; min-height: 0; margin: 0; padding: 0 10px; font-size: 14px; white-space: nowrap; overflow: hidden; box-shadow: 0 4px 14px rgb(0 0 0 / 0.28); }
+.pl__ask .btn__ask { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
