@@ -152,6 +152,8 @@ export interface BillingApi {
   requestNote(alert_id: string): Promise<HubResult<RequestNote>>;
   /** ⚠️ 05 v1.0.57 P9 (R6-11): the bill's real new cash total with this discount instead of its own */
   discountPreview(ref: BillRef, d: { kind: 'amount' | 'percent'; value: number }): Promise<HubResult<{ total_minor: number; discount_minor: number; replaces: { kind: 'amount' | 'percent'; value: number } | null }>>;
+  /** ⚠️ 05 v1.0.86 QA23-2: an equal split of n as SetSplits will quote it — each share by cash and by card */
+  splitPreview(ref: BillRef, n: number): Promise<HubResult<{ shares: Array<{ split_no: number; cash_minor: number; digital_minor: number }> }>>;
   /** ⚠️ 05 v1.0.41 DB-15 (`view-reports`): the money-trail flags of a business day (default: today). */
   moneyFlags(business_date?: string): Promise<HubResult<MoneyFlagRow[]>>;
   /** §6.26: the open day's X (staff ids only; names in `staff_names`). */
@@ -266,6 +268,10 @@ export function billingApi(staff: BillingTransport, newCommandId: () => string =
     discountPreview: (ref, d) => {
       const [k, v] = Object.entries(ref)[0] as [string, string];
       return staff.query(`/queries/discount-preview?${k}=${encodeURIComponent(v)}&kind=${d.kind}&value=${d.value}`);
+    },
+    splitPreview: (ref, n) => {
+      const [k, v] = Object.entries(ref)[0] as [string, string];
+      return staff.query(`/queries/split-preview?${k}=${encodeURIComponent(v)}&n=${n}`);
     },
     moneyFlags: (business_date) =>
       staff.query<MoneyFlagRow[]>(business_date === undefined ? '/queries/money-flags' : `/queries/money-flags?business_date=${encodeURIComponent(business_date)}`),
