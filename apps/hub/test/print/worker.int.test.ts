@@ -200,7 +200,9 @@ describe('[03c §3.7] print worker', () => {
     expect(job(id)).toMatchObject({ attempts: 5, sent_at: null, is_reprint: 1 }); // a byte went out once: stays a reprint
     clock.advance(RETRY_DELAYS_MS[2]!);
     await turns();
-    expect(t.sends.at(-1)).toContain('PRINTED LATE'); // ⚠️ 03c v1.0.32 PQ21-12 (QA21-12): an unacked re-send is PRINTED LATE, never REPRINT
+    // ⚠️ Changed by 03c v1.0.34 PQ22-3 (QA22-3): the job waited under 60 s on the hub clock (retries on the fake timers):
+    // its unacked re-send prints no header, never REPRINT (was PRINTED LATE by is_reprint, PQ21-12)
+    expect(t.sends.at(-1)).not.toContain('PRINTED LATE');
     expect(t.sends.at(-1)).not.toContain('REPRINT');
     t.settle(OK);
     await turns();
@@ -239,12 +241,13 @@ describe('[03c §3.7] print worker', () => {
     // the previous process sent A and died before the ack; B was reset by the boot step (c16) already
     hub.deps.db.prepare(`UPDATE print_jobs SET sent_at = 1, sent_printer_id = 'PR1' WHERE job_id = ?`).run(a);
     hub.deps.db.prepare(`UPDATE print_jobs SET is_reprint = 1 WHERE job_id = ?`).run(b);
+    hub.clock.advance(61_000); // ⚠️ 03c v1.0.34 PQ22-3: the restart came > 60 s after the jobs were queued
     const t = scripted();
     const w = worker(() => t);
     w.pass();
     w.pass(); // a second loop while A is in flight sends nothing more
     expect(t.sends).toHaveLength(1);
-    expect(t.sends[0]).toContain('PRINTED LATE'); // ⚠️ 03c v1.0.32 PQ21-12 (QA21-12): an unacked re-send is PRINTED LATE, never REPRINT
+    expect(t.sends[0]).toContain('PRINTED LATE - sent'); // ⚠️ 03c v1.0.34 PQ22-3: waited > 60 s → PRINTED LATE, never REPRINT
     expect(t.sends[0]).not.toContain('REPRINT');
     expect(job(a)).toMatchObject({ is_reprint: 1, sent_at: hub.clock.branchNow() });
     t.settle(OK);
@@ -603,9 +606,10 @@ describe('[03c §3.7] print worker', () => {
     );
     ins.run(`${tk}:reprint:x`, FX.station, tk, JSON.stringify({ ticket_id: tk }), hub.clock.branchNow() + 1);
     ins.run(`${tk}:recover:5`, FX.station, tk, JSON.stringify({ ticket_id: tk }), hub.clock.branchNow() + 2);
+    hub.clock.advance(15 * 60_000); // ⚠️ 03c v1.0.34 PQ22-3: the printer came back 15 min later — the wait decides
     const t = scripted();
     worker(() => t).pass();
-    expect(t.sends[0]).toContain('PRINTED LATE');
+    expect(t.sends[0]).toContain('PRINTED LATE - sent');
     expect(t.sends[0]).not.toContain('REPRINT');
     t.settle(OK);
     await turns();
@@ -615,6 +619,78 @@ describe('[03c §3.7] print worker', () => {
     await turns();
     expect(t.sends[2]).toContain('REPRINT');
     expect(t.sends[2]).not.toContain('PRINTED LATE');
+  });
+
+  // ⚠️ 03c v1.0.34 PQ22-3 (QA22-3): the wait decides PRINTED LATE (first byte > 60 s after queued), never is_reprint;
+  // the header names when the job was sent: "** PRINTED LATE - sent HH:MM **" ("·" is " - " on PC437 paper, PQ17-1)
+  it('[03c v1.0.34 PQ22-3] a first send 2 min after queued is PRINTED LATE with its sent time; a re-send within 60 s has no header; reprint / recover stay REPRINT', async () => {
+    const hhmm = (at: number): string => {
+      const d = new Date(at);
+      return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    };
+    printer('PR1');
+    output(FX.station, 'both', 'PR1');
+    order('A', [{ n: 1 }]);
+    order('B', [{ n: 1 }]);
+    fireLines(hub, FX.station, ['A1']);
+    const queued = hub.clock.branchNow();
+    const a = `${ticketOf('A1')}:kitchen`;
+    // B: queued, its first copy went out unacked (is_reprint 1), re-sent within 60 s: no header at all
+    fireLines(hub, FX.station, ['B1']);
+    const b = `${ticketOf('B1')}:kitchen`;
+    hub.deps.db.prepare(`UPDATE print_jobs SET is_reprint = 1 WHERE job_id = ?`).run(b);
+    const tk = ticketOf('A1');
+    const ins = hub.deps.db.prepare(
+      `INSERT INTO print_jobs (job_id, kind, printer_id, station_id, ticket_id, payload, created_at, is_reprint) VALUES (?, 'reprint', NULL, ?, ?, ?, ?, 1)`,
+    );
+    // the printer refused the connection; it comes back at queued + 2 min (B: exactly 60 s after its queue time)
+    hub.clock.advance(2 * 60_000);
+    hub.deps.db.prepare(`UPDATE print_jobs SET created_at = ? WHERE job_id = ?`).run(hub.clock.branchNow() - 60_000, b);
+    // a person's reprint and a suspect recovery copy, queued after B and sent ~60 s later: REPRINT, the wait never matters
+    ins.run(`${tk}:reprint:x`, FX.station, tk, JSON.stringify({ ticket_id: tk }), hub.clock.branchNow() - 59_999);
+    ins.run(`${tk}:recover:5`, FX.station, tk, JSON.stringify({ ticket_id: tk }), hub.clock.branchNow() - 59_998);
+    const t = scripted();
+    worker(() => t).pass();
+    // A: a first send (is_reprint 0), 2 min after queued → PRINTED LATE with the time it was sent from the till
+    expect(job(a).is_reprint).toBe(0);
+    expect(t.sends[0]).toContain(`** PRINTED LATE - sent ${hhmm(queued)} **`);
+    expect(t.sends[0]).not.toContain('REPRINT');
+    t.settle(OK);
+    await turns();
+    // B: an unacked re-send exactly 60 s after queued → no header (never REPRINT, never PRINTED LATE)
+    expect(t.sends[1]).not.toContain('PRINTED LATE');
+    expect(t.sends[1]).not.toContain('REPRINT');
+    t.settle(OK);
+    await turns();
+    for (const i of [2, 3]) {
+      expect(t.sends[i]).toContain('REPRINT');
+      expect(t.sends[i]).not.toContain('PRINTED LATE');
+      t.settle(OK);
+      await turns();
+    }
+    expect(t.sends).toHaveLength(4);
+  });
+
+  it('[03c v1.0.34 PQ22-3] a document job sent 61 s after queued carries "** PRINTED LATE - sent HH:MM **" above its first line; at 60 s none', () => {
+    printer('PR1');
+    const now = hub.clock.branchNow();
+    const doc = JSON.stringify({ doc: { blocks: [{ text: 'BILL 42' }] } });
+    const ins = hub.deps.db.prepare(
+      `INSERT INTO print_jobs (job_id, kind, printer_id, station_id, payload, created_at, is_reprint) VALUES (?, 'document', 'PR1', NULL, ?, ?, 0)`,
+    );
+    ins.run('LATE', doc, now - 61_000);
+    const t = scripted();
+    worker(() => t).pass();
+    const d = new Date(now - 61_000);
+    const sent = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    expect(t.sends[0]).toContain(`** PRINTED LATE - sent ${sent} **`);
+    expect(t.sends[0]!.indexOf('PRINTED LATE')).toBeLessThan(t.sends[0]!.indexOf('BILL 42'));
+    const t2 = scripted();
+    ins.run('ONTIME', doc, now - 60_000);
+    hub.deps.db.prepare(`UPDATE print_jobs SET acked_at = 1 WHERE job_id = 'LATE'`).run();
+    worker(() => t2).pass();
+    expect(t2.sends[0]).toContain('BILL 42');
+    expect(t2.sends[0]).not.toContain('PRINTED LATE');
   });
 
   it('[03c §3.7, review] a send that settles after stop writes nothing (c16 re-sends it with REPRINT)', async () => {
