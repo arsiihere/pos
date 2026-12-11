@@ -1,0 +1,771 @@
+# 07 — Owner View (hub page, cloud sync, owner app) — Spec v0.8
+
+**Status:** DRAFT. Rewritten from the run-5 simpler outline (`docs/reviews/07_v0.7_hostile_yagni_run5.md` §3), with the owner's rulings of 2026-12-12. Next step: a hostile + YAGNI check in a fresh session, using `backend-spec-writer` and `yagni-review`.
+
+**Module:** 07 "Owner View". Kitchen and People analytics are module **07k** (§12.4).
+
+**Rigor tier:** T2 (CLAUDE.md).
+
+**Inherits:**
+- Foundation **v1.18** Shared Standards (§6): envelopes, errors, IDs, money in minor units.
+- 00 HPA **v1.18**.
+- 01a **v2.16**.
+- 05 **v1.0.35+**.
+- 08 **v1.4.3**.
+
+**Base:** `main` @ `a5a2334`. Hub migrations go up to `0043`, cloud migrations up to `0029`.
+
+**Self-contained:** this file replaces v0.2–v0.7.
+
+**Changelog**
+
+**v0.8 (2026-12-12): simpler rewrite after hostile + YAGNI run 5.**
+- **Cut:**
+  - the epoch machinery, replaced by a `generation` number and a "Reset owner sync" action;
+  - the dirty-scan cursor, replaced by a rolling 14-day rebuild;
+  - the second open-bills read;
+  - the fiscal-age and printer reads;
+  - the doc byte cap;
+  - 429 handling;
+  - version negotiation.
+- **Simplified:**
+  - the doc is now built report-first, from the Z / X;
+  - one hourly series;
+  - 7 alert rules;
+  - evidence only for leakage;
+  - a single 31-day cap;
+  - per-branch cards plus a combined total, instead of a league.
+- **Deferred:**
+  - menu engineering;
+  - guest unhappiness;
+  - sheet flags;
+  - rules E5, E11–E14 and E17;
+  - league ranking.
+- **Kept, by owner ruling:**
+  - gzip ingest with `PAYLOAD_TOO_LARGE` (413).
+- **Correctness fixes from run 5:**
+  - C-1: freshness on a quiet hub;
+  - C-3: `CHECK_PRINTED_AT`;
+  - C-4: open bills come from 05's read only;
+  - C-5: no age condition on the open build;
+  - C-7: cloud body-parser errors no longer become 500;
+  - C-8: the module structure is complete.
+- Size goes from 11 batches to 7.
+
+**v0.7 and earlier:** see the git history on branch `review/07-owner-view`.
+
+---
+
+## 0. Owner rulings (final; not reopened)
+
+| # | Ruling | Date |
+|---|---|---|
+| OQ-1 | Build 07 now, before 06, as its own lane under the system lead. A one-way day-document push only. This overrides the Nov 23 "sync after pilot" ruling for this channel. | 12-11 |
+| OQ-2 | **Hub:** `view-reports` allowed or requires_approval. **Cloud:** owner users, limited to `allowed_branch_ids`. | 12-11 |
+| OQ-3 | "Needs your eye" thresholds are constants until 07c. | 12-11 |
+| OQ-4 | Baseline = the same weekday over the previous 4 closed dates. With fewer than 2, show "Not enough history yet". | 12-11 |
+| OQ-5 | Push every 60 s when something changed; otherwise send a heartbeat. | 12-11 |
+| OQ-6 | **May go to the cloud:** staff names, table codes, item names and Rs amounts. **Never:** buyer IDs, fiscal tokens, payment references, phones, car plates, customer names, free text. | 12-11 |
+| — | No staff ranking. | 12-11 |
+| B-2 | **Sales = Z `net_after_credits_minor`.** | 12-11 |
+| Split | 07 = sales, items, leakage, cash, alerts, sync and the owner app. Kitchen and People = 07k. | 12-11 |
+| R3-M-7 | Earlier hubs' history stays visible per date. Where both hubs have the date, the current hub wins. | 12-12 |
+| R3-m-2 | `PAYLOAD_TOO_LARGE` (413) approved. | 12-12 |
+| R4-M-2 | `bill_key` / `table_key` may be used only as JOIN / GROUP BY terms, never projected. (v0.8 does not use them at all.) | 12-12 |
+| **Y-1** | **Keep gzip.** The reason is to save restaurant internet data (about 0.45 GB vs 1.65 GB a month per branch). Inbound AWS transfer is free, so gzip saves nothing there. | 12-12 01:31 |
+| **Y-2** | **"Reset owner sync" requires the `close-business-day` permission.** | 12-12 01:29 |
+| **Y-3** | **Late changes to closed days refresh automatically for the last 14 business dates.** | 12-12 01:29 |
+
+---
+
+## 1. Header
+
+### 1.1 Stories covered
+
+| Story | Covered here |
+|---|---|
+| D22, basic remote owner view | Sales, voids, discounts, payment methods and sync status, per branch and combined, read-only. *Last backup time* is deferred to 06 (§12.3). |
+| "[P1] Sales reports and tax report" | **AC 1:** filters by date range, branch, item, category, hour, order type, payment method, and staff (payments taken); sales **by order taker** is 07k. **AC 2:** tax by class, as the Z shows it. **AC 3:** remote view. **AC 4:** read-only. |
+| Roadmap S1 (live manager view, money part) | "Needs your eye" plus today's money. |
+| Roadmap S6 | Voids, discounts and comps by requester and approver. |
+
+### 1.2 In scope
+
+| Id | What | § |
+|---|---|---|
+| A1 | Hub fold: `readOwnerInputs` + pure `foldOwnerDay` | §3, §5 |
+| A2 | `OwnerDay` v1 doc, hub `owner_days`, owner worker | §5, §7 |
+| A3 | `mergeOwnerDays` + `composeOwnerView` + rules | §3.6 |
+| A4 | Hub page `/admin/owner/` and its 4 reads | §6.1, §8 |
+| B1 | Gzip push, cloud ingest, reset, generation store, visibility | §6.2, §7 |
+| B2 | Cloud owner reads + All branches | §6.3 |
+| B3 | Owner app Dashboard | §8 |
+
+### 1.3 Out of scope
+
+| Item | Goes to |
+|---|---|
+| Kitchen, People, on-time, covers, sales by order taker | 07k |
+| Event sync, cloud restore, cloud audit model | 06 |
+| Targets, expenses, wages | 07c |
+| Push alerts, digests | 07d |
+| AI | Nov 4 ruling |
+| Delivery, Customers | not on main |
+| CSV / Excel export | P2 story |
+
+### 1.4 Hard rules
+
+**R1 — No new projection and no change to the statement pins.**
+- Exactly one new event: `OwnerSyncReset` (hub stream). It exists for the audit trail of a sensitive admin action, as T2 requires.
+- No projection folds it beyond the existing `audit` projection, which registers one action.
+
+**R2 — Sales equals the Z.** For each session, Sales = `net_after_credits_minor` of the session's report: the Z when closed, the X when open. It is never recomputed.
+
+**R3 — Item sales equal Food cost.** Item sales use the Food cost reads for the same `business_day_id`. They are labelled "Item sales (by order day, before tax)".
+
+**R4 — Report-first.** Every figure the 05 report already holds comes from the report: payments by mode, takings by taker, shifts, petty cash, discounts and reopens with requester and approver, credits by reason, not received, unverified, fiscal counts, tax by class, open bills. 07 reads tables only for what the report lacks:
+- hourly sales and order type;
+- items;
+- void, comp and return attribution;
+- waste;
+- labels.
+
+**R5 — Same figures everywhere.** Hub and cloud render `composeOwnerView(mergeOwnerDays(docs), baseline, names, now, { earlier_hub })`.
+
+**R6 — Never blocks service.**
+- Builds run on their own `ownerReadDb`, in one read transaction, with yields between statements.
+- Reads never build.
+- Timing is checked only in `pnpm test:perf`.
+
+**R7 — A bad doc never blocks the queue.**
+
+**R8 — Privacy by construction.** Only these leave the hub: ids, reason codes, configured names, and fixed label templates (§7.5).
+
+---
+
+## 2. Existing architecture that must not change
+
+The hub stays:
+- SQLite in WAL mode;
+- a single writer;
+- `readDb` for queries;
+- event-sourced, with projections and whole-append statement pins as they are on main.
+
+07 adds:
+- one read-only connection, **`ownerReadDb`**;
+- one worker;
+- the hub tables `owner_days` and `owner_sync_state` (hub state, not projections);
+- one event (`OwnerSyncReset`).
+
+Elsewhere:
+- The cloud keeps Fastify 5 with the `tenantScope` plugin. 07 adds the route option `tenantGuardHook: 'onRequest'` (§7.3).
+- The 05 and 08 readers are reused, not copied.
+- One 05 change: `loadReportInput` also returns its raw `openBills` rows (§4.1). No new statement, no change in behaviour.
+- The cloud error handler gains a `FST_ERR_CTP_*` mapping (§9). This fixes a bug that exists today: body-parser errors become 500 on every route.
+
+---
+
+## 3. Domain rules
+
+### 3.1 Day session
+
+- A **day session** runs from one `BusinessDayOpened` to the next one, or to now.
+- `business_day_id` = that open event's `event_id`. A date can hold two sessions (05 R-85).
+
+**Bounds:**
+- `open_seq`, `end_seq` (exclusive; +∞ while open);
+- `closed`, `z_no`;
+- `opened_at`, `closed_at`.
+
+They are read from the `hub` stream through index `events_stream`, the same way the Food cost page reads them.
+
+### 3.2 Money (R2, R4)
+
+| Figure | Source |
+|---|---|
+| **Sales** | Report `net_after_credits_minor`. Help line: "Includes tax and service charge. Before returns, sales had tax Rs X and service charge Rs Y" (from the report's sale-series fields). |
+| Open-session note | If the X leaves out credits for returns not yet refunded: "Rs N of returns not yet refunded; Sales will drop by this at close." |
+| Bills, average bill | Report `bills.count`, `bills.average_minor` |
+| Tax by class (AC 2) | Report `taxes` |
+| Payment methods | Report `payments_by_mode` (by name): net = in − out − change |
+| Payments taken by staff (AC 1 "staff") | Report `takings_by_taker` |
+| Hourly series | Read 3. Sale invoices at `issued_at` and credits at their own time, bucketed as `floor((t − opened_at) / 3 600 000)`. At most 36 buckets; later sales go into `h_over`. For an open session, credits marked `unrefunded` are left out, as the X does. **Σ = Sales.** |
+| Order type | Read 3: `dine_in`, `takeaway`, `parking` |
+
+### 3.3 Items (R3)
+
+- Per item and category: units, sales, menu cost and margin, exactly as the Food cost page shows them (T2).
+- **Help text under the items:**
+
+  > "Sales counts what customers paid on this day, including tax and service charge, and returns on the day they happen. Item sales count food ordered on this day, before tax, including later returns on it. Orders carried to the next day and returns of earlier days' food make the two differ."
+
+- Recipe coverage follows the current config, as the Food cost page does. A doc is refreshed inside the 14-day window; older docs show the coverage as of their last build.
+
+### 3.4 Leakage
+
+| Kind | Value | Split |
+|---|---|---|
+| discount | Report discount value | Requester, approver, reason (report `discounts.entries`) |
+| comp | Report `comps.value_minor` | Requester, approver, `comp_category`, consumer kind (read 9) |
+| reopen | Report `reopens.value_minor` | Requester, approver, reason (report `reopens.entries`) |
+| return | Report `credits.value_minor − reopens.value_minor` | Reason (report `credits.by_reason`), approver (read 9) |
+| void | `refund_minor`, else units × `order_lines.unit_price_minor` (read 9), labelled "Void value (not on the Z)" | Requester, approver, reason (read 9) |
+| unpaid handover | `audit_entries.amount_minor` (read 9) | Approver |
+| cash short | Σ negative `variance_minor` of the report's `shifts[]` | Shift staff |
+| not received | Report `not_received` | Shift, from `shifts[].not_received_minor` (+ `after_close`); "marked by" is kept |
+| waste | Σ waste value (read 11) | Reason, stock item |
+
+- **Unattributed rupees** show as "Other".
+- **Total leakage** = the sum of all kinds. Its help text says that void value is not on the Z.
+- **Evidence:** the newest **50 rows per kind**, plus the kind's count.
+
+### 3.5 Cash
+
+- **Per shift**, from the report's `shifts[]`: staff, opened / closed, expected, counted, variance, sign-off state, reason code.
+- **To verify:** live only, from the open X's `deskReport.unverified`. `oldest_at` comes from read 12.
+
+### 3.6 Compose, merge, baseline, rules
+
+**Merge:**
+
+| Field | Rule |
+|---|---|
+| Counts, `*_minor`, `by_mode`, `takings`, `order_type`, `items` (by id), `leaks`, `waste`, `h_over` | Sum |
+| Hourly series | One date: the date's sessions are joined by offset hours from the date's first open. Ranges show per-date bars. |
+| `cash.shifts`, `evidence` | Concatenate, newest first; the view caps at 200 rows. |
+| `to_verify.oldest_at` | Min |
+| `bills_average` | Not merged. For a range, Σ sales ÷ Σ bills, labelled "average across days". |
+| `names` | Union; the newest wins. The hub's names input = current config + `staff_names`. |
+| `live` | Taken from the open session only. Dropped for `earlier_hub` sessions. |
+| Older `schema_version` | Accepted. A missing section shows "—". |
+
+Every record key is validated as `IdKey` (`^[0-9A-Za-z_-]{1,64}$`; discount codes follow the config's own rule). Merges use `Object.create(null)`.
+
+**Baseline (OQ-4):**
+- Take the previous ≤ 4 dates with the same weekday whose sessions are all closed.
+- **Sales:** compared at the same elapsed hour.
+- **Whole-day figures** (leakage, discounts): compared with the whole-day mean, labelled "usual for a whole <weekday>".
+- With fewer than 2 such dates: "Not enough history yet".
+
+**Rules ("Needs your eye"):**
+- Sorted by severity, then Rs. At most 12 rows. Constants live in `@pos/domain/owner-view/rules.ts`.
+- For sessions in `earlier_hub`, compose drops the live-only rules (E2, E7, E10 pending) and shows "Not closed (earlier hub)" if the session never closed.
+
+| Id | Fires when | Severity |
+|---|---|---|
+| E1 | A counted shift has a difference of Rs 500 or more | high at Rs 2 000 or more |
+| E2 | To verify count > 0 | high when `oldest_at` is more than 2 h ago |
+| E3 | Not received > 0 | high |
+| E6 | Any reopen, or a void after the check bill was printed (`CHECK_PRINTED_AT`, read 9) | medium |
+| E7 | An open bill or bill-less table / key (05's `openBills` rows) is `flagged` by 05's own rule | medium |
+| E10 | Fiscal `rejected` > 0 (high). `pending` is shown as a count, with no age. | high |
+| E15′ | **"Not live"** (cloud). The branch has an open session, and either now − `last_push_at` > 3 min or now − `open_as_of` > 5 min. Wording depends on `hub_last_seen_at`: "Hub offline" or "Data delayed". | high |
+| E4 *(optional 8th)* | Discounts are ≥ 1.5 × the whole-day usual and ≥ Rs 1 000 | medium |
+
+---
+
+## 4. Contracts
+
+### 4.1 Consumes
+
+| From | What | How |
+|---|---|---|
+| 05 | `loadReportInput(kind 'x')` (9 statements, plus ≤ 1 cached pricing), **`+ open_bill_rows`** (the raw `openBills` rows it already loads: kind, ids, order type, `opened_at`, `flagged`, table ids, token, car type) | **05 code change:** return the array it already has (`reports.ts:387`). No new statement. A 05 spec patch row is needed. |
+| 05 | `deskReport` (X statement 10) | Open session only |
+| 05 | `z_reports.report_json`; `buildReport` output fields (§3.2–§3.5) | Read only |
+| 05 | `CHECK_PRINTED_AT(alias)` (`billing/check-printed.ts`) | Inside read 9 |
+| 08 | Food cost reads 1–4 for `business_day_id` (`food-cost.ts`) | Read only |
+| 04 | `audit_entries`, `AUDIT_ACTIONS`, `registerAuditAction` | Read; registers one action |
+| 01a | Branch key, owner JWT, `assertBranchAllowed`, `branchConfig()`, `branches.hub_last_seen_at` | — |
+| 00 | Admin sign-in, `view-reports`, `close-business-day`, `MODULE_PAGES`, `registerClientDist`, `openReadOnly`, `IdGen`, `canonicalJson` | — |
+
+### 4.2 Exposes
+
+| To | What |
+|---|---|
+| 07k | `OwnerDay` schema (v2 adds `sums.kitchen` / `sums.people`), `foldOwnerDay`, `mergeOwnerDays`, `composeOwnerView`, `owner_days`, the worker loop, `ownerReadDb` |
+| 06 | `owner_days` (hub and cloud), `generation`, the reset endpoint (06 restore calls it), the visibility rule |
+| 07d | The rules output (E-rows), to push to phones |
+
+---
+
+## 5. Data model
+
+### 5.1 Hub: migration `0044_owner_view.sql`
+
+```sql
+CREATE TABLE owner_days (                   -- hub state, not a projection
+  business_day_id TEXT PRIMARY KEY,
+  business_date   TEXT NOT NULL,
+  open_seq        INTEGER NOT NULL,
+  opened_at       INTEGER NOT NULL,
+  closed          INTEGER NOT NULL CHECK (closed IN (0,1)),
+  schema_version  INTEGER NOT NULL,
+  doc_json        TEXT NOT NULL,
+  doc_hash        TEXT NOT NULL,           -- sha256hex(canonicalJson(doc)); figures only
+  built_seq       INTEGER NOT NULL,        -- read 0 of the build's snapshot
+  built_at        INTEGER NOT NULL,        -- every build updates it, even with an equal hash
+  pushed_hash     TEXT, pushed_at INTEGER,
+  push_error      TEXT, push_error_at INTEGER
+);
+CREATE INDEX owner_days_order ON owner_days (open_seq);     -- worker picks + push order
+CREATE INDEX owner_days_date  ON owner_days (business_date); -- hub range reads
+CREATE TABLE owner_sync_state (             -- one row; created by the worker after its first reset
+  k INTEGER PRIMARY KEY CHECK (k = 1),
+  generation    INTEGER NOT NULL,
+  hub_schema    TEXT NOT NULL,             -- "<last hub migration>/<OwnerDay schema>"
+  status        TEXT NOT NULL CHECK (status IN ('ok','reset_required','unauthorized','offline')),
+  status_at     INTEGER NOT NULL
+);
+```
+
+### 5.2 Event `OwnerSyncReset` v1 (hub stream)
+
+- **Payload:** `{ generation: int, reason: 'first_start' | 'admin' }`.
+- **Actor:** the admin; null for `first_start`.
+- **Audit action:** `owner_sync_reset`. It is registered in the audit registry and added to `AUDIT_ACTIONS`.
+
+### 5.3 `OwnerDaySchemaV1`
+
+The Zod schema is `.strict()` and lives in `@pos/events`. The domain type lives in `@pos/domain`, with a type test tying the two together.
+
+```
+OwnerDay {
+  schema_version: 1,
+  meta: { branch_id, business_day_id, business_date, weekday, open_seq, opened_at, closed_at|null, closed, z_no|null,
+          names: { staff, items, stock_items, categories, tables, discount_reasons } },
+  sums: {
+    money: { sales_minor, sale_tax_minor, sale_service_charge_minor, credits_minor, unrefunded_credits_minor,
+             bills, bills_average_minor, taxes: [{ class, label, tax_minor }],
+             hours: [{ sales_minor, bills }], h_over: { sales_minor, bills },
+             order_type: { dine_in, takeaway, parking: { sales_minor, bills } },
+             by_mode: { [mode_name]: { net_minor } }, takings: { [staff_id]: { [mode_name]: value_minor } } },
+    items: [{ item_id, category_id, units, sales_minor, cost_minor, uncosted_units }],
+    leaks: { [kind]: { value_minor, count, by_requester, by_approver, by_reason, unattributed_minor } },
+    evidence: { [kind]: [{ at, ref, label, value_minor, requester_id|null, approver_id|null, reason_code|null }] },  // ≤ 50
+    cash: { shifts: [{ shift_id, staff_id, opened_at, closed_at, expected_minor, counted_minor, variance_minor,
+                       state, reason_code, not_received_minor }] },
+    waste: { by_reason, by_item }
+  },
+  live: null | { open_bills: [{ kind, label, opened_at, flagged }],
+                 to_verify: { count, value_minor, oldest_at }, fiscal: { pending, rejected } }
+}
+```
+
+**Formats:**
+- `reason_code`: a discount code follows the config rule (`min(1).max(64)`, no control characters); every other code must match `^[a-z0-9_]{1,40}$`.
+- `ref`: `^(bill|shift|line|audit|order):[0-9A-Za-z_-]{1,64}$`.
+
+**What is not in the doc:** `generation`, `built_seq` and `as_of`. They travel in the push envelope, so the hash covers figures only.
+
+### 5.4 Cloud migration (number assigned at merge)
+
+```sql
+CREATE TABLE owner_days (
+  tenant_id TEXT NOT NULL, branch_id TEXT NOT NULL, business_day_id TEXT NOT NULL,
+  business_date TEXT NOT NULL, open_seq BIGINT NOT NULL, generation INT NOT NULL,
+  schema_version INT NOT NULL, doc JSONB NOT NULL, doc_hash TEXT NOT NULL,
+  built_seq BIGINT NOT NULL, as_of BIGINT NOT NULL, received_at BIGINT NOT NULL,
+  PRIMARY KEY (tenant_id, branch_id, business_day_id),
+  FOREIGN KEY (tenant_id, branch_id) REFERENCES branches);
+CREATE INDEX owner_days_date ON owner_days (tenant_id, branch_id, business_date, generation);  -- reads + visibility
+CREATE TABLE branch_owner_sync (
+  tenant_id TEXT NOT NULL, branch_id TEXT NOT NULL,
+  generation INT NOT NULL DEFAULT 0,
+  last_push_at BIGINT, last_hub_time BIGINT, open_business_day_id TEXT, open_as_of BIGINT,
+  PRIMARY KEY (tenant_id, branch_id), FOREIGN KEY (tenant_id, branch_id) REFERENCES branches);
+```
+
+**Visibility (R3-M-7):** for each business date, the rows of the **highest generation that has that date** are visible. Rows from lower generations are visible only for dates no higher generation has; those get the `earlier_hub` label. Every other row is hidden, never deleted.
+
+---
+
+## 6. Endpoints
+
+### 6.1 Hub reads (admin session; `requireViewReports` before any statement; `defineQuery`)
+
+| Resource | Params | Statements | Returns | Errors |
+|---|---|---|---|---|
+| `owner-days` | — | 2 (owner_days ⟕ hub-stream sessions; names) | Newest 62 sessions: status, Sales, bills, push state, `building` | — |
+| `owner-home` | `business_day_id?` | 2 (doc + baseline docs; names) | `.home` | 404 `BUSINESS_DAY_NOT_FOUND`; `200 { building: true, left }` when the doc isn't built yet |
+| `owner-sales` | `from`, `to` (≤ 31 dates) | 2 | `.sales` | 400 `VALIDATION_FAILED { field: 'to' }` |
+| `owner-leaks` | `from`, `to` | 2 | `.leaks` | same |
+
+### 6.2 Hub command and cloud sync
+
+**`OwnerSyncReset`** — hub admin command. It runs on `POST /admin/commands/owner-sync-reset`.
+- **Permission:** admin session with `close-business-day` (Y-2). Idempotent per the 00 command id.
+- **Processing:**
+  1. Call cloud reset (below).
+  2. On success, in one transaction:
+     - append `OwnerSyncReset { generation, reason: 'admin' }`;
+     - set `owner_sync_state.generation`, `status = 'ok'`;
+     - clear every `pushed_hash` and `push_error`.
+  3. Respond `{ generation }`.
+- **Errors:** cloud unreachable → `503 SERVICE_UNAVAILABLE` (existing code; nothing changes).
+- **First start:** the worker runs the same steps with `reason: 'first_start'` and no actor.
+
+**`POST /v1/sync/owner-days/reset`** (cloud, branch key, `tenantGuardHook: 'onRequest'`, empty JSON body):
+- `INSERT … ON CONFLICT DO UPDATE SET generation = branch_owner_sync.generation + 1 RETURNING generation` → `{ data: { generation } }`.
+- 1 statement.
+- A retry after a lost response just increments again. The hub stores whatever it receives last.
+
+**`POST /v1/sync/owner-days`** (cloud, branch key, `tenantGuardHook: 'onRequest'`; §7.3 for the parser):
+- **Body** (`application/vnd.pos.owner-days.v1+gzip`):
+
+  ```
+  { hub_time, generation, open_business_day_id|null, open_as_of|null,
+    docs: [{ business_day_id, schema_version, doc_hash, built_seq, as_of, doc }] }   // 0–7
+  ```
+
+- **Processing** (one transaction):
+  1. Lock or create the `branch_owner_sync` row (`FOR UPDATE`).
+  2. If `generation` < the row's value → answer `{ status: 'reset_required' }`. Nothing is stored.
+  3. Otherwise, validate each doc on its own (`OwnerDaySchemaV1`; `meta.branch_id` = the key's branch). Store them with one `INSERT … ON CONFLICT DO UPDATE … WHERE` rule:
+
+     ```
+     excluded.generation > stored.generation
+     OR (= AND excluded.built_seq > stored.built_seq)
+     OR (= AND = AND excluded.doc_hash <> stored.doc_hash)
+     ```
+
+     The cloud computes its own `doc_hash` for this comparison.
+  4. Update `last_push_at`, `last_hub_time`, `open_business_day_id` and `open_as_of`. This runs for heartbeats too.
+- **Per-doc results:** `stored` / `unchanged` (equal hash) / `stale` (same generation, lower `built_seq`) / `rejected { code: DOC_BRANCH_MISMATCH | DOC_INVALID | DOC_SCHEMA_UNSUPPORTED }`.
+- **Response:** `{ data: { status: 'ok'|'reset_required', results } }`.
+- **Statements:** 3 (lock/create, upsert, sync update).
+- **Errors:** 401 (bad key, before the body is read), 400 / 413 (§9), 415 → 400.
+
+### 6.3 Cloud owner reads (JWT; `assertBranchAllowed` before any statement)
+
+| Route | Params | Statements | Returns |
+|---|---|---|---|
+| `/v1/admin/owner-view/branches` | `business_date?` | 2 | One card per allowed branch (Sales vs usual, Total leakage, Needs-your-eye count, "Not live" state) **plus a combined total** (D22). No ranking. |
+| `/v1/admin/owner-view/days` | `branch_id` | 1 | Newest 62 visible sessions, each with an `earlier_hub` flag |
+| `/v1/admin/owner-view/home` | `branch_id`, `business_day_id?` | 2 | `.home` |
+| `/v1/admin/owner-view/sales` | `branch_id`, `from`, `to` (≤ 31) | 2 | `.sales` |
+| `/v1/admin/owner-view/leaks` | `branch_id`, `from`, `to` | 2 | `.leaks` |
+
+---
+
+## 7. Cross-cutting
+
+### 7.1 Build (A1)
+
+- `readOwnerInputs(ownerReadDb, session)` runs in one read transaction, with `setImmediate` yields between statements.
+- `ownerReadDb = openReadOnly(hub.sqlite)` is opened at boot and closed at shutdown, and is used only by builds. `readDb` never sees a `BEGIN`.
+
+**Reads, in order** (`BEGIN` / `COMMIT` not counted):
+
+| # | Read | Closed | Open |
+|---|---|---|---|
+| 0 | `MAX(seq)` → `built_seq` | 1 | 1 |
+| 1 | Session bounds (`events_stream`) | 1 | 1 |
+| 2 | **Closed:** `z_reports` row (`report_json`) | 1 | — |
+| 2′ | **Open:** `loadReportInput(kind 'x')`, including `open_bill_rows` | — | 9 (+ ≤ 1 pricing, cached) |
+| 2″ | **Open:** `deskReport` | — | 1 |
+| 3 | Invoices: hourly buckets, order type, the X's `unrefunded` (`invoices_day`) | 1 | 1 |
+| 5–8 | Food cost reads 1–4 | 4 | 4 |
+| 9 | **Audit rows in range.** Selects `seq`, `action`, `actor_staff_id`, `approver_staff_id`, `order_id`, `table_id`, `amount_minor`, `recorded_at`, payload `$.reason_code` / `$.comp_category` / `$.consumed_by_kind` / `$.refund_minor` / `$.units` / `$.value_minor` / `$.order_item_id`, and `order_lines.unit_price_minor`. **Check-print time:** a scalar `MAX(CHECK_PRINTED_AT)` over the order's bills through `bill_orders`, or the open bill of its seating. | 1 | 1 |
+| 11 | Waste value by `business_day_id` | 1 | 1 |
+| 12 | Labels: `orders` (`order_type`, `token`, `car_type`), `seatings.primary_table_id`, `bills.seating_id`; plus `MIN(bill_payments.added_at)` for the unverified payment ids from 2″ | 1 | 1 |
+| 13 | `staff_names` | 1 | 1 |
+
+- **Totals: closed 12, open 21.** T5 warms the pricing cache, so both pins are exact.
+- **Open-bill labels and ages** come from `open_bill_rows`, so 07 has no second open-bills read (C-4).
+
+### 7.2 Worker (one 60 s tick, never overlapping; an overrun skips a tick)
+
+**0. First start** (no `owner_sync_state` row): run the reset (§6.2). Push nothing until the reset succeeds.
+
+**1. Open session.**
+- **head > `built_seq`:** build. Always update `built_seq` and `built_at`; update the doc columns only if the hash changed.
+- **head = `built_seq`:** no build. The doc is current, and the batch sends `open_as_of = now` (C-1).
+- There is no age condition: the tick itself is the 60 s cadence (C-5).
+
+**2. One closed session per tick,** the first one found in this order:
+1. a session closed since its doc was built (`closed = 0`);
+2. a session with no doc, newest first (backfill);
+3. a session built at an older `hub_schema`, newest first;
+4. among closed sessions of the **last 14 business dates** (Y-3), the one with the oldest `built_at`.
+
+A CLI, `owner-days rebuild --from <date>`, marks older sessions for step 2.3 in the rare case they need a refresh.
+
+**3. Push.**
+- **What is pending:** a doc whose `pushed_hash ≠ doc_hash` and which isn't set aside.
+- **Order:** open session first, then newest `open_seq`.
+- **Packing:** ≤ 7 docs, gzipped batch ≤ 512 KB. A heartbeat is sent when nothing is pending.
+
+| Response | Hub action |
+|---|---|
+| `ok` + per-doc results | `stored` / `unchanged` → `pushed_hash = doc_hash`. `rejected` → set aside (`push_error`). `stale` → set aside with `STALE`, and the hub admin status says "Owner sync may need Reset (was this hub restored?)". |
+| `reset_required` | `status = 'reset_required'`. Stop pushing. Hub banner: "Owner sync was reset by another hub or a restore. Press Reset if this is the branch's hub." |
+| 400 / 413 / other 4xx on a multi-doc batch | The next ticks send one doc per request. |
+| 400 / 413 on a single doc | Set it aside (`HTTP_<status>`). |
+| 401 / 403 | `status = 'unauthorized'`; heartbeats only. |
+| 404, 5xx, network | `status = 'offline'`; nothing changes. |
+
+- **Set-aside docs** retry when `hub_schema` changes, or every 24 h.
+- **Push statements:** pending read, results update, status update = **3**.
+
+### 7.3 Ingest security (gzip kept, Y-1)
+
+The route gets its own plugin scope.
+- **Key first:** `registerTenantScope` gains the route option `config.tenantGuardHook: 'onRequest'`. With it, the key guard and `setTenant` run in `onRequest`, and the preHandler injection is skipped. A bad key gets 401 before the body is buffered or parsed.
+- **Content type:** `removeAllContentTypeParsers()`, then add only `application/vnd.pos.owner-days.v1+gzip` (`parseAs: 'buffer'`; `bodyLimit` 1 MiB, compressed). Any other type → 415, mapped to 400.
+- **Parser:** **async** — it never throws synchronously.
+  1. `zlib.gunzipSync(buf, { maxOutputLength: 8 MiB })`. `ERR_BUFFER_TOO_LARGE` → `DomainError('PAYLOAD_TOO_LARGE', { limit_bytes: 8388608 })`.
+  2. `secure-json-parse` with `protoAction: 'error'` and `constructorAction: 'error'`. This becomes a direct `apps/cloud` dependency; it is already in the lockfile at 4.1.1. Bad gzip or bad JSON → `VALIDATION_FAILED { field: 'body' }`.
+- **Empty body:** the handler's Zod parse → `VALIDATION_FAILED`.
+- **Test registration:** the route joins `ROUTE_CASES`. The cross-tenant test uses a real gzip body.
+
+### 7.4 Freshness
+
+- **Hub:** the status line on the admin home: "Owner sync: up to date · 2 min ago" / "Offline since …" / "Key refused" / "Reset required" / "N days not accepted".
+- **Cloud:** E15′ "Not live" (§3.6).
+- **Clock skew:** when |`hub_time` − now| > 5 min, show "Hub clock off by N min".
+
+### 7.5 Privacy (R8)
+
+**Labels** come only from fixed templates:
+
+| What | Label |
+|---|---|
+| Dine-in table | `Table <code>` (`seatings.primary_table_id` / `audit_entries.table_id` → `names.tables`) |
+| Takeaway | `#<token>` |
+| Parking | `Parking <car_type>` |
+| Order line | `<item> × <units>` |
+| Shift | `<staff> shift` |
+
+**Never selected by `apps/hub/src/owner-view/**` and never placed in a doc:**
+- `invoice_buyers`, `fiscal_credentials`, `payment_references`, `bill_texts`;
+- `orders.phone_key`, `phone`, `car_number`, `customer_name`, `order_note`, `table_key`, `bill_key`;
+- `bills.table_key`;
+- `order_lines.kitchen_note`;
+- every event `note` / `disposition_note`;
+- `AlertRaised` `values` / `details`;
+- `audit_entries` `reason`, `table_code`, `detail_json`;
+- 05's `open_bills[].identifier` and `carried_over[].label`.
+
+**05 calls outside the folder** that return forbidden fields (2′ `openBills`: `car_number`, `phone`, `identifier`) are listed in `inputs.ts`. The fold drops those fields.
+
+### 7.6 Performance (`pnpm test:perf` only)
+
+| Test | Budget |
+|---|---|
+| **P1** — open build at 2 000 orders | total ≤ 500 ms; 2′ and read 5 ≤ 150 ms each; command p99 rise ≤ 20 ms during a build |
+| **P2** — 31-date hub read | ≤ 300 ms |
+
+A miss goes to the owner. Changing the cadence needs an OQ-5 ruling.
+
+### 7.7 Bandwidth (for the owner's costing, Y-1)
+
+**Per branch:** about 15 MB/day gzipped (about 55 MB raw).
+
+**100 restaurants:**
+- inbound to the cloud: about 45 GB/month, which AWS does not charge for;
+- cloud peak: about 0.15 Mbps;
+- per restaurant: about 1.5 kbps average, and about 40 kbps for a 7-doc batch in 10 s.
+
+Any broadband or 4G link is enough.
+
+---
+
+## 8. Client contract
+
+**Code layout:**
+- Shared screens: `apps/client/src/features/owner-view/`.
+- Adapters live per entry: `hubOwnerApi` in the new entry `admin-owner`, `cloudOwnerApi` in the owner app. `test/build-output.test.ts` keeps the JWT code out of the hub bundle.
+
+**Hub page wiring:**
+- `MODULE_PAGES` row `{ name: 'ownerView', href: '/admin/owner/', icon: 'chart', key: 'admin.nav_owner_view', query: null, permission: 'view-reports' }`.
+- Add the `chart` icon path to `lib/page.ts`.
+- Add `links.ownerView` (`existsSync` in `admin/routes.ts`).
+- Add en and ur strings in `lib/strings.ts`.
+- Add the `admin-owner` entry to `vite.config.ts` `ENTRIES`, the `package.json` build, and `build-output.test.ts`.
+- Serve it with `registerClientDist` at `/admin/owner/`.
+- Add a **"Reset owner sync"** button on the hub admin home (`close-business-day`), with a confirm dialog.
+
+**Owner app:**
+- One branch → Dashboard.
+- Several branches → All branches (cards + combined total) → Dashboard.
+- The branch picker stays for the config pages (handoff row for 01a §8.1).
+
+**Tabs:**
+
+| Tab | Shows |
+|---|---|
+| Home | Header (session picker with "Day 2", "As of", sync state, "From an earlier hub" chip); KPIs (Sales, Bills, Avg bill, Total leakage) with deltas (§3.6); Needs your eye; sales so far vs usual; order type and payment method splits |
+| Sales | Range chips (≤ 31); hours or dates against the baseline; order type; payment method; payments by staff; tax by class; items table (before tax, by order day) with its help text; categories |
+| Leakage | Total; one card per kind (requester / approver, reasons, "Other", evidence); cash per shift; payments to check; waste by stock item |
+
+**UX rules:**
+- Every number has a comparison or context.
+- Leakage figures drill down to their evidence.
+- Leaks are shown in Rs.
+- Each chart has one sentence saying what it shows.
+- A missing value shows "—" with a reason.
+- Never colour alone.
+- Plain words.
+- Freshness is always visible.
+- Phone-first, en / ur, RTL, kit parts.
+- Home re-reads every 60 s while visible (00 §8.7).
+
+---
+
+## 9. Error catalogue additions
+
+| Code | HTTP | Details | Where |
+|---|---|---|---|
+| **`PAYLOAD_TOO_LARGE`** | **413** | `{ limit_bytes }` (1 048 576 compressed from `bodyLimit`; 8 388 608 decoded from the parser) | Cloud ingest. Owner-approved (R3-m-2). Append it to foundation §6.2 as the first 413 row, and to `@pos/domain/src/errors.ts`. |
+
+**Cloud error handler mapping:** any error with a `FST_ERR_CTP_*` code and a 4xx status maps as:
+- 413 → `PAYLOAD_TOO_LARGE`;
+- everything else → `VALIDATION_FAILED` (400).
+
+None becomes a 500. This applies to every cloud route (C-7).
+
+**Per-doc result codes** (`DOC_BRANCH_MISMATCH`, `DOC_INVALID`, `DOC_SCHEMA_UNSUPPORTED`) form a 07 result enum. They are not catalogue codes.
+
+`SERVICE_UNAVAILABLE` (503), `BUSINESS_DAY_NOT_FOUND` and `VALIDATION_FAILED` already exist.
+
+---
+
+## 10. Tests
+
+### 10.1 Normal gate (behaviour only; no timing asserts)
+
+| # | Test |
+|---|---|
+| T1 | **Sales = Z `net_after_credits_minor`.** Cases: closed; open (= X, with an unrefunded return); two sessions on one date; a 30-hour session. Σ hours + `h_over` = Sales. `by_mode` = the report. |
+| T2 | **Items = Food cost.** Covers a deal, an option, a weighed line, a void, a comp and a return. |
+| T3 | **Leak values = the report.** Splits + unattributed = value. Reopen and return are each counted once. Not received is split by shift. An order on two bills doesn't duplicate its audit row. |
+| T4 | **Reason codes.** `"Eid-Offer"` (a discount code) passes. A note fails. `__proto__` fails. |
+| T5 | **Statement pins:** build closed 12, open 21; push 3; hub reads 2; ingest 3; reset 1. |
+| T6 | **Merge:** one date with two sessions, and a 2-date range. Includes an older `schema_version` doc. |
+| T7 | **Rules** E1, E2, E3, E4, E6, E7, E10, E15′ fire at their threshold and not below it.<br>• E6 fires with `CHECK_PRINTED_AT` set, and not for a tap with no print ack.<br>• E7 matches the X's flagged list.<br>• **E15′ does not fire on a healthy hub with no events for 10 min.** |
+| T8 | **Hub reads:** 403 before any statement; > 31 dates → 400; 404; `building`. |
+| T9 | **Worker:** first-start reset before any push; closed-session pick order (§7.2 step 2); a figure-neutral rebuild updates `built_at` and pushes nothing; an overrun skips a tick. |
+| T11 | **Whole-append pins** are unchanged. The `OwnerSyncReset` append is pinned like other single hub-stream appends. |
+| T12 | **Hash** is stable and covers figures only. |
+| T14 | **Push results:** the full §7.2 table. |
+| T17 | **Ingest:**<br>• a bad key plus a gzip bomb → 401, and the server answers the next request;<br>• a valid key plus a bomb → 413;<br>• a compressed body > 1 MiB → 413;<br>• `application/json` → 400;<br>• bad gzip → 400;<br>• `__proto__` → 400;<br>• an empty body → 400;<br>• a decoded body > 1 MiB is stored;<br>• `DOC_*` rejects while the other docs store;<br>• the route is in `ROUTE_CASES`;<br>• the cross-tenant case uses gzip. |
+| T18 | **Store rule:** higher generation stores; higher seq stores; equal seq with a new hash stores; equal hash → `unchanged`; lower seq → `stale`. Two concurrent ingests leave the higher result. |
+| T18b | **Restore drills.** (1) Restore + Reset → the current generation wins per date, and older dates stay visible with the label. (2) A replacement hub's first start resets automatically. (3) A restored hub without a Reset → `stale` + status hint; after the second hub's reset → `reset_required` + banner. |
+| T19 | **Owner reads:** `assertBranchAllowed` runs first. |
+| T20 | **Same output** on hub and cloud for the same docs, names, `now` and `earlier_hub`. |
+| T21 | **Visibility** across three generations; an earlier-hub open session has no `live`. |
+| T22 | **All branches:** cards plus a combined total; one branch offline; one with no history. |
+| T23 | **Client:** both adapters; the Home states; the session picker; the earlier-hub chip; RTL; `build-output` has no `cloudOwnerApi` in the hub bundle. |
+| T24 | **Privacy.**<br>(a) **Static:** no forbidden column name appears in `apps/hub/src/owner-view/**` SQL (plain match).<br>(b) **Fixture:** void, comp and waste notes; a parking plate (raw and normalised); a phone takeaway with a name; a buyer ID. The decoded payload contains none of them. |
+| T25 | **Snapshot:** a commit between two statements doesn't change the doc. Meanwhile a `readDb` query and `billScopeOf` see the commit. |
+| T26 | **Reset command:** needs `close-business-day`; is audited as `owner_sync_reset`; cloud down → 503 and nothing changes. |
+
+### 10.2 Acceptance table
+
+| Story / AC | Test |
+|---|---|
+| D22: sales, voids, discounts, payment methods, per branch and combined, read-only | T1, T3, T22, T19 |
+| D22: sync status | T7 (E15′), T9, T14 |
+| Sales reports AC 1: date range, branch, item, category, hour, order type, payment method, staff (payments) | T1, T2, T6, T22 |
+| Sales reports AC 2: tax by class | T1 (taxes = Z) |
+| Sales reports AC 3: remote view | T17–T22 |
+| Sales reports AC 4: read-only | T8, T19 (GET only, no command routes except reset) |
+| S1: needs attention + today's money | T7 |
+| S6: voids / discounts / comps by requester and approver | T3 |
+
+---
+
+## 11. Build order (7 batches, TDD)
+
+| # | Batch | Spec § | Tests |
+|---|---|---|---|
+| 1 | Hub `0044`; `OwnerDay` type + Zod; hash; `ownerReadDb`; `OwnerSyncReset` event + audit action; `PAYLOAD_TOO_LARGE` in `errors.ts` and foundation §6.2; the 05 `open_bill_rows` return | §2, §4.1, §5, §9 | T11, T12 |
+| 2 | `readOwnerInputs` (report-first) + `foldOwnerDay` | §3.2–§3.5, §7.1 | T1–T5, T24, T25 |
+| 3 | `mergeOwnerDays`, `composeOwnerView`, baseline, 7 rules | §3.6 | T6, T7 |
+| 4 | Worker (first-start reset, open build + freshness, closed pick order, CLI); hub reads; page wiring; reset command | §6.1, §6.2, §7.2, §8 | T8, T9, T26 |
+| 5 | Push + cloud ingest (route scope, `tenantGuardHook`, async parser, error-handler mapping), reset endpoint, generation store, visibility | §6.2, §7.3, §5.4, §9 | T14, T17, T18, T18b, T21 |
+| 6 | Cloud reads + All branches + client screens (Home, Sales, Leakage, adapters, en/ur) | §6.3, §8 | T19, T20, T22, T23 |
+| 7 | E2E on the QA kit (internet cut, a restore drill, owner phone walkthrough); P1 and P2 on the pilot mini PC | §7.6 | — |
+
+---
+
+## 12. Definition of Done, checklist, open questions, deferred
+
+### 12.1 Definition of Done
+
+- Every test in §10.1 passes in the gate. P1 and P2 are recorded on the pilot hardware.
+- Every statement pin holds. The whole-append pins are unchanged.
+- The owner has walked through Home, Sales and Leakage on a phone over mobile data, on both hub and cloud, with real pilot data.
+- The README module map row 07 is updated (built before 06; depends on 05 + 08). The 05 patch row for `open_bill_rows` and the foundation §6.2 row for `PAYLOAD_TOO_LARGE` are added.
+- The restore runbook has the step: "after restoring a hub DB, press Reset owner sync".
+
+### 12.2 Endpoint checklist
+
+| Endpoint | Auth | Statements | Idempotent | Tests |
+|---|---|---|---|---|
+| GET `/admin/queries/owner-days` | admin + view-reports | 2 | read | T8 |
+| GET `/admin/queries/owner-home` | admin + view-reports | 2 | read | T8 |
+| GET `/admin/queries/owner-sales` | admin + view-reports | 2 | read | T8 |
+| GET `/admin/queries/owner-leaks` | admin + view-reports | 2 | read | T8 |
+| POST `/admin/commands/owner-sync-reset` | admin + close-business-day | 1 append + 2 writes | 00 command id | T26 |
+| POST `/v1/sync/owner-days` | branch key (onRequest) | 3 | store rule | T14, T17, T18 |
+| POST `/v1/sync/owner-days/reset` | branch key (onRequest) | 1 | no (by design; the hub keeps the last value) | T18b |
+| GET `/v1/admin/owner-view/branches` | owner JWT | 2 | read | T22 |
+| GET `/v1/admin/owner-view/days` | owner JWT | 1 | read | T19 |
+| GET `/v1/admin/owner-view/home` | owner JWT | 2 | read | T19, T20 |
+| GET `/v1/admin/owner-view/sales` | owner JWT | 2 | read | T19 |
+| GET `/v1/admin/owner-view/leaks` | owner JWT | 2 | read | T19 |
+
+### 12.3 Deferred until needed
+
+| Item | Trigger to bring it back |
+|---|---|
+| Last backup time (D22) | 06 nightly backup ships → add `meta.last_backup_at` to the heartbeat |
+| Menu engineering 2×2 | P3 story (stories-refined :1013) |
+| Guest unhappiness + E14 | 07k quality metrics |
+| Daily sheet flags + E13 | Owner asks for them; 08 pages show them meanwhile |
+| E5 approver share, E11 printers, E12 sales below usual | Owner feedback after the pilot (E5 also touches "no ranking") |
+| Branch league ranking | More than 3 branches, and the owner asks |
+| Evidence for sales and items | Owner asks; the hub has the 05 / 08 pages |
+| Automatic restore detection (epochs) | A restore is missed in practice, or 06 restore ships |
+| Refresh of changes older than 14 business dates | The CLI exists; automate it if it's used more than once |
+| Fiscal pending age, printer status remotely | 07d alerts |
+| Version negotiation (`supported_versions`) | A second developer, or independent hub / cloud releases |
+
+### 12.4 07k (separate spec) carries these from runs 1–4
+
+- **Promise:** `readyAtAccept`.
+- **Ready set:** per (order, point).
+- **Cook time:** `lineCookTimes`.
+- **Exclusions:** counter / `single_tap` / `auto_done` / from-stock / zone / refunded.
+- **Carried orders:** fold by subject, plus a prelude.
+- **Approvals:** from `RequestAnswered`.
+- **Fold inputs:** `actor_id` and the projection's skip rules.
+- **Covers:** = Σ `TableOpened.party_size`.
+- **Smaller items:** `SlipWarned` per hour; `TableCleaned` / `BillRequested`; the `is_food` formula; the served-time rule; session kinds; per-round service time; takeaway per token.
+- **Merge rules** for its v2 sections.
+- **Snapshot:** it uses the same `ownerReadDb`.
+
+### 12.5 Open questions
+
+None blocking. Two notes for the owner:
+1. `CLAUDE.md` still names foundation v1.15 as the source of truth; v1.18 is approved.
+2. The 05 change (`open_bill_rows`) needs a 05 patch row, which the 05 lead or the owner approves.
+
+---
+
+## 13. Run 5 resolution
+
+| Run-5 item | v0.8 |
+|---|---|
+| C-1 | §7.2 step 1 (`open_as_of = now`), E15′, T7 |
+| C-2 | §3.3 coverage note + 14-day window |
+| C-3 | `CHECK_PRINTED_AT` in read 9, T7 |
+| C-4 | `open_bill_rows` from 2′; read 14 dropped |
+| C-5 | No age condition |
+| C-6 | One ingest pin (3) |
+| C-7 | §9 mapping |
+| C-8 | §4 Contracts, §10.2 Acceptance, §12 DoD / checklist / deferred / open questions |
+| YAGNI rows | KEEP / SIMPLIFY / CUT / DEFER as run 5 §2, **except rows 26–28** (gzip, `PAYLOAD_TOO_LARGE`, `tenantGuardHook`), which are **kept** by owner ruling Y-1 |
+| Open questions | Y-1 (keep gzip), Y-2 (`close-business-day`), Y-3 (14 days) |
