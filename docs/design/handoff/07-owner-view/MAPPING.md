@@ -1,0 +1,34 @@
+# 07 · Owner View · Mapping: screen → frames → components → data → actions
+
+**Frames:** `design/<Screen>__<WxH>__<en|ur>.dc.html`, with a PNG of each in `design/screens/`. Sizes:
+- Ph = 390×844 (phone);
+- P = 800×1280 (tablet portrait);
+- L = 1280×800 (tablet landscape);
+- K = 1920×1080 (hub PC);
+- Lap = 1366×768.
+
+The `*Sources` frames show every figure's source field as a yellow sticky.
+
+**Components:**
+- `pos-*` = `packages/ui-kit/components/bundle.css` (copied to `design/ds/`);
+- `ov-*` = new, in `design/pulse-07-owner.css` (tokens only, no new tokens, logical properties). In code it goes to `packages/ui-kit/components/pulse-07-owner.css`, loaded by the `owner` and `admin-owner` entries.
+
+**Code:**
+- shared screens live in `apps/client/src/features/owner-view/` (07 §8);
+- hub wiring lives in `apps/hub/src/admin/page.ts`.
+
+**Inline styles:** frames set bar widths and median marks with inline `style`. Client code may not use inline `style` (lint #79), so in code these become CSS custom properties set through `ref.style.setProperty('--w', …)` or a `data-*` attribute. The visual result is the same.
+
+| Screen | Frames | Components | Reads (field → where) | Actions | Client code |
+|---|---|---|---|---|---|
+| **Owner app nav + landing** (A4) | OwnerNav Ph, Home L (side nav) | `pos-sidenav` (+ group "Business", item "Dashboard"), `pos-drawer`, `pos-scrim` | `allowed_branch_ids.length` | 1 branch → `#/dashboard`; several → `#/dashboard` = All branches | `features/owner/{Shell,App}.tsx`, `app/router` (`/dashboard`) |
+| **Header / context bar** (all tabs) | every Home / Sales / Leakage frame | `pos-appbar(--phone)`, `ov-ctx`, `ov-session` (branch pill on the phone, `BranchSelect` on a tablet), `ov-fresh(--stale)`, `pos-chip--info` (earlier hub), `ov-tabs` + `pos-seg--block` | Day list: hub `owner-days`; cloud `/days` (+ G-9: `sales_minor`, `bills`, `z_no`). "As of": hub `owner_days.built_at`; cloud `owner_days.as_of`. Not live: E15′ (`last_push_at`, `last_hub_time`, `open_as_of`, `hub_last_seen_at`) | Branch · day · tab | `features/owner-view/Header.tsx`, `Tabs.tsx` |
+| **Session picker** | SessionPicker Ph en/ur | `ov-scrim`, `ov-sheet`, `ov-srow(.is-sel)`, `pos-chip--accent` (2nd day), `pos-chip--info` (preparing / earlier hub) | `owner-days` / `/days` (newest 62): date, `z_no`, `closed`, Sales, `earlier_hub`, `building` | Pick → re-read Home with `business_day_id` | `SessionPicker.tsx` |
+| **Home** | Home Ph/P/L en/ur, HomeSources, HomeBusy, HomeNotLive en/ur, HomeNight (dark), HomeClosed, HomeYesterday, HomeNewBranch, HomeBuilding, HomeEarlierHub, HomeDay2, HomeEmpty, HomeError, HomeBrand | `ov-line` (+ `ov-stamp`), `ov-kpis` / `ov-kpi(--lead/--wide)`, `ov-delta(--good/--bad/--flat/--none)`, `ov-usual`, `ov-help`, `ov-eye` / `ov-rule` / `ov-sev`, `ov-card`, `ov-chart` (so far vs usual), `ov-split`, `ov-kv`, `ov-card--yday`, `ov-notlive` + `.is-stale`, `ov-building` / `ov-progress` / `ov-skel`, `ov-days`, `pos-banner--warn` (phone offline) | `.home`. **Money:** `money.sales_minor`, `sale_tax_minor`, `sale_service_charge_minor`, `unrefunded_credits_minor`, `bills`, `bills_average_minor` (shown in whole Rs), `hours[]` (clock, A3), `order_type`, `by_mode[]`. **Leakage:** Σ `leaks[kind].value_minor`. **Rules:** E-rows + `ref` (A2). **Baseline:** + `dates[]` (A7). **Live:** `live.open_bills[]` (+ `due_minor`, A6), `flag_minutes`, `to_verify`, `fiscal` (+ `acked`, G-11). **Yesterday:** `yesterday` (G-8) | Tap a rule → Leakage at its `ref` · tap a KPI → its tab · Open yesterday · Try again | `Home.tsx`, `OneLine.ts` (templates only), `Kpis.tsx`, `NeedsYourEye.tsx`, `SoFarChart.tsx`, `Splits.tsx`, `OpenNow.tsx`, `YesterdayCard.tsx` |
+| **Sales** | Sales Ph en/ur + L, SalesSources, SalesRange Ph/L, SalesCustom | `ov-range` (`pos-chip[aria-pressed]`), `ov-kpis`, `ov-chart` (by hour: bars + usual marks + a "so far" bar; by day: per-date bars), `ov-legend`, `ov-split`, `ov-kv`, `ov-table` (items: 3 columns on the phone, 5 on tablet / desk), `ov-help` (§3.3 text), `pos-field--error` | `.sales` for `from..to` (≤ 31 dates): merged `money.*`; `hours[]` (one date) or per-date sales + baseline; `order_type`, `by_mode`, `takings[]`, `taxes[]`, `items[]`, categories (`items.category_id` + `names.categories`) | Range chips · Pick dates (> 31 → 400 `VALIDATION_FAILED {field:'to'}`, shown in place) | `Sales.tsx`, `RangeChips.tsx`, `HourBars.tsx`, `DayBars.tsx`, `ItemsTable.tsx` |
+| **Leakage** | Leakage Ph en/ur + L, LeakageSources, LeakageBusy, LeakageDiscount, LeakageVoid, LeakageCash, HubOwnerLeakage | `ov-card` (total + `ov-help`), `ov-kinds` / `ov-kind(.is-zero/.is-sel)`, `ov-landed`, `ov-people` (name order + median mark), `ov-split`, `ov-ev` / `ov-evr(.is-hl)` + chips (after bill printed / self-approved / no approver), `ov-shift(.is-hl)`, `ov-more` | `.leaks`: `leaks[kind]` {`value_minor`, `count`, `by_requester`, `by_approver`, `by_reason`, `unattributed_minor`}; `evidence[kind][]` (≤ 50, + `after_print`, A2); `cash.shifts[]`; `live.to_verify`; `waste.by_item`; baseline per kind (G-10) | Open a kind · "N more" (within 50) · back | `Leakage.tsx`, `KindList.tsx`, `KindDetail.tsx`, `EvidenceRow.tsx`, `CashShifts.tsx` |
+| **All branches** | AllBranches Ph en/ur, AllBranches15 Ph, AllBranches P/L, AllBranchesSources | `ov-line`, `ov-total`, `ov-bcards(--2/--3/--4)`, `ov-bcard(--sm, .is-stale)` | `/v1/admin/owner-view/branches?business_date`: per card: Sales, vs usual (+ `baseline.dates`), Σ leaks, rules count, E15′; + combined total | Date chip · open a branch | `AllBranches.tsx` (cloud only) |
+| **Hub admin home** (vanilla) | HubHome K en/ur + Ph, HubHomeSources, HubHomeResetRequired, HubSyncStates | `pos-tile` + `pos-tile__foot` chip (status), `ov-sync`, `pos-banner--danger` (reset required) | `GET /admin/queries/owner-sync-status` (G-1 / A1) as the `MODULE_PAGES` row's `query` | Open `/admin/owner/` · Reset owner sync… (`close-business-day`; disabled when offline / unauthorized, G-14) | `apps/hub/src/admin/page.ts` (`MODULE_PAGES` row, `tileLine('ownerView')`, an "Owner sync" section, `lib/strings.ts`) |
+| **Reset owner sync** | HubResetConfirm, HubResetWorking, HubResetDone, HubResetFailed | `pos-scrim`, `pos-dialog--confirm` (safe = primary), `ov-progress`, `pos-banner--ok` / `--danger` | — | `POST /admin/owner-sync/reset` → `{ generation }`; 503 → "Nothing changed" | `page.ts` |
+| **Hub owner page** `/admin/owner/` | HubOwner K en/ur + Ph, HubOwnerLeakage Lap, HubOwnerNoPermission | `pos-appbar` + back link "Hub admin" (G-13), then the same screens | hub `owner-days`, `owner-home`, `owner-sales`, `owner-leaks` (`hubOwnerApi`) | Same as the app; no All branches, no Not live | `apps/client/admin-owner/` entry + `features/owner-view/` |
+| **Hostile review** | HostileReview K | `.rv*` (frame chrome) | — | — | — |
