@@ -116,6 +116,10 @@ test('[03b v1.0.34 KQ19-9] an alert never re-flows the Pass grid; a card served 
     );
   const cols = () => page.evaluate(() => getComputedStyle(document.querySelector('.pcards')!).gridTemplateColumns.split(' ').length);
   await expect(page.locator('.abns > *')).toHaveCount(0, { timeout: 15_000 });
+  // ⚠️ 03b v1.0.40 KQ23-15: the earlier tests' gaps would compact 8 s later, mid-check: lay out now (Tidy)
+  const tidy = page.locator('[data-tidy]');
+  if (await tidy.isEnabled()) await tidy.click();
+  await expect(page.locator('.pcards > .pc--gap')).toHaveCount(0);
   const before = await boxes();
   expect(await cols()).toBe(3);
   // (a) T6 sent and left unstarted: 2 min later its "Not started" card arrives on the Pass
