@@ -377,3 +377,9 @@
 .krow--dock .lockp__r--kds { min-height: 56px; font-size: 18px; }
 .krow--dock .kbn--sound { flex: none; font-size: 18px; }
 .pscroll > .tko > .tko__b { flex: 1 1 0; min-height: 0; }
+
+/* ⚠️ 03b v1.0.42 KQ24-1 (QA24-1): the line an alert's Open points at flashes inside its card's lines area (pass-place.ts
+   showPassLine; a ring would be cut by the lines area's scroll box, so a background flash) */
+@keyframes pl-hit { 0%, 30% { background: color-mix(in srgb, var(--glow-brand, var(--warn)) 28%, transparent); } 100% { background: transparent; } }
+.pc .pl.pl--hit { animation: pl-hit var(--motion-glow, 2s) ease-out 1; border-radius: 10px; }
+@media (prefers-reduced-motion: reduce) { .pc .pl.pl--hit { animation: none; outline: 2px solid var(--glow-brand-ring, var(--warn)); outline-offset: -2px; } }

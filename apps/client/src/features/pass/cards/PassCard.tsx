@@ -15,15 +15,13 @@ import { qtyText } from '../../kds/station/qty';
 // per order. Header: the identifier (LTR; a token with its day, a parking plate with the car type), "placed {time}"
 // (12-hour, hub zone) and the readiness pill (Ready / HOLD AT PASS / Cooking; none when everything is handed over).
 // The order note, then the lines grouped by station in the point's station order ("{station} · no screen" for a
-// screenless one), folded after 7 lines when there are more than 8 ("+n more lines"). Then what P3 adds (`band`: the
+// screenless one) — ⚠️ 03b v1.0.42 KQ24-1: every line, in the card's own scroll (the fold after 7 of more than 8, "+n more
+// lines", is withdrawn: it hid lines someone must start or mark done). Then what P3 adds (`band`: the
 // Ready band and card messages; `buttons`: Ready to serve / Hand over; `lineActions`: screenless Start / Done), and the
 // 03c card actions (Reprint, `btn rp`). The card re-renders on notifySlots (03c's printed set, ticket cache); a slot
 // action runs once per tap (ref guard) and its toast goes to the page's toast bus; every button is off while offline.
-// 03b v1.0.11 §3.4 (STAB-5): a split line's parts with one stage and hand-over state are one row (`groupLines`); the
-// fold counts rows; `lineActions` gets the row's parts.
-
-const SHOWN = 7;
-const FOLD_AFTER = 8;
+// 03b v1.0.11 §3.4 (STAB-5): a split line's parts with one stage and hand-over state are one row (`groupLines`);
+// `lineActions` gets the row's parts.
 
 const PILL = {
   // ⚠️ 03b v1.0.19 §8 (QA design review): "Ready" only once the bag is marked ready (`sent`); every line done, not
@@ -135,16 +133,10 @@ export function PassCard({ order, stations, pointId, utcOffsetMs, up, band, butt
   }
   byStation.sort((a, b) => (rank.get(a.station_id) ?? stations.length) - (rank.get(b.station_id) ?? stations.length));
   const groups: Array<{ station_id: string; rows: PassRow[] }> = byStation.map((g) => ({ station_id: g.station_id, rows: groupLines(g.lines) }));
-  const total = groups.reduce((n, g) => n + g.rows.length, 0);
   const only = groups.length === 1 ? stations.find((s) => s.station_id === groups[0]!.station_id) : undefined;
   const oneScreenless = only?.screenless === true ? only.name : null;
-  let budget = total > FOLD_AFTER ? SHOWN : total;
-  const shown = groups.flatMap((g) => {
-    if (budget <= 0) return [];
-    const rows = g.rows.slice(0, budget);
-    budget -= rows.length;
-    return [{ ...g, rows }];
-  });
+  // ⚠️ 03b v1.0.42 KQ24-1: every row is shown (no fold)
+  const shown = groups;
 
   // ⚠️ v1.0.17: a bag's Reprint runs for every order of it (one button per action key)
   const slotsByOrder = (orders ?? [order.order_id]).map((order_id) => passCardActions({ order_id, point_id: pointId }));
@@ -277,7 +269,6 @@ export function PassCard({ order, stations, pointId, utcOffsetMs, up, band, butt
             </div>
           )),
         ]}
-        {total > FOLD_AFTER && <div className="pc__more">{fill(t('pass.more_lines'), { n: String(total - SHOWN) })}</div>}
       </div>
       {/* ⚠️ 03b v1.0.40 KQ23-15 (QA21-15): ONE reserved status strip of fixed height between the lines and the buttons —
           the Due pill and Ask a manager, the Ready band with its Undo, the hand-over row, "Tap Start first", "Not

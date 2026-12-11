@@ -2928,7 +2928,6 @@ export const en = {
   'pass.read_only': 'You can see the Pass but not run it. Ask a manager.',
   'pass.point_archived': 'This Pass point is archived. Ask a manager to set up this tablet again.',
   'pass.empty': 'No orders at the Pass',
-  'pass.more_lines': '+{n} more lines',
   'nav.pass': 'Pass',
   // printed tag and reprint (03c-C01–C03)
   'print.reprinting_one': 'Reprinting 1 ticket', // ⚠️ 03c v1.0.22 PQ10-5 (R10-16)
