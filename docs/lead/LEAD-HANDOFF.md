@@ -42,6 +42,23 @@ gh api -X PUT repos/arsiihere/pos/pulls/N/merge -f merge_method=rebase   # main:
 | Plugins spec | `lane-05/plugins-spec` | **stopped by owner**: build everything first, split into paid plugins later |
 | Laptop QA kit | `lane-05/qa-local-setup` (97b31217) | Kit tab http://localhost:3399/kit (allowlisted buttons, slips viewer, "Ask the kit operator" inbox → terminal session answers with `qa.sh inbox` / `qa.sh answer`) |
 
+## 4c. Update 11 Dec 19:56 (read this before 3–4b)
+
+**Merged into module-02b-tk:** #697 QA21 four lanes (desk / manager / dine / pass; specs 05 v1.0.81–82, 01d v1.3.32–33, 03a v1.2.22–23, 02b v1.0.56–57, 03b v1.0.35–36, 03c v1.0.32–33, 02a v1.1.29) and #698 QA21 follow-up (05 v1.0.83, 01d v1.3.34, 03b v1.0.37, 04 v1.0.10). **module-02b-tk = 84fb8322.** main still the old checkpoint. Next free migrations: hub 0044, cloud 0030 (re-check).
+- QA21 report + lead rulings: `lane-05/qa21-report:docs/reviews/00-qa21.md` (1 BLOCKER QA21-1 split-bill returns, 5 MAJOR; all fixed). Urdu strings for native review: `docs/reviews/urdu-review-qa21.md`.
+- Merge lessons: four lanes all took the same "next" spec numbers; renumber in merge order (merge-file union of the changelog hunk). Two lanes changed `not-started-tick.ts` `tableCodeOf` (QA21-7 seats vs QA21-8 lines): textual merge was clean but didn't compile; check overlapping files after every multi-lane merge. A new Urdu string can break e2e regexes built with `tr()` (fill isolates Latin-letter values only).
+- The shared e2e hub never runs the print worker, so receipts there stay "Not printed" (QA21-5 behaviour is right). `05-desk-qa17:126` is still flaky (shared-hub state); desk specs also leak state into each other when run together locally (separate work, not pilot-blocking).
+
+**QA22 is running now** on the laptop: kit `lane-05/qa-local-setup` @ 187ac47c serving app 84fb8322 (bundles staff index-3COe_1XB.js, KDS index-BrdU-jWx.js), fresh data. New kit buttons: printer unreachable / back, hub clock set / +30 min / +1 h. Printers on fixed 172.17.0.1:9301 / :9302 (Docker bridge). The tester prompt covers QA21 -1 to -35, the follow-up fixes, a day across midnight plus two business days on one calendar date, ledger vs day reports, kitchen timing. Next: rule on QA22, then lanes, then the hardware day.
+
+**Smart priority (do NOT build defaults on old numbers):**
+- Step 0.6 picked R3 = quality, reserve 2, ε 1. Spec 03d v1.1 on `lane-05/priority-spec` @ 5c565948c (P-1(a)/(b), 5c worst quote ≤ 44, S5, S4 row).
+- Step 0.7 prompt sent to `priority-build`: reserve 1 vs 2 vs an "adaptive reserve" formula (r = e^(−s/μ), S = σ((g − w·r)/5)), then the full build steps.
+- **Red-team (`lane-05/formula-redteam`, report ~05:00 11 Dec, not yet reviewed by the lead):** the formula is worse than fixed reserve everywhere (risk estimate 13–37 % vs 85–95 % real) → verdict leaning drop. More important: the step-0.6 harness let a pan with an overdue dish be reused at once. With real pans, quality R3 is later than OFF (15.0 % vs 10.4 % late), balanced 9.5 %. Reserve 2 makes pushed orders late 16 % on 5c. And a lateness cliff: a late dish re-placed behind five later orders → 48 min late (check whether OFF has it too).
+- Next: get the red-team report, make priority-build adopt the real-pan harness, re-measure every policy, fix the cliff, re-pick defaults, and only then bump 03d again. The owner's weighted multi-factor formula idea is parked until the simple one stops failing.
+
+**Owner readiness answer (11 Dec):** not live yet. Order: QA22 clean → a hardware day at the restaurant (mini PC, fixed-IP printers, tablets, phone, router restart, UPS, backup/restore) → one slow weekday lunch running in parallel with the old system → 2–3 full days → a weekend → Friday rush last.
+
 ## 4b. Update 22:45
 - **QA19 fixes merged (#696).** Next: **QA21** = retest QA19 (report `docs/reviews/00-qa19.md` on `lane-05/qa19-report`) + regression, same kit / Chrome prompt shape as QA19 (Kit tab, inbox).
 - QA19 leftovers for a later lane: Activity rows for QA19-33 (needs a new hub event) and QA19-7 (item + amount on ItemRemoved or a 04 lookup); 04 spec "Changed by 02b v1.0.55" marker (voids/plan.ts V1); merged-table payment rows still show the main table (QA19-30 partial); phone "Tandoor: n not started" can't name orders (not-started-tick has no order detail); 05 R5-13 vs 01d QA19-20 phone urgent card (record in 05); 4 `dl-deeplinks` tests red on base (not in the lane set); run `pnpm test:perf` on the laptop for stations-live (now runs pass 1 per station, budget ≤ 5 ms); golden day steps 17–18 fail locally in a cloud container on base (clock?), green in CI.
