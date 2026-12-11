@@ -10,6 +10,9 @@
 #   qa-local/qa.sh restart            restart EVERYTHING the kit runs (cloud, hub, device forwarder, slip printers, sleep block),
 #                                     NO reset (same data, same pairings); re-checks the LAN address (re-registers if it
 #                                     changed), then prints the health screen (after a power cut: run this)
+#   qa-local/qa.sh clock HH:MM | +<n>m | +<n>h | show   the HUB's clock (QA22): forward only, to the next HH:MM (Pakistan time)
+#                                     or by n minutes / hours (max 36 h a step); restarts the hub, data kept. Screens follow
+#                                     the hub's time. Real time again on the next reset (fresh / setup / rush / dinein / ready).
 #   qa-local/qa.sh health             one screen: cloud, hub, forwarder, printers, LAN IP, clock (hub vs machine), sleep
 #   qa-local/qa.sh printer off | on [usb | counter | kitchen | all]   simulate the printer(s) unplugged / back, NO reset
 #                                     (default all: the USB printer if one was set up, the Counter and the Kitchen printer)
@@ -77,10 +80,16 @@ ensure_pg() {
   echo "Postgres (pos-pg-test, port 5433) is not answering" >&2; exit 1
 }
 
+# QA22 (QA21 lesson: a merge left the staff / KDS bundles of the old build): the client is rebuilt whenever the app code
+# differs from the build's (the commit's tree for apps/client + packages, saved in dist/.qa-build), not only when no
+# bundle exists. QA_BUILD=1 forces it. The hub runs from source (tsx), so a restart is its rebuild.
+app_tree() { git -C "$ROOT" rev-parse "HEAD:apps/client" "HEAD:packages" 2>/dev/null | tr '\n' ' '; git -C "$ROOT" status --porcelain -- apps/client/src packages | md5sum | cut -c1-8; }
 ensure_build() {
-  if [ ! -f "$ROOT/apps/client/dist/staff/index.html" ] || [ "${QA_BUILD:-0}" = "1" ]; then
-    say "building the client (apps/client/dist)"; mkdir -p "$LOGS"
-    (cd "$ROOT" && pnpm --filter @pos/client build >"$LOGS/build.log" 2>&1)
+  local want; want=$(app_tree)
+  if [ ! -f "$ROOT/apps/client/dist/staff/index.html" ] || [ "${QA_BUILD:-0}" = "1" ] || [ "$(sed -n 1p "$ROOT/apps/client/dist/.qa-build" 2>/dev/null)" != "$want" ]; then
+    say "building the client (apps/client/dist): the app code changed since the last build"; mkdir -p "$LOGS"
+    (cd "$ROOT" && pnpm --filter @pos/client build >"$LOGS/build.log" 2>&1) || { echo "client build FAILED: see $LOGS/build.log" >&2; exit 1; }
+    { echo "$want"; echo "commit $(git -C "$ROOT" rev-parse --short HEAD) built $(date '+%Y-%m-%d %H:%M')"; } >"$ROOT/apps/client/dist/.qa-build"
   fi
 }
 
@@ -132,8 +141,10 @@ start_cloud() {
 }
 
 hub_status() { curl -s -H "host: localhost:3300" "http://127.0.0.1:3300/health" | sed -n 's/.*"status":"\([a-z_]*\)".*/\1/p'; }
+# QA22: the hub process loads src/clock-shift.cjs (the kit's hub clock: qa.sh clock; no setting = real time)
+HUB_NODE_OPTIONS="--require $QA/src/clock-shift.cjs${NODE_OPTIONS:+ $NODE_OPTIONS}"
 start_hub() { # wanted status: setup | ready
-  start_bg hub "$ROOT/apps/hub" "$TSX_HUB" src/main.ts
+  NODE_OPTIONS=$HUB_NODE_OPTIONS start_bg hub "$ROOT/apps/hub" "$TSX_HUB" src/main.ts
   for _ in $(seq 1 90); do [ "$(hub_status)" = "$1" ] && return; sleep 1; done
   echo "the hub did not reach '$1': see $LOGS/hub.log" >&2; exit 1
 }
@@ -141,7 +152,7 @@ start_hub() { # wanted status: setup | ready
 # starts it again ~1 s after it exits and logs one line per restart in hub.log. `hub-stop` (stop_one) kills the whole
 # process group, supervisor included: no respawn. Desk / dine-in keep start_hub.
 start_hub_blank() {
-  start_bg hub "$ROOT/apps/hub" bash -c 'while :; do "$0" src/main.ts; code=$?; echo "[qa-kit $(date +%T)] hub exited (code $code): the blank-kit supervisor starts it again"; sleep 1; done' "$TSX_HUB"
+  NODE_OPTIONS=$HUB_NODE_OPTIONS start_bg hub "$ROOT/apps/hub" bash -c 'while :; do "$0" src/main.ts; code=$?; echo "[qa-kit $(date +%T)] hub exited (code $code): the blank-kit supervisor starts it again"; sleep 1; done' "$TSX_HUB"
   local s
   for _ in $(seq 1 90); do s=$(hub_status || true); [ "$s" = setup ] || [ "$s" = ready ] && return; sleep 1; done
   echo "the hub did not reach setup / ready: see $LOGS/hub.log" >&2; exit 1
@@ -221,7 +232,7 @@ restore() { # [desk | dine] — which baseline (default desk)
   stop_all
   ensure_pg
   psql_ -c "DROP DATABASE IF EXISTS pos_qa WITH (FORCE)" -c "CREATE DATABASE pos_qa TEMPLATE $db"
-  rm -rf "$HUB_DIR" "$SLIPS" "$STATE/scenario.json"
+  rm -rf "$HUB_DIR" "$SLIPS" "$STATE/scenario.json" "$STATE/hub-clock.json"
   cp -a "$dir" "$HUB_DIR"
   echo "$kit" >"$KIT_FILE"
   # a reset starts with every printer on (a USB printer left "unplugged" by qa.sh printer off comes back)
@@ -285,7 +296,7 @@ setup_file() { case "$(kit)" in dine) echo "$DINE_DIR/setup.json" ;; blank) echo
 # registration code come from the cloud CLI functions (the owner API has no signup / create-branch, M56); nothing else.
 blank_reset_runtime() { # the running hub dir, slips, logs, printer switches (as restore() does)
   if [ -f "$STATE/usb-off" ]; then usb_switch on || true; fi
-  rm -f "$STATE/printers-off" "$STATE/scenario.json"
+  rm -f "$STATE/printers-off" "$STATE/scenario.json" "$STATE/hub-clock.json"
   rm -rf "$HUB_DIR" "$SLIPS"
   mkdir -p "$SLIPS" "$LOGS" "$BLANK_DIR"
   : >"$LOGS/hub.log"; : >"$LOGS/cloud.log"; : >"$LOGS/slips.log"; : >"$LOGS/forwarder.log"
@@ -367,7 +378,7 @@ cmd_restart() {
   [ -f "$POS_HUB_CONFIG" ] && [ -f "$(setup_file)" ] || { echo "nothing to restart yet: run qa-local/qa.sh rush (or setup)" >&2; exit 1; }
   say "restart: stopping everything the kit runs (data kept, nothing reset)"
   stop_all
-  ensure_pg
+  ensure_pg; ensure_build
   local was relan=0; was=$(registered_ip)
   if [ -n "$was" ] && [ "$was" != "$LAN_IP" ] && [ "$(kit)" = blank ]; then
     # blank kit: the kit registered nothing (the tester did): only the hub's own address, if it is provisioned
@@ -469,6 +480,10 @@ case "${1:-}" in
   hub-stop) stop_one hub; echo "hub stopped (cloud, forwarder, printers keep running; data kept)" ;;
   hub-start) if [ "$(kit)" = blank ]; then start_hub_blank; echo "hub started: $(hub_status), supervised (same data)"; else start_hub ready; echo "hub started: ready (same data)"; fi ;;
   restart) cmd_restart ;;
+  clock) case "${2:-show}" in
+      show) tsx_ "$QA/src/hubclock.ts" show ;;
+      *) tsx_ "$QA/src/hubclock.ts" "$2" && stop_one hub && if [ "$(kit)" = blank ]; then start_hub_blank; else start_hub ready; fi && tsx_ "$QA/src/hubclock.ts" show ;;
+    esac ;;
   health) tsx_ "$QA/src/health.ts" ;;
   printer | printers) cmd_printer "${2:-}" "${3:-}" ;;
   dump-slips) "$QA/dump-slips.sh" ;;

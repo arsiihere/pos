@@ -11,7 +11,7 @@ import { ulidGen } from '../../apps/cloud/src/lib/ids';
 import { cryptoSecrets } from '../../apps/cloud/src/lib/secrets';
 import { ApiError, Cloud, HubAdmin, type HubCtx } from './api';
 import { hubSqlite } from './hubdb';
-import { DB, DESK_SETUP_FILE, DEVICES, DINE_SETUP_FILE, lanIp, USB_PRINTER, OWNER, PEOPLE, ROLE_NAME, type RoleKey, PORTS, readJson, RESTAURANT, SETUP_FILE, setupState, sleep, STATE, writeJson, type PairedDevice, type SetupState } from './env';
+import { DB, DESK_SETUP_FILE, DEVICES, DINE_SETUP_FILE, lanIp, printerHost, USB_PRINTER, OWNER, PEOPLE, ROLE_NAME, type RoleKey, PORTS, readJson, RESTAURANT, SETUP_FILE, setupState, sleep, STATE, writeJson, type PairedDevice, type SetupState } from './env';
 import { CATEGORIES, FLOORS, ITEMS, MODIFIER_GROUPS, STATIONS, VARIANT_GROUPS } from './menu';
 
 // QA-only set-up, in three steps run by qa.sh around the process starts:
@@ -286,7 +286,7 @@ async function devices(): Promise<void> {
     paired[d.key] = await pair(admin, d, st, point_id);
     console.log(`paired ${d.name} (${d.type})`);
   }
-  const ip = st.lan_ip!;
+  const ip = printerHost(); // QA22: fixed, not the Wi-Fi address (it was st.lan_ip)
   const counterId = 'PR_QA_COUNTER';
   const kitchenId = 'PR_QA_KITCHEN';
   await admin.command('SavePrinter', { printer_id: counterId, name: 'Counter printer', connection: 'lan', address: `${ip}:${PORTS.counterPrinter}`, paper_width_mm: 80 });
@@ -305,7 +305,8 @@ async function devices(): Promise<void> {
   }
   await admin.logout();
   const state: SetupState = {
-    lan_ip: ip,
+    lan_ip: st.lan_ip!,
+    printer_host: ip,
     tenant_id: st.tenant_id!,
     branch_id: st.branch_id!,
     owner_staff_id: st.owner_staff_id!,
@@ -345,11 +346,16 @@ async function relan(ip: string): Promise<void> {
   const st = setupState();
   const d = st.devices['counter2']!;
   const admin = await HubAdmin.onDevice({ base: hubBase, tenant_id: st.tenant_id, branch_id: st.branch_id }, { token: d.token, device_id: d.device_id }, st.owner_staff_id, OWNER.pin);
-  await admin.command('SavePrinter', { printer_id: st.printers.counter, name: 'Counter printer', connection: 'lan', address: `${ip}:${PORTS.counterPrinter}`, paper_width_mm: 80 });
-  await admin.command('SavePrinter', { printer_id: st.printers.kitchen, name: 'Kitchen printer', connection: 'lan', address: `${ip}:${PORTS.kitchenPrinter}`, paper_width_mm: 80 });
+  // QA22: the printers sit at the fixed printer host (docker0), so a Wi-Fi change leaves them alone; an older baseline
+  // that still has them on the LAN address gets them moved to the fixed host
+  const ph = st.printer_host ?? printerHost();
+  if (st.printer_host === undefined || st.printer_host === st.lan_ip) {
+    await admin.command('SavePrinter', { printer_id: st.printers.counter, name: 'Counter printer', connection: 'lan', address: `${ph}:${PORTS.counterPrinter}`, paper_width_mm: 80 });
+    await admin.command('SavePrinter', { printer_id: st.printers.kitchen, name: 'Kitchen printer', connection: 'lan', address: `${ph}:${PORTS.kitchenPrinter}`, paper_width_mm: 80 });
+  }
   await admin.logout();
-  for (const f of files) writeJson(f, { ...readJson<SetupState>(f), lan_ip: ip });
-  console.log(`re-registered at ${ip}: Counter printer ${ip}:${PORTS.counterPrinter}, Kitchen printer ${ip}:${PORTS.kitchenPrinter} (was ${st.lan_ip})`);
+  for (const f of files) writeJson(f, { ...readJson<SetupState>(f), lan_ip: ip, printer_host: ph });
+  console.log(`re-registered the hub at ${ip} (was ${st.lan_ip}); printers at ${ph}:${PORTS.counterPrinter} / ${ph}:${PORTS.kitchenPrinter}`);
 }
 
 /** `low` (Rs 20,000, the lowlimit scenario's: the rush drawer passes it after a few cash bills), `high` (Rs 100,000, the setup default), or a Rs amount */

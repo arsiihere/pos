@@ -28,24 +28,32 @@ const KIT_RUN = join(QA, 'kit-run.sh');
 
 interface Button {
   label: string;
-  args: (n: number) => string[];
+  args: (v: { n: number; time: string }) => string[];
   reset?: true;
   number?: true;
+  /** QA22: takes the HH:MM box (validated: 00:00–23:59) */
+  time?: true;
 }
 /** the ONLY commands the page can run (id → fixed qa.sh arguments) */
 const BUTTONS: Record<string, Button> = {
   health: { label: 'health', args: () => ['health'] },
-  slips: { label: 'slips', args: (n) => ['slips', String(n)], number: true },
+  slips: { label: 'slips', args: ({ n }) => ['slips', String(n)], number: true },
   'dump-slips': { label: 'dump-slips', args: () => ['dump-slips'] },
   rush: { label: 'rush (reseeds a busy day)', args: () => ['rush'] },
   dinein: { label: 'dinein (reseeds mid-service)', args: () => ['dinein'] },
-  'printer-off-kitchen': { label: 'printer off kitchen', args: () => ['printer', 'off', 'kitchen'] },
-  'printer-on-kitchen': { label: 'printer on kitchen', args: () => ['printer', 'on', 'kitchen'] },
-  'printer-off-counter': { label: 'printer off counter', args: () => ['printer', 'off', 'counter'] },
-  'printer-on-counter': { label: 'printer on counter', args: () => ['printer', 'on', 'counter'] },
+  // QA22: "unreachable" = the fake printer stops listening, so the hub's connect fails and the jobs wait as Not printed
+  'printer-off-kitchen': { label: 'Kitchen printer: unreachable', args: () => ['printer', 'off', 'kitchen'] },
+  'printer-on-kitchen': { label: 'Kitchen printer: back', args: () => ['printer', 'on', 'kitchen'] },
+  'printer-off-counter': { label: 'Counter printer: unreachable', args: () => ['printer', 'off', 'counter'] },
+  'printer-on-counter': { label: 'Counter printer: back', args: () => ['printer', 'on', 'counter'] },
   'drawerlimit-low': { label: 'drawerlimit low (Rs 20,000)', args: () => ['drawerlimit', 'low'] },
   'drawerlimit-high': { label: 'drawerlimit high (Rs 100,000)', args: () => ['drawerlimit', 'high'] },
   restart: { label: 'restart (same data)', args: () => ['restart'] },
+  // QA22: the hub's clock, forward only (qa.sh clock; restarts the hub, data kept; real time again on the next reset)
+  'clock-show': { label: 'hub clock: show', args: () => ['clock', 'show'] },
+  'clock-set': { label: 'hub clock: set to', args: ({ time }) => ['clock', time], time: true },
+  'clock-30m': { label: 'hub clock: +30 min', args: () => ['clock', '+30m'] },
+  'clock-1h': { label: 'hub clock: +1 h', args: () => ['clock', '+1h'] },
   fresh: { label: 'fresh (RESETS the data)', args: () => ['fresh'], reset: true },
   setup: { label: 'setup (REBUILDS everything)', args: () => ['setup'], reset: true },
 };
@@ -73,11 +81,11 @@ function runState(): RunState {
 let starting = false;
 let lastRefused: string | null = null;
 
-function startRun(id: string, n: number): { ok: true; command: string } | { ok: false; status: number; error: string } {
+function startRun(id: string, v: { n: number; time: string }): { ok: true; command: string } | { ok: false; status: number; error: string } {
   const b = BUTTONS[id];
   if (b === undefined) return { ok: false, status: 400, error: 'unknown command' };
   if (starting || runState().state === 'running') return { ok: false, status: 409, error: 'busy: another kit run is still going' };
-  const args = b.args(n);
+  const args = b.args(v);
   starting = true;
   // setsid: the wrapper gets its own session, so the kit stopping this process's group (restart / fresh / setup) doesn't
   // stop the run; execFile, never a shell: every argument is fixed above
@@ -156,7 +164,13 @@ function page(title: string, body: string): string {
 function kitPage(): string {
   const buttons = Object.entries(BUTTONS)
     .filter(([, b]) => b.reset !== true)
-    .map(([id, b]) => (b.number === true ? `<span><button data-id="${id}">${esc(b.label)}</button> n <input id="n" type="number" min="1" max="200" value="20" style="width:5em"></span>` : `<button data-id="${id}">${esc(b.label)}</button>`))
+    .map(([id, b]) =>
+      b.number === true
+        ? `<span><button data-id="${id}">${esc(b.label)}</button> n <input id="n" type="number" min="1" max="200" value="20" style="width:5em"></span>`
+        : b.time === true
+          ? `<span><button data-id="${id}">${esc(b.label)}</button> <input id="time" placeholder="HH:MM" pattern="[0-2][0-9]:[0-5][0-9]" style="width:5em"></span>`
+          : `<button data-id="${id}">${esc(b.label)}</button>`,
+    )
     .join('');
   const resets = Object.entries(BUTTONS)
     .filter(([, b]) => b.reset === true)
@@ -166,6 +180,7 @@ function kitPage(): string {
     'Kit',
     `<p><a href="/">← devices</a> · <a href="/kit/slips">slips</a></p>
 <p>${KIT_LINE}</p>
+<p><b>Build:</b> ${esc(buildInfo())}</p>
 <h3>Run</h3><div>${buttons}</div>
 <div style="margin-top:8px">Reset data: type <code>RESET</code> <input id="confirm" style="width:7em"> then ${resets}</div>
 <p id="status">…</p><pre id="out" style="max-height:420px;overflow:auto"></pre>
@@ -180,7 +195,7 @@ async function post(url, body) {
   return { status: r.status, json: await r.json().catch(() => ({})) };
 }
 document.querySelectorAll('button[data-id]').forEach((b) => b.onclick = async () => {
-  const body = { id: b.dataset.id, n: Number($('#n').value), confirm: $('#confirm').value };
+  const body = { id: b.dataset.id, n: Number($('#n').value), time: $('#time').value.trim(), confirm: $('#confirm').value };
   const r = await post('/kit/run', body);
   $('#status').textContent = r.status === 200 ? 'started: qa.sh ' + r.json.command : (r.json.error || ('refused ' + r.status));
   if (r.status === 200) $('#confirm').value = '';
@@ -221,8 +236,31 @@ poll(); questions(); setInterval(questions, 10000);
 }
 
 /** one line on what the Kit tab can and can't do (the Control page header and the README say the same) */
+/**
+ * QA22: the build the devices get, so a tester can confirm it: the app commit the client was built from
+ * (apps/client/dist/.qa-build, written by qa.sh ensure_build) and the staff / KDS bundle names (index-*.js in the
+ * index.html the hub serves). Read at each request: a rebuild shows at once.
+ */
+export function buildInfo(): string {
+  const dist = join(ROOT, 'apps', 'client', 'dist');
+  const bundle = (app: string): string => {
+    try {
+      return /assets\/(index-[\w-]+\.js)/.exec(readFileSync(join(dist, app, 'index.html'), 'utf8'))?.[1] ?? '?';
+    } catch {
+      return 'not built';
+    }
+  };
+  let made = 'commit ?';
+  try {
+    made = readFileSync(join(dist, '.qa-build'), 'utf8').split('\n')[1] ?? made;
+  } catch {
+    // built before QA22
+  }
+  return `${made} · staff ${bundle('staff')} · KDS ${bundle('kds')}`;
+}
+
 export const KIT_LINE =
-  'Kit tab: fixed buttons only (health, slips, dump-slips, rush, dinein, printer off / on, drawer limit, restart; fresh / setup need a typed RESET), one run at a time; read-only slips; questions to the kit operator. It can\'t run any other command, change app code, push, or reach anything but this laptop (localhost:3399 only).';
+  'Kit tab: fixed buttons only (health, slips, dump-slips, rush, dinein, printer unreachable / back, drawer limit, restart, hub clock forward; fresh / setup need a typed RESET), one run at a time; read-only slips; questions to the kit operator. It can\'t run any other command, change app code, push, or reach anything but this laptop (localhost:3399 only).';
 
 // ------------------------------------------------------------------ routing
 function send(res: http.ServerResponse, status: number, type: string, body: string): void {
@@ -288,8 +326,13 @@ async function route(req: http.IncomingMessage, res: http.ServerResponse, url: U
       n = Number(body['n']);
       if (!Number.isInteger(n) || n < 1 || n > 200) return json(res, 400, { error: 'n must be a whole number 1–200' });
     }
+    let time = '';
+    if (b.time === true) {
+      time = typeof body['time'] === 'string' ? body['time'] : '';
+      if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return json(res, 400, { error: 'time must be HH:MM (00:00–23:59)' });
+    }
     if (b.reset === true && body['confirm'] !== 'RESET') return json(res, 400, { error: `type RESET in the box to run ${id}: it resets the data` });
-    const r = startRun(id, n);
+    const r = startRun(id, { n, time });
     return r.ok ? json(res, 200, { command: r.command }) : json(res, r.status, { error: r.error });
   }
   if (req.method === 'GET' && p === '/kit/questions') return json(res, 200, { questions: readInbox() });

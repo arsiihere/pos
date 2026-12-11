@@ -5,6 +5,16 @@ import { join } from 'node:path';
 import { hubSqlite } from './hubdb';
 import { BLANK_PORTS, blankState, DEVICES, hubConfigPath, hubNowMs, KIT, lanIp, PORTS, PRINTERS_OFF_FILE, setupState, STATE, USB_PRINTER, wallNow } from './env';
 
+/** QA22: the kit's hub clock setting (qa.sh clock): the hub is meant to run this far ahead of the laptop */
+function clockOffset(): number {
+  try {
+    const j = JSON.parse(readFileSync(join(STATE, 'hub-clock.json'), 'utf8')) as { offset_ms?: unknown };
+    return typeof j.offset_ms === 'number' ? j.offset_ms : 0;
+  } catch {
+    return 0;
+  }
+}
+
 // QA-only (QA9 kit fix): `qa.sh health` — one screen: every process the kit runs (up / down), the printers (the kit's
 // switch, whether they answer, and what the hub itself last saw), the LAN address against the one registered, the hub's
 // clock against this machine's, and whether sleep is blocked. Read-only: it changes nothing. `qa.sh restart` ends with it.
@@ -101,10 +111,10 @@ async function main(): Promise<void> {
     ['counter', 'Counter printer', PORTS.counterPrinter, st.printers.counter],
     ['kitchen', 'Kitchen printer', PORTS.kitchenPrinter, st.printers.kitchen],
   ] as const) {
-    const ok = await answers(st.lan_ip, port);
+    const ok = await answers(st.printer_host ?? st.lan_ip, port);
     const state = off.has(key) ? 'OFF' : ok ? UP : DOWN;
-    if (!off.has(key) && !ok) warn.push(`${name} does not answer at ${st.lan_ip}:${port}: run qa-local/qa.sh restart`);
-    line(`  ${name}`, state, `${st.lan_ip}:${port}${off.has(key) ? ' (qa.sh printer off)' : ''} · ${hubSays(hubView(id))}`);
+    if (!off.has(key) && !ok) warn.push(`${name} does not answer at ${st.printer_host ?? st.lan_ip}:${port}: run qa-local/qa.sh restart`);
+    line(`  ${name}`, state, `${st.printer_host ?? st.lan_ip}:${port}${off.has(key) ? ' (qa.sh printer off)' : ''} · ${hubSays(hubView(id))}`);
   }
   if (st.printers.usb != null) {
     const plugged = existsSync(USB_PRINTER);
@@ -127,9 +137,10 @@ async function main(): Promise<void> {
   const mach = wallNow();
   if (hub === null) line('clock', DOWN, `hub not answering · machine ${hhmmss(mach)}`);
   else {
-    const diff = (hub - mach) / 1_000;
+    const shift = clockOffset();
+    const diff = (hub - mach - shift) / 1_000;
     const ok = Math.abs(diff) <= 2;
-    line('clock', ok ? 'ok' : 'DIFF', `hub ${hhmmss(hub)} · machine ${hhmmss(mach)} · ${diff >= 0 ? '+' : ''}${diff.toFixed(1)} s`);
+    line('clock', ok ? 'ok' : 'DIFF', `hub ${hhmmss(hub)} · machine ${hhmmss(mach)} · ${diff >= 0 ? '+' : ''}${diff.toFixed(1)} s${shift !== 0 ? ` (kit hub clock: ${shift >= 0 ? '+' : '-'}${Math.round(Math.abs(shift) / 60_000)} min, qa.sh clock show)` : ''}`);
     if (!ok) warn.push(`the hub's clock is ${Math.abs(diff).toFixed(0)} s ${diff < 0 ? 'behind' : 'ahead of'} this machine (a laptop that slept stops the hub clock); every stamp uses the hub's`);
   }
 
@@ -209,14 +220,14 @@ async function blankMain(): Promise<void> {
     ['counter', 'Counter printer', PORTS.counterPrinter],
     ['kitchen', 'Kitchen printer', PORTS.kitchenPrinter],
   ] as const) {
-    const ok = await answers(st.lan_ip, port);
-    if (!off.has(key) && !ok) warn.push(`${name} does not answer at ${st.lan_ip}:${port}: run qa-local/qa.sh restart`);
+    const ok = await answers(st.printer_host ?? st.lan_ip, port);
+    if (!off.has(key) && !ok) warn.push(`${name} does not answer at ${st.printer_host ?? st.lan_ip}:${port}: run qa-local/qa.sh restart`);
     const h = inHub(`p.connection = 'lan' AND p.address LIKE ?`, `%:${port}`);
     const hub =
       h === null
         ? 'not registered in the hub (add it in hub admin)'
         : `in the hub as "${h.name}" (${h.address}) · ${h.last_error !== null ? `last send FAILED (${h.last_error})` : h.last_ack_at !== null ? `last printed ${hhmmss(h.last_ack_at)}` : 'nothing printed yet'}`;
-    line(`  ${name}`, off.has(key) ? 'OFF' : ok ? UP : DOWN, `${st.lan_ip}:${port}${off.has(key) ? ' (qa.sh printer off)' : ''} · ${hub}`);
+    line(`  ${name}`, off.has(key) ? 'OFF' : ok ? UP : DOWN, `${st.printer_host ?? st.lan_ip}:${port}${off.has(key) ? ' (qa.sh printer off)' : ''} · ${hub}`);
   }
   const usb = inHub(`p.connection = 'usb' AND p.address LIKE ?`, '%');
   line('  USB thermal', existsSync(USB_PRINTER) ? 'here' : '-', `${existsSync(USB_PRINTER) ? `${USB_PRINTER} connected` : `no ${USB_PRINTER}`} · ${usb === null ? 'not added in the hub' : `in the hub as "${usb.name}" (${usb.address})`}`);
@@ -241,9 +252,10 @@ async function blankMain(): Promise<void> {
   const mach = wallNow();
   if (hub === null) line('clock', '-', `${hubStatus === 'setup' ? 'hub in setup: no clock yet' : 'hub not answering'} · machine ${hhmmss(mach)}`);
   else {
-    const diff = (hub - mach) / 1_000;
+    const shift = clockOffset();
+    const diff = (hub - mach - shift) / 1_000;
     const ok = Math.abs(diff) <= 2;
-    line('clock', ok ? 'ok' : 'DIFF', `hub ${hhmmss(hub)} · machine ${hhmmss(mach)} · ${diff >= 0 ? '+' : ''}${diff.toFixed(1)} s`);
+    line('clock', ok ? 'ok' : 'DIFF', `hub ${hhmmss(hub)} · machine ${hhmmss(mach)} · ${diff >= 0 ? '+' : ''}${diff.toFixed(1)} s${shift !== 0 ? ` (kit hub clock: ${shift >= 0 ? '+' : '-'}${Math.round(Math.abs(shift) / 60_000)} min, qa.sh clock show)` : ''}`);
     if (!ok) warn.push(`the hub's clock is ${Math.abs(diff).toFixed(0)} s ${diff < 0 ? 'behind' : 'ahead of'} this machine`);
   }
 

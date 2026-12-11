@@ -1,5 +1,6 @@
 /// <reference types="node" />
 import { existsSync } from 'node:fs';
+import { buildInfo } from './kit';
 import { DEVICES, deviceOrigin, OWNER, PEOPLE, PORTS, ROLE_NAME, readJson, SCENARIO_FILE, setupState, SLIPS } from './env';
 
 // QA-only: the live QA sheet (this machine's LAN address and the scenario's bills) printed after a scenario starts.
@@ -19,6 +20,9 @@ export function buildSheet(host?: string): string {
   p(`QA SHEET — QA Desi Restaurant (DEMO DATA, DEMO PINS ONLY)   scenario: ${scen?.scenario ?? '?'}`);
   p(`Reset / scenarios: qa-local/qa.sh fresh | ready | rush | lowlimit | dayclose    stop: qa-local/qa.sh stop`);
   p(`No reset: qa-local/qa.sh restart (stop + start the hub, same data)  ·  qa-local/qa.sh drawerlimit 20000 (back: drawerlimit 100000)`);
+  p(`Build: ${buildInfo()}`);
+  p(`Printers: Counter ${st.printer_host ?? st.lan_ip}:${PORTS.counterPrinter} · Kitchen ${st.printer_host ?? st.lan_ip}:${PORTS.kitchenPrinter} (fixed: a Wi-Fi change doesn't move them) · Kit tab "unreachable / back" makes a printer Not printed on purpose`);
+  p(`Hub clock: qa-local/qa.sh clock HH:MM | +30m | +1h | show (forward only, restarts the hub, data kept; real time again on the next reset)`);
   p();
   p('DEVICES (open each URL once; it installs that pre-paired device in that origin, then opens the app)');
   for (const d of DEVICES) p(`  ${d.name.padEnd(15)} ${deviceOrigin(ip, d)}/qa/device   — ${d.note}`);

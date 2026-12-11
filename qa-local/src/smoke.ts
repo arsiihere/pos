@@ -48,6 +48,7 @@ const HOME: Record<string, string> = {
   Zain: "counter2",
   Bilal: "tablet1",
   Owais: "tablet2",
+  Kashif: "passTablet", // QA22: the Pass role (was missing: smoke stopped at Kashif)
 };
 
 async function main(): Promise<void> {

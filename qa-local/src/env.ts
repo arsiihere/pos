@@ -28,6 +28,23 @@ export const USB_PRINTER = process.env['QA_USB_PRINTER'] ?? '/dev/usb/lp0';
 
 export const DB = { name: 'pos_qa', base: 'pos_qa_base', url: `postgres://pos:pos@127.0.0.1:5433/pos_qa` } as const;
 
+/**
+ * QA22: the fake printers' address the hub saves. Docker's bridge (docker0, 172.17.0.1 by default: private 172.16/12 as
+ * the hub requires, fixed, and on this laptop whatever Wi-Fi it is on; the Postgres test container keeps Docker up), so
+ * a Wi-Fi change can't drop the printers as in QA21. QA_PRINTER_HOST overrides; no docker0 → the LAN address as before.
+ */
+export function printerHost(): string {
+  const forced = process.env['QA_PRINTER_HOST'];
+  if (forced !== undefined && forced !== '') return forced;
+  try {
+    const m = /\binet\s+(\d+\.\d+\.\d+\.\d+)\//.exec(execSync('ip -4 addr show docker0', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }));
+    if (m !== null) return m[1]!;
+  } catch {
+    // no docker0: fall back below
+  }
+  return lanIp();
+}
+
 export function lanIp(): string {
   const forced = process.env['QA_LAN_IP'];
   if (forced !== undefined && forced !== '') return forced;
@@ -128,6 +145,8 @@ export interface PairedDevice {
 }
 export interface SetupState {
   lan_ip: string;
+  /** QA22: where the hub reaches the fake printers (printerHost()); absent in an older baseline → lan_ip */
+  printer_host?: string;
   tenant_id: string;
   branch_id: string;
   owner_staff_id: string;
@@ -215,6 +234,8 @@ export const BLANK_RESTAURANT = { tenant: 'QA Blank Restaurant', branch: 'Branch
 export const BLANK_OWNER = { email: 'blank-owner@qa.test', password: 'qa-blank-demo-1', name: 'Owner', pin: '1111' } as const;
 export interface BlankState {
   lan_ip: string;
+  /** unused in the blank kit (the tester adds printers in hub admin); here so health reads one field */
+  printer_host?: string;
   tenant_id: string;
   branch_id: string;
   owner_staff_id: string;
