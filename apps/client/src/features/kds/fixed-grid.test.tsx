@@ -7,10 +7,10 @@ import { arrangeSlots, fixedCardHeight, KDS_GRID, PASS_GRID, slotsPending, TIDY_
 // rule: one fixed card height per screen; a card that leaves keeps its slot until 8 s with no tap and no change, or Tidy.
 
 describe('[03b v1.0.40 KQ23-15] fixedCardHeight', () => {
-  it('6 Pass cards fit at 1280 × 800: the Pass card area there (624 px) gives two rows of 306 px', () => {
-    const h = fixedCardHeight(624, PASS_GRID.landscape);
-    expect(h).toBe(306);
-    expect(2 * h + PASS_GRID.landscape.gap).toBeLessThanOrEqual(624);
+  it('6 Pass cards fit at 1280 × 800: the Pass card area measured there (632 px inside .pscroll) gives two rows of 310 px', () => {
+    const h = fixedCardHeight(632, PASS_GRID.landscape);
+    expect(h).toBe(310);
+    expect(2 * h + PASS_GRID.landscape.gap).toBeLessThanOrEqual(632);
   });
   it('the KDS at 1920: three rows (9 cards); the 1280 wall tablet: two rows', () => {
     const h = fixedCardHeight(812, KDS_GRID.wide);

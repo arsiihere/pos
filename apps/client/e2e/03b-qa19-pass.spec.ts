@@ -13,6 +13,7 @@ import * as ui from './helpers/dine-ui';
 //           that appears in Done's place ignores taps for 1 s).
 //   KQ19-9  (QA19-9): (a) an alert card arriving on the Pass never re-flows the grid (3 columns stay, no card moves);
 //           (b) a card served on a tablet keeps its gap for 1 s (the cards after it don't move under the finger).
+//           ⚠️ Changed by 03b v1.0.40 KQ23-15: the gap now stays until 8 s with no tap (or Tidy), not 1 s.
 
 test.describe.configure({ mode: 'serial' });
 test.setTimeout(240_000);
@@ -103,7 +104,7 @@ test('[03b v1.0.34 KQ19-10] a double tap on Done never undoes it', async () => {
   expect(undos).toEqual([]);
 });
 
-test('[03b v1.0.34 KQ19-9] an alert never re-flows the Pass grid; a card served on a tablet keeps its gap 1 s', async () => {
+test('[03b v1.0.34 KQ19-9] an alert never re-flows the Pass grid; a card served on a tablet keeps its gap 8 s (v1.0.40)', async () => {
   const page = pass.page;
   await page.evaluate(() => (window.location.hash = '#/pass'));
   const boxes = () =>
@@ -159,12 +160,12 @@ test('[03b v1.0.34 KQ19-9] an alert never re-flows the Pass grid; a card served 
   });
   await ui.markServed(tablet.page, 'Chicken Handi');
   await expect(cardOf(page, 'T3')).toHaveCount(0, { timeout: 10_000 });
-  await page.waitForTimeout(2_500);
+  await page.waitForTimeout(10_000);
   const rec = await page.evaluate(() => (window as unknown as { __rec: Array<{ t: number; t3: boolean; x: number; y: number }> }).__rec);
   const gone = rec.find((r) => !r.t3)!;
   const moved = rec.find((r) => Math.abs(r.x - Math.round(t4Before!.x)) > 1 || Math.abs(r.y - Math.round(t4Before!.y)) > 1);
   expect(gone, 'T3 left the Pass').toBeDefined();
   expect(moved, 'the grid closes up after the gap').toBeDefined();
-  // T4 still in its place for ~1 s after T3's card went (the frame clock: allow one frame)
-  expect(moved!.t - gone.t).toBeGreaterThanOrEqual(1_000 - 40);
+  // ⚠️ 03b v1.0.40 KQ23-15: T4 still in its place for 8 s after T3's card went (the frame clock: allow one frame)
+  expect(moved!.t - gone.t).toBeGreaterThanOrEqual(8_000 - 40);
 });

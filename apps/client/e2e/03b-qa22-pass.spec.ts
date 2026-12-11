@@ -8,6 +8,8 @@ import * as ui from './helpers/dine-ui';
 //       under T3's row and the grid closed up ~1 s later, so a tap a moment later hit empty space. Now the gap stays,
 //       and the grid settles only once nobody has tapped for 1.5 s: T6's Start, tapped 1.1 s after T3 left, is hit, and
 //       its Done, tapped 1.1 s after that, too.
+//   ⚠️ Changed by 03b v1.0.40 KQ23-15: the hold is no timer to tune any more: the gap stays until nobody has tapped
+//       for 8 s (TIDY_IDLE_MS) or the cook taps Tidy; the checks below wait for that.
 //   (b) "T2 Ready growing": Ready to serve adds the Ready band to a card; the card under it (next row) keeps its buttons
 //       where they were while the finger keeps working.
 
@@ -90,7 +92,7 @@ test('[03b v1.0.38 KQ22-15] a card leaves: the next card\'s buttons, tapped righ
   const t3 = ui.passCard(page, 'T3');
   const t6 = ui.passCard(page, 'T6');
   await cookOnPass(t3.locator('.pl').first());
-  await page.waitForTimeout(2_000); // nobody taps: the grid settles
+  await expect(page.locator('.pcards > .pc--gap'), 'nobody taps: the grid settles (8 s, KQ23-15)').toHaveCount(0, { timeout: 15_000 });
   const t6Start = t6.locator('.pl', { hasText: 'Chicken Handi' }).locator('.btn--start');
   const startAt = await center(t6Start);
   const t6Top = (await t6.boundingBox())!.y;
@@ -116,8 +118,10 @@ test('[03b v1.0.38 KQ22-15] a card leaves: the next card\'s buttons, tapped righ
   await expect(t6.locator('.pl', { hasText: 'Chicken Handi' }).locator('.btn--undo')).toBeVisible({ timeout: 10_000 });
   expect((await t6.boundingBox())!.y, 'held in its row while the finger works').toBeCloseTo(t6Top, 0);
 
-  // nobody taps for 1.5 s: the grid closes up (T6 joins the first row)
-  await expect(page.locator('.pcards > .pc--gap')).toHaveCount(0, { timeout: 5_000 });
+  // nobody taps for 8 s (KQ23-15): the grid closes up (T6 joins the first row); not before
+  await page.waitForTimeout(5_000);
+  await expect(page.locator('.pcards > .pc--gap'), 'still held 5 s after the last tap').toHaveCount(1);
+  await expect(page.locator('.pcards > .pc--gap')).toHaveCount(0, { timeout: 10_000 });
   await expect.poll(async () => (await t6.boundingBox())!.y, { timeout: 5_000 }).toBeLessThan(t6Top - 20);
 });
 
