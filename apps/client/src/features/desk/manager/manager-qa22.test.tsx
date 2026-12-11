@@ -4,6 +4,7 @@ import { setLanguage } from '../../../i18n';
 import { entry } from '../../audit/test-fixtures';
 import { trailRow } from '../data/manager-live';
 import type { ClosedDayRow, TrailDay } from '../data/manager-types';
+import type { ToVerifyRow } from '../data/types';
 import { createManagerFixture, FIXTURE_TODAY, type ManagerFixture } from '../testing/manager-fake';
 import { businessRange, prevBusinessRange, rangeText } from '../../audit/days';
 import { ClosedDays } from './ClosedDays';
@@ -116,7 +117,7 @@ describe('[05 v1.0.84 QA22-9] Previous business day ends at its close, so its ow
 // ⚠️ 05 v1.0.84 QA22-10: an earlier day's token read "Token 2 2026-12-11 · from 11 Dec" on To verify (a raw ISO date).
 describe('[05 v1.0.84 QA22-10] To verify: no raw ISO date', () => {
   it('"Token 2 · from 11 Dec" (the date said once); without "from" the token reads "Token 2 · 11 Dec"', async () => {
-    const row = (o: { from_business_date?: string }) => ({ payment_id: 'P-RA', bill_id: 'B-2', identifier: '#2 2026-12-11', mode_id: 'raast', mode_name: 'Raast', wallet: 'bank_raast', amount_minor: 159_900, reference: 'RA220101', taken_by_name: 'Ali', recorded_at: 0, state: 'unverified' as const, by_name: null, at: null, shift_closed: true, ...o });
+    const row = (o: { from_business_date?: string }): ToVerifyRow => ({ payment_id: 'P-RA', bill_id: 'B-2', identifier: '#2 2026-12-11', mode_id: 'raast', mode_name: 'Raast', wallet: 'bank_raast', amount_minor: 159_900, reference: 'RA220101', taken_by_name: 'Ali', recorded_at: 0, state: 'unverified' as const, by_name: null, at: null, shift_closed: true, ...o });
     data.toVerify = vi.fn(async () => ({ ok: true as const, data: [row({ from_business_date: '2026-12-11' }), { ...row({}), payment_id: 'P-2' }] }));
     m.render(<ToVerify data={data} online now={() => 0} utcOffsetMs={PKT} onNavigate={() => undefined} toast={() => undefined} />);
     await flush(8);
