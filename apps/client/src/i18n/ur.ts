@@ -3437,6 +3437,11 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'return.remake': 'دوبارہ بنائیں',
   'return.remake_sub': 'نئی پلیٹ · پورا پکنے کا وقت',
   'comp.other': 'دیگر',
+  // ⚠️ 02b v1.0.58 DN-B73 (QA22-4): the built-in default comp reasons (drafts; native review)
+  'comp.reason.late': 'دیر',
+  'comp.reason.wrong_item': 'غلط آئٹم',
+  'comp.reason.quality': 'معیار',
+  'comp.reason.guest': 'مہمان',
   'void.cancel_order': 'آرڈر منسوخ کریں',
   'stage.counter_served': 'کاؤنٹر سے · پیش',
   'stage.served_closed': 'پیش · بند',

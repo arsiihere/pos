@@ -149,7 +149,7 @@ export function CompSheet({ line, order, units: given, onClose, onDone, onChange
     const r = answer.data;
     if ('pending' in r) {
       // Q-11: the amount is the hub's value_minor; none when the hub does not send it
-      store.remember({ alert_id: r.alert_id, order_item_id: line.order_item_id, units: a.payload.units, value_minor: r.value_minor ?? null, reason: chip?.label ?? null }, true);
+      store.remember({ alert_id: r.alert_id, order_item_id: line.order_item_id, units: a.payload.units, value_minor: r.value_minor ?? null, reason: chip?.code ?? null }, true); // ⚠️ 02b v1.0.58 DN-B73: its code — the card shows it in the screen's language
       shell.toasts.show({ text: t('order.toast.comp_asked') });
     } else {
       shell.toasts.show({ text: fill(t('stage.badge.comped'), { n: String(a.payload.units) }) });

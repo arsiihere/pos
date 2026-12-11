@@ -2434,6 +2434,12 @@ export const en = {
   'comp.pick_reason': 'Pick a reason',
   // 02b Q-19: the one fixed Other chip sends reason_code 'other' with a required note
   'comp.other': 'Other',
+  // ⚠️ 02b v1.0.58 DN-B73 (QA22-4): the built-in default reason chips (cloud 0028) are words of the app; a chip an owner
+  // typed is shown as typed
+  'comp.reason.late': 'Late',
+  'comp.reason.wrong_item': 'Wrong item',
+  'comp.reason.quality': 'Quality',
+  'comp.reason.guest': 'Guest',
   'comp.note': 'Note',
   'contact.title': 'Customer contact',
   'contact.logged': 'this look is logged',
