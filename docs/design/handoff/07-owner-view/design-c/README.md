@@ -3,7 +3,7 @@
 The owner chose direction C on 12 Dec. The reason: v1 had the right information, but it did not feel good to use. **C replaces v1's look.** It does not change the content: the figures, rules, states, wording, taps and spec mapping in the parent folder still apply.
 
 ## Files
-- **`INDEX.html`**: every C frame, grouped by screen. 28 frames.
+- **`INDEX.html`**: every C frame, grouped by screen. 38 frames.
 - **`*.html`**: standalone frames. They use local fonts from `fonts/` (@fontsource: Plus Jakarta Sans, Noto Nastaliq Urdu), so they work offline.
 - **`screens/*.png`**: one full-height PNG per frame.
 - **`canvas/*.dc.html`**: the source artboards, as on the design canvas. Edit these; then run `python3 gen/export_c.py`, which writes the HTML, the PNGs and `frames.json`, and reports overflow.
@@ -41,13 +41,20 @@ C needs a small set of new tokens. They go in the `ov-` layer, and the existing 
 Contrast (measured): muted text on white 5.5:1; night muted on night card 6.7:1; hero sub-text on maroon 8.2:1; #3A0E07 on saffron 8.1:1; urgent red on its tile 5.5:1. Saffron is never used as text on white.
 
 ## Frames in C
-| Screen | C frames | States drawn in v1 only (content binding, C look applies) |
-|---|---|---|
-| Home | CF-Home, CF-HomeMorning (9 AM, Yesterday on top), CF-HomeNotLive, CF-HomeClosedNight (night), CF-HomeNewBranch, CF-HomeBuilding, CF-HomeEarlierHub, CF-SessionPicker, CF-HomeNight, CF-HomeUrdu, CF-HomeTablet (1280) | HomeEmpty, HomeBusy, HomeDay2, HomeError, HomeBrand, *Sources |
-| Sales | CF-Sales, CF-SalesWeek (7 days), CF-SalesNight, CF-SalesUrdu | SalesCustom (> 31 days) |
-| Leakage | CF-Leakage, CF-LeakageVoid, CF-LeakageDiscount (lands from E4), CF-LeakageCash (lands from E1), CF-LeakageNight, CF-LeakageUrdu | LeakageBusy |
-| All branches | CF-AllBranches (3), CF-AllBranches15 | AllBranches ur, tablet sizes |
-| Hub admin | CF-HubAdmin (1366), CF-HubResetConfirm, CF-HubSyncStates (6 statuses + view-reports-only), CF-HubOwnerPage (1366) | HubResetFailed, HubOwnerNoPermission, hub phone sizes, 1920 |
+Every screen and state of the v1 hand-off is now drawn in C:
+
+| Screen | C frames |
+|---|---|
+| Home | CF-Home, CF-HomeMorning (9 AM, Yesterday on top), CF-HomeEmpty, CF-HomeBusy (2,046 bills, 15 things), CF-HomeNotLive, CF-HomeClosedNight, CF-HomeDay2 (2nd day on a date), CF-HomeNewBranch, CF-HomeBuilding, CF-HomeEarlierHub, CF-HomeError, CF-SessionPicker, CF-HomeNight, CF-HomeUrdu, CF-HomeTablet (1280), CF-HomeBrand (another restaurant's skin: only tokens change), CF-HomeSources (source field per figure) |
+| Sales | CF-Sales, CF-SalesWeek (7 days), CF-SalesCustom (> 31 days refused), CF-SalesNight, CF-SalesUrdu |
+| Leakage | CF-Leakage, CF-LeakageBusy (every kind), CF-LeakageVoid, CF-LeakageDiscount (from E4), CF-LeakageCash (from E1), CF-LeakageNight, CF-LeakageUrdu |
+| All branches | CF-AllBranches (3), CF-AllBranches15 |
+| Hub admin | CF-HubAdmin (1366), CF-HubSyncStates (6 statuses + view-reports-only), CF-HubResetConfirm, CF-HubResetFailed, CF-HubOwnerPage, CF-HubOwnerNoPermission |
+
+Only the v1 extra sizes and repeats stay v1-only:
+- tablet portrait and landscape for Sales and Leakage, plus the hub at 1920 and on the phone. These are the same components laid out wider.
+- the Sources frames for Sales, Leakage, All branches and hub home. CF-HomeSources shows the method.
+- the All branches and picker frames in Urdu.
 
 ## Rules kept from v1 (checked again on the C frames)
 - No "Z" anywhere. Void is always "Void value (not on the day report)".

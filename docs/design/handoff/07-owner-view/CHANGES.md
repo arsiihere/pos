@@ -150,7 +150,7 @@ Tap counts before and after are in `TAPS.md`: 9 / 16 → 6 / 13.
   - C: Soft cards.
 - **The owner picked C.** C is now the look for every screen. The files are in `design-c/`:
   - the token table and the frame list are in `design-c/README.md`;
-  - the 28 frames are in `design-c/INDEX.html`.
+  - the 38 frames are in `design-c/INDEX.html`. Every v1 state is redrawn in C (empty, busy, 2nd day, error, > 31 days, white label, sources, reset failed, no permission included).
 - **What C changes:**
   - cards, radii and shadows;
   - a maroon hero for the big number, with a saffron line against a dashed usual line;

@@ -24,12 +24,28 @@
   "content_bottom": 1513
  },
  {
+  "file": "CF-HomeBrand.html",
+  "png": "screens/CF-HomeBrand.png",
+  "title": "Home \u00b7 another restaurant\u2019s skin",
+  "w": 390,
+  "h": 1560,
+  "content_bottom": 1513
+ },
+ {
   "file": "CF-HomeBuilding.html",
   "png": "screens/CF-HomeBuilding.png",
   "title": "Home \u00b7 preparing older days",
   "w": 390,
   "h": 560,
   "content_bottom": 477
+ },
+ {
+  "file": "CF-HomeBusy.html",
+  "png": "screens/CF-HomeBusy.png",
+  "title": "Home \u00b7 busy branch",
+  "w": 390,
+  "h": 1400,
+  "content_bottom": 1364
  },
  {
   "file": "CF-HomeClosedNight.html",
@@ -40,12 +56,36 @@
   "content_bottom": 915
  },
  {
+  "file": "CF-HomeDay2.html",
+  "png": "screens/CF-HomeDay2.png",
+  "title": "Home \u00b7 2nd day on the same date",
+  "w": 390,
+  "h": 740,
+  "content_bottom": 713
+ },
+ {
   "file": "CF-HomeEarlierHub.html",
   "png": "screens/CF-HomeEarlierHub.png",
   "title": "Home \u00b7 day from an earlier hub",
   "w": 390,
   "h": 760,
   "content_bottom": 703
+ },
+ {
+  "file": "CF-HomeEmpty.html",
+  "png": "screens/CF-HomeEmpty.png",
+  "title": "Home \u00b7 day started, no bills",
+  "w": 390,
+  "h": 640,
+  "content_bottom": 563
+ },
+ {
+  "file": "CF-HomeError.html",
+  "png": "screens/CF-HomeError.png",
+  "title": "Home \u00b7 could not load",
+  "w": 390,
+  "h": 520,
+  "content_bottom": 421
  },
  {
   "file": "CF-HomeMorning.html",
@@ -80,6 +120,14 @@
   "content_bottom": 1018
  },
  {
+  "file": "CF-HomeSources.html",
+  "png": "screens/CF-HomeSources.png",
+  "title": "Home \u00b7 where each figure comes from",
+  "w": 390,
+  "h": 1400,
+  "content_bottom": 1311
+ },
+ {
   "file": "CF-HomeTablet.html",
   "png": "screens/CF-HomeTablet.png",
   "title": "Home \u00b7 tablet landscape",
@@ -104,6 +152,14 @@
   "content_bottom": 573
  },
  {
+  "file": "CF-HubOwnerNoPermission.html",
+  "png": "screens/CF-HubOwnerNoPermission.png",
+  "title": "Hub \u00b7 owner page, no permission",
+  "w": 1366,
+  "h": 768,
+  "content_bottom": 443
+ },
+ {
   "file": "CF-HubOwnerPage.html",
   "png": "screens/CF-HubOwnerPage.png",
   "title": "Hub \u00b7 owner page at 1366",
@@ -115,6 +171,14 @@
   "file": "CF-HubResetConfirm.html",
   "png": "screens/CF-HubResetConfirm.png",
   "title": "Hub admin \u00b7 reset confirm",
+  "w": 1366,
+  "h": 768,
+  "content_bottom": 573
+ },
+ {
+  "file": "CF-HubResetFailed.html",
+  "png": "screens/CF-HubResetFailed.png",
+  "title": "Hub admin \u00b7 reset failed",
   "w": 1366,
   "h": 768,
   "content_bottom": 573
@@ -134,6 +198,14 @@
   "w": 390,
   "h": 1460,
   "content_bottom": 1363
+ },
+ {
+  "file": "CF-LeakageBusy.html",
+  "png": "screens/CF-LeakageBusy.png",
+  "title": "Leakage \u00b7 busy branch, every kind",
+  "w": 390,
+  "h": 960,
+  "content_bottom": 926
  },
  {
   "file": "CF-LeakageCash.html",
@@ -182,6 +254,14 @@
   "w": 390,
   "h": 2200,
   "content_bottom": 2146
+ },
+ {
+  "file": "CF-SalesCustom.html",
+  "png": "screens/CF-SalesCustom.png",
+  "title": "Sales \u00b7 pick dates, too many days",
+  "w": 390,
+  "h": 844,
+  "content_bottom": 114
  },
  {
   "file": "CF-SalesNight.html",
