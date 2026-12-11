@@ -219,14 +219,30 @@ function scModel(ctx: Ctx, N: bigint): bigint {
   return rhu(N * BigInt(sc.rate_bp), U * unit) * unit;
 }
 
-/** ⚠️ 05 v1.0.63 SC-1: the open splits' shares of the open part's charge — whole units by largest remainder over their
- *  nets (ties to the earlier), the rest (a part of a unit, or all of it when no split has a net) to the last split. */
-function scSharesModel(total: bigint, nets: readonly bigint[], unit: bigint): bigint[] {
+/** ⚠️ 05 v1.0.63 SC-1: the open splits' shares of the open part's charge. ⚠️ 05 v1.0.83 QA21-F3: every split but the
+ *  last takes the charge on its own net (scModel: half up to whole units), the last the rest; a last below 0 takes back
+ *  from the splits before it, latest first (was largest remainder over the open nets). */
+function scSharesModel(ctx: Ctx, total: bigint, nets: readonly bigint[]): bigint[] {
   if (nets.length === 1) return [total];
-  const ws = nets.map(max0);
-  const shares = sumB(ws) === 0n ? ws.map(() => 0n) : largestRemainder(total / unit, ws).map((x) => x * unit);
-  shares[shares.length - 1] = total - sumB(shares.slice(0, -1));
+  // the absorber: the last split with a net above 0 (an empty split after it takes no charge)
+  let a = nets.length - 1;
+  while (a > 0 && nets[a]! <= 0n) a--;
+  const shares = nets.map((n, i) => (i > a || ctx.sc === null || ctx.sc.removed ? 0n : scModel(ctx, n)));
+  let last = total - sumB(shares.filter((_, i) => i !== a));
+  for (let i = a - 1; i >= 0 && last < 0n; i--) {
+    const take = shares[i]! < -last ? shares[i]! : -last;
+    shares[i]! -= take;
+    last += take;
+  }
+  shares[a] = last;
   return shares;
+}
+
+/** ⚠️ 05 v1.0.83 QA21-F3: an equal split's base parts — floor each, the left-over one each to the LAST splits. */
+function equalAlloc(total: bigint, n: number): bigint[] {
+  const q = total / BigInt(n);
+  const r = total % BigInt(n);
+  return Array.from({ length: n }, (_, i) => q + (BigInt(i) >= BigInt(n) - r ? 1n : 0n));
 }
 
 /** §3.5 (1)–(7) totals of one split at class `cls`. */
@@ -620,7 +636,7 @@ function modelBill(input: ComputeBillInput): MBill {
     if (!sharesBlock) {
       const out = plan.splits.map((s) => ({ split_no: s.split_no, lines: [] as ComputeSplitLine[] }));
       lines.forEach((l, i) => {
-        const baseParts = dealAlloc(bases[i], weights);
+        const baseParts = plan.mode === 'equal' ? equalAlloc(bases[i], weights.length) : dealAlloc(bases[i], weights);
         const discParts = largestRemainder(shares[i], baseParts);
         out.forEach((o, k) => o.lines.push(splitLine(l, l.units, baseParts[k], discParts[k])));
       });
@@ -628,8 +644,7 @@ function modelBill(input: ComputeBillInput): MBill {
     }
   }
   const sorted = [...splits].sort((a, b) => a.split_no - b.split_no);
-  const unit = 10n ** BigInt(input.rules.currency_exponent);
-  const scs = (cls: Cls) => scSharesModel(scWhole(cls), sorted.map((x) => modelTotals(ctx, toMLines(x.lines), cls, null, 0n).net), unit);
+  const scs = (cls: Cls) => scSharesModel(ctx, scWhole(cls), sorted.map((x) => modelTotals(ctx, toMLines(x.lines), cls, null, 0n).net));
   const scC = scs('cash');
   const scD = scs('digital');
   const tg = (cls: Cls, sc: readonly bigint[]) =>

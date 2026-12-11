@@ -7,7 +7,7 @@
 // `computeBill` (half up per tax of each profile's list,
 // capped discount spread), fed the same per-line rows in the same order through the bill view's `openComputeLines`, so
 // the total equals the bill view's — ⚠️ 05 v1.0.44 DB-41: both "before pending voids" (a waiting void is not applied).
-import { billCodeOf, computeBill, dayReportNo, DomainError, phoneNationalDigits, type ComputeBillResult, type ComputeDiscount, type ComputeLine, type ComputePayment, type ComputeRules, type Scope } from '@pos/domain';
+import { billCodeOf, computeBill, dayReportNo, DomainError, phoneNationalDigits, type ComputeBillInput, type ComputeBillResult, type ComputeDiscount, type ComputeLine, type ComputePayment, type ComputeRules, type Scope } from '@pos/domain';
 import { RETURN_CARRY_SQL, returnCarry } from '../return-carry.js';
 import { CHECK_OLD_AMOUNT, CHECK_PRINTED_AS_OF, CHECK_PRINTED_AT } from '../check-printed.js';
 import type { BranchConfig } from '@pos/events';
@@ -26,7 +26,7 @@ import { giveBacks } from './give-backs.js';
 import { NONE_ADAPTER_KEY } from '../fiscal/none.js';
 import { fiscalAdapterFor } from '../fiscal/port.js';
 import { VOID_KIND } from '../../voids/contracts.js';
-import { BILL_REQUEST_KINDS, closedServiceCharge, computeModes, openComputeLines, planOf, precheckBlocks, RETURNED_JSON, returnedUnitsOf, type ClosedScInvoice } from './bill.js';
+import { absorberClosed, BILL_REQUEST_KINDS, closedComputeSplits, closedServiceCharge, computeModes, openComputeLines, planOf, precheckBlocks, RETURNED_JSON, returnedUnitsOf, type ClosedScInvoice } from './bill.js';
 
 // 02b §3.4 billed_minor per line (the same expression as orders/exports.ts BILLED, which 02b does not export), with the
 // §3.1 base rules on top: a deal part and a return line 0, never below 0. Pinned against the bill view by the tests.
@@ -73,6 +73,7 @@ export const OPEN_SPLIT_COLUMNS = `(SELECT COUNT(*) FROM bill_splits s WHERE s.b
             WHERE bs.bill_id = b.bill_id AND bs.state = 'closed'), 0) AS closed_rounding,
   (SELECT json_group_array(json_object('subtotal_minor', i.subtotal_minor, 'discount_minor', i.discount_minor,
             'service_charge_minor', i.service_charge_minor, 'tax_minor', i.tax_minor,
+            'split_no', bs.split_no, 'rounding_minor', i.rounding_minor,
             'sc_tax_minor', COALESCE((SELECT SUM(json_extract(t.value, '$.tax_minor')) FROM json_each(i.doc_json, '$.service_charge.taxes') t), 0)))
      FROM bill_splits bs JOIN invoices i ON i.invoice_id = bs.invoice_id
     WHERE bs.bill_id = b.bill_id AND bs.state = 'closed') AS closed_sc,
@@ -139,7 +140,7 @@ SELECT b.bill_id, b.scope, b.seating_id, b.table_key, b.order_type, b.state, b.o
                  WHERE p.bill_id = b.bill_id AND p.removed_at IS NULL), 0) AS paid_minor,
        COALESCE((SELECT SUM(i.discount_minor) FROM bill_splits bs JOIN invoices i ON i.invoice_id = bs.invoice_id
                  WHERE bs.bill_id = b.bill_id AND bs.state = 'closed'), 0) AS closed_discount,
-       (SELECT json_group_array(json_object('id', c.order_item_id, 'units', c.units, 'share', c.share_minor))
+       (SELECT json_group_array(json_object('id', c.order_item_id, 'units', c.units, 'share', c.share_minor, 's', c.split_no))
           FROM closed_split_units c WHERE c.bill_id = b.bill_id) AS closed,
        (SELECT json_group_array(d.order_item_id) FROM bill_discount_lines d WHERE d.bill_id = b.bill_id) AS discount_line_ids,
        b.split_mode, ${OPEN_SPLIT_COLUMNS},
@@ -337,7 +338,7 @@ interface Candidate {
   /** ⚠️ 05 v1.0.64 D2 */
   new_items: boolean;
   sums: Sum[];
-  closed: Array<{ id: string; units: number; share: number }>;
+  closed: Array<{ id: string; units: number; share: number; s?: number }>;
   /** dine-in: the seating for scope and the identifier; key: who placed its orders, its root */
   seating: { primary_table_id: string; holder_staff_id: string; table_ids: string[] } | null;
   root: Root | null;
@@ -661,7 +662,7 @@ export function openPart(
   billing: HubBilling,
   atDay: ComputeRules,
   business_date: string,
-  x: { order_type: BillOrderType; sums: readonly Sum[]; closed: ReadonlyArray<{ id: string; units: number; share: number }>; bill: OpenPartBill | null },
+  x: { order_type: BillOrderType; sums: readonly Sum[]; closed: ReadonlyArray<{ id: string; units: number; share: number; s?: number }>; bill: OpenPartBill | null },
 ): { total_default_minor: number; due_minor: number; open_total_minor: number; open_paid_minor: number; compute: ComputeBillResult | null } {
   const b = x.bill;
   const rules = b === null ? atDay : { ...atDay, prices_include_tax: b.prices_include_tax === 1, rounding: { ...(JSON.parse(b.rounding_json) as BillRounding) } };
@@ -708,6 +709,8 @@ export function openPart(
     closed_service_charge: closedServiceCharge(b === null || b.closed_sc === undefined ? [] : (JSON.parse(b.closed_sc) as ClosedScInvoice[]), rules.prices_include_tax),
     // ⚠️ 05 v1.0.56 L5: the reopened bill's per-credit rounding carry (≤ Rs 1), as billComputeBase
     closed_rounding_minor: b === null ? 0 : b.closed_rounding - returnCarry(b.return_carry, billing.jurisdiction.currency_exponent),
+    // ⚠️ 05 v1.0.83 QA21-F3: the closed splits' own quotes at every rate, as billComputeBase
+    ...closedSplitsOfPart(x, b, open),
   });
   const sum = (f: (s: (typeof result.splits)[number]) => number) => result.splits.reduce((a, s) => a + f(s), 0);
   return {
@@ -718,6 +721,34 @@ export function openPart(
     open_paid_minor: sum((s) => s.paid_cash_minor + s.paid_digital_minor),
     // ⚠️ 05 v1.0.41 DB-13: the result itself, for the pre-check (precheckBlocks)
     compute: result,
+  };
+}
+
+/**
+ * ⚠️ 05 v1.0.83 QA21-F3: compute's `closed_splits` and `absorber_closed` from this read's columns (closed rows with
+ * their split, OPEN_SPLIT_COLUMNS' `closed_sc` with split and rounding) — the same as billComputeBase's. An older row
+ * without the split numbers gives neither (the closed rounding alone, as before).
+ */
+function closedSplitsOfPart(
+  x: { sums: readonly Sum[]; closed: ReadonlyArray<{ id: string; units: number; share: number; s?: number }> },
+  b: OpenPartBill | null,
+  open: ReadonlyArray<{ split_no: number }>,
+): Pick<ComputeBillInput, 'closed_splits' | 'absorber_closed'> {
+  if (b === null || b.closed_sc === undefined) return {};
+  const inv = JSON.parse(b.closed_sc) as Array<ClosedScInvoice & { split_no?: number; rounding_minor?: number }>;
+  if (inv.length === 0 || inv.some((i) => i.split_no === undefined || i.rounding_minor === undefined) || x.closed.some((c) => c.s === undefined)) return {};
+  const byId = new Map(x.sums.map((l) => [l.id, l]));
+  const splits = [...inv.map((i) => ({ split_no: i.split_no!, state: 'closed' as const })), ...open.map((o) => ({ split_no: o.split_no, state: 'open' as const }))];
+  return {
+    closed_splits: closedComputeSplits(
+      x.closed.map((c) => ({ split_no: c.s!, order_item_id: c.id, units: c.units, share_minor: c.share })),
+      inv.map((i) => ({ split_no: i.split_no!, discount_minor: i.discount_minor, service_charge_minor: i.service_charge_minor, rounding_minor: i.rounding_minor! })),
+      (id) => {
+        const l = byId.get(id);
+        return l === undefined ? undefined : { line_kind: l.k, tax_profile_id: l.p, unit_price_minor: l.up };
+      },
+    ),
+    absorber_closed: absorberClosed(splits),
   };
 }
 

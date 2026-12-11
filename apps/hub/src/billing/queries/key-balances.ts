@@ -39,7 +39,7 @@ SELECT w.bill_key,
   COALESCE((SELECT SUM(i.discount_minor) FROM bill_splits bs JOIN invoices i ON i.invoice_id = bs.invoice_id
             WHERE bs.bill_id = b.bill_id AND bs.state = 'closed'), 0) AS closed_discount,
   (SELECT json_group_array(d.order_item_id) FROM bill_discount_lines d WHERE d.bill_id = b.bill_id) AS discount_line_ids,
-  (SELECT json_group_array(json_object('id', c.order_item_id, 'units', c.units, 'share', c.share_minor))
+  (SELECT json_group_array(json_object('id', c.order_item_id, 'units', c.units, 'share', c.share_minor, 's', c.split_no))
      FROM closed_split_units c WHERE c.bill_id = b.bill_id) AS closed,
   ${OPEN_SPLIT_COLUMNS},
   ${PRICING_HASH_SQL('b.bill_id', 'NULL', 'w.bill_key')} AS pricing_hash
@@ -110,7 +110,7 @@ SELECT w.seating_id,
   COALESCE((SELECT SUM(i.discount_minor) FROM bill_splits bs JOIN invoices i ON i.invoice_id = bs.invoice_id
             WHERE bs.bill_id = b.bill_id AND bs.state = 'closed'), 0) AS closed_discount,
   (SELECT json_group_array(d.order_item_id) FROM bill_discount_lines d WHERE d.bill_id = b.bill_id) AS discount_line_ids,
-  (SELECT json_group_array(json_object('id', c.order_item_id, 'units', c.units, 'share', c.share_minor))
+  (SELECT json_group_array(json_object('id', c.order_item_id, 'units', c.units, 'share', c.share_minor, 's', c.split_no))
      FROM closed_split_units c WHERE c.bill_id = b.bill_id) AS closed,
   ${OPEN_SPLIT_COLUMNS},
   ${PRICING_HASH_SQL('b.bill_id', 'w.seating_id', 'NULL')} AS pricing_hash
