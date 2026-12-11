@@ -344,8 +344,8 @@ export function PassScreen() {
   useEffect(() => (bar === undefined ? undefined : () => bar.set(null)), [bar]);
 
   // ⚠️ 03b v1.0.40 KQ23-15 (QA21-15, replaces the tap hold of v1.0.33 – v1.0.39): one fixed card height for the screen
-  // (2 rows of 3: 6 cards at 1280 × 800), a card that leaves keeps its slot, the grid compacts only 8 s after the last tap
-  // or change, or on Tidy; a filter chip lays out at once
+  // (2 rows of 3: 6 cards at 1280 × 800), a card that leaves keeps its slot, ⚠️ 03b v1.0.42 KQ24-9: a new card takes the first
+  // empty slot and only Tidy compacts (no idle compaction); a filter chip lays out at once
   const slots = useStableSlots();
   const tkSlots = useStableSlots(); // ⚠️ 03b v1.0.40 KQ23-15 (6): the takeover sections' places
   const gridRef = useFixedGrid(shell.portrait ? PASS_GRID.portrait : PASS_GRID.landscape, (grid) => grid.parentElement ?? grid);

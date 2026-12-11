@@ -100,7 +100,7 @@ export function TakeoverSection({ store, name, api, canRun, archived = false, up
   const actions = useKdsActions(told, timers, () => undefined);
   const running = useRef(new Set<string>());
   // ⚠️ 03b v1.0.40 KQ23-15 (QA21-15): the takeover's rows as the KDS's — one fixed height (the section's body), a row
-  // that leaves keeps its slot until 8 s with no tap and no change, or Tidy (the Pass dock's)
+  // that leaves keeps its slot until Tidy (the Pass dock's; ⚠️ 03b v1.0.42 KQ24-9: never by itself, a new row takes the first gap)
   const slots = useStableSlots();
   const gridRef = useFixedGrid(KDS_GRID.takeover, (grid) => grid.parentElement ?? grid);
   const station = view.station;
