@@ -19,3 +19,4 @@ export * from './currency.js';
 export * from './phone.js';
 export * from './billing/index.js';
 export * from './inventory/index.js';
+export * from './owner-view/index.js'; // 07 v0.9.1 §5.3

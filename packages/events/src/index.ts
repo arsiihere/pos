@@ -41,6 +41,7 @@ export * from './admin/menu-variants.js';
 export * from './admin/inventory.js';
 export * from './admin/recipes.js';
 export * from './admin/meal-people.js'; // 08c §6.8
+export * from './owner-view/owner-day.js'; // 07 v0.9.1 §5.3
 export * from './alerts.js';
 export * from './events/alert/AlertRaised.v1.js';
 export * from './events/alert/AlertRaised.v2.js';

@@ -1,0 +1,138 @@
+import { z } from 'zod';
+import {
+  DISCOUNT_CODE_PATTERN,
+  ID_KEY_PATTERN,
+  OWNER_EVIDENCE_MAX,
+  OWNER_HOURS_MAX,
+  OWNER_REF_PATTERN,
+  REASON_CODE_PATTERN,
+  type OwnerLeakKind,
+} from '@pos/domain';
+
+// 07 v0.9.1 §5.3: OwnerDaySchemaV1, .strict() at every level. The domain type `OwnerDay` (@pos/domain) is tied to it by
+// a type test. §3.6: every record key is an IdKey (a discount code follows the config rule); names are array values or
+// record values, never keys (C-2); an own `__proto__` key is refused (T4). `generation`, `built_seq` and `as_of` travel in
+// the push envelope, not here (so the hash covers figures only).
+
+const IdKey = z.string().regex(ID_KEY_PATTERN);
+const ReasonCode = z.string().regex(REASON_CODE_PATTERN);
+const DiscountCode = z.string().regex(DISCOUNT_CODE_PATTERN);
+/** T4: Zod drops an own `__proto__` key from a record without an issue; refuse it instead. */
+const record = <V extends z.ZodType>(key: z.ZodType<string>, value: V) =>
+  z.preprocess((v, ctx) => {
+    if (typeof v === 'object' && v !== null && Object.hasOwn(v, '__proto__')) ctx.addIssue({ code: 'custom', message: '__proto__ is not a key', input: v });
+    return v;
+  }, z.record(key, value));
+const Int = z.number().int();
+const Count = z.number().int().nonnegative();
+const At = z.number().int();
+const obj = <T extends z.ZodRawShape>(shape: T) => z.object(shape).strict();
+
+const SalesBills = obj({ sales_minor: Int, bills: Count });
+
+const leak = (reason: z.ZodType<string>) =>
+  obj({
+    value_minor: Int,
+    count: Count,
+    by_requester: record(IdKey, Int),
+    by_approver: record(IdKey, Int),
+    by_reason: record(reason, Int),
+    unattributed_minor: Int,
+  });
+
+const evidence = (reason: z.ZodType<string>) =>
+  z
+    .array(
+      obj({
+        at: At,
+        ref: z.string().regex(OWNER_REF_PATTERN),
+        label: z.string(),
+        value_minor: Int,
+        requester_id: IdKey.nullable(),
+        approver_id: IdKey.nullable(),
+        reason_code: reason.nullable(),
+      }),
+    )
+    .max(OWNER_EVIDENCE_MAX);
+
+/** §3.4: each kind's reason codes; only discounts use the config's own code rule. */
+const perKind = <T extends z.ZodType>(f: (reason: z.ZodType<string>) => T) =>
+  obj({
+    discount: f(DiscountCode),
+    comp: f(ReasonCode),
+    reopen: f(ReasonCode),
+    return: f(ReasonCode),
+    void: f(ReasonCode),
+    unpaid_handover: f(ReasonCode),
+    cash_short: f(ReasonCode),
+    not_received: f(ReasonCode),
+    waste: f(ReasonCode),
+  } satisfies Record<OwnerLeakKind, T>);
+
+const Names = record(IdKey, z.string());
+
+export const OwnerDaySchemaV1 = obj({
+  schema_version: z.literal(1),
+  meta: obj({
+    branch_id: IdKey,
+    business_day_id: IdKey,
+    business_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    weekday: z.number().int().min(0).max(6),
+    open_seq: Count,
+    opened_at: At,
+    closed_at: At.nullable(),
+    closed: z.boolean(),
+    z_no: Count.nullable(),
+    names: obj({
+      staff: Names,
+      items: Names,
+      stock_items: Names,
+      categories: Names,
+      tables: Names,
+      discount_reasons: record(DiscountCode, z.string()),
+    }),
+  }),
+  sums: obj({
+    money: obj({
+      sales_minor: Int,
+      sale_tax_minor: Int,
+      sale_service_charge_minor: Int,
+      credits_minor: Int,
+      unrefunded_credits_minor: Int,
+      bills: Count,
+      bills_average_minor: Int,
+      taxes: z.array(obj({ class: z.string(), label: z.string(), tax_minor: Int })),
+      hours: z.array(SalesBills).max(OWNER_HOURS_MAX),
+      h_over: SalesBills,
+      order_type: obj({ dine_in: SalesBills, takeaway: SalesBills, parking: SalesBills }),
+      by_mode: z.array(obj({ mode_name: z.string(), net_minor: Int })), // C-2: an array; no change memo (N-8)
+      takings: z.array(obj({ staff_id: IdKey, net_minor: Int })),
+    }),
+    items: z.array(obj({ item_id: IdKey, category_id: IdKey.nullable(), units: Count, sales_minor: Int, cost_minor: Int, uncosted_units: Count })),
+    leaks: perKind(leak),
+    evidence: perKind(evidence),
+    cash: obj({
+      shifts: z.array(
+        obj({
+          shift_id: IdKey,
+          staff_id: IdKey,
+          opened_at: At.nullable(),
+          closed_at: At.nullable(),
+          expected_minor: Int.nullable(),
+          counted_minor: Int.nullable(),
+          variance_minor: Int.nullable(),
+          state: z.string().nullable(),
+          reason_code: ReasonCode.nullable(),
+          not_received_minor: Int,
+        }),
+      ),
+    }),
+    waste: obj({ by_reason: record(ReasonCode, Int), by_item: record(IdKey, Int) }),
+  }),
+  live: obj({
+    open_bills: z.array(obj({ kind: z.enum(['bill', 'no_bill']), label: z.string(), opened_at: At })), // flagged at compose (C-9)
+    flag_minutes: Count,
+    to_verify: obj({ count: Count, value_minor: Int, oldest_at: At.nullable() }),
+    fiscal: obj({ pending: Count, rejected: Count }),
+  }).nullable(),
+});
