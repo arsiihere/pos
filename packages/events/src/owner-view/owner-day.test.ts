@@ -4,7 +4,7 @@ import type { OwnerDay } from '@pos/domain';
 import { OwnerDaySchemaV1 } from './owner-day.js';
 import { ownerDayFixture } from './owner-day.fixture.js';
 
-// 07 v0.9.1 §5.3 (OwnerDaySchemaV1, .strict()), §3.6 (IdKey; names never keys, C-2), T4 (schema half).
+// 07 v0.9.2 §5.3 (OwnerDaySchemaV1, .strict()), §3.6 (IdKey; names never keys, C-2), T4 (schema half).
 const parse = (doc: unknown) => OwnerDaySchemaV1.safeParse(doc);
 /** Through JSON, as the ingest sees it: `__proto__` becomes an own key. */
 const viaJson = (doc: unknown, edit: (text: string) => string) => JSON.parse(edit(JSON.stringify(doc))) as unknown;
@@ -17,7 +17,7 @@ describe('[07 §5.3] OwnerDaySchemaV1', () => {
   it('a full closed-session doc passes as is, and an open one with live', () => {
     const doc = ownerDayFixture();
     expect(parse(doc).data).toEqual(doc);
-    const open = { ...doc, meta: { ...doc.meta, closed: false, closed_at: null, z_no: null }, live: { open_bills: [{ kind: 'no_bill', label: 'Table T4', opened_at: 1 }], flag_minutes: 90, to_verify: { count: 1, value_minor: 3_000, oldest_at: null }, fiscal: { pending: 2, rejected: 0 } } };
+    const open = { ...doc, meta: { ...doc.meta, closed: false, closed_at: null, z_no: null }, live: { open_bills: [{ kind: 'no_bill', ref: 'seating:SE1', label: 'Table T4', opened_at: 1, due_minor: 0 }, { kind: 'bill', ref: 'bill:B9', label: '#12', opened_at: 2, due_minor: 4_500 }], flag_minutes: 90, to_verify: { count: 1, value_minor: 3_000, oldest_at: null }, fiscal: { pending: 2, acked: 5, rejected: 0 } } };
     expect(parse(open).success).toBe(true);
   });
 
@@ -74,7 +74,7 @@ describe('[07 §5.3] OwnerDaySchemaV1', () => {
     const withEv = (rows: unknown[]) => ({ ...doc, sums: { ...doc.sums, evidence: { ...doc.sums.evidence, discount: rows } } });
     expect(parse(withEv([{ ...ev, ref: 'invoice:X1' }])).success).toBe(false);
     expect(parse(withEv([{ ...ev, ref: 'bill:has space' }])).success).toBe(false);
-    for (const k of ['line:L1', 'shift:SH1', 'audit:12', 'order:O1', 'bill:B1']) expect(parse(withEv([{ ...ev, ref: k }])).success, k).toBe(true);
+    for (const k of ['line:L1', 'shift:SH1', 'audit:12', 'order:O1', 'bill:B1', 'seating:SE1']) expect(parse(withEv([{ ...ev, ref: k }])).success, k).toBe(true);
     expect(parse(withEv(Array.from({ length: 50 }, () => ev))).success).toBe(true);
     expect(parse(withEv(Array.from({ length: 51 }, () => ev))).success).toBe(false);
     const noWaste: Record<string, unknown> = { ...doc.sums.leaks };
@@ -86,5 +86,30 @@ describe('[07 §5.3] OwnerDaySchemaV1', () => {
     expect(parse({ ...doc, schema_version: 2 }).success).toBe(false);
     expect(parse({ ...doc, sums: { ...doc.sums, money: { ...doc.sums.money, sales_minor: 1.5 } } }).success).toBe(false);
     expect(parse({ ...doc, meta: { ...doc.meta, business_date: '11-12-2026' } }).success).toBe(false);
+  });
+
+  it('[v0.9.2 A2, A3, A6, G-11; T30 schema part] utc_offset_ms; after_print on void only; open-bill ref + due_minor; fiscal.acked', () => {
+    const doc = ownerDayFixture();
+    const meta: Record<string, unknown> = { ...doc.meta };
+    delete meta.utc_offset_ms;
+    expect(parse({ ...doc, meta }).success).toBe(false);
+    expect(parse({ ...doc, meta: { ...doc.meta, utc_offset_ms: -3.5 * 3_600_000 } }).success).toBe(true);
+    // A2: optional on void; refused on any other kind
+    const v = doc.sums.leaks.void;
+    const { after_print_count: c, after_print_minor: m, ...plainVoid } = v;
+    expect([c, m]).toEqual([1, 1_200]);
+    expect(parse({ ...doc, sums: { ...doc.sums, leaks: { ...doc.sums.leaks, void: plainVoid } } }).success).toBe(true);
+    expect(parse({ ...doc, sums: { ...doc.sums, leaks: { ...doc.sums.leaks, comp: { ...doc.sums.leaks.comp, after_print_count: 1 } } } }).success).toBe(false);
+    const row = doc.sums.evidence.discount[0]!;
+    expect(parse({ ...doc, sums: { ...doc.sums, evidence: { ...doc.sums.evidence, discount: [{ ...row, after_print: true }] } } }).success).toBe(false);
+    expect(parse({ ...doc, sums: { ...doc.sums, evidence: { ...doc.sums.evidence, void: [{ ...doc.sums.evidence.void[0]!, after_print: 'yes' }] } } }).success).toBe(false);
+    // A6, G-11
+    const live = { open_bills: [{ kind: 'bill', ref: 'bill:B9', label: '#12', opened_at: 2, due_minor: 4_500 }], flag_minutes: 90, to_verify: { count: 0, value_minor: 0, oldest_at: null }, fiscal: { pending: 0, acked: 3, rejected: 0 } };
+    expect(parse({ ...doc, live }).success).toBe(true);
+    const bill = live.open_bills[0]!;
+    for (const bad of [{ ...bill, ref: 'table:T4' }, { kind: bill.kind, ref: bill.ref, label: bill.label, opened_at: bill.opened_at }, { ...bill, due_minor: 1.5 }]) {
+      expect(parse({ ...doc, live: { ...live, open_bills: [bad] } }).success, JSON.stringify(bad)).toBe(false);
+    }
+    expect(parse({ ...doc, live: { ...live, fiscal: { pending: 0, rejected: 0 } } }).success).toBe(false);
   });
 });

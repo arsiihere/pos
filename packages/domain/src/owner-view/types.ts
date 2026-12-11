@@ -1,4 +1,4 @@
-// 07 v0.9.1 §5.3: the OwnerDay document (schema v1), one per day session. The Zod schema (`OwnerDaySchemaV1`, .strict())
+// 07 v0.9.2 §5.3: the OwnerDay document (schema v1), one per day session. The Zod schema (`OwnerDaySchemaV1`, .strict())
 // lives in @pos/events; a type test there ties the two together. Browser-safe: the hash is in `@pos/domain/hash`.
 
 /** §3.6: every record key (ids, reason codes). Names are never keys, only array values (C-2). */
@@ -9,7 +9,7 @@ export const REASON_CODE_PATTERN = /^[a-z0-9_]{1,40}$/;
 // eslint-disable-next-line no-control-regex
 export const DISCOUNT_CODE_PATTERN = /^[^\u0000-\u001f\u007f-\u009f]{1,64}$/;
 /** §5.3: the evidence row's link. */
-export const OWNER_REF_PATTERN = /^(bill|shift|line|audit|order):[0-9A-Za-z_-]{1,64}$/;
+export const OWNER_REF_PATTERN = /^(bill|shift|line|audit|order|seating):[0-9A-Za-z_-]{1,64}$/;
 
 /** §3.4: the leakage kinds, in display order. */
 export const OWNER_LEAK_KINDS = ['discount', 'comp', 'reopen', 'return', 'void', 'unpaid_handover', 'cash_short', 'not_received', 'waste'] as const;
@@ -35,6 +35,12 @@ export interface OwnerLeak {
   unattributed_minor: number;
 }
 
+/** A2: the void kind also counts after-print voids over all voids, not only the newest 50. */
+export interface OwnerVoidLeak extends OwnerLeak {
+  after_print_count?: number;
+  after_print_minor?: number;
+}
+
 export interface OwnerEvidence {
   at: number;
   ref: string;
@@ -43,6 +49,11 @@ export interface OwnerEvidence {
   requester_id: string | null;
   approver_id: string | null;
   reason_code: string | null;
+}
+
+/** A2: a void's evidence row says whether the line was on a printed check. */
+export interface OwnerVoidEvidence extends OwnerEvidence {
+  after_print?: boolean;
 }
 
 export interface OwnerShift {
@@ -65,6 +76,8 @@ export interface OwnerDay {
     business_day_id: string;
     business_date: string;
     weekday: number;
+    /** A3: hubTime(clock).utc_offset_ms at build (S47: never the runtime zone). */
+    utc_offset_ms: number;
     open_seq: number;
     opened_at: number;
     closed_at: number | null;
@@ -96,15 +109,16 @@ export interface OwnerDay {
       takings: Array<{ staff_id: string; net_minor: number }>;
     };
     items: Array<{ item_id: string; category_id: string | null; units: number; sales_minor: number; cost_minor: number; uncosted_units: number }>;
-    leaks: Record<OwnerLeakKind, OwnerLeak>;
-    evidence: Record<OwnerLeakKind, OwnerEvidence[]>;
+    leaks: { [K in OwnerLeakKind]: K extends 'void' ? OwnerVoidLeak : OwnerLeak };
+    evidence: { [K in OwnerLeakKind]: K extends 'void' ? OwnerVoidEvidence[] : OwnerEvidence[] };
     cash: { shifts: OwnerShift[] };
     waste: { by_reason: Record<string, number>; by_item: Record<string, number> };
   };
   live: null | {
-    open_bills: Array<{ kind: 'bill' | 'no_bill'; label: string; opened_at: number }>;
+    /** A6: ref = bill:<bill_id>, else order:<order_id>, else seating:<seating_id>; due_minor = 05 OpenBillRow.due_minor. */
+    open_bills: Array<{ kind: 'bill' | 'no_bill'; ref: string; label: string; opened_at: number; due_minor: number }>;
     flag_minutes: number;
     to_verify: { count: number; value_minor: number; oldest_at: number | null };
-    fiscal: { pending: number; rejected: number };
+    fiscal: { pending: number; acked: number; rejected: number }; // acked: G-11
   };
 }

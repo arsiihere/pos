@@ -9,7 +9,7 @@ import {
   type OwnerLeakKind,
 } from '@pos/domain';
 
-// 07 v0.9.1 §5.3: OwnerDaySchemaV1, .strict() at every level. The domain type `OwnerDay` (@pos/domain) is tied to it by
+// 07 v0.9.2 §5.3: OwnerDaySchemaV1, .strict() at every level. The domain type `OwnerDay` (@pos/domain) is tied to it by
 // a type test. §3.6: every record key is an IdKey (a discount code follows the config rule); names are array values or
 // record values, never keys (C-2); an own `__proto__` key is refused (T4). `generation`, `built_seq` and `as_of` travel in
 // the push envelope, not here (so the hash covers figures only).
@@ -30,44 +30,45 @@ const obj = <T extends z.ZodRawShape>(shape: T) => z.object(shape).strict();
 
 const SalesBills = obj({ sales_minor: Int, bills: Count });
 
-const leak = (reason: z.ZodType<string>) =>
-  obj({
-    value_minor: Int,
-    count: Count,
-    by_requester: record(IdKey, Int),
-    by_approver: record(IdKey, Int),
-    by_reason: record(reason, Int),
-    unattributed_minor: Int,
-  });
+const leakShape = (reason: z.ZodType<string>) => ({
+  value_minor: Int,
+  count: Count,
+  by_requester: record(IdKey, Int),
+  by_approver: record(IdKey, Int),
+  by_reason: record(reason, Int),
+  unattributed_minor: Int,
+});
+const leak = (reason: z.ZodType<string>) => obj(leakShape(reason));
+/** A2: void only, over all voids (not only the newest 50). */
+const voidLeak = obj({ ...leakShape(ReasonCode), after_print_count: Count.optional(), after_print_minor: Int.optional() });
 
-const evidence = (reason: z.ZodType<string>) =>
-  z
-    .array(
-      obj({
-        at: At,
-        ref: z.string().regex(OWNER_REF_PATTERN),
-        label: z.string(),
-        value_minor: Int,
-        requester_id: IdKey.nullable(),
-        approver_id: IdKey.nullable(),
-        reason_code: reason.nullable(),
-      }),
-    )
-    .max(OWNER_EVIDENCE_MAX);
+const Ref = z.string().regex(OWNER_REF_PATTERN);
+const evidenceShape = (reason: z.ZodType<string>) => ({
+  at: At,
+  ref: Ref,
+  label: z.string(),
+  value_minor: Int,
+  requester_id: IdKey.nullable(),
+  approver_id: IdKey.nullable(),
+  reason_code: reason.nullable(),
+});
+const evidence = (reason: z.ZodType<string>) => z.array(obj(evidenceShape(reason))).max(OWNER_EVIDENCE_MAX);
+/** A2: a void row says whether the line was on a printed check. */
+const voidEvidence = z.array(obj({ ...evidenceShape(ReasonCode), after_print: z.boolean().optional() })).max(OWNER_EVIDENCE_MAX);
 
-/** §3.4: each kind's reason codes; only discounts use the config's own code rule. */
-const perKind = <T extends z.ZodType>(f: (reason: z.ZodType<string>) => T) =>
+/** §3.4: each kind's reason codes; only discounts use the config's own code rule; void has its own A2 fields. */
+const perKind = <T extends z.ZodType, V extends z.ZodType>(f: (reason: z.ZodType<string>) => T, forVoid: V) =>
   obj({
     discount: f(DiscountCode),
     comp: f(ReasonCode),
     reopen: f(ReasonCode),
     return: f(ReasonCode),
-    void: f(ReasonCode),
+    void: forVoid,
     unpaid_handover: f(ReasonCode),
     cash_short: f(ReasonCode),
     not_received: f(ReasonCode),
     waste: f(ReasonCode),
-  } satisfies Record<OwnerLeakKind, T>);
+  } satisfies Record<OwnerLeakKind, z.ZodType>);
 
 const Names = record(IdKey, z.string());
 
@@ -78,6 +79,7 @@ export const OwnerDaySchemaV1 = obj({
     business_day_id: IdKey,
     business_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     weekday: z.number().int().min(0).max(6),
+    utc_offset_ms: z.number().int(), // A3
     open_seq: Count,
     opened_at: At,
     closed_at: At.nullable(),
@@ -109,8 +111,8 @@ export const OwnerDaySchemaV1 = obj({
       takings: z.array(obj({ staff_id: IdKey, net_minor: Int })),
     }),
     items: z.array(obj({ item_id: IdKey, category_id: IdKey.nullable(), units: Count, sales_minor: Int, cost_minor: Int, uncosted_units: Count })),
-    leaks: perKind(leak),
-    evidence: perKind(evidence),
+    leaks: perKind(leak, voidLeak),
+    evidence: perKind(evidence, voidEvidence),
     cash: obj({
       shifts: z.array(
         obj({
@@ -130,9 +132,9 @@ export const OwnerDaySchemaV1 = obj({
     waste: obj({ by_reason: record(ReasonCode, Int), by_item: record(IdKey, Int) }),
   }),
   live: obj({
-    open_bills: z.array(obj({ kind: z.enum(['bill', 'no_bill']), label: z.string(), opened_at: At })), // flagged at compose (C-9)
+    open_bills: z.array(obj({ kind: z.enum(['bill', 'no_bill']), ref: Ref, label: z.string(), opened_at: At, due_minor: Int })), // flagged at compose (C-9); A6
     flag_minutes: Count,
     to_verify: obj({ count: Count, value_minor: Int, oldest_at: At.nullable() }),
-    fiscal: obj({ pending: Count, rejected: Count }),
+    fiscal: obj({ pending: Count, acked: Count, rejected: Count }), // acked: G-11
   }).nullable(),
 });

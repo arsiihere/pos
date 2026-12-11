@@ -1,16 +1,21 @@
 import { OWNER_LEAK_KINDS, type OwnerDay, type OwnerLeak, type OwnerLeakKind } from '@pos/domain';
 
-// 07 v0.9.1 §5.3: one valid OwnerDay (a closed session) for the schema and hash tests.
+// 07 v0.9.2 §5.3: one valid OwnerDay (a closed session) for the schema and hash tests.
 const leak = (): OwnerLeak => ({ value_minor: 0, count: 0, by_requester: {}, by_approver: {}, by_reason: {}, unattributed_minor: 0 });
 const perKind = <T>(f: () => T) => Object.fromEntries(OWNER_LEAK_KINDS.map((k) => [k, f()])) as Record<OwnerLeakKind, T>;
 const sb = (sales_minor: number, bills: number) => ({ sales_minor, bills });
 
 export function ownerDayFixture(): OwnerDay {
-  const leaks = perKind(leak);
+  const leaks: OwnerDay['sums']['leaks'] = perKind(leak);
   leaks.discount = { value_minor: 20_000, count: 1, by_requester: { ST_CASH: 20_000 }, by_approver: { ST_MGR: 20_000 }, by_reason: { 'Eid-Offer': 20_000 }, unattributed_minor: 0 };
   leaks.return = { value_minor: 5_000, count: 1, by_requester: {}, by_approver: { ST_MGR: 5_000 }, by_reason: { cold: 5_000 }, unattributed_minor: 0 };
-  const evidence = perKind((): OwnerDay['sums']['evidence']['discount'] => []);
+  leaks.void = { ...leak(), value_minor: 2_400, count: 2, by_requester: { ST_CASH: 2_400 }, by_reason: { wrong_item: 2_400 }, after_print_count: 1, after_print_minor: 1_200 };
+  const evidence: OwnerDay['sums']['evidence'] = perKind((): OwnerDay['sums']['evidence']['discount'] => []);
   evidence.discount = [{ at: 1_765_400_000_000, ref: 'bill:01KBILL0000000000000000001', label: 'Table T4', value_minor: 20_000, requester_id: 'ST_CASH', approver_id: 'ST_MGR', reason_code: 'Eid-Offer' }];
+  evidence.void = [
+    { at: 1_765_410_000_000, ref: 'line:L7', label: 'Chicken biryani × 1', value_minor: 1_200, requester_id: 'ST_CASH', approver_id: null, reason_code: 'wrong_item', after_print: true },
+    { at: 1_765_400_500_000, ref: 'line:L3', label: 'Chicken biryani × 1', value_minor: 1_200, requester_id: 'ST_CASH', approver_id: null, reason_code: 'wrong_item', after_print: false },
+  ];
   return {
     schema_version: 1,
     meta: {
@@ -18,6 +23,7 @@ export function ownerDayFixture(): OwnerDay {
       business_day_id: '01KDAY00000000000000000001',
       business_date: '2026-12-11',
       weekday: 5,
+      utc_offset_ms: 5 * 3_600_000, // a +05:00 hub
       open_seq: 120,
       opened_at: 1_765_390_000_000,
       closed_at: 1_765_430_000_000,
