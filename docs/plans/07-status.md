@@ -16,6 +16,7 @@ Plan: `07-owner-view-plan.md`. Spec: `docs/specs/07_Owner_View_Spec_v0.9.2.md` (
 | G-2 | `CLAUDE.md` names foundation v1.15 | Not touched by 07; the owner updates its foundation line |
 | G-3 | Cloud migration number | **0030** now; renumbered at merge if another lands first |
 | G-4 | No restore runbook yet (06) | Task 4.5 creates `docs/runbooks/owner-sync.md` |
+| G-5 | §5.3 `items` needs `category_id`, but Food cost also lists deals (no category) | **Owner 2026-12-12:** deals stay in `items` as Food cost returns them; `item_id` or `deal_id`, `category_id` null for a deal, grouped under "Deals". Spec §5.3 at the next bump. Built with Food cost's `line_kind` as the row key (an item and an option child can share an id) |
 
 ## Numbers taken
 

@@ -71,6 +71,7 @@
 | G-8 | 3.x compose; 4.x hub read; 6.x | `yesterday` on `.home` (the previous closed doc joins the doc statement; no new statement) | T30 |
 | G-9 | 6.x cloud `days` | rows carry `sales_minor`, `bills`, `z_no`, `closed` | T30 |
 | G-11 | 1.8 (done); 2.x fold | `live.fiscal.acked` | T30 |
+| **G-5** (owner 2026-12-12; into spec §5.3 items row at the next bump) | 2.0 (schema); 2.3 fold; 6.x categories view | Deals stay in `items`, exactly as `foodCostDayFrom` returns them: a row carries `item_id` **or** `deal_id` (plus Food cost's `line_kind`, its row key), `category_id` null for a deal; the categories view groups null under "Deals". Deal headers and parts follow Food cost's own rules (C1, m12): no double counting | T2 (a day with a deal) |
 
 Unchanged by v0.9.2: build pins closed 12 / open 21, the 05 patch, the 08 refactor, error codes, push / ingest pins, the cloud tables.
 

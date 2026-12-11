@@ -56,6 +56,13 @@ export interface OwnerVoidEvidence extends OwnerEvidence {
   after_print?: boolean;
 }
 
+/** G-5 (owner 2026-12-12): one row per Food cost `items` row, as `foodCostDayFrom` returns it: an item (or option
+ * child) row carries `item_id` and its category; a deal row carries `deal_id` and `category_id: null` (shown under
+ * "Deals"). `line_kind` keeps Food cost's row key (an item and an option child may share an id). */
+export type OwnerItem =
+  | { item_id: string; line_kind: 'item' | 'option_child'; category_id: string | null; units: number; sales_minor: number; cost_minor: number; uncosted_units: number }
+  | { deal_id: string; line_kind: 'deal'; category_id: null; units: number; sales_minor: number; cost_minor: number; uncosted_units: number };
+
 export interface OwnerShift {
   shift_id: string;
   staff_id: string;
@@ -108,7 +115,7 @@ export interface OwnerDay {
       by_mode: Array<{ mode_name: string; net_minor: number }>;
       takings: Array<{ staff_id: string; net_minor: number }>;
     };
-    items: Array<{ item_id: string; category_id: string | null; units: number; sales_minor: number; cost_minor: number; uncosted_units: number }>;
+    items: OwnerItem[];
     leaks: { [K in OwnerLeakKind]: K extends 'void' ? OwnerVoidLeak : OwnerLeak };
     evidence: { [K in OwnerLeakKind]: K extends 'void' ? OwnerVoidEvidence[] : OwnerEvidence[] };
     cash: { shifts: OwnerShift[] };
