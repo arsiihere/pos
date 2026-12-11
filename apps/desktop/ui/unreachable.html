@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>POS — hub unreachable</title><link rel="stylesheet" href="shell.css"></head>
+<body>
+<!-- 05d §8.3: retries every 5 s; returns to the remembered hub page on success (W-7). -->
+<main>
+  <h1>Can't reach the hub</h1>
+  <p class="lead">Trying <code id="origin">…</code> every 5 seconds. Check the hub PC is on and this PC is on the staff network.</p>
+  <div class="card">
+    <p><span class="dot"></span> <span id="status">Trying…</span></p>
+    <div id="msg" class="msg"></div>
+    <p class="msg">Down for <span id="down">0 s</span></p>
+  </div>
+  <button id="change" class="ghost wide">Hold 5 seconds to change the hub address</button>
+</main>
+<script src="shell.js"></script>
+<script src="unreachable.js"></script>
+</body>
+</html>

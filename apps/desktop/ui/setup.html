@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>POS — set up</title><link rel="stylesheet" href="shell.css"></head>
+<body>
+<!-- 05d §8.1 first-run page: hub address → probe (W-6) → what is this PC for (W-3) → the hub's pair page. -->
+<main>
+  <section id="address">
+    <h1>Connect to the hub</h1>
+    <p class="lead">Type the address shown on the hub's setup page, with the port.</p>
+    <div class="card">
+      <input id="addr" placeholder="192.168.1.10:3000" autocomplete="off" inputmode="url" spellcheck="false">
+      <button id="connect" class="wide">Connect</button>
+      <div id="addr-msg" class="msg" aria-live="polite"></div>
+    </div>
+  </section>
+  <section id="role" class="hidden">
+    <h1>What is this PC for?</h1>
+    <p class="lead">The manager confirms this when approving the PC.</p>
+    <div class="roles">
+      <button data-role="counter">Counter<small>Cashier, cash desk, takeaway, phone orders</small></button>
+      <button data-role="kitchen">Kitchen screen<small>Orders for one station</small></button>
+      <button data-role="board">Pickup board<small>The TV that shows ready orders</small></button>
+    </div>
+    <button id="back" class="ghost wide">Change address</button>
+    <div id="role-msg" class="msg" aria-live="polite"></div>
+  </section>
+</main>
+<script src="shell.js"></script>
+<script src="setup.js"></script>
+</body>
+</html>

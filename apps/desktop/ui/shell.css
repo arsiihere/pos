@@ -1,0 +1,28 @@
+/* 05d §8: the shell's own pages. Arif Chatkhara default theme (maroon / cream / saffron). Touch first. */
+:root { --bg: #1d0f12; --card: #2b161b; --ink: #f6ecd6; --muted: #c8b9a0; --accent: #e8a020; --brand: #7a1c2a; --bad: #ff8a80; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink);
+  font: 18px/1.45 "Segoe UI", system-ui, sans-serif; user-select: none; }
+main { max-width: 640px; margin: 0 auto; padding: 10vh 24px; }
+h1 { font-size: 32px; margin: 0 0 8px; }
+p.lead { color: var(--muted); margin: 0 0 24px; }
+.card { background: var(--card); border-radius: 16px; padding: 24px; }
+input { width: 100%; font-size: 24px; padding: 14px 16px; border-radius: 12px; border: 2px solid #4a2a31;
+  background: #160b0e; color: var(--ink); user-select: text; }
+input:focus { outline: none; border-color: var(--accent); }
+button { font: inherit; font-weight: 600; border: 0; border-radius: 12px; padding: 16px 20px; min-height: 56px;
+  background: var(--accent); color: #1d0f12; cursor: pointer; }
+button:disabled { opacity: .5; }
+button.wide { width: 100%; margin-top: 16px; }
+button.ghost { background: transparent; color: var(--muted); border: 2px solid #4a2a31; }
+.roles { display: grid; gap: 12px; }
+.roles button { background: var(--brand); color: var(--ink); text-align: left; padding: 20px; }
+.roles button small { display: block; font-weight: 400; color: var(--muted); }
+.msg { min-height: 1.5em; margin-top: 12px; color: var(--muted); }
+.msg.error { color: var(--bad); }
+.hidden { display: none; }
+.center { display: grid; place-items: center; height: 100%; text-align: center; }
+.dot { width: 14px; height: 14px; border-radius: 50%; background: var(--accent); display: inline-block;
+  animation: pulse 1s infinite ease-in-out; }
+@keyframes pulse { 50% { opacity: .25; } }
+code { color: var(--accent); }

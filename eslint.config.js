@@ -67,7 +67,7 @@ const qrcodeImports = {
 };
 
 export default tseslint.config(
-  { ignores: ['**/dist/**', '**/.turbo/**', '**/coverage/**', 'tools/tap-test/**'] }, // OQ4 field tool, not product code
+  { ignores: ['**/dist/**', '**/.turbo/**', '**/coverage/**', 'tools/tap-test/**', 'apps/desktop/src-tauri/target/**', 'apps/desktop/src-tauri/gen/**'] }, // OQ4 field tool, not product code; 05d Rust build output
   eslint.configs.recommended,
   tseslint.configs.recommended,
   {

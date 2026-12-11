@@ -1,0 +1,13 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "local-pages",
+  "description": "05d §3.4: the shell's own pages (first run, unreachable) only. No remote URL: hub pages get their own capability at runtime in batch 2.",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    "allow-get-hub",
+    "allow-probe-hub",
+    "allow-set-hub",
+    "allow-retry-hub"
+  ]
+}

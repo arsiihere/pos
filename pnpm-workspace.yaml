@@ -2,6 +2,7 @@ packages:
   - "packages/*"
   - "apps/*"
   - "!apps/tablet" # 05b plan AD-2: own npm lockfile, built by tablet.yml
+  - "!apps/desktop" # 05d §7: Rust / Tauri, own npm lockfile, built by desktop.yml
 
 allowBuilds:
   esbuild: true
