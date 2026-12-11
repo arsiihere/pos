@@ -1191,7 +1191,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   // (alerts/DeskStrip `readyToServe`) — is read on EVERY device of a person who may take payment (the manager's phone
   // too), not only on a kiosk with a Cash desk; the desk strip, the inbox and the phone's inbox all filter by it.
   const readyRule = allowed.has('take-payment');
-  const inboxBadge = useMemo(() => inboxUnseen(snap.rows, readyRule ? deskPay : undefined), [snap.rows, readyRule, deskPay]); // ⚠️ 05 v1.0.70 QA12-12
+  const inboxBadge = useMemo(() => inboxUnseen(snap.rows, readyRule ? deskPay : undefined, device.id), [snap.rows, readyRule, deskPay, device.id]); // ⚠️ 05 v1.0.86 QA23-13: + the device // ⚠️ 05 v1.0.70 QA12-12
   // ⚠️ 05 v1.0.65 QA10-15: the inbox's Answer only on requests this person may answer
   // ⚠️ 05 v1.0.72 QA14-17: "Read only" only where the hub said can_answer false (never for a request the read missed)
   const readOnlyIds = useMemo(() => new Set(views.filter((v) => !v.can_answer).map((v) => v.alert_id)), [views]);
@@ -1598,6 +1598,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
         hasMore={cursor !== null}
         onMore={() => void loadInbox(cursor)}
         readOnly={readOnlyIds}
+        deviceId={device.id} // ⚠️ 05 v1.0.86 QA23-13
         toPay={readyRule ? deskPay : undefined} // ⚠️ QA8-13 → ⚠️ 05 v1.0.65 QA10-5: every device of a take-payment holder (the phone too)
       />
     );

@@ -75,10 +75,20 @@ function useInboxHold() {
   return { holdOrder, startHold };
 }
 
-export function inboxSections(all: readonly AlertRow[], toPay?: ReadonlySet<string> | null): InboxSections {
+/**
+ * ⚠️ 05 v1.0.86 QA23-13: THE rule — a request a cash desk person can neither answer nor withdraw: one that reached them
+ * only as a holder told of it (`set: 'informed'`, 01d's holders_informed step: "T1 · Comp from Bilal") and was not raised
+ * on this device. The list and the badge both read it (through `inboxSections`).
+ */
+export function notMineToAct(r: Pick<AlertRow, 'set' | 'raised_device_id'>, deviceId: string | null | undefined): boolean {
+  return r.set === 'informed' && (deviceId == null || r.raised_device_id !== deviceId);
+}
+
+export function inboxSections(all: readonly AlertRow[], toPay?: ReadonlySet<string> | null, deviceId?: string | null): InboxSections {
   // ⚠️ 05 v1.0.61 QA8-13 (R8-13): on a cash desk device the Ready cards follow the desk's one rule (`toPay` given);
   // a tablet / phone (undefined) lists every one, as before
-  const rows = toPay === undefined ? all : all.filter((r) => readyToServe(r, toPay));
+  // ⚠️ 05 v1.0.86 QA23-13: and a cash desk device lists no request it can't act on (`notMineToAct`)
+  const rows = toPay === undefined ? all : all.filter((r) => readyToServe(r, toPay) && !notMineToAct(r, deviceId));
   const open: AlertRow[] = [];
   const today: AlertRow[] = [];
   const groups = new Map<string, AlertRow[]>();
@@ -105,8 +115,8 @@ export function inboxSections(all: readonly AlertRow[], toPay?: ReadonlySet<stri
 
 /** ⚠️ 05 v1.0.70 QA12-12: the inbox badge — the unseen open rows the inbox LISTS (one "No one can approve", the desk's
  *  Ready rule), never every row the store holds (QA: a badge of 7 over 1 item) */
-export function inboxUnseen(all: readonly AlertRow[], toPay?: ReadonlySet<string> | null): number {
-  const s = inboxSections(all, toPay);
+export function inboxUnseen(all: readonly AlertRow[], toPay?: ReadonlySet<string> | null, deviceId?: string | null): number {
+  const s = inboxSections(all, toPay, deviceId);
   return [...s.open, ...s.today, ...s.groups.flatMap((g) => g.rows)].filter((r) => r.state === 'open' && !r.seen_by_me).length;
 }
 
@@ -155,6 +165,7 @@ export function Inbox({
   toPay,
   readOnly,
   businessDate = null,
+  deviceId,
 }: {
   rows: readonly AlertRow[];
   /**
@@ -176,6 +187,8 @@ export function Inbox({
    *  e.g. her own) are drawn read-only, never with "Answer". ⚠️ 05 v1.0.72 QA14-17: only those the hub said so — a
    *  request the read has not covered (yet) is never "Read only". Absent: as before */
   readOnly?: ReadonlySet<string>;
+  /** ⚠️ 05 v1.0.86 QA23-13: this device (a request raised here stays listed: its person can withdraw it) */
+  deviceId?: string | null;
 }) {
   // 01d v1.3 §3.13.5, §3.13.7 (dl cp7): `#/inbox?focus=alert:<id>` comes only through the URL, with no tap behind it (a
   // 9b notification, kept through the sign-in, §3.13.4). It glows that card through the tap's own arrival helper
@@ -223,7 +236,7 @@ export function Inbox({
     );
   }
 
-  const s = inboxSections(rows, toPay);
+  const s = inboxSections(rows, toPay, deviceId);
   const openRows = holdOrder(s.open);
   const todayCount = s.today.length + s.groups.reduce((n, g) => n + g.rows.length, 0);
   return (
