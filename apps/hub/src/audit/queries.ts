@@ -4,6 +4,8 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { BILL_IDENTIFIER_JSON, billIdentifierOf, seatingTablesGone, tableNamesOf } from '../billing/bill-identifier.js';
 import { hubBilling } from '../billing/defaults.js';
+import type { BillOrderType } from '../billing/commands/ensure-bill.js';
+import { deskIdentifier } from '../billing/queries/open-bills.js';
 import { defineQuery, queryRegistry, type QueryCtx } from '../queries/registry.js';
 
 // 04 §6.5 `GET /queries/audit-log` and §6.5b `GET /queries/audit-staff` over the `audit` projection (a2) and
@@ -97,6 +99,12 @@ const ITEM_FACTS = `SELECT ol.order_item_id, ol.name, ol.units, ol.removed_units
   FROM json_each(@ids) j JOIN order_lines ol ON ol.order_item_id = j.value`;
 /** ⚠️ 05 v1.0.81 QA21-9: the rows that name their line's item (`item_name`, additive) */
 const ITEM_ACTIONS: ReadonlySet<string> = new Set(['item_voided', 'item_removed', 'item_moved_to_stock', 'line_comped', 'comp_removed']);
+// ⚠️ 05 v1.0.84 QA22-11 (NIT): an unpaid hand-over row (subject: the order) names its token ("Token 3"), never "—" —
+// the order's own identifier facts, one statement when the page has one (by primary key)
+const ORDER_FACTS = `SELECT o.order_id, o.order_type, o.token, o.car_number, o.car_type, o.business_date
+  FROM json_each(@ids) j JOIN orders o ON o.order_id = j.value`;
+/** ⚠️ 05 v1.0.84 QA22-11: the rows that name their order's bill identifier (`bill_identifier`, additive) */
+const ORDER_ID_ACTIONS: ReadonlySet<string> = new Set(['unpaid_handover_requested', 'unpaid_handover_answered', 'unpaid_handover_approved']);
 const NOTE_TEXTS = `SELECT t.subject_id AS note_id, t.text FROM json_each(@ids) j JOIN bill_texts t ON t.subject_id = j.value AND t.field = 'note'`;
 const BILL_FACTS = `SELECT j.value AS bill_id, ${BILL_IDENTIFIER_JSON('j.value')} AS facts FROM json_each(@ids) j`;
 // The upper end is the row-value cursor; with no cursor it is (to, 0), which equals recorded_at < to because event seq starts at 1.
@@ -299,7 +307,13 @@ function auditLog(ctx: QueryCtx, q: AuditLogQuery): { data: unknown; meta: unkno
     const id = (JSON.parse(row.detail_json) as { order_item_id?: unknown }).order_item_id;
     return typeof id === 'string' ? id : null;
   };
-  const lineIds = [...new Set(page.map(lineIdOf).filter((x): x is string => x !== null))];
+  // ⚠️ 05 v1.0.84 QA22-13: a return row's lines (`detail.lines`) — named in the same statement
+  const returnLinesOf = (row: Row): Array<{ order_item_id: string; units: number }> => {
+    if (row.action !== 'bill_items_returned') return [];
+    const ls = (JSON.parse(row.detail_json) as { lines?: unknown }).lines;
+    return Array.isArray(ls) ? ls.filter((l): l is { order_item_id: string; units: number } => typeof l === 'object' && l !== null && typeof (l as { order_item_id?: unknown }).order_item_id === 'string' && typeof (l as { units?: unknown }).units === 'number') : [];
+  };
+  const lineIds = [...new Set([...page.map(lineIdOf).filter((x): x is string => x !== null), ...page.flatMap((r) => returnLinesOf(r).map((l) => l.order_item_id))])];
   const lines =
     lineIds.length === 0
       ? new Map<string, { name: string; units: number; removed_units: number; removed_minor: number; refundable_minor: number }>()
@@ -312,6 +326,16 @@ function auditLog(ctx: QueryCtx, q: AuditLogQuery): { data: unknown; meta: unkno
     return units === l.removed_units ? l.removed_minor : Math.round((l.refundable_minor * units) / l.units);
   };
   const today = ctx.state.business_day?.business_date ?? null;
+  // ⚠️ 05 v1.0.84 QA22-11: the page's unpaid hand-over orders — their identifier (1 statement when the page has one)
+  const orderIdOf = (row: Row): string | null => (ORDER_ID_ACTIONS.has(row.action) && row.subject_type === 'order' ? row.subject_id : null);
+  const orderIds = [...new Set(page.map(orderIdOf).filter((x): x is string => x !== null))];
+  type OrderFacts = { order_id: string; order_type: BillOrderType; token: number | null; car_number: string | null; car_type: string | null; business_date: string };
+  const orderFacts = orderIds.length === 0 ? new Map<string, OrderFacts>() : new Map((ctx.db.prepare(ORDER_FACTS).all({ ids: JSON.stringify(orderIds) }) as OrderFacts[]).map((o) => [o.order_id, o]));
+  const orderIdentifier = (row: Row): string | null => {
+    const o = orderFacts.get(orderIdOf(row) ?? '');
+    if (o === undefined || o.order_type === 'dine_in') return null;
+    return deskIdentifier({ order_type: o.order_type, table_ids: [], root: o }, nameOf, today) || null;
+  };
   // §6.5 AuditEntryView: the row as stored (detail_json included) plus actor_name, approver_name, table_name;
   // ⚠️ 05 v1.0.47 QA-12: + device_name, bill_identifier
   const entries = page.map((row) => ({
@@ -321,7 +345,7 @@ function auditLog(ctx: QueryCtx, q: AuditLogQuery): { data: unknown; meta: unkno
     // ⚠️ 05 v1.0.80 QA19-30: a cleaned seating's bill → the tables the act recorded (the discount's "T4 + T5"), never "T4"
     bill_identifier:
       row.subject_type !== 'bill'
-        ? null
+        ? orderIdentifier(row) // ⚠️ 05 v1.0.84 QA22-11: an unpaid hand-over row's order ("#3"); null on every other row
         : row.table_code !== null && seatingTablesGone(facts.get(row.subject_id) ?? null)
           ? row.table_code
           : billIdentifierOf(facts.get(row.subject_id) ?? null, nameOf, today),
@@ -334,6 +358,8 @@ function auditLog(ctx: QueryCtx, q: AuditLogQuery): { data: unknown; meta: unkno
     // removal's value in `amount_minor` (stored null: ItemRemoved carries units only)
     item_name: ((id) => (id === null ? null : (lines.get(id)?.name ?? null)))(lineIdOf(row)),
     amount_minor: removedValue(row),
+    // ⚠️ 05 v1.0.84 QA22-13: additive — a return row's items by name and units (null on every other row)
+    return_items: row.action === 'bill_items_returned' ? returnLinesOf(row).map((l) => ({ name: lines.get(l.order_item_id)?.name ?? null, units: l.units })) : null,
     // ⚠️ 05 v1.0.62 QA9-3 (R9-3): a sign-off names the difference it signed (Extra / Short by the sign, the reason, the
     // note); null on every other row (additive). ⚠️ 05 v1.0.65 QA10-18 (R10-18): + `counted_at`, the count's time (the
     // difference is stamped when it was counted, never at the approval)

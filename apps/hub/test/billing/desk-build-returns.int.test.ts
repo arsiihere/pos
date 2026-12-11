@@ -234,6 +234,24 @@ describe('[05 v1.0.47 QA-14, F44] the return card names what comes back', () => 
   });
 });
 
+// ⚠️ 05 v1.0.84 QA22-13: the Money trail's Returns row named only the table ("Returns T7 Rs 1,682"); the audit row now
+// carries its items by name and units (`return_items`, additive), as a void row carries `item_name`.
+describe('[05 v1.0.84 QA22-13] an audit return row names its items and units', () => {
+  it('return 1 Karahi + 2 Roti → return_items [{Karahi, 1}, {Roti, 2}]; every other row null', async () => {
+    await start();
+    const b = await closedT7();
+    await approvedReturn(b.invoice_id, [{ order_item_id: b.lines.karahi, units: 1 }, { order_item_id: b.lines.roti, units: 2 }]);
+    const res = await hub.app.inject({ method: 'GET', url: `/queries/audit-log?from=${hub.clock.branchNow() - 86_400_000}&to=${hub.clock.branchNow() + 1}`, headers: { authorization: `Bearer ${manager.token}`, 'x-session-token': manager.sessionToken } });
+    expect(res.statusCode, res.body).toBe(200);
+    const entries = (res.json() as { data: { entries: Array<{ action: string; return_items?: unknown }> } }).data.entries;
+    expect(entries.find((e) => e.action === 'bill_items_returned')!.return_items).toEqual([
+      { name: 'Karahi', units: 1 },
+      { name: 'Roti', units: 2 },
+    ]);
+    expect(entries.filter((e) => e.action !== 'bill_items_returned').every((e) => e.return_items === null)).toBe(true);
+  });
+});
+
 describe('[05 v1.0.41 DB-12 #65z] T7 cash: return 1 Paye → credit Rs 1,682 → cash back from the cashier\'s drawer', () => {
   it('Rs 6,624 cash; return 1 Paye (Rs 1,450) → new total Rs 4,942 → credit / give back Rs 1,682; the bill stays CLOSED', async () => {
     await start();
