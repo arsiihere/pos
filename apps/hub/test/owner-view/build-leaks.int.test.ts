@@ -6,14 +6,14 @@ import { OwnerDaySchemaV1 } from '@pos/events';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { TestHub } from '../helpers/test-hub';
 import { takeawayOrder } from '../voids/fixtures';
-import { build, closeDay, closeShift, on, openShift, plainTotals, put, sessionId, STAFF, startOwnerHub, today, zReport } from './fixtures';
+import { build, closeDay, type Draft, closeShift, on, openShift, plainTotals, put, sessionId, STAFF, startOwnerHub, today, zReport } from './fixtures';
 
 let hub: TestHub;
 afterEach(async () => {
   await hub?.close();
 });
 
-const OI = (order_id: string, event_type: string, payload: Record<string, unknown>) => ({ stream_type: 'order', stream_id: order_id, event_type, payload });
+const OI = (order_id: string, event_type: string, payload: Record<string, unknown>): Draft => ({ stream_type: 'order', stream_id: order_id, event_type, payload });
 const unitPrice = (line: string) => hub.deps.db.prepare('SELECT unit_price_minor FROM order_lines WHERE order_item_id = ?').pluck().get(line) as number;
 
 /** The 05 patch test's day (T27): a discounted, paid bill B1 reopened; B2 with a partial return; SH1 short by Rs 10. */

@@ -8,7 +8,7 @@ import { loadReportInput } from '../../src/billing/queries/reports';
 import { branchConfig } from '../../src/sync/branch-config-holder';
 import { appendOrder, parkingOrder, takeawayOrder } from '../billing/fixtures';
 import type { TestHub } from '../helpers/test-hub';
-import { build, closeDay, put, sale, sessionId, STAFF, startOwnerHub, today } from './fixtures';
+import { build, closeDay, type Draft, put, sale, sessionId, STAFF, startOwnerHub, today } from './fixtures';
 
 let hub: TestHub;
 afterEach(async () => {
@@ -16,7 +16,7 @@ afterEach(async () => {
 });
 
 const SECRETS = ['VOID-NOTE-7731', 'COMP-NOTE-4410', 'WASTE-NOTE-9902', 'LEB 1234', 'LEB1234', 'leb1234', 'Ayesha Siddiqui', '03001234567', '1234', '35202-1234567-1', '3520212345671'];
-const OI = (order_id: string, event_type: string, payload: Record<string, unknown>) => ({ stream_type: 'order', stream_id: order_id, event_type, payload });
+const OI = (order_id: string, event_type: string, payload: Record<string, unknown>): Draft => ({ stream_type: 'order', stream_id: order_id, event_type, payload });
 
 function privateDay(): { open: string[] } {
   const parking = parkingOrder(hub, { car_number: 'LEB 1234', prefix: 'PV' });
