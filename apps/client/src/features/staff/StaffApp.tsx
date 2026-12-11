@@ -80,7 +80,7 @@ import { AuditLog } from '../audit/AuditLog';
 import { createDevicesApi } from '../devices/api';
 import { DeviceList } from '../devices/DeviceList';
 import { checkTarget } from '../alerts/deeplink-check';
-import { tapAlert } from '../alerts/deeplink-tap';
+import { canAnswer as canAnswerRow, tapAlert } from '../alerts/deeplink-tap';
 import { dropHandover } from './orders/preload';
 import type { OrdersCatchUp } from './orders/contracts';
 import { LiveRegion } from '../alerts/LiveRegion';
@@ -1391,7 +1391,34 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   // 01d v1.3 §3.13.2: every tappable surface (Inbox cards, requests-to-answer rows, banners, the call banner) goes
   // through the one tap rule: no target → today's tap (seen, then the AnswerSheet / NoticeSheet over the current
   // screen, §8.1); a target → the open check, then the place or the toast
-  const tap = (row: AlertRow | RequestView, source: 'banner' | 'list' = 'list') => {
+  /**
+   * ⚠️ 01d v1.3.36 QA23-3: may the signed-in person answer `alert_id` here — the hub's requests-to-answer row says so
+   * (`can_answer`), or the row the store holds carries the signed-in view's answers. One rule for every surface.
+   */
+  const answerableRow = (alert_id: string): AlertRow | RequestView | null => {
+    const view = views.find((v) => v.alert_id === alert_id);
+    if (view !== undefined && view.state !== 'closed' && view.can_answer === true) return view;
+    const row = held.get(alert_id);
+    return row !== undefined && row.state === 'open' && canAnswerRow(row) ? row : null;
+  };
+  // the floor and the sheet's waiting box answer on the approver's own device only — never the cashier kiosk (02a
+  // DN-G18, owner ruling C-3: the kiosk lists waiting approvals as information)
+  const ownDevice = device.type !== 'cashier_kiosk';
+  const answerHere = {
+    can: (alert_id: string) => ownDevice && me !== null && answerableRow(alert_id) !== null,
+    open: (alert_id: string) => {
+      const row = !ownDevice || me === null ? null : answerableRow(alert_id);
+      if (row === null) return false;
+      seenHere(row);
+      openSheet(row);
+      return true;
+    },
+  };
+  const tap = (given: AlertRow | RequestView, source: 'banner' | 'list' = 'list') => {
+    // ⚠️ 01d v1.3.36 QA23-3: a card whose row carries no answers (a lock-only view) while the hub lists the request as
+    // answerable by this person is answerable (rule 4: Approve / Reject on top) — the same rule as answerHere
+    const listed = answerableRow(given.alert_id);
+    const row: AlertRow | RequestView = listed !== null && !canAnswerRow(given) ? { ...given, can_answer: true } : given;
     tapGen.current += 1;
     const gen = tapGen.current;
     const session = sessionGen.current;
@@ -2005,6 +2032,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     // BUG-5 (02b v1.0.30 §8): a fresh catch-up when contact the hub sends this device is missing
     resync: () => conn.resync(),
     keptUnsent, // ⚠️ 02a v1.1.23 DN-74
+    answerHere, // ⚠️ 01d v1.3.36 QA23-3
   };
   voidShell.current = shell;
   // IR-11: the late cards read every alert row the page holds, open and closed (a slip closed without ItemsReleased)

@@ -70,6 +70,13 @@ export interface Shell {
    * "<table>'s order isn't sent · Open" and the tile's "1 order not sent"; null / absent = none
    */
   keptUnsent?: KeptUnsent | null;
+  /**
+   * ⚠️ 01d v1.3.36 QA23-3: the one rule "may this person answer this request here" — the hub's requests-to-answer row
+   * (`can_answer`) or the signed-in view's answers — and its Approve / Reject (AnswerSheet over the current screen).
+   * Every surface that shows a waiting request on the approver's own device uses it: the card's Open, the line's waiting
+   * box (comp, void) and Floor now's "… waiting" row. Absent: nothing to answer here (tests, older shells).
+   */
+  answerHere?: { can(alert_id: string): boolean; open(alert_id: string): boolean };
 }
 
 /**

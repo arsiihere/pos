@@ -33,6 +33,7 @@ export function CompWaiting({ line, onChanged }: CompWaitingProps) {
   }, [alertId, store, shell.api]);
   if (waiting === null) return null;
   const mine = store.isMine(waiting.alert_id);
+  const answerable = !mine && shell.answerHere?.can(waiting.alert_id) === true;
   const withdraw = async () => {
     if (busy) return;
     setBusy(true);
@@ -63,11 +64,18 @@ export function CompWaiting({ line, onChanged }: CompWaitingProps) {
           <b>{title}</b>
           <small dir="auto">{sub}</small>
         </div>
-        {mine && (
+        {mine ? (
           <button type="button" className="btn btn--tone c-brand" disabled={busy} onClick={() => void withdraw()}>
             <Ico name="undo" />
             {t('comp.withdraw')}
           </button>
+        ) : (
+          // ⚠️ 01d v1.3.36 QA23-3: on the approver's own device the waiting box answers the request (Approve / Reject)
+          answerable && (
+            <button type="button" className="btn btn--tone c-brand" onClick={() => shell.answerHere?.open(waiting.alert_id)}>
+              {t('alerts.answer')}
+            </button>
+          )
         )}
       </div>
     </div>
