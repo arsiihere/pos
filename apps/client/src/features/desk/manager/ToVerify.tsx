@@ -102,7 +102,9 @@ export function ToVerify(p: ReportProps) {
                         <Tm>{clockText(r.recorded_at, p.utcOffsetMs)}</Tm>
                       </td>
                       <td dir="ltr">
-                        <b>{idName(r.identifier)}</b>
+                        {/* ⚠️ 05 v1.0.84 QA22-10: the earlier day's date is said once — "Token 2 · from 11 Dec", never
+                            "Token 2 2026-12-11 · from 11 Dec" (the identifier's own date dropped when "from" names it) */}
+                        <b>{idName(r.from_business_date !== undefined && r.identifier.endsWith(` ${r.from_business_date}`) ? r.identifier.slice(0, -(r.from_business_date.length + 1)) : r.identifier)}</b>
                         {r.from_business_date !== undefined && (
                           <small className="dk-ver-from">
                             {' · '}

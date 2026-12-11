@@ -165,7 +165,7 @@ describe('[05 §8 Reports, §6] Today so far (frame XReport)', () => {
       ['Net after credits', 'Rs 453,717', 'so far today'],
       // ⚠️ 05 v1.0.37 §6 (6) (BUG-20): Bills (customer bills) with the invoices named under it
       ['Bills', '86', '86 invoices · 1 credit note'],
-      ['Average bill', 'Rs 5,248', 'net sales ÷ bills (a bill refunded in full is left out; a split bill counts once)'],
+      ['Average bill', 'Rs 5,248', 'net sales ÷ bills (every paid bill, Rs 0 and refunded ones too; a split bill counts once)'],
       ['Fiscal', '3 waiting', '83 accepted · 0 not accepted'],
     ]);
   });
@@ -175,7 +175,7 @@ describe('[05 §8 Reports, §6] Today so far (frame XReport)', () => {
     const v = await show(setup({ x: { ok: true, data: { report: { ...base, sales: { ...base.sales, invoice_count: 6 }, bills: { count: 5, average_minor: 100_000 } }, staff_names: NAMES } } }));
     const kpis = [...v.container.querySelectorAll('.b5-kpi')].map((k) => [k.querySelector('span')?.textContent, k.querySelector('b')?.textContent, k.querySelector('small')?.textContent]);
     expect(kpis[1]).toEqual(['Bills', '5', '6 invoices · 1 credit note']);
-    expect(kpis[2]).toEqual(['Average bill', 'Rs 1,000', 'net sales ÷ bills (a bill refunded in full is left out; a split bill counts once)']);
+    expect(kpis[2]).toEqual(['Average bill', 'Rs 1,000', 'net sales ÷ bills (every paid bill, Rs 0 and refunded ones too; a split bill counts once)']);
     // ⚠️ 05 v1.0.73 QA15-16: the line states the formula the figure uses (net of returns; a bill refunded in full is not in the divisor)
     expect(v.container.querySelector('.b5-kpis')?.textContent).not.toContain('Invoices');
   });

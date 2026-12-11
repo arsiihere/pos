@@ -2,6 +2,7 @@ import { waiterLate, type TableState } from '@pos/domain';
 import type { AlertCard, AlertLock } from '@pos/events';
 import type { MapPerson, MapTile, TableMapBody } from '../contracts';
 import { paidState } from '../paid-state';
+import { tileFace } from './FloorTile';
 
 // 02a v1.1.6 §8 Table map (21b): the map's pure rules. What the screen shows comes from here so the components stay
 // thin: sections (zones in setup order, then No zone, then Archived tables), Mine, the zone heading's assignee (Q-25),
@@ -203,6 +204,9 @@ export interface NeedsItem {
   /** ⚠️ DN-G3 (02a v1.1.13 TQ1-3 `food_pending`): a paid seating's one row reads "Paid · food coming · n items" until
    *  every item is served, then "To clean" — the same row (kind `clean`, one per seating, QA7-23) */
   food?: boolean;
+  /** ⚠️ 02a v1.1.30 DN-93 (QA22-5): a paid seating whose face reads "With you": its rounds still cooking — the row reads
+   *  "With you · serve now" / "With you · 1 round cooking", as the tile (FloorTile `withYouText`) */
+  with_you?: number;
   /** ⚠️ DN-G3: late — the promise it was due at; naan — when the karahi lands (Unix ms) */
   at?: number | null;
   /** ⚠️ DN-G18: approval — the request's kind (void / comp / discount); information only */
@@ -278,7 +282,14 @@ export function needsYou(o: {
   const ready = (t: MapTile) => t.ready_lines ?? 0;
   // the paid seating's row: "Paid · food coming · n items" while food is pending (food_pending), else "To clean"
   // ⚠️ 02a v1.1.18 DN-47: from THE paid-state rule ("Paid · N coming" / "To clean")
+  // ⚠️ 02a v1.1.30 DN-93 (QA22-5): the row says what the tile's face says (FloorTile `tileFace`, THE table state) —
+  // "With you · serve now" after a hand-over (never "Paid · 3 coming"), Late / Food ready as their rows (one row per
+  // seating, DN-77), else "Paid · N coming" / "To clean"
   const paid = (t: MapTile, extra: Partial<NeedsItem> = {}) => {
+    const face = tileFace(t, o.nowMs);
+    if (face.kind === 'late') return add(t, 'late', { ...extra, minutes: tileLateMin(t, o.nowMs), at: t.late_promise_ms !== undefined ? t.late_promise_ms : (t.next_promise_ms ?? null) });
+    if (face.kind === 'ready') return add(t, 'ready', { ...extra, count: t.ready_units ?? t.ready_lines ?? 0 });
+    if (face.kind === 'with_you') return add(t, 'clean', { ...extra, food: true, with_you: t.cooking_rounds ?? 0 });
     const p = paidState(t);
     add(t, 'clean', p?.kind === 'coming' ? { ...extra, food: true, count: p.n } : extra);
   };

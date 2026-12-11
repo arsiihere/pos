@@ -7,6 +7,7 @@
 // matched in memory (desk-search.ts), then the page is cut (F §6.3 cursor, limit ≤ 50). The phone is never sent: only
 // `phone_last4`.
 import { REPRINT_COUNT_SQL } from '../commands/print-docs.js';
+import { ZERO_CLOSE_OF_SHIFT } from './shift.js';
 import { billCodeOf, DomainError } from '@pos/domain';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -54,7 +55,11 @@ SELECT b.bill_id, b.scope, b.seating_id, b.order_type, b.state, b.opened_at, b.c
                    THEN EXISTS (SELECT 1 FROM bill_print_jobs bj JOIN print_jobs pj ON pj.job_id = bj.job_id
                                  WHERE bj.bill_id = i.bill_id AND bj.doc_kind = 'receipt' AND bj.ref_id = i.invoice_id AND pj.acked_at IS NOT NULL) ELSE 1 END,
                  'mine', EXISTS (SELECT 1 FROM bill_payments p JOIN shifts sh ON sh.shift_id = p.shift_id
-                                  WHERE p.invoice_id = i.invoice_id AND p.direction = 'in' AND sh.staff_id = @me AND sh.state = 'open'),
+                                  WHERE p.invoice_id = i.invoice_id AND p.direction = 'in' AND sh.staff_id = @me AND sh.state = 'open')
+                         -- ⚠️ 05 v1.0.84 QA22-12: a Rs 0 close of mine, no payment in, in my open shift
+                         OR EXISTS (SELECT 1 FROM shifts sh WHERE sh.staff_id = @me AND sh.state = 'open' AND ${ZERO_CLOSE_OF_SHIFT('i', 'sh')}),
+                 -- ⚠️ 05 v1.0.84 QA22-2: this receipt's own reprints (its receipt print jobs less the original, never below 0)
+                 'reprint_count', MAX(0, (SELECT COUNT(*) FROM bill_print_jobs bj WHERE bj.bill_id = i.bill_id AND bj.doc_kind = 'receipt' AND bj.ref_id = i.invoice_id) - 1),
                  -- ⚠️ 05 v1.0.57 P2 (R6-3): who took the invoice's money, each with their own amount, in the order they took it
                  'payers', json((SELECT json_group_array(json_object('staff_id', y.taken_by_staff_id, 'amount', y.amount, 'mine', y.mine)) FROM (
                     SELECT p.taken_by_staff_id, SUM(CASE p.direction WHEN 'in' THEN p.amount_minor ELSE -p.amount_minor END) AS amount,
@@ -83,8 +88,11 @@ SELECT b.bill_id, b.scope, b.seating_id, b.order_type, b.state, b.opened_at, b.c
        COALESCE((SELECT SUM(p.amount_minor) FROM bill_payments p JOIN payment_verifications v ON v.payment_id = p.payment_id
                  WHERE p.bill_id = b.bill_id AND p.removed_at IS NULL AND v.outcome = 'not_received'), 0) AS not_received_minor,
        -- ⚠️ 05 v1.0.48 QB-11 (R2-19): a live payment in of this bill taken in the caller's open shift (shift=mine)
-       EXISTS (SELECT 1 FROM bill_payments p JOIN shifts sh ON sh.shift_id = p.shift_id
-                WHERE p.bill_id = b.bill_id AND p.removed_at IS NULL AND p.direction = 'in' AND sh.staff_id = @me AND sh.state = 'open') AS in_my_shift
+       (EXISTS (SELECT 1 FROM bill_payments p JOIN shifts sh ON sh.shift_id = p.shift_id
+                WHERE p.bill_id = b.bill_id AND p.removed_at IS NULL AND p.direction = 'in' AND sh.staff_id = @me AND sh.state = 'open')
+        -- ⚠️ 05 v1.0.84 QA22-12: a Rs 0 close of mine (no payment in) in my open shift
+        OR EXISTS (SELECT 1 FROM invoices z JOIN shifts sh ON sh.staff_id = @me AND sh.state = 'open'
+                    WHERE z.bill_id = b.bill_id AND z.series = 'sale' AND z.credited_by IS NULL AND ${ZERO_CLOSE_OF_SHIFT('z', 'sh')})) AS in_my_shift
 FROM bills b LEFT JOIN seatings s ON s.seating_id = b.seating_id
 WHERE b.absorbed_into IS NULL
   -- ⚠️ 05 v1.0.83 QA21-F2c: this business day's invoices — its date AND issued since its opening (two days can share a date)
@@ -148,6 +156,8 @@ export interface BillsTodayInvoice {
   /** ⚠️ 05 v1.0.81 QA21-5 (additive, R29): its receipt was queued and no copy reached paper yet — the Paid row's "Not
    *  printed" mark; absent once a copy printed (or with no receipt job: no printer) */
   receipt_not_printed?: true;
+  /** ⚠️ 05 v1.0.84 QA22-2 (additive, R29): this receipt's own reprints — the next copy is DUPLICATE #(n + 1), as its paper */
+  reprint_count: number;
 }
 
 /** §6.2b one row; `bill_id` null for a projected bill (no `bills` row yet), opened by `seating_id` / `order_id`. */
@@ -251,7 +261,7 @@ export function billsToday(ctx: QueryCtx, q: z.infer<typeof BillsTodayQuery>): {
   const myFloors = staffId === null ? [] : ctx.directory.floorsOf(staffId);
   const methodsOf = (d: DetailRow | undefined) =>
     d === undefined ? [] : (JSON.parse(d.methods) as Array<{ mode_id: string; amount_minor: number }>).map((m) => ({ mode_id: m.mode_id, name: modeName.get(m.mode_id) ?? m.mode_id, amount_minor: m.amount_minor }));
-  type RawInvoice = { invoice_id: string; invoice_ref: string; fiscal_number: string | null; split_no: number; total_minor: number; issued_at: number; closed_by: string; mode_ids: string[]; mine: number; receipt_printed: number; payers: Array<{ staff_id: string; amount: number; mine: number }> };
+  type RawInvoice = { invoice_id: string; invoice_ref: string; fiscal_number: string | null; split_no: number; total_minor: number; issued_at: number; closed_by: string; mode_ids: string[]; mine: number; receipt_printed: number; reprint_count: number; payers: Array<{ staff_id: string; amount: number; mine: number }> };
   const nameOfStaff = (id: string) => ctx.directory.get(id)?.display_name ?? null;
   const invoicesOf = (d: DetailRow | undefined): BillsTodayInvoice[] =>
     d === undefined
@@ -269,6 +279,7 @@ export function billsToday(ctx: QueryCtx, q: z.infer<typeof BillsTodayQuery>): {
           methods: i.mode_ids.map((mode_id) => ({ mode_id, name: modeName.get(mode_id) ?? mode_id })),
           mine: i.mine === 1,
           ...(i.receipt_printed === 0 ? { receipt_not_printed: true as const } : {}), // ⚠️ 05 v1.0.81 QA21-5
+          reprint_count: i.reprint_count, // ⚠️ 05 v1.0.84 QA22-2: per receipt (the paper's DUPLICATE #n − 1)
         }));
   const takerOf = (d: DetailRow | undefined) => (d?.taken_by == null ? null : (ctx.directory.get(d.taken_by)?.display_name ?? null));
   const refsOf = (invoices: readonly BillsTodayInvoice[]) => invoices.flatMap((i) => [i.invoice_ref, ...(i.fiscal_number === null ? [] : [i.fiscal_number])]);

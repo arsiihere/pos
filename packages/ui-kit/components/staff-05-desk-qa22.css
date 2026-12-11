@@ -1,0 +1,7 @@
+/* ⚠️ 05 v1.0.84 QA22-8: on a phone (≤ 720 px) Close the day's side figures (Today so far, 480 px wide) stack under the
+   checklist. Beside it they left the checklist 0 px wide and lay over its rows, so a row's "Carry to tomorrow" sat under
+   the card whenever the title ran to a second line ("Close the day · 12 Dec · DR-0003"). A counter is unchanged. */
+@media (max-width: 720px) {
+  .dk-root.dk-mgr > .dk-page:has(> .dk-side.dk-u3-side480) { flex-direction: column; }
+  .dk-root.dk-mgr > .dk-page > .dk-side.dk-u3-side480 { width: auto; padding-top: 0; }
+}

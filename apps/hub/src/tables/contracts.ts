@@ -92,6 +92,9 @@ export interface TileMarks {
   handed_units?: number;
   /** ⚠️ 02a v1.1.20 DN-58 (QA14-14): the seating's bill was returned in full (05's reader); a reader that leaves it out adds false */
   refunded?: boolean;
+  /** ⚠️ 02a v1.1.30 DN-93 (QA22-5): live units of the seating's unserved food lines that were returned (refunded) — not
+   *  coming; `unserved_count` leaves them out (05's reader); a reader that leaves it out adds 0 */
+  refunded_unserved?: number;
 }
 
 /**

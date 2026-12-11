@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { dt, DtText, TText } from './i18n';
 import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
-import { billLabel } from '../../i18n/token-label';
+import { billLabel, withShortDate } from '../../i18n/token-label';
 import { Chip, Ico, Kbd, Money, Num, Rs, Sec, Tm } from './parts';
 import { ageClass, ageOf, groupRows, isLongId, toPayCount, isPlate, partPaid, placeNumber, type AgeKind } from './model';
 import type { DeskRow } from './data/types';
@@ -33,7 +33,8 @@ export function IdBadge({ r }: { r: Pick<DeskRow, 'order_type' | 'identifier'> }
 
 /** the hub writes a token "#12" and a parking key "PARKING LEA 4471 SEDAN" (open-bills `deskIdentifier`); the desk badge
  *  and title show "12" and the plate "LEA 4471" (frames DeskHome, PaidToday; build-shots A-4) */
-export const shownId = (identifier: string) => plateOf(identifier).replace(/^#/, '');
+// ⚠️ 05 v1.0.84 QA22-10: an earlier day's token "7 · 11 Dec", never "7 2026-12-11"
+export const shownId = (identifier: string) => withShortDate(plateOf(identifier)).replace(/^#/, '');
 /** the plate of the hub's parking label "PARKING LEA 4471 SEDAN" → "LEA 4471"; any other identifier as it is */
 export const plateOf = (identifier: string) => identifier.replace(/^PARKING\s+(.*?)\s*\S+$/, '$1');
 /** ⚠️ 05 v1.0.55 QA5-18 (R5-18): a bill's name in a list (the manager's phone, To verify, day close, Today so far) —

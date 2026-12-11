@@ -1,4 +1,5 @@
 import { defaultBillingSettings } from '@pos/events';
+import { withShortDate } from '../../i18n/token-label';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { HubError } from '../../api/hub-admin';
 import { t } from '../../i18n';
@@ -615,9 +616,9 @@ export function BillScreen({ billRef, onBack }: { billRef: BillRef; onBack: () =
       <button type="button" className="btn btn--icon" aria-label={t('billing.nav')} onClick={onBack}>
         <Ico name="back" />
       </button>
-      <span className="tcode">{bill.identifier}</span>
+      <span className="tcode">{withShortDate(bill.identifier)}</span>
       <div className="b5-bh__t">
-        <h1>{bill.identifier}</h1>
+        <h1>{withShortDate(bill.identifier)}</h1>
         <div className="b5-bh__m">
           {states.map((s) => (
             <span key={s.key} className={`st ${s.tone} st--lg`}>

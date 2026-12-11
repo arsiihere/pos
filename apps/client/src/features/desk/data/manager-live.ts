@@ -8,7 +8,8 @@ import type { XReportView, ZReportView } from '../../billing/contracts';
 import { DESK_STRINGS } from '../strings.gen';
 import { majorOf, minorOf } from '../format';
 import { liveDesk } from './live';
-import type { ByMode, ClosedDayRow, DayCheck, ManagerData, ShiftData, TodayView, TrailKind, TrailRow } from './manager-types';
+import type { ByMode, ClosedDayRow, DayCheck, ManagerData, ShiftData, TodayView, TrailDay, TrailKind, TrailRow } from './manager-types';
+import { sharedNo } from '../../audit/days';
 import type { HubResult } from './types';
 
 // 05 v1.0.43 DU-20 – DU-24 (PHASE 2): My shift and Manager tools over the hub — lane-05/desk-build's billing api
@@ -146,10 +147,24 @@ function notReceivedText(e: AuditEntryView, key: string | null): string {
   return [e.after_close === true ? t('desk.trail.after_close') : null, reason, e.note_text ?? null].filter((x): x is string => x !== null && x !== '').join(' · ');
 }
 
-/** ⚠️ 05 v1.0.81 QA21-9: a void row's bill text with its item and units ("T4 · 1 × Malai Boti"); any other row as given */
+/** ⚠️ 05 v1.0.84 QA22-13: the item rows of the trail — a void, a free item (and its undo) and a return */
+const ITEM_ROWS: ReadonlySet<string> = new Set(['item_voided', 'line_comped', 'comp_removed', 'bill_items_returned']);
+
+/**
+ * ⚠️ 05 v1.0.81 QA21-9: a void row's bill text with its item and units ("T4 · 1 × Malai Boti"); any other row as given.
+ * ⚠️ 05 v1.0.84 QA22-13: a free item row too ("T1 · 1 × Halwa Puri"), and a return its items ("T7 · 1 × Karahi, 2 × Roti")
+ */
 function voidItem(e: AuditEntryView, d: Record<string, unknown>, bill: string | null): string | null {
-  if (e.action !== 'item_voided' || e.item_name == null) return bill;
-  const what = typeof d['units'] === 'number' ? `${d['units']} × ${e.item_name}` : e.item_name;
+  if (!ITEM_ROWS.has(e.action)) return bill;
+  const what =
+    e.action === 'bill_items_returned'
+      ? (e.return_items ?? []).filter((l) => l.name !== null).map((l) => `${l.units} × ${l.name}`).join(', ')
+      : e.item_name == null
+        ? ''
+        : typeof d['units'] === 'number'
+          ? `${d['units']} × ${e.item_name}`
+          : e.item_name;
+  if (what === '') return bill;
   return bill === null ? what : `${bill} · ${what}`;
 }
 
@@ -282,7 +297,9 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
     const zr = z.data.data.reports.find((y) => day.z_no === null || y.z_no === day.z_no) ?? z.data.data.reports[0];
     if (zr === undefined) return x;
     const v = viewOf(zr.report, zr.staff_names, null, null);
-    return v.ok ? ok({ ...v.data, open: { due_minor: 0, rows: [] }, closed: { business_date: zr.business_date, z_no: zr.z_no } }) : v;
+    // ⚠️ 05 v1.0.84 QA22-8: another close on the same date → every label of this day names its DR number
+    const shared = z.data.data.reports.some((y) => y.z_no !== zr.z_no);
+    return v.ok ? ok({ ...v.data, open: { due_minor: 0, rows: [] }, closed: { business_date: zr.business_date, z_no: zr.z_no, ...(shared ? { shared } : {}) } }) : v;
   };
   return {
     today,
@@ -350,6 +367,16 @@ export function liveManager(d: ManagerLiveDeps): ManagerData {
       } else for (const r of rows) if (r.to != null) r.to = null;
       // newest first, as the frame lists them
       return ok(rows.sort((a, b) => b.at - a.at));
+    },
+    // ⚠️ 05 v1.0.84 QA22-14: the trail's day for its subtitle — 1 read (the same business day the trail reads)
+    async trailDay(): Promise<HubResult<TrailDay | null>> {
+      if (d.trail === undefined || !d.trail.allowed()) return ok(null);
+      const b = await api.businessDay();
+      if (!b.ok) return b;
+      const day = b.data.day;
+      if (day === null) return ok(null);
+      const z_no = sharedNo(day);
+      return ok({ business_date: day.business_date, closed: day.closed_at !== null, ...(z_no === undefined ? {} : { z_no }) });
     },
     moneyFlags: () => api.moneyFlags(),
     async dayCheck() {

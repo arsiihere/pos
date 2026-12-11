@@ -234,6 +234,24 @@ describe('[05 v1.0.47 QA-14, F44] the return card names what comes back', () => 
   });
 });
 
+// ⚠️ 05 v1.0.84 QA22-13: the Money trail's Returns row named only the table ("Returns T7 Rs 1,682"); the audit row now
+// carries its items by name and units (`return_items`, additive), as a void row carries `item_name`.
+describe('[05 v1.0.84 QA22-13] an audit return row names its items and units', () => {
+  it('return 1 Karahi + 2 Roti → return_items [{Karahi, 1}, {Roti, 2}]; every other row null', async () => {
+    await start();
+    const b = await closedT7();
+    await approvedReturn(b.invoice_id, [{ order_item_id: b.lines.karahi, units: 1 }, { order_item_id: b.lines.roti, units: 2 }]);
+    const res = await hub.app.inject({ method: 'GET', url: `/queries/audit-log?from=${hub.clock.branchNow() - 86_400_000}&to=${hub.clock.branchNow() + 1}`, headers: { authorization: `Bearer ${manager.token}`, 'x-session-token': manager.sessionToken } });
+    expect(res.statusCode, res.body).toBe(200);
+    const entries = (res.json() as { data: { entries: Array<{ action: string; return_items?: unknown }> } }).data.entries;
+    expect(entries.find((e) => e.action === 'bill_items_returned')!.return_items).toEqual([
+      { name: 'Karahi', units: 1 },
+      { name: 'Roti', units: 2 },
+    ]);
+    expect(entries.filter((e) => e.action !== 'bill_items_returned').every((e) => e.return_items === null)).toBe(true);
+  });
+});
+
 describe('[05 v1.0.41 DB-12 #65z] T7 cash: return 1 Paye → credit Rs 1,682 → cash back from the cashier\'s drawer', () => {
   it('Rs 6,624 cash; return 1 Paye (Rs 1,450) → new total Rs 4,942 → credit / give back Rs 1,682; the bill stays CLOSED', async () => {
     await start();
@@ -275,7 +293,9 @@ describe('[05 v1.0.41 DB-12 #65z] T7 cash: return 1 Paye → credit Rs 1,682 →
     resetBillKindApplies();
     registerBillKindApply('return_items', { apply: applyReturnItems });
     registerBillKindApply('reopen_bill', { apply: applyReopenBill }); // the reset dropped it too (DB-25's reopen below)
-    expect(applyCount).toBe(2);
+    // ⚠️ 05 v1.0.84 QA22-1: every return reads the bill's live invoices (+1) and closes the Paye it returned in full, not
+    // served yet (refund-cancel's read, +1): 2 → 4, ≤ 10 kept
+    expect(applyCount).toBe(4);
     const [credited] = ofType(approve, 'InvoiceCredited').map((e) => e.payload);
     const [returned] = ofType(approve, 'ItemsReturned').map((e) => e.payload);
     const return_id = asked.result!['return_id'] as string;
@@ -605,13 +625,14 @@ describe('[05 v1.0.41 DB-25 #65ao] a reopen after a return: the returned units s
     const row = (await openBills()).find((r) => r.bill_id === b.bill_id)!;
     expect(row).toMatchObject({ due_minor: 0, open_total_minor: 494_200 });
 
-    // a returned unit is not removable / voidable: 05's line guard refuses it (409 LINE_IN_CLOSED_SPLIT)
+    // a returned unit is not removable / voidable. ⚠️ Changed by 05 v1.0.84 QA22-1: the return closed the unserved Paye
+    // (refunded, served), so 02b's stage guard refuses it first (409 ITEM_WRONG_STAGE; was 05's LINE_IN_CLOSED_SPLIT)
     const order_id = one('SELECT order_id FROM order_lines WHERE order_item_id = ?', b.lines.paye) as string;
     refused(
       await post(hub, manager, 'remove-items', 'RemoveItems', { order_id, seating_id: b.ref.seating_id, lines: [{ order_item_id: b.lines.paye, units: 1 }] }),
       409,
-      'LINE_IN_CLOSED_SPLIT',
-      { order_item_id: b.lines.paye, bill_id: b.bill_id, split_no: 1, returned_units: 1 },
+      'ITEM_WRONG_STAGE',
+      { order_item_id: b.lines.paye },
     );
 
     // close again: the new invoice is Rs 4,942 without the Paye; the returned Paye stays returned, never invoiced again

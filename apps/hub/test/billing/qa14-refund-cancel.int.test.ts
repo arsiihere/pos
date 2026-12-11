@@ -186,7 +186,9 @@ describe('[03b v1.0.29 KQ14-1; 02a v1.1.20 DN-58] QA14-14: a bill refunded in fu
   });
 
   // hostile H-2: an items split puts one line's units on two invoices — the line closes once both are returned
-  it('[hostile H-2] items split (Paye + 1 Roti | 1 Roti): invoice 1 back closes nothing; invoice 2 back closes Paye and Roti', async () => {
+  // ⚠️ 05 v1.0.84 QA22-1 / 03b v1.0.38 KQ22-1: per line — the Paye (only on invoice 1) closes with invoice 1; the Roti
+  // (on both) once invoice 2 is back too (was: invoice 1 back closed nothing)
+  it('[hostile H-2] items split (Paye + 1 Roti | 1 Roti): invoice 1 back closes the Paye; invoice 2 back closes the Roti', async () => {
     await start();
     const b = await splitT7({
       mode: 'items',
@@ -196,9 +198,9 @@ describe('[03b v1.0.29 KQ14-1; 02a v1.1.20 DN-58] QA14-14: a bill refunded in fu
       ],
     });
     const first = await approvedReturn(b.invoices[0]!, 'all');
-    expect(ofType(first, 'ItemServed')).toHaveLength(0);
+    expect(ofType(first, 'ItemServed').flatMap((e) => (e.payload as { order_item_ids: string[] }).order_item_ids)).toEqual([b.paye]);
     const second = await approvedReturn(b.invoices[1]!, 'all');
-    expect(ofType(second, 'ItemServed').flatMap((e) => (e.payload as { order_item_ids: string[] }).order_item_ids).sort()).toEqual([b.paye, b.roti]);
+    expect(ofType(second, 'ItemServed').flatMap((e) => (e.payload as { order_item_ids: string[] }).order_item_ids).sort()).toEqual([b.roti]);
   });
 
   it('[hostile H-11] partial, then the rest: the second return (the bill now empty) closes the food', async () => {
@@ -225,5 +227,53 @@ describe('[03b v1.0.29 KQ14-1; 02a v1.1.20 DN-58] QA14-14: a bill refunded in fu
     // the order of the batch: the release goes ahead of the close
     const types = approve.events.map((e) => e.event_type);
     expect(types.indexOf('StockReleased')).toBeLessThan(types.indexOf('ItemServed'));
+  });
+});
+
+// ⚠️ 02a v1.1.30 DN-93 (QA22-5, lead: "a refunded line doesn't count as coming"): T9 by items, the Halwa Puri returned
+// before the kitchen started it — Needs you read "paid · 2 coming" (one handed over, one refunded). The tile's
+// `unserved_count` / `food_pending` leave out every unit no live invoice still holds (05's refunded reader).
+describe('[02a v1.1.30 DN-93] QA22-5: a refunded unit is not "coming" on the tile', () => {
+  it('items split (Paye | 2 Roti): person 2 returns the Roti → 1 coming (the Paye), was 3', async () => {
+    await start();
+    const b = await splitT7({
+      mode: 'items',
+      splits: [
+        { split_no: 1, lines: [{ order_item_id: 'L_PAYE', units: 1 }] },
+        { split_no: 2, lines: [{ order_item_id: 'L_ROTI', units: 2 }] },
+      ],
+    });
+    expect([tileT7().unserved_count, tileT7().food_pending]).toEqual([3, true]);
+    await approvedReturn(b.invoices[1]!, 'all');
+    expect([tileT7().unserved_count, tileT7().food_pending, tileT7().refunded]).toEqual([1, true, undefined]);
+  });
+
+  it('one bill, 1 of 2 Roti returned: 2 coming (the Paye and the other Roti)', async () => {
+    await start();
+    const b = await paidT7();
+    await approvedReturn(b.invoice_id, [{ order_item_id: b.roti, units: 1 }]);
+    expect([tileT7().unserved_count, tileT7().food_pending]).toEqual([2, true]);
+  });
+
+  it('equal split in 2: one guest\'s half back leaves everything coming (the other half is still paid for)', async () => {
+    await start();
+    const b = await splitT7({ mode: 'equal', n: 2 });
+    await approvedReturn(b.invoices[0]!, 'all');
+    expect(tileT7().unserved_count).toBe(3);
+  });
+
+  it('every unit returned and nothing else on the table: nothing coming, "Paid" (not "Paid · n coming")', async () => {
+    await start();
+    const b = await splitT7({
+      mode: 'items',
+      splits: [
+        { split_no: 1, lines: [{ order_item_id: 'L_PAYE', units: 1 }, { order_item_id: 'L_ROTI', units: 1 }] },
+        { split_no: 2, lines: [{ order_item_id: 'L_ROTI', units: 1 }] },
+      ],
+    });
+    await approvedReturn(b.invoices[1]!, 'all');
+    expect(tileT7().unserved_count).toBe(2);
+    await approvedReturn(b.invoices[0]!, [{ order_item_id: b.paye, units: 1 }]);
+    expect([tileT7().unserved_count, tileT7().food_pending]).toEqual([1, true]);
   });
 });

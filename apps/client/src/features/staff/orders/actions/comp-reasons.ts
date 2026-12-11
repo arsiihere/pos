@@ -1,5 +1,5 @@
 import { resolveCompCategory } from '@pos/domain';
-import { t } from '../../../../i18n';
+import { t, type MessageKey } from '../../../../i18n';
 import type { CompLinePayload } from '../contracts';
 
 // 02b v1.0.11 §3.9, §6.8 (owner rulings Q-19, Q-28): the comp reason chips are the branch's `comp_reason_chips`
@@ -9,6 +9,25 @@ import type { CompLinePayload } from '../contracts';
 
 export const OTHER_CODE = 'other';
 export const NOTE_MAX = 120;
+
+/**
+ * ⚠️ 02b v1.0.58 DN-B73 (QA22-4, lead 11 Dec): the built-in default chips (cloud migration 0028's 'Late', 'Wrong item',
+ * 'Quality', 'Guest') and the fixed Other are words of the app, shown through their keys (Urdu on an Urdu tablet); a
+ * label an owner typed is data, shown exactly as typed. Only the words change: `reason_code` stays the label.
+ */
+const BUILT_IN: Readonly<Record<string, MessageKey>> = {
+  Late: 'comp.reason.late',
+  'Wrong item': 'comp.reason.wrong_item',
+  Quality: 'comp.reason.quality',
+  Guest: 'comp.reason.guest',
+  [OTHER_CODE]: 'comp.other',
+};
+
+/** the words of a comp reason (a chip's label or a `reason_code`): a built-in one in the screen's language, else as typed */
+export function compReasonText(reason: string): string {
+  const key = Object.hasOwn(BUILT_IN, reason.trim()) ? BUILT_IN[reason.trim()] : undefined;
+  return key === undefined ? reason : t(key);
+}
 
 export interface ReasonChip {
   /** what the chip shows */
@@ -25,7 +44,7 @@ export function reasonChips(configChips: readonly string[]): ReasonChip[] {
     const label = raw.trim();
     if (label === '' || label.toLowerCase() === OTHER_CODE || seen.has(label)) continue;
     seen.add(label);
-    chips.push({ label, code: label, other: false });
+    chips.push({ label: compReasonText(label), code: label, other: false });
   }
   chips.push({ label: t('comp.other'), code: OTHER_CODE, other: true });
   return chips;

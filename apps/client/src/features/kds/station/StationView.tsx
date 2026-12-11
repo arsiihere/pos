@@ -59,8 +59,8 @@ export function StationView({ view, nowMs, utcOffsetMs, up, banner, actionsFor, 
   const compact = narrow || batch === true;
   const [, rerender] = useState(0);
   useEffect(() => onSlotsChanged(() => rerender((n) => n + 1)), []);
-  // ⚠️ 03b v1.0.35 KQ21-15 (QA21-15): the Pass's tap hold on the Now grid — for ~1 s after the last tap no card moves,
-  // grows or closes up (a row that left keeps its gap)
+  // ⚠️ 03b v1.0.35 KQ21-15 (QA21-15): the Pass's tap hold on the Now grid — no card moves, grows past its row or closes
+  // up (a row that left keeps its gap); ⚠️ 03b v1.0.38 KQ22-15: until nobody has tapped the screen for 1.5 s
   const tapHold = useTapHold();
   const station = view.station;
   const rows = nowOrder(groupNow(view.rows));
@@ -98,7 +98,7 @@ export function StationView({ view, nowMs, utcOffsetMs, up, banner, actionsFor, 
           <div className="kcards" ref={tapHold.grid} onPointerDownCapture={tapHold.onPointerDownCapture}>
             {tapHold.arrange(rows.map((r) => r.order_item_id), [...view.rows.map((r) => r.order_item_id)], (id) => rows.find((r) => partsOf(r).some((x) => x.order_item_id === id))?.order_item_id).map((slot) => {
               const row = rows.find((r) => r.order_item_id === slot.key);
-              // a row that left within 1 s of a tap keeps its gap (its height, invisible, untouchable)
+              // a row that left in the hold keeps its gap (its height, invisible, untouchable)
               if (slot.gap || row === undefined)
                 return <div key={`gap:${slot.key}`} className="kl kl--gap" data-gap="" aria-hidden="true" ref={(el) => { const h = tapHold.gapHeight(slot.key); if (el !== null && h !== undefined) el.style.height = `${h}px`; }} />;
               return (

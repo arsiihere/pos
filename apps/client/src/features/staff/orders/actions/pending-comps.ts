@@ -22,7 +22,7 @@ export interface WaitingComp {
   units: number | null;
   /** the hub's requested amount (pending result / pending_comp); null = the hub sent none → no amount shown */
   value_minor: number | null;
-  /** the chip's label, when this device sent it */
+  /** the chip's reason_code (its label; 'other'), when this device sent it — shown through compReasonText (⚠️ 02b v1.0.58 DN-B73) */
   reason: string | null;
 }
 

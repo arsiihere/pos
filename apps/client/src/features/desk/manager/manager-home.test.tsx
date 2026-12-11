@@ -197,7 +197,7 @@ describe('[05 v1.0.43 DU-22; DG-12] Today so far (frame TodaySoFar)', () => {
   it('KPIs; money by how it was paid; discounts · free items · voids; every open bill with "Open too long"; shifts; PRA', async () => {
     await today();
     expect($('.dk-h h1')!.textContent).toBe('Today so far');
-    expect($$('.dk-kpi').map((k) => k.textContent)).toEqual(['Sales after returnsRs 284,650', 'Bills paid132', 'Average billRs 2,156net sales ÷ bills (a bill refunded in full is left out; a split bill counts once)', 'Still openRs 41,95013 bills']); // ⚠️ 05 v1.0.74 QA16-23: + the formula
+    expect($$('.dk-kpi').map((k) => k.textContent)).toEqual(['Sales after returnsRs 284,650', 'Bills paid132', 'Average billRs 2,156net sales ÷ bills (every paid bill, Rs 0 and refunded ones too; a split bill counts once)', 'Still openRs 41,95013 bills']); // ⚠️ 05 v1.0.74 QA16-23: + the formula
     const cards = $$('.dk-card');
     expect([...cards[0]!.querySelectorAll('.dk-kv')].map((k) => k.textContent)).toEqual(['Cash· change given Rs 41,380Rs 236,450', 'Card· 41Rs 48,200', 'TotalRs 284,650']);
     expect([...cards[1]!.querySelectorAll('.dk-kv')].map((k) => k.textContent)).toEqual(['Discounts· 7Rs 3,940', 'Free items· 3Rs 1,290', 'Voids· 5Rs 2,310', 'Bills reopened· 1Rs 1,682']);
@@ -248,7 +248,7 @@ describe('[05 v1.0.43 DU-22; DG-12] Today so far (frame TodaySoFar)', () => {
       return r.ok ? { ok: true, data: { ...r.data, average_minor: 173_971 } } : r;
     };
     await today();
-    expect($$('.dk-kpi')[2]!.textContent).toBe('Average billRs 1,740net sales ÷ bills (a bill refunded in full is left out; a split bill counts once)'); // ⚠️ 05 v1.0.74 QA16-23: + the formula
+    expect($$('.dk-kpi')[2]!.textContent).toBe('Average billRs 1,740net sales ÷ bills (every paid bill, Rs 0 and refunded ones too; a split bill counts once)'); // ⚠️ 05 v1.0.74 QA16-23: + the formula
   });
 
   // ⚠️ 05 v1.0.74 QA16-15 (MINOR): a same-date Day 2 read "Day 8 Dec · live" on the phone and both counters

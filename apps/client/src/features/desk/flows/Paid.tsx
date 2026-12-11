@@ -177,6 +177,13 @@ const Approver = ({ a, clock }: { a: ApprovalFacts; clock: (ms: number) => strin
 );
 
 /** frames_flows.py `paid_panel`: the paid bill's facts and its actions */
+/** ⚠️ 05 v1.0.84 QA22-2: the next copy's DUPLICATE number — the receipt's own reprints + 1 (an older hub: the bill's). */
+export function duplicateNo(inv: { reprint_count?: number } | undefined, row: Pick<DeskTodayRow, 'reprint_count'>): number {
+  const own = inv?.reprint_count;
+  const n = typeof own === 'number' && Number.isFinite(own) ? own : Number.isFinite(row.reprint_count) ? row.reprint_count : 0;
+  return n + 1;
+}
+
 export function PaidPanel({ bill, row, clock, onReprint, onReprintCredit, onReturn, onReopen, onScreen, offline, verify, invoiceId, onReturnShare }: { bill: DeskBill; row: DeskTodayRow; clock: (ms: number) => string; onReprint: () => void; /** ⚠️ 05 v1.0.74 QA16-27 */ onReprintCredit?: (credit_invoice_id: string) => void; onReturn: () => void; onReopen: () => void; onScreen: (() => void) | null; offline: boolean; verify?: Readonly<Record<string, { reference: string | null; state: VerifyState }>>; /** ⚠️ 05 v1.0.81 QA21-1: the receipt tapped (null: the first) */ invoiceId?: string | null; /** ⚠️ 05 v1.0.81 QA21-1: return the rest of a share from its own receipt */ onReturnShare?: (invoice_id: string, initial: Record<string, number>) => void }) {
   // ⚠️ 05 v1.0.81 QA21-1 (BLOCKER): a split bill is many receipts — the panel is THE RECEIPT TAPPED: its number, PRA
   // number, time, payers, methods, amount and credit notes (never the first receipt's)
@@ -296,7 +303,8 @@ export function PaidPanel({ bill, row, clock, onReprint, onReprintCredit, onRetu
             <Ico n="print" />
             {/* ⚠️ 05 v1.0.58 QA6 NIT ("DUPLICATE #" with no number): the next copy's number always shows — a row with no
                 count (an older hub, a cross-tab search row) is a first reprint */}
-            <DtText k="paid.duplicate" v={{ n: <Num>{(Number.isFinite(row.reprint_count) ? row.reprint_count : 0) + 1}</Num> }} /> <Kbd k="P" />
+            {/* ⚠️ 05 v1.0.84 QA22-2: the tapped receipt's own count, like its paper (an older hub: the bill's) */}
+            <DtText k="paid.duplicate" v={{ n: <Num>{duplicateNo(inv, row)}</Num> }} /> <Kbd k="P" />
           </button>
           {/* ⚠️ 05 v1.0.74 QA16-27 (MINOR): each credit note can be printed again (the hub marks it DUPLICATE #n); the
               receipt's Print again never reprints it */}
