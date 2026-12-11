@@ -223,6 +223,9 @@ export const ErrorCatalogue = {
   INVENTORY_SHEET_NOT_FOUND: { status: 404 },
   INVENTORY_ENTRY_NOT_FOUND: { status: 404 },
   INVENTORY_ENTRY_REVERSED: { status: 409 },
+  // 07 v0.9.1 §9 (owner R3-m-2; foundation v1.19 §6.2, the first 413 row): the cloud owner-days ingest's body limit,
+  // details { limit_bytes } (1 048 576 compressed from bodyLimit; 8 388 608 decoded from the gzip parser)
+  PAYLOAD_TOO_LARGE: { status: 413 },
 } as const;
 
 export type ErrorCode = keyof typeof ErrorCatalogue;
