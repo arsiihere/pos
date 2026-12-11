@@ -866,6 +866,16 @@ export const en = {
   'stock_item.f08a_kind_branches': 'Counted at {names}. Stop counting it there first, then change the kind.',
   'stock_item.f08a_kind_dishes': 'Used by {names}. Remove it from these dishes first, then change the kind.',
   'stock_item.f08a_open_page': 'Units, menu cost and yield',
+  // 08d (08 Part D §8.4; 01c row C-1, S2, S4, S17): the receiving switches and "Count daily" on a prepared item. Urdu: 08d/urdu-todo.md.
+  'stock_item.f08d_count_daily': 'Count daily',
+  'stock_item.f08d_count_daily_help': 'Counted every night on the daily sheet, in its own unit.',
+  'stock_item.f08d_receiving': 'On receipt',
+  'stock_item.f08d_weigh': 'Weigh on receipt',
+  'stock_item.f08d_weigh_help': 'Received only by weight (g, kg, pao …), never in pieces.',
+  'stock_item.f08d_weigh_g_only': 'Only for stock counted in g.',
+  'stock_item.f08d_pieces': 'Count pieces on receipt',
+  'stock_item.f08d_pieces_help': 'The receiver also writes how many pieces came, e.g. 18.5 kg · 92 pcs.',
+  'stock_item.f08d_pieces_not_here': 'Only for stock counted in g or ml, not packets.',
   'stock_inv.kind_prepared': 'Prepared',
   'stock_inv.kind_ingredient': 'Ingredient',
   'stock_inv.kind_packet': 'Packet',
@@ -1195,6 +1205,12 @@ export const en = {
   'perm.close-without-buyer-id': 'Close a bill without buyer ID',
   'perm.manage-fiscal-settings': 'Change fiscal settings',
   'perm.hand-over-unpaid': 'Approve handing over an unpaid order', // 01b v1.12 B-5 (R3-M-3)
+  // [08d P0.5] 08d row B-1 (08 Part D S15): the five inventory permissions' labels (owner ruling G-2)
+  'perm.receive-stock': 'Receive stock',
+  'perm.record-waste': 'Record waste',
+  'perm.count-inventory': 'Count inventory',
+  'perm.close-daily-sheet': 'Close daily sheet',
+  'perm.reverse-inventory-entry': 'Undo own entries',
   'errors.ROLE_NOT_FOUND': 'This role no longer exists. The page is refreshed.',
   'errors.STAFF_NAME_TAKEN': 'Someone working at this branch already has this name. Add a surname or an initial.',
   'errors.LAST_ADMIN_REQUIRED': 'Each branch needs someone who can sign in to the hub admin. Give that to someone else first.',
@@ -1743,6 +1759,7 @@ export const en = {
   'alerts.screen.cashier': 'Cash desk',
   'alerts.screen.pass': 'Pass',
   'alerts.screen.manager': 'Manager tools',
+  'alerts.screen.inventory': 'Inventory', // [08d P0.5] 05a v1.0.6 D-1: the 7th screen key (owner ruling G-2)
   // 05a §8 (D-2): no "Approve here"; an everyone device cannot answer a money card; the downgraded request's text
   'answer.approve_on_listed': 'Approve on a listed device',
   // ⚠️ 01d v1.3.12 (owner 2026-11-29 DESK-QA, DN-1): an `answer_elsewhere` kind on the device it was raised on
@@ -1776,6 +1793,7 @@ export const en = {
   'alerts.nav.requests': 'Requests',
   'alerts.nav.test': 'Test alert',
   'alerts.today': 'Today',
+  'alerts.today_business': 'Business day · {date}', // ⚠️ 05 v1.0.83 QA21-F2b
   'alerts.empty': 'Nothing needs you right now.',
   'alerts.for_group': 'For {name} · {n} · no device',
   'requests.can_answer': 'You can answer',
@@ -1792,6 +1810,7 @@ export const en = {
   'answer.pin_title_approve': '{name}, enter your PIN to approve',
   'answer.pin_title_reject': '{name}, enter your PIN to reject',
   'answer.pin_not_kept': 'Your PIN is not kept.',
+  'answer.not_saved': 'Not saved · try again', // ⚠️ 01d v1.3.32 QA21-22
   'answer.done_approved': 'Approved',
   'answer.done_rejected': 'Rejected',
   'answer.waiting_for': 'Waiting for {name} or a manager.',
@@ -2054,6 +2073,37 @@ export const en = {
   'branches.chips.label_n': 'Reason {n}',
   'branches.chips.remove_n': 'Remove {name}',
   'branches.chips.range': 'Give 1 to {n} reasons, each 1 to {max} characters.',
+  // ⚠️ 08c v1.1 (01a row A-1; 08 Part C §8 items 1, 3, §6.8): the chip Kind and the Meal people page. Urdu: draft, native read in docs/design/handoff/08c/urdu-todo.md
+  'branches.chips.kind_n': 'Kind of reason {n}',
+  'branches.chips.kind.guest_comp': 'Guest (free)',
+  'branches.chips.kind.remake_quality': 'Remake / quality',
+  'branches.chips.kind.staff_meal': 'Staff meal',
+  'branches.chips.kind.owner_meal': 'Owner meal',
+  'branches.chips.kind.other': 'Other',
+  // 08d (08 Part D §8.4, S16; 01a row A-1, 01b row B-2): the daily sheet's variance limits. Urdu: draft, native read in docs/design/handoff/08d/urdu-todo.md
+  'branches.variance': 'Daily stock sheet',
+  'branches.variance_help': 'An item is marked over or under on the daily sheet only when its difference is above both limits.',
+  'branches.variance.pct': 'Difference above',
+  'branches.variance.pct_range': 'Use 0.01 to 100 %.',
+  'branches.variance.value': 'And worth more than',
+  'branches.variance.value_range': 'Use Rs 0 to Rs 1,000,000.',
+  'owner.nav.meal_people': 'Meal people',
+  'meal_people.title': 'Meal people',
+  'meal_people.intro': 'The people who eat owner meals. When a line is comped as an owner meal, staff pick who ate it from this list.',
+  'meal_people.privacy': "Phone numbers stay in your account; they are not sent to the restaurant's devices",
+  'meal_people.add': 'Add person',
+  'meal_people.new_title': 'New meal person',
+  'meal_people.edit_title': 'Edit {name}',
+  'meal_people.save': 'Save',
+  'meal_people.name': 'Name',
+  'meal_people.phone': 'Phone',
+  'meal_people.phone_help': 'Spaces and dashes are fine; an optional + at the start.',
+  'meal_people.name_invalid': 'Give a name of 1 to 60 characters.',
+  'meal_people.phone_invalid': 'Give a phone number of 7 to 19 digits, with an optional + at the start.',
+  'meal_people.empty': 'No meal people yet',
+  'meal_people.empty_body': 'Add the people who eat owner meals, such as family.',
+  'meal_people.archive_body': 'Staff will no longer see this person under "Who ate?". Past reports keep the name.',
+  'meal_people.dirty': 'Meal person',
   'item.ready_item': 'Ready item (not cooked)',
   'item.in_use_zones': 'Zones: {n}',
   'item.ready_item_help': 'Water, a bottle or a packed item. It never turns the table green.',
@@ -2360,8 +2410,10 @@ export const en = {
   'served.sub': "Ready lines are ticked. Lines the kitchen hasn't got yet can't be served.",
   'served.mark_n': 'Mark {n} served',
   'remove.title': 'Remove items',
-  'remove.sub': 'Only before the kitchen starts. Free, no approval.',
+  // ⚠️ 05 v1.0.81 QA21-9: never promises "free" on a printed line (its removal is a void, 02b QA19-7)
+  'remove.sub': 'Free, no approval, only before the kitchen starts and before its ticket prints. After that it is a void.',
   'remove.of': 'Remove {n} of {m} · not cooking yet',
+  'remove.printed': 'Its kitchen ticket printed — this is a void now', // ⚠️ 02b QA19-7
   'remove.use_void': 'Already cooking — use Void',
   'return.title': 'Send back {item}?',
   'return.sub': 'No reason, no charge. A remade dish stays on the bill unless comped.',
@@ -2439,6 +2491,13 @@ export const en = {
   'alert.comp.lock': '{table} · Comp · {requester}',
   'alert.slip_warning.card': '{table} · Running late',
   'alert.slip_warning.lock': '{table} · Running late',
+  // ⚠️ 03a v1.2.20 EF-2: a screen station's fired line nobody started 2 min after its fire (lock: never the item)
+  'alert.line_not_started.card': '{table} · {item} · {station} · not started',
+  'alert.line_not_started.lock': '{table} · Not started',
+  'alert.station_not_started.card': '{station}: {count} lines not started · {minutes} min',
+  'alert.station_not_started.lock': 'Lines not started',
+  'alert.line_cooking_long.card': '{table} · {item} · {station} · cooking long',
+  'alert.line_cooking_long.lock': '{table} · Cooking long',
   'alert.zone_stock_low.card': 'A zone item is running low',
   'alert.zone_stock_low.lock': 'A zone item is running low',
   'alert.zone_stock_out.card': 'A zone item ran out',
@@ -2628,6 +2687,13 @@ export const en = {
   'held.dayclose': 'Not sent yet: {list}. Send now or Remove from bill on the Cash desk first.',
   'held.already_sent': 'Already sent to the kitchen — it stays on the bill.', // ⚠️ 05 v1.0.72 QA14-12: Remove refused, the waiter sent it meanwhile
   'held.queued': 'Held · not sent to hub yet',
+  // ⚠️ 02b QA19-33: a refused queued round's card (the table as it is now)
+  'held.r.paid': "{table}'s bill was paid before this round reached the kitchen",
+  'held.r.cleared': '{table} was cleared before this round reached the kitchen',
+  'held.r.not_sent': '{lines} not sent',
+  'held.r.new_bill': 'Start a new bill on {table}',
+  'held.r.seat_again': 'Seat {table} again',
+  'dn.t.orders_not_sent': '{n} orders not sent',
   'held.bill_paid': 'This bill was paid — round not added',
   'held.send': 'Send to kitchen',
   'held.new_bill': 'Start a new bill',
@@ -2691,6 +2757,13 @@ export const en = {
   'comp.required': 'required',
   'comp.waiting_plain': 'Waiting for approval',
   'comp.as_asked': 'amount as asked',
+  // 08c C11, C11a (02b O-2): the comp dialog's "Who ate?" after an owner-meal / staff-meal chip
+  'comp.who_ate': 'Who ate?',
+  'comp.optional': 'optional',
+  'comp.who_ate_search': 'Search by name',
+  'comp.who_ate_none': 'No meal people yet — the owner adds them in the owner app',
+  'comp.who_ate_gone': 'That person is no longer on the list — pick who ate again',
+  'comp.who_ate_changed': 'This reason changed — check and send again',
   // 27a3 table view orders part, late cards (02b §8 Table view, Late cards)
   'tv.n_orders': '{n} orders',
   'tv.queued_served': 'Queued — sent when the hub is back',
@@ -2822,6 +2895,10 @@ export const en = {
   'pass.ready_pick_of': '{n} of {total}',
   'pass.ready_at': 'Ready · {time} · {name}',
   'pass.part_ready': '{n} of {all} ready', // ⚠️ 03b v1.0.30 KQ15-2 (QA15-3): a part Ready — never "Ready" while a line still cooks
+  'pass.part_handover': 'Hand over {n} of {all} · {missing} missing', // ⚠️ 03b v1.0.31 KQ16-1 (QA16-2): the customer takes part of the bag
+  'pass.part_handover_title': 'Hand over {n} of {all}',
+  'pass.ident_part': '{identifier} · {n} of {all}', // ⚠️ 03b v1.0.33 KQ18-21 (QA18-21): "Token 5 · 1 of 2 handed to customer"
+  'pass.part_handover_body': '{missing} is not ready. It stays on the Pass for this token.',
   'pass.undo_ready': 'Undo {time}',
   'pass.undo_closed': 'Too late to undo',
   'pass.hand_over': 'Hand over',
@@ -2847,6 +2924,20 @@ export const en = {
   // printed tag and reprint (03c-C01–C03)
   'print.reprinting_one': 'Reprinting 1 ticket', // ⚠️ 03c v1.0.22 PQ10-5 (R10-16)
   'print.tag.printed': 'Printed',
+  // ⚠️ 03c v1.0.28 PQ16-1 (QA16-26, lead ruling): a printing station's line whose ticket is not out yet — neutral, never
+  // the failure warning
+  'print.tag.prints_later': 'Prints when started',
+  'print.tag.not_printed_done': 'Not printed',
+  'print.tag.no_ticket': 'No ticket · done on screen', // ⚠️ 03c v1.0.30 PQ18-15 (QA18-15) // ⚠️ 03b v1.0.32 KQ17-1/2 (QA17-3)
+  'pass.unprinted.title': 'Not printed yet', // ⚠️ 03b v1.0.32 KQ17-1/2 (QA17-3)
+  'pass.due_start.title': 'Due {time} · Start now?', // ⚠️ 03b v1.0.33 KQ18-4 (QA18-4)
+  'pass.due_start.title_now': 'Not due yet · Start now?', // ⚠️ 03b v1.0.33 KQ18-4
+  'pass.due_start.body': 'It fires now: its ticket prints and the cook starts it.', // ⚠️ 03b v1.0.33 KQ18-4
+  'pass.due_start.ok': 'Start now', // ⚠️ 03b v1.0.33 KQ18-4
+  'pass.unprinted.body_done': 'The cook may not know about this. Mark done anyway?', // ⚠️ 03b v1.0.32 KQ17-1/2 (QA17-3)
+  'pass.unprinted.body_handover': 'The cook may not know about this. Hand over anyway?', // ⚠️ 03b v1.0.32 KQ17-1/2 (QA17-3)
+  'pass.unprinted.done': 'Mark done anyway', // ⚠️ 03b v1.0.32 KQ17-1/2 (QA17-3)
+  'pass.unprinted.handover': 'Hand over anyway', // ⚠️ 03b v1.0.32 KQ17-1/2 (QA17-3)
   'print.reprint': 'Reprint',
   'print.reprinting': 'Reprinting {n} tickets',
   'print.reprint_queued': 'It prints when the printer is back',
@@ -2859,6 +2950,7 @@ export const en = {
   'alert.ready_to_serve.lock': 'Ready to serve · {table} · {point}',
   'alert.served_card.card': "Food handed to you · {identifier} — tap Served when it's on the table",
   'alert.served_card.lock': 'Food handed over · {table}',
+  'alert.served_card.title': 'Food handed to you · {identifier}', // ⚠️ 03b v1.0.35 KQ21-27 (QA21-27): the toast / inbox title names the table
   'alert.kds_offline.card': '{station} screen offline',
   'alert.kds_offline.lock': 'Kitchen screen offline',
   'alert.kds_offline.help': "Its tickets are on the Pass tablet. Check the screen's cable and power.",
@@ -3110,6 +3202,64 @@ export const en = {
   'fiscal.saved': 'Saved',
   'fiscal.none': 'No POS IDs in the branch fiscal settings',
   'fiscal.load_failed': 'Could not read the credentials.',
+  // 08 v1.4 Part C §6.5, §6.6, §8 item 4 (00 row H-1): the hub admin Food cost page. Every money figure is labelled
+  // "Menu cost" (I12). The C18 note says "day report" where the spec says "Z report": 05 v1.0.54 R5-49 bans the Z
+  // name on screen (qa5-guards.test.ts). Urdu: docs/design/handoff/08c/urdu-todo.md.
+  'food_cost.title': 'Food cost',
+  'food_cost.sign_in': 'Sign in to see food cost',
+  'food_cost.no_admins': 'No one here can see reports',
+  'food_cost.load_failed': 'Could not read the food cost.',
+  'food_cost.no_permission': 'You can’t see reports',
+  'food_cost.no_permission_detail': 'Food cost needs the View reports permission. Ask the owner.',
+  'food_cost.days_title': 'Business days',
+  'food_cost.days_help': 'Pick a day to see the menu cost of what was sold against its sales.',
+  'food_cost.days_none': 'No business days yet',
+  'food_cost.closed': 'Closed',
+  'food_cost.open': 'Open',
+  'food_cost.back': 'All days',
+  'food_cost.day_open': 'Day still open — figures will change',
+  'food_cost.unreliable': 'Unreliable — recipes cover {pct} % of sales',
+  'food_cost.no_value': '—',
+  'food_cost.pct': '{pct} %',
+  'food_cost.totals_title': 'Totals',
+  'food_cost.sales': 'Sales (by order day)',
+  'food_cost.sales_note':
+    'Can differ from the day report when a bill was carried, reopened or returned on another day; a bill still open on a later day adds its sales when it closes.',
+  'food_cost.menu_cost_sold': 'Menu cost — sold',
+  'food_cost.menu_cost_comps': 'Menu cost — comps',
+  'food_cost.menu_cost_void_waste': 'Menu cost — void waste',
+  'food_cost.fc': 'Food cost % (menu cost)',
+  'food_cost.fc_all': 'Food cost % with comps, waste and staff meals',
+  'food_cost.coverage': 'Recipes cover',
+  'food_cost.uncosted_lines': 'Lines without a cost',
+  'food_cost.staff_meals_voided': 'Staff meals — voided',
+  'food_cost.staff_meals_comped': 'Staff meals — comped',
+  'food_cost.why_title': 'Why not covered',
+  'food_cost.why_row': '{name} — {reason} — {amount}',
+  'food_cost.reason.item_no_recipe': 'item has no recipe',
+  'food_cost.reason.option_no_recipe': 'option has no recipe',
+  // owner 2026-12-08 (AD-44): the costed row names a recipe version the applied config no longer holds
+  'food_cost.reason.recipe_not_in_config': 'recipe changed or missing in the current config, usage not counted',
+  'food_cost.reason.partial_cost': 'cost is partial',
+  'food_cost.reason.no_cost_row': 'not costed',
+  'food_cost.items_title': 'Items sold',
+  'food_cost.col.item': 'Item',
+  'food_cost.col.units': 'Sold',
+  'food_cost.col.sales': 'Sales',
+  'food_cost.col.menu_cost': 'Menu cost',
+  'food_cost.col.fc': 'Food cost %',
+  'food_cost.status.partial': 'Partial',
+  'food_cost.status.no_recipe': 'No recipe',
+  'food_cost.comps_title': 'Comps',
+  'food_cost.voids_title': 'Voids',
+  'food_cost.disposition.wastage': 'Wastage',
+  'food_cost.disposition.staff_meal': 'Staff meal',
+  'food_cost.disposition.moved': 'To stock',
+  'food_cost.disposition.other': 'Other',
+  'food_cost.disposition.none': 'Not started',
+  'food_cost.returned_title': 'Returned after the bill',
+  'food_cost.units': '× {n}',
+  'food_cost.none': 'None',
   // A3 station outputs, print queue, warnings (frames OutputEditor, QueueCancel, PrintersPaperOut)
   'outputs.help': 'Where each station’s tickets go.',
   'outputs.col.station': 'Station',
@@ -3155,6 +3305,8 @@ export const en = {
   'audit.f.staff': 'Staff',
   'audit.f.actions': 'Actions',
   'audit.f.today': 'Today · {date}',
+  'audit.f.business': 'Business day · {date}',
+  'audit.f.business_in': 'the business day of {date}',
   'audit.f.yesterday': 'Yesterday · {date}',
   'audit.f.range': '{from} – {to}',
   'audit.f.everyone': 'Everyone',
@@ -3314,6 +3466,9 @@ export const en = {
   'audit.err.retry': 'Try again',
   'audit.range.today': 'Today',
   'audit.range.yesterday': 'Yesterday',
+  // ⚠️ 05 v1.0.83 QA21-F2b: once the hub names a business day, the first two presets are its days, never calendar ones
+  'audit.range.business': 'This business day',
+  'audit.range.prev_business': 'Previous business day',
   'audit.range.last7': 'Last 7 days',
   'audit.range.month': 'This month',
   'audit.staff.find': 'Find a name',
@@ -4199,10 +4354,11 @@ export const en = {
   'billing.report.credit_reason.price_error': 'Price error',
   'billing.report.credit_reason.other': 'Other',
   // ⚠️ 05 v1.0.41 DB-12, DB-22 (lane D2: return / refund from a closed bill)
-  'billing.return_reason.cold': 'Cold',
-  'billing.return_reason.wrong_item': 'Wrong item',
-  'billing.return_reason.quality': 'Quality',
-  'billing.return_reason.late': 'Late',
+  // ⚠️ 05 v1.0.76 QA17 NIT 36: the words the return sheet showed when picked (ret.r.*), everywhere
+  'billing.return_reason.cold': 'Cold / not fresh',
+  'billing.return_reason.wrong_item': 'Wrong item served',
+  'billing.return_reason.quality': 'Taste / quality',
+  'billing.return_reason.late': 'Took too long',
   'billing.return_reason.other': 'Other',
   'billing.report.full_refunds': 'Full refunds · {count}',
   'billing.report.payments': 'Payments by mode',
@@ -4594,6 +4750,7 @@ export const en = {
   'shell.back': 'Back',
   'shell.me.switch': 'Switch user',
   'shell.me.switch_sub': 'Hand the counter to someone else',
+  'shell.me.switch_sub_tablet': 'Hand the tablet to someone else', // ⚠️ 05 v1.0.76 QA17-17
   'shell.me.lock': 'Lock screen',
   'shell.me.lock_sub': 'Your orders stay as they are',
   'shell.me.shift': 'My shift',
@@ -4676,6 +4833,8 @@ export const en = {
   // ⚠️ 03b v1.0.17 §3.4, §8 (owner ruling 2026-11-28 "Pass bag = token"; QA design audit): the one Due pill with the
   // token's unpaid total; an addition's row in Ask a manager; the pick sheet of a bag; a bag marked ready
   'pass.due_amount': 'Due {amount} — customer pays at counter',
+  'pass.due_approved_by': 'Due {amount} · approved by {name}', // ⚠️ 03b v1.0.34 KQ19-19 (QA19-19)
+  'pass.due_approved': 'Due {amount} · approved', // ⚠️ 03b v1.0.34 KQ19-19: the approver not known on this tablet
   'pass.addition_tag': '(addition)',
   'pass.ready_pick_sub_bag': 'Ticked items go into the bag as ready.',
   'pass.waiting_counter': 'Waiting at counter',
@@ -4845,6 +5004,23 @@ export const en = {
   'billing.day_close.requests_waiting': 'Requests waiting for a manager', // ⚠️ 05 v1.0.57 P6 (R6-8): voids, discounts, reopens, …
   'billing.day_close.carried': 'Carried from an earlier day · {mode} · {name}', // ⚠️ 05 v1.0.62 QA9-11 (R9-11)
   'billing.day_close.verify_from': 'To verify · from {day} · {mode} · {name}', // ⚠️ 05 v1.0.65 QA10-6 (R10-6)
+  'billing.day_close.verify_today': 'To verify · today · {mode} · {name}', // ⚠️ 05 v1.0.76 QA17-13
+  'billing.day_close.kitchen_unfired': 'Paid food the kitchen never got', // ⚠️ 05 v1.0.76 QA17-19
+  'billing.day_close.kitchen_unfired_bad': '{n} paid · not sent to the kitchen. Fire it on the Pass, give it back with a refund on the Cash desk, or carry it.',
+  'billing.day_close.kitchen_unfired_carried': 'Carried by the manager · the kitchen still makes it',
+  'billing.day_close.kitchen': 'Kitchen still working',
+  'billing.day_close.kitchen_ok': 'Nothing cooking, waiting or late',
+  'billing.day_close.kitchen_warn': '{n} still cooking, not handed over or late · tick when you have checked',
+  'billing.day_close.kitchen_ticked': 'Checked with the kitchen',
+  'billing.day_close.kitchen_tick': 'I checked with the kitchen',
+  'billing.day_close.kitchen_carry': 'Carry · the kitchen still makes it',
+  'billing.day_close.kitchen_carry_q': 'Close the day with paid food not made?',
+  'billing.day_close.kitchen_carry_p': '{list}. The customer has paid. Make sure the kitchen makes it after the close.',
+  'billing.day_close.kitchen_carry_yes': 'Yes, carry it',
+  'billing.day_close.k.cooking': 'Cooking',
+  'billing.day_close.k.waiting_tk': 'Not handed over',
+  'billing.day_close.k.waiting_dine': 'Not served',
+  'billing.day_close.k.late': 'Late {n} min',
   'desk.today.petty_in': 'Petty cash in', // ⚠️ 05 v1.0.57 P13 (R6-30)
   'billing.desk.left': 'Left:', // ⚠️ 05 v1.0.49 QC-1 (R2-15): a part-paid bill, per method
   'billing.desk.left_or': 'or',
@@ -4861,6 +5037,8 @@ export const en = {
   'billing.desk.check_printing_on': 'Check bill printing on {printer}',
   'billing.desk.check_reprint': 'Print the new check bill',
   'billing.desk.ctx_shift': 'Shift since {t} · {drawer} drawer',
+  'billing.desk.ctx_day': 'Day {d} · {dr}', // ⚠️ 05 v1.0.76 QA17-8
+  'billing.desk.badge_back': 'Back · approved', // ⚠️ 05 v1.0.76 QA17-9
   'billing.desk.shift_since': 'Since {t} · {drawer} drawer · started with {n}',
   'billing.desk.shift_since_anon': 'Since {t} · started with {n}',
   'billing.desk.receipt_on': 'Receipt printing on {printer}',
@@ -4940,6 +5118,7 @@ export const en = {
   'alerts.amount_over': 'Extra {amount}', // ⚠️ 05 v1.0.61 QA8-3 (R8-3): "Extra Rs 62" / "Short Rs …" (the ruling's words)
   // ---- 05 v1.0.48 QA2 (client manager tools, phone, activity log) ----
   'desk.trail.sc_on': 'Service charge on', // QB-10 (R2-13): the trail row of an add ("Service charge off" is trail.k.service)
+  'desk.trail.comp_removed': 'Comp removed', // ⚠️ 05 v1.0.76 QA17-14
   'desk.today.advances': 'Staff advances', // QB-7 (R2-8): Today so far, the day's approved advances
   'desk.today.given_back': 'Given back (returns)', // ⚠️ 05 v1.0.61 QA8-25
   'billing.desk.disc_pct_sub': '{pct} of the subtotal', // ⚠️ 05 v1.0.61 QA8-24
@@ -4979,6 +5158,8 @@ export const en = {
   // ---- 05 v1.0.50 S5 – S9 (lane-05/simplify-s5) ----
   'billing.report.after_close': 'After close · {name} · {mode} · marked by {by}',
   'billing.report.marked_by': 'marked by {by}', // ⚠️ 05 v1.0.68 QA11-5 (R11-5)
+  'billing.report.wallets_to_verify': 'Wallets to verify', // ⚠️ 05 v1.0.79 QA18-9 (the paper's WALLETS TO VERIFY)
+  'billing.report.verify_row': 'To verify · {mode} · {name}', // ⚠️ 05 v1.0.79 QA18-9
   'billing.dayclose.step_requests': 'Requests waiting',
   'billing.dayclose.requests_one': '1 request is still waiting for an answer — answer it first',
   'billing.dayclose.requests': '{count} requests are still waiting for an answer — answer them first',
@@ -5021,6 +5202,21 @@ export const en = {
   'audit.action.held_removed': 'Held items removed at pay', // ⚠️ 05 v1.0.72 QA14-12: the `held_removed` audit / trail row
   'errors.BILL_HELD_ELSEWHERE': '{name} is taking payment for this bill on another counter', // S2: 409 BILL_HELD_ELSEWHERE
   'billing.desk.hold.taking': '{device} ({name}) is taking payment · {time}', // S2 (3): the frozen bill's banner on another counter
+  'billing.desk.next_all_held': 'All waiting bills are open at another counter', // ⚠️ 05 v1.0.74 QA16-6: the automatic pick found only bills another counter is paying
+  'billing.desk.draft_taken': '{name} is paying this · if you charged a card, cancel that charge', // ⚠️ 05 v1.0.74 QA6-33: the hold lapsed in an outage and another counter has the bill now
+  'billing.desk.draft_card': 'if you charged a card, cancel that charge', // ⚠️ 05 v1.0.74 QA6-33: after the paid-elsewhere text
+  'billing.desk.still_paying': 'Still taking payment?', // ⚠️ 05 v1.0.76 QA17-1: 3 min with no input in the pay panel
+  'billing.desk.still_yes': 'Yes',
+  'billing.desk.still_letgo': 'Let go',
+  'billing.desk.let_go': 'Payment let go · nothing was charged here', // ⚠️ 05 v1.0.76 QA17-1: no answer in 30 s
+  'billing.desk.credit_reprint': 'Print credit note {ref} again · DUPLICATE', // ⚠️ 05 v1.0.74 QA16-27
+  'billing.desk.credit_reprinted': 'Credit note {ref} sent to the printer · DUPLICATE', // ⚠️ 05 v1.0.76 QA17 NIT 33
+  'billing.desk.petty_done_out': 'Petty cash out · {amount} written', // ⚠️ 05 v1.0.76 QA17 NIT 34
+  'billing.desk.petty_done_in': 'Petty cash in · {amount} written', // ⚠️ 05 v1.0.76 QA17 NIT 34
+  'billing.desk.comp_undo': 'Charge it again', // ⚠️ 05 v1.0.74 QA16-10: Undo a free item's button
+  'billing.desk.comp_undone': '{item} is charged again', // ⚠️ 05 v1.0.74 QA16-10
+  'billing.desk.comp_paid': 'The bill is paid — a free item is undone only on an open bill', // ⚠️ 05 v1.0.74 QA16-10: why not
+  'billing.desk.comp_offline': 'Offline — undo a free item when the hub is back', // ⚠️ 05 v1.0.74 QA16-10: why not
   'errors.DROP_OVER_DRAWER': 'More than this drawer can drop — ask a manager.',
   'answer.error.drop_over_drawer': 'More than this drawer can drop.', // ⚠️ 05 v1.0.61 QA8-NIT: to the approver // ⚠️ 05 v1.0.57 P10 (R6-13, lead ruling): no figure (blind count)
   'alert.petty_cash.drop_bag': 'Bag {bag}', // ⚠️ 05 v1.0.55 QA5-22 (R5-22): the drop's bag number on the approver's card
@@ -5033,6 +5229,7 @@ export const en = {
   'billing.desk.settled_q': 'Nothing left to pay', // QA9-6
   'billing.desk.settled_hint': 'This bill is already paid. Close it — no method, no money taken.', // QA9-6
   'billing.desk.disc_add_note': 'Add a note', // ⚠️ 05 v1.0.59 QA7-17
+  'billing.desk.disc_refused': '{amount} off · refused', // ⚠️ 05 v1.0.74 QA16-11: over the cap, never the capped total
   'billing.desk.disc_err_title': 'Discount not asked', // ⚠️ 05 v1.0.59 QA7-17: never payment wording
   'billing.desk.disc_replaces': 'This bill has {amount} off ({reason}). A new discount replaces it — a manager approves.', // ⚠️ 05 v1.0.54 QA5-40 (R5-40)
   'billing.desk.credit_row': 'Credit note {ref}', // ⚠️ 05 v1.0.54 QA5-3 (R5-3): a return's credit, its own row
@@ -5060,9 +5257,12 @@ export const en = {
   'billing.desk.rm.note': "Your own payment on this open bill is removed at once. Anyone else's needs a manager.", // S3: replaces the 2-minute undo note
   // ---- end 05 v1.0.50 S2 / S3 ----
   // ⚠️ 05 v1.0.51 QE-1 (R3-16): the cashier desk's alert strip at the top of the rail
-  'alerts.strip.n': '{n} requests',
-  'alerts.strip.one': '1 request',
+  // ⚠️ 05 v1.0.76 QA17 NIT 27: the requests to ANSWER here, never read as "Your requests waiting"
+  'alerts.strip.n': '{n} requests to answer',
+  'alerts.strip.one': '1 request to answer',
   'alerts.strip.none': 'No new requests',
+  'alerts.strip.other_one': '1 new alert', // ⚠️ 05 v1.0.80 QA19-25: no request open, another alert is (a Ready card, a notice)
+  'alerts.strip.other_n': '{n} new alerts', // ⚠️ 05 v1.0.80 QA19-25
   'alerts.strip.n_title': '{n} requests',
   'alerts.strip.one_title': '1 request',
   'alerts.strip.close': 'Close',
@@ -5105,6 +5305,9 @@ export const en = {
   'dn.t.late': 'Late',
   'dn.t.min': '{n} min',
   'dn.t.no_order_s': 'No order',
+  // ⚠️ 02a v1.1.25 DN-78 (QA17-7): a free table someone else has the order screen open on
+  'seat.anyway.title': '{name} is ordering at {table} · Seat anyway?',
+  'seat.anyway.go': 'Seat anyway',
   'dn.t.ordering': '{name} ordering',
   'dn.t.seats': '{n} seats',
   'dn.t.you': 'You',
@@ -5117,6 +5320,11 @@ export const en = {
   'dn.st.drinks_ready': 'Counter ready', // ⚠️ 02a v1.1.21 DN-64 (QA15-11): the counter's ready items (a Raita too) — never called drinks
   'dn.st.refunded': 'Refunded',
   'dn.st.ready': 'Food ready',
+  'dn.st.with_you': 'With you', // ⚠️ 02a v1.1.29 DN-86 (QA21-4): food the Pass handed over, not served yet
+  'dn.t.serve_now': 'serve now',
+  'dn.t.round_cooking': '1 round cooking',
+  'dn.t.rounds_cooking': '{n} rounds cooking',
+  'dn.prom.with_you_s': 'The Pass handed them to you. Serve them now.',
   'dn.st.food': 'Paid · food coming',
   // ⚠️ 02a v1.1.18 DN-47 – DN-50 / 02b v1.0.46 DN-B49 / 03b v1.0.27 KQ12-1 (QA12-1, QA12-6): the bill and the table are separate
   'dn.st.paid': 'Paid',
@@ -5160,7 +5368,7 @@ export const en = {
   'dn.ny.empty_t': 'All your tables are fine',
   'dn.ny.empty_p': 'Food ready, late food, bills and payments show here the moment they happen.',
   'dn.ny.as_of': 'as of {t} — may have changed',
-  'dn.ban.offline': 'Hub offline — orders wait here and go when it’s back. Floor as of {t}.',
+  'dn.ban.offline': 'Hub offline — a round on an open bill waits here and goes when it’s back; a new table needs the hub. Floor as of {t}.', // ⚠️ 02a QA19-15
   'dn.seat.pick': 'Pick a free table',
   'dn.seat.none': 'No free table right now',
   'dn.seat.guests': '{g} guests',
@@ -5173,13 +5381,15 @@ export const en = {
   'dn.seat.note': 'Nothing is booked until you send or tap Seat now — leave and the table stays free.',
   'dn.seat.start': 'Start order · {g} guests',
   'dn.seat.start_pick': 'Start order',
+  'dn.seat.pick_first': 'Pick how many guests first', // ⚠️ 02a v1.1.29 DN-89 (QA21-24)
   'dn.seat.only': 'Seat now, order later',
   'dn.seat.use': 'Use {t} instead',
   // ⚠️ 02a v1.1.15 DN-22 / DN-19c (U3 table sheet; strings-table.md sl.*, bl.*, sh.*, lk.*, ap.*)
   'stage.served_by': 'Served · {name}',
   'dn.sl.group': 'Table actions',
   'dn.sl.add': 'Add',
-  'dn.sl.add_sub': 'aur 4 naan…',
+  // ⚠️ 02a v1.1.26 DN-79 (QA18-16): English mode reads English (was the Roman Urdu "aur 4 naan…"; Urdu keeps "اور 4 نان…")
+  'dn.sl.add_sub': 'Quick add…',
   'dn.sl.add_locked': '{name} is ordering',
   'dn.sl.add_view': 'view only',
   'dn.sl.serve': 'Serve',
@@ -5208,6 +5418,7 @@ export const en = {
   'dn.prom.ready_k': 'Food ready at the pass',
   'dn.prom.ready': '{n} dishes',
   'dn.prom.ready_s': 'Take it now.',
+  'dn.prom.part_s': 'Take these now. The rest is still cooking.', // ⚠️ 02a v1.1.22 DN-70 (QA16-2)
   // ⚠️ 02a v1.1.17 DN-33 (QA2 D2-15): the 5 s hold — not yet the counter's
   'dn.prom.asking_k': 'Asking for the bill',
   'dn.prom.asking': 'Asking…',
@@ -5216,7 +5427,7 @@ export const en = {
   'dn.prom.bill': 'waiting {n} min',
   'dn.prom.bill_s': 'Nothing printed. Ask: cash or card? The totals differ.',
   'dn.prom.bill_s_printed': 'Check bill printed.',
-  'dn.prom.together_k': 'Food together at',
+  'dn.prom.together_k': 'Next food at', // ⚠️ 02a v1.1.29 DN-87 (QA21-14): the earliest promise still owed
   'dn.prom.karahi_k': 'Karahi lands',
   'dn.prom.in': 'in {n} min',
   'dn.prom.karahi_s': 'Naan waits — send it when the karahi is close.',
@@ -5296,6 +5507,9 @@ export const en = {
   'dn.send.needs_hub': 'Needs the hub to seat {c}',
   'dn.send.needs_hub_p': 'The table isn’t booked yet. Your order is kept here, frozen — Send again when the hub is back.',
   'dn.send.unsent_back': '1 order not sent',
+  // ⚠️ 02a v1.1.23 DN-74: the floor's notice of a restored unsent order the sign-in did not open
+  'dn.kept.notice': "{t}'s order isn't sent",
+  'dn.kept.open': 'Open',
   'dn.send.unsent_send': 'Send',
   'dn.send.unsent_checking': 'Checking 1 order…',
   'dn.send.unsent_unsure': 'Not sure 1 order was sent',
@@ -5430,6 +5644,9 @@ export const en = {
   'desk.sm4.net_cash': "Net cash", // ⚠️ 05 v1.0.70
   'billing.sm1.scope_help_every': "Every bill: dine-in, takeaway, parking and pay-later bills all get the service charge.", // ⚠️ 05 v1.0.70
   'desk.sm4.advances_returned': "Advances returned", // ⚠️ 05 v1.0.71
+  'desk.sm4.petty_in': 'Petty cash in', // ⚠️ 05 v1.0.76 QA17-4
+  'desk.sm4.petty_out': 'Petty cash out', // ⚠️ 05 v1.0.76 QA17-4
+  'desk.sm4.to_safe': 'Cash to safe ({n})', // ⚠️ 05 v1.0.76 QA17-4
   'billing.desk.disc_rejected_by': 'Discount rejected · {id} · by {name}', // ⚠️ 05 v1.0.73 QA15-14: a no names its bill
   'billing.desk.disc_rejected': 'Discount rejected · {id}', // ⚠️ 05 v1.0.73 QA15-14
   'billing.desk.open_failed': "Could not open {id} · check the connection and press Enter again", // ⚠️ 05 v1.0.71
@@ -5437,7 +5654,171 @@ export const en = {
   'billing.report.printed_ack': "Printed · {printer}", // ⚠️ 05 v1.0.71
   'billing.desk.refunded_net': "Refunded · net {n}", // ⚠️ 05 v1.0.71
   'billing.desk.refunded_chip': 'Refunded', // ⚠️ 05 v1.0.72 QA14-19: a Paid row returned in full
+  'send.ready_now': 'Ready now', // ⚠️ 05 v1.0.81 QA21-11
+  'billing.desk.not_printed_chip': 'Not printed', // ⚠️ 05 v1.0.81 QA21-5
+  'billing.desk.ret_err_title': 'Return not asked', // ⚠️ 05 v1.0.81 QA21-1: a refused return, never payment wording
+  'billing.desk.ret_share': 'Part of this was paid on {refs} · return it there too to give it all back', // ⚠️ 05 v1.0.81 QA21-1: an equal / amount split's share
+  'billing.desk.ret_all': 'Whole bill · every receipt: {refs}', // ⚠️ 05 v1.0.81 QA21-1: Whole bill on a split bill
+  'billing.desk.share_left': '{item} · the share on {ref} is still paid', // ⚠️ 05 v1.0.81 QA21-1: the rest of a returned line
+  'billing.desk.share_return': 'Return it from {ref}', // ⚠️ 05 v1.0.81 QA21-1
   'billing.report.taker_cash_back': "{name} · cash back", // ⚠️ 05 v1.0.71
+  // ---- 08d u1 (08 v1.4 Part D §8.1, S18, Dp-4, Dp-6, Dp-21): the device Inventory screen. Urdu: draft, docs/design/handoff/08d/urdu-todo-u1.md ----
+  'inventory.loading': 'Loading inventory…',
+  'inventory.hub_down': 'Can\'t reach the hub — what you typed stays on this device',
+  'inventory.retry': 'Try again',
+  'inventory.not_set_up': 'Inventory not set up',
+  'inventory.start_day': 'Start the day first',
+  'inventory.dropped': 'Some inventory settings could not be read',
+  'inventory.day_open': 'Business day {date} · open',
+  'inventory.day_closed': 'Business day {date} · closed',
+  'inventory.sheet_closed': 'This day\'s sheet is closed',
+  'inventory.todays_cost': 'Today\'s cost',
+  'inventory.menu_cost': 'Menu cost',
+  'inventory.no_cost': 'No cost yet',
+  'inventory.cost_per': '{money} / {unit}',
+  'inventory.received': 'Received',
+  'inventory.transfer_in': 'Transfer in',
+  'inventory.waste': 'Waste',
+  'inventory.count': 'Count',
+  'inventory.pieces': '{n} pcs',
+  'inventory.not_counted': 'Not counted',
+  'inventory.counted_by': 'counted by {name} at {time}',
+  'inventory.estimated': 'Estimated',
+  'inventory.after_count': 'After count — recount?',
+  'inventory.a_items': 'Items',
+  'inventory.cooked_items': 'Cooked items',
+  'inventory.cooked_name': '{name} — {unit}',
+  'inventory.unit.piece': 'pieces',
+  'inventory.unit.g': 'g',
+  'inventory.unit.ml': 'ml',
+  'inventory.per.kg': 'kg',
+  'inventory.per.l': 'l',
+  'inventory.per.piece': 'piece',
+  'inventory.ignored.uses_no_a_item': '{name}: uses no A-item',
+  'inventory.ignored.no_recipe': '{name}: no recipe',
+  'inventory.action.receive': 'Receive',
+  'inventory.action.transfer': 'Transfer in',
+  'inventory.action.waste': 'Waste',
+  'inventory.action.undo': 'Undo entry',
+  'inventory.f.item': 'Item',
+  'inventory.f.unit': 'Unit',
+  'inventory.f.qty': 'Quantity',
+  'inventory.f.pieces': 'Pieces',
+  'inventory.f.price': 'Total price (optional)',
+  'inventory.f.supplier': 'Supplier (optional)',
+  'inventory.f.from': 'From',
+  'inventory.f.add_line': 'Add item',
+  'inventory.f.remove_line': 'Remove',
+  'inventory.f.stage': 'Stage',
+  'inventory.f.reason': 'Reason',
+  'inventory.f.note': 'Note',
+  'inventory.stage.raw': 'Raw',
+  'inventory.stage.cooked': 'Cooked',
+  'inventory.reason.spoiled': 'Spoiled',
+  'inventory.reason.expired': 'Expired',
+  'inventory.reason.dropped': 'Dropped',
+  'inventory.reason.burnt': 'Burnt',
+  'inventory.reason.quality_reject': 'Quality reject',
+  'inventory.reason.other': 'Other',
+  'inventory.waste.cooked_hint': 'Voided plates are counted automatically — do not enter them here',
+  'inventory.count.help_total': 'Count everything, everywhere — one total',
+  'inventory.count.help_last_night': 'Enter last night\'s count',
+  'inventory.count.help_morning': 'Counted this morning? Tick Estimated',
+  'inventory.count.last_night_day': 'Count last night\'s day ({date})',
+  'inventory.count.help_keep': 'Count only what you keep',
+  'inventory.count.zero': '0',
+  'inventory.count.save': 'Save counts',
+  'inventory.save': 'Save',
+  'inventory.saved': 'Saved',
+  'inventory.saved_open_day': 'Saved on the open day',
+  'inventory.my_entries': 'My entries',
+  'inventory.undo.note': 'Why (required)',
+  'inventory.undo.correct': 'Enter the correct amount',
+  'inventory.undo.confirm': 'Undo',
+  'inventory.large.title': 'Large quantity — sure?',
+  'inventory.large.body': '{qty} is more than 5 × the largest seen so far ({max}).',
+  'inventory.large.confirm': 'Yes, save it',
+  'inventory.qty_invalid': 'Enter a number',
+  'inventory.err.network': 'The save may not have gone through — check the connection and try again (trying again is safe)',
+  'inventory.err.generic': 'Not saved ({code})',
+  'inventory.err.not_tracked': 'This item is not counted daily here',
+  'inventory.err.item_not_found': 'This item is no longer in stock settings',
+  'inventory.err.weigh_required': 'Weigh it — enter it in kg or g',
+  'inventory.err.not_convertible': 'This unit does not work for this item',
+  'inventory.err.day_not_allowed': 'This day cannot take this entry',
+  'inventory.err.day_not_found': 'This business day was not found',
+  'inventory.err.reversed': 'Already undone',
+  'inventory.err.not_own': 'You can undo only your own entries',
+  'inventory.err.permission': 'Not allowed for you',
+  'inventory.err.validation': 'Check the values and try again',
+  'inventory.err.not_packet': 'Only packets come by transfer',
+  'inventory.err.pieces_required': 'Enter the number of pieces too',
+  'inventory.err.signed_out': 'You were signed out — sign in again, then save',
+  // ---- 08d u2 (08 v1.4 Part D §8.2, S13, S14, S18, Dp-4, Dp-7, Dp-9, Dp-17): Close on the Inventory screen and the last-14 sheet list. Urdu: draft, docs/design/handoff/08d/urdu-todo-u2.md ----
+  'inventory.close.title': 'Close the daily sheet',
+  'inventory.close.missing': 'Counts missing: {names}',
+  'inventory.close.after_row': '{name} — entered after the count — recount?',
+  'inventory.close.confirm_after': 'Close without a recount (those items are marked unreliable)',
+  'inventory.close.action': 'Close sheet',
+  'inventory.close.closed': 'Sheet closed',
+  'inventory.close.err.count_missing': 'Count these first: {names}',
+  'inventory.close.err.moves_after_count': 'Entered after the count: {names} — recount, or close without a recount',
+  'inventory.close.err.not_closed': 'Close the business day first',
+  'inventory.close.err.has_sheet': 'This day already has a sheet',
+  'inventory.close.err.later_sheet': 'A later day already has a sheet',
+  'inventory.close.err.no_day': 'No business day to close — start and close a day first',
+  'inventory.close.err.sheet_not_found': 'No sheet for this day',
+  'inventory.leftover.action': 'Leftover thrown away',
+  'inventory.leftover.title': '{name}: cooked leftover thrown away',
+  'inventory.leftover.help': 'Enter what was thrown away — the count becomes what is left',
+  'inventory.leftover.qty': 'Thrown away ({unit})',
+  'inventory.leftover.recount': 'Count becomes {qty}',
+  'inventory.leftover.more_than_count': 'More than the count ({qty})',
+  'inventory.leftover.save': 'Save waste and recount',
+  'inventory.close.last_night': 'Close last night\'s sheet ({date})',
+  'inventory.close.reopened': 'If the day was reopened, count again before closing',
+  'inventory.leftover.whole_only': 'Enter whole {unit} only',
+  'inventory.leftover.saved_title': 'The waste is saved',
+  'inventory.leftover.saved_body': 'The count still needs the recount — retry it now, or close and recount this item',
+  'inventory.leftover.retry': 'Retry the recount',
+  'inventory.leftover.close_anyway': 'Close anyway',
+  'inventory.sheet.opening': 'Opening',
+  'inventory.sheet.closing': 'Closing',
+  'inventory.sheet.actual': 'Used',
+  'inventory.sheet.sold': 'Sold',
+  'inventory.sheet.comp': 'Comp',
+  'inventory.sheet.void_waste': 'Voided (waste)',
+  'inventory.sheet.staff_meal': 'Staff meal (voided)',
+  'inventory.sheet.theoretical': 'Should have used',
+  'inventory.sheet.variance': 'Difference',
+  'inventory.sheet.none': '—',
+  'inventory.sheet.flag.over': 'Over',
+  'inventory.sheet.flag.under': 'Under',
+  'inventory.sheet.flag.ok': 'OK',
+  'inventory.sheet.flag.unreliable': 'Unreliable',
+  'inventory.sheet.no_flag': 'No flag',
+  'inventory.sheet.at_todays_cost': '{money} at today\'s cost',
+  'inventory.sheet.at_menu_cost': '{money} at menu cost',
+  'inventory.sheet.no_cost': 'No cost',
+  'inventory.why.baseline': 'First sheet — no opening yet',
+  'inventory.why.coverage': 'Some sales could not be costed',
+  'inventory.why.estimated': 'Count estimated',
+  'inventory.why.no_cost': 'No cost',
+  'inventory.why.cooked_excluded': 'A cooked item is no longer counted',
+  'inventory.why.cooked_partial': 'A cooked item\'s recipe is incomplete',
+  'inventory.why.usage_partial': 'A recipe is incomplete',
+  'inventory.why.moves_after_count': 'Entered after the count',
+  'inventory.why.sales_after_count': '≈ {qty} {name} sold after the count — recount after service next time',
+  'inventory.sheets.show': 'Daily sheets',
+  'inventory.sheets.hide': 'Hide daily sheets',
+  'inventory.sheets.title': 'Daily sheets — last 14',
+  'inventory.sheets.loading': 'Loading sheets…',
+  'inventory.sheets.empty': 'No sheets yet',
+  'inventory.sheets.summary': 'Over {over} · Under {under} · Unreliable {unreliable} · OK {ok}',
+  'inventory.sheets.out_of_date': 'Out of date',
+  'inventory.sheets.day': 'Sheet {date} · closed by {name} at {time}',
+  'inventory.sheets.day_noname': 'Sheet {date} · closed at {time}',
+  'inventory.sheets.back': 'Back to the list',
 } as const;
 
 export type MessageKey = keyof typeof en;

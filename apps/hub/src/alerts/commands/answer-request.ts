@@ -260,7 +260,8 @@ function handle(ctx: CommandCtx, payload: Payload): { events: EventDraft[]; resu
   // 01d v1.3 §3.10 note / §3.13.1 (M4): the request's target, once, guarded (a throw → null, never aborts the answer);
   // every copy kind raised below stores it as `values.link`. Computed before their values_schema validation.
   const link = safeLink(c.kind, c.record.values as Record<string, unknown>);
-  const about = { alert_id: c.record.alert_id, kind: c.record.kind, subject, requester_staff_id: requester ?? '', display: c.record.display, link };
+  // ⚠️ 01d v1.3.32 (05 v1.0.81 QA21-34): + the request's details (its bill and amount reach the result's card only)
+  const about = { alert_id: c.record.alert_id, kind: c.record.kind, subject, requester_staff_id: requester ?? '', display: c.record.display, link, details: (c.record.details ?? null) as Record<string, unknown> | null };
   // ⚠️ 01d v1.3.15 (05 v1.0.47 F32): + the answerer's directory name, so the result toast names who answered
   const outcome = { close_reason: 'answered' as const, decision: payload.decision, by_staff_id: c.answerer, by_name: ctx.directory.get(c.answerer)?.display_name ?? null };
   // (8) request_result to the requester (§3.10)

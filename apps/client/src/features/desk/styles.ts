@@ -19,3 +19,7 @@ import '../../../../../packages/ui-kit/components/staff-05-desk-qa7.css';
 import '../../../../../packages/ui-kit/components/staff-05-desk-qa13.css';
 // ⚠️ 05 v1.0.73 QA15-10, QA15 NIT: the person menu above the counter's panels; the kiosk bar never wraps off the desk
 import '../../../../../packages/ui-kit/components/staff-05-desk-qa15.css';
+// ⚠️ 05 v1.0.76 QA17-20: the Urdu counter's Nastaliq lines (key hints, takings, paid button)
+import '../../../../../packages/ui-kit/components/staff-05-desk-qa17.css';
+// ⚠️ 05 v1.0.80 QA19-2: a Manager tools page (Close the day, Closed days › DR) scrolls to its end by touch
+import '../../../../../packages/ui-kit/components/staff-05-desk-qa19.css';

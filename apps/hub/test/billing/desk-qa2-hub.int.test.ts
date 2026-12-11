@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { hubBilling } from '../../src/billing/defaults';
 import { currentConfigEntry, swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { renderJob } from '../../src/print/render/jobs';
+import { queueTakeawaySlipOnSubmit } from '../../src/print/slip-hook';
 import { statementCounter } from '../helpers/statement-counter';
 import type { TestHub } from '../helpers/test-hub';
 import { openDay, voidsMenu } from '../voids/fixtures';
@@ -333,6 +334,80 @@ describe('[05 v1.0.48 QB-10, R2-13] trail rows: the requesting device, one row p
   });
 });
 
+// ⚠️ 05 v1.0.80 QA19-30 (NIT): the Money trail showed T4 + T5's discount as "T4" — once the seating is cleaned its
+// tables are gone (seating_tables holds open seatings only), so the bill's identifier fell back to the primary table.
+// A closed seating's bill row names the tables the act recorded (the discount's "T4 + T5", taken at the request).
+describe('[05 v1.0.80 QA19-30] the trail names a joined table in full after it is cleaned', () => {
+  type Entry = { action: string; bill_identifier: string | null };
+  const log = async (from: number) => (await read<{ entries: Entry[] }>(mgrPhone, `/queries/audit-log?from=${from}&to=${hub.clock.branchNow() + 1}`)).entries;
+  it('[05 v1.0.80 QA19-30] T4 + T5 discount, paid, cleaned → the discount row reads "T4 + T5", never "T4"', async () => {
+    await start();
+    const from = hub.clock.branchNow() - 1;
+    const t = fourKarahi(VX.tables.T4);
+    db().prepare('INSERT INTO seating_tables (table_id, seating_id, joined_at) VALUES (?, ?, ?)').run(VX.tables.T5, t.seating_id, hub.clock.branchNow() + 1);
+    const asked = ok(await post(hub, c1, 'apply-discount', 'ApplyDiscount', { bill_ref: { seating_id: t.seating_id }, kind: 'amount', value: 20_000, reason_code: 'regular_customer' }));
+    ok(await answer(hub, mgrPhone, (asked.result!['pending'] as { alert_id: string }).alert_id, 'approve'));
+    hub.clock.advance(1_000);
+    expect((await log(from)).find((e) => e.action === 'discount_applied')!.bill_identifier, 'open: the seating\'s tables').toBe('T4 + T5');
+    const bill_id = db().prepare('SELECT bill_id FROM bills').pluck().get() as string;
+    const view = await read<{ totals_by_mode: Array<{ mode_id: string; total_minor: number }> }>(c1, `/queries/bill?bill_id=${bill_id}`);
+    const due = view.totals_by_mode.find((m) => m.mode_id === 'cash')!.total_minor;
+    ok(await pay(c1, { bill_ref: { bill_id }, mode_id: 'cash', amount_minor: due, expected_due_minor: due, tendered_minor: due }));
+    ok(await post(hub, c1, 'close-split', 'CloseSplit', { bill_ref: { bill_id }, split_no: 1, expected_total_minor: due }));
+    ok(await post(hub, mgrPhone, 'clean-table', 'CleanTable', { table_id: VX.tables.T4, seating_id: t.seating_id, unserved_ok: true }));
+    expect(db().prepare('SELECT COUNT(*) FROM seating_tables WHERE seating_id = ?').pluck().get(t.seating_id), 'cleaned: no tables listed').toBe(0);
+    hub.clock.advance(1_000);
+    const rows = await log(from);
+    expect(rows.find((e) => e.action === 'discount_applied')!.bill_identifier, 'cleaned: still both tables').toBe('T4 + T5');
+  });
+
+  // ⚠️ 05 v1.0.81 QA21-31: the refund row said "T9" for T9 + T10 — a return is asked after the clean, so the act itself
+  // only saw the primary table. A cleaned seating's bill names the tables it was cleaned with (its TableCleaned event).
+  it('[05 v1.0.81 QA21-31] T4 + T5 paid, cleaned, then a return → the return row reads "T4 + T5"', async () => {
+    await start();
+    const from = hub.clock.branchNow() - 1;
+    const t = fourKarahi(VX.tables.T4);
+    db().prepare('INSERT INTO seating_tables (table_id, seating_id, joined_at) VALUES (?, ?, ?)').run(VX.tables.T5, t.seating_id, hub.clock.branchNow() + 1);
+    const due = (await read<{ totals_by_mode: Array<{ mode_id: string; total_minor: number }> }>(c1, `/queries/bill?seating_id=${t.seating_id}`)).totals_by_mode.find((m) => m.mode_id === 'cash')!.total_minor;
+    ok(await pay(c1, { bill_ref: { seating_id: t.seating_id }, mode_id: 'cash', amount_minor: due, expected_due_minor: due, tendered_minor: due }));
+    const bill_id = db().prepare('SELECT bill_id FROM bills').pluck().get() as string;
+    ok(await post(hub, c1, 'close-split', 'CloseSplit', { bill_ref: { bill_id }, split_no: 1, expected_total_minor: due }));
+    ok(await post(hub, mgrPhone, 'clean-table', 'CleanTable', { table_id: VX.tables.T4, seating_id: t.seating_id, unserved_ok: true }));
+    const invoice_id = db().prepare(`SELECT invoice_id FROM invoices WHERE bill_id = ? AND series = 'sale'`).pluck().get(bill_id) as string;
+    const line = db().prepare('SELECT order_item_id FROM order_lines LIMIT 1').pluck().get() as string;
+    const asked = ok(await post(hub, c1, 'return-from-invoice', 'ReturnFromInvoice', { invoice_id, lines: [{ order_item_id: line, units: 1 }], reason_code: 'cold' }));
+    ok(await answer(hub, mgrPhone, (asked.result!['pending'] as { alert_id: string }).alert_id, 'approve'));
+    hub.clock.advance(1_000);
+    expect((await log(from)).find((e) => e.action === 'bill_items_returned')!.bill_identifier).toBe('T4 + T5');
+  });
+  // ⚠️ 05 v1.0.83 QA19-30 leftover (QA21 follow-up 6): the payment rows of a joined table — taken while T4 + T5 is open,
+  // read before and after the clean — name both tables, as the discount and return rows do
+  it('[05 v1.0.83 QA19-30] T5 merged into T4 (MergeTables), paid, closed, cleaned → every payment / close row reads "T4 + T5"', async () => {
+    await start();
+    const from = hub.clock.branchNow() - 1;
+    const t = fourKarahi(VX.tables.T4);
+    const t5 = fourKarahi(VX.tables.T5);
+    // payments come after the merge (a bill with payments is never merged, BILL_HAS_PAYMENTS)
+    ok(await post(hub, mgrPhone, 'merge-tables', 'MergeTables', { into_table_id: VX.tables.T4, into_seating_id: t.seating_id, table_id: VX.tables.T5, table_seating_id: t5.seating_id }));
+    const due = (await read<{ totals_by_mode: Array<{ mode_id: string; total_minor: number }> }>(c1, `/queries/bill?seating_id=${t.seating_id}`)).totals_by_mode.find((m) => m.mode_id === 'cash')!.total_minor;
+    const paid = ok(await pay(c1, { bill_ref: { seating_id: t.seating_id }, mode_id: 'cash', amount_minor: due, expected_due_minor: due, tendered_minor: due }));
+    const bill_id = paid.result!['bill_id'] as string;
+    ok(await post(hub, c1, 'close-split', 'CloseSplit', { bill_ref: { bill_id }, split_no: 1, expected_total_minor: due }));
+    hub.clock.advance(1_000);
+    const billRows = (rows: Entry[]) => rows.filter((e) => e.bill_identifier !== null);
+    const open = billRows(await log(from));
+    expect(open.length, 'payment and close rows').toBeGreaterThanOrEqual(2);
+    expect(open.map((e) => e.bill_identifier), 'before the clean').toEqual(open.map(() => 'T4 + T5'));
+    ok(await post(hub, mgrPhone, 'clean-table', 'CleanTable', { table_id: VX.tables.T4, seating_id: t.seating_id, unserved_ok: true }));
+    hub.clock.advance(1_000);
+    const cleaned = billRows(await log(from));
+    expect(cleaned.map((e) => [e.action, e.bill_identifier]), 'after the clean').toEqual(open.map((e) => [e.action, 'T4 + T5']));
+    // the desk's Paid list (bills-today) names both tables after the clean too (it read the open seating's tables: "T4")
+    const paidList = await read<{ bills: Array<{ bill_id: string; identifier: string }> }>(c1, '/queries/bills-today?state=paid');
+    expect(paidList.bills.find((b) => b.bill_id === bill_id)!.identifier).toBe('T4 + T5');
+  });
+});
+
 // ================================================================================================= R2-18, R2-19
 
 describe('[05 v1.0.48 QB-11, R2-18, R2-19] the hub minors: a held drawer known before the panel; Paid · my shift', () => {
@@ -407,15 +482,21 @@ describe('[05 v1.0.50 S6] food before money: Paid on a dine-in bill fires every 
     return doc.blocks.map((b) => ('text' in b ? b.text : '')).join('\n');
   };
 
-  it('[05 v1.0.50 S6, R2-34] "Paid fires everything" (QA: 2× Raita held on T14): the closing payment fires every unsent line — the planned Karahi and the held lines of an order added later — in the same transaction (FireDispatched paid: true); no unsent_items block anywhere; the tickets say PAID; the close passes', async () => {
+  it('[02b v1.0.52 DN-B61 (QA17-39), was 05 v1.0.50 S6] Paid fires ONLY the rounds held for payment: the planned Karahi and the lines held back to finish together keep their fire time; the held round fires in the paying transaction (FireDispatched paid: true, one per station); its ticket says PAID; no unsent_items block; the close passes', async () => {
     await start();
     const b = order('dine_in');
-    // QA's held line: a second order on the table, its 2 lines held back by the engine (a sync partner of a slow item)
+    // the lines held back by the engine to finish together (a sync partner of a slow item): planned, not held
     seatNo += 1;
     const slow = `S13_${seatNo}`;
     const raita = `R13_${seatNo}`;
-    const later = appendOrder(hub, { order_type: 'dine_in', seating_id: b.seating_id!, placed_by: STAFF.orderTaker, lines: [{ order_item_id: slow, item_id: VX.slow, quantity: 1 }, { order_item_id: raita, item_id: FX.naan, quantity: 2 }] });
-    for (const id of [b.karahi, slow, raita]) expect(engineLine(id).fired_at, id).toBeNull();
+    appendOrder(hub, { order_type: 'dine_in', seating_id: b.seating_id!, placed_by: STAFF.orderTaker, lines: [{ order_item_id: slow, item_id: VX.slow, quantity: 1 }, { order_item_id: raita, item_id: FX.naan, quantity: 2 }] });
+    // a round held waiting for payment (02b S6b): two lines on one station
+    seatNo += 1;
+    const h1 = `H13_${seatNo}a`;
+    const h2 = `H13_${seatNo}b`;
+    const held = appendOrder(hub, { order_type: 'dine_in', seating_id: b.seating_id!, placed_by: STAFF.orderTaker, held: true, lines: [{ order_item_id: h1, item_id: FX.naan, quantity: 2 }, { order_item_id: h2, item_id: FX.naan, quantity: 1 }] });
+    const planned = [b.karahi, slow, raita].map((id) => [id, engineLine(id).fire_ms] as const);
+    for (const id of [b.karahi, slow, raita, h1, h2]) expect(engineLine(id).fired_at, id).toBeNull();
     const view = await read<View>(c1, `/queries/bill?seating_id=${b.seating_id}`);
     expect(view.blocks.map((x) => x.reason)).not.toContain('unsent_items');
     const row = (await read<{ bills: Array<OpenRow & { block_reasons: string[] }> }>(c1, '/queries/open-bills')).bills.find((r) => r.seating_id === b.seating_id)!;
@@ -424,31 +505,119 @@ describe('[05 v1.0.50 S6] food before money: Paid on a dine-in bill fires every 
     const total = await cashTotal(`seating_id=${b.seating_id}`);
     const paid = ok(await payAll({ seating_id: b.seating_id }, total));
     const fired = paid.events.filter((e) => e.event_type === 'FireDispatched').map((e) => e.payload as { order_item_ids: string[]; reason: string; paid?: boolean });
-    expect(fired.flatMap((f) => f.order_item_ids).sort()).toEqual([b.karahi, slow, raita].sort());
-    expect(fired.every((f) => f.reason === 'pulled' && f.paid === true)).toBe(true);
-    for (const id of [b.karahi, slow, raita]) expect(engineLine(id).fired_at, id).not.toBeNull();
-    expect(ticketText(b.order_id)).toContain('PAID');
-    expect(ticketText(later.order_id)).toContain('PAID');
+    expect(fired, 'QA17-39: one FireDispatched for the held round at its station').toHaveLength(1);
+    expect(fired[0]!.order_item_ids.sort()).toEqual([h1, h2].sort());
+    expect(fired[0]!.reason === 'pulled' && fired[0]!.paid === true).toBe(true);
+    for (const [id, fire_ms] of planned) {
+      expect(engineLine(id).fired_at, `QA17-39: ${id} keeps its fire time`).toBeNull();
+      expect(engineLine(id).fire_ms, id).toBe(fire_ms);
+    }
+    expect(ticketText(held.order_id)).toContain('PAID');
     ok(await closeAll(paid.result!['bill_id'] as string, total));
+  });
+
+  it('[02b v1.0.52 DN-B61 (QA17-39, lead ruling 9 Dec)] Send now in the pay prompt (`at_pay: true`) fires the held round at once — one FireDispatched paid: true per station with the HeldOrderSent (⚠️ 03b v1.0.35 KQ21-10: `at_pay`, no PAID before the money); a held round sent any other way (no `at_pay`, the tablet) is planned and a later Paid does NOT fire it early', async () => {
+    await start();
+    const b = order('dine_in');
+    const heldRound = (): { order_id: string; ids: string[] } => {
+      seatNo += 1;
+      const ids = [`HP_${seatNo}a`, `HP_${seatNo}b`];
+      const r = appendOrder(hub, { order_type: 'dine_in', seating_id: b.seating_id!, placed_by: STAFF.orderTaker, held: true, lines: [{ order_item_id: ids[0]!, item_id: FX.naan, quantity: 2 }, { order_item_id: ids[1]!, item_id: FX.naan, quantity: 1 }] });
+      return { order_id: r.order_id, ids };
+    };
+    // the tablet's Send: planned like any round, nothing fired by the send
+    const tablet = heldRound();
+    const sent = ok(await voidsPost(hub, c1, 'send-held-order', 'SendHeldOrder', { order_id: tablet.order_id }));
+    expect(sent.events.map((e) => e.event_type)).toEqual(['HeldOrderSent']);
+    const planned = tablet.ids.map((id) => [id, engineLine(id).fire_ms] as const);
+    for (const [id, fire_ms] of planned) {
+      expect(engineLine(id).fired_at, id).toBeNull();
+      expect(fire_ms, `${id} planned ahead`).toBeGreaterThan(hub.clock.branchNow());
+    }
+    // the pay prompt's Send now: sent and fired in the same transaction, PAID on its ticket
+    const prompt = heldRound();
+    const now = ok(await voidsPost(hub, c1, 'send-held-order', 'SendHeldOrder', { order_id: prompt.order_id, at_pay: true }));
+    expect(now.events.map((e) => e.event_type)).toEqual(['HeldOrderSent', 'FireDispatched']);
+    const fire = now.events[1]!.payload as { order_item_ids: string[]; reason: string; paid?: boolean; at_pay?: boolean };
+    expect([...fire.order_item_ids].sort()).toEqual([...prompt.ids].sort());
+    expect(fire.reason === 'pulled' && fire.paid === true).toBe(true);
+    // ⚠️ Changed by 03b v1.0.35 KQ21-10 (QA21-10): sent before the money is taken — `at_pay`, the lines marked `pulled`
+    // (never `paid`) and no PAID bar on the ticket; its READY BY is still fire + cook (03c PQ21-10)
+    expect(fire.at_pay).toBe(true);
+    for (const id of prompt.ids) expect(engineLine(id).fired_at, id).not.toBeNull();
+    for (const id of prompt.ids) expect(engineLine(id).mark, id).toBe('pulled');
+    expect(ticketText(prompt.order_id)).not.toContain('PAID');
+    expect(ticketText(prompt.order_id)).toContain('READY BY');
+    // a retry is harmless: sent before → { sent: false }, nothing fired again
+    const again = ok(await voidsPost(hub, c1, 'send-held-order', 'SendHeldOrder', { order_id: prompt.order_id, at_pay: true }));
+    expect(again.events).toEqual([]);
+    // Paid: the tablet-sent round keeps its fire time (QA17-39)
+    const total = await cashTotal(`seating_id=${b.seating_id}`);
+    const paid = ok(await payAll({ seating_id: b.seating_id }, total));
+    expect(paid.events.filter((e) => e.event_type === 'FireDispatched'), 'QA17-39: nothing held for payment is left').toEqual([]);
+    for (const [id, fire_ms] of planned) {
+      expect(engineLine(id).fired_at, `QA17-39: ${id} not fired by Paid`).toBeNull();
+      expect(engineLine(id).fire_ms, id).toBe(fire_ms);
+    }
+    ok(await closeAll(paid.result!['bill_id'] as string, total));
+    // ⚠️ 03c v1.0.32 PQ21-10: once the money is taken (the order billed), that ticket rendered again — a ticket queued
+    // behind an offline printer prints now — says PAID (golden day 14, R8-9)
+    expect(ticketText(prompt.order_id)).toContain('PAID');
+  });
+
+  it('[02b v1.0.52 DN-B61 (QA17-39)] a bill split by item never splits a kitchen ticket: the held round whose lines (and a line\'s units) sit in two splits fires whole, once, when the first of them is paid — one FireDispatched, one ticket at its station', async () => {
+    await start();
+    const b = order('dine_in');
+    seatNo += 1;
+    const k = `HK_${seatNo}`;
+    const n = `HN_${seatNo}`;
+    appendOrder(hub, { order_type: 'dine_in', seating_id: b.seating_id!, placed_by: STAFF.orderTaker, held: true, lines: [{ order_item_id: k, item_id: FX.naan, quantity: 3 }, { order_item_id: n, item_id: FX.naan, quantity: 1 }] });
+    const ref = { seating_id: b.seating_id };
+    const sp = await post(hub, c1, 'set-splits', 'SetSplits', {
+      bill_ref: ref,
+      mode: 'items',
+      splits: [
+        { split_no: 1, lines: [{ order_item_id: k, units: 2 }, { order_item_id: b.karahi, units: 4 }] },
+        { split_no: 2, lines: [{ order_item_id: k, units: 1 }, { order_item_id: n, units: 1 }, { order_item_id: b.naan, units: 6 }] },
+      ],
+    });
+    expect(sp.status, JSON.stringify(sp.error)).toBe(200);
+    type SplitView = { splits: Array<{ split_no: number; totals: { as_paid: { total_minor: number } }; dues?: { cash_due_minor: number } }> };
+    const due1 = (await read<SplitView>(c1, `/queries/bill?seating_id=${b.seating_id}`)).splits.find((x) => x.split_no === 1)!;
+    const amount = due1.dues?.cash_due_minor ?? due1.totals.as_paid.total_minor;
+    const paid = ok(await voidsPost(hub, c1, 'add-payment', 'AddPayment', { bill_ref: ref, split_no: 1, direction: 'in', mode_id: 'cash', amount_minor: amount, expected_due_minor: amount }));
+    const fired = paid.events.filter((e) => e.event_type === 'FireDispatched').map((e) => e.payload as { order_item_ids: string[] });
+    expect(fired, 'QA17-39: the whole held round, once').toHaveLength(1);
+    expect(fired[0]!.order_item_ids.sort()).toEqual([k, n].sort());
+    expect(engineLine(b.karahi).fired_at, 'the planned Karahi keeps its fire time').toBeNull();
+    expect(db().prepare(`SELECT COUNT(*) FROM tickets t JOIN ticket_lines tl ON tl.ticket_id = t.ticket_id WHERE tl.order_item_id IN (?, ?)`).pluck().get(k, n), 'one ticket line each, one ticket').toBe(2);
+    expect(db().prepare(`SELECT COUNT(DISTINCT t.ticket_id) FROM tickets t JOIN ticket_lines tl ON tl.ticket_id = t.ticket_id WHERE tl.order_item_id IN (?, ?)`).pluck().get(k, n)).toBe(1);
   });
 
   it('[03a v1.2.18 LN-5] (lead H-2) the paid fire runs the counter rule: an unsent line of a counter station (marked `is_counter: true`) is started and done in the paying transaction; its ticket still prints (a KDS station: test/engine/fire-guard)', async () => {
     await start();
     markCounter(FX.station);
     const counterRun = order('dine_in');
+    // ⚠️ 02b v1.0.52 DN-B61 (QA17-39): Paid fires only a round held for payment
+    seatNo += 1;
+    const heldLine = `HC_${seatNo}`;
+    const held = appendOrder(hub, { order_type: 'dine_in', seating_id: counterRun.seating_id!, placed_by: STAFF.orderTaker, held: true, lines: [{ order_item_id: heldLine, item_id: FX.piece, quantity: 1 }] });
     const total = await cashTotal(`seating_id=${counterRun.seating_id}`);
     const paid = ok(await payAll({ seating_id: counterRun.seating_id }, total));
     const done = paid.events.filter((e) => e.event_type === 'ItemDone').map((e) => e.payload);
-    expect(done).toContainEqual({ order_item_id: counterRun.karahi, done_at: hub.clock.branchNow(), source: 'inferred' });
-    expect(engineLine(counterRun.karahi).stage).toBe('done');
+    expect(done).toContainEqual({ order_item_id: heldLine, done_at: hub.clock.branchNow(), source: 'inferred' });
+    expect(engineLine(heldLine).stage).toBe('done');
     // the counter's printer still prints the ticket of a line done at its fire
-    expect(ticketText(counterRun.order_id)).toContain('PAID');
+    expect(ticketText(held.order_id)).toContain('PAID');
     ok(await closeAll(paid.result!['bill_id'] as string, total));
   });
 
-  it('[05 v1.0.50 S6] the choice is gone: `unsent` on AddPayment / CloseSplit is a 400 (strict payloads); a part payment fires nothing; the close of the paid split fires the rest', async () => {
+  it('[05 v1.0.50 S6; 02b v1.0.52 DN-B61] the choice is gone: `unsent` on AddPayment / CloseSplit is a 400 (strict payloads); a part payment fires nothing; the payment completing the split fires the held round (never the planned Karahi)', async () => {
     await start();
     const b = order('dine_in');
+    seatNo += 1;
+    const heldLine = `HP_${seatNo}`;
+    appendOrder(hub, { order_type: 'dine_in', seating_id: b.seating_id!, placed_by: STAFF.orderTaker, held: true, lines: [{ order_item_id: heldLine, item_id: FX.naan, quantity: 2 }] });
     const total = await cashTotal(`seating_id=${b.seating_id}`);
     for (const unsent of ['send_now', 'pack']) {
       const r = await payAll({ seating_id: b.seating_id }, total, { unsent });
@@ -456,13 +625,14 @@ describe('[05 v1.0.50 S6] food before money: Paid on a dine-in bill fires every 
     }
     const part = ok(await voidsPost(hub, c1, 'add-payment', 'AddPayment', { bill_ref: { seating_id: b.seating_id }, split_no: 1, direction: 'in', mode_id: 'cash', amount_minor: 100_000, expected_due_minor: total }));
     expect(part.events.map((e) => e.event_type)).not.toContain('FireDispatched');
-    expect(engineLine(b.karahi).fired_at).toBeNull();
+    expect(engineLine(heldLine).fired_at).toBeNull();
     const bill_id = part.result!['bill_id'] as string;
     const bad = await closeAll(bill_id, total, { unsent: 'pack' });
     expect([bad.status, bad.error?.code]).toEqual([400, 'VALIDATION_FAILED']);
     const rest = ok(await voidsPost(hub, c1, 'add-payment', 'AddPayment', { bill_ref: { bill_id }, split_no: 1, direction: 'in', mode_id: 'cash', amount_minor: total - 100_000, expected_due_minor: total - 100_000 }));
     expect(rest.events.filter((e) => e.event_type === 'FireDispatched')).toHaveLength(1);
-    expect(engineLine(b.karahi).fired_at).not.toBeNull();
+    expect(engineLine(heldLine).fired_at).not.toBeNull();
+    expect(engineLine(b.karahi).fired_at, 'QA17-39: the planned Karahi keeps its fire time').toBeNull();
     ok(await closeAll(bill_id, total));
     expect(db().prepare(`SELECT COUNT(*) FROM events WHERE event_type = 'UnsentLinesPacked'`).pluck().get()).toBe(0);
   });
@@ -643,5 +813,28 @@ describe('[05 v1.0.54 QA5-4 R5-4 R5-43 R5-27] the Paid list row is the invoice: 
     expect(mine1.invoices.map((i) => i.split_no)).toEqual([1]);
     const mine2 = (await read<Rows>(c2, '/queries/bills-today?state=paid&shift=mine')).bills.find((b) => b.bill_id === bill_id)!;
     expect(mine2.invoices.map((i) => i.split_no)).toEqual([2]);
+  });
+});
+
+// ⚠️ 03c v1.0.29 PQ17-3 (QA17-15 MINOR): the token slip prints the amount to pay — the bill's cash total (tax, charge,
+// rounding as the counter charges it), and the card / digital total when it differs — never the items' subtotal
+// (QA: Token 1 "4 items - Rs 1,380 … PAY AT COUNTER", the customer paid 1,681).
+describe('[03c v1.0.29 PQ17-3] the token slip prints the amount to pay', () => {
+  it('four karahis (4,800.00 net): "1 item - Rs 5,568 - <time>" (cash, 16 %) and "Card / digital Rs 5,040" (5 %) — the bill\'s own totals', async () => {
+    await start();
+    defaultPrinter();
+    const { order_id } = appendOrder(hub, { order_type: 'takeaway', placed_by: STAFF.orderTaker, lines: [{ order_item_id: 'TK15_K', item_id: FX.piece, quantity: 4 }] });
+    const r = db().prepare('SELECT token, business_date, placed_at, pickup_at_ms FROM orders WHERE order_id = ?').get(order_id) as { token: number; business_date: string; placed_at: number; pickup_at_ms: number | null };
+    const now = hub.clock.branchNow();
+    const out = hub.deps.writer.run((tx) =>
+      queueTakeawaySlipOnSubmit(tx, { order_id, adds_to_order_id: null, token: r.token, business_date: r.business_date, placed_at: r.placed_at, pickup_at_ms: r.pickup_at_ms, groups: [{ target_land_ms: now + 600_000, promise_ms: now + 660_000 }], device_id: 'D_NONE', queued_at: null, now }, { config: hub.deps.config, log: { info: () => undefined, warn: () => undefined } as never }),
+    ).result;
+    expect(out).toMatchObject({ printed: true });
+    const payload = db().prepare("SELECT payload FROM print_jobs WHERE kind = 'document' AND order_id = ?").pluck().get(order_id) as string;
+    const texts = (JSON.parse(payload) as { doc: { blocks: Array<{ text?: string }> } }).doc.blocks.map((b) => b.text ?? '');
+    const view = await read<{ totals_by_mode: Array<{ mode_id: string; total_minor: number }> }>(c1, `/queries/bill?order_id=${order_id}`);
+    expect(view.totals_by_mode.find((m) => m.mode_id === 'cash')!.total_minor).toBe(556_800);
+    expect(texts.some((t) => /^1 item - Rs 5,568 - \d{1,2}:\d\d [AP]M$/.test(t)), texts.join(' | ')).toBe(true);
+    expect(texts).toContain('Card / digital Rs 5,040');
   });
 });

@@ -148,6 +148,13 @@ describe('[03b §3.3] KDS store', () => {
     expect(store.snapshot().rows.map((r) => [r.order_item_id, r.mark, r.stage])).toEqual([['HELD', 'paid', 'added']]);
   });
 
+  it('[03b v1.0.35 KQ21-10] QA21-10: the pay prompt\'s Send now (paid + at_pay) enters the held line live, marked pulled — never PAID before the money', () => {
+    const { store } = setup();
+    store.apply(catchUp(body(), plan([])));
+    store.apply(ev('FireDispatched', { station_id: ST, order_item_ids: ['HELD'], load_id: null, due_at: 6_000, reason: 'pulled', paid: true, at_pay: true }));
+    expect(store.snapshot().rows.map((r) => [r.order_item_id, r.mark, r.stage])).toEqual([['HELD', 'pulled', 'added']]);
+  });
+
   it('[03b v1.0.23 KQ1-7] D1-22: Undo after a Done without Start keeps the real start (the fire), never the Done time', () => {
     const { store, at } = setup(5_000);
     store.apply(catchUp(body(), plan([{ id: 'N1' }])));

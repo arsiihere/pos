@@ -1,5 +1,5 @@
 import type { HubResult } from '../../../api/hub-admin';
-import type { CashNotes, CloseBusinessDayResult, CloseShiftResult, CountShiftResult, HandoverCountResult, NotReceivedReason, RecordCardSettlementResult, ZPrintView } from '../../billing/contracts';
+import type { CashNotes, CloseBusinessDayResult, CloseShiftResult, CountShiftResult, HandoverCountResult, KitchenOrderRow, NotReceivedReason, RecordCardSettlementResult, ZPrintView } from '../../billing/contracts';
 import type { CardSettlementRow, DeskShift, MoneyFlagRow, ToVerifyRow } from './types';
 
 // 05 v1.0.43 DU-20 – DU-24 (shift + Manager tools): what My shift and Manager tools read and write — desk-build's
@@ -56,6 +56,8 @@ export interface ByMode {
 /** §6.26 X (+ DG-12: every open bill from §6.2) as Today so far / Manager home read it */
 export interface TodayView {
   business_date: string;
+  /** ⚠️ 05 v1.0.74 QA16-15: the X's `prev_day` — a same-date Day 2 names itself "8 Dec · DR-0002" (dayHeader); absent = none */
+  prev_day?: { business_date: string; z_no: number } | null;
   issued_at: number;
   net_minor: number;
   bills: number;
@@ -83,6 +85,11 @@ export interface TodayView {
   shifts: Array<{ name: string; opened_at: number | null; closed_at: number | null; open: boolean; variance_minor: number | null; /** ⚠️ 05 v1.0.54 R5-39: its own line */ not_received_minor?: number }>;
   /** ⚠️ 05 v1.0.47 QA-13 (F42): `not_required` = invoices PRA does not need ("Not needed", never "sending…") */
   fiscal: { acked: number; pending: number; rejected: number; not_required: number };
+  /**
+   * ⚠️ 05 v1.0.83 QA21-F2a: between a close and the next Start day, the LAST CLOSED business day from its day report —
+   * read-only, labelled "Closed · 10 Dec" (its DR number); absent = the open day (the X)
+   */
+  closed?: { business_date: string; z_no: number };
 }
 
 /** §6.26 Z list row as Closed days shows it */
@@ -104,7 +111,7 @@ export interface ClosedDayRow {
 /** G-4 (no 05 row yet): one money change of the day (Money trail), read from the 04 audit log */
 /** ⚠️ 05 v1.0.47 R-Q4 (QA-6, F33): `not_received` = a wallet payment marked Not received (audit `payment_not_received`) */
 /** ⚠️ 05 v1.0.50 S1: `stray_card` (05 v1.0.48 QB-1) and `card_release` (05 v1.0.49 QC-3) removed with the card machines */
-export type TrailKind = 'discount' | 'free' | 'void' | 'reopen' | 'payment' | 'not_received' | 'service' | 'diff' | 'drawer' | 'return' | 'advance' | 'take_over' | 'drop'; // ⚠️ 05 v1.0.54 QA5-16: + drop (cash to safe) // ⚠️ 05 v1.0.50 S2: + take_over (bill_taken_over)
+export type TrailKind = 'discount' | 'free' | 'void' | 'reopen' | 'payment' | 'not_received' | 'service' | 'diff' | 'drawer' | 'return' | 'advance' | 'take_over' | 'drop' | 'petty_out' | 'petty_in'; // ⚠️ 05 v1.0.80 QA19-18: + petty cash out / in // ⚠️ 05 v1.0.54 QA5-16: + drop (cash to safe) // ⚠️ 05 v1.0.50 S2: + take_over (bill_taken_over)
 export interface TrailRow {
   id: string;
   at: number;
@@ -122,6 +129,8 @@ export interface TrailRow {
   on?: boolean;
   /** ⚠️ 05 v1.0.50 QD-13 (R3-21): an advance row's recipient by name (null: not known) */
   to?: string | null;
+  /** ⚠️ 05 v1.0.79 QA18-10: a free-item row's line (`order_item_id`) — a Comp removed nets against that line's comp */
+  item?: string;
 }
 
 /** G-5: every day-close guard at once (read-only) */
@@ -139,6 +148,10 @@ export interface DayCheck {
    * which cannot tell a carried bill and name at most the root order: shown as a warning, the hub decides at Close.
    */
   unbilled: Array<{ order_ids: string[]; identifier: string; due_minor: number; open_minutes: number; confirmed: boolean }>;
+  /** ⚠️ 05 v1.0.74 QA16-17: the held rounds (the X's `held_orders`) — named in the unpaid row up front; absent = none */
+  held?: Array<{ identifier: string; lines: Array<{ name: string; units: number }> }>;
+  /** ⚠️ 05 v1.0.76 QA17-19: the kitchen still working (the X's `kitchen_open`); absent = none / an older hub */
+  kitchen?: { unfired_paid: KitchenOrderRow[]; cooking: KitchenOrderRow[]; waiting: KitchenOrderRow[]; late: KitchenOrderRow[] };
   /** ⚠️ 05 v1.0.50 S1 (DB-28): one row per card METHOD (a blocker until typed, while the branch's card check is on) */
   card: CardSettlementRow[];
   /** DB-4: unverified + flagged wallet payments (warn, never block) */
@@ -150,6 +163,8 @@ export interface DayCheck {
    *  `from_business_date`) — listed "To verify · from <day>", counted in the row (never green while one is open) */
   /** ⚠️ 05 v1.0.68 QA11-8: + `z_no`, the DR that closed that day session (absent from an older hub) */
   verify_from?: Array<{ business_date: string; z_no?: number; mode_name: string; name: string; amount_minor: number }>;
+  /** ⚠️ 05 v1.0.76 QA17-13: today's wallet payments still to verify (already in `verify.count`), each named */
+  verify_today?: Array<{ mode_name: string; name: string; amount_minor: number }>;
   fiscal_pending: number;
   /** ⚠️ 05 v1.0.47 QA-13 (F42): every invoice of the day is `not_required` (none sent, waiting or refused): "Not needed" */
   fiscal_not_needed?: boolean;

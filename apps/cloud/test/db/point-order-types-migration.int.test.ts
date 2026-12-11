@@ -36,7 +36,9 @@ describe('[01a v2.11 §5.2a PT-1, PT-5, #219] point order types migration', () =
     ]);
     expect((await pool.query('SELECT branch_id, config_version::int FROM branches ORDER BY branch_id')).rows).toEqual([
       // 0022 itself bumps nothing; the whole folder runs and 0027 (01a v2.15 CS-2) bumps every branch once more.
-      { branch_id: 'b1', config_version: 8 }, { branch_id: 'b2', config_version: 13 },
+      // 0028 (08c C§5.2) bumps every branch once more. [08c §5.2 release bump]
+      // 0029 (08d D§5.1) bumps every branch once more. [08d §5.1 release bump]
+      { branch_id: 'b1', config_version: 10 }, { branch_id: 'b2', config_version: 15 },
     ]);
     expect((await pool.query('SELECT * FROM config_audit')).rows).toEqual([]);
   });
@@ -50,9 +52,9 @@ describe('[01a v2.11 §5.2a PT-1, PT-5, #219] point order types migration', () =
     await pool.query("UPDATE points SET order_types = NULL WHERE point_id = 'p2'");
   });
 
-  it('[R3-M-1, D6] cloud migration versions are unique and contiguous from 1, ending at 0027_station_is_counter.sql (01b v1.15 R4-1: 0025; 05 v1.0.41 DB-1 / 01a v2.13 BD-2: 0026; 01a v2.15 CS-2: 0027)', () => {
+  it('[R3-M-1, D6] cloud migration versions are unique and contiguous from 1, ending at the last migration file (08d D§5.1: 0029)', () => {
     const files = readdirSync(migrationsDir).filter((name) => name.endsWith('.sql')).sort();
     expect(files.map((name) => Number(name.slice(0, 4)))).toEqual(files.map((_, i) => i + 1));
-    expect(files.at(-1)).toBe('0027_station_is_counter.sql');
+    expect(files.at(-1)).toBe('0029_inventory_receiving.sql'); // [08d §5.1]
   });
 });

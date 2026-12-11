@@ -6,6 +6,20 @@ export const ur: Partial<Record<MessageKey, string>> = {
   // 08b recipes catalogue. Urdu review is tracked in 08b/urdu-todo.md.
   'owner.nav.recipes': 'ترکیبیں',
   'menu.no_recipe': 'ترکیب نہیں',
+  // 08 v1.4 Part C §8 item 4 (00 row H-1): hub admin Food cost — drafts, native read pending (08c/urdu-todo.md).
+  'food_cost.title': 'کھانے کی لاگت',
+  'food_cost.days_title': 'کاروباری دن',
+  'food_cost.closed': 'بند',
+  'food_cost.open': 'کھلا',
+  'food_cost.back': 'سب دن',
+  'food_cost.day_open': 'دن ابھی کھلا ہے — اعداد بدلیں گے',
+  'food_cost.unreliable': 'ناقابلِ اعتماد — ترکیبیں {pct} % فروخت کا احاطہ کرتی ہیں',
+  'food_cost.sales': 'فروخت (آرڈر کے دن کے حساب سے)',
+  'food_cost.menu_cost_sold': 'مینو لاگت — فروخت',
+  'food_cost.why_title': 'احاطہ کیوں نہیں',
+  'food_cost.reason.recipe_not_in_config': 'ترکیب بدل گئی یا موجودہ کنفیگ میں نہیں — استعمال شمار نہیں ہوا',
+  'food_cost.staff_meals_voided': 'اسٹاف کا کھانا — منسوخ',
+  'food_cost.staff_meals_comped': 'اسٹاف کا کھانا — مفت',
   'owner.title': 'ریسٹورنٹ سیٹ اپ',
   'owner.nav.menu': 'مینیو',
   'owner.nav.floors': 'فلور اور میزیں',
@@ -541,6 +555,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'alerts.nav.requests': 'درخواستیں',
   'alerts.nav.test': 'ٹیسٹ الرٹ',
   'alerts.today': 'آج',
+  'alerts.today_business': 'کاروباری دن · {date}', // ⚠️ 05 v1.0.83 QA21-F2b
   'requests.can_answer': 'آپ جواب دے سکتے ہیں',
   'requests.fyi': 'آپ کی اطلاع کے لیے',
   'answer.item': 'آئٹم',
@@ -975,6 +990,37 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'branches.chips.label_n': 'وجہ {n}',
   'branches.chips.remove_n': '{name} ہٹائیں',
   'branches.chips.range': '1 سے {n} وجوہات دیں، ہر ایک 1 سے {max} حروف کی۔',
+  // ⚠️ 08c v1.1 (01a row A-1; 08 Part C §8 items 1, 3, §6.8): the chip Kind and the Meal people page. Urdu: draft, native read in docs/design/handoff/08c/urdu-todo.md
+  'branches.chips.kind_n': 'وجہ {n} کی قسم',
+  'branches.chips.kind.guest_comp': 'مہمان (مفت)',
+  'branches.chips.kind.remake_quality': 'دوبارہ بنانا / کوالٹی',
+  'branches.chips.kind.staff_meal': 'اسٹاف کا کھانا',
+  'branches.chips.kind.owner_meal': 'مالک کا کھانا',
+  'branches.chips.kind.other': 'دیگر',
+  // 08d (08 Part D §8.4, S16; 01a row A-1): the daily sheet's variance limits. Urdu: draft, native read in docs/design/handoff/08d/urdu-todo.md
+  'branches.variance': 'روزانہ اسٹاک شیٹ',
+  'branches.variance_help': 'روزانہ شیٹ پر کوئی چیز کم یا زیادہ تب ہی لکھی جاتی ہے جب اس کا فرق دونوں حدوں سے اوپر ہو۔',
+  'branches.variance.pct': 'فرق اس سے زیادہ',
+  'branches.variance.pct_range': '0.01 سے 100 % لکھیں۔',
+  'branches.variance.value': 'اور قیمت اس سے زیادہ',
+  'branches.variance.value_range': 'Rs 0 سے Rs 1,000,000 لکھیں۔',
+  'owner.nav.meal_people': 'کھانے والے لوگ',
+  'meal_people.title': 'کھانے والے لوگ',
+  'meal_people.intro': 'وہ لوگ جو مالک کا کھانا کھاتے ہیں۔ جب کوئی لائن مالک کے کھانے کے طور پر کامپ ہو، اسٹاف اس فہرست سے چنتا ہے کہ کس نے کھایا۔',
+  'meal_people.privacy': 'فون نمبر آپ کے اکاؤنٹ میں رہتے ہیں؛ یہ ریسٹورنٹ کے آلات پر نہیں بھیجے جاتے',
+  'meal_people.add': 'شخص شامل کریں',
+  'meal_people.new_title': 'نیا کھانے والا شخص',
+  'meal_people.edit_title': '{name} میں تبدیلی',
+  'meal_people.save': 'محفوظ کریں',
+  'meal_people.name': 'نام',
+  'meal_people.phone': 'فون',
+  'meal_people.phone_help': 'خالی جگہ اور ڈیش ٹھیک ہیں؛ شروع میں + لگا سکتے ہیں۔',
+  'meal_people.name_invalid': '1 سے 60 حروف کا نام دیں۔',
+  'meal_people.phone_invalid': '7 سے 19 ہندسوں کا فون نمبر دیں، شروع میں + لگا سکتے ہیں۔',
+  'meal_people.empty': 'ابھی کوئی کھانے والا شخص نہیں',
+  'meal_people.empty_body': 'وہ لوگ شامل کریں جو مالک کا کھانا کھاتے ہیں، جیسے گھر والے۔',
+  'meal_people.archive_body': 'اسٹاف کو یہ شخص "کس نے کھایا؟" میں نظر نہیں آئے گا۔ پرانی رپورٹوں میں نام رہے گا۔',
+  'meal_people.dirty': 'کھانے والا شخص',
   'item.ready_item': 'تیار آئٹم (پکایا نہیں جاتا)',
   'item.in_use_zones': 'زون: {n}',
   'item.ready_item_help': 'پانی، بوتل یا پیک شدہ آئٹم۔ اس سے میز کبھی سبز نہیں ہوتی۔',
@@ -1017,7 +1063,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'busy.title': '{name} آرڈر لے رہے ہیں',
   // not on a frame (needs native review, 02a/urdu-todo.md): the lock / alert keys (01d labels test) and the Q-18 reasons
   'lock.released_by': 'آپ کی میز {table} {name} نے چھوڑ دی',
-  'lock.released_ttl': 'آپ کی میز {table} {n} منٹ کچھ نہ کرنے پر چھوٹ گئی',
+  'lock.released_ttl': 'آپ کی میز {table} · ⁨{n}⁩ منٹ کچھ نہ کرنے پر چھوٹ گئی', // ⚠️ 05 v1.0.80 QA19-17: the count apart from the table ("T2 5" read "T25")
   'lock.holder_changed': 'اب یہ میز {name} کے پاس ہے',
   'lock.other_device': 'دوسرے آلے پر کھل گئی',
   'lock.keep_draft': 'ڈرافٹ رکھیں',
@@ -1085,6 +1131,13 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'alert.comp.lock': '{table} · مفت · {requester}',
   'alert.slip_warning.card': '{table} · دیر ہو رہی ہے',
   'alert.slip_warning.lock': '{table} · دیر ہو رہی ہے',
+  // ⚠️ 03a v1.2.20 EF-2: a screen station's fired line nobody started 2 min after its fire (lock: never the item)
+  'alert.line_not_started.card': '{table} · {item} · {station} · شروع نہیں ہوا',
+  'alert.line_not_started.lock': '{table} · شروع نہیں ہوا',
+  'alert.station_not_started.card': '{station}: {count} آئٹم شروع نہیں ہوئے · {minutes} منٹ',
+  'alert.station_not_started.lock': 'آئٹم شروع نہیں ہوئے',
+  'alert.line_cooking_long.card': '{table} · {item} · {station} · دیر سے پک رہا ہے',
+  'alert.line_cooking_long.lock': '{table} · دیر سے پک رہا ہے',
   'alert.zone_stock_low.card': 'زون کا ایک آئٹم کم ہو رہا ہے',
   'alert.zone_stock_low.lock': 'زون کا ایک آئٹم کم ہو رہا ہے',
   'alert.zone_stock_out.card': 'زون کا ایک آئٹم ختم ہو گیا',
@@ -1147,6 +1200,10 @@ export const ur: Partial<Record<MessageKey, string>> = {
   // 22c: needs native review
   'bill.asked': 'بل مانگ لیا',
   'clean.label': 'صفائی',
+  // ⚠️ 05 v1.0.80 QA19-17: the clean dialog was English on the Urdu screens
+  'clean.title': '{table} صاف کر دیں؟',
+  'clean.body': 'میز خالی ہو جائے گی۔',
+  'clean.anyway_body': 'پھر بھی صاف کریں؟ اس کا آرڈر اس کی سکرین پر ڈرافٹ رہے گا۔ {table} خالی ہو جائے گی۔',
   'clean.open_orders': '{table} پر ابھی {n} آرڈر ہیں۔ پہلے بل ادا ہونا چاہیے۔',
   'tables.retry': 'دوبارہ کوشش کریں',
   // ---- lane D (02a client) ----
@@ -1223,6 +1280,13 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'held.dayclose': 'ابھی نہیں بھیجا: {list}۔ پہلے کیش ڈیسک پر ابھی بھیجیں یا بل سے ہٹائیں۔',
   'held.already_sent': 'پہلے ہی کچن کو بھیج دیا گیا — بل پر رہے گا۔', // ⚠️ 05 v1.0.72 QA14-12: Remove refused, the waiter sent it meanwhile
   'held.queued': 'روکا ہوا · ابھی ہب کو نہیں گیا',
+  // ⚠️ 02b QA19-33
+  'held.r.paid': '{table} کا بل اس راؤنڈ کے کچن پہنچنے سے پہلے ادا ہو گیا',
+  'held.r.cleared': '{table} اس راؤنڈ کے کچن پہنچنے سے پہلے خالی ہو گئی',
+  'held.r.not_sent': '{lines} نہیں بھیجا گیا',
+  'held.r.new_bill': '{table} پر نیا بل شروع کریں',
+  'held.r.seat_again': '{table} پر دوبارہ بٹھائیں',
+  'dn.t.orders_not_sent': '{n} آرڈر نہیں بھیجے گئے',
   'held.bill_paid': 'یہ بل ادا ہو چکا — راؤنڈ شامل نہیں ہوا',
   'held.send': 'کچن کو بھیجیں',
   'held.new_bill': 'نیا بل شروع کریں',
@@ -1262,6 +1326,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'line.err.lost': 'ہب سے جواب نہیں آیا — دوبارہ کوشش کریں',
   'line.unit_l': 'لیٹر',
   'weight.saved': 'وزن محفوظ · {amount}',
+  'remove.printed': 'اس کا کچن ٹکٹ چھپ چکا — اب یہ ووئڈ ہے', // ⚠️ 02b QA19-7
   'remove.n': '{n} ہٹائیں',
   'remove.parts_follow': '{stage} · اس کے حصے بھی',
   'weight.title': 'وزن لکھیں · {item}',
@@ -1284,6 +1349,13 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'comp.required': 'ضروری',
   'comp.waiting_plain': 'منظوری کا انتظار',
   'comp.as_asked': 'مانگی گئی رقم',
+  // 08c C11, C11a (02b O-2): "Who ate?"; draft, needs native review (02b urdu-todo)
+  'comp.who_ate': 'کس نے کھایا؟',
+  'comp.optional': 'اختیاری',
+  'comp.who_ate_search': 'نام سے تلاش کریں',
+  'comp.who_ate_none': 'ابھی کوئی کھانے والا شخص نہیں — مالک انہیں مالک ایپ میں شامل کرتا ہے',
+  'comp.who_ate_gone': 'یہ شخص اب فہرست میں نہیں — دوبارہ چنیں کس نے کھایا',
+  'comp.who_ate_changed': 'یہ وجہ بدل گئی ہے — دیکھ کر دوبارہ بھیجیں',
   'tv.n_orders': '{n} آرڈر',
   'tv.queued_served': 'قطار میں — ہب واپس آنے پر بھیجا جائے گا',
   'late.title_unknown': '{table} — دیر ہو رہی ہے',
@@ -1346,6 +1418,10 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'pass.ready_pick_of': '{total} میں سے {n}',
   'pass.ready_at': 'تیار · {time} · {name}',
   'pass.part_ready': '{all} میں سے {n} تیار',
+  'pass.part_handover': '{all} میں سے {n} حوالے کریں · {missing} باقی',
+  'pass.part_handover_title': '{all} میں سے {n} حوالے کریں',
+  'pass.ident_part': '{identifier} · {all} میں سے {n}', // ⚠️ 03b v1.0.33 KQ18-21
+  'pass.part_handover_body': '{missing} ابھی تیار نہیں۔ یہ اسی ٹوکن کے لیے پاس پر رہے گا۔',
   'pass.undo_ready': 'واپس {time}',
   'pass.hand_over': 'حوالے کریں',
   'pass.who_takes': 'کون لے جا رہا ہے؟',
@@ -1357,11 +1433,24 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'nav.pass': 'پاس',
   'print.reprinting_one': '1 ٹکٹ دوبارہ پرنٹ ہو رہا ہے',
   'print.tag.printed': 'پرنٹ ہوا',
+  'print.tag.prints_later': 'شروع ہونے پر پرنٹ ہوگا',
+  'print.tag.not_printed_done': 'پرنٹ نہیں ہوا', // ⚠️ 03b v1.0.32 KQ17-1/2 (QA17-3)
+  'print.tag.no_ticket': 'پرچی نہیں · اسکرین پر مکمل', // ⚠️ 03c v1.0.30 PQ18-15 (QA18-15); Urdu to confirm
+  'pass.unprinted.title': 'ابھی پرنٹ نہیں ہوا', // ⚠️ 03b v1.0.32 KQ17-1/2 (QA17-3)
+  'pass.due_start.title': 'وقت {time} · ابھی شروع کریں؟', // ⚠️ 03b v1.0.33 KQ18-4 (QA18-4); Urdu to confirm
+  'pass.due_start.title_now': 'ابھی وقت نہیں ہوا · ابھی شروع کریں؟', // ⚠️ 03b v1.0.33 KQ18-4; Urdu to confirm
+  'pass.due_start.body': 'یہ ابھی بھیجا جائے گا: اس کی پرچی پرنٹ ہوگی اور باورچی اسے شروع کرے گا۔', // ⚠️ 03b v1.0.33 KQ18-4; Urdu to confirm
+  'pass.due_start.ok': 'ابھی شروع کریں', // ⚠️ 03b v1.0.33 KQ18-4; Urdu to confirm
+  'pass.unprinted.body_done': 'ہو سکتا ہے باورچی کو اس کا پتا نہ ہو۔ پھر بھی تیار کر دیں؟', // ⚠️ 03b v1.0.32 KQ17-1/2 (QA17-3)
+  'pass.unprinted.body_handover': 'ہو سکتا ہے باورچی کو اس کا پتا نہ ہو۔ پھر بھی حوالے کر دیں؟', // ⚠️ 03b v1.0.32 KQ17-1/2 (QA17-3)
+  'pass.unprinted.done': 'پھر بھی تیار', // ⚠️ 03b v1.0.32 KQ17-1/2 (QA17-3)
+  'pass.unprinted.handover': 'پھر بھی حوالے کریں', // ⚠️ 03b v1.0.32 KQ17-1/2 (QA17-3)
   'alert.ready_to_serve.dishes': '{identifier} · {n} ڈشیں', // ⚠️ 01d v1.3.25 DN-16a (DN-G26)
   'alert.ready_to_serve.card': 'پیش کرنے کو تیار · {identifier} · {point}',
   'alert.ready_to_serve.lock': 'پیش کرنے کو تیار · {table} · {point}',
   'alert.served_card.card': 'کھانا آپ کے حوالے · {identifier} — میز پر رکھ کر ”پیش“ ٹیپ کریں',
   'alert.served_card.lock': 'کھانا حوالے ہو گیا · {table}',
+  'alert.served_card.title': 'کھانا آپ کے حوالے · {identifier}', // ⚠️ 03b v1.0.35 KQ21-27 (QA21-27)
   'alert.kds_offline.card': '{station} اسکرین بند',
   'alert.kds_offline.lock': 'کچن اسکرین بند',
   'alert.kds_offline.help': 'اس کے ٹکٹ پاس ٹیبلٹ پر ہیں۔ اسکرین کی تار اور بجلی چیک کریں۔',
@@ -1457,6 +1546,11 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'audit.f.staff': 'اسٹاف',
   'audit.f.actions': 'کام',
   'audit.f.today': 'آج · {date}',
+  'audit.f.business': 'کاروباری دن · {date}',
+  // ⚠️ 05 v1.0.83 QA21-F2b
+  'audit.range.business': 'یہ کاروباری دن',
+  'audit.range.prev_business': 'پچھلا کاروباری دن',
+  'audit.f.business_in': '{date} کے کاروباری دن',
   'audit.f.everyone': 'سب',
   'audit.f.all_actions': 'سب کام',
   'audit.caption': 'نیا پہلے · ہب کا وقت',
@@ -1794,6 +1888,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'shell.not_allowed.home': 'میری اسکرین پر جائیں',
   'shell.me.switch': 'یوزر بدلیں',
   'shell.me.switch_sub': 'کاؤنٹر کسی اور کو دیں',
+  'shell.me.switch_sub_tablet': 'ٹیبلٹ کسی اور کو دیں', // ⚠️ 05 v1.0.76 QA17-17
   'shell.me.lock': 'اسکرین لاک کریں',
   'shell.me.lock_sub': 'آپ کے آرڈر ویسے ہی رہیں گے',
   'shell.me.shift': 'میری شفٹ',
@@ -1877,6 +1972,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'pass.pickup_at': '{time} پر لینا ہے — کاؤنٹر پر \'گاہک آ گیا\' استعمال کریں', // not in strings-table.md; Urdu to confirm
   'pass.due': 'باقی — گاہک کاؤنٹر پر ادا کرے گا', // not in strings-table.md; Urdu to confirm
   'pass.due_amount': 'باقی {amount} — گاہک کاؤنٹر پر ادا کرے گا', // 03b v1.0.17; Urdu to confirm
+  'pass.due_approved_by': 'باقی {amount} · {name} نے منظوری دی', // ⚠️ 03b v1.0.34 KQ19-19; Urdu to confirm
+  'pass.due_approved': 'باقی {amount} · منظور شدہ', // ⚠️ 03b v1.0.34 KQ19-19; Urdu to confirm
   'pass.addition_tag': '(اضافہ)', // 03b v1.0.17; Urdu to confirm
   'pass.ready_pick_sub_bag': 'نشان والی چیزیں تیار ہو کر بیگ میں جائیں گی۔', // 03b v1.0.17; Urdu to confirm
   'pass.waiting_counter': 'کاؤنٹر پر انتظار', // 03b v1.0.17; Urdu to confirm
@@ -1926,6 +2023,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'v.print': 'ٹوکن پرنٹ',
   'takeaway.slip.printing': 'پرچی پرنٹ ہو رہی ہے', // not in strings-table.md; Urdu to confirm
   'takeaway.slip.printed': 'سلپ پرنٹ ہو گئی',
+  'billing.print.printed': '{printer} پر پرنٹ ہو گیا', // ⚠️ 05 v1.0.80 QA19-17: "Printed on Counter printer" was English
   'takeaway.slip.not_printed_on': 'سلپ پرنٹ نہیں ہوئی · {printer} — سلپ پرنٹ کریں',
   'takeaway.slip.not_printed': 'پرچی پرنٹ نہیں ہوئی — پرچی پرنٹ کریں', // not in strings-table.md; Urdu to confirm
   'takeaway.slip.no_printer': 'پرچی کا پرنٹر نہیں لگا — ٹوکن اسکرین پر ہے', // not in strings-table.md; Urdu to confirm
@@ -1933,6 +2031,12 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'errors.TAKEAWAY_SLIP_NOT_ALLOWED': 'اس آرڈر کی پرچی نہیں — ادائیگی ہو چکی، منسوخ ہے یا ٹیک اوے نہیں', // not in strings-table.md; Urdu to confirm
   // ---- 02b-TK L-CLIENT-3 01b test 119 R3-M-3 (01b v1.12 B-5, §5.1c): the hand-over-unpaid label and the role editor's out-of-date banner ----
   'perm.hand-over-unpaid': 'بغیر ادائیگی آرڈر حوالے کرنے کی اجازت دینا', // not in strings-table.md; Urdu to confirm
+  // [08d P0.5] 08d row B-1: the five inventory permissions (owner ruling G-2); draft, no Urdu frame for 08d
+  'perm.receive-stock': 'اسٹاک وصول کرنا', // not in strings-table.md; Urdu to confirm
+  'perm.record-waste': 'ضائع شدہ مال درج کرنا', // not in strings-table.md; Urdu to confirm
+  'perm.count-inventory': 'انوینٹری گننا', // not in strings-table.md; Urdu to confirm
+  'perm.close-daily-sheet': 'روزانہ شیٹ بند کرنا', // not in strings-table.md; Urdu to confirm
+  'perm.reverse-inventory-entry': 'اپنے اندراج واپس لینا', // not in strings-table.md; Urdu to confirm
   'roles.out_of_date': 'یہ ایپ پرانی ہے — رولز بدلنے کے لیے دوبارہ لوڈ کریں', // not in strings-table.md; Urdu to confirm
   'roles.out_of_date_body': 'اس رول میں ایسی اجازت ہے جو ایپ کا یہ ورژن نہیں جانتا۔ ابھی محفوظ کرنے سے وہ ہٹ سکتی ہے۔', // not in strings-table.md; Urdu to confirm
   // ---- 02b-TK L-CLIENT-4 item 3 (02b v1.0.25 §8; 05 v1.0.35 §6.3a, §8): the takeaway cart footer's own line sum is labelled "Items" ----
@@ -2063,6 +2167,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'alerts.screen.cashier': 'کیش ڈیسک',
   'alerts.screen.pass': 'پاس',
   'alerts.screen.manager': 'مینیجر ٹولز',
+  'alerts.screen.inventory': 'انوینٹری', // [08d P0.5] 05a v1.0.6 D-1 (owner ruling G-2); not in strings-table.md; Urdu to confirm
   'alerts.device.tablet': 'ٹیبلٹ',
   'alerts.device.cashier_kiosk': 'کیشیئر کیوسک',
   'alerts.device.phone': 'فون',
@@ -2087,6 +2192,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'alerts.sign_out_short': 'سائن آؤٹ',
   'answer.back': 'واپس',
   'answer.pin_not_kept': 'آپ کا PIN محفوظ نہیں رکھا جاتا۔',
+  'answer.not_saved': 'محفوظ نہیں ہوا · دوبارہ کوشش کریں', // ⚠️ 01d v1.3.32 QA21-22
   'answer.error.offline': 'ہب سے رابطہ نہیں — دوبارہ کوشش کریں۔',
   'answer.error.failed': 'کچھ غلط ہو گیا۔ دوبارہ کوشش کریں۔',
   'answer.error.internal': 'یہ جواب لاگو نہیں ہو سکا — ہب میں خرابی آئی۔ درخواست ابھی انتظار میں ہے؛ کچھ نہیں بدلا۔',
@@ -2356,6 +2462,23 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.day_close.requests_waiting': 'مینیجر کی منتظر درخواستیں', // ⚠️ 05 v1.0.57 P6: draft
   'billing.day_close.carried': 'پچھلے دن سے · {mode} · {name}',
   'billing.day_close.verify_from': 'تصدیق باقی · {day} سے · {mode} · {name}',
+  'billing.day_close.verify_today': 'تصدیق باقی · آج · {mode} · {name}', // ⚠️ 05 v1.0.76 QA17-13
+  'billing.day_close.kitchen_unfired': 'کچن تک نہ پہنچا ادا شدہ کھانا',
+  'billing.day_close.kitchen_unfired_bad': '{n} ادا شدہ · کچن کو نہیں بھیجا گیا۔ پاس پر بھیجیں، کیش ڈیسک پر رقم واپس کر کے ہٹائیں، یا آگے لے جائیں۔',
+  'billing.day_close.kitchen_unfired_carried': 'مینیجر نے آگے لے جایا · کچن ابھی بنائے گا',
+  'billing.day_close.kitchen': 'کچن ابھی کام کر رہا ہے',
+  'billing.day_close.kitchen_ok': 'کچھ پک نہیں رہا، انتظار یا دیر نہیں',
+  'billing.day_close.kitchen_warn': '{n} ابھی پک رہے ہیں، حوالے نہیں ہوئے یا دیر سے ہیں · چیک کر کے نشان لگائیں',
+  'billing.day_close.kitchen_ticked': 'کچن سے چیک کر لیا',
+  'billing.day_close.kitchen_tick': 'میں نے کچن سے چیک کر لیا',
+  'billing.day_close.kitchen_carry': 'آگے لے جائیں · کچن ابھی بنائے گا',
+  'billing.day_close.kitchen_carry_q': 'ادا شدہ کھانا بنے بغیر دن بند کریں؟',
+  'billing.day_close.kitchen_carry_p': '{list}۔ گاہک ادائیگی کر چکا ہے۔ یقینی بنائیں کہ بندش کے بعد کچن یہ بنائے۔',
+  'billing.day_close.kitchen_carry_yes': 'ہاں، آگے لے جائیں',
+  'billing.day_close.k.cooking': 'پک رہا ہے',
+  'billing.day_close.k.waiting_tk': 'حوالے نہیں ہوا',
+  'billing.day_close.k.waiting_dine': 'پیش نہیں ہوا',
+  'billing.day_close.k.late': '{n} منٹ دیر',
   'desk.today.petty_in': 'پیٹی کیش اندر', // ⚠️ 05 v1.0.57 P13: draft
   'billing.desk.left': 'باقی:', // ⚠️ 05 v1.0.49 QC-1: draft, docs/plans/05-urdu-todo.md
   'billing.desk.left_or': 'یا',
@@ -2372,6 +2495,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.desk.check_printing_on': 'چیک بل {printer} پر پرنٹ ہو رہا ہے',
   'billing.desk.check_reprint': 'نیا چیک بل پرنٹ کریں',
   'billing.desk.ctx_shift': 'شفٹ {t} سے · {drawer} دراز',
+  'billing.desk.ctx_day': 'دن {d} · {dr}', // ⚠️ 05 v1.0.76 QA17-8
+  'billing.desk.badge_back': 'واپس · منظور', // ⚠️ 05 v1.0.76 QA17-9
   'billing.desk.shift_since': '{t} سے · {drawer} دراز · {n} سے شروع',
   'billing.desk.shift_since_anon': '{t} سے · {n} سے شروع',
   'billing.desk.receipt_on': 'رسید {printer} پر پرنٹ ہو رہی ہے',
@@ -2440,10 +2565,10 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'alert.return_items.name': 'اشیاء واپسی',
   'alert.return_items.card': 'واپسی · {identifier} · {amount} واپس · {reason}',
   'alert.return_items.lock': '{table} · اشیاء واپسی · {requester}',
-  'billing.return_reason.cold': 'ٹھنڈا',
-  'billing.return_reason.wrong_item': 'غلط آئٹم',
-  'billing.return_reason.quality': 'معیار',
-  'billing.return_reason.late': 'دیر سے',
+  'billing.return_reason.cold': 'ٹھنڈا / تازہ نہیں',
+  'billing.return_reason.wrong_item': 'غلط آئٹم دیا',
+  'billing.return_reason.quality': 'ذائقہ / معیار',
+  'billing.return_reason.late': 'بہت دیر ہو گئی',
   'billing.return_reason.other': 'دیگر',
   // ---- 05 v1.0.41 DESK-BUILD lane B (DB-11, DB-13, DB-14): draft, see docs/plans/05-urdu-todo.md ----
   'errors.BILL_CODE_NOT_FOUND': 'اس کوڈ کا کوئی بل نہیں ملا — دوبارہ اسکین کریں یا تلاش کریں',
@@ -2475,6 +2600,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'alerts.amount_over': 'زیادہ {amount}',
   // ---- 05 v1.0.48 QA2 (client manager tools, phone, activity log) ----
   'desk.trail.sc_on': 'سروس چارج لگایا',
+  'desk.trail.comp_removed': 'مفت آئٹم واپس', // ⚠️ 05 v1.0.76 QA17-14
   'desk.today.advances': 'عملے کے ایڈوانس',
   'desk.today.given_back': 'واپس دیے (واپسی)', // ⚠️ 05 v1.0.61 QA8-25: draft
   'billing.desk.disc_pct_sub': 'سب ٹوٹل کا {pct}', // ⚠️ 05 v1.0.61 QA8-24: draft
@@ -2518,6 +2644,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   // ---- 05 v1.0.50 S5 – S9 (lane-05/simplify-s5) ----
   'billing.report.after_close': 'بند ہونے کے بعد · {name} · {mode} · نشان لگایا: {by}',
   'billing.report.marked_by': 'نشان لگایا: {by}', // ⚠️ 05 v1.0.68 QA11-5
+  'billing.report.wallets_to_verify': 'تصدیق باقی والٹ', // ⚠️ 05 v1.0.79 QA18-9
+  'billing.report.verify_row': 'تصدیق باقی · {mode} · {name}', // ⚠️ 05 v1.0.79 QA18-9
   'billing.dayclose.step_requests': 'جواب کی منتظر درخواستیں',
   'billing.dayclose.requests_one': '1 درخواست ابھی جواب کی منتظر ہے — پہلے اس کا جواب دیں',
   'billing.dayclose.requests': '{count} درخواستیں ابھی جواب کی منتظر ہیں — پہلے ان کا جواب دیں',
@@ -2566,6 +2694,21 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'audit.action.held_removed': 'رکی ہوئی چیزیں ادائیگی پر ہٹا دی گئیں',
   'errors.BILL_HELD_ELSEWHERE': '{name} دوسرے کاؤنٹر پر اس بل کی ادائیگی لے رہے ہیں',
   'billing.desk.hold.taking': '{device} ({name}) ادائیگی لے رہا ہے · {time}',
+  'billing.desk.next_all_held': 'انتظار کے سب بل کسی اور کاؤنٹر پر کھلے ہیں',
+  'billing.desk.draft_taken': '{name} یہ بل لے رہے ہیں · اگر آپ نے کارڈ چارج کیا ہے تو وہ چارج منسوخ کریں',
+  'billing.desk.draft_card': 'اگر آپ نے کارڈ چارج کیا ہے تو وہ چارج منسوخ کریں',
+  'billing.desk.still_paying': 'کیا ابھی ادائیگی لے رہے ہیں؟',
+  'billing.desk.still_yes': 'ہاں',
+  'billing.desk.still_letgo': 'چھوڑ دیں',
+  'billing.desk.let_go': 'ادائیگی چھوڑ دی گئی · یہاں کچھ چارج نہیں ہوا',
+  'billing.desk.credit_reprint': 'کریڈٹ نوٹ {ref} دوبارہ پرنٹ کریں · DUPLICATE',
+  'billing.desk.credit_reprinted': 'کریڈٹ نوٹ {ref} پرنٹر کو بھیج دیا · DUPLICATE',
+  'billing.desk.petty_done_out': 'چھوٹا خرچ باہر · {amount} درج ہو گیا',
+  'billing.desk.petty_done_in': 'چھوٹا خرچ اندر · {amount} درج ہو گیا',
+  'billing.desk.comp_undo': 'دوبارہ چارج کریں',
+  'billing.desk.comp_undone': '{item} دوبارہ چارج ہو گیا',
+  'billing.desk.comp_paid': 'بل ادا ہو چکا — مفت آئٹم صرف کھلے بل پر واپس ہوتا ہے',
+  'billing.desk.comp_offline': 'آف لائن — ہب واپس آنے پر مفت آئٹم واپس لیں',
   'alert.petty_cash.in_card': 'پیٹی کیش اندر · {name} · {amount}', // ⚠️ 05 v1.0.57 P11: draft
   'alert.petty_cash.out_card': 'پیٹی کیش باہر · {name} · {amount}', // ⚠️ 05 v1.0.57 P11: draft
   'alert.discount.replaces': '{what} کی رعایت کی جگہ', // ⚠️ 05 v1.0.57 P9: draft
@@ -2582,6 +2725,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.desk.settled_q': 'کچھ باقی نہیں',
   'billing.desk.settled_hint': 'یہ بل پہلے ہی ادا ہو چکا ہے۔ اسے بند کریں — نہ کوئی طریقہ، نہ کوئی رقم۔',
   'billing.desk.disc_add_note': 'نوٹ لکھیں',
+  'billing.desk.disc_refused': '{amount} کم · منظور نہیں',
   'billing.desk.disc_err_title': 'رعایت نہیں مانگی گئی',
   'billing.desk.disc_replaces': 'اس بل پر {amount} رعایت ہے ({reason})۔ نئی رعایت اس کی جگہ لے گی — مینیجر منظور کرتا ہے۔', // ⚠️ 05 v1.0.54 QA5-40: draft
   'billing.desk.credit_row': 'کریڈٹ نوٹ {ref}', // ⚠️ 05 v1.0.54 QA5-3: draft
@@ -2631,9 +2775,11 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.desk.rm.note': 'اس کھلے بل پر آپ کی اپنی ادائیگی فوراً ہٹ جاتی ہے۔ کسی اور کی ادائیگی کے لیے مینیجر۔',
   // ---- end 05 v1.0.50 S2 / S3 ----
   // ⚠️ 05 v1.0.51 QE-1: drafts, docs/plans/05-urdu-todo.md
-  'alerts.strip.n': '{n} درخواستیں',
-  'alerts.strip.one': '1 درخواست',
+  'alerts.strip.n': 'جواب کے لیے {n} درخواستیں',
+  'alerts.strip.one': 'جواب کے لیے 1 درخواست',
   'alerts.strip.none': 'کوئی نئی درخواست نہیں',
+  'alerts.strip.other_one': '1 نیا الرٹ', // ⚠️ 05 v1.0.80 QA19-25
+  'alerts.strip.other_n': '{n} نئے الرٹ', // ⚠️ 05 v1.0.80 QA19-25
   'alerts.strip.n_title': '{n} درخواستیں',
   'alerts.strip.one_title': '1 درخواست',
   'alerts.strip.close': 'بند کریں',
@@ -2677,6 +2823,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.t.late': 'دیر',
   'dn.t.min': '{n} منٹ',
   'dn.t.no_order_s': 'آرڈر نہیں',
+  'seat.anyway.title': '{name} {table} پر آرڈر لے رہے ہیں · پھر بھی بٹھائیں؟',
+  'seat.anyway.go': 'پھر بھی بٹھائیں',
   'dn.t.ordering': '{name} آرڈر لے رہے ہیں',
   'dn.t.seats': '{n} نشستیں',
   'dn.t.you': 'آپ',
@@ -2689,6 +2837,11 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.st.drinks_ready': 'کاؤنٹر پر تیار',
   'dn.st.refunded': 'رقم واپس',
   'dn.st.ready': 'کھانا تیار',
+  'dn.st.with_you': 'آپ کے پاس', // ⚠️ 02a v1.1.29 DN-86 (QA21-4)
+  'dn.t.serve_now': 'ابھی پیش کریں',
+  'dn.t.round_cooking': '1 راؤنڈ پک رہا ہے',
+  'dn.t.rounds_cooking': '{n} راؤنڈ پک رہے ہیں',
+  'dn.prom.with_you_s': 'پاس نے آپ کو دے دیا۔ ابھی پیش کریں۔',
   'dn.st.food': 'ادا · کھانا آ رہا ہے',
   // ⚠️ 02a v1.1.18 DN-47 – DN-50 / 02b v1.0.46 DN-B49 / 03b v1.0.27 KQ12-1 (QA12-1, QA12-6)
   'dn.st.paid': 'ادا',
@@ -2734,7 +2887,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.ny.empty_t': 'آپ کی سب میزیں ٹھیک ہیں',
   'dn.ny.empty_p': 'تیار کھانا، دیر، بل اور ادائیگی یہاں فوراً دکھیں گے۔',
   'dn.ny.as_of': '{t} تک — بدل چکا ہو سکتا ہے',
-  'dn.ban.offline': 'ہب بند ہے — آرڈر یہیں رُکیں گے اور واپسی پر جائیں گے۔ فلور {t} تک کا ہے۔',
+  'dn.ban.offline': 'ہب بند ہے — کھلے بل کا راؤنڈ یہیں رُکے گا اور واپسی پر جائے گا؛ نئی میز کے لیے ہب چاہیے۔ فلور {t} تک کا ہے۔', // ⚠️ 02a QA19-15
   'dn.seat.pick': 'خالی میز چنیں',
   'dn.seat.none': 'ابھی کوئی میز خالی نہیں',
   'dn.seat.guests': '{g} مہمان',
@@ -2747,6 +2900,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.seat.note': 'بھیجنے یا ‘ابھی بٹھائیں’ تک کچھ بُک نہیں ہوتا — واپس جائیں تو میز خالی رہے گی۔',
   'dn.seat.start': 'آرڈر شروع · {g} مہمان',
   'dn.seat.start_pick': 'آرڈر شروع',
+  'dn.seat.pick_first': 'پہلے مہمانوں کی تعداد چنیں', // ⚠️ 02a v1.1.29 DN-89 (QA21-24)
   'dn.seat.only': 'ابھی بٹھائیں، آرڈر بعد میں',
   'dn.seat.use': '{t} استعمال کریں',
   // ⚠️ 02a v1.1.15 DN-22 / DN-19c (U3 table sheet; strings-table.md sl.*, bl.*, sh.*, lk.*, ap.*)
@@ -2782,6 +2936,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.prom.ready_k': 'کھانا پاس پر تیار',
   'dn.prom.ready': '{n} ڈشیں',
   'dn.prom.ready_s': 'ابھی لے جائیں۔',
+  'dn.prom.part_s': 'یہ ابھی لے جائیں۔ باقی ابھی پک رہا ہے۔',
   // ⚠️ 02a v1.1.17 DN-33 (QA2 D2-15): the 5 s hold — not yet the counter's
   'dn.prom.asking_k': 'بل مانگ رہے ہیں',
   'dn.prom.asking': 'مانگ رہے ہیں…',
@@ -2790,14 +2945,14 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.prom.bill': '{n} منٹ سے انتظار',
   'dn.prom.bill_s': 'کچھ پرنٹ نہیں ہوا۔ پوچھیں: کیش یا کارڈ؟ کیش اور کارڈ کی رقم الگ ہے۔',
   'dn.prom.bill_s_printed': 'چیک بل پرنٹ ہو گیا۔',
-  'dn.prom.together_k': 'کھانا اکٹھا',
+  'dn.prom.together_k': 'اگلا کھانا', // ⚠️ 02a v1.1.29 DN-87 (QA21-14)
   'dn.prom.karahi_k': 'کڑاہی آئے گی',
   'dn.prom.in': '{n} منٹ میں',
   'dn.prom.karahi_s': 'نان رُکا ہے — کڑاہی قریب ہو تو بھیجیں۔',
   // ⚠️ 02b v1.0.45 DN-B38 (QA2 D2-7 / D2-8): a plain held round waits (not a naan round)
   'dn.prom.held_s': '{n} منٹ میں · ایک راؤنڈ رُکا ہے',
-  'dn.sv.all': 'سب {n} {c} کو دے دیے',
-  'dn.sv.done': '{n} {c} کو دے دیے',
+  'dn.sv.all': '{c} · سب ⁨{n}⁩ دے دیے', // ⚠️ 05 v1.0.80 QA19-17: "Family 1 · 3", never "Family 13"
+  'dn.sv.done': '{c} · ⁨{n}⁩ دے دیے', // ⚠️ 05 v1.0.80 QA19-17: "Family 1 · 3", never "Family 13"
   'dn.sv.weigh': 'پہلے وزن کریں — پھر سرو کریں',
   'dn.bl.ask': 'بل مانگیں',
   'dn.bl.asked_toast': '{c} کا بل مانگا',
@@ -2868,6 +3023,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.send.needs_hub': '{c} پر بٹھانے کے لیے ہب چاہیے',
   'dn.send.needs_hub_p': 'میز ابھی بُک نہیں۔ آپ کا آرڈر یہیں محفوظ ہے — ہب واپس آئے تو دوبارہ بھیجیں۔',
   'dn.send.unsent_back': '1 آرڈر نہیں بھیجا گیا',
+  'dn.kept.notice': '{t} کا آرڈر نہیں بھیجا گیا', // ⚠️ 02a v1.1.23 DN-74; Urdu to confirm
+  'dn.kept.open': 'کھولیں',
   'dn.send.unsent_send': 'بھیجیں',
   'dn.send.unsent_checking': '1 آرڈر چیک ہو رہا ہے…',
   'dn.send.unsent_unsure': 'پتا نہیں 1 آرڈر بھیجا گیا یا نہیں',
@@ -2994,6 +3151,9 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'desk.sm4.net_cash': "خالص کیش", // ⚠️ 05 v1.0.70
   'billing.sm1.scope_help_every': "ہر بل: ڈائن اِن، ٹیک اوے، پارکنگ اور بعد میں ادائیگی والے سب بلوں پر سروس چارج لگتا ہے۔", // ⚠️ 05 v1.0.70
   'desk.sm4.advances_returned': "واپس آئے ایڈوانس", // ⚠️ 05 v1.0.71
+  'desk.sm4.petty_in': 'پیٹی کیش اندر', // ⚠️ 05 v1.0.76 QA17-4
+  'desk.sm4.petty_out': 'پیٹی کیش باہر', // ⚠️ 05 v1.0.76 QA17-4
+  'desk.sm4.to_safe': 'سیف میں کیش ({n})', // ⚠️ 05 v1.0.76 QA17-4
   'billing.desk.disc_rejected_by': 'رعایت نامنظور · {id} · {name} نے', // ⚠️ 05 v1.0.73 QA15-14
   'billing.desk.disc_rejected': 'رعایت نامنظور · {id}', // ⚠️ 05 v1.0.73 QA15-14
   'billing.desk.open_failed': "{id} نہیں کھلا · کنکشن دیکھیں اور دوبارہ Enter دبائیں", // ⚠️ 05 v1.0.71
@@ -3001,5 +3161,379 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.report.printed_ack': "پرنٹ ہو گیا · {printer}", // ⚠️ 05 v1.0.71
   'billing.desk.refunded_net': "پوری رقم واپس · خالص {n}", // ⚠️ 05 v1.0.71
   'billing.desk.refunded_chip': 'رقم واپس', // ⚠️ 05 v1.0.72 QA14-19: a Paid row returned in full
+  'send.ready_now': 'ابھی تیار', // ⚠️ 05 v1.0.81 QA21-11; Urdu to confirm
+  'billing.desk.not_printed_chip': 'پرنٹ نہیں ہوا', // ⚠️ 05 v1.0.81 QA21-5; Urdu to confirm
+  'billing.desk.ret_err_title': 'واپسی نہیں مانگی گئی', // ⚠️ 05 v1.0.81 QA21-1: a refused return, never payment wording; Urdu to confirm
+  'billing.desk.ret_share': 'اس کا کچھ حصہ {refs} پر ادا ہوا · سب واپس دینے کے لیے وہاں سے بھی واپس کریں', // ⚠️ 05 v1.0.81 QA21-1: an equal / amount split's share; Urdu to confirm
+  'billing.desk.ret_all': 'پورا بل · ہر رسید: {refs}', // ⚠️ 05 v1.0.81 QA21-1: Whole bill on a split bill; Urdu to confirm
+  'billing.desk.share_left': '{item} · {ref} پر حصہ ابھی ادا شدہ ہے', // ⚠️ 05 v1.0.81 QA21-1: the rest of a returned line; Urdu to confirm
+  'billing.desk.share_return': '{ref} سے واپس کریں', // ⚠️ 05 v1.0.81 QA21-1; Urdu to confirm
   'billing.report.taker_cash_back': "{name} · نقد واپسی", // ⚠️ 05 v1.0.71
+  // ---- 08d u1: the device Inventory screen; draft, no Urdu frame for 08d (docs/design/handoff/08d/urdu-todo-u1.md) ----
+  'inventory.loading': 'انوینٹری لوڈ ہو رہی ہے…', // not in strings-table.md; Urdu to confirm
+  'inventory.hub_down': 'ہب سے رابطہ نہیں — جو آپ نے لکھا وہ اس آلے پر محفوظ ہے', // not in strings-table.md; Urdu to confirm
+  'inventory.retry': 'دوبارہ کوشش کریں', // not in strings-table.md; Urdu to confirm
+  'inventory.not_set_up': 'انوینٹری سیٹ اپ نہیں', // not in strings-table.md; Urdu to confirm
+  'inventory.start_day': 'پہلے دن شروع کریں', // not in strings-table.md; Urdu to confirm
+  'inventory.dropped': 'انوینٹری کی کچھ سیٹنگز پڑھی نہیں جا سکیں', // not in strings-table.md; Urdu to confirm
+  'inventory.day_open': 'کاروباری دن {date} · کھلا', // not in strings-table.md; Urdu to confirm
+  'inventory.day_closed': 'کاروباری دن {date} · بند', // not in strings-table.md; Urdu to confirm
+  'inventory.sheet_closed': 'اس دن کی شیٹ بند ہو چکی ہے', // not in strings-table.md; Urdu to confirm
+  'inventory.todays_cost': 'آج کی لاگت', // not in strings-table.md; Urdu to confirm
+  'inventory.menu_cost': 'مینو لاگت', // not in strings-table.md; Urdu to confirm
+  'inventory.no_cost': 'ابھی لاگت نہیں', // not in strings-table.md; Urdu to confirm
+  'inventory.received': 'وصول', // not in strings-table.md; Urdu to confirm
+  'inventory.transfer_in': 'ٹرانسفر آمد', // not in strings-table.md; Urdu to confirm
+  'inventory.waste': 'ضائع', // not in strings-table.md; Urdu to confirm
+  'inventory.count': 'گنتی', // not in strings-table.md; Urdu to confirm
+  'inventory.pieces': '{n} عدد', // not in strings-table.md; Urdu to confirm
+  'inventory.not_counted': 'گنا نہیں گیا', // not in strings-table.md; Urdu to confirm
+  'inventory.counted_by': '{name} نے {time} پر گنا', // not in strings-table.md; Urdu to confirm
+  'inventory.estimated': 'اندازہ', // not in strings-table.md; Urdu to confirm
+  'inventory.after_count': 'گنتی کے بعد — دوبارہ گنیں؟', // not in strings-table.md; Urdu to confirm
+  'inventory.a_items': 'اشیاء', // not in strings-table.md; Urdu to confirm
+  'inventory.cooked_items': 'پکی ہوئی اشیاء', // not in strings-table.md; Urdu to confirm
+  'inventory.unit.piece': 'عدد', // not in strings-table.md; Urdu to confirm
+  'inventory.per.piece': 'عدد', // not in strings-table.md; Urdu to confirm
+  'inventory.ignored.uses_no_a_item': '{name}: کوئی A-آئٹم استعمال نہیں کرتا', // not in strings-table.md; Urdu to confirm
+  'inventory.ignored.no_recipe': '{name}: ترکیب نہیں', // not in strings-table.md; Urdu to confirm
+  'inventory.action.receive': 'وصول کریں', // not in strings-table.md; Urdu to confirm
+  'inventory.action.transfer': 'ٹرانسفر وصول کریں', // not in strings-table.md; Urdu to confirm
+  'inventory.action.waste': 'ضائع درج کریں', // not in strings-table.md; Urdu to confirm
+  'inventory.action.undo': 'اندراج واپس لیں', // not in strings-table.md; Urdu to confirm
+  'inventory.f.item': 'آئٹم', // not in strings-table.md; Urdu to confirm
+  'inventory.f.unit': 'اکائی', // not in strings-table.md; Urdu to confirm
+  'inventory.f.qty': 'مقدار', // not in strings-table.md; Urdu to confirm
+  'inventory.f.pieces': 'عدد', // not in strings-table.md; Urdu to confirm
+  'inventory.f.price': 'کل قیمت (اختیاری)', // not in strings-table.md; Urdu to confirm
+  'inventory.f.supplier': 'سپلائر (اختیاری)', // not in strings-table.md; Urdu to confirm
+  'inventory.f.from': 'کہاں سے', // not in strings-table.md; Urdu to confirm
+  'inventory.f.add_line': 'آئٹم شامل کریں', // not in strings-table.md; Urdu to confirm
+  'inventory.f.remove_line': 'ہٹائیں', // not in strings-table.md; Urdu to confirm
+  'inventory.f.stage': 'مرحلہ', // not in strings-table.md; Urdu to confirm
+  'inventory.f.reason': 'وجہ', // not in strings-table.md; Urdu to confirm
+  'inventory.f.note': 'نوٹ', // not in strings-table.md; Urdu to confirm
+  'inventory.stage.raw': 'کچا', // not in strings-table.md; Urdu to confirm
+  'inventory.stage.cooked': 'پکا ہوا', // not in strings-table.md; Urdu to confirm
+  'inventory.reason.spoiled': 'خراب', // not in strings-table.md; Urdu to confirm
+  'inventory.reason.expired': 'میعاد ختم', // not in strings-table.md; Urdu to confirm
+  'inventory.reason.dropped': 'گر گیا', // not in strings-table.md; Urdu to confirm
+  'inventory.reason.burnt': 'جل گیا', // not in strings-table.md; Urdu to confirm
+  'inventory.reason.quality_reject': 'کوالٹی میں رد', // not in strings-table.md; Urdu to confirm
+  'inventory.reason.other': 'دیگر', // not in strings-table.md; Urdu to confirm
+  'inventory.waste.cooked_hint': 'منسوخ پلیٹیں خود گنی جاتی ہیں — انہیں یہاں درج نہ کریں', // not in strings-table.md; Urdu to confirm
+  'inventory.count.help_total': 'سب جگہ کا ملا کر ٹوٹل لکھیں', // not in strings-table.md; Urdu to confirm
+  'inventory.count.help_last_night': 'کل رات کی گنتی درج کریں', // not in strings-table.md; Urdu to confirm
+  'inventory.count.help_morning': 'آج صبح گنا؟ اندازہ پر نشان لگائیں', // not in strings-table.md; Urdu to confirm
+  'inventory.count.last_night_day': 'گزشتہ رات کا دن گنیں ({date})', // not in strings-table.md; Urdu to confirm
+  'inventory.count.help_keep': 'صرف وہ گنیں جو آپ رکھ رہے ہیں', // not in strings-table.md; Urdu to confirm
+  'inventory.count.save': 'گنتی محفوظ کریں', // not in strings-table.md; Urdu to confirm
+  'inventory.save': 'محفوظ کریں', // not in strings-table.md; Urdu to confirm
+  'inventory.saved': 'محفوظ ہو گیا', // not in strings-table.md; Urdu to confirm
+  'inventory.saved_open_day': 'کھلے دن پر محفوظ ہو گیا', // not in strings-table.md; Urdu to confirm
+  'inventory.my_entries': 'میرے اندراج', // not in strings-table.md; Urdu to confirm
+  'inventory.undo.note': 'کیوں (ضروری)', // not in strings-table.md; Urdu to confirm
+  'inventory.undo.correct': 'درست مقدار درج کریں', // not in strings-table.md; Urdu to confirm
+  'inventory.undo.confirm': 'واپس لیں', // not in strings-table.md; Urdu to confirm
+  'inventory.large.title': 'بڑی مقدار — یقین ہے؟', // not in strings-table.md; Urdu to confirm
+  'inventory.large.body': '{qty} اب تک کی سب سے بڑی مقدار ({max}) کے 5 گنا سے زیادہ ہے۔', // not in strings-table.md; Urdu to confirm
+  'inventory.large.confirm': 'ہاں، محفوظ کریں', // not in strings-table.md; Urdu to confirm
+  'inventory.qty_invalid': 'عدد درج کریں', // not in strings-table.md; Urdu to confirm
+  'inventory.err.network': 'شاید محفوظ نہیں ہوا — کنکشن دیکھ کر دوبارہ کوشش کریں (دوبارہ کوشش محفوظ ہے)', // not in strings-table.md; Urdu to confirm
+  'inventory.err.generic': 'محفوظ نہیں ہوا ({code})', // not in strings-table.md; Urdu to confirm
+  'inventory.err.not_tracked': 'یہ آئٹم یہاں روزانہ نہیں گنا جاتا', // not in strings-table.md; Urdu to confirm
+  'inventory.err.item_not_found': 'یہ آئٹم اب اسٹاک سیٹنگز میں نہیں', // not in strings-table.md; Urdu to confirm
+  'inventory.err.weigh_required': 'وزن کریں — kg یا g میں درج کریں', // not in strings-table.md; Urdu to confirm
+  'inventory.err.not_convertible': 'یہ اکائی اس آئٹم کے لیے نہیں چلتی', // not in strings-table.md; Urdu to confirm
+  'inventory.err.day_not_allowed': 'یہ دن یہ اندراج نہیں لے سکتا', // not in strings-table.md; Urdu to confirm
+  'inventory.err.day_not_found': 'یہ کاروباری دن نہیں ملا', // not in strings-table.md; Urdu to confirm
+  'inventory.err.reversed': 'پہلے ہی واپس لیا جا چکا', // not in strings-table.md; Urdu to confirm
+  'inventory.err.not_own': 'آپ صرف اپنے اندراج واپس لے سکتے ہیں', // not in strings-table.md; Urdu to confirm
+  'inventory.err.permission': 'آپ کے لیے اجازت نہیں', // not in strings-table.md; Urdu to confirm
+  'inventory.err.validation': 'قدریں دیکھ کر دوبارہ کوشش کریں', // not in strings-table.md; Urdu to confirm
+  'inventory.err.not_packet': 'ٹرانسفر سے صرف پیکٹ آتے ہیں', // not in strings-table.md; Urdu to confirm
+  'inventory.err.pieces_required': 'عدد کی تعداد بھی درج کریں', // not in strings-table.md; Urdu to confirm
+  'inventory.err.signed_out': 'آپ سائن آؤٹ ہو گئے — دوبارہ سائن ان کریں، پھر محفوظ کریں', // not in strings-table.md; Urdu to confirm
+  // ---- 08d u2 (08 v1.4 Part D §8.2, S13, S18; Dp-4, Dp-9, Dp-17): Close and the last-14 sheet list. Drafts, docs/design/handoff/08d/urdu-todo-u2.md ----
+  'inventory.close.title': 'روزانہ شیٹ بند کریں', // not in strings-table.md; Urdu to confirm
+  'inventory.close.missing': 'گنتی باقی: {names}', // not in strings-table.md; Urdu to confirm
+  'inventory.close.after_row': '{name} — گنتی کے بعد درج — دوبارہ گنیں؟', // not in strings-table.md; Urdu to confirm
+  'inventory.close.confirm_after': 'دوبارہ گنے بغیر بند کریں (یہ اشیاء ناقابلِ اعتبار لکھی جائیں گی)', // not in strings-table.md; Urdu to confirm
+  'inventory.close.action': 'شیٹ بند کریں', // not in strings-table.md; Urdu to confirm
+  'inventory.close.closed': 'شیٹ بند ہو گئی', // not in strings-table.md; Urdu to confirm
+  'inventory.close.err.count_missing': 'پہلے انہیں گنیں: {names}', // not in strings-table.md; Urdu to confirm
+  'inventory.close.err.moves_after_count': 'گنتی کے بعد درج: {names} — دوبارہ گنیں، یا دوبارہ گنے بغیر بند کریں', // not in strings-table.md; Urdu to confirm
+  'inventory.close.err.not_closed': 'پہلے کاروباری دن بند کریں', // not in strings-table.md; Urdu to confirm
+  'inventory.close.err.has_sheet': 'اس دن کی شیٹ پہلے سے بند ہے', // not in strings-table.md; Urdu to confirm
+  'inventory.close.err.later_sheet': 'بعد کے دن کی شیٹ پہلے سے بند ہے', // not in strings-table.md; Urdu to confirm
+  'inventory.close.err.no_day': 'بند کرنے کو کوئی کاروباری دن نہیں — پہلے دن شروع اور بند کریں', // not in strings-table.md; Urdu to confirm
+  'inventory.close.err.sheet_not_found': 'اس دن کی کوئی شیٹ نہیں', // not in strings-table.md; Urdu to confirm
+  'inventory.leftover.action': 'بچا ہوا پھینکا', // not in strings-table.md; Urdu to confirm
+  'inventory.leftover.title': '{name}: پکا ہوا بچا کھانا پھینکا', // not in strings-table.md; Urdu to confirm
+  'inventory.leftover.help': 'جتنا پھینکا وہ لکھیں — گنتی باقی بچے کے برابر ہو جائے گی', // not in strings-table.md; Urdu to confirm
+  'inventory.leftover.qty': 'پھینکا ({unit})', // not in strings-table.md; Urdu to confirm
+  'inventory.leftover.recount': 'گنتی ہو جائے گی {qty}', // not in strings-table.md; Urdu to confirm
+  'inventory.leftover.more_than_count': 'گنتی ({qty}) سے زیادہ', // not in strings-table.md; Urdu to confirm
+  'inventory.leftover.save': 'ضائع اور دوبارہ گنتی محفوظ کریں', // not in strings-table.md; Urdu to confirm
+  'inventory.close.last_night': 'گزشتہ رات کی شیٹ بند کریں ({date})', // not in strings-table.md; Urdu to confirm
+  'inventory.close.reopened': 'اگر دن دوبارہ کھولا گیا تھا تو بند کرنے سے پہلے دوبارہ گنیں', // not in strings-table.md; Urdu to confirm
+  'inventory.leftover.whole_only': 'صرف پورے {unit} لکھیں', // not in strings-table.md; Urdu to confirm
+  'inventory.leftover.saved_title': 'ضائع محفوظ ہو گیا', // not in strings-table.md; Urdu to confirm
+  'inventory.leftover.saved_body': 'گنتی کو ابھی دوبارہ گنتی چاہیے — ابھی دوبارہ کوشش کریں، یا بند کر کے یہ چیز دوبارہ گنیں', // not in strings-table.md; Urdu to confirm
+  'inventory.leftover.retry': 'دوبارہ گنتی پھر بھیجیں', // not in strings-table.md; Urdu to confirm
+  'inventory.leftover.close_anyway': 'پھر بھی بند کریں', // not in strings-table.md; Urdu to confirm
+  'inventory.sheet.opening': 'شروع', // not in strings-table.md; Urdu to confirm
+  'inventory.sheet.closing': 'آخر', // not in strings-table.md; Urdu to confirm
+  'inventory.sheet.actual': 'استعمال', // not in strings-table.md; Urdu to confirm
+  'inventory.sheet.sold': 'فروخت', // not in strings-table.md; Urdu to confirm
+  'inventory.sheet.comp': 'مفت', // not in strings-table.md; Urdu to confirm
+  'inventory.sheet.void_waste': 'منسوخ (ضائع)', // not in strings-table.md; Urdu to confirm
+  'inventory.sheet.staff_meal': 'اسٹاف کھانا (منسوخ)', // not in strings-table.md; Urdu to confirm
+  'inventory.sheet.theoretical': 'استعمال ہونا چاہیے تھا', // not in strings-table.md; Urdu to confirm
+  'inventory.sheet.variance': 'فرق', // not in strings-table.md; Urdu to confirm
+  'inventory.sheet.flag.over': 'زیادہ', // not in strings-table.md; Urdu to confirm
+  'inventory.sheet.flag.under': 'کم', // not in strings-table.md; Urdu to confirm
+  'inventory.sheet.flag.ok': 'ٹھیک', // not in strings-table.md; Urdu to confirm
+  'inventory.sheet.flag.unreliable': 'ناقابلِ اعتبار', // not in strings-table.md; Urdu to confirm
+  'inventory.sheet.no_flag': 'کوئی نشان نہیں', // not in strings-table.md; Urdu to confirm
+  'inventory.sheet.at_todays_cost': '{money} آج کی لاگت پر', // not in strings-table.md; Urdu to confirm
+  'inventory.sheet.at_menu_cost': '{money} مینو لاگت پر', // not in strings-table.md; Urdu to confirm
+  'inventory.sheet.no_cost': 'لاگت نہیں', // not in strings-table.md; Urdu to confirm
+  'inventory.why.baseline': 'پہلی شیٹ — ابھی شروع کی گنتی نہیں', // not in strings-table.md; Urdu to confirm
+  'inventory.why.coverage': 'کچھ فروخت کی لاگت نہیں نکل سکی', // not in strings-table.md; Urdu to confirm
+  'inventory.why.estimated': 'گنتی اندازہ ہے', // not in strings-table.md; Urdu to confirm
+  'inventory.why.no_cost': 'لاگت نہیں', // not in strings-table.md; Urdu to confirm
+  'inventory.why.cooked_excluded': 'ایک پکی ہوئی چیز اب گنی نہیں جاتی', // not in strings-table.md; Urdu to confirm
+  'inventory.why.cooked_partial': 'ایک پکی ہوئی چیز کی ترکیب نامکمل ہے', // not in strings-table.md; Urdu to confirm
+  'inventory.why.usage_partial': 'ایک ترکیب نامکمل ہے', // not in strings-table.md; Urdu to confirm
+  'inventory.why.moves_after_count': 'گنتی کے بعد درج', // not in strings-table.md; Urdu to confirm
+  'inventory.why.sales_after_count': 'گنتی کے بعد ≈ {qty} {name} فروخت ہوا — اگلی بار سروس کے بعد گنیں', // not in strings-table.md; Urdu to confirm
+  'inventory.sheets.show': 'روزانہ شیٹیں', // not in strings-table.md; Urdu to confirm
+  'inventory.sheets.hide': 'روزانہ شیٹیں چھپائیں', // not in strings-table.md; Urdu to confirm
+  'inventory.sheets.title': 'روزانہ شیٹیں — آخری 14', // not in strings-table.md; Urdu to confirm
+  'inventory.sheets.loading': 'شیٹیں لوڈ ہو رہی ہیں…', // not in strings-table.md; Urdu to confirm
+  'inventory.sheets.empty': 'ابھی کوئی شیٹ نہیں', // not in strings-table.md; Urdu to confirm
+  'inventory.sheets.summary': 'زیادہ {over} · کم {under} · ناقابلِ اعتبار {unreliable} · ٹھیک {ok}', // not in strings-table.md; Urdu to confirm
+  'inventory.sheets.out_of_date': 'پرانی', // not in strings-table.md; Urdu to confirm
+  'inventory.sheets.day': 'شیٹ {date} · {name} نے {time} پر بند کی', // not in strings-table.md; Urdu to confirm
+  'inventory.sheets.day_noname': 'شیٹ {date} · {time} پر بند ہوئی', // not in strings-table.md; Urdu to confirm
+  'inventory.sheets.back': 'فہرست پر واپس', // not in strings-table.md; Urdu to confirm
+  // ⚠️ 02a v1.1.29 DN-88 (QA21-23): every key the dine screens read (tables, the table's orders, serve / comp / remove /
+  // send back, late, zones, voids) has Urdu; a test fails on a missing one (i18n/dine-urdu.test.ts). Drafts — a native
+  // read is pending, as the other Urdu drafts.
+  'pair.again': 'اس سکرین کو دوبارہ جوڑنا ہوگا',
+  'pair.again_sub': 'مینیجر سے کہیں۔ نہ بھیجے گئے آرڈر اسی سکرین پر رہیں گے۔',
+  'pair.show_code': 'جوڑنے کا کوڈ دکھائیں',
+  'handover.result.accepted': '{name} نے {table} لے لی',
+  'handover.result.declined': '{name} نے {table} لینے سے انکار کیا',
+  'handover.result.closed': '{table} دینے کی درخواست بند: میز بدل گئی',
+  'handover.result.to_someone_else': 'کسی اور کے حوالے کریں',
+  'forcemove.notice_receiver': 'مینیجر نے {table} آپ کو دے دی',
+  'handover.waiting_answer': 'جواب کا انتظار',
+  'handover.waiting': '{name} کا انتظار',
+  'handover.lead_told': 'آپ کے لیڈ کو بتا دیا گیا',
+  'handover.withdraw': 'واپس لیں',
+  'tables.toast.queued': 'ہب واپس آنے پر بھیجا جائے گا',
+  'tables.toast.already_asked': 'پہلے ہی مانگا جا چکا',
+  'bill.confirm': '{table} کا بل مانگیں؟',
+  'bill.ask': 'مانگیں',
+  'tables.toast.already_called': 'پہلے ہی بلایا جا چکا',
+  'call.nobody': 'کوئی اور کام پر نہیں — 5 منٹ بعد دوبارہ بلا سکتے ہیں',
+  'call.nobody_sub': 'خود جائیں یا مینیجر سے کہیں',
+  'tables.toast.waiter_called': 'ویٹر کو بلا لیا',
+  'call.title': '{table} پر ویٹر بلائیں',
+  'call.sub': 'ایک ٹیپ سے جاتا ہے۔ اس کے ویٹروں کو ملتا ہے؛ آپ کی سکرین خاموش رہتی ہے۔',
+  'tables.toast.free': '{table} خالی ہے',
+  'release.title': '{table} پر {name} کا لاک چھوڑیں؟',
+  'release.body': 'جو انہوں نے نہیں بھیجا وہ ان کی سکرین پر رہے گا۔',
+  'release.reason': 'وجہ',
+  'tables.err.unknown': 'یہ نہیں ہو سکا۔ دوبارہ کوشش کریں۔',
+  'tables.err.other_owner_holder': 'یہ میز {name} کے پاس ہے۔ {name} سے کہیں۔',
+  'move.tag_owner': '{name} کی',
+  'split.title': '{table} الگ کریں',
+  'split.sub': 'آرڈر پورے منتقل ہوتے ہیں۔ بل کیشیئر پر الگ ہوتا ہے۔',
+  'split.step_target': 'کہاں',
+  'split.step_orders': 'جو آرڈر {table} پر جائیں ان پر نشان لگائیں',
+  'split.just_free': 'کوئی آرڈر نہیں — بس {table} خالی کریں',
+  'split.summary': '⁨{n}⁩ آرڈر {to} پر جائیں گے۔ ⁨{m}⁩ {from} پر رہیں گے۔',
+  'busy.still_can': 'آپ پھر بھی بل مانگ سکتے ہیں، ویٹر بلا سکتے ہیں یا صفائی کر سکتے ہیں۔',
+  'busy.see_table': 'میز دیکھیں',
+  'sheet.act.release_other': '{name} کا لاک چھوڑیں',
+  'busy.own_other_screen': 'آپ دوسری سکرین پر {table} کا آرڈر لے رہے ہیں',
+  'busy.open_here': 'یہاں کھولیں',
+  'tables.err.outside_scope': 'یہ میز آپ کے فلور سے باہر ہے',
+  'tables.err.not_holder': 'یہ صرف وہی کر سکتا ہے جس کے پاس یہ میز ہے',
+  'tables.err.not_assigned': 'یہ میز آپ کو نہیں دی گئی',
+  'tables.err.other_owner': '{name} کے حوالے کریں؛ وہ اسے منتقل کریں گے',
+  'tables.loading': 'میزیں لوڈ ہو رہی ہیں…',
+  'tables.empty': 'ابھی کوئی میز نہیں',
+  'tables.empty_sub': 'مالک سے فلور اور میزیں شامل کروائیں۔',
+  'tables.mine_empty': 'ابھی آپ کے پاس کوئی میز نہیں۔',
+  'tables.empty_floor': 'اس فلور پر کوئی میز نہیں',
+  'tables.archived_group': 'آرکائیو میزیں',
+  'tables.ny.call': 'بلایا',
+  'tables.ny.by_ago': '{name} · ⁨{n}⁩ منٹ پہلے',
+  'tables.ny.ago': '⁨{n}⁩ منٹ پہلے',
+  'tables.flag.late_unknown': 'دیر',
+  'tables.mark.reopened': 'دوبارہ کھلی',
+  'tables.mark.check_printed': 'چیک بل پرنٹ ہو گیا',
+  'tables.toast.back_online': 'دوبارہ آن لائن',
+  'offline.bar_queue': 'دوبارہ جڑ رہا ہے… ⁨{n}⁩ بھیجنا باقی',
+  'offline.bar': 'دوبارہ جڑ رہا ہے… آخری معلوم میزیں دکھا رہا ہے',
+  'offline.bar_hint': 'بل مانگنا، صفائی اور پیش کرنا اب بھی چلتے ہیں',
+  'sheet.take_over_from': '{name} سے لے لیں',
+  'sheet.act.force_move': 'زبردستی منتقل کریں',
+  'sheet.act.release_mine': 'اپنا لاک چھوڑیں',
+  'sheet.act.move': 'پارٹی منتقل کریں',
+  'sheet.act.join': 'میز جوڑیں',
+  'sheet.act.split': 'پارٹی الگ کریں',
+  'void_table.menu': 'میز منسوخ کریں',
+  'answer.confirm_on_phone': 'اپنے فون پر تصدیق کریں',
+  'sheet.their_table': '{name} کی میز',
+  'sheet.offline': 'ہب آف لائن ہے۔ بل مانگنا اور صفائی ہب واپس آنے پر بھیجے جائیں گے۔',
+  'tables.toast.moved': '{table} پر منتقل',
+  'tables.toast.sent_to': '{name} کو بھیج دیا',
+  'sheet.waiter_note': 'آپ کھانا پیش کر سکتے ہیں اور میزیں صاف کر سکتے ہیں۔',
+  'sheet.read_only_holder': 'یہ میز {name} کے پاس ہے۔ صرف {name} یا مینیجر آرڈر لے سکتا ہے یا اسے کسی کے حوالے کر سکتا ہے۔',
+  'tables.toast.forced_released': 'لاک چھوڑ دیا',
+  'tables.toast.orders_moved': '⁨{n}⁩ آرڈر {table} پر منتقل',
+  'served.title': 'پیش کر دیں',
+  'tv.updated': '{time} پر تازہ',
+  'zone.too_late': 'یہاں واپس کرنے میں دیر ہو گئی۔ زون سکرین پر گنتی ٹھیک کریں۔',
+  'zone.title': 'زون اسٹاک',
+  'zone.undo': 'واپس کریں · {time}',
+  'zone.undo_hint': '{zone} کی گنتی میں ⁨{n}⁩ واپس ڈالتا ہے',
+  'boost.confirm': 'کچن سے آرڈر {id} جلدی کروائیں؟',
+  'compit.kept': 'بل پر رکھا',
+  'compit.kept_sub': 'آپ لائن سے اب بھی اسے مفت کر سکتے ہیں۔',
+  'compit.title': 'نیا {item} مفت کریں؟',
+  'compit.body': 'ایسی ڈش کے لیے دوبارہ بھیجا جو مہمان کو پہلے مل چکی تھی۔ مفت نہ کریں تو بل پر رہے گا۔',
+  'compit.no': 'نہیں، بل پر رکھیں',
+  'compit.yes': 'ہاں، مفت کریں',
+  'compit.yes_hint': 'ہاں سے مفت کا خانہ آئٹم اور تعداد کے ساتھ کھلتا ہے۔ وجہ آپ چنیں۔',
+  'stage.badge.comped': 'مفت ×{n}',
+  'comp.pick_reason': 'وجہ چنیں',
+  'comp.ask': 'منظوری مانگیں',
+  'comp.do': 'مفت',
+  'comp.title': '{item} مفت دیں؟',
+  'comp.needs_manager': 'مینیجر کی منظوری چاہیے · صرف آن لائن',
+  'comp.units': 'تعداد',
+  'comp.note': 'نوٹ',
+  'comp.waiting': 'منظوری کا انتظار — {amount} مفت',
+  'comp.withdraw': 'واپس لیں',
+  'served.sub': 'تیار لائنوں پر نشان لگا ہے۔ جو لائنیں ابھی کچن کو نہیں ملیں وہ پیش نہیں ہو سکتیں۔',
+  'served.mark_n': '⁨{n}⁩ پیش کر دیں',
+  'remove.title': 'آئٹم ہٹائیں',
+  // ⚠️ 05 v1.0.83 QA21-F4: the QA21-9 text ("…and before its ticket prints. After that it is a void."), draft for the native check
+  'remove.sub': 'مفت، منظوری کے بغیر، صرف کچن شروع ہونے اور اس کی پرچی چھپنے سے پہلے۔ اس کے بعد یہ ووئڈ ہے۔',
+  'remove.use_void': 'پک رہا ہے — ووئڈ کریں',
+  'remove.of': '⁨{m}⁩ میں سے ⁨{n}⁩ ہٹائیں · ابھی پک نہیں رہا',
+  'return.closed': 'یہ آرڈر بند ہے',
+  'return.new_item': 'نئے آئٹم کے طور پر بھیجیں',
+  'return.title': '{item} واپس بھیجیں؟',
+  'return.sub': 'کوئی وجہ نہیں، کوئی چارج نہیں۔ دوبارہ بنی ڈش بل پر رہتی ہے جب تک مفت نہ کی جائے۔',
+  'return.fix': 'ٹھیک کریں',
+  'return.fix_sub': 'وہی پلیٹ · گرم کریں، نمک ڈالیں',
+  'return.remake': 'دوبارہ بنائیں',
+  'return.remake_sub': 'نئی پلیٹ · پورا پکنے کا وقت',
+  'comp.other': 'دیگر',
+  'void.cancel_order': 'آرڈر منسوخ کریں',
+  'stage.counter_served': 'کاؤنٹر سے · پیش',
+  'stage.served_closed': 'پیش · بند',
+  'stage.served': 'پیش · {time}',
+  'stage.not_tracked': 'ٹریک نہیں ہوتا',
+  'stage.no_kitchen': 'کچن نہیں — تیار ہو تو پیش کریں',
+  'stage.badge.replacement': 'متبادل',
+  'compit.badge': 'دوبارہ بھیجا · مفت کا پوچھے گا',
+  'menu.here_kitchen': 'یہاں 0 · کچن',
+  'compit.cart_info': '{item} {table} کے نئے راؤنڈ میں ہے۔ بھیجنے کے بعد اسے مفت کرنے کا پوچھا جائے گا۔',
+  'late.title': '{table} — تقریباً ⁨{n}⁩ منٹ دیر',
+  'late.wait': 'رکیں',
+  'late.send_ready': 'جو تیار ہے بھیجیں',
+  'zone.count': 'گنیں',
+  'zone.refill_title': '{zone} میں {item} شامل کریں',
+  'zone.refill': 'بھریں',
+  'zone.warn_at': '⁨{n}⁩ پر خبردار',
+  'zone.empty': 'خالی',
+  'zone.low': 'کم',
+  'void_all.retry': 'دوبارہ کوشش · ⁨{m}⁩ ووئڈ کریں',
+  'void_all.go.remove': '⁨{n}⁩ ہٹائیں',
+  'void_all.go.ask': '⁨{m}⁩ ووئڈ کی منظوری مانگیں',
+  'void_all.go.void': '⁨{m}⁩ ووئڈ کریں',
+  'void_all.go.ask_first': '⁨{m}⁩ ووئڈ کی منظوری مانگیں',
+  'void_all.go.void_first': '⁨{m}⁩ ووئڈ کریں',
+  'void.comp_waiting': 'مفت کا انتظار',
+  'void.write_why_first': 'پہلے وجہ لکھیں',
+  'void_table.round_done': 'راؤنڈ ⁨{n}⁩ منسوخ',
+  'void_all.nothing_cancelled': '{error} — کچھ منسوخ نہیں ہوا',
+  'void_all.reloaded': 'فہرست دوبارہ لوڈ ہو گئی۔ میز خالی ہو تو دوبارہ کوشش کریں۔',
+  'void_all.removed': '{item} ×{n} ہٹا دیا',
+  'void_all.voids_not_sent': 'ووئڈ نہیں بھیجے گئے: {error}',
+  'void_all.left_below': 'جو بچا ہے نیچے ہے۔ مفت کا جواب دیں یا واپس لیں، پھر دوبارہ کوشش کریں۔',
+  'void.toast.cancelled': 'آرڈر منسوخ',
+  'void.toast.cancelled.sub': '{removed} ہٹائے · {voids} ووئڈ منظوری کے انتظار میں',
+  'void.toast.cancelled.sub_direct': '{removed} ہٹائے · {voids} ووئڈ ہوئے',
+  'void_table.toast.asked': 'ووئڈ کی منظوری مانگی',
+  'void_table.toast.cancelled': 'میز منسوخ',
+  'void_table.toast.sub': '{removed} ہٹائے · {voided} ووئڈ ہوئے · {asked} منظوری کے انتظار میں',
+  'void.err.offline.hint': 'ووئڈ کے لیے ہب چاہیے؛ کچھ نہیں بھیجا گیا۔',
+  'void_all.with_child': '· {child} کے ساتھ',
+  'void_all.child': '+ {name} ×{n}',
+  'void_all.sub_one': 'جو کچن نے شروع نہیں کیا وہ ہٹاتا ہے، باقی ووئڈ کرتا ہے',
+  'void_all.sub': '{rounds} · جو کچن نے شروع نہیں کیا وہ ہٹاتا ہے، باقی ووئڈ کرتا ہے',
+  'void_table.round': 'راؤنڈ {n}',
+  'void_all.title': 'آرڈر منسوخ کریں؟',
+  'void_table.title': 'میز منسوخ کریں؟',
+  'void_all.remove_group': 'ہٹائیں',
+  'void_all.remove_group.sub': '· شروع نہیں ہوا · مفت، منظوری نہیں',
+  'void_all.lines': '{n} لائن',
+  'void_all.lines_n': '{n} لائنیں',
+  'void_all.void_group': 'ووئڈ',
+  'void_all.void_group.sub': '· کچن شروع کر چکا · ہر لائن کا جواب مینیجر دے گا',
+  'void_all.void_group.sub_direct': '· کچن شروع کر چکا · فوراً بل سے ہٹ جائے گا',
+  'void_all.waste_all': 'سب ضائع',
+  'void_all.dsel.label': '{item} کہاں جائے گا',
+  'void_all.dsel.moved_partly': 'پکے ہوئے حصے اسٹاک میں',
+  'void_all.dsel.moved': 'ریڈی اسٹاک میں',
+  'void_all.reason_sub': 'ضروری · سب لائنوں کے لیے ایک',
+  'void.note.label': 'کیوں؟',
+  'void.note.count': '{n}/200',
+  'void.note.placeholder': 'وجہ لکھیں',
+  'void_all.disposition_note': 'دیگر لائنوں کا کیا ہوگا؟',
+  'void.disposition.other.placeholder': 'اس کا کیا ہوگا؟ (ضروری)',
+  'void_all.removed_now': 'ہٹائی گئی لائنیں فوراً چلی جاتی ہیں۔',
+  'void_all.each_waits': 'ہر ووئڈ لائن مینیجر کا انتظار کرتی ہے۔',
+  'void.amount.direct': 'فوراً بل اور کچن سے ہٹ جاتا ہے۔',
+  'void_all.keep': 'آرڈر رکھیں',
+  'void.disposition.moved_partly': 'پکے ہوئے حصے اسٹاک میں، باقی چھوڑ دیے',
+  'void.stage.cooked': 'پک چکا',
+  'void.toast.asked': 'ووئڈ مانگا — منظوری کا انتظار',
+  'void.toast.asked.sub': '{item} ×{n}',
+  'void.toast.voided': 'ووئڈ ہو گیا',
+  'void.toast.voided.sub': '{item} ×{n} · {amount} بل سے کم',
+  'void.deal_portions': 'ڈیل کے حصے',
+  'void.weighed_whole': 'وزن والا آئٹم — پوری لائن ووئڈ ہوتی ہے۔',
+  'void.loading': 'دیکھ رہا ہے کہ یہ ووئڈ کیا کرے گا…',
+  'void.disposition.moved_partly.hint': 'پکتے یا پکے حصے ریڈی اسٹاک میں جاتے ہیں؛ جو شروع نہیں ہوئے وہ چھوڑ دیے جاتے ہیں',
+  'void.note.required': 'وجہ لکھیں — دیگر کے لیے ضروری',
+  'void.amount.not_weighed': 'ابھی وزن نہیں ہوا، اس لیے بل پر اس کا کچھ نہیں۔',
+  'void.amount.still_answers': 'مینیجر پھر بھی جواب دے گا۔',
+  'void.can_void': 'آپ یہ ووئڈ کر سکتے ہیں · ابھی بل سے ہٹ جائے گا',
+  'void.toast.withdrawn': 'درخواست واپس لے لی',
+  'void.toast.withdrawn.sub': '{item} دوبارہ بل پر ہے',
+  'void.pending.blocked': 'اب اسٹاک کے طور پر منظور نہیں ہو سکتا — واپس لیں اور دوبارہ مانگیں',
+  'void.pending.blocked_why': 'ووئڈ کے انتظار میں یہ پیش ہو گیا۔',
+  'void.pending.other_noname': '{time} پر مانگا · مینیجر کا انتظار',
+  'void.pending.other': '{name} نے مانگا · {time} · مینیجر کا انتظار',
+  'void.err.not_allowed.again': 'دوبارہ چنیں کہ کہاں جائے گا۔',
+  'void.block.move_not_granted': 'آپ اسٹاک میں نہیں ڈال سکتے',
+  'void.reason.walk_out': 'پیسے دیے بغیر چلے گئے',
+  'void.do': 'ووئڈ',
+  'void.block.stock_not_tracked': 'اس آئٹم کا اسٹاک ٹریک نہیں ہوتا',
+  'void.block.not_movable_stage': 'نہ پک رہا ہے نہ پکا ہے',
+  'void.block.day_closed': 'کاروباری دن بند',
+  'void.out.staff_meal': 'اسٹاف کا کھانا',
+  'void.out.other': 'دیگر',
+  'void.out.parts_below': 'حصے نیچے',
+  'staff.grant.requires_approval': 'منظوری چاہیے',
 };

@@ -1,4 +1,4 @@
-import { SCREEN_KEYS, screensOffered, type DeviceType, type Permission, type ScreenKey } from '@pos/domain';
+import { INVENTORY_PERMISSIONS, SCREEN_KEYS, screensOffered, type DeviceType, type Permission, type ScreenKey } from '@pos/domain';
 import { t } from '../../../i18n';
 import type { Permissions } from './permissions';
 
@@ -15,6 +15,8 @@ export const SCREEN_ROUTE: Record<ScreenKey, string> = {
   cashier: '/bills',
   pass: '/pass',
   manager: '/manager',
+  // 05a v1.0.6 D-1: the Inventory screen (08 Part D §8.1; 08d u1, features/inventory)
+  inventory: '/inventory',
 };
 
 /** §3.6: `manager` needs one of these (after the mask). */
@@ -24,7 +26,8 @@ export const isScreenKey = (s: string): s is ScreenKey => (SCREEN_KEYS as readon
 
 /** No profile on the hub: today's order by hardware (Pass first where the catch-up says there is a point). */
 export function fallbackScreens(type: DeviceType, hasPoint: boolean): ScreenKey[] {
-  const base = screensOffered(type).filter((k) => k !== 'pass' && k !== 'manager');
+  // [08d P0.5] 05a v1.0.6 D-1: `inventory` is offered but never given automatically, so the fallback leaves it out
+  const base = screensOffered(type).filter((k) => k !== 'pass' && k !== 'manager' && k !== 'inventory');
   const list: ScreenKey[] = type === 'cashier_kiosk' ? ['takeaway', 'parking', 'dine_in', 'cashier'] : base;
   const out: ScreenKey[] = [...(hasPoint ? (['pass'] as const) : []), ...list.filter((k) => k !== 'pass')];
   if (screensOffered(type).includes('manager')) out.push('manager');
@@ -45,6 +48,9 @@ export function screenHeld(key: ScreenKey, p: Permissions): boolean {
     case 'takeaway':
     case 'parking':
       return p.allowed('take-order');
+    // [08d P0.5] 05a v1.0.6 §3.6 (D-1): Inventory needs any of the five 08 Part D S15 permissions (after the mask)
+    case 'inventory':
+      return INVENTORY_PERMISSIONS.some((x) => p.allowed(x));
     default:
       return true;
   }
@@ -93,6 +99,7 @@ export function screenOfPath(path: string, orderType?: string, listType?: string
   if (path.startsWith('/order/')) return orderType === 'dine_in' ? 'dine_in' : orderType === 'takeaway' ? 'takeaway' : orderType === 'parking' ? 'parking' : null;
   if (path === '/bills' || path === '/bill') return 'cashier';
   if (path === '/pass') return 'pass';
+  if (path === '/inventory') return 'inventory'; // 08d u1
   if (['/manager', '/reports', '/day-close', '/audit', '/test-alert', '/devices'].includes(path) || path.startsWith('/receipts/')) return 'manager';
   return null;
 }

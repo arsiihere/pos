@@ -70,8 +70,15 @@ describe('[02a v1.1.14 DN-G3] tileFace: one state word + one number', () => {
   it('[02a v1.1.21 DN-64] QA15-11: the counter\'s ready reads "Counter ready" / "Ready at the counter", never "Drinks"', () => {
     expect([en['dn.st.drinks_ready'], en['dn.prom.drinks_k']]).toEqual(['Counter ready', 'Ready at the counter']);
   });
-  it('[02a v1.1.20 DN-57, QA14-13] counter drinks ready alone → "Drinks ready · Ready · 2"; kitchen food ready wins → "Food ready" with its own number', () => {
-    expect(face({ state: 'ORDERED', counter_ready_units: 2, next_promise_ms: AT_912 })).toEqual({ kind: 'ready', word: 'dn.st.drinks_ready', n: 'Ready · 2', naan: false, held: false });
+  // ⚠️ 02a v1.1.22 DN-69 (QA16-2 / QA16-4 MAJOR, owner ruling 9 Dec): counter items alone never make a tile Ready — no
+  // green, no "Ready · n", never under Food ready; "Counter ready" with the table's own number, after Bill asked / Paid
+  it('[02a v1.1.22 DN-69] QA16-2: counter items ready alone → "Counter ready · Food 9:12 PM", never kind ready / "Ready · n"; QA16-4: Bill asked wins', () => {
+    expect(face({ state: 'ORDERED', counter_ready_units: 2, next_promise_ms: AT_912 })).toEqual({ kind: 'promise', word: 'dn.st.drinks_ready', n: 'Food 9:12 PM', naan: false, held: false });
+    expect(face({ state: 'FOOD_ON_TABLE', counter_ready_units: 1 })).toEqual({ kind: 'open', word: 'dn.st.drinks_ready', n: '20 min', naan: false, held: false });
+    expect(face({ state: 'BILL_REQUESTED', bill_requested_at: NOW - 3 * MIN, counter_ready_units: 2 })).toMatchObject({ kind: 'bill', word: 'dn.st.bill' });
+    expect(face({ state: 'ORDERED', bill_requested_at: NOW - 3 * MIN, counter_ready_units: 2 })).toMatchObject({ kind: 'bill', word: 'dn.st.bill' });
+  });
+  it('[02a v1.1.20 DN-57, QA14-13] kitchen food ready wins → "Food ready" with its own number', () => {
     expect(face({ state: 'ORDERED', ready_lines: 1, ready_units: 1, counter_ready_units: 2 })).toEqual({ kind: 'ready', word: 'dn.st.ready', n: 'Ready · 1', naan: false, held: false });
     expect(face({ state: 'ORDERED', counter_ready_units: 0, next_promise_ms: AT_912 }).word).toBe('dn.st.ordered');
   });
@@ -172,7 +179,8 @@ describe('[02a v1.1.14 DN-G3] FloorTile renders the face', () => {
     expect(late.querySelector('[data-paid-mark]')?.textContent).toBe('Paid');
     expect(late.getAttribute('aria-label')).toContain('Paid');
     m.unmount();
-    expect(render({ state: 'NEEDS_CLEANING', counter_ready_units: 1 }).querySelector('[data-paid-mark]')?.textContent).toBe('Paid');
+    // ⚠️ 02a v1.1.22 DN-69: counter items never lead a face — a paid tile with them reads "Paid" itself
+    expect(render({ state: 'NEEDS_CLEANING', counter_ready_units: 1 }).querySelector('.dn-t__st')?.textContent).toBe('Paid');
     m.unmount();
     expect(render({ state: 'NEEDS_CLEANING', ready_lines: 1, ready_units: 1, refunded: true }).querySelector('[data-paid-mark]')).toBeNull();
     m.unmount();
@@ -290,5 +298,58 @@ describe('[05 v1.0.68 QA11 NIT] no "ordering" on a paid table', () => {
     const lock = { staff_id: BILAL.staff_id, name: 'Bilal', mine: false } as unknown as MapTile['lock'];
     expect(tileWho(tile({ lock }), ME.staff_id)?.text).toBe('Bilal ordering');
     expect(tileWho(tile({ lock, state: 'NEEDS_CLEANING' }), ME.staff_id)?.text).not.toMatch(/ordering/);
+  });
+});
+
+describe('[02a v1.1.25 DN-78 · QA17-7] "<name> ordering" on a FREE table before the first send', () => {
+  it('another waiter with the order screen open on a free table names them; never mine, never on a seated tile', async () => {
+    const { tileWho } = await import('./FloorTile');
+    const ordering = { staff_id: BILAL.staff_id, name: 'Bilal', mine: false } as MapTile['ordering'];
+    const free = { state: 'FREE', seating_id: null, holder: null, lock: null } as const;
+    expect(tileWho(tile({ ...free, ordering }), ME.staff_id)?.text).toBe('Bilal ordering');
+    expect(tileWho(tile({ ...free, ordering }), ME.staff_id)?.lock).toBe(true);
+    expect(tileWho(tile({ ...free, ordering: { ...ordering!, mine: true } }), ME.staff_id)).toBeNull();
+    expect(tileWho(tile({ ...free, ordering: { ...ordering!, staff_id: ME.staff_id } }), ME.staff_id)).toBeNull();
+    expect(tileWho(tile({ ...free, ordering: null }), ME.staff_id)).toBeNull();
+  });
+});
+
+describe('[02a v1.1.23 DN-74] a restored unsent order the sign-in did not open: "1 order not sent" on its tile', () => {
+  let m: Mounted;
+  afterEach(() => m.unmount());
+  const render = (unsent?: boolean) => {
+    m = mount();
+    m.render(<FloorTile tile={tile({ state: 'FREE', seating_id: null, holder: null, party_size: null, opened_at: null })} staffId={ME.staff_id} nowMs={NOW} onTap={() => {}} {...(unsent === undefined ? {} : { unsent })} />);
+    return m.container.querySelector<HTMLElement>('.dn-t')!;
+  };
+
+  it('the mark and the accessible name say "1 order not sent"; none without one', () => {
+    const el = render(true);
+    const mark = el.querySelector('[data-unsent-tile]');
+    expect(mark?.textContent).toBe(en['dn.send.unsent_back']);
+    expect(mark?.textContent).toBe('1 order not sent');
+    expect(el.getAttribute('aria-label')).toContain('1 order not sent');
+    m.unmount();
+    expect(render(false).querySelector('[data-unsent-tile]')).toBeNull();
+    m.unmount();
+    expect(render().querySelector('[data-unsent-tile]')).toBeNull();
+  });
+});
+
+describe('[02b QA19-33] a refused queued round waiting for the waiter: "1 order not sent" on its tile', () => {
+  let m: Mounted;
+  afterEach(() => m.unmount());
+  const render = (props: { unsent?: boolean; ordersNotSent?: number }) => {
+    m = mount();
+    m.render(<FloorTile tile={tile({ state: 'NEEDS_CLEANING' })} staffId={ME.staff_id} nowMs={NOW} onTap={() => {}} {...props} />);
+    return m.container.querySelector<HTMLElement>('.dn-t')!;
+  };
+  it('one refused round: "1 order not sent"; two (or one with a restored unsent order): "2 orders not sent", one mark', () => {
+    expect(render({ ordersNotSent: 1 }).querySelector('[data-unsent-tile]')?.textContent).toBe('1 order not sent');
+    m.unmount();
+    const el = render({ ordersNotSent: 1, unsent: true });
+    expect([...el.querySelectorAll('[data-unsent-tile]')].map((x) => x.textContent)).toEqual(['2 orders not sent']);
+    m.unmount();
+    expect(render({ ordersNotSent: 0 }).querySelector('[data-unsent-tile]')).toBeNull();
   });
 });

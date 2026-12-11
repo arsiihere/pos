@@ -54,7 +54,8 @@
 [dir="rtl"] .dn-t { direction: rtl; padding: 10px 16px 10px 12px; }
 .dn-t__top { display: flex; align-items: center; gap: 8px; min-width: 0; }
 /* ⚠️ 02a v1.1.17 DN-43 (QA2 D2-21): a long name ("Family 1") wraps to two lines, never "Fam…" */
-.dn-t__code { font: 800 26px/1.05 var(--font-display); color: var(--ink); direction: ltr; unicode-bidi: isolate; min-width: 0; white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+/* ⚠️ 02a QA19-26: a name breaks between words only ("Family / 1", never "Famil / y 1") */
+.dn-t__code { font: 800 26px/1.05 var(--font-display); color: var(--ink); direction: ltr; unicode-bidi: isolate; min-width: 0; white-space: normal; overflow-wrap: normal; word-break: normal; hyphens: none; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .dn-t__g { margin-inline-start: auto; display: inline-flex; align-items: center; gap: 4px; font: 800 16px/1 var(--font-sans); color: var(--ink-muted); }
 .dn-t__g .ico { width: 18px; height: 18px; }
 .dn-t__st { display: flex; align-items: center; gap: 6px; font-weight: 800; font-size: 15px; color: var(--st); }
@@ -206,6 +207,8 @@
 .dn-seat .dn-sh__b { overflow-y: auto; }
 .dn-seat__q { font-size: 16px; font-weight: 700; color: var(--ink-muted); }
 .dn-seat__note { display: flex; align-items: center; gap: 10px; margin: 0; padding: 10px 14px; border-radius: var(--radius-md); background: var(--surface-sunken); color: var(--ink-muted); font-size: 15px; font-weight: 600; }
+/* ⚠️ 02a v1.1.29 DN-89 (QA21-24): Start order / Seat now tapped with no guests picked says so */
+.dn-seat__need { display: flex; align-items: center; gap: 10px; margin: 0; padding: 10px 14px; border-radius: var(--radius-md); background: var(--warn-tint); color: var(--warn); font-size: 15px; font-weight: 700; }
 .dn-seat__alt { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .dn-seat__alt > :only-child { grid-column: 1 / -1; }
 .dn-seat .tk-btn { min-height: 64px; justify-content: center; }
@@ -402,3 +405,17 @@
    middle, clear of the Seat button, the dock and the phone bar (as the Pass does, kds-03-additions) */
 .pu:has(.dn-floor) .toast { top: 8px; bottom: auto; inset-inline-end: auto; inset-inline-start: 50%; transform: translateX(-50%); max-width: calc(100% - 32px); }
 [dir="rtl"].pu:has(.dn-floor) .toast { transform: translateX(50%); }
+
+/* ⚠️ 01d v1.3.28 #133 (QA17 G-6 follow-up, lead 9 Dec): the floating alert banner never covers a tile or a button on the
+   dine floor and the dine order screen. The stack sits inside the right-hand column (the floor's side panel, the order
+   screen's cart; both at the screen's inline end), never over the map or the menu; the column's content starts below it
+   (the room is measured and set by the Banners' room hook, as #132 on the takeaway screen) and is given back when it goes. */
+.pu.staff:has(main.dn-floor:not(.dn-floor--p)) .abns:not(.abns--phone):not(.abns--wide),
+.pu.staff:has(.osc:not(.osc--tk) > .cart) .abns:not(.abns--phone):not(.abns--wide) { inset-inline-end: 12px; width: 376px; }
+.pu.staff:has(main.dn-floor--k) .abns:not(.abns--phone):not(.abns--wide) { width: 456px; }
+/* ⚠️ 01d v1.3.28 #133 (golden service 7, D1-8): a table's sheet over the floor or the order screen (a route sheet,
+   under the alert layer, 01d §3.13.6a) moves the stack off the sheet: the column's room never pushes
+   it onto the sheet's rows. The sheet takes the inline end, so the stack goes to the inline start, over the floor
+   under the scrim (nothing there can be tapped while the sheet is open). !important over the room hook's inline top. */
+.pu.staff:has(main.dn-floor:not(.dn-floor--p)):has(.scrim--route) .abns:not(.abns--phone):not(.abns--wide),
+.pu.staff:has(.osc:not(.osc--tk) > .cart):has(.scrim--route) .abns:not(.abns--phone):not(.abns--wide) { top: 92px !important; inset-inline-start: 20px; inset-inline-end: auto; width: 470px; }

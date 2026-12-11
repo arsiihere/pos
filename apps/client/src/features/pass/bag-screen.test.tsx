@@ -286,3 +286,121 @@ describe('[03b v1.0.19 §8] Ready means bagged', () => {
     expect(cards()[0]!.querySelector('.btn--customer')).toBeNull();
   });
 });
+
+// ⚠️ 03b v1.0.31 KQ16-1 (QA16-2 MAJOR, owner ruling 9 Dec): a card says Ready / Ready to serve / Bag ready only when
+// EVERY line is ready; otherwise "n of m ready" with those buttons off (never the "What is ready?" picker). A takeaway
+// customer who takes part of the bag: a separate "Hand over 1 of 2 · Paye missing" with a confirm; the missing line stays.
+describe('[03b v1.0.31 KQ16-1] QA16-2: part ready is never Ready', () => {
+  const tok3 = { kind: 'token' as const, token: 3, date: null };
+  const token3 = () => ({
+    order_id: 'O3',
+    identifier: tok3,
+    placed_at: BASE - 60_000,
+    ready: null,
+    lines: [line('O3-CHAI', 'O3', 'done', { identifier: tok3, item_name: 'Chai' }), line('O3-PAYE', 'O3', 'added', { identifier: tok3, item_name: 'Paye' })],
+  });
+
+  it('Token 3: Chai done + Paye waiting → Bag ready off, reads "1 of 2 ready"; "Hand over 1 of 2 · Paye missing" asks first, then serves only the Chai', async () => {
+    vi.useFakeTimers();
+    try {
+      const views = { O3: ov('O3', [sline('O3-CHAI', 'O3'), sline('O3-PAYE', 'O3', { stage: 'added' })]) };
+      const s = shellWith({ grants: PASS, views, bills: () => openOrders([hubRow('O3', { state: 'paid', due_minor: 0 }, { token: 3 })]) });
+      s.raw({ type: 'catch_up', as_of_seq: 1, state: { point_view: view([token3()]) } });
+      show(s.shell);
+      await vi.advanceTimersByTimeAsync(0);
+      await flush();
+      const c = cards()[0]!;
+      const ready = c.querySelector<HTMLButtonElement>('.pc__f .btn--ready')!;
+      expect(ready.disabled).toBe(true);
+      expect(ready.textContent).toBe('1 of 2 ready');
+      expect(c.textContent).not.toContain('Bag ready');
+      m.click(ready);
+      await flush();
+      expect(m.container.textContent).not.toContain('What is ready?');
+      const part = c.querySelector<HTMLButtonElement>('[data-part-handover]')!;
+      expect(part.textContent).toBe('Hand over 1 of 2 · Paye missing');
+      m.click(part);
+      await flush();
+      // a confirm first: nothing sent yet
+      expect(s.enqueued).toHaveLength(0);
+      const dlg = m.container.querySelector<HTMLElement>('[role="dialog"]')!;
+      expect(dlg.textContent).toContain('Paye');
+      // ⚠️ 03b v1.0.32 KQ17-3 (QA17-10): the staff page's own styled dialog (.dlg in a .scrim), Cancel first and focused
+      expect(dlg.classList.contains('dlg')).toBe(true);
+      expect(dlg.parentElement?.classList.contains('scrim')).toBe(true);
+      expect(document.activeElement?.textContent).toBe('Cancel');
+      m.click(m.button('Hand over 1 of 2', dlg));
+      await vi.advanceTimersByTimeAsync(0);
+      await flush();
+      await vi.advanceTimersByTimeAsync(5_000);
+      await flush();
+      expect(s.enqueued).toEqual([{ type: 'MarkServed', payload: { lines: [{ order_id: 'O3', order_item_ids: ['O3-CHAI'] }], customer_handover: true } }]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // ⚠️ 03b v1.0.32 KQ17-4 (QA17 NIT 31): the same item missing twice reads "2 × Halwa Puri", never "Halwa Puri, Halwa Puri"
+  it('[03b v1.0.32 KQ17-4] NIT 31: Token 3, Chai done + two Halwa Puri waiting → "Hand over 1 of 3 · 2 × Halwa Puri missing"', async () => {
+    const tok = token3();
+    tok.lines = [tok.lines[0]!, line('O3-HP1', 'O3', 'added', { identifier: tok3, item_name: 'Halwa Puri' }), line('O3-HP2', 'O3', 'added', { identifier: tok3, item_name: 'Halwa Puri' })];
+    const views = { O3: ov('O3', [sline('O3-CHAI', 'O3'), sline('O3-HP1', 'O3', { stage: 'added' }), sline('O3-HP2', 'O3', { stage: 'added' })]) };
+    const s = shellWith({ grants: PASS, views, bills: () => openOrders([hubRow('O3', { state: 'paid', due_minor: 0 }, { token: 3 })]) });
+    s.raw({ type: 'catch_up', as_of_seq: 1, state: { point_view: view([tok]) } });
+    show(s.shell);
+    await flush();
+    await flush();
+    const part = cards()[0]!.querySelector<HTMLButtonElement>('[data-part-handover]')!;
+    expect(part.textContent).toBe('Hand over 1 of 3 · 2 × Halwa Puri missing');
+  });
+
+  // ⚠️ 03b v1.0.33 KQ18-21 (QA18-21): the part hand-over's toast said "Token 5 handed to customer" — it was 1 of 2
+  it('[03b v1.0.33 KQ18-21] QA18-21: "Hand over 1 of 2" → the toast reads "Token 3 · 1 of 2 handed to customer" with its Undo', async () => {
+    vi.useFakeTimers();
+    try {
+      const views = { O3: ov('O3', [sline('O3-CHAI', 'O3'), sline('O3-PAYE', 'O3', { stage: 'added' })]) };
+      const s = shellWith({ grants: PASS, views, bills: () => openOrders([hubRow('O3', { state: 'paid', due_minor: 0 }, { token: 3 })]) });
+      s.raw({ type: 'catch_up', as_of_seq: 1, state: { point_view: view([token3()]) } });
+      show(s.shell);
+      await vi.advanceTimersByTimeAsync(0);
+      await flush();
+      m.click(cards()[0]!.querySelector<HTMLButtonElement>('[data-part-handover]')!);
+      await flush();
+      m.click(m.button('Hand over 1 of 2', m.container.querySelector<HTMLElement>('[role="dialog"]')!));
+      await vi.advanceTimersByTimeAsync(0);
+      await flush();
+      const toast = m.container.querySelector<HTMLElement>('.pass-undo')!;
+      expect(toast.querySelector('span')?.textContent).toBe('Token 3 · 1 of 2 handed to customer');
+      expect(toast.querySelector('button')?.textContent).toBe('Undo');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('T1: Karahi done + Naan waiting (one serve group) → Ready to serve off, "1 of 2 ready", HOLD AT PASS kept; both done → Ready to serve', async () => {
+    const t1 = { kind: 'table' as const, label: 'T1' };
+    const sync = { group_id: 'G1', serve_mode: 'sync' as const };
+    const o = (naan: PointLine['stage']): PointOrder => ({
+      order_id: 'O1',
+      identifier: t1,
+      placed_at: BASE - 60_000,
+      ready: null,
+      lines: [{ ...line('K', 'O1', 'done', { identifier: t1, order_type: 'dine_in', item_name: 'Karahi' }), ...sync }, { ...line('N', 'O1', naan, { identifier: t1, order_type: 'dine_in', item_name: 'Naan' }), ...sync }],
+    });
+    const s = shellWith({ grants: PASS });
+    s.raw({ type: 'catch_up', as_of_seq: 1, state: { point_view: view([o('cooking')]) } });
+    show(s.shell);
+    await flush();
+    let c = cards()[0]!;
+    let ready = c.querySelector<HTMLButtonElement>('.pc__f .btn--ready')!;
+    expect(ready.disabled).toBe(true);
+    expect(ready.textContent).toBe('1 of 2 ready');
+    expect(c.textContent).toContain('HOLD AT PASS');
+    s.raw({ type: 'catch_up', as_of_seq: 2, state: { point_view: view([o('done')]) } });
+    await flush();
+    c = cards()[0]!;
+    ready = c.querySelector<HTMLButtonElement>('.pc__f .btn--ready')!;
+    expect(ready.disabled).toBe(false);
+    expect(ready.textContent).toBe('Ready to serve');
+  });
+});

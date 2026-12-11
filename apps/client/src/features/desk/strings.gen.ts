@@ -3,6 +3,10 @@
 // ⚠️ 05 v1.0.55 QA5-29 (R5-29): "میز 2" keeps its space in a flex row — the Urdu word and its number joined by a no-break
 // space (bill.table, bill.token, bill.car), by hand.
 // ⚠️ 05 v1.0.70 QA12-5: "desk.keys.open" reworded by hand to R11-1's rule ("Enter opens an exact match").
+// ⚠️ 05 v1.0.74 QA16-22: "desk.g.tk_not_ready" added by hand (a takeaway token not asked is never "Still eating").
+// ⚠️ 05 v1.0.77 QA17-F4: "split.left_by" added by hand (the split footer names the picked method).
+// ⚠️ 05 v1.0.81 QA21-2: "ver.from" added by hand (an earlier business day's payment on To verify names its day).
+// ⚠️ 05 v1.0.83 QA21-F2a: "today.closed" added by hand (between days the last closed day reads "Closed · 10 Dec").
 // every 05-DESK key, en + ur. Do not edit by hand: regenerate when the hand-off strings change. Numbers, money, times,
 // tokens, plates and bill numbers are never inside a string: they fill {slots} and render LTR (05 v1.0.43 DU-29).
 export const DESK_STRINGS = {
@@ -35,6 +39,7 @@ export const DESK_STRINGS = {
   "desk.g.asked": ["Waiting to pay · longest first", "ادائیگی کے انتظار میں · پہلے سب سے پرانا"],
   "desk.g.manager": ["Waiting for a manager", "مینیجر کا انتظار"],
   "desk.g.not_asked": ["Still eating · no bill asked", "ابھی کھا رہے ہیں · بل نہیں مانگا"],
+  "desk.g.tk_not_ready": ["Takeaway · being made", "ٹیک اوے · تیار ہو رہا ہے"],
   "desk.g.more": ["{n} more", "{n} اور"],
   "desk.asked": ["asked {n} min", "{n} منٹ پہلے مانگا"],
   "desk.at_counter": ["at counter {n} min", "کاؤنٹر پر {n} منٹ"],
@@ -167,6 +172,7 @@ export const DESK_STRINGS = {
   "split.now": ["paying now", "ابھی ادا کر رہا ہے"],
   "split.waiting": ["waiting", "انتظار"],
   "split.left": ["{n} people left · {m}", "{n} افراد باقی · {m}"],
+  "split.left_by": ["{n} people left · {m} by {method}", "{n} افراد باقی · {method} سے {m}"], // ⚠️ 05 v1.0.77 QA17-F4: added by hand
   "split.undo": ["Change split", "تقسیم بدلیں"],
   "split.drag": ["Tap items to put them on a person", "آئٹم پر ٹیپ کر کے کسی فرد کو دیں"],
   "split.unplaced": ["{n} items not placed yet", "{n} آئٹم ابھی کسی کو نہیں دیے"],
@@ -192,7 +198,7 @@ export const DESK_STRINGS = {
   "disc.sent": ["Sent to Imran (manager) · {n} min", "عمران (مینیجر) کو بھیجا · {n} منٹ"],
   "disc.withdraw": ["Take back", "واپس لیں"],
   "disc.moved": ["{n} moved to “Waiting for a manager”. Next bill opened.", "{n} “مینیجر کا انتظار” میں چلا گیا۔ اگلا بل کھل گیا۔"],
-  "disc.approved": ["Imran approved {n} off on {b} — it’s back at the top", "عمران نے {b} پر {n} کی رعایت منظور کی — بل واپس سب سے اوپر"],
+  "disc.approved": ["Discount {n} off on {b} approved — it is back, in its place", "{b} پر {n} کی رعایت منظور — بل اپنی جگہ واپس"], // ⚠️ 05 v1.0.76 QA17-9: by hand (no jump; never a fixed name)
   "disc.open": ["Open", "کھولیں"],
   "paid.col.bill": ["Bill no.", "بل نمبر"],
   "paid.col.who": ["Table / token", "میز / ٹوکن"],
@@ -313,6 +319,7 @@ export const DESK_STRINGS = {
   "mgr.blockers": ["{n} things to finish first", "پہلے {n} کام ختم کریں"],
   "today.title": ["Today so far", "آج اب تک"],
   "today.sub": ["Day {d} · live · nothing is closed yet", "دن {d} · لائیو · ابھی کچھ بند نہیں"],
+  "today.closed": ["Closed · {d} · {n} · nothing can change", "بند · {d} · {n} · اب کچھ نہیں بدلے گا"],
   "today.net": ["Sales after returns", "واپسی کے بعد فروخت"],
   "today.bills": ["Bills paid", "ادا شدہ بل"],
   "today.avg": ["Average bill", "اوسط بل"],
@@ -430,6 +437,7 @@ export const DESK_STRINGS = {
   "ver.tick": ["Matched", "مل گیا"],
   "ver.not_btn": ["Not received", "نہیں ملا"],
   "ver.total": ["{n} to verify · {m}", "{n} باقی · {m}"],
+  "ver.from": ["from {day}", "{day} سے"],
   "ver.carry": ["Not ticked by day close → carried to tomorrow’s list, never dropped.", "دن بند ہونے تک ٹک نہ ہو → کل کی فہرست میں، کبھی ختم نہیں۔"],
   "ver.shift": ["Wallet payments to verify", "تصدیق باقی والیٹ ادائیگیاں"],
   "scan.opened": ["Scanned · {n} opened", "اسکین ہوا · {n} کھل گیا"],

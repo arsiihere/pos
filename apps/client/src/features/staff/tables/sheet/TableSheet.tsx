@@ -24,20 +24,24 @@ import { JoinPick } from '../dialogs/JoinPick';
 import { MovePick } from '../dialogs/MovePick';
 import { MoveOtherOwner, otherOwnerOf, type OtherOwner } from '../dialogs/MoveOtherOwner';
 import { Split } from '../dialogs/Split';
-import { TableBusy, TableBusyOwn } from '../dialogs/TableBusy';
+import { SeatAnyway, TableBusy, TableBusyOwn } from '../dialogs/TableBusy';
 import { TakeOver } from '../dialogs/TakeOver';
 import { tableErrorKey } from '../errors';
 import { routeFloor } from '../map/filters';
 import { pageMapStore } from '../map/map-store';
-import { paidState, paidWordKey } from '../paid-state';
+import { paidState } from '../paid-state';
+import { tileFace, type TileFaceKind } from '../map/FloorTile';
 import { billHold } from './bill-hold';
 import { moreRows, type MoreRow } from './more-model';
 import { MoreSheet, offText, seatingLine } from './MoreSheet';
 import { QuickAdd } from './QuickAdd';
 import { SeatSheet } from './SeatSheet';
 import { ApprovalCard, askForBill, BillPart, LockCard, LostAsk, PromiseView, ServeBar, SlotsRow, undoAsk, useHeldAsk, useLostAsk, useServe } from './U3Parts';
-import { promiseBox, readyServe, slotsOf, type Slot } from './u3-model';
-import { STATE_WORD, sheetModel, stateKey, type ActionId, type SheetAction } from './actions';
+import { promiseBox, readyNames, readyServe, slotsOf, type Slot } from './u3-model';
+import { STATE_WORD, sheetModel, type ActionId, type SheetAction } from './actions';
+
+/** ⚠️ 02a v1.1.29 DN-86: the header chip's tone for a face that is not a plain state word (else the state's tone) */
+const FACE_TONE: Partial<Record<TileFaceKind, string>> = { late: 'danger', ready: 'ok', with_you: 'ok' };
 
 // 02a §8 Open, Table sheet, Offline, Rules (02-S06 TableSheet*): one table's actions for the seating it shows,
 // over the dimmed map (a side panel; a bottom sheet on portrait / phone). Every command sends the shown
@@ -223,6 +227,8 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
   useEffect(() => (typeof enqueueBus?.subscribe === 'function' ? enqueueBus.subscribe(bump) : undefined), [enqueueBus]);
   const hash = useHashRoute();
   const [dialog, setDialog] = useState<Dialog>(null);
+  // ⚠️ 02a v1.1.25 DN-78 (QA17-7): "Seat anyway" answered for this sheet
+  const [seatAnyway, setSeatAnyway] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   // 04 v1.0.5 §8 Cancel table (row S-1, owner Q-VU1-1 (a)): the live rounds the orders part read, and the sheet
   const [rounds, setRounds] = useState<SeatingRound[]>([]);
@@ -578,6 +584,7 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
   const askedAt = tile.bill_requested_at ?? (heldAsk ? now : null);
   const ready = readyServe(orders);
   const box = u3 ? promiseBox(orders, tile, now, heldAsk ? now : null) : null;
+  const face = tileFace(tile, now, clock.utcOffsetMs); // ⚠️ 02a v1.1.29 DN-86: the header chip = the tile's face
   // ⚠️ 02a v1.1.16 DN-23: More's rows (Cancel: 04 §8 S-1, a void-item grant and a live round)
   const more = u3 ? moreRows({ tile, me: me?.staff_id ?? null, perms: permissions, online, canCancel: cancelTable !== null }) : [];
   // ⚠️ 02a v1.1.16 DN-29 (frame SheetOffline): Bill "queued" once a RequestBill for this seating is in the queue
@@ -795,6 +802,10 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
   // ⚠️ 02b v1.0.42 §8 DN-2 / 02a v1.1.14 DN-G2 (frame SeatParty): a FREE table a taker may order at opens the seat sheet
   // — the party size, then the order screen with nothing booked (no OpenTable on the tap: no ghost seating)
   if (tile.seating_id === null && primary !== null && primary.id === 'take_order' && primary.off === null) {
+    // ⚠️ 02a v1.1.25 DN-78 (QA17-7): someone else's order screen is open here — asked first, Cancel the default
+    const ordering = tile.ordering ?? null;
+    if (ordering !== null && !ordering.mine && ordering.staff_id !== me?.staff_id && !seatAnyway)
+      return <SeatAnyway code={code} name={ordering.name ?? ''} onClose={close} onSeat={() => setSeatAnyway(true)} />;
     return (
       <div className={scrim}>
         <section className="tv dn-sh" role="dialog" aria-modal="true" data-route-sheet="" aria-label={fill(t('dn.seat.title'), { c: code })}>
@@ -827,10 +838,16 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
               <div className="tv__t">
                 <h2>{title}</h2>
                 <div className="tv__m">
-                  {/* ⚠️ 02a v1.1.18 DN-47: "Paid · N coming" / "Paid" (paidState, the one rule) */}
-                  <span className={`st c-${paid?.kind === 'coming' ? 'ordered' : word}`}>
-                    {paid === null ? t(stateKey(tile.state)) : paid.kind === 'coming' ? fill(t('dn.st.paid_n'), { n: String(paid.n) }) : t(paidWordKey(paid))}
+                  {/* ⚠️ 02a v1.1.29 DN-86 (QA21-4 MAJOR): the tile's face word — one state with the tile (tileFace, the one
+                      function; "Paid · N coming" / "Paid" through DN-47's paidState inside it), + the Paid chip as the tile's */}
+                  <span className={`st c-${FACE_TONE[face.kind] ?? (paid?.kind === 'coming' ? 'ordered' : word)}`} data-sheet-state={face.kind}>
+                    {face.vars === undefined ? t(face.word) : fill(t(face.word), face.vars)}
                   </span>
+                  {face.paid === true && (
+                    <span className="tk-chip tk-chip--ok" data-paid-mark="">
+                      {t('dn.st.paid')}
+                    </span>
+                  )}
                   {/* ⚠️ 02a v1.1.20 DN-59 (QA14-20): a paid / refunded sheet never reads "Open N min" (the bill is closed) */}
                   {paid === null && minutes !== null && tile.opened_at !== null && (
                     <span className="i">
@@ -859,7 +876,8 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
                   )}
                 </div>
               </div>
-              {u3 && asOf !== null && (
+              {/* ⚠️ 02a v1.1.22 DN-73 (QA16-25): every offline sheet header says "as of" — a FREE tile too, never a bare "Free" */}
+              {asOf !== null && (
                 <span className="tk-chip tk-chip--danger dn-asof" data-as-of="">
                   {fill(t('dn.of.chip'), { t: asOf })}
                 </span>
@@ -909,7 +927,7 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
                 </div>
               )}
               {u3 && model.lockedBy !== null && <LockCard name={model.lockedBy.name} />}
-              {u3 && box !== null && <PromiseView box={box} offset={clock.utcOffsetMs} onUndoAsk={() => void (shownSeating !== null && undoAsk(shownSeating))} />}
+              {u3 && box !== null && <PromiseView box={box} names={readyNames(orders)} offset={clock.utcOffsetMs} onUndoAsk={() => void (shownSeating !== null && undoAsk(shownSeating))} />}
               {u3 && paidSent !== null && (
                 <div className="tk-hint" role="status" data-paid-sent="">
                   {t(paidSent)}

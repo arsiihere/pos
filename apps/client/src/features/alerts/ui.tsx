@@ -1,13 +1,14 @@
 import { itemQty } from './labels';
 import { createContext, useContext, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import type { AlertFamily } from '@pos/domain';
-import type { AlertCard, AlertLock, RequestOutcome } from '@pos/events';
+import type { AlertCard, AlertLinkTarget, AlertLock, RequestOutcome } from '@pos/events';
+import { withKitchenCard } from './kitchen-line';
 import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
 import type { Resolution } from '../staff/api';
 import { ShellContext } from '../staff/shell/hooks';
 import { amountText, billChip, cardAmountText, closedText, discountOfTotalText, escalationDueAt, familyText, fromDayText, reasonText, stepTag, tableLabel, timeText, titleText } from './labels';
-import { helpText03b, is03bKind, printSkipAction, readyTitle03b, type PrintSkipDismiss } from './labels-03b';
+import { helpText03b, is03bKind, printSkipAction, readyTitle03b, servedTitle03b, type PrintSkipDismiss } from './labels-03b';
 import { isSilent } from './sounds';
 import type { AlertRow } from './store';
 import { RequestFactsLine } from './request-facts';
@@ -270,6 +271,8 @@ export interface RowLike extends Tagged {
   lock: AlertLock;
   card?: AlertCard | undefined;
   raised_at: number;
+  /** ⚠️ 05 v1.0.76 QA17 NIT 28 */
+  closed_at?: number | null | undefined;
   answers?: readonly string[] | null | undefined;
   state?: 'open' | 'closed' | undefined;
   close_reason?: AlertRow['close_reason'] | undefined;
@@ -286,7 +289,9 @@ export function isRequest(row: { family: AlertFamily; answers?: readonly string[
 }
 
 /** The table chip "T12" (or the table name, 01d v1.2.1 P-1) from the lock-safe display (empty for test alerts and warnings). */
-export function tableOf(row: { lock: AlertLock; card?: AlertCard | undefined }): string | null {
+export function tableOf(input: { kind?: string; lock: AlertLock; card?: AlertCard | undefined; target?: AlertLinkTarget | null | undefined }): string | null {
+  // ⚠️ 03b v1.0.35 KQ21-7 (QA21-7): a kitchen notice's chip names every joined table, from this screen's own line
+  const row = input.kind === undefined ? input : withKitchenCard({ ...input, kind: input.kind });
   // ⚠️ 05 v1.0.58 QA6-29 (R6-29): a parking order's card names its car — the lock-safe code is only "PARKING"; the card's
   // identifier ("PARKING LEA 4471 SEDAN") gives the plate ("LEA 4471"). A lock view keeps "PARKING".
   const code = (row.card ?? row.lock).table_code;
@@ -303,7 +308,8 @@ export function tableOf(row: { lock: AlertLock; card?: AlertCard | undefined }):
  * already reads "G2 · 3 dishes" (labels-03b `readyTitle03b`) shows none, so the table is never named twice.
  */
 export function chipOf(row: { kind: string; lock: AlertLock; card?: AlertCard | undefined }): string | null {
-  return readyTitle03b(row) !== null ? null : tableOf(row);
+  // ⚠️ 03b v1.0.35 KQ21-27: a served card's title "Food handed to you · T8" names it too
+  return readyTitle03b(row) !== null || servedTitle03b(row) !== null ? null : tableOf(row);
 }
 
 function requesterOf(row: { kind?: string; lock: AlertLock; card?: AlertCard | undefined }): string | null {
@@ -457,7 +463,9 @@ export function OpenCard({
   // ⚠️ 05 v1.0.50 QD-13 (R3-20): every request card names its bill — the table, else the bill's identifier when the
   // title does not already say it (a void on "Token 6" read only "Void request")
   const bill = billChip(row.card ?? row.lock);
-  const table = readyTitle03b(row) !== null ? null : (tableOf(row) ?? (bill !== null && !title.includes(bill) ? bill : null));
+  // ⚠️ 05 v1.0.76 QA17 NIT 25: a token's card has its chip like every other card ("Token 8"), its title then without it
+  const table = readyTitle03b(row) !== null || servedTitle03b(row) !== null ? null : (tableOf(row) ?? bill);
+  const shown = table !== null && table === bill && tableOf(row) === null ? title.split(' · ').filter((part) => part !== bill).join(' · ') || title : title;
   const amount = row.card?.details?.amount;
   const det = detailLine(row.card, false);
   return (
@@ -477,12 +485,13 @@ export function OpenCard({
         <Tags row={row} readOnly={readOnly} />
         <div className="ac__title">
           {table !== null && <span className="tcode tcode--sm">{table}</span>}
-          <b>{title}</b>
+          <b>{shown}</b>
         </div>
         <FromLine row={row} utcOffsetMs={utcOffsetMs} />
         {det !== null && <div className="ac__det">{det}</div>}
         {/* ⚠️ 05 v1.0.65 QA10-3 / QA10-4 (R10-3, R10-4): the request's facts, the one line the phone and the desk show */}
-        {row.state !== 'closed' && <RequestFactsLine alert_id={row.alert_id} kind={row.kind} amount_minor={amount} className="ac__det" />}
+        {/* ⚠️ 05 v1.0.79 QA18-19: the detail line already quotes the reason — the facts line never repeats it */}
+        {row.state !== 'closed' && <RequestFactsLine alert_id={row.alert_id} kind={row.kind} amount_minor={amount} className="ac__det" noReason={reasonText(row.card?.details?.reason, row.card) !== null} />}
         <Card03b row={row} />
       </div>
       <div className="ac__end">
@@ -575,7 +584,8 @@ export function RowCard({ row, utcOffsetMs, onOpen, className }: { row: RowLike;
         </span>
       </span>
       <span className="ar__e">
-        <span className="num">{timeText(row.raised_at, utcOffsetMs)}</span>
+        {/* ⚠️ 05 v1.0.76 QA17 NIT 28: a closed request reads its answer's time ("Approved by Imran 3:56"), not the ask's */}
+        <span className="num">{timeText(closed && row.closed_at != null ? row.closed_at : row.raised_at, utcOffsetMs)}</span>
         <Ico name="chev" />
       </span>
     </button>

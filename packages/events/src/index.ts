@@ -40,6 +40,7 @@ export * from './admin/staff.js';
 export * from './admin/menu-variants.js';
 export * from './admin/inventory.js';
 export * from './admin/recipes.js';
+export * from './admin/meal-people.js'; // 08c §6.8
 export * from './alerts.js';
 export * from './events/alert/AlertRaised.v1.js';
 export * from './events/alert/AlertRaised.v2.js';
@@ -85,6 +86,8 @@ export * from './events/order/OrderFoodCleared.v1.js';
 export * from './events/order/OrderCancelled.v1.js';
 export * from './events/order/LineWeightSet.v1.js';
 export * from './events/order/LineComped.v1.js';
+// 08 v1.4 Part C §6.7 (C1): the sale-cost fact; in no engine replay list, no device audience
+export * from './events/order/OrderCosted.v1.js';
 export * from './events/order/OrderContactSet.v1.js';
 export * from './events/order/OrdersBilled.v1.js';
 // ⚠️ Changed by 05 (rows Q-2, Q-4), 02b v1.0.16 §6.19
@@ -103,6 +106,8 @@ export * from './events/table/TableOpened.v1.js';
 export * from './events/table/TableLocked.v1.js';
 export * from './events/table/TableLockTouched.v1.js';
 export * from './events/table/TableLockReleased.v1.js';
+export * from './events/table/TableOrderingStarted.v1.js'; // ⚠️ 02a v1.1.25 DN-78
+export * from './events/table/TableOrderingEnded.v1.js'; // ⚠️ 02a v1.1.25 DN-78
 export * from './events/table/TableHolderChanged.v1.js';
 export * from './events/table/TableMoved.v1.js';
 export * from './events/table/TablesMerged.v1.js';
@@ -189,3 +194,13 @@ export * from './events/shift/PettyCashDropped.v1.js';
 export * from './events/shift/DrawerOpened.v1.js';
 export * from './events/hub/ZReportIssued.v1.js';
 export * from './events/hub/FiscalTokenSet.v1.js';
+
+// 08 v1.4 Part D §5.3 (S1): the inventory stream; in no engine replay list (C3)
+export * from './events/inventory/GoodsReceived.v1.js';
+export * from './events/inventory/StockTransferReceived.v1.js';
+export * from './events/inventory/WasteRecorded.v1.js';
+export * from './events/inventory/CountRecorded.v1.js';
+export * from './events/inventory/InventoryEntryReversed.v1.js';
+export * from './events/inventory/DailySheetClosed.v1.js';
+// 08 v1.4 Part D §4.2, §6: TodaysCostWire, the command payloads / results and the device query wires
+export * from './inventory/wire.js';

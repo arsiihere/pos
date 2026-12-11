@@ -155,7 +155,7 @@ function comp(order_id: string, id: string, units: number): void {
   const lines = orderLines(hub.deps.db, [order_id]).get(order_id)!;
   const parent = lines.find((l) => l.order_item_id === id)!;
   const kids = lines.filter((l) => l.parent_order_item_id === id);
-  const plan = planComp(parent, withOptionQuantity(hub.deps.db, kids), units, { reason_code: 'quality', note: null, requester_staff_id: 'S_ALI', alert_id: null, approver_staff_id: null });
+  const plan = planComp(parent, withOptionQuantity(hub.deps.db, kids), units, { reason_code: 'quality', note: null, requester_staff_id: 'S_ALI', alert_id: null, approver_staff_id: null, comp_category: 'other', consumed_by: null, consumed_by_kind: null }); // ⚠️ 08c (02b O-1 (4)): CompMeta's 3 fields
   append(plan.lines.map((p) => on(order_id, 'LineComped', p.payload)));
 }
 
@@ -407,6 +407,36 @@ describe('RemoveItems (02b §6.2, §3.5)', () => {
     expect(cooking.status).toBe(409);
     expect(cooking.error).toEqual({ code: 'ITEM_WRONG_STAGE', details: { order_item_id: 'L2', stage: 'cooking' } });
     expect(eventCount()).toBe(before);
+  });
+
+  it('[02b QA19-7] a line whose kitchen ticket printed is past stage 1: ITEM_WRONG_STAGE { stage: printed } (a void, 04), nothing appended; not printed yet → free, same statements', async () => {
+    await start();
+    const ali = signIn('S_ALI');
+    const order_id = takeaway([
+      { order_item_id: 'L1', item_id: FX.naan, quantity: 1 },
+      { order_item_id: 'L2', item_id: FX.naan, quantity: 1 },
+    ]);
+    append([fire(FX.station, ['L1'])]);
+    // the kitchen ticket of L1 printed (an acked kitchen job); L2's job waits unacked
+    const db = hub.deps.db;
+    const ticketOf = (id: string) => (db.prepare('SELECT ticket_id FROM ticket_lines WHERE order_item_id = ?').pluck().get(id) as string | undefined) ?? null;
+    const ticket = (id: string, at: number | null) => {
+      const tk = ticketOf(id);
+      if (tk === null) db.prepare(`INSERT INTO ticket_lines (order_item_id, ticket_id, station_id) VALUES (?, ?, ?)`).run(id, `TK_${id}`, FX.station);
+      const tid = tk ?? `TK_${id}`;
+      db.prepare(`DELETE FROM print_jobs WHERE ticket_id = ? AND kind = 'kitchen'`).run(tid);
+      db.prepare(`INSERT INTO print_jobs (job_id, kind, station_id, ticket_id, order_id, payload, created_at, acked_at) VALUES (?, 'kitchen', ?, ?, ?, '{}', 1, ?)`).run(`J_${id}`, FX.station, tid, order_id, at);
+    };
+    ticket('L1', 2);
+    if (ticketOf('L2') !== ticketOf('L1')) ticket('L2', null);
+    const before = eventCount();
+    const printed = await remove(ali, { order_id, lines: [{ order_item_id: 'L1' }] }, { counted: true });
+    expect(printed.status).toBe(409);
+    expect(printed.error).toEqual({ code: 'ITEM_WRONG_STAGE', details: { order_item_id: 'L1', stage: 'printed' } });
+    expect(eventCount()).toBe(before);
+    const free = await remove(ali, { order_id, lines: [{ order_item_id: 'L2' }] }, { counted: true });
+    expect(free.status).toBe(200);
+    expect(lastStatements).toBe(2);
   });
 
   it('[02b #18] Done from added → refused; served with no Start → refused (stage `added` only)', async () => {

@@ -5,6 +5,7 @@ import { t } from '../../i18n';
 import { errorKey } from '../../i18n/en';
 import { BACKOFF_MS, MAX_BACKOFF_MS, REPLACED_REASON, type AlertConnection, type SocketLike } from '../alerts/socket';
 import { createAlertStore, type Timers } from '../alerts/store';
+import { partsOf, registerKitchenLines } from '../alerts/kitchen-line';
 import { MANAGER_REQUEST_KINDS } from '../alerts/labels';
 import { webAudioSink, type AudioSink, type ToneContext } from '../alerts/sounds';
 import type { PageMeta } from '../staff/api';
@@ -497,6 +498,20 @@ function Live({
     };
   }, [config]);
   const cfg = useSyncExternalStore(config.subscribe, config.state);
+  // ⚠️ 03b v1.0.35 KQ21-7 (QA21-7): this kitchen screen names its notices from its own lines ("T5 + T6 · Halwa Puri ·
+  // Handi · not started"), never the bare lock line
+  const stationName = cfg.station?.name ?? null;
+  useEffect(
+    () =>
+      registerKitchenLines((order_id, order_item_id) => {
+        const snap = store.snapshot();
+        const details = partsOf(snap.details.values(), order_item_id).filter((d) => d.order_id === order_id);
+        if (details.length === 0) return null;
+        const row = snap.rows.find((r) => r.order_item_id === order_item_id) ?? snap.rows.find((r) => details.some((d) => d.order_item_id === r.order_item_id));
+        return { details, station_name: stationName, stage: row?.stage ?? 'added' };
+      }),
+    [store, stationName],
+  );
   useEffect(() => {
     if (cfg.hub_time !== null) clock.current = createHubClock(cfg.hub_time);
   }, [cfg.hub_time]);

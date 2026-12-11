@@ -21,7 +21,7 @@ import { createUsbTransport } from './transport/usb.js';
 // - Failure before a full write: attempts + 1, last_error, is_reprint once a byte went out, sent_at NULL; that
 //   printer retries after 2 s, 5 s, then every 10 s, no limit (in-memory backoff on the injected timers).
 // - A head row with sent_at set and not in this process's in-flight set (a process that died before the ack) is resent with
-//   REPRINT; c16's boot step does the same reset at boot.
+//   REPRINT (⚠️ 03c v1.0.32 PQ21-12: printed as PRINTED LATE, never acked); c16's boot step does the same reset at boot.
 // Idle loop: 1 statement. Status reads, suspects and printer_problem are c15's, through the hooks below.
 // ⚠️ 03c v1.0.11 §3.6, §3.7 (05 row P-5): document fillers. A block `{ fill: block_kind, ref, last4 }` is replaced at
 // send by the filler registered for its kind, `fn(db, ref)`; the filled text is encoded and sent only, never written
@@ -59,6 +59,11 @@ export interface PrintWorkerHooks {
   failed?(job: SentJob, result: Extract<SendResult, { ok: false }>, at: number): void;
   /** every loop pass, after the sends started (c15 status reads, c17 fallback) */
   pass?(now: number): void;
+  /**
+   * ⚠️ 03c v1.0.30 PQ18-15 (QA18-15): a kitchen / reprint job cancelled `empty` with no fold skip — every line of its ticket
+   * was finished on a kitchen screen (or is gone): no paper will ever come (the `no_ticket_lines` frame)
+   */
+  noTicket?(job: SentJob, at: number): void;
 }
 
 export interface PrintWorkerLog {
@@ -153,14 +158,27 @@ function fillDoc(db: Database.Database, doc: Doc, onError: () => void): Doc {
 }
 
 /** The job as renderJob takes it; `document` jobs carry their Doc (§3.9 payload `{ doc, kind_label? }`, c18). */
+/**
+ * ⚠️ 03c v1.0.32 PQ21-12 (QA21-12, lead ruling 11 Dec): a re-send of a job no printer ever acked (a retry after a
+ * partial write, a re-send after a restart) is the first copy known to reach paper: "** PRINTED LATE **", never
+ * "** REPRINT **" (a cook threw T5 + T6's only Naan ticket away as a copy). REPRINT stays for a person's reprint (a
+ * `reprint` job) and for the suspect recovery (`:recover:`, a copy of a job that was acked).
+ */
+export const PRINTED_LATE = '** PRINTED LATE **';
+const printedLate = (row: Pick<HeadRow, 'is_reprint' | 'kind' | 'job_id'>): boolean => row.is_reprint === 1 && row.kind !== 'reprint' && !row.job_id.includes(':recover:');
+
 function docOf(row: HeadRow, render: (job: RenderJob) => Doc | null): Doc | null {
+  if (printedLate(row)) {
+    const doc = docOf({ ...row, is_reprint: 0 }, render);
+    return doc === null ? null : { ...doc, blocks: [{ text: PRINTED_LATE, bold: true, align: 'center' }, ...doc.blocks] };
+  }
   const p = JSON.parse(row.payload) as Record<string, unknown>;
   const is_reprint = row.is_reprint === 1;
   switch (row.kind) {
     case 'document': {
       const doc = p.doc as Doc | undefined;
       if (doc === undefined || doc === null) return null;
-      // §3.5: the REPRINT header goes on every re-send, documents too
+      // §3.5: the REPRINT header goes on every re-send, documents too (⚠️ 03c v1.0.32 PQ21-12: an unacked one is PRINTED LATE)
       return is_reprint ? { ...doc, blocks: [{ text: '** REPRINT **', bold: true, align: 'center' }, ...doc.blocks] } : doc;
     }
     case 'kitchen':
@@ -321,6 +339,36 @@ export function createPrintWorker(o: PrintWorkerOptions): PrintWorker {
     }
   };
 
+  /**
+   * ⚠️ 03c v1.0.29 PQ17-1 (QA17-3, lead ruling 9 Dec): a kitchen / reprint job never ends without paper silently. A
+   * render failure, or an `empty` job of a printer-only station whose ticket still has a live line, writes a
+   * print_fold_skips row (event_id = the job id: the printer_problem alert, the print-config page) and runs the `failed`
+   * hook (the `not_printed_lines` frame, the Pass's "Not printed"; not-printed.ts counts it until a later print). An
+   * `empty` job whose lines are all gone (voided / removed) or done at a screen station keeps the old rule. 1 statement.
+   */
+  const noPaper = (row: HeadRow, reason: string, at: number): boolean => {
+    try {
+      const wrote = o.db
+        .prepare(
+          `INSERT OR IGNORE INTO print_fold_skips (event_id, station_id, order_ids, reason, at)
+           SELECT @job_id, t.station_id, json_array(t.order_id), @reason, @at FROM tickets t
+            WHERE t.ticket_id = @ticket_id
+              AND (@reason = 'render_failed'
+                   OR (EXISTS (SELECT 1 FROM station_outputs so WHERE so.station_id = t.station_id AND so.mode = 'printer')
+                       AND EXISTS (SELECT 1 FROM ticket_lines tl JOIN order_lines l ON l.order_item_id = tl.order_item_id
+                                    WHERE tl.ticket_id = t.ticket_id AND l.units - l.removed_units - l.voided_units > 0)))`,
+        )
+        .run({ job_id: row.job_id, reason, at, ticket_id: row.ticket_id }).changes;
+      if (wrote === 0) return false;
+      const sent: SentJob = { job_id: row.job_id, kind: row.kind, printer_id: row.printer_id, station_id: row.station_id, ticket_id: row.ticket_id };
+      hook('failed', () => o.hooks?.failed?.(sent, { ok: false, error: 'write_failed', detail: reason, wrote: false }, at));
+      return true;
+    } catch (error) {
+      logError({ job_id: row.job_id, err: (error as Error).message }, 'print.no_paper_failed');
+      return true;
+    }
+  };
+
   /** §3.7 send: render + encode + sent_at + sent_printer_id, synchronously; then the transport. false = cancelled. */
   const start = (row: HeadRow, st: PrinterState, at: number): boolean => {
     const width_cols = row.paper_width_mm === 58 ? 32 : 48;
@@ -342,6 +390,14 @@ export function createPrintWorker(o: PrintWorkerOptions): PrintWorker {
     if (bytes === null) {
       const reason = failed ? 'render_failed' : STALE_KINDS.has(row.kind) ? 'stale' : 'empty';
       o.db.prepare('UPDATE print_jobs SET cancelled_at = ?, sent_at = NULL, last_error = ? WHERE job_id = ?').run(at, reason, row.job_id);
+      if ((row.kind === 'kitchen' || row.kind === 'reprint') && row.ticket_id !== null && reason !== 'stale') {
+        // ⚠️ 03c v1.0.30 PQ18-15 (QA18-15): an `empty` job that is not "Not printed" — its lines were finished on a screen
+        // (Token 2's karahi done on the Karahi KDS while the printer was off): the Pass reads "No ticket · done on screen"
+        if (!noPaper(row, reason, at) && reason === 'empty') {
+          const sent: SentJob = { job_id: row.job_id, kind: row.kind, printer_id: row.printer_id, station_id: row.station_id, ticket_id: row.ticket_id };
+          hook('noTicket', () => o.hooks?.noTicket?.(sent, at));
+        }
+      }
       return false;
     }
     o.db

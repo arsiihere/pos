@@ -1,4 +1,4 @@
-import { buildCheckBillDoc, buildReceiptDoc, paperProblems, type CheckBillDocInput, type DocContext, type FiscalSaleInvoiceFields, type FiscalSnapshot, type ReceiptDocInput } from '@pos/domain';
+import { buildCheckBillDoc, buildReceiptDoc, paperProblems, renderDocText, type CheckBillDocInput, type DocContext, type FiscalSaleInvoiceFields, type FiscalSnapshot, type ReceiptDocInput } from '@pos/domain';
 import { describe, expect, it } from 'vitest';
 import { encodeDoc, JOB_START } from '../../src/print/escpos.js';
 import { buildKitchenTicketDoc, type KitchenTicketInput } from '../../src/print/render/kitchen-ticket.js';
@@ -293,6 +293,18 @@ describe('[03c v1.0.17 SL-1, SL-2] the bytes of every golden slip', () => {
         expect(doc.blocks.some((b) => 'feed' in b)).toBe(false);
         expect(doc.blocks.filter((b) => 'text' in b)[0]).toBeDefined(); // something prints on line 1
       }
+    });
+  }
+});
+
+// ⚠️ 05 v1.0.81 QA21-11: a token of counter-station lines only (Chai, "ready at once") prints "Ready now" on its receipt,
+// as its kitchen ticket's READY NOW — never the stored padded time (was "Ready ~12:31")
+describe('[05 v1.0.81 QA21-11] a counter-only token\'s receipt says Ready now', () => {
+  for (const cols of [48, 32] as const) {
+    it(`[05 v1.0.81 QA21-11] ${cols} cols: "Ready now - show this at pickup", no time`, () => {
+      const text = renderDocText(buildReceiptDoc({ ...cardTakeaway(), token_block: { token: 57, ready_text: null, ready_now: true } }, docCtx(cols)), cols);
+      expect(text).toContain('Ready now - show this at pickup');
+      expect(text).not.toMatch(/Ready ~/);
     });
   }
 });

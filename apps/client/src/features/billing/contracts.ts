@@ -42,6 +42,8 @@ export interface OpenBillRow {
   hold?: BillHold | null;
   /** ⚠️ 05 v1.0.64 D2: a round was sent after the ask (and after the last check bill) — "+ new items"; absent = an older hub */
   new_items?: boolean;
+  /** ⚠️ 05 v1.0.81 QA21-3: handed over unpaid with a manager's approval — asked, first in Waiting to pay; absent = no */
+  unpaid_handover?: true;
 }
 
 /** ⚠️ 05 v1.0.50 S2 (one bill, one counter): the bill view's / open-bills row's `hold` — the device taking payment. */
@@ -63,6 +65,8 @@ export interface OpenBillsBody {
   as_of_seq: number;
   /** ⚠️ 05 v1.0.70 QA12-3 (additive; absent from an older hub): approved returns still to give back */
   give_backs?: GiveBackView[];
+  /** ⚠️ 05 v1.0.76 QA17-8 (additive): the open day and its day report (the counter header); null: no day open */
+  day?: { business_date: string; dr: string } | null;
 }
 
 /** ⚠️ 05 v1.0.70 QA12-3: §6.2 `give_backs[]` — one approved return whose money is not given back yet */
@@ -103,7 +107,7 @@ export interface BillsTodayRow {
   paid_minor: number;
   methods: Array<{ mode_id: string; name: string; amount_minor: number }>;
   /** ⚠️ 05 v1.0.54 QA5-4 (R5-4, R5-43): each invoice as paid (absent fields from an older hub) */
-  invoices: Array<{ invoice_id: string; invoice_ref: string; fiscal_number: string | null; split_no: number; total_minor?: number; paid_at?: number; paid_by_name?: string | null; /** ⚠️ 05 v1.0.57 P2 (R6-3): who took its money, each their own amount */ payers?: Array<{ staff_id: string; name: string | null; amount_minor: number; mine: boolean }>; methods?: Array<{ mode_id: string; name: string }>; mine?: boolean }>;
+  invoices: Array<{ invoice_id: string; invoice_ref: string; fiscal_number: string | null; split_no: number; total_minor?: number; paid_at?: number; paid_by_name?: string | null; /** ⚠️ 05 v1.0.57 P2 (R6-3): who took its money, each their own amount */ payers?: Array<{ staff_id: string; name: string | null; amount_minor: number; mine: boolean }>; methods?: Array<{ mode_id: string; name: string }>; mine?: boolean; /** ⚠️ 05 v1.0.81 QA21-5: no copy of its receipt has reached paper yet */ receipt_not_printed?: true }>;
   taken_by_name: string | null;
   reopen_count: number;
   reprint_count: number;
@@ -191,7 +195,8 @@ export interface BillViewSplit {
   /** ⚠️ 05 v1.0.41 DB-2 (4): per active mode with a rate (the hub computes them; pro rata on a mixed split); absent on an older hub */
   dues_by_mode?: ModeDue[];
   /** 05 v1.0.29 (R-90): `invoice_id` is the `ref_id` of PrintBillDocument { doc: 'receipt' } (§6.22). */
-  invoice: { invoice_id: string; invoice_ref: string; fiscal_number: string | null; fiscal_state: string | null } | null;
+  /** ⚠️ 05 v1.0.81 QA21-1: `lines` — this receipt's own lines and the units returned from it; absent = an older hub */
+  invoice: { invoice_id: string; invoice_ref: string; fiscal_number: string | null; fiscal_state: string | null; lines?: Array<{ order_item_id: string; units: number; returned_units: number }> } | null;
 }
 
 export interface BillViewLine {
@@ -236,6 +241,8 @@ export interface BillViewReturn {
   approver_device_name?: string | null;
   /** ⚠️ 05 v1.0.61 QA8-NIT: the lines this return took back (every return); absent = an older hub */
   lines?: Array<{ order_item_id: string; units: number }>;
+  /** ⚠️ 05 v1.0.81 QA21-1: the receipt (sale invoice) it was returned from; absent = an older hub */
+  invoice_id?: string;
 }
 
 /** §6.1 `discount`: the whole bill's (B7). */
@@ -630,6 +637,11 @@ export interface XReportView {
   prev_closed_at?: number | null;
   /** ⚠️ 05 v1.0.72 QA14-21: the previous business day (its date and Z number); null = none; absent on an older hub */
   prev_day?: { business_date: string; z_no: number } | null;
+  /** ⚠️ 05 v1.0.74 QA16-17: the held (unsent) rounds the day close refuses over (the guard's list); absent on an older hub */
+  held_orders?: Array<{ order_id: string; identifier: string; lines: Array<{ name: string; units: number }> }>;
+  /** ⚠️ 05 v1.0.76 QA17-19: the kitchen still working — paid lines not fired, cooking, not served / handed over, late
+   *  (absent on an older hub) */
+  kitchen_open?: { unfired_paid: KitchenOrderRow[]; cooking: KitchenOrderRow[]; waiting: KitchenOrderRow[]; late: KitchenOrderRow[] };
   /** ⚠️ 05 v1.0.65 QA10-8 (R10-8): the day close's own unpaid list, every order id (absent from an older hub) */
   unbilled_orders?: Array<{ order_id: string; order_ids: string[]; identifier: string; due_minor: number; open_minutes: number }>;
   /** ⚠️ 05 v1.0.54 QA5-9 (R5-9): every waiting void and money request (absent from an older hub) */
@@ -645,6 +657,11 @@ export interface ZPrintView {
   state: ZPrintState;
   /** null when 'expired' or the printer row is gone */
   printer_name: string | null;
+}
+
+/** ⚠️ 05 v1.0.81 QA21-6 / -19 `GET /queries/business-day`: the open business day, else the last closed one; null = none yet */
+export interface BusinessDayView {
+  day: { business_date: string; opened_at: number; closed_at: number | null; prev_closed_at: number | null; z_no: number | null } | null;
 }
 
 /** §6.26 `GET /queries/z-reports` row (R-85: keyed by `z_no`; a date can have several) */
@@ -785,6 +802,8 @@ export interface ToVerifyRow {
   state: VerifyState;
   by_name: string | null;
   at: number | null;
+  /** ⚠️ 05 v1.0.81 QA21-2 (additive): an earlier business day's payment still to verify — that day's date; absent = this day */
+  from_business_date?: string;
 }
 
 /** ⚠️ 05 v1.0.47 R-Q4 (QA-6, F27 / F28): why a wallet payment was not received (the confirm's reason chips) */
@@ -827,4 +846,13 @@ export interface RecordCardSettlementResult {
   typed_total_minor: number;
   difference_minor: number;
   flagged: boolean;
+}
+
+/** ⚠️ 05 v1.0.76 QA17-19: one order of the X's `kitchen_open` (its lines by name; `late_min` on the late list) */
+export interface KitchenOrderRow {
+  order_id: string;
+  identifier: string;
+  order_type: string;
+  lines: Array<{ name: string; units: number }>;
+  late_min?: number;
 }

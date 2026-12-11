@@ -48,6 +48,7 @@ import type {
   VerifyPaymentResult,
   VerifyState,
   XReportView,
+  BusinessDayView,
   ZReportView,
 } from './contracts';
 
@@ -120,6 +121,8 @@ export interface BillingApi {
   /** ⚠️ 05 v1.0.41 DB-6: the one-tap service charge on a dine-in bill (`take-payment`, never a request). */
   /** §6.8; ⚠️ 05 v1.0.50 S7: the manager request (remove-service-charge, approvable) to remove the charge from one bill. */
   removeServiceCharge(payload: { bill_ref: BillRef; reason_code: string; note?: string }): Promise<HubResult<SheetResult>>;
+  /** ⚠️ 05 v1.0.74 QA16-10: §6.14 `RemoveComp` (approvable) — undo a free item */
+  removeComp(payload: { order_item_id: string; reason_code: string; note?: string }): Promise<HubResult<{ pending: { alert_id: string } } | { removed: { units: number; comp_minor: number } }>>;
   /** 01d: the requester takes back an open request. */
   withdrawRequest(alert_id: string): Promise<HubResult<unknown>>;
   /** §6.23a: the branch's active printers by name (the Print to picker; read when it opens). */
@@ -153,10 +156,14 @@ export interface BillingApi {
   moneyFlags(business_date?: string): Promise<HubResult<MoneyFlagRow[]>>;
   /** §6.26: the open day's X (staff ids only; names in `staff_names`). */
   xReport(): Promise<HubResult<XReportView>>;
+  /** ⚠️ 05 v1.0.81 QA21-6 / -19: the business day's window (open, else the last closed one) — every "today" range */
+  businessDay(): Promise<HubResult<BusinessDayView>>;
   /** §6.26 (R-85): the Z list, newest `z_no` first, 20 a page; `cursor` from the previous page. */
   zReports(cursor: string | null): Promise<HubResult<{ data: { reports: ZReportView[] }; next_cursor: string | null }>>;
   /** §6.26 (R-85): the Z of one date, newest `z_no` first (a date closed twice has two). */
   zReportOf(business_date: string): Promise<HubResult<{ data: { reports: ZReportView[] }; next_cursor: string | null }>>;
+  /** ⚠️ 05 v1.0.74 QA16-1: ONE closed day by its DR number (a date may hold two closes): that date's reports, the one with `z_no` */
+  zReportByNo(business_date: string, z_no: number): Promise<HubResult<ZReportView | null>>;
   /** 01a §6.18b with 05's guard (§6.25): `409 DAY_CLOSE_BLOCKED { reason, <list>, count }` while something blocks. */
   closeBusinessDay(): Promise<HubResult<CloseBusinessDayResult>>;
   /** §6.24 (`close-business-day`): orders that stay open into tomorrow. */
@@ -190,7 +197,7 @@ export interface BillingApi {
   /** ⚠️ 05 v1.0.50 S2: this counter leaves the pay panel → its hold ends. */
   stopPaying(payload: { bill_id: string }): Promise<HubResult<{ bill_id: string; changed: boolean }>>;
   /** ⚠️ 02b v1.0.38 §6.6a S6b */
-  sendHeldOrder(payload: { order_id: string }): Promise<HubResult<{ order_id: string; sent: boolean }>>;
+  sendHeldOrder(payload: { order_id: string; at_pay?: true }): Promise<HubResult<{ order_id: string; sent: boolean }>>; // ⚠️ 02b v1.0.52 DN-B61: + at_pay
   /** ⚠️ 05 v1.0.50 S2: "I'll take it" → the hold moves here (BillTakenOver). */
   takeOverBill(payload: { bill_id: string }): Promise<HubResult<{ bill_id: string; hold: BillHold }>>;
   /** ⚠️ 05 v1.0.48 R2-Q2 (QB-2): the return's credit and refunds by mode, before asking (the hub's one computation). */
@@ -242,6 +249,7 @@ export function billingApi(staff: BillingTransport, newCommandId: () => string =
     applyDiscount: (payload) => command<SheetResult>('ApplyDiscount', payload),
     removeDiscount: (payload) => command<SheetResult>('RemoveDiscount', payload),
     removeServiceCharge: (payload) => command<SheetResult>('RemoveServiceCharge', payload),
+    removeComp: (payload) => command('RemoveComp', payload),
     withdrawRequest: (alert_id) => command<unknown>('WithdrawRequest', { alert_id }),
     waiveBuyerId: (payload) => command('WaiveBuyerId', payload),
     billPrinters: () => staff.query('/queries/bill-printers'),
@@ -262,8 +270,13 @@ export function billingApi(staff: BillingTransport, newCommandId: () => string =
     moneyFlags: (business_date) =>
       staff.query<MoneyFlagRow[]>(business_date === undefined ? '/queries/money-flags' : `/queries/money-flags?business_date=${encodeURIComponent(business_date)}`),
     xReport: () => staff.query<XReportView>('/queries/x-report'),
+    businessDay: () => staff.query<BusinessDayView>('/queries/business-day'),
     zReports: (cursor) => staff.page<{ reports: ZReportView[] }>(`/queries/z-reports?limit=20${cursor === null ? '' : `&cursor=${encodeURIComponent(cursor)}`}`),
     zReportOf: (business_date) => staff.page<{ reports: ZReportView[] }>(`/queries/z-reports?business_date=${encodeURIComponent(business_date)}&limit=1`),
+    zReportByNo: async (business_date, z_no) => {
+      const r = await staff.page<{ reports: ZReportView[] }>(`/queries/z-reports?business_date=${encodeURIComponent(business_date)}&limit=50`);
+      return r.ok ? { ok: true as const, data: r.data.data.reports.find((z) => z.z_no === z_no) ?? null } : r;
+    },
     closeBusinessDay: () => command<CloseBusinessDayResult>('CloseBusinessDay', {}),
     carryOverOrders: (payload) => command('CarryOverOrders', payload),
     printReport: (payload) => command('PrintReport', payload),

@@ -1,6 +1,7 @@
 import { ALERT_CONSTANTS, BILL_REOPEN_REASONS_READ, CHARGE_REMOVE_REASONS, MANAGER_REQUEST_KINDS as DOMAIN_MANAGER_REQUEST_KINDS, COMP_REMOVE_REASONS, RETURN_REASONS, VOID_REASON_CODES, type AlertFamily, type VoidReasonCode } from '@pos/domain';
+import { withKitchenCard } from './kitchen-line';
 import { defaultBillingSettings } from '@pos/events';
-import type { AlertCard, AlertDetails, AlertLock, RequestOutcome, WsAlertClosed } from '@pos/events';
+import type { AlertCard, AlertDetails, AlertLinkTarget, AlertLock, RequestOutcome, WsAlertClosed } from '@pos/events';
 import { t, type MessageKey } from '../../i18n';
 import { billLabel } from '../../i18n/token-label';
 import { en, fill } from '../../i18n/en';
@@ -29,6 +30,8 @@ interface Labelled {
   family: AlertFamily;
   lock: AlertLock;
   card?: AlertCard | undefined;
+  /** ⚠️ 03b v1.0.35 KQ21-7: the alert's place (01d §3.13.1), on every view */
+  target?: AlertLinkTarget | null | undefined;
   outcome?: RequestOutcome | null | undefined;
   /** ⚠️ 05 v1.0.62 QA9-8: a request_result's answerer (01d v1.3.15 `by_name`) and its request's label key (01d v1.3.24) */
   by_name?: string | null | undefined;
@@ -68,6 +71,8 @@ function withAddition(identifier: string | null, disposition: string | null | un
   return identifier !== null && disposition === 'alert.hand_over_unpaid.addition' ? `${identifier} ${t('pass.addition_tag')}` : identifier;
 }
 
+const itemWithCount = (l: { name: string; quantity: number }): string => (l.quantity > 1 ? `${l.quantity} × ${l.name}` : l.name);
+
 function params(d: AlertLock | AlertCard): Record<string, string | null> {
   return {
     table: tableLabel(d.table_code),
@@ -77,6 +82,13 @@ function params(d: AlertLock | AlertCard): Record<string, string | null> {
     // 02b-TK L-CLIENT-2 item 4 (02b v1.0.25 §6.12a, R3-m-4): "Hand over unpaid {identifier}" — card details only
     // ⚠️ 02b v1.0.27 §6.12a (owner 2026-11-28 Q10): a request for an addition-only bill reads "#14 (addition)"
     identifier: 'details' in d ? withAddition(billLabel(d.details?.identifier ?? null), d.details?.disposition) : null, // ⚠️ 05 v1.0.55 QA5-18: "Token 14"
+    // ⚠️ 03a v1.2.20 EF-2: `{item}` — a card listing exactly one line names it ("T12 · Chicken Karahi not started");
+    // ⚠️ 03a v1.2.21 NS-1 (QA19-8): with its count when more than one piece ("3 × Garlic Naan")
+    item: 'details' in d && d.details?.lines?.length === 1 ? itemWithCount(d.details.lines[0]!) : null,
+    // ⚠️ 03a v1.2.20 EF-2: "Tandoor: 3 lines not started · 6 min" (station_not_started, card details only)
+    station: 'details' in d ? (d.details?.station_name ?? null) : null,
+    count: 'details' in d && d.details?.quantity !== undefined ? String(d.details.quantity) : null,
+    minutes: 'details' in d && d.details?.minutes_late !== undefined ? String(d.details.minutes_late) : null,
   };
 }
 
@@ -183,7 +195,11 @@ export function replacesText(a: Pick<Labelled, 'kind' | 'money'>): string | null
   return fill(t('alert.discount.replaces'), { what: r.kind === 'percent' ? `${Number((r.value / 100).toFixed(2))}%` : amountText(r.value) });
 }
 
-function textOf(a: Labelled, level: 'card' | 'lock'): string {
+function textOf(row: Labelled, level: 'card' | 'lock'): string {
+  // ⚠️ 03b v1.0.35 KQ21-7 (QA21-7): a kitchen notice on the screen that operates its station reads its card text, from
+  // that screen's own line (kitchen-line.ts); a phone keeps the hub's view
+  const a = withKitchenCard(row);
+  if (a !== row) level = 'card';
   if (is03bKind(a.kind)) return text03b(a, level);
   const display: AlertLock = level === 'card' && a.card !== undefined ? a.card : a.lock;
   if (compTakeaway(a, display)) return t('comp.takeaway_card');
@@ -217,8 +233,15 @@ function resultText(a: Labelled, display: AlertLock): string | null {
   if (a.kind !== 'request_result' || a.outcome == null) return null;
   const key = a.request_label_key ?? display.kind_label_key;
   if (!isKey(key) || key.startsWith('alert.request_result.')) return null;
-  const head = (t(key).split(' · ')[0] ?? '').trim();
-  if (head === '' || head.includes('{')) return null;
+  // ⚠️ 05 v1.0.81 QA21-34: a bill request's lock text starts with its table ("{table} · Discount · {requester}"): the
+  // request is its first plain part ("Discount"), never a bare "Request approved"; then the bill it was about and, on the
+  // signed-in card, its amount (01d v1.3.32: the result's card carries the request's `identifier` and `amount`) —
+  // "Discount · Token 4 · Rs 500 · Approved by Imran"
+  const head = (t(key).split(' · ').find((p) => p.trim() !== '' && !p.includes('{')) ?? '').trim();
+  if (head === '') return null;
+  const d = a.card?.details ?? null;
+  const bill = (d?.identifier !== undefined ? billLabel(d.identifier) : null) ?? tableLabel(display.table_code);
+  const amount = bill !== null && d?.amount !== undefined ? amountText(d.amount) : null;
   const by = a.by_name ?? null;
   const decided = a.outcome === 'approved' || a.outcome === 'rejected';
   const verdict =
@@ -227,7 +250,7 @@ function resultText(a: Labelled, display: AlertLock): string | null {
       : decided
         ? t(a.outcome === 'approved' ? 'alerts.result.approved' : 'alerts.result.rejected')
         : (t(`alert.request_result.${a.outcome}` as MessageKey).split(' · ')[0] ?? '');
-  return `${head} · ${verdict}`;
+  return [head, bill, amount, verdict].filter((x): x is string => x !== null && x !== '').join(' · ');
 }
 
 /** The signed-in text when the row has a card, else the lock text (AD-162/163: lock-only rows). */
@@ -239,7 +262,8 @@ export function alertText(a: Labelled): string {
  * C01 / D01 title (task 41): the alert's text without the parts the card shows on their own (the table chip and
  * "from <name>"), e.g. "Void request", "Test alert". Card text when the row has a card, else lock text.
  */
-export function titleText(a: Labelled): string {
+export function titleText(row: Labelled): string {
+  const a = withKitchenCard(row); // ⚠️ 03b v1.0.35 KQ21-7
   if (is03bKind(a.kind)) return title03b(a);
   const level = a.card !== undefined ? 'card' : 'lock';
   const display: AlertLock = level === 'card' && a.card !== undefined ? a.card : a.lock;

@@ -116,13 +116,32 @@ function NotSentBar({ a }: { a: NotSentActions }) {
  *  is "All together", never "Food together" */
 export const togetherKey = (takeaway: boolean, withCounter: boolean): 'c.kitchen' | 'cart.all_together' | 'cart.food_together' => (takeaway ? 'c.kitchen' : withCounter ? 'cart.all_together' : 'cart.food_together');
 
+/** ⚠️ 02b v1.0.51 DN-B60 (QA16 NIT 6): the group head's words — none for "All together" while the cart's own "Drinks first?"
+ *  question shows it (its "All together <time>" choice): the label once; the head keeps its time */
+export const groupWords = (takeaway: boolean, withCounter: boolean, asked: boolean): string | null => {
+  const key = togetherKey(takeaway, withCounter);
+  return asked && key === 'cart.all_together' ? null : t(key);
+};
+
+/**
+ * ⚠️ 02b v1.0.52 DN-B64 (QA17-21): each group head's words, or 'skip' — a dine-in group of counter lines only (served as
+ * ready: the kit's drinks and sweets, each its own group) heads "From the counter", once for the run of them; a
+ * takeaway and every other group keep `groupWords`.
+ */
+export function groupHeads(config: BranchConfig, groups: ReadonlyArray<{ group: CartGroup; lines: readonly LineView[] }>, takeaway: boolean, asked: boolean): Array<string | null> {
+  // ⚠️ 02b v1.0.54 DN-B65 (QA18-18): a takeaway too — the counter's takeaway cart headed Chai (Counter station) "From the
+  // kitchen" while the tablet said "From the counter"
+  const counterOnly = (x: { group: CartGroup; lines: readonly LineView[] }) => x.group.kind === 'promise' && x.lines.length > 0 && x.lines.every((v) => counterLine(config, v));
+  return groups.map((x, i) => (counterOnly(x) ? (i > 0 && counterOnly(groups[i - 1]!) ? 'skip' : t(takeaway ? 'c.counter' : 'cart.from_counter')) : groupWords(takeaway, x.lines.some((v) => counterLine(config, v)), asked)));
+}
+
 /** a cart line of an item made at the counter station (Ready at once: drinks, sweets) */
 export function counterLine(config: BranchConfig, v: LineView): boolean {
   const item = config.items.find((i) => i.item_id === v.line.item_id);
   return item !== undefined && config.stations.some((s) => s.station_id === item.station_id && (s as { is_counter?: boolean }).is_counter === true);
 }
 
-function GroupHead({ group, utcOffsetMs, takeaway, withCounter = false }: { group: CartGroup; utcOffsetMs: number; takeaway: boolean; withCounter?: boolean }) {
+function GroupHead({ group, utcOffsetMs, takeaway, words }: { group: CartGroup; utcOffsetMs: number; takeaway: boolean; words: string | null }) {
   // ⚠️ 02b v1.0.42 DN-G7 (frame OrderNaanAfter): "After karahi · hot" — no promise of its own (you send it)
   if (group.kind === 'after')
     return (
@@ -146,7 +165,7 @@ function GroupHead({ group, utcOffsetMs, takeaway, withCounter = false }: { grou
     return (
       <li className="grp">
         <Ico name={takeaway ? 'pot' : 'clock'} />
-        {t(togetherKey(takeaway, withCounter))}
+        {words}
         <span className="end" dir="ltr">
           <b className="num">{timeText(group.promise_ms, utcOffsetMs)}</b>
         </span>
@@ -155,7 +174,7 @@ function GroupHead({ group, utcOffsetMs, takeaway, withCounter = false }: { grou
   return (
     <li className="grp">
       <Ico name={takeaway ? 'pot' : 'clock'} />
-      {t(togetherKey(takeaway, withCounter))}
+      {words}
     </li>
   );
 }
@@ -164,9 +183,10 @@ export function sendLabel(p: { problems: number; primary?: string | undefined })
   return p.problems > 0 ? fill(t('cart.fix_first'), { n: String(p.problems) }) : (p.primary ?? t('cart.send'));
 }
 
-export function CartList(p: Pick<CartProps, 'config' | 'unitOf' | 'utcOffsetMs' | 'groups' | 'actions' | 'qchips' | 'notSent'> & { phoneTakeaway?: boolean; takeaway?: boolean }) {
+export function CartList(p: Pick<CartProps, 'config' | 'unitOf' | 'utcOffsetMs' | 'groups' | 'actions' | 'qchips' | 'notSent'> & { phoneTakeaway?: boolean; takeaway?: boolean; asked?: boolean }) {
   // L-CLIENT-6a item 5 (frames HomeKiosk, CartTimeDelta): every takeaway line carries its − n + stepper
   const takeaway = p.takeaway === true || p.phoneTakeaway === true;
+  const heads = groupHeads(p.config, p.groups, takeaway, p.asked === true); // ⚠️ 02b v1.0.52 DN-B64
   return (
     <ul className="lines">
       {p.groups.length === 0 && (
@@ -178,7 +198,7 @@ export function CartList(p: Pick<CartProps, 'config' | 'unitOf' | 'utcOffsetMs' 
         </li>
       )}
       {p.groups.map(({ group, lines }, i) => [
-        <GroupHead key={`g${i}`} group={group} utcOffsetMs={p.utcOffsetMs} takeaway={takeaway} withCounter={lines.some((v) => counterLine(p.config, v))} />,
+        heads[i] === 'skip' ? null : <GroupHead key={`g${i}`} group={group} utcOffsetMs={p.utcOffsetMs} takeaway={takeaway} words={heads[i] ?? null} />,
         ...lines.map((v) => <CartLineRow key={v.line.key} view={v} config={p.config} unitOf={p.unitOf} utcOffsetMs={p.utcOffsetMs} actions={p.actions} qchips={p.qchips === true} alwaysStepper={takeaway} />),
         ...(group.kind === 'after' && p.notSent !== undefined && lines.some((v) => v.line.not_sent !== undefined) ? [<NotSentBar key="ns" a={p.notSent} />] : []),
       ])}
@@ -223,7 +243,7 @@ export function Cart(p: CartProps) {
           <span>{fill(t('c.pick_late'), { can: timeText(p.pickupLate.can_ms, p.utcOffsetMs), asked: timeText(p.pickupLate.asked_ms, p.utcOffsetMs) })}</span>
         </div>
       )}
-      <CartList config={p.config} unitOf={p.unitOf} utcOffsetMs={p.utcOffsetMs} groups={p.groups} actions={p.actions} qchips={p.qchips === true} takeaway={p.itemsLabel === true} notSent={p.notSent} />
+      <CartList config={p.config} unitOf={p.unitOf} utcOffsetMs={p.utcOffsetMs} groups={p.groups} actions={p.actions} qchips={p.qchips === true} takeaway={p.itemsLabel === true} notSent={p.notSent} asked={p.serveChoice != null} />
       <div className="cart__foot">
         {p.itemsLabel === true ? (
           // an empty takeaway cart has no time to tell (L-CLIENT-6a item 11): only the line sum

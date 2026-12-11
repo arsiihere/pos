@@ -97,6 +97,11 @@ import type {
   RecipeWarningWire,
   DraftSaved,
   SaveDraftRequest,
+  CreateMealPersonRequest,
+  MealPeopleListData,
+  MealPersonData,
+  MealPersonWire,
+  PatchMealPersonRequest,
 } from '@pos/events';
 
 // §8.1: the owner app's cloud client for §6.2–§6.16 and the 00 owner login. Tokens live in
@@ -121,6 +126,8 @@ export type CloudError =
 export type CloudResult<T> = { ok: true; data: T } | { ok: false; error: CloudError };
 
 export type Branch = AdminBranch;
+// 08 v1.4 Part C §6.8 (C11a): the owner's Meal people; the phone is returned only to the owner.
+export type MealPerson = MealPersonWire;
 // 05 §4.5 row A-1 (4) (01a v2.7.1 §6.25, §6.26): the branch billing settings document and the read-only jurisdiction catalog.
 export type BillingDocument = BillingSettingsWire;
 export type PutBillingBody = BillingSettings & { expected_version: string };
@@ -673,6 +680,12 @@ export function createCloudAdmin(options: CloudAdminOptions) {
     getBranchSettings: (branchId: string) => call<{ branch: BranchDetail }>('GET', `${branch(branchId)}/settings`),
     patchBranchSettings: (branchId: string, body: BranchSettingsPatchRequest) =>
       call<{ branch: BranchDetail }>('PATCH', `${branch(branchId)}/settings`, body),
+    // 08 v1.4 Part C §6.8 Meal people (owner only): POST and PATCH both run withIdempotency, so both take an
+    // Idempotency-Key; a PATCH carries { name?, phone?, archived? } (archived: false = restore).
+    listMealPeople: () => call<MealPeopleListData>('GET', '/v1/admin/meal-people'),
+    createMealPerson: (body: CreateMealPersonRequest, key: string) => call<MealPersonData>('POST', '/v1/admin/meal-people', body, key),
+    patchMealPerson: (mealPersonId: string, body: PatchMealPersonRequest, key: string) =>
+      call<MealPersonData>('PATCH', `/v1/admin/meal-people/${id(mealPersonId)}`, body, key),
     getTeamTree: (branchId: string) => call<{ branch_id: string; roots: TeamNode[] }>('GET', `${branch(branchId)}/team-tree`),
 
     // 01b §6.11: the new pair replaces the stored one (every older token stops working); the user no

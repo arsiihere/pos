@@ -1,4 +1,4 @@
-import { PERMISSIONS } from "@pos/domain";
+import { COMP_CATEGORIES, PERMISSIONS } from "@pos/domain";
 import { z } from "zod";
 import { ScopeSchema } from "../directory.js";
 
@@ -128,8 +128,19 @@ export const BranchEngineSettings = z.object({
   // 01a v2.7.5 §5.2a row MD-2, 01b v1.10.3 §6.10 (STAB-7; re-review F-1): the branch default max delay, 1–30 min in
   // ms, or null = "No limit" (the engine prioritises at 30 min late, 03a v1.2.10 §3.5.7 PR-1). Default 300 000.
   max_delay_default_ms: z.number().int().min(60_000).max(1_800_000).nullable(),
+  // ⚠️ Changed by 08c (01b row B-1; 08 C9): one category per chip, index-aligned with comp_reason_chips (UI "Kind").
+  // The settings PATCH takes three shapes (chips + kinds, chips alone, kinds alone; cloud staff-roles service); the
+  // PATCH body is BranchEngineSettings.partial(), so the key is required only on the branch wire (B-1 as written).
+  comp_reason_chip_kinds: z.array(z.enum(COMP_CATEGORIES)),
+  // ⚠️ Changed by 08d v1.0 (01b row B-2; 08 Part D S16): the daily sheet's variance thresholds, ranges = the CHECKs of
+  // 01a A-1's branch_engine_settings columns (as 01b v1.10.2 added max_delay_default_ms). Hub defaults 300 / 50 000
+  // (the cloud column defaults); the engine never reads them. Integers on the wire (01a A-1).
+  inventory_variance_pct_bp: z.number().int().min(1).max(10_000),
+  inventory_variance_value_minor: z.number().int().min(0).max(100_000_000),
 });
 export type BranchEngineSettings = z.infer<typeof BranchEngineSettings>;
+// The columns the generic settings PATCH writes and the branch wire reads (08c B-1: comp_reason_chip_kinds included,
+// written with the chips in one UPDATE, so the 0028 equal-length CHECK always sees a consistent pair).
 export const BRANCH_ENGINE_SETTING_KEYS = Object.keys(BranchEngineSettings.shape) as (keyof BranchEngineSettings)[];
 
 // 01a v2.11 BD-2: milliseconds after local midnight, aligned to a whole minute.

@@ -2,7 +2,7 @@ import { AUDIT_ACTIONS, DomainError, type AuditMethod } from '@pos/domain';
 import type { BranchConfig } from '@pos/events';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { BILL_IDENTIFIER_JSON, billIdentifierOf, tableNamesOf } from '../billing/bill-identifier.js';
+import { BILL_IDENTIFIER_JSON, billIdentifierOf, seatingTablesGone, tableNamesOf } from '../billing/bill-identifier.js';
 import { hubBilling } from '../billing/defaults.js';
 import { defineQuery, queryRegistry, type QueryCtx } from '../queries/registry.js';
 
@@ -90,6 +90,13 @@ const SIGNOFF_DIFFS = `SELECT j.value AS shift_id, s.variance_minor, s.counted_a
   LEFT JOIN audit_entries x ON x.seq = (SELECT MAX(a.seq) FROM audit_entries a WHERE a.action = 'shift_difference_explained' AND a.subject_type = 'shift' AND a.subject_id = j.value)`;
 // ⚠️ 05 v1.0.68 QA11-4 (R11-4): a Not received mark's payment shift close time (After close = marked after it)
 const PAYMENT_SHIFT_CLOSED = `SELECT j.value AS payment_id, s.closed_at FROM json_each(@ids) j JOIN bill_payments bp ON bp.payment_id = j.value JOIN shifts s ON s.shift_id = bp.shift_id WHERE s.closed_at IS NOT NULL`;
+// ⚠️ 05 v1.0.81 QA21-9 (MINOR; QA19-7 leftover): a void / removal row names its item and its value — the order line's
+// name, and for a removal (no amount stored) its share of the line: the line's removed value when this row removed all
+// of it, else the units' share of the line's refundable value. One statement when the page has one.
+const ITEM_FACTS = `SELECT ol.order_item_id, ol.name, ol.units, ol.removed_units, ol.removed_minor, ol.refundable_minor
+  FROM json_each(@ids) j JOIN order_lines ol ON ol.order_item_id = j.value`;
+/** ⚠️ 05 v1.0.81 QA21-9: the rows that name their line's item (`item_name`, additive) */
+const ITEM_ACTIONS: ReadonlySet<string> = new Set(['item_voided', 'item_removed', 'item_moved_to_stock', 'line_comped', 'comp_removed']);
 const NOTE_TEXTS = `SELECT t.subject_id AS note_id, t.text FROM json_each(@ids) j JOIN bill_texts t ON t.subject_id = j.value AND t.field = 'note'`;
 const BILL_FACTS = `SELECT j.value AS bill_id, ${BILL_IDENTIFIER_JSON('j.value')} AS facts FROM json_each(@ids) j`;
 // The upper end is the row-value cursor; with no cursor it is (to, 0), which equals recorded_at < to because event seq starts at 1.
@@ -172,7 +179,9 @@ const REQUESTED_SUBJECTS: ReadonlySet<string> = new Set(['bill', 'shift']);
  * money acts on an order — a void, a comp, a void's move to stock — show the requesting device too. The answer row
  * itself (`void_answered`, …) keeps the answering device.
  */
-const REQUESTED_ORDER_ACTIONS: ReadonlySet<string> = new Set(['item_voided', 'line_comped', 'item_moved_to_stock']);
+// ⚠️ 05 v1.0.79 QA18-10: + a comp removal (05's RemoveComp, approved on the manager's phone) — the row names Counter 1
+// where it was asked, never "Imran phone"
+const REQUESTED_ORDER_ACTIONS: ReadonlySet<string> = new Set(['item_voided', 'line_comped', 'item_moved_to_stock', 'comp_removed']);
 
 function isRequestedAct(row: Pick<Row, 'approver_staff_id' | 'subject_type' | 'action'>): boolean {
   if (row.approver_staff_id === null) return false;
@@ -234,6 +243,13 @@ function auditLog(ctx: QueryCtx, q: AuditLogQuery): { data: unknown; meta: unkno
   // ⚠️ 05 v1.0.50 QD-13 (R3-29): a payment row names its method — the mode's name from the branch config in memory
   // (0 statements; a mode no longer configured shows its id)
   const modeNames = new Map((ctx.branchConfig === null ? [] : hubBilling(ctx.branchConfig).settings.payment_modes).map((m) => [m.mode_id, m.name] as const));
+  // ⚠️ 05 v1.0.81 QA21-31: a petty cash row names its category (the reason picked at the drawer; 0 statements)
+  const categoryNames = new Map((ctx.branchConfig === null ? [] : hubBilling(ctx.branchConfig).settings.petty_categories).map((c) => [c.category_id, c.name] as const));
+  const categoryOf = (row: Row): string | null => {
+    if (row.action !== 'petty_cash') return null;
+    const id = (JSON.parse(row.detail_json) as { category_id?: unknown }).category_id;
+    return typeof id === 'string' ? (categoryNames.get(id) ?? id) : null;
+  };
   const modeOf = (row: Row): string | null => {
     if (row.subject_type !== 'bill') return null;
     const mode_id = (JSON.parse(row.detail_json) as { mode_id?: unknown }).mode_id;
@@ -277,6 +293,24 @@ function auditLog(ctx: QueryCtx, q: AuditLogQuery): { data: unknown; meta: unkno
     const closed = typeof id === 'string' ? shiftClosed.get(id) : undefined;
     return closed !== undefined && row.recorded_at > closed;
   };
+  // ⚠️ 05 v1.0.81 QA21-9: the page's void / removal lines — item name and value (1 statement when the page has one)
+  const lineIdOf = (row: Row): string | null => {
+    if (!ITEM_ACTIONS.has(row.action)) return null;
+    const id = (JSON.parse(row.detail_json) as { order_item_id?: unknown }).order_item_id;
+    return typeof id === 'string' ? id : null;
+  };
+  const lineIds = [...new Set(page.map(lineIdOf).filter((x): x is string => x !== null))];
+  const lines =
+    lineIds.length === 0
+      ? new Map<string, { name: string; units: number; removed_units: number; removed_minor: number; refundable_minor: number }>()
+      : new Map((ctx.db.prepare(ITEM_FACTS).all({ ids: JSON.stringify(lineIds) }) as Array<{ order_item_id: string; name: string; units: number; removed_units: number; removed_minor: number; refundable_minor: number }>).map((r) => [r.order_item_id, r]));
+  const removedValue = (row: Row): number | null => {
+    if (row.action !== 'item_removed' || row.amount_minor !== null) return row.amount_minor;
+    const l = lines.get(lineIdOf(row) ?? '');
+    const units = (JSON.parse(row.detail_json) as { units?: unknown }).units;
+    if (l === undefined || typeof units !== 'number' || l.units <= 0) return null;
+    return units === l.removed_units ? l.removed_minor : Math.round((l.refundable_minor * units) / l.units);
+  };
   const today = ctx.state.business_day?.business_date ?? null;
   // §6.5 AuditEntryView: the row as stored (detail_json included) plus actor_name, approver_name, table_name;
   // ⚠️ 05 v1.0.47 QA-12: + device_name, bill_identifier
@@ -284,11 +318,22 @@ function auditLog(ctx: QueryCtx, q: AuditLogQuery): { data: unknown; meta: unkno
     ...row,
     ...requestingDevice(row, raisedOn),
     table_name: tableName(ctx.branchConfig, row),
-    bill_identifier: row.subject_type === 'bill' ? billIdentifierOf(facts.get(row.subject_id) ?? null, nameOf, today) : null,
+    // ⚠️ 05 v1.0.80 QA19-30: a cleaned seating's bill → the tables the act recorded (the discount's "T4 + T5"), never "T4"
+    bill_identifier:
+      row.subject_type !== 'bill'
+        ? null
+        : row.table_code !== null && seatingTablesGone(facts.get(row.subject_id) ?? null)
+          ? row.table_code
+          : billIdentifierOf(facts.get(row.subject_id) ?? null, nameOf, today),
     payment_mode_name: modeOf(row), // ⚠️ 05 v1.0.50 QD-13 (R3-29): additive
     advance_staff_name: advanceOf(row), // ⚠️ 05 v1.0.50 QD-13 (R3-21): additive
+    category_name: categoryOf(row), // ⚠️ 05 v1.0.81 QA21-31: additive; null on every other row
     note_text: ((id) => (id === null ? null : (noteTexts.get(id) ?? null)))(noteIdOf(row)), // ⚠️ 05 v1.0.61 QA8-3: additive
     after_close: afterCloseOf(row), // ⚠️ 05 v1.0.68 QA11-4 (R11-4): additive; null on every other row
+    // ⚠️ 05 v1.0.81 QA21-9: additive — the line's item on a void / removal / comp row (null on every other row), and a
+    // removal's value in `amount_minor` (stored null: ItemRemoved carries units only)
+    item_name: ((id) => (id === null ? null : (lines.get(id)?.name ?? null)))(lineIdOf(row)),
+    amount_minor: removedValue(row),
     // ⚠️ 05 v1.0.62 QA9-3 (R9-3): a sign-off names the difference it signed (Extra / Short by the sign, the reason, the
     // note); null on every other row (additive). ⚠️ 05 v1.0.65 QA10-18 (R10-18): + `counted_at`, the count's time (the
     // difference is stamped when it was counted, never at the approval)

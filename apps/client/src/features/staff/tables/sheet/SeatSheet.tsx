@@ -28,17 +28,24 @@ export function SeatSheet({ tile, map, floor, onClose }: SeatSheetProps) {
   const shell = useShell();
   const [guests, setGuests] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
+  // ⚠️ 02a v1.1.29 DN-89 (QA21-24): Start order / Seat now with no guests picked say what is missing (were disabled, silent)
+  const [pickFirst, setPickFirst] = useState(false);
+  const pick = (n: number) => {
+    setGuests(n);
+    setPickFirst(false);
+  };
   const where = floorOfTable(map, tile.table_id);
   const warn = partyWarning(tile, guests);
   const other = warn === null ? null : biggerFreeTable(map, tile.table_id, warn.guests);
   const seatsText = tile.seats === null ? '' : String(tile.seats);
 
   const start = () => {
-    if (guests === null) return;
+    if (guests === null) return setPickFirst(true);
     navigate(freeOrderHref(tile.table_id, guests, floor));
   };
   const seatNow = async () => {
-    if (guests === null || busy) return;
+    if (guests === null) return setPickFirst(true);
+    if (busy) return;
     setBusy(true);
     const r = await shell.tables.openTable({ table_id: tile.table_id, party_size: guests });
     setBusy(false);
@@ -46,6 +53,9 @@ export function SeatSheet({ tile, map, floor, onClose }: SeatSheetProps) {
       shell.toasts.show({ text: fill(t(tableErrorKey(r.error)), { name: '', table: tile.name }), tone: 'warn' });
       return;
     }
+    // ⚠️ 02a v1.1.22 DN-71 (QA16-14): seated, nobody ordering — give back the lock OpenTable took, so the tile never says
+    // "<name> ordering" until that waiter opens the order screen
+    void shell.tables.releaseTableLock({ table_id: tile.table_id, seating_id: r.data.seating_id });
     navigate(floorHref(floor));
   };
   const useOther = () => {
@@ -69,11 +79,17 @@ export function SeatSheet({ tile, map, floor, onClose }: SeatSheetProps) {
         </div>
         <div className="dn-guests" role="group" aria-labelledby="dn-seat-q" dir="ltr">
           {GUEST_CHOICES.map((n) => (
-            <button key={n} type="button" className={guests === n ? 'is-sel' : ''} aria-pressed={guests === n} onClick={() => setGuests(n)}>
+            <button key={n} type="button" className={guests === n ? 'is-sel' : ''} aria-pressed={guests === n} onClick={() => pick(n)}>
               {n}
             </button>
           ))}
         </div>
+        {pickFirst && (
+          <p className="dn-seat__need" role="alert" data-seat-pick-first="">
+            <Ico name="warn" />
+            {t('dn.seat.pick_first')}
+          </p>
+        )}
         {warn !== null && (
           <div className="dn-lock" role="status">
             <Ico name="warn" />
@@ -93,12 +109,12 @@ export function SeatSheet({ tile, map, floor, onClose }: SeatSheetProps) {
         </p>
       </div>
       <div className="dn-sh__f">
-        <button type="button" className="tk-btn tk-btn--primary tk-btn--xl" disabled={guests === null} onClick={start}>
+        <button type="button" className="tk-btn tk-btn--primary tk-btn--xl" aria-disabled={guests === null || undefined} onClick={start}>
           <DnIco name="free" />
           {guests === null ? t('dn.seat.start_pick') : fill(t('dn.seat.start'), { g: String(guests) })}
         </button>
         <div className="dn-seat__alt">
-          <button type="button" className="tk-btn tk-btn--lg" disabled={guests === null || busy || !shell.online} onClick={() => void seatNow()}>
+          <button type="button" className="tk-btn tk-btn--lg" aria-disabled={guests === null || undefined} disabled={busy || !shell.online} onClick={() => void seatNow()}>
             <DnIco name="seated" />
             {t('dn.seat.only')}
           </button>

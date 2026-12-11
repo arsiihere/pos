@@ -102,6 +102,9 @@ function removeItems(ctx: CommandCtx, p: Payload): { events: EventDraft[]; resul
       return;
     }
     if (engineLine.stage !== 'added') throw wrongStage(l.order_item_id, engineLine.stage);
+    // ⚠️ 02b QA19-7 (MAJOR, lead ruling): its kitchen ticket printed → past stage 1 — a void (04's request path:
+    // approval, Money trail, Voids, the cancel slip), never a free removal. readOrder's same statement.
+    if (l.ticket_printed && p.at_pay === undefined) throw wrongStage(l.order_item_id, 'printed');
   };
 
   // Each entry against the lines as the earlier entries left them (a cascade is counted once).

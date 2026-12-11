@@ -292,10 +292,7 @@ function returnFromInvoice(ctx: CommandCtx, p: ReturnPayload): { events: EventDr
   const table_code = tableCodeOf(head);
   // DB-12 details `{ amount, reason, identifier, total }`: `total` waits for 01d DN-4's AlertDetailsBase field (lane note)
   // ⚠️ 05 v1.0.47 QA-14 (F44): + item = what comes back ("1 × Soft drink"), the invoice's line names (≤ 200)
-  const item = lines
-    .map((x) => `${x.units} × ${l.doc.lines.find((d) => d.order_item_id === x.order_item_id)?.name ?? x.order_item_id}`)
-    .join(', ')
-    .slice(0, 200);
+  const item = returnItemText(lines.map((x) => ({ name: l.doc.lines.find((d) => d.order_item_id === x.order_item_id)?.name ?? x.order_item_id, units: x.units })));
   const details: ReturnItemsDetails = { amount: credit_minor, reason: p.reason_code, ...requestIdentifier(head, table_code), item };
   const display: AlertDisplay = { kind_label_key: 'alert.return_items.lock', table_code, point_code: null, requester_name: ctx.directory.get(staff_id)?.display_name ?? null, device_name: null };
   const raised = alerts.raise(ctx, {
@@ -563,4 +560,15 @@ export function registerReturnItems(app: FastifyInstance): void {
       },
     }),
   );
+}
+
+/** ⚠️ 05 v1.0.47 QA-14 (F44): what comes back, for the request card ("1 × Paye", ≤ 200). ⚠️ 05 v1.0.74 QA16 NIT: grouped
+ *  by name in the order first named — "2 × Kulcha", never "1 × Kulcha, 1 × Kulcha" (two order lines of one item) */
+export function returnItemText(rows: ReadonlyArray<{ name: string; units: number }>): string {
+  const byName = new Map<string, number>();
+  for (const r of rows) byName.set(r.name, (byName.get(r.name) ?? 0) + r.units);
+  return [...byName]
+    .map(([name, units]) => `${units} × ${name}`)
+    .join(', ')
+    .slice(0, 200);
 }

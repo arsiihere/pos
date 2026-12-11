@@ -30,6 +30,13 @@ function cfg(): BranchConfig {
   };
 }
 
+/** ⚠️ 02b v1.0.52 DN-B64: Raita made at the counter station (is_counter, served as ready as in the kit) */
+function counterCfg(): BranchConfig {
+  const c = cfg();
+  const station = { ...c.stations[0]!, station_id: 'S_CTR', name: 'Counter', is_counter: true };
+  return { ...c, stations: [...c.stations, station], items: c.items.map((i) => (i.item_id === 'I4' ? { ...i, station_id: 'S_CTR' } : i)) } as BranchConfig;
+}
+
 const MAP: TableMapBody = {
   as_of_seq: 1,
   floors: [
@@ -59,9 +66,9 @@ interface Sent {
   frozenAtEnqueue: boolean;
 }
 
-function harness(o: { answer: (p: SubmitOrderPayload) => Promise<Answer>; preview?: (d: EtaDraft) => EtaPreviewBody | null; drafts?: DraftStore; map?: TableMapBody }) {
+function harness(o: { answer: (p: SubmitOrderPayload) => Promise<Answer>; preview?: (d: EtaDraft) => EtaPreviewBody | null; drafts?: DraftStore; map?: TableMapBody; config?: BranchConfig }) {
   const live = createLiveBus();
-  const config = cfg();
+  const config = o.config ?? cfg();
   const sent: Sent[] = [];
   const mapReads = { n: 0 };
   const previews = { n: 0 };
@@ -217,11 +224,48 @@ describe('[02b §8 Ordering screen] Send', () => {
     m.click(m.button('Send to F4'));
     await flush();
     expect(m.text()).toContain('Time updated: Karahi 8:29 PM');
-    expect([...m.container.querySelectorAll('.sl')].map((l) => l.textContent)).toEqual(['1×Naan8:27 PM', '1×Karahi8:29 PM']);
+    // ⚠️ 02b v1.0.51 DN-B59 (QA16-18): one served-together group — every line shows its promise, the header's time
+    expect([...m.container.querySelectorAll('.sl')].map((l) => l.textContent)).toEqual(['1×Naan8:29 PM', '1×Karahi8:29 PM']);
+    expect(m.container.querySelector('.dlg__t .ac__who')?.textContent).toBe('Food together at 8:29 PM');
     expect(m.container.querySelector('.sl.hl b')?.textContent).toBe('Karahi');
     // the cart is empty after Send, and its draft is gone
     m.click(m.button('Done'));
     expect(await h.drafts.list('DV1', 'ST1')).toEqual([]);
+    m.unmount();
+  });
+
+  // ⚠️ 02b v1.0.52 DN-B64 (QA17-21, the tester's case): the kit's counter items are served as ready (serve_mode
+  // immediate), each its own group with an earlier time. Under "Food together at 8:29 PM" every line reads 8:29; the
+  // counter lines sit under their own "From the counter" head with their own time, never mixed in with the food.
+  it('[02b v1.0.52 DN-B64] QA17-21: Naan + Karahi together at 8:29, a counter Raita ready 8:13 → the food lines read 8:29 under the header; Raita under "From the counter" 8:13', async () => {
+    const h = harness({
+      config: counterCfg(),
+      answer: async (p) => {
+        const raita = p.lines.filter((l) => l.item_id === 'I4').map((l) => l.order_item_id);
+        const food = p.lines.filter((l) => l.item_id !== 'I4').map((l) => l.order_item_id);
+        return {
+          status: 'sent',
+          result: result(p, {
+            groups: [
+              { group_id: 'G1', promise_ms: at(20, 29), order_item_ids: food },
+              { group_id: 'G2', promise_ms: at(20, 13), order_item_ids: raita },
+            ],
+            lines: p.lines.map((l) => ({ order_item_id: l.order_item_id, eta_ms: l.item_id === 'I4' ? at(20, 13) : at(20, 27), from_stock: false, zone_served: false })),
+          }),
+        };
+      },
+    });
+    const m = h.render();
+    await flush();
+    pick(m, 'Sides');
+    m.click(tile(m, 'Raita'));
+    m.click(tile(m, 'Naan'));
+    m.click(tile(m, 'Karahi'));
+    await tick();
+    m.click(m.button('Send to F4'));
+    await flush();
+    expect(m.container.querySelector('.dlg__t .ac__who')?.textContent).toBe('Food together at 8:29 PM');
+    expect([...m.container.querySelectorAll('.slines .sl')].map((l) => l.textContent)).toEqual(['1×Naan8:29 PM', '1×Karahi8:29 PM', 'From the counter', '1×Raita8:13 PM']);
     m.unmount();
   });
 

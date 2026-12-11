@@ -12,7 +12,8 @@ import { isPlaceholder, orderInEngine } from './lifecycle.js';
 import { liveInterval, liveProfiles } from './live.js';
 import { pressureBand, pressureBp, type PressureBand } from './pressure.js';
 import { earliestFit } from './profile.js';
-import { stationPolicy } from './replan.js';
+import { pass1P } from './plan.js';
+import { stationPolicy, type NewLine } from './replan.js';
 import { priorityOfLine, type LinePriority } from './slip.js';
 import type { EngineLine, EngineState, Interval, Profile, StationRuntime } from './state.js';
 import { ctxOf, loadReady, pushDown, ready, scratch, type FireDispatchedDraft, type ReservationsShiftedDraft } from './tick.js';
@@ -217,6 +218,30 @@ function waitMs(profile: Profile, reference_cook_ms: number, cap: number, now: n
   return cap >= 1 ? earliestFit(profile, now, 0, reference_cook_ms, 1, cap) - now : 0;
 }
 
+// ⚠️ 03a v1.2.21 WT-1 (QA19-3): the profile a new line is placed against (§3.5.1 step 2, calculateETA): pass 1 (with
+// the §3.5.7 priority step, pass1P) with one
+// reference line (1 unit, reference_cook_ms, no prep) as the batch, so the hidden lines are re-placed (and pruned) as
+// for the cart's preview. The stored bookings stay where they are until a send re-plans; without this a Done left the
+// tile on the old bookings while the cart already quoted the freed slot. Nothing is stored (a read).
+function replannedProfile(state: EngineState, station_id: string, reference_cook_ms: number, now: number, live: Profile): Profile {
+  const station = state.stations[station_id]!;
+  if (station.unfired.length === 0 || reference_cook_ms <= 0) return live;
+  const ref: NewLine = {
+    order_item_id: `\u0000wait:${station_id}`,
+    station_id,
+    routed_station_id: station_id,
+    serve_mode: 'immediate',
+    units: 1,
+    prep_ms: 0,
+    cook_ms: reference_cook_ms,
+    carry_ms: 0,
+    max_early_ms: 0,
+    max_carry_ms: null,
+    alternates: [],
+  };
+  return pass1P(state, [station_id], [ref], now, { prune: true, strict: false }).profiles[station_id] ?? live;
+}
+
 // §6.5 body minus as_of_seq (the host stamps it). One read of the lines (liveProfiles) and of each station's `unfired`,
 // so §7.1's 5 ms holds with no per-line liveInterval.
 // Proposed (implementer, overnight) SL1: an archived station is left out like an unknown id (§6.6 step 3 treats it so);
@@ -244,7 +269,7 @@ export function stationsLive(state: EngineState, now: number, station_ids?: stri
         pressure_bp,
         band: pressureBand(pressure_bp, c),
         later_count: unfiredAt(state, station, now).filter((u) => !u.frozen).length,
-        wait_ms: waitMs(profile, c.reference_cook_ms, cap, now),
+        wait_ms: waitMs(replannedProfile(state, c.station_id, c.reference_cook_ms, now, profile), c.reference_cook_ms, cap, now),
       };
     }),
   };

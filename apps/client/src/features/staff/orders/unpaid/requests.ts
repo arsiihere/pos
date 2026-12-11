@@ -45,6 +45,9 @@ export interface UnpaidRequests {
   stateOf(order_id: string): AskState | null;
   /** D2: the amount approved for this order, while it is effective */
   approvedDue(order_id: string): number | undefined;
+  /** ⚠️ 03b v1.0.34 KQ19-19 (QA19-19): the staff id of the manager who approved it (an UnpaidHandoverApproved frame), while
+   *  the approval is effective; undefined when not known (a seed or an `approved` result names nobody) */
+  approvedBy(order_id: string): string | undefined;
   /** RequestUnpaidHandover for the named order; `due_minor` = the due this page shows (for an `approved` result) */
   ask(order_id: string, due_minor: number | null): Promise<AskOutcome>;
   withdraw(order_id: string): Promise<void>;
@@ -66,6 +69,7 @@ const idsOf = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is s
 export function createUnpaidRequests(o: { live: LiveBus; api: Api }): UnpaidRequests {
   const states = new Map<string, AskState>();
   const approvals = new Map<string, number>();
+  const approvers = new Map<string, string>(); // ⚠️ 03b v1.0.34 KQ19-19
   // ⚠️ 02b v1.0.29 (QA-R2, BUG-27): orders whose bill a request holds, from the last open-orders rows (another counter's)
   const pendingHub = new Set<string>();
   const asking = new Map<string, Promise<AskOutcome>>();
@@ -78,7 +82,10 @@ export function createUnpaidRequests(o: { live: LiveBus; api: Api }): UnpaidRequ
   };
   const unapprove = (ids: readonly string[]) => {
     let hit = false;
-    for (const id of ids) hit = approvals.delete(id) || hit;
+    for (const id of ids) {
+      approvers.delete(id);
+      hit = approvals.delete(id) || hit;
+    }
     if (hit) changed();
   };
 
@@ -128,6 +135,8 @@ export function createUnpaidRequests(o: { live: LiveBus; api: Api }): UnpaidRequ
         const due = p['due_minor'];
         if (typeof order_id !== 'string' || typeof due !== 'number') return;
         approvals.set(order_id, due);
+        const by = p['approved_by_staff_id'];
+        if (typeof by === 'string') approvers.set(order_id, by);
         states.delete(order_id);
         pendingHub.delete(order_id);
         changed();
@@ -183,6 +192,7 @@ export function createUnpaidRequests(o: { live: LiveBus; api: Api }): UnpaidRequ
   return {
     stateOf: (order_id) => states.get(order_id) ?? (pendingHub.has(order_id) ? { kind: 'waiting', alert_id: '', mine: false, ask_in_person: false, from_hub: true } : null),
     approvedDue: (order_id) => approvals.get(order_id),
+    approvedBy: (order_id) => (approvals.has(order_id) ? approvers.get(order_id) : undefined),
     ask(order_id, due_minor) {
       const running = asking.get(order_id);
       if (running !== undefined) return running;
@@ -206,7 +216,10 @@ export function createUnpaidRequests(o: { live: LiveBus; api: Api }): UnpaidRequ
         if (r.unpaid_handover_approved === true && r.bill?.state === 'due' && approvals.get(r.order_id) !== r.bill.due_minor) {
           approvals.set(r.order_id, r.bill.due_minor);
           hit = true;
-        } else if (r.unpaid_handover_approved === false) hit = approvals.delete(r.order_id) || hit;
+        } else if (r.unpaid_handover_approved === false) {
+          approvers.delete(r.order_id);
+          hit = approvals.delete(r.order_id) || hit;
+        }
         if (r.unpaid_handover_pending === true && !pendingHub.has(r.order_id)) {
           pendingHub.add(r.order_id);
           hit = true;

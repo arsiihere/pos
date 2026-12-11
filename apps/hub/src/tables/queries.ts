@@ -14,6 +14,7 @@ import { tileMarksOf } from './tile-marks.js';
 import { counterReady, NO_TIMES, parseOrderFacts, tileTimes } from './tile-times.js';
 import type { EngineState } from '@pos/engine';
 import type { Clock } from '../lib/clock.js';
+import { orderingOf } from './ordering.js';
 
 // 02a v1.1.3 §6.17 table-map, §6.18 handover-candidates, catch-up part `tables` (the §6.17 builder for the
 // socket's (staff, device)). Both queries are polled: countsAsActivity false (00 M59).
@@ -38,6 +39,8 @@ export interface MapTile {
   holder: Person | null;
   assignee: Person | null;
   lock: (Person & { mine: boolean }) | null;
+  /** ⚠️ 02a v1.1.25 DN-78 (QA17-7; additive, R29): a FREE table's "ordering" presence (a waiter on its order screen before the first send); null otherwise */
+  ordering: (Person & { mine: boolean }) | null;
   opened_at: number | null;
   bill_requested_at: number | null;
   live_order_count: number;
@@ -59,6 +62,10 @@ export interface MapTile {
   ready_lines: number;
   /** ⚠️ 03b v1.0.26 KQ2-5: the live units (units − removed − voided) of those lines (03b's reader); 0 when none */
   ready_units: number;
+  /** ⚠️ 02a v1.1.29 DN-86 (QA21-4; additive, R29): live units the Pass handed over, not served ("With you", 03b's reader); 0 when none */
+  handed_units: number;
+  /** ⚠️ 02a v1.1.29 DN-86 (QA21-4; additive, R29): live, not held rounds (any bill) with food still to cook (memory); 0 when none */
+  cooking_rounds: number;
   /** ⚠️ 02a v1.1.20 DN-57 (QA14-13; additive, R29): live units of the seating's "Ready at once" counter lines done and
    *  unserved (drinks: never at the Pass, 03b KQ13-1) — the tile's "Drinks ready", never "Food ready"; 0 when none */
   counter_ready_units: number;
@@ -171,6 +178,7 @@ export function tableMapBody(
   // ⚠️ 02a v1.1.9 (05 row T-4): one ask for every open seating of the answer (0 statements with no reader; 1 per reader)
   const marks = tileMarksOf(db, [...bySeating.keys()]);
   const lockBySeating = new Map(locks.map((l) => [l.seating_id, l]));
+  const ordering = orderingOf(db); // ⚠️ 02a v1.1.25 DN-78 (QA17-7): the free tables' "ordering" presences (memory)
   const countBySeating = new Map(counts.map((c) => [c.seating_id, c.n]));
   const unservedBySeating = new Map(counts.map((c) => [c.seating_id, c.unserved]));
   const heldBySeating = new Map(counts.map((c) => [c.seating_id, c.held]));
@@ -187,6 +195,7 @@ export function tableMapBody(
   const tile = (table_id: string, name: string, seats: number | null, archived: boolean): MapTile => {
     const seated = seatedByTable.get(table_id);
     if (seated === undefined) {
+      const presence = ordering.get(table_id); // ⚠️ 02a v1.1.25 DN-78 (memory, 0 statements)
       return {
         table_id,
         name,
@@ -200,6 +209,7 @@ export function tableMapBody(
         holder: null,
         assignee: person(directory.assignedOrderTaker(table_id) ?? null),
         lock: null,
+        ordering: presence === undefined ? null : { ...person(presence.staff_id)!, mine: who.staffId !== null && presence.staff_id === who.staffId && presence.device_id === who.deviceId },
         opened_at: null,
         bill_requested_at: null,
         live_order_count: 0,
@@ -210,6 +220,8 @@ export function tableMapBody(
         next_promise_ms: null,
         ready_lines: 0,
         ready_units: 0,
+        handed_units: 0,
+        cooking_rounds: 0,
         counter_ready_units: 0,
         late_min: null,
         late_promise_ms: null, // ⚠️ 02a v1.1.17 DN-35 (QA2 D2-1)
@@ -220,6 +232,7 @@ export function tableMapBody(
     }
     const lock = lockBySeating.get(seated.seating_id);
     return {
+      ordering: null, // ⚠️ 02a v1.1.25 DN-78: only a free table
       table_id,
       name,
       seats,
@@ -252,6 +265,7 @@ export function tableMapBody(
       // counter's Ready-at-once lines are their own number, `counter_ready_units` ("Drinks ready") — was 02a v1.1.19 DN-52's sum
       ready_lines: marks.get(seated.seating_id)?.ready_lines ?? 0,
       ready_units: marks.get(seated.seating_id)?.ready_units ?? 0, // ⚠️ 03b v1.0.26 KQ2-5
+      handed_units: marks.get(seated.seating_id)?.handed_units ?? 0, // ⚠️ 02a v1.1.29 DN-86 (QA21-4)
       counter_ready_units: counterBySeating.get(seated.seating_id)?.units ?? 0,
       held_orders: heldBySeating.get(seated.seating_id) ?? 0,
       // ⚠️ 02a v1.1.17 DN-32 (QA2 D2-8): every live not-held food order served while a held round waits → "Eating · Held"

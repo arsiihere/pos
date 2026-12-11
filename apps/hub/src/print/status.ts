@@ -187,7 +187,7 @@ export interface PrintStatusOptions {
 
 export interface PrintStatus {
   /** for createPrintWorker({ hooks }) (c16 wires them) */
-  hooks: Required<PrintWorkerHooks>;
+  hooks: Required<Omit<PrintWorkerHooks, 'noTicket'>>; // ⚠️ 03c v1.0.30 PQ18-15: noTicket is the c21 frame's only
   /** one status reading of a printer (a read, or c19's test print); synchronous writes + alerts */
   applyStatus(printer_id: string, status: PrinterStatus, at: number): void;
   stop(): void;

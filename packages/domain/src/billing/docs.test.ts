@@ -623,6 +623,26 @@ describe('X / Z report', () => {
     expect(lineWith(doc, 'Regular customer')).toMatch(/ 100$/); // ⚠️ 05 v1.0.54 R5-53: a label, never the key
   });
 
+  // ⚠️ 05 v1.0.76 QA17-13 (MINOR, lead ruling): the DR lists its own unverified wallets (today's too) under their own
+  // heading, never under COMPS, VOIDS, REOPENS; none → no heading
+  it('[05 v1.0.76 QA17-13] WALLETS TO VERIFY: today\'s and the earlier day\'s, under their own heading (never under COMPS, VOIDS, REOPENS)', () => {
+    const unverified = {
+      count: 2,
+      amount_minor: 136_000,
+      entries: [
+        { payment_id: 'p1', mode_name: 'JazzCash', amount_minor: 86_000, taken_by_staff_id: 's3', state: 'unverified' as const },
+        { payment_id: 'p0', mode_name: 'Easypaisa', amount_minor: 50_000, taken_by_staff_id: 's3', state: 'unverified' as const, from_business_date: '2026-12-08' },
+      ],
+    };
+    const t = texts(buildReportDoc(report({ unverified }), names, ctx()));
+    const head = t.indexOf('WALLETS TO VERIFY');
+    expect(head).toBeGreaterThan(t.indexOf('COMPS, VOIDS, REOPENS'));
+    expect(t.slice(head + 1, head + 3).map((x) => x.replace(/\s+/g, ' '))).toEqual(['To verify JazzCash Ali 860', 'To verify Easypaisa Ali from 2026-12-08 500']);
+    const comps = t.slice(t.indexOf('COMPS, VOIDS, REOPENS'), head);
+    expect(comps.some((x) => x.includes('To verify'))).toBe(false);
+    expect(joined(buildReportDoc(report(), names, ctx()))).not.toContain('WALLETS TO VERIFY');
+  });
+
   it('[05 v1.0.41 DB-9, #65u] the "Cash to safe" line when the report has it; an older Z without it prints none', () => {
     expect(lineWith(buildReportDoc(report({ cash_to_safe: { count: 2, amount_minor: 7_500_000 } }), names, ctx()), 'Cash to safe (2)')).toMatch(/ 75,000$/);
     expect(joined(buildReportDoc(report(), names, ctx()))).not.toContain('Cash to safe');
@@ -689,6 +709,28 @@ describe('X / Z report', () => {
     expect(lineWith(doc, 'wastage')).toMatch(/ 191$/);
     expect(lineWith(doc, 'no disposition')).toMatch(/ 50$/);
   });
+
+  it('[05 v1.0.76 QA17 NIT 36] a return reason prints the words the cashier picked ("Took too long", never "Late")', () => {
+    const by_reason = [{ reason_code: 'late', count: 1, value_minor: 10_000 }, { reason_code: 'cold', count: 1, value_minor: 5_000 }];
+    const r = buildReportDoc(report({ credits: { count: 2, value_minor: 15_000, by_reason } }), names, ctx(48));
+    expect(lineWith(r, '  Took too long (1)')).toMatch(/ 100$/);
+    expect(lineWith(r, '  Cold / not fresh (1)')).toMatch(/ 50$/);
+    expect(texts(r).some((x) => /^ {2}Late \(/.test(x))).toBe(false);
+  });
+
+  it('[05 v1.0.76 QA17 NIT 29] the 5% on wallets and card is "digital", never "card"', () => {
+    const r = buildReportDoc(report({ sales: { ...report().sales, taxes: [{ tax_code: 'PST', label: 'PST', tax_profile_id: 'tp1', payment_class: 'digital', rate_bp: 500, tax_minor: 5_000 }] } }), names, ctx(48));
+    expect(lineWith(r, 'PST 5% digital')).toMatch(/ 50$/);
+    expect(texts(r).some((x) => /% card\b/.test(x))).toBe(false);
+  });
+
+  it('[05 v1.0.76 QA17 NIT 42] a discount nobody had to approve reads "Zain · direct", never "Zain / - Direct"', () => {
+    const entries = [{ requester_staff_id: 's1', approver_staff_id: null, method: 'direct', value_minor: 20_100 }];
+    const r = buildReportDoc(report({ sales: { ...report().sales, discounts: { ...report().sales.discounts, entries } } }), names, ctx(48));
+    expect(texts(r).some((x) => /^ {2}Bilal \/ - Direct/.test(x))).toBe(false);
+    expect(lineWith(r, '  Bilal · direct')).toMatch(/ 201$/);
+    expect(lineWith(buildReportDoc(report(), names, ctx(48)), '  Bilal / Arslan')).toMatch(/ 100$/);
+  });
 });
 
 describe('[05 v1.0.54 QA5] the day report slip: its number, cash-only expected, spec words, labels, whole rupees', () => {
@@ -704,7 +746,7 @@ describe('[05 v1.0.54 QA5] the day report slip: its number, cash-only expected, 
       discounts: { count: 1, value_minor: 10_000, by_reason: [{ reason_code: 'regular_customer', count: 1, value_minor: 10_000 }], entries: [] },
       service_charge_minor: 0,
       net_minor: 6_990_000,
-      taxes: [{ tax_code: 'PST', label: 'Sales tax', tax_profile_id: '01M8RZAE8S0FJ3K8NMR967NBHR', payment_class: 'cash', rate_bp: 1600, tax_minor: 1_118_448 }],
+      taxes: [{ tax_code: 'PST', label: 'Sales tax', tax_profile_id: '01M8RZAE8S0FJ3K8NMR967NBHR', payment_class: 'cash', rate_bp: 1600, tax_minor: 515_652 }], // ⚠️ 05 v1.0.74 QA16-9: the fixture adds up (69,900 + 5,156.52 + 1.48 = 75,058; was 11,184.48, which never reached its Total)
       rounding_minor: 148,
       total_minor: 7_505_800,
     },
@@ -915,9 +957,23 @@ describe('[05 v1.0.54 QA5-52 R5-52] a split-by-person receipt shows the person\'
       ],
     } as never);
     const doc = buildReceiptDoc(receiptInput({ invoice: inv }), ctx());
-    expect(lineWith(doc, 'Halwa Puri')).toMatch(/^1\/2 Halwa Puri +225$/);
+    expect(lineWith(doc, 'Halwa Puri')).toMatch(/^1\/2 of 1 Halwa Puri +225$/); // ⚠️ 05 v1.0.76 QA17 NIT 41
     expect(lineWith(doc, 'Chai')).toMatch(/^ 1 Chai +110$/);
     expect(lineWith(doc, 'Naan')).toMatch(/^ 3 Naan +180$/);
+  });
+
+  // ⚠️ 05 v1.0.76 QA17 NIT 41: "1/2 Paye 650" read as half a Paye for 650 — it was half of the 2 Paye (1,300)
+  it('[05 v1.0.76 QA17 NIT 41] a share that is not whole units names the whole line: "1/2 of 3 Paye 975", "1/2 of 1 Paye 650"', () => {
+    const inv = sale({
+      lines: [
+        { order_item_id: 'PA', item_id: 'PA', name: 'Paye', units: 3, unit_price_minor: 65_000, base_minor: 97_500, discount_minor: 0, tax_profile_id: null, fiscal_category: null, taxes: [] },
+        { order_item_id: 'PB', item_id: 'PB', name: 'Paye', units: 1, unit_price_minor: 130_000, base_minor: 65_000, discount_minor: 0, tax_profile_id: null, fiscal_category: null, taxes: [] },
+        { order_item_id: 'HP', item_id: 'HP', name: 'Halwa Puri', units: 1, unit_price_minor: 45_000, base_minor: 22_500, discount_minor: 0, tax_profile_id: null, fiscal_category: null, taxes: [] },
+      ],
+    } as never);
+    const all = texts(buildReceiptDoc(receiptInput({ invoice: inv }), ctx()));
+    expect(all.filter((x) => /Paye/.test(x)).map((x) => x.replace(/ +[0-9.,]+$/, ''))).toEqual(['1/2 of 3 Paye', '1/2 of 1 Paye']);
+    expect(all.find((x) => x.includes('Halwa Puri'))).toMatch(/^1\/2 of 1 Halwa Puri +225$/);
   });
 });
 
@@ -1356,6 +1412,21 @@ describe('[05 v1.0.57 P14 R6-31] receipts: paise only on the tax and rounding li
     expect(lineWith(doc, 'Discount')).toMatch(/ -500$/);
     // the receipt still adds up: −0.40 − (87.00 − 86.50) − (500.06 − 500.00) = −0.96
     expect(lineWith(doc, 'Rounding')).toMatch(/-0\.96$/);
+  });
+});
+
+// ⚠️ 05 v1.0.79 QA18-24: #035 credited a split part's charge (5 of 110) as "Service charge 5" — it is the part's share
+describe('[05 v1.0.79 QA18-24] a split part\'s papers name the charge a share', () => {
+  const service_charge = { amount_minor: 500, tax_profile_id: null, taxes: [] };
+  const charge = (doc: ReturnType<typeof buildReceiptDoc>) => texts(doc).filter((x) => x.startsWith('Service charge')).map((x) => x.replace(/ +[0-9.,]+$/, ''));
+  it('the credit note of a split part prints "Service charge (share)"; of a whole bill "Service charge"', () => {
+    const invoice = { ...sale({ service_charge }), series: 'credit', invoice_id: 'cr1', invoice_ref: 'C000007', ref_invoice_id: 'inv1', ref_invoice_ref: 'S000029' } as never;
+    const note = (split_part?: boolean) => buildCreditNoteDoc({ invoice, buyer_id: null, fiscal: NOT_REQUIRED, duplicate: null, cashier_name: null, ...(split_part === undefined ? {} : { split_part }) }, ctx());
+    expect(charge(note(true))).toEqual(['Service charge (share)']);
+    expect(charge(note())).toEqual(['Service charge']);
+  });
+  it('the receipt of a split part prints "Service charge (share)"', () => {
+    expect(charge(buildReceiptDoc({ ...receiptInput({ invoice: sale({ service_charge }) }), split_part: true }, ctx()))).toEqual(['Service charge (share)']);
   });
 });
 

@@ -61,6 +61,8 @@ export interface OpenBillsDesk {
   read_at: number;
   /** ⚠️ 05 v1.0.70 QA12-3: approved returns still to give back (To pay's "Give back" rows) */
   give_backs?: GiveBackView[];
+  /** ⚠️ 05 v1.0.76 QA17-8: the open day and its day report (the counter header); null: none open or an older hub */
+  day?: { business_date: string; dr: string } | null;
 }
 
 /** §6.1 payment; `reference` = the code / reference text when the hub gives it (U-8: it gives `has_reference` only),
@@ -95,6 +97,8 @@ export interface DeskShift extends ShiftView {
   after_close?: Array<{ payment_id: string; mode_name: string; amount_minor: number; at: number; by_staff_id: string; by_name: string | null }>;
   /** UI gap U-4: bills closed in this shift — no 05 row; the live adapter counts the shift's payments */
   bills_count: number;
+  /** ⚠️ 05 v1.0.81 QA21-35: "Bills · my shift" — one per bill (a bill split in 2 is 1); absent = an older hub */
+  paid_bills_count?: number;
 }
 
 export type AddPaymentPayload = {
@@ -133,6 +137,8 @@ export interface DeskData {
   removePayment(p: { payment_id: string; reason_code?: 'wrong_mode' | 'wrong_amount' | 'customer_changed' | 'other'; note?: string }): Promise<HubResult<{ payment_id: string; pending?: { alert_id: string } }>>;
   /** ⚠️ 05 v1.0.50 S7: removing the service charge from this bill — a manager request (reason + note), as a discount */
   removeServiceCharge(p: { bill_ref: BillRef; reason_code: string; note?: string }): Promise<HubResult<{ bill_id: string; changed?: boolean; pending?: { alert_id: string } }>>;
+  /** ⚠️ 05 v1.0.74 QA16-10: "Undo a free item" (§6.14 `RemoveComp`): done at once with the grant, else a manager request */
+  removeComp(p: { order_item_id: string; reason_code: string; note?: string }): Promise<HubResult<{ pending?: { alert_id: string } }>>;
   applyDiscount(p: { bill_ref: BillRef; kind: 'amount' | 'percent'; value: number; reason_code: string; note?: string; pin?: string }): Promise<HubResult<SheetResult>>;
   printCheckBill(p: { bill_ref: BillRef }): Promise<HubResult<{ printed: boolean; job_id: string | null; printer_name: string | null }>>;
   printBillDocument(p: { doc: 'receipt' | 'credit_note'; ref_id: string; once?: true }): Promise<HubResult<{ printed: boolean; job_id: string | null; printer_name: string | null }>>;
@@ -142,7 +148,7 @@ export interface DeskData {
   /** ⚠️ 05 v1.0.50 S2: this counter leaves the pay panel */
   stopPaying(p: { bill_id: string }): Promise<HubResult<{ bill_id: string; changed: boolean }>>;
   /** ⚠️ 02b v1.0.38 §6.6a S6b: Send on a held round of the bill */
-  sendHeldOrder?(p: { order_id: string }): Promise<HubResult<{ order_id: string; sent: boolean }>>;
+  sendHeldOrder?(p: { order_id: string; at_pay?: true }): Promise<HubResult<{ order_id: string; sent: boolean }>>; // ⚠️ 02b v1.0.52 DN-B61: + at_pay
   /** ⚠️ 05 v1.0.50 S2: "I'll take it" — the hold moves to this counter */
   takeOverBill(p: { bill_id: string }): Promise<HubResult<{ bill_id: string; hold: BillHold }>>;
   /**

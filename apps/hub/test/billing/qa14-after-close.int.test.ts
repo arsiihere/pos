@@ -8,7 +8,7 @@ import { hubBilling } from '../../src/billing/defaults';
 import { currentConfigEntry, swapBranchConfig } from '../../src/sync/branch-config-holder';
 import type { TestHub } from '../helpers/test-hub';
 import { openDay, voidsMenu } from '../voids/fixtures';
-import { appendOrder, drawerDevice, FX, openSeating, post, signIn, signInOn, STAFF, startBilling, VX, type Reply, type Who } from './fixtures';
+import { answer, appendOrder, drawerDevice, FX, openSeating, post, signIn, signInOn, STAFF, startBilling, VX, type Reply, type Who } from './fixtures';
 
 let hub: TestHub;
 
@@ -183,5 +183,71 @@ describe('[05 v1.0.72 QA14-21] same-date days: the previous day by its DR', () =
     const open = await read<{ bills: Array<{ seating_id: string | null; from_earlier_day: boolean; from_dr?: string }> }>(m, '/queries/open-bills');
     const row = open.bills.find((b) => b.seating_id === t.seating_id)!;
     expect(row).toMatchObject({ from_earlier_day: true, from_dr: 'DR-0001' });
+  });
+
+  // ⚠️ 05 v1.0.76 QA17-8 (MINOR, lead ruling): the counter header shows the day ("Day 9 Dec · DR-0002"); a cashier's
+  // open-bills read names the open day and its day report (additive `day`, R29)
+  it('[05 v1.0.76 QA17-8] open-bills names the open day: Day 1 → DR-0001; a same-date Day 2 → DR-0002 (a cashier reads it)', async () => {
+    await start();
+    const entry = currentConfigEntry()!;
+    swapBranchConfig({ ...entry, config: { ...entry.config, day_min_gap_hours: 0 } });
+    const a = await drawer(STAFF.cashier, 'Counter 1');
+    const m = signIn(hub, STAFF.manager);
+    const day1 = await read<{ day?: { business_date: string; dr: string } | null }>(a.who, '/queries/open-bills');
+    expect(day1.day).toEqual({ business_date: expect.any(String), dr: 'DR-0001' });
+    ok(await post(hub, a.who, 'count-shift', 'CountShift', { shift_id: a.shift_id, counted_minor: 0 }));
+    ok(await post(hub, m, 'record-card-settlement', 'RecordCardSettlement', { mode_id: 'card', typed_total_minor: 0 }));
+    ok(await post(hub, m, 'close-business-day', 'CloseBusinessDay', {}));
+    hub.clock.advance(60_000);
+    openDay(hub, { menu: menu(billingDoc()), stock: { [FX.stock]: 1_000_000, [VX.naanStock]: 1_000 } });
+    const day2 = await read<{ day?: { business_date: string; dr: string } | null }>(m, '/queries/open-bills');
+    expect(day2.day).toEqual({ business_date: day1.day!.business_date, dr: 'DR-0002' });
+  });
+});
+
+// ⚠️ 05 v1.0.83 QA21-F2c (QA21 follow-up 2c): bills-today, advances-today and the advance cap filter by the BUSINESS
+// day — its date and its opening — never the calendar date alone. Two business days on one calendar date (QA's 8 Dec
+// twice): Day 2 lists none of Day 1's bills and starts the recipient's daily advance cap afresh.
+describe('[05 v1.0.83 QA21-F2c] two business days on one calendar date', () => {
+  it('Day 1 paid bill + Rs 1,000 advance → close → Day 2 on the same date: bills-today has no Day 1 bill; advances-today used 0; a Rs 4,500 advance passes the Rs 5,000 cap', async () => {
+    await start();
+    const entry = currentConfigEntry()!;
+    swapBranchConfig({ ...entry, config: { ...entry.config, day_min_gap_hours: 0 } });
+    const m = signIn(hub, STAFF.manager);
+    const kiosk = drawerDevice(hub, 'Counter 1');
+    const cashier = signInOn(hub, STAFF.cashier, kiosk);
+    const s1 = ok(await post(hub, cashier, 'open-shift', 'OpenShift', { float_minor: 1_000_000, as_drawer: true })).result!['shift_id'] as string;
+    const t = fourKarahi();
+    const paid = ok(await pay(cashier, { bill_ref: { seating_id: t.seating_id }, mode_id: 'card', amount_minor: DIGITAL_TOTAL, reference: 'CRD001' }));
+    const bill1 = db().prepare('SELECT bill_id FROM bill_payments WHERE payment_id = ?').pluck().get(paid.result!['payment_id']) as string;
+    ok(await post(hub, cashier, 'close-split', 'CloseSplit', { bill_ref: { bill_id: bill1 }, split_no: 1, expected_total_minor: DIGITAL_TOTAL }));
+    const adv = (amount_minor: number) => post(hub, cashier, 'record-petty-cash', 'RecordPettyCash', { kind: 'advance', amount_minor, category_id: 'staff_advance', advance_staff_id: STAFF.orderTaker });
+    const a1 = ok(await adv(100_000));
+    ok(await answer(hub, m, (a1.result!['pending'] as { alert_id: string }).alert_id, 'approve'));
+    const day1Paid = await read<{ bills: Array<{ bill_id: string }> }>(cashier, '/queries/bills-today?state=paid');
+    expect(day1Paid.bills.map((b) => b.bill_id)).toContain(bill1);
+    expect((await read<{ used_minor: number }>(cashier, `/queries/advances-today?staff_id=${STAFF.orderTaker}`)).used_minor).toBe(100_000);
+
+    ok(await post(hub, cashier, 'count-shift', 'CountShift', { shift_id: s1, counted_minor: 900_000 }));
+    ok(await post(hub, m, 'record-card-settlement', 'RecordCardSettlement', { mode_id: 'card', typed_total_minor: DIGITAL_TOTAL }));
+    ok(await post(hub, m, 'close-business-day', 'CloseBusinessDay', {}));
+    const date1 = db().prepare('SELECT business_date FROM z_reports WHERE z_no = 1').pluck().get() as string;
+
+    hub.clock.advance(60_000);
+    const day2 = openDay(hub, { menu: menu(billingDoc()), stock: { [FX.stock]: 1_000_000, [VX.naanStock]: 1_000 } });
+    expect(day2.business_date).toBe(date1); // the same calendar date
+    const cashier2 = cashier; // the same session on the same counter
+    ok(await post(hub, cashier2, 'open-shift', 'OpenShift', { float_minor: 1_000_000, as_drawer: true }));
+
+    const day2Paid = await read<{ bills: Array<{ bill_id: string }> }>(cashier2, '/queries/bills-today?state=paid');
+    expect(day2Paid.bills.map((b) => b.bill_id)).not.toContain(bill1);
+    const day2All = await read<{ bills: Array<{ bill_id: string }> }>(cashier2, '/queries/bills-today');
+    expect(day2All.bills.map((b) => b.bill_id)).not.toContain(bill1);
+    const used = await read<{ used_minor: number; left_minor: number }>(cashier2, `/queries/advances-today?staff_id=${STAFF.orderTaker}`);
+    expect(used).toMatchObject({ used_minor: 0, left_minor: 500_000 });
+    // the cap check itself: Rs 4,500 asks for approval (an advance always does), never PETTY_ADVANCE_CAP
+    const a2 = await post(hub, cashier2, 'record-petty-cash', 'RecordPettyCash', { kind: 'advance', amount_minor: 450_000, category_id: 'staff_advance', advance_staff_id: STAFF.orderTaker });
+    expect(a2.status, JSON.stringify(a2.error)).toBe(200);
+    ok(await answer(hub, m, (a2.result!['pending'] as { alert_id: string }).alert_id, 'approve'));
   });
 });

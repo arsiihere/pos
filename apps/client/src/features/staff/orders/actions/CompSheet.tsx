@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { GroupedLine } from '../view/parts';
 import { childQuantity } from '@pos/domain';
 import { newUlid } from '../../../../app/ulid';
@@ -10,7 +10,7 @@ import { definitiveRefusal } from '../../tables/errors';
 import type { CompLinePayload, CompResult, LineView, SeatingLine } from '../contracts';
 import { MONEY_DIR, money, nextShareMinor } from '../money';
 import { showOrderError, Sheet, type LineOrder } from '../view/LineActions';
-import { compPayload, NOTE_MAX, reasonChips, type ReasonChip } from './comp-reasons';
+import { activeMealPeople, compPayload, NOTE_MAX, reasonChips, searchPeople, whoAteKind, type Consumer, type ReasonChip } from './comp-reasons';
 import { pendingCompsOf } from './pending-comps';
 
 // 02b v1.0.11 §3.9, §6.8 (frames 02b-D33 Comp, CompItYes): give units of a line free. Units stepper, the reason chips
@@ -76,10 +76,25 @@ export function CompSheet({ line, order, units: given, onClose, onDone, onChange
   const [chip, setChip] = useState<ReasonChip | null>(null);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
-  const chips = reasonChips(shell.config.config()?.comp_reason_chips ?? []);
+  const settings = shell.config.config();
+  const chips = reasonChips(settings?.comp_reason_chips ?? []);
   const approval = !shell.permissions.allowed('apply-comp');
   const preview = compPreviewMinor(line, order.lines, units);
-  const payload = compPayload({ order_item_id: line.order_item_id, units, max_units: max, chip, note });
+  // 08c C11 (02b O-2): "Who ate?" after an owner-meal (required) or staff-meal (optional) chip
+  const whoKind = whoAteKind(chip, settings?.comp_reason_chips ?? [], settings?.comp_reason_chip_kinds);
+  const [who, setWho] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+  const [staffReload, setStaffReload] = useState(0);
+  const staff = useStaffPeople(whoKind === 'staff', staffReload);
+  const people: Consumer[] = whoKind === 'meal_person' ? activeMealPeople(shell.config.snapshot()?.meal_people) : whoKind === 'staff' ? staff : [];
+  const pickChip = (c: ReasonChip) => {
+    if (c.code !== chip?.code) {
+      setWho(null);
+      setSearch('');
+    }
+    setChip(c);
+  };
+  const payload = compPayload({ order_item_id: line.order_item_id, units, max_units: max, chip, note, who: { kind: whoKind, id: people.some((p) => p.id === who) ? who : null } });
 
   /** one submission = one command_id until a 2xx or a definitive refusal (D32 / M19: a lost reply is never a 2nd comp) */
   const attempt = useRef<{ commandId: string; payload: CompLinePayload } | null>(null);
@@ -111,6 +126,20 @@ export function CompSheet({ line, order, units: given, onClose, onDone, onChange
         void store.sync();
         shell.toasts.show({ text: t('order.toast.comp_asked'), tone: 'info' });
         onDone();
+        return;
+      }
+      // 08c C11: who ate refused — the person is gone (archived / left) or the chip's kind changed meanwhile: pick again
+      // on fresh lists (the snapshot read again; the staff list read again). The dialog stays open.
+      const whoRefused =
+        e.kind === 'api' &&
+        (e.code === 'MEAL_PERSON_NOT_FOUND' ||
+          e.code === 'STAFF_NOT_FOUND' ||
+          (e.code === 'VALIDATION_FAILED' && Array.isArray(e.details['issues']) && (e.details['issues'] as Array<{ path?: unknown }>).some((i) => i?.path === 'consumed_by')));
+      if (whoRefused) {
+        setWho(null);
+        shell.toasts.show({ text: t(e.code === 'VALIDATION_FAILED' ? 'comp.who_ate_changed' : 'comp.who_ate_gone'), tone: 'warn' });
+        if (e.code === 'STAFF_NOT_FOUND') setStaffReload((n) => n + 1);
+        else void shell.config.refresh();
         return;
       }
       showOrderError(shell, e, onChanged);
@@ -173,12 +202,34 @@ export function CompSheet({ line, order, units: given, onClose, onDone, onChange
         </span>
         <div className="chips">
           {chips.map((c) => (
-            <button key={c.code} type="button" className="chip" aria-pressed={chip?.code === c.code} onClick={() => setChip(c)} dir="auto">
+            <button key={c.code} type="button" className="chip" aria-pressed={chip?.code === c.code} onClick={() => pickChip(c)} dir="auto">
               {c.label}
             </button>
           ))}
         </div>
       </div>
+      {whoKind !== null && (people.length > 0 || whoKind === 'meal_person') && (
+        <div className="fld" data-who-ate={whoKind}>
+          <span className="fld__l">
+            {t('comp.who_ate')}
+            <small>{whoKind === 'meal_person' ? t('comp.required') : t('comp.optional')}</small>
+          </span>
+          {people.length === 0 ? (
+            <p className="muted">{t('comp.who_ate_none')}</p>
+          ) : (
+            <>
+              <input className="inp" type="search" dir="auto" aria-label={t('comp.who_ate_search')} placeholder={t('comp.who_ate_search')} value={search} onChange={(e) => setSearch(e.target.value)} />
+              <div className="chips">
+                {searchPeople(people, search).map((p) => (
+                  <button key={p.id} type="button" className="chip" aria-pressed={who === p.id} onClick={() => setWho(who === p.id && whoKind === 'staff' ? null : p.id)} dir="auto">
+                    {p.name}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+      )}
       {chip?.other === true && (
         <label className="fld">
           <span className="fld__l">
@@ -190,4 +241,32 @@ export function CompSheet({ line, order, units: given, onClose, onDone, onChange
       )}
     </Sheet>
   );
+}
+
+/**
+ * 08c C11 (run 4 m-3), G-3 (a): every staff member, with and without a PIN, from the 00 staff-roster: `staff` (PIN
+ * people) + `no_pin_staff` (ids and names), de-duplicated by staff_id, sorted by name. Read when a staff-meal chip is
+ * picked (again after `reload` changes); a failed read leaves the picker empty (it is optional).
+ */
+function useStaffPeople(on: boolean, reload: number): Consumer[] {
+  const shell = useShell();
+  const [people, setPeople] = useState<Consumer[]>([]);
+  useEffect(() => {
+    if (!on) return;
+    let live = true;
+    void Promise.resolve()
+      .then(() => shell.api.roster())
+      .then((a) => {
+        if (!live || !a.ok) return;
+        const byId = new Map<string, Consumer>();
+        for (const p of a.data.staff) if (!byId.has(p.staff_id)) byId.set(p.staff_id, { id: p.staff_id, name: p.display_name });
+        for (const p of a.data.no_pin_staff ?? []) if (!byId.has(p.staff_id)) byId.set(p.staff_id, { id: p.staff_id, name: p.name });
+        setPeople([...byId.values()].sort((x, y) => x.name.localeCompare(y.name) || x.id.localeCompare(y.id)));
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [on, reload, shell.api]);
+  return people;
 }

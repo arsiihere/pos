@@ -9,7 +9,7 @@ import type { StockLevel, StockMirror } from '../contracts';
 import { cartLineMoney, configUnits, toSubmitLines, type CartLine } from '../order-screen/cart';
 import { DealSheet } from './DealSheet';
 import { NoteSheet, clamp } from './NoteSheet';
-import { OptionsSheet } from './OptionsSheet';
+import { groupPicks, OptionsSheet } from './OptionsSheet';
 import { preselect } from './preselect';
 import { gramsOf } from './WeightChoice';
 
@@ -109,6 +109,38 @@ describe('[02b §8 Ordering screen] sheets', () => {
     m2.click(m2.container.querySelector<HTMLButtonElement>('.acts .btn--primary')!);
     expect(added[1]!.serve_mode).toBeUndefined();
     m2.unmount();
+  });
+
+  // ⚠️ 02b v1.0.52 DN-B63 (QA17-35): one modifier rule on every device, from the menu data
+  it('[02b v1.0.52 DN-B63] groupPicks: Naan "Add butter" (0 to 1, one option) is up to 1 — never "Any amount"; a cap above the options\' own is theirs; ≥ 20 is Any amount', () => {
+    const opt = (max_quantity: number) => ({ option_id: `O${max_quantity}`, name: 'x', price_minor: 0, max_quantity, is_default: false, linked_item_id: null, sort_order: 1 });
+    const g = (min_choices: number, max_choices: number, caps: number[]) => ({ modifier_group_id: 'G', name: 'G', min_choices, max_choices, options: caps.map(opt) }) as never;
+    expect(groupPicks(g(0, 1, [1]))).toEqual({ kind: 'up_to', n: 1 });
+    expect(groupPicks(g(0, 3, [2, 1]))).toEqual({ kind: 'up_to', n: 3 });
+    expect(groupPicks(g(0, 10, [1, 1]))).toEqual({ kind: 'up_to', n: 2 });
+    expect(groupPicks(g(0, 20, [20]))).toEqual({ kind: 'any', n: 20 });
+    expect(groupPicks(g(1, 1, [1, 1]))).toEqual({ kind: 'choose', n: 1 });
+  });
+
+  // ⚠️ 02b v1.0.52 DN-B62 (QA17-6 MINOR): the tablet's item dialog takes Enter as the desk's (05 v1.0.74 QA16-3): Enter =
+  // Add to order with what is picked; a focused chip never takes the key (QA: Hot ticked, Enter unticked it, nothing added)
+  it('[02b v1.0.52 DN-B62] the tablet item dialog: tap As ready, press Enter on it → added once with As ready; the chip keeps its state', () => {
+    const config = cfg();
+    const added: CartLine[] = [];
+    const m = mount();
+    m.render(<OptionsSheet config={config} unitOf={configUnits(config)} inputs={inputs(config)} item_ids={['I4']} initial={null} capOf={() => null} sheet={false} newKey={newKey} onAdd={(l) => added.push(l)} onClose={() => {}} />);
+    const chip = m.button('As ready', m.container.querySelector('.serve')!);
+    m.click(chip);
+    chip.focus();
+    const e = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    act(() => {
+      chip.dispatchEvent(e);
+    });
+    expect(e.defaultPrevented, 'the browser never clicks the focused chip').toBe(true);
+    expect(added).toHaveLength(1);
+    expect(added[0]!.serve_mode).toBe('immediate');
+    expect(chip.getAttribute('aria-pressed')).toBe('true');
+    m.unmount();
   });
 
   it('[02b §8 Ordering screen] options: defaults visible; a required group blocks Add and says what is missing (checkOptionChoices)', () => {
@@ -226,6 +258,19 @@ describe('[02b §8 Ordering screen] sheets', () => {
       expect(saved).toEqual(['less spicy']);
       m.unmount();
     }
+  });
+
+  // ⚠️ 02b v1.0.56 DN-B75 (QA21-18): the kitchen note dialog opened with the focus on ✕ — typing was lost and Space
+  // closed it; the cursor is in the note, after its text
+  it('[02b v1.0.56 DN-B75, QA21-18] the note dialog opens with the cursor in the note, at its end; Space never closes it', () => {
+    const closed: number[] = [];
+    const m = mount();
+    m.render(<NoteSheet title="Kitchen note" max={80} initial="less" sheet={false} onSave={() => {}} onClose={() => closed.push(1)} />);
+    const area = m.container.querySelector('textarea')!;
+    expect(document.activeElement).toBe(area);
+    expect(area.selectionStart).toBe(4);
+    m.unmount();
+    expect(closed).toEqual([]);
   });
 
   it('[02b Q-7] preselect(options by name) ticks matching choices; unmatched names stay unticked', () => {

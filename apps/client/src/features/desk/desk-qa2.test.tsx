@@ -9,6 +9,7 @@ import { createFlowsFixture, type FlowsScenario } from './testing/flows-fake';
 import type { FiscalStatusView } from '../billing/contracts';
 import { liveDesk } from './data/live';
 import { shiftSubOf } from './shell-ctx';
+import { burstOver } from './testing/live-burst';
 
 /** ⚠️ 05 v1.0.54 QA5-40 (R5-40): no round-down preset — R opens the sheet, a Rs 100 discount is asked with a reason */
 async function askDiscount(container: HTMLElement): Promise<void> {
@@ -400,9 +401,9 @@ describe('[05 v1.0.50 S6, R2-34] a dine-in / parking bill with items not sent to
     expect(data.unsentOf('bill-seat-50')).toHaveLength(1);
   });
 
-  it('[05 v1.0.50 S6] dine-in T7 with 6 × Naan unsent: no rail mark, no banner, no dialog; Paid sends AddPayment + CloseSplit with no unsent field, the bill closes and the naan is fired', async () => {
+  it('[05 v1.0.50 S6; 02b v1.0.52 DN-B61] dine-in T7 with 6 × Naan held for payment: no rail mark, no banner, no dialog; Paid sends AddPayment + CloseSplit with no unsent field, the bill closes and the held naan is fired', async () => {
     const data = createFixtureDesk({ now: NOW });
-    data.setUnsent('bill-seat-T7', NAAN);
+    data.setUnsent('bill-seat-T7', NAAN.map((l) => ({ ...l, held: true as const })));
     m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
     await flush(8);
     expect($$('.dk-row').find((r) => r.querySelector('.dk-id')?.textContent === 'T7')!.textContent).not.toContain('Not sent to the kitchen');
@@ -416,6 +417,32 @@ describe('[05 v1.0.50 S6, R2-34] a dine-in / parking bill with items not sent to
     expect('unsent' in sentOf(data, 'CloseSplit')[0]!).toBe(false);
     expect($('.dk-done')).not.toBeNull();
     expect(data.unsentOf('bill-seat-T7')).toEqual([]);
+  });
+
+  // ⚠️ 05 v1.0.77 QA17-F5: the fake follows S6 as DN-B61 has it — Paid fires only a round held for payment; a line
+  // planned to finish with its round keeps its fire time; the pay prompt's Send now (`at_pay`) fires at once; any
+  // other Send keeps the fire time (the engine plans it)
+  it('[05 v1.0.77 QA17-F5 → DN-B61] Paid leaves a planned line unsent (it keeps its fire time) and fires only the held one', async () => {
+    const data = createFixtureDesk({ now: NOW });
+    const planned = { order_item_id: 'bill-seat-T7-l1', name: 'Chicken Karahi', units: 1 };
+    data.setUnsent('bill-seat-T7', [planned, ...NAAN.map((l) => ({ ...l, held: true as const }))]);
+    m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
+    await flush(8);
+    await open('T7');
+    await payExact();
+    expect($('.dk-done')).not.toBeNull();
+    expect(data.unsentOf('bill-seat-T7')).toEqual([planned]);
+  });
+
+  it('[05 v1.0.77 QA17-F5 → DN-B61] SendHeldOrder: `at_pay` fires the held round at once; a Send without it plans the round (unsent until its fire time, and a later Paid leaves it be)', async () => {
+    const data = createFixtureDesk({ now: NOW });
+    const held = NAAN.map((l) => ({ ...l, held: true as const }));
+    data.setUnsent('bill-seat-T7', held);
+    await data.sendHeldOrder!({ order_id: 'bill-seat-T7-held', at_pay: true });
+    expect(data.unsentOf('bill-seat-T7'), 'at_pay: fired now').toEqual([]);
+    data.setUnsent('bill-seat-T7', held);
+    await data.sendHeldOrder!({ order_id: 'bill-seat-T7-held' });
+    expect(data.unsentOf('bill-seat-T7'), 'plain Send: planned, not fired').toEqual(NAAN);
   });
 });
 
@@ -445,6 +472,7 @@ describe('[05 v1.0.50 S9, R2-27, R3-23] the check bill on paper is out of date: 
     const b = data.internals().find({ seating_id: 'seat-T7' })!;
     b.lines = b.lines.filter((l) => l[1] !== 'Paye');
     act(() => live?.());
+    await burstOver();
     await flush(10);
     expect($('[data-reprint-check]')!.textContent).toContain('Print the new check bill');
     m.click(m.button('Print the new check bill', $('[data-reprint-check]')!));
@@ -592,7 +620,8 @@ describe('[05 v1.0.50 S7, R2-20] removing the service charge from one bill is a 
 
 describe('[05 v1.0.48 QB-11, R2-22] the receipt line names this counter’s printer (the close’s receipt.printer_name)', () => {
   it('Counter 2’s close names "Counter 2 printer" — never a hard-coded "Counter 1"', async () => {
-    const data = createFixtureDesk({ now: NOW });
+    // ⚠️ 05 v1.0.81 QA21-5: the printer has not answered yet (the fake's normal printer now prints at once)
+    const data = createFixtureDesk({ now: NOW, scenario: 'print_silent' });
     const close = data.closeSplit.bind(data);
     data.closeSplit = async (x) => {
       const r = await close(x);

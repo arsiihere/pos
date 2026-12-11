@@ -17,7 +17,8 @@ const NOTES = { n5000: 4, n1000: 23, n500: 11, n100: 47, n50: 18, n20: 12, n10: 
 /** a scripted transport: reads answer by path (exact, else by the path before `?`), commands by type */
 function transport(reads: Record<string, unknown>, commands: Record<string, HubResult<unknown>> = {}) {
   const answer = (path: string): HubResult<never> => {
-    const v = Object.hasOwn(reads, path) ? reads[path] : reads[path.split('?')[0]!];
+    // ⚠️ 05 v1.0.81 QA21-6: the business day defaults to one opened at the hub midnight of 28 Nov (PKT), still open
+    const v = Object.hasOwn(reads, path) ? reads[path] : path === '/queries/business-day' && !Object.hasOwn(reads, path) ? { day: { business_date: '2026-11-28', opened_at: Date.UTC(2026, 10, 28) - 5 * 3_600_000, closed_at: null, prev_closed_at: null, z_no: null } } : reads[path.split('?')[0]!];
     if (v === undefined) return { ok: false, error: { kind: 'api', status: 404, code: 'NOT_SCRIPTED', details: { path } } };
     return (typeof v === 'object' && v !== null && 'ok' in v ? v : ok(v)) as HubResult<never>;
   };
@@ -236,6 +237,19 @@ describe('[05 v1.0.43 DU-24; 05 v1.0.41 DB-5, DB-28; GAPS G-5] the day-close che
     expect(page).not.toHaveBeenCalled();
   });
 
+  // ⚠️ 05 v1.0.76 QA17-13 (MINOR, lead ruling): the checklist lists EVERY unverified wallet — today's (Token 9 JazzCash
+  // Rs 860) too, never only the earlier days'
+  it('[05 v1.0.76 QA17-13] today\'s wallet payments to verify are listed (verify_today), the earlier day\'s as verify_from', async () => {
+    const entries = [
+      { payment_id: 'P1', mode_name: 'JazzCash', amount_minor: 86_000, taken_by_staff_id: 'S-ALI', state: 'unverified' as const },
+      { payment_id: 'P0', mode_name: 'Easypaisa', amount_minor: 50_000, taken_by_staff_id: 'S-ALI', state: 'unverified' as const, from_business_date: '2026-12-08', from_z_no: 1 },
+    ];
+    const { t } = transport(reads({ '/queries/x-report': X({ unverified: { count: 2, amount_minor: 136_000, entries } }) }));
+    const r = await liveManager({ transport: t, modes }).dayCheck();
+    expect(r.ok && r.data.verify_today).toEqual([{ mode_name: 'JazzCash', name: 'Ali', amount_minor: 86_000 }]);
+    expect(r.ok && r.data.verify_from).toEqual([{ business_date: '2026-12-08', z_no: 1, mode_name: 'Easypaisa', name: 'Ali', amount_minor: 50_000 }]);
+  });
+
   it('[05 v1.0.47 QA-3, F39] the X’s open shifts (not counted, not skipped) block with their names — Ali and Sana open, no extra read', async () => {
     const shifts = [
       { staff_id: 'S-ALI', float_minor: 500_000, expected_minor: null, counted_minor: null, variance_minor: null, skipped: false, signoff_state: null },
@@ -316,6 +330,17 @@ describe('[05 v1.0.43 DU-24; 05 v1.0.41 DB-5, DB-28; GAPS G-5] the day-close che
     expect(r.ok && [r.data.fiscal_pending, r.data.fiscal_not_needed]).toEqual([0, true]);
     const today = await liveManager({ transport: transport({ '/queries/x-report': X({ fiscal }), '/queries/open-bills': { bills: [], as_of_seq: 1 } }).t, modes }).today();
     expect(today.ok && today.data.fiscal).toEqual(fiscal);
+  });
+
+  // ⚠️ 05 v1.0.76 QA17-14 (MINOR, lead ruling): an undone free item nets out in Today so far (the Raita comped Rs 120,
+  // then Charge it again: "Free items Rs 120" stayed; DR-0001 printed Comps 120 · Comp removals 1 · 120)
+  it('[05 v1.0.76 QA17-14] Today so far: Free items = the comps less the comps undone (120 − 120 = 0; 300 − 120 = 180)', async () => {
+    const read = async (value_minor: number) =>
+      liveManager({ transport: transport({ '/queries/x-report': X({ comps: { value_minor, voided_minor: 0, removals: { count: 1, value_minor: 12_000 } } }), '/queries/open-bills': { bills: [], as_of_seq: 1 } }).t, modes }).today();
+    const a = await read(12_000);
+    expect(a.ok && a.data.free.value_minor).toBe(0);
+    const b = await read(30_000);
+    expect(b.ok && b.data.free.value_minor).toBe(18_000);
   });
 
   it('[05 v1.0.62 QA9-20 (R9-20)] Today so far: each shift with its times from the X (two shifts of one person apart)', async () => {
@@ -422,8 +447,8 @@ describe('[05 v1.0.43 DU-23; GAPS G-4] Money trail from the 04 audit log', () =>
     const r = await liveManager({ transport: transport({}).t, modes, trail }).moneyTrail();
     const from = Date.UTC(2026, 10, 28) - PKT;
     expect(log.mock.calls.map((c) => [c[0].from, c[0].to, c[0].staff_id, c[1]])).toEqual([
-      [from, from + 86_400_000, null, null],
-      [from, from + 86_400_000, null, 'C2'],
+      [from, NOW + 86_400_000, null, null],
+      [from, NOW + 86_400_000, null, 'C2'],
     ]);
     expect(log.mock.calls[0]![0].actions).toContain('discount_applied');
     expect(r).toEqual({
@@ -431,17 +456,42 @@ describe('[05 v1.0.43 DU-23; GAPS G-4] Money trail from the 04 audit log', () =>
       data: [
         { id: 'E2', at: NOW - 30_000, kind: 'payment', bill_id: 'B-T7', bill: 'T7', amount_minor: 273_000, reason: 'reopen.r.wrong_mode', asked: { name: 'Sana', device: null }, approved: null },
         { id: 'E1', at: NOW - 60_000, kind: 'discount', bill_id: 'B-T7', bill: 'T7', amount_minor: 57_100, reason: 'disc.r.regular', asked: { name: 'Sana', device: null }, approved: { name: 'Imran', device: null } },
+        // ⚠️ 05 v1.0.80 QA19-18: "Every money change today" — petty cash out (and in) are rows
+        { id: 'E3', at: NOW - 60_000, kind: 'petty_out', bill_id: null, bill: null, amount_minor: 57_100, reason: '', asked: { name: 'Sana', device: null }, approved: null },
         { id: 'E4', at: NOW - 90_000, kind: 'advance', bill_id: null, bill: null, amount_minor: 100_000, reason: '', asked: { name: 'Sana', device: null }, approved: { name: 'Imran', device: null } },
         { id: 'E5', at: NOW - 120_000, kind: 'reopen', bill_id: 'B-T7', bill: 'T7', amount_minor: 57_100, reason: 'customer_left', asked: { name: 'Sana', device: null }, approved: null },
       ],
     });
   });
 
-  it('[05 v1.0.62 QA9-11, R9-11] "today" is the business day: the trail reads from the X\'s day_opened_at (Day 2 never lists Day 1)', async () => {
+  it('[05 v1.0.62 QA9-11, R9-11; 05 v1.0.81 QA21-6] "today" is the business day: the trail reads from its opening (Day 2 never lists Day 1)', async () => {
     const { trail, log } = source([{ entries: [], next_cursor: null }]);
     const opened = NOW - 3_600_000;
-    await liveManager({ transport: transport({ '/queries/x-report': { ...X({}), day_opened_at: opened } }).t, modes, trail }).moneyTrail();
+    await liveManager({ transport: transport({ '/queries/business-day': { day: { business_date: '2026-11-28', opened_at: opened, closed_at: null, prev_closed_at: null, z_no: null } } }).t, modes, trail }).moneyTrail();
     expect(log.mock.calls.map((c) => c[0].from)).toEqual([opened]);
+  });
+
+  // ⚠️ 05 v1.0.81 QA21-6 (MAJOR): cross-midnight — Day 1 opened 23:31 (27 Nov), closed 00:14 (28 Nov). Right after the
+  // close (no day open, the X refused) the trail is still the whole Day 1, never the calendar day from 00:00; the next
+  // morning before Start day too.
+  it('[05 v1.0.81 QA21-6] right after a close past midnight: the closed day from its opening (23:31), never the calendar day; no X read', async () => {
+    const opened = Date.UTC(2026, 10, 27, 18, 31); // 27 Nov 23:31 PKT
+    const closed = Date.UTC(2026, 10, 27, 19, 14); // 28 Nov 00:14 PKT
+    for (const now of [closed + 60_000, Date.UTC(2026, 10, 28, 4, 0)]) {
+      const { trail, log } = source([{ entries: [], next_cursor: null }]);
+      const tr = transport({ '/queries/x-report': { ok: false, error: { kind: 'api', status: 409, code: 'BUSINESS_DAY_NOT_OPEN', details: {} } }, '/queries/business-day': { day: { business_date: '2026-11-27', opened_at: opened, closed_at: closed, prev_closed_at: null, z_no: 1 } } });
+      const r = await liveManager({ transport: tr.t, modes, trail: { ...trail, now: () => now } }).moneyTrail();
+      expect(r.ok).toBe(true);
+      expect(log.mock.calls.map((c) => [c[0].from, c[0].to])).toEqual([[opened, now + 86_400_000]]);
+      expect(tr.query.mock.calls.map((c) => c[0])).not.toContain('/queries/x-report');
+    }
+  });
+
+  it('[05 v1.0.81 QA21-6] no business day ever: an empty trail, no audit read (never a made-up calendar day)', async () => {
+    const { trail, log } = source([{ entries: [entry({})], next_cursor: null }]);
+    const r = await liveManager({ transport: transport({ '/queries/business-day': { day: null } }).t, modes, trail }).moneyTrail();
+    expect(r).toEqual({ ok: true, data: [] });
+    expect(log).not.toHaveBeenCalled();
   });
 
   it('[05 v1.0.50 QD-13, R3-21] an advance row names its recipient (detail advance_staff_id → the audit staff list, one read)', async () => {
@@ -450,6 +500,18 @@ describe('[05 v1.0.43 DU-23; GAPS G-4] Money trail from the 04 audit log', () =>
     const r = await liveManager({ transport: transport({}).t, modes, trail: { ...trail, staff } }).moneyTrail();
     expect(r.ok && r.data.map((x) => [x.kind, x.to])).toEqual([['advance', 'Arsalan']]);
     expect(staff).toHaveBeenCalledTimes(1);
+  });
+
+  // ⚠️ 05 v1.0.80 QA19-18 (MINOR): the Money trail says "Every money change today" but Rs 350 out and Rs 1,000 in were missing
+  it('[05 v1.0.80 QA19-18] petty cash out and in are trail rows (their amounts, who); the drop and the advance as before', async () => {
+    const rows = [
+      entry({ event_id: 'PO', action: 'petty_cash', subject_type: 'shift', subject_id: 'SH1', table_code: null, table_name: null, reason: null, approver_staff_id: null, approver_name: null, amount_minor: 35_000, detail_json: JSON.stringify({ kind: 'out' }) }),
+      entry({ event_id: 'PI', action: 'petty_cash', subject_type: 'shift', subject_id: 'SH1', table_code: null, table_name: null, reason: null, approver_staff_id: null, approver_name: null, amount_minor: 100_000, detail_json: JSON.stringify({ kind: 'in' }) }),
+      entry({ event_id: 'D1', action: 'petty_cash', amount_minor: 500_000, detail_json: JSON.stringify({ kind: 'drop' }) }),
+    ];
+    const { trail } = source([{ entries: rows, next_cursor: null }]);
+    const r = await liveManager({ transport: transport({}).t, modes, trail }).moneyTrail();
+    expect(r.ok && r.data.map((x) => [x.id, x.kind, x.amount_minor, x.bill])).toEqual([['PO', 'petty_out', 35_000, null], ['PI', 'petty_in', 100_000, null], ['D1', 'drop', 500_000, 'T7']]);
   });
 
   // ⚠️ 05 v1.0.54 QA5-16 (R5-16, R5-36): QA's Money trail had neither cash drop (Rs 16,791, Rs 20,000) nor the T14 return
@@ -462,7 +524,8 @@ describe('[05 v1.0.43 DU-23; GAPS G-4] Money trail from the 04 audit log', () =>
     const { trail } = source([{ entries: rows, next_cursor: null }]);
     const r = await liveManager({ transport: transport({}).t, modes, trail }).moneyTrail();
     expect(r.ok && r.data.map((x) => [x.id, x.kind, x.amount_minor])).toEqual(expect.arrayContaining([['D1', 'drop', 1_679_100], ['R1', 'return', 54_800]]));
-    expect(r.ok && r.data.some((x) => x.id === 'O1')).toBe(false);
+    // ⚠️ 05 v1.0.80 QA19-18: petty cash out is a trail row too (was "the drawer's own line", left out)
+    expect(r.ok && r.data.find((x) => x.id === 'O1')?.kind).toBe('petty_out');
   });
 
   it('05 v1.0.46 DU-43 (R2-1): the hub’s reason codes are i18n label keys (desk key, else the shared billing / audit label), never the raw code', async () => {
@@ -747,11 +810,64 @@ describe('[05 v1.0.50 QD-4, R3-9 F10] Today so far: "Card" = card methods only; 
   });
 });
 
+// ⚠️ 05 v1.0.74 QA16-8 (MAJOR): Today so far read "Voids · 0 / Rs 0" while the DR and the Money trail had T2's Rs 160
+describe('[05 v1.0.74 QA16-8] Today so far counts a held round removed at pay under Voids', () => {
+  it('voids 1 · Rs 300 + held removed 1 · Rs 160 → Voids 2 · Rs 460; none removed → the voids alone', async () => {
+    const read = async (over: Partial<ReportDocInput>) => {
+      const r = await liveManager({ transport: transport({ '/queries/x-report': X(over), '/queries/open-bills': { bills: [], as_of_seq: 1 } }).t, modes }).today();
+      if (!r.ok) throw new Error('read');
+      return r.data.voids;
+    };
+    const voids = [{ disposition: 'wastage', count: 1, value_minor: 30_000 }];
+    expect(await read({ voids, held_removed: { count: 1, value_minor: 16_000 } })).toEqual({ count: 2, value_minor: 46_000 });
+    expect(await read({ voids: [], held_removed: { count: 1, value_minor: 16_000 } })).toEqual({ count: 1, value_minor: 16_000 });
+    expect(await read({ voids })).toEqual({ count: 1, value_minor: 30_000 });
+  });
+});
+
 describe('[05 v1.0.68 QA11 NIT] a request card never says its reason twice', () => {
   it('"Return · Token 7 · give back Rs 300 · Cold" titles the card "Return · Token 7 · give back Rs 300" (the Reason row says Cold)', async () => {
     const { withoutReason } = await import('./devices-live');
     expect(withoutReason('Return · Token 7 · give back Rs 300 · Cold', 'Cold')).toBe('Return · Token 7 · give back Rs 300');
     expect(withoutReason('Return · Token 7 · give back Rs 300', 'Cold')).toBe('Return · Token 7 · give back Rs 300');
     expect(withoutReason('Remove service charge', null)).toBe('Remove service charge');
+  });
+});
+
+// ⚠️ 05 v1.0.83 QA21-F2a (QA21 follow-up 2a): between a close and the next Start day the X is refused; Today so far,
+// the Manager tools figures and the day close read the LAST CLOSED business day from its day report, read-only
+describe('[05 v1.0.83 QA21-F2a] between days: the last closed business day, never empty', () => {
+  const NOT_OPEN = { ok: false, error: { kind: 'api', status: 409, code: 'BUSINESS_DAY_NOT_OPEN', details: {} } };
+  const closedDay = { day: { business_date: '2026-12-10', opened_at: 1, closed_at: 2, prev_closed_at: null, z_no: 4 } };
+  const zOf = (z_no: number, net: number): ZReportView => ({ business_date: '2026-12-10', z_no, report: report({ kind: 'z', z_no, business_date: '2026-12-10', net_after_credits_minor: net }), staff_names: {}, print: null });
+
+  it('the closed day\'s figures from its day report, marked closed (date + DR number), no open bills', async () => {
+    const tr = transport({ '/queries/x-report': NOT_OPEN, '/queries/open-bills': { bills: [], as_of_seq: 1 }, '/queries/business-day': closedDay, '/queries/z-reports': { data: { reports: [zOf(4, 77_000)] }, next_cursor: null } });
+    const r = await liveManager({ transport: tr.t, modes }).today();
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.data.closed).toEqual({ business_date: '2026-12-10', z_no: 4 });
+    expect(r.data.business_date).toBe('2026-12-10');
+    expect(r.data.bills).toBe(2);
+    expect(r.data.open).toEqual({ due_minor: 0, rows: [] });
+  });
+
+  it('two days on one date: the report of the day this business day closed (its DR number)', async () => {
+    const tr = transport({ '/queries/x-report': NOT_OPEN, '/queries/open-bills': { bills: [], as_of_seq: 1 }, '/queries/business-day': closedDay, '/queries/z-reports': { data: { reports: [zOf(3, 1), zOf(4, 2)] }, next_cursor: null } });
+    const r = await liveManager({ transport: tr.t, modes }).today();
+    expect(r.ok && r.data.closed?.z_no).toBe(4);
+  });
+
+  it('no business day ever: the refusal stays (the screens show their "Start day" state)', async () => {
+    const tr = transport({ '/queries/x-report': NOT_OPEN, '/queries/open-bills': { bills: [], as_of_seq: 1 }, '/queries/business-day': { day: null } });
+    const r = await liveManager({ transport: tr.t, modes }).today();
+    expect(r.ok).toBe(false);
+  });
+
+  it('an open day: the X as before, no closed mark and no business-day read', async () => {
+    const tr = transport({ '/queries/x-report': { report: report(), staff_names: {} }, '/queries/open-bills': { bills: [], as_of_seq: 1 } });
+    const r = await liveManager({ transport: tr.t, modes }).today();
+    expect(r.ok && r.data.closed).toBeUndefined();
+    expect(tr.query.mock.calls.map((c) => c[0])).not.toContain('/queries/business-day');
   });
 });

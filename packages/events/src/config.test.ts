@@ -579,8 +579,10 @@ describe('BranchConfigSnapshotSchemaV4', () => {
     // 03b A-1 (01a v2.4): + the two optional keys ready_window_ms, kds_offline_ms.
     // ⚠️ 01a v2.7.3 §4.3 PT-3 (STAB-5): + the optional show_part_times_to_customers.
     // ⚠️ 01a v2.7.5 §4.3 MD-5 (STAB-7): + the optional max_delay_default_ms (a snapshot key, not an EngineSettings field).
+    // ⚠️ 08c (01a row A-1): + the optional comp_reason_chip_kinds.
+    // ⚠️ 08d (01a row A-1): + the optional inventory_variance_pct_bp, inventory_variance_value_minor.
     expect(declared.sort()).toEqual(
-      [...Object.keys(EngineSettings.shape), 'table_lock_ttl_ms', ...Object.keys(V4_SETTINGS), 'ready_window_ms', 'kds_offline_ms', 'show_part_times_to_customers', 'max_delay_default_ms', 'takeaway_slip_on_send'].sort(),
+      [...Object.keys(EngineSettings.shape), 'table_lock_ttl_ms', ...Object.keys(V4_SETTINGS), 'ready_window_ms', 'kds_offline_ms', 'show_part_times_to_customers', 'max_delay_default_ms', 'takeaway_slip_on_send', 'comp_reason_chip_kinds', 'inventory_variance_pct_bp', 'inventory_variance_value_minor'].sort(),
     );
   });
 
@@ -770,7 +772,14 @@ describe('[03b §4.5 A-1] ready_window_ms, kds_offline_ms: optional V4 engine_se
   });
 
   it('[03b §4.5 A-1] HUB_ENGINE_SETTING_DEFAULTS holds the spec values exactly', () => {
-    expect(HUB_ENGINE_SETTING_DEFAULTS).toStrictEqual({ ready_window_ms: 60_000, kds_offline_ms: 30_000, takeaway_slip_on_send: true });
+    // ⚠️ 08d (01a A-1; 08 Part D S16): + the variance thresholds 300 / 50 000
+    expect(HUB_ENGINE_SETTING_DEFAULTS).toStrictEqual({
+      ready_window_ms: 60_000,
+      kds_offline_ms: 30_000,
+      takeaway_slip_on_send: true,
+      inventory_variance_pct_bp: 300,
+      inventory_variance_value_minor: 50_000,
+    });
     expect(Object.isFrozen(HUB_ENGINE_SETTING_DEFAULTS)).toBe(true);
   });
 });

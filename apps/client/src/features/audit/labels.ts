@@ -335,7 +335,8 @@ export function targetOf(e: AuditEntryView, detail: Record<string, unknown> = de
   const table = (PAYMENT_ACTIONS.has(e.action) ? bill : null) ?? e.table_name ?? e.table_code ?? bill;
   // ⚠️ 05 v1.0.50 QD-13 (R3-21): an advance names its recipient
   const method = PAYMENT_ACTIONS.has(e.action) ? (e.payment_mode_name ?? null) : (e.advance_staff_name ?? null);
-  const item = typeof detail['item'] === 'string' ? detail['item'] : typeof detail['device_name'] === 'string' ? detail['device_name'] : method;
+  // ⚠️ 05 v1.0.81 QA21-9: a void / removal row names its item (the hub's `item_name`): "T9 · Garlic Naan ×1"
+  const item = typeof detail['item'] === 'string' ? detail['item'] : (e.item_name ?? null) !== null ? e.item_name! : typeof detail['device_name'] === 'string' ? detail['device_name'] : method;
   const units = typeof detail['units'] === 'number' ? detail['units'] : null;
   // ⚠️ 05 v1.0.60 QA7-27 (R7-27): a name that already ends in a count ("Seekh Kabab ×6") takes its units in front —
   // "1 × Seekh Kabab ×6", never "Seekh Kabab ×6 ×1"

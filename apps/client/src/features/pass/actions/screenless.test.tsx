@@ -7,6 +7,7 @@ import { createLiveBus } from '../../staff/shell/live';
 import type { PointLine, PointStation, PointViewBody } from '../contracts';
 import { passLiveOf } from '../live';
 import { PassScreen } from '../PassScreen';
+import { UNDO_TAP_GUARD_MS } from './ScreenlessActions';
 
 // 03b v1.0.8 §3.2, §3.4 (Q-45; P3, frame 03b-C10–C13 / B13 PassCards): a station without a kitchen screen
 // (`stations[].screenless`, HK2) is run from the Pass: Start / Done on its waiting lines, Done on its cooking lines,
@@ -90,6 +91,114 @@ const salad = () => m.container.querySelector('.pl[data-id="SALAD"]')!;
 const actsOf = (id: string) => [...(m.container.querySelector(`.pl[data-id="${id}"] .pl__ia`)?.querySelectorAll('button') ?? [])].map((b) => b.querySelector('.sr')?.textContent ?? b.textContent); // v1.0.17: icon buttons, their words for screen readers
 
 describe('[03b Q-45] screenless lines on the Pass', () => {
+  // ⚠️ 03b v1.0.32 KQ17-2 (QA17-3, lead ruling 9 Dec): Done on a line whose ticket is not on paper at a printing station
+  // asks "Not printed yet · the cook may not know about this · Mark done anyway?" — Cancel (the default) sends nothing
+  it('[03b v1.0.32 KQ17-2] QA17-3: Done on a not-printed line of a printing station asks first; Cancel sends nothing; "Mark done anyway" sends DoneItem; a printed line never asks', async () => {
+    const view: PointViewBody = {
+      point_id: 'PT',
+      stations: [st('BBQ', true)],
+      takeovers: [],
+      orders: [{ order_id: 'O1', identifier: { kind: 'table', label: 'T3' }, placed_at: 0, ready: null, lines: [line('TIKKA', 'BBQ', 'cooking'), line('SEEKH', 'BBQ', 'cooking')] }],
+    };
+    const s = shellWith(view, { DoneItem: [{ ok: true, data: { done: ['TIKKA'] } }, { ok: true, data: { done: ['SEEKH'] } }] });
+    s.live.frame({ type: 'catch_up', as_of_seq: 1, state: { point_view: view, kds_printed: { order_item_ids: ['SEEKH'], printing: ['BBQ'], printer_only: ['BBQ'] } } });
+    show(s);
+    const tikka = () => m.container.querySelector('.pl[data-id="TIKKA"]')!;
+    m.click(m.button('Done', tikka()));
+    await flush();
+    const dlg = () => document.querySelector('.dlg.pass-confirm');
+    expect(dlg()?.textContent).toContain('Not printed yet');
+    expect(dlg()?.textContent).toContain('The cook may not know about this. Mark done anyway?');
+    expect(document.activeElement?.getAttribute('data-confirm')).toBe('cancel'); // Cancel is the default
+    m.click(dlg()!.querySelector<HTMLButtonElement>('[data-confirm="cancel"]')!);
+    await flush();
+    expect(dlg()).toBeNull();
+    expect(s.sent).toEqual([]);
+    m.click(m.button('Done', tikka()));
+    await flush();
+    m.click(dlg()!.querySelector<HTMLButtonElement>('[data-confirm="ok"]')!);
+    await flush();
+    expect(s.sent.map((c) => [c.type, c.payload])).toEqual([['DoneItem', { order_item_id: 'TIKKA' }]]);
+    // its ticket printed: Done at once
+    m.click(m.button('Done', m.container.querySelector('.pl[data-id="SEEKH"]')!));
+    await flush();
+    expect(dlg()).toBeNull();
+    expect(s.sent.map((c) => [c.type, c.payload])).toEqual([['DoneItem', { order_item_id: 'TIKKA' }], ['DoneItem', { order_item_id: 'SEEKH' }]]);
+  });
+
+  // ⚠️ 03b v1.0.33 KQ18-4 (QA18-4, lead 10 Dec): T6's 2 × Paye at the Handi (printer only, not fired, "Prints when
+  // started") — Done never offers "Not printed yet · Mark done anyway?" (then refused "Tap Start first"); Start / Done
+  // answered "not fired" become "Due 1:38 · Start now?", whose confirm sends StartItem { early: true }
+  it('[03b v1.0.33 KQ18-4] QA18-4: an unfired line offers "Due 1:38 · Start now?" (never the print guard, never a refused action); Start now fires it', async () => {
+    const paye = { ...line('PAYE', 'HANDI', 'added'), fired_at: null };
+    const view: PointViewBody = {
+      point_id: 'PT',
+      stations: [st('HANDI', true)],
+      takeovers: [],
+      orders: [{ order_id: 'O1', identifier: { kind: 'table', label: 'T6' }, placed_at: 0, ready: null, lines: [paye] }],
+    };
+    const due_at = Date.UTC(2026, 11, 10, 1, 38);
+    const notFired = (): HubResult<never> => ({ ok: false, error: { kind: 'api', status: 409, code: 'ITEM_WRONG_STAGE', details: { order_item_id: 'PAYE', stage: 'added', fired: false, due_at } } });
+    const s = shellWith(view, { DoneItem: [notFired()], StartItem: [notFired(), { ok: true, data: { started: ['PAYE'] } }] });
+    s.live.frame({ type: 'catch_up', as_of_seq: 1, state: { point_view: view, kds_printed: { order_item_ids: [], printing: ['HANDI'], printer_only: ['HANDI'] } } });
+    show(s);
+    const row = () => m.container.querySelector('.pl[data-id="PAYE"]')!;
+    const dlg = () => document.querySelector('.dlg.pass-confirm');
+    // Done: no "Not printed yet" (nothing fired), the hub says not fired → Start now?
+    m.click(m.button('Done', row()));
+    await flush();
+    expect(dlg()?.textContent).not.toContain('Not printed yet');
+    expect(dlg()?.textContent).toContain('Due 1:38 AM · Start now?');
+    expect(m.container.querySelector('.pc__msg')).toBeNull(); // never "Tap Start first" / "Not due yet"
+    m.click(dlg()!.querySelector<HTMLButtonElement>('[data-confirm="cancel"]')!);
+    await flush();
+    expect(dlg()).toBeNull();
+    // Start: the same question; its confirm fires it now (early)
+    m.click(m.button('Start', row()));
+    await flush();
+    expect(dlg()?.textContent).toContain('Due 1:38 AM · Start now?');
+    expect(dlg()?.textContent).toContain('It fires now: its ticket prints and the cook starts it.');
+    m.click(dlg()!.querySelector<HTMLButtonElement>('[data-confirm="ok"]')!);
+    await flush();
+    expect(s.sent.map((c) => [c.type, c.payload])).toEqual([
+      ['DoneItem', { order_item_id: 'PAYE' }],
+      ['StartItem', { order_item_id: 'PAYE' }],
+      ['StartItem', { order_item_id: 'PAYE', early: true }],
+    ]);
+    expect(m.container.querySelector('.pc__msg')).toBeNull();
+    // fired (the FireDispatched frame): a Done on it now gets the print guard as any fired, unprinted line
+    s.live.frame({ type: 'event', seq: 2, event: { event_id: 'E2', event_type: 'FireDispatched', schema_version: 1, payload: { station_id: 'HANDI', order_item_ids: ['PAYE'], reason: 'pulled' } } });
+    await flush();
+    m.click(m.button('Done', row()));
+    await flush();
+    expect(dlg()?.textContent).toContain('Not printed yet');
+  });
+
+  // ⚠️ 03b v1.0.33 KQ18-5 (QA18-5): the T6 card kept "Not due yet" from 1:28 until 1:52, after every line had printed,
+  // started and been marked done. A card's error / notice clears when its lines' state changes.
+  it('[03b v1.0.33 KQ18-5] QA18-5: "Not due yet" clears when the line starts elsewhere; a refusal on an unchanged line stays', async () => {
+    const view: PointViewBody = {
+      point_id: 'PT',
+      stations: [st('KARAHI')],
+      takeovers: [],
+      orders: [{ order_id: 'O1', identifier: { kind: 'table', label: 'T6' }, placed_at: 0, ready: null, lines: [line('KARAHI', 'KARAHI', 'added')] }],
+    };
+    const s = shellWith(view, { StartItem: [wrongStage('added'), wrongStage('added')] });
+    show(s);
+    const msg = () => m.container.querySelector('.pc__msg')?.textContent ?? null;
+    m.click(m.button('Start', m.container.querySelector<HTMLElement>('.pl[data-id="KARAHI"]')!));
+    await flush();
+    expect(msg()).toBe('Not due yet');
+    // an unrelated frame (no change to the card's lines) keeps it
+    s.live.frame({ type: 'event', seq: 2, event: { event_id: 'E2', event_type: 'ItemStarted', schema_version: 1, payload: { order_item_id: 'ELSEWHERE' } } });
+    await flush();
+    expect(msg()).toBe('Not due yet');
+    // the cook starts it on the Karahi KDS → the card's line changed → the old error goes
+    s.live.frame({ type: 'event', seq: 3, event: { event_id: 'E3', event_type: 'ItemStarted', schema_version: 1, payload: { order_item_id: 'KARAHI' } } });
+    await flush();
+    expect(msg()).toBeNull();
+  });
+
   // ⚠️ 03b v1.0.10 (STAB-3, #81): Start / Done on every station's lines, not only screenless ones
   it('[03b Q-45, #81] Start / Done (and Undo) on lines of every station; "Not due yet" for a line not fired', async () => {
     const view: PointViewBody = {
@@ -128,6 +237,12 @@ describe('[03b Q-45] screenless lines on the Pass', () => {
     s.live.frame({ type: 'event', seq: 3, event: { event_id: 'E3', event_type: 'ItemDone', schema_version: 1, payload: { order_item_id: 'SALAD' } } });
     await flush();
     expect(actsOf('SALAD')).toEqual(['Undo 0:30']);
+    // ⚠️ 03b v1.0.34 KQ19-10 (QA19-10): a tap on the Undo that just appeared in Done's place (the second tap of a
+    // double tap) is ignored for 1 s — Done stays done
+    m.click(m.button('Undo', salad()));
+    await flush();
+    expect(s.sent.map((c) => c.type)).toEqual(['StartItem', 'StartItem', 'DoneItem']);
+    s.at(1_000_000 + UNDO_TAP_GUARD_MS);
     m.click(m.button('Undo', salad()));
     await flush();
     expect(s.sent.map((c) => c.type)).toEqual(['StartItem', 'StartItem', 'DoneItem', 'UndoDone']);

@@ -129,6 +129,7 @@ type OrderRow = LineRow & {
   billed_at: number | null;
   held: number;
   held_after: string | null;
+  fired_at_pay: number; // ⚠️ 05 v1.0.77 QA17-F1
   held_removed: number | null;
   day_closed_at: number | null;
   sent_after_reconnect: number;
@@ -137,10 +138,19 @@ type OrderRow = LineRow & {
 };
 
 /**
+ * ⚠️ 05 v1.0.77 QA17-F1: a round fired by a payment (the paid fire clears `held`, orders
+ * projection) — it was held (OrderHeld) and never sent by hand (no HeldOrderSent), and reads `held = 0`. Read from the
+ * order's own events (events_stream; no column, no migration), inside the same statement.
+ */
+export const HELD_FIRED_AT_PAY_SQL = `(o.held = 0
+   AND EXISTS (SELECT 1 FROM events e WHERE e.stream_type = 'order' AND e.stream_id = o.order_id AND e.event_type = 'OrderHeld')
+   AND NOT EXISTS (SELECT 1 FROM events e WHERE e.stream_type = 'order' AND e.stream_id = o.order_id AND e.event_type = 'HeldOrderSent'))`;
+
+/**
  * ⚠️ 02b v1.0.45 DN-B38 (QA2 D2-7): a held order's OrderHeld `after` ('karahi' for the chained naan round), read from the
  * event itself (events_stream; no column, no migration), only for a held order; inside the same statement.
  */
-export const HELD_AFTER_SQL = `(CASE WHEN o.held = 1 THEN (SELECT json_extract(e.payload, '$.after') FROM events e
+export const HELD_AFTER_SQL = `(CASE WHEN o.held = 1 OR ${HELD_FIRED_AT_PAY_SQL} THEN (SELECT json_extract(e.payload, '$.after') FROM events e
    WHERE e.stream_type = 'order' AND e.stream_id = o.order_id AND e.event_type = 'OrderHeld' ORDER BY e.seq DESC LIMIT 1) END)`;
 
 /**
@@ -148,7 +158,7 @@ export const HELD_AFTER_SQL = `(CASE WHEN o.held = 1 THEN (SELECT json_extract(e
  * audit-only `HeldLinesRemoved` on the seating's bill streams; its top-level lines only), only for a held order; inside
  * the same statement (events_stream index per bill; no column, no migration).
  */
-export const HELD_REMOVED_SQL = `(CASE WHEN o.held = 1 THEN (SELECT SUM(json_extract(j.value, '$.units'))
+export const HELD_REMOVED_SQL = `(CASE WHEN o.held = 1 OR ${HELD_FIRED_AT_PAY_SQL} THEN (SELECT SUM(json_extract(j.value, '$.units'))
    FROM bills b JOIN events e ON e.stream_type = 'bill' AND e.stream_id = b.bill_id AND e.event_type = 'HeldLinesRemoved'
    JOIN json_each(e.payload, '$.lines') j
    JOIN order_lines hl ON hl.order_item_id = json_extract(j.value, '$.order_item_id') AND hl.parent_order_item_id IS NULL
@@ -164,7 +174,7 @@ export const ordersOf: OrdersOf = (db: Database.Database, seating_id: string) =>
       `SELECT o.order_id, o.order_type, o.table_key, o.business_date, o.token, o.car_number, o.car_type, o.order_note,
               o.placed_by, o.placed_at, o.follow_up, o.cancelled_at, o.billed_at, o.held, o.day_closed_at,
               o.sent_after_reconnect, o.phone IS NOT NULL AS has_phone, o.ready_at_ms,
-              ${HELD_AFTER_SQL} AS held_after, ${HELD_REMOVED_SQL} AS held_removed,
+              ${HELD_AFTER_SQL} AS held_after, ${HELD_FIRED_AT_PAY_SQL} AS fired_at_pay, ${HELD_REMOVED_SQL} AS held_removed,
               ${LINE_COLUMNS}
          FROM seating_orders so
          JOIN orders o ON o.order_id = so.order_id
@@ -210,10 +220,11 @@ export const ordersOf: OrdersOf = (db: Database.Database, seating_id: string) =>
   return out;
 };
 
-/** ⚠️ 02b v1.0.46 DN-B49 (QA12-6): the one rule — a held round (orders.held = 1) whose bill closed was fired by Paid
- *  (a round sent by hand has held = 0, HeldOrderSent); its naan-after-karahi mark is the OrderHeld.after already read */
-export function heldPaid(r: { held: number; billed_at: number | null; held_after: string | null }): 'after_karahi' | 'plain' | null {
-  if (r.held !== 1 || r.billed_at === null) return null;
+/** ⚠️ 02b v1.0.46 DN-B49 (QA12-6): the one rule — a held round fired by a payment (⚠️ 05 v1.0.77 QA17-F1: the paid
+ *  fire clears `held`, `fired_at_pay` = HELD_FIRED_AT_PAY_SQL; a projection folded before it keeps held = 1 and billed);
+ *  a round sent by hand has HeldOrderSent; its naan-after-karahi mark is the OrderHeld.after already read */
+export function heldPaid(r: { held: number; billed_at: number | null; held_after: string | null; fired_at_pay: number }): 'after_karahi' | 'plain' | null {
+  if (r.fired_at_pay !== 1 && (r.held !== 1 || r.billed_at === null)) return null;
   return r.held_after === 'karahi' ? 'after_karahi' : 'plain';
 }
 
@@ -244,7 +255,13 @@ export interface ReadOrderHead {
  * (⚠️ Changed by v1.0.13, 04 Q-19) the line's `option_quantity` (§5), so each line is a §3.4 `LedgerRef`. ⚠️ Changed by
  * 05 (row Q-1; R-7, R-17): `tax_profile_id` and `unit_price_minor` come with `LineView` (§5), still 1 statement.
  */
-export type ReadOrderLine = LineView & { zone_on_hand: number | null; station_id: string | null; option_quantity: number | null };
+export type ReadOrderLine = LineView & {
+  zone_on_hand: number | null;
+  station_id: string | null;
+  option_quantity: number | null;
+  /** ⚠️ 02b QA19-7: the line's kitchen ticket printed (an acked, uncancelled kitchen / reprint job of its ticket), same statement */
+  ticket_printed: boolean;
+};
 
 // One statement: the order, its seating (02a, P-1c) with its tables (aggregate ORDER BY inside, SQLite ≥ 3.44), and its
 // lines with the zone count of each zone line.
@@ -256,7 +273,10 @@ const READ_ORDER = `SELECT o.order_id, o.order_type, o.placed_by, o.billed_at, o
        l.units, l.comped_units, l.removed_units, l.voided_units, l.returned_units, l.refundable_minor, l.comp_minor,
        l.comp_voided_minor, l.removed_minor, l.refund_minor, l.line_total_minor, l.return_of, l.served_from_zone_id,
        l.added_at, l.served_at, l.served_source, l.is_food, l.kitchen_note, l.options_json, l.station_id, l.option_quantity, l.tax_profile_id,
-       l.unit_price_minor, l.part_of, zs.on_hand AS zone_on_hand
+       l.unit_price_minor, l.part_of, zs.on_hand AS zone_on_hand,
+       EXISTS (SELECT 1 FROM ticket_lines tl JOIN print_jobs pj ON pj.ticket_id = tl.ticket_id
+                WHERE tl.order_item_id = l.order_item_id AND pj.kind IN ('kitchen', 'reprint')
+                  AND pj.acked_at IS NOT NULL AND pj.cancelled_at IS NULL) AS ticket_printed
   FROM orders o
   LEFT JOIN seating_orders so ON so.order_id = o.order_id
   LEFT JOIN seatings s ON s.seating_id = so.seating_id
@@ -267,8 +287,8 @@ const READ_ORDER = `SELECT o.order_id, o.order_type, o.placed_by, o.billed_at, o
 
 type ReadOrderRow = Omit<ReadOrderHead, 'table_ids'> & { table_ids_json: string | null } & Omit<
     ReadOrderLine,
-    'order_id' | 'live_units' | 'billed_minor' | 'zone_served' | 'is_food' | 'order_item_id' | 'options'
-  > & { order_item_id: string | null; is_food: number; options_json: string | null };
+    'order_id' | 'live_units' | 'billed_minor' | 'zone_served' | 'is_food' | 'order_item_id' | 'options' | 'ticket_printed'
+  > & { order_item_id: string | null; is_food: number; options_json: string | null; ticket_printed: number };
 
 /**
  * 02b §4.2 (04 row Q-2; G-14, G-16): the order head and its lines, 1 statement, through `ctx.tx.db`; throws
@@ -321,6 +341,7 @@ export function readOrder(ctx: CommandCtx, order_id: string): { order: ReadOrder
       zone_on_hand: r.zone_on_hand,
       station_id: r.station_id,
       option_quantity: r.option_quantity,
+      ticket_printed: r.ticket_printed === 1,
     }));
   // §3.4 billed_minor (the ledger's rule; a deal from its parts)
   for (const l of lines) l.billed_minor = billedMinor(l, l.line_kind === 'deal' ? lines.filter((p) => p.parent_order_item_id === l.order_item_id && p.line_kind === 'deal_part') : []);

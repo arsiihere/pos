@@ -108,3 +108,6 @@
 .pu .ql__ic .ico { width: 24px; height: 24px; }
 /* ⚠️ 02b v1.0.45 DN-B42 (QA2 D2-5): "table changed" has its way out in the message (Back to the floor / Open T1's order) */
 .pu .cart__msg .cart__acts { display: flex; flex-wrap: wrap; gap: 8px; margin-inline-start: auto; }
+
+/* ⚠️ 02b v1.0.54 DN-B66 (QA18-17): the Sent dialog's "From the counter" head row spans the row — in the .sl grid's 40 px first column it wrapped one word per line */
+.sl.sl--h > b { grid-column: 1 / -1; white-space: nowrap; }

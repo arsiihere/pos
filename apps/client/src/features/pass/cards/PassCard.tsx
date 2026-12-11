@@ -54,7 +54,7 @@ export interface PassCardProps {
   utcOffsetMs: number;
   /** the socket is up; every button is off when not */
   up: boolean;
-  /** P3: the Ready band and the card's messages, between the lines and the footer */
+  /** P3: the Ready band and the card's messages; ⚠️ 03b v1.0.35 KQ21-15: in a reserved slot under the footer */
   band?: ReactNode;
   /** P3: Ready to serve / Hand over, in the footer before the slot actions */
   buttons?: ReactNode[];
@@ -197,7 +197,8 @@ export function PassCard({ order, stations, pointId, utcOffsetMs, up, band, butt
               </b>
             )}
             {/* ⚠️ 03b v1.0.23 KQ1-3 (D1-3): a round the guest already paid for shows PAID */}
-            {order.lines.some((l) => l.paid === true) && <b className="pc__next pc__paid">{t('pass.paid')}</b>}
+            {/* ⚠️ 03b v1.0.31 KQ16-2 (QA16-21): and every card whose order is billed (paid), not only paid-first rounds */}
+            {(order.paid === true || order.lines.some((l) => l.paid === true)) && <b className="pc__next pc__paid">{t('pass.paid')}</b>}
             <span className="pc__ms">
               {readyBy !== null && (
                 <span className="pc__m" {...(readyPlanned ? { 'data-planned': '' } : {})}>
@@ -279,7 +280,6 @@ export function PassCard({ order, stations, pointId, utcOffsetMs, up, band, butt
         ]}
         {total > FOLD_AFTER && <div className="pc__more">{fill(t('pass.more_lines'), { n: String(total - SHOWN) })}</div>}
       </div>
-      {band}
       {footer && (
         <div className={buttons.length <= 1 ? 'pc__f pc__f--1' : 'pc__f'}>
           {buttons}
@@ -295,6 +295,9 @@ export function PassCard({ order, stations, pointId, utcOffsetMs, up, band, butt
           ))}
         </div>
       )}
+      {/* ⚠️ 03b v1.0.35 KQ21-15 (QA21-15): the Ready band and the card's notes in a slot UNDER the buttons — a line that
+          appears never moves its card's buttons (another card's: the tap hold) */}
+      <div className="pc__slot">{band}</div>
     </article>
   );
 }

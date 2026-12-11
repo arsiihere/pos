@@ -327,7 +327,7 @@ describe('[08b §5.3, B15] snapshot inventory key', () => {
 
     // (b) active items, every kind, by stock_item_id in code-point order
     const active = (
-      await sql(`SELECT stock_item_id, kind, name, code, stock_unit, cost_category, is_a_item FROM stock_items WHERE tenant_id = $1 AND archived_at IS NULL`)
+      await sql(`SELECT stock_item_id, kind, name, code, stock_unit, cost_category, is_a_item, must_weigh_on_receipt, track_piece_count FROM stock_items WHERE tenant_id = $1 AND archived_at IS NULL`) // [08d cl1] + 0029's two fields
     ).rows.sort((a, b) => byCodePoint(a.stock_item_id, b.stock_item_id));
     expect(key.items).toEqual(active);
     expect(key.items.map((i) => i.stock_item_id)).not.toContain(gone);
@@ -339,6 +339,8 @@ describe('[08b §5.3, B15] snapshot inventory key', () => {
       stock_unit: 'g',
       cost_category: 'food',
       is_a_item: true,
+      must_weigh_on_receipt: false, // [08d cl1] 0029 defaults
+      track_piece_count: false,
     });
 
     // (d) units: the latest per name in the item's current base; factors as strings (m-16)
@@ -447,20 +449,20 @@ describe('[08b §5.3, B15] snapshot inventory key', () => {
     expect(line[0]).toMatchObject({ msg: 'inventory_key_invalid', branch_id: lakeCity(), issues: [`prices.${index}.created_at`] });
   });
 
-  it('[08b #25] builder ≤ 28; sync config-only ≤ 33, with directory ≤ 40 (01a A-4, 01b B-x)', async () => {
+  it('[08b #25] builder ≤ 29; sync config-only ≤ 34, with directory ≤ 41 (01a A-4, 01b B-x; [08c A-2] + 1 meal_people)', async () => {
     await seedRecipes();
     const { statements } = await buildCounted();
-    expect(statements).toBe(28); // 23 + 5 (items, units, prices, yields, versions with lines)
-    expect(statements).toBeLessThanOrEqual(28);
+    expect(statements).toBe(29); // 23 + 5 (items, units, prices, yields, versions with lines); [08c A-2] + 1 meal_people
+    expect(statements).toBeLessThanOrEqual(29);
     const v = await versions();
     const configOnly = await poll(v.config - 1, v.directory);
     expect(configOnly.statusCode).toBe(200);
     expect(configOnly.json().data.config.snapshot.inventory.recipes.length).toBeGreaterThan(0);
-    expect(counter.count).toBeLessThanOrEqual(33);
+    expect(counter.count).toBeLessThanOrEqual(34); // [08c A-2] + 1 meal_people
     const both = await poll(v.config - 1, v.directory - 1);
     expect(both.statusCode).toBe(200);
     expect(both.json().data.directory).not.toBeNull();
-    expect(counter.count).toBeLessThanOrEqual(40);
+    expect(counter.count).toBeLessThanOrEqual(41); // [08c A-2] + 1 meal_people
   });
 
   it('[08b #27] hash stability (M-2): two builds of one config_version, the second after a market rate\'s valid_until_at, have equal hashes', async () => {
@@ -568,9 +570,17 @@ describe('[08b §5.3, B15] snapshot inventory key', () => {
         if (statSync(path).isDirectory()) return name === 'node_modules' ? [] : files(path);
         return /\.(ts|tsx)$/.test(name) ? [path] : [];
       });
-    const readers = [...files(join(root, 'apps/hub/src')), ...files(join(root, 'packages/engine/src'))].filter((path) =>
-      /\binventory\b|InventorySnapshot|InventoryElementsLenient|buildCostInputs|costing/.test(readFileSync(path, 'utf8')),
-    );
+    // ⚠️ 08c (08 v1.4 Part C C8; Part B M-5 "used … lazily by 08c"): 08c's hub module `apps/hub/src/inventory/` is the one
+    // hub reader of the key (CostInputs memo, costLines), and the boot / server lines that register it import from it.
+    // Part B test 28 ("no hub projection reads the key") still holds: every other hub file and the whole engine stay clean.
+    const hubInventory = join(root, 'apps/hub/src/inventory');
+    const readers = [...files(join(root, 'apps/hub/src')), ...files(join(root, 'packages/engine/src'))]
+      .filter((path) => !path.startsWith(hubInventory))
+      .filter((path) =>
+        /\binventory\b|InventorySnapshot|InventoryElementsLenient|buildCostInputs|costing/.test(
+          readFileSync(path, 'utf8').replace(/^import [^;]*from '\.{1,2}\/(?:[\w-]+\/)*inventory\/[^']*';$/gm, ''),
+        ),
+      );
     expect(readers).toEqual([]);
   });
 });
@@ -610,9 +620,12 @@ describe('[08b #33, A-6] release: the pre-migration version gets the inventory k
     if (result.kind !== 'ok') return;
     const snapshot = result.data.config!.snapshot as { config_version: number; inventory: InventorySnapshot };
     // The full migration folder includes the every-branch bumps from 0019, 0021 and 0027 (01a v2.15 CS-2).
-    expect(snapshot.config_version).toBe(pre + 3);
+    // 0028 (08c C§5.2) bumps every branch once more. [08c §5.2 release bump]
+    // 0029 (08d D§5.1) bumps every branch once more. [08d §5.1 release bump]
+    expect(snapshot.config_version).toBe(pre + 5);
     expect(InventorySnapshotSchema.parse(snapshot.inventory)).toEqual({
-      items: [{ stock_item_id: 's2', kind: 'ingredient', name: 'Beef', code: null, stock_unit: 'g', cost_category: 'food', is_a_item: false }],
+      // [08d #32] after 0029 the hub receives the new body: items carry the two receiving fields (0029 defaults)
+      items: [{ stock_item_id: 's2', kind: 'ingredient', name: 'Beef', code: null, stock_unit: 'g', cost_category: 'food', is_a_item: false, must_weigh_on_receipt: false, track_piece_count: false }],
       units: [],
       prices: [],
       yields: [],

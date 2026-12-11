@@ -1,4 +1,4 @@
-import { Fragment, useContext, useEffect, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
+import { Fragment, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
 import { tokenLabel } from '../../i18n/token-label';
@@ -24,6 +24,19 @@ import { counterReady03b, escalatedWho03b } from './labels-03b';
 // They follow the stack's phone / wide variant and never show on lock text (signed in, staff shell only).
 
 export const MAX_BANNERS = 2;
+
+/**
+ * ⚠️ 01d v1.3.29 #134 (QA18-1 MAJOR, lead 10 Dec): on a phone (the manager's floor and every phone screen) the stack
+ * shows ONE card — the most urgent (urgent > action > info, newest first); the rest count into "{n} more new" (→ Inbox).
+ * For 1 s after a tap anywhere on the page the stack keeps exactly the cards it showed at the tap (no new card, no swap,
+ * no reorder): a new arrival counts into "{n} more new" until then, so Open hits what the finger aimed at. The "more"
+ * bar's room is kept under the card while one shows (an empty bar is invisible), so a first "1 more new" moves nothing.
+ */
+export const TAP_HOLD_MS = 1_000;
+
+const RANK: Record<string, number> = { urgent: 0, action: 1 };
+const byUrgency = (a: AlertRow, b: AlertRow) =>
+  (RANK[a.family] ?? 2) - (RANK[b.family] ?? 2) || b.raised_at - a.raised_at || (a.alert_id < b.alert_id ? 1 : -1);
 
 const SLIP_KIND = 'slip_warning';
 const NO_BOOK = { subscribe: () => () => {}, version: () => 0 };
@@ -53,40 +66,102 @@ export function slipFacts(row: AlertRow, book: Pick<TokenBook, 'get'> | null): {
  * ⚠️ 01d v1.3.11 §8.1 B01 (owner 2026-11-29 QA-R4, UX-8): on the takeaway screen the stack never covers the menu tiles —
  * while it shows, the menu leaves room under its tiles as deep as the stack reaches into it (its box measured on every
  * render and resize), so the tile area ends above the stack.
+ * ⚠️ 01d v1.3.27 #132 (board G-6, lead 9 Dec): the room is the same whatever room is set now — the menu is measured
+ * WITHOUT it, in the same synchronous pass that writes it (no paint in between). It used to subtract the room it had set
+ * from a menu of fixed height, so each write fed back through the resize observer: room on, room off, every other frame
+ * (tiles under the banner ~half the time until the banner hid itself).
  */
-function useMenuRoom(stack: { current: HTMLDivElement | null }, on: boolean, count: number): void {
+/**
+ * ⚠️ 01d v1.3.28 #133 (QA17 G-6 follow-up): the same room on the dine floor and the dine order screen — the stack sits in
+ * the right-hand column (CSS, pulse-dine.css) and that column's content starts below it (room at its top).
+ */
+const ROOMS: ReadonlyArray<{ sel: string; edge: 'top' | 'bottom' }> = [
+  { sel: '.osc--tk .menu', edge: 'bottom' },
+  { sel: 'main.dn-floor:not(.dn-floor--p) .dn-side', edge: 'top' },
+  { sel: '.osc:not(.osc--tk) > .cart', edge: 'top' },
+  // ⚠️ 03b v1.0.34 KQ19-9 (QA19-9): the Pass — the stack at its bottom, room under the cards (the grid never re-flows)
+  { sel: 'main.pass .pscroll', edge: 'bottom' },
+];
+
+/**
+ * ⚠️ 01d v1.3.28 #133 (6) (QA-R3 takeaway check, lead 9 Dec): the takeaway stack sits at the screen's bottom and its menu
+ * leaves room under the tiles (#132); above the tiles the item search and the category chips stay clear. Two cards and
+ * the "more" bar on a short tablet menu (a warning strip above it) reach the chips — then one card fewer is shown and
+ * the hidden one counts into "{n} more new" (the Inbox lists it). Measured in the commit, before the frame paints.
+ */
+const TK_GUARDS = ['.osc--tk .tk-ksearch .search', '.osc--tk .menu .pills'];
+
+function tooTall(stack: HTMLElement): boolean {
+  const a = stack.getBoundingClientRect();
+  for (const sel of TK_GUARDS) {
+    const g = document.querySelector(sel);
+    if (g === null) continue;
+    const b = g.getBoundingClientRect();
+    if (b.width > 0 && a.left < b.right && a.right > b.left && a.top < b.bottom + 8 && a.bottom > b.top) return true;
+  }
+  return false;
+}
+
+function useMenuRoom(stack: { current: HTMLDivElement | null }, on: boolean, shown: string, onTooTall: () => void): void {
+  // the screen under the stack (floor → order screen while a banner shows): its targets are found again
+  const route = typeof window === 'undefined' ? '' : window.location.hash.split('?')[0];
+  const refit = useRef<() => void>(() => undefined);
+  // ⚠️ 01d v1.3.28 #133: a strip above the screen (the shell's warning row) in or out moves the column under the stack in
+  // the same commit as this one — measured again on every commit (a few rects), never a frame later by the observer
+  useLayoutEffect(() => refit.current());
   useLayoutEffect(() => {
-    const menu = document.querySelector<HTMLElement>('.osc--tk .menu');
-    if (menu === null) return;
-    // measured without the room it set itself (a menu that grows with its padding would otherwise feed back), and
-    // written only when the room changes, so it never re-lays the screen out on its own
+    const rooms = ROOMS.flatMap(({ sel, edge }) => {
+      const el = document.querySelector<HTMLElement>(sel);
+      return el === null ? [] : [{ el, prop: edge === 'bottom' ? ('paddingBottom' as const) : ('paddingTop' as const), edge }];
+    });
+    if (rooms.length === 0) return;
     const fit = () => {
       const el = stack.current;
-      const set = parseFloat(menu.style.paddingBottom || '0') || 0;
-      let want = 0;
-      if (on && el !== null && el.childElementCount > 0) {
-        const a = el.getBoundingClientRect();
-        const b = menu.getBoundingClientRect();
-        const across = a.left < b.right && a.right > b.left;
-        const into = b.bottom - set - a.top;
-        if (across && into > 0 && a.top > b.top) want = Math.ceil(into) + 8;
+      const shows = on && el !== null && el.childElementCount > 0;
+      // measured with no room (restored below before anything paints), so the answer never depends on the last one
+      for (const r of rooms) r.el.style[r.prop] = '';
+      if (el !== null) el.style.top = '';
+      for (const r of rooms) {
+        let want = 0;
+        if (shows) {
+          const b = r.el.getBoundingClientRect();
+          let a = el.getBoundingClientRect();
+          const across = a.left < b.right && a.right > b.left;
+          if (r.edge === 'bottom') {
+            const into = b.bottom - a.top;
+            if (across && into > 0 && a.top > b.top) want = Math.ceil(into) + 8;
+          } else if (across && a.top < b.bottom) {
+            // ⚠️ 01d v1.3.28 #133: the column's top, under whatever bar sits above it (the floor bar wraps on a tablet)
+            const parent = (el.offsetParent ?? document.body).getBoundingClientRect();
+            el.style.top = `${Math.round(b.top - parent.top + 12)}px`;
+            a = el.getBoundingClientRect();
+            const into = a.bottom - b.top;
+            if (into > 0) want = Math.ceil(into) + 8;
+          }
+        }
+        const next = want === 0 ? '' : `${want}px`;
+        if (r.el.style[r.prop] !== next) r.el.style[r.prop] = next;
+        if (shows && r.edge === 'bottom' && tooTall(el)) onTooTall();
       }
-      if (Math.abs(want - set) > 1) menu.style.paddingBottom = want === 0 ? '' : `${want}px`;
     };
     fit();
-    // follows the stack's and the menu's sizes (a banner in or out, a resize); not every render (the clock ticks)
+    refit.current = fit;
+    // follows the stack's and the targets' sizes (a banner in or out, a resize); not every render (the clock ticks)
     const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit);
     if (ro !== null) {
       if (stack.current !== null) ro.observe(stack.current);
-      ro.observe(menu);
+      for (const r of rooms) ro.observe(r.el);
     }
     window.addEventListener('resize', fit);
     return () => {
+      refit.current = () => undefined;
       ro?.disconnect();
       window.removeEventListener('resize', fit);
-      menu.style.paddingBottom = '';
+      for (const r of rooms) r.el.style[r.prop] = '';
+      if (stack.current !== null) stack.current.style.top = '';
     };
-  }, [on, stack, count]);
+    // onTooTall is the render's own (it reads that render's cap): taken fresh through the refit on every commit
+  }, [on, stack, shown, route, onTooTall]);
 }
 
 export function Banners({
@@ -95,6 +170,7 @@ export function Banners({
   lockOnly,
   variant = 'side',
   counterScreens = [],
+  single = false,
   onOpen,
   onOpenInbox,
 }: {
@@ -106,11 +182,35 @@ export function Banners({
   variant?: 'side' | 'wide' | 'phone' | 'sheet';
   /** 02b-TK L-CLIENT-1 item 2 (03b v1.0.16 §3.5 R8): the device profile's screens; `takeaway` / `parking` = a counter */
   counterScreens?: readonly string[];
+  /** ⚠️ 01d v1.3.29 #134 (QA18-1): a phone — one card, held still for TAP_HOLD_MS after a tap */
+  single?: boolean;
   onOpen: (row: AlertRow) => void;
   onOpenInbox: () => void;
 }) {
   const stackRef = useRef<HTMLDivElement | null>(null);
-  useMenuRoom(stackRef, variant !== 'phone' && variant !== 'sheet' && !lockOnly, banners.length);
+  // ⚠️ 01d v1.3.29 #134: the keys the stack showed at the last commit, and the hold a tap starts (until, keys at the tap)
+  const lastShown = useRef<string[]>([]);
+  const hold = useRef<{ until: number; keys: string[] } | null>(null);
+  const [, setHoldTick] = useState(0);
+  useEffect(() => {
+    if (!single) return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const onDown = () => {
+      hold.current = { until: performance.now() + TAP_HOLD_MS, keys: lastShown.current };
+      if (timer !== null) clearTimeout(timer);
+      timer = setTimeout(() => {
+        timer = null;
+        hold.current = null;
+        setHoldTick((n) => n + 1);
+      }, TAP_HOLD_MS);
+    };
+    document.addEventListener('pointerdown', onDown, true);
+    return () => {
+      document.removeEventListener('pointerdown', onDown, true);
+      if (timer !== null) clearTimeout(timer);
+      hold.current = null;
+    };
+  }, [single]);
   useSyncExternalStore(pendingHandovers.subscribe, pendingHandovers.version);
   useSyncExternalStore(forceMoveNotice.subscribe, forceMoveNotice.get);
   const shell = useContext(ShellContext);
@@ -135,12 +235,29 @@ export function Banners({
   const listed = variant === 'sheet' ? shown : shown.filter((b) => b.kind !== SLIP_KIND || b === firstSlip);
   const slipsHidden = shown.length - listed.length;
   const cards = staffShell && !lockOnly ? handoverCards() : [];
-  if (listed.length === 0 && cards.length === 0) return null;
+  // ⚠️ 01d v1.3.28 #133: the room follows what the stack SHOWS (a banner in, out, or replaced), measured in the commit
+  // that draws it — never only by the observer (it runs after the frame's first rAF)
+  const shownKey = `${listed.map((b) => b.alert_id).join(',')}|${cards.length}`;
+  // ⚠️ 01d v1.3.28 #133 (6): how many cards fit above the takeaway chips, for this set of cards (a new set starts at 2)
+  const [fit, setFit] = useState<{ key: string; cap: number }>({ key: '', cap: MAX_BANNERS });
+  const cap = single ? 1 : fit.key === shownKey ? fit.cap : MAX_BANNERS;
+  const onTooTall = useCallback(() => {
+    if (cap > 1) setFit({ key: shownKey, cap: cap - 1 });
+  }, [cap, shownKey]);
+  useMenuRoom(stackRef, variant !== 'phone' && variant !== 'sheet' && !lockOnly, shownKey, onTooTall);
+  if (listed.length === 0 && cards.length === 0) {
+    lastShown.current = [];
+    return null;
+  }
   // 01d §8.1 B01 (DQ3): the store's order is the banner order (newest on top; a reminder or escalation moves a row
   // back up) and is kept exactly. A handover card (newest first) takes a free slot, or the slot of an older
   // non-urgent row; never a slot an urgent row holds. It sits above the shown rows older than it.
-  const max = variant === 'sheet' ? Number.POSITIVE_INFINITY : MAX_BANNERS;
-  const base = listed.slice(0, max);
+  const max = variant === 'sheet' ? Number.POSITIVE_INFINITY : cap;
+  // ⚠️ 01d v1.3.28 #133 (6) (lead 9 Dec): when not every row fits, the ones shown are the most urgent, newest first
+  // (urgent, then action, then the rest — as the Inbox's Open card ranks them); a hidden row is never more urgent than a
+  // shown one. They are then drawn in the store's order (DQ3).
+  const chosen = listed.length <= max ? null : new Set([...listed].sort(byUrgency).slice(0, max));
+  const base = chosen === null ? listed : listed.filter((b) => chosen.has(b));
   const taken = new Set<string>();
   const won: typeof cards = [];
   let free = max - base.length;
@@ -167,8 +284,21 @@ export function Banners({
     visible.push({ row: b });
   }
   for (const c of left) visible.push({ key: c.key, node: c.node });
+  // ⚠️ 01d v1.3.29 #134 (QA18-1): within TAP_HOLD_MS of a tap the stack shows the cards it showed at the tap (those still
+  // open), in the same order; anything else waits in "{n} more new"
+  const keyOf = (i: Item) => (i.row !== undefined ? i.row.alert_id : i.key);
+  const held = single && hold.current !== null && performance.now() < hold.current.until ? hold.current.keys : null;
+  let drawn = visible;
+  if (held !== null) {
+    const byKey = new Map<string, Item>();
+    for (const b of listed) byKey.set(b.alert_id, { row: b });
+    for (const c of cards) byKey.set(c.key, { key: c.key, node: c.node });
+    drawn = held.map((k) => byKey.get(k)).filter((i): i is Item => i !== undefined);
+  }
+  lastShown.current = drawn.map(keyOf);
+  const drawnRows = drawn.filter((i) => i.row !== undefined).length;
   // only rows the Inbox lists count into "{n} more new" (displaced and later rows); a hidden handover card waits
-  const more = listed.length - rows.length + slipsHidden;
+  const more = listed.length - drawnRows + slipsHidden;
 
   const rowNode = (b: AlertRow): ReactNode => {
     const row = lockOnly ? { ...b, card: undefined } : b;
@@ -187,7 +317,7 @@ export function Banners({
     const table = (counter === null ? chipOf(row) : tableOf(row)) ?? slip?.label ?? null;
     const cls = counter === null ? `abn c-${tone}` : `abn abn--counter c-${counter.late ? 'warn' : tone}`;
     return (
-      <div key={b.alert_id} className={`${cls}${row.family === 'info' ? ' abn--info' : ''}`} role="alert" data-alert={b.alert_id}>
+      <div key={b.alert_id} className={`${cls}${row.family === 'info' ? ' abn--info' : ''}`} role="alert" data-alert={b.alert_id} data-family={row.family}>
         <WaitRing row={row} nowMs={nowMs} size={56} />
         <div className="ac__body">
           <Tags row={row} />
@@ -215,9 +345,22 @@ export function Banners({
 
   return (
     <div ref={stackRef} className={`abns${variant === 'side' ? '' : ` abns--${variant}`}`}>
-      {visible.map((i) => (i.row !== undefined ? rowNode(i.row) : <Fragment key={i.key}>{i.node}</Fragment>))}
+      {drawn.map((i) => (i.row !== undefined ? rowNode(i.row) : <Fragment key={i.key}>{i.node}</Fragment>))}
+      {/* ⚠️ 01d v1.3.29 #134: on a phone the bar's room stays while a card shows (invisible, untouchable when empty) */}
+      {more === 0 && single && drawn.length > 0 && (
+        <div className="abn__more abn__more--room" aria-hidden="true">
+          {fill(t('alerts.more_new'), { n: '0' })}
+          <button type="button" className="btn" tabIndex={-1}>
+            <Ico name="tray" />
+            {t('alerts.open_inbox')}
+          </button>
+        </div>
+      )}
       {more > 0 && (
-        <div className="abn__more">
+        // ⚠️ 01d v1.3.28 #133 (6): the whole bar opens the Inbox (the full list): nothing hidden is lost
+        <div className="abn__more" data-more-new="" onClick={(e) => {
+          if (!(e.target as HTMLElement).closest('button')) onOpenInbox();
+        }}>
           {fill(t('alerts.more_new'), { n: String(more) })}
           <button type="button" className="btn" onClick={onOpenInbox}>
             <Ico name="tray" />

@@ -195,6 +195,8 @@ describe('08b B17 recipe in-use guards (C-11, C-14, C-15, P-2; test 22)', () => 
     expect(recipeReads()).toBe(1);
 
     // a draft line freezes nothing (it is re-resolved at publish, B6 unit_changed)
+    // [08d cl2] C-2 (G-9): an A-item's stock_unit is locked (422 a_item_unit); untick ghee so the unit change still runs
+    await cloud.pool.query(`UPDATE stock_items SET is_a_item = false WHERE tenant_id = $1 AND stock_item_id = $2`, [fx.f.tenantId, ghee]);
     for (const id of [ghee, onion]) {
       const ok = await patchStock(id, { stock_unit: 'ml' });
       expect(ok.statusCode, ok.body).toBe(200);

@@ -27,7 +27,9 @@ export function groupRows(rows: readonly DeskRow[]): RailGroups {
   const manager = rows.filter((r) => r.has_open_request);
   const yesterday = rows.filter((r) => !r.has_open_request && r.from_earlier_day === true).sort((a, b) => a.opened_at - b.opened_at);
   const rest = rows.filter((r) => !r.has_open_request && r.from_earlier_day !== true);
-  const asked = rest.filter((r) => r.asked_at !== null).sort((a, b) => a.asked_at! - b.asked_at! || a.opened_at - b.opened_at);
+  // ⚠️ 05 v1.0.81 QA21-3: an approved unpaid hand-over (the customer has the food and owes the money) leads Waiting to pay
+  const handed = (r: DeskRow) => (r.unpaid_handover === true ? 0 : 1);
+  const asked = rest.filter((r) => r.asked_at !== null).sort((a, b) => handed(a) - handed(b) || a.asked_at! - b.asked_at! || a.opened_at - b.opened_at);
   const eating = rest.filter((r) => r.asked_at === null).sort((a, b) => a.opened_at - b.opened_at);
   return { asked, manager, eating, yesterday };
 }
@@ -54,8 +56,13 @@ export function stableOrder(rows: readonly DeskRow[], memo: Map<string, { asked_
     ids.forEach((k) => seen.add(k));
     const hit = ids.find((k) => memo.has(k));
     const m = hit === undefined ? undefined : memo.get(hit)!;
-    // while the cashier is on a pay screen (`frozen`) no known row moves at all, even into another group
-    const keep = m !== undefined && (isPinned || frozen || (m.asked_at === null) === (r.asked_at === null));
+    // ⚠️ 05 v1.0.74 QA16-5 (MAJOR): an ask (or any group change) moves the row AT ONCE on every counter — the open one,
+    // the pinned one and while paying included (Counter 2 listed its open T2 under "Still eating" after Bill asked, To
+    // pay 11 against Counter 1's 12). Within its group a known row still keeps its place (QA6-20): pinned / paying rows
+    // and every other row keep their sort facts.
+    void isPinned;
+    void frozen;
+    const keep = m !== undefined && (m.asked_at === null) === (r.asked_at === null);
     const facts = keep ? { asked_at: m.asked_at, opened_at: m.opened_at, seq: m.seq ?? next++ } : { asked_at: r.asked_at, opened_at: r.opened_at, seq: m?.seq ?? next++ };
     for (const k of ids) memo.set(k, facts);
     const row = facts.asked_at === r.asked_at && facts.opened_at === r.opened_at ? r : { ...r, asked_at: facts.asked_at, opened_at: facts.opened_at };
@@ -127,7 +134,9 @@ export function searchRows(rows: readonly DeskRow[], q: string): { hits: DeskRow
   const norm = (s: string) => s.toLowerCase().replace(/\s+/g, '');
   const byId = rows.filter((r) => {
     const id = norm(r.identifier);
-    return id === query || id.includes(query) || norm(placeNumber(r.identifier)).startsWith(query) || id.replace(/^t/, '') === query || (r.place_name !== null && norm(r.place_name).startsWith(query));
+    // ⚠️ 05 v1.0.81 QA21-3: the customer name the row shows ("Hamza" finds Token 4 · Hamza); a name is letters only
+    const named = /\p{L}/u.test(query) && r.who_name != null && r.who_name.toLowerCase().split(/\s+/).some((w) => w.startsWith(query) || norm(r.who_name!).startsWith(query));
+    return id === query || id.includes(query) || norm(placeNumber(r.identifier)).startsWith(query) || id.replace(/^t/, '') === query || (r.place_name !== null && norm(r.place_name).startsWith(query)) || named;
   });
   // exact identifier first, then the rest in rail order
   byId.sort((a, b) => Number(norm(b.identifier).replace(/^t/, '') === query || norm(b.identifier) === query) - Number(norm(a.identifier).replace(/^t/, '') === query || norm(a.identifier) === query));
@@ -265,3 +274,40 @@ export function referenceOk(mode: PaymentModeRow, ref: string): boolean {
     return true; // the owner page refuses a pattern that does not compile (DB-3); never block on our side
   }
 }
+
+// ⚠️ 05 v1.0.81 QA21-1 (BLOCKER): a split bill is many receipts — every per-receipt action (the paid panel, Return an
+// item and its preview, Whole bill, Print again, the done screen) takes the receipt the cashier tapped, never the first.
+export type DeskSplit = DeskBill['splits'][number];
+
+/** The bill's receipts (closed splits with their sale invoice), in split order. */
+export const receiptsOf = (bill: Pick<DeskBill, 'splits'>): DeskSplit[] => bill.splits.filter((s) => s.invoice !== null);
+
+/** The receipt `invoice_id` names; the first receipt when it names none (an unsplit bill, an older caller). */
+export function receiptSplit(bill: Pick<DeskBill, 'splits'>, invoice_id: string | null | undefined): DeskSplit | null {
+  const all = receiptsOf(bill);
+  return all.find((s) => s.invoice!.invoice_id === invoice_id) ?? all[0] ?? null;
+}
+
+/** Units of a line left to return on a receipt (its units less those returned from it); null = the hub names no
+ *  receipt lines (an older hub: the bill's lines stand for its one receipt). */
+export function receiptLeft(s: DeskSplit | null, order_item_id: string): number | null {
+  const lines = s?.invoice?.lines;
+  if (lines === undefined) return null;
+  const l = lines.find((x) => x.order_item_id === order_item_id);
+  return l === undefined ? 0 : Math.max(0, l.units - l.returned_units);
+}
+
+/** Units of a line returned from a receipt (0 when the hub names no receipt lines). */
+export const receiptReturned = (s: DeskSplit | null, order_item_id: string): number => s?.invoice?.lines?.find((x) => x.order_item_id === order_item_id)?.returned_units ?? 0;
+
+/** The OTHER receipts where a line still has units left — an equal or amount split bills the whole line on every
+ *  receipt, each its share: returning it on one receipt gives back that receipt's share only. */
+export function sharesElsewhere(bill: Pick<DeskBill, 'splits'>, invoice_id: string, order_item_id: string): Array<{ invoice_id: string; invoice_ref: string; left: number }> {
+  return receiptsOf(bill)
+    .filter((s) => s.invoice!.invoice_id !== invoice_id)
+    .map((s) => ({ invoice_id: s.invoice!.invoice_id, invoice_ref: s.invoice!.invoice_ref, left: receiptLeft(s, order_item_id) ?? 0 }))
+    .filter((x) => x.left > 0);
+}
+
+/** The receipts with anything left to return (Whole bill on a split bill covers every one of them). */
+export const receiptsWithLeft = (bill: Pick<DeskBill, 'splits'>): DeskSplit[] => receiptsOf(bill).filter((s) => (s.invoice!.lines ?? []).some((l) => l.units - l.returned_units > 0));

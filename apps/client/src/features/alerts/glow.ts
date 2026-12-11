@@ -20,7 +20,11 @@ function stop(el: Element): void {
 
 /** The glow length in ms: the element's computed --motion-glow, else 2 000. */
 export function glowLength(el: Element): number {
-  const ms = parseFloat(getComputedStyle(el).getPropertyValue('--motion-glow'));
+  // ⚠️ 01d v1.3.31 (QA19-6): Chrome can serialize the token as seconds ("2s", a registered <time>): read the unit, or the
+  // glow lasted 2 ms on the Pass
+  const raw = getComputedStyle(el).getPropertyValue('--motion-glow').trim();
+  const n = parseFloat(raw);
+  const ms = /\ds$/.test(raw) && !/ms$/.test(raw) ? n * 1000 : n;
   return Number.isFinite(ms) && ms > 0 ? ms : FALLBACK_MS;
 }
 

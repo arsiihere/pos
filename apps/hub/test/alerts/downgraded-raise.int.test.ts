@@ -340,7 +340,7 @@ describe('[01d §3.5 G1-9d, owner Q-3 (a)] the shortcut keys on the stored right
 });
 
 describe('[05a §3.9 rule 1, 01d §4.2] no statement added', () => {
-  it('[05a §3.9 rule 1] the downgraded raise (either path) costs no added statement: approval, holders and named requests cost 51 each', async () => {
+  it('[05a §3.9 rule 1] the downgraded raise (either path) costs no added statement: approval, holders and named requests cost 52 each', async () => {
     // a second manager, MGR2 (R_MGR: a cashier's approver and an approve-void holder), signed in on a listed phone, so
     // every one of the three requests has a routed step-0 answerer: none takes the G1-9d shortcut
     const base = await voidsDirectory();
@@ -368,7 +368,10 @@ describe('[05a §3.9 rule 1, 01d §4.2] no statement added', () => {
     // like for like (step 0 sent, no shortcut on any of them), the stored right changes no statement: the socket lists
     // and the profile map are memory. Each VoidItems request command costs the same, statement for statement.
     expect(types).toEqual([['AlertRaised', 'AttemptSent'], ['AlertRaised', 'AttemptSent'], ['AlertRaised', 'AttemptSent']]);
-    expect([approval, holders, named]).toEqual([51, 51, 51]);
+    // [08c k1] +1: the `sale_cost` checkpoint UPDATE (08 Part C §5.1, C19 / OQ-11 (a); 00 M48, one per registered projection per append)
+    // ⚠️ +1 since 02a v1.1.25 DN-78, the `table_ordering` checkpoint (one per registered projection per append, 00 M48)
+    // [08d sync] +1 inventory checkpoint UPDATE on top of 08c's table_ordering +1 (Dp-13, 08c AD-35 pattern; AD-12, AD-40)
+    expect([approval, holders, named]).toEqual([54, 54, 54]);
   });
 });
 

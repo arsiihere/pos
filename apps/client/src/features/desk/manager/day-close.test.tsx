@@ -206,6 +206,15 @@ describe('[05 v1.0.43 DU-24; D-14] every blocker at once (frame DayCloseChecklis
     expect(data.calls).toEqual([{ kind: 'RecordCardSettlement', payload: { mode_id: 'card_hbl', typed_total_minor: 284_600 } }]);
   });
 
+  // ⚠️ 05 v1.0.74 QA16-17 (MINOR): "Not sent yet: T13 · 3 × Roghni Naan" only appeared after tapping Carry to tomorrow
+  it('[05 v1.0.74 QA16-17] a held round is named in the checklist up front (the X\'s held list), before Carry or Close', async () => {
+    const base = await data.dayCheck();
+    const held = [{ identifier: 'T13', lines: [{ name: 'Roghni Naan', units: 3 }] }];
+    await screen({ with: { ...data, dayCheck: async () => (base.ok ? { ok: true, data: { ...base.data, unbilled: [{ order_ids: ['o13'], identifier: 'T13', due_minor: 35_800, open_minutes: 40, confirmed: true }], held } } : base) } });
+    expect(m.container.querySelector('[data-check-row="unbilled"] + .dk-sub [data-held-list]')!.textContent).toBe('Not sent yet: T13 · 3 × Roghni Naan. Send now or Remove from bill on the Cash desk first.');
+    expect(data.calls).toEqual([]);
+  });
+
   it('[05 v1.0.50 S1] the card check off (no card method asked): no Card totals row', async () => {
     const base = await data.dayCheck();
     await screen({ with: { ...data, dayCheck: async () => (base.ok ? { ok: true, data: { ...base.data, card: [] } } : base) } });
@@ -296,6 +305,87 @@ describe('[05 v1.0.43 DU-24; D-14] every blocker at once (frame DayCloseChecklis
     await flush(10);
     expect(reads).toBe(2);
     expect(checks()[4]).toEqual(['bad', 'Card totals', 'Type the total of each card method']);
+  });
+});
+
+// ⚠️ 05 v1.0.76 QA17-19 (MAJOR, the desk part): the day closed with Token 7's paid karahi never fired, T2 late, tokens not
+// handed over and a karahi still cooking, with no warning. "Kitchen still working": paid food not fired blocks the close
+// until it is fired, given back, or carried by the manager with a confirm; the rest is a warning the manager ticks.
+describe('[05 v1.0.76 QA17-19] the day-close checklist: Kitchen still working', () => {
+  type K = { order_id: string; identifier: string; order_type: string; lines: Array<{ name: string; units: number }>; late_min?: number };
+  const kitchen: { unfired_paid: K[]; cooking: K[]; waiting: K[]; late: K[] } = {
+    unfired_paid: [{ order_id: 'o7', identifier: '#7', order_type: 'takeaway', lines: [{ name: 'Mutton Karahi Full', units: 2 }] }],
+    cooking: [{ order_id: 'o1', identifier: '#1', order_type: 'takeaway', lines: [{ name: 'Chicken Karahi Half', units: 1 }] }],
+    waiting: [{ order_id: 'o2', identifier: '#2', order_type: 'takeaway', lines: [{ name: 'Malai Boti', units: 1 }] }],
+    late: [{ order_id: 't2', identifier: 'T2', order_type: 'dine_in', lines: [{ name: 'Paye', units: 1 }], late_min: 17 }],
+  };
+  async function withKitchen(k: typeof kitchen) {
+    data.setScenario('ready');
+    const base = await data.dayCheck();
+    await screen({ with: { ...data, dayCheck: async () => (base.ok ? { ok: true, data: { ...base.data, kitchen: k } } : base) } });
+  }
+  const row = (id: string) => checks()[$$('.dk-check').findIndex((c) => c.dataset['checkRow'] === id)];
+
+  it('Token 7 paid, never fired: a red row naming it, Close off ("2 to fix" with the kitchen tick); the kitchen still working is listed as a warning', async () => {
+    await withKitchen(kitchen);
+    expect(row('kitchen_unfired')).toEqual(['bad', 'Paid food the kitchen never got', '1 paid · not sent to the kitchen. Fire it on the Pass, give it back with a refund on the Cash desk, or carry it.']);
+    expect($('[data-kitchen-unfired]')!.textContent).toContain('Token 7 2 × Mutton Karahi Full');
+    expect(row('kitchen')).toEqual(['warn', 'Kitchen still working', '3 still cooking, not handed over or late · tick when you have checked']);
+    expect($$('[data-kitchen-item]').map((x) => x.textContent)).toEqual(['T2 Late 17 min · 1 × Paye', 'Token 1 Cooking · 1 × Chicken Karahi Half', 'Token 2 Not handed over · 1 × Malai Boti']);
+    expect($('.dk-zone')).toBeNull();
+    expect(m.button('Close the day · 2 to fix').getAttribute('aria-disabled')).toBe('true');
+  });
+
+  it('[05 v1.0.76 QA17-13] today\'s wallet payment to verify is named on the checklist with the earlier day\'s', async () => {
+    data.setScenario('ready');
+    const base = await data.dayCheck();
+    await screen({ with: { ...data, dayCheck: async () => (base.ok ? { ok: true, data: { ...base.data, verify: { count: 1, amount_minor: 86_000 }, verify_today: [{ mode_name: 'JazzCash', name: 'Ali', amount_minor: 86_000 }] } } : base) } });
+    expect($('[data-verify-today]')!.textContent).toBe('To verify · today · JazzCash · AliRs 860');
+  });
+
+  it('a late order is listed once (never again under Cooking); a long kitchen (the golden day: 52) shows 8 and "+N more"', async () => {
+    const o = (i: number): K => ({ order_id: `c${i}`, identifier: `#${i + 10}`, order_type: 'takeaway', lines: [{ name: 'Naan', units: 1 }] });
+    const lateAsCooking: K = { ...kitchen.late[0]!, late_min: 0 };
+    await withKitchen({ ...kitchen, cooking: [lateAsCooking, ...kitchen.cooking] });
+    expect($$('[data-kitchen-item]').map((x) => x.textContent)).toEqual(['T2 Late 17 min · 1 × Paye', 'Token 1 Cooking · 1 × Chicken Karahi Half', 'Token 2 Not handed over · 1 × Malai Boti']);
+    await withKitchen({ ...kitchen, cooking: Array.from({ length: 12 }, (_, i) => o(i)) });
+    expect($$('[data-kitchen-item]')).toHaveLength(8);
+    expect($('[data-kitchen-more]')!.textContent).toBe('+6 more');
+  });
+
+  it('Carry → the confirm names the food → Yes, carry: the row is green ("carried"); ticking the kitchen → the End of day zone; nothing sent to the hub', async () => {
+    await withKitchen(kitchen);
+    m.click($('[data-kitchen-carry]'));
+    await flush(2);
+    const dlg = $('[data-kitchen-carry-dlg]')!;
+    expect(dlg.querySelector('h2')!.textContent).toBe('Close the day with paid food not made?');
+    expect(dlg.querySelector('p')!.textContent).toBe('Token 7 · 2 × Mutton Karahi Full. The customer has paid. Make sure the kitchen makes it after the close.');
+    m.click(dlg.querySelector('[data-kitchen-carry-yes]'));
+    await flush(2);
+    expect(row('kitchen_unfired')).toEqual(['ok', 'Paid food the kitchen never got', 'Carried by the manager · the kitchen still makes it']);
+    expect($('.dk-zone')).toBeNull();
+    const tick = $('[data-kitchen-tick] input') as HTMLInputElement;
+    act(() => tick.click());
+    await flush(2);
+    expect(row('kitchen')).toEqual(['ok', 'Kitchen still working', 'Checked with the kitchen']);
+    expect($('.dk-zone')).not.toBeNull();
+    expect(data.calls).toEqual([]);
+  });
+
+  it('Cancel on the confirm carries nothing (still red)', async () => {
+    await withKitchen(kitchen);
+    m.click($('[data-kitchen-carry]'));
+    await flush(2);
+    m.click(m.button('Cancel'));
+    await flush(2);
+    expect(row('kitchen_unfired')![0]).toBe('bad');
+  });
+
+  it('the kitchen idle: no "paid food" row, the kitchen row green, the zone shows', async () => {
+    await withKitchen({ unfired_paid: [], cooking: [], waiting: [], late: [] });
+    expect(row('kitchen_unfired')).toBeUndefined();
+    expect(row('kitchen')).toEqual(['ok', 'Kitchen still working', 'Nothing cooking, waiting or late']);
+    expect($('.dk-zone')).not.toBeNull();
   });
 });
 

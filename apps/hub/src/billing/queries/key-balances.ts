@@ -5,8 +5,9 @@
 // negative balance (a reopened bill with a lower total) is kept. A projected key (no bill row) is one open split, no
 // payments, the rules in force now. A key with no unbilled, uncancelled order → `{ due_minor: 0, state: 'none' }`.
 // Statements: 1 for any number of keys (≤ 300, §6.2's bound), 0 for []. Config in memory (the applied branch config).
-import { DomainError } from '@pos/domain';
+import { DomainError, type ComputeBillResult } from '@pos/domain';
 import type Database from 'better-sqlite3';
+import { setSlipDueReader } from '../../print/slip-due.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 import { billingAt, type BillOrderType } from '../commands/ensure-bill.js';
 import { PRICING_HASH_SQL, pricedBilling, pricingOf } from '../pricing.js';
@@ -16,6 +17,9 @@ export type KeyBalanceState = 'none' | 'projected' | 'open' | 'partly_paid';
 export interface KeyBalance {
   due_minor: number;
   state: KeyBalanceState;
+  /** ⚠️ 03c v1.0.29 PQ17-3 (QA17-15): the open part's totals by method, as the bill view's `totals_by_mode` (the token
+   *  slip's amount to pay); absent for a key with nothing open */
+  totals_by_mode?: ComputeBillResult['totals_by_mode'];
 }
 
 // 1: per asked key — its unbilled, uncancelled orders' lines (open-bills' KEYS rows), the live key bill (non-closed,
@@ -35,7 +39,7 @@ SELECT w.bill_key,
   COALESCE((SELECT SUM(i.discount_minor) FROM bill_splits bs JOIN invoices i ON i.invoice_id = bs.invoice_id
             WHERE bs.bill_id = b.bill_id AND bs.state = 'closed'), 0) AS closed_discount,
   (SELECT json_group_array(d.order_item_id) FROM bill_discount_lines d WHERE d.bill_id = b.bill_id) AS discount_line_ids,
-  (SELECT json_group_array(json_object('id', c.order_item_id, 'units', c.units, 'share', c.share_minor))
+  (SELECT json_group_array(json_object('id', c.order_item_id, 'units', c.units, 'share', c.share_minor, 's', c.split_no))
      FROM closed_split_units c WHERE c.bill_id = b.bill_id) AS closed,
   ${OPEN_SPLIT_COLUMNS},
   ${PRICING_HASH_SQL('b.bill_id', 'NULL', 'w.bill_key')} AS pricing_hash
@@ -62,8 +66,9 @@ type Row = Omit<OpenPartBill, 'sc_bp' | 'sc_removed' | 'prices_include_tax' | 'r
   pricing_hash: string | null;
 };
 
-/** §6.2a: `Map<bill_key, { due_minor, state }>` with every asked key; 1 statement, 0 for []. */
-export function keyBalances(db: Database.Database, bill_keys: readonly string[]): Map<string, KeyBalance> {
+/** §6.2a: `Map<bill_key, { due_minor, state }>` with every asked key; 1 statement, 0 for []. ⚠️ 03c v1.0.29 PQ17-3:
+ *  `by_mode` adds the open part's `totals_by_mode` (the token slip's amount to pay). */
+export function keyBalances(db: Database.Database, bill_keys: readonly string[], o: { by_mode?: boolean } = {}): Map<string, KeyBalance> {
   const out = new Map<string, KeyBalance>();
   if (bill_keys.length === 0) return out;
   const rows = db.prepare(KEY_BALANCES).all({ keys: JSON.stringify(bill_keys) }) as Row[]; // 1
@@ -78,13 +83,13 @@ export function keyBalances(db: Database.Database, bill_keys: readonly string[])
     const { billing: live, rules } = billingAt(config, r.billing_date);
     const billing = pricedBilling(live, r.pricing_hash === null ? null : (pricings.get(r.pricing_hash) ?? null));
     const bill: OpenPartBill | null = r.bill_id === null ? null : (r as OpenPartBill);
-    const { due_minor } = openPart(billing, rules, r.billing_date, {
+    const { due_minor, compute } = openPart(billing, rules, r.billing_date, {
       order_type: r.order_type,
       sums: JSON.parse(r.sums) as Sum[],
       closed: JSON.parse(r.closed) as Array<{ id: string; units: number; share: number }>,
       bill,
     });
-    out.set(r.bill_key, { due_minor, state: r.state ?? 'projected' });
+    out.set(r.bill_key, { due_minor, state: r.state ?? 'projected', ...(o.by_mode !== true || compute === null ? {} : { totals_by_mode: compute.totals_by_mode }) });
   }
   return out;
 }
@@ -105,7 +110,7 @@ SELECT w.seating_id,
   COALESCE((SELECT SUM(i.discount_minor) FROM bill_splits bs JOIN invoices i ON i.invoice_id = bs.invoice_id
             WHERE bs.bill_id = b.bill_id AND bs.state = 'closed'), 0) AS closed_discount,
   (SELECT json_group_array(d.order_item_id) FROM bill_discount_lines d WHERE d.bill_id = b.bill_id) AS discount_line_ids,
-  (SELECT json_group_array(json_object('id', c.order_item_id, 'units', c.units, 'share', c.share_minor))
+  (SELECT json_group_array(json_object('id', c.order_item_id, 'units', c.units, 'share', c.share_minor, 's', c.split_no))
      FROM closed_split_units c WHERE c.bill_id = b.bill_id) AS closed,
   ${OPEN_SPLIT_COLUMNS},
   ${PRICING_HASH_SQL('b.bill_id', 'w.seating_id', 'NULL')} AS pricing_hash
@@ -144,3 +149,7 @@ export function seatingBalances(db: Database.Database, seating_ids: readonly str
   }
   return out;
 }
+
+// ⚠️ 03c v1.0.29 PQ17-3 (QA17-15): the token slip's amount to pay. Print reads it through the leaf `slip-due` (print →
+// billing at load would be an import cycle).
+setSlipDueReader((db, bill_key) => keyBalances(db, [bill_key], { by_mode: true }).get(bill_key)?.totals_by_mode);

@@ -26,6 +26,9 @@ const TABLE_FRAMES: ReadonlySet<string> = new Set([
   'BillClosedEmpty',
   // ⚠️ 02a v1.1.9 (05 row T-4): a tile mark of an open seating may have changed; the map re-reads once (debounced)
   'TableMarksChanged',
+  // ⚠️ 02a v1.1.25 DN-78 (QA17-7): "<name> ordering" on a free tile
+  'TableOrderingStarted',
+  'TableOrderingEnded',
 ]);
 
 /**
@@ -65,6 +68,30 @@ const counterDone = (e: { event_type: string; payload: unknown }): boolean =>
   e.event_type === 'ItemDone' && typeof e.payload === 'object' && e.payload !== null && (e.payload as { source?: unknown }).source === 'inferred';
 
 export const MAP_REFRESH_DEBOUNCE_MS = 250;
+/** ⚠️ QA19-4: the alerts that change a tile's Food ready (03b §3.5) */
+const READY_ALERTS: ReadonlySet<string> = new Set(['ready_to_serve', 'served_card']);
+
+/**
+ * ⚠️ QA19-4 (regression of QA13-1 / QA14-13): the Pass's Ready to serve and Hand over send no frame a waiter's socket
+ * gets — only their alerts (`ready_to_serve` raised, closed by a hand-over; `served_card`). The page's map re-reads when
+ * the open set of those alerts changes, so the tile's Food ready follows the Pass live (it waited for a tab switch).
+ */
+export function followReadyAlerts(alerts: { subscribe(l: () => void): () => void; snapshot(): { rows: readonly { alert_id: string; kind: string; state: string }[] } }, refresh: () => void): () => void {
+  const keyOf = () =>
+    alerts
+      .snapshot()
+      .rows.filter((r) => r.state === 'open' && READY_ALERTS.has(r.kind))
+      .map((r) => r.alert_id)
+      .sort()
+      .join(',');
+  let key = keyOf();
+  return alerts.subscribe(() => {
+    const next = keyOf();
+    if (next === key) return;
+    key = next;
+    refresh();
+  });
+}
 
 export interface MapStoreDeps {
   tables: Pick<TablesApi, 'tableMap'>;

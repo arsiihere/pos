@@ -47,12 +47,14 @@ const order = (lines: PointLine[]): PointViewBody => ({
   orders: [{ order_id: 'O1', identifier: { kind: 'table', label: 'T3' }, placed_at: 0, ready: null, lines }],
 });
 
+let clockNow = 1_000_000;
 function shellWith(answers: Record<string, Array<HubResult<unknown>>>) {
+  clockNow = 1_000_000;
   const live = createLiveBus();
   const sent: Array<{ type: string; payload: unknown }> = [];
   const shell = {
     live,
-    clock: { nowMs: () => 1_000_000, utcOffsetMs: 0 },
+    clock: { nowMs: () => clockNow, utcOffsetMs: 0 },
     api: {
       roster: () => new Promise(() => undefined),
       command: (type: string, payload: unknown) => {
@@ -120,6 +122,7 @@ describe('[03b v1.0.11 §3.4] Pass split-line parts (STAB-5)', () => {
     await flush();
     expect(rows()).toEqual([['N', '3\u00a0×Naan', 'done']]);
     s.sent.length = 0;
+    clockNow += 1_000; // ⚠️ 03b v1.0.34 KQ19-10: past the 1 s guard on a just-appeared Undo
     m.click(m.button('Undo', row('N')));
     await flush();
     expect(ids(s.sent, 'UndoDone').sort()).toEqual(['N-p2', 'N-p3']);
@@ -166,24 +169,18 @@ describe('[03b v1.0.11 §3.4] Pass split-line parts (STAB-5)', () => {
   });
 
   // ⚠️ 03b v1.0.26 KQ2-2 (QA2 D2-4): a cooking grouped row is greyed with no stepper (never pickable), no warning
-  it('[03b #88, KQ2-2] the Ready pick sheet: a stepper per done grouped row ("3 of 3"); a cooking grouped row greyed, never pickable; confirm sends the done ids', async () => {
-    const s = shellWith({ MarkReadyToServe: [ok({ alert_id: 'A1' })] });
+  // ⚠️ 03b v1.0.31 KQ16-1 (QA16-2): no pick sheet any more — a grouped card with rows cooking reads "{n} of {all} ready", off
+  it('[03b v1.0.31 KQ16-1] three Naan parts done, two Karahi parts cooking → "3 of 5 ready", off, no pick sheet', async () => {
+    const s = shellWith({});
     s.raw({ type: 'catch_up', as_of_seq: 1, state: { point_view: order([line('N', 'done'), line('N-p2', 'done'), line('N-p3', 'done'), karahi('K', 'cooking'), karahi('K-p2', 'cooking')]) } });
     show(s.shell);
-    m.click(m.button('Ready to serve'));
+    const btn = m.container.querySelector<HTMLButtonElement>('.btn--ready')!;
+    expect(btn.textContent).toBe('3 of 5 ready');
+    expect(btn.disabled).toBe(true);
+    m.click(btn);
     await flush();
-    const counts = () => [...dialog().querySelectorAll('.rdpick__row')].map((r) => [r.querySelector('.rdpick__t')?.textContent, r.querySelector('output')?.textContent]);
-    expect(counts()).toEqual([
-      ['3\u00a0×Naan', '3 of 3'],
-      ['2\u00a0×Karahi', undefined],
-    ]);
-    const karahiRow = dialog().querySelectorAll<HTMLElement>('.rdpick__row')[1]!;
-    expect(karahiRow.classList.contains('rdpick__row--off')).toBe(true);
-    expect(karahiRow.querySelector<HTMLInputElement>('input')!.disabled).toBe(true);
-    expect(dialog().querySelector('.msg.c-warn')).toBeNull();
-    m.click(m.button('Ready to serve (3)', dialog()));
-    await flush();
-    expect(s.sent).toEqual([expect.objectContaining({ type: 'MarkReadyToServe', payload: { order_id: 'O1', point_id: 'PT', order_item_ids: ['N', 'N-p2', 'N-p3'] } })]);
+    expect(m.container.querySelector('[role="dialog"]')).toBeNull();
+    expect(s.sent).toEqual([]);
   });
 
   it('[03b #88] the hand-over sheet lists the done parts grouped: "3 x Naan"', async () => {

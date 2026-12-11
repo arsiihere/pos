@@ -46,7 +46,8 @@ const parent = (order_item_id: string, line_kind: Kind, sale_unit: Unit, l: Ledg
 const itemBilled = (l: LedgerLine): number => billedMinor({ line_kind: 'item', line_total_minor: l.refundable_minor, ...l });
 const sum = (xs: readonly number[]): number => xs.reduce((a, b) => a + b, 0);
 
-const meta = { reason_code: 'quality', note: null, requester_staff_id: 'S1', alert_id: null, approver_staff_id: null };
+// ⚠️ 08c v1.1 (02b row O-1 (4)): CompMeta carries comp_category / consumed_by / consumed_by_kind
+const meta = { reason_code: 'quality', note: null, requester_staff_id: 'S1', alert_id: null, approver_staff_id: null, comp_category: 'other' as const, consumed_by: null, consumed_by_kind: null };
 
 describe('[05 row Q-4] planCompRemoval (02b v1.0.16 §3.9)', () => {
   it('[05 #84] the inverse of planComp per unit: a comped remainder share comes back first; units ≤ comped_units', () => {

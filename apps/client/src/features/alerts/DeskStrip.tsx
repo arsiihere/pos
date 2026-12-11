@@ -41,8 +41,9 @@ export function DeskAlertStrip(p: {
     >
       <Ico name={urgent ? "warn" : "bell"} />
       <span className="dk-alerts__text">
+        {/* ⚠️ 05 v1.0.80 QA19-25: no request but other alerts open → "1 new alert · Open"; "No new requests" stands alone */}
         {n === 0
-          ? t("alerts.strip.none")
+          ? otherText(any)
           : fill(t(n === 1 ? "alerts.strip.one" : "alerts.strip.n"), {
               n: String(n),
             })}
@@ -79,7 +80,7 @@ export function DeskAlertStrip(p: {
         <div className="dk-alerts__head">
           <h2>
             {n === 0
-              ? t("alerts.strip.none")
+              ? otherText(any)
               : fill(
                   t(n === 1 ? "alerts.strip.one_title" : "alerts.strip.n_title"),
                   { n: String(n) },
@@ -114,6 +115,12 @@ export function DeskAlertStrip(p: {
         (sheetHost !== null ? createPortal(sheet, sheetHost) : sheet)}
     </>
   );
+}
+
+/** ⚠️ 05 v1.0.80 QA19-25: the strip's line when no request is open — the other open alerts the sheet lists, or "No new requests" */
+function otherText(any: number): string {
+  if (any === 0) return t("alerts.strip.none");
+  return fill(t(any === 1 ? "alerts.strip.other_one" : "alerts.strip.other_n"), { n: String(any) });
 }
 
 /**

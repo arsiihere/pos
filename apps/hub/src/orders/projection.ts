@@ -56,10 +56,12 @@ export const ORDERS_EVENT_TYPES: readonly string[] = [
   // and its clear (OrdersBilled / OrdersUnbilled clear it too)
   'UnpaidHandoverApproved',
   'OpenOrderBillChanged',
-  // ⚠️ 02b v1.0.38 S6b: a held round (orders.held, 0038) — set by OrderHeld, cleared by HeldOrderSent; a round fired by
-  // its bill's Paid (05 S6) keeps the flag, read as not held once the order is billed (bill view, SendHeldOrder)
+  // ⚠️ 02b v1.0.38 S6b: a held round (orders.held, 0038) — set by OrderHeld, cleared by HeldOrderSent
   'OrderHeld',
   'HeldOrderSent',
+  // ⚠️ 05 v1.0.77 QA17-F1: ... and by a paid fire (FireDispatched `paid: true`, 05 S6 / DN-B61): a
+  // round fired by a payment — the split holding it paid while the bill stays open, or the whole bill — is held nowhere
+  'FireDispatched',
 ];
 
 /** §5: the `orders` projection. */
@@ -96,9 +98,20 @@ function applyOrders(tx: Database.Database, event: PosEvent): void {
       else tx.prepare('UPDATE orders SET held = 0, ready_at_ms = ? WHERE order_id = ?').run(p.promise_ms, p.order_id);
       return;
     }
+    case 'FireDispatched': {
+      // ⚠️ 05 v1.0.77 QA17-F1: once fired by any path, a round is not held anywhere (the engine clears its
+      // `held` on the same paid fire, 03a EQ1-3). An engine fire (no `paid`) never touches a held round. 1 statement.
+      const p = event.payload as { order_item_ids: string[]; paid?: boolean };
+      if (p.paid !== true) return;
+      tx.prepare(
+        `UPDATE orders SET held = 0 WHERE held = 1
+            AND order_id IN (SELECT l.order_id FROM order_lines l JOIN json_each(?) j ON j.value = l.order_item_id)`,
+      ).run(JSON.stringify(p.order_item_ids));
+      return;
+    }
 
     case 'ItemAdded':
-      return applyAdded(tx, event.payload as ItemAddedPayload, at);
+      return applyAdded(tx, event.payload as ItemAddedPayload, at, event.seq); // ⚠️ 08c (02b row O-3): + added_seq
     case 'ItemRemoved':
       return applyRemoved(tx, event.payload as ItemRemovedPayload);
     case 'ItemVoided':
@@ -276,7 +289,8 @@ function billKey(tx: Database.Database, p: OrderPlacedPayload): string | null {
 }
 
 // §5 `order_lines` row from the ItemAdded copy (01c §4.3 + C-1); zone-served line → zone count − (§3.10).
-function applyAdded(tx: Database.Database, p: ItemAddedPayload, at: number): void {
+// ⚠️ Changed by 08c (02b row O-3): `seq` = this ItemAdded's seq, kept as added_seq by the same INSERT (the first copy wins).
+function applyAdded(tx: Database.Database, p: ItemAddedPayload, at: number, seq: number): void {
   const units = lineUnits(tx, p);
   const zoneServed = p.served_from_zone_id !== null;
   // §3.3 food line: engine line (station, not a deal; 03a isEngineLine) ∧ not zone-served ∧ ¬is_ready_item.
@@ -286,8 +300,8 @@ function applyAdded(tx: Database.Database, p: ItemAddedPayload, at: number): voi
     `INSERT INTO order_lines (order_item_id, order_id, parent_order_item_id, line_kind, item_id, deal_id, name, sale_unit,
                               quantity, units, line_total_minor, refundable_minor, return_of, served_from_zone_id, added_at,
                               is_food, kitchen_note, options_json, station_id, option_quantity, tax_profile_id, unit_price_minor, part_of,
-                              option_id, deal_part_id, option_refs_json)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                              option_id, deal_part_id, option_refs_json, added_seq)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (order_item_id) DO NOTHING`,
   ).run(
     p.order_item_id,
@@ -323,6 +337,8 @@ function applyAdded(tx: Database.Database, p: ItemAddedPayload, at: number): voi
     p.option_id,
     p.deal_part_id,
     p.options.length === 0 ? null : JSON.stringify(p.options.map((o) => ({ option_id: o.option_id, quantity: o.quantity }))),
+    // ⚠️ Changed by 08c (02b row O-3, 08 C17): the seq of the ItemAdded copy this row keeps
+    seq,
   );
   if (inserted.changes === 1 && zoneServed && p.item_id !== null) {
     tx.prepare('UPDATE zone_stock SET on_hand = on_hand - ? WHERE zone_id = ? AND item_id = ?').run(units, p.served_from_zone_id, p.item_id);

@@ -89,7 +89,7 @@ describe('[02b-TK L-CLIENT-6b item 3] takeaway sheets', () => {
   afterEach(() => {
     document.body.innerHTML = '';
   });
-  const sheetOf = (config: BranchConfig, o: { item_ids: string[]; initial?: CartLine | null; onAdd?: (l: CartLine) => void; onRemove?: () => void; inputs?: AvailabilityInputs }) => {
+  const sheetOf = (config: BranchConfig, o: { item_ids: string[]; initial?: CartLine | null; onAdd?: (l: CartLine) => void; onRemove?: () => void; inputs?: AvailabilityInputs; dayOpen?: boolean }) => {
     const m = mount();
     m.render(
       <OptionsSheet
@@ -102,6 +102,7 @@ describe('[02b-TK L-CLIENT-6b item 3] takeaway sheets', () => {
         capOf={() => null}
         sheet={false}
         newKey={newKey}
+        {...(o.dayOpen === undefined ? {} : { dayOpen: o.dayOpen })}
         onAdd={o.onAdd ?? (() => {})}
         {...(o.onRemove === undefined ? {} : { onRemove: o.onRemove })}
         onClose={() => {}}
@@ -110,6 +111,19 @@ describe('[02b-TK L-CLIENT-6b item 3] takeaway sheets', () => {
     return m;
   };
 
+  // ⚠️ 02b v1.0.56 DN-B76 (QA21-25): before Start day nothing can be sent, so no "Ready by" clock time in the dialog
+  it('[02b v1.0.56 DN-B76, QA21-25] before Start day the item dialog shows no ready time; with the day open it does', () => {
+    const config = cfg();
+    const closed = sheetOf(config, { item_ids: ['I1', 'I3'], inputs: { ...inputs(config), stationWaitMs: () => 0 }, dayOpen: false });
+    expect(closed.container.querySelector('.tk-sheet__t h2')?.textContent).toBe('Chicken Karahi');
+    expect(closed.container.querySelector('.tk-sheet__t small')).toBeNull();
+    expect(closed.text()).not.toMatch(/Ready by|Ready now/);
+    closed.unmount();
+    const open = sheetOf(config, { item_ids: ['I1', 'I3'], inputs: { ...inputs(config), stationWaitMs: () => 0 }, dayOpen: true });
+    expect(open.container.querySelector('.tk-sheet__t small')?.textContent).toMatch(/^Ready by/);
+    open.unmount();
+  });
+
   it('[frame ItemSheet] header, sizes with price and time, rule chips, add-on steppers; the primary shows the price and adds on Enter', () => {
     const config = cfg();
     const added: CartLine[] = [];
@@ -117,7 +131,7 @@ describe('[02b-TK L-CLIENT-6b item 3] takeaway sheets', () => {
     expect(m.container.querySelector('.tk-sheet__t h2')?.textContent).toBe('Chicken Karahi');
     expect(m.container.querySelector('.tk-sheet__t small')?.textContent).toMatch(/^Ready by/);
     expect([...m.container.querySelectorAll('.tk-var')].map((b) => b.textContent)).toEqual(['HalfRs 1,200 · 20 min', 'FullRs 1,200 · 20 min']);
-    expect([...m.container.querySelectorAll('.tk-sec-h')].map((h) => h.textContent)).toEqual(['SizePick 1', 'GravyPick 1', 'Add-onsAny amount']);
+    expect([...m.container.querySelectorAll('.tk-sec-h')].map((h) => h.textContent)).toEqual(['SizePick 1', 'GravyPick 1', 'Add-onsPick up to 3']); // ⚠️ 02b v1.0.52 DN-B63 (QA17-35): the data's cap, as the tablet
     // the add-on with max_quantity 2 has a card with a stepper; Raita (once) too, in a group of steppers
     m.click(m.button('One more Extra naan'));
     m.click(m.button('One more Extra naan'));
@@ -126,6 +140,29 @@ describe('[02b-TK L-CLIENT-6b item 3] takeaway sheets', () => {
     expect(m.container.querySelector('.tk-sheet__go')?.textContent).toBe('Add to order·Rs 1,280Enter');
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     expect(added).toEqual([{ key: expect.any(String), item_id: 'I1', quantity: 1, options: [{ option_id: 'REG', quantity: 1 }, { option_id: 'NAAN', quantity: 2, order_item_id: expect.any(String) }] }]);
+    m.unmount();
+  });
+
+  // ⚠️ 05 v1.0.74 QA16-3 (MAJOR): tap Hot, then Enter — Enter unticked Hot (the focused chip took the key) and Token 4's
+  // Karahi reached the kitchen with no spice. Enter = "Add to order" always; the focused chip never toggles.
+  it('[05 v1.0.74 QA16-3] Enter on a focused option chip adds the item with that option, never toggles the chip', () => {
+    const config = cfg();
+    const added: CartLine[] = [];
+    const m = sheetOf(config, { item_ids: ['I1', 'I3'], onAdd: (l) => added.push(l), inputs: { ...inputs(config), stationWaitMs: () => 0 } });
+    const chips = () => [...m.container.querySelectorAll<HTMLButtonElement>('.tk-chc:not([disabled])')];
+    const off = chips().find((b) => b.getAttribute('aria-pressed') !== 'true')!;
+    const name = off.textContent;
+    m.click(off);
+    const chip = chips().find((b) => b.textContent === name)!;
+    expect(chip.getAttribute('aria-pressed')).toBe('true');
+    const picked = added.length;
+    chip.focus();
+    const ev = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    act(() => void chip.dispatchEvent(ev));
+    expect(ev.defaultPrevented, 'the browser never "clicks" the focused chip on Enter').toBe(true);
+    expect(added.length).toBe(picked + 1);
+    expect(chip.getAttribute('aria-pressed'), 'the chip stays picked').toBe('true');
+    expect(added.at(-1)!.options.length).toBeGreaterThan(0);
     m.unmount();
   });
 

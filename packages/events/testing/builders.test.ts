@@ -80,6 +80,7 @@ const builderNames = [
   'aPaymentVerified',
   'aCardSettlementRecorded',
   'aCardMethodSettlementRecorded', // 05 v1.0.50 S1
+  'anOrderCosted', // 08c §6.7 (P0.2)
 ] as const;
 
 describe('builders', () => {

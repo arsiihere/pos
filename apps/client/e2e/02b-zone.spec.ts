@@ -23,7 +23,8 @@ for (const lang of LANGS) {
       // Undo shows (the open may come before the fold)
       const line = sheet(page).locator('[aria-expanded]', { hasText: 'Cola' }).first();
       const round = sheet(page).getByRole('button', { name: new RegExp(`^${tr(lang, 'order.round', { n: '1' })}`) });
-      const undo = sheet(page).getByRole('button', { name: new RegExp(tr(lang, 'zone.undo', { time: '\\d+:\\d\\d' })) });
+      // lead merge QA21: a digits-only time is never isolated in Urdu (fill), so build the regex from a real time
+      const undo = sheet(page).getByRole('button', { name: new RegExp(tr(lang, 'zone.undo', { time: '0:00' }).replace('0:00', '\\d+:\\d\\d')) });
       await expect(async () => {
         if (!(await line.isVisible())) await round.click({ timeout: 1_000 });
         if ((await line.getAttribute('aria-expanded', { timeout: 1_000 })) !== 'true') await line.click({ timeout: 1_000 });

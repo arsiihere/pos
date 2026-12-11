@@ -49,6 +49,27 @@ export function tokenReadyAt(orders: readonly ReceiptOrder[]): number | null {
   return tokenReadyOf(orders.map((o) => ({ cancelled_at: null, ready_at_ms: o.ready_at_ms })));
 }
 
+/**
+ * ⚠️ 05 v1.0.76 QA17 NIT 40: the receipt's "Ready ~" text — the stored time (L1) while it is still ahead of the print;
+ * a time already past (Token 4 printed 4:37, "Ready ~4:24") is not printed: the slip says "Show this at pickup".
+ */
+export function receiptReadyText(ready: number | null, now: number, utc_offset_ms: number): string | null {
+  return ready === null || ready < now ? null : clock12(ready, utc_offset_ms);
+}
+
+/**
+ * ⚠️ 05 v1.0.81 QA21-11: every line of the invoice is made at a counter station (01a `is_counter`, 03a LN-5: done at
+ * its fire). A line the engine no longer holds is not known: false. Memory only.
+ */
+export function counterOnlyInvoice(state: EngineState, config: BranchConfig, invoice: Pick<FiscalSaleInvoiceFields, 'lines'>): boolean {
+  const counters = new Set(config.stations.filter((s) => s.is_counter === true).map((s) => s.station_id));
+  if (counters.size === 0 || invoice.lines.length === 0) return false;
+  return invoice.lines.every((il) => {
+    const l = state.lines[il.order_item_id];
+    return l !== undefined && counters.has(l.station_id);
+  });
+}
+
 export interface ReceiptOrder {
   order_type: 'dine_in' | 'takeaway' | 'parking';
   placed_by: string;
@@ -75,9 +96,12 @@ export function receiptLabels(
   else if (first?.order_type === 'parking' && first.car_number !== null) id = { kind: 'parking', car_number: first.car_number, car_type: 'sedan' };
   const token = o.invoice.order_type === 'takeaway' ? (first?.token ?? null) : null;
   const ready = token === null ? null : tokenReadyAt(o.orders); // ⚠️ 05 v1.0.56 L1: the stored token time
+  // ⚠️ 05 v1.0.81 QA21-11: a token of counter-station lines only (Chai: "ready at once", done at its fire) is ready now —
+  // the kitchen ticket's READY NOW, the cart's "Now" and the list's "Ready — hand over" — never its padded 12:31
+  const counterOnly = token !== null && counterOnlyInvoice(o.state, o.config, o.invoice);
   return {
     type_label: id === null ? null : customerLabel(kitchenBarText(id)), // ⚠️ 05 v1.0.54 QA5-18 guard
     waiter_name: o.head.seating !== null && first !== undefined ? nameOf(first.placed_by) : null,
-    token_block: token === null ? null : { token, ready_text: ready === null ? null : clock12(ready, o.utc_offset_ms) },
+    token_block: token === null ? null : counterOnly ? { token, ready_text: null, ready_now: true } : { token, ready_text: receiptReadyText(ready, o.now, o.utc_offset_ms) },
   };
 }

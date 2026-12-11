@@ -8,8 +8,8 @@ import { tableMapBody, tablesCatchUpPart, type MapTile } from '../../src/tables/
 import { lateMinutes } from '@pos/domain';
 import { registerTileMarks, resetTileMarks } from '../../src/tables/tile-marks';
 import { statementCounter } from '../helpers/statement-counter';
-import { createTestHub, type TestHub } from '../helpers/test-hub';
-import { FX, append, appendOrder, fireLines, openDay, openSeating, pairKds, removeLine, serveLines, signInCook, voidLine } from '../kds/fixtures';
+import { createTestHub, openSession, type TestHub } from '../helpers/test-hub';
+import { COOK, FX, append, appendOrder, fireLines, openDay, openSeating, pairDevice, pairKds, removeLine, serveLines, signInCook, voidLine } from '../kds/fixtures';
 
 // ⚠️ 02a v1.1.14 §6.17 (owner 2026-11-30 DINE, DN-3 / DN-G3): the tile's four numbers — `next_promise_ms` and `late_min`
 // from engine memory, `held_orders` in statement 3, `ready_lines` through 03b v1.0.24's tile-mark reader (DN-K). Tests
@@ -76,24 +76,58 @@ async function ready(order_id: string): Promise<number> {
   return res.statusCode;
 }
 
+/** 03b §3.5 Handover through the real route: the Pass hands the order's done lines to S_OWNER (signed in, B4-3). */
+async function handover(order_id: string): Promise<void> {
+  const c = await signInCook(hub, { pointId: POINT });
+  openSession(hub, { kind: 'staff', staffId: 'S_OWNER', deviceId: pairDevice(hub, { type: 'tablet' }).deviceId });
+  const res = await hub.app.inject({
+    method: 'POST',
+    url: '/commands/handover',
+    headers: { authorization: `Bearer ${c.token}`, 'x-session-token': c.sessionToken },
+    payload: {
+      command_id: `cmd-h-${order_id}-${hub.clock.branchNow()}`,
+      tenant_id: 'tenant-a',
+      branch_id: 'branch-1',
+      command_type: 'Handover',
+      payload: { order_id, point_id: POINT, receiver_staff_id: 'S_OWNER' },
+      occurred_at: hub.clock.branchNow(),
+      actor_id: COOK.staff,
+      device_id: c.deviceId,
+    },
+  });
+  expect(res.statusCode, res.body).toBe(200);
+}
+
 describe('[02a v1.1.14 §6.17 DN-3] tile numbers', () => {
-  it('[02a #76; 02a v1.1.17 DN-34] next_promise_ms = foodTogetherAt: the LATEST promise of the live, not-held, not-billed rounds with unserved food; a held round is ignored; a free tile null', () => {
+  // ⚠️ 02a v1.1.29 DN-87 (QA21-14 MINOR): the earliest promise still owed (was DN-34's latest: T1's second round moved the tile to 12:07)
+  it('[02a #76; 02a v1.1.29 DN-87, QA21-14] next_promise_ms = nextFoodAt: the EARLIEST promise of the live, not-held rounds with food still to cook; a done round is no longer owed; a held round is ignored; a free tile null', () => {
     openSeating(hub, { table_id: FX.table, seating_id: 'SEAT1' });
     const first = order('SEAT1', ['A1']);
     hub.clock.advance(5 * MIN);
     const second = order('SEAT1', ['B1']);
     order('SEAT1', ['H1'], { held: true });
     expect(promiseOf(first)).toBeLessThan(promiseOf(second));
-    // ⚠️ 02a v1.1.17 DN-34 (QA2 D2-9): "Food together at" = the latest round promise (was the earliest)
-    expect(tileOf(FX.table).next_promise_ms).toBe(promiseOf(second));
-    // the second round served → the first is still to come
-    serveLines(hub, second, ['B1']);
+    // QA21-14: a second round never moves the time later while the first is still owed
     expect(tileOf(FX.table).next_promise_ms).toBe(promiseOf(first));
-    // only the held round left → null
+    // the first round cooked (done, at the Pass): no longer owed → the second's promise
+    fireLines(hub, FX.station, ['A1']);
+    startAndDone(first, ['A1']);
+    expect(tileOf(FX.table).next_promise_ms).toBe(promiseOf(second));
     serveLines(hub, first, ['A1']);
+    serveLines(hub, second, ['B1']);
+    // only the held round left → null
     expect(tileOf(FX.table).next_promise_ms).toBeNull();
     // a free tile
     expect(nums(tileOf(FX.zoneTable))).toEqual({ next_promise_ms: null, ready_lines: 0, late_min: null, late_promise_ms: null, held_orders: 0 });
+  });
+
+  it('[02a v1.1.29 DN-87, QA21-14] a paid round still cooking is still owed after "Start a new bill" (the earliest of both bills)', () => {
+    openSeating(hub, { table_id: FX.table, seating_id: 'SEAT1' });
+    const paid = order('SEAT1', ['A1']);
+    hub.deps.db.prepare('UPDATE orders SET billed_at = ? WHERE order_id = ?').run(hub.clock.branchNow(), paid);
+    hub.clock.advance(5 * MIN);
+    const second = order('SEAT1', ['B1']);
+    expect(tileOf(FX.table).next_promise_ms).toBe(Math.min(promiseOf(paid), promiseOf(second)));
   });
 
   it('[02a #77] [03b DN-K1] ready_lines counts unserved lines in an open Ready; after MarkServed → 0; a card not Ready → not counted; KQ2-2 a done line goes while another cooks', async () => {
@@ -245,5 +279,27 @@ describe('[02a v1.1.14 §6.17 DN-3] tile numbers', () => {
     expect(fromPart).toEqual(nums(tileOf(FX.table)));
     expect(fromPart).toMatchObject({ next_promise_ms: promiseOf(o), late_min: lateOf(o), late_promise_ms: promiseOf(o), held_orders: 1, ready_lines: 0 });
     expect(fromPart.late_min).toBe(3);
+  });
+
+  // ⚠️ 02a v1.1.29 DN-86 (QA21-4 MAJOR): food the Pass handed over is "With you", never Food ready, never cooking
+  it('[02a v1.1.29 DN-86, QA21-4] handed_units = units handed over at the Pass and not served (out of ready_units); cooking_rounds = rounds with food still to cook; served → 0', async () => {
+    registerTileMarks(readyTileMarks);
+    openSeating(hub, { table_id: FX.table, seating_id: 'SEAT1' });
+    const first = appendOrder(hub, { order_type: 'dine_in', seating_id: 'SEAT1', lines: [{ order_item_id: 'A1', item_id: FX.naan, quantity: 2 }, { order_item_id: 'A2', item_id: FX.naan }] }).order_id;
+    hub.clock.advance(5 * MIN);
+    order('SEAT1', ['B1']);
+    fireLines(hub, FX.station, ['A1', 'A2']);
+    expect(tileOf(FX.table)).toMatchObject({ handed_units: 0, cooking_rounds: 2 });
+    startAndDone(first, ['A1', 'A2']);
+    expect(await ready(first)).toBe(200);
+    expect(tileOf(FX.table)).toMatchObject({ ready_units: 3, handed_units: 0, cooking_rounds: 1 });
+    await handover(first);
+    // T1: the first round left the Pass while the second still cooks
+    expect(tileOf(FX.table)).toMatchObject({ ready_lines: 0, ready_units: 0, handed_units: 3, cooking_rounds: 1 });
+    expect(readyTileMarks(hub.deps.db, ['SEAT1']).get('SEAT1')).toMatchObject({ ready_units: 0, handed_units: 3 });
+    serveLines(hub, first, ['A1', 'A2']);
+    expect(tileOf(FX.table)).toMatchObject({ handed_units: 0, cooking_rounds: 1 });
+    // a free tile
+    expect(tileOf(FX.zoneTable)).toMatchObject({ handed_units: 0, cooking_rounds: 0 });
   });
 });

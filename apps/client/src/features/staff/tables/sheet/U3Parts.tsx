@@ -18,6 +18,7 @@ import type { MoreId } from './more-model';
 import { judgePendingAsk, PAGE_SESSION, pendingAsks, type PendingAsk } from './pending-ask';
 import type { PromiseBox, ReadyServe, Slot } from './u3-model';
 import { liveRounds } from './u3-model';
+import { withYouText } from '../map/FloorTile';
 
 // ⚠️ 02a v1.1.15 §8 DN-22 / §3.13 DN-19c (desk lead U3 brief): the drawn parts of the U3 table sheet — the promise box,
 // the lock and approval cards, the four slots, the "Served all n" bar and the bill part (cash / card, Pay at the
@@ -27,7 +28,7 @@ const MIN = 60_000;
 
 // ------------------------------------------------------------------------------------------- the promise box (#114)
 
-export function PromiseView({ box, offset, onUndoAsk }: { box: PromiseBox; offset: number; onUndoAsk?: () => void }) {
+export function PromiseView({ box, offset, onUndoAsk, names = '' }: { box: PromiseBox; offset: number; onUndoAsk?: () => void; names?: string }) {
   const at = (ms: number) => timeText(ms, offset);
   const { tone, icon, k, b, s } = ((): { tone: string; icon: IconName; k: string; b: string; s: string | null } => {
     switch (box.kind) {
@@ -37,8 +38,12 @@ export function PromiseView({ box, offset, onUndoAsk }: { box: PromiseBox; offse
       case 'late':
         return { tone: 'late', icon: 'warn', k: fill(t('dn.prom.late_k'), { t: at(box.due_ms) }), b: fill(t('dn.prom.late'), { n: String(box.minutes) }), s: t('dn.prom.late_s') };
       case 'ready':
-        // ⚠️ 02a v1.1.20 DN-57 (QA14-13): drinks at the counter, never "Food ready at the pass"
-        return { tone: 'ready', icon: 'tray', k: t(box.drinks === true ? 'dn.prom.drinks_k' : 'dn.prom.ready_k'), b: fill(t('dn.prom.ready'), { n: String(box.dishes) }), s: t('dn.prom.ready_s') };
+        // ⚠️ 02a v1.1.20 DN-57 (QA14-13): the counter's items, never "Food ready at the pass"
+        // ⚠️ 02a v1.1.29 DN-86 (QA21-4): the tile's Pass Ready dishes; "The rest is still cooking" while a round cooks
+        return { tone: 'ready', icon: 'tray', k: t(box.drinks === true ? 'dn.prom.drinks_k' : 'dn.prom.ready_k'), b: fill(t('dn.prom.ready'), { n: String(box.dishes) }), s: t((box.cooking ?? 0) > 0 ? 'dn.prom.part_s' : 'dn.prom.ready_s') };
+      // ⚠️ 02a v1.1.29 DN-86 (QA21-4 MAJOR): handed over at the Pass — "With you · serve now" / "With you · 1 round cooking"
+      case 'with_you':
+        return { tone: 'ready', icon: 'tray', k: `${t('dn.st.with_you')} · ${withYouText(box.cooking)}`, b: fill(t('dn.prom.ready'), { n: String(box.dishes) }), s: t('dn.prom.with_you_s') };
       case 'bill':
         return {
           tone: 'info',
@@ -68,6 +73,12 @@ export function PromiseView({ box, offset, onUndoAsk }: { box: PromiseBox; offse
         <b className="num" dir={box.kind === 'together' ? 'ltr' : undefined}>
           {b}
         </b>
+        {/* ⚠️ 02a QA19-35: which dishes are ready ("1 × Lassi, 1 × Soft drink"), not only how many */}
+        {(box.kind === 'ready' || box.kind === 'with_you') && names !== '' && (
+          <span className="sub" data-ready-names="">
+            {names}
+          </span>
+        )}
         {s !== null && <span className="sub">{s}</span>}
       </div>
       {box.kind === 'asking' && onUndoAsk !== undefined && (

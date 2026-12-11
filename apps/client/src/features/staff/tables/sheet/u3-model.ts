@@ -1,8 +1,9 @@
-import { foodTogetherAt, waiterLate } from '@pos/domain';
 import type { MarkServedPayload, SeatingLine, SeatingOrder } from '../../orders/contracts';
 import { currentBillOrders } from '../../orders/table-view/current-bill';
-import { isWeightPending, roundInFlight } from '../../orders/view/stage';
+import { isWeightPending } from '../../orders/view/stage';
 import type { MapTile } from '../contracts';
+import { tileFace } from '../map/FloorTile';
+import { tileLateMin } from '../map/filters';
 import type { PaidState } from '../paid-state';
 import type { SheetAction, SheetModel } from './actions';
 import type { MoreId, MoreOff } from './more-model';
@@ -51,10 +52,24 @@ export function readyServe(orders: readonly SeatingOrder[], queued: ReadonlySet<
   return { lines, dishes };
 }
 
+/** ⚠️ 02a QA19-35: the ready dishes by name, as readyServe takes them ("1 × Lassi, 2 × Tikka"); '' when none */
+export function readyNames(orders: readonly SeatingOrder[]): string {
+  // ⚠️ 02a v1.1.29 DN-90 (QA21-26): one entry per dish, its units added ("2 × Soft drink", never "1 × …, 1 × …")
+  const units = new Map<string, number>();
+  for (const o of seatingRounds(orders)) {
+    if (isHeld(o)) continue;
+    for (const l of o.lines) if (unservedFood(l) && l.stage === 'done' && !isWeightPending(l)) units.set(l.name, (units.get(l.name) ?? 0) + l.live_units);
+  }
+  return [...units].map(([name, n]) => `${n} × ${name}`).join(', ');
+}
+
 export type PromiseBox =
   | { kind: 'late'; minutes: number; due_ms: number }
-  /** ⚠️ 02a v1.1.20 DN-57 (QA14-13): `drinks` = the tile reads "Drinks ready" (only the counter's Ready-at-once lines) */
-  | { kind: 'ready'; dishes: number; drinks?: true }
+  /** ⚠️ 02a v1.1.20 DN-57 (QA14-13): `drinks` = the counter's ready items ("Ready at the counter") */
+  /** ⚠️ 02a v1.1.29 DN-86 (QA21-4): `cooking` = rounds still cooking beside the ready food (the tile's `cooking_rounds`) */
+  | { kind: 'ready'; dishes: number; drinks?: true; cooking?: number }
+  /** ⚠️ 02a v1.1.29 DN-86 (QA21-4): food the Pass handed over, not served ("With you · serve now" / "· 1 round cooking") */
+  | { kind: 'with_you'; dishes: number; cooking: number }
   | { kind: 'bill'; asked_at: number; minutes: number; printed: boolean }
   /** ⚠️ 02a v1.1.17 DN-33 (QA2 D2-15): the ask this tablet holds for 5 s — "Asking… · Undo", not yet the counter's */
   | { kind: 'asking' }
@@ -62,50 +77,50 @@ export type PromiseBox =
    *  ⚠️ 02b v1.0.45 DN-B38 (QA2 D2-7 / D2-8): `held`: only a plain held round waits — the box says "Held" */
   | { kind: 'together'; at_ms: number; minutes: number; karahi: boolean; held: boolean };
 
+/** The tile fields the box reads (the whole MapTile in the sheet; tests pass a part). */
+export type BoxTile = Pick<MapTile, 'state' | 'bill_requested_at'> & Partial<MapTile>;
+
 /**
- * #114: one number, by priority. **Late**: a fired food line, not at the pass, unserved past its round's `promise_ms`
- * (minutes since the earliest such promise). **Ready**: food at the pass. **Bill asked**: the tile's
- * `bill_requested_at` (or the ask this tablet holds, `heldAsk`). **Food together at**: the latest `promise_ms` of the
- * rounds in the engine with unserved food. Else null (nothing to promise).
+ * #114: one number. ⚠️ 02a v1.1.29 DN-86 (QA21-4 MAJOR): the box's kind IS the tile's face (`tileFace`, the one
+ * function) — Late → Food ready → With you → Bill asked → Food at — with the tile's own numbers, so the tile and the
+ * sheet never read two states (DN-80 (a)'s cap and DN-70's sheet-only "{n} of {all}" replaced). The rounds add only
+ * detail: a held / naan round ("Held", "Karahi lands"). The 5 s ask this tablet holds (`heldAsk`) reads "Asking…" where
+ * the face would read the bill or the food time.
  */
-export function promiseBox(
-  orders: readonly SeatingOrder[],
-  tile: Pick<MapTile, 'bill_requested_at' | 'check_printed_at' | 'ready_lines' | 'ready_units' | 'counter_ready_units'>,
-  now: number,
-  heldAsk: number | null = null,
-): PromiseBox | null {
-  const rounds = liveRounds(orders).filter((o) => !isHeld(o));
-  // ⚠️ 02a v1.1.18 DN-51: Late over every live round of the seating (the paid bill's too); the rest on the current bill
-  const fired = seatingRounds(orders).filter((o) => !isHeld(o));
-  // ⚠️ 03a v1.2.18 LN-1 / LN-6, 02b v1.0.45 DN-B41 (QA2 D2-1): THE waiter late rule (@pos/domain waiterLate): the
-  // round's food is in flight (the hub's `in_flight`; an older hub → a fired, unserved line not yet at the Pass) and now
-  // is past its promise. Minutes from the earliest such promise, as the tile's `late_promise_ms`.
-  let due: number | null = null;
-  for (const o of fired) {
-    if (waiterLate({ in_flight: roundInFlight(o), promise_ms: o.promise_ms, now_ms: now }) === null) continue;
-    if (due === null || (o.promise_ms as number) < due) due = o.promise_ms;
+export function promiseBox(orders: readonly SeatingOrder[], tile: BoxTile, now: number, heldAsk: number | null = null): PromiseBox | null {
+  const face = tileFace({ ...FACE_BASE, ...tile } as MapTile, now);
+  if (face.kind === 'late') {
+    const due = tile.late_promise_ms ?? null;
+    const minutes = tileLateMin({ ...FACE_BASE, ...tile } as MapTile, now) ?? 0;
+    return { kind: 'late', due_ms: due ?? now - minutes * MIN, minutes };
   }
-  if (due !== null) return { kind: 'late', due_ms: due, minutes: waiterLate({ in_flight: true, promise_ms: due, now_ms: now }) as number };
-  const ready = readyServe(orders);
-  // ⚠️ 02a v1.1.20 DN-57 (QA14-13 MAJOR): one state with the tile — only the counter's drinks ready → "Drinks ready"
-  const drinks = (tile.ready_units ?? tile.ready_lines ?? 0) === 0 && (tile.counter_ready_units ?? 0) > 0;
-  if (ready.dishes > 0) return drinks ? { kind: 'ready', dishes: ready.dishes, drinks: true } : { kind: 'ready', dishes: ready.dishes };
+  const cooking = tile.cooking_rounds ?? 0;
+  if (face.kind === 'ready') {
+    const dishes = tile.ready_units ?? tile.ready_lines ?? 0;
+    return cooking > 0 ? { kind: 'ready', dishes, cooking } : { kind: 'ready', dishes };
+  }
+  if (face.kind === 'with_you') return { kind: 'with_you', dishes: tile.handed_units ?? 0, cooking };
   // ⚠️ 02a v1.1.17 DN-33 (QA2 D2-15): "Bill asked {t} · the counter has it" only once bill_requested_at is set; the
   // 5 s hold this tablet holds is its own kind ("Asking… · Undo")
   const asked = tile.bill_requested_at;
   if (asked === null && heldAsk !== null) return { kind: 'asking' };
-  if (asked !== null) {
+  if (face.kind === 'bill' && asked !== null) {
     const printed = tile.check_printed_at !== undefined && tile.check_printed_at !== null && tile.check_printed_at >= asked;
     return { kind: 'bill', asked_at: asked, minutes: Math.max(0, Math.floor((now - asked) / MIN)), printed };
   }
-  // ⚠️ 02b v1.0.45 DN-B39 (QA2 D2-1): "Food together at" is the one @pos/domain foodTogetherAt, as the tile's
-  const at = foodTogetherAt(rounds.map((o) => ({ promise_ms: o.promise_ms, held: isHeld(o), billed: o.billed, cancelled: o.cancelled, unserved_food: o.lines.some(unservedFood) })));
-  if (at === null) return null;
+  // ⚠️ 02a v1.1.20 DN-57 / DN-69: the counter's ready items alone — the tile's "Counter ready", the box's "Ready at the counter"
+  const counter = tile.counter_ready_units ?? 0;
+  if (counter > 0 && face.word === 'dn.st.drinks_ready') return { kind: 'ready', dishes: counter, drinks: true };
+  const at = tile.next_promise_ms ?? null;
+  if (at === null || (face.kind !== 'promise' && face.kind !== 'food')) return null;
   // ⚠️ 02b v1.0.45 DN-B38 (QA2 D2-7 / D2-8): only a naan round (the hub's held_after = karahi) is "Karahi lands"
   const waiting = liveRounds(orders).filter((o) => isHeld(o) && o.lines.some((l) => l.live_units > 0));
   const karahi = waiting.some((o) => o.held_after === 'karahi');
   return { kind: 'together', at_ms: at, minutes: Math.max(0, Math.ceil((at - now) / MIN)), karahi, held: !karahi && waiting.length > 0 };
 }
+
+/** The tile fields `tileFace` needs that a test's part may leave out (a seated tile with nothing else). */
+const FACE_BASE: Partial<MapTile> = { table_id: '', name: '', seats: null, archived: false, seating_id: 'S', party_size: null, primary_table_id: null, joined_table_names: [], holder: null, assignee: null, lock: null, opened_at: null, live_order_count: 1 };
 
 /** ⚠️ 02a v1.1.18 DN-48: a paid seating's fourth slot is Clean (Mark clean), in place of More */
 export type SlotId = 'add' | 'serve' | 'bill' | 'more' | 'clean';

@@ -159,9 +159,17 @@ export function CartLineRow({ view, config, unitOf, utcOffsetMs, actions, qchips
   const classes = ['ln', view.open ? 'open' : null, view.problem !== null ? 'prob' : null].filter((c) => c !== null).join(' ');
   const stepper = piece && view.problem === null ? (
     <span className="step" role="group" aria-label={t('cart.quantity')}>
-      <button type="button" aria-label={t('cart.less')} disabled={(line.quantity ?? 1) <= 1} onClick={() => actions.setUnits(line.key, (line.quantity ?? 1) - 1)}>
-        <Glyph d={MINUS} />
-      </button>
+      {/* ⚠️ 05 v1.0.79 QA18-22: the counter takeaway row's stepper at 1 is Remove (it was a dead One less, and the line came
+          off only by tapping it › Remove); the tablet's open-line stepper keeps One less off at 1 */}
+      {alwaysStepper && (line.quantity ?? 1) <= 1 ? (
+        <button type="button" aria-label={t('cart.remove')} onClick={() => actions.remove(line.key)}>
+          <Ico name="x" />
+        </button>
+      ) : (
+        <button type="button" aria-label={t('cart.less')} disabled={(line.quantity ?? 1) <= 1} onClick={() => actions.setUnits(line.key, (line.quantity ?? 1) - 1)}>
+          <Glyph d={MINUS} />
+        </button>
+      )}
       <QtyBox quantity={line.quantity ?? 1} cap={view.cap} onSet={(n) => actions.setUnits(line.key, n)} />
       <button
         type="button"

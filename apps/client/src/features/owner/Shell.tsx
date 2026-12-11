@@ -90,6 +90,8 @@ export function Shell({
     },
     // 01a v2.7.1 §8.1 (05 row A-1 (6)): the branch's billing settings, receipt preview and tax categories
     { href: '#/billing', icon: 'clipboard', label: t('owner.nav.billing'), current: route === '/billing', group: restaurant },
+    // ⚠️ 08c v1.1 (01a row A-1; 08 Part C §8 item 3): Settings → Meal people (who eats owner meals)
+    { href: '#/meal-people', icon: 'team', label: t('owner.nav.meal_people'), current: route === '/meal-people', group: restaurant },
   ];
   const onNavigate = (href: string) => {
     setMenuOpen(false);

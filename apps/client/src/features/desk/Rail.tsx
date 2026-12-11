@@ -73,7 +73,8 @@ export function BillRow({ r, now, sel, quiet, dense, extras, onPick }: { r: Desk
         {dt('desk.badge.waiting')} · <Num>{`${extras?.waitedMin ?? age.min}′`}</Num>
       </Chip>,
     );
-  if (r.approved) chips.push(<Chip key="a" tone="ok" icon="check">{dt('desk.badge.approved')}</Chip>);
+  // ⚠️ 05 v1.0.76 QA17-9: the row says it is back (it keeps its place, no jump)
+  if (r.approved) chips.push(<Chip key="a" tone="ok" icon="check">{t('billing.desk.badge_back')}</Chip>);
   if (r.block_reasons.includes('void_pending')) chips.push(<Chip key="v" tone="warn" icon="warn">{dt('desk.badge.void')}</Chip>);
   else if (r.block_reasons.length > 0) chips.push(<Chip key="b" tone="warn" icon="warn">{dt('desk.badge.blocked')}</Chip>);
   if (r.ready) chips.push(<Chip key="r" tone="ok" icon="check">{dt('desk.badge.ready')}</Chip>);
@@ -162,8 +163,8 @@ export interface RailProps {
 
 export function Rail(p: RailProps) {
   const groups = groupRows(p.rows);
-  // D-2: a bill whose discount was just approved is back at the top of Waiting to pay
-  groups.asked = [...groups.asked.filter((r) => r.approved), ...groups.asked.filter((r) => !r.approved)];
+  // ⚠️ 05 v1.0.76 QA17-9 (was D-2 "back at the top"): an approved bill keeps its place — one order on every counter
+  // (oldest asked first by its original time); its "Back · approved" badge says it is back
   const ex = (r: DeskRow): RowExtras => ({
     ...(p.waitedMin?.[rowKey(r)] !== undefined ? { waitedMin: p.waitedMin[rowKey(r)] } : {}),
     ...(p.selAmount != null && p.selKey === rowKey(r) ? { amount: p.selAmount } : {}),
@@ -171,6 +172,28 @@ export function Rail(p: RailProps) {
   const row = (r: DeskRow, o: { quiet?: boolean; dense?: boolean; extraChip?: ReactNode } = {}) => (
     <BillRow key={rowKey(r)} r={r} now={p.now} sel={p.selKey === rowKey(r)} quiet={o.quiet} dense={o.dense} extras={{ ...ex(r), extraChip: o.extraChip }} onPick={() => p.onPick(r)} />
   );
+
+  // ⚠️ 05 v1.0.74 QA16-22 (MINOR): the bills not asked yet — a table is "Still eating · no bill asked"; a takeaway / parking
+  // token (food still being made) is never listed under it: its own "Takeaway · being made" heading
+  const notAsked = (rows: readonly DeskRow[], dense: boolean): ReactNode => {
+    const eating = rows.filter((r) => r.order_type === 'dine_in');
+    const making = rows.filter((r) => r.order_type !== 'dine_in');
+    const part = (list: readonly DeskRow[], icon: 'tables' | 'bag', label: 'desk.g.not_asked' | 'desk.g.tk_not_ready') =>
+      list.length > 0 && (
+        <>
+          <Sec icon={icon} count={list.length}>
+            {dt(label)}
+          </Sec>
+          {list.map((r) => row(r, { quiet: true, ...(dense ? { dense: true } : {}) }))}
+        </>
+      );
+    return (
+      <>
+        {part(eating, 'tables', 'desk.g.not_asked')}
+        {part(making, 'bag', 'desk.g.tk_not_ready')}
+      </>
+    );
+  };
 
   let body: ReactNode;
   if (p.seg === 'paid' && p.paidList !== undefined) body = p.paidList;
@@ -247,14 +270,7 @@ export function Rail(p: RailProps) {
         {/* ⚠️ 05 v1.0.68 QA7-2 flake (root cause, with QA11-1): in a rush the "not asked" bills (a pay-later token whose food
             is not ready) were never listed — the row was there while searched and gone once the search was cleared. Every
             open bill is on the rail when the search is empty; the not-asked ones follow the asked list. */}
-        {groups.eating.length > 0 && (
-          <>
-            <Sec icon="tables" count={groups.eating.length}>
-              {dt('desk.g.not_asked')}
-            </Sec>
-            {groups.eating.map((r) => row(r, { dense: true, quiet: true }))}
-          </>
-        )}
+        {notAsked(groups.eating, true)}
       </>
     );
   } else
@@ -287,14 +303,7 @@ export function Rail(p: RailProps) {
             {groups.yesterday.map((r) => row(r))}
           </div>
         )}
-        {groups.eating.length > 0 && (
-          <>
-            <Sec icon="tables" count={groups.eating.length}>
-              {dt('desk.g.not_asked')}
-            </Sec>
-            {groups.eating.map((r) => row(r, { quiet: true }))}
-          </>
-        )}
+        {notAsked(groups.eating, false)}
       </>
     );
 

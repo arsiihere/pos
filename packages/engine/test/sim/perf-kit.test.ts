@@ -78,8 +78,12 @@ describe('[03a task 18] perf kit', () => {
     it('[03a task 18] every measurement at the peak runs on what it names', () => {
       const m = measureAtPeak(peak, day, run.events, { samples: 3 });
       expect(m.errors).toEqual({});
-      expect(m.bf7!.flipped).toBe(20);
-      expect(m.bf7!.reserved).toBe(20);
+      // ⚠️ 03a v1.2.20 EF-1 (expected count changed, was 20 / 20): queued loads now fire early on a free Tandoor, so at the
+      // peak it holds 174 waiting lines, not 193, and 3 of BF-7's 20 lines land inside the freeze: only the 17 hidden
+      // ones are reserved and flip (a frozen line never flips, BF-7).
+      expect(m.bf7!.hidden_before).toBe(17);
+      expect(m.bf7!.flipped).toBe(17);
+      expect(m.bf7!.reserved).toBe(17);
       expect(m.bf7!.other_lines_moved).toBe(0);
       expect(m.snapshot.bytes).toBeGreaterThan(100_000);
       expect(m.snapshot.ms.n).toBe(3);

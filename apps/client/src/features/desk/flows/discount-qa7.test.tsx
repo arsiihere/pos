@@ -70,6 +70,26 @@ const type = async (el: HTMLInputElement | null, value: string) => {
   await flush(4);
 };
 
+// ⚠️ 05 v1.0.76 QA17-18 (MINOR, lead ruling): the Percent field takes the first typing — Zain tapped Percent and typed 10,
+// it stayed 0 % (the tap left the focus on the Percent button; only a click in the number made it take keys)
+describe('[05 v1.0.76 QA17-18] the discount number takes the first typing after Amount / Percent', () => {
+  it('Percent tapped (the tap focuses the button) → the number field has the focus again', async () => {
+    await desk();
+    await open('T7');
+    await tap('Discount', '.tk-sheet, .dk-acts');
+    const pct = btn('Percent', '.tk-sheet .dk-seg');
+    pct.focus();
+    m.click(pct);
+    await flush(8);
+    expect(document.activeElement).toBe($('.tk-sheet .dk-in input'));
+    const amt = btn('Amount', '.tk-sheet .dk-seg');
+    amt.focus();
+    m.click(amt);
+    await flush(8);
+    expect(document.activeElement).toBe($('.tk-sheet .dk-in input'));
+  });
+});
+
 describe('[05 v1.0.59 QA7-17 (R7-17)] a discount with reason "Other" needs a note; a refusal is in discount words', () => {
   const pick = async (reason: string) => {
     await tap('Discount', '.dk-acts');
@@ -146,7 +166,7 @@ describe('[05 v1.0.72 QA14-18] the over-cap refusal is in the visible footer; it
 // only checked on submit. The hub's preview refuses over the cap with max_minor: the sheet says "The most you can give
 // is Rs N" as you type, Ask stays off, and New total shows the total at that most (never blank).
 describe('[05 v1.0.73 QA15-15] the cap is checked as you type; New total is shown', () => {
-  it('over the cap: "The most you can give is Rs 560" before any Ask, Ask off, New total = the total at the most', async () => {
+  it('over the cap: "The most you can give is Rs 560" before any Ask, Ask off, New total = the typed amount refused', async () => {
     const fx = await desk();
     const asked: Array<{ kind: string; value: number }> = [];
     (fx as unknown as { discountPreview: unknown }).discountPreview = async (_ref: unknown, d: { kind: 'amount' | 'percent'; value: number }) => {
@@ -163,8 +183,9 @@ describe('[05 v1.0.73 QA15-15] the cap is checked as you type; New total is show
     expect($('[data-disc-cap]')).not.toBeNull();
     await tap('Regular customer', '.tk-sheet .dk-reasons');
     expect($('[data-disc-ask]')!.getAttribute('aria-disabled')).toBe('true');
-    expect(txt('.tk-sheet .dk-kv--b')).toContain('Rs 6,000');
-    expect(asked).toContainEqual({ kind: 'amount', value: 56_000 });
+    // ⚠️ 05 v1.0.74 QA16-11: New total names the typed amount as refused — never the total at the cap
+    expect(txt('.tk-sheet .dk-kv--b')).toContain('25% off · refused');
+    expect(txt('.tk-sheet .dk-kv--b')).not.toContain('Rs 6,000');
     // under the cap: no warning, the hub's new total, Ask on
     await type($('.tk-sheet .dk-in input') as HTMLInputElement, '10');
     await flush(8);

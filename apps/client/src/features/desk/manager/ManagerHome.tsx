@@ -8,7 +8,7 @@ import { cardAmountText } from '../../alerts/labels';
 import { RequestFactsLine } from '../../alerts/request-facts';
 import type { ManagerData, ManagerRequest, TodayView } from '../data/manager-types';
 import { blockers } from './day-check';
-import { dayLabel, LoadFailed, MgrRoot, loadFailed } from './parts';
+import { DaySub, LoadFailed, MgrRoot, loadFailed } from './parts';
 import { useLiveReload, type ReportProps } from './TodaySoFar';
 
 // 05 v1.0.43 DU-21 (frames ManagerHome, ManagerHomeUrdu, ManagerOffline; gen/frames_mgr.py `mgr_home`): work above,
@@ -84,7 +84,7 @@ export function ManagerHome(p: ManagerHomeProps) {
   useEffect(() => void load(), [load]);
   useLiveReload(p.live, load);
 
-  const d = today === null ? '' : dayLabel(today.business_date);
+  // ⚠️ 05 v1.0.74 QA16-15 (MINOR): a same-date Day 2 reads "Day 8 Dec · DR-0002 · live" (QA14-21's dayHeader, DaySub)
   const openShifts = today?.shifts.filter((s) => s.open).length ?? 0;
   const tools: Tool[] = [
     { on: p.can.today, path: '/reports', icon: 'chart', title: dt('mgr.today'), sub: dt('mgr.today_sub'), chip: null },
@@ -165,7 +165,7 @@ export function ManagerHome(p: ManagerHomeProps) {
             <Tm>{clockText(r.at, p.utcOffsetMs)}</Tm>
           </small>
           {/* ⚠️ 05 v1.0.65 QA10-3 / QA10-4: the amount and the facts as the phone card and the inbox say them (alerts/request-facts) */}
-          {r.kind !== undefined && <RequestFactsLine alert_id={r.alert_id} kind={r.kind} amount_minor={r.amount_minor} className="dk-u4-small" />}
+          {r.kind !== undefined && <RequestFactsLine alert_id={r.alert_id} kind={r.kind} amount_minor={r.amount_minor} className="dk-u4-small" noReason={r.reason !== null} />}
           {r.amount_minor !== null && <span className="num" data-amount="">{cardAmountText(r.amount_minor, r.card_key == null ? null : { kind_label_key: r.card_key })}</span>}
         </div>
       ))}
@@ -211,11 +211,7 @@ export function ManagerHome(p: ManagerHomeProps) {
         <div className="dk-h">
           <div>
             <h1>{dt('mgr.title')}</h1>
-            {today !== null && (
-              <p>
-                <DtText k="today.sub" v={{ d: <Tm>{d}</Tm> }} />
-              </p>
-            )}
+            {today !== null && <DaySub v={today} />}
           </div>
         </div>
         {failed && <LoadFailed onRetry={() => void load()} />}

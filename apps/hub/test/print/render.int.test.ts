@@ -618,7 +618,7 @@ describe('[03c v1.0.19 PQ1] dine-in QA round 1', () => {
     expect(renderJob(ctx(48, off), { kind: 'reprint', ticket_id: t.ticket_id, is_reprint: true })).toBeNull();
   });
 
-  it('⚠️ 03c v1.0.23 PQ11-2 (05 v1.0.68 QA11-7, R11-7): a PAID ticket says READY BY = the time it fired — never a station estimate after it, never a stored time', async () => {
+  it('⚠️ 03c v1.0.23 PQ11-2, Changed by 03c v1.0.31 PQ19-12: a PAID ticket says READY BY = its fire + cook — never the print time, never a stored time', async () => {
     await start();
     openSeating(hub, { table_id: FX.table, seating_id: 'SEAT1' });
     const order_id = appendOrder(hub, { order_type: 'dine_in', seating_id: 'SEAT1', lines: [{ order_item_id: 'N1', item_id: FX.naan }] }).order_id;
@@ -632,7 +632,11 @@ describe('[03c v1.0.19 PQ1] dine-in QA round 1', () => {
     append(hub, [{ stream_type: 'bill', stream_id: 'B_PAID', event_type: 'UnsentLinesPacked', payload: { bill_id: 'B_PAID', order_item_ids: ['N1'], by_staff_id: 'S_CASH' } }]);
     const text = renderText(renderJob(ctx(48, off), kitchen(t.ticket_id))!, 48);
     expect(text).toContain('PAID');
-    expect(text).toMatch(/READY BY\s+1:22 PM/);
+    // ⚠️ Changed by 03c v1.0.31 PQ19-12 (QA19-12): READY BY = the fire + the line's cook time (the naan's 5 min: 1:27 PM),
+    // never the print time (T1's Roghni Naan said "TANDOOR 4:57 PM · READY BY 4:57 PM", then Late from 5:05)
+    expect(engine().lines['N1']!.cook_ms).toBe(5 * 60_000);
+    expect(text).toMatch(/READY BY\s+1:27 PM/);
+    expect(text).not.toMatch(/READY BY\s+1:22 PM/);
   });
 
   it('PQ1-3: TableMoved T4 → T7 with a printed not-done line → one MOVED slip "MOVED  Naan  T7 -> T4"; an unprinted ticket gets none', async () => {

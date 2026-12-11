@@ -194,7 +194,8 @@ describe('[02a v1.1.15 DN-22] the U3 table sheet', () => {
         line('lassi', { is_food: false, stage: 'done' }),
       ]),
     ];
-    const { shell, calls } = fakeShell({ queue: [{ status: 'sent', result: { served: 3, skipped: 0, table_label: 'F4' } }] });
+    // ⚠️ 02a v1.1.29 DN-86 (QA21-4): the box reads the tile's face — the Pass Ready dishes are the tile's ready_units
+    const { shell, calls } = fakeShell({ tile: tile({ ready_units: 3 }), queue: [{ status: 'sent', result: { served: 3, skipped: 0, table_label: 'F4' } }] });
     await render(shell);
     const box = m.container.querySelector('.dn-prom')!;
     expect(box.classList.contains('dn-prom--ready')).toBe(true);
@@ -221,10 +222,11 @@ describe('[02a v1.1.15 DN-22] the U3 table sheet', () => {
 
   it('[#114] Late wins: "Late — was due …", "6 min late"; nothing ready → Serve greyed "nothing ready", no bar', async () => {
     rounds = [round('O1', [line('mutton', { stage: 'cooking' })], { promise_ms: NOW - 6 * MIN })];
-    const { shell } = fakeShell();
+    const { shell } = fakeShell({ tile: tile({ late_promise_ms: NOW - 6 * MIN }) }); // ⚠️ 02a v1.1.29 DN-86: the tile's Late
     await render(shell);
     const box = m.container.querySelector('.dn-prom')!;
     expect(box.classList.contains('dn-prom--late')).toBe(true);
+    expect(m.container.querySelector('.tv__m .st')?.textContent).toBe('Late'); // the header = the tile's face
     expect(box.textContent).toContain('6 min late');
     expect(slotBtn('serve').getAttribute('aria-disabled')).toBe('true');
     expect(slotBtn('serve').textContent).toBe('Servenothing ready');
@@ -417,6 +419,16 @@ describe('[02a v1.1.15 DN-22] the U3 table sheet', () => {
     act(() => m.button('Close', m.container.querySelector('[data-quick-add]')!).click());
     expect(m.container.querySelector('.dn-slots')).not.toBeNull();
   });
+
+  // ⚠️ 02a v1.1.26 DN-79 (QA18-16): in English the sub-line read "aur 4 naan…" (Roman Urdu), even on a table with no order
+  it('[02a v1.1.26 DN-79] QA18-16: in English the Add slot\'s sub-line reads "Quick add…", never Roman Urdu', async () => {
+    rounds = [];
+    const { shell } = fakeShell();
+    await render(shell);
+    const sub = m.container.querySelector('[data-quick-add-open]')?.textContent ?? '';
+    expect(sub).toBe('Quick add…');
+    expect(sub).not.toMatch(/\baur\b|naan/i);
+  });
 });
 
 // ⚠️ 02a v1.1.15 §3.13 DN-19d (desk lead 2026-12-05; tests #121 – #123): a lost hold. The pending ask is on the tablet's
@@ -601,7 +613,19 @@ describe('[02a v1.1.18 DN-48] the paid sheet', () => {
     expect(slotOf('bill')!.textContent).toContain('Paid');
     expect(slotOf('clean')!.getAttribute('aria-disabled')).toBeNull();
     expect(m.container.querySelector('.tv__main')).toBeNull();
-    expect(m.container.querySelector('.dn-prom--ready')).not.toBeNull();
+    // ⚠️ 02a v1.1.29 DN-86 (QA21-4): the box is the tile's face — no Pass Ready on the tile, no "ready" box (the Serve slot
+    // still offers the done dish); with the Pass's Ready the header and the box read "Food ready" + the Paid chip
+    expect(m.container.querySelector('.dn-prom--ready')).toBeNull();
+  });
+
+  it('[QA21-4 T7] paid with 2 dishes ready at the Pass: the header reads "Food ready" + Paid (the tile\'s face), never "Paid · 2 coming"', async () => {
+    rounds = [paidRound([line('karahi', { stage: 'done' }), line('naan', { stage: 'done' })])];
+    const { shell } = fakeShell({ tile: tile({ state: 'NEEDS_CLEANING', unserved_count: 2, food_pending: true, live_order_count: 0, ready_units: 2 }) });
+    grant(shell);
+    await render(shell);
+    expect(stateWord()).toBe('Food ready');
+    expect(m.container.querySelector('.tv__m [data-paid-mark]')?.textContent).toBe('Paid');
+    expect(m.container.querySelector('.dn-prom--ready')?.textContent).toContain('2 dishes');
   });
 
   // ⚠️ 02a v1.1.19 DN-53 (QA13-14): "1 coming" → Clean asks the hub at once (its CleanWarn is the one warning); was a

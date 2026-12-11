@@ -1,5 +1,6 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { t } from '../../../i18n';
+import { useTapHold } from '../../pass/tap-hold';
 import { onSlotsChanged } from '../slots';
 import type { KdsRow, KdsView } from '../store';
 import { LineRow } from './LineRow';
@@ -58,6 +59,9 @@ export function StationView({ view, nowMs, utcOffsetMs, up, banner, actionsFor, 
   const compact = narrow || batch === true;
   const [, rerender] = useState(0);
   useEffect(() => onSlotsChanged(() => rerender((n) => n + 1)), []);
+  // ⚠️ 03b v1.0.35 KQ21-15 (QA21-15): the Pass's tap hold on the Now grid — for ~1 s after the last tap no card moves,
+  // grows or closes up (a row that left keeps its gap)
+  const tapHold = useTapHold();
   const station = view.station;
   const rows = nowOrder(groupNow(view.rows));
   const rounds = roundsOf(view);
@@ -91,8 +95,13 @@ export function StationView({ view, nowMs, utcOffsetMs, up, banner, actionsFor, 
             <span className="n">{rows.length}</span>
             <span className="end">{t('kds.append_hint')}</span>
           </div>
-          <div className="kcards">
-            {rows.map((row) => (
+          <div className="kcards" ref={tapHold.grid} onPointerDownCapture={tapHold.onPointerDownCapture}>
+            {tapHold.arrange(rows.map((r) => r.order_item_id), [...view.rows.map((r) => r.order_item_id)], (id) => rows.find((r) => partsOf(r).some((x) => x.order_item_id === id))?.order_item_id).map((slot) => {
+              const row = rows.find((r) => r.order_item_id === slot.key);
+              // a row that left within 1 s of a tap keeps its gap (its height, invisible, untouchable)
+              if (slot.gap || row === undefined)
+                return <div key={`gap:${slot.key}`} className="kl kl--gap" data-gap="" aria-hidden="true" ref={(el) => { const h = tapHold.gapHeight(slot.key); if (el !== null && h !== undefined) el.style.height = `${h}px`; }} />;
+              return (
               <LineRow
                 key={row.order_item_id}
                 row={row}
@@ -107,7 +116,8 @@ export function StationView({ view, nowMs, utcOffsetMs, up, banner, actionsFor, 
                 {...(actionsFor === undefined ? {} : { actions: actionsFor(row) })}
                 {...(messageFor === undefined ? {} : { message: messageFor(row) })}
               />
-            ))}
+              );
+            })}
           </div>
         </section>
       )}

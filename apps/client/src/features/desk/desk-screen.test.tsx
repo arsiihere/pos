@@ -394,7 +394,8 @@ describe('[05 v1.0.43 DU-6, DU-12, DU-13] guards and errors', () => {
   });
 
   it('a receipt that printed: the printing line, no Print on… (DeskPaid)', async () => {
-    await desk();
+    // ⚠️ 05 v1.0.81 QA21-5: the printer has not answered yet (the fake's normal printer now prints at once)
+    await desk('print_silent');
     await open('T7');
     await press('*');
     for (const k of '48K291') await press(k);

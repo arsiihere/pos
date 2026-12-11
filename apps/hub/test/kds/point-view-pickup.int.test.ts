@@ -126,4 +126,22 @@ describe('[03b v1.0.16 §6.15, #110] point_view pickup metadata (K-3)', () => {
     const again = await passSocket('P1', p1);
     expect(viewOrders(again).find((o) => o.order_id === order_id)).toMatchObject(expected);
   });
+
+  // ⚠️ 03b v1.0.31 KQ16-2 (QA16-21 MINOR): every paid card shows PAID — a billed order (OrdersBilled: its bill's last
+  // split closed) carries `paid: true` in the catch-up, in the same Pass read (no extra statement)
+  it('[03b v1.0.31 KQ16-2] QA16-21: a billed order carries paid: true; an unbilled one none; still 4 statements', async () => {
+    hub = await createTestHub({ provisioned: true });
+    const cook = await signInCook(hub, { pointId: 'P1' });
+    openDay(hub, { menu: menu() });
+    const billed = appendOrder(hub, { order_type: 'takeaway', lines: [{ order_item_id: 'B1', item_id: FX.piece }] }).order_id;
+    const open = appendOrder(hub, { order_type: 'takeaway', lines: [{ order_item_id: 'B2', item_id: FX.piece }] }).order_id;
+    append(hub, [{ stream_type: 'order', stream_id: billed, event_type: 'OrdersBilled', payload: { order_ids: [billed], bill_id: 'BILL-1' } }]);
+    const counter = statementCounter(hub.deps.db);
+    const body = pointViewBody(hub.deps.db, engine(), 'P1', hub.clock.branchNow());
+    expect(counter.count).toBe(4);
+    expect(body.orders.find((o) => o.order_id === billed)?.paid).toBe(true);
+    expect(body.orders.find((o) => o.order_id === open)?.paid).toBeUndefined();
+    const ws = await passSocket('P1', cook);
+    expect(viewOrders(ws).find((o) => o.order_id === billed)?.['paid']).toBe(true);
+  });
 });

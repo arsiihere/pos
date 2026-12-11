@@ -474,6 +474,10 @@ describe('02b §6.19: OrderContactSet, OrdersBilled', () => {
         'requester_staff_id',
         'alert_id',
         'approver_staff_id',
+        // ⚠️ 08c (02b row O-1 (1)): three optional, additive fields
+        'comp_category',
+        'consumed_by',
+        'consumed_by_kind',
       ],
     };
     for (const [type, keys] of Object.entries(exact)) {
