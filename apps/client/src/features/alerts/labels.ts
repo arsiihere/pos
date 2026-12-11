@@ -8,6 +8,7 @@ import { en, fill } from '../../i18n/en';
 import { shownRupees } from '../owner/money';
 import { REASON_KEY } from '../voids/model';
 import { isSilent } from './sounds';
+import { fillLine } from './fill-line';
 // 03b W0.6 (Q-58, Q-66): the 03b / 03c kinds' texts (lane A's file; it imports nothing from here)
 import { closedText03b, is03bKind, text03b, title03b } from './labels-03b';
 
@@ -112,20 +113,6 @@ function withKindName(kind: string, parts: readonly string[], line: string): str
   return line === '' ? t(nameKey) : `${t(nameKey)} · ${line}`;
 }
 
-/** Fills a ` · `-separated template; a part whose parameter is empty is dropped (no "T · …"). */
-function fillLine(template: string, values: Record<string, string | null>): string {
-  const has = (part: string) =>
-    [...part.matchAll(/\{(\w+)\}/g)].every(([, name]) => {
-      const v = values[name as string];
-      return v !== null && v !== undefined && v !== '';
-    });
-  const parts = template.split(' · ');
-  const kept = parts.filter(has);
-  const filled = (kept.length > 0 ? kept : parts).map((part) =>
-    part.replace(/\{(\w+)\}/g, (_whole, name: string) => values[name] ?? ''),
-  );
-  return filled.join(' · ').replace(/\s+/g, ' ').trim();
-}
 
 /**
  * 02b Q-25 (frame 02b-C03 CompRequests): a comp request has no table on a takeaway or parking order; its card
