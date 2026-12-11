@@ -4,6 +4,8 @@
 import { aBillOpened, aBillReopened, aDiscountApplied, anInvoiceCredited, anInvoiceIssued, anItemsReturned, aPaymentAdded, aShiftCounted, aShiftDifferenceExplained } from '@pos/events/testing';
 import { OwnerDaySchemaV1 } from '@pos/events';
 import { afterEach, describe, expect, it } from 'vitest';
+import { readOwnerInputs } from '../../src/owner-view/inputs';
+import { branchConfig } from '../../src/sync/branch-config-holder';
 import type { TestHub } from '../helpers/test-hub';
 import { takeawayOrder } from '../voids/fixtures';
 import { build, closeDay, type Draft, closeShift, on, openShift, plainTotals, put, sessionId, STAFF, startOwnerHub, today, zReport } from './fixtures';
@@ -73,7 +75,7 @@ function lineDay(): { voided: { order_id: string; line: string; token: number };
     ],
     STAFF.manager,
   );
-  // the takeaways are not billed: cancelled so the day can close (order_cancelled feeds no leak, G-6 default)
+  // the takeaways are not billed: cancelled so the day can close (order_cancelled feeds no leak and is not read, G-6)
   for (const o of [voided.order_id, comp.order_id, gone.order_id, handed.order_id]) put(hub, [OI(o, 'OrderCancelled', { order_id: o })], STAFF.manager);
   // an order on two bills (a reopen set): its void row is still one row (T3)
   hub.deps.db.prepare('INSERT INTO bill_orders (bill_id, order_id) VALUES (?, ?), (?, ?)').run('B1', voided.order_id, 'B2', voided.order_id);
@@ -89,6 +91,9 @@ describe('07 owner build: leakage, cash and waste (§3.4, §3.5, §7.1 reads 9, 
     await closeDay(hub);
     const { doc } = await build(hub, day);
     expect(() => OwnerDaySchemaV1.parse(doc)).not.toThrow();
+    // G-6 (owner 2026-12-12): read 9 does not read item_removed / order_cancelled (the day cancels 4 orders)
+    const read = await readOwnerInputs(hub.deps.ownerReadDb, branchConfig()!, day, { now: hub.clock.branchNow(), utc_offset_ms: 0 });
+    expect(new Set(read!.inputs.audit.map((a) => a.action))).toEqual(new Set(['item_voided', 'line_comped', 'comp_removed', 'bill_items_returned', 'unpaid_handover_approved']));
     const z = zReport(hub, 1) as { sales: { discounts: { value_minor: number } }; reopens: { value_minor: number }; credits: { value_minor: number }; comps: { value_minor: number; removals: { value_minor: number } } };
     const k = doc.sums.leaks;
 

@@ -55,7 +55,7 @@ export interface OwnerInputs {
   invoices: readonly OwnerInvoiceRow[];
   /** §3.3 (R3, G-5): Food cost's day rows (reads 5–8 through 08 `foodCostDayFrom`), as the doc carries them. */
   items: readonly OwnerItem[];
-  /** Read 9: the session's audit rows of the 7 listed actions (C-3), oldest first. */
+  /** Read 9: the session's audit rows of the 5 leak actions (C-3; owner G-6: not item_removed / order_cancelled), oldest first. */
   audit: readonly OwnerAuditRow[];
   /** Read 11: the session's waste lines, valued by the hub. */
   waste: readonly OwnerWasteRow[];
@@ -86,7 +86,7 @@ export interface OwnerLiveInputs {
 /** Read 9: one audit row (`audit_entries` columns, the payload's codes, the line's price and item; C-3, N-5). */
 export interface OwnerAuditRow {
   seq: number;
-  action: 'item_voided' | 'item_removed' | 'order_cancelled' | 'line_comped' | 'comp_removed' | 'bill_items_returned' | 'unpaid_handover_approved';
+  action: 'item_voided' | 'line_comped' | 'comp_removed' | 'bill_items_returned' | 'unpaid_handover_approved';
   actor_staff_id: string | null;
   approver_staff_id: string | null;
   order_id: string | null;

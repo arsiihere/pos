@@ -139,10 +139,6 @@ describe('[07 v0.9.2 §3.4; T3] leak values and splits', () => {
     expect(doc.sums.evidence.void.at(-1)!.at).toBeGreaterThan(voids[0]!.recorded_at);
   });
 
-  it('item_removed and order_cancelled rows feed no leak (owner G-6 default)', () => {
-    const doc = foldOwnerDay(inputs(report(), [row('item_removed', { amount_minor: 900 }), row('order_cancelled', { order_item_id: null })]));
-    for (const k of OWNER_LEAK_KINDS) expect(doc.sums.leaks[k].value_minor).toBe(0);
-  });
 
   it('unpaid handover: the approved due; requester and approver; evidence order:<id> with its template label', () => {
     const doc = foldOwnerDay(inputs(report(), [row('unpaid_handover_approved', { order_id: 'O_P', subject_id: 'O_P', amount_minor: 4_400, order_item_id: null, item_id: null })]));

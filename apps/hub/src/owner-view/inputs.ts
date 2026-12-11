@@ -58,7 +58,8 @@ SELECT i.series, i.bill_id, i.issued_at, i.total_minor, i.order_type,
  ORDER BY i.issued_at, i.invoice_id`;
 
 /**
- * Read 9 (C-3, N-5): the session's audit rows of the 7 listed actions, with the payload's codes (never its note) and the
+ * Read 9 (C-3, N-5; owner G-6): the session's audit rows of 5 actions (not `item_removed` / `order_cancelled`: nothing
+ * was cooked or charged, and 05's day report does not count them either), with the payload's codes (never its note) and the
  * line's price and item (`order_lines`). A void's `after_print`: a printed check of one of its order's bills (`bill_orders`),
  * or of its seating's open bill, showed the line before the void (05 `CHECK_SHOWED_BEFORE`). EXISTS, so an order on
  * two bills stays one row.
@@ -77,7 +78,7 @@ SELECT a.seq, a.action, a.actor_staff_id, a.approver_staff_id, a.order_id, a.tab
        ELSE 0 END AS after_print
   FROM audit_entries a JOIN events e ON e.seq = a.seq
   LEFT JOIN order_lines l ON l.order_item_id = json_extract(e.payload, '$.order_item_id')
- WHERE a.action IN ('item_voided', 'item_removed', 'order_cancelled', 'line_comped', 'comp_removed', 'bill_items_returned', 'unpaid_handover_approved')
+ WHERE a.action IN ('item_voided', 'line_comped', 'comp_removed', 'bill_items_returned', 'unpaid_handover_approved')
    AND a.seq > @open_seq AND a.seq < @end_seq
  ORDER BY a.seq`;
 
