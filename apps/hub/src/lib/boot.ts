@@ -110,6 +110,7 @@ export async function boot(opts: BootOptions): Promise<BootHandle> {
   deleteLeftoverPlaintext(config.data_dir);
   const db = openDb(join(config.data_dir, 'hub.sqlite'));
   let readDb: Database.Database | undefined;
+  let ownerReadDb: Database.Database | undefined;
   try {
     current = '1a';
     await runMigrations(db, {
@@ -118,9 +119,10 @@ export async function boot(opts: BootOptions): Promise<BootHandle> {
       backup: makePreMigrateBackup({ db, config, secrets: cryptoSecrets }),
     });
     readDb = openReadOnly(join(config.data_dir, 'hub.sqlite'));
+    ownerReadDb = openReadOnly(join(config.data_dir, 'hub.sqlite')); // 07 §7.1 R6: owner builds only
     const provisioned = isProvisioned(config) ? config.provisioned : undefined;
     if (provisioned === undefined) {
-      const deps = createDeps(config, db, readDb, wallClock(opts.wallNow, opts.monoNow), opts.ifaces, opts.logStream);
+      const deps = createDeps(config, db, readDb, ownerReadDb, wallClock(opts.wallNow, opts.monoNow), opts.ifaces, opts.logStream);
       const app = Fastify({ logger: false, genReqId: () => deps.ids.next() });
       const allowHost = createHostMatcher({
         port: config.http_port,
@@ -145,7 +147,7 @@ export async function boot(opts: BootOptions): Promise<BootHandle> {
         },
       });
       if (opts.listen === true) await app.listen({ host: '0.0.0.0', port: config.http_port });
-      return handle(deps, app, db, readDb, () => current, beat);
+      return handle(deps, app, db, readDb, ownerReadDb, () => current, beat);
     }
     const ctx: BootContext = { config, db };
     current = '2';
@@ -162,7 +164,7 @@ export async function boot(opts: BootOptions): Promise<BootHandle> {
         : createBranchClock({ wallNow: opts.wallNow, monoNow: opts.monoNow, lastRecordedAt: row.recorded_at });
     ctx.clock = opened.clock;
     const publishSlot: { current: (events: PosEvent[]) => void } = { current: () => undefined };
-    const deps = createDeps(config, db, readDb, opened.clock, opts.ifaces, opts.logStream, publishSlot, ctx.initialState);
+    const deps = createDeps(config, db, readDb, ownerReadDb, opened.clock, opts.ifaces, opts.logStream, publishSlot, ctx.initialState);
     if (opts.configClient !== undefined) deps.configClient = opts.configClient;
     if (opened.alarm !== null) {
       const alarm = opened.alarm;
@@ -269,9 +271,10 @@ export async function boot(opts: BootOptions): Promise<BootHandle> {
       stopPrint();
       stopBilling();
     };
-    return handle(deps, app, db, readDb, () => current, beat);
+    return handle(deps, app, db, readDb, ownerReadDb, () => current, beat);
   } catch (error) {
     stopConfirm();
+    ownerReadDb?.close();
     readDb?.close();
     db.close();
     throw error;
@@ -283,6 +286,7 @@ function handle(
   app: FastifyInstance,
   db: Database.Database,
   readDb: Database.Database,
+  ownerReadDb: Database.Database,
   step: () => string,
   beat: { stop: () => void },
 ): BootHandle {
@@ -293,6 +297,7 @@ function handle(
     async stop() {
       beat.stop();
       await app.close();
+      ownerReadDb.close();
       readDb.close();
       db.close();
     },
@@ -345,6 +350,7 @@ function createDeps(
   config: HubConfig,
   db: Database.Database,
   readDb: Database.Database,
+  ownerReadDb: Database.Database,
   clock: Clock,
   ifaces: string[] | undefined,
   logStream: NodeJS.WritableStream | undefined,
@@ -363,6 +369,7 @@ function createDeps(
     config,
     db,
     readDb,
+    ownerReadDb,
     clock,
     ids,
     secrets: cryptoSecrets,

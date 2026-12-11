@@ -129,6 +129,8 @@ export interface HubDeps {
   config: HubConfig;
   db: Database.Database;
   readDb: Database.Database;
+  /** 07 §7.1 R6: a second read-only connection, used only by owner builds (so a build never holds readDb). */
+  ownerReadDb: Database.Database;
   clock: Clock;
   ids: IdGen;
   secrets: SecretGen;

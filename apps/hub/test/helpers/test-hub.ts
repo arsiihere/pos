@@ -59,6 +59,7 @@ export async function createTestHub(o?: {
   const clock = fixedClock(1_761_000_000_000);
   await runMigrations(fx.db, { dir: migrationsDir, clock });
   const readDb = openReadOnly(fx.path);
+  const ownerReadDb = openReadOnly(fx.path); // 07 §7.1 R6
   const config = testConfig(fx.dir, o);
   // As boot with the step-3 replay over an empty log (03a §3.12).
   const state = createStateHolder<EngineState>(initialEngineState());
@@ -77,6 +78,7 @@ export async function createTestHub(o?: {
     config,
     db: fx.db,
     readDb,
+    ownerReadDb,
     clock,
     ids,
     secrets: testSecrets(),
@@ -121,6 +123,7 @@ export async function createTestHub(o?: {
     logs: () => capture.text(),
     async close() {
       await app.close();
+      ownerReadDb.close();
       readDb.close();
       fx.cleanup();
     },

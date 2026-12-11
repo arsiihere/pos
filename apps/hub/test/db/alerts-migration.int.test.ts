@@ -205,7 +205,7 @@ describe('hub migration 0006_alerts', () => {
       '0027_device_profiles.sql', // +0027: 05a §5.1 (00 H-5) device profiles
       '0028_pass_bag_ready.sql', // +0028: 03b v1.0.16 §5 (R3-M-9) the R8 epoch
       '0029_orders_takeaway.sql', // +0029: 02b v1.0.25 §5 the takeaway and approval columns
-      '0030_billing_desk.sql', '0031_billing_returns.sql', '0032_petty_drop.sql', '0033_invoice_taxes_by_mode.sql', '0034_bill_print_jobs_total.sql', '0035_card_method_settlements.sql', '0036_payment_not_received.sql', '0037_bill_holds.sql', '0038_orders_held.sql', '0039_orders_ready_at.sql', '0040_config_applied.sql', '0041_order_lines_served_by.sql', '0042_sale_cost.sql', '0043_inventory.sql', // 08d §5.2: +0043; ⚠️ 08c §5.1: +0042; ⚠️ 02b v1.0.42 DN-4: +0041; +0039: 05 v1.0.56 L1; +0038: 02b v1.0.38 S6b; +0035: 05 v1.0.50 S1; +0036: 05 v1.0.50 S5; +0037: 05 v1.0.50 S2 bill_holds; +0030: 05 v1.0.41 DB-23 To verify and card settlement; +0034: 05 v1.0.49 QC-5 bill_print_jobs.total_minor
+      '0030_billing_desk.sql', '0031_billing_returns.sql', '0032_petty_drop.sql', '0033_invoice_taxes_by_mode.sql', '0034_bill_print_jobs_total.sql', '0035_card_method_settlements.sql', '0036_payment_not_received.sql', '0037_bill_holds.sql', '0038_orders_held.sql', '0039_orders_ready_at.sql', '0040_config_applied.sql', '0041_order_lines_served_by.sql', '0042_sale_cost.sql', '0043_inventory.sql', '0044_owner_view.sql', // 07 §5.1: +0044; 08d §5.2: +0043; ⚠️ 08c §5.1: +0042; ⚠️ 02b v1.0.42 DN-4: +0041; +0039: 05 v1.0.56 L1; +0038: 02b v1.0.38 S6b; +0035: 05 v1.0.50 S1; +0036: 05 v1.0.50 S5; +0037: 05 v1.0.50 S2 bill_holds; +0030: 05 v1.0.41 DB-23 To verify and card settlement; +0034: 05 v1.0.49 QC-5 bill_print_jobs.total_minor
     ]);
   });
 
