@@ -390,7 +390,7 @@ describe('[02a v1.1.31 DN-94, QA23-1] With you / Served all from the hand-over s
     expect(old.serve.dishes).toBe(4);
   });
 
-  it('[DN-94 (b)] serveWhere — one line's place: with you / the counter / at the Pass / not ready', () => {
+  it('[DN-94 (b)] serveWhere — one line\'s place: with you / the counter / at the Pass / not ready', () => {
     const tl = { handed_item_ids: ['h'], counter_item_ids: ['c'] };
     expect(serveWhere(line('h', { stage: 'done' }), tl)).toBe('with_you');
     expect(serveWhere(line('c', { stage: 'done' }), tl)).toBe('counter');
