@@ -74,7 +74,7 @@ interface ToVerify {
   payments: Array<{ payment_id: string; state: string; amount_minor: number; from_business_date?: string }>;
 }
 interface BusinessDay {
-  day: { business_date: string; opened_at: number; closed_at: number | null; prev_closed_at: number | null } | null;
+  day: { business_date: string; opened_at: number; closed_at: number | null; prev_closed_at: number | null; prev_opened_at?: number | null; prev_business_date?: string | null } | null;
 }
 
 /**

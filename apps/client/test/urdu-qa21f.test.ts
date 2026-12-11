@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { en } from './en';
-import { ur } from './ur';
+import { en } from '../src/i18n/en';
+import { ur } from '../src/i18n/ur';
 
 // ⚠️ 05 v1.0.83 QA21-F4 (QA21 follow-up 4): the remove dialog's QA21-9 text has Urdu that says the same — free and
 // without approval only before the kitchen starts AND before the ticket prints, a void after that — and every Urdu
@@ -16,7 +16,7 @@ describe('[05 v1.0.83 QA21-F4] QA21 Urdu', () => {
   });
 
   it('the review export lists every Urdu key this follow-up added, with its English and Urdu', () => {
-    const md = readFileSync(resolve(__dirname, '../../../../docs/reviews/urdu-review-qa21.md'), 'utf8');
+    const md = readFileSync(resolve(__dirname, '../../../docs/reviews/urdu-review-qa21.md'), 'utf8');
     for (const k of ['remove.sub', 'audit.range.business', 'audit.range.prev_business', 'alerts.today_business'] as const) {
       expect(md).toContain(`| \`${k}\` | ${en[k]} | ${ur[k]} |`);
     }

@@ -1452,7 +1452,6 @@ function roundsAt(k: PaymentClass, rules: ComputeRules): boolean {
  */
 function allocateTargets(k: PaymentClass, rules: ComputeRules, mode: ComputePlan['mode'], whole: bigint, closedR: bigint, exacts: readonly bigint[], absorberClosed = false): { whole: bigint; shares: bigint[] } {
   const rounds = roundsAt(k, rules);
-  const unit = rounds ? BigInt(rules.rounding.step_minor as number) : 1n;
   let w = whole;
   if (rounds) {
     const g = whole - closedR;
