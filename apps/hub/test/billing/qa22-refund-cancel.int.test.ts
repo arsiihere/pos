@@ -10,9 +10,8 @@ import { currentDirectory } from '../../src/auth/guards';
 import { hubBilling } from '../../src/billing/defaults';
 import { noneAdapter } from '../../src/billing/fiscal/none';
 import { registerFiscalAdapter, resetFiscalAdapters } from '../../src/billing/fiscal/port';
-import { REFUND_SWEEP_TICK, refundSweepTick } from '../../src/billing/refund-sweep';
-import { registeredTicks } from '../../src/alerts/tick';
-import { readOnlyDb } from '../../src/engine-host/read-only-tx';
+import { sweepRefundedLines } from '../../src/billing/refund-sweep';
+import { statementCounter } from '../helpers/statement-counter';
 import { seatingOrdersBody } from '../../src/orders/queries/seating-orders';
 import { swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { tableMapBody, type MapTile } from '../../src/tables/queries';
@@ -230,12 +229,17 @@ describe('[05 v1.0.84 QA22-1; 03b v1.0.38 KQ22-1; 02b v1.0.58 DN-B78] a line-lev
 });
 
 describe('[05 v1.0.84 QA22-1] the one-off sweep of lines a return left cooking (QA22 T9, T7)', () => {
-  it('registered once per process', async () => {
+  it('nothing stuck: 1 statement, no transaction, nothing appended', async () => {
     await start();
-    expect(registeredTicks().filter((t) => t.name === REFUND_SWEEP_TICK)).toEqual([refundSweepTick]);
+    const counter = statementCounter(hub.deps.db);
+    const run = vi.spyOn(hub.deps.writer, 'run');
+    expect(sweepRefundedLines(hub.deps)).toEqual([]);
+    expect(counter.count).toBe(1);
+    expect(run).not.toHaveBeenCalled();
+    run.mockRestore();
   });
 
-  it('a stuck T9 Halwa Puri (returned by items, never closed) is closed refunded at the first pass, with its return\'s alert_id, by the hub; the Nihari and a partly returned line are left alone; due once per hub', async () => {
+  it('a stuck T9 Halwa Puri (returned by items, never closed) is closed refunded by the one-off sweep, with its return\'s alert_id, by the hub; the Nihari and a partly returned line are left alone', async () => {
     await start();
     const b = await paidT9(
       { mode: 'items', splits: [{ split_no: 1, lines: [{ order_item_id: 'L_NIHARI', units: 1 }, { order_item_id: 'L_NAAN', units: 2 }] }, { split_no: 2, lines: [{ order_item_id: 'L_HALWA', units: 1 }] }] },
@@ -249,9 +253,8 @@ describe('[05 v1.0.84 QA22-1] the one-off sweep of lines a return left cooking (
     expect(closedIds(partial)).toEqual([]);
     expect(engine().lines['L_HALWA']?.stage).not.toBe('served'); // stuck, as QA22 found it
 
-    const now = hub.clock.branchNow();
-    expect(refundSweepTick.due(readOnlyDb(hub.deps.db), engine(), now)).toBe(true);
-    const { appended } = hub.deps.writer.run((tx) => tx.append(refundSweepTick.intents(tx, engine(), now)));
+    // the hub starts: boot runs the sweep once (its wiring: qa22-refund-sweep-boot.int.test.ts)
+    const appended = sweepRefundedLines(hub.deps);
     const served = appended.filter((e) => e.event_type === 'ItemServed');
     expect(served.flatMap((e) => (e.payload as { order_item_ids: string[] }).order_item_ids)).toEqual(['L_HALWA']);
     // the bill's latest return (the Naan's, after the Halwa Puri's)
@@ -264,8 +267,7 @@ describe('[05 v1.0.84 QA22-1] the one-off sweep of lines a return left cooking (
     expect(engine().lines['L_NIHARI']?.stage).not.toBe('served');
     expect(engine().lines['L_NAAN']?.stage).not.toBe('served');
     expect(sheetLine('L_HALWA')).toMatchObject({ refunded: true });
-    // once per hub: not due again; a second run finds nothing
-    expect(refundSweepTick.due(readOnlyDb(hub.deps.db), engine(), now)).toBe(false);
-    expect(hub.deps.writer.run((tx) => tx.append(refundSweepTick.intents(tx, engine(), now))).appended).toEqual([]);
+    // a second start finds nothing more to close (the partly returned Naan stays): no transaction
+    expect(sweepRefundedLines(hub.deps)).toEqual([]);
   });
 });

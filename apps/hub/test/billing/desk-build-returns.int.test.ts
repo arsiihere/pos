@@ -275,7 +275,9 @@ describe('[05 v1.0.41 DB-12 #65z] T7 cash: return 1 Paye → credit Rs 1,682 →
     resetBillKindApplies();
     registerBillKindApply('return_items', { apply: applyReturnItems });
     registerBillKindApply('reopen_bill', { apply: applyReopenBill }); // the reset dropped it too (DB-25's reopen below)
-    expect(applyCount).toBe(2);
+    // ⚠️ 05 v1.0.84 QA22-1: every return reads the bill's live invoices (+1) and closes the Paye it returned in full, not
+    // served yet (refund-cancel's read, +1): 2 → 4, ≤ 10 kept
+    expect(applyCount).toBe(4);
     const [credited] = ofType(approve, 'InvoiceCredited').map((e) => e.payload);
     const [returned] = ofType(approve, 'ItemsReturned').map((e) => e.payload);
     const return_id = asked.result!['return_id'] as string;
@@ -605,13 +607,14 @@ describe('[05 v1.0.41 DB-25 #65ao] a reopen after a return: the returned units s
     const row = (await openBills()).find((r) => r.bill_id === b.bill_id)!;
     expect(row).toMatchObject({ due_minor: 0, open_total_minor: 494_200 });
 
-    // a returned unit is not removable / voidable: 05's line guard refuses it (409 LINE_IN_CLOSED_SPLIT)
+    // a returned unit is not removable / voidable. ⚠️ Changed by 05 v1.0.84 QA22-1: the return closed the unserved Paye
+    // (refunded, served), so 02b's stage guard refuses it first (409 ITEM_WRONG_STAGE; was 05's LINE_IN_CLOSED_SPLIT)
     const order_id = one('SELECT order_id FROM order_lines WHERE order_item_id = ?', b.lines.paye) as string;
     refused(
       await post(hub, manager, 'remove-items', 'RemoveItems', { order_id, seating_id: b.ref.seating_id, lines: [{ order_item_id: b.lines.paye, units: 1 }] }),
       409,
-      'LINE_IN_CLOSED_SPLIT',
-      { order_item_id: b.lines.paye, bill_id: b.bill_id, split_no: 1, returned_units: 1 },
+      'ITEM_WRONG_STAGE',
+      { order_item_id: b.lines.paye },
     );
 
     // close again: the new invoice is Rs 4,942 without the Paye; the returned Paye stays returned, never invoiced again
