@@ -1,14 +1,17 @@
 import { expect, test, type Page } from '@playwright/test';
-import { floorOf, PEOPLE, tableId } from './02-dine-fixture';
+import { floorOf, itemId, PEOPLE, tableId } from './02-dine-fixture';
 import { netOf, type Net } from './helpers/net';
 import * as ui from './helpers/dine-ui';
 import { goldenService, g, tileOf, bilal, owais, sana, screens, minutes, openFree, payAtHub, ordersOn } from './02-golden-service-shared';
 // THE GOLDEN SERVICE · chunk h: the QA19 steps (lane-05/orders-qa19-fix). The story, the rules and every helper are
 // 02-golden-service-shared.ts's; this chunk boots its OWN fresh dine-in hub (goldenService()).
 // FAIL FIRST: `GD_QA19_FAIL_FIRST=1` marks each QA19 step `test.fail` (they fail on the base); the plain run is the gate.
+// `GD_QA23_FAIL_FIRST=1` does the same for the QA23 step (golden service 36). A new step goes into the last chunk while
+// it runs under ~3 min on CI, else into a new chunk (README of 02-golden-service-shared.ts).
 
 goldenService();
 const QA19_FAIL_FIRST = process.env['GD_QA19_FAIL_FIRST'] === '1';
+const QA23_FAIL_FIRST = process.env['GD_QA23_FAIL_FIRST'] === '1';
 
 /** the tile's words on the floor (state word, number) */
 async function tileText(page: Page, table: string): Promise<string> {
@@ -97,6 +100,61 @@ test('[golden service 35 · QA21-4] round 1 handed over while round 2 cooks: til
   await expect.poll(async () => (await tileOf(request, bilal, table)).handed_units, `${table}: 2 handed`).toBe(2);
   await expect.poll(() => tileText(t, table), `QA21-4: ${table}'s tile`).toContain('With you 1 round cooking');
   await sheetSays(t, table, { want: 'With you · 1 round cooking', not: ['of 3 ready', 'Take these now'] });
+});
+
+// ⚠️ 02a v1.1.31 DN-94 (QA23-1 MAJOR; lead ruling 12 Dec): T2 — round 1 handed over at the Pass, round 2 (Mutton Karahi
+// Half) done but still at the Pass ("Ready to serve" never tapped). The QA saw "With you · 3 dishes" list four dishes
+// (the karahi too) and "Served all 4 to T2", whose tap took BOTH cards off the Pass. T3 the same with Chicken Tikka.
+// Now "With you" and "Served all" are the units the Pass handed over; the karahi reads "Ready at the Pass" and stays.
+test('[golden service 36 · QA23-1] round 1 handed over, round 2 done at the Pass: With you lists round 1 only, the karahi reads Ready at the Pass, Served all n leaves it on the Pass', async ({ request }) => {
+  test.fail(QA23_FAIL_FIRST, 'QA23-1: fails on the base (fail first)');
+  const t = screens['tablet1']!.page;
+  const pass = screens['pass']!.page;
+  // T2 → T5 here (round 1 Malai Boti ×2, round 2 Mutton Karahi — Half); T3 → T6 (Seekh Kabab ×6, then Chicken Tikka)
+  const cases = [
+    { table: 'T5', first: 'Malai Boti', n: 2, second: 'Mutton Karahi — Half', station: 'karahi' },
+    { table: 'T6', first: 'Seekh Kabab ×6', n: 1, second: 'Chicken Tikka', station: 'bbq' },
+  ] as const;
+  for (const c of cases) {
+    await openFree(t, c.table);
+    await ui.startRound(t, 2);
+    await ui.addItem(t, c.first, c.n);
+    await ui.send(t);
+    await minutes(1);
+    await ui.cook(screens['kds:bbq']!.page, c.table, c.first);
+    await ui.passReady(pass, c.table);
+    await ui.passCard(pass, c.table).getByRole('button', { name: 'Hand over' }).click();
+    await pass.locator('.dlg[role="dialog"] .rcv', { hasText: 'Bilal' }).click();
+    await expect(pass.locator('.dlg[role="dialog"] .rcvs')).toHaveCount(0);
+    await expect.poll(async () => (await tileOf(request, bilal, c.table)).handed_units, `${c.table}: round 1 handed`).toBe(c.n);
+    // round 2: cooked, never readied or handed over — it stays on the Pass
+    await ui.openTable(t, c.table, floorOf(c.table));
+    await ui.startRound(t);
+    await ui.addItem(t, c.second, 1);
+    await ui.send(t);
+    await minutes(1);
+    await ui.cook(screens[`kds:${c.station}`]!.page, c.table, c.second);
+    await expect(ui.passCard(pass, c.table).filter({ hasText: c.second }), `${c.table}: round 2 on the Pass`).toHaveCount(1);
+  }
+  for (const c of cases) {
+    await ui.openTable(t, c.table, floorOf(c.table));
+    const box = ui.sheet(t).locator('[data-promise="with_you"]');
+    await expect(box, `QA23-1: ${c.table}'s box`).toContainText(`${c.n} dish`);
+    await expect(box.locator('[data-ready-names]'), 'QA23-1: With you lists round 1 only').toHaveText(`${c.n} × ${c.first}`);
+    await expect(box.locator('[data-box-row="at_pass"]'), 'QA23-1: round 2 reads Ready at the Pass').toHaveText(`Ready at the Pass · 1 × ${c.second}`);
+    const serveAll = ui.sheet(t).locator('[data-serve-all]');
+    await expect(serveAll, 'QA23-1: Served all covers only what was handed over').toHaveText(`Served all ${c.n} to ${c.table}`);
+    await serveAll.click();
+    await expect.poll(async () => (await tileOf(request, bilal, c.table)).handed_units, `${c.table}: round 1 served`).toBe(0);
+    // the Pass still holds round 2, and the hub never served it
+    await expect(ui.passCard(pass, c.table).filter({ hasText: c.second }), `QA23-1: ${c.table}'s round 2 is still on the Pass`).toHaveCount(1);
+    const second = g.hub.deps.db
+      .prepare('SELECT served_at FROM order_lines WHERE item_id = ? AND order_id IN (SELECT value FROM json_each(?))')
+      .all(itemId(c.second), JSON.stringify(ordersOn(c.table).map((o) => o.order_id))) as Array<{ served_at: number | null }>;
+    expect(second, `QA23-1: ${c.table}'s ${c.second} not served`).toEqual([{ served_at: null }]);
+    await expect(ui.sheet(t).locator('[data-serve-all]'), 'nothing more to serve from the sheet').toHaveCount(0);
+    await t.evaluate((id) => (window.location.hash = `#/tables?floor=${id}`), floorOf(c.table));
+  }
 });
 
 /** Owais's tablet again, this time behind the network helper (the golden tablet 2 closed first: one page per device) */

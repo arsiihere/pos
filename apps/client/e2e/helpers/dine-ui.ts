@@ -260,6 +260,13 @@ export async function passReady(page: Page, table: string): Promise<void> {
   await expect(card.locator('.pc__rdy')).toBeVisible();
 }
 
+/** ⚠️ 02a v1.1.31 DN-94 (QA23-1): Hand over on the table's (only) Pass card, to `who` */
+export async function passHandOver(page: Page, table: string, who: string): Promise<void> {
+  await passCard(page, table).getByRole('button', { name: 'Hand over' }).click();
+  await page.locator('.dlg[role="dialog"] .rcv', { hasText: who }).click();
+  await expect(page.locator('.dlg[role="dialog"] .rcvs')).toHaveCount(0);
+}
+
 // ------------------------------------------------------------------------------------------- the bill and the table
 
 /**
