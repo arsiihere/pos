@@ -25,6 +25,16 @@ export const CHECK_PRINTED_AS_OF = (b: string): string =>
   `(SELECT cbj.created_at FROM bill_print_jobs cbj JOIN print_jobs cpj ON cpj.job_id = cbj.job_id
      WHERE cbj.bill_id = ${b}.bill_id AND cbj.doc_kind = 'check' AND cpj.acked_at IS NOT NULL ORDER BY cpj.acked_at DESC LIMIT 1)`;
 
+/**
+ * ⚠️ 07 v0.9.1 §4.3 (05 patch, owner Y-4; N-5): did a printed check of the bill SHOW a line before time `t`? 1 when some
+ * check print of `b` was acked before `t` AND that print's job was made (the tap, as `CHECK_PRINTED_AS_OF`) at or after
+ * the line was `added`; else 0. 07's E6 ("a void of a line that was on a printed check") reads it; scalar SQL.
+ */
+export const CHECK_SHOWED_BEFORE = (b: string, added: string, t: string): string =>
+  `EXISTS (SELECT 1 FROM bill_print_jobs cbj JOIN print_jobs cpj ON cpj.job_id = cbj.job_id
+     WHERE cbj.bill_id = ${b}.bill_id AND cbj.doc_kind = 'check' AND cpj.acked_at IS NOT NULL AND cpj.acked_at < ${t}
+       AND cbj.created_at >= ${added})`;
+
 /** ⚠️ 05 v1.0.68 QA11-9: when a seating's newest live line was added (its open, unbilled orders) — scalar SQL */
 export const SEATING_LAST_ADDED = (seating: string): string =>
   `(SELECT MAX(cl.added_at) FROM seating_orders cx JOIN orders co ON co.order_id = cx.order_id JOIN order_lines cl ON cl.order_id = cx.order_id
