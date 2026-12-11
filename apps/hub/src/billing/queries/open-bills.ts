@@ -26,7 +26,7 @@ import { giveBacks } from './give-backs.js';
 import { NONE_ADAPTER_KEY } from '../fiscal/none.js';
 import { fiscalAdapterFor } from '../fiscal/port.js';
 import { VOID_KIND } from '../../voids/contracts.js';
-import { absorberClosed, BILL_REQUEST_KINDS, closedComputeSplits, closedServiceCharge, computeModes, openComputeLines, planOf, precheckBlocks, RETURNED_JSON, returnedUnitsOf, type ClosedScInvoice } from './bill.js';
+import { BILL_REQUEST_KINDS, closedComputeSplits, closedServiceCharge, computeModes, openComputeLines, planOf, precheckBlocks, RETURNED_JSON, returnedUnitsOf, type ClosedScInvoice } from './bill.js';
 
 // 02b §3.4 billed_minor per line (the same expression as orders/exports.ts BILLED, which 02b does not export), with the
 // §3.1 base rules on top: a deal part and a return line 0, never below 0. Pinned against the bill view by the tests.
@@ -710,7 +710,7 @@ export function openPart(
     // ⚠️ 05 v1.0.56 L5: the reopened bill's per-credit rounding carry (≤ Rs 1), as billComputeBase
     closed_rounding_minor: b === null ? 0 : b.closed_rounding - returnCarry(b.return_carry, billing.jurisdiction.currency_exponent),
     // ⚠️ 05 v1.0.83 QA21-F3: the closed splits' own quotes at every rate, as billComputeBase
-    ...closedSplitsOfPart(x, b, open),
+    ...closedSplitsOfPart(x, b),
   });
   const sum = (f: (s: (typeof result.splits)[number]) => number) => result.splits.reduce((a, s) => a + f(s), 0);
   return {
@@ -725,20 +725,18 @@ export function openPart(
 }
 
 /**
- * ⚠️ 05 v1.0.83 QA21-F3: compute's `closed_splits` and `absorber_closed` from this read's columns (closed rows with
+ * ⚠️ 05 v1.0.83 QA21-F3: compute's `closed_splits` (with their numbers: compute picks the absorbing share) from this read's columns (closed rows with
  * their split, OPEN_SPLIT_COLUMNS' `closed_sc` with split and rounding) — the same as billComputeBase's. An older row
- * without the split numbers gives neither (the closed rounding alone, as before).
+ * without the split numbers gives none (the closed rounding alone, as before).
  */
 function closedSplitsOfPart(
   x: { sums: readonly Sum[]; closed: ReadonlyArray<{ id: string; units: number; share: number; s?: number }> },
   b: OpenPartBill | null,
-  open: ReadonlyArray<{ split_no: number }>,
-): Pick<ComputeBillInput, 'closed_splits' | 'absorber_closed'> {
+): Pick<ComputeBillInput, 'closed_splits'> {
   if (b === null || b.closed_sc === undefined) return {};
   const inv = JSON.parse(b.closed_sc) as Array<ClosedScInvoice & { split_no?: number; rounding_minor?: number }>;
   if (inv.length === 0 || inv.some((i) => i.split_no === undefined || i.rounding_minor === undefined) || x.closed.some((c) => c.s === undefined)) return {};
   const byId = new Map(x.sums.map((l) => [l.id, l]));
-  const splits = [...inv.map((i) => ({ split_no: i.split_no!, state: 'closed' as const })), ...open.map((o) => ({ split_no: o.split_no, state: 'open' as const }))];
   return {
     closed_splits: closedComputeSplits(
       x.closed.map((c) => ({ split_no: c.s!, order_item_id: c.id, units: c.units, share_minor: c.share })),
@@ -748,7 +746,6 @@ function closedSplitsOfPart(
         return l === undefined ? undefined : { line_kind: l.k, tax_profile_id: l.p, unit_price_minor: l.up };
       },
     ),
-    absorber_closed: absorberClosed(splits),
   };
 }
 

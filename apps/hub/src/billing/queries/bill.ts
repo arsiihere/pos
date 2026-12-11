@@ -631,6 +631,7 @@ export function closedComputeSplits(
     const discounts = total === 0 ? bases.map(() => 0) : allocateCappedMinor(Math.min(Math.max(0, inv.discount_minor), total), bases);
     return [
       {
+        split_no: inv.split_no,
         lines: rows.map((r, i) => {
           const l = lineOf(r.order_item_id)!;
           return { order_item_id: r.order_item_id, line_kind: l.line_kind, units: r.units, unit_price_minor: l.unit_price_minor ?? 0, base_minor: bases[i]!, discount_minor: discounts[i]!, tax_profile_id: l.tax_profile_id };
@@ -744,13 +745,12 @@ export function billComputeBase(o: {
       modes: computeModes(billing),
       // ⚠️ 05 v1.0.63 SC-1: the bill's one service charge less what its closed splits charged
       closed_service_charge: closedServiceCharge(o.splits.filter((s) => s.state === 'closed').map(closedScOfRow), billRules(o.rules, head).prices_include_tax),
-      // ⚠️ 05 v1.0.83 QA21-F3: the closed splits' own quotes at every rate; the bill's highest split closed → none absorbs
+      // ⚠️ 05 v1.0.83 QA21-F3: the closed splits' own quotes at every rate; compute picks the absorbing (largest) share
       closed_splits: closedComputeSplits(
         o.splits.flatMap((x) => (x.state !== 'closed' ? [] : (JSON.parse(x.closed_json) as Array<{ order_item_id: string; units: number; share_minor: number }>).map((c) => ({ ...c, split_no: x.split_no })))),
         o.splits.flatMap((x) => (x.state !== 'closed' || x.inv_rounding_minor === null ? [] : [{ split_no: x.split_no, discount_minor: x.inv_discount_minor ?? 0, service_charge_minor: x.inv_service_charge_minor ?? 0, rounding_minor: x.inv_rounding_minor }])),
         (id) => o.lines.find((l) => l.order_item_id === id),
       ),
-      absorber_closed: absorberClosed(o.splits),
       // §3.8 (owner ruling 2026-11-28, QA BUG-1): the open remainder is rounded with the closed splits' rounding
       // ⚠️ 05 v1.0.56 L5: − the per-credit rounding a return + reopen left (≤ Rs 1), so the re-close owes nothing extra
       closed_rounding_minor:
@@ -758,13 +758,6 @@ export function billComputeBase(o: {
         (head.state === 'closed' ? 0 : returnCarry(head.return_carry_minor, billing.jurisdiction.currency_exponent)),
     },
   };
-}
-
-/** ⚠️ 05 v1.0.83 QA21-F3: the bill's highest split — the one every quote rounded into — is closed while one is open. */
-export function absorberClosed(splits: ReadonlyArray<{ split_no: number; state: 'open' | 'closed' }>): boolean {
-  if (splits.length < 2 || !splits.some((x) => x.state === 'open')) return false;
-  const top = splits.reduce((a, x) => (x.split_no > a.split_no ? x : a));
-  return top.state === 'closed';
 }
 
 /** ⚠️ 05 v1.0.41 DB-2: the settings' payment modes (all, by sort_order) with their tax rates, as compute reads them. */

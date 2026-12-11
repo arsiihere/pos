@@ -5,7 +5,7 @@
 // splits moved a middle share, and an equal split's base left-over (all on the last split) moved by a paisa. Each case
 // failed before the fix.
 import { describe, expect, it } from 'vitest';
-import { computeBill, type ComputeBillInput, type ComputeBillResult, type ComputeClosedSplit, type ComputeLine, type ComputePlan } from './compute.js';
+import { absorberOf, computeBill, type ComputeBillInput, type ComputeBillResult, type ComputeClosedSplit, type ComputeLine, type ComputePlan } from './compute.js';
 import { line, pkPbProfile, PK_RULES, TODAY } from './compute.fixtures.js';
 
 function rng(seed: number) {
@@ -28,7 +28,7 @@ function planOf(mode: Mode, persons: readonly Person[]): ComputePlan {
 }
 
 /** the bill's open part as the hub reads it: the open lines, the closed splits as their invoices froze them */
-function bill(lines: readonly ComputeLine[], plan: ComputePlan, sc_bp: number | null, closed: readonly ComputeClosedSplit[] = [], absorber_closed = false): ComputeBillInput {
+function bill(lines: readonly ComputeLine[], plan: ComputePlan, sc_bp: number | null, closed: readonly ComputeClosedSplit[] = []): ComputeBillInput {
   return {
     business_date: TODAY,
     rules: PK_RULES,
@@ -44,7 +44,6 @@ function bill(lines: readonly ComputeLine[], plan: ComputePlan, sc_bp: number | 
       amount_minor: closed.reduce((a, c) => a + c.service_charge_minor, 0),
     },
     closed_splits: closed,
-    absorber_closed,
   };
 }
 
@@ -59,7 +58,7 @@ function close(all: readonly ComputeLine[], r: ComputeBillResult, k: number, cls
     const base = l.base_minor - p.base_minor;
     return base <= 0 ? [] : [{ ...l, base_minor: base }];
   });
-  return { open, closed: { lines: s.lines, service_charge_minor: t.service_charge_minor, rounding_minor: t.total_minor - t.exact_total_minor } };
+  return { open, closed: { split_no: s.split_no, lines: s.lines, service_charge_minor: t.service_charge_minor, rounding_minor: t.total_minor - t.exact_total_minor } };
 }
 
 function persons(n: number, next: () => number): Person[] {
@@ -70,18 +69,19 @@ describe('[05 v1.0.83 QA21-F3] a quoted split share never changes — service ch
   for (const sc of [null, 500, 1_000])
     for (const mode of ['items', 'equal'] as const)
       for (const n of [2, 3])
-        it(`${mode}, ${n} persons${sc === null ? '' : `, service charge ${sc / 100} %`}: person 1, then the last, pays by cash or card — every other quote holds at both classes, the last one included`, () => {
+        it(`${mode}, ${n} persons${sc === null ? '' : `, service charge ${sc / 100} %`}: person 1, the absorbing (largest) one or the last pays first by cash or card — every other quote holds at both classes`, () => {
           const next = rng(2112 + n * 7 + (sc ?? 0) + (mode === 'equal' ? 100 : 0));
           const moved: string[] = [];
           for (let i = 0; i < 200; i += 1) {
             const p = persons(n, next);
             const all = p.flatMap((x) => x.lines);
             const before = computeBill(bill(all, planOf(mode, p), sc));
-            for (const first of [0, n - 1])
+            const big = before.splits.findIndex((s) => s.split_no === absorberOf(before.splits.map((x) => ({ split_no: x.split_no, goods: x.totals.cash.subtotal_minor - x.totals.cash.discount_minor }))));
+            for (const first of [...new Set([0, big, n - 1])])
               for (const paidAs of ['cash', 'digital'] as const) {
                 const { open, closed } = close(all, before, first, paidAs);
                 const rest = p.filter((_, j) => j !== first);
-                const after = computeBill(bill(open, planOf(mode, rest), sc, [closed], first === n - 1));
+                const after = computeBill(bill(open, planOf(mode, rest), sc, [closed]));
                 rest.forEach((x, j) => {
                   const k = p.indexOf(x);
                   for (const c of ['cash', 'digital'] as const) {
@@ -109,7 +109,7 @@ describe('[05 v1.0.83 QA21-F3] a quoted split share never changes — service ch
     expect(after.splits[0]!.totals.cash.total_minor).toBe(67_000);
   });
 
-  it('every person paying at the same class still adds up to the bill rounded once (the last absorbs)', () => {
+  it('every person paying at the same class still adds up to the bill rounded once (the largest share absorbs)', () => {
     const next = rng(77);
     for (let i = 0; i < 200; i += 1) {
       const p = persons(3, next);
@@ -120,5 +120,33 @@ describe('[05 v1.0.83 QA21-F3] a quoted split share never changes — service ch
         expect(before.splits.reduce((a, s) => a + s.totals[c].total_minor, 0)).toBe(one);
       }
     }
+  });
+});
+
+// ⚠️ 05 v1.0.83 QA21-F3 (lead ruling 11 Dec): the LARGEST share absorbs (ties: the highest number), never a tiny one
+describe('[05 v1.0.83 QA21-F3] fixed examples: the largest share absorbs; the one exception', () => {
+  it('11 paisa: a share of Rs 0.11 next to one of Rs 989.90 at a 5 % service charge takes no charge — the Rs 989.90 share absorbs the bill\u2019s Re 1 of charge rounding (the last share took Re 1 of charge on 11 paisa)', () => {
+    // the bill's charge: 5 % of Rs 990.01 = Rs 49.5005 → Rs 50; the big share's own: 5 % of Rs 989.90 = Rs 49.495 → Rs 49
+    const lines = [line('BIG', 98_990, 'restaurant'), line('TINY', 11, 'restaurant')];
+    const plan: ComputePlan = { mode: 'items', splits: [{ split_no: 1, lines: [{ order_item_id: 'BIG', units: 1 }] }, { split_no: 2, lines: [{ order_item_id: 'TINY', units: 1 }] }] };
+    const r = computeBill(bill(lines, plan, 500));
+    for (const c of ['cash', 'digital'] as const) {
+      expect(r.splits[1]!.totals[c].service_charge_minor).toBe(0);
+      expect(r.splits[0]!.totals[c].service_charge_minor).toBe(5_000);
+      expect(r.splits[0]!.totals[c].total_minor + r.splits[1]!.totals[c].total_minor).toBe(c === 'cash' ? r.totals_default.total_minor : r.totals_default_digital.total_minor);
+    }
+    // the tiny share is its own amount rounded: Rs 0.11 + its tax, to the Re 1 step (nearest, a half down) → 0
+    expect(r.splits[1]!.totals.cash.total_minor).toBe(0);
+  });
+
+  it('the one exception: a Rs 10 bill (four × Rs 1.93, Rs 5 step, up) — the others’ own Rs 5 each would be Rs 15, so the absorbing share is 0 and the others give the Rs 5 back, latest first: 5 + 5 + 0 + 0', () => {
+    const rules = { ...PK_RULES, tax_enabled: false, rounding: { step_minor: 500, mode: 'up' as const, applies_to: 'all' as const } };
+    const lines = [1, 2, 3, 4].map((k) => line(`P${k}`, 193, null));
+    const plan: ComputePlan = { mode: 'items', splits: [1, 2, 3, 4].map((k) => ({ split_no: k, lines: [{ order_item_id: `P${k}`, units: 1 }] })) };
+    const r = computeBill({ ...bill(lines, plan, null), rules, tax_profiles: [] });
+    expect(r.splits.map((s) => s.totals.cash.exact_total_minor)).toEqual([193, 193, 193, 193]);
+    expect(r.totals_default.total_minor).toBe(1_000);
+    expect(r.splits.map((s) => s.totals.cash.total_minor)).toEqual([500, 500, 0, 0]);
+    expect(r.splits.map((s) => s.totals.digital.total_minor)).toEqual([500, 500, 0, 0]);
   });
 });

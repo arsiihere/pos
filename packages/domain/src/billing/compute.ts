@@ -166,15 +166,12 @@ export interface ComputeBillInput {
    * this one pays cash (T7: Rs 607 stayed 607). Absent = `closed_rounding_minor` alone (as before).
    */
   closed_splits?: readonly ComputeClosedSplit[];
-  /**
-   * ⚠️ 05 v1.0.83 QA21-F3: the bill's highest split (the one that absorbed the rounding in every quote) is closed. Then
-   * no open split absorbs: each keeps its own quote (its own exact total in whole steps).
-   */
-  absorber_closed?: boolean;
 }
 
 /** ⚠️ 05 v1.0.83 QA21-F3: one closed split as compute reads it (see `ComputeBillInput.closed_splits`). */
 export interface ComputeClosedSplit {
+  /** ⚠️ 05 v1.0.83 QA21-F3 (lead ruling 11 Dec): its number — the absorbing share's tie rule reads it */
+  split_no: number;
   lines: readonly ComputeSplitLine[];
   service_charge_minor: number;
   /** the invoice's `rounding_minor` (R) */
@@ -1446,45 +1443,48 @@ function roundsAt(k: PaymentClass, rules: ComputeRules): boolean {
 /**
  * §3.8 (owner ruling 2026-11-28, QA BUG-1): the open remainder's rounded total at class `k` and each open split's
  * share of it. The remainder is rounded once, `W = rnd(G_whole − Σ R_closed)` (a class the rule does not round: `W =
- * G_whole`). ⚠️ 05 v1.0.81 QA21-20: the first n − 1 splits (equal, item or amount) take their own exact total `G_s` in
- * whole steps by the bill's rounding mode (nearest: a half rounds down), the last the rest (a bill with no step: equal `floor(W / n)`, item / amount largest remainder
- * over `G_s`, as before). Σ shares = `W` always; a share is never negative.
+ * G_whole`). ⚠️ 05 v1.0.83 QA21-F3 (lead ruling 11 Dec): every open split but the ABSORBING one (`absorber`, the
+ * largest share — `absorberOf`) takes its own exact total `G_s` rounded by the bill's rounding mode (`ownStep`; no step:
+ * `G_s` itself), the absorbing split `W − Σ the others`. The absorbing split closed (`absorber` −1) → every open split
+ * keeps its own quote. Σ shares = `W` while the absorbing split is open; a share is never negative.
  */
-function allocateTargets(k: PaymentClass, rules: ComputeRules, mode: ComputePlan['mode'], whole: bigint, closedR: bigint, exacts: readonly bigint[], absorberClosed = false): { whole: bigint; shares: bigint[] } {
+function allocateTargets(k: PaymentClass, rules: ComputeRules, whole: bigint, closedR: bigint, exacts: readonly bigint[], absorber: number): { whole: bigint; shares: bigint[] } {
   const rounds = roundsAt(k, rules);
   let w = whole;
   if (rounds) {
     const g = whole - closedR;
     w = g <= 0n ? 0n : rnd(g, rules);
   }
-  const n = exacts.length;
-  // ⚠️ 05 v1.0.83 QA21-F3: the bill's absorbing split is closed — every open split keeps its own quote, none absorbs
-  if (rounds && absorberClosed) return { whole: w, shares: exacts.map((g) => ownStep(g, rules)) };
-  if (n === 1) return { whole: w, shares: [w] };
-  // ⚠️ 05 v1.0.81 QA21-20 (lead ruling 11 Dec): a quoted share never changes after it is quoted. Every open split but
-  // the last takes its OWN exact total rounded to a whole step by the bill's rounding mode (nearest: a half goes down,
-  // so the last split takes it — Rs 115 / 2 → 57 / 58, Rs 40 / 3 → 13 / 13 / 14 as before) — so it depends on its own
-  // lines only, never on another person paying first (by card or cash) or on how many are left (T4 person 2 quoted
-  // Rs 292 stayed 292 after person 1 paid by card; never the old largest remainder / floor(W / n) over the open
-  // splits, which moved a Re 1 between them). The last split absorbs the rest. A bill with no rounding step keeps the
-  // exact totals' allocation (a share is its exact total there; nothing to move).
-  const ownShare = (g: bigint): bigint => ownStep(g, rules);
-  const weightSum = exacts.reduce((x, y) => x + y, 0n);
-  const shares = rounds
-    ? exacts.map(ownShare)
-    : mode === 'equal'
-      ? exacts.map(() => w / BigInt(n))
-      : weightSum === 0n
-        ? exacts.map(() => 0n)
-        : apportionBig(w, exacts);
-  let last = w - shares.slice(0, -1).reduce((a, b) => a + b, 0n);
-  for (let i = n - 2; i >= 0 && last < 0n; i--) {
-    const take = (shares[i] as bigint) < -last ? (shares[i] as bigint) : -last;
+  const shares = exacts.map((g) => ownStep(g, rules));
+  // ⚠️ 05 v1.0.83 QA21-F3: no rounding step — each share is its own exact total (R = 0 on every share, the absorbing one
+  // included) and the split bill's total is Σ them: each split is its own invoice, its tax rows rounded on its own
+  // lines, so Σ G_s can sit a few minor units off the one-invoice G of the whole remainder
+  if (!rounds && exacts.length > 1) return { whole: shares.reduce((a, b) => a + b, 0n), shares };
+  if (absorber < 0) return { whole: w, shares };
+  let rest = w - shares.reduce((a, b, i) => (i === absorber ? a : a + b), 0n);
+  // a rest below 0 (a bill whose rounding went down past the absorbing share) takes back from the others, latest first
+  for (let i = exacts.length - 1; i >= 0 && rest < 0n; i--) {
+    if (i === absorber) continue;
+    const take = (shares[i] as bigint) < -rest ? (shares[i] as bigint) : -rest;
     shares[i] = (shares[i] as bigint) - take;
-    last += take;
+    rest += take;
   }
-  shares[n - 1] = last;
+  shares[absorber] = rest;
   return { whole: w, shares };
+}
+
+/**
+ * ⚠️ 05 v1.0.83 QA21-F3 (lead ruling 11 Dec): THE absorbing share of a split bill at a rate — the largest share (`goods`:
+ * its own exact total there, the charge on its own net), ties the highest split number — over the bill's open AND
+ * closed splits, so it is the same split at every quote. Returns its split_no.
+ */
+export function absorberOf(splits: ReadonlyArray<{ split_no: number; goods: bigint | number }>): number {
+  let best: { split_no: number; goods: bigint } | null = null;
+  for (const x of splits) {
+    const g = BigInt(x.goods);
+    if (best === null || g > best.goods || (g === best.goods && x.split_no > best.split_no)) best = { split_no: x.split_no, goods: g };
+  }
+  return best === null ? -1 : best.split_no;
 }
 
 /**
@@ -1503,28 +1503,23 @@ function ownStep(g: bigint, rules: ComputeRules): bigint {
 }
 
 /**
- * ⚠️ 05 v1.0.63 SC-1: the open splits' shares of the open part's charge `total`. ⚠️ 05 v1.0.83 QA21-F3 (QA21
- * follow-up 3): every open split but the last takes the charge on its OWN pre-tax net (`scBig`: whole currency units,
- * half up — Rs 121 on two equal nets → 61 + 60 as before), the last split with a net above 0 the rest (any part of a unit — a charge closed
- * before SC-1 — included), so a split's charge, and with it its quote, never moves when another person pays (was: the
- * largest remainder over the OPEN splits' nets, which re-dealt a rupee once a split closed). Σ shares = `total`
- * always; a share is never negative (a last share below 0 takes back from the splits before it, latest first).
+ * ⚠️ 05 v1.0.63 SC-1: the open splits' shares of the open part's charge `total`. ⚠️ 05 v1.0.83 QA21-F3 (lead ruling
+ * 11 Dec): every open split but the absorbing one (`absorber`, the largest share) takes the charge on its OWN pre-tax
+ * net (`scBig`: whole currency units, half up — a split with no goods takes 0), the absorbing split the rest, so a
+ * split's charge, and with it its quote, never moves when another person pays. The absorbing split closed (−1) → each
+ * open split its own. Σ shares = `total` while the absorbing split is open; a share is never negative.
  */
-function scShares(total: bigint, nets: readonly bigint[], rate_bp: number, currency_exponent: number): bigint[] {
-  const n = nets.length;
-  if (n === 1) return [total];
-  // the absorber is the last split with something in it: a split after it with a zero net takes no charge (a Re 1 of
-  // charge on an empty split would be a total of pure charge)
-  let a = n - 1;
-  while (a > 0 && (nets[a] as bigint) <= 0n) a--;
-  const shares = nets.map((x, i) => (i > a ? 0n : scBig(x, rate_bp, currency_exponent)));
-  let last = total - shares.reduce((x, y, i) => (i === a ? x : x + y), 0n);
-  for (let i = a - 1; i >= 0 && last < 0n; i--) {
-    const take = (shares[i] as bigint) < -last ? (shares[i] as bigint) : -last;
+function scShares(total: bigint, nets: readonly bigint[], rate_bp: number, currency_exponent: number, absorber: number): bigint[] {
+  const shares = nets.map((x) => scBig(x, rate_bp, currency_exponent));
+  if (absorber < 0) return shares;
+  let rest = total - shares.reduce((x, y, i) => (i === absorber ? x : x + y), 0n);
+  for (let i = nets.length - 1; i >= 0 && rest < 0n; i--) {
+    if (i === absorber) continue;
+    const take = (shares[i] as bigint) < -rest ? (shares[i] as bigint) : -rest;
     shares[i] = (shares[i] as bigint) - take;
-    last += take;
+    rest += take;
   }
-  shares[a] = last;
+  shares[absorber] = rest;
   return shares;
 }
 
@@ -1613,7 +1608,6 @@ export function computeBill(input: ComputeBillInput): ComputeBillResult {
       return [rk.key, { whole: all - own, closedR: -carry }];
     }),
   );
-  const absorberClosed = input.absorber_closed === true;
   const targetsOf = (pick: (rk: RateKey) => bigint) => {
     const by_rate: Record<string, number> = {};
     for (const rk of keys) by_rate[rk.key] = toSafe('total', pick(rk));
@@ -1627,11 +1621,11 @@ export function computeBill(input: ComputeBillInput): ComputeBillResult {
   const wholeTargets = targetsOf((rk) => {
     const g = wholeExact.get(rk.key) as bigint;
     const m = remainderOf.get(rk.key)!;
-    return allocateTargets(rk.k, rules, 'none', m.whole, m.closedR, [g]).whole;
+    return allocateTargets(rk.k, rules, m.whole, m.closedR, [g], 0).whole;
   });
-  const whole = splitResult({ ...splitInput(nos[0] as number, lineRows), payments: [], total_targets: wholeTargets, service_charge_share: scShareOf((rk) => openSc.get(rk.key) as bigint) }, res);
-  const totalsDefault = whole.totals.cash;
-  const totalsDefaultDigital = whole.totals.digital;
+  let whole = splitResult({ ...splitInput(nos[0] as number, lineRows), payments: [], total_targets: wholeTargets, service_charge_share: scShareOf((rk) => openSc.get(rk.key) as bigint) }, res);
+  let totalsDefault = whole.totals.cash;
+  let totalsDefaultDigital = whole.totals.digital;
   const blocks: ComputeBlock[] = [...whole.blocks];
 
   const perSplit = new Map<number, ComputeSplitLine[]>(nos.map((n) => [n, []]));
@@ -1669,13 +1663,25 @@ export function computeBill(input: ComputeBillInput): ComputeBillResult {
     });
   }
 
+  // ⚠️ 05 v1.0.83 QA21-F3 (lead ruling 11 Dec): at each rate the absorbing share is the LARGEST of the open and closed
+  // splits — its own exact total there (its lines, the charge on its own net) — ties the highest split number; its
+  // index among the open splits, −1 when it is closed
+  const rate = sc === null || sc.removed ? 0 : sc.rate_bp;
+  const ownExact = (rk: RateKey, ls: readonly ComputeSplitLine[]): bigint =>
+    exactAt(rk, ls, sc, rules, res, scBig(exactAt(rk, ls, null, rules, res).net, rate, rules.currency_exponent)).exact;
+  const absorberAt = new Map(
+    keys.map((rk) => [
+      rk.key,
+      nos.indexOf(absorberOf([...nos.map((n) => ({ split_no: n, goods: ownExact(rk, perSplit.get(n) as ComputeSplitLine[]) })), ...closedSplits.map((c) => ({ split_no: c.split_no, goods: ownExact(rk, c.lines) }))])),
+    ]),
+  );
   // §3.8 (owner ruling 2026-11-28): the open splits share the remainder's one rounded total per class
   // (⚠️ 05 v1.0.41 DB-2: per rate)
   // ⚠️ 05 v1.0.63 SC-1: and the open part's one service charge
   const scOfSplit = new Map(
     keys.map((rk) => {
       const nets = nos.map((n) => exactAt(rk, perSplit.get(n) as ComputeSplitLine[], null, rules, res).net);
-      return [rk.key, scShares(openSc.get(rk.key) as bigint, nets, sc === null || sc.removed ? 0 : sc.rate_bp, rules.currency_exponent)];
+      return [rk.key, scShares(openSc.get(rk.key) as bigint, nets, sc === null || sc.removed ? 0 : sc.rate_bp, rules.currency_exponent, absorberAt.get(rk.key) as number)];
     }),
   );
   const shareOf = new Map(
@@ -1683,14 +1689,21 @@ export function computeBill(input: ComputeBillInput): ComputeBillResult {
       const scs = scOfSplit.get(rk.key) as bigint[];
       const exacts = nos.map((n, i) => exactAt(rk, perSplit.get(n) as ComputeSplitLine[], sc, rules, res, scs[i] as bigint).exact);
       const m = remainderOf.get(rk.key)!;
-      return [rk.key, allocateTargets(rk.k, rules, plan.mode, m.whole, m.closedR, exacts, absorberClosed).shares];
+      return [rk.key, allocateTargets(rk.k, rules, m.whole, m.closedR, exacts, absorberAt.get(rk.key) as number)];
     }),
   );
+  // ⚠️ 05 v1.0.83 QA21-F3: no rounding step and two or more open splits → the open part's total is Σ its shares (each
+  // split's own invoice), so Σ shares = the bill's total exactly and no share carries an R
+  if (rules.rounding.step_minor === null && nos.length > 1) {
+    whole = splitResult({ ...splitInput(nos[0] as number, lineRows), payments: [], total_targets: targetsOf((rk) => shareOf.get(rk.key)!.whole), service_charge_share: scShareOf((rk) => openSc.get(rk.key) as bigint) }, res);
+    totalsDefault = whole.totals.cash;
+    totalsDefaultDigital = whole.totals.digital;
+  }
   const splits = nos.map((n, i) =>
     splitResult(
       {
         ...splitInput(n, perSplit.get(n) as ComputeSplitLine[]),
-        total_targets: targetsOf((rk) => (shareOf.get(rk.key) as bigint[])[i] as bigint),
+        total_targets: targetsOf((rk) => shareOf.get(rk.key)!.shares[i] as bigint),
         service_charge_share: scShareOf((rk) => (scOfSplit.get(rk.key) as bigint[])[i] as bigint),
       },
       res,
