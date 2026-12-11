@@ -3,7 +3,7 @@ import { t, type MessageKey } from '../../../../i18n';
 import { fill } from '../../../../i18n/en';
 import { timeText } from '../../../alerts/labels';
 import type { LegendKey, NeedsItem, NeedsKind, StateFilter } from './filters';
-import { DN_TONE, DN_WORD, DnIco, type DnIconName } from './FloorTile';
+import { DN_TONE, DN_WORD, DnIco, withYouText, type DnIconName } from './FloorTile';
 
 // ⚠️ 02a-DINE DN-4 (lane U1a; frames Floor*, FloorEmpty*, FloorOffline*, FloorKiosk): Needs you — one row per seating,
 // sorted (filters.ts needsYou), from today's data only: late (my own slip rows), Bill asked with its age, calls,
@@ -34,6 +34,8 @@ function title(item: NeedsItem): string {
       return t('tables.ny.call');
     case 'clean':
       // ⚠️ 02a v1.1.18 DN-47 (QA12-1): "Paid · 3 coming" — the tile's words (paidState); the same row turns "To clean"
+      // ⚠️ 02a v1.1.30 DN-93 (QA22-5): the tile's face — "With you · serve now" after a hand-over
+      if (item.with_you !== undefined) return `${t('dn.st.with_you')} · ${withYouText(item.with_you)}`;
       return item.food === true ? fill(t('dn.st.paid_n'), { n: String(item.count ?? 0) }) : t('dn.st.clean');
     case 'ordering':
       return fill(t('tables.ny.ordering'), { name: item.who ?? '' });

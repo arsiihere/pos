@@ -245,6 +245,28 @@ describe('[02a v1.1.14 DN-G3, DN-4, DN-G18] Needs you rows from the tile numbers
     m2.unmount();
   });
 
+  // ⚠️ 02a v1.1.30 DN-93 (QA22-5): after a hand-over the tile reads "With you · serve now"; Needs you said "Paid · 3 coming"
+  it('[02a v1.1.30 DN-93] QA22-5: the paid row after a hand-over reads the tile\'s face, in English and in Urdu', () => {
+    const t7 = tile({ table_id: 'T7', name: 'T7', joined_table_names: ['T7'], seating_id: 'S7', state: 'NEEDS_CLEANING', food_pending: true, unserved_count: 3, handed_units: 3 });
+    const face = tileFace(t7, NOW);
+    const words = (f: typeof face) => `${fill(en[f.word], f.vars ?? {})} · ${f.number?.value ?? ''}`;
+    expect(words(face)).toBe('With you · serve now');
+    const m = mount();
+    m.render(<NeedsRow item={base([t7])[0]!} asOf={null} onOpen={() => {}} />);
+    expect(m.container.querySelector('[data-kind="clean"] b')?.textContent).toBe('With you · serve now');
+    m.unmount();
+    const row = base([t7])[0]!; // built in English: the row's words follow the language it is shown in
+    setLanguage('ur');
+    const m2 = mount();
+    m2.render(<NeedsRow item={row} asOf={null} onOpen={() => {}} />);
+    try {
+      expect(m2.container.querySelector('[data-kind="clean"] b')?.textContent).toBe('آپ کے پاس · ابھی پیش کریں');
+    } finally {
+      m2.unmount();
+      setLanguage('en');
+    }
+  });
+
   it('manager "Floor now": every seating\'s ready / late / bill / Paid · food coming, then approvals as information (by the asker)', () => {
     const tiles = [
       tile({ table_id: 'G2', name: 'G2', joined_table_names: ['G2'], seating_id: 'S2', holder: BILAL, ready_lines: 3 }),

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { withShortDate } from '../../i18n/token-label';
 import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
 import { Ico } from '../alerts/ui';
@@ -367,7 +368,7 @@ export function SplitEditor({ bill, billRef, onSaved, onClose }: SplitEditorProp
     <div className={shell.portrait || shell.phone ? 'scrim scrim--sheet' : 'scrim'}>
       <div className="dlg b5-dlg w11" role="dialog" aria-modal="true" aria-label={t('billing.split.title')}>
         <div className="dlg__h">
-          <span className="tcode">{bill.identifier}</span>
+          <span className="tcode">{withShortDate(bill.identifier)}</span>
           <div className="dlg__t">
             <h2>{t('billing.split.title')}</h2>
             <div className="ac__who">{t('billing.split.sub')}</div>

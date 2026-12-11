@@ -7,8 +7,8 @@ import { en, fill } from '../../../i18n/en';
 import { t, type MessageKey } from '../../../i18n';
 import { billLabel } from '../../../i18n/token-label';
 import type { MoneyFlagRow } from '../data/types';
-import type { TrailKind, TrailRow } from '../data/manager-types';
-import { Back, LoadFailed, MgrRoot, loadFailed } from './parts';
+import type { TrailDay, TrailKind, TrailRow } from '../data/manager-types';
+import { Back, LoadFailed, MgrRoot, dayLabel, loadFailed, reportLabel } from './parts';
 import type { ReportProps } from './TodaySoFar';
 
 // 05 v1.0.43 DU-23 (frame MoneyTrail; gen/frames_mgr.py `trail`; CHANGES D-15, D-26): every money change of the day —
@@ -67,6 +67,15 @@ function whatText(r: TrailRow): string {
   return dt(KIND_KEY[r.kind]);
 }
 
+/**
+ * ⚠️ 05 v1.0.84 QA22-14: the subtitle names the day the trail shows — "Every money change · today: …" on the open day,
+ * "· 11 Dec, closed: …" between a close and the next Start day ("· 12 Dec · DR-0003, closed" when two days share it)
+ */
+export function trailSub(day: TrailDay | null): string {
+  const d = day === null || !day.closed ? dt('trail.day_today') : fill(dt('trail.day_closed'), { d: day.z_no === undefined ? dayLabel(day.business_date) : `${dayLabel(day.business_date)} · ${reportLabel(day.z_no)}` });
+  return fill(dt('trail.sub'), { day: d });
+}
+
 export function MoneyTrail(p: ReportProps) {
   const { data } = p;
   const [rows, setRows] = useState<TrailRow[] | null>(null);
@@ -74,8 +83,10 @@ export function MoneyTrail(p: ReportProps) {
   const [filter, setFilter] = useState<Filter>('all');
   const [failed, setFailed] = useState(false);
   const [asOf, setAsOf] = useState<number | null>(null);
+  const [day, setDay] = useState<TrailDay | null>(null);
   const load = useCallback(async () => {
-    const [r, f] = await Promise.all([data.moneyTrail(), data.moneyFlags()]);
+    const [r, f, td] = await Promise.all([data.moneyTrail(), data.moneyFlags(), data.trailDay?.()]);
+    setDay(td?.ok === true ? td.data : null); // ⚠️ 05 v1.0.84 QA22-14
     setFailed(loadFailed(r)); // ⚠️ 05 v1.0.68 QA11-8: between days is no failure
     if (r.ok) {
       setRows(r.data);
@@ -129,7 +140,7 @@ export function MoneyTrail(p: ReportProps) {
             <Back onNavigate={p.onNavigate} />
             <div>
               <h1>{dt('trail.title')}</h1>
-              <p>{dt('trail.sub')}</p>
+              <p>{trailSub(day)}</p>
             </div>
           </div>
           {failed && <LoadFailed onRetry={() => void load()} />}

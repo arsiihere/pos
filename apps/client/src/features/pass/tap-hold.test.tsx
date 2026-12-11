@@ -100,7 +100,9 @@ describe('[03b v1.0.35 KQ21-15] the tap hold also holds card heights', () => {
       </div>
     );
   }
-  it('another card that grows in the hold is held at its height; the tapped card only never shrinks; after 1 s no hold', () => {
+  // ⚠️ Changed by 03b v1.0.38 KQ22-15: every card, the tapped one too, keeps its height as a floor and may grow only up to
+  // its row's height at the hold's start (here one row, 220 px): T1's Ready band no longer pushes the row under it
+  it('a card that grows in the hold grows only up to its row; the tapped card too; after the hold no limit', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
     Object.defineProperty(HTMLElement.prototype, 'offsetHeight', { configurable: true, get(this: HTMLElement) { return Number(this.getAttribute('data-h') ?? 0); } });
     m = mount();
@@ -114,8 +116,8 @@ describe('[03b v1.0.35 KQ21-15] the tap hold also holds card heights', () => {
     });
     // T3 gains a note line, T1 (tapped) gains its Ready band
     m.render(<Grid cards={[['T1', 260], ['T3', 205], ['T4', 220]]} />);
-    expect(style('T3')).toEqual(['180px', '180px', 'hidden']);
-    expect(style('T1')).toEqual(['200px', '', '']);
+    expect(style('T3')).toEqual(['180px', '220px', 'hidden']);
+    expect(style('T1')).toEqual(['200px', '220px', 'hidden']);
     expect(style('T4')).toEqual(['220px', '220px', 'hidden']);
     act(() => {
       vi.advanceTimersByTime(PASS_TAP_HOLD_MS);
@@ -135,5 +137,110 @@ describe('[03b v1.0.35 KQ21-15] the tap hold also holds card heights', () => {
       { key: 'N', gap: false },
       { key: 'N-p2', gap: true },
     ]);
+  });
+});
+
+// ⚠️ 03b v1.0.38 KQ22-15 (QA21-15 NOT FIXED in QA22, lead 11 Dec): Token 5 handed over, then Token 6's Done tapped a
+// moment later hit empty space (the grid closed up 1 s after the hand-over); T2's Ready band pushed the cards under it
+// down. The grid settles only once nobody has tapped ANYWHERE for 1.5 s; a card grows in a hold only up to its row.
+describe('[03b v1.0.38 KQ22-15] the grid settles only when nobody has tapped for 1.5 s', () => {
+  let m: Mounted;
+  const descH = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight');
+  const descT = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetTop');
+  afterEach(() => {
+    m?.unmount();
+    vi.useRealTimers();
+    if (descH !== undefined) Object.defineProperty(HTMLElement.prototype, 'offsetHeight', descH);
+    if (descT !== undefined) Object.defineProperty(HTMLElement.prototype, 'offsetTop', descT);
+  });
+  /** cards: [key, height, top] */
+  function Grid({ cards, scope }: { cards: Array<[string, number, number]>; scope?: string }) {
+    const h = useTapHold();
+    const box = new Map(cards.map(([k, hh, top]) => [k, [hh, top] as const]));
+    return (
+      <>
+        <button type="button" data-k="outside">sheet</button>
+        <div className="pcards" ref={h.grid} onPointerDownCapture={h.onPointerDownCapture}>
+          {h.arrange(cards.map(([k]) => k), undefined, undefined, scope).map((s) =>
+            s.gap ? <div key={`gap:${s.key}`} data-gap="" data-k={s.key} /> : <article key={s.key} data-k={s.key} data-h={box.get(s.key)?.[0]} data-top={box.get(s.key)?.[1]}><button type="button">{s.key}</button></article>,
+          )}
+        </div>
+      </>
+    );
+  }
+  const order = () => [...m.container.querySelectorAll('.pcards [data-k]')].map((e) => `${e.getAttribute('data-k')}${e.hasAttribute('data-gap') ? '(gap)' : ''}`);
+  const tap = (sel: string) =>
+    act(() => {
+      m.container.querySelector(sel)!.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+    });
+  const wait = (ms: number) =>
+    act(() => {
+      vi.advanceTimersByTime(ms);
+    });
+  const style = (k: string) => {
+    const s = m.container.querySelector<HTMLElement>(`[data-k="${k}"]`)!.style;
+    return [s.minHeight, s.maxHeight];
+  };
+  function boxes() {
+    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', { configurable: true, get(this: HTMLElement) { return Number(this.getAttribute('data-h') ?? 0); } });
+    Object.defineProperty(HTMLElement.prototype, 'offsetTop', { configurable: true, get(this: HTMLElement) { return Number(this.getAttribute('data-top') ?? 0); } });
+  }
+
+  it('Token 5 handed over in a sheet: its gap stays 1.5 s; a tap 1.2 s later (Token 6 Done) holds it 1.5 s more', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    m = mount();
+    m.render(<Grid cards={[['Token 4', 200, 0], ['Token 5', 200, 0], ['Token 6', 200, 0]]} />);
+    // the Hand over sheet's button is not on the grid: the tap still counts
+    tap('[data-k="outside"]');
+    m.render(<Grid cards={[['Token 4', 200, 0], ['Token 6', 200, 0]]} />);
+    expect(order()).toEqual(['Token 4', 'Token 5(gap)', 'Token 6']);
+    wait(1_200); // past v1.0.34's 1 s: QA22 tapped here and missed
+    expect(order()).toEqual(['Token 4', 'Token 5(gap)', 'Token 6']);
+    tap('[data-k="Token 6"] button');
+    wait(1_200);
+    expect(order(), 'a tap pushes the settle 1.5 s past itself').toEqual(['Token 4', 'Token 5(gap)', 'Token 6']);
+    wait(300);
+    expect(order()).toEqual(['Token 4', 'Token 6']);
+  });
+
+  it('a card that leaves with no tap holds 1.5 s; a tap anywhere in it pushes the settle; nothing moves until 1.5 s idle', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    m = mount();
+    m.render(<Grid cards={[['T5', 200, 0], ['Token 5', 200, 0], ['Token 6', 200, 0]]} />);
+    m.render(<Grid cards={[['Token 5', 200, 0], ['Token 6', 200, 0]]} />);
+    wait(1_400);
+    expect(order()).toEqual(['T5(gap)', 'Token 5', 'Token 6']);
+    tap('[data-k="outside"]');
+    wait(1_400);
+    expect(order()).toEqual(['T5(gap)', 'Token 5', 'Token 6']);
+    wait(100);
+    expect(order()).toEqual(['Token 5', 'Token 6']);
+  });
+
+  it('T2 Ready grows: up to its row\'s height nothing moves; past it the card is held until the grid settles', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    boxes();
+    m = mount();
+    // row 1: T2 (180) and T3 (240); row 2: T4 under them
+    m.render(<Grid cards={[['T2', 180, 0], ['T3', 240, 0], ['T4', 200, 254]]} />);
+    tap('[data-k="T2"] button');
+    m.render(<Grid cards={[['T2', 300, 0], ['T3', 240, 0], ['T4', 200, 254]]} />);
+    expect(style('T2'), 'the tapped card grows only to its row: T4 stays where it is').toEqual(['180px', '240px']);
+    expect(style('T4')).toEqual(['200px', '200px']);
+    wait(1_000);
+    tap('[data-k="T4"] button');
+    wait(1_000);
+    expect(style('T2')).toEqual(['180px', '240px']);
+    wait(500);
+    expect(style('T2'), 'settled: no limit').toEqual(['', '']);
+  });
+
+  it('a filter change lays out at once: no gap for a card a chip hides', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    m = mount();
+    m.render(<Grid cards={[['T1', 200, 0], ['Token 2', 200, 0]]} scope="all" />);
+    tap('[data-k="outside"]');
+    m.render(<Grid cards={[['Token 2', 200, 0]]} scope="takeaway" />);
+    expect(order()).toEqual(['Token 2']);
   });
 });

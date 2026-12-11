@@ -129,10 +129,11 @@ function applyOrders(tx: Database.Database, event: PosEvent): void {
       // ⚠️ 02b v1.0.42 DN-4 (built v1.0.43): served_by = the staff actor of a `tap` serve (MarkServed); NULL for
       // estimated / zone and a station-session actor (no staff, actor_id null)
       const servedBy = p.source === 'tap' ? event.actor_id : null;
+      // ⚠️ 02b v1.0.58 DN-B78 (05 v1.0.84 QA22-1): a return's close marks the line `served_refunded` (the tablet's "Refunded")
       tx.prepare(
-        `UPDATE order_lines SET served_at = ?, served_source = ?, served_by = ?
+        `UPDATE order_lines SET served_at = ?, served_source = ?, served_by = ?, served_refunded = ?
          WHERE served_at IS NULL AND order_item_id IN (SELECT value FROM json_each(?))`,
-      ).run(servedAt, p.source, servedBy, JSON.stringify(p.order_item_ids));
+      ).run(servedAt, p.source, servedBy, p.reason === 'refunded' ? 1 : 0, JSON.stringify(p.order_item_ids));
       return;
     }
     case 'LineWeightSet': {

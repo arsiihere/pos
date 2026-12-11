@@ -6,6 +6,7 @@ import { useShell } from '../../shell/hooks';
 import type { LineView } from '../contracts';
 import { money } from '../money';
 import { showOrderError } from '../view/LineActions';
+import { compReasonText } from './comp-reasons';
 import { pendingCompsOf } from './pending-comps';
 
 // 02b v1.0.11 §8 Table view (frame 02b-C03 CompWaiting; 01d AD-1; Q-11): the waiting card under a line with an open
@@ -51,7 +52,7 @@ export function CompWaiting({ line, onChanged }: CompWaitingProps) {
     onChanged();
   };
   const title = waiting.value_minor === null ? t('comp.waiting_plain') : fill(t('comp.waiting'), { amount: money(waiting.value_minor) });
-  const sub = [waiting.units === null ? line.name : `${line.name} ×${waiting.units}`, waiting.reason, waiting.value_minor === null ? null : t('comp.as_asked')]
+  const sub = [waiting.units === null ? line.name : `${line.name} ×${waiting.units}`, waiting.reason === null ? null : compReasonText(waiting.reason), waiting.value_minor === null ? null : t('comp.as_asked')]
     .filter((x) => x !== null)
     .join(' · ');
   return (

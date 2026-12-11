@@ -181,6 +181,8 @@ export function tableMapBody(
   const ordering = orderingOf(db); // ⚠️ 02a v1.1.25 DN-78 (QA17-7): the free tables' "ordering" presences (memory)
   const countBySeating = new Map(counts.map((c) => [c.seating_id, c.n]));
   const unservedBySeating = new Map(counts.map((c) => [c.seating_id, c.unserved]));
+  // ⚠️ 02a v1.1.30 DN-93 (QA22-5): a refunded unit is not coming (05's reader's `refunded_unserved`)
+  const coming = (seating_id: string): number => Math.max(0, (unservedBySeating.get(seating_id) ?? 0) - (marks.get(seating_id)?.refunded_unserved ?? 0));
   const heldBySeating = new Map(counts.map((c) => [c.seating_id, c.held]));
   const countRow = new Map(counts.map((c) => [c.seating_id, c]));
   // DN-3: the engine numbers once per seating (a merged seating's tiles share them)
@@ -257,8 +259,8 @@ export function tableMapBody(
       ...(marks.get(seated.seating_id)?.check_old === true ? { check_old: true as const } : {}), // ⚠️ 05 v1.0.68 QA11-9
       // ⚠️ 02a v1.1.20 DN-58 (QA14-14): the paid bill was returned in full — "Refunded", never "Paid"
       ...(seated.state === 'NEEDS_CLEANING' && marks.get(seated.seating_id)?.refunded === true ? { refunded: true as const } : {}),
-      unserved_count: unservedBySeating.get(seated.seating_id) ?? 0,
-      food_pending: seated.state === 'NEEDS_CLEANING' && (unservedBySeating.get(seated.seating_id) ?? 0) > 0,
+      unserved_count: coming(seated.seating_id),
+      food_pending: seated.state === 'NEEDS_CLEANING' && coming(seated.seating_id) > 0,
       ...(times.get(seated.seating_id) ?? NO_TIMES),
       // ⚠️ 02a v1.1.19 DN-52 (QA13-1): + the Ready-at-once lines done at the counter (never on the Pass)
       // ⚠️ 02a v1.1.20 DN-57 (QA14-13 MAJOR): "Food ready" is the kitchen's food at the Pass only (03b's reader); the

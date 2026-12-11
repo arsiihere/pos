@@ -32,6 +32,11 @@ export const reportLabel = (z: number) => `DR-${String(z).padStart(4, '0')}`;
 
 /** ⚠️ 05 v1.0.72 QA14-21 (MINOR): the header's day — on a day with the previous day's date it names itself by its day
  *  report number ("8 Dec · DR-0002", the previous DR + 1); otherwise the plain "8 Dec" */
+/** ⚠️ 05 v1.0.84 QA22-8: a closed day's label — "12 Dec · DR-0003" when another business day shares its date, else "12 Dec" */
+export function closedDayLabel(c: { business_date: string; z_no: number; shared?: boolean }): string {
+  return c.shared === true ? `${dayLabel(c.business_date)} · ${reportLabel(c.z_no)}` : dayLabel(c.business_date);
+}
+
 export function dayHeader(date: string, prev: { business_date: string; z_no: number } | null | undefined): string {
   return prev != null && prev.business_date === date ? `${dayLabel(date)} · ${reportLabel(prev.z_no + 1)}` : dayLabel(date);
 }

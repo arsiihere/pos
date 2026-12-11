@@ -12,7 +12,7 @@ import type { ZPrintView } from '../../billing/contracts';
 import { followDocument } from '../../print/follow';
 import { checkRows, type CheckRow } from './day-check';
 import type { KitchenOrderRow } from '../../billing/contracts';
-import { DaySub, dayLabel, errText, LoadFailed, MgrRoot, followReport, reportLabel, loadFailed } from './parts';
+import { closedDayLabel, DaySub, dayHeader, dayLabel, errText, LoadFailed, MgrRoot, followReport, reportLabel, loadFailed } from './parts';
 import { useLiveReload, type ReportProps } from './TodaySoFar';
 import { idName } from '../Rail';
 
@@ -134,7 +134,8 @@ export function DayClose(p: DayCloseProps) {
   // ⚠️ 05 v1.0.65 QA10-8 (R10-8): every red row blocks — the Close button never looks ready before the hub says no
   // ⚠️ 05 v1.0.76 QA17-19: and the kitchen warning until it is ticked
   const bad = rows.filter((r) => r.state === 'bad' || r.mustTick === true).length;
-  const d = today === null ? '' : dayLabel(today.business_date);
+  // ⚠️ 05 v1.0.84 QA22-8: a same-date Day 3 is "Close the day · 12 Dec · DR-0003" (the previous DR + 1, as Today so far)
+  const d = today === null ? '' : dayHeader(today.business_date, today.prev_day);
 
   const closeDay = async () => {
     if (busy || !p.online || typed !== 'CLOSE' || bad > 0) return;
@@ -229,7 +230,8 @@ export function DayClose(p: DayCloseProps) {
               <Ico n="lock" />
             </div>
             <b>
-              {dt('close.title')} · <Tm>{dayLabel(lastClosed.business_date)}</Tm>
+              {/* ⚠️ 05 v1.0.84 QA22-8: two business days on the date → its DR number too */}
+              {dt('close.title')} · <Tm>{closedDayLabel(lastClosed)}</Tm>
             </b>
             <DaySub v={today!} />
             {p.exits.reports && (

@@ -343,7 +343,8 @@ export function PassScreen() {
   }, [bar, filter, countKey]);
   useEffect(() => (bar === undefined ? undefined : () => bar.set(null)), [bar]);
 
-  // ⚠️ 03b v1.0.33 KQ18-6 (QA18-6): no reflow under the finger — the grid holds its places for 1 s after a tap
+  // ⚠️ 03b v1.0.33 KQ18-6 (QA18-6): no reflow under the finger — the grid holds its places after a tap
+  // ⚠️ 03b v1.0.38 KQ22-15: until nobody has tapped anywhere on the screen for 1.5 s; a filter chip lays out at once
   const tapHold = useTapHold();
   const view = snap.view;
   // ⚠️ 03b v1.0.16 §6.16 (R3-M-1), D7: point_view_refresh { view: null } — this tablet's point was retired
@@ -494,9 +495,9 @@ export function PassScreen() {
           </div>
         ) : (
           <div className={shell.portrait ? 'pcards pcards--1' : 'pcards'} ref={tapHold.grid} onPointerDownCapture={tapHold.onPointerDownCapture}>
-            {tapHold.arrange(shown.map((b) => b.key), liveKeys).map((slot) => {
+            {tapHold.arrange(shown.map((b) => b.key), liveKeys, undefined, filter).map((slot) => {
               const i = shown.findIndex((b) => b.key === slot.key);
-              // ⚠️ 03b v1.0.33 KQ18-6: a card that left within 1 s of a tap leaves its gap (its height, invisible, untouchable)
+              // ⚠️ 03b v1.0.33 KQ18-6, v1.0.38 KQ22-15: a card that left in the hold leaves its gap (its height, invisible, untouchable)
               if (slot.gap || i < 0) return <div key={`gap:${slot.key}`} className="pc pc--gap" data-gap="" aria-hidden="true" ref={(el) => { const h = tapHold.gapHeight(slot.key); if (el !== null && h !== undefined) el.style.height = `${h}px`; }} />;
               const bag = shown[i]!;
               const o = bag.card;
