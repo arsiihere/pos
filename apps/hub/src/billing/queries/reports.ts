@@ -34,7 +34,7 @@ import type { DocumentJobState } from '../../print/document-jobs.js';
 import { defineQuery, queryRegistry, type QueryCtx } from '../../queries/registry.js';
 import { hubBilling } from '../defaults.js';
 import { deskReport, afterCloseOfShift, notReceivedOfShift } from './desk-money.js';
-import { deskIdentifier, openBills } from './open-bills.js';
+import { deskIdentifier, openBills, type OpenBillRow } from './open-bills.js';
 import { NOT_PRINTED_WHEN } from '../../print/not-printed.js';
 
 type Warn = (w: ReportWarning) => void;
@@ -374,7 +374,14 @@ function orderLabel(o: OrderFacts, tableName: ReadonlyMap<string, string>, day: 
  * The `buildReport` input of one day, from statements 1–6 (+ 7–9 for an X, 05 v1.0.40 DG-12): X 9, Z 6, fixed whatever the number of
  * invoices, shifts, payments or events. Names are not read (the report carries staff ids only, H16-5).
  */
-export function loadReportInput(db: Database.Database, config: BranchConfig, day: ReportDay): ReportInput {
+/**
+ * ⚠️ 07 v0.9.1 §4.3 row 9 (05 patch, owner Y-4): the report input plus the X's open-bills rows (§6.2's own list, the rows
+ * statements 7–9 already read; [] for a Z). Never in the report: 07's owner fold reads it (ages and labels) and drops
+ * `identifier`, `customer_name` and `phone_last4` (07 §7.5).
+ */
+export type LoadedReportInput = ReportInput & { open_bill_rows: readonly OpenBillRow[] };
+
+export function loadReportInput(db: Database.Database, config: BranchConfig, day: ReportDay): LoadedReportInput {
   const billing = hubBilling(config);
   const modeName = new Map(billing.settings.payment_modes.map((m) => [m.mode_id, m.name]));
   const categoryName = new Map(billing.settings.petty_categories.map((c) => [c.category_id, c.name]));
@@ -576,6 +583,7 @@ export function loadReportInput(db: Database.Database, config: BranchConfig, day
     ...(brought_bills === undefined ? {} : { brought_bills }),
     brought_forward,
     carried_forward,
+    open_bill_rows: openRows, // ⚠️ 07 v0.9.1 §4.3 row 9: X only; buildReport never copies it
   };
 }
 

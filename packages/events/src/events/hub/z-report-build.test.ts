@@ -1,4 +1,5 @@
 import { buildReport, type ReportInput } from '@pos/domain';
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { ZReportIssuedPayload, ZReportSchema } from './ZReportIssued.v1';
 
@@ -118,5 +119,27 @@ describe('[07 T27] the 05 patch fields pass the strict Z schema (07 §4.3, N-1)'
     expect(report.reopens.entries[0]).toMatchObject({ reason_code: 'wrong_item_billed', value_minor: 662_300, bill_id: 'b0' });
     expect(report.returns_by_reason).toEqual({ cold_food: { count: 1, value_minor: 15_000 } });
     expect(ZReportIssuedPayload.parse({ business_date: '2026-11-19', z_no: 41, report }).report).toEqual(report);
+  });
+});
+
+// 07 v0.9.1 T27: "existing X/Z outputs are byte-identical apart from the added keys". The baseline is the pre-patch
+// `buildReport` (commit c6178015, before 07 §4.3) run on this file's FULL input as a Z and as an X, stored verbatim.
+describe('[07 T27] byte-identical to the pre-patch report apart from the 05 patch keys (07 §4.3)', () => {
+  /** the keys 07 §4.3 adds, and only those (FULL gives no `at` and no shift reason) */
+  const omit = <T extends object>(o: T, keys: readonly string[]): Partial<T> => Object.fromEntries(Object.entries(o).filter(([k]) => !keys.includes(k))) as Partial<T>;
+  const strip = (r: ReturnType<typeof buildReport>) => ({
+    ...r,
+    sales: { ...r.sales, discounts: { ...r.sales.discounts, entries: r.sales.discounts.entries.map((e) => omit(e, ['reason_code', 'bill_id', 'at'])) } },
+    reopens: { ...r.reopens, entries: r.reopens.entries.map((e) => omit(e, ['at', 'reason_code', 'value_minor', 'bill_id'])) },
+    shifts: r.shifts.map((x) => omit(x, ['shift_id', 'reason_code'])),
+  });
+
+  it('Z and X: JSON equal byte for byte once the added keys are removed', () => {
+    const pre = JSON.parse(readFileSync(new URL('./__fixtures__/report-pre-07.json', import.meta.url), 'utf8')) as { z: unknown; x: unknown };
+    const z = buildReport(FULL);
+    const x = buildReport({ ...FULL, kind: 'x', z_no: null });
+    expect('returns_by_reason' in z).toBe(false); // FULL's only credit is the reopen's
+    expect(JSON.stringify(strip(z))).toBe(JSON.stringify(pre.z));
+    expect(JSON.stringify(strip(x))).toBe(JSON.stringify(pre.x));
   });
 });
