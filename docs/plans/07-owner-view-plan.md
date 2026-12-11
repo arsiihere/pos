@@ -1,0 +1,216 @@
+# 07 Owner View — Implementation Plan (spec 07 v0.9.1)
+
+> **For the builder:** every task is TDD. Write the failing test first and record its failure line in the commit body. Then implement and run the gate. One task = one commit: `feat(07): <title> [07 §x]`. For a 05 or 08 file it is `feat(05): … [07 §4.3; 05 R29]` or `refactor(08): … [07 §3.3]`. Every commit ends with the repo's Co-Authored-By line. Push only with the gate green.
+
+**Spec:** `docs/specs/07_Owner_View_Spec_v0.9.1.md` (READY FOR PLAN; §0 rulings final). **Reviews:** `docs/reviews/07_*.md` (the last is `07_v0.9_targeted_check.md`). **Inherits:** Foundation v1.18, 00 HPA v1.18, 01a v2.16, 05 v1.0.35+, 08 v1.4.3. The spec is not edited. If code and spec disagree: stop, add a G-row to `docs/plans/07-status.md`, and ask the owner.
+
+**Branch:** `build/07-owner-view`, cut from `review/07-owner-view` @ `f10356d`. That holds `main` @ `a5a2334`, the spec's own base. `gate.yml` runs on `build/**`.
+
+**Base facts checked against the code (2026-12-11):**
+
+| Fact | Where |
+|---|---|
+| Hub migrations end at `0043_inventory.sql` → 07 takes **`0044_owner_view.sql`** | `apps/hub/src/db/migrations/` |
+| Cloud migrations end at `0029_inventory_receiving.sql` → 07 takes **`0030_owner_view.sql`**, unless one merges first (§5.4: "number assigned at merge") | `apps/cloud/src/db/migrations/` |
+| `buildReport` | `packages/domain/src/billing/report.ts:221` |
+| `ReportDocInput` | `packages/domain/src/billing/docs.ts:904` |
+| `ZReportIssued` schema (`.strict()`) | `packages/events/src/events/hub/ZReportIssued.v1.ts` |
+| `loadReportInput` (statements 1–9) | `apps/hub/src/billing/queries/reports.ts:368` |
+| `INVOICES` (statement 1) | `reports.ts:46` |
+| `SHIFTS` (statement 2) | `reports.ts:95` |
+| `DAY_EVENTS` (statement 5) | `reports.ts:172` |
+| `allOpen` (= `OpenBillRow[]`) | `reports.ts:387` |
+| Day close parses the Z with `ZReportIssuedPayload.parse` | `apps/hub/src/billing/lanes/day-close.ts:468` |
+| `CHECK_PRINTED_AT`, `CHECK_PRINTED_AS_OF` | `apps/hub/src/billing/check-printed.ts` |
+| `foodCostDay` (reads 1–4 + staff names; throws `BUSINESS_DAY_NOT_FOUND`) | `apps/hub/src/inventory/queries/food-cost.ts:187` |
+| `registerAuditAction` | `packages/domain/src/audit.ts:647` |
+| `AUDIT_ACTIONS` | `audit.ts:87` |
+| The registry is sealed when the projection is built | `apps/hub/src/audit/projection.ts:17-19` |
+| The import-time registration pattern | `apps/hub/src/orders/unpaid-audit-map.ts` |
+| `openReadOnly` | `apps/hub/src/db/connection.ts:13` |
+| `defineQuery` | `apps/hub/src/queries/registry.ts:43` |
+| `requireViewReports` | `reports.ts:663` |
+| Statement counter | `apps/hub/test/helpers/statement-counter.ts` (hub) |
+| | `apps/cloud/test/helpers/pg-counter.ts` (cloud) |
+| `ROUTE_CASES` | `apps/cloud/test/helpers/route-cases.ts` |
+| `registerTenantScope` | `apps/cloud/src/plugins/tenant-scope.ts` |
+| `restoreBump` | `apps/cloud/src/cli/restore-bump.ts` |
+
+**Statement pins this plan asserts** (spec §7.1, §6, §12.2, T5, T11, T27):
+
+| Path | Pin |
+|---|---|
+| Owner build, closed session | **12** |
+| Owner build, open session | **21** (pricing cache warmed) |
+| Push | **3** (pending read, results update, status update) |
+| Each hub read (`owner-days` / `-home` / `-sales` / `-leaks`) | **2** |
+| Cloud ingest | **3** |
+| Cloud reset | **1** |
+| Cloud `days` | **1** |
+| Cloud `branches` / `home` / `sales` / `leaks` | **2** each |
+| 05 X / Z report | **10 / 6**, unchanged |
+| Whole-append pins (`pre-08c + 3`) | **unchanged**: 07 adds no projection (R1). The `OwnerSyncReset` append is pinned like every other single hub-stream append. |
+
+**Gate:** `TMPDIR=/dev/shm flock /tmp/pos-gate.lock -c "pnpm -w typecheck && pnpm -w lint && pnpm -w test"` before every push. No timing asserts in the gate. P1 and P2 live in `*.perf.test.ts`, never run in the cloud or in CI.
+
+**Test names cite the spec:** `it('[07 T7] E6 fires on print → void → reprint')`.
+
+**Not built (spec §12.3, §1.3):** anything in "Deferred until needed", 07k, 06, 07c, 07d, CSV export. A tempting extra goes to `yagni-review`, not into the code.
+
+**Reporting:** after each batch, the lead reports four things:
+- the tasks done;
+- the tests added;
+- the pins asserted;
+- any G-rows (decisions needed).
+
+---
+
+## Batch 1 — foundations, the 05 patch, the 08 refactor (§2, §3.3, §4.3, §5, §9, §12.1; T11, T12, T27)
+
+Batch 1 is larger than the usual ~5 tasks because the spec fixes what it contains. It is pushed in two halves:
+- **1a:** the 05 / 08 patches (tasks 1.1–1.5);
+- **1b:** 07's own base (tasks 1.6–1.10).
+
+The gate runs before each push.
+
+| # | Task | Files | Failing test first | Spec | Pins |
+|---|---|---|---|---|---|
+| 1.1 | **`CHECK_SHOWED_BEFORE(b, added, t)`**, beside `CHECK_PRINTED_AT`. It is true when some acked check print of bill `b` was acked before `t` **and** its job was created at or after `added`. | `apps/hub/src/billing/check-printed.ts` | `apps/hub/test/billing/check-showed-before.int.test.ts`, three cases (it fails because the export is missing): print → void → true; print → line added → void → false; tap with no ack → false. | §4.3 row 8, §3.6 E6, N-5 | — (a scalar SQL helper; no statement) |
+| 1.2 | **05 report fields from existing statements:** `discounts.entries[].at` (statement 1, `'at', e.recorded_at`); `reopens.entries[].at` (statement 5, `a.recorded_at`); `shifts[].reason_code` (statement 2, from the `ShiftDifferenceExplained` subquery statement 4 has); copy `discounts.entries[].reason_code / bill_id` and `shifts[].shift_id`. Each new key is optional in `ReportInput`, `buildReport`, `ReportDocInput` and the `ZReportIssued` schema. | `reports.ts`, `packages/domain/src/billing/{report,docs}.ts`, `ZReportIssued.v1.ts` | `packages/domain/src/billing/report.test.ts`: one case per field. `apps/hub/test/billing/reports.int.test.ts`: the fields on a real day, X **10** / Z **6** pins. `z-report-build.test.ts`: a Z with the fields parses. | §4.3 rows 1, 2, 3, 6, 7 | X 10 / Z 6 |
+| 1.3 | **05 derived fields:** `reopens.entries[].reason_code / value_minor / bill_id`, from the reopen's credit invoices; `returns_by_reason` (credits not named by a reopen, grouped by `ItemsReturned` reason). Both are optional schema keys. | `report.ts`, `docs.ts`, `ZReportIssued.v1.ts` | `report.test.ts`: a day with a reopen and a return. Σ `returns_by_reason` = credits − reopens, and each is counted once. | §4.3 rows 4, 5; §3.4 | X 10 / Z 6 |
+| 1.4 | **`open_bill_rows`:** `loadReportInput` returns the `OpenBillRow[]` it already holds (X only, never in the Z). **T27 close:** the existing X/Z outputs are byte-identical once the added keys are stripped. A Z carrying every new field passes `ZReportIssuedPayload`, and **Close day appends it**. | `reports.ts` | `reports.int.test.ts`: `open_bill_rows` on an X, absent from the Z. `apps/hub/test/billing/day-close.int.test.ts`: a full-field Z closes the day. A byte-identity case runs against a fixture day. | §4.3 row 9, N-1, T27 | X 10 / Z 6; day close unchanged |
+| 1.5 | **08 `foodCostDayFrom(config, { lines, invoiceLines, events, dayRows }, staffNames, warn?)`.** A pure refactor: `foodCostDay` runs reads 1–5 and calls it, and keeps its `BUSINESS_DAY_NOT_FOUND` throw. `foodCostDayFrom` with empty `dayRows` returns an empty day. Commit: `refactor(08): …`. | `apps/hub/src/inventory/queries/food-cost.ts` | `apps/hub/test/inventory/food-cost.int.test.ts`: `foodCostDayFrom` (the same inputs) equals `foodCostDay`'s data, and empty `dayRows` gives empty items. All existing Food cost tests stay green. | §3.3, C-16, N-6 | Food cost day unchanged |
+| — | **README 05 patch row** (in 1.4's commit): a "⚠️ Changed by 07 v0.9.1 §4.3 (owner Y-4)" marker on module-map row 05, listing every field. | `docs/specs/README.md` | — | §4.3, §12.1 | — |
+| 1.6 | **`PAYLOAD_TOO_LARGE` (413)** in `ErrorCatalogue`, plus the foundation §6.2 table's first 413 row and a "⚠️ Changed by 07 v0.9.1 §9" marker. Appending a code needs no version bump. | `packages/domain/src/errors.ts`, `docs/specs/00_Foundation_Spec_v1.18.md` | The errors catalogue test: `PAYLOAD_TOO_LARGE.status === 413`. | §9, R3-m-2 | — |
+| 1.7 | **Hub migration `0044_owner_view.sql`** (`owner_days` and its 2 indexes, `owner_sync_state`) and **`ownerReadDb`** (`openReadOnly`, opened at boot and closed at shutdown, used only by builds). | `apps/hub/src/db/migrations/0044_owner_view.sql`, hub boot / `server.ts` | `apps/hub/test/owner-view/schema.int.test.ts`: columns, `CHECK`s, `k = 1`; `ownerReadDb` refuses a write; it is closed after `app.close()`. | §5.1, §7.1, R6 | — |
+| 1.8 | **`OwnerDaySchemaV1`** (`.strict()`) in `@pos/events` and the `OwnerDay` type in `@pos/domain`, tied by a type test. Also `IdKey`, the `reason_code` / `ref` formats, and **the hash** (`sha256hex(canonicalJson(doc))`; the envelope fields are not in the doc). | `packages/events/src/owner-view/owner-day.ts`, `packages/domain/src/owner-view/types.ts`, `hash.ts` beside it (or in `types.ts`) | `owner-day.test.ts`: the schema half of T4 (`"Eid-Offer"` passes, `"Card · HBL"` passes as a value, `__proto__` fails, a note fails). T12: the hash is stable under key order and changes only with figures. | §5.3, §3.6 (IdKey), T4, T12 | — |
+| 1.9 | **`OwnerSyncReset` v1** (hub stream; `{ generation, reason }`), plus the audit action `owner_sync_reset` in `AUDIT_ACTIONS`. It is registered **at module import** (`subject_type 'device'`, `subject_id` = the hub device id) and the module is imported before the projection seals. | `packages/events/src/events/hub/OwnerSyncReset.v1.ts`, `packages/domain/src/audit.ts`, `apps/hub/src/owner-view/audit-map.ts` | `apps/hub/test/owner-view/reset-event.int.test.ts` (T11): one append folds one `audit_entries` row with the right mapping. The append statement count equals the existing single-hub-stream-append pin. The whole-append pins in `deeplink-counts` and the like stay unchanged. | §1.4 R1, §5.2, T11 | Single hub-stream append = existing pin; whole-append unchanged |
+| 1.10 | **README row 07:** the spec link v0.9.1, status "Building (`build/07-owner-view`)", "built before 06; depends on 05 + 08". Also `docs/plans/07-status.md` (G-rows, per-batch log). | `docs/specs/README.md`, `docs/plans/07-status.md` | — | §12.1 | — |
+
+---
+
+## Batch 2 — `readOwnerInputs` (report-first) + `foldOwnerDay` (§3.2–§3.5, §7.1, §7.5; T1–T5, T24, T25)
+
+`apps/hub/src/owner-view/inputs.ts` holds every read. `packages/domain/src/owner-view/fold.ts` holds the pure fold. The tests use a real hub through the command pipeline and the statement counter on `ownerReadDb`.
+
+| # | Task | Failing test first | Spec | Pins |
+|---|---|---|---|---|
+| 2.1 | **The snapshot and closed-session skeleton:** one read transaction on `ownerReadDb` with `setImmediate` yields between statements; read 0 (`MAX(seq)`); read 1 (session bounds via `events_stream`); read 2 (`z_reports.report_json`); read 13 (`staff_names`). The fold maps `meta` and the report-first money (`sales_minor` = Z `net_after_credits_minor`, taxes, bills, `by_mode` = in − out, `takings`). | `apps/hub/test/owner-view/build-closed.int.test.ts`: T1 (closed, two sessions on one date, Σ `by_mode` = Σ (in − out) with change given). T25: a commit between two statements doesn't change the doc, while `readDb` and `billScopeOf` see it. | §3.1, §3.2, §7.1 reads 0–2, 13; R2, R4, R6 | — (completed in 2.5) |
+| 2.2 | **Read 3:** hourly buckets (`floor((t − opened_at)/3 600 000)`, ≤ 36 + `h_over`), order type, and the X's `unrefunded`. | T1: Σ hours + `h_over` = Sales, including a 30-hour session and an open session with an unrefunded return. | §3.2 hourly / order type | — |
+| 2.3 | **Items:** reads 5–8 call 08's reads 1–4 for the `business_day_id`, then `foodCostDayFrom`. Empty `dayRows` gives an empty items section. Read 13 is the superset of staff-eater ids. | `build-items.int.test.ts` (T2): items = Food cost for a deal, an option, a weighed line, a void, a comp and a return. | §3.3, R3 | — |
+| 2.4 | **Leakage, cash and waste:** read 9 (the 7 listed audit actions, the payload fields, `order_lines.unit_price_minor`, and the scalar `CHECK_SHOWED_BEFORE` over `bill_orders` / the seating's open bill); read 11 (waste); the fold of every §3.4 kind, `evidence` ≤ 50 per kind plus a count, "Other" for unattributed rupees, and `cash.shifts` from the report. | `build-leaks.int.test.ts` (T3): splits + unattributed = value; reopen and return are each counted once; the return split comes from `returns_by_reason` on a day with a reopen; not received is split by shift; an order on two bills doesn't duplicate its audit row. | §3.4, §3.5, §7.1 reads 9, 11 | — |
+| 2.5 | **The open session and labels:** 2′ `loadReportInput('x')` with `open_bill_rows` (the fold derives `kind` and **drops `identifier` / `customer_name` / `phone_last4`**); 2″ `deskReport`; read 12 (the label sources and `MIN(bill_payments.added_at)`); `live` (`open_bills`, `flag_minutes`, `to_verify`, `fiscal`); the §7.5 label templates. Also: **T5 build pins** and **T24 privacy**. | `build-open.int.test.ts`: T1 open (= the X); **T5 closed 12 / open 21**, with the pricing cache warmed. `privacy.test.ts` (T24a): a static whole-word, table-qualified scan of `apps/hub/src/owner-view/**` SQL. `privacy.int.test.ts` (T24b): void / comp / waste notes, a parking plate (raw and normalised), an open phone takeaway with a name, and a buyer ID are all absent from the decoded doc. Plus the T4 fold half (a note fails). | §4.1, §7.1 reads 2′, 2″, 12, §7.5, R8 | **closed 12, open 21** |
+
+---
+
+## Batch 3 — merge, compose, baseline, 8 rules (§3.6; T6, T7)
+
+Pure code in `packages/domain/src/owner-view/{merge,compose,rules}.ts`. Unit tests only, with no DB.
+
+| # | Task | Failing test first | Spec |
+|---|---|---|---|
+| 3.1 | **`mergeOwnerDays`:** the §3.6 merge table (sums; arrays matched by `mode_name` / `staff_id`; the hourly series joined by offset from the date's first open; per-date bars for a range; concatenation newest first with the view capped at 200; min `oldest_at`; no `bills_average` merge; names as a union where the newest wins; `live` from the open session only); records via `Object.create(null)`; an older `schema_version` gives "—". | `merge.test.ts` (T6): one date with two sessions; a 2-date range; an older `schema_version` doc. | §3.6 Merge |
+| 3.2 | **Baseline:** the previous ≤ 4 same-weekday dates whose sessions are all closed; Sales at the same elapsed hour; whole-day means for leakage and discounts; "Not enough history yet" below 2. | `baseline.test.ts`: 0, 1, 2 and 4 dates; an open date is skipped. | §3.6 Baseline, OQ-4 |
+| 3.3 | **`composeOwnerView(merged, baseline, names, now, { earlier_hub })`** → `.home` / `.sales` / `.leaks`. `now` is hub-clock time. `live` is dropped for `earlier_hub`, which shows "Not closed (earlier hub)". | `compose.test.ts`: the three shapes, "—" with a reason, the earlier-hub chip, and the "average across days" label. | §3.6, R5, N-4 |
+| 3.4 | **Rules E1, E2, E3, E4, E10** (constants in `rules.ts`). | `rules.test.ts` (T7): each fires at its threshold and not below it, with the right severity. | §3.6 rules, OQ-3, Y-5 |
+| 3.5 | **Rules E6, E7, E15′**, plus sorting (severity, then Rs), the 12-row cap, and dropping live-only rules for `earlier_hub`. | T7: E6 fires on print → void → reprint, but not on print → line added → void or on no ack. E7 fires with no events and matches the X's flagged list. A hub 5 min behind doesn't fire E15′. A hub 10 min behind fires E7 at the same elapsed minute on the hub and cloud inputs. A healthy hub quiet for 10 min doesn't fire E15′. | §3.6 E6 / E7 / E15′, C-9, C-10, N-4, N-5 |
+
+---
+
+## Batch 4 — worker, hub reads, page wiring, reset route (§6.1, §6.2, §7.2, §7.4, §8; T8, T9, T26)
+
+Until batch 5, the cloud is a local fake HTTP server (a test helper in `apps/hub/test/owner-view/fake-cloud.ts`) that answers `/v1/sync/owner-days/reset`. Batch 5 swaps in the real ingest for the T18b drills.
+
+| # | Task | Files | Failing test first | Spec | Pins |
+|---|---|---|---|---|---|
+| 4.1 | **Hub reads** `owner-days`, `owner-home`, `owner-sales`, `owner-leaks` (`defineQuery`; `requireViewReports` before any statement; ≤ 31 dates; `404 BUSINESS_DAY_NOT_FOUND`; `200 { building: true, left }`). Each calls `composeOwnerView` with `Date.now()`. | `apps/hub/src/owner-view/queries.ts` | `queries.int.test.ts` (T8): 403 with 0 statements; 32 dates → `400 { field: 'to' }`; 404; `building`. Each read = **2**. | §6.1, §12.2 | 2 each |
+| 4.2 | **One FIFO mutex** (a queue; a 25 s wait bound) plus the **reset** function and route `POST /admin/owner-sync/reset` (`close-business-day`). It awaits the cloud with `AbortSignal.timeout(20 s)`, then runs `writer.run(tx => …)`: append `OwnerSyncReset`, upsert `owner_sync_state`, clear `pushed_hash` / `push_error`. | `apps/hub/src/owner-view/{mutex,reset}.ts`, an admin route registration | `reset.int.test.ts` (T26): permission; audited as `owner_sync_reset`; cloud down → 503 and nothing changes; a double press makes two resets and the hub ends on the last value; a hung push then Reset → 503 within the bound (fake timers, no wall-clock assert); `/admin/commands/record-owner-sync-reset` → 404. | §6.2, N-2, N-3, Y-2 | 1 append + 2 writes |
+| 4.3 | **The worker:** one 60 s tick that never overlaps (an overrun skips a tick); first start resets before any push; open session builds when head > `built_seq` and always updates `built_seq` / `built_at`, but changes the doc columns only on a new hash; one closed session per tick in the §7.2 step 2 order (closed since built → no doc → older `schema_version` → oldest `built_at` within the 14 business dates). | `apps/hub/src/owner-view/worker.ts`, hub boot | `worker.int.test.ts` (T9): first-start order; pick order including `schema_version`; a figure-neutral rebuild updates `built_at` and pushes nothing; an overrun skips. Driven tick by tick, no timers asserted. | §7.2 steps 0–2, Y-3, OQ-5 | build 12 / 21 (from 2.5) |
+| 4.4 | **Page wiring:** the `MODULE_PAGES` row `ownerView`; the `chart` icon in `lib/page.ts`; `links.ownerView` (`existsSync`); en / ur strings; the `admin-owner` entry in `vite.config.ts` `ENTRIES`, the `package.json` build and `build-output.test.ts`; `registerClientDist` at `/admin/owner/`; the **"Reset owner sync"** button with a confirm dialog (`close-business-day`); the §7.4 status line on the admin home. | `apps/hub/src/admin/{page,routes}.ts`, `lib/strings.ts`, `apps/client/vite.config.ts`, `apps/client/test/build-output.test.ts` | The admin page test: the nav row appears only with `view-reports`; the button only with `close-business-day`; the status line texts. `build-output.test.ts`: the entry exists. | §8 hub wiring, §7.4 | — |
+| 4.5 | **Runbook lines:** the rebuild `DELETE FROM owner_days WHERE business_date >= ? AND closed = 1`; "deploy the cloud before the hubs"; "after restoring a hub DB, press Reset owner sync". | new `docs/runbooks/owner-sync.md` | — (docs) | §7.2, §12.1 | — |
+
+---
+
+## Batch 5 — push + cloud ingest, reset, generation store, visibility (§5.4, §6.2, §7.2 step 3, §7.3, §9; T14, T17, T18, T18b, T21)
+
+| # | Task | Files | Failing test first | Spec | Pins |
+|---|---|---|---|---|---|
+| 5.1 | **Cloud migration `0030_owner_view.sql`** (`owner_days`, `branch_owner_sync`); the **error-handler `FST_ERR_CTP_*` mapping** (413 → `PAYLOAD_TOO_LARGE`, other 4xx → `VALIDATION_FAILED`, for every route); the **`config.tenantGuardHook: 'onRequest'`** route option in `registerTenantScope`. | the cloud migration, the error handler, `plugins/tenant-scope.ts` | Error-handler test: a malformed JSON body on an existing route → 400, not 500 (today's bug). Tenant-scope test: with the option, a bad key → 401 before the body parser runs. | §5.4, §9, §7.3, C-7 | — |
+| 5.2 | **The ingest route scope:** `removeAllContentTypeParsers()`; only `application/vnd.pos.owner-days.v1+gzip` (`parseAs: 'buffer'`, `bodyLimit` 1 MiB); an async parser using `gunzipSync` with `maxOutputLength` 8 MiB and `secure-json-parse` (`protoAction` / `constructorAction` `'error'`; a direct `apps/cloud` dependency, 4.1.1 is in the lockfile); a `ROUTE_CASES` entry with a gzip body. | `apps/cloud/src/modules/owner-view/ingest.ts`, `apps/cloud/package.json` | `ingest.int.test.ts` (T17): bad key + bomb → 401 and the next request is served; valid key + bomb → 413; compressed > 1 MiB → 413; `application/json` → 400; bad gzip → 400; `__proto__` → 400; empty → 400; decoded > 1 MiB stored; the cross-tenant case. | §7.3, Y-1 | — |
+| 5.3 | **Ingest processing** in one transaction: lock or create `branch_owner_sync` `FOR UPDATE`; `reset_required` when the generation is lower; per-doc validation (`OwnerDaySchemaV1`, `meta.branch_id`) and results; one upsert with the store rule and a cloud-computed `doc_hash`; the sync row update with `GREATEST`. Plus `restoreBump` bumping `branch_owner_sync.generation`. | `ingest.ts`, `cli/restore-bump.ts` | `ingest-store.int.test.ts` (T18): the store rule's 5 cases; two concurrent ingests leave the higher result; a cloud restored behind the hub. `DOC_*` rejects while the other docs store. Ingest = **3** (`pg-counter`). | §6.2, C-12, C-13 | ingest 3 |
+| 5.4 | **`POST /v1/sync/owner-days/reset`** (the default scope, no body, `onRequest` guard; `INSERT … VALUES (…, 1) ON CONFLICT … +1 RETURNING`) plus the **visibility** helper (the highest generation per date; lower generations only for dates no higher one has, labelled `earlier_hub`). | `apps/cloud/src/modules/owner-view/{reset,visibility}.ts` | `reset.int.test.ts`: the first reset returns 1, then 2; = **1** statement. `visibility.int.test.ts` (T21): three generations; an earlier-hub open session has no `live`. | §6.2, §5.4, R3-M-7 | reset 1 |
+| 5.5 | **Hub push:** the pending read (open first, then newest `open_seq`); packing ≤ 7 docs and ≤ 512 KB gzipped; a heartbeat when nothing is pending; `AbortSignal.timeout(20 s)`; the full §7.2 response table; set-aside retries at boot and every 24 h. All of it runs under the FIFO mutex from 4.2. The fake cloud is replaced by the real cloud app for the drills. | `apps/hub/src/owner-view/push.ts` | `push.int.test.ts` (T14): every row of the response table. Mutex: a reset waits for an in-flight push, whose results apply before the reset clears the hashes, and no banner is set. Push = **3**. `restore-drills.int.test.ts` (T18b): the three drills, hub ↔ cloud in-process. | §7.2 step 3, §7.4, N-3, N-8 | push 3 |
+
+---
+
+## Batch 6 — cloud reads, All branches, client screens (§6.3, §8; T19, T20, T22, T23)
+
+| # | Task | Files | Failing test first | Spec | Pins |
+|---|---|---|---|---|---|
+| 6.1 | **Cloud reads** `days`, `home`, `sales`, `leaks` (owner JWT; `assertBranchAllowed` before any statement; visibility from 5.4; compose `now` = `last_hub_time + (cloud now − last_push_at)`). | `apps/cloud/src/modules/owner-view/reads.ts` | `reads.int.test.ts` (T19): a disallowed branch → refused with 0 statements; pins days **1**, others **2**. `same-output.int.test.ts` (T20): the same docs, names, `now` and `earlier_hub` give equal hub and cloud JSON. | §6.3, R5, N-4 | 1 / 2 |
+| 6.2 | **`branches`:** one card per allowed branch (Sales vs usual, Total leakage, the Needs-your-eye count, E15′ "Not live") plus the combined total. No ranking. | `reads.ts` | T22: cards plus total; one branch offline; one with no history. = **2**. | §6.3, D22 | 2 |
+| 6.3 | **Shared screens, Home tab:** the header (session picker with "Day 2", "As of", sync state, the earlier-hub chip); KPIs with deltas; Needs your eye; sales so far vs usual; the splits; a re-read every 60 s while visible; en / ur, RTL, kit parts. | `apps/client/src/features/owner-view/` | Component tests (T23): the Home states (building, not enough history, offline, earlier hub), the session picker, RTL. | §8 Tabs, UX rules | — |
+| 6.4 | **Sales and Leakage tabs:** range chips (≤ 31), hours or dates vs the baseline, payment methods and staff, tax by class, the items table with its §3.3 help text, categories; leak cards with drill-down to evidence, cash per shift, payments to check, waste. | same | Component tests: the drill-down, "Other", "Void value (not on the Z)", "—" with a reason. | §8, §3.3, §3.4 | — |
+| 6.5 | **Adapters and routing:** `hubOwnerApi` in the `admin-owner` entry; `cloudOwnerApi` in the owner app; one branch → Dashboard; several → All branches → Dashboard; the branch picker kept for the config pages. | `apps/client/src/{admin-owner entry, features/owner}` | T23: both adapters against recorded responses; `build-output` has no `cloudOwnerApi` / JWT code in the hub bundle. | §8 layout / owner app | — |
+
+---
+
+## Batch 7 — E2E and pilot checks (§7.6, §12.1)
+
+| # | Task | Notes |
+|---|---|---|
+| 7.1 | **E2E: the hub owner page** — `apps/client/e2e/07-owner-view.spec.ts`. It covers the Home, Sales and Leakage walkthrough on a seeded day, the Reset button, and the status line. | The file goes into `tools/ci/e2e-timings.json` after its first CI run. If it should join the lane pre-push set, that is the owner's call (G-row). |
+| 7.2 | **E2E: internet cut and a restore drill** — cloud unreachable → "Offline since …" → back → "up to date"; restore + Reset → the earlier-hub chip. | It runs on the QA kit. |
+| 7.3 | **P1 and P2** as `apps/hub/test/owner-view/*.perf.test.ts` (an open build at 2 000 orders; a 31-date hub read) inside `pnpm test:perf`. | **Never run in the cloud or CI.** The owner records them on the pilot mini PC. |
+| 7.4 | **Manual checks + DoD:** `docs/plans/07-manual-checks.md` (the owner's phone walkthrough over mobile data, hub and cloud); `07-status.md` gets the T-row → test-file map; the README row 07 → Implemented after the owner's sign-off. | DoD §12.1. |
+
+---
+
+## Endpoint checklist → task
+
+| Endpoint | Task |
+|---|---|
+| GET `/admin/queries/owner-{days,home,sales,leaks}` | 4.1 |
+| POST `/admin/owner-sync/reset` | 4.2 |
+| POST `/v1/sync/owner-days` | 5.2, 5.3 |
+| POST `/v1/sync/owner-days/reset` | 5.4 |
+| GET `/v1/admin/owner-view/{days,home,sales,leaks}` | 6.1 |
+| GET `/v1/admin/owner-view/branches` | 6.2 |
+
+## Test → task
+
+| Test | Task(s) |
+|---|---|
+| T1 | 2.1, 2.2, 2.5 |
+| T2 | 2.3 |
+| T3 | 2.4 |
+| T4 | 1.8, 2.5 |
+| T5 | 2.5 |
+| T6 | 3.1 |
+| T7 | 3.4, 3.5 |
+| T8 | 4.1 |
+| T9 | 4.3 |
+| T11 | 1.9 |
+| T12 | 1.8 |
+| T14 | 5.5 |
+| T17 | 5.2 |
+| T18 | 5.3 |
+| T18b | 5.5 |
+| T19 | 6.1 |
+| T20 | 6.1 |
+| T21 | 5.4 |
+| T22 | 6.2 |
+| T23 | 6.3–6.5 |
+| T24 | 2.5 |
+| T25 | 2.1 |
+| T26 | 4.2 |
+| T27 | 1.2–1.4 |
+
+## Open items for the owner (G-rows; none blocks batch 1a)
+
+| # | Item |
+|---|---|
+| G-1 | **Foundation §6.2's 503 row says "cloud only; the hub has no remote dependency on its request path".** 07 §6.2's hub reset route returns `503 SERVICE_UNAVAILABLE` when the cloud is unreachable. The 07 spec isn't changed; is a foundation note (append-only marker) acceptable, or does this need a bump? It is needed by task 4.2. |
+| G-2 | **CLAUDE.md names Foundation v1.15** as the source of truth; 07 inherits v1.18 (spec §12.5 note 1). Task 1.6 appends `PAYLOAD_TOO_LARGE` to **v1.18** (the approved, latest file). CLAUDE.md itself is not touched. |
+| G-3 | **The cloud migration number:** `0030` today; it is renumbered if another cloud migration merges first (§5.4). |
+| G-4 | **The runbook location:** there is no restore runbook yet (06 owns restore). 4.5 adds `docs/runbooks/owner-sync.md`; 06 links it. |
