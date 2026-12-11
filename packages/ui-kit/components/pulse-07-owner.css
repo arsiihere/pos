@@ -4,7 +4,8 @@
    Owner rule, 2026-12-12 (design sign-off, direction C): every --ov-* token is defined from a Pulse theme token in
    tokens.css, never a raw colour, so another restaurant's --brand-* values, or data-theme="dark", restyle the owner
    view with no layout or token edit. The C frames' inline hex values (docs/design/handoff/07-owner-view/design-c/)
-   are drawing values only. apps/client/src/features/owner-view/css-tokens.test.ts holds this file to it.
+   are drawing values only. Fonts follow the same rule: no new font, no family named here; the C frames' Plus Jakarta
+   Sans is a drawing value only. apps/client/src/features/owner-view/css-tokens.test.ts holds this file to both.
 
    Batch 6 adds the component rules (from the hand-off's design/pulse-07-owner.css, restyled to direction C) below
    the tokens. */
@@ -36,6 +37,10 @@
   --ov-good-bg: var(--ok-tint);
   --ov-landed-bg: var(--warn-tint);                 /* the row a Needs-your-eye tap lands on */
   --ov-landed-edge: var(--action);
+  /* type: Pulse's fonts only */
+  --ov-font: var(--font-sans);                      /* text */
+  --ov-font-display: var(--font-display);           /* big numbers and headings (C draws them at weight 800) */
+  --ov-font-urdu: var(--font-urdu);                 /* Urdu text; numbers, times and names stay in --ov-font, LTR */
   /* shape */
   --ov-radius-card: var(--radius-xl);
   --ov-radius-hero: calc(var(--radius-xl) + 2px);

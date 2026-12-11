@@ -173,6 +173,7 @@ Until batch 5, the cloud is a local fake HTTP server (a test helper in `apps/hub
 - Every `--ov-*` token in `packages/ui-kit/components/pulse-07-owner.css` is defined from a Pulse theme token in `tokens.css` (`var(--…)`), never a raw colour. Another brand's `--brand-*` values, or `data-theme="dark"`, then restyle the owner view with no layout or token edit.
 - The C frames' inline hex values are drawing values only.
 - The token block and its guard `apps/client/src/features/owner-view/css-tokens.test.ts` are already in. That test checks for no hex, no colour function and no named colour, and that every `--ov-*` value resolves to a `tokens.css` var.
+- **Font rule (owner 2026-12-12):** no new font. The layer names no font family, only `var(--font-*)` through `--ov-font` (`--font-sans`), `--ov-font-display` (`--font-display`) and `--ov-font-urdu` (`--font-urdu`). Plus Jakarta Sans is not added to `packages/ui-kit/fonts`. The same test checks this.
 - Task 6.3 adds the component rules below the tokens, and the test must stay green.
 
 | # | Task | Files | Failing test first | Spec | Pins |

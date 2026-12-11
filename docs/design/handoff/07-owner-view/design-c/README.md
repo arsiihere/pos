@@ -11,6 +11,7 @@ The owner chose direction C on 12 Dec. The reason: v1 had the right information,
 - **`frames.json`**: frame list, size, and the measured content bottom for each frame.
 
 ## What C looks like
+- **Type:** big numbers and headings use the display font at a heavy weight; text uses the sans font (Pulse's fonts in code).
 - **Page:** warm grey page; white cards with large radii (22–28 px) and a hairline shadow.
 - **Hero:** one maroon hero per screen with the big number. It carries the saffron delta chip and the saffron line against a dashed "usual" line.
 - **Navigation:** pill tabs. The active tab is ink on white text.
@@ -44,7 +45,15 @@ The `--ov-*` tokens are defined in **`packages/ui-kit/components/pulse-07-owner.
 
 Night (the C night frames) is `data-theme="dark"`: the same tokens, resolved from Pulse's dark values.
 
-**Font:** the C frames draw Plus Jakarta Sans and Noto Nastaliq Urdu. Batch 6 adds the font files to `packages/ui-kit/fonts` (SIGNOFF), then gives the layer an `--ov-font` stack. A font isn't a colour, so the test doesn't cover it.
+**Fonts (owner rule, 12 Dec): no new font.** The C frames draw Plus Jakarta Sans; that is a drawing value only, like their hex colours. In code the layer uses Pulse's fonts through tokens, and `pulse-07-owner.css` names no font family directly (`css-tokens.test.ts` checks this):
+
+| Token | Defined from | Used for |
+|---|---|---|
+| `--ov-font` | `var(--font-sans)` | text |
+| `--ov-font-display` | `var(--font-display)` | big numbers and headings (C draws them at weight 800) |
+| `--ov-font-urdu` | `var(--font-urdu)` | Urdu text (Noto Nastaliq Urdu, already in `packages/ui-kit/fonts`). Numbers, times and names stay in `--ov-font`, LTR. |
+
+Plus Jakarta Sans is not added to `packages/ui-kit/fonts`.
 
 ## Frames in C
 Every screen and state of the v1 hand-off is now drawn in C:
