@@ -38,7 +38,9 @@ function inputs(r: ReportDocInput, audit: OwnerAuditRow[] = [], waste: OwnerWast
     labels: {
       bills: { B1: { order_type: 'dine_in', table_id: 'T_5', token: null, car_type: null }, B2: { order_type: 'takeaway', table_id: null, token: 42, car_type: null } },
       orders: { O_P: { order_type: 'parking', table_id: null, token: null, car_type: 'sedan' } },
+      seatings: {},
     },
+    live: null,
   };
 }
 

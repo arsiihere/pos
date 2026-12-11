@@ -1,4 +1,5 @@
 import {
+  buildReport,
   DISCOUNT_CODE_PATTERN,
   ID_KEY_PATTERN,
   type OwnerAuditRow,
@@ -7,6 +8,7 @@ import {
   type OwnerInvoiceRow,
   type OwnerItem,
   type OwnerLabelFacts,
+  type OwnerLiveInputs,
   type OwnerSessionBounds,
   type OwnerWasteRow,
   type ReportDocInput,
@@ -15,6 +17,8 @@ import type { BranchConfig } from '@pos/events';
 import type Database from 'better-sqlite3';
 import { CHECK_SHOWED_BEFORE } from '../billing/check-printed.js';
 import { hubBilling } from '../billing/defaults.js';
+import { deskReport } from '../billing/queries/desk-money.js';
+import { loadReportInput } from '../billing/queries/reports.js';
 import { FOOD_COST_DAY_RETURNS_SQL, foodCostDayFrom, type DayReturnRow, type FoodCostDay } from '../inventory/queries/food-cost.js';
 import { readDayInvoiceLines, readDayLines, readDayOrderEvents } from '../inventory/usage.js';
 
@@ -85,19 +89,26 @@ SELECT m.stock_item_id, m.qty_stock_units, m.unit_cost_micro, m.actor_id, json_e
  ORDER BY m.seq, m.line_no`;
 
 /**
- * Read 12 (§7.5): the label facts of the bills and orders the doc names: a bill's seating table, else its first order's
- * type / token / car type; an order's type / token / car type and its seating's table. Never a plate, a name or a key.
+ * Read 12 (§7.5): the label facts of the bills, orders and seatings the doc names: a bill's seating table, else its first
+ * order's type / token / car type; an order's type / token / car type and its seating's table; a seating's table. Never a
+ * plate, a name, a phone or a key. Plus MIN(bill_payments.added_at) of the open X's payments to verify (§3.5).
  */
 const LABELS_SQL = `
-SELECT 'bill' AS k, b.bill_id AS id, b.order_type, s.primary_table_id AS table_id, o.token, o.car_type
+SELECT 'bill' AS k, b.bill_id AS id, b.order_type, s.primary_table_id AS table_id, o.token, o.car_type, NULL AS at
   FROM json_each(@bill_ids) j JOIN bills b ON b.bill_id = j.value
   LEFT JOIN seatings s ON s.seating_id = b.seating_id
   LEFT JOIN orders o ON o.order_id = (SELECT bo.order_id FROM bill_orders bo WHERE bo.bill_id = b.bill_id ORDER BY bo.order_id LIMIT 1)
 UNION ALL
-SELECT 'order', o.order_id, o.order_type, s.primary_table_id, o.token, o.car_type
+SELECT 'order', o.order_id, o.order_type, s.primary_table_id, o.token, o.car_type, NULL
   FROM json_each(@order_ids) j JOIN orders o ON o.order_id = j.value
   LEFT JOIN seating_orders so ON so.order_id = o.order_id
-  LEFT JOIN seatings s ON s.seating_id = so.seating_id`;
+  LEFT JOIN seatings s ON s.seating_id = so.seating_id
+UNION ALL
+SELECT 'seating', s.seating_id, 'dine_in', s.primary_table_id, NULL, NULL, NULL
+  FROM json_each(@seating_ids) j JOIN seatings s ON s.seating_id = j.value
+UNION ALL
+SELECT 'pay', NULL, NULL, NULL, NULL, NULL, MIN(p.added_at)
+  FROM json_each(@payment_ids) j JOIN bill_payments p ON p.payment_id = j.value`;
 
 interface WasteRow {
   stock_item_id: string;
@@ -193,10 +204,24 @@ export async function readOwnerInputs(
       z_no: row.z_no,
     };
     await yieldNow();
-    if (!session.closed || session.z_no === null) throw new Error(`owner build: open sessions come in task 2.5 (${business_day_id})`);
-    const reportJson = db.prepare('SELECT report_json FROM z_reports WHERE z_no = ?').pluck().get(session.z_no) as string | undefined; // 2
-    if (reportJson === undefined) throw new Error(`owner build: no Z ${session.z_no} for session ${business_day_id}`);
-    const report = JSON.parse(reportJson) as ReportDocInput;
+    let report: ReportDocInput;
+    let open: { rows: ReadonlyArray<{ bill_id: string | null; seating_id: string | null; order_id: string | null; opened_at: number; due_minor: number }>; unverifiedIds: string[] } | null = null;
+    if (session.closed && session.z_no !== null) {
+      const reportJson = db.prepare('SELECT report_json FROM z_reports WHERE z_no = ?').pluck().get(session.z_no) as string | undefined; // 2
+      if (reportJson === undefined) throw new Error(`owner build: no Z ${session.z_no} for session ${business_day_id}`);
+      report = JSON.parse(reportJson) as ReportDocInput;
+    } else {
+      // 2′ (9 statements, ≤ 1 pricing, cached) and 2″: the live X as 05 builds it. C-8: `open_bill_rows` also carries
+      // `identifier` (with the plate), `customer_name` and `phone_last4`; only the five fields below are kept.
+      const input = loadReportInput(db, config, { kind: 'x', z_no: null, business_date: session.business_date, opened_at: session.opened_at, issued_at: o.now }); // 2′
+      await yieldNow();
+      const desk = deskReport(db, config, { day: session.business_date, opened_at: session.opened_at }); // 2″
+      report = { ...buildReport(input), ...desk };
+      open = {
+        rows: input.open_bill_rows.map((r) => ({ bill_id: r.bill_id, seating_id: r.seating_id, order_id: r.order_id, opened_at: r.opened_at, due_minor: r.due_minor })),
+        unverifiedIds: desk.unverified.entries.map((e) => e.payment_id),
+      };
+    }
     await yieldNow();
     const invoiceRows = db.prepare(INVOICES_SQL).all({ business_date: session.business_date, open_seq: session.open_seq, end_seq: session.end_seq ?? MAX_SEQ }) as Array<Omit<OwnerInvoiceRow, 'unrefunded'> & { unrefunded: number }>; // 3
     const invoices = invoiceRows.map((v) => ({ ...v, unrefunded: v.unrefunded === 1 }));
@@ -220,9 +245,33 @@ export async function readOwnerInputs(
     for (const e of [...report.sales.discounts.entries, ...report.reopens.entries]) if (e.bill_id !== undefined) billIds12.add(e.bill_id);
     for (const a of audit) if (a.action === 'bill_items_returned' && a.subject_id !== null) billIds12.add(a.subject_id);
     const orderIds12 = new Set(audit.filter((a) => a.action === 'unpaid_handover_approved' && a.order_id !== null).map((a) => a.order_id!));
-    const labelRows = db.prepare(LABELS_SQL).all({ bill_ids: JSON.stringify([...billIds12]), order_ids: JSON.stringify([...orderIds12]) }) as Array<OwnerLabelFacts & { k: 'bill' | 'order'; id: string }>; // 12
-    const labels = { bills: {} as Record<string, OwnerLabelFacts>, orders: {} as Record<string, OwnerLabelFacts> };
-    for (const { k, id, ...facts } of labelRows) (k === 'bill' ? labels.bills : labels.orders)[id] = facts;
+    const seatingIds12 = new Set<string>();
+    for (const r of open?.rows ?? []) {
+      if (r.bill_id !== null) billIds12.add(r.bill_id);
+      else if (r.order_id !== null) orderIds12.add(r.order_id);
+      else if (r.seating_id !== null) seatingIds12.add(r.seating_id);
+    }
+    const labelRows = db.prepare(LABELS_SQL).all({
+      bill_ids: JSON.stringify([...billIds12]),
+      order_ids: JSON.stringify([...orderIds12]),
+      seating_ids: JSON.stringify([...seatingIds12]),
+      payment_ids: JSON.stringify(open?.unverifiedIds ?? []),
+    }) as Array<OwnerLabelFacts & { k: 'bill' | 'order' | 'seating' | 'pay'; id: string | null; at: number | null }>; // 12
+    const labels = { bills: {} as Record<string, OwnerLabelFacts>, orders: {} as Record<string, OwnerLabelFacts>, seatings: {} as Record<string, OwnerLabelFacts> };
+    let oldestToVerify: number | null = null;
+    for (const { k, id, at, ...facts } of labelRows) {
+      if (k === 'pay') oldestToVerify = at;
+      else if (id !== null) (k === 'bill' ? labels.bills : k === 'order' ? labels.orders : labels.seatings)[id] = facts;
+    }
+    const live: OwnerLiveInputs | null =
+      open === null
+        ? null
+        : {
+            open_bills: open.rows,
+            flag_minutes: hubBilling(config).settings.open_bill_flag_minutes,
+            to_verify: { count: report.unverified?.count ?? 0, value_minor: report.unverified?.amount_minor ?? 0, oldest_at: oldestToVerify },
+            fiscal: { pending: report.fiscal.pending, acked: report.fiscal.acked, rejected: report.fiscal.rejected },
+          };
     await yieldNow();
     const staff = db.prepare('SELECT staff_id, display_name FROM staff_names').all() as Array<{ staff_id: string; display_name: string }>; // 13
     // read 13 is every staff name: a superset of the eaters' (the lookup is by id). A throw → an empty items section (C-16).
@@ -232,7 +281,7 @@ export async function readOwnerInputs(
     } catch {
       items = [];
     }
-    return { built_seq, inputs: { branch_id: config.branch_id, utc_offset_ms: o.utc_offset_ms, session, report, names: namesOf(config, staff), invoices, items, audit, waste, labels } };
+    return { built_seq, inputs: { branch_id: config.branch_id, utc_offset_ms: o.utc_offset_ms, session, report, names: namesOf(config, staff), invoices, items, audit, waste, labels, live } };
   } finally {
     db.exec('COMMIT');
   }

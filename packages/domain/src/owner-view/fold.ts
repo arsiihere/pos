@@ -59,8 +59,28 @@ export interface OwnerInputs {
   audit: readonly OwnerAuditRow[];
   /** Read 11: the session's waste lines, valued by the hub. */
   waste: readonly OwnerWasteRow[];
-  /** Read 12: what the §7.5 label templates need, by bill and by order id. */
-  labels: { bills: Readonly<Record<string, OwnerLabelFacts>>; orders: Readonly<Record<string, OwnerLabelFacts>> };
+  /** Read 12: what the §7.5 label templates need, by bill, order and seating id. */
+  labels: { bills: Readonly<Record<string, OwnerLabelFacts>>; orders: Readonly<Record<string, OwnerLabelFacts>>; seatings: Readonly<Record<string, OwnerLabelFacts>> };
+  /** Open session only (null when closed): what `live` is made of (§3.5, §5.3, A6, G-11). */
+  live: OwnerLiveInputs | null;
+}
+
+/** An open bill of the X (05 `open_bill_rows`), already without its identifier, customer name and phone (C-8). */
+export interface OwnerOpenBillInput {
+  bill_id: string | null;
+  seating_id: string | null;
+  order_id: string | null;
+  opened_at: number;
+  due_minor: number;
+}
+
+export interface OwnerLiveInputs {
+  open_bills: readonly OwnerOpenBillInput[];
+  /** The billing setting the X flags open bills by; compose compares with `now` (C-9). */
+  flag_minutes: number;
+  /** The X's `deskReport.unverified` count and value; `oldest_at` from read 12's MIN(bill_payments.added_at). */
+  to_verify: { count: number; value_minor: number; oldest_at: number | null };
+  fiscal: { pending: number; acked: number; rejected: number };
 }
 
 /** Read 9: one audit row (`audit_entries` columns, the payload's codes, the line's price and item; C-3, N-5). */
@@ -207,6 +227,7 @@ function labeller(i: OwnerInputs) {
     return `Table ${(table === null ? undefined : n.tables[table]) ?? '—'}`;
   };
   return {
+    seating: (id: string) => place(i.labels.seatings[id]),
     bill: (id: string | null | undefined) => place(id == null ? undefined : i.labels.bills[id]),
     order: (id: string | null, table_id: string | null) => place(id === null ? undefined : i.labels.orders[id], table_id),
     line: (item_id: string | null, units: number | null) => `${(item_id === null ? undefined : n.items[item_id]) ?? '—'} × ${units ?? '—'}`,
@@ -359,6 +380,20 @@ function wasteOf(rows: readonly OwnerWasteRow[]): OwnerDay['sums']['waste'] {
   return { by_reason, by_item };
 }
 
+/** §5.3 (A6, C-8): `live` of the open session: open bills by ref (bill:, else order:, else seating:) with a template label. */
+function liveOf(i: OwnerInputs): OwnerDay['live'] {
+  const l = i.live;
+  if (l === null) return null;
+  const label = labeller(i);
+  const open_bills = l.open_bills.flatMap((b) => {
+    const ref = refOf('bill', b.bill_id) ?? refOf('order', b.order_id) ?? refOf('seating', b.seating_id);
+    if (ref === null) return [];
+    const lbl = b.bill_id !== null ? label.bill(b.bill_id) : b.order_id !== null ? label.order(b.order_id, null) : label.seating(b.seating_id!);
+    return [{ kind: b.bill_id === null ? ('no_bill' as const) : ('bill' as const), ref, label: lbl, opened_at: b.opened_at, due_minor: b.due_minor }];
+  });
+  return { open_bills, flag_minutes: l.flag_minutes, to_verify: { ...l.to_verify }, fiscal: { ...l.fiscal } };
+}
+
 export function foldOwnerDay(i: OwnerInputs): OwnerDay {
   const { session: s, report: r } = i;
   const t = timeline(i);
@@ -402,6 +437,6 @@ export function foldOwnerDay(i: OwnerInputs): OwnerDay {
       cash: { shifts: shiftsOf(r) },
       waste: wasteOf(i.waste),
     },
-    live: null,
+    live: liveOf(i),
   };
 }

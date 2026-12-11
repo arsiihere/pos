@@ -38,7 +38,8 @@ function inputs(invoices: OwnerInvoiceRow[], o: { closed?: boolean } = {}): Owne
     items: [],
     audit: [],
     waste: [],
-    labels: { bills: {}, orders: {} },
+    labels: { bills: {}, orders: {}, seatings: {} },
+    live: null,
   };
 }
 const sale = (bill_id: string, t: number, total: number, order_type: OwnerInvoiceRow['order_type'] = 'dine_in'): OwnerInvoiceRow => ({ series: 'sale', bill_id, issued_at: t, total_minor: total, order_type, unrefunded: false });
