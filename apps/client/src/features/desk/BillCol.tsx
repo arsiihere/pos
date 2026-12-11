@@ -10,6 +10,7 @@ import type { DeskMethod } from './keymap';
 import type { DeskBill } from './data/types';
 import { t as i18n } from '../../i18n';
 import { fill } from '../../i18n/en';
+import { reasonWithNote } from './reason-note';
 
 // 05 v1.0.43 DU-6, DU-7 (frames DeskBill, DeskServiceCharge, DeskTotalChanged, DeskBlocked, DeskHome): the bill column —
 // header, actions, lines, the totals of the picked method with the one-tap service charge row, the fiscal line; and
@@ -212,7 +213,8 @@ export function BillCol(p: BillColProps) {
             </div>
           ) : r.kind === 'discount' ? (
             <div key={i} className="dk-tot__r dk-tot__r--minus" data-sum-row="discount">
-              {dt('bill.discount', { r: p.discountLabel ? p.discountLabel(b.discount?.reason_code ?? '') : (b.discount?.reason_code ?? '') })}
+              {/* ⚠️ 05 v1.0.88 QA23-8 (counter): the reason, then its typed note (THE join, reasonWithNote) */}
+              {dt('bill.discount', { r: reasonWithNote(p.discountLabel ? p.discountLabel(b.discount?.reason_code ?? '') : (b.discount?.reason_code ?? ''), b.discount?.note) })}
               <Money m={r.minor} />
             </div>
           ) : r.kind === 'service' ? (

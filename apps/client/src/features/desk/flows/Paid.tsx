@@ -10,7 +10,7 @@ import type { DeskTodayRow, DeskBill } from '../data/types';
 import type { ApprovalFacts, FlowReturn, ReturnReason } from '../data/flows-types';
 import { previewTotal } from './Discount';
 import { Reasons, Shield, Sheet, Waiting, WaitingFoot } from './parts';
-import { NoteField, noteNeeded, noteReady } from '../reason-note';
+import { NoteField, noteNeeded, noteReady, reasonWithNote } from '../reason-note';
 import { groupBillLines } from '../../billing/parts';
 import { paidBillMinor, receiptLeft, receiptReturned, receiptSplit, receiptsOf, sharesElsewhere, refundedInFull, type DeskSplit } from '../model';
 import type { VerifyState } from '../../billing/contracts';
@@ -747,7 +747,8 @@ export function ReturnGivePanel({ bill, ret, clock, busy, err, onGive }: { bill:
               ],
               ...(ret.approved ? ([[dt('trail.col.ok'), <Approver key="a" a={ret.approved} clock={clock} />]] as Array<[ReactNode, ReactNode]>) : []),
               // ⚠️ 05 v1.0.45 DU-39: Why? only when known (the hub's returns[] carries no reason; this desk's own ask does)
-              ...(ret.reason_code !== undefined ? ([[dt('disc.reason'), `${returnReasonLabel(ret.reason_code)}${what ? ` · ${what}` : ''}`]] as Array<[ReactNode, ReactNode]>) : []),
+              // ⚠️ 05 v1.0.88 QA23-8 (counter): the reason, its typed note (THE join, reasonWithNote), then what came back
+              ...(ret.reason_code !== undefined ? ([[dt('disc.reason'), <span key="w" data-ret-why="">{reasonWithNote(reasonWithNote(returnReasonLabel(ret.reason_code), ret.note), what)}</span>]] as Array<[ReactNode, ReactNode]>) : []),
             ]}
           />
         </>

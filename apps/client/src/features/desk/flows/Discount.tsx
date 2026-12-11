@@ -10,7 +10,7 @@ import { totalsFor } from '../model';
 import type { DeskBill } from '../data/types';
 import { minorOfText, Reasons, SegLocal, Sheet } from './parts';
 import { pinOk, type DiscountRight } from '../../billing/discount-right';
-import { NoteField, noteNeeded, noteReady } from '../reason-note';
+import { NoteField, noteNeeded, noteReady, reasonWithNote } from '../reason-note';
 
 // 05 v1.0.43 DU-16 (frames DiscountSheet, DiscountUrdu; gen/frames_flows.py `disc_body`): ⚠️ 05 v1.0.54 QA5-40 (R5-40,
 // S4): no round-off preset any more; amount / percent, reason chips and the new total in cash. Every
@@ -136,7 +136,7 @@ export function DiscountSheet({ bill, reasons, busy, err, onCancel, onAsk, previ
       {bill.discount !== null && bill.discount.discount_minor > 0 && (
         <div className="dk-why" data-disc-replaces>
           <Ico n="percent" />
-          {fill(i18n('billing.desk.disc_replaces'), { amount: money(bill.discount.discount_minor), reason: reasonLabel(bill.discount.reason_code, reasons) })}
+          {fill(i18n('billing.desk.disc_replaces'), { amount: money(bill.discount.discount_minor), reason: reasonWithNote(reasonLabel(bill.discount.reason_code, reasons), bill.discount.note) })}
         </div>
       )}
       <SegLocal<'amount' | 'percent'>

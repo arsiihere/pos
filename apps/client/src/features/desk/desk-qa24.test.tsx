@@ -210,3 +210,45 @@ describe('[05 v1.0.88 QA24-12] "Other" needs a note: the field says "Note (requi
     expect(off(svcGo())).toBe(false);
   });
 });
+
+// ------------------------------------------------------------------------------------------------ QA23-8 (counter)
+
+describe('[05 v1.0.88 QA23-8] after approval the counter shows the request\'s typed note where it shows its reason', () => {
+  it('the give-back panel: "Why? Other · Guest changed mind before cooking · 1 × Halwa Puri" (was "Other · 1 × Halwa Puri"); no note → the reason alone', async () => {
+    const { ReturnGivePanel } = await import('./flows/Paid');
+    const ret = (note: string | null) => ({ return_id: 'R1', credit_invoice_ref: 'QAC000001', credit_minor: 52_200, refunds: [], refunded: false, at: NOW, reason_code: 'other', note, lines: [{ order_item_id: 'L_H', units: 1 }] });
+    const bill = (note: string | null) => ({ splits: [{ payments: [] }], lines: [{ order_item_id: 'L_H', name: 'Halwa Puri', units: 1, returned_units: 1 }], returns: [ret(note)] }) as unknown as Parameters<typeof ReturnGivePanel>[0]['bill'];
+    m.render(<ReturnGivePanel bill={bill('Guest changed mind before cooking')} ret={ret('Guest changed mind before cooking')} clock={() => '1:00 PM'} busy={false} err={null} onGive={nothing} />);
+    await flush(2);
+    expect($('[data-ret-why]')!.textContent).toBe('Other · Guest changed mind before cooking · 1 × Halwa Puri');
+    m.render(<ReturnGivePanel bill={bill(null)} ret={ret(null)} clock={() => '1:00 PM'} busy={false} err={null} onGive={nothing} />);
+    await flush(2);
+    expect($('[data-ret-why]')!.textContent).toBe('Other · 1 × Halwa Puri');
+  });
+
+  it('the bill column\'s discount row and the discount sheet\'s "Replaces…" line read the note too', async () => {
+    const { BillCol } = await import('./BillCol');
+    const b = await t7();
+    const tot = b.splits[0]!.totals;
+    const bill: DeskBill = {
+      ...b,
+      discount: { kind: 'amount', value: 10_000, reason_code: 'other', note: 'Regular guest', frozen_minor: null, discount_minor: 10_000 },
+      splits: b.splits.map((s) => ({ ...s, totals: { ...tot, cash: { ...tot.cash, discount_minor: 10_000 }, digital: { ...tot.digital, discount_minor: 10_000 } } })),
+    } as DeskBill;
+    m.render(<BillCol bill={bill} method={null} methodRate={null} methodDue={null} rates={[1600, 500]} acts={false} actsDisabled={false} fiscalWaiting={null} clock={() => ''} onAct={nothing} kinds={{ cash: 'cash' }} discountLabel={() => 'Other'} />);
+    await flush(2);
+    expect($('[data-sum-row="discount"]')!.textContent).toContain('Other · Regular guest');
+    m.render(<DiscountSheet bill={bill} reasons={[{ code: 'other', label: 'Other' }]} busy={false} err={null} onCancel={nothing} onAsk={nothing} />);
+    await flush(2);
+    expect(m.container.textContent).toContain('Other · Regular guest');
+  });
+
+  it('one join: the Money trail\'s reason cell is reasonWithNote (what the give-back shows = what the trail shows)', async () => {
+    const { trailReason } = await import('./manager/MoneyTrail');
+    const { reasonWithNote } = await import('./reason-note');
+    expect(trailReason({ reason: 'Other', note: 'Guest changed mind before cooking' } as never)).toBe(reasonWithNote('Other', 'Guest changed mind before cooking'));
+    expect(reasonWithNote('Other', 'Guest changed mind before cooking')).toBe('Other · Guest changed mind before cooking');
+    expect(reasonWithNote('Cold', null)).toBe('Cold');
+    expect(reasonWithNote('Cold', '  ')).toBe('Cold');
+  });
+});

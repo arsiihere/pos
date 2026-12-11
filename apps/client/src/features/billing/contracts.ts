@@ -243,6 +243,8 @@ export interface BillViewReturn {
   lines?: Array<{ order_item_id: string; units: number }>;
   /** ⚠️ 05 v1.0.81 QA21-1: the receipt (sale invoice) it was returned from; absent = an older hub */
   invoice_id?: string;
+  /** ⚠️ 05 v1.0.88 QA23-8 (counter): the return's typed note; null without one, absent = an older hub */
+  note?: string | null;
 }
 
 /** §6.1 `discount`: the whole bill's (B7). */
@@ -250,6 +252,8 @@ export interface BillDiscount {
   kind: 'amount' | 'percent';
   value: number;
   reason_code: string;
+  /** ⚠️ 05 v1.0.88 QA23-8 (counter): the discount's typed note; null without one, absent = an older hub */
+  note?: string | null;
   frozen_minor: number | null;
   discount_minor: number;
 }
