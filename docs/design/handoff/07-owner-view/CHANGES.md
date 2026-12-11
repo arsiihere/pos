@@ -150,7 +150,7 @@ Tap counts before and after are in `TAPS.md`: 9 / 16 → 6 / 13.
   - C: Soft cards.
 - **The owner picked C.** C is now the look for every screen. The files are in `design-c/`:
   - the token table and the frame list are in `design-c/README.md`;
-  - the 38 frames are in `design-c/INDEX.html`. Every v1 state is redrawn in C (empty, busy, 2nd day, error, > 31 days, white label, sources, reset failed, no permission included).
+  - the 40 frames are in `design-c/INDEX.html`. Every v1 state is redrawn in C (empty, busy, 2nd day, error, > 31 days, white label, sources, reset failed, no permission included).
 - **What C changes:**
   - cards, radii and shadows;
   - a maroon hero for the big number, with a saffron line against a dashed usual line;
@@ -167,3 +167,7 @@ Tap counts before and after are in `TAPS.md`: 9 / 16 → 6 / 13.
   - deltas recomputed (Rs 207,640 vs Rs 188,877 = ↑ 10%; not live Rs 468,200 vs Rs 499,360 = ↓ 6%; closed Rs 612,480 vs Rs 602,800 = ↑ 2%);
   - no frame overflows its height (`gen/export_c.py` measures this);
   - contrast is 5.5:1 or better.
+- **Owner fixes (12 Dec, spec 07 v0.9.2 §3.4, §3.6):**
+  - Leakage shows 9 kinds. Handed over unpaid and Wallet not received are now separate in every C Leakage frame: normal, night, Urdu, busy and the new 1280 frame.
+  - E3 opens the Wallet not received card on its shift (new CF-LeakageNotReceived).
+  - Busy Home shows 12 rows + "3 more", sorted by severity, then Rs.

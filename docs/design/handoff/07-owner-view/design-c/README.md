@@ -3,7 +3,7 @@
 The owner chose direction C on 12 Dec. The reason: v1 had the right information, but it did not feel good to use. **C replaces v1's look.** It does not change the content: the figures, rules, states, wording, taps and spec mapping in the parent folder still apply.
 
 ## Files
-- **`INDEX.html`**: every C frame, grouped by screen. 38 frames.
+- **`INDEX.html`**: every C frame, grouped by screen. 40 frames.
 - **`*.html`**: standalone frames. They use local fonts from `fonts/` (@fontsource: Plus Jakarta Sans, Noto Nastaliq Urdu), so they work offline.
 - **`screens/*.png`**: one full-height PNG per frame.
 - **`canvas/*.dc.html`**: the source artboards, as on the design canvas. Edit these; then run `python3 gen/export_c.py`, which writes the HTML, the PNGs and `frames.json`, and reports overflow.
@@ -45,16 +45,32 @@ Every screen and state of the v1 hand-off is now drawn in C:
 
 | Screen | C frames |
 |---|---|
-| Home | CF-Home, CF-HomeMorning (9 AM, Yesterday on top), CF-HomeEmpty, CF-HomeBusy (2,046 bills, 15 things), CF-HomeNotLive, CF-HomeClosedNight, CF-HomeDay2 (2nd day on a date), CF-HomeNewBranch, CF-HomeBuilding, CF-HomeEarlierHub, CF-HomeError, CF-SessionPicker, CF-HomeNight, CF-HomeUrdu, CF-HomeTablet (1280), CF-HomeBrand (another restaurant's skin: only tokens change), CF-HomeSources (source field per figure) |
+| Home | CF-Home, CF-HomeMorning (9 AM, Yesterday on top), CF-HomeEmpty, CF-HomeBusy (2,046 bills, 15 things: 12 rows + "3 more"), CF-HomeNotLive, CF-HomeClosedNight, CF-HomeDay2 (2nd day on a date), CF-HomeNewBranch, CF-HomeBuilding, CF-HomeEarlierHub, CF-HomeError, CF-SessionPicker, CF-HomeNight, CF-HomeUrdu, CF-HomeTablet (1280), CF-HomeBrand (another restaurant's skin: only tokens change), CF-HomeSources (source field per figure) |
 | Sales | CF-Sales, CF-SalesWeek (7 days), CF-SalesCustom (> 31 days refused), CF-SalesNight, CF-SalesUrdu |
-| Leakage | CF-Leakage, CF-LeakageBusy (every kind), CF-LeakageVoid, CF-LeakageDiscount (from E4), CF-LeakageCash (from E1), CF-LeakageNight, CF-LeakageUrdu |
+| Leakage | CF-Leakage, CF-LeakageBusy (all 9 kinds), CF-LeakageVoid, CF-LeakageDiscount (from E4), CF-LeakageCash (from E1), CF-LeakageNotReceived (from E3), CF-LeakageTablet (1280), CF-LeakageNight, CF-LeakageUrdu |
 | All branches | CF-AllBranches (3), CF-AllBranches15 |
 | Hub admin | CF-HubAdmin (1366), CF-HubSyncStates (6 statuses + view-reports-only), CF-HubResetConfirm, CF-HubResetFailed, CF-HubOwnerPage, CF-HubOwnerNoPermission |
 
 Only the v1 extra sizes and repeats stay v1-only:
-- tablet portrait and landscape for Sales and Leakage, plus the hub at 1920 and on the phone. These are the same components laid out wider.
+- tablet portrait and landscape for Sales, and tablet portrait for Leakage, plus the hub at 1920 and on the phone. These are the same components laid out wider.
 - the Sources frames for Sales, Leakage, All branches and hub home. CF-HomeSources shows the method.
 - the All branches and picker frames in Urdu.
+
+## Leakage kinds (spec 07 v0.9.2 §3.4)
+Every Leakage frame lists 9 kinds, in this order:
+1. Discounts.
+2. Free items.
+3. Bills reopened.
+4. Returns.
+5. Void value (not on the day report).
+6. **Handed over unpaid** (`owner_view.k.unpaid`): audit `unpaid_handover_approved`; the line says who approved it.
+7. Cash short.
+8. **Wallet not received** (desk key `desk.s5.wallet_not_received`): report `not_received`, split by shift; the line keeps "marked by".
+9. Waste.
+
+The normal Leakage frame keeps its order by Rs, and its zero kinds sit at the end as "None today".
+
+Handed over unpaid and Wallet not received are two separate kinds, never one line. Needs your eye E3 ("Wallet not received") opens Leakage on the Wallet not received card, with the largest shift marked (CF-LeakageNotReceived, target `not_received`, `shift:<id>`, §3.6).
 
 ## Rules kept from v1 (checked again on the C frames)
 - No "Z" anywhere. Void is always "Void value (not on the day report)".

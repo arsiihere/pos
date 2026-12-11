@@ -44,8 +44,8 @@
   "png": "screens/CF-HomeBusy.png",
   "title": "Home \u00b7 busy branch",
   "w": 390,
-  "h": 1400,
-  "content_bottom": 1364
+  "h": 1610,
+  "content_bottom": 1571
  },
  {
   "file": "CF-HomeClosedNight.html",
@@ -197,15 +197,15 @@
   "title": "Leakage \u00b7 today",
   "w": 390,
   "h": 1460,
-  "content_bottom": 1363
+  "content_bottom": 1388
  },
  {
   "file": "CF-LeakageBusy.html",
   "png": "screens/CF-LeakageBusy.png",
-  "title": "Leakage \u00b7 busy branch, every kind",
+  "title": "Leakage \u00b7 busy branch, all 9 kinds",
   "w": 390,
-  "h": 960,
-  "content_bottom": 926
+  "h": 1020,
+  "content_bottom": 1006
  },
  {
   "file": "CF-LeakageCash.html",
@@ -229,7 +229,23 @@
   "title": "Leakage \u00b7 night theme",
   "w": 390,
   "h": 1460,
-  "content_bottom": 1363
+  "content_bottom": 1388
+ },
+ {
+  "file": "CF-LeakageNotReceived.html",
+  "png": "screens/CF-LeakageNotReceived.png",
+  "title": "Leakage \u00b7 Wallet not received, landed from Needs your eye (E3)",
+  "w": 390,
+  "h": 1030,
+  "content_bottom": 1016
+ },
+ {
+  "file": "CF-LeakageTablet.html",
+  "png": "screens/CF-LeakageTablet.png",
+  "title": "Leakage \u00b7 tablet landscape",
+  "w": 1280,
+  "h": 1000,
+  "content_bottom": 937
  },
  {
   "file": "CF-LeakageUrdu.html",
@@ -237,7 +253,7 @@
   "title": "Leakage \u00b7 Urdu",
   "w": 390,
   "h": 1940,
-  "content_bottom": 1788
+  "content_bottom": 1846
  },
  {
   "file": "CF-LeakageVoid.html",
