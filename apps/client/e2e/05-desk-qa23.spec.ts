@@ -60,7 +60,9 @@ test('[05 v1.0.86 QA23-2] the split sheet\'s card share is what person 1 is char
     const set = (await (await split).json()) as { data: { result: { splits: Array<{ split_no: number; totals: { cash: { total_minor: number }; digital: { total_minor: number } } }> } } };
     expect(set.data.result.splits.map((s) => ({ cash: s.totals.cash.total_minor, card: s.totals.digital.total_minor })), 'SetSplits quotes what the sheet showed').toEqual(quotes);
 
-    // person 1 by card: the payment sent is the card figure the sheet showed
+    // person 1 by card: the payment sent is the card figure the sheet showed (once the desk shows the split:
+    // "2 people left" above Paid — before that the pay column is still the whole bill's)
+    await expect(c1.page.locator('.dk-pay')).toContainText('2 people left', { timeout: 10_000 });
     await c1.page.keyboard.press('*');
     for (const k of 'QA2302') await c1.page.keyboard.press(k);
     const paid1 = c1.page.waitForRequest((r) => r.url().endsWith('/commands/add-payment'));
