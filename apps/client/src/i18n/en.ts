@@ -1793,6 +1793,7 @@ export const en = {
   'alerts.nav.requests': 'Requests',
   'alerts.nav.test': 'Test alert',
   'alerts.today': 'Today',
+  'alerts.today_business': 'Business day · {date}', // ⚠️ 05 v1.0.83 QA21-F2b
   'alerts.empty': 'Nothing needs you right now.',
   'alerts.for_group': 'For {name} · {n} · no device',
   'requests.can_answer': 'You can answer',
@@ -3465,6 +3466,9 @@ export const en = {
   'audit.err.retry': 'Try again',
   'audit.range.today': 'Today',
   'audit.range.yesterday': 'Yesterday',
+  // ⚠️ 05 v1.0.83 QA21-F2b: once the hub names a business day, the first two presets are its days, never calendar ones
+  'audit.range.business': 'This business day',
+  'audit.range.prev_business': 'Previous business day',
   'audit.range.last7': 'Last 7 days',
   'audit.range.month': 'This month',
   'audit.staff.find': 'Find a name',

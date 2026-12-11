@@ -2,8 +2,10 @@
 // quoted. T4 by items: person 2 was quoted Rs 292 and became Rs 293 once person 1 paid by card (T7: a card share 607 →
 // 606). Every open split but the last takes its own exact total in whole steps; the last absorbs the rest. Failed
 // before the fix (the old largest remainder over the open splits moved a Re 1 between persons 2 and 3).
+// ⚠️ Changed by 05 v1.0.83 QA21-F3 (lead ruling 11 Dec): the LARGEST share absorbs (ties: the highest number), chosen
+// over the open and closed splits, so the closed person 1 goes in as the hub passes it (`closed_splits`).
 import { describe, expect, it } from 'vitest';
-import { computeBill, type ComputeBillInput, type ComputeLine } from './compute.js';
+import { computeBill, type ComputeBillInput, type ComputeClosedSplit, type ComputeLine } from './compute.js';
 import { line, pkPbProfile, PK_RULES, TODAY } from './compute.fixtures.js';
 
 function rng(seed: number) {
@@ -21,8 +23,8 @@ const items = (persons: ReadonlyArray<{ no: number; lines: readonly ComputeLine[
   splits: persons.map((p) => ({ split_no: p.no, lines: p.lines.map((l) => ({ order_item_id: l.order_item_id, units: l.units })) })),
 });
 
-function bill(lines: readonly ComputeLine[], plan: ComputeBillInput['plan'], closed_rounding_minor = 0): ComputeBillInput {
-  return { business_date: TODAY, rules: PK_RULES, tax_profiles: [pkPbProfile()], lines, discount: null, service_charge: null, plan, payments: [], closed_rounding_minor };
+function bill(lines: readonly ComputeLine[], plan: ComputeBillInput['plan'], closed_rounding_minor = 0, closed_splits: readonly ComputeClosedSplit[] = []): ComputeBillInput {
+  return { business_date: TODAY, rules: PK_RULES, tax_profiles: [pkPbProfile()], lines, discount: null, service_charge: null, plan, payments: [], closed_rounding_minor, closed_splits };
 }
 
 describe('[05 v1.0.81 QA21-20] a quoted share holds after another person pays', () => {
@@ -39,7 +41,7 @@ describe('[05 v1.0.81 QA21-20] a quoted share holds after another person pays', 
         const s1 = before.splits[0]!.totals[paidAs];
         const r1 = s1.total_minor - s1.exact_total_minor;
         const open = p.slice(1);
-        const after = computeBill(bill(open.flatMap((x) => x.lines), items(open), r1));
+        const after = computeBill(bill(open.flatMap((x) => x.lines), items(open), r1, [{ split_no: 1, lines: before.splits[0]!.lines, service_charge_minor: 0, rounding_minor: r1 }]));
         const now2 = after.splits[0]!.totals;
         if (now2.cash.total_minor !== quote2.cash.total_minor || now2.digital.total_minor !== quote2.digital.total_minor) moved += 1;
         expect([now2.cash.total_minor, now2.digital.total_minor]).toEqual([quote2.cash.total_minor, quote2.digital.total_minor]);
@@ -48,7 +50,7 @@ describe('[05 v1.0.81 QA21-20] a quoted share holds after another person pays', 
     expect(moved).toBe(0);
   });
 
-  it('Σ the open shares is still the bill rounded once (the last absorbs): T4-like Rs 292.45 + Rs 600.40 + Rs 150.30 at cash', () => {
+  it('Σ the open shares is still the bill rounded once (the largest absorbs): T4-like Rs 292.45 + Rs 600.40 + Rs 150.30 at cash', () => {
     const p = [
       { no: 1, lines: [line('A', 51_759, 'restaurant')] },
       { no: 2, lines: [line('B', 25_211, 'restaurant')] },

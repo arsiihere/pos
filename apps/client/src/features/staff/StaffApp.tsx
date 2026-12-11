@@ -597,6 +597,8 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   // --------------------------------------------------------------------------------------------- data
   const [inboxLoading, setInboxLoading] = useState(true);
   const [cursor, setCursor] = useState<string | null>(null);
+  // ⚠️ 05 v1.0.83 QA21-F2b: the business day the inbox's "Today" section holds (the hub lists that day's rows)
+  const [inboxDay, setInboxDay] = useState<string | null>(null);
   const [requests, setRequests] = useState<RequestRow[]>([]);
   const [roster, setRoster] = useState<RosterPerson[]>([]);
 
@@ -604,8 +606,9 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   const loadInbox = useCallback(
     async (from: string | null) => {
       const gen = sessionGen.current;
-      const answer = await api.inbox(from);
+      const [answer, day] = await Promise.all([api.inbox(from), from === null && typeof api.businessDay === 'function' ? api.businessDay() : null]);
       if (gen !== sessionGen.current) return; // an earlier session's reply
+      if (day?.ok === true) setInboxDay(day.data.day?.business_date ?? null);
       // a failed read stops the skeleton; the store's rows (socket) stay on screen and the read is retried
       setInboxLoading(false);
       setInboxFailed(!answer.ok);
@@ -1590,6 +1593,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
         offlineAt={offlineAt}
         nowMs={nowMs}
         utcOffsetMs={offset}
+        businessDate={inboxDay}
         onOpen={tap}
         hasMore={cursor !== null}
         onMore={() => void loadInbox(cursor)}

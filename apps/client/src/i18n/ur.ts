@@ -555,6 +555,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'alerts.nav.requests': 'درخواستیں',
   'alerts.nav.test': 'ٹیسٹ الرٹ',
   'alerts.today': 'آج',
+  'alerts.today_business': 'کاروباری دن · {date}', // ⚠️ 05 v1.0.83 QA21-F2b
   'requests.can_answer': 'آپ جواب دے سکتے ہیں',
   'requests.fyi': 'آپ کی اطلاع کے لیے',
   'answer.item': 'آئٹم',
@@ -1546,6 +1547,9 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'audit.f.actions': 'کام',
   'audit.f.today': 'آج · {date}',
   'audit.f.business': 'کاروباری دن · {date}',
+  // ⚠️ 05 v1.0.83 QA21-F2b
+  'audit.range.business': 'یہ کاروباری دن',
+  'audit.range.prev_business': 'پچھلا کاروباری دن',
   'audit.f.business_in': '{date} کے کاروباری دن',
   'audit.f.everyone': 'سب',
   'audit.f.all_actions': 'سب کام',
@@ -3420,7 +3424,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'served.sub': 'تیار لائنوں پر نشان لگا ہے۔ جو لائنیں ابھی کچن کو نہیں ملیں وہ پیش نہیں ہو سکتیں۔',
   'served.mark_n': '⁨{n}⁩ پیش کر دیں',
   'remove.title': 'آئٹم ہٹائیں',
-  'remove.sub': 'صرف کچن شروع ہونے سے پہلے۔ مفت، منظوری نہیں۔',
+  // ⚠️ 05 v1.0.83 QA21-F4: the QA21-9 text ("…and before its ticket prints. After that it is a void."), draft for the native check
+  'remove.sub': 'مفت، منظوری کے بغیر، صرف کچن شروع ہونے اور اس کی پرچی چھپنے سے پہلے۔ اس کے بعد یہ ووئڈ ہے۔',
   'remove.use_void': 'پک رہا ہے — ووئڈ کریں',
   'remove.of': '⁨{m}⁩ میں سے ⁨{n}⁩ ہٹائیں · ابھی پک نہیں رہا',
   'return.closed': 'یہ آرڈر بند ہے',

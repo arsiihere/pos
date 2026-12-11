@@ -5,7 +5,7 @@ import { Chip, Ico, Money, Num, Rs, Tm } from '../parts';
 import { DtText, TText, dt } from '../i18n';
 import { clockText, majorOf, minorOf } from '../format';
 import type { ManagerData, TodayView } from '../data/manager-types';
-import { Back, dayHeader, followReport, LoadFailed, MgrRoot, type Toast, loadFailed } from './parts';
+import { Back, DaySub, followReport, LoadFailed, MgrRoot, type Toast, loadFailed } from './parts';
 import type { LiveBus } from '../../staff/shell/live';
 import { idName } from '../Rail';
 import { methodName } from '../PayCol';
@@ -292,16 +292,15 @@ export function TodaySoFar(p: ReportProps) {
           <Back onNavigate={p.onNavigate} />
           <div>
             <h1>{dt('today.title')}</h1>
-            {v !== null && (
-              <p>
-                <DtText k="today.sub" v={{ d: <Tm>{dayHeader(v.business_date, v.prev_day)}</Tm> }} />
-              </p>
-            )}
+            {v !== null && <DaySub v={v} />}
           </div>
-          <button type="button" className="tk-btn tk-btn--lg" aria-disabled={busy || !p.online} onClick={() => void print()}>
-            <Ico n="print" />
-            {dt('today.print')}
-          </button>
+          {/* ⚠️ 05 v1.0.83 QA21-F2a: a closed day is read-only here — its day report prints from Closed days */}
+          {v?.closed === undefined && (
+            <button type="button" className="tk-btn tk-btn--lg" aria-disabled={busy || !p.online} onClick={() => void print()}>
+              <Ico n="print" />
+              {dt('today.print')}
+            </button>
+          )}
         </div>
         {failed && <LoadFailed onRetry={() => void load()} />}
         {body}

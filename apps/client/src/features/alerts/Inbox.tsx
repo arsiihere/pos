@@ -8,6 +8,14 @@ import { timeText } from './labels';
 import { isSilent } from './sounds';
 import type { AlertRow } from './store';
 import { Ico, OpenCard, Ring, RowCard, initial, isRequest, tableOf } from './ui';
+import { dayText, hubMidnight, isoDay } from '../audit/days';
+
+/** ⚠️ 05 v1.0.83 QA21-F2b: the inbox's day header follows the business day, never the calendar day. */
+export function todayHeader(businessDate: string | null, nowMs: number, utcOffsetMs: number): string {
+  if (businessDate === null || businessDate === isoDay(nowMs, utcOffsetMs)) return t('alerts.today');
+  const [y, m, d] = businessDate.split('-').map(Number) as [number, number, number];
+  return fill(t('alerts.today_business'), { date: dayText(hubMidnight(y, m - 1, d, utcOffsetMs), utcOffsetMs) });
+}
 
 // 01d §8.1, §6.7 (S01, frames Inbox, InboxLead, InboxEmpty, InboxLoading, InboxOffline): two list cards, Open
 // (big cards: open requests and action alerts) and Today (rows, newest first). A lead sees one "For <name>"
@@ -146,8 +154,14 @@ export function Inbox({
   onMore,
   toPay,
   readOnly,
+  businessDate = null,
 }: {
   rows: readonly AlertRow[];
+  /**
+   * ⚠️ 05 v1.0.83 QA21-F2b: the business day the hub's list holds ("2026-12-10"); the header reads "Today" while it is the
+   * calendar date, else "Business day · Thu 10 Dec" (after midnight, between days). null = not known: "Today"
+   */
+  businessDate?: string | null;
   loading: boolean;
   /** B03: when the hub socket went down (the list is from then), or null while up */
   offlineAt: number | null;
@@ -227,7 +241,7 @@ export function Inbox({
       </section>
       <section className="lcard">
         <div className="lcard__h">
-          <h2>{t('alerts.today')}</h2>
+          <h2 data-business-date={businessDate ?? undefined}>{todayHeader(businessDate, nowMs, utcOffsetMs)}</h2>
           {!loading && <span className="cnt num">{todayCount}</span>}
           <div className="end" />
         </div>

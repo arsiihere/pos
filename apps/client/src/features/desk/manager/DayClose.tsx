@@ -12,7 +12,7 @@ import type { ZPrintView } from '../../billing/contracts';
 import { followDocument } from '../../print/follow';
 import { checkRows, type CheckRow } from './day-check';
 import type { KitchenOrderRow } from '../../billing/contracts';
-import { dayLabel, errText, LoadFailed, MgrRoot, followReport, reportLabel, loadFailed } from './parts';
+import { DaySub, dayLabel, errText, LoadFailed, MgrRoot, followReport, reportLabel, loadFailed } from './parts';
 import { useLiveReload, type ReportProps } from './TodaySoFar';
 import { idName } from '../Rail';
 
@@ -207,6 +207,38 @@ export function DayClose(p: DayCloseProps) {
                   {dt('days.title')}
                 </button>
                 <button type="button" className="tk-btn tk-btn--lg" {...off(!p.online)} onClick={() => void (p.online ? data.printDay(done.date).then((r) => followReport(r, p.toast, p.jobs)) : undefined)}>
+                  <Ico n="print" />
+                  {dt('done.reprint')}
+                </button>
+              </div>
+            )}
+          </div>
+        </main>
+      </MgrRoot>
+    );
+
+  // ⚠️ 05 v1.0.83 QA21-F2a: between a close and the next Start day the screen shows the last closed day, read-only
+  // ("Closed · 10 Dec · DR-0001 · nothing can change"), with Closed days and Print again — never an empty checklist
+  const lastClosed = read === null && !failed ? (today?.closed ?? null) : null;
+  if (lastClosed !== null)
+    return (
+      <MgrRoot online={p.online} asOf={asOf} utcOffsetMs={p.utcOffsetMs}>
+        <main className="dk-page dk-u3-center">
+          <div className="tk-empty dk-u3-w720" data-day-closed-view="">
+            <div className="tk-empty__ic dk-u3-icok">
+              <Ico n="lock" />
+            </div>
+            <b>
+              {dt('close.title')} · <Tm>{dayLabel(lastClosed.business_date)}</Tm>
+            </b>
+            <DaySub v={today!} />
+            {p.exits.reports && (
+              <div className="row">
+                <button type="button" className="tk-btn tk-btn--lg" onClick={() => p.onNavigate('/days')}>
+                  <Ico n="eye" />
+                  {dt('days.title')}
+                </button>
+                <button type="button" className="tk-btn tk-btn--lg" {...off(!p.online)} onClick={() => void (p.online ? data.printDay(lastClosed.business_date).then((r) => followReport(r, p.toast, p.jobs)) : undefined)}>
                   <Ico n="print" />
                   {dt('done.reprint')}
                 </button>

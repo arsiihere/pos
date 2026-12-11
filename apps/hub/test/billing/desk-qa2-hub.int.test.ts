@@ -380,6 +380,32 @@ describe('[05 v1.0.80 QA19-30] the trail names a joined table in full after it i
     hub.clock.advance(1_000);
     expect((await log(from)).find((e) => e.action === 'bill_items_returned')!.bill_identifier).toBe('T4 + T5');
   });
+  // ⚠️ 05 v1.0.83 QA19-30 leftover (QA21 follow-up 6): the payment rows of a joined table — taken while T4 + T5 is open,
+  // read before and after the clean — name both tables, as the discount and return rows do
+  it('[05 v1.0.83 QA19-30] T5 merged into T4 (MergeTables), paid, closed, cleaned → every payment / close row reads "T4 + T5"', async () => {
+    await start();
+    const from = hub.clock.branchNow() - 1;
+    const t = fourKarahi(VX.tables.T4);
+    const t5 = fourKarahi(VX.tables.T5);
+    // payments come after the merge (a bill with payments is never merged, BILL_HAS_PAYMENTS)
+    ok(await post(hub, mgrPhone, 'merge-tables', 'MergeTables', { into_table_id: VX.tables.T4, into_seating_id: t.seating_id, table_id: VX.tables.T5, table_seating_id: t5.seating_id }));
+    const due = (await read<{ totals_by_mode: Array<{ mode_id: string; total_minor: number }> }>(c1, `/queries/bill?seating_id=${t.seating_id}`)).totals_by_mode.find((m) => m.mode_id === 'cash')!.total_minor;
+    const paid = ok(await pay(c1, { bill_ref: { seating_id: t.seating_id }, mode_id: 'cash', amount_minor: due, expected_due_minor: due, tendered_minor: due }));
+    const bill_id = paid.result!['bill_id'] as string;
+    ok(await post(hub, c1, 'close-split', 'CloseSplit', { bill_ref: { bill_id }, split_no: 1, expected_total_minor: due }));
+    hub.clock.advance(1_000);
+    const billRows = (rows: Entry[]) => rows.filter((e) => e.bill_identifier !== null);
+    const open = billRows(await log(from));
+    expect(open.length, 'payment and close rows').toBeGreaterThanOrEqual(2);
+    expect(open.map((e) => e.bill_identifier), 'before the clean').toEqual(open.map(() => 'T4 + T5'));
+    ok(await post(hub, mgrPhone, 'clean-table', 'CleanTable', { table_id: VX.tables.T4, seating_id: t.seating_id, unserved_ok: true }));
+    hub.clock.advance(1_000);
+    const cleaned = billRows(await log(from));
+    expect(cleaned.map((e) => [e.action, e.bill_identifier]), 'after the clean').toEqual(open.map((e) => [e.action, 'T4 + T5']));
+    // the desk's Paid list (bills-today) names both tables after the clean too (it read the open seating's tables: "T4")
+    const paidList = await read<{ bills: Array<{ bill_id: string; identifier: string }> }>(c1, '/queries/bills-today?state=paid');
+    expect(paidList.bills.find((b) => b.bill_id === bill_id)!.identifier).toBe('T4 + T5');
+  });
 });
 
 // ================================================================================================= R2-18, R2-19

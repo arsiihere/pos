@@ -123,7 +123,9 @@ const LABELS = { lock: 'alert.petty_cash.lock' } as const;
 // every recorded advance to them on a shift of the business day `@today` (settled or not) plus the open `petty_cash`
 // advance requests for them; 0 when `@recipient` is NULL (not an advance). A sub-select of the one read.
 const ADVANCE_RECORDED = `(SELECT COALESCE(SUM(pc.amount_minor), 0) FROM petty_cash pc JOIN shifts sh ON sh.shift_id = pc.shift_id
-    WHERE pc.kind = 'advance' AND pc.advance_staff_id = @recipient AND sh.business_date = @today)`;
+    WHERE pc.kind = 'advance' AND pc.advance_staff_id = @recipient AND sh.business_date = @today AND sh.opened_at >= @today_opened_at)`;
+// ⚠️ 05 v1.0.83 QA21-F2c: "of the business day" = its date AND a shift opened since its opening (R-85: no shift spans
+// a close), so a second day on the same date starts the cap afresh
 // ⚠️ 05 v1.0.41 DB-18: exported — GET /queries/advances-today reads `used_minor` with this very sub-select (one Σ).
 export const ADVANCE_USED = `(CASE WHEN @recipient IS NULL THEN 0 ELSE ${ADVANCE_RECORDED} +
   (SELECT COALESCE(SUM(json_extract(a.values_json, '$.amount_minor')), 0) FROM alerts a
@@ -321,6 +323,7 @@ function recordPettyCash(
       staff_id,
       recipient,
       today: ctx.state.business_day?.business_date ?? null,
+      today_opened_at: ctx.state.business_day?.opened_at ?? 0,
     }) as MoneyShiftRow; // 1
   const shift_id = moneyShiftOf(ctx, r, true); // DG-6
 
@@ -528,6 +531,7 @@ export function applyPettyCash(
       shift_id: v.shift_id,
       recipient: v.advance_staff_id,
       today: ctx.state.business_day?.business_date ?? null,
+      today_opened_at: ctx.state.business_day?.opened_at ?? 0,
     }) as { state: string | null; recorded_minor: number }; // 1
   if (row.state !== 'open')
     throw new DomainError('SHIFT_NOT_OPEN', { reason: 'not_open' });
