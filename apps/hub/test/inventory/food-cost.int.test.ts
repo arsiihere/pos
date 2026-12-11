@@ -7,7 +7,9 @@ import type { BranchConfig, OrderCostedPayload } from '@pos/events';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { resetFiscalAdapters } from '../../src/billing/fiscal/port';
 import { currentDirectory } from '../../src/auth/guards';
-import { FOOD_COST_DAY_RETURNS_SQL, FOOD_COST_DAYS_LIMIT, type FoodCostDay, type FoodCostDays } from '../../src/inventory/queries/food-cost';
+import { FOOD_COST_DAY_RETURNS_SQL, FOOD_COST_DAYS_LIMIT, foodCostDayFrom, type DayReturnRow, type FoodCostDay, type FoodCostDays } from '../../src/inventory/queries/food-cost';
+import { readDayInvoiceLines, readDayLines, readDayOrderEvents } from '../../src/inventory/usage';
+import { staffNamesOf } from '../../src/billing/queries/reports';
 import { branchConfig, swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { answer, appendOrder, billingDirectory, dealX2, FX, post, STAFF } from '../billing/fixtures';
 import { statementCounter } from '../helpers/statement-counter';
@@ -281,6 +283,36 @@ describe('[08c §6.6] GET /admin/queries/food-cost-day', () => {
     expect(d.returned).toEqual([{ name: 'Naan', units: 1, reason_code: 'cold', cost_minor: 100 }]);
     // C11a / §7: no phone anywhere (the snapshot carries none; nothing adds one)
     expect(JSON.stringify(d)).not.toMatch(/phone/);
+  });
+
+  it('[07 §3.3, C-16, N-6] foodCostDayFrom(config, reads 1–4, staffNames) = the Food cost page\'s day, on a day with a comp (staff eater), voids and a return; a superset of staff names changes nothing; empty reads → an empty day, no throw', async () => {
+    await start();
+    const n = takeaway([{ order_item_id: 'FD_N', item_id: FX.naan, quantity: 3 }]);
+    compLine(n, 'FD_N', 1, { comp_category: 'staff_meal', consumed_by: STAFF.cashier, consumed_by_kind: 'staff', reason_code: 'Staff food' });
+    const v = takeaway([{ order_item_id: 'FD_V', item_id: FX.naan, quantity: 2 }]);
+    voidLine(v, 'FD_V', 1, 'wastage');
+    const r = takeaway([{ order_item_id: 'FD_R', item_id: FX.naan, quantity: 2 }]);
+    for (const o of [n, v, r]) costAll(o);
+    for (const o of [n, r]) await closeBill(kit!, { order_id: o });
+    const sale = db().prepare(`SELECT invoice_id FROM invoices WHERE bill_id = (SELECT bill_id FROM bill_orders WHERE order_id = ?) AND series = 'sale'`).pluck().get(r) as string;
+    const asked = await post(kit!.hub, kit!.cashier, 'return-from-invoice', 'ReturnFromInvoice', { invoice_id: sale, lines: [{ order_item_id: 'FD_R', units: 1 }], reason_code: 'cold' });
+    expect(asked.status, JSON.stringify(asked.error)).toBe(200);
+    expect((await answer(kit!.hub, kit!.manager, (asked.result!['pending'] as { alert_id: string }).alert_id, 'approve')).status).toBe(200);
+
+    const page = await day();
+    const id = today();
+    const lines = readDayLines(db(), id);
+    const orderIds = [...new Set(lines.map((l) => l.order_id))];
+    const invoiceLines = readDayInvoiceLines(db(), orderIds);
+    const events = readDayOrderEvents(db(), orderIds, ['ItemVoided', 'LineComped']);
+    const dayRows = db().prepare(FOOD_COST_DAY_RETURNS_SQL).all({ business_day_id: id, bill_ids: JSON.stringify([...new Set(invoiceLines.map((i) => i.bill_id))]) }) as DayReturnRow[];
+    const allStaff = db().prepare('SELECT staff_id FROM staff_names').pluck().all() as string[]; // 07's read 13: a superset
+    expect(foodCostDayFrom(branchConfig(), { lines, invoiceLines, events, dayRows }, staffNamesOf(db(), allStaff))).toEqual(page);
+    expect(page.comps[0]!.consumed_by_name).not.toBeNull(); // the eater's name reached both
+
+    const empty = foodCostDayFrom(branchConfig(), { lines: [], invoiceLines: [], events: [], dayRows: [] }, {});
+    expect(empty.items).toEqual([]);
+    expect(empty.comps).toEqual([]);
   });
 
   it('[08c #29] statement 4 reads the returns by bill_returns_bill; an older LineComped without the 08c fields reads as other, no eater (#27)', async () => {
