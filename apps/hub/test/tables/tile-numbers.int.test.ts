@@ -302,4 +302,41 @@ describe('[02a v1.1.14 §6.17 DN-3] tile numbers', () => {
     // a free tile
     expect(tileOf(FX.zoneTable)).toMatchObject({ handed_units: 0, cooking_rounds: 0 });
   });
+
+  // ⚠️ 02a v1.1.31 DN-94 / 03b v1.0.40 KQ23-1 (QA23-1 MAJOR): the tile names WHICH lines the Pass handed over and which
+  // are the counter's, so the sheet's "With you" / "Served all" take exactly those (never every done line)
+  it('[02a v1.1.31 DN-94, 03b v1.0.40 KQ23-1, QA23-1] handed_item_ids = the lines handed over, not served (round 2 done at the Pass is not in it); counter_item_ids = the counter\'s done lines; same statement count', async () => {
+    registerTileMarks(readyTileMarks);
+    openSeating(hub, { table_id: FX.table, seating_id: 'SEAT1' });
+    const first = appendOrder(hub, { order_type: 'dine_in', seating_id: 'SEAT1', lines: [{ order_item_id: 'A1', item_id: FX.naan, quantity: 2 }, { order_item_id: 'A2', item_id: FX.naan }] }).order_id;
+    hub.clock.advance(5 * MIN);
+    const second = order('SEAT1', ['B1']);
+    fireLines(hub, FX.station, ['A1', 'A2', 'B1']);
+    startAndDone(first, ['A1', 'A2']);
+    startAndDone(second, ['B1']);
+    expect(tileOf(FX.table)).toMatchObject({ handed_item_ids: [], counter_item_ids: [] });
+    expect(await ready(first)).toBe(200);
+    await handover(first);
+    // T2: round 1 handed over, round 2 done and still at the Pass (its "Ready to serve" never tapped)
+    const t = tileOf(FX.table);
+    expect(t.handed_units).toBe(3);
+    expect([...t.handed_item_ids].sort()).toEqual(['A1', 'A2']);
+    expect(t.counter_item_ids).toEqual([]);
+    serveLines(hub, first, ['A1']);
+    expect(tileOf(FX.table)).toMatchObject({ handed_item_ids: ['A2'], handed_units: 1 });
+    expect(tileOf(FX.zoneTable)).toMatchObject({ handed_item_ids: [], counter_item_ids: [] });
+  });
+
+  it('[02a v1.1.31 DN-94, QA23-9] a counter line done at its fire is named in counter_item_ids; served → gone', () => {
+    registerTileMarks(readyTileMarks);
+    openSeating(hub, { table_id: FX.table, seating_id: 'SEAT1' });
+    const a = order('SEAT1', ['C1']);
+    const e = currentConfigEntry()!;
+    swapBranchConfig({ ...e, config: { ...e.config, stations: e.config.stations.map((s) => (s.station_id === FX.station ? { ...s, is_counter: true } : s)) } });
+    fireLines(hub, FX.station, ['C1']);
+    startAndDone(a, ['C1']);
+    expect(tileOf(FX.table)).toMatchObject({ counter_ready_units: 1, counter_item_ids: ['C1'], handed_item_ids: [] });
+    serveLines(hub, a, ['C1']);
+    expect(tileOf(FX.table)).toMatchObject({ counter_ready_units: 0, counter_item_ids: [] });
+  });
 });

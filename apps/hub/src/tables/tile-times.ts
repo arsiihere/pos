@@ -69,9 +69,10 @@ export function parseOrderFacts(s: string | null): TileOrderFacts[] {
  * `ready_lines` / `ready_units` ("Food ready" = the kitchen's food at the Pass); the sheet offers them to serve as before.
  * 0 statements (engine memory + the config holder).
  */
-export function counterReady(state: Readonly<EngineState>, orders: readonly TileOrderFacts[]): { lines: number; units: number } {
+// ⚠️ 02a v1.1.31 DN-94 (QA23-1 / QA23-9): + `ids`, the order_item_ids of those lines (the tile's `counter_item_ids`)
+export function counterReady(state: Readonly<EngineState>, orders: readonly TileOrderFacts[]): { lines: number; units: number; ids: string[] } {
   const counters = new Set((branchConfig()?.stations ?? []).filter((s) => s.is_counter === true).map((s) => s.station_id));
-  const out = { lines: 0, units: 0 };
+  const out = { lines: 0, units: 0, ids: [] as string[] };
   if (counters.size === 0) return out;
   for (const o of orders) {
     const order = state.orders[o.order_id];
@@ -81,6 +82,7 @@ export function counterReady(state: Readonly<EngineState>, orders: readonly Tile
       if (l === undefined || l.stage !== 'done' || !counters.has(l.station_id)) continue;
       out.lines += 1;
       out.units += l.units;
+      out.ids.push(id);
     }
   }
   return out;
