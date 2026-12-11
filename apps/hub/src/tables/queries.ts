@@ -11,7 +11,7 @@ import { registerCatchUp, type CatchUpPart } from '../ws/catch-up.js';
 import { floorOf, scopeCoversFloor } from './handover.js';
 import { HELD_AFTER_SQL } from '../orders/exports.js';
 import { tileMarksOf } from './tile-marks.js';
-import { counterReady, NO_TIMES, parseOrderFacts, tileTimes } from './tile-times.js';
+import { counterReady, NO_TIMES, parseOrderFacts, passReady, tileTimes } from './tile-times.js';
 import type { EngineState } from '@pos/engine';
 import type { Clock } from '../lib/clock.js';
 import { orderingOf } from './ordering.js';
@@ -118,6 +118,8 @@ const LOCKS = `SELECT seating_id, staff_id, device_id FROM table_locks`;
 // read as not held once billed, 02b S6b) and the live order ids (for the engine-memory numbers), same statement
 // ⚠️ 02a v1.1.17 DN-32 (QA2 D2-7 / D2-8): + `naan_held` (held rounds whose OrderHeld says after: 'karahi', 02b v1.0.45
 // DN-B38) and `unheld_unserved` (unserved food units of the not-held orders), same statement
+// ⚠️ 02a v1.1.32 DN-98 (QA24-4): + `food_ids`, the ids of the not-held orders' live, unserved food lines (the sheet's
+// `unservedFood` filter), same statement — the Food ready walk (`passReady`) reads them
 const LIVE_ORDER_COUNTS = `SELECT so.seating_id AS seating_id, COUNT(*) AS n,
        COALESCE(SUM(CASE WHEN o.held = 1 AND o.billed_at IS NULL THEN 1 ELSE 0 END), 0) AS held,
        COALESCE(SUM(CASE WHEN o.held = 1 AND o.billed_at IS NULL AND ${HELD_AFTER_SQL} = 'karahi' THEN 1 ELSE 0 END), 0) AS naan_held,
@@ -133,7 +135,10 @@ const LIVE_ORDER_COUNTS = `SELECT so.seating_id AS seating_id, COUNT(*) AS n,
                                                    AND l.is_food = 1 AND l.line_kind <> 'deal' AND l.units - l.removed_units - l.voided_units > 0) THEN 1 ELSE 0 END)) AS order_facts,
        COALESCE(SUM((SELECT SUM(l.units - l.removed_units - l.voided_units) FROM order_lines l
                       WHERE l.order_id = so.order_id AND l.served_at IS NULL AND l.served_from_zone_id IS NULL
-                        AND l.is_food = 1 AND l.line_kind <> 'deal' AND l.units - l.removed_units - l.voided_units > 0)), 0) AS unserved
+                        AND l.is_food = 1 AND l.line_kind <> 'deal' AND l.units - l.removed_units - l.voided_units > 0)), 0) AS unserved,
+       GROUP_CONCAT(CASE WHEN o.held = 1 AND o.billed_at IS NULL THEN NULL ELSE (SELECT GROUP_CONCAT(l.order_item_id) FROM order_lines l
+                      WHERE l.order_id = so.order_id AND l.served_at IS NULL AND l.served_from_zone_id IS NULL
+                        AND l.is_food = 1 AND l.line_kind <> 'deal' AND l.units - l.removed_units - l.voided_units > 0) END) AS food_ids
   FROM seating_orders so
   JOIN seatings s ON s.seating_id = so.seating_id
   LEFT JOIN orders o ON o.order_id = so.order_id
@@ -162,7 +167,7 @@ export function tableMapBody(
 ): TableMapBody {
   const seatedRows = db.prepare(OPEN_SEATINGS).all() as SeatedRow[];
   const locks = db.prepare(LOCKS).all() as Array<{ seating_id: string; staff_id: string; device_id: string }>;
-  const counts = db.prepare(LIVE_ORDER_COUNTS).all() as Array<{ seating_id: string; n: number; unserved: number; held: number; naan_held: number; unheld_unserved: number; unheld_food: number; order_ids: string | null; order_facts: string | null }>;
+  const counts = db.prepare(LIVE_ORDER_COUNTS).all() as Array<{ seating_id: string; n: number; unserved: number; held: number; naan_held: number; unheld_unserved: number; unheld_food: number; order_ids: string | null; order_facts: string | null; food_ids: string | null }>;
   const directory = o.directory;
   const config = o.config === undefined ? branchConfig() : o.config;
 
@@ -197,6 +202,12 @@ export function tableMapBody(
   );
   // ⚠️ 02a v1.1.19 DN-52 (QA13-1): the seating's Ready-at-once food, ready at the counter (memory)
   const counterBySeating = new Map(engine === undefined ? [] : counts.map((c) => [c.seating_id, counterReady(engine.state, parseOrderFacts(c.order_facts))]));
+  // ⚠️ 02a v1.1.32 DN-98 (QA24-4): Food ready = the kitchen food done at the Pass, Ready tapped or not, never a handed line (memory)
+  const passBySeating = new Map(
+    engine === undefined
+      ? []
+      : counts.map((c) => [c.seating_id, passReady(engine.state, parseOrderFacts(c.order_facts), new Set(c.food_ids === null ? [] : c.food_ids.split(',')), new Set(marks.get(c.seating_id)?.handed_item_ids ?? []))]),
+  );
 
   const tile = (table_id: string, name: string, seats: number | null, archived: boolean): MapTile => {
     const seated = seatedByTable.get(table_id);
@@ -271,8 +282,9 @@ export function tableMapBody(
       // ⚠️ 02a v1.1.19 DN-52 (QA13-1): + the Ready-at-once lines done at the counter (never on the Pass)
       // ⚠️ 02a v1.1.20 DN-57 (QA14-13 MAJOR): "Food ready" is the kitchen's food at the Pass only (03b's reader); the
       // counter's Ready-at-once lines are their own number, `counter_ready_units` ("Drinks ready") — was 02a v1.1.19 DN-52's sum
-      ready_lines: marks.get(seated.seating_id)?.ready_lines ?? 0,
-      ready_units: marks.get(seated.seating_id)?.ready_units ?? 0, // ⚠️ 03b v1.0.26 KQ2-5
+      // ⚠️ 02a v1.1.32 DN-98 (QA24-4): was 03b's open Pass Ready marks; now every dish done at the Pass (`passReady`)
+      ready_lines: passBySeating.get(seated.seating_id)?.lines ?? 0,
+      ready_units: passBySeating.get(seated.seating_id)?.units ?? 0, // ⚠️ 03b v1.0.26 KQ2-5: units
       handed_units: marks.get(seated.seating_id)?.handed_units ?? 0, // ⚠️ 02a v1.1.29 DN-86 (QA21-4)
       counter_ready_units: counterBySeating.get(seated.seating_id)?.units ?? 0,
       handed_item_ids: marks.get(seated.seating_id)?.handed_item_ids ?? [], // ⚠️ 02a v1.1.31 DN-94 (QA23-1)

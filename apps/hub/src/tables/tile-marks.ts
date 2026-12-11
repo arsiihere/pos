@@ -17,11 +17,11 @@ export function resetTileMarks(): void {
 }
 
 type Combined = Required<Omit<TileMarks, 'check_old' | 'refunded'>> & Pick<TileMarks, 'check_old' | 'refunded'>;
-const NONE: Combined = { reopened: false, check_printed_at: null, ready_lines: 0, ready_units: 0, handed_units: 0, handed_item_ids: [], refunded_unserved: 0 };
+const NONE: Combined = { reopened: false, check_printed_at: null, handed_units: 0, handed_item_ids: [], refunded_unserved: 0 };
 
 /**
  * Asks every registered reader once with the whole list (registration order) and combines per seating: `reopened` =
- * any true, `check_printed_at` = the largest non-null, `ready_lines` (02a v1.1.14 DN-3, 03b v1.0.24) = the sum. A seating absent from every answer → false / null / 0. An empty
+ * any true, `check_printed_at` = the largest non-null, `handed_units` = the sum (⚠️ 02a v1.1.32 DN-98: `ready_lines` is 02a's own, `passReady`). A seating absent from every answer → false / null / 0. An empty
  * list asks nothing. 0 statements of its own; 1 per reader (the reader's).
  */
 export function tileMarksOf(db: Database.Database, seating_ids: string[]): Map<string, Combined> {
@@ -37,8 +37,6 @@ export function tileMarksOf(db: Database.Database, seating_ids: string[]): Map<s
         cur.check_printed_at = marks.check_printed_at;
       }
       if (marks.check_old === true) cur.check_old = true; // ⚠️ 05 v1.0.68 QA11-9: any
-      cur.ready_lines += marks.ready_lines ?? 0;
-      cur.ready_units += marks.ready_units ?? 0; // ⚠️ 03b v1.0.26 KQ2-5: the sum, as ready_lines
       cur.handed_units += marks.handed_units ?? 0; // ⚠️ 02a v1.1.29 DN-86: the sum
       if (marks.handed_item_ids !== undefined) cur.handed_item_ids = [...cur.handed_item_ids, ...marks.handed_item_ids]; // ⚠️ 02a v1.1.31 DN-94: the union
       if (marks.refunded === true) cur.refunded = true; // ⚠️ 02a v1.1.20 DN-58: any

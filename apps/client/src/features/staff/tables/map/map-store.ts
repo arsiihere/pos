@@ -64,8 +64,9 @@ const ORDER_FRAMES: ReadonlySet<string> = new Set([
  * 'inferred' }` (03a LN-5) — and the tile counts it ready from then on (it never waits on the Pass): that one kitchen
  * frame re-reads the map (Q-35 still holds for a cook's tap).
  */
-const counterDone = (e: { event_type: string; payload: unknown }): boolean =>
-  e.event_type === 'ItemDone' && typeof e.payload === 'object' && e.payload !== null && (e.payload as { source?: unknown }).source === 'inferred';
+// ⚠️ 02a v1.1.32 DN-98 (QA24-4): a dish done at the Pass is Food ready (Ready tapped or not), so every ItemDone and
+// ItemDoneUndone re-reads the map now (Q-35 keeps ItemStarted, FireDispatched and SlipWarned out: they change no tile)
+const counterDone = (e: { event_type: string; payload: unknown }): boolean => e.event_type === 'ItemDone' || e.event_type === 'ItemDoneUndone';
 
 export const MAP_REFRESH_DEBOUNCE_MS = 250;
 /** ⚠️ QA19-4: the alerts that change a tile's Food ready (03b §3.5) */
