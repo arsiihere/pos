@@ -383,3 +383,7 @@
 @keyframes pl-hit { 0%, 30% { background: color-mix(in srgb, var(--glow-brand, var(--warn)) 28%, transparent); } 100% { background: transparent; } }
 .pc .pl.pl--hit { animation: pl-hit var(--motion-glow, 2s) ease-out 1; border-radius: 10px; }
 @media (prefers-reduced-motion: reduce) { .pc .pl.pl--hit { animation: none; outline: 2px solid var(--glow-brand-ring, var(--warn)); outline-offset: -2px; } }
+
+/* ⚠️ 03b v1.0.42 KQ24-7 (QA24-7): an Undo / Hand over in the place of the button just tapped is shown inert for the
+   tap rule's UNDO_GUARD_MS (kds/actions/tap-rule.ts) — disabled, dimmed, its time still counting; it keeps its box */
+.btn.btn--guard[disabled] { opacity: 0.55; cursor: default; }

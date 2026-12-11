@@ -7,7 +7,7 @@ import { createLiveBus } from '../../staff/shell/live';
 import type { PointLine, PointStation, PointViewBody } from '../contracts';
 import { passLiveOf } from '../live';
 import { PassScreen } from '../PassScreen';
-import { UNDO_TAP_GUARD_MS } from './ScreenlessActions';
+import { CONFIRM_MS, UNDO_GUARD_MS } from '../../kds/actions/tap-rule';
 
 // 03b v1.0.8 §3.2, §3.4 (Q-45; P3, frame 03b-C10–C13 / B13 PassCards): a station without a kitchen screen
 // (`stations[].screenless`, HK2) is run from the Pass: Start / Done on its waiting lines, Done on its cooking lines,
@@ -81,6 +81,14 @@ afterEach(() => m?.unmount());
 
 function show(s: ReturnType<typeof shellWith>) {
   m = mount();
+  m.render(
+    <ShellContext.Provider value={s.shell}>
+      <PassScreen />
+    </ShellContext.Provider>,
+  );
+}
+/** the same screen drawn again (its state kept): what a render at the new clock shows */
+function redraw(s: ReturnType<typeof shellWith>) {
   m.render(
     <ShellContext.Provider value={s.shell}>
       <PassScreen />
@@ -237,12 +245,20 @@ describe('[03b Q-45] screenless lines on the Pass', () => {
     s.live.frame({ type: 'event', seq: 3, event: { event_id: 'E3', event_type: 'ItemDone', schema_version: 1, payload: { order_item_id: 'SALAD' } } });
     await flush();
     expect(actsOf('SALAD')).toEqual(['Undo 0:30']);
-    // ⚠️ 03b v1.0.34 KQ19-10 (QA19-10): a tap on the Undo that just appeared in Done's place (the second tap of a
-    // double tap) is ignored for 1 s — Done stays done
+    // ⚠️ 03b v1.0.34 KQ19-10 (QA19-10), ⚠️ v1.0.42 KQ24-7 (QA24-7): a tap on the Undo that just appeared in Done's place
+    // (the second tap of a double tap, or a habitual one 1.5 s later) is ignored for UNDO_GUARD_MS (2.5 s), and the Undo
+    // shows disabled for exactly that long — Done stays done
+    s.at(1_000_000 + 1_500);
+    redraw(s);
+    await flush();
+    expect(m.button('Undo', salad()).disabled).toBe(true);
     m.click(m.button('Undo', salad()));
     await flush();
     expect(s.sent.map((c) => c.type)).toEqual(['StartItem', 'StartItem', 'DoneItem']);
-    s.at(1_000_000 + UNDO_TAP_GUARD_MS);
+    s.at(1_000_000 + UNDO_GUARD_MS);
+    redraw(s);
+    await flush();
+    expect(m.button('Undo', salad()).disabled).toBe(false);
     m.click(m.button('Undo', salad()));
     await flush();
     expect(s.sent.map((c) => c.type)).toEqual(['StartItem', 'StartItem', 'DoneItem', 'UndoDone']);
@@ -306,5 +322,36 @@ describe('[03b Q-45] screenless lines on the Pass', () => {
     release({ ok: false, error: { kind: 'api', status: 403, code: 'PERMISSION_DENIED', details: {} } });
     await flush();
     expect(m.container.querySelector('.pc__msg.c-danger')?.textContent).toBe('You can see the Pass but not run it. Ask a manager.');
+  });
+
+  // ⚠️ 03b v1.0.42 KQ24-7 (QA24-7): T2's Nihari "Done already? Tap again" stayed on the Pass from 23:35 to 23:53 and a much
+  // later tap became a Done. The ask goes at CONFIRM_MS (5 s), as on the KDS; a Done after it is a new Done (no confirm).
+  it('[03b v1.0.42 KQ24-7] QA24-7: the Pass "Done already? Tap again" goes at 5 s; a tap after it is a plain Done', async () => {
+    const view: PointViewBody = {
+      point_id: 'PT',
+      stations: [st('COLD', true)],
+      takeovers: [],
+      orders: [{ order_id: 'O1', identifier: { kind: 'table', label: 'T2' }, placed_at: 0, ready: null, lines: [line('NIHARI', 'COLD', 'cooking')] }],
+    };
+    const ask = (): HubResult<never> => ({ ok: false, error: { kind: 'api', status: 422, code: 'ITEM_DONE_CONFIRM_REQUIRED', details: { elapsed_ms: 60_000, cook_ms: 300_000 } } });
+    const s = shellWith(view, { DoneItem: [ask(), ask()] });
+    show(s);
+    const shown = () => document.querySelector('.btn--confirm');
+    m.click(m.button('Done'));
+    await flush();
+    expect(shown()).not.toBeNull();
+    const nudge = async (_seq: number) => {
+      redraw(s);
+      await flush();
+    };
+    s.at(1_000_000 + CONFIRM_MS - 1);
+    await nudge(2);
+    expect(shown()).not.toBeNull();
+    s.at(1_000_000 + CONFIRM_MS);
+    await nudge(3);
+    expect(shown()).toBeNull();
+    m.click(m.button('Done'));
+    await flush();
+    expect(s.sent.map((c) => c.payload)).toEqual([{ order_item_id: 'NIHARI' }, { order_item_id: 'NIHARI' }]);
   });
 });

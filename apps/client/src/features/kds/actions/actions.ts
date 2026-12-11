@@ -7,6 +7,7 @@ import type { KdsApi } from '../contracts';
 import { answerWithin, SEND_ANSWER_MS } from '../../staff/orders/send/no-answer';
 import { sendOrder } from '../station/parts';
 import type { KdsRow } from '../store';
+import { CONFIRM_MS } from './tap-rule';
 
 // 03b v1.0.8 §3.2, §6.1–§6.5, §8, #72 (K3): the station commands on the station session, and the rules that turn a
 // row's stage and a command's error into what the cook sees. Station commands are never queued (03b P5): a tap with
@@ -172,7 +173,7 @@ export function messageFor(action: 'start' | 'done' | 'undo', error: HubError): 
 
 // ------------------------------------------------------------------------------------------------ row state (React)
 
-/** an inline line stays this long, then goes (brief §3.1.9: "gone after a few seconds"; B01 goes back after 5 s) */
+/** an inline line stays this long (⚠️ v1.0.42 KQ24-7: the early-Done ask: CONFIRM_MS, tap-rule.ts), then goes (brief §3.1.9: "gone after a few seconds"; B01 goes back after 5 s) */
 export const MESSAGE_MS = 5_000;
 
 export interface RowState {
@@ -229,10 +230,14 @@ export function useKdsActions(api: KdsApi, timers: ActionTimers, onLoad: (r: Loa
         if (old !== undefined) timers.clearTimeout(old);
         clears.current.set(
           id,
-          timers.setTimeout(() => {
-            clears.current.delete(id);
-            setRows((m) => new Map(m).set(id, { ...(m.get(id) ?? IDLE), msg: null }));
-          }, MESSAGE_MS),
+          timers.setTimeout(
+            () => {
+              clears.current.delete(id);
+              setRows((m) => new Map(m).set(id, { ...(m.get(id) ?? IDLE), msg: null }));
+            },
+            // ⚠️ 03b v1.0.42 KQ24-7: the ask's life is the one tap rule's (the Pass reads the same CONFIRM_MS)
+            next.msg.kind === 'confirm' ? CONFIRM_MS : MESSAGE_MS,
+          ),
         );
       }
     },

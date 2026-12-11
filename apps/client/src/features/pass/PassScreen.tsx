@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react';
 import { RefundedNotes } from '../kds/station/RefundedNotes';
 import { t } from '../../i18n';
 import { Ring } from '../alerts/ui';
@@ -14,7 +14,8 @@ import { notOnPaper } from '../print/register';
 import { doneToHand, handedLine, type Handed } from './actions/handover';
 import { createPassApi, createReadyActions, readyBand, retrying, type CardMessage } from './actions/ready';
 import { ReadySheet } from './actions/ReadySheet';
-import { ScreenlessActions, UNDO_TAP_GUARD_MS } from './actions/ScreenlessActions';
+import { ScreenlessActions } from './actions/ScreenlessActions';
+import { guardEnd, guarded } from '../kds/actions/tap-rule';
 import { PassCard } from './cards/PassCard';
 import { passRounds } from './cards/parts';
 import { Loading, Offline } from './states/Offline';
@@ -160,10 +161,20 @@ export function PassScreen() {
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
   const [sheet, setSheet] = useState<string | null>(null);
   // ⚠️ 03b v1.0.37 KQ21-F1 (QA21 follow-up 1): the cards whose Ready to serve / Bag ready showed at the last render, and
-  // when Hand over took that place (by card key). A tap on Hand over within UNDO_TAP_GUARD_MS of its appearing where
+  // when Hand over took that place (by card key). A tap on Hand over within UNDO_GUARD_MS (tap-rule.ts) of its appearing where
   // Ready was is the second tap of a double tap on Ready — ignored, as the Undo in Done's place (KQ19-10)
   const readyShown = useRef(new Set<string>());
   const handSince = useRef(new Map<string, number>());
+  // ⚠️ 03b v1.0.42 KQ24-7: the earliest moment a guarded Hand over turns live (set while drawing the cards); the screen is
+  // redrawn then, so the button is shown inert exactly as long as it ignores taps
+  const wakeAt = useRef<number | null>(null);
+  const [, redraw] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    const at = wakeAt.current;
+    if (at === null) return;
+    const h = setTimeout(redraw, Math.max(0, at - shell.clock.nowMs()) + 1);
+    return () => clearTimeout(h);
+  });
   // 03b v1.0.10 §3.4: the order whose Ready pick sheet is open
   const [picking, setPicking] = useState<string | null>(null);
   // ⚠️ 03b v1.0.31 KQ16-1: the part hand-over waits for its confirm
@@ -369,6 +380,7 @@ export function PassScreen() {
   const waiting = slots.pending() + tkSlots.pending();
   const onToast = (text: string, tone: 'ok' | 'warn' = 'ok') => shell.toasts.show({ text, tone });
   shownNow.current = shown;
+  wakeAt.current = null;
   /** a card's messages are kept by its bag key (the order id of a one-order card) */
   const setMsg = (key: string, msg: CardMessage | null | undefined) => {
     const bag = shownNow.current.find((b) => b.key === key);
@@ -589,15 +601,19 @@ export function PassScreen() {
               // quiet icon beside Handed to customer, disabled until the whole bag is ready (marked ready, or every line done)
               const handCls = handMain ? 'btn btn--hand' : counter ? 'btn btn--icon btn--hand btn--quiet pc__ib2 pc__ib2--sm' : 'btn btn--icon btn--hand pc__ib2';
               const bagDone = bag.orders.every((x) => x.lines.every((l) => l.handed_over || l.stage === 'done'));
-              const handOff = !up || (counter && state !== 'sent' && !bagDone);
               // ⚠️ 03b v1.0.37 KQ21-F1: Hand over just took Ready's place → its guard starts now; gone → cleared
               if (!handMain) handSince.current.delete(key);
               else if (readyShown.current.has(key) && !handSince.current.has(key)) handSince.current.set(key, shell.clock.nowMs());
               if (bagging) readyShown.current.add(key);
               else readyShown.current.delete(key);
+              // ⚠️ 03b v1.0.42 KQ24-7 (QA24-7): the one tap rule — UNDO_GUARD_MS, shown disabled for exactly that long
+              const since = handSince.current.get(key) ?? null;
+              const handGuarded = guarded(since, shell.clock.nowMs());
+              const end = guardEnd(since, shell.clock.nowMs());
+              if (end !== null && (wakeAt.current === null || end < wakeAt.current)) wakeAt.current = end;
+              const handOff = !up || (counter && state !== 'sent' && !bagDone) || handGuarded;
               const tapHand = () => {
-                const since = handSince.current.get(key);
-                if (since !== undefined && shell.clock.nowMs() - since < UNDO_TAP_GUARD_MS) return;
+                if (handGuarded) return;
                 setSheet(key);
               };
               if (toHand)
@@ -723,6 +739,7 @@ export function PassScreen() {
             archived={archived || snap.archived.has(station_id)}
             up={up}
             nowMs={nowMs}
+            clock={() => shell.clock.nowMs()}
             utcOffsetMs={shell.clock.utcOffsetMs}
             timers={BROWSER_TIMERS}
             onToast={onToast}
