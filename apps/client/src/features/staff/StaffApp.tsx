@@ -400,7 +400,11 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     apply();
     return shellConfig.subscribe(apply);
   }, [shellConfig]);
-  const store = useMemo(() => createAlertStore({ sink: sink ?? browserSink, timers: timers ?? browserTimers, alwaysOn: device.type === 'cashier_kiosk' }), [sink, timers, device.type]);
+  // ⚠️ 05 v1.0.86 QA23-4: a live close is stamped on the hub's clock (clockRef, declared below; read only at a frame)
+  const store = useMemo(
+    () => createAlertStore({ sink: sink ?? browserSink, timers: timers ?? browserTimers, alwaysOn: device.type === 'cashier_kiosk', now: () => clockRef.current.nowMs() }),
+    [sink, timers, device.type],
+  );
   const [replaced, setReplaced] = useState(false);
   // BUG-12 (00 HPA M46, §6.21; 02b §8): the hub ended the session (socket 4401, or a SESSION_INVALID / SESSION_EXPIRED
   // reply): the sign-in screen says so until the next sign-in
@@ -599,6 +603,8 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   const [cursor, setCursor] = useState<string | null>(null);
   // ⚠️ 05 v1.0.83 QA21-F2b: the business day the inbox's "Today" section holds (the hub lists that day's rows)
   const [inboxDay, setInboxDay] = useState<string | null>(null);
+  // ⚠️ 05 v1.0.86 QA23-4: that day is closed (no day open since): the header labels it "· closed"
+  const [inboxDayClosed, setInboxDayClosed] = useState(false);
   const [requests, setRequests] = useState<RequestRow[]>([]);
   const [roster, setRoster] = useState<RosterPerson[]>([]);
 
@@ -608,18 +614,35 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
       const gen = sessionGen.current;
       const [answer, day] = await Promise.all([api.inbox(from), from === null && typeof api.businessDay === 'function' ? api.businessDay() : null]);
       if (gen !== sessionGen.current) return; // an earlier session's reply
-      if (day?.ok === true) setInboxDay(day.data.day?.business_date ?? null);
+      const bday = day?.ok === true ? day.data.day : undefined;
+      if (bday !== undefined) {
+        setInboxDay(bday?.business_date ?? null);
+        setInboxDayClosed(bday !== null && bday.closed_at !== null);
+      }
       // a failed read stops the skeleton; the store's rows (socket) stay on screen and the read is retried
       setInboxLoading(false);
       setInboxFailed(!answer.ok);
       if (!answer.ok) return;
       store.onInbox(answer.data.alerts);
+      // ⚠️ 05 v1.0.86 QA23-4: the first page is the hub's list of the current business day: a closed row of an earlier
+      // day that it no longer lists leaves the inbox (after Start day the list is the new day's, never Day 1's)
+      if (bday != null) store.keepDay(bday.opened_at, answer.data.alerts.map((r) => r.alert_id));
       setCursor(answer.data.next_cursor);
     },
     [api, store],
   );
   const inboxRefresh = useRef<() => void>(() => {});
   inboxRefresh.current = () => void loadInbox(null);
+  // ⚠️ 05 v1.0.86 QA23-4: Start day / Close the day (on any device) re-reads the inbox and its business day, so the
+  // list and its header follow the hub's day without a reload (as day-open.ts does for the order screens)
+  useEffect(
+    () =>
+      liveBus.subscribe((m) => {
+        if (meRef.current === null) return;
+        if (m.kind === 'event' && (m.event.event_type === 'BusinessDayOpened' || m.event.event_type === 'BusinessDayClosed')) inboxRefresh.current();
+      }),
+    [liveBus],
+  );
   const loadRequests = useCallback(async () => {
     const gen = sessionGen.current;
     const answer = await api.requests();
@@ -1594,6 +1617,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
         nowMs={nowMs}
         utcOffsetMs={offset}
         businessDate={inboxDay}
+        businessDayClosed={inboxDayClosed}
         onOpen={tap}
         hasMore={cursor !== null}
         onMore={() => void loadInbox(cursor)}

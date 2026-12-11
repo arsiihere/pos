@@ -1794,6 +1794,7 @@ export const en = {
   'alerts.nav.test': 'Test alert',
   'alerts.today': 'Today',
   'alerts.today_business': 'Business day · {date}', // ⚠️ 05 v1.0.83 QA21-F2b
+  'alerts.today_business_closed': 'Business day · {date} · closed', // ⚠️ 05 v1.0.86 QA23-4
   'alerts.empty': 'Nothing needs you right now.',
   'alerts.for_group': 'For {name} · {n} · no device',
   'requests.can_answer': 'You can answer',
@@ -5365,6 +5366,7 @@ export const en = {
   'dn.ny.comp_wait': 'Comp waiting · {name}',
   'dn.ny.discount_wait': 'Discount waiting · {name}',
   'dn.ny.approve_own': 'Answered on the manager’s own phone',
+  'dn.ny.approve_here': 'Tap to answer', // ⚠️ 01d v1.3.36 QA23-3
   'dn.z.count': '{n} tables · {f} free',
   'dn.ny.title': 'Needs you',
   'dn.ny.floor': 'Floor now',

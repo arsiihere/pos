@@ -347,7 +347,7 @@ export function undoAsk(seating_id: string): boolean {
   return true;
 }
 
-export function askForBill(shell: Pick<Shell, 'enqueue' | 'toasts'>, code: string, seating: SeatingRef): boolean {
+export function askForBill(shell: Pick<Shell, 'enqueue' | 'toasts'> & { clock?: Shell['clock'] }, code: string, seating: SeatingRef): boolean {
   const hold = billHold();
   const store = pendingAsks();
   const id = seating.seating_id;
@@ -367,7 +367,8 @@ export function askForBill(shell: Pick<Shell, 'enqueue' | 'toasts'>, code: strin
   if (!hold.start(id, send)) return false;
   undos.set(id, undo);
   // ⚠️ 02a v1.1.15 DN-19d: the pending ask is on disk before the toast shows (a failed write still holds and asks)
-  written = store.put({ seating_id: id, table_id: seating.table_id, table_code: code, asked_at: Date.now(), page: PAGE_SESSION }).catch(() => undefined);
+  // ⚠️ 05 v1.0.86 QA23-4: its time is shown, so it is stamped on the hub's clock (never the device's)
+  written = store.put({ seating_id: id, table_id: seating.table_id, table_code: code, asked_at: shell.clock?.nowMs() ?? Date.now(), page: PAGE_SESSION }).catch(() => undefined);
   void written.then(() => {
     if (!hold.pending(id)) return; // already sent (the sheet closed at once): no Undo to offer
     shell.toasts.show({

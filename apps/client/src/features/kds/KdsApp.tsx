@@ -411,7 +411,7 @@ function Live({
   // S47: the hub clock from the page meta, re-synced from branch-config `hub_time` (K4)
   const clock = useRef<HubClock>(page.clock);
   const store = useMemo(() => createKdsStore({ stationId: session.station_id, now: () => clock.current.nowMs() }), [session.station_id]);
-  const alerts = useMemo(() => createAlertStore({ sink, timers, alwaysOn: true }), [sink, timers]);
+  const alerts = useMemo(() => createAlertStore({ sink, timers, alwaysOn: true, now: () => clock.current.nowMs() }), [sink, timers]); // ⚠️ 05 v1.0.86 QA23-4
   useEffect(() => () => alerts.dispose(), [alerts]);
   const [conn, setConn] = useState<AlertConnection | null>(null);
   useEffect(() => {

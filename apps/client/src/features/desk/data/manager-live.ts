@@ -25,6 +25,8 @@ export interface ShiftLiveDeps {
   transport: BillingTransport;
   /** the sign-in roster (handover receivers) */
   roster?: () => Promise<HubResult<Array<{ staff_id: string; display_name: string }>>>;
+  /** ⚠️ 05 v1.0.86 QA23-4 (ruling QA9-5 "one clock"): the hub-aligned clock (absent: Date.now, tests) */
+  now?: () => number;
 }
 
 /** G-4: the 04 audit log (`GET /queries/audit-log`) and whether this person may read it (`view-audit-log`) */
@@ -49,7 +51,7 @@ export interface ManagerLiveDeps {
 export function liveShift(d: ShiftLiveDeps): ShiftData {
   const api = billingApi(d.transport);
   // §6.16 + DB-4 / DB-9 / DB-20 as desk-build gives them; U-4 bills_count as the desk counts it (data/live.ts)
-  const desk = liveDesk({ transport: d.transport, now: () => Date.now() });
+  const desk = liveDesk({ transport: d.transport, now: d.now ?? (() => Date.now()) });
   return {
     shift: (shift_id?: string) => desk.shift(shift_id),
     // DB-10: the count by notes; the hub computes the amount (counted_minor may be left out with notes)

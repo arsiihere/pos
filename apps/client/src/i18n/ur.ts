@@ -556,6 +556,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'alerts.nav.test': 'ٹیسٹ الرٹ',
   'alerts.today': 'آج',
   'alerts.today_business': 'کاروباری دن · {date}', // ⚠️ 05 v1.0.83 QA21-F2b
+  'alerts.today_business_closed': 'کاروباری دن · {date} · بند', // ⚠️ 05 v1.0.86 QA23-4
   'requests.can_answer': 'آپ جواب دے سکتے ہیں',
   'requests.fyi': 'آپ کی اطلاع کے لیے',
   'answer.item': 'آئٹم',
@@ -2877,6 +2878,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.ny.comp_wait': 'مفت کی منظوری منتظر · {name}',
   'dn.ny.discount_wait': 'رعایت منتظر · {name}',
   'dn.ny.approve_own': 'مینیجر اپنے فون پر جواب دیں گے',
+  'dn.ny.approve_here': 'جواب دینے کے لیے ٹیپ کریں', // ⚠️ 01d v1.3.36 QA23-3
   'dn.z.count': '{n} میزیں · {f} خالی',
   'dn.ny.title': 'آپ کی ضرورت',
   'dn.ny.floor': 'فلور ابھی',
