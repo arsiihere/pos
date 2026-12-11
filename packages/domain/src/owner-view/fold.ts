@@ -1,5 +1,5 @@
 import type { ReportDocInput } from '../billing/docs.js';
-import { OWNER_DAY_SCHEMA_VERSION, OWNER_LEAK_KINDS, type OwnerDay, type OwnerLeak, type OwnerLeakKind } from './types.js';
+import { OWNER_DAY_SCHEMA_VERSION, OWNER_HOURS_MAX, OWNER_LEAK_KINDS, type OwnerDay, type OwnerLeak, type OwnerLeakKind } from './types.js';
 
 // 07 v0.9.2 §3.1–§3.5: the pure fold of one day session's reads into its OwnerDay. Report-first (R4): every figure
 // the 05 report holds comes from the report (the Z when closed, the X when open); the other reads add only what the
@@ -18,6 +18,17 @@ export interface OwnerSessionBounds {
   z_no: number | null;
 }
 
+/** Read 3: one of the session's invoices (sale or credit). */
+export interface OwnerInvoiceRow {
+  series: 'sale' | 'credit';
+  bill_id: string;
+  issued_at: number;
+  total_minor: number;
+  order_type: 'dine_in' | 'takeaway' | 'parking';
+  /** A return's credit whose money has not gone back yet (the X leaves it out). */
+  unrefunded: boolean;
+}
+
 export interface OwnerInputs {
   branch_id: string;
   /** A3: `hubTime(clock).utc_offset_ms` at build. */
@@ -27,6 +38,8 @@ export interface OwnerInputs {
   report: ReportDocInput;
   /** Configured names (current config) + `staff_names` (read 13). */
   names: OwnerDay['meta']['names'];
+  /** Read 3. */
+  invoices: readonly OwnerInvoiceRow[];
 }
 
 const emptyLeak = (): OwnerLeak => ({ value_minor: 0, count: 0, by_requester: {}, by_approver: {}, by_reason: {}, unattributed_minor: 0 });
@@ -50,8 +63,43 @@ function taxesOf(report: ReportDocInput): OwnerDay['sums']['money']['taxes'] {
   return [...by.values()];
 }
 
+const HOUR = 3_600_000;
+
+/**
+ * §3.2 (A3): hourly buckets by clock hour of the business date — `h = floor((t − day0) / 1 h)`, day0 = local midnight
+ * of `business_date` = `Date.UTC(business_date) − utc_offset_ms`; past midnight keeps going (24, 25, …); h < 0 (a clock
+ * change) counts in 0; from 36 on into `h_over`. Credits at their own time; an open session leaves out unrefunded
+ * credits, as the X does, so Σ = Sales. A bill counts once, in the bucket (and order type) of its first sale invoice.
+ */
+function timeline(i: OwnerInputs) {
+  const day0 = Date.parse(`${i.session.business_date}T00:00:00Z`) - i.utc_offset_ms;
+  const counted = i.invoices.filter((v) => i.session.closed || v.series === 'sale' || !v.unrefunded);
+  const hours: Array<{ sales_minor: number; bills: number }> = [];
+  const h_over = sb();
+  const order_type = { dine_in: sb(), takeaway: sb(), parking: sb() };
+  const seen = new Set<string>();
+  const sorted = [...counted].sort((a, b) => a.issued_at - b.issued_at);
+  for (const v of sorted) {
+    const h = Math.max(0, Math.floor((v.issued_at - day0) / HOUR));
+    const cell = h < OWNER_HOURS_MAX ? (hours[h] ??= sb()) : h_over;
+    const signed = v.series === 'sale' ? v.total_minor : -v.total_minor;
+    const kind = order_type[v.order_type];
+    cell.sales_minor += signed;
+    kind.sales_minor += signed;
+    if (v.series === 'sale' && !seen.has(v.bill_id)) {
+      seen.add(v.bill_id);
+      cell.bills += 1;
+      kind.bills += 1;
+    }
+  }
+  for (let h = 0; h < hours.length; h += 1) hours[h] ??= sb();
+  const unrefunded = i.session.closed ? 0 : i.invoices.filter((v) => v.series === 'credit' && v.unrefunded).reduce((n, v) => n + v.total_minor, 0);
+  return { hours, h_over, order_type, unrefunded };
+}
+
 export function foldOwnerDay(i: OwnerInputs): OwnerDay {
   const { session: s, report: r } = i;
+  const t = timeline(i);
   return {
     schema_version: OWNER_DAY_SCHEMA_VERSION as 1,
     meta: {
@@ -73,13 +121,13 @@ export function foldOwnerDay(i: OwnerInputs): OwnerDay {
         sale_tax_minor: r.sales.taxes.reduce((n, t) => n + t.tax_minor, 0),
         sale_service_charge_minor: r.sales.service_charge_minor,
         credits_minor: r.credits.value_minor,
-        unrefunded_credits_minor: 0,
+        unrefunded_credits_minor: t.unrefunded,
         bills: r.bills.count,
         bills_average_minor: r.bills.average_minor,
         taxes: taxesOf(r),
-        hours: [],
-        h_over: sb(),
-        order_type: { dine_in: sb(), takeaway: sb(), parking: sb() },
+        hours: t.hours,
+        h_over: t.h_over,
+        order_type: t.order_type,
         // C-1, C-2: an array, net = in − out (in is already net of change)
         by_mode: r.payments_by_mode.map((m) => ({ mode_name: m.mode_name, net_minor: m.in_minor - m.out_minor })),
         // C-7: net per taker

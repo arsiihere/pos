@@ -1,4 +1,4 @@
-import { DISCOUNT_CODE_PATTERN, ID_KEY_PATTERN, type OwnerDay, type OwnerInputs, type OwnerSessionBounds, type ReportDocInput } from '@pos/domain';
+import { DISCOUNT_CODE_PATTERN, ID_KEY_PATTERN, type OwnerDay, type OwnerInputs, type OwnerInvoiceRow, type OwnerSessionBounds, type ReportDocInput } from '@pos/domain';
 import type { BranchConfig } from '@pos/events';
 import type Database from 'better-sqlite3';
 import { hubBilling } from '../billing/defaults.js';
@@ -26,6 +26,17 @@ SELECT b.event_id AS business_day_id, b.business_date, b.seq AS open_seq, b.end_
          WHERE z.stream_type = 'hub' AND z.stream_id = b.stream_id AND z.seq > b.seq AND z.seq < COALESCE(b.end_seq, ${MAX_SEQ})
            AND z.event_type = 'ZReportIssued' ORDER BY z.seq LIMIT 1) AS z_no
   FROM b`;
+
+/**
+ * Read 3: the session's invoices (index `invoices_day`), sale and credit, with order type and a return credit's
+ * "not refunded yet" (as 05's INVOICES). Session-scoped as 05 R-85: the invoice event between this open and the next.
+ */
+const INVOICES_SQL = `
+SELECT i.series, i.bill_id, i.issued_at, i.total_minor, i.order_type,
+       CASE WHEN i.series = 'credit' THEN EXISTS (SELECT 1 FROM bill_returns br WHERE br.credit_invoice_id = i.invoice_id AND br.refunded_at IS NULL) ELSE 0 END AS unrefunded
+  FROM invoices i JOIN fiscal_outbox f ON f.invoice_id = i.invoice_id
+ WHERE i.business_date = @business_date AND f.ord > @open_seq AND f.ord < @end_seq
+ ORDER BY i.issued_at, i.invoice_id`;
 
 interface SessionRow {
   business_day_id: string;
@@ -95,8 +106,11 @@ export async function readOwnerInputs(
     if (reportJson === undefined) throw new Error(`owner build: no Z ${session.z_no} for session ${business_day_id}`);
     const report = JSON.parse(reportJson) as ReportDocInput;
     await yieldNow();
+    const invoiceRows = db.prepare(INVOICES_SQL).all({ business_date: session.business_date, open_seq: session.open_seq, end_seq: session.end_seq ?? MAX_SEQ }) as Array<Omit<OwnerInvoiceRow, 'unrefunded'> & { unrefunded: number }>; // 3
+    const invoices = invoiceRows.map((v) => ({ ...v, unrefunded: v.unrefunded === 1 }));
+    await yieldNow();
     const staff = db.prepare('SELECT staff_id, display_name FROM staff_names').all() as Array<{ staff_id: string; display_name: string }>; // 13
-    return { built_seq, inputs: { branch_id: config.branch_id, utc_offset_ms: o.utc_offset_ms, session, report, names: namesOf(config, staff) } };
+    return { built_seq, inputs: { branch_id: config.branch_id, utc_offset_ms: o.utc_offset_ms, session, report, names: namesOf(config, staff), invoices } };
   } finally {
     db.exec('COMMIT');
   }

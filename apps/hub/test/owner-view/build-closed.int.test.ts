@@ -67,6 +67,42 @@ describe('[07 T1, R2, R4] a closed session: Sales = the Z; money from the report
   });
 });
 
+describe('[07 T1, v0.9.2 §3.2 A3] hours and order type from read 3', () => {
+  it('Σ hours + h_over = Sales on each session, a 30-hour session included (its late sale in h_over); order type Σ = Sales', async () => {
+    openShift(hub);
+    const id = sessionId(hub);
+    sale(hub, 'B1', 60_000, { change: 4_000 });
+    hub.clock.advance(2 * 3_600_000);
+    sale(hub, 'B2', 30_000);
+    hub.clock.advance(30 * 3_600_000); // the session runs past 36 clock hours of its date
+    sale(hub, 'B3', 20_000);
+    closeShift(hub);
+    await closeDay(hub);
+    const { doc } = await build(hub, id);
+    const m = doc.sums.money;
+    expect(m.sales_minor).toBe(110_000);
+    expect(m.hours.reduce((n, b) => n + b.sales_minor, 0) + m.h_over.sales_minor).toBe(m.sales_minor);
+    expect(m.h_over).toEqual({ sales_minor: 20_000, bills: 1 });
+    expect(m.hours.reduce((n, b) => n + b.bills, 0) + m.h_over.bills).toBe(3);
+    expect(m.order_type.dine_in.sales_minor + m.order_type.takeaway.sales_minor + m.order_type.parking.sales_minor).toBe(m.sales_minor);
+  });
+
+  it('read 3 is session-scoped: the second session on the date does not see the first one\'s invoices', async () => {
+    openShift(hub);
+    sale(hub, 'B1', 60_000);
+    closeShift(hub);
+    await closeDay(hub);
+    await openDay(hub);
+    const second = sessionId(hub);
+    openShift(hub, 'SH2');
+    sale(hub, 'B2', 20_000, { shift: 'SH2' });
+    closeShift(hub, 'SH2');
+    await closeDay(hub);
+    const { doc } = await build(hub, second);
+    expect(doc.sums.money.hours.reduce((n, b) => n + b.sales_minor, 0)).toBe(20_000);
+  });
+});
+
 describe('[07 T25, R6] the build reads one snapshot on ownerReadDb', () => {
   it('a commit between two statements does not change the doc; readDb sees it meanwhile and is never in a transaction', async () => {
     openShift(hub);
