@@ -150,9 +150,17 @@ describe('[03b §3.4] Pass store', () => {
     store.apply(catchUp(view({ orders: [order('O1', [line('A', { units: 2, item_name: 'Paye' })], { identifier: { kind: 'table', label: 'T7' } })] })));
     store.apply(ev('ItemServed', { order_item_ids: ['A', 'NOT-HERE'], source: 'estimated', reason: 'refunded' }));
     expect(store.snapshot().view!.orders).toEqual([]);
-    expect(store.snapshot().refunded).toEqual([{ order_item_id: 'A', identifier: { kind: 'table', label: 'T7' }, item_name: 'Paye', units: 2 }]);
+    expect(store.snapshot().refunded).toEqual([{ order_item_id: 'A', identifier: { kind: 'table', label: 'T7' }, item_name: 'Paye', units: 2, done: false }]);
     store.dismissRefunded();
     expect(store.snapshot().refunded).toBeUndefined();
+  });
+
+  // ⚠️ 03b v1.0.40 KQ23-5 (QA23-5): a line already Done at the Pass when it was returned is named done (set aside)
+  it('[03b v1.0.40 KQ23-5] a refunded line that was Done is named done; one still cooking is not', () => {
+    const { store } = setup();
+    store.apply(catchUp(view({ orders: [order('O1', [line('A', { stage: 'done', item_name: 'Paye' }), line('B', { stage: 'cooking', item_name: 'Naan' })])] })));
+    store.apply(ev('ItemServed', { order_item_ids: ['A', 'B'], source: 'estimated', reason: 'refunded' }));
+    expect(store.snapshot().refunded!.map((n) => [n.item_name, n.done])).toEqual([['Paye', true], ['Naan', false]]);
   });
 
   // ⚠️ 03b v1.0.31 KQ16-2 (QA16-21): a billed order is PAID live (OrdersBilled), and no longer after OrdersUnbilled

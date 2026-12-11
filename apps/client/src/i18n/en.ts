@@ -2830,6 +2830,7 @@ export const en = {
   'kds.not_saved': 'Not saved · try again',
   'kds.gone': 'This order is no longer in the kitchen',
   'kds.refunded': "Refunded · don't cook",
+  'kds.refunded_set_aside': "Refunded · don't serve · set aside", // ⚠️ 03b v1.0.40 KQ23-5 (QA23-5): a dish already Done
   'kds.refunded_lines': '{lines}',
   'kds.refunded_ok': 'OK',
   'kds.changed': 'Already {stage}',
@@ -4833,6 +4834,8 @@ export const en = {
   'pass.handed_to_customer': 'Handed to customer',
   'pass.take_payment_first': 'Take payment first',
   'pass.other_items_not_ready': 'Other items of this order are not ready yet',
+  'pass.tidy': 'Tidy', // ⚠️ 03b v1.0.40 KQ23-15 (QA21-15): lay the Pass / KDS grid out now (closes the empty slots)
+  'pass.tidy_n': 'Tidy · {n}',
   'pass.handed_undo': '{identifier} handed to customer · Undo',
   'pass.offline_counter': 'Offline — hand over at the counter',
   'pass.pickup_at': 'Pickup at {time} — use \'Customer is here\' at the counter',
