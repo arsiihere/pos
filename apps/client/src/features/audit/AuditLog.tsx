@@ -5,8 +5,8 @@ import { timeText } from '../alerts/labels';
 import { initial } from '../alerts/ui';
 import { money, MONEY_DIR } from '../staff/orders/money';
 import { useShell, type Shell } from '../staff/shell/hooks';
-import type { AuditEntryView, AuditQuery, AuditStaffRow } from './api';
-import { businessRange, dayCount, daysRange, dayStart, dayText, presetOf, rangeInSentence, rangeText, todayRange, type DayRange } from './days';
+import type { AuditEntryView, AuditQuery, AuditStaffRow, BusinessDayWindow } from './api';
+import { businessRange, dayCount, dayStart, dayText, presetOf, rangeInSentence, rangeText, todayRange, type DayRange } from './days';
 import { collect, csvOf, exportFileName, saveInBrowser } from './export';
 import { ActionsPopover, DatePopover, StaffPopover } from './Filters';
 import { AIco, type AuditIconName } from './icons';
@@ -81,7 +81,7 @@ export function AuditLog({ save = saveInBrowser }: AuditLogProps = {}) {
   // ⚠️ 05 v1.0.81 QA21-19: the default date is the business day (the open one, else the last closed one), never the
   // calendar day — after midnight the same day still shows its rows from before midnight, also right after the close.
   // The first read waits for it; only with no business day known (none yet, an older shell) is it the calendar day.
-  const [businessDay, setBusinessDay] = useState<{ business_date: string; opened_at: number; closed_at: number | null } | null | undefined>(api.businessDay === undefined ? null : undefined);
+  const [businessDay, setBusinessDay] = useState<BusinessDayWindow | null | undefined>(api.businessDay === undefined ? null : undefined);
   const defaults = useCallback(
     (): AuditFilters => ({ range: businessDay != null ? businessRange(businessDay, shell.clock.nowMs()) : todayRange(shell.clock.nowMs(), off), staff: null, actions: [] }),
     [shell.clock, off, businessDay],
@@ -260,7 +260,8 @@ export function AuditLog({ save = saveInBrowser }: AuditLogProps = {}) {
 
   const nowMs = shell.clock.nowMs();
   // the default range (the business day; the calendar today only with no business day known) is the "unset" filter
-  const isDefault = filters.range.business !== undefined || (businessDay == null && presetOf(filters.range, nowMs, off) === 'today');
+  // ⚠️ 05 v1.0.83 QA21-F2b: the previous business day is a business range too, but no default
+  const isDefault = businessDay != null ? filters.range.business !== undefined && filters.range.from === businessDay.opened_at : presetOf(filters.range, nowMs, off) === 'today';
   const isToday = filters.range.business !== undefined ? filters.range.business.open : presetOf(filters.range, nowMs, off) === 'today';
   const exportOff = exporting !== null || list.status !== 'ready' || list.entries.length === 0;
 
@@ -276,7 +277,7 @@ export function AuditLog({ save = saveInBrowser }: AuditLogProps = {}) {
         value={rangeText(filters.range, nowMs, off)}
         set={!isDefault}
       >
-        {open === 'date' && <DatePopover range={filters.range.business === undefined ? filters.range : daysRange(filters.range.from, Math.min(filters.range.to - 1, nowMs), off)} nowMs={nowMs} utcOffsetMs={off} onApply={(range) => apply({ range })} onClose={close} />}
+        {open === 'date' && <DatePopover range={filters.range} business={businessDay ?? null} nowMs={nowMs} utcOffsetMs={off} onApply={(range) => apply({ range })} onClose={close} />}
       </FilterButton>
       <FilterButton
         id="staff"

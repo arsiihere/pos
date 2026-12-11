@@ -74,7 +74,7 @@ interface ToVerify {
   payments: Array<{ payment_id: string; state: string; amount_minor: number; from_business_date?: string }>;
 }
 interface BusinessDay {
-  day: { business_date: string; opened_at: number; closed_at: number | null; prev_closed_at: number | null } | null;
+  day: { business_date: string; opened_at: number; closed_at: number | null; prev_closed_at: number | null; prev_opened_at?: number | null; prev_business_date?: string | null } | null;
 }
 
 /**
@@ -161,7 +161,7 @@ describe('[05 v1.0.81 QA21-6, QA21-19] /queries/business-day: the business day, 
     const { m, day1 } = await crossMidnightDay1();
     // 00:15, the day still open: the window starts before midnight
     const open = await read<BusinessDay>(m, '/queries/business-day');
-    expect(open.day).toEqual({ business_date: day1.business_date, opened_at: day1.opened_at, closed_at: null, prev_closed_at: null, z_no: null });
+    expect(open.day).toEqual({ business_date: day1.business_date, opened_at: day1.opened_at, closed_at: null, prev_closed_at: null, z_no: null, prev_opened_at: null, prev_business_date: null });
     expect(open.day!.opened_at).toBe(at(20, 23, 30));
 
     await closeDay(m);
@@ -170,7 +170,7 @@ describe('[05 v1.0.81 QA21-6, QA21-19] /queries/business-day: the business day, 
     for (const t of [at(21, 0, 16), at(21, 9, 0)]) {
       jump(t);
       const closed = await read<BusinessDay>(m, '/queries/business-day');
-      expect(closed.day).toEqual({ business_date: day1.business_date, opened_at: at(20, 23, 30), closed_at: expect.any(Number), prev_closed_at: null, z_no: 1 });
+      expect(closed.day).toEqual({ business_date: day1.business_date, opened_at: at(20, 23, 30), closed_at: expect.any(Number), prev_closed_at: null, z_no: 1, prev_opened_at: null, prev_business_date: null });
       expect(closed.day!.closed_at).toBeGreaterThanOrEqual(at(21, 0, 15));
     }
 
@@ -183,7 +183,11 @@ describe('[05 v1.0.81 QA21-6, QA21-19] /queries/business-day: the business day, 
     jump(at(21, 11, 0));
     const day2 = openDay(hub, { menu: menu(), stock: { [FX.stock]: 1_000_000, [VX.naanStock]: 1_000 } });
     const d2 = await read<BusinessDay>(m, '/queries/business-day');
-    expect(d2.day).toEqual({ business_date: day2.business_date, opened_at: day2.opened_at, closed_at: null, prev_closed_at: closedAt, z_no: null });
+    expect(d2.day).toEqual({ business_date: day2.business_date, opened_at: day2.opened_at, closed_at: null, prev_closed_at: closedAt, z_no: null, prev_opened_at: at(20, 23, 30), prev_business_date: day1.business_date });
+    // ⚠️ 05 v1.0.83 QA21-F2b: "Previous business day" in the Activity log is Day 1's window, before and after midnight
+    const prev = await read<{ entries: Array<{ recorded_at: number }> }>(m, `/queries/audit-log?from=${d2.day!.prev_opened_at!}&to=${d2.day!.prev_closed_at! + 1}`);
+    expect(prev.entries.some((e) => e.recorded_at < at(21, 0, 0))).toBe(true);
+    expect(prev.entries.every((e) => e.recorded_at >= at(20, 23, 30) && e.recorded_at <= closedAt)).toBe(true);
   });
 
   it('no business day yet → day null', async () => {

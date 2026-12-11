@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type APIRequestContext, type Browser, type Locator, type Page, type TestInfo } from '@playwright/test';
 import { dialog, frame, goFloorOf, hub, isPhone, landing, lineId, pairAs, sheet, sheetAct, signInPass, signOut, takeOrder, tapTile, tr, withLiveClock, type Lang } from './03b-support';
-import { dlLine, dlTables, type DlScenario, type E2eDevice } from './global-setup';
+import { DL_PASS_TABLE, dlLine, dlTables, type DlScenario, type E2eDevice } from './global-setup';
 
 // dl t1 (01d v1.3 §3.13; docs/plans/dl-plan.md row t1): the deep-link smoke, end to end, on the real test hub and the
 // built /staff/ client (`pnpm test:e2e`; run by the lane, never in the gate). It owns no numbered test: it re-runs
@@ -230,17 +230,11 @@ test('[01d §3.13.2 rules 2, 4; dl t1] Manager taps a void request: sheet, line 
 
     await signInAt(mgr, isKiosk(info) ? h.kiosk : h.device2, 'Manager', PIN_MANAGER);
     await go(mgr, '#/requests');
-    if (portraitOrPhone(info)) {
-      // portrait and phone: the urgent request's banner sits over the list; its Open is the same tap (§3.13.7)
-      const banner = mgr.locator('.abn[data-alert]', { hasText: table }).first();
-      await expect(banner).toBeVisible({ timeout: 20_000 });
-      await banner.getByRole('button', { name: tr(LANG, 'alerts.open') }).click();
-    } else {
-      // the Requests row (02a: the table chip, "Void from Ali")
-      const row = mgr.locator('main').getByRole('button', { name: new RegExp(`\\b${table}\\b`) }).first();
-      await expect(row).toBeVisible({ timeout: 20_000 });
-      await row.click();
-    }
+    // ⚠️ 01d v1.3.31 QA19-20: the request lists themselves show no banner card (the request is in the list), on a phone
+    // and a portrait tablet too — the Requests row (02a: the table chip, "Void from Ali") is the tap on every viewport
+    const row = mgr.locator('main').getByRole('button', { name: new RegExp(`\\b${table}\\b`) }).first();
+    await expect(row).toBeVisible({ timeout: 20_000 });
+    await row.click();
 
     // the place: the table sheet of the seating (the hash names table and seating), the Naan line glowing in it
     await expect(mgr).toHaveURL(new RegExp(`#/tables/${table}\\?seating_id=seat-dl-${table}`));
@@ -484,7 +478,7 @@ test('[01d §3.13.5, §3.13.6, §3.13.7; dl t1] zone banner → #/zones row glow
 // 5. §3.13.5 m12 (test 95), §3.13.3: on a Pass tablet on #/pass, the escalated Ready's Open glows the order's Pass
 //    card in place: no navigation, no sheet. Then, once the food is handed over, Ali's tap on his (closed)
 //    ready_to_serve finds every line served: not open → the toast, and he stays where he is.
-//    Uses the 03b fixture's Pass tablet, point and takeaway order of the key `pass-kiosk-en`, which the 03b Pass flow
+//    Uses the 03b fixture's Pass tablet, point and order of the key `pass-kiosk-en`, which the 03b Pass flow
 //    leaves unused (it runs on tablets only). The escalation comes at 2 × ready_window_ms (60 s) of hub time.
 test('[01d §3.13.5 m12, §3.13.3; dl t1] a Pass card glows in place; a served order is no longer open', async ({ browser, request }, info) => {
   test.skip(info.project.name !== 'tablet-landscape', 'the Pass runs on a tablet; one viewport is enough here');
@@ -530,7 +524,9 @@ test('[01d §3.13.5 m12, §3.13.3; dl t1] a Pass card glows in place; a served o
     await go(ali, '#/inbox');
     await expect(ali.getByText(tr(LANG, 'alert.served_card.card').split(' · ')[0]!).first()).toBeVisible({ timeout: 20_000 });
     await staffCommand(request, h.device3, 'S_SARA', 'MarkServed', { lines: [{ order_id: order, order_item_ids: [1, 2, 3].map((n) => lineId(key, n)) }] });
-    const ready = ali.locator('main [data-alert]', { hasText: tr(LANG, 'alert.ready_to_serve.card').split(' · ')[0]! }).first();
+    // ⚠️ QA21 follow-up 6: a dine-in order (the Ready escalates to the point only for dine-in, 03b v1.0.20): Ali's
+    // ready_to_serve reads "<table> · 7 dishes" (2 + 1 + 4 units) (01d v1.3.25 DN-16a)
+    const ready = ali.locator('main [data-alert]', { hasText: tr(LANG, 'alert.ready_to_serve.dishes').replace('{identifier}', DL_PASS_TABLE()).replace('{n}', '7') }).first();
     await expect(ready).toBeVisible({ timeout: 20_000 });
     await ready.click();
     await expect(toast(ali)).toBeVisible();

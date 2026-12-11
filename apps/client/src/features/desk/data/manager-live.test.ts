@@ -833,3 +833,41 @@ describe('[05 v1.0.68 QA11 NIT] a request card never says its reason twice', () 
     expect(withoutReason('Remove service charge', null)).toBe('Remove service charge');
   });
 });
+
+// ⚠️ 05 v1.0.83 QA21-F2a (QA21 follow-up 2a): between a close and the next Start day the X is refused; Today so far,
+// the Manager tools figures and the day close read the LAST CLOSED business day from its day report, read-only
+describe('[05 v1.0.83 QA21-F2a] between days: the last closed business day, never empty', () => {
+  const NOT_OPEN = { ok: false, error: { kind: 'api', status: 409, code: 'BUSINESS_DAY_NOT_OPEN', details: {} } };
+  const closedDay = { day: { business_date: '2026-12-10', opened_at: 1, closed_at: 2, prev_closed_at: null, z_no: 4 } };
+  const zOf = (z_no: number, net: number): ZReportView => ({ business_date: '2026-12-10', z_no, report: report({ kind: 'z', z_no, business_date: '2026-12-10', net_after_credits_minor: net }), staff_names: {}, print: null });
+
+  it('the closed day\'s figures from its day report, marked closed (date + DR number), no open bills', async () => {
+    const tr = transport({ '/queries/x-report': NOT_OPEN, '/queries/open-bills': { bills: [], as_of_seq: 1 }, '/queries/business-day': closedDay, '/queries/z-reports': { data: { reports: [zOf(4, 77_000)] }, next_cursor: null } });
+    const r = await liveManager({ transport: tr.t, modes }).today();
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.data.closed).toEqual({ business_date: '2026-12-10', z_no: 4 });
+    expect(r.data.business_date).toBe('2026-12-10');
+    expect(r.data.bills).toBe(2);
+    expect(r.data.open).toEqual({ due_minor: 0, rows: [] });
+  });
+
+  it('two days on one date: the report of the day this business day closed (its DR number)', async () => {
+    const tr = transport({ '/queries/x-report': NOT_OPEN, '/queries/open-bills': { bills: [], as_of_seq: 1 }, '/queries/business-day': closedDay, '/queries/z-reports': { data: { reports: [zOf(3, 1), zOf(4, 2)] }, next_cursor: null } });
+    const r = await liveManager({ transport: tr.t, modes }).today();
+    expect(r.ok && r.data.closed?.z_no).toBe(4);
+  });
+
+  it('no business day ever: the refusal stays (the screens show their "Start day" state)', async () => {
+    const tr = transport({ '/queries/x-report': NOT_OPEN, '/queries/open-bills': { bills: [], as_of_seq: 1 }, '/queries/business-day': { day: null } });
+    const r = await liveManager({ transport: tr.t, modes }).today();
+    expect(r.ok).toBe(false);
+  });
+
+  it('an open day: the X as before, no closed mark and no business-day read', async () => {
+    const tr = transport({ '/queries/x-report': { report: report(), staff_names: {} }, '/queries/open-bills': { bills: [], as_of_seq: 1 } });
+    const r = await liveManager({ transport: tr.t, modes }).today();
+    expect(r.ok && r.data.closed).toBeUndefined();
+    expect(tr.query.mock.calls.map((c) => c[0])).not.toContain('/queries/business-day');
+  });
+});

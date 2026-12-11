@@ -755,6 +755,12 @@ export interface BusinessDayView {
     prev_closed_at: number | null;
     /** this day's report number once closed; null while open */
     z_no: number | null;
+    /**
+     * ⚠️ 05 v1.0.83 QA21-F2b: the previous business day's opening and date (its BusinessDayOpened) — the Activity log's
+     * "Previous business day" is [prev_opened_at, prev_closed_at]; null = none (absent = an older hub)
+     */
+    prev_opened_at?: number | null;
+    prev_business_date?: string | null;
   } | null;
 }
 
@@ -765,10 +771,14 @@ export function businessDay(ctx: QueryCtx): BusinessDayView {
   const r = ctx.db
     .prepare(
       `SELECT (SELECT issued_at FROM z_reports WHERE issued_at <= @opened_at ORDER BY issued_at DESC LIMIT 1) AS prev_closed_at,
-              (SELECT MIN(z_no) FROM z_reports WHERE @closed_at IS NOT NULL AND issued_at >= @opened_at) AS z_no`,
+              (SELECT MIN(z_no) FROM z_reports WHERE @closed_at IS NOT NULL AND issued_at >= @opened_at) AS z_no,
+              p.recorded_at AS prev_opened_at, json_extract(p.payload, '$.business_date') AS prev_business_date
+         FROM (SELECT 1) LEFT JOIN (SELECT recorded_at, payload FROM events
+                                     WHERE stream_type = 'hub' AND event_type = 'BusinessDayOpened' AND recorded_at < @opened_at
+                                     ORDER BY seq DESC LIMIT 1) p`,
     )
-    .get({ opened_at: day.opened_at, closed_at: day.closed_at }) as { prev_closed_at: number | null; z_no: number | null };
-  return { day: { business_date: day.business_date, opened_at: day.opened_at, closed_at: day.closed_at, prev_closed_at: r.prev_closed_at, z_no: r.z_no } };
+    .get({ opened_at: day.opened_at, closed_at: day.closed_at }) as { prev_closed_at: number | null; z_no: number | null; prev_opened_at: number | null; prev_business_date: string | null };
+  return { day: { business_date: day.business_date, opened_at: day.opened_at, closed_at: day.closed_at, prev_closed_at: r.prev_closed_at, z_no: r.z_no, prev_opened_at: r.prev_opened_at, prev_business_date: r.prev_business_date } };
 }
 
 export function registerReportQueries(app: FastifyInstance): void {
