@@ -85,6 +85,7 @@ export const ACTION_META: Record<AuditAction, ActionMeta> = {
   unsent_packed: { group: 'bills_payments', tone: 'warn', icon: 'box' }, // ⚠️ 05 v1.0.48 QB-13
   bill_taken_over: { group: 'bills_payments', tone: 'warn', icon: 'user' }, // ⚠️ 05 v1.0.50 S2
   held_removed: { group: 'bills_payments', tone: 'warn', icon: 'trashx' }, // ⚠️ 05 v1.0.72 QA14-12
+  owner_sync_reset: { group: 'screens_pins', tone: 'info', icon: 'tablet' }, // 07 v0.9.1 §5.2: subject the hub device
   buyer_id_waived: { group: 'bills_payments', tone: 'warn', icon: 'shield' },
   invoice_issued: { group: 'bills_payments', tone: 'ok', icon: 'list' },
   bill_reopened: { group: 'bills_payments', tone: 'warn', icon: 'undo' },
