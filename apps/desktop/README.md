@@ -1,7 +1,7 @@
 # apps/desktop — 05d Windows Desktop Shell
 
 Tauri 2 (Rust) + WebView2 window, for **Windows 10 22H2 and 11 (x64, Home and Pro)**, around the hub's `/staff/`, `/kds/` and `/board/` pages.
-Spec: `docs/specs/05d_Windows_Desktop_Shell_Spec_v0.3.md` (**DRAFT**). This folder is **batch 1** of §11:
+Spec: `docs/specs/05d_Windows_Desktop_Shell_Spec_v0.4.md` (**DRAFT**). This folder is **batch 1** of §11:
 start page, first-run and "hub unreachable" pages, kiosk window, navigation guard, single instance, auto-start.
 
 Not a pnpm workspace member (own npm lockfile, like `apps/tablet`).
