@@ -9,6 +9,8 @@ import { describe, expect, it } from 'vitest';
 // theme token in packages/ui-kit/tokens.css (var(--…)). The layer holds no raw colour, so another restaurant's
 // --brand-* values, or data-theme="dark", restyle the owner view with no layout or token edit. The C frames'
 // inline hex values (docs/design/handoff/07-owner-view/design-c/) are drawing values only.
+// Font rule, same owner, same day: no new font. The layer names no font family; its fonts come from tokens.css
+// (var(--font-sans), var(--font-display), var(--font-urdu)). The C frames' Plus Jakarta Sans is a drawing value only.
 
 const KIT = join(__dirname, '../../../../../packages/ui-kit');
 const strip = (s: string): string => s.replace(/\/\*[\s\S]*?\*\//g, '');
@@ -53,5 +55,40 @@ describe('[07 v0.9.2 §8, design sign-off] pulse-07-owner.css takes every colour
         expect(pulseTokens.has(ref) || ovNames.has(ref), `${name} uses ${ref}, which tokens.css doesn't define`).toBe(true);
       }
     }
+  });
+});
+
+// A font family named directly: a quoted name, or a generic family keyword. Families come only through var(--font-*).
+const FAMILY = /["']|(?<![-\w])(?:sans-serif|serif|monospace|cursive|fantasy|system-ui|ui-sans-serif|ui-serif|ui-monospace|emoji|math|fangsong)(?![-\w])/gi;
+// Only font values are read: `font`, `font-family` and the --ov-font* tokens (selectors such as [data-theme="dark"]
+// carry quotes too).
+const fontValues = (s: string): string =>
+  [...s.matchAll(/(?:^|[;{\s])(?:font|font-family|--ov-font[a-z-]*)\s*:\s*([^;}]+)/g)].map((m) => m[1]).join(';');
+const fontFamilies = (s: string): string[] => [...fontValues(s).matchAll(FAMILY)].map((m) => m[0]);
+
+describe('[07 v0.9.2 §8, design sign-off] pulse-07-owner.css takes every font from the theme', () => {
+  it('the font check itself catches quoted names and generic families, and lets var(--font-*) through', () => {
+    expect(fontFamilies('a { font-family: "Plus Jakarta Sans", sans-serif; }')).toEqual(['"', '"', 'sans-serif']);
+    expect(fontFamilies('a { font: 800 44px/1 system-ui; }')).toEqual(['system-ui']);
+    expect(fontFamilies('a { font: 800 44px/1 var(--ov-font-display); font-family: var(--font-urdu); }')).toEqual([]);
+    expect(fontFamilies('[data-theme="dark"] { --ov-font: var(--font-sans); }')).toEqual([]);
+    expect(fontFamilies('a { --ov-font: "Plus Jakarta Sans"; }')).toEqual(['"', '"']);
+  });
+
+  it('names no font family directly (no quoted name, no generic family)', () => {
+    expect(fontFamilies(css)).toEqual([]);
+  });
+
+  it('every font-family is a var(--font-*) or var(--ov-font*) only', () => {
+    for (const m of css.matchAll(/font-family\s*:\s*([^;}]+)/g)) {
+      expect(m[1].trim(), m[0]).toMatch(/^var\(--(?:ov-)?font[a-z-]*\)$/);
+    }
+  });
+
+  it('defines --ov-font, --ov-font-display and --ov-font-urdu from tokens.css\'s --font-sans, --font-display and --font-urdu', () => {
+    const v = (n: string): string | undefined => ovDecls.find((d) => d.name === n)?.value;
+    expect(v('--ov-font')).toBe('var(--font-sans)');
+    expect(v('--ov-font-display')).toBe('var(--font-display)');
+    expect(v('--ov-font-urdu')).toBe('var(--font-urdu)');
   });
 });

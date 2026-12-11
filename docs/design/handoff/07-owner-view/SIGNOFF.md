@@ -6,9 +6,12 @@ Open `design-c/INDEX.html` to see the C frames, and `INDEX.html` for the v1 fram
 
 ## Look (direction C)
 - [x] Direction C (Soft cards) is the look. The owner picked it on 12 Dec. See `design-c/INDEX.html`.
-- [x] The `--ov-*` tokens in `design-c/README.md` are accepted, and the fonts are added to `packages/ui-kit/fonts`:
-  - Plus Jakarta Sans;
-  - Noto Nastaliq Urdu.
+- [x] The `--ov-*` tokens in `design-c/README.md` are accepted. Each one is defined from a Pulse theme token, with no raw colour (owner rule, 12 Dec).
+- [x] **No new font (owner rule, 12 Dec).** The owner view uses Pulse's fonts through tokens:
+  - `--ov-font` = `var(--font-sans)` for text;
+  - `--ov-font-display` = `var(--font-display)` for big numbers and headings;
+  - `--ov-font-urdu` = `var(--font-urdu)` for Urdu (Noto Nastaliq Urdu, already in `packages/ui-kit/fonts`).
+  Plus Jakarta Sans is not added; in the C frames it is a drawing value only. `css-tokens.test.ts` checks that `pulse-07-owner.css` names no font family directly.
 - [x] Night and Urdu are drawn for Home, Sales and Leakage.
 - [ ] The Urdu on those frames reads well. Pending: owner reviews urdu-todo.md before batch 6 ships.
 - [x] Hub admin at 1366 is right:

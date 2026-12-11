@@ -157,9 +157,9 @@ Tap counts before and after are in `TAPS.md`: 9 / 16 → 6 / 13.
   - pill tabs;
   - neutral icon tiles for Needs your eye. Red is used only for urgent rows;
   - a dark Leakage hero;
-  - Plus Jakarta Sans (Latin) and Noto Nastaliq Urdu (Urdu).
+  - Plus Jakarta Sans (Latin) and Noto Nastaliq Urdu (Urdu) in the frames. In code, Pulse's fonts are used (owner rule below).
 - **What C keeps:** all the content, rules, wording, states, taps and data mapping in this folder.
-- **New in C:** about 11 `--ov-*` tokens; the font has to be added to `packages/ui-kit/fonts`.
+- **New in C:** the `--ov-*` tokens, each defined from a Pulse theme token, with no raw colour and no new font (owner rules, 12 Dec; `design-c/README.md`). Plus Jakarta Sans is not added to `packages/ui-kit/fonts`.
 - **Checked on the C frames:**
   - no "Z" anywhere and no bare "Voids";
   - no lakh;
