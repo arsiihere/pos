@@ -87,7 +87,16 @@ export function VoidWaiting({ line, onChanged }: { line: LineView; onChanged(): 
           <b>{t('void.pending.title')}</b>
           <small dir="auto">{sub}</small>
         </div>
-        {mine ? button('danger') : <span />}
+        {mine ? (
+          button('danger')
+        ) : shell.answerHere?.can(pending.alert_id) === true ? (
+          // ⚠️ 01d v1.3.36 QA23-3: on the approver's own device the waiting box answers the request (Approve / Reject)
+          <button type="button" className="btn btn--tone c-danger" onClick={() => shell.answerHere?.open(pending.alert_id)}>
+            {t('alerts.answer')}
+          </button>
+        ) : (
+          <span />
+        )}
       </div>
     </div>
   );

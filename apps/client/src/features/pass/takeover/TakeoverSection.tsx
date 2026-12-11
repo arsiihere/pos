@@ -14,6 +14,7 @@ import { NextColumn } from '../../kds/station/NextColumn';
 import { groupNow, partsOf, roundsOf } from '../../kds/station/parts';
 import { nowOrder } from '../../kds/station/StationView';
 import type { KdsStoreImpl } from '../../kds/store';
+import { KDS_GRID, useFixedGrid, useStableSlots } from '../../kds/fixed-grid';
 
 // 03b v1.0.8 §3.6, §8 (Q-50; P4; frames 03b-S03 PassTakeover, PassTakeoverUrdu): "{Station} screen offline" above the
 // Pass cards — that station's Now rows (K2's LineRow, compact, read only) and its Next column, from the section's KDS
@@ -98,8 +99,17 @@ export function TakeoverSection({ store, name, api, canRun, archived = false, up
   }, [api]);
   const actions = useKdsActions(told, timers, () => undefined);
   const running = useRef(new Set<string>());
+  // ⚠️ 03b v1.0.40 KQ23-15 (QA21-15): the takeover's rows as the KDS's — one fixed height (the section's body), a row
+  // that leaves keeps its slot until 8 s with no tap and no change, or Tidy (the Pass dock's)
+  const slots = useStableSlots();
+  const gridRef = useFixedGrid(KDS_GRID.takeover, (grid) => grid.parentElement ?? grid);
   const station = view.station;
   if (station === null) return null;
+  const ordered = nowOrder(groupNow(view.rows));
+  const cardSlots = slots.arrange(
+    ordered.map((r) => r.order_item_id),
+    (id) => ordered.find((r) => partsOf(r).some((x) => x.order_item_id === id))?.order_item_id,
+  );
   const title = fill(t('pass.takeover'), { station: name });
 
   const runSlot = (rowId: string, a: SlotAction) => {
@@ -137,8 +147,10 @@ export function TakeoverSection({ store, name, api, canRun, archived = false, up
         {canRun && <GiveMeMore api={api} stationId={station.station_id} up={up} timers={timers} />}
       </div>
       <div className="tko__b">
-        <div className="kcards">
-          {nowOrder(groupNow(view.rows)).map((row) => {
+        <div className="kcards kcards--fixed" ref={gridRef}>
+          {cardSlots.map((cs) => {
+            const row = ordered.find((r) => r.order_item_id === cs.key);
+            if (cs.gap || row === undefined) return <div key={`gap:${cs.key}`} className="kl kl--gap" data-gap="" aria-hidden="true" />;
             const state = actions.stateOf(row.order_item_id);
             const slot = row.detail === null || archived ? [] : lineActions(row.detail, { station_id: station.station_id, has_printer: station.has_printer, surface: 'takeover' });
             return (

@@ -168,6 +168,6 @@ describe('[03b v1.0.16 §6.16 (R3-M-1)] the Pass screen on a refresh', () => {
     raw(catchUp(view({ point_id: 'PT-2', orders: [order('O5', [line('C', { order_id: 'O5', point_id: 'PT-2' })])] })));
     await flush();
     expect(m.container.querySelector('[data-retired]')).toBeNull();
-    expect(m.container.querySelectorAll('.pc')).toHaveLength(1);
+    expect(m.container.querySelectorAll('article.pc')).toHaveLength(1); // ⚠️ 03b v1.0.40 KQ23-15: the retired cards' slots wait for the tidy
   });
 });

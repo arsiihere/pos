@@ -120,19 +120,19 @@ export function ToVerify(p: ReportProps) {
                         <Money m={r.amount_minor} />
                       </td>
                       <td>{r.taken_by_name ?? '—'}</td>
-                      <td>{state(r)}</td>
+                      <td className="dk-ver-state">{state(r)}</td>
                       <td>
-                        {r.state === 'unverified' && (
-                          <span className="row dk-x-gap8">
-                            <button type="button" className="tk-btn tk-btn--ok dk-x-h48" {...off(offNow)} onClick={() => void answer(r, { outcome: 'verified' })}>
-                              <Ico n="check" />
-                              {dt('ver.tick')}
-                            </button>
-                            <button type="button" className="tk-btn dk-x-h48" {...off(offNow)} onClick={() => !offNow && setAsking(r)}>
-                              {dt('ver.not_btn')}
-                            </button>
-                          </span>
-                        )}
+                        {/* ⚠️ 05 v1.0.86 QA23-12: every row keeps the two buttons' room — an answered row's are hidden and
+                            inert — so after Matched the next row's buttons stay under the finger; Not received apart */}
+                        <span className={`dk-ver-acts${r.state === 'unverified' ? '' : ' is-done'}`} {...(r.state === 'unverified' ? {} : { 'aria-hidden': true })}>
+                          <button type="button" className="tk-btn tk-btn--ok dk-x-h48" {...off(offNow || r.state !== 'unverified')} tabIndex={r.state === 'unverified' ? undefined : -1} onClick={() => r.state === 'unverified' && void answer(r, { outcome: 'verified' })}>
+                            <Ico n="check" />
+                            {dt('ver.tick')}
+                          </button>
+                          <button type="button" className="tk-btn dk-x-h48" {...off(offNow || r.state !== 'unverified')} tabIndex={r.state === 'unverified' ? undefined : -1} onClick={() => r.state === 'unverified' && !offNow && setAsking(r)}>
+                            {dt('ver.not_btn')}
+                          </button>
+                        </span>
                       </td>
                     </tr>
                   );

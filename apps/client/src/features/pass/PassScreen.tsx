@@ -25,7 +25,7 @@ import { TakeoverSection } from './takeover/TakeoverSection';
 import { StationStrip } from './cards/StationStrip';
 import { registerPrintSlots, type PrintTransport } from '../print/register';
 import { passLiveOf } from './live';
-import { useTapHold } from './tap-hold';
+import { PASS_GRID, useFixedGrid, useStableSlots } from '../kds/fixed-grid';
 import { glowOnArrival } from '../alerts/deeplink-tap';
 import { identifierText } from '../kds/station/Identifier';
 import { matchStaffRoute } from '../staff/shell/routes';
@@ -343,9 +343,12 @@ export function PassScreen() {
   }, [bar, filter, countKey]);
   useEffect(() => (bar === undefined ? undefined : () => bar.set(null)), [bar]);
 
-  // ⚠️ 03b v1.0.33 KQ18-6 (QA18-6): no reflow under the finger — the grid holds its places after a tap
-  // ⚠️ 03b v1.0.38 KQ22-15: until nobody has tapped anywhere on the screen for 1.5 s; a filter chip lays out at once
-  const tapHold = useTapHold();
+  // ⚠️ 03b v1.0.40 KQ23-15 (QA21-15, replaces the tap hold of v1.0.33 – v1.0.39): one fixed card height for the screen
+  // (2 rows of 3: 6 cards at 1280 × 800), a card that leaves keeps its slot, the grid compacts only 8 s after the last tap
+  // or change, or on Tidy; a filter chip lays out at once
+  const slots = useStableSlots();
+  const tkSlots = useStableSlots(); // ⚠️ 03b v1.0.40 KQ23-15 (6): the takeover sections' places
+  const gridRef = useFixedGrid(shell.portrait ? PASS_GRID.portrait : PASS_GRID.landscape, (grid) => grid.parentElement ?? grid);
   const view = snap.view;
   // ⚠️ 03b v1.0.16 §6.16 (R3-M-1), D7: point_view_refresh { view: null } — this tablet's point was retired
   if (view === null) return snap.retired ? <PointRetired /> : <Loading />;
@@ -356,8 +359,14 @@ export function PassScreen() {
   const rounds = passRounds(orders); // ⚠️ 03b v1.0.13 §3.4 (STAB-6): the point's round tags, oldest card first
   // ⚠️ 03b v1.0.17 §3.4 (owner ruling 2026-11-28 "Pass bag = token"): one card per token, in the filter's order
   const shown = bagsOf(ordersFor(orders, filter, promises));
-  // ⚠️ 03b v1.0.34 KQ19-9: the cards that exist under any filter (a card a chip hides has not left)
-  const liveKeys = filter === 'all' ? shown.map((b) => b.key) : bagsOf(ordersFor(orders, 'all', promises)).map((b) => b.key);
+  // ⚠️ 03b v1.0.40 KQ23-15 (3)–(6): the slots (kept places), the strip and the takeover sections as at the last compaction
+  // (5) the filter lays out at once, and so does the Takeaway promise order that the filter's own read brings a moment later
+  const cardSlots = slots.arrange(shown.map((b) => b.key), undefined, filter === 'takeaway' && promises.size > 0 ? 'takeaway:by-promise' : filter);
+  const stripOn = slots.settled('strip', view.stations.some((st) => st.dark || st.lanes.lane_count > 1));
+  // ⚠️ 03b v1.0.40 KQ23-15 (6): the takeover sections go under the cards: a new one shows at once (it moves no card), one
+  // that ended keeps its empty place until the tidy (the sections under it stay put)
+  const takeoverSlots = tkSlots.arrange([...pass.takeovers.stores().keys()]);
+  const waiting = slots.pending() + tkSlots.pending();
   const onToast = (text: string, tone: 'ok' | 'warn' = 'ok') => shell.toasts.show({ text, tone });
   shownNow.current = shown;
   /** a card's messages are kept by its bag key (the order id of a one-order card) */
@@ -442,12 +451,9 @@ export function PassScreen() {
 
   return (
     <main className={lastCustomer !== null ? 'pass pass--undo' : 'pass'}>
-      {!up && <Offline />}
-      {archived ? <PointArchived /> : !allowed && <ReadOnly />}
-      {/* ⚠️ 03b v1.0.29 KQ14-1 (QA14-14 MAJOR): lines a full refund closed — "Refunded · don't cook" until OK */}
-      {snap.refunded !== undefined && snap.refunded.length > 0 && <RefundedNotes notes={snap.refunded} onOk={() => pass.store.dismissRefunded()} />}
-      {/* the station strip only where it carries something (lanes to switch, a dark station); "no screen" is on the cards (v1.0.17 §8) */}
-      {view.stations.some((st) => st.dark || st.lanes.lane_count > 1) && (
+      {/* the station strip only where it carries something (lanes to switch, a dark station); "no screen" is on the cards (v1.0.17 §8)
+          ⚠️ 03b v1.0.40 KQ23-15 (6): it appears or leaves only when the grid compacts (it would push every card) */}
+      {stripOn && (
         <StationStrip stations={view.stations} api={canRun ? kds : null} up={up} wrap={shell.portrait} />
       )}
       {/* outside the StaffApp shell (no top bar slot) the tabs stay on the screen */}
@@ -462,22 +468,6 @@ export function PassScreen() {
         </div>
       )}
       <div className="pscroll">
-        {[...pass.takeovers.stores()].map(([station_id, store]) => (
-          <TakeoverSection
-            key={station_id}
-            store={store}
-            name={view.stations.find((st) => st.station_id === station_id)?.name ?? ''}
-            api={kds}
-            canRun={canRun}
-            archived={archived || snap.archived.has(station_id)}
-            up={up}
-            nowMs={nowMs}
-            utcOffsetMs={shell.clock.utcOffsetMs}
-            timers={BROWSER_TIMERS}
-            onToast={onToast}
-            mode={modeOf(shell, station_id)}
-          />
-        ))}
         {shown.length === 0 ? (
           <div className="empty empty--pass">
             <Ring size={96} pct={100} tone="ok">
@@ -494,11 +484,11 @@ export function PassScreen() {
             <span>{t('pass.empty_sub')}</span>
           </div>
         ) : (
-          <div className={shell.portrait ? 'pcards pcards--1' : 'pcards'} ref={tapHold.grid} onPointerDownCapture={tapHold.onPointerDownCapture}>
-            {tapHold.arrange(shown.map((b) => b.key), liveKeys, undefined, filter).map((slot) => {
+          <div className={shell.portrait ? 'pcards pcards--1 pcards--fixed' : 'pcards pcards--fixed'} ref={gridRef}>
+            {cardSlots.map((slot) => {
               const i = shown.findIndex((b) => b.key === slot.key);
-              // ⚠️ 03b v1.0.33 KQ18-6, v1.0.38 KQ22-15: a card that left in the hold leaves its gap (its height, invisible, untouchable)
-              if (slot.gap || i < 0) return <div key={`gap:${slot.key}`} className="pc pc--gap" data-gap="" aria-hidden="true" ref={(el) => { const h = tapHold.gapHeight(slot.key); if (el !== null && h !== undefined) el.style.height = `${h}px`; }} />;
+              // ⚠️ 03b v1.0.40 KQ23-15 (3): a card that left keeps its slot, empty and untouchable, until the grid compacts
+              if (slot.gap || i < 0) return <div key={`gap:${slot.key}`} className="pc pc--gap" data-gap="" aria-hidden="true" />;
               const bag = shown[i]!;
               const o = bag.card;
               const key = bag.key;
@@ -718,6 +708,28 @@ export function PassScreen() {
             })}
           </div>
         )}
+        {/* ⚠️ 03b v1.0.40 KQ23-15 (6): the takeover sections under the cards (fixed height each); one whose takeover ended
+            keeps its empty place until the tidy */}
+        {takeoverSlots.map(({ key: station_id, gap }) => {
+          const store = gap ? undefined : pass.takeovers.stores().get(station_id);
+          if (store === undefined) return <section key={station_id} className="tko tko--gone" aria-hidden="true" />;
+          return (
+          <TakeoverSection
+            key={station_id}
+            store={store}
+            name={view.stations.find((st) => st.station_id === station_id)?.name ?? ''}
+            api={kds}
+            canRun={canRun}
+            archived={archived || snap.archived.has(station_id)}
+            up={up}
+            nowMs={nowMs}
+            utcOffsetMs={shell.clock.utcOffsetMs}
+            timers={BROWSER_TIMERS}
+            onToast={onToast}
+            mode={modeOf(shell, station_id)}
+          />
+          );
+        })}
       </div>
       {printAsk !== null && (
         <PassConfirm
@@ -764,15 +776,29 @@ export function PassScreen() {
           }}
         />
       )}
-      {lastCustomer !== null && (
-        <div className="tk-toast tk-toast--ok pass-undo" role="status">
-          {/* ⚠️ 03b v1.0.33 KQ18-21: the text before the last " · " (a part's identifier has its own " · "), then the Undo */}
-          <span>{undoParts(fill(t('pass.handed_undo'), { identifier: lastCustomer.ident }))[0]}</span>
-          <button type="button" className="tk-btn" onClick={() => handovers.undo(lastCustomer.id)}>
-            {undoParts(fill(t('pass.handed_undo'), { identifier: lastCustomer.ident }))[1] ?? t('t.undo')}
-          </button>
+      {/* ⚠️ 03b v1.0.40 KQ23-15 (6), KQ23-5: the bottom dock — reserved, fixed height, so nothing in it ever pushes or
+          covers a card: Offline, the read-only / archived lines, the Refunded notice, the "handed to customer · Undo" bar,
+          and Tidy (lays the grid out now; enabled while something waits) */}
+      <div className="pdock" data-dock="">
+        <div className="pdock__items">
+          {!up && <Offline />}
+          {archived ? <PointArchived /> : !allowed && <ReadOnly />}
+          {/* ⚠️ 03b v1.0.29 KQ14-1, v1.0.40 KQ23-5: lines a return closed — "don't cook" / "don't serve · set aside" until OK */}
+          {snap.refunded !== undefined && snap.refunded.length > 0 && <RefundedNotes notes={snap.refunded} onOk={() => pass.store.dismissRefunded()} />}
+          {lastCustomer !== null && (
+            <div className="tk-toast tk-toast--ok pass-undo" role="status">
+              {/* ⚠️ 03b v1.0.33 KQ18-21: the text before the last " · " (a part's identifier has its own " · "), then the Undo */}
+              <span>{undoParts(fill(t('pass.handed_undo'), { identifier: lastCustomer.ident }))[0]}</span>
+              <button type="button" className="tk-btn" onClick={() => handovers.undo(lastCustomer.id)}>
+                {undoParts(fill(t('pass.handed_undo'), { identifier: lastCustomer.ident }))[1] ?? t('t.undo')}
+              </button>
+            </div>
+          )}
         </div>
-      )}
+        <button type="button" className="btn pdock__tidy" data-tidy="" disabled={waiting === 0} onClick={() => (slots.tidy(), tkSlots.tidy())}>
+          {waiting === 0 ? t('pass.tidy') : fill(t('pass.tidy_n'), { n: String(waiting) })}
+        </button>
+      </div>
       {openBag !== undefined && (
         <HandOverSheet
           order={openBag.card}

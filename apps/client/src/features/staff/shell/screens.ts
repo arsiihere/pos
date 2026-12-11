@@ -100,7 +100,8 @@ export function screenOfPath(path: string, orderType?: string, listType?: string
   if (path === '/bills' || path === '/bill') return 'cashier';
   if (path === '/pass') return 'pass';
   if (path === '/inventory') return 'inventory'; // 08d u1
-  if (['/manager', '/reports', '/day-close', '/audit', '/test-alert', '/devices'].includes(path) || path.startsWith('/receipts/')) return 'manager';
+  // ⚠️ 05 v1.0.86 QA23-11: every Manager tools page (Money trail, Closed days, To verify too) is the Manager tools tab
+  if (['/manager', '/reports', '/day-close', '/days', '/trail', '/to-verify', '/audit', '/test-alert', '/devices'].includes(path) || path.startsWith('/receipts/')) return 'manager';
   return null;
 }
 

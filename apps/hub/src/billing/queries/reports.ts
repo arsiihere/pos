@@ -167,6 +167,8 @@ interface SignoffRow {
 // bill returned in full (by units, its own and the earlier returns' lines) is a full refund too, with the totals of the
 // bill's return credits up to it (`credit_totals`) and whether one of them has not been given back yet (`unrefunded`:
 // the X counts a return's credit once its money went back, R2-Q2). Statement 5 stays one statement.
+// ⚠️ 05 v1.0.86 QA23-7: only when every return of the bill up to it was a Whole bill ask (`whole_bill` in its request's
+// values, return-items `wholeBillAsk`) — a bill emptied by item returns is not a full refund.
 const RETURN_CREDITS = `FROM bill_returns br JOIN invoices c ON c.invoice_id = br.credit_invoice_id
           WHERE br.bill_id = json_extract(e.payload, '$.bill_id') AND c.number <= json_extract(e.payload, '$.number')`;
 const DAY_EVENTS = `
@@ -181,7 +183,11 @@ SELECT e.seq, e.event_id, e.event_type, e.payload,
               SELECT COALESCE(SUM(rl.units), 0) FROM bill_returns br JOIN bill_return_lines rl ON rl.return_id = br.return_id
                 JOIN invoices c ON c.invoice_id = br.credit_invoice_id
                WHERE br.invoice_id = s.invoice_id AND rl.order_item_id = json_extract(l.value, '$.order_item_id')
-                 AND c.number <= json_extract(e.payload, '$.number'))) THEN (
+                 AND c.number <= json_extract(e.payload, '$.number')))
+            -- ⚠️ 05 v1.0.86 QA23-7: and every return of the bill up to it was a Whole bill ask (never item returns)
+            AND NOT EXISTS (
+         SELECT 1 ${RETURN_CREDITS} AND NOT EXISTS (
+           SELECT 1 FROM alerts al WHERE al.alert_id = br.alert_id AND json_extract(al.values_json, '$.whole_bill') = 1)) THEN (
          SELECT json_group_array(c.total_minor) ${RETURN_CREDITS}) END AS credit_totals,
        CASE WHEN e.event_type = 'InvoiceCredited' AND json_extract(e.payload, '$.return_id') IS NOT NULL THEN EXISTS (
          SELECT 1 ${RETURN_CREDITS} AND br.refunded_at IS NULL) ELSE 0 END AS unrefunded

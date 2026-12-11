@@ -79,66 +79,70 @@ export function LineRow({ row, nowMs, utcOffsetMs, up, compact, stationId, hasPr
   );
   return (
     <article className={classes.join(' ')} data-id={row.order_item_id}>
-      <div className="kl__top">
-        <div className="kl__id">
-          <Identifier id={d.identifier} />
-          <div className="kl__tags">
-            {mark !== null && <MarkTag mark={mark} {...(mark === 'moved' && row.fired_at !== null ? { extra: fill(t('kds.mark.moved_time'), { time: timeText(row.fired_at, utcOffsetMs) }) } : {})} />}
-            {/* ⚠️ 03b v1.0.13 §3.3 (STAB-7): the amber chip beside the mark tag; the row keeps its place */}
-            {row.priority != null && <span className="kmk c-warn kmk--prio">{priorityText(row.priority)}</span>}
-            {round !== undefined && (
-              <span className="kround" data-round>
-                {round}
-              </span>
-            )}
-            {tags.map((tag) => (
-              <span key={tag.key} className={tag.key === "not_printed" ? "ptag ptag--warn" : "ptag"} data-tag={tag.key}>
-                <svg className="ico" viewBox="0 0 24 24" aria-hidden="true">
-                  <path d={TICK_ICON} />
-                  <rect x="3.5" y="9" width="17" height="8" rx="2" />
-                  <path d="M7 14.5h10V21H7z" />
-                </svg>
-                {tag.label}
-              </span>
-            ))}
-            {d.from_stock && <span className="rmd">{t('kds.ready_made')}</span>}
+      {/* ⚠️ 03b v1.0.40 KQ23-15 (QA21-15): the card has the screen's one height; its content scrolls inside this body and
+          the actions and the reserved hint strip stay at its foot (a tag, a chip or a note never moves Start / Done) */}
+      <div className="kl__body">
+        <div className="kl__top">
+          <div className="kl__id">
+            <Identifier id={d.identifier} />
+            <div className="kl__tags">
+              {mark !== null && <MarkTag mark={mark} {...(mark === 'moved' && row.fired_at !== null ? { extra: fill(t('kds.mark.moved_time'), { time: timeText(row.fired_at, utcOffsetMs) }) } : {})} />}
+              {/* ⚠️ 03b v1.0.13 §3.3 (STAB-7): the amber chip beside the mark tag; the row keeps its place */}
+              {row.priority != null && <span className="kmk c-warn kmk--prio">{priorityText(row.priority)}</span>}
+              {round !== undefined && (
+                <span className="kround" data-round>
+                  {round}
+                </span>
+              )}
+              {tags.map((tag) => (
+                <span key={tag.key} className={tag.key === "not_printed" ? "ptag ptag--warn" : "ptag"} data-tag={tag.key}>
+                  <svg className="ico" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d={TICK_ICON} />
+                    <rect x="3.5" y="9" width="17" height="8" rx="2" />
+                    <path d="M7 14.5h10V21H7z" />
+                  </svg>
+                  {tag.label}
+                </span>
+              ))}
+              {d.from_stock && <span className="rmd">{t('kds.ready_made')}</span>}
+            </div>
+            {why !== null && <span className="kl__why">{why}</span>}
           </div>
-          {why !== null && <span className="kl__why">{why}</span>}
+          <LineTimer row={row} detail={d} nowMs={nowMs} compact={compact} />
         </div>
-        <LineTimer row={row} detail={d} nowMs={nowMs} compact={compact} />
+        <div className="kl__it">
+          <span className="q">{qtyText(d.units)}</span>
+          <bdi>{d.item_name}</bdi>
+        </div>
+        {sub !== null && <div className="kl__sub">{sub}</div>}
+        {/* ⚠️ 03b v1.0.23 KQ1-4 (D1-9): a weighed line waits for its weight before cooking */}
+        {d.weight_pending === true && (
+          <div className="kl__sub kl__weigh" role="status">
+            {t('kds.weigh_first')}
+          </div>
+        )}
+        {d.options.length > 0 && (
+          <ul className="kl__opts">
+            {d.options.map((o, i) => (
+              <li key={i}>{o}</li>
+            ))}
+          </ul>
+        )}
+        {d.kitchen_note !== null && (
+          <div className="kl__note">
+            {/* ⚠️ 03b v1.0.26 KQ2-6 (QA2 D2-26): the note as an isolated run, the quotes outside */}
+            <span>
+              “<bdi>{d.kitchen_note}</bdi>”
+            </span>
+          </div>
+        )}
+        {d.order_note !== null && (
+          <div className="kl__on">
+            <span>{fill(t('kds.order_note'), { note: d.order_note })}</span>
+          </div>
+        )}
+        {!hasActs && notes}
       </div>
-      <div className="kl__it">
-        <span className="q">{qtyText(d.units)}</span>
-        <bdi>{d.item_name}</bdi>
-      </div>
-      {sub !== null && <div className="kl__sub">{sub}</div>}
-      {/* ⚠️ 03b v1.0.23 KQ1-4 (D1-9): a weighed line waits for its weight before cooking */}
-      {d.weight_pending === true && (
-        <div className="kl__sub kl__weigh" role="status">
-          {t('kds.weigh_first')}
-        </div>
-      )}
-      {d.options.length > 0 && (
-        <ul className="kl__opts">
-          {d.options.map((o, i) => (
-            <li key={i}>{o}</li>
-          ))}
-        </ul>
-      )}
-      {d.kitchen_note !== null && (
-        <div className="kl__note">
-          {/* ⚠️ 03b v1.0.26 KQ2-6 (QA2 D2-26): the note as an isolated run, the quotes outside */}
-          <span>
-            “<bdi>{d.kitchen_note}</bdi>”
-          </span>
-        </div>
-      )}
-      {d.order_note !== null && (
-        <div className="kl__on">
-          <span>{fill(t('kds.order_note'), { note: d.order_note })}</span>
-        </div>
-      )}
-      {!hasActs && notes}
       {hasActs && (
         <div className="kl__acts">
           {actions}

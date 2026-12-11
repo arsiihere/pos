@@ -215,6 +215,21 @@ describe('[05 v1.0.84 QA22-1; 03b v1.0.38 KQ22-1; 02b v1.0.58 DN-B78] a line-lev
     expect(engine().lines['L_HALWA']?.stage).toBe('served');
   });
 
+  // ⚠️ 03b v1.0.40 KQ23-5: the screens read "Refunded · don't serve · set aside" for a dish already done (refundedGroups);
+  // the paper agrees: no REFUNDED - DON'T COOK slip for a printed line that is done
+  it('[03b v1.0.40 KQ23-5] done and printed, then returned → no REFUNDED - DON\'T COOK slip (the screens say set aside)', async () => {
+    await start();
+    printerAtStation();
+    const b = await paidT9(T9_BY_ITEMS, T9_LINES);
+    const ticket_id = hub.deps.db.prepare('SELECT ticket_id FROM ticket_lines WHERE order_item_id = ?').pluck().get('L_HALWA') as string;
+    const at = hub.clock.branchNow();
+    expect(hub.deps.db.prepare(`UPDATE print_jobs SET sent_at = ?, sent_printer_id = 'PR1', acked_at = ? WHERE ticket_id = ? AND kind = 'kitchen'`).run(at, at, ticket_id).changes).toBe(1);
+    append(hub, [on(b.order_id, 'ItemStarted', { order_item_id: 'L_HALWA', started_at: hub.clock.branchNow() + 1_000, source: 'tap' })]);
+    append(hub, [on(b.order_id, 'ItemDone', { order_item_id: 'L_HALWA', done_at: hub.clock.branchNow() + 1_000, source: 'tap' })]);
+    expect(closedIds(await approvedReturn(b.invoices[1]!, 'all'))).toEqual(['L_HALWA']);
+    expect(hub.deps.db.prepare(`SELECT payload FROM print_jobs WHERE kind = 'cancel'`).pluck().all()).toEqual([]);
+  });
+
   it('some units of a 2-unit line returned close nothing; the last unit returned closes it', async () => {
     await start();
     const b = await paidT9(null, [

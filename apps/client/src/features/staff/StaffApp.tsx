@@ -80,7 +80,7 @@ import { AuditLog } from '../audit/AuditLog';
 import { createDevicesApi } from '../devices/api';
 import { DeviceList } from '../devices/DeviceList';
 import { checkTarget } from '../alerts/deeplink-check';
-import { tapAlert } from '../alerts/deeplink-tap';
+import { canAnswer as canAnswerRow, tapAlert } from '../alerts/deeplink-tap';
 import { dropHandover } from './orders/preload';
 import type { OrdersCatchUp } from './orders/contracts';
 import { LiveRegion } from '../alerts/LiveRegion';
@@ -400,7 +400,11 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     apply();
     return shellConfig.subscribe(apply);
   }, [shellConfig]);
-  const store = useMemo(() => createAlertStore({ sink: sink ?? browserSink, timers: timers ?? browserTimers, alwaysOn: device.type === 'cashier_kiosk' }), [sink, timers, device.type]);
+  // ⚠️ 05 v1.0.86 QA23-4: a live close is stamped on the hub's clock (clockRef, declared below; read only at a frame)
+  const store = useMemo(
+    () => createAlertStore({ sink: sink ?? browserSink, timers: timers ?? browserTimers, alwaysOn: device.type === 'cashier_kiosk', now: () => clockRef.current.nowMs() }),
+    [sink, timers, device.type],
+  );
   const [replaced, setReplaced] = useState(false);
   // BUG-12 (00 HPA M46, §6.21; 02b §8): the hub ended the session (socket 4401, or a SESSION_INVALID / SESSION_EXPIRED
   // reply): the sign-in screen says so until the next sign-in
@@ -599,6 +603,8 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   const [cursor, setCursor] = useState<string | null>(null);
   // ⚠️ 05 v1.0.83 QA21-F2b: the business day the inbox's "Today" section holds (the hub lists that day's rows)
   const [inboxDay, setInboxDay] = useState<string | null>(null);
+  // ⚠️ 05 v1.0.86 QA23-4: that day is closed (no day open since): the header labels it "· closed"
+  const [inboxDayClosed, setInboxDayClosed] = useState(false);
   const [requests, setRequests] = useState<RequestRow[]>([]);
   const [roster, setRoster] = useState<RosterPerson[]>([]);
 
@@ -608,18 +614,35 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
       const gen = sessionGen.current;
       const [answer, day] = await Promise.all([api.inbox(from), from === null && typeof api.businessDay === 'function' ? api.businessDay() : null]);
       if (gen !== sessionGen.current) return; // an earlier session's reply
-      if (day?.ok === true) setInboxDay(day.data.day?.business_date ?? null);
+      const bday = day?.ok === true ? day.data.day : undefined;
+      if (bday !== undefined) {
+        setInboxDay(bday?.business_date ?? null);
+        setInboxDayClosed(bday !== null && bday.closed_at !== null);
+      }
       // a failed read stops the skeleton; the store's rows (socket) stay on screen and the read is retried
       setInboxLoading(false);
       setInboxFailed(!answer.ok);
       if (!answer.ok) return;
       store.onInbox(answer.data.alerts);
+      // ⚠️ 05 v1.0.86 QA23-4: the first page is the hub's list of the current business day: a closed row of an earlier
+      // day that it no longer lists leaves the inbox (after Start day the list is the new day's, never Day 1's)
+      if (bday != null) store.keepDay(bday.opened_at, answer.data.alerts.map((r) => r.alert_id));
       setCursor(answer.data.next_cursor);
     },
     [api, store],
   );
   const inboxRefresh = useRef<() => void>(() => {});
   inboxRefresh.current = () => void loadInbox(null);
+  // ⚠️ 05 v1.0.86 QA23-4: Start day / Close the day (on any device) re-reads the inbox and its business day, so the
+  // list and its header follow the hub's day without a reload (as day-open.ts does for the order screens)
+  useEffect(
+    () =>
+      liveBus.subscribe((m) => {
+        if (meRef.current === null) return;
+        if (m.kind === 'event' && (m.event.event_type === 'BusinessDayOpened' || m.event.event_type === 'BusinessDayClosed')) inboxRefresh.current();
+      }),
+    [liveBus],
+  );
   const loadRequests = useCallback(async () => {
     const gen = sessionGen.current;
     const answer = await api.requests();
@@ -1191,7 +1214,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   // (alerts/DeskStrip `readyToServe`) — is read on EVERY device of a person who may take payment (the manager's phone
   // too), not only on a kiosk with a Cash desk; the desk strip, the inbox and the phone's inbox all filter by it.
   const readyRule = allowed.has('take-payment');
-  const inboxBadge = useMemo(() => inboxUnseen(snap.rows, readyRule ? deskPay : undefined), [snap.rows, readyRule, deskPay]); // ⚠️ 05 v1.0.70 QA12-12
+  const inboxBadge = useMemo(() => inboxUnseen(snap.rows, readyRule ? deskPay : undefined, device.id), [snap.rows, readyRule, deskPay, device.id]); // ⚠️ 05 v1.0.86 QA23-13: + the device // ⚠️ 05 v1.0.70 QA12-12
   // ⚠️ 05 v1.0.65 QA10-15: the inbox's Answer only on requests this person may answer
   // ⚠️ 05 v1.0.72 QA14-17: "Read only" only where the hub said can_answer false (never for a request the read missed)
   const readOnlyIds = useMemo(() => new Set(views.filter((v) => !v.can_answer).map((v) => v.alert_id)), [views]);
@@ -1368,7 +1391,34 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   // 01d v1.3 §3.13.2: every tappable surface (Inbox cards, requests-to-answer rows, banners, the call banner) goes
   // through the one tap rule: no target → today's tap (seen, then the AnswerSheet / NoticeSheet over the current
   // screen, §8.1); a target → the open check, then the place or the toast
-  const tap = (row: AlertRow | RequestView, source: 'banner' | 'list' = 'list') => {
+  /**
+   * ⚠️ 01d v1.3.36 QA23-3: may the signed-in person answer `alert_id` here — the hub's requests-to-answer row says so
+   * (`can_answer`), or the row the store holds carries the signed-in view's answers. One rule for every surface.
+   */
+  const answerableRow = (alert_id: string): AlertRow | RequestView | null => {
+    const view = views.find((v) => v.alert_id === alert_id);
+    if (view !== undefined && view.state !== 'closed' && view.can_answer === true) return view;
+    const row = held.get(alert_id);
+    return row !== undefined && row.state === 'open' && canAnswerRow(row) ? row : null;
+  };
+  // the floor and the sheet's waiting box answer on the approver's own device only — never the cashier kiosk (02a
+  // DN-G18, owner ruling C-3: the kiosk lists waiting approvals as information)
+  const ownDevice = device.type !== 'cashier_kiosk';
+  const answerHere = {
+    can: (alert_id: string) => ownDevice && me !== null && answerableRow(alert_id) !== null,
+    open: (alert_id: string) => {
+      const row = !ownDevice || me === null ? null : answerableRow(alert_id);
+      if (row === null) return false;
+      seenHere(row);
+      openSheet(row);
+      return true;
+    },
+  };
+  const tap = (given: AlertRow | RequestView, source: 'banner' | 'list' = 'list') => {
+    // ⚠️ 01d v1.3.36 QA23-3: a card whose row carries no answers (a lock-only view) while the hub lists the request as
+    // answerable by this person is answerable (rule 4: Approve / Reject on top) — the same rule as answerHere
+    const listed = answerableRow(given.alert_id);
+    const row: AlertRow | RequestView = listed !== null && !canAnswerRow(given) ? { ...given, can_answer: true } : given;
     tapGen.current += 1;
     const gen = tapGen.current;
     const session = sessionGen.current;
@@ -1594,10 +1644,12 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
         nowMs={nowMs}
         utcOffsetMs={offset}
         businessDate={inboxDay}
+        businessDayClosed={inboxDayClosed}
         onOpen={tap}
         hasMore={cursor !== null}
         onMore={() => void loadInbox(cursor)}
         readOnly={readOnlyIds}
+        deviceId={device.id} // ⚠️ 05 v1.0.86 QA23-13
         toPay={readyRule ? deskPay : undefined} // ⚠️ QA8-13 → ⚠️ 05 v1.0.65 QA10-5: every device of a take-payment holder (the phone too)
       />
     );
@@ -1981,6 +2033,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     // BUG-5 (02b v1.0.30 §8): a fresh catch-up when contact the hub sends this device is missing
     resync: () => conn.resync(),
     keptUnsent, // ⚠️ 02a v1.1.23 DN-74
+    answerHere, // ⚠️ 01d v1.3.36 QA23-3
   };
   voidShell.current = shell;
   // IR-11: the late cards read every alert row the page holds, open and closed (a slip closed without ItemsReleased)

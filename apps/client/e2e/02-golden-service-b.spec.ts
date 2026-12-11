@@ -178,6 +178,8 @@ test('[golden service 9 · QA12-1, QA12-4, 02a v1.1.18 DN-47 – DN-51] (a) pay 
   // the karahi lands: Serve from the paid sheet
   await ui.cook(screens['kds:karahi']!.page, 'Family 1', 'Chicken Karahi');
   await ui.passReady(screens['pass']!.page, 'Family 1');
+  // ⚠️ 02a v1.1.31 DN-94 (QA23-1): Served all covers only what the Pass handed over — the Pass hands it to Bilal first
+  await ui.passHandOver(screens['pass']!.page, 'Family 1', 'Bilal');
   await ui.openTable(t1, 'Family 1', floorOf('Family 1'));
   const serve = ui.sheet(t1).locator('button[data-slot="serve"]');
   await expect(serve).not.toHaveAttribute('aria-disabled', 'true', { timeout: 15_000 });
@@ -199,6 +201,7 @@ test('[golden service 9 · QA12-1, QA12-4, 02a v1.1.18 DN-47 – DN-51] (a) pay 
   // the drink comes and is served (a fired, unserved line would read "Paid · 1 coming" again after this bill)
   await ui.cook(screens['kds:drinks']!.page, 'Family 1', 'Mint Margarita');
   await ui.passReady(screens['pass']!.page, 'Family 1');
+  await ui.passHandOver(screens['pass']!.page, 'Family 1', 'Bilal'); // ⚠️ 02a v1.1.31 DN-94 (QA23-1)
   await ui.openTable(t1, 'Family 1', floorOf('Family 1'));
   await ui.sheet(t1).getByRole('button', { name: /^Served all 1 to Family 1/ }).click();
   await ui.openTable(t1, 'Family 1', floorOf('Family 1'));

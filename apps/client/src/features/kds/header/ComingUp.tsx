@@ -25,7 +25,9 @@ export function comingUp(view: KdsView): Array<{ name: string; units: number }> 
 
 export function ComingUp({ view }: { view: KdsView }) {
   const chips = comingUp(view);
-  if (chips.length === 0) return null;
+  // ⚠️ 03b v1.0.40 KQ23-15 (6): the strip keeps its row when nothing is coming (it appeared and left with Next, pushing
+  // the Now grid up and down under the cook's finger)
+  if (chips.length === 0) return <div className="kcu kcu--empty" aria-hidden="true" />;
   return (
     <div className="kcu">
       <span className="kcu__l">{t('kds.coming_up')}</span>

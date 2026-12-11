@@ -271,9 +271,9 @@ function auditLog(ctx: QueryCtx, q: AuditLogQuery): { data: unknown; meta: unkno
   };
   // ⚠️ 05 v1.0.61 QA8-3 (R8-3): "Difference explained · Don't know · <note>" — the typed note of an explained
   // difference, one statement when the page has one (was lost: the row said only "unknown")
+  // ⚠️ 05 v1.0.86 QA23-8: EVERY row whose stored detail names a note (a return, a discount, a service-charge removal,
+  // a reopen, a comp removal, a waiver, petty cash, …) — was the two kinds above only, so "Other · Guest left" read "Other"
   const noteIdOf = (row: Row): string | null => {
-    // ⚠️ 05 v1.0.68 QA11-4 (R11-4): + a Not received mark's typed note
-    if (row.action !== 'shift_difference_explained' && row.action !== 'payment_not_received') return null;
     const id = (JSON.parse(row.detail_json) as { note_id?: unknown }).note_id;
     return typeof id === 'string' ? id : null;
   };

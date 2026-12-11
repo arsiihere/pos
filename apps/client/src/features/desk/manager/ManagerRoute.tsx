@@ -95,9 +95,9 @@ export function ManagerRoute(p: ManagerRouteProps) {
   useEffect(() => {
     const slot = shell.contextSlot;
     if (slot === undefined) return;
-    slot.set({ label: dt('shell.ctx.manager'), token: null, name: null, sub: day === null || p.dayOpen === 'closed' || closedHere ? '' : dt('shell.ctx.manager_sub', { d: day }), screen: 'manager' });
+    slot.set({ label: dt('shell.ctx.manager'), token: null, name: null, sub: day === null || p.dayOpen === 'closed' || closedHere ? '' : dt('shell.ctx.manager_sub', { d: day }), screen: 'manager', ...(p.screen === 'home' ? {} : { home: '/manager' }) }); // ⚠️ 05 v1.0.86 QA23-11
     return () => slot.set(null);
-  }, [shell.contextSlot, day, p.dayOpen, closedHere]);
+  }, [shell.contextSlot, day, p.dayOpen, closedHere, p.screen]);
 
   // ⚠️ 05 v1.0.47 QA-29 (F12): the screens read the hub again on the live bill frames (a payment, a removal, a To
   // verify answer) and on reconnect, as the Cash desk does
@@ -116,7 +116,10 @@ export function ManagerRoute(p: ManagerRouteProps) {
   const dayKey = p.dayOpen ?? 'unknown';
   // ⚠️ 05 v1.0.70 QA12-16: a day STARTED (closed → open, here or elsewhere) leaves the "Day closed · printing" screen —
   // the day close is mounted afresh for the new day (never keyed on every change: the close itself turns the day closed)
-  const starts = useDayStarts(dayKey, () => setClosedHere(false));
+  const starts = useDayStarts(dayKey, () => {
+    setClosedHere(false);
+    afterDayStart(p.screen, p.onNavigate);
+  });
   switch (p.screen) {
     case 'today':
       return <TodaySoFar key={dayKey} {...common} />;
@@ -150,6 +153,14 @@ export function ManagerRoute(p: ManagerRouteProps) {
         />
       );
   }
+}
+
+/**
+ * ⚠️ 05 v1.0.86 QA23-11: a day started (here or elsewhere) while Close the day is on screen — the closed day's page, or
+ * its "closed · printing" — lands on Manager tools: nothing is left to close on a day that has just begun.
+ */
+export function afterDayStart(screen: string | undefined, onNavigate: (path: string) => void): void {
+  if (screen === 'day-close') onNavigate('/manager');
 }
 
 /** ⚠️ 05 v1.0.70 QA12-16: how many times a day STARTED while this screen was up (closed → open) — the day close's key */

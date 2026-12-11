@@ -132,6 +132,9 @@ export interface TrailRow {
   amount_minor: number | null;
   /** a desk string key of the reason (reason chips), else the text as given */
   reason: string;
+  /** ⚠️ 05 v1.0.86 QA23-8: the request's typed note, shown after the reason ("Other · Guest left"); absent / null when
+   *  none, or when `reason` already reads it (petty cash, a difference, a Not received mark) */
+  note?: string | null;
   /** ⚠️ 05 v1.0.47 QA-12 (F17): `asked.device` = the audit row's `device_name` (the device the act was recorded on);
    *  `approved.device` null ("—"): the audit row names one device only */
   asked: { name: string; device: string | null };

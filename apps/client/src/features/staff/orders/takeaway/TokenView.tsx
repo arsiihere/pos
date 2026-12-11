@@ -84,6 +84,8 @@ export function allLiveReady(lines: readonly SeatingLine[]): boolean {
 function chipOf(l: SeatingLine): { key: MessageKey; tone: string; icon: TkIconName | null } {
   if (isWeightPending(l)) return { key: 'stage.weight_pending', tone: 'tk-chip--warn', icon: null };
   if (l.stage === 'returned' || l.returned_units > 0) return { key: 'stage.sent_back', tone: 'tk-chip--danger', icon: null };
+  // ⚠️ 02a v1.1.31 DN-95 (QA23-9): closed by a return — "Refunded", never "Handed over"
+  if (l.refunded === true) return { key: 'stage.refunded', tone: '', icon: null };
   if (isServed(l)) return { key: 'v.given', tone: '', icon: 'hand' };
   if (readyNow(l)) return { key: 'v.ready', tone: 'tk-chip--ok', icon: 'check' };
   if (l.stage === 'cooking') return { key: 'v.cooking', tone: 'tk-chip--warn', icon: 'pot' };
