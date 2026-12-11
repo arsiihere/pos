@@ -3,14 +3,21 @@ import { DomainError } from '@pos/domain';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import sjson from 'secure-json-parse';
 import type pg from 'pg';
+import { OWNER_DAY_SCHEMA_VERSION, type OwnerDay } from '@pos/domain';
+import { ownerDayHash } from '@pos/domain/hash';
+import { OwnerDaySchemaV1 } from '@pos/events';
+import { TenantScopedRepository, type TenantContext } from '../../db/tenant-scoped-repository.js';
 import type { Clock } from '../../lib/clock.js';
+import { inTransaction } from '../../lib/idempotency.js';
 import type { CloudTestHooks } from '../../server.js';
 import {
   OWNER_DAYS_BODY_LIMIT,
   OWNER_DAYS_CONTENT_TYPE,
   OWNER_DAYS_DECODED_LIMIT,
   OwnerDaysPushBody,
+  OwnerDaysPushDoc,
   type OwnerDaysPushResponse,
+  type OwnerDocResult,
 } from './schemas.js';
 
 // 07 v0.9.2 §6.2, §7.3 (Y-1): POST /v1/sync/owner-days in its own plugin scope. The key guard runs in onRequest (a bad
@@ -31,7 +38,7 @@ export function registerOwnerDaysIngest(app: FastifyInstance, deps: { pool: pg.P
         if (request.tenant === undefined) throw new DomainError('BRANCH_API_KEY_INVALID');
         const parsed = OwnerDaysPushBody.safeParse(request.body);
         if (!parsed.success) throw new DomainError('VALIDATION_FAILED', { field: 'body' });
-        return { data: { status: 'ok', results: [] } };
+        return { data: await ingestOwnerDays(deps.pool, deps.clock, request.tenant, parsed.data) };
       },
     );
   });
@@ -52,4 +59,131 @@ export function decodeOwnerDays(raw: Buffer): unknown {
   } catch {
     throw new DomainError('VALIDATION_FAILED', { field: 'body' });
   }
+}
+
+interface AcceptedRow {
+  business_day_id: string;
+  business_date: string;
+  open_seq: number;
+  schema_version: number;
+  doc: OwnerDay;
+  doc_hash: string;
+  built_seq: number;
+  as_of: number;
+}
+interface Accepted {
+  index: number;
+  row: AcceptedRow;
+}
+
+/** §6.2: each doc on its own. A doc that fails gets its rejected result; the others still store (R7). */
+export function checkOwnerDoc(entry: unknown, branchId: string): { ok: true; doc: AcceptedRow } | { ok: false; result: OwnerDocResult } {
+  const wrapper = OwnerDaysPushDoc.safeParse(entry);
+  const id = wrapper.success ? wrapper.data.business_day_id : null;
+  const reject = (code: 'DOC_BRANCH_MISMATCH' | 'DOC_INVALID' | 'DOC_SCHEMA_UNSUPPORTED') =>
+    ({ ok: false, result: { business_day_id: id, result: 'rejected', code } }) as const;
+  if (!wrapper.success) return reject('DOC_INVALID');
+  if (wrapper.data.schema_version > OWNER_DAY_SCHEMA_VERSION) return reject('DOC_SCHEMA_UNSUPPORTED');
+  const parsed = OwnerDaySchemaV1.safeParse(wrapper.data.doc);
+  if (!parsed.success) return reject('DOC_INVALID');
+  const doc = parsed.data as OwnerDay;
+  if (doc.meta.branch_id !== branchId) return reject('DOC_BRANCH_MISMATCH');
+  if (doc.meta.business_day_id !== wrapper.data.business_day_id || doc.schema_version !== wrapper.data.schema_version) {
+    return reject('DOC_INVALID');
+  }
+  return {
+    ok: true,
+    doc: {
+      business_day_id: doc.meta.business_day_id,
+      business_date: doc.meta.business_date,
+      open_seq: doc.meta.open_seq,
+      schema_version: doc.schema_version,
+      doc,
+      doc_hash: ownerDayHash(doc), // §6.2: the cloud computes its own hash for the store rule
+      built_seq: wrapper.data.built_seq,
+      as_of: wrapper.data.as_of,
+    },
+  };
+}
+
+// §6.2 processing, one transaction, 3 statements (lock/create, upsert, sync update); a reset_required answer is 1.
+export async function ingestOwnerDays(
+  pool: pg.Pool,
+  clock: Clock,
+  tenant: TenantContext,
+  push: OwnerDaysPushBody,
+): Promise<OwnerDaysPushResponse['data']> {
+  const branchId = tenant.branchIds[0]!;
+  const results: Array<OwnerDocResult | undefined> = [];
+  const accepted: Accepted[] = [];
+  const seen = new Set<string>();
+  push.docs.forEach((entry, index) => {
+    const checked = checkOwnerDoc(entry, branchId);
+    if (!checked.ok) {
+      results[index] = checked.result;
+    } else if (seen.has(checked.doc.business_day_id)) {
+      // one row can't be upserted twice in one statement: the first entry wins, a repeat is invalid
+      results[index] = { business_day_id: checked.doc.business_day_id, result: 'rejected', code: 'DOC_INVALID' };
+    } else {
+      seen.add(checked.doc.business_day_id);
+      accepted.push({ index, row: checked.doc });
+    }
+  });
+  const now = clock.branchNow();
+  return inTransaction(pool, async (client) => {
+    const repo = new TenantScopedRepository(tenant, client);
+    // 1. lock or create the branch's sync row (ON CONFLICT DO UPDATE takes the row lock: ingests of one branch serialise)
+    const [locked] = await repo.query<{ generation: number }>(
+      `INSERT INTO branch_owner_sync (tenant_id, branch_id) SELECT $1, $3 WHERE $3 = ANY($2)
+       ON CONFLICT (tenant_id, branch_id) DO UPDATE SET generation = branch_owner_sync.generation
+       RETURNING generation`,
+      [branchId],
+    );
+    if (locked === undefined) throw new DomainError('BRANCH_API_KEY_INVALID');
+    // 2. a hub behind the cloud's generation must reset first; nothing is stored
+    if (push.generation < locked.generation) return { status: 'reset_required', results: [] };
+    // 3. one upsert with the store rule; `prior` reads the rows as they were before it (same snapshot)
+    const rows = await repo.query<{ business_day_id: string; stored: boolean; prior_hash: string | null }>(
+      `WITH input AS (
+         SELECT * FROM jsonb_to_recordset($4::jsonb) AS x(
+           business_day_id TEXT, business_date TEXT, open_seq BIGINT, schema_version INT, doc JSONB, doc_hash TEXT,
+           built_seq BIGINT, as_of BIGINT)
+       ), prior AS (
+         SELECT o.business_day_id, o.doc_hash FROM owner_days o JOIN input i USING (business_day_id)
+          WHERE o.tenant_id = $1 AND o.branch_id = ANY($2) AND o.branch_id = $3
+       ), up AS (
+         INSERT INTO owner_days (tenant_id, branch_id, business_day_id, business_date, open_seq, generation, schema_version,
+                                 doc, doc_hash, built_seq, as_of, received_at)
+         SELECT $1, $3, i.business_day_id, i.business_date, i.open_seq, $5, i.schema_version, i.doc, i.doc_hash, i.built_seq,
+                i.as_of, $6
+           FROM input i WHERE $3 = ANY($2)
+         ON CONFLICT (tenant_id, branch_id, business_day_id) DO UPDATE SET
+           business_date = excluded.business_date, open_seq = excluded.open_seq, generation = excluded.generation,
+           schema_version = excluded.schema_version, doc = excluded.doc, doc_hash = excluded.doc_hash,
+           built_seq = excluded.built_seq, as_of = excluded.as_of, received_at = excluded.received_at
+         WHERE excluded.generation > owner_days.generation
+            OR (excluded.generation = owner_days.generation AND excluded.built_seq > owner_days.built_seq)
+            OR (excluded.generation = owner_days.generation AND excluded.built_seq = owner_days.built_seq
+                AND excluded.doc_hash <> owner_days.doc_hash)
+         RETURNING business_day_id
+       )
+       SELECT i.business_day_id, (u.business_day_id IS NOT NULL) AS stored, p.doc_hash AS prior_hash
+         FROM input i LEFT JOIN up u USING (business_day_id) LEFT JOIN prior p USING (business_day_id)`,
+      [branchId, JSON.stringify(accepted.map((a) => a.row)), push.generation, now],
+    );
+    const byId = new Map(rows.map((r) => [r.business_day_id, r]));
+    for (const { index, row } of accepted) {
+      const r = byId.get(row.business_day_id)!;
+      const result = r.stored ? 'stored' : r.prior_hash === row.doc_hash ? 'unchanged' : 'stale';
+      results[index] = { business_day_id: row.business_day_id, result };
+    }
+    // 4. freshness for heartbeats too; GREATEST so a restored cloud never hands out a generation twice (C-12)
+    await repo.query(
+      `UPDATE branch_owner_sync SET last_push_at = $4, last_hub_time = $5, open_business_day_id = $6, open_as_of = $7,
+              generation = GREATEST(generation, $8)
+        WHERE tenant_id = $1 AND branch_id = ANY($2) AND branch_id = $3`,
+      [branchId, now, push.hub_time, push.open_business_day_id, push.open_as_of, push.generation],
+    );
+    return { status: 'ok', results: results as OwnerDocResult[] };
+  });
 }
