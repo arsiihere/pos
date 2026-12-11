@@ -20,25 +20,31 @@ The owner chose direction C on 12 Dec. The reason: v1 had the right information,
 - **Urdu:** right to left in Noto Nastaliq. Numbers, times, names and charts stay left to right inside `.l` / `.n` (isolated). The Urdu frames are taller because Nastaliq needs more line height.
 
 ## Tokens
-C needs a small set of new tokens. They go in the `ov-` layer, and the existing Pulse tokens are reused where they exist. White label stays: a skin sets these.
+The `--ov-*` tokens are defined in **`packages/ui-kit/components/pulse-07-owner.css`**, each from a Pulse theme token in `tokens.css`. This is an owner rule (12 Dec):
+- No raw colour is allowed in that file; `apps/client/src/features/owner-view/css-tokens.test.ts` checks it.
+- So another restaurant's `--brand-*` values, or `data-theme="dark"`, restyle the owner view with no layout or token edit.
+- The hex values in the C frames are drawing values only. In the default Pulse brand, the code resolves close to them; another brand resolves to its own colours.
 
-| Token (new unless noted) | Day | Night | Used for |
+| Token | Defined from | C drawing value (day) | Used for |
 |---|---|---|---|
-| `--ov-page` | #F1EEEA | #110E0C | page background |
-| `--ov-card` | #FFFFFF | #1C1714 | cards, pills |
-| `--ov-ink` | #1F1A17 | #F3ECE3 | text, active tab |
-| `--ov-muted` | #6F6862 | #A99D91 | secondary text |
-| `--ov-tile` | #F4F1ED | #2A231E | neutral icon tile, inline buttons |
-| `--ov-line` | #F1EEEA | #2A231E | row separators |
-| `--pulse-maroon` (existing) | #6E140E | #6E140E | hero |
-| `--pulse-saffron` (existing) | #F4A321 | #F4A321 | primary action, delta chip, today line |
-| `--ov-leak-hero` | #231C18 | #2A1F1A | Leakage hero, Yesterday card |
-| `--ov-urgent-bg` / `--ov-urgent` | #FCE8E3 / #B3261E | #3A1A14 / #FF8C7A | urgent rows, "above usual" leakage |
-| `--ov-good-bg` / `--ov-good` | #E4F3EB / #1F7A50 | #10291C / #82E8B9 | exact, all clear, up |
-| `--ov-radius-card` / `--ov-radius-hero` | 26px / 28px | | |
-| `--ov-font` | 'Plus Jakarta Sans' (ur: 'Noto Nastaliq Urdu' first) | | needs adding to `packages/ui-kit/fonts` |
+| `--ov-page` | `var(--surface-sunken)` | #F1EEEA | page background |
+| `--ov-card` | `var(--surface-raised)` | #FFFFFF | cards, pills |
+| `--ov-tile` | `var(--surface-sunken)` | #F4F1ED | neutral icon tile, inline buttons |
+| `--ov-line` | `var(--line)` | #F1EEEA | row separators |
+| `--ov-ink` / `--ov-muted` | `var(--ink)` / `var(--ink-muted)` | #1F1A17 / #6F6862 | text |
+| `--ov-hero` / `--ov-on-hero` / `--ov-on-hero-muted` | `var(--chrome)` / `var(--on-chrome)` / `var(--on-chrome-muted)` | #6E140E / #FFF4E8 / #F1CFC0 | the big-number hero |
+| `--ov-accent` / `--ov-on-accent` | `var(--action)` / `var(--on-action)` | #F4A321 / #3A0E07 | delta chip, today's line, primary action |
+| `--ov-usual-line` | `var(--on-chrome-muted)` | #F1CFC0 | dashed usual line |
+| `--ov-leak-hero` / `--ov-on-leak-hero` | `color-mix(in oklab, var(--chrome-deep) 45%, var(--ink))` / `var(--surface-raised)` (dark: `color-mix(in oklab, var(--chrome) 35%, var(--surface-raised))` / `var(--ink)`) | #231C18 / #F6EEE6 | Leakage hero, Yesterday card |
+| `--ov-urgent` / `--ov-urgent-bg` | `var(--danger)` / `var(--danger-tint)` | #B3261E / #FCE8E3 | urgent rows |
+| `--ov-good` / `--ov-good-bg` | `var(--ok)` / `var(--ok-tint)` | #1F7A50 / #E4F3EB | exact, all clear, up |
+| `--ov-landed-bg` / `--ov-landed-edge` | `var(--warn-tint)` / `var(--action)` | #FFF3D9 / #F4A321 | the row a Needs-your-eye tap lands on |
+| `--ov-radius-card` / `--ov-radius-hero` | `var(--radius-xl)` / `calc(var(--radius-xl) + 2px)` | 26 / 28 px | |
+| `--ov-shadow-card` / `--ov-shadow-hero` | `var(--shadow-raise)` / brand-tinted shadow (dark: `var(--shadow-pop)`) | | |
 
-Contrast (measured): muted text on white 5.5:1; night muted on night card 6.7:1; hero sub-text on maroon 8.2:1; #3A0E07 on saffron 8.1:1; urgent red on its tile 5.5:1. Saffron is never used as text on white.
+Night (the C night frames) is `data-theme="dark"`: the same tokens, resolved from Pulse's dark values.
+
+**Font:** the C frames draw Plus Jakarta Sans and Noto Nastaliq Urdu. Batch 6 adds the font files to `packages/ui-kit/fonts` (SIGNOFF), then gives the layer an `--ov-font` stack. A font isn't a colour, so the test doesn't cover it.
 
 ## Frames in C
 Every screen and state of the v1 hand-off is now drawn in C:

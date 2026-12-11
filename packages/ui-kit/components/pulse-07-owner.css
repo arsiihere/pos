@@ -1,0 +1,51 @@
+/* 07 Owner View — the ov- layer. Loaded after tokens.css and components/bundle.css by the owner and admin-owner
+   entries (07 §8).
+
+   Owner rule, 2026-12-12 (design sign-off, direction C): every --ov-* token is defined from a Pulse theme token in
+   tokens.css, never a raw colour, so another restaurant's --brand-* values, or data-theme="dark", restyle the owner
+   view with no layout or token edit. The C frames' inline hex values (docs/design/handoff/07-owner-view/design-c/)
+   are drawing values only. apps/client/src/features/owner-view/css-tokens.test.ts holds this file to it.
+
+   Batch 6 adds the component rules (from the hand-off's design/pulse-07-owner.css, restyled to direction C) below
+   the tokens. */
+
+/* ---------- tokens (direction C), per theme so they resolve inside a themed subtree ---------- */
+:root, [data-theme="light"], [data-theme="dark"] {
+  /* surfaces */
+  --ov-page: var(--surface-sunken);                 /* page behind the cards */
+  --ov-card: var(--surface-raised);                 /* cards, pills, header buttons */
+  --ov-tile: var(--surface-sunken);                 /* neutral icon tile, inline buttons */
+  --ov-line: var(--line);                           /* row separators */
+  /* text */
+  --ov-ink: var(--ink);
+  --ov-muted: var(--ink-muted);
+  /* the hero (big number) */
+  --ov-hero: var(--chrome);
+  --ov-on-hero: var(--on-chrome);
+  --ov-on-hero-muted: var(--on-chrome-muted);
+  --ov-accent: var(--action);                       /* delta chip, today's line, primary action */
+  --ov-on-accent: var(--on-action);
+  --ov-usual-line: var(--on-chrome-muted);          /* dashed usual line on the hero */
+  /* Leakage hero: a deep tone of the brand, so Leakage reads apart from Sales */
+  --ov-leak-hero: color-mix(in oklab, var(--chrome-deep) 45%, var(--ink));
+  --ov-on-leak-hero: var(--surface-raised);
+  /* status */
+  --ov-urgent: var(--danger);
+  --ov-urgent-bg: var(--danger-tint);
+  --ov-good: var(--ok);
+  --ov-good-bg: var(--ok-tint);
+  --ov-landed-bg: var(--warn-tint);                 /* the row a Needs-your-eye tap lands on */
+  --ov-landed-edge: var(--action);
+  /* shape */
+  --ov-radius-card: var(--radius-xl);
+  --ov-radius-hero: calc(var(--radius-xl) + 2px);
+  --ov-shadow-card: var(--shadow-raise);
+  --ov-shadow-hero: 0 18px 40px color-mix(in oklab, var(--chrome) 20%, transparent);
+}
+
+/* dark: --ink is light here, so the Leakage hero mixes the brand into the raised surface instead */
+[data-theme="dark"] {
+  --ov-leak-hero: color-mix(in oklab, var(--chrome) 35%, var(--surface-raised));
+  --ov-on-leak-hero: var(--ink);
+  --ov-shadow-hero: var(--shadow-pop);
+}

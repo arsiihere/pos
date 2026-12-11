@@ -163,11 +163,22 @@ Until batch 5, the cloud is a local fake HTTP server (a test helper in `apps/hub
 
 ## Batch 6 — cloud reads, All branches, client screens (§6.3, §8; T19, T20, T22, T23)
 
+**Screens come from direction C** (`docs/design/handoff/07-owner-view/design-c/`, signed off 2026-12-12, commit 588a037).
+- A size or state drawn only in v1 is built from the same C parts (MAPPING.md).
+- Spec 07 v0.9.2 wins over any frame.
+- The desk's labels and Urdu strings are kept as the hand-off uses them.
+
+**Colour rule (owner 2026-12-12):**
+- Every `--ov-*` token in `packages/ui-kit/components/pulse-07-owner.css` is defined from a Pulse theme token in `tokens.css` (`var(--…)`), never a raw colour. Another brand's `--brand-*` values, or `data-theme="dark"`, then restyle the owner view with no layout or token edit.
+- The C frames' inline hex values are drawing values only.
+- The token block and its guard `apps/client/src/features/owner-view/css-tokens.test.ts` are already in. That test checks for no hex, no colour function and no named colour, and that every `--ov-*` value resolves to a `tokens.css` var.
+- Task 6.3 adds the component rules below the tokens, and the test must stay green.
+
 | # | Task | Files | Failing test first | Spec | Pins |
 |---|---|---|---|---|---|
 | 6.1 | **Cloud reads** `days`, `home`, `sales`, `leaks` (owner JWT; `assertBranchAllowed` before any statement; visibility from 5.4; compose `now` = `last_hub_time + (cloud now − last_push_at)`). | `apps/cloud/src/modules/owner-view/reads.ts` | `reads.int.test.ts` (T19): a disallowed branch → refused with 0 statements; pins days **1**, others **2**. `same-output.int.test.ts` (T20): the same docs, names, `now` and `earlier_hub` give equal hub and cloud JSON. | §6.3, R5, N-4 | 1 / 2 |
 | 6.2 | **`branches`:** one card per allowed branch (Sales vs usual, Total leakage, the Needs-your-eye count, E15′ "Not live") plus the combined total. No ranking. | `reads.ts` | T22: cards plus total; one branch offline; one with no history. = **2**. | §6.3, D22 | 2 |
-| 6.3 | **Shared screens, Home tab:** the header (session picker with "Day 2", "As of", sync state, the earlier-hub chip); KPIs with deltas; Needs your eye; sales so far vs usual; the splits; a re-read every 60 s while visible; en / ur, RTL, kit parts. | `apps/client/src/features/owner-view/` | Component tests (T23): the Home states (building, not enough history, offline, earlier hub), the session picker, RTL. | §8 Tabs, UX rules | — |
+| 6.3 | **Shared screens, Home tab:** the header (session picker with "Day 2", "As of", sync state, the earlier-hub chip); KPIs with deltas; Needs your eye; sales so far vs usual; the splits; a re-read every 60 s while visible; en / ur, RTL, kit parts. | `apps/client/src/features/owner-view/`, `packages/ui-kit/components/pulse-07-owner.css` (component rules below the C tokens) | Component tests (T23): the Home states (building, not enough history, offline, earlier hub), the session picker, RTL. `css-tokens.test.ts` stays green (no raw colour in the layer). | §8 Tabs, UX rules | — |
 | 6.4 | **Sales and Leakage tabs:** range chips (≤ 31), hours or dates vs the baseline, payment methods and staff, tax by class, the items table with its §3.3 help text, categories; leak cards with drill-down to evidence, cash per shift, payments to check, waste. | same | Component tests: the drill-down, "Other", "Void value (not on the Z)", "—" with a reason. | §8, §3.3, §3.4 | — |
 | 6.5 | **Adapters and routing:** `hubOwnerApi` in the `admin-owner` entry; `cloudOwnerApi` in the owner app; one branch → Dashboard; several → All branches → Dashboard; the branch picker kept for the config pages. | `apps/client/src/{admin-owner entry, features/owner}` | T23: both adapters against recorded responses; `build-output` has no `cloudOwnerApi` / JWT code in the hub bundle. | §8 layout / owner app | — |
 

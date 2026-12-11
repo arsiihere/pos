@@ -4,6 +4,7 @@ Plan: `07-owner-view-plan.md`. Spec: `docs/specs/07_Owner_View_Spec_v0.9.2.md` (
 
 > **Status (newest first):**
 > - 2026-12-12: batch 2 (tasks 2.1–2.5) built: `readOwnerInputs` (reads 0–13 on `ownerReadDb`, one snapshot) and `foldOwnerDay` (money, clock-hour buckets, items = Food cost, leakage, cash, waste, live). Build pins closed 12 / open 21. Open: G-6, G-7 (defaults built, owner to confirm).
+> - 2026-12-12: design hand-off signed off (direction C, `588a037`; SIGNOFF `66f972dd`). Batch 6 colour rule: `pulse-07-owner.css` with the `--ov-*` tokens from `tokens.css` vars only, guarded by `css-tokens.test.ts`.
 > - 2026-12-12: spec **v0.9.2** (`81dc0be5`) merged in with the design hand-off (`f461a4fa`). Batch 1 amended in place: 0044 `last_ok_at`; OwnerDay `utc_offset_ms`, void `after_print*`, open-bill `ref` / `due_minor`, `fiscal.acked`, `seating:` refs. Plan updated (v0.9.2 table).
 > - 2026-12-11: batch 1b (tasks 1.6–1.10) built: Foundation v1.19 + `PAYLOAD_TOO_LARGE`, hub migration 0044 + `ownerReadDb`, `OwnerDaySchemaV1` + hash, `OwnerSyncReset` + audit action, README row 07 + this board.
 > - 2026-12-11: batch 1a (tasks 1.1–1.5) built and pushed: 05 patch (§4.3 all rows, ZReportIssued schema rows, T27), 08 `foodCostDayFrom`.
