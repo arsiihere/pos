@@ -54,7 +54,7 @@ export interface PassCardProps {
   utcOffsetMs: number;
   /** the socket is up; every button is off when not */
   up: boolean;
-  /** P3: the Ready band and the card's messages; ⚠️ 03b v1.0.35 KQ21-15: in a reserved slot under the footer */
+  /** P3: the Ready band and the card's messages; ⚠️ 03b v1.0.40 KQ23-15: in the reserved status strip above the footer */
   band?: ReactNode;
   /** P3: Ready to serve / Hand over, in the footer before the slot actions */
   buttons?: ReactNode[];
@@ -79,7 +79,7 @@ export interface PassCardProps {
   state?: ReadinessState;
   /** ⚠️ v1.0.17: every order of the bag (03c Reprint for each); absent = the card's order */
   orders?: readonly string[];
-  /** ⚠️ v1.0.17 (QA design audit): the one Due pill, under the header */
+  /** ⚠️ v1.0.17 (QA design audit): the one Due pill; ⚠️ v1.0.40 KQ23-15: in the reserved status strip (it arrives late) */
   due?: ReactNode;
 }
 
@@ -235,7 +235,6 @@ export function PassCard({ order, stations, pointId, utcOffsetMs, up, band, butt
           </span>
         )}
       </div>
-      {due !== null && <div className="pc__duerow">{due}</div>}
       {note !== null && (
         <div className="pc__on">
           <svg className="ico" viewBox="0 0 24 24" aria-hidden="true">
@@ -280,24 +279,27 @@ export function PassCard({ order, stations, pointId, utcOffsetMs, up, band, butt
         ]}
         {total > FOLD_AFTER && <div className="pc__more">{fill(t('pass.more_lines'), { n: String(total - SHOWN) })}</div>}
       </div>
-      {footer && (
-        <div className={buttons.length <= 1 ? 'pc__f pc__f--1' : 'pc__f'}>
-          {buttons}
-          {slot.map((a) => (
-            <button key={a.key} type="button" className="btn rp" disabled={!up} onClick={() => sameKey(a.key).forEach((x, n) => run(`${a.key}:${n}`, x))}>
-              <svg className="ico" viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M7 9V3.5h10V9" />
-                <rect x="3.5" y="9" width="17" height="8" rx="2" />
-                <path d="M7 14.5h10V21H7z" />
-              </svg>
-              {a.label}
-            </button>
-          ))}
-        </div>
-      )}
-      {/* ⚠️ 03b v1.0.35 KQ21-15 (QA21-15): the Ready band and the card's notes in a slot UNDER the buttons — a line that
-          appears never moves its card's buttons (another card's: the tap hold) */}
-      <div className="pc__slot">{band}</div>
+      {/* ⚠️ 03b v1.0.40 KQ23-15 (QA21-15): ONE reserved status strip of fixed height between the lines and the buttons —
+          the Due pill and Ask a manager, the Ready band with its Undo, the hand-over row, "Tap Start first", "Not
+          collected"; several at once scroll inside it; it never adds height (the card's height is the screen's one) */}
+      <div className="pc__slot" data-slot="">
+        {due !== null && <div className="pc__duerow">{due}</div>}
+        {band}
+      </div>
+      {/* ⚠️ KQ23-15: the footer is always drawn (empty when there is no button), so nothing above it ever moves */}
+      <div className={footer ? (buttons.length <= 1 ? 'pc__f pc__f--1' : 'pc__f') : 'pc__f pc__f--none'}>
+        {buttons}
+        {slot.map((a) => (
+          <button key={a.key} type="button" className="btn rp" disabled={!up} onClick={() => sameKey(a.key).forEach((x, n) => run(`${a.key}:${n}`, x))}>
+            <svg className="ico" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M7 9V3.5h10V9" />
+              <rect x="3.5" y="9" width="17" height="8" rx="2" />
+              <path d="M7 14.5h10V21H7z" />
+            </svg>
+            {a.label}
+          </button>
+        ))}
+      </div>
     </article>
   );
 }

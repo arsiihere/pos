@@ -509,12 +509,13 @@ function reachedItemIds(config: BranchConfig, payload: Pick<SubmitInput, 'lines'
 }
 
 // §3.3: 02a's current seating_orders (P-1c) joined to 02b's own order_lines; 1 statement.
+// ⚠️ 02b v1.0.60 DN-B79 (02a v1.1.31 DN-96 (5), QA23-9): a line closed by a return (`served_refunded`) never counts as served
 export function seatingHasServedFood(db: Database.Database, seating_id: string): boolean {
   const row = db
     .prepare(
       `SELECT EXISTS (
          SELECT 1 FROM seating_orders so JOIN order_lines ol ON ol.order_id = so.order_id
-          WHERE so.seating_id = ? AND ol.is_food = 1 AND ol.served_at IS NOT NULL
+          WHERE so.seating_id = ? AND ol.is_food = 1 AND ol.served_at IS NOT NULL AND ol.served_refunded = 0
        ) AS served`,
     )
     .get(seating_id) as { served: number };

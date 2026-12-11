@@ -88,13 +88,14 @@ function show(shell: Shell) {
 }
 
 // 02b-tk C3-4: the order-type filter chips are a view control (no command), on whatever the socket or the grant
-const actions = () => m.buttons().filter((b) => b.closest('.pfilter') === null);
+// ⚠️ 03b v1.0.40 KQ23-15: so is Tidy (the dock's lay-out button); the banners sit in the bottom dock, not above the grid
+const actions = () => m.buttons().filter((b) => b.closest('.pfilter') === null && !b.hasAttribute('data-tidy'));
 
 describe('[03b §8] Pass states', () => {
   it('[03b §8] socket down → offline banner, every button off, cards stay', () => {
     const s = setup({ online: false });
     show(s.shell);
-    const bar = m.container.querySelector('main.pass > .warnbar');
+    const bar = m.container.querySelector('main.pass .pdock .warnbar');
     expect(bar?.getAttribute('role')).toBe('status');
     expect(bar?.textContent).toBe('No connection to the hub — reconnecting…Buttons are off; taps are not saved');
     expect(m.container.querySelectorAll('article.pc')).toHaveLength(1);
@@ -106,7 +107,7 @@ describe('[03b §8] Pass states', () => {
   it('[03b §3.9] signed-in person without run-pass → read-only banner, no buttons', () => {
     const s = setup({ runPass: false });
     show(s.shell);
-    expect(m.container.querySelector('main.pass > .ro[role="status"]')?.textContent).toBe('You can see the Pass but not run it. Ask a manager.');
+    expect(m.container.querySelector('main.pass .pdock .ro[role="status"]')?.textContent).toBe('You can see the Pass but not run it. Ask a manager.');
     expect(m.container.querySelectorAll('article.pc')).toHaveLength(1);
     expect(actions()).toHaveLength(0);
     expect(m.container.querySelector('.warnbar')).toBeNull();
@@ -118,7 +119,7 @@ describe('[03b §8] Pass states', () => {
     m.click(m.button('Ready to serve'));
     await flush();
     expect(s.sent).toEqual(['MarkReadyToServe']);
-    expect(m.container.querySelector('main.pass > .msg.c-danger[role="alert"]')?.textContent).toBe('This Pass point is archived. Ask a manager to set up this tablet again.');
+    expect(m.container.querySelector('main.pass .pdock .msg.c-danger[role="alert"]')?.textContent).toBe('This Pass point is archived. Ask a manager to set up this tablet again.');
     expect(m.container.querySelectorAll('article.pc')).toHaveLength(1);
     expect(actions()).toHaveLength(0);
     // a new catch-up (the tablet bound again, or the point back) clears it
@@ -150,7 +151,7 @@ describe('[03b §8] Pass states', () => {
       expect(m.buttons().some((b) => b.textContent === 'Reprint')).toBe(true);
       m.click(m.button('Ready to serve'));
       await flush();
-      expect(m.container.querySelector('main.pass > .msg.c-danger')).not.toBeNull();
+      expect(m.container.querySelector('main.pass .pdock .msg.c-danger')).not.toBeNull();
       expect(m.container.querySelectorAll('section.tko article.kl')).toHaveLength(1);
       expect(m.buttons().some((b) => b.textContent === 'Reprint')).toBe(false);
     } finally {

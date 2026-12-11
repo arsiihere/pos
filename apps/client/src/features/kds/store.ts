@@ -76,6 +76,8 @@ export interface RefundedNote {
   identifier: LineDetail['identifier'] | null;
   item_name: string | null;
   units: number | null;
+  /** ⚠️ 03b v1.0.40 KQ23-5 (QA23-5): the line was Done when it was refunded — "don't serve · set aside", not "don't cook" */
+  done: boolean;
 }
 
 export interface KdsStoreImpl extends KdsStore {
@@ -309,7 +311,7 @@ export function createKdsStore(deps: { stationId: string; now: () => number }): 
         if (p['reason'] === 'refunded') {
           for (const id of ids.filter(held)) {
             const d = details.get(id) ?? rowOf(id)?.detail ?? null;
-            refunded.push({ order_item_id: id, identifier: d?.identifier ?? null, item_name: d?.item_name ?? null, units: d?.units ?? null });
+            refunded.push({ order_item_id: id, identifier: d?.identifier ?? null, item_name: d?.item_name ?? null, units: d?.units ?? null, done: rowOf(id)?.stage === 'done' });
           }
         }
         return remove(ids);

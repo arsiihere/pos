@@ -5,7 +5,7 @@ import type { LineView, SeatingLine } from '../contracts';
 import { MONEY_DIR, money } from '../money';
 import { useLinePendingVoid } from '../../../voids/pending';
 import { VIco } from '../../../voids/icons';
-import { isServed, isWeightPending, lineBadges, lineStage, optionsText, stageText, type HeldRound } from './stage';
+import { isServedToGuest, isWeightPending, lineBadges, lineStage, optionsText, stageText, type HeldRound } from './stage';
 
 // 02b v1.0.11 §8 Table view (frames TableView, OrderView, Stages): one order line `.ol` — units, name, the plain
 // options line (Q-7), the kitchen note in quotes, the stage pill, badges, the billed amount. A selected line opens its
@@ -83,9 +83,10 @@ export function LineRow({ line, mode, utcOffsetMs, selected = false, onSelect, c
         )}
         {weight !== null && <span dir="auto">{weight}</span>}
         {mode === 'served' && line.line_kind !== 'deal_part' && (
-          <span className={`bdg ${isServed(line) ? 'c-ok' : 'c-mute'}`}>
-            <Ico name={isServed(line) ? 'check' : 'clock'} />
-            {isServed(line) ? t('orders.served') : t('orders.not_served')}
+          // ⚠️ 02a v1.1.31 DN-95 (QA23-9): a refunded dish reads "Refunded", never "Served"
+          <span className={`bdg ${isServedToGuest(line) ? 'c-ok' : 'c-mute'}`}>
+            <Ico name={isServedToGuest(line) ? 'check' : line.refunded === true ? 'undo' : 'clock'} />
+            {isServedToGuest(line) ? t('orders.served') : line.refunded === true ? t('stage.refunded') : t('orders.not_served')}
           </span>
         )}
         {badges.map((b) => (

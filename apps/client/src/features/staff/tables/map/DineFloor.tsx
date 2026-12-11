@@ -159,7 +159,8 @@ export function DineFloor({ alertRows, onNewOrder, map, selected }: DineFloorPro
   const lateOf = (tiles: readonly MapTile[]): ReadonlyMap<string, number | null> => lateOfTiles(tiles, nowMs); // ⚠️ 02a v1.1.17 DN-35: live
   const needsOf = (tiles: readonly MapTile[]) =>
     needsYou({ tiles, staffId, role, everyone: filter === 'all', nowMs, late: lateOf(tiles), calls: callsOf(alertRows, tiles), approvals: role === 'manager' ? approvalsOf(alertRows, tiles) : [] });
-  const items = needsOf(scope);
+  // ⚠️ 01d v1.3.36 QA23-3: a waiting approval this person answers here says "Tap to answer" (shell.answerHere)
+  const items = needsOf(scope).map((i) => (i.kind === 'approval' && i.alert_id !== undefined && shell.answerHere?.can(i.alert_id) === true ? { ...i, answerable: true } : i));
   const sections = floorSections(map, { floor_id: selected, filter, staffId, state, nowMs });
   // ⚠️ 02a v1.1.17 DN-41 (QA2 D2-31): the header counts the tables I hold (not the ones only assigned to me)
   const mine = staffId === null ? 0 : scope.filter((x) => x.holder?.staff_id === staffId).length;
@@ -181,7 +182,11 @@ export function DineFloor({ alertRows, onNewOrder, map, selected }: DineFloorPro
     }
     navigate(withFloor(tableHref(tile.table_id, tile.seating_id), selected));
   };
-  const openItem = (item: NeedsItem) => navigate(withFloor(tableHref(item.table_id, item.seating_id), selected));
+  const openItem = (item: NeedsItem) => {
+    navigate(withFloor(tableHref(item.table_id, item.seating_id), selected));
+    // ⚠️ 01d v1.3.36 QA23-3: a waiting approval on the approver's own device opens its Approve / Reject over the sheet
+    if (item.kind === 'approval' && item.alert_id !== undefined) shell.answerHere?.open(item.alert_id);
+  };
 
   const floorButton = (floor_id: string | null, name: string, count: number, alerts: number) => (
     <button key={floor_id ?? 'all'} type="button" className={selected === floor_id ? 'is-sel' : ''} aria-pressed={selected === floor_id} onClick={() => navigate(floorHref(floor_id))}>

@@ -132,6 +132,8 @@ export interface FlowsData {
   discountReasons(): Array<{ code: string; label: string }>;
   /** ⚠️ 05 v1.0.57 P9 (R6-11): the hub's real new cash total (the asked discount REPLACING the bill's); absent = a fixture without it */
   discountPreview?(ref: BillRef, d: { kind: 'amount' | 'percent'; value: number }): Promise<HubResult<{ total_minor: number }>>;
+  /** ⚠️ 05 v1.0.86 QA23-2: the hub's quote of an equal split (SetSplits' own); absent = a fixture / an older shell without it */
+  splitPreview?(ref: BillRef, n: number): Promise<HubResult<{ shares: Array<{ split_no: number; cash_minor: number; digital_minor: number }> }>>;
   /** G-18 "Show bill on customer screen" (no 05a row yet) */
   /** G-18: a bill on the customer screen — no 05a message yet; absent = the desk does not offer it */
   showBillOnScreen?: (bill_id: string) => void;

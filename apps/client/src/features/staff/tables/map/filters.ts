@@ -211,6 +211,10 @@ export interface NeedsItem {
   at?: number | null;
   /** ⚠️ DN-G18: approval — the request's kind (void / comp / discount); information only */
   approval?: ApprovalKind;
+  /** ⚠️ 01d v1.3.36 QA23-3: approval — the request's alert (its Approve / Reject on the approver's own device) */
+  alert_id?: string;
+  /** ⚠️ 01d v1.3.36 QA23-3: approval — this person answers it on this device (shell.answerHere) */
+  answerable?: boolean;
 }
 
 /** ⚠️ 02a v1.1.14 DN-G18: the waiting approvals "Floor now" lists as information (answered on the manager's own device). */
@@ -327,7 +331,7 @@ export function needsYou(o: {
     for (const a of o.approvals ?? []) {
       const t = o.tiles.find((x) => x.table_id === a.table_id);
       if (t !== undefined && !t.archived) {
-        items.push({ key: `approval:${a.alert_id}`, kind: 'approval', table_id: t.table_id, seating_id: t.seating_id, name: tileName(t), minutes: minutesSince(a.raised_at, o.nowMs), who: a.requester, approval: a.kind });
+        items.push({ key: `approval:${a.alert_id}`, kind: 'approval', table_id: t.table_id, seating_id: t.seating_id, name: tileName(t), minutes: minutesSince(a.raised_at, o.nowMs), who: a.requester, approval: a.kind, alert_id: a.alert_id });
       }
     }
   }

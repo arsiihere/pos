@@ -259,8 +259,22 @@ export function paidOn(bill: DeskBill): number {
   return (s?.payments ?? []).reduce((a, p) => a + (p.direction === 'in' ? p.amount_minor : -p.amount_minor), 0);
 }
 
-/** the lines' units, for "15 items" (returned units struck off, 05 v1.0.41 DB-12 / DB-25: frame ReopenGiveBack "14 items") */
-export const itemCount = (bill: DeskBill) => bill.lines.reduce((a, l) => a + l.units - (l.returned_units ?? 0), 0);
+/** the lines' units, for "15 items" (returned units struck off, 05 v1.0.41 DB-12 / DB-25: frame ReopenGiveBack "14 items")
+ *  ⚠️ 05 v1.0.86 QA23-6: each line by `unitsLeft` — never below 0 ("0 items" with Halwa Puri still on T7's bill) */
+export const itemCount = (bill: Pick<DeskBill, 'lines' | 'splits'>, receipts: readonly DeskSplit[] = receiptsOf(bill)) => bill.lines.reduce((a, l) => a + unitsLeft(receipts, l), 0);
+
+/**
+ * ⚠️ 05 v1.0.86 QA23-6: THE units of a bill line still on the bill — the header's count and the line's strike-through
+ * both read it. A line one receipt carries (or none yet): its units less those returned, never below 0. A line an equal
+ * / amount split bills on every receipt (each its share, v1.0.81 QA21-1): its units while any receipt still has its
+ * share, else 0 (both halves of T7's one Paye back → 0, never 1 − 2). `receipts`: the bill's receipts (`receiptsOf`; the
+ * desk column passes the paid bill's own, its bill being the split bill folded into one).
+ */
+export function unitsLeft(receipts: readonly DeskSplit[], l: { order_item_id: string; units: number; returned_units?: number | null }): number {
+  const on = receipts.filter((s) => (s.invoice?.lines ?? []).some((y) => y.order_item_id === l.order_item_id));
+  if (on.length > 1) return on.some((s) => (receiptLeft(s, l.order_item_id) ?? 0) > 0) ? l.units : 0;
+  return Math.max(0, l.units - (l.returned_units ?? 0));
+}
 
 /** DB-3: the effective reference rule of a mode — card default ^[A-Z0-9]{6}$ */
 export function referenceOk(mode: PaymentModeRow, ref: string): boolean {

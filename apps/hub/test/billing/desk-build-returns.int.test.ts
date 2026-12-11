@@ -428,14 +428,15 @@ describe('[05 v1.0.80 QA19-21] a whole-bill return counts under Full refunds', (
     expect(x.full_refunds).toEqual({ count: 1, value_minor: credit });
   });
 
-  it('a bill returned in three steps: counted once, when the last unit comes back, at the three credits', async () => {
+  // ⚠️ Changed by 05 v1.0.86 (QA23-7): a bill emptied in steps (item returns, then the rest) is no Full refund
+  it('[05 v1.0.86 QA23-7] a bill returned in three steps (the last one "Whole bill"): never a Full refund — item returns came first', async () => {
     await start();
     const b = await closedT7();
     ok(await refund({ return_id: (await approvedReturn(b.invoice_id, [{ order_item_id: b.lines.roti, units: 1 }])).return_id }));
     ok(await refund({ return_id: (await approvedReturn(b.invoice_id, [{ order_item_id: b.lines.paye, units: 1 }, { order_item_id: b.lines.roti, units: 1 }])).return_id }));
     expect((await xOf()).full_refunds).toEqual({ count: 0, value_minor: 0 });
     ok(await refund({ return_id: (await approvedReturn(b.invoice_id, 'all', 'quality')).return_id }));
-    expect((await xOf()).full_refunds).toEqual({ count: 1, value_minor: 30_700 + 198_900 + 432_700 });
+    expect((await xOf()).full_refunds).toEqual({ count: 0, value_minor: 0 });
   });
 });
 

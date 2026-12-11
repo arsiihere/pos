@@ -215,7 +215,7 @@ describe('[03b §3.4] Pass screen cards', () => {
     const first = m.container.querySelector('article.pc')!;
     expect(first.querySelectorAll('.pl')).toHaveLength(7);
     expect(first.querySelector('.pc__more')?.textContent).toBe('+5 more lines');
-    expect(m.container.querySelector('.pcards')?.className).toBe('pcards');
+    expect(m.container.querySelector('.pcards')?.className).toBe('pcards pcards--fixed'); // ⚠️ 03b v1.0.40 KQ23-15
     expect(m.container.querySelector('.pstrip')?.className).toBe('pstrip');
     m.unmount();
 
@@ -226,7 +226,7 @@ describe('[03b §3.4] Pass screen cards', () => {
         <PassScreen />
       </ShellContext.Provider>,
     );
-    expect(m.container.querySelector('.pcards')?.className).toBe('pcards pcards--1');
+    expect(m.container.querySelector('.pcards')?.className).toBe('pcards pcards--1 pcards--fixed'); // ⚠️ 03b v1.0.40 KQ23-15
     expect(m.container.querySelector('.pstrip')?.className).toBe('pstrip pstrip--wrap');
     m.unmount();
 

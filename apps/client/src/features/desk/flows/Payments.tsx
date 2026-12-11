@@ -1,3 +1,4 @@
+import { clearTypedBoxSelection, typedBoxSelected } from '../typed-box';
 import { useEffect, useRef, useState } from 'react';
 import { t } from '../../../i18n';
 import { fill } from '../../../i18n/en';
@@ -86,6 +87,15 @@ export function FixCodeDialog({ payment, waitingMin, busy, onClose, onAsk, onWit
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (waitingMin !== null) return;
+      // ⚠️ 05 v1.0.86 QA21-33: Ctrl+A selects this box only (the desk's handler does it); a selected box starts afresh
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (typedBoxSelected('fixcode') && (e.key === 'Backspace' || (e.key.length === 1 && /[0-9a-z]/i.test(e.key)))) {
+        clearTypedBoxSelection();
+        junkAt.current = null;
+        setJunk(false);
+        setCode(e.key === 'Backspace' ? '' : e.key.toUpperCase());
+        return;
+      }
       if (e.key === 'Backspace') {
         junkAt.current = null; // QA6-24: a person's key ends a refused burst
         if (code.length <= 1) setJunk(false);
@@ -144,7 +154,9 @@ export function FixCodeDialog({ payment, waitingMin, busy, onClose, onAsk, onWit
           <span>
             <Ico n="card" />
           </span>
-          <b dir="ltr">{code}</b>
+          <b dir="ltr" data-typed-box="fixcode">
+            {code}
+          </b>
           <span className="cur" />
         </div>
         {junk && (

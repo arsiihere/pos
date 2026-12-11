@@ -353,6 +353,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'kds.done_early_time': '{elapsed} / {cook}',
   // 03b v1.0.29 KQ14-1 (QA14-14): a refunded bill's unserved lines
   'kds.refunded': 'رقم واپس · نہ پکائیں',
+  'kds.refunded_set_aside': 'رقم واپس · پیش نہ کریں · الگ رکھیں', // ⚠️ 03b v1.0.40 KQ23-5 (QA23-5)
   'kds.refunded_lines': '{lines}',
   'kds.refunded_ok': 'ٹھیک ہے',
   // ⚠️ 03b v1.0.28 KQ13-4 (QA13-4)
@@ -556,6 +557,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'alerts.nav.test': 'ٹیسٹ الرٹ',
   'alerts.today': 'آج',
   'alerts.today_business': 'کاروباری دن · {date}', // ⚠️ 05 v1.0.83 QA21-F2b
+  'alerts.today_business_closed': 'کاروباری دن · {date} · بند', // ⚠️ 05 v1.0.86 QA23-4
   'requests.can_answer': 'آپ جواب دے سکتے ہیں',
   'requests.fyi': 'آپ کی اطلاع کے لیے',
   'answer.item': 'آئٹم',
@@ -1967,6 +1969,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'pass.handed_to_customer': 'گاہک کو دے دیا', // not in strings-table.md; Urdu to confirm
   'pass.take_payment_first': 'پہلے پیسے لیں', // not in strings-table.md; Urdu to confirm
   'pass.other_items_not_ready': 'اس آرڈر کی باقی چیزیں ابھی تیار نہیں', // not in strings-table.md; Urdu to confirm
+  'pass.tidy': 'ترتیب دیں', // ⚠️ 03b v1.0.40 KQ23-15; Urdu to confirm
+  'pass.tidy_n': 'ترتیب دیں · {n}',
   'pass.handed_undo': '{identifier} گاہک کو دے دیا · واپس کریں', // not in strings-table.md; Urdu to confirm
   'pass.offline_counter': 'آف لائن — کاؤنٹر پر حوالے کریں', // not in strings-table.md; Urdu to confirm
   'pass.pickup_at': '{time} پر لینا ہے — کاؤنٹر پر \'گاہک آ گیا\' استعمال کریں', // not in strings-table.md; Urdu to confirm
@@ -2877,6 +2881,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.ny.comp_wait': 'مفت کی منظوری منتظر · {name}',
   'dn.ny.discount_wait': 'رعایت منتظر · {name}',
   'dn.ny.approve_own': 'مینیجر اپنے فون پر جواب دیں گے',
+  'dn.ny.approve_here': 'جواب دینے کے لیے ٹیپ کریں', // ⚠️ 01d v1.3.36 QA23-3
   'dn.z.count': '{n} میزیں · {f} خالی',
   'dn.ny.title': 'آپ کی ضرورت',
   'dn.ny.floor': 'فلور ابھی',
@@ -2935,6 +2940,15 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.prom.drinks_k': 'کاؤنٹر پر تیار',
   'dn.prom.ready_k': 'کھانا پاس پر تیار',
   'dn.prom.ready': '{n} ڈشیں',
+  // ⚠️ 02a v1.1.31 DN-94 (QA23-1 / QA23-9): the box's other places, each with its own dishes
+  'dn.rd.refunded_n': '{n} کی رقم واپس', // ⚠️ 02a v1.1.31 DN-95 (QA23-9): a round header's refunded dishes
+  // ⚠️ 02a v1.1.31 DN-96 (QA23-1 with QA16-2): the dishes still at the Pass, each served on purpose
+  'dn.prom.at_pass_k': 'پاس پر تیار',
+  'dn.prom.dish': '{n} × {name}',
+  'dn.prom.took': 'پیش کر دیا (میں لے گیا)',
+  'dn.prom.took_label': 'پیش کیا {n} × {name} · {c}',
+  'dn.prom.row_with_you': 'آپ کے پاس · {names}',
+  'dn.prom.row_counter': 'کاؤنٹر پر تیار · {names}',
   'dn.prom.ready_s': 'ابھی لے جائیں۔',
   'dn.prom.part_s': 'یہ ابھی لے جائیں۔ باقی ابھی پک رہا ہے۔',
   // ⚠️ 02a v1.1.17 DN-33 (QA2 D2-15): the 5 s hold — not yet the counter's

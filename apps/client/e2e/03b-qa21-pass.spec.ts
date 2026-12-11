@@ -136,7 +136,11 @@ test('[03b v1.0.35 KQ21-15] Start, Done and Ready to serve never move under the 
     if (b.w === a.w) expect({ k, x: b.x }).toEqual({ k, x: a.x });
   }
   // the button now at Ready to serve's point (if any) starts where Ready to serve started: nothing half-under the finger
-  const atReady = Object.entries(afterReady).filter(([k, b]) => k.startsWith('T4 · ') && Math.abs(b.y - Math.round(readyAt.y)) > 1 && Math.abs(b.y - Math.round(readyAt.y)) < readyAt.height);
+  // ⚠️ 03b v1.0.40 KQ23-15: "under the finger" = overlapping Ready to serve's box (the Ready band's Undo now sits in the
+  // reserved strip right above it, never over it; the old distance check counted a button above as "under")
+  const top = Math.round(readyAt.y);
+  const bottom = Math.round(readyAt.y + readyAt.height);
+  const atReady = Object.entries(afterReady).filter(([k, b]) => k.startsWith('T4 · ') && Math.abs(b.y - top) > 1 && b.y < bottom && b.y + b.h > top);
   expect(atReady, 'no button shifted partly under the finger').toEqual([]);
   const headAfter = (await card.locator('.pc__n').boundingBox())!;
   expect(Math.abs(headAfter.y - head.y)).toBeLessThanOrEqual(1);

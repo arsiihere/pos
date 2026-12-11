@@ -246,6 +246,14 @@ describe('[03b §3.3] KDS store', () => {
     expect(store.snapshot().refunded).toBeUndefined();
   });
 
+  // ⚠️ 03b v1.0.40 KQ23-5 (QA23-5): a Done row (in its undo window) returned → named done (set aside)
+  it('[03b v1.0.40 KQ23-5] a refunded row that was Done is named done; one not started is not', () => {
+    const { store } = setup(10_000);
+    store.apply(catchUp(body({ now: [nowLine('A', { stage: 'done' }), nowLine('B')] })));
+    store.apply(ev('ItemServed', { order_item_ids: ['A', 'B'], source: 'estimated', reason: 'refunded' }));
+    expect(store.snapshot().refunded!.map((n) => [n.order_item_id, n.done])).toEqual([['A', true], ['B', false]]);
+  });
+
   it('[03b §3.3] station frames: day, lanes, volume, has_printer and archived follow without a reconnect', () => {
     const { store } = setup();
     store.apply(catchUp(body({ day_open: false, lanes: { lanes_on: 2, lane_count: 2 } })));
