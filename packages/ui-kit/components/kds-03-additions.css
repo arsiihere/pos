@@ -272,3 +272,99 @@
 .pc .pl .stg { min-width: 86px; justify-content: center; }
 /* ⚠️ 03b v1.0.35 KQ21-15: Start's empty slot once the line is cooking (Done keeps its place) */
 .pc .pl__ib--gap { display: inline-block; flex: none; visibility: hidden; pointer-events: none; }
+
+/* ⚠️ 03b v1.0.40 KQ23-15 (QA21-15, failed a third time in QA23; lead ruling 12 Dec; replaces the tap hold of v1.0.33 –
+   v1.0.39 and v1.0.36's "no fixed height on the Pass card"): during service a card's slot and height never change
+   because of a tap or an event.
+   (1) One card height per screen: `fixedCardHeight` (features/kds/fixed-grid.ts) writes --card-h / --card-gap on the
+       grid (`.pcards--fixed`, `.kcards--fixed`): 6 Pass cards at 1280 × 800, 9 KDS cards at 1920.
+   (2) Inside a Pass card: a fixed header, the lines scroll, ONE reserved status strip (Due, Ready · Undo, the hand-over
+       row, notes), a footer always drawn; a line's action box has one width, its ask is an overlay, its chips one row.
+       A KDS card's content scrolls in `.kl__body`; actions and the hint strip stay at its foot.
+   (6) Nothing outside the grid pushes it: the Pass's bottom dock (reserved), the KDS dock over the Next column, the
+       Coming up strip keeps its row. */
+.pcards--fixed { grid-auto-rows: var(--card-h, auto); gap: var(--card-gap, 12px); align-items: stretch; }
+.pcards--fixed > .pc { height: auto; min-height: 0; overflow: hidden; }
+.pcards--fixed > .pc > .pc__h { flex: none; height: 56px; overflow: hidden; align-items: center; }
+.pcards--fixed > .pc .pc__t { max-height: 44px; overflow: hidden; }
+.pcards--fixed > .pc .pc__ms { flex-wrap: nowrap; overflow: hidden; }
+.pcards--fixed > .pc > .pc__on { flex: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pcards--fixed > .pc > .pc__on > span { overflow: hidden; text-overflow: ellipsis; }
+.pcards--fixed > .pc > .pc__ls { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.pcards--fixed > .pc > .pc__ls > * { flex: none; } /* the lines keep their height and scroll; they never squeeze into each other */
+.pcards--fixed > .pc > .pc__slot { flex: none; height: 48px; overflow-y: auto; overscroll-behavior: contain; gap: 4px; padding: 2px 8px; box-sizing: border-box; }
+.pcards--fixed > .pc > .pc__slot > * { flex: none; margin: 0; min-height: 44px; box-sizing: border-box; }
+.pcards--fixed > .pc > .pc__slot > .pc__msg { padding: 4px 10px; white-space: nowrap; overflow: hidden; }
+.pcards--fixed > .pc > .pc__slot > .pc__msg > span { overflow: hidden; text-overflow: ellipsis; }
+.pcards--fixed > .pc > .pc__slot > .pc__rdy { padding: 0 4px 0 10px; white-space: nowrap; overflow: hidden; }
+.pcards--fixed > .pc > .pc__slot > .pc__rdy > span:not(.t) { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.pcards--fixed > .pc > .pc__slot > .pc__rdy .btn { min-height: 40px; height: 40px; flex: none; }
+.pcards--fixed > .pc > .pc__slot > .pc__duerow { padding: 0; align-items: center; }
+.pcards--fixed > .pc > .pc__f { flex: none; height: 72px; box-sizing: border-box; overflow: hidden; margin-top: 0; }
+.pcards--fixed > .pc > .pc__f > .btn { max-height: 56px; }
+/* a Pass line: the name and ONE fixed action box (Start · Done, ⌀ · Done, Undo across), the chips on one row under it */
+.pc .pl { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "t a" "r r"; row-gap: 2px; }
+.pc .pl > .pl__t { grid-area: t; }
+.pc .pl > .pl__acts { grid-area: a; position: relative; display: flex; justify-content: flex-start; width: 92px; height: 44px; }
+.pc .pl > .row { grid-area: r; flex-wrap: nowrap; justify-content: flex-start; overflow: hidden; min-width: 0; height: 26px; align-items: center; }
+.pc .pl > .row > .stg { margin-inline-start: auto; flex: none; }
+.pc .pl > .row > :not(.stg) { flex: none; }
+.pc .pl__acts > .pl__ia { display: flex; gap: 4px; width: 100%; justify-content: flex-start; }
+.pc .pl__acts .pl__ib.btn--undo { width: 100%; justify-content: center; }
+/* the early ask ("Done already? Tap again") covers the box and the name beside it; it moves nothing */
+.pc .pl__acts .pl__ib.btn--confirm { position: absolute; top: 0; inset-inline-end: 0; z-index: 2; width: max-content; max-width: 240px; min-width: 92px; height: 44px; min-height: 44px; padding: 0 10px; white-space: nowrap; overflow: hidden; }
+.pc .pl__acts .pl__ib.btn--confirm .btn__ask { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* the gaps keep the slot of a card that left (untouchable) */
+.pcards--fixed > .pc--gap, .kcards--fixed > .kl--gap { height: auto; }
+/* the takeover section: one fixed height, its rows scroll; a section that ended keeps its place until the grid compacts */
+.pscroll > .tko { height: 300px; max-height: none; }
+.pscroll > .tko--gone { visibility: hidden; pointer-events: none; }
+.tko .kcards--fixed { grid-auto-rows: var(--card-h, auto); gap: var(--card-gap, 12px); align-items: stretch; align-self: stretch; overflow-y: auto; }
+/* the Pass's bottom dock: reserved (fixed height), Offline / read-only / archived / Refunded / the undo bar, and Tidy */
+.pass { position: relative; }
+.pdock { flex: none; display: flex; align-items: center; gap: 8px; height: 52px; min-height: 52px; }
+.pdock__items { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; gap: 6px; overflow-y: auto; overscroll-behavior: contain; }
+.pdock__items > * { flex: none; min-height: 52px; height: 52px; box-sizing: border-box; margin: 0; }
+.pdock .warnbar { border-radius: 14px; font-size: 14px; overflow: hidden; white-space: nowrap; }
+.pdock .kbn { min-height: 52px; padding: 0 8px 0 14px; gap: 12px; font-size: 15px; border-radius: 14px; }
+.pdock .kbn .btn { min-height: 44px; flex: none; }
+.pdock .pass-undo { position: static; transform: none; align-self: stretch; display: flex; align-items: center; }
+.pdock__tidy { flex: none; min-height: 48px; padding: 0 16px; font-size: 15px; font-weight: 750; }
+.rfn { align-items: center; }
+.rfn__g { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.rfn__r { display: flex; gap: 10px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rfn__r > span { overflow: hidden; text-overflow: ellipsis; font-weight: 650; }
+/* the shell's own warn bars (session replaced, app update…) sit over the Pass's dock, never above the cards */
+.pu:has(main.pass) .staff__warn { position: fixed; inset-inline: 14px 160px; bottom: 12px; z-index: 6; padding: 0; }
+/* the KDS: the Now grid at the screen's one card height; the card's content scrolls, its actions stay at its foot */
+/* the KDS fills the screen while its grid shows, so the card area (and so the card height) is the screen's, never the
+   content's; more cards than rows scroll inside the Now grid */
+.pu.kds:has(main.kgrid) { height: 100vh; height: 100dvh; overflow: hidden; }
+.pu.kds:has(main.kgrid) > .col { min-height: 0; }
+.kcards--fixed { flex: 1 1 0; grid-auto-rows: var(--card-h, auto); gap: var(--card-gap, 16px); align-items: stretch; align-content: start; overflow-y: auto; overscroll-behavior: contain; }
+.kcards--fixed > .kl { min-height: 0; overflow: hidden; }
+.kl__body { display: flex; flex-direction: column; gap: 10px; flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.kl__body > * { flex: none; }
+/* the fixed KDS card at 3 rows on 1080 (264 px): a compact top (the identifier and its chips on one row, a 64 px ring),
+   64 px buttons, the 36 px hint strip (fixed: a hint never moves the buttons) — the item name and one options line show; more scrolls in the body */
+.kcards--fixed > .kl { padding: 12px 16px; gap: 8px; }
+.kcards--fixed > .kl .kl__top { align-items: center; }
+.kcards--fixed > .kl .kl__id { flex-direction: row; align-items: center; flex-wrap: wrap; gap: 4px 10px; }
+.kcards--fixed > .kl .ktm .ring { width: 64px; height: 64px; }
+.kcards--fixed > .kl .ktm .ring b { font-size: 18px; }
+.kcards--fixed > .kl .ktm .ring small { font-size: 11px; margin-top: 1px; }
+.kcards--fixed > .kl .kl__acts .btn { min-height: 64px; }
+.kcards--fixed > .kl .kl__slot { height: 36px; min-height: 36px; overflow-y: auto; overscroll-behavior: contain; }
+.kl > .kl__acts, .kl > .kl__slot { flex: none; }
+.ksec__h .ktidy { min-height: 44px; padding: 0 16px; font-size: 16px; font-weight: 750; }
+/* the KDS dock: over the top of the Next column (no buttons there but Give me more at its foot) */
+.kgrid { position: relative; }
+.kdock { position: absolute; top: 18px; inset-inline-end: 24px; width: var(--knx-w, 440px); z-index: 4; display: flex; flex-direction: column; gap: 10px; pointer-events: none; }
+.kdock:empty { display: none; }
+.kdock > * { pointer-events: auto; }
+.kdock .kbn { min-height: 56px; padding: 8px 16px; font-size: 18px; flex-wrap: wrap; }
+.kdock .kbn small { font-size: 15px; }
+.krow--dock { flex-direction: column; gap: 10px; padding: 0; }
+.krow--dock .lockp__r--kds { min-height: 56px; font-size: 18px; }
+.krow--dock .kbn--sound { flex: none; font-size: 18px; }
+.pscroll > .tko > .tko__b { flex: 1 1 0; min-height: 0; }

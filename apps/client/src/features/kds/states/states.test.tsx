@@ -138,6 +138,8 @@ describe('[03b §3.3] KDS screen states', () => {
     expect(m.container.querySelector('.kbar .st')?.textContent).toBe('Lanes: 2 of 2 on');
     expect(m.container.querySelector('.kbar .live')?.textContent).toBe('Live');
     // ⚠️ 03b v1.0.23 KQ1-6 (D1-45): Next only; the one line here is a Now row, so no strip (was: 'Coming up2Naan')
-    expect(m.container.querySelector('.kcu')).toBeNull();
+    // ⚠️ 03b v1.0.40 KQ23-15: the strip keeps its row (empty, hidden from readers) so the grid never moves when chips come
+    expect(m.container.querySelector('.kcu')?.textContent).toBe('');
+    expect(m.container.querySelector('.kcu')?.getAttribute('aria-hidden')).toBe('true');
   });
 });

@@ -86,7 +86,8 @@ function Harness({ api, v, nowMs, mode = 'two_tap' }: { api: KdsApi; v: KdsView;
 
 let m: Mounted;
 afterEach(() => m?.unmount());
-const cards = () => [...m.container.querySelectorAll<HTMLElement>('.kcards .kl')];
+// ⚠️ 03b v1.0.40 KQ23-15: an empty slot (a row that left or merged) is no card
+const cards = () => [...m.container.querySelectorAll<HTMLElement>('.kcards .kl:not(.kl--gap)')];
 const itemText = (el: Element) => el.querySelector('.kl__it')?.textContent;
 const card = (id: string) => m.container.querySelector(`.kcards [data-id="${id}"]`)!;
 
