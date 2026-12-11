@@ -202,6 +202,9 @@ export function trailRow(e: AuditEntryView): TrailRow | null {
     // ⚠️ 05 v1.0.56 L4 (S3 restored): one's own one-tap removal reads "Removed by Sana (own payment)", never a reason
     // ⚠️ 05 v1.0.81 QA21-31: petty cash out / in read their category ("Supplies"; the reason was blank)
     reason: (pk === 'out' || pk === 'in') && (e.category_name ?? '') !== '' ? [e.category_name, e.note_text ?? null].filter((x) => x != null && x !== '').join(' · ') : e.action === 'held_removed' ? t('audit.action.held_removed') : kind === 'diff' && e.difference != null ? differenceText(e.difference) : kind === 'not_received' && (e.after_close === true || (e.note_text ?? '') !== '') ? notReceivedText(e, shared) : e.action === 'payment_removed' && e.reason === 'own_payment' ? fill(t('billing.pay_remove.own_row'), { name: e.actor_name ?? '—' }) : key !== null && Object.hasOwn(DESK_STRINGS, key) ? key : alias !== null ? alias : shared !== null && Object.hasOwn(en, shared) ? shared : (e.reason ?? ''),
+    // ⚠️ 05 v1.0.86 QA23-8: the typed note of every request row (a return's "Guest left"), after its reason — the rows
+    // whose reason already reads it (petty out / in, a difference, a Not received mark) keep their own text
+    ...((e.note_text ?? '') !== '' && pk !== 'out' && pk !== 'in' && kind !== 'diff' && kind !== 'not_received' ? { note: e.note_text! } : {}),
     asked: { name: e.actor_name ?? '—', device: e.device_name ?? null },
     approved: e.approver_staff_id === null || e.approver_staff_id === e.actor_staff_id ? null : { name: e.approver_name ?? '—', device: null },
     ...(on === undefined ? {} : { on }),
