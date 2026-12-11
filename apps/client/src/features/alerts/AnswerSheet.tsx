@@ -207,9 +207,16 @@ export function AnswerSheet({
   // 04 v1.0.4 §8: a void approve refused because the line was served meanwhile: Approve off, Reject stays
   const [served, setServed] = useState(false);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => {
-    if (closeTimer.current !== null) clearTimeout(closeTimer.current);
-  }, []);
+  // ⚠️ 01d v1.3.37 QA24-3: a sheet closed (Escape, a tap outside, another request opened) before its answer came back
+  // is gone: the late outcome sets no close timer and closes nothing — never the request sheet open by then
+  const gone = useRef(false);
+  useEffect(
+    () => () => {
+      gone.current = true;
+      if (closeTimer.current !== null) clearTimeout(closeTimer.current);
+    },
+    [],
+  );
 
   const { yes, no } = decisionsOf(row);
   const money = row.needs_pin === 'always';
@@ -230,6 +237,7 @@ export function AnswerSheet({
   };
 
   function settle(outcome: AnswerOutcome, decision: Decision, where: Step['k']): void {
+    if (gone.current) return;
     if (outcome.ok) {
       setStep({ k: 'done', decision });
       closeTimer.current = setTimeout(onClose, DONE_MS);
