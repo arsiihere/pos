@@ -15,6 +15,7 @@ import type { BillOrderType } from '../commands/ensure-bill.js';
 import { hubBilling } from '../defaults.js';
 import { modeNames } from './bill.js';
 import { seatingTableIds, SEATING_TABLES_JSON } from '../identifier.js';
+import { CLEANED_TABLES_JSON } from '../bill-identifier.js';
 import { DESK_QUERY_MAX, deskQueryMatches } from './desk-search.js';
 import { deskFieldsOf, deskIdentifier, deskScope, deskVisible, openBillsDetail, phoneLast4 } from './open-bills.js';
 
@@ -36,7 +37,7 @@ const NET_MINOR_SQL = `(COALESCE((SELECT SUM(i.total_minor) FROM invoices i WHER
 
 const DETAILS = `
 SELECT b.bill_id, b.scope, b.seating_id, b.order_type, b.state, b.opened_at, b.closed_at, b.reopen_count,
-       s.primary_table_id, s.holder_staff_id, ${SEATING_TABLES_JSON('b.seating_id')} AS table_ids,
+       s.primary_table_id, s.holder_staff_id, ${SEATING_TABLES_JSON('b.seating_id')} AS table_ids, ${CLEANED_TABLES_JSON('s')} AS cleaned_table_ids,
        COALESCE((SELECT SUM(CASE p.direction WHEN 'in' THEN p.amount_minor ELSE -p.amount_minor END) FROM bill_payments p
                  WHERE p.bill_id = b.bill_id AND p.removed_at IS NULL), 0) AS paid_minor,
        COALESCE((SELECT SUM(i.total_minor) FROM invoices i WHERE i.bill_id = b.bill_id AND i.series = 'sale' AND i.credited_by IS NULL), 0) AS invoiced_minor,
@@ -105,6 +106,8 @@ interface DetailRow {
   holder_staff_id: string | null;
   /** ⚠️ 05 v1.0.44 DB-40: SEATING_TABLES_JSON */
   table_ids: string | null;
+  /** ⚠️ 05 v1.0.83 QA19-30: a cleaned seating's tables (CLEANED_TABLES_JSON) — the Paid row of a merged table after the clean */
+  cleaned_table_ids: string | null;
   paid_minor: number;
   invoiced_minor: number;
   methods: string;
@@ -335,7 +338,7 @@ export function billsToday(ctx: QueryCtx, q: z.infer<typeof BillsTodayQuery>): {
       seating_id: d.seating_id,
       order_id,
       state: d.state === 'closed' ? 'paid' : 'open',
-      identifier: deskIdentifier({ order_type: d.order_type, table_ids: d.primary_table_id === null ? [] : seatingTableIds(d.table_ids, d.primary_table_id), root }, nameOf, day),
+      identifier: deskIdentifier({ order_type: d.order_type, table_ids: d.primary_table_id === null ? [] : seatingTableIds(JSON.parse(d.table_ids ?? '[]').length > 0 ? d.table_ids : d.cleaned_table_ids, d.primary_table_id), root }, nameOf, day),
       order_type: d.order_type,
       table_name,
       token: fields.token,

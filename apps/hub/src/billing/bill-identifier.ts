@@ -7,15 +7,21 @@ import { SEATING_TABLES_JSON, seatingTableIds } from './identifier.js';
 import { deskIdentifier } from './queries/open-bills.js';
 
 /**
+ * ⚠️ 05 v1.0.81 QA21-31 (⚠️ 05 v1.0.83 QA19-30: shared with bills-today): SQL, the tables a CLOSED (cleaned) seating
+ * `s` was cleaned with — its TableCleaned event's `table_ids` as JSON text — else NULL. A correlated read, no statement.
+ */
+export const CLEANED_TABLES_JSON = (s: string): string => `(SELECT json_extract(ev.payload, '$.table_ids') FROM events ev
+        WHERE ${s}.state = 'CLOSED' AND ev.stream_type = 'table' AND ev.stream_id = ${s}.primary_table_id AND ev.event_type = 'TableCleaned'
+          AND json_extract(ev.payload, '$.seating_id') = ${s}.seating_id ORDER BY ev.seq DESC LIMIT 1)`;
+
+/**
  * SQL: the facts of bill `billIdExpr` as one JSON text, or NULL (no such bill): its order type, its seating's tables
  * (SEATING_TABLES_JSON, the primary table when none is listed) and its root order (the first order of its key, for a
  * takeaway / parking bill).
  */
 export const BILL_IDENTIFIER_JSON = (billIdExpr: string): string => `(SELECT json_object('order_type', bi.order_type,
      'primary_table_id', si.primary_table_id, 'table_ids', json(${SEATING_TABLES_JSON('bi.seating_id')}),
-     'cleaned_table_ids', json((SELECT json_extract(ev.payload, '$.table_ids') FROM events ev
-        WHERE si.state = 'CLOSED' AND ev.stream_type = 'table' AND ev.stream_id = si.primary_table_id AND ev.event_type = 'TableCleaned'
-          AND json_extract(ev.payload, '$.seating_id') = si.seating_id ORDER BY ev.seq DESC LIMIT 1)),
+     'cleaned_table_ids', json(${CLEANED_TABLES_JSON('si')}),
      'root', json((SELECT json_object('order_type', r.order_type, 'token', r.token, 'car_number', r.car_number, 'car_type', r.car_type,
                     'business_date', r.business_date)
                   FROM orders r WHERE bi.table_key IS NOT NULL AND r.bill_key = bi.table_key ORDER BY r.placed_at, r.order_id LIMIT 1)))
