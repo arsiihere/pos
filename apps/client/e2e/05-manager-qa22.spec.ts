@@ -105,3 +105,30 @@ test('[01d v1.3.35 QA22-6] a 390×844 phone on the floor: a void approved from i
     await phone.context.close();
   }
 });
+
+// ⚠️ 05 v1.0.84 QA22-8: on a 390 px phone Close the day's side figures (480 px) lay over the checklist (0 px wide); a
+// row's "Carry to tomorrow" was under the card once the same-date title ran to two lines. They now stack under it.
+test('[05 v1.0.84 QA22-8] a 390×844 phone: Close the day\'s side figures sit under the checklist; Carry to tomorrow is free to tap', async ({ browser }) => {
+  const tab = await ui.screenOn(browser, g.baseURL, g.tablet1);
+  const phone = await ui.screenOn(browser, g.baseURL, g.imranPhone, { viewport: { width: 390, height: 844 } });
+  try {
+    await ui.signIn(tab.page, PEOPLE.bilal.name, PEOPLE.bilal.pin);
+    await ui.openTable(tab.page, 'T3', floorOf('T3'));
+    await ui.startRound(tab.page);
+    await ui.addItem(tab.page, 'Raita');
+    await ui.send(tab.page);
+    await ui.signIn(phone.page, PEOPLE.imran.name, PEOPLE.imran.pin, true);
+    await phone.page.evaluate(() => (window.location.hash = '#/day-close'));
+    const side = phone.page.locator('.dk-side .dk-card');
+    await expect(side).toBeVisible({ timeout: 20_000 });
+    const main = await phone.page.locator('.dk-main').boundingBox();
+    const card = await side.boundingBox();
+    expect(main!.width, 'the checklist has the phone\'s width').toBeGreaterThan(300);
+    expect(card!.y, 'the figures sit under the checklist').toBeGreaterThanOrEqual(main!.y + main!.height);
+    // nothing lies over the row's button: a trial click finds it on top
+    await phone.page.getByRole('button', { name: 'Carry to tomorrow' }).first().click({ trial: true, timeout: 5_000 });
+  } finally {
+    await tab.context.close();
+    await phone.context.close();
+  }
+});
