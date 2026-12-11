@@ -13,8 +13,11 @@ const at = (hour: number, minute = 0) => day0 + hour * H + minute * 60_000;
 function report(sales: number, credits: number): ReportDocInput {
   return {
     net_after_credits_minor: sales - credits,
-    sales: { service_charge_minor: 0, taxes: [] },
+    sales: { service_charge_minor: 0, taxes: [], discounts: { count: 0, value_minor: 0, by_reason: [], entries: [] } },
     credits: { value_minor: credits },
+    comps: { value_minor: 0, voided_minor: 0, removals: { count: 0, value_minor: 0 } },
+    reopens: { count: 0, value_minor: 0, entries: [] },
+    shifts: [],
     bills: { count: 0, average_minor: 0 },
     payments_by_mode: [],
     takings_by_taker: [],
@@ -33,6 +36,9 @@ function inputs(invoices: OwnerInvoiceRow[], o: { closed?: boolean } = {}): Owne
     names: { staff: {}, items: {}, stock_items: {}, categories: {}, tables: {}, discount_reasons: {} },
     invoices,
     items: [],
+    audit: [],
+    waste: [],
+    labels: { bills: {}, orders: {} },
   };
 }
 const sale = (bill_id: string, t: number, total: number, order_type: OwnerInvoiceRow['order_type'] = 'dine_in'): OwnerInvoiceRow => ({ series: 'sale', bill_id, issued_at: t, total_minor: total, order_type, unrefunded: false });

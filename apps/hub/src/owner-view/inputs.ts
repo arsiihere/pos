@@ -1,6 +1,19 @@
-import { DISCOUNT_CODE_PATTERN, ID_KEY_PATTERN, type OwnerDay, type OwnerInputs, type OwnerInvoiceRow, type OwnerItem, type OwnerSessionBounds, type ReportDocInput } from '@pos/domain';
+import {
+  DISCOUNT_CODE_PATTERN,
+  ID_KEY_PATTERN,
+  type OwnerAuditRow,
+  type OwnerDay,
+  type OwnerInputs,
+  type OwnerInvoiceRow,
+  type OwnerItem,
+  type OwnerLabelFacts,
+  type OwnerSessionBounds,
+  type OwnerWasteRow,
+  type ReportDocInput,
+} from '@pos/domain';
 import type { BranchConfig } from '@pos/events';
 import type Database from 'better-sqlite3';
+import { CHECK_SHOWED_BEFORE } from '../billing/check-printed.js';
 import { hubBilling } from '../billing/defaults.js';
 import { FOOD_COST_DAY_RETURNS_SQL, foodCostDayFrom, type DayReturnRow, type FoodCostDay } from '../inventory/queries/food-cost.js';
 import { readDayInvoiceLines, readDayLines, readDayOrderEvents } from '../inventory/usage.js';
@@ -39,6 +52,67 @@ SELECT i.series, i.bill_id, i.issued_at, i.total_minor, i.order_type,
   FROM invoices i JOIN fiscal_outbox f ON f.invoice_id = i.invoice_id
  WHERE i.business_date = @business_date AND f.ord > @open_seq AND f.ord < @end_seq
  ORDER BY i.issued_at, i.invoice_id`;
+
+/**
+ * Read 9 (C-3, N-5): the session's audit rows of the 7 listed actions, with the payload's codes (never its note) and the
+ * line's price and item (`order_lines`). A void's `after_print`: a printed check of one of its order's bills (`bill_orders`),
+ * or of its seating's open bill, showed the line before the void (05 `CHECK_SHOWED_BEFORE`). EXISTS, so an order on
+ * two bills stays one row.
+ */
+const AUDIT_SQL = `
+SELECT a.seq, a.action, a.actor_staff_id, a.approver_staff_id, a.order_id, a.table_id, a.subject_id, a.amount_minor, a.recorded_at,
+       json_extract(e.payload, '$.reason_code') AS reason_code, json_extract(e.payload, '$.comp_category') AS comp_category,
+       json_extract(e.payload, '$.consumed_by_kind') AS consumed_by_kind, json_extract(e.payload, '$.refund_minor') AS refund_minor,
+       json_extract(e.payload, '$.units') AS units, json_extract(e.payload, '$.value_minor') AS value_minor,
+       json_extract(e.payload, '$.order_item_id') AS order_item_id, l.unit_price_minor, l.item_id,
+       CASE WHEN a.action = 'item_voided' AND l.order_item_id IS NOT NULL THEN (
+         EXISTS (SELECT 1 FROM bill_orders bo JOIN bills b ON b.bill_id = bo.bill_id
+                  WHERE bo.order_id = a.order_id AND ${CHECK_SHOWED_BEFORE('b', 'l.added_at', 'a.recorded_at')})
+         OR EXISTS (SELECT 1 FROM seating_orders so JOIN bills b ON b.seating_id = so.seating_id
+                     WHERE so.order_id = a.order_id AND b.state <> 'closed' AND ${CHECK_SHOWED_BEFORE('b', 'l.added_at', 'a.recorded_at')}))
+       ELSE 0 END AS after_print
+  FROM audit_entries a JOIN events e ON e.seq = a.seq
+  LEFT JOIN order_lines l ON l.order_item_id = json_extract(e.payload, '$.order_item_id')
+ WHERE a.action IN ('item_voided', 'item_removed', 'order_cancelled', 'line_comped', 'comp_removed', 'bill_items_returned', 'unpaid_handover_approved')
+   AND a.seq > @open_seq AND a.seq < @end_seq
+ ORDER BY a.seq`;
+
+/** Read 11: the session's waste lines (not reversed), with the event's reason (never its note) and the frozen raw cost. */
+const WASTE_SQL = `
+SELECT m.stock_item_id, m.qty_stock_units, m.unit_cost_micro, m.actor_id, json_extract(e.payload, '$.reason') AS reason_code
+  FROM inventory_moves m JOIN events e ON e.event_id = m.event_id
+ WHERE m.business_day_id = @business_day_id AND m.move IN ('waste_raw', 'waste_cooked') AND m.reversed = 0
+ ORDER BY m.seq, m.line_no`;
+
+/**
+ * Read 12 (§7.5): the label facts of the bills and orders the doc names: a bill's seating table, else its first order's
+ * type / token / car type; an order's type / token / car type and its seating's table. Never a plate, a name or a key.
+ */
+const LABELS_SQL = `
+SELECT 'bill' AS k, b.bill_id AS id, b.order_type, s.primary_table_id AS table_id, o.token, o.car_type
+  FROM json_each(@bill_ids) j JOIN bills b ON b.bill_id = j.value
+  LEFT JOIN seatings s ON s.seating_id = b.seating_id
+  LEFT JOIN orders o ON o.order_id = (SELECT bo.order_id FROM bill_orders bo WHERE bo.bill_id = b.bill_id ORDER BY bo.order_id LIMIT 1)
+UNION ALL
+SELECT 'order', o.order_id, o.order_type, s.primary_table_id, o.token, o.car_type
+  FROM json_each(@order_ids) j JOIN orders o ON o.order_id = j.value
+  LEFT JOIN seating_orders so ON so.order_id = o.order_id
+  LEFT JOIN seatings s ON s.seating_id = so.seating_id`;
+
+interface WasteRow {
+  stock_item_id: string;
+  qty_stock_units: number;
+  unit_cost_micro: string | null;
+  actor_id: string;
+  reason_code: string;
+}
+
+/** A waste line's value: qty × the frozen µ-minor unit cost, half up; 0 when it froze none (cooked waste, owner G-7). */
+function wasteValue(w: WasteRow): number {
+  if (w.unit_cost_micro === null || !/^\d+$/.test(w.unit_cost_micro)) return 0;
+  const micro = BigInt(w.qty_stock_units) * BigInt(w.unit_cost_micro);
+  return Number((micro + 500_000n) / 1_000_000n);
+}
 
 interface SessionRow {
   business_day_id: string;
@@ -138,6 +212,18 @@ export async function readOwnerInputs(
     const billIds = [...new Set(invoiceLines.map((l) => l.bill_id))];
     const dayRows = db.prepare(FOOD_COST_DAY_RETURNS_SQL).all({ business_day_id, bill_ids: JSON.stringify(billIds) }) as DayReturnRow[]; // 8
     await yieldNow();
+    const audit = (db.prepare(AUDIT_SQL).all({ open_seq: session.open_seq, end_seq: session.end_seq ?? MAX_SEQ }) as Array<Omit<OwnerAuditRow, 'after_print'> & { after_print: number }>).map((a) => ({ ...a, after_print: a.after_print === 1 })); // 9
+    await yieldNow();
+    const waste: OwnerWasteRow[] = (db.prepare(WASTE_SQL).all({ business_day_id }) as WasteRow[]).map((w) => ({ stock_item_id: w.stock_item_id, reason_code: w.reason_code, value_minor: wasteValue(w), actor_id: w.actor_id })); // 11
+    await yieldNow();
+    const billIds12 = new Set<string>();
+    for (const e of [...report.sales.discounts.entries, ...report.reopens.entries]) if (e.bill_id !== undefined) billIds12.add(e.bill_id);
+    for (const a of audit) if (a.action === 'bill_items_returned' && a.subject_id !== null) billIds12.add(a.subject_id);
+    const orderIds12 = new Set(audit.filter((a) => a.action === 'unpaid_handover_approved' && a.order_id !== null).map((a) => a.order_id!));
+    const labelRows = db.prepare(LABELS_SQL).all({ bill_ids: JSON.stringify([...billIds12]), order_ids: JSON.stringify([...orderIds12]) }) as Array<OwnerLabelFacts & { k: 'bill' | 'order'; id: string }>; // 12
+    const labels = { bills: {} as Record<string, OwnerLabelFacts>, orders: {} as Record<string, OwnerLabelFacts> };
+    for (const { k, id, ...facts } of labelRows) (k === 'bill' ? labels.bills : labels.orders)[id] = facts;
+    await yieldNow();
     const staff = db.prepare('SELECT staff_id, display_name FROM staff_names').all() as Array<{ staff_id: string; display_name: string }>; // 13
     // read 13 is every staff name: a superset of the eaters' (the lookup is by id). A throw → an empty items section (C-16).
     let items: OwnerItem[] = [];
@@ -146,7 +232,7 @@ export async function readOwnerInputs(
     } catch {
       items = [];
     }
-    return { built_seq, inputs: { branch_id: config.branch_id, utc_offset_ms: o.utc_offset_ms, session, report, names: namesOf(config, staff), invoices, items } };
+    return { built_seq, inputs: { branch_id: config.branch_id, utc_offset_ms: o.utc_offset_ms, session, report, names: namesOf(config, staff), invoices, items, audit, waste, labels } };
   } finally {
     db.exec('COMMIT');
   }

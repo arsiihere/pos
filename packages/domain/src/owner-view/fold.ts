@@ -1,5 +1,18 @@
 import type { ReportDocInput } from '../billing/docs.js';
-import { OWNER_DAY_SCHEMA_VERSION, OWNER_HOURS_MAX, OWNER_LEAK_KINDS, type OwnerDay, type OwnerItem, type OwnerLeak, type OwnerLeakKind } from './types.js';
+import {
+  DISCOUNT_CODE_PATTERN,
+  ID_KEY_PATTERN,
+  OWNER_DAY_SCHEMA_VERSION,
+  OWNER_EVIDENCE_MAX,
+  OWNER_HOURS_MAX,
+  REASON_CODE_PATTERN,
+  type OwnerDay,
+  type OwnerEvidence,
+  type OwnerItem,
+  type OwnerLeak,
+  type OwnerShift,
+  type OwnerVoidEvidence,
+} from './types.js';
 
 // 07 v0.9.2 §3.1–§3.5: the pure fold of one day session's reads into its OwnerDay. Report-first (R4): every figure
 // the 05 report holds comes from the report (the Z when closed, the X when open); the other reads add only what the
@@ -42,10 +55,55 @@ export interface OwnerInputs {
   invoices: readonly OwnerInvoiceRow[];
   /** §3.3 (R3, G-5): Food cost's day rows (reads 5–8 through 08 `foodCostDayFrom`), as the doc carries them. */
   items: readonly OwnerItem[];
+  /** Read 9: the session's audit rows of the 7 listed actions (C-3), oldest first. */
+  audit: readonly OwnerAuditRow[];
+  /** Read 11: the session's waste lines, valued by the hub. */
+  waste: readonly OwnerWasteRow[];
+  /** Read 12: what the §7.5 label templates need, by bill and by order id. */
+  labels: { bills: Readonly<Record<string, OwnerLabelFacts>>; orders: Readonly<Record<string, OwnerLabelFacts>> };
 }
 
-const emptyLeak = (): OwnerLeak => ({ value_minor: 0, count: 0, by_requester: {}, by_approver: {}, by_reason: {}, unattributed_minor: 0 });
-const perKind = <T>(f: () => T) => Object.fromEntries(OWNER_LEAK_KINDS.map((k) => [k, f()])) as Record<OwnerLeakKind, T>;
+/** Read 9: one audit row (`audit_entries` columns, the payload's codes, the line's price and item; C-3, N-5). */
+export interface OwnerAuditRow {
+  seq: number;
+  action: 'item_voided' | 'item_removed' | 'order_cancelled' | 'line_comped' | 'comp_removed' | 'bill_items_returned' | 'unpaid_handover_approved';
+  actor_staff_id: string | null;
+  approver_staff_id: string | null;
+  order_id: string | null;
+  table_id: string | null;
+  /** The row's subject (a return's bill). */
+  subject_id: string | null;
+  amount_minor: number | null;
+  recorded_at: number;
+  reason_code: string | null;
+  comp_category: string | null;
+  consumed_by_kind: string | null;
+  refund_minor: number | null;
+  units: number | null;
+  value_minor: number | null;
+  order_item_id: string | null;
+  unit_price_minor: number | null;
+  item_id: string | null;
+  /** A void: a printed check showed the line before the void (`CHECK_SHOWED_BEFORE`, A2). */
+  after_print: boolean;
+}
+
+/** Read 11: one waste line of the session (not reversed), its value in minor units (0 when it froze no cost). */
+export interface OwnerWasteRow {
+  stock_item_id: string;
+  reason_code: string;
+  value_minor: number;
+  actor_id: string;
+}
+
+/** Read 12: the facts of a bill's or an order's §7.5 label (never a plate, a name or a phone). */
+export interface OwnerLabelFacts {
+  order_type: 'dine_in' | 'takeaway' | 'parking' | null;
+  table_id: string | null;
+  token: number | null;
+  car_type: string | null;
+}
+
 const sb = () => ({ sales_minor: 0, bills: 0 });
 
 /** The weekday (0 = Sunday) of a YYYY-MM-DD business date. */
@@ -99,9 +157,212 @@ function timeline(i: OwnerInputs) {
   return { hours, h_over, order_type, unrefunded };
 }
 
+// ------------------------------------------------------------------------------------------------ §3.4 leakage
+
+/** One attributed rupee row of a kind: its splits and, when it has a ref, its evidence row. */
+interface Attributed {
+  value_minor: number;
+  requester_id: string | null;
+  approver_id: string | null;
+  reason_code: string | null;
+  evidence: (OwnerEvidence & { after_print?: boolean }) | null;
+}
+
+const key = (k: string | null | undefined, pattern: RegExp = ID_KEY_PATTERN): string | null => (typeof k === 'string' && k !== '__proto__' && pattern.test(k) ? k : null);
+const add = (rec: Record<string, number>, k: string | null, v: number): void => {
+  if (k !== null) rec[k] = (rec[k] ?? 0) + v;
+};
+
+/**
+ * A kind from its value, count and rows: requester / approver / reason splits over the rows; "Other"
+ * (`unattributed_minor`) = the value no row attributes; the newest 50 evidence rows (newest first).
+ */
+function leakOf(value_minor: number, count: number, rows: readonly Attributed[], reason: RegExp = REASON_CODE_PATTERN, byReason?: Record<string, number>) {
+  const by_requester: Record<string, number> = {};
+  const by_approver: Record<string, number> = {};
+  const by_reason: Record<string, number> = {};
+  let attributed = 0;
+  for (const r of rows) {
+    attributed += r.value_minor;
+    add(by_requester, key(r.requester_id), r.value_minor);
+    add(by_approver, key(r.approver_id), r.value_minor);
+    if (byReason === undefined) add(by_reason, key(r.reason_code, reason), r.value_minor);
+  }
+  for (const [k, v] of Object.entries(byReason ?? {})) add(by_reason, key(k, reason), v);
+  const evidence = rows
+    .map((r) => r.evidence)
+    .filter((e): e is NonNullable<Attributed['evidence']> => e !== null)
+    .sort((a, b) => b.at - a.at)
+    .slice(0, OWNER_EVIDENCE_MAX);
+  return { leak: { value_minor, count, by_requester, by_approver, by_reason, unattributed_minor: value_minor - attributed } satisfies OwnerLeak, evidence };
+}
+
+/** §7.5 label templates only: `Table <name>`, `#<token>`, `Parking <car_type>`, `<item> × <units>`, `<staff> shift`. */
+function labeller(i: OwnerInputs) {
+  const n = i.names;
+  const place = (f: OwnerLabelFacts | undefined, table_id: string | null = null): string => {
+    const table = f?.table_id ?? table_id;
+    if (f?.order_type === 'takeaway') return `#${f.token ?? '—'}`;
+    if (f?.order_type === 'parking') return `Parking ${f.car_type ?? '—'}`;
+    return `Table ${(table === null ? undefined : n.tables[table]) ?? '—'}`;
+  };
+  return {
+    bill: (id: string | null | undefined) => place(id == null ? undefined : i.labels.bills[id]),
+    order: (id: string | null, table_id: string | null) => place(id === null ? undefined : i.labels.orders[id], table_id),
+    line: (item_id: string | null, units: number | null) => `${(item_id === null ? undefined : n.items[item_id]) ?? '—'} × ${units ?? '—'}`,
+    shift: (staff_id: string) => `${n.staff[staff_id] ?? '—'} shift`,
+  };
+}
+
+const refOf = (prefix: string, id: string | null | undefined): string | null => (typeof id === 'string' && /^[0-9A-Za-z_-]{1,64}$/.test(id) ? `${prefix}:${id}` : null);
+
+function leaksOf(i: OwnerInputs) {
+  const r = i.report;
+  const label = labeller(i);
+  const ev = (at: number | undefined, ref: string | null, lbl: string, a: Omit<Attributed, 'evidence'>) =>
+    at === undefined || ref === null ? null : { at, ref, label: lbl, value_minor: a.value_minor, requester_id: key(a.requester_id), approver_id: key(a.approver_id), reason_code: a.reason_code };
+  const att = (a: Omit<Attributed, 'evidence'>, evidence: (a: Omit<Attributed, 'evidence'>) => Attributed['evidence']): Attributed => ({ ...a, evidence: evidence(a) });
+  const rows = (action: OwnerAuditRow['action']) => i.audit.filter((a) => a.action === action);
+
+  // discount: the report's value and count; splits and evidence from its entries (05 patch)
+  const discount = leakOf(
+    r.sales.discounts.value_minor,
+    r.sales.discounts.count,
+    r.sales.discounts.entries.map((e) => att({ value_minor: e.value_minor, requester_id: e.requester_staff_id, approver_id: e.approver_staff_id, reason_code: key(e.reason_code, DISCOUNT_CODE_PATTERN) }, (a) => ev(e.at, refOf('bill', e.bill_id), label.bill(e.bill_id), a))),
+    DISCOUNT_CODE_PATTERN,
+  );
+
+  // comp (A5): comps − removals; a comp_removed cancels the newest earlier line_comped of its line
+  const comped = rows('line_comped');
+  const cancelled = new Set<OwnerAuditRow>();
+  for (const x of rows('comp_removed')) {
+    const hit = comped.filter((c) => c.order_item_id === x.order_item_id && c.seq < x.seq && !cancelled.has(c)).at(-1);
+    if (hit !== undefined) cancelled.add(hit);
+  }
+  const compRows = comped.filter((c) => !cancelled.has(c));
+  const comp = leakOf(
+    r.comps.value_minor - r.comps.removals.value_minor,
+    compRows.length,
+    compRows.map((c) => att({ value_minor: c.amount_minor ?? c.value_minor ?? 0, requester_id: c.actor_staff_id, approver_id: c.approver_staff_id, reason_code: key(c.reason_code, REASON_CODE_PATTERN) }, (a) => ev(c.recorded_at, refOf('line', c.order_item_id), label.line(c.item_id, c.units), a))),
+  );
+
+  // reopen: the report's entries (05 patch)
+  const reopen = leakOf(
+    r.reopens.value_minor,
+    r.reopens.count,
+    r.reopens.entries.map((e) => att({ value_minor: e.value_minor ?? 0, requester_id: e.requester_staff_id, approver_id: e.approver_staff_id, reason_code: key(e.reason_code, REASON_CODE_PATTERN) }, (a) => ev(e.at, refOf('bill', e.bill_id), label.bill(e.bill_id), a))),
+  );
+
+  // return: credits − reopens; reasons from returns_by_reason (no reopen credit in it); people from bill_items_returned
+  const byReason = Object.fromEntries(Object.entries(r.returns_by_reason ?? {}).map(([k, v]) => [k, v.value_minor]));
+  const returned = rows('bill_items_returned');
+  const ret = leakOf(
+    r.credits.value_minor - r.reopens.value_minor,
+    Object.values(r.returns_by_reason ?? {}).reduce((n, v) => n + v.count, 0),
+    returned.map((x) => att({ value_minor: x.amount_minor ?? 0, requester_id: x.actor_staff_id, approver_id: x.approver_staff_id, reason_code: key(x.reason_code, REASON_CODE_PATTERN) }, (a) => ev(x.recorded_at, refOf('bill', x.subject_id), label.bill(x.subject_id), a))),
+    REASON_CODE_PATTERN,
+    byReason,
+  );
+
+  // void (D-1: not on the day report): refund, else units × unit price; A2 after-print over all voids
+  const voided = rows('item_voided').map((v) => ({ v, value: v.refund_minor ?? (v.units ?? 0) * (v.unit_price_minor ?? 0) }));
+  const voidRows = voided.map(({ v, value }) =>
+    att({ value_minor: value, requester_id: v.actor_staff_id, approver_id: v.approver_staff_id, reason_code: key(v.reason_code, REASON_CODE_PATTERN) }, (a) => {
+      const e = ev(v.recorded_at, refOf('line', v.order_item_id), label.line(v.item_id, v.units), a);
+      return e === null ? null : { ...e, after_print: v.after_print };
+    }),
+  );
+  const total = voided.reduce((n, x) => n + x.value, 0);
+  const vd = leakOf(total, voided.length, voidRows);
+  const printed = voided.filter((x) => x.v.after_print);
+  const voidLeak = { ...vd.leak, after_print_count: printed.length, after_print_minor: printed.reduce((n, x) => n + x.value, 0) };
+
+  // unpaid handover: the approved due
+  const handed = rows('unpaid_handover_approved');
+  const unpaid = leakOf(
+    handed.reduce((n, x) => n + (x.amount_minor ?? 0), 0),
+    handed.length,
+    handed.map((x) => att({ value_minor: x.amount_minor ?? 0, requester_id: x.actor_staff_id, approver_id: x.approver_staff_id, reason_code: null }, (a) => ev(x.recorded_at, refOf('order', x.order_id), label.order(x.order_id, x.table_id), a))),
+  );
+
+  // cash short: Σ negative variance of the report's shifts; not received by shift (+ after close)
+  const shiftAt = (sh: ReportDocInput['shifts'][number]) => sh.closed_at ?? sh.opened_at ?? i.session.opened_at;
+  const short = r.shifts.filter((sh) => (sh.variance_minor ?? 0) < 0);
+  const cash_short = leakOf(
+    short.reduce((n, sh) => n - (sh.variance_minor ?? 0), 0),
+    short.length,
+    short.map((sh) => att({ value_minor: -(sh.variance_minor ?? 0), requester_id: sh.staff_id, approver_id: null, reason_code: key(sh.reason_code, REASON_CODE_PATTERN) }, (a) => ev(shiftAt(sh), refOf('shift', sh.shift_id), label.shift(sh.staff_id), a))),
+  );
+  const nrRows: Attributed[] = [];
+  for (const sh of r.shifts) {
+    if ((sh.not_received_minor ?? 0) > 0) nrRows.push(att({ value_minor: sh.not_received_minor ?? 0, requester_id: sh.staff_id, approver_id: null, reason_code: null }, (a) => ev(shiftAt(sh), refOf('shift', sh.shift_id), label.shift(sh.staff_id), a)));
+    for (const ac of sh.after_close ?? []) nrRows.push({ value_minor: ac.amount_minor, requester_id: sh.staff_id, approver_id: ac.by_staff_id ?? null, reason_code: null, evidence: null });
+  }
+  const not_received = leakOf(r.not_received?.amount_minor ?? 0, r.not_received?.count ?? 0, nrRows);
+
+  // waste: read 11's values, by reason (and stock item, in sums.waste)
+  const waste = leakOf(
+    i.waste.reduce((n, w) => n + w.value_minor, 0),
+    i.waste.length,
+    i.waste.map((w) => ({ value_minor: w.value_minor, requester_id: w.actor_id, approver_id: null, reason_code: key(w.reason_code, REASON_CODE_PATTERN), evidence: null })),
+  );
+
+  const leaks = { discount: discount.leak, comp: comp.leak, reopen: reopen.leak, return: ret.leak, void: voidLeak, unpaid_handover: unpaid.leak, cash_short: cash_short.leak, not_received: not_received.leak, waste: waste.leak };
+  const strip = (e: Attributed['evidence'] & object): OwnerEvidence => {
+    const { after_print: _a, ...rest } = e;
+    void _a;
+    return rest;
+  };
+  const evidence = {
+    discount: discount.evidence.map(strip),
+    comp: comp.evidence.map(strip),
+    reopen: reopen.evidence.map(strip),
+    return: ret.evidence.map(strip),
+    void: vd.evidence as OwnerVoidEvidence[],
+    unpaid_handover: unpaid.evidence.map(strip),
+    cash_short: cash_short.evidence.map(strip),
+    not_received: not_received.evidence.map(strip),
+    waste: waste.evidence.map(strip),
+  };
+  return { leaks, evidence };
+}
+
+/** §3.5: per shift from the report's shifts (05 patch `shift_id`, `reason_code`); a shift without an id (an older Z) is left out. */
+function shiftsOf(r: ReportDocInput): OwnerShift[] {
+  return r.shifts.flatMap((sh) =>
+    sh.shift_id === undefined
+      ? []
+      : [
+          {
+            shift_id: sh.shift_id,
+            staff_id: sh.staff_id,
+            opened_at: sh.opened_at ?? null,
+            closed_at: sh.closed_at ?? null,
+            expected_minor: sh.expected_minor,
+            counted_minor: sh.counted_minor,
+            variance_minor: sh.variance_minor,
+            state: sh.signoff_state,
+            reason_code: key(sh.reason_code, REASON_CODE_PATTERN),
+            not_received_minor: (sh.not_received_minor ?? 0) + (sh.after_close ?? []).reduce((n, a) => n + a.amount_minor, 0),
+          },
+        ],
+  );
+}
+
+function wasteOf(rows: readonly OwnerWasteRow[]): OwnerDay['sums']['waste'] {
+  const by_reason: Record<string, number> = {};
+  const by_item: Record<string, number> = {};
+  for (const w of rows) {
+    add(by_reason, key(w.reason_code, REASON_CODE_PATTERN), w.value_minor);
+    add(by_item, key(w.stock_item_id), w.value_minor);
+  }
+  return { by_reason, by_item };
+}
+
 export function foldOwnerDay(i: OwnerInputs): OwnerDay {
   const { session: s, report: r } = i;
   const t = timeline(i);
+  const { leaks, evidence } = leaksOf(i);
   return {
     schema_version: OWNER_DAY_SCHEMA_VERSION as 1,
     meta: {
@@ -136,10 +397,10 @@ export function foldOwnerDay(i: OwnerInputs): OwnerDay {
         takings: r.takings_by_taker.map((t) => ({ staff_id: t.staff_id, net_minor: t.amount_minor - (t.out_minor ?? 0) })),
       },
       items: [...i.items],
-      leaks: perKind(emptyLeak),
-      evidence: perKind(() => []),
-      cash: { shifts: [] },
-      waste: { by_reason: {}, by_item: {} },
+      leaks,
+      evidence,
+      cash: { shifts: shiftsOf(r) },
+      waste: wasteOf(i.waste),
     },
     live: null,
   };
