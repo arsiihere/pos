@@ -1,5 +1,5 @@
 import type { ReportDocInput } from '../billing/docs.js';
-import { OWNER_DAY_SCHEMA_VERSION, OWNER_HOURS_MAX, OWNER_LEAK_KINDS, type OwnerDay, type OwnerLeak, type OwnerLeakKind } from './types.js';
+import { OWNER_DAY_SCHEMA_VERSION, OWNER_HOURS_MAX, OWNER_LEAK_KINDS, type OwnerDay, type OwnerItem, type OwnerLeak, type OwnerLeakKind } from './types.js';
 
 // 07 v0.9.2 §3.1–§3.5: the pure fold of one day session's reads into its OwnerDay. Report-first (R4): every figure
 // the 05 report holds comes from the report (the Z when closed, the X when open); the other reads add only what the
@@ -40,6 +40,8 @@ export interface OwnerInputs {
   names: OwnerDay['meta']['names'];
   /** Read 3. */
   invoices: readonly OwnerInvoiceRow[];
+  /** §3.3 (R3, G-5): Food cost's day rows (reads 5–8 through 08 `foodCostDayFrom`), as the doc carries them. */
+  items: readonly OwnerItem[];
 }
 
 const emptyLeak = (): OwnerLeak => ({ value_minor: 0, count: 0, by_requester: {}, by_approver: {}, by_reason: {}, unattributed_minor: 0 });
@@ -133,7 +135,7 @@ export function foldOwnerDay(i: OwnerInputs): OwnerDay {
         // C-7: net per taker
         takings: r.takings_by_taker.map((t) => ({ staff_id: t.staff_id, net_minor: t.amount_minor - (t.out_minor ?? 0) })),
       },
-      items: [],
+      items: [...i.items],
       leaks: perKind(emptyLeak),
       evidence: perKind(() => []),
       cash: { shifts: [] },

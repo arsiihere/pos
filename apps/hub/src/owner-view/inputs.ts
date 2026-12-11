@@ -1,7 +1,9 @@
-import { DISCOUNT_CODE_PATTERN, ID_KEY_PATTERN, type OwnerDay, type OwnerInputs, type OwnerInvoiceRow, type OwnerSessionBounds, type ReportDocInput } from '@pos/domain';
+import { DISCOUNT_CODE_PATTERN, ID_KEY_PATTERN, type OwnerDay, type OwnerInputs, type OwnerInvoiceRow, type OwnerItem, type OwnerSessionBounds, type ReportDocInput } from '@pos/domain';
 import type { BranchConfig } from '@pos/events';
 import type Database from 'better-sqlite3';
 import { hubBilling } from '../billing/defaults.js';
+import { FOOD_COST_DAY_RETURNS_SQL, foodCostDayFrom, type DayReturnRow, type FoodCostDay } from '../inventory/queries/food-cost.js';
+import { readDayInvoiceLines, readDayLines, readDayOrderEvents } from '../inventory/usage.js';
 
 // 07 v0.9.2 §7.1 (R6): the owner build's reads, in order, on `ownerReadDb` only, in ONE read transaction (one
 // snapshot: a commit between two statements never shows up in the doc), with a `setImmediate` yield between statements
@@ -68,6 +70,22 @@ function namesOf(config: BranchConfig, staff: ReadonlyArray<{ staff_id: string; 
   };
 }
 
+/**
+ * §3.3 (R3, C-16), owner G-5: Food cost's `items` rows as the doc carries them: sales = revenue (a decimal string
+ * there), a row Food cost cannot cost (`cost_minor` null) counts its units as uncosted; an item's category from the
+ * current config, a deal's null ("Deals"). Food cost's own rows, so deal headers and parts follow its rules (C1, m12).
+ */
+function itemsOf(config: BranchConfig, rows: FoodCostDay['items']): OwnerItem[] {
+  const category = new Map(config.items.map((it) => [it.item_id, it.category_id] as const));
+  const out: OwnerItem[] = [];
+  for (const r of rows) {
+    const figures = { units: r.units_sold, sales_minor: Number(r.revenue_minor), ...(r.cost_minor === null ? { cost_minor: 0, uncosted_units: r.units_sold } : { cost_minor: r.cost_minor, uncosted_units: 0 }) };
+    if ('deal_id' in r) out.push({ deal_id: r.deal_id, line_kind: 'deal', category_id: null, ...figures });
+    else if (r.line_kind === 'item' || r.line_kind === 'option_child') out.push({ item_id: r.item_id, line_kind: r.line_kind, category_id: category.get(r.item_id) ?? null, ...figures });
+  }
+  return out;
+}
+
 export interface OwnerRead {
   /** Read 0: the snapshot's high-water seq (travels in the push envelope, not in the doc). */
   built_seq: number;
@@ -109,8 +127,26 @@ export async function readOwnerInputs(
     const invoiceRows = db.prepare(INVOICES_SQL).all({ business_date: session.business_date, open_seq: session.open_seq, end_seq: session.end_seq ?? MAX_SEQ }) as Array<Omit<OwnerInvoiceRow, 'unrefunded'> & { unrefunded: number }>; // 3
     const invoices = invoiceRows.map((v) => ({ ...v, unrefunded: v.unrefunded === 1 }));
     await yieldNow();
+    // 5–8: Food cost's statements 1–4 (§3.3, C-16), on this snapshot
+    const lines = readDayLines(db, business_day_id); // 5
+    const orderIds = [...new Set(lines.map((l) => l.order_id))];
+    await yieldNow();
+    const invoiceLines = readDayInvoiceLines(db, orderIds); // 6
+    await yieldNow();
+    const events = readDayOrderEvents(db, orderIds, ['ItemVoided', 'LineComped']); // 7
+    await yieldNow();
+    const billIds = [...new Set(invoiceLines.map((l) => l.bill_id))];
+    const dayRows = db.prepare(FOOD_COST_DAY_RETURNS_SQL).all({ business_day_id, bill_ids: JSON.stringify(billIds) }) as DayReturnRow[]; // 8
+    await yieldNow();
     const staff = db.prepare('SELECT staff_id, display_name FROM staff_names').all() as Array<{ staff_id: string; display_name: string }>; // 13
-    return { built_seq, inputs: { branch_id: config.branch_id, utc_offset_ms: o.utc_offset_ms, session, report, names: namesOf(config, staff), invoices } };
+    // read 13 is every staff name: a superset of the eaters' (the lookup is by id). A throw → an empty items section (C-16).
+    let items: OwnerItem[] = [];
+    try {
+      items = itemsOf(config, foodCostDayFrom(config, { lines, invoiceLines, events, dayRows }, Object.fromEntries(staff.map((s) => [s.staff_id, s.display_name]))).items);
+    } catch {
+      items = [];
+    }
+    return { built_seq, inputs: { branch_id: config.branch_id, utc_offset_ms: o.utc_offset_ms, session, report, names: namesOf(config, staff), invoices, items } };
   } finally {
     db.exec('COMMIT');
   }

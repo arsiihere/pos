@@ -1,0 +1,98 @@
+// 07 v0.9.2 §3.3 (R3, C-16), §7.1 reads 5–8, owner G-5; test T2: the owner doc's `items` are exactly the Food cost
+// page's rows for the same day (08 `foodCostDay`), a deal included (its header row once, its parts never a row of their
+// own: C1, m12), an option child keyed apart from its item, a returned line, a comp and a void. The day runs on the 08
+// P0.4 kit (real orders, bills and day close); cost rows from `OrderCosted` events as the Food cost tests write them.
+import type { BranchConfig, OrderCostedPayload } from '@pos/events';
+import type { OwnerItem } from '@pos/domain';
+import { afterEach, describe, expect, it } from 'vitest';
+import { resetFiscalAdapters } from '../../src/billing/fiscal/port';
+import { foodCostDay, type FoodCostDay } from '../../src/inventory/queries/food-cost';
+import { branchConfig, swapBranchConfig } from '../../src/sync/branch-config-holder';
+import { appendOrder, FX, STAFF } from '../billing/fixtures';
+import { append } from '../voids/fixtures';
+import { closeBill, closeBusinessDay, dealX2GramPart, karahiWithStationlessOption, returnedLine, startKit, type Kit } from '../inventory/fixtures/bills';
+import { writeOrderCosted } from '../inventory/fixtures/order-costed';
+import { build, sessionId } from './fixtures';
+
+let kit: Kit | undefined;
+
+afterEach(async () => {
+  swapBranchConfig(null);
+  resetFiscalAdapters();
+  await kit?.hub.close();
+  kit = undefined;
+});
+
+type Line = OrderCostedPayload['lines'][number];
+
+/** The C§6.7 cost line of an order line as it stands: costed at 100 per unit (a deal header carries no recipe). */
+function costLine(order_item_id: string, business_day_id: string): Line {
+  const r = kit!.hub.deps.db
+    .prepare('SELECT line_kind, parent_order_item_id, item_id, deal_id, sale_unit, units, return_of, added_seq, quantity FROM order_lines WHERE order_item_id = ?')
+    .get(order_item_id) as Omit<Line, 'order_item_id' | 'business_day_id' | 'recipe_version_ids' | 'line_cost_minor' | 'cost_status'>;
+  return { order_item_id, ...r, business_day_id, recipe_version_ids: { item: null, options: [], linked: [] }, line_cost_minor: 100 * r.units, cost_status: 'costed' };
+}
+
+function costAll(order_id: string, business_day_id: string): void {
+  const ids = kit!.hub.deps.db.prepare('SELECT order_item_id FROM order_lines WHERE order_id = ? ORDER BY added_seq, order_item_id').pluck().all(order_id) as string[];
+  writeOrderCosted(kit!.hub, { order_id, trigger: 'bill_close', bill_id: null, cost_basis: 'menu', config_version: branchConfig()?.config_version ?? null, snapshot_hash: 'c'.repeat(64), lines: ids.map((id) => costLine(id, business_day_id)) });
+}
+
+/** G-5: Food cost's row as the doc carries it: sales = revenue (a decimal string there), an uncosted row's units counted apart. */
+function asOwnerItem(row: FoodCostDay['items'][number], config: BranchConfig): OwnerItem {
+  const cost = row.cost_minor === null ? { cost_minor: 0, uncosted_units: row.units_sold } : { cost_minor: row.cost_minor, uncosted_units: 0 };
+  const figures = { units: row.units_sold, sales_minor: Number(row.revenue_minor), ...cost };
+  if ('deal_id' in row) return { deal_id: row.deal_id, line_kind: 'deal', category_id: null, ...figures };
+  const category_id = config.items.find((i) => i.item_id === row.item_id)?.category_id ?? null;
+  return { item_id: row.item_id, line_kind: row.line_kind as 'item' | 'option_child', category_id, ...figures };
+}
+
+describe('07 owner build: items from Food cost reads 1–4 (§3.3, §7.1 reads 5–8; G-5; T2)', () => {
+  it('T2: items = the Food cost page rows of the same closed day, a deal included', async () => {
+    kit = await startKit();
+    const day = sessionId(kit.hub);
+    const deal = dealX2GramPart(kit);
+    const opt = karahiWithStationlessOption(kit);
+    const ret = await returnedLine(kit, 'remake');
+    const plain = appendOrder(kit.hub, {
+      order_type: 'takeaway',
+      placed_by: STAFF.orderTaker,
+      lines: [
+        { order_item_id: 'PL_N', item_id: FX.naan, quantity: 3 },
+        { order_item_id: 'PL_K', item_id: FX.piece, quantity: 2 },
+      ],
+    }).order_id;
+    append(kit.hub, [{ stream_type: 'order', stream_id: plain, event_type: 'ItemVoided', payload: { order_item_id: 'PL_K', units: 1, disposition: 'wastage' } }], { actor: STAFF.manager });
+    append(
+      kit.hub,
+      [{ stream_type: 'order', stream_id: plain, event_type: 'LineComped', payload: { order_item_id: 'PL_N', units: 1, value_minor: 0, reason_code: 'quality', note: null, requester_staff_id: STAFF.manager, alert_id: null, approver_staff_id: null } }],
+      { actor: STAFF.manager },
+    );
+    costAll(plain, day); // first wins (08 C4): before the bill close writes its own
+    costAll(deal.order_id, day);
+    for (const o of [deal.order_id, opt.order_id, ret.order_id, plain]) await closeBill(kit, { order_id: o });
+    expect((await closeBusinessDay(kit)).status).toBe(200);
+    kit.hub.deps.db.prepare('DELETE FROM sale_line_costs WHERE order_item_id = ?').run(opt.child); // no cost row (08 C2a): an uncosted row (after the day close, which costs what is left)
+
+    const config = branchConfig()!;
+    const page = foodCostDay(kit.hub.deps.db, config, day);
+    expect(page.items.some((r) => 'deal_id' in r)).toBe(true); // the day has a deal row
+    expect(page.items.some((r) => r.line_kind === 'option_child')).toBe(true);
+    expect(page.items.some((r) => r.cost_minor === null)).toBe(true); // an uncosted row
+    expect(page.items.some((r) => (r.cost_minor ?? 0) > 0)).toBe(true); // and a costed one
+
+    const { doc } = await build(kit.hub, day);
+    expect(doc.sums.items).toEqual(page.items.map((r) => asOwnerItem(r, config)));
+    // C1, m12: a deal's parts are never rows of their own; its header is one row
+    expect(doc.sums.items.filter((r) => 'deal_id' in r)).toHaveLength(1);
+    expect(doc.sums.items.some((r) => 'item_id' in r && (r.item_id === FX.naan || r.item_id === FX.piece) && r.units === 0)).toBe(false);
+  });
+
+  it('a session with no orders has no item rows', async () => {
+    kit = await startKit();
+    const day = sessionId(kit.hub);
+    expect((await closeBusinessDay(kit)).status).toBe(200);
+    const { doc } = await build(kit.hub, day);
+    expect(doc.sums.items).toEqual([]);
+  });
+});
