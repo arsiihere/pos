@@ -251,14 +251,14 @@ describe('[03b Q-45] screenless lines on the Pass', () => {
     s.at(1_000_000 + 1_500);
     redraw(s);
     await flush();
-    expect(m.button('Undo', salad()).disabled).toBe(true);
+    expect((m.button('Undo', salad()) as HTMLButtonElement).disabled).toBe(true);
     m.click(m.button('Undo', salad()));
     await flush();
     expect(s.sent.map((c) => c.type)).toEqual(['StartItem', 'StartItem', 'DoneItem']);
     s.at(1_000_000 + UNDO_GUARD_MS);
     redraw(s);
     await flush();
-    expect(m.button('Undo', salad()).disabled).toBe(false);
+    expect((m.button('Undo', salad()) as HTMLButtonElement).disabled).toBe(false);
     m.click(m.button('Undo', salad()));
     await flush();
     expect(s.sent.map((c) => c.type)).toEqual(['StartItem', 'StartItem', 'DoneItem', 'UndoDone']);
