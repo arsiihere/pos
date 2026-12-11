@@ -3441,6 +3441,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   // ⚠️ 05 v1.0.83 QA21-F4: the QA21-9 text ("…and before its ticket prints. After that it is a void."), draft for the native check
   'remove.sub': 'مفت، منظوری کے بغیر، صرف کچن شروع ہونے اور اس کی پرچی چھپنے سے پہلے۔ اس کے بعد یہ ووئڈ ہے۔',
   'remove.use_void': 'پک رہا ہے — ووئڈ کریں',
+  'remove.printed_void': 'ٹکٹ پرنٹ ہو گیا · ووئڈ کریں', // ⚠️ 02b v1.0.61 DN-B82 (QA24-6) draft for the native review
+  'remove.ticket_printed': 'ٹکٹ پرنٹ ہو گیا', // ⚠️ 02b v1.0.61 DN-B82 (QA24-6) draft
   'remove.of': '⁨{m}⁩ میں سے ⁨{n}⁩ ہٹائیں · ابھی پک نہیں رہا',
   'return.closed': 'یہ آرڈر بند ہے',
   'return.new_item': 'نئے آئٹم کے طور پر بھیجیں',
