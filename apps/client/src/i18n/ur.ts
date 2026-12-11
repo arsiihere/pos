@@ -3176,6 +3176,9 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.desk.refunded_net': "پوری رقم واپس · خالص {n}", // ⚠️ 05 v1.0.71
   'billing.desk.refunded_chip': 'رقم واپس', // ⚠️ 05 v1.0.72 QA14-19: a Paid row returned in full
   'send.ready_now': 'ابھی تیار', // ⚠️ 05 v1.0.81 QA21-11; Urdu to confirm
+  'billing.desk.note_required': 'نوٹ (ضروری)', // ⚠️ 05 v1.0.88 QA24-12; Urdu to confirm
+  'billing.desk.note_optional': 'نوٹ (اختیاری)', // ⚠️ 05 v1.0.88 QA24-12; Urdu to confirm
+  'billing.desk.note_required_why': '{reason} کے لیے چند الفاظ لکھیں: کیا ہوا؟', // ⚠️ 05 v1.0.88 QA24-12; Urdu to confirm
   'billing.desk.not_printed_chip': 'پرنٹ نہیں ہوا', // ⚠️ 05 v1.0.81 QA21-5; Urdu to confirm
   'billing.desk.ret_err_title': 'واپسی نہیں مانگی گئی', // ⚠️ 05 v1.0.81 QA21-1: a refused return, never payment wording; Urdu to confirm
   'billing.desk.ret_share': 'اس کا کچھ حصہ {refs} پر ادا ہوا · سب واپس دینے کے لیے وہاں سے بھی واپس کریں', // ⚠️ 05 v1.0.81 QA21-1: an equal / amount split's share; Urdu to confirm

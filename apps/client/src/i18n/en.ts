@@ -5676,6 +5676,9 @@ export const en = {
   'billing.desk.refunded_net': "Refunded · net {n}", // ⚠️ 05 v1.0.71
   'billing.desk.refunded_chip': 'Refunded', // ⚠️ 05 v1.0.72 QA14-19: a Paid row returned in full
   'send.ready_now': 'Ready now', // ⚠️ 05 v1.0.81 QA21-11
+  'billing.desk.note_required': 'Note (required)', // ⚠️ 05 v1.0.88 QA24-12: the reason needs a note (noteNeeded)
+  'billing.desk.note_optional': 'Note (optional)', // ⚠️ 05 v1.0.88 QA24-12
+  'billing.desk.note_required_why': '{reason} needs a few words: say what happened.', // ⚠️ 05 v1.0.88 QA24-12
   'billing.desk.not_printed_chip': 'Not printed', // ⚠️ 05 v1.0.81 QA21-5
   'billing.desk.ret_err_title': 'Return not asked', // ⚠️ 05 v1.0.81 QA21-1: a refused return, never payment wording
   'billing.desk.ret_share': 'Part of this was paid on {refs} · return it there too to give it all back', // ⚠️ 05 v1.0.81 QA21-1: an equal / amount split's share
