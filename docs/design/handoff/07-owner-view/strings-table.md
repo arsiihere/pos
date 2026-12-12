@@ -138,7 +138,6 @@ Generated from `gen/strings.py` (`python3 gen/docs.py`). **Source:**
 | `owner_view.picker.close` | new | Close | بند کریں |
 | `owner_view.picker.live` | new | live | لائیو |
 | `owner_view.picker.second` | new | 2nd day on this date | اس تاریخ کا دوسرا دن |
-| `owner_view.picker.first` | new | 1st day on this date · closed {t} | اس تاریخ کا پہلا دن · {t} پر بند |
 | `owner_view.picker.preparing` | new | Preparing… | تیار ہو رہا ہے… |
 | `owner_view.range.today` | new | Today | آج |
 | `owner_view.range.yesterday` | new | Yesterday | کل |

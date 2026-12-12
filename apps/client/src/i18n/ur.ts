@@ -3633,7 +3633,6 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'owner_view.picker.close': 'بند کریں',
   'owner_view.picker.live': 'لائیو',
   'owner_view.picker.second': 'اس تاریخ کا دوسرا دن',
-  'owner_view.picker.first': 'اس تاریخ کا پہلا دن · {t} پر بند',
   'owner_view.picker.preparing': 'تیار ہو رہا ہے…',
   'owner_view.range.today': 'آج',
   'owner_view.range.yesterday': 'کل',

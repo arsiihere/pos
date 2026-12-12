@@ -5916,7 +5916,6 @@ export const en = {
   'owner_view.picker.close': 'Close',
   'owner_view.picker.live': 'live',
   'owner_view.picker.second': '2nd day on this date',
-  'owner_view.picker.first': '1st day on this date · closed {t}',
   'owner_view.picker.preparing': 'Preparing…',
   'owner_view.range.today': 'Today',
   'owner_view.range.yesterday': 'Yesterday',

@@ -8,7 +8,7 @@ import { Ltr, Missing, Rs } from './parts';
 
 // 07 v0.9.3 §8, §3.1 (05 R-85: a date can hold two sessions); frame CF-SessionPicker: the newest 62 sessions, each with
 // its date, its day report number ("DR-0341", never a "Z"), and Sales (G-9). The second session on a date carries
-// "2nd day on this date" (the reads send no close time, so the first carries no "closed {t}"). A day still being prepared shows "Preparing…" and "—".
+// "2nd day on this date"; no close time shows (owner D-1, 2026-12-12: the day report number names the session, as on the desk). A day still being prepared shows "Preparing…" and "—".
 
 const zNo = (n: number) => fill(t('billing.report.z_no'), { no: String(n).padStart(4, '0') });
 

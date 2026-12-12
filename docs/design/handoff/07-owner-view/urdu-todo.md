@@ -104,7 +104,6 @@ Check these points in particular:
 | `owner_view.picker.close` | Close | بند کریں |
 | `owner_view.picker.live` | live | لائیو |
 | `owner_view.picker.second` | 2nd day on this date | اس تاریخ کا دوسرا دن |
-| `owner_view.picker.first` | 1st day on this date · closed {t} | اس تاریخ کا پہلا دن · {t} پر بند |
 | `owner_view.picker.preparing` | Preparing… | تیار ہو رہا ہے… |
 | `owner_view.range.today` | Today | آج |
 | `owner_view.range.yesterday` | Yesterday | کل |
