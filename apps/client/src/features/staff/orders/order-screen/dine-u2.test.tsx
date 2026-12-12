@@ -428,7 +428,7 @@ describe('[02b v1.0.62 DN-B84, QA25T-5] a free table offline → back online', (
     m.click(send);
     await flush(12);
     expect(r.submits).toHaveLength(1);
-    expect(r.submits[0]!.payload.lines.reduce((n, l) => n + l.quantity, 0)).toBe(2);
+    expect(r.submits[0]!.payload.lines.reduce((n, l) => n + (l.quantity ?? 0), 0)).toBe(2);
   });
 });
 
