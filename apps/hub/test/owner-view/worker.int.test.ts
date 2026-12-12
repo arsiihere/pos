@@ -1,26 +1,36 @@
 // 07 v0.9.3 §7.2 steps 0–2 (Y-3, OQ-5, C-1, C-5, C-11), T9: the owner worker, driven tick by tick (no timer is
 // asserted). Step 0: no owner_sync_state row → the reset first. Step 1: the open session builds when head > built_seq,
 // always updating built_seq / built_at and the doc columns only on a new hash. Step 2: one closed session per tick.
+// Step 3 (T14, C-6, N-3, N-8): the push after the builds, under the FIFO mutex shared with the reset.
+import { gunzipSync } from 'node:zlib';
 import type { OwnerDay } from '@pos/domain';
+import { OwnerPushRequest, type OwnerPushDoc } from '@pos/events';
 import { ownerDayHash } from '@pos/domain/hash';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { OwnerResetResult, OwnerSyncClient } from '../../src/owner-view/cloud-client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { OwnerPushResult, OwnerResetResult, OwnerSyncClient } from '../../src/owner-view/cloud-client';
+import { ownerSync } from '../../src/owner-view/sync';
 import { ownerWorker } from '../../src/owner-view/worker';
 import type { TestHub } from '../helpers/test-hub';
 import { closeDay, closeShift, openDay, openShift, put, sale, sessionId, STAFF, startOwnerHub } from './fixtures';
 
 let hub: TestHub;
-let cloud: { answers: OwnerResetResult[]; calls: number };
+let cloud: { answers: OwnerResetResult[]; calls: number; pushes: OwnerPushRequest[]; pushAnswers: OwnerPushResult[]; hold: Promise<void> | null; onReset: (() => void) | null };
 
 const fakeCloud = (): OwnerSyncClient => ({
   async reset() {
     cloud.calls += 1;
+    cloud.onReset?.();
     return cloud.answers.shift() ?? { kind: 'unavailable' };
+  },
+  async push(gz) {
+    cloud.pushes.push(OwnerPushRequest.parse(JSON.parse(gunzipSync(gz).toString())));
+    if (cloud.hold !== null) await cloud.hold;
+    return cloud.pushAnswers.shift() ?? { kind: 'offline' };
   },
 });
 
 beforeEach(async () => {
-  cloud = { answers: [], calls: 0 };
+  cloud = { answers: [], calls: 0, pushes: [], pushAnswers: [], hold: null, onReset: null };
   hub = await startOwnerHub();
   hub.deps.ownerSyncClient = fakeCloud();
 });
@@ -55,6 +65,7 @@ describe('[07 §7.2, T9] owner worker', () => {
     expect(first.reset).toBe('unavailable');
     expect(hub.deps.db.prepare('SELECT COUNT(*) FROM owner_sync_state').pluck().get()).toBe(0);
     cloud.answers.push({ kind: 'ok', generation: 1 });
+    cloud.pushAnswers.push({ kind: 'ok', data: { status: 'ok', results: [{ business_day_id: sessionId(hub), result: 'stored' }] } }); // step 3: the open doc
     const second = await tick();
     expect(second.reset).toBe('ok');
     expect(hub.deps.db.prepare('SELECT generation, status FROM owner_sync_state').get()).toEqual({ generation: 1, status: 'ok' });
@@ -129,5 +140,44 @@ describe('[07 §7.2, T9] owner worker', () => {
     const b = await tick();
     expect(b.skipped).toBe(true);
     expect((await a).skipped).toBe(false);
+  });
+
+  it('step 3: the tick pushes after its builds (nothing before the first reset); the open session goes first with open_as_of = now', async () => {
+    openShift(hub);
+    sale(hub, 'B1', 10_000);
+    const id = sessionId(hub);
+    await tick(); // the reset fails: built, nothing pushed
+    expect(cloud.pushes).toEqual([]);
+    cloud.answers.push({ kind: 'ok', generation: 2 });
+    cloud.pushAnswers.push({ kind: 'ok', data: { status: 'ok', results: [{ business_day_id: id, result: 'stored' }] } });
+    const t = await tick();
+    expect(t.pushed).toBe(true);
+    expect(cloud.pushes[0]).toMatchObject({ generation: 2, open_business_day_id: id, open_as_of: hub.clock.branchNow() });
+    expect(cloud.pushes[0]!.docs.map((d) => (d as OwnerPushDoc).business_day_id)).toEqual([id]);
+    expect(row(id)).toMatchObject({ doc_hash: hub.deps.db.prepare('SELECT pushed_hash FROM owner_days').pluck().get() });
+  });
+
+  it('T14 mutex: a reset waits for an in-flight push; the push results apply first, then the reset clears the hashes; no banner', async () => {
+    cloud.answers.push({ kind: 'ok', generation: 1 });
+    openShift(hub);
+    sale(hub, 'B1', 10_000);
+    const id = sessionId(hub);
+    let release!: () => void;
+    cloud.hold = new Promise<void>((r) => (release = r));
+    cloud.pushAnswers.push({ kind: 'ok', data: { status: 'ok', results: [{ business_day_id: id, result: 'stored' }] } });
+    const ticking = tick();
+    await vi.waitFor(() => expect(cloud.pushes).toHaveLength(1)); // the push is in flight, holding the mutex
+    cloud.answers.push({ kind: 'ok', generation: 2 });
+    let seenAtReset: unknown = 'not called';
+    cloud.onReset = () => (seenAtReset = hub.deps.db.prepare('SELECT pushed_hash FROM owner_days').pluck().get());
+    const resetting = ownerSync(hub.app).reset({ reason: 'admin', actor_id: STAFF.manager, device_id: 'hub' });
+    await new Promise((r) => setImmediate(r));
+    expect(seenAtReset).toBe('not called'); // queued behind the push
+    release();
+    await ticking;
+    await expect(resetting).resolves.toEqual({ generation: 2 });
+    expect(seenAtReset).toBe(row(id)!.doc_hash); // the push's results applied before the reset ran
+    expect(hub.deps.db.prepare('SELECT pushed_hash FROM owner_days').pluck().get()).toBeNull(); // then the reset cleared them
+    expect(hub.deps.db.prepare('SELECT generation, status FROM owner_sync_state').get()).toEqual({ generation: 2, status: 'ok' }); // no banner
   });
 });

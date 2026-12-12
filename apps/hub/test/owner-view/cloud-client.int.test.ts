@@ -1,5 +1,8 @@
 // 07 v0.9.3 §6.2 (C-14): the hub's cloud reset call — POST, branch key, no body and no content-type; only
 // 200 { data: { generation } } is ok, anything else (4xx, 5xx, bad JSON, no server) is "unavailable".
+// §7.2 step 3: the push call — POST the gzipped batch as application/vnd.pos.owner-days.v1+gzip; the answer is sorted
+// by the §7.2 response table (ok / 401-403 unauthorized / 404, 5xx, network, bad reply offline / other 4xx http).
+import { gunzipSync, gzipSync } from 'node:zlib';
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -14,10 +17,11 @@ afterEach(async () => {
 async function cloud(status: number, body: string): Promise<{ url: string; seen: Array<{ method: string; url: string; headers: IncomingMessage['headers']; body: string }> }> {
   const seen: Array<{ method: string; url: string; headers: IncomingMessage['headers']; body: string }> = [];
   server = createServer((req, res) => {
-    let data = '';
-    req.on('data', (c: Buffer) => (data += c.toString()));
+    const chunks: Buffer[] = [];
+    req.on('data', (c: Buffer) => chunks.push(c));
     req.on('end', () => {
-      seen.push({ method: req.method ?? '', url: req.url ?? '', headers: req.headers, body: data });
+      const raw = Buffer.concat(chunks);
+      seen.push({ method: req.method ?? '', url: req.url ?? '', headers: req.headers, body: req.headers['content-encoding'] === undefined && raw[0] === 0x1f ? gunzipSync(raw).toString() : raw.toString() });
       res.writeHead(status, { 'content-type': 'application/json' }).end(body);
     });
   });
@@ -47,5 +51,39 @@ describe('[07 §6.2] httpOwnerSyncClient.reset', () => {
 
   it('no server → unavailable', async () => {
     await expect(httpOwnerSyncClient('http://127.0.0.1:9', 'KEY_1').reset()).resolves.toEqual({ kind: 'unavailable' });
+  });
+});
+
+describe('[07 §7.2 step 3] httpOwnerSyncClient.push', () => {
+  const batch = gzipSync(JSON.stringify({ hub_time: 1, generation: 1, open_business_day_id: null, open_as_of: null, docs: [] }));
+  const ok = { data: { status: 'ok', results: [{ business_day_id: 'BD1', result: 'stored' }] } };
+
+  it('POST /v1/sync/owner-days with the branch key and the gzip content type → { ok, data }', async () => {
+    const c = await cloud(200, JSON.stringify(ok));
+    await expect(httpOwnerSyncClient(c.url, 'KEY_1').push(batch)).resolves.toEqual({ kind: 'ok', data: ok.data });
+    expect(c.seen[0]).toMatchObject({ method: 'POST', url: '/v1/sync/owner-days' });
+    expect(c.seen[0]!.headers.authorization).toBe('Bearer KEY_1');
+    expect(c.seen[0]!.headers['content-type']).toBe('application/vnd.pos.owner-days.v1+gzip');
+    expect(JSON.parse(c.seen[0]!.body)).toMatchObject({ generation: 1, docs: [] });
+  });
+
+  it.each([
+    [401, '{}', { kind: 'unauthorized' }],
+    [403, '{}', { kind: 'unauthorized' }],
+    [404, '{}', { kind: 'offline' }],
+    [500, '{}', { kind: 'offline' }],
+    [503, '{}', { kind: 'offline' }],
+    [400, '{}', { kind: 'http', status: 400 }],
+    [413, '{}', { kind: 'http', status: 413 }],
+    [422, '{}', { kind: 'http', status: 422 }],
+    [200, 'not json', { kind: 'offline' }],
+    [200, '{"data":{"status":"ok"}}', { kind: 'offline' }],
+  ])('%i %s → %j', async (status, body, expected) => {
+    const c = await cloud(status, body);
+    await expect(httpOwnerSyncClient(c.url, 'KEY_1').push(batch)).resolves.toEqual(expected);
+  });
+
+  it('no server → offline', async () => {
+    await expect(httpOwnerSyncClient('http://127.0.0.1:9', 'KEY_1').push(batch)).resolves.toEqual({ kind: 'offline' });
   });
 });

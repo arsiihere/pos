@@ -106,7 +106,7 @@ export async function createTestHub(o?: {
     authGeneration,
     ownIPv4: ['192.168.10.2'],
     configClient: o?.configClient ?? stubConfigCloud(),
-    ownerSyncClient: o?.ownerSyncClient ?? { reset: async () => ({ kind: 'unavailable' }) },
+    ownerSyncClient: o?.ownerSyncClient ?? { reset: async () => ({ kind: 'unavailable' }), push: async () => ({ kind: 'offline' }) },
   };
   const capture = createLogCapture();
   deps.logStream = capture.stream;

@@ -21,6 +21,7 @@ function fakeCloud(): OwnerSyncClient {
       if (cloud.hold !== null) await cloud.hold;
       return cloud.answers.shift() ?? { kind: 'unavailable' };
     },
+    push: async () => ({ kind: 'offline' }),
   };
 }
 
