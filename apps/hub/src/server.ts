@@ -86,6 +86,7 @@ import type { ProjectionRegistry } from './projections/registry.js';
 import { httpConfigClient, type ConfigClient } from './sync/config-client.js';
 import { httpOwnerSyncClient, type OwnerSyncClient } from './owner-view/cloud-client.js';
 import { bindOwnerSync, createOwnerSync, registerOwnerSyncRoutes } from './owner-view/sync.js';
+import { bindOwnerWorker, createOwnerWorker } from './owner-view/worker.js';
 import { bindConfigPoller, createConfigPoller } from './sync/config-poller.js';
 // §6.22: registers the station validator at module load, before the server listens.
 import './sync/station-validator.js';
@@ -319,14 +320,11 @@ export function buildHubServer(deps: HubDeps, options: BuildHubOptions = {}): Fa
     }),
   );
   // 07 §6.2: the owner sync (FIFO mutex + cloud client) and its reset route
-  bindOwnerSync(
-    app,
-    createOwnerSync({
-      writer: deps.writer,
-      clock: deps.clock,
-      client: deps.ownerSyncClient ?? httpOwnerSyncClient(deps.config.cloud_base_url, deps.config.provisioned?.branch_api_key ?? ''),
-    }),
-  );
+  const ownerHttp = httpOwnerSyncClient(deps.config.cloud_base_url, deps.config.provisioned?.branch_api_key ?? '');
+  const ownerSyncOf = createOwnerSync({ writer: deps.writer, clock: deps.clock, client: () => deps.ownerSyncClient ?? ownerHttp });
+  bindOwnerSync(app, ownerSyncOf);
+  // 07 §7.2: the owner worker (its 60 s timer starts at boot step 6, sync/boot-steps.ts)
+  bindOwnerWorker(app, createOwnerWorker({ db: deps.db, ownerReadDb: deps.ownerReadDb, clock: deps.clock, state: deps.state, sync: ownerSyncOf, log: app.log }));
   registerOwnerSyncRoutes(app);
   registerEngineHost(app, deps);
   return app;

@@ -27,19 +27,20 @@ export interface OwnerResetInput {
 
 export interface OwnerSync {
   mutex: FifoMutex;
-  client: OwnerSyncClient;
+  /** Read on each call: `HubDeps.ownerSyncClient` (a test sets it on a running hub), else the HTTP client. */
+  client(): OwnerSyncClient;
   /** §6.2: mutex (≤ 25 s) → cloud reset (≤ 20 s) → one writer.run. 503 SERVICE_UNAVAILABLE when either fails; nothing changes. */
   reset(o: OwnerResetInput): Promise<{ generation: number }>;
 }
 
-export function createOwnerSync(deps: { writer: Writer; clock: Clock; client: OwnerSyncClient }): OwnerSync {
+export function createOwnerSync(deps: { writer: Writer; clock: Clock; client: () => OwnerSyncClient }): OwnerSync {
   const mutex = createFifoMutex();
   return {
     mutex,
     client: deps.client,
     async reset(o) {
       const r = await mutex.run(RESET_WAIT_MS, async () => {
-        const cloud = await deps.client.reset();
+        const cloud = await deps.client().reset();
         if (cloud.kind !== 'ok') return null;
         const at = deps.clock.branchNow();
         deps.writer.run((tx) => {
