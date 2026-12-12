@@ -483,7 +483,7 @@ export const UR: Partial<Record<StringKey, string>> = {
   'admin.owner_sync.unauthorized': 'چابی رد ہو گئی',
   'admin.owner_sync.reset_required': 'ری سیٹ ضروری',
   'admin.owner_sync.not_accepted': '{n} دن قبول نہیں ہوئے',
-  'admin.owner_sync.may_need_reset': 'اونر سنک کو شاید ری سیٹ چاہیے (کیا یہ ہب بحال کیا گیا تھا؟)',
+  'admin.owner_sync.may_need_reset': 'مالک کی ہم آہنگی کو شاید ری سیٹ چاہیے (کیا یہ ہب بیک اپ سے بحال ہوا؟)',
   'admin.owner_sync.starting': 'شروع ہو رہا ہے',
   'admin.owner_sync.reset': 'مالک سے ہم آہنگی ری سیٹ کریں…',
   'admin.owner_sync.confirm_t': 'ہم آہنگی ری سیٹ کریں؟',
