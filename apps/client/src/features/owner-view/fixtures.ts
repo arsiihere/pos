@@ -226,9 +226,9 @@ export const DAYS: OwnerDayRow[] = [
 export const BRANCHES: OwnerBranchesView = {
   business_date: '2026-12-11',
   cards: [
-    { branch_id: 'B1', business_date: '2026-12-11', business_day_id: 'BD-11', sales_minor: 20_764_000, sales_usual: { at: { kind: 'clock', label_minute: 870 }, usual_minor: 18_887_700 }, baseline: BASELINE, leak_total_minor: 2_300_000, rules_n: 5, not_live: null, earlier_hub: false },
-    { branch_id: 'B2', business_date: '2026-12-11', business_day_id: 'BD-C', sales_minor: 118_430_000, sales_usual: { at: { kind: 'clock', label_minute: 840 }, usual_minor: 113_870_000 }, baseline: BASELINE, leak_total_minor: 4_120_000, rules_n: 4, not_live: 'hub_offline', earlier_hub: false },
-    { branch_id: 'B3', business_date: '2026-12-11', business_day_id: 'BD-R', sales_minor: 6_190_000, sales_usual: { at: { kind: 'clock', label_minute: 870 }, usual_minor: null }, baseline: { weekday: 5, dates: ['2026-12-04'], n: 1 }, leak_total_minor: 210_000, rules_n: 0, not_live: null, earlier_hub: false },
+    { branch_id: 'B1', business_date: '2026-12-11', business_day_id: 'BD-11', sales_minor: 20_764_000, sales_usual: { at: { kind: 'clock', label_minute: 870 }, usual_minor: 18_887_700 }, baseline: BASELINE, leak_total_minor: 2_300_000, rules_n: 5, not_live: null, earlier_hub: false, utc_offset_ms: 18_000_000 },
+    { branch_id: 'B2', business_date: '2026-12-11', business_day_id: 'BD-C', sales_minor: 118_430_000, sales_usual: { at: { kind: 'clock', label_minute: 840 }, usual_minor: 113_870_000 }, baseline: BASELINE, leak_total_minor: 4_120_000, rules_n: 4, not_live: 'hub_offline', earlier_hub: false, utc_offset_ms: 18_000_000 },
+    { branch_id: 'B3', business_date: '2026-12-11', business_day_id: 'BD-R', sales_minor: 6_190_000, sales_usual: { at: { kind: 'clock', label_minute: 870 }, usual_minor: null }, baseline: { weekday: 5, dates: ['2026-12-04'], n: 1 }, leak_total_minor: 210_000, rules_n: 0, not_live: null, earlier_hub: false, utc_offset_ms: 18_000_000 },
   ],
   total: { sales_minor: 145_384_000, sales_usual_minor: null, leak_total_minor: 6_630_000, rules_n: 9 },
 };

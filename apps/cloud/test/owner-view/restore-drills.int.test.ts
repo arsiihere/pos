@@ -110,6 +110,16 @@ async function visible(): Promise<Array<{ business_day_id: string; business_date
   return repo.query(`SELECT v.business_day_id, v.business_date, v.generation, v.earlier_hub FROM ${visibleOwnerDaysSql('$3')} v ORDER BY v.business_date`, [f.branches[0]]);
 }
 
+/** The adapters' fetch, answered by the app in process (the real route, no stubbed shape). */
+const viaInject = (app: TestHub['app'] | TestCloud['app']) => async (path: string, init?: RequestInit) => {
+  const reply = await app.inject({ method: (init?.method ?? 'GET') as 'GET', url: path, headers: init?.headers as Record<string, string> });
+  return new Response(reply.body, { status: reply.statusCode, headers: { 'content-type': 'application/json' } });
+};
+const memory = (items: Record<string, string>) => ({ getItem: (k: string) => items[k] ?? null, setItem: (k: string, v: string) => void (items[k] = v), removeItem: (k: string) => void delete items[k] }) as unknown as Storage;
+/** The owner app's cloud client and its owner-view adapter for the fixture's first branch. */
+const ownerAppAdmin = () => createCloudAdmin({ fetch: viaInject(cloud.app), storage: memory({ owner_access_token: f.token }), onLoggedOut: () => undefined });
+const ownerAppApi = (): OwnerApi => cloudOwnerApi(ownerAppAdmin(), f.branches[0]);
+
 /** T20 / the adapter contract: a closed session (Rs 10.00) and the open one after it (Rs 25.00), same date, pushed. */
 async function pushedDay(): Promise<{ hub: TestHub; closed: string; open: string }> {
   const hub = await ownerHub(real());
@@ -255,11 +265,6 @@ describe('[07 §8, §6.1, §6.3] owner screen adapters against the real routes',
     const date = (hub.deps.db.prepare('SELECT business_date FROM owner_days WHERE business_day_id = ?').pluck().get(open) as string);
     const device = pairDevice(hub, { type: 'tablet' });
     const session = openSession(hub, { kind: 'admin', staffId: STAFF.manager, deviceId: device.deviceId });
-    const viaInject = (app: TestHub['app'] | TestCloud['app']) => async (path: string, init?: RequestInit) => {
-      const reply = await app.inject({ method: (init?.method ?? 'GET') as 'GET', url: path, headers: init?.headers as Record<string, string> });
-      return new Response(reply.body, { status: reply.statusCode, headers: { 'content-type': 'application/json' } });
-    };
-    const memory = (items: Record<string, string>) => ({ getItem: (k: string) => items[k] ?? null, setItem: (k: string, v: string) => void (items[k] = v), removeItem: (k: string) => void delete items[k] }) as unknown as Storage;
     const hubApi = createHubOwnerApi({
       fetch: viaInject(hub.app),
       storage: memory({ admin_session_token: session.token, admin_staff_id: STAFF.manager }),
@@ -267,8 +272,8 @@ describe('[07 §8, §6.1, §6.3] owner screen adapters against the real routes',
       readDeviceId: async () => device.deviceId,
       onSignedOut: () => undefined,
     }).owner;
-    const admin = createCloudAdmin({ fetch: viaInject(cloud.app), storage: memory({ owner_access_token: f.token }), onLoggedOut: () => undefined });
-    const cloudApi = cloudOwnerApi(admin, f.branches[0]);
+    const admin = ownerAppAdmin();
+    const cloudApi = ownerAppApi();
 
     const reads = async (api: OwnerApi) => ({
       days: await api.days(),
@@ -303,6 +308,11 @@ describe('[07 §8, §6.1, §6.3] owner screen adapters against the real routes',
     // All branches (cloud only): the branch's card parses
     const all = await cloudBranches(admin, date);
     expect(all.ok).toBe(true);
+    // D-3: each card carries its doc's utc_offset_ms (the hub's, from meta); the client never assumes a zone
+    const offset = JSON.parse(hub.deps.db.prepare('SELECT doc_json FROM owner_days WHERE business_day_id = ?').pluck().get(open) as string).meta.utc_offset_ms as number;
+    expect(all.ok && all.data.cards.map((c) => [c.branch_id, c.business_day_id, c.utc_offset_ms])).toEqual(
+      f.branches.map((b, i) => (i === 0 ? [b, open, offset] : [b, null, null])), // a branch with no session: null, no zone assumed
+    );
   });
 });
 
