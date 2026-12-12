@@ -186,6 +186,19 @@ describe('[07 T18b] restore drills (hub ↔ cloud)', () => {
       [s2, 2, false],
       [s3, 1, true], // only the old hub had this date: still visible, labelled
     ]);
+    // plan 7.2 (the restore drill's screen half): the owner app reads the label through its adapter on the real routes —
+    // the day list row and Home's earlier_hub list, which the "From an earlier hub" chip renders from (OwnerView.test.tsx)
+    const app = ownerAppApi();
+    const days = await app.days();
+    expect(days.ok).toBe(true);
+    if (!days.ok) return;
+    expect(days.data.map((d) => [d.business_day_id, d.earlier_hub])).toEqual([
+      [s3, true],
+      [s2, false],
+      [s1, false],
+    ]);
+    const home = await app.home(s3);
+    expect(home.ok && !home.data.building && home.data.home.earlier_hub).toEqual([s3]);
   });
 
   it('(2) a replacement hub (no owner_sync_state row) resets on its first start, then pushes at the new generation', async () => {
