@@ -5,7 +5,7 @@ import { aim, Api, dineOrder, hitAt, paidToken, refundToken, tapAfter, type Targ
 
 // ⚠️ 03b v1.0.40 KQ23-15 / KQ23-5 (QA21-15 failed a third time in QA23: 4 of 13 timed taps missed, 2 on another order;
 // lead ruling 12 Dec, the pilot gate). Every row of QA23 Part B's tap table is replayed — a hand-over, a Done, a serve, a
-// card growing (Ready · Undo, the hand-over row, "Tap Start first" appearing and vanishing), a card leaving (served on a
+// card growing (Ready · Undo, the hand-over row, ~~"Tap Start first" appearing and vanishing~~ ⚠️ v1.0.43 KQ25-7: "Not started yet"), a card leaving (served on a
 // tablet, handed to the customer), the Refunded banner appearing and dismissed — each followed by a tap on ANOTHER card's
 // button at the point that button had BEFORE the action. The point is probed at +0, +2.5 s and +5 s after the action's
 // moment (after the card is gone, for a card leaving: QA23's reflow came ~2 s later) and then tapped: 100 % must hit.
@@ -197,14 +197,19 @@ test('[03b v1.0.40 KQ23-15, KQ23-5] the Pass at 1280 × 800: every row of QA23 P
   // 11 · T1 marked served, then Start on T2's Handi
   const t2Handi = await aimOr(page, 'T2 Handi Start', btn(t2, 'Chicken Handi', 'start'));
   await row(page, '11 T1 served → T2 Start', () => bilal.command(request, 'MarkServed', { lines: [{ order_id: t1.order_id, order_item_ids: t1.ids }] }).then(() => undefined), [t2Handi], gone(t1));
-  // 12 · "Tap Start first" on T4 appears (Done before Start), then vanishes (T4 started); Done on T3 and Start on T4 / Token 4
+  // 12 · ⚠️ 03b v1.0.43 KQ25-7 (QA25-7): ~~"Tap Start first" on T4 appears~~ — Done before Start on T4 opens "Not started
+  // yet · Start and mark done / Cancel"; Cancel, then T4 is started; Done on T3 and Start on T4 / Token 4
   const t3Done = await aimOr(page, 'T3 Done', btn(t3, 'Daal Mash', 'done'), btn(t4, 'Daal Mash', 'done'));
   await row(
     page,
-    '12a T4 "Tap Start first" appears → T3 Done',
+    '12a T4 "Not started yet" → Cancel → T3 Done',
     async () => {
       await btn(t4, 'Daal Mash', 'done').click();
-      await expect(card(t4).locator('.pc__msg')).toContainText('Tap Start first', { timeout: 10_000 });
+      const dlg = page.locator('.dlg.pass-confirm', { hasText: 'Not started yet' });
+      await expect(dlg).toBeVisible({ timeout: 10_000 });
+      await dlg.locator('[data-confirm="cancel"]').click();
+      await expect(dlg).toHaveCount(0);
+      await expect(card(t4).locator('.pc__msg')).toHaveCount(0);
     },
     [t3Done],
   );
@@ -213,10 +218,10 @@ test('[03b v1.0.40 KQ23-15, KQ23-5] the Pass at 1280 × 800: every row of QA23 P
   const t4Lime = await aimOr(page, 'T4 Lime Done', btn(t4, 'Fresh Lime', 'done'), btn(t4, 'Daal Mash', 'start'));
   await row(
     page,
-    '12b T4 note vanishes → TK4 Done, T4 Done',
+    '12b T4 started → TK4 Done, T4 Done',
     async () => {
       await btn(t4, 'Daal Mash', 'start').click();
-      await expect(card(t4).locator('.pc__msg', { hasText: 'Tap Start first' })).toHaveCount(0, { timeout: 10_000 });
+      await expect(btn(t4, 'Daal Mash', 'start')).toHaveCount(0, { timeout: 10_000 });
     },
     [tk4Start, t4Lime],
   );
