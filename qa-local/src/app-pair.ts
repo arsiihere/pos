@@ -6,8 +6,8 @@ import { DEVICES, lanIp, PORTS, ROOT, setupState } from './env';
 // QA-only (QA25): makes the Capacitor app on the real tablet a kit device (tablet1 | tablet2 | passTablet), as the
 // forwarder's /qa/device does for a browser port: the device's pre-paired keys go into the `pos-device` IndexedDB of
 // the app's hub origin (http://<LAN_IP>:3300), through the debug build's WebView DevTools socket
-// (tools/qa/device.sh cdp app -> 127.0.0.1:9223), then the app opens /staff/. The page hands the keys to native itself
-// (05b N-9: native holds no token → /pair once → setDeviceToken). DEMO tokens only.
+// (tools/qa/device.sh cdp app -> 127.0.0.1:9223), then the app opens /pair, whose resumePaired hands the token to native
+// (setDeviceToken) and goes on to /staff/. DEMO tokens only.
 //   args: <device key>
 
 type Pw = typeof import('@playwright/test');
@@ -47,8 +47,11 @@ try {
       }),
     { token: keys.token, device_id: keys.device_id, device_type: keys.device_type },
   );
-  await page.goto(`${origin}${plan.path}`);
-  await page.waitForTimeout(3000);
+  // /pair with the keys present = resumePaired: it hands the token to native (setDeviceToken, allowed on /pair
+  // only), then opens the staff app
+  await page.goto(`${origin}/pair`);
+  await page.waitForURL((u) => !u.pathname.startsWith('/pair'), { timeout: 15_000 }).catch(() => undefined);
+  await page.waitForTimeout(2000);
   console.log(`app paired as ${plan.name} (${keys.device_id}); now on ${page.url()}`);
 } finally {
   await browser.close();
