@@ -126,9 +126,9 @@ describe('[07 §3.6] compose views', () => {
     const d = dayDoc({ date: FRI });
     d.meta.names.staff = { ST_A: 'Old', ST_B: 'Bilal' };
     d.sums.items = [
-      { item_id: 'I1', category_id: 'C1', units: 1, sales_minor: 100, cost_minor: 40, uncosted_units: 0 },
-      { item_id: 'I2', category_id: 'C1', units: 2, sales_minor: 200, cost_minor: 0, uncosted_units: 2 },
-      { item_id: 'I3', category_id: null, units: 1, sales_minor: 50, cost_minor: 10, uncosted_units: 0 },
+      { item_id: 'I1', line_kind: 'item', category_id: 'C1', units: 1, sales_minor: 100, cost_minor: 40, uncosted_units: 0 },
+      { item_id: 'I2', line_kind: 'item', category_id: 'C1', units: 2, sales_minor: 200, cost_minor: 0, uncosted_units: 2 },
+      { deal_id: 'D3', line_kind: 'deal', category_id: null, units: 1, sales_minor: 50, cost_minor: 10, uncosted_units: 0 },
     ];
     const v = composeOwnerView(mergeOwnerDays([d]), [], NAMES, at(FRI, 23), OPTS);
     expect(v.sales.categories).toEqual([

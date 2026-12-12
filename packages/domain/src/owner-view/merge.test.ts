@@ -19,10 +19,15 @@ function twoSessions(): [OwnerDay, OwnerDay] {
   d1.sums.money.taxes = [{ class: 'TC_FOOD', label: 'GST 16%', tax_minor: 4_000 }];
   d2.sums.money.taxes = [{ class: 'TC_FOOD', label: 'GST 16%', tax_minor: 2_000 }];
   d1.sums.money.h_over = sb(0, 0);
-  d1.sums.items = [{ item_id: 'IT_1', category_id: 'C1', units: 2, sales_minor: 20_000, cost_minor: 8_000, uncosted_units: 0 }];
+  d1.sums.items = [
+    { item_id: 'IT_1', line_kind: 'item', category_id: 'C1', units: 2, sales_minor: 20_000, cost_minor: 8_000, uncosted_units: 0 },
+    { deal_id: 'DL_1', line_kind: 'deal', category_id: null, units: 1, sales_minor: 9_000, cost_minor: 3_000, uncosted_units: 0 },
+  ];
   d2.sums.items = [
-    { item_id: 'IT_1', category_id: 'C1', units: 1, sales_minor: 10_000, cost_minor: 4_000, uncosted_units: 0 },
-    { item_id: 'IT_2', category_id: null, units: 1, sales_minor: 5_000, cost_minor: 0, uncosted_units: 1 },
+    { item_id: 'IT_1', line_kind: 'item', category_id: 'C1', units: 1, sales_minor: 10_000, cost_minor: 4_000, uncosted_units: 0 },
+    { item_id: 'IT_1', line_kind: 'option_child', category_id: 'C1', units: 1, sales_minor: 500, cost_minor: 0, uncosted_units: 1 }, // G-5: same id, its own row
+    { item_id: 'IT_2', line_kind: 'item', category_id: null, units: 1, sales_minor: 5_000, cost_minor: 0, uncosted_units: 1 },
+    { deal_id: 'DL_1', line_kind: 'deal', category_id: null, units: 2, sales_minor: 18_000, cost_minor: 6_000, uncosted_units: 0 },
   ];
   d1.sums.leaks.void = { value_minor: 1_200, count: 1, by_requester: { ST_A: 1_200 }, by_approver: {}, by_reason: { wrong_item: 1_200 }, unattributed_minor: 0, after_print_count: 1, after_print_minor: 1_200 };
   d2.sums.leaks.void = { value_minor: 800, count: 1, by_requester: { ST_A: 500 }, by_approver: {}, by_reason: {}, unattributed_minor: 300, after_print_count: 0, after_print_minor: 0 };
@@ -56,10 +61,14 @@ describe('[07 T6] mergeOwnerDays', () => {
     expect(m.money!.takings).toEqual(expect.arrayContaining([{ staff_id: 'ST_A', net_minor: 40_000 }, { staff_id: 'ST_B', net_minor: 5_000 }]));
     expect(m.money!.taxes).toEqual([{ class: 'TC_FOOD', label: 'GST 16%', tax_minor: 6_000 }]);
     expect(m.money!.by_date).toEqual([{ business_date: DATE, sales_minor: 45_000, bills: m.money!.bills }]);
+    // G-5: summed by Food cost's key (line_kind + item_id | deal_id)
+    expect(m.items).toHaveLength(4);
     expect(m.items).toEqual(
       expect.arrayContaining([
-        { item_id: 'IT_1', category_id: 'C1', units: 3, sales_minor: 30_000, cost_minor: 12_000, uncosted_units: 0 },
-        { item_id: 'IT_2', category_id: null, units: 1, sales_minor: 5_000, cost_minor: 0, uncosted_units: 1 },
+        { item_id: 'IT_1', line_kind: 'item', category_id: 'C1', units: 3, sales_minor: 30_000, cost_minor: 12_000, uncosted_units: 0 },
+        { item_id: 'IT_1', line_kind: 'option_child', category_id: 'C1', units: 1, sales_minor: 500, cost_minor: 0, uncosted_units: 1 },
+        { item_id: 'IT_2', line_kind: 'item', category_id: null, units: 1, sales_minor: 5_000, cost_minor: 0, uncosted_units: 1 },
+        { deal_id: 'DL_1', line_kind: 'deal', category_id: null, units: 3, sales_minor: 27_000, cost_minor: 9_000, uncosted_units: 0 },
       ]),
     );
     expect(m.leaks!.void).toEqual({ value_minor: 2_000, count: 2, by_requester: { ST_A: 1_700 }, by_approver: {}, by_reason: { wrong_item: 1_200 }, unattributed_minor: 300, after_print_count: 1, after_print_minor: 1_200 });

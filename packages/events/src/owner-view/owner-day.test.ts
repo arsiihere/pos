@@ -112,4 +112,18 @@ describe('[07 §5.3] OwnerDaySchemaV1', () => {
     }
     expect(parse({ ...doc, live: { ...live, fiscal: { pending: 0, rejected: 0 } } }).success).toBe(false);
   });
+
+  it('[G-5] items: an item row (item_id, its category) or a deal row (deal_id, category null), never both, never neither', () => {
+    const doc = ownerDayFixture();
+    expect(parse(doc).success).toBe(true);
+    const [item, deal] = doc.sums.items as unknown as [Record<string, unknown>, Record<string, unknown>];
+    const withItems = (rows: unknown[]) => ({ ...doc, sums: { ...doc.sums, items: rows } });
+    expect(parse(withItems([{ ...item, line_kind: 'option_child' }])).success).toBe(true);
+    expect(parse(withItems([{ ...item, deal_id: 'DL_FAMILY' }])).success).toBe(false);
+    expect(parse(withItems([{ ...deal, category_id: 'CAT_MAIN' }])).success).toBe(false);
+    expect(parse(withItems([{ ...deal, line_kind: 'item' }])).success).toBe(false);
+    const neither: Record<string, unknown> = { ...item };
+    delete neither.item_id;
+    expect(parse(withItems([neither])).success).toBe(false);
+  });
 });

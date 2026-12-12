@@ -95,11 +95,13 @@ function mergeMoney(docs: readonly OwnerDayAnyVersion[], dates: readonly string[
 function mergeItems(docs: readonly OwnerDayAnyVersion[]): MergedOwnerDays['items'] {
   const lists = section(docs, 'items');
   if (lists === null) return null;
+  // G-5: Food cost's row key, `line_kind` + the item or deal id (an item and an option child may share an id)
   const byId = new Map<string, Sums['items'][number]>();
   for (const list of lists) {
     for (const it of list) {
-      const cur = byId.get(it.item_id);
-      if (cur === undefined) byId.set(it.item_id, { ...it });
+      const key = `${it.line_kind}\u0000${'deal_id' in it ? it.deal_id : it.item_id}`;
+      const cur = byId.get(key);
+      if (cur === undefined) byId.set(key, { ...it });
       else {
         cur.units += it.units;
         cur.sales_minor += it.sales_minor;

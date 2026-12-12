@@ -72,6 +72,11 @@ const perKind = <T extends z.ZodType, V extends z.ZodType>(f: (reason: z.ZodType
 
 const Names = record(IdKey, z.string());
 
+/** G-5: Food cost's rows; an item (or option child) or a deal, never both. */
+const itemFigures = { units: Count, sales_minor: Int, cost_minor: Int, uncosted_units: Count };
+const ItemRow = obj({ item_id: IdKey, line_kind: z.enum(['item', 'option_child']), category_id: IdKey.nullable(), ...itemFigures });
+const DealRow = obj({ deal_id: IdKey, line_kind: z.literal('deal'), category_id: z.null(), ...itemFigures });
+
 export const OwnerDaySchemaV1 = obj({
   schema_version: z.literal(1),
   meta: obj({
@@ -110,7 +115,7 @@ export const OwnerDaySchemaV1 = obj({
       by_mode: z.array(obj({ mode_name: z.string(), net_minor: Int })), // C-2: an array; no change memo (N-8)
       takings: z.array(obj({ staff_id: IdKey, net_minor: Int })),
     }),
-    items: z.array(obj({ item_id: IdKey, category_id: IdKey.nullable(), units: Count, sales_minor: Int, cost_minor: Int, uncosted_units: Count })),
+    items: z.array(z.union([ItemRow, DealRow])), // G-5
     leaks: perKind(leak, voidLeak),
     evidence: perKind(evidence, voidEvidence),
     cash: obj({

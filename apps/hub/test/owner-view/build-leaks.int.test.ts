@@ -1,0 +1,161 @@
+// 07 v0.9.2 §3.4, §3.5, §7.1 reads 9, 11 (and the read-12 label facts), §7.5; test T3 on the hub: a closed day whose
+// leakage comes from the stored Z (discount, reopen, return, cash short) and from reads 9 (void, comp net of its removal,
+// unpaid handover) and 11 (waste at its frozen raw cost). Events appended through the hub's real writer and projections.
+import { aBillOpened, aBillReopened, aDiscountApplied, anInvoiceCredited, anInvoiceIssued, anItemsReturned, aPaymentAdded, aShiftCounted, aShiftDifferenceExplained } from '@pos/events/testing';
+import { OwnerDaySchemaV1 } from '@pos/events';
+import { afterEach, describe, expect, it } from 'vitest';
+import { readOwnerInputs } from '../../src/owner-view/inputs';
+import { branchConfig } from '../../src/sync/branch-config-holder';
+import type { TestHub } from '../helpers/test-hub';
+import { takeawayOrder } from '../voids/fixtures';
+import { build, closeDay, type Draft, closeShift, on, openShift, plainTotals, put, sessionId, STAFF, startOwnerHub, today, zReport } from './fixtures';
+
+let hub: TestHub;
+afterEach(async () => {
+  await hub?.close();
+});
+
+const OI = (order_id: string, event_type: string, payload: Record<string, unknown>): Draft => ({ stream_type: 'order', stream_id: order_id, event_type, payload });
+const unitPrice = (line: string) => hub.deps.db.prepare('SELECT unit_price_minor FROM order_lines WHERE order_item_id = ?').pluck().get(line) as number;
+
+/** The 05 patch test's day (T27): a discounted, paid bill B1 reopened; B2 with a partial return; SH1 short by Rs 10. */
+function moneyDay(): void {
+  const d = today(hub).business_date;
+  openShift(hub, 'SH1');
+  put(hub, [on(aBillOpened(), 'B1', { bill_id: 'B1', seating_id: 'SEAT_B1' })]);
+  put(hub, [on(aDiscountApplied(), 'B1', { bill_id: 'B1', reason_code: 'Eid-Offer', requester_staff_id: STAFF.cashier, approver_staff_id: STAFF.manager, amount_minor: 10_000 })]);
+  put(hub, [on(aPaymentAdded(), 'B1', { payment_id: 'P1', bill_id: 'B1', split_no: 1, mode_id: 'cash', payment_class: 'cash', direction: 'in', amount_minor: 90_000, tendered_minor: null, change_minor: null, taken_by_staff_id: STAFF.cashier, shift_id: 'SH1' })]);
+  put(hub, [on(anInvoiceIssued(), 'B1', { invoice_id: 'INV_B1', number: 101, invoice_ref: 'AC1-S000101', bill_id: 'B1', split_no: 1, business_date: d, issued_at: hub.clock.branchNow(), ...plainTotals(90_000, 10_000), payment_ids: ['P1'] })]);
+  put(
+    hub,
+    [
+      on(aBillReopened(), 'B1', { bill_id: 'B1', order_ids: ['O_B1'], requester_staff_id: STAFF.manager }),
+      on(anInvoiceCredited(), 'B1', { invoice_id: 'CR_B1', number: 101, invoice_ref: 'AC1-C000101', bill_id: 'B1', business_date: d, issued_at: hub.clock.branchNow(), ...plainTotals(90_000), payment_ids: [], ref_invoice_id: 'INV_B1', ref_invoice_ref: 'AC1-S000101', closed_by: STAFF.manager }),
+    ],
+    STAFF.manager,
+  );
+  put(hub, [on(aBillOpened(), 'B2', { bill_id: 'B2', seating_id: 'SEAT_B2' })]);
+  put(hub, [on(aPaymentAdded(), 'B2', { payment_id: 'P2', bill_id: 'B2', split_no: 1, mode_id: 'cash', payment_class: 'cash', direction: 'in', amount_minor: 50_000, tendered_minor: null, change_minor: null, taken_by_staff_id: STAFF.cashier, shift_id: 'SH1' })]);
+  put(hub, [on(anInvoiceIssued(), 'B2', { invoice_id: 'INV_B2', number: 102, invoice_ref: 'AC1-S000102', bill_id: 'B2', split_no: 1, business_date: d, issued_at: hub.clock.branchNow(), ...plainTotals(50_000), payment_ids: ['P2'] })]);
+  put(
+    hub,
+    [
+      on(anInvoiceCredited(), 'B2', { invoice_id: 'CR_B2', number: 102, invoice_ref: 'AC1-C000102', bill_id: 'B2', business_date: d, issued_at: hub.clock.branchNow(), ...plainTotals(15_000), payment_ids: [], ref_invoice_id: 'INV_B2', ref_invoice_ref: 'AC1-S000102', closed_by: STAFF.manager, return_id: 'RET_B2' }),
+      on(anItemsReturned(), 'B2', { return_id: 'RET_B2', bill_id: 'B2', invoice_id: 'INV_B2', credit_invoice_id: 'CR_B2', credit_minor: 15_000, refunds: [{ mode_id: 'cash', amount_minor: 15_000 }], reason_code: 'cold', requester_staff_id: STAFF.cashier, approver_staff_id: STAFF.manager, alert_id: 'AL_RET_B2' }),
+    ],
+    STAFF.manager,
+  );
+  put(hub, [on(aShiftCounted(), 'SH1', { shift_id: 'SH1', counted_minor: 24_000, expected_minor: 25_000, variance_minor: -1_000, by_staff_id: STAFF.cashier })]);
+  put(hub, [on(aShiftDifferenceExplained(), 'SH1', { shift_id: 'SH1', reason_code: 'count_again' })]);
+  closeShift(hub, 'SH1');
+  put(hub, [{ stream_type: 'shift', stream_id: 'SH1', event_type: 'ShiftVarianceSignedOff', payload: { shift_id: 'SH1', outcome: 'approved', alert_id: 'AL_VAR_SH1', approver_staff_id: STAFF.manager, business_date: d } }], STAFF.manager);
+}
+
+/** Void, comp + its removal, unpaid hand-over (read 9) on takeaways; a raw waste at a frozen cost (read 11). */
+function lineDay(): { voided: { order_id: string; line: string; token: number }; comped: string; kept: string; handed: string } {
+  const voided = takeawayOrder(hub, { prefix: 'VO' });
+  const comp = takeawayOrder(hub, { prefix: 'CO' });
+  const gone = takeawayOrder(hub, { prefix: 'CG' });
+  const handed = takeawayOrder(hub, { prefix: 'UH' });
+  put(hub, [OI(voided.order_id, 'ItemVoided', { order_item_id: voided.line, units: 1, requester_staff_id: STAFF.cashier, approver_staff_id: STAFF.manager, reason_code: 'quality', note: 'VOID-NOTE-SECRET' })], STAFF.manager);
+  put(hub, [OI(comp.order_id, 'LineComped', { order_item_id: comp.line, units: 1, value_minor: 3_000, reason_code: 'quality', note: null, requester_staff_id: STAFF.manager, alert_id: null, approver_staff_id: null })], STAFF.manager);
+  put(hub, [OI(gone.order_id, 'LineComped', { order_item_id: gone.line, units: 1, value_minor: 2_000, reason_code: 'quality', note: null, requester_staff_id: STAFF.manager, alert_id: null, approver_staff_id: null })], STAFF.manager);
+  put(hub, [OI(gone.order_id, 'LineCompRemoved', { order_item_id: gone.line, units: 1, comp_minor: 2_000, reason_code: 'wrong_line', has_note: false, note_id: null, requester_staff_id: STAFF.manager, approver_staff_id: null, alert_id: null })], STAFF.manager);
+  put(hub, [OI(handed.order_id, 'UnpaidHandoverApproved', { order_id: handed.order_id, alert_id: 'AL_UH', approved_by_staff_id: STAFF.manager, due_minor: 4_400 })], STAFF.cashier);
+  const day = sessionId(hub);
+  put(
+    hub,
+    [
+      {
+        stream_type: 'inventory',
+        stream_id: 'waste:W1',
+        event_type: 'WasteRecorded',
+        payload: { waste_id: 'W1', business_day_id: day, business_date: today(hub).business_date, stage: 'raw', stock_item_id: 'SI_BEEF', stock_unit: 'g', unit_name: 'g', qty_num: 500, qty_den: 1, conv_num: 1, conv_den: 1, qty_stock_units: 500, reason: 'spoiled', note: 'WASTE-NOTE-SECRET', unit_cost_micro: '2500000', unit_cost_source: 'mwa' },
+      },
+    ],
+    STAFF.manager,
+  );
+  // the takeaways are not billed: cancelled so the day can close (order_cancelled feeds no leak and is not read, G-6)
+  for (const o of [voided.order_id, comp.order_id, gone.order_id, handed.order_id]) put(hub, [OI(o, 'OrderCancelled', { order_id: o })], STAFF.manager);
+  // an order on two bills (a reopen set): its void row is still one row (T3)
+  hub.deps.db.prepare('INSERT INTO bill_orders (bill_id, order_id) VALUES (?, ?), (?, ?)').run('B1', voided.order_id, 'B2', voided.order_id);
+  return { voided, comped: comp.line, kept: comp.line, handed: handed.order_id };
+}
+
+describe('07 owner build: leakage, cash and waste (§3.4, §3.5, §7.1 reads 9, 11; T3)', () => {
+  it('T3 on a closed day: report kinds = the Z; reads 9 / 11 kinds; splits + Other = value; one row per audit act', async () => {
+    hub = await startOwnerHub();
+    const day = sessionId(hub);
+    moneyDay();
+    const l = lineDay();
+    await closeDay(hub);
+    const { doc } = await build(hub, day);
+    expect(() => OwnerDaySchemaV1.parse(doc)).not.toThrow();
+    // G-6 (owner 2026-12-12): read 9 does not read item_removed / order_cancelled (the day cancels 4 orders)
+    const read = await readOwnerInputs(hub.deps.ownerReadDb, branchConfig()!, day, { now: hub.clock.branchNow(), utc_offset_ms: 0 });
+    expect(new Set(read!.inputs.audit.map((a) => a.action))).toEqual(new Set(['item_voided', 'line_comped', 'comp_removed', 'bill_items_returned', 'unpaid_handover_approved']));
+    const z = zReport(hub, 1) as { sales: { discounts: { value_minor: number } }; reopens: { value_minor: number }; credits: { value_minor: number }; comps: { value_minor: number; removals: { value_minor: number } } };
+    const k = doc.sums.leaks;
+
+    // report-first kinds (R4), each once
+    expect(k.discount).toMatchObject({ value_minor: z.sales.discounts.value_minor, by_reason: { 'Eid-Offer': 10_000 } });
+    expect(k.reopen.value_minor).toBe(z.reopens.value_minor);
+    expect(k.reopen.count).toBe(1);
+    expect(k.return).toMatchObject({ value_minor: z.credits.value_minor - z.reopens.value_minor, count: 1, by_reason: { cold: 15_000 }, by_approver: { [STAFF.manager]: 15_000 } });
+    expect(k.cash_short).toMatchObject({ value_minor: 1_000, by_reason: { count_again: 1_000 } });
+    expect(doc.sums.evidence.cash_short).toEqual([expect.objectContaining({ ref: 'shift:SH1', reason_code: 'count_again' })]);
+    expect(doc.sums.cash.shifts).toEqual([expect.objectContaining({ shift_id: 'SH1', staff_id: STAFF.cashier, variance_minor: -1_000, reason_code: 'count_again' })]);
+
+    // A5: comp = comps − removals
+    expect(k.comp).toMatchObject({ value_minor: z.comps.value_minor - z.comps.removals.value_minor, count: 1, unattributed_minor: 0 });
+    expect(k.comp.value_minor).toBe(3_000);
+    expect(doc.sums.evidence.comp.map((e) => e.ref)).toEqual([`line:${l.kept}`]);
+
+    // void: units × unit price (no refund given); one row though its order is on two bills; not after a print
+    expect(k.void).toMatchObject({ value_minor: unitPrice(l.voided.line), count: 1, after_print_count: 0, by_reason: { quality: unitPrice(l.voided.line) } });
+    expect(doc.sums.evidence.void).toEqual([expect.objectContaining({ ref: `line:${l.voided.line}`, label: 'Naan × 1', after_print: false, requester_id: STAFF.cashier, approver_id: STAFF.manager })]);
+
+    // unpaid hand-over: the approved due; a takeaway's label is its token
+    expect(k.unpaid_handover).toMatchObject({ value_minor: 4_400, count: 1, by_approver: { [STAFF.manager]: 4_400 } });
+    expect(doc.sums.evidence.unpaid_handover).toEqual([expect.objectContaining({ ref: `order:${l.handed}`, label: expect.stringMatching(/^#\d+$/) })]);
+
+    // waste: 500 g at 2.5 minor / g (2 500 000 µ-minor)
+    expect(k.waste).toMatchObject({ value_minor: 1_250, count: 1, by_reason: { spoiled: 1_250 } });
+    expect(doc.sums.waste).toEqual({ by_reason: { spoiled: 1_250 }, by_item: { SI_BEEF: 1_250 } });
+
+    for (const kind of Object.keys(k) as Array<keyof typeof k>) {
+      const leak = k[kind];
+      expect(Object.values(leak.by_requester).reduce((n, v) => n + v, 0) + leak.unattributed_minor, kind).toBe(leak.value_minor);
+    }
+    const text = JSON.stringify(doc);
+    expect(text).not.toContain('VOID-NOTE-SECRET');
+    expect(text).not.toContain('WASTE-NOTE-SECRET');
+  });
+
+  it('A2 after_print (read 9): a void of a line a printed check showed → true; a line added after that print → false', async () => {
+    hub = await startOwnerHub();
+    const day = sessionId(hub);
+    const shown = takeawayOrder(hub, { prefix: 'SH' });
+    hub.clock.advance(1_000);
+    const t = hub.clock.branchNow();
+    const db = hub.deps.db;
+    put(hub, [on(aBillOpened(), 'B_P', { bill_id: 'B_P', seating_id: 'SEAT_BP' })]);
+    db.prepare("INSERT INTO bill_orders (bill_id, order_id) VALUES ('B_P', ?)").run(shown.order_id);
+    db.prepare("INSERT INTO print_jobs (job_id, kind, printer_id, payload, created_at, acked_at) VALUES ('J1', 'document', 'PR1', '{}', ?, ?)").run(t, t + 10);
+    db.prepare("INSERT INTO bill_print_jobs (job_id, bill_id, doc_kind, created_at) VALUES ('J1', 'B_P', 'check', ?)").run(t);
+    hub.clock.advance(1_000);
+    const later = takeawayOrder(hub, { prefix: 'LA' });
+    db.prepare("INSERT INTO bill_orders (bill_id, order_id) VALUES ('B_P', ?)").run(later.order_id);
+    hub.clock.advance(1_000);
+    put(hub, [OI(shown.order_id, 'ItemVoided', { order_item_id: shown.line, units: 1, reason_code: 'quality' })], STAFF.manager);
+    put(hub, [OI(later.order_id, 'ItemVoided', { order_item_id: later.line, units: 1, reason_code: 'quality' })], STAFF.manager);
+    for (const o of [shown.order_id, later.order_id]) put(hub, [OI(o, 'OrderCancelled', { order_id: o })], STAFF.manager);
+    await closeDay(hub);
+    const { doc } = await build(hub, day);
+    expect(doc.sums.evidence.void.map((e) => [e.ref, e.after_print])).toEqual([
+      [`line:${later.line}`, false],
+      [`line:${shown.line}`, true],
+    ]);
+    expect(doc.sums.leaks.void).toMatchObject({ count: 2, after_print_count: 1, after_print_minor: unitPrice(shown.line) });
+  });
+});
