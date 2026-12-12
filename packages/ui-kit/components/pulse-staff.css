@@ -932,3 +932,11 @@
 :where(.pu) .toast--warn .ico { color: var(--warn-bg); }
 :where(.pu) .toast--warn { box-shadow: 0 20px 40px color-mix(in srgb, var(--brand-secondary) 30%, transparent), inset 0 0 0 2px var(--warn); }
 :where(.pu) .ro--result { background: var(--surface-2); }
+
+/* ⚠️ 05b v1.0.2 TB-2 (QA25T-17): the device-health card — label · value · action with a gap; the label takes the free
+   width and wraps, the value sits at the row's end, a Fix / Turn off button wraps under rather than over the next row
+   (the row grows to the button, no fixed height) */
+:where(.pu) .dh-row { flex-wrap: wrap; column-gap: 12px; row-gap: 6px; padding-block: 6px; }
+:where(.pu) .dh-row__l { flex: 1 1 12em; min-width: 0; display: inline-flex; align-items: center; gap: 6px; overflow-wrap: anywhere; }
+:where(.pu) .dh-row__v { flex: 0 1 auto; text-align: end; overflow-wrap: anywhere; }
+:where(.pu) .dh-row__a { flex: 0 0 auto; margin-inline-start: auto; }
