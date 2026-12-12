@@ -119,7 +119,8 @@ export interface OwnerDay {
     leaks: { [K in OwnerLeakKind]: K extends 'void' ? OwnerVoidLeak : OwnerLeak };
     evidence: { [K in OwnerLeakKind]: K extends 'void' ? OwnerVoidEvidence[] : OwnerEvidence[] };
     cash: { shifts: OwnerShift[] };
-    waste: { by_reason: Record<string, number>; by_item: Record<string, number> };
+    /** G-7: `unvalued_count` = cooked waste lines with no frozen cost (counted, never valued). */
+    waste: { by_reason: Record<string, number>; by_item: Record<string, number>; unvalued_count?: number };
   };
   live: null | {
     /** A6: ref = bill:<bill_id>, else order:<order_id>, else seating:<seating_id>; due_minor = 05 OpenBillRow.due_minor. */

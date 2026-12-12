@@ -99,13 +99,13 @@ describe('[07 v0.9.2 §3.4; T3] leak values and splits', () => {
     expect(doc.sums.evidence.discount).toEqual([{ at: T + 5, ref: 'bill:B1', label: 'Table 5', value_minor: 10_000, requester_id: S.ali, approver_id: S.mgr, reason_code: 'Eid-Offer' }]);
   });
 
-  it('A5 comp = comps − removals (the desk Free items); a comp_removed cancels its line_comped: both leave the splits, the count and the evidence', () => {
-    const kept = row('line_comped', { order_item_id: 'L_A', amount_minor: 3_000, value_minor: 3_000, reason_code: 'quality', units: 2 });
+  it('A5 comp = comps − removals (the desk Free items); a comp_removed cancels its line_comped: both leave the splits, the count and the evidence; by_reason = comp_category (v0.9.3)', () => {
+    const kept = row('line_comped', { order_item_id: 'L_A', amount_minor: 3_000, value_minor: 3_000, reason_code: 'quality', comp_category: 'remake_quality', units: 2 });
     const gone = row('line_comped', { order_item_id: 'L_B', amount_minor: 2_000, value_minor: 2_000, reason_code: 'late', actor_staff_id: S.sara });
     const removal = row('comp_removed', { order_item_id: 'L_B', amount_minor: 2_000 });
     const doc = foldOwnerDay(inputs(report({ comps: { value_minor: 5_000, voided_minor: 0, removals: { count: 1, value_minor: 2_000 } } }), [kept, gone, removal]));
-    expect(doc.sums.leaks.comp).toEqual({ value_minor: 3_000, count: 1, by_requester: { [S.ali]: 3_000 }, by_approver: { [S.mgr]: 3_000 }, by_reason: { quality: 3_000 }, unattributed_minor: 0 });
-    expect(doc.sums.evidence.comp).toEqual([{ at: kept.recorded_at, ref: 'line:L_A', label: 'Karahi × 2', value_minor: 3_000, requester_id: S.ali, approver_id: S.mgr, reason_code: 'quality' }]);
+    expect(doc.sums.leaks.comp).toEqual({ value_minor: 3_000, count: 1, by_requester: { [S.ali]: 3_000 }, by_approver: { [S.mgr]: 3_000 }, by_reason: { remake_quality: 3_000 }, unattributed_minor: 0 });
+    expect(doc.sums.evidence.comp).toEqual([{ at: kept.recorded_at, ref: 'line:L_A', label: 'Karahi × 2', value_minor: 3_000, requester_id: S.ali, approver_id: S.mgr, reason_code: 'remake_quality' }]);
   });
 
   it('C-3: on a day with a reopen, reopen and return are each counted once; the return split is returns_by_reason; the return approver from bill_items_returned', () => {
@@ -177,6 +177,18 @@ describe('[07 v0.9.2 §3.4; T3] leak values and splits', () => {
     );
     expect(doc.sums.leaks.waste).toEqual({ value_minor: 1_500, count: 3, by_requester: { [S.ali]: 1_200, [S.sara]: 300 }, by_approver: {}, by_reason: { spoiled: 1_200, burnt: 300 }, unattributed_minor: 0 });
     expect(doc.sums.waste).toEqual({ by_reason: { spoiled: 1_200, burnt: 300 }, by_item: { SI_BEEF: 1_500, SI_NAAN: 0 } });
+  });
+
+  it('G-7: cooked waste (no frozen cost, value null) adds 0 and 1 to unvalued_count; it leaves the count, the splits and by_item', () => {
+    const doc = foldOwnerDay(
+      inputs(report(), [], [
+        { stock_item_id: 'SI_BEEF', reason_code: 'spoiled', value_minor: 1_200, actor_id: S.ali },
+        { stock_item_id: 'SI_KARAHI', reason_code: 'burnt', value_minor: null, actor_id: S.sara },
+        { stock_item_id: 'SI_KARAHI', reason_code: 'burnt', value_minor: null, actor_id: S.sara },
+      ]),
+    );
+    expect(doc.sums.leaks.waste).toEqual({ value_minor: 1_200, count: 1, by_requester: { [S.ali]: 1_200 }, by_approver: {}, by_reason: { spoiled: 1_200 }, unattributed_minor: 0 });
+    expect(doc.sums.waste).toEqual({ by_reason: { spoiled: 1_200 }, by_item: { SI_BEEF: 1_200 }, unvalued_count: 2 });
   });
 
   it('T3: for every kind, by_requester + unattributed = value (Other holds what no row attributes)', () => {

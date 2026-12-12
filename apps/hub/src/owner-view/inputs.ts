@@ -119,9 +119,9 @@ interface WasteRow {
   reason_code: string;
 }
 
-/** A waste line's value: qty × the frozen µ-minor unit cost, half up; 0 when it froze none (cooked waste, owner G-7). */
-function wasteValue(w: WasteRow): number {
-  if (w.unit_cost_micro === null || !/^\d+$/.test(w.unit_cost_micro)) return 0;
+/** A waste line's value: qty × the frozen µ-minor unit cost, half up; null when it froze none (cooked waste, counted unvalued: G-7). */
+function wasteValue(w: WasteRow): number | null {
+  if (w.unit_cost_micro === null || !/^\d+$/.test(w.unit_cost_micro)) return null;
   const micro = BigInt(w.qty_stock_units) * BigInt(w.unit_cost_micro);
   return Number((micro + 500_000n) / 1_000_000n);
 }

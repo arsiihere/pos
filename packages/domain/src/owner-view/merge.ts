@@ -160,11 +160,13 @@ function mergeWaste(docs: readonly OwnerDayAnyVersion[]): MergedOwnerDays['waste
   if (all === null) return null;
   const by_reason = rec();
   const by_item = rec();
+  let unvalued = 0;
   for (const w of all) {
     addRec(by_reason, w.by_reason);
     addRec(by_item, w.by_item);
+    unvalued += w.unvalued_count ?? 0;
   }
-  return { by_reason, by_item };
+  return unvalued > 0 ? { by_reason, by_item, unvalued_count: unvalued } : { by_reason, by_item }; // G-7
 }
 
 const NAME_GROUPS = ['staff', 'items', 'stock_items', 'categories', 'tables', 'discount_reasons'] as const;

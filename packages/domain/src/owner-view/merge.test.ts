@@ -36,7 +36,7 @@ function twoSessions(): [OwnerDay, OwnerDay] {
   d1.sums.cash.shifts = [shift('SH1', at(DATE, 9))];
   d2.sums.cash.shifts = [shift('SH2', at(DATE, 13, 30))];
   d1.sums.waste = { by_reason: { spoiled: 100 }, by_item: { SI_1: 100 } };
-  d2.sums.waste = { by_reason: { spoiled: 50, dropped: 20 }, by_item: { SI_1: 70 } };
+  d2.sums.waste = { by_reason: { spoiled: 50, dropped: 20 }, by_item: { SI_1: 70 }, unvalued_count: 2 }; // G-7
   return [d1, d2];
 }
 
@@ -74,7 +74,7 @@ describe('[07 T6] mergeOwnerDays', () => {
     expect(m.leaks!.void).toEqual({ value_minor: 2_000, count: 2, by_requester: { ST_A: 1_700 }, by_approver: {}, by_reason: { wrong_item: 1_200 }, unattributed_minor: 300, after_print_count: 1, after_print_minor: 1_200 });
     expect(m.evidence!.void.map((e) => e.ref)).toEqual(['line:L2', 'line:L1']); // newest first
     expect(m.cash!.shifts.map((s) => s.shift_id)).toEqual(['SH2', 'SH1']);
-    expect(m.waste).toEqual({ by_reason: { spoiled: 150, dropped: 20 }, by_item: { SI_1: 170 } });
+    expect(m.waste).toEqual({ by_reason: { spoiled: 150, dropped: 20 }, by_item: { SI_1: 170 }, unvalued_count: 2 });
     expect(m.names.staff).toEqual({ ST_A: 'Asma', ST_B: 'Bilal' }); // union, newest wins
     expect(m.live).toBeNull();
     expect(m.open_business_day_id).toBeNull();
