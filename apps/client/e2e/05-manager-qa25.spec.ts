@@ -249,6 +249,35 @@ async function stackShows(page: Page, top: string, waiting: number, what: string
   else await expect(page.locator('.abns [data-stack-waiting]'), `${what}: the count`).toHaveText(`+${waiting} waiting`);
 }
 
+/** ⚠️ 01d v1.3.39 IQ25-1: on the floor the stack covers no control of the side column ("Floor now"'s rows, the legend,
+ * the dock): the point each one is tapped at (its centre) hits that control, never the stack */
+async function coversNothing(page: Page, what: string): Promise<void> {
+  // at the column's top, then scrolled to its foot (a room inside the scroller scrolls away and its rows go under the card)
+  for (const end of ['top', 'foot'] as const) await coversNothingAt(page, end, `${what} (side column at its ${end})`);
+  await page.evaluate(() => document.querySelector('main.dn-floor .dn-side')?.scrollTo(0, 0));
+}
+
+async function coversNothingAt(page: Page, end: 'top' | 'foot', what: string): Promise<void> {
+  const hidden = await page.evaluate(async (end) => {
+    const side = document.querySelector('main.dn-floor .dn-side');
+    if (side === null) return ['no side column'];
+    side.scrollTo(0, end === 'top' ? 0 : side.scrollHeight);
+    await new Promise((r) => requestAnimationFrame(() => r(null)));
+    const out: string[] = [];
+    for (const el of side.querySelectorAll<HTMLElement>('button, a, [role="button"], .dn-nyr')) {
+      const b = el.getBoundingClientRect();
+      const s = side.getBoundingClientRect();
+      const y = b.top + b.height / 2;
+      const x = b.left + b.width / 2;
+      if (b.width === 0 || y < s.top || y > s.bottom || y > window.innerHeight) continue; // scrolled out of the column
+      const hit = document.elementFromPoint(x, y);
+      if (hit?.closest('.abns') != null) out.push((el.textContent ?? '').trim().slice(0, 40));
+    }
+    return out;
+  }, end);
+  expect(hidden, `${what}: the stack covers none of the side column's controls`).toEqual([]);
+}
+
 test('[01d v1.3.38 QA25-3] the phone (390, 1568): two requests → one stack, the newest on top, "+1 waiting", still there after 7 s; answering it shows the older', async ({ browser, request }) => {
   for (const [vp, tables] of [
     [PHONE, ['T2', 'T3']],
@@ -261,8 +290,13 @@ test('[01d v1.3.38 QA25-3] the phone (390, 1568): two requests → one stack, th
       await expect(phone.page.locator(`.abns .abn[data-alert="${older}"]`)).toBeVisible({ timeout: 20_000 });
       const newer = await comp(request, tables[1]);
       await stackShows(phone.page, newer, 1, `QA25-3 ${vp.width}`);
+      const stackCard = phone.page.locator('.abns .abn[data-request-stack]');
+      const at = await box(stackCard);
+      if (vp.width > 760) await coversNothing(phone.page, `QA25-3 ${vp.width}`);
       await phone.page.waitForTimeout(7_000);
       await stackShows(phone.page, newer, 1, `QA25-3 ${vp.width} after 7 s`);
+      await stays(stackCard, at, `IQ25-1 ${vp.width}: the stack card while it shows`);
+      if (vp.width > 760) await coversNothing(phone.page, `QA25-3 ${vp.width} after 7 s`);
       await phone.page.locator(`.abns .abn[data-alert="${newer}"] > .btn`).click();
       await answerDialog(phone.page, 'Paye', 'Approve', `QA25-3 ${vp.width}`);
       await stackShows(phone.page, older, 0, `QA25-3 ${vp.width}: answered → the older one`);

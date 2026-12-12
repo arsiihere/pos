@@ -116,7 +116,9 @@ function useMenuRoom(stack: { current: HTMLDivElement | null }, on: boolean, sho
   useLayoutEffect(() => {
     const rooms = ROOMS.flatMap(({ sel, edge }) => {
       const el = document.querySelector<HTMLElement>(sel);
-      return el === null ? [] : [{ el, prop: edge === 'bottom' ? ('paddingBottom' as const) : ('paddingTop' as const), edge }];
+      // ⚠️ 01d v1.3.39 (integ QA25, QA25-3 × 02a DN-100): a top room is a MARGIN — outside the column's own scroller (the
+      // floor's side column scrolls since 02a v1.1.33), so nothing scrolls up under the card and the card never moves
+      return el === null ? [] : [{ el, prop: edge === 'bottom' ? ('paddingBottom' as const) : ('marginTop' as const), edge }];
     });
     if (rooms.length === 0) return;
     const fit = () => {
@@ -145,6 +147,9 @@ function useMenuRoom(stack: { current: HTMLDivElement | null }, on: boolean, sho
         }
         const next = want === 0 ? '' : `${want}px`;
         if (r.el.style[r.prop] !== next) r.el.style[r.prop] = next;
+        // ⚠️ 01d v1.3.39: marked while the room is on — the column keeps its rows usable (CSS: its list is never squeezed
+        // to a sliver under the card; the column scrolls as one box instead)
+        r.el.toggleAttribute('data-banner-room', want > 0);
         if (shows && r.edge === 'bottom' && tooTall(el)) onTooTall();
       }
     };
@@ -161,7 +166,10 @@ function useMenuRoom(stack: { current: HTMLDivElement | null }, on: boolean, sho
       refit.current = () => undefined;
       ro?.disconnect();
       window.removeEventListener('resize', fit);
-      for (const r of rooms) r.el.style[r.prop] = '';
+      for (const r of rooms) {
+        r.el.style[r.prop] = '';
+        r.el.removeAttribute('data-banner-room');
+      }
       if (stack.current !== null) stack.current.style.top = '';
     };
     // onTooTall is the render's own (it reads that render's cap): taken fresh through the refit on every commit
