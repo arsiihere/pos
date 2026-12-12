@@ -272,7 +272,8 @@ test('[golden service 34 · QA19-34] "Keep it for T8": the tile, the Held count,
   await guard.getByRole('button', { name: 'Keep it for T8' }).click();
   await expect(t).toHaveURL(/#\/tables/);
   const tile = t.getByRole('button', { name: /^T8(,|$)/ }).filter({ visible: true }).first();
-  await expect(tile.locator('[data-unsent-tile]'), 'QA19-34: the tile').toHaveText('1 order not sent');
+  // ⚠️ 02a v1.1.33 DN-102 (QA25T-10): a held round's tile mark is "1 held" (was "1 order not sent", now the refused / restored rounds' only)
+  await expect(tile.locator('[data-held-tile]'), 'QA19-34 / QA25T-10: the tile').toHaveText('1 held');
   await expect(t.getByRole('button', { name: /^Held/ }).filter({ visible: true }).first(), 'QA19-34: Held counts it').toContainText('1');
   // reopening T8 offers the kept order before an empty one
   await openFree(t, 'T8');
@@ -285,7 +286,7 @@ test('[golden service 34 · QA19-34] "Keep it for T8": the tile, the Held count,
   await ui.send(t);
   await expect.poll(() => ordersOn('T8').length, 'sent once, by the tap').toBe(1);
   await t.evaluate((id) => (window.location.hash = `#/tables?floor=${id}`), floorOf('T8'));
-  await expect(tile.locator('[data-unsent-tile]'), 'nothing waits any more').toHaveCount(0);
+  await expect(tile.locator('[data-held-tile], [data-unsent-tile]'), 'nothing waits any more').toHaveCount(0);
 });
 
 // ------------------------------------------------------------------------------------------------ QA24 (dine lane)

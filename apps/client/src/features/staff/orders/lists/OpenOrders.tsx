@@ -9,6 +9,13 @@ import type { LiveBus, LiveMessage } from '../../shell/live';
 import { tableHref } from '../../shell/routes';
 import type { CatchUpOrder, OpenOrder, OrdersCatchUp } from '../contracts';
 import { OpenOrdersRow, type RowFacts } from './OpenOrdersRow';
+import { useDrafts } from '../drafts/drafts-context';
+import { heldDineHref, heldDineMine, useHeldMine } from '../order-screen/held-list';
+import { toCart } from '../send/send';
+import { cartCount } from '../order-screen/cart';
+import { createStockMirror } from '../live/stock-mirror';
+import { newUlid } from '../../../../app/ulid';
+import type { Draft } from '../contracts';
 
 // 02b v1.0.11 §8 Open orders, §6.16 (inventory 02-S07; frames OpenOrdersKiosk, OpenOrdersAbandoned, OpenOrdersPhone),
 // #/orders: takeaway by token, parking by plate; Ready n/m; "from <date>"; by promise. The Abandoned tab is for
@@ -101,6 +108,12 @@ export function OpenOrdersCard({ type }: { type?: 'dine_in' } = {}) {
   const [contacts, setContacts] = useState<ReadonlyMap<string, string | null>>(new Map());
   const [placers, setPlacers] = useState<ReadonlyMap<string, string>>(new Map());
   const [roster, setRoster] = useState<ReadonlyMap<string, string>>(new Map());
+  // ⚠️ 02a v1.1.33 DN-102 (QA25T-10): this person's held dine-in drafts on this device are open orders too (listed first)
+  const drafts = useDrafts();
+  const heldMine = useHeldMine(drafts, shell.device.id, shell.me?.staff_id ?? null);
+  const heldRows = heldDineMine(heldMine.list, shell.me?.staff_id ?? null);
+  const mirror = useMemo(() => createStockMirror({ live: shell.live, snapshot: () => shell.config.snapshot(), hubNow: () => shell.clock.nowMs() }), [shell.live, shell.config, shell.clock]);
+  useEffect(() => () => mirror.dispose(), [mirror]);
   const [tableNames, setTableNames] = useState<{ byId: ReadonlyMap<string, string>; bySeating: ReadonlyMap<string, { name: string; table_id: string; primary: boolean }> } | null>(null);
 
   // customer names and the catch-up's placer ids: what this device was sent (kiosk and placer only, O17)
@@ -265,7 +278,8 @@ export function OpenOrdersCard({ type }: { type?: 'dine_in' } = {}) {
           </button>
         </div>
       )}
-      {rows !== null && shown.length === 0 && <p className="muted">{t('orders.empty')}</p>}
+      {(active === 'all' || dineOnly) && heldRows.map((d) => <HeldRow key={d.draft_id} d={d} name={d.table_name ?? (d.table_id === undefined ? null : (tableNames?.byId.get(d.table_id) ?? null))} units={(id) => mirror.saleUnit(id)} />)}
+      {rows !== null && shown.length === 0 && heldRows.length === 0 && <p className="muted">{t('orders.empty')}</p>}
       {shown.map((r) => (
         <OpenOrdersRow key={r.order_id} order={r} facts={factsOf(r)} utcOffsetMs={shell.clock.utcOffsetMs} onOpen={() => open(r)} />
       ))}
@@ -306,6 +320,24 @@ export function OpenOrdersCard({ type }: { type?: 'dine_in' } = {}) {
       </div>
       <div className="lcard__b">{list}</div>
     </section>
+  );
+}
+
+/** ⚠️ 02a v1.1.33 DN-102 (QA25T-10): a held dine-in draft's row — "T3 · Held · not sent · 2 items"; a tap opens the
+ *  table's order screen with its "1 order not sent · Resume" bar */
+function HeldRow({ d, name, units }: { d: Draft; name: string | null; units: (item_id: string) => ReturnType<ReturnType<typeof createStockMirror>['saleUnit']> }) {
+  const cart = toCart(d.cart, newUlid);
+  const n = cart === null ? 0 : cartCount(cart, units);
+  return (
+    <button type="button" className="ql ql--held" data-held-row={d.draft_id} onClick={() => navigate(heldDineHref(d))}>
+      <span className="ql__ic" aria-hidden="true">
+        <Ico name="clock" />
+      </span>
+      <div>
+        <b dir="auto">{fill(t('orders.held_row'), { table: name ?? t('held.dine_in') })}</b>
+        <small>{fill(t('cart.items'), { n: String(n) })}</small>
+      </div>
+    </button>
   );
 }
 

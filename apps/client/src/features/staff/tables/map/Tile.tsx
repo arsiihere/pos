@@ -4,7 +4,7 @@ import { t } from '../../../../i18n';
 import { fill } from '../../../../i18n/en';
 import { initial } from '../../../alerts/ui';
 import type { MapPerson, MapTile } from '../contracts';
-import { faceText, tileFace } from './FloorTile';
+import { faceText, heldMarkText, tileFace } from './FloorTile';
 import { minutesOpen, tileName } from './filters';
 
 // 02a-C01 Table tile (Tiles, TilesUrdu): icon + word + colour per state, "F4 + F5" for a joined party, holder
@@ -203,6 +203,8 @@ export interface TileProps {
   late?: number | null | undefined;
   /** 02b's queue holds a command for this table (Q-17, "Waiting to send") */
   waiting?: boolean;
+  /** ⚠️ 02a v1.1.33 DN-102 (QA25T-10): this person's held drafts of this table on this device ("{n} held") */
+  held?: number;
   /** Q-16: when this device sent a call (hub clock ms) */
   callSentAt?: number | null | undefined;
   /** the sheet for this tile is open */
@@ -215,7 +217,7 @@ export interface TileProps {
 
 const initialOf = (p: MapPerson): string => initial(p.name ?? '?');
 
-export function Tile({ tile, staffId, nowMs, utcOffsetMs = 0, late, waiting = false, callSentAt = null, pressed = false, zoneAssignee, dim = false, onTap }: TileProps) {
+export function Tile({ tile, staffId, nowMs, utcOffsetMs = 0, late, waiting = false, held = 0, callSentAt = null, pressed = false, zoneAssignee, dim = false, onTap }: TileProps) {
   const tone = STATE_CLASS[tile.state];
   const isLate = late !== undefined;
   const urgent = tile.state === 'BILL_REQUESTED' || isLate;
@@ -250,6 +252,7 @@ export function Tile({ tile, staffId, nowMs, utcOffsetMs = 0, late, waiting = fa
     tile.party_size === null ? null : `${tile.party_size}`,
     tile.lock === null || tile.state === 'NEEDS_CLEANING' ? null : `${tile.lock.name ?? ''}`, // ⚠️ 05 v1.0.68 QA11 NIT: none on a paid table
     reopened ? t('tables.mark.reopened') : null,
+    held > 0 ? heldMarkText(held) : null,
     printed ? t(tile.check_old === true ? 'tables.mark.check_old' : 'tables.mark.check_printed') : null,
   ]
     .filter((x): x is string => x !== null && x !== '')
@@ -286,6 +289,12 @@ export function Tile({ tile, staffId, nowMs, utcOffsetMs = 0, late, waiting = fa
           <span className={tile.check_old === true ? 'b5-tg c-warn cased' : 'b5-tg c-ok cased'} {...(tile.check_old === true ? { 'data-check-old': '' } : {})}>
             <MapIco name="printer" />
             {t(tile.check_old === true ? 'tables.mark.check_old' : 'tables.mark.check_printed')}
+          </span>
+        )}
+        {held > 0 && (
+          <span className="fl fl--q" data-held-tile="">
+            <MapIco name="pause" />
+            {heldMarkText(held)}
           </span>
         )}
         {flag === 'late' && (

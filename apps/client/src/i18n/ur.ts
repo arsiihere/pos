@@ -1376,6 +1376,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'orders.table': 'ٹیبل',
   'orders.opens_table': 'ٹیبل کھلتی ہے',
   'orders.empty': 'کوئی کھلا آرڈر نہیں',
+  'orders.held_row': '{table} · روکا ہوا · نہیں بھیجا', // ⚠️ 02a v1.1.33 DN-102 (QA25T-10)
   'orders.load_failed': 'آرڈر لوڈ نہیں ہو سکے۔',
   'orders.retry': 'دوبارہ کوشش کریں',
   'kiosk.tables': 'ٹیبلز',
@@ -2871,6 +2872,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.t.items': '{n} آئٹم',
   'dn.t.food': 'کھانا',
   'dn.t.held': 'روکا ہوا',
+  'dn.t.held_n': '{n} روکے ہوئے', // ⚠️ 02a v1.1.33 DN-102 (QA25T-10)
   'dn.t.naan_wait': 'نان رُکے ہیں',
   'dn.ny.ready': 'کھانا تیار · {n} ڈشیں',
   'dn.ny.ready_sub': 'پاس پر',

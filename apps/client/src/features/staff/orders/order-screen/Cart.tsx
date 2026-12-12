@@ -397,7 +397,7 @@ function PayActions({ pay, off, onSend }: { pay: NonNullable<CartProps['pay']>; 
 }
 
 /** 02-S10 sticky Send bar: total, "6 items · 8:27 PM", Send. */
-export function SendBar(p: Pick<CartProps, 'count' | 'total_minor' | 'ready_by' | 'utcOffsetMs' | 'problems' | 'canSend' | 'onSend' | 'primary' | 'pay'> & { phoneTakeaway?: boolean }) {
+export function SendBar(p: Pick<CartProps, 'count' | 'total_minor' | 'ready_by' | 'utcOffsetMs' | 'problems' | 'canSend' | 'onSend' | 'primary' | 'pay'> & { phoneTakeaway?: boolean; onHold?: () => void }) {
   const sub = fill(t('cart.items'), { n: String(p.count) }) + (p.ready_by === null ? '' : ` · ${timeText(p.ready_by, p.utcOffsetMs)}`);
   return (
     <div className={p.phoneTakeaway ? "sbar ph-bar" : "sbar"}>
@@ -411,6 +411,12 @@ export function SendBar(p: Pick<CartProps, 'count' | 'total_minor' | 'ready_by' 
           ) : sub}
         </small>
       </div>
+      {/* ⚠️ 02b v1.0.62 DN-B85 (QA25T-10): the phone / portrait cart holds as the landscape cart (the same onHold) */}
+      {p.onHold !== undefined && (
+        <button type="button" className="btn btn--lg" data-sbar-hold="" disabled={p.count === 0} onClick={p.onHold}>
+          {t('cart.hold')}
+        </button>
+      )}
       {p.pay !== undefined && p.problems === 0 ? (
         <>
           <button type="button" className={p.pay.online ? 'btn btn--lg' : 'btn btn--primary btn--lg'} disabled={p.count === 0 || !p.canSend} onClick={p.onSend}>

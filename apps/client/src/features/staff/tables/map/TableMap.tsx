@@ -17,6 +17,8 @@ import {
   type MapFilter,
 } from './filters';
 import { sharedMapStore } from './map-store';
+import { useHeldMine } from '../../orders/order-screen/held-list';
+import { useDrafts } from '../../orders/drafts/drafts-context';
 import { DineFloor } from './DineFloor';
 import { MapIco, Tile } from './Tile';
 import { Zone } from './Zone';
@@ -53,6 +55,7 @@ function useChanged(...subscribes: Array<(listener: () => void) => () => void>):
 
 export function TableMap({ alertRows = NONE, onNewOrder }: TableMapProps = {}) {
   const shell = useShell();
+  const drafts = useDrafts();
   const store = useMemo(() => sharedMapStore(shell.tables, shell.live), [shell.tables, shell.live]);
   const map = useSyncExternalStore(store.subscribe, store.current);
   // ⚠️ 02a v1.1.15 §3.13 DN-19d: on app start (the floor's first map) a left-behind bill ask whose seating is closed or
@@ -88,6 +91,8 @@ export function TableMap({ alertRows = NONE, onNewOrder }: TableMapProps = {}) {
 
   const rows = alertRows as readonly MapAlertRow[];
   // ⚠️ 02a-DINE (lane U1a): a tablet and the kiosk show the Dine in floor (DineFloor.tsx); the phone keeps its view
+  // ⚠️ 02a v1.1.33 DN-102 (QA25T-10): the phone floor's "{n} held" — the one hook DineFloor reads (it reads its own)
+  const heldMine = useHeldMine(drafts, shell.device.id, shell.phone ? (shell.me?.staff_id ?? null) : null);
   if (!shell.phone) return <DineFloor alertRows={rows} onNewOrder={onNewOrder} map={map} selected={selected} />;
 
   const staffId = shell.me?.staff_id ?? null;
@@ -138,6 +143,7 @@ export function TableMap({ alertRows = NONE, onNewOrder }: TableMapProps = {}) {
               late={late.get(tile.table_id)}
               zoneAssignee={section.kind === 'zone' ? zoneAssignee(section.tiles) : null}
               waiting={queueOf(tile)}
+              held={heldMine.tables.get(tile.table_id) ?? 0}
               callSentAt={shell.localFlags.callSentAt(tile.table_id)}
               onTap={openTile}
             />

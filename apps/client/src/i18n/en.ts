@@ -2793,6 +2793,7 @@ export const en = {
   'orders.table': 'Table',
   'orders.opens_table': 'opens the table',
   'orders.empty': 'No open orders',
+  'orders.held_row': '{table} · Held · not sent', // ⚠️ 02a v1.1.33 DN-102 (QA25T-10)
   'orders.load_failed': "Couldn't load the orders.",
   'orders.retry': 'Try again',
   'kiosk.tables': 'Tables',
@@ -5360,6 +5361,7 @@ export const en = {
   'dn.t.items': '{n} items',
   'dn.t.food': 'Food',
   'dn.t.held': 'Held',
+  'dn.t.held_n': '{n} held', // ⚠️ 02a v1.1.33 DN-102 (QA25T-10)
   'dn.t.naan_wait': 'Naan waiting',
   'dn.ny.ready': 'Food ready · {n} dishes',
   'dn.ny.ready_sub': 'At the pass',

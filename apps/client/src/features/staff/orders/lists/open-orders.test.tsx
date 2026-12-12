@@ -373,3 +373,23 @@ describe('[05 v1.0.68 QA11 NIT] an offline tablet shows the last known orders', 
     expect(v.container.querySelector('[role="alert"]')).toBeNull();
   });
 });
+
+// ⚠️ 02a v1.1.33 DN-102 (QA25T-10): portrait "Open orders" read "No open orders" while T3's round was held on the device
+describe('[02a v1.1.33 DN-102, QA25T-10] Open orders lists this person\'s held dine-in drafts', () => {
+  it('T3 held (Chai, Paye) with no open order: one held row, not "No open orders"; a tap opens T3\'s order screen; another person\'s draft is not listed', async () => {
+    const { createMemoryDraftStore } = await import('../drafts/memory-drafts');
+    const drafts = createMemoryDraftStore();
+    await drafts.put({ draft_id: 'H3', device_id: 'dev-1', staff_id: 'sana', order_type: 'dine_in', table_id: 'T3', table_name: 'T3', free_table: true, party_size: 2, cart: { lines: [{ key: 'L1', item_id: 'I1', quantity: 1, options: [] }, { key: 'L2', item_id: 'I2', quantity: 1, options: [] }] }, updated_at: NOW, held: true });
+    await drafts.put({ draft_id: 'HX', device_id: 'dev-1', staff_id: 'bilal', order_type: 'dine_in', table_id: 'T4', table_name: 'T4', free_table: true, party_size: 2, cart: { lines: [{ key: 'L1', item_id: 'I1', quantity: 1, options: [] }] }, updated_at: NOW, held: true });
+    const s = setup({ rows: [], screens: ['dine_in'], phone: true });
+    const v = await show(s, <OpenOrders type="dine_in" />, drafts);
+    await flush(4);
+    const held = [...v.container.querySelectorAll<HTMLElement>('[data-held-row]')];
+    expect(held.map((r) => r.dataset['heldRow'])).toEqual(['H3']);
+    expect(held[0]!.textContent).toContain('T3 · Held · not sent');
+    expect(held[0]!.textContent).toContain('2 items');
+    expect(v.text()).not.toContain('No open orders');
+    v.click(held[0]!);
+    expect(window.location.hash).toBe('#/order/dine_in/T3?free=1&guests=2');
+  });
+});

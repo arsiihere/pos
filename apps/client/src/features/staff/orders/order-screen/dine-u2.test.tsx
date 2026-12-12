@@ -53,6 +53,8 @@ interface Rig {
   joined?: { party: number };
   /** ⚠️ 02b v1.0.62 DN-B84: the table-map read has no answer (the hub is down) */
   mapDown?: boolean;
+  /** ⚠️ 02b v1.0.62 DN-B85: the portrait tablet (the phone layout) */
+  portrait?: boolean;
 }
 
 function shellWith(r: Rig) {
@@ -90,7 +92,7 @@ function shellWith(r: Rig) {
       return r.online;
     },
     phone: false,
-    portrait: false,
+    portrait: r.portrait === true,
   } as unknown as Shell;
 }
 
@@ -427,5 +429,27 @@ describe('[02b v1.0.62 DN-B84, QA25T-5] a free table offline → back online', (
     await flush(12);
     expect(r.submits).toHaveLength(1);
     expect(r.submits[0]!.payload.lines.reduce((n, l) => n + l.quantity, 0)).toBe(2);
+  });
+});
+
+// ⚠️ 02b v1.0.62 DN-B85 (QA25T-10): the portrait cart had no Hold (landscape has one)
+describe('[02b v1.0.62 DN-B85, QA25T-10] the portrait cart holds', () => {
+  it('portrait, free T5 with Paye: the bar has Hold (off on an empty cart); Hold keeps it as a held draft of T5, nothing sent', async () => {
+    const r = rig({ portrait: true });
+    const { m, drafts } = await screen(r);
+    const hold = () => m.container.querySelector<HTMLButtonElement>('.sbar [data-sbar-hold]');
+    expect(hold()).not.toBeNull();
+    expect(hold()!.disabled).toBe(true);
+    m.click(m.container.querySelector('.ptabs button'));
+    await flush(2);
+    addPaye(m);
+    await flush(2);
+    expect(hold()!.disabled).toBe(false);
+    m.click(hold());
+    await flush(12);
+    expect(r.submits).toEqual([]);
+    const kept = await drafts.list('DV1', 'ST1');
+    expect(kept.filter((d) => d.held)).toHaveLength(1);
+    expect(kept.find((d) => d.held)).toMatchObject({ free_table: true, table_id: 'T5' });
   });
 });

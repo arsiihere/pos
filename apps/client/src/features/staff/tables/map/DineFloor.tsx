@@ -7,7 +7,7 @@ import { useShell } from '../../shell/hooks';
 import { tableHref } from '../../shell/routes';
 import type { KeptUnsent } from '../../orders/kept-unsent';
 import { useDrafts } from '../../orders/drafts/drafts-context';
-import { heldByTable, heldOnDevice } from '../../orders/order-screen/held-list';
+import { useHeldMine } from '../../orders/order-screen/held-list';
 import { queueOf } from '../../orders/queue/enqueue';
 import { ROUND_REFUSED } from '../../orders/queue/queue';
 import type { MapTile, TableMapBody } from '../contracts';
@@ -111,18 +111,8 @@ export function DineFloor({ alertRows, onNewOrder, map, selected }: DineFloorPro
   // ⚠️ 02b QA19-34 (MAJOR): this person's held orders on this device — a kept dine-in order is "1 order not sent" on its
   // tile, and Held counts every held order and every refused round (QA19-33) waiting for a decision
   const drafts = useDrafts();
-  const [heldMine, setHeld] = useState<{ count: number; tables: ReadonlyMap<string, number> }>({ count: 0, tables: new Map() });
   const me = shell.me?.staff_id ?? null;
-  useEffect(() => {
-    if (me === null) return;
-    let live = true;
-    void heldOnDevice(drafts, shell.device.id, me)
-      .then((list) => live && setHeld({ count: list.length, tables: heldByTable(list.filter((d) => d.staff_id === me)) }))
-      .catch(() => undefined);
-    return () => {
-      live = false;
-    };
-  }, [drafts, shell.device.id, me]);
+  const heldMine = useHeldMine(drafts, shell.device.id, me); // ⚠️ 02a v1.1.33 DN-102: one hook with the phone floor
   const refusedN = queueOf(shell.enqueue)?.log().filter((e) => e.state === 'log' && e.command_type === 'SubmitOrder' && ROUND_REFUSED.has(e.log_reason ?? '')).length ?? 0;
   // minutes on tiles move with the clock; this repaints only, it never reads (Q-5: no polling timer)
   const [, repaint] = useReducer((n: number) => n + 1, 0);
@@ -273,7 +263,8 @@ export function DineFloor({ alertRows, onNewOrder, map, selected }: DineFloorPro
                   waiting={shell.enqueue.pendingFor(tile.table_id) > 0}
                   notSent={shell.enqueue.notSentFor?.(tile.table_id) ?? 0}
                   unsent={shell.keptUnsent?.table_id === tile.table_id}
-                  ordersNotSent={(shell.enqueue.ordersNotSentFor?.(tile.table_id) ?? 0) + (heldMine.tables.get(tile.table_id) ?? 0)}
+                  ordersNotSent={shell.enqueue.ordersNotSentFor?.(tile.table_id) ?? 0}
+                  held={heldMine.tables.get(tile.table_id) ?? 0}
                   callSentAt={shell.localFlags.callSentAt(tile.table_id)}
                   zoneAssignee={section.kind === 'floor' ? assignee : undefined}
                   onTap={openTile}
