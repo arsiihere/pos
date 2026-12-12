@@ -73,8 +73,14 @@ export function gridKey(spec: GridSpec, width: number, portrait: boolean): strin
 
 const screenKey = (spec: GridSpec): string => gridKey(spec, window.innerWidth, typeof window.matchMedia === 'function' && window.matchMedia('(orientation: portrait)').matches);
 
-export function useFixedGrid(spec: GridSpec, area: (grid: HTMLElement) => HTMLElement = (g) => g): (el: HTMLElement | null) => void {
+/**
+ * ⚠️ 03b v1.0.43 KQ25-4: `room(grid)` = px a docked strip takes from the area while it shows (the Pass's banner strip):
+ * added back, so the card height is computed without the strip — the same whether a banner shows or not.
+ */
+export function useFixedGrid(spec: GridSpec, area: (grid: HTMLElement) => HTMLElement = (g) => g, room: (grid: HTMLElement) => number = () => 0): (el: HTMLElement | null) => void {
   const grid = useRef<HTMLElement | null>(null);
+  const roomRef = useRef(room);
+  roomRef.current = room;
   const specRef = useRef(spec);
   specRef.current = spec;
   const areaRef = useRef(area);
@@ -86,7 +92,7 @@ export function useFixedGrid(spec: GridSpec, area: (grid: HTMLElement) => HTMLEl
     if (el === null) return;
     const key = screenKey(specRef.current);
     if (key === appliedKey.current && el.dataset['cardH'] !== undefined) return;
-    const area = innerHeight(areaRef.current(el));
+    const area = innerHeight(areaRef.current(el)) + roomRef.current(el);
     // an area not laid out yet (0 px) does not fix the height: the first real layout of this screen does
     appliedKey.current = area > 0 ? key : null;
     const h = fixedCardHeight(area, specRef.current);
@@ -171,41 +177,159 @@ export interface StableSlots {
   tidy: () => void;
 }
 
-/** ⚠️ KQ23-15 (3)–(6), ⚠️ v1.0.42 KQ24-9: one per grid; nothing moves until Tidy (no timer, no tap listener) */
-export function useStableSlots(): StableSlots {
-  const placed = useRef<string[] | null>(null);
-  const prevScope = useRef<string | undefined>(undefined);
-  const slotsPendingN = useRef(0);
-  const kept = useRef(new Map<string, unknown>());
-  const latest = useRef(new Map<string, unknown>());
-  const differs = useRef(new Set<string>());
-  const [, setTick] = useState(0);
+/**
+ * ⚠️ 03b v1.0.43 KQ25-1 (QA25-1 MAJOR): a grid's slot map lives OUTSIDE the grid's route, in this store, keyed by the grid
+ * (`pass/<point>`, `pass/<point>/takeovers`, `pass/<point>/takeover/<station>`, `kds/<station>`), and is kept in this device's
+ * localStorage (`pos.grid.<id>`): the inbox, an alert's Answer, settings or a reload unmount the screen, and coming back
+ * shows every card (and every gap) where it was. Was: the map was the grid component's own refs — lost on every unmount,
+ * so the Pass came back laid out afresh in its true order (and its filter back on All).
+ */
+interface GridState {
+  placed: string[] | null;
+  scope: string | undefined;
+  kept: Map<string, unknown>;
+  latest: Map<string, unknown>;
+  differs: Set<string>;
+  slotsPending: number;
+  /** the pending count last published (`publish`), for the screen that sums its grids (the Pass dock's Tidy) */
+  published: number;
+  listeners: Set<() => void>;
+}
 
-  const compact = useCallback(() => {
-    placed.current = null;
-    for (const [id, v] of latest.current) kept.current.set(id, v);
-    differs.current.clear();
-    setTick((n) => n + 1);
-  }, []);
+export const GRID_STORAGE_PREFIX = 'pos.grid.';
+const grids = new Map<string, GridState>();
+const groupListeners = new Set<() => void>();
+
+function readStored(id: string): Pick<GridState, 'placed' | 'scope' | 'kept'> | null {
+  try {
+    const raw = window.localStorage.getItem(GRID_STORAGE_PREFIX + id);
+    if (raw === null) return null;
+    const v = JSON.parse(raw) as { placed?: unknown; scope?: unknown; kept?: unknown };
+    const placed = Array.isArray(v.placed) && v.placed.every((k) => typeof k === 'string') ? (v.placed as string[]) : null;
+    const scope = typeof v.scope === 'string' ? v.scope : undefined;
+    const kept = new Map<string, unknown>(Array.isArray(v.kept) ? (v.kept as Array<[string, unknown]>).filter((e) => Array.isArray(e) && typeof e[0] === 'string') : []);
+    return { placed, scope, kept };
+  } catch {
+    return null; // blocked or broken storage: the map lasts while the page is open
+  }
+}
+
+function writeStored(id: string, g: GridState): void {
+  try {
+    window.localStorage.setItem(GRID_STORAGE_PREFIX + id, JSON.stringify({ placed: g.placed, scope: g.scope ?? null, kept: [...g.kept] }));
+  } catch {
+    // blocked storage: kept in memory only
+  }
+}
+
+function gridOf(id: string): GridState {
+  let g = grids.get(id);
+  if (g === undefined) {
+    const stored = typeof window === 'undefined' ? null : readStored(id);
+    g = { placed: stored?.placed ?? null, scope: stored?.scope, kept: stored?.kept ?? new Map(), latest: new Map(), differs: new Set(), slotsPending: 0, published: 0, listeners: new Set() };
+    grids.set(id, g);
+  }
+  return g;
+}
+
+/** the Pass grid of a point (its takeover sections are `…/takeovers` and `…/takeover/<station>`) */
+export const passGridId = (point_id: string): string => `pass/${point_id}`;
+/** a KDS station's Now grid */
+export const kdsGridId = (station_id: string): string => `kds/${station_id}`;
+
+/** `id` is `group` or one of its grids (`group/…`) */
+const inGroup = (id: string, group: string): boolean => id === group || id.startsWith(`${group}/`);
+
+/** ⚠️ KQ25-1: the grid `group` and its grids (`group/…`: the Pass's takeover sections) laid out now — one Tidy */
+export function tidyGrids(group: string, exact = false): void {
+  for (const [id, g] of grids) {
+    if (exact ? id !== group : !inGroup(id, group)) continue;
+    g.placed = null;
+    for (const [k, v] of g.latest) g.kept.set(k, v);
+    g.differs.clear();
+    writeStored(id, g);
+    for (const fn of [...g.listeners]) fn();
+  }
+  for (const fn of [...groupListeners]) fn();
+}
+
+/** ⚠️ KQ25-1: what waits for a Tidy in the grid `group` and its grids, as each last published it */
+export function pendingGrids(group: string): number {
+  let n = 0;
+  for (const [id, g] of grids) if (inGroup(id, group)) n += g.published;
+  return n;
+}
+
+/** re-renders `fn` when a grid publishes another pending count or is tidied (the Pass dock's Tidy) */
+export function onGridsChanged(fn: () => void): () => void {
+  groupListeners.add(fn);
+  return () => groupListeners.delete(fn);
+}
+
+/** tests: forget every map (memory and this device's storage) */
+export function resetGridStore(): void {
+  for (const id of grids.keys()) {
+    try {
+      window.localStorage.removeItem(GRID_STORAGE_PREFIX + id);
+    } catch {
+      // nothing kept
+    }
+  }
+  grids.clear();
+}
+
+/**
+ * ⚠️ KQ23-15 (3)–(6), ⚠️ v1.0.42 KQ24-9: one per grid; nothing moves until Tidy (no timer, no tap listener).
+ * ⚠️ v1.0.43 KQ25-1: the map is the store's (`gridId`), never the component's: it outlives the route and a reload.
+ */
+export function useStableSlots(gridId: string): StableSlots {
+  const g = gridOf(gridId);
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const st = gridOf(gridId);
+    const fn = () => setTick((n) => n + 1);
+    st.listeners.add(fn);
+    return () => {
+      st.listeners.delete(fn);
+    };
+  }, [gridId]);
+  // after each commit: publish this grid's pending count (the dock that sums several grids re-renders only on a change)
+  useEffect(() => {
+    const st = gridOf(gridId);
+    const n = st.slotsPending + st.differs.size;
+    if (n !== st.published) {
+      st.published = n;
+      for (const fn of [...groupListeners]) fn();
+    }
+  });
 
   const arrange = (keys: readonly string[], aliasOf?: (key: string) => string | undefined, scope?: string): Slot[] => {
-    if (scope !== prevScope.current) placed.current = null;
-    prevScope.current = scope;
-    const slots = arrangeSlots(keys, placed.current, aliasOf);
-    placed.current = slots.map((s) => s.key);
-    slotsPendingN.current = slotsPending(slots, keys);
+    if (scope !== g.scope) g.placed = null;
+    g.scope = scope;
+    const slots = arrangeSlots(keys, g.placed, aliasOf);
+    const placed = slots.map((s) => s.key);
+    const changed = g.placed === null || placed.length !== g.placed.length || placed.some((k, i) => k !== g.placed![i]);
+    g.placed = placed;
+    g.slotsPending = slotsPending(slots, keys);
+    if (changed) writeStored(gridId, g);
     return slots;
   };
   const settled = <T,>(id: string, value: T, same: (a: T, b: T) => boolean = Object.is): T => {
-    latest.current.set(id, value);
-    if (!kept.current.has(id)) {
-      kept.current.set(id, value);
+    g.latest.set(id, value);
+    if (!g.kept.has(id)) {
+      g.kept.set(id, value);
+      writeStored(gridId, g);
       return value;
     }
-    const was = kept.current.get(id) as T;
-    if (same(was, value)) differs.current.delete(id);
-    else differs.current.add(id);
+    const was = g.kept.get(id) as T;
+    if (same(was, value)) g.differs.delete(id);
+    else g.differs.add(id);
     return was;
   };
-  return { arrange, settled, pending: () => slotsPendingN.current + differs.current.size, tidy: compact };
+  return {
+    arrange,
+    settled,
+    pending: () => g.slotsPending + g.differs.size,
+    tidy: () => tidyGrids(gridId, true),
+  };
 }

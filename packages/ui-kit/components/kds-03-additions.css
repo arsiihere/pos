@@ -153,7 +153,16 @@
 /* ⚠️ 03b v1.0.34 KQ19-9 (QA19-9): an alert never re-flows the grid (it went 3 → 2 columns and back under the finger).
    The stack docks at the bottom end; the card list leaves room under its last row as deep as the stack reaches into it
    (Banner.tsx ROOMS: scroll room only, no card moves), so every card can still be scrolled clear of it. */
-.pu:has(main.pass) .abns:not(.abns--phone):not(.abns--wide) { top: auto; bottom: 16px; }
+.pu:has(main.pass) .abns:not(.abns--phone):not(.abns--wide) { top: auto; bottom: var(--pb-abns, 16px); }
+/* ⚠️ 03b v1.0.43 KQ25-4 (QA25-4): ~~the room under the cards (KQ19-9) and the toast over the top bar (v1.0.17)~~ — on the
+   Pass the stack, the warning row and the toast sit in the banner strip (`.pbanners`, above the dock; their bottoms the
+   --pb-* variables written by pass/banner-strip.ts), outside the cards' area: none ever covers a card or a tab */
+.pass > .pbanners { flex: none; min-height: 0; pointer-events: none; }
+.pass > .pbanners[hidden] { display: none; }
+.pu:has(main.pass) .abns { position: fixed; top: auto !important; bottom: var(--pb-abns, 16px); }
+.pu:has(main.pass) .abns:is(.abns--wide, .abns--phone) { inset-inline: 14px; }
+.pu:has(main.pass) .toast { position: fixed; top: auto; bottom: var(--pb-toast, 16px); inset-inline-end: auto; inset-inline-start: 50%; transform: translateX(-50%); }
+.pu:has(main.pass) .staff__warn { position: fixed; top: auto; bottom: var(--pb-warn, 12px); inset-inline: 14px; z-index: 6; padding: 0; }
 
 /* ---------- 03b v1.0.17 Pass, QA design review round 2: 6 bag cards (3 × 2) at 1280 × 800 ---------- */
 /* the brand block shrinks before the tabs: its "Alerts: name — pauses at" line ends in an ellipsis, never under a tab */
@@ -351,7 +360,7 @@
 .rfn__r { display: flex; gap: 10px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rfn__r > span { overflow: hidden; text-overflow: ellipsis; font-weight: 650; }
 /* the shell's own warn bars (session replaced, app update…) sit over the Pass's dock, never above the cards */
-.pu:has(main.pass) .staff__warn { position: fixed; inset-inline: 14px 160px; bottom: 12px; z-index: 6; padding: 0; }
+/* ⚠️ 03b v1.0.43 KQ25-4: ~~the warning row fixed over the dock (14px … 160px, bottom 12px)~~ — in the banner strip (above) */
 /* the KDS: the Now grid at the screen's one card height; the card's content scrolls, its actions stay at its foot */
 /* the KDS fills the screen while its grid shows, so the card area (and so the card height) is the screen's, never the
    content's; more cards than rows scroll inside the Now grid */
@@ -376,6 +385,12 @@
 /* the KDS dock: over the top of the Next column (no buttons there but Give me more at its foot) */
 .kgrid { position: relative; }
 .kdock { position: absolute; top: 18px; inset-inline-end: 24px; width: var(--knx-w, 440px); z-index: 4; display: flex; flex-direction: column; gap: 10px; pointer-events: none; }
+/* ⚠️ 03b v1.0.43 KQ25-4 (QA25-4): ~~over the Next column~~ — the KDS's docked banners are a row of their own at the top of
+   the Next column (the Next card starts under them), outside the Now grid: none covers a card, the Now grid never moves */
+.kgrid:has(> .kdock) { grid-template-rows: auto minmax(0, 1fr); row-gap: 0; }
+.kgrid:has(> .kdock) > .kdock { position: static; grid-column: 2; grid-row: 1; width: auto; margin-bottom: 12px; }
+.kgrid:has(> .kdock) > :is(.ksec, .kfull) { grid-column: 1; grid-row: 1 / span 2; }
+.kgrid:has(> .kdock) > .knx { grid-column: 2; grid-row: 2; }
 .kdock:empty { display: none; }
 .kdock > * { pointer-events: auto; }
 .kdock .kbn { min-height: 56px; padding: 8px 16px; font-size: 18px; flex-wrap: wrap; }
@@ -401,3 +416,16 @@
 .pl__ask { position: fixed; z-index: 25; box-sizing: border-box; display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 240px; min-height: 0; margin: 0; padding: 0 10px; font-size: 14px; white-space: nowrap; overflow: hidden; box-shadow: 0 4px 14px rgb(0 0 0 / 0.28); }
 .pl__ask .btn__ask { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pl__ask:not([data-placed]) { visibility: hidden; }
+
+/* ⚠️ 03b v1.0.43 KQ25-2 (QA25-2): a scroll bar that appears or goes never moves anything sideways — every scroll area of
+   the Pass and the KDS keeps its bar's room whether or not it scrolls (on a screen whose bars take room: the Windows
+   kiosk; an overlay bar reserves nothing). Every scroll area of these sheets is in this list (features/pass/css-qa25.test.ts). */
+:is(.pscroll, .pcards--fixed > .pc > .pc__ls, .pcards--fixed > .pc > .pc__slot, .pdock__items, .kcards--fixed, .kl__body, .kcards--fixed > .kl .kl__slot, .pscroll > .tko .tko__b, .rdpick) { scrollbar-gutter: stable; }
+/* ⚠️ 03b v1.0.43 KQ25-8 (QA25-8): a scroll area shows a bar (and its arrows) only when its content is taller than its box.
+   A station heading in a Pass card's lines was 18.84 px tall, so three headings and three lines came to 198.5 px in a
+   198 px box: a bar with arrows and nothing to scroll. Every row of the lines area has a whole-pixel height (the
+   heading 20 px, a line 46 px, KQ24-8) and the area has no bottom padding (a padding counts in what scrolls), so lines
+   that fit never scroll. */
+.pcards--fixed > .pc > .pc__ls { padding-bottom: 0; }
+.pcards--fixed > .pc > .pc__ls > .pc__g { box-sizing: border-box; height: 20px; line-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pu[lang="ur"] .pcards--fixed > .pc > .pc__ls > .pc__g { height: 28px; line-height: 24px; }

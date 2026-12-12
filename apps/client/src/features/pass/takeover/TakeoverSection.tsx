@@ -30,6 +30,8 @@ import { KDS_GRID, useFixedGrid, useStableSlots } from '../../kds/fixed-grid';
 // leaves blank (no answer from the hub, a line not fired yet: "earlier rounds first") gets its own line on the row.
 
 export interface TakeoverSectionProps {
+  /** ⚠️ 03b v1.0.43 KQ25-1: its rows' slot map in the grid store (`pass/<point>/takeover/<station>`), tidied by the Pass dock */
+  gridId: string;
   store: KdsStoreImpl;
   name: string;
   api: KdsApi;
@@ -59,7 +61,7 @@ export function silentReason(action: Action, r: HubResult<unknown>): 'pass.takeo
   return null;
 }
 
-export function TakeoverSection({ store, name, api, canRun, archived = false, up, nowMs, clock = () => nowMs, utcOffsetMs, timers, onToast, mode = null }: TakeoverSectionProps) {
+export function TakeoverSection({ gridId, store, name, api, canRun, archived = false, up, nowMs, clock = () => nowMs, utcOffsetMs, timers, onToast, mode = null }: TakeoverSectionProps) {
   const view = useSyncExternalStore(store.subscribe, store.snapshot);
   const rounds = roundsOf(view); // ⚠️ 03b v1.0.13 §3.3 (STAB-6): the takeover station's round tags
   const [, rerender] = useReducer((n: number) => n + 1, 0);
@@ -103,7 +105,7 @@ export function TakeoverSection({ store, name, api, canRun, archived = false, up
   const running = useRef(new Set<string>());
   // ⚠️ 03b v1.0.40 KQ23-15 (QA21-15): the takeover's rows as the KDS's — one fixed height (the section's body), a row
   // that leaves keeps its slot until Tidy (the Pass dock's; ⚠️ 03b v1.0.42 KQ24-9: never by itself, a new row takes the first gap)
-  const slots = useStableSlots();
+  const slots = useStableSlots(gridId);
   const gridRef = useFixedGrid(KDS_GRID.takeover, (grid) => grid.parentElement ?? grid);
   const station = view.station;
   if (station === null) return null;
@@ -184,7 +186,7 @@ export function TakeoverSection({ store, name, api, canRun, archived = false, up
                 actions={
                   canRun || slot.length > 0 ? (
                     <>
-                      {canRun && <RowActions row={row} mode={mode} nowMs={nowMs} clock={clock} up={up} state={state} onTap={(action, confirm) => void actions.tap(row, action, confirm)} />}
+                      {canRun && <RowActions row={row} mode={mode} nowMs={nowMs} clock={clock} up={up} state={state} onTap={(action, confirm, fired) => void actions.tap(row, action, confirm, fired)} onDismiss={() => actions.dismiss(row.order_item_id)} />}
                       {slot.map((a) => (
                         <button key={a.key} type="button" className="btn" disabled={!up} onClick={() => runSlot(row.order_item_id, a)}>
                           {a.label}

@@ -1,7 +1,7 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { t } from '../../../i18n';
 import { fill } from '../../../i18n/en';
-import { KDS_GRID, useFixedGrid, useStableSlots } from '../fixed-grid';
+import { KDS_GRID, kdsGridId, useFixedGrid, useStableSlots } from '../fixed-grid';
 import { onSlotsChanged } from '../slots';
 import type { KdsRow, KdsView } from '../store';
 import { LineRow } from './LineRow';
@@ -64,7 +64,8 @@ export function StationView({ view, nowMs, utcOffsetMs, up, banner, actionsFor, 
   // ⚠️ 03b v1.0.40 KQ23-15 (QA21-15; replaces the tap hold of v1.0.35 – v1.0.39): one fixed card height (3 rows at
   // 1920: 9 cards; 2 rows on the 1280 wall tablet), a row that leaves keeps its slot, a new one (a mark / return row too)
   // ⚠️ 03b v1.0.42 KQ24-9: takes the first empty slot (else goes after the last); only Tidy compacts (no idle compaction)
-  const slots = useStableSlots();
+  // ⚠️ 03b v1.0.43 KQ25-1 (QA25-1): the map in the grid store, per station, kept on this device (a reload, the lock screen)
+  const slots = useStableSlots(kdsGridId(view.station?.station_id ?? ''));
   const gridRef = useFixedGrid(narrow ? KDS_GRID.compact : KDS_GRID.wide);
   const station = view.station;
   const rows = nowOrder(groupNow(view.rows));

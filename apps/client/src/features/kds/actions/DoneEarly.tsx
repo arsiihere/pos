@@ -2,7 +2,8 @@ import { t } from '../../../i18n';
 import { fill } from '../../../i18n/en';
 import type { KdsRow } from '../store';
 import { clockText } from '../station/LineTimer';
-import { buttonFor, undoLeft, type CompletionMode, type RowState } from './actions';
+import { buttonFor, undoLeft, type CompletionMode, type RowAction, type RowState } from './actions';
+import { NotStartedAsk } from './NotStartedAsk';
 import { guardEnd, guarded, useRenderAt } from './tap-rule';
 
 // 03b §3.2 (K3; frames 03b-B01, 03b-B02, 03b-B03, KdsKarahi): the row's stage button — Start, then Done, then
@@ -68,6 +69,7 @@ export function DoneEarlyText({ elapsed_ms, cook_ms }: { elapsed_ms: number; coo
 }
 
 export function RowActions({
+  onDismiss,
   row,
   mode,
   nowMs,
@@ -81,7 +83,9 @@ export function RowActions({
   nowMs: number;
   up: boolean;
   state: RowState;
-  onTap: (action: 'start' | 'done' | 'undo', confirm?: boolean) => void;
+  onTap: (action: RowAction, confirm?: boolean, fired?: boolean) => void;
+  /** ⚠️ 03b v1.0.43 KQ25-7: Cancel on "Not started yet" (the row as it was) */
+  onDismiss?: () => void;
   /** ⚠️ 03b v1.0.42 KQ24-7: the screen's clock (the hub's, as `done_at`), for the Undo guard to the millisecond */
   clock: () => number;
 }) {
@@ -99,24 +103,36 @@ export function RowActions({
       </button>
     );
   }
-  const startFirst = state.msg?.kind === 'start_first' && row.stage === 'added';
-  const which = startFirst ? 'start' : buttonFor(row, mode, nowMs);
-  if (which === null) return null;
+  // ⚠️ 03b v1.0.43 KQ25-7 (QA25-7): a Done the hub refused as not started asks "Not started yet · Start and mark done /
+  // Cancel" (~~the Done turned into a hot Start with "Tap Start first"~~); the button stays what it was under the dialog
+  const notStarted = state.msg?.kind === 'not_started' && row.stage === 'added' ? state.msg : null;
+  const ask = notStarted !== null && (
+    <NotStartedAsk
+      onCancel={() => onDismiss?.()}
+      onConfirm={() => onTap('start_done', false, notStarted.fired)}
+    />
+  );
+  const which = buttonFor(row, mode, nowMs);
+  if (which === null) return ask === false ? null : ask;
   const busy = state.busy === which ? ' busy' : '';
   if (which === 'undo') {
     return (
-      <button type="button" className={`btn btn--undo${busy}${undoGuarded ? ' btn--guard' : ''}`} disabled={disabled || undoGuarded} aria-busy={busy !== ''} {...tapHandlers(() => onTap('undo'))}>
-        <Icon d={ICON.undo} />
-        {t('kds.undo').split('{time}')[0]}
-        <span className="num">{clockText(undoLeft(row, nowMs))}</span>
-      </button>
+      <>
+        <button type="button" className={`btn btn--undo${busy}${undoGuarded ? ' btn--guard' : ''}`} disabled={disabled || undoGuarded} aria-busy={busy !== ''} {...tapHandlers(() => onTap('undo'))}>
+          <Icon d={ICON.undo} />
+          {t('kds.undo').split('{time}')[0]}
+          <span className="num">{clockText(undoLeft(row, nowMs))}</span>
+        </button>
+        {ask}
+      </>
     );
   }
   // ⚠️ 03b v1.0.21 §3.2 (QA-R3): a busy Done stays live, so a quick second tap is heard (it confirms a "Done already?")
   return (
+    <>
     <button
       type="button"
-      className={`btn btn--${which}${startFirst ? ' hot' : ''}${busy}`}
+      className={`btn btn--${which}${busy}`}
       disabled={which === 'done' && state.busy === 'done' ? !up : disabled}
       aria-busy={busy !== ''}
       // ⚠️ 03b v1.0.33 KQ18-6: a Done pressed while it still showed "Tap again" is that confirm
@@ -125,5 +141,7 @@ export function RowActions({
       <Icon d={ICON[which]} />
       {t(which === 'start' ? 'kds.start' : 'kds.done')}
     </button>
+    {ask}
+    </>
   );
 }

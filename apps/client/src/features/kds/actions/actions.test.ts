@@ -101,7 +101,10 @@ describe('[03b §3.2] station commands', () => {
     const err = (code: string, details: Record<string, unknown> = {}) => ({ kind: 'api' as const, status: 409, code, details });
     expect(messageFor('done', err('ITEM_WRONG_STAGE', { stage: 'done' }))).toBeNull();
     expect(messageFor('start', err('ITEM_WRONG_STAGE', { stage: 'cooking' }))).toBeNull();
-    expect(messageFor('done', err('ITEM_WRONG_STAGE', { stage: 'added' }))).toEqual({ kind: 'start_first' });
+    // ⚠️ 03b v1.0.43 KQ25-7: ~~start_first~~ — "Not started yet · Start and mark done / Cancel" (fired unless the hub says not)
+    expect(messageFor('done', err('ITEM_WRONG_STAGE', { stage: 'added' }))).toEqual({ kind: 'not_started', fired: true });
+    expect(messageFor('done', err('ITEM_WRONG_STAGE', { stage: 'added', fired: false }))).toEqual({ kind: 'not_started', fired: false });
+    expect(messageFor('start', err('ITEM_WRONG_STAGE', { stage: 'added', fired: false }))).toBeNull();
     expect(messageFor('undo', err('ITEM_WRONG_STAGE', { stage: 'handed_over' }))).toEqual({ kind: 'line', key: 'kds.handed_over', tone: 'mute' });
     expect(messageFor('done', err('ITEM_WRONG_STAGE', { stage: 'out_of_engine' }))).toEqual({ kind: 'line', key: 'kds.gone', tone: 'danger' });
     expect(messageFor('done', err('ORDER_NOT_FOUND'))).toEqual({ kind: 'line', key: 'kds.gone', tone: 'danger' });

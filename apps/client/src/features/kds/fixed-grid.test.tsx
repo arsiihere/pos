@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import { mount, type Mounted } from '../../../test/dom';
-import { arrangeSlots, fixedCardHeight, innerHeight, KDS_GRID, PASS_GRID, slotsPending, useFixedGrid, useStableSlots, type StableSlots } from './fixed-grid';
+import { arrangeSlots, fixedCardHeight, GRID_STORAGE_PREFIX, innerHeight, KDS_GRID, pendingGrids, PASS_GRID, resetGridStore, slotsPending, tidyGrids, useFixedGrid, useStableSlots, type StableSlots } from './fixed-grid';
 
 /** ⚠️ 03b v1.0.42 KQ24-9: the old idle compaction waited 8 s; the tests wait far longer to show nothing moves */
 const LONG_MS = 60_000;
@@ -73,8 +73,8 @@ describe('[03b v1.0.40 KQ23-15, v1.0.42 KQ24-9] useStableSlots', () => {
     m?.unmount();
     vi.useRealTimers();
   });
-  function Grid({ keys, scope, strip }: { keys: string[]; scope?: string; strip?: boolean }) {
-    const h = useStableSlots();
+  function Grid({ keys, scope, strip, id = 'pass/PT' }: { keys: string[]; scope?: string; strip?: boolean; id?: string }) {
+    const h = useStableSlots(id);
     api = h;
     const s = h.settled('strip', strip ?? false);
     return (
@@ -176,6 +176,82 @@ describe('[03b v1.0.40 KQ23-15, v1.0.42 KQ24-9] useStableSlots', () => {
   });
 });
 
+describe('[03b v1.0.43 KQ25-1] the slot map outlives its screen (QA25-1 MAJOR)', () => {
+  let m: Mounted | null = null;
+  afterEach(() => {
+    m?.unmount();
+    m = null;
+  });
+  let api: StableSlots;
+  function Grid({ keys, id = 'pass/PT', scope }: { keys: string[]; id?: string; scope?: string }) {
+    api = useStableSlots(id);
+    return (
+      <div>
+        {api.arrange(keys, undefined, scope).map((x) => (x.gap ? <div key={`gap:${x.key}`} data-gap="" data-k={x.key} /> : <button key={x.key} type="button" data-k={x.key}>{x.key}</button>))}
+      </div>
+    );
+  }
+  const order = () => [...m!.container.querySelectorAll('[data-k]')].map((e) => `${e.getAttribute('data-k')}${e.hasAttribute('data-gap') ? '(gap)' : ''}`);
+
+  it('QA25-1: inbox → Answer → back (the screen unmounted and mounted again): every card and gap where it was, Tidy still waiting', () => {
+    m = mount();
+    m.render(<Grid keys={['T1', 'T2', 'T3', 'T4']} scope="dine_in" />);
+    m.render(<Grid keys={['T1', 'T3', 'T4', 'T5']} scope="dine_in" />);
+    expect(order()).toEqual(['T1', 'T5', 'T3', 'T4']);
+    m.render(<Grid keys={['T1', 'T3', 'T4']} scope="dine_in" />);
+    const before = order();
+    expect(before).toEqual(['T1', 'T5(gap)', 'T3', 'T4']);
+    // the inbox: the Pass unmounts
+    m.unmount();
+    m = mount();
+    m.render(<div>inbox</div>);
+    m.unmount();
+    // Answer → back on the Pass: a new screen, the same map
+    m = mount();
+    m.render(<Grid keys={['T1', 'T3', 'T4']} scope="dine_in" />);
+    expect(order()).toEqual(before);
+    expect(api.pending()).toBe(1);
+  });
+
+  it('QA25-1: a reload (the memory gone): this device\'s map is read back from its storage', () => {
+    m = mount();
+    m.render(<Grid keys={['A', 'B', 'C']} />);
+    m.render(<Grid keys={['A', 'C']} />);
+    expect(order()).toEqual(['A', 'B(gap)', 'C']);
+    m.unmount();
+    m = null;
+    const kept = localStorage.getItem(`${GRID_STORAGE_PREFIX}pass/PT`);
+    expect(kept).not.toBeNull();
+    resetGridStore(); // the page reloaded: no memory, and (as the reset clears it) the storage put back as the device kept it
+    localStorage.setItem(`${GRID_STORAGE_PREFIX}pass/PT`, kept!);
+    m = mount();
+    m.render(<Grid keys={['A', 'C', 'D']} />);
+    // D (new since) takes the first empty slot; A and C did not move
+    expect(order()).toEqual(['A', 'D', 'C']);
+  });
+
+  it('each grid has its own map; the Pass dock\'s Tidy lays out the point\'s grid and its takeover sections, not another point\'s', () => {
+    m = mount();
+    const two = (a: string[], b: string[], c: string[]) =>
+      m!.render(
+        <>
+          <Grid keys={a} id="pass/PT" />
+          <Grid keys={b} id="pass/PT/takeover/TANDOOR" />
+          <Grid keys={c} id="pass/PT2" />
+        </>,
+      );
+    two(['A', 'B'], ['x', 'y'], ['P', 'Q']);
+    two(['B'], ['y'], ['Q']);
+    expect(order()).toEqual(['A(gap)', 'B', 'x(gap)', 'y', 'P(gap)', 'Q']);
+    expect(pendingGrids('pass/PT')).toBe(2);
+    act(() => tidyGrids('pass/PT'));
+    two(['B'], ['y'], ['Q']);
+    expect(order()).toEqual(['B', 'y', 'P(gap)', 'Q']);
+    expect(pendingGrids('pass/PT')).toBe(0);
+    expect(pendingGrids('pass/PT2')).toBe(1);
+  });
+});
+
 describe('[03b v1.0.42 KQ24-10] useFixedGrid: the card height per screen width and orientation', () => {
   let m: Mounted;
   const observers: Array<() => void> = [];
@@ -187,7 +263,7 @@ describe('[03b v1.0.42 KQ24-10] useFixedGrid: the card height per screen width a
     observers.length = 0;
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: width0 });
   });
-  function setup(): { grid: () => HTMLElement; area: HTMLElement; resize: (w: number, h: number) => void } {
+  function setup(room: () => number = () => 0): { grid: () => HTMLElement; area: HTMLElement; resize: (w: number, h: number) => void } {
     globalThis.ResizeObserver = class {
       constructor(private readonly cb: () => void) {}
       observe() {
@@ -197,12 +273,12 @@ describe('[03b v1.0.42 KQ24-10] useFixedGrid: the card height per screen width a
       disconnect() {}
     } as unknown as typeof ResizeObserver;
     const area = document.createElement('div');
-    let h = 632;
+    let h = 632 - room();
     Object.defineProperty(area, 'offsetHeight', { configurable: true, get: () => h });
     document.body.append(area);
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1280 });
     function G() {
-      const ref = useFixedGrid(PASS_GRID.landscape, () => area);
+      const ref = useFixedGrid(PASS_GRID.landscape, () => area, room);
       return <div data-g="" ref={ref} />;
     }
     m = mount();
@@ -228,6 +304,11 @@ describe('[03b v1.0.42 KQ24-10] useFixedGrid: the card height per screen width a
     expect(s.grid().dataset['cardH']).toBe('310');
     s.resize(1366, 678);
     expect(s.grid().dataset['cardH']).toBe(String(fixedCardHeight(678, PASS_GRID.landscape)));
+    s.area.remove();
+  });
+  it('[03b v1.0.43 KQ25-4] QA25-4: a Pass opened while a banner shows (its strip takes 217 px of the area) gets the same card height as without it', () => {
+    const s = setup(() => 217);
+    expect(s.grid().dataset['cardH']).toBe('310');
     s.area.remove();
   });
 });

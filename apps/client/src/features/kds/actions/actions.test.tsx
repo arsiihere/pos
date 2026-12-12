@@ -75,7 +75,7 @@ function Harness({ api, rows, nowMs, mode, timers, up = true }: { api: KdsApi; r
       up={up}
       banner={load === null ? undefined : <div className="kbn c-info">{load.text}</div>}
       {...(load === null ? {} : { highlight: load.ids })}
-      actionsFor={(r) => <RowActions row={r} mode={mode} nowMs={nowMs} clock={() => nowMs} up={up} state={actions.stateOf(r.order_item_id)} onTap={(a, c) => void actions.tap(r, a, c)} />}
+      actionsFor={(r) => <RowActions row={r} mode={mode} nowMs={nowMs} clock={() => nowMs} up={up} state={actions.stateOf(r.order_item_id)} onTap={(a, c, f) => void actions.tap(r, a, c, f)} onDismiss={() => actions.dismiss(r.order_item_id)} />}
       messageFor={(r) => <InlineError msg={actions.stateOf(r.order_item_id).msg} />}
       nextFooter={<GiveMeMore api={api} stationId="ST" up={up} timers={timers} />}
     />
@@ -281,17 +281,36 @@ describe('[03b §3.2] KDS taps', () => {
     expect(m.container.querySelector('.kbn')).toBeNull();
   });
 
-  it('[03b §3.2] two_tap Done before Start → "Tap Start first" inline', async () => {
+  // ⚠️ 03b v1.0.43 KQ25-7 (QA25-7): ~~"Tap Start first" inline and a hot Start~~ — "Not started yet · Start and mark done /
+  // Cancel"; Cancel leaves the row as it was (nothing sent, no line), Start and mark done sends Start then Done (confirm)
+  it('[03b v1.0.43 KQ25-7] two_tap Done before Start → "Not started yet · Start and mark done / Cancel"', async () => {
     const calls: Calls = [];
-    const api = fakeApi({ doneItem: [apiErr('ITEM_WRONG_STAGE', { stage: 'added' })] }, calls);
+    const api = fakeApi({ doneItem: [apiErr('ITEM_WRONG_STAGE', { stage: 'added', fired: true }), apiErr('ITEM_WRONG_STAGE', { stage: 'added', fired: true }), { ok: true, data: { done: ['A'] } }], startItem: [{ ok: true, data: { started: ['A'] } }] }, calls);
     m = mount();
     // the screen thought the station was single-tap (mode not loaded right): Done on an added line
     m.render(<Harness api={api} rows={[row('A')]} nowMs={1_000} mode="single_tap" timers={fakeTimers()} />);
     m.click(m.button('Done', card('A')));
     await flush();
-    expect(card('A').querySelector('.kl__msg')?.textContent).toBe('Tap Start first');
-    expect(card('A').querySelector('.kl__msg')?.className).toBe('kl__msg c-warn');
-    expect(card('A').querySelector('.btn--start.hot')).not.toBeNull();
+    const dlg = () => document.querySelector('.dlg.pass-confirm');
+    expect(dlg()?.querySelector('h2')?.textContent).toBe('Not started yet');
+    expect(dlg()?.querySelector('[data-confirm="ok"]')?.textContent).toBe('Start and mark done');
+    expect(card('A').querySelector('.kl__msg')).toBeNull();
+    m.click(dlg()!.querySelector<HTMLButtonElement>('[data-confirm="cancel"]')!);
+    await flush();
+    expect(dlg()).toBeNull();
+    expect(card('A').querySelector('.kl__msg')).toBeNull();
+    expect(calls.map((c) => c[0])).toEqual(['doneItem']);
+    m.click(m.button('Done', card('A')));
+    await flush();
+    m.click(dlg()!.querySelector<HTMLButtonElement>('[data-confirm="ok"]')!);
+    await flush();
+    expect(dlg()).toBeNull();
+    expect(calls).toEqual([
+      ['doneItem', { order_item_id: 'A' }],
+      ['doneItem', { order_item_id: 'A' }],
+      ['startItem', { order_item_id: 'A' }],
+      ['doneItem', { order_item_id: 'A', confirm: true }],
+    ]);
   });
 
   it('[03b #72] 409 ITEM_WRONG_STAGE { stage: "done" } (the loser) shows no error', async () => {

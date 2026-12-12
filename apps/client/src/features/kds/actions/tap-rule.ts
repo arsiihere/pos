@@ -13,20 +13,30 @@ import { useEffect, useReducer } from 'react';
  */
 export const CONFIRM_MS = 5_000;
 export const UNDO_GUARD_MS = 2_500;
+/**
+ * ⚠️ 03b v1.0.43 KQ25-6 (QA25-6): Hand over in Ready's place ignores taps for 0.8 s — enough for an accidental double
+ * tap on Ready, short enough that a cook who means Hand over is never stopped (2.5 s was felt as a dead button). The
+ * Undo in Done's place keeps UNDO_GUARD_MS.
+ */
+export const HANDOVER_GUARD_MS = 800;
+
+/** the guard of a button that takes a tapped button's place: `undo` (Undo in Done's place), `handover` (Hand over in Ready's) */
+export type GuardKind = 'undo' | 'handover';
+export const GUARD_MS: Readonly<Record<GuardKind, number>> = { undo: UNDO_GUARD_MS, handover: HANDOVER_GUARD_MS };
 
 /** the ask that appeared at `since` still shows at `now` */
 export function confirmShown(since: number, now: number): boolean {
   return now - since < CONFIRM_MS;
 }
 
-/** a button that appeared at `since` (null = not shown) still ignores taps at `now` */
-export function guarded(since: number | null, now: number): boolean {
-  return since !== null && now - since < UNDO_GUARD_MS;
+/** a button that appeared at `since` (null = not shown) still ignores taps at `now` (and is drawn disabled) */
+export function guarded(since: number | null, now: number, kind: GuardKind = 'undo'): boolean {
+  return since !== null && now - since < GUARD_MS[kind];
 }
 
 /** when the guard of a button that appeared at `since` ends (null = no guard running at `now`) */
-export function guardEnd(since: number | null, now: number): number | null {
-  return guarded(since, now) ? since! + UNDO_GUARD_MS : null;
+export function guardEnd(since: number | null, now: number, kind: GuardKind = 'undo'): number | null {
+  return guarded(since, now, kind) ? since! + GUARD_MS[kind] : null;
 }
 
 /**

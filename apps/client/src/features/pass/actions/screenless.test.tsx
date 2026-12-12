@@ -152,12 +152,14 @@ describe('[03b Q-45] screenless lines on the Pass', () => {
     show(s);
     const row = () => m.container.querySelector('.pl[data-id="PAYE"]')!;
     const dlg = () => document.querySelector('.dlg.pass-confirm');
-    // Done: no "Not printed yet" (nothing fired), the hub says not fired → Start now?
+    // Done: no "Not printed yet" (nothing fired); ⚠️ 03b v1.0.43 KQ25-7 (QA25-7): the hub says not started → "Not started
+    // yet · Start and mark done / Cancel", ~~"Due 1:38 · Start now?"~~ (never "Start now?" from a Done tap)
     m.click(m.button('Done', row()));
     await flush();
     expect(dlg()?.textContent).not.toContain('Not printed yet');
-    expect(dlg()?.textContent).toContain('Due 1:38 AM · Start now?');
-    expect(m.container.querySelector('.pc__msg')).toBeNull(); // never "Tap Start first" / "Not due yet"
+    expect(dlg()?.textContent).not.toContain('Start now?');
+    expect(dlg()?.textContent).toContain('Not started yet');
+    expect(m.container.querySelector('.pc__msg')).toBeNull(); // never "Tap Start first" / "Not due yet""
     m.click(dlg()!.querySelector<HTMLButtonElement>('[data-confirm="cancel"]')!);
     await flush();
     expect(dlg()).toBeNull();
@@ -168,18 +170,110 @@ describe('[03b Q-45] screenless lines on the Pass', () => {
     expect(dlg()?.textContent).toContain('It fires now: its ticket prints and the cook starts it.');
     m.click(dlg()!.querySelector<HTMLButtonElement>('[data-confirm="ok"]')!);
     await flush();
+    // ⚠️ 03b v1.0.43 KQ25-7: the Done asked before sending anything (doneNeedsStart)
     expect(s.sent.map((c) => [c.type, c.payload])).toEqual([
-      ['DoneItem', { order_item_id: 'PAYE' }],
       ['StartItem', { order_item_id: 'PAYE' }],
       ['StartItem', { order_item_id: 'PAYE', early: true }],
     ]);
     expect(m.container.querySelector('.pc__msg')).toBeNull();
-    // fired (the FireDispatched frame): a Done on it now gets the print guard as any fired, unprinted line
+    // fired (the FireDispatched frame) and still not started: ~~the print guard~~ ⚠️ v1.0.43 KQ25-7: "Not started yet" (its
+    // Start prints its ticket); the print guard is for a line cooking without its ticket
     s.live.frame({ type: 'event', seq: 2, event: { event_id: 'E2', event_type: 'FireDispatched', schema_version: 1, payload: { station_id: 'HANDI', order_item_ids: ['PAYE'], reason: 'pulled' } } });
     await flush();
     m.click(m.button('Done', row()));
     await flush();
-    expect(dlg()?.textContent).toContain('Not printed yet');
+    expect(dlg()?.textContent).not.toContain('Not printed yet');
+    expect(dlg()?.textContent).toContain('Not started yet');
+  });
+
+  // ⚠️ 03b v1.0.43 KQ25-7 (QA25-7): Done on a line not started — fired or not — opens "Not started yet · Start and mark
+  // done / Cancel": Cancel sends nothing more and leaves no message; Start and mark done sends StartItem (early when not
+  // fired) then DoneItem { confirm: true }. Never "Start now?" from a Done tap, never a silent no-op.
+  it('[03b v1.0.43 KQ25-7] QA25-7: Done on a line not started asks "Not started yet · Start and mark done / Cancel"; fired and not fired', async () => {
+    const fired = { ...line('DAAL', 'HANDI', 'added'), fired_at: 1 };
+    const unfiredLine = { ...line('PAYE', 'HANDI', 'added'), fired_at: null };
+    const view: PointViewBody = {
+      point_id: 'PT',
+      stations: [st('HANDI', true)],
+      takeovers: [],
+      orders: [{ order_id: 'O1', identifier: { kind: 'table', label: 'T6' }, placed_at: 0, ready: null, lines: [fired, unfiredLine] }],
+    };
+    const notStarted = (id: string, f: boolean): HubResult<never> => ({ ok: false, error: { kind: 'api', status: 409, code: 'ITEM_WRONG_STAGE', details: { order_item_id: id, stage: 'added', fired: f, ...(f ? {} : { due_at: 0 }) } } });
+    const s = shellWith(view, {
+      DoneItem: [{ ok: true, data: { done: ['DAAL'] } }, { ok: true, data: { done: ['PAYE'] } }, notStarted('PAYE', false)],
+      StartItem: [{ ok: true, data: { started: ['DAAL'] } }, { ok: true, data: { started: ['PAYE'] } }],
+    });
+    // printed: no print guard in the way (this test is the not-started rule)
+    s.live.frame({ type: 'catch_up', as_of_seq: 1, state: { point_view: view, kds_printed: { order_item_ids: ['DAAL', 'PAYE'], printing: ['HANDI'], printer_only: ['HANDI'] } } });
+    show(s);
+    const row = (id: string) => m.container.querySelector(`.pl[data-id="${id}"]`)!;
+    const dlg = () => document.querySelector('.dlg.pass-confirm');
+    const sent = () => s.sent.map((c) => [c.type, c.payload]);
+
+    // a fired line: Done → the dialog; Cancel sends nothing more, no message
+    m.click(m.button('Done', row('DAAL')));
+    await flush();
+    expect(dlg()?.querySelector('h2')?.textContent).toBe('Not started yet');
+    expect(dlg()?.querySelector('[data-confirm="ok"]')?.textContent).toBe('Start and mark done');
+    expect(dlg()?.querySelector('[data-confirm="cancel"]')?.textContent).toBe('Cancel');
+    expect(dlg()?.textContent).not.toContain('Start now?');
+    expect(document.activeElement?.getAttribute('data-confirm')).toBe('cancel');
+    m.click(dlg()!.querySelector<HTMLButtonElement>('[data-confirm="cancel"]')!);
+    await flush();
+    expect(dlg()).toBeNull();
+    expect(m.container.querySelector('.pc__msg')).toBeNull();
+    expect(sent()).toEqual([]); // asked on the screen (doneNeedsStart): nothing sent
+    // again: Start and mark done → Start, then Done with its confirm
+    m.click(m.button('Done', row('DAAL')));
+    await flush();
+    m.click(dlg()!.querySelector<HTMLButtonElement>('[data-confirm="ok"]')!);
+    await flush();
+    expect(dlg()).toBeNull();
+    expect(sent()).toEqual([
+      ['StartItem', { order_item_id: 'DAAL' }],
+      ['DoneItem', { order_item_id: 'DAAL', confirm: true }],
+    ]);
+    expect(m.container.querySelector('.pc__msg')).toBeNull();
+
+    // a line not fired yet: the same dialog (never "Due … · Start now?"); its Start is the early Start
+    m.click(m.button('Done', row('PAYE')));
+    await flush();
+    expect(dlg()?.querySelector('h2')?.textContent).toBe('Not started yet');
+    m.click(dlg()!.querySelector<HTMLButtonElement>('[data-confirm="ok"]')!);
+    await flush();
+    expect(sent().slice(2)).toEqual([
+      ['StartItem', { order_item_id: 'PAYE', early: true }],
+      ['DoneItem', { order_item_id: 'PAYE', confirm: true }],
+    ]);
+  });
+
+  it('[03b v1.0.43 KQ25-7] one rule: the screen asks exactly when the hub would refuse the Done as not started (doneNeedsStart = DoneItem §3.2)', async () => {
+    const { doneNeedsStart } = await import('../../kds/actions/actions');
+    const l = (o: Partial<{ stage: string; from_stock: boolean; fired_at: number | null }>) => ({ stage: 'added', from_stock: false, fired_at: 1, ...o });
+    expect(doneNeedsStart(l({}), 'two_tap')).toBe(true);
+    expect(doneNeedsStart(l({}), null)).toBe(true);
+    expect(doneNeedsStart(l({ fired_at: null }), 'auto_done')).toBe(true); // not fired: refused at any station
+    expect(doneNeedsStart(l({ from_stock: true }), 'two_tap')).toBe(false); // fired from stock: Done is allowed
+    expect(doneNeedsStart(l({ from_stock: true, fired_at: null }), 'two_tap')).toBe(true);
+    expect(doneNeedsStart(l({}), 'auto_done')).toBe(false);
+    expect(doneNeedsStart(l({ stage: 'cooking' }), 'two_tap')).toBe(false);
+  });
+  // ⚠️ 03b v1.0.43 KQ25-7: a stale screen (the hub says not started though this screen thought it cooking) gets the same
+  // dialog from the hub's refusal (notStartedOf)
+  it('[03b v1.0.43 KQ25-7] a Done the hub refuses as not started (a stale screen) opens the same dialog, never a silent no-op', async () => {
+    const view: PointViewBody = {
+      point_id: 'PT',
+      stations: [st('HANDI', true)],
+      takeovers: [],
+      orders: [{ order_id: 'O1', identifier: { kind: 'table', label: 'T6' }, placed_at: 0, ready: null, lines: [{ ...line('DAAL', 'HANDI', 'cooking'), fired_at: 1 }] }],
+    };
+    const s = shellWith(view, { DoneItem: [{ ok: false, error: { kind: 'api', status: 409, code: 'ITEM_WRONG_STAGE', details: { order_item_id: 'DAAL', stage: 'added', fired: true } } }] });
+    s.live.frame({ type: 'catch_up', as_of_seq: 1, state: { point_view: view, kds_printed: { order_item_ids: ['DAAL'], printing: ['HANDI'], printer_only: ['HANDI'] } } });
+    show(s);
+    m.click(m.button('Done', m.container.querySelector('.pl[data-id="DAAL"]')!));
+    await flush();
+    expect(document.querySelector('.dlg.pass-confirm h2')?.textContent).toBe('Not started yet');
+    expect(m.container.querySelector('.pc__msg')).toBeNull();
   });
 
   // ⚠️ 03b v1.0.33 KQ18-5 (QA18-5): the T6 card kept "Not due yet" from 1:28 until 1:52, after every line had printed,

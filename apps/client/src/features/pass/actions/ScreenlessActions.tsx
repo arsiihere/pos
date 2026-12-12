@@ -4,6 +4,8 @@ import type { HubResult } from '../../../api/hub-admin';
 import { t } from '../../../i18n';
 import { errorKey, fill } from '../../../i18n/en';
 import { DoneEarlyText } from '../../kds/actions/DoneEarly';
+import { doneNeedsStart, notStartedOf, type CompletionMode } from '../../kds/actions/actions';
+import { NotStartedAsk } from '../../kds/actions/NotStartedAsk';
 import { CardAsk } from '../../kds/card-layer';
 import type { KdsApi } from '../../kds/contracts';
 import { notOnPaper as onPaperRule } from '../../print/register';
@@ -47,6 +49,8 @@ export interface ScreenlessActionsProps {
   notOnPaper?: (line: PointLine) => boolean;
   /** ⚠️ 03b v1.0.33 KQ18-4: the branch's UTC offset, for "Due 1:38" */
   utcOffsetMs?: number;
+  /** ⚠️ 03b v1.0.43 KQ25-7: the line's station completion mode (null = not known), for doneNeedsStart */
+  mode?: CompletionMode;
 }
 
 /**
@@ -71,7 +75,8 @@ function refusal(answer: Refused, action: 'start' | 'done' | 'undo'): CardMessag
   if (answer.error.kind !== 'api') return { text: t('answer.error.offline'), tone: 'danger' };
   const { code, details } = answer.error;
   if (code === 'ITEM_WRONG_STAGE') {
-    if (details['stage'] === 'added') return { text: t(action === 'start' ? 'pass.not_due' : 'kds.start_first'), tone: 'warn' };
+    // a Done refused as not started opens "Not started yet" (KQ25-7, before this); a Start, "Not due yet"
+    if (details['stage'] === 'added') return action === 'start' ? { text: t('pass.not_due'), tone: 'warn' } : null;
     if (details['stage'] === 'cooking' || details['stage'] === 'done') return null;
     if (details['stage'] === 'out_of_engine') return { text: t('pass.gone'), tone: 'danger' };
   }
@@ -86,7 +91,7 @@ const ICON = {
   undo: 'M9 14.5L4 9.5l5-5',
 };
 
-export function ScreenlessActions({ line, parts = [line], api, up, nowMs, clock, doneAt, onMessage, notOnPaper = onPaperRule, utcOffsetMs = 0 }: ScreenlessActionsProps) {
+export function ScreenlessActions({ line, parts = [line], api, up, nowMs, clock, doneAt, onMessage, notOnPaper = onPaperRule, utcOffsetMs = 0, mode = null }: ScreenlessActionsProps) {
   const busy = useRef(false);
   const doneBtn = useRef<HTMLButtonElement>(null);
   // ⚠️ 03b v1.0.32 KQ17-2 (QA17-3, lead ruling 9 Dec): Done on a line whose ticket is not on paper at a printing station
@@ -99,6 +104,9 @@ export function ScreenlessActions({ line, parts = [line], api, up, nowMs, clock,
   useRenderAt(asked === null ? null : asked.at + CONFIRM_MS, clock);
   // ⚠️ 03b v1.0.33 KQ18-4: "Due 1:38 · Start now?" open (its planned fire), null = closed
   const [dueAsk, setDueAsk] = useState<{ due_at: number | null } | null>(null);
+  // ⚠️ 03b v1.0.43 KQ25-7 (QA25-7): Done on a line not started — "Not started yet · Start and mark done / Cancel"
+  // (`fired`: false = not fired yet, its Start is the early Start); null = closed
+  const [notStarted, setNotStarted] = useState<{ fired: boolean } | null>(null);
   const ids = parts.map((p) => p.order_item_id);
   /** the parts this tablet marked Done whose Undo window is still open */
   const undoable = ids.filter((id) => {
@@ -116,13 +124,51 @@ export function ScreenlessActions({ line, parts = [line], api, up, nowMs, clock,
   const undoGuarded = guarded(undoSince.current, clock());
   useRenderAt(guardEnd(undoSince.current, clock()), clock);
 
-  const send = (action: 'start' | 'done' | 'undo', id: string, early = false) =>
-    action === 'start' ? api.startItem(early ? { order_item_id: id, early: true } : { order_item_id: id }) : action === 'done' ? api.doneItem({ order_item_id: id, ...(confirm !== null ? { confirm: true } : {}) }) : api.undoDone({ order_item_id: id });
+  const send = (action: 'start' | 'done' | 'undo', id: string, early = false, sure = false) =>
+    action === 'start' ? api.startItem(early ? { order_item_id: id, early: true } : { order_item_id: id }) : action === 'done' ? api.doneItem({ order_item_id: id, ...(confirm !== null || sure ? { confirm: true } : {}) }) : api.undoDone({ order_item_id: id });
+
+  /**
+   * ⚠️ KQ25-7: "Start and mark done" — each part not started is started (the early Start when not fired), then every
+   * part is marked done with the confirm (the cook says it is done). One row of the card's message on the first refusal.
+   */
+  const startAndDone = async (fired: boolean) => {
+    if (busy.current) return;
+    busy.current = true;
+    try {
+      let message: CardMessage | null = null;
+      for (const p of parts) {
+        if (p.stage !== 'added') continue;
+        let st = await send('start', p.order_item_id, !fired || unfired(p));
+        // the hub says not fired yet (this screen's view was behind): the early Start, as the cook asked to start it now
+        if (!st.ok && notFired(st) !== null) st = await send('start', p.order_item_id, true);
+        const elsewhere = !st.ok && st.error.kind === 'api' && st.error.code === 'ITEM_WRONG_STAGE' && st.error.details['stage'] !== 'added';
+        if (!st.ok && !elsewhere) {
+          message ??= refusal(st, 'start');
+        }
+      }
+      for (const p of parts) {
+        const r = await send('done', p.order_item_id, false, true);
+        if (r.ok) doneAt.set(p.order_item_id, clock());
+        else message ??= refusal(r, 'done');
+      }
+      setConfirm(null);
+      onMessage(message);
+    } finally {
+      busy.current = false;
+    }
+  };
 
   const run = async (action: 'start' | 'done' | 'undo', anyway = false, early = false) => {
     if (busy.current) return;
     // what the Undo showed when tapped (disabled while guarded) is what the tap does
     if (action === 'undo' && undoGuarded) return;
+    // ⚠️ 03b v1.0.43 KQ25-7 (QA25-7): Done on a line that needs a Start (doneNeedsStart, the hub's rule) asks "Not started
+    // yet · Start and mark done / Cancel" at once — before the print guard (its Start prints its ticket)
+    if (action === 'done' && confirm === null && parts.some((p) => doneNeedsStart(p, mode))) {
+      setNotStarted({ fired: true });
+      onMessage(null);
+      return;
+    }
     // ⚠️ 03b v1.0.33 KQ18-4: the print guard only on a line that fired (an unfired one is asked "Start now?" instead)
     if (action === 'done' && !anyway && confirm === null && parts.some((p) => notOnPaper(p) && !unfired(p))) {
       setPrintAsk(true);
@@ -154,8 +200,16 @@ export function ScreenlessActions({ line, parts = [line], api, up, nowMs, clock,
           return;
         }
         failed = true;
-        // ⚠️ 03b v1.0.33 KQ18-4: not fired yet → "Due 1:38 · Start now?" (no "Not due yet" / "Tap Start first")
-        const due = action === 'undo' || early ? null : notFired(answer);
+        // ⚠️ 03b v1.0.43 KQ25-7 (QA25-7): Done on a line not started (fired or not) → "Not started yet · Start and mark
+        // done / Cancel" (notStartedOf, the one rule) — never "Start now?" from a Done tap, never a silent no-op
+        const ns = action === 'done' && answer.error.kind === 'api' ? notStartedOf(answer.error) : null;
+        if (ns !== null) {
+          setNotStarted({ fired: ns.fired });
+          onMessage(null);
+          return;
+        }
+        // ⚠️ 03b v1.0.33 KQ18-4: a Start not fired yet → "Due 1:38 · Start now?" (no "Not due yet")
+        const due = action !== 'start' || early ? null : notFired(answer);
         if (due !== null) {
           setDueAsk(due);
           onMessage(null);
@@ -221,6 +275,16 @@ export function ScreenlessActions({ line, parts = [line], api, up, nowMs, clock,
       }}
     />
   );
+  const notStartedAsk = notStarted !== null && (
+    <NotStartedAsk
+      onCancel={() => setNotStarted(null)}
+      onConfirm={() => {
+        const f = notStarted.fired;
+        setNotStarted(null);
+        void startAndDone(f);
+      }}
+    />
+  );
   // ⚠️ 03b v1.0.42 KQ24-2 (QA24-2): "Done already? Tap again · m:ss / m:ss" over the Done box in the page layer (it
   // was text inside the 44 px button, cut by the card); its tap is the confirm, the same as Done's
   const doneAsk = confirm !== null && (
@@ -236,6 +300,7 @@ export function ScreenlessActions({ line, parts = [line], api, up, nowMs, clock,
         <span className="pl__ia">{[btn('start', t('kds.start')), btn('done', t('kds.done'))]}</span>
         {ask}
         {startAsk}
+        {notStartedAsk}
         {doneAsk}
       </>
     );
@@ -247,6 +312,7 @@ export function ScreenlessActions({ line, parts = [line], api, up, nowMs, clock,
       <>
         <span className="pl__ia">{[gap, btn('done', t('kds.done'))]}</span>
         {ask}
+        {notStartedAsk}
         {doneAsk}
       </>
     );
