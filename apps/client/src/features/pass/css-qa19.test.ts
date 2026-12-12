@@ -19,9 +19,14 @@ describe('[03b v1.0.34 KQ19-9] alerts never re-flow the Pass grid', () => {
     for (const r of rules) {
       expect(r).not.toMatch(/--pcols|padding-inline|width/);
     }
-    expect(rules.some((r) => /bottom: 16px/.test(r) && /top: auto/.test(r))).toBe(true);
+    // ⚠️ 03b v1.0.43 KQ25-4: ~~bottom: 16px~~ — the stack's bottom is the banner strip's (--pb-abns, pass/banner-strip.ts)
+    expect(rules.some((r) => /bottom: var\(--pb-abns/.test(r) && /top: auto/.test(r))).toBe(true);
   });
-  it('the Pass list leaves room under its cards for the stack (scroll room only)', () => {
-    expect(BANNER).toContain("{ sel: 'main.pass .pscroll', edge: 'bottom' }");
+  it('[03b v1.0.43 KQ25-4] ~~the Pass list leaves room under its cards for the stack~~ — the stack sits in its own strip, not over the cards', () => {
+    expect(BANNER).not.toContain("{ sel: 'main.pass .pscroll', edge: 'bottom' }");
+    for (const sel of ['.abns', '.toast', '.staff__warn']) {
+      const pb = css.split('}').filter((r) => r.includes('main.pass) ' + sel + ' {') || r.includes('main.pass) ' + sel + ' {'));
+      expect(pb.some((r) => /bottom: var\(--pb-/.test(r)), sel).toBe(true);
+    }
   });
 });

@@ -350,6 +350,9 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'kds.priority_short': 'ترجیح',
   // ⚠️ 03b v1.0.26 KQ2-3: the early-Done confirm inside the Done button
   'kds.done_again': 'ابھی مکمل؟ دوبارہ دبائیں',
+  'kds.not_started.title': 'ابھی شروع نہیں ہوا', // ⚠️ 03b v1.0.43 KQ25-7; Urdu to confirm
+  'kds.not_started.body': 'اسے ابھی شروع اور مکمل لکھا جائے گا۔', // ⚠️ 03b v1.0.43 KQ25-7; Urdu to confirm
+  'kds.not_started.ok': 'شروع کریں اور مکمل کریں', // ⚠️ 03b v1.0.43 KQ25-7; Urdu to confirm
   'kds.done_early_time': '{elapsed} / {cook}',
   // 03b v1.0.29 KQ14-1 (QA14-14): a refunded bill's unserved lines
   'kds.refunded': 'رقم واپس · نہ پکائیں',

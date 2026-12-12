@@ -79,8 +79,9 @@ const ROOMS: ReadonlyArray<{ sel: string; edge: 'top' | 'bottom' }> = [
   { sel: '.osc--tk .menu', edge: 'bottom' },
   { sel: 'main.dn-floor:not(.dn-floor--p) .dn-side', edge: 'top' },
   { sel: '.osc:not(.osc--tk) > .cart', edge: 'top' },
-  // ⚠️ 03b v1.0.34 KQ19-9 (QA19-9): the Pass — the stack at its bottom, room under the cards (the grid never re-flows)
-  { sel: 'main.pass .pscroll', edge: 'bottom' },
+  // ~~⚠️ 03b v1.0.34 KQ19-9 (QA19-9): the Pass — the stack at its bottom, room under the cards~~ ⚠️ 03b v1.0.43 KQ25-4
+  // (QA25-4): withdrawn — the stack still covered the bottom row until scrolled; on the Pass it sits in its own strip above
+  // the dock (pass/banner-strip.ts), outside the cards' area
 ];
 
 /**

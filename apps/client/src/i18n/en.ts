@@ -2825,7 +2825,9 @@ export const en = {
   'kds.done_early': 'Done already? {elapsed} of {cook} — tap again', // kept for the 03b brief §6 key list; no longer shown
   'kds.done_again': 'Done already? Tap again',
   'kds.done_early_time': '{elapsed} / {cook}',
-  'kds.start_first': 'Tap Start first',
+  'kds.not_started.title': 'Not started yet', // ⚠️ 03b v1.0.43 KQ25-7 (QA25-7; was kds.start_first "Tap Start first")
+  'kds.not_started.body': 'It is marked started and done now.', // ⚠️ 03b v1.0.43 KQ25-7
+  'kds.not_started.ok': 'Start and mark done', // ⚠️ 03b v1.0.43 KQ25-7
   'kds.tap_done': "Tap Done when ready — it won't finish by itself",
   'kds.undo_closed': 'Too late to undo',
   'kds.handed_over': "Already handed over — can't undo",
