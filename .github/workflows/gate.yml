@@ -150,6 +150,8 @@ jobs:
           node-version: '22'
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Drop the runner's Microsoft apt sources (their 403s stopped install-deps three times; we need none of them)
+        run: sudo rm -f /etc/apt/sources.list.d/microsoft*.list /etc/apt/sources.list.d/microsoft*.sources /etc/apt/sources.list.d/azure-cli*.list || true
       - name: Playwright's Chromium (the build apps/client's @playwright/test pins)
         run: pnpm --filter @pos/client exec playwright install --with-deps chromium
       - run: pnpm --filter @pos/client build
@@ -182,6 +184,8 @@ jobs:
           node-version: '22'
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Drop the runner's Microsoft apt sources (their 403s stopped install-deps three times; we need none of them)
+        run: sudo rm -f /etc/apt/sources.list.d/microsoft*.list /etc/apt/sources.list.d/microsoft*.sources /etc/apt/sources.list.d/azure-cli*.list || true
       - name: Playwright's Chromium (the build apps/client's @playwright/test pins)
         run: pnpm --filter @pos/client exec playwright install --with-deps chromium
       - run: pnpm --filter @pos/client build

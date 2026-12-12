@@ -48,6 +48,11 @@ export interface PendingComps {
   /** a CompLine pending answer; `mine` false for an open request of someone else (COMP_PENDING) */
   remember(comp: WaitingComp, mine: boolean): void;
   forget(alert_id: string): void;
+  /**
+   * ⚠️ 01d v1.3.37 QA24-5: the request closed (an `alert_closed` frame: approved, rejected, withdrawn, expired) — its
+   * waiting card goes at once on every device, also while the line's read still carries it as `pending_comp`
+   */
+  closed(alert_id: string): void;
   /** the waiting card of a line, or null */
   forLine(line: LineView): WaitingComp | null;
   /** Withdraw is offered: this device sent it, or my-requests lists it as mine and pending */
@@ -75,6 +80,8 @@ export function createPendingComps(live: LiveBus): PendingComps {
   let load: MyRequestsLoader | null = null;
   let inFlight: Promise<void> | null = null;
   const compIts = new Map<string, CompItSent & { due: boolean }>();
+  /** requests seen closed on this page (01d alert_closed): never a waiting card again */
+  const gone = new Set<string>();
   const asked = new Set<string>();
   const sources = new WeakSet<CompItSource>();
   const listeners = new Set<() => void>();
@@ -105,6 +112,12 @@ export function createPendingComps(live: LiveBus): PendingComps {
     })();
     return inFlight;
   };
+  const closeOne = (alert_id: string) => {
+    if (gone.has(alert_id)) return;
+    gone.add(alert_id);
+    comps.delete(alert_id);
+    changed();
+  };
   const compItSent = (sent: CompItSent) => {
     if (asked.has(sent.order_item_id)) return;
     const was = compIts.get(sent.order_item_id);
@@ -123,6 +136,13 @@ export function createPendingComps(live: LiveBus): PendingComps {
       if (typeof alert === 'string') forget(alert);
       return;
     }
+    // ⚠️ 01d v1.3.37 QA24-5: a request answered, withdrawn or closed (01d events, on a device that gets them) — its
+    // waiting card goes, as for the alert_closed frame (closed() below)
+    if (m.event.event_type === 'RequestAnswered' || m.event.event_type === 'RequestWithdrawn' || m.event.event_type === 'AlertClosed') {
+      const alert = m.event.payload['alert_id'];
+      if (typeof alert === 'string') closeOne(alert);
+      return;
+    }
     if (m.event.event_type === 'ItemAdded') {
       const id = m.event.payload['order_item_id'];
       const entry = typeof id === 'string' ? compIts.get(id) : undefined;
@@ -139,6 +159,7 @@ export function createPendingComps(live: LiveBus): PendingComps {
       changed();
     },
     forget,
+    closed: closeOne,
     forLine(line) {
       const memory = [...comps.values()].find((c) => c.order_item_id === line.order_item_id) ?? null;
       const mine: WaitingComp | null = memory === null ? null : { alert_id: memory.alert_id, order_item_id: memory.order_item_id, units: memory.units, value_minor: memory.value_minor, reason: memory.reason };
@@ -146,6 +167,7 @@ export function createPendingComps(live: LiveBus): PendingComps {
       // H6 is on the hub: its answer wins (null = no open request; a remembered one was answered or closed)
       if (line.pending_comp === null) return null;
       const hub = line.pending_comp;
+      if (gone.has(hub.alert_id)) return null; // QA24-5: closed since this read
       return {
         alert_id: hub.alert_id,
         order_item_id: line.order_item_id,

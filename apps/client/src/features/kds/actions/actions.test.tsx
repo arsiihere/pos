@@ -10,6 +10,7 @@ import type { KdsRow, KdsView } from '../store';
 import { createKdsApi, useKdsActions, type CompletionMode } from './actions';
 import { LOAD_NOTICE_MS, loadNotice, type LoadNotice } from './batch';
 import { RowActions } from './DoneEarly';
+import { CONFIRM_MS, UNDO_GUARD_MS } from './tap-rule';
 import { GiveMeMore } from './GiveMeMore';
 import { InlineError } from './InlineError';
 
@@ -74,7 +75,7 @@ function Harness({ api, rows, nowMs, mode, timers, up = true }: { api: KdsApi; r
       up={up}
       banner={load === null ? undefined : <div className="kbn c-info">{load.text}</div>}
       {...(load === null ? {} : { highlight: load.ids })}
-      actionsFor={(r) => <RowActions row={r} mode={mode} nowMs={nowMs} up={up} state={actions.stateOf(r.order_item_id)} onTap={(a, c) => void actions.tap(r, a, c)} />}
+      actionsFor={(r) => <RowActions row={r} mode={mode} nowMs={nowMs} clock={() => nowMs} up={up} state={actions.stateOf(r.order_item_id)} onTap={(a, c) => void actions.tap(r, a, c)} />}
       messageFor={(r) => <InlineError msg={actions.stateOf(r.order_item_id).msg} />}
       nextFooter={<GiveMeMore api={api} stationId="ST" up={up} timers={timers} />}
     />
@@ -533,5 +534,53 @@ describe('[03b §3.2] KDS taps', () => {
     await step(100); // t = 7 000: MESSAGE_MS after it appeared
     expect(confirm()).toBeNull();
     expect(card('A').querySelector('.btn--done')).not.toBeNull();
+  });
+});
+
+// ⚠️ 03b v1.0.42 KQ24-7 (QA24-7): Token 3's White Karahi, past the early window — the first Done tap was Done at once;
+// the habitual second tap 1.5 s later landed on Undo and undid it (twice). One rule (tap-rule.ts): the Undo in Done's
+// place is shown disabled and ignores taps for UNDO_GUARD_MS (2.5 s) after the Done; the ask expires at CONFIRM_MS.
+describe('[03b v1.0.42 KQ24-7] the KDS tap rule', () => {
+  it('QA24-7: a tap on Undo 1.5 s after the Done does nothing and the Undo shows disabled; at 2.5 s it is live and undoes', async () => {
+    const calls: Calls = [];
+    const timers = fakeTimers();
+    const api = fakeApi({ undoDone: [{ ok: true, data: { undone: ['A'], ready_undone: [] } }] }, calls);
+    m = mount();
+    const show = (nowMs: number) => m.render(<Harness api={api} rows={[row('A', { stage: 'done', started_at: 0, done_at: 400_000 })]} nowMs={nowMs} mode="two_tap" timers={timers} />);
+    show(400_000 + 1_500);
+    const undo = () => card('A').querySelector<HTMLButtonElement>('.btn--undo')!;
+    expect(undo().disabled).toBe(true); // shown inert = ignored
+    m.click(undo());
+    await flush();
+    expect(calls).toEqual([]);
+    show(400_000 + UNDO_GUARD_MS - 1);
+    expect(undo().disabled).toBe(true);
+    show(400_000 + UNDO_GUARD_MS);
+    expect(undo().disabled).toBe(false); // shown live = acts
+    m.click(undo());
+    await flush();
+    expect(calls).toEqual([['undoDone', { order_item_id: 'A' }]]);
+  });
+
+  it('the "Done already?" ask goes at CONFIRM_MS (5 s); a Done after it is a new Done (no confirm)', async () => {
+    const calls: Calls = [];
+    const timers = fakeTimers();
+    const ask = apiErr('ITEM_DONE_CONFIRM_REQUIRED', { elapsed_ms: 60_000, cook_ms: 360_000 }, 422);
+    const api = fakeApi({ doneItem: [ask, ask, ask] }, calls);
+    m = mount();
+    m.render(<Harness api={api} rows={[row('A', { stage: 'cooking', started_at: 0 })]} nowMs={60_000} mode="two_tap" timers={timers} />);
+    m.click(m.button('Done', card('A')));
+    await flush();
+    expect(card('A').querySelector('.btn--confirm')).not.toBeNull();
+    await act(async () => timers.advance(CONFIRM_MS - 1));
+    expect(card('A').querySelector('.btn--confirm')).not.toBeNull();
+    await act(async () => timers.advance(1));
+    expect(card('A').querySelector('.btn--confirm')).toBeNull();
+    m.click(m.button('Done', card('A')));
+    await flush();
+    expect(calls).toEqual([
+      ['doneItem', { order_item_id: 'A' }],
+      ['doneItem', { order_item_id: 'A' }],
+    ]);
   });
 });

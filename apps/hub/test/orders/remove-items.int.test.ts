@@ -409,7 +409,7 @@ describe('RemoveItems (02b §6.2, §3.5)', () => {
     expect(eventCount()).toBe(before);
   });
 
-  it('[02b QA19-7] a line whose kitchen ticket printed is past stage 1: ITEM_WRONG_STAGE { stage: printed } (a void, 04), nothing appended; not printed yet → free, same statements', async () => {
+  it('[02b QA19-7; 02b v1.0.61 DN-B82, QA24-6] a line whose kitchen ticket printed is past stage 1: ITEM_WRONG_STAGE { stage: printed } (a void, 04), nothing appended; not printed yet → free, same statements', async () => {
     await start();
     const ali = signIn('S_ALI');
     const order_id = takeaway([
@@ -430,6 +430,10 @@ describe('RemoveItems (02b §6.2, §3.5)', () => {
     ticket('L1', 2);
     if (ticketOf('L2') !== ticketOf('L1')) ticket('L2', null);
     const before = eventCount();
+    // ⚠️ 02b v1.0.61 DN-B82 (QA24-6): the line read the screens get (LINE_COLUMNS: seating-orders, order-view) carries the
+    // same TICKET_PRINTED rule as RemoveItems' stage check — shown = done
+    const flags = (): Record<string, boolean | undefined> => Object.fromEntries((orderLines(db, [order_id]).get(order_id) ?? []).map((l) => [l.order_item_id, l.ticket_printed]));
+    expect(flags()).toEqual({ L1: true, L2: false });
     const printed = await remove(ali, { order_id, lines: [{ order_item_id: 'L1' }] }, { counted: true });
     expect(printed.status).toBe(409);
     expect(printed.error).toEqual({ code: 'ITEM_WRONG_STAGE', details: { order_item_id: 'L1', stage: 'printed' } });

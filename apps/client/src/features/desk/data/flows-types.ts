@@ -64,6 +64,8 @@ export interface FlowReturn {
   /** ⚠️ 05 v1.0.81 QA21-1: the receipt it was returned from */
   invoice_id?: string;
   reason_code?: string;
+  /** ⚠️ 05 v1.0.88 QA23-8 (counter): the return's typed note ("Guest changed mind before cooking") */
+  note?: string | null;
   approved?: ApprovalFacts | null;
 }
 

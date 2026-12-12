@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react';
 import { RefundedNotes } from '../kds/station/RefundedNotes';
 import { t } from '../../i18n';
 import { Ring } from '../alerts/ui';
@@ -9,12 +9,14 @@ import type { PassApi } from './contracts';
 import { notifySlots } from '../kds/slots';
 import { useShell, type Shell } from '../staff/shell/hooks';
 import { HandOverSheet } from './actions/HandOverSheet';
+import { CardLayer } from '../kds/card-layer';
 import { PassConfirm } from './actions/PassConfirm';
 import { notOnPaper } from '../print/register';
 import { doneToHand, handedLine, type Handed } from './actions/handover';
 import { createPassApi, createReadyActions, readyBand, retrying, type CardMessage } from './actions/ready';
 import { ReadySheet } from './actions/ReadySheet';
-import { ScreenlessActions, UNDO_TAP_GUARD_MS } from './actions/ScreenlessActions';
+import { ScreenlessActions } from './actions/ScreenlessActions';
+import { guardEnd, guarded } from '../kds/actions/tap-rule';
 import { PassCard } from './cards/PassCard';
 import { passRounds } from './cards/parts';
 import { Loading, Offline } from './states/Offline';
@@ -36,7 +38,7 @@ import { counterTimeOf } from '../staff/orders/takeaway/queue-model';
 import { createBillEligibility, createCustomerHandover, customerButton, customerIdent, eligibilityOf, type Eligibility } from './actions/customer';
 import { AskChip, AskSheet, type AskItem } from './actions/AskSheet';
 import { bagLate, bagPending, bagPickupOk, bagLinesState, bagState, bagsOf, type PassBag } from './bags';
-import { doneCount, partReady } from './cards/readiness';
+import { doneCount, openReady } from './cards/readiness';
 import { money } from '../staff/orders/money';
 import { createHandovers } from '../staff/orders/takeaway/handover';
 import { idleHoldOf } from '../staff/orders/lock/idle-hold';
@@ -160,10 +162,20 @@ export function PassScreen() {
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
   const [sheet, setSheet] = useState<string | null>(null);
   // ⚠️ 03b v1.0.37 KQ21-F1 (QA21 follow-up 1): the cards whose Ready to serve / Bag ready showed at the last render, and
-  // when Hand over took that place (by card key). A tap on Hand over within UNDO_TAP_GUARD_MS of its appearing where
+  // when Hand over took that place (by card key). A tap on Hand over within UNDO_GUARD_MS (tap-rule.ts) of its appearing where
   // Ready was is the second tap of a double tap on Ready — ignored, as the Undo in Done's place (KQ19-10)
   const readyShown = useRef(new Set<string>());
   const handSince = useRef(new Map<string, number>());
+  // ⚠️ 03b v1.0.42 KQ24-7: the earliest moment a guarded Hand over turns live (set while drawing the cards); the screen is
+  // redrawn then, so the button is shown inert exactly as long as it ignores taps
+  const wakeAt = useRef<number | null>(null);
+  const [, redraw] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    const at = wakeAt.current;
+    if (at === null) return;
+    const h = setTimeout(redraw, Math.max(0, at - shell.clock.nowMs()) + 1);
+    return () => clearTimeout(h);
+  });
   // 03b v1.0.10 §3.4: the order whose Ready pick sheet is open
   const [picking, setPicking] = useState<string | null>(null);
   // ⚠️ 03b v1.0.31 KQ16-1: the part hand-over waits for its confirm
@@ -344,8 +356,8 @@ export function PassScreen() {
   useEffect(() => (bar === undefined ? undefined : () => bar.set(null)), [bar]);
 
   // ⚠️ 03b v1.0.40 KQ23-15 (QA21-15, replaces the tap hold of v1.0.33 – v1.0.39): one fixed card height for the screen
-  // (2 rows of 3: 6 cards at 1280 × 800), a card that leaves keeps its slot, the grid compacts only 8 s after the last tap
-  // or change, or on Tidy; a filter chip lays out at once
+  // (2 rows of 3: 6 cards at 1280 × 800), a card that leaves keeps its slot, ⚠️ 03b v1.0.42 KQ24-9: a new card takes the first
+  // empty slot and only Tidy compacts (no idle compaction); a filter chip lays out at once
   const slots = useStableSlots();
   const tkSlots = useStableSlots(); // ⚠️ 03b v1.0.40 KQ23-15 (6): the takeover sections' places
   const gridRef = useFixedGrid(shell.portrait ? PASS_GRID.portrait : PASS_GRID.landscape, (grid) => grid.parentElement ?? grid);
@@ -369,6 +381,7 @@ export function PassScreen() {
   const waiting = slots.pending() + tkSlots.pending();
   const onToast = (text: string, tone: 'ok' | 'warn' = 'ok') => shell.toasts.show({ text, tone });
   shownNow.current = shown;
+  wakeAt.current = null;
   /** a card's messages are kept by its bag key (the order id of a one-order card) */
   const setMsg = (key: string, msg: CardMessage | null | undefined) => {
     const bag = shownNow.current.find((b) => b.key === key);
@@ -589,15 +602,19 @@ export function PassScreen() {
               // quiet icon beside Handed to customer, disabled until the whole bag is ready (marked ready, or every line done)
               const handCls = handMain ? 'btn btn--hand' : counter ? 'btn btn--icon btn--hand btn--quiet pc__ib2 pc__ib2--sm' : 'btn btn--icon btn--hand pc__ib2';
               const bagDone = bag.orders.every((x) => x.lines.every((l) => l.handed_over || l.stage === 'done'));
-              const handOff = !up || (counter && state !== 'sent' && !bagDone);
               // ⚠️ 03b v1.0.37 KQ21-F1: Hand over just took Ready's place → its guard starts now; gone → cleared
               if (!handMain) handSince.current.delete(key);
               else if (readyShown.current.has(key) && !handSince.current.has(key)) handSince.current.set(key, shell.clock.nowMs());
               if (bagging) readyShown.current.add(key);
               else readyShown.current.delete(key);
+              // ⚠️ 03b v1.0.42 KQ24-7 (QA24-7): the one tap rule — UNDO_GUARD_MS, shown disabled for exactly that long
+              const since = handSince.current.get(key) ?? null;
+              const handGuarded = guarded(since, shell.clock.nowMs());
+              const end = guardEnd(since, shell.clock.nowMs());
+              if (end !== null && (wakeAt.current === null || end < wakeAt.current)) wakeAt.current = end;
+              const handOff = !up || (counter && state !== 'sent' && !bagDone) || handGuarded;
               const tapHand = () => {
-                const since = handSince.current.get(key);
-                if (since !== undefined && shell.clock.nowMs() - since < UNDO_TAP_GUARD_MS) return;
+                if (handGuarded) return;
                 setSheet(key);
               };
               if (toHand)
@@ -617,10 +634,13 @@ export function PassScreen() {
               // the Ready band: only when every order of the bag is marked ready (the latest Ready); Undo undoes each
               // ⚠️ 03b v1.0.30 KQ15-2 (QA15-3): a part Ready (a line not in it still cooking) shows "{n} of {all} ready",
               // never "Ready"; its Undo stays for 30 s
-              const readies = state === 'sent' ? bag.orders.filter((x) => x.ready !== null) : bag.orders.filter((x) => x.ready !== null && partReady(x) !== null);
+              // ⚠️ 03b v1.0.42 KQ24-15 (QA24-15): only a Ready with a dish of it still here (openReady, the one rule) — never a
+              // hand-over time for dishes not ready
+              const opens = bag.orders.flatMap((x) => { const r = openReady(x); return r === null ? [] : [{ x, r }]; });
+              const readies = (state === 'sent' ? opens : opens.filter((y) => y.r !== 'whole')).map((y) => y.x);
               const last = readies.reduce<(typeof readies)[number] | null>((a, x) => (a === null || x.ready!.at > a.ready!.at ? x : a), null);
               const whole = last === null ? null : readyBand(last.ready!, nowMs, shell.clock.utcOffsetMs, pass.names);
-              const part = state === 'sent' ? null : readies.reduce((n, x) => ({ n: n.n + partReady(x)!.n, all: n.all + partReady(x)!.all }), { n: 0, all: 0 });
+              const part = state === 'sent' ? null : opens.reduce((n, y) => (y.r === 'whole' ? n : { n: n.n + y.r.n, all: n.all + y.r.all }), { n: 0, all: 0 });
               const band = whole === null || part === null ? whole : { ...whole, text: partText(whole.text, part) };
               const undoable = readies.filter((x) => readyBand(x.ready!, nowMs, shell.clock.utcOffsetMs, pass.names).undoLeft !== null && !x.lines.some((l) => l.handed_over));
               const h = bag.orders.map((x) => ({ x, h: handed.get(x.order_id) })).find((y) => y.h !== undefined);
@@ -723,6 +743,7 @@ export function PassScreen() {
             archived={archived || snap.archived.has(station_id)}
             up={up}
             nowMs={nowMs}
+            clock={() => shell.clock.nowMs()}
             utcOffsetMs={shell.clock.utcOffsetMs}
             timers={BROWSER_TIMERS}
             onToast={onToast}
@@ -759,22 +780,25 @@ export function PassScreen() {
           }}
         />
       )}
+      {/* ⚠️ 03b v1.0.42 KQ24-2 (QA24-2): the bag's pickers / sheets in the page layer, never inside a card */}
       {pickBag !== undefined && (
-        <ReadySheet
-          order={pickBag.card}
-          pending={bagPending(pickBag).flatMap((p) => p.lines)}
-          bag={orderTypeOf(pickBag.card) !== 'dine_in'}
-          up={up}
-          onClose={() => setPicking(null)}
-          onConfirm={(ids) => {
-            setPicking(null);
-            // one MarkReadyToServe per order of the bag, with that order's ticked lines
-            for (const p of bagPending(pickBag)) {
-              const mine = p.lines.map((l) => l.order_item_id).filter((x) => ids.includes(x));
-              if (mine.length > 0) void markReady(pickBag.key, p.order.order_id, mine);
-            }
-          }}
-        />
+        <CardLayer>
+          <ReadySheet
+            order={pickBag.card}
+            pending={bagPending(pickBag).flatMap((p) => p.lines)}
+            bag={orderTypeOf(pickBag.card) !== 'dine_in'}
+            up={up}
+            onClose={() => setPicking(null)}
+            onConfirm={(ids) => {
+              setPicking(null);
+              // one MarkReadyToServe per order of the bag, with that order's ticked lines
+              for (const p of bagPending(pickBag)) {
+                const mine = p.lines.map((l) => l.order_item_id).filter((x) => ids.includes(x));
+                if (mine.length > 0) void markReady(pickBag.key, p.order.order_id, mine);
+              }
+            }}
+          />
+        </CardLayer>
       )}
       {/* ⚠️ 03b v1.0.40 KQ23-15 (6), KQ23-5: the bottom dock — reserved, fixed height, so nothing in it ever pushes or
           covers a card: Offline, the read-only / archived lines, the Refunded notice, the "handed to customer · Undo" bar,
@@ -800,24 +824,28 @@ export function PassScreen() {
         </button>
       </div>
       {openBag !== undefined && (
-        <HandOverSheet
-          order={openBag.card}
-          orders={openBag.orders}
-          pointId={view.point_id}
-          api={passApi}
-          up={up}
-          onClose={() => setSheet(null)}
-          onHanded={(h, order_id) => onHanded(openBag.key, order_id, h)}
-          onGone={(msg) => setMsg(openBag.key, msg)}
-        />
+        <CardLayer>
+          <HandOverSheet
+            order={openBag.card}
+            orders={openBag.orders}
+            pointId={view.point_id}
+            api={passApi}
+            up={up}
+            onClose={() => setSheet(null)}
+            onHanded={(h, order_id) => onHanded(openBag.key, order_id, h)}
+            onGone={(msg) => setMsg(openBag.key, msg)}
+          />
+        </CardLayer>
       )}
       {askBag !== undefined && (
-        <AskSheet
-          ident={customerIdent(askBag.card)}
-          items={unpaidBills(askBag.orders.map((x) => x.order_id), (id) => billRead?.rows.get(id), (id) => unpaid.approvedDue(id)).map((b) => ({ order_id: b.order_ids[0]!, due_minor: b.due_minor, ident: customerIdent(askBag.card), addition: b.addition }))}
-          onClose={() => setAsking(null)}
-          onChanged={() => bills.schedule()}
-        />
+        <CardLayer>
+          <AskSheet
+            ident={customerIdent(askBag.card)}
+            items={unpaidBills(askBag.orders.map((x) => x.order_id), (id) => billRead?.rows.get(id), (id) => unpaid.approvedDue(id)).map((b) => ({ order_id: b.order_ids[0]!, due_minor: b.due_minor, ident: customerIdent(askBag.card), addition: b.addition }))}
+            onClose={() => setAsking(null)}
+            onChanged={() => bills.schedule()}
+          />
+        </CardLayer>
       )}
     </main>
   );

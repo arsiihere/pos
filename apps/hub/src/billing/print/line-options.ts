@@ -27,3 +27,23 @@ export function parseLineOptions(json: string | null): LineOptions {
   const raw = JSON.parse(json) as Record<string, Array<{ name: string; quantity: number }>>;
   return Object.fromEntries(Object.entries(raw).map(([id, opts]) => [id, opts.map((o) => ({ name: o.name, quantity: o.quantity }))]));
 }
+
+/**
+ * ⚠️ 03c v1.0.35 PQ24-16 (05 v1.0.88 QA24-16): THE comped mark of a paper's line — the order line has a comped unit
+ * (02b `comped_units` > 0); its 0 amount prints "Free" (domain `lineAmountText`). From lines already read (0 statements).
+ */
+export const isFreeLine = (l: { comped_units: number }): boolean => l.comped_units > 0;
+export function freeLinesOf(lines: ReadonlyArray<{ order_item_id: string; comped_units: number }>): string[] {
+  return lines.filter(isFreeLine).map((l) => l.order_item_id);
+}
+
+/** ⚠️ PQ24-16: as {@link lineOptionsSql} — the invoice's comped lines' ids as a JSON array (NULL when none). 0 extra statements. */
+export const lineFreeSql = (linesJson: string): string => `(SELECT json_group_array(ol.order_item_id)
+     FROM order_lines ol
+     WHERE ol.comped_units > 0
+       AND ol.order_item_id IN (SELECT json_extract(x.value, '$.order_item_id') FROM json_each(${linesJson}, '$.lines') x))`;
+
+/** The subquery's text → the ids (NULL / "[]" → none). */
+export function parseFreeLines(json: string | null): string[] {
+  return json === null ? [] : (JSON.parse(json) as string[]);
+}

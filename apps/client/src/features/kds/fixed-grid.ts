@@ -6,14 +6,14 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
  * (1) Every card of a grid has ONE height for the screen: `fixedCardHeight` of the card area (the Pass: 2 rows of 3 in
  *     landscape, so 6 fit at 1280 × 800; the KDS: 3 rows at 1920, 2 on the 1280 wall tablet). `useFixedGrid` writes it
  *     and the gap into the grid's `--card-h` / `--card-gap` (CSS `grid-auto-rows`), so the drawn height is this one.
- * (3) A card that leaves keeps its slot, empty; a new card goes after the last slot; a card whose place in the true
- *     order changed keeps its slot. (4) The grid lays out in its true order only once TIDY_IDLE_MS have passed with no
- *     tap anywhere on the screen and no change, or when the cook taps Tidy. (5) A filter change (`scope`) lays out at
- *     once. (6) `settled` holds a value that would move the grid (the Pass station strip, the takeover sections) until
- *     the same moment.
+ *     ⚠️ 03b v1.0.42 KQ24-10 (QA24-10): computed once per screen width and orientation (`gridKey`); a height-only change
+ *     (a browser bar, an on-screen keyboard, a system bar) never recomputes it.
+ * (3) A card that leaves keeps its slot, empty; a card whose place in the true order changed keeps its slot.
+ *     ⚠️ 03b v1.0.42 KQ24-9 (QA24-9): a new card takes the FIRST empty slot (else goes after the last); existing cards
+ *     never move by themselves — (4) the grid lays out in its true order ONLY when the cook taps Tidy (the 8 s idle
+ *     compaction of v1.0.40 is withdrawn). (5) A filter change (`scope`) lays out at once. (6) `settled` holds a value
+ *     that would move the grid (the Pass station strip, the takeover sections) until the same Tidy.
  */
-export const TIDY_IDLE_MS = 8_000;
-
 export interface GridSpec {
   /** the rows of cards that fill the area */
   rows: number;
@@ -61,18 +61,35 @@ export function innerHeight(el: HTMLElement): number {
 
 /**
  * ⚠️ KQ23-15 (1): sets `--card-h` and `--card-gap` on the grid from `area(grid)` (default: the grid's own inner height),
- * again when the area is resized (a window or rotation change — no service event changes it, KQ23-15 (6)).
+ * again when the area is resized to another screen width or orientation (⚠️ KQ24-10: a height-only resize keeps it).
  */
+/**
+ * ⚠️ 03b v1.0.42 KQ24-10: what the card height depends on — the screen's width and orientation and the grid's rule; never
+ * its height alone. The same key → the same card height.
+ */
+export function gridKey(spec: GridSpec, width: number, portrait: boolean): string {
+  return `${width}|${portrait ? 'p' : 'l'}|${spec.rows}|${spec.gap}|${spec.floor}`;
+}
+
+const screenKey = (spec: GridSpec): string => gridKey(spec, window.innerWidth, typeof window.matchMedia === 'function' && window.matchMedia('(orientation: portrait)').matches);
+
 export function useFixedGrid(spec: GridSpec, area: (grid: HTMLElement) => HTMLElement = (g) => g): (el: HTMLElement | null) => void {
   const grid = useRef<HTMLElement | null>(null);
   const specRef = useRef(spec);
   specRef.current = spec;
   const areaRef = useRef(area);
   areaRef.current = area;
+  /** the key the height was computed for (KQ24-10) */
+  const appliedKey = useRef<string | null>(null);
   const apply = useCallback(() => {
     const el = grid.current;
     if (el === null) return;
-    const h = fixedCardHeight(innerHeight(areaRef.current(el)), specRef.current);
+    const key = screenKey(specRef.current);
+    if (key === appliedKey.current && el.dataset['cardH'] !== undefined) return;
+    const area = innerHeight(areaRef.current(el));
+    // an area not laid out yet (0 px) does not fix the height: the first real layout of this screen does
+    appliedKey.current = area > 0 ? key : null;
+    const h = fixedCardHeight(area, specRef.current);
     el.style.setProperty('--card-h', `${h}px`);
     el.style.setProperty('--card-gap', `${specRef.current.gap}px`);
     el.dataset['cardH'] = String(h);
@@ -113,13 +130,13 @@ export interface Slot {
 /**
  * ⚠️ KQ23-15 (3): the slots for `keys` given the slots placed before (`placed`, null = lay out in the true order): every
  * placed key keeps its place (a part merged into another shown card gives that card its place, once), a gone one is a
- * gap; the new keys go after the last slot.
+ * gap. ⚠️ 03b v1.0.42 KQ24-9: a new key takes the first gap; with no gap left it goes after the last slot.
  */
 export function arrangeSlots(keys: readonly string[], placed: readonly string[] | null, aliasOf?: (key: string) => string | undefined): Slot[] {
   if (placed === null) return keys.map((key) => ({ key, gap: false }));
   const now = new Set(keys);
   const used = new Set<string>();
-  const slots = placed.map((key) => {
+  const slots: Slot[] = placed.map((key) => {
     const alias = now.has(key) ? key : aliasOf?.(key);
     if (alias !== undefined && now.has(alias) && !used.has(alias)) {
       used.add(alias);
@@ -127,7 +144,13 @@ export function arrangeSlots(keys: readonly string[], placed: readonly string[] 
     }
     return { key, gap: true };
   });
-  return [...slots, ...keys.filter((k) => !used.has(k)).map((key) => ({ key, gap: false }))];
+  for (const key of keys) {
+    if (used.has(key)) continue;
+    const gap = slots.findIndex((s) => s.gap);
+    if (gap >= 0) slots[gap] = { key, gap: false };
+    else slots.push({ key, gap: false });
+  }
+  return slots;
 }
 
 /** the slots are not the true order: something waits for the next tidy (a gap, or a card out of its true place) */
@@ -148,49 +171,22 @@ export interface StableSlots {
   tidy: () => void;
 }
 
-/** ⚠️ KQ23-15 (3)–(6): one per grid; `now()` = performance clock (injected by tests) */
-export function useStableSlots(o: { idleMs?: number } = {}): StableSlots {
-  const idleMs = o.idleMs ?? TIDY_IDLE_MS;
+/** ⚠️ KQ23-15 (3)–(6), ⚠️ v1.0.42 KQ24-9: one per grid; nothing moves until Tidy (no timer, no tap listener) */
+export function useStableSlots(): StableSlots {
   const placed = useRef<string[] | null>(null);
   const prevScope = useRef<string | undefined>(undefined);
   const slotsPendingN = useRef(0);
   const kept = useRef(new Map<string, unknown>());
   const latest = useRef(new Map<string, unknown>());
   const differs = useRef(new Set<string>());
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [, setTick] = useState(0);
-  const prevSig = useRef<string | null>(null);
 
   const compact = useCallback(() => {
-    if (timer.current !== null) clearTimeout(timer.current);
-    timer.current = null;
     placed.current = null;
     for (const [id, v] of latest.current) kept.current.set(id, v);
     differs.current.clear();
     setTick((n) => n + 1);
   }, []);
-  /** a tap anywhere, or a change: the tidy comes TIDY_IDLE_MS from now (only while something waits) */
-  const restart = useCallback(() => {
-    if (timer.current !== null) clearTimeout(timer.current);
-    timer.current = null;
-    if (slotsPendingN.current + differs.current.size === 0) return;
-    timer.current = setTimeout(compact, idleMs);
-  }, [compact, idleMs]);
-  useEffect(() => {
-    const onTap = () => restart();
-    document.addEventListener('pointerdown', onTap, true);
-    return () => {
-      document.removeEventListener('pointerdown', onTap, true);
-      if (timer.current !== null) clearTimeout(timer.current);
-    };
-  }, [restart]);
-  /** a change seen in a render: (re)start the wait (after the render) */
-  const changed = useRef(false);
-  useEffect(() => {
-    if (!changed.current) return;
-    changed.current = false;
-    restart();
-  });
 
   const arrange = (keys: readonly string[], aliasOf?: (key: string) => string | undefined, scope?: string): Slot[] => {
     if (scope !== prevScope.current) placed.current = null;
@@ -198,12 +194,6 @@ export function useStableSlots(o: { idleMs?: number } = {}): StableSlots {
     const slots = arrangeSlots(keys, placed.current, aliasOf);
     placed.current = slots.map((s) => s.key);
     slotsPendingN.current = slotsPending(slots, keys);
-    // a card left, came, or the true order moved: the tidy waits TIDY_IDLE_MS from now
-    const sig = slots.map((s) => (s.gap ? `_${s.key}` : s.key)).join('|') + '~' + keys.join('|');
-    if (sig !== prevSig.current) {
-      if (prevSig.current !== null) changed.current = true;
-      prevSig.current = sig;
-    }
     return slots;
   };
   const settled = <T,>(id: string, value: T, same: (a: T, b: T) => boolean = Object.is): T => {
@@ -213,14 +203,8 @@ export function useStableSlots(o: { idleMs?: number } = {}): StableSlots {
       return value;
     }
     const was = kept.current.get(id) as T;
-    if (same(was, value)) {
-      differs.current.delete(id);
-      return was;
-    }
-    if (!differs.current.has(id)) {
-      differs.current.add(id);
-      changed.current = true;
-    }
+    if (same(was, value)) differs.current.delete(id);
+    else differs.current.add(id);
     return was;
   };
   return { arrange, settled, pending: () => slotsPendingN.current + differs.current.size, tidy: compact };

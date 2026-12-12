@@ -61,6 +61,7 @@ describe('[02b §4.2] contracts', () => {
       served_at: number | null;
       served_source: 'tap' | 'estimated' | 'zone' | null;
       refunded?: true; // ⚠️ 02b v1.0.58 DN-B78 (05 v1.0.84 QA22-1): closed by a return
+      ticket_printed?: boolean; // ⚠️ 02b v1.0.61 DN-B82 (QA24-6): its kitchen ticket printed (TICKET_PRINTED)
       served_by?: string | null; // ⚠️ 02b v1.0.42 DN-4 (built v1.0.43)
       is_food: boolean;
       kitchen_note: string | null;

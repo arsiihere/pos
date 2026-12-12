@@ -2417,6 +2417,8 @@ export const en = {
   'remove.of': 'Remove {n} of {m} · not cooking yet',
   'remove.printed': 'Its kitchen ticket printed — this is a void now', // ⚠️ 02b QA19-7
   'remove.use_void': 'Already cooking — use Void',
+  'remove.printed_void': 'Ticket printed · use Void', // ⚠️ 02b v1.0.61 DN-B82 (QA24-6): a printed line is never free
+  'remove.ticket_printed': 'Ticket printed', // ⚠️ 02b v1.0.61 DN-B82 (QA24-6): the takeaway's Remove row
   'return.title': 'Send back {item}?',
   'return.sub': 'No reason, no charge. A remade dish stays on the bill unless comped.',
   'return.fix': 'Fix',
@@ -2928,7 +2930,6 @@ export const en = {
   'pass.read_only': 'You can see the Pass but not run it. Ask a manager.',
   'pass.point_archived': 'This Pass point is archived. Ask a manager to set up this tablet again.',
   'pass.empty': 'No orders at the Pass',
-  'pass.more_lines': '+{n} more lines',
   'nav.pass': 'Pass',
   // printed tag and reprint (03c-C01–C03)
   'print.reprinting_one': 'Reprinting 1 ticket', // ⚠️ 03c v1.0.22 PQ10-5 (R10-16)
@@ -5676,6 +5677,9 @@ export const en = {
   'billing.desk.refunded_net': "Refunded · net {n}", // ⚠️ 05 v1.0.71
   'billing.desk.refunded_chip': 'Refunded', // ⚠️ 05 v1.0.72 QA14-19: a Paid row returned in full
   'send.ready_now': 'Ready now', // ⚠️ 05 v1.0.81 QA21-11
+  'billing.desk.note_required': 'Note (required)', // ⚠️ 05 v1.0.88 QA24-12: the reason needs a note (noteNeeded)
+  'billing.desk.note_optional': 'Note (optional)', // ⚠️ 05 v1.0.88 QA24-12
+  'billing.desk.note_required_why': '{reason} needs a few words: say what happened.', // ⚠️ 05 v1.0.88 QA24-12
   'billing.desk.not_printed_chip': 'Not printed', // ⚠️ 05 v1.0.81 QA21-5
   'billing.desk.ret_err_title': 'Return not asked', // ⚠️ 05 v1.0.81 QA21-1: a refused return, never payment wording
   'billing.desk.ret_share': 'Part of this was paid on {refs} · return it there too to give it all back', // ⚠️ 05 v1.0.81 QA21-1: an equal / amount split's share

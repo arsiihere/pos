@@ -4,7 +4,7 @@ import type { EngineLine, EngineState } from '@pos/engine';
 import type { BranchConfig } from '@pos/events';
 import { billTablesLabel } from '../queries/bill.js';
 import { clock12, kitchenBarText } from '../../print/render/jobs.js';
-import { customerReadyAt, tokenReadyOf } from '../../print/render/ready-at.js';
+import { counterOnlyLines, customerReadyAt, tokenReadyOf } from '../../print/render/ready-at.js';
 import { branchConfig } from '../../sync/branch-config-holder.js';
 
 // 05 v1.0.33 §3.16 (STAB-5): the customer ready time a takeaway receipt prints, from the engine state at the print
@@ -61,13 +61,9 @@ export function receiptReadyText(ready: number | null, now: number, utc_offset_m
  * ⚠️ 05 v1.0.81 QA21-11: every line of the invoice is made at a counter station (01a `is_counter`, 03a LN-5: done at
  * its fire). A line the engine no longer holds is not known: false. Memory only.
  */
+// ⚠️ 05 v1.0.88 QA24-14: the one rule (`counterOnlyLines`, render/ready-at.ts), also the slip's and open-orders'
 export function counterOnlyInvoice(state: EngineState, config: BranchConfig, invoice: Pick<FiscalSaleInvoiceFields, 'lines'>): boolean {
-  const counters = new Set(config.stations.filter((s) => s.is_counter === true).map((s) => s.station_id));
-  if (counters.size === 0 || invoice.lines.length === 0) return false;
-  return invoice.lines.every((il) => {
-    const l = state.lines[il.order_item_id];
-    return l !== undefined && counters.has(l.station_id);
-  });
+  return counterOnlyLines(state, config, invoice.lines.map((il) => il.order_item_id));
 }
 
 export interface ReceiptOrder {

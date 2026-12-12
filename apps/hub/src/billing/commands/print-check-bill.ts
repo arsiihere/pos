@@ -53,6 +53,7 @@ import { billingAt, BillRef, ensureBill, type BillHead } from './ensure-bill.js'
 import { cachedPricing, pricedBilling } from '../pricing.js';
 import { billTablesLabel } from '../queries/bill.js';
 import { kitchenBarText } from '../../print/render/jobs.js';
+import { isFreeLine } from '../print/line-options.js';
 
 export const PrintCheckBillPayload = z.object({ bill_ref: BillRef, printer_id: z.string().min(1).optional() }).strict();
 
@@ -184,6 +185,7 @@ export function checkBillFrom(config: BranchConfig, head: BillHead, reads: Check
       amount_minor: l.base_minor,
       part_of: byId.get(l.order_item_id)?.part_of ?? null, // 05 v1.0.33 §3.16 (STAB-5): grouped by the Doc
       options: byId.get(l.order_item_id)?.options ?? [], // ⚠️ 05 v1.0.69 DQ2-1: under the line, by name (domain optionLines)
+      ...(isFreeLine(byId.get(l.order_item_id) ?? { comped_units: 0 }) ? { free: true } : {}), // ⚠️ 03c v1.0.35 PQ24-16: "Free"
     }));
   const doc_input: Omit<CheckBillDocInput, 'printed_at'> = {
     identifier: checkBillIdentifier(head, config, orders, business_date),

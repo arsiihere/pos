@@ -8,6 +8,7 @@
 // `phone_last4`.
 import { REPRINT_COUNT_SQL } from '../commands/print-docs.js';
 import { ZERO_CLOSE_OF_SHIFT } from './shift.js';
+import { invoiceModeIdsSql } from './invoice-modes.js';
 import { billCodeOf, DomainError } from '@pos/domain';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -49,7 +50,7 @@ SELECT b.bill_id, b.scope, b.seating_id, b.order_type, b.state, b.opened_at, b.c
        -- whether its money is in the caller's open shift; never the bill's latest payer or total
        (SELECT json_group_array(json_object('invoice_id', i.invoice_id, 'invoice_ref', i.invoice_ref, 'fiscal_number', i.fiscal_number, 'split_no', i.split_no,
                  'total_minor', i.total_minor, 'issued_at', i.issued_at, 'closed_by', i.closed_by,
-                 'mode_ids', json((SELECT json_group_array(x.mode_id) FROM (SELECT DISTINCT p.mode_id FROM bill_payments p WHERE p.invoice_id = i.invoice_id AND p.direction = 'in') x)),
+                 'mode_ids', json((SELECT json_group_array(x.mode_id) FROM (${invoiceModeIdsSql('i.invoice_id')}) x)), -- ⚠️ 05 v1.0.88 QA24-13: the one rule
                  -- ⚠️ 05 v1.0.81 QA21-5: its receipt queued and no copy of it on paper yet (0); printed or never queued → 1
                  'receipt_printed', CASE WHEN EXISTS (SELECT 1 FROM bill_print_jobs bj WHERE bj.bill_id = i.bill_id AND bj.doc_kind = 'receipt' AND bj.ref_id = i.invoice_id)
                    THEN EXISTS (SELECT 1 FROM bill_print_jobs bj JOIN print_jobs pj ON pj.job_id = bj.job_id

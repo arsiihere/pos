@@ -3,7 +3,7 @@ import { t, type MessageKey } from '../../../../i18n';
 import { fill } from '../../../../i18n/en';
 import { timeText } from '../../../alerts/labels';
 import type { LegendKey, NeedsItem, NeedsKind, StateFilter } from './filters';
-import { DN_TONE, DN_WORD, DnIco, withYouText, type DnIconName } from './FloorTile';
+import { DN_TONE, DN_WORD, DnIco, withYouRowText, type DnIconName } from './FloorTile';
 
 // ⚠️ 02a-DINE DN-4 (lane U1a; frames Floor*, FloorEmpty*, FloorOffline*, FloorKiosk): Needs you — one row per seating,
 // sorted (filters.ts needsYou), from today's data only: late (my own slip rows), Bill asked with its age, calls,
@@ -16,7 +16,7 @@ import { DN_TONE, DN_WORD, DnIco, withYouText, type DnIconName } from './FloorTi
 // ⚠️ 01d v1.3.36 QA23-3: on that own device (a phone or tablet, never the kiosk) the approval row says "Tap to answer"
 // and opens the table's sheet with the request's Approve / Reject on top (shell.answerHere).
 
-const ICON: Record<NeedsKind, DnIconName> = { ready: 'check', late: 'late', naan: 'late', bill: 'bill', call: 'call', ordering: 'lock', approval: 'lock', clean: 'clean' };
+const ICON: Record<NeedsKind, DnIconName> = { ready: 'check', with_you: 'ordered', late: 'late', naan: 'late', bill: 'bill', call: 'call', ordering: 'lock', approval: 'lock', clean: 'clean' };
 
 const APPROVAL_TITLE = { void: 'dn.ny.void_wait', comp: 'dn.ny.comp_wait', discount: 'dn.ny.discount_wait' } as const;
 
@@ -34,10 +34,11 @@ function title(item: NeedsItem): string {
       return item.minutes === null ? t('dn.st.late') : fill(t('dn.ny.late'), { n: String(item.minutes) });
     case 'call':
       return t('tables.ny.call');
+    case 'with_you':
+      // ⚠️ 02a v1.1.30 DN-93 (QA22-5); ⚠️ 02a v1.1.32 DN-97 (QA24-4): the tile's face words, for every seating
+      return withYouRowText(item.with_you ?? 0);
     case 'clean':
       // ⚠️ 02a v1.1.18 DN-47 (QA12-1): "Paid · 3 coming" — the tile's words (paidState); the same row turns "To clean"
-      // ⚠️ 02a v1.1.30 DN-93 (QA22-5): the tile's face — "With you · serve now" after a hand-over
-      if (item.with_you !== undefined) return `${t('dn.st.with_you')} · ${withYouText(item.with_you)}`;
       return item.food === true ? fill(t('dn.st.paid_n'), { n: String(item.count ?? 0) }) : t('dn.st.clean');
     case 'ordering':
       return fill(t('tables.ny.ordering'), { name: item.who ?? '' });
@@ -65,6 +66,7 @@ function sub(item: NeedsItem, asOf: string | null, utcOffsetMs: number): string 
       return item.who ? fill(t('tables.ny.by_ago'), { name: item.who, n }) : fill(t('tables.ny.ago'), { n });
     case 'ordering':
       return t('tables.ny.ordering_sub');
+    case 'with_you':
     case 'clean':
       return item.mine === true ? null : (item.who ?? null);
   }

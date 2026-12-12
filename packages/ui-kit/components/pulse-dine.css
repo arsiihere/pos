@@ -300,6 +300,12 @@
 .dn-prom__t small { display: block; font-size: 15px; font-weight: 700; color: var(--ink-muted); }
 .dn-prom__t b { font: 800 28px/1.1 var(--font-sans); }
 .dn-prom__t .sub { display: block; font-size: 15px; font-weight: 600; color: var(--ink); }
+/* ⚠️ 02a v1.1.32 DN-99 (QA24-11 NIT): the at-the-Pass dish row — "Served (I took it)" sat over the end of "Chicken
+   Karahi — Half" (an inline name beside the button in a block .sub, 0 px apart). The name takes the free width and wraps
+   (never clipped, never ellipsised), the button keeps its width beside it, and wraps under the name when both do not fit. */
+.dn-prom__t .sub.dn-prom__dish { display: flex; flex-wrap: wrap; align-items: center; column-gap: 12px; row-gap: 6px; margin-top: 4px; }
+.dn-prom__dish-n { flex: 1 1 12ch; min-width: 0; overflow-wrap: break-word; }
+.dn-prom__dish > .btn { flex: none; white-space: nowrap; }
 .dn-prom--late { background: var(--danger-tint); color: var(--danger); }
 .dn-prom--late .dn-prom__ic { background: var(--danger-fill); }
 .dn-prom--ready { background: var(--ok-fill); color: #fff; }

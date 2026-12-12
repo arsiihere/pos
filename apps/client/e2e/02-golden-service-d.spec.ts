@@ -184,11 +184,14 @@ test('[golden service 20 · QA16-2, QA21-4] T-n Karahi done, Naan waiting: the P
   await expect.soft(btn, 'QA16-2: "1 of 2 ready"').toHaveText('1 of 2 ready', { timeout: 15_000 });
   await expect.soft(btn, 'QA16-2: Ready to serve off').toBeDisabled();
   await expect.soft(card.locator('.rd'), 'QA16-2: never Ready').not.toHaveText('Ready');
-  // the tablet: the Karahi alone is servable. ⚠️ 02a v1.1.29 DN-86 (QA21-4): the box is the tile's face — no Pass Ready
-  // yet, so both read the food time (DN-70's sheet-only "1 of 2 ready" replaced: one state with the tile)
+  // the tablet: the Karahi alone is servable. ⚠️ 02a v1.1.29 DN-86 (QA21-4): the box is the tile's face (DN-70's
+  // sheet-only "1 of 2 ready" replaced: one state with the tile). ⚠️ 02a v1.1.32 DN-98 (QA24-4): the Karahi done at the
+  // Pass is Food ready on both, Ready tapped or not, "The rest is still cooking" (was: the food time until a Pass Ready)
   await ui.openTable(t, table, floorOf(table));
   const s = ui.sheet(t);
-  await expect.soft(s.locator('[data-promise]'), 'QA21-4: the sheet reads the tile\'s state').toHaveAttribute('data-promise', 'together', { timeout: 15_000 });
+  await expect.soft(s.locator('[data-promise]'), 'QA21-4: the sheet reads the tile\'s state').toHaveAttribute('data-promise', 'ready', { timeout: 15_000 });
+  await expect.soft(s.locator('[data-promise="ready"] [data-ready-names]'), 'QA24-4: Food ready names the Karahi').toHaveText('1 × Chicken Karahi — Half');
+  await expect.soft(s.locator('[data-promise="ready"]'), 'QA24-4: the Naan still cooks').toContainText('still cooking');
   // ⚠️ 02a v1.1.31 DN-96 (QA23-1 with QA16-2: bulk vs deliberate): the Karahi is done but not handed over — it is
   // never in Served all; its own row "Ready at the Pass · 1 × Chicken Karahi — Half" serves it with "Served (I took it)"
   const dish = s.locator('[data-at-pass-dish="Chicken Karahi — Half"]');

@@ -33,6 +33,9 @@ export interface BillDiscountState {
   reason_code: string;
   alert_id: string | null;
   frozen_minor: number | null;
+  /** ⚠️ 05 v1.0.88 QA23-8 (counter; read only, never in `discount_json`): the latest DiscountApplied's typed note
+   *  (`bill_texts`), null without one */
+  note?: string | null;
 }
 
 export interface BillRounding {
@@ -117,6 +120,8 @@ interface OpenBillRow {
   sc_bp: number | null;
   sc_removed: number | null;
   discount_json: string | null;
+  /** ⚠️ 05 v1.0.88 QA23-8 */
+  discount_note: string | null;
   split_mode: BillHead['split_mode'];
   buyer_waived: number | null;
   check_printed_at: number | null;
@@ -192,7 +197,11 @@ pick AS (
 SELECT t.seating_id AS t_seating_id, t.bill_key AS t_bill_key,
        ro.order_id AS o_id, ro.order_type AS o_type, ro.cancelled_at AS o_cancelled_at, ro.placed_by AS o_placed_by, ro.business_date AS o_business_date,
        b.bill_id, b.scope, b.seating_id AS b_seating_id, b.table_key, b.order_type, b.state, b.opened_at, b.sc_bp, b.sc_removed,
-       b.discount_json, b.split_mode, b.buyer_waived, ${CHECK_PRINTED_AT('b')} AS check_printed_at, ${CHECK_OLD_AMOUNT('b', 'b.seating_id')} AS check_old, b.reopen_count, b.reopen_mode, b.absorbed_into,
+       b.discount_json,
+       -- ⚠️ 05 v1.0.88 QA23-8 (counter): the discount's typed note — the latest DiscountApplied's note_id in bill_texts
+       CASE WHEN b.discount_json IS NULL THEN NULL ELSE (SELECT x.text FROM bill_texts x WHERE x.field = 'note' AND x.subject_id = (SELECT json_extract(e.payload, '$.note_id') FROM events e
+         WHERE e.stream_type = 'bill' AND e.stream_id = b.bill_id AND e.event_type = 'DiscountApplied' ORDER BY e.seq DESC LIMIT 1)) END AS discount_note,
+       b.split_mode, b.buyer_waived, ${CHECK_PRINTED_AT('b')} AS check_printed_at, ${CHECK_OLD_AMOUNT('b', 'b.seating_id')} AS check_old, b.reopen_count, b.reopen_mode, b.absorbed_into,
        b.prices_include_tax, b.rounding_json,
        CASE WHEN b.bill_id IS NULL OR b.reopen_count = 0 THEN 0 ELSE ${RETURN_CARRY_SQL('b.bill_id')} END AS return_carry,
        (SELECT json_group_array(d.order_item_id) FROM bill_discount_lines d WHERE d.bill_id = b.bill_id) AS discount_line_ids,
@@ -265,7 +274,7 @@ export function openBillOf(db: Database.Database, ref: BillRef, openDay: string 
       : { order_id: r.o_id, order_type: r.o_type as BillOrderType, cancelled: r.o_cancelled_at !== null, placed_by: r.o_placed_by as string, business_date: r.o_business_date as string };
   const common = { seating, ref_order, business_date: openDay ?? r.billing_date, as_of_seq: r.as_of_seq, key_label: keyLabel(r.key_root, openDay ?? r.billing_date), pricing_hash: r.pricing_hash };
   if (r.bill_id !== null) {
-    const discount = r.discount_json === null ? null : (JSON.parse(r.discount_json) as BillDiscountState);
+    const discount = r.discount_json === null ? null : { ...(JSON.parse(r.discount_json) as BillDiscountState), note: r.discount_note };
     return {
       missing,
       hold: parseHold(r.hold_json),

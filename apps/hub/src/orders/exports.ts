@@ -25,14 +25,24 @@ const BILLED = `CASE l.line_kind
     ELSE l.refundable_minor - l.comp_minor - l.comp_voided_minor - l.removed_minor - l.refund_minor
   END`;
 
+/**
+ * ⚠️ 02b v1.0.61 DN-B82 (QA24-6; was QA19-7's readOrder-only EXISTS): THE rule for "this line's kitchen ticket printed" —
+ * an acked, uncancelled `kitchen` / `reprint` job of the line's ticket. RemoveItems' stage check (`readOrder`) and every
+ * line read (`LINE_COLUMNS`: seating-orders, order-view) read this one fragment, so what the Remove dialog offers free is
+ * what the hub removes free. `l` = the order_lines alias. Indexed (ticket_lines PK, print_jobs_ticket); same statement.
+ */
+export const TICKET_PRINTED = (l: string): string => `EXISTS (SELECT 1 FROM ticket_lines tl JOIN print_jobs pj ON pj.ticket_id = tl.ticket_id
+                WHERE tl.order_item_id = ${l}.order_item_id AND pj.kind IN ('kitchen', 'reprint')
+                  AND pj.acked_at IS NOT NULL AND pj.cancelled_at IS NULL)`;
+
 const LINE_COLUMNS = `l.order_item_id AS l_order_item_id, l.order_id AS l_order_id, l.parent_order_item_id, l.line_kind,
   l.item_id, l.deal_id, l.name, l.sale_unit, l.quantity, l.units, l.comped_units, l.removed_units, l.voided_units,
   l.returned_units, l.refundable_minor, l.comp_minor, l.comp_voided_minor, l.removed_minor, l.refund_minor,
   l.line_total_minor, ${BILLED} AS billed_minor, l.return_of, l.served_from_zone_id, l.added_at, l.served_at,
   l.served_source, l.served_by, l.is_food, l.kitchen_note, l.options_json, l.tax_profile_id, l.unit_price_minor, l.part_of,
-  l.served_refunded`;
+  l.served_refunded, ${TICKET_PRINTED('l')} AS ticket_printed`;
 
-type LineRow = Omit<LineView, 'order_item_id' | 'order_id' | 'live_units' | 'zone_served' | 'is_food' | 'options'> & {
+type LineRow = Omit<LineView, 'order_item_id' | 'order_id' | 'live_units' | 'zone_served' | 'is_food' | 'options' | 'ticket_printed'> & {
   l_order_item_id: string;
   l_order_id: string;
   is_food: number;
@@ -40,6 +50,8 @@ type LineRow = Omit<LineView, 'order_item_id' | 'order_id' | 'live_units' | 'zon
   options_json: string | null;
   /** ⚠️ 02b v1.0.58 DN-B78: migration 0044 */
   served_refunded: number;
+  /** ⚠️ 02b v1.0.61 DN-B82: TICKET_PRINTED, 0 / 1 */
+  ticket_printed: number;
 };
 
 /** ⚠️ 02b v1.0.11 §4.2 (Q-7): `order_lines.options_json` → `LineView.options`, in memory (0 statements); NULL → []. */
@@ -85,6 +97,7 @@ function toLine(r: LineRow): LineView {
     tax_profile_id: r.tax_profile_id, // ⚠️ 02b v1.0.16 (05 row Q-1), same statement
     unit_price_minor: r.unit_price_minor, // ⚠️ 02b v1.0.16 (05 R-7, R-17), same statement
     ...(r.served_refunded === 1 ? { refunded: true as const } : {}), // ⚠️ 02b v1.0.58 DN-B78, same statement
+    ticket_printed: r.ticket_printed === 1, // ⚠️ 02b v1.0.61 DN-B82, same statement
   };
 }
 
@@ -278,9 +291,7 @@ const READ_ORDER = `SELECT o.order_id, o.order_type, o.placed_by, o.billed_at, o
        l.comp_voided_minor, l.removed_minor, l.refund_minor, l.line_total_minor, l.return_of, l.served_from_zone_id,
        l.added_at, l.served_at, l.served_source, l.is_food, l.kitchen_note, l.options_json, l.station_id, l.option_quantity, l.tax_profile_id,
        l.unit_price_minor, l.part_of, zs.on_hand AS zone_on_hand,
-       EXISTS (SELECT 1 FROM ticket_lines tl JOIN print_jobs pj ON pj.ticket_id = tl.ticket_id
-                WHERE tl.order_item_id = l.order_item_id AND pj.kind IN ('kitchen', 'reprint')
-                  AND pj.acked_at IS NOT NULL AND pj.cancelled_at IS NULL) AS ticket_printed
+       ${TICKET_PRINTED('l')} AS ticket_printed
   FROM orders o
   LEFT JOIN seating_orders so ON so.order_id = o.order_id
   LEFT JOIN seatings s ON s.seating_id = so.seating_id

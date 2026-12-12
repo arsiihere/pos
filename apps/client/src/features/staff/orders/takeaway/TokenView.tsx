@@ -346,6 +346,8 @@ export function TokenView({ token, book, onClose, onHandOver, onAddItems, onPay,
     // ⚠️ 02b v1.0.29 §8 (owner 2026-11-28 QA-R2, BUG-12): the line's order's counter time — "Ready ~{planned}" after a
     // boost (its open-orders row), as the header; else its promise
     const row = planRows?.find((r) => r.order_id === l.order_id);
+    // ⚠️ 05 v1.0.88 QA24-14: an order of counter items only → "Ready now" (its row's `ready_now`, else the token's)
+    if ((row === undefined ? token.ready_now : row.ready_now) === true) return t('send.ready_now');
     const planned = row === undefined ? null : plannedReadyOf([row]);
     if (planned !== null) return fill(t('q.ready_planned'), { t: ltr(timeText(planned, offset)) });
     const at = orders?.find((o) => o.order_id === l.order_id)?.promise_ms ?? null;
@@ -388,10 +390,10 @@ export function TokenView({ token, book, onClose, onHandOver, onAddItems, onPay,
           Enter
         </span>
       )}
-      {!allReady && promise !== null && (
+      {!allReady && (promise !== null || token.ready_now === true) && (
         <>
           {' · '}
-          <ReadyTime promise={promise} planned={planned} utcOffsetMs={offset} />
+          <ReadyTime promise={promise} planned={planned} utcOffsetMs={offset} now={token.ready_now === true} />
         </>
       )}
     </button>
@@ -446,7 +448,8 @@ export function TokenView({ token, book, onClose, onHandOver, onAddItems, onPay,
                 {t('v.ready_at')}
                 {readyLate && <span className="tk-chip tk-chip--danger">{t('v.late_chip')}</span>}
               </small>
-              <b dir="ltr">{promise === null ? '—' : <ReadyTime promise={promise} planned={planned} utcOffsetMs={offset} stack />}</b>
+              {/* ⚠️ 05 v1.0.88 QA24-14: counter items only → "Ready now" (the tile's, the receipt's and the slip's words) */}
+              <b dir="ltr">{promise === null && token.ready_now !== true ? '—' : <ReadyTime promise={promise} planned={planned} utcOffsetMs={offset} stack now={token.ready_now === true} />}</b>
             </div>
             {bill?.earlier != null && (
               <div className="tk-fact tk-fact--paid">

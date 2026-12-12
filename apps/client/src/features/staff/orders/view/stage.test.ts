@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SeatingLine } from '../contracts';
-import { atStageOne, isReady, isServed, lineBadges, lineStage, optionsText, readyCount, servable, stageText } from './stage';
+import { atStageOne, removeBlock, isReady, isServed, lineBadges, lineStage, optionsText, readyCount, servable, stageText } from './stage';
 
 // 02b v1.0.11 §8 Table view (frame Stages, Q4): every line stage is an icon + a word + a colour.
 
@@ -112,6 +112,21 @@ describe('[02b §8 Table view] line stages', () => {
 
     // ready n / m (02b §6.16 AD-39 R3): deal headers left out, a line is ready when served or done
     expect(readyCount([deal, part('done'), part('added'), sline({ order_item_id: 'X', served_at: AT_828_PM, stage: 'served' })])).toEqual({ n: 2, m: 3 });
+  });
+
+  it('[02b v1.0.61 DN-B82, QA24-6] a printed line is past stage 1 (the hub\'s readOrder ticket_printed), with its words; started → cooking; free → null', () => {
+    const printed = sline({ order_item_id: 'K', stage: 'added', fired: true, ticket_printed: true });
+    expect(atStageOne(printed, [printed])).toBe(false);
+    expect(removeBlock(printed, [printed])).toBe('printed');
+    const free = sline({ order_item_id: 'T', stage: 'added', fired: true, ticket_printed: false });
+    expect([atStageOne(free, [free]), removeBlock(free, [free])]).toEqual([true, null]);
+    const older = sline({ order_item_id: 'O', stage: 'added', fired: true }); // an older hub: no flag → the stage rule
+    expect(removeBlock(older, [older])).toBeNull();
+    const cooking = sline({ order_item_id: 'C', stage: 'cooking', fired: true });
+    expect(removeBlock(cooking, [cooking])).toBe('cooking');
+    const item = sline({ order_item_id: 'I', stage: 'added' });
+    const child = sline({ order_item_id: 'R', line_kind: 'option_child', parent_order_item_id: 'I', stage: 'added', ticket_printed: true });
+    expect(removeBlock(item, [item, child])).toBe('printed');
   });
 
   it('[02b §3.5] Remove follows the hub rule: an unserved no-station line and a deal with a no-station part are stage 1', () => {

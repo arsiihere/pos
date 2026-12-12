@@ -30,7 +30,7 @@ import { tableErrorKey } from '../errors';
 import { routeFloor } from '../map/filters';
 import { pageMapStore } from '../map/map-store';
 import { paidState } from '../paid-state';
-import { tileFace, type TileFaceKind } from '../map/FloorTile';
+import { faceText, tileFace, type TileFaceKind } from '../map/FloorTile';
 import { billHold } from './bill-hold';
 import { moreRows, type MoreRow } from './more-model';
 import { MoreSheet, offText, seatingLine } from './MoreSheet';
@@ -844,7 +844,7 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
                   {/* ⚠️ 02a v1.1.29 DN-86 (QA21-4 MAJOR): the tile's face word — one state with the tile (tileFace, the one
                       function; "Paid · N coming" / "Paid" through DN-47's paidState inside it), + the Paid chip as the tile's */}
                   <span className={`st c-${FACE_TONE[face.kind] ?? (paid?.kind === 'coming' ? 'ordered' : word)}`} data-sheet-state={face.kind}>
-                    {face.vars === undefined ? t(face.word) : fill(t(face.word), face.vars)}
+                    {faceText(face)}
                   </span>
                   {face.paid === true && (
                     <span className="tk-chip tk-chip--ok" data-paid-mark="">

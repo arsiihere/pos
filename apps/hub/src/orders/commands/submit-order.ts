@@ -373,6 +373,9 @@ function handle(ctx: CommandCtx, payload: Payload, log: FastifyInstance['log']):
         placed_at: orderPlaced.recorded_at,
         pickup_at_ms: proposed.order.pickup_at_ms,
         groups: plan.groups.map((g) => ({ target_land_ms: g.target_land_ms, promise_ms: g.promise_ms })),
+        // ⚠️ 03c v1.0.35 PQ24-14: the new order's planned lines (not yet in the engine) and the engine for the earlier ones
+        lines: proposed.lines.map((l) => ({ order_item_id: l.order_item_id, station_id: l.station_id })),
+        state,
         device_id: ctx.actor.deviceId,
         queued_at: ctx.queuedAt,
         now,

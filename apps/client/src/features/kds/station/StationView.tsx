@@ -63,7 +63,7 @@ export function StationView({ view, nowMs, utcOffsetMs, up, banner, actionsFor, 
   useEffect(() => onSlotsChanged(() => rerender((n) => n + 1)), []);
   // ⚠️ 03b v1.0.40 KQ23-15 (QA21-15; replaces the tap hold of v1.0.35 – v1.0.39): one fixed card height (3 rows at
   // 1920: 9 cards; 2 rows on the 1280 wall tablet), a row that leaves keeps its slot, a new one (a mark / return row too)
-  // goes after the last; the grid compacts only 8 s after the last tap or change, or on Tidy
+  // ⚠️ 03b v1.0.42 KQ24-9: takes the first empty slot (else goes after the last); only Tidy compacts (no idle compaction)
   const slots = useStableSlots();
   const gridRef = useFixedGrid(narrow ? KDS_GRID.compact : KDS_GRID.wide);
   const station = view.station;
