@@ -6,7 +6,7 @@ import { fill } from '../../../../i18n/en';
 import type { MapTile } from '../contracts';
 import { tileFace, withYouText } from '../map/FloorTile';
 import { legendKey } from '../map/filters';
-import { preTicked, promiseBox, readyServe, serveGroups, serveWhere, slotsOf, type BoxTile } from './u3-model';
+import { preTicked, promiseBox, readyServe, serveGroups, serveSlot, serveWhere, slotsOf, type BoxTile } from './u3-model';
 
 /** the pre-v1.1.31 names (an older hub: every done dish, DN-81 / DN-90) */
 const readyNames = (orders: SeatingOrder[]): string => serveGroups(orders, null).with_you.names;
@@ -433,5 +433,40 @@ describe('[02a v1.1.31 DN-96] bulk vs deliberate', () => {
     expect(preTicked(line('p', { stage: 'done' }), tl)).toBe(false);
     expect(preTicked(line('k', { stage: 'cooking' }), tl)).toBe(false);
     expect(preTicked(line('p', { stage: 'done' }), null)).toBe(true);
+  });
+});
+
+// ⚠️ 02a v1.1.33 DN-101 (QA25T-8): T2's sheet read "Food ready at the pass · 1 dish · Take these now" while the Serve slot
+// read "nothing ready". The slot counts what the box counts (the same `serveGroups` call).
+describe('[02a v1.1.33 DN-101, QA25T-8] the Serve slot counts what the box counts', () => {
+  const cases: Array<[string, SeatingOrder[], Parameters<typeof serveGroups>[1]]> = [
+    ['at the Pass only (T2: Chicken Tikka done, not handed over)', [round('R1', [line('tikka', { name: 'Chicken Tikka', stage: 'done' })])], { ...TILE, ready_units: 1, handed_item_ids: [], counter_item_ids: [] } as MapTile],
+    ['with you', [round('R1', [line('a', { stage: 'done', units: 2, live_units: 2 })])], { ...TILE, handed_units: 2, handed_item_ids: ['a'], counter_item_ids: [] } as MapTile],
+    ['counter', [round('R1', [line('chai', { name: 'Chai', stage: 'done' })])], { ...TILE, counter_ready_units: 1, handed_item_ids: [], counter_item_ids: ['chai'] } as MapTile],
+    ['with you + at the Pass', [round('R1', [line('a', { stage: 'done' })]), round('R2', [line('k', { name: 'Karahi', stage: 'done', units: 2, live_units: 2 })])], { ...TILE, handed_units: 1, ready_units: 2, handed_item_ids: ['a'], counter_item_ids: [] } as MapTile],
+    ['nothing ready', [round('R1', [line('a')])], { ...TILE, handed_item_ids: [], counter_item_ids: [] } as MapTile],
+  ];
+  for (const [name, orders, tl] of cases) {
+    it(name, () => {
+      const g = serveGroups(orders, tl);
+      const s = serveSlot(g, true);
+      if (g.serve.dishes > 0) expect(s).toEqual({ off: false, sub: { kind: 'serve', n: g.serve.dishes } });
+      else if (g.at_pass.dishes > 0) expect(s).toEqual({ off: false, sub: { kind: 'serve_pass', n: g.at_pass.dishes } });
+      else expect(s).toEqual({ off: true, sub: { kind: 'serve_none' } });
+      // the box's number is the slot's number
+      const box = promiseBox(orders, tl as BoxTile, NOW);
+      if (box !== null && (box.kind === 'ready' || box.kind === 'with_you') && s.sub.kind !== 'serve_none') {
+        const shown = box.kind === 'with_you' || box.drinks === true ? g.serve.dishes : g.at_pass.dishes;
+        expect(box.dishes).toBe(shown);
+      }
+      // slotsOf draws the same slot
+      const slots = slotsOf({ model: { primary: null, acts: [], more: [], lockedBy: null } as unknown as SheetModel, ready: g.serve.dishes, atPass: g.at_pass.dishes, canServe: true, askedAt: null, now: NOW }).slots;
+      expect(slots[1]).toMatchObject({ id: 'serve', ...s });
+    });
+  }
+  it('T2 (QA): "1 at the Pass", never "nothing ready"; without the grant it is off', () => {
+    const g = serveGroups(cases[0]![1], cases[0]![2]);
+    expect(serveSlot(g, true).sub).toEqual({ kind: 'serve_pass', n: 1 });
+    expect(serveSlot(g, false).off).toBe(true);
   });
 });

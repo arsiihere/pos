@@ -186,6 +186,8 @@ function subText(slot: Slot): string {
       return s.n > 0 ? fill(t('dn.sl.clean_n'), { n: String(s.n) }) : t('dn.sl.clean_sub');
     case 'serve':
       return fill(t('dn.sl.serve_n'), { n: String(s.n) });
+    case 'serve_pass':
+      return fill(t('dn.sl.serve_pass'), { n: String(s.n) }); // ⚠️ 02a v1.1.33 DN-101
     case 'serve_none':
       return t('dn.sl.serve_none');
     case 'bill':

@@ -5409,6 +5409,7 @@ export const en = {
   'dn.sl.serve': 'Serve',
   'dn.sl.serve_n': '{n} ready',
   'dn.sl.serve_none': 'nothing ready',
+  'dn.sl.serve_pass': '{n} at the Pass', // ⚠️ 02a v1.1.33 DN-101 (QA25T-8)
   'dn.sl.bill': 'Bill',
   'dn.sl.bill_sub': 'ask · no print',
   'dn.sl.bill_asked': 'asked · {n} min',

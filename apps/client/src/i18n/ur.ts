@@ -2919,6 +2919,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.sl.serve': 'سرو کریں',
   'dn.sl.serve_n': '{n} تیار',
   'dn.sl.serve_none': 'کچھ تیار نہیں',
+  'dn.sl.serve_pass': '{n} پاس پر', // ⚠️ 02a v1.1.33 DN-101 (QA25T-8)
   'dn.sl.bill': 'بل',
   'dn.sl.bill_sub': 'مانگیں · پرنٹ نہیں',
   'dn.sl.bill_asked': 'مانگا · {n} منٹ',
