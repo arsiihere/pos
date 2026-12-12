@@ -8,6 +8,7 @@ import { createLiveBus } from '../staff/shell/live';
 import type { PointLine, PointStation, PointViewBody } from './contracts';
 import { passLiveOf } from './live';
 import { PassScreen } from './PassScreen';
+import { UNDO_GUARD_MS } from '../kds/actions/tap-rule';
 
 // 03b v1.0.11 §3.4, §3.6, #88, #89 (STAB-5 phase 3; proposal §3.5, owner Q1 = b): a split line's parts (`part_of`,
 // 02b v1.0.20 §3.2 step 4a) on the Pass — one card row per part_of + stage + hand-over state; its Start / Done / Undo
@@ -122,7 +123,13 @@ describe('[03b v1.0.11 §3.4] Pass split-line parts (STAB-5)', () => {
     await flush();
     expect(rows()).toEqual([['N', '3\u00a0×Naan', 'done']]);
     s.sent.length = 0;
-    clockNow += 1_000; // ⚠️ 03b v1.0.34 KQ19-10: past the 1 s guard on a just-appeared Undo
+    // ⚠️ 03b v1.0.34 KQ19-10, v1.0.42 KQ24-7: past the 2.5 s guard on a just-appeared Undo (redrawn: shown live)
+    clockNow += UNDO_GUARD_MS;
+    m.render(
+      <ShellContext.Provider value={s.shell}>
+        <PassScreen />
+      </ShellContext.Provider>,
+    );
     m.click(m.button('Undo', row('N')));
     await flush();
     expect(ids(s.sent, 'UndoDone').sort()).toEqual(['N-p2', 'N-p3']);
@@ -155,8 +162,8 @@ describe('[03b v1.0.11 §3.4] Pass split-line parts (STAB-5)', () => {
     m.click(m.button('Done', row('N')));
     await flush();
     expect(s.sent.filter((c) => c.type === 'DoneItem')).toHaveLength(1);
-    // ⚠️ 03b v1.0.26 KQ2-3: inside the Done button (was a card line)
-    expect(row('N').querySelector('.btn--confirm')?.textContent).toContain('Done already?');
+    // ⚠️ 03b v1.0.26 KQ2-3: ~~inside the Done button~~ (was a card line) ⚠️ v1.0.42 KQ24-2: over the Done box in the page layer
+    expect(m.container.querySelector('.pl__ask.btn--confirm')?.textContent).toContain('Done already?');
     m.click(m.button('Done', row('N')));
     await flush();
     expect(s.sent.slice(1).map((c) => c.payload)).toEqual(

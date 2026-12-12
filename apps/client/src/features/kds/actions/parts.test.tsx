@@ -78,7 +78,7 @@ function Harness({ api, v, nowMs, mode = 'two_tap' }: { api: KdsApi; v: KdsView;
       nowMs={nowMs}
       utcOffsetMs={0}
       up
-      actionsFor={(r) => <RowActions row={r} mode={mode} nowMs={nowMs} up state={actions.stateOf(r.order_item_id)} onTap={(a, c) => void actions.tap(r, a, c)} />}
+      actionsFor={(r) => <RowActions row={r} mode={mode} nowMs={nowMs} clock={() => nowMs} up state={actions.stateOf(r.order_item_id)} onTap={(a, c) => void actions.tap(r, a, c)} />}
       messageFor={(r) => <InlineError msg={actions.stateOf(r.order_item_id).msg} />}
     />
   );

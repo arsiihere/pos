@@ -26,6 +26,7 @@ import { GiveBackPanel, methodOf, paidAtOf, PaidList, PaidPanel, ReopenSheet, Re
 import { asFlowBill, paymentsOf, type FlowPayment } from './data/flows-types';
 import { FixCodeDialog, PaymentsList, RemoveReasonDialog, type RmReason } from './flows/Payments';
 import { DrawerDialog, DropSheet, PettySheet, SettleSheet } from './flows/Petty';
+import { NoteField, noteNeeded, noteReady } from './reason-note';
 import { Dlg, Reasons, WaitEndCtx, type WaitEnd } from './flows/parts';
 import { InStrip, publishToPay } from '../alerts/DeskStrip';
 import { CHARGE_REMOVE_REASONS, COMP_REMOVE_REASONS } from '@pos/domain';
@@ -1249,10 +1250,10 @@ export function DeskScreen(p: DeskScreenProps) {
     if (!r.ok) return setFlowErr(errText(r.error));
     raised('settle', r.data.pending.alert_id);
   };
-  const doDrawer = async (reason_code: DrawerReason) => {
+  const doDrawer = async (reason_code: DrawerReason, note: string | null) => {
     if (p.flows === undefined) return;
     setFlowBusy(true);
-    const r = await p.flows.openCashDrawer({ reason_code });
+    const r = await p.flows.openCashDrawer({ reason_code, ...(note === null ? {} : { note }) });
     setFlowBusy(false);
     if (!r.ok) return setFlowErr(errText(r.error));
     setFlow(null);
@@ -3137,7 +3138,7 @@ export function DeskScreen(p: DeskScreenProps) {
           </div>
         </Dlg>
       )}
-      {flow?.kind === 'drawer' && <DrawerDialog busy={flowBusy} err={flowErr} onClose={() => setFlow(null)} onOpen={(r) => void doDrawer(r)} />}
+      {flow?.kind === 'drawer' && <DrawerDialog busy={flowBusy} err={flowErr} onClose={() => setFlow(null)} onOpen={(r, note) => void doDrawer(r, note)} />}
       {/* ⚠️ 05 v1.0.86 QA23-2: the people's figures are the hub's quote (SetSplits' own), never a desk division */}
       {flow?.kind === 'split' && bill !== null && <SplitSheet bill={bill} billRef={refNow(bill)} busy={flowBusy} onCancel={() => setFlow(null)} onSplit={(x) => void doSplit(x)} {...(p.flows?.splitPreview !== undefined ? { preview: (n: number) => p.flows!.splitPreview!(refNow(bill), n).then((r) => (r.ok ? r.data.shares : null)) } : {})} />}
       {dialog !== null && <div className="tk-scrim" onClick={() => setDialog(null)} />}
@@ -3169,14 +3170,8 @@ export function DeskScreen(p: DeskScreenProps) {
             {compLines.length > 1 && <Reasons items={compLines.map((l) => [l.order_item_id, `${l.units} × ${l.name}`] as [string, ReactNode])} sel={compAsk.line} cols={2} onSel={(c) => setCompAsk((x) => (x === null ? x : { ...x, line: c, err: null }))} />}
             {compLines.length === 1 && <p data-comp-line>{`${compLines[0]!.units} × ${compLines[0]!.name}`}</p>}
             <Reasons items={COMP_REMOVE_REASONS.map((c) => [c, t(`billing.comp_remove.reason.${c}` as const)] as [string, ReactNode])} sel={compAsk.reason} cols={3} onSel={(c) => setCompAsk((x) => (x === null ? x : { ...x, reason: c, err: null }))} />
-            {compAsk.reason === 'other' && (
-              <div className="dk-in">
-                <input dir="auto" aria-label={dt('common.note')} maxLength={200} value={compAsk.note} onChange={(e) => {
-                  const v = e.currentTarget.value;
-                  setCompAsk((x) => (x === null ? x : { ...x, note: v }));
-                }} />
-              </div>
-            )}
+            {/* ⚠️ 05 v1.0.88 QA24-12: "Note (required)" — the one rule of a reason's note (reason-note.tsx) */}
+            {noteNeeded(compAsk.reason) && <NoteField needed reasonLabel={t('billing.comp_remove.reason.other')} value={compAsk.note} onChange={(v) => setCompAsk((x) => (x === null ? x : { ...x, note: v }))} />}
             {compAsk.err != null && (
               <p className="tk-msg c-danger" role="alert" data-comp-err>
                 {compAsk.err}
@@ -3187,7 +3182,7 @@ export function DeskScreen(p: DeskScreenProps) {
                 {dt('common.cancel')}
               </button>
               {(() => {
-                const ok = compAsk.line !== null && compAsk.reason !== null && (compAsk.reason !== 'other' || compAsk.note.trim() !== '');
+                const ok = compAsk.line !== null && noteReady(compAsk.reason, compAsk.note);
                 return (
                   <button type="button" className="tk-btn tk-btn--lg tk-btn--primary" {...off(!ok)} onClick={() => ok && void compOff({ order_item_id: compAsk.line!, reason_code: compAsk.reason!, ...(compAsk.note.trim() ? { note: compAsk.note.trim() } : {}) })}>
                     {t('billing.desk.comp_undo')}
@@ -3207,20 +3202,14 @@ export function DeskScreen(p: DeskScreenProps) {
               <RowTitle r={bill} />
             </p>
             <Reasons items={CHARGE_REMOVE_REASONS.map((c) => [c, t(`billing.sc.reason.${c}` as const)] as [string, ReactNode])} sel={svcAsk.reason} cols={2} onSel={(c) => setSvcAsk((x) => (x === null ? x : { ...x, reason: c }))} />
-            {svcAsk.reason === 'other' && (
-              <div className="dk-in">
-                <input dir="auto" aria-label={dt('common.note')} maxLength={200} value={svcAsk.note} onChange={(e) => {
-                  const v = e.currentTarget.value;
-                  setSvcAsk((x) => (x === null ? x : { ...x, note: v }));
-                }} />
-              </div>
-            )}
+            {/* ⚠️ 05 v1.0.88 QA24-12: "Note (required)" — the one rule of a reason's note (reason-note.tsx) */}
+            {noteNeeded(svcAsk.reason) && <NoteField needed reasonLabel={t('billing.sc.reason.other')} value={svcAsk.note} onChange={(v) => setSvcAsk((x) => (x === null ? x : { ...x, note: v }))} />}
             <div className="tk-dlg__acts">
               <button type="button" className="tk-btn tk-btn--lg" onClick={() => setSvcAsk(null)}>
                 {dt('common.cancel')}
               </button>
               {(() => {
-                const ok = svcAsk.reason !== null && (svcAsk.reason !== 'other' || svcAsk.note.trim() !== '');
+                const ok = noteReady(svcAsk.reason, svcAsk.note);
                 return (
                   <button type="button" className="tk-btn tk-btn--lg tk-btn--primary" {...off(!ok)} onClick={() => ok && void svcOff({ reason_code: svcAsk.reason!, ...(svcAsk.note.trim() ? { note: svcAsk.note.trim() } : {}) })}>
                     {t('billing.sc.remove')}

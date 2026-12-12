@@ -133,11 +133,11 @@ describe('[05 v1.0.43 DU-23; DB-4, D-22] To verify (frame ToVerify)', () => {
     expect($$('.dk-tbl th').map((h) => h.textContent)).toEqual(['Time', 'Bill', 'Wallet', 'Reference', 'Amount', 'Taken by', 'State', 'What']);
     const rows = $$('.dk-tbl tbody tr');
     expect(rows).toHaveLength(6);
-    expect(cells(rows[0]!)).toEqual(['2:06 PM', 'T7', 'Easypaisa', 'TID 7041 3392 18', 'Rs 5,996', 'Sana', 'To verify', 'MatchedNot received']);
+    expect(cells(rows[0]!)).toEqual(['2:06 PM', 'T7', 'Easypaisa', 'TID 7041 3392 18', 'Rs 5,996', 'Sana', 'To verify', 'Not receivedMatched']); // ⚠️ 05 v1.0.88 QA24-17: Not received first, Matched at the far end
     expect(rows[0]!.classList.contains('is-sel')).toBe(true);
     // ⚠️ 05 v1.0.86 QA23-12: an answered row keeps the buttons' room — hidden and inert — so no row moves
-    expect(cells(rows[3]!).slice(6)).toEqual(['Matched', 'MatchedNot received']);
-    expect(cells(rows[5]!).slice(6)).toEqual(['Not received', 'MatchedNot received']);
+    expect(cells(rows[3]!).slice(6)).toEqual(['Matched', 'Not receivedMatched']);
+    expect(cells(rows[5]!).slice(6)).toEqual(['Not received', 'Not receivedMatched']);
     for (const r of [rows[3]!, rows[5]!]) {
       expect(r.querySelector('.dk-ver-acts.is-done')!.getAttribute('aria-hidden')).toBe('true');
       expect([...r.querySelectorAll('button')].every((b) => b.getAttribute('aria-disabled') === 'true')).toBe(true);
@@ -151,7 +151,7 @@ describe('[05 v1.0.43 DU-23; DB-4, D-22] To verify (frame ToVerify)', () => {
     m.click(m.button('Matched', $$('.dk-tbl tbody tr')[0]!));
     await flush(6);
     expect(data.calls).toEqual([{ kind: 'VerifyPayment', payload: { payment_id: 'P-1', outcome: 'verified' } }]);
-    expect(cells($$('.dk-tbl tbody tr')[0]!).slice(6)).toEqual(['Matched', 'MatchedNot received']); // ⚠️ 05 v1.0.86 QA23-12: room kept
+    expect(cells($$('.dk-tbl tbody tr')[0]!).slice(6)).toEqual(['Matched', 'Not receivedMatched']); // ⚠️ 05 v1.0.86 QA23-12: room kept (05 v1.0.88 QA24-17 order)
     expect($$('.dk-tbl tbody tr')[0]!.querySelector('.dk-ver-acts.is-done')).not.toBeNull();
   });
 

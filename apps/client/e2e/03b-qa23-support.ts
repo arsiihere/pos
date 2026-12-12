@@ -100,7 +100,8 @@ export async function hitAt(page: Page, x: number, y: number): Promise<{ card: s
       const b = document.elementFromPoint(px as number, py as number)?.closest('button');
       if (b === null || b === undefined) return null;
       const card = b.closest('article.pc, article.kl');
-      const id = card?.getAttribute('data-order') ?? card?.getAttribute('data-id') ?? '?';
+      // ⚠️ 03b v1.0.42 KQ24-2: the early-Done ask is drawn in the page layer, outside its card; it names its card
+      const id = card?.getAttribute('data-order') ?? card?.getAttribute('data-id') ?? b.getAttribute('data-order') ?? '?';
       const kind = (kinds as string[]).find((k) => b.classList.contains(k)) ?? (b.textContent ?? '').replace(/\s+/g, ' ').trim();
       return { card: id, kind };
     },
@@ -118,7 +119,7 @@ export async function aim(page: Page, name: string, button: Locator, scroll = tr
   // what the button is (its card, its kind), from the button itself: a sheet open over it does not change what it is
   const what = await button.evaluate((b, kinds) => {
     const card = b.closest('article.pc, article.kl');
-    return { card: card?.getAttribute('data-order') ?? card?.getAttribute('data-id') ?? '?', kind: kinds.find((k) => b.classList.contains(k)) ?? (b.textContent ?? '').replace(/\s+/g, ' ').trim() };
+    return { card: card?.getAttribute('data-order') ?? card?.getAttribute('data-id') ?? b.getAttribute('data-order') ?? '?', kind: kinds.find((k) => b.classList.contains(k)) ?? (b.textContent ?? '').replace(/\s+/g, ' ').trim() };
   }, KINDS);
   return { name, card: what.card, kind: what.kind, x, y };
 }

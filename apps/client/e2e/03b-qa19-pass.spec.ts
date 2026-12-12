@@ -13,7 +13,8 @@ import * as ui from './helpers/dine-ui';
 //           that appears in Done's place ignores taps for 1 s).
 //   KQ19-9  (QA19-9): (a) an alert card arriving on the Pass never re-flows the grid (3 columns stay, no card moves);
 //           (b) a card served on a tablet keeps its gap for 1 s (the cards after it don't move under the finger).
-//           ⚠️ Changed by 03b v1.0.40 KQ23-15: the gap now stays until 8 s with no tap (or Tidy), not 1 s.
+//           ⚠️ Changed by 03b v1.0.40 KQ23-15: the gap now stays ~~until 8 s with no tap (or Tidy)~~, not 1 s; ⚠️ v1.0.42
+//           KQ24-9: until Tidy, never by itself.
 
 test.describe.configure({ mode: 'serial' });
 test.setTimeout(240_000);
@@ -104,7 +105,7 @@ test('[03b v1.0.34 KQ19-10] a double tap on Done never undoes it', async () => {
   expect(undos).toEqual([]);
 });
 
-test('[03b v1.0.34 KQ19-9] an alert never re-flows the Pass grid; a card served on a tablet keeps its gap 8 s (v1.0.40)', async () => {
+test('[03b v1.0.34 KQ19-9, v1.0.42 KQ24-9] an alert never re-flows the Pass grid; a card served on a tablet keeps its gap until Tidy', async () => {
   const page = pass.page;
   await page.evaluate(() => (window.location.hash = '#/pass'));
   const boxes = () =>
@@ -116,7 +117,8 @@ test('[03b v1.0.34 KQ19-9] an alert never re-flows the Pass grid; a card served 
     );
   const cols = () => page.evaluate(() => getComputedStyle(document.querySelector('.pcards')!).gridTemplateColumns.split(' ').length);
   await expect(page.locator('.abns > *')).toHaveCount(0, { timeout: 15_000 });
-  // ⚠️ 03b v1.0.40 KQ23-15: the earlier tests' gaps would compact 8 s later, mid-check: lay out now (Tidy)
+  // ⚠️ 03b v1.0.40 KQ23-15: the earlier tests' gaps ~~would compact 8 s later, mid-check~~ (⚠️ v1.0.42 KQ24-9: stay until
+  // Tidy): lay out now (Tidy)
   const tidy = page.locator('[data-tidy]');
   if (await tidy.isEnabled()) await tidy.click();
   await expect(page.locator('.pcards > .pc--gap')).toHaveCount(0);
@@ -142,7 +144,8 @@ test('[03b v1.0.34 KQ19-9] an alert never re-flows the Pass grid; a card served 
   expect(await cols()).toBe(3);
   expect(await boxes()).toEqual(four);
 
-  // (b) T3 served on Tablet 1: its card leaves the Pass; the cards after it hold their places for 1 s
+  // (b) T3 served on Tablet 1: its card leaves the Pass; the cards after it hold their places ~~for 1 s~~ (⚠️ v1.0.42 KQ24-9:
+  // until Tidy — the grid never moves by itself)
   const t4Before = await cardOf(page, 'T4').boundingBox();
   await ui.openTable(tablet.page, 'T3', floorOf('T3'));
   await page.evaluate(() => {
@@ -169,7 +172,13 @@ test('[03b v1.0.34 KQ19-9] an alert never re-flows the Pass grid; a card served 
   const gone = rec.find((r) => !r.t3)!;
   const moved = rec.find((r) => Math.abs(r.x - Math.round(t4Before!.x)) > 1 || Math.abs(r.y - Math.round(t4Before!.y)) > 1);
   expect(gone, 'T3 left the Pass').toBeDefined();
-  expect(moved, 'the grid closes up after the gap').toBeDefined();
-  // ⚠️ 03b v1.0.40 KQ23-15: T4 still in its place for 8 s after T3's card went (the frame clock: allow one frame)
-  expect(moved!.t - gone.t).toBeGreaterThanOrEqual(8_000 - 40);
+  // ⚠️ 03b v1.0.40 KQ23-15: T4 still in its place ~~for 8 s~~ after T3's card went — ⚠️ v1.0.42 KQ24-9 (QA24-9): for the
+  // whole 15 s recorded (10 s after the leave): existing cards never move by themselves
+  expect(moved, 'QA24-9: T4 never moves by itself').toBeUndefined();
+  expect(rec.at(-1)!.t - gone.t, 'recorded well past the old 8 s').toBeGreaterThan(9_000);
+  // only Tidy compacts: T4 moves into T3's place
+  await page.locator('[data-tidy]').click();
+  await expect(page.locator('.pcards > .pc--gap')).toHaveCount(0);
+  const t4After = await cardOf(page, 'T4').boundingBox();
+  expect(Math.abs(t4After!.x - t4Before!.x) + Math.abs(t4After!.y - t4Before!.y), 'Tidy closes the gap').toBeGreaterThan(1);
 });

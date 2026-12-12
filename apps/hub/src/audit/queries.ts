@@ -6,6 +6,7 @@ import { BILL_IDENTIFIER_JSON, billIdentifierOf, seatingTablesGone, tableNamesOf
 import { hubBilling } from '../billing/defaults.js';
 import type { BillOrderType } from '../billing/commands/ensure-bill.js';
 import { deskIdentifier } from '../billing/queries/open-bills.js';
+import { requestNoteKey } from '../billing/queries/request-note.js';
 import { defineQuery, queryRegistry, type QueryCtx } from '../queries/registry.js';
 
 // 04 §6.5 `GET /queries/audit-log` and §6.5b `GET /queries/audit-staff` over the `audit` projection (a2) and
@@ -106,6 +107,9 @@ const ORDER_FACTS = `SELECT o.order_id, o.order_type, o.token, o.car_number, o.c
 /** ⚠️ 05 v1.0.84 QA22-11: the rows that name their order's bill identifier (`bill_identifier`, additive) */
 const ORDER_ID_ACTIONS: ReadonlySet<string> = new Set(['unpaid_handover_requested', 'unpaid_handover_answered', 'unpaid_handover_approved']);
 const NOTE_TEXTS = `SELECT t.subject_id AS note_id, t.text FROM json_each(@ids) j JOIN bill_texts t ON t.subject_id = j.value AND t.field = 'note'`;
+// ⚠️ 05 v1.0.88 QA23-8: the asked rows' alerts (kind and values: which note belongs to the ask)
+const ASKED_VALUES = `SELECT a.alert_id, a.kind, a.values_json FROM json_each(@ids) j JOIN alerts a ON a.alert_id = j.value`;
+const ASKED_ACTIONS: ReadonlySet<string> = new Set(['money_request_raised', 'discount_requested']);
 const BILL_FACTS = `SELECT j.value AS bill_id, ${BILL_IDENTIFIER_JSON('j.value')} AS facts FROM json_each(@ids) j`;
 // The upper end is the row-value cursor; with no cursor it is (to, 0), which equals recorded_at < to because event seq starts at 1.
 const RANGE = `e.recorded_at >= @from AND (e.recorded_at, e.seq) < (@r, @s)`;
@@ -273,9 +277,22 @@ function auditLog(ctx: QueryCtx, q: AuditLogQuery): { data: unknown; meta: unkno
   // difference, one statement when the page has one (was lost: the row said only "unknown")
   // ⚠️ 05 v1.0.86 QA23-8: EVERY row whose stored detail names a note (a return, a discount, a service-charge removal,
   // a reopen, a comp removal, a waiver, petty cash, …) — was the two kinds above only, so "Other · Guest left" read "Other"
+  // ⚠️ 05 v1.0.88 QA23-8 (rest): a request's "asked" row (Money request asked, Discount asked) names the note typed with
+  // the ask — its alert's values through requestNoteKey, the approver's dialog's own rule; one statement when the page has one
+  const askedAlerts = [...new Set(page.flatMap((row) => (ASKED_ACTIONS.has(row.action) ? [(JSON.parse(row.detail_json) as { alert_id?: unknown }).alert_id] : [])).filter((x): x is string => typeof x === 'string'))];
+  const askedNotes =
+    askedAlerts.length === 0
+      ? new Map<string, string>()
+      : new Map(
+          (ctx.db.prepare(ASKED_VALUES).all({ ids: JSON.stringify(askedAlerts) }) as Array<{ alert_id: string; kind: string; values_json: string }>).flatMap((r) => {
+            const key = requestNoteKey(r.kind, JSON.parse(r.values_json) as Record<string, unknown>);
+            return key === null ? [] : [[r.alert_id, key] as const];
+          }),
+        );
   const noteIdOf = (row: Row): string | null => {
-    const id = (JSON.parse(row.detail_json) as { note_id?: unknown }).note_id;
-    return typeof id === 'string' ? id : null;
+    const detail = JSON.parse(row.detail_json) as { note_id?: unknown; alert_id?: unknown };
+    if (typeof detail.note_id === 'string') return detail.note_id;
+    return ASKED_ACTIONS.has(row.action) && typeof detail.alert_id === 'string' ? (askedNotes.get(detail.alert_id) ?? null) : null;
   };
   // ⚠️ 05 v1.0.62 QA9-3 (R9-3): the sign-off rows' differences, one statement when the page has one
   const signedShifts = [...new Set(page.filter((row) => row.action === 'shift_variance_signed_off').map((row) => row.subject_id))];

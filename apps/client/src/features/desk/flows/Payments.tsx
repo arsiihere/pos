@@ -8,6 +8,7 @@ import { methodName } from '../PayCol';
 import { Ico, Money, Rs, Tm } from '../parts';
 import type { FlowPayment } from '../data/flows-types';
 import { AskCard, Dlg, Shield, Waiting } from './parts';
+import { NoteField, noteNeeded, noteReady } from '../reason-note';
 
 // 05 v1.0.43 DU-18 (frames MixedPay, FixCardCode; gen/frames_flows.py `pay_rows`, `fix_code`): the payments already on
 // a part-paid bill, above the pay panel. ⚠️ 05 v1.0.50 S3 (replaces the 2-minute undo, DB-19 `undo_until`): no timer —
@@ -206,7 +207,7 @@ export function RemoveReasonDialog({ payment, own, busy, kinds, onClose, onPick 
             {dt('common.cancel')}
           </button>
           {other && (
-            <button type="button" className="tk-btn tk-btn--lg tk-btn--primary" data-rm-other-go {...(note.trim() === '' || busy ? { 'aria-disabled': true as const } : {})} onClick={() => note.trim() !== '' && !busy && onPick('other', note.trim())}>
+            <button type="button" className="tk-btn tk-btn--lg tk-btn--primary" data-rm-other-go {...(!noteReady('other', note) || busy ? { 'aria-disabled': true as const } : {})} onClick={() => noteReady('other', note) && !busy && onPick('other', note.trim())}>
               {own ? t('billing.desk.rm.remove') : dt('rm.ask')}
             </button>
           )}
@@ -220,14 +221,8 @@ export function RemoveReasonDialog({ payment, own, busy, kinds, onClose, onPick 
           </button>
         ))}
       </div>
-      {other && (
-        <div className="dk-fld">
-          <label>{dt('common.note')}</label>
-          <div className="dk-in">
-            <input dir="auto" maxLength={200} autoFocus value={note} onChange={(e) => setNote(e.currentTarget.value)} />
-          </div>
-        </div>
-      )}
+      {/* ⚠️ 05 v1.0.88 QA24-12: "Note (required)" — the one rule of a reason's note (reason-note.tsx) */}
+      {other && <NoteField needed={noteNeeded('other')} reasonLabel={t('billing.pay_remove.reason.other')} value={note} autoFocus onChange={setNote} />}
     </Dlg>
   );
 }

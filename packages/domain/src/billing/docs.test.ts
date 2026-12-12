@@ -10,6 +10,7 @@ import {
   formatMinor,
   formatRateBp,
   optionLines,
+  lineAmountText,
   CHECK_BILL_BAR,
   type CheckBillDocInput,
   type DocContext,
@@ -1591,5 +1592,50 @@ describe('[05 v1.0.69 DQ2-1] options under their line, name only, on every bill 
     const doc = buildCheckBillDoc(input, ctx());
     expect(texts(doc).filter((t) => t === '   + Add butter')).toHaveLength(1);
     expect(lineWith(doc, ' 3 Naan')).toMatch(/180$/);
+  });
+});
+
+// ⚠️ 03c v1.0.35 PQ24-16 (05 v1.0.88 QA24-16): a comped line with nothing to pay prints "Free", never a bare "0"
+describe('[03c v1.0.35 PQ24-16] lineAmountText: a comped 0 is "Free"', () => {
+  const m = (minor: number) => String(minor / 100);
+  it('the one rule: comped + 0 → "Free"; comped with money (a share) → the money; a deal part\'s 0 (not comped) → "0"', () => {
+    expect(lineAmountText({ amount_minor: 0, free: true }, m)).toBe('Free');
+    expect(lineAmountText({ amount_minor: 65_000, free: true }, m)).toBe('650');
+    expect(lineAmountText({ amount_minor: 0 }, m)).toBe('0');
+  });
+
+  it('the receipt prints the comped Paye "Free" (free_lines), the paid Halwa Puri its money; without free_lines, "0" as before', () => {
+    const paye = { ...sale().lines[0]!, order_item_id: 'paye', item_id: 'paye', name: 'Paye', unit_price_minor: 65_000, base_minor: 0 };
+    const halwa = { ...sale().lines[0]!, order_item_id: 'halwa', item_id: 'halwa', name: 'Halwa Puri', unit_price_minor: 45_000, base_minor: 45_000 };
+    const invoice = sale({ lines: [paye, halwa] });
+    const doc = buildReceiptDoc(receiptInput({ invoice, free_lines: ['paye'] }), ctx());
+    expect(lineWith(doc, 'Paye')).toMatch(/^ 1 Paye\s+Free$/);
+    expect(lineWith(doc, 'Halwa Puri')).toMatch(/450\.00$|450$/);
+    expect(lineWith(buildReceiptDoc(receiptInput({ invoice }), ctx()), 'Paye')).toMatch(/\s0(\.00)?$/);
+  });
+
+  it('the check bill reads the same rule (a DocLine marked free): "1 Paye  Free", the paid line its money', () => {
+    const input: CheckBillDocInput = {
+      identifier: 'T1',
+      printed_at: ISSUED_AT,
+      lines: [
+        { name: 'Paye', units: 1, unit_price_minor: 65_000, amount_minor: 0, free: true },
+        { name: 'Halwa Puri', units: 1, unit_price_minor: 45_000, amount_minor: 45_000 },
+      ],
+      subtotal_minor: 45_000,
+      discount_minor: 0,
+      service_charge_minor: 0,
+      taxes: [{ label: 'Sales tax', rate_bp: 1600, payment_class: 'cash', tax_minor: 7_200 }],
+      rounding_minor: 0,
+      cash_total_minor: 52_200,
+      paid_minor: 0,
+      due_minor: 52_200,
+      digital_total_minor: null,
+      prices_include_tax: false,
+      service_charge_taxes: [],
+    };
+    const doc = buildCheckBillDoc(input, ctx());
+    expect(lineWith(doc, 'Paye')).toMatch(/^ 1 Paye\s+Free$/);
+    expect(lineWith(doc, 'Halwa Puri')).toMatch(/450(\.00)?$/);
   });
 });

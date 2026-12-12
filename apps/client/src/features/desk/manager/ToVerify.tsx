@@ -125,12 +125,13 @@ export function ToVerify(p: ReportProps) {
                         {/* ⚠️ 05 v1.0.86 QA23-12: every row keeps the two buttons' room — an answered row's are hidden and
                             inert — so after Matched the next row's buttons stay under the finger; Not received apart */}
                         <span className={`dk-ver-acts${r.state === 'unverified' ? '' : ' is-done'}`} {...(r.state === 'unverified' ? {} : { 'aria-hidden': true })}>
+                          {/* ⚠️ 05 v1.0.88 QA24-17: Not received at the start, Matched at the far end (as on the phone) */}
+                          <button type="button" className="tk-btn dk-x-h48" {...off(offNow || r.state !== 'unverified')} tabIndex={r.state === 'unverified' ? undefined : -1} onClick={() => r.state === 'unverified' && !offNow && setAsking(r)}>
+                            {dt('ver.not_btn')}
+                          </button>
                           <button type="button" className="tk-btn tk-btn--ok dk-x-h48" {...off(offNow || r.state !== 'unverified')} tabIndex={r.state === 'unverified' ? undefined : -1} onClick={() => r.state === 'unverified' && void answer(r, { outcome: 'verified' })}>
                             <Ico n="check" />
                             {dt('ver.tick')}
-                          </button>
-                          <button type="button" className="tk-btn dk-x-h48" {...off(offNow || r.state !== 'unverified')} tabIndex={r.state === 'unverified' ? undefined : -1} onClick={() => r.state === 'unverified' && !offNow && setAsking(r)}>
-                            {dt('ver.not_btn')}
                           </button>
                         </span>
                       </td>

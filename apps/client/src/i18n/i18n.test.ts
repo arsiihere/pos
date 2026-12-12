@@ -331,7 +331,8 @@ function keys03b(): string[] {
   return keys;
 }
 // Q-53: CHANGES §5 alert.dismiss / alert.dismissed are void (the brief's printer_problem keys are used).
-const VOID_03B = ['alert.dismiss', 'alert.dismissed'];
+// ⚠️ 03b v1.0.42 KQ24-1: `pass.more_lines` is void (the Pass card's fold is withdrawn: every line is on the card).
+const VOID_03B = ['alert.dismiss', 'alert.dismissed', 'pass.more_lines'];
 // 02b owns queue.* (the queue log, "Not sent"); the brief's 03c print-queue keys are print_queue.*.
 const key03b = (k: string) => (k.startsWith('queue.') ? 'print_' + k : k);
 

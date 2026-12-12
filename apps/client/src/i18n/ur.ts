@@ -3176,6 +3176,9 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.desk.refunded_net': "پوری رقم واپس · خالص {n}", // ⚠️ 05 v1.0.71
   'billing.desk.refunded_chip': 'رقم واپس', // ⚠️ 05 v1.0.72 QA14-19: a Paid row returned in full
   'send.ready_now': 'ابھی تیار', // ⚠️ 05 v1.0.81 QA21-11; Urdu to confirm
+  'billing.desk.note_required': 'نوٹ (ضروری)', // ⚠️ 05 v1.0.88 QA24-12; Urdu to confirm
+  'billing.desk.note_optional': 'نوٹ (اختیاری)', // ⚠️ 05 v1.0.88 QA24-12; Urdu to confirm
+  'billing.desk.note_required_why': '{reason} کے لیے چند الفاظ لکھیں: کیا ہوا؟', // ⚠️ 05 v1.0.88 QA24-12; Urdu to confirm
   'billing.desk.not_printed_chip': 'پرنٹ نہیں ہوا', // ⚠️ 05 v1.0.81 QA21-5; Urdu to confirm
   'billing.desk.ret_err_title': 'واپسی نہیں مانگی گئی', // ⚠️ 05 v1.0.81 QA21-1: a refused return, never payment wording; Urdu to confirm
   'billing.desk.ret_share': 'اس کا کچھ حصہ {refs} پر ادا ہوا · سب واپس دینے کے لیے وہاں سے بھی واپس کریں', // ⚠️ 05 v1.0.81 QA21-1: an equal / amount split's share; Urdu to confirm
@@ -3441,6 +3444,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   // ⚠️ 05 v1.0.83 QA21-F4: the QA21-9 text ("…and before its ticket prints. After that it is a void."), draft for the native check
   'remove.sub': 'مفت، منظوری کے بغیر، صرف کچن شروع ہونے اور اس کی پرچی چھپنے سے پہلے۔ اس کے بعد یہ ووئڈ ہے۔',
   'remove.use_void': 'پک رہا ہے — ووئڈ کریں',
+  'remove.printed_void': 'ٹکٹ پرنٹ ہو گیا · ووئڈ کریں', // ⚠️ 02b v1.0.61 DN-B82 (QA24-6) draft for the native review
+  'remove.ticket_printed': 'ٹکٹ پرنٹ ہو گیا', // ⚠️ 02b v1.0.61 DN-B82 (QA24-6) draft
   'remove.of': '⁨{m}⁩ میں سے ⁨{n}⁩ ہٹائیں · ابھی پک نہیں رہا',
   'return.closed': 'یہ آرڈر بند ہے',
   'return.new_item': 'نئے آئٹم کے طور پر بھیجیں',

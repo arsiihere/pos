@@ -5,7 +5,7 @@ import { en, fill } from '../../../../i18n/en';
 import { NeedsRow } from './FloorNeeds';
 import type { MapTile } from '../contracts';
 import { approvalsOf, needsYou, type MapAlertRow } from './filters';
-import { FloorTile, tileFace } from './FloorTile';
+import { faceText, FloorTile, tileFace, withYouRowText } from './FloorTile';
 
 // ⚠️ 02a v1.1.14 §8 DN-G3 (lane U1b; frames Floor*, FloorRush*, FloorKiosk): one state word + one number per tile, by
 // priority Late → Food ready → Paid · food coming → Bill asked → Food (clock time) → No order; Naan waiting = an amber
@@ -208,7 +208,7 @@ describe('[02a v1.1.14 DN-G3] FloorTile renders the face', () => {
 
 describe('[02a v1.1.14 DN-G3, DN-4, DN-G18] Needs you rows from the tile numbers', () => {
   const base = (tiles: MapTile[], o: Partial<Parameters<typeof needsYou>[0]> = {}) =>
-    needsYou({ tiles, staffId: ME.staff_id, role: 'taker', nowMs: NOW, late: new Map(tiles.filter((x) => x.late_min != null).map((x) => [x.table_id, x.late_min!])), calls: [], ...o });
+    needsYou({ tiles, staffId: ME.staff_id, role: 'taker', nowMs: NOW, calls: [], ...o });
 
   it('taker: Food ready → late → naan waiting → Bill asked → Paid · food coming; one row per seating', () => {
     const tiles = [
@@ -253,18 +253,69 @@ describe('[02a v1.1.14 DN-G3, DN-4, DN-G18] Needs you rows from the tile numbers
     expect(words(face)).toBe('With you · serve now');
     const m = mount();
     m.render(<NeedsRow item={base([t7])[0]!} asOf={null} onOpen={() => {}} />);
-    expect(m.container.querySelector('[data-kind="clean"] b')?.textContent).toBe('With you · serve now');
+    expect(m.container.querySelector('[data-kind="with_you"] b')?.textContent).toBe('With you · serve now'); // ⚠️ 02a v1.1.32 DN-97: its own kind
     m.unmount();
     const row = base([t7])[0]!; // built in English: the row's words follow the language it is shown in
     setLanguage('ur');
     const m2 = mount();
     m2.render(<NeedsRow item={row} asOf={null} onOpen={() => {}} />);
     try {
-      expect(m2.container.querySelector('[data-kind="clean"] b')?.textContent).toBe('آپ کے پاس · ابھی پیش کریں');
+      expect(m2.container.querySelector('[data-kind="with_you"] b')?.textContent).toBe('آپ کے پاس · ابھی پیش کریں');
     } finally {
       m2.unmount();
       setLanguage('en');
     }
+  });
+
+  // ⚠️ 02a v1.1.32 DN-97 (QA24-4 MINOR): T1 (23:37) read "With you · serve now" on its tile and Needs you said "All your
+  // tables are fine"; T3 (23:57) "With you · 2 rounds cooking" was missing from the list. Needs you IS the tile's face.
+  it('[02a v1.1.32 DN-97, QA24-4] every seating\'s Needs-you food row is its tile\'s face — kind and words — for an open bill and a paid one, for every role that looks at it', () => {
+    const seat = (id: string, o: Partial<MapTile>) => tile({ table_id: id, name: id, joined_table_names: [id], seating_id: `S-${id}`, ...o });
+    const tiles = [
+      seat('T1', { state: 'FOOD_ON_TABLE', handed_units: 2, cooking_rounds: 0 }), // 23:37: With you · serve now
+      seat('T3', { state: 'ORDERED', handed_units: 7, cooking_rounds: 2, next_promise_ms: NOW + 5 * MIN }), // 23:57
+      seat('T2', { state: 'ORDERED', ready_units: 1, ready_lines: 1, next_promise_ms: NOW + 5 * MIN }), // Food ready
+      seat('T4', { state: 'ORDERED', late_min: 4, late_promise_ms: NOW - 4 * MIN, next_promise_ms: NOW - 4 * MIN }), // Late
+      seat('T5', { state: 'ORDERED', next_promise_ms: NOW + 9 * MIN }), // cooking: no row
+      seat('T6', { state: 'BILL_REQUESTED', bill_requested_at: NOW - 2 * MIN, handed_units: 1, cooking_rounds: 1 }), // asked + With you
+      seat('T7', { state: 'NEEDS_CLEANING', food_pending: true, unserved_count: 3, handed_units: 3 }), // paid, With you
+      seat('T8', { state: 'NEEDS_CLEANING', food_pending: true, unserved_count: 1, ready_units: 1 }), // paid, Food ready
+    ];
+    const FOOD = ['late', 'ready', 'with_you'] as const;
+    for (const role of ['taker', 'manager'] as const) {
+      const rows = base(tiles, { role, everyone: true });
+      for (const x of tiles) {
+        const face = tileFace(x, NOW);
+        const food = rows.filter((r) => r.table_id === x.table_id && (FOOD as readonly string[]).includes(r.kind));
+        if ((FOOD as readonly string[]).includes(face.kind)) {
+          expect(food.map((r) => r.kind), `${role} ${x.table_id}`).toEqual([face.kind]);
+          // shown = the tile: the row's words are the face's words
+          const m = mount();
+          m.render(<NeedsRow item={food[0]!} asOf={null} onOpen={() => {}} />);
+          const shown = m.container.querySelector(`[data-kind="${face.kind}"] b`)?.textContent ?? '';
+          m.unmount();
+          if (face.kind === 'with_you') expect(shown, x.table_id).toBe(`${faceText(face)} · ${face.number?.value ?? ''}`);
+          if (face.kind === 'ready') expect(shown, x.table_id).toContain(String(x.ready_units));
+          if (face.kind === 'late') expect(food[0]!.minutes).toBe(4);
+        } else {
+          expect(food, `${role} ${x.table_id}`).toEqual([]);
+        }
+      }
+    }
+    // the cashier and the waiter see the paid seatings' rows: the same face
+    for (const role of ['cashier', 'waiter'] as const) {
+      const rows = base(tiles, { role, staffId: null });
+      expect(rows.filter((r) => r.table_id === 'T7' || r.table_id === 'T8').map((r) => `${r.table_id}:${r.kind}`), role).toEqual(['T8:ready', 'T7:with_you']);
+    }
+    // T1 / T3 by the taker's own list: never "All your tables are fine"
+    const mine = base(tiles);
+    expect(mine.filter((r) => r.kind === 'with_you').map((r) => [r.table_id, r.with_you])).toEqual([
+      ['T1', 0],
+      ['T3', 2],
+      ['T6', 1],
+      ['T7', 0],
+    ]);
+    expect(withYouRowText(2)).toBe('With you · 2 rounds cooking');
   });
 
   it('manager "Floor now": every seating\'s ready / late / bill / Paid · food coming, then approvals as information (by the asker)', () => {

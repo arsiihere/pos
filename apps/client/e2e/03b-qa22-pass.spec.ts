@@ -8,8 +8,8 @@ import * as ui from './helpers/dine-ui';
 //       under T3's row and the grid closed up ~1 s later, so a tap a moment later hit empty space. Now the gap stays,
 //       and the grid settles only once nobody has tapped for 1.5 s: T6's Start, tapped 1.1 s after T3 left, is hit, and
 //       its Done, tapped 1.1 s after that, too.
-//   ⚠️ Changed by 03b v1.0.40 KQ23-15: the hold is no timer to tune any more: the gap stays until nobody has tapped
-//       for 8 s (TIDY_IDLE_MS) or the cook taps Tidy; the checks below wait for that.
+//   ⚠️ Changed by 03b v1.0.40 KQ23-15: the hold is no timer to tune any more: the gap stays ~~until nobody has tapped
+//       for 8 s (TIDY_IDLE_MS) or~~ ⚠️ v1.0.42 KQ24-9: until the cook taps Tidy (never by itself); the checks below.
 //   (b) "T2 Ready growing": Ready to serve adds the Ready band to a card; the card under it (next row) keeps its buttons
 //       where they were while the finger keeps working.
 
@@ -64,11 +64,13 @@ async function cookOnPass(row: Locator) {
   if ((await start.count()) > 0) {
     await start.click();
     // a line not due yet asks "Due … · Start now?"
-    const now = row.getByRole('button', { name: 'Start now' });
+    // ⚠️ 03b v1.0.42 KQ24-2: the dialog is in the page layer, not inside the card
+    const now = row.page().locator('.dlg.pass-confirm').getByRole('button', { name: 'Start now' });
     if (await now.waitFor({ state: 'visible', timeout: 1_500 }).then(() => true, () => false)) await now.click();
   }
   await row.locator('.btn--done').click();
-  const confirm = row.locator('.btn--confirm');
+  // ⚠️ 03b v1.0.42 KQ24-2: the early-Done ask is an overlay over the Done box, in the page layer (`.pl__ask`)
+  const confirm = row.page().locator('.pl__ask.btn--confirm');
   if (await confirm.waitFor({ state: 'visible', timeout: 1_500 }).then(() => true, () => false)) await confirm.click();
   await expect(row.locator('.btn--undo')).toBeVisible({ timeout: 10_000 });
 }
@@ -92,7 +94,10 @@ test('[03b v1.0.38 KQ22-15] a card leaves: the next card\'s buttons, tapped righ
   const t3 = ui.passCard(page, 'T3');
   const t6 = ui.passCard(page, 'T6');
   await cookOnPass(t3.locator('.pl').first());
-  await expect(page.locator('.pcards > .pc--gap'), 'nobody taps: the grid settles (8 s, KQ23-15)').toHaveCount(0, { timeout: 15_000 });
+  // ⚠️ 03b v1.0.42 KQ24-9: ~~nobody taps: the grid settles (8 s, KQ23-15)~~ — only Tidy compacts: lay out now
+  const tidy = page.locator('[data-tidy]');
+  if (await tidy.isEnabled()) await tidy.click();
+  await expect(page.locator('.pcards > .pc--gap')).toHaveCount(0);
   const t6Start = t6.locator('.pl', { hasText: 'Chicken Handi' }).locator('.btn--start');
   // ⚠️ 03b v1.0.40 KQ23-15: at 711 px a card's lines scroll inside it; the cook brings the line into view before tapping
   await t6Start.scrollIntoViewIfNeeded();
@@ -115,15 +120,19 @@ test('[03b v1.0.38 KQ22-15] a card leaves: the next card\'s buttons, tapped righ
   await page.waitForTimeout(1_100);
   expect(await hit(page, doneAt), "T6's Done is still under the finger").toBe('T6 · Done');
   await page.mouse.click(doneAt.x, doneAt.y);
-  const confirm = t6.locator('.pl', { hasText: 'Chicken Handi' }).locator('.btn--confirm');
+  // ⚠️ 03b v1.0.42 KQ24-2: the ask is an overlay over the Done box, in the page layer
+  const confirm = page.locator('.pl__ask.btn--confirm');
   if (await confirm.waitFor({ state: 'visible', timeout: 1_500 }).then(() => true, () => false)) await confirm.click();
   await expect(t6.locator('.pl', { hasText: 'Chicken Handi' }).locator('.btn--undo')).toBeVisible({ timeout: 10_000 });
   expect((await t6.boundingBox())!.y, 'held in its row while the finger works').toBeCloseTo(t6Top, 0);
 
-  // nobody taps for 8 s (KQ23-15): the grid closes up (T6 joins the first row); not before
-  await page.waitForTimeout(5_000);
-  await expect(page.locator('.pcards > .pc--gap'), 'still held 5 s after the last tap').toHaveCount(1);
-  await expect(page.locator('.pcards > .pc--gap')).toHaveCount(0, { timeout: 10_000 });
+  // ~~nobody taps for 8 s (KQ23-15): the grid closes up (T6 joins the first row); not before~~ ⚠️ 03b v1.0.42 KQ24-9
+  // (QA24-9): nobody taps for 12 s — the gap and T6 stay; only Tidy closes up (T6 joins the first row)
+  await page.waitForTimeout(12_000);
+  await expect(page.locator('.pcards > .pc--gap'), 'still held 12 s after the last tap').toHaveCount(1);
+  expect((await t6.boundingBox())!.y, 'T6 never moves by itself').toBeCloseTo(t6Top, 0);
+  await page.locator('[data-tidy]').click();
+  await expect(page.locator('.pcards > .pc--gap')).toHaveCount(0);
   await expect.poll(async () => (await t6.boundingBox())!.y, { timeout: 5_000 }).toBeLessThan(t6Top - 20);
 });
 

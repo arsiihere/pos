@@ -276,6 +276,38 @@ describe('[02b §8 Table view] line actions', () => {
     expect(s.m.container.querySelector('.dlg .ckr[data-line="Drink"]')?.getAttribute('role')).toBe('checkbox');
   });
 
+  // ⚠️ 02b v1.0.61 DN-B82 (QA24-6 MINOR): T4's Chicken Tikka ticket printed at once; Remove listed it "not cooking yet"
+  // and the hub refused it. The dialog uses the hub's own printed check: what it offers free is what the hub removes free.
+  it('[02b v1.0.61 DN-B82, QA24-6] a line whose ticket printed (not started) has Void, no Remove; the Remove sheet shows it "Ticket printed · use Void", never as a free row', async () => {
+    const order = dineIn([
+      sline('Karahi', { name: 'Mutton Karahi — Half', stage: 'added', fired: true, ticket_printed: true }),
+      sline('Tikka', { name: 'Chicken Tikka', stage: 'added', fired: true, ticket_printed: false }),
+      sline('Deal', { line_kind: 'deal', stage: null, item_id: null, deal_id: 'D1' }),
+      sline('Part', { line_kind: 'deal_part', parent_order_item_id: 'Deal', stage: 'added', ticket_printed: true }),
+    ]);
+    const s = setup(order);
+    s.select('Karahi');
+    expect(s.ctrlText()).not.toContain('Remove');
+    expect(s.ctrlText().some((x) => x?.includes('Void'))).toBe(true);
+    s.select('Tikka');
+    s.m.click(s.m.button('Remove', s.ctrl()!));
+    const dlg = s.m.container.querySelector('.dlg')!;
+    const row = (id: string) => dlg.querySelector(`.ckr[data-line="${id}"]`)!;
+    expect(row('Karahi').textContent).toContain('Ticket printed · use Void');
+    expect(row('Karahi').textContent).not.toContain('not cooking yet');
+    expect(row('Karahi').getAttribute('role')).toBeNull();
+    expect(row('Karahi').getAttribute('data-remove-block')).toBe('printed');
+    // a deal whose part printed is not free either (the hub checks every line the remove cascades to)
+    expect(row('Deal').textContent).toContain('Ticket printed · use Void');
+    expect(row('Tikka').textContent).toContain('Remove 1 of 1 · not cooking yet');
+    // shown = done: the free rows are exactly the lines the hub's RemoveItems accepts (not printed, not started)
+    const free = [...dlg.querySelectorAll('.ckr[role]')].map((r) => r.getAttribute('data-line'));
+    expect(free).toEqual(['Tikka']);
+    s.m.click(s.m.button('Remove 1'));
+    await flush();
+    expect(s.command).toHaveBeenCalledWith('RemoveItems', { order_id: 'O1', seating_id: 'S4', lines: [{ order_item_id: 'Tikka', units: 1 }] }, { commandId: expect.any(String) });
+  });
+
   it('[02b Q-24 → 04 §8] Void is live past stage 1 (module 04); a stage-1 line has Remove, no Void; the Remove sheet opens Void', () => {
     const order = dineIn([sline('Karahi', { stage: 'cooking', fired: true }), sline('Seekh', { stage: 'added' })]);
     const s = setup(order);

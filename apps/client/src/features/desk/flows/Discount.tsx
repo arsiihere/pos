@@ -10,6 +10,7 @@ import { totalsFor } from '../model';
 import type { DeskBill } from '../data/types';
 import { minorOfText, Reasons, SegLocal, Sheet } from './parts';
 import { pinOk, type DiscountRight } from '../../billing/discount-right';
+import { NoteField, noteNeeded, noteReady, reasonWithNote } from '../reason-note';
 
 // 05 v1.0.43 DU-16 (frames DiscountSheet, DiscountUrdu; gen/frames_flows.py `disc_body`): ⚠️ 05 v1.0.54 QA5-40 (R5-40,
 // S4): no round-off preset any more; amount / percent, reason chips and the new total in cash. Every
@@ -61,7 +62,8 @@ export function DiscountSheet({ bill, reasons, busy, err, onCancel, onAsk, previ
   const [text, setText] = useState('');
   const [reason, setReason] = useState<string | null>(null);
   const [note, setNote] = useState('');
-  const needNote = reason === 'other' && note.trim() === '';
+  // ⚠️ 05 v1.0.88 QA24-12: the one rule of a reason's note (reason-note.tsx) — the field's label and the Ask
+  const needNote = reason !== null && !noteReady(reason, note);
   const [pin, setPin] = useState('');
   const t = totalsFor(bill, 'cash');
   const total = bill.totals_by_mode.find((m) => m.class === 'cash')?.total_minor ?? t.total_minor;
@@ -134,7 +136,7 @@ export function DiscountSheet({ bill, reasons, busy, err, onCancel, onAsk, previ
       {bill.discount !== null && bill.discount.discount_minor > 0 && (
         <div className="dk-why" data-disc-replaces>
           <Ico n="percent" />
-          {fill(i18n('billing.desk.disc_replaces'), { amount: money(bill.discount.discount_minor), reason: reasonLabel(bill.discount.reason_code, reasons) })}
+          {fill(i18n('billing.desk.disc_replaces'), { amount: money(bill.discount.discount_minor), reason: reasonWithNote(reasonLabel(bill.discount.reason_code, reasons), bill.discount.note) })}
         </div>
       )}
       <SegLocal<'amount' | 'percent'>
@@ -177,14 +179,7 @@ export function DiscountSheet({ bill, reasons, busy, err, onCancel, onAsk, previ
         </div>
       )}
       {/* ⚠️ 05 v1.0.59 QA7-17 (R7-17): "Other" asks for a note before the Ask (never a refusal in payment words) */}
-      {reason === 'other' && (
-        <div className="dk-fld">
-          <label>{dt('common.note')}</label>
-          <div className="dk-in">
-            <input dir="auto" aria-label={dt('common.note')} data-disc-note maxLength={200} value={note} onChange={(e) => setNote(e.currentTarget.value)} />
-          </div>
-        </div>
-      )}
+      {reason !== null && noteNeeded(reason) && <NoteField needed reasonLabel={reasonLabel(reason, reasons)} value={note} mark="disc-note" onChange={setNote} />}
       <div className="dk-kv dk-kv--b">
         {dt('disc.new_total')}
         {overCap ? (

@@ -128,16 +128,35 @@ export function servable(line: SeatingLine): boolean {
  */
 function lineAtStageOne(line: SeatingLine): boolean {
   if (line.live_units === 0 || line.zone_served) return false;
+  // ⚠️ 02b v1.0.61 DN-B82 (QA24-6 MINOR): a line whose kitchen ticket printed is past stage 1 — the hub's own check
+  // (readOrder `ticket_printed`, 409 ITEM_WRONG_STAGE { stage: 'printed' }); never offered as "not cooking yet"
+  if (line.ticket_printed === true) return false;
   if (line.stage === null) return line.served_at === null;
   return line.stage === 'added';
 }
 
+/** the live lines a remove of `line` cascades to (a deal's parts, an item's option children) */
+function cascade(line: SeatingLine, orderLines: readonly SeatingLine[]): SeatingLine[] {
+  const childKind = line.line_kind === 'deal' ? 'deal_part' : line.line_kind === 'item' ? 'option_child' : null;
+  return childKind === null ? [] : orderLines.filter((l) => l.parent_order_item_id === line.order_item_id && l.line_kind === childKind && l.live_units > 0);
+}
+
 export function atStageOne(line: SeatingLine, orderLines: readonly SeatingLine[]): boolean {
   if (line.live_units === 0 || line.zone_served) return false;
-  const childKind = line.line_kind === 'deal' ? 'deal_part' : line.line_kind === 'item' ? 'option_child' : null;
-  const children = childKind === null ? [] : orderLines.filter((l) => l.parent_order_item_id === line.order_item_id && l.line_kind === childKind && l.live_units > 0);
+  const children = cascade(line, orderLines);
   if (line.line_kind === 'deal') return children.length > 0 && children.every(lineAtStageOne);
   return lineAtStageOne(line) && children.every(lineAtStageOne);
+}
+
+/**
+ * ⚠️ 02b v1.0.61 DN-B82 (QA24-6): why a line is not a free removal — THE words' rule for every Remove dialog (the table
+ * view's `RemoveSheet`, the takeaway's `TkRemove`): `'printed'` = its kitchen ticket (or one it cascades to) printed
+ * ("Ticket printed · use Void"), `'cooking'` = past stage 1 otherwise ("Already cooking — use Void"); null = free
+ * (`atStageOne`, the hub's stage check).
+ */
+export function removeBlock(line: SeatingLine, orderLines: readonly SeatingLine[]): 'printed' | 'cooking' | null {
+  if (atStageOne(line, orderLines)) return null;
+  return [line, ...cascade(line, orderLines)].some((l) => l.ticket_printed === true && l.live_units > 0) ? 'printed' : 'cooking';
 }
 
 /** 02b §6.16 (AD-39 R3) ready n / m over the order's lines: deal headers left out, ready = served or done. */

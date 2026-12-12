@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Browser, type Page, type Route } from '@playwright/test';
 import { openSession } from '../../hub/test/helpers/test-hub';
-import { bootDineHub, floorOf, PEOPLE, STATIONS, tableId, type DineDevice, type DineHub, type StationKey, type Who } from './02-dine-fixture';
+import { bootDineHub, floorOf, itemId, PEOPLE, STATIONS, tableId, type DineDevice, type DineHub, type StationKey, type Who } from './02-dine-fixture';
 import * as ui from './helpers/dine-ui';
 import { notPrintedLinesFailed, printedLinesAcked } from '../../hub/src/ws/print-catch-up';
 
@@ -281,12 +281,15 @@ export async function openFree(page: Page, table: string): Promise<void> {
 }
 
 /** the kitchen printer answers for every unacked kitchen job of `table`: acked (printed) or a failed send */
-export function printerAnswers(table: string, acked: boolean): void {
+/** `item`: only the tickets that carry this menu item (QA24-6: one line printed, another of the same order not) */
+export function printerAnswers(table: string, acked: boolean, item?: string): void {
   const db = g.hub.deps.db;
   const orders = Object.values(g.state().orders).filter((o) => o.table_id === tableId(table)).map((o) => o.order_id);
-  const jobs = db
+  const waiting = db
     .prepare(`SELECT job_id, kind, printer_id, station_id, ticket_id FROM print_jobs WHERE kind = 'kitchen' AND acked_at IS NULL AND order_id IN (SELECT value FROM json_each(?))`)
     .all(JSON.stringify(orders)) as Array<{ job_id: string; kind: string; printer_id: string | null; station_id: string; ticket_id: string }>;
+  const carries = db.prepare('SELECT 1 FROM ticket_lines tl JOIN order_lines l ON l.order_item_id = tl.order_item_id WHERE tl.ticket_id = ? AND l.item_id = ?');
+  const jobs = item === undefined ? waiting : waiting.filter((j) => carries.get(j.ticket_id, itemId(item)) !== undefined);
   expect(jobs.length, `${table} has a kitchen ticket waiting`).toBeGreaterThan(0);
   for (const j of jobs) {
     const job = { ...j, printer_id: j.printer_id ?? 'PR_KITCHEN' };

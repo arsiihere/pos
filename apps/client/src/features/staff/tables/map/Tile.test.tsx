@@ -135,6 +135,14 @@ describe('[02a §8 Table map] tile', () => {
     expect(arch.button.querySelector('.fl')?.textContent).toBe('Archived');
   });
 
+  // ⚠️ 02a v1.1.32 DN-97 (QA24-4): the phone tile's word is the face for Food ready / With you (was the hub state "Ordered")
+  it('[02a v1.1.32 DN-97, QA24-4] phone tile: food done at the Pass reads "Food ready", food handed over "With you", as the floor tile', () => {
+    const at = (o: Partial<MapTile>) => show(tile({ state: 'ORDERED', seating_id: 'S1', opened_at: OPENED, ...o })).button.querySelector('.tt__s')?.textContent ?? '';
+    expect(at({ ready_units: 1, ready_lines: 1 })).toContain('Food ready');
+    expect(at({ handed_units: 2, cooking_rounds: 1 })).toContain('With you');
+    expect(at({})).toContain('Ordered');
+  });
+
   it('[02a §8 Rules] Urdu: state words in Urdu, table name stays as it is', () => {
     setLanguage('ur');
     const { button } = show(tile({ state: 'BILL_REQUESTED', seating_id: 'S1', opened_at: OPENED, name: 'F6' }));

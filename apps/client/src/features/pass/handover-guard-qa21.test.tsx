@@ -4,13 +4,14 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { flush, mount, type Mounted } from '../../../test/dom';
 import { ShellContext, type Shell } from '../staff/shell/hooks';
 import { createLiveBus } from '../staff/shell/live';
-import { UNDO_TAP_GUARD_MS } from './actions/ScreenlessActions';
+import { UNDO_GUARD_MS } from '../kds/actions/tap-rule';
 import type { PointLine, PointOrder, PointViewBody } from './contracts';
 import { passLiveOf } from './live';
 import { PassScreen } from './PassScreen';
 
 // ⚠️ 03b v1.0.37 KQ21-F1 (QA21 follow-up 1): after Ready to serve, Hand over takes Ready's exact place on a dine-in card.
-// A tap on it within UNDO_TAP_GUARD_MS of its appearing there is the second tap of a double tap on Ready — ignored, as
+// ⚠️ 03b v1.0.42 KQ24-7: the one tap rule — UNDO_GUARD_MS (2.5 s), shown disabled for exactly that long.
+// A tap on it within UNDO_GUARD_MS of its appearing there is the second tap of a double tap on Ready — ignored, as
 // the Undo that appears in Done's place (KQ19-10); a tap after the guard opens the Hand over sheet.
 const HOUR = 3_600_000;
 const BASE = Date.UTC(2025, 9, 20, 8);
@@ -65,16 +66,18 @@ const dialog = () => m.container.querySelector('[role="dialog"]');
 const footer = () => m.container.querySelector<HTMLElement>('article.pc .pc__f')!;
 
 describe('[03b v1.0.37 KQ21-F1] QA21 follow-up 1: a double tap on Ready to serve never starts a hand-over', () => {
-  it('Hand over in Ready\'s place ignores taps for 1 s after it appears, then opens the sheet', async () => {
+  it('[03b v1.0.42 KQ24-7] Hand over in Ready\'s place is disabled and ignores taps for 2.5 s after it appears (QA24-7: a tap 1.5 s later too), then opens the sheet', async () => {
     now = BASE;
     const s = shellWith();
     s.raw({ type: 'catch_up', as_of_seq: 1, state: { point_view: view([order(null)]) } });
     m = mount();
-    m.render(
-      <ShellContext.Provider value={s.shell}>
-        <PassScreen />
-      </ShellContext.Provider>,
-    );
+    const draw = () =>
+      m.render(
+        <ShellContext.Provider value={s.shell}>
+          <PassScreen />
+        </ShellContext.Provider>,
+      );
+    draw();
     await flush();
     const ready = footer().querySelector<HTMLButtonElement>('.btn--ready')!;
     expect(ready.textContent).toBe('Ready to serve');
@@ -84,21 +87,29 @@ describe('[03b v1.0.37 KQ21-F1] QA21 follow-up 1: a double tap on Ready to serve
     s.raw({ type: 'catch_up', as_of_seq: 2, state: { point_view: view([order({ at: now, by: null, lines: ['L1'] })]) } });
     await flush();
     expect(footer().querySelector('.btn--ready')).toBeNull();
-    const hand = footer().querySelector<HTMLButtonElement>('.btn--hand')!;
-    expect(hand.textContent).toBe('Hand over');
-    expect(hand.disabled).toBe(false);
-    // the second tap of the double tap, 300 ms later: ignored
+    const hand = () => footer().querySelector<HTMLButtonElement>('.btn--hand')!;
+    expect(hand().textContent).toBe('Hand over');
+    expect(hand().disabled).toBe(true); // shown inert = ignored
+    // the second tap of the double tap, 300 ms later, and a habitual one 1.5 s later: ignored
     now += 300;
-    hand.click();
+    draw();
+    hand().click();
     await flush();
     expect(dialog()).toBeNull();
-    now += UNDO_TAP_GUARD_MS - 300 - 1;
-    footer().querySelector<HTMLButtonElement>('.btn--hand')!.click();
+    now = BASE + 1_500;
+    draw();
+    expect(hand().disabled).toBe(true);
+    hand().click();
     await flush();
     expect(dialog()).toBeNull();
-    // past the guard: a real tap opens the Hand over sheet
-    now += 1;
-    footer().querySelector<HTMLButtonElement>('.btn--hand')!.click();
+    now = BASE + UNDO_GUARD_MS - 1;
+    draw();
+    expect(hand().disabled).toBe(true);
+    // past the guard: shown live, a real tap opens the Hand over sheet
+    now = BASE + UNDO_GUARD_MS;
+    draw();
+    expect(hand().disabled).toBe(false);
+    hand().click();
     await flush();
     expect(dialog()).not.toBeNull();
   });

@@ -17,7 +17,6 @@ import {
   floorHref,
   floorSections,
   myFloors,
-  lateOfTiles,
   needsYou,
   oneTilePerSeating,
   stateCounts,
@@ -156,9 +155,8 @@ export function DineFloor({ alertRows, onNewOrder, map, selected }: DineFloorPro
     (map?.floors ?? []).filter((f) => !f.archived && (floor_id === null || f.floor_id === floor_id)).flatMap((f) => f.zones.flatMap((z) => z.tables)).filter((x) => one.has(x.table_id));
   const scope = tilesOf(selected);
   // ⚠️ 02a v1.1.14 DN-G3: late from the hub's `late_min` for every reader (Q-17's slip rows replaced)
-  const lateOf = (tiles: readonly MapTile[]): ReadonlyMap<string, number | null> => lateOfTiles(tiles, nowMs); // ⚠️ 02a v1.1.17 DN-35: live
   const needsOf = (tiles: readonly MapTile[]) =>
-    needsYou({ tiles, staffId, role, everyone: filter === 'all', nowMs, late: lateOf(tiles), calls: callsOf(alertRows, tiles), approvals: role === 'manager' ? approvalsOf(alertRows, tiles) : [] });
+    needsYou({ tiles, staffId, role, everyone: filter === 'all', nowMs, calls: callsOf(alertRows, tiles), approvals: role === 'manager' ? approvalsOf(alertRows, tiles) : [] });
   // ⚠️ 01d v1.3.36 QA23-3: a waiting approval this person answers here says "Tap to answer" (shell.answerHere)
   const items = needsOf(scope).map((i) => (i.kind === 'approval' && i.alert_id !== undefined && shell.answerHere?.can(i.alert_id) === true ? { ...i, answerable: true } : i));
   const sections = floorSections(map, { floor_id: selected, filter, staffId, state, nowMs });

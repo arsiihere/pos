@@ -8,7 +8,7 @@ import { definitiveRefusal } from '../../tables/errors';
 import type { RemoveItemsPayload, SeatingLine } from '../contracts';
 import { MONEY_DIR, money } from '../money';
 import { partEntries } from '../view/parts';
-import { atStageOne, lineStage, stageText } from '../view/stage';
+import { lineStage, removeBlock, stageText } from '../view/stage';
 import { showOrderError, voidOffered, type LineOrder } from '../view/LineActions';
 import { TkIco } from './icons';
 
@@ -113,10 +113,11 @@ export function TkRemove(p: TkRemoveProps) {
           const stage = lineStage(line);
           const stageWord = stage === null ? '' : stageText(stage, shell.clock.utcOffsetMs);
           const qty = line.sale_unit === 'piece' ? `${line.live_units}×` : '';
-          if (!atStageOne(line, order.lines)) {
+          const block = removeBlock(line, order.lines); // ⚠️ 02b v1.0.61 DN-B82 (QA24-6): the hub's own check and its words
+          if (block !== null) {
             const can = p.onVoid !== undefined && voidOffered(shell, line, order);
             return (
-              <div key={line.order_item_id} className="tk-il" data-line={line.order_item_id}>
+              <div key={line.order_item_id} className="tk-il" data-line={line.order_item_id} data-remove-block={block}>
                 <span className="tk-il__q num" dir="ltr">
                   {qty}
                 </span>
@@ -125,7 +126,7 @@ export function TkRemove(p: TkRemoveProps) {
                     <bdi>{line.name}</bdi>
                   </b>
                   <small>
-                    {stageWord} · {t(approval ? 'tr.void_mgr' : 'tr.void_ok')}
+                    {block === 'printed' ? t('remove.ticket_printed') : stageWord} · {t(approval ? 'tr.void_mgr' : 'tr.void_ok')}
                   </small>
                 </div>
                 {can && (

@@ -12,6 +12,7 @@ import type { TodayView } from '../data/manager-types';
 import { followDocument } from '../../print/follow';
 import type { LiveBus } from '../../staff/shell/live';
 import './styles';
+import { NoteField, noteNeeded, noteReady } from '../reason-note';
 
 // 05 v1.0.43 DU-21 – DU-24, DU-27: the Manager tools pieces every screen shares — the root, the "← Manager tools"
 // back button (gen/frames_mgr.py `back`), the offline banner (core.py `banner('offline')`: money actions off, lists
@@ -169,7 +170,9 @@ export function NotReceivedDialog(p: {
   const [reason, setReason] = useState<NotReceivedReason | null>(null);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
-  const can = reason !== null && !busy && p.online;
+  // ⚠️ 05 v1.0.88 QA24-12: "Other" needs its note (the hub refuses it without one: §6.10) — the one rule of a reason's
+  // note (reason-note.tsx) drives the field's label and this button
+  const can = noteReady(reason, note) && !busy && p.online;
   return (
     <>
       <div className="tk-scrim" onClick={p.onCancel} />
@@ -184,12 +187,7 @@ export function NotReceivedDialog(p: {
             </button>
           ))}
         </div>
-        <div className="dk-fld">
-          <label htmlFor="dk-nr-note">{t('billing.sheet.note')}</label>
-          <div className="dk-in">
-            <input id="dk-nr-note" className="dk-u3-note" dir="auto" maxLength={200} value={note} onChange={(e) => setNote(e.currentTarget.value)} />
-          </div>
-        </div>
+        <NoteField needed={noteNeeded(reason)} reasonLabel={t('desk.nr.reason.other')} value={note} inputId="dk-nr-note" inputClass="dk-u3-note" onChange={setNote} />
         <div className="tk-dlg__acts">
           <button type="button" className="tk-btn tk-btn--lg" onClick={p.onCancel}>
             {dt('common.cancel')}

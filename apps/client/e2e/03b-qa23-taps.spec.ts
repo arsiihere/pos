@@ -134,13 +134,21 @@ test('[03b v1.0.40 KQ23-15, KQ23-5] the Pass at 1280 × 800: every row of QA23 P
   /** a Done tap: the early ask ("Done already? Tap again") answered on the same spot */
   const done = async (b: Locator) => {
     const at = await b.boundingBox();
+    // ⚠️ 03b v1.0.42 KQ24-2: an ask still up (a gate tap on this Done) covers the Done box — the finger's tap there is its
+    // confirm; a locator click would be intercepted and Playwright would scroll the page to retry
+    if (await page.locator('.pl__ask.btn--confirm').isVisible()) {
+      await page.mouse.click(at!.x + at!.width / 2, at!.y + at!.height / 2);
+      return;
+    }
     await b.click();
-    const ask = page.locator('.pc .btn--confirm');
+    // ⚠️ 03b v1.0.42 KQ24-2: the ask is an overlay over the Done box, in the page layer (`.pl__ask`)
+    const ask = page.locator('.pl__ask.btn--confirm');
     if (await ask.first().waitFor({ state: 'visible', timeout: 1_500 }).then(() => true, () => false)) await page.mouse.click(at!.x + at!.width / 2, at!.y + at!.height / 2);
   };
   const handTo = async (o: { order_id: string }) => {
     const dlg = page.locator('.dlg[role="dialog"]');
-    // a tap on Hand over right after Ready (KQ21-F1, UNDO_TAP_GUARD_MS) is the double tap's second: the cook taps again
+    // a tap on Hand over right after Ready (KQ21-F1) is the double tap's second: ⚠️ 03b v1.0.42 KQ24-7 it is disabled for
+    // UNDO_GUARD_MS (2.5 s, tap-rule.ts) and the click waits for it; the cook taps again if the sheet did not open
     await foot(o, 'btn--hand').click();
     if (!(await dlg.waitFor({ state: 'visible', timeout: 1_500 }).then(() => true, () => false))) await foot(o, 'btn--hand').click();
     await dlg.locator('.rcv', { hasText: PEOPLE.bilal.name }).click();
@@ -283,7 +291,8 @@ test('[03b v1.0.40 KQ23-15] the kitchen screen with 9 cards at 1920 × 1080: Sta
     await expect(byId(c2).locator('.kl__acts .btn--undo')).toBeVisible({ timeout: 10_000 });
   }, [await aimOr(page, 'card 5 Start', k(4, 'btn--start'))]);
   // K8 · a card leaves (card 2's Done passes its undo window; nobody taps), then a tap on the card after it: its slot
-  // stays empty, the grid compacts 8 s after the leave — the probes at 0, 2.5 and 5 s find card 4 where it was
+  // stays empty, ~~the grid compacts 8 s after the leave~~ (⚠️ 03b v1.0.42 KQ24-9: only Tidy compacts) — the probes at 0,
+  // 2.5 and 5 s find card 4 where it was
   const after = await aimOr(page, 'card 4 Done', byId(await id(3)).locator('.kl__acts .btn--done'));
   await row(page, 'K8 card 2 leaves → card 4 Done', async () => undefined, [after], async () => {
     await expect(byId(c2)).toHaveCount(0, { timeout: 45_000 });

@@ -2,6 +2,7 @@ import type { AlertLinkTarget } from '@pos/events';
 import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
 import { matchStaffRoute } from '../staff/shell/routes';
+import { flash, glowLength } from '../alerts/glow';
 
 // 01d v1.3 §3.13.5 (m12), test 95: on a Pass tablet on #/pass, an `order` target whose Pass card is on the screen is
 // open by definition: the tap glows that card in place, with no navigation, no order-view read and no sheet (its
@@ -34,9 +35,25 @@ export function passCardOf(target: AlertLinkTarget, root: ParentNode = document)
   return shown(root.querySelector<HTMLElement>(`article.pc[data-order="${id}"], article.pc[data-orders~="${id}"]`));
 }
 
-/** ⚠️ 03b v1.0.34 KQ19-6: the line row of an `order_line` target inside its card, if shown (scrolled to on arrival). */
+/** ⚠️ 03b v1.0.34 KQ19-6: the line row of an `order_line` target inside its card, if shown (shown on arrival, KQ24-1). */
 export function passLineOf(target: AlertLinkTarget, card: HTMLElement): HTMLElement | null {
   return target.type === 'order_line' ? card.querySelector<HTMLElement>(`.pl[data-id="${cssId(target.order_item_id)}"]`) : null;
+}
+
+/**
+ * ⚠️ 03b v1.0.42 KQ24-1 (QA24-1): THE way an alert's Open shows its line on a Pass card — the card's own lines area
+ * (`.pc__ls`, never the grid) scrolls so the line sits in its middle, and the line flashes (`pl--hit`) as long as the
+ * card's glow. Every Open path calls this (in place on #/pass, after navigating there).
+ */
+export function showPassLine(line: HTMLElement): void {
+  const list = line.closest<HTMLElement>('.pc__ls');
+  if (list !== null) {
+    const l = list.getBoundingClientRect();
+    const r = line.getBoundingClientRect();
+    list.scrollTop = Math.max(0, list.scrollTop + (r.top - l.top) - (list.clientHeight - r.height) / 2);
+  }
+  const card = line.closest<HTMLElement>('article.pc') ?? line;
+  flash(line, 'pl--hit', glowLength(card));
 }
 
 /** §3.13.6 n4: "Opened Pass card <name>", the one label of both paths (the tap in place, and #/pass?focus=). The name

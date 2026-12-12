@@ -436,9 +436,13 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
         closedSeen.current.add(frame.alert_id);
         store.onClosed(frame);
         setCloses((m) => new Map(m).set(frame.alert_id, frame));
+        // ⚠️ 01d v1.3.37 QA24-5: a closed void request leaves its line's waiting box at once (then the orders are read again)
+        if (voidShell.current !== null) pendingVoidsOf(voidShell.current).forget(frame.alert_id);
         reloadVoids();
         // ⚠️ 02b v1.0.34 QR4-1 (QA-R4 BUG-1): a closed unpaid hand-over request leaves its waiting card at once
         unpaidRef.current?.closed(frame.alert_id);
+        // ⚠️ 01d v1.3.37 QA24-5: a closed comp request leaves the line's "Waiting for approval" box at once (any device)
+        if (voidShell.current !== null) pendingCompsOf(voidShell.current).closed(frame.alert_id);
       },
     }),
     [store],
@@ -1292,6 +1296,9 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   };
   // the sheet opens only through tap() (rule 1 or rules 4 / 5): a tap's generation guard (tapGen) already stops a
   // stale tap from opening one over a newer tap's sheet, so no second counter is needed (#255 review 2)
+  // ⚠️ 01d v1.3.37 QA24-3: a sheet's close closes that request's sheet only — a late close of an earlier sheet (its
+  // "Approved" timer, a late answer) never closes the request opened since
+  const closeSheet = (alert_id: string | undefined) => setOpened((cur) => (cur === alert_id ? null : cur));
   const openSheet = (row: AlertRow | RequestView) => {
     lastOpened.current = views.find((v) => v.alert_id === row.alert_id) ?? row;
     setOpened(row.alert_id);
@@ -1983,11 +1990,11 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
             nowMs={nowMs}
             utcOffsetMs={offset}
             sheet={phone || portrait}
-            onClose={() => setOpened(null)}
+            onClose={() => closeSheet(sheetRow?.alert_id)}
             onToast={setToast}
           />
         ) : (
-          <NoticeSheet key={sheetRow.alert_id} row={sheetRow} utcOffsetMs={offset} sheet={phone || portrait} onClose={() => setOpened(null)} />
+          <NoticeSheet key={sheetRow.alert_id} row={sheetRow} utcOffsetMs={offset} sheet={phone || portrait} onClose={() => closeSheet(sheetRow?.alert_id)} />
         ))}
       {me !== null && (
         <>

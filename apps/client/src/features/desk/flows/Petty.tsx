@@ -4,6 +4,7 @@ import { Ico, Rs, Tm } from '../parts';
 import type { AdvancesToday } from '../data/types';
 import type { DrawerReason, PettyPayload } from '../data/flows-types';
 import { AskCard, Dlg, minorOfText, Reasons, SegLocal, Sheet, Waiting, WaitingFoot } from './parts';
+import { NoteField, noteNeeded, noteReady } from '../reason-note';
 
 // 05 v1.0.43 DU-19 (frames PettySheet, PettyWaiting, PettyAdvance, AdvanceSettle, DrawerOpen, CashDropSheet;
 // gen/frames_flows.py `petty_*`, `drawer`; frames_r2.py `petty_advance`, `advance_settle`; frames_more.py `drop_sheet`):
@@ -307,9 +308,14 @@ const DRAWER: Array<[DrawerReason, DeskKey]> = [
   ['other', 'drawer.r.other'],
 ];
 
-export function DrawerDialog({ busy, err, onClose, onOpen }: { busy: boolean; err: ReactNode | null; onClose: () => void; onOpen: (r: DrawerReason) => void }) {
+/**
+ * ⚠️ 05 v1.0.88 QA24-12: "Other" asks its note here (the hub refuses an open-drawer "Other" without one: §6.10) — the
+ * one rule of a reason's note (reason-note.tsx) drives the field's label and the Open button; the note goes with it.
+ */
+export function DrawerDialog({ busy, err, onClose, onOpen }: { busy: boolean; err: ReactNode | null; onClose: () => void; onOpen: (r: DrawerReason, note: string | null) => void }) {
   const [r, setR] = useState<DrawerReason | null>(null);
-  const ready = r !== null && !busy;
+  const [note, setNote] = useState('');
+  const ready = noteReady(r, note) && !busy;
   return (
     <Dlg
       title={dt('drawer.title')}
@@ -321,7 +327,7 @@ export function DrawerDialog({ busy, err, onClose, onOpen }: { busy: boolean; er
           <button type="button" className="tk-btn tk-btn--lg" onClick={onClose}>
             {dt('common.cancel')}
           </button>
-          <button type="button" className="tk-btn tk-btn--lg tk-btn--primary" {...(ready ? {} : { 'aria-disabled': true as const })} onClick={() => ready && onOpen(r!)}>
+          <button type="button" className="tk-btn tk-btn--lg tk-btn--primary" {...(ready ? {} : { 'aria-disabled': true as const })} onClick={() => ready && onOpen(r!, note.trim() === '' ? null : note.trim())}>
             <Ico n="drawer" />
             {dt('drawer.go')}
           </button>
@@ -329,6 +335,7 @@ export function DrawerDialog({ busy, err, onClose, onOpen }: { busy: boolean; er
       }
     >
       <Reasons items={DRAWER.map(([c, k]) => [c, dt(k)] as [DrawerReason, ReactNode])} sel={r} onSel={setR} />
+      {noteNeeded(r) && <NoteField needed reasonLabel={dt('drawer.r.other')} value={note} autoFocus onChange={setNote} />}
       <Err err={err} />
     </Dlg>
   );

@@ -27,3 +27,4 @@ import '../../../../../packages/ui-kit/components/staff-05-desk-qa19.css';
 import '../../../../../packages/ui-kit/components/staff-05-desk-qa22.css';
 // ⚠️ 05 v1.0.86 QA23-12: To verify — an answered row keeps its height; Not received away from Matched
 import '../../../../../packages/ui-kit/components/staff-05-desk-qa23.css';
+import '../../../../../packages/ui-kit/components/staff-05-desk-qa24.css'; // ⚠️ 05 v1.0.88 QA24-17

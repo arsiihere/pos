@@ -64,3 +64,37 @@ export function takeawaySlipReadyAt(state: TokenState, orderIds: readonly string
   if (pickupAt !== null && latestLand !== null && latestLand <= pickupAt) return pickupAt;
   return latestReady;
 }
+
+const GONE = new Set(['removed', 'voided', 'returned']);
+
+/**
+ * ⚠️ 05 v1.0.88 QA24-14 (03c v1.0.35 PQ24-14): THE "Ready now" rule of a token — every live line of `ids` is in the
+ * engine at a counter station (01a `is_counter`, "Ready at once": done at its fire, 03a LN-5). A line the engine no
+ * longer holds is not known: false; no live line: false. The receipt (`counterOnlyInvoice`), the takeaway slip and the
+ * open-orders row's `ready_now` (the counter's tile, token sheet and All orders) all read it. Memory only.
+ */
+export function counterOnlyLines(state: Pick<EngineState, 'lines'>, config: { stations: ReadonlyArray<{ station_id: string; is_counter?: boolean }> } | null, ids: Iterable<string>): boolean {
+  if (config === null) return false;
+  const counters = new Set(config.stations.filter((s) => s.is_counter === true).map((s) => s.station_id));
+  if (counters.size === 0) return false;
+  let any = false;
+  for (const id of ids) {
+    const l = state.lines[id];
+    if (l === undefined) return false;
+    if (GONE.has(l.stage)) continue;
+    if (!counters.has(l.station_id)) return false;
+    any = true;
+  }
+  return any;
+}
+
+/** ⚠️ 05 v1.0.88 QA24-14: `counterOnlyLines` over the engine lines of the given orders (an order not in the engine: false) */
+export function counterOnlyOrders(state: Pick<EngineState, 'lines' | 'orders'>, config: Parameters<typeof counterOnlyLines>[1], order_ids: readonly string[]): boolean {
+  const ids: string[] = [];
+  for (const o of order_ids) {
+    const order = state.orders[o];
+    if (order === undefined) return false;
+    ids.push(...order.line_ids);
+  }
+  return counterOnlyLines(state, config, ids);
+}

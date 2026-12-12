@@ -53,3 +53,25 @@ describe('[05 v1.0.81 QA21-11] counterOnlyInvoice', () => {
     expect(counterOnlyInvoice(state, noCounter, inv('chai'))).toBe(false);
   });
 });
+
+// ⚠️ 05 v1.0.88 QA24-14: THE "Ready now" rule (render/ready-at.ts), read by the receipt, the slip and open-orders
+describe('[05 v1.0.88 QA24-14] counterOnlyLines / counterOnlyOrders', () => {
+  it('counter lines only → true; a kitchen line, an unknown line, no live line or no config → false; a voided kitchen line does not count', async () => {
+    const { counterOnlyLines, counterOnlyOrders } = await import('../../src/print/render/ready-at');
+    const config = { stations: [{ station_id: 'K', is_counter: false }, { station_id: 'C', is_counter: true }] };
+    const state = {
+      lines: { kheer: { station_id: 'C', stage: 'added' }, karahi: { station_id: 'K', stage: 'cooking' }, voided: { station_id: 'K', stage: 'voided' } },
+      orders: { o1: { line_ids: ['kheer', 'voided'] }, o2: { line_ids: ['kheer', 'karahi'] } },
+    } as unknown as Parameters<typeof counterOnlyOrders>[0];
+    expect(counterOnlyLines(state, config, ['kheer'])).toBe(true);
+    expect(counterOnlyLines(state, config, ['kheer', 'voided'])).toBe(true);
+    expect(counterOnlyLines(state, config, ['kheer', 'karahi'])).toBe(false);
+    expect(counterOnlyLines(state, config, ['kheer', 'gone'])).toBe(false);
+    expect(counterOnlyLines(state, config, ['voided'])).toBe(false);
+    expect(counterOnlyLines(state, config, [])).toBe(false);
+    expect(counterOnlyLines(state, null, ['kheer'])).toBe(false);
+    expect(counterOnlyOrders(state, config, ['o1'])).toBe(true);
+    expect(counterOnlyOrders(state, config, ['o2'])).toBe(false);
+    expect(counterOnlyOrders(state, config, ['o1', 'missing'])).toBe(false);
+  });
+});

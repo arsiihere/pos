@@ -196,6 +196,13 @@ export interface TileFace {
 export const withYouText = (cooking: number): string =>
   cooking <= 0 ? t('dn.t.serve_now') : cooking === 1 ? t('dn.t.round_cooking') : fill(t('dn.t.rounds_cooking'), { n: String(cooking) });
 
+/** ⚠️ 02a v1.1.32 DN-97 (QA24-4): THE face's words — its state word with its values ("Paid · 3 coming"), for the floor
+ *  tile, the sheet header, the Join picker (was `t(face.word)` there: "Paid · {n} coming" unfilled) */
+export const faceText = (face: Pick<TileFace, 'word' | 'vars'>): string => (face.vars === undefined ? t(face.word) : fill(t(face.word), face.vars));
+
+/** ⚠️ 02a v1.1.32 DN-97: a With you face as one line — "With you · serve now" (the tile's word + its number), the Needs-you row */
+export const withYouRowText = (cooking: number): string => `${t('dn.st.with_you')} · ${withYouText(cooking)}`;
+
 /**
  * 02a v1.1.14 §8 DN-G3: one state word + one number, by priority. ⚠️ 02a v1.1.29 DN-86 (QA21-4): THE table state — the
  * floor tile, the table sheet's header chip and its promise box (u3-model `promiseBox`) all read this one function.
@@ -302,7 +309,7 @@ export function FloorTile({ tile, staffId, nowMs, utcOffsetMs = 0, waiting = fal
   const f = tileFace(tile, nowMs, utcOffsetMs);
   const isLate = f.kind === 'late';
   const name = tileName(tile);
-  const word = f.vars === undefined ? t(f.word) : fill(t(f.word), f.vars);
+  const word = faceText(f); // ⚠️ 02a v1.1.32 DN-97
   const number = f.number;
   const who = tileWho(tile, staffId);
   const wide = tile.joined_table_names.length > 1;
