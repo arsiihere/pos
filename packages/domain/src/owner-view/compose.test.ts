@@ -214,6 +214,26 @@ describe('[07 T30] yesterday (G-8)', () => {
   });
 });
 
+describe('[07 v0.9.3 §6.1] owner-home pool with both weekdays (G-8)', () => {
+  it('[07 T30] one pool holding today\'s and yesterday\'s weekday baselines fills both usuals, each from its own weekday', () => {
+    const yday = dayDoc({ date: '2026-12-10', id: 'YDAY', hours: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 50_000] });
+    yday.sums.leaks.discount.value_minor = 1;
+    const thursdays = ['2026-11-19', '2026-11-26', '2026-12-03'].map((date, i) => {
+      const d = dayDoc({ date, hours: [10_000 * (i + 1)] }); // 10 000, 20 000, 30 000 → mean 20 000
+      d.sums.leaks.discount.value_minor = 999_999_999; // would wreck Friday's usual if mixed in
+      return d;
+    });
+    // As the read returns it: Friday baseline + yesterday's doc + Thursday baseline, in no order (≤ 10 docs).
+    const pool = [thursdays[1]!, ...baseDocs(), yday, thursdays[0]!, thursdays[2]!];
+    const today = dayDoc({ date: FRI, id: 'TODAY', closed: false, opened_at: at(FRI, 9), bills: 1 });
+    const home = composeOwnerView(mergeOwnerDays([today]), pool, NAMES, at(FRI, 9, 10), { ...OPTS, previous_closed: yday }).home;
+    expect(home.baseline).toEqual({ weekday: 5, dates: PREV_FRIS, n: 4 });
+    expect(home.sales_usual.usual_minor).toBe(0); // 9:10 on the Fridays: nothing sold before noon
+    expect(home.leak_usual_minor).toBe(0);
+    expect(home.yesterday).toMatchObject({ business_day_id: 'YDAY', sales_minor: 50_000, usual_minor: 20_000 });
+  });
+});
+
 describe('[07 §6.3] All branches (D22)', () => {
   it('[07 §6.3] cards plus a combined total; a branch with no session; no ranking', () => {
     const a = composeOwnerView(mergeOwnerDays([dayDoc({ date: FRI })]), baseDocs(), NAMES, at(FRI, 23), OPTS).home;
