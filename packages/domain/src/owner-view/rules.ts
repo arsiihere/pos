@@ -42,7 +42,7 @@ export interface OpenBillAge {
 export function openBillAges(live: Live | null, now: number): OpenBillAge[] {
   if (live === null) return [];
   return live.open_bills.map((b) => {
-    const minutes = Math.floor((now - b.opened_at) / MIN);
+    const minutes = Math.max(0, Math.floor((now - b.opened_at) / MIN)); // 05 open-bills.ts: the same formula
     return { ...b, minutes, too_long: minutes > live.flag_minutes };
   });
 }
