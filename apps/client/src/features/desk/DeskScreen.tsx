@@ -12,7 +12,7 @@ import { DOC_CHECK_MS } from '../print/follow';
 import { methodName, OpenShiftCard, paidParts, PayCard, PayCash, PayDone, PayFrozen, PayMixed, PayPick, PayQr, PaySettled, PayShell, followReceipt, receiptStateOf, walletName, type MethodTotals, type ReceiptState } from './PayCol';
 import { createDeskKeys, KEY_LOCK_MS, SCAN_FLUSH_MS, type DeskKeyAction, type DeskMethod, type DeskPhase } from './keymap';
 import { clockText, majorOf, minorOf, mmss, money } from './format';
-import { searchGiveBacks, bestMatch, billPaidMinor, cardModes, refundedInFull, dueAt, groupRows, hubSearchQ, modeOf, openSplit, paidBillMinor, receiptSplit, receiptsOf, receiptsWithLeft, paidOn, referenceOk, searchRows, stableOrder, summaryOf, walletModes } from './model';
+import { searchGiveBacks, bestMatch, billPaidMinor, cardModes, refundedInFull, dueAt, groupRows, rushCount, toPayCount, toPayRows, hubSearchQ, modeOf, openSplit, paidBillMinor, receiptSplit, receiptsOf, receiptsWithLeft, paidOn, referenceOk, searchRows, stableOrder, summaryOf, walletModes } from './model';
 import type { DeskBill, DeskData, DeskRow, DeskShift, DeskShow, PaymentModeRow } from './data/types';
 import type { HubResult } from '../../api/hub-admin';
 import { THANKS_MS } from '../staff/orders/customer-display/channel';
@@ -563,11 +563,12 @@ export function DeskScreen(p: DeskScreenProps) {
   // right after sign-in); a failed first read still says offline
   const offline = read === 'offline' || (!p.online && read !== 'loading');
   const groups = useMemo(() => groupRows(rows), [rows]);
-  const waitingCount = groups.asked.length + groups.manager.length + groups.yesterday.length;
+  // ⚠️ 05 v1.0.90 QA25-10: the ONE To pay count (the rail's chip, the Cash desk tab badge)
+  const waitingCount = toPayCount(groups);
   useEffect(() => {
     p.onCount?.(waitingCount);
   }, [waitingCount, p.onCount]);
-  const rush = p.rush === true || groups.asked.length >= 12;
+  const rush = p.rush === true || rushCount(groups) >= 12; // ⚠️ 05 v1.0.90 QA25-10: asked bills only
 
   const search = useMemo(() => (q === '' ? null : { q, ...searchRows(rows, q) }), [q, rows]);
   const giveBackShown = useMemo(() => searchGiveBacks(giveBacks, q), [giveBacks, q]);
@@ -1665,7 +1666,7 @@ export function DeskScreen(p: DeskScreenProps) {
   // a bill another counter is paying right now (its live pay hold): it takes the next free one. A bill opened by hand
   // still opens (the "Sana is paying this" notice); only the pick skips it.
   const heldElsewhere = (h: DeskRow['hold']): boolean => h != null && !isMine(h) && p.now() <= h.last_seen + HOLD_TTL_MS;
-  const waitingRows = (): DeskRow[] => [...groups.asked, ...groups.manager, ...groups.yesterday].filter((r) => rowKey(r) !== selKey);
+  const waitingRows = (): DeskRow[] => toPayRows(groups).filter((r) => rowKey(r) !== selKey);
   const nextRow = (skip: ReadonlySet<string> = new Set()): DeskRow | null => waitingRows().find((r) => !skip.has(rowKey(r)) && !heldElsewhere(r.hold)) ?? null;
   /** every waiting bill is being paid at another counter (nothing free to pick) */
   const allHeldElsewhere = (): boolean => nextRow() === null && waitingRows().some((r) => heldElsewhere(r.hold));
@@ -1931,7 +1932,7 @@ export function DeskScreen(p: DeskScreenProps) {
       if (!r.ok) return null;
       void loadRows();
       const g = groupRows(r.data.bills);
-      return [...g.asked, ...g.manager, ...g.yesterday].find((x) => !skip.has(rowKey(x)) && !heldElsewhere(x.hold)) ?? null;
+      return toPayRows(g).find((x) => !skip.has(rowKey(x)) && !heldElsewhere(x.hold)) ?? null;
     };
     const pick = async (): Promise<void> => {
       let n = nextRow(skip);

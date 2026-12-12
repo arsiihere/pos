@@ -4989,6 +4989,9 @@ export const en = {
   // ---- end L-CLIENT-6b ----
   // ---- 05 v1.0.45 DESK-UI round 2 (DU-37) ----
   'billing.desk.returned_units': '{n} returned',
+  'billing.desk.returned_all': 'returned', // ⚠️ 05 v1.0.90 QA25-9: every unit / share came back — no count
+  'billing.desk.returned_shares': '{n} of {m} shares returned', // ⚠️ 05 v1.0.90 QA25-9: a line billed on several receipts
+  'billing.desk.pay_later_making': 'Pay later · being made', // ⚠️ 05 v1.0.90 QA25-10: an unpaid takeaway whose food is not ready
   // ---- 05 v1.0.47 DESK QA round 1 (QA-20 – QA-29, lane-05/qa1-client-desk) ----
   'billing.desk.take_wallets': 'Wallets · my shift',
   'billing.desk.take_to_verify': '{amount} to verify ({n})',

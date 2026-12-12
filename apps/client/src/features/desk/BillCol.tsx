@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { dt, DtText, type DeskKey } from './i18n';
 import { Chip, Ico, Kbd, Money, Num, off, Tm } from './parts';
 import { IdBadge, RowTitle, TYPE_ICON } from './Rail';
-import { itemCount, receiptsOf, summaryOf, unitsLeft, type DeskSplit } from './model';
+import { itemCount, receiptsOf, returnedText, summaryOf, unitsLeft, type DeskSplit } from './model';
 import { optionLines, type BillSummary } from '@pos/domain';
 import { money } from './format';
 import { groupBillLines } from '../billing/parts';
@@ -185,7 +185,8 @@ export function BillCol(p: BillColProps) {
                 )}
                 {l.added_after_close && <Chip tone="info">{dt('bill.tag.new')}</Chip>}
                 {/* ⚠️ 05 v1.0.45 DU-37 (05 v1.0.44 DB-42): a returned line keeps its invoiced price; the returned units beside it */}
-                {returned && <Chip tone="warn" icon="undo">{fill(i18n('billing.desk.returned_units'), { n: String(parts.reduce((a, x) => a + (x.returned_units ?? 0), 0)) })}</Chip>}
+                {/* ⚠️ 05 v1.0.90 QA25-9: one text with the struck rule — "returned" when every share came back */}
+                {returned && <Chip tone="warn" icon="undo">{returnedText(rcs, parts)}</Chip>}
                 {/* ⚠️ 05 v1.0.69 DQ2-1: every plain option under the line, by name only (the papers' text, domain optionLines) */}
                 {(l.options ?? []).length > 0 && (
                   <span className="dk-ln__opts">

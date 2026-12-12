@@ -2439,6 +2439,9 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'billing.sc.reason.other': 'دیگر',
   // ---- 05 v1.0.45 DESK-UI round 2 (DU-37; draft Urdu, docs/plans/05-urdu-todo.md) ----
   'billing.desk.returned_units': '{n} واپس',
+  'billing.desk.returned_all': 'واپس', // ⚠️ 05 v1.0.90 QA25-9
+  'billing.desk.returned_shares': '{m} میں سے {n} حصے واپس', // ⚠️ 05 v1.0.90 QA25-9
+  'billing.desk.pay_later_making': 'بعد میں ادائیگی · تیار ہو رہا ہے', // ⚠️ 05 v1.0.90 QA25-10
   // ---- 05 v1.0.47 DESK QA round 1 (QA-20 – QA-29; draft Urdu, docs/plans/05-urdu-todo.md) ----
   'billing.desk.take_wallets': 'والٹ · میری شفٹ',
   'billing.desk.take_to_verify': '{amount} چیک کرنا باقی ({n})',

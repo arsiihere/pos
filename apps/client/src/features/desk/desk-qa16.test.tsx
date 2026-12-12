@@ -103,7 +103,9 @@ describe('[05 v1.0.74 QA16-6] Next bill never lands on a bill another counter is
 
 // QA16-22 MINOR: takeaway tokens were listed under "STILL EATING · NO BILL ASKED"
 describe('[05 v1.0.74 QA16-22] a takeaway token not asked yet is never under "Still eating · no bill asked"', () => {
-  it('the token sits under "Takeaway · being made"; the tables still eating under "Still eating"', async () => {
+  // ⚠️ 05 v1.0.90 QA25-10 (lead ruling): the token is To pay ("Waiting to pay", marked "Pay later · being made") — never
+  // under "Still eating"; the "Takeaway · being made" heading is gone
+  it('the token sits under "Waiting to pay", marked "Pay later · being made"; the tables still eating under "Still eating"', async () => {
     const data = createFixtureDesk({ now: NOW });
     for (const b of data.internals().bills.values()) if (data.internals().rowOf(b).identifier === '50') b.asked_at = null;
     m.render(<DeskScreen data={data} online dayOpen now={() => clock} utcOffsetMs={PKT} drawerName="Counter 1" />);
@@ -115,7 +117,8 @@ describe('[05 v1.0.74 QA16-22] a takeaway token not asked yet is never under "St
       if (el.classList.contains('tk-sec')) head = el.textContent ?? '';
       else under.set(el.querySelector('.dk-id')?.textContent ?? '', head);
     }
-    expect(under.get('50')).toMatch(/^Takeaway · being made/);
+    expect(under.get('50')).toMatch(/^Waiting to pay/);
+    expect($$('.dk-row').find((r) => r.querySelector('.dk-id')?.textContent === '50')!.textContent).toContain('Pay later · being made');
     for (const [id, h] of under) if (/Still eating/.test(h)) expect(id, `${id} under Still eating`).toMatch(/^(T|F)/);
   });
 });

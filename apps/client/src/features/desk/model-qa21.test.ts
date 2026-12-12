@@ -11,9 +11,10 @@ const row = (id: string, o: Partial<DeskRow>) =>
 describe('[05 v1.0.81 QA21-3] an approved unpaid hand-over in Waiting to pay', () => {
   it('is counted in To pay and stands first, before bills asked earlier', () => {
     const g = groupRows([row('#2', { asked_at: 100 }), row('#4', { asked_at: 500, unpaid_handover: true, who_name: 'Hamza' }), row('#6', {})]);
-    expect(g.asked.map((r) => r.identifier)).toEqual(['#4', '#2']);
-    expect(g.eating.map((r) => r.identifier)).toEqual(['#6']);
-    expect(toPayCount(g)).toBe(2);
+    // ⚠️ 05 v1.0.90 QA25-10 (lead ruling): the token still being made (#6, pay later) is To pay too, after the asked ones
+    expect(g.asked.map((r) => r.identifier)).toEqual(['#4', '#2', '#6']);
+    expect(g.eating.map((r) => r.identifier)).toEqual([]);
+    expect(toPayCount(g)).toBe(3);
   });
   it('"Hamza" (any case, the first letters too) finds the row that shows the name; "4" still finds it; a digit never matches a name', () => {
     const rows = [row('#4', { asked_at: 500, unpaid_handover: true, who_name: 'Hamza Ali' }), row('#5', { who_name: 'Sana' })];
