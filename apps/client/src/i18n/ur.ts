@@ -1506,6 +1506,9 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'print_queue.empty': 'کچھ انتظار میں نہیں',
   'admin.pr.queue_empty': 'کچھ انتظار میں نہیں',
   'admin.pr.output_released': 'کوئی پرنٹر نہیں — آرکائیو پر چھوڑ دیا',
+  // 07 §8: the /admin/owner/ page
+  'admin.nav_owner_view': 'مالک کا منظر',
+  'admin.owner.back': 'ہب ایڈمن',
   // ---- lane K (03b client) ----
   // ---- lane P (03b client) ----
   // P2 (from PassUrdu; pass.empty_sub is in docs/design/handoff/03b/urdu-todo.md, lane P)

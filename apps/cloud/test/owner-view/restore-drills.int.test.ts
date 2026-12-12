@@ -292,8 +292,9 @@ describe('[07 §8, §6.1, §6.3] owner screen adapters against the real routes',
       expect(newest.home, `${where} home(null)`).toMatchObject({ open: true, money: { sales_minor: 2_500 } });
       const day = ok(r.closed);
       expect(!day.building && day.home, `${where} home(closed)`).toMatchObject({ open: false, money: { sales_minor: 1_000 } });
-      expect(ok(r.sales), `${where} sales`).toMatchObject({ money: { sales_minor: 3_500 } });
-      expect(ok(r.leaks), `${where} leaks`).toBeTypeOf('object');
+      // owner-sales / owner-leaks parse to { building, view } (the adapters' OwnerRangeRead)
+      expect(ok(r.sales), `${where} sales`).toMatchObject({ building: false, view: { money: { sales_minor: 3_500 } } });
+      expect(ok(r.leaks), `${where} leaks`).toMatchObject({ building: false, view: { kinds: expect.any(Array), baselines: [{ business_date: date }] } });
     }
     // R5: the screens get the same figures from either adapter (as_of aside)
     expect(withoutAsOf(c.sales)).toEqual(withoutAsOf(h.sales));

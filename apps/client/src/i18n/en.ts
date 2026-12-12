@@ -3186,6 +3186,9 @@ export const en = {
   'printers.no_admins': 'No one here can set up printers',
   'printers.test_in_use': 'The printer is busy printing tickets. Try again in a moment.',
   // hub admin Fiscal shell (05 row H-2; the page body is task 31a's)
+  // 07 §8 (handoff strings-table): the /admin/owner/ page
+  'admin.nav_owner_view': 'Owner view',
+  'admin.owner.back': 'Hub admin',
   'fiscal.title': 'Fiscal',
   'fiscal.sign_in': 'Sign in to manage fiscal settings',
   'fiscal.no_admins': 'No one here can manage fiscal settings',
