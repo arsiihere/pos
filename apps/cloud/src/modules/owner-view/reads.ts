@@ -1,5 +1,7 @@
 import {
+  branchCard,
   cloudComposeNow,
+  composeBranches,
   composeOwnerView,
   currencyExponent,
   DomainError,
@@ -25,6 +27,8 @@ import { visibleOwnerDaysSql } from './visibility.js';
 // `home`  1. the session (or the newest), the previous visible closed session (G-8) and the pool both weekdays'
 //            baselines are picked from, one statement   2. the branch's sync facts + hub_last_seen_at + currency
 // `sales`, `leaks`  1. the range's visible docs + per weekday the newest dates ≤ to (baselines)   2. as home's
+// `branches`  1. every allowed branch's visible docs on the date (default: the newest visible date) + its ≤ 4 earlier
+//                same-weekday dates   2. every allowed branch's sync facts + currency, by name (the card order; no ranking)
 //
 // Names: the docs' own (compose unions them, newest wins); the cloud adds no config names (no extra statement).
 // `now` (N-4): last_hub_time + (cloud now − last_push_at), hub-clock time as on the hub.
@@ -42,6 +46,7 @@ const DaysQuery = z.object({ branch_id: BranchId });
 const HomeQuery = z.object({ branch_id: BranchId, business_day_id: z.string().min(1).optional() });
 const DateKey = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const RangeQuery = z.object({ branch_id: BranchId, from: DateKey, to: DateKey });
+const BranchesQuery = z.object({ business_date: DateKey.optional() });
 /** §6.3: a range read covers at most 31 dates. */
 export const OWNER_RANGE_DATES_MAX = 31;
 /** §3.6 OQ-4: compose picks ≤ 4 earlier same-weekday dates per date. */
@@ -132,7 +137,7 @@ interface DocRow {
   earlier_hub: boolean;
 }
 
-const earlierOf = (rows: readonly DocRow[]): string[] => [...new Set(rows.filter((r) => r.earlier_hub).map((r) => r.business_day_id))];
+const earlierOf = (rows: ReadonlyArray<{ business_day_id: string; earlier_hub: boolean }>): string[] => [...new Set(rows.filter((r) => r.earlier_hub).map((r) => r.business_day_id))];
 
 // ---- home -----------------------------------------------------------------------------------------------------------------
 
@@ -217,6 +222,60 @@ export async function ownerRange(
   })[part];
 }
 
+// ---- branches (D22) ----------------------------------------------------------------------------------------------------
+
+/** Statement 1: the date row (always one), then per allowed branch its docs on the date and its ≤ 4 earlier same-weekday dates. */
+export const OWNER_BRANCHES_SQL = `
+WITH v AS MATERIALIZED ${visibleOwnerDaysSql()},
+  d AS (SELECT COALESCE($3::text, (SELECT MAX(business_date) FROM v)) AS date),
+  ranked AS (SELECT v.branch_id, v.business_day_id,
+                    DENSE_RANK() OVER (PARTITION BY v.branch_id ORDER BY v.business_date DESC) AS r
+               FROM v, d
+              WHERE v.business_date < d.date AND extract(dow FROM v.business_date::date) = extract(dow FROM d.date::date))
+SELECT 'date' AS role, d.date, NULL::text AS branch_id, NULL::text AS business_day_id, NULL::jsonb AS doc, NULL::boolean AS earlier_hub FROM d
+UNION ALL
+SELECT 'target', d.date, v.branch_id, v.business_day_id, v.doc, v.earlier_hub FROM v, d WHERE v.business_date = d.date
+UNION ALL
+SELECT 'pool', d.date, v.branch_id, v.business_day_id, v.doc, v.earlier_hub
+  FROM ranked r JOIN v ON v.branch_id = r.branch_id AND v.business_day_id = r.business_day_id, d
+ WHERE r.r <= ${BASELINE_DATES}`;
+
+interface BranchDocRow {
+  role: 'date' | 'target' | 'pool';
+  date: string | null;
+  branch_id: string;
+  business_day_id: string;
+  doc: OwnerDayAnyVersion;
+  earlier_hub: boolean;
+}
+
+const weekdayOf = (date: string): number => new Date(`${date}T00:00:00Z`).getUTCDay();
+
+export async function ownerBranches(deps: OwnerReadDeps, tenant: TenantContext, businessDate: string | undefined): Promise<unknown> {
+  // Only the token's allowed branches are read ($2): there is no branch parameter to check (C2 holds by construction).
+  const repo = new TenantScopedRepository(tenant, deps.pool);
+  const rows = await repo.query<BranchDocRow>(OWNER_BRANCHES_SQL, [businessDate ?? null]);
+  const syncs = await repo.query<SyncRow>(OWNER_SYNC_SQL(false), []);
+  const cloudNow = deps.clock.branchNow();
+  // no doc on any allowed branch and no date asked: the cloud's UTC date (every card empty)
+  const date = rows.find((r) => r.role === 'date')?.date ?? new Date(cloudNow).toISOString().slice(0, 10);
+  const cards = syncs.map((sync) => {
+    const mine = rows.filter((r) => r.role !== 'date' && r.branch_id === sync.branch_id);
+    const day = mine.filter((r) => r.role === 'target').map((r) => r.doc);
+    if (day.length === 0) return branchCard(sync.branch_id, date, null, weekdayOf(date));
+    const ctx = composeContext(sync, cloudNow);
+    const home = composeOwnerView(
+      mergeOwnerDays(day),
+      mine.filter((r) => r.role === 'pool').map((r) => r.doc),
+      NO_NAMES,
+      ctx.now,
+      { earlier_hub: earlierOf(mine), minor_per_unit: ctx.minor_per_unit, sync: ctx.sync },
+    ).home;
+    return branchCard(sync.branch_id, date, home, weekdayOf(date));
+  });
+  return composeBranches(date, cards);
+}
+
 export function registerOwnerViewReads(app: FastifyInstance, deps: OwnerReadDeps): void {
   const routes = app.withTypeProvider<ZodTypeProvider>();
   routes.get('/v1/admin/owner-view/days', { config: { tenantScope: 'jwt' }, schema: { querystring: DaysQuery } }, async (request) => {
@@ -226,6 +285,10 @@ export function registerOwnerViewReads(app: FastifyInstance, deps: OwnerReadDeps
   routes.get('/v1/admin/owner-view/home', { config: { tenantScope: 'jwt' }, schema: { querystring: HomeQuery } }, async (request) => {
     deps.testHooks?.handlerStart?.('GET /v1/admin/owner-view/home');
     return { data: await ownerHome(deps, tenantOf(request.tenant), request.query.branch_id, request.query.business_day_id) };
+  });
+  routes.get('/v1/admin/owner-view/branches', { config: { tenantScope: 'jwt' }, schema: { querystring: BranchesQuery } }, async (request) => {
+    deps.testHooks?.handlerStart?.('GET /v1/admin/owner-view/branches');
+    return { data: await ownerBranches(deps, tenantOf(request.tenant), request.query.business_date) };
   });
   for (const part of ['sales', 'leaks'] as const) {
     routes.get(`/v1/admin/owner-view/${part}`, { config: { tenantScope: 'jwt' }, schema: { querystring: RangeQuery } }, async (request) => {

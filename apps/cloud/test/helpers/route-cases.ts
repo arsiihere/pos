@@ -47,6 +47,7 @@ export const ROUTE_CASES: Record<string, (ids: BIds) => { url: string; payload?:
   }),
   'POST /v1/sync/owner-days/reset': () => ({ url: '/v1/sync/owner-days/reset' }), // 07 §6.2: no body, no content type
   // 07 §6.3: tenant B's branch → 404 BRANCH_NOT_FOUND before any statement
+  'GET /v1/admin/owner-view/branches': () => ({ url: '/v1/admin/owner-view/branches' }), // the token's own branches only
   'GET /v1/admin/owner-view/days': (ids) => ({ url: `/v1/admin/owner-view/days?branch_id=${ids.branchId}` }),
   'GET /v1/admin/owner-view/home': (ids) => ({ url: `/v1/admin/owner-view/home?branch_id=${ids.branchId}` }),
   'GET /v1/admin/owner-view/sales': (ids) => ({ url: `/v1/admin/owner-view/sales?branch_id=${ids.branchId}&from=2026-12-01&to=2026-12-02` }),
