@@ -1,5 +1,6 @@
 // 07 v0.9.3 §7.2 step 3, §6.2, §5.4 (C-12, C-13, R3-M-7), T18b: the three restore drills, a real hub against the real
 // cloud over HTTP (the hub's own httpOwnerSyncClient, its worker ticks and reset).
+// T20 end to end (R5): after a push, the hub's owner-home and the cloud's home give the same output for one session.
 //
 // A restore is modelled as the hub really has one: a second test hub replays the first hub's commands up to the backup
 // point. Test hubs take ids from a counter and run on a fixed clock, so the replay produces the same events, the same
@@ -13,7 +14,7 @@ import { httpOwnerSyncClient, type OwnerPushResult, type OwnerResetResult, type 
 import { ownerSync } from '../../../hub/src/owner-view/sync';
 import { ownerWorker } from '../../../hub/src/owner-view/worker';
 import { branchConfig, swapBranchConfig } from '../../../hub/src/sync/branch-config-holder';
-import type { TestHub } from '../../../hub/test/helpers/test-hub';
+import { openSession, pairDevice, type TestHub } from '../../../hub/test/helpers/test-hub';
 import { closeDay, closeShift, openDay, openShift, sale, sessionId, STAFF, startOwnerHub } from '../../../hub/test/owner-view/fixtures';
 import { restaurantFixture, type RestaurantFixture } from '../helpers/restaurant';
 import { createTestCloud, type TestCloud } from '../helpers/test-cloud';
@@ -202,4 +203,43 @@ describe('[07 T18b] restore drills (hub ↔ cloud)', () => {
     expect(syncState(hub2)).toEqual({ generation: 1, status: 'reset_required' }); // the banner
     expect((await visible()).map((v) => [v.business_day_id, v.generation])).toEqual([[s1, 1]]); // the cloud kept the old hub's copy
   });
+
+  it('[T20, R5] after a push, the hub owner-home and the cloud home give the same output for the same session (as_of aside)', async () => {
+    const hub = await ownerHub(real());
+    openShift(hub, 'SH1');
+    sale(hub, 'B1', 1_000, { shift: 'SH1' });
+    closeShift(hub, 'SH1');
+    const closed = sessionId(hub);
+    await closeDay(hub);
+    await openDay(hub);
+    openShift(hub, 'SH2');
+    sale(hub, 'B2', 2_500, { shift: 'SH2' });
+    const open = sessionId(hub);
+    await drain(hub);
+    const device = pairDevice(hub, { type: 'tablet' });
+    const session = openSession(hub, { kind: 'admin', staffId: STAFF.manager, deviceId: device.deviceId });
+    const hubHome = async (id: string) => {
+      const r = await hub.app.inject({ method: 'GET', url: `/admin/queries/owner-home?business_day_id=${id}`, headers: { authorization: `Bearer ${device.token}`, 'x-admin-session': session.token } });
+      expect(r.statusCode).toBe(200);
+      return (r.json() as { data: unknown }).data;
+    };
+    const cloudHome = async (id: string) => {
+      const r = await cloud.app.inject({ method: 'GET', url: `/v1/admin/owner-view/home?branch_id=${f.branches[0]}&business_day_id=${id}`, headers: { authorization: `Bearer ${f.token}` } });
+      expect(r.statusCode).toBe(200);
+      return (r.json() as { data: unknown }).data;
+    };
+    for (const id of [closed, open]) {
+      const [h, c] = [await hubHome(id), await cloudHome(id)];
+      expect(h).toMatchObject({ money: { sales_minor: id === open ? 2_500 : 1_000 }, open: id === open });
+      expect(withoutAsOf(c)).toEqual(withoutAsOf(h));
+    }
+  });
 });
+
+/** T20: `as_of` (hub built_at / cloud as_of) is the one field the two reads may differ on. `now` matches because the
+ *  hub and cloud test clocks start at the same instant. */
+function withoutAsOf(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(withoutAsOf);
+  if (typeof v !== 'object' || v === null) return v;
+  return Object.fromEntries(Object.entries(v).filter(([k]) => k !== 'as_of').map(([k, x]) => [k, withoutAsOf(x)]));
+}
