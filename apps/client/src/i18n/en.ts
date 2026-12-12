@@ -2395,6 +2395,9 @@ export const en = {
   'stage.served_closed': 'Served · closed',
   'stage.refunded': 'Refunded', // ⚠️ 02b v1.0.58 DN-B78 (QA22-1)
   'stage.not_tracked': 'Not tracked',
+  'stage.with_you': 'With you', // ⚠️ 02a v1.1.33 DN-103 (QA25T-16)
+  'stage.at_pass': 'Ready at the Pass', // ⚠️ 02a v1.1.33 DN-103
+  'stage.counter_ready': 'Counter ready', // ⚠️ 02a v1.1.33 DN-103
   'stage.counter_served': 'From the counter · Served',
   'stage.no_kitchen': 'No kitchen — serve when ready',
   'stage.weight_pending': 'Weight pending',

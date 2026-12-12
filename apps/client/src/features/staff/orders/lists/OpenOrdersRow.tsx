@@ -118,11 +118,15 @@ export function OpenOrdersRow({ order: o, facts, utcOffsetMs, onOpen }: OpenOrde
           {!dineIn && o.has_phone && <Glyph d={PHONE} />}
         </small>
       </span>
+      {/* ⚠️ 02a v1.1.33 DN-103 (QA25T-16): a dine-in row's lines are read on its table sheet (the chip there reads the
+          hand-over first, `lineChip`) — "Not tracked" only for a row with no live line (was: every dine-in row) */}
       {dineIn ? (
-        <span className="stg c-mute">
-          <Ico name="eye" />
-          {t('stage.not_tracked')}
-        </span>
+        o.ready.m === 0 ? (
+          <span className="stg c-mute">
+            <Ico name="eye" />
+            {t('stage.not_tracked')}
+          </span>
+        ) : null
       ) : (
         <span className={`stg ${ready ? 'c-ok' : 'c-mute'}`}>
           <Ico name={ready ? 'checkc' : 'clock'} />

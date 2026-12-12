@@ -28,7 +28,7 @@ import { allServed, QueuedRound, Round } from './Round';
 import { ZoneUndo } from './ZoneUndo';
 import { groupParts } from '../view/parts';
 import { paidState } from '../../tables/paid-state';
-import { preTicked } from '../../tables/sheet/u3-model';
+import { preTicked, serveWhere } from '../../tables/sheet/u3-model';
 
 // 02b v1.0.11 §8 Table view, Zone items, Late cards (02-S06 TableView*, ZoneUndo*, 02b-C04): the orders part of 02a's
 // table sheet for one seating — late cards on top (O18 / Q-10), then "Orders · n orders · Rs total · + n to weigh",
@@ -341,6 +341,8 @@ export const OrdersPart = ({ seating_id, table_ids, primary_table_id, mine, onRo
           forceOpen={forced === o.order_id}
           paidEarlier={paidEarlier.has(o.order_id)}
           refunded={refundedHere}
+          // ⚠️ 02a v1.1.33 DN-103 (QA25T-16): the chip reads the hand-over first (`serveWhere`, the ready box's function)
+          placeOf={(l) => (serveTile?.handed_item_ids === undefined ? null : serveWhere(l, serveTile))}
           // ⚠️ 02b v1.0.38 S6b: Send on a held round (queued like any command; the frame re-reads the rounds)
           onSendHeld={(order_id) => void shell.enqueue('SendHeldOrder', { order_id }, { label: `${t(o.held_after === 'karahi' ? 'dn.held.send_naan' : 'dn.held.send_now')} · ${fill(t('order.round'), { n: String(numberOf.get(order_id) ?? 0) })}` }).then(() => reread())}
         />

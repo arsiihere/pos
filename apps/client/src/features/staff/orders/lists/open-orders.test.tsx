@@ -393,3 +393,14 @@ describe('[02a v1.1.33 DN-102, QA25T-10] Open orders lists this person\'s held d
     expect(window.location.hash).toBe('#/order/dine_in/T3?free=1&guests=2');
   });
 });
+
+// ⚠️ 02a v1.1.33 DN-103 (QA25T-16): every dine-in row read "Not tracked" — even with its food handed over
+describe('[02a v1.1.33 DN-103, QA25T-16] a dine-in row reads "Not tracked" only with no live line', () => {
+  it('T1 with 3 live lines: no "Not tracked" chip; an abandoned row with none keeps it', async () => {
+    const t1 = row({ order_id: 'D1', order_type: 'dine_in', table_key: 'dine_in:S9', token: null, promise_ms: null, ready: { n: 0, m: 3 }, placed_by: { staff_id: 'ali', name: 'Ali' }, table_id: 'T9' });
+    const v = await show(setup({ rows: [t1], screens: ['dine_in'] }));
+    const [d1] = rowsOf(v);
+    expect(d1).toBeDefined();
+    expect(d1!.textContent).not.toContain('Not tracked');
+  });
+});

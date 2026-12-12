@@ -9,7 +9,7 @@ import type { SeatingLine, SeatingOrder, SubmitOrderPayload } from '../contracts
 import { MONEY_DIR, money } from '../money';
 import { cartLineMoney, configUnits, type CartLine } from '../order-screen/cart';
 import { LineRow } from '../view/LineRow';
-import { isReady, isServed, roundInFlight, roundServedCounts } from '../view/stage';
+import { isReady, isServed, roundInFlight, roundServedCounts, type LinePlace } from '../view/stage';
 import { isPaidSent } from './held-paid';
 
 // 02b v1.0.11 §8 Table view (02-S06 TableView, TableViewOffline; E2-ADD AC4; #36): one round = one order, headed by
@@ -38,6 +38,8 @@ export interface RoundProps {
   paidEarlier?: boolean;
   /** ⚠️ 02b v1.0.56 DN-B77 (QA21-30): the seating was refunded in full — a round its return closed reads "Refunded" */
   refunded?: boolean;
+  /** ⚠️ 02a v1.1.33 DN-103 (QA25T-16): a line's place (handed over, the counter's, at the Pass); absent = the stage alone */
+  placeOf?: (line: SeatingLine) => LinePlace;
 }
 
 /** Parents first, each followed by its option children / deal parts, in the hub's order. */
@@ -70,7 +72,7 @@ export const noEta = (order: SeatingOrder): boolean => {
 /** ⚠️ 02b v1.0.49 DN-B56 (QA15-4): a held round the counter removed at pay (05 QA14-12): nothing of it is left */
 export const removedHeld = (order: SeatingOrder): boolean => (order.held_removed ?? 0) > 0 && !order.lines.some((l) => l.live_units > 0);
 
-export function Round({ order, n, utcOffsetMs, selected, onSelect, controls, below, forceOpen = false, onSendHeld, nowMs, paidEarlier = false, refunded = false }: RoundProps) {
+export function Round({ order, n, utcOffsetMs, selected, onSelect, controls, below, forceOpen = false, onSendHeld, nowMs, paidEarlier = false, refunded = false, placeOf }: RoundProps) {
   // ⚠️ 02b v1.0.45 DN-B38 (QA2 D2-7 / D2-8): the hub's held_after says this held round is the naan chained after a karahi
   // round — "Held · after karahi" / Send naan; any other held round reads "Held" / Send now (the 60 s guess is gone)
   const afterKarahi = order.held_after === 'karahi';
@@ -196,6 +198,7 @@ export function Round({ order, n, utcOffsetMs, selected, onSelect, controls, bel
             onSelect={onSelect}
             below={below(line)}
             held={order.held === true && !order.billed && !removedHeld(order) ? (afterKarahi ? 'after' : 'held') : null}
+            place={placeOf?.(line) ?? null}
           >
             {controls(line)}
           </LineRow>

@@ -3471,6 +3471,9 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'stage.refunded': 'رقم واپس', // ⚠️ 02b v1.0.58 DN-B78 (QA22-1)
   'stage.served': 'پیش · {time}',
   'stage.not_tracked': 'ٹریک نہیں ہوتا',
+  'stage.with_you': 'آپ کے پاس', // ⚠️ 02a v1.1.33 DN-103 (QA25T-16)
+  'stage.at_pass': 'پاس پر تیار', // ⚠️ 02a v1.1.33 DN-103
+  'stage.counter_ready': 'کاؤنٹر پر تیار', // ⚠️ 02a v1.1.33 DN-103
   'stage.no_kitchen': 'کچن نہیں — تیار ہو تو پیش کریں',
   'stage.badge.replacement': 'متبادل',
   'compit.badge': 'دوبارہ بھیجا · مفت کا پوچھے گا',

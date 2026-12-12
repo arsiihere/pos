@@ -5,7 +5,7 @@ import type { LineView, SeatingLine } from '../contracts';
 import { MONEY_DIR, money } from '../money';
 import { useLinePendingVoid } from '../../../voids/pending';
 import { VIco } from '../../../voids/icons';
-import { isServedToGuest, isWeightPending, lineBadges, lineStage, optionsText, stageText, type HeldRound } from './stage';
+import { isServedToGuest, isWeightPending, lineBadges, lineChip, optionsText, stageText, type HeldRound, type LinePlace } from './stage';
 
 // 02b v1.0.11 §8 Table view (frames TableView, OrderView, Stages): one order line `.ol` — units, name, the plain
 // options line (Q-7), the kitchen note in quotes, the stage pill, badges, the billed amount. A selected line opens its
@@ -24,6 +24,8 @@ export interface LineRowProps {
   below?: ReactNode;
   /** ⚠️ 02a v1.1.15 DN-22 (QA D1-31): the line's round is held ("Held", not "Later") */
   held?: HeldRound;
+  /** ⚠️ 02a v1.1.33 DN-103 (QA25T-16): the line's place (handed over / counter / at the Pass): the chip reads it first */
+  place?: LinePlace;
 }
 
 const hasStage = (line: SeatingLine | LineView): line is SeatingLine => 'stage' in line;
@@ -34,12 +36,12 @@ export function weightText(quantity: number, unit: 'g' | 'ml'): string {
   return `${whole.toLocaleString('en-US', { maximumFractionDigits: 3 })} ${unit === 'g' ? t('quantity.kg') : t('line.unit_l')}`;
 }
 
-export function LineRow({ line, mode, utcOffsetMs, selected = false, onSelect, children, below, held = null }: LineRowProps) {
+export function LineRow({ line, mode, utcOffsetMs, selected = false, onSelect, children, below, held = null, place = null }: LineRowProps) {
   const child = line.line_kind === 'option_child' || line.line_kind === 'deal_part';
   const struck = line.live_units === 0;
   const units = struck ? line.units : line.live_units;
   const weighed = line.sale_unit !== 'piece';
-  const stage = mode === 'stages' && hasStage(line) ? lineStage(line, held) : null;
+  const stage = mode === 'stages' && hasStage(line) ? lineChip(line, place, held) : null;
   const options = optionsText(line);
   // ⚠️ 02b v1.0.45 DN-B48 (QA2 D2-26): the sub-lines in order — options, the note as “<bdi>…</bdi>” (never a dir=auto
   // string: an Urdu tail would flip its quotes), the weight
