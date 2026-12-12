@@ -1,0 +1,117 @@
+import { branchCard, cloudComposeNow, composeBranches, composeOwnerView, mergeOwnerDays, type OwnerDay, type OwnerNames, type OwnerSyncFacts } from '@pos/domain';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { pgCounter } from '../helpers/pg-counter';
+import { restaurantFixture, type RestaurantFixture } from '../helpers/restaurant';
+import { ROUTE_CASES } from '../helpers/route-cases';
+import { createTestCloud, type TestCloud } from '../helpers/test-cloud';
+import { clearOwnerView, doc, setSync, store } from './reads-helpers';
+
+// 07 v0.9.3 §6.3 (D22), T19, T22: GET /v1/admin/owner-view/branches — one card per allowed branch (Sales vs usual, total
+// leakage, Needs-your-eye count, Not live) plus a combined total; no ranking. Statement 1: every allowed branch's visible
+// docs on the date + its same-weekday baseline docs; statement 2: every allowed branch's sync facts + currency, by name.
+
+let cloud: TestCloud;
+let f: RestaurantFixture;
+let counter: ReturnType<typeof pgCounter>;
+const T = 1_761_000_000_000;
+const HUB = T - 10_000_000;
+const DATE = '2026-12-11'; // a Friday
+const FRIDAYS = ['2026-11-13', '2026-11-20', '2026-11-27', '2026-12-04'];
+const EMPTY: OwnerNames = { staff: {}, items: {}, stock_items: {}, categories: {}, tables: {}, discount_reasons: {} };
+
+beforeAll(async () => {
+  cloud = await createTestCloud({ testHooks: { handlerStart: () => counter.reset() } });
+  counter = pgCounter(cloud.pool);
+  f = await restaurantFixture(cloud);
+});
+afterAll(async () => {
+  await cloud.close();
+});
+beforeEach(async () => {
+  await clearOwnerView(cloud);
+  cloud.clock.set(T);
+});
+
+const read = (q = '', token = f.token) =>
+  cloud.app.inject({ method: 'GET', url: `/v1/admin/owner-view/branches${q}`, headers: { authorization: `Bearer ${token}` } });
+const json = (v: unknown) => JSON.parse(JSON.stringify(v)) as unknown;
+const weekday = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay();
+
+/** Branch 0: a closed day with 4 Fridays of history. Branch 1: an open day, its hub silent for 10 min, no history.
+ *  Branch 2: nothing at all. Tenant B's branch has a doc that never shows. */
+async function seed(): Promise<{ a: { day: OwnerDay; history: OwnerDay[] }; b: OwnerDay; syncB: OwnerSyncFacts; syncA: OwnerSyncFacts }> {
+  const [A, B] = f.branches;
+  const history = FRIDAYS.map((date) => doc(A, { date }));
+  const day = doc(A, { date: DATE, hours: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 50_000] }, (d) => {
+    d.sums.leaks.discount = { value_minor: 3_000, count: 1, by_requester: {}, by_approver: {}, by_reason: {}, unattributed_minor: 3_000 };
+  });
+  for (const d of [...history, day]) await store(cloud, f.tenantId, d);
+  const b = doc(B, { date: DATE, id: 'B_OPEN', closed: false, opened_at: HUB - 3_600_000 });
+  await store(cloud, f.tenantId, b);
+  await store(cloud, f.other.tenantId, doc(f.other.branchId, { date: DATE, id: 'OTHER_TENANT' }));
+  await setSync(cloud, f.tenantId, A, { last_push_at: T - 30_000, last_hub_time: HUB });
+  await setSync(cloud, f.tenantId, B, { last_push_at: T - 10 * 60_000, last_hub_time: HUB, open_business_day_id: 'B_OPEN', open_as_of: HUB });
+  const seen = async (id: string) =>
+    (await cloud.pool.query(`SELECT hub_last_seen_at::float8 AS h FROM branches WHERE branch_id = $1`, [id])).rows[0]!.h as number | null;
+  const syncA = { cloud_now: T, last_push_at: T - 30_000, last_hub_time: HUB, open_business_day_id: null, open_as_of: null, hub_last_seen_at: await seen(A) };
+  const syncB = { cloud_now: T, last_push_at: T - 10 * 60_000, last_hub_time: HUB, open_business_day_id: 'B_OPEN', open_as_of: HUB, hub_last_seen_at: await seen(B) };
+  return { a: { day, history }, b, syncA, syncB };
+}
+
+async function byName(ids: readonly string[]): Promise<string[]> {
+  const { rows } = await cloud.pool.query<{ branch_id: string }>(`SELECT branch_id FROM branches WHERE branch_id = ANY($1) ORDER BY name, branch_id`, [ids]);
+  return rows.map((r) => r.branch_id);
+}
+
+describe('[07 §6.3 D22] GET /v1/admin/owner-view/branches', () => {
+  it('[T22] a card per allowed branch + the combined total: one branch Not live, one with no history, one with nothing; 2 statements', async () => {
+    const { a, b, syncA, syncB } = await seed();
+    const [A, B, C] = f.branches;
+    const response = await read(`?business_date=${DATE}`);
+    expect(response.statusCode).toBe(200);
+    expect(counter.count).toBe(2);
+
+    const homeA = composeOwnerView(mergeOwnerDays([a.day]), a.history, EMPTY, cloudComposeNow(HUB, T - 30_000, T), { earlier_hub: [], minor_per_unit: 100, sync: syncA }).home;
+    const homeB = composeOwnerView(mergeOwnerDays([b]), [], EMPTY, cloudComposeNow(HUB, T - 10 * 60_000, T), { earlier_hub: [], minor_per_unit: 100, sync: syncB }).home;
+    const cards = new Map([
+      [A, branchCard(A, DATE, homeA, weekday(DATE))],
+      [B, branchCard(B, DATE, homeB, weekday(DATE))],
+      [C, branchCard(C, DATE, null, weekday(DATE))],
+    ]);
+    const expected = composeBranches(DATE, (await byName(f.branches)).map((id) => cards.get(id)!));
+    expect(response.json()).toEqual({ data: json(expected) });
+
+    const data = response.json().data as { cards: Array<{ branch_id: string; not_live: string | null; sales_usual: { usual_minor: number | null }; business_day_id: string | null }>; total: { sales_minor: number } };
+    const card = (id: string) => data.cards.find((c) => c.branch_id === id)!;
+    expect(card(A).sales_usual.usual_minor).not.toBeNull(); // 4 Fridays of history
+    expect(card(A).not_live).toBeNull();
+    expect(card(B).not_live).not.toBeNull(); // E15′: 10 min since its last push
+    expect(card(B).sales_usual.usual_minor).toBeNull(); // no history yet
+    expect(card(C).business_day_id).toBeNull();
+    expect(data.total.sales_minor).toBe(50_000 + 30_000);
+    expect(JSON.stringify(data)).not.toContain('OTHER_TENANT');
+  });
+
+  it('without business_date: the newest visible date of the allowed branches', async () => {
+    await seed();
+    const data = (await read()).json().data;
+    expect(data.business_date).toBe(DATE);
+    expect(data.cards).toHaveLength(3);
+  });
+
+  it('[T19] a branch-limited owner sees only its branches; tenant B never; in ROUTE_CASES', async () => {
+    await seed();
+    const data = (await read(`?business_date=${DATE}`, f.tokenFor([f.branches[1]]))).json().data;
+    expect(data.cards.map((c: { branch_id: string }) => c.branch_id)).toEqual([f.branches[1]]);
+    expect(data.total.sales_minor).toBe(30_000);
+    expect(Object.keys(ROUTE_CASES)).toContain('GET /v1/admin/owner-view/branches');
+  });
+
+  it('a date with no session anywhere: every card empty, total 0; a bad date → 400', async () => {
+    await seed();
+    const data = (await read('?business_date=2027-01-01')).json().data;
+    expect(data.cards.map((c: { business_day_id: string | null }) => c.business_day_id)).toEqual([null, null, null]);
+    expect(data.total).toEqual({ sales_minor: 0, sales_usual_minor: null, leak_total_minor: 0, rules_n: 0 });
+    expect((await read('?business_date=11-12-2026')).statusCode).toBe(400);
+  });
+});
