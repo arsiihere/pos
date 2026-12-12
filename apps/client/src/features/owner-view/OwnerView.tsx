@@ -9,7 +9,7 @@ import type { OwnerApi, OwnerDayRow, OwnerError, OwnerHomeRead } from './api';
 import { addDays, clock, dateLabel, dayMonth, localDate } from './format';
 import { Home } from './Home';
 import { Leakage } from './Leakage';
-import { Ltr } from './parts';
+import { BuildingCard, Ltr, NoDataCard } from './parts';
 import { Sales } from './Sales';
 import { SessionPicker } from './SessionPicker';
 
@@ -75,7 +75,7 @@ export function OwnerView({
         if (answer.ok) return { status: 'ok', read: answer.data, stale: null };
         // a failed re-read keeps what the owner saw, dimmed with its time (§8: never 0, never live)
         if (prev.status === 'ok' && answer.error.kind === 'network') {
-          const since = prev.stale?.since ?? (prev.read.building ? Date.now() : (prev.read.as_of ?? prev.read.home.now));
+          const since = prev.stale?.since ?? (prev.read.building ? Date.now() : prev.read.home.now);
           return { ...prev, stale: { since } };
         }
         return { status: 'error', error: answer.error };
@@ -149,7 +149,7 @@ export function OwnerView({
           <span>{sessionLabel(view, days, dayId, today)}</span>
         </button>
       </header>
-      <Freshness view={view} home={home} stale={stale} />
+      <Freshness view={view} stale={stale} />
       <nav className="ov-tabs" aria-label={t('owner_view.title')}>
         {(['home', 'sales', 'leakage'] as const).map((k) => (
           <button
@@ -195,7 +195,7 @@ export function OwnerView({
           <Leakage api={api} range={effectiveRange} today={today} onRange={setRange} focus={focus} onFocus={setFocus} />
         )}
       </main>
-      {picker && <SessionPicker days={days} today={today} selected={shown?.business_day_id ?? dayId} onPick={pickDay} onClose={() => setPicker(false)} utcOffsetMs={offset} />}
+      {picker && <SessionPicker days={days} today={today} selected={shown?.business_day_id ?? dayId} onPick={pickDay} onClose={() => setPicker(false)} />}
     </div>
   );
 }
@@ -214,6 +214,7 @@ function HomeTab(props: {
 }) {
   const { home } = props;
   if (home.status === 'loading') return <p className="ov-loading">{t('owner_view.loading')}</p>;
+  if (home.status === 'error' && home.error.kind === 'no_data') return <NoDataCard />;
   if (home.status === 'error') {
     const body =
       home.error.kind === 'forbidden'
@@ -230,18 +231,12 @@ function HomeTab(props: {
     );
   }
   if (home.read.building) {
-    return (
-      <section className="ov-card ov-building" role="status" data-state="building">
-        <h2>{fill(t('owner_view.building'), { n: String(home.read.left) })}</h2>
-        <p>{fill(t('owner_view.building_body'), { n: String(home.read.left) })}</p>
-        <span className="ov-progress" aria-hidden="true" />
-      </section>
-    );
+    return <BuildingCard left={home.read.left} />;
   }
   return (
     <Home
       view={home.read.home}
-      asOf={home.stale?.since ?? home.read.as_of}
+      asOf={home.stale?.since ?? null}
       dim={props.dim}
       days={props.days}
       branchName={props.branchName}
@@ -266,11 +261,11 @@ function sessionLabel(view: OwnerHomeView | null, days: OwnerDayRow[] | null, da
 }
 
 /** §8 "Freshness is always visible": Live · 2:31 PM / Closed · 10 Dec · DR-0341 / Not live / as of. */
-function Freshness({ view, home, stale }: { view: OwnerHomeView | null; home: HomeState; stale: null | { since: number } }) {
+function Freshness({ view, stale }: { view: OwnerHomeView | null; stale: null | { since: number } }) {
   if (view === null) return null;
   const offset = view.utc_offset_ms;
   const s = shownSession(view);
-  const asOf = stale?.since ?? (home.status === 'ok' && !home.read.building ? home.read.as_of : null) ?? view.now;
+  const asOf = stale?.since ?? view.now;
   const earlier = s !== null && view.earlier_hub.includes(s.business_day_id);
   const notClosedEarlier = s !== null && view.not_closed_earlier_hub.includes(s.business_day_id);
   let line: ReactNode;

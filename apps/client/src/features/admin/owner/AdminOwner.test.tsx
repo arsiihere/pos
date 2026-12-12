@@ -29,11 +29,11 @@ function signIn(perms: Record<string, boolean>) {
 describe('[07 §8 hub page, G-13] /admin/owner/', () => {
   it('with view-reports: the back link to the hub admin, then Home from owner-home', async () => {
     signIn({ 'view-reports': true });
-    const hub = fakeHub({ '/admin/queries/owner-home': ok({ ...HOME, as_of: null }), '/admin/queries/owner-days': ok({ sessions: [], names: {} }) });
+    const hub = fakeHub({ '/admin/queries/owner-home': ok({ ...HOME, as_of: null }), '/admin/queries/owner-days': ok({ days: [] }) });
     m.render(<AdminOwnerApp api={createHubOwnerApi(opts(hub.fetchFn))} />);
     await flush(8);
     const back = m.container.querySelector<HTMLAnchorElement>('a.ov-back')!;
-    expect(back.getAttribute('href')).toBe('/admin') // the hub admin home is GET /admin (hub admin/routes.ts); /admin/ is a 404;
+    expect(back.getAttribute('href')).toBe('/admin');
     expect(back.textContent).toContain('Hub admin');
     expect(m.container.querySelector('[data-where="hub"]')).not.toBeNull();
     expect(m.container.querySelector('[data-sales]')?.textContent).toContain('Rs 207,640');

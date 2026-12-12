@@ -88,7 +88,6 @@ export function Home({
             {fill(t('owner_view.day2_body'), {
               d: dayMonth(firstTwin.business_date),
               dr: firstTwin.z_no === null ? '—' : zNo(firstTwin.z_no),
-              t: firstTwin.closed_at === null ? '—' : clock(firstTwin.closed_at, offset),
             })}
           </span>
         </div>

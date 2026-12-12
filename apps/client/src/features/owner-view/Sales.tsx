@@ -7,7 +7,7 @@ import type { OwnerApi } from './api';
 import { dateLabel, datesBetween, dayMonth, hourLabel, money, pct, usualDates, weekdayName } from './format';
 import { staffName } from './labels';
 import type { OwnerRange } from './OwnerView';
-import { Amt, Bar, Card, Kv, Ltr, Missing, Rs, Tx } from './parts';
+import { Amt, Bar, BuildingCard, Card, Kv, Ltr, Missing, NoDataCard, Rs, Tx } from './parts';
 import { RangeChips } from './RangeChips';
 import { useRead } from './useRead';
 
@@ -22,7 +22,9 @@ export function Sales({ api, range, today, onRange, branchName }: { api: OwnerAp
     <div className="ov-sales">
       <RangeChips range={range} today={today} onRange={onRange} refused={state.status === 'error' && state.error.kind === 'range'} />
       {state.status === 'loading' && <p className="ov-loading">{t('owner_view.loading')}</p>}
-      {state.status === 'error' && state.error.kind !== 'range' && (
+      {state.status === 'error' && state.error.kind === 'no_data' && <NoDataCard />}
+      {state.status === 'ok' && state.data.building && <BuildingCard left={state.data.left} />}
+      {state.status === 'error' && state.error.kind !== 'range' && state.error.kind !== 'no_data' && (
         <section className="ov-card ov-error" role="alert" data-state="error">
           <h2>{t('owner_view.error.title')}</h2>
           <p>{t(api.where === 'cloud' ? 'owner_view.error.body_cloud' : 'owner_view.error.body_hub')}</p>
@@ -31,7 +33,7 @@ export function Sales({ api, range, today, onRange, branchName }: { api: OwnerAp
           </button>
         </section>
       )}
-      {state.status === 'ok' && <SalesBody view={state.data} stale={state.stale} range={range} branchName={branchName} />}
+      {state.status === 'ok' && !state.data.building && <SalesBody view={state.data.view} stale={state.stale} range={range} branchName={branchName} />}
     </div>
   );
 }

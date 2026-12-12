@@ -1,5 +1,6 @@
+import type { OwnerLeaksView, OwnerSalesView } from '@pos/domain';
 import { createHubAdmin, type HubAdminOptions, type HubResult } from '../../../api/hub-admin';
-import { dayRowsOf, homeReadOf, ownerErrorOf, rangeQuery, type OwnerApi, type OwnerResult } from '../../owner-view/api';
+import { dayRowsOf, homeReadOf, ownerErrorOf, rangeQuery, rangeReadOf, type OwnerApi, type OwnerResult } from '../../owner-view/api';
 import { createAdminPageApi } from '../kitchen-screens/api';
 
 // 07 v0.9.3 §6.1, §8 code layout: hubOwnerApi, the adapter of the hub page /admin/owner/ (entry admin-owner). The four
@@ -23,8 +24,8 @@ export function createHubOwnerApi(options: HubAdminOptions) {
     days: async () => owned(await page.query('owner-days'), dayRowsOf),
     home: async (id) =>
       owned(await page.query(id === null ? 'owner-home' : `owner-home?business_day_id=${encodeURIComponent(id)}`), homeReadOf),
-    sales: async (from, to) => owned(await page.query(`owner-sales?${rangeQuery(from, to)}`), (d) => d as never),
-    leaks: async (from, to) => owned(await page.query(`owner-leaks?${rangeQuery(from, to)}`), (d) => d as never),
+    sales: async (from, to) => owned(await page.query(`owner-sales?${rangeQuery(from, to)}`), rangeReadOf<OwnerSalesView>),
+    leaks: async (from, to) => owned(await page.query(`owner-leaks?${rangeQuery(from, to)}`), rangeReadOf<OwnerLeaksView>),
   };
   return {
     ...page,

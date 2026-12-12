@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { Icon, type IconName } from '../../components/Icon';
 import { t, type MessageKey } from '../../i18n';
+import { fill } from '../../i18n/en';
 import { TText } from '../desk/i18n';
 import { amount, money, type Delta } from './format';
 
@@ -98,5 +99,26 @@ export function Kv({ label, children, name }: { label: ReactNode; children: Reac
       <span className="ov-kv__l">{label}</span>
       <span className="ov-kv__v">{children}</span>
     </div>
+  );
+}
+
+/** §6.1: the hub hasn't built the doc(s) yet — "Preparing older days (N left)". */
+export function BuildingCard({ left }: { left: number }) {
+  return (
+    <section className="ov-card ov-building" role="status" data-state="building">
+      <h2>{fill(t('owner_view.building'), { n: String(left) })}</h2>
+      <p>{fill(t('owner_view.building_body'), { n: String(left) })}</p>
+      <span className="ov-progress" aria-hidden="true" />
+    </section>
+  );
+}
+
+/** §6.3: the branch has sent no day yet (cloud 404 BUSINESS_DAY_NOT_FOUND naming no session). A state, not an error. */
+export function NoDataCard() {
+  return (
+    <section className="ov-card ov-building" role="status" data-state="no-data">
+      <h2>{t('owner_view.no_data')}</h2>
+      <p>{t('owner_view.no_data_body')}</p>
+    </section>
   );
 }
