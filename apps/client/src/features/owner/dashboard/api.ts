@@ -1,0 +1,40 @@
+import type { CloudAdmin, CloudResult } from '../../../api/cloud-admin';
+import {
+  branchesReadOf,
+  dayRowsOf,
+  homeReadOf,
+  ownerErrorOf,
+  type OwnerApi,
+  type OwnerBranchesRead,
+  type OwnerResult,
+} from '../../owner-view/api';
+
+// 07 v0.9.3 §6.3, §8 code layout: cloudOwnerApi, the owner app's adapter for the shared owner-view screens. The cloud
+// reads (owner JWT, `assertBranchAllowed` first) for ONE allowed branch, plus All branches. The hub page never imports
+// this file (test/build-output.test.ts: no cloud owner-view code in the admin-owner bundle).
+
+function owned<T>(answer: CloudResult<unknown>, parse: (data: unknown) => T): OwnerResult<T> {
+  if (answer.ok) return { ok: true, data: parse(answer.data) };
+  const error = answer.error;
+  if (error.kind === 'network') return { ok: false, error: { kind: 'network' } };
+  if (error.kind === 'logged_out') return { ok: false, error: { kind: 'signed_out' } };
+  if (error.kind === 'permission_denied') return { ok: false, error: { kind: 'forbidden' } };
+  return { ok: false, error: ownerErrorOf(error.status, error.code) };
+}
+
+export function cloudOwnerApi(admin: CloudAdmin, branchId: string): OwnerApi {
+  const read = (resource: 'days' | 'home' | 'sales' | 'leaks', query: Record<string, string | undefined> = {}) =>
+    admin.ownerViewRead<unknown>(resource, { branch_id: branchId, ...query });
+  return {
+    where: 'cloud',
+    days: async () => owned(await read('days'), dayRowsOf),
+    home: async (id) => owned(await read('home', { business_day_id: id ?? undefined }), homeReadOf),
+    sales: async (from, to) => owned(await read('sales', { from, to }), (d) => d as never),
+    leaks: async (from, to) => owned(await read('leaks', { from, to }), (d) => d as never),
+  };
+}
+
+/** §6.3 All branches: one card per allowed branch plus the combined total (D22); null date → today. */
+export async function cloudBranches(admin: CloudAdmin, businessDate: string | null): Promise<OwnerResult<OwnerBranchesRead>> {
+  return owned(await admin.ownerViewRead<unknown>('branches', { business_date: businessDate ?? undefined }), branchesReadOf);
+}
