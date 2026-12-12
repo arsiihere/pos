@@ -4,7 +4,7 @@ import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
 import { billLabel, withShortDate } from '../../i18n/token-label';
 import { Chip, Ico, Kbd, Money, Num, Rs, Sec, Tm } from './parts';
-import { ageClass, ageOf, groupRows, isLongId, toPayCount, isPlate, partPaid, placeNumber, type AgeKind } from './model';
+import { ageClass, ageOf, groupRows, isLongId, payLaterMaking, toPayCount, toPayRows, isPlate, partPaid, placeNumber, type AgeKind } from './model';
 import type { DeskRow } from './data/types';
 import type { DeskIcon } from './icons.gen';
 
@@ -79,6 +79,8 @@ export function BillRow({ r, now, sel, quiet, dense, extras, onPick }: { r: Desk
   if (r.block_reasons.includes('void_pending')) chips.push(<Chip key="v" tone="warn" icon="warn">{dt('desk.badge.void')}</Chip>);
   else if (r.block_reasons.length > 0) chips.push(<Chip key="b" tone="warn" icon="warn">{dt('desk.badge.blocked')}</Chip>);
   if (r.ready) chips.push(<Chip key="r" tone="ok" icon="check">{dt('desk.badge.ready')}</Chip>);
+  // ⚠️ 05 v1.0.90 QA25-10 (lead ruling): an unpaid takeaway whose food is still being made is To pay too — said on its row
+  if (payLaterMaking(r)) chips.push(<Chip key="l" tone="info" icon="clock">{t('billing.desk.pay_later_making')}</Chip>);
   // ⚠️ 05 v1.0.64 D2: a round sent after the ask shows before the cashier takes money (clears on a check bill)
   if (r.new_items === true) chips.push(<Chip key="n" tone="warn" icon="plus">{dt('desk.badge.new_items')}</Chip>);
   if (extras?.extraChip) chips.push(<span key="x">{extras.extraChip}</span>);
@@ -174,27 +176,18 @@ export function Rail(p: RailProps) {
     <BillRow key={rowKey(r)} r={r} now={p.now} sel={p.selKey === rowKey(r)} quiet={o.quiet} dense={o.dense} extras={{ ...ex(r), extraChip: o.extraChip }} onPick={() => p.onPick(r)} />
   );
 
-  // ⚠️ 05 v1.0.74 QA16-22 (MINOR): the bills not asked yet — a table is "Still eating · no bill asked"; a takeaway / parking
-  // token (food still being made) is never listed under it: its own "Takeaway · being made" heading
-  const notAsked = (rows: readonly DeskRow[], dense: boolean): ReactNode => {
-    const eating = rows.filter((r) => r.order_type === 'dine_in');
-    const making = rows.filter((r) => r.order_type !== 'dine_in');
-    const part = (list: readonly DeskRow[], icon: 'tables' | 'bag', label: 'desk.g.not_asked' | 'desk.g.tk_not_ready') =>
-      list.length > 0 && (
-        <>
-          <Sec icon={icon} count={list.length}>
-            {dt(label)}
-          </Sec>
-          {list.map((r) => row(r, { quiet: true, ...(dense ? { dense: true } : {}) }))}
-        </>
-      );
-    return (
+  // ⚠️ 05 v1.0.74 QA16-22 (MINOR): the bills not asked yet — a table is "Still eating · no bill asked"
+  // ⚠️ 05 v1.0.90 QA25-10 (lead ruling; was QA16-22's "Takeaway · being made" heading here): a takeaway / parking token
+  // not paid is To pay whatever its food (groupRows) — only tables are left here
+  const notAsked = (rows: readonly DeskRow[], dense: boolean): ReactNode =>
+    rows.length > 0 && (
       <>
-        {part(eating, 'tables', 'desk.g.not_asked')}
-        {part(making, 'bag', 'desk.g.tk_not_ready')}
+        <Sec icon="tables" count={rows.length}>
+          {dt('desk.g.not_asked')}
+        </Sec>
+        {rows.map((r) => row(r, { quiet: true, ...(dense ? { dense: true } : {}) }))}
       </>
     );
-  };
 
   let body: ReactNode;
   if (p.seg === 'paid' && p.paidList !== undefined) body = p.paidList;
@@ -261,7 +254,7 @@ export function Rail(p: RailProps) {
     // ⚠️ 05 v1.0.70 QA7-2 flake (root cause): a rush lists EVERY bill, dense — no "{n} more" cut. The desk turns rush on
     // by itself at 12 asked bills, and the cut hid every asked bill past the 13th, oldest first: a new token on a busy
     // counter was not on the rail at all.
-    const all = [...groups.asked, ...groups.manager, ...groups.yesterday];
+    const all = toPayRows(groups);
     body = (
       <>
         <Sec icon="clock" count={groups.asked.length} tone="danger">

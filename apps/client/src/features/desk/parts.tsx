@@ -56,6 +56,20 @@ export function Chip({ tone = '', icon, lg, children }: { tone?: ChipTone; icon?
   );
 }
 
+/**
+ * ⚠️ 05 v1.0.90 QA25-11: a button text that changes with what is typed (Save / Saving…) keeps one width — the widest of
+ * its texts — so the button never moves or resizes under the finger. `text` is the one shown (its DOM text and name);
+ * `others` (up to two) only reserve their room, as hidden pseudo-elements (CSS `staff-05-desk-qa25.css`).
+ */
+export function SteadyLabel({ text, others }: { text: string; others: readonly string[] }) {
+  const alts = others.filter((o) => o !== text);
+  return (
+    <span className="dk-steady" data-alt-a={alts[0] ?? ''} data-alt-b={alts[1] ?? ''}>
+      <span>{text}</span>
+    </span>
+  );
+}
+
 export const Kbd = ({ k }: { k: string }) => (
   <span className="tk-kbd" dir="ltr">
     {k}
