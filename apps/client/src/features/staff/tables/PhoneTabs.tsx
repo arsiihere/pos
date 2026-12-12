@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react';
 import type { ScreenKey } from '@pos/domain';
-import { t } from '../../../i18n';
+import { t, type Language } from '../../../i18n';
 import { Ico, initial } from '../../alerts/ui';
 import type { TabItem } from '../shell/screens';
+import { LanguagePick } from '../shell/LanguagePick';
 
 // 02a §8 Top bar, phone (frame TableMapPhone): the bottom tab bar (60 px). 05a §8 C-1: its tabs are the device's
 // screens in list order, then Me; plain hash links.
@@ -68,10 +69,13 @@ export function MeTab({
   name,
   onSignOut,
   onShift,
+  language,
   children,
 }: {
   name: string;
   onSignOut: () => void;
+  /** ⚠️ 02b v1.0.62 DN-B86 (QA25T-14): the language switch of the phone layout (the person menu's, one picker) */
+  language?: { current: Language; onPick(lang: Language): void };
   /** 05 §8 Shift (task 39): manage-own-shift */
   onShift?: () => void;
   /** 05b M-18: the device-health card inside the tablet app */
@@ -93,6 +97,12 @@ export function MeTab({
           {t('alerts.sign_out_short')}
         </button>
       </div>
+      {language !== undefined && (
+        <div className="card lang-row" role="radiogroup" aria-label={t('shell.me.language')} data-me-language="">
+          <b>{t('shell.me.language')}</b>
+          <LanguagePick current={language.current} onPick={language.onPick} />
+        </div>
+      )}
       {children}
     </main>
   );

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { t, type Language } from '../../../i18n';
 import { Ico, initial, type IconName } from '../../alerts/ui';
+import { LanguagePick } from './LanguagePick';
 
 // 02b-TK A2 item 1 (frame PersonMenu; MAPPING TK-SH02; CHANGES §3 "Shell — proposed"): the person chip opens a menu —
 // Switch user (00 HPA §6.9 M20 takeover: the shell's name tiles + PIN), Lock screen (the idle-lock screen now), My
@@ -17,11 +18,6 @@ export interface PersonMenuActions {
   /** ⚠️ 02b v1.0.30 QK-3 (BUG-16): Language — English / اردو (kept on the device) */
   language?: { current: Language; onPick(lang: Language): void };
 }
-
-const LANGS: ReadonlyArray<{ lang: Language; label: string }> = [
-  { lang: 'en', label: 'English' },
-  { lang: 'ur', label: 'اردو' },
-];
 
 export interface PersonMenuProps extends PersonMenuActions {
   name: string;
@@ -76,9 +72,10 @@ export function PersonMenu(p: PersonMenuProps) {
   };
   return (
     <div className="tk-mewrap" ref={root}>
-      <button type="button" className="me" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-        <span className="av av--sm av--me">{initial(p.name)}</span>
-        {p.name}
+      <button type="button" className="me" aria-haspopup="menu" aria-expanded={open} aria-label={p.name} onClick={() => setOpen((o) => !o)}>
+        <span className="av av--sm av--me" aria-hidden="true">{initial(p.name)}</span>
+        {/* ⚠️ 02b v1.0.62 DN-B84 (QA25T-11): the name hides on a narrow header (the avatar stays; the menu names the person) */}
+        <span className="me__n">{p.name}</span>
         <Ico name="down" className="ico--sm" />
       </button>
       {open && (
@@ -101,13 +98,7 @@ export function PersonMenu(p: PersonMenuProps) {
           {p.language !== undefined && (
             <div className="tk-mi tk-mi--lang" role="group" aria-label={t('shell.me.language')}>
               <span>{t('shell.me.language')}</span>
-              <span className="tk-mi__seg">
-                {LANGS.map((l) => (
-                  <button key={l.lang} type="button" role="menuitemradio" aria-checked={p.language!.current === l.lang} lang={l.lang} dir={l.lang === 'ur' ? 'rtl' : 'ltr'} onClick={pick(() => p.language!.onPick(l.lang))}>
-                    {l.label}
-                  </button>
-                ))}
-              </span>
+              <LanguagePick className="tk-mi__seg" inMenu current={p.language.current} onPick={(l) => pick(() => p.language!.onPick(l))()} />
             </div>
           )}
           <Item icon="signout" label={t('shell.me.signout')} sub={t('shell.me.signout_sub')} danger onPick={pick(p.onSignOut)} />

@@ -137,7 +137,8 @@ describe('[02a §8 Top bar] TopBar', () => {
         <PhoneTabs tabs={tabs} current="takeaway" />
       </>,
     );
-    expect(names(m.container.querySelector('header.ph-top')!)).toEqual(['Requests1', 'Inbox2']);
+    // ⚠️ 02b v1.0.62 DN-B86 (QA25T-14): the avatar is a button (it opens Me)
+    expect(names(m.container.querySelector('header.ph-top')!)).toEqual(['Requests1', 'Inbox2', 'A']);
     expect(m.container.querySelector('header.ph-top h1')?.textContent).toBe('Tables');
     expect(m.container.querySelector('header.ph-top .av')?.textContent).toBe('A');
     expect(m.container.querySelector('header.top')).toBeNull();

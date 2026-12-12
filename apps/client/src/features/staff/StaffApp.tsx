@@ -3,7 +3,7 @@ import { wipeDeviceKeys } from '../../api/hub-admin';
 import { pollEvery, withTimeout } from '../../api/net';
 import { createHubClock } from '../../app/hub-clock';
 import { navigate, useHashRoute } from '../../app/router';
-import { chooseLanguage, language, t } from '../../i18n';
+import { chooseLanguage, language, t, type Language } from '../../i18n';
 import { fill } from '../../i18n/en';
 import { ALERT_CONSTANTS } from '@pos/domain';
 import { createAnswerSender } from '../alerts/answer';
@@ -92,6 +92,7 @@ import { DeskRoute, useDeskCount } from '../desk/DeskRoute';
 import { dt } from '../desk/i18n';
 import type { BillingTransport } from '../billing/api';
 import './qa5-sizes';
+import { useKeyboardUp } from './shell/keyboard';
 
 // 01d task 41: the hub-served staff entry /staff/ (spec §8.1; hand-off PROMPT "Staff entry shell"). Maroon 80 px
 // top bar: brand block (mark, branch, device; the third line is the B05 slot, task 42), the segmented nav
@@ -293,6 +294,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   const reported = useRef(new Set<string>());
   const phone = useMedia(PHONE_QUERY);
   const portrait = useMedia(PORTRAIT_QUERY);
+  useKeyboardUp(); // ⚠️ 02b v1.0.62 DN-B85 (QA25T-23): the bars step aside while the keyboard is up
   const route = useHashRoute();
   const [me, setMe] = useState<Me | null>(null);
   const [deviceView, setDeviceView] = useState<DeviceView | null>(null);
@@ -1550,7 +1552,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     page = <NotAllowed onHome={() => navigate(homeOf(screens))} />;
   } else if (staffRoute.name === 'me') {
     page = (
-      <MeTab name={me.name} onSignOut={() => signOut(true)} {...(showShift ? { onShift: () => navigate('/shift') } : {})}>
+      <MeTab name={me.name} onSignOut={() => signOut(true)} language={{ current: language(), onPick: (next) => pickLanguage(next) }} {...(showShift ? { onShift: () => navigate('/shift') } : {})}>
         {native !== null && <DeviceHealth native={native} />}
       </MeTab>
     );
@@ -1702,6 +1704,21 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   const lang = language();
   // ⚠️ 02b v1.0.30 QK-3: a language picked in the person menu re-renders the page (its root is keyed by the language)
   const [, setLangTick] = useState(0);
+  /**
+   * ⚠️ 02b v1.0.30 QK-3 (BUG-16): EN / اردو, kept on the device; the page re-renders now (no sign-out). ⚠️ 02b v1.0.62
+   * DN-B86 (QA25T-14): ONE function for both switches — the person menu and the phone layout's Me page.
+   */
+  function pickLanguage(next: Language): void {
+    if (next === language()) return;
+    let storage: Storage | null;
+    try {
+      storage = window.localStorage;
+    } catch {
+      storage = null; // blocked storage: this page still switches
+    }
+    chooseLanguage(next, storage);
+    setLangTick((n) => n + 1);
+  }
 
   // 02a §8 Top bar (IR-3): the floor control lists the map store's floors with their table counts; the choice is the hash
   // query #/tables?floor=<id> (absent = all). Shown on the map and its sheet (phone: the map draws floor chips itself).
@@ -1838,20 +1855,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
           shiftSub,
           ...(device.type === 'tablet' ? { switchSub: t('shell.me.switch_sub_tablet') } : {}), // ⚠️ 05 v1.0.76 QA17-17
           // ⚠️ 02b v1.0.30 QK-3 (BUG-16): EN / اردو, kept on the device; the page re-renders now (no sign-out)
-          language: {
-            current: lang,
-            onPick: (next) => {
-              if (next === lang) return;
-              let storage: Storage | null;
-              try {
-                storage = window.localStorage;
-              } catch {
-                storage = null; // blocked storage: this page still switches
-              }
-              chooseLanguage(next, storage);
-              setLangTick((n) => n + 1);
-            },
-          },
+          language: { current: lang, onPick: pickLanguage },
         }}
         title={me === null ? meta.branchName : phoneTitle}
         phoneSub={
