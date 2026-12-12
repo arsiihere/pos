@@ -108,7 +108,8 @@ test('[03b v1.0.35 KQ21-15] Start, Done and Ready to serve never move under the 
   // past its cook time: Done → Undo in its place; Ready to serve may appear, under the line, never over it
   g.minutes(16);
   await row.locator('.btn--done').click();
-  const confirm = row.locator('.btn--confirm');
+  // ⚠️ 03b v1.0.42 KQ24-2: the ask is an overlay over the Done box in the page layer (`.pl__ask`), its tap the confirm
+  const confirm = page.locator('.pl__ask.btn--confirm');
   if (await confirm.waitFor({ state: 'visible', timeout: 1_500 }).then(() => true, () => false)) await confirm.click();
   await expect(row.locator('.btn--undo')).toBeVisible({ timeout: 10_000 });
   await page.waitForTimeout(1_500);

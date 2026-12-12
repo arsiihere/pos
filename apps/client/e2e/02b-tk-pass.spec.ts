@@ -93,8 +93,10 @@ for (const lang of LANGS) {
         // a Done this soon after Start asks again ("Done already? …"); the second tap confirms
         const undo = row.locator('.btn--undo');
         // ⚠️ 03b v1.0.26 KQ2-3 (QA2 D2-28): the confirm is inside the Done button itself (.btn--confirm), not a block
-        await expect(undo.or(row.locator('.btn--confirm'))).toBeVisible();
-        if (!(await undo.isVisible())) await row.locator('.btn--done').click();
+        // ~~inside the Done button~~ ⚠️ 03b v1.0.42 KQ24-2: the ask is an overlay over the Done box in the page layer (`.pl__ask`), its tap the confirm
+        const ask = row.page().locator('.pl__ask.btn--confirm');
+        await expect(undo.or(ask)).toBeVisible();
+        if (!(await undo.isVisible())) await ask.click();
         await expect(undo).toBeVisible();
       }
       // the whole bag is ready (point_lines.orders pickup_readiness) → Bag ready

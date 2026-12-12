@@ -37,10 +37,12 @@ for (const lang of ['en', 'ur'] as Lang[]) {
         // the Start lands first: a Done tapped while it is in flight is dropped by the row's one-tap guard (03b §3.2)
         await expect(row.locator('.btn--start')).toHaveCount(0, { timeout: 10_000 });
         await row.locator('.btn--done').click();
-        // a Done this soon after Start: "Done already? …" inside the Done button (⚠️ 03b v1.0.26 KQ2-3), the second tap confirms
+        // a Done this soon after Start: "Done already? …" ~~inside the Done button~~ (⚠️ 03b v1.0.26 KQ2-3) ⚠️ v1.0.42 KQ24-2:
+        // an overlay over the Done box in the page layer; the second tap there confirms
         const undo = row.locator('.btn--undo');
-        await expect(undo.or(row.locator('.btn--confirm'))).toBeVisible();
-        if (!(await undo.isVisible())) await row.locator('.btn--done').click();
+        const ask = page.locator('.pl__ask.btn--confirm');
+        await expect(undo.or(ask)).toBeVisible();
+        if (!(await undo.isVisible())) await ask.click();
         await expect(undo).toBeVisible();
       }
       await expect(card).toHaveClass(/ready/);
@@ -81,20 +83,27 @@ test('[03b v1.0.29 KQ14-2] Pass at 980 px: names whole, "Done already? Tap again
   await row.locator('.btn--start').click();
   await expect(row.locator('.btn--start')).toHaveCount(0, { timeout: 10_000 });
   await row.locator('.btn--done').click();
-  const ask = row.locator('.btn--confirm .btn__ask');
+  // ⚠️ 03b v1.0.42 KQ24-2: the ask is an overlay over the Done box in the page layer (`.pl__ask`)
+  const ask = page.locator('.pl__ask.btn--confirm .btn__ask');
   await expect(ask).toHaveText('Done already? Tap again');
-  // every name: as wide as its longest word at least (never "S e e k h"), at most 2 lines
+  // every name: as wide as its longest word at least (never "S e e k h"), at most 2 lines (⚠️ v1.0.42 KQ24-8: one, cut)
   for (const name of await card.locator('.pl__t').all()) {
     const m = await name.evaluate((e) => ({ w: e.getBoundingClientRect().width, h: e.getBoundingClientRect().height, lh: parseFloat(getComputedStyle(e).lineHeight) }));
     expect(m.w).toBeGreaterThan(80);
     expect(m.h).toBeLessThanOrEqual(2 * m.lh + 1);
   }
-  // the ask and its button: nothing cut (no overflow inside the button, the button inside the card)
-  const fit = await row.locator('.btn--confirm').evaluate((b) => {
+  // the ask and its button: nothing cut (no overflow inside the button, the button ~~inside the card~~ ⚠️ v1.0.42 KQ24-2:
+  // wholly on the screen, over its line's Done box)
+  const done = await row.locator('.btn--done').boundingBox();
+  const fit = await page.locator('.pl__ask.btn--confirm').evaluate((b, d) => {
     const a = b.querySelector('.btn__ask') as HTMLElement;
     const r = b.getBoundingClientRect();
-    const c = b.closest('article')!.getBoundingClientRect();
-    return { askCut: a.scrollWidth > a.clientWidth + 1, boxCut: b.scrollHeight > b.clientHeight + 1, inCard: r.left >= c.left - 1 && r.right <= c.right + 1 };
-  });
-  expect(fit).toEqual({ askCut: false, boxCut: false, inCard: true });
+    return {
+      askCut: a.scrollWidth > a.clientWidth + 1,
+      boxCut: b.scrollHeight > b.clientHeight + 1,
+      onScreen: r.left >= 0 && r.top >= 0 && r.right <= window.innerWidth && r.bottom <= window.innerHeight,
+      overDone: r.left <= d!.x + 1 && r.right >= d!.x + d!.width - 1 && Math.abs(r.top - d!.y) <= 1,
+    };
+  }, done);
+  expect(fit).toEqual({ askCut: false, boxCut: false, onScreen: true, overDone: true });
 });

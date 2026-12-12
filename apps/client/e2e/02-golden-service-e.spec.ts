@@ -143,7 +143,8 @@ test('[golden service 25 · QA17-3] a Handi line done at the Pass before its tic
     await line.locator('.btn--done').click();
     await ask.locator('[data-confirm="ok"]').click();
     // a Done far ahead of the cook time asks the hub's own confirm (KQ2-3): the second tap carries it
-    const confirm = line.locator('.btn--confirm');
+    // ⚠️ 03b v1.0.42 KQ24-2: the ask is an overlay over the Done box in the page layer (`.pl__ask`), its tap the confirm
+    const confirm = pass.locator('.pl__ask.btn--confirm');
     if (await confirm.waitFor({ state: 'visible', timeout: 3_000 }).then(() => true, () => false)) await confirm.click();
   } finally {
     pass.off('response', count);
