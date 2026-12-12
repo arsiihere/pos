@@ -5,38 +5,40 @@ import sjson from 'secure-json-parse';
 import type pg from 'pg';
 import { OWNER_DAY_SCHEMA_VERSION, type OwnerDay } from '@pos/domain';
 import { ownerDayHash } from '@pos/domain/hash';
-import { OwnerDaySchemaV1 } from '@pos/events';
+import {
+  OWNER_PUSH_BODY_LIMIT,
+  OWNER_PUSH_CONTENT_TYPE,
+  OWNER_PUSH_DECODED_LIMIT,
+  OwnerDaySchemaV1,
+  OwnerPushDoc,
+  OwnerPushRequest,
+  type OwnerDocRejectCode,
+  type OwnerDocResult,
+  type OwnerPushResponse,
+} from '@pos/events';
 import { TenantScopedRepository, type TenantContext } from '../../db/tenant-scoped-repository.js';
 import type { Clock } from '../../lib/clock.js';
 import { inTransaction } from '../../lib/idempotency.js';
 import type { CloudTestHooks } from '../../server.js';
-import {
-  OWNER_DAYS_BODY_LIMIT,
-  OWNER_DAYS_CONTENT_TYPE,
-  OWNER_DAYS_DECODED_LIMIT,
-  OwnerDaysPushBody,
-  OwnerDaysPushDoc,
-  type OwnerDaysPushResponse,
-  type OwnerDocResult,
-} from './schemas.js';
 
-// 07 v0.9.2 §6.2, §7.3 (Y-1): POST /v1/sync/owner-days in its own plugin scope. The key guard runs in onRequest (a bad
-// key is 401 before the body is buffered), the only parser is the gzip one, and it is async (it never throws
-// synchronously). Bad gzip / bad JSON / __proto__ → VALIDATION_FAILED { field: 'body' }; decoded > 8 MiB → 413.
+
+// 07 v0.9.3 §6.2, §7.3 (Y-1): POST /v1/sync/owner-days (contract: OwnerPushRequest / OwnerPushResponse, @pos/events)
+// in its own plugin scope. The key guard runs in onRequest (a bad key is 401 before the body is buffered), the only
+// parser is the gzip one, and it is async (it never throws synchronously). Bad gzip / bad JSON / __proto__ → VALIDATION_FAILED { field: 'body' }; decoded > 8 MiB → 413.
 
 export function registerOwnerDaysIngest(app: FastifyInstance, deps: { pool: pg.Pool; clock: Clock; testHooks?: CloudTestHooks }): void {
   void app.register(async (scope) => {
     scope.removeAllContentTypeParsers();
-    scope.addContentTypeParser(OWNER_DAYS_CONTENT_TYPE, { parseAs: 'buffer', bodyLimit: OWNER_DAYS_BODY_LIMIT }, async (_request: FastifyRequest, raw: Buffer) =>
+    scope.addContentTypeParser(OWNER_PUSH_CONTENT_TYPE, { parseAs: 'buffer', bodyLimit: OWNER_PUSH_BODY_LIMIT }, async (_request: FastifyRequest, raw: Buffer) =>
       decodeOwnerDays(raw),
     );
     scope.post(
       '/v1/sync/owner-days',
-      { config: { tenantScope: 'branch-key', tenantGuardHook: 'onRequest' }, bodyLimit: OWNER_DAYS_BODY_LIMIT },
-      async (request): Promise<OwnerDaysPushResponse> => {
+      { config: { tenantScope: 'branch-key', tenantGuardHook: 'onRequest' }, bodyLimit: OWNER_PUSH_BODY_LIMIT },
+      async (request): Promise<OwnerPushResponse> => {
         deps.testHooks?.handlerStart?.('POST /v1/sync/owner-days');
         if (request.tenant === undefined) throw new DomainError('BRANCH_API_KEY_INVALID');
-        const parsed = OwnerDaysPushBody.safeParse(request.body);
+        const parsed = OwnerPushRequest.safeParse(request.body);
         if (!parsed.success) throw new DomainError('VALIDATION_FAILED', { field: 'body' });
         return { data: await ingestOwnerDays(deps.pool, deps.clock, request.tenant, parsed.data) };
       },
@@ -47,10 +49,10 @@ export function registerOwnerDaysIngest(app: FastifyInstance, deps: { pool: pg.P
 export function decodeOwnerDays(raw: Buffer): unknown {
   let text: Buffer;
   try {
-    text = gunzipSync(raw, { maxOutputLength: OWNER_DAYS_DECODED_LIMIT });
+    text = gunzipSync(raw, { maxOutputLength: OWNER_PUSH_DECODED_LIMIT });
   } catch (error) {
     if ((error as { code?: unknown }).code === 'ERR_BUFFER_TOO_LARGE') {
-      throw new DomainError('PAYLOAD_TOO_LARGE', { limit_bytes: OWNER_DAYS_DECODED_LIMIT });
+      throw new DomainError('PAYLOAD_TOO_LARGE', { limit_bytes: OWNER_PUSH_DECODED_LIMIT });
     }
     throw new DomainError('VALIDATION_FAILED', { field: 'body' });
   }
@@ -78,9 +80,9 @@ interface Accepted {
 
 /** §6.2: each doc on its own. A doc that fails gets its rejected result; the others still store (R7). */
 export function checkOwnerDoc(entry: unknown, branchId: string): { ok: true; doc: AcceptedRow } | { ok: false; result: OwnerDocResult } {
-  const wrapper = OwnerDaysPushDoc.safeParse(entry);
+  const wrapper = OwnerPushDoc.safeParse(entry);
   const id = wrapper.success ? wrapper.data.business_day_id : null;
-  const reject = (code: 'DOC_BRANCH_MISMATCH' | 'DOC_INVALID' | 'DOC_SCHEMA_UNSUPPORTED') =>
+  const reject = (code: OwnerDocRejectCode) =>
     ({ ok: false, result: { business_day_id: id, result: 'rejected', code } }) as const;
   if (!wrapper.success) return reject('DOC_INVALID');
   if (wrapper.data.schema_version > OWNER_DAY_SCHEMA_VERSION) return reject('DOC_SCHEMA_UNSUPPORTED');
@@ -111,8 +113,8 @@ export async function ingestOwnerDays(
   pool: pg.Pool,
   clock: Clock,
   tenant: TenantContext,
-  push: OwnerDaysPushBody,
-): Promise<OwnerDaysPushResponse['data']> {
+  push: OwnerPushRequest,
+): Promise<OwnerPushResponse['data']> {
   const branchId = tenant.branchIds[0]!;
   const results: Array<OwnerDocResult | undefined> = [];
   const accepted: Accepted[] = [];

@@ -1,4 +1,5 @@
 import { ownerDayHash } from '@pos/domain/hash';
+import { OwnerPushResponse } from '@pos/events';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { pgCounter } from '../helpers/pg-counter';
 import { restaurantFixture, type RestaurantFixture } from '../helpers/restaurant';
@@ -46,7 +47,8 @@ async function sync() {
   );
   return rows[0];
 }
-const results = (response: { json(): unknown }) => (response.json() as { data: { results: Array<{ result: string }> } }).data.results;
+// every answer is checked against the shared contract (07 v0.9.3 §6.2: OwnerPushResponse in @pos/events)
+const results = (response: { json(): unknown }) => OwnerPushResponse.parse(response.json()).data.results;
 
 describe('[07 T18] store rule', () => {
   it('first push stores the doc with the cloud hash, and the sync row takes freshness and the generation; 3 statements', async () => {
@@ -57,7 +59,7 @@ describe('[07 T18] store rule', () => {
       open_as_of: 1_765_430_050_000,
     }));
     expect(response.statusCode).toBe(200);
-    expect(response.json()).toEqual({ data: { status: 'ok', results: [{ business_day_id: 'DAY_1', result: 'stored' }] } });
+    expect(OwnerPushResponse.parse(response.json())).toEqual({ data: { status: 'ok', results: [{ business_day_id: 'DAY_1', result: 'stored' }] } });
     expect(counter.count).toBe(3);
     expect(await row('DAY_1')).toEqual({
       generation: 1,
@@ -106,7 +108,7 @@ describe('[07 T18] store rule', () => {
     const before = await sync();
     cloud.clock.set(T + 60_000);
     const response = await push(cloud, f.branchKey, body(2, [pushDoc(ownerDoc(branch, 'DAY_9'), 500)], { hub_time: 1 }));
-    expect(response.json()).toEqual({ data: { status: 'reset_required', results: [] } });
+    expect(OwnerPushResponse.parse(response.json())).toEqual({ data: { status: 'reset_required', results: [] } });
     expect(await row('DAY_9')).toBeUndefined();
     expect(await sync()).toEqual(before);
   });

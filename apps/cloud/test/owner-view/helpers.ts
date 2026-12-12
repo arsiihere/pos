@@ -1,12 +1,13 @@
 import { gzipSync } from 'node:zlib';
 import type { OwnerDay } from '@pos/domain';
+import { OWNER_PUSH_CONTENT_TYPE } from '@pos/events';
 import { ownerDayHash } from '@pos/domain/hash';
 import { ownerDayFixture } from '../../../../packages/events/src/owner-view/owner-day.fixture';
 import type { TestCloud } from '../helpers/test-cloud';
 
 // 07 v0.9.2 §6.2: test helpers for POST /v1/sync/owner-days (gzip body) and its reset.
 
-export const OWNER_DAYS_TYPE = 'application/vnd.pos.owner-days.v1+gzip';
+export const OWNER_DAYS_TYPE = OWNER_PUSH_CONTENT_TYPE;
 
 export function ownerDoc(branchId: string, businessDayId: string, patch?: (doc: OwnerDay) => void): OwnerDay {
   const doc = ownerDayFixture();
