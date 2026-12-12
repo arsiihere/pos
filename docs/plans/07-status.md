@@ -3,6 +3,7 @@
 Plan: `07-owner-view-plan.md`. Spec: `docs/specs/07_Owner_View_Spec_v0.9.3.md` (§17: v0.9.3 resolutions; §16 maps v0.9.2 to batches). Branch: **`build/07-owner-view`** (from `review/07-owner-view` @ `f10356d`, base `main` @ `a5a2334`). Foundation **v1.19** (owner 2026-12-12: rows F-1 hub reset 503, F-2 `PAYLOAD_TOO_LARGE` 413).
 
 > **Status (newest first):**
+> - 2026-12-12: batch 7 built: 7.2 (the restore drill's screen half in `restore-drills.int.test.ts`; the internet cut and restore on real boxes are `07-manual-checks.md` checks 3–5, the hub page cut is in the 7.1 e2e), 7.3 (P1 / P2 perf files, not run: pilot only), 7.4 (`07-manual-checks.md`, the DoD table and T-row map below). Merge follow-ups: lane D's `admin.owner` keys (each side dropped a copy), the contract test on `{ building, view }`, All-branches fixtures with lane C's required card `utc_offset_ms` (gate 14 typecheck). Runbook: the Reset button is on the hub admin home.
 > - 2026-12-12: lane C `7b24f1f` (All-branches cards carry `utc_offset_ms`) and lane D `aecff25` (adapters on the real read shapes, no-data state, Urdu helpers) merged. Lane D fixed the same three things as the lead (day-list parser, `/admin` back link, urdu-todo list): one version of each kept (lane D's parser and tests, one urdu-todo table of 51 lane D keys + 2 hub keys, no duplicates); the adapter contract test stays green on lane D's `{ building, view }` shapes. G-9: `07-` joins the lane pre-push e2e set (`tools/ci/e2e-shard.mjs`, both workflows; no new job). D-1: the day list names the day report number, the unused `owner_view.picker.first` ('closed {t}') dropped.
 > - 2026-12-12: batch 7.1 built: `apps/client/e2e/07-owner-view.spec.ts` (kiosk; own in-process hub + fake owner cloud): tile Starting → Up to date, Home / Sales / Leakage, day picker, Reset (generation 2), cloud cut → Offline since + Reset disabled, cloud back. It found lane D's back link to `/admin/` (404; the hub admin home is `/admin`), fixed. The file goes into `tools/ci/e2e-timings.json` after its first CI run; joining the lane pre-push set: G-9 (yes).
 > - 2026-12-12: lane C reads (`build/07-owner-view-cloud-reads` @ `9022ad81`) and lane D screens (`build/07-owner-view-screens` @ `c45f57fb`) merged; the batch-4 page shell went, the hub serves lane D's `admin-owner` bundle. G-8 built (`stale_count`). T20 end to end (hub owner-home = cloud home after a push) and the adapter contract (both adapters on the real routes) added; the contract found `dayRowsOf` reading `{ days }` while both routes answer `{ sessions }` (fixed). Urdu build drafts (53) listed in `docs/design/handoff/07-owner-view/urdu-todo.md`. `05-desk-qa17.spec.ts:126` rerun locally: green (2/2).
@@ -42,6 +43,47 @@ Plan: `07-owner-view-plan.md`. Spec: `docs/specs/07_Owner_View_Spec_v0.9.3.md` (
 | Client audit filter | 80 → 81 actions (`owner_sync_reset`) |
 | Audit action | `owner_sync_reset` |
 
+## Definition of Done (§12.1) and the T-row → test file map (plan 7.4)
+
+| §12.1 item | State |
+|---|---|
+| Every §10.1 test passes in the gate | Built and green (map below) |
+| P1 and P2 recorded on the pilot hardware | Written (`apps/hub/test/owner-view/{open-build,range-read}.perf.test.ts`), **not run**: owner, `07-manual-checks.md` check 6 |
+| Every statement pin holds; whole-append pins unchanged | Build closed 12 / open 21; push 3; hub reads 2; reset 27 (append 25 + 2); cloud ingest 3, reset 1, reads per §12.2 |
+| Owner phone walkthrough over mobile data, hub and cloud, real pilot data | Owner: `07-manual-checks.md` checks 1–5 |
+| README row 07; 05 patch row; foundation §6.2 `PAYLOAD_TOO_LARGE` | Done (task 1.6, 1.10; foundation v1.19). Row 07 → **Implemented** after the owner's sign-off |
+| Restore runbook: "after restoring a hub DB, press Reset owner sync" | `docs/runbooks/owner-sync.md` |
+
+| T | Test files |
+|---|---|
+| T1 | `apps/hub/test/owner-view/build-closed.int.test.ts`, `build-open.int.test.ts` |
+| T2 | `apps/hub/test/owner-view/build-items.int.test.ts` |
+| T3 | `apps/hub/test/owner-view/build-leaks.int.test.ts`, `packages/domain/src/owner-view/fold-leaks.test.ts` |
+| T4 | `packages/events/src/owner-view/owner-day.test.ts` |
+| T5 | `apps/hub/test/owner-view/build-open.int.test.ts` (build), `queries.int.test.ts` (hub reads), `push.int.test.ts` (push) |
+| T6 | `packages/domain/src/owner-view/merge.test.ts` |
+| T7 | `packages/domain/src/owner-view/rules.test.ts`, `apps/hub/test/billing/check-showed-before.int.test.ts` |
+| T8 | `apps/hub/test/owner-view/queries.int.test.ts` |
+| T9 | `apps/hub/test/owner-view/worker.int.test.ts` |
+| T11 | `apps/hub/test/owner-view/reset-event.int.test.ts` |
+| T12 | `packages/domain/src/hash.test.ts` |
+| T14 | `apps/hub/test/owner-view/push.int.test.ts`, `worker.int.test.ts` (mutex) |
+| T17 | `apps/cloud/test/owner-view/ingest.int.test.ts`, `ingest-store.int.test.ts` |
+| T18 | `apps/cloud/test/owner-view/ingest-store.int.test.ts`, `reset.int.test.ts` |
+| T18b | `apps/cloud/test/owner-view/restore-drills.int.test.ts` (three drills; drill 1 also reads the earlier-hub label through `cloudOwnerApi`, plan 7.2), `reset.int.test.ts` |
+| T19 | `apps/cloud/test/owner-view/read-{branches,days,home,range}.int.test.ts` |
+| T20 | `apps/cloud/test/owner-view/read-home.int.test.ts`, `read-range.int.test.ts`, `restore-drills.int.test.ts` (hub ↔ cloud end to end) |
+| T21 | `apps/cloud/test/owner-view/visibility.int.test.ts`, `read-home.int.test.ts` |
+| T22 | `apps/cloud/test/owner-view/read-branches.int.test.ts` |
+| T23 | `apps/client/src/features/owner-view/OwnerView.test.tsx`, `admin/owner/{AdminOwner,api}.test.ts(x)`, `owner/dashboard/api.test.ts`, `apps/client/test/build-output.test.ts`; adapter contract on the real routes in `restore-drills.int.test.ts`; hub page e2e `apps/client/e2e/07-owner-view.spec.ts` |
+| T24 | `apps/hub/test/owner-view/privacy.test.ts` (static), `privacy.int.test.ts` |
+| T25 | `apps/hub/test/owner-view/build-closed.int.test.ts` |
+| T26 | `apps/hub/test/owner-view/reset.int.test.ts`, `apps/hub/test/admin/admin-page.int.test.ts` |
+| T27 | `apps/hub/test/billing/report-07-patch.int.test.ts` |
+| T28 | `apps/hub/test/owner-view/queries.int.test.ts`, `apps/hub/test/admin/admin-page.int.test.ts` |
+| T29 | `packages/domain/src/owner-view/fold.test.ts`, `compose.test.ts` |
+| T30 | `packages/domain/src/owner-view/fold-leaks.test.ts`, `compose.test.ts` |
+
 ## Batch log
 
 | Batch | Tasks | Commits | Gate | Pins |
@@ -57,3 +99,4 @@ Plan: `07-owner-view-plan.md`. Spec: `docs/specs/07_Owner_View_Spec_v0.9.3.md` (
 | C reads + D screens | merges | `2d385a21`, `238f9a51`; G-8 `4123dcbe`; T20 `96bcace9`; contract `9ccb2cf5` | — | owner-sync-status still 2 |
 | 7.1 | 7.1 | `83aa462a`, `e7e034a8` | — | — |
 | C + D last heads | merges, G-9, D-1 | `860417d4`, `d65bb7ce`, follow-up, `59d6e9ad`, `a1f4ee38` | — | — |
+| 7.2–7.4 + merge fixes | 7.2, 7.3, 7.4 | `9e2ced0b`, `41e27dfc`, `ff5e9ffc`, `340f9b9a`, manual checks, this board | — | P1 / P2 written, not run |
