@@ -1,8 +1,10 @@
 # 07 Owner View — build board
 
-Plan: `07-owner-view-plan.md`. Spec: `docs/specs/07_Owner_View_Spec_v0.9.2.md` (§16 maps v0.9.2 to batches; v0.9.1 kept). Branch: **`build/07-owner-view`** (from `review/07-owner-view` @ `f10356d`, base `main` @ `a5a2334`). Foundation **v1.19** (owner 2026-12-12: rows F-1 hub reset 503, F-2 `PAYLOAD_TOO_LARGE` 413).
+Plan: `07-owner-view-plan.md`. Spec: `docs/specs/07_Owner_View_Spec_v0.9.3.md` (§17: v0.9.3 resolutions; §16 maps v0.9.2 to batches). Branch: **`build/07-owner-view`** (from `review/07-owner-view` @ `f10356d`, base `main` @ `a5a2334`). Foundation **v1.19** (owner 2026-12-12: rows F-1 hub reset 503, F-2 `PAYLOAD_TOO_LARGE` 413).
 
 > **Status (newest first):**
+> - 2026-12-12: batch 4 (tasks 4.1–4.5) built: hub reads (2 statements each, owner-home brings the previous closed session + baselines in one statement), FIFO mutex + `POST /admin/owner-sync/reset` (27 statements), the worker steps 0–2, page wiring (tile, Reset button, `/admin/owner/` shell), runbook. Lane C (`build/07-owner-view-cloud` @ `4084f0c8`) merged.
+> - 2026-12-12: spec **v0.9.3** (`dd0d8221`) merged; lane B (`build/07-owner-view-compose` @ `4c8f0819`) merged, gate green, pushed (`21a54f93`). v0.9.3 batch-2 amendments built: comp `by_reason` = `comp_category`; G-7 cooked waste → `waste.unvalued_count`.
 > - 2026-12-12: batch 2 (tasks 2.1–2.5) built: `readOwnerInputs` (reads 0–13 on `ownerReadDb`, one snapshot) and `foldOwnerDay` (money, clock-hour buckets, items = Food cost, leakage, cash, waste, live). Build pins closed 12 / open 21. G-6 answered (read 9 reads 5 actions); G-7 open (default built, owner to confirm).
 > - 2026-12-12: design hand-off signed off (direction C, `588a037`; SIGNOFF `66f972dd`). Batch 6 colour rule: `pulse-07-owner.css` with the `--ov-*` tokens from `tokens.css` vars only, guarded by `css-tokens.test.ts`.
 > - 2026-12-12: spec **v0.9.2** (`81dc0be5`) merged in with the design hand-off (`f461a4fa`). Batch 1 amended in place: 0044 `last_ok_at`; OwnerDay `utc_offset_ms`, void `after_print*`, open-bill `ref` / `due_minor`, `fiscal.acked`, `seating:` refs. Plan updated (v0.9.2 table).
@@ -19,7 +21,7 @@ Plan: `07-owner-view-plan.md`. Spec: `docs/specs/07_Owner_View_Spec_v0.9.2.md` (
 | G-3 | Cloud migration number | **0030** now; renumbered at merge if another lands first |
 | G-4 | No restore runbook yet (06) | Task 4.5 creates `docs/runbooks/owner-sync.md` |
 | G-6 | §7.1 read 9 reads `item_removed` and `order_cancelled`, but §3.4 names no kind they feed | **Owner 2026-12-12:** they feed no leak (nothing cooked or charged; 05's report doesn't count them, `reports.ts:189`). Dropped from read 9's filter (5 actions, still 1 statement). Spec §7.1 read 9 list at the next bump |
-| G-7 | §3.4 waste "Σ waste value (read 11)": raw waste froze a unit cost, cooked waste froze none (08 S11: valued at close) | **Open.** Default built: raw = qty × frozen µ-minor cost, half up; cooked = 0 (counted, no Rs). Owner to confirm, or rule how cooked waste is valued |
+| G-7 | §3.4 waste "Σ waste value (read 11)": raw waste froze a unit cost, cooked waste froze none (08 S11: valued at close) | **Owner, spec v0.9.3:** raw = qty × frozen µ-minor cost, half up; cooked adds 0 and 1 to `waste.unvalued_count` (optional), never shown as Rs 0 |
 | G-5 | §5.3 `items` needs `category_id`, but Food cost also lists deals (no category) | **Owner 2026-12-12:** deals stay in `items` as Food cost returns them; `item_id` or `deal_id`, `category_id` null for a deal, grouped under "Deals". Spec §5.3 at the next bump. Built with Food cost's `line_kind` as the row key (an item and an option child can share an id) |
 
 ## Numbers taken
@@ -39,4 +41,8 @@ Plan: `07-owner-view-plan.md`. Spec: `docs/specs/07_Owner_View_Spec_v0.9.2.md` (
 |---|---|---|---|---|
 | 1a | 1.1–1.5 | `49e8eb4f` … `6d55dbae` | green | X 9 (+ deskReport = 10) / Z 6 unchanged |
 | 1b | 1.6–1.10 | `a5cbdacb` … `ce4d2780` | green | `OwnerSyncReset` append 25 = single hub-stream append 24 + 1 audit row; whole-append unchanged |
-| 2 | 2.0–2.5 | `3cc64879` … `adc860b2` | — | Build closed **12**, open **21** (T5, `ownerReadDb`, pricing warmed) |
+| 2 | 2.0–2.5 | `3cc64879` … `adc860b2` | green | Build closed **12**, open **21** (T5, `ownerReadDb`, pricing warmed) |
+| 3 (lane B) | 3.1–3.5 | merge `455f6ff0`, fixture fix `21a54f93` | green | — |
+| 2 (v0.9.3) | comp split, G-7 | `9e251ef4` | — | Build pins unchanged |
+| 5 cloud (lane C) | 5.x cloud half | merge (this push) | — | Ingest 3, reset 1 (lane C) |
+| 4 | 4.1–4.5 | `b97a757f` … (this push) | — | Hub reads 2 each; reset 27 = single append 25 + 2 writes; worker: build 12 / 21 + open read 1 + store 1 + pick 1 |
