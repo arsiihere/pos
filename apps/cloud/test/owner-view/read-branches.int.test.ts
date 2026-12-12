@@ -46,7 +46,9 @@ async function seed(): Promise<{ a: { day: OwnerDay; history: OwnerDay[] }; b: O
     d.sums.leaks.discount = { value_minor: 3_000, count: 1, by_requester: {}, by_approver: {}, by_reason: {}, unattributed_minor: 3_000 };
   });
   for (const d of [...history, day]) await store(cloud, f.tenantId, d);
-  const b = doc(B, { date: DATE, id: 'B_OPEN', closed: false, opened_at: HUB - 3_600_000 });
+  const b = doc(B, { date: DATE, id: 'B_OPEN', closed: false, opened_at: HUB - 3_600_000 }, (d) => {
+    d.meta.utc_offset_ms = -3.5 * 3_600_000; // a −03:30 hub: each card keeps its own zone (D-3)
+  });
   await store(cloud, f.tenantId, b);
   await store(cloud, f.other.tenantId, doc(f.other.branchId, { date: DATE, id: 'OTHER_TENANT' }));
   await setSync(cloud, f.tenantId, A, { last_push_at: T - 30_000, last_hub_time: HUB });
@@ -81,13 +83,18 @@ describe('[07 §6.3 D22] GET /v1/admin/owner-view/branches', () => {
     const expected = composeBranches(DATE, (await byName(f.branches)).map((id) => cards.get(id)!));
     expect(response.json()).toEqual({ data: json(expected) });
 
-    const data = response.json().data as { cards: Array<{ branch_id: string; not_live: string | null; sales_usual: { usual_minor: number | null }; business_day_id: string | null }>; total: { sales_minor: number } };
+    const data = response.json().data as { cards: Array<{ branch_id: string; utc_offset_ms: number | null; not_live: string | null; sales_usual: { usual_minor: number | null }; business_day_id: string | null }>; total: { sales_minor: number } };
     const card = (id: string) => data.cards.find((c) => c.branch_id === id)!;
     expect(card(A).sales_usual.usual_minor).not.toBeNull(); // 4 Fridays of history
     expect(card(A).not_live).toBeNull();
     expect(card(B).not_live).not.toBeNull(); // E15′: 10 min since its last push
     expect(card(B).sales_usual.usual_minor).toBeNull(); // no history yet
     expect(card(C).business_day_id).toBeNull();
+    // D-3: each card carries its doc's meta.utc_offset_ms; the client never assumes a zone. No session → null.
+    expect(card(A).utc_offset_ms).toBe(a.day.meta.utc_offset_ms);
+    expect(card(A).utc_offset_ms).toBe(5 * 3_600_000);
+    expect(card(B).utc_offset_ms).toBe(-3.5 * 3_600_000);
+    expect(card(C).utc_offset_ms).toBeNull();
     expect(data.total.sales_minor).toBe(50_000 + 30_000);
     expect(JSON.stringify(data)).not.toContain('OTHER_TENANT');
   });

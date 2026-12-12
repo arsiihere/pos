@@ -245,6 +245,14 @@ describe('[07 §6.3] All branches (D22)', () => {
     expect(cards[0]!.baseline.dates).toEqual(PREV_FRIS);
   });
 
+  it('[07 §6.3 D-3] each card carries its doc meta utc_offset_ms (the client never assumes a zone); null without a session', () => {
+    const d = dayDoc({ date: FRI });
+    d.meta.utc_offset_ms = -3.5 * 3_600_000;
+    const a = composeOwnerView(mergeOwnerDays([d]), [], NAMES, at(FRI, 23), OPTS).home;
+    expect(branchCard('BR_1', FRI, a, 5).utc_offset_ms).toBe(-3.5 * 3_600_000);
+    expect(branchCard('BR_2', FRI, null, 5).utc_offset_ms).toBeNull();
+  });
+
   it('[07 §6.3] the combined usual is null when a branch with a session has none', () => {
     const a = composeOwnerView(mergeOwnerDays([dayDoc({ date: FRI })]), baseDocs(), NAMES, at(FRI, 23), OPTS).home;
     const b = composeOwnerView(mergeOwnerDays([dayDoc({ date: FRI })]), [], NAMES, at(FRI, 23), OPTS).home;
