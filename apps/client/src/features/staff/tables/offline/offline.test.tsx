@@ -4,7 +4,7 @@ import { ShellContext, type Shell } from '../../shell/hooks';
 import { createToastBus } from '../../shell/toast';
 import type { Enqueue } from '../contracts';
 import { NEEDS_HUB_ACTIONS, needsHub, type TableAction } from './needs-hub';
-import { OfflineBar } from './OfflineBar';
+import { OfflineBar, offlineHint } from './OfflineBar';
 
 // 02a §8 Offline, 02b §8 Queue (02-B02 TableMapOffline / OrderOffline bar, 02a-T01 Toasts).
 
@@ -29,7 +29,7 @@ afterEach(() => {
   m = null;
 });
 
-function show(o: { online: boolean; n: number; variant: 'tables' | 'order' }) {
+function show(o: { online: boolean; n: number; variant: 'tables' | 'order'; freeTable?: boolean }) {
   const enqueue = fakeQueue(o.n);
   const toasts = createToastBus();
   const shown: string[] = [];
@@ -38,7 +38,7 @@ function show(o: { online: boolean; n: number; variant: 'tables' | 'order' }) {
   const render = () =>
     m!.render(
       <ShellContext.Provider value={shell}>
-        <OfflineBar variant={o.variant} />
+        <OfflineBar variant={o.variant} freeTable={o.freeTable} />
       </ShellContext.Provider>,
     );
   render();
@@ -91,5 +91,20 @@ describe('[02a §8 Offline] needs the hub', () => {
     expect(needsHub('ask_bill')).toBe(false);
     expect(needsHub('clean')).toBe(false);
     expect([...NEEDS_HUB_ACTIONS].sort()).toEqual([...online].sort());
+  });
+});
+
+// ⚠️ 02b v1.0.62 DN-B84 (QA25T-5 MAJOR): offline, a free table's bar said "Send still works — it waits here" while its
+// Send was off (a first Send seats the table: open_table, never queued). The bar tells the truth for its screen.
+describe('[02b v1.0.62 DN-B84, QA25T-5] the offline bar tells the truth for its screen', () => {
+  it('a free table: "Seating a new table needs the hub · rounds on seated tables wait here"; a seated table, takeaway, parking: Send waits here', () => {
+    expect(offlineHint({ freeTable: true })).toBe('offline.bar_free_hint');
+    expect(offlineHint({ freeTable: false })).toBe('offline.bar_order_hint');
+    const v = show({ online: false, n: 0, variant: 'order', freeTable: true });
+    expect(v.bar()?.querySelector('small')?.textContent).toBe('Seating a new table needs the hub · rounds on seated tables wait here');
+    expect(v.bar()?.textContent).not.toContain('Send still works');
+    m!.unmount();
+    const seated = show({ online: false, n: 0, variant: 'order' });
+    expect(seated.bar()?.querySelector('small')?.textContent).toBe('Send still works — it waits here');
   });
 });

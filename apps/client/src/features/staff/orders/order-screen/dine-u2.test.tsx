@@ -24,7 +24,7 @@ vi.mock('../../tables/lock/useTableLock', () => ({
   },
 }));
 vi.mock('../../tables/lock/LockBanner', () => ({ LockBanner: () => null }));
-vi.mock('../../tables/offline/OfflineBar', () => ({ OfflineBar: () => null }));
+// the real offline bar (⚠️ 02b v1.0.62 DN-B84: its hint is checked here)
 const nav = vi.hoisted(() => ({ to: [] as string[] }));
 vi.mock('../../../../app/router', async (orig) => ({ ...(await orig<object>()), navigate: (p: string) => nav.to.push(p) }));
 
@@ -51,6 +51,8 @@ interface Rig {
   ordersDown?: boolean;
   /** ⚠️ 02a v1.1.24 DN-75 (QA17-11): T5 joined to T6 (4 seats each), the party */
   joined?: { party: number };
+  /** ⚠️ 02b v1.0.62 DN-B84: the table-map read has no answer (the hub is down) */
+  mapDown?: boolean;
 }
 
 function shellWith(r: Rig) {
@@ -76,7 +78,7 @@ function shellWith(r: Rig) {
         return r.answers.shift() ?? { ok: false, error: { kind: 'network' } };
       },
     },
-    tables: { tableMap: async () => ({ ok: true, data: { as_of_seq: 1, floors: [{ floor_id: 'F1', name: 'Ground', zones: [{ zone_id: 'Z1', tables: tiles() }] }] } }) },
+    tables: { tableMap: async () => r.mapDown === true ? { ok: false, error: { kind: 'network' } } : ({ ok: true, data: { as_of_seq: 1, floors: [{ floor_id: 'F1', name: 'Ground', zones: [{ zone_id: 'Z1', tables: tiles() }] }] } }) },
     toasts: { show: (x: { text: string }) => void r.toasts.push(x.text) },
     api: { command: async () => ({ ok: true, data: {} }) },
     permissions: { allowed: () => true, requiresApproval: () => false, resolution: () => ({ grant: 'allowed', scope: 'branch' }), scope: () => 'branch' },
@@ -388,5 +390,42 @@ describe('[02a v1.1.14 §8 DN-10] OrderRefused: the table was given to someone e
     expect((await heldOnDevice(drafts, 'DV1', 'ST1')).map((d) => d.seating_id)).toEqual(['SEAT5']);
     const again = await screen(r, { id: 'SEAT5', free: null }, drafts);
     expect(again.m.container.querySelectorAll('.cart li.ln')).toHaveLength(0);
+  });
+});
+
+// ⚠️ 02b v1.0.62 DN-B84 (QA25T-5 MAJOR): Wi-Fi off with T5 free and a cart: the bar said Send still works while Send
+// was off; back online Send stayed off. The bar tells the truth, the cart is kept, Send turns on by itself.
+describe('[02b v1.0.62 DN-B84, QA25T-5] a free table offline → back online', () => {
+  it('opened offline (no map answer): the free hint, Send off, the cart kept; the hub back → Send on with no tap elsewhere; one Send seats T5 with every line', async () => {
+    const r = rig({ online: false, mapDown: true, answers: [sent] });
+    const { m, drafts } = await screen(r);
+    addPaye(m);
+    addPaye(m);
+    await flush(4);
+    expect(m.container.querySelector('.warnbar small')?.textContent).toBe('Seating a new table needs the hub · rounds on seated tables wait here');
+    expect(m.text()).not.toContain('Send still works');
+    const off = [...m.container.querySelectorAll('button')].find((b) => /^Send/.test(b.textContent ?? ''));
+    expect(off?.hasAttribute('disabled')).toBe(true);
+    expect((await drafts.list('DV1', 'ST1'))[0]).toMatchObject({ free_table: true, table_id: 'T5', held: false });
+    // the hub is back: the shell re-renders with online
+    r.online = true;
+    r.mapDown = false;
+    m.render(
+      <ShellContext.Provider value={shellWith(r)}>
+        <DraftStoreContext.Provider value={drafts}>
+          <OrderScreen order_type="dine_in" id="T5" free={{ guests: 6 }} floor="F1" />
+        </DraftStoreContext.Provider>
+      </ShellContext.Provider>,
+    );
+    await flush(12);
+    expect(m.container.querySelector('.warnbar')).toBeNull();
+    expect(m.text()).not.toContain('Needs the hub to seat T5');
+    const send = m.button('Send to T5');
+    expect(send.hasAttribute('disabled')).toBe(false);
+    expect(r.submits).toEqual([]); // nothing is sent without a tap
+    m.click(send);
+    await flush(12);
+    expect(r.submits).toHaveLength(1);
+    expect(r.submits[0]!.payload.lines.reduce((n, l) => n + l.quantity, 0)).toBe(2);
   });
 });

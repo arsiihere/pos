@@ -1222,6 +1222,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'offline.bar_orders_one': 'دوبارہ جُڑ رہا ہے… 1 آرڈر بھیجنے کے انتظار میں',
   'offline.bar_reconnecting': 'دوبارہ جُڑ رہا ہے…',
   'offline.bar_order_hint': 'بھیجیں اب بھی کام کرتا ہے — آرڈر یہیں انتظار کرے گا',
+  'offline.bar_free_hint': 'نئی میز بٹھانے کے لیے ہب چاہیے · بیٹھی میزوں کے راؤنڈ یہیں انتظار کریں گے', // ⚠️ 02b v1.0.62 DN-B84 (QA25T-5)
   // 02a §8 Handover waiting card / Table sheet, 02a-C02–C05 (23b)
   'handover.sent': 'میز دینے کی درخواست {time} پر بھیجی',
   'handover.waiting_answer_late': 'جواب کا انتظار — {n} منٹ · خود جا کر پوچھیں',

@@ -2605,6 +2605,7 @@ export const en = {
   'offline.bar_orders_one': 'Reconnecting… 1 order waiting to send',
   'offline.bar_reconnecting': 'Reconnecting…',
   'offline.bar_order_hint': 'Send still works — it waits here',
+  'offline.bar_free_hint': 'Seating a new table needs the hub · rounds on seated tables wait here', // ⚠️ 02b v1.0.62 DN-B84 (QA25T-5)
   // 02a §8 Handover waiting card / Table sheet, 02a-C02–C05 (23b)
   'handover.sent': 'Hand over sent {time}',
   'handover.waiting_answer_late': 'Waiting for an answer — {n} min · ask in person',
