@@ -157,6 +157,19 @@ describe('[01d v1.3.38 QA25-3] the open requests keep ONE stack card — newest 
     });
   }
 
+  it('02b QK-8 kept: a request already waiting at the sign-in folds into the summary (no card); one raised after gets the stack', async () => {
+    const { m, sockets } = await shell(COUNTER, '#/takeaway', () => [older, newer]);
+    // the catch-up row is lock-only (01d §6 batch 3); the hub's requests-to-answer says Imran answers it
+    const { card: _c, answers: _a, needs_pin: _n, can_answer: _k, ...caught } = older;
+    for (const s of sockets) s.frame({ type: 'alerts_open', alerts: [caught], binding_route_until: null });
+    await flush(8);
+    expect(stackCards(m)).toEqual([]);
+    for (const s of sockets) s.frame(frameOf(newer));
+    await flush(8);
+    expect(stackCards(m).map((c) => c.getAttribute('data-alert'))).toEqual(['R2']);
+    expect(stackCards(m)[0]!.querySelector('[data-stack-waiting]')).toBeNull();
+  });
+
   it('the phone\'s request list (#/requests) shows no card: it lists them itself', async () => {
     vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('max-width'), media: query, addEventListener: () => {}, removeEventListener: () => {} }));
     const { m, sockets } = await shell(PHONE, '#/requests', () => [older, newer]);
