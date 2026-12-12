@@ -160,7 +160,8 @@ describe('[01d v1.3.38 QA25-3] the open requests keep ONE stack card — newest 
   it('02b QK-8 kept: a request already waiting at the sign-in folds into the summary (no card); one raised after gets the stack', async () => {
     const { m, sockets } = await shell(COUNTER, '#/takeaway', () => [older, newer]);
     // the catch-up row is lock-only (01d §6 batch 3); the hub's requests-to-answer says Imran answers it
-    const { card: _c, answers: _a, needs_pin: _n, can_answer: _k, ...caught } = older;
+    const caught: Record<string, unknown> = { ...older };
+    for (const k of ['card', 'answers', 'needs_pin', 'can_answer']) delete caught[k];
     for (const s of sockets) s.frame({ type: 'alerts_open', alerts: [caught], binding_route_until: null });
     await flush(8);
     expect(stackCards(m)).toEqual([]);
