@@ -19,7 +19,7 @@ const ENTRIES = [
   { name: 'admin-fiscal', base: '/admin/fiscal/', otherFeatures: 'src/features/owner/' },
   // 08 v1.4 Part C §8 item 4 (00 row H-1): the Food cost page
   { name: 'admin-food-cost', base: '/admin/food-cost/', otherFeatures: 'src/features/owner/' },
-  // 07 §8: the Owner view page — the owner app (its JWT code) stays out of the hub bundle
+  // 07 v0.9.3 §8 (A4): the hub owner page
   { name: 'admin-owner', base: '/admin/owner/', otherFeatures: 'src/features/owner/' },
 ] as const;
 // A data: URL (`data:image/svg+xml,…`, `data:font/woff2;base64,…`), not a minified `{data:null}` property.
@@ -118,5 +118,22 @@ describe('client build output', () => {
       const entryChunks = Object.values(manifest).filter((c) => c.src === `${name}/index.html` || c.src === 'index.html');
       expect(entryChunks.length, name).toBe(1);
     }
+  });
+
+  it('[07 v0.9.3 §8 code layout] admin-owner carries the hub reads only: no cloudOwnerApi, no cloud route, no owner JWT', () => {
+    const js = filesUnder(join(DIST, 'admin-owner'))
+      .filter((f) => f.endsWith('.js'))
+      .map((f) => readFileSync(f, 'utf8'))
+      .join('\n');
+    expect(js).toContain('owner-home');
+    expect(js).not.toContain('/v1/admin/owner-view');
+    expect(js).not.toContain('owner_access_token');
+    expect(js).not.toContain('owner_refresh_token');
+    const manifest = JSON.parse(readFileSync(join(DIST, 'admin-owner', '.vite', 'manifest.json'), 'utf8')) as Record<string, ManifestChunk>;
+    const sources = Object.entries(manifest).flatMap(([key, chunk]) => [key, chunk.src ?? '']);
+    expect(sources.some((s) => s.includes('src/api/cloud-admin'))).toBe(false);
+    // the owner-view layer (pulse-07-owner.css) is in the page's CSS
+    const css = filesUnder(join(DIST, 'admin-owner')).filter((f) => f.endsWith('.css')).map((f) => readFileSync(f, 'utf8')).join('\n');
+    expect(css).toContain('.ov-hero');
   });
 });

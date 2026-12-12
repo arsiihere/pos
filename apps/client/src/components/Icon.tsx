@@ -107,6 +107,15 @@ const PATHS = {
       <path d="M9 15h4" />
     </>
   ),
+  // 07 v0.9.3 §8 (A4): the owner app's Dashboard (the hand-off's chart path)
+  chart: (
+    <>
+      <path d="M4 20V10" />
+      <path d="M10 20V4" />
+      <path d="M16 20v-7" />
+      <path d="M22 20H2" />
+    </>
+  ),
   home: (
     <>
       <path d="M4 20V9l8-5 8 5v11" />

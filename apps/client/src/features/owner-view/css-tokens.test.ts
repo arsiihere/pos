@@ -92,3 +92,24 @@ describe('[07 v0.9.2 §8, design sign-off] pulse-07-owner.css takes every font f
     expect(v('--ov-font-urdu')).toBe('var(--font-urdu)');
   });
 });
+
+// 07 §8 UX rules (lane D brief): anything the owner must read is at least 14px. Every font size the layer sets, in
+// `font-size` or the `font` shorthand, is 14px or more (unitless line heights and var() sizes are not sizes).
+const fontSizes = (s: string): number[] => {
+  const out: number[] = [];
+  for (const m of s.matchAll(/(?:^|[;{\s])font-size\s*:\s*(\d+(?:\.\d+)?)px/g)) out.push(Number(m[1]));
+  for (const m of s.matchAll(/(?:^|[;{\s])font\s*:\s*(?:[a-z0-9-]+\s+)*?(\d+(?:\.\d+)?)px/g)) out.push(Number(m[1]));
+  return out;
+};
+
+describe('[07 §8] pulse-07-owner.css sets no text under 14px', () => {
+  it('the size check reads font-size and the font shorthand', () => {
+    expect(fontSizes('a { font-size: 13px; } b { font: 800 44px/1 var(--ov-font); } c { font: 600 12px/16px var(--ov-font); }')).toEqual([13, 44, 12]);
+  });
+
+  it('every font size is at least 14px', () => {
+    const sizes = fontSizes(css);
+    expect(sizes.length).toBeGreaterThan(0);
+    expect(sizes.filter((n) => n < 14)).toEqual([]);
+  });
+});

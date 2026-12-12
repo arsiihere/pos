@@ -1,0 +1,313 @@
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import type { OwnerHomeView, OwnerRuleRow, OwnerRuleTargetKind } from '@pos/domain';
+import { Chip } from '../../components/Chip';
+import { Icon } from '../../components/Icon';
+import { t } from '../../i18n';
+import { fill } from '../../i18n/en';
+import { dt } from '../desk/i18n';
+import type { OwnerApi, OwnerDayRow, OwnerError, OwnerHomeRead } from './api';
+import { addDays, clock, dateLabel, dayMonth, localDate } from './format';
+import { Home } from './Home';
+import { Leakage } from './Leakage';
+import { Ltr } from './parts';
+import { Sales } from './Sales';
+import { SessionPicker } from './SessionPicker';
+
+// 07 v0.9.3 §8 Tabs: the shared owner-view screens (hub page /admin/owner/ and the owner app's Dashboard), built on
+// compose's output types only and read through one OwnerApi. Header: the branch, the session picker ("Day 2"), the
+// freshness line (always visible: Live / As of / Not live / Closed) and the "From an earlier hub" chip; then the
+// Home / Sales / Leakage tabs. Home re-reads every 60 s while the page is visible (00 §8.7). A failed re-read keeps
+// the last figures, dimmed with their "as of" (never 0, never shown as live).
+
+export type OwnerTab = 'home' | 'sales' | 'leakage';
+export const OWNER_REREAD_MS = 60_000;
+
+/** A Needs-your-eye tap's landing: the kind to open and the row to mark (A2). */
+export interface OwnerFocus {
+  kind: OwnerRuleTargetKind | null;
+  ref: string | null;
+  /** The marked row is not in the evidence shown: "Older than the newest 50 rows". */
+  older: boolean;
+}
+
+export interface OwnerRange {
+  preset: 'today' | 'yesterday' | '7' | '28' | 'custom';
+  from: string;
+  to: string;
+}
+
+type HomeState =
+  | { status: 'loading' }
+  | { status: 'error'; error: OwnerError }
+  | { status: 'ok'; read: OwnerHomeRead; stale: null | { since: number } };
+
+/** The session the Home view shows (a Home read is one session). */
+export const shownSession = (view: OwnerHomeView) => view.sessions[0] ?? null;
+
+export function OwnerView({
+  api,
+  branchName,
+  start,
+  every = OWNER_REREAD_MS,
+}: {
+  api: OwnerApi;
+  /** The branch's name; '' on the hub page (one hub, one branch: its app bar says where). */
+  branchName: string;
+  /** Before the header: the hub page's "← Hub admin" link, or the owner app's menu button. */
+  start?: ReactNode;
+  every?: number;
+}) {
+  const [tab, setTab] = useState<OwnerTab>('home');
+  const [dayId, setDayId] = useState<string | null>(null);
+  const [home, setHome] = useState<HomeState>({ status: 'loading' });
+  const [days, setDays] = useState<OwnerDayRow[] | null>(null);
+  const [picker, setPicker] = useState(false);
+  const [range, setRange] = useState<OwnerRange | null>(null);
+  const [focus, setFocus] = useState<OwnerFocus | null>(null);
+  const seq = useRef(0);
+
+  const readHome = useCallback(
+    async (id: string | null) => {
+      const mine = ++seq.current;
+      const answer = await api.home(id);
+      if (mine !== seq.current) return;
+      setHome((prev) => {
+        if (answer.ok) return { status: 'ok', read: answer.data, stale: null };
+        // a failed re-read keeps what the owner saw, dimmed with its time (§8: never 0, never live)
+        if (prev.status === 'ok' && answer.error.kind === 'network') {
+          const since = prev.stale?.since ?? (prev.read.building ? Date.now() : (prev.read.as_of ?? prev.read.home.now));
+          return { ...prev, stale: { since } };
+        }
+        return { status: 'error', error: answer.error };
+      });
+    },
+    [api],
+  );
+
+  const readDays = useCallback(async () => {
+    const answer = await api.days();
+    if (answer.ok) setDays(answer.data);
+  }, [api]);
+
+  useEffect(() => {
+    void readHome(dayId);
+  }, [readHome, dayId]);
+
+  useEffect(() => {
+    void readDays();
+  }, [readDays]);
+
+  // 00 §8.7: Home re-reads every 60 s while the page is visible; a hidden page reads nothing.
+  useEffect(() => {
+    if (tab !== 'home') return;
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') void readHome(dayId);
+    }, every);
+    return () => clearInterval(timer);
+  }, [tab, dayId, every, readHome]);
+
+  const view = home.status === 'ok' && !home.read.building ? home.read.home : null;
+  const offset = view?.utc_offset_ms ?? 0;
+  const today = view !== null ? localDate(view.now, offset) : (days?.[0]?.business_date ?? null);
+  const shown = view !== null ? shownSession(view) : null;
+  const shownDate = shown?.business_date ?? days?.find((d) => d.business_day_id === dayId)?.business_date ?? today;
+  const effectiveRange: OwnerRange | null =
+    range ?? (shownDate === null ? null : { preset: shownDate === today ? 'today' : 'custom', from: shownDate, to: shownDate });
+
+  function pickDay(id: string) {
+    setPicker(false);
+    setFocus(null);
+    setRange(null);
+    setDayId(id);
+    setHome({ status: 'loading' });
+  }
+
+  function onRule(rule: OwnerRuleRow) {
+    const target = rule.target;
+    // E6 with no ref: the marked row is older than the newest 50 the doc keeps (A2)
+    setFocus({ kind: target.kind, ref: target.ref, older: rule.id === 'E6' && target.ref === null });
+    if (shownDate !== null) setRange({ preset: shownDate === today ? 'today' : 'custom', from: shownDate, to: shownDate });
+    setTab(target.tab === 'home' ? 'home' : 'leakage');
+  }
+
+  const stale = home.status === 'ok' ? home.stale : null;
+
+  return (
+    <div className="ov-root" data-where={api.where}>
+      <header className="ov-head">
+        {start}
+        {branchName !== '' && (
+          <div className="ov-head__branch">
+            <small>{t('owner_view.branch')}</small>
+            <b>
+              <Ltr>{branchName}</Ltr>
+            </b>
+          </div>
+        )}
+        <button type="button" className="ov-session" aria-haspopup="dialog" onClick={() => setPicker(true)} data-session>
+          <Icon name="clock" />
+          <span>{sessionLabel(view, days, dayId, today)}</span>
+        </button>
+      </header>
+      <Freshness view={view} home={home} stale={stale} />
+      <nav className="ov-tabs" aria-label={t('owner_view.title')}>
+        {(['home', 'sales', 'leakage'] as const).map((k) => (
+          <button
+            key={k}
+            type="button"
+            className="ov-tab"
+            aria-pressed={tab === k}
+            data-tab={k}
+            onClick={() => {
+              if (k !== 'leakage') setFocus(null);
+              setTab(k);
+            }}
+          >
+            {t(`owner_view.tab.${k === 'leakage' ? 'leakage' : k}`)}
+          </button>
+        ))}
+      </nav>
+      {stale !== null && view !== null && (
+        <p className="ov-banner ov-banner--warn" role="status" data-stale-banner>
+          <Icon name="wifi" />
+          <span>{fill(t(api.where === 'cloud' ? 'owner_view.cloud_down' : 'owner_view.error.body_hub'), { t: clock(stale.since, offset) })}</span>
+        </p>
+      )}
+      <main className="ov-page">
+        {tab === 'home' && (
+          <HomeTab
+            home={home}
+            where={api.where}
+            days={days}
+            branchName={branchName}
+            dim={stale !== null}
+            focus={focus}
+            onRule={onRule}
+            onOpenDay={pickDay}
+            onTab={setTab}
+            onRetry={() => void readHome(dayId)}
+          />
+        )}
+        {tab === 'sales' && effectiveRange !== null && today !== null && (
+          <Sales api={api} range={effectiveRange} today={today} onRange={setRange} branchName={branchName} />
+        )}
+        {tab === 'leakage' && effectiveRange !== null && today !== null && (
+          <Leakage api={api} range={effectiveRange} today={today} onRange={setRange} focus={focus} onFocus={setFocus} />
+        )}
+      </main>
+      {picker && <SessionPicker days={days} today={today} selected={shown?.business_day_id ?? dayId} onPick={pickDay} onClose={() => setPicker(false)} utcOffsetMs={offset} />}
+    </div>
+  );
+}
+
+function HomeTab(props: {
+  home: HomeState;
+  where: 'hub' | 'cloud';
+  days: OwnerDayRow[] | null;
+  branchName: string;
+  dim: boolean;
+  focus: OwnerFocus | null;
+  onRule: (rule: OwnerRuleRow) => void;
+  onOpenDay: (id: string) => void;
+  onTab: (tab: OwnerTab) => void;
+  onRetry: () => void;
+}) {
+  const { home } = props;
+  if (home.status === 'loading') return <p className="ov-loading">{t('owner_view.loading')}</p>;
+  if (home.status === 'error') {
+    const body =
+      home.error.kind === 'forbidden'
+        ? t('owner_view.error.no_access')
+        : t(props.where === 'cloud' ? 'owner_view.error.body_cloud' : 'owner_view.error.body_hub');
+    return (
+      <section className="ov-card ov-error" role="alert" data-state="error">
+        <h2>{t('owner_view.error.title')}</h2>
+        <p>{body}</p>
+        <button type="button" className="pos-btn pos-btn--primary" onClick={props.onRetry}>
+          {t('owner_view.retry')}
+        </button>
+      </section>
+    );
+  }
+  if (home.read.building) {
+    return (
+      <section className="ov-card ov-building" role="status" data-state="building">
+        <h2>{fill(t('owner_view.building'), { n: String(home.read.left) })}</h2>
+        <p>{fill(t('owner_view.building_body'), { n: String(home.read.left) })}</p>
+        <span className="ov-progress" aria-hidden="true" />
+      </section>
+    );
+  }
+  return (
+    <Home
+      view={home.read.home}
+      asOf={home.stale?.since ?? home.read.as_of}
+      dim={props.dim}
+      days={props.days}
+      branchName={props.branchName}
+      focus={props.focus}
+      onRule={props.onRule}
+      onOpenDay={props.onOpenDay}
+      onTab={props.onTab}
+    />
+  );
+}
+
+/** "Today · 11 Dec", "Fri 4 Dec", "Sat 5 Dec · DR-0337" (a second session on its date). */
+function sessionLabel(view: OwnerHomeView | null, days: OwnerDayRow[] | null, dayId: string | null, today: string | null): string {
+  const s = view !== null ? shownSession(view) : null;
+  const date = s?.business_date ?? days?.find((d) => d.business_day_id === dayId)?.business_date ?? today;
+  if (date === null) return t('owner_view.picker.open');
+  if (date === today) return `${t('owner_view.session.today')} · ${dayMonth(date)}`;
+  if (today !== null && date === addDays(today, -1)) return `${t('owner_view.session.yesterday')} · ${dayMonth(date)}`;
+  const twins = days?.filter((d) => d.business_date === date) ?? [];
+  if (twins.length > 1 && s?.z_no !== null && s?.z_no !== undefined) return `${dateLabel(date)} · ${fill(t('billing.report.z_no'), { no: String(s.z_no).padStart(4, '0') })}`;
+  return dateLabel(date);
+}
+
+/** §8 "Freshness is always visible": Live · 2:31 PM / Closed · 10 Dec · DR-0341 / Not live / as of. */
+function Freshness({ view, home, stale }: { view: OwnerHomeView | null; home: HomeState; stale: null | { since: number } }) {
+  if (view === null) return null;
+  const offset = view.utc_offset_ms;
+  const s = shownSession(view);
+  const asOf = stale?.since ?? (home.status === 'ok' && !home.read.building ? home.read.as_of : null) ?? view.now;
+  const earlier = s !== null && view.earlier_hub.includes(s.business_day_id);
+  const notClosedEarlier = s !== null && view.not_closed_earlier_hub.includes(s.business_day_id);
+  let line: ReactNode;
+  let tone = 'live';
+  if (stale !== null || view.not_live !== null) {
+    tone = 'stale';
+    line = (
+      <>
+        {view.not_live !== null && <b>{t('owner_view.not_live.short')} · </b>}
+        {fill(t('owner_view.as_of'), { t: clock(asOf, offset) })}
+      </>
+    );
+  } else if (notClosedEarlier) {
+    tone = 'stale';
+    line = t('owner_view.not_closed_earlier');
+  } else if (view.open) {
+    line = (
+      <>
+        <span className="ov-dot" aria-hidden="true" />
+        {t('owner_view.live')} · <Ltr>{clock(view.now, offset)}</Ltr>
+      </>
+    );
+  } else {
+    tone = 'closed';
+    line = dt('today.closed', {
+      d: s === null ? '' : dayMonth(s.business_date),
+      n: s?.z_no === null || s?.z_no === undefined ? '—' : fill(t('billing.report.z_no'), { no: String(s.z_no).padStart(4, '0') }),
+    });
+  }
+  return (
+    <div className={`ov-fresh ov-fresh--${tone}`} data-fresh={tone}>
+      <span>{line}</span>
+      {earlier && (
+        <Chip tone="info" icon="archive">
+          {t('owner_view.earlier_hub')}
+        </Chip>
+      )}
+    </div>
+  );
+}

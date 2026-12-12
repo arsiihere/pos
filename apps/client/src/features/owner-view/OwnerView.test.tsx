@@ -1,0 +1,316 @@
+import { act } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { OwnerHomeView } from '@pos/domain';
+import { flush, mount, type Mounted } from '../../../test/dom';
+import { setLanguage } from '../../i18n';
+import { AllBranches } from './AllBranches';
+import type { OwnerApi, OwnerHomeRead, OwnerResult } from './api';
+import { BRANCHES, DAYS, fixtureApi, HOME, HOME_READ, LEAKS, NOW, PKT } from './fixtures';
+import { OwnerView } from './OwnerView';
+
+// 07 v0.9.3 §8 (Tabs, UX rules, states), A2 (rule tap → evidence row), D22 (All branches), 00 §8.7 (60 s re-read while
+// visible); plan T23. The screens get hand-made compose outputs (fixtures.ts) through a fake OwnerApi.
+
+let m: Mounted;
+
+beforeEach(() => {
+  setLanguage('en');
+  m = mount();
+});
+
+afterEach(() => {
+  m.unmount();
+  setLanguage('en');
+  vi.useRealTimers();
+});
+
+const homeOf = (over: Partial<OwnerHomeView>): OwnerResult<OwnerHomeRead> => ({
+  ok: true,
+  data: { building: false, home: { ...HOME, ...over }, as_of: NOW },
+});
+const q = <T extends Element = HTMLElement>(sel: string) => m.container.querySelector<T>(sel);
+const qa = (sel: string) => [...m.container.querySelectorAll<HTMLElement>(sel)];
+
+async function show(api: OwnerApi) {
+  m.render(<OwnerView api={api} branchName="Main Boulevard" />);
+  await flush();
+}
+
+describe('owner view — Home states', () => {
+  it('normal: sales with its comparison, the usual dates, Needs your eye, and Live in the header', async () => {
+    await show(fixtureApi().api);
+    expect(q('[data-state]')?.dataset.state).toBe('live');
+    expect(q('[data-sales]')?.textContent).toContain('Rs 207,640');
+    expect(q('[data-cmp]')?.textContent).toMatch(/10% above/);
+    expect(q('[data-usual]')?.textContent).toContain('13, 20, 27 Nov, 4 Dec');
+    expect(qa('[data-rule]').map((r) => r.dataset.rule)).toEqual(['E1', 'E4', 'E6', 'E7', 'E2']);
+    expect(q('.ov-fresh--live')?.textContent).toContain('2:31 PM');
+    expect(q('[data-one-line]')?.textContent).toContain('5 things to look at');
+  });
+
+  it('building: "Preparing older days (N left)", no figures', async () => {
+    const { api } = fixtureApi({ home: () => Promise.resolve({ ok: true, data: { building: true, left: 3 } }) });
+    await show(api);
+    expect(q('[data-state="building"]')?.textContent).toContain('3');
+    expect(q('[data-sales]')).toBeNull();
+  });
+
+  it('not enough history: no percentage, the "no comparison yet" note', async () => {
+    await show(fixtureApi({ home: () => Promise.resolve(homeOf({ baseline: { weekday: 5, dates: ['2026-12-04'], n: 1 }, sales_usual: { at: HOME.sales_usual.at, usual_minor: null } })) }).api);
+    expect(q('[data-state]')?.dataset.state).toBe('no-history');
+    expect(q('[data-no-history]')).not.toBeNull();
+    expect(q('[data-cmp]')?.textContent ?? '').not.toMatch(/%/);
+  });
+
+  it('Not live: dimmed, "Not live" banner with its time, never shown as Live', async () => {
+    await show(fixtureApi({ home: () => Promise.resolve(homeOf({ not_live: 'hub_offline' })) }).api);
+    expect(q('[data-state]')?.dataset.state).toBe('not-live');
+    expect(q('.ov-home')?.classList.contains('is-stale')).toBe(true);
+    expect(q('[data-not-live]')).not.toBeNull();
+    expect(q('.ov-fresh--live')).toBeNull();
+    expect(q('[data-sales]')?.textContent).toContain('Rs 207,640');
+  });
+
+  it('earlier hub: the chip; a session it never closed gets the note', async () => {
+    await show(fixtureApi({ home: () => Promise.resolve(homeOf({ open: false, earlier_hub: ['BD-11'] })) }).api);
+    expect(q('[data-state]')?.dataset.state).toBe('earlier-hub');
+    expect(m.text()).toContain('From an earlier hub');
+    expect(q('[data-earlier-hub]')).toBeNull();
+    m.unmount();
+    m = mount();
+    await show(fixtureApi({ home: () => Promise.resolve(homeOf({ open: false, earlier_hub: ['BD-11'], not_closed_earlier_hub: ['BD-11'] })) }).api);
+    expect(q('[data-earlier-hub]')).not.toBeNull();
+  });
+
+  it('two sessions on one date: the second one says so', async () => {
+    const twin = { ...HOME.sessions[0]!, business_day_id: 'BD-5b', business_date: '2026-12-05', closed: true, z_no: 337, closed_at: NOW - 86_400_000 * 5 };
+    await show(fixtureApi({ home: () => Promise.resolve(homeOf({ open: false, sessions: [twin], dates: ['2026-12-05'] })) }).api);
+    expect(q('[data-day2]')).not.toBeNull();
+    expect(q('[data-day2]')?.textContent).toContain('DR-0336');
+  });
+
+  it('empty: a day with no bills says so, not a zero comparison', async () => {
+    const money = { ...HOME.money!, sales_minor: 0, bills: 0, bills_average_minor: 0 };
+    await show(fixtureApi({ home: () => Promise.resolve(homeOf({ money, rules: { rows: [], total: 0, more: 0 } })) }).api);
+    expect(q('[data-state]')?.dataset.state).toBe('empty');
+    expect(m.text()).toContain('no bills yet');
+  });
+
+  it('Yesterday card: its figures and "Open yesterday" opens that session', async () => {
+    const reads: (string | null)[] = [];
+    const yesterday = { business_day_id: 'BD-10', business_date: '2026-12-10', z_no: 341, sales_minor: 48_692_000, bills: 312, usual_minor: 46_000_000, leak_minor: 410_000, rules_n: 2 };
+    const { api } = fixtureApi({ home: (id) => (reads.push(id), Promise.resolve(homeOf({ yesterday }))) });
+    await show(api);
+    const card = q('[data-card="yesterday"]')!;
+    expect(card.textContent).toContain('Rs 486,920');
+    expect(card.textContent).toContain('DR-0341');
+    m.click(m.button('Open yesterday', card));
+    await flush();
+    expect(reads.at(-1)).toBe('BD-10');
+  });
+
+  it('a missing figure shows "—" with its reason, never 0', async () => {
+    const yesterday = { business_day_id: 'BD-10', business_date: '2026-12-10', z_no: null, sales_minor: null, bills: null, usual_minor: null, leak_minor: null, rules_n: 0 };
+    await show(fixtureApi({ home: () => Promise.resolve(homeOf({ yesterday })) }).api);
+    const card = q('[data-card="yesterday"]')!;
+    expect(card.querySelector('.ov-missing')?.textContent).toMatch(/^—/);
+    expect(card.textContent).not.toContain('Rs 0');
+  });
+
+  it('error: the card and Try again re-reads', async () => {
+    let n = 0;
+    const { api } = fixtureApi({
+      home: () => (++n === 1 ? Promise.resolve({ ok: false, error: { kind: 'failed', code: 'INTERNAL' } } as const) : Promise.resolve(HOME_READ_RESULT)),
+    });
+    await show(api);
+    expect(q('[data-state="error"]')).not.toBeNull();
+    m.click(m.button('Try again'));
+    await flush();
+    expect(q('[data-sales]')).not.toBeNull();
+  });
+});
+
+const HOME_READ_RESULT: OwnerResult<OwnerHomeRead> = { ok: true, data: HOME_READ };
+
+describe('owner view — re-read every 60 s (00 §8.7)', () => {
+  it('re-reads Home while visible, not while hidden, and dims the last figures when a re-read fails', async () => {
+    vi.useFakeTimers();
+    let n = 0;
+    let fail = false;
+    const { api } = fixtureApi({
+      home: () => {
+        n += 1;
+        return Promise.resolve(fail ? ({ ok: false, error: { kind: 'network' } } as const) : HOME_READ_RESULT);
+      },
+    });
+    await show(api);
+    expect(n).toBe(1);
+    await act(async () => {
+      vi.advanceTimersByTime(60_000);
+    });
+    expect(n).toBe(2);
+
+    const vis = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    await act(async () => {
+      vi.advanceTimersByTime(120_000);
+    });
+    expect(n).toBe(2);
+    vis.mockRestore();
+
+    fail = true;
+    await act(async () => {
+      vi.advanceTimersByTime(60_000);
+    });
+    await flush();
+    expect(n).toBe(3);
+    expect(q('[data-stale-banner]')).not.toBeNull();
+    expect(q('.ov-home')?.classList.contains('is-stale')).toBe(true);
+    expect(q('[data-sales]')?.textContent).toContain('Rs 207,640');
+    expect(q('.ov-fresh--live')).toBeNull();
+  });
+});
+
+describe('owner view — a rule tap lands on its evidence row (A2)', () => {
+  it('E6 → Leakage, Void, line L7 marked with "You came from Needs your eye"', async () => {
+    await show(fixtureApi().api);
+    m.click(q('[data-rule="E6"]'));
+    await flush();
+    expect(q('[data-tab="leakage"]')?.getAttribute('aria-pressed')).toBe('true');
+    expect(q('[data-detail]')?.dataset.detail).toBe('void');
+    const row = q('[data-ref="line:L7"]')!;
+    expect(row.classList.contains('is-hl')).toBe(true);
+    expect(q('[data-landed]')).not.toBeNull();
+    expect(m.text()).toContain('Void value (not on the day report)');
+  });
+
+  it('E1 → the short cash shift SH1 marked', async () => {
+    await show(fixtureApi().api);
+    m.click(q('[data-rule="E1"]'));
+    await flush();
+    expect(q('[data-ref="shift:SH1"]')?.classList.contains('is-hl')).toBe(true);
+  });
+
+  it('E6 with no ref → "Older than the newest 50 rows"', async () => {
+    const rules = { rows: [{ ...HOME.rules.rows[2]!, target: { tab: 'leakage' as const, kind: 'void' as const, ref: null } }], total: 1, more: 0 };
+    await show(fixtureApi({ home: () => Promise.resolve(homeOf({ rules })) }).api);
+    m.click(q('[data-rule="E6"]'));
+    await flush();
+    expect(q('[data-older]')?.textContent).toContain('Older than the newest 50 rows');
+  });
+
+  it('E7 → stays on Home and marks the open bill', async () => {
+    await show(fixtureApi().api);
+    m.click(q('[data-rule="E7"]'));
+    await flush();
+    expect(q('[data-tab="home"]')?.getAttribute('aria-pressed')).toBe('true');
+    expect(q('[data-ref="bill:BL9"]')?.classList.contains('is-hl')).toBe(true);
+  });
+});
+
+describe('owner view — session picker', () => {
+  it('lists sessions newest first; twins say which is the 2nd; a building one is marked; picking reads it', async () => {
+    const reads: (string | null)[] = [];
+    await show(fixtureApi({ home: (id) => (reads.push(id), Promise.resolve(HOME_READ_RESULT)) }).api);
+    m.click(q('[data-session]'));
+    const rows = qa('[data-day]');
+    expect(rows.map((r) => r.dataset.day)).toEqual(DAYS.map((d) => d.business_day_id));
+    expect(q('[data-day="BD-5b"]')?.textContent).toContain('2nd day on this date');
+    expect(q('[data-day="BD-N2"]')?.textContent).toContain('Preparing');
+    expect(q('[data-day="BD-1"]')?.textContent).toContain('From an earlier hub');
+    m.click(q('[data-day="BD-10"]'));
+    await flush();
+    expect(reads.at(-1)).toBe('BD-10');
+    expect(q('[role="dialog"]')).toBeNull();
+  });
+});
+
+describe('owner view — Sales and Leakage', () => {
+  it('Sales: a range chip reads that range; a custom range over 31 days is refused in place', async () => {
+    const { api, calls } = fixtureApi();
+    await show(api);
+    m.click(q('[data-tab="sales"]'));
+    await flush();
+    expect(calls).toContain('sales:2026-12-11..2026-12-11');
+    // G-5: a row is an item or a deal; the deal shows by its name, under "Deals"
+    expect(q('[data-item="Family deal"]')).not.toBeNull();
+    expect(q('[data-item="Chicken burger"]')).not.toBeNull();
+    m.click(q('[data-range="7"]'));
+    await flush();
+    expect(calls).toContain('sales:2026-12-05..2026-12-11');
+    m.click(q('[data-range="custom"]'));
+    const [from, to] = qa('input[type="date"]') as HTMLInputElement[];
+    setInput(from!, '2026-10-01');
+    setInput(to!, '2026-12-11');
+    const before = calls.length;
+    m.click(m.button('Show'));
+    await flush();
+    expect(q('[data-range-error]')).not.toBeNull();
+    expect(calls.length).toBe(before);
+  });
+
+  it('Leakage: kinds in the fixed order, zero ones last as "None today", Other for unattributed', async () => {
+    await show(fixtureApi().api);
+    m.click(q('[data-tab="leakage"]'));
+    await flush();
+    const kinds = qa('.ov-kind').map((k) => k.dataset.kind);
+    expect(kinds).toEqual(['discount', 'comp', 'reopen', 'return', 'void', 'cash_short', 'waste', 'unpaid_handover', 'not_received']);
+    expect(q('.ov-kind.is-zero[data-kind="unpaid_handover"]')?.textContent).toContain('Handed over unpaid');
+    expect(q('.ov-kind.is-zero[data-kind="not_received"]')?.textContent).toContain('Wallet not received');
+    m.click(q('button.ov-kind[data-kind="discount"]'));
+    expect(q('[data-other]')).not.toBeNull();
+    expect(LEAKS.kinds![0]!.unattributed_minor).toBeGreaterThan(0);
+  });
+});
+
+describe('owner view — All branches (D22)', () => {
+  it('total, one card per branch in order, the not-live one dimmed with its time, open on tap', async () => {
+    const opened: string[] = [];
+    const names: Record<string, string> = { B1: 'Main Boulevard', B2: 'Clifton', B3: 'Riverside' };
+    m.render(
+      <AllBranches
+        load={() => Promise.resolve({ ok: true, data: { ...BRANCHES, as_of: { B1: NOW, B2: NOW - 30 * 60_000, B3: NOW } } })}
+        branchName={(id) => names[id] ?? id}
+        onOpen={(id) => opened.push(id)}
+        offsetMs={PKT}
+      />,
+    );
+    await flush();
+    expect(q('[data-card="all-total"]')?.textContent).toContain('Rs 1.45 million');
+    expect(qa('[data-branch]').map((c) => c.dataset.branch)).toEqual(['B1', 'B2', 'B3']);
+    const b2 = q('[data-branch="B2"]')!;
+    expect(b2.classList.contains('is-stale')).toBe(true);
+    expect(b2.querySelector('[data-not-live]')?.textContent).toContain('2:01 PM');
+    expect(q('[data-branch="B3"]')?.textContent).toContain('Not enough history yet');
+    m.click(b2);
+    expect(opened).toEqual(['B2']);
+  });
+});
+
+describe('owner view — Urdu and wording', () => {
+  it('Urdu: the page is RTL-safe — money and times sit in LTR isolates', async () => {
+    setLanguage('ur');
+    await show(fixtureApi().api);
+    const sales = q('[data-sales] bdi');
+    expect(sales?.getAttribute('dir')).toBe('ltr');
+    expect(sales?.textContent).toContain('207,640');
+  });
+
+  it('no "Z" in anything the owner reads', async () => {
+    await show(fixtureApi().api);
+    for (const tab of ['home', 'sales', 'leakage']) {
+      m.click(q(`[data-tab="${tab}"]`));
+      await flush();
+      expect(m.text()).not.toMatch(/\bZ\b|Z[ -]?report|Z-\d/);
+    }
+    m.click(q('[data-session]'));
+    expect(m.text()).not.toMatch(/\bZ\b|Z-\d/);
+  });
+});
+
+function setInput(el: HTMLInputElement, value: string) {
+  act(() => {
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    set.call(el, value);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
