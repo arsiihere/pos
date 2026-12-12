@@ -14,7 +14,7 @@ import type { HubOwnerApi } from './api';
 
 function BackToHub() {
   return (
-    <a className="ov-back" href="/admin/">
+    <a className="ov-back" href="/admin">
       <Icon name="back" />
       {t('admin.owner.back')}
     </a>
