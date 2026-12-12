@@ -196,13 +196,15 @@ export function Banners({
   const stackRef = useRef<HTMLDivElement | null>(null);
   // ⚠️ 01d v1.3.29 #134: the keys the stack showed at the last commit, and the hold a tap starts (until, keys at the tap)
   const lastShown = useRef<string[]>([]);
-  const hold = useRef<{ until: number; keys: string[] } | null>(null);
+  const hold = useRef<{ until: number; keys: string[]; waiting: number | null } | null>(null);
+  // ⚠️ 01d v1.3.38 QA25-3: the stack's "+{n} waiting" shown at the last commit (held, like the keys, through a tap)
+  const lastWaiting = useRef<number | null>(null);
   const [, setHoldTick] = useState(0);
   useEffect(() => {
     if (!single) return;
     let timer: ReturnType<typeof setTimeout> | null = null;
     const onDown = () => {
-      hold.current = { until: performance.now() + TAP_HOLD_MS, keys: lastShown.current };
+      hold.current = { until: performance.now() + TAP_HOLD_MS, keys: lastShown.current, waiting: lastWaiting.current };
       if (timer !== null) clearTimeout(timer);
       timer = setTimeout(() => {
         timer = null;
@@ -260,6 +262,7 @@ export function Banners({
   useMenuRoom(stackRef, variant !== 'phone' && variant !== 'sheet' && !lockOnly, shownKey, onTooTall);
   if (listed.length === 0 && cards.length === 0 && stackTop === null) {
     lastShown.current = [];
+    lastWaiting.current = null;
     return null;
   }
   // 01d §8.1 B01 (DQ3): the store's order is the banner order (newest on top; a reminder or escalation moves a row
@@ -310,10 +313,14 @@ export function Banners({
     for (const c of cards) byKey.set(c.key, { key: c.key, node: c.node });
     if (stackTop !== null) byKey.set(`${STACK_KEY}${stackTop.alert_id}`, { key: `${STACK_KEY}${stackTop.alert_id}`, node: null, stack: stackTop });
     drawn = held.map((k) => byKey.get(k)).filter((i): i is Item => i !== undefined);
-    // a request that arrived since the tap: the stack (its count) shows at once, its top held
-    if (stackTop !== null && !drawn.some((i) => i.stack !== undefined)) drawn = [{ key: `${STACK_KEY}${stackTop.alert_id}`, node: null, stack: stackTop }, ...drawn.slice(0, Math.max(0, cap - 1))];
+    // a stack that arrives during the hold shows when it ends (like any new card, #134)
   }
   lastShown.current = drawn.map(keyOf);
+  // ⚠️ 01d v1.3.38 QA25-3: within the hold the stack keeps the count it showed at the tap (a "+1 waiting" line that
+  // appears would push an in-flow card's page under the finger); the new count shows when the hold ends
+  const heldWaiting = held !== null && hold.current !== null && hold.current.waiting !== null && drawn.some((i) => i.stack !== undefined && `${STACK_KEY}${i.stack.alert_id}` === heldTop) ? hold.current.waiting : null;
+  const waitingNow = stackTop === null ? null : (heldWaiting ?? stackList.length - 1);
+  lastWaiting.current = waitingNow;
   const drawnRows = drawn.filter((i) => i.row !== undefined).length;
   // only rows the Inbox lists count into "{n} more new" (displaced and later rows); a hidden handover card waits
   const more = listed.length - drawnRows + slipsHidden;
@@ -376,7 +383,7 @@ export function Banners({
 
   return (
     <div ref={stackRef} className={`abns${variant === 'side' ? '' : ` abns--${variant}`}`}>
-      {drawn.map((i) => (i.row !== undefined ? rowNode(i.row) : i.stack !== undefined ? rowNode(i.stack, stackList.length - 1) : <Fragment key={i.key}>{i.node}</Fragment>))}
+      {drawn.map((i) => (i.row !== undefined ? rowNode(i.row) : i.stack !== undefined ? rowNode(i.stack, waitingNow ?? 0) : <Fragment key={i.key}>{i.node}</Fragment>))}
       {/* ⚠️ 01d v1.3.29 #134: on a phone the bar's room stays while a card shows (invisible, untouchable when empty) */}
       {more === 0 && single && drawn.length > 0 && (
         <div className="abn__more abn__more--room" aria-hidden="true">

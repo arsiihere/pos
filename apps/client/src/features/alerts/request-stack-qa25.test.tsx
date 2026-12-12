@@ -173,6 +173,10 @@ describe('[01d v1.3.38 QA25-3] requestStack — the one rule for what the stack 
     const rows = [r('A', 1), r('B', 3), r('C', 2, 'closed'), r('D', 4)];
     expect(requestStack(rows, (x) => x.alert_id !== 'D').map((x) => x.alert_id)).toEqual(['B', 'A']);
   });
+  it('only manager requests: a notice that carries answers (Running late) keeps its own banner', () => {
+    const rows = [r('A', 1), { ...r('L', 5), kind: 'slip_warning', family: 'action' as const }];
+    expect(requestStack(rows, () => true).map((x) => x.alert_id)).toEqual(['A']);
+  });
   it('the card shows what the stack holds: its top and the count of the rest (shown = done)', () => {
     const rows = [r('A', 1), r('B', 3), r('E', 2)];
     const stack = requestStack(rows, () => true);
