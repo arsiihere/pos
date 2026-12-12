@@ -1,0 +1,205 @@
+// 07 v0.9.3 §7.2 step 3, §6.2, §5.4 (C-12, C-13, R3-M-7), T18b: the three restore drills, a real hub against the real
+// cloud over HTTP (the hub's own httpOwnerSyncClient, its worker ticks and reset).
+//
+// A restore is modelled as the hub really has one: a second test hub replays the first hub's commands up to the backup
+// point. Test hubs take ids from a counter and run on a fixed clock, so the replay produces the same events, the same
+// session ids and the same owner tables; during the replay a fake answers what the real cloud answered at the time
+// (the cloud never sees the replay), and after it the hub talks to the real cloud again.
+import type { AddressInfo } from 'node:net';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { assertTenantContext, TenantScopedRepository } from '../../src/db/tenant-scoped-repository';
+import { visibleOwnerDaysSql } from '../../src/modules/owner-view/visibility';
+import { httpOwnerSyncClient, type OwnerPushResult, type OwnerResetResult, type OwnerSyncClient } from '../../../hub/src/owner-view/cloud-client';
+import { ownerSync } from '../../../hub/src/owner-view/sync';
+import { ownerWorker } from '../../../hub/src/owner-view/worker';
+import { branchConfig, swapBranchConfig } from '../../../hub/src/sync/branch-config-holder';
+import type { TestHub } from '../../../hub/test/helpers/test-hub';
+import { closeDay, closeShift, openDay, openShift, sale, sessionId, STAFF, startOwnerHub } from '../../../hub/test/owner-view/fixtures';
+import { restaurantFixture, type RestaurantFixture } from '../helpers/restaurant';
+import { createTestCloud, type TestCloud } from '../helpers/test-cloud';
+import { reset as cloudReset } from './helpers';
+
+const DAY = 86_400_000;
+
+let cloud: TestCloud;
+let base: string;
+let f: RestaurantFixture;
+const hubs: TestHub[] = [];
+
+beforeAll(async () => {
+  cloud = await createTestCloud();
+  await cloud.app.listen({ host: '127.0.0.1', port: 0 });
+  base = `http://127.0.0.1:${(cloud.app.server.address() as AddressInfo).port}`;
+});
+afterAll(async () => {
+  await cloud.close();
+});
+beforeEach(async () => {
+  f = await restaurantFixture(cloud); // a fresh tenant: its own branch_owner_sync row
+});
+afterEach(async () => {
+  for (const h of hubs.splice(0)) await h.close();
+});
+
+type Answer = OwnerResetResult | OwnerPushResult;
+const real = (): OwnerSyncClient => httpOwnerSyncClient(base, f.branchKey);
+function recording(log: Answer[]): OwnerSyncClient {
+  const c = real();
+  return {
+    reset: async () => {
+      const r = await c.reset();
+      log.push(r);
+      return r;
+    },
+    push: async (gz) => {
+      const r = await c.push(gz);
+      log.push(r);
+      return r;
+    },
+  };
+}
+function replaying(log: Answer[]): OwnerSyncClient {
+  const answers = [...log];
+  return { reset: async () => answers.shift() as OwnerResetResult, push: async () => answers.shift() as OwnerPushResult };
+}
+
+/** A billing hub (day open) whose owner docs carry the cloud branch's id. */
+async function ownerHub(client: OwnerSyncClient): Promise<TestHub> {
+  const hub = await startOwnerHub();
+  hubs.push(hub);
+  const config = branchConfig()!;
+  swapBranchConfig({ config: { ...config, branch_id: f.branches[0] }, snapshotHash: 'h'.repeat(64), configVersion: config.config_version, snapshotSchemaVersion: 4, appliedAt: 0 });
+  hub.deps.ownerSyncClient = client;
+  return hub;
+}
+const tick = (hub: TestHub) => ownerWorker(hub.app).tick();
+/** Ticks until nothing is left to build or push (each tick builds the open session and at most one closed one). */
+async function drain(hub: TestHub): Promise<void> {
+  const left = () =>
+    hub.deps.db
+      .prepare(
+        `SELECT (SELECT COUNT(*) FROM owner_days WHERE push_error IS NULL AND pushed_hash IS NOT doc_hash)
+              + (SELECT COUNT(*) FROM events e WHERE e.stream_type = 'hub' AND e.event_type = 'BusinessDayOpened'
+                    AND NOT EXISTS (SELECT 1 FROM owner_days d WHERE d.business_day_id = e.event_id))
+              + (SELECT COUNT(*) FROM owner_days WHERE closed = 0 AND business_day_id IS NOT ?)`,
+      )
+      .pluck()
+      .get(hub.deps.state.get().business_day?.closed_at === null ? sessionId(hub) : null) as number;
+  for (let i = 0; i < 8; i += 1) {
+    await tick(hub);
+    if (left() === 0) return;
+  }
+  throw new Error('owner sync did not drain');
+}
+const syncState = (hub: TestHub) => hub.deps.db.prepare('SELECT generation, status FROM owner_sync_state').get();
+const pushErrors = (hub: TestHub) => hub.deps.db.prepare('SELECT business_day_id, push_error FROM owner_days WHERE push_error IS NOT NULL').all();
+async function cloudGeneration(): Promise<number> {
+  const r = await cloud.pool.query('SELECT generation FROM branch_owner_sync WHERE tenant_id = $1 AND branch_id = $2', [f.tenantId, f.branches[0]]);
+  return (r.rows[0] as { generation: number }).generation;
+}
+async function visible(): Promise<Array<{ business_day_id: string; business_date: string; generation: number; earlier_hub: boolean }>> {
+  const repo = new TenantScopedRepository(assertTenantContext(Object.freeze({ tenantId: f.tenantId, branchIds: Object.freeze([f.branches[0]]) })), cloud.pool);
+  return repo.query(`SELECT v.business_day_id, v.business_date, v.generation, v.earlier_hub FROM ${visibleOwnerDaysSql('$3')} v ORDER BY v.business_date`, [f.branches[0]]);
+}
+
+/** Session 1 sold and closed, session 2 opened a day later with a sale, both pushed: the backup point of drill 1. */
+async function twoSessions(hub: TestHub): Promise<void> {
+  openShift(hub, 'SH1');
+  sale(hub, 'B1', 1_000, { shift: 'SH1' });
+  closeShift(hub, 'SH1');
+  await closeDay(hub);
+  hub.clock.advance(DAY);
+  await openDay(hub);
+  openShift(hub, 'SH2');
+  sale(hub, 'B2', 2_000, { shift: 'SH2' });
+  await drain(hub);
+}
+
+describe('[07 T18b] restore drills (hub ↔ cloud)', () => {
+  it('(1) restore + Reset: the restored hub wins its dates at the new generation; a date only the old hub had stays visible, labelled earlier_hub', async () => {
+    const log: Answer[] = [];
+    const hub1 = await ownerHub(recording(log));
+    await twoSessions(hub1);
+    const [s1, s2] = (hub1.deps.db.prepare('SELECT business_day_id FROM owner_days ORDER BY open_seq').pluck().all() as string[]);
+    // the old hub goes on: session 2 closes, session 3 opens the next day; all pushed at generation 1
+    closeShift(hub1, 'SH2');
+    await closeDay(hub1);
+    hub1.clock.advance(DAY);
+    await openDay(hub1);
+    const s3 = sessionId(hub1);
+    await drain(hub1);
+    expect(syncState(hub1)).toEqual({ generation: 1, status: 'ok' });
+    expect((await visible()).map((v) => [v.business_day_id, v.generation])).toEqual([
+      [s1, 1],
+      [s2, 1],
+      [s3, 1],
+    ]);
+    await hub1.close();
+    hubs.splice(hubs.indexOf(hub1), 1);
+
+    // the box dies; the backup (taken at the end of twoSessions) is restored and the owner presses Reset
+    const hub2 = await ownerHub(replaying(log));
+    await twoSessions(hub2);
+    hub2.deps.ownerSyncClient = real();
+    await expect(ownerSync(hub2.app).reset({ reason: 'admin', actor_id: STAFF.manager, device_id: 'hub' })).resolves.toEqual({ generation: 2 });
+    sale(hub2, 'B3', 3_000, { shift: 'SH2' }); // session 2 goes on differently on the restored hub
+    await drain(hub2);
+    expect(syncState(hub2)).toEqual({ generation: 2, status: 'ok' });
+    expect(pushErrors(hub2)).toEqual([]);
+    const rows = await visible();
+    expect(rows.map((v) => [v.business_day_id, v.generation, v.earlier_hub])).toEqual([
+      [s1, 2, false],
+      [s2, 2, false],
+      [s3, 1, true], // only the old hub had this date: still visible, labelled
+    ]);
+  });
+
+  it('(2) a replacement hub (no owner_sync_state row) resets on its first start, then pushes at the new generation', async () => {
+    const hub1 = await ownerHub(real());
+    await drain(hub1);
+    expect(syncState(hub1)).toEqual({ generation: 1, status: 'ok' });
+    await hub1.close();
+    hubs.splice(hubs.indexOf(hub1), 1);
+
+    const hub2 = await ownerHub(real());
+    const t = await tick(hub2);
+    expect(t.reset).toBe('ok');
+    expect(syncState(hub2)).toEqual({ generation: 2, status: 'ok' });
+    expect(hub2.deps.db.prepare("SELECT json_extract(detail_json, '$.reason') FROM audit_entries WHERE action = 'owner_sync_reset'").pluck().all()).toEqual(['first_start']);
+    expect(await cloudGeneration()).toBe(2);
+    expect((await visible()).map((v) => [v.business_day_id, v.generation])).toEqual([[sessionId(hub2), 2]]);
+  });
+
+  it('(3) a restored hub without Reset → its doc comes back stale and is set aside; after another hub resets, reset_required', async () => {
+    const log: Answer[] = [];
+    const hub1 = await ownerHub(recording(log));
+    openShift(hub1, 'SH1');
+    sale(hub1, 'B1', 1_000, { shift: 'SH1' });
+    await drain(hub1); // the backup point: the open session pushed at generation 1
+    const s1 = sessionId(hub1);
+    for (const [bill, total] of [
+      ['B2', 2_000],
+      ['B3', 3_000],
+    ] as const)
+      sale(hub1, bill, total, { shift: 'SH1' });
+    await drain(hub1); // the same session, a higher built_seq
+    await hub1.close();
+    hubs.splice(hubs.indexOf(hub1), 1);
+
+    const hub2 = await ownerHub(replaying(log));
+    openShift(hub2, 'SH1');
+    sale(hub2, 'B1', 1_000, { shift: 'SH1' });
+    await drain(hub2);
+    hub2.deps.ownerSyncClient = real(); // restored, and nobody pressed Reset
+    sale(hub2, 'B9', 9_000, { shift: 'SH1' }); // one sale: a lower built_seq than the cloud's copy, same generation
+    await tick(hub2);
+    expect(pushErrors(hub2)).toEqual([{ business_day_id: s1, push_error: 'STALE' }]); // the hint's source: one doc set aside
+    expect(syncState(hub2)).toEqual({ generation: 1, status: 'ok' });
+
+    // another hub of the branch resets (the same request a hub's Reset sends)
+    expect((await cloudReset(cloud, f.branchKey)).json()).toEqual({ data: { generation: 2 } });
+    await tick(hub2); // a heartbeat at generation 1
+    expect(syncState(hub2)).toEqual({ generation: 1, status: 'reset_required' }); // the banner
+    expect((await visible()).map((v) => [v.business_day_id, v.generation])).toEqual([[s1, 1]]); // the cloud kept the old hub's copy
+  });
+});
