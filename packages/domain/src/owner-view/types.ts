@@ -406,6 +406,8 @@ export interface OwnerBranchCard {
   business_date: string;
   /** Null when the branch has no session on that date. */
   business_day_id: string | null;
+  /** D-3: the doc's `meta.utc_offset_ms` (the newest session's), so the client never assumes a zone; null without a session. */
+  utc_offset_ms: number | null;
   sales_minor: number | null;
   sales_usual: { at: OwnerUsualAt; usual_minor: number | null };
   baseline: OwnerBaseline;

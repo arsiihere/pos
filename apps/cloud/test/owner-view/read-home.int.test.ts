@@ -84,6 +84,17 @@ describe('[07 §6.3] GET /v1/admin/owner-view/home', () => {
     expect(response.json().data.rules.rows.map((r: { id: string }) => r.id)).toContain('E1'); // Rs 600 short (PKR)
   });
 
+  it('[D-3] carries the doc meta utc_offset_ms, so the client never assumes a zone (a −03:30 hub)', async () => {
+    const t = doc(A, { date: '2026-12-11' }, (d) => {
+      d.meta.utc_offset_ms = -3.5 * 3_600_000;
+    });
+    await seedWeek(t);
+    await facts({ last_push_at: T, last_hub_time: HUB });
+    const response = await home(`branch_id=${A}&business_day_id=${t.meta.business_day_id}`);
+    expect(response.statusCode).toBe(200);
+    expect(response.json().data.utc_offset_ms).toBe(-3.5 * 3_600_000);
+  });
+
   it('without business_day_id: the newest visible session', async () => {
     const { target } = await seedWeek();
     await facts({ last_push_at: T, last_hub_time: HUB });
