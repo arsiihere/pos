@@ -68,13 +68,13 @@ describe('[07 §6.3, T23] cloudOwnerApi', () => {
     expect(await cloudOwnerApi(api, 'B1').days()).toEqual({ ok: false, error: { kind: 'network' } });
   });
 
-  it('All branches: /branches with the date; utc_offset_ms from the response, null when it is absent (no zone assumed)', async () => {
-    const { api, calls } = fakeApi((call) => ok(call.url.includes('business_date') ? { ...BRANCHES, utc_offset_ms: 18_000_000 } : BRANCHES));
+  it('All branches: /branches with the date; the offset is per card (D-3, the doc meta), none at the top (no zone assumed)', async () => {
+    const { api, calls } = fakeApi(() => ok(BRANCHES));
     const answer = await cloudBranches(api, '2026-12-11');
-    expect(answer.ok && answer.data.utc_offset_ms).toBe(18_000_000);
-    expect(answer.ok && answer.data.total).toEqual(BRANCHES.total);
-    const plain = await cloudBranches(api, null);
-    expect(plain.ok && plain.data.utc_offset_ms).toBeNull();
+    expect(answer.ok && answer.data).toEqual(BRANCHES);
+    expect(answer.ok && 'utc_offset_ms' in answer.data).toBe(false);
+    expect(answer.ok && answer.data.cards.map((c) => c.utc_offset_ms)).toEqual(BRANCHES.cards.map((c) => c.utc_offset_ms));
+    await cloudBranches(api, null);
     expect(calls.map((c) => c.url)).toEqual(['/v1/admin/owner-view/branches?business_date=2026-12-11', '/v1/admin/owner-view/branches']);
   });
 });

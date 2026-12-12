@@ -5,7 +5,7 @@ import { flush, mount, type Mounted } from '../../../test/dom';
 import { setLanguage } from '../../i18n';
 import { AllBranches } from './AllBranches';
 import type { OwnerApi, OwnerHomeRead, OwnerResult } from './api';
-import { BRANCHES, DAYS, fixtureApi, HOME, HOME_READ, LEAKS, NOW, PKT } from './fixtures';
+import { BRANCHES, DAYS, fixtureApi, HOME, HOME_READ, LEAKS, NOW } from './fixtures';
 import { OwnerView } from './OwnerView';
 
 // 07 v0.9.3 §8 (Tabs, UX rules, states), A2 (rule tap → evidence row), D22 (All branches), 00 §8.7 (60 s re-read while
@@ -295,7 +295,7 @@ describe('owner view — All branches (D22)', () => {
     const names: Record<string, string> = { B1: 'Main Boulevard', B2: 'Clifton', B3: 'Riverside' };
     m.render(
       <AllBranches
-        load={() => Promise.resolve({ ok: true, data: { ...BRANCHES, utc_offset_ms: PKT } })}
+        load={() => Promise.resolve({ ok: true, data: BRANCHES })}
         branchName={(id) => names[id] ?? id}
         onOpen={(id) => opened.push(id)}
       />,

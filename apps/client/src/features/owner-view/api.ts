@@ -1,5 +1,4 @@
 import type { OwnerBranchesView, OwnerHomeView, OwnerLeaksView, OwnerSalesView } from '@pos/domain';
-import { utcOffsetOf } from './offset';
 
 // 07 v0.9.3 §8 code layout: the shared screens read through ONE interface. Two adapters implement it, one per entry:
 // `hubOwnerApi` (entry admin-owner, the hub reads §6.1, admin session) in features/admin/owner/, and `cloudOwnerApi`
@@ -29,8 +28,6 @@ export type OwnerHomeRead = { building: true; left: number } | { building: false
 /** §6.1 `owner-sales` / `owner-leaks`: the view, or `{ building: true, left }` while no doc in the range is built. */
 export type OwnerRangeRead<T> = { building: true; left: number } | { building: false; view: T };
 
-/** §6.3 All branches, with the response's `utc_offset_ms` (null until the read sends it: then no clock time shows). */
-export type OwnerBranchesRead = OwnerBranchesView & { utc_offset_ms: number | null };
 
 export type OwnerError =
   | { kind: 'network' }
@@ -105,9 +102,9 @@ export function rangeReadOf<T>(data: unknown): OwnerRangeRead<T> {
   return { building: false, view: data as T };
 }
 
-/** All branches: the view plus the response's `utc_offset_ms`. */
-export function branchesReadOf(data: unknown): OwnerBranchesRead {
-  return { ...(data as OwnerBranchesView), utc_offset_ms: utcOffsetOf(data) };
+/** All branches (§6.3): the view as the read sends it; each card carries its own `utc_offset_ms` (D-3). */
+export function branchesReadOf(data: unknown): OwnerBranchesView {
+  return data as OwnerBranchesView;
 }
 
 /** The error an HTTP status + code means on these reads. */

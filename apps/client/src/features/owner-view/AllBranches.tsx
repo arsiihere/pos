@@ -2,7 +2,8 @@ import { useState, type ReactNode } from 'react';
 import type { OwnerBranchCard } from '@pos/domain';
 import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
-import type { OwnerBranchesRead, OwnerResult } from './api';
+import type { OwnerBranchesView } from '@pos/domain';
+import type { OwnerResult } from './api';
 import { addDays, delta, moneyShort, type Delta } from './format';
 import { Amt, DeltaChip, Ltr, Rs } from './parts';
 import { useRead } from './useRead';
@@ -11,7 +12,7 @@ import { useRead } from './useRead';
 // total (short form, with the full figure under it), then one card per allowed branch in the owner's branch order —
 // never ranked. Each card: Sales vs its usual, Total leakage, its Needs-your-eye count, and "Not live" (E15′) with its
 // figures dimmed, never 0. A card opens that branch's Dashboard. A card carries no time of its own (§6.3), so it shows
-// "Not live" without one; the read's utc_offset_ms is kept on OwnerBranchesRead, and no zone is ever assumed (A3).
+// "Not live" without one; no zone is ever assumed (A3; each card carries its doc's utc_offset_ms, D-3).
 
 export function AllBranches({
   load,
@@ -19,7 +20,7 @@ export function AllBranches({
   onOpen,
   start,
 }: {
-  load: (businessDate: string | null) => Promise<OwnerResult<OwnerBranchesRead>>;
+  load: (businessDate: string | null) => Promise<OwnerResult<OwnerBranchesView>>;
   branchName: (id: string) => string;
   onOpen: (branchId: string) => void;
   start?: ReactNode;
@@ -71,7 +72,7 @@ export function AllBranches({
   );
 }
 
-function Body({ view, branchName, onOpen, stale }: { view: OwnerBranchesRead; branchName: (id: string) => string; onOpen: (id: string) => void; stale: boolean }) {
+function Body({ view, branchName, onOpen, stale }: { view: OwnerBranchesView; branchName: (id: string) => string; onOpen: (id: string) => void; stale: boolean }) {
   const n = view.cards.length;
   const notLive = view.cards.filter((c) => c.not_live !== null).length;
   const eye = view.total.rules_n === 0 ? t('owner_view.line.eye_0') : view.total.rules_n === 1 ? t('owner_view.line.eye_1') : fill(t('owner_view.line.eye_n'), { n: String(view.total.rules_n) });

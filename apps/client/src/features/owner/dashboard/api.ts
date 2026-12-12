@@ -1,4 +1,4 @@
-import type { OwnerLeaksView, OwnerSalesView } from '@pos/domain';
+import type { OwnerBranchesView, OwnerLeaksView, OwnerSalesView } from '@pos/domain';
 import type { CloudAdmin, CloudResult } from '../../../api/cloud-admin';
 import {
   branchesReadOf,
@@ -7,7 +7,6 @@ import {
   ownerErrorOf,
   rangeReadOf,
   type OwnerApi,
-  type OwnerBranchesRead,
   type OwnerResult,
 } from '../../owner-view/api';
 
@@ -40,6 +39,6 @@ export function cloudOwnerApi(admin: CloudAdmin, branchId: string): OwnerApi {
 }
 
 /** §6.3 All branches: one card per allowed branch plus the combined total (D22); null date → today. */
-export async function cloudBranches(admin: CloudAdmin, businessDate: string | null): Promise<OwnerResult<OwnerBranchesRead>> {
+export async function cloudBranches(admin: CloudAdmin, businessDate: string | null): Promise<OwnerResult<OwnerBranchesView>> {
   return owned(await admin.ownerViewRead<unknown>('branches', { business_date: businessDate ?? undefined }), branchesReadOf);
 }
