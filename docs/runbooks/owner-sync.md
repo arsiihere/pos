@@ -15,7 +15,7 @@ A restored hub DB holds an older generation and older docs. Its pushes either co
 `reset_required`; the admin home then says "Reset required" or "Owner sync may need Reset (was this hub restored?)".
 
 1. Sign in to the hub admin with a staff member who has **Close business day**.
-2. Press **Reset owner sync** on the Owner view page and confirm.
+2. On the hub admin home (`http://<hub>/admin`), under the **Owner sync** line, press **Reset owner sync…** and confirm.
 3. The hub asks the cloud for a new generation, then marks every doc to push again. The status line goes back to
    "Owner sync: up to date" after the next pushes.
 
