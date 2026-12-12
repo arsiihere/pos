@@ -5985,6 +5985,8 @@ export const en = {
   'admin.owner.back': 'Hub admin',
   'admin.owner.no_perm': 'You can’t see the owner view',
   'admin.owner.no_perm_b': 'It needs the “View reports” permission. Ask the owner to add it to your role.',
+  'admin.nav_owner_view': 'Owner view',
+  'admin.owner.sign_in': 'Sign in to see the owner view',
   'admin.owner.same': 'The owner sees these same figures on the owner app.',
   'owner_view.wd.0': 'Sunday',
   'owner_view.wd.1': 'Monday',

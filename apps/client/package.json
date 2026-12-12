@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "vite build --mode owner && vite build --mode admin-stock && vite build --mode staff && vite build --mode kds && vite build --mode admin-kitchen-screens && vite build --mode admin-printers && vite build --mode admin-fiscal && vite build --mode admin-food-cost",
+    "build": "vite build --mode owner && vite build --mode admin-stock && vite build --mode staff && vite build --mode kds && vite build --mode admin-kitchen-screens && vite build --mode admin-printers && vite build --mode admin-fiscal && vite build --mode admin-food-cost && vite build --mode admin-owner",
     "typecheck": "tsc --noEmit",
     "typecheck:tests": "tsc --noEmit -p tsconfig.test.json"
   },

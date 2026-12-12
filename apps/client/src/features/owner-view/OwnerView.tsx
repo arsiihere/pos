@@ -51,6 +51,7 @@ export function OwnerView({
   every = OWNER_REREAD_MS,
 }: {
   api: OwnerApi;
+  /** The branch's name; '' on the hub page (one hub, one branch: its app bar says where). */
   branchName: string;
   /** Before the header: the hub page's "← Hub admin" link, or the owner app's menu button. */
   start?: ReactNode;
@@ -135,12 +136,14 @@ export function OwnerView({
     <div className="ov-root" data-where={api.where}>
       <header className="ov-head">
         {start}
-        <div className="ov-head__branch">
-          <small>{t('owner_view.branch')}</small>
-          <b>
-            <Ltr>{branchName}</Ltr>
-          </b>
-        </div>
+        {branchName !== '' && (
+          <div className="ov-head__branch">
+            <small>{t('owner_view.branch')}</small>
+            <b>
+              <Ltr>{branchName}</Ltr>
+            </b>
+          </div>
+        )}
         <button type="button" className="ov-session" aria-haspopup="dialog" onClick={() => setPicker(true)} data-session>
           <Icon name="clock" />
           <span>{sessionLabel(view, days, dayId, today)}</span>

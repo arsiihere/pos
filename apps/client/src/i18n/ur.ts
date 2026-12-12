@@ -3702,6 +3702,8 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'admin.owner.back': 'ہب ایڈمن',
   'admin.owner.no_perm': 'آپ مالک کا منظر نہیں دیکھ سکتے',
   'admin.owner.no_perm_b': 'اس کے لیے "رپورٹس دیکھیں" کی اجازت چاہیے۔ مالک سے اپنے رول میں شامل کروائیں۔',
+  'admin.nav_owner_view': 'مالک کا منظر',
+  'admin.owner.sign_in': 'مالک کا منظر دیکھنے کے لیے سائن ان کریں',
   'admin.owner.same': 'مالک ایپ پر یہی اعداد دیکھتا ہے۔',
   'owner_view.wd.0': 'اتوار',
   'owner_view.wd.1': 'پیر',
