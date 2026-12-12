@@ -12,7 +12,10 @@
 #   tools/qa/device.sh text "..."             types text: letters, digits, space and . , @ _ + - : / only
 #   tools/qa/device.sh back | home | wake | sleep
 #   tools/qa/device.sh wifi off N             Wi-Fi off, back on BY ITSELF after N s (5-600): the tablet runs the timer,
-#                                             because Wi-Fi off drops this wireless adb link; then adb reconnects
+#                                             because Wi-Fi off drops this wireless adb link; then adb reconnects.
+#                                             WARNING (QA25, TCL Android 11): Android turns Wireless debugging OFF
+#                                             when Wi-Fi drops, so adb does NOT come back: the owner must switch it on
+#                                             again and give the new IP:PORT (connect IP:PORT). Use it only with the owner at hand.
 #   tools/qa/device.sh open chrome <device>   the kit device <device> (tablet1 | tablet2 | pass) in Chrome on the tablet
 #   tools/qa/device.sh open app               starts the Capacitor app (pk.arifchatkhara.pos)
 #   tools/qa/device.sh cdp chrome | app       adb forward: Chrome -> 127.0.0.1:9222, the app's WebView -> 127.0.0.1:9223

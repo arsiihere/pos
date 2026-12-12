@@ -163,7 +163,9 @@ no USB. `tools/qa/device.sh` drives it with fixed subcommands only (`status`, `c
 
 - Connect: wireless debugging was paired once; after a reboot or a Wireless debugging toggle the port changes: the
   owner reads the new IP:PORT on the tablet, then `tools/qa/device.sh connect IP:PORT` (no re-pairing).
-- `wifi off N`: the tablet itself turns Wi-Fi off and back on after N s (adb drops meanwhile), then the script reconnects.
+- `wifi off N`: the tablet itself turns Wi-Fi off and back on after N s (adb drops meanwhile), then the script tries to
+  reconnect. On the TCL (Android 11) it does NOT come back (QA25): Android switches Wireless debugging off when Wi-Fi
+  drops, so the owner must switch it on again and give the new IP:PORT. Run it only when the owner is at the tablet.
 - Chrome: `open chrome tablet1` = http://<LAN_IP>:3303/qa/device (pre-paired as Tablet 1).
 - The app (debug APK, WebView debugging on): connect it to `<LAN_IP>:3300` on its first page, then
   `tools/qa/device.sh app-pair tablet1` writes Tablet 1's keys into its WebView (as /qa/device does) and opens /staff/.
