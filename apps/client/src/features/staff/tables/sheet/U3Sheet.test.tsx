@@ -653,7 +653,7 @@ describe('[02a v1.1.18 DN-48] the paid sheet', () => {
     const { shell } = fakeShell({ tile: tile({ state: 'NEEDS_CLEANING', unserved_count: 0, food_pending: false, live_order_count: 0 }) });
     grant(shell);
     await render(shell);
-    expect(stateWord()).toBe('Paid');
+    expect(stateWord()).toBe('To clean'); // ⚠️ 02a v1.1.33 DN-100 (QA25T-7): one label, was "Paid"
     expect(m.container.querySelector('.tv__main')?.textContent).toBe('Mark clean');
     expect(slotOf('clean')).not.toBeNull();
     expect(slotOf('serve')!.getAttribute('aria-disabled')).toBe('true');

@@ -134,6 +134,7 @@ export function TableMap({ alertRows = NONE, onNewOrder }: TableMapProps = {}) {
               tile={tile}
               staffId={staffId}
               nowMs={nowMs}
+              utcOffsetMs={shell.clock.utcOffsetMs}
               late={late.get(tile.table_id)}
               zoneAssignee={section.kind === 'zone' ? zoneAssignee(section.tiles) : null}
               waiting={queueOf(tile)}

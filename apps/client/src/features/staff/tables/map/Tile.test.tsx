@@ -60,10 +60,10 @@ describe('[02a §8 Table map] tile', () => {
     const states = [
       ['FREE', 'Free', 's-free'],
       ['SEATED', 'Seated', 's-seated'],
-      ['ORDERED', 'Ordered', 's-ordered'],
+      ['ORDERED', 'Cooking', 's-ordered'], // ⚠️ 02a v1.1.33 DN-100 (QA25T-7): the face's word, as the floor tile
       ['FOOD_ON_TABLE', 'Eating', 's-eating'],
       ['BILL_REQUESTED', 'Bill', 's-bill'],
-      ['NEEDS_CLEANING', 'Paid', 's-clean'], // ⚠️ 02a v1.1.18 DN-47: the paid-state rule's word
+      ['NEEDS_CLEANING', 'To clean', 's-clean'], // ⚠️ 02a v1.1.33 DN-100: the paid-state rule's word, "To clean"
     ] as const;
     for (const [state, word, cls] of states) {
       const { button } = show(tile({ state, seating_id: state === 'FREE' ? null : 'S1', opened_at: state === 'FREE' ? null : OPENED }));
@@ -79,7 +79,7 @@ describe('[02a §8 Table map] tile', () => {
     expect(joined.button.querySelector('.tt__n')?.textContent).toBe('F4 + F5');
     expect(joined.button.querySelector('.tt__n')?.classList.contains('j')).toBe(true);
     expect(joined.button.querySelector('.tt__s .t')?.textContent).toBe('· 32 min');
-    expect(joined.button.getAttribute('aria-label')).toBe('F4 + F5, Ordered, Ali, 32 min, 9');
+    expect(joined.button.getAttribute('aria-label')).toBe('F4 + F5, Cooking, Ali, 32 min, 9'); // ⚠️ 02a v1.1.33 DN-100: the face's word and number
     // holder initials; maroon (tav--me) only for me
     expect(joined.button.querySelector('.tav')?.textContent).toBe('A');
     expect(joined.button.querySelector('.tav--me')).not.toBeNull();
@@ -140,7 +140,7 @@ describe('[02a §8 Table map] tile', () => {
     const at = (o: Partial<MapTile>) => show(tile({ state: 'ORDERED', seating_id: 'S1', opened_at: OPENED, ...o })).button.querySelector('.tt__s')?.textContent ?? '';
     expect(at({ ready_units: 1, ready_lines: 1 })).toContain('Food ready');
     expect(at({ handed_units: 2, cooking_rounds: 1 })).toContain('With you');
-    expect(at({})).toContain('Ordered');
+    expect(at({})).toContain('Cooking'); // ⚠️ 02a v1.1.33 DN-100: the face, never the hub word "Ordered"
   });
 
   it('[02a §8 Rules] Urdu: state words in Urdu, table name stays as it is', () => {

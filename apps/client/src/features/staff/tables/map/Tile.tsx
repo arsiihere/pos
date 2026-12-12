@@ -4,7 +4,6 @@ import { t } from '../../../../i18n';
 import { fill } from '../../../../i18n/en';
 import { initial } from '../../../alerts/ui';
 import type { MapPerson, MapTile } from '../contracts';
-import { paidState, paidWordKey } from '../paid-state';
 import { faceText, tileFace } from './FloorTile';
 import { minutesOpen, tileName } from './filters';
 
@@ -198,6 +197,8 @@ export interface TileProps {
   staffId: string | null;
   /** hub clock */
   nowMs: number;
+  /** ⚠️ 02a v1.1.33 DN-100: the branch's UTC offset, for the face's Food time */
+  utcOffsetMs?: number;
   /** late (Q-17): minutes late, or null when the slip row carries none; undefined = not late */
   late?: number | null | undefined;
   /** 02b's queue holds a command for this table (Q-17, "Waiting to send") */
@@ -214,22 +215,19 @@ export interface TileProps {
 
 const initialOf = (p: MapPerson): string => initial(p.name ?? '?');
 
-export function Tile({ tile, staffId, nowMs, late, waiting = false, callSentAt = null, pressed = false, zoneAssignee, dim = false, onTap }: TileProps) {
+export function Tile({ tile, staffId, nowMs, utcOffsetMs = 0, late, waiting = false, callSentAt = null, pressed = false, zoneAssignee, dim = false, onTap }: TileProps) {
   const tone = STATE_CLASS[tile.state];
   const isLate = late !== undefined;
   const urgent = tile.state === 'BILL_REQUESTED' || isLate;
   const minutes = minutesOpen(tile, nowMs);
   const percent = minutes === null ? null : Math.round((Math.min(minutes, 60) / 60) * 1000) / 10;
   const name = tileName(tile);
-  // ⚠️ 02a v1.1.18 DN-47 (QA12-1): a paid table reads THE paid-state rule ("Paid · N coming" / "Paid")
-  const paid = paidState(tile);
-  // ⚠️ 02a v1.1.32 DN-97 (QA24-4): Food ready / With you are the tile's face (`tileFace`, THE table state), never the
-  // hub state word ("Ordered") beside food waiting at the Pass or in the waiter's hands
-  const face = tileFace(tile, nowMs);
-  const word =
-    face.kind === 'ready' || face.kind === 'with_you'
-      ? faceText(face)
-      : paid === null ? t(STATE_WORD[tile.state]) : paid.kind === 'coming' ? fill(t('dn.st.paid_n'), { n: String(paid.n) }) : t(paidWordKey(paid));
+  // ⚠️ 02a v1.1.33 DN-100 (QA25T-7; changes DN-97 (b)): the phone / narrow-portrait tile is THE face (`tileFace` +
+  // `faceText`) as the floor tile — its word with its values and its one number ("Cooking · Food 6:34 PM", "To clean"),
+  // never the hub state word nor its own minutes open (portrait read "Ordered · 7 min" beside landscape's "Cooking")
+  const face = tileFace(tile, nowMs, utcOffsetMs);
+  const word = faceText(face);
+  const number = face.number === null ? null : [face.number.label, face.number.value].filter((x) => x !== null).join(' ');
   const holderMe = tile.holder !== null && tile.holder.staff_id === staffId;
   // Q-25: hollow when the assignee is not the holder, or differs from the heading's (no name there counts as differing)
   const hollow =
@@ -248,7 +246,7 @@ export function Tile({ tile, staffId, nowMs, late, waiting = false, callSentAt =
     name,
     word,
     tile.holder?.name ?? null,
-    minutes === null ? null : `${minutes} min`,
+    number,
     tile.party_size === null ? null : `${tile.party_size}`,
     tile.lock === null || tile.state === 'NEEDS_CLEANING' ? null : `${tile.lock.name ?? ''}`, // ⚠️ 05 v1.0.68 QA11 NIT: none on a paid table
     reopened ? t('tables.mark.reopened') : null,
@@ -274,8 +272,8 @@ export function Tile({ tile, staffId, nowMs, late, waiting = false, callSentAt =
       </span>
       <span className={`tt__n${tile.joined_table_names.length > 1 ? ' j' : ''}`}>{name}</span>
       <span className="tt__s">
-        {word}
-        {minutes !== null && tile.state !== 'NEEDS_CLEANING' && <span className="t">{fill(t('tables.tile.min'), { n: String(minutes) })}</span>}
+        <span className="tt__w">{word}</span>
+        {number !== null && <span className="t">· {number}</span>}
       </span>
       <span className="tt__f">
         {reopened && (

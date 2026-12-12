@@ -90,7 +90,7 @@ describe('[02a v1.1.14 DN-G3] tileFace: one state word + one number', () => {
   it('[02a v1.1.18 DN-47] Paid · N coming (paidState: food_pending, n = unserved_count); paid with nothing owed = "Paid", no number', () => {
     expect(face({ state: 'NEEDS_CLEANING', food_pending: true, unserved_count: 3 })).toEqual({ kind: 'food', word: 'dn.st.paid_n', n: null, naan: false, held: false });
     expect(tileFace(tile({ state: 'NEEDS_CLEANING', food_pending: true, unserved_count: 3 }), NOW).vars).toEqual({ n: '3' });
-    expect(face({ state: 'NEEDS_CLEANING' })).toEqual({ kind: 'none', word: 'dn.st.paid', n: null, naan: false, held: false });
+    expect(face({ state: 'NEEDS_CLEANING' })).toEqual({ kind: 'none', word: 'dn.st.clean', n: null, naan: false, held: false }); // ⚠️ 02a v1.1.33 DN-100: "To clean"
   });
 
   it('Bill asked: "Bill 6 min"; it beats the food time', () => {
@@ -107,7 +107,7 @@ describe('[02a v1.1.14 DN-G3] tileFace: one state word + one number', () => {
   });
 
   it('[02a v1.1.17 DN-31] (QA2 D2-17) a paid / to-clean table never reads "Bill asked", even with a stale ask', () => {
-    expect(face({ state: 'NEEDS_CLEANING', bill_requested_at: NOW - 4 * MIN })).toEqual({ kind: 'none', word: 'dn.st.paid', n: null, naan: false, held: false });
+    expect(face({ state: 'NEEDS_CLEANING', bill_requested_at: NOW - 4 * MIN })).toEqual({ kind: 'none', word: 'dn.st.clean', n: null, naan: false, held: false });
     expect(face({ state: 'NEEDS_CLEANING', food_pending: true, unserved_count: 2, bill_requested_at: NOW - 4 * MIN }).kind).toBe('food');
   });
 
@@ -164,7 +164,7 @@ describe('[02a v1.1.14 DN-G3] FloorTile renders the face', () => {
     expect(el.querySelector('.dn-t__st')?.textContent).toBe('Paid · 3 coming');
     expect(el.querySelector('.dn-t__n')).toBeNull();
     m.unmount();
-    expect(render({ state: 'NEEDS_CLEANING' }).querySelector('.dn-t__st')?.textContent).toBe('Paid');
+    expect(render({ state: 'NEEDS_CLEANING' }).querySelector('.dn-t__st')?.textContent).toBe('To clean'); // ⚠️ 02a v1.1.33 DN-100
     m.unmount();
     const naan = render({ state: 'FOOD_ON_TABLE', held_orders: 1, naan_held_orders: 1, joined_table_names: ['F1', 'F2'] });
     expect(naan.querySelector('.dn-t__flag')?.textContent).toBe('Naan waiting');
@@ -180,7 +180,7 @@ describe('[02a v1.1.14 DN-G3] FloorTile renders the face', () => {
     expect(late.getAttribute('aria-label')).toContain('Paid');
     m.unmount();
     // ⚠️ 02a v1.1.22 DN-69: counter items never lead a face — a paid tile with them reads "Paid" itself
-    expect(render({ state: 'NEEDS_CLEANING', counter_ready_units: 1 }).querySelector('.dn-t__st')?.textContent).toBe('Paid');
+    expect(render({ state: 'NEEDS_CLEANING', counter_ready_units: 1 }).querySelector('.dn-t__st')?.textContent).toBe('To clean'); // ⚠️ 02a v1.1.33 DN-100
     m.unmount();
     expect(render({ state: 'NEEDS_CLEANING', ready_lines: 1, ready_units: 1, refunded: true }).querySelector('[data-paid-mark]')).toBeNull();
     m.unmount();
