@@ -62,9 +62,18 @@ describe('tenant scope', () => {
     cloud.app.post('/v1/sample/register', { config: { tenantScope: 'registration-code' } }, async () => ({ data: {} }));
     await cloud.app.ready();
 
-    // 07 §7.3: the owner-days ingest has its own plugin scope, so its onRoute fires at ready, after this hook was added
-    const declared = seen.filter((route) => route.method !== 'HEAD' && route.url !== '/v1/sync/owner-days');
-    expect(declared.map((route) => route.tenantScope)).toEqual(['jwt', 'branch-key', 'registration-code']);
+    const declared = seen.filter((route) => route.method !== 'HEAD');
+    // 07 §7.3: the owner-days ingest has its own plugin scope, so its onRoute fires at ready, after the three routes above
+    expect(declared.map((route) => [route.url, route.tenantScope])).toEqual([
+      ['/v1/owner/staff', 'jwt'],
+      ['/v1/sync/pull', 'branch-key'],
+      ['/v1/sample/register', 'registration-code'],
+      ['/v1/sync/owner-days', 'branch-key'],
+    ]);
+    // …and its guard is real: no key → 401 before the body is read
+    const unkeyed = await cloud.app.inject({ method: 'POST', url: '/v1/sync/owner-days', headers: { 'content-type': 'application/json' }, payload: '{' });
+    expect(unkeyed.statusCode).toBe(401);
+    expect(unkeyed.json().error.code).toBe('BRANCH_API_KEY_INVALID');
     expect(
       listTenantScopes(cloud.app)
         .filter((route) => route.tenantScope === 'none' && route.method !== 'HEAD')
