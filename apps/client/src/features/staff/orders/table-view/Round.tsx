@@ -160,7 +160,7 @@ export function Round({ order, n, utcOffsetMs, selected, onSelect, controls, bel
                 </span>
               )}
               <span className="m" data-round-count={order.order_id}>
-                {fill(t('cart.items'), { n: String(items) })}
+                {fill(t('dn.n.dishes'), { n: String(items) })}
                 {!refundClosed && counts.refunded > 0 && ` · ${fill(t('dn.rd.refunded_n'), { n: String(counts.refunded) })}`}
               </span>
               <Ico name={open ? 'down' : 'chev'} />

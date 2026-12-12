@@ -285,3 +285,19 @@ describe('[02b v1.0.62 DN-B83, QA25T-2] the screen goes with the person: a dine-
     expect((await s.drafts.list('DV1', 'ST1')).map((d) => d.held)).toEqual([false]);
   });
 });
+
+// ⚠️ 02b v1.0.62 DN-B86 (QA25T-18, lead ruling): "Start a new bill" on a paid table keeps the seating's round numbering
+// ("Round 2"), but the cart header says it is a new bill
+describe('[02b v1.0.62 DN-B86, QA25T-18] a paid seating\'s next round: "New bill · Round n"', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+    nav.to = [];
+  });
+  it('T14 paid (its one round billed): the header reads "New bill · Round 2"; an open bill reads "Order · Round 2"', async () => {
+    const paid = await screen({ answer: { status: 'queued', entry_id: 'Q1' }, orders: [{ billed: true }] });
+    expect(paid.m.container.querySelector('.cart__head h2')?.textContent).toBe('New bill· Round 2');
+    paid.m.unmount();
+    const open = await screen({ answer: { status: 'queued', entry_id: 'Q1' }, orders: [{ billed: false }] });
+    expect(open.m.container.querySelector('.cart__head h2')?.textContent).toBe('Order· Round 2');
+  });
+});

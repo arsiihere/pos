@@ -35,9 +35,19 @@ export const isServedToGuest = (line: LineView & { stage?: SeatingLine['stage'] 
 /** ⚠️ 02a v1.1.31 DN-95 (QA23-9): a round's top-level live lines, served (to the guest) and refunded — the round
  *  header's "Served · {served} items · {refunded} refunded" */
 export function roundServedCounts(lines: readonly LineView[]): { served: number; refunded: number } {
-  const top = lines.filter((l) => l.parent_order_item_id === null && l.live_units > 0 && l.line_kind !== 'deal_part');
-  const refunded = top.filter((l) => l.refunded === true).length;
-  return { served: top.length - refunded, refunded };
+  // ⚠️ 02a v1.1.33 DN-104 (QA25T-21): in dishes (units, `dishCount`), the ready box's unit — was lines ("11 items" beside
+  // the box's "14 dishes")
+  const refunded = dishCount(lines.filter((l) => l.refunded === true));
+  return { served: dishCount(lines) - refunded, refunded };
+}
+
+/**
+ * ⚠️ 02a v1.1.33 DN-104 (QA25T-21): THE dish count of the waiter's screens — Σ live units of the dish lines (a deal
+ * counts its parts, never its header; an option child never counts on its own). The ready box, the Serve slot, "Served
+ * all n" (02a `serveGroups`, Σ live_units) and the round header's "Served · n dishes" count this one unit.
+ */
+export function dishCount(lines: readonly Pick<LineView, 'line_kind' | 'live_units'>[]): number {
+  return lines.reduce((n, l) => (l.line_kind === 'deal' || l.line_kind === 'option_child' || l.live_units <= 0 ? n : n + l.live_units), 0);
 }
 export const isWeightPending = (line: LineView): boolean => line.quantity === null;
 export const isReady = (line: SeatingLine): boolean => line.stage === 'done';

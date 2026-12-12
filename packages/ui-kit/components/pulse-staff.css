@@ -791,6 +791,10 @@
 /* empty */
 :where(.pu) .empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; color: var(--muted); text-align: center; padding: 24px; }
 :where(.pu) .empty .ring { margin-bottom: 4px; }
+/* ⚠️ 02b v1.0.62 DN-B86 (QA25T-18): the empty cart's ring never shrinks or clips in a short cart (`.lines` hides overflow):
+   it keeps its size and the block starts at the top when it does not fit (safe centring) */
+:where(.pu) .empty .ring { flex-shrink: 0; }
+:where(.pu) .lines > .empty { flex: 1 0 auto; justify-content: safe center; }
 :where(.pu) .empty b { font: 750 22px/1.2 var(--font-display); color: var(--ink); }
 .pu[lang="ur"] .empty b { font-family: var(--font-urdu); line-height: 1.9; }
 

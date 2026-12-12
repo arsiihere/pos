@@ -1098,6 +1098,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'menu.not_counted': 'آج گنا نہیں',
   'menu.not_now': 'ابھی نہیں · {window}',
   'cart.title': 'آرڈر',
+  'cart.title_new_bill': 'نیا بل', // ⚠️ 02b v1.0.62 DN-B86 (QA25T-18)
   'cart.from_counter': 'کاؤنٹر سے',
   'cart.food_together': 'کھانا ایک ساتھ',
   'cart.all_together': 'سب ایک ساتھ',
@@ -2946,6 +2947,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.prom.ready': '{n} ڈشیں',
   // ⚠️ 02a v1.1.31 DN-94 (QA23-1 / QA23-9): the box's other places, each with its own dishes
   'dn.rd.refunded_n': '{n} کی رقم واپس', // ⚠️ 02a v1.1.31 DN-95 (QA23-9): a round header's refunded dishes
+  'dn.n.dishes': '{n} ڈشیں', // ⚠️ 02a v1.1.33 DN-104 (QA25T-21)
   // ⚠️ 02a v1.1.31 DN-96 (QA23-1 with QA16-2): the dishes still at the Pass, each served on purpose
   'dn.prom.at_pass_k': 'پاس پر تیار',
   'dn.prom.dish': '{n} × {name}',

@@ -221,7 +221,7 @@ describe('[02b §8 Table view] orders part', () => {
     await flush();
     const rounds = [...s.m.container.querySelectorAll('.rnd')].map((r) => r.querySelector('.rnd__h')?.textContent);
     // open rounds by time (Round 2, Round 3), the served round folded at the end
-    expect(rounds).toEqual(['Round 28:10 PM · AliFood at 8:29 PM', 'Round 38:14 PM · SanaFood at 8:38 PM', 'Round 17:45 PM · AliServed1 item']);
+    expect(rounds).toEqual(['Round 28:10 PM · AliFood at 8:29 PM', 'Round 38:14 PM · SanaFood at 8:38 PM', 'Round 17:45 PM · AliServed1 dish']); // ⚠️ 02a v1.1.33 DN-104: dishes
     const r = s.m.container.querySelector('.rnd[data-order="O2"]')!;
     expect([...r.querySelectorAll('.ol')].map((x) => [x.querySelector('.ol__n b')?.textContent, x.querySelector('.stg')?.textContent ?? null])).toEqual([
       ['Chicken Karahi — Full', 'Cooking'],

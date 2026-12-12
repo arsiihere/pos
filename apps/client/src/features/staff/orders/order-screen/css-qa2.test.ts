@@ -16,3 +16,12 @@ describe('[02b v1.0.45 DN-B48] the cart chip row', () => {
     expect(css).toMatch(/\.tk-qchips \{[^}]*flex-wrap: wrap/);
   });
 });
+
+// ⚠️ 02b v1.0.62 DN-B86 (QA25T-18): the empty cart's icon ring was clipped in a short portrait cart
+describe('[02b v1.0.62 DN-B86, QA25T-18] the empty cart ring is never clipped', () => {
+  const staff = readFileSync(join(DIR, 'pulse-staff.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  it('the ring never shrinks; the empty block centres safely (starts at the top when it does not fit)', () => {
+    expect(staff).toMatch(/\.empty \.ring \{ flex-shrink: 0; \}/);
+    expect(staff).toMatch(/\.lines > \.empty \{[^}]*justify-content: safe center/);
+  });
+});

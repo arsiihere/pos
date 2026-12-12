@@ -20,6 +20,8 @@ export interface CartProps {
   unitOf: UnitOf;
   utcOffsetMs: number;
   round: number | null;
+  /** ⚠️ 02b v1.0.62 DN-B86 (QA25T-18, lead ruling): the seating's bill is paid — this round starts a new bill ("New bill · Round n") */
+  newBill?: boolean;
   count: number;
   groups: Array<{ group: CartGroup; lines: LineView[] }>;
   /** null when a line's money is not known (menu data missing): "—" */
@@ -212,7 +214,8 @@ export function Cart(p: CartProps) {
     <aside className="cart">
       <div className="cart__head">
         <h2>
-          {t('cart.title')}
+          {/* ⚠️ 02b v1.0.62 DN-B86 (QA25T-18): "Start a new bill" keeps the seating's round numbering; the header says so */}
+          {t(p.newBill === true ? 'cart.title_new_bill' : 'cart.title')}
           {p.round !== null && <span className="rnd2">· {fill(t('order.round'), { n: String(p.round) })}</span>}
         </h2>
         <span>{fill(t('cart.items'), { n: String(p.count) })}</span>

@@ -2314,6 +2314,7 @@ export const en = {
   'menu.here': '{n} here',
   'menu.here_kitchen': '0 here · kitchen',
   'cart.title': 'Order',
+  'cart.title_new_bill': 'New bill', // ⚠️ 02b v1.0.62 DN-B86 (QA25T-18)
   'cart.items': '{n} items',
   'cart.empty': 'Tap items to add them',
   'cart.from_counter': 'From the counter',
@@ -5439,6 +5440,7 @@ export const en = {
   'dn.prom.ready': '{n} dishes',
   // ⚠️ 02a v1.1.31 DN-94 (QA23-1 / QA23-9): the box's other places, each with its own dishes
   'dn.rd.refunded_n': '{n} refunded', // ⚠️ 02a v1.1.31 DN-95 (QA23-9): a round header's refunded dishes
+  'dn.n.dishes': '{n} dishes', // ⚠️ 02a v1.1.33 DN-104 (QA25T-21): THE dish unit of the waiter's screens
   // ⚠️ 02a v1.1.31 DN-96 (QA23-1 with QA16-2): the dishes still at the Pass, each served on purpose
   'dn.prom.at_pass_k': 'Ready at the Pass',
   'dn.prom.dish': '{n} × {name}',

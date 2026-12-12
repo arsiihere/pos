@@ -1336,7 +1336,8 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
     // 02b-TK C3-1 (frame PayCash): the pay panel opens at once over the fresh cart; its bill is read once the order is in
     if (andPay) setPay({ order_id: null, ident: null, name: shownName ?? null, promise_ms: null, send_and_pay: true });
     if (background) setCart(EMPTY_CART);
-    else setSend({ kind: 'sending', sub: [title, fill(t('cart.items'), { n: String(count) })].filter((x) => x !== null).join(' · ') });
+    // ⚠️ 02b v1.0.62 DN-B86 (QA25T-18): the send dialog says "New bill" as the cart header does
+    else setSend({ kind: 'sending', sub: [title, order_type === 'dine_in' && seat?.paid === true ? t('cart.title_new_bill') : null, fill(t('cart.items'), { n: String(count) })].filter((x) => x !== null).join(' · ') });
     let outcome: Awaited<ReturnType<typeof sendOrder>>;
     // ⚠️ 02b v1.0.47 DN-B51 (QA13-2 MAJOR): no answer yet after half the window → "Not sure it was sent · Checking…"
     const unsure = background ? undefined : setTimeout(() => setSend((v) => (v?.kind === 'sending' ? { kind: 'checking', sub: v.sub } : v)), SEND_ANSWER_MS / 2);
@@ -1888,6 +1889,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
     config,
     utcOffsetMs,
     round: order_type === 'dine_in' ? (seat?.round ?? null) : null,
+    newBill: order_type === 'dine_in' && seat?.paid === true, // ⚠️ 02b v1.0.62 DN-B86: the paid seating's next round
     count,
     groups,
     total_minor: total,
@@ -2438,6 +2440,13 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
           ) : (
             <>
               {customer}
+              {/* ⚠️ 02b v1.0.62 DN-B86 (QA25T-18): the phone / portrait cart (no header) says "New bill · Round n" too */}
+              {cartProps.newBill && cartProps.round !== null && (
+                <div className="msg cart__msg c-info" role="status" data-new-bill="">
+                  <Ico name="info" />
+                  <span>{`${t('cart.title_new_bill')} · ${fill(t('order.round'), { n: String(cartProps.round) })}`}</span>
+                </div>
+              )}
               <CartList config={config} unitOf={unitOf} utcOffsetMs={utcOffsetMs} groups={groups} actions={actions} qchips={order_type !== 'parking'} phoneTakeaway={book !== null} notSent={notSent} asked={order_type === 'dine_in' && cartProps.serveChoice != null} />
               {/* ⚠️ 02a v1.1.14 §8 (DN-7, frame OrderCart P): the dine-in cart sheet asks "Drinks first?" and shows its note (D1-18) */}
               {order_type === 'dine_in' && cart.lines.length > 0 && cartProps.serveChoice}
