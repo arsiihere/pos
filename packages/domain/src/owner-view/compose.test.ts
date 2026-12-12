@@ -1,0 +1,234 @@
+import { describe, expect, it } from 'vitest';
+import { baselineFor, branchCard, cloudComposeNow, composeBranches, composeOwnerView } from './compose.js';
+import { mergeOwnerDays } from './merge.js';
+import { MIN, at, dayDoc } from './owner-day.fixture.js';
+import type { OwnerComposeOptions, OwnerDay, OwnerNames } from './types.js';
+
+// 07 v0.9.2 §3.6 compose and baseline; T29 (compose part), T30 (compose part), plan 3.2 / 3.3.
+
+const NAMES: OwnerNames = { staff: { ST_A: 'Asma' }, items: {}, stock_items: {}, categories: {}, tables: {}, discount_reasons: {} };
+const OPTS: OwnerComposeOptions = { earlier_hub: [], minor_per_unit: 100 };
+const FRI = '2026-12-11'; // a Friday
+const PREV_FRIS = ['2026-11-13', '2026-11-20', '2026-11-27', '2026-12-04'];
+/** Baseline days: 10 000 in each local hour 12..15 (Sales 40 000). */
+const BASE_HOURS = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10_000, 10_000, 10_000, 10_000];
+const baseDocs = (dates = PREV_FRIS): OwnerDay[] => dates.map((date) => dayDoc({ date, hours: BASE_HOURS }));
+
+describe('[07 §3.6] baseline (OQ-4, A7)', () => {
+  it.each([
+    [0, []],
+    [1, PREV_FRIS.slice(-1)],
+    [2, PREV_FRIS.slice(-2)],
+    [4, PREV_FRIS],
+  ])('[07 T30] %i usable dates → n and the dates used (ascending)', (n, dates) => {
+    const b = baselineFor(FRI, 5, baseDocs(dates)).baseline;
+    expect(b).toEqual({ business_date: FRI, weekday: 5, dates, n });
+  });
+
+  it('[07 §3.6] at most the previous 4; other weekdays, later dates and dates with an open session are skipped', () => {
+    const pool = [
+      ...baseDocs(['2026-11-06', ...PREV_FRIS]),
+      dayDoc({ date: '2026-12-10' }), // a Thursday
+      dayDoc({ date: '2026-12-18' }), // a later Friday
+      dayDoc({ date: '2026-12-04', id: 'OPEN2', seq: 99, closed: false }), // 4 Dec has an open session → skipped
+    ];
+    expect(baselineFor(FRI, 5, pool).baseline.dates).toEqual(['2026-11-06', '2026-11-13', '2026-11-20', '2026-11-27']);
+  });
+
+  it('[07 §3.6] fewer than 2 dates → every usual is null ("Not enough history yet")', () => {
+    const v = composeOwnerView(mergeOwnerDays([dayDoc({ date: FRI })]), baseDocs(PREV_FRIS.slice(-1)), NAMES, at(FRI, 23, 30), OPTS);
+    expect(v.home.baseline.n).toBe(1);
+    expect(v.home.sales_usual.usual_minor).toBeNull();
+    expect(v.home.leak_usual_minor).toBeNull();
+    expect(v.home.so_far!.usual_hours).toBeNull();
+    expect(v.leaks.kinds!.every((k) => k.usual_minor === null)).toBe(true);
+  });
+});
+
+describe('[07 T29] clock-time usual (A3, G-3)', () => {
+  const open = () => dayDoc({ date: FRI, id: 'TODAY', closed: false, hours: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5_000, 6_000, 1_000] });
+
+  it('[07 T29] at 14:41 on a +05:00 hub: m = 41, label 2:30 PM', () => {
+    const v = composeOwnerView(mergeOwnerDays([open()]), baseDocs(), NAMES, at(FRI, 14, 41), OPTS);
+    // Σ hours[0..13] + hours[14] × 41/60 = 20 000 + 10 000 × 41/60 = 26 833.33 → 26 833
+    expect(v.home.sales_usual).toEqual({ at: { kind: 'clock', label_minute: 14 * 60 + 30 }, usual_minor: 26_833 });
+    expect(v.home.so_far!.now_hour).toBe(14);
+    expect(v.home.so_far!.usual_hours).toEqual(BASE_HOURS);
+    expect(v.home.baseline).toEqual({ weekday: 5, dates: PREV_FRIS, n: 4 });
+  });
+
+  it('[07 T29] a closed day compares whole day with whole day', () => {
+    const v = composeOwnerView(mergeOwnerDays([dayDoc({ date: FRI })]), baseDocs(), NAMES, at(FRI, 14, 41), OPTS);
+    expect(v.home.sales_usual).toEqual({ at: { kind: 'whole_day' }, usual_minor: 40_000 });
+    expect(v.home.so_far!.now_hour).toBeNull();
+  });
+
+  it('[07 T29] a session past midnight keeps counting (25:10 → label 1:00 AM, H = 25)', () => {
+    const v = composeOwnerView(mergeOwnerDays([open()]), baseDocs(), NAMES, at(FRI, 25, 10), OPTS);
+    expect(v.home.sales_usual.at).toEqual({ kind: 'clock', label_minute: 60 });
+    expect(v.home.sales_usual.usual_minor).toBe(40_000);
+    expect(v.home.so_far!.now_hour).toBe(25);
+  });
+
+  it('[07 T29] two sessions on one date sum by index', () => {
+    const d1 = dayDoc({ date: FRI, id: 'S1', seq: 1, hours: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1_000] });
+    const d2 = dayDoc({ date: FRI, id: 'S2', seq: 2, hours: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2_000, 3_000] });
+    const v = composeOwnerView(mergeOwnerDays([d1, d2]), [], NAMES, at(FRI, 23), OPTS);
+    expect(v.sales.by_hour!.hours.slice(12).map((h) => h.sales_minor)).toEqual([3_000, 3_000]);
+  });
+
+  it('[07 T29] the cloud gives the same answer as the hub (N-4: hub-clock now)', () => {
+    const hubNow = at(FRI, 14, 41);
+    // A hub clock 10 min behind: its last push said hub_time = hubNow − 3 min, sent at cloud time C − 3 min.
+    const cloudNow = hubNow + 10 * MIN;
+    const now = cloudComposeNow(hubNow - 3 * MIN, cloudNow - 3 * MIN, cloudNow);
+    expect(now).toBe(hubNow);
+    const docs = [open()];
+    const hub = composeOwnerView(mergeOwnerDays(docs), baseDocs(), NAMES, hubNow, OPTS);
+    const cloud = composeOwnerView(mergeOwnerDays(docs), baseDocs(), NAMES, now, OPTS);
+    expect(JSON.stringify(cloud)).toBe(JSON.stringify(hub));
+  });
+});
+
+describe('[07 §3.6] compose views', () => {
+  it('[07 T30] per-kind whole-day usual (G-10) and the total leakage usual', () => {
+    const pool = baseDocs();
+    pool.forEach((d, i) => {
+      d.sums.leaks.void.value_minor = 1_000 * (i + 1); // 1 000, 2 000, 3 000, 4 000 → mean 2 500
+      d.sums.leaks.discount.value_minor = 500;
+    });
+    const today = dayDoc({ date: FRI });
+    today.sums.leaks.void.value_minor = 4_000;
+    const v = composeOwnerView(mergeOwnerDays([today]), pool, NAMES, at(FRI, 23), OPTS);
+    expect(v.leaks.kinds!.find((k) => k.kind === 'void')!.usual_minor).toBe(2_500);
+    expect(v.leaks.kinds!.find((k) => k.kind === 'discount')!.usual_minor).toBe(500);
+    expect(v.leaks.kinds!.find((k) => k.kind === 'waste')!.usual_minor).toBe(0);
+    expect(v.leaks.total_minor).toBe(4_000);
+    expect(v.leaks.total_usual_minor).toBe(3_000);
+    expect(v.home.leak_usual_minor).toBe(3_000);
+    expect(v.leaks.baselines).toEqual([{ business_date: FRI, weekday: 5, dates: PREV_FRIS, n: 4 }]);
+  });
+
+  it('[07 §3.6] a range: per-date bars with each date its own usual; no hourly series; average across days', () => {
+    const thu = '2026-12-10';
+    const pool = [...baseDocs(), ...['2026-11-26', '2026-12-03'].map((date) => dayDoc({ date, hours: [7_000] }))];
+    const v = composeOwnerView(mergeOwnerDays([dayDoc({ date: thu }), dayDoc({ date: FRI })]), pool, NAMES, at(FRI, 23), OPTS);
+    expect(v.sales.by_hour).toBeNull();
+    expect(v.sales.money!.average_across_days).toBe(true);
+    expect(v.sales.by_date.map((d) => [d.business_date, d.usual_minor, d.baseline.n])).toEqual([
+      [thu, 7_000, 2],
+      [FRI, 40_000, 4],
+    ]);
+    expect(v.leaks.baselines.map((b) => b.business_date)).toEqual([thu, FRI]);
+  });
+
+  it('[07 §3.6] categories sum the items; names union with the input names winning', () => {
+    const d = dayDoc({ date: FRI });
+    d.meta.names.staff = { ST_A: 'Old', ST_B: 'Bilal' };
+    d.sums.items = [
+      { item_id: 'I1', category_id: 'C1', units: 1, sales_minor: 100, cost_minor: 40, uncosted_units: 0 },
+      { item_id: 'I2', category_id: 'C1', units: 2, sales_minor: 200, cost_minor: 0, uncosted_units: 2 },
+      { item_id: 'I3', category_id: null, units: 1, sales_minor: 50, cost_minor: 10, uncosted_units: 0 },
+    ];
+    const v = composeOwnerView(mergeOwnerDays([d]), [], NAMES, at(FRI, 23), OPTS);
+    expect(v.sales.categories).toEqual([
+      { category_id: 'C1', units: 3, sales_minor: 300, cost_minor: 40, uncosted_units: 2 },
+      { category_id: null, units: 1, sales_minor: 50, cost_minor: 10, uncosted_units: 0 },
+    ]);
+    expect(v.home.names.staff).toEqual({ ST_A: 'Asma', ST_B: 'Bilal' });
+  });
+
+  it('[07 §3.6] a missing section shows "—" (null), not 0', () => {
+    const d = dayDoc({ date: FRI }) as unknown as { sums: Partial<OwnerDay['sums']>; schema_version: number };
+    d.schema_version = 0;
+    delete d.sums.leaks;
+    delete d.sums.items;
+    const v = composeOwnerView(mergeOwnerDays([d as never]), [], NAMES, at(FRI, 23), OPTS);
+    expect(v.home.leak_total_minor).toBeNull();
+    expect(v.leaks.kinds).toBeNull();
+    expect(v.sales.items).toBeNull();
+    expect(v.sales.categories).toBeNull();
+  });
+
+  it('[07 T30] open now: Σ due, bills, too long, fiscal with acked (A6, G-11)', () => {
+    const d = dayDoc({ date: FRI, closed: false });
+    d.live!.flag_minutes = 45;
+    d.live!.fiscal = { pending: 2, acked: 30, rejected: 0 };
+    d.live!.open_bills = [
+      { kind: 'bill', ref: 'bill:B1', label: 'Table T4', opened_at: at(FRI, 13), due_minor: 4_000 },
+      { kind: 'no_bill', ref: 'seating:S1', label: 'Table T5', opened_at: at(FRI, 13, 50), due_minor: 1_500 },
+    ];
+    const v = composeOwnerView(mergeOwnerDays([d]), [], NAMES, at(FRI, 14), OPTS);
+    expect(v.home.open_now).toEqual({ due_minor: 5_500, bills: 2, too_long: 1, fiscal: { pending: 2, acked: 30, rejected: 0 } });
+    expect(v.home.open_bills.map((b) => [b.ref, b.minutes, b.too_long])).toEqual([
+      ['bill:B1', 60, true],
+      ['seating:S1', 10, false],
+    ]);
+  });
+
+  it('[07 §3.6] earlier hub: live dropped, "Not closed (earlier hub)", no live-only rules', () => {
+    const d = dayDoc({ date: FRI, id: 'OLD', closed: false });
+    d.live!.to_verify = { count: 2, value_minor: 900, oldest_at: at(FRI, 10) };
+    d.live!.fiscal.rejected = 1;
+    d.live!.open_bills = [{ kind: 'bill', ref: 'bill:B1', label: 'Table T4', opened_at: at(FRI, 9), due_minor: 100 }];
+    const v = composeOwnerView(mergeOwnerDays([d]), [], NAMES, at(FRI, 23), { ...OPTS, earlier_hub: ['OLD'] });
+    expect(v.home.open).toBe(false);
+    expect(v.home.earlier_hub).toEqual(['OLD']);
+    expect(v.home.not_closed_earlier_hub).toEqual(['OLD']);
+    expect(v.home.open_now).toBeNull();
+    expect(v.home.open_bills).toEqual([]);
+    expect(v.leaks.to_verify).toBeNull();
+    expect(v.home.rules.rows.map((r) => r.id)).toEqual([]);
+    expect(v.home.sales_usual.at).toEqual({ kind: 'whole_day' });
+  });
+});
+
+describe('[07 T30] yesterday (G-8)', () => {
+  const prev = () => {
+    const y = dayDoc({ date: '2026-12-10', id: 'YDAY', hours: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 50_000] });
+    y.sums.cash.shifts = [{ shift_id: 'SH1', staff_id: 'ST_A', opened_at: 1, closed_at: 2, expected_minor: 0, counted_minor: -60_000, variance_minor: -60_000, state: null, reason_code: null, not_received_minor: 0 }];
+    y.sums.leaks.void.value_minor = 700;
+    return y;
+  };
+  const today = (bills: number) => dayDoc({ date: FRI, id: 'TODAY', closed: false, opened_at: at(FRI, 9), bills });
+  const opts = { ...OPTS, previous_closed: prev() };
+
+  it('[07 T30] shows while the open session is < 60 min old', () => {
+    const v = composeOwnerView(mergeOwnerDays([today(50)]), [], NAMES, at(FRI, 9, 59), opts);
+    expect(v.home.yesterday).toEqual({ business_day_id: 'YDAY', business_date: '2026-12-10', z_no: 1, sales_minor: 50_000, bills: 1, usual_minor: null, leak_minor: 700, rules_n: 1 });
+  });
+
+  it('[07 T30] shows while the open session has < 10 bills', () => {
+    expect(composeOwnerView(mergeOwnerDays([today(9)]), [], NAMES, at(FRI, 15), opts).home.yesterday).not.toBeNull();
+  });
+
+  it('[07 T30] hidden at 60 min with 10 bills, for a closed session, and without a previous doc', () => {
+    expect(composeOwnerView(mergeOwnerDays([today(10)]), [], NAMES, at(FRI, 10), opts).home.yesterday).toBeNull();
+    expect(composeOwnerView(mergeOwnerDays([dayDoc({ date: FRI, bills: 1 })]), [], NAMES, at(FRI, 9, 10), opts).home.yesterday).toBeNull();
+    expect(composeOwnerView(mergeOwnerDays([today(1)]), [], NAMES, at(FRI, 9, 10), OPTS).home.yesterday).toBeNull();
+  });
+
+  it('[07 T30] its usual comes from its own weekday in the baseline docs', () => {
+    const pool = ['2026-11-26', '2026-12-03'].map((date) => dayDoc({ date, hours: [20_000] }));
+    expect(composeOwnerView(mergeOwnerDays([today(1)]), pool, NAMES, at(FRI, 9, 10), opts).home.yesterday!.usual_minor).toBe(20_000);
+  });
+});
+
+describe('[07 §6.3] All branches (D22)', () => {
+  it('[07 §6.3] cards plus a combined total; a branch with no session; no ranking', () => {
+    const a = composeOwnerView(mergeOwnerDays([dayDoc({ date: FRI })]), baseDocs(), NAMES, at(FRI, 23), OPTS).home;
+    const cards = [branchCard('BR_1', FRI, a, 5), branchCard('BR_2', FRI, null, 5)];
+    expect(cards[1]).toMatchObject({ branch_id: 'BR_2', business_day_id: null, sales_minor: null, baseline: { weekday: 5, dates: [], n: 0 } });
+    const v = composeBranches(FRI, cards);
+    expect(v.cards.map((c) => c.branch_id)).toEqual(['BR_1', 'BR_2']);
+    expect(v.total).toEqual({ sales_minor: 30_000, sales_usual_minor: 40_000, leak_total_minor: 0, rules_n: 0 });
+    expect(cards[0]!.baseline.dates).toEqual(PREV_FRIS);
+  });
+
+  it('[07 §6.3] the combined usual is null when a branch with a session has none', () => {
+    const a = composeOwnerView(mergeOwnerDays([dayDoc({ date: FRI })]), baseDocs(), NAMES, at(FRI, 23), OPTS).home;
+    const b = composeOwnerView(mergeOwnerDays([dayDoc({ date: FRI })]), [], NAMES, at(FRI, 23), OPTS).home;
+    expect(composeBranches(FRI, [branchCard('BR_1', FRI, a, 5), branchCard('BR_2', FRI, b, 5)]).total.sales_usual_minor).toBeNull();
+  });
+});
+
