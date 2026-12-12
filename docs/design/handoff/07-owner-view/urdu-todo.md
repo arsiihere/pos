@@ -203,3 +203,63 @@ Check these points in particular:
 | `admin.owner.no_perm` | You can’t see the owner view | آپ مالک کا منظر نہیں دیکھ سکتے |
 | `admin.owner.no_perm_b` | It needs the “View reports” permission. Ask the owner to add it to your role. | اس کے لیے "رپورٹس دیکھیں" کی اجازت چاہیے۔ مالک سے اپنے رول میں شامل کروائیں۔ |
 | `admin.owner.same` | The owner sees these same figures on the owner app. | مالک ایپ پر یہی اعداد دیکھتا ہے۔ |
+
+## Helper strings added in the build (lane D, batch 6)
+
+These **51 keys** are not in strings-table.md: the screens needed them (weekday names, error and loading states,
+range input, chips and notes). The English and the Urdu are both drafts by the developer, so they need the same
+native review as the table above. Money, times, names and day-report numbers stay LTR inside each sentence.
+
+| Key | English | Urdu draft |
+|---|---|---|
+| `admin.owner.sign_in` | Sign in to see the owner view | مالک کا منظر دیکھنے کے لیے سائن ان کریں |
+| `owner_view.wd.0` | Sunday | اتوار |
+| `owner_view.wd.1` | Monday | پیر |
+| `owner_view.wd.2` | Tuesday | منگل |
+| `owner_view.wd.3` | Wednesday | بدھ |
+| `owner_view.wd.4` | Thursday | جمعرات |
+| `owner_view.wd.5` | Friday | جمعہ |
+| `owner_view.wd.6` | Saturday | ہفتہ |
+| `owner_view.title` | Owner view | مالک کا منظر |
+| `owner_view.so_far` | so far | اب تک |
+| `owner_view.up_to` | up to {t} | {t} تک |
+| `owner_view.this_day` | this day | یہ دن |
+| `owner_view.kpi.open_n` | {n} still open | {n} ابھی کھلے |
+| `owner_view.error.title` | Couldn’t load this day | یہ دن لوڈ نہیں ہو سکا |
+| `owner_view.error.body_cloud` | Your phone couldn’t reach the owner app. Nothing is lost at the branch. | آپ کا فون مالک کی ایپ تک نہیں پہنچ سکا۔ برانچ میں کچھ ضائع نہیں ہوا۔ |
+| `owner_view.error.body_hub` | This page couldn’t reach the hub. Nothing is lost. | یہ صفحہ ہب تک نہیں پہنچ سکا۔ کچھ ضائع نہیں ہوا۔ |
+| `owner_view.error.no_access` | You can’t see this branch’s figures. | آپ اس برانچ کے اعداد نہیں دیکھ سکتے۔ |
+| `owner_view.older_rows` | Older than the newest 50 rows | تازہ ترین 50 قطاروں سے پرانی |
+| `owner_view.missing_old` | — not in this day’s record (an older hub version) | — اس دن کے ریکارڈ میں نہیں (ہب کا پرانا ورژن) |
+| `owner_view.no_cmp_unclosed` | no comparison for an unclosed day | نامکمل دن کا موازنہ نہیں |
+| `owner_view.waste_unvalued` | Plus {n} cooked waste entries, not valued here (see Daily sheets on the hub). | اس کے علاوہ پکے کھانے کے {n} ضائع اندراج، یہاں قیمت نہیں لگی (ہب پر روزانہ شیٹس دیکھیں)۔ |
+| `owner_view.day2_body` | The first day on {d} is {dr}. These figures are for this day only. Pick the first day from the day list. | {d} کا پہلا دن {dr} ہے۔ یہ اعداد صرف اس دن کے ہیں۔ پہلا دن دنوں کی فہرست سے چنیں۔ |
+| `owner_view.k.after_print_n` | {n} after bill printed | {n} بل پرنٹ کے بعد |
+| `owner_view.cat.deals` | Deals | ڈیلز |
+| `owner_view.cat.none` | No category | کوئی کیٹیگری نہیں |
+| `owner_view.range.from` | From | سے |
+| `owner_view.range.to` | To | تک |
+| `owner_view.range.show` | Show | دکھائیں |
+| `owner_view.range_err_n` | Pick 31 days or fewer. These are {n} days. | 31 یا کم دن چنیں۔ یہ {n} دن ہیں۔ |
+| `owner_view.leak.none_today` | None today | آج کوئی نہیں |
+| `owner_view.e3` | Wallet not received {rs} | والٹ کی رقم نہیں ملی {rs} |
+| `owner_view.e7` | Open too long · {rs} due | بہت دیر سے کھلا · {rs} باقی |
+| `owner_view.e10_pending` | {n} waiting | {n} باقی |
+| `owner_view.e15_offline` | Hub offline | ہب بند ہے |
+| `owner_view.e15_delayed` | Data delayed | ڈیٹا رکا ہوا ہے |
+| `owner_view.open_due` | Still open {rs} due · {n} bills | ابھی کھلے {rs} باقی · {n} بل |
+| `owner_view.no_usual` | no usual yet | ابھی معمول نہیں |
+| `owner_view.loading` | Loading… | لوڈ ہو رہا ہے… |
+| `owner_view.picker.open` | Pick a day | دن چنیں |
+| `owner_view.shift_of` | {who} shift | {who} کی شفٹ |
+| `owner_view.shift_closed_at` | closed {t} | {t} پر بند |
+| `owner_view.dash_only_open` | — only for the open day | — صرف کھلے دن کے لیے |
+| `owner_view.reason_other` | Other | دیگر |
+| `owner_view.by_requester` | Who asked | کس نے مانگا |
+| `owner_view.by_approver` | Who approved | کس نے منظور کیا |
+| `owner_view.leak_open` | Open {kind} | {kind} کھولیں |
+| `owner_view.all.open` | Open {b} | {b} کھولیں |
+| `owner_view.tax_total` | Total tax | کل ٹیکس |
+| `owner_view.no_data` | No data from this branch yet | اس برانچ سے ابھی کوئی ڈیٹا نہیں آیا |
+| `owner_view.no_data_body` | Figures show here once the branch’s hub sends its first day. | برانچ کا ہب پہلا دن بھیجے گا تو اعداد یہاں نظر آئیں گے۔ |
+| `owner_view.all.no_day` | No day open on this date | اس تاریخ کو کوئی دن نہیں کھلا |
