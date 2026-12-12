@@ -1,0 +1,122 @@
+/* ⚠️ 02b v1.0.62 DN-B83 – DN-B88, 02a v1.1.33 DN-100 – DN-103 (QA25T, the waiter's real tablet, lead 12 Dec): the staff
+   screens' last layer (features/staff/qa5-sizes.ts imports it after the QA5 / QA6 floors). The TCL 9198S is 600 × 928
+   CSS px in portrait and 1000 × 528 in landscape (dpr 2, 1 CSS px = 1 dp). One file, one rule per class of fault; the
+   e2e gate 02b-qa25t-layout.spec.ts walks every waiter screen at both sizes in English and Urdu, and
+   css-qa25t.test.ts pins the rules below. */
+
+/* ---------- DN-B83 (QA25T class rule): STAFF_SCROLL — no content container on a staff screen clips its content.
+   Every list, sheet body, dialog body, rail and chip row scrolls when its content is taller or wider. Every such box
+   is listed here, once (the hand-off byte copies pulse-staff / pulse-02 / pulse-04 keep their frame-only
+   `overflow: hidden`; `.pu.staff` outranks them and the later layers). A chip row loses its end fade: the last chip
+   reads whole at the end of the scroll. A dialog itself scrolls as the last resort (its body first). */
+.pu.staff :is(.tv__b, .dlg__b, .dlg__body, .dlg, .pills, .chipsx, .cats, .items, .lines, .ph-body, .needs, .zones, .lcard__b, .dn-ny__b, .dn-nys, .dn-side, .dn-lgd, .tk-q__scroll, .tk-drawer__b, .vsheet-scroll, .vbody, .au__body) { overflow: auto; overscroll-behavior: contain; }
+.pu.staff :is(.pills, .chipsx) { -webkit-mask-image: none; mask-image: none; }
+.pu.staff .dlg > .dlg__body { flex: 1 1 auto; }
+
+/* ---------- DN-B83 (b) STAFF_TEXT_WRAP: a one-line label never clips its text (an ellipsis, or a Nastaliq glyph taller
+   than an English line): it wraps, at a line height that holds Urdu. Every such label is listed here, once. */
+.pu.staff :is(.dn-t__for, .dn-t__who, .dn-nyr__m small, .tk-ctx small, .dn-sh__t small, .ar__t > span:not(.fam)) { white-space: normal; overflow: visible; text-overflow: clip; }
+.pu.staff[lang="ur"] :is(.dn-t__for, .dn-t__who, .dn-nyr__m small, .tk-ctx small, .dn-sh__t small, .ar__t > span:not(.fam)) { line-height: 1.9; }
+
+/* ---------- DN-B83 (a) a short screen (≤ 640 px tall): a dialog scrolls as one box, its body at full height — never a
+   body squeezed to a sliver between a tall header and the actions (the item dialog in Urdu at 1000 × 528) */
+@media (max-height: 640px) {
+  .pu.staff .dlg > :is(.dlg__b, .dlg__body) { flex: none; overflow: visible; }
+}
+
+/* ---------- DN-B83 (c) 48 dp: a control a finger takes is at least 48 × 48 dp on every staff screen */
+.pu.staff .osc--tk > .cart .ln > .step { height: auto; min-height: 56px; }
+.pu.staff .osc--tk > .cart .ln > .step button { min-height: 48px; min-width: 48px; }
+.pu.staff .osc--tk > .cart .ln__m { min-height: 48px; display: flex; flex-direction: column; justify-content: center; }
+.pu.staff .tk-rstrip__q { min-height: 48px; }
+.pu.staff .step .step__n[role="button"] { min-width: 48px; min-height: 48px; display: inline-grid; place-items: center; }
+
+/* ---------- 02a v1.1.33 DN-103 (QA25T-19): Quick add is a 48 dp target under the Add slot */
+.pu.staff .dn-slot__sub { min-height: 48px; padding-block: 4px 8px; }
+
+/* ---------- 02b v1.0.62 DN-B84 (QA25T-11, -24): a narrow header (a landscape tablet, ≤ 1100 px wide). The tabs never
+   shrink (each ≥ 48 dp, its label whole); the person menu shows its avatar (the menu names the person) and Back its
+   arrow (the label is its name); the clock and the brand's letter mark go (the tablet's status bar shows the time); the
+   Live pill shows its dot (its word is the screen reader's; offline keeps its words); the brand / context lines wrap
+   (never an ellipsis) and the header grows rather than clip them (Urdu); the context's sub-line stays hidden below
+   1500 px as before (staff-02b-tk.css). */
+@media (min-width: 761px) and (max-width: 1100px) {
+  .pu.staff .top { gap: 10px; padding-inline: 12px; }
+  .pu.staff .top .tabs-top { flex: none; min-width: max-content; overflow: visible; gap: 4px; }
+  .pu.staff .top .tabs-top .btn { flex: none; min-width: 48px; padding-inline: 8px; }
+  .pu.staff .top .tabs-top .btn > .ico { display: none; }
+  .pu.staff .top .end { gap: 8px; }
+  .pu.staff .top { height: auto; min-height: 80px; padding-block: 4px; }
+  .pu.staff .top .me .me__n, .pu.staff .top .tk-back .tk-back__l, .pu.staff .top .end > .clock, .pu.staff .top .brand > .mark { display: none; }
+  .pu.staff .top .end > span.live:not(.live--off) { font-size: 0; gap: 0; padding-inline: 14px; }
+  .pu.staff .top :is(.brand, .tk-ctx) > div { overflow: visible; }
+  .pu.staff .top .tk-back { min-width: 56px; padding-inline: 0; justify-content: center; }
+  .pu.staff .top :is(.brand, .tk-ctx) { flex: 1 1 auto; min-width: 0; }
+  .pu.staff .top .tk-ctx { height: auto; min-height: 60px; padding-block: 4px; }
+  .pu.staff .top .tk-ctx > div { display: flex; flex-direction: column; min-width: 0; }
+  .pu.staff .top :is(.brand, .tk-ctx) :is(b, span, .bind) { white-space: normal; overflow: visible; text-overflow: clip; min-width: 0; max-width: none; }
+  .pu.staff .top .bind { display: block !important; line-height: 1.25; }
+  .pu.staff .top .bind .ico { display: inline-block; vertical-align: -2px; }
+}
+
+/* ---------- 02b v1.0.62 DN-B84 (QA25T-11): the order screen's item cards are at least 240 px wide — the grid drops to
+   fewer columns rather than squeeze a card; a dish name wraps (LTR and RTL), never cut */
+.pu.staff .items--h { grid-template-columns: repeat(auto-fill, minmax(max(240px, calc((100% - (var(--icols, 2) - 1) * 14px) / var(--icols, 2))), 1fr)); }
+.pu.staff .mi--h .mi__body { min-width: 0; }
+.pu.staff .mi--h :is(.mi__name, .price) { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+.pu.staff .osc--tk .menu { overflow: visible; }
+.pu.staff .osc--tk .menu > .items { margin: 0; padding-inline: 0; }
+
+/* ---------- 02b v1.0.62 DN-B84 (QA25T-24): a short screen (≤ 640 px tall): the takeaway cart column scrolls as one box
+   (customer, pickup, lines), its foot stays in view — no part is squeezed to a sliver */
+@media (max-height: 640px) {
+  .pu.staff .osc--tk > .cart.cart { overflow-y: auto; overscroll-behavior: contain; scroll-padding-bottom: calc(var(--cart-foot-h, 0px) + 8px); }
+  .pu.staff .osc--tk > .cart.cart > :not(.cart__foot):not(.cart__head) { flex: none; overflow: visible; min-height: auto; }
+  .pu.staff .osc--tk > .cart.cart > .cart__foot { position: sticky; bottom: 0; z-index: 1; background: var(--surface); }
+}
+
+/* ---------- 02a v1.1.33 DN-100 (QA25T-6, -11): the floor on a short landscape screen (≤ 600 px tall). The side column
+   scrolls; Needs you takes the free height (at least two rows); the legend is one sideways row; the dock is one row. */
+@media (min-width: 761px) and (max-height: 600px) {
+  .pu.staff .dn-fbar { padding-block: 4px; }
+  .pu.staff .dn-side > .dn-ny__b { flex: 1 0 184px; }
+  .pu.staff .dn-side > .dn-lgd { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; padding-block: 8px; scrollbar-width: none; }
+  .pu.staff .dn-side > .dn-lgd button { flex: none; }
+  .pu.staff .dn-dock { flex-direction: row; padding-bottom: 10px; }
+  .pu.staff .dn-dock > .dn-dock__row { flex: 2 1 0; min-width: 0; }
+  .pu.staff .dn-dock > :not(.dn-dock__row) { flex: 1 1 0; min-width: 0; }
+  .pu.staff .dn-dock :is(button, a) { white-space: normal; line-height: 1.15; text-align: center; padding-inline: 8px; }
+  .pu.staff .dn-ny__h { padding-block: 8px 4px; }
+}
+
+/* ---------- 02a v1.1.33 DN-101 (QA25T-1, -11): the table sheet on a short screen (≤ 600 px tall): a compact foot (the
+   Serve bar 56, the slots 72) so the body keeps room for the rounds; the body scrolls (STAFF_SCROLL) */
+@media (max-height: 600px) {
+  .pu.staff .tv__f { padding-block: 8px 10px; gap: 8px; }
+  .pu.staff .tv__f .dn-slots { grid-auto-rows: minmax(72px, auto); }
+  .pu.staff .tv__f .dn-serve { min-height: 56px; }
+  .pu.staff .tv__h { padding-block: 12px; gap: 8px; }
+}
+
+/* ---------- 02b v1.0.62 DN-B85 (QA25T-23): the keyboard is up on the phone layout (shell/keyboard.ts sets the root's
+   data-kb): the header, the tab bar and the send bar step aside, so the search results keep the window's height */
+html[data-kb="up"] .pu.staff.phone :is(.ph-top, .tabbar, .sbar) { display: none; }
+
+/* ---------- 02b v1.0.62 DN-B86 (QA25T-14): ONE language picker (shell/LanguagePick.tsx) — the person menu and the
+   phone layout's Me page — each choice a 48 dp target; the phone header's avatar is a button (it opens Me) */
+.pu.staff .lang-pick { display: inline-flex; gap: 8px; }
+.pu.staff .lang-pick button { min-height: 48px; min-width: 64px; padding: 0 14px; border-radius: 12px; border: 1.5px solid var(--control-edge); background: var(--surface-raised); color: var(--ink); font-weight: 700; font-size: 16px; }
+.pu.staff .lang-pick button[aria-checked="true"] { background: var(--ink); color: var(--surface-raised); border-color: var(--ink); }
+.pu.staff .lang-row { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.pu.staff button.ph-me { border: 0; padding: 0; font: inherit; font-weight: 800; cursor: pointer; flex: none; }
+
+/* ---------- 02b v1.0.62 DN-B87 (QA25T-12): a shell banner (Day not started, …) wraps its parts onto rows rather than
+   squeeze them into columns: each part keeps at least 160 px (the 600 dp portrait put the place in 121 px, 3 lines) */
+.pu.staff .tk-banners > .tk-banner { flex-wrap: wrap; row-gap: 6px; }
+.pu.staff .tk-banners > .tk-banner > :is(span, a, button) { flex: 1 1 160px; min-width: min(160px, 100%); }
+.pu.staff .tk-banners > .tk-banner > span:not(.muted):not(.tk-banner__ask) { flex-basis: 240px; }
+.pu.staff .tk-banners > .tk-banner > :is(a.tk-btn, button.tk-btn, .tk-btn) { flex: 0 0 auto; }
+
+/* ---------- 02b v1.0.62 DN-B88 (QA25T-20): a line's badge ("Comped ×1", …) is as wide as its words — pulse-02's
+   `.ol__n span { display: block }` (the options line) stretched it across the line */
+.pu.staff .ol__n .bdg { display: inline-flex; width: fit-content; max-width: 100%; }

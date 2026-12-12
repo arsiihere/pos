@@ -138,7 +138,8 @@ export function Sheet({ title, sub, ident, wide = false, onClose, children, acti
               <Ico name="x" />
             </button>
           </div>
-          {children}
+          {/* ⚠️ 02b v1.0.62 DN-B83 (QA25T class rule): the body scrolls between the header and the actions */}
+          <div className="dlg__body">{children}</div>
           <div className="acts">{actions}</div>
         </div>
       </div>

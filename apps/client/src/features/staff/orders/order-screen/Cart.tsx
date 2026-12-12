@@ -1,5 +1,5 @@
 import type { BranchConfig } from '@pos/events';
-import { useState, type ReactNode } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 import { t } from '../../../../i18n';
 import { fill } from '../../../../i18n/en';
 import { Ico, Ring } from '../../../alerts/ui';
@@ -206,8 +206,27 @@ export function CartList(p: Pick<CartProps, 'config' | 'unitOf' | 'utcOffsetMs' 
   );
 }
 
+/**
+ * ⚠️ 02b v1.0.62 DN-B84 (QA25T-24): on a short screen the cart column scrolls as one box under its foot (Send stays in
+ * view, staff-qa25t-tablet.css); the column keeps the foot's height as its scroll padding, so a line or a pickup chip
+ * brought into view lands above the foot, never under it.
+ */
+function useFootRoom(): (foot: HTMLDivElement | null) => (() => void) | undefined {
+  return useCallback((foot: HTMLDivElement | null) => {
+    if (foot === null || typeof ResizeObserver === 'undefined') return undefined;
+    const column = foot.parentElement;
+    if (column === null) return undefined;
+    const set = () => column.style.setProperty('--cart-foot-h', `${Math.round(foot.getBoundingClientRect().height)}px`);
+    set();
+    const watch = new ResizeObserver(set);
+    watch.observe(foot);
+    return () => watch.disconnect();
+  }, []);
+}
+
 export function Cart(p: CartProps) {
   const empty = p.count === 0;
+  const footRoom = useFootRoom();
   return (
     <aside className="cart">
       <div className="cart__head">
@@ -244,7 +263,7 @@ export function Cart(p: CartProps) {
         </div>
       )}
       <CartList config={p.config} unitOf={p.unitOf} utcOffsetMs={p.utcOffsetMs} groups={p.groups} actions={p.actions} qchips={p.qchips === true} takeaway={p.itemsLabel === true} notSent={p.notSent} asked={p.serveChoice != null} />
-      <div className="cart__foot">
+      <div className="cart__foot" ref={footRoom}>
         {p.itemsLabel === true ? (
           // an empty takeaway cart has no time to tell (L-CLIENT-6a item 11): only the line sum
           <ReadyPanel {...p} hideTime={empty && p.day === null} />
