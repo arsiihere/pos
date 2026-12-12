@@ -24,6 +24,7 @@ import { registerCostInputs } from './inventory/inputs.js';
 import { registerCostOnBillClose } from './inventory/sale-cost/bill-close.js';
 import { registerCostOnDayClose } from './inventory/sale-cost/day-close.js';
 import { registerFoodCostQueries } from './inventory/queries/food-cost.js';
+import { registerOwnerViewQueries } from './owner-view/queries.js';
 import { registerReceiveGoods } from './inventory/commands/receive-goods.js';
 import { registerReceiveTransfer } from './inventory/commands/receive-transfer.js';
 import { registerRecordWaste } from './inventory/commands/record-waste.js';
@@ -260,6 +261,7 @@ export function buildHubServer(deps: HubDeps, options: BuildHubOptions = {}): Fa
   registerCostOnBillClose(app); // 08 Part C §6.1 (05 Q-1, Q-2): the bill-close appender, after registerBilling; logger bound here (AD-17)
   registerCostOnDayClose(app); // 08 Part C §6.2, C3 (01a A-3, 08c AD-2): the day-close appender, after 05's (registerBilling)
   registerFoodCostQueries(app); // 08 Part C §6.5, §6.6 (00 H-1): GET /admin/queries/food-cost-days, food-cost-day
+  registerOwnerViewQueries(app); // 07 §6.1: owner-days, owner-home, owner-sales, owner-leaks, owner-sync-status
   registerReceiveGoods(app); registerReceiveTransfer(app); registerRecordWaste(app); // 08 Part D §6.1–§6.3 (08d h3): the moves
   registerRecordCount(app); // 08 Part D §6.4 RecordCount (08d h4)
   registerReverseInventoryEntry(app); // 08 Part D §6.5 ReverseInventoryEntry (08d h5)

@@ -1,0 +1,186 @@
+// 07 v0.9.3 §6.1 (A1, A4, G-8): the hub owner reads, 2 statements each, `requireViewReports` before any statement.
+// They read `owner_days` (the worker's docs) and compose with the same pure functions as the cloud (R5), at the
+// hub-clock `now` (`ctx.now`, N-4). Names = current config + `staff_names` (§3.6 `names` row).
+//
+// `owner-days`   1. the newest 62 hub-stream sessions ⟕ owner_days      2. staff_names
+// `owner-home`   1. the session (or the newest), its doc, the previous closed session's doc, and the pool both
+//                   weekdays' baselines are picked from (≤ 4 earlier same-weekday dates each), one statement   2. names
+// `owner-sales`, `owner-leaks`   1. the range's docs + the pool of their weekdays' baselines   2. names
+// `owner-sync-status`   1. owner_sync_state   2. COUNT(*) of set-aside docs
+import { composeOwnerView, currencyExponent, DomainError, mergeOwnerDays as mergeDocs, type OwnerDayAnyVersion, type OwnerNames } from '@pos/domain';
+import type { BranchConfig } from '@pos/events';
+import type Database from 'better-sqlite3';
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import { requireViewReports } from '../billing/queries/reports.js';
+import { defineQuery, queryRegistry, type QueryCtx } from '../queries/registry.js';
+import { namesOf } from './inputs.js';
+
+/** §6.1: the session list and the `building` count look at the newest 62 sessions (two per date on reopen days). */
+export const OWNER_DAYS_LIMIT = 62;
+/** §6.1: a range read covers at most 31 dates. */
+export const OWNER_RANGE_DATES_MAX = 31;
+/** §3.6 OQ-4: compose picks ≤ 4 earlier same-weekday dates per date. */
+const BASELINE_DATES = 4;
+
+const SESSIONS = `SELECT event_id, stream_id, seq, json_extract(payload, '$.business_date') AS business_date FROM events
+   WHERE stream_type = 'hub' AND event_type = 'BusinessDayOpened'`;
+const LEFT_COUNT = `(SELECT COUNT(*) FROM (${SESSIONS} ORDER BY seq DESC LIMIT ${OWNER_DAYS_LIMIT}) s
+   WHERE NOT EXISTS (SELECT 1 FROM owner_days x WHERE x.business_day_id = s.event_id))`;
+
+/** `owner-days` statement 1, newest first. `closed` is the session's own (a BusinessDayClosed before the next open). */
+export const OWNER_DAYS_SQL = `
+WITH s AS MATERIALIZED (${SESSIONS} ORDER BY seq DESC LIMIT ${OWNER_DAYS_LIMIT}),
+  w AS (SELECT s.*, LAG(s.seq) OVER (ORDER BY s.seq DESC) AS next_seq FROM s)
+SELECT w.event_id AS business_day_id, w.business_date,
+       EXISTS (SELECT 1 FROM events c WHERE c.stream_type = 'hub' AND c.stream_id = w.stream_id AND c.seq > w.seq AND c.seq < COALESCE(w.next_seq, 9223372036854775807)
+                  AND c.event_type = 'BusinessDayClosed') AS closed,
+       o.business_day_id IS NULL AS building,
+       json_extract(o.doc_json, '$.meta.z_no') AS z_no,
+       json_extract(o.doc_json, '$.sums.money.sales_minor') AS sales_minor,
+       json_extract(o.doc_json, '$.sums.money.bills') AS bills,
+       o.pushed_hash IS NOT NULL AND o.pushed_hash = o.doc_hash AS pushed,
+       o.push_error
+  FROM w LEFT JOIN owner_days o ON o.business_day_id = w.event_id
+ ORDER BY w.seq DESC`;
+
+/**
+ * `owner-home` statement 1: role `target` (the session; `doc_json` null while it is not built; `left_count` = sessions
+ * of the newest 62 without a doc), `prev` (the previous closed session's doc, G-8), `pool` (every doc on the ≤ 5 newest
+ * dates before the later of the two dates, per weekday of the two: 4 for the target date, the prev date + 4 for it).
+ */
+export const OWNER_HOME_SQL = `
+WITH t AS (${SESSIONS} AND (@id IS NULL OR event_id = @id) ORDER BY seq DESC LIMIT 1),
+  p AS (SELECT o.business_day_id, o.business_date FROM owner_days o, t WHERE o.closed = 1 AND o.open_seq < t.seq ORDER BY o.open_seq DESC LIMIT 1),
+  d AS (SELECT business_date FROM t UNION SELECT business_date FROM p),
+  ranked AS (SELECT o.business_day_id, DENSE_RANK() OVER (PARTITION BY strftime('%w', o.business_date) ORDER BY o.business_date DESC) AS r
+               FROM owner_days o
+              WHERE o.business_date < (SELECT MAX(business_date) FROM d)
+                AND strftime('%w', o.business_date) IN (SELECT strftime('%w', business_date) FROM d))
+SELECT 'target' AS role, t.event_id AS business_day_id, o.doc_json, ${LEFT_COUNT} AS left_count
+  FROM t LEFT JOIN owner_days o ON o.business_day_id = t.event_id
+UNION ALL
+SELECT 'prev', o.business_day_id, o.doc_json, NULL FROM p JOIN owner_days o ON o.business_day_id = p.business_day_id
+UNION ALL
+SELECT 'pool', o.business_day_id, o.doc_json, NULL FROM ranked r JOIN owner_days o ON o.business_day_id = r.business_day_id
+ WHERE r.r <= ${BASELINE_DATES + 1}`;
+
+/**
+ * `owner-sales` / `owner-leaks` statement 1: the docs of [from, to] (`in_range` 1) and, per weekday, the newest
+ * `@n` dates ≤ to (the range's own dates of that weekday, then ≤ 4 earlier ones for the baselines).
+ */
+export const OWNER_RANGE_SQL = `
+WITH ranked AS (SELECT business_day_id, business_date, doc_json,
+                       DENSE_RANK() OVER (PARTITION BY strftime('%w', business_date) ORDER BY business_date DESC) AS r
+                  FROM owner_days WHERE business_date <= @to)
+SELECT business_day_id, doc_json, business_date >= @from AS in_range, NULL AS left_count
+  FROM ranked WHERE business_date >= @from OR r <= @n
+UNION ALL
+SELECT NULL, NULL, NULL, ${LEFT_COUNT}`;
+
+export const OWNER_SYNC_STATE_SQL = 'SELECT generation, status, status_at, last_ok_at FROM owner_sync_state WHERE k = 1';
+export const OWNER_SET_ASIDE_SQL = 'SELECT COUNT(*) FROM owner_days WHERE push_error IS NOT NULL';
+
+const DateKey = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const RangeQuery = z.object({ from: DateKey, to: DateKey });
+
+function namesRead(db: Database.Database, config: BranchConfig | null): OwnerNames {
+  return namesOf(config, db.prepare('SELECT staff_id, display_name FROM staff_names').all() as Array<{ staff_id: string; display_name: string }>);
+}
+
+function composeOpts(config: BranchConfig | null, previous_closed: OwnerDayAnyVersion | null = null) {
+  let exponent = 2;
+  try {
+    if (config !== null) exponent = currencyExponent(config.currency_code);
+  } catch {
+    // an unknown code keeps the default (the thresholds stay in whole units of a 2-decimal currency)
+  }
+  return { earlier_hub: [], minor_per_unit: 10 ** exponent, previous_closed };
+}
+
+const parseDoc = (json: string): OwnerDayAnyVersion => JSON.parse(json) as OwnerDayAnyVersion;
+
+function dayCount(from: string, to: string): number {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1;
+}
+
+function rangeOf(q: z.infer<typeof RangeQuery>): number {
+  const days = dayCount(q.from, q.to);
+  if (!(days >= 1 && days <= OWNER_RANGE_DATES_MAX)) throw new DomainError('VALIDATION_FAILED', { field: 'to', issues: [{ path: 'to', message: `from ≤ to, at most ${OWNER_RANGE_DATES_MAX} dates` }] });
+  return days;
+}
+
+type RangeRow = { business_day_id: string | null; doc_json: string | null; in_range: 0 | 1 | null; left_count: number | null };
+
+/** `owner-sales` / `owner-leaks`: 2 statements. No doc in the range yet → `{ building: true, left }`. */
+function rangeView(ctx: QueryCtx, q: z.infer<typeof RangeQuery>, part: 'sales' | 'leaks'): unknown {
+  requireViewReports(ctx.directory, ctx.session?.staff_id ?? null);
+  const days = rangeOf(q);
+  const rows = ctx.db.prepare(OWNER_RANGE_SQL).all({ from: q.from, to: q.to, n: Math.ceil(days / 7) + BASELINE_DATES }) as RangeRow[];
+  const names = namesRead(ctx.db, ctx.branchConfig);
+  const range = rows.filter((r) => r.in_range === 1).map((r) => parseDoc(r.doc_json!));
+  if (range.length === 0) return { building: true, left: rows.find((r) => r.in_range === null)?.left_count ?? 0 };
+  const pool = rows.filter((r) => r.in_range === 0).map((r) => parseDoc(r.doc_json!));
+  return composeOwnerView(mergeDocs(range), pool, names, ctx.now, composeOpts(ctx.branchConfig))[part];
+}
+
+
+
+type HomeRow = { role: 'target' | 'prev' | 'pool'; business_day_id: string; doc_json: string | null; left_count: number | null };
+
+function homeView(ctx: QueryCtx, id: string | undefined): unknown {
+  requireViewReports(ctx.directory, ctx.session?.staff_id ?? null);
+  const rows = ctx.db.prepare(OWNER_HOME_SQL).all({ id: id ?? null }) as HomeRow[];
+  const names = namesRead(ctx.db, ctx.branchConfig);
+  const target = rows.find((r) => r.role === 'target');
+  if (target === undefined) throw new DomainError('BUSINESS_DAY_NOT_FOUND', { business_day_id: id ?? null });
+  if (target.doc_json === null) return { building: true, left: target.left_count ?? 0 };
+  const prev = rows.find((r) => r.role === 'prev');
+  const pool = rows.filter((r) => r.role === 'pool').map((r) => parseDoc(r.doc_json!));
+  const view = composeOwnerView(mergeDocs([parseDoc(target.doc_json)]), pool, names, ctx.now, composeOpts(ctx.branchConfig, prev?.doc_json ? parseDoc(prev.doc_json) : null));
+  return view.home;
+}
+
+type DayRow = { business_day_id: string; business_date: string; closed: 0 | 1; building: 0 | 1; z_no: number | null; sales_minor: number | null; bills: number | null; pushed: 0 | 1 | null; push_error: string | null };
+
+function daysView(ctx: QueryCtx): unknown {
+  requireViewReports(ctx.directory, ctx.session?.staff_id ?? null);
+  const rows = ctx.db.prepare(OWNER_DAYS_SQL).all() as DayRow[];
+  const names = namesRead(ctx.db, ctx.branchConfig);
+  return {
+    sessions: rows.map((r) => ({
+      business_day_id: r.business_day_id,
+      business_date: r.business_date,
+      closed: r.closed === 1,
+      building: r.building === 1,
+      z_no: r.z_no,
+      sales_minor: r.sales_minor,
+      bills: r.bills,
+      push: r.building === 1 ? null : r.push_error !== null ? { state: 'set_aside', error: r.push_error } : { state: r.pushed === 1 ? 'pushed' : 'pending' },
+    })),
+    names,
+  };
+}
+
+type SyncRow = { generation: number; status: string; status_at: number; last_ok_at: number | null };
+
+/** A1: the admin-home tile (`MODULE_PAGES.ownerView.query`). No row yet → `{ status: 'starting' }`. */
+function syncStatus(ctx: QueryCtx): unknown {
+  requireViewReports(ctx.directory, ctx.session?.staff_id ?? null);
+  const row = ctx.db.prepare(OWNER_SYNC_STATE_SQL).get() as SyncRow | undefined;
+  const set_aside = ctx.db.prepare(OWNER_SET_ASIDE_SQL).pluck().get() as number;
+  if (row === undefined) return { status: 'starting' };
+  return { status: row.status, status_at: row.status_at, last_ok_at: row.last_ok_at, set_aside, generation: row.generation };
+}
+
+export function registerOwnerViewQueries(app: FastifyInstance): void {
+  const registry = queryRegistry(app);
+  const admin = { sessionKind: 'admin', session: 'none', countsAsActivity: false } as const;
+  registry.register(defineQuery({ ...admin, resource: 'owner-days', querySchema: z.object({}), handle: (ctx) => ({ data: daysView(ctx) }) }));
+  registry.register(
+    defineQuery({ ...admin, resource: 'owner-home', querySchema: z.object({ business_day_id: z.string().min(1).optional() }), handle: (ctx, q) => ({ data: homeView(ctx, q.business_day_id) }) }),
+  );
+  registry.register(defineQuery({ ...admin, resource: 'owner-sales', querySchema: RangeQuery, handle: (ctx, q) => ({ data: rangeView(ctx, q, 'sales') }) }));
+  registry.register(defineQuery({ ...admin, resource: 'owner-leaks', querySchema: RangeQuery, handle: (ctx, q) => ({ data: rangeView(ctx, q, 'leaks') }) }));
+  registry.register(defineQuery({ ...admin, resource: 'owner-sync-status', querySchema: z.object({}), handle: (ctx) => ({ data: syncStatus(ctx) }) }));
+}
