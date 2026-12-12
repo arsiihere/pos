@@ -79,7 +79,9 @@ UNION ALL
 SELECT NULL, NULL, NULL, ${LEFT_COUNT}`;
 
 export const OWNER_SYNC_STATE_SQL = 'SELECT generation, status, status_at, last_ok_at FROM owner_sync_state WHERE k = 1';
-export const OWNER_SET_ASIDE_SQL = 'SELECT COUNT(*) FROM owner_days WHERE push_error IS NOT NULL';
+/** G-8 (owner 2026-12-12): the set-aside count and, in the same statement, the docs set aside as STALE (§7.2). */
+export const OWNER_SET_ASIDE_SQL = `SELECT COUNT(*) AS set_aside, COALESCE(SUM(CASE WHEN push_error = 'STALE' THEN 1 ELSE 0 END), 0) AS stale_count
+  FROM owner_days WHERE push_error IS NOT NULL`;
 
 const DateKey = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const RangeQuery = z.object({ from: DateKey, to: DateKey });
@@ -168,9 +170,9 @@ type SyncRow = { generation: number; status: string; status_at: number; last_ok_
 function syncStatus(ctx: QueryCtx): unknown {
   requireViewReports(ctx.directory, ctx.session?.staff_id ?? null);
   const row = ctx.db.prepare(OWNER_SYNC_STATE_SQL).get() as SyncRow | undefined;
-  const set_aside = ctx.db.prepare(OWNER_SET_ASIDE_SQL).pluck().get() as number;
+  const { set_aside, stale_count } = ctx.db.prepare(OWNER_SET_ASIDE_SQL).get() as { set_aside: number; stale_count: number };
   if (row === undefined) return { status: 'starting' };
-  return { status: row.status, status_at: row.status_at, last_ok_at: row.last_ok_at, set_aside, generation: row.generation };
+  return { status: row.status, status_at: row.status_at, last_ok_at: row.last_ok_at, set_aside, stale_count, generation: row.generation };
 }
 
 export function registerOwnerViewQueries(app: FastifyInstance): void {

@@ -144,7 +144,7 @@ describe('[07 §6.1, T8] hub owner reads', () => {
     expect(after.data.sessions[0]).toMatchObject({ business_day_id: first, closed: true, push: { state: 'set_aside', error: 'DOC_INVALID' } });
   });
 
-  it('owner-sync-status (A1): no row → starting; a row → status, status_at, last_ok_at, set_aside, generation; 2 statements', async () => {
+  it('owner-sync-status (A1, G-8): no row → starting; a row → status, status_at, last_ok_at, set_aside, stale_count, generation; 2 statements', async () => {
     const starting = await get('owner-sync-status');
     expect(starting.data).toEqual({ status: 'starting' });
     expect(starting.statements).toBe(2);
@@ -153,7 +153,11 @@ describe('[07 §6.1, T8] hub owner reads', () => {
     sale(hub, 'B1', 10_000);
     store((await build(hub, sessionId(hub))).doc, 1, { push_error: 'HTTP_413' });
     const s = await get('owner-sync-status');
-    expect(s.data).toEqual({ status: 'offline', status_at: 100, last_ok_at: 50, set_aside: 1, generation: 3 });
+    expect(s.data).toEqual({ status: 'offline', status_at: 100, last_ok_at: 50, set_aside: 1, stale_count: 0, generation: 3 });
+    hub.deps.db.prepare("UPDATE owner_days SET push_error = 'STALE'").run(); // G-8: §7.2 sets a stale doc aside as STALE
+    const stale = await get('owner-sync-status');
+    expect(stale.data).toMatchObject({ set_aside: 1, stale_count: 1 });
+    expect(stale.statements).toBe(2);
     expect(s.statements).toBe(2);
   });
 });

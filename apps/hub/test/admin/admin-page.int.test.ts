@@ -553,25 +553,30 @@ describe('hub admin page: kitchen screens and printers entries (00 v1.9.2 §8.2,
       const page = await runPage(source, { store: STORE, session: withPerm(perms), fetch: hub.fetch });
       return { page, hub, tile: tileOf(page, '/admin/owner/') };
     };
-    const ok = await status({ status: 'ok', status_at: NOW - 3_600_000, last_ok_at: NOW - 120_000, set_aside: 0, generation: 2 });
+    const ok = await status({ status: 'ok', status_at: NOW - 3_600_000, last_ok_at: NOW - 120_000, set_aside: 0, stale_count: 0, generation: 2 });
     expect(EN['admin.nav_owner_view']).toBe('Owner view');
     expect(page_nav(ok.page)).toEqual([EN['admin.nav_owner_view']]);
     expect(ok.hub.queried.filter((u) => u === '/admin/queries/owner-sync-status')).toHaveLength(1);
     expect(textOf(ok.tile!)).toContain(EN['admin.owner_sync.ok'].replace('{n}', '2'));
     const time = (ts: number) => { const d = new Date(ts); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
-    const offline = await status({ status: 'offline', status_at: NOW - 600_000, last_ok_at: NOW - 900_000, set_aside: 0, generation: 2 });
+    const offline = await status({ status: 'offline', status_at: NOW - 600_000, last_ok_at: NOW - 900_000, set_aside: 0, stale_count: 0, generation: 2 });
     expect(textOf(offline.tile!)).toContain(EN['admin.owner_sync.offline'].replace('{t}', time(NOW - 600_000)));
-    expect(textOf((await status({ status: 'unauthorized', status_at: NOW, last_ok_at: null, set_aside: 0, generation: 2 })).tile!)).toContain(EN['admin.owner_sync.unauthorized']);
-    expect(textOf((await status({ status: 'reset_required', status_at: NOW, last_ok_at: NOW, set_aside: 0, generation: 2 })).tile!)).toContain(EN['admin.owner_sync.reset_required']);
-    expect(textOf((await status({ status: 'ok', status_at: NOW, last_ok_at: NOW, set_aside: 3, generation: 2 })).tile!)).toContain(EN['admin.owner_sync.not_accepted'].replace('{n}', '3'));
+    expect(textOf((await status({ status: 'unauthorized', status_at: NOW, last_ok_at: null, set_aside: 0, stale_count: 0, generation: 2 })).tile!)).toContain(EN['admin.owner_sync.unauthorized']);
+    expect(textOf((await status({ status: 'reset_required', status_at: NOW, last_ok_at: NOW, set_aside: 0, stale_count: 0, generation: 2 })).tile!)).toContain(EN['admin.owner_sync.reset_required']);
+    expect(textOf((await status({ status: 'ok', status_at: NOW, last_ok_at: NOW, set_aside: 3, stale_count: 0, generation: 2 })).tile!)).toContain(EN['admin.owner_sync.not_accepted'].replace('{n}', '3'));
+    // G-8: a stale doc (§7.2) → the Reset hint instead of the count
+    const stale = textOf((await status({ status: 'ok', status_at: NOW, last_ok_at: NOW, set_aside: 3, stale_count: 1, generation: 2 })).tile!);
+    expect(EN['admin.owner_sync.may_need_reset']).toBe('Owner sync may need Reset (was this hub restored?)');
+    expect(stale).toContain(EN['admin.owner_sync.may_need_reset']);
+    expect(stale).not.toContain(EN['admin.owner_sync.not_accepted'].replace('{n}', '3'));
     expect(textOf((await status({ status: 'starting' })).tile!)).toContain(EN['admin.owner_sync.starting']);
     // a malformed 200 → the tile without a status line
     const odd = await status({ status: 'ok' });
     expect(odd.page.findAll((el) => el.className === 'pos-tile__num' || el.tagName === 'small' || el.className === 'pos-tile__foot', odd.tile!)).toHaveLength(0);
-    const odder = await status({ status: 'weird', status_at: NOW, last_ok_at: NOW, set_aside: 0, generation: 1 });
+    const odder = await status({ status: 'weird', status_at: NOW, last_ok_at: NOW, set_aside: 0, stale_count: 0, generation: 1 });
     expect(odder.page.findAll((el) => el.tagName === 'small' || el.className === 'pos-tile__foot', odder.tile!)).toHaveLength(0);
     // no view-reports → no item, no tile, no read
-    const none = await status({ status: 'ok', status_at: NOW, last_ok_at: NOW, set_aside: 0, generation: 1 }, { 'manage-devices': true });
+    const none = await status({ status: 'ok', status_at: NOW, last_ok_at: NOW, set_aside: 0, stale_count: 0, generation: 1 }, { 'manage-devices': true });
     expect(none.tile).toBeUndefined();
     expect(none.hub.queried.filter((u) => u.includes('owner-sync-status'))).toEqual([]);
     // no build → hidden
@@ -593,7 +598,7 @@ describe('hub admin page: kitchen screens and printers entries (00 v1.9.2 §8.2,
       const page = await runPage(source, { store: STORE, session: { ...SESSION, admin_permissions: JSON.stringify(p) }, fetch: hub.fetch });
       return { page, hub, reset: page.find('owner_sync_reset') };
     };
-    const okData = { status: 'reset_required', status_at: NOW, last_ok_at: NOW, set_aside: 0, generation: 1 };
+    const okData = { status: 'reset_required', status_at: NOW, last_ok_at: NOW, set_aside: 0, stale_count: 0, generation: 1 };
     // without close-business-day: no button
     expect((await run(okData, { 'view-reports': true })).reset).toBeUndefined();
     // offline / unauthorized → disabled with the reason

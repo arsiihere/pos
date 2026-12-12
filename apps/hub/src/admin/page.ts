@@ -354,17 +354,19 @@ function tileLine(name, data) {
   }
 }
 // 07 §7.4 (A1): "Up to date · N min ago" (last_ok_at) / "Offline since …" (status_at) / "Key refused" / "Reset required" /
-// "Starting"; set-aside docs add the "N days not accepted" chip. Anything else → no line.
+// "Starting"; set-aside docs add the "N days not accepted" chip, or "may need Reset" when one is STALE (G-8). Anything else → no line.
 const OWNER_SYNC_STATES = ['ok', 'offline', 'unauthorized', 'reset_required'];
 function ownerSyncLine(data) {
   if (data.status === 'starting') return { num: null, small: t('admin.owner_sync.starting'), chipNode: null };
-  if (!OWNER_SYNC_STATES.includes(data.status) || typeof data.status_at !== 'number' || typeof data.set_aside !== 'number') return NO_LINE;
+  if (!OWNER_SYNC_STATES.includes(data.status) || typeof data.status_at !== 'number' || typeof data.set_aside !== 'number' || typeof data.stale_count !== 'number') return NO_LINE;
   if (data.status === 'ok' && typeof data.last_ok_at !== 'number') return NO_LINE;
   const small = data.status === 'ok' ? t('admin.owner_sync.ok', { n: Math.max(0, Math.floor((Date.now() - data.last_ok_at) / 60000)) })
     : data.status === 'offline' ? t('admin.owner_sync.offline', { t: hhmm(data.status_at) })
     : data.status === 'unauthorized' ? t('admin.owner_sync.unauthorized')
     : t('admin.owner_sync.reset_required');
-  const chipNode = data.set_aside > 0 ? chip('warn', 'alert', t('admin.owner_sync.not_accepted', { n: data.set_aside })) : null;
+  // G-8: a stale doc (§7.2) says "may need Reset"; other set-aside docs say "N days not accepted"
+  const chipNode = data.stale_count > 0 ? chip('warn', 'alert', t('admin.owner_sync.may_need_reset'))
+    : data.set_aside > 0 ? chip('warn', 'alert', t('admin.owner_sync.not_accepted', { n: data.set_aside })) : null;
   return { num: null, small, chipNode };
 }
 // 07 §6.2, §8 (G-14): "Reset owner sync" for close-business-day, with a confirm. Off while the status says offline or a
