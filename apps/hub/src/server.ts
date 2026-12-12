@@ -83,6 +83,8 @@ import { registerStaffRosterQuery } from './queries/staff-roster.js';
 import { registerStockQuery } from './queries/stock.js';
 import type { ProjectionRegistry } from './projections/registry.js';
 import { httpConfigClient, type ConfigClient } from './sync/config-client.js';
+import { httpOwnerSyncClient, type OwnerSyncClient } from './owner-view/cloud-client.js';
+import { bindOwnerSync, createOwnerSync, registerOwnerSyncRoutes } from './owner-view/sync.js';
 import { bindConfigPoller, createConfigPoller } from './sync/config-poller.js';
 // §6.22: registers the station validator at module load, before the server listens.
 import './sync/station-validator.js';
@@ -141,6 +143,8 @@ export interface HubDeps {
   ownIPv4: string[];
   logStream?: NodeJS.WritableStream;
   configClient?: ConfigClient;
+  /** 07 §6.2: the cloud owner sync client (tests inject a fake). */
+  ownerSyncClient?: OwnerSyncClient;
   testHooks?: {
     betweenGuardAndWriter?: () => Promise<void>;
     betweenVerifyAndWriter?: () => Promise<void>;
@@ -312,6 +316,16 @@ export function buildHubServer(deps: HubDeps, options: BuildHubOptions = {}): Fa
       log: app.log,
     }),
   );
+  // 07 §6.2: the owner sync (FIFO mutex + cloud client) and its reset route
+  bindOwnerSync(
+    app,
+    createOwnerSync({
+      writer: deps.writer,
+      clock: deps.clock,
+      client: deps.ownerSyncClient ?? httpOwnerSyncClient(deps.config.cloud_base_url, deps.config.provisioned?.branch_api_key ?? ''),
+    }),
+  );
+  registerOwnerSyncRoutes(app);
   registerEngineHost(app, deps);
   return app;
 }
