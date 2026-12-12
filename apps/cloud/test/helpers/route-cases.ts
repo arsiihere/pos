@@ -45,6 +45,7 @@ export const ROUTE_CASES: Record<string, (ids: BIds) => { url: string; payload?:
     headers: { 'content-type': OWNER_DAYS_TYPE },
     payload: gzipSync(JSON.stringify(body(1, [pushDoc(ownerDoc(ids.branchId, 'DAY_CROSS_TENANT'))]))),
   }),
+  'POST /v1/sync/owner-days/reset': () => ({ url: '/v1/sync/owner-days/reset' }), // 07 §6.2: no body, no content type
   'GET /v1/admin/branches': () => ({ url: '/v1/admin/branches' }),
   'GET /v1/admin/branches/:branch_id/floors': (ids) => ({ url: `/v1/admin/branches/${ids.branchId}/floors` }),
   'POST /v1/admin/branches/:branch_id/floors': (ids) => ({
