@@ -4,6 +4,7 @@ import { flush, mount, type Mounted } from '../../../../../test/dom';
 import type { HubResult } from '../../../../api/hub-admin';
 import type { Resolution } from '../../api';
 import { pendingVoidsOf } from '../../../voids/pending';
+import { pendingCompsOf } from '../../orders/actions/pending-comps';
 import type { SeatingLine, SeatingOrder } from '../../orders/contracts';
 import { ShellContext, type Shell } from '../../shell/hooks';
 import { createLiveBus } from '../../shell/live';
@@ -24,7 +25,12 @@ let rounds: SeatingOrder[] = [];
 vi.mock('../../orders/table-view/OrdersPart', () => ({
   OrdersPart: (p: OrdersPartProps) => {
     useEffect(() => p.onOrders?.(rounds), [p]);
-    return null;
+    // ⚠️ 02a v1.1.33 DN-102: the part draws Mark served while the sheet asks for it
+    return p.serveOpen === true ? (
+      <button type="button" data-serve-open="" onClick={() => p.onServeClose?.()}>
+        Mark served
+      </button>
+    ) : null;
   },
 }));
 
@@ -209,6 +215,26 @@ describe('[02a v1.1.15 DN-22] the U3 table sheet', () => {
     await flush();
     expect(sent(calls)).toEqual([{ name: 'enqueue:MarkServed', payload: { lines: [{ order_id: 'O1', order_item_ids: ['tikka', 'naan'] }] }, meta: { label: 'Served all 3 to F4' } }]);
     expect(toast(shell)?.text).toBe('Served 3 to F4');
+  });
+
+  it('[02a v1.1.33 DN-102, QA25T-15] the Serve slot opens Mark served (the orders part draws it); closing it clears the slot; a greyed Serve opens nothing', async () => {
+    rounds = [round('O1', [line('tikka', { stage: 'done' })])];
+    const { shell } = fakeShell({ tile: tile({ ready_units: 1 }) });
+    await render(shell);
+    expect(m.container.querySelector('[data-serve-open]')).toBeNull();
+    m.click(slotBtn('serve'));
+    await flush();
+    expect(m.container.querySelector('[data-serve-open]')).not.toBeNull();
+    m.click(m.container.querySelector('[data-serve-open]'));
+    await flush();
+    expect(m.container.querySelector('[data-serve-open]')).toBeNull();
+    m.unmount();
+    rounds = [round('O1', [line('mutton', { stage: 'cooking' })])];
+    await render(fakeShell().shell);
+    expect(slotBtn('serve').getAttribute('aria-disabled')).toBe('true');
+    m.click(slotBtn('serve'));
+    await flush();
+    expect(m.container.querySelector('[data-serve-open]')).toBeNull();
   });
 
   it('[#115; 02b DN-9] a stale 409 ITEM_WRONG_STAGE weight_pending reads "Weigh it first — then mark it served"', async () => {
@@ -405,6 +431,21 @@ describe('[02a v1.1.15 DN-22] the U3 table sheet', () => {
     m.click(m.button('Take back', card));
     await flush();
     expect(sent(calls)).toEqual([{ name: 'command:WithdrawRequest', payload: { alert_id: 'AL9' } }]);
+    expect(m.container.querySelector('[data-approval]')).toBeNull();
+  });
+
+  it('[02a v1.1.33 DN-101, QA25T-9] a comp waiting for a manager has the card at the top too: "Comp waiting · 1 raita", Take back', async () => {
+    rounds = [round('O1', [line('raita', { stage: 'served', served_at: NOW - MIN })])];
+    const { shell, calls } = fakeShell({ commands: [{ ok: true, data: {} }] });
+    shell.orders = {} as never;
+    pendingCompsOf(shell).remember({ alert_id: 'AC1', order_item_id: 'raita', units: 1, value_minor: 12_000, reason: null }, true);
+    await render(shell);
+    const card = m.container.querySelector<HTMLElement>('[data-approval="AC1"]')!;
+    expect(card.textContent).toContain('Comp waiting · 1 raita');
+    expect(card.textContent).toContain('Asked by Ali');
+    m.click(m.button('Take back', card));
+    await flush();
+    expect(sent(calls)).toEqual([{ name: 'command:WithdrawRequest', payload: { alert_id: 'AC1' } }]);
     expect(m.container.querySelector('[data-approval]')).toBeNull();
   });
 

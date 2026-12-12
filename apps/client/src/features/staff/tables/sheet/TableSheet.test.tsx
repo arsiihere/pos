@@ -403,7 +403,7 @@ describe('[02a §8 Table sheet] table sheet', () => {
   it('[02a §8 Table sheet] the orders part mounts OrdersPart with seating_id, table_ids, holder, mine', async () => {
     const { shell } = fakeShell({});
     await render(shell);
-    expect(parts.at(-1)).toEqual({ seating_id: 'S1', table_ids: ['TB4', 'TB5'], primary_table_id: 'TB4', holder_staff_id: ME, mine: true, onRounds: expect.any(Function), onOrders: expect.any(Function), u3: true });
+    expect(parts.at(-1)).toEqual({ seating_id: 'S1', table_ids: ['TB4', 'TB5'], primary_table_id: 'TB4', holder_staff_id: ME, mine: true, onRounds: expect.any(Function), onOrders: expect.any(Function), u3: true, serveOpen: false, onServeClose: expect.any(Function) }); // ⚠️ 02a v1.1.33 DN-102: the Serve slot's Mark served
     m.unmount();
     parts.length = 0;
     const theirs = fakeShell({ maps: [mapOf([tile({ holder: { staff_id: 'ST-BIL', name: 'Bilal' }, joined_table_names: ['F4'] })])] });

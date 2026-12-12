@@ -960,6 +960,8 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
                 onRounds={setRounds}
                 onOrders={setOrders}
                 u3={u3}
+                serveOpen={u3 && open === 'serve'}
+                onServeClose={() => setOpen((v) => (v === 'serve' ? null : v))}
               />
             </div>
           )}
@@ -968,7 +970,8 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
               {open !== 'bill' && open !== 'more' && <ServeBar code={code} ready={ready} busy={served.busy} onServe={() => void served.serve(code, ready, () => void refresh())} />}
               {open === 'bill' && <BillPart code={code} seating={ref} asked={askedAt !== null} canAsk={slots.slots[2].action !== null && slots.slots[2].action.off === null} />}
               <SlotsRow slots={slots.slots} open={open} onTap={tapSlot} onQuick={paid === null && slots.slots[0].action !== null && !slots.slots[0].off && ref !== null ? () => setQuick(true) : undefined} />
-              {offSlot}
+              {/* ⚠️ 02a v1.1.33 DN-101 (QA25T-11): no offline slot in the U3 foot — it never shows there (the U3 sheet
+                  has its own offline box, DN-29) and its 60 px kept an empty band under the slots */}
             </div>
           )}
         </section>
