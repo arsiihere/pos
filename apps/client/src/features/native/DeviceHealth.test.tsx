@@ -36,6 +36,7 @@ function bridge(h: NativeHealth | null): NativeBridge & { openSetting: ReturnTyp
     setWakeLock: vi.fn(async () => {}),
     checkForUpdate: async () => null,
     onState: () => () => {},
+    onBack: () => () => {},
   };
 }
 

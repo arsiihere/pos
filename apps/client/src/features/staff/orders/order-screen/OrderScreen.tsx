@@ -339,12 +339,17 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
   // who seated it first), its floor and the guest count; the round is the 1st; no seating, no lock until the first Send
   const freeT = order_type === 'dine_in' && free !== undefined;
   const [freeInfo, setFreeInfo] = useState<{ floor_name: string | null; taken: { who: string | null } | null } | null>(null);
+  // ⚠️ 02b v1.0.62 DN-B84 (QA25T-5 MAJOR): read again on every offline → online change, so Send turns on by itself when
+  // the hub is back (and "taken" shows if someone seated it meanwhile); offline, the page's last map names the table
+  const online = shell.online;
   useEffect(() => {
     if (!freeT) return;
     let live = true;
     void shellRef.current.tables.tableMap().then((map) => {
-      if (!live || !map.ok) return;
-      for (const fl of map.data.floors)
+      if (!live) return;
+      const known = map.ok ? map.data : (pageMapStore(shellRef.current.live)?.current() ?? lastMap(shellRef.current.live));
+      if (known === null) return;
+      for (const fl of known.floors)
         for (const zone of fl.zones)
           for (const tile of zone.tables) {
             if (tile.table_id !== id) continue;
@@ -352,12 +357,12 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
             setFreeInfo({ floor_name: fl.name, taken: tile.seating_id === null ? null : { who: tile.holder?.name ?? null } });
             return;
           }
-      setSeatMissing(true);
+      if (map.ok) setSeatMissing(true);
     });
     return () => {
       live = false;
     };
-  }, [freeT, id, seatReload]);
+  }, [freeT, id, seatReload, online]);
   useEffect(() => {
     if (order_type !== 'dine_in' || freeT) return;
     let live = true;
@@ -579,17 +584,25 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
   // leave the route as it is; a navigation (the guard's choices, a deep link that returns, 01d #105) does not hold.
   const restoredRef = useRef(restored);
   restoredRef.current = restored;
+  // ⚠️ 02b v1.0.62 DN-B83 (QA25T-2 MAJOR): dine-in too (was takeaway only) — the held cart keeps its table (free table
+  // or seating), so the floor's "{n} held", Held and Open orders show it. Parking keeps its own flow. The route and the
+  // table keys are read when the screen goes (refs): a table read landing mid-screen re-runs nothing
+  const hereRef = useRef(here);
+  hereRef.current = here;
+  const draftKeysRef = useRef(draftKeys);
+  draftKeysRef.current = draftKeys;
   useEffect(() => {
-    if (staffId === null || order_type !== 'takeaway') return;
+    if (staffId === null || order_type === 'parking') return;
     const sid = staffId;
     return () => {
       if (leaving.current || sending.current || !restoredRef.current || cartRef.current.lines.length === 0) return;
-      if (window.location.hash.replace(/^#/, '') !== here) return;
+      if (window.location.hash.replace(/^#/, '') !== hereRef.current) return;
+      if (inflightRef.current !== null) return; // DN-B53: a first Send in flight keeps its own flow
       void drafts
-        .put({ draft_id: draftId.current, device_id: deviceId, staff_id: sid, order_type, cart: cartRef.current, updated_at: Math.floor(shellRef.current.clock.nowMs()), held: true })
+        .put({ draft_id: draftId.current, device_id: deviceId, staff_id: sid, order_type, ...draftKeysRef.current(), cart: cartRef.current, updated_at: Math.floor(shellRef.current.clock.nowMs()), held: true })
         .catch(() => undefined);
     };
-  }, [staffId, drafts, deviceId, order_type, id, here]);
+  }, [staffId, drafts, deviceId, order_type, id]);
   useEffect(() => {
     if (!restored || staffId === null || leaving.current) return;
     const saved = blank(cart) && inflight === null ? drafts.remove(draftId.current) : drafts.put({
@@ -2162,7 +2175,7 @@ export function OrderScreen({ order_type, id, home = false, free, floor, table }
   const keptShown: KeptCheck | 'checking' = !shell.online && keptCheck === 'checking' ? 'unsure' : keptCheck;
   const banners = (
     <>
-      {!shell.online && <OfflineBar variant="order" />}
+      {!shell.online && <OfflineBar variant="order" freeTable={freeT} />}
       {/* ⚠️ 02b v1.0.48 DN-B53 (QA14-7 MAJOR): a send kept after "Not sent" waits for a tap — never sent by reopening */}
       {unsentBack && inflight !== null && send === null && (
         <div className="tk-banner tk-banner--warn" role="alert" data-unsent={keptShown}>

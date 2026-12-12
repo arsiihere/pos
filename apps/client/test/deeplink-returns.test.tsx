@@ -598,8 +598,9 @@ describe('[01d v1.3.3 §3.13.7] where a return lands: a dine-in OrderScreen star
     it(`[01d #105] (${via}) from the real dine-in OrderScreen of S5 (T5), a banner deep-links to T4's sheet: ReleaseTableLock once; the ${via} lands on #/tables/T5?seating_id=S5, with no OrderScreen, OpenTable or TouchTableLock; Add items there brings the cart back`, async () => {
       const { drafts, draft } = await draftOn('S5', 'T5');
       const device = via === 'back' ? KIOSK : TABLET;
-      await drafts.put({ ...draft, device_id: device.id });
       const s = await shell({ device, drafts });
+      // ⚠️ 02b v1.0.62 DN-B83: a cart of THIS page (a draft there before the page starts is a kill's, held at start)
+      await drafts.put({ ...draft, device_id: device.id });
       await s.go('#/order/dine_in/S5');
       expect(s.m.container.querySelector('.osc')!.textContent).toContain('2×');
       const before = s.h.calls.length;
@@ -633,8 +634,9 @@ describe('[01d v1.3.3 §3.13.7] where a return lands: a dine-in OrderScreen star
 
   it('[01d #105] (c) a merge absorbed S5 into S4 (primary T4) before the return → #/tables/T4?seating_id=S4; S5 closed with no tile → #/tables', async () => {
     const { drafts, draft } = await draftOn('S5', 'T5');
-    await drafts.put({ ...draft, device_id: TABLET.id });
     const s = await shell({ drafts });
+    // ⚠️ 02b v1.0.62 DN-B83: a cart of THIS page (a draft there before the page starts is a kill's, held at start)
+    await drafts.put({ ...draft, device_id: TABLET.id });
     await s.go('#/order/dine_in/S5');
     // a deep link to a zone row (a route that is not T5 / T4), then the merge, then back
     await s.banner(CALL('A-C4'));
@@ -656,8 +658,9 @@ describe('[01d v1.3.3 §3.13.7] where a return lands: a dine-in OrderScreen star
 
   it('[01d #105] (d) a takeaway OrderScreen start: the close and the Back chip both return to it, with its draft', async () => {
     const drafts = createMemoryDraftStore();
-    await drafts.put({ draft_id: 'D1', device_id: KIOSK.id, staff_id: 'S-IMRAN', order_type: 'takeaway', cart: { lines: [{ key: 'L1', item_id: 'I3', quantity: 2, options: [] }] }, updated_at: NOW, held: false });
     const s = await shell({ device: KIOSK, drafts });
+    // ⚠️ 02b v1.0.62 DN-B83: a cart of THIS page (a draft there before the page starts is a kill's, held at start)
+    await drafts.put({ draft_id: 'D1', device_id: KIOSK.id, staff_id: 'S-IMRAN', order_type: 'takeaway', cart: { lines: [{ key: 'L1', item_id: 'I3', quantity: 2, options: [] }] }, updated_at: NOW, held: false });
     for (const via of ['close', 'back'] as const) {
       await s.go('#/order/takeaway/D1');
       // L-CLIENT-6a item 5: a takeaway line carries its stepper ("− 2 +")

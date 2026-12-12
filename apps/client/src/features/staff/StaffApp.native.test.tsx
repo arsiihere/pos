@@ -38,6 +38,8 @@ const DEVICE_BLOCK = { device_id: 'D-T3', screens: ['dine_in', 'takeaway'], acce
 interface FakeNative extends NativeBridge {
   calls: Array<[string, unknown]>;
   fire(s: Partial<NativeState>): void;
+  /** ⚠️ 05b v1.0.2 TB-1: native's Back key (the `back` event) */
+  back(): void;
   confirmAnswer: ConfirmRevoked | null;
   infoAnswer: NativeInfo | null;
   healthAnswer: NativeHealth | null | 'hang';
@@ -63,12 +65,14 @@ const HEALTHY: NativeHealth = {
 
 function fakeNative(): FakeNative {
   let listener: ((s: NativeState) => void) | null = null;
+  let backListener: (() => void) | null = null;
   const calls: Array<[string, unknown]> = [];
   const n: FakeNative = {
     calls,
     confirmAnswer: { revoked: true, reason: 'DEVICE_REVOKED' },
     infoAnswer: { native_api: 1, version_code: 1, version_name: '1.0.0', device_owner: false },
     healthAnswer: HEALTHY,
+    back: () => backListener?.(),
     fire: (s) => listener?.({ paired: true, alert_socket: 'up', binding_route_until: null, update_ready: false, ...s }),
     info: async () => (calls.push(['info', null]), n.infoAnswer),
     confirmRevoked: async () => (calls.push(['confirmRevoked', null]), n.confirmAnswer),
@@ -87,6 +91,12 @@ function fakeNative(): FakeNative {
       listener = fn;
       return () => {
         listener = null;
+      };
+    },
+    onBack: (fn) => {
+      backListener = fn;
+      return () => {
+        backListener = null;
       };
     },
   };
@@ -676,5 +686,31 @@ describe('[05b C-1, M-18] Me → device health', () => {
     await flush();
     expect(m.button('Sign out')).toBeTruthy();
     expect(m.container.querySelector('[data-native="health"]')).toBeNull();
+  });
+});
+
+// ⚠️ 05b v1.0.2 TB-1 (QA25T-2 MAJOR): Android Back is handed to the page; it never leaves the POS
+describe('[05b v1.0.2 TB-1, QA25T-2] native Back', () => {
+  it('a secondary screen (Me) goes back to the device home; the home screen does nothing; signed out does nothing', async () => {
+    const n = fakeNative();
+    render(n);
+    await flush();
+    const signedOut = window.location.hash;
+    act(() => n.back());
+    await flush();
+    expect(window.location.hash).toBe(signedOut);
+    await signIn();
+    const home = window.location.hash;
+    act(() => {
+      window.location.hash = '#/me';
+    });
+    await flush();
+    act(() => n.back());
+    await flush(4);
+    expect(window.location.hash).toBe(home);
+    act(() => n.back());
+    await flush(4);
+    expect(window.location.hash).toBe(home);
+    expect(m.container.querySelector('.pin__keys')).toBeNull();
   });
 });

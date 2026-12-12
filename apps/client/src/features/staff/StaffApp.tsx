@@ -38,6 +38,7 @@ import { IdleLock } from './orders/lock/IdleLock';
 import { letLeavePass } from './orders/order-screen/leave-pass';
 import { useDrafts } from './orders/order-screen/OrderScreen';
 import { afterSignIn, keptUnsentOf, type KeptUnsent } from './orders/kept-unsent';
+import { holdLeftDrafts } from './orders/drafts/hold-left';
 import { NewOrderSheet } from './orders/new-order/NewOrderSheet';
 import { QueuedSentCard } from './orders/queue/QueuedSentCard';
 import { QueuedPaidNotice } from './orders/queue/QueuedPaidNotice';
@@ -752,6 +753,13 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     [liveBus, api, applySession],
   );
 
+  // ⚠️ 02b v1.0.62 DN-B83 (QA25T-2 MAJOR): a kill or a restart runs no unmount — when the page starts, every draft this
+  // device left (neither held nor a first Send in flight) is held, so the floor, Held and Open orders show it
+  const leftHeld = useRef<Promise<number> | null>(null);
+  useEffect(() => {
+    leftHeld.current ??= holdLeftDrafts(drafts, device.id);
+  }, [drafts, device.id]);
+
   const signedIn = async (who: SignedIn) => {
     lastSignIn.current = who;
     if (keepSession) storageSet('session', KEPT_SESSION_KEY, JSON.stringify(who));
@@ -784,8 +792,8 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     // DN-74: the sign-in finished — what the person does from here counts as acting
     actedRef.current = false;
     setKeptUnsent(null);
-    const keptRead = drafts
-      .list(device.id, who.staff_id)
+    const keptRead = (leftHeld.current ?? Promise.resolve(0))
+      .then(() => drafts.list(device.id, who.staff_id))
       .then(keptUnsentOf)
       .catch(() => null);
     const [info, time] = await Promise.all([api.session(), api.hubTime(), shellConfig.refresh()]);
