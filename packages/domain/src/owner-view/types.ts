@@ -122,3 +122,293 @@ export interface OwnerDay {
     fiscal: { pending: number; acked: number; rejected: number }; // acked: G-11
   };
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// 07 v0.9.2 §3.6: merge and compose. `composeOwnerView(mergeOwnerDays(docs), baselineDocs, names, now, opts)` gives the
+// same figures on the hub and the cloud (R5). Every time comparison happens in compose with hub-clock `now` (C-9, N-4).
+
+export type OwnerNames = OwnerDay['meta']['names'];
+type OwnerSums = OwnerDay['sums'];
+
+/** §3.6 "Older schema_version: accepted; a missing section shows '—'". A doc of any version; a section may be absent. */
+export type OwnerDayAnyVersion = Omit<OwnerDay, 'schema_version' | 'sums' | 'live'> & {
+  schema_version: number;
+  sums: Partial<OwnerSums>;
+  live?: OwnerDay['live'];
+};
+
+/** One session in a merge, for the session picker ("Day 2") and the earlier-hub chip. */
+export interface OwnerSessionRef {
+  business_day_id: string;
+  business_date: string;
+  weekday: number;
+  open_seq: number;
+  opened_at: number;
+  closed_at: number | null;
+  closed: boolean;
+  z_no: number | null;
+  schema_version: number;
+}
+
+/** §3.6 merge table. A section is `null` when some doc lacks it ("—"). */
+export interface MergedOwnerDays {
+  /** Every business_date merged, ascending. */
+  dates: string[];
+  /** Sessions, newest (`open_seq`) first. */
+  sessions: OwnerSessionRef[];
+  branch_id: string;
+  weekday: number;
+  /** The newest session's. */
+  utc_offset_ms: number;
+  money: null | {
+    sales_minor: number;
+    sale_tax_minor: number;
+    sale_service_charge_minor: number;
+    credits_minor: number;
+    unrefunded_credits_minor: number;
+    bills: number;
+    /** One session: the report's figure. Otherwise Σ sales ÷ Σ bills, rounded half up (bills_average is never merged). */
+    bills_average_minor: number;
+    /** True when more than one date is merged: the label is "average across days". */
+    average_across_days: boolean;
+    taxes: Array<{ class: string; label: string; tax_minor: number }>;
+    /** One date: the sessions' clock-hour buckets summed by index (A3). A range: null (per-date bars only). */
+    hours: OwnerSalesBills[] | null;
+    h_over: OwnerSalesBills;
+    order_type: OwnerSums['money']['order_type'];
+    by_mode: Array<{ mode_name: string; net_minor: number }>;
+    takings: Array<{ staff_id: string; net_minor: number }>;
+    /** Per-date bars (ascending date). */
+    by_date: Array<{ business_date: string; sales_minor: number; bills: number }>;
+  };
+  items: OwnerSums['items'] | null;
+  leaks: OwnerSums['leaks'] | null;
+  /** Concatenated, newest first, capped at OWNER_VIEW_ROWS_MAX per kind. */
+  evidence: OwnerSums['evidence'] | null;
+  /** Concatenated, newest first, capped at OWNER_VIEW_ROWS_MAX. */
+  cash: OwnerSums['cash'] | null;
+  waste: OwnerSums['waste'] | null;
+  /** Union over the docs; the newest wins. */
+  names: OwnerNames;
+  /** The open session's `live` (null when none is open). Compose drops it for an earlier-hub session. */
+  live: OwnerDay['live'];
+  /** The open session's id, if one is merged. */
+  open_business_day_id: string | null;
+}
+
+/** §3.6: "the view caps at 200 rows". */
+export const OWNER_VIEW_ROWS_MAX = 200;
+
+/** §3.6 A7: the dates "usual" used. n < 2 → "Not enough history yet" (every usual below is then null). */
+export interface OwnerBaseline {
+  weekday: number;
+  /** Ascending, at most 4 ("Usual = 13, 20, 27 Nov, 4 Dec"). */
+  dates: string[];
+  n: number;
+}
+
+/** A per-date baseline for a range (Sales by date, Leakage per kind). */
+export interface OwnerDateBaseline extends OwnerBaseline {
+  business_date: string;
+}
+
+/** How "usual" is compared (§3.6 A3, G-3). */
+export type OwnerUsualAt =
+  /** Open session: same clock time. `label_minute` = local minute of the day rounded down to :00 / :30, in [0, 1440). */
+  | { kind: 'clock'; label_minute: number }
+  /** Closed or earlier day: whole day with whole day. */
+  | { kind: 'whole_day' };
+
+// ---- Rules ("Needs your eye", §3.6) ----------------------------------------------------------------------------------
+
+/** E15 = the spec's E15′ ("Not live"). */
+export const OWNER_RULE_IDS = ['E1', 'E2', 'E3', 'E4', 'E6', 'E7', 'E10', 'E15'] as const;
+export type OwnerRuleId = (typeof OWNER_RULE_IDS)[number];
+export type OwnerSeverity = 'high' | 'medium';
+export type OwnerRuleTargetKind = OwnerLeakKind | 'cash' | 'to_verify' | 'open_bills';
+
+/** A2: every rule row points to its evidence. A tap opens `tab` on `kind` and highlights `ref`. */
+export interface OwnerRuleTarget {
+  tab: 'leakage' | 'home';
+  kind: OwnerRuleTargetKind | null;
+  ref: string | null;
+}
+
+interface OwnerRuleBase {
+  severity: OwnerSeverity;
+  /** The Rs the row shows and sorts by (0 when the rule has none). */
+  value_minor: number;
+  target: OwnerRuleTarget;
+}
+
+export type OwnerRuleRow =
+  /** E1: a counted shift's difference ≥ Rs 500 (value_minor = |variance|). */
+  | (OwnerRuleBase & { id: 'E1'; shift_id: string; staff_id: string; variance_minor: number })
+  /** E2: payments to verify (value_minor = to_verify.value_minor). */
+  | (OwnerRuleBase & { id: 'E2'; count: number; oldest_at: number | null })
+  /** E3: not received (value_minor = the not-received total). */
+  | (OwnerRuleBase & { id: 'E3' })
+  /** E4: discounts ≥ 1.5 × the whole-day usual and ≥ Rs 1 000. */
+  | (OwnerRuleBase & { id: 'E4'; usual_minor: number })
+  /** E6: reopens (count, value), or after-print voids (`after_print_count`, `after_print_minor`). One row per kind. */
+  | (OwnerRuleBase & { id: 'E6'; kind: 'reopen' | 'void'; count: number })
+  /** E7: one row per open bill / bill-less table over `flag_minutes` (value_minor = its due). */
+  | (OwnerRuleBase & { id: 'E7'; label: string; opened_at: number; minutes: number })
+  /** E10: fiscal refused. */
+  | (OwnerRuleBase & { id: 'E10'; rejected: number; pending: number })
+  /** E15′: not live (cloud only). */
+  | (OwnerRuleBase & { id: 'E15'; state: 'hub_offline' | 'data_delayed' });
+
+/** At most 12 rows (sorted by severity, then Rs), plus "N more". */
+export interface OwnerRules {
+  rows: OwnerRuleRow[];
+  total: number;
+  more: number;
+}
+
+/** Cloud only: the inputs of E15′ (§3.6, C-10). `cloud_now` and `last_push_at` / `hub_last_seen_at` are cloud clock;
+ *  `last_hub_time` and `open_as_of` are hub clock. */
+export interface OwnerSyncFacts {
+  cloud_now: number;
+  last_push_at: number | null;
+  last_hub_time: number | null;
+  open_business_day_id: string | null;
+  open_as_of: number | null;
+  hub_last_seen_at: number | null;
+}
+
+// ---- Compose output ---------------------------------------------------------------------------------------------------
+
+export interface OwnerComposeOptions {
+  /** business_day_ids labelled `earlier_hub` by the cloud visibility rule (R3-M-7). The hub passes []. */
+  earlier_hub: readonly string[];
+  /** 10^exponent of the branch currency: the rule constants are in whole currency units (Rs 500 …). */
+  minor_per_unit: number;
+  /** Cloud only: E15′. */
+  sync?: OwnerSyncFacts | null;
+  /** G-8: the previous closed session's doc (the read fetches it with the doc). */
+  previous_closed?: OwnerDayAnyVersion | null;
+}
+
+/** Fields every view carries. */
+export interface OwnerViewHead {
+  branch_id: string;
+  dates: string[];
+  sessions: OwnerSessionRef[];
+  /** Hub-clock `now` the view was composed at. */
+  now: number;
+  utc_offset_ms: number;
+  /** Session ids from an earlier hub (chip "From an earlier hub"). */
+  earlier_hub: string[];
+  /** Earlier-hub sessions that never closed ("Not closed (earlier hub)"). */
+  not_closed_earlier_hub: string[];
+  names: OwnerNames;
+}
+
+/** G-8 Yesterday card. */
+export interface OwnerYesterday {
+  business_day_id: string;
+  business_date: string;
+  z_no: number | null;
+  sales_minor: number | null;
+  bills: number | null;
+  /** Whole-day usual of yesterday's weekday from the baseline docs given; null below 2 dates. */
+  usual_minor: number | null;
+  leak_minor: number | null;
+  rules_n: number;
+}
+
+export interface OwnerHomeView extends OwnerViewHead {
+  /** The session shown is open (and not from an earlier hub). */
+  open: boolean;
+  money: MergedOwnerDays['money'];
+  /** Σ leaks[kind].value_minor; null when the section is missing. */
+  leak_total_minor: number | null;
+  baseline: OwnerBaseline;
+  sales_usual: { at: OwnerUsualAt; usual_minor: number | null };
+  /** Whole-day usual of the total leakage ("usual for a whole <weekday>"). */
+  leak_usual_minor: number | null;
+  /** "Sales so far vs usual" chart: the hours, the usual mean per clock hour (null below 2 dates), the current hour. */
+  so_far: { hours: OwnerSalesBills[]; usual_hours: number[] | null; now_hour: number | null } | null;
+  rules: OwnerRules;
+  /** "Open now" (A6, G-11); null when there is no live section. */
+  open_now: null | {
+    due_minor: number;
+    bills: number;
+    too_long: number;
+    fiscal: { pending: number; acked: number; rejected: number };
+  };
+  /** Live open bills with their compose-time age (E7 rows point here). */
+  open_bills: Array<{ kind: 'bill' | 'no_bill'; ref: string; label: string; opened_at: number; due_minor: number; minutes: number; too_long: boolean }>;
+  yesterday: OwnerYesterday | null;
+}
+
+export interface OwnerSalesView extends OwnerViewHead {
+  money: MergedOwnerDays['money'];
+  /** One date: the hours vs the usual per clock hour. Null for a range (per-date bars only). */
+  by_hour: null | { hours: OwnerSalesBills[]; h_over: OwnerSalesBills; usual_hours: number[] | null; baseline: OwnerBaseline };
+  /** Per-date bars with each date's whole-day usual (null below 2 dates). */
+  by_date: Array<{ business_date: string; sales_minor: number; bills: number; usual_minor: number | null; baseline: OwnerDateBaseline }>;
+  items: MergedOwnerDays['items'];
+  /** Items summed by category_id (null = uncategorised). */
+  categories: Array<{ category_id: string | null; units: number; sales_minor: number; cost_minor: number; uncosted_units: number }> | null;
+}
+
+export interface OwnerLeakKindView {
+  kind: OwnerLeakKind;
+  value_minor: number;
+  count: number;
+  by_requester: Record<string, number>;
+  by_approver: Record<string, number>;
+  by_reason: Record<string, number>;
+  /** "Other". */
+  unattributed_minor: number;
+  after_print_count?: number;
+  after_print_minor?: number;
+  /** G-10: Σ over the range's dates of each date's whole-day mean; null when any date has < 2 baseline dates. */
+  usual_minor: number | null;
+  /** Newest first, ≤ 200. */
+  evidence: OwnerVoidEvidence[];
+}
+
+export interface OwnerLeaksView extends OwnerViewHead {
+  total_minor: number | null;
+  total_usual_minor: number | null;
+  /** One per date in the range (A7). */
+  baselines: OwnerDateBaseline[];
+  /** In OWNER_LEAK_KINDS order; null when the section is missing. */
+  kinds: OwnerLeakKindView[] | null;
+  cash: MergedOwnerDays['cash'];
+  /** Live only ("payments to check"). */
+  to_verify: { count: number; value_minor: number; oldest_at: number | null } | null;
+  waste: MergedOwnerDays['waste'];
+}
+
+export interface OwnerView {
+  home: OwnerHomeView;
+  sales: OwnerSalesView;
+  leaks: OwnerLeaksView;
+}
+
+/** §6.3 All branches: one card per allowed branch. No ranking. */
+export interface OwnerBranchCard {
+  branch_id: string;
+  business_date: string;
+  /** Null when the branch has no session on that date. */
+  business_day_id: string | null;
+  sales_minor: number | null;
+  sales_usual: { at: OwnerUsualAt; usual_minor: number | null };
+  baseline: OwnerBaseline;
+  leak_total_minor: number | null;
+  rules_n: number;
+  /** E15′. */
+  not_live: null | 'hub_offline' | 'data_delayed';
+  earlier_hub: boolean;
+}
+
+export interface OwnerBranchesView {
+  business_date: string;
+  cards: OwnerBranchCard[];
+  /** D22 combined total. A usual is summed only when every card with a session has one. */
+  total: { sales_minor: number; sales_usual_minor: number | null; leak_total_minor: number; rules_n: number };
+}
