@@ -231,6 +231,9 @@ describe('owner view — Sales and Leakage', () => {
     m.click(q('[data-tab="sales"]'));
     await flush();
     expect(calls).toContain('sales:2026-12-11..2026-12-11');
+    // G-5: a row is an item or a deal; the deal shows by its name, under "Deals"
+    expect(q('[data-item="Family deal"]')).not.toBeNull();
+    expect(q('[data-item="Chicken burger"]')).not.toBeNull();
     m.click(q('[data-range="7"]'));
     await flush();
     expect(calls).toContain('sales:2026-12-05..2026-12-11');

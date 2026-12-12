@@ -241,8 +241,7 @@ type ItemRow = NonNullable<OwnerSalesView['items']>[number];
 
 /** G-5: a row is an item or a deal (Food cost's key); a deal has no category. */
 function itemName(names: OwnerNames, row: ItemRow): string {
-  const r = row as ItemRow & { deal_id?: string };
-  const id = r.deal_id ?? r.item_id;
+  const id = row.line_kind === 'deal' ? row.deal_id : row.item_id;
   return names.items[id] ?? `…${id.slice(-4)}`;
 }
 

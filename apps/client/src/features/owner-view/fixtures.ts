@@ -202,9 +202,10 @@ export const SALES: OwnerSalesView = {
   },
   by_date: [{ business_date: '2026-12-11', sales_minor: 20_764_000, bills: 138, usual_minor: 60_280_000, baseline: { ...BASELINE, business_date: '2026-12-11' } }],
   items: [
-    { item_id: 'I1', category_id: 'C1', units: 86, sales_minor: 4_730_000, cost_minor: 1_990_000, uncosted_units: 0 },
-    { item_id: 'I2', category_id: 'C2', units: 41, sales_minor: 2_665_000, cost_minor: 1_120_000, uncosted_units: 0 },
-    { item_id: 'I3', category_id: 'C3', units: 22, sales_minor: 660_000, cost_minor: 0, uncosted_units: 22 },
+    { item_id: 'I1', line_kind: 'item', category_id: 'C1', units: 86, sales_minor: 4_730_000, cost_minor: 1_990_000, uncosted_units: 0 },
+    { item_id: 'I2', line_kind: 'item', category_id: 'C2', units: 41, sales_minor: 2_665_000, cost_minor: 1_120_000, uncosted_units: 0 },
+    { item_id: 'I3', line_kind: 'item', category_id: 'C3', units: 22, sales_minor: 660_000, cost_minor: 0, uncosted_units: 22 },
+    { deal_id: 'D1', line_kind: 'deal', category_id: null, units: 9, sales_minor: 540_000, cost_minor: 210_000, uncosted_units: 0 },
   ],
   categories: [
     { category_id: 'C1', units: 86, sales_minor: 4_730_000, cost_minor: 1_990_000, uncosted_units: 0 },
