@@ -15,6 +15,8 @@ const ENTRIES: Record<string, string> = {
   'admin-fiscal': '/admin/fiscal/',
   // 08 v1.4 Part C §8 item 4 (00 row H-1): the hub admin Food cost page
   'admin-food-cost': '/admin/food-cost/',
+  // 07 §8: the hub admin Owner view page
+  'admin-owner': '/admin/owner/',
 };
 
 export default defineConfig(({ mode }) => {

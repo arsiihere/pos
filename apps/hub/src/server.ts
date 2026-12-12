@@ -60,6 +60,7 @@ import {
   ADMIN_KITCHEN_SCREENS_DIST_DIR,
   ADMIN_FISCAL_DIST_DIR,
   ADMIN_FOOD_COST_DIST_DIR,
+  ADMIN_OWNER_DIST_DIR,
   ADMIN_PRINTERS_DIST_DIR,
   CLIENT_DIST_DIR,
   KDS_DIST_DIR,
@@ -303,6 +304,8 @@ export function buildHubServer(deps: HubDeps, options: BuildHubOptions = {}): Fa
   registerClientDist(app, { prefix: '/admin/fiscal/', dir: ADMIN_FISCAL_DIST_DIR, routeConfig: { group: 'admin-page' } });
   // 08c (00 row H-1): the Food cost page
   registerClientDist(app, { prefix: '/admin/food-cost/', dir: ADMIN_FOOD_COST_DIST_DIR, routeConfig: { group: 'admin-page' } });
+  // 07 §8: the Owner view page
+  registerClientDist(app, { prefix: '/admin/owner/', dir: ADMIN_OWNER_DIST_DIR, routeConfig: { group: 'admin-page' } });
   installCors(app, deps.config.cors_origins);
   bindConfigPoller(
     app,

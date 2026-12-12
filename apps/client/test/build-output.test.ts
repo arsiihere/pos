@@ -19,6 +19,8 @@ const ENTRIES = [
   { name: 'admin-fiscal', base: '/admin/fiscal/', otherFeatures: 'src/features/owner/' },
   // 08 v1.4 Part C §8 item 4 (00 row H-1): the Food cost page
   { name: 'admin-food-cost', base: '/admin/food-cost/', otherFeatures: 'src/features/owner/' },
+  // 07 §8: the Owner view page — the owner app (its JWT code) stays out of the hub bundle
+  { name: 'admin-owner', base: '/admin/owner/', otherFeatures: 'src/features/owner/' },
 ] as const;
 // A data: URL (`data:image/svg+xml,…`, `data:font/woff2;base64,…`), not a minified `{data:null}` property.
 const DATA_URL_RE = /data:[a-z]+\/[a-z0-9.+-]+[;,]/i;
@@ -102,7 +104,7 @@ describe('client build output', () => {
   });
 
   it('[03b W0.4] [05 row H-2] vite builds kds, admin-kitchen-screens, admin-printers and admin-fiscal into dist/<entry>/ with base /kds/, /admin/kitchen-screens/, /admin/printers/, /admin/fiscal/', () => {
-    const want = { kds: '/kds/', 'admin-kitchen-screens': '/admin/kitchen-screens/', 'admin-printers': '/admin/printers/', 'admin-fiscal': '/admin/fiscal/', 'admin-food-cost': '/admin/food-cost/' };
+    const want = { kds: '/kds/', 'admin-kitchen-screens': '/admin/kitchen-screens/', 'admin-printers': '/admin/printers/', 'admin-fiscal': '/admin/fiscal/', 'admin-food-cost': '/admin/food-cost/', 'admin-owner': '/admin/owner/' };
     // the build script builds each entry (`vite build --mode <entry>`)
     const pkg = JSON.parse(readFileSync(fileURLToPath(new URL('../package.json', import.meta.url)), 'utf8')) as { scripts: { build: string } };
     const modes = [...pkg.scripts.build.matchAll(/vite build --mode (\S+)/g)].map((m) => m[1]);
