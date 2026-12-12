@@ -362,7 +362,8 @@ function ownerSyncLine(data) {
   if (data.status === 'ok' && typeof data.last_ok_at !== 'number') return NO_LINE;
   const small = data.status === 'ok' ? t('admin.owner_sync.ok', { n: Math.max(0, Math.floor((Date.now() - data.last_ok_at) / 60000)) })
     : data.status === 'offline' ? t('admin.owner_sync.offline', { t: hhmm(data.status_at) })
-    : t('admin.owner_sync.' + data.status);
+    : data.status === 'unauthorized' ? t('admin.owner_sync.unauthorized')
+    : t('admin.owner_sync.reset_required');
   const chipNode = data.set_aside > 0 ? chip('warn', 'alert', t('admin.owner_sync.not_accepted', { n: data.set_aside })) : null;
   return { num: null, small, chipNode };
 }
