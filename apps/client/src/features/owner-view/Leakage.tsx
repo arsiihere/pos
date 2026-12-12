@@ -1,0 +1,412 @@
+import { useEffect, useRef } from 'react';
+import type { OwnerLeakKind, OwnerLeakKindView, OwnerLeaksView, OwnerShift } from '@pos/domain';
+import { Icon } from '../../components/Icon';
+import { t } from '../../i18n';
+import { fill } from '../../i18n/en';
+import { dt } from '../desk/i18n';
+import type { OwnerApi } from './api';
+import { clock, money, times, weekdayName } from './format';
+import { KIND_ICON, kindLabel, reasonLabel, staffName } from './labels';
+import type { OwnerFocus, OwnerRange } from './OwnerView';
+import { Amt, Card, DeltaChip, Ltr, Missing, Rs, Tile, Tx } from './parts';
+import { RangeChips } from './RangeChips';
+import { useRead } from './useRead';
+
+// 07 v0.9.3 §3.4, §3.5, §8 Leakage tab; frames CF-Leakage*: the total (with its help: void value is not on the day
+// report), one row per kind in a fixed order (kinds with nothing sit last, "None today"), each opening its detail:
+// asked by / approved by in name order with the team median (never ranked), the reasons with "Other", and every
+// evidence row newest first (≤ 50 per kind and day). Then cash per shift, payments to check (open day only) and
+// waste by stock item. A Needs-your-eye tap lands here on its kind with its row marked (A2); a row older than the
+// newest 50 opens the kind with "Older than the newest 50 rows".
+
+const isLeakKind = (k: string | null | undefined): k is OwnerLeakKind =>
+  k === 'discount' || k === 'comp' || k === 'reopen' || k === 'return' || k === 'void' || k === 'unpaid_handover' || k === 'cash_short' || k === 'not_received' || k === 'waste';
+
+export function Leakage({
+  api,
+  range,
+  today,
+  onRange,
+  focus,
+  onFocus,
+}: {
+  api: OwnerApi;
+  range: OwnerRange;
+  today: string;
+  onRange: (r: OwnerRange) => void;
+  focus: OwnerFocus | null;
+  onFocus: (f: OwnerFocus | null) => void;
+}) {
+  const [state, retry] = useRead(`${range.from}..${range.to}`, () => api.leaks(range.from, range.to));
+  const open = isLeakKind(focus?.kind) ? focus!.kind : null;
+  return (
+    <div className="ov-leakage">
+      {open === null && <RangeChips range={range} today={today} onRange={onRange} refused={state.status === 'error' && state.error.kind === 'range'} />}
+      {state.status === 'loading' && <p className="ov-loading">{t('owner_view.loading')}</p>}
+      {state.status === 'error' && state.error.kind !== 'range' && (
+        <section className="ov-card ov-error" role="alert" data-state="error">
+          <h2>{t('owner_view.error.title')}</h2>
+          <p>{t(api.where === 'cloud' ? 'owner_view.error.body_cloud' : 'owner_view.error.body_hub')}</p>
+          <button type="button" className="pos-btn pos-btn--primary" onClick={retry}>
+            {t('owner_view.retry')}
+          </button>
+        </section>
+      )}
+      {state.status === 'ok' &&
+        (open !== null ? (
+          <KindDetail view={state.data} kind={open} focus={focus!} stale={state.stale} onBack={() => onFocus(null)} />
+        ) : (
+          <LeakList view={state.data} stale={state.stale} focus={focus} onOpen={(kind) => onFocus({ kind, ref: null, older: false })} />
+        ))}
+    </div>
+  );
+}
+
+function LeakList({ view, stale, focus, onOpen }: { view: OwnerLeaksView; stale: boolean; focus: OwnerFocus | null; onOpen: (k: OwnerLeakKind) => void }) {
+  const wd = weekdayName(view.baselines[0]?.weekday ?? 0);
+  const x = view.total_minor === null ? null : times(view.total_minor, view.total_usual_minor);
+  const kinds = view.kinds;
+  const shown = kinds === null ? [] : [...kinds.filter((k) => k.value_minor !== 0 || k.count !== 0), ...kinds.filter((k) => k.value_minor === 0 && k.count === 0)];
+  const asOf = clock(view.now, view.utc_offset_ms);
+  return (
+    <div className={stale ? 'is-stale' : undefined}>
+      <section className="ov-hero ov-hero--leak" data-card="leak-total">
+        <header className="ov-hero__h">
+          <span>{t('owner_view.kpi.leakage')}</span>
+          <span className="ov-pill">{fill(t('owner_view.as_of'), { t: asOf })}</span>
+        </header>
+        <p className="ov-hero__v">{view.total_minor === null ? <Missing reason={t('owner_view.missing_old')} /> : <Rs minor={view.total_minor} />}</p>
+        <div className="ov-hero__cmp">
+          {x !== null ? (
+            <>
+              <DeltaChip d={{ dir: Number(x) > 1 ? 'up' : Number(x) < 1 ? 'down' : 'same', p: 0 }}>{fill(t('owner_view.delta.times'), { x })}</DeltaChip>
+              <span>
+                {fill(t('owner_view.vs_day'), { wd })} · <Rs minor={view.total_usual_minor!} />
+              </span>
+            </>
+          ) : (
+            <span>{t('owner_view.no_history')}</span>
+          )}
+        </div>
+        <p className="ov-hero__s">{t('owner_view.leak.help')}</p>
+      </section>
+
+      {kinds === null ? (
+        <Card name="kinds">
+          <Missing reason={t('owner_view.missing_old')} />
+        </Card>
+      ) : (
+        <Card name="kinds">
+          <ul className="ov-kinds">
+            {shown.map((k) => {
+              const none = k.value_minor === 0 && k.count === 0;
+              if (none) {
+                return (
+                  <li key={k.kind} className="ov-kind is-zero" data-kind={k.kind}>
+                    <span>{kindLabel(k.kind)}</span>
+                    <span>{t('owner_view.leak.none_today')}</span>
+                  </li>
+                );
+              }
+              const kx = times(k.value_minor, k.usual_minor);
+              return (
+                <li key={k.kind}>
+                  <button type="button" className="ov-kind" data-kind={k.kind} onClick={() => onOpen(k.kind)}>
+                    <Tile icon={KIND_ICON[k.kind]} tone={k.kind === 'cash_short' ? 'urgent' : 'plain'} />
+                    <span className="ov-kind__t">
+                      <b>{kindLabel(k.kind)}</b>
+                      <span>
+                        {fill(t('owner_view.k.n'), { n: String(k.count) })}
+                        {kx !== null && ` · ${fill(t('owner_view.delta.times'), { x: kx })}`}
+                        {k.kind === 'void' && (k.after_print_count ?? 0) > 0 && ` · ${fill(t('owner_view.k.after_print_n'), { n: String(k.after_print_count) })}`}
+                      </span>
+                    </span>
+                    <span className="ov-kind__v">
+                      <Amt minor={k.value_minor} />
+                    </span>
+                    <Icon name="chevron" flip />
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </Card>
+      )}
+
+      <CashShifts view={view} hl={focus?.kind === 'cash' ? focus.ref : null} />
+
+      <Card name="to-verify" title={dt('mgr.verify')} className={focus?.kind === 'to_verify' ? 'is-hl' : undefined}>
+        {view.to_verify === null ? (
+          <Missing reason={t('owner_view.verify_closed')} />
+        ) : (
+          <>
+            <p className="ov-big">
+              <Rs minor={view.to_verify.value_minor} />
+            </p>
+            <p className="ov-card__p">
+              {fill(t('owner_view.verify_n'), { n: String(view.to_verify.count), t: view.to_verify.oldest_at === null ? '—' : clock(view.to_verify.oldest_at, view.utc_offset_ms) })}
+            </p>
+          </>
+        )}
+      </Card>
+
+      <Card name="waste" title={t('owner_view.waste_items')}>
+        {view.waste === null ? (
+          <Missing reason={t('owner_view.missing_old')} />
+        ) : (
+          <>
+            <ul className="ov-rows">
+              {Object.entries(view.waste.by_item)
+                .sort((a, b) => b[1] - a[1])
+                .map(([id, v]) => (
+                  <li key={id} className="ov-row">
+                    <Ltr>{view.names.stock_items[id] ?? `…${id.slice(-4)}`}</Ltr>
+                    <Amt minor={v} />
+                  </li>
+                ))}
+            </ul>
+            {/* G-7: cooked waste froze no cost: counted, never shown as Rs 0 */}
+            {((view.waste as { unvalued_count?: number }).unvalued_count ?? 0) > 0 && (
+              <p className="ov-card__p" data-unvalued>
+                {fill(t('owner_view.waste_unvalued'), { n: String((view.waste as { unvalued_count?: number }).unvalued_count) })}
+              </p>
+            )}
+          </>
+        )}
+      </Card>
+    </div>
+  );
+}
+
+function shiftLine(view: OwnerLeaksView, s: OwnerShift) {
+  const off = view.utc_offset_ms;
+  const from = s.opened_at === null ? '—' : clock(s.opened_at, off);
+  if (s.closed_at === null) return fill(t('owner_view.shift_open'), { t: from });
+  return (
+    <Tx
+      k="owner_view.shift_line"
+      v={{
+        from: <Ltr>{from}</Ltr>,
+        to: <Ltr>{clock(s.closed_at, off)}</Ltr>,
+        e: s.expected_minor === null ? '—' : <Rs minor={s.expected_minor} />,
+        c: s.counted_minor === null ? '—' : <Rs minor={s.counted_minor} />,
+      }}
+    />
+  );
+}
+
+function ShiftChip({ s }: { s: OwnerShift }) {
+  if (s.closed_at === null || s.variance_minor === null) return <span className="ov-tag">{dt('today.open')}</span>;
+  if (s.variance_minor === 0)
+    return (
+      <span className="ov-tag ov-tag--good">
+        <Icon name="check" />
+        {t('owner_view.exact')}
+      </span>
+    );
+  const short = s.variance_minor < 0;
+  return (
+    <span className={`ov-tag ${short ? 'ov-tag--bad' : 'ov-tag--good'}`}>
+      {dt(short ? 'shift.short' : 'shift.over')} <Rs minor={Math.abs(s.variance_minor)} />
+    </span>
+  );
+}
+
+function CashShifts({ view, hl }: { view: OwnerLeaksView; hl: string | null }) {
+  const ref = useScrollTo(hl);
+  return (
+    <Card name="cash" title={t('owner_view.cash_shifts')} aside={dt('shift.diff')}>
+      {view.cash === null ? (
+        <Missing reason={t('owner_view.missing_old')} />
+      ) : (
+        <ul className="ov-shifts">
+          {view.cash.shifts.map((s) => {
+            const marked = hl === `shift:${s.shift_id}`;
+            return (
+              <li key={s.shift_id} ref={marked ? ref : undefined} className={`ov-shift${marked ? ' is-hl' : ''}`} data-ref={`shift:${s.shift_id}`} aria-current={marked ? 'true' : undefined}>
+                <div className="ov-shift__h">
+                  <b>
+                    <Ltr>{staffName(view.names, s.staff_id)}</Ltr>
+                  </b>
+                  <ShiftChip s={s} />
+                </div>
+                <p className="ov-card__p">
+                  {shiftLine(view, s)}
+                  {s.reason_code !== null && <> · {reasonLabel(view.names, 'cash', s.reason_code)}</>}
+                  {s.closed_at !== null && s.state !== null && <> · {t(s.state === 'signed_off' ? 'owner_view.signed_off' : 'owner_view.signoff_wait')}</>}
+                  {s.not_received_minor > 0 && (
+                    <>
+                      {' · '}
+                      {t('desk.s5.wallet_not_received')} <Rs minor={s.not_received_minor} />
+                    </>
+                  )}
+                </p>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
+function useScrollTo(active: string | null) {
+  const ref = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (active !== null) ref.current?.scrollIntoView?.({ block: 'center' });
+  }, [active]);
+  return ref;
+}
+
+/** Team median of the people's figures (the line in "who asked / who approved"). */
+function median(values: number[]): number | null {
+  if (values.length === 0) return null;
+  const v = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(v.length / 2);
+  return v.length % 2 === 1 ? v[mid]! : Math.round((v[mid - 1]! + v[mid]!) / 2);
+}
+
+function People({ view, title, rows }: { view: OwnerLeaksView; title: string; rows: Record<string, number> }) {
+  const list = Object.entries(rows).sort((a, b) => staffName(view.names, a[0]).localeCompare(staffName(view.names, b[0])));
+  if (list.length === 0) return null;
+  const med = median(list.map(([, v]) => v));
+  return (
+    <div className="ov-people">
+      <h3>{title}</h3>
+      <ul className="ov-rows">
+        {list.map(([id, v]) => (
+          <li key={id} className="ov-row">
+            <Ltr>{staffName(view.names, id)}</Ltr>
+            <Amt minor={v} />
+          </li>
+        ))}
+      </ul>
+      {med !== null && list.length > 1 && <p className="ov-card__p">{fill(t('owner_view.median'), { rs: money(med) })}</p>}
+    </div>
+  );
+}
+
+function KindDetail({ view, kind, focus, stale, onBack }: { view: OwnerLeaksView; kind: OwnerLeakKind; focus: OwnerFocus; stale: boolean; onBack: () => void }) {
+  const k: OwnerLeakKindView | undefined = view.kinds?.find((x) => x.kind === kind);
+  const wd = weekdayName(view.baselines[0]?.weekday ?? 0);
+  const hl = focus.ref;
+  const found = hl !== null && k !== undefined && k.evidence.some((e) => e.ref === hl);
+  // A2: a marked row that the newest 50 don't hold (ref null on E6, or a ref not in the list)
+  const older = focus.older || (hl !== null && !found && kind !== 'not_received');
+  const landed = hl !== null || focus.older;
+  const markRef = useScrollTo(found ? hl : null);
+  const reasons = k === undefined ? [] : Object.entries(k.by_reason).sort((a, b) => b[1] - a[1]);
+  return (
+    <div className={stale ? 'is-stale' : undefined} data-detail={kind}>
+      <button type="button" className="ov-back" onClick={onBack}>
+        <Icon name="back" />
+        {t('owner_view.back_leak')}
+      </button>
+      {k === undefined ? (
+        <Card name="kind">
+          <Missing reason={t('owner_view.missing_old')} />
+        </Card>
+      ) : (
+        <>
+          <section className="ov-hero ov-hero--leak" data-card="kind">
+            <header className="ov-hero__h">
+              <span>{kindLabel(kind)}</span>
+            </header>
+            <p className="ov-hero__v">
+              <Rs minor={k.value_minor} />
+            </p>
+            <p className="ov-hero__s">
+              {fill(t('owner_view.k.n'), { n: String(k.count) })}
+              {k.usual_minor !== null ? (
+                <>
+                  {' · '}
+                  {fill(t('owner_view.vs_day'), { wd })} <Rs minor={k.usual_minor} />
+                </>
+              ) : (
+                <> · {t('owner_view.no_history')}</>
+              )}
+              {kind === 'void' && (k.after_print_count ?? 0) > 0 && <> · {fill(t('owner_view.k.after_print_n'), { n: String(k.after_print_count) })}</>}
+            </p>
+            {kind === 'void' && <p className="ov-hero__s">{t('owner_view.void_help')}</p>}
+          </section>
+          {landed && (
+            <p className="ov-landed" role="status" data-landed>
+              {t('owner_view.landed')}
+            </p>
+          )}
+          {older && (
+            <p className="ov-note" role="status" data-older>
+              {t('owner_view.older_rows')}
+            </p>
+          )}
+
+          {kind === 'not_received' && <CashShifts view={{ ...view, cash: view.cash === null ? null : { shifts: view.cash.shifts.filter((s) => s.not_received_minor > 0) } }} hl={hl} />}
+
+          {(Object.keys(k.by_requester).length > 0 || Object.keys(k.by_approver).length > 0) && (
+            <Card name="people">
+              <p className="ov-card__p">{t('owner_view.name_order')}</p>
+              <People view={view} title={dt('trail.col.asked')} rows={k.by_requester} />
+              <People view={view} title={dt('trail.col.ok')} rows={k.by_approver} />
+            </Card>
+          )}
+
+          {(reasons.length > 0 || k.unattributed_minor > 0) && (
+            <Card name="reasons" title={t('owner_view.reasons')}>
+              <ul className="ov-rows">
+                {reasons.map(([code, v]) => (
+                  <li key={code} className="ov-row">
+                    <span>{reasonLabel(view.names, kind, code)}</span>
+                    <Amt minor={v} />
+                  </li>
+                ))}
+                {k.unattributed_minor > 0 && (
+                  <li className="ov-row" data-other>
+                    <span>{t('owner_view.other')}</span>
+                    <Amt minor={k.unattributed_minor} />
+                  </li>
+                )}
+              </ul>
+            </Card>
+          )}
+
+          {k.evidence.length > 0 && (
+            <Card name="evidence" title={t('owner_view.evidence')}>
+              <ul className="ov-ev">
+                {k.evidence.map((e) => {
+                  const marked = e.ref === hl;
+                  return (
+                    <li key={`${e.ref}:${e.at}`} ref={marked ? markRef : undefined} className={`ov-evr${marked ? ' is-hl' : ''}`} data-ref={e.ref} aria-current={marked ? 'true' : undefined}>
+                      <div className="ov-evr__h">
+                        <Ltr>{clock(e.at, view.utc_offset_ms)}</Ltr>
+                        <span className="ov-evr__label">
+                          <Ltr>{e.label}</Ltr>
+                        </span>
+                        <Amt minor={e.value_minor} />
+                      </div>
+                      <p className="ov-card__p">
+                        {e.reason_code !== null && <>{reasonLabel(view.names, kind, e.reason_code)} · </>}
+                        <Tx
+                          k="owner_view.who_line"
+                          v={{
+                            a: <Ltr>{staffName(view.names, e.requester_id)}</Ltr>,
+                            b: <Ltr>{staffName(view.names, e.approver_id)}</Ltr>,
+                          }}
+                        />
+                      </p>
+                      <p className="ov-evr__chips">
+                        {e.after_print === true && <span className="ov-tag ov-tag--bad">{dt('trail.f.after_print')}</span>}
+                        {e.approver_id !== null && e.approver_id === e.requester_id && <span className="ov-tag">{t('owner_view.self_ok')}</span>}
+                        {e.approver_id === null && <span className="ov-tag">{t('owner_view.no_ok')}</span>}
+                      </p>
+                    </li>
+                  );
+                })}
+              </ul>
+              {k.count > k.evidence.length && <p className="ov-card__p">{fill(t('owner_view.evidence_cap'), { n: String(k.evidence.length), m: String(k.count) })}</p>}
+            </Card>
+          )}
+        </>
+      )}
+    </div>
+  );
+}

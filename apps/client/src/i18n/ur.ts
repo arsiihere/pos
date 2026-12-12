@@ -3751,5 +3751,6 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'owner_view.all.open': '{b} کھولیں',
   'owner_view.all.not_live_since': 'لائیو نہیں',
   'owner_view.all.stale_body': 'اعداد {t} تک کے ہیں۔ برانچ کا ہب نہیں بھیج رہا؛ واپس آنے پر اپڈیٹ ہوں گے۔',
+  'owner_view.tax_total': 'کل ٹیکس',
   'owner_view.all.no_day': 'اس تاریخ کو کوئی دن نہیں کھلا',
 };

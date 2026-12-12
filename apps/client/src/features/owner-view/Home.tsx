@@ -1,0 +1,476 @@
+import type { ReactNode } from 'react';
+import type { OwnerHomeView, OwnerRuleRow } from '@pos/domain';
+import { Icon, type IconName } from '../../components/Icon';
+import { t } from '../../i18n';
+import { fill } from '../../i18n/en';
+import { dt, DtText } from '../desk/i18n';
+import type { OwnerDayRow } from './api';
+import { addDays, clock, dateLabel, dayMonth, delta, minuteLabel, money, pct, times, usualDates, weekdayName } from './format';
+import { staffName } from './labels';
+import type { OwnerFocus, OwnerTab } from './OwnerView';
+import { shownSession } from './OwnerView';
+import { Amt, Bar, Card, DeltaChip, Kv, Ltr, Missing, Rs, Tile, Tx } from './parts';
+import { SoFarChart } from './SoFarChart';
+
+// 07 v0.9.3 §8 Home tab; frames CF-Home*: the one line, the Sales hero (vs usual at the same clock time, A3, with the
+// dates usual used, A7), the KPIs (Total leakage, Bills paid, Average bill), Needs your eye (each row → its evidence,
+// A2), Open now (A6, G-11), the payment and order-type splits, and the Yesterday card (G-8) on top while today is new.
+// Every state is a compose output: not enough history, not live (dimmed, "as of", never 0), earlier hub, two sessions
+// on one date, a missing section ("—" with its reason).
+
+const zNo = (n: number) => fill(t('billing.report.z_no'), { no: String(n).padStart(4, '0') });
+
+export function Home({
+  view,
+  asOf,
+  dim,
+  days,
+  branchName,
+  focus,
+  onRule,
+  onOpenDay,
+  onTab,
+}: {
+  view: OwnerHomeView;
+  asOf: number | null;
+  dim: boolean;
+  days: OwnerDayRow[] | null;
+  branchName: string;
+  focus: OwnerFocus | null;
+  onRule: (rule: OwnerRuleRow) => void;
+  onOpenDay: (id: string) => void;
+  onTab: (tab: OwnerTab) => void;
+}) {
+  const offset = view.utc_offset_ms;
+  const s = shownSession(view);
+  const date = s?.business_date ?? view.dates[0] ?? '';
+  const wd = weekdayName(view.baseline.weekday);
+  const money_ = view.money;
+  const notLive = view.not_live !== null;
+  const earlier = s !== null && view.earlier_hub.includes(s.business_day_id);
+  const notClosedEarlier = s !== null && view.not_closed_earlier_hub.includes(s.business_day_id);
+  const stale = dim || notLive;
+  const atTime = clock(asOf ?? view.now, offset);
+  const empty = view.open && money_ !== null && money_.bills === 0;
+  const usual = view.sales_usual.usual_minor;
+  const d = money_ === null ? null : delta(money_.sales_minor, usual);
+  const history = view.baseline.n >= 2;
+
+  const twins = s === null ? [] : (days ?? []).filter((r) => r.business_date === s.business_date);
+  const firstTwin = twins.length > 1 ? twins[twins.length - 1]! : null;
+  const isSecond = firstTwin !== null && s !== null && firstTwin.business_day_id !== s.business_day_id;
+
+  return (
+    <div className={`ov-home${stale ? ' is-stale' : ''}`} data-state={homeState(view, empty, stale, earlier)}>
+      {view.yesterday !== null && <YesterdayCard view={view} onOpen={onOpenDay} />}
+
+      {notLive && (
+        <div className="ov-notlive" role="status" data-not-live={view.not_live}>
+          <Icon name="wifi" />
+          <div>
+            <b>{fill(t(view.not_live === 'hub_offline' ? 'owner_view.not_live.offline' : 'owner_view.not_live.delayed'), { t: atTime })}</b>
+            <span>{fill(t('owner_view.not_live.body'), { t: atTime })}</span>
+          </div>
+        </div>
+      )}
+      {notClosedEarlier && (
+        <div className="ov-note ov-note--info" role="status" data-earlier-hub>
+          <b>
+            {t('owner_view.earlier_hub')} · {t('owner_view.not_closed_earlier')}
+          </b>
+          <span>{fill(t('owner_view.earlier_hub_body'), { t: atTime })}</span>
+        </div>
+      )}
+      {isSecond && firstTwin !== null && (
+        <div className="ov-note" role="status" data-day2>
+          <b>{t('owner_view.picker.second')}</b>
+          <span>
+            {fill(t('owner_view.day2_body'), {
+              d: dayMonth(firstTwin.business_date),
+              dr: firstTwin.z_no === null ? '—' : zNo(firstTwin.z_no),
+              t: firstTwin.closed_at === null ? '—' : clock(firstTwin.closed_at, offset),
+            })}
+          </span>
+        </div>
+      )}
+
+      <OneLine view={view} empty={empty} stale={stale} atTime={atTime} date={date} />
+
+      <section className="ov-hero" data-card="sales">
+        <header className="ov-hero__h">
+          <span>
+            {dt('today.net')} · {view.open && !stale ? t('owner_view.so_far') : stale || notClosedEarlier ? fill(t('owner_view.up_to'), { t: atTime }) : dateLabel(date)}
+          </span>
+          <span className="ov-pill">
+            {stale ? (
+              fill(t('owner_view.as_of'), { t: atTime })
+            ) : view.open ? (
+              <>
+                {t('owner_view.live')} · <Ltr>{clock(view.now, offset)}</Ltr>
+              </>
+            ) : s !== null && s.closed_at !== null ? (
+              fill(t('owner_view.night.title'), { t: clock(s.closed_at, offset) })
+            ) : (
+              <Ltr>{dateLabel(date)}</Ltr>
+            )}
+          </span>
+        </header>
+        <p className="ov-hero__v" data-sales>
+          {money_ === null ? <Missing reason={t('owner_view.missing_old')} /> : <Rs minor={money_.sales_minor} />}
+        </p>
+        <div className="ov-hero__cmp" data-cmp>
+          {money_ === null ? null : notClosedEarlier ? (
+            <span>{t('owner_view.no_cmp_unclosed')}</span>
+          ) : !history ? (
+            <span data-no-history>
+              <b>{t('owner_view.no_history')}</b>
+              {' · '}
+              {fill(t('owner_view.no_history_n'), { have: String(view.baseline.n), wd, d: dayMonth(addDays(date, 7 * (2 - view.baseline.n))) })}
+            </span>
+          ) : d === null ? (
+            <span>{t('owner_view.no_usual')}</span>
+          ) : (
+            <>
+              <DeltaChip d={d}>{d.dir === 'same' ? undefined : fill(t(d.dir === 'up' ? 'owner_view.delta.up' : 'owner_view.delta.down'), { p: String(d.p) })}</DeltaChip>
+              <span>
+                {view.sales_usual.at.kind === 'clock'
+                  ? fill(t('owner_view.vs_time'), { wd, t: minuteLabel(view.sales_usual.at.label_minute) })
+                  : fill(t('owner_view.vs_day'), { wd })}
+              </span>
+            </>
+          )}
+        </div>
+        {view.so_far !== null && !empty && <SoFarChart soFar={view.so_far} />}
+        {history && usual !== null && (
+          <p className="ov-hero__usual" data-usual>
+            <Rs minor={usual} /> · <Ltr>{fill(t('owner_view.usual_dates'), { dates: usualDates(view.baseline.dates) })}</Ltr>
+          </p>
+        )}
+        {view.so_far !== null && !empty && <p className="ov-hero__s">{t('owner_view.line.sub_live')}</p>}
+      </section>
+
+      {empty && (
+        <Card name="empty">
+          <p className="ov-card__p">{t('owner_view.empty_day')}</p>
+        </Card>
+      )}
+
+      <Kpis view={view} stale={stale} atTime={atTime} onTab={onTab} />
+
+      <NeedsYourEye view={view} onRule={onRule} />
+
+      {view.open_now !== null && <OpenNow view={view} focus={focus} />}
+
+      {money_ !== null && money_.bills > 0 && <Splits money_={money_} />}
+
+      <footer className="ov-foot">
+        {money_ !== null && (
+          <p>
+            <Tx k="owner_view.sales_help" v={{ tax: <Rs minor={money_.sale_tax_minor} />, sc: <Rs minor={money_.sale_service_charge_minor} /> }} />
+          </p>
+        )}
+        {money_ !== null && view.open && money_.unrefunded_credits_minor > 0 && (
+          <p data-unrefunded>
+            <Tx k="owner_view.unrefunded" v={{ rs: <Rs minor={money_.unrefunded_credits_minor} /> }} />
+          </p>
+        )}
+        <p className="ov-stamp">
+          <Tx k="owner_view.as_of_stamp" v={{ b: <Ltr>{branchName}</Ltr>, d: <Ltr>{dateLabel(date)}</Ltr>, t: <Ltr>{atTime}</Ltr> }} />
+        </p>
+      </footer>
+    </div>
+  );
+}
+
+function homeState(view: OwnerHomeView, empty: boolean, stale: boolean, earlier: boolean): string {
+  if (view.not_live !== null) return 'not-live';
+  if (stale) return 'stale';
+  if (earlier) return 'earlier-hub';
+  if (empty) return 'empty';
+  if (view.baseline.n < 2) return 'no-history';
+  return view.open ? 'live' : 'closed';
+}
+
+/** The one line (the car glance): "Rs 207,640 so far · 10% above a usual Friday · 5 things to look at". */
+function OneLine({ view, empty, stale, atTime, date }: { view: OwnerHomeView; empty: boolean; stale: boolean; atTime: string; date: string }) {
+  const m = view.money;
+  if (m === null) return null;
+  const s = shownSession(view);
+  const wd = weekdayName(view.baseline.weekday);
+  const rs = <Rs minor={m.sales_minor} />;
+  let body: ReactNode;
+  if (empty) body = <Tx k="owner_view.line.empty" v={{ t: <Ltr>{s === null ? '—' : clock(s.opened_at, view.utc_offset_ms)}</Ltr> }} />;
+  else if (stale) body = <Tx k="owner_view.line.stale" v={{ t: <Ltr>{atTime}</Ltr>, rs }} />;
+  else {
+    const d = delta(m.sales_minor, view.sales_usual.usual_minor);
+    const cmp =
+      view.baseline.n < 2 || d === null ? (
+        fill(t('owner_view.line.first'), { wd })
+      ) : (
+        <span className={d.dir === 'up' ? 'ov-up' : d.dir === 'down' ? 'ov-down' : undefined}>
+          {fill(t(d.dir === 'up' ? 'owner_view.line.up' : d.dir === 'down' ? 'owner_view.line.down' : 'owner_view.line.same'), { p: String(d.p), wd })}
+        </span>
+      );
+    const n = view.rules.total;
+    const eye = n === 0 ? t('owner_view.line.eye_0') : n === 1 ? t('owner_view.line.eye_1') : fill(t('owner_view.line.eye_n'), { n: String(n) });
+    body = view.open ? (
+      <Tx k="owner_view.line.live" v={{ rs, cmp, eye }} />
+    ) : (
+      <Tx k="owner_view.line.closed" v={{ d: <Ltr>{dateLabel(date)}</Ltr>, rs, cmp, eye }} />
+    );
+  }
+  return (
+    <p className="ov-line" data-one-line>
+      {body}
+    </p>
+  );
+}
+
+function Kpis({ view, stale, atTime, onTab }: { view: OwnerHomeView; stale: boolean; atTime: string; onTab: (tab: OwnerTab) => void }) {
+  const m = view.money;
+  const wd = weekdayName(view.baseline.weekday);
+  const leak = view.leak_total_minor;
+  const x = leak === null ? null : times(leak, view.leak_usual_minor);
+  const sub = (node: ReactNode) => <span className="ov-kpi__s">{node}</span>;
+  return (
+    <div className="ov-kpis">
+      <button type="button" className="ov-kpi" data-kpi="leakage" onClick={() => onTab('leakage')}>
+        <span className="ov-kpi__l">{t('owner_view.kpi.leakage')}</span>
+        <span className="ov-kpi__v">{leak === null ? <Missing reason={t('owner_view.missing_old')} /> : <Amt minor={leak} />}</span>
+        {leak !== null &&
+          (x !== null ? (
+            <DeltaChip d={{ dir: Number(x) > 1 ? 'up' : Number(x) < 1 ? 'down' : 'same', p: 0 }}>{fill(t('owner_view.delta.times'), { x })}</DeltaChip>
+          ) : (
+            sub(view.baseline.n < 2 ? t('owner_view.no_usual') : fill(t('owner_view.vs_day'), { wd }))
+          ))}
+        {leak !== null && x !== null && sub(view.open ? fill(t('owner_view.leak_whole_day'), { wd }) : fill(t('owner_view.vs_day'), { wd }))}
+      </button>
+      <button type="button" className="ov-kpi" data-kpi="bills" onClick={() => onTab('sales')}>
+        <span className="ov-kpi__l">{dt('today.bills')}</span>
+        <span className="ov-kpi__v">{m === null ? <Missing reason={t('owner_view.missing_old')} /> : <Ltr>{String(m.bills)}</Ltr>}</span>
+        {sub(
+          stale
+            ? fill(t('owner_view.as_of'), { t: atTime })
+            : view.open_now !== null
+              ? fill(t('owner_view.kpi.open_n'), { n: String(view.open_now.bills) })
+              : t('owner_view.this_day'),
+        )}
+      </button>
+      <button type="button" className="ov-kpi" data-kpi="average" onClick={() => onTab('sales')}>
+        <span className="ov-kpi__l">{dt('today.avg')}</span>
+        <span className="ov-kpi__v">{m === null ? <Missing reason={t('owner_view.missing_old')} /> : <Amt minor={m.bills_average_minor} />}</span>
+        {sub(t('owner_view.avg_note'))}
+      </button>
+    </div>
+  );
+}
+
+const RULE_ICON: Record<OwnerRuleRow['id'], IconName> = {
+  E1: 'alert',
+  E2: 'sync',
+  E3: 'wifi',
+  E4: 'tag',
+  E6: 'block',
+  E7: 'clock',
+  E10: 'x',
+  E15: 'wifi',
+};
+
+/** One Needs-your-eye row's words (strings-table e1–e10). */
+function ruleText(view: OwnerHomeView, rule: OwnerRuleRow): { title: string; sub: string } {
+  const off = view.utc_offset_ms;
+  const wd = weekdayName(view.baseline.weekday);
+  switch (rule.id) {
+    case 'E1':
+      return { title: fill(t('owner_view.e1'), { rs: money(rule.variance_minor) }), sub: fill(t('owner_view.shift_of'), { who: staffName(view.names, rule.staff_id) }) };
+    case 'E2':
+      return { title: fill(t('owner_view.e2'), { n: String(rule.count) }), sub: fill(t('owner_view.e2_s'), { d: rule.oldest_at === null ? '—' : clock(rule.oldest_at, off) }) };
+    case 'E3':
+      return { title: fill(t('owner_view.e3'), { rs: money(rule.value_minor) }), sub: '' };
+    case 'E4':
+      return {
+        title: fill(t('owner_view.e4'), { x: times(rule.value_minor, rule.usual_minor) ?? '—', wd }),
+        sub: fill(t('owner_view.e4_s'), { rs: money(rule.value_minor), u: money(rule.usual_minor) }),
+      };
+    case 'E6':
+      return { title: t(rule.kind === 'void' ? 'owner_view.e6_void' : 'owner_view.e6_reopen'), sub: fill(t('owner_view.k.n'), { n: String(rule.count) }) };
+    case 'E7':
+      return { title: fill(t('owner_view.e7_s'), { label: rule.label, m: String(rule.minutes) }), sub: dt('today.open_long') };
+    case 'E10':
+      return { title: fill(t('owner_view.e10'), { n: String(rule.rejected) }), sub: t('owner_view.e10_s') };
+    case 'E15':
+      return { title: t('owner_view.not_live.short'), sub: t(rule.state === 'hub_offline' ? 'owner_view.e15_offline' : 'owner_view.e15_delayed') };
+  }
+}
+
+function NeedsYourEye({ view, onRule }: { view: OwnerHomeView; onRule: (rule: OwnerRuleRow) => void }) {
+  const rows = view.rules.rows;
+  const high = rows.filter((r) => r.severity === 'high').length;
+  const med = rows.length - high;
+  if (view.rules.total === 0) {
+    return (
+      <Card name="eye" className="ov-eye ov-eye--clear">
+        <p className="ov-clear">
+          <Icon name="check" />
+          {t('owner_view.eye.clear')}
+        </p>
+      </Card>
+    );
+  }
+  return (
+    <Card
+      name="eye"
+      className="ov-eye"
+      title={t('owner_view.eye.title')}
+      aside={
+        <>
+          {high > 0 && `${high} ${t('owner_view.eye.high')}`}
+          {high > 0 && med > 0 && ' · '}
+          {med > 0 && `${med} ${t('owner_view.eye.med')}`}
+        </>
+      }
+    >
+      <ul className="ov-rules">
+        {rows.map((rule, i) => {
+          const { title, sub } = ruleText(view, rule);
+          const urgent = rule.severity === 'high';
+          return (
+            <li key={`${rule.id}:${rule.target.ref ?? i}`}>
+              <button type="button" className={`ov-rule${urgent ? ' ov-rule--urgent' : ''}`} data-rule={rule.id} onClick={() => onRule(rule)}>
+                <Tile icon={RULE_ICON[rule.id]} tone={urgent ? 'urgent' : 'plain'} />
+                <span className="ov-rule__t">
+                  <b>{title}</b>
+                  <span>
+                    <span className="ov-sev">{t(urgent ? 'owner_view.eye.high' : 'owner_view.eye.med')}</span>
+                    {sub !== '' && ` · ${sub}`}
+                  </span>
+                </span>
+                {rule.value_minor > 0 && (
+                  <span className="ov-rule__v">
+                    <Amt minor={rule.id === 'E1' ? -Math.abs(rule.value_minor) : rule.value_minor} />
+                  </span>
+                )}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      {view.rules.more > 0 && (
+        <p className="ov-more" data-more>
+          {fill(t('owner_view.eye.more'), { n: String(view.rules.more) })}
+        </p>
+      )}
+    </Card>
+  );
+}
+
+function OpenNow({ view, focus }: { view: OwnerHomeView; focus: OwnerFocus | null }) {
+  const o = view.open_now!;
+  const hl = focus?.kind === 'open_bills' ? focus.ref : null;
+  return (
+    <Card name="open-now" title={t('owner_view.open_now')}>
+      <Kv label={dt('today.open')} name="still-open">
+        <Rs minor={o.due_minor} /> · <DtText k="mgr.bills_n" v={{ n: <Ltr>{String(o.bills)}</Ltr> }} />
+        {o.too_long > 0 && <> · {fill(t('owner_view.open_long_n'), { n: String(o.too_long) })}</>}
+      </Kv>
+      {view.open_bills.length > 0 && (
+        <ul className="ov-openbills">
+          {view.open_bills.map((b) => (
+            <li key={b.ref} className={`ov-openbill${b.ref === hl ? ' is-hl' : ''}`} data-ref={b.ref} aria-current={b.ref === hl ? 'true' : undefined}>
+              <span>
+                {fill(t('owner_view.e7_s'), { label: b.label, m: String(b.minutes) })}
+                {b.too_long && <span className="ov-flag"> · {dt('today.open_long')}</span>}
+              </span>
+              <Amt minor={b.due_minor} />
+            </li>
+          ))}
+        </ul>
+      )}
+      <Kv label={dt('today.fiscal')} name="fiscal">
+        <DtText k="today.fiscal_v" v={{ a: <Ltr>{String(o.fiscal.acked)}</Ltr>, p: <Ltr>{String(o.fiscal.pending)}</Ltr>, r: <Ltr>{String(o.fiscal.rejected)}</Ltr> }} />
+      </Kv>
+    </Card>
+  );
+}
+
+function Splits({ money_ }: { money_: NonNullable<OwnerHomeView['money']> }) {
+  const taken = money_.by_mode.reduce((a, m) => a + Math.max(0, m.net_minor), 0);
+  const cash = money_.by_mode.find((m) => m.mode_name.toLowerCase() === 'cash');
+  const ot = money_.order_type;
+  const otTotal = ot.dine_in.sales_minor + ot.takeaway.sales_minor + ot.parking.sales_minor;
+  const types = [
+    { key: 'dine_in', label: dt('shell.tab.dine_in'), v: ot.dine_in.sales_minor },
+    { key: 'takeaway', label: dt('shell.tab.takeaway'), v: ot.takeaway.sales_minor },
+    { key: 'parking', label: dt('shell.tab.parking'), v: ot.parking.sales_minor },
+  ];
+  return (
+    <>
+      <Card name="by-mode" title={dt('today.by_how')}>
+        {cash !== undefined && <p className="ov-card__p">{fill(t('owner_view.pay_take'), { p: String(pct(cash.net_minor, taken)) })}</p>}
+        <ul className="ov-split">
+          {money_.by_mode.map((m) => (
+            <li key={m.mode_name}>
+              <span className="ov-split__l">
+                <Ltr>{m.mode_name}</Ltr> · <Ltr>{`${pct(m.net_minor, taken)}%`}</Ltr>
+              </span>
+              <Rs minor={m.net_minor} />
+              <Bar share={taken === 0 ? 0 : m.net_minor / taken} />
+            </li>
+          ))}
+        </ul>
+      </Card>
+      <Card name="order-type" title={t('owner_view.order_type')}>
+        <p className="ov-card__p">{fill(t('owner_view.order_type_take'), { p: String(pct(ot.dine_in.sales_minor, otTotal)) })}</p>
+        <ul className="ov-split">
+          {types.map((x) => (
+            <li key={x.key} data-type={x.key}>
+              <span className="ov-split__l">
+                {x.label} · <Ltr>{`${pct(x.v, otTotal)}%`}</Ltr>
+              </span>
+              <Rs minor={x.v} />
+              <Bar share={otTotal === 0 ? 0 : x.v / otTotal} tone="accent" />
+            </li>
+          ))}
+        </ul>
+      </Card>
+    </>
+  );
+}
+
+function YesterdayCard({ view, onOpen }: { view: OwnerHomeView; onOpen: (id: string) => void }) {
+  const y = view.yesterday!;
+  const wd = weekdayName((view.baseline.weekday + 6) % 7);
+  const d = y.sales_minor === null ? null : delta(y.sales_minor, y.usual_minor);
+  return (
+    <section className="ov-card ov-card--yday" data-card="yesterday">
+      <header className="ov-card__h">
+        <h2>
+          {fill(t('owner_view.yday.title'), { d: `${dateLabel(y.business_date)}${y.z_no === null ? '' : ` · ${zNo(y.z_no)}`}` })}
+        </h2>
+      </header>
+      <p className="ov-yday__v">{y.sales_minor === null ? <Missing reason={t('owner_view.missing_old')} /> : <Rs minor={y.sales_minor} />}</p>
+      <p className="ov-yday__cmp">
+        {d === null ? (
+          t('owner_view.no_history')
+        ) : (
+          <>
+            <DeltaChip d={d}>{d.dir === 'same' ? undefined : fill(t(d.dir === 'up' ? 'owner_view.delta.up' : 'owner_view.delta.down'), { p: String(d.p) })}</DeltaChip>{' '}
+            {fill(t('owner_view.vs_day'), { wd })}
+          </>
+        )}
+      </p>
+      <div className="ov-yday__kv">
+        <Kv label={dt('today.bills')}>{y.bills === null ? '—' : <Ltr>{String(y.bills)}</Ltr>}</Kv>
+        <Kv label={t('owner_view.kpi.leakage')}>{y.leak_minor === null ? '—' : <Amt minor={y.leak_minor} />}</Kv>
+        <Kv label={t('owner_view.eye.title')}>
+          <Ltr>{String(y.rules_n)}</Ltr>
+        </Kv>
+      </div>
+      <button type="button" className="pos-btn pos-btn--primary ov-yday__open" onClick={() => onOpen(y.business_day_id)}>
+        {t('owner_view.yday.open')}
+      </button>
+      <p className="ov-card__p">{t('owner_view.yday.why')}</p>
+    </section>
+  );
+}
+

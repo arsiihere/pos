@@ -6034,6 +6034,7 @@ export const en = {
   'owner_view.all.open': 'Open {b}',
   'owner_view.all.not_live_since': 'Not live',
   'owner_view.all.stale_body': 'Figures are as of {t}. The branch’s hub isn’t sending; they update when it’s back.',
+  'owner_view.tax_total': 'Total tax',
   'owner_view.all.no_day': 'No day open on this date',
 } as const;
 
