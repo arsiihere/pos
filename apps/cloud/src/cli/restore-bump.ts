@@ -7,7 +7,7 @@ import { SystemContext } from './system-context.js';
 
 // §6.7a, S42: after a cloud restore, raise every branch's config_version and the tenant's directory_version to
 // at least the clock's now, so every hub applies the restored data on its next poll. No config data changes,
-// so no config_audit row (S26). An unknown tenant writes nothing.
+// so no config_audit row (S26). An unknown tenant writes nothing. 07 §6.2: it also bumps branch_owner_sync.generation.
 export async function restoreBump(
   sys: SystemContext,
   input: { tenantId: string },
@@ -29,6 +29,9 @@ export async function restoreBump(
        RETURNING branch_id, config_version`,
       [input.tenantId, now],
     );
+    // 07 §6.2 (C-12): the restored owner-sync generation may be one already handed out; +1 (and the next ingest's
+    // GREATEST with the hub's own) keeps every later reset unique.
+    await ctx.query(`UPDATE branch_owner_sync SET generation = generation + 1 WHERE tenant_id = $1`, [input.tenantId]);
     const directory = await ctx.query<{ directory_version: string }>(
       `UPDATE tenants SET directory_version = GREATEST(directory_version + 1, $2) WHERE tenant_id = $1
        RETURNING directory_version`,

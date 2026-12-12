@@ -1,0 +1,118 @@
+// 07 v0.9.3 §7.2 step 3 (C-1, C-6, C-11, N-3, N-8; YAGNI row 11): the owner push, against the @pos/events contract.
+// The worker runs it under the FIFO mutex it shares with the reset (sync.ts), so a reset never interleaves with a push.
+//   Pending: pushed_hash ≠ doc_hash and not set aside; the open session first, then newest open_seq; ≤ 7 docs, and the
+//   gzipped batch ≤ 512 KB (the oldest docs wait for the next tick; one doc always goes). Nothing is pending → heartbeat.
+//   Nothing before the first reset (no owner_sync_state row), nothing while reset_required, heartbeats only while
+//   unauthorized.
+//   Statements: the pending read, the results update, the status update = 3.
+import { promisify } from 'node:util';
+import { gzip as gzipCb } from 'node:zlib';
+import { OWNER_PUSH_MAX_DOCS } from '@pos/events';
+import type Database from 'better-sqlite3';
+import type { Clock } from '../lib/clock.js';
+import type { OwnerSyncClient } from './cloud-client.js';
+
+const gzip = promisify(gzipCb);
+
+/** §7.2: the gzipped batch bound (the cloud's own limit is 1 MiB compressed, §7.3). */
+export const OWNER_PUSH_PACK_BYTES = 512 * 1024;
+
+/** One statement: the sync row, the open doc's built_at, and the pending docs (a LEFT JOIN, so a heartbeat still reads the row). */
+const PENDING_SQL = `
+SELECT s.generation, s.status, (SELECT built_at FROM owner_days WHERE business_day_id = @open) AS open_built_at,
+       d.business_day_id, d.schema_version, d.doc_hash, d.built_seq, d.built_at AS as_of, d.doc_json
+  FROM owner_sync_state s
+  LEFT JOIN (SELECT * FROM owner_days
+              WHERE push_error IS NULL AND (pushed_hash IS NULL OR pushed_hash <> doc_hash)
+              ORDER BY business_day_id IS @open DESC, open_seq DESC LIMIT ${OWNER_PUSH_MAX_DOCS}) d ON 1
+ WHERE s.k = 1`;
+
+/** One statement for every result: stored / unchanged → pushed_hash = the hash sent; anything else → push_error. */
+const RESULTS_SQL = `
+UPDATE owner_days SET
+  pushed_hash   = CASE WHEN j.error IS NULL THEN j.hash ELSE pushed_hash END,
+  pushed_at     = CASE WHEN j.error IS NULL THEN @at ELSE pushed_at END,
+  push_error    = j.error,
+  push_error_at = CASE WHEN j.error IS NULL THEN NULL ELSE @at END
+FROM (SELECT value ->> 'id' AS id, value ->> 'hash' AS hash, value ->> 'error' AS error FROM json_each(@rows)) j
+WHERE owner_days.business_day_id = j.id`;
+
+/** status_at moves only when the status changes; last_ok_at on every ok (A1). */
+const STATUS_SQL = `
+UPDATE owner_sync_state SET
+  status = @status,
+  status_at = CASE WHEN status = @status THEN status_at ELSE @at END,
+  last_ok_at = CASE WHEN @status = 'ok' THEN @at ELSE last_ok_at END
+WHERE k = 1`;
+
+/** C-11: set-aside docs are retried at hub boot and every 24 h. */
+const RETRY_SQL = 'UPDATE owner_days SET push_error = NULL, push_error_at = NULL WHERE push_error IS NOT NULL';
+
+type PendingRow = {
+  generation: number;
+  status: 'ok' | 'reset_required' | 'unauthorized' | 'offline';
+  open_built_at: number | null;
+  business_day_id: string | null;
+  schema_version: number;
+  doc_hash: string;
+  built_seq: number;
+  as_of: number;
+  doc_json: string;
+};
+
+export interface OwnerPushDeps {
+  db: Database.Database;
+  clock: Clock;
+  client: OwnerSyncClient;
+}
+
+/** `open`: the open session (step 1), and whether its doc is current after step 1 (C-1: then open_as_of = now). */
+export async function pushOwnerDays(deps: OwnerPushDeps, open: { id: string | null; current: boolean }): Promise<void> {
+  const rows = deps.db.prepare(PENDING_SQL).all({ open: open.id }) as PendingRow[];
+  const head = rows[0];
+  if (head === undefined || head.status === 'reset_required') return;
+  const pending = head.status === 'unauthorized' ? [] : rows.filter((r) => r.business_day_id !== null);
+  const now = deps.clock.branchNow();
+  const envelope = `{"hub_time":${now},"generation":${head.generation},"open_business_day_id":${JSON.stringify(open.id)},"open_as_of":${
+    open.id === null ? 'null' : open.current ? now : JSON.stringify(head.open_built_at)
+  },"docs":[`;
+  // The stored doc_json goes into the body as it is (no parse and re-stringify).
+  const entries = pending.map(
+    (r) =>
+      `{"business_day_id":${JSON.stringify(r.business_day_id)},"schema_version":${r.schema_version},"doc_hash":${JSON.stringify(r.doc_hash)},"built_seq":${r.built_seq},"as_of":${r.as_of},"doc":${r.doc_json}}`,
+  );
+  let count = entries.length;
+  let gz = await gzip(`${envelope}${entries.join(',')}]}`);
+  while (gz.length > OWNER_PUSH_PACK_BYTES && count > 1) {
+    count -= 1;
+    gz = await gzip(`${envelope}${entries.slice(0, count).join(',')}]}`);
+  }
+  const sent = pending.slice(0, count);
+  const answer = await deps.client.push(gz);
+  const at = deps.clock.branchNow();
+  const setStatus = (status: PendingRow['status']) => deps.db.prepare(STATUS_SQL).run({ status, at });
+
+  if (answer.kind === 'unauthorized') return void setStatus('unauthorized');
+  if (answer.kind === 'offline') return void setStatus('offline');
+  if (answer.kind === 'http') {
+    // YAGNI row 11: the whole batch is set aside; per-doc problems already come back as DOC_*. The status is untouched.
+    if (sent.length > 0) deps.db.prepare(RESULTS_SQL).run({ at, rows: JSON.stringify(sent.map((r) => ({ id: r.business_day_id, hash: r.doc_hash, error: `HTTP_${answer.status}` }))) });
+    return;
+  }
+  if (answer.data.status === 'reset_required') return void setStatus('reset_required');
+  // Results come in the order of `docs`; a reply that does not match what was sent changes nothing (as offline).
+  if (answer.data.results.length !== sent.length) return void setStatus('offline');
+  if (sent.length > 0) {
+    const rowsOut = sent.map((r, i) => {
+      const res = answer.data.results[i]!;
+      const error = res.result === 'rejected' ? res.code : res.result === 'stale' ? 'STALE' : null;
+      return { id: r.business_day_id, hash: r.doc_hash, error };
+    });
+    deps.db.prepare(RESULTS_SQL).run({ at, rows: JSON.stringify(rowsOut) });
+  }
+  setStatus('ok');
+}
+
+export function retrySetAside(db: Database.Database): void {
+  db.prepare(RETRY_SQL).run();
+}

@@ -24,6 +24,7 @@ import { registerCostInputs } from './inventory/inputs.js';
 import { registerCostOnBillClose } from './inventory/sale-cost/bill-close.js';
 import { registerCostOnDayClose } from './inventory/sale-cost/day-close.js';
 import { registerFoodCostQueries } from './inventory/queries/food-cost.js';
+import { registerOwnerViewQueries } from './owner-view/queries.js';
 import { registerReceiveGoods } from './inventory/commands/receive-goods.js';
 import { registerReceiveTransfer } from './inventory/commands/receive-transfer.js';
 import { registerRecordWaste } from './inventory/commands/record-waste.js';
@@ -59,6 +60,7 @@ import {
   ADMIN_KITCHEN_SCREENS_DIST_DIR,
   ADMIN_FISCAL_DIST_DIR,
   ADMIN_FOOD_COST_DIST_DIR,
+  ADMIN_OWNER_DIST_DIR,
   ADMIN_PRINTERS_DIST_DIR,
   CLIENT_DIST_DIR,
   KDS_DIST_DIR,
@@ -83,6 +85,9 @@ import { registerStaffRosterQuery } from './queries/staff-roster.js';
 import { registerStockQuery } from './queries/stock.js';
 import type { ProjectionRegistry } from './projections/registry.js';
 import { httpConfigClient, type ConfigClient } from './sync/config-client.js';
+import { httpOwnerSyncClient, type OwnerSyncClient } from './owner-view/cloud-client.js';
+import { bindOwnerSync, createOwnerSync, registerOwnerSyncRoutes } from './owner-view/sync.js';
+import { bindOwnerWorker, createOwnerWorker } from './owner-view/worker.js';
 import { bindConfigPoller, createConfigPoller } from './sync/config-poller.js';
 // §6.22: registers the station validator at module load, before the server listens.
 import './sync/station-validator.js';
@@ -141,6 +146,8 @@ export interface HubDeps {
   ownIPv4: string[];
   logStream?: NodeJS.WritableStream;
   configClient?: ConfigClient;
+  /** 07 §6.2: the cloud owner sync client (tests inject a fake). */
+  ownerSyncClient?: OwnerSyncClient;
   testHooks?: {
     betweenGuardAndWriter?: () => Promise<void>;
     betweenVerifyAndWriter?: () => Promise<void>;
@@ -256,6 +263,7 @@ export function buildHubServer(deps: HubDeps, options: BuildHubOptions = {}): Fa
   registerCostOnBillClose(app); // 08 Part C §6.1 (05 Q-1, Q-2): the bill-close appender, after registerBilling; logger bound here (AD-17)
   registerCostOnDayClose(app); // 08 Part C §6.2, C3 (01a A-3, 08c AD-2): the day-close appender, after 05's (registerBilling)
   registerFoodCostQueries(app); // 08 Part C §6.5, §6.6 (00 H-1): GET /admin/queries/food-cost-days, food-cost-day
+  registerOwnerViewQueries(app); // 07 §6.1: owner-days, owner-home, owner-sales, owner-leaks, owner-sync-status
   registerReceiveGoods(app); registerReceiveTransfer(app); registerRecordWaste(app); // 08 Part D §6.1–§6.3 (08d h3): the moves
   registerRecordCount(app); // 08 Part D §6.4 RecordCount (08d h4)
   registerReverseInventoryEntry(app); // 08 Part D §6.5 ReverseInventoryEntry (08d h5)
@@ -296,6 +304,8 @@ export function buildHubServer(deps: HubDeps, options: BuildHubOptions = {}): Fa
   registerClientDist(app, { prefix: '/admin/fiscal/', dir: ADMIN_FISCAL_DIST_DIR, routeConfig: { group: 'admin-page' } });
   // 08c (00 row H-1): the Food cost page
   registerClientDist(app, { prefix: '/admin/food-cost/', dir: ADMIN_FOOD_COST_DIST_DIR, routeConfig: { group: 'admin-page' } });
+  // 07 §8: the Owner view page
+  registerClientDist(app, { prefix: '/admin/owner/', dir: ADMIN_OWNER_DIST_DIR, routeConfig: { group: 'admin-page' } });
   installCors(app, deps.config.cors_origins);
   bindConfigPoller(
     app,
@@ -312,6 +322,13 @@ export function buildHubServer(deps: HubDeps, options: BuildHubOptions = {}): Fa
       log: app.log,
     }),
   );
+  // 07 §6.2: the owner sync (FIFO mutex + cloud client) and its reset route
+  const ownerHttp = httpOwnerSyncClient(deps.config.cloud_base_url, deps.config.provisioned?.branch_api_key ?? '');
+  const ownerSyncOf = createOwnerSync({ writer: deps.writer, clock: deps.clock, client: () => deps.ownerSyncClient ?? ownerHttp });
+  bindOwnerSync(app, ownerSyncOf);
+  // 07 §7.2: the owner worker (its 60 s timer starts at boot step 6, sync/boot-steps.ts)
+  bindOwnerWorker(app, createOwnerWorker({ db: deps.db, ownerReadDb: deps.ownerReadDb, clock: deps.clock, state: deps.state, sync: ownerSyncOf, log: app.log }));
+  registerOwnerSyncRoutes(app);
   registerEngineHost(app, deps);
   return app;
 }

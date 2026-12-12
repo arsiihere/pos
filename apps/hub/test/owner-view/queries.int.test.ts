@@ -1,0 +1,159 @@
+// 07 v0.9.3 §6.1 (A1, A4, G-8), T8: the hub owner reads — requireViewReports before any statement (403, 0 statements);
+// 2 statements each; > 31 dates → 400 { field: 'to' }; unknown session → 404; not built → { building: true, left }.
+// The docs here are the real build's, stored as the worker stores them; earlier dates are copies of that doc.
+import type { OwnerDay } from '@pos/domain';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { statementCounter } from '../helpers/statement-counter';
+import { openSession, pairDevice, type TestHub } from '../helpers/test-hub';
+import { build, closeDay, closeShift, openShift, sale, sessionId, startOwnerHub, STAFF, today } from './fixtures';
+
+let hub: TestHub;
+let counter: ReturnType<typeof statementCounter>;
+beforeEach(async () => {
+  hub = await startOwnerHub();
+  counter = statementCounter(hub.deps.readDb);
+});
+afterEach(async () => {
+  await hub.close();
+});
+
+async function get<T = Record<string, unknown>>(resource: string, staffId: string = STAFF.manager): Promise<{ status: number; data: T; error: { code: string; details: Record<string, unknown> } | undefined; statements: number }> {
+  const device = pairDevice(hub, { type: 'tablet' });
+  const session = openSession(hub, { kind: 'admin', staffId, deviceId: device.deviceId });
+  counter.reset();
+  const res = await hub.app.inject({ method: 'GET', url: `/admin/queries/${resource}`, headers: { authorization: `Bearer ${device.token}`, 'x-admin-session': session.token } });
+  const statements = counter.count;
+  const body = res.json() as { data: T; error?: { code: string; details: Record<string, unknown> } };
+  return { status: res.statusCode, data: body.data, error: body.error, statements };
+}
+
+function store(doc: OwnerDay, built_seq = 1, push: { pushed_hash?: string | null; push_error?: string | null } = {}): void {
+  const hash = `H_${doc.meta.business_day_id}`;
+  hub.deps.db
+    .prepare(
+      `INSERT INTO owner_days (business_day_id, business_date, open_seq, opened_at, closed, schema_version, doc_json, doc_hash, built_seq, built_at, pushed_hash, push_error)
+       VALUES (@id, @date, @open_seq, @opened_at, @closed, 1, @json, @hash, @built_seq, 1, @pushed, @error)`,
+    )
+    .run({ id: doc.meta.business_day_id, date: doc.meta.business_date, open_seq: doc.meta.open_seq, opened_at: doc.meta.opened_at, closed: doc.meta.closed ? 1 : 0, json: JSON.stringify(doc), hash, built_seq, pushed: push.pushed_hash === undefined ? null : push.pushed_hash === 'same' ? hash : push.pushed_hash, error: push.push_error ?? null });
+}
+
+const addDays = (date: string, n: number) => new Date(Date.parse(`${date}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+
+/** A closed copy of `doc` on `date` (an earlier session: open_seq below the real ones). */
+function copyOn(doc: OwnerDay, date: string, open_seq: number, sales_minor: number, id: string): OwnerDay {
+  const c = structuredClone(doc);
+  c.meta = { ...c.meta, business_day_id: id, business_date: date, weekday: new Date(`${date}T00:00:00Z`).getUTCDay(), open_seq, closed: true, closed_at: c.meta.opened_at + 1, z_no: 1 };
+  c.sums.money = { ...c.sums.money, sales_minor };
+  c.live = null;
+  return c;
+}
+
+describe('[07 §6.1, T8] hub owner reads', () => {
+  it('without view-reports → 403 before any statement, for every read', async () => {
+    for (const r of ['owner-days', 'owner-home', 'owner-sales?from=2026-01-01&to=2026-01-02', 'owner-leaks?from=2026-01-01&to=2026-01-02', 'owner-sync-status']) {
+      const res = await get(r, STAFF.cashier);
+      expect(res.status, r).toBe(403);
+      expect(res.error?.code).toBe('PERMISSION_DENIED');
+      expect(res.statements, r).toBe(0);
+    }
+  });
+
+  it('owner-home: the open session not built → { building: true, left }; built → .home; unknown → 404; 2 statements', async () => {
+    const id = sessionId(hub);
+    const building = await get('owner-home');
+    expect(building.status).toBe(200);
+    expect(building.data).toEqual({ building: true, left: 1 });
+    expect(building.statements).toBe(2);
+
+    openShift(hub);
+    sale(hub, 'B1', 10_000);
+    store((await build(hub, id)).doc);
+    const home = await get<{ branch_id: string; open: boolean; money: { sales_minor: number }; sessions: Array<{ business_day_id: string }> }>('owner-home');
+    expect(home.status, JSON.stringify(home.error)).toBe(200);
+    expect(home.statements).toBe(2);
+    expect(home.data).toMatchObject({ open: true, money: { sales_minor: 10_000 } });
+    expect(home.data.sessions.map((s) => s.business_day_id)).toEqual([id]);
+    expect((await get(`owner-home?business_day_id=${id}`)).data).toMatchObject({ open: true });
+
+    const missing = await get('owner-home?business_day_id=BD_NOPE');
+    expect(missing.status).toBe(404);
+    expect(missing.error?.code).toBe('BUSINESS_DAY_NOT_FOUND');
+    expect(missing.statements).toBe(2);
+  });
+
+  it('owner-home: one statement brings the weekday baseline and the previous closed session (G-8)', async () => {
+    openShift(hub);
+    sale(hub, 'B1', 10_000);
+    const id = sessionId(hub);
+    const doc = (await build(hub, id)).doc;
+    const date = today(hub).business_date;
+    store(doc);
+    // 5 earlier same-weekday dates (the newest 4 are the baseline) and the day before (the previous closed session)
+    for (let w = 1; w <= 5; w += 1) store(copyOn(doc, addDays(date, -7 * w), 0, 1_000 * w, `BD_BASE_${w}`));
+    expect(doc.meta.open_seq).toBeGreaterThan(2);
+    store(copyOn(doc, addDays(date, -1), 2, 7_000, 'BD_PREV'));
+    const home = await get<{ baseline: { dates: string[]; n: number }; yesterday: unknown }>('owner-home');
+    expect(home.status, JSON.stringify(home.error)).toBe(200);
+    expect(home.statements).toBe(2);
+    expect(home.data.baseline.dates).toEqual([4, 3, 2, 1].map((w) => addDays(date, -7 * w)));
+    expect(home.data.yesterday).toMatchObject({ business_day_id: 'BD_PREV' });
+  });
+
+  it('owner-sales / owner-leaks: > 31 dates or from > to → 400 { field: to }; a range → the view; 2 statements', async () => {
+    for (const r of ['owner-sales?from=2026-01-01&to=2026-02-01', 'owner-leaks?from=2026-01-01&to=2026-02-01', 'owner-sales?from=2026-01-02&to=2026-01-01']) {
+      const res = await get(r);
+      expect(res.status, r).toBe(400);
+      expect(res.error?.code).toBe('VALIDATION_FAILED');
+      expect(res.error?.details).toMatchObject({ field: 'to' });
+    }
+    expect((await get('owner-sales?from=2026-01-01&to=2026-01-31')).status).toBe(200); // 31 dates
+
+    openShift(hub);
+    sale(hub, 'B1', 10_000);
+    const date = today(hub).business_date;
+    const none = await get(`owner-sales?from=${date}&to=${date}`);
+    expect(none.data).toEqual({ building: true, left: 1 });
+    expect(none.statements).toBe(2);
+
+    store((await build(hub, sessionId(hub))).doc);
+    const sales = await get<{ dates: string[]; money: { sales_minor: number } }>(`owner-sales?from=${addDays(date, -2)}&to=${date}`);
+    expect(sales.status, JSON.stringify(sales.error)).toBe(200);
+    expect(sales.statements).toBe(2);
+    expect(sales.data).toMatchObject({ dates: [date], money: { sales_minor: 10_000 } });
+    const leaks = await get<{ dates: string[]; kinds: unknown }>(`owner-leaks?from=${date}&to=${date}`);
+    expect(leaks.statements).toBe(2);
+    expect(leaks.data.dates).toEqual([date]);
+  });
+
+  it('owner-days: newest 62 sessions with status, Sales, bills, z_no, push state, building; 2 statements', async () => {
+    openShift(hub);
+    sale(hub, 'B1', 10_000);
+    const first = sessionId(hub);
+    const doc = (await build(hub, first)).doc;
+    store(doc, 1, { pushed_hash: 'same' });
+    const days = await get<{ sessions: Array<Record<string, unknown>>; names: { staff: Record<string, string> } }>('owner-days');
+    expect(days.status, JSON.stringify(days.error)).toBe(200);
+    expect(days.statements).toBe(2);
+    expect(days.data.sessions).toEqual([{ business_day_id: first, business_date: doc.meta.business_date, closed: false, building: false, z_no: null, sales_minor: 10_000, bills: 1, push: { state: 'pushed' } }]);
+    expect(Object.keys(days.data.names.staff).length).toBeGreaterThan(0);
+
+    closeShift(hub);
+    await closeDay(hub);
+    hub.deps.db.prepare("UPDATE owner_days SET push_error = 'DOC_INVALID'").run();
+    const after = await get<{ sessions: Array<Record<string, unknown>> }>('owner-days');
+    expect(after.data.sessions[0]).toMatchObject({ business_day_id: first, closed: true, push: { state: 'set_aside', error: 'DOC_INVALID' } });
+  });
+
+  it('owner-sync-status (A1): no row → starting; a row → status, status_at, last_ok_at, set_aside, generation; 2 statements', async () => {
+    const starting = await get('owner-sync-status');
+    expect(starting.data).toEqual({ status: 'starting' });
+    expect(starting.statements).toBe(2);
+    hub.deps.db.prepare("INSERT INTO owner_sync_state (k, generation, status, status_at, last_ok_at) VALUES (1, 3, 'offline', 100, 50)").run();
+    openShift(hub);
+    sale(hub, 'B1', 10_000);
+    store((await build(hub, sessionId(hub))).doc, 1, { push_error: 'HTTP_413' });
+    const s = await get('owner-sync-status');
+    expect(s.data).toEqual({ status: 'offline', status_at: 100, last_ok_at: 50, set_aside: 1, generation: 3 });
+    expect(s.statements).toBe(2);
+  });
+});

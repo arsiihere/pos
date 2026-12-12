@@ -33,7 +33,7 @@ describe('[07 §8 hub page, G-13] /admin/owner/', () => {
     m.render(<AdminOwnerApp api={createHubOwnerApi(opts(hub.fetchFn))} />);
     await flush(8);
     const back = m.container.querySelector<HTMLAnchorElement>('a.ov-back')!;
-    expect(back.getAttribute('href')).toBe('/admin/');
+    expect(back.getAttribute('href')).toBe('/admin');
     expect(back.textContent).toContain('Hub admin');
     expect(m.container.querySelector('[data-where="hub"]')).not.toBeNull();
     expect(m.container.querySelector('[data-sales]')?.textContent).toContain('Rs 207,640');
@@ -46,7 +46,7 @@ describe('[07 §8 hub page, G-13] /admin/owner/', () => {
     m.render(<AdminOwnerApp api={createHubOwnerApi(opts(hub.fetchFn))} />);
     await flush();
     expect(m.text()).toContain('You can’t see the owner view');
-    expect(m.container.querySelector('a.ov-back')?.getAttribute('href')).toBe('/admin/');
+    expect(m.container.querySelector('a.ov-back')?.getAttribute('href')).toBe('/admin');
     expect(hub.fetchFn).not.toHaveBeenCalled();
   });
 

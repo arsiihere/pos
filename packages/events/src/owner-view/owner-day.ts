@@ -134,7 +134,7 @@ export const OwnerDaySchemaV1 = obj({
         }),
       ),
     }),
-    waste: obj({ by_reason: record(ReasonCode, Int), by_item: record(IdKey, Int) }),
+    waste: obj({ by_reason: record(ReasonCode, Int), by_item: record(IdKey, Int), unvalued_count: Count.optional() }), // G-7
   }),
   live: obj({
     open_bills: z.array(obj({ kind: z.enum(['bill', 'no_bill']), ref: Ref, label: z.string(), opened_at: At, due_minor: Int })), // flagged at compose (C-9); A6

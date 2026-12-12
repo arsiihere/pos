@@ -119,9 +119,9 @@ interface WasteRow {
   reason_code: string;
 }
 
-/** A waste line's value: qty × the frozen µ-minor unit cost, half up; 0 when it froze none (cooked waste, owner G-7). */
-function wasteValue(w: WasteRow): number {
-  if (w.unit_cost_micro === null || !/^\d+$/.test(w.unit_cost_micro)) return 0;
+/** A waste line's value: qty × the frozen µ-minor unit cost, half up; null when it froze none (cooked waste, counted unvalued: G-7). */
+function wasteValue(w: WasteRow): number | null {
+  if (w.unit_cost_micro === null || !/^\d+$/.test(w.unit_cost_micro)) return null;
   const micro = BigInt(w.qty_stock_units) * BigInt(w.unit_cost_micro);
   return Number((micro + 500_000n) / 1_000_000n);
 }
@@ -138,8 +138,8 @@ interface SessionRow {
 
 const yieldNow = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
 
-/** Configured names (current config) + `staff_names` (read 13); keys that are not IdKeys never enter the doc. */
-function namesOf(config: BranchConfig, staff: ReadonlyArray<{ staff_id: string; display_name: string }>): OwnerDay['meta']['names'] {
+/** Configured names (current config; none without one) + `staff_names` (read 13); keys that are not IdKeys never enter the doc. */
+export function namesOf(config: BranchConfig | null, staff: ReadonlyArray<{ staff_id: string; display_name: string }>): OwnerDay['meta']['names'] {
   const map = (pairs: Iterable<readonly [string, string]>, key: RegExp = ID_KEY_PATTERN): Record<string, string> => {
     const out: Record<string, string> = Object.create(null) as Record<string, string>;
     for (const [k, v] of pairs) if (key.test(k) && k !== '__proto__') out[k] = v;
@@ -148,11 +148,11 @@ function namesOf(config: BranchConfig, staff: ReadonlyArray<{ staff_id: string; 
   return {
     staff: map(staff.map((s) => [s.staff_id, s.display_name] as const)),
     // G-5: a deal's name sits with the items' (ids never clash: both are config ULIDs)
-    items: map([...config.items.map((it) => [it.item_id, it.name] as const), ...(config.deals ?? []).map((d) => [d.deal_id, d.name] as const)]),
-    stock_items: map(config.stock_items.map((s) => [s.stock_item_id, s.name] as const)),
-    categories: map(config.categories.map((c) => [c.category_id, c.name] as const)),
-    tables: map(config.floors.flatMap((f) => f.tables).map((t) => [t.table_id, t.name] as const)),
-    discount_reasons: map(hubBilling(config).settings.discount_reasons.map((r) => [r.code, r.label] as const), DISCOUNT_CODE_PATTERN),
+    items: map(config === null ? [] : [...config.items.map((it) => [it.item_id, it.name] as const), ...(config.deals ?? []).map((d) => [d.deal_id, d.name] as const)]),
+    stock_items: map(config === null ? [] : config.stock_items.map((s) => [s.stock_item_id, s.name] as const)),
+    categories: map(config === null ? [] : config.categories.map((c) => [c.category_id, c.name] as const)),
+    tables: map(config === null ? [] : config.floors.flatMap((f) => f.tables).map((t) => [t.table_id, t.name] as const)),
+    discount_reasons: map(config === null ? [] : hubBilling(config).settings.discount_reasons.map((r) => [r.code, r.label] as const), DISCOUNT_CODE_PATTERN),
   };
 }
 

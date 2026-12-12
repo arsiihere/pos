@@ -3186,6 +3186,9 @@ export const en = {
   'printers.no_admins': 'No one here can set up printers',
   'printers.test_in_use': 'The printer is busy printing tickets. Try again in a moment.',
   // hub admin Fiscal shell (05 row H-2; the page body is task 31a's)
+  // 07 §8 (handoff strings-table): the /admin/owner/ page
+  'admin.nav_owner_view': 'Owner view',
+  'admin.owner.back': 'Hub admin',
   'fiscal.title': 'Fiscal',
   'fiscal.sign_in': 'Sign in to manage fiscal settings',
   'fiscal.no_admins': 'No one here can manage fiscal settings',
@@ -5982,10 +5985,8 @@ export const en = {
   'owner_view.all.order': 'Your branch order. Not ranked.',
   'owner_view.all.things': '{n} to look at',
   'owner_view.all.date': 'Fri 11 Dec · today',
-  'admin.owner.back': 'Hub admin',
   'admin.owner.no_perm': 'You can’t see the owner view',
   'admin.owner.no_perm_b': 'It needs the “View reports” permission. Ask the owner to add it to your role.',
-  'admin.nav_owner_view': 'Owner view',
   'admin.owner.sign_in': 'Sign in to see the owner view',
   'admin.owner.same': 'The owner sees these same figures on the owner app.',
   'owner_view.wd.0': 'Sunday',

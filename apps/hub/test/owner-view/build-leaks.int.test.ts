@@ -58,7 +58,7 @@ function lineDay(): { voided: { order_id: string; line: string; token: number };
   const gone = takeawayOrder(hub, { prefix: 'CG' });
   const handed = takeawayOrder(hub, { prefix: 'UH' });
   put(hub, [OI(voided.order_id, 'ItemVoided', { order_item_id: voided.line, units: 1, requester_staff_id: STAFF.cashier, approver_staff_id: STAFF.manager, reason_code: 'quality', note: 'VOID-NOTE-SECRET' })], STAFF.manager);
-  put(hub, [OI(comp.order_id, 'LineComped', { order_item_id: comp.line, units: 1, value_minor: 3_000, reason_code: 'quality', note: null, requester_staff_id: STAFF.manager, alert_id: null, approver_staff_id: null })], STAFF.manager);
+  put(hub, [OI(comp.order_id, 'LineComped', { order_item_id: comp.line, units: 1, value_minor: 3_000, reason_code: 'quality', comp_category: 'staff_meal', note: null, requester_staff_id: STAFF.manager, alert_id: null, approver_staff_id: null })], STAFF.manager);
   put(hub, [OI(gone.order_id, 'LineComped', { order_item_id: gone.line, units: 1, value_minor: 2_000, reason_code: 'quality', note: null, requester_staff_id: STAFF.manager, alert_id: null, approver_staff_id: null })], STAFF.manager);
   put(hub, [OI(gone.order_id, 'LineCompRemoved', { order_item_id: gone.line, units: 1, comp_minor: 2_000, reason_code: 'wrong_line', has_note: false, note_id: null, requester_staff_id: STAFF.manager, approver_staff_id: null, alert_id: null })], STAFF.manager);
   put(hub, [OI(handed.order_id, 'UnpaidHandoverApproved', { order_id: handed.order_id, alert_id: 'AL_UH', approved_by_staff_id: STAFF.manager, due_minor: 4_400 })], STAFF.cashier);
@@ -71,6 +71,13 @@ function lineDay(): { voided: { order_id: string; line: string; token: number };
         stream_id: 'waste:W1',
         event_type: 'WasteRecorded',
         payload: { waste_id: 'W1', business_day_id: day, business_date: today(hub).business_date, stage: 'raw', stock_item_id: 'SI_BEEF', stock_unit: 'g', unit_name: 'g', qty_num: 500, qty_den: 1, conv_num: 1, conv_den: 1, qty_stock_units: 500, reason: 'spoiled', note: 'WASTE-NOTE-SECRET', unit_cost_micro: '2500000', unit_cost_source: 'mwa' },
+      },
+      {
+        // G-7: cooked waste freezes no cost; it is counted, not valued
+        stream_type: 'inventory',
+        stream_id: 'waste:W2',
+        event_type: 'WasteRecorded',
+        payload: { waste_id: 'W2', business_day_id: day, business_date: today(hub).business_date, stage: 'cooked', stock_item_id: 'SI_KARAHI', stock_unit: 'piece', unit_name: 'piece', qty_num: 1, qty_den: 1, conv_num: 1, conv_den: 1, qty_stock_units: 1, reason: 'burnt', unit_cost_micro: null, unit_cost_source: null },
       },
     ],
     STAFF.manager,
@@ -109,6 +116,7 @@ describe('07 owner build: leakage, cash and waste (§3.4, §3.5, §7.1 reads 9, 
     // A5: comp = comps − removals
     expect(k.comp).toMatchObject({ value_minor: z.comps.value_minor - z.comps.removals.value_minor, count: 1, unattributed_minor: 0 });
     expect(k.comp.value_minor).toBe(3_000);
+    expect(k.comp.by_reason).toEqual({ staff_meal: 3_000 }); // v0.9.3: comp_category, not the payload reason
     expect(doc.sums.evidence.comp.map((e) => e.ref)).toEqual([`line:${l.kept}`]);
 
     // void: units × unit price (no refund given); one row though its order is on two bills; not after a print
@@ -121,7 +129,7 @@ describe('07 owner build: leakage, cash and waste (§3.4, §3.5, §7.1 reads 9, 
 
     // waste: 500 g at 2.5 minor / g (2 500 000 µ-minor)
     expect(k.waste).toMatchObject({ value_minor: 1_250, count: 1, by_reason: { spoiled: 1_250 } });
-    expect(doc.sums.waste).toEqual({ by_reason: { spoiled: 1_250 }, by_item: { SI_BEEF: 1_250 } });
+    expect(doc.sums.waste).toEqual({ by_reason: { spoiled: 1_250 }, by_item: { SI_BEEF: 1_250 }, unvalued_count: 1 });
 
     for (const kind of Object.keys(k) as Array<keyof typeof k>) {
       const leak = k[kind];

@@ -11,7 +11,7 @@ export function adminPage(ctx: {
   tenant_id: string;
   branch_id: string;
   branch_name: string;
-  links: { stock: boolean; kitchenScreens: boolean; printers: boolean; fiscal: boolean; foodCost: boolean };
+  links: { stock: boolean; kitchenScreens: boolean; printers: boolean; fiscal: boolean; foodCost: boolean; ownerView: boolean };
 }): string {
   return `${pageHead({ title: 'admin.title', theme: 'light' })}
 <body class="pos-root">
@@ -300,6 +300,8 @@ const MODULE_PAGES = [
   { name: 'printers', href: '/admin/printers/', icon: 'printer', key: 'admin.nav_printers', query: '/admin/queries/print-queue', permission: 'manage-devices' },
   { name: 'fiscal', href: '/admin/fiscal/', icon: 'lock', key: 'admin.nav_fiscal', query: null, permission: 'manage-fiscal-settings' },
   { name: 'foodCost', href: '/admin/food-cost/', icon: 'gauge', key: 'admin.nav_food_cost', query: null, permission: 'view-reports' },
+  // 07 §8 (A1): the Owner view page; its tile line is the owner sync status (§7.4)
+  { name: 'ownerView', href: '/admin/owner/', icon: 'chart', key: 'admin.nav_owner_view', query: '/admin/queries/owner-sync-status', permission: 'view-reports' },
 ];
 function modulePages() {
   return MODULE_PAGES.filter((p) => ctx.links[p.name] === true && can(p.permission));
@@ -342,6 +344,7 @@ function tileLine(name, data) {
         : data.warnings.length > 0 ? chip('warn', 'alert', plural('admin.kitchen_warnings', data.warnings.length)) : null;
       return { num: String(screens.length), small: pass === 1 ? t('admin.tile_kitchen_one') : t('admin.tile_kitchen', { pass }), chipNode };
     }
+    if (name === 'ownerView') return ownerSyncLine(data);
     const waiting = data.printers.reduce((sum, p) => sum + p.waiting, 0);
     const problem = data.printers.find((p) => p.status === 'paper_out' || p.status === 'offline');
     const chipNode = problem ? chip('danger', 'printer', t('admin.printer_problem', { name: problem.name, problem: t(problem.status === 'paper_out' ? 'admin.printer_paper_out' : 'admin.printer_offline') })) : null;
@@ -349,6 +352,58 @@ function tileLine(name, data) {
   } catch {
     return NO_LINE;
   }
+}
+// 07 §7.4 (A1): "Up to date · N min ago" (last_ok_at) / "Offline since …" (status_at) / "Key refused" / "Reset required" /
+// "Starting"; set-aside docs add the "N days not accepted" chip. Anything else → no line.
+const OWNER_SYNC_STATES = ['ok', 'offline', 'unauthorized', 'reset_required'];
+function ownerSyncLine(data) {
+  if (data.status === 'starting') return { num: null, small: t('admin.owner_sync.starting'), chipNode: null };
+  if (!OWNER_SYNC_STATES.includes(data.status) || typeof data.status_at !== 'number' || typeof data.set_aside !== 'number') return NO_LINE;
+  if (data.status === 'ok' && typeof data.last_ok_at !== 'number') return NO_LINE;
+  const small = data.status === 'ok' ? t('admin.owner_sync.ok', { n: Math.max(0, Math.floor((Date.now() - data.last_ok_at) / 60000)) })
+    : data.status === 'offline' ? t('admin.owner_sync.offline', { t: hhmm(data.status_at) })
+    : data.status === 'unauthorized' ? t('admin.owner_sync.unauthorized')
+    : t('admin.owner_sync.reset_required');
+  const chipNode = data.set_aside > 0 ? chip('warn', 'alert', t('admin.owner_sync.not_accepted', { n: data.set_aside })) : null;
+  return { num: null, small, chipNode };
+}
+// 07 §6.2, §8 (G-14): "Reset owner sync" for close-business-day, with a confirm. Off while the status says offline or a
+// refused key, with its reason; it re-enables on the next status read. The route takes no body.
+function ownerResetControl() {
+  const status = state.tiles.ownerView ? state.tiles.ownerView.status : null;
+  const reason = status === 'offline' ? 'admin.owner_sync.reset_off_net' : status === 'unauthorized' ? 'admin.owner_sync.reset_off_key' : null;
+  const box = node('section', 'pos-admin__section');
+  const press = button(t('admin.owner_sync.reset'), '', 'reload', ownerResetDialog);
+  press.name = 'owner_sync_reset';
+  press.disabled = reason !== null;
+  box.appendChild(press);
+  if (reason !== null) box.appendChild(node('p', 'caption', t(reason)));
+  return box;
+}
+function ownerResetDialog() {
+  dialog({
+    title: t('admin.owner_sync.confirm_t'),
+    body: t('admin.owner_sync.confirm_b'),
+    confirm: t('admin.owner_sync.confirm_go'),
+    danger: true,
+    icon: 'reload',
+    onConfirm: async () => {
+      const h = headers();
+      delete h['content-type'];
+      let res = null;
+      try {
+        res = await call('/admin/owner-sync/reset', { method: 'POST', headers: h });
+      } catch {
+        res = null;
+      }
+      const error = res && res.body && res.body.error;
+      if (error && error.code === 'ADMIN_SESSION_REQUIRED') return signIn();
+      if (res && res.status === 200) notice('ok', t('admin.owner_sync.done'));
+      else notice('danger', t('admin.owner_sync.failed'));
+      await loadTiles();
+      paint();
+    },
+  });
 }
 function lockoutCount() {
   const l = state.data.lockouts;
@@ -645,6 +700,7 @@ function home() {
     tile(p.href, p.icon, p.key, line.num, line.small, line.chipNode);
   }
   const parts = adminWarnings().concat([tiles]);
+  if (ctx.links.ownerView && can('close-business-day')) parts.push(ownerResetControl());
   // A phone has no side nav: the other jobs, the hub line and Sign out stay under the tiles.
   if (phone()) {
     const others = otherLinks('pos-btn pos-btn--block');

@@ -108,11 +108,11 @@ export interface OwnerAuditRow {
   after_print: boolean;
 }
 
-/** Read 11: one waste line of the session (not reversed), its value in minor units (0 when it froze no cost). */
+/** Read 11: one waste line of the session (not reversed), its value in minor units; null when it froze no cost (cooked, G-7). */
 export interface OwnerWasteRow {
   stock_item_id: string;
   reason_code: string;
-  value_minor: number;
+  value_minor: number | null;
   actor_id: string;
 }
 
@@ -264,7 +264,7 @@ function leaksOf(i: OwnerInputs) {
   const comp = leakOf(
     r.comps.value_minor - r.comps.removals.value_minor,
     compRows.length,
-    compRows.map((c) => att({ value_minor: c.amount_minor ?? c.value_minor ?? 0, requester_id: c.actor_staff_id, approver_id: c.approver_staff_id, reason_code: key(c.reason_code, REASON_CODE_PATTERN) }, (a) => ev(c.recorded_at, refOf('line', c.order_item_id), label.line(c.item_id, c.units), a))),
+    compRows.map((c) => att({ value_minor: c.amount_minor ?? c.value_minor ?? 0, requester_id: c.actor_staff_id, approver_id: c.approver_staff_id, reason_code: key(c.comp_category, REASON_CODE_PATTERN) }, (a) => ev(c.recorded_at, refOf('line', c.order_item_id), label.line(c.item_id, c.units), a))),
   );
 
   // reopen: the report's entries (05 patch)
@@ -322,10 +322,12 @@ function leaksOf(i: OwnerInputs) {
   const not_received = leakOf(r.not_received?.amount_minor ?? 0, r.not_received?.count ?? 0, nrRows);
 
   // waste: read 11's values, by reason (and stock item, in sums.waste)
+  // waste (G-7): raw lines carry their frozen-cost value; cooked lines (null) are counted in waste.unvalued_count only
+  const valued = valuedWaste(i.waste);
   const waste = leakOf(
-    i.waste.reduce((n, w) => n + w.value_minor, 0),
-    i.waste.length,
-    i.waste.map((w) => ({ value_minor: w.value_minor, requester_id: w.actor_id, approver_id: null, reason_code: key(w.reason_code, REASON_CODE_PATTERN), evidence: null })),
+    valued.reduce((n, w) => n + w.value_minor, 0),
+    valued.length,
+    valued.map((w) => ({ value_minor: w.value_minor, requester_id: w.actor_id, approver_id: null, reason_code: key(w.reason_code, REASON_CODE_PATTERN), evidence: null })),
   );
 
   const leaks = { discount: discount.leak, comp: comp.leak, reopen: reopen.leak, return: ret.leak, void: voidLeak, unpaid_handover: unpaid.leak, cash_short: cash_short.leak, not_received: not_received.leak, waste: waste.leak };
@@ -370,14 +372,17 @@ function shiftsOf(r: ReportDocInput): OwnerShift[] {
   );
 }
 
+const valuedWaste = (rows: readonly OwnerWasteRow[]) => rows.filter((w): w is OwnerWasteRow & { value_minor: number } => w.value_minor !== null);
+
 function wasteOf(rows: readonly OwnerWasteRow[]): OwnerDay['sums']['waste'] {
   const by_reason: Record<string, number> = {};
   const by_item: Record<string, number> = {};
-  for (const w of rows) {
+  for (const w of valuedWaste(rows)) {
     add(by_reason, key(w.reason_code, REASON_CODE_PATTERN), w.value_minor);
     add(by_item, key(w.stock_item_id), w.value_minor);
   }
-  return { by_reason, by_item };
+  const unvalued_count = rows.length - valuedWaste(rows).length;
+  return unvalued_count > 0 ? { by_reason, by_item, unvalued_count } : { by_reason, by_item };
 }
 
 /** §5.3 (A6, C-8): `live` of the open session: open bills by ref (bill:, else order:, else seating:) with a template label. */

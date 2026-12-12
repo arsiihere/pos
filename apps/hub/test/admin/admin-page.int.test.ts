@@ -10,7 +10,7 @@ import { createTestHub, pairDevice, seedDirectory, type TestHub } from '../helpe
 // 00 v1.3 M86: the hub admin page (00-S16 … S20, D01 … D03).
 // 00 v1.9.2 (Q-43): GET /admin links the 03b / 03c admin entries only when their build exists. Each test starts
 // with no such build (whatever the client has built), and #165 points the dirs at a stand-in build.
-const dist = vi.hoisted(() => ({ kitchen: '/nonexistent/admin-kitchen-screens/', printers: '/nonexistent/admin-printers/', fiscal: '/nonexistent/admin-fiscal/', foodCost: '/nonexistent/admin-food-cost/' }));
+const dist = vi.hoisted(() => ({ kitchen: '/nonexistent/admin-kitchen-screens/', printers: '/nonexistent/admin-printers/', fiscal: '/nonexistent/admin-fiscal/', foodCost: '/nonexistent/admin-food-cost/', ownerView: '/nonexistent/admin-owner/' }));
 vi.mock('../../src/lib/client-dist', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../src/lib/client-dist')>();
   return {
@@ -26,6 +26,9 @@ vi.mock('../../src/lib/client-dist', async (importOriginal) => {
     },
     get ADMIN_FOOD_COST_DIST_DIR() {
       return dist.foodCost;
+    },
+    get ADMIN_OWNER_DIST_DIR() {
+      return dist.ownerView;
     },
   };
 });
@@ -98,6 +101,14 @@ function fakeHub(): Hub & { fetch: (url: string, init?: unknown) => Promise<unkn
         if (answer) return Promise.resolve(answer());
         return Promise.resolve(jsonResponse(200, { data: data[url] }));
       }
+      if (url === '/admin/owner-sync/reset') {
+        // 07 §6.2: no body
+        expect(request?.method).toBe('POST');
+        expect(request?.headers?.['x-admin-session']).toBe('adm');
+        hub.sent.push({ url, body: {} });
+        const answer = hub.answers[url];
+        return Promise.resolve(answer ? answer() : jsonResponse(200, { data: { generation: 2 } }));
+      }
       if (url.startsWith('/admin/commands/')) {
         const body = JSON.parse(request!.body!) as Record<string, unknown>;
         hub.sent.push({ url, body });
@@ -137,7 +148,8 @@ describe('hub admin page (M86)', () => {
     const script = page.body.slice(page.body.indexOf('<script>'));
     const urls = new Set([...script.matchAll(/'(\/(?:admin|auth|queries|commands)[a-z/_-]*)/g)].map((m) => m[1]));
     // 00 v1.9.2 (Q-43): plus 03b's kds-config and 03c's print-queue for the two home tiles, and the two pages' links
-    expect([...urls].sort()).toEqual(['/admin/approve', '/admin/auth', '/admin/auth/logout', '/admin/commands/', '/admin/fiscal/', '/admin/food-cost/', '/admin/kitchen-screens/', '/admin/login-roster', '/admin/printers/', '/admin/queries/devices', '/admin/queries/kds-config', '/admin/queries/lockouts', '/admin/queries/print-queue', '/admin/queries/sessions', '/admin/queries/staff', '/admin/queries/stations', '/admin/recovery-link', '/admin/stock/'].sort());
+    // 07 §8: plus the Owner view page, its owner-sync-status tile and the Reset owner sync route
+    expect([...urls].sort()).toEqual(['/admin/approve', '/admin/auth', '/admin/auth/logout', '/admin/commands/', '/admin/fiscal/', '/admin/food-cost/', '/admin/kitchen-screens/', '/admin/login-roster', '/admin/owner-sync/reset', '/admin/owner/', '/admin/printers/', '/admin/queries/devices', '/admin/queries/kds-config', '/admin/queries/lockouts', '/admin/queries/owner-sync-status', '/admin/queries/print-queue', '/admin/queries/sessions', '/admin/queries/staff', '/admin/queries/stations', '/admin/recovery-link', '/admin/stock/'].sort());
     expect([...script.matchAll(/command\('([a-z-]+)'/g)].map((m) => m[1]).sort()).toEqual(['clear-pin-lockout', 'force-logout-session', 'revoke-device']);
   });
 
@@ -400,6 +412,7 @@ describe('hub admin page: kitchen screens and printers entries (00 v1.9.2 §8.2,
     dist.printers = '/nonexistent/admin-printers/';
     dist.fiscal = '/nonexistent/admin-fiscal/';
     dist.foodCost = '/nonexistent/admin-food-cost/';
+    dist.ownerView = '/nonexistent/admin-owner/';
   });
   function build(): string {
     const dir = mkdtempSync(join(tmpdir(), 'admin-entry-'));
@@ -528,6 +541,84 @@ describe('hub admin page: kitchen screens and printers entries (00 v1.9.2 §8.2,
     dist.fiscal = '/nonexistent/admin-fiscal/';
     const none = await runPage(await html(), { store: STORE, session: withPerm({ 'manage-fiscal-settings': true }), fetch: fakeHub().fetch });
     expect(textOf(none.screen)).not.toContain(EN['admin.nav_fiscal']);
+  });
+
+  it('[07 §8, §7.4; T28] /admin/owner/ shows with view-reports and a build; its tile reads owner-sync-status once and says each state; a malformed reply → no line', async () => {
+    dist.ownerView = build();
+    const source = await html();
+    const withPerm = (perms: Record<string, boolean>) => ({ ...SESSION, admin_permissions: JSON.stringify(perms) });
+    const status = async (data: unknown, perms: Record<string, boolean> = { 'view-reports': true }) => {
+      const hub = fakeHub();
+      hub.answers['/admin/queries/owner-sync-status'] = () => jsonResponse(200, { data });
+      const page = await runPage(source, { store: STORE, session: withPerm(perms), fetch: hub.fetch });
+      return { page, hub, tile: tileOf(page, '/admin/owner/') };
+    };
+    const ok = await status({ status: 'ok', status_at: NOW - 3_600_000, last_ok_at: NOW - 120_000, set_aside: 0, generation: 2 });
+    expect(EN['admin.nav_owner_view']).toBe('Owner view');
+    expect(page_nav(ok.page)).toEqual([EN['admin.nav_owner_view']]);
+    expect(ok.hub.queried.filter((u) => u === '/admin/queries/owner-sync-status')).toHaveLength(1);
+    expect(textOf(ok.tile!)).toContain(EN['admin.owner_sync.ok'].replace('{n}', '2'));
+    const time = (ts: number) => { const d = new Date(ts); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+    const offline = await status({ status: 'offline', status_at: NOW - 600_000, last_ok_at: NOW - 900_000, set_aside: 0, generation: 2 });
+    expect(textOf(offline.tile!)).toContain(EN['admin.owner_sync.offline'].replace('{t}', time(NOW - 600_000)));
+    expect(textOf((await status({ status: 'unauthorized', status_at: NOW, last_ok_at: null, set_aside: 0, generation: 2 })).tile!)).toContain(EN['admin.owner_sync.unauthorized']);
+    expect(textOf((await status({ status: 'reset_required', status_at: NOW, last_ok_at: NOW, set_aside: 0, generation: 2 })).tile!)).toContain(EN['admin.owner_sync.reset_required']);
+    expect(textOf((await status({ status: 'ok', status_at: NOW, last_ok_at: NOW, set_aside: 3, generation: 2 })).tile!)).toContain(EN['admin.owner_sync.not_accepted'].replace('{n}', '3'));
+    expect(textOf((await status({ status: 'starting' })).tile!)).toContain(EN['admin.owner_sync.starting']);
+    // a malformed 200 → the tile without a status line
+    const odd = await status({ status: 'ok' });
+    expect(odd.page.findAll((el) => el.className === 'pos-tile__num' || el.tagName === 'small' || el.className === 'pos-tile__foot', odd.tile!)).toHaveLength(0);
+    const odder = await status({ status: 'weird', status_at: NOW, last_ok_at: NOW, set_aside: 0, generation: 1 });
+    expect(odder.page.findAll((el) => el.tagName === 'small' || el.className === 'pos-tile__foot', odder.tile!)).toHaveLength(0);
+    // no view-reports → no item, no tile, no read
+    const none = await status({ status: 'ok', status_at: NOW, last_ok_at: NOW, set_aside: 0, generation: 1 }, { 'manage-devices': true });
+    expect(none.tile).toBeUndefined();
+    expect(none.hub.queried.filter((u) => u.includes('owner-sync-status'))).toEqual([]);
+    // no build → hidden
+    dist.ownerView = '/nonexistent/admin-owner/';
+    const plain = await runPage(await html(), { store: STORE, session: withPerm({ 'view-reports': true }), fetch: fakeHub().fetch });
+    expect(textOf(plain.screen)).not.toContain(EN['admin.nav_owner_view']);
+    function page_nav(page: PageSandbox): string[] {
+      return page.findAll((el) => el.tagName === 'a' && el.className === 'pos-sidenav__item' && el.href === '/admin/owner/', sideNav(page)).map((el) => textOf(el));
+    }
+  });
+
+  it('[07 §6.2, §8 G-14; T26] Reset owner sync: close-business-day only; confirm → POST /admin/owner-sync/reset; offline / unauthorized → disabled with its reason; 503 → "nothing changed"', async () => {
+    dist.ownerView = build();
+    const source = await html();
+    const perms = { 'view-reports': true, 'close-business-day': true };
+    const run = async (data: unknown, p: Record<string, boolean> = perms) => {
+      const hub = fakeHub();
+      hub.answers['/admin/queries/owner-sync-status'] = () => jsonResponse(200, { data });
+      const page = await runPage(source, { store: STORE, session: { ...SESSION, admin_permissions: JSON.stringify(p) }, fetch: hub.fetch });
+      return { page, hub, reset: page.find('owner_sync_reset') };
+    };
+    const okData = { status: 'reset_required', status_at: NOW, last_ok_at: NOW, set_aside: 0, generation: 1 };
+    // without close-business-day: no button
+    expect((await run(okData, { 'view-reports': true })).reset).toBeUndefined();
+    // offline / unauthorized → disabled with the reason
+    const off = await run({ ...okData, status: 'offline' });
+    expect(off.reset!.disabled).toBe(true);
+    expect(all(off.page)).toContain(EN['admin.owner_sync.reset_off_net']);
+    const key = await run({ ...okData, status: 'unauthorized' });
+    expect(key.reset!.disabled).toBe(true);
+    expect(all(key.page)).toContain(EN['admin.owner_sync.reset_off_key']);
+    // confirm → the route, then "done"
+    const r = await run(okData);
+    expect(r.reset!.disabled).toBe(false);
+    expect(textOf(r.reset!)).toContain(EN['admin.owner_sync.reset']);
+    await r.page.click(r.reset!);
+    expect(all(r.page)).toContain(EN['admin.owner_sync.confirm_t']);
+    expect(r.hub.sent).toHaveLength(0);
+    await r.page.click(r.page.find('dialog_confirm', r.page.body)!);
+    expect(r.hub.sent.map((x) => x.url)).toEqual(['/admin/owner-sync/reset']);
+    expect(all(r.page)).toContain(EN['admin.owner_sync.done']);
+    // 503 → nothing changed
+    const down = await run(okData);
+    down.hub.answers['/admin/owner-sync/reset'] = () => jsonResponse(503, { error: { code: 'SERVICE_UNAVAILABLE', details: { service: 'owner_sync' } } });
+    await down.page.click(down.reset!);
+    await down.page.click(down.page.find('dialog_confirm', down.page.body)!);
+    expect(all(down.page)).toContain(EN['admin.owner_sync.failed']);
   });
 
   it('[08c #35] [00 row H-1] /admin/food-cost/ shows in the side-nav and on home only with view-reports true and a build; false or a missing key (a sign-in before q2) is hidden', async () => {

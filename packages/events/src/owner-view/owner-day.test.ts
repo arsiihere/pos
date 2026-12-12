@@ -88,6 +88,14 @@ describe('[07 §5.3] OwnerDaySchemaV1', () => {
     expect(parse({ ...doc, meta: { ...doc.meta, business_date: '11-12-2026' } }).success).toBe(false);
   });
 
+  it('[v0.9.3 G-7] waste.unvalued_count is optional, a count (whole, not negative)', () => {
+    const doc = ownerDayFixture();
+    const w = (u: unknown) => ({ ...doc, sums: { ...doc.sums, waste: { ...doc.sums.waste, unvalued_count: u } } });
+    expect(parse(doc).success).toBe(true);
+    expect(parse(w(3)).success).toBe(true);
+    for (const bad of [-1, 1.5, '2']) expect(parse(w(bad)).success, String(bad)).toBe(false);
+  });
+
   it('[v0.9.2 A2, A3, A6, G-11; T30 schema part] utc_offset_ms; after_print on void only; open-bill ref + due_minor; fiscal.acked', () => {
     const doc = ownerDayFixture();
     const meta: Record<string, unknown> = { ...doc.meta };
