@@ -1,0 +1,154 @@
+import { cloudComposeNow, composeOwnerView, mergeOwnerDays, type OwnerDay, type OwnerNames, type OwnerSyncFacts } from '@pos/domain';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { pgCounter } from '../helpers/pg-counter';
+import { owner, restaurantFixture, type RestaurantFixture } from '../helpers/restaurant';
+import { ROUTE_CASES } from '../helpers/route-cases';
+import { createTestCloud, type TestCloud } from '../helpers/test-cloud';
+import { clearOwnerView, doc, setSync, store } from './reads-helpers';
+
+// 07 v0.9.3 §6.3, G-8, N-4, T19, T20, T21: GET /v1/admin/owner-view/home — the doc, the previous visible closed session's
+// doc and both weekdays' baseline docs in one statement, the sync facts + currency in the second; compose at the cloud's
+// hub-clock now (last_hub_time + (cloud now − last_push_at)), minor_per_unit from the tenant currency.
+
+let cloud: TestCloud;
+let f: RestaurantFixture;
+let counter: ReturnType<typeof pgCounter>;
+let A: string;
+const T = 1_761_000_000_000; // the fixture clock (its owner tokens are valid around it)
+const HUB = T - 10_000_000; // the hub clock at its last push (behind the cloud)
+const EMPTY: OwnerNames = { staff: {}, items: {}, stock_items: {}, categories: {}, tables: {}, discount_reasons: {} };
+
+beforeAll(async () => {
+  cloud = await createTestCloud({ testHooks: { handlerStart: () => counter.reset() } });
+  counter = pgCounter(cloud.pool);
+  f = await restaurantFixture(cloud);
+  A = f.branches[0];
+});
+afterAll(async () => {
+  await cloud.close();
+});
+beforeEach(async () => {
+  await clearOwnerView(cloud);
+  await cloud.pool.query(`UPDATE tenants SET currency_code = 'PKR' WHERE tenant_id = $1`, [f.tenantId]);
+  cloud.clock.set(T + 30_000);
+});
+
+const home = (q: string, token = f.token) =>
+  cloud.app.inject({ method: 'GET', url: `/v1/admin/owner-view/home?${q}`, headers: { authorization: `Bearer ${token}` } });
+
+const FRIDAYS = ['2026-11-06', '2026-11-13', '2026-11-20', '2026-11-27', '2026-12-04'];
+const THURSDAYS = ['2026-11-12', '2026-11-19', '2026-11-26', '2026-12-03'];
+const shortShift = (d: OwnerDay) => {
+  d.sums.cash.shifts = [
+    { shift_id: 'SH1', staff_id: 'ST1', opened_at: null, closed_at: null, expected_minor: 160_000, counted_minor: 100_000, variance_minor: -60_000, state: 'signed', reason_code: null, not_received_minor: 0 },
+  ];
+};
+
+/** Fridays and Thursdays of history, the previous closed session (Thu 12-10) and the target (Fri 12-11). */
+async function seedWeek(target?: OwnerDay): Promise<{ target: OwnerDay; prev: OwnerDay; others: OwnerDay[] }> {
+  const others = [...FRIDAYS, ...THURSDAYS].map((date, i) => doc(A, { date, hours: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10_000 + i * 1_000, 20_000] }));
+  const prev = doc(A, { date: '2026-12-10' });
+  const t = target ?? doc(A, { date: '2026-12-11' }, shortShift);
+  for (const d of [...others, prev, t]) await store(cloud, f.tenantId, d);
+  return { target: t, prev, others: [...others, prev] };
+}
+
+async function facts(sync: { last_push_at: number; last_hub_time: number; open_business_day_id?: string | null; open_as_of?: number | null }): Promise<OwnerSyncFacts> {
+  await setSync(cloud, f.tenantId, A, sync);
+  const seen = await cloud.pool.query<{ hub_last_seen_at: string | null }>(`SELECT hub_last_seen_at FROM branches WHERE tenant_id = $1 AND branch_id = $2`, [f.tenantId, A]);
+  const raw = seen.rows[0]!.hub_last_seen_at;
+  return {
+    cloud_now: cloud.clock.branchNow(),
+    last_push_at: sync.last_push_at,
+    last_hub_time: sync.last_hub_time,
+    open_business_day_id: sync.open_business_day_id ?? null,
+    open_as_of: sync.open_as_of ?? null,
+    hub_last_seen_at: raw === null ? null : Number(raw),
+  };
+}
+
+const json = (v: unknown) => JSON.parse(JSON.stringify(v)) as unknown;
+
+describe('[07 §6.3] GET /v1/admin/owner-view/home', () => {
+  it('[T20] equals compose on the same docs, names, now and earlier_hub; 2 statements; previous closed session (G-8)', async () => {
+    const { target, prev, others } = await seedWeek();
+    const sync = await facts({ last_push_at: T, last_hub_time: HUB });
+    const response = await home(`branch_id=${A}&business_day_id=${target.meta.business_day_id}`);
+    expect(response.statusCode).toBe(200);
+    expect(counter.count).toBe(2);
+    const now = cloudComposeNow(HUB, T, T + 30_000);
+    const expected = composeOwnerView(mergeOwnerDays([target]), others, EMPTY, now, { earlier_hub: [], minor_per_unit: 100, sync, previous_closed: prev }).home;
+    expect(response.json()).toEqual({ data: json(expected) });
+    expect(response.json().data.now).toBe(HUB + 30_000); // N-4: hub-clock now
+    expect(response.json().data.baseline.dates).toEqual(FRIDAYS.slice(1)); // A7: the newest 4 Fridays
+    expect(response.json().data.rules.rows.map((r: { id: string }) => r.id)).toContain('E1'); // Rs 600 short (PKR)
+  });
+
+  it('without business_day_id: the newest visible session', async () => {
+    const { target } = await seedWeek();
+    await facts({ last_push_at: T, last_hub_time: HUB });
+    const response = await home(`branch_id=${A}`);
+    expect(response.json().data.sessions.map((s: { business_day_id: string }) => s.business_day_id)).toEqual([target.meta.business_day_id]);
+  });
+
+  it('minor_per_unit comes from the tenant currency (KWD: 1000 minor per unit, so a 60-unit short does not fire E1)', async () => {
+    const { target, prev, others } = await seedWeek();
+    await cloud.pool.query(`UPDATE tenants SET currency_code = 'KWD' WHERE tenant_id = $1`, [f.tenantId]);
+    const sync = await facts({ last_push_at: T, last_hub_time: HUB });
+    const response = await home(`branch_id=${A}&business_day_id=${target.meta.business_day_id}`);
+    const expected = composeOwnerView(mergeOwnerDays([target]), others, EMPTY, HUB + 30_000, { earlier_hub: [], minor_per_unit: 1_000, sync, previous_closed: prev }).home;
+    expect(response.json()).toEqual({ data: json(expected) });
+    expect(response.json().data.rules.rows.map((r: { id: string }) => r.id)).not.toContain('E1');
+  });
+
+  it('[T20 E15′] an open session whose hub stopped pushing is Not live; the live section is composed at hub-clock now', async () => {
+    const open = doc(A, { date: '2026-12-11', closed: false, opened_at: HUB - 3_600_000 }, (d) => {
+      d.live!.open_bills = [{ kind: 'bill', ref: 'bill:B1', label: 'T4', opened_at: HUB - 50 * 60_000, due_minor: 4_500 }];
+    });
+    const { prev, others } = await seedWeek(open);
+    cloud.clock.set(T + 10 * 60_000); // 10 min since the last push
+    const sync = await facts({ last_push_at: T, last_hub_time: HUB, open_business_day_id: open.meta.business_day_id, open_as_of: HUB });
+    const response = await home(`branch_id=${A}`);
+    const expected = composeOwnerView(mergeOwnerDays([open]), others, EMPTY, HUB + 10 * 60_000, { earlier_hub: [], minor_per_unit: 100, sync, previous_closed: prev }).home;
+    expect(response.json()).toEqual({ data: json(expected) });
+    expect(response.json().data.open).toBe(true);
+    expect(response.json().data.not_live).not.toBeNull();
+    expect(response.json().data.open_bills[0].minutes).toBe(60); // 50 min at the push + 10 min since
+  });
+
+  it('[T21] an earlier-hub open session is shown without live and labelled; a hidden session is 404', async () => {
+    const lost = doc(A, { date: '2026-12-09', id: 'LOST', closed: false }, (d) => {
+      d.live!.open_bills = [{ kind: 'bill', ref: 'bill:B1', label: 'T4', opened_at: HUB, due_minor: 4_500 }];
+    });
+    await store(cloud, f.tenantId, lost, 1);
+    await store(cloud, f.tenantId, doc(A, { date: '2026-12-08', id: 'OLD8' }), 1);
+    await store(cloud, f.tenantId, doc(A, { date: '2026-12-08', id: 'NEW8', seq: 3 }), 2);
+    await store(cloud, f.tenantId, doc(A, { date: '2026-12-10', id: 'NEW10', seq: 4 }), 2);
+    await facts({ last_push_at: T, last_hub_time: HUB });
+    const data = (await home(`branch_id=${A}&business_day_id=LOST`)).json().data;
+    expect(data.earlier_hub).toEqual(['LOST']);
+    expect(data.not_closed_earlier_hub).toEqual(['LOST']);
+    expect(data.open).toBe(false);
+    expect(data.open_now).toBeNull();
+    expect(data.open_bills).toEqual([]);
+    const hidden = await home(`branch_id=${A}&business_day_id=OLD8`);
+    expect(hidden.statusCode).toBe(404);
+    expect(hidden.json().error.code).toBe('BUSINESS_DAY_NOT_FOUND');
+  });
+
+  it('404 BUSINESS_DAY_NOT_FOUND for an unknown id and for a branch with no doc yet', async () => {
+    await seedWeek();
+    expect((await home(`branch_id=${A}&business_day_id=NOPE`)).json().error.code).toBe('BUSINESS_DAY_NOT_FOUND');
+    const empty = await home(`branch_id=${f.branches[1]}`);
+    expect(empty.statusCode).toBe(404);
+    expect(empty.json().error).toMatchObject({ code: 'BUSINESS_DAY_NOT_FOUND', details: { business_day_id: null } });
+  });
+
+  it('[T19] a branch the owner may not see → 404 BRANCH_NOT_FOUND before any statement', async () => {
+    const response = await home(`branch_id=${f.branches[1]}`, f.tokenFor([A]));
+    expect(response.json().error.code).toBe('BRANCH_NOT_FOUND');
+    expect(counter.count).toBe(0);
+    expect((await cloud.app.inject({ method: 'GET', url: '/v1/admin/owner-view/home', ...owner(f) })).statusCode).toBe(400);
+    expect(Object.keys(ROUTE_CASES)).toContain('GET /v1/admin/owner-view/home');
+  });
+});

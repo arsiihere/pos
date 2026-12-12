@@ -1,4 +1,13 @@
-import { DomainError } from '@pos/domain';
+import {
+  cloudComposeNow,
+  composeOwnerView,
+  currencyExponent,
+  DomainError,
+  mergeOwnerDays,
+  type OwnerDayAnyVersion,
+  type OwnerNames,
+  type OwnerSyncFacts,
+} from '@pos/domain';
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import type pg from 'pg';
@@ -13,6 +22,11 @@ import { visibleOwnerDaysSql } from './visibility.js';
 // visibility rule (§5.4, R3-M-7) in its own statement and composes with the same pure functions as the hub (R5).
 //
 // `days`  1. the newest 62 visible sessions (doc fields, earlier_hub)
+// `home`  1. the session (or the newest), the previous visible closed session (G-8) and the pool both weekdays'
+//            baselines are picked from, one statement   2. the branch's sync facts + hub_last_seen_at + currency
+//
+// Names: the docs' own (compose unions them, newest wins); the cloud adds no config names (no extra statement).
+// `now` (N-4): last_hub_time + (cloud now − last_push_at), hub-clock time as on the hub.
 
 export const OWNER_DAYS_LIMIT = 62; // §6.3, as the hub's owner-days
 
@@ -24,6 +38,10 @@ export interface OwnerReadDeps {
 
 const BranchId = z.string().min(1);
 const DaysQuery = z.object({ branch_id: BranchId });
+const HomeQuery = z.object({ branch_id: BranchId, business_day_id: z.string().min(1).optional() });
+/** §3.6 OQ-4: compose picks ≤ 4 earlier same-weekday dates per date. */
+const BASELINE_DATES = 4;
+const NO_NAMES: OwnerNames = Object.freeze({ staff: {}, items: {}, stock_items: {}, categories: {}, tables: {}, discount_reasons: {} });
 
 function tenantOf(tenant: TenantContext | undefined): TenantContext {
   if (tenant === undefined) throw new DomainError('JWT_INVALID');
@@ -54,10 +72,114 @@ export async function ownerDays(deps: OwnerReadDeps, tenant: TenantContext, bran
   return { branch_id: branchId, sessions };
 }
 
+// ---- shared: statement 2 of home / sales / leaks (one branch) and branches (every allowed branch) -----------------------
+
+/** The sync facts (E15′, N-4), hub_last_seen_at and the tenant currency, one row per allowed branch, by name. */
+export function OWNER_SYNC_SQL(oneBranch: boolean): string {
+  return `
+SELECT b.branch_id, b.hub_last_seen_at::float8 AS hub_last_seen_at, t.currency_code, s.last_push_at::float8 AS last_push_at,
+       s.last_hub_time::float8 AS last_hub_time, s.open_business_day_id, s.open_as_of::float8 AS open_as_of
+  FROM branches b
+  JOIN tenants t ON t.tenant_id = b.tenant_id
+  LEFT JOIN branch_owner_sync s ON s.tenant_id = b.tenant_id AND s.branch_id = b.branch_id
+ WHERE b.tenant_id = $1 AND b.branch_id = ANY($2)${oneBranch ? ' AND b.branch_id = $3' : ''}
+ ORDER BY b.name, b.branch_id`;
+}
+
+export interface SyncRow {
+  branch_id: string;
+  hub_last_seen_at: number | null;
+  currency_code: string;
+  last_push_at: number | null;
+  last_hub_time: number | null;
+  open_business_day_id: string | null;
+  open_as_of: number | null;
+}
+
+/** The compose inputs a sync row gives: N-4 `now`, E15′ facts, minor_per_unit (the branch currency's 10^exponent). */
+export function composeContext(row: SyncRow | undefined, cloudNow: number): { now: number; sync: OwnerSyncFacts | null; minor_per_unit: number } {
+  let exponent = 2;
+  try {
+    if (row !== undefined) exponent = currencyExponent(row.currency_code);
+  } catch {
+    // an unknown code keeps the default, as the hub does
+  }
+  if (row === undefined) return { now: cloudNow, sync: null, minor_per_unit: 10 ** exponent };
+  const now = row.last_hub_time !== null && row.last_push_at !== null ? cloudComposeNow(row.last_hub_time, row.last_push_at, cloudNow) : cloudNow;
+  return {
+    now,
+    minor_per_unit: 10 ** exponent,
+    sync: {
+      cloud_now: cloudNow,
+      last_push_at: row.last_push_at,
+      last_hub_time: row.last_hub_time,
+      open_business_day_id: row.open_business_day_id,
+      open_as_of: row.open_as_of,
+      hub_last_seen_at: row.hub_last_seen_at,
+    },
+  };
+}
+
+interface DocRow {
+  role: 'target' | 'prev' | 'pool';
+  business_day_id: string;
+  doc: OwnerDayAnyVersion;
+  earlier_hub: boolean;
+}
+
+const earlierOf = (rows: readonly DocRow[]): string[] => [...new Set(rows.filter((r) => r.earlier_hub).map((r) => r.business_day_id))];
+
+// ---- home -----------------------------------------------------------------------------------------------------------------
+
+/**
+ * `home` statement 1 (G-8): `target` (the session, or the newest visible), `prev` (the previous visible closed session),
+ * `pool` (visible docs on the ≤ 5 newest dates before the later of the two dates, per weekday of the two), as the hub's
+ * owner-home. Order across generations is (business_date, open_seq).
+ */
+export const OWNER_HOME_SQL = `
+WITH v AS MATERIALIZED ${visibleOwnerDaysSql('$3')},
+  t AS (SELECT * FROM v WHERE ($4::text IS NULL OR business_day_id = $4) ORDER BY business_date DESC, open_seq DESC LIMIT 1),
+  p AS (SELECT v.* FROM v, t WHERE (v.doc #>> '{meta,closed}')::boolean AND (v.business_date, v.open_seq) < (t.business_date, t.open_seq)
+         ORDER BY v.business_date DESC, v.open_seq DESC LIMIT 1),
+  d AS (SELECT business_date FROM t UNION SELECT business_date FROM p),
+  ranked AS (SELECT v.business_day_id,
+                    DENSE_RANK() OVER (PARTITION BY extract(dow FROM v.business_date::date) ORDER BY v.business_date DESC) AS r
+               FROM v
+              WHERE v.business_date < (SELECT MAX(business_date) FROM d)
+                AND extract(dow FROM v.business_date::date) IN (SELECT extract(dow FROM business_date::date) FROM d))
+SELECT 'target' AS role, t.business_day_id, t.doc, t.earlier_hub FROM t
+UNION ALL
+SELECT 'prev', p.business_day_id, p.doc, p.earlier_hub FROM p
+UNION ALL
+SELECT 'pool', v.business_day_id, v.doc, v.earlier_hub FROM ranked r JOIN v ON v.business_day_id = r.business_day_id
+ WHERE r.r <= ${BASELINE_DATES + 1}`;
+
+export async function ownerHome(deps: OwnerReadDeps, tenant: TenantContext, branchId: string, id: string | undefined): Promise<unknown> {
+  assertBranchAllowed(tenant, branchId); // C2, before any statement (T19)
+  const repo = new TenantScopedRepository(tenant, deps.pool);
+  const rows = await repo.query<DocRow>(OWNER_HOME_SQL, [branchId, id ?? null]);
+  const target = rows.find((r) => r.role === 'target');
+  if (target === undefined) throw new DomainError('BUSINESS_DAY_NOT_FOUND', { business_day_id: id ?? null });
+  const [sync] = await repo.query<SyncRow>(OWNER_SYNC_SQL(true), [branchId]);
+  const ctx = composeContext(sync, deps.clock.branchNow());
+  const prev = rows.find((r) => r.role === 'prev')?.doc ?? null;
+  const pool = rows.filter((r) => r.role === 'pool').map((r) => r.doc);
+  return composeOwnerView(mergeOwnerDays([target.doc]), pool, NO_NAMES, ctx.now, {
+    earlier_hub: earlierOf(rows),
+    minor_per_unit: ctx.minor_per_unit,
+    sync: ctx.sync,
+    previous_closed: prev,
+  }).home;
+}
+
 export function registerOwnerViewReads(app: FastifyInstance, deps: OwnerReadDeps): void {
   const routes = app.withTypeProvider<ZodTypeProvider>();
   routes.get('/v1/admin/owner-view/days', { config: { tenantScope: 'jwt' }, schema: { querystring: DaysQuery } }, async (request) => {
     deps.testHooks?.handlerStart?.('GET /v1/admin/owner-view/days');
     return { data: await ownerDays(deps, tenantOf(request.tenant), request.query.branch_id) };
+  });
+  routes.get('/v1/admin/owner-view/home', { config: { tenantScope: 'jwt' }, schema: { querystring: HomeQuery } }, async (request) => {
+    deps.testHooks?.handlerStart?.('GET /v1/admin/owner-view/home');
+    return { data: await ownerHome(deps, tenantOf(request.tenant), request.query.branch_id, request.query.business_day_id) };
   });
 }
