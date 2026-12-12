@@ -281,8 +281,10 @@ async function walk(page: Page, lang: Lang, portrait: boolean, found: Found[], t
   await ui.openTable(page, 'T1', floorOf('T1'));
   await look('table sheet · comp waiting');
   // the sheet names the waiting comp at its top (02a DN-22 "a void / comp waits", as the void's card: QA25T-9), in view
-  const waiting = ui.sheet(page).locator('[data-approval]').filter({ hasText: tr(lang, 'dn.ap.comp', { units: '1', item: 'Raita' }) });
-  if (await waiting.count() === 0) fails.push('QA25T-9: no comp waiting card on T1');
+  // (a build without the key fails here as a finding, not a crash, so the walk still reports every other fault)
+  const compText = ((): string | null => { try { return tr(lang, 'dn.ap.comp', { units: '1', item: 'Raita' }); } catch { return null; } })();
+  const waiting = ui.sheet(page).locator('[data-approval]').filter({ hasText: compText ?? 'dn.ap.comp' });
+  if (compText === null || await waiting.count() === 0) fails.push('QA25T-9: no comp waiting card on T1');
   else {
     const why = await waiting.first().evaluate((w) => {
       const r = w.getBoundingClientRect();
