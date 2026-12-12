@@ -8,6 +8,7 @@ import { fill } from '../../i18n/en';
 import { ALERT_CONSTANTS } from '@pos/domain';
 import { createAnswerSender } from '../alerts/answer';
 import { AnswerSheet, NoticeSheet, type Toast } from '../alerts/AnswerSheet';
+import { requestStack } from '../alerts/request-stack';
 import { Banners } from '../alerts/Banner';
 import { BindingHeader } from '../alerts/BindingHeader';
 import { BillScreen, billRefOfSearch } from '../billing/BillScreen';
@@ -1788,6 +1789,10 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
   // its bill is still to pay on the desk
   const stripRows = deskStrip ? deskStripRows(snap.rows, deskPay) : [];
   const cardInFlow = !deskStrip && phoneCardInFlow(phone, device.type, path);
+  // ⚠️ 01d v1.3.38 QA25-3: every open request the signed-in person can act on here (`answerableRow`, the one answer
+  // rule) keeps a place in ONE stack card — newest on top, "+{n} waiting" — read from the open rows, so it never hides
+  // after 6 s and a newer one never replaces an older one; none on the phone's request lists (they list them)
+  const requestRows = deskStrip || me === null ? [] : phoneBannerRows(requestStack(snap.rows, (r) => answerableRow(r.alert_id) !== null), path, phone || device.type === 'phone');
   const banners = deskStrip ? (
     <DeskAlertStrip rows={stripRows} nowMs={nowMs} noApprover={noApprover} onOpen={(r) => tap(r, 'banner')} />
   ) : // ⚠️ 01d v1.3.11 §8.1 B01 (QA-R4 UX-8): none while the Switch user name tiles are open (never over the names)
@@ -1796,10 +1801,10 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     // ⚠️ 05 v1.0.55 QA5-13 (R5-13, R4-19): no floating card over ANY phone screen of the manager's / money side — day
     // close, the trail, Today so far, the lists, My shift, the bills — those screens list or count every alert
     // themselves (it still sounds, the badge counts it); a waiter's call cards on the table / order screens stay (01d)
-    me !== null && opened === null && !switching && !((phone || device.type === 'phone') && PHONE_NO_FLOAT.has(path) && phoneBannerRows(freshBanners, path, true).length === 0) ? (
+    me !== null && opened === null && !switching && !((phone || device.type === 'phone') && PHONE_NO_FLOAT.has(path) && phoneBannerRows(freshBanners, path, true).length === 0 && requestRows.length === 0) ? (
       // ⚠️ 01d v1.3.29 #134 (QA18-1): a phone — by its size or its device (Imran's phone in a wide window) — shows one card
       // ⚠️ 01d v1.3.31 (QA19-11): a tablet too (waiters' tablets and the Pass): one card, the rest in "{n} more new"
-      <Banners banners={phoneBannerRows(freshBanners, path, phone || device.type === 'phone')} nowMs={nowMs} lockOnly={false} variant={cardInFlow ? 'phone' : portrait ? 'wide' : 'side'} single={phone || device.type === 'phone' || device.type === 'tablet'} counterScreens={profileScreens} onOpen={(r) => tap(r, 'banner')} onOpenInbox={() => navigate('/inbox')} />
+      <Banners banners={phoneBannerRows(freshBanners, path, phone || device.type === 'phone')} nowMs={nowMs} lockOnly={false} variant={cardInFlow ? 'phone' : portrait ? 'wide' : 'side'} single={phone || device.type === 'phone' || device.type === 'tablet'} requests={requestRows} counterScreens={profileScreens} onOpen={(r) => tap(r, 'banner')} onOpenInbox={() => navigate('/inbox')} />
     ) : null;
   const body = (
     <div key={lang} className={`pu v-brand staff${phone ? ' phone' : ''}`} lang={lang} dir={lang === 'ur' ? 'rtl' : 'ltr'} data-theme="light">

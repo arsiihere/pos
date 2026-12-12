@@ -1748,6 +1748,7 @@ export const en = {
   'alerts.answer': 'Answer',
   'alerts.open': 'Open',
   'alerts.more_new': '{n} more new',
+  'alerts.stack_waiting': '+{n} waiting',
   // ⚠️ 02b v1.0.33 QR3-5 (QA-R3): how late a Running late banner is
   'alerts.slip_late': 'about {n} min late',
   'alerts.open_inbox': 'Open inbox',

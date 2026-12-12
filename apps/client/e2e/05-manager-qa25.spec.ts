@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
-import { bootGoldenHub, itemId, PEOPLE, type GoldenHub } from './golden-fixture';
+import { bootGoldenHub, PEOPLE, type GoldenHub } from './golden-fixture';
 import * as ui from './helpers/dine-ui';
 import { answerDialog, dineIn, imranPhone, lineIds, Person, PHONE, WIDE } from './05-manager-qa24-shared';
 
@@ -33,8 +33,12 @@ test.beforeAll(async ({ request }) => {
 test.afterAll(async () => {
   await g?.close();
 });
-test.beforeEach(() => {
+test.beforeEach(async ({ request }) => {
   test.skip(test.info().project.name !== 'tablet-landscape', 'its own golden hub; the viewports are set per test');
+  // a test that signs Sana in on the counter's screen (Imran on his phone's) replaces that person's command session on
+  // the device: each test starts with fresh ones (Sana's shift stays open)
+  sana = await new Person(g, 'sana', g.counter1).signIn(request);
+  imran = await new Person(g, 'imran', g.imranPhone).signIn(request);
 });
 
 let oseq = 0;
@@ -271,7 +275,7 @@ test('[01d v1.3.38 QA25-3] the phone (390, 1568): two requests → one stack, th
   }
 });
 
-test('[01d v1.3.38 QA25-3] the counter (Imran signed in on the takeaway screen): two requests → one stack, "+1 waiting", still there after 7 s', async ({ browser, request }) => {
+test('[01d v1.3.38 QA25-3] the counter (Imran signed in on the takeaway screen): two requests → one stack, "+1 waiting", still there after 7 s; answering it shows the older', async ({ browser, request }) => {
   const s = await counter(browser, 'imran', '#/takeaway');
   try {
     const page = s.page;
@@ -282,8 +286,13 @@ test('[01d v1.3.38 QA25-3] the counter (Imran signed in on the takeaway screen):
     await stackShows(page, newer, 1, 'QA25-3 counter');
     await page.waitForTimeout(7_000);
     await stackShows(page, newer, 1, 'QA25-3 counter after 7 s');
+    await page.locator(`.abns .abn[data-alert="${newer}"] > .btn`).click();
+    await answerDialog(page, 'Paye', 'Approve', 'QA25-3 counter');
+    await stackShows(page, older, 0, 'QA25-3 counter: answered → the older one');
+    await page.locator(`.abns .abn[data-alert="${older}"] > .btn`).click();
+    await answerDialog(page, 'Paye', 'Reject', 'QA25-3 counter older');
+    await expect(page.locator('.abns .abn[data-request-stack]'), 'QA25-3 counter: none left').toHaveCount(0, { timeout: 10_000 });
   } finally {
     await s.context.close();
   }
-  void itemId;
 });

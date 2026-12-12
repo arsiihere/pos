@@ -2184,6 +2184,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'offline_boot.none': 'اس ڈیوائس پر کچھ بھیجنے کے لیے باقی نہیں',
   'offline_boot.signin': 'ہب کے جواب دیتے ہی سائن ان خود کھل جائے گا۔',
   'alerts.more_new': '{n} اور نئے',
+  'alerts.stack_waiting': '+{n} انتظار میں',
   'alerts.open_inbox': 'اِن باکس کھولیں',
   'alerts.signin.who': 'کون سائن اِن کر رہا ہے؟',
   'alerts.signin.pick': 'اپنا نام دبائیں، پھر اپنا PIN۔',
