@@ -45,7 +45,7 @@ export function httpOwnerSyncClient(baseUrl: string, branchApiKey: string, timeo
         const response = await fetch(`${root}/v1/sync/owner-days`, {
           method: 'POST',
           headers: { authorization: `Bearer ${branchApiKey}`, 'content-type': OWNER_PUSH_CONTENT_TYPE },
-          body: gz,
+          body: new Uint8Array(gz), // a plain Uint8Array: the DOM BodyInit (client typecheck) refuses Buffer<ArrayBufferLike>
           signal: AbortSignal.timeout(timeoutMs),
         });
         const status = response.status;
