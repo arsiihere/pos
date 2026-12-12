@@ -5,6 +5,7 @@ import type { LineView, SeatingLine } from '../contracts';
 import { MONEY_DIR, money } from '../money';
 import { useLinePendingVoid } from '../../../voids/pending';
 import { VIco } from '../../../voids/icons';
+import { useRevealInSheet } from '../../shell/reveal';
 import { isServedToGuest, isWeightPending, lineBadges, lineStage, optionsText, stageText, type HeldRound } from './stage';
 
 // 02b v1.0.11 §8 Table view (frames TableView, OrderView, Stages): one order line `.ol` — units, name, the plain
@@ -49,6 +50,8 @@ export function LineRow({ line, mode, utcOffsetMs, selected = false, onSelect, c
   // a deal part's money lives in its deal line (§3.4): no amount on the part
   const price = line.line_kind === 'deal_part' ? '' : isWeightPending(line) ? '—' : money(line.billed_minor);
   const select = () => onSelect?.(line.order_item_id);
+  // ⚠️ 02a v1.1.33 DN-101 (QA25T-25): the line's actions open in view, above the sheet's action bar
+  const ctrl = useRevealInSheet<HTMLDivElement>(selected && children !== undefined);
   const onKey = (e: KeyboardEvent) => {
     if (e.target !== e.currentTarget) return;
     if (e.key === 'Enter' || e.key === ' ') {
@@ -108,7 +111,7 @@ export function LineRow({ line, mode, utcOffsetMs, selected = false, onSelect, c
         </span>
       </span>
       {selected && children !== undefined && (
-        <div className="ol__ctrl" onClick={(e) => e.stopPropagation()}>
+        <div className="ol__ctrl" ref={ctrl} onClick={(e) => e.stopPropagation()}>
           {children}
         </div>
       )}

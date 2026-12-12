@@ -21,7 +21,8 @@ import { releasable } from '../late/ReleaseSheet';
 import { lateCards, LateAlertsContext, type SlipRef } from '../late/late-groups';
 import { money, MONEY_DIR } from '../money';
 import { queueOf } from '../queue/enqueue';
-import { LineActions, servedCandidatesOf, type LineOrder } from '../view/LineActions';
+import { MarkServedSheet } from '../actions/MarkServedSheet';
+import { enqueueMeta, LineActions, servedCandidatesOf, type LineOrder } from '../view/LineActions';
 import { isWeightPending } from '../view/stage';
 import { concerns, createLiveReader, idsOf, ORDER_FRAMES, SEATING_FRAMES, type LiveReader } from './refetch';
 import { allServed, QueuedRound, Round } from './Round';
@@ -52,7 +53,7 @@ const lastRead = new Map<string, { body: SeatingOrdersBody; at: number }>();
 /** tests: forget the page's reads */
 export const resetLastReads = (): void => lastRead.clear();
 
-export const OrdersPart = ({ seating_id, table_ids, primary_table_id, mine, onRounds, onOrders, u3 = false }: OrdersPartProps) => {
+export const OrdersPart = ({ seating_id, table_ids, primary_table_id, mine, onRounds, onOrders, u3 = false, serveOpen = false, onServeClose }: OrdersPartProps) => {
   const shell = useShell();
   const rows = useContext(LateAlertsContext);
   const drafts = useDrafts();
@@ -281,6 +282,20 @@ export const OrdersPart = ({ seating_id, table_ids, primary_table_id, mine, onRo
 
   return (
     <>
+      {/* ⚠️ 02a v1.1.33 DN-102 (QA25T-15): the Serve slot's Mark served — the seating's candidates, pre-ticked as a line's */}
+      {serveOpen && candidates.length > 0 && (
+        <MarkServedSheet
+          ident={ident}
+          candidates={candidates}
+          meta={(label) => enqueueMeta({ seating_id, table_id: primary_table_id }, label)}
+          onClose={() => onServeClose?.()}
+          onDone={() => {
+            onServeClose?.();
+            reread();
+          }}
+          onChanged={reread}
+        />
+      )}
       {shown.map((card) => (
         <LateCard
           key={card.key}
