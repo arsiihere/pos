@@ -100,7 +100,8 @@ describe('[02b v1.0.62 DN-B84, QA25T-11 / -24] a narrow header, the item cards, 
     expect(narrow).toContain('.pu.staff .top { height: auto; min-height: 80px;');
   });
 
-  it('an item card is at least 240 px wide: fewer columns, never a squeezed card', () => {
+  it('an item card is at least 240 px wide: fewer columns, never a squeezed card; a name breaks between words only (02b-TK QK-2)', () => {
+    expect(LAYER).not.toMatch(/overflow-wrap:\s*anywhere|word-break:\s*break-all/);
     expect(LAYER).toContain('.pu.staff .items--h { grid-template-columns: repeat(auto-fill, minmax(max(240px, calc((100% - (var(--icols, 2) - 1) * 14px) / var(--icols, 2))), 1fr)); }');
   });
 });
@@ -119,7 +120,8 @@ describe('[02b v1.0.62 DN-B85 / DN-B86 / DN-B87 / DN-B88] keyboard, avatar, bann
     expect(LAYER).toContain('html[data-kb="up"] .pu.staff.phone :is(.ph-top, .tabbar, .sbar) { display: none; }');
   });
   it('the phone avatar is a plain button; a shell banner wraps its parts, each ≥ 160 px', () => {
-    expect(LAYER).toContain('.pu.staff button.ph-me { border: 0; padding: 0;');
+    // a real target on every phone screen: 56 px, the manager phone's floor (05 v1.0.55 R5-30) and over the waiter's 48
+    expect(LAYER).toMatch(/\.pu\.staff button\.ph-me \{ border: 0; padding: 0;[^}]*width: 56px; height: 56px; \}/);
     expect(LAYER).toContain('.pu.staff .tk-banners > .tk-banner { flex-wrap: wrap;');
     expect(LAYER).toContain('.pu.staff .tk-banners > .tk-banner > :is(span, a, button) { flex: 1 1 160px; min-width: min(160px, 100%); }');
   });
