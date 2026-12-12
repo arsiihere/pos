@@ -34,7 +34,7 @@ function isPeopleRoute(route: string): boolean {
 // Pulse frame OwnerMenuPhoneNav): close button, Escape, a scrim tap and choosing a page close it. Every nav link
 // goes through the discard guard (S50 c). Laptop and tablet fit the screen: the shell is 100dvh and only the
 // content region scrolls (01a hand-off PROMPT, layout). Login returns no restaurant name or email (S50 a), so
-// the brand block shows the owner's display name over "Restaurant setup".
+// the brand block shows the owner's display name over "Owner app" (07 v0.9.3 §8 A4; was "Restaurant setup").
 export function Shell({
   route,
   userName,
@@ -53,7 +53,10 @@ export function Shell({
   const [menuOpen, setMenuOpen] = useState(false);
   const menu = t('owner.nav.group.menu');
   const restaurant = t('owner.nav.group.restaurant');
+  const business = t('owner_view.nav.group');
   const items: NavItem[] = [
+    // 07 v0.9.3 §8 (A4): a first group "Business" with one entry, Dashboard (one branch's, or All branches)
+    { href: '#/dashboard', icon: 'chart', label: t('owner_view.nav.dashboard'), current: route.startsWith('/dashboard'), group: business },
     // 01c hand-off CHANGES §1, Q4: section "Menu" with Items · Size groups · Choice groups · Deals · Stock items.
     { href: '#/menu', icon: 'list', label: t('owner.nav.items'), current: route.split('?')[0] === '/menu', group: menu },
     { href: '#/size-groups', icon: 'layers', label: t('owner.nav.size_groups'), current: route.startsWith('/size-groups'), group: menu },
@@ -103,7 +106,7 @@ export function Shell({
   const nav = (
     <SideNav
       label={t('owner.title')}
-      brand={{ title: userName, sub: t('owner.title'), avatar: userName }}
+      brand={{ title: userName, sub: t('owner_view.brand_sub'), avatar: userName }}
       items={items}
       onNavigate={onNavigate}
       drawer={phone ? { onClose: () => setMenuOpen(false), closeLabel: t('owner.nav.close') } : undefined}
@@ -162,7 +165,7 @@ export function Shell({
 }
 
 // The phone app bar's first button (StaffPhoneList.html); nothing outside the shell or on a laptop.
-function MenuButton() {
+export function MenuButton() {
   const menu = useContext(OpenMenu);
   if (menu === null) return null;
   return (

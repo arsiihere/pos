@@ -1,5 +1,5 @@
 import '../../../app/ui-kit-admin';
-import '../../../../../../packages/ui-kit/components/pulse-07-owner.css';
+import '../../../app/ui-kit-owner-view';
 import { mount } from '../../../app/mount';
 import { AdminOwnerApp } from './AdminOwner';
 import { createHubOwnerApi } from './api';

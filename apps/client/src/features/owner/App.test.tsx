@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createCloudAdmin } from '../../api/cloud-admin';
 import { t } from '../../i18n';
+import { BRANCHES, HOME } from '../owner-view/fixtures';
 import { App } from './App';
 
 let container: HTMLDivElement;
@@ -34,6 +35,14 @@ function typeInto(input: HTMLInputElement | null, text: string): void {
   act(() => {
     setter?.call(input, text);
     input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+
+async function goTo(hash: string): Promise<void> {
+  await act(async () => {
+    window.location.hash = hash;
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+    await Promise.resolve();
   });
 }
 
@@ -72,14 +81,20 @@ describe('owner app shell', () => {
 
     await submitLogin('o@example.com', 'password1');
 
-    expect(fetchFn.mock.calls.map(([url]) => url)).toEqual(['/v1/auth/login', '/v1/admin/branches']);
+    // ⚠️ 07 v0.9.3 §8 (A4): sign-in lands on the Dashboard (several branches: All branches)
+    expect(window.location.hash).toBe('#/dashboard');
+    expect(fetchFn.mock.calls[0]?.[0]).toBe('/v1/auth/login');
+    expect(fetchFn.mock.calls.map(([url]) => url)).toContain('/v1/admin/branches');
+    expect(fetchFn.mock.calls.some(([url]) => url.startsWith('/v1/admin/owner-view/branches'))).toBe(true);
     expect(container.querySelector('input[type="password"]')).toBeNull();
+    // the picker stays for the config pages that need a branch
+    await goTo('#/floors');
     expect(container.textContent).toContain(t('owner.branch_title'));
     const branches = [...container.querySelectorAll<HTMLButtonElement>('[data-branch-id]')];
     expect(branches.map((b) => b.dataset['branchId'])).toEqual(['B1', 'B2']);
     // S58: with no names the ID tail shows.
     expect(branches.map((b) => b.querySelector('strong')?.textContent)).toEqual(['…B1', '…B2']);
-    expect(window.location.hash).toBe('#/');
+    expect(window.location.hash).toBe('#/floors');
 
     act(() => branches[1]?.click());
     expect(container.textContent).toContain('B2');
@@ -88,7 +103,7 @@ describe('owner app shell', () => {
 
   // ⚠️ 01b v1.15 R4-2 (owner 2026-11-29 QA-R4, UX-13): a still-valid remembered branch → no "Which branch?" after sign-in
   for (const [stored, picker] of [['B2', false], ['B9', true]] as const) {
-    it(`[01b v1.15 R4-2] remembered branch ${stored} (${picker ? 'no longer allowed: the picker' : 'still allowed: straight to Floors'})`, async () => {
+    it(`[01b v1.15 R4-2, 07 §8 A4] remembered branch ${stored} (${picker ? 'no longer allowed: Floors shows the picker' : 'still allowed: Floors opens on it'})`, async () => {
       localStorage.setItem('owner_branch_id', stored);
       const fetchFn = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async (url) =>
         url === '/v1/auth/login'
@@ -98,13 +113,15 @@ describe('owner app shell', () => {
       const api = createCloudAdmin({ fetch: fetchFn, onLoggedOut: () => {} });
       act(() => root.render(<App api={api} />));
       await submitLogin('o@example.com', 'password1');
+      // ⚠️ 07 v0.9.3 §8 (A4): sign-in lands on the Dashboard; the remembered branch stays for the config pages
+      expect(window.location.hash).toBe('#/dashboard');
+      await goTo('#/floors');
       if (picker) {
         expect(container.textContent).toContain(t('owner.branch_title'));
-        expect(window.location.hash).toBe('#/');
       } else {
         expect(container.textContent).not.toContain(t('owner.branch_title'));
-        expect(window.location.hash).toBe('#/floors');
       }
+      expect(window.location.hash).toBe('#/floors');
     });
   }
 
@@ -168,19 +185,21 @@ describe('owner app shell', () => {
     });
   }
 
-  it('[01a §10 #164 app part] branch choice: one branch skips the picker; a pick survives a remount; a stale id is ignored; menu needs no branch; the app bar select switches', async () => {
+  it('[01a §10 #164 app part, 07 §8 A4] branch choice: one branch skips the picker (and lands on its Dashboard); a pick survives a remount; a stale id is ignored; menu needs no branch; the app bar select switches', async () => {
     signedIn(['01JBRANCHONE0000000000P0AB']);
     let fetchFn = routedFetch();
     act(() => root.render(<App api={createCloudAdmin({ fetch: fetchFn, onLoggedOut: () => {} })} />));
     await settle();
     expect(container.querySelector('[data-branch-id]')).toBeNull();
-    expect(window.location.hash).toBe('#/menu');
+    // ⚠️ 07 v0.9.3 §8 (A4): one branch lands on its Dashboard (was Menu)
+    expect(window.location.hash).toBe('#/dashboard');
 
     act(() => root.unmount());
     root = createRoot(container);
     sessionStorage.clear();
     localStorage.removeItem('owner_branch_id');
-    window.location.hash = '';
+    // a config page that needs a branch (07 v0.9.3 §8 A4: #/ itself goes to the Dashboard)
+    window.location.hash = '#/floors';
     const two = ['01JBRANCHONE0000000000P0AB', '01JBRANCHTWO0000000000M6PQ'];
     signedIn(two);
     localStorage.setItem('owner_branch_id', 'NOT_ALLOWED');
@@ -228,6 +247,7 @@ describe('owner app shell', () => {
   it('[01a §10 #178] branch names from GET /v1/admin/branches on the picker, Continue and the Floors select; a refused read keeps the ID tails', async () => {
     const two = ['01JBRANCHONE0000000000P0AB', '01JBRANCHTWO0000000000M6PQ'];
     signedIn(two);
+    window.location.hash = '#/floors';
     const fetchFn = routedFetch([], { [two[0]!]: 'Gulberg', [two[1]!]: 'Johar Town' });
     act(() => root.render(<App api={createCloudAdmin({ fetch: fetchFn, onLoggedOut: () => {} })} />));
     await settle();
@@ -245,7 +265,7 @@ describe('owner app shell', () => {
 
     act(() => root.unmount());
     root = createRoot(container);
-    window.location.hash = '';
+    window.location.hash = '#/floors';
     localStorage.removeItem('owner_branch_id');
     const refused = routedFetch();
     act(() => root.render(<App api={createCloudAdmin({ fetch: refused, onLoggedOut: () => {} })} />));
@@ -275,5 +295,46 @@ describe('owner app shell', () => {
       expect(localStorage.getItem('owner_branch_id')).toBeNull();
       expect(container.querySelector('input[type="email"]')).not.toBeNull();
     }
+  });
+
+  // 07 v0.9.3 §8 (A4, D22), T23: the owner app's Dashboard entry and landing
+  describe('[07 §8 A4] Dashboard landing', () => {
+    function ownerViewFetch(cards: string[]) {
+      return vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async (url) => {
+        if (url.startsWith('/v1/admin/owner-view/branches'))
+          return json(200, { data: { ...BRANCHES, cards: BRANCHES.cards.filter((c) => cards.includes(c.branch_id)), as_of: {} } });
+        if (url.startsWith('/v1/admin/owner-view/home')) return json(200, { data: { ...HOME, as_of: null } });
+        if (url.startsWith('/v1/admin/owner-view/days')) return json(200, { data: { days: [] } });
+        return json(404, { error: { code: 'ROUTE_NOT_FOUND', message: 'x', details: {}, request_id: 'R' } });
+      });
+    }
+
+    it('one branch: #/ opens that branch\'s Dashboard (its Home, read for that branch); the nav marks Dashboard', async () => {
+      signedIn(['B1']);
+      const fetchFn = ownerViewFetch(['B1']);
+      act(() => root.render(<App api={createCloudAdmin({ fetch: fetchFn, onLoggedOut: () => {} })} />));
+      for (let i = 0; i < 6; i += 1) await settle();
+      expect(window.location.hash).toBe('#/dashboard');
+      expect(fetchFn.mock.calls.some(([u]) => u.startsWith('/v1/admin/owner-view/home?') && u.includes('branch_id=B1'))).toBe(true);
+      expect(container.querySelector('[data-where="cloud"] [data-sales]')?.textContent).toContain('Rs 207,640');
+      expect(container.querySelector('nav.pos-sidenav a[aria-current="page"]')?.getAttribute('href')).toBe('#/dashboard');
+      expect(container.querySelector('[data-all-branches]')).toBeNull();
+    });
+
+    it('several branches: All branches; a card opens that branch\'s Dashboard, with a way back', async () => {
+      signedIn(['B1', 'B2', 'B3']);
+      const fetchFn = ownerViewFetch(['B1', 'B2', 'B3']);
+      act(() => root.render(<App api={createCloudAdmin({ fetch: fetchFn, onLoggedOut: () => {} })} />));
+      for (let i = 0; i < 6; i += 1) await settle();
+      expect(window.location.hash).toBe('#/dashboard');
+      const cards = [...container.querySelectorAll<HTMLButtonElement>('button.ov-bcard')];
+      expect(cards.map((c) => c.dataset['branch'])).toEqual(['B1', 'B2', 'B3']);
+      act(() => cards[1]?.click());
+      expect(window.location.hash).toBe('#/dashboard/B2');
+      await goTo('#/dashboard/B2');
+      for (let i = 0; i < 6; i += 1) await settle();
+      expect(fetchFn.mock.calls.some(([u]) => u.startsWith('/v1/admin/owner-view/home?') && u.includes('branch_id=B2'))).toBe(true);
+      expect(container.querySelector('[data-all-branches]')?.getAttribute('href')).toBe('#/dashboard');
+    });
   });
 });

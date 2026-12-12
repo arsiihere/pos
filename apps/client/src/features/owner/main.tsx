@@ -1,5 +1,6 @@
 import { createCloudAdmin } from '../../api/cloud-admin';
 import { mount } from '../../app/mount';
+import '../../app/ui-kit-owner-view';
 import { navigate } from '../../app/router';
 import { App } from './App';
 

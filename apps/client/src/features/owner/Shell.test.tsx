@@ -65,6 +65,8 @@ describe('[01b §8] owner shell (design handoff README §9)', () => {
     renderShell();
     const nav = container.querySelector('nav.pos-sidenav')!;
     expect(navOutline(nav)).toEqual([
+      '# Business', // 07 v0.9.3 §8 (A4): the first group, one entry
+      'Dashboard',
       '# Menu',
       'Items',
       'Size groups',
@@ -98,6 +100,8 @@ describe('[01b §8] owner shell (design handoff README §9)', () => {
     renderShell();
     const nav = container.querySelector('nav.pos-sidenav')!;
     expect(navOutline(nav)).toEqual([
+      '# کاروبار',
+      'ڈیش بورڈ',
       '# مینیو',
       'آئٹم',
       'سائز گروپ',
@@ -140,6 +144,7 @@ describe('[01b §8] owner shell (design handoff README §9)', () => {
     let dialog = open();
     const nav = dialog.querySelector('nav.pos-sidenav')!;
     expect([...nav.querySelectorAll(':scope > a.pos-sidenav__item')].map((a) => a.getAttribute('href'))).toEqual([
+      '#/dashboard', // 07 v0.9.3 §8 (A4)
       '#/menu',
       '#/size-groups',
       '#/choice-groups',
@@ -233,7 +238,7 @@ describe('[owner decision 2026-10-30, 01c CHANGES §1] one People entry with tab
 });
 
 describe('[01a S50 a, Pulse 01a-A] owner shell, sign in and picker in the Pulse layout', () => {
-  it('laptop: the shell fits the screen and only the content region scrolls; brand avatar, name and "Restaurant setup"', () => {
+  it('laptop: the shell fits the screen and only the content region scrolls; brand avatar, name and "Owner app" (07 §8 A4)', () => {
     renderShell();
     const main = container.querySelector('.pos-page.pos-page--fit > .pos-shell > .pos-shell__main > main.pos-content');
     expect(main).not.toBeNull();
@@ -241,7 +246,7 @@ describe('[01a S50 a, Pulse 01a-A] owner shell, sign in and picker in the Pulse 
     const brand = container.querySelector('.pos-sidenav__brand')!;
     expect(brand.querySelector('.pos-avatar')?.textContent).toBe('A');
     expect(brand.querySelector('strong')?.textContent).toBe('Arif');
-    expect(brand.querySelector(':scope > div > span')?.textContent).toBe('Restaurant setup');
+    expect(brand.querySelector(':scope > div > span')?.textContent).toBe('Owner app');
     expect(container.querySelector('.pos-drawer__close')).toBeNull();
   });
 

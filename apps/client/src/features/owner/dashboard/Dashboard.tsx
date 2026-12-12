@@ -1,0 +1,35 @@
+import { useMemo } from 'react';
+import type { CloudAdmin } from '../../../api/cloud-admin';
+import { navigate } from '../../../app/router';
+import { Icon } from '../../../components/Icon';
+import { t } from '../../../i18n';
+import { AllBranches } from '../../owner-view/AllBranches';
+import { OwnerView } from '../../owner-view/OwnerView';
+import { useBranchName } from '../branch';
+import { MenuButton } from '../Shell';
+import { cloudBranches, cloudOwnerApi } from './api';
+
+// 07 v0.9.3 §8 owner app (A4, D22): #/dashboard is one allowed branch's Dashboard, or All branches when the owner has
+// several (a card opens #/dashboard/<branch_id>). The screens are the shared owner-view ones, read through
+// cloudOwnerApi. The branch picker and the remembered branch stay for the config pages.
+export function Dashboard({ api, branchIds, branchId }: { api: CloudAdmin; branchIds: readonly string[]; branchId: string | null }) {
+  const name = useBranchName();
+  const shown = branchIds.length === 1 ? (branchIds[0] ?? null) : branchId !== null && branchIds.includes(branchId) ? branchId : null;
+  const owner = useMemo(() => (shown === null ? null : cloudOwnerApi(api, shown)), [api, shown]);
+
+  if (owner === null || shown === null) {
+    return <AllBranches load={(date) => cloudBranches(api, date)} branchName={name} onOpen={(id) => navigate(`/dashboard/${encodeURIComponent(id)}`)} start={<MenuButton />} />;
+  }
+  const start = (
+    <>
+      <MenuButton />
+      {branchIds.length > 1 && (
+        <a className="ov-back" href="#/dashboard" data-all-branches>
+          <Icon name="back" />
+          {t('owner_view.nav.all_branches')}
+        </a>
+      )}
+    </>
+  );
+  return <OwnerView key={shown} api={owner} branchName={name(shown)} start={start} />;
+}
