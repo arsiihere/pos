@@ -1,5 +1,5 @@
 # The lane pre-push e2e (CLAUDE.md "Cloud sessions and CI", owner 2026-11-29): exactly the set a lane runs before a
-# push — 02b-*, 02b-tk-*, t1-*, 03b-*, 05-* on the kiosk and on the landscape tablet as SEPARATE projects — on GitHub's runners in parallel instead of one after another on a
+# push — 02b-*, 02b-tk-*, t1-*, 03b-*, 05-*, 07-* (owner G-9 2026-12-12) on the kiosk and on the landscape tablet as SEPARATE projects — on GitHub's runners in parallel instead of one after another on a
 # 4-core dev box. Same specs, same assertions, same Playwright config; each shard is its own runner with its own test
 # hub (global setup), so no two runs share a CPU or a hub. The full gate (typecheck, lint, every vitest project) is
 # gate.yml on the same push. A lane's pre-push check = both workflows green on the pushed head; a PR only after that.
@@ -58,7 +58,7 @@ jobs:
       - name: Playwright's Chromium (the build apps/client's @playwright/test pins)
         run: pnpm --filter @pos/client exec playwright install --with-deps chromium
       - run: pnpm --filter @pos/client build
-      - name: The pre-push set (02b-, 02b-tk-, t1-, 03b-, 05-, 02-golden) + smoke + dine-in map, one project, one shard
+      - name: The pre-push set (02b-, 02b-tk-, t1-, 03b-, 05-, 02-golden, 07-) + smoke + dine-in map, one project, one shard
         working-directory: apps/client
         run: pnpm exec playwright test --project ${{ matrix.project }} --trace off $(node ../../tools/ci/e2e-shard.mjs ${{ matrix.project }} ${{ matrix.n }} ${{ matrix.i }})
       - name: Playwright results on failure

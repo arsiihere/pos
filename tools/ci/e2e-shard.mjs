@@ -13,7 +13,7 @@ const [project, nArg, iArg] = process.argv.slice(2);
 const n = Number(nArg), i = Number(iArg);
 if (!project || !(n >= 1) || !(i >= 1 && i <= n)) { console.error('usage: e2e-shard.mjs <project> <n> <i>'); process.exit(2); }
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const SET = ['02b-', 't1-', '03b-', '05-', '02-golden', 'smoke', '02a-map', '02a-offline']; // the lane pre-push set (CLAUDE.md; 02a-offline: lead ruling 2026-12-08, green 10× fresh hub)
+const SET = ['02b-', 't1-', '03b-', '05-', '02-golden', 'smoke', '02a-map', '02a-offline', '07-']; // the lane pre-push set (CLAUDE.md; 02a-offline: lead ruling 2026-12-08, green 10× fresh hub; 07-: owner G-9 2026-12-12)
 const files = readdirSync(join(root, 'apps/client/e2e'))
   // t1-dayclose: playwright.config.ts ignores it (its own job, playwright.dayclose.config.ts) — never a phantom 30 s here
   .filter((f) => f.endsWith('.spec.ts') && SET.some((p) => f.startsWith(p)) && f !== 't1-dayclose.spec.ts')

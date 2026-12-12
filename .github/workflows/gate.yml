@@ -116,7 +116,7 @@ jobs:
 
   # Owner ruling 2026-11-24 #4, widened by owner 2026-12-07 (CI speed + the lane set on PRs): on a PR, a module /
   # main push and a manual run, the browser e2e is the SAME set a lane runs (lane-e2e.yml: 02b-, t1-, 03b-, 05-,
-  # 02-golden) plus the smoke and dine-in map specs, on the kiosk and the landscape tablet, 6 kiosk + 5 tablet shards (a runner
+  # 02-golden, 07- (owner G-9 2026-12-12)) plus the smoke and dine-in map specs, on the kiosk and the landscape tablet, 6 kiosk + 5 tablet shards (a runner
   # and a test hub per shard). On a lane-05/** push it is skipped: lane-e2e.yml runs that exact set on the same push.
   e2e:
     name: e2e (${{ matrix.project }} ${{ matrix.i }}/${{ matrix.n }})
