@@ -28,6 +28,12 @@ const KIT_RUN = join(QA, 'kit-run.sh');
 /** QA25: the real tablet's screenshots (tools/qa/device.sh shot), read-only */
 const SHOTS = join(SLIPS, 'device');
 const SHOT_FILE = /^\d{6}-\d{6}\.png$/;
+/** QA25: text logs the device tester keeps beside the shots (e.g. qa25-waiter-log.md), read-only */
+const LOG_FILE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,80}\.(md|txt)$/;
+function deviceLogs(): string[] {
+  if (!existsSync(SHOTS)) return [];
+  return readdirSync(SHOTS).filter((f) => LOG_FILE.test(f)).sort();
+}
 function shotFiles(): string[] {
   if (!existsSync(SHOTS)) return [];
   return readdirSync(SHOTS).filter((f) => SHOT_FILE.test(f)).sort().reverse();
@@ -200,6 +206,7 @@ function kitPage(): string {
 <h3>Run</h3><div>${buttons}</div>
 <div style="margin-top:8px">Reset data: type <code>RESET</code> <input id="confirm" style="width:7em"> then ${resets}</div>
 <p>Tablet screenshots (newest first): ${shotFiles().slice(0, 8).map((f) => `<a href="/kit/device/${f}" target="_blank">${f}</a>`).join(' · ') || 'none yet'}</p>
+<p>Tablet logs: ${deviceLogs().map((f) => `<a href="/kit/device/${f}" target="_blank">${f}</a>`).join(' · ') || 'none yet'}</p>
 <p id="status">…</p><pre id="out" style="max-height:420px;overflow:auto"></pre>
 <h3>Ask the kit operator</h3>
 <textarea id="q" rows="3" style="width:100%" maxlength="2000"></textarea><br><button id="ask">Save question</button> <span id="askmsg"></span>
@@ -354,6 +361,10 @@ async function route(req: http.IncomingMessage, res: http.ServerResponse, url: U
   }
   if (req.method === 'GET' && p.startsWith('/kit/device/')) {
     const name = p.slice('/kit/device/'.length);
+    if (LOG_FILE.test(name)) {
+      if (!deviceLogs().includes(name)) return json(res, 404, { error: 'no such log' });
+      return send(res, 200, 'text/plain; charset=utf-8', readFileSync(join(SHOTS, name), 'utf8'));
+    }
     if (!SHOT_FILE.test(name) || !shotFiles().includes(name)) return json(res, 404, { error: 'no such screenshot' });
     const png = readFileSync(join(SHOTS, name));
     res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
