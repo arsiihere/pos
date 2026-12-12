@@ -7,7 +7,7 @@ import { orderErrorKey } from '../staff/orders/view/LineActions';
 import { handOver } from '../staff/orders/preload';
 import { consumeFocus, inboxHref, matchStaffRoute, type StaffFocus } from '../staff/shell/routes';
 import { checkTarget, REQUEST_KINDS, type CheckDeps, type CheckResult } from './deeplink-check';
-import { passLineOf, passOpenedText, passPlace } from '../pass/pass-place';
+import { passLineOf, passOpenedText, passPlace, showPassLine } from '../pass/pass-place';
 import { tablePlace } from '../staff/tables/map/table-place';
 import { focusPlace } from './glow';
 import { tableOf } from './ui';
@@ -281,8 +281,9 @@ const hasPass = (deps: TapDeps): boolean => deps.screens?.()?.includes('pass') =
 
 function focusOnPass(target: AlertLinkTarget, card: HTMLElement): void {
   focusPlace(card, passOpenedText(target.type === 'order' || target.type === 'order_line' ? target.order_id : ''));
-  // the line itself in view inside a tall card (the card glows)
-  passLineOf(target, card)?.scrollIntoView({ block: 'nearest' });
+  // ⚠️ 03b v1.0.42 KQ24-1: the line in view inside its card's lines area, highlighted (the card glows)
+  const line = passLineOf(target, card);
+  if (line !== null) showPassLine(line);
 }
 
 /** KQ19-6: #/pass, then the target's card once the Pass renders it (≤ ARRIVAL_MS; none → no glow, no toast). */

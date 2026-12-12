@@ -10,6 +10,7 @@ import type { MoneyFlagRow } from '../data/types';
 import type { TrailDay, TrailKind, TrailRow } from '../data/manager-types';
 import { Back, LoadFailed, MgrRoot, dayLabel, loadFailed, reportLabel } from './parts';
 import type { ReportProps } from './TodaySoFar';
+import { reasonWithNote } from '../reason-note';
 
 // 05 v1.0.43 DU-23 (frame MoneyTrail; gen/frames_mgr.py `trail`; CHANGES D-15, D-26): every money change of the day —
 // time · what · bill · amount · reason · asked by (device) · approved by (device) — with its flags (05 v1.0.41 DB-15
@@ -75,7 +76,7 @@ function whatText(r: TrailRow): string {
  *  ("Other · Guest left"); was the reason alone */
 export function trailReason(r: Pick<TrailRow, 'reason' | 'note'>): string {
   const words = isKey(r.reason) ? dt(r.reason) : Object.hasOwn(en, r.reason) ? t(r.reason as MessageKey) : r.reason;
-  return [words, r.note ?? null].filter((x): x is string => x !== null && x !== '').join(' · ');
+  return reasonWithNote(words, r.note); // ⚠️ 05 v1.0.88 QA23-8: THE join (reason-note.tsx)
 }
 
 export function trailSub(day: TrailDay | null): string {

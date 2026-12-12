@@ -78,8 +78,10 @@ export function legendKeyAt(tile: MapTile, nowMs: number | null): LegendKey {
   if ((nowMs === null ? (tile.late_min ?? null) : tileLateMin(tile, nowMs)) !== null) return 'LATE';
   // ⚠️ 02a v1.1.20 DN-57 (QA14-13): as the tile's face — food at the Pass; ⚠️ 02a v1.1.22 DN-69 (QA16-2): counter items
   // alone never count under Food ready
-  if ((tile.ready_units ?? tile.ready_lines ?? 0) > 0) return 'READY';
-  if ((tile.handed_units ?? 0) > 0) return 'READY'; // ⚠️ 02a v1.1.29 DN-86 (QA21-4): With you counts under Ready, as its face
+  // ⚠️ 02a v1.1.29 DN-86 (QA21-4): With you counts under Ready, as its face. ⚠️ 02a v1.1.32 DN-97 (QA24-4): read from the
+  // face itself (`tileFace`), never the raw counts (Food ready / With you do not depend on the clock: late is above)
+  const face = tileFace(tile, nowMs ?? 0).kind;
+  if (face === 'ready' || face === 'with_you') return 'READY';
   // ⚠️ 02a v1.1.18 DN-47 (QA12-1): THE paid-state rule — "Paid · N coming" counts under Cooking, never To clean
   const paid = paidState(tile);
   if (paid !== null) return paid.kind === 'coming' ? 'ORDERED' : 'NEEDS_CLEANING';
@@ -184,7 +186,8 @@ export function callsOf(rows: readonly MapAlertRow[], tiles: readonly MapTile[])
 
 // ------------------------------------------------------------------------------------------------- Needs you
 
-export type NeedsKind = 'ready' | 'late' | 'naan' | 'bill' | 'call' | 'ordering' | 'approval' | 'clean';
+/** ⚠️ 02a v1.1.32 DN-97 (QA24-4): + `with_you` — the tile's With you face, for every seating (was: only a paid one's `clean` row) */
+export type NeedsKind = 'ready' | 'late' | 'with_you' | 'naan' | 'bill' | 'call' | 'ordering' | 'approval' | 'clean';
 
 export interface NeedsItem {
   key: string;
@@ -204,8 +207,9 @@ export interface NeedsItem {
   /** ⚠️ DN-G3 (02a v1.1.13 TQ1-3 `food_pending`): a paid seating's one row reads "Paid · food coming · n items" until
    *  every item is served, then "To clean" — the same row (kind `clean`, one per seating, QA7-23) */
   food?: boolean;
-  /** ⚠️ 02a v1.1.30 DN-93 (QA22-5): a paid seating whose face reads "With you": its rounds still cooking — the row reads
-   *  "With you · serve now" / "With you · 1 round cooking", as the tile (FloorTile `withYouText`) */
+  /** ⚠️ 02a v1.1.30 DN-93 (QA22-5); ⚠️ 02a v1.1.32 DN-97 (QA24-4): a `with_you` row (any seating whose face reads
+   *  "With you"): its rounds still cooking — "With you · serve now" / "With you · 1 round cooking", as the tile
+   *  (FloorTile `withYouText`) */
   with_you?: number;
   /** ⚠️ DN-G3: late — the promise it was due at; naan — when the karahi lands (Unix ms) */
   at?: number | null;
@@ -246,7 +250,8 @@ export function approvalsOf(rows: readonly MapAlertRow[], tiles: readonly MapTil
 // inside a kind the oldest first. ⚠️ U1b (02a v1.1.14 DN-G3, the hub's tile fields): Food ready first, then late, naan
 // waiting, Bill asked, calls, someone ordering, approvals (Floor now only), then the paid seatings' row (Paid · food
 // coming, else To clean).
-const ORDER: NeedsKind[] = ['ready', 'late', 'naan', 'bill', 'call', 'ordering', 'approval', 'clean'];
+// ⚠️ 02a v1.1.32 DN-97 (QA24-4): With you right after Food ready
+const ORDER: NeedsKind[] = ['ready', 'with_you', 'late', 'naan', 'bill', 'call', 'ordering', 'approval', 'clean'];
 
 /** DN-8: "Karahi lands {t} · send naan now?" once the karahi is about 3 minutes away (or already due). */
 const NAAN_LEAD_MS = 3 * 60_000;
@@ -267,7 +272,6 @@ export function needsYou(o: {
   /** ⚠️ 02a v1.1.22 DN-72 (QA16-13): a taker's Everyone — every seating's rows, as Floor now (their own naan / ordering kept) */
   everyone?: boolean;
   nowMs: number;
-  late: ReadonlyMap<string, number | null>;
   calls: ReadonlyArray<{ alert_id: string; table_id: string; requester: string | null; raised_at: number }>;
   approvals?: readonly ApprovalItem[];
 }): NeedsItem[] {
@@ -283,48 +287,38 @@ export function needsYou(o: {
     items.push({ key: `${kind}:${t.table_id}`, kind, table_id: t.table_id, seating_id: t.seating_id, name: tileName(t), minutes: null, ...extra });
   };
   const billAge = (t: MapTile) => (t.bill_requested_at === null ? null : minutesSince(t.bill_requested_at, o.nowMs));
-  const ready = (t: MapTile) => t.ready_lines ?? 0;
-  // the paid seating's row: "Paid · food coming · n items" while food is pending (food_pending), else "To clean"
-  // ⚠️ 02a v1.1.18 DN-47: from THE paid-state rule ("Paid · N coming" / "To clean")
-  // ⚠️ 02a v1.1.30 DN-93 (QA22-5): the row says what the tile's face says (FloorTile `tileFace`, THE table state) —
-  // "With you · serve now" after a hand-over (never "Paid · 3 coming"), Late / Food ready as their rows (one row per
-  // seating, DN-77), else "Paid · N coming" / "To clean"
-  const paid = (t: MapTile, extra: Partial<NeedsItem> = {}) => {
+  // ⚠️ 02a v1.1.32 DN-97 (QA24-4 MINOR): THE seating's food row is its tile's face (FloorTile `tileFace`, THE table
+  // state), for every role and every seating Needs you looks at — Late, Food ready, With you (open bill or paid; was:
+  // only a paid seating's row read the face, so an open table "With you" was left out); else a paid seating's row
+  // ("Paid · N coming" / "To clean", DN-47). One row per seating. Changes DN-93 (a) and DN-G3's numbers.
+  const faceRow = (t: MapTile, extra: Partial<NeedsItem> = {}) => {
     const face = tileFace(t, o.nowMs);
     if (face.kind === 'late') return add(t, 'late', { ...extra, minutes: tileLateMin(t, o.nowMs), at: t.late_promise_ms !== undefined ? t.late_promise_ms : (t.next_promise_ms ?? null) });
     if (face.kind === 'ready') return add(t, 'ready', { ...extra, count: t.ready_units ?? t.ready_lines ?? 0 });
-    if (face.kind === 'with_you') return add(t, 'clean', { ...extra, food: true, with_you: t.cooking_rounds ?? 0 });
+    if (face.kind === 'with_you') return add(t, 'with_you', { ...extra, count: t.handed_units ?? 0, with_you: t.cooking_rounds ?? 0 });
+    if (t.state !== 'NEEDS_CLEANING') return;
     const p = paidState(t);
     add(t, 'clean', p?.kind === 'coming' ? { ...extra, food: true, count: p.n } : extra);
-  };
-  // the tile numbers (DN-G3): Food ready, late — for one person or for the floor
-  const numbers = (t: MapTile, mine: boolean, who: string | null) => {
-    if (ready(t) > 0) add(t, 'ready', { minutes: null, count: ready(t), mine, who });
-    // ⚠️ 02a v1.1.17 DN-35 (lane lead H-8): "Food was due {t}" is the promise that is late, never "Food together at"
-    if (o.late.has(t.table_id)) add(t, 'late', { minutes: o.late.get(t.table_id) ?? null, at: t.late_promise_ms !== undefined ? t.late_promise_ms : (t.next_promise_ms ?? null), mine, who });
   };
   for (const t of o.tiles) {
     if (t.archived) continue;
     const mine = isMine(t, o.staffId);
     if (o.role === 'taker') {
-      if (o.everyone === true) numbers(t, mine, mine ? null : (t.holder?.name ?? null));
-      else if (mine) numbers(t, true, null);
+      if (mine) faceRow(t, { mine: true });
+      else if (o.everyone === true) faceRow(t, { mine: false, who: t.holder?.name ?? null });
       const promise = t.next_promise_ms ?? null;
       /* ⚠️ 02a v1.1.17 DN-32 (QA2 D2-7): only a naan-after-karahi round asks for "send naan" */ if (mine && (t.naan_held_orders ?? 0) > 0 && t.state !== 'NEEDS_CLEANING' && (promise === null || promise - o.nowMs <= NAAN_LEAD_MS)) add(t, 'naan', { at: promise, mine: true });
       if (billAsked(t) && mine) add(t, 'bill', { minutes: billAge(t), mine: true });
       else if (billAsked(t) && o.everyone === true) add(t, 'bill', { minutes: billAge(t), mine: false, who: t.holder?.name ?? null });
-      if (t.state === 'NEEDS_CLEANING' && mine) paid(t, { mine: true });
-      else if (t.state === 'NEEDS_CLEANING' && o.everyone === true) paid(t, { mine: false, who: t.holder?.name ?? null });
       if (t.lock !== null && !t.lock.mine && t.assignee?.staff_id === o.staffId && t.holder?.staff_id !== o.staffId) add(t, 'ordering', { who: t.lock.name });
     } else if (o.role === 'manager') {
-      numbers(t, mine, t.holder?.name ?? null);
+      faceRow(t, { mine, who: mine ? null : (t.holder?.name ?? null) });
       if (billAsked(t)) add(t, 'bill', { minutes: billAge(t), mine: false, who: t.holder?.name ?? null });
-      if (t.state === 'NEEDS_CLEANING') paid(t, { mine, who: mine ? null : (t.holder?.name ?? null) });
     } else if (o.role === 'cashier') {
       if (billAsked(t)) add(t, 'bill', { minutes: billAge(t), mine: false, who: t.holder?.name ?? null });
-      if (t.state === 'NEEDS_CLEANING') paid(t);
+      if (t.state === 'NEEDS_CLEANING') faceRow(t);
     } else if (t.state === 'NEEDS_CLEANING') {
-      paid(t);
+      faceRow(t);
     }
   }
   if (o.role === 'manager') {
@@ -346,7 +340,7 @@ export function needsYou(o: {
   const seenRow = new Set<string>();
   // ⚠️ 02a v1.1.24 DN-77 (QA17 NIT 32): a paid seating whose food is late is one row, Late — never also "Paid · n coming"
   // ⚠️ 02a QA19-22: and one with food ready is one row, Food ready (the same rule: one row per table)
-  const lateRow = new Set(items.filter((i) => i.kind === 'late' || i.kind === 'ready').map((i) => o.tiles.find((x) => x.table_id === i.table_id)?.seating_id ?? i.table_id));
+  const lateRow = new Set(items.filter((i) => i.kind === 'late' || i.kind === 'ready' || i.kind === 'with_you').map((i) => o.tiles.find((x) => x.table_id === i.table_id)?.seating_id ?? i.table_id));
   const once = items.filter((item) => {
     const tile = o.tiles.find((x) => x.table_id === item.table_id);
     if (item.kind === 'clean' && item.food === true && lateRow.has(tile?.seating_id ?? item.table_id)) return false;

@@ -37,6 +37,19 @@ export function stageOf(line: PointLine): keyof typeof TONE {
   return line.stage === 'added' ? 'waiting' : line.stage;
 }
 
+function tagChip(tag: { key: string; label: string }) {
+  return (
+    <span key={tag.key} className={tag.key === 'not_printed' ? 'ptag ptag--warn' : 'ptag'} data-tag={tag.key} title={tag.label}>
+      <svg className="ico" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M7 9V3.5h10V9" />
+        <rect x="3.5" y="9" width="17" height="8" rx="2" />
+        <path d="M7 14.5h10V21H7z" />
+      </svg>
+      {tag.label}
+    </span>
+  );
+}
+
 export function LineRow({ line, actions, round, of }: { line: PointLine; actions?: ReactNode; round?: string; of?: { done: number; all: number } }) {
   const stage = stageOf(line);
   const tags = lineTags(line);
@@ -51,36 +64,35 @@ export function LineRow({ line, actions, round, of }: { line: PointLine; actions
       {/* ⚠️ 03b v1.0.40 KQ23-15 (QA21-15): the line's Start / Done / Undo in ONE fixed box beside the name (its ask is an
           overlay), and the chips on their own non-wrapping row under it — a line's height never changes with its stage */}
       {actions !== undefined && <span className="pl__acts">{actions}</span>}
+      {/* ⚠️ 03b v1.0.42 KQ24-8 (QA24-8): the chips never shrink into each other — a warning print tag first (whole), then
+          the stage chip, the other print tags, the round, priority and "n of m done"; each keeps its whole text (also in
+          its title), the row cuts at its end */}
       <span className="row">
-        {tags.map((tag) => (
-          <span key={tag.key} className={tag.key === "not_printed" ? "ptag ptag--warn" : "ptag"} data-tag={tag.key}>
-            <svg className="ico" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M7 9V3.5h10V9" />
-              <rect x="3.5" y="9" width="17" height="8" rx="2" />
-              <path d="M7 14.5h10V21H7z" />
-            </svg>
-            {tag.label}
-          </span>
-        ))}
-        {/* ⚠️ 03b v1.0.13 §3.4 (STAB-6, STAB-7): the round tag and the "Priority · n min late" chip */}
-        {round !== undefined && (
-          <span className="kround" data-round>
-            {round}
-          </span>
-        )}
-        {line.priority != null && <span className="kmk c-warn kmk--prio">{priorityText(line.priority)}</span>}
-        {/* ⚠️ 03b v1.0.23 KQ1-1 (D1-1): a split line part done reads "3 of 4 done" */}
-        {of !== undefined && (
-          <span className="kround" data-of>
-            {fill(t('pass.of_done'), { done: String(of.done), all: String(of.all) })}
-          </span>
-        )}
-        <span className={`stg ${TONE[stage]}`}>
+        {tags.filter((tag) => tag.key === 'not_printed').map(tagChip)}
+        <span className={`stg ${TONE[stage]}`} title={t(`pass.stage.${stage}`)}>
           <svg className="ico" viewBox="0 0 24 24" aria-hidden="true">
             {ICON[stage]}
           </svg>
           {t(`pass.stage.${stage}`)}
         </span>
+        {tags.filter((tag) => tag.key !== 'not_printed').map(tagChip)}
+        {/* ⚠️ 03b v1.0.13 §3.4 (STAB-6, STAB-7): the round tag and the "Priority · n min late" chip */}
+        {round !== undefined && (
+          <span className="kround" data-round title={round}>
+            {round}
+          </span>
+        )}
+        {line.priority != null && (
+          <span className="kmk c-warn kmk--prio" title={priorityText(line.priority)}>
+            {priorityText(line.priority)}
+          </span>
+        )}
+        {/* ⚠️ 03b v1.0.23 KQ1-1 (D1-1): a split line part done reads "3 of 4 done" */}
+        {of !== undefined && (
+          <span className="kround" data-of title={fill(t('pass.of_done'), { done: String(of.done), all: String(of.all) })}>
+            {fill(t('pass.of_done'), { done: String(of.done), all: String(of.all) })}
+          </span>
+        )}
       </span>
       {extra.length > 0 && (
         <span className="pl__o">

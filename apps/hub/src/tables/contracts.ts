@@ -83,11 +83,7 @@ export interface TileMarks {
   /** ⚠️ 05 v1.0.68 QA11-9 (R11-9): the printed check bill shows an old amount — the chip says "Old amount — print again";
    *  a reader that leaves it out adds false */
   check_old?: boolean;
-  /** ⚠️ 02a v1.1.14 §6.17 (DN-3) / 03b v1.0.24 §4.2 (DN-K): lines in an open Ready at the Pass, not served — 03b's
-   *  reader answers it; a reader that leaves it out adds 0 */
-  ready_lines?: number;
-  /** ⚠️ 03b v1.0.26 KQ2-5: the live units (units − removed − voided) of those lines; a reader that leaves it out adds 0 */
-  ready_units?: number;
+  // ⚠️ 02a v1.1.32 DN-98 (QA24-4): `ready_lines` / `ready_units` left the marks — Food ready is 02a's own `passReady` (memory)
   /** ⚠️ 02a v1.1.29 DN-86 (QA21-4): live units handed over at the Pass and not served ("With you"); a reader that leaves it out adds 0 */
   handed_units?: number;
   /** ⚠️ 02a v1.1.31 DN-94 (QA23-1): the ids of those handed lines (03b's reader); a reader that leaves it out adds none */

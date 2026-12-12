@@ -310,19 +310,26 @@
 .pcards--fixed > .pc > .pc__slot > .pc__duerow { padding: 0; align-items: center; }
 .pcards--fixed > .pc > .pc__f { flex: none; height: 64px; box-sizing: border-box; overflow: hidden; margin-top: 0; padding: 6px 12px; align-items: center; }
 .pcards--fixed > .pc > .pc__f > .btn { min-height: 52px; max-height: 52px; }
-/* a Pass line: ONE row of 44 px — the name (cut), its chips (print tag and round shrink first, the stage chip stays) and
-   ONE fixed action box (Start · Done, ⌀ · Done, Undo across): 3 lines show in a 310 px card, more scroll */
-.pc .pl { grid-template-columns: minmax(0, 1fr) auto 92px; grid-template-areas: "t r a"; }
-.pc .pl > .pl__t { grid-area: t; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pc .pl > .pl__acts { grid-area: a; position: relative; display: flex; justify-content: flex-start; width: 92px; height: 44px; }
-.pc .pl > .row { grid-area: r; flex-wrap: nowrap; justify-content: flex-end; overflow: hidden; min-width: 0; max-width: 190px; height: 26px; align-items: center; }
-.pc .pl > .row > .stg { flex: none; }
-.pc .pl > .row > :not(.stg) { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* a Pass line: ~~ONE row of 44 px — the name (cut), its chips (print tag and round shrink first, the stage chip stays)~~
+   ⚠️ 03b v1.0.42 KQ24-8 (QA24-8): TWO fixed rows — the name (one line, cut) over the chip row — and ONE fixed action
+   box (Start · Done, ⌀ · Done, Undo across) spanning both: 46 px whatever the stage or tags. The chips never shrink and
+   never overlap: each keeps its whole text, the row starts with the warning print tag and cuts at its end */
+.pc .pl { grid-template-columns: minmax(0, 1fr); grid-template-rows: 20px 24px; grid-template-areas: "t" "r"; row-gap: 2px; min-height: 46px; padding-block: 0; }
+.pc .pl.pl--acts { grid-template-columns: minmax(0, 1fr) 92px; grid-template-areas: "t a" "r a"; }
+.pc .pl > .pl__t { grid-area: t; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 20px; }
+.pc .pl > .pl__acts { grid-area: a; align-self: center; position: relative; display: flex; justify-content: flex-start; width: 92px; height: 44px; }
+.pc .pl > .row { grid-area: r; display: flex; flex-wrap: nowrap; justify-content: flex-start; gap: 4px; overflow: hidden; min-width: 0; max-width: none; height: 24px; align-items: center; }
+.pc .pl > .row > * { flex: none; min-width: auto; max-width: none; overflow: visible; white-space: nowrap; }
+.pc .pl > .row > .stg { min-width: 0; height: 22px; padding: 0 7px; font-size: 11px; }
+.pc .pl > .row > .ptag { height: 22px; padding: 0 7px 0 5px; gap: 4px; font-size: 11px; }
+.pc .pl > .row > .ptag .ico { width: 13px; height: 13px; }
+.pu[lang="ur"] .pc .pl { grid-template-rows: 26px 28px; min-height: 56px; }
+.pu[lang="ur"] .pc .pl > .pl__t { line-height: 26px; }
+.pu[lang="ur"] .pc .pl > .row { height: 28px; }
 .pc .pl__acts > .pl__ia { display: flex; gap: 4px; width: 100%; justify-content: flex-start; }
 .pc .pl__acts .pl__ib.btn--undo { width: 100%; justify-content: center; }
-/* the early ask ("Done already? Tap again") covers the box and the name beside it; it moves nothing */
-.pc .pl__acts .pl__ib.btn--confirm { position: absolute; top: 0; inset-inline-end: 0; z-index: 2; width: max-content; max-width: 240px; min-width: 92px; height: 44px; min-height: 44px; padding: 0 10px; white-space: nowrap; overflow: hidden; }
-.pc .pl__acts .pl__ib.btn--confirm .btn__ask { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* ~~the early ask ("Done already? Tap again") covers the box and the name beside it~~ ⚠️ 03b v1.0.42 KQ24-2: it is
+   `.pl__ask` in the page layer (below) */
 /* the gaps keep the slot of a card that left (untouchable) */
 .pcards--fixed > .pc--gap, .kcards--fixed > .kl--gap { height: auto; }
 /* the takeover section: one fixed height, its rows scroll; a section that ended keeps its place until the grid compacts */
@@ -377,3 +384,20 @@
 .krow--dock .lockp__r--kds { min-height: 56px; font-size: 18px; }
 .krow--dock .kbn--sound { flex: none; font-size: 18px; }
 .pscroll > .tko > .tko__b { flex: 1 1 0; min-height: 0; }
+
+/* ⚠️ 03b v1.0.42 KQ24-1 (QA24-1): the line an alert's Open points at flashes inside its card's lines area (pass-place.ts
+   showPassLine; a ring would be cut by the lines area's scroll box, so a background flash) */
+@keyframes pl-hit { 0%, 30% { background: color-mix(in srgb, var(--glow-brand, var(--warn)) 28%, transparent); } 100% { background: transparent; } }
+.pc .pl.pl--hit { animation: pl-hit var(--motion-glow, 2s) ease-out 1; border-radius: 10px; }
+@media (prefers-reduced-motion: reduce) { .pc .pl.pl--hit { animation: none; outline: 2px solid var(--glow-brand-ring, var(--warn)); outline-offset: -2px; } }
+
+/* ⚠️ 03b v1.0.42 KQ24-7 (QA24-7): an Undo / Hand over in the place of the button just tapped is shown inert for the
+   tap rule's UNDO_GUARD_MS (kds/actions/tap-rule.ts) — disabled, dimmed, its time still counting; it keeps its box */
+.btn.btn--guard[disabled] { opacity: 0.55; cursor: default; }
+
+/* ⚠️ 03b v1.0.42 KQ24-2 (QA24-2 MAJOR): "Done already? Tap again" is a button of its own in the page layer (`.pu`),
+   fixed over its line's Done box (kds/card-layer.tsx anchorBox sets left / top / width / height, wholly on the screen):
+   never clipped by the card, above the cards, under a dialog's scrim (30) */
+.pl__ask { position: fixed; z-index: 25; box-sizing: border-box; display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 240px; min-height: 0; margin: 0; padding: 0 10px; font-size: 14px; white-space: nowrap; overflow: hidden; box-shadow: 0 4px 14px rgb(0 0 0 / 0.28); }
+.pl__ask .btn__ask { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pl__ask:not([data-placed]) { visibility: hidden; }

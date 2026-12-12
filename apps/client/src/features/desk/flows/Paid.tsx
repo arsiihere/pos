@@ -10,6 +10,7 @@ import type { DeskTodayRow, DeskBill } from '../data/types';
 import type { ApprovalFacts, FlowReturn, ReturnReason } from '../data/flows-types';
 import { previewTotal } from './Discount';
 import { Reasons, Shield, Sheet, Waiting, WaitingFoot } from './parts';
+import { NoteField, noteNeeded, noteReady, reasonWithNote } from '../reason-note';
 import { groupBillLines } from '../../billing/parts';
 import { paidBillMinor, receiptLeft, receiptReturned, receiptSplit, receiptsOf, sharesElsewhere, refundedInFull, type DeskSplit } from '../model';
 import type { VerifyState } from '../../billing/contracts';
@@ -371,7 +372,8 @@ const REOPEN: Array<[string, DeskKey]> = [
 export function ReopenSheet({ bill, invoiceRef, waitingMin, busy, err, onClose, onAsk, onWithdraw }: { bill: DeskBill; invoiceRef: string; waitingMin: number | null; busy: boolean; err: ReactNode | null; onClose: () => void; onAsk: (reason: string, note: string) => void; onWithdraw: () => void }) {
   const [reason, setReason] = useState<string | null>(null);
   const [note, setNote] = useState('');
-  const ready = reason !== null && !busy && (reason !== 'other' || note.trim() !== '');
+  // ⚠️ 05 v1.0.88 QA24-12: the one rule of a reason's note (reason-note.tsx) — the field's label and this button
+  const ready = !busy && noteReady(reason, note);
   return (
     <Sheet
       title={<DtText k="reopen.title" v={{ n: <Mono>{invoiceRef}</Mono> }} />}
@@ -404,12 +406,7 @@ export function ReopenSheet({ bill, invoiceRef, waitingMin, busy, err, onClose, 
         <label>{dt('disc.reason')}</label>
         <Reasons items={REOPEN.map(([c, k]) => [c, dt(k)] as [string, ReactNode])} sel={reason} cols={2} onSel={(c) => waitingMin === null && setReason(c)} />
       </div>
-      <div className="dk-fld">
-        <label>{dt('common.note')}</label>
-        <div className="dk-in">
-          <input dir="auto" aria-label={dt('common.note')} value={note} maxLength={200} readOnly={waitingMin !== null} onChange={(e) => setNote(e.currentTarget.value)} />
-        </div>
-      </div>
+      <NoteField needed={noteNeeded(reason)} reasonLabel={dt('reopen.r.other')} value={note} readOnly={waitingMin !== null} onChange={setNote} />
       {err !== null && (
         <div className="dk-why dk-why--danger">
           <Ico n="warn" />
@@ -537,7 +534,8 @@ export function ReturnSheet({ bill, invoiceRef, paidMethod, waitingMin, busy, er
   const removed = live.reduce((a, l) => a + Math.round((l.base_minor * (back[l.order_item_id] ?? 0)) / l.units), 0);
   const local = removed === 0 ? 0 : paidTotal - previewTotal(split.totals.as_paid, removed);
   const all = live.every((l) => (back[l.order_item_id] ?? 0) === l.left);
-  const ready = removed > 0 && reason !== null && !busy && waitingMin === null && (reason !== 'other' || note.trim() !== '');
+  // ⚠️ 05 v1.0.88 QA24-12: the one rule of a reason's note (reason-note.tsx) — the field's label and this button
+  const ready = removed > 0 && !busy && waitingMin === null && noteReady(reason, note);
   const step = (id: string, by: number, max: number) => {
     if (waitingMin !== null) return;
     setAllReceipts(false);
@@ -657,14 +655,7 @@ export function ReturnSheet({ bill, invoiceRef, paidMethod, waitingMin, busy, er
         <label>{dt('disc.reason')}</label>
         <Reasons items={RETURN.map(([c, k]) => [c, dt(k)] as [ReturnReason, ReactNode])} sel={reason} cols={5} onSel={(c) => waitingMin === null && setReason(c)} />
       </div>
-      {reason === 'other' && (
-        <div className="dk-fld">
-          <label>{dt('common.note')}</label>
-          <div className="dk-in">
-            <input dir="auto" aria-label={dt('common.note')} value={note} maxLength={200} onChange={(e) => setNote(e.currentTarget.value)} />
-          </div>
-        </div>
-      )}
+      {reason !== null && <NoteField needed={noteNeeded(reason)} reasonLabel={dt(RETURN.find(([c]) => c === 'other')![1])} value={note} onChange={setNote} />}
       {everyReceipt && (
         <div className="dk-why dk-u2-ok" data-ret-all>
           <Ico n="bill" />
@@ -756,7 +747,8 @@ export function ReturnGivePanel({ bill, ret, clock, busy, err, onGive }: { bill:
               ],
               ...(ret.approved ? ([[dt('trail.col.ok'), <Approver key="a" a={ret.approved} clock={clock} />]] as Array<[ReactNode, ReactNode]>) : []),
               // ⚠️ 05 v1.0.45 DU-39: Why? only when known (the hub's returns[] carries no reason; this desk's own ask does)
-              ...(ret.reason_code !== undefined ? ([[dt('disc.reason'), `${returnReasonLabel(ret.reason_code)}${what ? ` · ${what}` : ''}`]] as Array<[ReactNode, ReactNode]>) : []),
+              // ⚠️ 05 v1.0.88 QA23-8 (counter): the reason, its typed note (THE join, reasonWithNote), then what came back
+              ...(ret.reason_code !== undefined ? ([[dt('disc.reason'), <span key="w" data-ret-why="">{reasonWithNote(reasonWithNote(returnReasonLabel(ret.reason_code), ret.note), what)}</span>]] as Array<[ReactNode, ReactNode]>) : []),
             ]}
           />
         </>

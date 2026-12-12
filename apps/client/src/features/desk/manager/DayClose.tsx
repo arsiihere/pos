@@ -15,6 +15,7 @@ import type { KitchenOrderRow } from '../../billing/contracts';
 import { closedDayLabel, DaySub, dayHeader, dayLabel, errText, LoadFailed, MgrRoot, followReport, reportLabel, loadFailed } from './parts';
 import { useLiveReload, type ReportProps } from './TodaySoFar';
 import { idName } from '../Rail';
+import { NoteField, noteNeeded, noteReady } from '../reason-note';
 
 // 05 v1.0.43 DU-24 (frames DayCloseChecklist, DayCloseReady, DayCloseDone, DayCloseUrdu; gen/frames_mgr.py
 // `checklist`, `day_close*`; CHANGES D-14, D-22, D-25): every day-close blocker at once (GAPS G-5 check, read-only)
@@ -710,13 +711,15 @@ function CardRow(p: { id: string; name: string; pos: number; typed: number | nul
   );
 }
 
-function CarryDialog({ n, online, onClose, onCarry }: { n: number; online: boolean; onClose: () => void; onCarry: (reason: string, note: string) => Promise<string | null> }) {
+/** ⚠️ 05 v1.0.88 QA24-12: exported for its test (desk-qa24.test.tsx) */
+export function CarryDialog({ n, online, onClose, onCarry }: { n: number; online: boolean; onClose: () => void; onCarry: (reason: string, note: string) => Promise<string | null> }) {
   const [reason, setReason] = useState<string | null>(null);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const needNote = reason === 'other' && note.trim() === '';
-  const ok = reason !== null && !needNote && !busy && online;
+  // ⚠️ 05 v1.0.88 QA24-12: the one rule of a reason's note (reason-note.tsx) — the field's label and this button
+  const needNote = reason !== null && !noteReady(reason, note);
+  const ok = noteReady(reason, note) && !busy && online;
   return (
     <>
       <div className="tk-scrim" onClick={onClose} />
@@ -731,14 +734,7 @@ function CarryDialog({ n, online, onClose, onCarry }: { n: number; online: boole
             </button>
           ))}
         </div>
-        {reason === 'other' && (
-          <div className="dk-fld">
-            <label>{t('billing.sheet.note')}</label>
-            <div className="dk-in">
-              <input className="dk-u3-note" dir="auto" maxLength={200} value={note} onChange={(e) => setNote(e.currentTarget.value)} />
-            </div>
-          </div>
-        )}
+        {noteNeeded(reason) && <NoteField needed reasonLabel={CARRY_TEXT('other')} value={note} inputClass="dk-u3-note" onChange={setNote} />}
         {err !== null && <span className="dk-u3-msg">{err}</span>}
         <div className="tk-dlg__acts">
           <button type="button" className="tk-btn tk-btn--lg" onClick={onClose}>

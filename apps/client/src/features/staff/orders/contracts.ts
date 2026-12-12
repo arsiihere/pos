@@ -63,6 +63,9 @@ export interface LineView {
   served_source: 'tap' | 'estimated' | 'zone' | null;
   /** ⚠️ 02b v1.0.58 DN-B78 (05 v1.0.84 QA22-1): closed by a return (the hub's served_refunded) — "Refunded"; absent otherwise */
   refunded?: true;
+  /** ⚠️ 02b v1.0.61 DN-B82 (QA24-6): the line's kitchen ticket printed — the hub's RemoveItems check (`TICKET_PRINTED`);
+   *  a printed line is never offered as a free removal; absent = an older hub */
+  ticket_printed?: boolean;
   is_food: boolean;
   kitchen_note: string | null;
   /** H2 (Q-7); absent until H2 lands → no options line */
@@ -145,6 +148,9 @@ export interface OpenOrder {
   from_date: string | null;
   ready: { n: number; m: number };
   promise_ms: number | null;
+  /** ⚠️ 05 v1.0.88 QA24-14: counter items only ("Ready at once") — the row reads "Ready now", never `promise_ms` (the
+   *  receipt's and the slip's rule, hub `counterOnlyLines`); absent = an older hub (false) */
+  ready_now?: boolean;
   abandoned: boolean;
   /** H4 (Q-9); absent until H4 → catch-up placed_by + staff-roster names */
   placed_by?: { staff_id: string; name: string | null };

@@ -9,7 +9,7 @@ import type { RemoveItemsPayload, SeatingLine } from '../contracts';
 import { definitiveRefusal } from '../../tables/errors';
 import { showOrderError, Sheet, voidOffered, type LineOrder } from '../view/LineActions';
 import { VoidButton } from '../../../voids/ui';
-import { atStageOne, lineStage, stageText } from '../view/stage';
+import { lineStage, removeBlock, stageText } from '../view/stage';
 
 // 02b v1.0.11 §8 Table view, §3.5, §6.2 (frame 02b-D31 Remove): remove units of one order's lines before the kitchen
 // starts (stage 1), free, no approval. A line past stage 1 points to Void (04 §8: the line's own Void sheet, for the
@@ -109,13 +109,14 @@ export function RemoveSheet({ order, from, onClose, onDone, onChanged, onVoid }:
     >
       <div className="pick">
         {rows.map((line) => {
-          if (!atStageOne(line, order.lines)) {
+          const block = removeBlock(line, order.lines); // ⚠️ 02b v1.0.61 DN-B82 (QA24-6): the hub's own check and its words
+          if (block !== null) {
             return (
-              <div key={line.order_item_id} className="ckr" aria-disabled="true" data-line={line.order_item_id}>
+              <div key={line.order_item_id} className="ckr" aria-disabled="true" data-line={line.order_item_id} data-remove-block={block}>
                 <span className="chk" />
                 <span>
                   <b>{line.name}</b>
-                  <small>{t('remove.use_void')}</small>
+                  <small>{t(block === 'printed' ? 'remove.printed_void' : 'remove.use_void')}</small>
                 </span>
                 {onVoid !== undefined && voidOffered(shell, line, order) ? (
                   <VoidButton approval={approval} onClick={() => onVoid(line)} />

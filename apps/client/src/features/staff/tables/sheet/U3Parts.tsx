@@ -348,8 +348,12 @@ export function AtPassRow({ group, canServe, busy, onServe }: { group: DishGroup
       <div className="dn-prom__t">
         <small>{t('dn.prom.at_pass_k')}</small>
         {group.entries.map((e) => (
-          <span key={e.name} className="sub row" data-at-pass-dish={e.name}>
-            <span>{fill(t('dn.prom.dish'), { n: String(e.units), name: e.name })}</span>
+          // ⚠️ 02a v1.1.32 DN-99 (QA24-11 NIT): a flex row — the name takes the free width and wraps, the button keeps its
+          // own width beside it (or wraps under it); never over the name (`.dn-prom__dish`, pulse-dine.css)
+          <span key={e.name} className="sub dn-prom__dish" data-at-pass-dish={e.name}>
+            <span className="dn-prom__dish-n" data-at-pass-name="">
+              {fill(t('dn.prom.dish'), { n: String(e.units), name: e.name })}
+            </span>
             {canServe && (
               <button type="button" className="btn" data-served-took="" aria-disabled={busy ? 'true' : undefined} onClick={() => onServe(e)}>
                 {t('dn.prom.took')}

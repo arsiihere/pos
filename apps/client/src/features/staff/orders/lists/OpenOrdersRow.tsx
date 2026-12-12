@@ -130,7 +130,8 @@ export function OpenOrdersRow({ order: o, facts, utcOffsetMs, onOpen }: OpenOrde
         </span>
       )}
       <span className="oo__r">
-        <b className="num">{dineIn ? '—' : o.promise_ms === null ? '—' : timeText(o.promise_ms, utcOffsetMs)}</b>
+        {/* ⚠️ 05 v1.0.88 QA24-14: counter items only → "Ready now" (hub `ready_now`), never the stored time */}
+        <b className="num">{dineIn ? '—' : o.ready_now === true ? <span data-ready-now="">{t('send.ready_now')}</span> : o.promise_ms === null ? '—' : timeText(o.promise_ms, utcOffsetMs)}</b>
         <small>{dineIn ? t('orders.opens_table') : t('orders.promise')}</small>
       </span>
     </button>

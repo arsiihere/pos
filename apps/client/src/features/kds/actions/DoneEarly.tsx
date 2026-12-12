@@ -3,6 +3,7 @@ import { fill } from '../../../i18n/en';
 import type { KdsRow } from '../store';
 import { clockText } from '../station/LineTimer';
 import { buttonFor, undoLeft, type CompletionMode, type RowState } from './actions';
+import { guardEnd, guarded, useRenderAt } from './tap-rule';
 
 // 03b §3.2 (K3; frames 03b-B01, 03b-B02, 03b-B03, KdsKarahi): the row's stage button — Start, then Done, then
 // "Undo m:ss" for UNDO_DONE_MS. `422 ITEM_DONE_CONFIRM_REQUIRED` turns Done into the inline confirm "Done already?
@@ -73,6 +74,7 @@ export function RowActions({
   up,
   state,
   onTap,
+  clock,
 }: {
   row: KdsRow;
   mode: CompletionMode;
@@ -80,7 +82,13 @@ export function RowActions({
   up: boolean;
   state: RowState;
   onTap: (action: 'start' | 'done' | 'undo', confirm?: boolean) => void;
+  /** ⚠️ 03b v1.0.42 KQ24-7: the screen's clock (the hub's, as `done_at`), for the Undo guard to the millisecond */
+  clock: () => number;
 }) {
+  // ⚠️ 03b v1.0.42 KQ24-7 (QA24-7): the Undo in Done's place ignores taps for UNDO_GUARD_MS after the Done (`done_at`) and
+  // is drawn disabled for exactly that long (redrawn when it ends): a habitual second tap never undoes a Done
+  const undoGuarded = row.stage === 'done' && guarded(row.done_at, clock());
+  useRenderAt(row.stage === 'done' ? guardEnd(row.done_at, clock()) : null, clock);
   const disabled = !up || state.busy !== null;
   if (state.msg?.kind === 'confirm' && row.stage !== 'done') {
     // ⚠️ 03b v1.0.26 KQ2-3: the same <button> element as Done below (React keeps the node), Done's box + the warn tone
@@ -97,7 +105,7 @@ export function RowActions({
   const busy = state.busy === which ? ' busy' : '';
   if (which === 'undo') {
     return (
-      <button type="button" className={`btn btn--undo${busy}`} disabled={disabled} aria-busy={busy !== ''} {...tapHandlers(() => onTap('undo'))}>
+      <button type="button" className={`btn btn--undo${busy}${undoGuarded ? ' btn--guard' : ''}`} disabled={disabled || undoGuarded} aria-busy={busy !== ''} {...tapHandlers(() => onTap('undo'))}>
         <Icon d={ICON.undo} />
         {t('kds.undo').split('{time}')[0]}
         <span className="num">{clockText(undoLeft(row, nowMs))}</span>

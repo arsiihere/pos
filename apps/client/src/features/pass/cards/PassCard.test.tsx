@@ -194,7 +194,7 @@ function fakeShell(view: PointViewBody | null, portrait = false): Shell {
 }
 
 describe('[03b §3.4] Pass screen cards', () => {
-  it('[03b §3.4] "+n more lines" fold; oldest first; Urdu RTL, identifiers LTR; portrait', () => {
+  it('[03b §3.4, ⚠️ v1.0.42 KQ24-1] every line drawn (no fold); oldest first; Urdu RTL, identifiers LTR; portrait', () => {
     const many = Array.from({ length: 12 }, (_, i) => line(`L${i}`, 'cooking', { order_id: 'O-OLD', identifier: { kind: 'table', label: 'Family 4' } }));
     const view: PointViewBody = {
       point_id: 'PT',
@@ -213,8 +213,8 @@ describe('[03b §3.4] Pass screen cards', () => {
     );
     expect([...m.container.querySelectorAll('.pc__n')].map((n) => n.textContent)).toEqual(['Family 4', 'T9']);
     const first = m.container.querySelector('article.pc')!;
-    expect(first.querySelectorAll('.pl')).toHaveLength(7);
-    expect(first.querySelector('.pc__more')?.textContent).toBe('+5 more lines');
+    expect(first.querySelectorAll('.pl')).toHaveLength(12);
+    expect(first.querySelector('.pc__more')).toBeNull();
     expect(m.container.querySelector('.pcards')?.className).toBe('pcards pcards--fixed'); // ⚠️ 03b v1.0.40 KQ23-15
     expect(m.container.querySelector('.pstrip')?.className).toBe('pstrip');
     m.unmount();
@@ -375,4 +375,41 @@ describe('[03b §3.4] Pass screen cards', () => {
     await open(as('S-D'));
     expect(m.buttons().some((b) => b.textContent?.includes('Reprint'))).toBe(false);
   });
+});
+
+// ⚠️ 03b v1.0.42 KQ24-1 (QA24-1 MAJOR): T3's round of 9 rows showed 7 and a plain "+2 more lines"; Chicken Handi (Handi,
+// no screen) and 2 × Naan could never be started or marked done. Every line is on the card, in its own scroll, with its
+// Start / Done.
+describe('[03b v1.0.42 KQ24-1] no fold: a 9- and a 15-line card', () => {
+  const T3 = ['Seekh Kabab', 'Chicken Tikka', 'Malai Boti', 'Reshmi Kabab', 'Chicken Boti', 'Daal Mash', 'Daal Chana', 'Chicken Handi', 'Naan'];
+  function bigCard(n: number) {
+    const station = (i: number) => (i === 7 ? 'ST-C' : i === 8 ? 'ST-T' : 'ST-K');
+    const lines = Array.from({ length: n }, (_, i) =>
+      line(`B${i}`, i % 3 === 0 ? 'cooking' : 'added', { order_id: 'O-T3', station_id: station(i), item_name: T3[i % T3.length]! + (i >= T3.length ? ` ${i}` : ''), identifier: { kind: 'table', label: 'T3' } }),
+    );
+    const view: PointViewBody = { point_id: 'PT', stations: STATIONS, takeovers: [], orders: [order('O-T3', lines)] };
+    m = mount();
+    m.render(
+      <ShellContext.Provider value={fakeShell(view)}>
+        <PassScreen />
+      </ShellContext.Provider>,
+    );
+    return m.container.querySelector('article.pc[data-order="O-T3"]')!;
+  }
+  for (const n of [9, 15]) {
+    it(`QA24-1: a ${n}-line card draws all ${n} lines in the card's lines area, each with its Done (Start too while waiting); no "+n more lines"`, () => {
+      const el = bigCard(n);
+      const rows = [...el.querySelectorAll('.pc__ls .pl')];
+      expect(rows).toHaveLength(n);
+      expect(el.querySelector('.pc__more')).toBeNull();
+      expect(el.textContent).not.toMatch(/more lines/);
+      for (const [i, r] of rows.entries()) {
+        expect(r.querySelector('.btn--done'), `line ${i + 1} has Done`).not.toBeNull();
+        if (r.querySelector('.stg')?.textContent === 'waiting') expect(r.querySelector('.btn--start'), `line ${i + 1} has Start`).not.toBeNull();
+      }
+      // the no-screen Chicken Handi (the QA's line) is there with its actions
+      const handi = rows.find((r) => r.textContent?.includes('Chicken Handi'))!;
+      expect(handi.querySelector('.btn--start')).not.toBeNull();
+    });
+  }
 });

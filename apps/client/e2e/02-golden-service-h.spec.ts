@@ -2,16 +2,18 @@ import { expect, test, type Page } from '@playwright/test';
 import { floorOf, itemId, PEOPLE, tableId } from './02-dine-fixture';
 import { netOf, type Net } from './helpers/net';
 import * as ui from './helpers/dine-ui';
-import { goldenService, g, tileOf, bilal, owais, sana, screens, minutes, openFree, payAtHub, ordersOn } from './02-golden-service-shared';
+import { goldenService, g, tileOf, bilal, owais, sana, screens, minutes, openFree, payAtHub, ordersOn, printerAnswers } from './02-golden-service-shared';
 // THE GOLDEN SERVICE · chunk h: the QA19 steps (lane-05/orders-qa19-fix). The story, the rules and every helper are
 // 02-golden-service-shared.ts's; this chunk boots its OWN fresh dine-in hub (goldenService()).
 // FAIL FIRST: `GD_QA19_FAIL_FIRST=1` marks each QA19 step `test.fail` (they fail on the base); the plain run is the gate.
-// `GD_QA23_FAIL_FIRST=1` does the same for the QA23 step (golden service 36). A new step goes into the last chunk while
+// `GD_QA23_FAIL_FIRST=1` does the same for the QA23 step (golden service 36), `GD_QA24_FAIL_FIRST=1` for the QA24
+// steps (golden service 37 – 39). A new step goes into the last chunk while
 // it runs under ~3 min on CI, else into a new chunk (README of 02-golden-service-shared.ts).
 
 goldenService();
 const QA19_FAIL_FIRST = process.env['GD_QA19_FAIL_FIRST'] === '1';
 const QA23_FAIL_FIRST = process.env['GD_QA23_FAIL_FIRST'] === '1';
+const QA24_FAIL_FIRST = process.env['GD_QA24_FAIL_FIRST'] === '1';
 
 /** the tile's words on the floor (state word, number) */
 async function tileText(page: Page, table: string): Promise<string> {
@@ -138,9 +140,13 @@ test('[golden service 36 · QA23-1] round 1 handed over, round 2 done at the Pas
   }
   for (const c of cases) {
     await ui.openTable(t, c.table, floorOf(c.table));
-    const box = ui.sheet(t).locator('[data-promise="with_you"]');
-    await expect(box, `QA23-1: ${c.table}'s box`).toContainText(`${c.n} dish`);
-    await expect(box.locator('[data-ready-names]'), 'QA23-1: With you lists round 1 only').toHaveText(`${c.n} × ${c.first}`);
+    // ⚠️ 02a v1.1.32 DN-98 (QA24-4): round 2 done at the Pass is Food ready (Ready tapped or not) — the box's heading, as
+    // the tile; round 1 stays listed apart as With you (was: the box read With you and round 2 only "Ready at the Pass")
+    const box = ui.sheet(t).locator('[data-promise="ready"]');
+    await expect(box, `QA24-4: ${c.table}'s box is Food ready, the round at the Pass`).toContainText('1 dish');
+    await expect(box.locator('[data-ready-names]'), 'QA24-4: Food ready names round 2').toHaveText(`1 × ${c.second}`);
+    await expect(box.locator('[data-box-row="with_you"]'), 'QA23-1: With you lists round 1 only').toContainText(`${c.n} × ${c.first}`);
+    expect((await tileOf(request, bilal, c.table)).ready_units, 'QA24-4: the tile counts the same dish').toBe(1);
     await expect(ui.sheet(t).locator(`[data-at-pass-dish="${c.second}"]`), 'QA23-1: round 2 reads Ready at the Pass').toContainText(`1 × ${c.second}`);
     await expect(ui.sheet(t).locator('[data-at-pass]'), 'QA23-1: under "Ready at the Pass"').toContainText('Ready at the Pass');
     const serveAll = ui.sheet(t).locator('[data-serve-all]');
@@ -280,4 +286,151 @@ test('[golden service 34 · QA19-34] "Keep it for T8": the tile, the Held count,
   await expect.poll(() => ordersOn('T8').length, 'sent once, by the tap').toBe(1);
   await t.evaluate((id) => (window.location.hash = `#/tables?floor=${id}`), floorOf('T8'));
   await expect(tile.locator('[data-unsent-tile]'), 'nothing waits any more').toHaveCount(0);
+});
+
+// ------------------------------------------------------------------------------------------------ QA24 (dine lane)
+
+/** the floor's Needs you rows of `table` (landscape: the side column), as their text */
+async function needsRows(page: Page, table: string): Promise<string[]> {
+  await page.evaluate((id) => (window.location.hash = `#/tables?floor=${id}`), floorOf(table));
+  await expect(page.locator('.dn-ny__h').filter({ visible: true }).first()).toBeVisible();
+  const rows = page.locator('.dn-nyr').filter({ visible: true }).filter({ has: page.locator('.dn-code', { hasText: new RegExp(`^${table}$`) }) });
+  return (await rows.allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').trim());
+}
+/** the open sheet's header state chip */
+const sheetState = (page: Page) => ui.sheet(page).locator('[data-sheet-state]');
+
+// ⚠️ 02a v1.1.32 DN-97 / DN-98 (QA24-4 MINOR; lead ruling 12 Dec): T1 at 23:37 (here T10) — round 1 handed over to Bilal,
+// round 2's Chicken Karahi done and left at the Pass ("Ready to serve" not tapped). The QA saw the tile "With you · serve
+// now" while Needs you read "All your tables are fine"; after "Served all 2" the tile and the sheet header read "Cooking ·
+// 6 min" though the karahi sat done at the Pass. Now Needs you lists what the tile reads (the one tileFace), and food done
+// at the Pass is Food ready on the tile, the sheet and Needs you. With it QA24-11: "Served (I took it)" never covers the
+// dish name ("Chicken Karahi — Half").
+test('[golden service 37 · QA24-4, QA24-11] With you is in Needs you; a dish done at the Pass is Food ready (never Cooking); Served (I took it) never covers its name', async ({ request }) => {
+  test.fail(QA24_FAIL_FIRST, 'QA24-4: fails on the base (fail first)');
+  const t = screens['tablet1']!.page;
+  const pass = screens['pass']!.page;
+  const table = 'T10';
+  await openFree(t, table);
+  await ui.startRound(t, 2);
+  await ui.addItem(t, 'Malai Boti', 1);
+  await ui.addItem(t, 'Seekh Kabab ×6', 1);
+  await ui.send(t);
+  await minutes(1);
+  await ui.cook(screens['kds:bbq']!.page, table, 'Malai Boti');
+  await ui.cook(screens['kds:bbq']!.page, table, 'Seekh Kabab ×6');
+  await ui.passReady(pass, table);
+  await ui.passHandOver(pass, table, 'Bilal');
+  await expect.poll(async () => (await tileOf(request, bilal, table)).handed_units, `${table}: round 1 handed`).toBe(2);
+  // round 2: the karahi cooked, never readied or handed over — it stays at the Pass
+  await ui.openTable(t, table, floorOf(table));
+  await ui.startRound(t);
+  await ui.addItem(t, 'Chicken Karahi — Half', 1);
+  await ui.send(t);
+  await minutes(1);
+  // 23:37 (the karahi still cooking): the tile reads "With you · 1 round cooking" — and so does Needs you (it was "All
+  // your tables are fine")
+  await expect.poll(async () => (await tileOf(request, bilal, table)).cooking_rounds, `${table}: the karahi cooks`).toBe(1);
+  await expect.poll(() => tileText(t, table), `${table}'s tile`).toContain('With you 1 round cooking');
+  await expect.poll(() => needsRows(t, table), 'QA24-4: Needs you lists the With you table').toEqual([expect.stringContaining('With you · 1 round cooking')]);
+  // the karahi done and left at the Pass ("Ready to serve" not tapped): Food ready on the tile (a Done re-reads the map)
+  // and in Needs you, the box lists round 1 as With you
+  await ui.cook(screens['kds:karahi']!.page, table, 'Chicken Karahi — Half');
+  await expect.poll(async () => (await tileOf(request, bilal, table)).cooking_rounds, `${table}: nothing cooks`).toBe(0);
+  expect((await tileOf(request, bilal, table)).ready_units, 'QA24-4: done at the Pass = Food ready').toBe(1);
+  await expect.poll(() => tileText(t, table), `QA24-4: ${table}'s tile after the Done`).toContain('Food ready');
+  await expect.poll(() => needsRows(t, table), 'QA24-4: Needs you reads the tile').toEqual([expect.stringContaining('Food ready')]);
+  // QA24-11: the at-the-Pass row's button never covers the dish name
+  await ui.openTable(t, table, floorOf(table));
+  await expect(ui.sheet(t).locator('[data-promise="ready"] [data-box-row="with_you"]'), 'round 1 is still With you').toContainText('Malai Boti');
+  const dish = ui.sheet(t).locator('[data-at-pass-dish="Chicken Karahi — Half"]');
+  await expect(dish, 'the karahi reads Ready at the Pass').toBeVisible();
+  const nameOf = dish.locator('[data-at-pass-name]');
+  const name = await nameOf.boundingBox();
+  const took = await dish.locator('[data-served-took]').boundingBox();
+  expect(name, 'the dish name is drawn').not.toBeNull();
+  expect(took, 'Served (I took it) is drawn').not.toBeNull();
+  // apart by at least 8 px beside the name, or on a line of its own under it (QA24-11: its edge sat on "Half", 0 px apart)
+  const apart = took!.x - (name!.x + name!.width) >= 8 || name!.x - (took!.x + took!.width) >= 8 || took!.y >= name!.y + name!.height;
+  expect(apart, `QA24-11: the button never covers "1 × Chicken Karahi — Half" (name ${JSON.stringify(name)}, button ${JSON.stringify(took)})`).toBe(true);
+  expect(await nameOf.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), 'QA24-11: the name is not clipped').toBe(true);
+  await ui.dismiss(t);
+  await ui.openTable(t, table, floorOf(table));
+  // "Served all 2": round 1 served; the karahi, done at the Pass, reads Food ready on the tile, the sheet and Needs you
+  await ui.sheet(t).locator('[data-serve-all]').click();
+  await expect.poll(async () => (await tileOf(request, bilal, table)).handed_units, `${table}: round 1 served`).toBe(0);
+  expect((await tileOf(request, bilal, table)).ready_units, 'QA24-4: the hub counts the karahi at the Pass').toBe(1);
+  await expect(sheetState(t), 'QA24-4: the sheet header').toHaveAttribute('data-sheet-state', 'ready');
+  await expect(sheetState(t)).toHaveText('Food ready');
+  await expect.poll(() => tileText(t, table), `QA24-4: ${table}'s tile`).toContain('Food ready');
+  expect(await tileText(t, table), 'QA24-4: never Cooking').not.toContain('Cooking');
+  await expect.poll(() => needsRows(t, table), 'QA24-4: Needs you reads Food ready').toEqual([expect.stringContaining('Food ready')]);
+  // the waiter takes it from the Pass: Eating, off Needs you
+  await ui.openTable(t, table, floorOf(table));
+  await ui.sheet(t).locator('[data-at-pass-dish="Chicken Karahi — Half"] [data-served-took]').click();
+  await expect.poll(async () => (await tileOf(request, bilal, table)).ready_units, `${table}: karahi served`).toBe(0);
+  await expect.poll(() => needsRows(t, table), 'nothing waits on T10').toEqual([]);
+});
+
+// ⚠️ 02a v1.1.32 DN-97 (QA24-4): T3 at 23:57 (here T11) — dishes handed over while two rounds still cooked: the tile read
+// "With you · 2 rounds cooking", 7 handed dishes waited, and Needs you left T3 out. Needs you's row is the tile's face.
+test('[golden service 38 · QA24-4] With you while rounds still cook: the Needs you row reads what the tile reads', async ({ request }) => {
+  test.fail(QA24_FAIL_FIRST, 'QA24-4: fails on the base (fail first)');
+  const t = screens['tablet1']!.page;
+  const pass = screens['pass']!.page;
+  const table = 'T11';
+  await openFree(t, table);
+  await ui.startRound(t, 2);
+  await ui.addItem(t, 'Malai Boti', 1);
+  await ui.send(t);
+  await minutes(1);
+  await ui.cook(screens['kds:bbq']!.page, table, 'Malai Boti');
+  await ui.passReady(pass, table);
+  await ui.passHandOver(pass, table, 'Bilal');
+  await expect.poll(async () => (await tileOf(request, bilal, table)).handed_units, `${table}: round 1 handed`).toBe(1);
+  for (const item of ['Chicken Karahi — Half', 'Naan']) {
+    await ui.openTable(t, table, floorOf(table));
+    await ui.startRound(t);
+    await ui.addItem(t, item, 1);
+    await ui.send(t);
+  }
+  await expect.poll(async () => (await tileOf(request, bilal, table)).cooking_rounds, `${table}: two rounds cook`).toBe(2);
+  await expect.poll(() => tileText(t, table), `${table}'s tile`).toContain('With you 2 rounds cooking');
+  await expect.poll(() => needsRows(t, table), 'QA24-4: Needs you lists T11 as its tile reads').toEqual([expect.stringContaining('With you · 2 rounds cooking')]);
+});
+
+// ⚠️ 02b v1.0.61 DN-B82 (QA24-6 MINOR): T4 (here T12) — Chicken Tikka's BBQ ticket printed at once (#042), yet "Remove items"
+// offered it as free ("Remove 1 of 1 · not cooking yet"); the hub then answered "Its kitchen ticket printed — this is a void
+// now". The dialog asks the hub's own printed check: a printed line reads "Ticket printed · use Void", never free; an
+// unprinted line of the same order stays free.
+test('[golden service 39 · QA24-6] Remove items: a line whose ticket printed is never offered as free; "Ticket printed · use Void"', async () => {
+  test.fail(QA24_FAIL_FIRST, 'QA24-6: fails on the base (fail first)');
+  const t = screens['tablet1']!.page;
+  const table = 'T12';
+  await openFree(t, table);
+  await ui.startRound(t, 2);
+  // one round: the karahi (karahi station) and the tikka (BBQ), each on its own kitchen ticket
+  await ui.addItem(t, 'Mutton Karahi — Half', 1);
+  await ui.addItem(t, 'Chicken Tikka', 1);
+  await ui.send(t);
+  await expect.poll(() => ordersOn(table).length, `${table} sent`).toBe(1);
+  const jobs = () => (g.hub.deps.db.prepare(`SELECT COUNT(*) AS n FROM print_jobs WHERE kind = 'kitchen' AND order_id IN (SELECT value FROM json_each(?))`).get(JSON.stringify(ordersOn(table).map((o) => o.order_id))) as { n: number }).n;
+  await expect.poll(jobs, `${table}: both tickets are queued`).toBe(2);
+  printerAnswers(table, true, 'Mutton Karahi — Half'); // the karahi's ticket printed, nobody tapped Start; the tikka's waits
+  await ui.openTable(t, table, floorOf(table));
+  // the printed karahi: its line offers Void, never Remove
+  await ui.sheet(t).getByText('Mutton Karahi — Half', { exact: true }).first().click();
+  await expect(t.getByRole('button', { name: /^Void/ }).first(), 'QA24-6: a printed line is a void').toBeVisible();
+  await expect(t.getByRole('button', { name: /^Remove/ }), 'QA24-6: never a free removal').toHaveCount(0);
+  await ui.dismiss(t);
+  // the unprinted tikka: Remove opens the dialog; the karahi row there reads "Ticket printed · use Void", not a free tick
+  await ui.openTable(t, table, floorOf(table));
+  await ui.sheet(t).getByText('Chicken Tikka', { exact: true }).first().click();
+  await t.getByRole('button', { name: /^Remove/ }).first().click();
+  const pick = t.locator('.pick');
+  const karahi = pick.locator('[data-line]', { hasText: 'Mutton Karahi — Half' });
+  await expect(karahi, 'QA24-6: the printed line says why').toContainText('Ticket printed · use Void');
+  await expect(karahi).not.toHaveAttribute('role', 'checkbox');
+  await expect(pick.locator('[data-line]', { hasText: 'Chicken Tikka' }), 'the unprinted line stays free').toContainText('not cooking yet');
+  await ui.dismiss(t);
 });
