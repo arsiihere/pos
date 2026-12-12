@@ -1,0 +1,190 @@
+import { ownerDayHash } from '@pos/domain/hash';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { pgCounter } from '../helpers/pg-counter';
+import { restaurantFixture, type RestaurantFixture } from '../helpers/restaurant';
+import { createTestCloud, type TestCloud } from '../helpers/test-cloud';
+import { body, ownerDoc, push, pushDoc } from './helpers';
+
+// 07 v0.9.2 §6.2 (C-12, C-13), T17 (store parts), T18: one transaction — lock or create branch_owner_sync, reset_required
+// when the hub's generation is lower, per-doc validation and results, one upsert with the store rule and a cloud-computed
+// doc_hash, the sync row update with GREATEST. 3 statements.
+
+let cloud: TestCloud;
+let f: RestaurantFixture;
+let branch: string;
+let counter: ReturnType<typeof pgCounter>;
+const T = 1_761_000_000_000;
+
+beforeAll(async () => {
+  cloud = await createTestCloud({ testHooks: { handlerStart: () => counter.reset() } });
+  counter = pgCounter(cloud.pool);
+  f = await restaurantFixture(cloud);
+  branch = f.branches[0];
+});
+afterAll(async () => {
+  await cloud.close();
+});
+beforeEach(async () => {
+  await cloud.pool.query('DELETE FROM owner_days');
+  await cloud.pool.query('DELETE FROM branch_owner_sync');
+  cloud.clock.set(T);
+});
+
+async function row(day: string) {
+  const { rows } = await cloud.pool.query(
+    `SELECT generation, built_seq::int, as_of::text, doc_hash, business_date, open_seq::int, schema_version, received_at::text, doc
+       FROM owner_days WHERE tenant_id = $1 AND branch_id = $2 AND business_day_id = $3`,
+    [f.tenantId, branch, day],
+  );
+  return rows[0];
+}
+async function sync() {
+  const { rows } = await cloud.pool.query(
+    `SELECT generation, last_push_at::text, last_hub_time::text, open_business_day_id, open_as_of::text
+       FROM branch_owner_sync WHERE tenant_id = $1 AND branch_id = $2`,
+    [f.tenantId, branch],
+  );
+  return rows[0];
+}
+const results = (response: { json(): unknown }) => (response.json() as { data: { results: Array<{ result: string }> } }).data.results;
+
+describe('[07 T18] store rule', () => {
+  it('first push stores the doc with the cloud hash, and the sync row takes freshness and the generation; 3 statements', async () => {
+    const doc = ownerDoc(branch, 'DAY_1');
+    const response = await push(cloud, f.branchKey, body(1, [{ ...pushDoc(doc, 100), doc_hash: 'whatever-the-hub-says' }], {
+      hub_time: 1_765_430_100_000,
+      open_business_day_id: 'DAY_2',
+      open_as_of: 1_765_430_050_000,
+    }));
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ data: { status: 'ok', results: [{ business_day_id: 'DAY_1', result: 'stored' }] } });
+    expect(counter.count).toBe(3);
+    expect(await row('DAY_1')).toEqual({
+      generation: 1,
+      built_seq: 100,
+      as_of: '1765430000000',
+      doc_hash: ownerDayHash(doc),
+      business_date: doc.meta.business_date,
+      open_seq: doc.meta.open_seq,
+      schema_version: 1,
+      received_at: String(T),
+      doc,
+    });
+    expect(await sync()).toEqual({
+      generation: 1,
+      last_push_at: String(T),
+      last_hub_time: '1765430100000',
+      open_business_day_id: 'DAY_2',
+      open_as_of: '1765430050000',
+    });
+  });
+
+  it('equal hash → unchanged; higher seq stores; equal seq with a new hash stores; lower seq → stale; higher generation stores', async () => {
+    const a = ownerDoc(branch, 'DAY_1');
+    const b = ownerDoc(branch, 'DAY_1', (d) => {
+      d.sums.money.sales_minor += 100;
+    });
+    expect(results(await push(cloud, f.branchKey, body(1, [pushDoc(a, 100)])))).toEqual([{ business_day_id: 'DAY_1', result: 'stored' }]);
+    // equal hash, equal seq → unchanged
+    expect(results(await push(cloud, f.branchKey, body(1, [pushDoc(a, 100)])))[0]!.result).toBe('unchanged');
+    // higher seq, same hash → stored (built_seq moves on)
+    expect(results(await push(cloud, f.branchKey, body(1, [pushDoc(a, 110)])))[0]!.result).toBe('stored');
+    expect((await row('DAY_1')).built_seq).toBe(110);
+    // equal seq, new hash → stored
+    expect(results(await push(cloud, f.branchKey, body(1, [pushDoc(b, 110)])))[0]!.result).toBe('stored');
+    expect((await row('DAY_1')).doc_hash).toBe(ownerDayHash(b));
+    // lower seq → stale, nothing changes
+    expect(results(await push(cloud, f.branchKey, body(1, [pushDoc(a, 105)])))[0]!.result).toBe('stale');
+    expect((await row('DAY_1')).doc_hash).toBe(ownerDayHash(b));
+    // higher generation stores even with a lower seq
+    expect(results(await push(cloud, f.branchKey, body(2, [pushDoc(a, 5)])))[0]!.result).toBe('stored');
+    expect(await row('DAY_1')).toMatchObject({ generation: 2, built_seq: 5, doc_hash: ownerDayHash(a) });
+  });
+
+  it('a generation lower than the stored one → reset_required; nothing is stored and the sync row does not move', async () => {
+    await push(cloud, f.branchKey, body(3, [pushDoc(ownerDoc(branch, 'DAY_1'), 100)]));
+    const before = await sync();
+    cloud.clock.set(T + 60_000);
+    const response = await push(cloud, f.branchKey, body(2, [pushDoc(ownerDoc(branch, 'DAY_9'), 500)], { hub_time: 1 }));
+    expect(response.json()).toEqual({ data: { status: 'reset_required', results: [] } });
+    expect(await row('DAY_9')).toBeUndefined();
+    expect(await sync()).toEqual(before);
+  });
+
+  it('a heartbeat (no docs) moves the freshness; still 3 statements', async () => {
+    const response = await push(cloud, f.branchKey, body(1, [], { hub_time: 42, open_business_day_id: 'DAY_5', open_as_of: 40 }));
+    expect(response.json()).toEqual({ data: { status: 'ok', results: [] } });
+    expect(counter.count).toBe(3);
+    expect(await sync()).toEqual({ generation: 1, last_push_at: String(T), last_hub_time: '42', open_business_day_id: 'DAY_5', open_as_of: '40' });
+  });
+
+  it('[T17] DOC_* rejects while the other docs store', async () => {
+    const good = ownerDoc(branch, 'DAY_OK');
+    const foreign = ownerDoc(f.other.branchId, 'DAY_FOREIGN');
+    const otherOwn = ownerDoc(f.branches[1], 'DAY_SIBLING'); // the tenant's own other branch: still not this key's branch
+    const invalid = { ...pushDoc(ownerDoc(branch, 'DAY_BAD')), doc: { ...ownerDoc(branch, 'DAY_BAD'), extra: 1 } };
+    const future = { ...pushDoc(ownerDoc(branch, 'DAY_V2')), schema_version: 2 };
+    const idMismatch = { ...pushDoc(ownerDoc(branch, 'DAY_X')), business_day_id: 'DAY_Y' };
+    const noWrapper = { doc: good };
+    const response = await push(cloud, f.branchKey, body(1, [pushDoc(foreign), pushDoc(otherOwn), invalid, future, idMismatch, noWrapper, pushDoc(good)]));
+    expect(response.statusCode).toBe(200);
+    expect(results(response)).toEqual([
+      { business_day_id: 'DAY_FOREIGN', result: 'rejected', code: 'DOC_BRANCH_MISMATCH' },
+      { business_day_id: 'DAY_SIBLING', result: 'rejected', code: 'DOC_BRANCH_MISMATCH' },
+      { business_day_id: 'DAY_BAD', result: 'rejected', code: 'DOC_INVALID' },
+      { business_day_id: 'DAY_V2', result: 'rejected', code: 'DOC_SCHEMA_UNSUPPORTED' },
+      { business_day_id: 'DAY_Y', result: 'rejected', code: 'DOC_INVALID' },
+      { business_day_id: null, result: 'rejected', code: 'DOC_INVALID' },
+      { business_day_id: 'DAY_OK', result: 'stored' },
+    ]);
+    const { rows } = await cloud.pool.query(`SELECT business_day_id FROM owner_days ORDER BY business_day_id`);
+    expect(rows).toEqual([{ business_day_id: 'DAY_OK' }]);
+  });
+
+  it('[T17] the same business_day_id twice in one push: the first is used, the second is DOC_INVALID', async () => {
+    const a = ownerDoc(branch, 'DAY_1');
+    const response = await push(cloud, f.branchKey, body(1, [pushDoc(a, 100), pushDoc(a, 200)]));
+    expect(results(response)).toEqual([
+      { business_day_id: 'DAY_1', result: 'stored' },
+      { business_day_id: 'DAY_1', result: 'rejected', code: 'DOC_INVALID' },
+    ]);
+    expect((await row('DAY_1')).built_seq).toBe(100);
+  });
+
+  it('[T17] a decoded body over 1 MiB (compressed under 1 MiB) is stored', async () => {
+    const big = ownerDoc(branch, 'DAY_BIG', (d) => {
+      for (let i = 0; i < 3_000; i += 1) d.meta.names.items[`ITEM_${i}`] = `Chicken karahi special number ${i} `.repeat(12);
+    });
+    const payload = body(1, [pushDoc(big)]);
+    expect(JSON.stringify(payload).length).toBeGreaterThan(1_048_576);
+    const response = await push(cloud, f.branchKey, payload);
+    expect(results(response)).toEqual([{ business_day_id: 'DAY_BIG', result: 'stored' }]);
+    expect((await row('DAY_BIG')).doc_hash).toBe(ownerDayHash(big));
+  });
+
+  it('two concurrent ingests leave the higher result', async () => {
+    const low = ownerDoc(branch, 'DAY_1');
+    const high = ownerDoc(branch, 'DAY_1', (d) => {
+      d.sums.money.sales_minor += 1;
+    });
+    for (let round = 0; round < 5; round += 1) {
+      await cloud.pool.query('DELETE FROM owner_days');
+      const order = round % 2 === 0 ? [pushDoc(low, 100), pushDoc(high, 200)] : [pushDoc(high, 200), pushDoc(low, 100)];
+      const answers = await Promise.all(order.map((d) => push(cloud, f.branchKey, body(1, [d]))));
+      expect(answers.map((a) => a.statusCode)).toEqual([200, 200]);
+      expect(await row('DAY_1')).toMatchObject({ built_seq: 200, doc_hash: ownerDayHash(high) });
+    }
+  });
+
+  it('[C-12] a cloud restored behind the hub: the hub generation is raised by GREATEST, never lowered', async () => {
+    await push(cloud, f.branchKey, body(5, [pushDoc(ownerDoc(branch, 'DAY_1'), 100)]));
+    // the restore brings back a sync row from when the hub was on generation 2
+    await cloud.pool.query(`UPDATE branch_owner_sync SET generation = 2`);
+    const response = await push(cloud, f.branchKey, body(5, []));
+    expect(response.json().data.status).toBe('ok');
+    expect((await sync()).generation).toBe(5);
+    // a later push with an older generation than the hub's own never lowers it
+    expect((await push(cloud, f.branchKey, body(4, []))).json().data.status).toBe('reset_required');
+    expect((await sync()).generation).toBe(5);
+  });
+});

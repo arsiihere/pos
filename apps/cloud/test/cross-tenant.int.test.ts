@@ -180,7 +180,7 @@ describe('cross-tenant', () => {
       const response = await cloud.app.inject({
         method: route.method as 'POST',
         url: request.url,
-        headers: { authorization: `Bearer ${credential}` },
+        headers: { authorization: `Bearer ${credential}`, ...request.headers },
         ...(request.payload !== undefined ? { payload: request.payload as object } : {}),
       });
       expect(response.statusCode).toBeLessThan(500);
@@ -204,6 +204,12 @@ describe('cross-tenant', () => {
       ) {
         expect(response.statusCode, `${route.method} ${route.url}`).toBe(404);
         expect(returned.filter((s) => bIds.includes(s))).toEqual(echoed);
+      }
+      if (route.url === '/v1/sync/owner-days') {
+        // 07 T17: a gzip body whose doc names tenant B's branch → DOC_BRANCH_MISMATCH, nothing stored, no B id echoed
+        expect(response.statusCode).toBe(200);
+        expect(response.json().data.results).toEqual([{ business_day_id: 'DAY_CROSS_TENANT', result: 'rejected', code: 'DOC_BRANCH_MISMATCH' }]);
+        expect((await cloud.pool.query(`SELECT count(*)::int AS n FROM owner_days`)).rows[0]).toEqual({ n: 0 });
       }
       if (route.url === '/v1/hubs/confirm') {
         expect(response.statusCode).toBe(200);

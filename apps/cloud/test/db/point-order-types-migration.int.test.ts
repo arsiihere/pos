@@ -52,9 +52,9 @@ describe('[01a v2.11 §5.2a PT-1, PT-5, #219] point order types migration', () =
     await pool.query("UPDATE points SET order_types = NULL WHERE point_id = 'p2'");
   });
 
-  it('[R3-M-1, D6] cloud migration versions are unique and contiguous from 1, ending at the last migration file (08d D§5.1: 0029)', () => {
+  it('[R3-M-1, D6] cloud migration versions are unique and contiguous from 1, ending at the last migration file (07 §5.4: 0030)', () => {
     const files = readdirSync(migrationsDir).filter((name) => name.endsWith('.sql')).sort();
     expect(files.map((name) => Number(name.slice(0, 4)))).toEqual(files.map((_, i) => i + 1));
-    expect(files.at(-1)).toBe('0029_inventory_receiving.sql'); // [08d §5.1]
+    expect(files.at(-1)).toBe('0030_owner_view.sql'); // [07 §5.4; renumbered at merge, plan G-3]
   });
 });

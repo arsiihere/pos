@@ -1,4 +1,6 @@
+import { gzipSync } from 'node:zlib';
 import { defaultBillingSettings } from '@pos/events';
+import { body, ownerDoc, OWNER_DAYS_TYPE, pushDoc } from '../owner-view/helpers';
 
 // Tenant B's ids that a ROUTE_CASES entry may name in its path or payload.
 export interface BIds {
@@ -27,7 +29,8 @@ export interface BIds {
 }
 
 // Every jwt / branch-key route, keyed "METHOD /url" (D54, M25). A body that is otherwise valid.
-export const ROUTE_CASES: Record<string, (ids: BIds) => { url: string; payload?: unknown }> = {
+// `headers` (07 §7.3): a route whose body is not JSON names its content type.
+export const ROUTE_CASES: Record<string, (ids: BIds) => { url: string; payload?: unknown; headers?: Record<string, string> }> = {
   'POST /v1/auth/logout': (ids) => ({ url: '/v1/auth/logout', payload: { refresh_token: ids.refreshToken } }),
   // a wrong current password: answered 401 without changing tenant A's credentials mid-sweep
   'POST /v1/auth/change-password': () => ({
@@ -36,6 +39,13 @@ export const ROUTE_CASES: Record<string, (ids: BIds) => { url: string; payload?:
   }),
   'POST /v1/hubs/confirm': () => ({ url: '/v1/hubs/confirm', payload: { hub_version: '1.0.0' } }),
   'GET /v1/sync/config': () => ({ url: '/v1/sync/config?config_version=0&directory_version=0' }),
+  // 07 T17: a real gzip body; a doc claiming tenant B's branch is rejected DOC_BRANCH_MISMATCH and echoes no B id
+  'POST /v1/sync/owner-days': (ids) => ({
+    url: '/v1/sync/owner-days',
+    headers: { 'content-type': OWNER_DAYS_TYPE },
+    payload: gzipSync(JSON.stringify(body(1, [pushDoc(ownerDoc(ids.branchId, 'DAY_CROSS_TENANT'))]))),
+  }),
+  'POST /v1/sync/owner-days/reset': () => ({ url: '/v1/sync/owner-days/reset' }), // 07 §6.2: no body, no content type
   'GET /v1/admin/branches': () => ({ url: '/v1/admin/branches' }),
   'GET /v1/admin/branches/:branch_id/floors': (ids) => ({ url: `/v1/admin/branches/${ids.branchId}/floors` }),
   'POST /v1/admin/branches/:branch_id/floors': (ids) => ({
