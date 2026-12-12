@@ -148,6 +148,11 @@ for (const which of ['Counter 1', 'Counter 2'] as const) {
       // its row on the rail, then the "waiting to pay" chip counting it — not a count reached from whatever else is open
       const mine = deskRow(page, token);
       await expect(mine, `the bill #${token} waits to pay (listed on the rail)`).toBeVisible({ timeout: 15_000 });
+      // ⚠️ 05 v1.0.90 QA25-10 (lead ruling): To pay also lists a pay-later token still being made ("Pay later · being made")
+      // and the chip counts it — listed / counted no longer means asked. Its check bill asks it: wait for that (CI's
+      // first read listed #184 still being made, the rail's top was then the oldest being-made token and moved on the
+      // next read once #184 was asked)
+      await expect(mine, `the bill #${token} is asked by its check bill (no longer "Pay later · being made")`).not.toContainText('Pay later · being made', { timeout: 15_000 });
       // eslint-disable-next-line no-restricted-syntax -- diagnostics only, never asserted
       console.log(`[QA17-2] ${which}: #${token} listed ${Date.now() - deskAt} ms after the desk opened (${await page.locator('.dk-rail .dk-row').count()} rows)`);
       const chip = page.locator('.dk-seg button:first-child .tk-chip').first();
