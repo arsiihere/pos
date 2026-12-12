@@ -3,6 +3,7 @@
 Plan: `07-owner-view-plan.md`. Spec: `docs/specs/07_Owner_View_Spec_v0.9.3.md` (§17: v0.9.3 resolutions; §16 maps v0.9.2 to batches). Branch: **`build/07-owner-view`** (from `review/07-owner-view` @ `f10356d`, base `main` @ `a5a2334`). Foundation **v1.19** (owner 2026-12-12: rows F-1 hub reset 503, F-2 `PAYLOAD_TOO_LARGE` 413).
 
 > **Status (newest first):**
+> - 2026-12-12: batch 5 hub half (task 5.5) built: worker step 3 push against `OwnerPushRequest` / `OwnerPushResponse` (`@pos/events`), the full §7.2 response table, set-aside retry at start + every 24 h; T14 (push table + mutex), T18b restore drills against the real cloud. G-8 open (the stale hint has no field in `owner-sync-status`).
 > - 2026-12-12: batch 4 (tasks 4.1–4.5) built: hub reads (2 statements each, owner-home brings the previous closed session + baselines in one statement), FIFO mutex + `POST /admin/owner-sync/reset` (27 statements), the worker steps 0–2, page wiring (tile, Reset button, `/admin/owner/` shell), runbook. Lane C (`build/07-owner-view-cloud` @ `4084f0c8`) merged.
 > - 2026-12-12: spec **v0.9.3** (`dd0d8221`) merged; lane B (`build/07-owner-view-compose` @ `4c8f0819`) merged, gate green, pushed (`21a54f93`). v0.9.3 batch-2 amendments built: comp `by_reason` = `comp_category`; G-7 cooked waste → `waste.unvalued_count`.
 > - 2026-12-12: batch 2 (tasks 2.1–2.5) built: `readOwnerInputs` (reads 0–13 on `ownerReadDb`, one snapshot) and `foldOwnerDay` (money, clock-hour buckets, items = Food cost, leakage, cash, waste, live). Build pins closed 12 / open 21. G-6 answered (read 9 reads 5 actions); G-7 open (default built, owner to confirm).
@@ -22,6 +23,7 @@ Plan: `07-owner-view-plan.md`. Spec: `docs/specs/07_Owner_View_Spec_v0.9.3.md` (
 | G-4 | No restore runbook yet (06) | Task 4.5 creates `docs/runbooks/owner-sync.md` |
 | G-6 | §7.1 read 9 reads `item_removed` and `order_cancelled`, but §3.4 names no kind they feed | **Owner 2026-12-12:** they feed no leak (nothing cooked or charged; 05's report doesn't count them, `reports.ts:189`). Dropped from read 9's filter (5 actions, still 1 statement). Spec §7.1 read 9 list at the next bump |
 | G-7 | §3.4 waste "Σ waste value (read 11)": raw waste froze a unit cost, cooked waste froze none (08 S11: valued at close) | **Owner, spec v0.9.3:** raw = qty × frozen µ-minor cost, half up; cooked adds 0 and 1 to `waste.unvalued_count` (optional), never shown as Rs 0 |
+| G-8 | §7.2: on `stale` "the hub admin status says 'Owner sync may need Reset (was this hub restored?)'", but `owner-sync-status` (§6.1) returns only `set_aside` (a count), and `STALE` is one of several set-aside codes | **Open.** Built: the tile shows "N days not accepted" for any set-aside doc; no stale-specific line yet |
 | G-5 | §5.3 `items` needs `category_id`, but Food cost also lists deals (no category) | **Owner 2026-12-12:** deals stay in `items` as Food cost returns them; `item_id` or `deal_id`, `category_id` null for a deal, grouped under "Deals". Spec §5.3 at the next bump. Built with Food cost's `line_kind` as the row key (an item and an option child can share an id) |
 
 ## Numbers taken
@@ -46,3 +48,4 @@ Plan: `07-owner-view-plan.md`. Spec: `docs/specs/07_Owner_View_Spec_v0.9.3.md` (
 | 2 (v0.9.3) | comp split, G-7 | `9e251ef4` | — | Build pins unchanged |
 | 5 cloud (lane C) | 5.x cloud half | merge (this push) | — | Ingest 3, reset 1 (lane C) |
 | 4 | 4.1–4.5 | `b97a757f` … (this push) | — | Hub reads 2 each; reset 27 = single append 25 + 2 writes; worker: build 12 / 21 + open read 1 + store 1 + pick 1 |
+| 5 hub | 5.5 | `eef4d6fe`, `8c1aa6ec` | — | Push **3** (pending read, results update, status update); offline / unauthorized / reset_required 2 |
