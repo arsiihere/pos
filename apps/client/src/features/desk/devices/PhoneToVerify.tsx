@@ -10,6 +10,7 @@ import { NotReceivedDialog } from '../manager/parts';
 import type { NotReceivedReason } from '../../billing/contracts';
 import './styles';
 import { idName } from '../Rail';
+import { shownToVerify, type AnsweredHere } from '../data/to-verify-shown';
 
 // 05 v1.0.43 DU-25, DU-27 (lane U4; frame PhoneToVerify, gen/frames_more.py `phone_verify`; CHANGES D-22): the manager
 // ticks wallet payments on the phone — the ones waiting (05 v1.0.41 DB-4 `GET /queries/to-verify?state=unverified`,
@@ -44,7 +45,8 @@ export function PhoneToVerify(p: PhoneToVerifyProps) {
   const [busy, setBusy] = useState<string | null>(null);
   // ⚠️ 05 v1.0.86 QA23-12: the cards answered here stay in their place with their result until the screen is left, so
   // the next card's Matched never moves under the finger (the list re-read drops them)
-  const [answered, setAnswered] = useState<ReadonlyMap<string, { row: ToVerifyRow; outcome: 'verified' | 'not_received' }>>(new Map());
+  // ⚠️ 05 v1.0.90 QA25-5: the one rule with the desk (`shownToVerify`)
+  const [answered, setAnswered] = useState<ReadonlyMap<string, AnsweredHere>>(new Map());
   const load = useCallback(async () => {
     const all: ToVerifyRow[] = [];
     let cursor: string | null = null;
@@ -85,7 +87,7 @@ export function PhoneToVerify(p: PhoneToVerifyProps) {
   const waiting = (rows ?? []).filter((r) => !answered.has(r.payment_id));
   const total = waiting.reduce((a, r) => a + r.amount_minor, 0);
   // the cards drawn: the ones waiting and the ones answered here, in the list's own order (newest first)
-  const cards = [...waiting, ...[...answered.values()].map((a) => a.row)].sort(cardOrder);
+  const cards = shownToVerify(waiting, answered, cardOrder);
   const offNow = busy !== null || !p.online;
   return (
     <div className="dk-root dk-root--phone dk-u4-phone" data-phone="verify">

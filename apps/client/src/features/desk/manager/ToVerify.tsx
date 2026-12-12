@@ -8,6 +8,7 @@ import { Back, dayLabel, errText, LoadFailed, MgrRoot, NotReceivedDialog, loadFa
 import { useLiveReload, type ReportProps } from './TodaySoFar';
 import type { NotReceivedReason } from '../../billing/contracts';
 import { idName } from '../Rail';
+import { listOrder, shownToVerify, type AnsweredHere } from '../data/to-verify-shown';
 
 // 05 v1.0.43 DU-23 (frame ToVerify; gen/frames_more.py `to_verify`; CHANGES D-22): the wallet / bank payments taken
 // on the QR (05 v1.0.41 DB-4 `GET /queries/to-verify`): time, bill, wallet, reference, amount, who took it, state;
@@ -19,7 +20,7 @@ const walletText = (r: ToVerifyRow) => (r.wallet === null ? r.mode_name : dt(WAL
 
 export function ToVerify(p: ReportProps) {
   const { data } = p;
-  const [rows, setRows] = useState<ToVerifyRow[] | null>(null);
+  const [hubRows, setRows] = useState<ToVerifyRow[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [asOf, setAsOf] = useState<number | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -33,6 +34,9 @@ export function ToVerify(p: ReportProps) {
   }, [data, p.now]);
   useEffect(() => void load(), [load]);
   useLiveReload(p.live, load);
+  // ⚠️ 05 v1.0.90 QA25-5: the rows answered here — a carried one stays in its place with its result, like today's
+  const [answered, setAnswered] = useState<ReadonlyMap<string, AnsweredHere>>(new Map());
+  const rows = hubRows === null ? null : shownToVerify(hubRows, answered, listOrder);
   // ⚠️ 05 v1.0.47 QA-25 (F27, F28): Not received asks first (reason chips + note), never one tap
   const [asking, setAsking] = useState<ToVerifyRow | null>(null);
   const answer = async (row: ToVerifyRow, outcome: { outcome: 'verified' } | { outcome: 'not_received'; reason_code: NotReceivedReason; note: string }) => {
@@ -44,6 +48,7 @@ export function ToVerify(p: ReportProps) {
         : { payment_id: row.payment_id, outcome: 'not_received', reason_code: outcome.reason_code, ...(outcome.note === '' ? {} : { note: outcome.note }) },
     );
     setAsking(null);
+    if (r.ok) setAnswered((m) => new Map(m).set(row.payment_id, { row, outcome: outcome.outcome }));
     if (!r.ok) p.toast({ text: r.error.kind === 'api' && r.error.code === 'PERMISSION_DENIED' && r.error.details['reason'] === 'own_payment' ? t('errors.PERMISSION_DENIED') : errText(r.error), tone: 'warn' });
     await load();
     setBusy(null);
