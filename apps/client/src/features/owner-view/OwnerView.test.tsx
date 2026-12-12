@@ -26,7 +26,7 @@ afterEach(() => {
 
 const homeOf = (over: Partial<OwnerHomeView>): OwnerResult<OwnerHomeRead> => ({
   ok: true,
-  data: { building: false, home: { ...HOME, ...over }, as_of: NOW },
+  data: { building: false, home: { ...HOME, ...over } },
 });
 const q = <T extends Element = HTMLElement>(sel: string) => m.container.querySelector<T>(sel);
 const qa = (sel: string) => [...m.container.querySelectorAll<HTMLElement>(sel)];
@@ -127,6 +127,33 @@ describe('owner view — Home states', () => {
     m.click(m.button('Try again'));
     await flush();
     expect(q('[data-sales]')).not.toBeNull();
+  });
+});
+
+describe('owner view — no data yet, and a range still building', () => {
+  it('cloud: no session yet → "No data from this branch yet", a state (no error card, no Try again); Sales and Leakage too', async () => {
+    const none = () => Promise.resolve({ ok: false, error: { kind: 'no_data' } } as const);
+    await show(fixtureApi({ home: none, sales: none, leaks: none }).api);
+    expect(q('[data-state="no-data"]')?.textContent).toContain('No data from this branch yet');
+    expect(q('[data-state="error"]')).toBeNull();
+    expect(m.text()).not.toContain('Try again');
+    for (const tab of ['sales', 'leakage']) {
+      m.click(q(`[data-tab="${tab}"]`));
+      await flush();
+      expect(q('[data-state="no-data"]'), tab).not.toBeNull();
+      expect(q('[data-state="error"]'), tab).toBeNull();
+    }
+  });
+
+  it('hub: a range with no built doc yet → "Preparing older days (N left)" on Sales and Leakage', async () => {
+    const building = () => Promise.resolve({ ok: true, data: { building: true, left: 9 } } as const);
+    await show(fixtureApi({ sales: building, leaks: building }, 'hub').api);
+    for (const tab of ['sales', 'leakage']) {
+      m.click(q(`[data-tab="${tab}"]`));
+      await flush();
+      expect(q('[data-state="building"]')?.textContent, tab).toContain('9');
+      expect(q('[data-sales]'), tab).toBeNull();
+    }
   });
 });
 
@@ -263,15 +290,14 @@ describe('owner view — Sales and Leakage', () => {
 });
 
 describe('owner view — All branches (D22)', () => {
-  it('total, one card per branch in order, the not-live one dimmed with its time, open on tap', async () => {
+  it('total, one card per branch in order, the not-live one dimmed and marked "Not live" (no time: a card has none), open on tap', async () => {
     const opened: string[] = [];
     const names: Record<string, string> = { B1: 'Main Boulevard', B2: 'Clifton', B3: 'Riverside' };
     m.render(
       <AllBranches
-        load={() => Promise.resolve({ ok: true, data: { ...BRANCHES, as_of: { B1: NOW, B2: NOW - 30 * 60_000, B3: NOW } } })}
+        load={() => Promise.resolve({ ok: true, data: { ...BRANCHES, utc_offset_ms: PKT } })}
         branchName={(id) => names[id] ?? id}
         onOpen={(id) => opened.push(id)}
-        offsetMs={PKT}
       />,
     );
     await flush();
@@ -279,7 +305,7 @@ describe('owner view — All branches (D22)', () => {
     expect(qa('[data-branch]').map((c) => c.dataset.branch)).toEqual(['B1', 'B2', 'B3']);
     const b2 = q('[data-branch="B2"]')!;
     expect(b2.classList.contains('is-stale')).toBe(true);
-    expect(b2.querySelector('[data-not-live]')?.textContent).toContain('2:01 PM');
+    expect(b2.querySelector('[data-not-live]')?.textContent).toBe('Not live');
     expect(q('[data-branch="B3"]')?.textContent).toContain('Not enough history yet');
     m.click(b2);
     expect(opened).toEqual(['B2']);

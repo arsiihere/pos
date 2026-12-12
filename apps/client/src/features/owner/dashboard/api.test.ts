@@ -15,13 +15,13 @@ beforeEach(() => {
 describe('[07 §6.3, T23] cloudOwnerApi', () => {
   it('reads /days for its branch, with Sales and the earlier-hub label (G-9)', async () => {
     const { api, calls } = fakeApi(() =>
-      ok({ days: [{ business_day_id: 'BD-1', business_date: '2026-12-01', z_no: null, closed: false, sales_minor: 2_894_000, bills: 196, earlier_hub: true }] }),
+      ok({ sessions: [{ business_day_id: 'BD-1', business_date: '2026-12-01', z_no: null, closed: false, sales_minor: 2_894_000, bills: 196, earlier_hub: true }] }),
     );
     const owner = cloudOwnerApi(api, 'B 1');
     expect(owner.where).toBe('cloud');
     expect(await owner.days()).toEqual({
       ok: true,
-      data: [{ business_day_id: 'BD-1', business_date: '2026-12-01', z_no: null, closed: false, sales_minor: 2_894_000, bills: 196, earlier_hub: true, building: false, closed_at: null }],
+      data: [{ business_day_id: 'BD-1', business_date: '2026-12-01', z_no: null, closed: false, sales_minor: 2_894_000, bills: 196, earlier_hub: true, building: false }],
     });
     expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual(['GET /v1/admin/owner-view/days?branch_id=B+1']);
   });
@@ -33,10 +33,10 @@ describe('[07 §6.3, T23] cloudOwnerApi', () => {
       return ok(LEAKS);
     });
     const owner = cloudOwnerApi(api, 'B1');
-    expect(await owner.home(null)).toEqual({ ok: true, data: { building: false, home: HOME, as_of: null } });
+    expect(await owner.home(null)).toEqual({ ok: true, data: { building: false, home: HOME } });
     await owner.home('BD-10');
-    expect(await owner.sales('2026-12-05', '2026-12-11')).toEqual({ ok: true, data: SALES });
-    expect(await owner.leaks('2026-12-11', '2026-12-11')).toEqual({ ok: true, data: LEAKS });
+    expect(await owner.sales('2026-12-05', '2026-12-11')).toEqual({ ok: true, data: { building: false, view: SALES } });
+    expect(await owner.leaks('2026-12-11', '2026-12-11')).toEqual({ ok: true, data: { building: false, view: LEAKS } });
     expect(calls.map((c) => c.url)).toEqual([
       '/v1/admin/owner-view/home?branch_id=B1',
       '/v1/admin/owner-view/home?branch_id=B1&business_day_id=BD-10',
@@ -46,16 +46,19 @@ describe('[07 §6.3, T23] cloudOwnerApi', () => {
     expect(calls.every((c) => c.method === 'GET')).toBe(true);
   });
 
-  it('maps refusals: a branch not allowed → forbidden, > 31 dates → range, 404 → not found', async () => {
+  it('maps refusals: a branch not allowed → forbidden, > 31 dates → range, 404 → not found, or no data when it names no session', async () => {
     const { api } = fakeApi((call) => {
       if (call.url.includes('/days')) return fail(403, 'BRANCH_NOT_ALLOWED');
       if (call.url.includes('/sales')) return fail(400, 'VALIDATION_FAILED', { field: 'to' });
-      return fail(404, 'BUSINESS_DAY_NOT_FOUND');
+      if (call.url.includes('business_day_id=X')) return fail(404, 'BUSINESS_DAY_NOT_FOUND', { business_day_id: 'X' });
+      return fail(404, 'BUSINESS_DAY_NOT_FOUND', { business_day_id: null });
     });
     const owner = cloudOwnerApi(api, 'B9');
     expect(await owner.days()).toEqual({ ok: false, error: { kind: 'forbidden' } });
     expect(await owner.sales('2026-11-01', '2026-12-11')).toEqual({ ok: false, error: { kind: 'range' } });
     expect(await owner.home('X')).toEqual({ ok: false, error: { kind: 'not_found' } });
+    // no session named: the branch has sent no day yet — the "No data from this branch yet" state
+    expect(await owner.home(null)).toEqual({ ok: false, error: { kind: 'no_data' } });
   });
 
   it('a network failure is "network" (the cloud-down banner shows the last view)', async () => {
@@ -65,13 +68,13 @@ describe('[07 §6.3, T23] cloudOwnerApi', () => {
     expect(await cloudOwnerApi(api, 'B1').days()).toEqual({ ok: false, error: { kind: 'network' } });
   });
 
-  it('All branches: /branches with the date, cards keep their as_of', async () => {
-    const wire = { ...BRANCHES, cards: BRANCHES.cards.map((c) => ({ ...c, as_of: c.branch_id === 'B2' ? 77 : undefined })) };
-    const { api, calls } = fakeApi(() => ok(wire));
+  it('All branches: /branches with the date; utc_offset_ms from the response, null when it is absent (no zone assumed)', async () => {
+    const { api, calls } = fakeApi((call) => ok(call.url.includes('business_date') ? { ...BRANCHES, utc_offset_ms: 18_000_000 } : BRANCHES));
     const answer = await cloudBranches(api, '2026-12-11');
-    expect(answer.ok && answer.data.as_of).toEqual({ B1: null, B2: 77, B3: null });
+    expect(answer.ok && answer.data.utc_offset_ms).toBe(18_000_000);
     expect(answer.ok && answer.data.total).toEqual(BRANCHES.total);
-    await cloudBranches(api, null);
+    const plain = await cloudBranches(api, null);
+    expect(plain.ok && plain.data.utc_offset_ms).toBeNull();
     expect(calls.map((c) => c.url)).toEqual(['/v1/admin/owner-view/branches?business_date=2026-12-11', '/v1/admin/owner-view/branches']);
   });
 });

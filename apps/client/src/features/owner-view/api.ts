@@ -1,4 +1,5 @@
 import type { OwnerBranchesView, OwnerHomeView, OwnerLeaksView, OwnerSalesView } from '@pos/domain';
+import { utcOffsetOf } from './offset';
 
 // 07 v0.9.3 §8 code layout: the shared screens read through ONE interface. Two adapters implement it, one per entry:
 // `hubOwnerApi` (entry admin-owner, the hub reads §6.1, admin session) in features/admin/owner/, and `cloudOwnerApi`
@@ -6,7 +7,8 @@ import type { OwnerBranchesView, OwnerHomeView, OwnerLeaksView, OwnerSalesView }
 // have, and the hub bundle never carries the cloud one (test/build-output.test.ts). The views are compose's output
 // types (`.home` / `.sales` / `.leaks`, R5: the same figures on hub and cloud).
 
-/** One session in the day list (hub `owner-days`, cloud `/days`; newest 62). */
+/** One session in the day list (hub `owner-days` `sessions[]` §6.1, cloud `/days` §6.3; newest 62). Only the fields
+ *  the reads send: no close time (so "1st day on this date" shows without one). */
 export interface OwnerDayRow {
   business_day_id: string;
   business_date: string;
@@ -19,19 +21,16 @@ export interface OwnerDayRow {
   earlier_hub: boolean;
   /** Hub: the doc isn't built yet. */
   building: boolean;
-  /** When known: the session's close time ("1st day on this date · closed 3:12 PM"). */
-  closed_at: number | null;
 }
 
 /** §6.1 / §6.3 Home: `.home`, or `{ building: true, left }` while the hub hasn't built that day's doc yet. */
-export type OwnerHomeRead =
-  | { building: true; left: number }
-  /** `as_of`: when the figures were built / last pushed (hub `owner_days.built_at`, cloud `owner_days.as_of`);
-   *  null when the read doesn't say. */
-  | { building: false; home: OwnerHomeView; as_of: number | null };
+export type OwnerHomeRead = { building: true; left: number } | { building: false; home: OwnerHomeView };
 
-/** A branch card may carry its figures' time, for "Not live · since 2:04 PM". */
-export type OwnerBranchesRead = OwnerBranchesView & { as_of: Record<string, number | null> };
+/** §6.1 `owner-sales` / `owner-leaks`: the view, or `{ building: true, left }` while no doc in the range is built. */
+export type OwnerRangeRead<T> = { building: true; left: number } | { building: false; view: T };
+
+/** §6.3 All branches, with the response's `utc_offset_ms` (null until the read sends it: then no clock time shows). */
+export type OwnerBranchesRead = OwnerBranchesView & { utc_offset_ms: number | null };
 
 export type OwnerError =
   | { kind: 'network' }
@@ -40,6 +39,9 @@ export type OwnerError =
   | { kind: 'forbidden' }
   /** 404 BUSINESS_DAY_NOT_FOUND. */
   | { kind: 'not_found' }
+  /** Cloud: 404 BUSINESS_DAY_NOT_FOUND with `business_day_id: null` — the branch has sent no day yet. A state, not an
+   *  error ("No data from this branch yet"). */
+  | { kind: 'no_data' }
   /** 400 VALIDATION_FAILED { field: 'to' }: more than 31 dates. */
   | { kind: 'range' }
   | { kind: 'failed'; code: string };
@@ -53,8 +55,8 @@ export interface OwnerApi {
   /** null → the newest session (the open one, else the newest closed). */
   home(businessDayId: string | null): Promise<OwnerResult<OwnerHomeRead>>;
   /** `from` … `to` inclusive, ≤ 31 dates (YYYY-MM-DD). */
-  sales(from: string, to: string): Promise<OwnerResult<OwnerSalesView>>;
-  leaks(from: string, to: string): Promise<OwnerResult<OwnerLeaksView>>;
+  sales(from: string, to: string): Promise<OwnerResult<OwnerRangeRead<OwnerSalesView>>>;
+  leaks(from: string, to: string): Promise<OwnerResult<OwnerRangeRead<OwnerLeaksView>>>;
 }
 
 // ---- wire parsing shared by both adapters (the reads' `data`) -----------------------------------------------------
@@ -69,40 +71,42 @@ export function dayRowOf(raw: unknown): OwnerDayRow | null {
   const id = str(r['business_day_id']);
   const date = str(r['business_date']);
   if (id === null || date === null) return null;
-  const closed = typeof r['closed'] === 'boolean' ? r['closed'] : r['status'] === 'closed';
   return {
     business_day_id: id,
     business_date: date,
     z_no: num(r['z_no']),
-    closed,
+    closed: r['closed'] === true,
     sales_minor: num(r['sales_minor']),
     bills: num(r['bills']),
+    // §6.3 cloud only (R3-M-7); the hub's rows have no such field
     earlier_hub: r['earlier_hub'] === true,
     building: r['building'] === true,
-    closed_at: num(r['closed_at']),
   };
 }
 
-/** `{ days: [...] }` or a bare array. */
+/** `owner-days` (§6.1): `{ sessions: [...], names }`. */
 export function dayRowsOf(data: unknown): OwnerDayRow[] {
-  const list = Array.isArray(data) ? data : (data as { days?: unknown } | null)?.days;
+  const list = (data as { sessions?: unknown } | null)?.sessions;
   return Array.isArray(list) ? list.map(dayRowOf).filter((r): r is OwnerDayRow => r !== null) : [];
 }
 
-/** `.home`, or the building answer. The view may carry `as_of` beside it. */
+/** `owner-home`: `.home` itself, or `{ building: true, left }`. */
 export function homeReadOf(data: unknown): OwnerHomeRead {
   const d = (data ?? {}) as Record<string, unknown>;
   if (d['building'] === true) return { building: true, left: num(d['left']) ?? 0 };
-  const home = (d['home'] ?? d) as OwnerHomeView & { as_of?: unknown };
-  return { building: false, home, as_of: num(d['as_of'] ?? home.as_of) };
+  return { building: false, home: data as OwnerHomeView };
 }
 
-/** All branches: each card may carry `as_of`. */
+/** `owner-sales` / `owner-leaks`: `.sales` / `.leaks` itself, or `{ building: true, left }`. */
+export function rangeReadOf<T>(data: unknown): OwnerRangeRead<T> {
+  const d = (data ?? {}) as Record<string, unknown>;
+  if (d['building'] === true) return { building: true, left: num(d['left']) ?? 0 };
+  return { building: false, view: data as T };
+}
+
+/** All branches: the view plus the response's `utc_offset_ms`. */
 export function branchesReadOf(data: unknown): OwnerBranchesRead {
-  const view = data as OwnerBranchesView;
-  const asOf: Record<string, number | null> = {};
-  for (const card of view.cards) asOf[card.branch_id] = num((card as unknown as Record<string, unknown>)['as_of']);
-  return { ...view, as_of: asOf };
+  return { ...(data as OwnerBranchesView), utc_offset_ms: utcOffsetOf(data) };
 }
 
 /** The error an HTTP status + code means on these reads. */

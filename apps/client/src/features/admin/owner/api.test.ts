@@ -15,14 +15,15 @@ beforeEach(() => {
 const opts = (fetchFn: ReturnType<typeof fakeHub>['fetchFn']) => ({ onSignedOut: () => {}, fetch: fetchFn, readDeviceToken: async () => 'DEV', readDeviceId: async () => 'D1' });
 
 describe('[07 §6.1, T23] hubOwnerApi', () => {
-  it('reads owner-days with the admin session and keeps the rows the screens use', async () => {
+  it('reads owner-days ({ sessions, names }, §6.1 as the hub answers it) with the admin session', async () => {
     const hub = fakeHub({
       '/admin/queries/owner-days': ok({
-        days: [
-          { business_day_id: 'BD-2', business_date: '2026-12-11', status: 'open', z_no: null, sales_minor: 100, bills: 2, building: false, pushed: true },
-          { business_day_id: 'BD-1', business_date: '2026-12-10', closed: true, z_no: 41, sales_minor: null, bills: null, building: true },
+        sessions: [
+          { business_day_id: 'BD-2', business_date: '2026-12-11', closed: false, building: false, z_no: null, sales_minor: 100, bills: 2, push: { state: 'pending' } },
+          { business_day_id: 'BD-1', business_date: '2026-12-10', closed: true, building: true, z_no: 41, sales_minor: null, bills: null, push: null },
           { business_date: 'broken' },
         ],
+        names: { staff: {}, items: {}, stock_items: {}, categories: {}, tables: {}, discount_reasons: {} },
       }),
     });
     const api = createHubOwnerApi(opts(hub.fetchFn));
@@ -31,8 +32,8 @@ describe('[07 §6.1, T23] hubOwnerApi', () => {
     expect(answer).toEqual({
       ok: true,
       data: [
-        { business_day_id: 'BD-2', business_date: '2026-12-11', z_no: null, closed: false, sales_minor: 100, bills: 2, earlier_hub: false, building: false, closed_at: null },
-        { business_day_id: 'BD-1', business_date: '2026-12-10', z_no: 41, closed: true, sales_minor: null, bills: null, earlier_hub: false, building: true, closed_at: null },
+        { business_day_id: 'BD-2', business_date: '2026-12-11', z_no: null, closed: false, sales_minor: 100, bills: 2, earlier_hub: false, building: false },
+        { business_day_id: 'BD-1', business_date: '2026-12-10', z_no: 41, closed: true, sales_minor: null, bills: null, earlier_hub: false, building: true },
       ],
     });
     const headers = hub.fetchFn.mock.calls[0]![1]!.headers as Record<string, string>;
@@ -42,22 +43,24 @@ describe('[07 §6.1, T23] hubOwnerApi', () => {
 
   it('reads owner-home (the newest, or a picked day) and passes the building answer through', async () => {
     const hub = fakeHub({
-      '/admin/queries/owner-home': ok({ ...HOME, as_of: 123 }),
+      '/admin/queries/owner-home': ok(HOME),
       '/admin/queries/owner-home?business_day_id=BD%201': ok({ building: true, left: 14 }),
     });
     const api = createHubOwnerApi(opts(hub.fetchFn)).owner;
-    expect(await api.home(null)).toEqual({ ok: true, data: { building: false, home: { ...HOME, as_of: 123 }, as_of: 123 } });
+    expect(await api.home(null)).toEqual({ ok: true, data: { building: false, home: HOME } });
     expect(await api.home('BD 1')).toEqual({ ok: true, data: { building: true, left: 14 } });
   });
 
-  it('reads owner-sales and owner-leaks for a range', async () => {
+  it('reads owner-sales and owner-leaks for a range; no built doc in the range → building', async () => {
     const hub = fakeHub({
       '/admin/queries/owner-sales?from=2026-12-05&to=2026-12-11': ok(SALES),
       '/admin/queries/owner-leaks?from=2026-12-11&to=2026-12-11': ok(LEAKS),
+      '/admin/queries/owner-sales?from=2026-10-01&to=2026-10-07': ok({ building: true, left: 9 }),
     });
     const api = createHubOwnerApi(opts(hub.fetchFn)).owner;
-    expect(await api.sales('2026-12-05', '2026-12-11')).toEqual({ ok: true, data: SALES });
-    expect(await api.leaks('2026-12-11', '2026-12-11')).toEqual({ ok: true, data: LEAKS });
+    expect(await api.sales('2026-12-05', '2026-12-11')).toEqual({ ok: true, data: { building: false, view: SALES } });
+    expect(await api.leaks('2026-12-11', '2026-12-11')).toEqual({ ok: true, data: { building: false, view: LEAKS } });
+    expect(await api.sales('2026-10-01', '2026-10-07')).toEqual({ ok: true, data: { building: true, left: 9 } });
   });
 
   it('maps the refusals: 403 → forbidden, 404 → not found, 400 field to → range, network, signed out', async () => {

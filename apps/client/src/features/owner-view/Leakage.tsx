@@ -8,7 +8,7 @@ import type { OwnerApi } from './api';
 import { clock, money, times, weekdayName } from './format';
 import { KIND_ICON, kindLabel, reasonLabel, staffName } from './labels';
 import type { OwnerFocus, OwnerRange } from './OwnerView';
-import { Amt, Card, DeltaChip, Ltr, Missing, Rs, Tile, Tx } from './parts';
+import { Amt, BuildingCard, Card, DeltaChip, Ltr, Missing, NoDataCard, Rs, Tile, Tx } from './parts';
 import { RangeChips } from './RangeChips';
 import { useRead } from './useRead';
 
@@ -43,7 +43,9 @@ export function Leakage({
     <div className="ov-leakage">
       {open === null && <RangeChips range={range} today={today} onRange={onRange} refused={state.status === 'error' && state.error.kind === 'range'} />}
       {state.status === 'loading' && <p className="ov-loading">{t('owner_view.loading')}</p>}
-      {state.status === 'error' && state.error.kind !== 'range' && (
+      {state.status === 'error' && state.error.kind === 'no_data' && <NoDataCard />}
+      {state.status === 'ok' && state.data.building && <BuildingCard left={state.data.left} />}
+      {state.status === 'error' && state.error.kind !== 'range' && state.error.kind !== 'no_data' && (
         <section className="ov-card ov-error" role="alert" data-state="error">
           <h2>{t('owner_view.error.title')}</h2>
           <p>{t(api.where === 'cloud' ? 'owner_view.error.body_cloud' : 'owner_view.error.body_hub')}</p>
@@ -53,10 +55,11 @@ export function Leakage({
         </section>
       )}
       {state.status === 'ok' &&
+        !state.data.building &&
         (open !== null ? (
-          <KindDetail view={state.data} kind={open} focus={focus!} stale={state.stale} onBack={() => onFocus(null)} />
+          <KindDetail view={state.data.view} kind={open} focus={focus!} stale={state.stale} onBack={() => onFocus(null)} />
         ) : (
-          <LeakList view={state.data} stale={state.stale} focus={focus} onOpen={(kind) => onFocus({ kind, ref: null, older: false })} />
+          <LeakList view={state.data.view} stale={state.stale} focus={focus} onOpen={(kind) => onFocus({ kind, ref: null, older: false })} />
         ))}
     </div>
   );

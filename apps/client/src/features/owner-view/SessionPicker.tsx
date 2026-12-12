@@ -3,12 +3,12 @@ import { Chip } from '../../components/Chip';
 import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
 import type { OwnerDayRow } from './api';
-import { clock, dateLabel } from './format';
+import { dateLabel } from './format';
 import { Ltr, Missing, Rs } from './parts';
 
 // 07 v0.9.3 §8, §3.1 (05 R-85: a date can hold two sessions); frame CF-SessionPicker: the newest 62 sessions, each with
 // its date, its day report number ("DR-0341", never a "Z"), and Sales (G-9). The second session on a date carries
-// "2nd day on this date"; the first says when it closed. A day still being prepared shows "Preparing…" and "—".
+// "2nd day on this date" (the reads send no close time, so the first carries no "closed {t}"). A day still being prepared shows "Preparing…" and "—".
 
 const zNo = (n: number) => fill(t('billing.report.z_no'), { no: String(n).padStart(4, '0') });
 
@@ -18,14 +18,12 @@ export function SessionPicker({
   selected,
   onPick,
   onClose,
-  utcOffsetMs = 0,
 }: {
   days: OwnerDayRow[] | null;
   today: string | null;
   selected: string | null;
   onPick: (id: string) => void;
   onClose: () => void;
-  utcOffsetMs?: number;
 }) {
   const close = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -53,7 +51,6 @@ export function SessionPicker({
           {(days ?? []).map((d) => {
             const twins = perDate.get(d.business_date) ?? [d];
             const second = twins.length > 1 && twins[0]!.business_day_id === d.business_day_id;
-            const first = twins.length > 1 && !second;
             const title = d.business_date === today ? `${t('owner_view.session.today')} · ${dateLabel(d.business_date)}` : dateLabel(d.business_date);
             return (
               <li key={d.business_day_id}>
@@ -86,7 +83,6 @@ export function SessionPicker({
                         <Ltr>{zNo(d.z_no)}</Ltr>
                       ) : null}
                       {second && <Chip tone="accent">{t('owner_view.picker.second')}</Chip>}
-                      {first && d.closed_at !== null && <span>{fill(t('owner_view.picker.first'), { t: clock(d.closed_at, utcOffsetMs) })}</span>}
                       {d.earlier_hub && <Chip tone="info">{t('owner_view.earlier_hub')}</Chip>}
                     </span>
                   </span>

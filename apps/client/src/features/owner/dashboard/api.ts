@@ -1,9 +1,11 @@
+import type { OwnerLeaksView, OwnerSalesView } from '@pos/domain';
 import type { CloudAdmin, CloudResult } from '../../../api/cloud-admin';
 import {
   branchesReadOf,
   dayRowsOf,
   homeReadOf,
   ownerErrorOf,
+  rangeReadOf,
   type OwnerApi,
   type OwnerBranchesRead,
   type OwnerResult,
@@ -19,6 +21,9 @@ function owned<T>(answer: CloudResult<unknown>, parse: (data: unknown) => T): Ow
   if (error.kind === 'network') return { ok: false, error: { kind: 'network' } };
   if (error.kind === 'logged_out') return { ok: false, error: { kind: 'signed_out' } };
   if (error.kind === 'permission_denied') return { ok: false, error: { kind: 'forbidden' } };
+  // 07 §6.3: 404 BUSINESS_DAY_NOT_FOUND naming no session — the branch has sent no day yet (a state, not an error)
+  if (error.kind === 'api' && error.status === 404 && error.code === 'BUSINESS_DAY_NOT_FOUND' && error.details['business_day_id'] === null)
+    return { ok: false, error: { kind: 'no_data' } };
   return { ok: false, error: ownerErrorOf(error.status, error.code) };
 }
 
@@ -29,8 +34,8 @@ export function cloudOwnerApi(admin: CloudAdmin, branchId: string): OwnerApi {
     where: 'cloud',
     days: async () => owned(await read('days'), dayRowsOf),
     home: async (id) => owned(await read('home', { business_day_id: id ?? undefined }), homeReadOf),
-    sales: async (from, to) => owned(await read('sales', { from, to }), (d) => d as never),
-    leaks: async (from, to) => owned(await read('leaks', { from, to }), (d) => d as never),
+    sales: async (from, to) => owned(await read('sales', { from, to }), rangeReadOf<OwnerSalesView>),
+    leaks: async (from, to) => owned(await read('leaks', { from, to }), rangeReadOf<OwnerLeaksView>),
   };
 }
 

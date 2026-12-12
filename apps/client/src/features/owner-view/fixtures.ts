@@ -119,7 +119,7 @@ export const HOME: OwnerHomeView = {
   yesterday: null,
 };
 
-export const HOME_READ: OwnerHomeRead = { building: false, home: HOME, as_of: at(14, 31) };
+export const HOME_READ: OwnerHomeRead = { building: false, home: HOME };
 
 const kind = (k: OwnerLeakKindView['kind'], over: Partial<OwnerLeakKindView> = {}): OwnerLeakKindView => ({
   kind: k,
@@ -215,12 +215,12 @@ export const SALES: OwnerSalesView = {
 };
 
 export const DAYS: OwnerDayRow[] = [
-  { business_day_id: 'BD-11', business_date: '2026-12-11', z_no: null, closed: false, sales_minor: 20_764_000, bills: 138, earlier_hub: false, building: false, closed_at: null },
-  { business_day_id: 'BD-10', business_date: '2026-12-10', z_no: 341, closed: true, sales_minor: 48_692_000, bills: 312, earlier_hub: false, building: false, closed_at: at(0, 48, 11) },
-  { business_day_id: 'BD-5b', business_date: '2026-12-05', z_no: 337, closed: true, sales_minor: 42_130_000, bills: 286, earlier_hub: false, building: false, closed_at: at(1, 2, 6) },
-  { business_day_id: 'BD-5a', business_date: '2026-12-05', z_no: 336, closed: true, sales_minor: 16_290_000, bills: 110, earlier_hub: false, building: false, closed_at: at(15, 12, 5) },
-  { business_day_id: 'BD-1', business_date: '2026-12-01', z_no: null, closed: false, sales_minor: 28_940_000, bills: 196, earlier_hub: true, building: false, closed_at: null },
-  { business_day_id: 'BD-N2', business_date: '2026-11-02', z_no: null, closed: true, sales_minor: null, bills: null, earlier_hub: false, building: true, closed_at: null },
+  { business_day_id: 'BD-11', business_date: '2026-12-11', z_no: null, closed: false, sales_minor: 20_764_000, bills: 138, earlier_hub: false, building: false },
+  { business_day_id: 'BD-10', business_date: '2026-12-10', z_no: 341, closed: true, sales_minor: 48_692_000, bills: 312, earlier_hub: false, building: false },
+  { business_day_id: 'BD-5b', business_date: '2026-12-05', z_no: 337, closed: true, sales_minor: 42_130_000, bills: 286, earlier_hub: false, building: false },
+  { business_day_id: 'BD-5a', business_date: '2026-12-05', z_no: 336, closed: true, sales_minor: 16_290_000, bills: 110, earlier_hub: false, building: false },
+  { business_day_id: 'BD-1', business_date: '2026-12-01', z_no: null, closed: false, sales_minor: 28_940_000, bills: 196, earlier_hub: true, building: false },
+  { business_day_id: 'BD-N2', business_date: '2026-11-02', z_no: null, closed: true, sales_minor: null, bills: null, earlier_hub: false, building: true },
 ];
 
 export const BRANCHES: OwnerBranchesView = {
@@ -241,8 +241,8 @@ export function fixtureApi(over: Partial<OwnerApi> = {}, where: 'hub' | 'cloud' 
     where,
     days: () => (calls.push('days'), answer(DAYS)),
     home: (id) => (calls.push(`home:${id ?? ''}`), answer(HOME_READ)),
-    sales: (from, to) => (calls.push(`sales:${from}..${to}`), answer(SALES)),
-    leaks: (from, to) => (calls.push(`leaks:${from}..${to}`), answer(LEAKS)),
+    sales: (from, to) => (calls.push(`sales:${from}..${to}`), answer({ building: false as const, view: SALES })),
+    leaks: (from, to) => (calls.push(`leaks:${from}..${to}`), answer({ building: false as const, view: LEAKS })),
     ...over,
   };
   return { api, calls };
