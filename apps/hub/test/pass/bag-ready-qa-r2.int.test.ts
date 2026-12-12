@@ -215,4 +215,35 @@ describe('[03b v1.0.20 QA-R2] pickup alerts: whole bag, one alert, counter and m
     expect(inbox.statusCode).toBe(200);
     expect((inbox.json() as { data: { alerts: Array<{ alert_id: string }> } }).data.alerts.map((a) => a.alert_id)).not.toContain(c!.alert_id);
   });
+
+  it('[01d v1.3.38 DN-18, QA25T-13] an order-taker tablet (tablet, Dine in only) never gets a takeaway alert: not as the placer, not as a manager at 2×, not in its inbox or catch-up; a takeaway tablet and the manager\'s Dine-in phone keep it', async () => {
+    const { p1 } = await start();
+    const DINE_ONLY: DeviceProfileInput = { access: 'everyone', screens: ['dine_in'] };
+    const taker = device('Order taker tablet', 'tablet', DINE_ONLY);
+    const takerSession = signIn('S_CASH', taker).token; // the placer, signed in on a dine-only tablet
+    const takerWs = await socket(taker, takerSession);
+    const mgrTablet = device('Manager on a dine tablet', 'tablet', DINE_ONLY);
+    const mgrTabletWs = await socket(mgrTablet, signIn('S_MGR', mgrTablet).token);
+    const phone = device('Manager phone', 'phone', DINE_ONLY, 'S_MGR');
+    const phoneWs = await socket(phone, signIn('S_MGR', phone).token);
+    const tk = device('Takeaway tablet', 'tablet', { access: 'everyone', screens: ['dine_in', 'takeaway'] });
+    const tkWs = await socket(tk, signIn('S_CASH', tk).token);
+    const order_id = appendOrder(hub, { order_type: 'takeaway', placed_by: 'S_CASH', lines: [{ order_item_id: 'A1', item_id: FX.naan }] }).order_id;
+    cook(order_id, ['A1']);
+    expect((await send(p1, 'MarkReadyToServe', { order_id, point_id: 'P1' })).status).toBe(200);
+    const [c] = counterAlerts(order_id);
+    await tickAt(recordedAt(c!.alert_id) + 60_000);
+    await tickAt(recordedAt(c!.alert_id) + 120_000);
+    await fence();
+    expect(alertFrames(takerWs, c!.alert_id), 'the placer on an order-taker tablet').toEqual([]);
+    expect(alertFrames(mgrTabletWs, c!.alert_id), 'a manager on an order-taker tablet, escalation').toEqual([]);
+    expect(alertFrames(tkWs, c!.alert_id).length, 'a tablet that shows Takeaway').toBeGreaterThan(0);
+    expect(alertFrames(phoneWs, c!.alert_id).length, "the manager's phone (03b #135)").toBeGreaterThan(0);
+    const again = await socket(taker, takerSession);
+    await fence();
+    expect(JSON.stringify(again.messages)).not.toContain(c!.alert_id);
+    const inbox = await hub.app.inject({ method: 'GET', url: '/queries/alerts-inbox', headers: { authorization: `Bearer ${devices.get(taker)}`, 'x-session-token': takerSession } });
+    expect(inbox.statusCode).toBe(200);
+    expect((inbox.json() as { data: { alerts: Array<{ alert_id: string }> } }).data.alerts.map((a) => a.alert_id)).not.toContain(c!.alert_id);
+  });
 });

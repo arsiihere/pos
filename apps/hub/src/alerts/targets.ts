@@ -1,7 +1,8 @@
 import { DomainError, type DeviceType, type Permission, type ScreenKey } from '@pos/domain';
 import type { AlertRaisedPayloadV9, AlertTarget } from '@pos/events';
-import { deviceProfile } from '../auth/device-profile.js';
+import { deviceProfile, isDineOnlyTablet } from '../auth/device-profile.js';
 import type { StaffDirectory } from '../auth/staff-directory.js';
+import { counterScreenOfOrder } from '../kds/order-screens.js';
 import type { WriterTx } from '../engine-host/writer.js';
 import { branchConfig } from '../sync/branch-config-holder.js';
 import type { WsHub } from '../ws/server.js';
@@ -621,12 +622,25 @@ export function listedDevicesOnly(kind: Pick<AlertKind, 'kind' | 'request'>): bo
  * reach `deviceId`? Memory only; a throw counts as allowed (the hook never stops delivery elsewhere).
  */
 export function deviceAllowed(kind: Pick<AlertKind, 'excludesDevice'> | undefined, values: Record<string, unknown>, deviceId: string): boolean {
+  if (pickupOnDineOnly(values, deviceId)) return false;
   if (kind?.excludesDevice === undefined) return true;
   try {
     return !kind.excludesDevice(values, deviceId);
   } catch {
     return true;
   }
+}
+
+/**
+ * ⚠️ 01d v1.3.38 DN-18 (QA25T-13; owner 2026-11-30 DINE O-1, 05a OT-1 / OT-2): an alert about a takeaway / parking
+ * order — its `counter_screen`, or an `order_id` / `order_ids` whose order is one (`counterScreenOfOrder`) — never
+ * reaches an order-taker tablet (a `tablet` showing only Dine in), on any kind, step, route or read. Memory only.
+ */
+export function pickupOnDineOnly(values: Record<string, unknown>, deviceId: string): boolean {
+  if (!isDineOnlyTablet(deviceId)) return false;
+  if (values.counter_screen === 'takeaway' || values.counter_screen === 'parking') return true;
+  const ids: unknown[] = typeof values.order_id === 'string' ? [values.order_id] : Array.isArray(values.order_ids) ? values.order_ids : [];
+  return ids.some((id) => typeof id === 'string' && counterScreenOfOrder(id) !== null);
 }
 
 /**
