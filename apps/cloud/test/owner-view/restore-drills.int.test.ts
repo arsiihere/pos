@@ -1,6 +1,9 @@
+/// <reference lib="dom" />
 // 07 v0.9.3 §7.2 step 3, §6.2, §5.4 (C-12, C-13, R3-M-7), T18b: the three restore drills, a real hub against the real
 // cloud over HTTP (the hub's own httpOwnerSyncClient, its worker ticks and reset).
 // T20 end to end (R5): after a push, the hub's owner-home and the cloud's home give the same output for one session.
+// §8 code layout, adapter contract: hubOwnerApi and cloudOwnerApi (apps/client) parse the real route responses of the
+// same pushed day (no stubbed shapes), as the recipe client contract does (test/recipes/client-contract.int.test.ts).
 //
 // A restore is modelled as the hub really has one: a second test hub replays the first hub's commands up to the backup
 // point. Test hubs take ids from a counter and run on a fixed clock, so the replay produces the same events, the same
@@ -19,6 +22,10 @@ import { closeDay, closeShift, openDay, openShift, sale, sessionId, STAFF, start
 import { restaurantFixture, type RestaurantFixture } from '../helpers/restaurant';
 import { createTestCloud, type TestCloud } from '../helpers/test-cloud';
 import { reset as cloudReset } from './helpers';
+import { createCloudAdmin } from '../../../client/src/api/cloud-admin';
+import { createHubOwnerApi } from '../../../client/src/features/admin/owner/api';
+import { cloudBranches, cloudOwnerApi } from '../../../client/src/features/owner/dashboard/api';
+import type { OwnerApi } from '../../../client/src/features/owner-view/api';
 
 const DAY = 86_400_000;
 
@@ -101,6 +108,22 @@ async function cloudGeneration(): Promise<number> {
 async function visible(): Promise<Array<{ business_day_id: string; business_date: string; generation: number; earlier_hub: boolean }>> {
   const repo = new TenantScopedRepository(assertTenantContext(Object.freeze({ tenantId: f.tenantId, branchIds: Object.freeze([f.branches[0]]) })), cloud.pool);
   return repo.query(`SELECT v.business_day_id, v.business_date, v.generation, v.earlier_hub FROM ${visibleOwnerDaysSql('$3')} v ORDER BY v.business_date`, [f.branches[0]]);
+}
+
+/** T20 / the adapter contract: a closed session (Rs 10.00) and the open one after it (Rs 25.00), same date, pushed. */
+async function pushedDay(): Promise<{ hub: TestHub; closed: string; open: string }> {
+  const hub = await ownerHub(real());
+  openShift(hub, 'SH1');
+  sale(hub, 'B1', 1_000, { shift: 'SH1' });
+  closeShift(hub, 'SH1');
+  const closed = sessionId(hub);
+  await closeDay(hub);
+  await openDay(hub);
+  openShift(hub, 'SH2');
+  sale(hub, 'B2', 2_500, { shift: 'SH2' });
+  const open = sessionId(hub);
+  await drain(hub);
+  return { hub, closed, open };
 }
 
 /** Session 1 sold and closed, session 2 opened a day later with a sale, both pushed: the backup point of drill 1. */
@@ -205,17 +228,7 @@ describe('[07 T18b] restore drills (hub ↔ cloud)', () => {
   });
 
   it('[T20, R5] after a push, the hub owner-home and the cloud home give the same output for the same session (as_of aside)', async () => {
-    const hub = await ownerHub(real());
-    openShift(hub, 'SH1');
-    sale(hub, 'B1', 1_000, { shift: 'SH1' });
-    closeShift(hub, 'SH1');
-    const closed = sessionId(hub);
-    await closeDay(hub);
-    await openDay(hub);
-    openShift(hub, 'SH2');
-    sale(hub, 'B2', 2_500, { shift: 'SH2' });
-    const open = sessionId(hub);
-    await drain(hub);
+    const { hub, closed, open } = await pushedDay();
     const device = pairDevice(hub, { type: 'tablet' });
     const session = openSession(hub, { kind: 'admin', staffId: STAFF.manager, deviceId: device.deviceId });
     const hubHome = async (id: string) => {
@@ -233,6 +246,62 @@ describe('[07 T18b] restore drills (hub ↔ cloud)', () => {
       expect(h).toMatchObject({ money: { sales_minor: id === open ? 2_500 : 1_000 }, open: id === open });
       expect(withoutAsOf(c)).toEqual(withoutAsOf(h));
     }
+  });
+});
+
+describe('[07 §8, §6.1, §6.3] owner screen adapters against the real routes', () => {
+  it('hubOwnerApi and cloudOwnerApi parse the real days / home / sales / leaks answers of one pushed day to the same figures', async () => {
+    const { hub, closed, open } = await pushedDay();
+    const date = (hub.deps.db.prepare('SELECT business_date FROM owner_days WHERE business_day_id = ?').pluck().get(open) as string);
+    const device = pairDevice(hub, { type: 'tablet' });
+    const session = openSession(hub, { kind: 'admin', staffId: STAFF.manager, deviceId: device.deviceId });
+    const viaInject = (app: TestHub['app'] | TestCloud['app']) => async (path: string, init?: RequestInit) => {
+      const reply = await app.inject({ method: (init?.method ?? 'GET') as 'GET', url: path, headers: init?.headers as Record<string, string> });
+      return new Response(reply.body, { status: reply.statusCode, headers: { 'content-type': 'application/json' } });
+    };
+    const memory = (items: Record<string, string>) => ({ getItem: (k: string) => items[k] ?? null, setItem: (k: string, v: string) => void (items[k] = v), removeItem: (k: string) => void delete items[k] }) as unknown as Storage;
+    const hubApi = createHubOwnerApi({
+      fetch: viaInject(hub.app),
+      storage: memory({ admin_session_token: session.token, admin_staff_id: STAFF.manager }),
+      readDeviceToken: async () => device.token,
+      readDeviceId: async () => device.deviceId,
+      onSignedOut: () => undefined,
+    }).owner;
+    const admin = createCloudAdmin({ fetch: viaInject(cloud.app), storage: memory({ owner_access_token: f.token }), onLoggedOut: () => undefined });
+    const cloudApi = cloudOwnerApi(admin, f.branches[0]);
+
+    const reads = async (api: OwnerApi) => ({
+      days: await api.days(),
+      newest: await api.home(null),
+      closed: await api.home(closed),
+      sales: await api.sales(date, date),
+      leaks: await api.leaks(date, date),
+    });
+    const [h, c] = [await reads(hubApi), await reads(cloudApi)];
+    for (const [where, r] of [['hub', h], ['cloud', c]] as const) {
+      for (const [name, answer] of Object.entries(r)) expect(answer.ok, `${where} ${name}`).toBe(true);
+      const ok = <T>(x: { ok: boolean; data?: T }) => x.data as T;
+      const days = ok(r.days);
+      expect(days.map((d) => [d.business_day_id, d.closed, d.sales_minor, d.business_date]), `${where} days`).toEqual([
+        [open, false, 2_500, date],
+        [closed, true, 1_000, date],
+      ]);
+      const newest = ok(r.newest);
+      expect(newest.building, `${where} home(null)`).toBe(false);
+      if (newest.building) continue;
+      expect(newest.home, `${where} home(null)`).toMatchObject({ open: true, money: { sales_minor: 2_500 } });
+      const day = ok(r.closed);
+      expect(!day.building && day.home, `${where} home(closed)`).toMatchObject({ open: false, money: { sales_minor: 1_000 } });
+      expect(ok(r.sales), `${where} sales`).toMatchObject({ money: { sales_minor: 3_500 } });
+      expect(ok(r.leaks), `${where} leaks`).toBeTypeOf('object');
+    }
+    // R5: the screens get the same figures from either adapter (as_of aside)
+    expect(withoutAsOf(c.sales)).toEqual(withoutAsOf(h.sales));
+    expect(withoutAsOf(c.leaks)).toEqual(withoutAsOf(h.leaks));
+    expect(withoutAsOf(c.closed)).toEqual(withoutAsOf(h.closed));
+    // All branches (cloud only): the branch's card parses
+    const all = await cloudBranches(admin, date);
+    expect(all.ok).toBe(true);
   });
 });
 

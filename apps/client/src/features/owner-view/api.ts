@@ -83,9 +83,10 @@ export function dayRowOf(raw: unknown): OwnerDayRow | null {
   };
 }
 
-/** `{ days: [...] }` or a bare array. */
+/** Both day reads answer `{ sessions: [...] }` (hub `owner-days` §6.1, cloud `/days` §6.3); the adapter contract test
+ *  (apps/cloud/test/owner-view/restore-drills.int.test.ts) parses the real answers. */
 export function dayRowsOf(data: unknown): OwnerDayRow[] {
-  const list = Array.isArray(data) ? data : (data as { days?: unknown } | null)?.days;
+  const list = (data as { sessions?: unknown } | null)?.sessions;
   return Array.isArray(list) ? list.map(dayRowOf).filter((r): r is OwnerDayRow => r !== null) : [];
 }
 

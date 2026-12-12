@@ -29,7 +29,7 @@ function signIn(perms: Record<string, boolean>) {
 describe('[07 §8 hub page, G-13] /admin/owner/', () => {
   it('with view-reports: the back link to the hub admin, then Home from owner-home', async () => {
     signIn({ 'view-reports': true });
-    const hub = fakeHub({ '/admin/queries/owner-home': ok({ ...HOME, as_of: null }), '/admin/queries/owner-days': ok({ days: [] }) });
+    const hub = fakeHub({ '/admin/queries/owner-home': ok({ ...HOME, as_of: null }), '/admin/queries/owner-days': ok({ sessions: [], names: {} }) });
     m.render(<AdminOwnerApp api={createHubOwnerApi(opts(hub.fetchFn))} />);
     await flush(8);
     const back = m.container.querySelector<HTMLAnchorElement>('a.ov-back')!;

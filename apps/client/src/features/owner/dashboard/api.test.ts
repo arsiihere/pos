@@ -15,7 +15,7 @@ beforeEach(() => {
 describe('[07 §6.3, T23] cloudOwnerApi', () => {
   it('reads /days for its branch, with Sales and the earlier-hub label (G-9)', async () => {
     const { api, calls } = fakeApi(() =>
-      ok({ days: [{ business_day_id: 'BD-1', business_date: '2026-12-01', z_no: null, closed: false, sales_minor: 2_894_000, bills: 196, earlier_hub: true }] }),
+      ok({ sessions: [{ business_day_id: 'BD-1', business_date: '2026-12-01', z_no: null, closed: false, sales_minor: 2_894_000, bills: 196, earlier_hub: true }] }),
     );
     const owner = cloudOwnerApi(api, 'B 1');
     expect(owner.where).toBe('cloud');

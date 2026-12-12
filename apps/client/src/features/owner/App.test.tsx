@@ -304,7 +304,7 @@ describe('owner app shell', () => {
         if (url.startsWith('/v1/admin/owner-view/branches'))
           return json(200, { data: { ...BRANCHES, cards: BRANCHES.cards.filter((c) => cards.includes(c.branch_id)), as_of: {} } });
         if (url.startsWith('/v1/admin/owner-view/home')) return json(200, { data: { ...HOME, as_of: null } });
-        if (url.startsWith('/v1/admin/owner-view/days')) return json(200, { data: { days: [] } });
+        if (url.startsWith('/v1/admin/owner-view/days')) return json(200, { data: { sessions: [] } });
         return json(404, { error: { code: 'ROUTE_NOT_FOUND', message: 'x', details: {}, request_id: 'R' } });
       });
     }

@@ -17,12 +17,14 @@ const opts = (fetchFn: ReturnType<typeof fakeHub>['fetchFn']) => ({ onSignedOut:
 describe('[07 §6.1, T23] hubOwnerApi', () => {
   it('reads owner-days with the admin session and keeps the rows the screens use', async () => {
     const hub = fakeHub({
+      // the hub route's real wrapper is { sessions, names } (apps/hub/src/owner-view/queries.ts; the contract test drives it)
       '/admin/queries/owner-days': ok({
-        days: [
-          { business_day_id: 'BD-2', business_date: '2026-12-11', status: 'open', z_no: null, sales_minor: 100, bills: 2, building: false, pushed: true },
-          { business_day_id: 'BD-1', business_date: '2026-12-10', closed: true, z_no: 41, sales_minor: null, bills: null, building: true },
+        sessions: [
+          { business_day_id: 'BD-2', business_date: '2026-12-11', closed: false, z_no: null, sales_minor: 100, bills: 2, building: false, push: { state: 'pushed' } },
+          { business_day_id: 'BD-1', business_date: '2026-12-10', closed: true, z_no: 41, sales_minor: null, bills: null, building: true, push: null },
           { business_date: 'broken' },
         ],
+        names: {},
       }),
     });
     const api = createHubOwnerApi(opts(hub.fetchFn));
