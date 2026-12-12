@@ -292,9 +292,9 @@ export function PhoneApprovals(p: PhoneApprovalsProps) {
   const open = p.requests.filter((r) => !answered.has(r.alert_id));
   const current = open.find((r) => r.alert_id === currentId) ?? open[0] ?? null;
   const rest = open.filter((r) => r !== current);
-  // ⚠️ 01d v1.3.37 QA24-3: the card on screen now — a late answer of another card never moves or resets it
-  const shown = useRef<string | null>(null);
-  shown.current = current?.alert_id ?? null;
+  // ⚠️ 01d v1.3.37 QA24-3: the card whose answer is on its way, while the person stays on it; picking another card
+  // clears it, so that card's late outcome never moves or resets the card picked since
+  const sentOn = useRef<string | null>(null);
 
   const go = (next: Step) => {
     setMessage(null);
@@ -304,14 +304,15 @@ export function PhoneApprovals(p: PhoneApprovalsProps) {
     setStep(next);
   };
   const pick = (id: string) => {
+    sentOn.current = null;
     setCurrentId(id);
     go({ k: 'card' });
   };
 
   // 01d AnswerSheet `settle`, unchanged in meaning
   const settle = (r: PhoneRequest, outcome: AnswerOutcome, where: Step['k']) => {
-    if (shown.current !== r.alert_id) {
-      // another card was opened meanwhile: this one leaves the list once answered; the card on screen stays as it is
+    if (sentOn.current !== r.alert_id) {
+      // another card was picked meanwhile: this one leaves the list once answered; the card on screen stays as it is
       if (outcome.ok || outcome.code === 'REQUEST_NOT_PENDING' || outcome.code === 'ALERT_NOT_FOUND') setAnswered((s) => new Set([...s, r.alert_id]));
       return;
     }
@@ -353,6 +354,7 @@ export function PhoneApprovals(p: PhoneApprovalsProps) {
   const send = async (r: PhoneRequest, decision: Decision, method: 'session' | 'pin') => {
     setBusy(true);
     setMessage(null);
+    sentOn.current = r.alert_id;
     const outcome = await p.sender.answer({ alert_id: r.alert_id, decision, method }, method === 'pin' ? pad : undefined, { requester_name: r.requester_name });
     setBusy(false);
     settle(r, outcome, method === 'pin' ? 'pin' : 'card');
