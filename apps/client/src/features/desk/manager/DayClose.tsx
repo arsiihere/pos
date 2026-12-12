@@ -4,7 +4,7 @@ import { t } from '../../../i18n';
 import { fill } from '../../../i18n/en';
 import { blockedOf } from '../../billing/DayCloseScreen';
 import { durationText } from '../../billing/money';
-import { Chip, Ico, Money, Num, Rs, Tm, off } from '../parts';
+import { Chip, Ico, Money, Num, Rs, SteadyLabel, Tm, off } from '../parts';
 import { DtText, dt, type DeskKey } from '../i18n';
 import { clockText, majorOf, minorOf } from '../format';
 import type { DayCheck, DiffReason, TodayView } from '../data/manager-types';
@@ -661,24 +661,28 @@ function CardRow(p: { id: string; name: string; pos: number; typed: number | nul
             }}
           />
         </span>
+        {/* ⚠️ 05 v1.0.90 QA25-11: Save never moves — one width for Save / Saving…, and the row's state in a fixed slot
+            after it (it used to push Save left: the row packs to its end) */}
         <button type="button" className="tk-btn" data-card-save="" {...off(typed === null || !p.online || busy)} onClick={() => save(true)}>
-          {busy ? t('billing.card_check.saving') : t('billing.card_check.save')}
+          <SteadyLabel text={busy ? t('billing.card_check.saving') : t('billing.card_check.save')} others={[t('billing.card_check.save'), t('billing.card_check.saving')]} />
         </button>
-        {matches && (
-          <Chip tone="ok" icon="check">
-            {t('billing.card_check.match')}
-          </Chip>
-        )}
-        {diff !== null && diff !== 0 && (
-          <Chip tone={diff < 0 ? 'danger' : 'warn'}>
-            {dt(diff < 0 ? 'shift.short' : 'shift.over')} <Rs m={Math.abs(diff)} />
-          </Chip>
-        )}
-        {refused && (
-          <span className="dk-u3-msg" role="alert" data-whole-rupees="">
-            {t('desk.card.whole_rupees')}
-          </span>
-        )}
+        <span className="dk-cardst" data-card-status="">
+          {matches && (
+            <Chip tone="ok" icon="check">
+              {t('billing.card_check.match')}
+            </Chip>
+          )}
+          {diff !== null && diff !== 0 && (
+            <Chip tone={diff < 0 ? 'danger' : 'warn'}>
+              {dt(diff < 0 ? 'shift.short' : 'shift.over')} <Rs m={Math.abs(diff)} />
+            </Chip>
+          )}
+          {refused && (
+            <span className="dk-u3-msg" role="alert" data-whole-rupees="">
+              {t('desk.card.whole_rupees')}
+            </span>
+          )}
+        </span>
       </div>
       {diff !== null && diff !== 0 && (
         <div className="dk-fld">
