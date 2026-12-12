@@ -7,13 +7,14 @@ import { goldenService, g, tileOf, bilal, owais, sana, screens, minutes, openFre
 // 02-golden-service-shared.ts's; this chunk boots its OWN fresh dine-in hub (goldenService()).
 // FAIL FIRST: `GD_QA19_FAIL_FIRST=1` marks each QA19 step `test.fail` (they fail on the base); the plain run is the gate.
 // `GD_QA23_FAIL_FIRST=1` does the same for the QA23 step (golden service 36), `GD_QA24_FAIL_FIRST=1` for the QA24
-// steps (golden service 37 – 39). A new step goes into the last chunk while
+// steps (golden service 37 – 39), `GD_QA25_FAIL_FIRST=1` for the QA25 tablet step (golden service 40). A new step goes into the last chunk while
 // it runs under ~3 min on CI, else into a new chunk (README of 02-golden-service-shared.ts).
 
 goldenService();
 const QA19_FAIL_FIRST = process.env['GD_QA19_FAIL_FIRST'] === '1';
 const QA23_FAIL_FIRST = process.env['GD_QA23_FAIL_FIRST'] === '1';
 const QA24_FAIL_FIRST = process.env['GD_QA24_FAIL_FIRST'] === '1';
+const QA25_FAIL_FIRST = process.env['GD_QA25_FAIL_FIRST'] === '1';
 
 /** the tile's words on the floor (state word, number) */
 async function tileText(page: Page, table: string): Promise<string> {
@@ -434,4 +435,71 @@ test('[golden service 39 · QA24-6] Remove items: a line whose ticket printed is
   await expect(karahi).not.toHaveAttribute('role', 'checkbox');
   await expect(pick.locator('[data-line]', { hasText: 'Chicken Tikka' }), 'the unprinted line stays free').toContainText('not cooking yet');
   await ui.dismiss(t);
+});
+
+// ------------------------------------------------------------------------------------------- QA25 (the waiter's tablet)
+
+// ⚠️ 02b v1.0.62 DN-B83 / DN-B84 / DN-B86, 02a v1.1.33 DN-100 / DN-102 (QA25T-2, -5, -7, -10, -18; the tablet log, 11 Dec).
+// (1) QA25T-2 MAJOR: T4 (here Family 1; every hall table is taken by an earlier step) had 2 × Chai (here Kheer) in the cart, Android Back closed the app, the cold start
+// showed T4 "Seat at T4" with no cart. A kill / a reload runs no unmount: the page's start holds the cart, the floor reads
+// "1 held", and reopening T4 offers it back. (2) QA25T-5 MAJOR: offline, a free table's cart is kept, its bar says the
+// truth and its Send turns on by itself when the hub is back (a seated table's offline round: golden service 33;
+// offline a free table's sheet offers only a disabled Take order, so the cart is opened first, then the hub drops).
+// (3) QA25T-7: a paid table reads "To clean" on the tile and the sheet. (4) QA25T-18: the empty cart's ring is never
+// clipped by its box.
+test('[golden service 40 · QA25T-2, -5, -7, -18] a killed cart comes back held; offline a free table\'s cart waits, Send turns on with the hub; paid reads To clean', async ({ browser, request }) => {
+  test.fail(QA25_FAIL_FIRST, 'QA25: fails on the base (fail first)');
+  const t = screens['tablet1']!.page;
+  // (4) the empty cart's ring sits inside its box (QA25T-18: its top was cut off)
+  await openFree(t, 'Family 1');
+  await ui.startRound(t, 2);
+  const lines = t.locator('.lines').filter({ visible: true }).first();
+  const ring = lines.locator('.empty .ring').first();
+  await expect(ring).toBeVisible();
+  const [box, r] = [await lines.boundingBox(), await ring.boundingBox()];
+  expect(r!.y, 'QA25T-18: the ring is not clipped at the top').toBeGreaterThanOrEqual(box!.y - 0.5);
+  expect(r!.y + r!.height, 'QA25T-18: nor at the bottom').toBeLessThanOrEqual(box!.y + box!.height + 0.5);
+  // (1) a cart, then the app is killed (a reload: no unmount runs)
+  await ui.addItem(t, 'Kheer', 2);
+  await expect(t.locator('.cart')).toContainText('Kheer');
+  await t.reload();
+  bilal.token = await ui.signIn(t, PEOPLE.bilal.name, PEOPLE.bilal.pin);
+  await t.evaluate((id) => (window.location.hash = `#/tables?floor=${id}`), floorOf('Family 1'));
+  const tileF = t.locator(`button[data-table="${tableId('Family 1')}"]`).filter({ visible: true }).first();
+  await expect(tileF.locator('[data-held-tile]'), 'QA25T-2: the killed cart is held, on the tile').toHaveText('1 held', { timeout: 15_000 });
+  await openFree(t, 'Family 1');
+  await ui.startRound(t, 2);
+  const kept = t.locator('[data-held-here]');
+  await expect(kept, 'QA25T-2: reopening the table offers it').toContainText('1 order not sent');
+  await kept.getByRole('button', { name: 'Resume' }).click();
+  await expect(t.locator('.cart')).toContainText('Kheer');
+  await ui.send(t);
+  await expect.poll(() => ordersOn('Family 1').length, 'Family 1 sent once').toBe(1);
+  // (3) the Kheer (counter, ready at fire) served, then paid → "To clean" on the tile and the sheet (one face)
+  await ui.openTable(t, 'Family 1', floorOf('Family 1'));
+  await ui.sheet(t).getByRole('button', { name: /^Served all \d+ to Family 1/ }).click({ timeout: 20_000 });
+  await expect.poll(async () => (await tileOf(request, bilal, 'Family 1')).counter_ready_units ?? 0, 'the Kheer served').toBe(0);
+  await t.evaluate((id) => (window.location.hash = `#/tables?floor=${id}`), floorOf('Family 1'));
+  await payAtHub(request, sana, 'Family 1');
+  await expect.poll(() => tileText(t, 'Family 1'), 'QA25T-7: the tile').toContain('To clean');
+  await ui.openTable(t, 'Family 1', floorOf('Family 1'));
+  await expect(ui.sheet(t).locator('[data-sheet-state]'), 'QA25T-7: the sheet header').toContainText('To clean');
+  await ui.markClean(t);
+  await expect.poll(async () => (await tileOf(request, bilal, 'Family 1')).state, 'Family 1 is free again').toBe('FREE');
+  // (2) offline on a free table: the cart is kept, the bar tells the truth, Send waits for the hub
+  const { page: o, net } = await owaisOnNet(browser);
+  await expect.poll(() => tileText(o, 'Family 1'), 'the tablet sees Family 1 free').toMatch(/\bFree\b/);
+  // the cart is open on the free table when the hub drops (offline its sheet offers only a disabled Take order)
+  await openFree(o, 'Family 1');
+  await ui.startRound(o, 2);
+  await ui.addItem(o, 'Naan', 1);
+  await net.cut();
+  await expect(o.getByText('Seating a new table needs the hub · rounds on seated tables wait here'), 'QA25T-5: the bar tells the truth').toBeVisible({ timeout: 15_000 });
+  const send = o.getByRole('button', { name: /^(Send to kitchen|Send)/ }).first();
+  await expect(send, 'QA25T-5: a free table cannot be seated offline').toBeDisabled();
+  await net.restore();
+  await expect(send, 'QA25T-5: Send turns on by itself when the hub is back').toBeEnabled({ timeout: 20_000 });
+  await expect(o.locator('.cart')).toContainText('Naan');
+  await send.click();
+  await expect.poll(() => ordersOn('Family 1').length, 'QA25T-5: sent once, nothing lost').toBe(2);
 });
