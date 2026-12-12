@@ -24,6 +24,7 @@ import { visibleOwnerDaysSql } from './visibility.js';
 // `days`  1. the newest 62 visible sessions (doc fields, earlier_hub)
 // `home`  1. the session (or the newest), the previous visible closed session (G-8) and the pool both weekdays'
 //            baselines are picked from, one statement   2. the branch's sync facts + hub_last_seen_at + currency
+// `sales`, `leaks`  1. the range's visible docs + per weekday the newest dates ≤ to (baselines)   2. as home's
 //
 // Names: the docs' own (compose unions them, newest wins); the cloud adds no config names (no extra statement).
 // `now` (N-4): last_hub_time + (cloud now − last_push_at), hub-clock time as on the hub.
@@ -39,6 +40,10 @@ export interface OwnerReadDeps {
 const BranchId = z.string().min(1);
 const DaysQuery = z.object({ branch_id: BranchId });
 const HomeQuery = z.object({ branch_id: BranchId, business_day_id: z.string().min(1).optional() });
+const DateKey = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const RangeQuery = z.object({ branch_id: BranchId, from: DateKey, to: DateKey });
+/** §6.3: a range read covers at most 31 dates. */
+export const OWNER_RANGE_DATES_MAX = 31;
 /** §3.6 OQ-4: compose picks ≤ 4 earlier same-weekday dates per date. */
 const BASELINE_DATES = 4;
 const NO_NAMES: OwnerNames = Object.freeze({ staff: {}, items: {}, stock_items: {}, categories: {}, tables: {}, discount_reasons: {} });
@@ -172,6 +177,46 @@ export async function ownerHome(deps: OwnerReadDeps, tenant: TenantContext, bran
   }).home;
 }
 
+// ---- sales / leaks ----------------------------------------------------------------------------------------------------
+
+/** Statement 1: the docs of [from, to] (`in_range`) and, per weekday, the newest `$6` dates ≤ to, as the hub's owner range. */
+export const OWNER_RANGE_SQL = `
+WITH v AS MATERIALIZED ${visibleOwnerDaysSql('$3')},
+  ranked AS (SELECT v.*, DENSE_RANK() OVER (PARTITION BY extract(dow FROM v.business_date::date) ORDER BY v.business_date DESC) AS r
+               FROM v WHERE v.business_date <= $5)
+SELECT CASE WHEN business_date >= $4 THEN 'target' ELSE 'pool' END AS role, business_day_id, doc, earlier_hub
+  FROM ranked WHERE business_date >= $4 OR r <= $6`;
+
+function rangeDays(from: string, to: string): number {
+  const days = Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1;
+  if (!(days >= 1 && days <= OWNER_RANGE_DATES_MAX)) {
+    throw new DomainError('VALIDATION_FAILED', { field: 'to', issues: [{ path: 'to', message: `from ≤ to, at most ${OWNER_RANGE_DATES_MAX} dates` }] });
+  }
+  return days;
+}
+
+export async function ownerRange(
+  deps: OwnerReadDeps,
+  tenant: TenantContext,
+  q: z.infer<typeof RangeQuery>,
+  part: 'sales' | 'leaks',
+): Promise<unknown> {
+  assertBranchAllowed(tenant, q.branch_id); // C2, before any statement (T19)
+  const days = rangeDays(q.from, q.to); // before any statement too
+  const repo = new TenantScopedRepository(tenant, deps.pool);
+  const rows = await repo.query<DocRow>(OWNER_RANGE_SQL, [q.branch_id, q.from, q.to, Math.ceil(days / 7) + BASELINE_DATES]);
+  const range = rows.filter((r) => r.role === 'target').map((r) => r.doc);
+  if (range.length === 0) throw new DomainError('BUSINESS_DAY_NOT_FOUND', { business_day_id: null, from: q.from, to: q.to });
+  const [sync] = await repo.query<SyncRow>(OWNER_SYNC_SQL(true), [q.branch_id]);
+  const ctx = composeContext(sync, deps.clock.branchNow());
+  const pool = rows.filter((r) => r.role === 'pool').map((r) => r.doc);
+  return composeOwnerView(mergeOwnerDays(range), pool, NO_NAMES, ctx.now, {
+    earlier_hub: earlierOf(rows),
+    minor_per_unit: ctx.minor_per_unit,
+    sync: ctx.sync,
+  })[part];
+}
+
 export function registerOwnerViewReads(app: FastifyInstance, deps: OwnerReadDeps): void {
   const routes = app.withTypeProvider<ZodTypeProvider>();
   routes.get('/v1/admin/owner-view/days', { config: { tenantScope: 'jwt' }, schema: { querystring: DaysQuery } }, async (request) => {
@@ -182,4 +227,10 @@ export function registerOwnerViewReads(app: FastifyInstance, deps: OwnerReadDeps
     deps.testHooks?.handlerStart?.('GET /v1/admin/owner-view/home');
     return { data: await ownerHome(deps, tenantOf(request.tenant), request.query.branch_id, request.query.business_day_id) };
   });
+  for (const part of ['sales', 'leaks'] as const) {
+    routes.get(`/v1/admin/owner-view/${part}`, { config: { tenantScope: 'jwt' }, schema: { querystring: RangeQuery } }, async (request) => {
+      deps.testHooks?.handlerStart?.(`GET /v1/admin/owner-view/${part}`);
+      return { data: await ownerRange(deps, tenantOf(request.tenant), request.query, part) };
+    });
+  }
 }
