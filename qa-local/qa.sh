@@ -32,6 +32,10 @@
 #                                     left in setup and supervised; the tester sets up the rest in the owner app / hub admin
 #   qa-local/qa.sh prompt-blank       writes + prints qa-local/BLANK-QA-SHEET.md (the blank sheet, localhost URLs)
 #   qa-local/qa.sh blank-save | blank-load   snapshot / restore the blank-built state (split the round, retry the day)
+#   qa-local/qa.sh lan on | off | status      QA25: the hub + device ports from the LOCAL SUBNET only (ufw), or from
+#                                     nowhere but this laptop; needs the one-time root helper (tools/qa/lan-firewall.sh)
+#   qa-local/qa.sh device status | shot | sleep | wake | wifi-off-60   QA25: the owner's real tablet over wireless adb
+#                                     (tools/qa/device.sh; shots in qa-local/slips/device/, kept across resets)
 #
 # Ports: cloud 4300, hub 3300, devices 3301-3306 + Pass tablet 3311 (dine-in adds 3307-3310, 3312; blank: 3301-3311), control 3399, printers 9301 / 9302.
 # Postgres: the pos-pg-test container (port 5433), databases pos_qa, pos_qa_base, pos_qa_dine_base and pos_qa_blank_saved only
@@ -66,6 +70,9 @@ CLOUD_ENV=(DATABASE_URL=postgres://pos:pos@127.0.0.1:5433/pos_qa
   JWT_SECRET=qa-local-demo-jwt-secret-0123456789abcdef
   REFRESH_TOKEN_SECRET=qa-local-demo-refresh-secret-0123456789ab
   PORT=4300 HUB_MIN_VERSION=0.0.0)
+
+# QA25: a reset clears the slips but keeps the real tablet's screenshots (slips/device/)
+clear_slips() { mkdir -p "$SLIPS"; find "$SLIPS" -mindepth 1 -maxdepth 1 ! -name device -exec rm -rf {} +; }
 
 say() { printf '\033[1m== %s\033[0m\n' "$*"; }
 psql_() { docker exec -i pos-pg-test psql -U pos -d postgres -v ON_ERROR_STOP=1 -qAt "$@"; }
@@ -232,7 +239,7 @@ restore() { # [desk | dine] — which baseline (default desk)
   stop_all
   ensure_pg
   psql_ -c "DROP DATABASE IF EXISTS pos_qa WITH (FORCE)" -c "CREATE DATABASE pos_qa TEMPLATE $db"
-  rm -rf "$HUB_DIR" "$SLIPS" "$STATE/scenario.json" "$STATE/hub-clock.json"
+  rm -rf "$HUB_DIR" "$STATE/scenario.json" "$STATE/hub-clock.json"; clear_slips
   cp -a "$dir" "$HUB_DIR"
   echo "$kit" >"$KIT_FILE"
   # a reset starts with every printer on (a USB printer left "unplugged" by qa.sh printer off comes back)
@@ -297,7 +304,7 @@ setup_file() { case "$(kit)" in dine) echo "$DINE_DIR/setup.json" ;; blank) echo
 blank_reset_runtime() { # the running hub dir, slips, logs, printer switches (as restore() does)
   if [ -f "$STATE/usb-off" ]; then usb_switch on || true; fi
   rm -f "$STATE/printers-off" "$STATE/scenario.json" "$STATE/hub-clock.json"
-  rm -rf "$HUB_DIR" "$SLIPS"
+  rm -rf "$HUB_DIR"; clear_slips
   mkdir -p "$SLIPS" "$LOGS" "$BLANK_DIR"
   : >"$LOGS/hub.log"; : >"$LOGS/cloud.log"; : >"$LOGS/slips.log"; : >"$LOGS/forwarder.log"
 }
@@ -362,7 +369,7 @@ cmd_blank_load() {
   blank_reset_runtime
   cp -a "$BLANK_SAVED/hub" "$HUB_DIR"
   cp -a "$BLANK_SAVED/blank.json" "$BLANK_DIR/blank.json"
-  if [ -d "$BLANK_SAVED/slips" ]; then rm -rf "$SLIPS"; cp -a "$BLANK_SAVED/slips" "$SLIPS"; fi
+  if [ -d "$BLANK_SAVED/slips" ]; then clear_slips; cp -a "$BLANK_SAVED/slips/." "$SLIPS/"; fi
   say "starting cloud, hub (supervised), slip printers, device forwarder"
   start_cloud
   start_hub_blank
@@ -460,6 +467,27 @@ cmd_printer() { # off | on [usb | counter | kitchen | all]
   sleep 1
 }
 
+# QA25: LAN access (ufw) through the root helper installed once from tools/qa/lan-firewall.sh; sudo -n never asks
+cmd_lan() { # on | off | status
+  case "$1" in on | off | status) ;; *) echo "usage: qa-local/qa.sh lan on | off | status" >&2; exit 1 ;; esac
+  if [ ! -x /usr/local/sbin/qa-kit-lan ] || ! sudo -n -l /usr/local/sbin/qa-kit-lan "$1" >/dev/null 2>&1; then
+    echo "LAN switch not installed: the owner runs once (see tools/qa/lan-firewall.sh):" >&2
+    sed -n '/^# Install once/,/^# Then/p' "$ROOT/tools/qa/lan-firewall.sh" | sed -e '$d' -e 's/^# \{0,1\}/  /' >&2
+    exit 1
+  fi
+  sudo -n /usr/local/sbin/qa-kit-lan "$1"
+  [ "$1" = status ] || echo "devices on the network open http://$LAN_IP:3303/qa/device (Tablet 1), the hub http://$LAN_IP:3300"
+}
+
+# QA25: the real tablet (fixed subcommands only; tools/qa/device.sh has the rest for the operator)
+cmd_device() {
+  case "$1" in
+    status | shot | sleep | wake) "$ROOT/tools/qa/device.sh" "$1" ;;
+    wifi-off-60) "$ROOT/tools/qa/device.sh" wifi off 60 ;;
+    *) echo "usage: qa-local/qa.sh device status | shot | sleep | wake | wifi-off-60" >&2; exit 1 ;;
+  esac
+}
+
 cmd_status() {
   for n in cloud hub forwarder slips awake; do
     if [ -f "$PIDS/$n.pid" ] && kill -0 "$(cat "$PIDS/$n.pid")" 2>/dev/null; then echo "$n: running"; else echo "$n: stopped"; fi
@@ -499,5 +527,7 @@ case "${1:-}" in
   prompt-blank) [ "$(kit)" = blank ] || { echo "the running data is not the blank kit: run qa-local/qa.sh blank first" >&2; exit 1; }; tsx_ "$QA/src/blank.ts" prompt ;;
   blank-save) cmd_blank_save ;;
   blank-load) cmd_blank_load ;;
+  lan) cmd_lan "${2:-status}" ;;
+  device) cmd_device "${2:-status}" ;;
   *) sed -n '2,30p' "$0"; exit 1 ;;
 esac

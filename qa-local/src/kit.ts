@@ -25,6 +25,13 @@ const STATE = join(QA, '.state');
 const RUN_JSON = join(STATE, 'kit-run.json');
 const RUN_OUT = join(STATE, 'kit-run.out');
 const KIT_RUN = join(QA, 'kit-run.sh');
+/** QA25: the real tablet's screenshots (tools/qa/device.sh shot), read-only */
+const SHOTS = join(SLIPS, 'device');
+const SHOT_FILE = /^\d{6}-\d{6}\.png$/;
+function shotFiles(): string[] {
+  if (!existsSync(SHOTS)) return [];
+  return readdirSync(SHOTS).filter((f) => SHOT_FILE.test(f)).sort().reverse();
+}
 
 interface Button {
   label: string;
@@ -49,6 +56,15 @@ const BUTTONS: Record<string, Button> = {
   'drawerlimit-low': { label: 'drawerlimit low (Rs 20,000)', args: () => ['drawerlimit', 'low'] },
   'drawerlimit-high': { label: 'drawerlimit high (Rs 100,000)', args: () => ['drawerlimit', 'high'] },
   restart: { label: 'restart (same data)', args: () => ['restart'] },
+  // QA25: LAN access (ufw, the local subnet only) and the owner's real tablet over wireless adb (fixed subcommands)
+  'lan-on': { label: 'LAN access: on (local subnet)', args: () => ['lan', 'on'] },
+  'lan-off': { label: 'LAN access: off', args: () => ['lan', 'off'] },
+  'lan-status': { label: 'LAN access: status', args: () => ['lan', 'status'] },
+  'device-shot': { label: 'tablet: screenshot', args: () => ['device', 'shot'] },
+  'device-wifi60': { label: 'tablet: Wi-Fi off 60 s', args: () => ['device', 'wifi-off-60'] },
+  'device-sleep': { label: 'tablet: sleep', args: () => ['device', 'sleep'] },
+  'device-wake': { label: 'tablet: wake', args: () => ['device', 'wake'] },
+  'device-status': { label: 'tablet: status', args: () => ['device', 'status'] },
   // QA22: the hub's clock, forward only (qa.sh clock; restarts the hub, data kept; real time again on the next reset)
   'clock-show': { label: 'hub clock: show', args: () => ['clock', 'show'] },
   'clock-set': { label: 'hub clock: set to', args: ({ time }) => ['clock', time], time: true },
@@ -183,6 +199,7 @@ function kitPage(): string {
 <p><b>Build:</b> ${esc(buildInfo())}</p>
 <h3>Run</h3><div>${buttons}</div>
 <div style="margin-top:8px">Reset data: type <code>RESET</code> <input id="confirm" style="width:7em"> then ${resets}</div>
+<p>Tablet screenshots (newest first): ${shotFiles().slice(0, 8).map((f) => `<a href="/kit/device/${f}" target="_blank">${f}</a>`).join(' · ') || 'none yet'}</p>
 <p id="status">…</p><pre id="out" style="max-height:420px;overflow:auto"></pre>
 <h3>Ask the kit operator</h3>
 <textarea id="q" rows="3" style="width:100%" maxlength="2000"></textarea><br><button id="ask">Save question</button> <span id="askmsg"></span>
@@ -260,7 +277,7 @@ export function buildInfo(): string {
 }
 
 export const KIT_LINE =
-  'Kit tab: fixed buttons only (health, slips, dump-slips, rush, dinein, printer unreachable / back, drawer limit, restart, hub clock forward; fresh / setup need a typed RESET), one run at a time; read-only slips; questions to the kit operator. It can\'t run any other command, change app code, push, or reach anything but this laptop (localhost:3399 only).';
+  'Kit tab: fixed buttons only (health, slips, dump-slips, rush, dinein, printer unreachable / back, drawer limit, restart, hub clock forward, LAN access on / off, the real tablet: screenshot / Wi-Fi off 60 s / sleep / wake; fresh / setup need a typed RESET), one run at a time; read-only slips; questions to the kit operator. It can\'t run any other command, change app code, push, or reach anything but this laptop (localhost:3399 only).';
 
 // ------------------------------------------------------------------ routing
 function send(res: http.ServerResponse, status: number, type: string, body: string): void {
@@ -334,6 +351,13 @@ async function route(req: http.IncomingMessage, res: http.ServerResponse, url: U
     if (b.reset === true && body['confirm'] !== 'RESET') return json(res, 400, { error: `type RESET in the box to run ${id}: it resets the data` });
     const r = startRun(id, { n, time });
     return r.ok ? json(res, 200, { command: r.command }) : json(res, r.status, { error: r.error });
+  }
+  if (req.method === 'GET' && p.startsWith('/kit/device/')) {
+    const name = p.slice('/kit/device/'.length);
+    if (!SHOT_FILE.test(name) || !shotFiles().includes(name)) return json(res, 404, { error: 'no such screenshot' });
+    const png = readFileSync(join(SHOTS, name));
+    res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
+    return void res.end(png);
   }
   if (req.method === 'GET' && p === '/kit/questions') return json(res, 200, { questions: readInbox() });
   if (req.method === 'POST' && p === '/kit/ask') {

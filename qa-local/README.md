@@ -152,6 +152,26 @@ keyed by **car plate**: the product has no parking-spot entity.
 
 Sana's shift is open on Counter 1. Cash she took is in her drawer.
 
+## Real tablet over wireless adb (QA25, owner 2026-12-12)
+
+The owner's TCL tablet (9198S, Android 11, 1200 x 2000 px at 320 dpi = 600 x 1000 CSS px, dpr 2) on the same Wi-Fi,
+no USB. `tools/qa/device.sh` drives it with fixed subcommands only (`status`, `connect IP:PORT`, `shot`, `tap X Y`,
+`swipe`, `text`, `back`, `home`, `wake`, `sleep`, `wifi off N`, `open chrome tablet1`, `open app`, `cdp chrome|app`,
+`app-pair tablet1`, `inspect chrome|app [text]`); run it with no argument for the list. Screenshots go to
+`qa-local/slips/device/` and stay across resets; the Kit tab lists the newest and has buttons for screenshot, Wi-Fi off
+60 s, sleep, wake and status.
+
+- Connect: wireless debugging was paired once; after a reboot or a Wireless debugging toggle the port changes: the
+  owner reads the new IP:PORT on the tablet, then `tools/qa/device.sh connect IP:PORT` (no re-pairing).
+- `wifi off N`: the tablet itself turns Wi-Fi off and back on after N s (adb drops meanwhile), then the script reconnects.
+- Chrome: `open chrome tablet1` = http://<LAN_IP>:3303/qa/device (pre-paired as Tablet 1).
+- The app (debug APK, WebView debugging on): connect it to `<LAN_IP>:3300` on its first page, then
+  `tools/qa/device.sh app-pair tablet1` writes Tablet 1's keys into its WebView (as /qa/device does) and opens /staff/.
+- `inspect chrome|app "Bilal"`: viewport, dpr, console errors, and the `tap X Y` point of each visible match.
+- LAN access: `qa.sh lan on | off | status` (Kit tab buttons too) = ufw rules: the hub and device ports
+  3300-3312 from the local subnet only; 4300 / 9301-9302 never from the network; the Kit tab (3399) is 127.0.0.1 only.
+  Needs the one-time root helper: see `tools/qa/lan-firewall.sh`.
+
 ## Where things live
 
 `qa-local/.state/` holds runtime state: hub data, setup ids and device tokens, the baseline. `qa-local/logs/` holds the logs.
