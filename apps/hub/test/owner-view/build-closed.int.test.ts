@@ -3,6 +3,7 @@
 import { OwnerDaySchemaV1 } from '@pos/events';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { readOwnerInputs } from '../../src/owner-view/inputs';
+import { hubTime } from '../../src/lib/hub-time';
 import { branchConfig } from '../../src/sync/branch-config-holder';
 import type { TestHub } from '../helpers/test-hub';
 import { build, closeDay, closeShift, openDay, openShift, sale, sessionId, STAFF, startOwnerHub, today, zReport } from './fixtures';
@@ -74,7 +75,10 @@ describe('[07 T1, v0.9.2 §3.2 A3] hours and order type from read 3', () => {
     sale(hub, 'B1', 60_000, { change: 4_000 });
     hub.clock.advance(2 * 3_600_000);
     sale(hub, 'B2', 30_000);
-    hub.clock.advance(30 * 3_600_000); // the session runs past 36 clock hours of its date
+    // the session runs past 36 clock hours of its date: 36 h 30 m after local midnight of the business date (A3), in
+    // whatever zone the hub clock is (the gate runs Asia/Karachi)
+    const day0 = Date.parse(`${today(hub).business_date}T00:00:00Z`) - hubTime(hub.clock).utc_offset_ms;
+    hub.clock.advance(day0 + 36.5 * 3_600_000 - hub.clock.branchNow());
     sale(hub, 'B3', 20_000);
     closeShift(hub);
     await closeDay(hub);
