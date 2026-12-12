@@ -7,6 +7,7 @@ import { Ico, type IconName } from '../../../alerts/ui';
 import { billingApi } from '../../../billing/api';
 import type { BillView } from '../../../billing/contracts';
 import { pendingVoidsOf } from '../../../voids/pending';
+import { pendingCompsOf } from '../../orders/actions/pending-comps';
 import { followCheckBill } from '../../../print/check-bill';
 import type { MarkServedResult, SeatingOrder } from '../../orders/contracts';
 import { money, MONEY_DIR } from '../../orders/money';
@@ -128,32 +129,50 @@ export function ApprovalCard({ orders, onChanged }: { orders: readonly SeatingOr
   const shell = useShell();
   const store = pendingVoidsOf(shell);
   useSyncExternalStore(store.subscribe, store.version);
+  // ⚠️ 02a v1.1.33 DN-101 (QA25T-9): a comp waiting for a manager has the card too (DN-22: "a void / comp of this
+  // seating waits"), so it shows at the top of the sheet as the void's does — never only under its line
+  const comps = pendingCompsOf(shell);
+  useSyncExternalStore(comps.subscribe, comps.version);
   const [busy, setBusy] = useState(false);
-  const found = liveRounds(orders)
-    .flatMap((o) => o.lines)
-    .map((l) => ({ line: l, pending: store.forLine(l.order_item_id) }))
-    .find((x) => x.pending !== null && x.pending.order_item_id === x.line.order_item_id);
-  if (found === undefined || found.pending === null) return null;
-  const { line, pending } = found;
-  const mine = shell.me !== null && pending.requester_staff_id === shell.me.staff_id;
-  const asker = mine ? (shell.me?.name ?? '') : (store.nameOf(pending.requester_staff_id) ?? '');
+  const lines = liveRounds(orders).flatMap((o) => o.lines);
+  const found = lines.map((l) => ({ line: l, pending: store.forLine(l.order_item_id) })).find((x) => x.pending !== null && x.pending.order_item_id === x.line.order_item_id);
+  const comp = found === undefined ? lines.map((l) => ({ line: l, waiting: comps.forLine(l) })).find((x) => x.waiting !== null) : undefined;
+  const card =
+    found !== undefined && found.pending !== null
+      ? {
+          alert_id: found.pending.alert_id,
+          title: fill(t('dn.ap.t'), { units: String(found.pending.units), item: found.line.name }),
+          mine: shell.me !== null && found.pending.requester_staff_id === shell.me.staff_id,
+          asker: (shell.me !== null && found.pending.requester_staff_id === shell.me.staff_id ? shell.me.name : store.nameOf(found.pending.requester_staff_id)) ?? '',
+          forget: () => store.forget(found.pending!.alert_id),
+        }
+      : comp !== undefined && comp.waiting !== null
+        ? {
+            alert_id: comp.waiting.alert_id,
+            title: fill(t('dn.ap.comp'), { units: String(comp.waiting.units ?? comp.line.live_units), item: comp.line.name }),
+            mine: comps.isMine(comp.waiting.alert_id),
+            asker: comps.isMine(comp.waiting.alert_id) ? (shell.me?.name ?? '') : t('bind.someone'),
+            forget: () => comps.forget(comp.waiting!.alert_id),
+          }
+        : null;
+  if (card === null) return null;
   const takeBack = async () => {
     if (busy) return;
     setBusy(true);
-    const answer = await shell.api.command('WithdrawRequest', { alert_id: pending.alert_id });
+    const answer = await shell.api.command('WithdrawRequest', { alert_id: card.alert_id });
     setBusy(false);
-    if (answer.ok || (answer.error.kind === 'api' && answer.error.code === 'REQUEST_NOT_PENDING')) store.forget(pending.alert_id);
+    if (answer.ok || (answer.error.kind === 'api' && answer.error.code === 'REQUEST_NOT_PENDING')) card.forget();
     else shell.toasts.show({ text: t(tableErrorKey(answer.error)), tone: 'warn' });
     onChanged();
   };
   return (
-    <div className="dn-ap" role="status" data-approval={pending.alert_id}>
+    <div className="dn-ap" role="status" data-approval={card.alert_id}>
       <Ico name="shield" />
       <div>
-        <b>{fill(t('dn.ap.t'), { units: String(pending.units), item: line.name })}</b>
-        <small>{fill(t('dn.ap.s'), { name: asker })}</small>
+        <b>{card.title}</b>
+        <small>{fill(t('dn.ap.s'), { name: card.asker })}</small>
       </div>
-      {mine && (
+      {card.mine && (
         <button type="button" className="btn" disabled={busy} onClick={() => void takeBack()}>
           {t('dn.ap.take_back')}
         </button>

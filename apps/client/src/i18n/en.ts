@@ -5484,6 +5484,7 @@ export const en = {
   'dn.held.send_now': 'Send now',
   'dn.lk.t': '{name} is taking an order here',
   'dn.lk.s': 'You can look, serve and ask for the bill.',
+  'dn.ap.comp': 'Comp waiting · {units} {item}',
   'dn.ap.t': 'Void waiting · {units} {item}',
   'dn.ap.s': 'Asked by {name} · a manager answers on their own phone.',
   'dn.ap.take_back': 'Take back',

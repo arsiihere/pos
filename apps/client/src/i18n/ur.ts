@@ -2994,6 +2994,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'dn.held.send_now': 'ابھی بھیجیں',
   'dn.lk.t': '{name} یہاں آرڈر لے رہے ہیں',
   'dn.lk.s': 'آپ دیکھ، پیش اور بل مانگ سکتے ہیں۔',
+  'dn.ap.comp': 'مفت کا انتظار · {units} {item}',
   'dn.ap.t': 'منسوخی کا انتظار · {units} {item}',
   'dn.ap.s': '{name} نے پوچھا · مینیجر اپنے فون پر جواب دیں گے۔',
   'dn.ap.take_back': 'واپس لیں',

@@ -9,6 +9,7 @@ import { showOrderError } from '../staff/orders/view/LineActions';
 import { REASON_KEY } from './model';
 import { pendingVoidsOf, useLinePendingVoid } from './pending';
 import { DISPOSITION_KEY } from './ui';
+import { useRevealInSheet } from '../staff/shell/reveal';
 
 // 04 §8 Pending tag (frames VoidPending, VoidPendingOther, VoidBlocked, VoidPendingUrdu; handoff decisions 9–10): the
 // card under the named line of an open void request. The requester: "Void pending" + Withdraw (01d WithdrawRequest);
@@ -19,6 +20,8 @@ export function VoidWaiting({ line, onChanged }: { line: LineView; onChanged(): 
   const shell = useShell();
   const pending = useLinePendingVoid(line.order_item_id);
   const [busy, setBusy] = useState(false);
+  // ⚠️ 02a v1.1.33 DN-101 (QA25T-9): the waiting box shows in view, above the sheet's action bar
+  const box = useRevealInSheet<HTMLDivElement>(pending !== null && pending.order_item_id === line.order_item_id ? pending.alert_id : null, { onMount: false });
   if (pending === null || pending.order_item_id !== line.order_item_id) return null;
   const store = pendingVoidsOf(shell);
   const mine = shell.me !== null && pending.requester_staff_id === shell.me.staff_id;
@@ -49,7 +52,7 @@ export function VoidWaiting({ line, onChanged }: { line: LineView; onChanged(): 
   );
   if (mine && pending.blocked === 'not_movable_stage') {
     return (
-      <div className="ol__ctrl" onClick={(e) => e.stopPropagation()}>
+      <div className="ol__ctrl" ref={box} onClick={(e) => e.stopPropagation()}>
         <div className="wcard wcard--blocked" data-alert={pending.alert_id}>
           <Ico name="warn" />
           <div>
@@ -76,7 +79,7 @@ export function VoidWaiting({ line, onChanged }: { line: LineView; onChanged(): 
     sub = name === null ? fill(t('void.pending.other_noname'), { time }) : fill(t('void.pending.other'), { name, time });
   }
   return (
-    <div className="ol__ctrl" onClick={(e) => e.stopPropagation()}>
+    <div className="ol__ctrl" ref={box} onClick={(e) => e.stopPropagation()}>
       <div className="wcard c-danger" data-alert={pending.alert_id}>
         <Ring size={56} pct={(waited / RING_FULL_MS) * 100} tone="danger" label={fill(t('alerts.waiting'), { n: String(minutes) })}>
           <span className="wt">
