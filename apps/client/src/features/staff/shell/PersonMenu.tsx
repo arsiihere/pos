@@ -82,7 +82,7 @@ export function PersonMenu(p: PersonMenuProps) {
         <Ico name="down" className="ico--sm" />
       </button>
       {open && (
-        <div className="tk-pop" role="menu" aria-label={p.name} ref={pop}>
+        <div className="tk-pop" role="menu" aria-label={p.name} ref={pop} data-back-layer="">
           {/* ⚠️ L-CLIENT-6b item 8 (frame PersonMenu): the header with the saffron avatar */}
           <div className="tk-pop__h">
             <span className="av av--me" aria-hidden="true">

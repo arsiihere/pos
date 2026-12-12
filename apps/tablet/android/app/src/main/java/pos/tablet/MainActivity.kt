@@ -13,6 +13,7 @@ import android.view.ViewGroup
 import android.webkit.WebView
 import android.widget.FrameLayout
 import android.widget.TextView
+import androidx.activity.OnBackPressedCallback
 import androidx.lifecycle.Lifecycle
 import com.getcapacitor.BridgeActivity
 import com.getcapacitor.CapConfig
@@ -36,6 +37,11 @@ class MainActivity : BridgeActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         registerPlugin(PosNativePlugin::class.java)
         super.onCreate(savedInstanceState) // its load() is deferred (below)
+        // 05b v1.0.2 TB-1 (QA25T-2): Back never leaves the POS — registered first, so the splash and every later state
+        // also never fall through to Android's default (finish the root activity, losing the page and its session)
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() = onBack()
+        })
         if (BuildConfig.DEBUG && CrashLog.pending(this) != null) { // M-19 aid: read the crash without adb
             startActivity(Intent(this, CrashActivity::class.java))
             finish()
@@ -138,6 +144,15 @@ class MainActivity : BridgeActivity() {
         return path
     }
     // 05b A12 end
+
+    /** 05b v1.0.2 TB-1: Back goes to the page as the `back` event, or is ignored; it never finishes the activity. */
+    private fun onBack() {
+        val plugin = if (loadAllowed) bridge?.getPlugin("PosNative")?.instance as? PosNativePlugin else null
+        when (BackKey.decide(pageReady = plugin != null)) {
+            BackKey.Action.TO_PAGE -> plugin?.back()
+            BackKey.Action.IGNORE -> Log.i(TAG, "Back ignored: no page yet")
+        }
+    }
 
     /** N-2: the hub's main frame failed to load → the bundled unreachable page, without a probe. */
     private fun onHubMainFrameFailed(reason: String) {

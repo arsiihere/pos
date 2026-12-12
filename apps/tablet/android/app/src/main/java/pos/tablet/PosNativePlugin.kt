@@ -58,6 +58,11 @@ class PosNativePlugin : Plugin() {
         if (::ipc.isInitialized) ipc.stop()
     }
 
+    /** 05b v1.0.2 TB-1 (QA25T-2): Android Back, handed to the page (`addListener('back')`); no listener → nothing. */
+    fun back() {
+        notifyListeners(BackKey.EVENT, JSObject())
+    }
+
     /** §4.2 `state` event; N-1 `service_started` → the last state + `needs_context: true`. */
     private fun onAlertsMessage(op: String, body: JSONObject) {
         when (op) {

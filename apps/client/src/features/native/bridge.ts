@@ -77,6 +77,8 @@ export interface NativeBridge {
   checkForUpdate(): Promise<{ state: UpdateState } | null>;
   /** `addListener('state')`; returns the remove function (a no-op when the plugin has no listener API). */
   onState(listener: (s: NativeState) => void): () => void;
+  /** ⚠️ 05b v1.0.2 TB-1 (QA25T-2): `addListener('back')` — Android Back, handed to the page (native never leaves) */
+  onBack(listener: () => void): () => void;
 }
 
 interface CapacitorWindow {
@@ -110,39 +112,45 @@ export function wrapNative(plugin: RawPlugin): NativeBridge {
     openSetting: (o) => fire('openSetting', o),
     setWakeLock: (o) => fire('setWakeLock', o),
     checkForUpdate: () => call<{ state: UpdateState }>(plugin, 'checkForUpdate'),
-    onState(listener) {
-      const add = plugin['addListener'];
-      if (typeof add !== 'function') return () => {};
-      let removed = false;
-      let handle: { remove?: () => unknown } | null = null;
-      const safe = (s: unknown) => {
-        if (removed || s === null || typeof s !== 'object') return;
-        try {
-          listener(s as NativeState);
-        } catch {
-          // a listener error never reaches native
-        }
-      };
-      try {
-        const out: unknown = add.call(plugin, 'state', safe);
-        const take = (h: unknown) => {
-          handle = (h ?? null) as { remove?: () => unknown } | null;
-          if (removed) void Promise.resolve(handle?.remove?.()).catch(() => {});
-        };
-        if (out !== null && typeof out === 'object' && typeof (out as Promise<unknown>).then === 'function') (out as Promise<unknown>).then(take, () => {});
-        else take(out);
-      } catch {
-        return () => {};
-      }
-      return () => {
-        removed = true;
-        try {
-          void Promise.resolve(handle?.remove?.()).catch(() => {});
-        } catch {
-          // ignore
-        }
-      };
-    },
+    onState: (listener) => listen(plugin, 'state', (s) => {
+      if (s !== null && typeof s === 'object') listener(s as NativeState);
+    }),
+    onBack: (listener) => listen(plugin, 'back', () => listener()),
+  };
+}
+
+/** `plugin.addListener(event)`, guarded: a listener error never reaches native; returns the remove function. */
+function listen(plugin: RawPlugin, event: string, listener: (payload: unknown) => void): () => void {
+  const add = plugin['addListener'];
+  if (typeof add !== 'function') return () => {};
+  let removed = false;
+  let handle: { remove?: () => unknown } | null = null;
+  const safe = (s: unknown) => {
+    if (removed) return;
+    try {
+      listener(s);
+    } catch {
+      // a listener error never reaches native
+    }
+  };
+  try {
+    const out: unknown = add.call(plugin, event, safe);
+    const take = (h: unknown) => {
+      handle = (h ?? null) as { remove?: () => unknown } | null;
+      if (removed) void Promise.resolve(handle?.remove?.()).catch(() => {});
+    };
+    if (out !== null && typeof out === 'object' && typeof (out as Promise<unknown>).then === 'function') (out as Promise<unknown>).then(take, () => {});
+    else take(out);
+  } catch {
+    return () => {};
+  }
+  return () => {
+    removed = true;
+    try {
+      void Promise.resolve(handle?.remove?.()).catch(() => {});
+    } catch {
+      // ignore
+    }
   };
 }
 

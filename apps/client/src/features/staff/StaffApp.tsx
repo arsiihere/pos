@@ -44,7 +44,7 @@ import { QueuedPaidNotice } from './orders/queue/QueuedPaidNotice';
 import { createEnqueue } from './orders/queue/enqueue';
 import { createShellHooks } from './orders/queue/shell-hooks';
 import { createShellConfig, type BranchConfigReply } from './shell/config';
-import { createContextSlot } from './shell/context-slot';
+import { createContextSlot, TK_BACK_EVENT } from './shell/context-slot';
 import { createRushSlot } from './shell/rush-slot';
 import { createBarSlot } from './shell/bar-slot';
 import { createInputActivity } from './shell/input-activity';
@@ -60,7 +60,8 @@ import { createPermissions } from './shell/permissions';
 import { pendingVoidsOf } from '../voids/pending';
 import { PHONE_QUERY, PORTRAIT_QUERY } from './shell/layout';
 import { StartDayButton } from './orders/order-screen/DayNotStarted';
-import { fallbackScreens, fillsContext, homeOf, landingOf, rememberTab, screenOfPath, tabsOf, visibleScreens } from './shell/screens';
+import { fallbackScreens, fillsContext, homeOf, landingOf, rememberTab, SCREEN_ROUTE, screenOfPath, tabsOf, visibleScreens } from './shell/screens';
+import { handleBack, screenBackStep } from '../native/back-key';
 import { consumeFocus, matchStaffRoute, routePath, withoutFocus } from './shell/routes';
 import { isSlotRoute, RouteSlot } from './shell/slots';
 import { NotAllowed } from './shell/NotAllowed';
@@ -1395,6 +1396,23 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     const sheetFallback = here.name === 'table' ? '/tables' : here.name === 'order_view' ? (has('takeaway') ? '/takeaway' : '/orders') : null;
     landWhenStill(returnTarget(rec), sheetFallback ?? rec.from);
   };
+  // ⚠️ 05b v1.0.2 TB-1 (QA25T-2 MAJOR): Android Back (native hands it to the page; it never leaves the app) — the top
+  // layer closes as Escape closes it, else the screen's own Back (the top bar's slot, the return record), else home
+  // from a secondary screen, else nothing
+  const screenBackRef = useRef<() => boolean>(() => false);
+  screenBackRef.current = () => {
+    if (me === null) return false;
+    const step = screenBackStep({ ctx: contextSlot.get(), kioskBack: back !== null, route: window.location.hash.replace(/^#/, ''), home: homeOf(screens), tabRoots: screens.map((s) => SCREEN_ROUTE[s]) });
+    if (step.kind === 'none') return false;
+    if (step.kind === 'tk_back') window.dispatchEvent(new Event(TK_BACK_EVENT));
+    else if (step.kind === 'kiosk') goBack();
+    else navigate(step.route);
+    return true;
+  };
+  useEffect(() => {
+    if (native === null) return;
+    return native.onBack(() => void handleBack(document, () => screenBackRef.current()));
+  }, [native]);
   // 01d v1.3 §3.13.2: every tappable surface (Inbox cards, requests-to-answer rows, banners, the call banner) goes
   // through the one tap rule: no target → today's tap (seen, then the AnswerSheet / NoticeSheet over the current
   // screen, §8.1); a target → the open check, then the place or the toast
@@ -1535,7 +1553,10 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
     );
   } else if (switching) {
     // 02b-TK TK-SH02 Switch user: the route's screen goes (its unsent takeaway is held, C1-5); the PIN takes over
+    // ⚠️ 05b v1.0.2 TB-1: Android Back never cancels the PIN switch (`data-back-block`); its own Back does
     page = (
+      <>
+      <span hidden data-back-block="" />
       <SignIn api={api} phone={phone} lockPanel={null} hooks={shellHooks} {...(device.type === 'tablet' ? { switchSub: t('shell.me.switch_sub_tablet') } : {})} hubNowMs={() => clockRef.current.nowMs()} onUnpaired={onUnpaired} onSignedIn={(who) => void signedIn(who)}
         onBack={() => {
           // ⚠️ 05 v1.0.50 R3-35: Switch user cancelled — the same person goes on, kept again
@@ -1543,6 +1564,7 @@ function StaffSession({ device, meta, fetch, createSocket, sink, timers, wipeKey
           setSwitching(false);
         }}
       />
+      </>
     );
   } else if (offProfile) {
     page = null;
