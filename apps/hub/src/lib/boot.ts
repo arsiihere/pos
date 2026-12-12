@@ -50,6 +50,7 @@ import { readHeartbeat, registerHealth, startHeartbeat } from './health.js';
 import { ulidGen } from './ids.js';
 import { registerUiAssets } from './ui-assets.js';
 import type { ConfigClient } from '../sync/config-client.js';
+import type { OwnerSyncClient } from '../owner-view/cloud-client.js';
 import { noteCommitted } from '../sync/stock-version.js';
 import { cryptoSecrets } from './secrets.js';
 
@@ -91,6 +92,8 @@ export interface BootOptions {
   configClient?: ConfigClient;
   // 00 M41: the hub confirm client; tests pass a stub (default: HTTP to cloud_base_url).
   cloudClient?: CloudClient;
+  // 07 §6.2, §7.2: the owner sync client; tests pass a stub (default: HTTP to cloud_base_url).
+  ownerSyncClient?: OwnerSyncClient;
 }
 
 export interface BootHandle {
@@ -167,6 +170,7 @@ export async function boot(opts: BootOptions): Promise<BootHandle> {
     const publishSlot: { current: (events: PosEvent[]) => void } = { current: () => undefined };
     const deps = createDeps(config, db, readDb, ownerReadDb, opened.clock, opts.ifaces, opts.logStream, publishSlot, ctx.initialState);
     if (opts.configClient !== undefined) deps.configClient = opts.configClient;
+    if (opts.ownerSyncClient !== undefined) deps.ownerSyncClient = opts.ownerSyncClient;
     if (opened.alarm !== null) {
       const alarm = opened.alarm;
       deps.writer.run((tx) => {

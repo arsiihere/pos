@@ -32,6 +32,7 @@ import { publisherFor } from '../../src/ws/server';
 import { freshDb } from './db';
 import { aDirectory } from './fixtures';
 import { createLogCapture } from './log-capture';
+import { unreachableOwnerCloud } from './stub-owner-cloud';
 import { stubConfigCloud } from './stub-config-cloud';
 
 const migrationsDir = fileURLToPath(new URL('../../src/db/migrations', import.meta.url));
@@ -106,7 +107,7 @@ export async function createTestHub(o?: {
     authGeneration,
     ownIPv4: ['192.168.10.2'],
     configClient: o?.configClient ?? stubConfigCloud(),
-    ownerSyncClient: o?.ownerSyncClient ?? { reset: async () => ({ kind: 'unavailable' }), push: async () => ({ kind: 'offline' }) },
+    ownerSyncClient: o?.ownerSyncClient ?? unreachableOwnerCloud(),
   };
   const capture = createLogCapture();
   deps.logStream = capture.stream;
