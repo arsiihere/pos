@@ -331,6 +331,8 @@ export interface OwnerHomeView extends OwnerViewHead {
   /** "Sales so far vs usual" chart: the hours, the usual mean per clock hour (null below 2 dates), the current hour. */
   so_far: { hours: OwnerSalesBills[]; usual_hours: number[] | null; now_hour: number | null } | null;
   rules: OwnerRules;
+  /** E15′ state (cloud), kept outside the 12-row cap for the header's "Not live" banner. */
+  not_live: null | 'hub_offline' | 'data_delayed';
   /** "Open now" (A6, G-11); null when there is no live section. */
   open_now: null | {
     due_minor: number;
