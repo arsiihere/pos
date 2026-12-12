@@ -3,6 +3,7 @@
 Plan: `07-owner-view-plan.md`. Spec: `docs/specs/07_Owner_View_Spec_v0.9.3.md` (§17: v0.9.3 resolutions; §16 maps v0.9.2 to batches). Branch: **`build/07-owner-view`** (from `review/07-owner-view` @ `f10356d`, base `main` @ `a5a2334`). Foundation **v1.19** (owner 2026-12-12: rows F-1 hub reset 503, F-2 `PAYLOAD_TOO_LARGE` 413).
 
 > **Status (newest first):**
+> - 2026-12-12: lane C reads (`build/07-owner-view-cloud-reads` @ `9022ad81`) and lane D screens (`build/07-owner-view-screens` @ `c45f57fb`) merged; the batch-4 page shell went, the hub serves lane D's `admin-owner` bundle. G-8 built (`stale_count`). T20 end to end (hub owner-home = cloud home after a push) and the adapter contract (both adapters on the real routes) added; the contract found `dayRowsOf` reading `{ days }` while both routes answer `{ sessions }` (fixed). Urdu build drafts (53) listed in `docs/design/handoff/07-owner-view/urdu-todo.md`. `05-desk-qa17.spec.ts:126` rerun locally: green (2/2).
 > - 2026-12-12: batch 5 hub half (task 5.5) built: worker step 3 push against `OwnerPushRequest` / `OwnerPushResponse` (`@pos/events`), the full §7.2 response table, set-aside retry at start + every 24 h; T14 (push table + mutex), T18b restore drills against the real cloud. G-8 open (the stale hint has no field in `owner-sync-status`).
 > - 2026-12-12: batch 4 (tasks 4.1–4.5) built: hub reads (2 statements each, owner-home brings the previous closed session + baselines in one statement), FIFO mutex + `POST /admin/owner-sync/reset` (27 statements), the worker steps 0–2, page wiring (tile, Reset button, `/admin/owner/` shell), runbook. Lane C (`build/07-owner-view-cloud` @ `4084f0c8`) merged.
 > - 2026-12-12: spec **v0.9.3** (`dd0d8221`) merged; lane B (`build/07-owner-view-compose` @ `4c8f0819`) merged, gate green, pushed (`21a54f93`). v0.9.3 batch-2 amendments built: comp `by_reason` = `comp_category`; G-7 cooked waste → `waste.unvalued_count`.
@@ -49,3 +50,4 @@ Plan: `07-owner-view-plan.md`. Spec: `docs/specs/07_Owner_View_Spec_v0.9.3.md` (
 | 5 cloud (lane C) | 5.x cloud half | merge (this push) | — | Ingest 3, reset 1 (lane C) |
 | 4 | 4.1–4.5 | `b97a757f` … (this push) | — | Hub reads 2 each; reset 27 = single append 25 + 2 writes; worker: build 12 / 21 + open read 1 + store 1 + pick 1 |
 | 5 hub | 5.5 | `eef4d6fe`, `8c1aa6ec` | — | Push **3** (pending read, results update, status update); offline / unauthorized / reset_required 2 |
+| C reads + D screens | merges | `2d385a21`, `238f9a51`; G-8 `4123dcbe`; T20 `96bcace9`; contract `9ccb2cf5` | — | owner-sync-status still 2 |
