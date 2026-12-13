@@ -92,3 +92,13 @@ describe('[Q07 MINOR "1 time"] a count of one reads singular', () => {
     expect(fill('{n} times', { n: '2' })).toBe('2 times');
   });
 });
+
+describe('[Q07-24] Urdu: a count of one takes the singular noun', () => {
+  it('"{n} ادائیگیاں" with 1 → "1 ادائیگی"; 2 keeps the plural; برانچیں too (words whose neighbours do not change)', async () => {
+    const { fill } = await import('../../i18n/en');
+    expect(fill('{n} ادائیگیاں تصدیق باقی', { n: '1' })).toBe('1 ادائیگی تصدیق باقی');
+    expect(fill('{n} ادائیگیاں تصدیق باقی', { n: '2' })).toBe('2 ادائیگیاں تصدیق باقی');
+    expect(fill('{n} برانچیں', { n: '1' })).toBe('1 برانچ');
+    expect(fill('{n} چیزیں کاؤنٹر پر ہٹا دی گئیں', { n: '1' })).toBe('1 چیزیں کاؤنٹر پر ہٹا دی گئیں'); // verb agrees: left as it is
+  });
+});
