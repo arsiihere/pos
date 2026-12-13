@@ -14,6 +14,19 @@ import { cloudBranches, cloudOwnerApi } from './api';
 // cloudOwnerApi. The branch picker and the remembered branch stay for the config pages.
 export function Dashboard({ api, branchIds, branchId }: { api: CloudAdmin; branchIds: readonly string[]; branchId: string | null }) {
   const name = useBranchName();
+  // Q07-38: a branch id in the link that this owner may not see is said so; nothing is read, no other branch shows
+  if (branchId !== null && !branchIds.includes(branchId)) {
+    return (
+      <div className="ov-root" data-where="cloud">
+        <section className="ov-card ov-error" role="alert" data-state="no-access">
+          <p>{t('owner_view.error.no_access')}</p>
+          <a className="pos-btn" href="#/dashboard">
+            {t(branchIds.length > 1 ? 'owner_view.nav.all_branches' : 'owner_view.nav.dashboard')}
+          </a>
+        </section>
+      </div>
+    );
+  }
   const shown = branchIds.length === 1 ? (branchIds[0] ?? null) : branchId !== null && branchIds.includes(branchId) ? branchId : null;
   const owner = useMemo(() => (shown === null ? null : cloudOwnerApi(api, shown)), [api, shown]);
 
