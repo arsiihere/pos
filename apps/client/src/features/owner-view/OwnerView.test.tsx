@@ -612,3 +612,24 @@ describe('[Q07-11, 07 §8] a figure older than 2 min without a good read dims wi
     expect(calls.filter((c) => c.startsWith('home:')).length).toBe(homes + 1);
   });
 });
+
+describe('[Q07 MINOR past-day wording, "None" on past days] a past range never says "today"', () => {
+  it('Leakage: a kind with nothing says "None today" only for today, "None" for any other range', async () => {
+    window.location.hash = '#/?tab=leakage';
+    await show(fixtureApi().api);
+    expect(q('li.ov-kind.is-zero')?.textContent).toContain('None today');
+    m.unmount();
+    m = mount();
+    window.location.hash = '#/?tab=leakage&range=custom&from=2026-12-10&to=2026-12-10';
+    await show(fixtureApi().api);
+    expect(q('li.ov-kind.is-zero')?.textContent).toContain('None');
+    expect(q('li.ov-kind.is-zero')?.textContent).not.toContain('today');
+  });
+
+  it('Sales by hour on a past date: the legend names the date, not "Today"', async () => {
+    window.location.hash = '#/?tab=sales&range=custom&from=2026-12-10&to=2026-12-10';
+    await show(fixtureApi().api);
+    expect(q('[data-card="by-hour"] .ov-legend')?.textContent).toContain('Thu 10 Dec');
+    expect(q('[data-card="by-hour"] .ov-legend')?.textContent).not.toContain('Today');
+  });
+});

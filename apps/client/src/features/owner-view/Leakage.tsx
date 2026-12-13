@@ -69,13 +69,26 @@ export function Leakage({
         (open !== null ? (
           <KindDetail view={state.data.view} kind={open} span={spanLabel(range)} focus={focus!} stale={state.stale} onBack={() => onFocus(null)} />
         ) : (
-          <LeakList view={state.data.view} stale={state.stale} focus={focus} onOpen={(kind) => onFocus({ kind, ref: null, older: false })} />
+          <LeakList view={state.data.view} isToday={range.from === today && range.to === today} stale={state.stale} focus={focus} onOpen={(kind) => onFocus({ kind, ref: null, older: false })} />
         ))}
     </div>
   );
 }
 
-function LeakList({ view, stale, focus, onOpen }: { view: OwnerLeaksView; stale: boolean; focus: OwnerFocus | null; onOpen: (k: OwnerLeakKind) => void }) {
+function LeakList({
+  view,
+  isToday,
+  stale,
+  focus,
+  onOpen,
+}: {
+  view: OwnerLeaksView;
+  /** QA1 MINOR: "None today" only when the range is today; "None" for any other range. */
+  isToday: boolean;
+  stale: boolean;
+  focus: OwnerFocus | null;
+  onOpen: (k: OwnerLeakKind) => void;
+}) {
   const wd = weekdayName(view.baselines[0]?.weekday ?? 0);
   const x = view.total_minor === null ? null : times(view.total_minor, view.total_usual_minor);
   const kinds = view.kinds;
@@ -117,7 +130,7 @@ function LeakList({ view, stale, focus, onOpen }: { view: OwnerLeaksView; stale:
                 return (
                   <li key={k.kind} className="ov-kind is-zero" data-kind={k.kind}>
                     <span>{kindLabel(k.kind)}</span>
-                    <span>{t('owner_view.leak.none_today')}</span>
+                    <span>{t(isToday ? 'owner_view.leak.none_today' : 'owner_view.leak.none')}</span>
                   </li>
                 );
               }

@@ -6019,6 +6019,7 @@ export const en = {
   'owner_view.range.show': 'Show',
   'owner_view.range_err_n': 'Pick 31 days or fewer. These are {n} days.',
   'owner_view.leak.none_today': 'None today',
+  'owner_view.leak.none': 'None',
   'owner_view.e3': 'Wallet not received {rs}',
   'owner_view.e7': 'Open too long · {rs} due',
   'owner_view.e10_pending': '{n} waiting',

@@ -49,12 +49,12 @@ export function Sales({
           </button>
         </section>
       )}
-      {state.status === 'ok' && !state.data.building && <SalesBody view={state.data.view} stale={state.stale} range={range} branchName={branchName} />}
+      {state.status === 'ok' && !state.data.building && <SalesBody view={state.data.view} stale={state.stale} range={range} today={today} branchName={branchName} />}
     </div>
   );
 }
 
-function SalesBody({ view, stale, range, branchName }: { view: OwnerSalesView; stale: boolean; range: OwnerRange; branchName: string }) {
+function SalesBody({ view, stale, range, today, branchName }: { view: OwnerSalesView; stale: boolean; range: OwnerRange; today: string; branchName: string }) {
   const m = view.money;
   const n = datesBetween(range.from, range.to);
   return (
@@ -83,7 +83,7 @@ function SalesBody({ view, stale, range, branchName }: { view: OwnerSalesView; s
         )}
       </Card>
 
-      {view.by_hour !== null ? <ByHour byHour={view.by_hour} /> : <ByDate view={view} n={n} />}
+      {view.by_hour !== null ? <ByHour byHour={view.by_hour} label={range.from === today ? t('owner_view.chart.today') : dateLabel(range.from)} /> : <ByDate view={view} n={n} />}
 
       {m !== null && (
         <>
@@ -128,7 +128,8 @@ function SalesBody({ view, stale, range, branchName }: { view: OwnerSalesView; s
   );
 }
 
-function ByHour({ byHour }: { byHour: NonNullable<OwnerSalesView['by_hour']> }) {
+/** `label`: the shown date's bars in the legend: "Today", or the past date it is (QA1 MINOR past-day wording). */
+function ByHour({ byHour, label }: { byHour: NonNullable<OwnerSalesView['by_hour']>; label: string }) {
   const hours = byHour.hours;
   const usual = byHour.usual_hours ?? [];
   const busiest = hours.reduce((best, h, i) => (h.sales_minor > (hours[best]?.sales_minor ?? -1) ? i : best), 0);
@@ -170,7 +171,7 @@ function ByHour({ byHour }: { byHour: NonNullable<OwnerSalesView['by_hour']> }) 
         </p>
       )}
       <p className="ov-legend">
-        <span>{t('owner_view.chart.today')}</span> · <span>{fill(t('owner_view.chart.usual'), { wd })}</span>
+        <span>{label}</span> · <span>{fill(t('owner_view.chart.usual'), { wd })}</span>
         {byHour.baseline.n >= 2 ? (
           <>
             {' '}
