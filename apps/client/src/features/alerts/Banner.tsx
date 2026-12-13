@@ -118,6 +118,18 @@ export function topRoomPx(column: Element, cap: number): number {
   return 12 + cap * card + cap * 10 + more + 8; // the stack's 10 px gaps (pulse-staff .abns)
 }
 
+/** ⚠️ 01d v1.3.41 QA26-3: with `room` above it the column still ends inside its container (a cart that cannot shrink
+ *  would push the screen past the window: then no room, the stack overlays); measured with the room on, then restored */
+function fitsWithRoom(col: HTMLElement, room: number): boolean {
+  const parent = col.parentElement;
+  if (parent === null) return true;
+  const before = col.style.marginTop;
+  col.style.marginTop = `${room}px`;
+  const fits = col.getBoundingClientRect().bottom <= parent.getBoundingClientRect().bottom + 0.5 && parent.scrollHeight <= parent.clientHeight + 0.5;
+  col.style.marginTop = before;
+  return fits;
+}
+
 /** ⚠️ 01d v1.3.41 QA26-3: the column height a top room must leave below it (else the stack overlays, no room) */
 export const TOP_ROOM_LEFT_PX = 120;
 
@@ -160,7 +172,7 @@ function useMenuRoom(stack: { current: HTMLDivElement | null }, on: boolean, sho
             // a short window (the 1000 × 528 tablet) keeps its rows: the room only where the column keeps TOP_ROOM_LEFT_PX
             // under it, else none — the stack overlays the column's top; either way nothing moves when a card comes
             const room = topRoomPx(r.el, cap);
-            want = window.innerHeight - (b.top - margin) >= room + TOP_ROOM_LEFT_PX ? room : 0;
+            want = window.innerHeight - (b.top - margin) >= room + TOP_ROOM_LEFT_PX && fitsWithRoom(r.el, room) ? room : 0;
           } else if (el !== null) el.removeAttribute('data-room-top');
         } else if (shows) {
           const b = r.el.getBoundingClientRect();

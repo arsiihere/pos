@@ -137,6 +137,7 @@ html[data-kb="up"] .pu.staff.phone > .ph-band:not(:has(> .abns--phone > *, > .ph
 .pu.staff .ph-top > .grow { flex: 1 1 auto; min-width: 0; }
 .pu.staff .ph-top h1 { white-space: nowrap; overflow-x: clip; overflow-y: visible; text-overflow: ellipsis; }
 .pu.staff .ph-top:not(.ph-top--takeaway) h1 { font-size: 24px; }
+.pu.staff .ph-top .sub { white-space: nowrap; } /* one line (the bell wrapped it, 38 px); never clipped: an Urdu line is taller than its box */
 .pu.staff .ph-top__live { flex: none; white-space: nowrap; }
 
 /* ⚠️ 01d v1.3.41 QA26-3: a floating stack in a column's always-kept top room (Banner.tsx `topRoomPx`, `data-room-top`:
