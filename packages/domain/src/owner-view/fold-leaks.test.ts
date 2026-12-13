@@ -143,7 +143,7 @@ describe('[07 v0.9.2 §3.4; T3] leak values and splits', () => {
   it('unpaid handover: the approved due; requester and approver; evidence order:<id> with its template label', () => {
     const doc = foldOwnerDay(inputs(report(), [row('unpaid_handover_approved', { order_id: 'O_P', subject_id: 'O_P', amount_minor: 4_400, order_item_id: null, item_id: null })]));
     expect(doc.sums.leaks.unpaid_handover).toMatchObject({ value_minor: 4_400, count: 1, by_requester: { [S.ali]: 4_400 }, by_approver: { [S.mgr]: 4_400 } });
-    expect(doc.sums.evidence.unpaid_handover.map((e) => [e.ref, e.label])).toEqual([['order:O_P', 'Parking sedan']]);
+    expect(doc.sums.evidence.unpaid_handover.map((e) => [e.ref, e.label])).toEqual([['order:O_P', 'Parking SEDAN']]); // Q07-36: the car type upper-cased
   });
 
   it('§3.5 cash short (Σ negative variance) and not received split by shift (+ after close); cash.shifts from the report', () => {

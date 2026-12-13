@@ -221,7 +221,7 @@ function labeller(i: OwnerInputs) {
   const place = (f: OwnerLabelFacts | undefined, table_id: string | null = null): string => {
     const table = f?.table_id ?? table_id;
     if (f?.order_type === 'takeaway') return `#${f.token ?? '—'}`;
-    if (f?.order_type === 'parking') return `Parking ${f.car_type ?? '—'}`;
+    if (f?.order_type === 'parking') return `Parking ${f.car_type?.toUpperCase() ?? '—'}`; // Q07-36: "Parking SEDAN"
     return `Table ${(table === null ? undefined : n.tables[table]) ?? '—'}`;
   };
   return {
