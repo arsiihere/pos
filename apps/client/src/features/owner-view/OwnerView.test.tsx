@@ -1480,3 +1480,16 @@ describe('[Q-4, v0.9.6 §20] the so-far chart\'s "Now" caption sits under the no
     expect(cap?.style.getPropertyValue('--at')).toBe('47.1%');
   });
 });
+
+describe('[Q-8, v0.9.6 §20] Urdu: the closed-day line\'s date and the status strip\'s date sit in LTR isolates', () => {
+  it('"⁨Fri 11 Dec⁩ بند ہوا": a <bdi dir="ltr"> in the line; the strip\'s date in U+2068 … U+2069', async () => {
+    setLanguage('ur');
+    const closed = { ...HOME.sessions[0]!, closed: true, closed_at: NOW - 60_000, z_no: 341 };
+    await show(fixtureApi({ home: () => Promise.resolve(homeOf({ open: false, sessions: [closed] })) }).api);
+    const line = q('[data-one-line]') ?? q('.ov-line');
+    const iso = line?.querySelector('bdi[dir="ltr"]');
+    expect(iso?.textContent).toMatch(/^[A-Z][a-z]{2} \d{1,2} [A-Z][a-z]{2}$/);
+    expect(line?.textContent).toContain(`${iso?.textContent} بند ہوا`);
+    expect(q('[data-fresh="closed"]')?.textContent).toMatch(/⁨\d{1,2} [A-Z][a-z]{2}⁩/);
+  });
+});
