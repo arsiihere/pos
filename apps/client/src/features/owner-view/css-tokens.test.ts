@@ -124,3 +124,14 @@ describe('[Q07 MINOR 14 px] nothing the owner reads is under 14 px', () => {
     expect(css).toMatch(/\.ov-root small\s*\{[^}]*font-size:\s*14px/);
   });
 });
+
+describe('[Q07 MINOR badge spacing] a badge never touches its icon or the name beside it', () => {
+  const rule = (sel: string) => new RegExp(`(^|\\n)${sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`).exec(css)?.[2] ?? '';
+  it('.ov-tag spaces its icon from its text', () => {
+    expect(rule('.ov-tag')).toMatch(/gap:\s*var\(--space-1\)/);
+  });
+  it('a shift row\'s name and its chip sit apart (.ov-shift__h is a spaced flex row)', () => {
+    expect(rule('.ov-shift__h')).toMatch(/display:\s*flex/);
+    expect(rule('.ov-shift__h')).toMatch(/gap:\s*var\(--space-2\)/);
+  });
+});

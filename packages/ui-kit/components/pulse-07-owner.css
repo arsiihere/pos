@@ -149,7 +149,7 @@
 .ov-tile { display: inline-grid; place-items: center; inline-size: 40px; block-size: 40px; flex: none; border-radius: 50%; background: var(--ov-tile); color: var(--ov-muted); }
 .ov-tile .pos-icon { inline-size: 22px; block-size: 22px; }
 .ov-tile--urgent { background: var(--ov-urgent-bg); color: var(--ov-urgent); }
-.ov-tag { display: inline-flex; align-items: center; padding: 2px var(--space-2); border-radius: var(--radius-pill); background: var(--ov-tile); color: var(--ov-ink); font: 700 14px/20px var(--ov-font); }
+.ov-tag { display: inline-flex; align-items: center; gap: var(--space-1); padding: 2px var(--space-2); border-radius: var(--radius-pill); background: var(--ov-tile); color: var(--ov-ink); font: 700 14px/20px var(--ov-font); }
 .ov-tag--bad { background: var(--ov-urgent-bg); color: var(--ov-urgent); }
 .ov-tag--good { background: var(--ov-good-bg); color: var(--ov-good); }
 .ov-flag { font-size: 14px; font-weight: 700; color: var(--warn); }
@@ -232,7 +232,7 @@
 .ov-evr__chips { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .ov-shift { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-1) var(--space-3); padding: var(--space-3) 0; border-block-end: 1px solid var(--ov-line); font: 500 14px/20px var(--ov-font); }
 .ov-shift:last-child { border-block-end: 0; }
-.ov-shift__h { font: 800 16px/21px var(--ov-font); }
+.ov-shift__h { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); font: 800 16px/21px var(--ov-font); }
 
 /* ---------- all branches ---------- */
 .ov-bcards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); }
