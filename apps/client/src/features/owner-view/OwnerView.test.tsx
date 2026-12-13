@@ -1107,3 +1107,15 @@ describe('[Q07-19] All branches: a card with no session on the date says only th
     expect(el.querySelector('.ov-bcard__f')).toBeNull();
   });
 });
+
+describe('[Q07-40, v0.9.4 §8] Tax by class: one row per report line, named as the desk report names it', () => {
+  it('"label · rate · class" per line, so the 5% digital line and the 16% cash line of one class read apart', async () => {
+    window.location.hash = '#/?tab=sales';
+    await show(fixtureApi().api);
+    const rows = qa('[data-card="tax"] .ov-row:not(.ov-row--total)').map((r) => r.textContent ?? '');
+    expect(rows).toHaveLength(3);
+    expect(rows[0]).toContain('Standard · 16% · 16 % · cash');
+    expect(rows[1]).toContain('Standard · 16% · 5 % · digital');
+    expect(rows[2]).toContain('Drinks · 16% · 16 % · cash');
+  });
+});

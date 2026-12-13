@@ -5,6 +5,7 @@ import { fill } from '../../i18n/en';
 import { dt } from '../desk/i18n';
 import type { OwnerApi } from './api';
 import { coverageNumber, dateLabel, datesBetween, hourLabel, money, openHour, pct, usualDates, weekdayName } from './format';
+import { rateText } from '../billing/money';
 import { staffName } from './labels';
 import type { OwnerRange } from './OwnerView';
 import { Amt, Bar, BuildingCard, Card, Kv, Ltr, Missing, NoDataCard, Rs, Tx } from './parts';
@@ -110,7 +111,8 @@ function SalesBody({ view, stale, range, today, branchName }: { view: OwnerSales
             <ul className="ov-rows">
               {m.taxes.map((x) => (
                 <li key={`${x.payment_class}|${x.tax_code}|${x.tax_profile_id}|${x.rate_bp}`} className="ov-row">
-                  <Ltr>{x.label}</Ltr>
+                  {/* Q07-40: named as the desk report names its line (label · rate · class), R-83 (2) */}
+                  <Ltr>{`${x.label} · ${rateText(x.rate_bp)} · ${t(x.payment_class === 'cash' ? 'billing.report.class_cash' : 'billing.report.class_digital')}`}</Ltr>
                   <Rs minor={x.tax_minor} />
                 </li>
               ))}
