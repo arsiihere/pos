@@ -113,3 +113,14 @@ describe('[07 §8] pulse-07-owner.css sets no text under 14px', () => {
     expect(sizes.filter((n) => n < 14)).toEqual([]);
   });
 });
+
+describe('[Q07 MINOR 14 px] nothing the owner reads is under 14 px', () => {
+  const sizes = [...css.matchAll(/font(?:-size)?\s*:[^;]*?(\d+(?:\.\d+)?)px/g)].map((m) => Number(m[1]));
+  it('every px font size in the layer is ≥ 14', () => {
+    expect(sizes.length).toBeGreaterThan(20);
+    expect(sizes.filter((s) => s < 14)).toEqual([]);
+  });
+  it('<small> (item rows, card asides) is set to 14 px, never the browser\'s "smaller"', () => {
+    expect(css).toMatch(/\.ov-root small\s*\{[^}]*font-size:\s*14px/);
+  });
+});
