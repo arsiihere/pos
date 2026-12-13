@@ -865,3 +865,12 @@ describe('[Q07-25] a badge never runs into the words beside it', () => {
     expect(rule.querySelector('.ov-rule__t')?.textContent?.startsWith(`${title} `)).toBe(true);
   });
 });
+
+describe('[Q07-39] a long item name wraps instead of widening the page', () => {
+  it('item names sit in a wrapping LTR isolate', async () => {
+    window.location.hash = '#/?tab=sales';
+    await show(fixtureApi().api);
+    const name = q('[data-card="items"] tbody th .ov-ltr');
+    expect(name?.classList.contains('ov-wrap')).toBe(true);
+  });
+});

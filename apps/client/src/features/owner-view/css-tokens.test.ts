@@ -142,3 +142,11 @@ describe('[Q07-13] a kind with nothing: its label gets the row, never the 40 px 
     expect(zero).toMatch(/grid-template-columns:\s*minmax\(0, 1fr\) auto/);
   });
 });
+
+describe('[Q07-39] .ov-wrap lets a long name break', () => {
+  it('white-space normal, overflow-wrap anywhere', () => {
+    const rule = /\.ov-ltr\.ov-wrap\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(rule).toMatch(/white-space:\s*normal/);
+    expect(rule).toMatch(/overflow-wrap:\s*anywhere/);
+  });
+});

@@ -327,7 +327,7 @@ function Items({ view }: { view: OwnerSalesView }) {
                   return (
                     <tr key={i} data-item={itemName(view.names, row)}>
                       <th scope="row">
-                        <Ltr>{itemName(view.names, row)}</Ltr>
+                        <Ltr className="ov-wrap">{itemName(view.names, row)}</Ltr>
                         <small>
                           <Ltr>{cat(row.category_id)}</Ltr> · {t('owner_view.items.col.units')} <Ltr>{String(row.units)}</Ltr>
                         </small>
