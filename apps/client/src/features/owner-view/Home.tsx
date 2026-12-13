@@ -300,7 +300,7 @@ function ruleText(view: OwnerHomeView, rule: OwnerRuleRow): { title: string; sub
     case 'E4':
       return {
         title: fill(t('owner_view.e4'), { x: times(rule.value_minor, rule.usual_minor) ?? '—', wd }),
-        sub: fill(t('owner_view.e4_s'), { rs: money(rule.value_minor), u: money(rule.usual_minor) }),
+        sub: fill(t(view.open ? 'owner_view.e4_s' : 'owner_view.e4_s_closed'), { rs: money(rule.value_minor), u: money(rule.usual_minor) }),
       };
     case 'E6':
       return { title: t(rule.kind === 'void' ? 'owner_view.e6_void' : 'owner_view.e6_reopen'), sub: fill(t('owner_view.k.n'), { n: String(rule.count) }) };
@@ -325,7 +325,7 @@ function NeedsYourEye({ view, onRule }: { view: OwnerHomeView; onRule: (rule: Ow
       <Card name="eye" className="ov-eye ov-eye--clear">
         <p className="ov-clear">
           <Icon name="check" />
-          {t('owner_view.eye.clear')}
+          {t(view.open ? 'owner_view.eye.clear' : 'owner_view.eye.clear_closed')}
         </p>
       </Card>
     );

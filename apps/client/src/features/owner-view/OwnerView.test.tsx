@@ -881,3 +881,35 @@ describe('[Q07-43] the Needs-your-eye badge counts every condition, not only the
     expect(q('[data-card="eye"] .ov-card__h small')?.textContent).toBe('1 Urgent · 5 Check');
   });
 });
+
+describe('[Q07-33] a closed day never says "so far"', () => {
+  const closed = { ...HOME.sessions[0]!, closed: true, closed_at: NOW - 60_000, z_no: 341 };
+
+  it('Home of a closed day: "All clear" with no rules; Discounts row without "so far"', async () => {
+    await show(fixtureApi({ home: () => Promise.resolve(homeOf({ open: false, sessions: [closed], rules: { rows: [], total: 0, more: 0 } })) }).api);
+    expect(q('[data-card="eye"]')?.textContent).toBe('All clear');
+    m.unmount();
+    m = mount();
+    await show(fixtureApi({ home: () => Promise.resolve(homeOf({ open: false, sessions: [closed] })) }).api);
+    expect(q('[data-rule="E4"]')?.textContent).not.toContain('so far');
+  });
+
+  it('Sales by hour of a closed day: "Busiest hour:", not "so far"', async () => {
+    window.location.hash = '#/?tab=sales';
+    const view = { ...SALES, sessions: [closed] };
+    await show(fixtureApi({ sales: () => Promise.resolve({ ok: true, data: { building: false, view } }) }).api);
+    const take = q('[data-card="by-hour"] .ov-card__p')?.textContent ?? '';
+    expect(take).toContain('Busiest hour:');
+    expect(take).not.toContain('so far');
+  });
+
+  it('All branches, Yesterday: the line has no "so far" and no "all live"', async () => {
+    m.render(<AllBranches load={(d) => Promise.resolve({ ok: true, data: d === null ? BRANCHES : { ...BRANCHES, business_date: d } })} branchName={(id) => id} onOpen={() => {}} />);
+    await flush();
+    m.click(q('[data-range="yesterday"]'));
+    await flush();
+    const line = q('[data-one-line]')?.textContent ?? '';
+    expect(line).not.toContain('so far');
+    expect(line).not.toContain('live');
+  });
+});

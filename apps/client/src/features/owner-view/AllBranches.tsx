@@ -67,7 +67,7 @@ export function AllBranches({
             </button>
           </section>
         )}
-        {view !== null && <Body view={view} branchName={branchName} onOpen={onOpen} stale={state.status === 'ok' && state.stale} />}
+        {view !== null && <Body view={view} today={date === null} branchName={branchName} onOpen={onOpen} stale={state.status === 'ok' && state.stale} />}
       </main>
     </div>
   );
@@ -88,14 +88,15 @@ function DateLine({ view, today, at, stale }: { view: OwnerBranchesView; today: 
   );
 }
 
-function Body({ view, branchName, onOpen, stale }: { view: OwnerBranchesView; branchName: (id: string) => string; onOpen: (id: string) => void; stale: boolean }) {
+/** `today` (Q07-33): a past date's line has no "so far" and no live count. */
+function Body({ view, today, branchName, onOpen, stale }: { view: OwnerBranchesView; today: boolean; branchName: (id: string) => string; onOpen: (id: string) => void; stale: boolean }) {
   const n = view.cards.length;
   const notLive = view.cards.filter((c) => c.not_live !== null).length;
   const eye = view.total.rules_n === 0 ? t('owner_view.line.eye_0') : view.total.rules_n === 1 ? t('owner_view.line.eye_1') : fill(t('owner_view.line.eye_n'), { n: String(view.total.rules_n) });
   return (
     <div className={stale ? 'is-stale' : undefined}>
       <p className="ov-line" data-one-line>
-        {fill(t('owner_view.all.line'), {
+        {fill(t(today ? 'owner_view.all.line' : 'owner_view.all.line_past'), {
           n: String(n),
           rs: moneyShort(view.total.sales_minor),
           eye,

@@ -282,3 +282,7 @@ native review as the table above. Money, times, names and day-report numbers sta
 | `owner_view.items_open_units` | Includes {n} on open bills (not yet charged) | کھلے بلوں پر {n} شامل ہیں (ابھی وصول نہیں ہوئے) |
 | `owner_view.signoff_disputed` | Disputed | اختلاف |
 | `owner_view.vs_range` | vs usual for these {n} days | ان {n} دنوں کے عام سے |
+| `owner_view.eye.clear_closed` | All clear | سب ٹھیک رہا |
+| `owner_view.take.busiest_closed` | Busiest hour: {h}, {rs} (usual {u}). | سب سے مصروف گھنٹہ: {h}، {rs} (معمول {u})۔ |
+| `owner_view.e4_s_closed` | {rs} · usual whole day {u} | {rs} · عام پورا دن {u} |
+| `owner_view.all.line_past` | {n} branches · {rs} · {eye} | {n} برانچیں · {rs} · {eye} |

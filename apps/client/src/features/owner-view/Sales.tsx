@@ -83,7 +83,7 @@ function SalesBody({ view, stale, range, today, branchName }: { view: OwnerSales
         )}
       </Card>
 
-      {view.by_hour !== null ? <ByHour byHour={view.by_hour} label={range.from === today ? t('owner_view.chart.today') : dateLabel(range.from)} open={openHour(view.sessions, view.utc_offset_ms)} /> : <ByDate view={view} n={n} />}
+      {view.by_hour !== null ? <ByHour byHour={view.by_hour} label={range.from === today ? t('owner_view.chart.today') : dateLabel(range.from)} open={openHour(view.sessions, view.utc_offset_ms)} live={view.sessions.some((s) => !s.closed)} /> : <ByDate view={view} n={n} />}
 
       {m !== null && (
         <>
@@ -129,7 +129,8 @@ function SalesBody({ view, stale, range, today, branchName }: { view: OwnerSales
 }
 
 /** `label`: the shown date's bars in the legend: "Today", or the past date it is (QA1 MINOR past-day wording). */
-function ByHour({ byHour, label, open }: { byHour: NonNullable<OwnerSalesView['by_hour']>; label: string; open: number | null }) {
+/** `live` (Q07-33): an open session is in the date; a closed date says "Busiest hour", never "so far". */
+function ByHour({ byHour, label, open, live }: { byHour: NonNullable<OwnerSalesView['by_hour']>; label: string; open: number | null; live: boolean }) {
   const hours = byHour.hours;
   const usual = byHour.usual_hours ?? [];
   const busiest = hours.reduce((best, h, i) => (h.sales_minor > (hours[best]?.sales_minor ?? -1) ? i : best), 0);
@@ -145,7 +146,7 @@ function ByHour({ byHour, label, open }: { byHour: NonNullable<OwnerSalesView['b
       {hours[busiest] !== undefined && hours[busiest]!.sales_minor > 0 && (
         <p className="ov-card__p">
           <Tx
-            k="owner_view.take.busiest"
+            k={live ? 'owner_view.take.busiest' : 'owner_view.take.busiest_closed'}
             v={{
               h: <Ltr>{`${hourLabel(busiest)}–${hourLabel(busiest + 1)}`}</Ltr>,
               rs: <Rs minor={hours[busiest]!.sales_minor} />,
