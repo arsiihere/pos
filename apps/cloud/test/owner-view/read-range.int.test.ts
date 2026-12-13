@@ -62,7 +62,8 @@ describe('[07 §6.3] GET /v1/admin/owner-view/sales and /leaks', () => {
       expect(response.statusCode).toBe(200);
       expect(counter.count).toBe(2);
       const range = all.filter((d) => d.meta.business_date >= from && d.meta.business_date <= to);
-      const pool = all.filter((d) => d.meta.business_date < from);
+      // Q07-7: the pool is every doc the read brings, the range's own included (compose takes only earlier dates)
+      const pool = all.filter((d) => d.meta.business_date <= to);
       const sync = { cloud_now: T, last_push_at: T, last_hub_time: HUB, open_business_day_id: null, open_as_of: null, hub_last_seen_at: null };
       const seen = (await cloud.pool.query(`SELECT hub_last_seen_at::float8 AS h FROM branches WHERE branch_id = $1`, [A])).rows[0]!.h as number | null;
       const expected = composeOwnerView(mergeOwnerDays(range), pool, EMPTY, cloudComposeNow(HUB, T, T), {
@@ -74,6 +75,17 @@ describe('[07 §6.3] GET /v1/admin/owner-view/sales and /leaks', () => {
       expect(response.json().data.earlier_hub).toEqual(['D20261209']);
     });
   }
+
+  it('[Q07-7] a 28-date range: each date\'s usual comes from the history pool, dates inside the range included (Mon 7 Dec)', async () => {
+    const all = await seed();
+    const response = await read('sales', `branch_id=${A}&from=2026-11-14&to=2026-12-11`);
+    expect(response.statusCode).toBe(200);
+    const row = (response.json().data as { by_date: Array<{ business_date: string; usual_minor: number | null; baseline: { dates: string[] } }> }).by_date.find((r) => r.business_date === '2026-12-07')!;
+    const mondays = ['2026-11-09', '2026-11-16', '2026-11-23', '2026-11-30']; // 3 of them inside the range
+    expect(row.baseline.dates).toEqual(mondays);
+    const sales = (date: string) => all.find((d) => d.meta.business_date === date)!.sums.money.sales_minor;
+    expect(row.usual_minor).toBe(mondays.reduce((n, d) => n + sales(d), 0) / 4);
+  });
 
   it('a 31-date range is fine; 32 dates or from > to → 400 VALIDATION_FAILED { field: to } before any statement', async () => {
     await seed();

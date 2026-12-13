@@ -125,6 +125,21 @@ describe('[07 §6.1, T8] hub owner reads', () => {
     expect(leaks.data.dates).toEqual([date]);
   });
 
+  it('[Q07-7] owner-sales over 28 dates: each date\'s usual uses the history pool, the range\'s own earlier dates included', async () => {
+    openShift(hub);
+    sale(hub, 'B1', 10_000);
+    const doc = (await build(hub, sessionId(hub))).doc;
+    const x = addDays(today(hub).business_date, -1);
+    // the same weekday 5 times: x and 3 earlier inside the range, the 5th just before it
+    for (let w = 0; w <= 4; w += 1) store(copyOn(doc, addDays(x, -7 * w), 0, 1_000 * (w + 1), `BD_W_${w}`));
+    const res = await get<{ by_date: Array<{ business_date: string; usual_minor: number | null; baseline: { dates: string[] } }> }>(`owner-sales?from=${addDays(x, -27)}&to=${x}`);
+    expect(res.status, JSON.stringify(res.error)).toBe(200);
+    expect(res.statements).toBe(2);
+    const row = res.data.by_date.find((r) => r.business_date === x)!;
+    expect(row.baseline.dates).toEqual([4, 3, 2, 1].map((w) => addDays(x, -7 * w)));
+    expect(row.usual_minor).toBe((2_000 + 3_000 + 4_000 + 5_000) / 4);
+  });
+
   it('owner-days: newest 62 sessions with status, Sales, bills, z_no, push state, building; 2 statements', async () => {
     openShift(hub);
     sale(hub, 'B1', 10_000);

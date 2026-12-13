@@ -120,9 +120,11 @@ function rangeView(ctx: QueryCtx, q: z.infer<typeof RangeQuery>, part: 'sales' |
   const days = rangeOf(q);
   const rows = ctx.db.prepare(OWNER_RANGE_SQL).all({ from: q.from, to: q.to, n: Math.ceil(days / 7) + BASELINE_DATES }) as RangeRow[];
   const names = namesRead(ctx.db, ctx.branchConfig);
-  const range = rows.filter((r) => r.in_range === 1).map((r) => parseDoc(r.doc_json!));
+  const read = rows.filter((r) => r.in_range !== null).map((r) => ({ in_range: r.in_range === 1, doc: parseDoc(r.doc_json!) }));
+  const range = read.filter((r) => r.in_range).map((r) => r.doc);
   if (range.length === 0) return { building: true, left: rows.find((r) => r.in_range === null)?.left_count ?? 0 };
-  const pool = rows.filter((r) => r.in_range === 0).map((r) => parseDoc(r.doc_json!));
+  // Q07-7: every doc read is history for the range's later dates (compose takes only earlier same-weekday dates)
+  const pool = read.map((r) => r.doc);
   return composeOwnerView(mergeDocs(range), pool, names, ctx.now, composeOpts(ctx.branchConfig))[part];
 }
 

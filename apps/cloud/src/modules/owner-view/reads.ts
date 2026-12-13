@@ -214,7 +214,8 @@ export async function ownerRange(
   if (range.length === 0) throw new DomainError('BUSINESS_DAY_NOT_FOUND', { business_day_id: null, from: q.from, to: q.to });
   const [sync] = await repo.query<SyncRow>(OWNER_SYNC_SQL(true), [q.branch_id]);
   const ctx = composeContext(sync, deps.clock.branchNow());
-  const pool = rows.filter((r) => r.role === 'pool').map((r) => r.doc);
+  // Q07-7: every doc read is history for the range's later dates (compose takes only earlier same-weekday dates)
+  const pool = rows.map((r) => r.doc);
   return composeOwnerView(mergeOwnerDays(range), pool, NO_NAMES, ctx.now, {
     earlier_hub: earlierOf(rows),
     minor_per_unit: ctx.minor_per_unit,
