@@ -6,6 +6,7 @@ import {
   currencyExponent,
   DomainError,
   mergeOwnerDays,
+  notLiveState,
   type OwnerDayAnyVersion,
   type OwnerNames,
   type OwnerSyncFacts,
@@ -109,28 +110,32 @@ export interface SyncRow {
 }
 
 /** The compose inputs a sync row gives: N-4 `now`, E15′ facts, minor_per_unit (the branch currency's 10^exponent). */
-export function composeContext(row: SyncRow | undefined, cloudNow: number): { now: number; sync: OwnerSyncFacts | null; minor_per_unit: number } {
+export function composeContext(
+  row: SyncRow | undefined,
+  cloudNow: number,
+): { now: number; sync: OwnerSyncFacts | null; minor_per_unit: number; open_as_of: number | null } {
   let exponent = 2;
   try {
     if (row !== undefined) exponent = currencyExponent(row.currency_code);
   } catch {
     // an unknown code keeps the default, as the hub does
   }
-  if (row === undefined) return { now: cloudNow, sync: null, minor_per_unit: 10 ** exponent };
-  const now = row.last_hub_time !== null && row.last_push_at !== null ? cloudComposeNow(row.last_hub_time, row.last_push_at, cloudNow) : cloudNow;
-  return {
-    now,
-    minor_per_unit: 10 ** exponent,
-    sync: {
-      cloud_now: cloudNow,
-      last_push_at: row.last_push_at,
-      last_hub_time: row.last_hub_time,
-      open_business_day_id: row.open_business_day_id,
-      open_as_of: row.open_as_of,
-      hub_last_seen_at: row.hub_last_seen_at,
-      needs_reset: row.needs_reset,
-    },
+  if (row === undefined) return { now: cloudNow, sync: null, minor_per_unit: 10 ** exponent, open_as_of: null };
+  const sync: OwnerSyncFacts = {
+    cloud_now: cloudNow,
+    last_push_at: row.last_push_at,
+    last_hub_time: row.last_hub_time,
+    open_business_day_id: row.open_business_day_id,
+    open_as_of: row.open_as_of,
+    hub_last_seen_at: row.hub_last_seen_at,
+    needs_reset: row.needs_reset,
   };
+  // N-4; Q07-44 (v0.9.4): while the branch is not live (E15′, needs a Reset) compose's now stops at last_hub_time, so
+  // figures and ages stop at the data's time. (An earlier-hub open session has no live section, so its now is moot.)
+  const notLive = notLiveState(sync, row.open_business_day_id === null ? [] : [row.open_business_day_id]) !== null;
+  const now =
+    row.last_hub_time === null || row.last_push_at === null ? cloudNow : notLive ? row.last_hub_time : cloudComposeNow(row.last_hub_time, row.last_push_at, cloudNow);
+  return { now, minor_per_unit: 10 ** exponent, sync, open_as_of: row.open_as_of };
 }
 
 interface DocRow {
@@ -182,6 +187,7 @@ export async function ownerHome(deps: OwnerReadDeps, tenant: TenantContext, bran
     minor_per_unit: ctx.minor_per_unit,
     sync: ctx.sync,
     previous_closed: prev,
+    open_as_of: ctx.open_as_of,
   }).home;
 }
 
@@ -223,6 +229,7 @@ export async function ownerRange(
     earlier_hub: earlierOf(rows),
     minor_per_unit: ctx.minor_per_unit,
     sync: ctx.sync,
+    open_as_of: ctx.open_as_of,
   })[part];
 }
 
@@ -273,7 +280,7 @@ export async function ownerBranches(deps: OwnerReadDeps, tenant: TenantContext, 
       mine.filter((r) => r.role === 'pool').map((r) => r.doc),
       NO_NAMES,
       ctx.now,
-      { earlier_hub: earlierOf(mine), minor_per_unit: ctx.minor_per_unit, sync: ctx.sync },
+      { earlier_hub: earlierOf(mine), minor_per_unit: ctx.minor_per_unit, sync: ctx.sync, open_as_of: ctx.open_as_of },
     ).home;
     return branchCard(sync.branch_id, date, home, weekdayOf(date));
   });

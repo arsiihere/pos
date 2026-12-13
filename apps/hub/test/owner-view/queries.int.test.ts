@@ -27,14 +27,14 @@ async function get<T = Record<string, unknown>>(resource: string, staffId: strin
   return { status: res.statusCode, data: body.data, error: body.error, statements };
 }
 
-function store(doc: OwnerDay, built_seq = 1, push: { pushed_hash?: string | null; push_error?: string | null } = {}): void {
+function store(doc: OwnerDay, built_seq = 1, push: { pushed_hash?: string | null; push_error?: string | null; built_at?: number } = {}): void {
   const hash = `H_${doc.meta.business_day_id}`;
   hub.deps.db
     .prepare(
       `INSERT INTO owner_days (business_day_id, business_date, open_seq, opened_at, closed, schema_version, doc_json, doc_hash, built_seq, built_at, pushed_hash, push_error)
-       VALUES (@id, @date, @open_seq, @opened_at, @closed, 1, @json, @hash, @built_seq, 1, @pushed, @error)`,
+       VALUES (@id, @date, @open_seq, @opened_at, @closed, 1, @json, @hash, @built_seq, @built_at, @pushed, @error)`,
     )
-    .run({ id: doc.meta.business_day_id, date: doc.meta.business_date, open_seq: doc.meta.open_seq, opened_at: doc.meta.opened_at, closed: doc.meta.closed ? 1 : 0, json: JSON.stringify(doc), hash, built_seq, pushed: push.pushed_hash === undefined ? null : push.pushed_hash === 'same' ? hash : push.pushed_hash, error: push.push_error ?? null });
+    .run({ id: doc.meta.business_day_id, date: doc.meta.business_date, open_seq: doc.meta.open_seq, opened_at: doc.meta.opened_at, closed: doc.meta.closed ? 1 : 0, json: JSON.stringify(doc), hash, built_seq, built_at: push.built_at ?? 1, pushed: push.pushed_hash === undefined ? null : push.pushed_hash === 'same' ? hash : push.pushed_hash, error: push.push_error ?? null });
 }
 
 const addDays = (date: string, n: number) => new Date(Date.parse(`${date}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
@@ -79,6 +79,22 @@ describe('[07 §6.1, T8] hub owner reads', () => {
     expect(missing.status).toBe(404);
     expect(missing.error?.code).toBe('BUSINESS_DAY_NOT_FOUND');
     expect(missing.statements).toBe(2);
+  });
+
+  it('[Q07-44] owner-home / owner-sales: as_of = the open doc\'s build time (the data time), never now; still 2 statements', async () => {
+    openShift(hub);
+    sale(hub, 'B1', 10_000);
+    const id = sessionId(hub);
+    const doc = (await build(hub, id)).doc;
+    const builtAt = hub.clock.branchNow() - 240_000;
+    store(doc, 1, { built_at: builtAt });
+    const home = await get<{ now: number; as_of: number | null; not_live_since: number | null }>('owner-home');
+    expect(home.statements).toBe(2);
+    expect(home.data).toMatchObject({ now: hub.clock.branchNow(), as_of: builtAt, not_live_since: null });
+    const date = today(hub).business_date;
+    const sales = await get<{ as_of: number | null }>(`owner-sales?from=${date}&to=${date}`);
+    expect(sales.statements).toBe(2);
+    expect(sales.data.as_of).toBe(builtAt);
   });
 
   it('owner-home: one statement brings the weekday baseline and the previous closed session (G-8)', async () => {

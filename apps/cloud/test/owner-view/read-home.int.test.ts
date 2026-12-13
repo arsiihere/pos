@@ -113,7 +113,7 @@ describe('[07 §6.3] GET /v1/admin/owner-view/home', () => {
     expect(response.json().data.rules.rows.map((r: { id: string }) => r.id)).not.toContain('E1');
   });
 
-  it('[T20 E15′] an open session whose hub stopped pushing is Not live; the live section is composed at hub-clock now', async () => {
+  it('[T20 E15′, Q07-44] an open session whose hub stopped pushing is Not live; compose now stops at last_hub_time (ages stop), as_of = open_as_of', async () => {
     const open = doc(A, { date: '2026-12-11', closed: false, opened_at: HUB - 3_600_000 }, (d) => {
       d.live!.open_bills = [{ kind: 'bill', ref: 'bill:B1', label: 'T4', opened_at: HUB - 50 * 60_000, due_minor: 4_500 }];
     });
@@ -121,11 +121,12 @@ describe('[07 §6.3] GET /v1/admin/owner-view/home', () => {
     cloud.clock.set(T + 10 * 60_000); // 10 min since the last push
     const sync = await facts({ last_push_at: T, last_hub_time: HUB, open_business_day_id: open.meta.business_day_id, open_as_of: HUB });
     const response = await home(`branch_id=${A}`);
-    const expected = composeOwnerView(mergeOwnerDays([open]), others, EMPTY, HUB + 10 * 60_000, { earlier_hub: [], minor_per_unit: 100, sync, previous_closed: prev }).home;
+    const expected = composeOwnerView(mergeOwnerDays([open]), others, EMPTY, HUB, { earlier_hub: [], minor_per_unit: 100, sync, previous_closed: prev, open_as_of: HUB }).home;
     expect(response.json()).toEqual({ data: json(expected) });
     expect(response.json().data.open).toBe(true);
     expect(response.json().data.not_live).not.toBeNull();
-    expect(response.json().data.open_bills[0].minutes).toBe(60); // 50 min at the push + 10 min since
+    expect(response.json().data.open_bills[0].minutes).toBe(50); // the age at the last push; it does not grow while not live
+    expect(response.json().data).toMatchObject({ now: HUB, as_of: HUB, not_live_since: T });
   });
 
   it('[T21] an earlier-hub open session is shown without live and labelled; a hidden session is 404', async () => {

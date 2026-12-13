@@ -74,7 +74,8 @@ describe('[07 §6.3 D22] GET /v1/admin/owner-view/branches', () => {
     expect(counter.count).toBe(2);
 
     const homeA = composeOwnerView(mergeOwnerDays([a.day]), a.history, EMPTY, cloudComposeNow(HUB, T - 30_000, T), { earlier_hub: [], minor_per_unit: 100, sync: syncA }).home;
-    const homeB = composeOwnerView(mergeOwnerDays([b]), [], EMPTY, cloudComposeNow(HUB, T - 10 * 60_000, T), { earlier_hub: [], minor_per_unit: 100, sync: syncB }).home;
+    // Q07-44: B is not live, so its now stops at last_hub_time and its as_of is its open_as_of
+    const homeB = composeOwnerView(mergeOwnerDays([b]), [], EMPTY, HUB, { earlier_hub: [], minor_per_unit: 100, sync: syncB, open_as_of: HUB }).home;
     const cards = new Map([
       [A, branchCard(A, DATE, homeA, weekday(DATE))],
       [B, branchCard(B, DATE, homeB, weekday(DATE))],
@@ -83,11 +84,12 @@ describe('[07 §6.3 D22] GET /v1/admin/owner-view/branches', () => {
     const expected = composeBranches(DATE, (await byName(f.branches)).map((id) => cards.get(id)!));
     expect(response.json()).toEqual({ data: json(expected) });
 
-    const data = response.json().data as { cards: Array<{ branch_id: string; utc_offset_ms: number | null; not_live: string | null; sales_usual: { usual_minor: number | null }; business_day_id: string | null }>; total: { sales_minor: number } };
+    const data = response.json().data as { cards: Array<{ branch_id: string; as_of: number | null; not_live_since: number | null; utc_offset_ms: number | null; not_live: string | null; sales_usual: { usual_minor: number | null }; business_day_id: string | null }>; total: { sales_minor: number } };
     const card = (id: string) => data.cards.find((c) => c.branch_id === id)!;
     expect(card(A).sales_usual.usual_minor).not.toBeNull(); // 4 Fridays of history
     expect(card(A).not_live).toBeNull();
     expect(card(B).not_live).not.toBeNull(); // E15′: 10 min since its last push
+    expect(card(B)).toMatchObject({ as_of: HUB, not_live_since: T - 10 * 60_000 });
     expect(card(B).sales_usual.usual_minor).toBeNull(); // no history yet
     expect(card(C).business_day_id).toBeNull();
     // D-3: each card carries its doc's meta.utc_offset_ms; the client never assumes a zone. No session → null.

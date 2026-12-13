@@ -287,3 +287,42 @@ describe('[07 §6.3] All branches (D22)', () => {
   });
 });
 
+
+describe('[Q07-44, v0.9.4 §3.6] "as of" is the data time; not_live_since', () => {
+  const C = at(FRI, 20);
+  const fresh = { cloud_now: C, last_push_at: C - 30_000, last_hub_time: C - 30_000, open_business_day_id: null as string | null, open_as_of: null as number | null, hub_last_seen_at: C - 30_000, needs_reset: false };
+
+  it('an open session: as_of = opts.open_as_of (hub: its build time; cloud: open_as_of), never now', () => {
+    const open = dayDoc({ date: FRI, closed: false });
+    const v = composeOwnerView(mergeOwnerDays([open]), [], NAMES, C, { ...OPTS, open_as_of: C - 90_000 });
+    for (const view of [v.home, v.sales, v.leaks]) expect(view.as_of).toBe(C - 90_000);
+    expect(v.home.now).toBe(C);
+  });
+
+  it('closed sessions only: as_of = the latest close; an open session from an earlier hub does not count', () => {
+    const closed = dayDoc({ date: FRI, seq: 1 });
+    const v = composeOwnerView(mergeOwnerDays([closed]), [], NAMES, C, { ...OPTS, open_as_of: C - 1 });
+    expect(v.home.as_of).toBe(closed.meta.closed_at);
+    const old = dayDoc({ date: FRI, seq: 2, closed: false });
+    const w = composeOwnerView(mergeOwnerDays([closed, old]), [], NAMES, C, { ...OPTS, earlier_hub: [old.meta.business_day_id], open_as_of: C - 1 });
+    expect(w.home.as_of).toBe(closed.meta.closed_at);
+  });
+
+  it('no closed session and no live open one → as_of null', () => {
+    const old = dayDoc({ date: FRI, closed: false });
+    expect(composeOwnerView(mergeOwnerDays([old]), [], NAMES, C, { ...OPTS, earlier_hub: [old.meta.business_day_id] }).home.as_of).toBeNull();
+  });
+
+  it('not_live_since = last_push_at while E15′ fires, else null; the All-branches card carries as_of and not_live_since', () => {
+    const open = dayDoc({ date: FRI, closed: false });
+    const id = open.meta.business_day_id;
+    const live = composeOwnerView(mergeOwnerDays([open]), [], NAMES, C, { ...OPTS, open_as_of: C - 30_000, sync: { ...fresh, open_business_day_id: id, open_as_of: C - 30_000 } });
+    expect(live.home.not_live_since).toBeNull();
+    const late = composeOwnerView(mergeOwnerDays([open]), [], NAMES, C, { ...OPTS, open_as_of: C - 600_000, sync: { ...fresh, last_push_at: C - 600_000, open_business_day_id: id, open_as_of: C - 600_000 } });
+    expect([late.home.not_live, late.home.not_live_since]).toEqual(['data_delayed', C - 600_000]);
+    expect(late.sales.not_live_since).toBe(C - 600_000);
+    const card = branchCard('BR_1', FRI, late.home, 5);
+    expect([card.as_of, card.not_live_since]).toEqual([C - 600_000, C - 600_000]);
+    expect([branchCard('BR_2', FRI, null, 5).as_of, branchCard('BR_2', FRI, null, 5).not_live_since]).toEqual([null, null]);
+  });
+});

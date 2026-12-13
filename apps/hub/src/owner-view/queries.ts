@@ -57,12 +57,12 @@ WITH t AS (${SESSIONS} AND (@id IS NULL OR event_id = @id) ORDER BY seq DESC LIM
                FROM owner_days o
               WHERE o.business_date < (SELECT MAX(business_date) FROM d)
                 AND strftime('%w', o.business_date) IN (SELECT strftime('%w', business_date) FROM d))
-SELECT 'target' AS role, t.event_id AS business_day_id, o.doc_json, ${LEFT_COUNT} AS left_count
+SELECT 'target' AS role, t.event_id AS business_day_id, o.doc_json, o.built_at, ${LEFT_COUNT} AS left_count
   FROM t LEFT JOIN owner_days o ON o.business_day_id = t.event_id
 UNION ALL
-SELECT 'prev', o.business_day_id, o.doc_json, NULL FROM p JOIN owner_days o ON o.business_day_id = p.business_day_id
+SELECT 'prev', o.business_day_id, o.doc_json, o.built_at, NULL FROM p JOIN owner_days o ON o.business_day_id = p.business_day_id
 UNION ALL
-SELECT 'pool', o.business_day_id, o.doc_json, NULL FROM ranked r JOIN owner_days o ON o.business_day_id = r.business_day_id
+SELECT 'pool', o.business_day_id, o.doc_json, o.built_at, NULL FROM ranked r JOIN owner_days o ON o.business_day_id = r.business_day_id
  WHERE r.r <= ${BASELINE_DATES + 1}`;
 
 /**
@@ -70,13 +70,13 @@ SELECT 'pool', o.business_day_id, o.doc_json, NULL FROM ranked r JOIN owner_days
  * `@n` dates ≤ to (the range's own dates of that weekday, then ≤ 4 earlier ones for the baselines).
  */
 export const OWNER_RANGE_SQL = `
-WITH ranked AS (SELECT business_day_id, business_date, doc_json,
+WITH ranked AS (SELECT business_day_id, business_date, doc_json, built_at,
                        DENSE_RANK() OVER (PARTITION BY strftime('%w', business_date) ORDER BY business_date DESC) AS r
                   FROM owner_days WHERE business_date <= @to)
-SELECT business_day_id, doc_json, business_date >= @from AS in_range, NULL AS left_count
+SELECT business_day_id, doc_json, built_at, business_date >= @from AS in_range, NULL AS left_count
   FROM ranked WHERE business_date >= @from OR r <= @n
 UNION ALL
-SELECT NULL, NULL, NULL, ${LEFT_COUNT}`;
+SELECT NULL, NULL, NULL, NULL, ${LEFT_COUNT}`;
 
 export const OWNER_SYNC_STATE_SQL = 'SELECT generation, status, status_at, last_ok_at FROM owner_sync_state WHERE k = 1';
 /** G-8 (owner 2026-12-12): the set-aside count and, in the same statement, the docs set aside as STALE (§7.2). */
@@ -90,14 +90,19 @@ function namesRead(db: Database.Database, config: BranchConfig | null): OwnerNam
   return namesOf(config, db.prepare('SELECT staff_id, display_name FROM staff_names').all() as Array<{ staff_id: string; display_name: string }>);
 }
 
-function composeOpts(config: BranchConfig | null, previous_closed: OwnerDayAnyVersion | null = null) {
+/** Q07-44: the open session's data time on the hub is its doc's build time. */
+function openAsOf(rows: ReadonlyArray<{ doc: OwnerDayAnyVersion; built_at: number }>): number | null {
+  return rows.find((r) => !r.doc.meta.closed)?.built_at ?? null;
+}
+
+function composeOpts(config: BranchConfig | null, open_as_of: number | null, previous_closed: OwnerDayAnyVersion | null = null) {
   let exponent = 2;
   try {
     if (config !== null) exponent = currencyExponent(config.currency_code);
   } catch {
     // an unknown code keeps the default (the thresholds stay in whole units of a 2-decimal currency)
   }
-  return { earlier_hub: [], minor_per_unit: 10 ** exponent, previous_closed };
+  return { earlier_hub: [], minor_per_unit: 10 ** exponent, previous_closed, open_as_of };
 }
 
 const parseDoc = (json: string): OwnerDayAnyVersion => JSON.parse(json) as OwnerDayAnyVersion;
@@ -112,7 +117,7 @@ function rangeOf(q: z.infer<typeof RangeQuery>): number {
   return days;
 }
 
-type RangeRow = { business_day_id: string | null; doc_json: string | null; in_range: 0 | 1 | null; left_count: number | null };
+type RangeRow = { business_day_id: string | null; doc_json: string | null; built_at: number | null; in_range: 0 | 1 | null; left_count: number | null };
 
 /** `owner-sales` / `owner-leaks`: 2 statements. No doc in the range yet → `{ building: true, left }`. */
 function rangeView(ctx: QueryCtx, q: z.infer<typeof RangeQuery>, part: 'sales' | 'leaks'): unknown {
@@ -120,17 +125,18 @@ function rangeView(ctx: QueryCtx, q: z.infer<typeof RangeQuery>, part: 'sales' |
   const days = rangeOf(q);
   const rows = ctx.db.prepare(OWNER_RANGE_SQL).all({ from: q.from, to: q.to, n: Math.ceil(days / 7) + BASELINE_DATES }) as RangeRow[];
   const names = namesRead(ctx.db, ctx.branchConfig);
-  const read = rows.filter((r) => r.in_range !== null).map((r) => ({ in_range: r.in_range === 1, doc: parseDoc(r.doc_json!) }));
-  const range = read.filter((r) => r.in_range).map((r) => r.doc);
+  const read = rows.filter((r) => r.in_range !== null).map((r) => ({ in_range: r.in_range === 1, doc: parseDoc(r.doc_json!), built_at: r.built_at! }));
+  const inRange = read.filter((r) => r.in_range);
+  const range = inRange.map((r) => r.doc);
   if (range.length === 0) return { building: true, left: rows.find((r) => r.in_range === null)?.left_count ?? 0 };
   // Q07-7: every doc read is history for the range's later dates (compose takes only earlier same-weekday dates)
   const pool = read.map((r) => r.doc);
-  return composeOwnerView(mergeDocs(range), pool, names, ctx.now, composeOpts(ctx.branchConfig))[part];
+  return composeOwnerView(mergeDocs(range), pool, names, ctx.now, composeOpts(ctx.branchConfig, openAsOf(inRange)))[part];
 }
 
 
 
-type HomeRow = { role: 'target' | 'prev' | 'pool'; business_day_id: string; doc_json: string | null; left_count: number | null };
+type HomeRow = { role: 'target' | 'prev' | 'pool'; business_day_id: string; doc_json: string | null; built_at: number | null; left_count: number | null };
 
 function homeView(ctx: QueryCtx, id: string | undefined): unknown {
   requireViewReports(ctx.directory, ctx.session?.staff_id ?? null);
@@ -141,7 +147,8 @@ function homeView(ctx: QueryCtx, id: string | undefined): unknown {
   if (target.doc_json === null) return { building: true, left: target.left_count ?? 0 };
   const prev = rows.find((r) => r.role === 'prev');
   const pool = rows.filter((r) => r.role === 'pool').map((r) => parseDoc(r.doc_json!));
-  const view = composeOwnerView(mergeDocs([parseDoc(target.doc_json)]), pool, names, ctx.now, composeOpts(ctx.branchConfig, prev?.doc_json ? parseDoc(prev.doc_json) : null));
+  const doc = parseDoc(target.doc_json);
+  const view = composeOwnerView(mergeDocs([doc]), pool, names, ctx.now, composeOpts(ctx.branchConfig, openAsOf([{ doc, built_at: target.built_at! }]), prev?.doc_json ? parseDoc(prev.doc_json) : null));
   return view.home;
 }
 

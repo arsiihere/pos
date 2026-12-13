@@ -319,6 +319,8 @@ export interface OwnerComposeOptions {
   minor_per_unit: number;
   /** Cloud only: E15′. */
   sync?: OwnerSyncFacts | null;
+  /** Q07-44: the open session's data time: the hub passes its doc's built_at, the cloud open_as_of. */
+  open_as_of?: number | null;
   /** G-8: the previous closed session's doc (the read fetches it with the doc). */
   previous_closed?: OwnerDayAnyVersion | null;
 }
@@ -330,6 +332,11 @@ export interface OwnerViewHead {
   sessions: OwnerSessionRef[];
   /** Hub-clock `now` the view was composed at. */
   now: number;
+  /** Q07-44 (v0.9.4): the data's time ("As of"): the live open session's open_as_of / build time, else the latest close
+   *  of the sessions shown; null when neither. Never `now`. */
+  as_of: number | null;
+  /** v0.9.4 E15′ sheet: since when the branch is not live (`last_push_at`), null while live or on the hub. */
+  not_live_since: number | null;
   utc_offset_ms: number;
   /** Session ids from an earlier hub (chip "From an earlier hub"). */
   earlier_hub: string[];
@@ -438,6 +445,10 @@ export interface OwnerBranchCard {
   business_day_id: string | null;
   /** D-3: the doc's `meta.utc_offset_ms` (the newest session's), so the client never assumes a zone; null without a session. */
   utc_offset_ms: number | null;
+  /** Q07-44: the branch's data time (its Home `as_of`); null without a session. */
+  as_of: number | null;
+  /** E15′: since when not live (`last_push_at`); null while live. */
+  not_live_since: number | null;
   sales_minor: number | null;
   sales_usual: { at: OwnerUsualAt; usual_minor: number | null };
   baseline: OwnerBaseline;

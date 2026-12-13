@@ -108,13 +108,24 @@ function salesByClock(hours: readonly OwnerSalesBills[], h_over: OwnerSalesBills
 
 // ---- Views ----------------------------------------------------------------------------------------------------------
 
-function head(m: MergedOwnerDays, names: OwnerNames, now: number, earlier: ReadonlySet<string>): OwnerViewHead {
+/** Q07-44: the data's time. The live open session's open_as_of (hub: its build time; cloud: open_as_of), else the
+ *  latest close of the sessions shown; never `now`. */
+function asOfOf(m: MergedOwnerDays, earlier: ReadonlySet<string>, opts: OwnerComposeOptions): number | null {
+  if (liveOf(m, earlier) !== null) return opts.open_as_of ?? null;
+  const closes = m.sessions.filter((s) => s.closed && s.closed_at !== null).map((s) => s.closed_at!);
+  return closes.length > 0 ? Math.max(...closes) : null;
+}
+
+function head(m: MergedOwnerDays, names: OwnerNames, now: number, earlier: ReadonlySet<string>, opts: OwnerComposeOptions): OwnerViewHead {
   const ids = m.sessions.map((s) => s.business_day_id).filter((id) => earlier.has(id));
+  const notLive = notLiveState(opts.sync, m.sessions.map((s) => s.business_day_id));
   return {
     branch_id: m.branch_id,
     dates: m.dates,
     sessions: m.sessions,
     now,
+    as_of: asOfOf(m, earlier, opts),
+    not_live_since: notLive !== null ? (opts.sync?.last_push_at ?? null) : null,
     utc_offset_ms: m.utc_offset_ms,
     earlier_hub: ids,
     not_closed_earlier_hub: m.sessions.filter((s) => earlier.has(s.business_day_id) && !s.closed).map((s) => s.business_day_id),
@@ -157,7 +168,7 @@ function composeHome(m: MergedOwnerDays, pool: readonly OwnerDayAnyVersion[], na
   const bills = openBillAges(live, now);
 
   return {
-    ...head(m, names, now, earlier),
+    ...head(m, names, now, earlier, opts),
     open,
     money: m.money,
     leak_total_minor: leakTotal(m),
@@ -219,7 +230,7 @@ function rangeUsual(per: readonly DateBaseline[], f: (d: MergedOwnerDays) => num
   return s;
 }
 
-function composeSales(m: MergedOwnerDays, pool: readonly OwnerDayAnyVersion[], names: OwnerNames, now: number, earlier: ReadonlySet<string>): OwnerSalesView {
+function composeSales(m: MergedOwnerDays, pool: readonly OwnerDayAnyVersion[], names: OwnerNames, now: number, earlier: ReadonlySet<string>, opts: OwnerComposeOptions): OwnerSalesView {
   const per = dateBaselines(m, pool);
   const one = m.dates.length === 1 ? per[0]! : null;
   const categories = new Map<string | null, { category_id: string | null; units: number; sales_minor: number; cost_minor: number; uncosted_units: number }>();
@@ -232,7 +243,7 @@ function composeSales(m: MergedOwnerDays, pool: readonly OwnerDayAnyVersion[], n
     categories.set(it.category_id, c);
   }
   return {
-    ...head(m, names, now, earlier),
+    ...head(m, names, now, earlier, opts),
     money: m.money,
     by_hour:
       one !== null && m.money?.hours != null
@@ -246,7 +257,7 @@ function composeSales(m: MergedOwnerDays, pool: readonly OwnerDayAnyVersion[], n
   };
 }
 
-function composeLeaks(m: MergedOwnerDays, pool: readonly OwnerDayAnyVersion[], names: OwnerNames, now: number, earlier: ReadonlySet<string>): OwnerLeaksView {
+function composeLeaks(m: MergedOwnerDays, pool: readonly OwnerDayAnyVersion[], names: OwnerNames, now: number, earlier: ReadonlySet<string>, opts: OwnerComposeOptions): OwnerLeaksView {
   const per = dateBaselines(m, pool);
   const live = liveOf(m, earlier);
   const kinds: OwnerLeakKindView[] | null =
@@ -262,7 +273,7 @@ function composeLeaks(m: MergedOwnerDays, pool: readonly OwnerDayAnyVersion[], n
           };
         });
   return {
-    ...head(m, names, now, earlier),
+    ...head(m, names, now, earlier, opts),
     total_minor: leakTotal(m),
     total_usual_minor: rangeUsual(per, leakTotal),
     baselines: per.map((p) => p.baseline),
@@ -287,8 +298,8 @@ export function composeOwnerView(
   const earlier = new Set(opts.earlier_hub);
   return {
     home: composeHome(merged, baselineDocs, names, now, opts, earlier),
-    sales: composeSales(merged, baselineDocs, names, now, earlier),
-    leaks: composeLeaks(merged, baselineDocs, names, now, earlier),
+    sales: composeSales(merged, baselineDocs, names, now, earlier, opts),
+    leaks: composeLeaks(merged, baselineDocs, names, now, earlier, opts),
   };
 }
 
@@ -302,6 +313,8 @@ export function branchCard(branch_id: string, business_date: string, home: Owner
       business_date,
       business_day_id: null,
       utc_offset_ms: null,
+      as_of: null,
+      not_live_since: null,
       sales_minor: null,
       sales_usual: { at: { kind: 'whole_day' }, usual_minor: null },
       baseline: { weekday, dates: [], n: 0 },
@@ -316,6 +329,8 @@ export function branchCard(branch_id: string, business_date: string, home: Owner
     business_date,
     business_day_id: home.sessions[0]!.business_day_id,
     utc_offset_ms: home.utc_offset_ms,
+    as_of: home.as_of,
+    not_live_since: home.not_live_since,
     sales_minor: home.money?.sales_minor ?? null,
     sales_usual: home.sales_usual,
     baseline: home.baseline,
