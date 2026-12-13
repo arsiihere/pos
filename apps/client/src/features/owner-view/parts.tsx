@@ -35,11 +35,13 @@ export function Missing({ reason }: { reason: string }) {
   );
 }
 
-/** The arrow and the word travel with the colour (never colour alone). */
-export function DeltaChip({ d, children }: { d: Delta; children?: ReactNode }) {
+/** The arrow and the word travel with the colour (never colour alone). `lowerIsGood` (Q07-35): leakage below its
+ * usual is good news — the arrow keeps the direction, the tone says good or bad. */
+export function DeltaChip({ d, children, lowerIsGood = false }: { d: Delta; children?: ReactNode; lowerIsGood?: boolean }) {
   const arrow = d.dir === 'up' ? '↑' : d.dir === 'down' ? '↓' : '=';
+  const tone = d.dir === 'same' ? 'same' : (d.dir === 'up') !== lowerIsGood ? 'good' : 'bad';
   return (
-    <span className={`ov-delta ov-delta--${d.dir}`} data-delta={d.dir}>
+    <span className={`ov-delta ov-delta--${tone}`} data-delta={d.dir} data-tone={tone}>
       <span aria-hidden="true">{arrow}</span> {children ?? (d.dir === 'same' ? t('owner_view.delta.same') : <Ltr>{`${d.p}%`}</Ltr>)}
     </span>
   );

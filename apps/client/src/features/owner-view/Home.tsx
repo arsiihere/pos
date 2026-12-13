@@ -238,7 +238,7 @@ function Kpis({ view, stale, atTime, onTab }: { view: OwnerHomeView; stale: bool
         <span className="ov-kpi__v">{leak === null ? <Missing reason={t('owner_view.missing_old')} /> : <Amt minor={leak} />}</span>
         {leak !== null &&
           (x !== null ? (
-            <DeltaChip d={{ dir: Number(x) > 1 ? 'up' : Number(x) < 1 ? 'down' : 'same', p: 0 }}>{fill(t('owner_view.delta.times'), { x })}</DeltaChip>
+            <DeltaChip lowerIsGood d={{ dir: Number(x) > 1 ? 'up' : Number(x) < 1 ? 'down' : 'same', p: 0 }}>{fill(t('owner_view.delta.times'), { x })}</DeltaChip>
           ) : (
             sub(
               view.leak_usual_minor === 0 ? (

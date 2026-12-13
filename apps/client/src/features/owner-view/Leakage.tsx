@@ -117,7 +117,7 @@ function LeakList({
         <div className="ov-hero__cmp">
           {x !== null ? (
             <>
-              <DeltaChip d={{ dir: Number(x) > 1 ? 'up' : Number(x) < 1 ? 'down' : 'same', p: 0 }}>{fill(t('owner_view.delta.times'), { x })}</DeltaChip>
+              <DeltaChip lowerIsGood d={{ dir: Number(x) > 1 ? 'up' : Number(x) < 1 ? 'down' : 'same', p: 0 }}>{fill(t('owner_view.delta.times'), { x })}</DeltaChip>
               <span>
                 {vs} · <Rs minor={view.total_usual_minor!} />
               </span>

@@ -924,3 +924,20 @@ describe('[Q07-34] the average bill says what it is: net sales ÷ bills', () => 
     expect(card).not.toContain('average across days');
   });
 });
+
+describe('[Q07-35] leakage below its usual is good news, never a red pill', () => {
+  it('Leakage hero and Home KPI below usual → tone good (↓ kept); sales below usual → tone bad', async () => {
+    window.location.hash = '#/?tab=leakage';
+    const view = { ...LEAKS, total_usual_minor: 4_600_000 };
+    await show(fixtureApi({ leaks: () => Promise.resolve({ ok: true, data: { building: false, view } }) }).api);
+    const chip = q('[data-card="leak-total"] [data-delta]')!;
+    expect(chip.dataset['delta']).toBe('down');
+    expect(chip.dataset['tone']).toBe('good');
+    m.unmount();
+    m = mount();
+    window.location.hash = '';
+    await show(fixtureApi({ home: () => Promise.resolve(homeOf({ leak_usual_minor: 4_600_000, sales_usual: { ...HOME.sales_usual, usual_minor: 40_000_000 } })) }).api);
+    expect(q('[data-kpi="leakage"] [data-delta]')?.dataset['tone']).toBe('good');
+    expect(q('.ov-hero__cmp [data-delta]')?.dataset['tone']).toBe('bad');
+  });
+});

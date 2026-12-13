@@ -124,8 +124,8 @@
 
 /* delta: arrow + word + colour; never colour alone */
 .ov-delta { display: inline-flex; align-items: center; gap: var(--space-1); padding: 2px var(--space-2); border-radius: var(--radius-pill); font: 800 15px/20px var(--ov-font); background: var(--ov-card); color: var(--ov-ink); }
-.ov-delta--up { color: var(--ov-good); background: var(--ov-good-bg); }
-.ov-delta--down { color: var(--ov-urgent); background: var(--ov-urgent-bg); }
+.ov-delta--good { color: var(--ov-good); background: var(--ov-good-bg); }
+.ov-delta--bad { color: var(--ov-urgent); background: var(--ov-urgent-bg); } /* Q07-35: tone, not direction */
 .ov-up { color: var(--ov-good); }
 .ov-down { color: var(--ov-urgent); }
 
