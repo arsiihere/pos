@@ -22,10 +22,24 @@ interface Row {
 /** M-18 (§3.5 health): the urgent channel must ring (importance >= IMPORTANCE_HIGH 4, a sound); the others must
  * exist and not be silenced below IMPORTANCE_DEFAULT 3. Channel ids are MainHealth.CHANNEL_IDS. */
 export const URGENT_CHANNEL = 'pos_urgent_v1';
+/** ⚠️ 05b v1.0.2 TB-2 (QA25T-17): the service's own "Alert connection" notice (Channels.STATUS), IMPORTANCE_LOW by
+ * design — it is fine while not blocked (above IMPORTANCE_NONE 0), and reads "On (silent)", never "No · Fix" */
+export const STATUS_CHANNEL = 'pos_status_v1';
 export function channelOk(id: string, c: NativeChannel): boolean {
   const importance = typeof c.importance === 'number' ? c.importance : -1;
+  if (id === STATUS_CHANNEL) return c.exists && importance > 0;
   if (id === URGENT_CHANNEL) return c.exists && importance >= 4 && c.sound !== null && c.sound !== undefined && c.sound !== '';
   return c.exists && importance >= 3;
+}
+
+/** ⚠️ 05b v1.0.2 TB-2 (QA25T-17): the age of the last alert-socket text frame — the hub sends one only when an alert
+ * moves (pings / pongs are not frames), so an idle healthy link is old here; minutes / hours, never raw seconds. */
+export function alertAgeText(ms: number | null | undefined): string {
+  if (ms === null || ms === undefined) return t('native.health.last_frame_none');
+  const min = Math.floor(ms / 60_000);
+  if (min < 1) return t('native.health.age_under_min');
+  if (min < 60) return fill(t('native.health.age_min'), { n: String(min) });
+  return fill(t('native.health.age_h'), { h: String(Math.floor(min / 60)), n: String(min % 60) });
 }
 
 const yesNo = (v: boolean | null | undefined): string => (v === null || v === undefined ? '—' : t(v ? 'native.health.yes' : 'native.health.no'));
@@ -35,6 +49,7 @@ export function healthRows(h: NativeHealth): Row[] {
   const socket = h.alert_socket ?? 'down';
   const channelRows: Row[] = Object.entries(h.channels ?? {}).map(([id, c]) => {
     const ok = channelOk(id, c);
+    if (id === STATUS_CHANNEL) return { key: `channel:${id}`, label: 'native.health.channel', labelVars: { name: id }, value: t(ok ? 'native.health.silent_on' : 'native.health.off'), ok, fix: 'notifications' };
     return { key: `channel:${id}`, label: 'native.health.channel', labelVars: { name: id }, value: yesNo(ok), ok, fix: 'notifications' };
   });
   const replaced = h.replaced_by_other;
@@ -44,7 +59,7 @@ export function healthRows(h: NativeHealth): Row[] {
     {
       key: 'last_frame',
       label: 'native.health.last_frame',
-      value: h.last_frame_age_ms === null || h.last_frame_age_ms === undefined ? '—' : fill(t('native.health.last_frame_ago'), { s: String(Math.round(h.last_frame_age_ms / 1000)) }),
+      value: alertAgeText(h.last_frame_age_ms),
       ok: null,
     },
     { key: 'notifications', label: 'native.health.notifications', value: yesNo(h.post_notifications), ok: h.post_notifications, fix: 'notifications' },
@@ -102,19 +117,26 @@ export function DeviceHealth({ native }: { native: NativeBridge }) {
       ) : (
         <>
           {healthRows(health).map((r) => (
-            <div key={r.key} className={`row${r.ok === false ? ' c-danger' : ''}`} data-row={r.key} data-ok={r.ok === null ? 'info' : String(r.ok)}>
-              {r.ok === false && <Ico name="warn" />}
-              <span>{r.labelVars === undefined ? t(r.label) : fill(t(r.label), r.labelVars)}</span>
-              <b className="num">{r.value}</b>
+            // ⚠️ 05b v1.0.2 TB-2 (QA25T-17): label · value · action, a gap between them; a button grows the row
+            <div key={r.key} className={`row dh-row${r.ok === false ? ' c-danger' : ''}`} data-row={r.key} data-ok={r.ok === null ? 'info' : String(r.ok)}>
+              <span className="dh-row__l">
+                {r.ok === false && <Ico name="warn" />}
+                {r.labelVars === undefined ? t(r.label) : fill(t(r.label), r.labelVars)}
+              </span>
+              <b className="num dh-row__v">{r.value}</b>
               {r.ok === false && r.fix !== undefined && !health.device_owner && (
-                <button type="button" className="btn" onClick={() => void fix(r.fix!)}>
-                  {t('native.health.fix')}
-                </button>
+                <span className="dh-row__a">
+                  <button type="button" className="btn" onClick={() => void fix(r.fix!)}>
+                    {t('native.health.fix')}
+                  </button>
+                </span>
               )}
               {r.key === 'wake' && health.wake_lock !== null && (
-                <button type="button" className="btn" onClick={() => void toggleWake(!health.wake_lock)}>
-                  {t(health.wake_lock ? 'native.health.wake_turn_off' : 'native.health.wake_turn_on')}
-                </button>
+                <span className="dh-row__a">
+                  <button type="button" className="btn" onClick={() => void toggleWake(!health.wake_lock)}>
+                    {t(health.wake_lock ? 'native.health.wake_turn_off' : 'native.health.wake_turn_on')}
+                  </button>
+                </span>
               )}
             </div>
           ))}

@@ -12,6 +12,7 @@ import { helpText03b, is03bKind, printSkipAction, readyTitle03b, servedTitle03b,
 import { isSilent } from './sounds';
 import type { AlertRow } from './store';
 import { RequestFactsLine } from './request-facts';
+import { topLayer } from '../native/back-key';
 
 // 01d C01 / B01 / D01 building blocks in the Pulse staff layer (packages/ui-kit/components/pulse-staff.css),
 // measured from the hand-off frames (docs/design/handoff/01d/design/*.dc.html). Status is icon + word + colour.
@@ -620,7 +621,8 @@ export function Dialog({
     if (!ref.current?.contains(document.activeElement)) focusables(ref.current)[0]?.focus();
     // Escape closes wherever the focus is while the dialog is open
     const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      // ⚠️ 05b v1.0.2 TB-1 (QA25T-2): only the top open layer closes (Escape and Android Back), never a dialog under it
+      if (e.key === 'Escape' && (ref.current === null || topLayer(document) === ref.current)) {
         e.stopPropagation();
         closeRef.current();
       }

@@ -332,7 +332,8 @@ function keys03b(): string[] {
 }
 // Q-53: CHANGES §5 alert.dismiss / alert.dismissed are void (the brief's printer_problem keys are used).
 // ⚠️ 03b v1.0.42 KQ24-1: `pass.more_lines` is void (the Pass card's fold is withdrawn: every line is on the card).
-const VOID_03B = ['alert.dismiss', 'alert.dismissed', 'pass.more_lines'];
+// ⚠️ 03b v1.0.43 KQ25-7: `kds.start_first` is void ("Tap Start first" withdrawn: a Done tap opens "Not started yet").
+const VOID_03B = ['alert.dismiss', 'alert.dismissed', 'pass.more_lines', 'kds.start_first'];
 // 02b owns queue.* (the queue log, "Not sent"); the brief's 03c print-queue keys are print_queue.*.
 const key03b = (k: string) => (k.startsWith('queue.') ? 'print_' + k : k);
 

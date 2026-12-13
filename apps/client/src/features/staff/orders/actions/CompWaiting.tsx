@@ -8,6 +8,7 @@ import { money } from '../money';
 import { showOrderError } from '../view/LineActions';
 import { compReasonText } from './comp-reasons';
 import { pendingCompsOf } from './pending-comps';
+import { useRevealInSheet } from '../../shell/reveal';
 
 // 02b v1.0.11 §8 Table view (frame 02b-C03 CompWaiting; 01d AD-1; Q-11): the waiting card under a line with an open
 // comp request — "Waiting for approval — Rs 2,200 comp" (the hub's requested amount; no amount when the hub sent
@@ -26,6 +27,8 @@ export function CompWaiting({ line, onChanged }: CompWaitingProps) {
   const waiting = store.forLine(line);
   const [busy, setBusy] = useState(false);
   const alertId = waiting?.alert_id ?? null;
+  // ⚠️ 02a v1.1.33 DN-101 (QA25T-9): the waiting box shows in view, above the sheet's action bar
+  const box = useRevealInSheet<HTMLDivElement>(alertId, { onMount: false });
   useEffect(() => {
     store.setLoader(() => shell.api.query<{ requests?: unknown }>('/queries/my-requests'));
     // a card this device did not send (another device, after a reload): my-requests says whose it is
@@ -57,7 +60,7 @@ export function CompWaiting({ line, onChanged }: CompWaitingProps) {
     .filter((x) => x !== null)
     .join(' · ');
   return (
-    <div className="ol__ctrl" onClick={(e) => e.stopPropagation()}>
+    <div className="ol__ctrl" ref={box} onClick={(e) => e.stopPropagation()}>
       <div className="wcard c-brand" data-alert={waiting.alert_id}>
         <Ico name="clock" />
         <div>

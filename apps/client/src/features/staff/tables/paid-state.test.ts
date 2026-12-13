@@ -20,7 +20,7 @@ describe('[02a v1.1.20 DN-58] refunded', () => {
     const r = paidState({ state: 'NEEDS_CLEANING', food_pending: false, unserved_count: 0, refunded: true });
     expect(r).toEqual({ kind: 'paid', refunded: true });
     expect(paidWordKey(r!)).toBe('dn.st.refunded');
-    expect(paidWordKey({ kind: 'paid' })).toBe('dn.st.paid');
+    expect(paidWordKey({ kind: 'paid' })).toBe('dn.st.clean'); // ⚠️ 02a v1.1.33 DN-100 (QA25T-7): "To clean", was "Paid"
     expect(paidWordKey({ kind: 'coming', n: 1 })).toBe('dn.st.paid_n');
     expect(paidState({ state: 'ORDERED', refunded: true })).toBeNull();
   });

@@ -1,4 +1,6 @@
 import { summarizeView, type BillSummary } from '@pos/domain';
+import { t } from '../../i18n';
+import { fill } from '../../i18n/en';
 import type { Totals } from '../billing/contracts';
 import type { DeskMethod } from './keymap';
 import type { DeskBill, DeskRow, PaymentModeRow } from './data/types';
@@ -20,19 +22,37 @@ export interface RailGroups {
 /** ⚠️ 05 v1.0.62 QA9-15 (R9-15): the ONE "bills to pay" count — the rail's To pay chip and the Cash desk tab badge
  *  (02b SH-1) both: Waiting to pay + Waiting for a manager (the badge was one higher than the chip) */
 export function toPayCount(g: Pick<RailGroups, 'asked' | 'manager'> & Partial<Pick<RailGroups, 'yesterday'>>): number {
-  return g.asked.length + g.manager.length + (g.yesterday?.length ?? 0);
+  return toPayRows(g).length;
 }
+/** ⚠️ 05 v1.0.90 QA25-10: the To pay rows in the rail's order — the count, the rush list and the next-bill pick read these */
+export function toPayRows(g: Pick<RailGroups, 'asked' | 'manager'> & Partial<Pick<RailGroups, 'yesterday'>>): DeskRow[] {
+  return [...g.asked, ...g.manager, ...(g.yesterday ?? [])];
+}
+
+/**
+ * ⚠️ 05 v1.0.90 QA25-10 (lead ruling): a takeaway / parking token not paid whose food is still being made (not asked:
+ * no bag ready, no check bill) and not handed over — a pay-later token. It is in Waiting to pay, marked "Pay later ·
+ * being made" (the ONE test the rail's mark and the groups read).
+ */
+export const payLaterMaking = (r: Pick<DeskRow, 'order_type' | 'asked_at' | 'unpaid_handover'>): boolean => r.order_type !== 'dine_in' && r.asked_at === null && r.unpaid_handover !== true;
 
 export function groupRows(rows: readonly DeskRow[]): RailGroups {
   const manager = rows.filter((r) => r.has_open_request);
   const yesterday = rows.filter((r) => !r.has_open_request && r.from_earlier_day === true).sort((a, b) => a.opened_at - b.opened_at);
   const rest = rows.filter((r) => !r.has_open_request && r.from_earlier_day !== true);
   // ⚠️ 05 v1.0.81 QA21-3: an approved unpaid hand-over (the customer has the food and owes the money) leads Waiting to pay
-  const handed = (r: DeskRow) => (r.unpaid_handover === true ? 0 : 1);
-  const asked = rest.filter((r) => r.asked_at !== null).sort((a, b) => handed(a) - handed(b) || a.asked_at! - b.asked_at! || a.opened_at - b.opened_at);
-  const eating = rest.filter((r) => r.asked_at === null).sort((a, b) => a.opened_at - b.opened_at);
+  // ⚠️ 05 v1.0.90 QA25-10 (lead ruling): every unpaid takeaway is To pay — handed over first, then the ready ones (oldest
+  // asked first), then the pay-later tokens still being made (oldest placed first)
+  const rank = (r: DeskRow) => (r.unpaid_handover === true ? 0 : payLaterMaking(r) ? 2 : 1);
+  const asked = rest
+    .filter((r) => r.asked_at !== null || payLaterMaking(r))
+    .sort((a, b) => rank(a) - rank(b) || (a.asked_at ?? 0) - (b.asked_at ?? 0) || a.opened_at - b.opened_at);
+  const eating = rest.filter((r) => r.asked_at === null && !payLaterMaking(r)).sort((a, b) => a.opened_at - b.opened_at);
   return { asked, manager, eating, yesterday };
 }
+
+/** ⚠️ 05 v1.0.90 QA25-10: the rush layout's trigger — the asked bills only (a pay-later token being made never turns it on) */
+export const rushCount = (g: Pick<RailGroups, 'asked'>): number => g.asked.filter((r) => !payLaterMaking(r)).length;
 
 /**
  * ⚠️ 05 v1.0.58 QA6-20 (R6-20): the rail never reorders under the finger — a row keeps the sort facts (`asked_at`,
@@ -309,6 +329,27 @@ export function receiptLeft(s: DeskSplit | null, order_item_id: string): number 
   if (lines === undefined) return null;
   const l = lines.find((x) => x.order_item_id === order_item_id);
   return l === undefined ? 0 : Math.max(0, l.units - l.returned_units);
+}
+
+/**
+ * ⚠️ 05 v1.0.90 QA25-9: the ONE text of a bill line's returns (the desk's bill column), from the same rule as the struck
+ * line (`unitsLeft`): every unit / share back → "returned" (no count: a 1 × line split in two read "2 returned"); a line
+ * billed on several receipts (equal / amount split) with some shares back → "{n} of {m} shares returned"; else the units
+ * back, never more than the line's units → "{n} returned". Null when nothing came back.
+ */
+export function returnedText(receipts: readonly DeskSplit[], parts: ReadonlyArray<{ order_item_id: string; units: number; returned_units?: number | null }>): string | null {
+  if (!parts.some((x) => (x.returned_units ?? 0) > 0)) return null;
+  if (parts.every((x) => unitsLeft(receipts, x) === 0)) return t('billing.desk.returned_all');
+  let shares = 0;
+  let sharesBack = 0;
+  for (const x of parts) {
+    const on = receipts.filter((s) => (s.invoice?.lines ?? []).some((y) => y.order_item_id === x.order_item_id));
+    if (on.length < 2) continue;
+    shares += on.length;
+    sharesBack += on.filter((s) => (receiptLeft(s, x.order_item_id) ?? 0) === 0).length;
+  }
+  if (shares > 0) return fill(t('billing.desk.returned_shares'), { n: String(sharesBack), m: String(shares) });
+  return fill(t('billing.desk.returned_units'), { n: String(parts.reduce((a, x) => a + Math.min(x.units, x.returned_units ?? 0), 0)) });
 }
 
 /** Units of a line returned from a receipt (0 when the hub names no receipt lines). */

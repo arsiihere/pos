@@ -111,6 +111,8 @@ export function createKdsApi(o: StationApiOptions): KdsStationApi {
 export type CompletionMode = 'two_tap' | 'single_tap' | 'auto_done' | null;
 
 export type RowButton = 'start' | 'done' | 'undo' | null;
+/** a row's tap; ⚠️ 03b v1.0.43 KQ25-7: `start_done` = "Start and mark done" on a line not started */
+export type RowAction = 'start' | 'done' | 'undo' | 'start_done';
 
 /**
  * The one action a card shows (handoff PROMPT: "Start, then Done, then Undo m:ss"). From-stock lines and single-tap /
@@ -132,10 +134,34 @@ export function undoLeft(row: KdsRow, nowMs: number): number {
 
 export type RowMessage =
   | { kind: 'confirm'; elapsed_ms: number; cook_ms: number }
-  | { kind: 'start_first' }
+  /** ⚠️ 03b v1.0.43 KQ25-7: Done on a line not started → "Not started yet · Start and mark done / Cancel" (was "Tap Start first") */
+  | { kind: 'not_started'; fired: boolean }
   | { kind: 'line'; key: 'kds.gone' | 'kds.handed_over' | 'kds.undo_closed' | 'kds.not_this_station' | 'kds.not_saved'; tone: 'danger' | 'mute' }
   | { kind: 'changed'; stage: 'served' | 'removed' }
   | { kind: 'code'; code: string };
+
+/**
+ * ⚠️ 03b v1.0.43 KQ25-7 (QA25-7): THE rule for a Done the hub refused because the line is not started
+ * (`409 ITEM_WRONG_STAGE { stage: 'added' }`, fired or not): the screen asks "Not started yet · Start and mark done /
+ * Cancel" — never "Start now?" from a Done tap, never a silent no-op. `fired: false` = the line has not fired yet: its
+ * Start is the early Start (KQ18-4: fires it with its ticket). Used by the KDS row, the Pass takeover row and the Pass line.
+ */
+export function notStartedOf(error: HubError): { kind: 'not_started'; fired: boolean } | null {
+  if (error.kind !== 'api' || error.code !== 'ITEM_WRONG_STAGE' || error.details['stage'] !== 'added') return null;
+  return { kind: 'not_started', fired: error.details['fired'] !== false };
+}
+
+/**
+ * ⚠️ 03b v1.0.43 KQ25-7: a Done on this line needs a Start first — the hub's DoneItem rule (§3.2: a line not started is
+ * done only when fired and from stock or at an `auto_done` station), read on the screen so the tap asks "Not started yet"
+ * at once (and never "Not printed yet" first: its Start prints its ticket). `fired_at` absent (an older hub) = fired;
+ * `mode` null (not known) = not auto_done.
+ */
+export function doneNeedsStart(line: { stage: string; from_stock: boolean; fired_at?: number | null }, mode: CompletionMode): boolean {
+  if (line.stage !== 'added') return false;
+  const fired = line.fired_at !== null;
+  return !(fired && (line.from_stock || mode === 'auto_done'));
+}
 
 /**
  * 03b §3.2, brief §3.1.9 table: a refused tap → the row's inline line, or null for nothing. `409 ITEM_WRONG_STAGE
@@ -160,7 +186,7 @@ export function messageFor(action: 'start' | 'done' | 'undo', error: HubError): 
     case 'ITEM_WRONG_STAGE':
       if (stage === 'done' && action === 'done') return null;
       if (stage === 'cooking' && action === 'start') return null;
-      if (stage === 'added' && action === 'done') return { kind: 'start_first' };
+      if (stage === 'added' && action === 'done') return notStartedOf(error);
       if (stage === 'handed_over') return { kind: 'line', key: 'kds.handed_over', tone: 'mute' };
       if (stage === 'out_of_engine') return { kind: 'line', key: 'kds.gone', tone: 'danger' };
       if (stage === 'served') return { kind: 'changed', stage: 'served' };
@@ -225,9 +251,13 @@ export function useKdsActions(api: KdsApi, timers: ActionTimers, onLoad: (r: Loa
   const set = useCallback(
     (id: string, next: Partial<RowState>) => {
       setRows((m) => new Map(m).set(id, { ...(m.get(id) ?? IDLE), ...next }));
+      // ⚠️ KQ25-7: "Not started yet" is a dialog — it stays until answered (Cancel or Start and mark done)
       if (next.msg !== undefined && next.msg !== null) {
         const old = clears.current.get(id);
         if (old !== undefined) timers.clearTimeout(old);
+        clears.current.delete(id);
+      }
+      if (next.msg !== undefined && next.msg !== null && next.msg.kind !== 'not_started') {
         clears.current.set(
           id,
           timers.setTimeout(
@@ -251,8 +281,8 @@ export function useKdsActions(api: KdsApi, timers: ActionTimers, onLoad: (r: Loa
    * an answer names more than its own part.
    */
   const run = useCallback(
-    async (id: string, ids: readonly string[], action: 'start' | 'done' | 'undo', confirm: boolean): Promise<void> => {
-      set(id, { busy: action, msg: null });
+    async (id: string, ids: readonly string[], action: RowAction, confirm: boolean, fired = true): Promise<void> => {
+      set(id, { busy: action === 'start_done' ? 'done' : action, msg: null });
       let msg: RowMessage | null = null;
       let load: LoadResult | null = null;
       // ⚠️ 03b v1.0.22 §3.2 P4-2 (QA-R4): the load notice only when the answer names a line of another card (row)
@@ -271,7 +301,20 @@ export function useKdsActions(api: KdsApi, timers: ActionTimers, onLoad: (r: Loa
       for (const part of ids) {
         // ⚠️ KQ13-4: one part not saved (no answer, twice) — the link is down: the rest of a grouped row is not tried now
         if (msg?.kind === 'line' && msg.key === 'kds.not_saved') break;
-        if (action === 'start') {
+        if (action === 'start_done') {
+          // ⚠️ 03b v1.0.43 KQ25-7: "Start and mark done" — Start (the early Start of a line not fired yet), then Done with
+          // its confirm (the cook said it is done); a part another screen started meanwhile is simply marked done
+          const st = await twice(() => api.startItem(fired ? { order_item_id: part } : { order_item_id: part, early: true }));
+          const startedElsewhere = !st.ok && st.error.kind === 'api' && st.error.code === 'ITEM_WRONG_STAGE' && st.error.details['stage'] === 'cooking';
+          if (!st.ok && !startedElsewhere) {
+            msg ??= messageFor('start', st.error);
+            continue;
+          }
+          if (st.ok) named('started', part, st.data.started);
+          const r = await twice(() => api.doneItem({ order_item_id: part, confirm: true }));
+          if (r.ok) named('done', part, r.data.done);
+          else msg ??= messageFor('done', r.error);
+        } else if (action === 'start') {
           const r = await twice(() => api.startItem({ order_item_id: part }));
           if (r.ok) named('started', part, r.data.started);
           else msg ??= messageFor('start', r.error);
@@ -302,7 +345,7 @@ export function useKdsActions(api: KdsApi, timers: ActionTimers, onLoad: (r: Loa
 
   /** one command per row at a time: a second tap before the reply sends nothing (a ref, independent of renders) */
   const tap = useCallback(
-    async (row: KdsRow, action: 'start' | 'done' | 'undo', confirm = false) => {
+    async (row: KdsRow, action: RowAction, confirm = false, fired = true) => {
       const id = row.order_item_id;
       if (inFlight.current.has(id)) {
         // ⚠️ 03b v1.0.26 KQ2-3 (QA2 D2-28): the first tap on a shown "Done already?" is never lost — one landing while
@@ -318,7 +361,7 @@ export function useKdsActions(api: KdsApi, timers: ActionTimers, onLoad: (r: Loa
       inFlight.current.add(id);
       if (action === 'done' && !confirm) doneAt.current.set(id, now());
       try {
-        await run(id, sendOrder(row, action), action, confirm);
+        await run(id, sendOrder(row, action === 'start_done' ? 'start' : action), action, confirm, fired);
       } finally {
         inFlight.current.delete(id);
         doneAt.current.delete(id);
@@ -332,5 +375,8 @@ export function useKdsActions(api: KdsApi, timers: ActionTimers, onLoad: (r: Loa
   const tapRef = useRef(tap);
   tapRef.current = tap;
 
-  return { stateOf: (id: string): RowState => rows.get(id) ?? IDLE, tap };
+  /** ⚠️ KQ25-7: Cancel on "Not started yet" — the row as it was */
+  const dismiss = useCallback((id: string) => set(id, { msg: null }), [set]);
+
+  return { stateOf: (id: string): RowState => rows.get(id) ?? IDLE, tap, dismiss };
 }

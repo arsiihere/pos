@@ -249,7 +249,8 @@ const TABLET: DeviceProfileInput['screens'] = ['dine_in', 'takeaway', 'parking',
 const KIOSK: DeviceProfileInput['screens'] = ['dine_in', 'takeaway', 'parking', 'cashier', 'manager'];
 const PHONE: DeviceProfileInput['screens'] = ['dine_in', 'takeaway', 'parking', 'manager'];
 
-export async function bootDineHub(): Promise<DineHub> {
+/** `o.menu`: a spec's own change to the kit menu (⚠️ 02b v1.0.62 DN-B83: the layout gate's required choice and longer category row) */
+export async function bootDineHub(o: { menu?: (m: BranchConfig) => BranchConfig } = {}): Promise<DineHub> {
   registerFiscalAdapter(noneAdapter);
   const port = await freePort();
   const hub = await createTestHub({ config: { advertised_host: '127.0.0.1', http_port: port } });
@@ -259,7 +260,7 @@ export async function bootDineHub(): Promise<DineHub> {
   const { now_ms, utc_offset_ms } = hubTime(hub.clock);
   hub.clock.advance(businessDayLatestMs(now_ms + before, 0, BUSINESS_DAY_END_LOCAL_MS_DEFAULT, utc_offset_ms) - before - now_ms);
   await seedDirectory(hub, await dineDirectory());
-  openDay(hub, { menu: dineMenu() });
+  openDay(hub, { menu: o.menu === undefined ? dineMenu() : o.menu(dineMenu()) });
   const branch_id = hub.deps.config.provisioned!.branch_id;
   const hubEvent = (event_type: string, payload: Record<string, unknown>) => {
     hub.clock.advance(1_000);

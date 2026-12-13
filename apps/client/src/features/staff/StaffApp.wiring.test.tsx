@@ -266,6 +266,7 @@ describe('[02 wiring] queue', () => {
       setWakeLock: async () => {},
       checkForUpdate: async () => null,
       onState: () => () => {},
+      onBack: () => () => {},
     };
     let revoked = false;
     const h = hub({ submit: () => (revoked ? reply(403, { error: { code: 'DEVICE_REVOKED', message: 'revoked', details: {} } }) : 'down') });

@@ -1748,6 +1748,7 @@ export const en = {
   'alerts.answer': 'Answer',
   'alerts.open': 'Open',
   'alerts.more_new': '{n} more new',
+  'alerts.stack_waiting': '+{n} waiting',
   // ⚠️ 02b v1.0.33 QR3-5 (QA-R3): how late a Running late banner is
   'alerts.slip_late': 'about {n} min late',
   'alerts.open_inbox': 'Open inbox',
@@ -2314,6 +2315,7 @@ export const en = {
   'menu.here': '{n} here',
   'menu.here_kitchen': '0 here · kitchen',
   'cart.title': 'Order',
+  'cart.title_new_bill': 'New bill', // ⚠️ 02b v1.0.62 DN-B86 (QA25T-18)
   'cart.items': '{n} items',
   'cart.empty': 'Tap items to add them',
   'cart.from_counter': 'From the counter',
@@ -2395,6 +2397,9 @@ export const en = {
   'stage.served_closed': 'Served · closed',
   'stage.refunded': 'Refunded', // ⚠️ 02b v1.0.58 DN-B78 (QA22-1)
   'stage.not_tracked': 'Not tracked',
+  'stage.with_you': 'With you', // ⚠️ 02a v1.1.33 DN-103 (QA25T-16)
+  'stage.at_pass': 'Ready at the Pass', // ⚠️ 02a v1.1.33 DN-103
+  'stage.counter_ready': 'Counter ready', // ⚠️ 02a v1.1.33 DN-103
   'stage.counter_served': 'From the counter · Served',
   'stage.no_kitchen': 'No kitchen — serve when ready',
   'stage.weight_pending': 'Weight pending',
@@ -2605,6 +2610,7 @@ export const en = {
   'offline.bar_orders_one': 'Reconnecting… 1 order waiting to send',
   'offline.bar_reconnecting': 'Reconnecting…',
   'offline.bar_order_hint': 'Send still works — it waits here',
+  'offline.bar_free_hint': 'Seating a new table needs the hub · rounds on seated tables wait here', // ⚠️ 02b v1.0.62 DN-B84 (QA25T-5)
   // 02a §8 Handover waiting card / Table sheet, 02a-C02–C05 (23b)
   'handover.sent': 'Hand over sent {time}',
   'handover.waiting_answer_late': 'Waiting for an answer — {n} min · ask in person',
@@ -2792,6 +2798,7 @@ export const en = {
   'orders.table': 'Table',
   'orders.opens_table': 'opens the table',
   'orders.empty': 'No open orders',
+  'orders.held_row': '{table} · Held · not sent', // ⚠️ 02a v1.1.33 DN-102 (QA25T-10)
   'orders.load_failed': "Couldn't load the orders.",
   'orders.retry': 'Try again',
   'kiosk.tables': 'Tables',
@@ -2825,7 +2832,9 @@ export const en = {
   'kds.done_early': 'Done already? {elapsed} of {cook} — tap again', // kept for the 03b brief §6 key list; no longer shown
   'kds.done_again': 'Done already? Tap again',
   'kds.done_early_time': '{elapsed} / {cook}',
-  'kds.start_first': 'Tap Start first',
+  'kds.not_started.title': 'Not started yet', // ⚠️ 03b v1.0.43 KQ25-7 (QA25-7; was kds.start_first "Tap Start first")
+  'kds.not_started.body': 'It is marked started and done now.', // ⚠️ 03b v1.0.43 KQ25-7
+  'kds.not_started.ok': 'Start and mark done', // ⚠️ 03b v1.0.43 KQ25-7
   'kds.tap_done': "Tap Done when ready — it won't finish by itself",
   'kds.undo_closed': 'Too late to undo',
   'kds.handed_over': "Already handed over — can't undo",
@@ -4617,8 +4626,13 @@ export const en = {
   'native.health.socket_up': 'Connected',
   'native.health.socket_connecting': 'Connecting…',
   'native.health.socket_down': 'Down',
-  'native.health.last_frame': 'Last message from the hub',
-  'native.health.last_frame_ago': '{s} s ago',
+  'native.health.last_frame': 'Last alert from the hub',
+  'native.health.last_frame_none': 'None yet',
+  'native.health.age_under_min': 'Under 1 min ago',
+  'native.health.age_min': '{n} min ago',
+  'native.health.age_h': '{h} h {n} min ago',
+  'native.health.silent_on': 'On (silent)',
+  'native.health.off': 'Off',
   'native.health.notifications': 'Notifications allowed',
   'native.health.channel': 'Alert sound {name}',
   'native.health.replaced': 'Alert connection taken over',
@@ -4989,6 +5003,9 @@ export const en = {
   // ---- end L-CLIENT-6b ----
   // ---- 05 v1.0.45 DESK-UI round 2 (DU-37) ----
   'billing.desk.returned_units': '{n} returned',
+  'billing.desk.returned_all': 'returned', // ⚠️ 05 v1.0.90 QA25-9: every unit / share came back — no count
+  'billing.desk.returned_shares': '{n} of {m} shares returned', // ⚠️ 05 v1.0.90 QA25-9: a line billed on several receipts
+  'billing.desk.pay_later_making': 'Pay later · being made', // ⚠️ 05 v1.0.90 QA25-10: an unpaid takeaway whose food is not ready
   // ---- 05 v1.0.47 DESK QA round 1 (QA-20 – QA-29, lane-05/qa1-client-desk) ----
   'billing.desk.take_wallets': 'Wallets · my shift',
   'billing.desk.take_to_verify': '{amount} to verify ({n})',
@@ -5359,6 +5376,7 @@ export const en = {
   'dn.t.items': '{n} items',
   'dn.t.food': 'Food',
   'dn.t.held': 'Held',
+  'dn.t.held_n': '{n} held', // ⚠️ 02a v1.1.33 DN-102 (QA25T-10)
   'dn.t.naan_wait': 'Naan waiting',
   'dn.ny.ready': 'Food ready · {n} dishes',
   'dn.ny.ready_sub': 'At the pass',
@@ -5408,6 +5426,7 @@ export const en = {
   'dn.sl.serve': 'Serve',
   'dn.sl.serve_n': '{n} ready',
   'dn.sl.serve_none': 'nothing ready',
+  'dn.sl.serve_pass': '{n} at the Pass', // ⚠️ 02a v1.1.33 DN-101 (QA25T-8)
   'dn.sl.bill': 'Bill',
   'dn.sl.bill_sub': 'ask · no print',
   'dn.sl.bill_asked': 'asked · {n} min',
@@ -5432,6 +5451,7 @@ export const en = {
   'dn.prom.ready': '{n} dishes',
   // ⚠️ 02a v1.1.31 DN-94 (QA23-1 / QA23-9): the box's other places, each with its own dishes
   'dn.rd.refunded_n': '{n} refunded', // ⚠️ 02a v1.1.31 DN-95 (QA23-9): a round header's refunded dishes
+  'dn.n.dishes': '{n} dishes', // ⚠️ 02a v1.1.33 DN-104 (QA25T-21): THE dish unit of the waiter's screens
   // ⚠️ 02a v1.1.31 DN-96 (QA23-1 with QA16-2): the dishes still at the Pass, each served on purpose
   'dn.prom.at_pass_k': 'Ready at the Pass',
   'dn.prom.dish': '{n} × {name}',
@@ -5484,6 +5504,7 @@ export const en = {
   'dn.held.send_now': 'Send now',
   'dn.lk.t': '{name} is taking an order here',
   'dn.lk.s': 'You can look, serve and ask for the bill.',
+  'dn.ap.comp': 'Comp waiting · {units} {item}',
   'dn.ap.t': 'Void waiting · {units} {item}',
   'dn.ap.s': 'Asked by {name} · a manager answers on their own phone.',
   'dn.ap.take_back': 'Take back',

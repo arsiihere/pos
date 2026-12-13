@@ -133,9 +133,11 @@ for (const which of ['Counter 1', 'Counter 2'] as const) {
       // a token waiting to pay: its check bill printed (a key bill is "asked" from its check bill, DB-13)
       const { order_id, token } = await payLater(c1.page, lang, run.items.main.name);
       const api = await apiSession(request, 'S_OWNER');
+      let printedBody = '';
       try {
         const printed = await api.command('PrintCheckBill', { bill_ref: { order_id } });
         expect(printed.status, JSON.stringify(printed.body.error)).toBe(200);
+        printedBody = JSON.stringify(printed.body);
       } finally {
         await api.close();
       }
@@ -148,6 +150,24 @@ for (const which of ['Counter 1', 'Counter 2'] as const) {
       // its row on the rail, then the "waiting to pay" chip counting it — not a count reached from whatever else is open
       const mine = deskRow(page, token);
       await expect(mine, `the bill #${token} waits to pay (listed on the rail)`).toBeVisible({ timeout: 15_000 });
+      // ⚠️ 05 v1.0.90 QA25-10 (lead ruling): To pay also lists a pay-later token still being made ("Pay later · being made")
+      // and the chip counts it — listed / counted no longer means asked. Its check bill asks it: wait for that (CI's
+      // first read listed #184 still being made, the rail's top was then the oldest being-made token and moved on the
+      // next read once #184 was asked)
+      try {
+        await expect(mine, `the bill #${token} is asked by its check bill (no longer "Pay later · being made")`).not.toContainText('Pay later · being made', { timeout: 15_000 });
+      } catch (e) {
+        // diagnostics only (integ/qa25 CI, kiosk 5/6): what the hub itself lists for this order, never asserted
+        const diag = await apiSession(request, 'S_OWNER');
+        try {
+          const open = await diag.query<{ bills?: Array<Record<string, unknown>> }>('open-bills');
+          const rows = (open.bills ?? []).filter((b) => b['order_id'] === order_id || String(b['identifier'] ?? '').includes(token));
+          console.log(`[QA17-2 diag] ${which}: order ${order_id} #${token} print=${printedBody} hub rows=${JSON.stringify(rows)}`);
+        } finally {
+          await diag.close();
+        }
+        throw e;
+      }
       // eslint-disable-next-line no-restricted-syntax -- diagnostics only, never asserted
       console.log(`[QA17-2] ${which}: #${token} listed ${Date.now() - deskAt} ms after the desk opened (${await page.locator('.dk-rail .dk-row').count()} rows)`);
       const chip = page.locator('.dk-seg button:first-child .tk-chip').first();

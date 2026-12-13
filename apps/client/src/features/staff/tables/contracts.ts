@@ -294,6 +294,10 @@ export interface OrdersPartProps {
   onOrders?: (orders: SeatingOrder[]) => void;
   /** ⚠️ 02a v1.1.15 DN-22: the U3 sheet draws the bill-so-far line itself (the part's header total is left out) */
   u3?: boolean;
+  /** ⚠️ 02a v1.1.33 DN-102 (QA25T-15): the sheet's "Serve · n ready" slot opens Mark served on the seating's lines
+   * (the same candidates and pre-ticks as a line's Mark served); onServeClose when it closes */
+  serveOpen?: boolean;
+  onServeClose?: () => void;
 }
 
 /** 04 v1.0.5 §8 Cancel table (row S-1): one live round of the seating, as the orders part read it (02b seating-orders). */

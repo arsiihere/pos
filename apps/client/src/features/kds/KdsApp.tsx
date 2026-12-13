@@ -577,7 +577,7 @@ function Live({
             }
             {...(load === null ? {} : { highlight: load.ids })}
             actionsFor={(row) => (
-              <RowActions row={row} mode={mode} nowMs={nowMs} clock={() => clock.current.nowMs()} up={up} state={actions.stateOf(row.order_item_id)} onTap={(a, confirm) => void actions.tap(row, a, confirm)} />
+              <RowActions row={row} mode={mode} nowMs={nowMs} clock={() => clock.current.nowMs()} up={up} state={actions.stateOf(row.order_item_id)} onTap={(a, confirm, fired) => void actions.tap(row, a, confirm, fired)} onDismiss={() => actions.dismiss(row.order_item_id)} />
             )}
             messageFor={(row) => <InlineError msg={actions.stateOf(row.order_item_id).msg} />}
             nextFooter={<GiveMeMore api={api} stationId={session.station_id} up={up} timers={timers} />}

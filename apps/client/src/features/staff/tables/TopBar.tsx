@@ -113,7 +113,10 @@ export function TopBar(p: TopBarProps) {
           <div className="end">
             {p.requests !== null && <IconButton icon="shield" label={t('alerts.nav.requests')} count={p.requests} onClick={() => p.onNavigate('/requests')} />}
             <IconButton icon="tray" label={t('alerts.nav.inbox')} count={p.inbox} onClick={() => p.onNavigate('/inbox')} />
-            <span className="av av--me av--48">{initial(p.person.name)}</span>
+            {/* ⚠️ 02b v1.0.62 DN-B86 (QA25T-14): the avatar is a real button — it opens Me (the person, the language, sign out) */}
+            <button type="button" className="av av--me av--48 ph-me" aria-label={`${t('tabs.me')} · ${p.person.name}`} onClick={() => p.onNavigate('/me')}>
+              {initial(p.person.name)}
+            </button>
           </div>
         )}
       </header>
@@ -128,16 +131,17 @@ export function TopBar(p: TopBarProps) {
       <header className="top">
         {/* ⚠️ 02b-TK L-CLIENT-6b item 4: Back before the context slot while the token view is open */}
         {p.context?.back === true && (
-          <button type="button" className="tk-back" onClick={() => window.dispatchEvent(new Event(TK_BACK_EVENT))}>
+          <button type="button" className="tk-back" aria-label={t('shell.back')} onClick={() => window.dispatchEvent(new Event(TK_BACK_EVENT))}>
             <Ico name="back" />
-            {t('shell.back')}
+            <span className="tk-back__l">{t('shell.back')}</span>
           </button>
         )}
         {/* ⚠️ 02a v1.1.14 §8 (DN-7): the dine-in order screen's "‹ Floor" (the leave guard asks first) */}
         {p.context?.back_to !== undefined && (
-          <button type="button" className="tk-back" onClick={() => p.onNavigate(p.context!.back_to!.route)}>
+          <button type="button" className="tk-back" aria-label={p.context.back_to.label} onClick={() => p.onNavigate(p.context!.back_to!.route)}>
             <Ico name="back" />
-            {p.context.back_to.label}
+            {/* ⚠️ 02b v1.0.62 DN-B84 (QA25T-11): on a narrow header the label hides (the arrow stays, the name is its label) */}
+            <span className="tk-back__l">{p.context.back_to.label}</span>
           </button>
         )}
         {p.context != null ? (

@@ -210,6 +210,8 @@ export type SlotSub =
   /** ⚠️ 02a v1.1.18 DN-48: the Clean slot; `n` = dishes not served yet (DN-47's "N coming") */
   | { kind: 'clean'; n: number }
   | { kind: 'serve'; n: number }
+  /** ⚠️ 02a v1.1.33 DN-101 (QA25T-8): nothing with the waiter, dishes done at the Pass — "{n} at the Pass" */
+  | { kind: 'serve_pass'; n: number }
   | { kind: 'serve_none' }
   | { kind: 'bill' }
   | { kind: 'bill_asked'; minutes: number }
@@ -234,6 +236,8 @@ export interface SlotsInput {
   model: SheetModel;
   /** Σ dishes "Served all" would send */
   ready: number;
+  /** ⚠️ 02a v1.1.33 DN-101: Σ dishes done at the Pass, not handed over (`serveGroups().at_pass.dishes`) */
+  atPass?: number;
   /** the person may mark served (`mark-served`, any scope; the hub checks the scope) */
   canServe: boolean;
   /** the seating's ask: the tile's bill_requested_at */
@@ -247,9 +251,20 @@ export interface SlotsInput {
   paid?: PaidState | null;
 }
 
+/**
+ * ⚠️ 02a v1.1.33 DN-101 (QA25T-8): THE Serve slot — it counts what the box counts (the same `serveGroups` call): the
+ * dishes with the waiter or at the counter → "{n} ready" (Mark served); else dishes done at the Pass → "{n} at the
+ * Pass" (a tap shows the box's "Ready at the Pass" rows, each with its own "Served (I took it)"); else "nothing ready".
+ */
+export function serveSlot(groups: { serve: { dishes: number }; at_pass: { dishes: number } }, canServe: boolean): { off: boolean; sub: SlotSub } {
+  if (groups.serve.dishes > 0) return { off: !canServe, sub: { kind: 'serve', n: groups.serve.dishes } };
+  if (groups.at_pass.dishes > 0) return { off: !canServe, sub: { kind: 'serve_pass', n: groups.at_pass.dishes } };
+  return { off: true, sub: { kind: 'serve_none' } };
+}
+
 /** #113: the four slots, always Add · Serve · Bill · More. More holds every other sheet action (unchanged list). */
-export function slotsOf({ model, ready, canServe, askedAt, asking = false, now, billQueued = false, paid = null }: SlotsInput): { slots: [Slot, Slot, Slot, Slot]; more: SheetAction[] } {
-  const serve: Slot = { id: 'serve', off: !canServe || ready === 0, sub: ready > 0 ? { kind: 'serve', n: ready } : { kind: 'serve_none' }, action: null };
+export function slotsOf({ model, ready, atPass = 0, canServe, askedAt, asking = false, now, billQueued = false, paid = null }: SlotsInput): { slots: [Slot, Slot, Slot, Slot]; more: SheetAction[] } {
+  const serve: Slot = { id: 'serve', ...serveSlot({ serve: { dishes: ready }, at_pass: { dishes: atPass } }, canServe), action: null };
   if (paid !== null) {
     // ⚠️ 02a v1.1.18 DN-48 (QA12-1): the same frame after Paid — nothing jumps under a tap (DN-46's cause)
     const nb = model.acts.find((a) => a.id === 'new_bill') ?? null;
