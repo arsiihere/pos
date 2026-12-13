@@ -135,3 +135,10 @@ describe('[Q07 MINOR badge spacing] a badge never touches its icon or the name b
     expect(rule('.ov-shift__h')).toMatch(/gap:\s*var\(--space-2\)/);
   });
 });
+
+describe('[Q07-13] a kind with nothing: its label gets the row, never the 40 px tile column', () => {
+  it('.ov-kind.is-zero is a two-column row (label | "None")', () => {
+    const zero = /\.ov-kind\.is-zero\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(zero).toMatch(/grid-template-columns:\s*minmax\(0, 1fr\) auto/);
+  });
+});

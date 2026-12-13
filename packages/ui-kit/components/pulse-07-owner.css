@@ -224,7 +224,7 @@
 .ov-kinds > li:first-child > .ov-kind, .ov-kinds > .ov-kind:first-child { border-block-start: 0; }
 .ov-kind__t { font: 700 16px/21px var(--ov-font); }
 .ov-kind__v { text-align: end; font: 800 17px/22px var(--ov-font); }
-.ov-kind.is-zero { color: var(--ov-muted); cursor: default; }
+.ov-kind.is-zero { grid-template-columns: minmax(0, 1fr) auto; color: var(--ov-muted); cursor: default; } /* Q07-13: two cells, no tile */
 .ov-people { display: flex; flex-direction: column; gap: var(--space-2); }
 .ov-evr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-1) var(--space-3); padding: var(--space-3) 0; border-block-start: 1px solid var(--ov-line); font: 500 14px/20px var(--ov-font); }
 .ov-evr__h { display: contents; }
