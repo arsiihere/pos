@@ -173,12 +173,14 @@ function BranchCard({ card, name, onOpen }: { card: OwnerBranchCard; name: strin
           </span>
         </>
       )}
-      <span className="ov-bcard__f">
-        <span>
-          {t('owner_view.kpi.leakage')} {card.leak_total_minor === null ? '—' : <Amt minor={card.leak_total_minor} />}
+      {card.business_day_id !== null && (
+        <span className="ov-bcard__f">
+          <span>
+            {t('owner_view.kpi.leakage')} {card.leak_total_minor === null ? '—' : <Amt minor={card.leak_total_minor} />}
+          </span>
+          <span>{card.rules_n === 0 ? t('owner_view.line.eye_0') : fill(t('owner_view.all.things'), { n: String(card.rules_n) })}</span>
         </span>
-        <span>{card.rules_n === 0 ? t('owner_view.line.eye_0') : fill(t('owner_view.all.things'), { n: String(card.rules_n) })}</span>
-      </span>
+      )}
     </button>
   );
 }

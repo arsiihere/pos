@@ -148,9 +148,13 @@ describe('owner view — no data yet, and a range still building', () => {
     expect(q('[data-state="no-data"]')?.textContent).toContain('No data from this branch yet');
     expect(q('[data-state="error"]')).toBeNull();
     expect(m.text()).not.toContain('Try again');
+    // Q07-19: the freshness line says so, with no time
+    expect(q('[data-fresh]')?.dataset['fresh']).toBe('not-synced');
+    expect(q('[data-fresh]')?.textContent).toBe('Not synced yet');
     for (const tab of ['sales', 'leakage']) {
       m.click(q(`[data-tab="${tab}"]`));
       await flush();
+      expect(q('[data-fresh]')?.textContent, tab).toBe('Not synced yet');
       expect(q('[data-state="no-data"]'), tab).not.toBeNull();
       expect(q('[data-state="error"]'), tab).toBeNull();
     }
@@ -1089,5 +1093,17 @@ describe('[Q07-20, Q07-50, v0.9.4 §8] the Yesterday card: its own weekday, its 
     m = mount();
     await show(fixtureApi({ home: () => Promise.resolve(homeOf({ yesterday: { ...base, usual_minor: null, baseline: { weekday: 4, dates: ['2026-12-03'], n: 1 } } })) }).api);
     expect(q('[data-card="yesterday"] .ov-yday__cmp')?.textContent).toContain('Not enough history yet');
+  });
+});
+
+describe('[Q07-19] All branches: a card with no session on the date says only that (no leakage, no "all clear")', () => {
+  it('business_day_id null → "No day open on this date"; no eye count, no leakage', async () => {
+    const card = { ...BRANCHES.cards[0]!, business_day_id: null, open: false, sales_minor: null, leak_total_minor: null, rules_n: 0, as_of: null, utc_offset_ms: null };
+    m.render(<AllBranches load={() => Promise.resolve({ ok: true, data: { ...BRANCHES, cards: [card] } })} branchName={(id) => id} onOpen={() => {}} />);
+    await flush();
+    const el = q('[data-branch="B1"]')!;
+    expect(el.textContent).toContain('No day open on this date');
+    expect(el.textContent).not.toContain('all clear');
+    expect(el.querySelector('.ov-bcard__f')).toBeNull();
   });
 });

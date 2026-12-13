@@ -6057,6 +6057,7 @@ export const en = {
   'owner_view.leak_open': 'Open {kind}',
   'owner_view.all.open': 'Open {b}',
   'owner_view.tax_total': 'Total tax',
+  'owner_view.not_synced': 'Not synced yet',
   'owner_view.no_data': 'No data from this branch yet',
   'owner_view.no_data_body': 'Figures show here once the branch’s hub sends its first day.',
   'owner_view.all.no_day': 'No day open on this date',

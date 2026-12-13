@@ -298,3 +298,4 @@ native review as the table above. Money, times, names and day-report numbers sta
 | `owner_view.all.not_live_since` | Not live · since {t} | لائیو نہیں · {t} سے |
 | `owner_view.no_usual_session` | No usual for one session of a two-session date | دو سیشن والی تاریخ کے ایک سیشن کا کوئی معمول نہیں |
 | `owner_view.no_usual_session_s` | no usual for one session of a two-session date | دو سیشن والی تاریخ کے ایک سیشن کا کوئی معمول نہیں |
+| `owner_view.not_synced` | Not synced yet | ابھی ہم آہنگ نہیں ہوا |

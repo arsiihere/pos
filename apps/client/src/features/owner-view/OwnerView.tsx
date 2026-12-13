@@ -201,7 +201,12 @@ export function OwnerView({
           <span>{rangeTab && effectiveRange !== null ? rangeLabel(effectiveRange, today, days) : sessionLabel(view, days, dayId, today)}</span>
         </button>
       </header>
-      {rangeTab ? (
+      {home.status === 'error' && home.error.kind === 'no_data' ? (
+        // Q07-19: a branch whose hub has sent nothing yet: no time to show
+        <div className="ov-fresh ov-fresh--stale" data-fresh="not-synced">
+          <span>{t('owner_view.not_synced')}</span>
+        </div>
+      ) : rangeTab ? (
         effectiveRange !== null && <RangeFreshness range={effectiveRange} today={today} days={days} head={head} />
       ) : (
         <Freshness view={view} stale={stale} />
