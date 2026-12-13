@@ -32,7 +32,7 @@ import { glowOnArrival } from '../alerts/deeplink-tap';
 import { identifierText } from '../kds/station/Identifier';
 import { matchStaffRoute } from '../staff/shell/routes';
 import { passOpenedText } from './pass-place';
-import { stripRoom, useBannerStrip } from './banner-strip';
+import { useBannerBand } from './banner-strip';
 import { PASS_FILTERS, ordersFor, orderTypeOf, readPassFilter, typeCounts, writePassFilter, type PassFilter } from './order-filter';
 import { createTakeawayPromises } from './takeaway-promises';
 import { counterTimeOf } from '../staff/orders/takeaway/queue-model';
@@ -371,11 +371,12 @@ export function PassScreen() {
   const tkSlots = useStableSlots(`${gridId}/takeovers`); // ⚠️ 03b v1.0.40 KQ23-15 (6): the takeover sections' places
   const [, gridsChanged] = useReducer((n: number) => n + 1, 0);
   useEffect(() => onGridsChanged(gridsChanged), []);
-  // ⚠️ 03b v1.0.43 KQ25-4 (QA25-4): the banners' own strip above the dock; the card height is computed without it
+  // ⚠️ 03b v1.0.43 KQ25-4 (QA25-4): the banners' own strip above the dock; ~~the card height is computed without it~~
+  // ⚠️ 03b v1.0.44 KQ26-2 (QA26-2 MAJOR): the band is ALWAYS reserved (empty when nothing shows), so the cards' area never
+  // changes height during service and the card height is that area's
   const stripRef = useRef<HTMLDivElement>(null);
-  const dockRef = useRef<HTMLDivElement>(null);
-  useBannerStrip(stripRef, dockRef, snap.view !== null);
-  const gridRef = useFixedGrid(shell.portrait ? PASS_GRID.portrait : PASS_GRID.landscape, (grid) => grid.parentElement ?? grid, () => stripRoom(stripRef.current));
+  useBannerBand(stripRef, snap.view !== null);
+  const gridRef = useFixedGrid(shell.portrait ? PASS_GRID.portrait : PASS_GRID.landscape, (grid) => grid.parentElement ?? grid);
   const view = snap.view;
   // ⚠️ 03b v1.0.16 §6.16 (R3-M-1), D7: point_view_refresh { view: null } — this tablet's point was retired
   if (view === null) return snap.retired ? <PointRetired /> : <Loading />;
@@ -822,8 +823,9 @@ export function PassScreen() {
           covers a card: Offline, the read-only / archived lines, the Refunded notice, the "handed to customer · Undo" bar,
           and Tidy (lays the grid out now; enabled while something waits) */}
       {/* ⚠️ 03b v1.0.43 KQ25-4: the alert stack, the warning row and the toast sit here (banner-strip.ts), never over a card */}
-      <div className="pbanners" ref={stripRef} data-banner-strip="" aria-hidden="true" hidden />
-      <div className="pdock" data-dock="" ref={dockRef}>
+      {/* ⚠️ 03b v1.0.44 KQ26-2: always drawn, one fixed row (banner-strip.ts BAND_H): what shows in it never resizes the cards' area */}
+      <div className="pbanners" ref={stripRef} data-banner-strip="" aria-hidden="true" />
+      <div className="pdock" data-dock="">
         <div className="pdock__items">
           {!up && <Offline />}
           {archived ? <PointArchived /> : !allowed && <ReadOnly />}

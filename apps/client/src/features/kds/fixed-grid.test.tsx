@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import { mount, type Mounted } from '../../../test/dom';
-import { arrangeSlots, fixedCardHeight, GRID_STORAGE_PREFIX, innerHeight, KDS_GRID, pendingGrids, PASS_GRID, resetGridStore, slotsPending, tidyGrids, useFixedGrid, useStableSlots, type StableSlots } from './fixed-grid';
+import { arrangeSlots, fixedCardHeight, gridRows, GRID_STORAGE_PREFIX, innerHeight, KDS_GRID, pendingGrids, PASS_GRID, resetGridStore, slotsPending, tidyGrids, useFixedGrid, useStableSlots, type StableSlots } from './fixed-grid';
 
 /** ⚠️ 03b v1.0.42 KQ24-9: the old idle compaction waited 8 s; the tests wait far longer to show nothing moves */
 const LONG_MS = 60_000;
@@ -20,9 +20,28 @@ describe('[03b v1.0.40 KQ23-15] fixedCardHeight', () => {
     expect(3 * h + 2 * KDS_GRID.wide.gap).toBeLessThanOrEqual(812);
     expect(fixedCardHeight(600, KDS_GRID.compact)).toBe(292);
   });
-  it('a short window keeps the floor (the grid scrolls instead)', () => {
-    expect(fixedCardHeight(300, PASS_GRID.landscape)).toBe(PASS_GRID.landscape.floor);
+  it('~~a short window keeps the floor (the grid scrolls instead)~~ ⚠️ 03b v1.0.44 KQ26-8b: a short window takes fewer rows of whole cards; below one floor the card keeps the floor', () => {
+    expect(fixedCardHeight(300, PASS_GRID.landscape)).toBe(300);
+    expect(fixedCardHeight(200, PASS_GRID.landscape)).toBe(PASS_GRID.landscape.floor);
     expect(fixedCardHeight(Number.NaN, PASS_GRID.landscape)).toBe(PASS_GRID.landscape.floor);
+  });
+  it('[03b v1.0.44 KQ26-8b] QA25-8: rows never cut a card below its floor — the KDS at 1568 × 711 (470 px) takes one row, at 1920 × 1080 (828 px) and on the 1280 wall tablet (546 px) its rows as before', () => {
+    expect(gridRows(470, KDS_GRID.wide)).toBe(1);
+    expect(fixedCardHeight(470, KDS_GRID.wide)).toBe(470);
+    expect(gridRows(828, KDS_GRID.wide)).toBe(3);
+    expect(fixedCardHeight(828, KDS_GRID.wide)).toBeGreaterThanOrEqual(KDS_GRID.wide.floor);
+    expect(gridRows(546, KDS_GRID.compact)).toBe(2);
+    // the Pass at 1568 × 711 under the always-reserved band (KQ26-2): 491 px, still two whole rows
+    expect(gridRows(491, PASS_GRID.landscape)).toBe(2);
+    expect(fixedCardHeight(491, PASS_GRID.landscape)).toBeGreaterThanOrEqual(PASS_GRID.landscape.floor);
+    // whatever the area, the rows' cards and gaps fit it (no row cut by the window) once one card fits
+    for (const spec of [PASS_GRID.landscape, PASS_GRID.portrait, KDS_GRID.wide, KDS_GRID.compact]) {
+      for (let area = spec.floor; area < 1400; area += 7) {
+        const rows = gridRows(area, spec);
+        expect(rows * fixedCardHeight(area, spec) + (rows - 1) * spec.gap, `${area}`).toBeLessThanOrEqual(area);
+        expect(fixedCardHeight(area, spec)).toBeGreaterThanOrEqual(spec.floor);
+      }
+    }
   });
 });
 
@@ -35,9 +54,24 @@ describe('[03b v1.0.40 KQ23-15] arrangeSlots / slotsPending', () => {
       { key: 'T3', gap: false },
       { key: 'T4', gap: false },
     ]);
-    // one gap + T3 / T4 out of their true order
-    expect(slotsPending(slots, ['T4', 'T3'])).toBe(2);
+    // ~~one gap + T3 / T4 out of their true order: 2~~ ⚠️ 03b v1.0.44 KQ26-8: the cards Tidy would move — T4 (slot 3 → 1);
+    // T3 is already in its place (slot 2) and the gap moves nothing
+    expect(slotsPending(slots, ['T4', 'T3'])).toBe(1);
     expect(slotsPending(arrangeSlots(['A', 'B'], ['A', 'B']), ['A', 'B'])).toBe(0);
+  });
+  it('[03b v1.0.44 KQ26-8] QA26-8: "Tidy · n" counts only the cards Tidy would move — a gap after the last card is 0', () => {
+    // Day 2 (09:02): one card in slot 1, the rest of the map empty slots after it
+    expect(slotsPending(arrangeSlots(['D2-T1'], ['D1-14', 'D1-T4', 'D1-13']), ['D2-T1'])).toBe(0);
+    // the KDS: the only gap after the last card
+    expect(slotsPending(arrangeSlots(['A', 'B'], ['A', 'B', 'C']), ['A', 'B'])).toBe(0);
+    // a gap before a card: that card (and every one after it) moves
+    expect(slotsPending(arrangeSlots(['B', 'C'], ['A', 'B', 'C']), ['B', 'C'])).toBe(2);
+    // the count is what Tidy does: after it nothing is left
+    const keys = ['C', 'A'];
+    const slots = arrangeSlots(keys, ['A', 'X', 'C']);
+    const moving = slots.filter((x, i) => !x.gap && keys.indexOf(x.key) !== i).length;
+    expect(slotsPending(slots, keys)).toBe(moving);
+    expect(slotsPending(arrangeSlots(keys, null), keys)).toBe(0);
   });
   it('[03b v1.0.42 KQ24-9] a new card takes the FIRST empty slot; with no gap it goes after the last', () => {
     expect(arrangeSlots(['T3', 'T4', 'T9'], ['T1', 'T3', 'T2', 'T4'])).toEqual([
@@ -103,7 +137,8 @@ describe('[03b v1.0.40 KQ23-15, v1.0.42 KQ24-9] useStableSlots', () => {
     wait(LONG_MS);
     m.render(<Grid keys={['T7', 'T2', 'T3']} />);
     expect(order()).toEqual(['T7', 'T1(gap)', 'T2', 'T3']);
-    expect(api.pending()).toBe(1);
+    // ⚠️ 03b v1.0.44 KQ26-8: ~~1 (the gap)~~ 2 — Tidy moves T2 and T3 up
+    expect(api.pending()).toBe(2);
     act(() => api.tidy());
     expect(order()).toEqual(['T7', 'T2', 'T3']);
     expect(api.pending()).toBe(0);
@@ -121,8 +156,8 @@ describe('[03b v1.0.40 KQ23-15, v1.0.42 KQ24-9] useStableSlots', () => {
     expect(order()).toEqual(['A(gap)', 'B', 'C']);
     m.render(<Grid keys={['B', 'C', 'D']} />);
     expect(order()).toEqual(['D', 'B', 'C']);
-    // D is out of its true place (it came last): Tidy still has work
-    expect(api.pending()).toBe(1);
+    // D is out of its true place (it came last): Tidy still has work — ⚠️ 03b v1.0.44 KQ26-8: ~~1~~ 3, every card moves
+    expect(api.pending()).toBe(3);
     wait(LONG_MS);
     expect(order()).toEqual(['D', 'B', 'C']);
     act(() => api.tidy());
@@ -210,7 +245,8 @@ describe('[03b v1.0.43 KQ25-1] the slot map outlives its screen (QA25-1 MAJOR)',
     m = mount();
     m.render(<Grid keys={['T1', 'T3', 'T4']} scope="dine_in" />);
     expect(order()).toEqual(before);
-    expect(api.pending()).toBe(1);
+    // ⚠️ 03b v1.0.44 KQ26-8: ~~1~~ 2 — Tidy would move T3 and T4 up
+    expect(api.pending()).toBe(2);
   });
 
   it('QA25-1: a reload (the memory gone): this device\'s map is read back from its storage', () => {
@@ -263,7 +299,7 @@ describe('[03b v1.0.42 KQ24-10] useFixedGrid: the card height per screen width a
     observers.length = 0;
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: width0 });
   });
-  function setup(room: () => number = () => 0): { grid: () => HTMLElement; area: HTMLElement; resize: (w: number, h: number) => void } {
+  function setup(): { grid: () => HTMLElement; area: HTMLElement; resize: (w: number, h: number) => void } {
     globalThis.ResizeObserver = class {
       constructor(private readonly cb: () => void) {}
       observe() {
@@ -273,12 +309,12 @@ describe('[03b v1.0.42 KQ24-10] useFixedGrid: the card height per screen width a
       disconnect() {}
     } as unknown as typeof ResizeObserver;
     const area = document.createElement('div');
-    let h = 632 - room();
+    let h = 632;
     Object.defineProperty(area, 'offsetHeight', { configurable: true, get: () => h });
     document.body.append(area);
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1280 });
     function G() {
-      const ref = useFixedGrid(PASS_GRID.landscape, () => area, room);
+      const ref = useFixedGrid(PASS_GRID.landscape, () => area);
       return <div data-g="" ref={ref} />;
     }
     m = mount();
@@ -304,11 +340,6 @@ describe('[03b v1.0.42 KQ24-10] useFixedGrid: the card height per screen width a
     expect(s.grid().dataset['cardH']).toBe('310');
     s.resize(1366, 678);
     expect(s.grid().dataset['cardH']).toBe(String(fixedCardHeight(678, PASS_GRID.landscape)));
-    s.area.remove();
-  });
-  it('[03b v1.0.43 KQ25-4] QA25-4: a Pass opened while a banner shows (its strip takes 217 px of the area) gets the same card height as without it', () => {
-    const s = setup(() => 217);
-    expect(s.grid().dataset['cardH']).toBe('310');
     s.area.remove();
   });
 });

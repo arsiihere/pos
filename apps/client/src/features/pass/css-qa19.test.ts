@@ -17,10 +17,12 @@ describe('[03b v1.0.34 KQ19-9] alerts never re-flow the Pass grid', () => {
   it('no rule keyed on a shown banner changes the Pass grid columns or its width', () => {
     const rules = css.split('}').filter((r) => /main\.pass/.test(r) && /\.abns/.test(r));
     for (const r of rules) {
-      expect(r).not.toMatch(/--pcols|padding-inline|width/);
+      // ⚠️ 03b v1.0.44 KQ26-2: a rule may size the stack itself (its lane's width); never the grid
+      expect(r).not.toMatch(/--pcols|\.pscroll|\.pcards/);
     }
-    // ⚠️ 03b v1.0.43 KQ25-4: ~~bottom: 16px~~ — the stack's bottom is the banner strip's (--pb-abns, pass/banner-strip.ts)
-    expect(rules.some((r) => /bottom: var\(--pb-abns/.test(r) && /top: auto/.test(r))).toBe(true);
+    // ⚠️ 03b v1.0.43 KQ25-4: ~~bottom: 16px~~ — the stack's bottom is the banner strip's (~~--pb-abns~~ ⚠️ 03b v1.0.44 KQ26-2:
+    // --pb-bottom, the always-reserved band's foot, pass/banner-strip.ts)
+    expect(rules.some((r) => /bottom: var\(--pb-bottom/.test(r) && /top: auto/.test(r))).toBe(true);
   });
   it('[03b v1.0.43 KQ25-4] ~~the Pass list leaves room under its cards for the stack~~ — the stack sits in its own strip, not over the cards', () => {
     expect(BANNER).not.toContain("{ sel: 'main.pass .pscroll', edge: 'bottom' }");
