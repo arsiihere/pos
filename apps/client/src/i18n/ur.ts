@@ -3738,6 +3738,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'owner_view.range_err_n': '31 یا کم دن چنیں۔ یہ {n} دن ہیں۔',
   'owner_view.leak.none_today': 'آج کوئی نہیں',
   'owner_view.leak.none': 'کوئی نہیں',
+  'owner_view.items_open_units': 'کھلے بلوں پر {n} شامل ہیں (ابھی وصول نہیں ہوئے)',
   'owner_view.e3': 'والٹ کی رقم نہیں ملی {rs}',
   'owner_view.e7': 'بہت دیر سے کھلا · {rs} باقی',
   'owner_view.e10_pending': '{n} باقی',

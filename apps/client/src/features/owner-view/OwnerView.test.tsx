@@ -757,3 +757,28 @@ describe('[Q07 MINOR median line] "The line is the team median": the median is a
     expect(med.textContent).toBe('team median Rs 1,400');
   });
 });
+
+describe('[Q07-9, 07 §8 Sales items] items on open bills are counted and said so', () => {
+  const salesWith = (items_open_units: number | null) =>
+    fixtureApi({ sales: () => Promise.resolve({ ok: true, data: { building: false, view: { ...SALES, items_open_units } } }) }).api;
+
+  it('N > 0 → "includes 12 on open bills (not yet charged)" on the items card; 1 → singular', async () => {
+    window.location.hash = '#/?tab=sales';
+    await show(salesWith(12));
+    expect(q('[data-card="items"] [data-open-units]')?.textContent).toBe('Includes 12 on open bills (not yet charged)');
+    m.unmount();
+    m = mount();
+    await show(salesWith(1));
+    expect(q('[data-card="items"] [data-open-units]')?.textContent).toBe('Includes 1 on open bills (not yet charged)');
+  });
+
+  it('0 or null (older doc) → no label', async () => {
+    window.location.hash = '#/?tab=sales';
+    await show(salesWith(0));
+    expect(q('[data-open-units]')).toBeNull();
+    m.unmount();
+    m = mount();
+    await show(salesWith(null));
+    expect(q('[data-open-units]')).toBeNull();
+  });
+});

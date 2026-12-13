@@ -285,10 +285,6 @@ function Margin({ row }: { row: { sales_minor: number; cost_minor: number; uncos
   );
 }
 
-/** Q07-1 (server half adds it): Food cost's recipe coverage for the range's items; null when the doc has none. */
-type ItemsCoverage = { coverage_bp: number; unreliable: boolean } | null;
-const coverageOf = (view: OwnerSalesView): ItemsCoverage => (view as OwnerSalesView & { items_coverage?: ItemsCoverage }).items_coverage ?? null;
-
 const SHOWN = 5;
 
 function Items({ view }: { view: OwnerSalesView }) {
@@ -300,9 +296,16 @@ function Items({ view }: { view: OwnerSalesView }) {
     <>
       <Card name="items" title={t('owner_view.items')}>
         <p className="ov-help">{t('owner_view.items_help')}</p>
-        {coverageOf(view)?.unreliable === true && (
+        {/* Q07-1: Food cost's recipe coverage for the range (null: an older doc has none → no note) */}
+        {view.items_coverage?.unreliable === true && (
           <p className="ov-note ov-note--warn" role="note" data-coverage>
-            {fill(t('food_cost.unreliable'), { pct: coverageNumber(coverageOf(view)!.coverage_bp) })}
+            {fill(t('food_cost.unreliable'), { pct: coverageNumber(view.items_coverage.coverage_bp) })}
+          </p>
+        )}
+        {/* Q07-9: units on bills still open are counted, as Food cost counts them, and said so */}
+        {(view.items_open_units ?? 0) > 0 && (
+          <p className="ov-card__p" data-open-units>
+            {fill(t('owner_view.items_open_units'), { n: String(view.items_open_units) })}
           </p>
         )}
         {items === null ? (

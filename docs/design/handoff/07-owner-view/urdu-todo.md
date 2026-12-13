@@ -279,3 +279,4 @@ native review as the table above. Money, times, names and day-report numbers sta
 | `owner_view.fresh.closed_range` | Closed · as of {t} | بند · {t} تک |
 | `owner_view.leak.none` | None | کوئی نہیں |
 | `owner_view.all.date_today` | {d} · today | {d} · آج |
+| `owner_view.items_open_units` | Includes {n} on open bills (not yet charged) | کھلے بلوں پر {n} شامل ہیں (ابھی وصول نہیں ہوئے) |
