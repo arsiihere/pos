@@ -8,7 +8,7 @@ import { coverageNumber, dateLabel, datesBetween, hourLabel, money, openHour, pc
 import { rateText } from '../billing/money';
 import { staffName } from './labels';
 import type { OwnerRange } from './OwnerView';
-import { Amt, Bar, BuildingCard, Card, Kv, Ltr, Missing, NoDataCard, Rs, Tx } from './parts';
+import { Amt, Bar, BuildingCard, Card, dimsOpen, Kv, Ltr, Missing, NoDataCard, NotLiveBanner, Rs, Tx } from './parts';
 import { RangeChips } from './RangeChips';
 import { spanLabel, type RangeHead } from './rangeLabel';
 import { useHead, useRead } from './useRead';
@@ -59,7 +59,8 @@ function SalesBody({ view, stale, range, today, branchName }: { view: OwnerSales
   const m = view.money;
   const n = datesBetween(range.from, range.to);
   return (
-    <div className={stale ? 'is-stale' : undefined} data-branch={branchName}>
+    <div className={stale || dimsOpen(view) ? 'is-stale' : undefined} data-branch={branchName}>
+      <NotLiveBanner head={view} />
       <Card name="sales-total">
         <p className="ov-kpi__l">
           {dt('today.net')} · <Ltr>{spanLabel(range)}</Ltr>

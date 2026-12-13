@@ -8,7 +8,7 @@ import type { OwnerApi } from './api';
 import { clock, dataAt, datesBetween, dayMonth, localDate, times, weekdayName } from './format';
 import { KIND_ICON, kindLabel, reasonLabel, staffName } from './labels';
 import type { OwnerFocus, OwnerRange } from './OwnerView';
-import { Amt, BuildingCard, Card, DeltaChip, Ltr, Missing, NoDataCard, Rs, Tile, Tx, useLanding } from './parts';
+import { Amt, BuildingCard, Card, DeltaChip, dimsOpen, Ltr, Missing, NoDataCard, NotLiveBanner, Rs, Tile, Tx, useLanding } from './parts';
 import { RangeChips } from './RangeChips';
 import { spanLabel, type RangeHead } from './rangeLabel';
 import { useHead, useRead } from './useRead';
@@ -107,7 +107,8 @@ function LeakList({
   const shown = kinds === null ? [] : [...kinds.filter((k) => k.value_minor !== 0 || k.count !== 0), ...kinds.filter((k) => k.value_minor === 0 && k.count === 0)];
   const asOf = clock(dataAt(view), view.utc_offset_ms);
   return (
-    <div className={stale ? 'is-stale' : undefined}>
+    <div className={stale || dimsOpen(view) ? 'is-stale' : undefined}>
+      <NotLiveBanner head={view} />
       <section className="ov-hero ov-hero--leak" data-card="leak-total">
         <header className="ov-hero__h">
           <span>{t('owner_view.kpi.leakage')}</span>

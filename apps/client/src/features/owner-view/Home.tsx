@@ -10,7 +10,7 @@ import { addDays, clock, dataAt, dateLabel, dayMonth, delta, minuteLabel, money,
 import { staffName } from './labels';
 import type { OwnerFocus, OwnerTab } from './OwnerView';
 import { shownSession } from './OwnerView';
-import { Amt, Bar, Card, DeltaChip, Kv, Ltr, Missing, Rs, Tile, Tx } from './parts';
+import { Amt, Bar, Card, DeltaChip, Kv, Ltr, Missing, NotLiveBanner, Rs, Tile, Tx } from './parts';
 import { SoFarChart } from './SoFarChart';
 
 // 07 v0.9.3 §8 Home tab; frames CF-Home*: the one line, the Sales hero (vs usual at the same clock time, A3, with the
@@ -52,7 +52,7 @@ export function Home({
   const notLive = view.not_live !== null;
   const earlier = s !== null && view.earlier_hub.includes(s.business_day_id);
   const notClosedEarlier = s !== null && view.not_closed_earlier_hub.includes(s.business_day_id);
-  const stale = dim || notLive;
+  const stale = dim || (notLive && view.open); // v0.9.5 §19: a closed day keeps its figures
   const atTime = clock(asOf ?? dataAt(view), offset);
   const empty = view.open && money_ !== null && money_.bills === 0;
   const usual = view.sales_usual.usual_minor;
@@ -68,15 +68,7 @@ export function Home({
     <div className={`ov-home${stale ? ' is-stale' : ''}`} data-state={homeState(view, empty, stale, earlier)}>
       {view.yesterday !== null && <YesterdayCard view={view} onOpen={onOpenDay} />}
 
-      {notLive && (
-        <div className="ov-notlive" role="status" data-not-live={view.not_live}>
-          <Icon name="wifi" />
-          <div>
-            <b>{fill(t(NOT_LIVE_LINE[view.not_live!]), { t: clock(view.not_live_since ?? dataAt(view), offset) })}</b>
-            <span>{fill(t(view.not_live === 'needs_reset' ? 'owner_view.not_live.body_reset' : 'owner_view.not_live.body'), { t: atTime })}</span>
-          </div>
-        </div>
-      )}
+      <NotLiveBanner head={view} />
       {notClosedEarlier && (
         <div className="ov-note ov-note--info" role="status" data-earlier-hub>
           <b>
@@ -330,7 +322,6 @@ function ruleText(view: OwnerHomeView, rule: OwnerRuleRow): { title: string; sub
 }
 
 type NotLive = NonNullable<OwnerHomeView['not_live']>;
-const NOT_LIVE_LINE: Record<NotLive, MessageKey> = { hub_offline: 'owner_view.not_live.offline', data_delayed: 'owner_view.not_live.delayed', needs_reset: 'owner_view.not_live.reset' };
 const E15_SUB: Record<NotLive, MessageKey> = { hub_offline: 'owner_view.e15_offline', data_delayed: 'owner_view.e15_delayed', needs_reset: 'owner_view.e15_reset' };
 const E15_DO: Record<NotLive, MessageKey> = { hub_offline: 'owner_view.e15_sheet.do_offline', data_delayed: 'owner_view.e15_sheet.do_delayed', needs_reset: 'owner_view.e15_sheet.do_reset' };
 

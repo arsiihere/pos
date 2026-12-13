@@ -3,7 +3,8 @@ import { Icon, type IconName } from '../../components/Icon';
 import { t, type MessageKey } from '../../i18n';
 import { fill } from '../../i18n/en';
 import { TText } from '../desk/i18n';
-import { amount, money, type Delta } from './format';
+import type { OwnerViewHead } from '@pos/domain';
+import { amount, clock, dataAt, money, type Delta } from './format';
 
 // 07 v0.9.3 §8 UX rules, shared parts of the owner-view screens. Money, times, names and tokens sit in an isolated LTR
 // span (<Ltr>), so an Urdu sentence never reorders them. Status is never colour alone: every tone has a word or an
@@ -137,4 +138,25 @@ export function useLanding<T extends HTMLElement>(landed: boolean) {
     if (landed) ref.current?.scrollIntoView?.({ block: 'start' });
   }, [landed]);
   return ref;
+}
+
+type NotLive = NonNullable<OwnerViewHead['not_live']>;
+const NOT_LIVE_LINE: Record<NotLive, MessageKey> = { hub_offline: 'owner_view.not_live.offline', data_delayed: 'owner_view.not_live.delayed', needs_reset: 'owner_view.not_live.reset' };
+
+/** v0.9.5 §19: Not live dims only figures of an open session; a closed day keeps its figures (accepted before). */
+export const dimsOpen = (head: OwnerViewHead): boolean => head.not_live !== null && head.sessions.some((s) => !s.closed);
+
+/** E15′ banner (Q07-45, v0.9.5 §19): on every view of the branch. "since" = last_push_at; figures "as of" the data. */
+export function NotLiveBanner({ head }: { head: OwnerViewHead }) {
+  if (head.not_live === null) return null;
+  const offset = head.utc_offset_ms;
+  return (
+    <div className="ov-notlive" role="status" data-not-live={head.not_live}>
+      <Icon name="wifi" />
+      <div>
+        <b>{fill(t(NOT_LIVE_LINE[head.not_live]), { t: clock(head.not_live_since ?? dataAt(head), offset) })}</b>
+        <span>{fill(t(head.not_live === 'needs_reset' ? 'owner_view.not_live.body_reset' : 'owner_view.not_live.body'), { t: clock(dataAt(head), offset) })}</span>
+      </div>
+    </div>
+  );
 }

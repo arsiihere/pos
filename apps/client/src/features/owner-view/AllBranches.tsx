@@ -144,7 +144,7 @@ function Body({ view, today, branchName, onOpen, stale }: { view: OwnerBranchesV
 }
 
 function BranchCard({ card, name, onOpen }: { card: OwnerBranchCard; name: string; onOpen: () => void }) {
-  const stale = card.not_live !== null;
+  const stale = card.not_live !== null && card.open; // v0.9.5 §19: only an open session's figures dim
   const d: Delta | null = card.sales_minor === null ? null : delta(card.sales_minor, card.sales_usual.usual_minor);
   return (
     <button type="button" className={`ov-bcard${stale ? ' is-stale' : ''}`} data-branch={card.branch_id} onClick={onOpen} aria-label={fill(t('owner_view.all.open'), { b: name })}>

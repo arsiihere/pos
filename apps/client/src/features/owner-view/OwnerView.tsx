@@ -330,7 +330,7 @@ function Freshness({ view, stale }: { view: OwnerHomeView | null; stale: null | 
   const notClosedEarlier = s !== null && view.not_closed_earlier_hub.includes(s.business_day_id);
   let line: ReactNode;
   let tone = 'live';
-  if (stale !== null || view.not_live !== null) {
+  if (stale !== null || (view.not_live !== null && view.open)) {
     tone = 'stale';
     line = (
       <>

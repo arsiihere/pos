@@ -1166,3 +1166,54 @@ describe('[Q07-23, v0.9.5 §19] a weighed item counts orders, never units', () =
     expect(rows[2]).toContain('Sold 22');
   });
 });
+
+describe('[v0.9.5 §19 Needs a Reset scope] the banner on every view of the branch; only open-session figures dim', () => {
+  const since = NOW - 27 * 60_000; // 2:04 PM
+  const reset = { not_live: 'needs_reset' as const, not_live_since: since };
+  it('Sales and Leakage show the Needs-a-Reset banner from their own read', async () => {
+    for (const tab of ['sales', 'leakage'] as const) {
+      m.unmount();
+      m = mount();
+      window.location.hash = `#/?tab=${tab}`;
+      await show(
+        fixtureApi({
+          sales: () => Promise.resolve({ ok: true, data: { building: false, view: { ...SALES, ...reset } } }),
+          leaks: () => Promise.resolve({ ok: true, data: { building: false, view: { ...LEAKS, ...reset } } }),
+        }).api,
+      );
+      expect(q('[data-not-live="needs_reset"]')?.textContent, tab).toContain('The branch hub needs a Reset (was it restored?)');
+    }
+  });
+  it('a closed past day with needs_reset: banner, figures not dimmed, strip stays "Closed"', async () => {
+    const closed = { ...HOME.sessions[0]!, closed: true, closed_at: NOW - 60_000, z_no: 341 };
+    await show(fixtureApi({ home: () => Promise.resolve(homeOf({ ...reset, open: false, sessions: [closed] })) }).api);
+    expect(q('[data-not-live="needs_reset"]')).not.toBeNull();
+    expect(q('.ov-home')?.classList.contains('is-stale')).toBe(false);
+    expect(q('[data-fresh]')?.dataset['fresh']).toBe('closed');
+  });
+  it('the open day with needs_reset: dimmed (Home, and a Leakage read that holds the open session)', async () => {
+    await show(fixtureApi({ home: () => Promise.resolve(homeOf(reset)) }).api);
+    expect(q('.ov-home')?.classList.contains('is-stale')).toBe(true);
+    m.unmount();
+    m = mount();
+    window.location.hash = '#/?tab=leakage';
+    await show(fixtureApi({ leaks: () => Promise.resolve({ ok: true, data: { building: false, view: { ...LEAKS, ...reset } } }) }).api);
+    expect(q('.ov-leakage .is-stale')).not.toBeNull();
+  });
+  it('a Leakage range of closed past days with needs_reset: banner, not dimmed', async () => {
+    window.location.hash = '#/?tab=leakage&range=custom&from=2026-12-09&to=2026-12-10';
+    const sessions = [{ ...HOME.sessions[0]!, business_day_id: 'BD-10', business_date: '2026-12-10', closed: true, closed_at: NOW - 86_400_000, z_no: 341 }];
+    await show(fixtureApi({ leaks: () => Promise.resolve({ ok: true, data: { building: false, view: { ...LEAKS, ...reset, sessions } } }) }).api);
+    expect(q('[data-not-live="needs_reset"]')).not.toBeNull();
+    expect(q('.ov-leakage .is-stale')).toBeNull();
+  });
+  it('All branches: a closed card with needs_reset says so but is not dimmed; an open one is', async () => {
+    const b1 = { ...BRANCHES.cards[0]!, ...reset, open: false };
+    const b3 = { ...BRANCHES.cards[2]!, ...reset, open: true };
+    m.render(<AllBranches load={() => Promise.resolve({ ok: true, data: { ...BRANCHES, cards: [b1, b3] } })} branchName={(id) => id} onOpen={() => {}} />);
+    await flush();
+    expect(q('[data-branch="B1"] [data-not-live-why]')?.textContent).toBe('Needs a Reset');
+    expect(q('[data-branch="B1"]')?.classList.contains('is-stale')).toBe(false);
+    expect(q('[data-branch="B3"]')?.classList.contains('is-stale')).toBe(true);
+  });
+});
