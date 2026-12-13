@@ -100,6 +100,10 @@ const AUDIT_PEOPLE: PersonPlan[] = [
   { name: 'Tahir', role: 'pass', pin: '1357' },
   { name: 'Rehan', role: 'manager', pin: '2468' },
   { name: 'Junaid', role: 'order_taker', pin: '8642' },
+  // a second audit manager (approves live on his own phone, so a request is never answered from the device that asked)
+  { name: 'Sadiq', role: 'manager', pin: '2580' },
+  // the audit cashier: opens his own shift on Desk (audit) for the pay-flow shots
+  { name: 'Faraz', role: 'cashier', pin: '4567' },
 ];
 if (KIT_ID === 'b') PEOPLE.push(...AUDIT_PEOPLE);
 export const pinOf = (name: string): string => (name === OWNER.name ? OWNER.pin : PEOPLE.find((p) => p.name === name)!.pin);
@@ -142,7 +146,8 @@ const AUDIT_DEVICES: DevicePlan[] = [
   { key: 'passAudit', name: 'Pass (audit)', type: 'tablet', port: 3321, listed: ['Tahir', 'Rehan'], screens: ['pass'], path: '/staff/', note: 'AUDIT ONLY (headless screenshots): the Pass, Tahir' },
   { key: 'phoneAudit', name: 'Phone (audit)', type: 'phone', port: 3322, listed: ['Rehan'], owner: 'Rehan', screens: ['manager', 'dine_in'], path: '/staff/', note: 'AUDIT ONLY (headless screenshots): manager phone, Rehan' },
   { key: 'kdsAudit', name: 'KDS (audit)', type: 'kds', port: 3323, listed: null, station: 'Karahi', path: '/kds/', note: 'AUDIT ONLY (headless screenshots): Karahi kitchen screen' },
-  { key: 'deskAudit', name: 'Desk (audit)', type: 'cashier_kiosk', port: 3325, listed: ['Rehan'], screens: KIOSK_SCREENS, path: '/staff/', note: 'AUDIT ONLY (headless screenshots): cashier desk, Rehan' },
+  { key: 'deskAudit', name: 'Desk (audit)', type: 'cashier_kiosk', port: 3325, listed: ['Rehan', 'Faraz'], screens: KIOSK_SCREENS, path: '/staff/', note: 'AUDIT ONLY (headless screenshots): cashier desk, Faraz (own shift) / Rehan' },
+  { key: 'phone2Audit', name: 'Phone 2 (audit)', type: 'phone', port: 3326, listed: ['Sadiq'], owner: 'Sadiq', screens: ['manager', 'dine_in'], path: '/staff/', note: 'AUDIT ONLY: second manager phone (Sadiq) for live approvals' },
   { key: 'tabletAudit', name: 'Tablet (audit)', type: 'tablet', port: 3324, listed: ['Junaid'], screens: TABLET_SCREENS, path: '/staff/', note: 'AUDIT ONLY (headless screenshots): waiter tablet, Junaid' },
 ];
 if (KIT_ID === 'b') DESK_DEVICES.push(...AUDIT_DEVICES);

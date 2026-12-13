@@ -1,6 +1,7 @@
 /// <reference types="node" />
 import { cookOrders, Staff, type HubCtx } from './api';
 import { KIT_ID, PORT_OFFSET, PORTS, STATE as STATE_DIR, pinOf, setupState, wallNow, writeJson } from './env';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 // QA-only, kit-only (UX audit, 2026-12-14): a RUSH for the Pass / manager-phone redesign audit, on a FRESH kit day (no
@@ -47,8 +48,34 @@ const log = (s: string) => console.log(`  · ${s}`);
 
 const SAVED = join(STATE_DIR, 'seed-rush.json');
 
+/**
+ * `refund-live <i>` (KIT B ONLY, for the Pass's live refund notice): line i of Token 6 returned while the Pass is open.
+ * Sana asks on kit B's Counter 1 (her drawer shift), Sadiq approves on Phone 2 (audit) (an answer never comes from the
+ * device that asked), Sana pays the refund.
+ */
+async function refundLive(i: number): Promise<void> {
+  if (KIT_ID !== 'b') throw new Error('refund-live runs on kit B only');
+  const saved = JSON.parse(readFileSync(SAVED, 'utf8')) as { tokenA: string };
+  const sana = await person('Sana', 'counter1');
+  const sadiq = await person('Sadiq', 'phone2Audit');
+  const b = await sana.query<BillRead>(`bill?order_id=${encodeURIComponent(saved.tokenA)}`);
+  const inv = b.splits.find((s) => s.invoice !== null)!.invoice!.invoice_id;
+  const asked = await sana.ok('ReturnFromInvoice', { invoice_id: inv, lines: [{ order_item_id: `${saved.tokenA}-L${i}`, units: 1 }], reason_code: 'cold' });
+  const pending = asked['pending'] as { alert_id: string; return_id?: string } | undefined;
+  if (pending !== undefined) await sadiq.ok('AnswerRequest', { alert_id: pending.alert_id, decision: 'approve', method: 'pin', pin: pinOf('Sadiq') });
+  const return_id = pending?.return_id ?? (asked['return_id'] as string | undefined);
+  if (return_id !== undefined) {
+    const r = await sana.command('RecordReturnRefund', { return_id });
+    if (r.status >= 300) console.warn(`  ! RecordReturnRefund: ${r.status} ${JSON.stringify(r.body.error)}`);
+  }
+  await sadiq.logout();
+  await sana.logout();
+  console.log(`refund-live: Token 6 line ${i} returned (approved by Sadiq) and refunded`);
+}
+
 async function main(): Promise<void> {
   const mode = process.argv[2] ?? 'seed';
+  if (mode === 'refund-live') return refundLive(Number(process.argv[3] ?? '0'));
   const owner = await person('Arsalan', 'counter2');
   const day = await owner.command('OpenBusinessDay', {});
   if (day.status >= 300) throw new Error(`seed-rush needs a FRESH kit day (no day open): OpenBusinessDay → ${day.status} ${JSON.stringify(day.body.error)}`);

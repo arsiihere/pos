@@ -61,6 +61,8 @@ cards (pay-later token, counter-only token, a 15-line family table T6, a refunde
 4 wallet payments To verify, a petty cash entry and a return. On kit A the seed's own Pass / approvals run as Kashif /
 Imran and sign out at the end (it runs right after a reset); on kit B as Tahir / Rehan on the audit devices.
 
+Kit B also has **Sadiq** (manager, 2580, Phone 2 (audit) :3426, answers the live refund so a request is never answered from the device that asked) and **Faraz** (cashier, 4567, opens his own shift on Desk (audit) :3425 for the pay-flow shots). The screenshots are committed as WebP in `docs/reviews/ux-audit/` (`index.md` lists them with captions); `tools/qa/ux-shots.cjs` phases: quiet, pass, kds, waiter, pass-live (`UX_SIZE`, `UX_LANGS`), phone, desk, desk-pay, waiter-order, rest. Reseed kit B before each changing phase.
+
 ## Devices (one origin per device, all in one Chrome profile)
 
 `<LAN_IP>` = this laptop's Wi-Fi address (`qa.sh sheet` prints it). Open each URL **once**. It installs that device's
