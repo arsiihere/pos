@@ -562,3 +562,53 @@ describe('[Q07-6, 07 §8] the header chip and status strip follow the range show
     expect(q('[data-detail="void"] [data-card="kind"] header')?.textContent).toContain('Thu 10 Dec');
   });
 });
+
+describe('[Q07-11, 07 §8] a figure older than 2 min without a good read dims with "As of"; leaving a drill re-reads', () => {
+  it('Home not re-read for over 2 min (page hidden) → dimmed, "as of", never Live; a good read brings Live back', async () => {
+    vi.useFakeTimers();
+    await show(fixtureApi().api);
+    expect(q('[data-fresh]')?.dataset['fresh']).toBe('live');
+    const vis = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    await act(async () => {
+      vi.advanceTimersByTime(140_000); // past 2 min, and the next 15 s clock tick
+    });
+    expect(q('[data-fresh]')?.dataset['fresh']).toBe('stale');
+    expect(q('[data-fresh]')?.textContent).toContain('as of 2:31 PM');
+    expect(q('.ov-home')?.classList.contains('is-stale')).toBe(true);
+    vis.mockRestore();
+    await act(async () => {
+      vi.advanceTimersByTime(60_000);
+    });
+    await flush();
+    expect(q('[data-fresh]')?.dataset['fresh']).toBe('live');
+  });
+
+  it('a Sales read older than 2 min dims with its "as of"', async () => {
+    vi.useFakeTimers();
+    window.location.hash = '#/?tab=sales';
+    await show(fixtureApi().api);
+    expect(q('.ov-sales .is-stale')).toBeNull();
+    await act(async () => {
+      vi.advanceTimersByTime(140_000); // past 2 min, and the next 15 s clock tick
+    });
+    expect(q('.ov-sales .is-stale')).not.toBeNull();
+    expect(q('[data-fresh]')?.dataset['fresh']).toBe('stale');
+  });
+
+  it('back from a Leakage drill re-reads at once; so does going back to Home', async () => {
+    const { api, calls } = fixtureApi();
+    await show(api);
+    m.click(q('[data-tab="leakage"]'));
+    await flush();
+    m.click(q('button.ov-kind[data-kind="void"]'));
+    await flush();
+    const leaks = calls.filter((c) => c.startsWith('leaks:')).length;
+    m.click(q('button.ov-back'));
+    await flush();
+    expect(calls.filter((c) => c.startsWith('leaks:')).length).toBe(leaks + 1);
+    const homes = calls.filter((c) => c.startsWith('home:')).length;
+    m.click(q('[data-tab="home"]'));
+    await flush();
+    expect(calls.filter((c) => c.startsWith('home:')).length).toBe(homes + 1);
+  });
+});

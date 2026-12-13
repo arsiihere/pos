@@ -14,6 +14,7 @@ import { dayName, rangeLabel, type RangeHead } from './rangeLabel';
 import { currentRoute, formatPlace, parsePlace, type OwnerPlace } from './ownerHash';
 import { Sales } from './Sales';
 import { SessionPicker } from './SessionPicker';
+import { STALE_AFTER_MS, useClock } from './useRead';
 
 // 07 v0.9.3 §8 Tabs: the shared owner-view screens (hub page /admin/owner/ and the owner app's Dashboard), built on
 // compose's output types only and read through one OwnerApi. Header: the branch, the session picker ("Day 2"), the
@@ -71,6 +72,8 @@ export function OwnerView({
   const [picker, setPicker] = useState(false);
   // Q07-6: the range read's head (Sales / Leakage), for the status strip
   const [head, setHead] = useState<RangeHead | null>(null);
+  const [homeAt, setHomeAt] = useState(0);
+  const clockNow = useClock();
   const seq = useRef(0);
 
   useEffect(() => {
@@ -105,6 +108,7 @@ export function OwnerView({
       const mine = ++seq.current;
       const answer = await api.home(id);
       if (mine !== seq.current) return;
+      if (answer.ok) setHomeAt(Date.now());
       setHome((prev) => {
         if (answer.ok) return { status: 'ok', read: answer.data, stale: null };
         // a failed re-read keeps what the owner saw, dimmed with its time (§8: never 0, never live)
@@ -167,7 +171,17 @@ export function OwnerView({
     });
   }
 
-  const stale = home.status === 'ok' ? home.stale : null;
+  // a failed re-read (banner), or no good read for over 2 min (Q07-11): dimmed, "as of", never Live
+  const failed = home.status === 'ok' ? home.stale : null;
+  const aged = view !== null && failed === null && clockNow - homeAt > STALE_AFTER_MS;
+  const stale = failed ?? (aged ? { since: view.now } : null);
+
+  // Q07-11: back on Home from another tab re-reads at once
+  const wasTab = useRef(tab);
+  useEffect(() => {
+    if (tab === 'home' && wasTab.current !== 'home') void readHome(dayId);
+    wasTab.current = tab;
+  }, [tab, dayId, readHome]);
   const rangeTab = tab !== 'home';
 
   return (
@@ -209,10 +223,10 @@ export function OwnerView({
           </button>
         ))}
       </nav>
-      {stale !== null && view !== null && (
+      {failed !== null && view !== null && (
         <p className="ov-banner ov-banner--warn" role="status" data-stale-banner>
           <Icon name="wifi" />
-          <span>{fill(t(api.where === 'cloud' ? 'owner_view.cloud_down' : 'owner_view.error.body_hub'), { t: clock(stale.since, offset) })}</span>
+          <span>{fill(t(api.where === 'cloud' ? 'owner_view.cloud_down' : 'owner_view.error.body_hub'), { t: clock(failed.since, offset) })}</span>
         </p>
       )}
       <main className="ov-page">

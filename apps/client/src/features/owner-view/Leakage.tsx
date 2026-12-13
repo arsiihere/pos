@@ -43,6 +43,12 @@ export function Leakage({
   const [state, retry] = useRead(`${range.from}..${range.to}`, () => api.leaks(range.from, range.to));
   useHead(state, onHead);
   const open = isLeakKind(focus?.kind) ? focus!.kind : null;
+  // Q07-11: leaving a drill re-reads the list at once
+  const wasOpen = useRef(open);
+  useEffect(() => {
+    if (wasOpen.current !== null && open === null) retry();
+    wasOpen.current = open;
+  }, [open, retry]);
   return (
     <div className="ov-leakage">
       {open === null && <RangeChips range={range} today={today} onRange={onRange} refused={state.status === 'error' && state.error.kind === 'range'} />}
