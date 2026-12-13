@@ -263,9 +263,10 @@ native review as the table above. Money, times, names and day-report numbers sta
 | `owner_view.no_data_body` | Figures show here once the branch’s hub sends its first day. | برانچ کا ہب پہلا دن بھیجے گا تو اعداد یہاں نظر آئیں گے۔ |
 | `owner_view.all.no_day` | No day open on this date | اس تاریخ کو کوئی دن نہیں کھلا |
 
-### Hub admin tile (`apps/hub/src/lib/strings.ts`): 2 keys
+### Hub admin tile (`apps/hub/src/lib/strings.ts`): 3 keys
 
 | Key | English | Urdu draft |
 |---|---|---|
 | `admin.owner_sync.may_need_reset` | Owner sync may need Reset (was this hub restored?) | مالک کی ہم آہنگی کو شاید ری سیٹ چاہیے (کیا یہ ہب بیک اپ سے بحال ہوا؟) |
 | `admin.owner_sync.starting` | Starting | شروع ہو رہا ہے |
+| `admin.owner_sync.last_sent` | last sent {t} | آخری بار {t} پر بھیجا |
