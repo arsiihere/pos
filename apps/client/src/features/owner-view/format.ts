@@ -142,3 +142,11 @@ export function addDays(date: string, n: number): string {
 export function datesBetween(from: string, to: string): number {
   return Math.round((parts(to).getTime() - parts(from).getTime()) / 86_400_000) + 1;
 }
+
+/** Q07-1: recipe coverage in tenths of a % ("82.4"), Food cost's rule (features/admin/food-cost/format.ts
+ *  coverageNumber, pinned by format.test.ts): the owner bundle can't import the admin one. */
+export function coverageNumber(bp: number): string {
+  const tenths = Math.floor(bp / 10);
+  const rest = tenths % 10;
+  return rest === 0 ? String(Math.floor(tenths / 10)) : `${Math.floor(tenths / 10)}.${rest}`;
+}

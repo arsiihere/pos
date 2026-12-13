@@ -5,7 +5,7 @@ import { flush, mount, type Mounted } from '../../../test/dom';
 import { setLanguage } from '../../i18n';
 import { AllBranches } from './AllBranches';
 import type { OwnerApi, OwnerHomeRead, OwnerResult } from './api';
-import { BRANCHES, DAYS, fixtureApi, HOME, HOME_READ, LEAKS, NOW } from './fixtures';
+import { BRANCHES, DAYS, fixtureApi, HOME, HOME_READ, LEAKS, NOW, SALES } from './fixtures';
 import { OwnerView } from './OwnerView';
 
 // 07 v0.9.3 §8 (Tabs, UX rules, states), A2 (rule tap → evidence row), D22 (All branches), 00 §8.7 (60 s re-read while
@@ -366,5 +366,41 @@ describe('[Q07-3, 07 §8] one rounding of the % vs usual, on every surface', () 
     expect(app).toContain('11% below');
     expect(hub).toBe(app);
     expect(all).toBe(app);
+  });
+});
+
+describe('[Q07-1, 07 §8 Sales items] uncosted rows show no margin; the items card carries Food cost\'s coverage note', () => {
+  async function sales(view: object) {
+    await show(fixtureApi({ sales: () => Promise.resolve({ ok: true, data: { building: false, view: view as typeof SALES } }) }).api);
+    m.click(q('[data-tab="sales"]'));
+    await flush();
+  }
+
+  it('an item or a category with uncosted units shows "—" for margin, never a %', async () => {
+    const items = [{ ...SALES.items![0]!, uncosted_units: 3 }, ...SALES.items!.slice(1)];
+    const categories = [{ ...SALES.categories![0]!, uncosted_units: 3 }, ...SALES.categories!.slice(1)];
+    await sales({ ...SALES, items, categories, items_coverage: null });
+    const burger = q('[data-item="Chicken burger"] [data-margin]')!;
+    expect(burger.textContent).toMatch(/^—/);
+    expect(burger.textContent).not.toMatch(/%/);
+    const c1 = q('[data-category="C1"] [data-margin]')!;
+    expect(c1.textContent).toMatch(/^—/);
+    expect(c1.textContent).not.toMatch(/%/);
+    // a fully costed row keeps its margin
+    expect(q('[data-item="Chicken biryani"] [data-margin]')?.textContent).toMatch(/^\d+%$/);
+    expect(q('[data-category="C2"] [data-margin]')?.textContent).toMatch(/^\d+%$/);
+  });
+
+  it('unreliable coverage: "Unreliable — recipes cover 82.4 % of sales" on the items card; reliable or unknown → no note', async () => {
+    await sales({ ...SALES, items_coverage: { coverage_bp: 8243, unreliable: true } });
+    expect(q('[data-card="items"] [data-coverage]')?.textContent).toBe('Unreliable — recipes cover 82.4 % of sales');
+    m.unmount();
+    m = mount();
+    await sales({ ...SALES, items_coverage: { coverage_bp: 9900, unreliable: false } });
+    expect(q('[data-coverage]')).toBeNull();
+    m.unmount();
+    m = mount();
+    await sales({ ...SALES, items_coverage: null });
+    expect(q('[data-coverage]')).toBeNull();
   });
 });

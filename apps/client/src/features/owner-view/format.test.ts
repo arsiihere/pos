@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { coverageNumber as foodCostCoverage } from '../admin/food-cost/format';
 import { setLanguage } from '../../i18n';
-import { amount, clock, dateLabel, delta, money, moneyShort, pct, times, usualDates, weekdayName } from './format';
+import { amount, coverageNumber, clock, dateLabel, delta, money, moneyShort, pct, times, usualDates, weekdayName } from './format';
 
 // 07 v0.9.3 §8 UX rules: money in standard grouping (Rs 182,400), short forms in k / million (no lakh); every
 // figure in whole units of the branch currency (D-3: minor_per_unit, never a hard-coded 100).
@@ -75,5 +76,11 @@ describe('[07 §3.6 A3, A7] clock and dates', () => {
     expect(weekdayName(5)).toBe('Friday');
     setLanguage('ur');
     expect(weekdayName(5)).toBe('جمعہ');
+  });
+});
+
+describe('[Q07-1] coverageNumber is Food cost\'s rule (the owner bundle can\'t import the admin one)', () => {
+  it('matches Food cost for every 0.1 % step', () => {
+    for (let bp = 0; bp <= 10_000; bp += 7) expect(coverageNumber(bp), String(bp)).toBe(foodCostCoverage(bp));
   });
 });

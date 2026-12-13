@@ -4,7 +4,7 @@ import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
 import { dt } from '../desk/i18n';
 import type { OwnerApi } from './api';
-import { dateLabel, datesBetween, dayMonth, hourLabel, money, pct, usualDates, weekdayName } from './format';
+import { coverageNumber, dateLabel, datesBetween, dayMonth, hourLabel, money, pct, usualDates, weekdayName } from './format';
 import { staffName } from './labels';
 import type { OwnerRange } from './OwnerView';
 import { Amt, Bar, BuildingCard, Card, Kv, Ltr, Missing, NoDataCard, Rs, Tx } from './parts';
@@ -252,6 +252,24 @@ function marginText(row: { sales_minor: number; cost_minor: number; uncosted_uni
   return `${pct(row.sales_minor - row.cost_minor, row.sales_minor)}%`;
 }
 
+/** Q07-1: a row with any uncosted unit has no margin: "—" with why, never a %. */
+function Margin({ row }: { row: { sales_minor: number; cost_minor: number; uncosted_units: number } }) {
+  const margin = marginText(row);
+  return (
+    <span data-margin>
+      {margin !== null ? (
+        <Ltr>{margin}</Ltr>
+      ) : (
+        <Missing reason={row.uncosted_units > 0 ? fill(t('owner_view.items.no_cost'), { n: String(row.uncosted_units) }) : ''} />
+      )}
+    </span>
+  );
+}
+
+/** Q07-1 (server half adds it): Food cost's recipe coverage for the range's items; null when the doc has none. */
+type ItemsCoverage = { coverage_bp: number; unreliable: boolean } | null;
+const coverageOf = (view: OwnerSalesView): ItemsCoverage => (view as OwnerSalesView & { items_coverage?: ItemsCoverage }).items_coverage ?? null;
+
 const SHOWN = 5;
 
 function Items({ view }: { view: OwnerSalesView }) {
@@ -263,6 +281,11 @@ function Items({ view }: { view: OwnerSalesView }) {
     <>
       <Card name="items" title={t('owner_view.items')}>
         <p className="ov-help">{t('owner_view.items_help')}</p>
+        {coverageOf(view)?.unreliable === true && (
+          <p className="ov-note ov-note--warn" role="note" data-coverage>
+            {fill(t('food_cost.unreliable'), { pct: coverageNumber(coverageOf(view)!.coverage_bp) })}
+          </p>
+        )}
         {items === null ? (
           <Missing reason={t('owner_view.missing_old')} />
         ) : items.length === 0 ? (
@@ -279,7 +302,6 @@ function Items({ view }: { view: OwnerSalesView }) {
               </thead>
               <tbody>
                 {(all ? items : items.slice(0, SHOWN)).map((row, i) => {
-                  const margin = marginText(row);
                   return (
                     <tr key={i} data-item={itemName(view.names, row)}>
                       <th scope="row">
@@ -291,7 +313,9 @@ function Items({ view }: { view: OwnerSalesView }) {
                       <td>
                         <Amt minor={row.sales_minor} />
                       </td>
-                      <td>{margin === null ? <span className="ov-flag">{fill(t('owner_view.items.no_cost'), { n: String(row.uncosted_units) })}</span> : <Ltr>{margin}</Ltr>}</td>
+                      <td>
+                        <Margin row={row} />
+                      </td>
                     </tr>
                   );
                 })}
@@ -315,12 +339,8 @@ function Items({ view }: { view: OwnerSalesView }) {
                 </span>
                 <span>
                   <Amt minor={c.sales_minor} />
-                  {marginText(c) !== null && (
-                    <>
-                      {' · '}
-                      <Ltr>{marginText(c)!}</Ltr>
-                    </>
-                  )}
+                  {' · '}
+                  <Margin row={c} />
                 </span>
               </li>
             ))}
