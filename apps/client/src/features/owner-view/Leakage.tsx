@@ -5,7 +5,7 @@ import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
 import { dt } from '../desk/i18n';
 import type { OwnerApi } from './api';
-import { clock, datesBetween, dayMonth, localDate, times, weekdayName } from './format';
+import { clock, dataAt, datesBetween, dayMonth, localDate, times, weekdayName } from './format';
 import { KIND_ICON, kindLabel, reasonLabel, staffName } from './labels';
 import type { OwnerFocus, OwnerRange } from './OwnerView';
 import { Amt, BuildingCard, Card, DeltaChip, Ltr, Missing, NoDataCard, Rs, Tile, Tx, useLanding } from './parts';
@@ -105,7 +105,7 @@ function LeakList({
   const x = view.total_minor === null ? null : times(view.total_minor, view.total_usual_minor);
   const kinds = view.kinds;
   const shown = kinds === null ? [] : [...kinds.filter((k) => k.value_minor !== 0 || k.count !== 0), ...kinds.filter((k) => k.value_minor === 0 && k.count === 0)];
-  const asOf = clock(view.now, view.utc_offset_ms);
+  const asOf = clock(dataAt(view), view.utc_offset_ms);
   return (
     <div className={stale ? 'is-stale' : undefined}>
       <section className="ov-hero ov-hero--leak" data-card="leak-total">

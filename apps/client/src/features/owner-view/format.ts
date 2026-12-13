@@ -56,6 +56,10 @@ export function times(actual: number, usual: number | null): string | null {
 }
 
 /** "2:31 PM" in the hub's zone (A3: never the runtime zone). */
+/** Q07-44 (07 v0.9.4 §3.6): the data's time for "as of" and "Live ·": `as_of` (the open session's push / build time,
+ * else the latest close). Only a view with no session (as_of null) falls back to its compose time. */
+export const dataAt = (view: { as_of: number | null; now: number }): number => view.as_of ?? view.now;
+
 export function clock(ms: number, utcOffsetMs: number): string {
   const d = new Date(ms + utcOffsetMs);
   const h = d.getUTCHours();

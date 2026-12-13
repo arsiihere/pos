@@ -2,7 +2,7 @@ import type { OwnerViewHead } from '@pos/domain';
 import { language, t } from '../../i18n';
 import { fill } from '../../i18n/en';
 import type { OwnerDayRow } from './api';
-import { addDays, dateLabel, dayMonth } from './format';
+import { addDays, dataAt, dateLabel, dayMonth } from './format';
 import type { OwnerRange } from './OwnerView';
 
 // Q07-5, Q07-6 (07 §8): on Sales and Leakage the header names the range shown, never the last picked day. A date
@@ -41,10 +41,11 @@ export function rangeLabel(range: OwnerRange, today: string | null, days: OwnerD
 
 /** What the status strip needs from a range read (Q07-6). */
 export interface RangeHead {
-  now: number;
+  /** the data time (as_of) */
+  at: number;
   offset: number;
   earlier: boolean;
   stale: boolean;
 }
 
-export const headOf = (view: OwnerViewHead, stale: boolean): RangeHead => ({ now: view.now, offset: view.utc_offset_ms, earlier: view.earlier_hub.length > 0, stale });
+export const headOf = (view: OwnerViewHead, stale: boolean): RangeHead => ({ at: dataAt(view), offset: view.utc_offset_ms, earlier: view.earlier_hub.length > 0, stale });

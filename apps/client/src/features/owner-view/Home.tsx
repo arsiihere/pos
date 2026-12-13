@@ -5,7 +5,7 @@ import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
 import { dt, DtText } from '../desk/i18n';
 import type { OwnerDayRow } from './api';
-import { addDays, clock, dateLabel, dayMonth, delta, minuteLabel, money, openHour, pct, times, usualDates, weekdayName } from './format';
+import { addDays, clock, dataAt, dateLabel, dayMonth, delta, minuteLabel, money, openHour, pct, times, usualDates, weekdayName } from './format';
 import { staffName } from './labels';
 import type { OwnerFocus, OwnerTab } from './OwnerView';
 import { shownSession } from './OwnerView';
@@ -50,7 +50,7 @@ export function Home({
   const earlier = s !== null && view.earlier_hub.includes(s.business_day_id);
   const notClosedEarlier = s !== null && view.not_closed_earlier_hub.includes(s.business_day_id);
   const stale = dim || notLive;
-  const atTime = clock(asOf ?? view.now, offset);
+  const atTime = clock(asOf ?? dataAt(view), offset);
   const empty = view.open && money_ !== null && money_.bills === 0;
   const usual = view.sales_usual.usual_minor;
   const d = money_ === null ? null : delta(money_.sales_minor, usual);
@@ -105,7 +105,7 @@ export function Home({
               fill(t('owner_view.as_of'), { t: atTime })
             ) : view.open ? (
               <>
-                {t('owner_view.live')} · <Ltr>{clock(view.now, offset)}</Ltr>
+                {t('owner_view.live')} · <Ltr>{atTime}</Ltr>
               </>
             ) : s !== null && s.closed_at !== null ? (
               fill(t('owner_view.night.title'), { t: clock(s.closed_at, offset) })

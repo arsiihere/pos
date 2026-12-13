@@ -950,3 +950,31 @@ describe('[Q07-35] an empty waste card says so', () => {
     expect(q('[data-card="waste"] [data-waste-none]')?.textContent).toBe('None');
   });
 });
+
+describe('[Q07-44, 07 v0.9.4 §3.6] every "as of" and Live time is the data\'s time (as_of), never compose or page-load time', () => {
+  const asOf = NOW - 7 * 60_000; // 2:24 PM; compose `now` is 2:31 PM
+  it('Home: the strip and the hero pill show 2:24 PM', async () => {
+    await show(fixtureApi({ home: () => Promise.resolve(homeOf({ as_of: asOf })) }).api);
+    expect(q('[data-fresh]')?.textContent).toContain('2:24 PM');
+    expect(q('.ov-hero .ov-pill')?.textContent).toContain('2:24 PM');
+    expect(m.container.textContent).not.toContain('2:31 PM');
+  });
+  it('a stale Home (no good read for over 2 min) keeps the data time', async () => {
+    vi.useFakeTimers();
+    await show(fixtureApi({ home: () => Promise.resolve(homeOf({ as_of: asOf })) }).api);
+    const vis = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    await act(async () => {
+      vi.advanceTimersByTime(140_000);
+    });
+    expect(q('[data-fresh]')?.dataset['fresh']).toBe('stale');
+    expect(q('[data-fresh]')?.textContent).toContain('as of 2:24 PM');
+    vis.mockRestore();
+  });
+  it('Sales and Leakage: the strip and the Leakage pill show the read\'s as_of', async () => {
+    window.location.hash = '#/?tab=leakage';
+    const view = { ...LEAKS, as_of: asOf };
+    await show(fixtureApi({ leaks: () => Promise.resolve({ ok: true, data: { building: false, view } }) }).api);
+    expect(q('[data-fresh]')?.textContent).toContain('2:24 PM');
+    expect(m.container.textContent).not.toContain('2:31 PM');
+  });
+});
