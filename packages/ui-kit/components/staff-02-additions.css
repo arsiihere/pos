@@ -98,17 +98,20 @@
 /* the one fixed card height and "more" bar height of every reserved alert room (this band, a column's top room) */
 .pu.staff { --abn-fixed-h: 136px; --abn-more-h: 48px; }
 .pu.staff[lang="ur"] { --abn-fixed-h: 168px; }
-.pu.staff > .ph-band { --ph-card-h: var(--abn-fixed-h); --ph-more-h: var(--abn-more-h); position: relative; flex: none; height: calc(var(--ph-card-h) + 8px + var(--ph-more-h)); margin: 8px 12px 0; overflow: hidden; }
+.pu.staff > .ph-band { --ph-card-h: var(--abn-fixed-h); --ph-more-h: var(--abn-more-h); position: relative; z-index: 20; pointer-events: none; flex: none; height: calc(var(--ph-card-h) + 8px + var(--ph-more-h)); margin: 8px 12px 0; overflow: hidden; }
 /* the keyboard is up (DN-B85, data-kb): an EMPTY band steps aside with the header and the tab bar (the search results keep
    the window); one that shows a card, the "waiting" line or a toast stays as it is (nothing moves) */
 html[data-kb="up"] .pu.staff.phone > .ph-band:not(:has(> .abns--phone > *, > .phone-flow > *)) { display: none; }
 .pu.staff > .ph-band > .ph-band__empty { position: absolute; inset: 0 0 auto; height: var(--ph-card-h); display: grid; place-items: center; border: 1px dashed var(--line, rgb(40 0 0 / 0.14)); border-radius: var(--r-xl); color: var(--muted); font-size: 14px; z-index: 0; }
-.pu.staff > .ph-band > .abns--phone { position: relative; margin: 0; display: flex; flex-direction: column; gap: 8px; z-index: 20; } /* only the cards sit over a sheet's scrim (z 10, #100); the band's empty room never does */
+.pu.staff > .ph-band > .abns--phone { position: relative; margin: 0; display: flex; flex-direction: column; gap: 8px; z-index: 20; pointer-events: auto; }
+/* the band is the layer over a sheet's scrim (z 20 over 10, #100), but only its cards and toasts take a tap: its empty room
+   lets every tap through to the sheet under it, and its placeholder is not drawn over an open sheet */
+.pu.staff:has(.scrim--route) > .ph-band > .ph-band__empty { visibility: hidden; }
 .pu.staff > .ph-band > .abns--phone > :not(.abn__more) { height: var(--ph-card-h); min-height: 0; box-sizing: border-box; overflow: hidden; flex: none; }
 .pu.staff > .ph-band > .abns--phone > .abn__more { height: var(--ph-more-h); min-height: 0; box-sizing: border-box; flex: none; }
 .pu.staff > .ph-band .abns--phone .ac__body { gap: 2px; }
 .pu.staff > .ph-band .abns--phone .ac__body > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.pu.staff > .ph-band > .phone-flow { position: absolute; inset: 0 0 auto; display: flex; flex-direction: column; gap: 8px; z-index: 30; }
+.pu.staff > .ph-band > .phone-flow { position: absolute; inset: 0 0 auto; display: flex; flex-direction: column; gap: 8px; z-index: 30; pointer-events: auto; }
 .pu.staff > .ph-band > .phone-flow:empty { display: none; }
 .pu.staff > .ph-band > .phone-flow > :is(.toast, .tokc) { position: relative; inset: auto; bottom: auto; top: auto; transform: none; margin: 0; max-width: none; z-index: 30; }
 
