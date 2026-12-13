@@ -8,7 +8,7 @@ import type { OwnerApi } from './api';
 import { clock, dataAt, datesBetween, dayMonth, localDate, times, weekdayName } from './format';
 import { KIND_ICON, kindLabel, reasonLabel, staffName } from './labels';
 import type { OwnerFocus, OwnerRange } from './OwnerView';
-import { Amt, BuildingCard, Card, DeltaChip, dimsOpen, Ltr, Missing, NoDataCard, NotLiveBanner, Rs, Tile, Tx, useLanding } from './parts';
+import { Amt, BuildingCard, Card, DeltaChip, dimsOpen, Ltr, Missing, NoDataCard, NotLiveBanner, Rs, scrollInContent, Tile, Tx, useLanding } from './parts';
 import { RangeChips } from './RangeChips';
 import { spanLabel, type RangeHead } from './rangeLabel';
 import { useHead, useRead } from './useRead';
@@ -327,7 +327,7 @@ function CashShifts({ view, hl, landed = false, dated = false }: { view: OwnerLe
 function useScrollTo(active: string | null) {
   const ref = useRef<HTMLLIElement>(null);
   useEffect(() => {
-    if (active !== null) ref.current?.scrollIntoView?.({ block: 'center' });
+    if (active !== null && ref.current !== null) scrollInContent(ref.current, 'center'); // Q07-58
   }, [active]);
   return ref;
 }

@@ -1321,3 +1321,24 @@ describe('[Q07-57, v0.9.6 §20] an earlier hub\'s unclosed session is never "clo
     expect(line).not.toContain('all clear');
   });
 });
+
+describe('[Q07-58, v0.9.6 §20] a row jump scrolls the content area only; the shell, header and strip stay', () => {
+  it('E4 → the scrolling content box moves to the section; nothing calls scrollIntoView (which would move the shell)', async () => {
+    const calls: Element[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) {
+      calls.push(this);
+    };
+    m.container.style.overflowY = 'auto';
+    await show(fixtureApi().api);
+    const box = m.container;
+    vi.spyOn(box, 'getBoundingClientRect').mockReturnValue({ top: 100, bottom: 700, left: 0, right: 0, width: 0, height: 600, x: 0, y: 100, toJSON: () => ({}) });
+    const real = Element.prototype.getBoundingClientRect;
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      return this.matches('[data-card="kind"]') ? ({ top: 520, bottom: 700, left: 0, right: 0, width: 0, height: 180, x: 0, y: 520, toJSON: () => ({}) } as DOMRect) : real.call(this);
+    });
+    m.click(q('[data-rule="E4"]'));
+    await flush();
+    expect(calls).toEqual([]);
+    expect(box.scrollTop).toBe(420);
+  });
+});

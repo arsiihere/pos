@@ -131,11 +131,30 @@ export function NoDataCard() {
   );
 }
 
+/** Q07-58 (v0.9.6 §20): brings `el` into view by scrolling its nearest scrolling box only, so the shell, the branch
+ * header and the strip stay in place (scrollIntoView would also move every overflow-hidden ancestor). A page that
+ * scrolls as a whole (no scrolling box) falls back to scrollIntoView. */
+export function scrollInContent(el: HTMLElement, block: 'start' | 'center'): void {
+  let box = el.parentElement;
+  while (box !== null && box !== document.body) {
+    const y = getComputedStyle(box).overflowY;
+    if (y === 'auto' || y === 'scroll') break;
+    box = box.parentElement;
+  }
+  if (box === null || box === document.body) {
+    el.scrollIntoView?.({ block });
+    return;
+  }
+  const r = el.getBoundingClientRect();
+  const b = box.getBoundingClientRect();
+  box.scrollTop = box.scrollTop + (r.top - b.top) - (block === 'center' ? (b.height - r.height) / 2 : 0);
+}
+
 /** Q07-4: scrolls the landed section into view once, when it lands. */
 export function useLanding<T extends HTMLElement>(landed: boolean) {
   const ref = useRef<T>(null);
   useEffect(() => {
-    if (landed) ref.current?.scrollIntoView?.({ block: 'start' });
+    if (landed && ref.current !== null) scrollInContent(ref.current, 'start');
   }, [landed]);
   return ref;
 }
