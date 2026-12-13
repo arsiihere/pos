@@ -12,58 +12,43 @@
 .dk-pay .dk-splittop > .dk-done__change { position: absolute; inset: 0; z-index: 2; padding: 8px 18px; gap: 4px; justify-content: center; overflow: hidden; }
 .dk-pay .dk-splittop > .dk-done__change .money { font-size: 64px; }
 
-/* QA26-10: a short kiosk screen (the QA's 1568 × 711 window; any height up to 820 px) — the pay column is compact, so
-   the whole keypad and Paid show with no scrollbar of its own, split or not, by cash, card or QR */
+/* QA26-10: a short kiosk screen (the QA's 1568 × 711 window; any height up to 820 px) — the pay column shows the whole
+   keypad and Paid with no scrollbar of its own, split or not, by cash, card or QR. Never by shrinking: every target
+   stays >= 56 px and every text >= 14 px (05 v1.0.55 R5-30); the keypad moves into a right column
+   beside the amounts instead of under them, and the gaps tighten. */
 @media (max-height: 820px) {
   .dk-root:not(.dk-root--tablet) .dk-pay__b { padding: 8px 16px 0; gap: 6px; }
-  .dk-root:not(.dk-root--tablet) .dk-pay__f { padding: 6px 16px 8px; gap: 6px; }
-  .dk-root:not(.dk-root--tablet) .dk-pay__f .tk-btn--xl { min-height: 52px; font-size: 19px; }
-  .dk-root:not(.dk-root--tablet) .dk-msgslot, .dk-root:not(.dk-root--tablet) .dk-msgslot > .tk-banner { height: 40px; }
-  .dk-root:not(.dk-root--tablet) .dk-msgslot > .tk-banner { padding-block: 2px; font-size: 14px; }
-  .dk-root:not(.dk-root--tablet) .dk-pay .dk-people { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
-  .dk-root:not(.dk-root--tablet) .dk-pay .dk-person { min-height: 44px; padding: 3px 10px; gap: 8px; border-radius: 12px; }
-  .dk-root:not(.dk-root--tablet) .dk-pay .dk-person__n { width: 28px; height: 28px; font-size: 15px; }
-  .dk-root:not(.dk-root--tablet) .dk-pay .dk-person b { font-size: 14px; }
-  .dk-root:not(.dk-root--tablet) .dk-pay .dk-person small { font-size: 12px; }
+  .dk-root:not(.dk-root--tablet) .dk-pay__f { padding: 8px 16px 10px; gap: 8px; }
+  .dk-root:not(.dk-root--tablet) .dk-msgslot, .dk-root:not(.dk-root--tablet) .dk-msgslot > .tk-banner { height: 44px; }
+  .dk-root:not(.dk-root--tablet) .dk-msgslot > .tk-banner { padding-block: 3px; font-size: 14px; }
+  .dk-root:not(.dk-root--tablet) .dk-msgslot > .tk-banner > span { line-height: 1.25; }
+  .dk-root:not(.dk-root--tablet) .dk-pay .dk-people { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+  .dk-root:not(.dk-root--tablet) .dk-pay .dk-person { min-height: 56px; padding: 4px 10px; gap: 8px; }
+  .dk-root:not(.dk-root--tablet) .dk-pay .dk-person b, .dk-root:not(.dk-root--tablet) .dk-pay .dk-person small { font-size: 14px; }
   .dk-root:not(.dk-root--tablet) .dk-pay .dk-person .money { font-size: 18px; }
-  .dk-root:not(.dk-root--tablet) .dk-pay .dk-splittop > .dk-done__change { flex-direction: row; padding: 4px 14px; gap: 14px; border-radius: 12px; }
+  .dk-root:not(.dk-root--tablet) .dk-pay .dk-splittop > .dk-done__change { flex-direction: row; padding: 4px 14px; gap: 14px; }
   .dk-root:not(.dk-root--tablet) .dk-pay .dk-splittop > .dk-done__change span { font-size: 16px; }
   .dk-root:not(.dk-root--tablet) .dk-pay .dk-splittop > .dk-done__change .money { font-size: 30px; }
-  .dk-root:not(.dk-root--tablet) .dk-pay .dk-method--compact { min-height: 50px; padding: 4px 10px; gap: 2px; border-radius: 14px; }
-  .dk-root:not(.dk-root--tablet) .dk-pay .dk-method--compact .lab { font-size: 15px; gap: 6px; }
-  .dk-root:not(.dk-root--tablet) .dk-pay .dk-method--compact .money { font-size: 17px; }
-  .dk-root:not(.dk-root--tablet) .dk-pay .dk-due { align-items: center; }
-  .dk-root:not(.dk-root--tablet) .dk-pay .dk-due span { font-size: 15px; }
-  .dk-root:not(.dk-root--tablet) .dk-pay .dk-due small { font-size: 12px; }
-  .dk-root:not(.dk-root--tablet) .dk-pay .dk-due .money { font-size: 34px; }
-  .dk-root:not(.dk-root--tablet) .dk-pay .tk-notes button { min-height: 42px; font-size: 16px; }
-  .dk-root:not(.dk-root--tablet) .dk-pay .tk-notes button small { font-size: 11px; line-height: 1.2; }
-  .dk-root:not(.dk-root--tablet) .dk-pay .tk-tendered { height: 42px; }
-  .dk-root:not(.dk-root--tablet) .dk-pay .tk-tendered .money { font-size: 24px; }
-  .dk-root:not(.dk-root--tablet) .dk-pay .dk-cash-out { min-height: 64px; gap: 4px; }
-  .dk-root:not(.dk-root--tablet) .dk-pay .tk-change { padding: 4px 12px; border-radius: 12px; }
-  .dk-root:not(.dk-root--tablet) .dk-pay .tk-change .money { font-size: 26px; }
-  .dk-root:not(.dk-root--tablet) .dk-pay .dk-give { gap: 4px; font-size: 13px; }
-  .dk-root:not(.dk-root--tablet) .dk-pay .dk-give .tk-chip { height: 26px; font-size: 13px; }
-  .dk-root:not(.dk-root--tablet) .dk-pay .dk-pad { gap: 6px; }
-  .dk-root:not(.dk-root--tablet) .dk-pay .dk-pad button { min-height: 36px; font-size: 20px; border-radius: 12px; }
-  .dk-root:not(.dk-root--tablet) .dk-pay .dk-ref { height: 48px; }
-}
-@media (max-height: 820px) {
+  .dk-root:not(.dk-root--tablet) .dk-pay .dk-method--compact { min-height: 56px; padding: 4px 10px; gap: 2px; }
   .dk-root:not(.dk-root--tablet) .dk-pay .dk-method--compact .lab { white-space: nowrap; }
-  .dk-root:not(.dk-root--tablet) .dk-pay__f .dk-u2-between .tk-btn { min-height: 40px; padding-block: 0; }
-}
-@media (max-height: 820px) {
-  .dk-root:not(.dk-root--tablet) .dk-pay .dk-qrbox { padding: 8px 12px; gap: 12px; border-radius: 14px; }
-  .dk-root:not(.dk-root--tablet) .dk-pay .dk-qrbox .qr { padding: 4px; }
+  .dk-root:not(.dk-root--tablet) .dk-pay .dk-due { align-items: center; }
+  .dk-root:not(.dk-root--tablet) .dk-pay .dk-due .money { font-size: 34px; }
+  .dk-root:not(.dk-root--tablet) .dk-pay .tk-notes { padding: 0; }
+  .dk-root:not(.dk-root--tablet) .dk-pay .tk-notes button { min-height: 56px; }
+  .dk-root:not(.dk-root--tablet) .dk-pay .tk-tendered { height: 48px; }
+  .dk-root:not(.dk-root--tablet) .dk-pay .tk-tendered .money { font-size: 26px; }
+  .dk-root:not(.dk-root--tablet) .dk-pay .dk-cash-out { min-height: 88px; gap: 6px; }
+  .dk-root:not(.dk-root--tablet) .dk-pay .tk-change .money { font-size: 26px; }
+  /* the keypad's own column: the amounts on the left, the 4 × 4 keys (>= 56 px each) on the right */
+  .dk-root:not(.dk-root--tablet) .dk-pay__b:has(> .dk-pad) { display: grid; grid-template-columns: minmax(0, 1fr) 248px; grid-auto-flow: row dense; align-content: start; column-gap: 12px; }
+  .dk-root:not(.dk-root--tablet) .dk-pay__b:has(> .dk-pad) > * { grid-column: 1 / -1; }
+  .dk-root:not(.dk-root--tablet) .dk-pay__b:has(> .dk-pad) > :is(.tk-tendered, .dk-cash-out, .dk-fld) { grid-column: 1; }
+  .dk-root:not(.dk-root--tablet) .dk-pay__b > .dk-pad { grid-column: 2; grid-row: span 3; align-self: start; gap: 6px; }
+  /* by QR: the reference and the amount fields side by side under the QR box */
+  .dk-root:not(.dk-root--tablet) .dk-pay__b:has(> .dk-qrbox) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: row dense; align-content: start; column-gap: 12px; }
+  .dk-root:not(.dk-root--tablet) .dk-pay__b:has(> .dk-qrbox) > :not(.dk-fld) { grid-column: 1 / -1; }
+  .dk-root:not(.dk-root--tablet) .dk-pay .dk-qrbox { padding: 8px 14px; gap: 14px; }
   .dk-root:not(.dk-root--tablet) .dk-pay .dk-qrbox .qr .dk-qr-img { width: 84px; height: 84px; }
-  .dk-root:not(.dk-root--tablet) .dk-pay .dk-qrbox b { font-size: 15px; }
-  .dk-root:not(.dk-root--tablet) .dk-pay .dk-qrbox small { font-size: 13px; }
-  .dk-root:not(.dk-root--tablet) .dk-pay .dk-qrbox .money { font-size: 26px; }
-  .dk-root:not(.dk-root--tablet) .dk-pay .tk-hint { padding: 6px 10px; font-size: 13px; line-height: 1.3; }
-  .dk-root:not(.dk-root--tablet) .dk-pay .dk-fld { gap: 4px; }
-  .dk-root:not(.dk-root--tablet) .dk-pay .dk-fld > label { font-size: 13px; }
-}
-@media (max-height: 820px) {
-  .dk-root:not(.dk-root--tablet) .dk-pay .dk-fld .tk-input, .dk-root:not(.dk-root--tablet) .dk-pay .dk-in { min-height: 46px; }
+  .dk-root:not(.dk-root--tablet) .dk-pay .dk-qrbox .money { font-size: 28px; }
+  .dk-root:not(.dk-root--tablet) .dk-pay .dk-pad button { min-height: 56px; font-size: 22px; }
 }

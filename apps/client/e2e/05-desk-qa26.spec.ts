@@ -125,7 +125,34 @@ async function payFit(page: Page): Promise<{ scroll: number; client: number; pad
     return { scroll: b.scrollHeight, client: b.clientHeight, padBottom: pad === null ? null : pad.getBoundingClientRect().bottom, slack: b.getBoundingClientRect().bottom - last.getBoundingClientRect().bottom, vh: innerHeight };
   });
 }
+/** 05 v1.0.55 R5-30 on the pay panel: no text under 14 px, no target under 56 px (the size audit of 05-desk-qa5-guard) */
+async function sizes(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const out: string[] = [];
+    const host = document.querySelector('.dk-pay')!;
+    const seen = (el: Element): boolean => {
+      const r = el.getBoundingClientRect();
+      if (r.width < 1 || r.height < 1 || r.bottom <= 0 || r.top >= innerHeight) return false;
+      for (let e: Element | null = el; e !== null; e = e.parentElement) {
+        const cs = getComputedStyle(e);
+        if (cs.visibility === 'hidden' || cs.display === 'none' || Number(cs.opacity) === 0 || e.getAttribute('aria-hidden') === 'true') return false;
+      }
+      const hit = document.elementFromPoint(Math.min(innerWidth - 1, Math.max(0, r.left + r.width / 2)), Math.min(innerHeight - 1, Math.max(0, r.top + r.height / 2)));
+      return hit !== null && (hit === el || el.contains(hit) || hit.contains(el));
+    };
+    const name = (el: Element) => `${el.tagName.toLowerCase()}.${typeof el.className === 'string' ? el.className.split(' ')[0] : ''} "${(el.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 30)}"`;
+    for (const el of host.querySelectorAll('*')) {
+      const own = [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && (n.textContent ?? '').trim() !== '');
+      if (own && seen(el) && parseFloat(getComputedStyle(el).fontSize) < 14) out.push(`text ${getComputedStyle(el).fontSize} ${name(el)}`);
+    }
+    for (const el of host.querySelectorAll('button, a[href], input:not([type=hidden]), select, textarea, [role=button], [role=tab]')) {
+      if (seen(el) && el.getBoundingClientRect().height < 55.5) out.push(`target ${Math.round(el.getBoundingClientRect().height)} ${name(el)}`);
+    }
+    return out;
+  });
+}
 async function fits(page: Page, what: string): Promise<void> {
+  expect(await sizes(page), `QA26-10 ${what}: R5-30 sizes kept (never fitted by shrinking)`).toEqual([]);
   const f = await payFit(page);
   expect(f.scroll, `QA26-10 ${what}: no inner scrollbar (content ${f.scroll} in ${f.client})`).toBeLessThanOrEqual(f.client + 1);
   expect(f.slack, `QA26-10 ${what}: nothing cut at the bottom`).toBeGreaterThanOrEqual(0);
