@@ -5949,7 +5949,7 @@ export const en = {
   'owner_view.items_none': 'No item sales on this day.',
   'owner_view.range_err': 'Pick 31 days or fewer.',
   'owner_view.leak.help': 'All the kinds below added up. Void value is food voided before it was billed: it is not on the day report, so this total is more than the day report’s losses.',
-  'owner_view.void_help': 'Food voided before it was billed, at its menu price. It is not on the day report, so the desk’s “Voids” line shows less.',
+  'owner_view.void_help': 'Food voided before the bill was paid, at its menu price, including food voided after the bill was printed. It is not on the day report, so the desk’s “Voids” line shows less.',
   'owner_view.k.return': 'Returns',
   'owner_view.k.void': 'Void value (not on the day report)',
   'owner_view.k.unpaid': 'Handed over unpaid',

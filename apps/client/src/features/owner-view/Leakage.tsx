@@ -423,7 +423,11 @@ function KindDetail({
               )}
               {kind === 'void' && (k.after_print_count ?? 0) > 0 && <> · {fill(t('owner_view.k.after_print_n'), { n: String(k.after_print_count) })}</>}
             </p>
-            {kind === 'void' && <p className="ov-hero__s">{t('owner_view.void_help')}</p>}
+            {kind === 'void' && (
+              <p className="ov-hero__s" data-void-help>
+                {t('owner_view.void_help')}
+              </p>
+            )}
           </section>
           {landed && (
             <p className="ov-landed" role="status" data-landed>

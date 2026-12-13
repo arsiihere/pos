@@ -809,3 +809,14 @@ describe('[Q07-8, 07 §8 cash per shift] a shift row shows the sign-off state th
     expect(q('[data-signoff]')).toBeNull();
   });
 });
+
+describe('[Q07-16] the void help text covers voids after the bill was printed', () => {
+  it('"before the bill was paid … including after the bill was printed"', async () => {
+    window.location.hash = '#/?tab=leakage&kind=void';
+    await show(fixtureApi().api);
+    const help = q('[data-detail="void"] [data-void-help]')?.textContent ?? '';
+    expect(help).toContain('before the bill was paid');
+    expect(help).toContain('after the bill was printed');
+    expect(help).not.toContain('before it was billed');
+  });
+});
