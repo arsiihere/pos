@@ -77,7 +77,7 @@ export interface OwnerItemsMeta {
  * child) row carries `item_id` and its category; a deal row carries `deal_id` and `category_id: null` (shown under
  * "Deals"). `line_kind` keeps Food cost's row key (an item and an option child may share an id). */
 export type OwnerItem =
-  | { item_id: string; line_kind: 'item' | 'option_child'; category_id: string | null; units: number; sales_minor: number; cost_minor: number; uncosted_units: number }
+  | { item_id: string; line_kind: 'item' | 'option_child'; category_id: string | null; units: number; sales_minor: number; cost_minor: number; uncosted_units: number; /** v0.9.5 (Q07-23): shown as orders */ weighed?: true }
   | { deal_id: string; line_kind: 'deal'; category_id: null; units: number; sales_minor: number; cost_minor: number; uncosted_units: number };
 
 export interface OwnerShift {

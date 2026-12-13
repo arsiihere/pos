@@ -86,6 +86,18 @@ describe('[07 T6] mergeOwnerDays', () => {
     expect(m.open_business_day_id).toBeNull();
   });
 
+  it('[07 v0.9.5 §19, Q07-23] an item is weighed when any merged doc says so, in either order', () => {
+    const [d1, d2] = twoSessions();
+    d1.sums.items = d1.sums.items.map((r) => ('item_id' in r && r.item_id === 'IT_1' && r.line_kind === 'item' ? { ...r, weighed: true as const } : r)); // the older session (merge copies the newest first)
+    for (const docs of [[d1, d2], [d2, d1]]) {
+      const it1 = mergeOwnerDays(docs).items!.find((r) => 'item_id' in r && r.item_id === 'IT_1' && r.line_kind === 'item')!;
+      expect('weighed' in it1 && it1.weighed).toBe(true);
+      expect(it1.units).toBe(3);
+    }
+    const it2 = mergeOwnerDays([d1, d2]).items!.find((r) => 'item_id' in r && r.item_id === 'IT_2')!;
+    expect('weighed' in it2).toBe(false);
+  });
+
   it('[07 T6] the input order does not matter', () => {
     const [d1, d2] = twoSessions();
     expect(JSON.stringify(mergeOwnerDays([d2, d1]))).toBe(JSON.stringify(mergeOwnerDays([d1, d2])));

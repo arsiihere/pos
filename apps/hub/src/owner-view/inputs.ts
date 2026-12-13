@@ -167,15 +167,16 @@ export function namesOf(config: BranchConfig | null, staff: ReadonlyArray<{ staf
 /**
  * §3.3 (R3, C-16), owner G-5: Food cost's `items` rows as the doc carries them: sales = revenue (a decimal string
  * there), a row Food cost cannot cost (`cost_minor` null) counts its units as uncosted; an item's category from the
- * current config, a deal's null ("Deals"). Food cost's own rows, so deal headers and parts follow its rules (C1, m12).
+ * current config, a deal's null ("Deals"); a weighed item (config requires_weighing) says `weighed: true` (v0.9.5, Q07-23). Food cost's own rows, so deal headers and parts follow its rules (C1, m12).
  */
 function itemsOf(config: BranchConfig, rows: FoodCostDay['items']): OwnerItem[] {
   const category = new Map(config.items.map((it) => [it.item_id, it.category_id] as const));
+  const weighed = new Set(config.items.filter((it) => it.requires_weighing).map((it) => it.item_id));
   const out: OwnerItem[] = [];
   for (const r of rows) {
     const figures = { units: r.units_sold, sales_minor: Number(r.revenue_minor), ...(r.cost_minor === null ? { cost_minor: 0, uncosted_units: r.units_sold } : { cost_minor: r.cost_minor, uncosted_units: 0 }) };
     if ('deal_id' in r) out.push({ deal_id: r.deal_id, line_kind: 'deal', category_id: null, ...figures });
-    else if (r.line_kind === 'item' || r.line_kind === 'option_child') out.push({ item_id: r.item_id, line_kind: r.line_kind, category_id: category.get(r.item_id) ?? null, ...figures });
+    else if (r.line_kind === 'item' || r.line_kind === 'option_child') out.push({ item_id: r.item_id, line_kind: r.line_kind, category_id: category.get(r.item_id) ?? null, ...figures, ...(weighed.has(r.item_id) ? { weighed: true as const } : {}) });
   }
   return out;
 }
