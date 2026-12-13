@@ -73,3 +73,12 @@ describe('[07 §8, strings-table.md] owner view strings', () => {
     expect('Z-report').toMatch(/\bZ-/);
   });
 });
+
+describe('[v0.9.5 §19 help texts] every leakage help text follows the void wording rules', () => {
+  it('no owner help text says a void was "before it was billed" (after-print voids are on the bill)', () => {
+    const help = Object.entries(en).filter(([k]) => k.startsWith('owner_view.') && k.includes('help'));
+    expect(help.length).toBeGreaterThan(2);
+    for (const [k, v] of help) expect(v, k).not.toMatch(/before it was billed|before the bill was made|before billing/i);
+    expect(en['owner_view.leak.help']).toContain('including food voided after the bill was printed');
+  });
+});

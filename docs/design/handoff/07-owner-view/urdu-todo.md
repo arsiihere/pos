@@ -134,7 +134,7 @@ Check these points in particular:
 | `owner_view.categories` | Categories | کیٹیگریز |
 | `owner_view.items_none` | No item sales on this day. | اس دن کوئی آئٹم فروخت نہیں۔ |
 | `owner_view.range_err` | Pick 31 days or fewer. | 31 یا کم دن چنیں۔ |
-| `owner_view.leak.help` | All the kinds below added up. Void value is food voided before it was billed: it is not on the day report, so this total is more than the day report’s losses. | نیچے کی تمام اقسام کا جوڑ۔ وائیڈ کی مالیت وہ کھانا ہے جو بل بننے سے پہلے وائیڈ ہوا: یہ دن کی رپورٹ میں نہیں، اس لیے یہ جوڑ دن کی رپورٹ کے نقصان سے زیادہ ہے۔ |
+| `owner_view.leak.help` | All the kinds below added up. Void value is food voided before the bill was paid, including food voided after the bill was printed: it is not on the day report, so this total is more than the day report’s losses. (reworded v0.9.5 §19) | نیچے کی تمام اقسام کا جوڑ۔ وائیڈ کی مالیت وہ کھانا ہے جو بل کی ادائیگی سے پہلے وائیڈ ہوا، بل پرنٹ ہونے کے بعد وائیڈ ہوا کھانا بھی: یہ دن کی رپورٹ میں نہیں، اس لیے یہ جوڑ دن کی رپورٹ کے نقصان سے زیادہ ہے۔ |
 | `owner_view.void_help` | Food voided before the bill was paid, at its menu price, including food voided after the bill was printed. It is not on the day report, so the desk’s “Voids” line shows less. (reworded QA1 Q07-16) | بل کی ادائیگی سے پہلے وائیڈ ہوا کھانا، مینو قیمت پر، بل پرنٹ ہونے کے بعد وائیڈ ہوا کھانا بھی۔ یہ دن کی رپورٹ میں نہیں، اس لیے ڈیسک کی "وائیڈ" لائن کم دکھاتی ہے۔ |
 | `owner_view.k.return` | Returns | واپسی |
 | `owner_view.k.void` | Void value (not on the day report) | وائیڈ کی مالیت (دن کی رپورٹ میں نہیں) |
