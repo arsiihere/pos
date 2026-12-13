@@ -21,6 +21,7 @@ import { hubBilling } from '../billing/defaults.js';
 import { deskReport } from '../billing/queries/desk-money.js';
 import { loadReportInput } from '../billing/queries/reports.js';
 import { FOOD_COST_DAY_RETURNS_SQL, foodCostDayFrom, type DayReturnRow, type FoodCostDay, type FoodCostReads } from '../inventory/queries/food-cost.js';
+import { costInputsFor } from '../inventory/inputs.js';
 import { readDayInvoiceLines, readDayLines, readDayOrderEvents } from '../inventory/usage.js';
 
 // 07 v0.9.2 §7.1 (R6): the owner build's reads, in order, on `ownerReadDb` only, in ONE read transaction (one
@@ -150,7 +151,13 @@ export function namesOf(config: BranchConfig | null, staff: ReadonlyArray<{ staf
     staff: map(staff.map((s) => [s.staff_id, s.display_name] as const)),
     // G-5: a deal's name sits with the items' (ids never clash: both are config ULIDs)
     items: map(config === null ? [] : [...config.items.map((it) => [it.item_id, it.name] as const), ...(config.deals ?? []).map((d) => [d.deal_id, d.name] as const)]),
-    stock_items: map(config === null ? [] : config.stock_items.map((s) => [s.stock_item_id, s.name] as const)),
+    // Q07-17: the config's stock_items are the prepared ones only; raw waste names ingredients, which the inventory
+    // cost inputs (08c memo, every stock item) know
+    stock_items: map(
+      config === null
+        ? []
+        : [...config.stock_items.map((s) => [s.stock_item_id, s.name] as const), ...[...costInputsFor(config).items.values()].map((s) => [s.stock_item_id, s.name] as const)],
+    ),
     categories: map(config === null ? [] : config.categories.map((c) => [c.category_id, c.name] as const)),
     tables: map(config === null ? [] : config.floors.flatMap((f) => f.tables).map((t) => [t.table_id, t.name] as const)),
     discount_reasons: map(config === null ? [] : hubBilling(config).settings.discount_reasons.map((r) => [r.code, r.label] as const), DISCOUNT_CODE_PATTERN),
