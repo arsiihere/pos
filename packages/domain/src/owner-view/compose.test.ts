@@ -349,6 +349,22 @@ describe('[Q07-44, v0.9.4 §3.6] "as of" is the data time; not_live_since', () =
   });
 });
 
+describe('[07 v0.9.5 §19, E15′] "needs a Reset" scope', () => {
+  const C = at(FRI, 20);
+  const sync = { cloud_now: C, last_push_at: C - 30_000, last_hub_time: C - 30_000, open_business_day_id: null as string | null, open_as_of: null as number | null, hub_last_seen_at: C - 30_000, needs_reset: true };
+
+  it('a closed past day: every view says needs_reset; its figures and as_of stay as accepted', () => {
+    const closed = dayDoc({ date: FRI, seq: 1 });
+    const plain = composeOwnerView(mergeOwnerDays([closed]), [], NAMES, C, OPTS);
+    const reset = composeOwnerView(mergeOwnerDays([closed]), [], NAMES, C, { ...OPTS, sync });
+    for (const view of [reset.home, reset.sales, reset.leaks]) expect(view.not_live).toBe('needs_reset');
+    expect(reset.home.money).toEqual(plain.home.money);
+    expect(reset.sales.as_of).toBe(closed.meta.closed_at);
+    expect(branchCard('BR_1', FRI, reset.home, 5).not_live).toBe('needs_reset');
+    expect(reset.home.rules.rows.filter((r) => r.id === 'E15')).toHaveLength(1);
+  });
+});
+
 describe('[Q07-41, v0.9.4 §3.6] a usual of Rs 0 from 2 or more dates is a usual, not "Not enough history"', () => {
   it('leak usuals (total, per kind, Home) are 0, not null; sales usual 0 too', () => {
     const pool = baseDocs(PREV_FRIS.slice(1)); // 3 dates

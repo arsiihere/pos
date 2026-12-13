@@ -340,6 +340,9 @@ export interface OwnerViewHead {
   as_of: number | null;
   /** v0.9.4 E15′ sheet: since when the branch is not live (`last_push_at`), null while live or on the hub. */
   not_live_since: number | null;
+  /** E15′ state (cloud), outside the rule-row cap; on every view (v0.9.5 §19: the "needs a Reset" banner shows on
+   *  Home, Sales and Leakage). Null on the hub. */
+  not_live: null | 'hub_offline' | 'data_delayed' | 'needs_reset';
   utc_offset_ms: number;
   /** Session ids from an earlier hub (chip "From an earlier hub"). */
   earlier_hub: string[];
@@ -379,8 +382,6 @@ export interface OwnerHomeView extends OwnerViewHead {
   /** "Sales so far vs usual" chart: the hours, the usual mean per clock hour (null below 2 dates), the current hour. */
   so_far: { hours: OwnerSalesBills[]; usual_hours: number[] | null; now_hour: number | null } | null;
   rules: OwnerRules;
-  /** E15′ state (cloud), kept outside the 12-row cap for the header's "Not live" banner. */
-  not_live: null | 'hub_offline' | 'data_delayed' | 'needs_reset';
   /** "Open now" (A6, G-11); null when there is no live section. */
   open_now: null | {
     due_minor: number;
