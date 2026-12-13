@@ -3586,6 +3586,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'owner_view.delta.times': 'معمول سے {x} گنا',
   'owner_view.vs_time': 'عام {wd} کے {t} تک سے',
   'owner_view.vs_day': 'پورے عام {wd} سے',
+  'owner_view.vs_range': 'ان {n} دنوں کے عام سے',
   'owner_view.usual_dates': 'معمول = {dates}',
   'owner_view.no_history': 'ابھی کافی پرانا ریکارڈ نہیں',
   'owner_view.no_history_n': 'اب تک {have} پچھلے {wd} · موازنہ {d} سے شروع',

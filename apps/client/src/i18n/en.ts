@@ -5869,6 +5869,7 @@ export const en = {
   'owner_view.delta.times': '{x}× usual',
   'owner_view.vs_time': 'vs a usual {wd} by {t}',
   'owner_view.vs_day': 'vs a usual whole {wd}',
+  'owner_view.vs_range': 'vs usual for these {n} days',
   'owner_view.usual_dates': 'Usual = {dates}',
   'owner_view.no_history': 'Not enough history yet',
   'owner_view.no_history_n': '{have} of 2 past {wd}s so far · comparison starts {d}',

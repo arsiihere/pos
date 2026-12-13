@@ -281,3 +281,4 @@ native review as the table above. Money, times, names and day-report numbers sta
 | `owner_view.all.date_today` | {d} · today | {d} · آج |
 | `owner_view.items_open_units` | Includes {n} on open bills (not yet charged) | کھلے بلوں پر {n} شامل ہیں (ابھی وصول نہیں ہوئے) |
 | `owner_view.signoff_disputed` | Disputed | اختلاف |
+| `owner_view.vs_range` | vs usual for these {n} days | ان {n} دنوں کے عام سے |

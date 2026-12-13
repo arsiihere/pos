@@ -820,3 +820,20 @@ describe('[Q07-16] the void help text covers voids after the bill was printed', 
     expect(help).not.toContain('before it was billed');
   });
 });
+
+describe('[Q07-21] over several dates, Leakage compares with the usual for those dates, never "a usual whole Monday"', () => {
+  it('7 days: hero and drill say "vs usual for these 7 days"; one date keeps "vs a usual whole Friday"', async () => {
+    window.location.hash = '#/?tab=leakage&range=7&from=2026-12-05&to=2026-12-11';
+    await show(fixtureApi().api);
+    expect(q('[data-card="leak-total"]')?.textContent).toContain('vs usual for these 7 days');
+    expect(q('[data-card="leak-total"]')?.textContent).not.toContain('whole');
+    m.click(q('button.ov-kind[data-kind="discount"]'));
+    await flush();
+    expect(q('[data-detail="discount"] [data-card="kind"]')?.textContent).toContain('vs usual for these 7 days');
+    m.unmount();
+    m = mount();
+    window.location.hash = '#/?tab=leakage';
+    await show(fixtureApi().api);
+    expect(q('[data-card="leak-total"]')?.textContent).toContain('vs a usual whole Friday');
+  });
+});

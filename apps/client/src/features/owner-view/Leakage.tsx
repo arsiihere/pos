@@ -5,7 +5,7 @@ import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
 import { dt } from '../desk/i18n';
 import type { OwnerApi } from './api';
-import { clock, dayMonth, localDate, times, weekdayName } from './format';
+import { clock, datesBetween, dayMonth, localDate, times, weekdayName } from './format';
 import { KIND_ICON, kindLabel, reasonLabel, staffName } from './labels';
 import type { OwnerFocus, OwnerRange } from './OwnerView';
 import { Amt, BuildingCard, Card, DeltaChip, Ltr, Missing, NoDataCard, Rs, Tile, Tx, useLanding } from './parts';
@@ -67,16 +67,25 @@ export function Leakage({
       {state.status === 'ok' &&
         !state.data.building &&
         (open !== null ? (
-          <KindDetail view={state.data.view} kind={open} span={spanLabel(range)} dated={range.from !== range.to} focus={focus!} stale={state.stale} onBack={() => onFocus(null)} />
+          <KindDetail view={state.data.view} vs={vsLabel(state.data.view, range)} kind={open} span={spanLabel(range)} dated={range.from !== range.to} focus={focus!} stale={state.stale} onBack={() => onFocus(null)} />
         ) : (
-          <LeakList view={state.data.view} isToday={range.from === today && range.to === today} dated={range.from !== range.to} stale={state.stale} focus={focus} onOpen={(kind) => onFocus({ kind, ref: null, older: false })} />
+          <LeakList view={state.data.view} vs={vsLabel(state.data.view, range)} isToday={range.from === today && range.to === today} dated={range.from !== range.to} stale={state.stale} focus={focus} onOpen={(kind) => onFocus({ kind, ref: null, older: false })} />
         ))}
     </div>
   );
 }
 
+/** Q07-21: one date → "vs a usual whole Friday"; several → "vs usual for these 7 days" (G-10: the usual sums each
+ * date's whole-day mean, so it is the range's usual, never one weekday's). */
+function vsLabel(view: OwnerLeaksView, range: OwnerRange): string {
+  const n = datesBetween(range.from, range.to);
+  if (n > 1) return fill(t('owner_view.vs_range'), { n: String(n) });
+  return fill(t('owner_view.vs_day'), { wd: weekdayName(view.baselines[0]?.weekday ?? 0) });
+}
+
 function LeakList({
   view,
+  vs,
   isToday,
   dated,
   stale,
@@ -84,6 +93,8 @@ function LeakList({
   onOpen,
 }: {
   view: OwnerLeaksView;
+  /** What the usual is (Q07-21). */
+  vs: string;
   /** QA1 MINOR: "None today" only when the range is today; "None" for any other range. */
   isToday: boolean;
   dated: boolean;
@@ -91,7 +102,6 @@ function LeakList({
   focus: OwnerFocus | null;
   onOpen: (k: OwnerLeakKind) => void;
 }) {
-  const wd = weekdayName(view.baselines[0]?.weekday ?? 0);
   const x = view.total_minor === null ? null : times(view.total_minor, view.total_usual_minor);
   const kinds = view.kinds;
   const shown = kinds === null ? [] : [...kinds.filter((k) => k.value_minor !== 0 || k.count !== 0), ...kinds.filter((k) => k.value_minor === 0 && k.count === 0)];
@@ -109,7 +119,7 @@ function LeakList({
             <>
               <DeltaChip d={{ dir: Number(x) > 1 ? 'up' : Number(x) < 1 ? 'down' : 'same', p: 0 }}>{fill(t('owner_view.delta.times'), { x })}</DeltaChip>
               <span>
-                {fill(t('owner_view.vs_day'), { wd })} · <Rs minor={view.total_usual_minor!} />
+                {vs} · <Rs minor={view.total_usual_minor!} />
               </span>
             </>
           ) : (
@@ -362,6 +372,7 @@ function People({ view, title, rows, none = 0 }: { view: OwnerLeaksView; title: 
 
 function KindDetail({
   view,
+  vs,
   kind,
   span,
   dated,
@@ -370,6 +381,7 @@ function KindDetail({
   onBack,
 }: {
   view: OwnerLeaksView;
+  vs: string;
   kind: OwnerLeakKind;
   /** Q07-6: the dates shown, named in the header ("Thu 10 Dec", "5 Dec – 11 Dec"). */
   span: string;
@@ -379,7 +391,6 @@ function KindDetail({
   onBack: () => void;
 }) {
   const k: OwnerLeakKindView | undefined = view.kinds?.find((x) => x.kind === kind);
-  const wd = weekdayName(view.baselines[0]?.weekday ?? 0);
   const hl = focus.ref;
   const found = hl !== null && k !== undefined && k.evidence.some((e) => e.ref === hl);
   // A2: a marked row that the newest 50 don't hold (ref null on E6, or a ref not in the list)
@@ -416,7 +427,7 @@ function KindDetail({
               {k.usual_minor !== null ? (
                 <>
                   {' · '}
-                  {fill(t('owner_view.vs_day'), { wd })} <Rs minor={k.usual_minor} />
+                  {vs} <Rs minor={k.usual_minor} />
                 </>
               ) : (
                 <> · {t('owner_view.no_history')}</>
