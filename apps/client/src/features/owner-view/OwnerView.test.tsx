@@ -703,3 +703,21 @@ describe('[Q07 MINOR Urdu date LTR] in Urdu the header chip keeps dates and numb
     expect(chip).toContain('⁨DR-0336⁩');
   });
 });
+
+describe('[Q07 MINOR hour axis from opening] the hour charts start at the hour the session opened', () => {
+  const opened = Date.UTC(2026, 11, 11, 7, 2) - 5 * 3_600_000; // 7:02 AM hub time, first sale at 9 AM
+  const sessions = [{ ...HOME.sessions[0]!, opened_at: opened }];
+
+  it('Sales by hour: the first bar is 7 AM', async () => {
+    window.location.hash = '#/?tab=sales';
+    await show(fixtureApi({ sales: () => Promise.resolve({ ok: true, data: { building: false, view: { ...SALES, sessions } } }) }).api);
+    expect(qa('[data-card="by-hour"] [data-hour]')[0]?.dataset['hour']).toBe('7');
+  });
+
+  it('Home sales so far: the axis starts at 7 AM', async () => {
+    const h = SALES.by_hour!.hours;
+    const soFar = { hours: h, usual_hours: h.map((x) => x.sales_minor), now_hour: 14 };
+    await show(fixtureApi({ home: () => Promise.resolve(homeOf({ sessions, so_far: soFar })) }).api);
+    expect(q('[data-chart="so-far"] figcaption span')?.textContent).toBe('7 AM');
+  });
+});

@@ -131,6 +131,13 @@ export function localDate(ms: number, utcOffsetMs: number): string {
   return new Date(ms + utcOffsetMs).toISOString().slice(0, 10);
 }
 
+/** QA1 MINOR (hour axis from opening): the clock hour the first of the date's sessions opened; null when none
+ * opened on that date (an hour chart's index is the clock hour of the business date, A3). */
+export function openHour(sessions: ReadonlyArray<{ business_date: string; opened_at: number }>, utcOffsetMs: number): number | null {
+  const hours = sessions.filter((s) => localDate(s.opened_at, utcOffsetMs) === s.business_date).map((s) => new Date(s.opened_at + utcOffsetMs).getUTCHours());
+  return hours.length === 0 ? null : Math.min(...hours);
+}
+
 /** YYYY-MM-DD `n` days from `date`. */
 export function addDays(date: string, n: number): string {
   const d = parts(date);

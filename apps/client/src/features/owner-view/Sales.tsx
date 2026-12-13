@@ -4,7 +4,7 @@ import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
 import { dt } from '../desk/i18n';
 import type { OwnerApi } from './api';
-import { coverageNumber, dateLabel, datesBetween, hourLabel, money, pct, usualDates, weekdayName } from './format';
+import { coverageNumber, dateLabel, datesBetween, hourLabel, money, openHour, pct, usualDates, weekdayName } from './format';
 import { staffName } from './labels';
 import type { OwnerRange } from './OwnerView';
 import { Amt, Bar, BuildingCard, Card, Kv, Ltr, Missing, NoDataCard, Rs, Tx } from './parts';
@@ -83,7 +83,7 @@ function SalesBody({ view, stale, range, today, branchName }: { view: OwnerSales
         )}
       </Card>
 
-      {view.by_hour !== null ? <ByHour byHour={view.by_hour} label={range.from === today ? t('owner_view.chart.today') : dateLabel(range.from)} /> : <ByDate view={view} n={n} />}
+      {view.by_hour !== null ? <ByHour byHour={view.by_hour} label={range.from === today ? t('owner_view.chart.today') : dateLabel(range.from)} open={openHour(view.sessions, view.utc_offset_ms)} /> : <ByDate view={view} n={n} />}
 
       {m !== null && (
         <>
@@ -129,11 +129,14 @@ function SalesBody({ view, stale, range, today, branchName }: { view: OwnerSales
 }
 
 /** `label`: the shown date's bars in the legend: "Today", or the past date it is (QA1 MINOR past-day wording). */
-function ByHour({ byHour, label }: { byHour: NonNullable<OwnerSalesView['by_hour']>; label: string }) {
+function ByHour({ byHour, label, open }: { byHour: NonNullable<OwnerSalesView['by_hour']>; label: string; open: number | null }) {
   const hours = byHour.hours;
   const usual = byHour.usual_hours ?? [];
   const busiest = hours.reduce((best, h, i) => (h.sales_minor > (hours[best]?.sales_minor ?? -1) ? i : best), 0);
-  const firstIdx = Math.max(0, hours.findIndex((h) => h.sales_minor > 0));
+  // the axis starts at the hour the session opened, or the first sale if earlier
+  const firstSale = hours.findIndex((h) => h.sales_minor > 0);
+  const starts = [firstSale, open ?? -1].filter((i) => i >= 0);
+  const firstIdx = starts.length === 0 ? 0 : Math.min(...starts);
   const last = Math.max(hours.length, usual.length);
   const top = Math.max(1, ...hours.map((h) => h.sales_minor), ...usual);
   const wd = weekdayName(byHour.baseline.weekday);

@@ -5,7 +5,7 @@ import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
 import { dt, DtText } from '../desk/i18n';
 import type { OwnerDayRow } from './api';
-import { addDays, clock, dateLabel, dayMonth, delta, minuteLabel, money, pct, times, usualDates, weekdayName } from './format';
+import { addDays, clock, dateLabel, dayMonth, delta, minuteLabel, money, openHour, pct, times, usualDates, weekdayName } from './format';
 import { staffName } from './labels';
 import type { OwnerFocus, OwnerTab } from './OwnerView';
 import { shownSession } from './OwnerView';
@@ -139,7 +139,7 @@ export function Home({
             </>
           )}
         </div>
-        {view.so_far !== null && !empty && <SoFarChart soFar={view.so_far} />}
+        {view.so_far !== null && !empty && <SoFarChart soFar={view.so_far} open={openHour(view.sessions, view.utc_offset_ms)} />}
         {history && usual !== null && (
           <p className="ov-hero__usual" data-usual>
             <Rs minor={usual} /> · <Ltr>{fill(t('owner_view.usual_dates'), { dates: usualDates(view.baseline.dates) })}</Ltr>

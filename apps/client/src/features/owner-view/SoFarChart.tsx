@@ -14,14 +14,15 @@ function cumulative(values: number[]): number[] {
   return values.map((v) => (sum += v));
 }
 
-export function SoFarChart({ soFar }: { soFar: NonNullable<OwnerHomeView['so_far']> }) {
+/** `open`: the hour the session opened; the axis starts there, or at the first sale or usual if earlier (QA1 MINOR). */
+export function SoFarChart({ soFar, open = null }: { soFar: NonNullable<OwnerHomeView['so_far']>; open?: number | null }) {
   const today = soFar.hours.map((h) => h.sales_minor);
   const usual = soFar.usual_hours ?? [];
   const last = Math.max(today.length, usual.length, 1);
   const first = Math.max(
     0,
     Math.min(
-      ...[today.findIndex((v) => v > 0), usual.findIndex((v) => v > 0)].map((i) => (i < 0 ? last : i)),
+      ...[today.findIndex((v) => v > 0), usual.findIndex((v) => v > 0), open ?? -1].map((i) => (i < 0 ? last : i)),
     ),
   );
   const end = Math.max(24, last);
