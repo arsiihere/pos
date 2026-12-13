@@ -11,6 +11,7 @@ import { staffName } from './labels';
 import type { OwnerFocus, OwnerTab } from './OwnerView';
 import { shownSession } from './OwnerView';
 import { Amt, Bar, Card, DeltaChip, Kv, Ltr, Missing, NotLiveBanner, Rs, Tile, Tx } from './parts';
+import { wholeDateReports } from './rangeLabel';
 import { SoFarChart } from './SoFarChart';
 
 // 07 v0.9.3 §8 Home tab; frames CF-Home*: the one line, the Sales hero (vs usual at the same clock time, A3, with the
@@ -62,7 +63,9 @@ export function Home({
 
   const twins = s === null ? [] : (days ?? []).filter((r) => r.business_date === s.business_date);
   const firstTwin = twins.length > 1 ? twins[twins.length - 1]! : null;
-  const isSecond = firstTwin !== null && s !== null && firstTwin.business_day_id !== s.business_day_id;
+  // Q07-56: "this day only" only for a picked session; the whole date names its reports instead
+  const whole = wholeDateReports(view);
+  const isSecond = whole === null && view.scope === 'session' && firstTwin !== null && s !== null && firstTwin.business_day_id !== s.business_day_id;
 
   return (
     <div className={`ov-home${stale ? ' is-stale' : ''}`} data-state={homeState(view, empty, stale, earlier)}>
@@ -75,6 +78,11 @@ export function Home({
             {t('owner_view.earlier_hub')} · {t('owner_view.not_closed_earlier')}
           </b>
           <span>{fill(t('owner_view.earlier_hub_body'), { t: atTime })}</span>
+        </div>
+      )}
+      {whole !== null && (
+        <div className="ov-note" role="status" data-whole-date>
+          {fill(t('owner_view.whole_date_note'), { list: whole })}
         </div>
       )}
       {isSecond && firstTwin !== null && (

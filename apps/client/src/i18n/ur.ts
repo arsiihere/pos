@@ -3745,6 +3745,7 @@ export const ur: Partial<Record<MessageKey, string>> = {
   'owner_view.missing_old': '— اس دن کے ریکارڈ میں نہیں (ہب کا پرانا ورژن)',
   'owner_view.no_cmp_unclosed': 'نامکمل دن کا موازنہ نہیں',
   'owner_view.waste_unvalued': 'اس کے علاوہ پکے کھانے کے {n} ضائع اندراج، یہاں قیمت نہیں لگی (ہب پر روزانہ شیٹس دیکھیں)۔',
+  'owner_view.whole_date_note': 'پوری تاریخ: {list}',
   'owner_view.day2_body': '{d} کا پہلا دن {dr} ہے۔ یہ اعداد صرف اس دن کے ہیں۔ پہلا دن دنوں کی فہرست سے چنیں۔',
   'owner_view.k.after_print_n': '{n} بل پرنٹ کے بعد',
   'owner_view.cat.deals': 'ڈیلز',

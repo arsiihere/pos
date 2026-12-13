@@ -301,3 +301,4 @@ native review as the table above. Money, times, names and day-report numbers sta
 | `owner_view.not_synced` | Not synced yet | ابھی ہم آہنگ نہیں ہوا |
 | `owner_view.eye.and_more` | and {n} more | اور {n} مزید |
 | `owner_view.items.orders_n` | {n} orders | {n} آرڈر |
+| `owner_view.whole_date_note` | Whole date: {list} | پوری تاریخ: {list} |

@@ -1,4 +1,4 @@
-import type { OwnerViewHead } from '@pos/domain';
+import type { OwnerHomeView, OwnerViewHead } from '@pos/domain';
 import { language, t } from '../../i18n';
 import { fill } from '../../i18n/en';
 import type { OwnerDayRow } from './api';
@@ -12,6 +12,13 @@ import type { OwnerRange } from './OwnerView';
 export const iso = (s: string): string => (language() === 'ur' ? `\u2068${s}\u2069` : s);
 
 export const drNo = (no: number) => iso(fill(t('billing.report.z_no'), { no: String(no).padStart(4, '0') }));
+
+/** Q07-56 (v0.9.6 §20): a whole-date Home (no session picked) of a two-session date names every report, oldest first. */
+export function wholeDateReports(view: Pick<OwnerHomeView, 'scope' | 'sessions'>): string | null {
+  if (view.scope !== 'date' || view.sessions.length < 2) return null;
+  const nos = view.sessions.map((s) => s.z_no).filter((no): no is number => no !== null).sort((a, b) => a - b);
+  return nos.length === 0 ? null : nos.map(drNo).join(' + ');
+}
 
 /** "Today · 11 Dec", "Yesterday · 10 Dec", "Sat 5 Dec" — one date as the header names it. */
 export function dayName(date: string, today: string | null, yesterday: string | null = today === null ? null : addDays(today, -1)): string {

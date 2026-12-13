@@ -6028,6 +6028,7 @@ export const en = {
   'owner_view.missing_old': '— not in this day’s record (an older hub version)',
   'owner_view.no_cmp_unclosed': 'no comparison for an unclosed day',
   'owner_view.waste_unvalued': 'Plus {n} cooked waste entries, not valued here (see Daily sheets on the hub).',
+  'owner_view.whole_date_note': 'Whole date: {list}',
   'owner_view.day2_body': 'The first day on {d} is {dr}. These figures are for this day only. Pick the first day from the day list.',
   'owner_view.k.after_print_n': '{n} after bill printed',
   'owner_view.cat.deals': 'Deals',

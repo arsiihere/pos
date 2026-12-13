@@ -95,7 +95,7 @@ describe('owner view — Home states', () => {
 
   it('two sessions on one date: the second one says so', async () => {
     const twin = { ...HOME.sessions[0]!, business_day_id: 'BD-5b', business_date: '2026-12-05', closed: true, z_no: 337, closed_at: NOW - 86_400_000 * 5 };
-    await show(fixtureApi({ home: () => Promise.resolve(homeOf({ open: false, sessions: [twin], dates: ['2026-12-05'] })) }).api);
+    await show(fixtureApi({ home: () => Promise.resolve(homeOf({ scope: 'session', open: false, sessions: [twin], dates: ['2026-12-05'] })) }).api);
     expect(q('[data-day2]')).not.toBeNull();
     expect(q('[data-day2]')?.textContent).toContain('DR-0336');
   });
@@ -1278,5 +1278,25 @@ describe('[Q07-52 – Q07-55, v0.9.6 §20] the business date, never the phone\'s
     await show(api);
     expect(calls.filter((c) => c.startsWith('leaks:')).at(-1)).toBe('leaks:2026-12-11..2026-12-11');
     expect(q('[data-fresh]')?.dataset['fresh']).toBe('live');
+  });
+});
+
+describe('[Q07-56, v0.9.6 §20] Home on a two-session date: the whole date names both reports; "this day only" only for a picked one', () => {
+  const s5b = { ...HOME.sessions[0]!, business_day_id: 'BD-5b', business_date: '2026-12-05', closed: true, closed_at: NOW - 6 * 86_400_000, z_no: 337 };
+  const s5a = { ...s5b, business_day_id: 'BD-5a', opened_at: s5b.opened_at - 3_600_000, closed_at: s5b.closed_at! - 3_600_000, z_no: 336 };
+  it('no session picked (scope date): "Whole date: DR-0336 + DR-0337"; the strip names both; no "this day only"', async () => {
+    await show(fixtureApi({ home: () => Promise.resolve(homeOf({ scope: 'date', open: false, sessions: [s5b, s5a], dates: ['2026-12-05'] })) }).api);
+    expect(q('[data-whole-date]')?.textContent).toBe('Whole date: DR-0336 + DR-0337');
+    expect(q('[data-day2]')).toBeNull();
+    expect(m.text()).not.toContain('for this day only');
+    expect(q('[data-fresh]')?.textContent).toContain('DR-0336 + DR-0337');
+    expect(q('[data-session]')?.textContent).toContain('whole date (DR-0336 + DR-0337)');
+  });
+  it('a picked session (scope session): the 2nd-day note says "for this day only"; the strip names that report', async () => {
+    await show(fixtureApi({ home: () => Promise.resolve(homeOf({ scope: 'session', open: false, sessions: [s5b], dates: ['2026-12-05'] })) }).api);
+    expect(q('[data-day2]')?.textContent).toContain('These figures are for this day only');
+    expect(q('[data-whole-date]')).toBeNull();
+    expect(q('[data-fresh]')?.textContent).toContain('DR-0337');
+    expect(q('[data-fresh]')?.textContent).not.toContain('DR-0336');
   });
 });

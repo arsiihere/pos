@@ -12,7 +12,7 @@ import { Leakage } from './Leakage';
 import { businessBefore, businessToday, rangeHasOpen } from './businessDate';
 import { BuildingCard, Ltr, NoDataCard } from './parts';
 import { rangeFor } from './RangeChips';
-import { dayName, drNo, iso, rangeLabel, type RangeHead } from './rangeLabel';
+import { dayName, drNo, iso, rangeLabel, wholeDateReports, type RangeHead } from './rangeLabel';
 import { currentRoute, formatPlace, parsePlace, type OwnerPlace } from './ownerHash';
 import { Sales } from './Sales';
 import { SessionPicker } from './SessionPicker';
@@ -321,6 +321,8 @@ function sessionLabel(view: OwnerHomeView | null, days: OwnerDayRow[] | null, da
   const s = view !== null ? shownSession(view) : null;
   const date = s?.business_date ?? days?.find((d) => d.business_day_id === dayId)?.business_date ?? today;
   if (date === null) return t('owner_view.picker.open');
+  const whole = view === null ? null : wholeDateReports(view);
+  if (whole !== null) return fill(t('owner_view.session.whole_date'), { d: date === today || date === yesterday ? dayName(date, today, yesterday) : iso(dateLabel(date)), list: whole });
   if (date === today || date === yesterday) return dayName(date, today, yesterday);
   const twins = days?.filter((d) => d.business_date === date) ?? [];
   if (twins.length > 1 && s?.z_no !== null && s?.z_no !== undefined) return `${iso(dateLabel(date))} · ${drNo(s.z_no)}`;
@@ -359,7 +361,8 @@ function Freshness({ view, stale }: { view: OwnerHomeView | null; stale: null | 
     tone = 'closed';
     line = dt('today.closed', {
       d: s === null ? '' : dayMonth(s.business_date),
-      n: s?.z_no === null || s?.z_no === undefined ? '—' : fill(t('billing.report.z_no'), { no: String(s.z_no).padStart(4, '0') }),
+      // Q07-56: the whole date names both reports
+      n: wholeDateReports(view) ?? (s?.z_no === null || s?.z_no === undefined ? '—' : fill(t('billing.report.z_no'), { no: String(s.z_no).padStart(4, '0') })),
     });
   }
   return (
