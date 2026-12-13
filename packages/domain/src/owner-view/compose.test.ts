@@ -326,3 +326,21 @@ describe('[Q07-44, v0.9.4 §3.6] "as of" is the data time; not_live_since', () =
     expect([branchCard('BR_2', FRI, null, 5).as_of, branchCard('BR_2', FRI, null, 5).not_live_since]).toEqual([null, null]);
   });
 });
+
+describe('[Q07-41, v0.9.4 §3.6] a usual of Rs 0 from 2 or more dates is a usual, not "Not enough history"', () => {
+  it('leak usuals (total, per kind, Home) are 0, not null; sales usual 0 too', () => {
+    const pool = baseDocs(PREV_FRIS.slice(1)); // 3 dates
+    pool.forEach((d) => {
+      d.sums.money.sales_minor = 0;
+      d.sums.money.hours = [];
+    });
+    const today = dayDoc({ date: FRI });
+    today.sums.leaks.cash_short.value_minor = 500;
+    const v = composeOwnerView(mergeOwnerDays([today]), pool, NAMES, at(FRI, 23), OPTS);
+    expect(v.leaks.baselines[0]!.n).toBe(3);
+    expect(v.leaks.total_usual_minor).toBe(0);
+    expect(v.leaks.kinds!.every((k) => k.usual_minor === 0)).toBe(true);
+    expect(v.home.leak_usual_minor).toBe(0);
+    expect(v.home.sales_usual.usual_minor).toBe(0);
+  });
+});
