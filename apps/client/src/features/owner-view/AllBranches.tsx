@@ -185,7 +185,7 @@ function BranchCard({ card, name, onOpen }: { card: OwnerBranchCard; name: strin
   );
 }
 
-const WHY: Record<NonNullable<OwnerBranchCard['not_live']>, MessageKey> = { hub_offline: 'owner_view.e15_offline', data_delayed: 'owner_view.e15_delayed', needs_reset: 'owner_view.e15_reset' };
+const WHY: Record<NonNullable<OwnerBranchCard['not_live']>, MessageKey> = { hub_offline: 'owner_view.e15_offline', data_delayed: 'owner_view.e15_delayed', needs_reset: 'owner_view.e15_reset', hub_replaced: 'owner_view.e15_reset' };
 
 /** Q07-42, Q07-46, Q07-18: the card's freshness from its own fields; no time without a zone. */
 function CardFresh({ card }: { card: OwnerBranchCard }) {

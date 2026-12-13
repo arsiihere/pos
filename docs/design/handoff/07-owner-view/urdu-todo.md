@@ -303,3 +303,5 @@ native review as the table above. Money, times, names and day-report numbers sta
 | `owner_view.not_synced` | Not synced yet | ابھی ہم آہنگ نہیں ہوا |
 | `owner_view.eye.and_more` | and {n} more | اور {n} مزید |
 | `owner_view.items.orders_n` | {n} orders | {n} آرڈر |
+| `owner_view.not_live.replaced` | Not live · The branch hub needs a Reset (was it replaced?) | لائیو نہیں · برانچ کے ہب کو ری سیٹ چاہیے (کیا ہب بدلا گیا؟) |
+| `owner_view.e15_sheet.do_replaced` | The branch hub needs a Reset (was it replaced?). An older hub is still sending. … presses Reset on the Owner sync tile of the hub that should run the branch. | برانچ کے ہب کو ری سیٹ چاہیے (کیا ہب بدلا گیا؟)۔ ایک پرانا ہب ابھی بھی بھیج رہا ہے۔ … |

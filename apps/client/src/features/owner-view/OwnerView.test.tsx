@@ -986,7 +986,7 @@ describe('[Q07-44, 07 v0.9.4 §3.6] every "as of" and Live time is the data\'s t
 describe('[Q07-45, Q07-46 / v0.9.4 §3.6 E15′] Not live: since when, needs a Reset, and a sheet that explains it', () => {
   const since = NOW - 27 * 60_000; // 2:04 PM (last_push_at)
   const asOf = NOW - 29 * 60_000; // 2:02 PM (the data)
-  const e15 = (state: 'hub_offline' | 'data_delayed' | 'needs_reset') =>
+  const e15 = (state: 'hub_offline' | 'data_delayed' | 'needs_reset' | 'hub_replaced') =>
     homeOf({
       not_live: state,
       not_live_since: since,
@@ -1007,10 +1007,19 @@ describe('[Q07-45, Q07-46 / v0.9.4 §3.6 E15′] Not live: since when, needs a R
     expect(q('[data-rule="E15"]')?.textContent).toContain('Needs a Reset');
   });
 
+  it('[v0.9.6 Q-2] hub_replaced: "The branch hub needs a Reset (was it replaced?)" on the banner; the figures wait for a Reset', async () => {
+    await show(fixtureApi({ home: () => Promise.resolve(e15('hub_replaced')) }).api);
+    const banner = q('[data-not-live]')?.textContent ?? '';
+    expect(banner).toContain('The branch hub needs a Reset (was it replaced?)');
+    expect(banner).toContain('resets owner sync on the hub');
+    expect(q('[data-rule="E15"]')?.textContent).toContain('Needs a Reset');
+  });
+
   it.each([
     ['hub_offline', 'switched on'],
     ['data_delayed', 'internet'],
     ['needs_reset', 'presses Reset'],
+    ['hub_replaced', 'presses Reset'],
   ] as const)('%s: the E15′ row opens a sheet: what Not live means, since 2:04 PM, what to do; it stays on Home', async (state, todo) => {
     window.location.hash = '';
     await show(fixtureApi({ home: () => Promise.resolve(e15(state)) }).api);

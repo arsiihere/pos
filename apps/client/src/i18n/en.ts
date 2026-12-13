@@ -5846,6 +5846,8 @@ export const en = {
   'owner_view.not_live.reset': 'Not live · The branch hub needs a Reset (was it restored?)',
   'owner_view.not_live.body_reset': 'Figures are as of {t}, not now. They update once someone at the branch resets owner sync on the hub.',
   'owner_view.e15_reset': 'Needs a Reset',
+  'owner_view.not_live.replaced': 'Not live · The branch hub needs a Reset (was it replaced?)',
+  'owner_view.e15_sheet.do_replaced': 'The branch hub needs a Reset (was it replaced?). An older hub is still sending. Someone at the branch who can close the business day presses Reset on the Owner sync tile of the hub that should run the branch.',
   'owner_view.e15_sheet.what': 'The owner app has no fresh figures from this branch’s hub. What you see is as of {t}. Nothing is lost at the branch.',
   'owner_view.e15_sheet.since': 'Since {t}',
   'owner_view.e15_sheet.do_offline': 'The hub is offline. Check that the branch’s hub is switched on and has internet; the figures catch up by themselves.',
