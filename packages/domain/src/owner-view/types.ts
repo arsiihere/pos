@@ -67,6 +67,10 @@ export interface OwnerTaxLine {
 }
 
 /** Q07-1, Q07-9: see OwnerDay sums.items_meta. */
+/** v0.9.6 Q07-1: Food cost's per-row recipe status (08 `ItemStatus`). A margin shows only for 'costed'; a merge or a
+ *  category is 'costed' only when all its rows are, 'no_recipe' only when all are, else 'partial' (Food cost's own rule). */
+export type OwnerItemStatus = 'costed' | 'partial' | 'no_recipe';
+
 export interface OwnerItemsMeta {
   coverage_bp: number;
   revenue_minor: number;
@@ -77,8 +81,8 @@ export interface OwnerItemsMeta {
  * child) row carries `item_id` and its category; a deal row carries `deal_id` and `category_id: null` (shown under
  * "Deals"). `line_kind` keeps Food cost's row key (an item and an option child may share an id). */
 export type OwnerItem =
-  | { item_id: string; line_kind: 'item' | 'option_child'; category_id: string | null; units: number; sales_minor: number; cost_minor: number; uncosted_units: number; /** v0.9.5 (Q07-23): shown as orders */ weighed?: true }
-  | { deal_id: string; line_kind: 'deal'; category_id: null; units: number; sales_minor: number; cost_minor: number; uncosted_units: number };
+  | { item_id: string; line_kind: 'item' | 'option_child'; category_id: string | null; units: number; sales_minor: number; cost_minor: number; uncosted_units: number; status: OwnerItemStatus; /** v0.9.5 (Q07-23): shown as orders */ weighed?: true }
+  | { deal_id: string; line_kind: 'deal'; category_id: null; units: number; sales_minor: number; cost_minor: number; uncosted_units: number; status: OwnerItemStatus };
 
 export interface OwnerShift {
   shift_id: string;
@@ -407,7 +411,8 @@ export interface OwnerSalesView extends OwnerViewHead {
   /** Q07-9: "includes N on open bills (not yet charged)"; null = unknown. */
   items_open_units: number | null;
   /** Items summed by category_id (null = uncategorised). */
-  categories: Array<{ category_id: string | null; units: number; sales_minor: number; cost_minor: number; uncosted_units: number }> | null;
+  /** v0.9.6 Q07-1: `status` as Food cost's rule over the category's items; a margin only for 'costed'. */
+  categories: Array<{ category_id: string | null; units: number; sales_minor: number; cost_minor: number; uncosted_units: number; status: OwnerItemStatus }> | null;
 }
 
 export interface OwnerLeakKindView {

@@ -1,5 +1,5 @@
 import { UNRELIABLE_BELOW_BP } from '../inventory/sale-cost.js';
-import { mergeOwnerDays, unionNames } from './merge.js';
+import { combineItemStatus, mergeOwnerDays, unionNames } from './merge.js';
 import { evaluateRules, notLiveState, openBillAges } from './rules.js';
 import {
   OWNER_HOURS_MAX,
@@ -8,6 +8,7 @@ import {
   type OwnerBranchCard,
   type OwnerBranchesView,
   type OwnerComposeOptions,
+  type OwnerItemStatus,
   type OwnerDateBaseline,
   type OwnerDayAnyVersion,
   type OwnerHomeView,
@@ -246,9 +247,11 @@ function rangeUsual(per: readonly DateBaseline[], f: (d: MergedOwnerDays) => num
 function composeSales(m: MergedOwnerDays, pool: readonly OwnerDayAnyVersion[], names: OwnerNames, now: number, earlier: ReadonlySet<string>, opts: OwnerComposeOptions): OwnerSalesView {
   const per = dateBaselines(m, pool);
   const one = m.dates.length === 1 ? per[0]! : null;
-  const categories = new Map<string | null, { category_id: string | null; units: number; sales_minor: number; cost_minor: number; uncosted_units: number }>();
+  const categories = new Map<string | null, { category_id: string | null; units: number; sales_minor: number; cost_minor: number; uncosted_units: number; status: OwnerItemStatus }>();
   for (const it of m.items ?? []) {
-    const c = categories.get(it.category_id) ?? { category_id: it.category_id, units: 0, sales_minor: 0, cost_minor: 0, uncosted_units: 0 };
+    const had = categories.get(it.category_id);
+    const c = had ?? { category_id: it.category_id, units: 0, sales_minor: 0, cost_minor: 0, uncosted_units: 0, status: it.status };
+    if (had !== undefined) c.status = combineItemStatus(c.status, it.status); // v0.9.6 Q07-1: costed only when every item is
     c.units += it.units;
     c.sales_minor += it.sales_minor;
     c.cost_minor += it.cost_minor;

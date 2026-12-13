@@ -122,18 +122,36 @@ describe('[07 §3.6] compose views', () => {
     expect(v.leaks.baselines.map((b) => b.business_date)).toEqual([thu, FRI]);
   });
 
+  it('[07 v0.9.6 §20 Q07-1] a category carries Food cost\'s status over its items: all costed → costed, all no recipe → no_recipe, mixed → partial (QA 8 Dec / 13 Dec)', () => {
+    const d = dayDoc({ date: FRI });
+    const row = (item_id: string, category_id: string, status: 'costed' | 'partial' | 'no_recipe') => ({ item_id, line_kind: 'item' as const, category_id, units: 1, sales_minor: 1_000, cost_minor: status === 'costed' ? 400 : 0, uncosted_units: 0, status });
+    d.sums.items = [
+      row('FISH', 'C_MAIN', 'no_recipe'), // 8 Dec: Fried Fish, Karahi … "No recipe", cost 0 (was 100 %)
+      row('KARAHI', 'C_MAIN', 'no_recipe'),
+      row('DAAL', 'C_VEG', 'no_recipe'), // 13 Dec: Daal Mash "No recipe · Menu cost Rs 0"
+      row('NAAN', 'C_VEG', 'partial'), // 13 Dec: Naan "Partial"
+      row('TEA', 'C_DRINK', 'costed'),
+    ];
+    const v = composeOwnerView(mergeOwnerDays([d]), [], NAMES, at(FRI, 23), OPTS);
+    expect(v.sales.categories!.map((c) => [c.category_id, c.status])).toEqual([
+      ['C_MAIN', 'no_recipe'],
+      ['C_VEG', 'partial'],
+      ['C_DRINK', 'costed'],
+    ]);
+  });
+
   it('[07 §3.6] categories sum the items; names union with the input names winning', () => {
     const d = dayDoc({ date: FRI });
     d.meta.names.staff = { ST_A: 'Old', ST_B: 'Bilal' };
     d.sums.items = [
-      { item_id: 'I1', line_kind: 'item', category_id: 'C1', units: 1, sales_minor: 100, cost_minor: 40, uncosted_units: 0 },
-      { item_id: 'I2', line_kind: 'item', category_id: 'C1', units: 2, sales_minor: 200, cost_minor: 0, uncosted_units: 2 },
-      { deal_id: 'D3', line_kind: 'deal', category_id: null, units: 1, sales_minor: 50, cost_minor: 10, uncosted_units: 0 },
+      { item_id: 'I1', line_kind: 'item', category_id: 'C1', units: 1, sales_minor: 100, cost_minor: 40, uncosted_units: 0, status: 'costed' },
+      { item_id: 'I2', line_kind: 'item', category_id: 'C1', units: 2, sales_minor: 200, cost_minor: 0, uncosted_units: 2, status: 'partial' },
+      { deal_id: 'D3', line_kind: 'deal', category_id: null, units: 1, sales_minor: 50, cost_minor: 10, uncosted_units: 0, status: 'costed' },
     ];
     const v = composeOwnerView(mergeOwnerDays([d]), [], NAMES, at(FRI, 23), OPTS);
     expect(v.sales.categories).toEqual([
-      { category_id: 'C1', units: 3, sales_minor: 300, cost_minor: 40, uncosted_units: 2 },
-      { category_id: null, units: 1, sales_minor: 50, cost_minor: 10, uncosted_units: 0 },
+      { category_id: 'C1', units: 3, sales_minor: 300, cost_minor: 40, uncosted_units: 2, status: 'partial' },
+      { category_id: null, units: 1, sales_minor: 50, cost_minor: 10, uncosted_units: 0, status: 'costed' },
     ]);
     expect(v.home.names.staff).toEqual({ ST_A: 'Asma', ST_B: 'Bilal' });
   });

@@ -174,7 +174,8 @@ function itemsOf(config: BranchConfig, rows: FoodCostDay['items']): OwnerItem[] 
   const weighed = new Set(config.items.filter((it) => it.requires_weighing).map((it) => it.item_id));
   const out: OwnerItem[] = [];
   for (const r of rows) {
-    const figures = { units: r.units_sold, sales_minor: Number(r.revenue_minor), ...(r.cost_minor === null ? { cost_minor: 0, uncosted_units: r.units_sold } : { cost_minor: r.cost_minor, uncosted_units: 0 }) };
+    // v0.9.6 Q07-1: Food cost's own row status goes with the row (a margin only for 'costed')
+    const figures = { units: r.units_sold, sales_minor: Number(r.revenue_minor), ...(r.cost_minor === null ? { cost_minor: 0, uncosted_units: r.units_sold } : { cost_minor: r.cost_minor, uncosted_units: 0 }), status: r.status };
     if ('deal_id' in r) out.push({ deal_id: r.deal_id, line_kind: 'deal', category_id: null, ...figures });
     else if (r.line_kind === 'item' || r.line_kind === 'option_child') out.push({ item_id: r.item_id, line_kind: r.line_kind, category_id: category.get(r.item_id) ?? null, ...figures, ...(weighed.has(r.item_id) ? { weighed: true as const } : {}) });
   }
