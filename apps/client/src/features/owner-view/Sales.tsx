@@ -71,7 +71,7 @@ function SalesBody({ view, stale, range, today, branchName }: { view: OwnerSales
             <Kv label={dt('today.bills')}>
               <Ltr>{String(m.bills)}</Ltr>
             </Kv>
-            <Kv label={`${dt('today.avg')}${m.average_across_days ? ` · ${t('owner_view.avg_days')}` : ''}`}>
+            <Kv label={`${dt('today.avg')} · ${t('owner_view.avg_note')}`}>
               <Rs minor={m.bills_average_minor} />
             </Kv>
           </div>

@@ -913,3 +913,14 @@ describe('[Q07-33] a closed day never says "so far"', () => {
     expect(line).not.toContain('live');
   });
 });
+
+describe('[Q07-34] the average bill says what it is: net sales ÷ bills', () => {
+  it('a range: "Average bill · net sales ÷ bills", never "average across days"', async () => {
+    window.location.hash = '#/?tab=sales&range=7&from=2026-12-05&to=2026-12-11';
+    const view = { ...SALES, money: { ...SALES.money!, average_across_days: true } };
+    await show(fixtureApi({ sales: () => Promise.resolve({ ok: true, data: { building: false, view } }) }).api);
+    const card = q('[data-card="sales-total"]')?.textContent ?? '';
+    expect(card).toContain('Average bill · net sales ÷ bills');
+    expect(card).not.toContain('average across days');
+  });
+});
