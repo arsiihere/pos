@@ -9,7 +9,7 @@ import { QA } from './env';
 //   (waiting)            ← `qa.sh answer <n> "<text>"` replaces this line with **A:** <text>
 // `qa.sh inbox` prints the open questions; `qa.sh inbox all` prints every one; `qa.sh inbox remove <n>` drops one.
 
-export const INBOX = join(QA, 'inbox.md');
+export const INBOX = join(QA, process.env['QA_KIT'] === 'b' ? 'inbox-b.md' : 'inbox.md');
 const WAITING = '(waiting)';
 const HEAD = /^## Q(\d+) · (.*)$/;
 

@@ -34,19 +34,37 @@
 #   qa-local/qa.sh blank-save | blank-load   snapshot / restore the blank-built state (split the round, retry the day)
 #   qa-local/qa.sh lan on | off | status      QA25: the hub + device ports from the LOCAL SUBNET only (ufw), or from
 #                                     nowhere but this laptop; needs the one-time root helper (tools/qa/lan-firewall.sh)
+#   qa-local/qa.sh seed-rush          UX audit (2026-12-14): fresh + the Pass / manager-phone rush (tools/qa/seed-rush.sh)
 #   qa-local/qa.sh device connect | status | shot | sleep | wake | wifi-off-60   QA25 (connect: QA26, finds the port itself): the owner's real tablet over wireless adb
 #                                     (tools/qa/device.sh; shots in qa-local/slips/device/, kept across resets)
 #
 # Ports: cloud 4300, hub 3300, devices 3301-3306 + Pass tablet 3311 (dine-in adds 3307-3310, 3312; blank: 3301-3311), control 3399, printers 9301 / 9302.
 # Postgres: the pos-pg-test container (port 5433), databases pos_qa, pos_qa_base, pos_qa_dine_base and pos_qa_blank_saved only
+# (kit B: the same names with pos_qa_b)
 # (never pos_test or pos_manual). Never stops the container.
 set -euo pipefail
 
+# TWO KITS (owner 2026-12-14): kit A (default) = the Chrome tester's kit, exactly as before; kit B (`--kit b`, or
+# QA_KIT=b) = the audit kit for headless Playwright only: its own cloud + hub + data + Postgres databases (pos_qa_b*),
+# every port + 100 (cloud 4400, hub 3400, devices 3401-3425, control / Kit tab 3499, printers 9401 / 9402), its own
+# .state-b / slips-b / logs-b, no USB printer. Nothing in kit B touches kit A's data, ports, printers or sessions.
+if [ "${1:-}" = --kit ]; then
+  case "${2:-}" in a | b) export QA_KIT=$2 ;; *) echo "usage: qa-local/qa.sh [--kit a|b] <command>" >&2; exit 2 ;; esac
+  shift 2
+fi
+export QA_KIT=${QA_KIT:-a}
+case "$QA_KIT" in
+  a) SUF= OFF=0 DBP=pos_qa ;;
+  b) SUF=-b OFF=100 DBP=pos_qa_b; export QA_USB_PRINTER=off ;;
+  *) echo "QA_KIT must be a or b" >&2; exit 2 ;;
+esac
+CLOUD_PORT=$((4300 + OFF)) HUB_PORT=$((3300 + OFF)) CONTROL_PORT=$((3399 + OFF))
+
 QA=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 ROOT=$(dirname "$QA")
-STATE=$QA/.state
-LOGS=$QA/logs
-SLIPS=$QA/slips
+STATE=$QA/.state$SUF
+LOGS=$QA/logs$SUF
+SLIPS=$QA/slips$SUF
 PIDS=$STATE/pids
 HUB_DIR=$STATE/hub
 BASE_DIR=$STATE/base-hub
@@ -66,10 +84,10 @@ QRCODE=$ROOT/apps/hub/node_modules/.bin/qrcode
 LAN_IP=${QA_LAN_IP:-$(ip -4 route get 1.1.1.1 | awk '{for(i=1;i<=NF;i++) if($i=="src"){print $(i+1); exit}}')}
 export QA_LAN_IP=$LAN_IP
 
-CLOUD_ENV=(DATABASE_URL=postgres://pos:pos@127.0.0.1:5433/pos_qa
+CLOUD_ENV=(DATABASE_URL=postgres://pos:pos@127.0.0.1:5433/$DBP
   JWT_SECRET=qa-local-demo-jwt-secret-0123456789abcdef
   REFRESH_TOKEN_SECRET=qa-local-demo-refresh-secret-0123456789ab
-  PORT=4300 HUB_MIN_VERSION=0.0.0)
+  PORT=$CLOUD_PORT HUB_MIN_VERSION=0.0.0)
 
 # QA25: a reset clears the slips but keeps the real tablet's screenshots (slips/device/)
 clear_slips() { mkdir -p "$SLIPS"; find "$SLIPS" -mindepth 1 -maxdepth 1 ! -name device -exec rm -rf {} +; }
@@ -130,7 +148,7 @@ keep_awake() {
   if command -v systemd-inhibit >/dev/null 2>&1; then
     local what
     for what in sleep:idle:handle-lid-switch sleep:idle sleep; do
-      start_bg awake "$QA" systemd-inhibit --what="$what" --who="QA kit" --why="a sleeping laptop stops the hub clock" --mode=block sleep infinity
+      start_bg awake "$QA" systemd-inhibit --what="$what" --who="QA kit $QA_KIT" --why="a sleeping laptop stops the hub clock" --mode=block sleep infinity
       sleep 0.7
       if alive awake; then echo "systemd-inhibit --what=$what" >"$STATE/awake-how"; return 0; fi
       stop_one awake
@@ -143,11 +161,11 @@ keep_awake() {
 
 start_cloud() {
   start_bg cloud "$ROOT/apps/cloud" env "${CLOUD_ENV[@]}" "$TSX_CLOUD" src/main.ts
-  for _ in $(seq 1 60); do curl -sf "http://127.0.0.1:4300/v1/health" >/dev/null && return; sleep 1; done
+  for _ in $(seq 1 60); do curl -sf "http://127.0.0.1:$CLOUD_PORT/v1/health" >/dev/null && return; sleep 1; done
   echo "the cloud did not start: see $LOGS/cloud.log" >&2; exit 1
 }
 
-hub_status() { curl -s -H "host: localhost:3300" "http://127.0.0.1:3300/health" | sed -n 's/.*"status":"\([a-z_]*\)".*/\1/p'; }
+hub_status() { curl -s -H "host: localhost:$HUB_PORT" "http://127.0.0.1:$HUB_PORT/health" | sed -n 's/.*"status":"\([a-z_]*\)".*/\1/p'; }
 # QA22: the hub process loads src/clock-shift.cjs (the kit's hub clock: qa.sh clock; no setting = real time)
 HUB_NODE_OPTIONS="--require $QA/src/clock-shift.cjs${NODE_OPTIONS:+ $NODE_OPTIONS}"
 start_hub() { # wanted status: setup | ready
@@ -184,8 +202,8 @@ check_ip() {
 write_hub_config() {
   cat >"$POS_HUB_CONFIG" <<EOF
 {
-  "cloud_base_url": "http://127.0.0.1:4300",
-  "http_port": 3300,
+  "cloud_base_url": "http://127.0.0.1:$CLOUD_PORT",
+  "http_port": $HUB_PORT,
   "data_dir": "$HUB_DIR/data",
   "backup_dir": "$HUB_DIR/backup",
   "min_client_version": "0.0.0",
@@ -204,19 +222,19 @@ demo_qr() { # folder: the three demo wallet QR images (easypaisa / jazzcash / ra
 cmd_setup() {
   stop_all
   ensure_pg; ensure_build
-  say "fresh databases pos_qa / pos_qa_base and hub data"
-  psql_ -c "DROP DATABASE IF EXISTS pos_qa WITH (FORCE)" -c "DROP DATABASE IF EXISTS pos_qa_base WITH (FORCE)" -c "CREATE DATABASE pos_qa"
-  psql_ -c "DROP DATABASE IF EXISTS pos_qa_dine_base WITH (FORCE)"
+  say "fresh databases ${DBP} / ${DBP}_base and hub data"
+  psql_ -c "DROP DATABASE IF EXISTS ${DBP} WITH (FORCE)" -c "DROP DATABASE IF EXISTS ${DBP}_base WITH (FORCE)" -c "CREATE DATABASE ${DBP}"
+  psql_ -c "DROP DATABASE IF EXISTS ${DBP}_dine_base WITH (FORCE)"
   mkdir -p "$STATE"; echo desk >"$KIT_FILE"
   rm -rf "$HUB_DIR" "$BASE_DIR" "$DINE_DIR" "$STATE/setup.json" "$STATE/setup-part.json" "$STATE/scenario.json" "$STATE/hub-clock.json" "$SLIPS" "$LOGS"
   mkdir -p "$HUB_DIR/data" "$HUB_DIR/backup" "$STATE/qr" "$LOGS"
   say "QR images (demo)"
   demo_qr "$STATE/qr"
-  say "cloud on :4300 (migrations, then the owner API seed)"
+  say "cloud on :$CLOUD_PORT (migrations, then the owner API seed)"
   start_cloud
   tsx_ "$QA/src/setup.ts" cloud
   write_hub_config
-  say "hub on :3300 — registration at $LAN_IP"
+  say "hub on :$HUB_PORT — registration at $LAN_IP"
   start_hub setup
   tsx_ "$QA/src/setup.ts" register
   # the hub exits after setup (systemd restarts it in production)
@@ -226,19 +244,19 @@ cmd_setup() {
   tsx_ "$QA/src/setup.ts" devices
   say "baseline snapshot"
   stop_all
-  psql_ -c "CREATE DATABASE pos_qa_base TEMPLATE pos_qa"
+  psql_ -c "CREATE DATABASE ${DBP}_base TEMPLATE ${DBP}"
   cp -a "$HUB_DIR" "$BASE_DIR"
   say "setup done: run qa-local/qa.sh rush (or fresh / ready / dayclose)"
 }
 
 restore() { # [desk | dine] — which baseline (default desk)
-  local kit=${1:-desk} db=pos_qa_base dir=$BASE_DIR
-  [ "$kit" = dine ] && db=pos_qa_dine_base dir=$DINE_BASE_DIR
+  local kit=${1:-desk} db=${DBP}_base dir=$BASE_DIR
+  [ "$kit" = dine ] && db=${DBP}_dine_base dir=$DINE_BASE_DIR
   [ -d "$BASE_DIR" ] || { echo "no baseline yet: run qa-local/qa.sh setup" >&2; exit 1; }
   check_ip
   stop_all
   ensure_pg
-  psql_ -c "DROP DATABASE IF EXISTS pos_qa WITH (FORCE)" -c "CREATE DATABASE pos_qa TEMPLATE $db"
+  psql_ -c "DROP DATABASE IF EXISTS ${DBP} WITH (FORCE)" -c "CREATE DATABASE ${DBP} TEMPLATE $db"
   rm -rf "$HUB_DIR" "$STATE/scenario.json" "$STATE/hub-clock.json"; clear_slips
   cp -a "$dir" "$HUB_DIR"
   echo "$kit" >"$KIT_FILE"
@@ -275,7 +293,7 @@ build_dine_base() {
   start_hub ready
   tsx_ "$QA/src/dine.ts" setup
   stop_all
-  psql_ -c "DROP DATABASE IF EXISTS pos_qa_dine_base WITH (FORCE)" -c "CREATE DATABASE pos_qa_dine_base TEMPLATE pos_qa"
+  psql_ -c "DROP DATABASE IF EXISTS ${DBP}_dine_base WITH (FORCE)" -c "CREATE DATABASE ${DBP}_dine_base TEMPLATE ${DBP}"
   rm -rf "$DINE_BASE_DIR"
   cp -a "$HUB_DIR" "$DINE_BASE_DIR"
 }
@@ -298,7 +316,7 @@ kit() { cat "$KIT_FILE" 2>/dev/null || echo desk; }
 setup_file() { case "$(kit)" in dine) echo "$DINE_DIR/setup.json" ;; blank) echo "$BLANK_DIR/blank.json" ;; *) echo "$STATE/setup.json" ;; esac; }
 
 # ------------------------------------------------------------------------------------------------ BLANK kit
-# A restaurant from ZERO for a Chrome tester. Only pos_qa is dropped (pos_qa_base, pos_qa_dine_base, pos_qa_blank_saved,
+# A restaurant from ZERO for a Chrome tester. Only ${DBP} is dropped (${DBP}_base, ${DBP}_dine_base, ${DBP}_blank_saved,
 # .state/base-hub, .state/dine and .state/blank/saved are never touched). The tenant + its owner + ONE branch with a
 # registration code come from the cloud CLI functions (the owner API has no signup / create-branch, M56); nothing else.
 blank_reset_runtime() { # the running hub dir, slips, logs, printer switches (as restore() does)
@@ -312,19 +330,19 @@ blank_reset_runtime() { # the running hub dir, slips, logs, printer switches (as
 cmd_blank() {
   stop_all
   ensure_pg; ensure_build
-  say "BLANK: fresh database pos_qa only (the desk / dine-in baselines and the blank save are kept)"
-  psql_ -c "DROP DATABASE IF EXISTS pos_qa WITH (FORCE)" -c "CREATE DATABASE pos_qa"
+  say "BLANK: fresh database ${DBP} only (the desk / dine-in baselines and the blank save are kept)"
+  psql_ -c "DROP DATABASE IF EXISTS ${DBP} WITH (FORCE)" -c "CREATE DATABASE ${DBP}"
   echo blank >"$KIT_FILE"
   blank_reset_runtime
   rm -f "$BLANK_DIR/blank.json"
   mkdir -p "$HUB_DIR/data" "$HUB_DIR/backup" "$BLANK_ASSETS"
   say "demo QR images for the owner app's upload: $BLANK_ASSETS"
   demo_qr "$BLANK_ASSETS"
-  say "cloud on :4300 (migrations), then the tenant, its owner and one branch + registration code (cloud CLI)"
+  say "cloud on :$CLOUD_PORT (migrations), then the tenant, its owner and one branch + registration code (cloud CLI)"
   start_cloud
   tsx_ "$QA/src/blank.ts" seed
   write_hub_config
-  say "hub on :3300 in setup (not provisioned; supervised: it comes back by itself after provisioning)"
+  say "hub on :$HUB_PORT in setup (not provisioned; supervised: it comes back by itself after provisioning)"
   start_hub_blank
   say "device ports 3301-3311, control :3399, fake printers :9301 / :9302 (not added to the hub)"
   start_sidecars
@@ -333,10 +351,10 @@ cmd_blank() {
 
 cmd_blank_save() {
   [ "$(kit)" = blank ] && [ -f "$BLANK_DIR/blank.json" ] || { echo "the running data is not the blank kit: run qa-local/qa.sh blank first" >&2; exit 1; }
-  say "blank-save: stopping everything (a consistent copy), then saving pos_qa -> pos_qa_blank_saved and the hub data"
+  say "blank-save: stopping everything (a consistent copy), then saving ${DBP} -> ${DBP}_blank_saved and the hub data"
   stop_all
   ensure_pg
-  psql_ -c "DROP DATABASE IF EXISTS pos_qa_blank_saved WITH (FORCE)" -c "CREATE DATABASE pos_qa_blank_saved TEMPLATE pos_qa"
+  psql_ -c "DROP DATABASE IF EXISTS ${DBP}_blank_saved WITH (FORCE)" -c "CREATE DATABASE ${DBP}_blank_saved TEMPLATE ${DBP}"
   rm -rf "$BLANK_SAVED"
   mkdir -p "$BLANK_SAVED"
   cp -a "$HUB_DIR" "$BLANK_SAVED/hub"
@@ -364,7 +382,7 @@ cmd_blank_load() {
   say "blank-load: back to the blank save of $(cat "$BLANK_SAVED/saved-at" 2>/dev/null || echo '?')"
   stop_all
   ensure_pg
-  psql_ -c "DROP DATABASE IF EXISTS pos_qa WITH (FORCE)" -c "CREATE DATABASE pos_qa TEMPLATE pos_qa_blank_saved"
+  psql_ -c "DROP DATABASE IF EXISTS ${DBP} WITH (FORCE)" -c "CREATE DATABASE ${DBP} TEMPLATE ${DBP}_blank_saved"
   echo blank >"$KIT_FILE"
   blank_reset_runtime
   cp -a "$BLANK_SAVED/hub" "$HUB_DIR"
@@ -503,7 +521,7 @@ case "${1:-}" in
   stop) stop_all; echo "stopped (Postgres keeps running)" ;;
   status) cmd_status ;;
   sheet) if [ "$(kit)" = blank ]; then tsx_ "$QA/src/blank.ts" sheet "${2:-localhost}"; elif [ "$(kit)" = dine ]; then tsx_ "$QA/src/dine.ts" sheet "${2:-}"; else tsx_ "$QA/src/sheet.ts" ${2:-}; fi ;;
-  dinein) cmd_dinein ;;
+  dinein) [ "$QA_KIT" = a ] || { echo 'dinein: kit A only (kit B is the desk audit kit)' >&2; exit 1; }; cmd_dinein ;;
   prompt-dinein) [ "$(kit)" = dine ] || { echo "the running data is not the dine-in scenario: run qa-local/qa.sh dinein first" >&2; exit 1; }; tsx_ "$QA/src/dine.ts" prompt ;;
   hub-stop) stop_one hub; echo "hub stopped (cloud, forwarder, printers keep running; data kept)" ;;
   hub-start) if [ "$(kit)" = blank ]; then start_hub_blank; echo "hub started: $(hub_status), supervised (same data)"; else start_hub ready; echo "hub started: ready (same data)"; fi ;;
@@ -527,7 +545,8 @@ case "${1:-}" in
   prompt-blank) [ "$(kit)" = blank ] || { echo "the running data is not the blank kit: run qa-local/qa.sh blank first" >&2; exit 1; }; tsx_ "$QA/src/blank.ts" prompt ;;
   blank-save) cmd_blank_save ;;
   blank-load) cmd_blank_load ;;
-  lan) cmd_lan "${2:-status}" ;;
-  device) cmd_device "${2:-status}" ;;
+  lan) [ "$QA_KIT" = a ] || { echo 'lan: kit A only' >&2; exit 1; }; cmd_lan "${2:-status}" ;;
+  device) [ "$QA_KIT" = a ] || { echo 'device (the real tablet): kit A only' >&2; exit 1; }; cmd_device "${2:-status}" ;;
+  seed-rush) "$ROOT/tools/qa/seed-rush.sh" --fresh ;;
   *) sed -n '2,30p' "$0"; exit 1 ;;
 esac

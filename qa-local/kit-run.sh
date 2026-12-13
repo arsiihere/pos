@@ -6,11 +6,15 @@
 # DEMO DATA only. Never pass it anything typed in a page: the page maps a button to a fixed argument list.
 set -uo pipefail
 QA=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-STATE=$QA/.state
+# TWO KITS: the Kit tab's process runs with QA_KIT (a | b) from qa.sh; each kit has its own state, lock and run log
+QA_KIT=${QA_KIT:-a}
+SUF=; [ "$QA_KIT" = b ] && SUF=-b
+export QA_KIT
+STATE=$QA/.state$SUF
 mkdir -p "$STATE"
 OUT=$STATE/kit-run.out
 JSON=$STATE/kit-run.json
-LOG=$QA/kit-runs.log
+LOG=$QA/kit-runs$SUF.log
 
 exec 9>"$STATE/kit-run.lock"
 if ! flock -n 9; then

@@ -7,3 +7,8 @@ slips-all.txt
 blank-assets/
 inbox.md
 device-port
+ux-audit/
+.state-b/
+logs-b/
+slips-b/
+inbox-b.md

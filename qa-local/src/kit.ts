@@ -3,7 +3,7 @@ import { execFile } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import type http from 'node:http';
 import { join } from 'node:path';
-import { PORTS, QA, ROOT, SLIPS } from './env';
+import { KIT_ID, PORTS, QA, ROOT, SLIPS } from './env';
 import { hubSqlite } from './hubdb';
 import { ask, readInbox } from './inbox';
 
@@ -21,7 +21,7 @@ import { ask, readInbox } from './inbox';
 
 const HOST = `localhost:${PORTS.control}`;
 const ORIGIN = `http://${HOST}`;
-const STATE = join(QA, '.state');
+const STATE = join(QA, process.env['QA_KIT'] === 'b' ? '.state-b' : '.state');
 const RUN_JSON = join(STATE, 'kit-run.json');
 const RUN_OUT = join(STATE, 'kit-run.out');
 const KIT_RUN = join(QA, 'kit-run.sh');
@@ -54,6 +54,8 @@ const BUTTONS: Record<string, Button> = {
   'dump-slips': { label: 'dump-slips', args: () => ['dump-slips'] },
   rush: { label: 'rush (reseeds a busy day)', args: () => ['rush'] },
   dinein: { label: 'dinein (reseeds mid-service)', args: () => ['dinein'] },
+  // UX audit (2026-12-14): fresh + the Pass / manager-phone rush (tools/qa/seed-rush.sh)
+  'seed-rush': { label: 'Seed rush (UX audit)', args: () => ['seed-rush'] },
   // QA22: "unreachable" = the fake printer stops listening, so the hub's connect fails and the jobs wait as Not printed
   'printer-off-kitchen': { label: 'Kitchen printer: unreachable', args: () => ['printer', 'off', 'kitchen'] },
   'printer-on-kitchen': { label: 'Kitchen printer: back', args: () => ['printer', 'on', 'kitchen'] },
@@ -174,9 +176,59 @@ function slipsPage(n: number): string {
   });
   return page(
     'Kit · slips',
-    `<p><a href="/kit">← Kit</a> · newest ${Math.min(n, files.length)} of ${files.length} slips · <a href="/kit/slips?n=200">show 200</a></p>
+    `<p><a href="/kit">← Kit</a> · newest ${Math.min(n, files.length)} of ${files.length} slips · <a href="/kit/slips?n=200">show 200</a>${KIT_ID === 'b' ? ' · <a href="/kit/ux-audit">UX audit gallery</a>' : ''}</p>
 <p><b>${esc(jobsCheck(files))}</b></p>
 <table cellpadding="4">${rows.join('')}</table>`,
+  );
+}
+
+// UX audit (2026-12-14): the headless screenshots of tools/qa/ux-shots.cjs (qa-local/ux-audit/, captions in shots.json)
+// and the UI contract they illustrate (docs/reviews/ux-contract-pass-manager.md), read-only
+const UX = join(QA, 'ux-audit');
+const UX_FILE = /^[a-z]+_\d{3,4}x\d{3,4}_(en|ur)_[a-z0-9-]+\.png$/;
+const UX_DOC = join(ROOT, 'docs/reviews/ux-contract-pass-manager.md');
+/** only the shots of the current run: a file must have its caption in shots.json (an older run's file is not listed) */
+function uxFiles(): string[] {
+  if (!existsSync(UX)) return [];
+  let captioned: Record<string, string> = {};
+  try {
+    captioned = JSON.parse(readFileSync(join(UX, 'shots.json'), 'utf8')) as Record<string, string>;
+  } catch {
+    return [];
+  }
+  return readdirSync(UX).filter((f) => UX_FILE.test(f) && f in captioned).sort();
+}
+function uxPage(q: URLSearchParams): string {
+  const captions = (() => {
+    try {
+      return JSON.parse(readFileSync(join(UX, 'shots.json'), 'utf8')) as Record<string, string>;
+    } catch {
+      return {} as Record<string, string>;
+    }
+  })();
+  const want = { screen: q.get('screen') ?? '', size: q.get('size') ?? '', lang: q.get('lang') ?? '', state: q.get('state') ?? '' };
+  const all = uxFiles().map((f) => {
+    const [screen, size, lang, state] = f.replace(/\.png$/, '').split('_') as [string, string, string, string];
+    return { f, screen, size, lang, state };
+  });
+  const pick = all.filter((x) => (!want.screen || x.screen === want.screen) && (!want.size || x.size === want.size) && (!want.lang || x.lang === want.lang) && (!want.state || x.state === want.state || x.state.startsWith(`${want.state}-`)));
+  const chips = (key: 'screen' | 'size' | 'lang' | 'state') =>
+    ['', ...new Set(all.map((x) => x[key]))]
+      .map((v) => {
+        const nq = new URLSearchParams({ ...want, [key]: v });
+        for (const [k, val] of [...nq]) if (!val) nq.delete(k);
+        return v === want[key] ? `<b>[${esc(v || 'all')}]</b>` : `<a href="/kit/ux-audit?${nq}">${esc(v || 'all')}</a>`;
+      })
+      .join(' ');
+  const cells = pick
+    .map((x) => `<figure><a href="/kit/ux-audit/${x.f}" target="_blank"><img src="/kit/ux-audit/${x.f}" loading="lazy" alt=""></a><figcaption><code>${esc(x.f)}</code><br>${esc(captions[x.f] ?? '')}</figcaption></figure>`)
+    .join('');
+  return page(
+    'Kit · UX audit gallery',
+    `<style>body{max-width:none}.g{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px}figure{margin:0;border:1px solid #ddd;padding:6px;background:#fafafa}img{width:100%;height:auto;display:block;background:#fff}figcaption{font-size:13px;margin-top:4px}</style>
+<p><a href="/kit">← Kit</a> · <a href="/kit/ux-contract">the UI contract (docs/reviews/ux-contract-pass-manager.md)</a> · ${pick.length} of ${all.length} screenshots · headless Chromium at the real device sizes (tools/qa/ux-shots.cjs, audit devices only)</p>
+<p>screen: ${chips('screen')}<br>size: ${chips('size')}<br>language: ${chips('lang')}<br>state: ${chips('state')}</p>
+<div class="g">${cells || 'no screenshots yet: run node tools/qa/ux-shots.cjs after Seed rush'}</div>`,
   );
 }
 
@@ -201,7 +253,7 @@ function kitPage(): string {
     .join('');
   return page(
     'Kit',
-    `<p><a href="/">← devices</a> · <a href="/kit/slips">slips</a></p>
+    `<p><b>KIT ${KIT_ID.toUpperCase()}</b>${KIT_ID === 'b' ? ' (AUDIT, headless only)' : ''} · <a href="/">← devices</a> · <a href="/kit/slips">slips</a>${KIT_ID === 'b' ? ' · <a href="/kit/ux-audit">UX audit gallery</a> · <a href="/kit/ux-contract">UI contract</a>' : ''}</p>
 <p>${KIT_LINE}</p>
 <p><b>Build:</b> ${esc(buildInfo())}</p>
 <h3>Run</h3><div>${buttons}</div>
@@ -370,6 +422,18 @@ async function route(req: http.IncomingMessage, res: http.ServerResponse, url: U
     const png = readFileSync(join(SHOTS, name));
     res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
     return void res.end(png);
+  }
+  // the UX audit gallery and contract live on kit B's Kit tab only (localhost:3499)
+  if (KIT_ID === 'b' && req.method === 'GET' && p === '/kit/ux-audit') return send(res, 200, 'text/html; charset=utf-8', uxPage(url.searchParams));
+  if (KIT_ID === 'b' && req.method === 'GET' && p.startsWith('/kit/ux-audit/')) {
+    const name = p.slice('/kit/ux-audit/'.length);
+    if (!UX_FILE.test(name) || !uxFiles().includes(name)) return json(res, 404, { error: 'no such screenshot' });
+    res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
+    return void res.end(readFileSync(join(UX, name)));
+  }
+  if (KIT_ID === 'b' && req.method === 'GET' && p === '/kit/ux-contract') {
+    if (!existsSync(UX_DOC)) return json(res, 404, { error: 'the contract is not written yet' });
+    return send(res, 200, 'text/plain; charset=utf-8', readFileSync(UX_DOC, 'utf8'));
   }
   if (req.method === 'GET' && p === '/kit/questions') return json(res, 200, { questions: readInbox() });
   if (req.method === 'POST' && p === '/kit/ask') {

@@ -9,24 +9,33 @@ import { fileURLToPath } from 'node:url';
 
 export const QA = join(dirname(fileURLToPath(import.meta.url)), '..');
 export const ROOT = join(QA, '..');
-export const STATE = join(QA, '.state');
-export const SLIPS = join(QA, 'slips');
-export const LOGS = join(QA, 'logs');
+/**
+ * TWO KITS (owner 2026-12-14): `a` (default) = the Chrome tester's kit as before; `b` (QA_KIT=b, `qa.sh --kit b`) = the
+ * audit kit for headless Playwright only: every port + 100, its own folders (.state-b, slips-b, logs-b), databases
+ * pos_qa_b*, inbox-b.md, no USB printer. Kit B never touches kit A's data, ports, printers or sessions.
+ */
+export const KIT_ID: 'a' | 'b' = process.env['QA_KIT'] === 'b' ? 'b' : 'a';
+const SUF = KIT_ID === 'b' ? '-b' : '';
+export const PORT_OFFSET = KIT_ID === 'b' ? 100 : 0;
+export const STATE = join(QA, `.state${SUF}`);
+export const SLIPS = join(QA, `slips${SUF}`);
+export const LOGS = join(QA, `logs${SUF}`);
 
 export const PORTS = {
-  cloud: 4300,
-  hub: 3300,
+  cloud: 4300 + PORT_OFFSET,
+  hub: 3300 + PORT_OFFSET,
   /** the forwarder's control page (device list, offline switch per device) */
-  control: 3399,
+  control: 3399 + PORT_OFFSET,
   /** fake LAN printers (ESC/POS over TCP) */
-  counterPrinter: 9301,
-  kitchenPrinter: 9302,
+  counterPrinter: 9301 + PORT_OFFSET,
+  kitchenPrinter: 9302 + PORT_OFFSET,
 } as const;
 
 /** the real USB thermal printer (QA_USB_PRINTER=off: none; another /dev/usb/lpN: that one) */
-export const USB_PRINTER = process.env['QA_USB_PRINTER'] ?? '/dev/usb/lp0';
+export const USB_PRINTER = process.env['QA_USB_PRINTER'] ?? (KIT_ID === 'b' ? 'off' : '/dev/usb/lp0');
 
-export const DB = { name: 'pos_qa', base: 'pos_qa_base', url: `postgres://pos:pos@127.0.0.1:5433/pos_qa` } as const;
+const DBP = KIT_ID === 'b' ? 'pos_qa_b' : 'pos_qa';
+export const DB = { name: DBP, base: `${DBP}_base`, url: `postgres://pos:pos@127.0.0.1:5433/${DBP}` } as const;
 
 /**
  * QA22: the fake printers' address the hub saves. Docker's bridge (docker0, 172.17.0.1 by default: private 172.16/12 as
@@ -84,6 +93,15 @@ export const PEOPLE: PersonPlan[] = [
   // the person who runs the Pass (default role Pass, 03b §3.4), in every kit since QA13 (QA12: no Pass user)
   { name: 'Kashif', role: 'pass', pin: '9999' },
 ];
+/** UX audit people: kit B only (owner 2026-12-14: the audit runs on its own kit) */
+const AUDIT_PEOPLE: PersonPlan[] = [
+  // UX audit (2026-12-14): the headless screenshot run's OWN people (tools/qa/ux-shots.cjs), never used by a Chrome
+  // tester, so the audit never signs a tester out (the hub allows one session per device)
+  { name: 'Tahir', role: 'pass', pin: '1357' },
+  { name: 'Rehan', role: 'manager', pin: '2468' },
+  { name: 'Junaid', role: 'order_taker', pin: '8642' },
+];
+if (KIT_ID === 'b') PEOPLE.push(...AUDIT_PEOPLE);
 export const pinOf = (name: string): string => (name === OWNER.name ? OWNER.pin : PEOPLE.find((p) => p.name === name)!.pin);
 
 // ------------------------------------------------------------------------------------------------ devices
@@ -117,6 +135,17 @@ export const DESK_DEVICES: DevicePlan[] = [
   // the Pass tablet in every kit since QA13 (03b §3.1: a tablet profile with the `pass` screen and the branch's point); port 3311 as in the dine-in kit
   { key: 'passTablet', name: 'Pass tablet', type: 'tablet', port: 3311, listed: ['Kashif', 'Imran', OWNER.name], screens: ['pass'], path: '/staff/', note: 'the Pass (assembler): Kashif; Imran, Arsalan too' },
 ];
+/** UX audit devices: kit B only (ports + 100 there: 3421-3425) */
+const AUDIT_DEVICES: DevicePlan[] = [
+  // UX audit (2026-12-14): the headless screenshot run's OWN devices (tools/qa/ux-shots.cjs, tools/qa/seed-rush.sh);
+  // a Chrome tester never opens them, so the audit never takes a tester's device session
+  { key: 'passAudit', name: 'Pass (audit)', type: 'tablet', port: 3321, listed: ['Tahir', 'Rehan'], screens: ['pass'], path: '/staff/', note: 'AUDIT ONLY (headless screenshots): the Pass, Tahir' },
+  { key: 'phoneAudit', name: 'Phone (audit)', type: 'phone', port: 3322, listed: ['Rehan'], owner: 'Rehan', screens: ['manager', 'dine_in'], path: '/staff/', note: 'AUDIT ONLY (headless screenshots): manager phone, Rehan' },
+  { key: 'kdsAudit', name: 'KDS (audit)', type: 'kds', port: 3323, listed: null, station: 'Karahi', path: '/kds/', note: 'AUDIT ONLY (headless screenshots): Karahi kitchen screen' },
+  { key: 'deskAudit', name: 'Desk (audit)', type: 'cashier_kiosk', port: 3325, listed: ['Rehan'], screens: KIOSK_SCREENS, path: '/staff/', note: 'AUDIT ONLY (headless screenshots): cashier desk, Rehan' },
+  { key: 'tabletAudit', name: 'Tablet (audit)', type: 'tablet', port: 3324, listed: ['Junaid'], screens: TABLET_SCREENS, path: '/staff/', note: 'AUDIT ONLY (headless screenshots): waiter tablet, Junaid' },
+];
+if (KIT_ID === 'b') DESK_DEVICES.push(...AUDIT_DEVICES);
 /** dine-in kit only (`qa.sh dinein`): one kitchen screen per other station and Bilal's phone (the Pass tablet :3311 is in
  *  DESK_DEVICES). Ports 3307-3310, 3312. */
 export const DINE_DEVICES: DevicePlan[] = [
@@ -133,7 +162,8 @@ const kitWord = existsSync(KIT_FILE) ? readFileSync(KIT_FILE, 'utf8').trim() : '
 /** `blank` = `qa.sh blank`: a restaurant from zero (tenant + branch + owner only), set up by the tester in the owner app / hub admin */
 export const KIT: 'desk' | 'dine' | 'blank' = kitWord === 'dine' ? 'dine' : kitWord === 'blank' ? 'blank' : 'desk';
 /** the blank kit has no pre-paired devices (its ports are in BLANK_PORTS) */
-export const DEVICES: DevicePlan[] = KIT === 'dine' ? [...DESK_DEVICES, ...DINE_DEVICES] : KIT === 'blank' ? [] : DESK_DEVICES;
+const shift = (d: DevicePlan): DevicePlan => ({ ...d, port: d.port + PORT_OFFSET });
+export const DEVICES: DevicePlan[] = (KIT === 'dine' ? [...DESK_DEVICES, ...DINE_DEVICES] : KIT === 'blank' ? [] : DESK_DEVICES).map(shift);
 export const deviceOrigin = (ip: string, d: DevicePlan): string => `http://${ip}:${d.port}`;
 
 // ------------------------------------------------------------------------------------------------ state files
@@ -247,7 +277,7 @@ export const blankState = (): BlankState => {
   return readJson<BlankState>(BLANK_FILE);
 };
 /** the forwarder's ports in the blank kit (no pre-paired device: the tester pairs each at /pair) and what each is suggested for */
-export const BLANK_PORTS: Array<{ port: number; use: string }> = [
+const BLANK_PORTS_A: Array<{ port: number; use: string }> = [
   { port: 3301, use: 'Counter 1' },
   { port: 3302, use: 'Counter 2' },
   { port: 3303, use: 'Tablet 1' },
@@ -260,3 +290,4 @@ export const BLANK_PORTS: Array<{ port: number; use: string }> = [
   { port: 3310, use: 'spare' },
   { port: 3311, use: 'Pass' },
 ];
+export const BLANK_PORTS = BLANK_PORTS_A.map((b) => ({ ...b, port: b.port + PORT_OFFSET }));

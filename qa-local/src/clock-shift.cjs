@@ -11,7 +11,7 @@ const fs = require('fs');
 const path = require('path');
 let offset = 0;
 try {
-  const j = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '.state', 'hub-clock.json'), 'utf8'));
+  const j = JSON.parse(fs.readFileSync(path.join(__dirname, '..', process.env.QA_KIT === 'b' ? '.state-b' : '.state', 'hub-clock.json'), 'utf8'));
   if (Number.isFinite(j.offset_ms)) offset = Math.trunc(j.offset_ms);
 } catch {
   // no setting: real time

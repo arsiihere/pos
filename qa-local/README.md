@@ -36,6 +36,31 @@ request, each sent by the person who would do it, signed in with their PIN on th
 Every scenario resets first, and the reset keeps device pairings: an open device tab just reconnects. A scenario
 prints the live sheet at the end, with the LAN address and every bill.
 
+## Two kits: A (the Chrome tester) and B (the headless audit) — owner 2026-12-14
+
+Two testers never share a hub. Every command takes `--kit a|b` (default `a`, or `QA_KIT=b`):
+`qa-local/qa.sh --kit b setup | fresh | restart | seed-rush | clock … | health | status | stop`.
+
+| | Kit A (main, Chrome tester) | Kit B (audit, headless Playwright only) |
+|---|---|---|
+| Kit tab / control | `http://localhost:3399/kit` | `http://localhost:3499/kit` (+ `/kit/ux-audit` gallery, `/kit/ux-contract`) |
+| Cloud · hub | :4300 · :3300 | :4400 · :3400 |
+| Devices | 3301–3306, Pass 3311 (dine-in 3307–3310, 3312) | the same + 100: 3401–3406, Pass 3411; audit devices 3421 Pass (audit), 3422 Phone (audit), 3423 KDS (audit), 3424 Tablet (audit), 3425 Desk (audit) |
+| Fake printers | 172.17.0.1:9301 / :9302 | 172.17.0.1:9401 / :9402 (no USB printer) |
+| Data | `.state/`, `slips/`, `logs/`, Postgres `pos_qa*`, `inbox.md`, `kit-runs.log` | `.state-b/`, `slips-b/`, `logs-b/`, Postgres `pos_qa_b*`, `inbox-b.md`, `kit-runs-b.log` |
+| People | the 9 below | the 9 below + audit-only **Tahir** (Pass, 1357), **Rehan** (Manager, 2468), **Junaid** (Order taker, 8642) |
+| Kits | desk, dine-in, blank; the real tablet (`device`), `lan` | desk only (no dinein / device / lan) |
+
+Nothing in kit B touches kit A's data, ports, printers or sessions. The UX audit (`tools/qa/seed-rush.sh` with `QA_KIT=b`,
+`tools/qa/ux-shots.cjs` → `qa-local/ux-audit/`, the contract `docs/reviews/ux-contract-pass-manager.md`) runs ONLY on
+kit B and never signs in on a kit A device. Both kits run the same client build (`apps/client/dist`).
+
+**Seed rush (UX audit)** (Kit tab button on either kit = `qa.sh seed-rush` = reset + `tools/qa/seed-rush.sh --fresh`): 9 Pass
+cards (pay-later token, counter-only token, a 15-line family table T6, a refunded line, a late "not collected" token
+~60 s after the seed, T3 Ready, T1 handed over and still showing), 3 manager requests waiting (comp, discount, cash drop),
+4 wallet payments To verify, a petty cash entry and a return. On kit A the seed's own Pass / approvals run as Kashif /
+Imran and sign out at the end (it runs right after a reset); on kit B as Tahir / Rehan on the audit devices.
+
 ## Devices (one origin per device, all in one Chrome profile)
 
 `<LAN_IP>` = this laptop's Wi-Fi address (`qa.sh sheet` prints it). Open each URL **once**. It installs that device's
