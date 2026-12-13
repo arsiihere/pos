@@ -105,7 +105,8 @@ function LeakList({
   focus: OwnerFocus | null;
   onOpen: (k: OwnerLeakKind) => void;
 }) {
-  const x = view.total_minor === null ? null : times(view.total_minor, view.total_usual_minor);
+  // Q07-61: nothing leaked yet → no "× usual" chip, only the usual beside "Rs 0"
+  const x = view.total_minor === null || view.total_minor === 0 ? null : times(view.total_minor, view.total_usual_minor);
   const kinds = view.kinds;
   const shown = kinds === null ? [] : [...kinds.filter((k) => k.value_minor !== 0 || k.count !== 0), ...kinds.filter((k) => k.value_minor === 0 && k.count === 0)];
   const asOf = clock(dataAt(view), view.utc_offset_ms);
@@ -126,10 +127,10 @@ function LeakList({
                 {vs} · <Rs minor={view.total_usual_minor!} />
               </span>
             </>
-          ) : view.total_usual_minor === 0 ? (
-            // Q07-41: a usual of Rs 0 is a usual (no × to show against it)
-            <span data-usual-zero>
-              {vs} · <Rs minor={0} />
+          ) : view.total_usual_minor !== null && (view.total_usual_minor === 0 || view.total_minor === 0) ? (
+            // Q07-41: a usual of Rs 0 is a usual (no × to show against it); Q07-61: nor against Rs 0 today
+            <span data-usual-zero={view.total_usual_minor === 0 ? '' : undefined}>
+              {vs} · <Rs minor={view.total_usual_minor} />
             </span>
           ) : (
             <span>{t('owner_view.no_history')}</span>

@@ -246,22 +246,23 @@ function Kpis({ view, stale, atTime, onTab }: { view: OwnerHomeView; stale: bool
   const m = view.money;
   const wd = weekdayName(view.baseline.weekday);
   const leak = view.leak_total_minor;
-  const x = leak === null ? null : times(leak, view.leak_usual_minor);
+  // Q07-61: nothing leaked yet → "Rs 0" and the usual, never a "0.0× usual" chip
+  const x = leak === null || leak === 0 ? null : times(leak, view.leak_usual_minor);
   const sub = (node: ReactNode) => <span className="ov-kpi__s">{node}</span>;
   return (
     <div className="ov-kpis">
       <button type="button" className="ov-kpi" data-kpi="leakage" onClick={() => onTab('leakage')}>
         <span className="ov-kpi__l">{t('owner_view.kpi.leakage')}</span>
-        <span className="ov-kpi__v">{leak === null ? <Missing reason={t('owner_view.missing_old')} /> : <Amt minor={leak} />}</span>
+        <span className="ov-kpi__v">{leak === null ? <Missing reason={t('owner_view.missing_old')} /> : leak === 0 ? <Rs minor={0} /> : <Amt minor={leak} />}</span>
         {leak !== null &&
           (x !== null ? (
             <DeltaChip lowerIsGood d={{ dir: Number(x) > 1 ? 'up' : Number(x) < 1 ? 'down' : 'same', p: 0 }}>{fill(t('owner_view.delta.times'), { x })}</DeltaChip>
           ) : (
             sub(
-              view.leak_usual_minor === 0 ? (
-                // Q07-41: a usual of Rs 0 is a usual
+              view.leak_usual_minor !== null && (view.leak_usual_minor === 0 || leak === 0) ? (
+                // Q07-41: a usual of Rs 0 is a usual; Q07-61: today's Rs 0 shows the usual beside it
                 <>
-                  {fill(t('owner_view.vs_day'), { wd })} · <Rs minor={0} />
+                  {fill(t('owner_view.vs_day'), { wd })} · <Rs minor={view.leak_usual_minor} />
                 </>
               ) : oneSessionOfTwo(view) ? (
                 t('owner_view.no_usual_session_s')

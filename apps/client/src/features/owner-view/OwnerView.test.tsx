@@ -1362,3 +1362,21 @@ describe('[Q07-59, v0.9.6 §20] a picked day that no longer exists: "This day is
     expect(q('[data-sales]')?.textContent).toContain('Rs 207,640');
   });
 });
+
+describe('[Q07-61, v0.9.6 §20] no leakage yet: "Rs 0", never a "0.0× usual" chip', () => {
+  it('Home KPI and the Leakage hero', async () => {
+    await show(fixtureApi({ home: () => Promise.resolve(homeOf({ leak_total_minor: 0 })) }).api);
+    const kpi = q('[data-kpi="leakage"]')!;
+    expect(kpi.querySelector('.ov-kpi__v')?.textContent).toBe('Rs 0');
+    expect(kpi.querySelector('[data-delta]')).toBeNull();
+    expect(kpi.textContent).not.toContain('×');
+    m.unmount();
+    m = mount();
+    window.location.hash = '#/?tab=leakage';
+    await show(fixtureApi({ leaks: () => Promise.resolve({ ok: true, data: { building: false, view: { ...LEAKS, total_minor: 0 } } }) }).api);
+    const hero = q('[data-card="leak-total"]')!;
+    expect(hero.textContent).toContain('Rs 0');
+    expect(hero.querySelector('[data-delta]')).toBeNull();
+    expect(hero.textContent).not.toContain('×');
+  });
+});
