@@ -633,3 +633,18 @@ describe('[Q07 MINOR past-day wording, "None" on past days] a past range never s
     expect(q('[data-card="by-hour"] .ov-legend')?.textContent).not.toContain('Today');
   });
 });
+
+describe('[Q07 MINOR approver "No approver" bucket] value approved by no one shows as its own row', () => {
+  it('Discounts: Rs 9,040 attributed, Rs 8,640 to Sana → "No approver" Rs 400 in the approvers list; none when all are named', async () => {
+    const discount = { ...LEAKS.kinds!.find((k) => k.kind === 'discount')!, by_approver: { S3: 864_000 } };
+    const view = { ...LEAKS, kinds: LEAKS.kinds!.map((k) => (k.kind === 'discount' ? discount : k)) };
+    window.location.hash = '#/?tab=leakage&kind=discount';
+    await show(fixtureApi({ leaks: () => Promise.resolve({ ok: true, data: { building: false, view } }) }).api);
+    const rows = qa('[data-card="people"] .ov-people:last-of-type .ov-row').map((r) => r.textContent);
+    expect(rows.some((r) => r?.startsWith('No approver') && r.includes('400'))).toBe(true);
+    m.unmount();
+    m = mount();
+    await show(fixtureApi().api);
+    expect(qa('[data-card="people"] .ov-row').some((r) => r.textContent?.startsWith('No approver'))).toBe(false);
+  });
+});

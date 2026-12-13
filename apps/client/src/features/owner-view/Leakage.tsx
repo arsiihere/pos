@@ -292,9 +292,19 @@ function median(values: number[]): number | null {
   return v.length % 2 === 1 ? v[mid]! : Math.round((v[mid - 1]! + v[mid]!) / 2);
 }
 
-function People({ view, title, rows }: { view: OwnerLeaksView; title: string; rows: Record<string, number> }) {
+/** The kinds a manager approves: their value with no approver is a "No approver" row (QA1 MINOR). */
+const APPROVED: ReadonlySet<OwnerLeakKind> = new Set(['discount', 'comp', 'reopen', 'return', 'void', 'unpaid_handover']);
+
+/** Attributed value (all but "Other") that no named approver holds; compose leaves a null approver out of `by_approver`. */
+function noApproverMinor(k: OwnerLeakKindView): number {
+  if (!APPROVED.has(k.kind)) return 0;
+  const named = Object.values(k.by_approver).reduce((a, b) => a + b, 0);
+  return Math.max(0, k.value_minor - k.unattributed_minor - named);
+}
+
+function People({ view, title, rows, none = 0 }: { view: OwnerLeaksView; title: string; rows: Record<string, number>; none?: number }) {
   const list = Object.entries(rows).sort((a, b) => staffName(view.names, a[0]).localeCompare(staffName(view.names, b[0])));
-  if (list.length === 0) return null;
+  if (list.length === 0 && none === 0) return null;
   const med = median(list.map(([, v]) => v));
   return (
     <div className="ov-people">
@@ -306,6 +316,12 @@ function People({ view, title, rows }: { view: OwnerLeaksView; title: string; ro
             <Amt minor={v} />
           </li>
         ))}
+        {none > 0 && (
+          <li className="ov-row" data-no-approver>
+            <span>{t('owner_view.no_ok')}</span>
+            <Amt minor={none} />
+          </li>
+        )}
       </ul>
       {med !== null && list.length > 1 && <p className="ov-card__p">{fill(t('owner_view.median'), { rs: money(med) })}</p>}
     </div>
@@ -388,11 +404,11 @@ function KindDetail({
 
           {kind === 'not_received' && <CashShifts view={{ ...view, cash: view.cash === null ? null : { shifts: view.cash.shifts.filter((s) => s.not_received_minor > 0) } }} hl={hl} />}
 
-          {(Object.keys(k.by_requester).length > 0 || Object.keys(k.by_approver).length > 0) && (
+          {(Object.keys(k.by_requester).length > 0 || Object.keys(k.by_approver).length > 0 || noApproverMinor(k) > 0) && (
             <Card name="people">
               <p className="ov-card__p">{t('owner_view.name_order')}</p>
               <People view={view} title={dt('trail.col.asked')} rows={k.by_requester} />
-              <People view={view} title={dt('trail.col.ok')} rows={k.by_approver} />
+              <People view={view} title={dt('trail.col.ok')} rows={k.by_approver} none={noApproverMinor(k)} />
             </Card>
           )}
 
