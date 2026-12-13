@@ -45,24 +45,28 @@ SELECT w.event_id AS business_day_id, w.business_date,
  ORDER BY w.seq DESC`;
 
 /**
- * `owner-home` statement 1: role `target` (the session; `doc_json` null while it is not built; `left_count` = sessions
- * of the newest 62 without a doc), `prev` (the previous closed session's doc, G-8), `pool` (every doc on the ≤ 5 newest
- * dates before the later of the two dates, per weekday of the two: 4 for the target date, the prev date + 4 for it).
+ * `owner-home` statement 1 (v0.9.4 Q07-5, Q07-50): role `target` = every session of the newest business date, or the
+ * picked session alone (`doc_json` null while not built; `left_count` = sessions of the newest 62 without a doc;
+ * `date_sessions` = how many sessions that date has); `prev` = every doc of the previous business date (Yesterday, G-8);
+ * `pool` = every doc on the ≤ 5 newest dates before the shown date, per weekday of the two dates.
  */
 export const OWNER_HOME_SQL = `
-WITH t AS (${SESSIONS} AND (@id IS NULL OR event_id = @id) ORDER BY seq DESC LIMIT 1),
-  p AS (SELECT o.business_day_id, o.business_date FROM owner_days o, t WHERE o.closed = 1 AND o.open_seq < t.seq ORDER BY o.open_seq DESC LIMIT 1),
-  d AS (SELECT business_date FROM t UNION SELECT business_date FROM p),
+WITH a AS MATERIALIZED (${SESSIONS}),
+  t0 AS (SELECT * FROM a WHERE (@id IS NULL OR event_id = @id) ORDER BY seq DESC LIMIT 1),
+  t AS (SELECT a.event_id, a.seq FROM a, t0 WHERE a.business_date = t0.business_date AND (@id IS NULL OR a.event_id = @id)),
+  pd AS (SELECT MAX(o.business_date) AS business_date FROM owner_days o, t0 WHERE o.business_date < t0.business_date),
+  d AS (SELECT business_date FROM t0 UNION SELECT business_date FROM pd WHERE business_date IS NOT NULL),
   ranked AS (SELECT o.business_day_id, DENSE_RANK() OVER (PARTITION BY strftime('%w', o.business_date) ORDER BY o.business_date DESC) AS r
                FROM owner_days o
               WHERE o.business_date < (SELECT MAX(business_date) FROM d)
                 AND strftime('%w', o.business_date) IN (SELECT strftime('%w', business_date) FROM d))
-SELECT 'target' AS role, t.event_id AS business_day_id, o.doc_json, o.built_at, ${LEFT_COUNT} AS left_count
+SELECT 'target' AS role, t.event_id AS business_day_id, o.doc_json, o.built_at, ${LEFT_COUNT} AS left_count,
+       (SELECT COUNT(*) FROM a, t0 WHERE a.business_date = t0.business_date) AS date_sessions
   FROM t LEFT JOIN owner_days o ON o.business_day_id = t.event_id
 UNION ALL
-SELECT 'prev', o.business_day_id, o.doc_json, o.built_at, NULL FROM p JOIN owner_days o ON o.business_day_id = p.business_day_id
+SELECT 'prev', o.business_day_id, o.doc_json, o.built_at, NULL, NULL FROM owner_days o, pd WHERE o.business_date = pd.business_date
 UNION ALL
-SELECT 'pool', o.business_day_id, o.doc_json, o.built_at, NULL FROM ranked r JOIN owner_days o ON o.business_day_id = r.business_day_id
+SELECT 'pool', o.business_day_id, o.doc_json, o.built_at, NULL, NULL FROM ranked r JOIN owner_days o ON o.business_day_id = r.business_day_id
  WHERE r.r <= ${BASELINE_DATES + 1}`;
 
 /**
@@ -95,14 +99,14 @@ function openAsOf(rows: ReadonlyArray<{ doc: OwnerDayAnyVersion; built_at: numbe
   return rows.find((r) => !r.doc.meta.closed)?.built_at ?? null;
 }
 
-function composeOpts(config: BranchConfig | null, open_as_of: number | null, previous_closed: OwnerDayAnyVersion | null = null) {
+function composeOpts(config: BranchConfig | null, open_as_of: number | null) {
   let exponent = 2;
   try {
     if (config !== null) exponent = currencyExponent(config.currency_code);
   } catch {
     // an unknown code keeps the default (the thresholds stay in whole units of a 2-decimal currency)
   }
-  return { earlier_hub: [], minor_per_unit: 10 ** exponent, previous_closed, open_as_of };
+  return { earlier_hub: [], minor_per_unit: 10 ** exponent, open_as_of };
 }
 
 const parseDoc = (json: string): OwnerDayAnyVersion => JSON.parse(json) as OwnerDayAnyVersion;
@@ -136,19 +140,30 @@ function rangeView(ctx: QueryCtx, q: z.infer<typeof RangeQuery>, part: 'sales' |
 
 
 
-type HomeRow = { role: 'target' | 'prev' | 'pool'; business_day_id: string; doc_json: string | null; built_at: number | null; left_count: number | null };
+type HomeRow = {
+  role: 'target' | 'prev' | 'pool';
+  business_day_id: string;
+  doc_json: string | null;
+  built_at: number | null;
+  left_count: number | null;
+  date_sessions: number | null;
+};
 
+/** v0.9.4: no id → the newest business date, its sessions merged; an id → that session alone. */
 function homeView(ctx: QueryCtx, id: string | undefined): unknown {
   requireViewReports(ctx.directory, ctx.session?.staff_id ?? null);
   const rows = ctx.db.prepare(OWNER_HOME_SQL).all({ id: id ?? null }) as HomeRow[];
   const names = namesRead(ctx.db, ctx.branchConfig);
-  const target = rows.find((r) => r.role === 'target');
-  if (target === undefined) throw new DomainError('BUSINESS_DAY_NOT_FOUND', { business_day_id: id ?? null });
-  if (target.doc_json === null) return { building: true, left: target.left_count ?? 0 };
-  const prev = rows.find((r) => r.role === 'prev');
-  const pool = rows.filter((r) => r.role === 'pool').map((r) => parseDoc(r.doc_json!));
-  const doc = parseDoc(target.doc_json);
-  const view = composeOwnerView(mergeDocs([doc]), pool, names, ctx.now, composeOpts(ctx.branchConfig, openAsOf([{ doc, built_at: target.built_at! }]), prev?.doc_json ? parseDoc(prev.doc_json) : null));
+  const targets = rows.filter((r) => r.role === 'target');
+  if (targets.length === 0) throw new DomainError('BUSINESS_DAY_NOT_FOUND', { business_day_id: id ?? null });
+  if (targets.some((r) => r.doc_json === null)) return { building: true, left: targets[0]!.left_count ?? 0 };
+  const docs = targets.map((r) => ({ doc: parseDoc(r.doc_json!), built_at: r.built_at! }));
+  const docsOf = (role: HomeRow['role']) => rows.filter((r) => r.role === role).map((r) => parseDoc(r.doc_json!));
+  const view = composeOwnerView(mergeDocs(docs.map((d) => d.doc)), docsOf('pool'), names, ctx.now, {
+    ...composeOpts(ctx.branchConfig, openAsOf(docs)),
+    previous_date: docsOf('prev'),
+    ...(id === undefined ? {} : { session_only: { date_sessions: targets[0]!.date_sessions ?? 1 } }),
+  });
   return view.home;
 }
 

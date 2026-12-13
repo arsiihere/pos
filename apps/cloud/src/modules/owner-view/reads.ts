@@ -150,44 +150,48 @@ const earlierOf = (rows: ReadonlyArray<{ business_day_id: string; earlier_hub: b
 // ---- home -----------------------------------------------------------------------------------------------------------------
 
 /**
- * `home` statement 1 (G-8): `target` (the session, or the newest visible), `prev` (the previous visible closed session),
- * `pool` (visible docs on the ≤ 5 newest dates before the later of the two dates, per weekday of the two), as the hub's
- * owner-home. Order across generations is (business_date, open_seq).
+ * `home` statement 1 (v0.9.4 Q07-5, Q07-50): `target` = every visible session of the newest business date, or the
+ * picked session alone (`date_sessions` = how many sessions its date has); `prev` = every visible doc of the previous
+ * business date (Yesterday, G-8); `pool` = visible docs on the ≤ 5 newest dates before the shown date, per weekday of
+ * the two dates, as the hub's owner-home.
  */
 export const OWNER_HOME_SQL = `
 WITH v AS MATERIALIZED ${visibleOwnerDaysSql('$3')},
-  t AS (SELECT * FROM v WHERE ($4::text IS NULL OR business_day_id = $4) ORDER BY business_date DESC, open_seq DESC LIMIT 1),
-  p AS (SELECT v.* FROM v, t WHERE (v.doc #>> '{meta,closed}')::boolean AND (v.business_date, v.open_seq) < (t.business_date, t.open_seq)
-         ORDER BY v.business_date DESC, v.open_seq DESC LIMIT 1),
-  d AS (SELECT business_date FROM t UNION SELECT business_date FROM p),
+  t0 AS (SELECT business_date FROM v WHERE ($4::text IS NULL OR business_day_id = $4) ORDER BY business_date DESC, open_seq DESC LIMIT 1),
+  t AS (SELECT v.* FROM v, t0 WHERE v.business_date = t0.business_date AND ($4::text IS NULL OR v.business_day_id = $4)),
+  pd AS (SELECT MAX(v.business_date) AS business_date FROM v, t0 WHERE v.business_date < t0.business_date),
+  d AS (SELECT business_date FROM t0 UNION SELECT business_date FROM pd WHERE business_date IS NOT NULL),
   ranked AS (SELECT v.business_day_id,
                     DENSE_RANK() OVER (PARTITION BY extract(dow FROM v.business_date::date) ORDER BY v.business_date DESC) AS r
                FROM v
               WHERE v.business_date < (SELECT MAX(business_date) FROM d)
                 AND extract(dow FROM v.business_date::date) IN (SELECT extract(dow FROM business_date::date) FROM d))
-SELECT 'target' AS role, t.business_day_id, t.doc, t.earlier_hub FROM t
+SELECT 'target' AS role, t.business_day_id, t.doc, t.earlier_hub,
+       (SELECT COUNT(*)::int FROM v, t0 WHERE v.business_date = t0.business_date) AS date_sessions
+  FROM t
 UNION ALL
-SELECT 'prev', p.business_day_id, p.doc, p.earlier_hub FROM p
+SELECT 'prev', v.business_day_id, v.doc, v.earlier_hub, NULL FROM v, pd WHERE v.business_date = pd.business_date
 UNION ALL
-SELECT 'pool', v.business_day_id, v.doc, v.earlier_hub FROM ranked r JOIN v ON v.business_day_id = r.business_day_id
+SELECT 'pool', v.business_day_id, v.doc, v.earlier_hub, NULL FROM ranked r JOIN v ON v.business_day_id = r.business_day_id
  WHERE r.r <= ${BASELINE_DATES + 1}`;
 
 export async function ownerHome(deps: OwnerReadDeps, tenant: TenantContext, branchId: string, id: string | undefined): Promise<unknown> {
   assertBranchAllowed(tenant, branchId); // C2, before any statement (T19)
   const repo = new TenantScopedRepository(tenant, deps.pool);
-  const rows = await repo.query<DocRow>(OWNER_HOME_SQL, [branchId, id ?? null]);
-  const target = rows.find((r) => r.role === 'target');
-  if (target === undefined) throw new DomainError('BUSINESS_DAY_NOT_FOUND', { business_day_id: id ?? null });
+  const rows = await repo.query<DocRow & { date_sessions: number | null }>(OWNER_HOME_SQL, [branchId, id ?? null]);
+  const targets = rows.filter((r) => r.role === 'target');
+  if (targets.length === 0) throw new DomainError('BUSINESS_DAY_NOT_FOUND', { business_day_id: id ?? null });
   const [sync] = await repo.query<SyncRow>(OWNER_SYNC_SQL(true), [branchId]);
   const ctx = composeContext(sync, deps.clock.branchNow());
-  const prev = rows.find((r) => r.role === 'prev')?.doc ?? null;
-  const pool = rows.filter((r) => r.role === 'pool').map((r) => r.doc);
-  return composeOwnerView(mergeOwnerDays([target.doc]), pool, NO_NAMES, ctx.now, {
+  const docsOf = (role: DocRow['role']) => rows.filter((r) => r.role === role).map((r) => r.doc);
+  // v0.9.4: no id → the whole date merged; an id → that session alone
+  return composeOwnerView(mergeOwnerDays(docsOf('target')), docsOf('pool'), NO_NAMES, ctx.now, {
     earlier_hub: earlierOf(rows),
     minor_per_unit: ctx.minor_per_unit,
     sync: ctx.sync,
-    previous_closed: prev,
+    previous_date: docsOf('prev'),
     open_as_of: ctx.open_as_of,
+    ...(id === undefined ? {} : { session_only: { date_sessions: targets[0]!.date_sessions ?? 1 } }),
   }).home;
 }
 

@@ -321,8 +321,11 @@ export interface OwnerComposeOptions {
   sync?: OwnerSyncFacts | null;
   /** Q07-44: the open session's data time: the hub passes its doc's built_at, the cloud open_as_of. */
   open_as_of?: number | null;
-  /** G-8: the previous closed session's doc (the read fetches it with the doc). */
-  previous_closed?: OwnerDayAnyVersion | null;
+  /** G-8 / Q07-50 (v0.9.4): every doc of the previous business date (the read fetches them with the doc). */
+  previous_date?: readonly OwnerDayAnyVersion[];
+  /** Q07-5 / Q07-26 (v0.9.4): the read merged one picked session, not its whole date; `date_sessions` = how many
+   *  sessions that date has (2 or more → no usual comparison). Absent = the whole date. */
+  session_only?: { date_sessions: number };
 }
 
 /** Fields every view carries. */
@@ -345,20 +348,25 @@ export interface OwnerViewHead {
   names: OwnerNames;
 }
 
-/** G-8 Yesterday card. */
+/** G-8 Yesterday card; v0.9.4 (Q07-50): the previous business date, merged, compared with its own weekday. */
 export interface OwnerYesterday {
-  business_day_id: string;
   business_date: string;
-  z_no: number | null;
+  weekday: number;
+  /** The date's sessions (report numbers for the card), newest first as `head.sessions`. */
+  sessions: Array<{ business_day_id: string; z_no: number | null }>;
   sales_minor: number | null;
   bills: number | null;
-  /** Whole-day usual of yesterday's weekday from the baseline docs given; null below 2 dates. */
+  /** Whole-day usual of that date's weekday from the baseline docs given; null below 2 dates. */
   usual_minor: number | null;
+  /** The dates the usual used (A7). */
+  baseline: OwnerBaseline;
   leak_minor: number | null;
   rules_n: number;
 }
 
 export interface OwnerHomeView extends OwnerViewHead {
+  /** v0.9.4: 'date' = the whole business date merged; 'session' = one picked session alone. */
+  scope: 'date' | 'session';
   /** The session shown is open (and not from an earlier hub). */
   open: boolean;
   money: MergedOwnerDays['money'];

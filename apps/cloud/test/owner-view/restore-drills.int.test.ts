@@ -336,9 +336,10 @@ describe('[07 §8, §6.1, §6.3] owner screen adapters against the real routes',
       const newest = ok(r.newest);
       expect(newest.building, `${where} home(null)`).toBe(false);
       if (newest.building) continue;
-      expect(newest.home, `${where} home(null)`).toMatchObject({ open: true, money: { sales_minor: 2_500 } });
+      // v0.9.4 Q07-5: no session picked → the whole date merged (both sessions)
+      expect(newest.home, `${where} home(null)`).toMatchObject({ scope: 'date', open: true, money: { sales_minor: 3_500 } });
       const day = ok(r.closed);
-      expect(!day.building && day.home, `${where} home(closed)`).toMatchObject({ open: false, money: { sales_minor: 1_000 } });
+      expect(!day.building && day.home, `${where} home(closed)`).toMatchObject({ scope: 'session', open: false, money: { sales_minor: 1_000 } });
       // owner-sales / owner-leaks parse to { building, view } (the adapters' OwnerRangeRead)
       expect(ok(r.sales), `${where} sales`).toMatchObject({ building: false, view: { money: { sales_minor: 3_500 } } });
       expect(ok(r.leaks), `${where} leaks`).toMatchObject({ building: false, view: { kinds: expect.any(Array), baselines: [{ business_date: date }] } });

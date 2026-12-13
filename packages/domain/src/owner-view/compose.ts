@@ -144,7 +144,9 @@ function composeHome(m: MergedOwnerDays, pool: readonly OwnerDayAnyVersion[], na
   const date = m.dates[m.dates.length - 1]!;
   const live = liveOf(m, earlier);
   const open = live !== null;
-  const { baseline, days } = baselineFor(date, weekdayOfDate(m, date), pool);
+  const { baseline, days: baselineDays } = baselineFor(date, weekdayOfDate(m, date), pool);
+  // Q07-26: one session of a date with two is never compared with a whole usual date
+  const days = opts.session_only !== undefined && opts.session_only.date_sessions > 1 ? [] : baselineDays;
   const minutes = localMinutes(now, date, m.utc_offset_ms);
 
   const at: OwnerUsualAt = open ? { kind: 'clock', label_minute: (Math.floor(minutes / 30) * 30) % 1440 } : { kind: 'whole_day' };
@@ -169,6 +171,7 @@ function composeHome(m: MergedOwnerDays, pool: readonly OwnerDayAnyVersion[], na
 
   return {
     ...head(m, names, now, earlier, opts),
+    scope: opts.session_only === undefined ? 'date' : 'session',
     open,
     money: m.money,
     leak_total_minor: leakTotal(m),
@@ -183,7 +186,7 @@ function composeHome(m: MergedOwnerDays, pool: readonly OwnerDayAnyVersion[], na
         ? null
         : { due_minor: bills.reduce((a, b) => a + b.due_minor, 0), bills: bills.length, too_long: bills.filter((b) => b.too_long).length, fiscal: live.fiscal },
     open_bills: bills,
-    yesterday: yesterdayOf(m, live, pool, now, opts),
+    yesterday: yesterdayOf(m, date, live, pool, now, opts),
   };
 }
 
@@ -191,24 +194,34 @@ function discountBaseline(days: readonly MergedOwnerDays[]): number[] {
   return days.length >= 2 && days.every((d) => d.leaks !== null) ? days.map((d) => d.leaks!.discount.value_minor) : [];
 }
 
-/** G-8: the previous closed session's summary, while the open session is new or quiet. */
-function yesterdayOf(m: MergedOwnerDays, live: MergedOwnerDays['live'], pool: readonly OwnerDayAnyVersion[], now: number, opts: OwnerComposeOptions): OwnerHomeView['yesterday'] {
-  const prev = opts.previous_closed;
-  if (!prev || live === null) return null;
+/** G-8 / Q07-50: the previous business date (merged, its own weekday's usual), while the open session is new or quiet. */
+function yesterdayOf(
+  m: MergedOwnerDays,
+  date: string,
+  live: MergedOwnerDays['live'],
+  pool: readonly OwnerDayAnyVersion[],
+  now: number,
+  opts: OwnerComposeOptions,
+): OwnerHomeView['yesterday'] {
+  const docs = (opts.previous_date ?? []).filter((d) => d.meta.business_date < date); // never a session of the date shown
+  if (docs.length === 0 || live === null) return null;
   const openSession = m.sessions.find((s) => s.business_day_id === m.open_business_day_id)!;
   const young = now - openSession.opened_at < YESTERDAY_MAX_AGE_MS;
   const quiet = (m.money?.bills ?? 0) < YESTERDAY_MAX_BILLS;
   if (!young && !quiet) return null;
-  const y = mergeOwnerDays([prev]);
-  const { days } = baselineFor(prev.meta.business_date, prev.meta.weekday, pool);
+  const prevDate = docs.reduce((a, d) => (d.meta.business_date > a ? d.meta.business_date : a), docs[0]!.meta.business_date);
+  const y = mergeOwnerDays(docs.filter((d) => d.meta.business_date === prevDate));
+  const weekday = weekdayOfDate(y, prevDate);
+  const { baseline, days } = baselineFor(prevDate, weekday, pool);
   const rules = evaluateRules({ now, minor_per_unit: opts.minor_per_unit, cash: y.cash, leaks: y.leaks, evidence: y.evidence, live: null, discount_baseline: discountBaseline(days), not_live: null });
   return {
-    business_day_id: prev.meta.business_day_id,
-    business_date: prev.meta.business_date,
-    z_no: prev.meta.z_no,
+    business_date: prevDate,
+    weekday,
+    sessions: y.sessions.map((s) => ({ business_day_id: s.business_day_id, z_no: s.z_no })),
     sales_minor: y.money?.sales_minor ?? null,
     bills: y.money?.bills ?? null,
     usual_minor: meanOf(days, (d) => d.money?.sales_minor ?? null),
+    baseline: { weekday: baseline.weekday, dates: baseline.dates, n: baseline.n },
     leak_minor: leakTotal(y),
     rules_n: rules.total,
   };

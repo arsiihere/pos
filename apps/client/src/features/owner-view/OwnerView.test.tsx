@@ -108,7 +108,7 @@ describe('owner view — Home states', () => {
 
   it('Yesterday card: its figures and "Open yesterday" opens that session', async () => {
     const reads: (string | null)[] = [];
-    const yesterday = { business_day_id: 'BD-10', business_date: '2026-12-10', z_no: 341, sales_minor: 48_692_000, bills: 312, usual_minor: 46_000_000, leak_minor: 410_000, rules_n: 2 };
+    const yesterday = { business_date: '2026-12-10', weekday: 4, sessions: [{ business_day_id: 'BD-10', z_no: 341 }], sales_minor: 48_692_000, bills: 312, usual_minor: 46_000_000, baseline: { weekday: 4, dates: [], n: 0 }, leak_minor: 410_000, rules_n: 2 };
     const { api } = fixtureApi({ home: (id) => (reads.push(id), Promise.resolve(homeOf({ yesterday }))) });
     await show(api);
     const card = q('[data-card="yesterday"]')!;
@@ -120,7 +120,7 @@ describe('owner view — Home states', () => {
   });
 
   it('a missing figure shows "—" with its reason, never 0', async () => {
-    const yesterday = { business_day_id: 'BD-10', business_date: '2026-12-10', z_no: null, sales_minor: null, bills: null, usual_minor: null, leak_minor: null, rules_n: 0 };
+    const yesterday = { business_date: '2026-12-10', weekday: 4, sessions: [{ business_day_id: 'BD-10', z_no: null }], sales_minor: null, bills: null, usual_minor: null, baseline: { weekday: 4, dates: [], n: 0 }, leak_minor: null, rules_n: 0 };
     await show(fixtureApi({ home: () => Promise.resolve(homeOf({ yesterday })) }).api);
     const card = q('[data-card="yesterday"]')!;
     expect(card.querySelector('.ov-missing')?.textContent).toMatch(/^—/);

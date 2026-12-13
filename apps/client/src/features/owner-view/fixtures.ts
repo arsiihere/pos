@@ -105,6 +105,7 @@ export const RULES: OwnerRuleRow[] = [
 
 export const HOME: OwnerHomeView = {
   ...head(),
+  scope: 'date', // v0.9.4 Q07-5
   open: true,
   money: MONEY,
   leak_total_minor: 2_300_000,

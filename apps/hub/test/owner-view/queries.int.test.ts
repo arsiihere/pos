@@ -5,7 +5,7 @@ import type { OwnerDay } from '@pos/domain';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { statementCounter } from '../helpers/statement-counter';
 import { openSession, pairDevice, type TestHub } from '../helpers/test-hub';
-import { build, closeDay, closeShift, openShift, sale, sessionId, startOwnerHub, STAFF, today } from './fixtures';
+import { build, closeDay, closeShift, openDay, openShift, sale, sessionId, startOwnerHub, STAFF, today } from './fixtures';
 
 let hub: TestHub;
 let counter: ReturnType<typeof statementCounter>;
@@ -112,7 +112,45 @@ describe('[07 §6.1, T8] hub owner reads', () => {
     expect(home.status, JSON.stringify(home.error)).toBe(200);
     expect(home.statements).toBe(2);
     expect(home.data.baseline.dates).toEqual([4, 3, 2, 1].map((w) => addDays(date, -7 * w)));
-    expect(home.data.yesterday).toMatchObject({ business_day_id: 'BD_PREV' });
+    expect(home.data.yesterday).toMatchObject({ business_date: addDays(date, -1), sessions: [{ business_day_id: 'BD_PREV' }] });
+  });
+
+  it('[Q07-5, Q07-26, Q07-50] owner-home: the whole date merged by default; a picked session alone (no usual with 2 sessions); Yesterday = the previous date merged; 2 statements', async () => {
+    openShift(hub, 'SH1');
+    sale(hub, 'B1', 10_000, { shift: 'SH1' });
+    closeShift(hub, 'SH1');
+    const day1 = sessionId(hub);
+    await closeDay(hub);
+    await openDay(hub); // Day 2 on the same business date
+    openShift(hub, 'SH2');
+    sale(hub, 'B2', 2_500, { shift: 'SH2' });
+    const day2 = sessionId(hub);
+    const date = today(hub).business_date;
+    const d1 = (await build(hub, day1)).doc;
+    store(d1);
+    // Day 2 not built yet: the whole date is still building
+    expect((await get('owner-home')).data).toMatchObject({ building: true });
+    store((await build(hub, day2)).doc);
+    // the previous business date with two sessions, and baselines for both weekdays
+    store(copyOn(d1, addDays(date, -1), 1, 7_000, 'BD_Y1'));
+    store(copyOn(d1, addDays(date, -1), 2, 3_000, 'BD_Y2'));
+    for (let w = 1; w <= 2; w += 1) store(copyOn(d1, addDays(date, -7 * w), 0, 1_000, `BD_BASE_${w}`));
+
+    const whole = await get<{ scope: string; sessions: Array<{ business_day_id: string }>; money: { sales_minor: number }; sales_usual: { usual_minor: number | null }; yesterday: { business_date: string; sessions: Array<{ business_day_id: string }>; sales_minor: number } | null }>('owner-home');
+    expect(whole.status, JSON.stringify(whole.error)).toBe(200);
+    expect(whole.statements).toBe(2);
+    expect(whole.data.scope).toBe('date');
+    expect(whole.data.sessions.map((x) => x.business_day_id)).toEqual([day2, day1]);
+    expect(whole.data.money.sales_minor).toBe(12_500);
+    expect(whole.data.yesterday).toMatchObject({ business_date: addDays(date, -1), sales_minor: 10_000 });
+    expect(whole.data.yesterday!.sessions.map((x) => x.business_day_id)).toEqual(['BD_Y2', 'BD_Y1']);
+
+    const picked = await get<{ scope: string; sessions: Array<{ business_day_id: string }>; money: { sales_minor: number }; sales_usual: { usual_minor: number | null }; leak_usual_minor: number | null }>(`owner-home?business_day_id=${day1}`);
+    expect(picked.statements).toBe(2);
+    expect(picked.data.scope).toBe('session');
+    expect(picked.data.sessions.map((x) => x.business_day_id)).toEqual([day1]);
+    expect(picked.data.money.sales_minor).toBe(10_000);
+    expect([picked.data.sales_usual.usual_minor, picked.data.leak_usual_minor]).toEqual([null, null]); // 2 sessions on its date
   });
 
   it('owner-sales / owner-leaks: > 31 dates or from > to → 400 { field: to }; a range → the view; 2 statements', async () => {

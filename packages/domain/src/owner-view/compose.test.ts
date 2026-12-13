@@ -218,11 +218,21 @@ describe('[07 T30] yesterday (G-8)', () => {
     return y;
   };
   const today = (bills: number) => dayDoc({ date: FRI, id: 'TODAY', closed: false, opened_at: at(FRI, 9), bills });
-  const opts = { ...OPTS, previous_closed: prev() };
+  const opts = { ...OPTS, previous_date: [prev()] };
 
   it('[07 T30] shows while the open session is < 60 min old', () => {
     const v = composeOwnerView(mergeOwnerDays([today(50)]), [], NAMES, at(FRI, 9, 59), opts);
-    expect(v.home.yesterday).toEqual({ business_day_id: 'YDAY', business_date: '2026-12-10', z_no: 1, sales_minor: 50_000, bills: 1, usual_minor: null, leak_minor: 700, rules_n: 1 });
+    expect(v.home.yesterday).toEqual({
+      business_date: '2026-12-10',
+      weekday: 4,
+      sessions: [{ business_day_id: 'YDAY', z_no: 1 }],
+      sales_minor: 50_000,
+      bills: 1,
+      usual_minor: null,
+      baseline: { weekday: 4, dates: [], n: 0 },
+      leak_minor: 700,
+      rules_n: 1,
+    });
   });
 
   it('[07 T30] shows while the open session has < 10 bills', () => {
@@ -233,6 +243,18 @@ describe('[07 T30] yesterday (G-8)', () => {
     expect(composeOwnerView(mergeOwnerDays([today(10)]), [], NAMES, at(FRI, 10), opts).home.yesterday).toBeNull();
     expect(composeOwnerView(mergeOwnerDays([dayDoc({ date: FRI, bills: 1 })]), [], NAMES, at(FRI, 9, 10), opts).home.yesterday).toBeNull();
     expect(composeOwnerView(mergeOwnerDays([today(1)]), [], NAMES, at(FRI, 9, 10), OPTS).home.yesterday).toBeNull();
+  });
+
+  it('[Q07-50, v0.9.4 §8] the previous business date merged (both its sessions), never a session of the date shown', () => {
+    const second = dayDoc({ date: '2026-12-10', id: 'YDAY2', seq: 20261211, hours: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5_000] });
+    second.meta.z_no = 2;
+    const sameDay = dayDoc({ date: FRI, id: 'EARLIER_TODAY' }); // a session of the date shown: never Yesterday
+    const y = composeOwnerView(mergeOwnerDays([today(1)]), [], NAMES, at(FRI, 9, 10), { ...OPTS, previous_date: [prev(), second, sameDay] }).home.yesterday!;
+    expect(y).toMatchObject({ business_date: '2026-12-10', weekday: 4, sales_minor: 55_000, bills: 2 });
+    expect(y.sessions).toEqual([
+      { business_day_id: 'YDAY2', z_no: 2 }, // newest first, as head.sessions
+      { business_day_id: 'YDAY', z_no: 1 },
+    ]);
   });
 
   it('[07 T30] its usual comes from its own weekday in the baseline docs', () => {
@@ -253,11 +275,11 @@ describe('[07 v0.9.3 §6.1] owner-home pool with both weekdays (G-8)', () => {
     // As the read returns it: Friday baseline + yesterday's doc + Thursday baseline, in no order (≤ 10 docs).
     const pool = [thursdays[1]!, ...baseDocs(), yday, thursdays[0]!, thursdays[2]!];
     const today = dayDoc({ date: FRI, id: 'TODAY', closed: false, opened_at: at(FRI, 9), bills: 1 });
-    const home = composeOwnerView(mergeOwnerDays([today]), pool, NAMES, at(FRI, 9, 10), { ...OPTS, previous_closed: yday }).home;
+    const home = composeOwnerView(mergeOwnerDays([today]), pool, NAMES, at(FRI, 9, 10), { ...OPTS, previous_date: [yday] }).home;
     expect(home.baseline).toEqual({ weekday: 5, dates: PREV_FRIS, n: 4 });
     expect(home.sales_usual.usual_minor).toBe(0); // 9:10 on the Fridays: nothing sold before noon
     expect(home.leak_usual_minor).toBe(0);
-    expect(home.yesterday).toMatchObject({ business_day_id: 'YDAY', sales_minor: 50_000, usual_minor: 20_000 });
+    expect(home.yesterday).toMatchObject({ sessions: [{ business_day_id: 'YDAY' }], sales_minor: 50_000, usual_minor: 20_000, baseline: { weekday: 4, n: 3 } });
   });
 });
 
@@ -342,5 +364,27 @@ describe('[Q07-41, v0.9.4 §3.6] a usual of Rs 0 from 2 or more dates is a usual
     expect(v.leaks.kinds!.every((k) => k.usual_minor === 0)).toBe(true);
     expect(v.home.leak_usual_minor).toBe(0);
     expect(v.home.sales_usual.usual_minor).toBe(0);
+  });
+});
+
+describe('[Q07-5, Q07-26, v0.9.4 §8] Home scope: the whole date, or the picked session alone', () => {
+  const pool = () => baseDocs().map((d) => Object.assign(d, { sums: { ...d.sums, leaks: { ...d.sums.leaks, void: { ...d.sums.leaks.void, value_minor: 1_000 } } } }));
+  it('default: scope "date" with its usuals', () => {
+    const h = composeOwnerView(mergeOwnerDays([dayDoc({ date: FRI })]), pool(), NAMES, at(FRI, 23), OPTS).home;
+    expect(h.scope).toBe('date');
+    expect([h.sales_usual.usual_minor, h.leak_usual_minor]).toEqual([40_000, 1_000]);
+  });
+
+  it('a picked session on a date with 2 sessions: scope "session", no usual comparison (sales, leakage, hours, discount rule)', () => {
+    const h = composeOwnerView(mergeOwnerDays([dayDoc({ date: FRI, id: 'DR30' })]), pool(), NAMES, at(FRI, 23), { ...OPTS, session_only: { date_sessions: 2 } }).home;
+    expect(h.scope).toBe('session');
+    expect([h.sales_usual.usual_minor, h.leak_usual_minor, h.so_far!.usual_hours]).toEqual([null, null, null]);
+    expect(h.baseline.n).toBe(4); // the dates are still named
+  });
+
+  it('a picked session alone on its date keeps the usual', () => {
+    const h = composeOwnerView(mergeOwnerDays([dayDoc({ date: FRI })]), pool(), NAMES, at(FRI, 23), { ...OPTS, session_only: { date_sessions: 1 } }).home;
+    expect(h.scope).toBe('session');
+    expect(h.sales_usual.usual_minor).toBe(40_000);
   });
 });

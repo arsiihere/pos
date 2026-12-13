@@ -441,13 +441,14 @@ function Splits({ money_ }: { money_: NonNullable<OwnerHomeView['money']> }) {
 
 function YesterdayCard({ view, onOpen }: { view: OwnerHomeView; onOpen: (id: string) => void }) {
   const y = view.yesterday!;
-  const wd = weekdayName((view.baseline.weekday + 6) % 7);
+  const wd = weekdayName((y.weekday + 6) % 7); // Q07-50: the previous date's own weekday
   const d = y.sales_minor === null ? null : delta(y.sales_minor, y.usual_minor);
+  const reports = y.sessions.filter((s) => s.z_no !== null).map((s) => zNo(s.z_no!)).reverse().join(' + ');
   return (
     <section className="ov-card ov-card--yday" data-card="yesterday">
       <header className="ov-card__h">
         <h2>
-          {fill(t('owner_view.yday.title'), { d: `${dateLabel(y.business_date)}${y.z_no === null ? '' : ` · ${zNo(y.z_no)}`}` })}
+          {fill(t('owner_view.yday.title'), { d: `${dateLabel(y.business_date)}${reports === '' ? '' : ` · ${reports}`}` })}
         </h2>
       </header>
       <p className="ov-yday__v">{y.sales_minor === null ? <Missing reason={t('owner_view.missing_old')} /> : <Rs minor={y.sales_minor} />}</p>
@@ -468,7 +469,7 @@ function YesterdayCard({ view, onOpen }: { view: OwnerHomeView; onOpen: (id: str
           <Ltr>{String(y.rules_n)}</Ltr>
         </Kv>
       </div>
-      <button type="button" className="pos-btn pos-btn--primary ov-yday__open" onClick={() => onOpen(y.business_day_id)}>
+      <button type="button" className="pos-btn pos-btn--primary ov-yday__open" onClick={() => onOpen(y.sessions[0]!.business_day_id)}>
         {t('owner_view.yday.open')}
       </button>
       <p className="ov-card__p">{t('owner_view.yday.why')}</p>
