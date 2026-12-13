@@ -4,7 +4,6 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 /* eslint-enable no-restricted-imports */
 import { describe, expect, it } from 'vitest';
-import { stripLayout, stripRoom, STRIP_GAP } from './banner-strip';
 
 const KIT = join(__dirname, '../../../../../packages/ui-kit/components');
 const strip = (name: string) => readFileSync(join(KIT, name), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
@@ -36,20 +35,5 @@ describe('[03b v1.0.43 KQ25-2, KQ25-8] the Pass and KDS scroll areas', () => {
   });
 });
 
-describe('[03b v1.0.43 KQ25-4] the Pass banner strip', () => {
-  it('stacks what shows, bottom to top, with one gap between two; what does not show takes no room', () => {
-    expect(stripLayout([0, 0, 0])).toEqual({ height: 0, offsets: [0, 0, 0] });
-    expect(stripLayout([209, 0, 0])).toEqual({ height: 209, offsets: [0, 209, 209] });
-    expect(stripLayout([209, 40, 76])).toEqual({ height: 209 + STRIP_GAP + 40 + STRIP_GAP + 76, offsets: [0, 209 + STRIP_GAP, 209 + STRIP_GAP + 40 + STRIP_GAP] });
-    expect(stripLayout([0, 0, 76])).toEqual({ height: 76, offsets: [0, 0, 0] });
-  });
-  it('the room given back to the card height is the strip and its gap while shown, 0 while hidden', () => {
-    const el = document.createElement('div');
-    el.hidden = true;
-    expect(stripRoom(el)).toBe(0);
-    expect(stripRoom(null)).toBe(0);
-    el.hidden = false;
-    Object.defineProperty(el, 'offsetHeight', { value: 209 });
-    expect(stripRoom(el)).toBe(209 + STRIP_GAP);
-  });
-});
+// ⚠️ 03b v1.0.44 KQ26-2: the strip of v1.0.43 KQ25-4 (`stripLayout`, `stripRoom`) is withdrawn — the band is always
+// reserved (css-qa26.test.ts)

@@ -84,6 +84,13 @@ for (const lang of ["en", "ur"] as Lang[]) {
           tr(lang, "pass.takeover", { station }),
         );
         await expect(section.locator("article.kl")).toHaveCount(3);
+        // ⚠️ 03b v1.0.44 KQ26-8b (QA25-8, same class): a takeover card holds one item; its body shows it whole (was 72 px
+        // for 102 px in landscape, the name under a scroll bar; 185 px wide in portrait)
+        expect(
+          await section
+            .locator("article.kl .kl__body")
+            .evaluateAll((els) => els.filter((e) => e.scrollHeight > e.clientHeight).length),
+        ).toBe(0);
 
         // run it from the Pass: Start, and Reprint (one ticket of this station)
         const first = section.locator("article.kl").first();
