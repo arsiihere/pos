@@ -791,6 +791,10 @@
 /* empty */
 :where(.pu) .empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; color: var(--muted); text-align: center; padding: 24px; }
 :where(.pu) .empty .ring { margin-bottom: 4px; }
+/* ⚠️ 02b v1.0.62 DN-B86 (QA25T-18): the empty cart's ring never shrinks or clips in a short cart (`.lines` hides overflow):
+   it keeps its size and the block starts at the top when it does not fit (safe centring) */
+:where(.pu) .empty .ring { flex-shrink: 0; }
+:where(.pu) .lines > .empty { flex: 1 0 auto; justify-content: safe center; }
 :where(.pu) .empty b { font: 750 22px/1.2 var(--font-display); color: var(--ink); }
 .pu[lang="ur"] .empty b { font-family: var(--font-urdu); line-height: 1.9; }
 
@@ -928,3 +932,11 @@
 :where(.pu) .toast--warn .ico { color: var(--warn-bg); }
 :where(.pu) .toast--warn { box-shadow: 0 20px 40px color-mix(in srgb, var(--brand-secondary) 30%, transparent), inset 0 0 0 2px var(--warn); }
 :where(.pu) .ro--result { background: var(--surface-2); }
+
+/* ⚠️ 05b v1.0.2 TB-2 (QA25T-17): the device-health card — label · value · action with a gap; the label takes the free
+   width and wraps, the value sits at the row's end, a Fix / Turn off button wraps under rather than over the next row
+   (the row grows to the button, no fixed height) */
+:where(.pu) .dh-row { flex-wrap: wrap; column-gap: 12px; row-gap: 6px; padding-block: 6px; }
+:where(.pu) .dh-row__l { flex: 1 1 12em; min-width: 0; display: inline-flex; align-items: center; gap: 6px; overflow-wrap: anywhere; }
+:where(.pu) .dh-row__v { flex: 0 1 auto; text-align: end; overflow-wrap: anywhere; }
+:where(.pu) .dh-row__a { flex: 0 0 auto; margin-inline-start: auto; }

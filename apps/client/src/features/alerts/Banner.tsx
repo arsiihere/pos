@@ -34,6 +34,9 @@ export const MAX_BANNERS = 2;
  */
 export const TAP_HOLD_MS = 1_000;
 
+/** ⚠️ 01d v1.3.38 QA25-3: the stack card's key (its top request's id after it), in the tap hold's keys */
+const STACK_KEY = 'req:';
+
 const RANK: Record<string, number> = { urgent: 0, action: 1 };
 const byUrgency = (a: AlertRow, b: AlertRow) =>
   (RANK[a.family] ?? 2) - (RANK[b.family] ?? 2) || b.raised_at - a.raised_at || (a.alert_id < b.alert_id ? 1 : -1);
@@ -79,8 +82,9 @@ const ROOMS: ReadonlyArray<{ sel: string; edge: 'top' | 'bottom' }> = [
   { sel: '.osc--tk .menu', edge: 'bottom' },
   { sel: 'main.dn-floor:not(.dn-floor--p) .dn-side', edge: 'top' },
   { sel: '.osc:not(.osc--tk) > .cart', edge: 'top' },
-  // ⚠️ 03b v1.0.34 KQ19-9 (QA19-9): the Pass — the stack at its bottom, room under the cards (the grid never re-flows)
-  { sel: 'main.pass .pscroll', edge: 'bottom' },
+  // ~~⚠️ 03b v1.0.34 KQ19-9 (QA19-9): the Pass — the stack at its bottom, room under the cards~~ ⚠️ 03b v1.0.43 KQ25-4
+  // (QA25-4): withdrawn — the stack still covered the bottom row until scrolled; on the Pass it sits in its own strip above
+  // the dock (pass/banner-strip.ts), outside the cards' area
 ];
 
 /**
@@ -112,7 +116,9 @@ function useMenuRoom(stack: { current: HTMLDivElement | null }, on: boolean, sho
   useLayoutEffect(() => {
     const rooms = ROOMS.flatMap(({ sel, edge }) => {
       const el = document.querySelector<HTMLElement>(sel);
-      return el === null ? [] : [{ el, prop: edge === 'bottom' ? ('paddingBottom' as const) : ('paddingTop' as const), edge }];
+      // ⚠️ 01d v1.3.39 (integ QA25, QA25-3 × 02a DN-100): a top room is a MARGIN — outside the column's own scroller (the
+      // floor's side column scrolls since 02a v1.1.33), so nothing scrolls up under the card and the card never moves
+      return el === null ? [] : [{ el, prop: edge === 'bottom' ? ('paddingBottom' as const) : ('marginTop' as const), edge }];
     });
     if (rooms.length === 0) return;
     const fit = () => {
@@ -141,6 +147,9 @@ function useMenuRoom(stack: { current: HTMLDivElement | null }, on: boolean, sho
         }
         const next = want === 0 ? '' : `${want}px`;
         if (r.el.style[r.prop] !== next) r.el.style[r.prop] = next;
+        // ⚠️ 01d v1.3.39: marked while the room is on — the column keeps its rows usable (CSS: its list is never squeezed
+        // to a sliver under the card; the column scrolls as one box instead)
+        r.el.toggleAttribute('data-banner-room', want > 0);
         if (shows && r.edge === 'bottom' && tooTall(el)) onTooTall();
       }
     };
@@ -157,7 +166,10 @@ function useMenuRoom(stack: { current: HTMLDivElement | null }, on: boolean, sho
       refit.current = () => undefined;
       ro?.disconnect();
       window.removeEventListener('resize', fit);
-      for (const r of rooms) r.el.style[r.prop] = '';
+      for (const r of rooms) {
+        r.el.style[r.prop] = '';
+        r.el.removeAttribute('data-banner-room');
+      }
       if (stack.current !== null) stack.current.style.top = '';
     };
     // onTooTall is the render's own (it reads that render's cap): taken fresh through the refit on every commit
@@ -171,6 +183,7 @@ export function Banners({
   variant = 'side',
   counterScreens = [],
   single = false,
+  requests = [],
   onOpen,
   onOpenInbox,
 }: {
@@ -184,19 +197,23 @@ export function Banners({
   counterScreens?: readonly string[];
   /** ⚠️ 01d v1.3.29 #134 (QA18-1): a phone — one card, held still for TAP_HOLD_MS after a tap */
   single?: boolean;
+  /** ⚠️ 01d v1.3.38 QA25-3: the open requests this device can act on, newest first (`requestStack`) — ONE stack card */
+  requests?: readonly AlertRow[];
   onOpen: (row: AlertRow) => void;
   onOpenInbox: () => void;
 }) {
   const stackRef = useRef<HTMLDivElement | null>(null);
   // ⚠️ 01d v1.3.29 #134: the keys the stack showed at the last commit, and the hold a tap starts (until, keys at the tap)
   const lastShown = useRef<string[]>([]);
-  const hold = useRef<{ until: number; keys: string[] } | null>(null);
+  const hold = useRef<{ until: number; keys: string[]; waiting: number | null } | null>(null);
+  // ⚠️ 01d v1.3.38 QA25-3: the stack's "+{n} waiting" shown at the last commit (held, like the keys, through a tap)
+  const lastWaiting = useRef<number | null>(null);
   const [, setHoldTick] = useState(0);
   useEffect(() => {
     if (!single) return;
     let timer: ReturnType<typeof setTimeout> | null = null;
     const onDown = () => {
-      hold.current = { until: performance.now() + TAP_HOLD_MS, keys: lastShown.current };
+      hold.current = { until: performance.now() + TAP_HOLD_MS, keys: lastShown.current, waiting: lastWaiting.current };
       if (timer !== null) clearTimeout(timer);
       timer = setTimeout(() => {
         timer = null;
@@ -228,7 +245,9 @@ export function Banners({
       void pendingHandovers.resultSeen(id!, code === '' || code === undefined ? null : code, at === undefined ? null : Number(at));
     }
   }, [results]);
-  const shown = banners.filter((b) => !(b.kind === 'request_result' && pendingHandovers.isHandoverResult(b.alert_id)));
+  // ⚠️ 01d v1.3.38 QA25-3: the requests are the stack's — never a card of their own in the list below
+  const stackIds = new Set(lockOnly || variant === 'sheet' ? [] : requests.map((r) => r.alert_id));
+  const shown = banners.filter((b) => !stackIds.has(b.alert_id) && !(b.kind === 'request_result' && pendingHandovers.isHandoverResult(b.alert_id)));
   // ⚠️ 01d v1.3.11 §8.1 B01 (owner 2026-11-29 QA-R4, UX-8): one Running late banner at a time (the first in the store's
   // order, the newest); the others wait in the Inbox and count into "{n} more new"
   const firstSlip = shown.find((b) => b.kind === SLIP_KIND);
@@ -237,7 +256,12 @@ export function Banners({
   const cards = staffShell && !lockOnly ? handoverCards() : [];
   // ⚠️ 01d v1.3.28 #133: the room follows what the stack SHOWS (a banner in, out, or replaced), measured in the commit
   // that draws it — never only by the observer (it runs after the frame's first rAF)
-  const shownKey = `${listed.map((b) => b.alert_id).join(',')}|${cards.length}`;
+  // ⚠️ 01d v1.3.38 QA25-3: the stack's top — the newest request, or within TAP_HOLD_MS of a tap the one shown at the tap
+  // (while it is still open), so Open hits the request the finger aimed at
+  const stackList = stackIds.size === 0 ? [] : requests;
+  const heldTop = single || stackList.length > 0 ? (hold.current !== null && performance.now() < hold.current.until ? hold.current.keys.find((k) => k.startsWith(STACK_KEY)) : undefined) : undefined;
+  const stackTop = stackList.length === 0 ? null : (stackList.find((r) => heldTop === `${STACK_KEY}${r.alert_id}`) ?? stackList[0]!);
+  const shownKey = `${stackTop === null ? '' : `${stackTop.alert_id}+${stackList.length}|`}${listed.map((b) => b.alert_id).join(',')}|${cards.length}`;
   // ⚠️ 01d v1.3.28 #133 (6): how many cards fit above the takeaway chips, for this set of cards (a new set starts at 2)
   const [fit, setFit] = useState<{ key: string; cap: number }>({ key: '', cap: MAX_BANNERS });
   const cap = single ? 1 : fit.key === shownKey ? fit.cap : MAX_BANNERS;
@@ -245,14 +269,16 @@ export function Banners({
     if (cap > 1) setFit({ key: shownKey, cap: cap - 1 });
   }, [cap, shownKey]);
   useMenuRoom(stackRef, variant !== 'phone' && variant !== 'sheet' && !lockOnly, shownKey, onTooTall);
-  if (listed.length === 0 && cards.length === 0) {
+  if (listed.length === 0 && cards.length === 0 && stackTop === null) {
     lastShown.current = [];
+    lastWaiting.current = null;
     return null;
   }
   // 01d §8.1 B01 (DQ3): the store's order is the banner order (newest on top; a reminder or escalation moves a row
   // back up) and is kept exactly. A handover card (newest first) takes a free slot, or the slot of an older
   // non-urgent row; never a slot an urgent row holds. It sits above the shown rows older than it.
-  const max = variant === 'sheet' ? Number.POSITIVE_INFINITY : cap;
+  // ⚠️ 01d v1.3.38 QA25-3: the stack card takes one slot (the first); the other cards share the rest
+  const max = variant === 'sheet' ? Number.POSITIVE_INFINITY : Math.max(0, cap - (stackTop === null ? 0 : 1));
   // ⚠️ 01d v1.3.28 #133 (6) (lead 9 Dec): when not every row fits, the ones shown are the most urgent, newest first
   // (urgent, then action, then the rest — as the Inbox's Open card ranks them); a hidden row is never more urgent than a
   // shown one. They are then drawn in the store's order (DQ3).
@@ -273,7 +299,7 @@ export function Banners({
     won.push(c);
   }
   const rows = base.filter((b) => !taken.has(b.alert_id));
-  type Item = { row: AlertRow; node?: undefined } | { row?: undefined; key: string; node: ReactNode };
+  type Item = { row: AlertRow; node?: undefined; stack?: undefined } | { row?: undefined; key: string; node: ReactNode; stack?: AlertRow };
   const visible: Item[] = [];
   const left = [...won];
   for (const b of rows) {
@@ -284,6 +310,7 @@ export function Banners({
     visible.push({ row: b });
   }
   for (const c of left) visible.push({ key: c.key, node: c.node });
+  if (stackTop !== null) visible.unshift({ key: `${STACK_KEY}${stackTop.alert_id}`, node: null, stack: stackTop });
   // ⚠️ 01d v1.3.29 #134 (QA18-1): within TAP_HOLD_MS of a tap the stack shows the cards it showed at the tap (those still
   // open), in the same order; anything else waits in "{n} more new"
   const keyOf = (i: Item) => (i.row !== undefined ? i.row.alert_id : i.key);
@@ -293,14 +320,21 @@ export function Banners({
     const byKey = new Map<string, Item>();
     for (const b of listed) byKey.set(b.alert_id, { row: b });
     for (const c of cards) byKey.set(c.key, { key: c.key, node: c.node });
+    if (stackTop !== null) byKey.set(`${STACK_KEY}${stackTop.alert_id}`, { key: `${STACK_KEY}${stackTop.alert_id}`, node: null, stack: stackTop });
     drawn = held.map((k) => byKey.get(k)).filter((i): i is Item => i !== undefined);
+    // a stack that arrives during the hold shows when it ends (like any new card, #134)
   }
   lastShown.current = drawn.map(keyOf);
+  // ⚠️ 01d v1.3.38 QA25-3: within the hold the stack keeps the count it showed at the tap (a "+1 waiting" line that
+  // appears would push an in-flow card's page under the finger); the new count shows when the hold ends
+  const heldWaiting = held !== null && hold.current !== null && hold.current.waiting !== null && drawn.some((i) => i.stack !== undefined && `${STACK_KEY}${i.stack.alert_id}` === heldTop) ? hold.current.waiting : null;
+  const waitingNow = stackTop === null ? null : (heldWaiting ?? stackList.length - 1);
+  lastWaiting.current = waitingNow;
   const drawnRows = drawn.filter((i) => i.row !== undefined).length;
   // only rows the Inbox lists count into "{n} more new" (displaced and later rows); a hidden handover card waits
   const more = listed.length - drawnRows + slipsHidden;
 
-  const rowNode = (b: AlertRow): ReactNode => {
+  const rowNode = (b: AlertRow, waiting: number | null = null): ReactNode => {
     const row = lockOnly ? { ...b, card: undefined } : b;
     if (row.kind === CALL_KIND) return <CallCard key={b.alert_id} row={row} onOpen={() => onOpen(b)} />;
     const tone = toneOf(row);
@@ -317,7 +351,14 @@ export function Banners({
     const table = (counter === null ? chipOf(row) : tableOf(row)) ?? slip?.label ?? null;
     const cls = counter === null ? `abn c-${tone}` : `abn abn--counter c-${counter.late ? 'warn' : tone}`;
     return (
-      <div key={b.alert_id} className={`${cls}${row.family === 'info' ? ' abn--info' : ''}`} role="alert" data-alert={b.alert_id} data-family={row.family}>
+      <div
+        key={b.alert_id}
+        className={`${cls}${row.family === 'info' ? ' abn--info' : ''}${waiting === null ? '' : ` abn--stack${waiting > 0 ? ' abn--stack-more' : ''}`}`}
+        role="alert"
+        data-alert={b.alert_id}
+        data-family={row.family}
+        {...(waiting === null ? {} : { 'data-request-stack': '' })}
+      >
         <WaitRing row={row} nowMs={nowMs} size={56} />
         <div className="ac__body">
           <Tags row={row} />
@@ -334,6 +375,12 @@ export function Banners({
             <div className="ac__who">{who03b}</div>
           )}
           {det !== null && <div className="ac__det">{det}</div>}
+          {/* ⚠️ 01d v1.3.38 QA25-3: the older requests under this one */}
+          {waiting !== null && waiting > 0 && (
+            <div className="abn__waiting" data-stack-waiting="">
+              {fill(t('alerts.stack_waiting'), { n: String(waiting) })}
+            </div>
+          )}
         </div>
         <button type="button" className={`btn btn--tone c-${counter?.late === true ? 'warn' : tone}`} onClick={open}>
           {t('alerts.open')}
@@ -345,7 +392,7 @@ export function Banners({
 
   return (
     <div ref={stackRef} className={`abns${variant === 'side' ? '' : ` abns--${variant}`}`}>
-      {drawn.map((i) => (i.row !== undefined ? rowNode(i.row) : <Fragment key={i.key}>{i.node}</Fragment>))}
+      {drawn.map((i) => (i.row !== undefined ? rowNode(i.row) : i.stack !== undefined ? rowNode(i.stack, waitingNow ?? 0) : <Fragment key={i.key}>{i.node}</Fragment>))}
       {/* ⚠️ 01d v1.3.29 #134: on a phone the bar's room stays while a card shows (invisible, untouchable when empty) */}
       {more === 0 && single && drawn.length > 0 && (
         <div className="abn__more abn__more--room" aria-hidden="true">

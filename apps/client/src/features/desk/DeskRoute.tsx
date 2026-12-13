@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { latestRead } from './latest-read';
 import { useShell } from '../staff/shell/hooks';
 import { BILL_LIST_FRAMES } from '../billing/frames';
 import type { BillRef } from '../billing/contracts';
@@ -192,13 +193,16 @@ export function useDeskCount(o: { enabled: boolean; transport: BillingTransport;
       setDeskToPay(null); // ⚠️ 05 v1.0.61 QA8-13: no Cash desk tab, no to-pay list
       return setN(null);
     }
-    const read = () =>
+    const latest = latestRead(); // ⚠️ 05 v1.0.90 IQ25-2: an older read answering late never wins
+    const read = () => {
+      const ticket = latest.start();
       void data.openBills().then((r) => {
-        if (!r.ok) return;
+        if (!r.ok || !latest.fresh(ticket)) return;
         publishToPay(r.data.bills); // ⚠️ 05 v1.0.61 QA8-13: the to-pay list on every tab (the inbox's Ready cards)
         const g = groupRows(r.data.bills);
         setN(toPayCount(g));
       });
+    };
     read();
     return subscribeBills(o.live)(read);
   }, [o.enabled, o.live, data]);

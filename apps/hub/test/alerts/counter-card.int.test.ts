@@ -247,11 +247,13 @@ describe('[01d v1.3.7 §6 batch 3] counter card #108–#113', () => {
 
     // R3-M-2: re-profiled to dine_in while the staff session survives → the profile push carries the alerts part,
     // this alert now as a lock row; no reconnect, no new alert frame (no ring)
+    // ⚠️ 01d v1.3.38 DN-18 (QA25T-13): a tablet showing only Dine in is an order-taker tablet and gets no takeaway
+    // alert at all (below); the lock-row provenance is checked on a tablet that keeps another screen (Manager)
     const before = alertFrames(ctWs, id).length;
-    await setScreens(ct, ['dine_in']);
+    await setScreens(ct, ['dine_in', 'manager']);
     await fence();
     const [push] = frames(ctWs, 'device_profile');
-    expect(push).toMatchObject({ type: 'device_profile', screens: ['dine_in'] });
+    expect(push).toMatchObject({ type: 'device_profile', screens: ['dine_in', 'manager'] });
     const row = push?.alerts?.alerts.find((r) => r.alert_id === id);
     expect(row).toBeDefined();
     expect(row).not.toHaveProperty('card');
@@ -260,6 +262,10 @@ describe('[01d v1.3.7 §6 batch 3] counter card #108–#113', () => {
     // the session survived and its catch-up agrees
     const ctAgain = await staffSocket(ct, ctSession);
     expect(catchUpRows(ctAgain).find((r) => r.alert_id === id)).not.toHaveProperty('card');
+    // ⚠️ 01d v1.3.38 DN-18: re-profiled to Dine in only → the takeaway alert leaves the push (no row at all)
+    await setScreens(ct, ['dine_in']);
+    await fence();
+    expect(frames(ctWs, 'device_profile').at(-1)?.alerts?.alerts.find((r) => r.alert_id === id)).toBeUndefined();
     // after the last targeted step the refresh still runs on a counter-only staff socket
     await stepOne();
     await setScreens(ct, ['dine_in', 'takeaway']);

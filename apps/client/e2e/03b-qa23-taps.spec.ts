@@ -5,7 +5,7 @@ import { aim, Api, dineOrder, hitAt, paidToken, refundToken, tapAfter, type Targ
 
 // ⚠️ 03b v1.0.40 KQ23-15 / KQ23-5 (QA21-15 failed a third time in QA23: 4 of 13 timed taps missed, 2 on another order;
 // lead ruling 12 Dec, the pilot gate). Every row of QA23 Part B's tap table is replayed — a hand-over, a Done, a serve, a
-// card growing (Ready · Undo, the hand-over row, "Tap Start first" appearing and vanishing), a card leaving (served on a
+// card growing (Ready · Undo, the hand-over row, ~~"Tap Start first" appearing and vanishing~~ ⚠️ v1.0.43 KQ25-7: "Not started yet"), a card leaving (served on a
 // tablet, handed to the customer), the Refunded banner appearing and dismissed — each followed by a tap on ANOTHER card's
 // button at the point that button had BEFORE the action. The point is probed at +0, +2.5 s and +5 s after the action's
 // moment (after the card is gone, for a card leaving: QA23's reflow came ~2 s later) and then tapped: 100 % must hit.
@@ -67,9 +67,14 @@ async function aimOr(page: Page, label: string, button: Locator, actOn?: Locator
 /** scroll so that both buttons are wholly on the screen (and not under the dock); a row whose two cards cannot be seen
  * together is a mistake in this test, not a miss */
 async function both(page: Page, a: Locator, b: Locator): Promise<void> {
+  // ⚠️ 03b v1.0.43 KQ25-4: a toast sits in the banner strip under the grid (never over a card), so while it shows the
+  // grid's window is shorter; the sign-in summary toast ("Waiting: …", raised when alerts came before the sign-in: on a
+  // slow machine) goes by itself, and the cook looks at the two cards once it has
+  await expect(page.locator('.toast')).toHaveCount(0, { timeout: 15_000 });
   const shown = async (l: Locator) => {
     const r = await l.boundingBox();
-    const h = await page.evaluate(() => (document.querySelector('.pdock')?.getBoundingClientRect().top ?? window.innerHeight));
+    // the bottom of what the cook sees: the scroll area's (above the banner strip and the dock)
+    const h = await page.evaluate(() => (document.querySelector('.pscroll')?.getBoundingClientRect().bottom ?? window.innerHeight));
     const top = await page.evaluate(() => document.querySelector('.pscroll')?.getBoundingClientRect().top ?? 0);
     return r !== null && r.y >= top && r.y + r.height <= h;
   };
@@ -158,6 +163,15 @@ test('[03b v1.0.40 KQ23-15, KQ23-5] the Pass at 1280 × 800: every row of QA23 P
     await expect(card(o)).toHaveCount(0, { timeout: 20_000 });
   };
 
+  // ⚠️ 03b v1.0.43 KQ25-7: a tap on Done on a line not started (the target of rows "—" and 12a) opens "Not started yet";
+  // Cancel sends nothing, so the line stays as the hub's old refusal left it
+  const cancelNotStarted = async () => {
+    const ask = page.locator('.dlg.pass-confirm', { hasText: 'Not started yet' });
+    await expect(ask).toBeVisible({ timeout: 10_000 });
+    await ask.locator('[data-confirm="cancel"]').click();
+    await expect(ask).toHaveCount(0);
+  };
+
   // 1 · Token 1 Done, then Start on Token 2
   await row(page, '1 TK1 Done → TK2 Start', () => done(btn(tk1, 'Daal Mash', 'done')), [await aimOr(page, 'TK2 Start', btn(tk2, 'Fresh Lime', 'start'), btn(tk1, 'Daal Mash', 'done'))]);
   // 2 · Token 1 handed over (Bag ready: the Ready · Undo row), then Done on Token 2
@@ -194,29 +208,38 @@ test('[03b v1.0.40 KQ23-15, KQ23-5] the Pass at 1280 × 800: every row of QA23 P
   // — · Token 1 handed to the customer (its card leaves after the undo bar), then Done on T2's Margarita
   const t2Marg = await aimOr(page, 'T2 Margarita Done', btn(t2, 'Mint Margarita', 'done'), foot(tk1, 'btn--customer'));
   await row(page, '— TK1 handed to customer, left → T2 Done', () => foot(tk1, 'btn--customer').click(), [t2Marg], gone(tk1));
+  // ⚠️ 03b v1.0.43 KQ25-7: T2's Margarita is not started, so its Done (the tap above) opens "Not started yet"
+  await cancelNotStarted();
   // 11 · T1 marked served, then Start on T2's Handi
   const t2Handi = await aimOr(page, 'T2 Handi Start', btn(t2, 'Chicken Handi', 'start'));
   await row(page, '11 T1 served → T2 Start', () => bilal.command(request, 'MarkServed', { lines: [{ order_id: t1.order_id, order_item_ids: t1.ids }] }).then(() => undefined), [t2Handi], gone(t1));
-  // 12 · "Tap Start first" on T4 appears (Done before Start), then vanishes (T4 started); Done on T3 and Start on T4 / Token 4
+  // 12 · ⚠️ 03b v1.0.43 KQ25-7 (QA25-7): ~~"Tap Start first" on T4 appears~~ — Done before Start on T4 opens "Not started
+  // yet · Start and mark done / Cancel"; Cancel, then T4 is started; Done on T3 and Start on T4 / Token 4
   const t3Done = await aimOr(page, 'T3 Done', btn(t3, 'Daal Mash', 'done'), btn(t4, 'Daal Mash', 'done'));
   await row(
     page,
-    '12a T4 "Tap Start first" appears → T3 Done',
+    '12a T4 "Not started yet" → Cancel → T3 Done',
     async () => {
       await btn(t4, 'Daal Mash', 'done').click();
-      await expect(card(t4).locator('.pc__msg')).toContainText('Tap Start first', { timeout: 10_000 });
+      const dlg = page.locator('.dlg.pass-confirm', { hasText: 'Not started yet' });
+      await expect(dlg).toBeVisible({ timeout: 10_000 });
+      await dlg.locator('[data-confirm="cancel"]').click();
+      await expect(dlg).toHaveCount(0);
+      await expect(card(t4).locator('.pc__msg')).toHaveCount(0);
     },
     [t3Done],
   );
+  // T3's Daal Mash is not started either: its Done (the tap above) opens "Not started yet" too
+  await cancelNotStarted();
   // (Token 3 and T4's Lime were started in rows 3 and 4: the taps after the note are their Done)
   const tk4Start = await aimOr(page, 'TK4 Done', btn(tk4, 'Mint Margarita', 'done'), btn(t4, 'Daal Mash', 'start'));
   const t4Lime = await aimOr(page, 'T4 Lime Done', btn(t4, 'Fresh Lime', 'done'), btn(t4, 'Daal Mash', 'start'));
   await row(
     page,
-    '12b T4 note vanishes → TK4 Done, T4 Done',
+    '12b T4 started → TK4 Done, T4 Done',
     async () => {
       await btn(t4, 'Daal Mash', 'start').click();
-      await expect(card(t4).locator('.pc__msg', { hasText: 'Tap Start first' })).toHaveCount(0, { timeout: 10_000 });
+      await expect(btn(t4, 'Daal Mash', 'start')).toHaveCount(0, { timeout: 10_000 });
     },
     [tk4Start, t4Lime],
   );

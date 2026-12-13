@@ -27,12 +27,13 @@ import { TakeoverSection } from './takeover/TakeoverSection';
 import { StationStrip } from './cards/StationStrip';
 import { registerPrintSlots, type PrintTransport } from '../print/register';
 import { passLiveOf } from './live';
-import { PASS_GRID, useFixedGrid, useStableSlots } from '../kds/fixed-grid';
+import { onGridsChanged, PASS_GRID, passGridId, pendingGrids, tidyGrids, useFixedGrid, useStableSlots } from '../kds/fixed-grid';
 import { glowOnArrival } from '../alerts/deeplink-tap';
 import { identifierText } from '../kds/station/Identifier';
 import { matchStaffRoute } from '../staff/shell/routes';
 import { passOpenedText } from './pass-place';
-import { PASS_FILTERS, ordersFor, orderTypeOf, typeCounts, type PassFilter } from './order-filter';
+import { stripRoom, useBannerStrip } from './banner-strip';
+import { PASS_FILTERS, ordersFor, orderTypeOf, readPassFilter, typeCounts, writePassFilter, type PassFilter } from './order-filter';
 import { createTakeawayPromises } from './takeaway-promises';
 import { counterTimeOf } from '../staff/orders/takeaway/queue-model';
 import { createBillEligibility, createCustomerHandover, customerButton, customerIdent, eligibilityOf, type Eligibility } from './actions/customer';
@@ -162,7 +163,7 @@ export function PassScreen() {
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
   const [sheet, setSheet] = useState<string | null>(null);
   // ⚠️ 03b v1.0.37 KQ21-F1 (QA21 follow-up 1): the cards whose Ready to serve / Bag ready showed at the last render, and
-  // when Hand over took that place (by card key). A tap on Hand over within UNDO_GUARD_MS (tap-rule.ts) of its appearing where
+  // when Hand over took that place (by card key). A tap on Hand over within HANDOVER_GUARD_MS (tap-rule.ts, ⚠️ 03b v1.0.43 KQ25-6: 0.8 s) of its appearing where
   // Ready was is the second tap of a double tap on Ready — ignored, as the Undo in Done's place (KQ19-10)
   const readyShown = useRef(new Set<string>());
   const handSince = useRef(new Map<string, number>());
@@ -185,7 +186,12 @@ export function PassScreen() {
   // ⚠️ 03b v1.0.17 §8: the bag whose Ask a manager sheet is open (its per-order breakdown)
   const [asking, setAsking] = useState<string | null>(null);
   // 02b-tk C3-4: the filter chip and, while Takeaway is on, the takeaway promises
-  const [filter, setFilter] = useState<PassFilter>('all');
+  // ⚠️ 03b v1.0.43 KQ25-1: kept on this device with the slot map (its scope)
+  const [filter, setFilterState] = useState<PassFilter>(readPassFilter);
+  const setFilter = (f: PassFilter) => {
+    writePassFilter(f);
+    setFilterState(f);
+  };
   const apiRef = useRef(shell.api);
   apiRef.current = shell.api;
   const takeaway = useMemo(() => createTakeawayPromises({ live: shell.live, read: () => apiRef.current.query('/queries/open-orders?order_type=takeaway') }), [shell.live]);
@@ -358,9 +364,18 @@ export function PassScreen() {
   // ⚠️ 03b v1.0.40 KQ23-15 (QA21-15, replaces the tap hold of v1.0.33 – v1.0.39): one fixed card height for the screen
   // (2 rows of 3: 6 cards at 1280 × 800), a card that leaves keeps its slot, ⚠️ 03b v1.0.42 KQ24-9: a new card takes the first
   // empty slot and only Tidy compacts (no idle compaction); a filter chip lays out at once
-  const slots = useStableSlots();
-  const tkSlots = useStableSlots(); // ⚠️ 03b v1.0.40 KQ23-15 (6): the takeover sections' places
-  const gridRef = useFixedGrid(shell.portrait ? PASS_GRID.portrait : PASS_GRID.landscape, (grid) => grid.parentElement ?? grid);
+  // ⚠️ 03b v1.0.43 KQ25-1 (QA25-1 MAJOR): the maps live in the grid store (per point, kept on this device), never in this
+  // screen: the inbox, an Answer or a reload come back to every card where it was
+  const gridId = passGridId(snap.view?.point_id ?? '');
+  const slots = useStableSlots(gridId);
+  const tkSlots = useStableSlots(`${gridId}/takeovers`); // ⚠️ 03b v1.0.40 KQ23-15 (6): the takeover sections' places
+  const [, gridsChanged] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => onGridsChanged(gridsChanged), []);
+  // ⚠️ 03b v1.0.43 KQ25-4 (QA25-4): the banners' own strip above the dock; the card height is computed without it
+  const stripRef = useRef<HTMLDivElement>(null);
+  const dockRef = useRef<HTMLDivElement>(null);
+  useBannerStrip(stripRef, dockRef, snap.view !== null);
+  const gridRef = useFixedGrid(shell.portrait ? PASS_GRID.portrait : PASS_GRID.landscape, (grid) => grid.parentElement ?? grid, () => stripRoom(stripRef.current));
   const view = snap.view;
   // ⚠️ 03b v1.0.16 §6.16 (R3-M-1), D7: point_view_refresh { view: null } — this tablet's point was retired
   if (view === null) return snap.retired ? <PointRetired /> : <Loading />;
@@ -378,7 +393,8 @@ export function PassScreen() {
   // ⚠️ 03b v1.0.40 KQ23-15 (6): the takeover sections go under the cards: a new one shows at once (it moves no card), one
   // that ended keeps its empty place until the tidy (the sections under it stay put)
   const takeoverSlots = tkSlots.arrange([...pass.takeovers.stores().keys()]);
-  const waiting = slots.pending() + tkSlots.pending();
+  // ⚠️ KQ25-1: the takeover sections' own rows count too (their grids under this point's), and Tidy lays them out as well
+  const waiting = slots.pending() + tkSlots.pending() + pendingGrids(`${gridId}/takeover`);
   const onToast = (text: string, tone: 'ok' | 'warn' = 'ok') => shell.toasts.show({ text, tone });
   shownNow.current = shown;
   wakeAt.current = null;
@@ -607,10 +623,11 @@ export function PassScreen() {
               else if (readyShown.current.has(key) && !handSince.current.has(key)) handSince.current.set(key, shell.clock.nowMs());
               if (bagging) readyShown.current.add(key);
               else readyShown.current.delete(key);
-              // ⚠️ 03b v1.0.42 KQ24-7 (QA24-7): the one tap rule — UNDO_GUARD_MS, shown disabled for exactly that long
+              // ⚠️ 03b v1.0.42 KQ24-7 (QA24-7): the one tap rule (tap-rule.ts), shown disabled for exactly as long as the guard
               const since = handSince.current.get(key) ?? null;
-              const handGuarded = guarded(since, shell.clock.nowMs());
-              const end = guardEnd(since, shell.clock.nowMs());
+              // ⚠️ 03b v1.0.43 KQ25-6 (QA25-6): Hand over's guard is HANDOVER_GUARD_MS (0.8 s); Undo keeps 2.5 s
+              const handGuarded = guarded(since, shell.clock.nowMs(), 'handover');
+              const end = guardEnd(since, shell.clock.nowMs(), 'handover');
               if (end !== null && (wakeAt.current === null || end < wakeAt.current)) wakeAt.current = end;
               const handOff = !up || (counter && state !== 'sent' && !bagDone) || handGuarded;
               const tapHand = () => {
@@ -677,7 +694,7 @@ export function PassScreen() {
                   lineActions={
                     canRun
                       ? // ⚠️ 03b v1.0.10 §3.4 (STAB-3): Start / Done / Undo on every station's lines (a tandoor's distributor)
-                        (l, parts) => <ScreenlessActions line={l} parts={parts} api={kds} up={up} nowMs={nowMs} clock={() => shell.clock.nowMs()} doneAt={doneAt} onMessage={(m) => setMsg(key, m)} notOnPaper={notOnPaper} utcOffsetMs={shell.clock.utcOffsetMs} />
+                        (l, parts) => <ScreenlessActions line={l} parts={parts} api={kds} up={up} nowMs={nowMs} clock={() => shell.clock.nowMs()} doneAt={doneAt} onMessage={(m) => setMsg(key, m)} notOnPaper={notOnPaper} utcOffsetMs={shell.clock.utcOffsetMs} mode={modeOf(shell, l.station_id)} />
                       : undefined
                   }
                   band={
@@ -736,6 +753,7 @@ export function PassScreen() {
           return (
           <TakeoverSection
             key={station_id}
+            gridId={`${gridId}/takeover/${station_id}`}
             store={store}
             name={view.stations.find((st) => st.station_id === station_id)?.name ?? ''}
             api={kds}
@@ -803,7 +821,9 @@ export function PassScreen() {
       {/* ⚠️ 03b v1.0.40 KQ23-15 (6), KQ23-5: the bottom dock — reserved, fixed height, so nothing in it ever pushes or
           covers a card: Offline, the read-only / archived lines, the Refunded notice, the "handed to customer · Undo" bar,
           and Tidy (lays the grid out now; enabled while something waits) */}
-      <div className="pdock" data-dock="">
+      {/* ⚠️ 03b v1.0.43 KQ25-4: the alert stack, the warning row and the toast sit here (banner-strip.ts), never over a card */}
+      <div className="pbanners" ref={stripRef} data-banner-strip="" aria-hidden="true" hidden />
+      <div className="pdock" data-dock="" ref={dockRef}>
         <div className="pdock__items">
           {!up && <Offline />}
           {archived ? <PointArchived /> : !allowed && <ReadOnly />}
@@ -819,7 +839,7 @@ export function PassScreen() {
             </div>
           )}
         </div>
-        <button type="button" className="btn pdock__tidy" data-tidy="" disabled={waiting === 0} onClick={() => (slots.tidy(), tkSlots.tidy())}>
+        <button type="button" className="btn pdock__tidy" data-tidy="" disabled={waiting === 0} onClick={() => tidyGrids(gridId)}>
           {waiting === 0 ? t('pass.tidy') : fill(t('pass.tidy_n'), { n: String(waiting) })}
         </button>
       </div>
