@@ -105,6 +105,7 @@
 | **Q07-17** | Waste rows name raw ingredients and packets: the names map adds the cost inputs' stock items (config `stock_items` holds prepared items only). No new statement | lead (`923002dc`, `7c556ec6`) | hub `names.test` |
 | **Q07-42** | `OwnerBranchCard.open` (= the home's open flag; false with no session) so a card tells closed from live | lead (`24e739b7`) | compose |
 | Lane D merge 1 | `build/07-qa1-fix-screens` @ `acd509cd1` merged (`217f791b`); urdu-todo.md kept both sides. Gate 22 green | lead | gate 22 |
+| Lane D merge 2 | `build/07-qa1-fix-screens` @ `97e0ac96` merged (`54f2af8f`): Q07-44, Q07-45 + needs_reset, Q07-42/46/18, Q07-26, Q07-20/50 (Yesterday weekday = `weekdayName(y.weekday)`, 0 = Sun), Q07-19, Q07-40 names. Gate 23 green | lead | gate 23 |
 | Open with the owner | Q07-23 kg (needs a weight field on item rows; not built), Q07-43 rows past 12 (link to Leakage, or more rows), leak.help "before it was billed" wording | — | — |
 | Spec text at the next bump | T18b (3) still reads "`stale` + status hint" for a restored hub without Reset; v0.9.4 §6.2 step 2a now answers `reset_required` (built as 2a). E15′ `needs_reset` fires on any view of the branch (§3.6 reads "also fires"). | — | — |
 
