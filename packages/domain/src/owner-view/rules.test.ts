@@ -186,7 +186,7 @@ describe('[07 T7] E15′ — not live (cloud, hub clock C-10)', () => {
     open_business_day_id: 'TODAY',
     open_as_of: C - 30_000,
     hub_last_seen_at: C - 30_000,
-    needs_reset: false,
+    needs_reset: false, stale_hub_seen_at: null,
     ...o,
   });
   const e15 = (s: OwnerSyncFacts) => rulesOf(open(), C, { ...OPTS, sync: s }).rows.filter((r) => r.id === 'E15');
@@ -218,11 +218,27 @@ describe('[07 T7] E15′ — not live (cloud, hub clock C-10)', () => {
   });
 
   it('[Q07-47, v0.9.4 §3.6] needs_reset → E15′ "needs_reset", even while pushes are fresh and for a view without the open session', () => {
-    expect(e15(sync({ needs_reset: true }))).toEqual([
+    expect(e15(sync({ needs_reset: true, stale_hub_seen_at: null }))).toEqual([
       { id: 'E15', severity: 'high', value_minor: 0, target: { tab: 'home', kind: null, ref: null }, state: 'needs_reset' },
     ]);
-    expect(notLiveState(sync({ needs_reset: true }), ['OTHER'])).toBe('needs_reset');
-    expect(notLiveState(sync({ needs_reset: true, open_business_day_id: null, last_push_at: C - HOUR }), [])).toBe('needs_reset');
+    expect(notLiveState(sync({ needs_reset: true, stale_hub_seen_at: null }), ['OTHER'])).toBe('needs_reset');
+    expect(notLiveState(sync({ needs_reset: true, stale_hub_seen_at: null, open_business_day_id: null, last_push_at: C - HOUR }), [])).toBe('needs_reset');
+  });
+
+  it('[v0.9.6 §20 Q-2, owner 12-13] the current generation silent > 3 min and a lower generation pushed after its last push → "hub_replaced", on any view', () => {
+    const quiet = { last_push_at: C - 3 * MIN - 1, stale_hub_seen_at: C - 3 * MIN };
+    expect(e15(sync(quiet))[0]).toMatchObject({ state: 'hub_replaced' });
+    expect(notLiveState(sync(quiet), ['OTHER'])).toBe('hub_replaced');
+    expect(notLiveState(sync({ ...quiet, open_business_day_id: null }), [])).toBe('hub_replaced');
+    // no 3-min window on the lower hub's push: the refused hub stops pushing (§7.2), its one push still counts
+    expect(notLiveState(sync({ last_push_at: C - HOUR, stale_hub_seen_at: C - HOUR + 1 }), ['TODAY'])).toBe('hub_replaced');
+    // the current generation pushed within 3 min → not this (the lower hub gets reset_required, nothing more)
+    expect(notLiveState(sync({ stale_hub_seen_at: C - 1_000 }), ['TODAY'])).toBeNull();
+    // the lower push came before the current one's last push (cleared by that push) → the usual E15′ states
+    expect(notLiveState(sync({ last_push_at: C - 3 * MIN - 1, stale_hub_seen_at: C - 3 * MIN - 2 }), ['TODAY'])).toBe('data_delayed');
+    expect(notLiveState(sync({ ...quiet, stale_hub_seen_at: null }), ['TODAY'])).toBe('data_delayed');
+    // needs_reset wins
+    expect(notLiveState(sync({ ...quiet, needs_reset: true }), ['TODAY'])).toBe('needs_reset');
   });
 
   it('[07 T7] the hub (no sync facts) never fires E15′; Home carries not_live outside the cap', () => {

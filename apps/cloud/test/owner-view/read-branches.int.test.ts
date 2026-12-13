@@ -55,8 +55,8 @@ async function seed(): Promise<{ a: { day: OwnerDay; history: OwnerDay[] }; b: O
   await setSync(cloud, f.tenantId, B, { last_push_at: T - 10 * 60_000, last_hub_time: HUB, open_business_day_id: 'B_OPEN', open_as_of: HUB });
   const seen = async (id: string) =>
     (await cloud.pool.query(`SELECT hub_last_seen_at::float8 AS h FROM branches WHERE branch_id = $1`, [id])).rows[0]!.h as number | null;
-  const syncA = { cloud_now: T, last_push_at: T - 30_000, last_hub_time: HUB, open_business_day_id: null, open_as_of: null, hub_last_seen_at: await seen(A), needs_reset: false };
-  const syncB = { cloud_now: T, last_push_at: T - 10 * 60_000, last_hub_time: HUB, open_business_day_id: 'B_OPEN', open_as_of: HUB, hub_last_seen_at: await seen(B), needs_reset: false };
+  const syncA = { cloud_now: T, last_push_at: T - 30_000, last_hub_time: HUB, open_business_day_id: null, open_as_of: null, hub_last_seen_at: await seen(A), needs_reset: false, stale_hub_seen_at: null };
+  const syncB = { cloud_now: T, last_push_at: T - 10 * 60_000, last_hub_time: HUB, open_business_day_id: 'B_OPEN', open_as_of: HUB, hub_last_seen_at: await seen(B), needs_reset: false, stale_hub_seen_at: null };
   return { a: { day, history }, b, syncA, syncB };
 }
 

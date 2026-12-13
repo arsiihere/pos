@@ -120,6 +120,21 @@ describe('[07 T18] store rule', () => {
     expect(await sync()).toEqual(before);
   });
 
+  it('[v0.9.6 §20 Q-2] step 2 records stale_hub_seen_at (cloud clock) in the lock statement: still 1 statement, nothing else moves', async () => {
+    await push(cloud, f.branchKey, body(3, [pushDoc(ownerDoc(branch, 'DAY_1'), 100)]));
+    const stale = async () =>
+      (await cloud.pool.query(`SELECT stale_hub_seen_at::float8 AS at FROM branch_owner_sync WHERE tenant_id = $1 AND branch_id = $2`, [f.tenantId, branch])).rows[0].at;
+    expect(await stale()).toBeNull(); // the current generation never sets it
+    const before = await sync();
+    cloud.clock.set(T + 60_000);
+    await push(cloud, f.branchKey, body(2, [], { hub_time: 1 }));
+    expect(counter.count).toBe(1);
+    expect(await stale()).toBe(T + 60_000);
+    expect(await sync()).toEqual(before);
+    await push(cloud, f.branchKey, body(3, [], { hub_time: 2 }));
+    expect(await stale()).toBe(T + 60_000); // the current generation leaves it (its newer last_push_at clears the state, Q-2)
+  });
+
   it('a heartbeat (no docs) moves the freshness; still 3 statements', async () => {
     const response = await push(cloud, f.branchKey, body(1, [], { hub_time: 42, open_business_day_id: 'DAY_5', open_as_of: 40 }));
     expect(response.json()).toEqual({ data: { status: 'ok', results: [] } });

@@ -330,7 +330,7 @@ describe('[07 §6.3] All branches (D22)', () => {
 
 describe('[Q07-44, v0.9.4 §3.6] "as of" is the data time; not_live_since', () => {
   const C = at(FRI, 20);
-  const fresh = { cloud_now: C, last_push_at: C - 30_000, last_hub_time: C - 30_000, open_business_day_id: null as string | null, open_as_of: null as number | null, hub_last_seen_at: C - 30_000, needs_reset: false };
+  const fresh = { cloud_now: C, last_push_at: C - 30_000, last_hub_time: C - 30_000, open_business_day_id: null as string | null, open_as_of: null as number | null, hub_last_seen_at: C - 30_000, needs_reset: false, stale_hub_seen_at: null };
 
   it('an open session: as_of = opts.open_as_of (hub: its build time; cloud: open_as_of), never now', () => {
     const open = dayDoc({ date: FRI, closed: false });
@@ -369,7 +369,7 @@ describe('[Q07-44, v0.9.4 §3.6] "as of" is the data time; not_live_since', () =
 
 describe('[07 v0.9.5 §19, E15′] "needs a Reset" scope', () => {
   const C = at(FRI, 20);
-  const sync = { cloud_now: C, last_push_at: C - 30_000, last_hub_time: C - 30_000, open_business_day_id: null as string | null, open_as_of: null as number | null, hub_last_seen_at: C - 30_000, needs_reset: true };
+  const sync = { cloud_now: C, last_push_at: C - 30_000, last_hub_time: C - 30_000, open_business_day_id: null as string | null, open_as_of: null as number | null, hub_last_seen_at: C - 30_000, needs_reset: true, stale_hub_seen_at: null };
 
   it('a closed past day: every view says needs_reset; its figures and as_of stay as accepted', () => {
     const closed = dayDoc({ date: FRI, seq: 1 });

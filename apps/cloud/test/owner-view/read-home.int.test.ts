@@ -64,7 +64,7 @@ async function facts(sync: { last_push_at: number; last_hub_time: number; open_b
     open_business_day_id: sync.open_business_day_id ?? null,
     open_as_of: sync.open_as_of ?? null,
     hub_last_seen_at: raw === null ? null : Number(raw),
-    needs_reset: false,
+    needs_reset: false, stale_hub_seen_at: null,
   };
 }
 

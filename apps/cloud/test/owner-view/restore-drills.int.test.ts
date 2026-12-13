@@ -279,6 +279,42 @@ describe('[07 T18b] restore drills (hub ↔ cloud)', () => {
     expect(syncState(hub1)).toEqual({ generation: 1, status: 'reset_required' }); // the banner
   });
 
+  it('(3c) [v0.9.6 Q-2, QA S343] a Reset on the replacement, then back to the original: after 3 min the owner sees "needs a Reset (was it replaced?)", not "Data delayed"', async () => {
+    const original = await ownerHub(real());
+    await drain(original);
+    await original.close(); // the box is swapped for a replacement …
+    hubs.splice(hubs.indexOf(original), 1);
+    const replacement = await ownerHub(real()); // no owner_sync_state row: it resets on its first start (generation 2)
+    await drain(replacement);
+    expect(await cloudGeneration()).toBe(2);
+    const seen = () => cloud.pool.query('UPDATE branches SET hub_last_seen_at = $3 WHERE tenant_id = $1 AND branch_id = $2', [f.tenantId, f.branches[0], cloud.clock.branchNow()]);
+    const notLive = async () => {
+      const home = await ownerAppApi().home(null);
+      return home.ok && !home.data.building ? home.data.home.not_live : 'building';
+    };
+    // … and back to the original box (its own data, generation 1): its first push is refused, then it pushes nothing
+    replacement.deps.ownerSyncClient = { reset: () => Promise.reject(new Error('switched off')), push: () => Promise.reject(new Error('switched off')) };
+    const back = await ownerHub(real());
+    back.deps.db.prepare('INSERT INTO owner_sync_state (k, generation, status, status_at) VALUES (1, 1, ?, 0)').run('ok');
+    cloud.clock.set(cloud.clock.branchNow() + 60_000);
+    await tick(back);
+    expect(syncState(back)).toEqual({ generation: 1, status: 'reset_required' });
+    expect(await notLive()).not.toBe('hub_replaced'); // generation 2 pushed within 3 min
+    for (let minute = 1; minute <= 3; minute += 1) {
+      cloud.clock.set(cloud.clock.branchNow() + 60_000);
+      await seen(); // the original's config sync keeps the branch "seen"
+      await tick(back);
+    }
+    expect(await notLive()).toBe('hub_replaced'); // not data_delayed
+    cloud.clock.set(cloud.clock.branchNow() + 30 * 60_000); // (inside the owner token's 60-min ttl)
+    expect(await notLive()).toBe('hub_replaced'); // no window: it stays until the current generation pushes
+    // the replacement pushes again at generation 2: cleared
+    replacement.deps.ownerSyncClient = real();
+    sale(replacement, 'B7', 700);
+    await drain(replacement);
+    expect(await notLive()).not.toBe('hub_replaced');
+  });
+
   it('[Q07-51, the QA drill] a not-accepted open doc → two payments → ticks: "Data delayed" within 5 min, never "Live" with old figures; recovers on its own once accepted', async () => {
     const MIN = 60_000;
     const hub = await ownerHub(real());

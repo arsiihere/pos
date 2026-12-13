@@ -58,6 +58,7 @@ describe('[07 §5.4] cloud migration 0030_owner_view', () => {
       ['open_as_of', 'bigint', 'YES', null],
       ['max_hub_seq', 'bigint', 'YES', null], // v0.9.4 Q07-47
       ['needs_reset', 'boolean', 'NO', 'false'],
+      ['stale_hub_seen_at', 'bigint', 'YES', null], // v0.9.6 Q-2
     ]);
     const { rows } = await cloud.pool.query<{ def: string }>(
       `SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint WHERE conrelid = 'branch_owner_sync'::regclass ORDER BY contype, conname`,

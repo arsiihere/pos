@@ -292,7 +292,7 @@ export type OwnerRuleRow =
   /** E10: fiscal refused. */
   | (OwnerRuleBase & { id: 'E10'; rejected: number; pending: number })
   /** E15′: not live (cloud only). */
-  | (OwnerRuleBase & { id: 'E15'; state: 'hub_offline' | 'data_delayed' | 'needs_reset' });
+  | (OwnerRuleBase & { id: 'E15'; state: Exclude<OwnerNotLive, null> });
 
 /** At most 12 rows (sorted by severity, then Rs), plus "N more". */
 export interface OwnerRules {
@@ -312,7 +312,12 @@ export interface OwnerSyncFacts {
   hub_last_seen_at: number | null;
   /** v0.9.4 Q07-47: branch_owner_sync.needs_reset (a restored hub pushed; sticky until a Reset). */
   needs_reset: boolean;
+  /** v0.9.6 Q-2: cloud clock of the last push from a lower generation (ingest step 2). */
+  stale_hub_seen_at: number | null;
 }
+
+/** E15′ states (§3.6); v0.9.6 Q-2 adds hub_replaced. */
+export type OwnerNotLive = null | 'hub_offline' | 'data_delayed' | 'needs_reset' | 'hub_replaced';
 
 // ---- Compose output ---------------------------------------------------------------------------------------------------
 
@@ -346,7 +351,7 @@ export interface OwnerViewHead {
   not_live_since: number | null;
   /** E15′ state (cloud), outside the rule-row cap; on every view (v0.9.5 §19: the "needs a Reset" banner shows on
    *  Home, Sales and Leakage). Null on the hub. */
-  not_live: null | 'hub_offline' | 'data_delayed' | 'needs_reset';
+  not_live: OwnerNotLive;
   utc_offset_ms: number;
   /** Session ids from an earlier hub (chip "From an earlier hub"). */
   earlier_hub: string[];
@@ -471,7 +476,7 @@ export interface OwnerBranchCard {
   leak_total_minor: number | null;
   rules_n: number;
   /** E15′. */
-  not_live: null | 'hub_offline' | 'data_delayed' | 'needs_reset';
+  not_live: OwnerNotLive;
   earlier_hub: boolean;
 }
 

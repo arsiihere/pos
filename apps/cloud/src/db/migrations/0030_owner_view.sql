@@ -14,4 +14,5 @@ CREATE TABLE branch_owner_sync (
   last_push_at BIGINT, last_hub_time BIGINT, open_business_day_id TEXT, open_as_of BIGINT,
   max_hub_seq BIGINT,                         -- v0.9.4 Q07-47: highest hub_seq seen in this generation
   needs_reset BOOLEAN NOT NULL DEFAULT false, -- sticky: a restored hub pushed; cleared by the next generation
+  stale_hub_seen_at BIGINT,                   -- v0.9.6 Q-2: cloud time of the last push from a lower generation
   PRIMARY KEY (tenant_id, branch_id), FOREIGN KEY (tenant_id, branch_id) REFERENCES branches);
