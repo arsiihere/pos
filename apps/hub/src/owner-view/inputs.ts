@@ -151,8 +151,8 @@ export function namesOf(config: BranchConfig | null, staff: ReadonlyArray<{ staf
     staff: map(staff.map((s) => [s.staff_id, s.display_name] as const)),
     // G-5: a deal's name sits with the items' (ids never clash: both are config ULIDs)
     items: map(config === null ? [] : [...config.items.map((it) => [it.item_id, it.name] as const), ...(config.deals ?? []).map((d) => [d.deal_id, d.name] as const)]),
-    // Q07-17: the config's stock_items are the prepared ones only; raw waste names ingredients, which the inventory
-    // cost inputs (08c memo, every stock item) know
+    // Q07-17: the config's stock_items are the prepared ones only; raw waste names ingredients, which 08c's
+    // CostInputs memo (every stock item) knows
     stock_items: map(
       config === null
         ? []
