@@ -84,7 +84,7 @@
 .ov-tab { flex: 1; }
 .ov-tab[aria-pressed="true"], .ov-chip[aria-pressed="true"] { background: var(--ov-hero); border-color: var(--ov-hero); color: var(--ov-on-hero); }
 .ov-range-wrap { display: flex; flex-direction: column; gap: var(--space-2); }
-.ov-range { display: flex; gap: var(--space-2); overflow-x: auto; padding-block-end: 2px; }
+.ov-range { display: flex; flex-wrap: wrap; gap: var(--space-2); padding-block-end: 2px; } /* Q07-37: wraps at 391 px, never off-screen */
 .ov-root > .ov-range { padding: var(--space-2) var(--space-4); }
 .ov-pick { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2); }
 .ov-pick label { display: flex; flex-direction: column; gap: var(--space-1); font-size: 14px; color: var(--ov-muted); }

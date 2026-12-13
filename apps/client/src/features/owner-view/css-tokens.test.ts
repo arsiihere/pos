@@ -165,3 +165,11 @@ describe('[Q07-30, Q07-38] the owner sidebar: no overlap in Urdu, nothing under 
     expect(rule('[lang="ur"] .ov-shell .pos-sidenav__brand :is(strong, span)')).toMatch(/line-height:\s*2\.4/);
   });
 });
+
+describe('[Q07-37, v0.9.6 §20] the range chips wrap at 391 px; "Pick dates" is never off-screen', () => {
+  it('.ov-range wraps instead of scrolling sideways', () => {
+    const rule = /\.ov-range\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(rule).toMatch(/flex-wrap:\s*wrap/);
+    expect(rule).not.toMatch(/overflow-x:\s*auto/);
+  });
+});
