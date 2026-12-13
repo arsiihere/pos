@@ -96,6 +96,22 @@ describe('[07 §5.3] OwnerDaySchemaV1', () => {
     for (const bad of [-1, 1.5, '2']) expect(parse(w(bad)).success, String(bad)).toBe(false);
   });
 
+  it('[Q07-1, Q07-9] sums.items_meta is optional: coverage_bp 0..10 000, revenue and open units whole and not negative', () => {
+    const doc = ownerDayFixture();
+    const m = (v: unknown) => ({ ...doc, sums: { ...doc.sums, items_meta: v } });
+    expect(parse(m({ coverage_bp: 9_250, revenue_minor: 40_000, open_units: 3 })).success).toBe(true);
+    expect(parse(m({ coverage_bp: 0, revenue_minor: 0, open_units: 0 })).success).toBe(true);
+    for (const bad of [
+      { coverage_bp: 10_001, revenue_minor: 1, open_units: 0 },
+      { coverage_bp: -1, revenue_minor: 1, open_units: 0 },
+      { coverage_bp: 9_000.5, revenue_minor: 1, open_units: 0 },
+      { coverage_bp: 9_000, revenue_minor: -1, open_units: 0 },
+      { coverage_bp: 9_000, revenue_minor: 1, open_units: -1 },
+      { coverage_bp: 9_000, revenue_minor: 1 },
+      { coverage_bp: 9_000, revenue_minor: 1, open_units: 0, note: 'x' },
+    ]) expect(parse(m(bad)).success, JSON.stringify(bad)).toBe(false);
+  });
+
   it('[v0.9.2 A2, A3, A6, G-11; T30 schema part] utc_offset_ms; after_print on void only; open-bill ref + due_minor; fiscal.acked', () => {
     const doc = ownerDayFixture();
     const meta: Record<string, unknown> = { ...doc.meta };

@@ -353,7 +353,7 @@ function tileLine(name, data) {
     return NO_LINE;
   }
 }
-// 07 §7.4 (A1): "Up to date · N min ago" (last_ok_at) / "Offline since …" (status_at) / "Key refused" / "Reset required" /
+// 07 §7.4 (A1): "Up to date · N min ago" (last_ok_at), each with "· last sent HH:MM" (Q07-31) / "Offline since …" (status_at) / "Key refused" / "Reset required" /
 // "Starting"; set-aside docs add the "N days not accepted" chip, or "may need Reset" when one is STALE (G-8). Anything else → no line.
 const OWNER_SYNC_STATES = ['ok', 'offline', 'unauthorized', 'reset_required'];
 function ownerSyncLine(data) {
@@ -364,10 +364,12 @@ function ownerSyncLine(data) {
     : data.status === 'offline' ? t('admin.owner_sync.offline', { t: hhmm(data.status_at) })
     : data.status === 'unauthorized' ? t('admin.owner_sync.unauthorized')
     : t('admin.owner_sync.reset_required');
+  // Q07-31: "· last sent HH:MM" whenever the hub has had an ok answer (last_ok_at)
+  const line = typeof data.last_ok_at === 'number' ? small + ' · ' + t('admin.owner_sync.last_sent', { t: hhmm(data.last_ok_at) }) : small;
   // G-8: a stale doc (§7.2) says "may need Reset"; other set-aside docs say "N days not accepted"
   const chipNode = data.stale_count > 0 ? chip('warn', 'alert', t('admin.owner_sync.may_need_reset'))
     : data.set_aside > 0 ? chip('warn', 'alert', t('admin.owner_sync.not_accepted', { n: data.set_aside })) : null;
-  return { num: null, small, chipNode };
+  return { num: null, small: line, chipNode };
 }
 // 07 §6.2, §8 (G-14): "Reset owner sync" for close-business-day, with a confirm. Off while the status says offline or a
 // refused key, with its reason; it re-enables on the next status read. The route takes no body.

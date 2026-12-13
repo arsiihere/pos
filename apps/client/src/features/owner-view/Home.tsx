@@ -385,9 +385,12 @@ function OpenNow({ view, focus }: { view: OwnerHomeView; focus: OwnerFocus | nul
           ))}
         </ul>
       )}
-      <Kv label={dt('today.fiscal')} name="fiscal">
-        <DtText k="today.fiscal_v" v={{ a: <Ltr>{String(o.fiscal.acked)}</Ltr>, p: <Ltr>{String(o.fiscal.pending)}</Ltr>, r: <Ltr>{String(o.fiscal.rejected)}</Ltr> }} />
-      </Kv>
+      {o.fiscal !== null && (
+        // QA1 MINOR: no fiscal adapter → no fiscal row
+        <Kv label={dt('today.fiscal')} name="fiscal">
+          <DtText k="today.fiscal_v" v={{ a: <Ltr>{String(o.fiscal.acked)}</Ltr>, p: <Ltr>{String(o.fiscal.pending)}</Ltr>, r: <Ltr>{String(o.fiscal.rejected)}</Ltr> }} />
+        </Kv>
+      )}
     </Card>
   );
 }

@@ -145,7 +145,7 @@ export function evaluateRules(i: OwnerRuleInput): OwnerRules {
   }
 
   // E10 (live only)
-  if (i.live !== null && i.live.fiscal.rejected > 0) {
+  if (i.live !== null && i.live.fiscal !== null && i.live.fiscal.rejected > 0) {
     rows.push({ id: 'E10', severity: 'high', value_minor: 0, target: { tab: 'home', kind: null, ref: null }, rejected: i.live.fiscal.rejected, pending: i.live.fiscal.pending });
   }
 

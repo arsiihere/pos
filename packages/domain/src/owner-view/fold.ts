@@ -9,6 +9,7 @@ import {
   type OwnerDay,
   type OwnerEvidence,
   type OwnerItem,
+  type OwnerItemsMeta,
   type OwnerLeak,
   type OwnerShift,
   type OwnerVoidEvidence,
@@ -55,6 +56,8 @@ export interface OwnerInputs {
   invoices: readonly OwnerInvoiceRow[];
   /** §3.3 (R3, G-5): Food cost's day rows (reads 5–8 through 08 `foodCostDayFrom`), as the doc carries them. */
   items: readonly OwnerItem[];
+  /** Q07-1, Q07-9: Food cost's coverage + revenue and the units not yet charged (the hub works them out with items). */
+  items_meta?: OwnerItemsMeta;
   /** Read 9: the session's audit rows of the 5 leak actions (C-3; owner G-6: not item_removed / order_cancelled), oldest first. */
   audit: readonly OwnerAuditRow[];
   /** Read 11: the session's waste lines, valued by the hub. */
@@ -80,7 +83,8 @@ export interface OwnerLiveInputs {
   flag_minutes: number;
   /** The X's `deskReport.unverified` count and value; `oldest_at` from read 12's MIN(bill_payments.added_at). */
   to_verify: { count: number; value_minor: number; oldest_at: number | null };
-  fiscal: { pending: number; acked: number; rejected: number };
+  /** null = the branch has no fiscal adapter (QA1 MINOR). */
+  fiscal: { pending: number; acked: number; rejected: number } | null;
 }
 
 /** Read 9: one audit row (`audit_entries` columns, the payload's codes, the line's price and item; C-3, N-5). */
@@ -396,7 +400,7 @@ function liveOf(i: OwnerInputs): OwnerDay['live'] {
     const lbl = b.bill_id !== null ? label.bill(b.bill_id) : b.order_id !== null ? label.order(b.order_id, null) : label.seating(b.seating_id!);
     return [{ kind: b.bill_id === null ? ('no_bill' as const) : ('bill' as const), ref, label: lbl, opened_at: b.opened_at, due_minor: b.due_minor }];
   });
-  return { open_bills, flag_minutes: l.flag_minutes, to_verify: { ...l.to_verify }, fiscal: { ...l.fiscal } };
+  return { open_bills, flag_minutes: l.flag_minutes, to_verify: { ...l.to_verify }, fiscal: l.fiscal === null ? null : { ...l.fiscal } };
 }
 
 export function foldOwnerDay(i: OwnerInputs): OwnerDay {
@@ -437,6 +441,7 @@ export function foldOwnerDay(i: OwnerInputs): OwnerDay {
         takings: r.takings_by_taker.map((t) => ({ staff_id: t.staff_id, net_minor: t.amount_minor - (t.out_minor ?? 0) })),
       },
       items: [...i.items],
+      ...(i.items_meta === undefined ? {} : { items_meta: { ...i.items_meta } }),
       leaks,
       evidence,
       cash: { shifts: shiftsOf(r) },

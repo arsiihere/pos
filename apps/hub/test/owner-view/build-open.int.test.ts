@@ -9,7 +9,7 @@ import { hubBilling } from '../../src/billing/defaults';
 import { deskReport } from '../../src/billing/queries/desk-money';
 import { loadReportInput } from '../../src/billing/queries/reports';
 import { readOwnerInputs } from '../../src/owner-view/inputs';
-import { branchConfig } from '../../src/sync/branch-config-holder';
+import { branchConfig, currentConfigEntry, swapBranchConfig } from '../../src/sync/branch-config-holder';
 import { statementCounter } from '../helpers/statement-counter';
 import type { TestHub } from '../helpers/test-hub';
 import { openSeating, takeawayOrder, VX } from '../billing/fixtures';
@@ -60,8 +60,25 @@ describe('[07 T1 open, R2] the open session = the live X', () => {
     expect(doc.sums.money.bills).toBe(x.bills.count);
     expect(doc.sums.money.by_mode).toEqual(x.payments_by_mode.map((m) => ({ mode_name: m.mode_name, net_minor: m.in_minor - m.out_minor })));
     expect(doc.sums.money.takings).toEqual(x.takings_by_taker.map((t) => ({ staff_id: t.staff_id, net_minor: t.amount_minor - (t.out_minor ?? 0) })));
-    expect(doc.live!.fiscal).toEqual({ pending: x.fiscal.pending, acked: x.fiscal.acked, rejected: x.fiscal.rejected }); // G-11
+    expect(hubBilling(branchConfig()!).jurisdiction.adapter_key).toBe('none');
+    expect(doc.live!.fiscal).toBeNull(); // QA1 MINOR: no fiscal adapter → no fiscal row (the X still counts its outbox rows)
     expect(doc.live!.flag_minutes).toBe(hubBilling(branchConfig()!).settings.open_bill_flag_minutes);
+  });
+});
+
+describe('[07 G-11; QA1 MINOR] live.fiscal', () => {
+  it('a fiscal adapter on the branch → the X\'s pending / acked / rejected; none → null', async () => {
+    openShift(hub);
+    const day = sessionId(hub);
+    sale(hub, 'B1', 60_000);
+    const entry = currentConfigEntry()!;
+    const billing = hubBilling(entry.config);
+    const tax_profiles = entry.config.billing?.tax_profiles ?? []; // the build reads no tax profile
+    swapBranchConfig({ ...entry, config: { ...entry.config, billing: { ...billing.settings, jurisdiction: { ...billing.jurisdiction, adapter_key: 'PRA' }, tax_profiles } } });
+    const { report: x } = liveX();
+    const { doc } = await build(hub, day);
+    expect(OwnerDaySchemaV1.parse(doc)).toEqual(doc);
+    expect(doc.live!.fiscal).toEqual({ pending: x.fiscal.pending, acked: x.fiscal.acked, rejected: x.fiscal.rejected }); // G-11
   });
 });
 

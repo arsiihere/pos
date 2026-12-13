@@ -49,6 +49,16 @@ describe('owner view — Home states', () => {
     expect(q('[data-one-line]')?.textContent).toContain('5 things to look at');
   });
 
+  it('QA1 MINOR: the fiscal row shows with a fiscal adapter and is hidden without one (fiscal null)', async () => {
+    await show(fixtureApi().api);
+    expect(q('[data-row="fiscal"]')).not.toBeNull();
+    m.unmount();
+    m = mount();
+    await show(fixtureApi({ home: () => Promise.resolve(homeOf({ open_now: { ...HOME.open_now!, fiscal: null } })) }).api);
+    expect(q('[data-sales]')).not.toBeNull();
+    expect(q('[data-row="fiscal"]')).toBeNull();
+  });
+
   it('building: "Preparing older days (N left)", no figures', async () => {
     const { api } = fixtureApi({ home: () => Promise.resolve({ ok: true, data: { building: true, left: 3 } }) });
     await show(api);

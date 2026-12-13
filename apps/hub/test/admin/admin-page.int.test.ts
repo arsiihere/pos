@@ -561,6 +561,12 @@ describe('hub admin page: kitchen screens and printers entries (00 v1.9.2 §8.2,
     const time = (ts: number) => { const d = new Date(ts); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
     const offline = await status({ status: 'offline', status_at: NOW - 600_000, last_ok_at: NOW - 900_000, set_aside: 0, stale_count: 0, generation: 2 });
     expect(textOf(offline.tile!)).toContain(EN['admin.owner_sync.offline'].replace('{t}', time(NOW - 600_000)));
+    // Q07-31: the line also says when the hub last sent (last_ok_at); none yet → no "last sent"
+    const lastSent = (ts: number) => EN['admin.owner_sync.last_sent'].replace('{t}', time(ts));
+    expect(EN['admin.owner_sync.last_sent']).toBe('last sent {t}');
+    expect(textOf(ok.tile!)).toContain(lastSent(NOW - 120_000));
+    expect(textOf(offline.tile!)).toContain(`${EN['admin.owner_sync.offline'].replace('{t}', time(NOW - 600_000))} · ${lastSent(NOW - 900_000)}`);
+    expect(textOf((await status({ status: 'unauthorized', status_at: NOW, last_ok_at: null, set_aside: 0, stale_count: 0, generation: 2 })).tile!)).not.toContain(EN['admin.owner_sync.last_sent'].replace(' {t}', ''));
     expect(textOf((await status({ status: 'unauthorized', status_at: NOW, last_ok_at: null, set_aside: 0, stale_count: 0, generation: 2 })).tile!)).toContain(EN['admin.owner_sync.unauthorized']);
     expect(textOf((await status({ status: 'reset_required', status_at: NOW, last_ok_at: NOW, set_aside: 0, stale_count: 0, generation: 2 })).tile!)).toContain(EN['admin.owner_sync.reset_required']);
     expect(textOf((await status({ status: 'ok', status_at: NOW, last_ok_at: NOW, set_aside: 3, stale_count: 0, generation: 2 })).tile!)).toContain(EN['admin.owner_sync.not_accepted'].replace('{n}', '3'));

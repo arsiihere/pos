@@ -1,3 +1,4 @@
+import { UNRELIABLE_BELOW_BP } from '../inventory/sale-cost.js';
 import { mergeOwnerDays, unionNames } from './merge.js';
 import { evaluateRules, notLiveState, openBillAges } from './rules.js';
 import {
@@ -239,6 +240,8 @@ function composeSales(m: MergedOwnerDays, pool: readonly OwnerDayAnyVersion[], n
         : null,
     by_date: (m.money?.by_date ?? []).map((row, i) => ({ ...row, usual_minor: meanOf(per[i]!.days, (d) => d.money?.sales_minor ?? null), baseline: per[i]!.baseline })),
     items: m.items,
+    items_coverage: m.items_meta === null ? null : { coverage_bp: m.items_meta.coverage_bp, unreliable: m.items_meta.coverage_bp < UNRELIABLE_BELOW_BP },
+    items_open_units: m.items_meta?.open_units ?? null,
     categories: m.items === null ? null : [...categories.values()],
   };
 }

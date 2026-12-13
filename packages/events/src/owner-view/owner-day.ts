@@ -116,6 +116,8 @@ export const OwnerDaySchemaV1 = obj({
       takings: z.array(obj({ staff_id: IdKey, net_minor: Int })),
     }),
     items: z.array(z.union([ItemRow, DealRow])), // G-5
+    // Q07-1, Q07-9 (owner 2026-12-13): Food cost's coverage + its revenue (the merge weight), and units not yet charged
+    items_meta: obj({ coverage_bp: z.number().int().min(0).max(10_000), revenue_minor: Count, open_units: Count }).optional(),
     leaks: perKind(leak, voidLeak),
     evidence: perKind(evidence, voidEvidence),
     cash: obj({
@@ -140,6 +142,6 @@ export const OwnerDaySchemaV1 = obj({
     open_bills: z.array(obj({ kind: z.enum(['bill', 'no_bill']), ref: Ref, label: z.string(), opened_at: At, due_minor: Int })), // flagged at compose (C-9); A6
     flag_minutes: Count,
     to_verify: obj({ count: Count, value_minor: Int, oldest_at: At.nullable() }),
-    fiscal: obj({ pending: Count, acked: Count, rejected: Count }), // acked: G-11
+    fiscal: obj({ pending: Count, acked: Count, rejected: Count }).nullable(), // acked: G-11; null = no fiscal adapter (QA1)
   }).nullable(),
 });

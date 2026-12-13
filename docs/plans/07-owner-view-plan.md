@@ -74,6 +74,26 @@
 | **G-5** (owner 2026-12-12; into spec §5.3 items row at the next bump) | 2.0 (schema); 2.3 fold; 6.x categories view | Deals stay in `items`, exactly as `foodCostDayFrom` returns them: a row carries `item_id` **or** `deal_id` (plus Food cost's `line_kind`, its row key), `category_id` null for a deal; the categories view groups null under "Deals". Deal headers and parts follow Food cost's own rules (C1, m12): no double counting | T2 (a day with a deal) |
 | **G-6** (owner 2026-12-12; into spec §7.1 read 9 list at the next bump) | 2.4 read 9 | `item_removed` and `order_cancelled` feed no leak kind (nothing was cooked or charged; 05's day report does not count them either, `reports.ts:189`). Both are dropped from read 9's action filter: it reads 5 actions. Read 9 stays 1 statement (pins closed 12 / open 21 unchanged) | T3 (read 9 returns none on a day with cancelled orders) |
 
+**QA round 1 rulings (owner 2026-12-13).** Fix pass on `build/07-qa1-fix` (lead: server) and `build/07-qa1-fix-screens` (lane D: client), merged into `build/07-owner-view` only after QA round 2 passes. Spec text follows at the next bump where a row says so.
+
+| Finding | Ruling | Who / where | Test |
+|---|---|---|---|
+| **Q07-1** BLOCKER | Margin "—" for any item with uncosted units; Food cost's "Unreliable — recipes cover N %" note on the items card; categories the same. Server: optional doc `sums.items_meta { coverage_bp, revenue_minor, open_units }` (Food cost's own figures; merge weights coverage by revenue, any doc without it → null); Sales view `items_coverage { coverage_bp, unreliable }` (spec §5.3, §3.6 at the next bump) | lead (server, `6a04fc60`); lane D (card) | owner-day, compose, build-items (T2) |
+| **Q07-2** BLOCKER (01b People page, not 07) | Cloud staff reads return only the token's allowed branches' staff and assignments; Reset PIN outside them → 404 `STAFF_NOT_FOUND`. A staff member with no branch stays visible | lead (`4046bb08`) | `staff-roles/branch-scope.int.test.ts` (owner-a) |
+| **Q07-3** | The client never recomputes "usual"; Home, All-branches card and hub page show compose's value; one shared function rounds the % | lane D | same input → same % on all three |
+| **Q07-4** | A rule with ref null opens its kind and scrolls to + highlights that kind's section | lane D | client |
+| **Q07-5** | A date with two sessions: Sales / Leakage show the whole date; header "Sat 5 Dec · whole date (DR-0029 + DR-0030)". No API change | lane D | client |
+| **Q07-6** | Header chip and status strip follow the range shown (7 days / 28 days / custom); drill headers name their real date | lane D | client |
+| **Q07-7** | Range baselines use the history pool: both range reads give compose every doc read, the range's own included (still 2 statements) | lead (`e30ab85e`) | hub `queries.int` + cloud `read-range.int` (Mon 7 Dec usual) |
+| **Q07-8** | Wait for the QA operator's Z before changing anything | open | — |
+| **Q07-9** | Food cost counts units on open bills the same way (units from the order lines, not invoices; same `foodCostDayFrom`), so the count stays and is labelled "includes N on open bills (not yet charged)"; N = `items_meta.open_units` (Food cost's counting on lines with no invoice line, a part / option child following its parent), Sales view `items_open_units` | lead (`6a04fc60`); lane D (label) | build-items (an open day) |
+| **Q07-10** | Sign-out revoked the refresh token, but inside the 30 s rotation grace the previous token still got the (revoked) successor and a fresh 60-min access token. The grace now refuses a revoked successor. Access token ttl stays 60 min | lead (`ef63c830`) | `owner-auth/sign-out-client.int.test.ts` |
+| **Q07-11** | Leaving a drill re-reads at once; a figure older than 2 min without a successful read dims with "As of", never "Live" | lane D | client |
+| **Q07-12, Q07-28** | Tab, range, picked day and open kind live in the URL hash; Back and refresh keep them | lane D | client |
+| **Q07-31** | Keep the hub tile; its line adds "· last sent HH:MM" (`last_ok_at`). No banner | lead (`0c9b80ab`) | `admin-page.int` (T28) |
+| MINOR: fiscal row | No fiscal adapter (`none`) → `live.fiscal` null → no fiscal row (spec §5.3 at the next bump) | lead (`ea02e39f`) | build-open, compose, rules (E10), OwnerView |
+| Other MINOR / NIT | Fixed as reported: layout overlaps, 14 px, "None" on past days, "No approver" bucket, void help text, waste item name, dates on shift rows, Yesterday card dates, 7-day label, hour axis from opening, kg for weighed items, Urdu date LTR + singular, badge spacing, C card "No data yet", All-branches date chip + as of, "1 time", past-day wording, average bill label, median line, pill colour, "Parking SEDAN", Pick dates affordance, sidebar overlap in ur | lane D | client |
+
 Unchanged by v0.9.2: build pins closed 12 / open 21, the 05 patch, the 08 refactor, error codes, push / ingest pins, the cloud tables.
 
 **Reporting:** after each batch, the lead reports four things:

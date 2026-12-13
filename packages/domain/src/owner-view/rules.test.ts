@@ -172,6 +172,8 @@ describe('[07 T7] E10 — fiscal refused (live)', () => {
     expect(rulesOf(d).rows).toEqual([{ id: 'E10', severity: 'high', value_minor: 0, target: { tab: 'home', kind: null, ref: null }, rejected: 1, pending: 3 }]);
     d.live!.fiscal = { pending: 3, acked: 10, rejected: 0 };
     expect(rulesOf(d).rows).toEqual([]);
+    d.live!.fiscal = null; // QA1 MINOR: no fiscal adapter
+    expect(rulesOf(d).rows).toEqual([]);
   });
 });
 
@@ -225,7 +227,7 @@ describe('[07 §3.6] order, cap and earlier hub', () => {
 
   it('[07 §3.6] sorted by severity, then Rs', () => {
     const d = withShift(withShift(withShift(dayDoc({ date: FRI, closed: false, id: 'TODAY' }), 600 * RS, true, 0, 'SMALL'), 900 * RS, true, 0, 'MID'), 2_500 * RS, true, 0, 'BIG');
-    d.live!.fiscal.rejected = 1;
+    d.live!.fiscal!.rejected = 1;
     const r = rulesOf(d).rows;
     expect(r.map((x) => [x.id, x.severity, x.value_minor])).toEqual([
       ['E1', 'high', 250_000],
@@ -247,7 +249,7 @@ describe('[07 §3.6] order, cap and earlier hub', () => {
   it('[07 §3.6] an earlier-hub session drops the live-only rules (E2, E7, E10) but keeps the doc rules', () => {
     const d = withShift(open(), 600 * RS);
     d.live!.to_verify = { count: 1, value_minor: 1, oldest_at: at(FRI, 9) };
-    d.live!.fiscal.rejected = 1;
+    d.live!.fiscal!.rejected = 1;
     d.live!.open_bills = [{ kind: 'bill', ref: 'bill:B1', label: 'x', opened_at: at(FRI, 9), due_minor: 1 }];
     expect(ids(rulesOf(d).rows).sort()).toEqual(['E1', 'E10', 'E2', 'E7']);
     expect(ids(rulesOf(d, at(FRI, 15), { ...OPTS, earlier_hub: ['TODAY'] }).rows)).toEqual(['E1']);

@@ -56,6 +56,13 @@ export interface OwnerVoidEvidence extends OwnerEvidence {
   after_print?: boolean;
 }
 
+/** Q07-1, Q07-9: see OwnerDay sums.items_meta. */
+export interface OwnerItemsMeta {
+  coverage_bp: number;
+  revenue_minor: number;
+  open_units: number;
+}
+
 /** G-5 (owner 2026-12-12): one row per Food cost `items` row, as `foodCostDayFrom` returns it: an item (or option
  * child) row carries `item_id` and its category; a deal row carries `deal_id` and `category_id: null` (shown under
  * "Deals"). `line_kind` keeps Food cost's row key (an item and an option child may share an id). */
@@ -116,6 +123,9 @@ export interface OwnerDay {
       takings: Array<{ staff_id: string; net_minor: number }>;
     };
     items: OwnerItem[];
+    /** Q07-1, Q07-9 (owner 2026-12-13): Food cost's coverage of the day and its revenue (the weight), and the units on
+     * lines not yet charged (no invoice line). Optional: absent from docs built before it. */
+    items_meta?: OwnerItemsMeta;
     leaks: { [K in OwnerLeakKind]: K extends 'void' ? OwnerVoidLeak : OwnerLeak };
     evidence: { [K in OwnerLeakKind]: K extends 'void' ? OwnerVoidEvidence[] : OwnerEvidence[] };
     cash: { shifts: OwnerShift[] };
@@ -127,7 +137,8 @@ export interface OwnerDay {
     open_bills: Array<{ kind: 'bill' | 'no_bill'; ref: string; label: string; opened_at: number; due_minor: number }>;
     flag_minutes: number;
     to_verify: { count: number; value_minor: number; oldest_at: number | null };
-    fiscal: { pending: number; acked: number; rejected: number }; // acked: G-11
+    /** acked: G-11. null = the branch has no fiscal adapter (`none`): no fiscal row (QA1 MINOR). */
+    fiscal: { pending: number; acked: number; rejected: number } | null;
   };
 }
 
@@ -190,6 +201,8 @@ export interface MergedOwnerDays {
     by_date: Array<{ business_date: string; sales_minor: number; bills: number }>;
   };
   items: OwnerSums['items'] | null;
+  /** Q07-1, Q07-9: null when any doc lacks it. */
+  items_meta: OwnerItemsMeta | null;
   leaks: OwnerSums['leaks'] | null;
   /** Concatenated, newest first, capped at OWNER_VIEW_ROWS_MAX per kind. */
   evidence: OwnerSums['evidence'] | null;
@@ -346,7 +359,8 @@ export interface OwnerHomeView extends OwnerViewHead {
     due_minor: number;
     bills: number;
     too_long: number;
-    fiscal: { pending: number; acked: number; rejected: number };
+    /** null = no fiscal adapter: no fiscal row (QA1 MINOR). */
+    fiscal: { pending: number; acked: number; rejected: number } | null;
   };
   /** Live open bills with their compose-time age (E7 rows point here). */
   open_bills: Array<{ kind: 'bill' | 'no_bill'; ref: string; label: string; opened_at: number; due_minor: number; minutes: number; too_long: boolean }>;
@@ -360,6 +374,10 @@ export interface OwnerSalesView extends OwnerViewHead {
   /** Per-date bars with each date's whole-day usual (null below 2 dates). */
   by_date: Array<{ business_date: string; sales_minor: number; bills: number; usual_minor: number | null; baseline: OwnerDateBaseline }>;
   items: MergedOwnerDays['items'];
+  /** Q07-1: Food cost's "Unreliable — recipes cover N %" (unreliable below UNRELIABLE_BELOW_BP); null = unknown. */
+  items_coverage: { coverage_bp: number; unreliable: boolean } | null;
+  /** Q07-9: "includes N on open bills (not yet charged)"; null = unknown. */
+  items_open_units: number | null;
   /** Items summed by category_id (null = uncategorised). */
   categories: Array<{ category_id: string | null; units: number; sales_minor: number; cost_minor: number; uncosted_units: number }> | null;
 }

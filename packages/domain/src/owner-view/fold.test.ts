@@ -93,3 +93,11 @@ describe('[07 v0.9.2 §3.2, A3; T29 fold] clock-hour buckets', () => {
     expect(foldOwnerDay(inputs([])).sums.money.hours).toEqual([]);
   });
 });
+
+describe('[Q07-1, Q07-9] items_meta', () => {
+  it('the hub-read coverage and open units go into sums.items_meta as read; none read → none in the doc', () => {
+    const meta = { coverage_bp: 9_250, revenue_minor: 40_000, open_units: 3 };
+    expect(foldOwnerDay({ ...inputs([]), items_meta: meta }).sums.items_meta).toEqual(meta);
+    expect('items_meta' in foldOwnerDay(inputs([])).sums).toBe(false);
+  });
+});
