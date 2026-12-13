@@ -214,8 +214,8 @@ export function OwnerView({
           <span>{rangeTab && effectiveRange !== null ? rangeLabel(effectiveRange, today, days, yesterday) : sessionLabel(view, days, dayId, today, yesterday)}</span>
         </button>
       </header>
-      {home.status === 'error' && home.error.kind === 'no_data' ? (
-        // Q07-19: a branch whose hub has sent nothing yet: no time to show
+      {(home.status === 'error' && home.error.kind === 'no_data') || (days !== null && days.length === 0) ? (
+        // Q07-19: a branch whose hub has sent nothing yet (Home says so, or it has no day at all): no time to show, on every tab
         <div className="ov-fresh ov-fresh--stale" data-fresh="not-synced">
           <span>{t('owner_view.not_synced')}</span>
         </div>

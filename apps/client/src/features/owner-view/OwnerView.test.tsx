@@ -1413,3 +1413,16 @@ describe('[Q07-11, v0.9.6 §20] All branches re-reads every 60 s while visible, 
     expect(n).toBe(3);
   });
 });
+
+describe('[Q07-19, v0.9.6 §20] a branch that has sent no day: "Not synced yet" on every tab, opened straight on it', () => {
+  it('a Sales or Leakage link opened first still shows the freshness line', async () => {
+    const none = () => Promise.resolve({ ok: false, error: { kind: 'no_data' } } as const);
+    for (const tab of ['sales', 'leakage']) {
+      m.unmount();
+      m = mount();
+      window.location.hash = `#/?tab=${tab}`;
+      await show(fixtureApi({ home: () => new Promise(() => {}), days: () => Promise.resolve({ ok: true, data: [] }), sales: none, leaks: none }).api);
+      expect(q('[data-fresh]')?.textContent, tab).toBe('Not synced yet');
+    }
+  });
+});
