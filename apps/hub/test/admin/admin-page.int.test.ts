@@ -630,6 +630,16 @@ describe('hub admin page: kitchen screens and printers entries (00 v1.9.2 §8.2,
     await down.page.click(down.reset!);
     await down.page.click(down.page.find('dialog_confirm', down.page.body)!);
     expect(all(down.page)).toContain(EN['admin.owner_sync.failed']);
+    // Q07-49: the admin session ended (hub restarted) → the dialog closes (no endless spinner) and the sign-in says why
+    const gone = await run(okData);
+    gone.hub.answers['/admin/owner-sync/reset'] = () => jsonResponse(401, { error: { code: 'ADMIN_SESSION_REQUIRED', details: {} } });
+    await gone.page.click(gone.reset!);
+    await gone.page.click(gone.page.find('dialog_confirm', gone.page.body)!);
+    expect(gone.page.find('dialog_confirm', gone.page.body)).toBeFalsy();
+    for (let i = 0; i < 5 && !textOf(gone.page.screen).includes(EN['approve.who']); i += 1) await gone.page.advance();
+    expect(textOf(gone.page.screen)).toContain(EN['approve.who']);
+    expect(EN['admin.owner_sync.session_gone']).toBe('Your sign-in ended, so nothing was reset. Sign in, then press Reset again.');
+    expect(textOf(gone.page.screen)).toContain(EN['admin.owner_sync.session_gone']);
   });
 
   it('[08c #35] [00 row H-1] /admin/food-cost/ shows in the side-nav and on home only with view-reports true and a build; false or a missing key (a sign-in before q2) is hidden', async () => {

@@ -401,7 +401,17 @@ function ownerResetDialog() {
         res = null;
       }
       const error = res && res.body && res.body.error;
-      if (error && error.code === 'ADMIN_SESSION_REQUIRED') return signIn();
+      if (error && error.code === 'ADMIN_SESSION_REQUIRED') {
+        // Q07-49: the dialog closes (this returns), then the sign-in says why; after it, home with the same banner
+        notice('danger', t('admin.owner_sync.session_gone'));
+        setTimeout(() => {
+          void signIn(t('admin.owner_sync.session_gone')).then(async () => {
+            await loadTiles();
+            paint();
+          });
+        }, 0);
+        return;
+      }
       if (res && res.status === 200) notice('ok', t('admin.owner_sync.done'));
       else notice('danger', t('admin.owner_sync.failed'));
       await loadTiles();
@@ -1208,10 +1218,11 @@ async function render() {
   if ((await load(NEEDS[view()])) && view() === 'home') await loadTiles();
   paint();
 }
-function signIn() {
+function signIn(why) {
   sessionStorage.removeItem('admin_session_token');
   return new Promise((resolve) => {
     const left = node('section', 'pos-stack');
+    if (why) left.appendChild(banner('danger', why));
     left.appendChild(node('p', 'caption', t('app.brand_admin')));
     left.appendChild(node('h1', 'title', t('approve.who')));
     const roster = node('div', 'pos-staff');
