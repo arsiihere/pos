@@ -252,3 +252,52 @@ describe('[02b v1.0.39 S6b-5; 05 v1.0.54 R5-1] the round carries the bill the ta
     expect(nav.to.length).toBeGreaterThan(0);
   });
 });
+
+// ⚠️ 02b v1.0.62 DN-B83 (QA25T-2 MAJOR): sign out, Switch user or the idle lock take the screen away without the leave
+// guard — a dine-in cart is held with its table (was takeaway only), so the floor, Held and Open orders show it
+describe('[02b v1.0.62 DN-B83, QA25T-2] the screen goes with the person: a dine-in cart is held with its table', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+    nav.to = [];
+    window.history.replaceState(null, '', '#');
+  });
+
+  it('T14 with Paye, the screen unmounts on its own route → one held draft on SEAT_T14 with the Paye line', async () => {
+    window.history.replaceState(null, '', `#/order/dine_in/${SEAT}`);
+    const s = await screen({ answer: { status: 'queued', entry_id: 'Q1' }, orders: [] });
+    s.m.click(s.m.container.querySelector<HTMLElement>('.mi[aria-label="Paye"]'));
+    await flush(4);
+    s.m.unmount();
+    await flush(4);
+    const kept = await s.drafts.list('DV1', 'ST1');
+    expect(kept).toHaveLength(1);
+    expect(kept[0]).toMatchObject({ held: true, order_type: 'dine_in', seating_id: SEAT, cart: { lines: [{ quantity: 1 }] } });
+  });
+
+  it('a navigation away (the route changed: the leave guard asked) holds nothing', async () => {
+    window.history.replaceState(null, '', `#/order/dine_in/${SEAT}`);
+    const s = await screen({ answer: { status: 'queued', entry_id: 'Q1' }, orders: [] });
+    s.m.click(s.m.container.querySelector<HTMLElement>('.mi[aria-label="Paye"]'));
+    await flush(4);
+    window.history.replaceState(null, '', '#/tables');
+    s.m.unmount();
+    await flush(4);
+    expect((await s.drafts.list('DV1', 'ST1')).map((d) => d.held)).toEqual([false]);
+  });
+});
+
+// ⚠️ 02b v1.0.62 DN-B86 (QA25T-18, lead ruling): "Start a new bill" on a paid table keeps the seating's round numbering
+// ("Round 2"), but the cart header says it is a new bill
+describe('[02b v1.0.62 DN-B86, QA25T-18] a paid seating\'s next round: "New bill · Round n"', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+    nav.to = [];
+  });
+  it('T14 paid (its one round billed): the header reads "New bill · Round 2"; an open bill reads "Order · Round 2"', async () => {
+    const paid = await screen({ answer: { status: 'queued', entry_id: 'Q1' }, orders: [{ billed: true }] });
+    expect(paid.m.container.querySelector('.cart__head h2')?.textContent).toBe('New bill· Round 2');
+    paid.m.unmount();
+    const open = await screen({ answer: { status: 'queued', entry_id: 'Q1' }, orders: [{ billed: false }] });
+    expect(open.m.container.querySelector('.cart__head h2')?.textContent).toBe('Order· Round 2');
+  });
+});

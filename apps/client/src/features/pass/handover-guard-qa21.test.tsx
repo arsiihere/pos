@@ -4,14 +4,15 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { flush, mount, type Mounted } from '../../../test/dom';
 import { ShellContext, type Shell } from '../staff/shell/hooks';
 import { createLiveBus } from '../staff/shell/live';
-import { UNDO_GUARD_MS } from '../kds/actions/tap-rule';
+import { GUARD_MS, HANDOVER_GUARD_MS, UNDO_GUARD_MS, guardEnd, guarded } from '../kds/actions/tap-rule';
 import type { PointLine, PointOrder, PointViewBody } from './contracts';
 import { passLiveOf } from './live';
 import { PassScreen } from './PassScreen';
 
 // ⚠️ 03b v1.0.37 KQ21-F1 (QA21 follow-up 1): after Ready to serve, Hand over takes Ready's exact place on a dine-in card.
-// ⚠️ 03b v1.0.42 KQ24-7: the one tap rule — UNDO_GUARD_MS (2.5 s), shown disabled for exactly that long.
-// A tap on it within UNDO_GUARD_MS of its appearing there is the second tap of a double tap on Ready — ignored, as
+// ⚠️ 03b v1.0.42 KQ24-7: the one tap rule, shown disabled for exactly as long as the guard.
+// ⚠️ 03b v1.0.43 KQ25-6 (QA25-6): Hand over's guard is HANDOVER_GUARD_MS (0.8 s); Undo keeps UNDO_GUARD_MS (2.5 s).
+// A tap on it within HANDOVER_GUARD_MS of its appearing there is the second tap of a double tap on Ready — ignored, as
 // the Undo that appears in Done's place (KQ19-10); a tap after the guard opens the Hand over sheet.
 const HOUR = 3_600_000;
 const BASE = Date.UTC(2025, 9, 20, 8);
@@ -66,7 +67,9 @@ const dialog = () => m.container.querySelector('[role="dialog"]');
 const footer = () => m.container.querySelector<HTMLElement>('article.pc .pc__f')!;
 
 describe('[03b v1.0.37 KQ21-F1] QA21 follow-up 1: a double tap on Ready to serve never starts a hand-over', () => {
-  it('[03b v1.0.42 KQ24-7] Hand over in Ready\'s place is disabled and ignores taps for 2.5 s after it appears (QA24-7: a tap 1.5 s later too), then opens the sheet', async () => {
+  it('[03b v1.0.43 KQ25-6] QA25-6: Hand over in Ready\'s place is disabled and ignores taps for 0.8 s after it appears (a double tap), then opens the sheet; what it shows is what a tap does', async () => {
+    expect(HANDOVER_GUARD_MS).toBe(800);
+    expect(UNDO_GUARD_MS).toBe(2_500);
     now = BASE;
     const s = shellWith();
     s.raw({ type: 'catch_up', as_of_seq: 1, state: { point_view: view([order(null)]) } });
@@ -90,28 +93,38 @@ describe('[03b v1.0.37 KQ21-F1] QA21 follow-up 1: a double tap on Ready to serve
     const hand = () => footer().querySelector<HTMLButtonElement>('.btn--hand')!;
     expect(hand().textContent).toBe('Hand over');
     expect(hand().disabled).toBe(true); // shown inert = ignored
-    // the second tap of the double tap, 300 ms later, and a habitual one 1.5 s later: ignored
+    // the second tap of the double tap, 300 ms later: ignored
     now += 300;
     draw();
     hand().click();
     await flush();
     expect(dialog()).toBeNull();
-    now = BASE + 1_500;
+    now = BASE + HANDOVER_GUARD_MS - 1;
     draw();
+    expect(hand().disabled).toBe(guarded(BASE, now, 'handover'));
     expect(hand().disabled).toBe(true);
     hand().click();
     await flush();
     expect(dialog()).toBeNull();
-    now = BASE + UNDO_GUARD_MS - 1;
+    // past 0.8 s (QA25-6: a cook who meant Hand over 1 s later was stopped for 2.5 s): shown live, a real tap opens the sheet
+    now = BASE + HANDOVER_GUARD_MS;
     draw();
-    expect(hand().disabled).toBe(true);
-    // past the guard: shown live, a real tap opens the Hand over sheet
-    now = BASE + UNDO_GUARD_MS;
-    draw();
+    expect(hand().disabled).toBe(guarded(BASE, now, 'handover'));
     expect(hand().disabled).toBe(false);
     hand().click();
     await flush();
     expect(dialog()).not.toBeNull();
+  });
+
+  it('[03b v1.0.43 KQ25-6] one rule: each guard kind ends at its own length (Undo 2.5 s, Hand over 0.8 s)', () => {
+    expect(GUARD_MS).toEqual({ undo: 2_500, handover: 800 });
+    expect(guarded(0, 799, 'handover')).toBe(true);
+    expect(guarded(0, 800, 'handover')).toBe(false);
+    expect(guardEnd(0, 100, 'handover')).toBe(800);
+    expect(guarded(0, 2_499)).toBe(true);
+    expect(guarded(0, 2_499, 'undo')).toBe(true);
+    expect(guardEnd(0, 100)).toBe(2_500);
+    expect(guarded(null, 0, 'handover')).toBe(false);
   });
 
   it('a card that opens with Hand over (no Ready just tapped there) opens the sheet at once', async () => {

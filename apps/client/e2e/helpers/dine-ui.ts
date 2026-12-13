@@ -2,8 +2,8 @@ import { expect, type Browser, type BrowserContext, type Page } from '@playwrigh
 
 export interface Screen { context: BrowserContext; page: Page }
 
-/** a browser screen on a paired device (the pairing keys the hub's pair page writes), the app in English */
-export async function screenOn(browser: Browser, baseURL: string, device: { token: string; device_id: string; device_type: string }, o: { viewport?: { width: number; height: number }; path?: string; beforeLoad?: (context: BrowserContext) => Promise<void> } = {}): Promise<Screen> {
+/** a browser screen on a paired device (the pairing keys the hub's pair page writes), the app in English (`o.lang`: ⚠️ 02b v1.0.62 DN-B83, the layout gate's Urdu) */
+export async function screenOn(browser: Browser, baseURL: string, device: { token: string; device_id: string; device_type: string }, o: { viewport?: { width: number; height: number }; path?: string; beforeLoad?: (context: BrowserContext) => Promise<void>; lang?: 'en' | 'ur' } = {}): Promise<Screen> {
   const context = await browser.newContext({ viewport: o.viewport ?? { width: 1280, height: 800 } });
   // ⚠️ QA19-33: a network helper (helpers/net.ts) is installed before the first page loads
   await o.beforeLoad?.(context);
@@ -24,7 +24,7 @@ export async function screenOn(browser: Browser, baseURL: string, device: { toke
       }),
     { token: device.token, device_id: device.device_id, device_type: device.device_type },
   );
-  await page.goto(`${baseURL}${o.path ?? '/staff/'}?lang=en`);
+  await page.goto(`${baseURL}${o.path ?? '/staff/'}?lang=${o.lang ?? 'en'}`);
   return { context, page };
 }
 

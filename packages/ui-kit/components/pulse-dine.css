@@ -425,3 +425,9 @@
    under the scrim (nothing there can be tapped while the sheet is open). !important over the room hook's inline top. */
 .pu.staff:has(main.dn-floor:not(.dn-floor--p)):has(.scrim--route) .abns:not(.abns--phone):not(.abns--wide),
 .pu.staff:has(.osc:not(.osc--tk) > .cart):has(.scrim--route) .abns:not(.abns--phone):not(.abns--wide) { top: 92px !important; inset-inline-start: 20px; inset-inline-end: auto; width: 470px; }
+
+/* ⚠️ 01d v1.3.39 (integ QA25: QA25-3's request stack stays while a request waits × 02a v1.1.33 DN-100's scrolling side
+   column): while the stack's room is on (the Banners' room hook marks the column `data-banner-room`; the room is a top
+   margin, outside the column's scroller), "Floor now" keeps room for its rows (two at least, as DN-100 on a short screen)
+   — never squeezed to a sliver under the card with the legend over its rows; the column scrolls as one box instead. */
+.pu.staff .dn-side[data-banner-room] > .dn-ny__b { flex: 1 0 184px; }

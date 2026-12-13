@@ -1,7 +1,7 @@
 import { waiterLate, type TableState } from '@pos/domain';
 import type { AlertCard, AlertLock } from '@pos/events';
 import type { MapPerson, MapTile, TableMapBody } from '../contracts';
-import { paidState } from '../paid-state';
+import { paidState, type PaidState } from '../paid-state';
 import { tileFace } from './FloorTile';
 
 // 02a v1.1.6 §8 Table map (21b): the map's pure rules. What the screen shows comes from here so the components stay
@@ -207,6 +207,8 @@ export interface NeedsItem {
   /** ⚠️ DN-G3 (02a v1.1.13 TQ1-3 `food_pending`): a paid seating's one row reads "Paid · food coming · n items" until
    *  every item is served, then "To clean" — the same row (kind `clean`, one per seating, QA7-23) */
   food?: boolean;
+  /** ⚠️ 02a v1.1.33 DN-100 (QA25T-7): a clean row's paid state (`paidState`), read through `paidWordKey` as the tile */
+  paid?: PaidState;
   /** ⚠️ 02a v1.1.30 DN-93 (QA22-5); ⚠️ 02a v1.1.32 DN-97 (QA24-4): a `with_you` row (any seating whose face reads
    *  "With you"): its rounds still cooking — "With you · serve now" / "With you · 1 round cooking", as the tile
    *  (FloorTile `withYouText`) */
@@ -298,7 +300,8 @@ export function needsYou(o: {
     if (face.kind === 'with_you') return add(t, 'with_you', { ...extra, count: t.handed_units ?? 0, with_you: t.cooking_rounds ?? 0 });
     if (t.state !== 'NEEDS_CLEANING') return;
     const p = paidState(t);
-    add(t, 'clean', p?.kind === 'coming' ? { ...extra, food: true, count: p.n } : extra);
+    // ⚠️ 02a v1.1.33 DN-100: the row carries THE paid state; its words are the tile's (`paidWordKey`)
+    add(t, 'clean', p?.kind === 'coming' ? { ...extra, food: true, count: p.n, paid: p } : { ...extra, ...(p === null ? {} : { paid: p }) });
   };
   for (const t of o.tiles) {
     if (t.archived) continue;

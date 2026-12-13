@@ -114,6 +114,18 @@ test('[03b v1.0.17 §8] every station has a screen: status chips only, no strip;
     // ⚠️ Changed by 03b v1.0.34 KQ19-9 (QA19-9, owner ruling 2026-12-10 "dock over cards"; was: the banner covers no card,
     // by re-flowing the grid to 2 columns): the grid never moves for a banner — the cards keep their boxes — and the list
     // leaves scroll room under the docked banner, so scrolled to its end no card is under it
+    // ⚠️ 03b v1.0.43 KQ25-4: the banners and the toast sit in a strip under the cards' scroll area, so a card's box is the
+    // part of it on the screen (cut to the scroll area; the rest is scrolled out of sight, not covered)
+    const shownBoxes = () =>
+      cards.evaluateAll((els) => {
+        const v = document.querySelector('.pscroll')!.getBoundingClientRect();
+        return els.map((e) => {
+          const r = e.getBoundingClientRect();
+          const top = Math.max(r.top, v.top);
+          const bottom = Math.min(r.bottom, v.bottom);
+          return { x: r.x, y: top, width: r.width, height: Math.max(0, bottom - top) };
+        });
+      });
     const columns = await cards.evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().x)));
     // manage-devices is listed-device only (05a H-2): the Manager signs in on tablet 2, which lists him
     const h = hub();
@@ -135,13 +147,13 @@ test('[03b v1.0.17 §8] every station has a screen: status chips only, no strip;
     const toast = page.locator('.toast');
     await expect(toast).toBeVisible();
     await page.waitForTimeout(400);
-    const boxes = await cards.evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; }));
+    const boxes = await shownBoxes();
     const t = (await toast.boundingBox())!;
     for (const c of boxes) expect(overlaps(t, c), 'the toast covers a card').toBe(false);
     expect(boxes.map((c) => Math.round(c.x)), 'KQ19-9: the banner re-flowed the grid').toEqual(columns);
     await page.locator('.pscroll').evaluate((el) => el.scrollTo({ top: el.scrollHeight, behavior: 'instant' }));
     await page.waitForTimeout(100);
-    const scrolled = await cards.evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; }));
+    const scrolled = await shownBoxes();
     const b = (await banner.boundingBox())!;
     for (const c of scrolled) expect(overlaps(b, c), 'KQ19-9: scrolled to its end, the alert banner still covers a card').toBe(false);
     await page.screenshot({ path: `${SHOTS}/PackerPass-alert-toast-1280x800.png` });

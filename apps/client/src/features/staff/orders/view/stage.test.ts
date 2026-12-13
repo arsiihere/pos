@@ -164,3 +164,42 @@ describe('[05 v1.0.61 QA8-9 R8-9] a fired line whose kitchen ticket did not prin
     expect(lineStage(sline({ stage: 'added', fired: false, not_printed_on: 'Kitchen printer' }))?.key).toBe('stage.later');
   });
 });
+
+// ⚠️ 02a v1.1.33 DN-103 (QA25T-16): after the day close, T1 / T3 / T6's handed-over lines read "Not tracked" (the engine let
+// the order go: `out_of_engine`). A line's chip reads its hand-over before its engine stage — the box and the chip agree.
+describe('[02a v1.1.33 DN-103, QA25T-16] lineChip: the hand-over before the engine stage', () => {
+  it('an out_of_engine line in handed_item_ids reads "With you"; at the Pass "Ready at the Pass"; the counter\'s "Counter ready"; else its stage', async () => {
+    const { lineChip } = await import('./stage');
+    const { serveWhere } = await import('../../tables/sheet/u3-model');
+    const line = sline({ stage: 'out_of_engine', fired: true });
+    const tile = { handed_item_ids: ['L1'], counter_item_ids: [] };
+    expect(lineChip(line, serveWhere(line, tile))?.key).toBe('stage.with_you');
+    expect(stageText(lineChip(line, serveWhere(line, tile))!, OFFSET)).toBe('With you');
+    const done = sline({ stage: 'done', fired: true });
+    expect(lineChip(done, serveWhere(done, { handed_item_ids: [], counter_item_ids: [] }))?.key).toBe('stage.at_pass');
+    expect(lineChip(done, serveWhere(done, { handed_item_ids: [], counter_item_ids: ['L1'] }))?.key).toBe('stage.counter_ready');
+    // neither handed nor served: the engine's word, as before
+    expect(lineChip(line, serveWhere(line, { handed_item_ids: [], counter_item_ids: [] }))?.key).toBe('stage.not_tracked');
+    // served wins over everything (never "With you" once served)
+    const served = sline({ stage: 'out_of_engine', served_at: AT_828_PM, fired: true });
+    expect(lineChip(served, serveWhere(served, tile))?.key).toBe('stage.served_closed');
+    // no tile known (an older hub / no map): the stage alone
+    expect(lineChip(done, null)).toEqual(lineStage(done));
+  });
+});
+
+// ⚠️ 02a v1.1.33 DN-104 (QA25T-21): T6's green box said "14 dishes", its round "Served · 11 items" (units vs lines)
+describe('[02a v1.1.33 DN-104, QA25T-21] one unit: dishes = units', () => {
+  it('an 11-line round of 14 units counts 14 dishes — the box\'s serveGroups count of the same lines', async () => {
+    const { dishCount, roundServedCounts } = await import('./stage');
+    const { serveGroups } = await import('../../tables/sheet/u3-model');
+    const lines = Array.from({ length: 11 }, (_, i) => sline({ order_item_id: `L${i}`, name: `D${i}`, units: i < 3 ? 2 : 1, live_units: i < 3 ? 2 : 1, stage: 'done', fired: true }));
+    expect(dishCount(lines)).toBe(14);
+    const box = serveGroups([{ order_id: 'O1', lines, held: false, billed: false } as never], { handed_item_ids: lines.map((l) => l.order_item_id), counter_item_ids: [] });
+    expect(box.with_you.dishes).toBe(dishCount(lines));
+    const served = lines.map((l) => ({ ...l, stage: 'served' as const, served_at: AT_828_PM }));
+    expect(roundServedCounts(served)).toEqual({ served: 14, refunded: 0 });
+    // a deal counts its parts, never its header; an option child never on its own
+    expect(dishCount([sline({ line_kind: 'deal', live_units: 1 }), sline({ line_kind: 'deal_part', live_units: 1 }), sline({ line_kind: 'deal_part', live_units: 2 }), sline({ line_kind: 'option_child', live_units: 1 })])).toBe(3);
+  });
+});

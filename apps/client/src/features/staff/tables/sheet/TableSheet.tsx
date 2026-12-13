@@ -595,6 +595,7 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
   const u3slots = u3 ? slotsOf({
         model,
         ready: ready.dishes,
+        atPass: groups.at_pass.dishes, // ⚠️ 02a v1.1.33 DN-101: the slot counts what the box counts
         canServe: permissions.resolution('mark-served').grant !== 'denied',
         // ⚠️ 02a v1.1.17 DN-33 (QA2 D2-15): the held ask reads "Asking…", "asked · n min" only once the hub has it
         askedAt: tile.bill_requested_at,
@@ -625,7 +626,13 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
         if (slot.action !== null) tap(slot.action);
         return;
       case 'serve':
-        if (!slot.off) setOpen((v) => (v === 'serve' ? null : 'serve'));
+        if (slot.off) return;
+        // ⚠️ 02a v1.1.33 DN-101 (QA25T-8): "{n} at the Pass" shows the box's Ready at the Pass rows (their own Served)
+        if (slot.sub.kind === 'serve_pass') {
+          document.querySelector('[data-at-pass]')?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+          return;
+        }
+        setOpen((v) => (v === 'serve' ? null : 'serve'));
         return;
       case 'bill':
         if (slot.action === null) return;
@@ -960,6 +967,8 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
                 onRounds={setRounds}
                 onOrders={setOrders}
                 u3={u3}
+                serveOpen={u3 && open === 'serve'}
+                onServeClose={() => setOpen((v) => (v === 'serve' ? null : v))}
               />
             </div>
           )}
@@ -968,7 +977,8 @@ export function TableSheet({ table_id, seating_id }: TableSheetProps) {
               {open !== 'bill' && open !== 'more' && <ServeBar code={code} ready={ready} busy={served.busy} onServe={() => void served.serve(code, ready, () => void refresh())} />}
               {open === 'bill' && <BillPart code={code} seating={ref} asked={askedAt !== null} canAsk={slots.slots[2].action !== null && slots.slots[2].action.off === null} />}
               <SlotsRow slots={slots.slots} open={open} onTap={tapSlot} onQuick={paid === null && slots.slots[0].action !== null && !slots.slots[0].off && ref !== null ? () => setQuick(true) : undefined} />
-              {offSlot}
+              {/* ⚠️ 02a v1.1.33 DN-101 (QA25T-11): no offline slot in the U3 foot — it never shows there (the U3 sheet
+                  has its own offline box, DN-29) and its 60 px kept an empty band under the slots */}
             </div>
           )}
         </section>
