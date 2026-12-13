@@ -150,3 +150,18 @@ describe('[Q07-39] .ov-wrap lets a long name break', () => {
     expect(rule).toMatch(/overflow-wrap:\s*anywhere/);
   });
 });
+
+describe('[Q07-30, Q07-38] the owner sidebar: no overlap in Urdu, nothing under 14 px', () => {
+  const rule = (sel: string) => new RegExp(`(^|\\n)${sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`).exec(css)?.[2] ?? '';
+  it('the brand sub-line, group heads, counts and the name are 14 px', () => {
+    const sel = rule('.ov-shell :is(.pos-sidenav__brand span, .pos-sidenav__group, .pos-sidenav__item small, .pos-sidenav__who, .pos-sidenav__who span)');
+    expect(sel).toMatch(/font-size:\s*14px/);
+  });
+  it('the name line (.caption, which the kit pins at 12px !important) is 14 px', () => {
+    expect(rule('.ov-shell .pos-sidenav .caption')).toMatch(/font-size:\s*14px\s*!important/);
+  });
+  it('in Urdu the title and the sub-line get room for Nastaliq (taller lines, a real gap)', () => {
+    expect(rule('[lang="ur"] .ov-shell .pos-sidenav__brand > div')).toMatch(/gap:\s*var\(--space-2\)/);
+    expect(rule('[lang="ur"] .ov-shell .pos-sidenav__brand :is(strong, span)')).toMatch(/line-height:\s*2\.4/);
+  });
+});

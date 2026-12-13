@@ -336,3 +336,11 @@ describe('[01a S50 a, Pulse 01a-A] owner shell, sign in and picker in the Pulse 
     expect(bar.querySelector('a[aria-label="Back to Roles"]')).not.toBeNull();
   });
 });
+
+describe('[Q07-30, Q07-38; 07 §8] the owner sidebar sits in the owner-view layer', () => {
+  it('the side nav is inside .ov-shell, so the owner layer can size its header and labels', () => {
+    renderShell('/dashboard');
+    const nav = container.querySelector('nav.pos-sidenav');
+    expect(nav?.closest('.ov-shell')).not.toBeNull();
+  });
+});

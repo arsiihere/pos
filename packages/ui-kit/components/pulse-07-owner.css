@@ -264,3 +264,10 @@
 /* Q07-4: the section a no-ref rule lands on (a card, or a kind's hero): an outline in the landed colour, plus the
    "You came from Needs your eye" words where the screen has them — never colour alone */
 :is(.ov-card, .ov-hero)[data-landed-section] { outline: 3px solid var(--ov-landed-edge); outline-offset: 2px; scroll-margin-block-start: var(--space-12); }
+
+/* Q07-30, Q07-38: the owner app's sidebar (.ov-shell is on the owner app's shell only). */
+.ov-shell :is(.pos-sidenav__brand span, .pos-sidenav__group, .pos-sidenav__item small, .pos-sidenav__who, .pos-sidenav__who span) { font-size: 14px; }
+[lang="ur"] .ov-shell .pos-sidenav__brand > div { gap: var(--space-2); }
+[lang="ur"] .ov-shell .pos-sidenav__brand :is(strong, span) { line-height: 2.4; overflow: visible; }
+/* the kit sets .pos-sidenav .caption to 12px with !important; the owner's name line must still read at 14px */
+.ov-shell .pos-sidenav .caption { font-size: 14px !important; }
