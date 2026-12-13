@@ -3,6 +3,7 @@ import { t, type MessageKey } from '../../../../i18n';
 import { fill } from '../../../../i18n/en';
 import type { HubError } from '../../../../api/hub-admin';
 import { timeText } from '../../../alerts/labels';
+import { askedByText } from '../../../alerts/waiting-for';
 import { Ico, type IconName } from '../../../alerts/ui';
 import { billingApi } from '../../../billing/api';
 import type { BillView } from '../../../billing/contracts';
@@ -144,6 +145,7 @@ export function ApprovalCard({ orders, onChanged }: { orders: readonly SeatingOr
           title: fill(t('dn.ap.t'), { units: String(found.pending.units), item: found.line.name }),
           mine: shell.me !== null && found.pending.requester_staff_id === shell.me.staff_id,
           asker: (shell.me !== null && found.pending.requester_staff_id === shell.me.staff_id ? shell.me.name : store.nameOf(found.pending.requester_staff_id)) ?? '',
+          waiting: found.pending.waiting_for, // ⚠️ 01d v1.3.41 QA26-5
           forget: () => store.forget(found.pending!.alert_id),
         }
       : comp !== undefined && comp.waiting !== null
@@ -151,7 +153,9 @@ export function ApprovalCard({ orders, onChanged }: { orders: readonly SeatingOr
             alert_id: comp.waiting.alert_id,
             title: fill(t('dn.ap.comp'), { units: String(comp.waiting.units ?? comp.line.live_units), item: comp.line.name }),
             mine: comps.isMine(comp.waiting.alert_id),
-            asker: comps.isMine(comp.waiting.alert_id) ? (shell.me?.name ?? '') : t('bind.someone'),
+            // ⚠️ 01d v1.3.41 QA26-5: the hub names the requester ("Asked by Bilal"), never "Someone"
+            asker: comp.waiting.requester_name ?? (comps.isMine(comp.waiting.alert_id) ? (shell.me?.name ?? '') : ''),
+            waiting: comp.waiting.waiting_for,
             forget: () => comps.forget(comp.waiting!.alert_id),
           }
         : null;
@@ -170,7 +174,7 @@ export function ApprovalCard({ orders, onChanged }: { orders: readonly SeatingOr
       <Ico name="shield" />
       <div>
         <b>{card.title}</b>
-        <small>{fill(t('dn.ap.s'), { name: card.asker })}</small>
+        <small>{askedByText(card.asker, card.waiting)}</small>
       </div>
       {card.mine && (
         <button type="button" className="btn" disabled={busy} onClick={() => void takeBack()}>

@@ -24,6 +24,10 @@ export interface WaitingComp {
   value_minor: number | null;
   /** the chip's reason_code (its label; 'other'), when this device sent it — shown through compReasonText (⚠️ 02b v1.0.58 DN-B73) */
   reason: string | null;
+  /** ⚠️ 01d v1.3.41 QA26-5: who asked, by name (the hub's pending_comp); absent / null = not known */
+  requester_name?: string | null;
+  /** ⚠️ 01d v1.3.41 QA26-5: who it waits for (the hub's pending_comp `waiting_for`); absent = not known */
+  waiting_for?: string[];
 }
 
 /** 26d `CompItSent` (send/send.ts), plus `queued` for a round that went to the queue. */
@@ -174,6 +178,8 @@ export function createPendingComps(live: LiveBus): PendingComps {
         units: hub.units,
         value_minor: hub.value_minor,
         reason: mine !== null && mine.alert_id === hub.alert_id ? mine.reason : null,
+        ...(hub.requester_name === undefined ? {} : { requester_name: hub.requester_name }),
+        ...(hub.waiting_for === undefined ? {} : { waiting_for: hub.waiting_for }),
       };
     },
     isMine: (alert_id) => comps.get(alert_id)?.mine === true || listed.has(alert_id),

@@ -1,4 +1,4 @@
-import { summarizeView, type BillSummary } from '@pos/domain';
+import { lineShareOf, summarizeView, type BillSummary, type LineShare } from '@pos/domain';
 import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
 import type { Totals } from '../billing/contracts';
@@ -370,6 +370,16 @@ export function sharesElsewhere(bill: Pick<DeskBill, 'splits'>, invoice_id: stri
     .filter((s) => s.invoice!.invoice_id !== invoice_id)
     .map((s) => ({ invoice_id: s.invoice!.invoice_id, invoice_ref: s.invoice!.invoice_ref, left: receiptLeft(s, order_item_id) ?? 0 }))
     .filter((x) => x.left > 0);
+}
+
+/**
+ * ⚠️ 05 v1.0.91 QA26-9: the share of each line on the receipt `invoice_id` (its split's plan: an equal split's ½, an
+ * amount split's part; none otherwise) — read with `returnLineText`, as the hub's return request reads it
+ */
+export function receiptShare(bill: Pick<DeskBill, 'splits'>, invoice_id: string | null | undefined): LineShare {
+  if (invoice_id == null) return null;
+  const s = bill.splits.find((x) => x.invoice?.invoice_id === invoice_id);
+  return s === undefined ? null : lineShareOf(s.plan);
 }
 
 /** The receipts with anything left to return (Whole bill on a split bill covers every one of them). */

@@ -3,6 +3,7 @@ import type { HubResult } from './types';
 import { t, type MessageKey } from '../../../i18n';
 import { en, fill } from '../../../i18n/en';
 import type { DeskMe, FlowsData, RequestAnswer } from './flows-types';
+import { waitingForOf } from '../../alerts/waiting-for';
 
 // 05 v1.0.43 DU-4, DU-15 – DU-19 (PHASE 2): the desk flows over the hub — lane-05/desk-build's billing api (05 v1.0.41:
 // DB-9 drop, DB-12 return / refund) and the hub's OpenCashDrawer (G-17: the command exists, the api file has no call, so
@@ -57,7 +58,7 @@ export function liveFlows(d: FlowsLiveDeps): FlowsData {
             const lock = (x['lock'] ?? {}) as { kind_label_key?: unknown; table_code?: unknown; requester_name?: unknown };
             const key = typeof lock.kind_label_key === 'string' ? lock.kind_label_key : '';
             const text = key in en ? fill(t(key as MessageKey), { table: typeof lock.table_code === 'string' ? lock.table_code : '—', requester: typeof lock.requester_name === 'string' ? lock.requester_name : '', point: '' }) : String(x['kind'] ?? '');
-            return { alert_id: x['alert_id'] as string, kind: String(x['kind'] ?? ''), raised_at: typeof x['raised_at'] === 'number' ? x['raised_at'] : 0, text };
+            return { alert_id: x['alert_id'] as string, kind: String(x['kind'] ?? ''), raised_at: typeof x['raised_at'] === 'number' ? x['raised_at'] : 0, text, waiting_for: waitingForOf(x) };
           }),
       };
     },
