@@ -1069,3 +1069,25 @@ describe('[Q07-26, v0.9.4 §8] a picked session of a two-session date: that sess
     expect(q('[data-usual]')).toBeNull();
   });
 });
+
+describe('[Q07-20, Q07-50, v0.9.4 §8] the Yesterday card: its own weekday, its usual with the dates it used, both reports', () => {
+  const base = { business_date: '2026-12-10', weekday: 4, sessions: [{ business_day_id: 'BD-10b', z_no: 342 }, { business_day_id: 'BD-10', z_no: 341 }], sales_minor: 48_692_000, bills: 312, usual_minor: 46_000_000, baseline: { weekday: 4, dates: ['2026-12-03', '2026-11-26'], n: 2 }, leak_minor: 410_000, rules_n: 2 };
+  it('"vs a usual whole Thursday" for Thu 10 Dec; the usual and its dates are listed; reports oldest first', async () => {
+    await show(fixtureApi({ home: () => Promise.resolve(homeOf({ yesterday: base })) }).api);
+    const card = q('[data-card="yesterday"]')!;
+    expect(card.querySelector('.ov-yday__cmp')?.textContent).toContain('Thursday');
+    expect(card.querySelector('[data-yday-usual]')?.textContent).toContain('Rs 460,000');
+    expect(card.querySelector('[data-yday-usual]')?.textContent).toContain('3 Dec');
+    expect(card.querySelector('[data-yday-usual]')?.textContent).toContain('26 Nov');
+    expect(card.querySelector('h2')?.textContent).toContain('DR-0341 + DR-0342');
+  });
+  it('a usual of Rs 0 is a usual (Q07-41); below 2 dates "Not enough history yet"', async () => {
+    await show(fixtureApi({ home: () => Promise.resolve(homeOf({ yesterday: { ...base, usual_minor: 0 } })) }).api);
+    expect(q('[data-card="yesterday"] .ov-yday__cmp')?.textContent).toContain('Rs 0');
+    expect(q('[data-card="yesterday"]')?.textContent).not.toContain('Not enough history');
+    m.unmount();
+    m = mount();
+    await show(fixtureApi({ home: () => Promise.resolve(homeOf({ yesterday: { ...base, usual_minor: null, baseline: { weekday: 4, dates: ['2026-12-03'], n: 1 } } })) }).api);
+    expect(q('[data-card="yesterday"] .ov-yday__cmp')?.textContent).toContain('Not enough history yet');
+  });
+});

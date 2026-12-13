@@ -511,7 +511,7 @@ function Splits({ money_ }: { money_: NonNullable<OwnerHomeView['money']> }) {
 
 function YesterdayCard({ view, onOpen }: { view: OwnerHomeView; onOpen: (id: string) => void }) {
   const y = view.yesterday!;
-  const wd = weekdayName((y.weekday + 6) % 7); // Q07-50: the previous date's own weekday
+  const wd = weekdayName(y.weekday); // Q07-50: the previous date's own weekday (same convention as baseline.weekday)
   const d = y.sales_minor === null ? null : delta(y.sales_minor, y.usual_minor);
   const reports = y.sessions.filter((s) => s.z_no !== null).map((s) => zNo(s.z_no!)).reverse().join(' + ');
   return (
@@ -523,8 +523,13 @@ function YesterdayCard({ view, onOpen }: { view: OwnerHomeView; onOpen: (id: str
       </header>
       <p className="ov-yday__v">{y.sales_minor === null ? <Missing reason={t('owner_view.missing_old')} /> : <Rs minor={y.sales_minor} />}</p>
       <p className="ov-yday__cmp">
-        {d === null ? (
+        {y.sales_minor === null ? null : y.baseline.n < 2 || y.usual_minor === null ? (
           t('owner_view.no_history')
+        ) : d === null ? (
+          // Q07-41: a usual of Rs 0 is a usual
+          <>
+            {fill(t('owner_view.vs_day'), { wd })} · <Rs minor={y.usual_minor} />
+          </>
         ) : (
           <>
             <DeltaChip d={d}>{d.dir === 'same' ? undefined : fill(t(d.dir === 'up' ? 'owner_view.delta.up' : 'owner_view.delta.down'), { p: String(d.p) })}</DeltaChip>{' '}
@@ -532,6 +537,12 @@ function YesterdayCard({ view, onOpen }: { view: OwnerHomeView; onOpen: (id: str
           </>
         )}
       </p>
+      {y.baseline.n >= 2 && y.usual_minor !== null && (
+        // Q07-20: the usual and the dates it used (A7)
+        <p className="ov-card__p" data-yday-usual>
+          <Rs minor={y.usual_minor} /> · <Ltr>{fill(t('owner_view.usual_dates'), { dates: usualDates(y.baseline.dates) })}</Ltr>
+        </p>
+      )}
       <div className="ov-yday__kv">
         <Kv label={dt('today.bills')}>{y.bills === null ? '—' : <Ltr>{String(y.bills)}</Ltr>}</Kv>
         <Kv label={t('owner_view.kpi.leakage')}>{y.leak_minor === null ? '—' : <Amt minor={y.leak_minor} />}</Kv>
