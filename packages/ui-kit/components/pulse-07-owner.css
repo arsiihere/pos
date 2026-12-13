@@ -79,6 +79,7 @@
 /* ---------- tabs and chips ---------- */
 .ov-tabs { position: sticky; inset-block-start: 0; z-index: 2; display: flex; gap: var(--space-2); padding: var(--space-2) var(--space-4); background: var(--ov-page); }
 .ov-tab, .ov-chip { appearance: none; flex: none; min-block-size: 44px; padding-inline: var(--space-4); border: 1px solid var(--ov-line); border-radius: var(--radius-pill); background: var(--ov-card); color: var(--ov-ink); font: 700 15px/20px var(--ov-font); cursor: pointer; }
+.ov-chip[data-range="custom"] { display: inline-flex; align-items: center; gap: var(--space-1); } /* QA1 MINOR: Pick dates carries its calendar icon */
 .ov-tab { flex: 1; }
 .ov-tab[aria-pressed="true"], .ov-chip[aria-pressed="true"] { background: var(--ov-hero); border-color: var(--ov-hero); color: var(--ov-on-hero); }
 .ov-range-wrap { display: flex; flex-direction: column; gap: var(--space-2); }

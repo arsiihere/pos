@@ -721,3 +721,17 @@ describe('[Q07 MINOR hour axis from opening] the hour charts start at the hour t
     expect(q('[data-chart="so-far"] figcaption span')?.textContent).toBe('7 AM');
   });
 });
+
+describe('[Q07 MINOR Pick dates affordance] the chip shows it opens a date form', () => {
+  it('a calendar icon; aria-expanded false → true when the form opens', async () => {
+    window.location.hash = '#/?tab=sales';
+    await show(fixtureApi().api);
+    const chip = q<HTMLButtonElement>('[data-range="custom"]')!;
+    expect(chip.querySelector('svg.pos-icon')).not.toBeNull();
+    expect(chip.getAttribute('aria-expanded')).toBe('false');
+    m.click(chip);
+    await flush();
+    expect(q('[data-range="custom"]')?.getAttribute('aria-expanded')).toBe('true');
+    expect(q('form.ov-pick')?.id).toBe(q('[data-range="custom"]')?.getAttribute('aria-controls'));
+  });
+});
