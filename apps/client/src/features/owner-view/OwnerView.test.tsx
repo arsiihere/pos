@@ -1514,3 +1514,14 @@ describe('[Q07-19, v0.9.6 §20] a card whose hub never pushed says "Not synced y
     expect(q('[data-branch="D"]')?.textContent).toContain('No day open on this date');
   });
 });
+
+describe('[Q07-57, v0.9.6 §20] an earlier-hub card that never closed says "From an earlier hub · not closed"', () => {
+  it('not_closed_earlier_hub true → "· not closed"; false → the plain earlier-hub tag', async () => {
+    const base = { ...BRANCHES.cards[0]!, open: false, earlier_hub: true };
+    const cards = [{ ...base, branch_id: 'E1', not_closed_earlier_hub: true }, { ...base, branch_id: 'E2', not_closed_earlier_hub: false }];
+    m.render(<AllBranches load={() => Promise.resolve({ ok: true, data: { ...BRANCHES, cards } })} branchName={(id) => id} onOpen={() => {}} />);
+    await flush();
+    expect(q('[data-branch="E1"] [data-card-fresh]')?.textContent).toBe('From an earlier hub · not closed');
+    expect(q('[data-branch="E2"] [data-card-fresh]')?.textContent).toBe('From an earlier hub');
+  });
+});

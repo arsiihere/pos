@@ -218,11 +218,11 @@ function CardFresh({ card }: { card: OwnerBranchCard }) {
     );
   }
   if (card.business_day_id === null) return null;
-  // Q07-57: a day from an earlier hub is never "Day closed" (whether it closed there is not on the card)
+  // Q07-57: a day from an earlier hub is never "Day closed"; one that never closed there says so (not_closed_earlier_hub)
   if (card.earlier_hub && !card.open) {
     return (
       <span className="ov-tag" data-card-fresh>
-        {t('owner_view.earlier_hub')}
+        {t(card.not_closed_earlier_hub ? 'owner_view.earlier_not_closed' : 'owner_view.earlier_hub')}
       </span>
     );
   }
