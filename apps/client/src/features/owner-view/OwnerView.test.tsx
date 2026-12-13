@@ -5,7 +5,7 @@ import { flush, mount, type Mounted } from '../../../test/dom';
 import { setLanguage } from '../../i18n';
 import { AllBranches } from './AllBranches';
 import type { OwnerApi, OwnerHomeRead, OwnerResult } from './api';
-import { BRANCHES, DAYS, fixtureApi, HOME, HOME_READ, LEAKS, NOW, SALES } from './fixtures';
+import { BRANCHES, DAYS, fixtureApi, HOME, HOME_READ, LEAKS, NOW, RULES, SALES } from './fixtures';
 import { OwnerView } from './OwnerView';
 
 // 07 v0.9.3 §8 (Tabs, UX rules, states), A2 (rule tap → evidence row), D22 (All branches), 00 §8.7 (60 s re-read while
@@ -872,5 +872,12 @@ describe('[Q07-39] a long item name wraps instead of widening the page', () => {
     await show(fixtureApi().api);
     const name = q('[data-card="items"] tbody th .ov-ltr');
     expect(name?.classList.contains('ov-wrap')).toBe(true);
+  });
+});
+
+describe('[Q07-43] the Needs-your-eye badge counts every condition, not only the rows shown', () => {
+  it('5 rows shown of 6 (1 more, medium): badge "1 Urgent · 5 Check", matching the 6 in the strip', async () => {
+    await show(fixtureApi({ home: () => Promise.resolve(homeOf({ rules: { rows: RULES, total: 6, more: 1 } })) }).api);
+    expect(q('[data-card="eye"] .ov-card__h small')?.textContent).toBe('1 Urgent · 5 Check');
   });
 });

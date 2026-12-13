@@ -315,8 +315,11 @@ function ruleText(view: OwnerHomeView, rule: OwnerRuleRow): { title: string; sub
 
 function NeedsYourEye({ view, onRule }: { view: OwnerHomeView; onRule: (rule: OwnerRuleRow) => void }) {
   const rows = view.rules.rows;
+  // Q07-43: the badge counts every condition (view.rules.total), as the strip does. Rows come high first, so hidden
+  // rows after a medium one are medium; after a high one their severity is unknown → the total alone.
   const high = rows.filter((r) => r.severity === 'high').length;
-  const med = rows.length - high;
+  const lastHigh = rows[rows.length - 1]?.severity === 'high';
+  const med = view.rules.total - high;
   if (view.rules.total === 0) {
     return (
       <Card name="eye" className="ov-eye ov-eye--clear">
@@ -333,11 +336,15 @@ function NeedsYourEye({ view, onRule }: { view: OwnerHomeView; onRule: (rule: Ow
       className="ov-eye"
       title={t('owner_view.eye.title')}
       aside={
-        <>
-          {high > 0 && `${high} ${t('owner_view.eye.high')}`}
-          {high > 0 && med > 0 && ' · '}
-          {med > 0 && `${med} ${t('owner_view.eye.med')}`}
-        </>
+        view.rules.more > 0 && lastHigh ? (
+          fill(t('owner_view.all.things'), { n: String(view.rules.total) })
+        ) : (
+          <>
+            {high > 0 && `${high} ${t('owner_view.eye.high')}`}
+            {high > 0 && med > 0 && ' · '}
+            {med > 0 && `${med} ${t('owner_view.eye.med')}`}
+          </>
+        )
       }
     >
       <ul className="ov-rules">
