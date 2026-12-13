@@ -240,7 +240,18 @@ function Kpis({ view, stale, atTime, onTab }: { view: OwnerHomeView; stale: bool
           (x !== null ? (
             <DeltaChip d={{ dir: Number(x) > 1 ? 'up' : Number(x) < 1 ? 'down' : 'same', p: 0 }}>{fill(t('owner_view.delta.times'), { x })}</DeltaChip>
           ) : (
-            sub(view.baseline.n < 2 ? t('owner_view.no_usual') : fill(t('owner_view.vs_day'), { wd }))
+            sub(
+              view.leak_usual_minor === 0 ? (
+                // Q07-41: a usual of Rs 0 is a usual
+                <>
+                  {fill(t('owner_view.vs_day'), { wd })} · <Rs minor={0} />
+                </>
+              ) : view.baseline.n < 2 ? (
+                t('owner_view.no_usual')
+              ) : (
+                fill(t('owner_view.vs_day'), { wd })
+              ),
+            )
           ))}
         {leak !== null && x !== null && sub(view.open ? fill(t('owner_view.leak_whole_day'), { wd }) : fill(t('owner_view.vs_day'), { wd }))}
       </button>

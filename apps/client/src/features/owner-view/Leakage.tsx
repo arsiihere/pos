@@ -122,6 +122,11 @@ function LeakList({
                 {vs} · <Rs minor={view.total_usual_minor!} />
               </span>
             </>
+          ) : view.total_usual_minor === 0 ? (
+            // Q07-41: a usual of Rs 0 is a usual (no × to show against it)
+            <span data-usual-zero>
+              {vs} · <Rs minor={0} />
+            </span>
           ) : (
             <span>{t('owner_view.no_history')}</span>
           )}

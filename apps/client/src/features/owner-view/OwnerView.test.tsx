@@ -837,3 +837,21 @@ describe('[Q07-21] over several dates, Leakage compares with the usual for those
     expect(q('[data-card="leak-total"]')?.textContent).toContain('vs a usual whole Friday');
   });
 });
+
+describe('[Q07-41] a usual of Rs 0 is a usual, never "Not enough history yet"', () => {
+  it('Leakage hero: "vs a usual whole Friday · Rs 0"', async () => {
+    window.location.hash = '#/?tab=leakage';
+    const view = { ...LEAKS, total_usual_minor: 0 };
+    await show(fixtureApi({ leaks: () => Promise.resolve({ ok: true, data: { building: false, view } }) }).api);
+    const hero = q('[data-card="leak-total"]')?.textContent ?? '';
+    expect(hero).toContain('vs a usual whole Friday · Rs 0');
+    expect(hero).not.toContain('Not enough history');
+  });
+
+  it('Home leakage KPI: "vs a usual whole Friday · Rs 0"', async () => {
+    await show(fixtureApi({ home: () => Promise.resolve(homeOf({ leak_usual_minor: 0 })) }).api);
+    const kpi = q('[data-kpi="leakage"]')?.textContent ?? '';
+    expect(kpi).toContain('Rs 0');
+    expect(kpi).not.toContain('Not enough history');
+  });
+});
