@@ -137,7 +137,8 @@ export interface OwnerDay {
     open_bills: Array<{ kind: 'bill' | 'no_bill'; ref: string; label: string; opened_at: number; due_minor: number }>;
     flag_minutes: number;
     to_verify: { count: number; value_minor: number; oldest_at: number | null };
-    fiscal: { pending: number; acked: number; rejected: number }; // acked: G-11
+    /** acked: G-11. null = the branch has no fiscal adapter (`none`): no fiscal row (QA1 MINOR). */
+    fiscal: { pending: number; acked: number; rejected: number } | null;
   };
 }
 
@@ -358,7 +359,8 @@ export interface OwnerHomeView extends OwnerViewHead {
     due_minor: number;
     bills: number;
     too_long: number;
-    fiscal: { pending: number; acked: number; rejected: number };
+    /** null = no fiscal adapter: no fiscal row (QA1 MINOR). */
+    fiscal: { pending: number; acked: number; rejected: number } | null;
   };
   /** Live open bills with their compose-time age (E7 rows point here). */
   open_bills: Array<{ kind: 'bill' | 'no_bill'; ref: string; label: string; opened_at: number; due_minor: number; minutes: number; too_long: boolean }>;

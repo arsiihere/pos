@@ -172,6 +172,8 @@ describe('[07 T7] E10 — fiscal refused (live)', () => {
     expect(rulesOf(d).rows).toEqual([{ id: 'E10', severity: 'high', value_minor: 0, target: { tab: 'home', kind: null, ref: null }, rejected: 1, pending: 3 }]);
     d.live!.fiscal = { pending: 3, acked: 10, rejected: 0 };
     expect(rulesOf(d).rows).toEqual([]);
+    d.live!.fiscal = null; // QA1 MINOR: no fiscal adapter
+    expect(rulesOf(d).rows).toEqual([]);
   });
 });
 

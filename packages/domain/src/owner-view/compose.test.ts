@@ -189,12 +189,14 @@ describe('[07 §3.6] compose views', () => {
       ['bill:B1', 60, true],
       ['seating:S1', 10, false],
     ]);
+    d.live!.fiscal = null; // QA1 MINOR: no fiscal adapter → no fiscal row
+    expect(composeOwnerView(mergeOwnerDays([d]), [], NAMES, at(FRI, 14), OPTS).home.open_now?.fiscal).toBeNull();
   });
 
   it('[07 §3.6] earlier hub: live dropped, "Not closed (earlier hub)", no live-only rules', () => {
     const d = dayDoc({ date: FRI, id: 'OLD', closed: false });
     d.live!.to_verify = { count: 2, value_minor: 900, oldest_at: at(FRI, 10) };
-    d.live!.fiscal.rejected = 1;
+    d.live!.fiscal = { ...d.live!.fiscal!, rejected: 1 };
     d.live!.open_bills = [{ kind: 'bill', ref: 'bill:B1', label: 'Table T4', opened_at: at(FRI, 9), due_minor: 100 }];
     const v = composeOwnerView(mergeOwnerDays([d]), [], NAMES, at(FRI, 23), { ...OPTS, earlier_hub: ['OLD'] });
     expect(v.home.open).toBe(false);

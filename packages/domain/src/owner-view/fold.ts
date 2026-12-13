@@ -83,7 +83,8 @@ export interface OwnerLiveInputs {
   flag_minutes: number;
   /** The X's `deskReport.unverified` count and value; `oldest_at` from read 12's MIN(bill_payments.added_at). */
   to_verify: { count: number; value_minor: number; oldest_at: number | null };
-  fiscal: { pending: number; acked: number; rejected: number };
+  /** null = the branch has no fiscal adapter (QA1 MINOR). */
+  fiscal: { pending: number; acked: number; rejected: number } | null;
 }
 
 /** Read 9: one audit row (`audit_entries` columns, the payload's codes, the line's price and item; C-3, N-5). */
@@ -399,7 +400,7 @@ function liveOf(i: OwnerInputs): OwnerDay['live'] {
     const lbl = b.bill_id !== null ? label.bill(b.bill_id) : b.order_id !== null ? label.order(b.order_id, null) : label.seating(b.seating_id!);
     return [{ kind: b.bill_id === null ? ('no_bill' as const) : ('bill' as const), ref, label: lbl, opened_at: b.opened_at, due_minor: b.due_minor }];
   });
-  return { open_bills, flag_minutes: l.flag_minutes, to_verify: { ...l.to_verify }, fiscal: { ...l.fiscal } };
+  return { open_bills, flag_minutes: l.flag_minutes, to_verify: { ...l.to_verify }, fiscal: l.fiscal === null ? null : { ...l.fiscal } };
 }
 
 export function foldOwnerDay(i: OwnerInputs): OwnerDay {

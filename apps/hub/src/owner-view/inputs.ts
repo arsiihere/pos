@@ -284,7 +284,8 @@ export async function readOwnerInputs(
             open_bills: open.rows,
             flag_minutes: hubBilling(config).settings.open_bill_flag_minutes,
             to_verify: { count: report.unverified?.count ?? 0, value_minor: report.unverified?.amount_minor ?? 0, oldest_at: oldestToVerify },
-            fiscal: { pending: report.fiscal.pending, acked: report.fiscal.acked, rejected: report.fiscal.rejected },
+            // QA1 MINOR: no fiscal adapter (`none`) → no fiscal row; the X still counts its outbox rows
+            fiscal: hubBilling(config).jurisdiction.adapter_key === 'none' ? null : { pending: report.fiscal.pending, acked: report.fiscal.acked, rejected: report.fiscal.rejected },
           };
     await yieldNow();
     const staff = db.prepare('SELECT staff_id, display_name FROM staff_names').all() as Array<{ staff_id: string; display_name: string }>; // 13

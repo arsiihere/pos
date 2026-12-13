@@ -142,6 +142,6 @@ export const OwnerDaySchemaV1 = obj({
     open_bills: z.array(obj({ kind: z.enum(['bill', 'no_bill']), ref: Ref, label: z.string(), opened_at: At, due_minor: Int })), // flagged at compose (C-9); A6
     flag_minutes: Count,
     to_verify: obj({ count: Count, value_minor: Int, oldest_at: At.nullable() }),
-    fiscal: obj({ pending: Count, acked: Count, rejected: Count }), // acked: G-11
+    fiscal: obj({ pending: Count, acked: Count, rejected: Count }).nullable(), // acked: G-11; null = no fiscal adapter (QA1)
   }).nullable(),
 });
