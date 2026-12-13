@@ -5,7 +5,7 @@ import { flush, mount, type Mounted } from '../../../test/dom';
 import { setLanguage } from '../../i18n';
 import { AllBranches } from './AllBranches';
 import type { OwnerApi, OwnerHomeRead, OwnerResult } from './api';
-import { BRANCHES, DAYS, fixtureApi, HOME, HOME_READ, LEAKS, NOW } from './fixtures';
+import { BRANCHES, DAYS, fixtureApi, HOME, HOME_READ, LEAKS, NOW, RULES, SALES } from './fixtures';
 import { OwnerView } from './OwnerView';
 
 // 07 v0.9.3 §8 (Tabs, UX rules, states), A2 (rule tap → evidence row), D22 (All branches), 00 §8.7 (60 s re-read while
@@ -15,6 +15,7 @@ let m: Mounted;
 
 beforeEach(() => {
   setLanguage('en');
+  window.location.hash = '';
   m = mount();
 });
 
@@ -350,3 +351,602 @@ function setInput(el: HTMLInputElement, value: string) {
     el.dispatchEvent(new Event('input', { bubbles: true }));
   });
 }
+
+describe('[Q07-3, 07 §8] one rounding of the % vs usual, on every surface', () => {
+  // compose's usual, never recomputed; −10.5 % and +10.5 % both read 11 % (half away from zero)
+  const sales = 8_950_000;
+  const usual = 10_000_000;
+  const home = { ...HOME, money: { ...HOME.money!, sales_minor: sales }, sales_usual: { ...HOME.sales_usual, usual_minor: usual } };
+  const card = { ...BRANCHES.cards[0]!, sales_minor: sales, sales_usual: { ...BRANCHES.cards[0]!.sales_usual, usual_minor: usual } };
+
+  async function cmpOn(where: 'hub' | 'cloud'): Promise<string> {
+    m.unmount();
+    m = mount();
+    await show(fixtureApi({ home: () => Promise.resolve({ ok: true, data: { building: false, home } }) }, where).api);
+    return q('[data-card="sales"] [data-delta]')?.textContent ?? '';
+  }
+
+  it('Home (owner app), the hub page and the All-branches card show the same %', async () => {
+    const app = await cmpOn('cloud');
+    const hub = await cmpOn('hub');
+    m.unmount();
+    m = mount();
+    m.render(<AllBranches load={() => Promise.resolve({ ok: true, data: { ...BRANCHES, cards: [card] } })} branchName={(id) => id} onOpen={() => {}} />);
+    await flush();
+    const all = q('[data-branch="B1"] [data-delta]')?.textContent ?? '';
+    expect(app).toContain('11% below');
+    expect(hub).toBe(app);
+    expect(all).toBe(app);
+  });
+});
+
+describe('[Q07-1, 07 §8 Sales items] uncosted rows show no margin; the items card carries Food cost\'s coverage note', () => {
+  async function sales(view: object) {
+    await show(fixtureApi({ sales: () => Promise.resolve({ ok: true, data: { building: false, view: view as typeof SALES } }) }).api);
+    m.click(q('[data-tab="sales"]'));
+    await flush();
+  }
+
+  it('an item or a category with uncosted units shows "—" for margin, never a %', async () => {
+    const items = [{ ...SALES.items![0]!, uncosted_units: 3 }, ...SALES.items!.slice(1)];
+    const categories = [{ ...SALES.categories![0]!, uncosted_units: 3 }, ...SALES.categories!.slice(1)];
+    await sales({ ...SALES, items, categories, items_coverage: null });
+    const burger = q('[data-item="Chicken burger"] [data-margin]')!;
+    expect(burger.textContent).toMatch(/^—/);
+    expect(burger.textContent).not.toMatch(/%/);
+    const c1 = q('[data-category="C1"] [data-margin]')!;
+    expect(c1.textContent).toMatch(/^—/);
+    expect(c1.textContent).not.toMatch(/%/);
+    // a fully costed row keeps its margin
+    expect(q('[data-item="Chicken biryani"] [data-margin]')?.textContent).toMatch(/^\d+%$/);
+    expect(q('[data-category="C2"] [data-margin]')?.textContent).toMatch(/^\d+%$/);
+  });
+
+  it('unreliable coverage: "Unreliable — recipes cover 82.4 % of sales" on the items card; reliable or unknown → no note', async () => {
+    await sales({ ...SALES, items_coverage: { coverage_bp: 8243, unreliable: true } });
+    expect(q('[data-card="items"] [data-coverage]')?.textContent).toBe('Unreliable — recipes cover 82.4 % of sales');
+    m.unmount();
+    m = mount();
+    await sales({ ...SALES, items_coverage: { coverage_bp: 9900, unreliable: false } });
+    expect(q('[data-coverage]')).toBeNull();
+    m.unmount();
+    m = mount();
+    await sales({ ...SALES, items_coverage: null });
+    expect(q('[data-coverage]')).toBeNull();
+  });
+});
+
+describe('[Q07-4, 07 A2] a rule with no ref opens its kind and lands on that kind\'s section', () => {
+  const scrolled: Element[] = [];
+  beforeEach(() => {
+    scrolled.length = 0;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this);
+    };
+  });
+
+  it('E4 (discounts, ref null) → the Discounts section is highlighted and scrolled to', async () => {
+    await show(fixtureApi().api);
+    m.click(q('[data-rule="E4"]'));
+    await flush();
+    const section = q('[data-detail="discount"] [data-card="kind"]')!;
+    expect(section.classList.contains('is-hl')).toBe(true);
+    expect(section.hasAttribute('data-landed-section')).toBe(true);
+    expect(scrolled).toContain(section);
+  });
+
+  it('E2 (to verify, ref null) → the To verify section is highlighted and scrolled to', async () => {
+    await show(fixtureApi().api);
+    m.click(q('[data-rule="E2"]'));
+    await flush();
+    const section = q('[data-card="to-verify"]')!;
+    expect(section.classList.contains('is-hl')).toBe(true);
+    expect(scrolled).toContain(section);
+  });
+
+  it('a rule with a ref still marks its row (no section landing)', async () => {
+    await show(fixtureApi().api);
+    m.click(q('[data-rule="E6"]'));
+    await flush();
+    expect(q('[data-ref="line:L7"]')?.classList.contains('is-hl')).toBe(true);
+    expect(q('[data-landed-section]')).toBeNull();
+  });
+});
+
+describe('[Q07-12, Q07-28, 07 §8] tab, range, picked day and open kind live in the URL hash', () => {
+  const hashChange = async (hash: string) => {
+    await act(async () => {
+      window.location.hash = hash;
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+      await Promise.resolve();
+    });
+    await flush();
+  };
+
+  it('every choice writes the hash', async () => {
+    await show(fixtureApi().api);
+    m.click(q('[data-tab="sales"]'));
+    await flush();
+    expect(window.location.hash).toBe('#/?tab=sales');
+    m.click(q('[data-range="7"]'));
+    await flush();
+    expect(window.location.hash).toBe('#/?tab=sales&range=7&from=2026-12-05&to=2026-12-11');
+    m.click(q('[data-tab="leakage"]'));
+    await flush();
+    m.click(q('button.ov-kind[data-kind="void"]'));
+    await flush();
+    expect(window.location.hash).toBe('#/?tab=leakage&range=7&from=2026-12-05&to=2026-12-11&kind=void');
+  });
+
+  it('a refresh (a fresh mount on the hash) restores them, the picked day included', async () => {
+    window.location.hash = '#/?tab=leakage&day=BD-10&range=custom&from=2026-12-10&to=2026-12-10&kind=void';
+    const { api, calls } = fixtureApi();
+    await show(api);
+    expect(calls).toContain('home:BD-10');
+    expect(calls).toContain('leaks:2026-12-10..2026-12-10');
+    expect(q('[data-tab="leakage"]')?.getAttribute('aria-pressed')).toBe('true');
+    expect(q('[data-detail="void"]')).not.toBeNull();
+  });
+
+  it('Back (the hash going back) restores the earlier tab, range and kind', async () => {
+    await show(fixtureApi().api);
+    m.click(q('[data-tab="leakage"]'));
+    await flush();
+    m.click(q('button.ov-kind[data-kind="discount"]'));
+    await flush();
+    expect(q('[data-detail="discount"]')).not.toBeNull();
+    await hashChange('#/?tab=leakage');
+    expect(q('[data-detail]')).toBeNull();
+    await hashChange('#/?tab=sales&range=28&from=2026-11-14&to=2026-12-11');
+    expect(q('[data-tab="sales"]')?.getAttribute('aria-pressed')).toBe('true');
+    expect(q('[data-range="28"]')?.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('the owner app keeps its route before the state (#/dashboard/B2?tab=…)', async () => {
+    window.location.hash = '#/dashboard/B2';
+    await show(fixtureApi().api);
+    m.click(q('[data-tab="sales"]'));
+    await flush();
+    expect(window.location.hash).toBe('#/dashboard/B2?tab=sales');
+  });
+});
+
+describe('[Q07-5, 07 §8] two sessions on one date: Sales and Leakage show the whole date and say so', () => {
+  it('Sales on Sat 5 Dec (DR-0336 + DR-0337) reads the whole date; the header names both sessions', async () => {
+    window.location.hash = '#/?tab=sales&day=BD-5b';
+    const { api, calls } = fixtureApi();
+    await show(api);
+    expect(calls).toContain('sales:2026-12-05..2026-12-05');
+    expect(q('[data-session]')?.textContent).toBe('Sat 5 Dec · whole date (DR-0336 + DR-0337)');
+  });
+
+  it('Leakage too; Home on that session still names its own session', async () => {
+    window.location.hash = '#/?tab=leakage&day=BD-5b';
+    const { api, calls } = fixtureApi();
+    await show(api);
+    expect(calls).toContain('leaks:2026-12-05..2026-12-05');
+    expect(q('[data-session]')?.textContent).toBe('Sat 5 Dec · whole date (DR-0336 + DR-0337)');
+    m.click(q('[data-tab="home"]'));
+    await flush();
+    expect(q('[data-session]')?.textContent).not.toContain('whole date');
+  });
+});
+
+describe('[Q07-6, 07 §8] the header chip and status strip follow the range shown, never the last picked day', () => {
+  it('picked Thu 10 Dec, then 7 days: the chip says the 7 days, the strip is Live (today is open in the range)', async () => {
+    window.location.hash = '#/?tab=sales&day=BD-10';
+    await show(fixtureApi().api);
+    m.click(q('[data-range="7"]'));
+    await flush();
+    expect(q('[data-session]')?.textContent).toBe('7 days · 5 Dec – 11 Dec');
+    expect(q('[data-fresh]')?.dataset['fresh']).toBe('live');
+    expect(q('[data-fresh]')?.textContent).not.toContain('DR-0341');
+  });
+
+  it('28 days and a custom range name themselves; a past range is closed with its as-of, not the picked day\'s number', async () => {
+    window.location.hash = '#/?tab=leakage&day=BD-10&range=28&from=2026-11-14&to=2026-12-11';
+    await show(fixtureApi().api);
+    expect(q('[data-session]')?.textContent).toBe('28 days · 14 Nov – 11 Dec');
+    await act(async () => {
+      window.location.hash = '#/?tab=leakage&day=BD-10&range=custom&from=2026-12-01&to=2026-12-03';
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+      await Promise.resolve();
+    });
+    await flush();
+    expect(q('[data-session]')?.textContent).toBe('1 Dec – 3 Dec');
+    expect(q('[data-fresh]')?.dataset['fresh']).toBe('closed');
+    expect(q('[data-fresh]')?.textContent).toContain('2:31 PM');
+    expect(q('[data-fresh]')?.textContent).not.toContain('DR-0341');
+  });
+
+  it('a drill header names its real date', async () => {
+    window.location.hash = '#/?tab=leakage&range=7&from=2026-12-05&to=2026-12-11&kind=void';
+    await show(fixtureApi().api);
+    expect(q('[data-detail="void"] [data-card="kind"] header')?.textContent).toContain('5 Dec – 11 Dec');
+    await act(async () => {
+      window.location.hash = '#/?tab=leakage&day=BD-10&range=custom&from=2026-12-10&to=2026-12-10&kind=void';
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+      await Promise.resolve();
+    });
+    await flush();
+    expect(q('[data-detail="void"] [data-card="kind"] header')?.textContent).toContain('Thu 10 Dec');
+  });
+});
+
+describe('[Q07-11, 07 §8] a figure older than 2 min without a good read dims with "As of"; leaving a drill re-reads', () => {
+  it('Home not re-read for over 2 min (page hidden) → dimmed, "as of", never Live; a good read brings Live back', async () => {
+    vi.useFakeTimers();
+    await show(fixtureApi().api);
+    expect(q('[data-fresh]')?.dataset['fresh']).toBe('live');
+    const vis = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    await act(async () => {
+      vi.advanceTimersByTime(140_000); // past 2 min, and the next 15 s clock tick
+    });
+    expect(q('[data-fresh]')?.dataset['fresh']).toBe('stale');
+    expect(q('[data-fresh]')?.textContent).toContain('as of 2:31 PM');
+    expect(q('.ov-home')?.classList.contains('is-stale')).toBe(true);
+    vis.mockRestore();
+    await act(async () => {
+      vi.advanceTimersByTime(60_000);
+    });
+    await flush();
+    expect(q('[data-fresh]')?.dataset['fresh']).toBe('live');
+  });
+
+  it('a Sales read older than 2 min dims with its "as of"', async () => {
+    vi.useFakeTimers();
+    window.location.hash = '#/?tab=sales';
+    await show(fixtureApi().api);
+    expect(q('.ov-sales .is-stale')).toBeNull();
+    await act(async () => {
+      vi.advanceTimersByTime(140_000); // past 2 min, and the next 15 s clock tick
+    });
+    expect(q('.ov-sales .is-stale')).not.toBeNull();
+    expect(q('[data-fresh]')?.dataset['fresh']).toBe('stale');
+  });
+
+  it('back from a Leakage drill re-reads at once; so does going back to Home', async () => {
+    const { api, calls } = fixtureApi();
+    await show(api);
+    m.click(q('[data-tab="leakage"]'));
+    await flush();
+    m.click(q('button.ov-kind[data-kind="void"]'));
+    await flush();
+    const leaks = calls.filter((c) => c.startsWith('leaks:')).length;
+    m.click(q('button.ov-back'));
+    await flush();
+    expect(calls.filter((c) => c.startsWith('leaks:')).length).toBe(leaks + 1);
+    const homes = calls.filter((c) => c.startsWith('home:')).length;
+    m.click(q('[data-tab="home"]'));
+    await flush();
+    expect(calls.filter((c) => c.startsWith('home:')).length).toBe(homes + 1);
+  });
+});
+
+describe('[Q07 MINOR past-day wording, "None" on past days] a past range never says "today"', () => {
+  it('Leakage: a kind with nothing says "None today" only for today, "None" for any other range', async () => {
+    window.location.hash = '#/?tab=leakage';
+    await show(fixtureApi().api);
+    expect(q('li.ov-kind.is-zero')?.textContent).toContain('None today');
+    m.unmount();
+    m = mount();
+    window.location.hash = '#/?tab=leakage&range=custom&from=2026-12-10&to=2026-12-10';
+    await show(fixtureApi().api);
+    expect(q('li.ov-kind.is-zero')?.textContent).toContain('None');
+    expect(q('li.ov-kind.is-zero')?.textContent).not.toContain('today');
+  });
+
+  it('Sales by hour on a past date: the legend names the date, not "Today"', async () => {
+    window.location.hash = '#/?tab=sales&range=custom&from=2026-12-10&to=2026-12-10';
+    await show(fixtureApi().api);
+    expect(q('[data-card="by-hour"] .ov-legend')?.textContent).toContain('Thu 10 Dec');
+    expect(q('[data-card="by-hour"] .ov-legend')?.textContent).not.toContain('Today');
+  });
+});
+
+describe('[Q07 MINOR approver "No approver" bucket] value approved by no one shows as its own row', () => {
+  it('Discounts: Rs 9,040 attributed, Rs 8,640 to Sana → "No approver" Rs 400 in the approvers list; none when all are named', async () => {
+    const discount = { ...LEAKS.kinds!.find((k) => k.kind === 'discount')!, by_approver: { S3: 864_000 } };
+    const view = { ...LEAKS, kinds: LEAKS.kinds!.map((k) => (k.kind === 'discount' ? discount : k)) };
+    window.location.hash = '#/?tab=leakage&kind=discount';
+    await show(fixtureApi({ leaks: () => Promise.resolve({ ok: true, data: { building: false, view } }) }).api);
+    const rows = qa('[data-card="people"] .ov-people:last-of-type .ov-row').map((r) => r.textContent);
+    expect(rows.some((r) => r?.startsWith('No approver') && r.includes('400'))).toBe(true);
+    m.unmount();
+    m = mount();
+    await show(fixtureApi().api);
+    expect(qa('[data-card="people"] .ov-row').some((r) => r.textContent?.startsWith('No approver'))).toBe(false);
+  });
+});
+
+describe('[Q07 MINOR dates on shift rows] over several dates each shift says its date', () => {
+  it('7 days: "11 Dec" on each shift row; one date: no date', async () => {
+    window.location.hash = '#/?tab=leakage&range=7&from=2026-12-05&to=2026-12-11';
+    await show(fixtureApi().api);
+    expect(qa('[data-card="cash"] .ov-shift').every((r) => r.querySelector('[data-shift-date]')?.textContent === '11 Dec')).toBe(true);
+    m.unmount();
+    m = mount();
+    window.location.hash = '#/?tab=leakage';
+    await show(fixtureApi().api);
+    expect(q('[data-card="cash"] [data-shift-date]')).toBeNull();
+  });
+});
+
+describe('[Q07 MINOR All-branches date chip + as of] the date shown and when it was read', () => {
+  it('"Fri 11 Dec · today" and "as of 2:31 PM" (the read time, in the cards\' zone); Yesterday names its date', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+    const dates: Array<string | null> = [];
+    m.render(
+      <AllBranches
+        load={(d) => (dates.push(d), Promise.resolve({ ok: true, data: d === null ? BRANCHES : { ...BRANCHES, business_date: d } }))}
+        branchName={(id) => id}
+        onOpen={() => {}}
+      />,
+    );
+    await flush();
+    expect(q('[data-all-date]')?.textContent).toBe('Fri 11 Dec · today');
+    expect(q('[data-all-date]')?.textContent).not.toContain('Z');
+    expect(q('[data-as-of]')?.textContent).toBe('as of 2:31 PM');
+    m.click(q('[data-range="yesterday"]'));
+    await flush();
+    expect(dates).toEqual([null, '2026-12-10']);
+    expect(q('[data-all-date]')?.textContent).toBe('Thu 10 Dec');
+  });
+});
+
+describe('[Q07 MINOR Urdu date LTR] in Urdu the header chip keeps dates and numbers in LTR isolates', () => {
+  it('Home "آج · ⁨11 Dec⁩"; Sales on a twin date isolates the date and each DR number', async () => {
+    setLanguage('ur');
+    await show(fixtureApi().api);
+    expect(q('[data-session]')?.textContent).toContain('⁨11 Dec⁩');
+    m.click(q('[data-tab="sales"]'));
+    await flush();
+    await act(async () => {
+      window.location.hash = '#/?tab=sales&range=custom&from=2026-12-05&to=2026-12-05';
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+      await Promise.resolve();
+    });
+    await flush();
+    const chip = q('[data-session]')?.textContent ?? '';
+    expect(chip).toContain('⁨Sat 5 Dec⁩');
+    expect(chip).toContain('⁨DR-0336⁩');
+  });
+});
+
+describe('[Q07 MINOR hour axis from opening] the hour charts start at the hour the session opened', () => {
+  const opened = Date.UTC(2026, 11, 11, 7, 2) - 5 * 3_600_000; // 7:02 AM hub time, first sale at 9 AM
+  const sessions = [{ ...HOME.sessions[0]!, opened_at: opened }];
+
+  it('Sales by hour: the first bar is 7 AM', async () => {
+    window.location.hash = '#/?tab=sales';
+    await show(fixtureApi({ sales: () => Promise.resolve({ ok: true, data: { building: false, view: { ...SALES, sessions } } }) }).api);
+    expect(qa('[data-card="by-hour"] [data-hour]')[0]?.dataset['hour']).toBe('7');
+  });
+
+  it('Home sales so far: the axis starts at 7 AM', async () => {
+    const h = SALES.by_hour!.hours;
+    const soFar = { hours: h, usual_hours: h.map((x) => x.sales_minor), now_hour: 14 };
+    await show(fixtureApi({ home: () => Promise.resolve(homeOf({ sessions, so_far: soFar })) }).api);
+    expect(q('[data-chart="so-far"] figcaption span')?.textContent).toBe('7 AM');
+  });
+});
+
+describe('[Q07 MINOR Pick dates affordance] the chip shows it opens a date form', () => {
+  it('a calendar icon; aria-expanded false → true when the form opens', async () => {
+    window.location.hash = '#/?tab=sales';
+    await show(fixtureApi().api);
+    const chip = q<HTMLButtonElement>('[data-range="custom"]')!;
+    expect(chip.querySelector('svg.pos-icon')).not.toBeNull();
+    expect(chip.getAttribute('aria-expanded')).toBe('false');
+    m.click(chip);
+    await flush();
+    expect(q('[data-range="custom"]')?.getAttribute('aria-expanded')).toBe('true');
+    expect(q('form.ov-pick')?.id).toBe(q('[data-range="custom"]')?.getAttribute('aria-controls'));
+  });
+});
+
+describe('[Q07 MINOR median line] "The line is the team median": the median is a ruled line in the people list', () => {
+  it('Voids, who asked: a dashed median row after the names, "team median Rs 1,400"', async () => {
+    window.location.hash = '#/?tab=leakage&kind=void';
+    await show(fixtureApi().api);
+    const asked = q('[data-card="people"] .ov-people')!;
+    const rows = [...asked.querySelectorAll('li')];
+    const med = rows[rows.length - 1]!;
+    expect(med.classList.contains('ov-row--median')).toBe(true);
+    expect(med.textContent).toBe('team median Rs 1,400');
+  });
+});
+
+describe('[Q07-9, 07 §8 Sales items] items on open bills are counted and said so', () => {
+  const salesWith = (items_open_units: number | null) =>
+    fixtureApi({ sales: () => Promise.resolve({ ok: true, data: { building: false, view: { ...SALES, items_open_units } } }) }).api;
+
+  it('N > 0 → "includes 12 on open bills (not yet charged)" on the items card; 1 → singular', async () => {
+    window.location.hash = '#/?tab=sales';
+    await show(salesWith(12));
+    expect(q('[data-card="items"] [data-open-units]')?.textContent).toBe('Includes 12 on open bills (not yet charged)');
+    m.unmount();
+    m = mount();
+    await show(salesWith(1));
+    expect(q('[data-card="items"] [data-open-units]')?.textContent).toBe('Includes 1 on open bills (not yet charged)');
+  });
+
+  it('0 or null (older doc) → no label', async () => {
+    window.location.hash = '#/?tab=sales';
+    await show(salesWith(0));
+    expect(q('[data-open-units]')).toBeNull();
+    m.unmount();
+    m = mount();
+    await show(salesWith(null));
+    expect(q('[data-open-units]')).toBeNull();
+  });
+});
+
+describe('[Q07-8, 07 §8 cash per shift] a shift row shows the sign-off state the API sends, never a derived one', () => {
+  const withStates = (...states: Array<string | null>) => {
+    const shifts = LEAKS.cash!.shifts.slice(0, 2).map((s, i) => ({ ...s, state: states[i] ?? null }));
+    return fixtureApi({ leaks: () => Promise.resolve({ ok: true, data: { building: false, view: { ...LEAKS, cash: { shifts } } } }) }).api;
+  };
+  const line = (id: string) => q(`[data-ref="shift:${id}"] [data-signoff]`)?.textContent;
+
+  it('"approved" → Signed off (8 Dec −500 on branch B), never "Sign-off waiting"; "pending sign-off" → Sign-off waiting', async () => {
+    window.location.hash = '#/?tab=leakage';
+    await show(withStates('approved', 'pending sign-off'));
+    expect(line('SH1')).toBe('Signed off');
+    expect(q('[data-ref="shift:SH1"]')?.textContent).not.toContain('Sign-off waiting');
+    expect(line('SH2')).toBe('Sign-off waiting');
+  });
+
+  it('"disputed" → Disputed; an unknown state shows as sent; null → no sign-off text', async () => {
+    window.location.hash = '#/?tab=leakage';
+    await show(withStates('disputed', 'escalated'));
+    expect(line('SH1')).toBe('Disputed');
+    expect(line('SH2')).toBe('escalated');
+    m.unmount();
+    m = mount();
+    await show(withStates(null, null));
+    expect(q('[data-signoff]')).toBeNull();
+  });
+});
+
+describe('[Q07-16] the void help text covers voids after the bill was printed', () => {
+  it('"before the bill was paid … including after the bill was printed"', async () => {
+    window.location.hash = '#/?tab=leakage&kind=void';
+    await show(fixtureApi().api);
+    const help = q('[data-detail="void"] [data-void-help]')?.textContent ?? '';
+    expect(help).toContain('before the bill was paid');
+    expect(help).toContain('after the bill was printed');
+    expect(help).not.toContain('before it was billed');
+  });
+});
+
+describe('[Q07-21] over several dates, Leakage compares with the usual for those dates, never "a usual whole Monday"', () => {
+  it('7 days: hero and drill say "vs usual for these 7 days"; one date keeps "vs a usual whole Friday"', async () => {
+    window.location.hash = '#/?tab=leakage&range=7&from=2026-12-05&to=2026-12-11';
+    await show(fixtureApi().api);
+    expect(q('[data-card="leak-total"]')?.textContent).toContain('vs usual for these 7 days');
+    expect(q('[data-card="leak-total"]')?.textContent).not.toContain('whole');
+    m.click(q('button.ov-kind[data-kind="discount"]'));
+    await flush();
+    expect(q('[data-detail="discount"] [data-card="kind"]')?.textContent).toContain('vs usual for these 7 days');
+    m.unmount();
+    m = mount();
+    window.location.hash = '#/?tab=leakage';
+    await show(fixtureApi().api);
+    expect(q('[data-card="leak-total"]')?.textContent).toContain('vs a usual whole Friday');
+  });
+});
+
+describe('[Q07-41] a usual of Rs 0 is a usual, never "Not enough history yet"', () => {
+  it('Leakage hero: "vs a usual whole Friday · Rs 0"', async () => {
+    window.location.hash = '#/?tab=leakage';
+    const view = { ...LEAKS, total_usual_minor: 0 };
+    await show(fixtureApi({ leaks: () => Promise.resolve({ ok: true, data: { building: false, view } }) }).api);
+    const hero = q('[data-card="leak-total"]')?.textContent ?? '';
+    expect(hero).toContain('vs a usual whole Friday · Rs 0');
+    expect(hero).not.toContain('Not enough history');
+  });
+
+  it('Home leakage KPI: "vs a usual whole Friday · Rs 0"', async () => {
+    await show(fixtureApi({ home: () => Promise.resolve(homeOf({ leak_usual_minor: 0 })) }).api);
+    const kpi = q('[data-kpi="leakage"]')?.textContent ?? '';
+    expect(kpi).toContain('Rs 0');
+    expect(kpi).not.toContain('Not enough history');
+  });
+});
+
+describe('[Q07-25] a badge never runs into the words beside it', () => {
+  it('Home hero "…% below vs a usual…"; a rule row "<title> Check · …"', async () => {
+    await show(fixtureApi().api);
+    expect(q('.ov-hero__cmp')?.textContent).toMatch(/(above|below) vs a usual/);
+    const rule = q('button.ov-rule')!;
+    const title = rule.querySelector('b')!.textContent!;
+    expect(rule.querySelector('.ov-rule__t')?.textContent?.startsWith(`${title} `)).toBe(true);
+  });
+});
+
+describe('[Q07-39] a long item name wraps instead of widening the page', () => {
+  it('item names sit in a wrapping LTR isolate', async () => {
+    window.location.hash = '#/?tab=sales';
+    await show(fixtureApi().api);
+    const name = q('[data-card="items"] tbody th .ov-ltr');
+    expect(name?.classList.contains('ov-wrap')).toBe(true);
+  });
+});
+
+describe('[Q07-43] the Needs-your-eye badge counts every condition, not only the rows shown', () => {
+  it('5 rows shown of 6 (1 more, medium): badge "1 Urgent · 5 Check", matching the 6 in the strip', async () => {
+    await show(fixtureApi({ home: () => Promise.resolve(homeOf({ rules: { rows: RULES, total: 6, more: 1 } })) }).api);
+    expect(q('[data-card="eye"] .ov-card__h small')?.textContent).toBe('1 Urgent · 5 Check');
+  });
+});
+
+describe('[Q07-33] a closed day never says "so far"', () => {
+  const closed = { ...HOME.sessions[0]!, closed: true, closed_at: NOW - 60_000, z_no: 341 };
+
+  it('Home of a closed day: "All clear" with no rules; Discounts row without "so far"', async () => {
+    await show(fixtureApi({ home: () => Promise.resolve(homeOf({ open: false, sessions: [closed], rules: { rows: [], total: 0, more: 0 } })) }).api);
+    expect(q('[data-card="eye"]')?.textContent).toBe('All clear');
+    m.unmount();
+    m = mount();
+    await show(fixtureApi({ home: () => Promise.resolve(homeOf({ open: false, sessions: [closed] })) }).api);
+    expect(q('[data-rule="E4"]')?.textContent).not.toContain('so far');
+  });
+
+  it('Sales by hour of a closed day: "Busiest hour:", not "so far"', async () => {
+    window.location.hash = '#/?tab=sales';
+    const view = { ...SALES, sessions: [closed] };
+    await show(fixtureApi({ sales: () => Promise.resolve({ ok: true, data: { building: false, view } }) }).api);
+    const take = q('[data-card="by-hour"] .ov-card__p')?.textContent ?? '';
+    expect(take).toContain('Busiest hour:');
+    expect(take).not.toContain('so far');
+  });
+
+  it('All branches, Yesterday: the line has no "so far" and no "all live"', async () => {
+    m.render(<AllBranches load={(d) => Promise.resolve({ ok: true, data: d === null ? BRANCHES : { ...BRANCHES, business_date: d } })} branchName={(id) => id} onOpen={() => {}} />);
+    await flush();
+    m.click(q('[data-range="yesterday"]'));
+    await flush();
+    const line = q('[data-one-line]')?.textContent ?? '';
+    expect(line).not.toContain('so far');
+    expect(line).not.toContain('live');
+  });
+});
+
+describe('[Q07-34] the average bill says what it is: net sales ÷ bills', () => {
+  it('a range: "Average bill · net sales ÷ bills", never "average across days"', async () => {
+    window.location.hash = '#/?tab=sales&range=7&from=2026-12-05&to=2026-12-11';
+    const view = { ...SALES, money: { ...SALES.money!, average_across_days: true } };
+    await show(fixtureApi({ sales: () => Promise.resolve({ ok: true, data: { building: false, view } }) }).api);
+    const card = q('[data-card="sales-total"]')?.textContent ?? '';
+    expect(card).toContain('Average bill · net sales ÷ bills');
+    expect(card).not.toContain('average across days');
+  });
+});
+
+describe('[Q07-35] leakage below its usual is good news, never a red pill', () => {
+  it('Leakage hero and Home KPI below usual → tone good (↓ kept); sales below usual → tone bad', async () => {
+    window.location.hash = '#/?tab=leakage';
+    const view = { ...LEAKS, total_usual_minor: 4_600_000 };
+    await show(fixtureApi({ leaks: () => Promise.resolve({ ok: true, data: { building: false, view } }) }).api);
+    const chip = q('[data-card="leak-total"] [data-delta]')!;
+    expect(chip.dataset['delta']).toBe('down');
+    expect(chip.dataset['tone']).toBe('good');
+    m.unmount();
+    m = mount();
+    window.location.hash = '';
+    await show(fixtureApi({ home: () => Promise.resolve(homeOf({ leak_usual_minor: 4_600_000, sales_usual: { ...HOME.sales_usual, usual_minor: 40_000_000 } })) }).api);
+    expect(q('[data-kpi="leakage"] [data-delta]')?.dataset['tone']).toBe('good');
+    expect(q('.ov-hero__cmp [data-delta]')?.dataset['tone']).toBe('bad');
+  });
+});
+
+describe('[Q07-35] an empty waste card says so', () => {
+  it('no waste by stock item → "None"', async () => {
+    window.location.hash = '#/?tab=leakage&range=custom&from=2026-12-10&to=2026-12-10';
+    const view = { ...LEAKS, waste: { by_reason: {}, by_item: {} } };
+    await show(fixtureApi({ leaks: () => Promise.resolve({ ok: true, data: { building: false, view } }) }).api);
+    expect(q('[data-card="waste"] [data-waste-none]')?.textContent).toBe('None');
+  });
+});

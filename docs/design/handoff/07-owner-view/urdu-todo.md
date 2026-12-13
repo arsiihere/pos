@@ -135,7 +135,7 @@ Check these points in particular:
 | `owner_view.items_none` | No item sales on this day. | اس دن کوئی آئٹم فروخت نہیں۔ |
 | `owner_view.range_err` | Pick 31 days or fewer. | 31 یا کم دن چنیں۔ |
 | `owner_view.leak.help` | All the kinds below added up. Void value is food voided before it was billed: it is not on the day report, so this total is more than the day report’s losses. | نیچے کی تمام اقسام کا جوڑ۔ وائیڈ کی مالیت وہ کھانا ہے جو بل بننے سے پہلے وائیڈ ہوا: یہ دن کی رپورٹ میں نہیں، اس لیے یہ جوڑ دن کی رپورٹ کے نقصان سے زیادہ ہے۔ |
-| `owner_view.void_help` | Food voided before it was billed, at its menu price. It is not on the day report, so the desk’s “Voids” line shows less. | بل بننے سے پہلے وائیڈ ہوا کھانا، مینو قیمت پر۔ یہ دن کی رپورٹ میں نہیں، اس لیے ڈیسک کی "وائیڈ" لائن کم دکھاتی ہے۔ |
+| `owner_view.void_help` | Food voided before the bill was paid, at its menu price, including food voided after the bill was printed. It is not on the day report, so the desk’s “Voids” line shows less. (reworded QA1 Q07-16) | بل کی ادائیگی سے پہلے وائیڈ ہوا کھانا، مینو قیمت پر، بل پرنٹ ہونے کے بعد وائیڈ ہوا کھانا بھی۔ یہ دن کی رپورٹ میں نہیں، اس لیے ڈیسک کی "وائیڈ" لائن کم دکھاتی ہے۔ |
 | `owner_view.k.return` | Returns | واپسی |
 | `owner_view.k.void` | Void value (not on the day report) | وائیڈ کی مالیت (دن کی رپورٹ میں نہیں) |
 | `owner_view.k.unpaid` | Handed over unpaid | بغیر ادائیگی حوالے |
@@ -271,3 +271,19 @@ native review as the table above. Money, times, names and day-report numbers sta
 | `admin.owner_sync.starting` | Starting | شروع ہو رہا ہے |
 | `admin.owner_sync.last_sent` | last sent {t} | آخری بار {t} پر بھیجا |
 | `admin.owner_sync.session_gone` | Your sign-in ended, so nothing was reset. Sign in, then press Reset again. | آپ کا سائن اِن ختم ہو گیا، اس لیے کچھ ری سیٹ نہیں ہوا۔ سائن اِن کریں، پھر دوبارہ ری سیٹ دبائیں۔ |
+
+## Helper strings added in QA round 1 (client)
+
+| Key | English | Urdu draft |
+|---|---|---|
+| `owner_view.session.whole_date` | {d} · whole date ({list}) | {d} · پوری تاریخ ({list}) |
+| `owner_view.fresh.closed_range` | Closed · as of {t} | بند · {t} تک |
+| `owner_view.leak.none` | None | کوئی نہیں |
+| `owner_view.all.date_today` | {d} · today | {d} · آج |
+| `owner_view.items_open_units` | Includes {n} on open bills (not yet charged) | کھلے بلوں پر {n} شامل ہیں (ابھی وصول نہیں ہوئے) |
+| `owner_view.signoff_disputed` | Disputed | اختلاف |
+| `owner_view.vs_range` | vs usual for these {n} days | ان {n} دنوں کے عام سے |
+| `owner_view.eye.clear_closed` | All clear | سب ٹھیک رہا |
+| `owner_view.take.busiest_closed` | Busiest hour: {h}, {rs} (usual {u}). | سب سے مصروف گھنٹہ: {h}، {rs} (معمول {u})۔ |
+| `owner_view.e4_s_closed` | {rs} · usual whole day {u} | {rs} · عام پورا دن {u} |
+| `owner_view.all.line_past` | {n} branches · {rs} · {eye} | {n} برانچیں · {rs} · {eye} |

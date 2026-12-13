@@ -169,7 +169,7 @@ Generated from `gen/strings.py` (`python3 gen/docs.py`). **Source:**
 | `owner_view.items_none` | new | No item sales on this day. | اس دن کوئی آئٹم فروخت نہیں۔ |
 | `owner_view.range_err` | new | Pick 31 days or fewer. | 31 یا کم دن چنیں۔ |
 | `owner_view.leak.help` | new | All the kinds below added up. Void value is food voided before it was billed: it is not on the day report, so this total is more than the day report’s losses. | نیچے کی تمام اقسام کا جوڑ۔ وائیڈ کی مالیت وہ کھانا ہے جو بل بننے سے پہلے وائیڈ ہوا: یہ دن کی رپورٹ میں نہیں، اس لیے یہ جوڑ دن کی رپورٹ کے نقصان سے زیادہ ہے۔ |
-| `owner_view.void_help` | new | Food voided before it was billed, at its menu price. It is not on the day report, so the desk’s “Voids” line shows less. | بل بننے سے پہلے وائیڈ ہوا کھانا، مینو قیمت پر۔ یہ دن کی رپورٹ میں نہیں، اس لیے ڈیسک کی "وائیڈ" لائن کم دکھاتی ہے۔ |
+| `owner_view.void_help` | new | Food voided before the bill was paid, at its menu price, including food voided after the bill was printed. It is not on the day report, so the desk’s “Voids” line shows less. | بل کی ادائیگی سے پہلے وائیڈ ہوا کھانا، مینو قیمت پر، بل پرنٹ ہونے کے بعد وائیڈ ہوا کھانا بھی۔ یہ دن کی رپورٹ میں نہیں، اس لیے ڈیسک کی "وائیڈ" لائن کم دکھاتی ہے۔ |
 | `owner_view.k.return` | new | Returns | واپسی |
 | `owner_view.k.void` | new | Void value (not on the day report) | وائیڈ کی مالیت (دن کی رپورٹ میں نہیں) |
 | `owner_view.k.unpaid` | new | Handed over unpaid | بغیر ادائیگی حوالے |

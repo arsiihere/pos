@@ -5,7 +5,7 @@ import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
 import { dt, DtText } from '../desk/i18n';
 import type { OwnerDayRow } from './api';
-import { addDays, clock, dateLabel, dayMonth, delta, minuteLabel, money, pct, times, usualDates, weekdayName } from './format';
+import { addDays, clock, dateLabel, dayMonth, delta, minuteLabel, money, openHour, pct, times, usualDates, weekdayName } from './format';
 import { staffName } from './labels';
 import type { OwnerFocus, OwnerTab } from './OwnerView';
 import { shownSession } from './OwnerView';
@@ -130,7 +130,7 @@ export function Home({
             <span>{t('owner_view.no_usual')}</span>
           ) : (
             <>
-              <DeltaChip d={d}>{d.dir === 'same' ? undefined : fill(t(d.dir === 'up' ? 'owner_view.delta.up' : 'owner_view.delta.down'), { p: String(d.p) })}</DeltaChip>
+              <DeltaChip d={d}>{d.dir === 'same' ? undefined : fill(t(d.dir === 'up' ? 'owner_view.delta.up' : 'owner_view.delta.down'), { p: String(d.p) })}</DeltaChip>{' '}
               <span>
                 {view.sales_usual.at.kind === 'clock'
                   ? fill(t('owner_view.vs_time'), { wd, t: minuteLabel(view.sales_usual.at.label_minute) })
@@ -139,7 +139,7 @@ export function Home({
             </>
           )}
         </div>
-        {view.so_far !== null && !empty && <SoFarChart soFar={view.so_far} />}
+        {view.so_far !== null && !empty && <SoFarChart soFar={view.so_far} open={openHour(view.sessions, view.utc_offset_ms)} />}
         {history && usual !== null && (
           <p className="ov-hero__usual" data-usual>
             <Rs minor={usual} /> · <Ltr>{fill(t('owner_view.usual_dates'), { dates: usualDates(view.baseline.dates) })}</Ltr>
@@ -238,9 +238,20 @@ function Kpis({ view, stale, atTime, onTab }: { view: OwnerHomeView; stale: bool
         <span className="ov-kpi__v">{leak === null ? <Missing reason={t('owner_view.missing_old')} /> : <Amt minor={leak} />}</span>
         {leak !== null &&
           (x !== null ? (
-            <DeltaChip d={{ dir: Number(x) > 1 ? 'up' : Number(x) < 1 ? 'down' : 'same', p: 0 }}>{fill(t('owner_view.delta.times'), { x })}</DeltaChip>
+            <DeltaChip lowerIsGood d={{ dir: Number(x) > 1 ? 'up' : Number(x) < 1 ? 'down' : 'same', p: 0 }}>{fill(t('owner_view.delta.times'), { x })}</DeltaChip>
           ) : (
-            sub(view.baseline.n < 2 ? t('owner_view.no_usual') : fill(t('owner_view.vs_day'), { wd }))
+            sub(
+              view.leak_usual_minor === 0 ? (
+                // Q07-41: a usual of Rs 0 is a usual
+                <>
+                  {fill(t('owner_view.vs_day'), { wd })} · <Rs minor={0} />
+                </>
+              ) : view.baseline.n < 2 ? (
+                t('owner_view.no_usual')
+              ) : (
+                fill(t('owner_view.vs_day'), { wd })
+              ),
+            )
           ))}
         {leak !== null && x !== null && sub(view.open ? fill(t('owner_view.leak_whole_day'), { wd }) : fill(t('owner_view.vs_day'), { wd }))}
       </button>
@@ -289,7 +300,7 @@ function ruleText(view: OwnerHomeView, rule: OwnerRuleRow): { title: string; sub
     case 'E4':
       return {
         title: fill(t('owner_view.e4'), { x: times(rule.value_minor, rule.usual_minor) ?? '—', wd }),
-        sub: fill(t('owner_view.e4_s'), { rs: money(rule.value_minor), u: money(rule.usual_minor) }),
+        sub: fill(t(view.open ? 'owner_view.e4_s' : 'owner_view.e4_s_closed'), { rs: money(rule.value_minor), u: money(rule.usual_minor) }),
       };
     case 'E6':
       return { title: t(rule.kind === 'void' ? 'owner_view.e6_void' : 'owner_view.e6_reopen'), sub: fill(t('owner_view.k.n'), { n: String(rule.count) }) };
@@ -304,14 +315,17 @@ function ruleText(view: OwnerHomeView, rule: OwnerRuleRow): { title: string; sub
 
 function NeedsYourEye({ view, onRule }: { view: OwnerHomeView; onRule: (rule: OwnerRuleRow) => void }) {
   const rows = view.rules.rows;
+  // Q07-43: the badge counts every condition (view.rules.total), as the strip does. Rows come high first, so hidden
+  // rows after a medium one are medium; after a high one their severity is unknown → the total alone.
   const high = rows.filter((r) => r.severity === 'high').length;
-  const med = rows.length - high;
+  const lastHigh = rows[rows.length - 1]?.severity === 'high';
+  const med = view.rules.total - high;
   if (view.rules.total === 0) {
     return (
       <Card name="eye" className="ov-eye ov-eye--clear">
         <p className="ov-clear">
           <Icon name="check" />
-          {t('owner_view.eye.clear')}
+          {t(view.open ? 'owner_view.eye.clear' : 'owner_view.eye.clear_closed')}
         </p>
       </Card>
     );
@@ -322,11 +336,15 @@ function NeedsYourEye({ view, onRule }: { view: OwnerHomeView; onRule: (rule: Ow
       className="ov-eye"
       title={t('owner_view.eye.title')}
       aside={
-        <>
-          {high > 0 && `${high} ${t('owner_view.eye.high')}`}
-          {high > 0 && med > 0 && ' · '}
-          {med > 0 && `${med} ${t('owner_view.eye.med')}`}
-        </>
+        view.rules.more > 0 && lastHigh ? (
+          fill(t('owner_view.all.things'), { n: String(view.rules.total) })
+        ) : (
+          <>
+            {high > 0 && `${high} ${t('owner_view.eye.high')}`}
+            {high > 0 && med > 0 && ' · '}
+            {med > 0 && `${med} ${t('owner_view.eye.med')}`}
+          </>
+        )
       }
     >
       <ul className="ov-rules">
@@ -338,7 +356,7 @@ function NeedsYourEye({ view, onRule }: { view: OwnerHomeView; onRule: (rule: Ow
               <button type="button" className={`ov-rule${urgent ? ' ov-rule--urgent' : ''}`} data-rule={rule.id} onClick={() => onRule(rule)}>
                 <Tile icon={RULE_ICON[rule.id]} tone={urgent ? 'urgent' : 'plain'} />
                 <span className="ov-rule__t">
-                  <b>{title}</b>
+                  <b>{title}</b>{' '}
                   <span>
                     <span className="ov-sev">{t(urgent ? 'owner_view.eye.high' : 'owner_view.eye.med')}</span>
                     {sub !== '' && ` · ${sub}`}
@@ -367,7 +385,7 @@ function OpenNow({ view, focus }: { view: OwnerHomeView; focus: OwnerFocus | nul
   const o = view.open_now!;
   const hl = focus?.kind === 'open_bills' ? focus.ref : null;
   return (
-    <Card name="open-now" title={t('owner_view.open_now')}>
+    <Card name="open-now" title={t('owner_view.open_now')} landed={focus?.kind === 'open_bills' && focus.section === true}>
       <Kv label={dt('today.open')} name="still-open">
         <Rs minor={o.due_minor} /> · <DtText k="mgr.bills_n" v={{ n: <Ltr>{String(o.bills)}</Ltr> }} />
         {o.too_long > 0 && <> · {fill(t('owner_view.open_long_n'), { n: String(o.too_long) })}</>}

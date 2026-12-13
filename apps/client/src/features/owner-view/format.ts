@@ -38,12 +38,15 @@ export function pct(part: number, total: number): number {
 
 export type Delta = { dir: 'up' | 'down' | 'same'; p: number };
 
-/** "10% above" / "10% below" / "Same as usual"; null when there is no usual to compare with. */
+/** "10% above" / "10% below" / "Same as usual"; null when there is no usual to compare with.
+ *  Q07-3: the ONE rounding of a % vs usual, used by Home, the hub page and the All-branches card. `usual` is
+ *  compose's, never recomputed here. Half away from zero, so +10.5 % and −10.5 % both read 11 %. */
 export function delta(actual: number, usual: number | null): Delta | null {
   if (usual === null || usual <= 0) return null;
-  const p = Math.round(((actual - usual) / usual) * 100);
+  const diff = actual - usual;
+  const p = Math.round((Math.abs(diff) * 100) / usual);
   if (p === 0) return { dir: 'same', p: 0 };
-  return { dir: p > 0 ? 'up' : 'down', p: Math.abs(p) };
+  return { dir: diff > 0 ? 'up' : 'down', p };
 }
 
 /** "1.6" for "1.6× usual"; null without a usual. */
@@ -128,6 +131,13 @@ export function localDate(ms: number, utcOffsetMs: number): string {
   return new Date(ms + utcOffsetMs).toISOString().slice(0, 10);
 }
 
+/** QA1 MINOR (hour axis from opening): the clock hour the first of the date's sessions opened; null when none
+ * opened on that date (an hour chart's index is the clock hour of the business date, A3). */
+export function openHour(sessions: ReadonlyArray<{ business_date: string; opened_at: number }>, utcOffsetMs: number): number | null {
+  const hours = sessions.filter((s) => localDate(s.opened_at, utcOffsetMs) === s.business_date).map((s) => new Date(s.opened_at + utcOffsetMs).getUTCHours());
+  return hours.length === 0 ? null : Math.min(...hours);
+}
+
 /** YYYY-MM-DD `n` days from `date`. */
 export function addDays(date: string, n: number): string {
   const d = parts(date);
@@ -138,4 +148,12 @@ export function addDays(date: string, n: number): string {
 /** Inclusive count of dates from `from` to `to`. */
 export function datesBetween(from: string, to: string): number {
   return Math.round((parts(to).getTime() - parts(from).getTime()) / 86_400_000) + 1;
+}
+
+/** Q07-1: recipe coverage in tenths of a % ("82.4"), Food cost's rule (features/admin/food-cost/format.ts
+ *  coverageNumber, pinned by format.test.ts): the owner bundle can't import the admin one. */
+export function coverageNumber(bp: number): string {
+  const tenths = Math.floor(bp / 10);
+  const rest = tenths % 10;
+  return rest === 0 ? String(Math.floor(tenths / 10)) : `${Math.floor(tenths / 10)}.${rest}`;
 }

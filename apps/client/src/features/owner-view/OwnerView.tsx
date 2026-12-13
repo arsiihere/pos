@@ -10,8 +10,11 @@ import { addDays, clock, dateLabel, dayMonth, localDate } from './format';
 import { Home } from './Home';
 import { Leakage } from './Leakage';
 import { BuildingCard, Ltr, NoDataCard } from './parts';
+import { dayName, drNo, iso, rangeLabel, type RangeHead } from './rangeLabel';
+import { currentRoute, formatPlace, parsePlace, type OwnerPlace } from './ownerHash';
 import { Sales } from './Sales';
 import { SessionPicker } from './SessionPicker';
+import { STALE_AFTER_MS, useClock } from './useRead';
 
 // 07 v0.9.3 §8 Tabs: the shared owner-view screens (hub page /admin/owner/ and the owner app's Dashboard), built on
 // compose's output types only and read through one OwnerApi. Header: the branch, the session picker ("Day 2"), the
@@ -28,6 +31,8 @@ export interface OwnerFocus {
   ref: string | null;
   /** The marked row is not in the evidence shown: "Older than the newest 50 rows". */
   older: boolean;
+  /** Q07-4: a rule with no ref lands on its kind's section (highlighted, scrolled to), not on a row. */
+  section?: boolean;
 }
 
 export interface OwnerRange {
@@ -57,20 +62,53 @@ export function OwnerView({
   start?: ReactNode;
   every?: number;
 }) {
-  const [tab, setTab] = useState<OwnerTab>('home');
-  const [dayId, setDayId] = useState<string | null>(null);
+  // Q07-12, Q07-28: tab, picked day, range and open kind live in the hash (ownerHash.ts); a choice writes it (a
+  // history entry), and Back or a refresh reads it back. The rule tap's row mark stays in memory (`mark`).
+  const [{ base, place }, setPlaceState] = useState(() => parsePlace(currentRoute()));
+  const { tab, day: dayId, range } = place;
+  const [mark, setMark] = useState<OwnerFocus | null>(null);
   const [home, setHome] = useState<HomeState>({ status: 'loading' });
   const [days, setDays] = useState<OwnerDayRow[] | null>(null);
   const [picker, setPicker] = useState(false);
-  const [range, setRange] = useState<OwnerRange | null>(null);
-  const [focus, setFocus] = useState<OwnerFocus | null>(null);
+  // Q07-6: the range read's head (Sales / Leakage), for the status strip
+  const [head, setHead] = useState<RangeHead | null>(null);
+  const [homeAt, setHomeAt] = useState(0);
+  const clockNow = useClock();
   const seq = useRef(0);
+
+  useEffect(() => {
+    const onHash = () => {
+      const next = parsePlace(currentRoute());
+      setPlaceState((prev) => (formatPlace(prev.base, prev.place) === formatPlace(next.base, next.place) ? prev : next));
+    };
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+
+  const go = useCallback(
+    (patch: Partial<OwnerPlace>) => {
+      const next = { ...place, ...patch };
+      setPlaceState({ base, place: next });
+      const hash = formatPlace(base, next);
+      if (hash !== currentRoute()) window.location.hash = hash;
+    },
+    [base, place],
+  );
+  const setTab = (next: OwnerTab) => go({ tab: next });
+  const setRange = (next: OwnerRange | null) => go({ range: next });
+  // the open kind: its kind is in the hash; a rule's row mark rides with it while the kind is the same
+  const focus: OwnerFocus | null = place.kind === null ? null : mark !== null && mark.kind === place.kind ? mark : { kind: place.kind, ref: null, older: false };
+  const setFocus = (next: OwnerFocus | null) => {
+    setMark(next);
+    go({ kind: next?.kind ?? null });
+  };
 
   const readHome = useCallback(
     async (id: string | null) => {
       const mine = ++seq.current;
       const answer = await api.home(id);
       if (mine !== seq.current) return;
+      if (answer.ok) setHomeAt(Date.now());
       setHome((prev) => {
         if (answer.ok) return { status: 'ok', read: answer.data, stale: null };
         // a failed re-read keeps what the owner saw, dimmed with its time (§8: never 0, never live)
@@ -116,21 +154,35 @@ export function OwnerView({
 
   function pickDay(id: string) {
     setPicker(false);
-    setFocus(null);
-    setRange(null);
-    setDayId(id);
+    setMark(null);
+    go({ day: id, range: null, kind: null });
     setHome({ status: 'loading' });
   }
 
   function onRule(rule: OwnerRuleRow) {
     const target = rule.target;
     // E6 with no ref: the marked row is older than the newest 50 the doc keeps (A2)
-    setFocus({ kind: target.kind, ref: target.ref, older: rule.id === 'E6' && target.ref === null });
-    if (shownDate !== null) setRange({ preset: shownDate === today ? 'today' : 'custom', from: shownDate, to: shownDate });
-    setTab(target.tab === 'home' ? 'home' : 'leakage');
+    const older = rule.id === 'E6' && target.ref === null;
+    setMark({ kind: target.kind, ref: target.ref, older, section: target.ref === null && !older });
+    go({
+      tab: target.tab === 'home' ? 'home' : 'leakage',
+      kind: target.kind,
+      range: shownDate === null ? place.range : { preset: shownDate === today ? 'today' : 'custom', from: shownDate, to: shownDate },
+    });
   }
 
-  const stale = home.status === 'ok' ? home.stale : null;
+  // a failed re-read (banner), or no good read for over 2 min (Q07-11): dimmed, "as of", never Live
+  const failed = home.status === 'ok' ? home.stale : null;
+  const aged = view !== null && failed === null && clockNow - homeAt > STALE_AFTER_MS;
+  const stale = failed ?? (aged ? { since: view.now } : null);
+
+  // Q07-11: back on Home from another tab re-reads at once
+  const wasTab = useRef(tab);
+  useEffect(() => {
+    if (tab === 'home' && wasTab.current !== 'home') void readHome(dayId);
+    wasTab.current = tab;
+  }, [tab, dayId, readHome]);
+  const rangeTab = tab !== 'home';
 
   return (
     <div className="ov-root" data-where={api.where}>
@@ -146,10 +198,14 @@ export function OwnerView({
         )}
         <button type="button" className="ov-session" aria-haspopup="dialog" onClick={() => setPicker(true)} data-session>
           <Icon name="clock" />
-          <span>{sessionLabel(view, days, dayId, today)}</span>
+          <span>{rangeTab && effectiveRange !== null ? rangeLabel(effectiveRange, today, days) : sessionLabel(view, days, dayId, today)}</span>
         </button>
       </header>
-      <Freshness view={view} stale={stale} />
+      {rangeTab ? (
+        effectiveRange !== null && <RangeFreshness range={effectiveRange} today={today} days={days} head={head} />
+      ) : (
+        <Freshness view={view} stale={stale} />
+      )}
       <nav className="ov-tabs" aria-label={t('owner_view.title')}>
         {(['home', 'sales', 'leakage'] as const).map((k) => (
           <button
@@ -159,18 +215,18 @@ export function OwnerView({
             aria-pressed={tab === k}
             data-tab={k}
             onClick={() => {
-              if (k !== 'leakage') setFocus(null);
-              setTab(k);
+              if (k !== 'leakage') setMark(null);
+              go({ tab: k, kind: k === 'leakage' ? place.kind : null });
             }}
           >
             {t(`owner_view.tab.${k === 'leakage' ? 'leakage' : k}`)}
           </button>
         ))}
       </nav>
-      {stale !== null && view !== null && (
+      {failed !== null && view !== null && (
         <p className="ov-banner ov-banner--warn" role="status" data-stale-banner>
           <Icon name="wifi" />
-          <span>{fill(t(api.where === 'cloud' ? 'owner_view.cloud_down' : 'owner_view.error.body_hub'), { t: clock(stale.since, offset) })}</span>
+          <span>{fill(t(api.where === 'cloud' ? 'owner_view.cloud_down' : 'owner_view.error.body_hub'), { t: clock(failed.since, offset) })}</span>
         </p>
       )}
       <main className="ov-page">
@@ -189,10 +245,10 @@ export function OwnerView({
           />
         )}
         {tab === 'sales' && effectiveRange !== null && today !== null && (
-          <Sales api={api} range={effectiveRange} today={today} onRange={setRange} branchName={branchName} />
+          <Sales api={api} range={effectiveRange} today={today} onRange={setRange} branchName={branchName} onHead={setHead} />
         )}
         {tab === 'leakage' && effectiveRange !== null && today !== null && (
-          <Leakage api={api} range={effectiveRange} today={today} onRange={setRange} focus={focus} onFocus={setFocus} />
+          <Leakage api={api} range={effectiveRange} today={today} onRange={setRange} focus={focus} onFocus={setFocus} onHead={setHead} />
         )}
       </main>
       {picker && <SessionPicker days={days} today={today} selected={shown?.business_day_id ?? dayId} onPick={pickDay} onClose={() => setPicker(false)} />}
@@ -253,11 +309,10 @@ function sessionLabel(view: OwnerHomeView | null, days: OwnerDayRow[] | null, da
   const s = view !== null ? shownSession(view) : null;
   const date = s?.business_date ?? days?.find((d) => d.business_day_id === dayId)?.business_date ?? today;
   if (date === null) return t('owner_view.picker.open');
-  if (date === today) return `${t('owner_view.session.today')} · ${dayMonth(date)}`;
-  if (today !== null && date === addDays(today, -1)) return `${t('owner_view.session.yesterday')} · ${dayMonth(date)}`;
+  if (date === today || (today !== null && date === addDays(today, -1))) return dayName(date, today);
   const twins = days?.filter((d) => d.business_date === date) ?? [];
-  if (twins.length > 1 && s?.z_no !== null && s?.z_no !== undefined) return `${dateLabel(date)} · ${fill(t('billing.report.z_no'), { no: String(s.z_no).padStart(4, '0') })}`;
-  return dateLabel(date);
+  if (twins.length > 1 && s?.z_no !== null && s?.z_no !== undefined) return `${iso(dateLabel(date))} · ${drNo(s.z_no)}`;
+  return iso(dateLabel(date));
 }
 
 /** §8 "Freshness is always visible": Live · 2:31 PM / Closed · 10 Dec · DR-0341 / Not live / as of. */
@@ -299,6 +354,34 @@ function Freshness({ view, stale }: { view: OwnerHomeView | null; stale: null | 
     <div className={`ov-fresh ov-fresh--${tone}`} data-fresh={tone}>
       <span>{line}</span>
       {earlier && (
+        <Chip tone="info" icon="archive">
+          {t('owner_view.earlier_hub')}
+        </Chip>
+      )}
+    </div>
+  );
+}
+
+/** Q07-6: on Sales and Leakage the strip follows the range read: Live only when the range reaches today and today's
+ * session is open; a failed re-read keeps its "as of"; else Closed with the read's time. */
+function RangeFreshness({ range, today, days, head }: { range: OwnerRange; today: string | null; days: OwnerDayRow[] | null; head: RangeHead | null }) {
+  if (head === null) return null;
+  const at = clock(head.now, head.offset);
+  const open = range.to === today && (days ?? []).some((d) => d.business_date === today && !d.closed && !d.earlier_hub);
+  const tone = head.stale ? 'stale' : open ? 'live' : 'closed';
+  return (
+    <div className={`ov-fresh ov-fresh--${tone}`} data-fresh={tone}>
+      <span>
+        {tone === 'live' && (
+          <>
+            <span className="ov-dot" aria-hidden="true" />
+            {t('owner_view.live')} · <Ltr>{at}</Ltr>
+          </>
+        )}
+        {tone === 'stale' && fill(t('owner_view.as_of'), { t: at })}
+        {tone === 'closed' && fill(t('owner_view.fresh.closed_range'), { t: at })}
+      </span>
+      {head.earlier && (
         <Chip tone="info" icon="archive">
           {t('owner_view.earlier_hub')}
         </Chip>

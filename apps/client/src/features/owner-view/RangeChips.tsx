@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
+import { Icon } from '../../components/Icon';
 import { t, type MessageKey } from '../../i18n';
 import { fill } from '../../i18n/en';
 import { addDays, dateLabel, datesBetween } from './format';
@@ -28,6 +29,7 @@ export function rangeFor(preset: Exclude<OwnerRange['preset'], 'custom'>, today:
 
 export function RangeChips({ range, today, onRange, refused }: { range: OwnerRange; today: string; onRange: (r: OwnerRange) => void; refused: boolean }) {
   const [picking, setPicking] = useState(false);
+  const formId = useId();
   const [from, setFrom] = useState(range.from);
   const [to, setTo] = useState(range.to);
   const n = from <= to ? datesBetween(from, to) : 0;
@@ -51,12 +53,22 @@ export function RangeChips({ range, today, onRange, refused }: { range: OwnerRan
             {t(p.label)}
           </button>
         ))}
-        <button type="button" className="ov-chip" aria-pressed={range.preset === 'custom'} data-range="custom" onClick={() => setPicking((v) => !v)}>
+        <button
+          type="button"
+          className="ov-chip"
+          aria-pressed={range.preset === 'custom'}
+          aria-expanded={picking}
+          aria-controls={formId}
+          data-range="custom"
+          onClick={() => setPicking((v) => !v)}
+        >
+          <Icon name="calendar" />
           {range.preset === 'custom' && !picking ? `${dateLabel(range.from)}${range.from === range.to ? '' : ` – ${dateLabel(range.to)}`}` : t('owner_view.range.custom')}
         </button>
       </div>
       {picking && (
         <form
+          id={formId}
           className={`ov-pick${tooMany ? ' pos-field--error' : ''}`}
           onSubmit={(e) => {
             e.preventDefault();

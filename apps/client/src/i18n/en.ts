@@ -5834,6 +5834,8 @@ export const en = {
   'owner_view.tab.leakage': 'Leakage',
   'owner_view.session.today': 'Today',
   'owner_view.session.yesterday': 'Yesterday',
+  'owner_view.session.whole_date': '{d} · whole date ({list})',
+  'owner_view.fresh.closed_range': 'Closed · as of {t}',
   'owner_view.live': 'Live',
   'owner_view.as_of': 'as of {t}',
   'owner_view.as_of_stamp': '{b} · {d} · as of {t}',
@@ -5867,6 +5869,7 @@ export const en = {
   'owner_view.delta.times': '{x}× usual',
   'owner_view.vs_time': 'vs a usual {wd} by {t}',
   'owner_view.vs_day': 'vs a usual whole {wd}',
+  'owner_view.vs_range': 'vs usual for these {n} days',
   'owner_view.usual_dates': 'Usual = {dates}',
   'owner_view.no_history': 'Not enough history yet',
   'owner_view.no_history_n': '{have} of 2 past {wd}s so far · comparison starts {d}',
@@ -5878,6 +5881,7 @@ export const en = {
   'owner_view.eye.high': 'Urgent',
   'owner_view.eye.med': 'Check',
   'owner_view.eye.clear': 'All clear so far',
+  'owner_view.eye.clear_closed': 'All clear',
   'owner_view.eye.more': '{n} more',
   'owner_view.e1': 'Cash short {rs}',
   'owner_view.e1_s': '{who} shift · counted {t} · {why}',
@@ -5886,6 +5890,7 @@ export const en = {
   'owner_view.e3_s': '{n} payment · marked by {who}',
   'owner_view.e4': 'Discounts {x}× a usual {wd}',
   'owner_view.e4_s': '{rs} so far · usual whole day {u}',
+  'owner_view.e4_s_closed': '{rs} · usual whole day {u}',
   'owner_view.e6_void': 'Void after the bill printed',
   'owner_view.e6_reopen': 'Bill reopened',
   'owner_view.e6_s': '{label} · {item} · {who}',
@@ -5926,6 +5931,7 @@ export const en = {
   'owner_view.by_hour': 'Sales by hour',
   'owner_view.by_day': 'Sales by day',
   'owner_view.take.busiest': 'Busiest hour so far: {h}, {rs} (usual {u}).',
+  'owner_view.take.busiest_closed': 'Busiest hour: {h}, {rs} (usual {u}).',
   'owner_view.take.range': '{n} days: {rs} · best day {d}, {b}.',
   'owner_view.avg_days': 'average across days',
   'owner_view.so_far_bar': 'So far',
@@ -5947,7 +5953,7 @@ export const en = {
   'owner_view.items_none': 'No item sales on this day.',
   'owner_view.range_err': 'Pick 31 days or fewer.',
   'owner_view.leak.help': 'All the kinds below added up. Void value is food voided before it was billed: it is not on the day report, so this total is more than the day report’s losses.',
-  'owner_view.void_help': 'Food voided before it was billed, at its menu price. It is not on the day report, so the desk’s “Voids” line shows less.',
+  'owner_view.void_help': 'Food voided before the bill was paid, at its menu price, including food voided after the bill was printed. It is not on the day report, so the desk’s “Voids” line shows less.',
   'owner_view.k.return': 'Returns',
   'owner_view.k.void': 'Void value (not on the day report)',
   'owner_view.k.unpaid': 'Handed over unpaid',
@@ -5971,6 +5977,7 @@ export const en = {
   'owner_view.exact': 'Exact',
   'owner_view.signoff_wait': 'Sign-off waiting',
   'owner_view.signed_off': 'Signed off',
+  'owner_view.signoff_disputed': 'Disputed',
   'owner_view.verify_live': '{n} payments · {rs} · oldest {t}',
   'owner_view.verify_n': '{n} payments · oldest since {t}',
   'owner_view.verify_closed': '— only for the open day',
@@ -5978,12 +5985,14 @@ export const en = {
   'owner_view.back_leak': 'Leakage',
   'owner_view.all.title': 'All branches',
   'owner_view.all.line': '{n} branches · {rs} so far · {eye} · {nl}',
+  'owner_view.all.line_past': '{n} branches · {rs} · {eye}',
   'owner_view.all.nl_n': '{n} not live',
   'owner_view.all.nl_0': 'all live',
   'owner_view.all.total': 'All {n} branches together',
   'owner_view.all.order': 'Your branch order. Not ranked.',
   'owner_view.all.things': '{n} to look at',
   'owner_view.all.date': 'Fri 11 Dec · today',
+  'owner_view.all.date_today': '{d} · today',
   'admin.owner.no_perm': 'You can’t see the owner view',
   'admin.owner.no_perm_b': 'It needs the “View reports” permission. Ask the owner to add it to your role.',
   'admin.owner.sign_in': 'Sign in to see the owner view',
@@ -6017,6 +6026,8 @@ export const en = {
   'owner_view.range.show': 'Show',
   'owner_view.range_err_n': 'Pick 31 days or fewer. These are {n} days.',
   'owner_view.leak.none_today': 'None today',
+  'owner_view.leak.none': 'None',
+  'owner_view.items_open_units': 'Includes {n} on open bills (not yet charged)',
   'owner_view.e3': 'Wallet not received {rs}',
   'owner_view.e7': 'Open too long · {rs} due',
   'owner_view.e10_pending': '{n} waiting',
@@ -6063,12 +6074,19 @@ const ISOLATED = /^[\u2066-\u2068][\s\S]*\u2069$/;
 /** ⚠️ 05 v1.0.58 QA6 NIT ("1 people left", "1 orders"): an English count of exactly 1 takes the singular noun after
  *  its slot — "{n} people" → "{n} person", "{n} orders" → "{n} order", "{count} shifts are" → "{count} shift is". Urdu
  *  (and any text with Arabic script) is left as it is. */
-const SINGULAR: Readonly<Record<string, string>> = { people: 'person', orders: 'order', items: 'item', bills: 'bill', lines: 'line', payments: 'payment', requests: 'request', shifts: 'shift', tables: 'table', days: 'day', drops: 'drop', entries: 'entry', tokens: 'token', returns: 'return', discounts: 'discount', voids: 'void', notes: 'note', minutes: 'minute', dishes: 'dish', things: 'thing' }; // ⚠️ 01d v1.3.25 DN-16: + dishes; ⚠️ 05 v1.0.73 QA15 NIT: + things
+const SINGULAR: Readonly<Record<string, string>> = { people: 'person', orders: 'order', items: 'item', bills: 'bill', lines: 'line', payments: 'payment', requests: 'request', shifts: 'shift', tables: 'table', days: 'day', drops: 'drop', entries: 'entry', tokens: 'token', returns: 'return', discounts: 'discount', voids: 'void', notes: 'note', minutes: 'minute', dishes: 'dish', things: 'thing', times: 'time' }; // ⚠️ 07 QA1 MINOR: + times ("1 time") // ⚠️ 01d v1.3.25 DN-16: + dishes; ⚠️ 05 v1.0.73 QA15 NIT: + things
+// ⚠️ 07 QA1 Q07-24: Urdu nouns whose neighbouring words do not change with the count ("1 ادائیگیاں" → "1 ادائیگی").
+const UR_SINGULAR: Readonly<Record<string, string>> = { ادائیگیاں: 'ادائیگی', برانچیں: 'برانچ' };
 export function singularFor(text: string, ones: readonly string[]): string {
-  if (ones.length === 0 || ARABIC_SCRIPT.test(text)) return text;
+  if (ones.length === 0) return text;
+  if (ARABIC_SCRIPT.test(text)) {
+    let out = text;
+    for (const slot of ones) out = out.replace(new RegExp(`\\{${slot}\\} (${Object.keys(UR_SINGULAR).join('|')})(?=[\\s·]|$)`, 'g'), (_m, noun: string) => `{${slot}} ${UR_SINGULAR[noun]}`);
+    return out;
+  }
   let out = text;
   for (const slot of ones)
-    out = out.replace(new RegExp(`\\{${slot}\\}( [A-Za-z]+)?( (people|orders|items|bills|lines|payments|requests|shifts|tables|days|drops|entries|tokens|returns|discounts|voids|notes|minutes|dishes|things))( are\\b| need\\b| have\\b)?`, 'g'), (_m, adj: string | undefined, _n: string, noun: string, verb: string | undefined) => `{${slot}}${adj ?? ''} ${SINGULAR[noun]}${verb === undefined ? '' : verb === ' are' ? ' is' : verb === ' need' ? ' needs' : ' has'}`);
+    out = out.replace(new RegExp(`\\{${slot}\\}( [A-Za-z]+)?( (people|orders|items|bills|lines|payments|requests|shifts|tables|days|drops|entries|tokens|returns|discounts|voids|notes|minutes|dishes|things|times))( are\\b| need\\b| have\\b)?`, 'g'), (_m, adj: string | undefined, _n: string, noun: string, verb: string | undefined) => `{${slot}}${adj ?? ''} ${SINGULAR[noun]}${verb === undefined ? '' : verb === ' are' ? ' is' : verb === ' need' ? ' needs' : ' has'}`);
   return out;
 }
 const isOne = (v: unknown): boolean => v === '1' || v === 1;

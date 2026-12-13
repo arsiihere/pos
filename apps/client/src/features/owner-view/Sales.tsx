@@ -4,20 +4,36 @@ import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
 import { dt } from '../desk/i18n';
 import type { OwnerApi } from './api';
-import { dateLabel, datesBetween, dayMonth, hourLabel, money, pct, usualDates, weekdayName } from './format';
+import { coverageNumber, dateLabel, datesBetween, hourLabel, money, openHour, pct, usualDates, weekdayName } from './format';
 import { staffName } from './labels';
 import type { OwnerRange } from './OwnerView';
 import { Amt, Bar, BuildingCard, Card, Kv, Ltr, Missing, NoDataCard, Rs, Tx } from './parts';
 import { RangeChips } from './RangeChips';
-import { useRead } from './useRead';
+import { spanLabel, type RangeHead } from './rangeLabel';
+import { useHead, useRead } from './useRead';
 
 // 07 v0.9.3 §8 Sales tab; frames CF-Sales, CF-SalesWeek, CF-SalesCustom: range chips (≤ 31 dates); hours (one date) or
 // dates (a range; by-hour across a range is deferred) against the usual; order type; payment methods; payments taken
 // by staff (name order, never ranked); tax by class as the day report shows it; item sales (by order day, before tax)
 // with the §3.3 help text; categories (deals under "Deals", G-5).
 
-export function Sales({ api, range, today, onRange, branchName }: { api: OwnerApi; range: OwnerRange; today: string; onRange: (r: OwnerRange) => void; branchName: string }) {
+export function Sales({
+  api,
+  range,
+  today,
+  onRange,
+  branchName,
+  onHead,
+}: {
+  api: OwnerApi;
+  range: OwnerRange;
+  today: string;
+  onRange: (r: OwnerRange) => void;
+  branchName: string;
+  onHead?: (head: RangeHead | null) => void;
+}) {
   const [state, retry] = useRead(`${range.from}..${range.to}`, () => api.sales(range.from, range.to));
+  useHead(state, onHead);
   return (
     <div className="ov-sales">
       <RangeChips range={range} today={today} onRange={onRange} refused={state.status === 'error' && state.error.kind === 'range'} />
@@ -33,20 +49,19 @@ export function Sales({ api, range, today, onRange, branchName }: { api: OwnerAp
           </button>
         </section>
       )}
-      {state.status === 'ok' && !state.data.building && <SalesBody view={state.data.view} stale={state.stale} range={range} branchName={branchName} />}
+      {state.status === 'ok' && !state.data.building && <SalesBody view={state.data.view} stale={state.stale} range={range} today={today} branchName={branchName} />}
     </div>
   );
 }
 
-function SalesBody({ view, stale, range, branchName }: { view: OwnerSalesView; stale: boolean; range: OwnerRange; branchName: string }) {
+function SalesBody({ view, stale, range, today, branchName }: { view: OwnerSalesView; stale: boolean; range: OwnerRange; today: string; branchName: string }) {
   const m = view.money;
   const n = datesBetween(range.from, range.to);
-  const single = range.from === range.to;
   return (
     <div className={stale ? 'is-stale' : undefined} data-branch={branchName}>
       <Card name="sales-total">
         <p className="ov-kpi__l">
-          {dt('today.net')} · <Ltr>{single ? dateLabel(range.from) : `${dayMonth(range.from)} – ${dayMonth(range.to)}`}</Ltr>
+          {dt('today.net')} · <Ltr>{spanLabel(range)}</Ltr>
         </p>
         <p className="ov-big" data-sales>
           {m === null ? <Missing reason={t('owner_view.missing_old')} /> : <Rs minor={m.sales_minor} />}
@@ -56,7 +71,7 @@ function SalesBody({ view, stale, range, branchName }: { view: OwnerSalesView; s
             <Kv label={dt('today.bills')}>
               <Ltr>{String(m.bills)}</Ltr>
             </Kv>
-            <Kv label={`${dt('today.avg')}${m.average_across_days ? ` · ${t('owner_view.avg_days')}` : ''}`}>
+            <Kv label={`${dt('today.avg')} · ${t('owner_view.avg_note')}`}>
               <Rs minor={m.bills_average_minor} />
             </Kv>
           </div>
@@ -68,7 +83,7 @@ function SalesBody({ view, stale, range, branchName }: { view: OwnerSalesView; s
         )}
       </Card>
 
-      {view.by_hour !== null ? <ByHour byHour={view.by_hour} /> : <ByDate view={view} n={n} />}
+      {view.by_hour !== null ? <ByHour byHour={view.by_hour} label={range.from === today ? t('owner_view.chart.today') : dateLabel(range.from)} open={openHour(view.sessions, view.utc_offset_ms)} live={view.sessions.some((s) => !s.closed)} /> : <ByDate view={view} n={n} />}
 
       {m !== null && (
         <>
@@ -113,11 +128,16 @@ function SalesBody({ view, stale, range, branchName }: { view: OwnerSalesView; s
   );
 }
 
-function ByHour({ byHour }: { byHour: NonNullable<OwnerSalesView['by_hour']> }) {
+/** `label`: the shown date's bars in the legend: "Today", or the past date it is (QA1 MINOR past-day wording). */
+/** `live` (Q07-33): an open session is in the date; a closed date says "Busiest hour", never "so far". */
+function ByHour({ byHour, label, open, live }: { byHour: NonNullable<OwnerSalesView['by_hour']>; label: string; open: number | null; live: boolean }) {
   const hours = byHour.hours;
   const usual = byHour.usual_hours ?? [];
   const busiest = hours.reduce((best, h, i) => (h.sales_minor > (hours[best]?.sales_minor ?? -1) ? i : best), 0);
-  const firstIdx = Math.max(0, hours.findIndex((h) => h.sales_minor > 0));
+  // the axis starts at the hour the session opened, or the first sale if earlier
+  const firstSale = hours.findIndex((h) => h.sales_minor > 0);
+  const starts = [firstSale, open ?? -1].filter((i) => i >= 0);
+  const firstIdx = starts.length === 0 ? 0 : Math.min(...starts);
   const last = Math.max(hours.length, usual.length);
   const top = Math.max(1, ...hours.map((h) => h.sales_minor), ...usual);
   const wd = weekdayName(byHour.baseline.weekday);
@@ -126,7 +146,7 @@ function ByHour({ byHour }: { byHour: NonNullable<OwnerSalesView['by_hour']> }) 
       {hours[busiest] !== undefined && hours[busiest]!.sales_minor > 0 && (
         <p className="ov-card__p">
           <Tx
-            k="owner_view.take.busiest"
+            k={live ? 'owner_view.take.busiest' : 'owner_view.take.busiest_closed'}
             v={{
               h: <Ltr>{`${hourLabel(busiest)}–${hourLabel(busiest + 1)}`}</Ltr>,
               rs: <Rs minor={hours[busiest]!.sales_minor} />,
@@ -155,7 +175,7 @@ function ByHour({ byHour }: { byHour: NonNullable<OwnerSalesView['by_hour']> }) 
         </p>
       )}
       <p className="ov-legend">
-        <span>{t('owner_view.chart.today')}</span> · <span>{fill(t('owner_view.chart.usual'), { wd })}</span>
+        <span>{label}</span> · <span>{fill(t('owner_view.chart.usual'), { wd })}</span>
         {byHour.baseline.n >= 2 ? (
           <>
             {' '}
@@ -252,6 +272,20 @@ function marginText(row: { sales_minor: number; cost_minor: number; uncosted_uni
   return `${pct(row.sales_minor - row.cost_minor, row.sales_minor)}%`;
 }
 
+/** Q07-1: a row with any uncosted unit has no margin: "—" with why, never a %. */
+function Margin({ row }: { row: { sales_minor: number; cost_minor: number; uncosted_units: number } }) {
+  const margin = marginText(row);
+  return (
+    <span data-margin>
+      {margin !== null ? (
+        <Ltr>{margin}</Ltr>
+      ) : (
+        <Missing reason={row.uncosted_units > 0 ? fill(t('owner_view.items.no_cost'), { n: String(row.uncosted_units) }) : ''} />
+      )}
+    </span>
+  );
+}
+
 const SHOWN = 5;
 
 function Items({ view }: { view: OwnerSalesView }) {
@@ -263,6 +297,18 @@ function Items({ view }: { view: OwnerSalesView }) {
     <>
       <Card name="items" title={t('owner_view.items')}>
         <p className="ov-help">{t('owner_view.items_help')}</p>
+        {/* Q07-1: Food cost's recipe coverage for the range (null: an older doc has none → no note) */}
+        {view.items_coverage?.unreliable === true && (
+          <p className="ov-note ov-note--warn" role="note" data-coverage>
+            {fill(t('food_cost.unreliable'), { pct: coverageNumber(view.items_coverage.coverage_bp) })}
+          </p>
+        )}
+        {/* Q07-9: units on bills still open are counted, as Food cost counts them, and said so */}
+        {(view.items_open_units ?? 0) > 0 && (
+          <p className="ov-card__p" data-open-units>
+            {fill(t('owner_view.items_open_units'), { n: String(view.items_open_units) })}
+          </p>
+        )}
         {items === null ? (
           <Missing reason={t('owner_view.missing_old')} />
         ) : items.length === 0 ? (
@@ -279,11 +325,10 @@ function Items({ view }: { view: OwnerSalesView }) {
               </thead>
               <tbody>
                 {(all ? items : items.slice(0, SHOWN)).map((row, i) => {
-                  const margin = marginText(row);
                   return (
                     <tr key={i} data-item={itemName(view.names, row)}>
                       <th scope="row">
-                        <Ltr>{itemName(view.names, row)}</Ltr>
+                        <Ltr className="ov-wrap">{itemName(view.names, row)}</Ltr>
                         <small>
                           <Ltr>{cat(row.category_id)}</Ltr> · {t('owner_view.items.col.units')} <Ltr>{String(row.units)}</Ltr>
                         </small>
@@ -291,7 +336,9 @@ function Items({ view }: { view: OwnerSalesView }) {
                       <td>
                         <Amt minor={row.sales_minor} />
                       </td>
-                      <td>{margin === null ? <span className="ov-flag">{fill(t('owner_view.items.no_cost'), { n: String(row.uncosted_units) })}</span> : <Ltr>{margin}</Ltr>}</td>
+                      <td>
+                        <Margin row={row} />
+                      </td>
                     </tr>
                   );
                 })}
@@ -315,12 +362,8 @@ function Items({ view }: { view: OwnerSalesView }) {
                 </span>
                 <span>
                   <Amt minor={c.sales_minor} />
-                  {marginText(c) !== null && (
-                    <>
-                      {' · '}
-                      <Ltr>{marginText(c)!}</Ltr>
-                    </>
-                  )}
+                  {' · '}
+                  <Margin row={c} />
                 </span>
               </li>
             ))}

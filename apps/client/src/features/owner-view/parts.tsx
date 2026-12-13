@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { Icon, type IconName } from '../../components/Icon';
 import { t, type MessageKey } from '../../i18n';
 import { fill } from '../../i18n/en';
@@ -35,11 +35,13 @@ export function Missing({ reason }: { reason: string }) {
   );
 }
 
-/** The arrow and the word travel with the colour (never colour alone). */
-export function DeltaChip({ d, children }: { d: Delta; children?: ReactNode }) {
+/** The arrow and the word travel with the colour (never colour alone). `lowerIsGood` (Q07-35): leakage below its
+ * usual is good news — the arrow keeps the direction, the tone says good or bad. */
+export function DeltaChip({ d, children, lowerIsGood = false }: { d: Delta; children?: ReactNode; lowerIsGood?: boolean }) {
   const arrow = d.dir === 'up' ? '↑' : d.dir === 'down' ? '↓' : '=';
+  const tone = d.dir === 'same' ? 'same' : (d.dir === 'up') !== lowerIsGood ? 'good' : 'bad';
   return (
-    <span className={`ov-delta ov-delta--${d.dir}`} data-delta={d.dir}>
+    <span className={`ov-delta ov-delta--${tone}`} data-delta={d.dir} data-tone={tone}>
       <span aria-hidden="true">{arrow}</span> {children ?? (d.dir === 'same' ? t('owner_view.delta.same') : <Ltr>{`${d.p}%`}</Ltr>)}
     </span>
   );
@@ -50,16 +52,21 @@ export function Card({
   aside,
   className,
   name,
+  landed = false,
   children,
 }: {
   title?: ReactNode;
   aside?: ReactNode;
   className?: string;
   name?: string;
+  /** Q07-4: a Needs-your-eye rule with no ref landed here: highlight and scroll to it. */
+  landed?: boolean;
   children: ReactNode;
 }) {
+  const ref = useLanding(landed);
+  const cls = `ov-card${className === undefined ? '' : ` ${className}`}${landed ? ' is-hl' : ''}`;
   return (
-    <section className={`ov-card${className === undefined ? '' : ` ${className}`}`} data-card={name}>
+    <section ref={ref} className={cls} data-card={name} data-landed-section={landed ? '' : undefined}>
       {(title !== undefined || aside !== undefined) && (
         <header className="ov-card__h">
           {title !== undefined && <h2>{title}</h2>}
@@ -121,4 +128,13 @@ export function NoDataCard() {
       <p>{t('owner_view.no_data_body')}</p>
     </section>
   );
+}
+
+/** Q07-4: scrolls the landed section into view once, when it lands. */
+export function useLanding<T extends HTMLElement>(landed: boolean) {
+  const ref = useRef<T>(null);
+  useEffect(() => {
+    if (landed) ref.current?.scrollIntoView?.({ block: 'start' });
+  }, [landed]);
+  return ref;
 }

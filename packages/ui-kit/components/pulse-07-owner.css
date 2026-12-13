@@ -58,8 +58,10 @@
 
 /* ---------- page and header ---------- */
 .ov-root { min-block-size: 100%; background: var(--ov-page); color: var(--ov-ink); font-family: var(--ov-font); font-size: 16px; }
+.ov-root small { font-size: 14px; } /* QA1 MINOR: never the browser's "smaller" (~13 px) */
 [lang="ur"] .ov-root { font-family: var(--ov-font-urdu); }
 .ov-ltr, .ov-money { direction: ltr; unicode-bidi: isolate; font-family: var(--ov-font); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ov-ltr.ov-wrap { white-space: normal; overflow-wrap: anywhere; } /* Q07-39: a long name breaks, never widens the page */
 .ov-page { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-4); max-inline-size: 1200px; margin-inline: auto; }
 .ov-head { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); background: var(--ov-card); border-block-end: 1px solid var(--ov-line); }
 .ov-head__branch { display: flex; flex-direction: column; min-inline-size: 0; }
@@ -78,6 +80,7 @@
 /* ---------- tabs and chips ---------- */
 .ov-tabs { position: sticky; inset-block-start: 0; z-index: 2; display: flex; gap: var(--space-2); padding: var(--space-2) var(--space-4); background: var(--ov-page); }
 .ov-tab, .ov-chip { appearance: none; flex: none; min-block-size: 44px; padding-inline: var(--space-4); border: 1px solid var(--ov-line); border-radius: var(--radius-pill); background: var(--ov-card); color: var(--ov-ink); font: 700 15px/20px var(--ov-font); cursor: pointer; }
+.ov-chip[data-range="custom"] { display: inline-flex; align-items: center; gap: var(--space-1); } /* QA1 MINOR: Pick dates carries its calendar icon */
 .ov-tab { flex: 1; }
 .ov-tab[aria-pressed="true"], .ov-chip[aria-pressed="true"] { background: var(--ov-hero); border-color: var(--ov-hero); color: var(--ov-on-hero); }
 .ov-range-wrap { display: flex; flex-direction: column; gap: var(--space-2); }
@@ -121,8 +124,8 @@
 
 /* delta: arrow + word + colour; never colour alone */
 .ov-delta { display: inline-flex; align-items: center; gap: var(--space-1); padding: 2px var(--space-2); border-radius: var(--radius-pill); font: 800 15px/20px var(--ov-font); background: var(--ov-card); color: var(--ov-ink); }
-.ov-delta--up { color: var(--ov-good); background: var(--ov-good-bg); }
-.ov-delta--down { color: var(--ov-urgent); background: var(--ov-urgent-bg); }
+.ov-delta--good { color: var(--ov-good); background: var(--ov-good-bg); }
+.ov-delta--bad { color: var(--ov-urgent); background: var(--ov-urgent-bg); } /* Q07-35: tone, not direction */
 .ov-up { color: var(--ov-good); }
 .ov-down { color: var(--ov-urgent); }
 
@@ -147,7 +150,7 @@
 .ov-tile { display: inline-grid; place-items: center; inline-size: 40px; block-size: 40px; flex: none; border-radius: 50%; background: var(--ov-tile); color: var(--ov-muted); }
 .ov-tile .pos-icon { inline-size: 22px; block-size: 22px; }
 .ov-tile--urgent { background: var(--ov-urgent-bg); color: var(--ov-urgent); }
-.ov-tag { display: inline-flex; align-items: center; padding: 2px var(--space-2); border-radius: var(--radius-pill); background: var(--ov-tile); color: var(--ov-ink); font: 700 14px/20px var(--ov-font); }
+.ov-tag { display: inline-flex; align-items: center; gap: var(--space-1); padding: 2px var(--space-2); border-radius: var(--radius-pill); background: var(--ov-tile); color: var(--ov-ink); font: 700 14px/20px var(--ov-font); }
 .ov-tag--bad { background: var(--ov-urgent-bg); color: var(--ov-urgent); }
 .ov-tag--good { background: var(--ov-good-bg); color: var(--ov-good); }
 .ov-flag { font-size: 14px; font-weight: 700; color: var(--warn); }
@@ -163,6 +166,7 @@
 .ov-rows, .ov-split { display: flex; flex-direction: column; gap: var(--space-2); }
 .ov-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-1) var(--space-3); align-items: baseline; font: 600 15px/20px var(--ov-font); }
 .ov-row--total { border-block-start: 1px solid var(--ov-line); padding-block-start: var(--space-2); font-weight: 800; }
+.ov-row--median { border-block-start: 2px dashed var(--ov-line); padding-block-start: var(--space-2); color: var(--ov-muted); } /* QA1 MINOR: the team median line */
 .ov-row--bar .ov-bar { grid-column: 1 / -1; }
 .ov-split > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-1) var(--space-3); font: 600 15px/20px var(--ov-font); }
 .ov-split > li .ov-bar { grid-column: 1 / -1; }
@@ -221,7 +225,7 @@
 .ov-kinds > li:first-child > .ov-kind, .ov-kinds > .ov-kind:first-child { border-block-start: 0; }
 .ov-kind__t { font: 700 16px/21px var(--ov-font); }
 .ov-kind__v { text-align: end; font: 800 17px/22px var(--ov-font); }
-.ov-kind.is-zero { color: var(--ov-muted); cursor: default; }
+.ov-kind.is-zero { grid-template-columns: minmax(0, 1fr) auto; color: var(--ov-muted); cursor: default; } /* Q07-13: two cells, no tile */
 .ov-people { display: flex; flex-direction: column; gap: var(--space-2); }
 .ov-evr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-1) var(--space-3); padding: var(--space-3) 0; border-block-start: 1px solid var(--ov-line); font: 500 14px/20px var(--ov-font); }
 .ov-evr__h { display: contents; }
@@ -229,7 +233,7 @@
 .ov-evr__chips { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .ov-shift { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-1) var(--space-3); padding: var(--space-3) 0; border-block-end: 1px solid var(--ov-line); font: 500 14px/20px var(--ov-font); }
 .ov-shift:last-child { border-block-end: 0; }
-.ov-shift__h { font: 800 16px/21px var(--ov-font); }
+.ov-shift__h { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); font: 800 16px/21px var(--ov-font); }
 
 /* ---------- all branches ---------- */
 .ov-bcards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); }
@@ -255,3 +259,15 @@
 /* ---------- Urdu: text in the Urdu face, numbers stay LTR in --ov-font ---------- */
 [lang="ur"] :is(.ov-line, .ov-card__h, .ov-card__p, .ov-kpi__l, .ov-rule__t, .ov-kind__t, .ov-note, .ov-banner, .ov-tab, .ov-chip) { font-family: var(--ov-font-urdu); line-height: 1.9; }
 [lang="ur"] .ov-ltr, [lang="ur"] .ov-money { font-family: var(--ov-font); }
+/* Q07-1: Food cost's "Unreliable — recipes cover N %" on the items card */
+.ov-note--warn { background: var(--warn-tint); color: var(--ov-ink); }
+/* Q07-4: the section a no-ref rule lands on (a card, or a kind's hero): an outline in the landed colour, plus the
+   "You came from Needs your eye" words where the screen has them — never colour alone */
+:is(.ov-card, .ov-hero)[data-landed-section] { outline: 3px solid var(--ov-landed-edge); outline-offset: 2px; scroll-margin-block-start: var(--space-12); }
+
+/* Q07-30, Q07-38: the owner app's sidebar (.ov-shell is on the owner app's shell only). */
+.ov-shell :is(.pos-sidenav__brand span, .pos-sidenav__group, .pos-sidenav__item small, .pos-sidenav__who, .pos-sidenav__who span) { font-size: 14px; }
+[lang="ur"] .ov-shell .pos-sidenav__brand > div { gap: var(--space-2); }
+[lang="ur"] .ov-shell .pos-sidenav__brand :is(strong, span) { line-height: 2.4; overflow: visible; }
+/* the kit sets .pos-sidenav .caption to 12px with !important; the owner's name line must still read at 14px */
+.ov-shell .pos-sidenav .caption { font-size: 14px !important; }

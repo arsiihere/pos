@@ -4,7 +4,7 @@ import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
 import type { OwnerBranchesView } from '@pos/domain';
 import type { OwnerResult } from './api';
-import { addDays, delta, moneyShort, type Delta } from './format';
+import { addDays, clock, dateLabel, delta, moneyShort, type Delta } from './format';
 import { Amt, DeltaChip, Ltr, Rs } from './parts';
 import { useRead } from './useRead';
 
@@ -55,6 +55,7 @@ export function AllBranches({
           {t('owner_view.range.yesterday')}
         </button>
       </div>
+      {view !== null && state.status === 'ok' && <DateLine view={view} today={date === null} at={state.at} stale={state.stale} />}
       <main className="ov-page">
         {state.status === 'loading' && <p className="ov-loading">{t('owner_view.loading')}</p>}
         {state.status === 'error' && (
@@ -66,20 +67,36 @@ export function AllBranches({
             </button>
           </section>
         )}
-        {view !== null && <Body view={view} branchName={branchName} onOpen={onOpen} stale={state.status === 'ok' && state.stale} />}
+        {view !== null && <Body view={view} today={date === null} branchName={branchName} onOpen={onOpen} stale={state.status === 'ok' && state.stale} />}
       </main>
     </div>
   );
 }
 
-function Body({ view, branchName, onOpen, stale }: { view: OwnerBranchesView; branchName: (id: string) => string; onOpen: (id: string) => void; stale: boolean }) {
+/** QA1 MINOR: the date the cards show ("Fri 11 Dec · today") and when they were read. A card carries no time of its
+ * own (§6.3), so "as of" is the last good read, in the cards' own zone (A3: never the runtime zone; none → no time). */
+function DateLine({ view, today, at, stale }: { view: OwnerBranchesView; today: boolean; at: number; stale: boolean }) {
+  const offset = view.cards.find((c) => c.utc_offset_ms !== null)?.utc_offset_ms ?? null;
+  const d = dateLabel(view.business_date);
+  return (
+    <div className={`ov-fresh ov-fresh--${stale ? 'stale' : 'closed'}`}>
+      <span className="ov-pill" data-all-date>
+        {today ? fill(t('owner_view.all.date_today'), { d }) : d}
+      </span>
+      {offset !== null && <span data-as-of>{fill(t('owner_view.as_of'), { t: clock(at, offset) })}</span>}
+    </div>
+  );
+}
+
+/** `today` (Q07-33): a past date's line has no "so far" and no live count. */
+function Body({ view, today, branchName, onOpen, stale }: { view: OwnerBranchesView; today: boolean; branchName: (id: string) => string; onOpen: (id: string) => void; stale: boolean }) {
   const n = view.cards.length;
   const notLive = view.cards.filter((c) => c.not_live !== null).length;
   const eye = view.total.rules_n === 0 ? t('owner_view.line.eye_0') : view.total.rules_n === 1 ? t('owner_view.line.eye_1') : fill(t('owner_view.line.eye_n'), { n: String(view.total.rules_n) });
   return (
     <div className={stale ? 'is-stale' : undefined}>
       <p className="ov-line" data-one-line>
-        {fill(t('owner_view.all.line'), {
+        {fill(t(today ? 'owner_view.all.line' : 'owner_view.all.line_past'), {
           n: String(n),
           rs: moneyShort(view.total.sales_minor),
           eye,

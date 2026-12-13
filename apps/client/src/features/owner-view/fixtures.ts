@@ -187,7 +187,7 @@ export const LEAKS: OwnerLeaksView = {
   cash: {
     shifts: [
       { shift_id: 'SH1', staff_id: 'S1', opened_at: at(9, 0), closed_at: at(13, 5), expected_minor: 6_482_000, counted_minor: 6_242_000, variance_minor: -240_000, state: 'waiting', reason_code: 'unknown', not_received_minor: 0 },
-      { shift_id: 'SH2', staff_id: 'S2', opened_at: at(9, 0), closed_at: at(12, 0), expected_minor: 1_830_000, counted_minor: 1_830_000, variance_minor: 0, state: 'signed_off', reason_code: null, not_received_minor: 0 },
+      { shift_id: 'SH2', staff_id: 'S2', opened_at: at(9, 0), closed_at: at(12, 0), expected_minor: 1_830_000, counted_minor: 1_830_000, variance_minor: 0, state: 'approved', reason_code: null, not_received_minor: 0 },
       { shift_id: 'SH3', staff_id: 'S4', opened_at: at(13, 5), closed_at: null, expected_minor: null, counted_minor: null, variance_minor: null, state: null, reason_code: null, not_received_minor: 0 },
     ],
   },
@@ -240,13 +240,21 @@ export const BRANCHES: OwnerBranchesView = {
 };
 
 /** An OwnerApi answering from fixtures; each read can be replaced, and every call is recorded. */
+/** The Home read of a listed session: today's figures, under that session's own date, number and state. */
+function homeReadOf(id: string | null): OwnerHomeRead {
+  const row = DAYS.find((d) => d.business_day_id === id);
+  if (row === undefined || row.business_day_id === HOME.sessions[0]!.business_day_id) return HOME_READ;
+  const session = { ...HOME.sessions[0]!, business_day_id: row.business_day_id, business_date: row.business_date, closed: row.closed, z_no: row.z_no };
+  return { building: false, home: { ...HOME, open: !row.closed, sessions: [session], dates: [row.business_date] } };
+}
+
 export function fixtureApi(over: Partial<OwnerApi> = {}, where: 'hub' | 'cloud' = 'cloud') {
   const calls: string[] = [];
   const answer = <T,>(data: T): Promise<OwnerResult<T>> => Promise.resolve({ ok: true, data });
   const api: OwnerApi = {
     where,
     days: () => (calls.push('days'), answer(DAYS)),
-    home: (id) => (calls.push(`home:${id ?? ''}`), answer(HOME_READ)),
+    home: (id) => (calls.push(`home:${id ?? ''}`), answer(homeReadOf(id))),
     sales: (from, to) => (calls.push(`sales:${from}..${to}`), answer({ building: false as const, view: SALES })),
     leaks: (from, to) => (calls.push(`leaks:${from}..${to}`), answer({ building: false as const, view: LEAKS })),
     ...over,

@@ -5,12 +5,13 @@ import { t } from '../../i18n';
 import { fill } from '../../i18n/en';
 import { dt } from '../desk/i18n';
 import type { OwnerApi } from './api';
-import { clock, money, times, weekdayName } from './format';
+import { clock, datesBetween, dayMonth, localDate, times, weekdayName } from './format';
 import { KIND_ICON, kindLabel, reasonLabel, staffName } from './labels';
 import type { OwnerFocus, OwnerRange } from './OwnerView';
-import { Amt, BuildingCard, Card, DeltaChip, Ltr, Missing, NoDataCard, Rs, Tile, Tx } from './parts';
+import { Amt, BuildingCard, Card, DeltaChip, Ltr, Missing, NoDataCard, Rs, Tile, Tx, useLanding } from './parts';
 import { RangeChips } from './RangeChips';
-import { useRead } from './useRead';
+import { spanLabel, type RangeHead } from './rangeLabel';
+import { useHead, useRead } from './useRead';
 
 // 07 v0.9.3 §3.4, §3.5, §8 Leakage tab; frames CF-Leakage*: the total (with its help: void value is not on the day
 // report), one row per kind in a fixed order (kinds with nothing sit last, "None today"), each opening its detail:
@@ -29,6 +30,7 @@ export function Leakage({
   onRange,
   focus,
   onFocus,
+  onHead,
 }: {
   api: OwnerApi;
   range: OwnerRange;
@@ -36,9 +38,17 @@ export function Leakage({
   onRange: (r: OwnerRange) => void;
   focus: OwnerFocus | null;
   onFocus: (f: OwnerFocus | null) => void;
+  onHead?: (head: RangeHead | null) => void;
 }) {
   const [state, retry] = useRead(`${range.from}..${range.to}`, () => api.leaks(range.from, range.to));
+  useHead(state, onHead);
   const open = isLeakKind(focus?.kind) ? focus!.kind : null;
+  // Q07-11: leaving a drill re-reads the list at once
+  const wasOpen = useRef(open);
+  useEffect(() => {
+    if (wasOpen.current !== null && open === null) retry();
+    wasOpen.current = open;
+  }, [open, retry]);
   return (
     <div className="ov-leakage">
       {open === null && <RangeChips range={range} today={today} onRange={onRange} refused={state.status === 'error' && state.error.kind === 'range'} />}
@@ -57,16 +67,41 @@ export function Leakage({
       {state.status === 'ok' &&
         !state.data.building &&
         (open !== null ? (
-          <KindDetail view={state.data.view} kind={open} focus={focus!} stale={state.stale} onBack={() => onFocus(null)} />
+          <KindDetail view={state.data.view} vs={vsLabel(state.data.view, range)} kind={open} span={spanLabel(range)} dated={range.from !== range.to} focus={focus!} stale={state.stale} onBack={() => onFocus(null)} />
         ) : (
-          <LeakList view={state.data.view} stale={state.stale} focus={focus} onOpen={(kind) => onFocus({ kind, ref: null, older: false })} />
+          <LeakList view={state.data.view} vs={vsLabel(state.data.view, range)} isToday={range.from === today && range.to === today} dated={range.from !== range.to} stale={state.stale} focus={focus} onOpen={(kind) => onFocus({ kind, ref: null, older: false })} />
         ))}
     </div>
   );
 }
 
-function LeakList({ view, stale, focus, onOpen }: { view: OwnerLeaksView; stale: boolean; focus: OwnerFocus | null; onOpen: (k: OwnerLeakKind) => void }) {
-  const wd = weekdayName(view.baselines[0]?.weekday ?? 0);
+/** Q07-21: one date → "vs a usual whole Friday"; several → "vs usual for these 7 days" (G-10: the usual sums each
+ * date's whole-day mean, so it is the range's usual, never one weekday's). */
+function vsLabel(view: OwnerLeaksView, range: OwnerRange): string {
+  const n = datesBetween(range.from, range.to);
+  if (n > 1) return fill(t('owner_view.vs_range'), { n: String(n) });
+  return fill(t('owner_view.vs_day'), { wd: weekdayName(view.baselines[0]?.weekday ?? 0) });
+}
+
+function LeakList({
+  view,
+  vs,
+  isToday,
+  dated,
+  stale,
+  focus,
+  onOpen,
+}: {
+  view: OwnerLeaksView;
+  /** What the usual is (Q07-21). */
+  vs: string;
+  /** QA1 MINOR: "None today" only when the range is today; "None" for any other range. */
+  isToday: boolean;
+  dated: boolean;
+  stale: boolean;
+  focus: OwnerFocus | null;
+  onOpen: (k: OwnerLeakKind) => void;
+}) {
   const x = view.total_minor === null ? null : times(view.total_minor, view.total_usual_minor);
   const kinds = view.kinds;
   const shown = kinds === null ? [] : [...kinds.filter((k) => k.value_minor !== 0 || k.count !== 0), ...kinds.filter((k) => k.value_minor === 0 && k.count === 0)];
@@ -82,11 +117,16 @@ function LeakList({ view, stale, focus, onOpen }: { view: OwnerLeaksView; stale:
         <div className="ov-hero__cmp">
           {x !== null ? (
             <>
-              <DeltaChip d={{ dir: Number(x) > 1 ? 'up' : Number(x) < 1 ? 'down' : 'same', p: 0 }}>{fill(t('owner_view.delta.times'), { x })}</DeltaChip>
+              <DeltaChip lowerIsGood d={{ dir: Number(x) > 1 ? 'up' : Number(x) < 1 ? 'down' : 'same', p: 0 }}>{fill(t('owner_view.delta.times'), { x })}</DeltaChip>
               <span>
-                {fill(t('owner_view.vs_day'), { wd })} · <Rs minor={view.total_usual_minor!} />
+                {vs} · <Rs minor={view.total_usual_minor!} />
               </span>
             </>
+          ) : view.total_usual_minor === 0 ? (
+            // Q07-41: a usual of Rs 0 is a usual (no × to show against it)
+            <span data-usual-zero>
+              {vs} · <Rs minor={0} />
+            </span>
           ) : (
             <span>{t('owner_view.no_history')}</span>
           )}
@@ -107,7 +147,7 @@ function LeakList({ view, stale, focus, onOpen }: { view: OwnerLeaksView; stale:
                 return (
                   <li key={k.kind} className="ov-kind is-zero" data-kind={k.kind}>
                     <span>{kindLabel(k.kind)}</span>
-                    <span>{t('owner_view.leak.none_today')}</span>
+                    <span>{t(isToday ? 'owner_view.leak.none_today' : 'owner_view.leak.none')}</span>
                   </li>
                 );
               }
@@ -136,9 +176,9 @@ function LeakList({ view, stale, focus, onOpen }: { view: OwnerLeaksView; stale:
         </Card>
       )}
 
-      <CashShifts view={view} hl={focus?.kind === 'cash' ? focus.ref : null} />
+      <CashShifts view={view} hl={focus?.kind === 'cash' ? focus.ref : null} landed={focus?.kind === 'cash' && focus.section === true} dated={dated} />
 
-      <Card name="to-verify" title={dt('mgr.verify')} className={focus?.kind === 'to_verify' ? 'is-hl' : undefined}>
+      <Card name="to-verify" title={dt('mgr.verify')} landed={focus?.kind === 'to_verify' && focus.section === true}>
         {view.to_verify === null ? (
           <Missing reason={t('owner_view.verify_closed')} />
         ) : (
@@ -156,6 +196,10 @@ function LeakList({ view, stale, focus, onOpen }: { view: OwnerLeaksView; stale:
       <Card name="waste" title={t('owner_view.waste_items')}>
         {view.waste === null ? (
           <Missing reason={t('owner_view.missing_old')} />
+        ) : Object.keys(view.waste.by_item).length === 0 && ((view.waste as { unvalued_count?: number }).unvalued_count ?? 0) === 0 ? (
+          <p className="ov-card__p" data-waste-none>
+            {t('owner_view.leak.none')}
+          </p>
         ) : (
           <>
             <ul className="ov-rows">
@@ -215,10 +259,20 @@ function ShiftChip({ s }: { s: OwnerShift }) {
   );
 }
 
-function CashShifts({ view, hl }: { view: OwnerLeaksView; hl: string | null }) {
+/** `dated` (QA1 MINOR): over several dates a shift row says its date (the hub's day of its opening). */
+/** Q07-8: the shift's sign-off state as the API sends it (the day report's `signoff_state`), never derived here.
+ * An unknown state shows as sent. */
+function signoffLabel(state: string): string {
+  if (state === 'pending sign-off') return t('owner_view.signoff_wait');
+  if (state === 'approved') return t('owner_view.signed_off');
+  if (state === 'disputed') return t('owner_view.signoff_disputed');
+  return state;
+}
+
+function CashShifts({ view, hl, landed = false, dated = false }: { view: OwnerLeaksView; hl: string | null; landed?: boolean; dated?: boolean }) {
   const ref = useScrollTo(hl);
   return (
-    <Card name="cash" title={t('owner_view.cash_shifts')} aside={dt('shift.diff')}>
+    <Card name="cash" title={t('owner_view.cash_shifts')} aside={dt('shift.diff')} landed={landed}>
       {view.cash === null ? (
         <Missing reason={t('owner_view.missing_old')} />
       ) : (
@@ -234,9 +288,22 @@ function CashShifts({ view, hl }: { view: OwnerLeaksView; hl: string | null }) {
                   <ShiftChip s={s} />
                 </div>
                 <p className="ov-card__p">
+                  {dated && s.opened_at !== null && (
+                    <>
+                      <Ltr>
+                        <span data-shift-date>{dayMonth(localDate(s.opened_at, view.utc_offset_ms))}</span>
+                      </Ltr>
+                      {' · '}
+                    </>
+                  )}
                   {shiftLine(view, s)}
                   {s.reason_code !== null && <> · {reasonLabel(view.names, 'cash', s.reason_code)}</>}
-                  {s.closed_at !== null && s.state !== null && <> · {t(s.state === 'signed_off' ? 'owner_view.signed_off' : 'owner_view.signoff_wait')}</>}
+                  {s.state !== null && (
+                    <>
+                      {' · '}
+                      <span data-signoff>{signoffLabel(s.state)}</span>
+                    </>
+                  )}
                   {s.not_received_minor > 0 && (
                     <>
                       {' · '}
@@ -269,9 +336,19 @@ function median(values: number[]): number | null {
   return v.length % 2 === 1 ? v[mid]! : Math.round((v[mid - 1]! + v[mid]!) / 2);
 }
 
-function People({ view, title, rows }: { view: OwnerLeaksView; title: string; rows: Record<string, number> }) {
+/** The kinds a manager approves: their value with no approver is a "No approver" row (QA1 MINOR). */
+const APPROVED: ReadonlySet<OwnerLeakKind> = new Set(['discount', 'comp', 'reopen', 'return', 'void', 'unpaid_handover']);
+
+/** Attributed value (all but "Other") that no named approver holds; compose leaves a null approver out of `by_approver`. */
+function noApproverMinor(k: OwnerLeakKindView): number {
+  if (!APPROVED.has(k.kind)) return 0;
+  const named = Object.values(k.by_approver).reduce((a, b) => a + b, 0);
+  return Math.max(0, k.value_minor - k.unattributed_minor - named);
+}
+
+function People({ view, title, rows, none = 0 }: { view: OwnerLeaksView; title: string; rows: Record<string, number>; none?: number }) {
   const list = Object.entries(rows).sort((a, b) => staffName(view.names, a[0]).localeCompare(staffName(view.names, b[0])));
-  if (list.length === 0) return null;
+  if (list.length === 0 && none === 0) return null;
   const med = median(list.map(([, v]) => v));
   return (
     <div className="ov-people">
@@ -283,21 +360,54 @@ function People({ view, title, rows }: { view: OwnerLeaksView; title: string; ro
             <Amt minor={v} />
           </li>
         ))}
+        {none > 0 && (
+          <li className="ov-row" data-no-approver>
+            <span>{t('owner_view.no_ok')}</span>
+            <Amt minor={none} />
+          </li>
+        )}
+        {/* QA1 MINOR: "The line is the team median" — a ruled row, after the names (never a rank) */}
+        {med !== null && list.length > 1 && (
+          <li className="ov-row ov-row--median" data-median>
+            <span>
+              <Tx k="owner_view.median" v={{ rs: <Rs minor={med} /> }} />
+            </span>
+          </li>
+        )}
       </ul>
-      {med !== null && list.length > 1 && <p className="ov-card__p">{fill(t('owner_view.median'), { rs: money(med) })}</p>}
     </div>
   );
 }
 
-function KindDetail({ view, kind, focus, stale, onBack }: { view: OwnerLeaksView; kind: OwnerLeakKind; focus: OwnerFocus; stale: boolean; onBack: () => void }) {
+function KindDetail({
+  view,
+  vs,
+  kind,
+  span,
+  dated,
+  focus,
+  stale,
+  onBack,
+}: {
+  view: OwnerLeaksView;
+  vs: string;
+  kind: OwnerLeakKind;
+  /** Q07-6: the dates shown, named in the header ("Thu 10 Dec", "5 Dec – 11 Dec"). */
+  span: string;
+  dated: boolean;
+  focus: OwnerFocus;
+  stale: boolean;
+  onBack: () => void;
+}) {
   const k: OwnerLeakKindView | undefined = view.kinds?.find((x) => x.kind === kind);
-  const wd = weekdayName(view.baselines[0]?.weekday ?? 0);
   const hl = focus.ref;
   const found = hl !== null && k !== undefined && k.evidence.some((e) => e.ref === hl);
   // A2: a marked row that the newest 50 don't hold (ref null on E6, or a ref not in the list)
   const older = focus.older || (hl !== null && !found && kind !== 'not_received');
   const landed = hl !== null || focus.older;
   const markRef = useScrollTo(found ? hl : null);
+  const section = focus.section === true && focus.kind === kind;
+  const sectionRef = useLanding<HTMLElement>(section);
   const reasons = k === undefined ? [] : Object.entries(k.by_reason).sort((a, b) => b[1] - a[1]);
   return (
     <div className={stale ? 'is-stale' : undefined} data-detail={kind}>
@@ -311,9 +421,12 @@ function KindDetail({ view, kind, focus, stale, onBack }: { view: OwnerLeaksView
         </Card>
       ) : (
         <>
-          <section className="ov-hero ov-hero--leak" data-card="kind">
+          <section ref={sectionRef} className={`ov-hero ov-hero--leak${section ? ' is-hl' : ''}`} data-card="kind" data-landed-section={section ? '' : undefined}>
             <header className="ov-hero__h">
               <span>{kindLabel(kind)}</span>
+              <span className="ov-pill" data-span>
+                <Ltr>{span}</Ltr>
+              </span>
             </header>
             <p className="ov-hero__v">
               <Rs minor={k.value_minor} />
@@ -323,14 +436,18 @@ function KindDetail({ view, kind, focus, stale, onBack }: { view: OwnerLeaksView
               {k.usual_minor !== null ? (
                 <>
                   {' · '}
-                  {fill(t('owner_view.vs_day'), { wd })} <Rs minor={k.usual_minor} />
+                  {vs} <Rs minor={k.usual_minor} />
                 </>
               ) : (
                 <> · {t('owner_view.no_history')}</>
               )}
               {kind === 'void' && (k.after_print_count ?? 0) > 0 && <> · {fill(t('owner_view.k.after_print_n'), { n: String(k.after_print_count) })}</>}
             </p>
-            {kind === 'void' && <p className="ov-hero__s">{t('owner_view.void_help')}</p>}
+            {kind === 'void' && (
+              <p className="ov-hero__s" data-void-help>
+                {t('owner_view.void_help')}
+              </p>
+            )}
           </section>
           {landed && (
             <p className="ov-landed" role="status" data-landed>
@@ -343,13 +460,13 @@ function KindDetail({ view, kind, focus, stale, onBack }: { view: OwnerLeaksView
             </p>
           )}
 
-          {kind === 'not_received' && <CashShifts view={{ ...view, cash: view.cash === null ? null : { shifts: view.cash.shifts.filter((s) => s.not_received_minor > 0) } }} hl={hl} />}
+          {kind === 'not_received' && <CashShifts view={{ ...view, cash: view.cash === null ? null : { shifts: view.cash.shifts.filter((s) => s.not_received_minor > 0) } }} hl={hl} dated={dated} />}
 
-          {(Object.keys(k.by_requester).length > 0 || Object.keys(k.by_approver).length > 0) && (
+          {(Object.keys(k.by_requester).length > 0 || Object.keys(k.by_approver).length > 0 || noApproverMinor(k) > 0) && (
             <Card name="people">
               <p className="ov-card__p">{t('owner_view.name_order')}</p>
               <People view={view} title={dt('trail.col.asked')} rows={k.by_requester} />
-              <People view={view} title={dt('trail.col.ok')} rows={k.by_approver} />
+              <People view={view} title={dt('trail.col.ok')} rows={k.by_approver} none={noApproverMinor(k)} />
             </Card>
           )}
 
