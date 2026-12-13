@@ -176,7 +176,10 @@ function BranchCard({ card, name, onOpen }: { card: OwnerBranchCard; name: strin
         </span>
       )}
       {card.business_day_id === null ? (
-        <span className="ov-card__p">{t('owner_view.all.no_day')}</span>
+        // Q07-19 (v0.9.6 §20): a hub that never pushed is "Not synced yet"; a synced branch has no day on this date
+        <span className="ov-card__p" data-no-day={card.synced ? 'date' : 'not-synced'}>
+          {t(card.synced ? 'owner_view.all.no_day' : 'owner_view.not_synced')}
+        </span>
       ) : (
         <>
           <span className="ov-bcard__v">{card.sales_minor === null ? '—' : <Rs minor={card.sales_minor} />}</span>

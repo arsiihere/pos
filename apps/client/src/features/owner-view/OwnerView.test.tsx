@@ -1502,3 +1502,15 @@ describe('[Q-8, v0.9.6 §20] Urdu: the closed-day line\'s date and the status st
     expect(q('[data-fresh="closed"]')?.textContent).toMatch(/⁨\d{1,2} [A-Z][a-z]{2}⁩/);
   });
 });
+
+describe('[Q07-19, v0.9.6 §20] a card whose hub never pushed says "Not synced yet"; one with no session on the date keeps "No day open"', () => {
+  it('synced false → "Not synced yet"; synced true and no session → "No day open on this date"', async () => {
+    const empty = { ...BRANCHES.cards[0]!, business_day_id: null, open: false, sales_minor: null, leak_total_minor: null, rules_n: 0, as_of: null, utc_offset_ms: null };
+    const cards = [{ ...empty, branch_id: 'C', synced: false }, { ...empty, branch_id: 'D', synced: true }];
+    m.render(<AllBranches load={() => Promise.resolve({ ok: true, data: { ...BRANCHES, cards } })} branchName={(id) => id} onOpen={() => {}} />);
+    await flush();
+    expect(q('[data-branch="C"]')?.textContent).toContain('Not synced yet');
+    expect(q('[data-branch="C"]')?.textContent).not.toContain('No day open');
+    expect(q('[data-branch="D"]')?.textContent).toContain('No day open on this date');
+  });
+});
