@@ -304,3 +304,6 @@ native review as the table above. Money, times, names and day-report numbers sta
 | `owner_view.whole_date_note` | Whole date: {list} | پوری تاریخ: {list} |
 | `owner_view.earlier_not_closed` | From an earlier hub · not closed | پچھلے ہب سے · بند نہیں ہوا |
 | `owner_view.line.earlier` | {d} · From an earlier hub · not closed · {rs} | {d} · پچھلے ہب سے · بند نہیں ہوا · {rs} |
+| `owner_view.day_missing` | This day isn’t available | یہ دن دستیاب نہیں |
+| `owner_view.day_missing_body` | It may have been replaced or removed at the branch. Nothing is lost. | ہو سکتا ہے برانچ پر یہ بدل دیا گیا یا ہٹا دیا گیا ہو۔ کچھ ضائع نہیں ہوا۔ |
+| `owner_view.day_missing_open` | Open the newest day | تازہ ترین دن کھولیں |

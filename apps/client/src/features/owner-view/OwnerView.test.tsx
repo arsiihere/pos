@@ -1342,3 +1342,23 @@ describe('[Q07-58, v0.9.6 §20] a row jump scrolls the content area only; the sh
     expect(box.scrollTop).toBe(420);
   });
 });
+
+describe('[Q07-59, v0.9.6 §20] a picked day that no longer exists: "This day isn\'t available" + the newest day', () => {
+  it('404 BUSINESS_DAY_NOT_FOUND on day=BD-GONE: a state (no network text, no Try again); its link opens the newest day', async () => {
+    const reads: string[] = [];
+    window.location.hash = '#/?day=BD-GONE';
+    const { api } = fixtureApi({
+      home: (id) => (reads.push(id ?? ''), Promise.resolve(id === 'BD-GONE' ? ({ ok: false, error: { kind: 'not_found' } } as const) : { ok: true, data: HOME_READ })),
+    });
+    await show(api);
+    const card = q('[data-state="day-missing"]');
+    expect(card?.textContent).toContain('This day isn’t available');
+    expect(m.text()).not.toContain('couldn’t reach');
+    expect(m.text()).not.toContain('Try again');
+    m.click(card!.querySelector('[data-newest]'));
+    await flush();
+    expect(window.location.hash).not.toContain('BD-GONE');
+    expect(reads.at(-1)).toBe('');
+    expect(q('[data-sales]')?.textContent).toContain('Rs 207,640');
+  });
+});

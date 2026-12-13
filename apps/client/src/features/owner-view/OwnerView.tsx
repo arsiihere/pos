@@ -159,6 +159,12 @@ export function OwnerView({
       ? rangeFor(range.preset, today, yesterday)
       : range ?? (shownDate === null ? null : { preset: shownDate === today ? 'today' : 'custom', from: shownDate, to: shownDate });
 
+  function openNewest() {
+    setMark(null);
+    go({ day: null, range: null, kind: null });
+    setHome({ status: 'loading' });
+  }
+
   function pickDay(id: string) {
     setPicker(false);
     setMark(null);
@@ -254,6 +260,7 @@ export function OwnerView({
             onOpenDay={pickDay}
             onTab={setTab}
             onRetry={() => void readHome(dayId)}
+            onNewest={openNewest}
           />
         )}
         {tab === 'sales' && effectiveRange !== null && today !== null && (
@@ -279,10 +286,23 @@ function HomeTab(props: {
   onOpenDay: (id: string) => void;
   onTab: (tab: OwnerTab) => void;
   onRetry: () => void;
+  onNewest: () => void;
 }) {
   const { home } = props;
   if (home.status === 'loading') return <p className="ov-loading">{t('owner_view.loading')}</p>;
   if (home.status === 'error' && home.error.kind === 'no_data') return <NoDataCard />;
+  // Q07-59 (v0.9.6 §20): 404 BUSINESS_DAY_NOT_FOUND for a picked day is a state, with the way to the newest day
+  if (home.status === 'error' && home.error.kind === 'not_found') {
+    return (
+      <section className="ov-card" role="status" data-state="day-missing">
+        <h2>{t('owner_view.day_missing')}</h2>
+        <p>{t('owner_view.day_missing_body')}</p>
+        <button type="button" className="pos-btn pos-btn--primary" data-newest onClick={props.onNewest}>
+          {t('owner_view.day_missing_open')}
+        </button>
+      </section>
+    );
+  }
   if (home.status === 'error') {
     const body =
       home.error.kind === 'forbidden'
