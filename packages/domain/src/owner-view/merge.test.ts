@@ -16,8 +16,9 @@ function twoSessions(): [OwnerDay, OwnerDay] {
   d2.sums.money.by_mode = [{ mode_name: 'Card · HBL', net_minor: 15_000 }];
   d1.sums.money.takings = [{ staff_id: 'ST_A', net_minor: 30_000 }];
   d2.sums.money.takings = [{ staff_id: 'ST_A', net_minor: 10_000 }, { staff_id: 'ST_B', net_minor: 5_000 }];
-  d1.sums.money.taxes = [{ class: 'TC_FOOD', label: 'GST 16%', tax_minor: 4_000 }];
-  d2.sums.money.taxes = [{ class: 'TC_FOOD', label: 'GST 16%', tax_minor: 2_000 }];
+  // Q07-40: report lines 1:1; the same class on cash (16 %) and digital (5 %) are two lines
+  d1.sums.money.taxes = [{ payment_class: 'cash' as const, tax_code: 'GST', tax_profile_id: 'TC_FOOD', rate_bp: 1_600, label: 'GST 16%', tax_minor: 4_000 }, { payment_class: 'digital', tax_code: 'GST', tax_profile_id: 'TC_FOOD', rate_bp: 500, label: 'GST 16%', tax_minor: 500 }];
+  d2.sums.money.taxes = [{ payment_class: 'cash' as const, tax_code: 'GST', tax_profile_id: 'TC_FOOD', rate_bp: 1_600, label: 'GST 16%', tax_minor: 2_000 }, { payment_class: 'cash', tax_code: 'GST', tax_profile_id: 'TC_RED', rate_bp: 500, label: 'Reduced 5%', tax_minor: 300 }];
   d1.sums.money.h_over = sb(0, 0);
   d1.sums.items = [
     { item_id: 'IT_1', line_kind: 'item', category_id: 'C1', units: 2, sales_minor: 20_000, cost_minor: 8_000, uncosted_units: 0 },
@@ -59,7 +60,12 @@ describe('[07 T6] mergeOwnerDays', () => {
     expect(m.money!.by_mode).toEqual(expect.arrayContaining([{ mode_name: 'Cash', net_minor: 20_000 }, { mode_name: 'Card · HBL', net_minor: 25_000 }]));
     expect(m.money!.by_mode).toHaveLength(2);
     expect(m.money!.takings).toEqual(expect.arrayContaining([{ staff_id: 'ST_A', net_minor: 40_000 }, { staff_id: 'ST_B', net_minor: 5_000 }]));
-    expect(m.money!.taxes).toEqual([{ class: 'TC_FOOD', label: 'GST 16%', tax_minor: 6_000 }]);
+    // Q07-40: lines with the same (payment class, tax code, profile, rate) sum; every other line stays apart (first seen, newest doc first)
+    expect(m.money!.taxes).toEqual([
+      { payment_class: 'cash' as const, tax_code: 'GST', tax_profile_id: 'TC_FOOD', rate_bp: 1_600, label: 'GST 16%', tax_minor: 6_000 },
+      { payment_class: 'cash', tax_code: 'GST', tax_profile_id: 'TC_RED', rate_bp: 500, label: 'Reduced 5%', tax_minor: 300 },
+      { payment_class: 'digital', tax_code: 'GST', tax_profile_id: 'TC_FOOD', rate_bp: 500, label: 'GST 16%', tax_minor: 500 },
+    ]);
     expect(m.money!.by_date).toEqual([{ business_date: DATE, sales_minor: 45_000, bills: m.money!.bills }]);
     // G-5: summed by Food cost's key (line_kind + item_id | deal_id)
     expect(m.items).toHaveLength(4);

@@ -96,6 +96,16 @@ describe('[07 §5.3] OwnerDaySchemaV1', () => {
     for (const bad of [-1, 1.5, '2']) expect(parse(w(bad)).success, String(bad)).toBe(false);
   });
 
+  it('[Q07-40] money.taxes rows are the report lines: payment_class, tax_code, tax_profile_id, rate_bp, label, tax_minor', () => {
+    const doc = ownerDayFixture();
+    const t = (rows: unknown) => ({ ...doc, sums: { ...doc.sums, money: { ...doc.sums.money, taxes: rows } } });
+    const line = { payment_class: 'digital', tax_code: 'GST', tax_profile_id: 'TC_FOOD', rate_bp: 500, label: 'GST 16%', tax_minor: 16_150 };
+    expect(parse(t([line])).success).toBe(true);
+    expect(parse(t([{ class: 'TC_FOOD', label: 'GST 16%', tax_minor: 1 }])).success).toBe(false); // the v0.9.3 row
+    expect(parse(t([{ ...line, payment_class: 'card' }])).success).toBe(false);
+    expect(parse(t([{ ...line, rate_bp: 5.5 }])).success).toBe(false);
+  });
+
   it('[Q07-1, Q07-9] sums.items_meta is optional: coverage_bp 0..10 000, revenue and open units whole and not negative', () => {
     const doc = ownerDayFixture();
     const m = (v: unknown) => ({ ...doc, sums: { ...doc.sums, items_meta: v } });

@@ -136,15 +136,9 @@ export function weekdayOf(business_date: string): number {
 }
 
 /** §3.2: tax by class from the report's tax rows (one row per tax code and label, summed over profiles and classes). */
+/** Q07-40: the report's tax lines 1:1, in its order (payment class, tax code, profile, rate, label). */
 function taxesOf(report: ReportDocInput): OwnerDay['sums']['money']['taxes'] {
-  const by = new Map<string, { class: string; label: string; tax_minor: number }>();
-  for (const t of report.sales.taxes) {
-    const k = `${t.tax_code}\u0000${t.label}`;
-    const row = by.get(k) ?? { class: t.tax_code, label: t.label, tax_minor: 0 };
-    row.tax_minor += t.tax_minor;
-    by.set(k, row);
-  }
-  return [...by.values()];
+  return report.sales.taxes.map(({ payment_class, tax_code, tax_profile_id, rate_bp, label, tax_minor }) => ({ payment_class, tax_code, tax_profile_id, rate_bp, label, tax_minor }));
 }
 
 const HOUR = 3_600_000;

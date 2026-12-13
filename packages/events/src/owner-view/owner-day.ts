@@ -108,7 +108,8 @@ export const OwnerDaySchemaV1 = obj({
       unrefunded_credits_minor: Int,
       bills: Count,
       bills_average_minor: Int,
-      taxes: z.array(obj({ class: z.string(), label: z.string(), tax_minor: Int })),
+      // Q07-40: the day report's tax lines 1:1 (05 ReportDocInput.sales.taxes), never merged by label
+      taxes: z.array(obj({ payment_class: z.enum(['cash', 'digital']), tax_code: z.string(), tax_profile_id: z.string(), rate_bp: Count, label: z.string(), tax_minor: Int })),
       hours: z.array(SalesBills).max(OWNER_HOURS_MAX),
       h_over: SalesBills,
       order_type: obj({ dine_in: SalesBills, takeaway: SalesBills, parking: SalesBills }),

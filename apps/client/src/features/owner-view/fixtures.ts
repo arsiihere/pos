@@ -65,9 +65,10 @@ const MONEY = {
   bills_average_minor: 150_464,
   average_across_days: false,
   taxes: [
-    { class: 'std', label: 'Standard · 16%', tax_minor: 1_893_000 },
-    { class: 'card', label: 'Card rate · 5%', tax_minor: 394_000 },
-    { class: 'drinks', label: 'Drinks · 16%', tax_minor: 274_000 },
+    // Q07-40: the report's lines 1:1 (lane D shows each line's payment class and rate)
+    { payment_class: 'cash' as const, tax_code: 'GST', tax_profile_id: 'TC_STD', rate_bp: 1_600, label: 'Standard · 16%', tax_minor: 1_893_000 },
+    { payment_class: 'digital' as const, tax_code: 'GST', tax_profile_id: 'TC_STD', rate_bp: 500, label: 'Standard · 16%', tax_minor: 394_000 },
+    { payment_class: 'cash' as const, tax_code: 'GST', tax_profile_id: 'TC_DRINKS', rate_bp: 1_600, label: 'Drinks · 16%', tax_minor: 274_000 },
   ],
   hours: TODAY_HOURS,
   h_over: { sales_minor: 0, bills: 0 },

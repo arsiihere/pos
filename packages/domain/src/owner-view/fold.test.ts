@@ -101,3 +101,17 @@ describe('[Q07-1, Q07-9] items_meta', () => {
     expect('items_meta' in foldOwnerDay(inputs([])).sums).toBe(false);
   });
 });
+
+describe('[Q07-40] money.taxes = the report\'s tax lines 1:1', () => {
+  it('one row per report line, in its order, with payment class, tax code, profile, rate and label; never merged by label', () => {
+    const lines = [
+      { tax_code: 'GST', label: 'GST 16%', tax_profile_id: 'TC_FOOD', payment_class: 'cash' as const, rate_bp: 1_600, tax_minor: 175_360 },
+      { tax_code: 'GST', label: 'GST 16%', tax_profile_id: 'TC_FOOD', payment_class: 'digital' as const, rate_bp: 500, tax_minor: 16_150 },
+      { tax_code: 'GST', label: 'Reduced 5%', tax_profile_id: 'TC_RED', payment_class: 'cash' as const, rate_bp: 500, tax_minor: 2_750 },
+    ];
+    const i = inputs([]);
+    const doc = foldOwnerDay({ ...i, report: { ...i.report, sales: { ...i.report.sales, taxes: lines } } as ReportDocInput });
+    expect(doc.sums.money.taxes).toEqual(lines.map(({ payment_class, tax_code, tax_profile_id, rate_bp, label, tax_minor }) => ({ payment_class, tax_code, tax_profile_id, rate_bp, label, tax_minor })));
+    expect(doc.sums.money.sale_tax_minor).toBe(175_360 + 16_150 + 2_750);
+  });
+});

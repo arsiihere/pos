@@ -94,7 +94,7 @@ function SalesBody({ view, stale, range, branchName }: { view: OwnerSalesView; s
           <Card name="tax" title={t('owner_view.tax')} aside={t('owner_view.tax_note')}>
             <ul className="ov-rows">
               {m.taxes.map((x) => (
-                <li key={x.class} className="ov-row">
+                <li key={`${x.payment_class}|${x.tax_code}|${x.tax_profile_id}|${x.rate_bp}`} className="ov-row">
                   <Ltr>{x.label}</Ltr>
                   <Rs minor={x.tax_minor} />
                 </li>

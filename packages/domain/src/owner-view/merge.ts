@@ -10,6 +10,7 @@ import {
   type OwnerLeakKind,
   type OwnerNames,
   type OwnerSalesBills,
+  type OwnerTaxLine,
   type OwnerVoidLeak,
 } from './types.js';
 
@@ -54,6 +55,20 @@ function sumBy<T extends Record<string, unknown>>(lists: readonly (readonly T[])
   return [...byKey.values()];
 }
 
+/** Q07-40: lines with the same (payment class, tax code, profile, rate) sum, first-seen order and label; never by label. */
+function mergeTaxes(lists: ReadonlyArray<readonly OwnerTaxLine[]>): OwnerTaxLine[] {
+  const by = new Map<string, OwnerTaxLine>();
+  for (const list of lists) {
+    for (const t of list) {
+      const k = `${t.payment_class}\u0000${t.tax_code}\u0000${t.tax_profile_id}\u0000${t.rate_bp}`;
+      const cur = by.get(k);
+      if (cur === undefined) by.set(k, { ...t });
+      else cur.tax_minor += t.tax_minor;
+    }
+  }
+  return [...by.values()];
+}
+
 function mergeMoney(docs: readonly OwnerDayAnyVersion[], dates: readonly string[]): MergedOwnerDays['money'] {
   const ms = section(docs, 'money');
   if (ms === null) return null;
@@ -84,7 +99,7 @@ function mergeMoney(docs: readonly OwnerDayAnyVersion[], dates: readonly string[
     bills,
     bills_average_minor: ms.length === 1 ? ms[0]!.bills_average_minor : averageMinor(sales, bills),
     average_across_days: dates.length > 1,
-    taxes: sumBy(ms.map((m) => m.taxes), 'class', 'tax_minor'),
+    taxes: mergeTaxes(ms.map((m) => m.taxes)),
     hours,
     h_over: ms.reduce((a, m) => sbAdd(a, m.h_over), { sales_minor: 0, bills: 0 }),
     order_type: { dine_in: ot('dine_in'), takeaway: ot('takeaway'), parking: ot('parking') },

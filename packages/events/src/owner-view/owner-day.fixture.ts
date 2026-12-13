@@ -47,7 +47,7 @@ export function ownerDayFixture(): OwnerDay {
         unrefunded_credits_minor: 0,
         bills: 4,
         bills_average_minor: 25_000,
-        taxes: [{ class: 'TC_FOOD', label: 'GST 16%', tax_minor: 12_000 }],
+        taxes: [{ payment_class: 'cash', tax_code: 'GST', tax_profile_id: 'TC_FOOD', rate_bp: 1_600, label: 'GST 16%', tax_minor: 12_000 }], // Q07-40
         hours: [sb(50_000, 2), sb(45_000, 2)],
         h_over: sb(0, 0),
         order_type: { dine_in: sb(70_000, 3), takeaway: sb(25_000, 1), parking: sb(0, 0) },

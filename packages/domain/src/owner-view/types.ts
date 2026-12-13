@@ -56,6 +56,16 @@ export interface OwnerVoidEvidence extends OwnerEvidence {
   after_print?: boolean;
 }
 
+/** Q07-40: one day-report tax line (05 ReportDocInput.sales.taxes), 1:1; a merge sums lines with the same key. */
+export interface OwnerTaxLine {
+  payment_class: 'cash' | 'digital';
+  tax_code: string;
+  tax_profile_id: string;
+  rate_bp: number;
+  label: string;
+  tax_minor: number;
+}
+
 /** Q07-1, Q07-9: see OwnerDay sums.items_meta. */
 export interface OwnerItemsMeta {
   coverage_bp: number;
@@ -115,7 +125,7 @@ export interface OwnerDay {
       unrefunded_credits_minor: number;
       bills: number;
       bills_average_minor: number;
-      taxes: Array<{ class: string; label: string; tax_minor: number }>;
+      taxes: OwnerTaxLine[];
       hours: OwnerSalesBills[];
       h_over: OwnerSalesBills;
       order_type: { dine_in: OwnerSalesBills; takeaway: OwnerSalesBills; parking: OwnerSalesBills };
@@ -190,7 +200,7 @@ export interface MergedOwnerDays {
     bills_average_minor: number;
     /** True when more than one date is merged: the label is "average across days". */
     average_across_days: boolean;
-    taxes: Array<{ class: string; label: string; tax_minor: number }>;
+    taxes: OwnerTaxLine[];
     /** One date: the sessions' clock-hour buckets summed by index (A3). A range: null (per-date bars only). */
     hours: OwnerSalesBills[] | null;
     h_over: OwnerSalesBills;
