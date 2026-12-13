@@ -1,5 +1,5 @@
 import type { OwnerViewHead } from '@pos/domain';
-import { t } from '../../i18n';
+import { language, t } from '../../i18n';
 import { fill } from '../../i18n/en';
 import type { OwnerDayRow } from './api';
 import { addDays, dateLabel, dayMonth } from './format';
@@ -8,13 +8,16 @@ import type { OwnerRange } from './OwnerView';
 // Q07-5, Q07-6 (07 §8): on Sales and Leakage the header names the range shown, never the last picked day. A date
 // with two sessions is read whole (a range read is by date): "Sat 5 Dec · whole date (DR-0336 + DR-0337)".
 
-const drNo = (no: number) => fill(t('billing.report.z_no'), { no: String(no).padStart(4, '0') });
+/** QA1 MINOR (Urdu date LTR): in Urdu a date or number inside a plain-text label sits in an LTR isolate (FSI … PDI). */
+export const iso = (s: string): string => (language() === 'ur' ? `\u2068${s}\u2069` : s);
+
+export const drNo = (no: number) => iso(fill(t('billing.report.z_no'), { no: String(no).padStart(4, '0') }));
 
 /** "Today · 11 Dec", "Yesterday · 10 Dec", "Sat 5 Dec" — one date as the header names it. */
 export function dayName(date: string, today: string | null): string {
-  if (date === today) return `${t('owner_view.session.today')} · ${dayMonth(date)}`;
-  if (today !== null && date === addDays(today, -1)) return `${t('owner_view.session.yesterday')} · ${dayMonth(date)}`;
-  return dateLabel(date);
+  if (date === today) return `${t('owner_view.session.today')} · ${iso(dayMonth(date))}`;
+  if (today !== null && date === addDays(today, -1)) return `${t('owner_view.session.yesterday')} · ${iso(dayMonth(date))}`;
+  return iso(dateLabel(date));
 }
 
 /** The dates a range covers, as a drill or card header names them: "Thu 10 Dec" or "5 Dec – 11 Dec". */
@@ -32,7 +35,7 @@ export function rangeLabel(range: OwnerRange, today: string | null, days: OwnerD
     const twins = (days ?? []).filter((d) => d.business_date === range.from).length;
     return twins > 1 && nos.length > 0 ? fill(t('owner_view.session.whole_date'), { d: base, list: nos.map(drNo).join(' + ') }) : base;
   }
-  const span = `${dayMonth(range.from)} – ${dayMonth(range.to)}`;
+  const span = iso(`${dayMonth(range.from)} – ${dayMonth(range.to)}`);
   return range.preset === '7' || range.preset === '28' ? `${t(`owner_view.range.${range.preset}`)} · ${span}` : span;
 }
 

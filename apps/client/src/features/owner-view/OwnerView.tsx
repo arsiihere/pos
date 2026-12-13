@@ -10,7 +10,7 @@ import { addDays, clock, dateLabel, dayMonth, localDate } from './format';
 import { Home } from './Home';
 import { Leakage } from './Leakage';
 import { BuildingCard, Ltr, NoDataCard } from './parts';
-import { dayName, rangeLabel, type RangeHead } from './rangeLabel';
+import { dayName, drNo, iso, rangeLabel, type RangeHead } from './rangeLabel';
 import { currentRoute, formatPlace, parsePlace, type OwnerPlace } from './ownerHash';
 import { Sales } from './Sales';
 import { SessionPicker } from './SessionPicker';
@@ -311,8 +311,8 @@ function sessionLabel(view: OwnerHomeView | null, days: OwnerDayRow[] | null, da
   if (date === null) return t('owner_view.picker.open');
   if (date === today || (today !== null && date === addDays(today, -1))) return dayName(date, today);
   const twins = days?.filter((d) => d.business_date === date) ?? [];
-  if (twins.length > 1 && s?.z_no !== null && s?.z_no !== undefined) return `${dateLabel(date)} · ${fill(t('billing.report.z_no'), { no: String(s.z_no).padStart(4, '0') })}`;
-  return dateLabel(date);
+  if (twins.length > 1 && s?.z_no !== null && s?.z_no !== undefined) return `${iso(dateLabel(date))} · ${drNo(s.z_no)}`;
+  return iso(dateLabel(date));
 }
 
 /** §8 "Freshness is always visible": Live · 2:31 PM / Closed · 10 Dec · DR-0341 / Not live / as of. */

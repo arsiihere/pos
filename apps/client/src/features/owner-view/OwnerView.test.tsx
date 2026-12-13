@@ -684,3 +684,22 @@ describe('[Q07 MINOR All-branches date chip + as of] the date shown and when it 
     expect(q('[data-all-date]')?.textContent).toBe('Thu 10 Dec');
   });
 });
+
+describe('[Q07 MINOR Urdu date LTR] in Urdu the header chip keeps dates and numbers in LTR isolates', () => {
+  it('Home "آج · ⁨11 Dec⁩"; Sales on a twin date isolates the date and each DR number', async () => {
+    setLanguage('ur');
+    await show(fixtureApi().api);
+    expect(q('[data-session]')?.textContent).toContain('⁨11 Dec⁩');
+    m.click(q('[data-tab="sales"]'));
+    await flush();
+    await act(async () => {
+      window.location.hash = '#/?tab=sales&range=custom&from=2026-12-05&to=2026-12-05';
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+      await Promise.resolve();
+    });
+    await flush();
+    const chip = q('[data-session]')?.textContent ?? '';
+    expect(chip).toContain('⁨Sat 5 Dec⁩');
+    expect(chip).toContain('⁨DR-0336⁩');
+  });
+});
