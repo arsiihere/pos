@@ -356,16 +356,22 @@ function tileLine(name, data) {
 // 07 §7.4 (A1): "Up to date · N min ago" (last_ok_at), each with "· last sent HH:MM" (Q07-31) / "Offline since …" (status_at) / "Key refused" / "Reset required" /
 // "Starting"; set-aside docs add the "N days not accepted" chip, or "may need Reset" when one is STALE (G-8). Anything else → no line.
 const OWNER_SYNC_STATES = ['ok', 'offline', 'unauthorized', 'reset_required'];
+// v0.9.4 §7.4 (Q07-31, owner 2026-12-13): the owner-sync times are 12-hour local, like every owner screen ("7:01 PM")
+function h12(ts) {
+  const d = new Date(ts);
+  const h = d.getHours();
+  return (h % 12 === 0 ? 12 : h % 12) + ':' + String(d.getMinutes()).padStart(2, '0') + ' ' + (h < 12 ? 'AM' : 'PM');
+}
 function ownerSyncLine(data) {
   if (data.status === 'starting') return { num: null, small: t('admin.owner_sync.starting'), chipNode: null };
   if (!OWNER_SYNC_STATES.includes(data.status) || typeof data.status_at !== 'number' || typeof data.set_aside !== 'number' || typeof data.stale_count !== 'number') return NO_LINE;
   if (data.status === 'ok' && typeof data.last_ok_at !== 'number') return NO_LINE;
   const small = data.status === 'ok' ? t('admin.owner_sync.ok', { n: Math.max(0, Math.floor((Date.now() - data.last_ok_at) / 60000)) })
-    : data.status === 'offline' ? t('admin.owner_sync.offline', { t: hhmm(data.status_at) })
+    : data.status === 'offline' ? t('admin.owner_sync.offline', { t: h12(data.status_at) })
     : data.status === 'unauthorized' ? t('admin.owner_sync.unauthorized')
     : t('admin.owner_sync.reset_required');
   // Q07-31: "· last sent HH:MM" whenever the hub has had an ok answer (last_ok_at)
-  const line = typeof data.last_ok_at === 'number' ? small + ' · ' + t('admin.owner_sync.last_sent', { t: hhmm(data.last_ok_at) }) : small;
+  const line = typeof data.last_ok_at === 'number' ? small + ' · ' + t('admin.owner_sync.last_sent', { t: h12(data.last_ok_at) }) : small;
   // G-8: a stale doc (§7.2) says "may need Reset"; other set-aside docs say "N days not accepted"
   const chipNode = data.stale_count > 0 ? chip('warn', 'alert', t('admin.owner_sync.may_need_reset'))
     : data.set_aside > 0 ? chip('warn', 'alert', t('admin.owner_sync.not_accepted', { n: data.set_aside })) : null;

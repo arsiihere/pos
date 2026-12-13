@@ -558,7 +558,8 @@ describe('hub admin page: kitchen screens and printers entries (00 v1.9.2 §8.2,
     expect(page_nav(ok.page)).toEqual([EN['admin.nav_owner_view']]);
     expect(ok.hub.queried.filter((u) => u === '/admin/queries/owner-sync-status')).toHaveLength(1);
     expect(textOf(ok.tile!)).toContain(EN['admin.owner_sync.ok'].replace('{n}', '2'));
-    const time = (ts: number) => { const d = new Date(ts); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+    // v0.9.4 §7.4 (Q07-31, owner 2026-12-13): the tile's times are 12-hour local, like every owner screen ("7:01 PM")
+    const time = (ts: number) => { const d = new Date(ts); const h = d.getHours(); return `${h % 12 === 0 ? 12 : h % 12}:${String(d.getMinutes()).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
     const offline = await status({ status: 'offline', status_at: NOW - 600_000, last_ok_at: NOW - 900_000, set_aside: 0, stale_count: 0, generation: 2 });
     expect(textOf(offline.tile!)).toContain(EN['admin.owner_sync.offline'].replace('{t}', time(NOW - 600_000)));
     // Q07-31: the line also says when the hub last sent (last_ok_at); none yet → no "last sent"
