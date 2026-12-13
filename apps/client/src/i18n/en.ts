@@ -6065,12 +6065,12 @@ const ISOLATED = /^[\u2066-\u2068][\s\S]*\u2069$/;
 /** ⚠️ 05 v1.0.58 QA6 NIT ("1 people left", "1 orders"): an English count of exactly 1 takes the singular noun after
  *  its slot — "{n} people" → "{n} person", "{n} orders" → "{n} order", "{count} shifts are" → "{count} shift is". Urdu
  *  (and any text with Arabic script) is left as it is. */
-const SINGULAR: Readonly<Record<string, string>> = { people: 'person', orders: 'order', items: 'item', bills: 'bill', lines: 'line', payments: 'payment', requests: 'request', shifts: 'shift', tables: 'table', days: 'day', drops: 'drop', entries: 'entry', tokens: 'token', returns: 'return', discounts: 'discount', voids: 'void', notes: 'note', minutes: 'minute', dishes: 'dish', things: 'thing' }; // ⚠️ 01d v1.3.25 DN-16: + dishes; ⚠️ 05 v1.0.73 QA15 NIT: + things
+const SINGULAR: Readonly<Record<string, string>> = { people: 'person', orders: 'order', items: 'item', bills: 'bill', lines: 'line', payments: 'payment', requests: 'request', shifts: 'shift', tables: 'table', days: 'day', drops: 'drop', entries: 'entry', tokens: 'token', returns: 'return', discounts: 'discount', voids: 'void', notes: 'note', minutes: 'minute', dishes: 'dish', things: 'thing', times: 'time' }; // ⚠️ 07 QA1 MINOR: + times ("1 time") // ⚠️ 01d v1.3.25 DN-16: + dishes; ⚠️ 05 v1.0.73 QA15 NIT: + things
 export function singularFor(text: string, ones: readonly string[]): string {
   if (ones.length === 0 || ARABIC_SCRIPT.test(text)) return text;
   let out = text;
   for (const slot of ones)
-    out = out.replace(new RegExp(`\\{${slot}\\}( [A-Za-z]+)?( (people|orders|items|bills|lines|payments|requests|shifts|tables|days|drops|entries|tokens|returns|discounts|voids|notes|minutes|dishes|things))( are\\b| need\\b| have\\b)?`, 'g'), (_m, adj: string | undefined, _n: string, noun: string, verb: string | undefined) => `{${slot}}${adj ?? ''} ${SINGULAR[noun]}${verb === undefined ? '' : verb === ' are' ? ' is' : verb === ' need' ? ' needs' : ' has'}`);
+    out = out.replace(new RegExp(`\\{${slot}\\}( [A-Za-z]+)?( (people|orders|items|bills|lines|payments|requests|shifts|tables|days|drops|entries|tokens|returns|discounts|voids|notes|minutes|dishes|things|times))( are\\b| need\\b| have\\b)?`, 'g'), (_m, adj: string | undefined, _n: string, noun: string, verb: string | undefined) => `{${slot}}${adj ?? ''} ${SINGULAR[noun]}${verb === undefined ? '' : verb === ' are' ? ' is' : verb === ' need' ? ' needs' : ' has'}`);
   return out;
 }
 const isOne = (v: unknown): boolean => v === '1' || v === 1;

@@ -84,3 +84,11 @@ describe('[Q07-1] coverageNumber is Food cost\'s rule (the owner bundle can\'t i
     for (let bp = 0; bp <= 10_000; bp += 7) expect(coverageNumber(bp), String(bp)).toBe(foodCostCoverage(bp));
   });
 });
+
+describe('[Q07 MINOR "1 time"] a count of one reads singular', () => {
+  it('"{n} times" with n = 1 → "1 time"; 2 → "2 times"', async () => {
+    const { fill } = await import('../../i18n/en');
+    expect(fill('{n} times', { n: '1' })).toBe('1 time');
+    expect(fill('{n} times', { n: '2' })).toBe('2 times');
+  });
+});
